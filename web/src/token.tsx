@@ -303,8 +303,11 @@ export interface ClusterNode { name: string; partitions: string[] | string; gpu_
 export interface ClusterQuota { project_id: string; project_code: string; project_name: string; granted_hours: string; used_hours: string; left_hours: string; expired_hours: string; next_expiry: string | null;
   members: { user_id: string; name: string; owner: boolean; cluster_user: string | null }[]; last_ack: { hours: string; ok: boolean; note: string | null; at: string } | null;
   qos: string; gpu_cap: number; cluster_users: string[] | string; topic_id: string | null }
-export interface ClusterAccount { user_id: string; user_name: string; username: string; status: 'pending' | 'ok' | 'bad'; note: string | null; set_at: string; checked_at: string | null }
-const at = (v: string | null | undefined) => (v ? v.slice(0, 16).replace('T', ' ') : '—');
+export interface ClusterAccount { user_id: string; user_name: string; username: string; status: 'pending' | 'ok' | 'bad'; note: string | null; set_at: string; checked_at: string | null; source: 'self' | 'auto' | 'request' }
+export interface ClusterRequest { id: string; user_id: string; username: string; status: 'open' | 'done' | 'failed' | 'cancelled'; note: string | null; created_at: string; done_at: string | null }
+const SRC: Record<ClusterAccount['source'], string> = { self: '本人登记', auto: '按集群用户清单自动对应', request: '申请开通' };
+// 北京时间，到分钟
+const at = (v: string | null | undefined) => (v ? new Date(v).toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai', hour12: false }).slice(0, 16) : '—');
 const ACC: Record<ClusterAccount['status'], [string, string]> = { pending: ['待集群核对', 'warn'], ok: ['已核对', 'ok'], bad: ['未通过', 'bad'] };
 type HourKey = 'granted_hours' | 'used_hours' | 'left_hours' | 'expired_hours';
 
@@ -347,8 +350,8 @@ export function ClusterCard() {
 
 // 研究单元页：GPU 卡时的额度和用量、集群上的 QOS、名单内各人的集群用户名。本人在这里登记自己的集群用户名
 export function UnitCluster({ me, unit }: { me: Me; unit: Project }) {
-  const { data, error, reload } = useViews<{ tp: TokenParam[]; cq: ClusterQuota[]; mine: ClusterAccount[]; use: { period_start: string; hours: string; reported_at: string }[] }>({
-    tp: ['token_param'], cq: ['cluster_quota', { project_id: unit.id }], mine: ['cluster_account', { user_id: me.id }], use: ['cluster_usage', { project_id: unit.id }] }, unit.id);
+  const { data, error, reload } = useViews<{ tp: TokenParam[]; cq: ClusterQuota[]; mine: ClusterAccount[]; reqs: ClusterRequest[]; use: { period_start: string; hours: string; reported_at: string }[] }>({
+    tp: ['token_param'], cq: ['cluster_quota', { project_id: unit.id }], mine: ['cluster_account', { user_id: me.id }], reqs: ['cluster_request', { user_id: me.id }], use: ['cluster_usage', { project_id: unit.id }] }, unit.id);
   const [act, setAct] = useState<Act | null>(null);
   if (!data) return <Loading error={error} />;
   const cq = data.cq[0];
@@ -356,9 +359,15 @@ export function UnitCluster({ me, unit }: { me: Me; unit: Project }) {
   const mine = data.mine[0], inList = cq.members.some((m) => m.user_id === me.id), ack = cq.last_ack;
   const uses = [...data.use].sort((a, b) => b.period_start.localeCompare(a.period_start)).slice(0, 6);
   const regAct: Act = { title: mine ? '修改本人的集群用户名' : '登记本人的集群用户名', label: '保存',
-    hint: '填本人在 GPU 集群上的登录用户名（小写）。全中心通用，不必每个研究单元各登一次。集群一侧核对账号存在后生效，本人所在研究单元换得的卡时随即可用；改了用户名要重新核对。留空保存即撤销。',
+    hint: '已有集群账号的，填本人在 GPU 集群上的登录用户名（小写）。全中心通用，不必每个研究单元各登一次。集群上有这个用户、并有 Slurm 账户关联的即生效；集群一侧每天上报用户清单，多数人会自动对上，不必手填。留空保存即撤销。',
     fields: [{ name: 'username', label: '集群用户名', required: false, value: mine?.username ?? '' }],
     run: (v) => rpc('set_cluster_account', { username: v.username || null }) };
+  const open = data.reqs.find((r) => r.status === 'open'), lastReq = [...data.reqs].sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+  const hasAcc = !!mine && mine.status !== 'bad';
+  const reqAct: Act = { title: '申请集群账号', label: '提交申请',
+    hint: '没有集群账号的在岗、非编成员可以申请，不经人工审批：集群一侧每天同步时建好账号，建好后正则通知你，用户名随即登记生效。登录用 SSH 公钥，不设密码：在自己电脑上运行 ssh-keygen -t ed25519 生成密钥，把 ~/.ssh/id_ed25519.pub 的整行内容粘贴到下面。私钥只留在自己电脑上，不要粘贴。',
+    fields: [{ name: 'username', label: '想用的用户名（小写字母开头，最长 32 位）' }, { name: 'ssh_key', label: 'SSH 公钥（.pub 文件整行）', type: 'area' }],
+    run: (v) => rpc('request_cluster_account', { username: v.username, ssh_key: v.ssh_key }) };
   return (
     <section className="card" id="sec-gpu">
       <h3>GPU 卡时 <span className="h3sub">集群上的 QOS <span className="code">{cq.qos}</span> · 同时最多 {cq.gpu_cap} 张卡</span></h3>
@@ -377,9 +386,16 @@ export function UnitCluster({ me, unit }: { me: Me; unit: Project }) {
         <tbody>{cq.members.map((m) => <tr key={m.user_id}><td>{m.name}{m.owner && <span className="sub2">负责人</span>}{m.user_id === me.id && <span className="sub2">本人</span>}</td>
           <td>{m.cluster_user ? <span className="code">{m.cluster_user}</span>
             : m.user_id === me.id && mine ? <><span className="code">{mine.username}</span> <Badge tone={ACC[mine.status][1]}>{ACC[mine.status][0]}</Badge>{mine.status === 'bad' && mine.note && <span className="sub2">{mine.note}</span>}</>
+            : m.user_id === me.id && open ? <><span className="code">{open.username}</span> <Badge tone="warn">申请待开通</Badge></>
             : <span className="sub2">未登记或待核对</span>}</td></tr>)}</tbody>
       </table></div>
-      {inList && <div className="actions" style={{ justifyContent: 'flex-start' }}><button className="sm ghost" onClick={() => setAct(regAct)}>{regAct.title}</button></div>}
+      {inList && mine?.status === 'ok' && <p className="sub2">本人的集群用户名来源：{SRC[mine.source]}。不是你的账号请改正。</p>}
+      {inList && !hasAcc && lastReq?.status === 'failed' && <p className="sub2">上次申请的 {lastReq.username} 没有开通：{lastReq.note}</p>}
+      {inList && open && <p className="sub2">已于 {at(open.created_at)} 申请集群账号 <span className="code">{open.username}</span>，等集群一侧同步时开通。</p>}
+      {inList && <div className="actions" style={{ justifyContent: 'flex-start' }}>
+        {!hasAcc && !open && <button className="sm" onClick={() => setAct(reqAct)}>{reqAct.title}</button>}
+        {open && <button className="sm ghost" onClick={() => { if (confirm('撤回这份集群账号申请？')) rpc('cancel_cluster_request', { id: open.id }).then(reload); }}>撤回申请</button>}
+        {!open && <button className="sm ghost" onClick={() => setAct(regAct)}>{regAct.title}</button>}</div>}
       {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
     </section>
   );

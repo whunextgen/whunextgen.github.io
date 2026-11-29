@@ -40,6 +40,18 @@
 | status | `pending` 待核对、`ok` 已核对、`bad` 未通过 |
 | note | 未通过的原因 |
 | set_at、checked_at | 登记时间、核对时间 |
+| source | `self` 本人登记、`auto` 按用户清单自动对应、`request` 申请开通 |
+
+`read_view`，`view: "cluster_request"`：成员申请开通的集群账号。集群同步的使用人看得到全部，成员本人只看得到自己的。
+
+| 列 | 含义 |
+|---|---|
+| id | 申请编号（UUID），报回时用它 |
+| user_id、user_name | 申请人 |
+| username | 想用的用户名（已转小写，已查过不与集群上的用户、他人的登记重名） |
+| ssh_key | SSH 公钥一整行（`ssh-ed25519 …` 或 `ssh-rsa …`），写进新账号的 `~/.ssh/authorized_keys` |
+| status | `open` 待开通、`done` 已开通、`failed` 没开通、`cancelled` 本人撤回 |
+| note、created_at、done_at | 没开通的原因、申请时间、办结时间 |
 
 `read_view`，`view: "cluster_topic"`：按课题汇总下属研究单元的 granted_hours、used_hours、left_hours、expired_hours。
 
@@ -53,6 +65,19 @@
 - `name` 为节点名；`partitions` 为所在分区名的数组；`gpu_model` 为卡型，如 `A800`；`gpus` 为这台节点的 GPU 卡数（0–64）；`state` 照抄 Slurm 的节点状态，如 `IDLE`、`MIXED`、`ALLOCATED`、`DOWN+DRAIN`。
 - 状态里含 DOWN、DRAIN、FAIL、MAINT、UNKNOWN、NOT_RESPONDING、POWER、REBOOT、INVAL、FUTURE 的算不可用，其余算可用。
 
+`call_action`，`action: "report_cluster_users"`，参数 `users`：集群上全部用户的数组，每项 `{"username", "assoc", "name", "email"}`。
+
+- 整份覆盖：`username` 为登录用户名；`assoc` 为这个用户在 Slurm 里有没有账户关联（`sacctmgr show assoc` 查得到）；`name`、`email` 选填，取自 GECOS 或集群的用户登记，只用来对应，中台不存。
+- 中台据此自动办四件事：
+  1. 待核对的登记，用户名在清单里且有关联的，自动通过；
+  2. 已通过的，用户名不在清单里或没了关联的，改为未通过并通知本人；
+  3. 还没被认领、有关联的集群用户，按邮箱（与中台账号邮箱一致且唯一）、再按姓名（集群清单和中台账号两边都只有一个同名）对上成员，记为自动对应并通知本人；
+  4. 待开通的申请，用户名已出现在清单里且有关联的，视同开通。
+- 一次要让一半以上（且超过 5 个）已核对的用户失效的，视为读漏，整份不生效。
+- 返回各类人数：`users`、`verified`、`revoked`、`matched`、`requests_done`。
+
+`call_action`，`action: "finish_cluster_request"`，参数 `id`、`ok`（true / false）、`note`（没开通时必填）。建好账号后报 `ok: true`，中台把用户名登记为已核对并通知本人；建不了的报 `ok: false` 写明原因，本人可改正后重新申请。
+
 `call_action`，`action: "check_cluster_account"`，参数 `user`（UUID）、`username`（读到的用户名）、`ok`（true / false）、`note`（未通过时必填）。
 
 - 核对 `cluster_account` 里 `pending` 的登记：在 Slurm 里有这个用户的账户关联才算通过。`username` 要和读到的一致，本人在这之间改过的，这次核对不算，重新读取再核对。
@@ -63,18 +88,22 @@
 
 `call_action`，`action: "ack_cluster_quota"`，参数 `project`、`hours`（集群上这个 QOS 的总额度卡时，即 `GrpTRESMins` ÷ 60）、`ok`（true / false）、`note`（失败原因等，选填）。每次在 Slurm 上改了额度后报一次。
 
-成员本人登记用户名用的是 `set_cluster_account`（参数 `username`，留空即撤销），在研究单元页「GPU 卡时」里办理，集群一侧不用调。
+成员本人登记用户名用的是 `set_cluster_account`（参数 `username`，留空即撤销），申请账号用的是 `request_cluster_account`（参数 `username`、`ssh_key`），撤回用 `cancel_cluster_request`，都在研究单元页「GPU 卡时」里办理，集群一侧不用调。用户清单上报过之后，本人登记集群上没有的用户名不收，集群上有且有关联的当即通过。
 
 ## 集群一侧每天做什么
 
 按这个顺序，先报用量再比对额度，两边的已用量才对得上：
 
 1. 上报节点：读 Slurm 的节点清单，整份调 `report_cluster_nodes`。
-2. 核对账号：读 `cluster_account` 里 `pending` 的，在 Slurm 里有账户关联（`sacctmgr show assoc` 查得到这个用户）的算通过，调 `check_cluster_account`。读不到关联清单时整步跳过，免得误判。
-3. 报用量：每个研究单元按 QOS 算本期已用的 GPU 卡时，调 `report_cluster_usage`（同期覆盖，报的是本期累计）。
+2. 开通申请：读 `cluster_request` 里 `open` 的，逐个建账号：
+   - 建 Linux 用户（不设密码，`passwd -l` 锁住口令登录），把 `ssh_key` 写进 `~/.ssh/authorized_keys`（权限 600，目录 700）；
+   - 在 Slurm 里加用户（`sacctmgr -i add user <username> account=<集群的默认账户>`），研究单元的 QOS 由第 5 步挂上；
+   - 建好调 `finish_cluster_request`（`ok: true`）；建不了（如用户名与系统用户冲突）报 `ok: false` 写明原因。
+3. 同步用户：读集群上全部用户（`getent passwd` 里普通用户，加上 `sacctmgr -n -P show assoc format=user` 有关联的），整份调 `report_cluster_users`。读不到关联清单时整步跳过，免得误判。这一步取代原来逐个调 `check_cluster_account` 的核对；`check_cluster_account` 仍保留，用于单个人工核对。
+4. 报用量：每个研究单元按 QOS 算本期已用的 GPU 卡时，调 `report_cluster_usage`（同期覆盖，报的是本期累计）。
    - 算法：`sacct -a -X -n -P --qos=<qos> -S <本期第一天> -E now --truncate -o JobID,AllocTRES,ElapsedRaw`，每个作业取 `AllocTRES` 里的 `gres/gpu=N`，卡时 = N × ElapsedRaw ÷ 3600，求和。`--truncate` 把跨期的作业截在期内，在跑的作业算到此刻为止。
    - 跨期后的第一次同步，把上一期再报一次定稿（`-S <上期第一天> -E <本期第一天>`），补上上一期最后一天的用量。
-4. 设额度：再读一次 `cluster_quota`，每个研究单元一个共享 QOS（名称取 `qos` 列）。做法和集群现有的临时额度（burst）一致，只是按研究单元、不按人：
+5. 设额度：再读一次 `cluster_quota`，每个研究单元一个共享 QOS（名称取 `qos` 列）。做法和集群现有的临时额度（burst）一致，只是按研究单元、不按人：
    - 总额度：`GrpTRESMins=gres/gpu=<(granted_hours − expired_hours) × 60>`，即累计换得减去已过期作废的卡时。
      - 设 `Flags=NoDecay`，这个 QOS 的用量计数从建立起一直累加，不随优先级衰减，也不清零。
      - 新换了卡时就把总额度往上加，有一笔过期就往下减，其余时候不用动。
@@ -108,4 +137,5 @@
 - 额度是固定卡时；同时占用的卡数不超过 `gpu_cap`（默认 16）。用研究单元 QOS 的作业按这个 QOS 计，账户默认 QOS 的并发上限不作用于这类作业，所以要在研究单元的 QOS 上另设。
 - 集群开了按额度预检查（`AccountingStorageEnforce` 含 `safe`）：作业申请的卡数 × 时长超过 QOS 剩余的卡时，作业不会启动。成员提交时要按实际估 `--time`。
 - 中台不存集群的地址、主机名以外的配置，也不存任何集群密码或密钥；集群一侧的命令由集群管理员审批后执行。
-- 集群一侧先只读核对一个周期（只做 1、2、3 步，第 4 步只比对不修改），确认无误后再启用自动修改额度。
+- 集群一侧先只读核对一个周期（做 1、3、4 步，第 2 步只列出待开通的、不建账号，第 5 步只比对不修改），确认无误后再启用自动开通账号和自动修改额度。
+- 中台只存成员的 SSH 公钥，不存也不传任何集群密码；建账号、改 Slurm 的命令由集群管理员审批后执行。
