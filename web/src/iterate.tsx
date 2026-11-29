@@ -83,11 +83,11 @@ export function IteratePage({ me }: { me: Me }) {
     hint: '本研究单元的人和其他研究单元的人都可以入队，由负责人加人。新入队的自下一期起参与分配，入队当期的名义币仍由原有成员平分。',
     fields: [{ name: 'user', label: '成员', options: people.filter(([id]) => !q.team.some((m) => m.id === id)) }], run: (v) => rpc('add_query_member', { query: q.id, user: v.user }) });
   const attendAct = (kind: AttendEvent['kind']): Act => ({ title: `登记出勤：${ATT[kind]}`, label: '登记',
-    hint: '名单里勾选出席和事先请假的人；请假的在一周内看完回放后，再标记为已补看。周日讲座和主题研讨会的出勤按学期计，各不低于三分之二。',
+    hint: '名单里勾选签到了的人。出勤只记签到，签到即得到场的名义币。',
     fields: [...(kind === 'seminar' ? [{ name: 'seminar', label: '研讨会', options: data.seminars.filter((s) => s.mine).map((s): [string, string] => [s.code, s.name]) } as Field] : []),
       { name: 'on', label: '日期', type: 'date', value: today() }, { name: 'title', label: '题目（选填）', required: false },
-      { name: 'present', label: '出席', type: 'multi', options: people, value: '' }, { name: 'leave', label: '事先请假', type: 'multi', options: people, value: '' }],
-    run: (v) => rpc('record_attendance', { kind, seminar: v.seminar || null, on: v.on, title: v.title || null, present: ids(v.present), leave: ids(v.leave), absent: [] }) });
+      { name: 'present', label: '签到了的人', type: 'multi', options: people, value: '' }],
+    run: (v) => rpc('record_attendance', { kind, seminar: v.seminar || null, on: v.on, title: v.title || null, present: ids(v.present), leave: null, absent: [] }) });
 
   const cur = data.pitches.filter((x) => x.period_start === per);
   const rows = open.filter((q) => (!axis || q.axis === axis) && (!unit || q.project_id === unit)).sort((a, b) => a.project_code.localeCompare(b.project_code) || a.recorded_at.localeCompare(b.recorded_at));
@@ -227,9 +227,9 @@ export function IteratePage({ me }: { me: Me }) {
               fields: [{ name: 'id', label: '日历名称或编号', required: false, value: data.cal[0]?.calendar_id ?? '' }], run: (v) => rpc('set_center_calendar', { id: v.id || null }) })}>中心日历{data.cal[0]?.calendar_id ? '（已设）' : '（未设）'}</button>}
           </div>
           {data.events.length > 0 && <div className="scroll"><table className="wb-table">
-            <thead><tr><th>日期</th><th>会议</th><th className="r">出席</th><th className="r">请假</th><th className="r">缺席</th><th>登记人</th></tr></thead>
+            <thead><tr><th>日期</th><th>会议</th><th className="r">签到</th><th>登记人</th></tr></thead>
             <tbody>{[...data.events].sort((a, b) => b.held_on.localeCompare(a.held_on)).slice(0, 12).map((e) => <tr key={e.id}><td>{day(e.held_on)}</td><td><a href={`#/live/${e.id}`}>{e.seminar_name ?? EVENT_KIND[e.kind] ?? '会议'}</a>{e.title && <span className="sub2">{e.title}</span>}</td>
-              <td className="r">{e.present}</td><td className="r">{e.leave}</td><td className="r">{e.absent}</td><td>{e.recorded_by_name}</td></tr>)}</tbody>
+              <td className="r">{e.present}</td><td>{e.recorded_by_name}</td></tr>)}</tbody>
           </table></div>}
         </section>)}
 

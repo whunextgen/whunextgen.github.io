@@ -2821,15 +2821,18 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await as(U.lead, A2);
   // 出勤与日常任务
   await as(U.dir, A2);
-  const ev = await val(`select record_attendance('lecture', null, $1, '周日讲座', $2, $3) v`, [A2, [U.mem2], [U.mem]]);
+  // 出勤只记签到（0253）：补登出勤只收出席名单，不收请假、未到
+  await raises('补登出勤不收请假', /中心不设请假/, `select record_attendance('lecture', null, $1, '周日讲座', $2, $3)`, [A2, [U.mem2], [U.mem]]);
+  await raises('补登出勤不记未到', /不记未到/, `select record_attendance('lecture', null, $1, '周日讲座', $2, null, $3)`, [A2, [U.mem2], [U.mem]]);
+  const ev = await val(`select record_attendance('lecture', null, $1, '周日讲座', $2) v`, [A2, [U.mem2]]);
   await as(U.mem2, A2);
   await raises('成员不能登记出勤', /人事岗登记/, `select record_attendance('lecture', null, $1, '讲座', $2)`, [A2, [U.mem2]]);
   const dm = await one(`select lecture_ok, change_ok, biweekly_ok, done from api.daily_mine where current`);
   ok(dm.lecture_ok === true && dm.change_ok === true && dm.biweekly_ok === null && dm.done === true, '本期的日常任务：出勤和快照改动都有', JSON.stringify(dm));
   await as(U.dir, A2);
-  ok((await one(`select lecture_ok from daily_check($1, $2::date)`, [U.mem, await d(14)])).lecture_ok === false, '请假未补看回放的不算出勤');
-  await q(`select mark_made_up($1, $2)`, [ev, U.mem]);
-  ok((await one(`select lecture_ok from daily_check($1, $2::date)`, [U.mem, await d(14)])).lecture_ok === true, '补看回放后计为出勤');
+  ok((await one(`select lecture_ok from daily_check($1, $2::date)`, [U.mem, await d(14)])).lecture_ok === null, '没签到的不记，这一项不适用');
+  await raises('不再登记补看回放', /中心不设请假/, `select mark_made_up($1, $2)`, [ev, U.mem]);
+  ok((await one(`select lecture_ok from daily_check($1, $2::date)`, [U.mem, await d(14)])).lecture_ok === null, '出勤只认签到');
   // RA 考核
   await as(U.mem2, A2);
   await raises('任务没做完不能申请', /未完成/, `select apply_assessment('ra')`);
@@ -3026,21 +3029,21 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   // 训练课程：入门三项按出勤自动认定
   await as(U.dir, D);
   for (const c of ['T101', 'T102']) await q(`select record_training($1, $2, $3)`, [c, D, [U.mem]]);
-  await q(`select record_training('T103', $1, null, $2)`, [D, [U.mem]]);
+  await raises('课程出勤不收请假', /中心不设请假/, `select record_training('T103', $1, null, $2)`, [D, [U.mem]]);
   await as(U.mem, D);
   await raises('成员不能登记课程出勤', /人事岗登记/, `select record_training('T101', $1, $2)`, [D, [U.mem]]);
   let tr = await one(`select status, progress from api.path_tracker where mine and code = 'ri-train'`);
-  ok(tr.status !== 'done' && /2 \/ 3/.test(tr.progress), '请假未补看的课程不算', JSON.stringify(tr));
+  ok(tr.status !== 'done' && /2 \/ 3/.test(tr.progress), '没有出席的课程不算', JSON.stringify(tr));
   await as(U.dir, D);
   const ev = await val(`select id v from api.attend_event where kind = 'training' order by held_on desc, id limit 1`).catch(() => null);
   await db.exec(`reset role`);
-  const evT3 = (await one(`select id from attend_event where course = 'T103' order by recorded_at desc limit 1`)).id;
+  const evT3 = (await one(`select id from attend_event where course = 'T103' order by recorded_at desc limit 1`))?.id;
   await db.exec(`set role app_api`);
   await as(U.dir, D);
-  await q(`select mark_made_up($1, $2)`, [evT3, U.mem]);
+  await q(`select record_training('T103', $1, $2)`, [D, [U.mem]]);
   await as(U.mem, D);
   tr = await one(`select status from api.path_tracker where mine and code = 'ri-train'`);
-  ok(tr.status === 'done', '三项入门训练都出勤或补看后，自动认定完成', JSON.stringify(tr));
+  ok(tr.status === 'done', '三项入门训练都出席后，自动认定完成', JSON.stringify(tr));
   ok((await q(`select code from api.course where mine_done`)).length === 3, '课程列表看得到本人完成了哪几门');
   // 本人主线草稿：挂在课题下，交快照、上研讨会、接受质疑、结算
   await raises('须挂在课题下', /挂在一个已立项的课题之下/, `select save_personal_snapshot($1, '综述', 'https://example.org/s1')`, [UU]);
@@ -3083,10 +3086,10 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   const UU = fx.id, own = fx.owner_id;
   await db.exec(`set role app_api`);
   const D = (await one(`select (token_period(date '2036-06-01') + 6)::text d`)).d;
-  // 周日讲座：人事岗（此处由中心负责人）开会，签到码签到，事先请假，散会后未签到的记缺席
+  // 周日讲座：人事岗（此处由中心负责人）开会，签到码签到；出勤只记签到，散会不记请假、未到（0253）
   await as(U.mem, D);
   await raises('成员不能开讲座', /人事岗/, `select open_meeting('lecture')`);
-  await q(`select ask_leave('lecture', $1::date, null, '出差')`, [D]);
+  await raises('不能请假', /中心不设请假/, `select ask_leave('lecture', $1::date, null, '出差')`, [D]);
   await as(U.dir, D);
   const L = await val(`select open_meeting('lecture', null, '如何开展卓越研究') v`);
   await raises('同类会只能开一场', /没有散会/, `select open_meeting('lecture')`);
@@ -3098,13 +3101,14 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   ok(/卓越研究/.test(await val(`select check_in($1) v`, [code])), '输入签到码签到');
   await as(U.dir, D);
   const sum = await val(`select end_meeting($1) v`, [L]);
-  ok(sum.present === 1 && sum.leave >= 1 && sum.absent >= 1, '散会：请假的记请假，未签到的在岗人员记缺席', JSON.stringify(sum));
+  ok(sum.present === 1 && sum.leave === 0 && sum.absent === 0, '散会：不记请假，也不记未到', JSON.stringify(sum));
+  ok((await one(`select leave from api.attend_event where id = $1`, [L])).leave === 0, '散会不产生请假记录');
   await as(U.mem2, D);
   await raises('散会后签到码作废', /已经散会/, `select check_in($1)`, [code]);
   await as(U.mem, D);
-  ok((await one(`select my_status from api.meeting where id = $1`, [L])).my_status === 'leave', '事先请假的记为请假');
-  await q(`select report_makeup($1)`, [L]);
-  ok((await one(`select lecture_ok from daily_check($1, token_period($2::date))`, [U.mem, D])).lecture_ok === true, '补看回放后讲座计为出勤');
+  ok((await one(`select my_status from api.meeting where id = $1`, [L])).my_status === null, '没签到的什么也不记');
+  await raises('不再登记补看回放', /中心不设请假/, `select report_makeup($1)`, [L]);
+  ok((await one(`select lecture_ok from daily_check($1, token_period($2::date))`, [U.mem, D])).lecture_ok === null, '出勤只认签到，没签到的不适用');
   // 研讨会现场：组织者开会，结束讨论挂到这次会上
   await as(own, D);
   const S1 = await val(`select save_snapshot($1, 'https://example.org/live') v`, [UU]);

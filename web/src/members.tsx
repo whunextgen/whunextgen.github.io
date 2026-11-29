@@ -75,7 +75,7 @@ export function MembersPage({ me }: { me: Me }) {
       {' '}<Badge tone={REV[r.status][0]}>{REV[r.status][1]}</Badge>{r.conclusion_label && r.status !== 'open' && <> <Badge tone={r.conclusion === 'normal' ? 'ok' : 'warn'}>{r.conclusion_label}</Badge></>}
       {r.prev_conclusion && <span className="sub2"> 上学期：{LAB[r.prev_conclusion]}{r.prev_conclusion === 'improve' ? (r.prev_goals_met == null ? '，改进目标未记录' : r.prev_goals_met ? '，改进目标已达成' : '，改进目标未达成') : ''}</span>}
       {rc && <div className="sub2" style={{ marginLeft: 0 }}>记录（{day(rc.term_from)} 至 {day(rc.term_to)}）：研究单元 {rc.units ?? '无'}；负责的研究单元登记双周表 {rc.biweekly_count} 次；快照署名 {rc.snapshots} 次；
-        入队回应质疑 {rc.queries} 条，提出质疑 {rc.queries_raised} 条；主线完成 {rc.path_done} 项{rc.path_titles ? `（${rc.path_titles}）` : ''}；周日讲座 {rc.lecture_ok}/{rc.lecture_total}，主题研讨会 {rc.seminar_ok}/{rc.seminar_total}；
+        入队回应质疑 {rc.queries} 条，提出质疑 {rc.queries_raised} 条；主线完成 {rc.path_done} 项{rc.path_titles ? `（${rc.path_titles}）` : ''}；周日讲座签到 {rc.lecture_ok} / {rc.lecture_total} 次，主题研讨会签到 {rc.seminar_ok} / {rc.seminar_total} 次；
         支出申请 {rc.spent_count} 笔 {money(rc.spent)}</div>}
       {r.comments && <div className="sub2" style={{ marginLeft: 0 }}>合作者匿名短评 {r.comments.length} 条：{r.comments.length ? r.comments.map((c, i) => <span key={i}>{i ? '；' : ''}「{c}」</span>) : '暂无'}</div>}
       {!r.comments && r.comment_count > 0 && <div className="sub2" style={{ marginLeft: 0 }}>已收到合作者匿名短评 {r.comment_count} 条</div>}

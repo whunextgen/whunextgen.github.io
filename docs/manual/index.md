@@ -10,7 +10,7 @@
 
 ## 各册
 
-- [成员通用手册](https://ucnbt9604qtb.feishu.cn/wiki/AlSAwmqUYildutkpa93cX2Zknrc)：全体成员。我的事项、签到请假、成长主线、快照与质疑、双选、联席会议、加入与考核、双周表、支出申请、备用金、资源申领、反馈。
+- [成员通用手册](https://ucnbt9604qtb.feishu.cn/wiki/AlSAwmqUYildutkpa93cX2Zknrc)：全体成员。我的事项、签到、成长主线、快照与质疑、双选、联席会议、加入与考核、双周表、支出申请、备用金、资源申领、反馈。
 - [新成员入门](https://ucnbt9604qtb.feishu.cn/wiki/CsWTwjlQYiojBSkIWS0cvWrfnRb)：刚加入的 Intern。第一次登录、开题稿、进入研究单元、第一周要做的事。
 - [研究单元负责人手册](https://ucnbt9604qtb.feishu.cn/wiki/Njc0w7MGdivRGrkgr7kcYFcTnuh)：申请成立研究单元、成员名单、双周表、快照与研讨会、质疑队伍、确认支出、试做期、池子与实际币。
 - [课题负责人手册](https://ucnbt9604qtb.feishu.cn/wiki/KzY8wg8fpiChWekaK9KcPgmKnAc)：立项与延续申请、预算编制、预算期预算与复盘、调剂与调整、同意研究单元、研讨会组织者、联席会议、进展小组。

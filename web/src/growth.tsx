@@ -100,7 +100,7 @@ export function GrowthSections({ me, rank, tasksDone }: { me: Me; rank: string |
               <td>{tick(r.lecture_ok)}</td><td>{tick(r.seminar_ok)}</td><td>{tick(r.change_ok)}</td><td>{tick(r.biweekly_ok)}</td><td>{tick(r.council_ok)}</td>
               <td>{r.current ? <span className="sub2">—</span> : r.done ? <><Badge tone="ok">完成</Badge><span className="sub2">连续 {r.streak} 期 · 贞 +{coin(r.zhen)}</span></> : <Badge tone="bad">中断</Badge>}</td></tr>)}</tbody>
           </table></div>)}
-        <p className="hint">「—」表示这一项对本人不适用，或本期没有登记这类会议。周日讲座线上线下同等计入，不能参加的须事先请假，并在一周内看完回放。</p>
+        <p className="hint">「—」表示这一项对本人不适用，或本期没有登记这类会议。周日讲座线上线下同等计入，出勤以签到为准。</p>
       </section>
 
       <section className="wb-sec">
@@ -132,7 +132,7 @@ export function GrowthSections({ me, rank, tasksDone }: { me: Me; rank: string |
             <thead><tr><th>对象</th><th>情形</th></tr></thead>
             <tbody>{data.alerts.map((a, i) => <tr key={i}><td>{a.project_id ? <a href={`#/project/${a.project_id}`}>{a.subject}</a> : a.subject}<span className="sub2">{a.kind === 'unit' ? '研究单元' : '成员'}</span></td><td className="wrap">{a.what}</td></tr>)}</tbody>
           </table></div>
-          <p className="hint">按第二十一至二十三条列出，中台不自动下调身份。连续两期不在任何研究单元里、快照里没有本人改动，或周日讲座无故缺席连续三次的，收回资源额度；再满两期仍未恢复的，办理离开。</p>
+          <p className="hint">按第二十一至二十三条列出，中台不自动下调身份。连续两期不在任何研究单元里、快照里没有本人改动的，收回资源额度；再满两期仍未恢复的，办理离开。</p>
         </section>)}
       {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} danger={act.danger} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
     </>

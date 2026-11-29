@@ -77,14 +77,14 @@ export function LivePage({ id }: { id: string; me: Me }) {
           <div>
             <div className="ir-eyebrow">{KIND[m.kind]} · {day(m.held_on)}{m.host_name ? ` · 开会 ${m.host_name}` : ''}</div>
             <h1 style={{ fontSize: 'clamp(40px,6vw,88px)' }}>{meetingName(m)}</h1>
-            <div className="ir-facts">{!m.open && <div><span>缺席</span><b>{m.absent} 人</b></div>}
+            <div className="ir-facts">
               {m.kind === 'seminar' && <div><span>议程</span><b>{agenda.length} 份快照</b></div>}</div>
           </div>
         </section>
         <section className="ir-t ir-turn">
           <div className="ir-mono"><span>{m.open ? '签到码' : '已散会'}</span><span>{m.open && m.code_until ? `${new Date(m.code_until).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Shanghai' })} 前有效` : m.ended_at ? new Date(m.ended_at).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }) : ''}</span></div>
           <div className="ir-big">{m.open ? (m.code ?? '····') : '—'}</div>
-          <dl><div><dt>已签到</dt><dd>{m.present} 人</dd></div><div><dt>请假</dt><dd>{m.leave} 人</dd></div></dl>
+          <dl><div><dt>已签到</dt><dd>{m.present} 人</dd></div></dl>
           <p style={{ margin: '10px 0 0', fontSize: 12, opacity: .85 }}>在正则「我的事项」点「签到」输入签到码，线上线下同等计入。</p>
         </section>
 
@@ -157,14 +157,14 @@ export function LivePage({ id }: { id: string; me: Me }) {
         {m.kind === 'council' && <CouncilLive meetingId={m.id} open={m.open} canRun={m.can_run} />}
 
         <section className="ir-t ir-half">
-          <div className="ir-mono"><span>签到名单</span><span>{m.present + m.leave} 人</span></div>
-          {!m.roll ? <p className="ir-hint">名单由开会的人查看。{m.my_status ? `本人：${m.my_status === 'present' ? '已签到' : m.my_status === 'leave' ? `请假${m.my_made_up ? '，已补看' : ''}` : '缺席'}` : ''}</p>
+          <div className="ir-mono"><span>签到名单</span><span>{m.present} 人</span></div>
+          {!m.roll ? <p className="ir-hint">名单由开会的人查看。{`本人：${m.my_status === 'present' ? '已签到' : '未签到'}`}</p>
             : m.roll.length === 0 ? <p className="ir-hint">还没有人签到。</p>
-            : <p style={{ lineHeight: 2 }}>{m.roll.map((r, i) => <span key={i} style={{ marginRight: 12, color: r.status === 'present' ? 'var(--i-ink)' : 'var(--i-mut)' }}>{r.name}{r.status === 'leave' ? `（请假${r.made_up ? '，已补看' : ''}）` : r.status === 'absent' ? '（缺席）' : ''}</span>)}</p>}
+            : <p style={{ lineHeight: 2 }}>{m.roll.filter((r) => r.status === 'present').map((r, i) => <span key={i} style={{ marginRight: 12, color: 'var(--i-ink)' }}>{r.name}</span>)}</p>}
         </section>
         <section className="ir-t ir-half">
           <div className="ir-mono"><span>纪要</span><span>{m.open ? '开会中' : '已散会'}</span></div>
-          {m.minutes_link ? <p><a className="btn sm ghost" href={m.minutes_link} target="_blank" rel="noreferrer">飞书妙记或录屏</a></p> : <p className="ir-hint">会后挂上飞书妙记或录屏的链接，请假的据此补看。</p>}
+          {m.minutes_link ? <p><a className="btn sm ghost" href={m.minutes_link} target="_blank" rel="noreferrer">飞书妙记或录屏</a></p> : <p className="ir-hint">会后挂上飞书妙记或录屏的链接。</p>}
           {m.can_run && (data.sync[0]?.sync_unmatched ?? []).length > 0 && <div className="ir-hint">Zoom 参会名单里对不上中台账号的：{(data.sync[0]?.sync_unmatched ?? []).map((n) => <button key={n} className="ghost sm" style={{ margin: '2px 4px' }} onClick={() => setAct({ title: `认领：${n}`, label: '认领',
             hint: '选出这个名字对应的成员，即为其签到；以后 Zoom 上用这个名字的自动对上。', fields: [{ name: 'user', label: '成员', options: people.map((p): [string, string] => [p.id, p.name]) }], run: (v) => rpc('claim_name', { event: m.id, name: n, user: v.user }) })}>{n}</button>)}</div>}
           {m.kind === 'seminar' && m.can_run && !m.open && <div className="ir-hint">录音补漏：{!tr ? '散会约 1–2 小时后，中台取飞书妙记或 Zoom 云录制的逐字稿（研讨会请开录制），从中找出会上提的质疑，交组织者核对记入。'
@@ -181,7 +181,7 @@ export function LivePage({ id }: { id: string; me: Me }) {
             <button className="sm ghost" onClick={() => setAct({ title: '填 Zoom 会议', label: '保存', hint: '粘贴 Zoom 会议链接或会议号。会议请开云录制。', fields: [{ name: 'link', label: 'Zoom 会议链接或会议号', required: false, value: data.sync[0]?.zoom_id ?? '' }], run: (v) => rpc('set_zoom_meeting', { event: m.id, link: v.link || null }) })}>{data.sync[0]?.zoom_id ? '改 Zoom 会议' : '填 Zoom 会议'}</button>
             <button className="sm ghost" onClick={() => setAct({ title: '挂纪要链接', label: '保存', fields: [{ name: 'link', label: '飞书妙记或录屏的链接', required: false, value: m.minutes_link ?? '' }], run: (v) => rpc('set_minutes', { event: m.id, link: v.link || null }) })}>挂纪要链接</button>
             {m.open && <button className="sm" onClick={() => setAct({ title: `散会：${meetingName(m)}`, label: '散会', danger: true,
-              hint: `签到码随即作废。事先请假的记为请假${m.kind === 'lecture' ? '；在岗人员没有签到也没有请假的，记为缺席' : ''}。${agenda.some((x) => x.status === 'accepted') ? '还有快照没有结束讨论，散会后仍可结束。' : ''}`, fields: [], run: () => rpc('end_meeting', { event: m.id }) })}>散会</button>}
+              hint: `签到码随即作废。${agenda.some((x) => x.status === 'accepted') ? '还有快照没有结束讨论，散会后仍可结束。' : ''}`, fields: [], run: () => rpc('end_meeting', { event: m.id }) })}>散会</button>}
           </div>}
         </section>
       </div>
@@ -190,22 +190,16 @@ export function LivePage({ id }: { id: string; me: Me }) {
   );
 }
 
-// 签到、请假、补看：放在「我的事项」
+// 签到、自建会议：放在「我的事项」。出勤只记签到（0253）
 export function SignIn({ onDone }: { onDone?: () => void }) {
   const { data, reload } = useViews<{ ms: Meeting[] }>({ ms: ['meeting'] });
   const [act, setAct] = useState<Act | null>(null);
   if (!data) return null;
   const open = data.ms.filter((m) => m.open);
-  const toMakeUp = data.ms.filter((m) => !m.open && m.my_status === 'leave' && !m.my_made_up && new Date(Date.parse(`${day(m.held_on)}T00:00:00Z`) + 7 * 864e5).toISOString().slice(0, 10) >= today());
   return (
     <div className="ir-acts" style={{ alignItems: 'center' }}>
       <button className="sm" onClick={() => setAct({ title: '签到', label: '签到', hint: open.length ? `正在开的会：${open.map(meetingName).join('、')}。签到码在会上共享的屏幕上。` : '现在没有正在开的会。', fields: [{ name: 'code', label: '四位签到码' }],
         run: (v) => rpc('check_in', { code: v.code }) })}>签到</button>
-      <button className="sm ghost" onClick={() => setAct({ title: '请假', label: '请假', hint: '须事先请假。不能参加的，会后一周内看完回放并在这里登记补看，计为出勤。',
-        fields: [{ name: 'kind', label: '哪一类会', options: [['lecture', '周日讲座'], ['seminar', '主题研讨会'], ['council', '联席会议'], ['training', '训练课程']] }, { name: 'on', label: '日期', type: 'date' }, { name: 'note', label: '原因（选填）', required: false }],
-        run: (v) => rpc('ask_leave', { kind: v.kind, on: v.on, seminar: null, note: v.note || null }) })}>请假</button>
-      {toMakeUp.map((m) => <button key={m.id} className="sm ghost" onClick={() => setAct({ title: `登记补看：${meetingName(m)}（${day(m.held_on)}）`, label: '已看完回放', fields: [],
-        hint: m.minutes_link ? <>回放：<a href={m.minutes_link} target="_blank" rel="noreferrer">打开</a></> : '会议还没有挂回放链接。', run: () => rpc('report_makeup', { event: m.id }) })}>补看 {day(m.held_on).slice(5)} {meetingName(m)}</button>)}
       <button className="sm ghost" onClick={() => setAct({ title: '自建会议', label: '开会', hint: '自己组织的会也可以在正则上开：有签到码，可以挂飞书或 Zoom 会议自动签到，散会后挂纪要。自建会议只作记录，不计入日常任务。',
         fields: [{ name: 'title', label: '题目' }], run: async (v) => { const id = await rpc('open_meeting', { kind: 'other', seminar: null, title: v.title }); location.hash = `#/live/${id}`; } })}>自建会议</button>
       {open.map((m) => <a key={m.id} className="sm" href={`#/live/${m.id}`}>正在开：{meetingName(m)} →</a>)}

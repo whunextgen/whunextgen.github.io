@@ -104,8 +104,8 @@ export function MyCard({ me, todoCount, todo, register, requests, petty, initiat
       return { k: 'side' as const, kd: `副本 · ${AX[q.axis]}`, title: q.body, sub: `${q.project_name} · ${q.raised_by_name ? `提出人 ${q.raised_by_name} · ` : ''}队伍 ${q.team.length} 人：${team}`,
         right: mine && mine.from > per ? '本期不分配' : `名义币 16，队伍平分`, href: '#/iterate' }; }),
     ...(dm ? [
-      { k: 'turn' as const, kd: '本期', title: '主题研讨会', sub: dm.seminar_ok == null ? '本期尚未登记研讨会出勤' : '本期出席', right: dm.seminar_ok ? '已完成' : '贞', done: !!dm.seminar_ok },
-      { k: 'turn' as const, kd: '本期', title: '周日讲座', sub: dm.lecture_ok == null ? '本期尚未登记讲座出勤' : dm.lecture_ok ? '已出席或补看' : '有缺席', right: dm.lecture_ok ? '已完成' : '贞', done: !!dm.lecture_ok },
+      { k: 'turn' as const, kd: '本期', title: '主题研讨会', sub: dm.seminar_ok ? '本期已签到' : '本期还没有签到', right: dm.seminar_ok ? '已完成' : '贞', done: !!dm.seminar_ok },
+      { k: 'turn' as const, kd: '本期', title: '周日讲座', sub: dm.lecture_ok ? '本期已签到' : '本期还没有签到', right: dm.lecture_ok ? '已完成' : '贞', done: !!dm.lecture_ok },
       { k: 'turn' as const, kd: '本期', title: '快照里有本人的改动', sub: '所在研究单元本期快照勾选了本人', right: dm.change_ok ? '已完成' : '贞', done: dm.change_ok, href: '#/iterate' },
       ...(dm.biweekly_ok != null ? [{ k: 'turn' as const, kd: '本期', title: '负责的研究单元登记双周表并展示快照', sub: '每个负责的研究单元都要', right: dm.biweekly_ok ? '已完成' : '贞', done: dm.biweekly_ok, href: '#/biweekly' }] : []),
     ] : []),
@@ -136,7 +136,7 @@ export function MyCard({ me, todoCount, todo, register, requests, petty, initiat
           <div className="ir-big">{left}<small>天</small></div>
           <dl><div><dt>待办</dt><dd>{todoCount} 项</dd></div><div><dt>主线</dt><dd>{p?.rank === 'director' ? '—' : `${doneN} / ${tasks.length}`}</dd></div></dl>
         </section>
-        <section className="ir-t ir-full" style={{ paddingTop: 14, paddingBottom: 14 }}><div className="ir-mono" style={{ margin: 0 }}><span>签到、请假、补看回放、自建会议 · 周日讲座、主题研讨会、联席会议、训练课程都在这里</span></div><SignIn onDone={reload} /></section>
+        <section className="ir-t ir-full" style={{ paddingTop: 14, paddingBottom: 14 }}><div className="ir-mono" style={{ margin: 0 }}><span>签到、自建会议 · 周日讲座、主题研讨会、联席会议、训练课程都在这里</span></div><SignIn onDone={reload} /></section>
         <nav className="ir-nav">{[['ir-today', '当日'], ['ir-attr', '属性'], ['ir-todo', '待办'], ['ir-reg', '本期登记'], ['ir-tasks', '任务列表'], ['ir-req', '本人的支出申请'], ['ir-petty', '本人的备用金和资源申领'], ['ir-share', '份额']]
           .map(([id, n]) => <a key={id} href={`#/`} onClick={(e) => { e.preventDefault(); const el = document.getElementById(id); if (!el) return; el.scrollIntoView({ behavior: 'smooth' }); if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1'); el.focus({ preventScroll: true }); }}>{n}</a>)}</nav>
 
@@ -232,10 +232,10 @@ export function MyCard({ me, todoCount, todo, register, requests, petty, initiat
         </section>
 
         <section className="ir-t ir-past">
-          <div className="ir-mono"><span>各期记录</span><span>斜线为请假补看</span></div>
+          <div className="ir-mono"><span>各期记录</span><span>实心为已签到或已完成</span></div>
           <div className="ir-scroll"><table className="ir-rec"><thead><tr><th />{[...data.rec].sort((a, b) => a.period_start.localeCompare(b.period_start)).map((r) => <th key={r.period_start}>{md(r.period_start)}</th>)}</tr></thead>
             <tbody>{([['周日讲座', 'lecture'], ['主题研讨会', 'seminar'], ['双周表已登记', 'biweekly'], ['快照收录', 'snapshot']] as [string, keyof PeriodRec][]).map(([n, k]) => (
-              <tr key={k}><td>{n}</td>{[...data.rec].sort((a, b) => a.period_start.localeCompare(b.period_start)).map((r) => { const v = r[k] as number | null; return <td key={r.period_start}><i className={v === 2 ? 'c2' : v === 1 ? 'c1' : v == null ? 'na' : ''} title={v == null ? '不适用或未登记' : v === 2 ? '完成' : v === 1 ? '请假补看' : '未完成'} /></td>; })}</tr>))}</tbody></table></div>
+              <tr key={k}><td>{n}</td>{[...data.rec].sort((a, b) => a.period_start.localeCompare(b.period_start)).map((r) => { const v = r[k] as number | null; return <td key={r.period_start}><i className={v === 2 ? 'c2' : v === 1 ? 'c1' : v == null ? 'na' : ''} title={v == null ? '不适用或未登记' : v === 2 ? '完成' : v === 1 ? '以前的记录' : '未完成'} /></td>; })}</tr>))}</tbody></table></div>
         </section>
         <section className="ir-t ir-third">
           <div className="ir-mono"><span>称号</span><span>按记录取得，不收回</span></div>

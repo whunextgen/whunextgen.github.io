@@ -154,7 +154,7 @@ export function SeminarPage({ code }: { code: string }) {
           </table></div>
         </section>); })}
       {data.events.length > 0 && <section className="wb-sec"><h3>出勤 <span className="h3sub">{data.events.length} 次会</span></h3>
-        <ul className="path-hist">{[...data.events].sort((a, b) => b.held_on.localeCompare(a.held_on)).map((e) => <li key={e.id}>{day(e.held_on)}{e.title ? ` · ${e.title}` : ''}：出席 {e.present}，请假 {e.leave}，缺席 {e.absent}</li>)}</ul></section>}
+        <ul className="path-hist">{[...data.events].sort((a, b) => b.held_on.localeCompare(a.held_on)).map((e) => <li key={e.id}>{day(e.held_on)}{e.title ? ` · ${e.title}` : ''}：签到 {e.present} 人</li>)}</ul></section>}
       {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
     </div>
   );
@@ -171,7 +171,7 @@ export function CoursesPage({ me }: { me: Me }) {
   return (
     <div className="wb">
       <div className="top"><h2>训练课程</h2></div>
-      <p className="lede">课程为完成任务提供方法上的支持，按身份开设，自愿参加。除 Intern 的三项入门训练外，课程不是取得身份的条件。入门训练（T101、T102、T103）按出勤由中台自动认定，请假的在一周内看完回放后计入。</p>
+      <p className="lede">课程为完成任务提供方法上的支持，按身份开设，自愿参加。除 Intern 的三项入门训练外，课程不是取得身份的条件。入门训练（T101、T102、T103）按签到出勤由中台自动认定。</p>
       {groups.map(([k, n]) => { const rows = data.courses.filter((c) => c.audience === k).sort((a, b) => a.seq - b.seq); return (
         <section className="wb-sec" key={k}>
           <h3>面向 {n} <span className="h3sub">{rows.length} 门</span></h3>
@@ -180,8 +180,8 @@ export function CoursesPage({ me }: { me: Me }) {
             <tbody>{rows.map((c) => <tr key={c.code}><td><span className="mono">{c.code}</span> {c.name}{c.intro && <> <Badge tone="warn">入门训练</Badge></>}{c.is_new && <span className="sub2">新设</span>}</td>
               <td className="r">{c.sessions} 次</td><td>{c.last_on ? day(c.last_on) : '—'}</td><td>{c.mine_done ? <Badge tone="ok">已完成</Badge> : <span className="sub2">—</span>}</td>
               {hr && <td className="r"><button className="ghost sm" onClick={() => setAct({ title: `登记出勤：${c.code} ${c.name}`, label: '登记',
-                fields: [{ name: 'on', label: '日期', type: 'date', value: today() }, { name: 'present', label: '出席', type: 'multi', options: people, value: '' }, { name: 'leave', label: '事先请假', type: 'multi', options: people, value: '' }],
-                run: (v) => rpc('record_training', { course: c.code, on: v.on, present: v.present.split(',').filter(Boolean), leave: v.leave.split(',').filter(Boolean) }) })}>登记出勤</button></td>}</tr>)}</tbody>
+                fields: [{ name: 'on', label: '日期', type: 'date', value: today() }, { name: 'present', label: '签到了的人', type: 'multi', options: people, value: '' }],
+                run: (v) => rpc('record_training', { course: c.code, on: v.on, present: v.present.split(',').filter(Boolean), leave: null }) })}>登记出勤</button></td>}</tr>)}</tbody>
           </table></div>
         </section>); })}
       {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} danger={act.danger} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
