@@ -539,6 +539,57 @@ async function zoomToken(env: Env) {
     method: 'POST', headers: { authorization: `Basic ${btoa(`${env.ZOOM_CLIENT_ID}:${env.ZOOM_CLIENT_SECRET}`)}` } }).then((x) => x.json() as Promise<any>).catch(() => null);
   return r?.access_token ? String(r.access_token) : null;
 }
+// 日程里写的 Zoom 会议（0259）：日程上自动附的是飞书会议，实际在 Zoom 上开的，会在标题、说明或地点里写 Zoom 链接或会议号（如「zoom ID: 89971825322」
+// 「Zoom 会议号 123 4567 8901」），可另有一行密码。认出来的以 Zoom 为准：链接用写着的 Zoom 链接（去掉参数，密码不进链接），没写链接的用会议号拼
+export type ZoomInfo = { id: string; url: string; passcode: string | null };
+export function zoomInfo(...texts: (string | null | undefined)[]): ZoomInfo | null {
+  const t = texts.filter(Boolean).join('\n');
+  if (!/zoom/i.test(t)) return null;
+  // 密码只认单独写的一行（链接里的 pwd= 参数是加密过的，不算）
+  const pass = t.match(/(?<![?&\w])(?:passcode|password|pass\s*code|pwd|会议密码|密码)\s*[:：=]?\s*([A-Za-z0-9]{4,12})\b/i)?.[1] ?? null;
+  const link = t.match(/https?:\/\/(?:[\w-]+\.)*zoom\.(?:us|com\.cn)\/j\/(\d{9,12})/i);
+  if (link) return { id: link[1], url: link[0].replace(/^http:/i, 'https:'), passcode: pass };
+  const m = t.match(/zoom[^\d\n]{0,16}?(\d[\d \-]{7,18}\d)/i);
+  const id = m ? m[1].replace(/[ \-]/g, '') : '';
+  if (!/^\d{9,12}$/.test(id)) return null;
+  return { id, url: `https://zoom.us/j/${id}`, passcode: pass };
+}
+
+// ---------- 发出去的卡片原地改（0259）：发件队列里带 edit_of 的一条，按自己的卡片内容改掉原来那条消息，不另发新的 ----------
+// 原来那条没记消息编号的：在群里按发出时间前后找正则自己发的卡片，标题对得上、时间最近的那条
+export type ChatMsg = { message_id?: string; msg_type?: string; create_time?: string | number; sender?: { id?: string; sender_type?: string }; body?: { content?: string } };
+export function pickOwnCard(items: ChatMsg[], appIds: string[], title: string, sentMs: number) {
+  const mine = items.filter((x) => x.message_id && x.msg_type === 'interactive' && x.sender?.sender_type === 'app' && (!x.sender?.id || appIds.includes(String(x.sender.id)))
+    && title && String(x.body?.content ?? '').includes(title));
+  mine.sort((a, b) => Math.abs(Number(a.create_time) - sentMs) - Math.abs(Number(b.create_time) - sentMs));
+  return mine[0]?.message_id ? String(mine[0].message_id) : null;
+}
+async function editInPlace(env: Env, auth: { authorization: string }, editOf: number, card: unknown): Promise<string | null> {
+  const [o] = await withUser(env, null, (sql) => sql`select target, message_id, sent_at, title from public.outbox_edit_target(${editOf}::bigint)`).catch(() => []);
+  if (!o) return '原消息不存在或没有发出';
+  let msg: string | null = o.message_id ? String(o.message_id) : null;
+  if (!msg) {
+    const chat = o.target === 'group' ? env.NOTICE_CHAT_ID : o.target === 'assist' ? env.ASSIST_CHAT_ID : /^oc_/.test(String(o.target)) ? String(o.target) : null;
+    if (!chat) return '原消息是私信，没有记消息编号，找不到';
+    const at = Math.floor(new Date(o.sent_at).getTime() / 1000);
+    const items: ChatMsg[] = [];
+    let pt = '';
+    for (let i = 0; i < 5; i++) {
+      const r = await feishu(`/im/v1/messages?container_id_type=chat&container_id=${encodeURIComponent(chat)}&start_time=${at - 900}&end_time=${at + 900}&sort_type=ByCreateTimeAsc&page_size=50${pt ? `&page_token=${encodeURIComponent(pt)}` : ''}`, { headers: auth }).catch((e) => ({ code: -1, msg: String(e) }));
+      if (r?.code !== 0) return `读群消息失败：飞书返回 ${r?.code}：${String(r?.msg ?? '').slice(0, 120)}`;
+      items.push(...((r.data?.items ?? []) as ChatMsg[]));
+      if (!r.data?.has_more || !r.data?.page_token) break;
+      pt = String(r.data.page_token);
+    }
+    msg = pickOwnCard(items, [env.FEISHU_BOT_APP_ID, env.FEISHU_APP_ID].filter(Boolean) as string[], String(o.title ?? ''), at * 1000);
+    if (!msg) return `群里发出时间前后 15 分钟内没有找到标题为「${o.title ?? ''}」的正则卡片`;
+    await withUser(env, null, (sql) => sql`select public.outbox_sent_msg(${editOf}::bigint, ${msg})`).catch(() => null);
+  }
+  const r = await feishu(`/im/v1/messages/${encodeURIComponent(msg)}`, { method: 'PATCH', headers: { ...auth, 'content-type': 'application/json; charset=utf-8' },
+    body: JSON.stringify({ content: JSON.stringify(card) }) }).catch((e) => ({ code: -1, msg: String(e) }));
+  return r?.code === 0 ? null : `改原消息失败：飞书返回 ${r?.code}：${String(r?.msg ?? '').slice(0, 160)}`;
+}
+
 // ---------- 会议排期（0252）：正则所在的群、中心日历、研讨会现场卡片 ----------
 async function tenantAuth(env: Env): Promise<{ authorization: string } | null> {
   const tok = await feishu('/auth/v3/tenant_access_token/internal', { method: 'POST', headers: { 'content-type': 'application/json; charset=utf-8' },
@@ -807,17 +858,37 @@ async function calendarSync(env: Env) {
   const base = `/calendar/v4/calendars/${encodeURIComponent(calId)}/events`;
   const origin = env.NOTICE_ORIGIN || 'https://clain-finance.pages.dev';
   // 一、先读：重复日程按每一次展开（日程视图一次至多 40 天，分段读）；有一段读不到的，这一轮不处理，免得误判为已删
-  const items = new Map<string, { id: string; summary: string; start: number | null; end: number | null; date: string | null; status: string; url: string | null }>();
+  const items = new Map<string, { id: string; summary: string; start: number | null; end: number | null; date: string | null; status: string; url: string | null;
+    zoom_id?: string | null; zoom_url?: string | null; zoom_pwd?: string | null }>();
+  const bare: { id: string; text: string }[] = [];
   let complete = true;
   for (let from = Number(w.from_ts); from < Number(w.to_ts); from += 40 * 86400) {
     const to = Math.min(Number(w.to_ts), from + 40 * 86400 - 1);
     const r = await feishu(`${base}/instance_view?start_time=${from}&end_time=${to}&user_id_type=open_id`, { headers: auth }).catch(() => null);
     if (r?.code !== 0) { console.error('读中心日历', r?.code, String(r?.msg ?? '').slice(0, 120)); complete = false; break; }
-    for (const it of (r.data?.items ?? []) as { event_id?: string; summary?: string; status?: string; start_time?: { timestamp?: string; date?: string }; end_time?: { timestamp?: string; date?: string }; vchat?: { meeting_url?: string } }[]) {
+    for (const it of (r.data?.items ?? []) as { event_id?: string; summary?: string; description?: string; location?: { name?: string; address?: string }; status?: string; start_time?: { timestamp?: string; date?: string }; end_time?: { timestamp?: string; date?: string }; vchat?: { meeting_url?: string } }[]) {
       if (!it.event_id) continue;
+      const z = zoomInfo(it.summary, it.description, it.location?.name, it.location?.address);
       items.set(String(it.event_id), { id: String(it.event_id), summary: String(it.summary ?? ''), status: String(it.status ?? ''),
         start: it.start_time?.timestamp ? Number(it.start_time.timestamp) : null, end: it.end_time?.timestamp ? Number(it.end_time.timestamp) : null,
-        date: it.start_time?.date ?? null, url: it.vchat?.meeting_url && /^https:\/\/\S+$/.test(it.vchat.meeting_url) ? it.vchat.meeting_url : null });
+        date: it.start_time?.date ?? null, url: it.vchat?.meeting_url && /^https:\/\/\S+$/.test(it.vchat.meeting_url) ? it.vchat.meeting_url : null,
+        zoom_id: z?.id ?? null, zoom_url: z?.url ?? null, zoom_pwd: z?.passcode ?? null });
+      if (!z && it.description === undefined) bare.push({ id: String(it.event_id), text: String(it.summary ?? '') });
+    }
+  }
+  // 重复日程的某一次（编号形如 日程编号_时间）没带说明的：取那个日程的说明，看里面有没有 Zoom
+  if (complete && bare.length) {
+    const seen = new Map<string, ZoomInfo | null>();
+    for (const b of bare) {
+      const root = b.id.replace(/_\d{9,13}$/, '');
+      if (!seen.has(root)) {
+        const g = await feishu(`${base}/${encodeURIComponent(root)}`, { headers: auth }).catch(() => null);
+        const e = g?.code === 0 ? g.data?.event ?? {} : {};
+        seen.set(root, zoomInfo(b.text, e.description, e.location?.name, e.location?.address));
+      }
+      const z = seen.get(root);
+      const it = items.get(b.id);
+      if (z && it) Object.assign(it, { zoom_id: z.id, zoom_url: z.url, zoom_pwd: z.passcode });
     }
   }
   if (complete) {
@@ -917,7 +988,7 @@ async function meetingSync(env: Env) {
     const ev = await feishu(`/calendar/v4/calendars/${encodeURIComponent(calId)}/events?start_time=${Math.min(...cal.map((c: any) => Number(c.from_ts)))}&end_time=${Math.max(...cal.map((c: any) => Number(c.to_ts)))}&page_size=100`, { headers: auth }).catch(() => null);
     const items = (ev?.code === 0 ? ev.data?.items ?? [] : []) as { summary?: string; description?: string; location?: { name?: string; address?: string }; start_time?: { timestamp?: string }; vchat?: { meeting_url?: string; vc_type?: string } }[];
     // 日程里的 Zoom 链接：会议链接、地点、描述里都可能写着
-    const zoomOf = (i: (typeof items)[number]) => `${i.vchat?.meeting_url ?? ''} ${i.location?.name ?? ''} ${i.location?.address ?? ''} ${i.description ?? ''}`.match(/zoom\.(?:us|com\.cn)\/j\/(\d{9,12})/)?.[1];
+    const zoomOf = (i: (typeof items)[number]) => zoomInfo(i.vchat?.meeting_url, i.location?.name, i.location?.address, i.description, i.summary)?.id;
     for (const c of cal) {
       const key = c.kind === 'seminar' ? String(c.seminar_name ?? '') : c.kind === 'lecture' ? '讲座' : c.kind === 'council' ? '联席' : '';
       const hit = items.find((i) => Number(i.start_time?.timestamp ?? 0) >= Number(c.from_ts) && Number(i.start_time?.timestamp ?? 0) <= Number(c.to_ts)
@@ -1922,6 +1993,7 @@ export default {
       method: 'POST', headers: { 'content-type': 'application/json; charset=utf-8' },
       body: JSON.stringify({ app_id: env.FEISHU_BOT_APP_ID || env.FEISHU_APP_ID, app_secret: env.FEISHU_BOT_APP_SECRET || env.FEISHU_APP_SECRET }) }).catch(() => null);
     const results: [string, boolean, string | null][] = [];
+    const sentIds: [string, string][] = [];   // 发出的消息编号，以后原地改用
     let markNote: string | null = null;
     if (tok?.tenant_access_token) {
       for (const [k, png] of [['red', MARK_PNG], ['white', MARK_WHITE_PNG]] as const) {
@@ -1956,6 +2028,14 @@ export default {
         headers: { 'content-type': 'application/json; charset=utf-8', authorization: `Bearer ${tok.tenant_access_token}` },
         body: JSON.stringify({ receive_id: to, msg_type, content: JSON.stringify(content) }),
       }).catch((e) => ({ code: -1, msg: String(e?.message ?? e) }));
+      // 原地改（0259）：只改原来那条，改不成记为失败，不另发新消息
+      if (body.edit_of != null && /^\d{1,18}$/.test(String(body.edit_of))) {
+        const err = await editInPlace(env, { authorization: `Bearer ${tok.tenant_access_token}` }, Number(body.edit_of),
+          noticeCard({ ...body, group: true }, env.NOTICE_ORIGIN || 'https://clain-finance.pages.dev', env.FEISHU_APP_ID, markKeys).card);
+        if (err) await withUser(env, null, (sql) => sql`select public.outbox_fail(${String(m.msg_id)}::bigint, ${err})`).catch(() => null);
+        results.push([String(m.msg_id), !err, err]);
+        continue;
+      }
       // 研讨会现场卡片：发过的原地更新（PATCH），没发过或那一条已被撤回删除的另发一张，记下消息编号
       if (group && body.live && typeof body.live === 'object' && typeof body.live_session === 'string') {
         const card = liveCard(body.live as LiveState, env.NOTICE_ORIGIN || 'https://clain-finance.pages.dev', env.FEISHU_APP_ID);
@@ -2038,9 +2118,11 @@ export default {
       let note: string | null = [markNote, mentionNote].filter(Boolean).join('；') || null;
       if (r?.code !== 0) { note = `卡片未发出，已改发文字。${why(r)}`; r = await send('text', { text: `${group && body.all === true ? '<at user_id="all">所有人</at> ' : ''}${(body.mention_ids ?? []).map((x: { id: string; name: string }) => `<at user_id="${x.id}">${x.name}</at> `).join('')}【正则】${body.text}` }); }
       results.push([String(m.msg_id), r?.code === 0, r?.code === 0 ? note : why(r)]);
+      if (r?.code === 0 && r.data?.message_id) sentIds.push([String(m.msg_id), String(r.data.message_id)]);
     }
     await withUser(env, null, async (sql) => {
       for (const [id, ok, err] of results) await sql`select public.outbox_done(${id}::bigint, ${ok}::boolean, ${err}::text)`;
+      for (const [id, msg] of sentIds) await sql`select public.outbox_sent_msg(${id}::bigint, ${msg})`;
     });
   },
 };
