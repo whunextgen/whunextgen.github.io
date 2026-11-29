@@ -154,6 +154,7 @@ export function DirectorGrant() {
         fields: [], run: () => rpc('director_grant_revoke', {}) })}>撤销授权</button>}
     </div>
     {on && <GrantTest />}
+    {on && <CalendarRename />}
     {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} danger={act.danger} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
   </>;
 }
@@ -183,5 +184,22 @@ function GrantTest() {
       {t.minutes_owner && <><br />妙记归：{t.minutes_owner}</>}
       {t.transcript_ok && <><br />逐字稿 {t.transcript_len} 字：{t.transcript_head}</>}
       {STEP.filter(([k]) => t.steps?.[k]).map(([k, n]) => <span key={k}><br />{n}：{t.steps[k]}</span>)}</p>}
+  </div>;
+}
+
+// 中心日历上的日程改名（0260）：以你的身份只改标题，不发飞书通知；重复日程改日程本身，单独改过的那一次各改各的
+interface Rename { id: string; from_title: string; to_title: string; status: 'queued' | 'done' | 'failed'; tries: number; results: { event_id: string; kind: string; ok: boolean; error?: string }[]; note: string | null; created_at: string }
+function CalendarRename() {
+  const { data, reload } = useViews<{ r: Rename[] }>({ r: ['calendar_rename'] }, 'calendar-rename');
+  const [act, setAct] = useState<Act | null>(null);
+  const rows = data ? [...data.r].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 8) : [];
+  const ST: Record<Rename['status'], string> = { queued: '排队中（每 5 分钟一轮）', done: '已改', failed: '改不成，不再试' };
+  return <div style={{ marginTop: 10 }}>
+    <p className="sub2">中心日历上的日程改名：以你的身份，把标题正好是原标题的日程改成新标题（重复日程改日程本身，单独改过的那一次各改各的），只改标题，不发飞书通知。</p>
+    <div className="actions" style={{ justifyContent: 'flex-start' }}><button className="sm ghost" onClick={() => setAct({ title: '中心日历上的日程改名', label: '排队', hint: '标题要与日历上的完全一样（含空格）。新标题须在「日历标题对照」里对得上，以后才按新标题读进来。',
+      fields: [{ name: 'from', label: '原标题' }, { name: 'to', label: '新标题' }], run: (v) => rpc('calendar_rename', { from: v.from, to: v.to }) })}>日程改名</button></div>
+    {rows.map((r) => <p key={r.id} className="sub2">「{r.from_title}」→「{r.to_title}」：{ST[r.status]}{r.note ? `，${r.note}` : ''}
+      {r.results.filter((x) => x.event_id).map((x, i) => <span key={i}><br />{x.kind} {x.event_id}：{x.ok ? '已改' : x.error}</span>)}</p>)}
+    {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
   </div>;
 }

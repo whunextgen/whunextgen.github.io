@@ -1,5 +1,5 @@
 // 日程里写的 Zoom（0259）、原地改时在群里找原来那条卡片、Zoom 会的卡片
-import { zoomInfo, pickOwnCard, sessionCard } from '../src/index.ts';
+import { zoomInfo, pickOwnCard, sessionCard, renameTargets } from '../src/index.ts';
 let bad = 0, n = 0; const ok = (c: unknown, name: string, extra = '') => { n++; if (!c) { bad++; console.log('FAIL', name, extra); } };
 const eq = (a: unknown, b: unknown, name: string) => ok(JSON.stringify(a) === JSON.stringify(b), name, JSON.stringify(a));
 // 线上「AI+人文会议」说明的写法
@@ -11,17 +11,19 @@ eq(zoomInfo('http://zoom.com.cn/j/123456789'), { id: '123456789', url: 'https://
 eq(zoomInfo(null, undefined, '会议室 A'), null, '没有 Zoom');
 eq(zoomInfo('AI+医疗多模态', '飞书会议 https://vc.feishu.cn/j/641238205 电话 13800138000'), null, '只有飞书会议和电话号码的不算');
 eq(zoomInfo('zoom ID: 12345'), null, '位数不对的不算');
-// 群里找原来那条：正则自己发的、标题对得上、时间最近
-const items = [
-  { message_id: 'om_text', msg_type: 'text', sender: { id: 'cli_demo', sender_type: 'app' }, body: { content: '人文社会主题研讨会 · 征稿' }, create_time: '1000' },
-  { message_id: 'om_user', msg_type: 'interactive', sender: { id: 'ou_x', sender_type: 'user' }, body: { content: '人文社会主题研讨会 · 征稿' }, create_time: '1000' },
-  { message_id: 'om_other', msg_type: 'interactive', sender: { id: 'cli_other', sender_type: 'app' }, body: { content: '人文社会主题研讨会 · 征稿' }, create_time: '1000' },
-  { message_id: 'om_far', msg_type: 'interactive', sender: { id: 'cli_demo', sender_type: 'app' }, body: { content: '{"人文社会主题研讨会 · 征稿"}' }, create_time: '900000' },
-  { message_id: 'om_hit', msg_type: 'interactive', sender: { id: 'cli_demo', sender_type: 'app' }, body: { content: '{"人文社会主题研讨会 · 征稿"}' }, create_time: '2000' },
-  { message_id: 'om_med', msg_type: 'interactive', sender: { id: 'cli_demo', sender_type: 'app' }, body: { content: '{"医疗主题研讨会 · 征稿"}' }, create_time: '1000' },
-];
-ok(pickOwnCard(items, ['cli_demo'], '人文社会主题研讨会 · 征稿', 1500) === 'om_hit', '正则自己发的、标题对得上、时间最近');
-ok(pickOwnCard(items, ['cli_demo'], '金融主题研讨会 · 征稿', 1500) === null, '对不上的不改');
+// 原消息没记编号的：只认正则自己发的、发出时间前后 10 秒内的卡片，且正好一条（飞书列表里的卡片只给占位，看不到内容）
+const ph = '{"title":null,"elements":[[{"tag":"img"},{"tag":"text","text":"请升级至最新版本客户端，以查看内容"}]]}';
+const mk = (id: string, t: number, type = 'interactive', sender = { id: 'cli_demo', sender_type: 'app' }) => ({ message_id: id, msg_type: type, sender, body: { content: ph }, create_time: String(t) });
+ok(pickOwnCard([mk('om_hit', 1_000_004_000), mk('om_far', 1_000_030_000), mk('om_text', 1_000_001_000, 'text'), mk('om_user', 1_000_002_000, 'interactive', { id: 'ou_x', sender_type: 'user' }), mk('om_other', 1_000_003_000, 'interactive', { id: 'cli_other', sender_type: 'app' })],
+  ['cli_demo'], 1_000_000_000) === 'om_hit', '正则自己发的、前后 10 秒内只有一条：就是它');
+ok(pickOwnCard([mk('om_a', 1_000_002_000), mk('om_b', 1_000_008_000)], ['cli_demo'], 1_000_000_000) === null, '10 秒内有两条：对不上唯一一条，不改');
+ok(pickOwnCard([mk('om_a', 1_000_011_000)], ['cli_demo'], 1_000_000_000) === null, '超过 10 秒的不算');
+// 中心日历改名：重复日程改日程本身，单独改过的那一次、单独的日程各改各的，标题不完全一样的不改
+const rt = renameTargets([
+  { id: 'evtroot_1764590400', summary: 'AI+人文会议' }, { id: 'evtroot_1765195200', summary: 'AI+人文会议' },
+  { id: 'evtroot_1765800000', summary: 'AI+人文会议', is_exception: true }, { id: 'evtsingle', summary: 'AI+人文会议' },
+  { id: 'evtother_1764590400', summary: 'AI+人文会议（加开）' }, { id: 'evtmed_1764590400', summary: 'AI+医疗多模态' }], 'AI+人文会议');
+eq(rt, [{ event_id: 'evtroot', kind: '重复日程' }, { event_id: 'evtroot_1765800000', kind: '重复日程里单独改过的那一次' }, { event_id: 'evtsingle', kind: '日程' }], '改名的对象');
 // Zoom 会的卡片：列出会议号和密码，加入会议指向 Zoom
 const c = JSON.stringify(sessionCard({ title: '人文社会主题研讨会 · 已开会，请签到', tone: 'todo', fields: [['Zoom 会议号 / 密码', '89971825322 / 123456']],
   buttons: [{ text: '去签到', url: '#/live/x' }, { text: '加入会议', url: 'https://zoom.us/j/89971825322' }] }, {}, 'https://example.test'));

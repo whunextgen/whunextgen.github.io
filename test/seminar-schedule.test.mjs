@@ -42,10 +42,11 @@ assert.equal((await call(O1, 'select * from api.feishu_chat')).length, 2); n++;
 
 // 上线保护：测试里把迁移时刻挪到早先，后面再单独测
 await q("update path_param set value = to_jsonb('2026-11-01T00:00:00+08'::timestamptz) where key = 'schedule_live_from'");
-// 中心日历的标题对照只预置核对过时间的四项；认知基础、人文社会不在日历上
-assert.deepEqual((await q('select pattern, kind, seminar from calendar_title_map order by pattern')).map((x) => [x.pattern, x.seminar ?? x.kind]),
-  [['AI +金融项目会', 'fin'], ['AI+医疗多模态', 'med'], ['The Fin AI Webinar Series', 'lecture'], ['联席会议', 'council']]); n++;
-assert.deepEqual((await call(M, 'select code, on_calendar from api.seminar order by seq')).map((x) => [x.code, x.on_calendar]), [['cog', false], ['med', true], ['fin', true], ['hum', false]]); n++;
+// 中心日历的标题对照：预置核对过时间的四项，0260 起加上四个研讨会改名后的新名称
+const tmap = Object.fromEntries((await q('select pattern, kind, seminar from calendar_title_map')).map((x) => [x.pattern, x.seminar ?? x.kind]));
+assert.deepEqual(tmap, { 'AI +金融项目会': 'fin', 'AI+医疗多模态': 'med', 'The Fin AI Webinar Series': 'lecture', '联席会议': 'council',
+  '认知基础研讨会': 'cog', '人文社会研讨会': 'hum', '医疗研讨会': 'med', '金融研讨会': 'fin' }); n++;
+assert.deepEqual((await call(M, 'select code, on_calendar from api.seminar order by seq')).map((x) => [x.code, x.on_calendar]), [['cog', true], ['med', true], ['fin', true], ['hum', true]]); n++;
 
 // ---------- 排期：只有组织者和中心负责人 ----------
 const sched = (uid, sem, on, tm, mins, cfpOn, cfpTm, theme = null) =>

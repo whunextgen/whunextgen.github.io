@@ -41,7 +41,7 @@ export const VIEWS = new Set(['hr_invitation_default','hr_interview_calendar','h
   'biweekly_report', 'biweekly_status', 'submission', 'submission_review', 'review_point', 'review_thread', 'review_summary',
   'arr_cycle', 'arr_sponsor', 'arr_claim', 'path_tracker', 'path_person', 'rank_change',
   'seminar', 'snapshot', 'snapshot_pitch', 'query', 'person_attr', 'daily_mine', 'attend_event', 'assessment', 'merit', 'path_alert',
-  'today_mine', 'review_note', 'praise_mine', 'challenge_mine', 'title_mine', 'coin_mine', 'coin_ledger', 'compute_grant', 'period_record', 'unit_coin', 'unit_coin_balance', 'cluster_quota', 'cluster_usage', 'cluster_node', 'cluster_account', 'cluster_request', 'cluster_topic', 'course', 'unit_status', 'meeting', 'meeting_sync', 'center_calendar', 'meeting_session', 'meeting_series', 'feishu_chat', 'calendar_mark', 'calendar_title', 'director_grant', 'grant_test_meeting', 'query_draft', 'speak_order', 'meeting_transcript', 'council_motion', 'council_ballot', 'council_speech', 'council_info', 'council_rep', 'council_rep_pick', 'council_meeting', 'fixed_change', 'period_report', 'path_council', 'council_targets', 'council_people', 'selection_roster', 'recruit', 'recruit_interest', 'trial', 'trial_filing', 'feedback', 'admission_quota', 'admission', 'newcomer', 'term_review', 'term_record', 'special_approval', 'special_targets', 'special_budget_open', 'topic_issue', 'request_live', 'coin_quarter', 'budget_coin_exchange', 'coin_flow', 'coin_now', 'coin_task_rule', 'coin_task_award', 'feedback_route', 'api_grant', 'api_quarter', 'unit_api_key', 'unit_key_access', 'pay_grade', 'salary_people', 'salary_month', 'salary_line', 'candidate',
+  'today_mine', 'review_note', 'praise_mine', 'challenge_mine', 'title_mine', 'coin_mine', 'coin_ledger', 'compute_grant', 'period_record', 'unit_coin', 'unit_coin_balance', 'cluster_quota', 'cluster_usage', 'cluster_node', 'cluster_account', 'cluster_request', 'cluster_topic', 'course', 'unit_status', 'meeting', 'meeting_sync', 'center_calendar', 'meeting_session', 'meeting_series', 'feishu_chat', 'calendar_mark', 'calendar_title', 'director_grant', 'calendar_rename', 'grant_test_meeting', 'query_draft', 'speak_order', 'meeting_transcript', 'council_motion', 'council_ballot', 'council_speech', 'council_info', 'council_rep', 'council_rep_pick', 'council_meeting', 'fixed_change', 'period_report', 'path_council', 'council_targets', 'council_people', 'selection_roster', 'recruit', 'recruit_interest', 'trial', 'trial_filing', 'feedback', 'admission_quota', 'admission', 'newcomer', 'term_review', 'term_record', 'special_approval', 'special_targets', 'special_budget_open', 'topic_issue', 'request_live', 'coin_quarter', 'budget_coin_exchange', 'coin_flow', 'coin_now', 'coin_task_rule', 'coin_task_award', 'feedback_route', 'api_grant', 'api_quarter', 'unit_api_key', 'unit_key_access', 'pay_grade', 'salary_people', 'salary_month', 'salary_line', 'candidate',
   'category_subject', 'budget_alloc', 'line_exec', 'line_pick', 'budget_revision', 'budget_review',
   'resource_pick', 'resource_plan', 'resource_request', 'resource_stock', 'secret_access', 'petty_cash',
   'perm', 'role', 'role_grant', 'rbac_log',
@@ -282,6 +282,7 @@ export const RPC: Record<string, [string, string][]> = {
   set_calendar_vc_owner: [['user', 'uuid']],
   save_calendar_title: [['pattern', 'text'], ['kind', 'text'], ['seminar', 'text']],
   director_grant_revoke: [],
+  calendar_rename: [['from', 'text'], ['to', 'text']],
   remove_calendar_title: [['pattern', 'text']],
   record_training: [['course', 'text'], ['on', 'date'], ['present', 'uuid[]'], ['leave', 'uuid[]']],
   save_personal_snapshot: [['topic', 'uuid'], ['title', 'text'], ['link', 'text'], ['note', 'text']],
@@ -558,11 +559,12 @@ export function zoomInfo(...texts: (string | null | undefined)[]): ZoomInfo | nu
 // ---------- 发出去的卡片原地改（0259）：发件队列里带 edit_of 的一条，按自己的卡片内容改掉原来那条消息，不另发新的 ----------
 // 原来那条没记消息编号的：在群里按发出时间前后找正则自己发的卡片，标题对得上、时间最近的那条
 export type ChatMsg = { message_id?: string; msg_type?: string; create_time?: string | number; sender?: { id?: string; sender_type?: string }; body?: { content?: string } };
-export function pickOwnCard(items: ChatMsg[], appIds: string[], title: string, sentMs: number) {
-  const mine = items.filter((x) => x.message_id && x.msg_type === 'interactive' && x.sender?.sender_type === 'app' && (!x.sender?.id || appIds.includes(String(x.sender.id)))
-    && title && String(x.body?.content ?? '').includes(title));
-  mine.sort((a, b) => Math.abs(Number(a.create_time) - sentMs) - Math.abs(Number(b.create_time) - sentMs));
-  return mine[0]?.message_id ? String(mine[0].message_id) : null;
+// 原消息没记编号的（0259 以前发的）：飞书在消息列表里只给卡片（2.0）的占位（「请升级至最新版本客户端」），看不到内容，
+// 所以只认正则自己发的、发出时间前后 10 秒内的卡片，且只有一条时才算；对不上唯一一条的不改
+export function pickOwnCard(items: ChatMsg[], appIds: string[], sentMs: number) {
+  const near = items.filter((x) => x.message_id && x.msg_type === 'interactive' && x.sender?.sender_type === 'app' && (!x.sender?.id || appIds.includes(String(x.sender.id)))
+    && Math.abs(Number(x.create_time) - sentMs) <= 10_000);
+  return near.length === 1 ? String(near[0].message_id) : null;
 }
 async function editInPlace(env: Env, auth: { authorization: string }, editOf: number, card: unknown): Promise<string | null> {
   const [o] = await withUser(env, null, (sql) => sql`select target, message_id, sent_at, title from public.outbox_edit_target(${editOf}::bigint)`).catch(() => []);
@@ -575,14 +577,15 @@ async function editInPlace(env: Env, auth: { authorization: string }, editOf: nu
     const items: ChatMsg[] = [];
     let pt = '';
     for (let i = 0; i < 5; i++) {
-      const r = await feishu(`/im/v1/messages?container_id_type=chat&container_id=${encodeURIComponent(chat)}&start_time=${at - 900}&end_time=${at + 900}&sort_type=ByCreateTimeAsc&page_size=50${pt ? `&page_token=${encodeURIComponent(pt)}` : ''}`, { headers: auth }).catch((e) => ({ code: -1, msg: String(e) }));
+      const r = await feishu(`/im/v1/messages?container_id_type=chat&container_id=${encodeURIComponent(chat)}&start_time=${at - 60}&end_time=${at + 60}&sort_type=ByCreateTimeAsc&page_size=50${pt ? `&page_token=${encodeURIComponent(pt)}` : ''}`, { headers: auth }).catch((e) => ({ code: -1, msg: String(e) }));
+      if (r?.code === 99991672) return '读群消息失败：正则没有读群消息记录的权限（飞书开放平台须开通 im:message.history:readonly），原消息又没记编号，改不了';
       if (r?.code !== 0) return `读群消息失败：飞书返回 ${r?.code}：${String(r?.msg ?? '').slice(0, 120)}`;
       items.push(...((r.data?.items ?? []) as ChatMsg[]));
       if (!r.data?.has_more || !r.data?.page_token) break;
       pt = String(r.data.page_token);
     }
-    msg = pickOwnCard(items, [env.FEISHU_BOT_APP_ID, env.FEISHU_APP_ID].filter(Boolean) as string[], String(o.title ?? ''), at * 1000);
-    if (!msg) return `群里发出时间前后 15 分钟内没有找到标题为「${o.title ?? ''}」的正则卡片`;
+    msg = pickOwnCard(items, [env.FEISHU_BOT_APP_ID, env.FEISHU_APP_ID].filter(Boolean) as string[], new Date(o.sent_at).getTime());
+    if (!msg) return `没有记下消息编号，按发出时间对不上唯一一条（「${o.title ?? ''}」，群里发出时间前后 10 秒内正则发的卡片不是正好一条）；不改发新消息`;
     await withUser(env, null, (sql) => sql`select public.outbox_sent_msg(${editOf}::bigint, ${msg})`).catch(() => null);
   }
   const r = await feishu(`/im/v1/messages/${encodeURIComponent(msg)}`, { method: 'PATCH', headers: { ...auth, 'content-type': 'application/json; charset=utf-8' },
@@ -847,6 +850,41 @@ async function grantTestSync(env: Env) {
   }
 }
 
+// 中心日历上的日程改名（0260）：标题正好是原标题的日程——重复日程改日程本身（编号去掉 _时间 的那个），单独的日程和重复日程里
+// 单独改过的那一次（is_exception）各改各的；只改标题，不发飞书通知
+export type CalItem = { id: string; summary: string; is_exception?: boolean | null };
+export function renameTargets(items: CalItem[], from: string): { event_id: string; kind: string }[] {
+  const out = new Map<string, string>();
+  for (const it of items) {
+    if (it.summary !== from) continue;
+    const root = it.id.replace(/_\d{9,13}$/, '');
+    if (root !== it.id && !it.is_exception) out.set(root, '重复日程');
+    else out.set(it.id, root !== it.id ? '重复日程里单独改过的那一次' : '日程');
+  }
+  return [...out].map(([event_id, kind]) => ({ event_id, kind }));
+}
+async function calendarRenames(env: Env, base: string, items: CalItem[]) {
+  const todo = await withUser(env, null, (sql) => sql`select id, from_title, to_title from public.calendar_rename_todo()`).catch(() => []);
+  if (!todo.length) return;
+  const user = await directorAuth(env);
+  for (const t of todo as { id: string; from_title: string; to_title: string }[]) {
+    const results: { event_id: string; kind: string; ok: boolean; error?: string }[] = [];
+    let note = '';
+    if (!user) note = '没有中心负责人的有效授权，下一轮再试';
+    else {
+      const targets = renameTargets(items, t.from_title);
+      if (!targets.length) note = `往后 60 天的中心日历上没有标题为「${t.from_title}」的日程`;
+      for (const g of targets) {
+        const r = await feishu(`${base}/${encodeURIComponent(g.event_id)}`, { method: 'PATCH', headers: { ...user, 'content-type': 'application/json; charset=utf-8' },
+          body: JSON.stringify({ summary: t.to_title, need_notification: false }) }).catch((e) => ({ code: -1, msg: String(e) }));
+        results.push(r?.code === 0 ? { ...g, ok: true } : { ...g, ok: false, error: `飞书返回 ${r?.code}：${String(r?.msg ?? '').slice(0, 160)}` });
+      }
+      if (targets.length) note = `改了 ${results.filter((x) => x.ok).length} / ${results.length} 个`;
+    }
+    // 没有授权的不算办过：结果记一条失败，下一轮再试
+    await withUser(env, null, (sql) => sql`select public.calendar_rename_done(${t.id}::uuid, ${JSON.stringify(user ? results : [{ event_id: '', kind: '', ok: false, error: note }])}::text::jsonb, ${note})`).catch((e) => console.error('存改名结果', e));
+  }
+}
 const goneMsg = (x: any) => /not exist|not found|deleted|cancel/i.test(String(x?.msg ?? ''));
 async function calendarSync(env: Env) {
   const [w] = await withUser(env, null, (sql) => sql`select calendar_id, from_ts, to_ts from public.calendar_pull_window()`).catch(() => []);
@@ -859,20 +897,20 @@ async function calendarSync(env: Env) {
   const origin = env.NOTICE_ORIGIN || 'https://clain-finance.pages.dev';
   // 一、先读：重复日程按每一次展开（日程视图一次至多 40 天，分段读）；有一段读不到的，这一轮不处理，免得误判为已删
   const items = new Map<string, { id: string; summary: string; start: number | null; end: number | null; date: string | null; status: string; url: string | null;
-    zoom_id?: string | null; zoom_url?: string | null; zoom_pwd?: string | null }>();
+    zoom_id?: string | null; zoom_url?: string | null; zoom_pwd?: string | null; is_exception?: boolean | null }>();
   const bare: { id: string; text: string }[] = [];
   let complete = true;
   for (let from = Number(w.from_ts); from < Number(w.to_ts); from += 40 * 86400) {
     const to = Math.min(Number(w.to_ts), from + 40 * 86400 - 1);
     const r = await feishu(`${base}/instance_view?start_time=${from}&end_time=${to}&user_id_type=open_id`, { headers: auth }).catch(() => null);
     if (r?.code !== 0) { console.error('读中心日历', r?.code, String(r?.msg ?? '').slice(0, 120)); complete = false; break; }
-    for (const it of (r.data?.items ?? []) as { event_id?: string; summary?: string; description?: string; location?: { name?: string; address?: string }; status?: string; start_time?: { timestamp?: string; date?: string }; end_time?: { timestamp?: string; date?: string }; vchat?: { meeting_url?: string } }[]) {
+    for (const it of (r.data?.items ?? []) as { event_id?: string; summary?: string; description?: string; location?: { name?: string; address?: string }; status?: string; is_exception?: boolean; start_time?: { timestamp?: string; date?: string }; end_time?: { timestamp?: string; date?: string }; vchat?: { meeting_url?: string } }[]) {
       if (!it.event_id) continue;
       const z = zoomInfo(it.summary, it.description, it.location?.name, it.location?.address);
       items.set(String(it.event_id), { id: String(it.event_id), summary: String(it.summary ?? ''), status: String(it.status ?? ''),
         start: it.start_time?.timestamp ? Number(it.start_time.timestamp) : null, end: it.end_time?.timestamp ? Number(it.end_time.timestamp) : null,
         date: it.start_time?.date ?? null, url: it.vchat?.meeting_url && /^https:\/\/\S+$/.test(it.vchat.meeting_url) ? it.vchat.meeting_url : null,
-        zoom_id: z?.id ?? null, zoom_url: z?.url ?? null, zoom_pwd: z?.passcode ?? null });
+        zoom_id: z?.id ?? null, zoom_url: z?.url ?? null, zoom_pwd: z?.passcode ?? null, is_exception: it.is_exception ?? null });
       if (!z && it.description === undefined) bare.push({ id: String(it.event_id), text: String(it.summary ?? '') });
     }
   }
@@ -899,6 +937,8 @@ async function calendarSync(env: Env) {
       if ((r?.code === 0 && r.data?.event?.status === 'cancelled') || (r && r.code !== 0 && goneMsg(r)))
         await withUser(env, null, (sql) => sql`select public.calendar_event_gone(${m.session_id}::uuid)`).catch((e) => console.error('取消日历上删掉的会', e));
     }
+    // 中心负责人提的改名：按这一轮读到的日程找，下一轮读日历时就是新标题（场次按日程编号对上，不会重复）
+    await calendarRenames(env, base, [...items.values()].filter((x) => x.status !== 'cancelled')).catch((e) => console.error('中心日历改名', e));
   }
   // 二、再写：正则里新排、改、取消的。中心日历归中心负责人，正则的应用身份写不进去：有他的授权就以他的身份写
   const todo = (await withUser(env, null, (sql) => sql`select * from public.calendar_push_todo()`)) as unknown as CalPush[];
