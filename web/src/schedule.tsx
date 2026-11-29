@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { rpc, useViews, type PeoplePick } from './api';
+import { grantTestCreate, grantTestDelete, rpc, useViews, type PeoplePick } from './api';
 import { ActionDialog, Badge, Empty, Loading, type Field } from './ui';
 
 // 会议排期（0252）：研讨会由组织者、讲座由人事岗排期；到点中台自动开会、超时自动散会，征稿、预告、签到通知自动发到飞书群。
@@ -153,6 +153,35 @@ export function DirectorGrant() {
       {on && <button className="ghost sm danger" onClick={() => setAct({ title: '撤销授权', label: '撤销', danger: true, hint: '撤销后正则不再以你的身份办事：中心日历写不进去，你名下的妙记读不到。',
         fields: [], run: () => rpc('director_grant_revoke', {}) })}>撤销授权</button>}
     </div>
+    {on && <GrantTest />}
     {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} danger={act.danger} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
   </>;
+}
+
+// 测试会（0256）：不建研讨会、讲座、联席会议（那些会发通知），以你的身份建一场「正则测试会（可忽略）」，试自动录制和妙记读取
+interface GrantTest { id: string; created_at: string; starts_at: string; ends_at: string; meeting_url: string | null; status: 'failed' | 'created' | 'done' | 'gave_up' | 'deleted';
+  on_calendar: boolean; minutes_owner: string | null; transcript_ok: boolean | null; transcript_len: number | null; transcript_head: string | null; steps: Record<string, string>; tries: number; checked_at: string | null }
+const GT: Record<GrantTest['status'], string> = { failed: '没建成', created: '已建，会后每 5 分钟查一次录制和妙记', done: '已取到逐字稿', gave_up: '开始后 3 小时没取到，不再查', deleted: '日程已删除' };
+const STEP: [string, string][] = [['auth', '授权'], ['create', '建日程'], ['list', '找会议'], ['recording', '录制'], ['meta', '妙记'], ['transcript', '逐字稿'], ['delete', '删日程'], ['end', '结束']];
+function GrantTest() {
+  const { data, reload } = useViews<{ t: GrantTest[] }>({ t: ['grant_test_meeting'] }, 'grant-test');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const go = (f: () => Promise<unknown>) => { setBusy(true); setErr(''); f().then(reload).catch((e) => setErr((e as Error).message)).finally(() => setBusy(false)); };
+  const t = data ? [...data.t].sort((a, b) => b.created_at.localeCompare(a.created_at))[0] : undefined;
+  return <div style={{ marginTop: 10 }}>
+    <p className="sub2">测试会：以你的身份在中心日历上建一场 30 分钟、五分钟后开始的「正则测试会（可忽略）」，附飞书视频会议并开自动录制；不进排期、不发任何通知。
+      你进会、说几句话（一两分钟即可）、结束会议；会后中台每 5 分钟查一次录制和妙记，以你的身份读逐字稿，开始后 3 小时为止。</p>
+    <div className="actions" style={{ justifyContent: 'flex-start' }}>
+      <button className="sm ghost" disabled={busy} onClick={() => go(grantTestCreate)}>建一场测试会</button>
+      {t?.meeting_url && t.status !== 'deleted' && <a className="btn sm" href={t.meeting_url} target="_blank" rel="noreferrer">加入测试会</a>}
+      {t && t.on_calendar && t.status !== 'deleted' && <button className="sm ghost danger" disabled={busy} onClick={() => go(() => grantTestDelete(t.id))}>删除测试会日程</button>}
+      <button className="sm ghost" onClick={reload}>刷新</button>
+    </div>
+    {err && <p className="msg bad">{err}</p>}
+    {t && <p className="sub2">{bjFull(t.starts_at)} 开始（北京时间）· {GT[t.status]}{t.tries ? ` · 已查 ${t.tries} 次，上次 ${bjFull(t.checked_at)}` : ''}
+      {t.minutes_owner && <><br />妙记归：{t.minutes_owner}</>}
+      {t.transcript_ok && <><br />逐字稿 {t.transcript_len} 字：{t.transcript_head}</>}
+      {STEP.filter(([k]) => t.steps?.[k]).map(([k, n]) => <span key={k}><br />{n}：{t.steps[k]}</span>)}</p>}
+  </div>;
 }

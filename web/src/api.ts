@@ -71,6 +71,9 @@ const post = (path: string, body: unknown) => send(path, { method: 'POST', heade
 export type SecretKind = 'resource' | 'allocation' | 'unit';
 export const secretSet = (kind: SecretKind, id: string, secret: string): Promise<string | null> => post('/api/secret/set', { kind, id, secret });
 export const secretGet = (kind: SecretKind, id: string): Promise<string> => post('/api/secret/get', { kind, id });
+// 测试会（0256）：中心负责人建一场、删日程
+export const grantTestCreate = (): Promise<string | null> => post('/api/grant-test/create', {});
+export const grantTestDelete = (id: string): Promise<string | null> => post('/api/grant-test/delete', { id });
 
 // 接口目录：全部视图和操作的名称、列和参数，只有结构，不含数据
 export interface ApiMeta { tools: { name: string; description: string }[]; views: { view: string; columns: string[] }[]; actions: { action: string; params: string[] }[] }

@@ -1,5 +1,5 @@
 // 中心负责人授权（0255）：授权页地址与权限、用谁的身份、失效判断、以他的身份建日程
-import { grantAuthorizeUrl, grantScopes, GRANT_SCOPES, pickAuth, grantDead, calendarEventBody } from '../src/index.ts';
+import { grantAuthorizeUrl, grantScopes, GRANT_SCOPES, pickAuth, grantDead, calendarEventBody, testEventBody, testStartMs, meetingNoOf, minuteTokenOf, TEST_MEETING_TITLE } from '../src/index.ts';
 let bad = 0, n = 0; const ok = (c: unknown, name: string, extra = '') => { n++; if (!c) { bad++; console.log('FAIL', name, extra); } };
 const u = new URL(grantAuthorizeUrl('cli_demo', 'https://example.test/auth/feishu/callback', 'st', GRANT_SCOPES));
 ok(u.origin + u.pathname === 'https://accounts.feishu.cn/open-apis/authen/v1/authorize', '授权页与飞书登录同一个', u.toString());
@@ -13,4 +13,12 @@ const t = { job_id: 1, act: 'upsert', session_id: 's', cal_event_id: null, summa
 const asUser = calendarEventBody(t, 'https://example.test', 'create_user') as any;
 ok(asUser.need_notification === false && asUser.vchat.vc_type === 'vc' && asUser.vchat.meeting_settings.auto_record === true && !('owner_id' in asUser.vchat.meeting_settings), '以中心负责人的身份建：他就是主持人，开自动录制，不发飞书自己的日程通知', JSON.stringify(asUser));
 ok((calendarEventBody(t, 'x', 'times') as any).need_notification === false && (calendarEventBody(t, 'x', 'own') as any).need_notification === false, '改日程也不发飞书自己的通知');
+// 测试会（0256）
+const tb = testEventBody(Date.parse('2026-11-30T02:05:00Z')) as any;
+ok(tb.summary === '正则测试会（可忽略）' && tb.summary === TEST_MEETING_TITLE && tb.description === '测试自动录制和妙记读取，不需要参加' && tb.need_notification === false && !('attendees' in tb), '测试会：标题、说明、不发通知、没有参会人', JSON.stringify(tb));
+ok(Number(tb.end_time.timestamp) - Number(tb.start_time.timestamp) === 1800 && tb.start_time.timezone === 'Asia/Shanghai' && tb.vchat.vc_type === 'vc' && tb.vchat.meeting_settings.auto_record === true, '30 分钟、飞书视频会议、自动录制');
+const st = testStartMs(Date.parse('2026-11-30T02:00:30Z'));
+ok(st === Date.parse('2026-11-30T02:06:00Z'), '五分钟后，取整到分', new Date(st).toISOString());
+ok(meetingNoOf('https://vc.feishu.cn/j/123456789') === '123456789' && meetingNoOf('https://zoom.us/j/123456789') === null && meetingNoOf(null) === null, '飞书会议号');
+ok(minuteTokenOf('https://demo.feishu.cn/minutes/obcnDemoTok123') === 'obcnDemoTok123' && minuteTokenOf('https://vc.feishu.cn/j/1') === null, '妙记编号');
 console.log(bad ? `${bad} failed` : `grant: all passed (${n})`); process.exit(bad ? 1 : 0);

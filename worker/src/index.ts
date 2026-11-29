@@ -41,7 +41,7 @@ export const VIEWS = new Set(['hr_invitation_default','hr_interview_calendar','h
   'biweekly_report', 'biweekly_status', 'submission', 'submission_review', 'review_point', 'review_thread', 'review_summary',
   'arr_cycle', 'arr_sponsor', 'arr_claim', 'path_tracker', 'path_person', 'rank_change',
   'seminar', 'snapshot', 'snapshot_pitch', 'query', 'person_attr', 'daily_mine', 'attend_event', 'assessment', 'merit', 'path_alert',
-  'today_mine', 'review_note', 'praise_mine', 'challenge_mine', 'title_mine', 'coin_mine', 'coin_ledger', 'compute_grant', 'period_record', 'unit_coin', 'unit_coin_balance', 'cluster_quota', 'cluster_usage', 'cluster_node', 'cluster_account', 'cluster_request', 'cluster_topic', 'course', 'unit_status', 'meeting', 'meeting_sync', 'center_calendar', 'meeting_session', 'meeting_series', 'feishu_chat', 'calendar_mark', 'calendar_title', 'director_grant', 'query_draft', 'speak_order', 'meeting_transcript', 'council_motion', 'council_ballot', 'council_speech', 'council_info', 'council_rep', 'council_rep_pick', 'council_meeting', 'fixed_change', 'period_report', 'path_council', 'council_targets', 'council_people', 'selection_roster', 'recruit', 'recruit_interest', 'trial', 'trial_filing', 'feedback', 'admission_quota', 'admission', 'newcomer', 'term_review', 'term_record', 'special_approval', 'special_targets', 'special_budget_open', 'topic_issue', 'request_live', 'coin_quarter', 'budget_coin_exchange', 'coin_flow', 'coin_now', 'coin_task_rule', 'coin_task_award', 'feedback_route', 'api_grant', 'api_quarter', 'unit_api_key', 'unit_key_access', 'pay_grade', 'salary_people', 'salary_month', 'salary_line', 'candidate',
+  'today_mine', 'review_note', 'praise_mine', 'challenge_mine', 'title_mine', 'coin_mine', 'coin_ledger', 'compute_grant', 'period_record', 'unit_coin', 'unit_coin_balance', 'cluster_quota', 'cluster_usage', 'cluster_node', 'cluster_account', 'cluster_request', 'cluster_topic', 'course', 'unit_status', 'meeting', 'meeting_sync', 'center_calendar', 'meeting_session', 'meeting_series', 'feishu_chat', 'calendar_mark', 'calendar_title', 'director_grant', 'grant_test_meeting', 'query_draft', 'speak_order', 'meeting_transcript', 'council_motion', 'council_ballot', 'council_speech', 'council_info', 'council_rep', 'council_rep_pick', 'council_meeting', 'fixed_change', 'period_report', 'path_council', 'council_targets', 'council_people', 'selection_roster', 'recruit', 'recruit_interest', 'trial', 'trial_filing', 'feedback', 'admission_quota', 'admission', 'newcomer', 'term_review', 'term_record', 'special_approval', 'special_targets', 'special_budget_open', 'topic_issue', 'request_live', 'coin_quarter', 'budget_coin_exchange', 'coin_flow', 'coin_now', 'coin_task_rule', 'coin_task_award', 'feedback_route', 'api_grant', 'api_quarter', 'unit_api_key', 'unit_key_access', 'pay_grade', 'salary_people', 'salary_month', 'salary_line', 'candidate',
   'category_subject', 'budget_alloc', 'line_exec', 'line_pick', 'budget_revision', 'budget_review',
   'resource_pick', 'resource_plan', 'resource_request', 'resource_stock', 'secret_access', 'petty_cash',
   'perm', 'role', 'role_grant', 'rbac_log',
@@ -636,6 +636,104 @@ async function directorAuth(env: Env, minLeftMs = 10 * 60e3): Promise<{ authoriz
     // 版本号对不上：同时跑的另一轮已经换过，再取一次它换来的
   }
   return null;
+}
+
+// ---------- 测试会（0256）：以中心负责人的身份建一场 30 分钟的会，会后查录制、妙记和逐字稿，不进排期、不发通知 ----------
+export const TEST_MEETING_TITLE = '正则测试会（可忽略）';
+export function testEventBody(startMs: number) {
+  const s = Math.floor(startMs / 1000);
+  return { summary: TEST_MEETING_TITLE, description: '测试自动录制和妙记读取，不需要参加', need_notification: false,
+    start_time: { timestamp: String(s), timezone: 'Asia/Shanghai' }, end_time: { timestamp: String(s + 30 * 60), timezone: 'Asia/Shanghai' },
+    vchat: { vc_type: 'vc', meeting_settings: { auto_record: true, allow_attendees_start: true } } };
+}
+// 开始时间：五分钟后，取整到分
+export const testStartMs = (now = Date.now()) => Math.ceil((now + 5 * 60e3) / 60e3) * 60e3;
+export const meetingNoOf = (u: string | null | undefined) => { const d = String(u ?? '').replace(/[^0-9]/g, ''); return /feishu|larksuite/.test(String(u ?? '')) && d.length >= 9 ? d.slice(-9) : null; };
+export const minuteTokenOf = (u: string | null | undefined) => String(u ?? '').match(/\/minutes\/([0-9a-zA-Z]+)/)?.[1] ?? null;
+const fsErr = (x: any) => `飞书返回 ${x?.code ?? x?.status ?? '无'}：${String(x?.msg ?? '').slice(0, 120)}`;
+async function centerCalendarFor(env: Env) {
+  const [w] = await withUser(env, null, (sql) => sql`select calendar_id from public.calendar_pull_window()`).catch(() => []);
+  if (!w?.calendar_id) return null;
+  const auth = await tenantAuth(env);
+  return auth ? centerCalendarId(String(w.calendar_id), auth) : null;
+}
+async function grantTestCreate(env: Env, uid: string) {
+  const user = await directorAuth(env);
+  const start = testStartMs();
+  const save = (evId: string | null, url: string | null, err: string | null) =>
+    withUser(env, uid, (sql) => sql`select public.grant_test_create(${evId}::text, ${url}::text, ${new Date(start).toISOString()}::timestamptz, ${new Date(start + 30 * 60e3).toISOString()}::timestamptz, ${err}::text) as id`);
+  if (!user) return save(null, null, '没有中心负责人的有效授权');
+  const calId = await centerCalendarFor(env);
+  if (!calId) return save(null, null, '没有设中心日历，或按名称没有搜到');
+  const r = await feishu(`/calendar/v4/calendars/${encodeURIComponent(calId)}/events`, { method: 'POST', headers: { ...user, 'content-type': 'application/json; charset=utf-8' },
+    body: JSON.stringify(testEventBody(start)) }).catch((e) => ({ code: -1, msg: String(e) }));
+  if (r?.code !== 0) return save(null, null, fsErr(r));
+  const ev = r.data?.event ?? {};
+  return save(ev.event_id ? String(ev.event_id) : null, ev.vchat?.meeting_url ? String(ev.vchat.meeting_url) : null, null);
+}
+async function grantTestDelete(env: Env, uid: string, id: string) {
+  const [ev] = await withUser(env, uid, (sql) => sql`select public.grant_test_event(${id}::uuid) as cal_event_id`);
+  const user = await directorAuth(env);
+  const calId = await centerCalendarFor(env);
+  let err: string | null = null;
+  if (!user) err = '没有中心负责人的有效授权';
+  else if (!calId) err = '没有设中心日历';
+  else if (ev?.cal_event_id) {
+    const r = await feishu(`/calendar/v4/calendars/${encodeURIComponent(calId)}/events/${encodeURIComponent(String(ev.cal_event_id))}?need_notification=false`, { method: 'DELETE', headers: user }).catch((e) => ({ code: -1, msg: String(e) }));
+    if (r?.code !== 0 && !/not exist|not found|deleted/i.test(String(r?.msg ?? ''))) err = fsErr(r);
+  }
+  await withUser(env, uid, (sql) => sql`select public.grant_test_deleted(${id}::uuid, ${err}::text)`);
+  return err;
+}
+// 定时任务：会议号 → 飞书会议（应用身份，按会议号查）→ 录制（先以中心负责人的身份，再用应用身份）→ 妙记信息和逐字稿（以中心负责人的身份）
+async function grantTestSync(env: Env) {
+  const todo = await withUser(env, null, (sql) => sql`select id, meeting_url, starts_at, vc_meeting_id, minute_token from public.grant_test_todo()`).catch(() => []);
+  if (!todo.length) return;
+  const user = await directorAuth(env);
+  const tenant = await tenantAuth(env);
+  for (const t of todo as any[]) {
+    const p: Record<string, unknown> = {}; const steps: Record<string, string> = {};
+    let mid: string | null = t.vc_meeting_id, tok: string | null = t.minute_token;
+    if (!user) steps.auth = '没有中心负责人的有效授权';
+    if (!tok && !mid) {
+      const no = meetingNoOf(t.meeting_url);
+      if (!no) steps.list = '日程上没有飞书会议号';
+      else if (!tenant) steps.list = '取不到正则的应用凭证';
+      else {
+        const from = Math.floor(new Date(t.starts_at).getTime() / 1000) - 3600, to = Math.floor(Date.now() / 1000);
+        const l = await feishu(`/vc/v1/meetings/list_by_no?meeting_no=${no}&start_time=${from}&end_time=${to}&page_size=20`, { headers: tenant }).catch((e) => ({ code: -1, msg: String(e) }));
+        const ids = ((l?.data?.meeting_briefs ?? []) as { id?: string }[]).map((b) => b.id).filter(Boolean) as string[];
+        steps.list = l?.code !== 0 ? fsErr(l) : ids.length ? `会议号 ${no} 找到 ${ids.length} 场` : `会议号 ${no} 还没有开过（须有人进会）`;
+        if (ids.length) { mid = ids[ids.length - 1]; p.vc_meeting_id = mid; }
+      }
+    }
+    if (!tok && mid) {
+      const tries: string[] = [];
+      for (const [who, a] of [['中心负责人', user], ['正则', tenant]] as [string, { authorization: string } | null][]) {
+        if (!a || tok) continue;
+        const r = await feishu(`/vc/v1/meetings/${encodeURIComponent(mid)}/recording`, { headers: a }).catch((e) => ({ code: -1, msg: String(e) }));
+        const url = r?.code === 0 ? String(r.data?.recording?.url ?? '') : '';
+        tok = minuteTokenOf(url);
+        tries.push(`以${who}的身份：${r?.code === 0 ? (tok ? `取到妙记 ${url}` : '有录制但还没有妙记链接') : fsErr(r)}`);
+      }
+      steps.recording = tries.join('；');
+      if (tok) p.minute_token = tok;
+    }
+    if (tok && user) {
+      const m = await feishu(`/minutes/v1/minutes/${encodeURIComponent(tok)}?user_id_type=union_id`, { headers: user }).catch((e) => ({ code: -1, msg: String(e) }));
+      steps.meta = m?.code === 0 ? `妙记「${String(m.data?.minute?.title ?? '').slice(0, 40)}」，归 ${m.data?.minute?.owner_id ?? '—'}` : fsErr(m);
+      if (m?.code === 0 && m.data?.minute?.owner_id) p.minutes_owner = String(m.data.minute.owner_id);
+      const r = await fetch(`https://open.feishu.cn/open-apis/minutes/v1/minutes/${encodeURIComponent(tok)}/transcript?need_speaker=true&need_timestamp=true&file_format=txt`, { headers: user }).catch(() => null);
+      const ct = r?.headers.get('content-type') ?? '';
+      if (r?.ok && !ct.includes('json')) {
+        const text = await r.text();
+        Object.assign(p, { transcript_ok: true, transcript_len: text.length, transcript_head: text.slice(0, 200) });
+        steps.transcript = `取到逐字稿 ${text.length} 字`;
+      } else { const j = r ? await r.json().catch(() => null) as any : null; steps.transcript = `${fsErr(j ?? { status: r?.status })}（妙记可能还在生成）`; p.transcript_ok = false; }
+    }
+    p.steps = steps;
+    await withUser(env, null, (sql) => sql`select public.grant_test_progress(${t.id}::uuid, ${JSON.stringify(p)}::text::jsonb)`).catch((e) => console.error('存测试会', e));
+  }
 }
 
 const goneMsg = (x: any) => /not exist|not found|deleted|cancel/i.test(String(x?.msg ?? ''));
@@ -1677,6 +1775,17 @@ export default {
         return json({ result: token }, 200, { ...cors, 'cache-control': 'no-store' });
       }
       // 密钥与账号：保存时加密，取用时解密；数据库里只有密文，每次取用都留记录
+      // 测试会（0256）：中心负责人建一场、删日程
+      const gt = url.pathname.match(/^\/api\/grant-test\/(create|delete)$/)?.[1];
+      if (gt && req.method === 'POST') {
+        if (req.headers.get('origin') !== appOrigin) return json({ error: '来源不允许' }, 403, cors);
+        const [me] = await withUser(env, uid, (sql) => sql`select app_role() = 'director' as ok`);
+        if (!me?.ok) return json({ error: '由中心负责人办理' }, 403, cors);
+        if (gt === 'create') { const [row] = await grantTestCreate(env, uid); return json({ result: row?.id ?? null }, 200, cors); }
+        const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+        if (!/^[0-9a-f-]{36}$/.test(String(body.id ?? ''))) return json({ error: '参数有误' }, 400, cors);
+        return json({ result: await grantTestDelete(env, uid, String(body.id)) }, 200, cors);
+      }
       const sec = url.pathname.match(/^\/api\/secret\/(set|get)$/)?.[1];
       if (sec && req.method === 'POST') {
         if (req.headers.get('origin') !== appOrigin) return json({ error: '来源不允许' }, 403, cors);
@@ -1730,6 +1839,8 @@ export default {
     // 录音整理每轮（5 分钟）都查：会议结束满 1 小时后取逐字稿、提取质疑草稿；没取到的 20 小时后重试，最多 3 次。
     // 待办查询很轻，没有待办时不调飞书和模型。原来每天只在凌晨 4 点跑，凌晨 3 点后自动结束的会要多等一天（2026-11-26 医疗研讨会）
     await transcriptSync(env).catch((e) => console.error('录音整理', e));
+    // 测试会（0256）：会后查录制、妙记和逐字稿
+    await grantTestSync(env).catch((e) => console.error('测试会', e));
     // 飞书头像补齐每小时一轮（每小时头 5 分钟）
     if (new Date().getUTCMinutes() < 5) await avatarSync(env).catch((e) => console.error('飞书头像', e));
     // 正则所在的群也是每小时一轮，组织者选研讨会的群用
