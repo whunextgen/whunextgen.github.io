@@ -1,0 +1,16 @@
+// 中心负责人授权（0255）：授权页地址与权限、用谁的身份、失效判断、以他的身份建日程
+import { grantAuthorizeUrl, grantScopes, GRANT_SCOPES, pickAuth, grantDead, calendarEventBody } from '../src/index.ts';
+let bad = 0, n = 0; const ok = (c: unknown, name: string, extra = '') => { n++; if (!c) { bad++; console.log('FAIL', name, extra); } };
+const u = new URL(grantAuthorizeUrl('cli_demo', 'https://example.test/auth/feishu/callback', 'st', GRANT_SCOPES));
+ok(u.origin + u.pathname === 'https://accounts.feishu.cn/open-apis/authen/v1/authorize', '授权页与飞书登录同一个', u.toString());
+ok(u.searchParams.get('client_id') === 'cli_demo' && u.searchParams.get('redirect_uri') === 'https://example.test/auth/feishu/callback' && u.searchParams.get('state') === 'st' && u.searchParams.get('response_type') === 'code', '参数');
+const sc = (u.searchParams.get('scope') ?? '').split(' ');
+ok(sc.includes('offline_access') && sc.includes('calendar:calendar.event:create') && sc.includes('vc:record:readonly') && sc.includes('minutes:minutes:readonly') && sc.includes('minutes:minutes.transcript:export'), '权限：续期、日历写、录制、妙记', sc.join(' '));
+ok(grantScopes('  a:b   c:d ').join('|') === 'a:b|c:d' && grantScopes('').length === GRANT_SCOPES.length && grantScopes(undefined) === GRANT_SCOPES, '权限名可用配置覆盖');
+ok(pickAuth('user', 'tenant') === 'user' && pickAuth(null, 'tenant') === 'tenant' && pickAuth(undefined, null) === null, '有授权用中心负责人的身份，没有用应用身份');
+ok(grantDead({ code: 20064, msg: 'refresh token revoked' }) && grantDead({ error: 'invalid_grant' }) && !grantDead({ code: -1, msg: 'fetch failed' }) && !grantDead({ code: 99991400, msg: 'rate limit' }), '授权失效与一时的错误分开');
+const t = { job_id: 1, act: 'upsert', session_id: 's', cal_event_id: null, summary: '联席会议', description: null, start_ts: 100, end_ts: 200, all_day: null, owner_union_id: 'on_demo', calendar_id: 'c', page: null, own_event: false };
+const asUser = calendarEventBody(t, 'https://example.test', 'create_user') as any;
+ok(asUser.need_notification === false && asUser.vchat.vc_type === 'vc' && asUser.vchat.meeting_settings.auto_record === true && !('owner_id' in asUser.vchat.meeting_settings), '以中心负责人的身份建：他就是主持人，开自动录制，不发飞书自己的日程通知', JSON.stringify(asUser));
+ok((calendarEventBody(t, 'x', 'times') as any).need_notification === false && (calendarEventBody(t, 'x', 'own') as any).need_notification === false, '改日程也不发飞书自己的通知');
+console.log(bad ? `${bad} failed` : `grant: all passed (${n})`); process.exit(bad ? 1 : 0);

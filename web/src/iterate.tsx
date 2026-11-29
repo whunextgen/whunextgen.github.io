@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { rpc, useViews, type Me, type PeoplePick, type Project, type ProjectMember, type ProjectTag } from './api';
 import { ActionDialog, Badge, Empty, Loading, can, day, num, today, type Field } from './ui';
 import { OpenMeeting, type Meeting } from './live';
-import { LectureSeries, SessionList } from './schedule';
+import { DirectorGrant, LectureSeries, SessionList } from './schedule';
 
 // 快照与质疑：《The Path of an Independent Researcher》草案第五十三版第五、六节。
 // 研究单元每期交一次快照，提交给主题研讨会；组织者接收、在会上记入质疑、结束讨论；
@@ -214,6 +214,7 @@ export function IteratePage({ me }: { me: Me }) {
       <SessionList kind="lecture" canSchedule={canAttend.lecture} title="周日讲座排期" />
       {(canAttend.lecture || data.cal[0]?.can_set) && <section className="wb-sec" style={{ marginTop: -8 }}>
         <LectureSeries canRun={canAttend.lecture} director={!!data.cal[0]?.can_set} people={[...data.people].sort((a, b) => a.name.localeCompare(b.name, 'zh'))} vcOwner={{ id: data.cal[0]?.vc_owner_id ?? null, name: data.cal[0]?.vc_owner_name ?? null }} />
+        {data.cal[0]?.can_set && <div style={{ marginTop: 10 }}><DirectorGrant /></div>}
       </section>}
 
       {(canAttend.lecture || canAttend.seminar || canAttend.council) && (

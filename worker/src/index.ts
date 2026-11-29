@@ -23,6 +23,7 @@ export interface Env {
   SESSION_SECRET: string;
   APP_ORIGIN?: string;                        // 前端地址；不设时前端与接口同源（页面由本 Worker 的静态资源提供）
   HR_PRIVATE_KEY?: string;                   // 独立32字节base64密钥，私密资料/PDF；不得随代码提交
+  FEISHU_GRANT_SCOPES?: string;               // 中心负责人授权的权限名（空格分隔）；不设用代码里的 GRANT_SCOPES
   VAULT_KEY?: string;                         // 加密密钥与账号用的口令；丢了，库里存的密钥就解不开
   FEISHU_NOTIFY?: string;                     // 设为 on 才真正发飞书通知；不设时消息只在数据库里排队，过 24 小时作废
   ASSIST_CHAT_ID?: string;                    // 协助群。队列里对象为 assist 的通知（GitHub 事件）发到这个群
@@ -40,7 +41,7 @@ export const VIEWS = new Set(['hr_invitation_default','hr_interview_calendar','h
   'biweekly_report', 'biweekly_status', 'submission', 'submission_review', 'review_point', 'review_thread', 'review_summary',
   'arr_cycle', 'arr_sponsor', 'arr_claim', 'path_tracker', 'path_person', 'rank_change',
   'seminar', 'snapshot', 'snapshot_pitch', 'query', 'person_attr', 'daily_mine', 'attend_event', 'assessment', 'merit', 'path_alert',
-  'today_mine', 'review_note', 'praise_mine', 'challenge_mine', 'title_mine', 'coin_mine', 'coin_ledger', 'compute_grant', 'period_record', 'unit_coin', 'unit_coin_balance', 'cluster_quota', 'cluster_usage', 'cluster_node', 'cluster_account', 'cluster_request', 'cluster_topic', 'course', 'unit_status', 'meeting', 'meeting_sync', 'center_calendar', 'meeting_session', 'meeting_series', 'feishu_chat', 'calendar_mark', 'calendar_title', 'query_draft', 'speak_order', 'meeting_transcript', 'council_motion', 'council_ballot', 'council_speech', 'council_info', 'council_rep', 'council_rep_pick', 'council_meeting', 'fixed_change', 'period_report', 'path_council', 'council_targets', 'council_people', 'selection_roster', 'recruit', 'recruit_interest', 'trial', 'trial_filing', 'feedback', 'admission_quota', 'admission', 'newcomer', 'term_review', 'term_record', 'special_approval', 'special_targets', 'special_budget_open', 'topic_issue', 'request_live', 'coin_quarter', 'budget_coin_exchange', 'coin_flow', 'coin_now', 'coin_task_rule', 'coin_task_award', 'feedback_route', 'api_grant', 'api_quarter', 'unit_api_key', 'unit_key_access', 'pay_grade', 'salary_people', 'salary_month', 'salary_line', 'candidate',
+  'today_mine', 'review_note', 'praise_mine', 'challenge_mine', 'title_mine', 'coin_mine', 'coin_ledger', 'compute_grant', 'period_record', 'unit_coin', 'unit_coin_balance', 'cluster_quota', 'cluster_usage', 'cluster_node', 'cluster_account', 'cluster_request', 'cluster_topic', 'course', 'unit_status', 'meeting', 'meeting_sync', 'center_calendar', 'meeting_session', 'meeting_series', 'feishu_chat', 'calendar_mark', 'calendar_title', 'director_grant', 'query_draft', 'speak_order', 'meeting_transcript', 'council_motion', 'council_ballot', 'council_speech', 'council_info', 'council_rep', 'council_rep_pick', 'council_meeting', 'fixed_change', 'period_report', 'path_council', 'council_targets', 'council_people', 'selection_roster', 'recruit', 'recruit_interest', 'trial', 'trial_filing', 'feedback', 'admission_quota', 'admission', 'newcomer', 'term_review', 'term_record', 'special_approval', 'special_targets', 'special_budget_open', 'topic_issue', 'request_live', 'coin_quarter', 'budget_coin_exchange', 'coin_flow', 'coin_now', 'coin_task_rule', 'coin_task_award', 'feedback_route', 'api_grant', 'api_quarter', 'unit_api_key', 'unit_key_access', 'pay_grade', 'salary_people', 'salary_month', 'salary_line', 'candidate',
   'category_subject', 'budget_alloc', 'line_exec', 'line_pick', 'budget_revision', 'budget_review',
   'resource_pick', 'resource_plan', 'resource_request', 'resource_stock', 'secret_access', 'petty_cash',
   'perm', 'role', 'role_grant', 'rbac_log',
@@ -280,6 +281,7 @@ export const RPC: Record<string, [string, string][]> = {
   set_seminar_chat: [['seminar', 'text'], ['chat', 'text']],
   set_calendar_vc_owner: [['user', 'uuid']],
   save_calendar_title: [['pattern', 'text'], ['kind', 'text'], ['seminar', 'text']],
+  director_grant_revoke: [],
   remove_calendar_title: [['pattern', 'text']],
   record_training: [['course', 'text'], ['on', 'date'], ['present', 'uuid[]'], ['leave', 'uuid[]']],
   save_personal_snapshot: [['topic', 'uuid'], ['title', 'text'], ['link', 'text'], ['note', 'text']],
@@ -569,19 +571,73 @@ export type CalPush = { job_id: string | number; act: string; session_id: string
   end_ts: string | number | null; all_day: string | null; owner_union_id: string | null; calendar_id: string | null; page: string | null; own_event: boolean };
 // 日程的时间：时间未定的讲座写成全天
 const nextDay = (d: string) => new Date(Date.parse(`${String(d).slice(0, 10)}T00:00:00Z`) + 864e5).toISOString().slice(0, 10);
-export function calendarEventBody(t: CalPush, origin: string, mode: 'create' | 'create_plain' | 'own' | 'times') {
+export function calendarEventBody(t: CalPush, origin: string, mode: 'create' | 'create_user' | 'create_plain' | 'own' | 'times') {
   const timed = t.start_ts != null && t.end_ts != null;
   const times = timed
     ? { start_time: { timestamp: String(t.start_ts), timezone: 'Asia/Shanghai' }, end_time: { timestamp: String(t.end_ts), timezone: 'Asia/Shanghai' } }
     : { start_time: { date: String(t.all_day).slice(0, 10) }, end_time: { date: nextDay(String(t.all_day)) } };
-  if (mode === 'times') return times;
+  if (mode === 'times') return { ...times, need_notification: false };
   const page = t.page && /^#\/[\w\-/]+$/.test(t.page) ? `\n研讨会页：${origin}/${t.page}` : '';
   const text = { summary: t.summary, description: `${t.description ?? ''}${page}`.slice(0, 4000) };
-  if (mode === 'own') return { ...text, ...times };
+  if (mode === 'own') return { ...text, ...times, need_notification: false };
   // 飞书视频会议；能开自动录制的开上（主持人：中心负责人指定的人，或排期的人）。被拒时退回不带会议设置
-  const settings = mode === 'create' ? { meeting_settings: { auto_record: true, allow_attendees_start: true, ...(t.owner_union_id ? { owner_id: t.owner_union_id } : {}) } } : {};
+  // 以中心负责人的身份建（create_user）：建日程的人就是会议的主持人，不另指定
+  const settings = mode === 'create' ? { meeting_settings: { auto_record: true, allow_attendees_start: true, ...(t.owner_union_id ? { owner_id: t.owner_union_id } : {}) } }
+    : mode === 'create_user' ? { meeting_settings: { auto_record: true, allow_attendees_start: true } } : {};
   return { ...text, ...times, need_notification: false, vchat: { vc_type: 'vc', ...settings } };
 }
+// ---------- 中心负责人授权（0255）：正则以他的身份写中心日历、建会、读妙记 ----------
+// 授权的权限（飞书用户身份）。须在飞书开放平台给正则逐项开通；名称有出入的，可用 FEISHU_GRANT_SCOPES（空格分隔）覆盖，不必改代码
+export const GRANT_SCOPES = ['offline_access', 'calendar:calendar', 'calendar:calendar:readonly', 'calendar:calendar.event:create', 'calendar:calendar.event:update',
+  'calendar:calendar.event:delete', 'calendar:calendar.event:read', 'vc:meeting:readonly', 'vc:record:readonly', 'minutes:minutes:readonly', 'minutes:minutes.transcript:export'];
+export const grantScopes = (override?: string) => (override && override.trim() ? override.trim().split(/\s+/) : GRANT_SCOPES);
+// 授权页地址：与飞书登录同一个应用、同一个回调地址（回调里按签过名的标记分辨是登录还是授权）
+export function grantAuthorizeUrl(appId: string, redirectUri: string, state: string, scopes: string[]) {
+  const to = new URL('https://accounts.feishu.cn/open-apis/authen/v1/authorize');
+  to.searchParams.set('client_id', appId);
+  to.searchParams.set('redirect_uri', redirectUri);
+  to.searchParams.set('response_type', 'code');
+  to.searchParams.set('state', state);
+  to.searchParams.set('scope', scopes.join(' '));
+  to.searchParams.set('prompt', 'consent');
+  return to.toString();
+}
+// 用谁的身份：有中心负责人的授权就用他的，否则用正则的应用身份
+export const pickAuth = <T,>(user: T | null | undefined, tenant: T | null | undefined) => user ?? tenant ?? null;
+const GRANT_OWNER = 'feishu_grant:director';
+// 刷新令牌失效（被撤销、过期、已用过）的，标为失效；其余（网络、限流）下一轮再试
+export const grantDead = (r: any) => /invalid_grant|expired|revoked|invalid.*refresh|refresh.*invalid|20026|20037|20064|20073|20074/i.test(`${r?.code ?? ''} ${r?.error ?? ''} ${r?.msg ?? ''} ${r?.error_description ?? ''}`);
+async function grantSave(env: Env, version: number, tok: any) {
+  const now = Date.now();
+  const refresh = await seal(env.VAULT_KEY!, GRANT_OWNER, String(tok.refresh_token));
+  const access = await seal(env.VAULT_KEY!, GRANT_OWNER, String(tok.access_token));
+  const aExp = new Date(now + Number(tok.expires_in ?? 7200) * 1000).toISOString();
+  const rExp = tok.refresh_token_expires_in ? new Date(now + Number(tok.refresh_token_expires_in) * 1000).toISOString() : null;
+  const [row] = await withUser(env, null, (sql) => sql`select public.director_grant_refreshed(${version}::int, ${refresh}::text, ${access}::text, ${aExp}::timestamptz, ${rExp}::timestamptz, ${tok.scope ? String(tok.scope) : null}::text) as ok`);
+  return row?.ok === true;
+}
+// 中心负责人身份的凭据：访问令牌离到期不足 minLeft 的先换新（刷新令牌随之换新，一起存）；没有授权、授权失效或没有加密口令的返回空
+async function directorAuth(env: Env, minLeftMs = 10 * 60e3): Promise<{ authorization: string } | null> {
+  if (!env.VAULT_KEY) return null;
+  for (let i = 0; i < 2; i++) {
+    const [g] = await withUser(env, null, (sql) => sql`select status, version, refresh_cipher, access_cipher, access_expires_at from public.director_grant_get()`).catch(() => []);
+    if (!g || g.status !== 'active' || !g.refresh_cipher) return null;
+    if (g.access_cipher && new Date(g.access_expires_at).getTime() > Date.now() + minLeftMs)
+      return { authorization: `Bearer ${await unseal(env.VAULT_KEY, GRANT_OWNER, String(g.access_cipher))}` };
+    const r = await feishu('/authen/v2/oauth/token', { method: 'POST', headers: { 'content-type': 'application/json; charset=utf-8' },
+      body: JSON.stringify({ grant_type: 'refresh_token', client_id: env.FEISHU_APP_ID, client_secret: env.FEISHU_APP_SECRET,
+        refresh_token: await unseal(env.VAULT_KEY, GRANT_OWNER, String(g.refresh_cipher)) }) }).catch((e) => ({ code: -1, msg: String(e) }));
+    if (!r?.access_token || !r?.refresh_token) {
+      const err = `飞书返回 ${r?.code ?? r?.error ?? '无'}：${String(r?.error_description ?? r?.msg ?? '').slice(0, 160)}`;
+      await withUser(env, null, (sql) => sql`select public.director_grant_failed(${Number(g.version)}::int, ${err}::text, ${grantDead(r)}::boolean)`).catch((e) => console.error('记授权失败', e));
+      return null;
+    }
+    if (await grantSave(env, Number(g.version), r)) return { authorization: `Bearer ${r.access_token}` };
+    // 版本号对不上：同时跑的另一轮已经换过，再取一次它换来的
+  }
+  return null;
+}
+
 const goneMsg = (x: any) => /not exist|not found|deleted|cancel/i.test(String(x?.msg ?? ''));
 async function calendarSync(env: Env) {
   const [w] = await withUser(env, null, (sql) => sql`select calendar_id, from_ts, to_ts from public.calendar_pull_window()`).catch(() => []);
@@ -615,15 +671,17 @@ async function calendarSync(env: Env) {
         await withUser(env, null, (sql) => sql`select public.calendar_event_gone(${m.session_id}::uuid)`).catch((e) => console.error('取消日历上删掉的会', e));
     }
   }
-  // 二、再写：正则里新排、改、取消的
+  // 二、再写：正则里新排、改、取消的。中心日历归中心负责人，正则的应用身份写不进去：有他的授权就以他的身份写
   const todo = (await withUser(env, null, (sql) => sql`select * from public.calendar_push_todo()`)) as unknown as CalPush[];
-  const json = { ...auth, 'content-type': 'application/json; charset=utf-8' };
+  const user = todo.length ? await directorAuth(env) : null;
+  const wAuth = pickAuth(user, auth)!;
+  const json = { ...wAuth, 'content-type': 'application/json; charset=utf-8' };
   for (const t of todo) {
     let r: any = null; let gone = false;
     const idType = String(t.owner_union_id ?? '').startsWith('on_') ? 'union_id' : 'open_id';
     if (t.act === 'delete') {
       if (t.cal_event_id) {
-        r = await feishu(`${base}/${encodeURIComponent(t.cal_event_id)}?need_notification=false`, { method: 'DELETE', headers: auth }).catch((e) => ({ code: -1, msg: String(e) }));
+        r = await feishu(`${base}/${encodeURIComponent(t.cal_event_id)}?need_notification=false`, { method: 'DELETE', headers: wAuth }).catch((e) => ({ code: -1, msg: String(e) }));
         if (r?.code !== 0 && goneMsg(r)) r = { code: 0 };
       } else r = { code: 0 };
     } else if (t.cal_event_id) {
@@ -631,7 +689,7 @@ async function calendarSync(env: Env) {
       r = await feishu(`${base}/${encodeURIComponent(t.cal_event_id)}`, { method: 'PATCH', headers: json, body: JSON.stringify(calendarEventBody(t, origin, t.own_event ? 'own' : 'times')) }).catch((e) => ({ code: -1, msg: String(e) }));
       if (r?.code !== 0 && goneMsg(r)) gone = true;
     } else {
-      r = await feishu(`${base}?user_id_type=${idType}`, { method: 'POST', headers: json, body: JSON.stringify(calendarEventBody(t, origin, 'create')) }).catch((e) => ({ code: -1, msg: String(e) }));
+      r = await feishu(`${base}?user_id_type=${idType}`, { method: 'POST', headers: json, body: JSON.stringify(calendarEventBody(t, origin, user ? 'create_user' : 'create')) }).catch((e) => ({ code: -1, msg: String(e) }));
       if (r?.code !== 0) r = await feishu(base, { method: 'POST', headers: json, body: JSON.stringify(calendarEventBody(t, origin, 'create_plain')) }).catch((e) => ({ code: -1, msg: String(e) }));
     }
     if (gone) {
@@ -705,7 +763,7 @@ async function meetingSync(env: Env) {
   const todo = await withUser(env, null, (sql) => sql`select event_id, feishu_no, zoom_id, from_ts, to_ts, has_minutes, ended from public.meeting_sync_todo()`);
   if (!todo.length) return;
   const why = (x: any, hint: string) => `飞书返回 ${x?.code ?? '无'}：${String(x?.msg ?? '').slice(0, 80)}${hint}`;
-  let ztok: string | null | undefined;
+  let ztok: string | null | undefined; let dAuth: { authorization: string } | null | undefined;
   for (const t of todo) {
     if (t.zoom_id) {
       // Zoom：散会后读参会报告；按邮箱、姓名对上
@@ -745,7 +803,8 @@ async function meetingSync(env: Env) {
           if (g?.code !== 0) { note = why(g, '（读参会名单失败）'); continue; }
           for (const pt of (g.data?.meeting?.participants ?? []) as { id?: string; user_type?: number }[]) if (pt.id && pt.user_type === 1) ids.add(pt.id);
           if (!t.has_minutes && !minutes && String(g.data?.meeting?.status) === '3') {
-            const r = await feishu(`/vc/v1/meetings/${b.id}/recording`, { headers: auth }).catch(() => null);
+            let r = await feishu(`/vc/v1/meetings/${b.id}/recording`, { headers: auth }).catch(() => null);
+            if (r?.code !== 0) { if (dAuth === undefined) dAuth = await directorAuth(env); if (dAuth) r = await feishu(`/vc/v1/meetings/${b.id}/recording`, { headers: dAuth }).catch(() => r); }
             if (r?.code === 0 && r.data?.recording?.url) minutes = String(r.data.recording.url);
             else if (r && r.code !== 124002) note = (note ? note + '；' : '') + why(r, '（读录制失败，确认会议开了录制、正则有 vc:record:readonly 权限）');
           }
@@ -787,7 +846,7 @@ export function vttToText(vtt: string) {
 }
 async function transcriptSync(env: Env) {
   const todo = await withUser(env, null, (sql) => sql`select event_id, zoom_id, minutes_link from public.transcript_todo()`).catch(() => []);
-  let tok: string | null | undefined; let ztok: string | null | undefined;
+  let tok: string | null | undefined; let ztok: string | null | undefined; let uAuth: { authorization: string } | null | undefined;
   for (const t of todo) {
     let body: string | null = null; let note = ''; let source: 'feishu' | 'zoom' | null = null;
     if (t.zoom_id) {
@@ -811,13 +870,18 @@ async function transcriptSync(env: Env) {
           body: JSON.stringify({ app_id: env.FEISHU_BOT_APP_ID || env.FEISHU_APP_ID, app_secret: env.FEISHU_BOT_APP_SECRET || env.FEISHU_APP_SECRET }) }).catch(() => null);
         tok = r?.tenant_access_token ? String(r.tenant_access_token) : null;
       }
+      if (uAuth === undefined) uAuth = await directorAuth(env);
       if (!mt) note = '纪要链接不是飞书妙记';
-      else if (!tok) note = '取不到正则的应用凭证';
+      else if (!tok && !uAuth) note = '取不到正则的应用凭证';
       else {
-        const r = await fetch(`https://open.feishu.cn/open-apis/minutes/v1/minutes/${mt}/transcript?need_speaker=true&need_timestamp=true&file_format=txt`, { headers: { authorization: `Bearer ${tok}` } }).catch(() => null);
-        const ct = r?.headers.get('content-type') ?? '';
-        if (r?.ok && !ct.includes('json')) body = await r.text();
-        else { const j = r ? await r.json().catch(() => null) as any : null; note = `飞书返回 ${j?.code ?? r?.status ?? '无'}：${String(j?.msg ?? '').slice(0, 80)}（妙记可能还在生成，或正则没有这份妙记的读取权限）`; }
+        for (const [who, a] of [['中心负责人', uAuth?.authorization], ['正则', tok ? `Bearer ${tok}` : null]] as [string, string | null | undefined][]) {
+          if (!a || body) continue;
+          const r = await fetch(`https://open.feishu.cn/open-apis/minutes/v1/minutes/${mt}/transcript?need_speaker=true&need_timestamp=true&file_format=txt`, { headers: { authorization: a } }).catch(() => null);
+          const ct = r?.headers.get('content-type') ?? '';
+          if (r?.ok && !ct.includes('json')) body = await r.text();
+          else { const j = r ? await r.json().catch(() => null) as any : null; note = (note ? note + '；' : '') + `以${who}的身份读，飞书返回 ${j?.code ?? r?.status ?? '无'}：${String(j?.msg ?? '').slice(0, 80)}`; }
+        }
+        if (!body) note += '（妙记可能还在生成，或没有这份妙记的读取权限）';
       }
     }
     if (body) note = `已取到逐字稿，${body.length} 字`;
@@ -1396,7 +1460,46 @@ export default {
         const h = new Headers({ location: to.toString() });
         h.append('set-cookie', setCookie('fp_state', await sign(env.SESSION_SECRET, 'state', state, 600), 600));
         h.append('set-cookie', setCookie('fp_to', await sign(env.SESSION_SECRET, 'to', safeTo(url.searchParams.get('to')), 600), 600));
+        h.append('set-cookie', setCookie('fp_grant', '', 0));   // 登录不带授权的标记
         return new Response(null, { status: 302, headers: h });
+      }
+
+      // 中心负责人授权正则以其身份管理中心日历和会议妙记（0255）：须已登录、是中心负责人；令牌加密后才进数据库
+      if (url.pathname === '/auth/feishu/grant') {
+        const uid = await verify(env.SESSION_SECRET, 'uid', jar.fp_session);
+        if (!uid) return new Response(null, { status: 302, headers: { location: `/auth/feishu/login?to=${encodeURIComponent('/iterate')}` } });
+        const [me] = await withUser(env, uid, (sql) => sql`select app_role() = 'director' as ok`);
+        if (!me?.ok) return json({ error: '由中心负责人本人授权' }, 403);
+        if (!env.VAULT_KEY) return json({ error: '尚未配置加密口令 VAULT_KEY，暂不能授权' }, 503);
+        const state = b64u(crypto.getRandomValues(new Uint8Array(16)));
+        const h = new Headers({ location: grantAuthorizeUrl(env.FEISHU_APP_ID, redirectUri, state, grantScopes(env.FEISHU_GRANT_SCOPES)) });
+        h.append('set-cookie', setCookie('fp_state', await sign(env.SESSION_SECRET, 'state', state, 600), 600));
+        h.append('set-cookie', setCookie('fp_grant', await sign(env.SESSION_SECRET, 'grant', uid, 600), 600));
+        return new Response(null, { status: 302, headers: h });
+      }
+
+      if (url.pathname === '/auth/feishu/callback' && jar.fp_grant) {
+        const back = (msg: string) => { const h = new Headers({ location: `${appOrigin}/?grant=${encodeURIComponent(msg)}#/iterate` }); h.append('set-cookie', setCookie('fp_grant', '', 0)); h.append('set-cookie', setCookie('fp_state', '', 0)); return new Response(null, { status: 302, headers: h }); };
+        const guid = await verify(env.SESSION_SECRET, 'grant', jar.fp_grant);
+        const state = await verify(env.SESSION_SECRET, 'state', jar.fp_state);
+        const code = url.searchParams.get('code');
+        if (!guid || !state || !code || state !== url.searchParams.get('state')) return back('授权状态无效，请重新授权');
+        if (!env.VAULT_KEY) return back('尚未配置加密口令 VAULT_KEY');
+        const tok = await feishu('/authen/v2/oauth/token', { method: 'POST', headers: { 'content-type': 'application/json; charset=utf-8' },
+          body: JSON.stringify({ grant_type: 'authorization_code', client_id: env.FEISHU_APP_ID, client_secret: env.FEISHU_APP_SECRET, code, redirect_uri: redirectUri }) }).catch(() => null);
+        if (!tok?.access_token) return back(`飞书授权失败：${String(tok?.error_description ?? tok?.msg ?? '').slice(0, 80)}`);
+        if (!tok.refresh_token) return back('飞书没有给可以续期的令牌：请确认正则已开通 offline_access');
+        const info = await feishu('/authen/v1/user_info', { headers: { authorization: `Bearer ${tok.access_token}` } }).catch(() => null);
+        const u = info?.data;
+        if (info?.code !== 0 || !u?.open_id) return back('读取飞书身份失败');
+        const now = Date.now();
+        try {
+          await withUser(env, guid, async (sql) => sql`select public.director_grant_set(${u.union_id ?? null}::text, ${u.open_id}::text, ${u.name ?? null}::text, ${tok.scope ? String(tok.scope) : null}::text,
+            ${await seal(env.VAULT_KEY!, GRANT_OWNER, String(tok.refresh_token))}::text, ${await seal(env.VAULT_KEY!, GRANT_OWNER, String(tok.access_token))}::text,
+            ${new Date(now + Number(tok.expires_in ?? 7200) * 1000).toISOString()}::timestamptz,
+            ${tok.refresh_token_expires_in ? new Date(now + Number(tok.refresh_token_expires_in) * 1000).toISOString() : null}::timestamptz)`);
+        } catch (e: any) { return back(String(e?.message ?? '保存授权失败').slice(0, 80)); }
+        return back('ok');
       }
 
       if (url.pathname === '/auth/feishu/callback') {
@@ -1617,6 +1720,8 @@ export default {
     await withUser(env, null, (sql) => sql`select public.trial_tick()`).catch((e) => console.error('试做期提醒', e));
     await withUser(env, null, (sql) => sql`select public.join_tick()`).catch((e) => console.error('新人与改进目标提醒', e));
     await feedbackSync(env).catch((e) => console.error('反馈转议题', e));
+    // 中心负责人的授权：访问令牌离到期不足 40 分钟就换新，免得用到一半过期；刷新令牌随之换新
+    await directorAuth(env, 40 * 60e3).catch((e) => console.error('中心负责人授权换新', e));
     // 会议排期（0252）：先同步中心日历（先读后写），再按时开会、散会、发征稿与预告；读完飞书会议（挂上会议号、自动签到）后发签到通知、更新现场卡片
     await calendarSync(env).catch((e) => console.error('中心日历同步', e));
     await withUser(env, null, (sql) => sql`select public.meeting_schedule_tick()`).catch((e) => console.error('会议排期', e));

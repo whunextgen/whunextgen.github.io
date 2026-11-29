@@ -129,3 +129,30 @@ export function CouncilChat({ director }: { director: boolean }) {
     {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
   </>;
 }
+
+// 中心负责人授权正则以其身份管理中心日历和会议妙记（0255）：中心日历归中心负责人，正则自己的身份写不进去
+interface Grant { feishu_name: string | null; user_name: string | null; scopes: string | null; status: 'active' | 'error' | 'revoked'; granted_at: string; refreshed_at: string | null;
+  access_expires_at: string | null; refresh_expires_at: string | null; last_error: string | null }
+const bjFull = (ts: string | null) => (ts ? `${bjDay(ts)} ${bjTime(ts)}` : '—');
+export function DirectorGrant() {
+  const { data, reload } = useViews<{ g: Grant[] }>({ g: ['director_grant'] });
+  const [msg] = useState(() => { const m = new URLSearchParams(location.search).get('grant'); if (m) history.replaceState(null, '', location.pathname + location.hash); return m; });
+  const [act, setAct] = useState<Act | null>(null);
+  if (!data) return null;
+  const g = data.g[0];
+  const on = g?.status === 'active';
+  return <>
+    <p className="sub2">中心日历归中心负责人，正则自己的身份只能读、写不进去。授权一次后，正则以你的身份：写中心日历（新建、改、删日程，含重复日程的某一次，不发飞书自己的日程通知）；
+      建会时由你做视频会议的主持人并开自动录制；读你名下会议的妙记逐字稿。授权随时可以撤销。</p>
+    {msg && <p className={`msg ${msg === 'ok' ? 'ok' : 'bad'}`}>{msg === 'ok' ? '已授权。' : msg}</p>}
+    {g && <p className="sub2">{on ? '已授权' : g.status === 'error' ? '授权已失效，请重新授权' : '已撤销'}：飞书账号 {g.feishu_name ?? g.user_name ?? '—'}，授权于 {bjFull(g.granted_at)}（北京时间），
+      上次续期 {bjFull(g.refreshed_at)}，访问令牌 {bjFull(g.access_expires_at)} 到期{g.refresh_expires_at ? `，续期令牌 ${bjFull(g.refresh_expires_at)} 到期（每次续期都换新）` : ''}。
+      {g.last_error && <><br />上次出错：{g.last_error}</>}{g.scopes && <><br />权限：{g.scopes}</>}</p>}
+    <div className="actions" style={{ justifyContent: 'flex-start' }}>
+      <a className="btn sm" href="/auth/feishu/grant">{on ? '重新授权' : '授权正则以你的身份管理中心日历和会议妙记'}</a>
+      {on && <button className="ghost sm danger" onClick={() => setAct({ title: '撤销授权', label: '撤销', danger: true, hint: '撤销后正则不再以你的身份办事：中心日历写不进去，你名下的妙记读不到。',
+        fields: [], run: () => rpc('director_grant_revoke', {}) })}>撤销授权</button>}
+    </div>
+    {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} danger={act.danger} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
+  </>;
+}
