@@ -589,7 +589,7 @@ export function calendarEventBody(t: CalPush, origin: string, mode: 'create' | '
 // ---------- 中心负责人授权（0255）：正则以他的身份写中心日历、建会、读妙记 ----------
 // 授权的权限（飞书用户身份）。须在飞书开放平台给正则逐项开通；名称有出入的，可用 FEISHU_GRANT_SCOPES（空格分隔）覆盖，不必改代码
 export const GRANT_SCOPES = ['offline_access', 'calendar:calendar', 'calendar:calendar:readonly', 'calendar:calendar.event:create', 'calendar:calendar.event:update',
-  'calendar:calendar.event:delete', 'calendar:calendar.event:read', 'vc:meeting:readonly', 'vc:record:readonly', 'minutes:minutes:readonly', 'minutes:minutes.transcript:export'];
+  'calendar:calendar.event:delete', 'calendar:calendar.event:read', 'vc:record:readonly', 'minutes:minutes:readonly', 'minutes:minutes.transcript:export'];
 export const grantScopes = (override?: string) => (override && override.trim() ? override.trim().split(/\s+/) : GRANT_SCOPES);
 // 授权页地址：与飞书登录同一个应用、同一个回调地址（回调里按签过名的标记分辨是登录还是授权）
 export function grantAuthorizeUrl(appId: string, redirectUri: string, state: string, scopes: string[]) {
