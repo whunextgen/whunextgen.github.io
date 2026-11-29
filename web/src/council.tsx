@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { rpc, useViews, type Me, type PeoplePick } from './api';
 import { ActionDialog, Badge, Empty, Loading, day, type Field } from './ui';
+import { CouncilChat, SessionList } from './schedule';
 
 // 联席会议：议题从提案、附议、讨论、表决到否决期和生效，全在中台办。会上表决在会议现场页，紧急议题可以会外表决
 export interface Motion { id: string; seq: number; mtype: 'main' | 'amend' | 'reconsider' | 'procedural' | 'inquiry'; decided_note?: string | null; director_decision?: string | null; can_decide?: boolean; can_execute?: boolean; auto?: boolean; category: string; title: string; body: string; link: string | null;
@@ -63,6 +64,8 @@ export function CouncilPage(_: { me: Me }) {
           fields: [{ name: 'p', label: '成员', options: [...data.persons].sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((x): [string, string] => [x.id, `${x.name}（${x.rank_label}）`]) }, { name: 'r', label: '依据', type: 'area' }],
           run: (v) => rpc('propose_removal', { person: v.p, reason: v.r }).then((id) => { location.hash = `#/motion/${id}`; }) })}>建议退组</button>}</div>
       <p className="lede">有表决权的成员 {info?.electorate ?? '—'} 人（Researcher、Rising Star、PI）· {info?.term}学期代表 {info?.rep_name ?? '尚未推选'}（列席，有发言权）· Director 不参加，决议通过后三个工作日内可以否决。会上表决在会议现场页进行。</p>
+      <SessionList kind="council" canSchedule={!!(info?.can_chair || info?.am_director)} title="联席会议排期" />
+      <section className="wb-sec" style={{ marginTop: -8 }}><CouncilChat director={!!info?.am_director} /></section>
       {groups.map(([name, rows]) => rows.length > 0 && <section className="wb-sec" key={name}>
         <h3>{name} <span className="h3sub">{rows.length} 份</span></h3>
         <div className="scroll"><table className="wb-table"><thead><tr><th>议题</th><th>类别</th><th>提案人</th><th>规则</th><th>状态</th></tr></thead>

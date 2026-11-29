@@ -3,9 +3,11 @@
 --       开会前可以改、可以取消。周日讲座由人事岗按「每两周一次」的规则排（锚定 2026-03-15，周日），中台自动排出往后八周，
 --       单次可以改期或取消（如节假日）。讲座的开始时间未定前，日历照样标出这一天，但不自动开会、不发预告。
 --       现在各研讨会（每周）、讲座（每两周）、联席会议都已在中心日历上，以日历为准：中台不预置规则，规则只在中心日历上没有的时候用。
---   二、通知：研讨会排期后向该研讨会的飞书群和全员大群发征稿通知；报告截止前约 24 小时再提醒一次（截止距排期不足 24 小时的不提醒）；
---       改时间或截止发更改通知，取消发取消通知。讲座不征稿，前一天上午十点后向大群发讲座预告。
---       从中心日历读进来的（每周的例会），开会前 7 天内才征稿，报告截止默认为开会前 48 小时。
+--   二、通知只发开会前 72 小时内的：研讨会开会前 72 小时（排期时已不足 72 小时的当即）向该研讨会的飞书群和全员大群发征稿通知；
+--       征稿到报告截止超过 24 小时的，截止前约 24 小时再提醒一次；72 小时内改时间或截止发更改通知，取消发取消通知；更远的改动、取消不发，
+--       到时征稿写的就是新的时间。讲座不征稿，前一天上午十点后向大群发讲座预告。从中心日历读进来的，报告截止默认为开会前 24 小时。
+--       联席会议同样：开会前 72 小时向大群发联席会议通知（时间、会议链接、议程：已附议待表决的议题），开会时发签到通知。
+--       上线时（迁移执行后 30 分钟内）开始的会，不自动开会、不发签到通知，免得上线当中突然发出。
 --   三、研讨会的飞书群：定时任务每小时读正则所在的群，组织者或中心负责人在研讨会页选定本研讨会的群；没选的只发大群。
 --   四、自动开会、散会：到开始时间中台自动开会（与「开会」一样有签到码，记在排期的人名下），开始后时长加 60 分钟仍未散会的自动散会。
 --       组织者手动「开会」时，前后两小时内有排期的，挂到那一场上，不另开一场。
@@ -15,7 +17,10 @@
 --   六、中心日历：正则里排的每一场（含讲座）由定时任务写到中心日历上（附飞书视频会议，尽量开自动录制），改、取消同步过去；
 --       组织者直接在中心日历上加的、改的、删的研讨会和讲座，下一轮同步时进正则（重复日程按每一次展开）；哪个日程标题对应哪个会，
 --       由中心负责人在对照表里维护（已按现在日历上的标题预置）。日历上已有的那一次不另建日程。日历写入经队列办理，失败的重试。
---   七、议程：研讨会某一场的议程，是这个研讨会在开会那一期接收讨论的快照（口头报告在前、海报在后），不另建对象。
+--   七、议程：研讨会某一场的议程，是这个研讨会在开会那一期接收讨论的快照（口头报告在前、海报在后）；联席会议的议程是已附议、
+--       待会上表决的议题（附议即列入下次会议），开会时把这些议题挂到这场会上（motion.meeting_id）。都不另建对象。
+--   八、中心日历上的标题对照：只预置核对过时间的几项（医疗、金融两个研讨会的例会，联席会议，周日讲座）；认知基础、人文社会的研讨会
+--       不在日历上，由组织者在正则排期、写到日历上。
 
 -- ---------- 时钟 ----------
 -- 定时任务和排期用的「现在」。线上即 now()；测试里可设 app.now
@@ -150,8 +155,7 @@ create table calendar_title_map (
 select seal('calendar_title_map');
 create trigger audit after insert or update or delete on calendar_title_map for each row execute function trg_audit();
 insert into calendar_title_map (pattern, kind, seminar) values
-  ('心理认知组例会', 'seminar', 'cog'), ('AI+医疗多模态', 'seminar', 'med'), ('AI +金融项目会', 'seminar', 'fin'), ('AI+人文会议', 'seminar', 'hum'),
-  ('联席会议', 'council', null), ('The Fin AI Webinar Series', 'lecture', null);
+  ('AI+医疗多模态', 'seminar', 'med'), ('AI +金融项目会', 'seminar', 'fin'), ('联席会议', 'council', null), ('The Fin AI Webinar Series', 'lecture', null);
 
 create function save_calendar_title(p_pattern text, p_kind text, p_seminar text default null) returns void language plpgsql security definer set search_path = public as $$
 declare pt text := btrim(coalesce(p_pattern, ''));
@@ -169,6 +173,25 @@ begin
   delete from calendar_title_map where pattern = p_pattern;
   if not found then raise exception '对照表里没有这一条'; end if;
 end $$;
+
+-- 上线保护：迁移执行后 30 分钟内开始的会，不自动开会、不发签到通知
+insert into path_param (key, value) values ('schedule_live_from', to_jsonb(now() + interval '30 minutes')) on conflict (key) do update set value = excluded.value;
+-- 联席会议的飞书群：中心负责人选定；选了的，开会期间现场卡片发到这个群
+insert into path_param (key, value) values ('council_chat', 'null') on conflict (key) do nothing;
+create function set_council_chat(p_chat text) returns void language plpgsql security definer set search_path = public as $$
+declare c text := nullif(btrim(coalesce(p_chat, '')), '');
+begin
+  if app_role() is distinct from 'director' then raise exception '由中心负责人选定' using errcode = '42501'; end if;
+  if c is not null and not exists (select 1 from feishu_chat where id = c) then raise exception '正则不在这个群里，请先把正则加进群，一小时内出现在列表里'; end if;
+  update path_param set value = to_jsonb(c) where key = 'council_chat';
+end $$;
+create function council_chat() returns text language sql stable security definer set search_path = public as $$
+  select value #>> '{}' from path_param where key = 'council_chat'
+$$;
+-- 开会前 72 小时内（通知只发这一段里的会）
+create function session_soon(p_start timestamptz) returns boolean language sql stable as $$
+  select p_start is not null and p_start <= app_now() + interval '72 hours'
+$$;
 
 -- 视频会议的主持人（日历上开自动录制要用）：中心负责人可以指定一人；没指定的用排期的人
 insert into path_param (key, value) values ('calendar_vc_owner', 'null') on conflict (key) do nothing;
@@ -201,13 +224,27 @@ create function session_targets(p_session uuid) returns text[] language sql stab
   select case when m.kind = 'seminar' and sm.chat_id is not null then array[sm.chat_id, 'group'] else array['group'] end
   from meeting_session m left join seminar sm on sm.code = m.seminar where m.id = p_session
 $$;
-create function session_post(p_targets text[], p_text text, p_url text default null, p_btn text default null) returns void language plpgsql security definer set search_path = public as $$
+-- p_card：通知卡片 {title, tone, tag, fields: [[名, 值]], list: {title, items}, buttons: [{text, url, primary}]}；text 仍是卡片发不出时的文字版
+create function session_post(p_targets text[], p_text text, p_url text default null, p_btn text default null, p_card jsonb default null) returns void language plpgsql security definer set search_path = public as $$
 declare t text;
 begin
   foreach t in array coalesce(p_targets, '{}') loop
     insert into feishu_outbox (target, payload)
-    values (t, jsonb_strip_nulls(jsonb_build_object('text', p_text, 'url', p_url, 'btn', p_btn, 'by', '正则', 'at', to_char(app_now() at time zone 'Asia/Shanghai', 'MM-DD HH24:MI'))));
+    values (t, jsonb_strip_nulls(jsonb_build_object('text', p_text, 'url', p_url, 'btn', p_btn, 'card', p_card, 'by', '正则', 'at', to_char(app_now() at time zone 'Asia/Shanghai', 'MM-DD HH24:MI'))));
   end loop;
+end $$;
+
+-- 卡片的按钮：会议链接知道的才放「加入会议」
+create function session_buttons(p_first jsonb, p_session uuid) returns jsonb language sql stable security definer set search_path = public as $$
+  select p_first || case when session_meet_url(p_session) is not null then jsonb_build_array(jsonb_build_object('text', '加入会议', 'url', session_meet_url(p_session))) else '[]'::jsonb end
+$$;
+-- 卡片的标题：「医疗主题研讨会」「周日讲座」「联席会议」
+create function session_short(p_kind text, p_seminar text) returns text language sql stable security definer set search_path = public as $$
+  select case p_kind when 'seminar' then (select name from seminar where code = p_seminar) || '主题研讨会' when 'lecture' then '周日讲座' else '联席会议' end
+$$;
+create function session_items(p_session uuid) returns jsonb language plpgsql stable security definer set search_path = public as $$
+begin
+  return coalesce(to_jsonb(string_to_array(nullif(session_agenda_text(p_session), ''), E'\n')), '[]'::jsonb);
 end $$;
 
 -- 一场研讨会的议程：这个研讨会在开会那一期接收讨论的快照；已在别的会上讨论完的不算
@@ -222,9 +259,24 @@ language sql stable security definer set search_path = public as $$
   where m.id = p_session and m.kind = 'seminar' and s.period_start = token_period(m.held_on)
     and (x.meeting_id is null or x.meeting_id is not distinct from m.event_id)
 $$;
+-- 联席会议的议程：已附议、待会上表决的议题；开了会的，加上挂在这场会上的
+create function council_agenda(p_session uuid) returns table (motion_id uuid, seq int, title text, rule text, status text)
+language sql stable security definer set search_path = public as $$
+  select x.id, x.seq, x.title,
+         case when x.mtype = 'inquiry' then '过问，不表决' else (case x.threshold when 'two_thirds' then '三分之二' when 'abs_majority' then '全体过半数' else '过半数' end) || ' · ' || case x.ballot when 'secret' then '不记名' else '记名' end end,
+         x.status
+  from meeting_session m join motion x on (x.status = 'seconded' and not x.online and m.status = 'scheduled') or (m.event_id is not null and x.meeting_id = m.event_id)
+    or (x.status = 'seconded' and not x.online and m.status = 'open')
+  where m.id = p_session and m.kind = 'council'
+$$;
+
 create function session_agenda_text(p_session uuid) returns text language sql stable security definer set search_path = public as $$
-  select coalesce(string_agg(format('%s. %s%s', a.ord, a.label, case when a.fmt <> '' then format('（%s %s 分钟）', a.fmt, a.minutes) else '' end), E'\n' order by a.ord), '')
-  from session_agenda(p_session) a
+  select case when (select kind from meeting_session where id = p_session) = 'council' then
+    (select coalesce(string_agg(format('%s. 第 %s 号议题「%s」（%s）', r.n, r.seq, r.title, r.rule), E'\n' order by r.n), '')
+     from (select a.*, row_number() over (order by a.seq) as n from council_agenda(p_session) a) r)
+  else
+    (select coalesce(string_agg(format('%s. %s%s', a.ord, a.label, case when a.fmt <> '' then format('（%s %s 分钟）', a.fmt, a.minutes) else '' end), E'\n' order by a.ord), '')
+     from session_agenda(p_session) a) end
 $$;
 
 -- 日历写入入队；没设中心日历的不入队
@@ -252,29 +304,57 @@ create function session_cfp_text(p_session uuid) returns text language sql stabl
 $$;
 
 create function session_send_cfp(p_session uuid) returns void language plpgsql security definer set search_path = public as $$
-declare m meeting_session;
+declare m meeting_session; ag text; u text;
 begin
   select * into m from meeting_session where id = p_session for update;
-  if m.kind <> 'seminar' or m.cfp_sent_at is not null or m.status <> 'scheduled' then return; end if;
-  perform session_post(session_targets(m.id), session_cfp_text(m.id), '#/seminar/' || m.seminar, '查看研讨会');
-  update meeting_session set cfp_sent_at = app_now(), cfp_basis = coalesce(cfp_basis, app_now()) where id = m.id;
+  if m.kind not in ('seminar','council') or m.cfp_sent_at is not null or m.status <> 'scheduled' then return; end if;
+  if m.kind = 'seminar' then
+    perform session_post(session_targets(m.id), session_cfp_text(m.id), '#/seminar/' || m.seminar, '查看研讨会', jsonb_build_object(
+      'title', session_short(m.kind, m.seminar) || ' · 征稿', 'tone', 'post', 'tag', '征稿',
+      'fields', jsonb_build_array(jsonb_build_array('时间（北京时间）', bj_at(m.starts_at)), jsonb_build_array('时长', m.minutes || ' 分钟'),
+        jsonb_build_array('报告截止（北京时间）', bj_at(m.cfp_until)), jsonb_build_array('主题', coalesce(m.theme, '')), jsonb_build_array('说明', coalesce(m.note, '')),
+        jsonb_build_array('投稿办法', '「快照与质疑」页提交本期快照，再点「提交研讨会」，勾选「' || (select name from seminar where code = m.seminar) || '」')),
+      'list', jsonb_build_object('title', '已接收的报告', 'items', session_items(m.id)),
+      -- 征稿卡片只有一个按钮：提交快照
+      'buttons', jsonb_build_array(jsonb_build_object('text', '提交快照', 'url', '#/iterate', 'primary', true))));
+  else
+    ag := session_agenda_text(m.id); u := session_meet_url(m.id);
+    perform session_post(array['group'], format('联席会议通知：联席会议定于 %s（北京时间）召开，时长 %s 分钟。%s%s', bj_at(m.starts_at), m.minutes,
+      case when u is not null then '会议链接：' || u || '。' else '' end,
+      case when ag = '' then E'\n议程：还没有已附议待表决的议题，开会前附议的列入。' else E'\n议程：\n' || ag end), '#/council', '查看联席会议', jsonb_build_object(
+      'title', '联席会议 · 通知', 'tone', 'post', 'tag', '通知',
+      'fields', jsonb_build_array(jsonb_build_array('时间（北京时间）', bj_at(m.starts_at)), jsonb_build_array('时长', m.minutes || ' 分钟'), jsonb_build_array('说明', coalesce(m.note, ''))),
+      'list', jsonb_build_object('title', '议程（已附议、待会上表决的议题；开会前附议的一并列入）', 'items', session_items(m.id)),
+      'buttons', session_buttons(jsonb_build_array(jsonb_build_object('text', '查看议程', 'url', '#/council', 'primary', true)), m.id)));
+  end if;
+  -- 征稿到截止的间隔从发出征稿算
+  update meeting_session set cfp_sent_at = app_now(), cfp_basis = app_now() where id = m.id;
 end $$;
 
 create function session_notify_change(p_session uuid, p_old_start timestamptz, p_old_cfp timestamptz) returns void language plpgsql security definer set search_path = public as $$
-declare m meeting_session;
+declare m meeting_session; soon boolean;
 begin
   select * into m from meeting_session where id = p_session for update;
-  if m.kind = 'seminar' then
-    if m.cfp_until is distinct from p_old_cfp then update meeting_session set cfp_basis = app_now(), remind_sent_at = null where id = m.id; end if;
-    -- 征稿通知还没发的，发出时就是新的时间，不另发更改
+  -- 原来或现在的时间在 72 小时内的才通知；更远的不发，到时的通知写的就是新的时间
+  soon := session_soon(least(m.starts_at, p_old_start));
+  if m.kind in ('seminar','council') then
+    -- 征稿（联席会议通知）还没发的，发出时就是新的时间，不另发更改
     if m.cfp_sent_at is null or (m.starts_at is not distinct from p_old_start and m.cfp_until is not distinct from p_old_cfp) then return; end if;
-    perform session_post(session_targets(m.id), format('研讨会时间更改：%s改为 %s（北京时间）召开，时长 %s 分钟；报告截止 %s（北京时间）。原定 %s 召开、%s 截止。',
-      session_name(m.kind, m.seminar), bj_at(m.starts_at), m.minutes, bj_at(m.cfp_until), bj_at(p_old_start), bj_at(p_old_cfp)), '#/seminar/' || m.seminar, '查看研讨会');
+    if m.cfp_until is distinct from p_old_cfp then update meeting_session set cfp_basis = app_now(), remind_sent_at = null where id = m.id; end if;
+    -- 改到 72 小时以外的，到时重发征稿
+    if not session_soon(m.starts_at) then update meeting_session set cfp_sent_at = null, cfp_basis = null, remind_sent_at = null where id = m.id; end if;
+    if not soon then return; end if;
+    if m.kind = 'seminar' then
+      perform session_post(session_targets(m.id), format('研讨会时间更改：%s改为 %s（北京时间）召开，时长 %s 分钟；报告截止 %s（北京时间）。原定 %s 召开、%s 截止。',
+        session_name(m.kind, m.seminar), bj_at(m.starts_at), m.minutes, bj_at(m.cfp_until), bj_at(p_old_start), bj_at(p_old_cfp)), '#/seminar/' || m.seminar, '查看研讨会');
+    else
+      perform session_post(array['group'], format('联席会议时间更改：联席会议改为 %s（北京时间）召开，时长 %s 分钟。原定 %s。', bj_at(m.starts_at), m.minutes, bj_at(p_old_start)), '#/council', '查看联席会议');
+    end if;
   elsif m.kind = 'lecture' then
     -- 头一回定下时间的不算更改；改到另一天的，预告重发
     if p_old_start is null or m.starts_at is not distinct from p_old_start then return; end if;
     if (p_old_start at time zone 'Asia/Shanghai')::date <> m.held_on then update meeting_session set preview_sent_at = null where id = m.id; end if;
-    if m.preview_sent_at is null and m.held_on > app_today() + 13 then return; end if;
+    if not soon then return; end if;
     perform session_post(array['group'], format('讲座时间更改：周日讲座改为 %s（北京时间）%s。原定 %s。', bj_at(m.starts_at), case when m.theme is not null then '，主题：' || m.theme else '' end, bj_at(p_old_start)));
   end if;
 end $$;
@@ -283,9 +363,12 @@ create function session_notify_cancel(p_session uuid, p_reason text) returns voi
 declare m meeting_session; why text := case when nullif(btrim(coalesce(p_reason, '')), '') is not null then '原因：' || btrim(p_reason) || '。' else '' end;
 begin
   select * into m from meeting_session where id = p_session;
-  if m.kind = 'seminar' and m.cfp_sent_at is not null then
+  -- 只通知 72 小时内的；研讨会、联席会议还没发过通知的也不发
+  if m.kind = 'seminar' and m.cfp_sent_at is not null and session_soon(m.starts_at) then
     perform session_post(session_targets(m.id), format('研讨会取消：原定 %s（北京时间）的%s取消。%s已接收的快照可等下一场，或交给其他研讨会。', bj_at(m.starts_at), session_name(m.kind, m.seminar), why), '#/seminar/' || m.seminar, '查看研讨会');
-  elsif m.kind = 'lecture' and (m.preview_sent_at is not null or m.held_on <= app_today() + 13) then
+  elsif m.kind = 'council' and m.cfp_sent_at is not null and session_soon(m.starts_at) then
+    perform session_post(array['group'], format('联席会议取消：原定 %s（北京时间）的联席会议取消。%s议程上的议题转到下次会议。', bj_at(m.starts_at), why), '#/council', '查看联席会议');
+  elsif m.kind = 'lecture' and (session_soon(m.starts_at) or (m.starts_at is null and m.held_on <= app_today() + 3)) then
     perform session_post(array['group'], format('讲座取消：原定 %s 的周日讲座取消。%s', case when m.starts_at is null then bj_day(m.held_on) else bj_at(m.starts_at) || '（北京时间）' end, why));
   end if;
 end $$;
@@ -327,10 +410,10 @@ begin
   if nt is not null and length(nt) > 500 then raise exception '说明不得超过 500 个字'; end if;
   if session_clash(p_kind, sem, st, p_on, null) then raise exception '前后两小时内已排了一场，请改那一场'; end if;
   insert into meeting_session (kind, seminar, held_on, starts_at, minutes, cfp_until, theme, note, scheduled_by, cfp_basis)
-  values (p_kind, sem, p_on, st, p_minutes, cfp, th, nt, app_uid(), case when p_kind = 'seminar' then app_now() end) returning id into v_id;
+  values (p_kind, sem, p_on, st, p_minutes, cfp, th, nt, app_uid(), null) returning id into v_id;
   perform calendar_enqueue(v_id, 'upsert');
-  -- 征稿通知：日历上的视频会议建好（下一轮定时任务）后连同会议链接一起发；没设中心日历的当即发
-  if p_kind = 'seminar' and (select value #>> '{}' from path_param where key = 'calendar_id') is null then perform session_send_cfp(v_id); end if;
+  -- 征稿（联席会议通知）在开会前 72 小时由定时任务发，日历上的视频会议建好后连同会议链接一起发；已不足 72 小时、又没设中心日历的当即发
+  if session_soon(st) and (select value #>> '{}' from path_param where key = 'calendar_id') is null then perform session_send_cfp(v_id); end if;
   return v_id;
 end $$;
 
@@ -486,6 +569,10 @@ declare m meeting_session;
 begin
   select * into m from meeting_session where id = p_session;
   update meeting_session set status = 'open', event_id = p_event, updated_at = now() where id = p_session;
+  -- 联席会议：已附议、待会上表决的议题挂到这场会上
+  if m.kind = 'council' then
+    update motion set meeting_id = p_event where status = 'seconded' and not online and meeting_id is null;
+  end if;
   if m.cal_url ~ '(feishu|larksuite)' and length(regexp_replace(m.cal_url, '[^0-9]', '', 'g')) >= 9 then
     update attend_event set feishu_no = right(regexp_replace(m.cal_url, '[^0-9]', '', 'g'), 9), sync_note = '已从中心日历的日程挂上飞书会议'
     where id = p_event and feishu_no is null and zoom_id is null;
@@ -529,6 +616,7 @@ end $$;
 -- 每轮（5 分钟）：按规则补排、补写日历；到点自动开会；开过头没开的记为未开；超时自动散会；征稿、截止前提醒、讲座预告
 create function meeting_schedule_tick() returns int language plpgsql security definer set search_path = public as $$
 declare m meeting_session; e attend_event; k int := 0; v_id uuid; who uuid; cal boolean := (select value #>> '{}' from path_param where key = 'calendar_id') is not null;
+  guard timestamptz := (select (value #>> '{}')::timestamptz from path_param where key = 'schedule_live_from');
 begin
   if app_uid() is not null then raise exception '当前角色不能执行此操作' using errcode = '42501'; end if;
   k := k + series_materialize();
@@ -539,8 +627,9 @@ begin
       perform calendar_enqueue(m.id, 'upsert');
     end loop;
   end if;
-  -- 到点自动开会：同一类会已经有人手动开着的，挂上那一场
-  for m in select * from meeting_session where status = 'scheduled' and starts_at is not null and starts_at <= app_now() and app_now() < session_end(meeting_session) for update loop
+  -- 到点自动开会：同一类会已经有人手动开着的，挂上那一场。上线保护时段里开始的不自动开
+  for m in select * from meeting_session where status = 'scheduled' and starts_at is not null and starts_at <= app_now() and app_now() < session_end(meeting_session)
+            and starts_at >= coalesce(guard, '-infinity') for update loop
     select * into e from attend_event where kind = m.kind and seminar is not distinct from m.seminar and ended_at is null and not exists (select 1 from meeting_session x where x.event_id = attend_event.id) order by started_at desc limit 1;
     if found then perform session_link_event(m.id, e.id); k := k + 1; continue; end if;
     who := coalesce(m.scheduled_by, (select updated_by from meeting_series where id = m.series_id),
@@ -564,9 +653,9 @@ begin
     update meeting_session set auto_ended = true where id = m.id;
     k := k + 1;
   end loop;
-  -- 征稿：日历上的视频会议建好了、或没设日历、或写日历出了问题、或已等了 10 分钟；从日历读进来的每周例会，开会前 7 天内才征稿
-  for m in select * from meeting_session s where s.kind = 'seminar' and s.status = 'scheduled' and s.cfp_sent_at is null
-            and (s.source <> 'calendar' or s.starts_at <= app_now() + interval '7 days')
+  -- 征稿（联席会议通知）：开会前 72 小时；日历上的视频会议建好了、或没设日历、或写日历出了问题、或已等了 10 分钟
+  for m in select * from meeting_session s where s.kind in ('seminar','council') and s.status = 'scheduled' and s.cfp_sent_at is null
+            and session_soon(s.starts_at) and s.starts_at > app_now()
             and (s.cal_url is not null or not cal or s.created_at < app_now() - interval '10 minutes'
                  or exists (select 1 from calendar_job j where j.session_id = s.id and j.status = 'failed')
                  or not exists (select 1 from calendar_job j where j.session_id = s.id and j.status = 'queued')) loop
@@ -574,17 +663,25 @@ begin
   end loop;
   -- 截止前约 24 小时提醒一次；截止距征稿（或改截止）不足 24 小时的不提醒
   for m in select * from meeting_session where kind = 'seminar' and status = 'scheduled' and cfp_sent_at is not null and remind_sent_at is null
-            and app_now() >= cfp_until - interval '24 hours' and app_now() < cfp_until and cfp_until - coalesce(cfp_basis, cfp_sent_at) > interval '24 hours' for update loop
+            and app_now() >= cfp_until - interval '24 hours' and app_now() < cfp_until and cfp_until - greatest(cfp_sent_at, coalesce(cfp_basis, cfp_sent_at)) > interval '24 hours' for update loop
     perform session_post(session_targets(m.id), format('研讨会征稿提醒：%s的报告 %s（北京时间）截止，会议 %s（北京时间）召开。还没投稿的，在正则「快照与质疑」页提交本期快照，再点「提交研讨会」。',
-      session_name(m.kind, m.seminar), bj_at(m.cfp_until), bj_at(m.starts_at)), '#/seminar/' || m.seminar, '查看研讨会');
+      session_name(m.kind, m.seminar), bj_at(m.cfp_until), bj_at(m.starts_at)), '#/seminar/' || m.seminar, '查看研讨会', jsonb_build_object(
+      'title', session_short(m.kind, m.seminar) || ' · 征稿提醒', 'tone', 'remind', 'tag', '提醒',
+      'fields', jsonb_build_array(jsonb_build_array('报告截止（北京时间）', bj_at(m.cfp_until)), jsonb_build_array('开会（北京时间）', bj_at(m.starts_at))),
+      'list', jsonb_build_object('title', '已接收的报告', 'items', session_items(m.id)),
+      -- 征稿卡片只有一个按钮：提交快照
+      'buttons', jsonb_build_array(jsonb_build_object('text', '提交快照', 'url', '#/iterate', 'primary', true))));
     update meeting_session set remind_sent_at = app_now() where id = m.id;
     k := k + 1;
   end loop;
   -- 讲座预告：前一天上午十点以后发到大群
   for m in select * from meeting_session where kind = 'lecture' and status = 'scheduled' and starts_at is not null and preview_sent_at is null
-            and app_now() >= ((held_on - 1) + time '10:00') at time zone 'Asia/Shanghai' and app_now() < starts_at for update loop
-    perform session_post(array['group'], format('讲座预告：周日讲座 %s（北京时间）%s，时长 %s 分钟。%s不能参加的，请事先在正则「我的事项」点「请假」。', bj_at(m.starts_at),
-      case when m.theme is not null then '，主题：' || m.theme else '' end, m.minutes, case when session_meet_url(m.id) is not null then '会议链接：' || session_meet_url(m.id) || '。' else '' end));
+            and app_now() >= ((held_on - 1) + time '10:00') at time zone 'Asia/Shanghai' and app_now() < starts_at and session_soon(starts_at) for update loop
+    perform session_post(array['group'], format('讲座预告：周日讲座 %s（北京时间）%s，时长 %s 分钟。%s', bj_at(m.starts_at),
+      case when m.theme is not null then '，主题：' || m.theme else '' end, m.minutes, case when session_meet_url(m.id) is not null then '会议链接：' || session_meet_url(m.id) || '。' else '' end),
+      null, null, jsonb_build_object('title', '周日讲座 · 预告', 'tone', 'post', 'tag', '预告',
+        'fields', jsonb_build_array(jsonb_build_array('时间（北京时间）', bj_at(m.starts_at)), jsonb_build_array('时长', m.minutes || ' 分钟'), jsonb_build_array('题目', coalesce(m.theme, ''))),
+        'buttons', session_buttons('[]'::jsonb, m.id)));
     update meeting_session set preview_sent_at = app_now() where id = m.id;
     k := k + 1;
   end loop;
@@ -631,12 +728,35 @@ begin
     'drafts', (select count(*) from query_draft d join session_agenda(p_session) a on a.pitch_id = d.pitch_id where d.status = 'pending'));
 end $$;
 
+-- 联席会议的现场：当前议题（表决中的，否则议程上第一项待表决的）、在讨论还是表决、发言申请、到场人数
+create function council_live_state(p_session uuid) returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare m meeting_session; e attend_event; cur motion; q jsonb;
+begin
+  select * into m from meeting_session where id = p_session;
+  select * into e from attend_event where id = m.event_id;
+  select x.* into cur from council_agenda(p_session) a join motion x on x.id = a.motion_id where x.status in ('voting','seconded') order by (x.status = 'voting') desc, x.seq limit 1;
+  if cur.id is not null then
+    select coalesce(jsonb_agg(u.name || case s.side when 'pro' then '（赞成）' when 'con' then '（反对）' else '' end order by s.requested_at), '[]') into q
+    from motion_speech s join app_user u on u.id = s.user_id where s.motion_id = cur.id and s.round = cur.round and s.spoke_at is null;
+  end if;
+  return jsonb_build_object(
+    'name', '联席会议', 'theme', m.theme, 'started', bj_at(e.started_at), 'url', '#/live/' || e.id, 'ended', e.ended_at is not null,
+    'present', (select count(*) from attend where event_id = e.id and status = 'present'),
+    'leave', (select count(*) from attend where event_id = e.id and status = 'leave'),
+    'items', (select coalesce(jsonb_agg(jsonb_build_object('label', format('第 %s 号「%s」', a.seq, a.title), 'fmt', a.rule, 'done', a.status not in ('seconded','voting'), 'cur', a.motion_id = cur.id) order by a.seq), '[]') from council_agenda(p_session) a),
+    'done', (select count(*) from council_agenda(p_session) a where a.status not in ('seconded','voting')),
+    'total', (select count(*) from council_agenda(p_session)),
+    'cur', case when cur.id is not null then jsonb_build_object('label', format('第 %s 号「%s」', cur.seq, cur.title), 'phase', case when cur.status = 'voting' then '表决中' else '讨论' end,
+      'presenter', (select name from app_user where id = cur.proposer_id), 'queries', (select count(*) from motion_vote v where v.motion_id = cur.id and v.round = cur.round)) end,
+    'queue', coalesce(q, '[]'), 'kind', 'council');
+end $$;
+
 -- 现场卡片入队：已有一条没发出的，换成最新的；卡片发出后记下消息编号，以后原地更新
 create function session_live_queue(p_session uuid, p_state jsonb) returns void language plpgsql security definer set search_path = public as $$
 declare m meeting_session; c text; pl jsonb;
 begin
   select * into m from meeting_session where id = p_session;
-  c := (select chat_id from seminar where code = m.seminar);
+  c := case when m.kind = 'council' then council_chat() else (select chat_id from seminar where code = m.seminar) end;
   if c is null then return; end if;
   pl := jsonb_strip_nulls(jsonb_build_object('live', p_state, 'live_session', m.id, 'live_msg', m.live_msg_id, 'text', p_state->>'name' || ' · 现场'));
   update feishu_outbox set payload = pl where status = 'queued' and payload->>'live_session' = m.id::text;
@@ -654,37 +774,52 @@ end $$;
 
 -- 每轮（在读飞书会议、日历之后）：签到通知；现场卡片（有变化、距上次至少一分钟）；散会后卡片收尾、发散会小结
 create function meeting_live_tick() returns int language plpgsql security definer set search_path = public as $$
-declare m meeting_session; e attend_event; k int := 0; st jsonb; h text; u text; ag text;
+declare m meeting_session; e attend_event; k int := 0; st jsonb; h text; u text; ag text; c text;
+  guard timestamptz := coalesce((select (value #>> '{}')::timestamptz from path_param where key = 'schedule_live_from'), '-infinity');
 begin
   if app_uid() is not null then raise exception '当前角色不能执行此操作' using errcode = '42501'; end if;
+  -- 签到通知（上线保护时段里开始的不发）
   for m in select s.* from meeting_session s join attend_event x on x.id = s.event_id
-            where s.status = 'open' and s.signin_sent_at is null and s.kind in ('seminar','lecture') and x.ended_at is null for update of s loop
+            where s.status = 'open' and s.signin_sent_at is null and x.ended_at is null and coalesce(s.starts_at, x.started_at) >= guard for update of s loop
     select * into e from attend_event where id = m.event_id;
     u := session_meet_url(m.id);
-    ag := case when m.kind = 'seminar' then session_agenda_text(m.id) else '' end;
+    ag := case when m.kind in ('seminar','council') then session_agenda_text(m.id) else '' end;
     perform session_post(session_targets(m.id), format('签到通知：%s已开始（%s 北京时间）%s。签到：在会议现场页查看签到办法，签到码在会上共享的屏幕上，在正则「我的事项」点「签到」输入；线上参会、挂了飞书会议的自动签到。%s%s',
       session_name(m.kind, m.seminar), bj_at(e.started_at), case when m.theme is not null then '，主题：' || m.theme else '' end,
       case when u is not null then E'\n会议链接：' || u else '' end,
-      case when m.kind <> 'seminar' then '' when ag = '' then E'\n今日议程：还没有接收的快照。' else E'\n今日议程：\n' || ag end), '#/live/' || e.id, '进入会议现场');
+      case when m.kind = 'lecture' then '' when ag = '' then case when m.kind = 'council' then E'\n议程：没有待表决的议题。' else E'\n今日议程：还没有接收的快照。' end else E'\n今日议程：\n' || ag end), '#/live/' || e.id, '进入会议现场',
+      jsonb_strip_nulls(jsonb_build_object('title', session_short(m.kind, m.seminar) || ' · 已开会，请签到', 'tone', 'todo', 'tag', '签到',
+        'fields', jsonb_build_array(jsonb_build_array('开始（北京时间）', bj_at(e.started_at)), jsonb_build_array('主题', coalesce(m.theme, '')),
+          jsonb_build_array('签到', '签到码在会上共享的屏幕上，在「我的事项」点「签到」输入；线上参会、挂了飞书会议的自动签到')),
+        'list', case when m.kind <> 'lecture' then jsonb_build_object('title', '今日议程', 'items', session_items(m.id)) end,
+        'buttons', session_buttons(jsonb_build_array(jsonb_build_object('text', '去签到', 'url', '#/live/' || e.id, 'primary', true)), m.id))));
     update meeting_session set signin_sent_at = app_now() where id = m.id;
     k := k + 1;
   end loop;
-  for m in select s.* from meeting_session s join attend_event x on x.id = s.event_id join seminar sm on sm.code = s.seminar
-            where s.kind = 'seminar' and s.status = 'open' and x.ended_at is null and sm.chat_id is not null for update of s loop
-    st := session_live_state(m.id); h := md5(st::text);
+  -- 现场卡片：研讨会发本研讨会的群，联席会议发联席会议的群；没选群的不发
+  for m in select s.* from meeting_session s join attend_event x on x.id = s.event_id left join seminar sm on sm.code = s.seminar
+            where s.kind in ('seminar','council') and s.status = 'open' and x.ended_at is null and coalesce(s.starts_at, x.started_at) >= guard
+              and (case when s.kind = 'council' then council_chat() else sm.chat_id end) is not null for update of s loop
+    st := case when m.kind = 'council' then council_live_state(m.id) else session_live_state(m.id) end; h := md5(st::text);
     if h is distinct from m.live_hash and (m.live_sent_at is null or app_now() - m.live_sent_at >= interval '1 minute') then
       perform session_live_queue(m.id, st);
       update meeting_session set live_hash = h, live_sent_at = app_now() where id = m.id;
       k := k + 1;
     end if;
   end loop;
+  -- 散会：卡片收尾，在那个群发散会小结
   for m in select s.* from meeting_session s join attend_event x on x.id = s.event_id
-            where s.kind = 'seminar' and s.status = 'done' and s.final_sent_at is null and x.ended_at is not null for update of s loop
-    if (select chat_id from seminar where code = m.seminar) is not null then
-      st := session_live_state(m.id);
-      if m.live_hash is not null then perform session_live_queue(m.id, st); end if;
-      perform session_post(array[(select chat_id from seminar where code = m.seminar)], format('研讨会散会：%s已散会。出席 %s 人，请假 %s 人；讨论完 %s / %s 份快照，记入质疑 %s 条；待记入的质疑草稿 %s 条，由组织者在会议现场页核对记入。',
-        st->>'name', st->>'present', st->>'leave', st->>'done', st->>'total', st->>'queries', st->>'drafts'), st->>'url', '查看现场与草稿');
+            where s.kind in ('seminar','council') and s.status = 'done' and s.final_sent_at is null and x.ended_at is not null for update of s loop
+    c := case when m.kind = 'council' then council_chat() else (select chat_id from seminar where code = m.seminar) end;
+    if c is not null and m.live_hash is not null then
+      st := case when m.kind = 'council' then council_live_state(m.id) else session_live_state(m.id) end;
+      perform session_live_queue(m.id, st);
+      if m.kind = 'council' then
+        perform session_post(array[c], format('联席会议散会：联席会议已散会。出席 %s 人；议程 %s 项，已表决或办结 %s 项。', st->>'present', st->>'total', st->>'done'), st->>'url', '查看会议现场');
+      else
+        perform session_post(array[c], format('研讨会散会：%s已散会。出席 %s 人；讨论完 %s / %s 份快照，记入质疑 %s 条；待记入的质疑草稿 %s 条，由组织者在会议现场页核对记入。',
+          st->>'name', st->>'present', st->>'done', st->>'total', st->>'queries', st->>'drafts'), st->>'url', '查看现场与草稿');
+      end if;
     end if;
     update meeting_session set final_sent_at = app_now() where id = m.id;
     k := k + 1;
@@ -708,7 +843,6 @@ begin
       concat_ws(E'\n',
         case when m.kind = 'seminar' then format('报告截止：%s（北京时间）', bj_at(m.cfp_until)) end,
         case when m.kind = 'seminar' then '投稿：在正则「快照与质疑」页提交本期快照，再点「提交研讨会」。' end,
-        case when m.kind = 'lecture' then '不能参加的，请事先在正则「我的事项」点「请假」。' end,
         m.note, '由正则排期，改时间请在正则里改或直接改这个日程。'),
       extract(epoch from m.starts_at)::bigint, extract(epoch from session_end(m))::bigint,
       case when m.starts_at is null then m.held_on end,
@@ -797,7 +931,7 @@ begin
         and ((x.starts_at is not null and abs(extract(epoch from x.starts_at - st)) < 7200) or (x.held_on = d and (x.starts_at is null or x.cal_event_id is not null)))
         order by (x.cal_event_id is null), abs(extract(epoch from coalesce(x.starts_at, st) - st)) limit 1 for update;
       if not found then
-        cfp := case when mk.kind = 'seminar' then st - interval '48 hours' end;
+        cfp := case when mk.kind = 'seminar' then st - interval '24 hours' end;
         if cfp <= app_now() then cfp := app_now() + (st - app_now()) / 2; end if;
         insert into meeting_session (kind, seminar, held_on, starts_at, minutes, cfp_until, source, cal_event_id, cal_url, cal_start, cal_end, cal_seen_at, cfp_basis)
         values (mk.kind, mk.seminar, d, st, coalesce(mins, 60), cfp, 'calendar', it->>'id', u, st, en, now(), case when mk.kind = 'seminar' then app_now() end);
@@ -825,17 +959,17 @@ begin
       and not exists (select 1 from calendar_job j where j.session_id = x.id and j.status = 'queued');
 end $$;
 
-select expose('set_seminar_chat(text, text)', 'set_calendar_vc_owner(uuid)',
+select expose('set_seminar_chat(text, text)', 'set_council_chat(text)', 'set_calendar_vc_owner(uuid)',
   'schedule_session(text, text, date, text, int, date, text, text, text)', 'edit_session(uuid, date, text, int, date, text, text, text)', 'cancel_session(uuid, text)',
   'save_meeting_series(text, date, text, int, text, boolean)', 'save_calendar_title(text, text, text)', 'remove_calendar_title(text)',
   'feishu_chat_save(jsonb)', 'meeting_schedule_tick()', 'meeting_live_tick()', 'session_live_saved(uuid, text)',
   'calendar_push_todo()', 'calendar_push_done(bigint, boolean, text, text, text, bigint, bigint)', 'calendar_pull_window()', 'calendar_pull_save(jsonb)', 'calendar_event_gone(uuid)');
 do $$ declare f text; begin
   -- session_name、session_agenda 在视图里用，不收回（只读，内容本就公开）
-  foreach f in array array['session_summary(meeting_session)', 'session_meet_url(uuid)', 'session_targets(uuid)', 'session_post(text[], text, text, text)',
+  foreach f in array array['session_summary(meeting_session)', 'session_meet_url(uuid)', 'session_targets(uuid)', 'session_post(text[], text, text, text, jsonb)', 'session_buttons(jsonb, uuid)', 'session_short(text, text)', 'session_items(uuid)',
     'session_agenda_text(uuid)', 'calendar_enqueue(uuid, text)', 'session_cfp_text(uuid)', 'session_send_cfp(uuid)', 'session_notify_change(uuid, timestamptz, timestamptz)',
     'session_notify_cancel(uuid, text)', 'session_clash(text, text, timestamptz, date, uuid)', 'series_materialize()', 'meeting_close(uuid)', 'meeting_new_code()',
-    'session_link_event(uuid, uuid)', 'session_live_state(uuid)', 'session_live_queue(uuid, jsonb)', 'calendar_match(text)'] loop
+    'session_link_event(uuid, uuid)', 'session_live_state(uuid)', 'session_live_queue(uuid, jsonb)', 'calendar_match(text)', 'council_live_state(uuid)'] loop
     execute format('revoke all on function %s from public', f);
   end loop;
 end $$;
@@ -847,7 +981,8 @@ create view api.meeting_session as
          m.held_on, m.starts_at, m.minutes, m.cfp_until, m.theme, m.note, m.status, m.event_id, m.series_id, m.source,
          can_run_meeting(m.kind, m.seminar) as can_run, (select name from app_user where id = m.scheduled_by) as scheduled_by_name,
          (m.cal_event_id is not null) as on_calendar, m.cal_url as meet_url, (m.cfp_sent_at is not null) as cfp_sent,
-         case when m.kind = 'seminar' then (select coalesce(jsonb_agg(jsonb_build_object('pitch_id', a.pitch_id, 'label', a.label, 'fmt', a.fmt, 'minutes', a.minutes, 'status', a.status) order by a.ord), '[]') from session_agenda(m.id) a) end as agenda,
+         case when m.kind = 'seminar' then (select coalesce(jsonb_agg(jsonb_build_object('pitch_id', a.pitch_id, 'label', a.label, 'fmt', a.fmt, 'minutes', a.minutes, 'status', a.status) order by a.ord), '[]') from session_agenda(m.id) a)
+              when m.kind = 'council' then (select coalesce(jsonb_agg(jsonb_build_object('motion_id', a.motion_id, 'label', format('第 %s 号「%s」', a.seq, a.title), 'fmt', a.rule, 'minutes', null, 'status', a.status) order by a.seq), '[]') from council_agenda(m.id) a) end as agenda,
          case when can_run_meeting(m.kind, m.seminar) then (select j.last_error from calendar_job j where j.session_id = m.id and j.last_error is not null order by j.id desc limit 1) end as calendar_note
   from meeting_session m where app_role() is not null and m.held_on >= app_today() - 30;
 
@@ -873,13 +1008,15 @@ create or replace view api.seminar as
          is_organizer(s.code) as mine, (app_role() = 'director') as can_set,
          (select coalesce(jsonb_agg(jsonb_build_object('id', o.user_id, 'name', u.name) order by u.name), '[]') from seminar_organizer o join app_user u on u.id = o.user_id where o.seminar = s.code) as organizers,
          s.oral_minutes, s.poster_minutes, s.oral_target, s.poster_target,
-         case when is_organizer(s.code) then s.chat_id end as chat_id, (select name from feishu_chat where id = s.chat_id) as chat_name, (s.chat_id is not null) as has_chat
+         case when is_organizer(s.code) then s.chat_id end as chat_id, (select name from feishu_chat where id = s.chat_id) as chat_name, (s.chat_id is not null) as has_chat,
+         exists (select 1 from calendar_title_map t where t.seminar = s.code) as on_calendar
   from seminar s where app_role() is not null;
 
 create or replace view api.center_calendar as
   select (select value #>> '{}' from path_param where key = 'calendar_id') as calendar_id, (app_role() = 'director') as can_set,
          (select (value #>> '{}')::uuid from path_param where key = 'calendar_vc_owner') as vc_owner_id,
-         (select name from app_user where id = (select (value #>> '{}')::uuid from path_param where key = 'calendar_vc_owner')) as vc_owner_name
+         (select name from app_user where id = (select (value #>> '{}')::uuid from path_param where key = 'calendar_vc_owner')) as vc_owner_name,
+         case when app_role() = 'director' then council_chat() end as council_chat_id, (select name from feishu_chat where id = council_chat()) as council_chat_name
   where app_role() is not null;
 
 create view api.calendar_title as

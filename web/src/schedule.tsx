@@ -24,7 +24,7 @@ const SOURCE: Record<Session['source'], string> = { zhengze: '', series: '按规
 const sessionFields = (kind: Session['kind'], s?: Session): Field[] => [
   { name: 'on', label: '日期（北京时间）', type: 'date', value: s ? (s.starts_at ? bjDay(s.starts_at) : s.held_on.slice(0, 10)) : '' },
   { name: 'time', label: '开始时间（北京时间）', type: 'time', value: s?.starts_at ? bjTime(s.starts_at) : '', required: kind !== 'lecture' || !s },
-  { name: 'minutes', label: '时长（分钟）', type: 'number', value: String(s?.minutes ?? (kind === 'seminar' ? 90 : 120)) },
+  { name: 'minutes', label: '时长（分钟）', type: 'number', value: String(s?.minutes ?? (kind === 'seminar' ? 90 : kind === 'council' ? 60 : 120)) },
   ...(kind === 'seminar' ? [
     { name: 'cfp_on', label: '报告截止日期（早于开会）', type: 'date', value: s?.cfp_until ? bjDay(s.cfp_until) : '' } as Field,
     { name: 'cfp_time', label: '报告截止时刻（北京时间，空着即 23:59）', type: 'time', value: s?.cfp_until ? bjTime(s.cfp_until) : '', required: false } as Field] : []),
@@ -45,8 +45,10 @@ export function SessionList({ kind, seminar, canSchedule, title = '排期' }: { 
   return (
     <section className="wb-sec">
       <h3>{title} <span className="h3sub">北京时间；到开始时间中台自动开会，开始后时长加 60 分钟仍未散会的自动散会</span></h3>
-      {canSchedule && <div className="actions" style={{ justifyContent: 'flex-start' }}><button className="sm" onClick={() => setAct({ title: kind === 'seminar' ? '排下一次研讨会' : '排一场讲座', label: '排期',
-        hint: kind === 'seminar' ? '排期后中台向本研讨会的飞书群和全员大群发征稿通知，写明时间、报告截止和投稿办法；截止前约 24 小时再提醒一次。会议同时写到中心日历上，附飞书视频会议。' : '排期后写到中心日历上；讲座前一天上午十点向全员大群发预告。',
+      {canSchedule && <div className="actions" style={{ justifyContent: 'flex-start' }}><button className="sm" onClick={() => setAct({ title: kind === 'seminar' ? '排下一次研讨会' : kind === 'council' ? '排一场联席会议' : '排一场讲座', label: '排期',
+        hint: kind === 'seminar' ? '排期后写到中心日历上，附飞书视频会议。开会前 72 小时，中台向本研讨会的飞书群和全员大群发征稿通知；征稿到报告截止超过 24 小时的，截止前约 24 小时再提醒一次。'
+          : kind === 'council' ? '排期后写到中心日历上，附飞书视频会议。开会前 72 小时向全员大群发联席会议通知，附议程（已附议、待会上表决的议题）。'
+          : '排期后写到中心日历上；讲座前一天上午十点向全员大群发预告。',
         fields: sessionFields(kind), run: (v) => rpc('schedule_session', { kind, seminar: seminar ?? null, ...sessionArgs(v) }) })}>{kind === 'seminar' ? '排下一次' : '排一场'}</button></div>}
       {up.length === 0 ? <Empty>{kind === 'seminar' ? '还没有排下一次。组织者排期后，这里列出时间、报告截止和议程。' : '往后还没有排期。'}</Empty> : (
         <div className="scroll"><table className="wb-table">
@@ -55,12 +57,12 @@ export function SessionList({ kind, seminar, canSchedule, title = '排期' }: { 
             <td className="wrap">{bjAt(s.starts_at, s.held_on)}<span className="sub2">{s.minutes} 分钟{SOURCE[s.source] ? ` · ${SOURCE[s.source]}` : ''}{s.meet_url && <> · <a href={s.meet_url} target="_blank" rel="noreferrer">会议链接</a></>}</span></td>
             <td className="wrap">{kind === 'seminar' ? <>{s.cfp_until ? bjAt(s.cfp_until) : '—'}<span className="sub2">{s.cfp_sent ? '征稿已发' : '征稿待发'}</span></> : `${s.minutes} 分钟`}</td>
             <td className="wrap">{s.theme ?? <span className="sub2">—</span>}{s.note && <span className="sub2">{s.note}</span>}
-              {kind === 'seminar' && <span className="sub2">议程：{(s.agenda ?? []).length ? (s.agenda ?? []).map((a) => `${a.label}${a.fmt ? `（${a.fmt}）` : ''}`).join('、') : '还没有接收的快照'}</span>}
+              {kind !== 'lecture' && <span className="sub2">议程：{(s.agenda ?? []).length ? (s.agenda ?? []).map((a) => `${a.label}${a.fmt ? `（${a.fmt}）` : ''}`).join('、') : kind === 'seminar' ? '还没有接收的快照' : '还没有已附议待表决的议题'}</span>}
               {s.can_run && s.calendar_note && <span className="sub2" style={{ color: 'var(--bad)' }}>中心日历：{s.calendar_note}</span>}</td>
             <td>{s.status === 'open' && s.event_id ? <a className="btn sm" href={`#/live/${s.event_id}`}>进入现场</a> : <Badge tone={STATUS[s.status][0]}>{STATUS[s.status][1]}</Badge>}</td>
             {up.some((x) => x.can_run) && <td className="r">{s.can_run && s.status === 'scheduled' && <div className="acts">
-              <button className="ghost sm" onClick={() => setAct({ title: `改期：${s.label}`, label: '保存', hint: '改了时间或报告截止的，向同样的群发更改通知；中心日历上的日程一并改。', fields: sessionFields(kind, s), run: (v) => rpc('edit_session', { id: s.id, ...sessionArgs(v) }) })}>改</button>
-              <button className="ghost sm danger" onClick={() => setAct({ title: `取消：${s.label} · ${bjAt(s.starts_at, s.held_on)}`, label: '取消这一场', danger: true, hint: `取消${name}，已发过通知的向同样的群发取消通知；中心日历上的那一次一并删掉。`,
+              <button className="ghost sm" onClick={() => setAct({ title: `改期：${s.label}`, label: '保存', hint: '开会前 72 小时内改时间或报告截止的，向同样的群发更改通知；更远的不发，到时的通知写的就是新的时间。中心日历上的日程一并改。', fields: sessionFields(kind, s), run: (v) => rpc('edit_session', { id: s.id, ...sessionArgs(v) }) })}>改</button>
+              <button className="ghost sm danger" onClick={() => setAct({ title: `取消：${s.label} · ${bjAt(s.starts_at, s.held_on)}`, label: '取消这一场', danger: true, hint: `取消${name}；开会前 72 小时内、已发过通知的，向同样的群发取消通知。中心日历上的那一次一并删掉。`,
                 fields: [{ name: 'reason', label: '原因（选填，写进通知）', required: false }], run: (v) => rpc('cancel_session', { id: s.id, reason: v.reason || null }) })}>取消</button></div>}</td>}
           </tr>)}</tbody>
         </table></div>)}
@@ -71,10 +73,11 @@ export function SessionList({ kind, seminar, canSchedule, title = '排期' }: { 
 }
 
 // 研讨会的飞书群：组织者或中心负责人从正则所在的群里选；没选的征稿、签到通知只发全员大群
-export function SeminarChat({ code, chatName, hasChat, mine }: { code: string; chatName: string | null; hasChat: boolean; mine: boolean }) {
+export function SeminarChat({ code, chatName, hasChat, mine, onCalendar = true }: { code: string; chatName: string | null; hasChat: boolean; mine: boolean; onCalendar?: boolean }) {
   const { data } = useViews<{ chats: { id: string; name: string }[] }>({ chats: ['feishu_chat'] }, `chat-${code}-${mine}`);
   const [act, setAct] = useState<Act | null>(null);
   return <>
+    {!onCalendar && <p className="msg warn">本研讨会的例会不在中心日历上，请{mine ? '在这里' : '由组织者在本页'}排期，正则会写到中心日历。</p>}
     {!hasChat && <p className="msg warn">还没有选本研讨会的飞书群：征稿、签到通知只发全员大群，现场卡片和散会小结不发。{mine ? '请在下面选群。' : '请组织者在本页选群。'}</p>}
     {hasChat && <p className="sub2">飞书群：{chatName ?? '已选'}。征稿、截止提醒、签到通知发到这个群和全员大群；开会期间这个群里有一张现场卡片。</p>}
     {mine && <div className="actions" style={{ justifyContent: 'flex-start' }}><button className="ghost sm" onClick={() => setAct({ title: '本研讨会的飞书群', label: '保存',
@@ -107,6 +110,22 @@ export function LectureSeries({ canRun, people, director, vcOwner }: { canRun: b
       {director && <button className="ghost sm" onClick={() => setAct({ title: '日历上视频会议的主持人', label: '保存', hint: '正则在中心日历上建日程时附飞书视频会议并开自动录制，主持人用这里指定的人；不指定的用排期的人。',
         fields: [{ name: 'user', label: '主持人', required: false, value: vcOwner.id ?? '', options: [['', '不指定（用排期的人）'], ...people.map((p): [string, string] => [p.id, p.name])] }], run: (v) => rpc('set_calendar_vc_owner', { user: v.user || null }) })}>视频会议主持人{vcOwner.name ? `（${vcOwner.name}）` : ''}</button>}
     </div>
+    {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
+  </>;
+}
+
+// 联席会议的飞书群：中心负责人从正则所在的群里选；选了的，开会期间现场卡片和散会小结发到这个群。联席会议通知和签到通知发全员大群
+export function CouncilChat({ director }: { director: boolean }) {
+  const { data, reload } = useViews<{ cal: { council_chat_id: string | null; council_chat_name: string | null }[]; chats: { id: string; name: string }[] }>({ cal: ['center_calendar'], chats: ['feishu_chat'] }, `council-chat-${director}`);
+  const [act, setAct] = useState<Act | null>(null);
+  if (!data) return null;
+  const c = data.cal[0];
+  return <>
+    <p className="sub2">联席会议通知（开会前 72 小时，附议程）和签到通知发全员大群；{c?.council_chat_name ? `开会期间的现场卡片和散会小结发到「${c.council_chat_name}」。` : '还没有选联席会议的飞书群，开会期间不发现场卡片。'}</p>
+    {director && <div className="actions" style={{ justifyContent: 'flex-start' }}><button className="ghost sm" onClick={() => setAct({ title: '联席会议的飞书群', label: '保存',
+      hint: '列出的是正则（飞书应用）所在的群，每小时更新一次。要选的群不在列表里的，先在群设置里把正则加进群。',
+      fields: [{ name: 'chat', label: '飞书群', required: false, value: c?.council_chat_id ?? '', options: [['', '不选（不发现场卡片）'], ...data.chats.sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((x): [string, string] => [x.id, x.name || '（未命名的群）'])] }],
+      run: (v) => rpc('set_council_chat', { chat: v.chat || null }) })}>{c?.council_chat_name ? '换联席会议的群' : '选联席会议的群'}</button></div>}
     {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
   </>;
 }

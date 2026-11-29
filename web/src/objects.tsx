@@ -137,7 +137,7 @@ export function SeminarPage({ code }: { code: string }) {
   return (
     <div className="wb">
       <Head crumb={<><a href="#/iterate">快照与质疑</a> › 主题研讨会</>} title={`${s.name}主题研讨会`} eyebrow={`组织者 ${s.organizer_name ?? '尚未指定'} · 主题只是开会的名目，研究单元和课题不固定归入某一个`} />
-      <SeminarChat code={s.code} chatName={s.chat_name ?? null} hasChat={!!s.has_chat} mine={s.mine} />
+      <SeminarChat code={s.code} chatName={s.chat_name ?? null} hasChat={!!s.has_chat} mine={s.mine} onCalendar={s.on_calendar !== false} />
       <SessionList kind="seminar" seminar={s.code} canSchedule={s.mine} title="下一次与排期" />
       {byPeriod.length === 0 ? <Empty>还没有快照提交给这个研讨会。</Empty> : byPeriod.map((p) => { const rows = data.pitches.filter((x) => x.period_start === p); return (
         <section className="wb-sec" key={p}>
