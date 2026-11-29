@@ -1995,7 +1995,7 @@ eq((await one(`select token_amount from api.tier_token where tier_id = $1`, [t1]
 await as(plain, '2032-06-23');
 ok(Number((await one(`select nominal from api.token_me`)).nominal) === 90 && Number((await one(`select pool_cap from api.unit_pool where project_id = $1`, [U1])).pool_cap) === 100, '参数和池子上限改了之后成员看得到');
 await as(U.dir, '2032-06-23');
-eq((await q(`select * from api.token_param`)).length, 12, '代币参数都设在系统里');
+eq((await q(`select * from api.token_param`)).length, 13, '代币参数都设在系统里（0190 加了研究单元的 GPU 并发上限）');
 await raises('各级系数要齐', /参数不完整/, `select set_token_param('levels', '{"r1": 1}'::jsonb)`);
 await raises('评定的比例不能太低', /30% 到 100% 之间/, `select set_token_param('split', '{"eval": 0.1}'::jsonb)`);
 await q(`select set_token_param('split', '{"eval": 0.85}'::jsonb)`);

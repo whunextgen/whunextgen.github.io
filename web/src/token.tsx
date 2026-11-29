@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { rpc, useViews, type ApiQuarter, type BudgetCoinExchange, type CoinFlow, type CoinNow, type CoinQuarter, type Me, type Project, type UnitApiKey, type UnitKeyAccess } from './api';
+import { list, rpc, useViews, type ApiQuarter, type BudgetCoinExchange, type CoinFlow, type CoinNow, type CoinQuarter, type Me, type Project, type UnitApiKey, type UnitKeyAccess } from './api';
 import { ActionDialog, Badge, Empty, Loading, Tile, can, day, money, num, type Field } from './ui';
 import { SecretDialog } from './pages/Resource';
 
@@ -241,6 +241,7 @@ export function TokenSystem({ me }: { me: Me }) {
               <td>{r.quarter_cap ? `每季度 ${r.quarter_cap} 次` : '—'}</td><td className="r">{b?.n ?? 0}</td><td className="r">{(b?.s ?? 0).toFixed(0)}</td></tr>; })}</tbody>
           </table></div>
         </section>; })()}
+      <ClusterCard />
       <CoinQuarterCard me={me} />
       <TokenParams me={me} />
     </>
@@ -256,7 +257,7 @@ export function TokenParams({ me }: { me: Me }) {
   const get = (k: string) => data.params.find((p) => p.key === k)?.value;
   const lv = (get('levels') ?? {}) as Num, rs = (get('resubmit') ?? {}) as Num, sp = (get('split') ?? {}) as Num;
   const sal = (get('salary') ?? {}) as Record<string, number | null>, price = get('price') as number | null;
-  const hd = Number(get('hours_days') ?? 56);
+  const hd = Number(get('hours_days') ?? 56), gcap = Number(get('gpu_cap') ?? 16);
   const phase = get('phase'), reserve = Number(get('reserve') ?? 0), valid = Number(get('valid') ?? 0), rate = get('rate') as number | null;
   const director = can(me, 'budget.approve');
   const set = (key: string, value: unknown) => rpc('set_token_param', { key, value });
@@ -278,6 +279,8 @@ export function TokenParams({ me }: { me: Me }) {
       { title: '卡时标价', label: '保存', hint: '每卡时多少币。留空表示暂不开放兑换。', fields: [{ name: 'v', label: '每卡时的币数', type: 'number', required: false, value: price == null ? '' : String(price) }], run: (v) => set('price', v.v ? Number(v.v) : null) }],
     ['卡时的有效期', `${hd} 天`, '研究单元换得的 GPU 卡时，买后这些天内有效；报给集群的剩余卡时扣掉过期的部分。',
       { title: '卡时的有效期', label: '保存', fields: [nf('v', '天数', hd)], run: (v) => set('hours_days', Math.round(Number(v.v))) }],
+    ['研究单元的 GPU 并发上限', `同时最多 ${gcap} 张卡`, '每个研究单元在集群上同时最多占用多少张 GPU，名单内各人合计，超出的作业排队；集群按此设研究单元 QOS 的并发上限。',
+      { title: '研究单元的 GPU 并发上限', label: '保存', hint: '1 到 240 之间的整数。集群一侧下次同步时按新的上限设定。', fields: [nf('v', '卡数', gcap)], run: (v) => set('gpu_cap', Math.round(Number(v.v))) }],
     ['铸造所得的有效期', '不过期', '成果铸造的实际币不过期（0180），以后可开放兑换绩效；此参数已不使用。',
       { title: '铸造所得的有效期', label: '保存', fields: [nf('v', '月数', valid)], run: (v) => set('valid', Math.round(Number(v.v))) }],
   ];
@@ -291,6 +294,115 @@ export function TokenParams({ me }: { me: Me }) {
           {director && <td className="r"><button className="sm ghost" onClick={() => setAct(a)}>修改</button></td>}</tr>)}</tbody>
       </table></div>
       {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
+    </section>
+  );
+}
+
+// ---------- 算力进中台（0190）：集群节点盘点、研究单元的 GPU 卡时与集群用户名、课题汇总 ----------
+export interface ClusterNode { name: string; partitions: string[] | string; gpu_model: string | null; gpus: number; state: string; usable: boolean; reported_at: string }
+export interface ClusterQuota { project_id: string; project_code: string; project_name: string; granted_hours: string; used_hours: string; left_hours: string; expired_hours: string; next_expiry: string | null;
+  members: { user_id: string; name: string; owner: boolean; cluster_user: string | null }[]; last_ack: { hours: string; ok: boolean; note: string | null; at: string } | null;
+  qos: string; gpu_cap: number; cluster_users: string[] | string; topic_id: string | null }
+export interface ClusterAccount { user_id: string; user_name: string; username: string; status: 'pending' | 'ok' | 'bad'; note: string | null; set_at: string; checked_at: string | null }
+const at = (v: string | null | undefined) => (v ? v.slice(0, 16).replace('T', ' ') : '—');
+const ACC: Record<ClusterAccount['status'], [string, string]> = { pending: ['待集群核对', 'warn'], ok: ['已核对', 'ok'], bad: ['未通过', 'bad'] };
+type HourKey = 'granted_hours' | 'used_hours' | 'left_hours' | 'expired_hours';
+
+// 代币系统页：集群的存量算力。集群一侧每天整份上报，作为卡时标价和可供卡时的依据
+export function ClusterCard() {
+  const { data, error } = useViews<{ nodes: ClusterNode[] }>({ nodes: ['cluster_node'] });
+  if (!data) return <Loading error={error} />;
+  const nodes = [...data.nodes].sort((a, b) => a.name.localeCompare(b.name));
+  const total = nodes.reduce((t, x) => t + x.gpus, 0), up = nodes.filter((x) => x.usable), usable = up.reduce((t, x) => t + x.gpus, 0);
+  const last = nodes.reduce((m, x) => (x.reported_at > m ? x.reported_at : m), '');
+  const stale = !!last && Date.now() - Date.parse(last) > 2 * 864e5;
+  const groups = new Map<string, { model: string; part: string; nodes: number; gpus: number; usable: number }>();
+  for (const x of nodes) {
+    const model = x.gpu_model ?? '未标卡型', part = list(x.partitions).join('、') || '—', k = `${model}|${part}`;
+    const g = groups.get(k) ?? { model, part, nodes: 0, gpus: 0, usable: 0 };
+    g.nodes++; g.gpus += x.gpus; if (x.usable) g.usable += x.gpus; groups.set(k, g);
+  }
+  const down = nodes.filter((x) => !x.usable);
+  return (
+    <section className="card">
+      <h3>集群算力 <span className="h3sub">{last ? `集群一侧每天上报 · 更新于 ${at(last)}` : '集群一侧尚未上报'}</span></h3>
+      <p className="hint">集群的节点、卡型和卡数由集群一侧每天整份上报，作为卡时标价和本季度可供卡时的依据。可用指节点状态正常（不含宕机、下线维护的），不代表空闲。</p>
+      {nodes.length === 0 ? <Empty>集群一侧尚未上报节点清单。</Empty> : <>
+        {stale && <div className="msg warn" role="status">超过两天没有更新，下面的数可能已过时。</div>}
+        <div className="tiles">
+          <Tile k="节点" v={String(nodes.length)} f={`可用 ${up.length} 个`} />
+          <Tile k="GPU 总卡数" v={String(total)} />
+          <Tile k="可用卡数" v={String(usable)} f={total > 0 ? `占 ${Math.round(usable / total * 100)}%` : ''} tone={usable < total ? 'warn' : undefined} />
+          <Tile k="每天可供卡时" v={String(usable * 24)} f="可用卡数 × 24" />
+        </div>
+        <div className="scroll"><table>
+          <thead><tr><th>卡型</th><th>分区</th><th className="r">节点</th><th className="r">卡数</th><th className="r">可用卡数</th></tr></thead>
+          <tbody>{[...groups.values()].map((g) => <tr key={`${g.model}|${g.part}`}><td>{g.model}</td><td>{g.part}</td><td className="r">{g.nodes}</td><td className="r">{g.gpus}</td><td className="r">{g.usable}</td></tr>)}</tbody>
+        </table></div>
+        {down.length > 0 && <p className="sub2">不可用：{down.map((x) => `${x.name}（${x.state}）`).join('、')}</p>}
+      </>}
+    </section>
+  );
+}
+
+// 研究单元页：GPU 卡时的额度和用量、集群上的 QOS、名单内各人的集群用户名。本人在这里登记自己的集群用户名
+export function UnitCluster({ me, unit }: { me: Me; unit: Project }) {
+  const { data, error, reload } = useViews<{ tp: TokenParam[]; cq: ClusterQuota[]; mine: ClusterAccount[]; use: { period_start: string; hours: string; reported_at: string }[] }>({
+    tp: ['token_param'], cq: ['cluster_quota', { project_id: unit.id }], mine: ['cluster_account', { user_id: me.id }], use: ['cluster_usage', { project_id: unit.id }] }, unit.id);
+  const [act, setAct] = useState<Act | null>(null);
+  if (!data) return <Loading error={error} />;
+  const cq = data.cq[0];
+  if (!cq) return null;
+  const mine = data.mine[0], inList = cq.members.some((m) => m.user_id === me.id), ack = cq.last_ack;
+  const uses = [...data.use].sort((a, b) => b.period_start.localeCompare(a.period_start)).slice(0, 6);
+  const regAct: Act = { title: mine ? '修改本人的集群用户名' : '登记本人的集群用户名', label: '保存',
+    hint: '填本人在 GPU 集群上的登录用户名（小写）。全中心通用，不必每个研究单元各登一次。集群一侧核对账号存在后生效，本人所在研究单元换得的卡时随即可用；改了用户名要重新核对。留空保存即撤销。',
+    fields: [{ name: 'username', label: '集群用户名', required: false, value: mine?.username ?? '' }],
+    run: (v) => rpc('set_cluster_account', { username: v.username || null }) };
+  return (
+    <section className="card" id="sec-gpu">
+      <h3>GPU 卡时 <span className="h3sub">集群上的 QOS <span className="code">{cq.qos}</span> · 同时最多 {cq.gpu_cap} 张卡</span></h3>
+      <p className="hint">研究单元换得的 GPU 卡时，买后 {hoursValid(data.tp)}内有效，集群按研究单元的 QOS 设定额度：名单内登记了集群用户名、并经集群一侧核对的人可以用，名单内各人合计同时最多占用 {cq.gpu_cap} 张卡，超出的作业排队。提交作业时加 <span className="code">--qos={cq.qos}</span>，用量计入本研究单元；作业申请的卡数 × 时长超过剩余卡时的不会启动，时长按实际估。用量由集群一侧按期（两周一期）报回，先买的先扣。</p>
+      <div className="tiles">
+        <Tile k="累计换得" v={coin(cq.granted_hours)} f="卡时" />
+        <Tile k="已用" v={coin(cq.used_hours)} f="集群报回" />
+        <Tile k="剩余" v={coin(cq.left_hours)} f={cq.next_expiry ? `最近一笔 ${day(cq.next_expiry)} 到期` : ''} />
+        <Tile k="已过期" v={coin(cq.expired_hours)} f="到期未用完的" />
+      </div>
+      <p>{ack ? <>集群执行回执：{ack.ok ? <Badge tone="ok">已执行</Badge> : <Badge tone="bad">未执行</Badge>} 总额度 {coin(ack.hours)} 卡时（累计换得减已过期） · {at(ack.at)}{ack.note ? ` · ${ack.note}` : ''}</>
+        : <span className="sub2">集群一侧尚未回执，额度还没有在集群上执行。</span>}</p>
+      {uses.length > 0 && <ul className="path-hist">{uses.map((u) => <li key={u.period_start}>{day(u.period_start)} 起一期用了 {coin(u.hours)} 卡时<span className="sub2">报回于 {at(u.reported_at)}</span></li>)}</ul>}
+      <div className="scroll"><table>
+        <thead><tr><th>名单内</th><th>集群用户名</th></tr></thead>
+        <tbody>{cq.members.map((m) => <tr key={m.user_id}><td>{m.name}{m.owner && <span className="sub2">负责人</span>}{m.user_id === me.id && <span className="sub2">本人</span>}</td>
+          <td>{m.cluster_user ? <span className="code">{m.cluster_user}</span>
+            : m.user_id === me.id && mine ? <><span className="code">{mine.username}</span> <Badge tone={ACC[mine.status][1]}>{ACC[mine.status][0]}</Badge>{mine.status === 'bad' && mine.note && <span className="sub2">{mine.note}</span>}</>
+            : <span className="sub2">未登记或待核对</span>}</td></tr>)}</tbody>
+      </table></div>
+      {inList && <div className="actions" style={{ justifyContent: 'flex-start' }}><button className="sm ghost" onClick={() => setAct(regAct)}>{regAct.title}</button></div>}
+      {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
+    </section>
+  );
+}
+
+// 课题页：下属研究单元的 GPU 卡时，合计即课题汇总
+export function TopicHours({ topic }: { topic: Project }) {
+  const { data, error } = useViews<{ cq: ClusterQuota[] }>({ cq: ['cluster_quota', { topic_id: topic.id }] }, topic.id);
+  if (!data) return <Loading error={error} />;
+  if (data.cq.length === 0) return null;
+  const rows = [...data.cq].sort((a, b) => a.project_code.localeCompare(b.project_code));
+  const sum = (k: HourKey) => rows.reduce((t, r) => t + num(r[k]), 0);
+  return (
+    <section className="card" id="sec-gpu">
+      <h3>GPU 卡时 <span className="h3sub">{rows.length} 个研究单元</span></h3>
+      <p className="hint">各研究单元用名义币换得的 GPU 卡时和集群报回的用量，合计即本课题的汇总。剩余不含已过期的；已登记指名单内已核对集群用户名的人数。</p>
+      <div className="scroll"><table>
+        <thead><tr><th>研究单元</th><th>QOS</th><th className="r">换得</th><th className="r">已用</th><th className="r">剩余</th><th className="r">已过期</th><th className="r">已登记</th></tr></thead>
+        <tbody>{rows.map((r) => <tr key={r.project_id}><td><a href={`#/project/${r.project_id}`}>{r.project_name}</a><span className="sub2">{r.project_code}</span></td><td className="code">{r.qos}</td>
+          <td className="r">{coin(r.granted_hours)}</td><td className="r">{coin(r.used_hours)}</td><td className="r">{coin(r.left_hours)}</td><td className="r">{coin(r.expired_hours)}</td>
+          <td className="r">{list(r.cluster_users).length} / {r.members.length}</td></tr>)}</tbody>
+        <tfoot><tr><th scope="row">合计</th><td /><td className="r">{coin(sum('granted_hours'))}</td><td className="r">{coin(sum('used_hours'))}</td><td className="r">{coin(sum('left_hours'))}</td><td className="r">{coin(sum('expired_hours'))}</td><td /></tr></tfoot>
+      </table></div>
     </section>
   );
 }
