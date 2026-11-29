@@ -26,8 +26,8 @@ const sessionFields = (kind: Session['kind'], s?: Session): Field[] => [
   { name: 'time', label: '开始时间（北京时间）', type: 'time', value: s?.starts_at ? bjTime(s.starts_at) : '', required: kind !== 'lecture' || !s },
   { name: 'minutes', label: '时长（分钟）', type: 'number', value: String(s?.minutes ?? (kind === 'seminar' ? 90 : kind === 'council' ? 60 : 120)) },
   ...(kind === 'seminar' ? [
-    { name: 'cfp_on', label: '报告截止日期（早于开会）', type: 'date', value: s?.cfp_until ? bjDay(s.cfp_until) : '' } as Field,
-    { name: 'cfp_time', label: '报告截止时刻（北京时间，空着即 23:59）', type: 'time', value: s?.cfp_until ? bjTime(s.cfp_until) : '', required: false } as Field] : []),
+    { name: 'cfp_on', label: '报告截止日期（空着即开会前 2 小时）', type: 'date', value: s?.cfp_until ? bjDay(s.cfp_until) : '', required: false } as Field,
+    { name: 'cfp_time', label: '报告截止时刻（北京时间，填了日期、时刻空着即 23:59）', type: 'time', value: s?.cfp_until ? bjTime(s.cfp_until) : '', required: false } as Field] : []),
   { name: 'theme', label: kind === 'lecture' ? '题目（选填）' : '主题（选填）', value: s?.theme ?? '', required: false },
   { name: 'note', label: '说明（选填，写进征稿通知）', type: 'area', value: s?.note ?? '', required: false },
 ];

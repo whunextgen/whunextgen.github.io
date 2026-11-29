@@ -332,13 +332,13 @@ const S7 = await sched(O2, 'cog', '2026-12-31', '17:00', 60, '2026-12-29', '18:0
 await pullAll([{ id: 'demo_rec_cog_2', summary: '虚构认知例会', start: ts('2026-12-31T17:00:00+08:00'), end: ts('2026-12-31T18:00:00+08:00') }]);
 assert.equal((await q('select cal_event_id from meeting_session where id=$1', [S7]))[0].cal_event_id, 'demo_rec_cog_2'); n++;
 assert.equal((await q("select count(*)::int c from calendar_job where session_id=$1 and status='queued'", [S7]))[0].c, 0); n++;
-// 读进来的例会也在开会前 72 小时才征稿，报告截止默认开会前 24 小时；读进来时不发
+// 读进来的例会也在开会前 72 小时才征稿，报告截止默认开会前 2 小时（0258）；读进来时不发
 await tick();
 assert.equal(texts(await fresh(), /^研讨会征稿：「(医疗|金融)」/).length, 0); n++;
 at('2026-12-14T21:31:00+08:00'); await tick();
 rows = await fresh();
 assert.equal(texts(rows, /^研讨会征稿：「(医疗|金融)」/).length, 1); n++;   // 12-17 医疗；12-18 金融、12-24 医疗还早
-assert.match(texts(rows, /^研讨会征稿：「医疗」/)[0].payload.text, /12月17日（周四）21:30.*报告截止：12月16日（周三）21:30.*会议链接：https:\/\/vc\.feishu\.cn\/j\/987654321/); n++;
+assert.match(texts(rows, /^研讨会征稿：「医疗」/)[0].payload.text, /12月17日（周四）21:30.*报告截止：12月17日（周四）19:30.*会议链接：https:\/\/vc\.feishu\.cn\/j\/987654321/); n++;
 assert.deepEqual(texts(rows, /^研讨会征稿：「医疗」/)[0].payload.card.buttons.map((x) => x.text), ['提交快照']); n++;
 at('2026-12-15T20:01:00+08:00'); await tick();
 assert.equal(texts(await fresh(), /^研讨会征稿：「金融」/).length, 1); n++;
@@ -382,5 +382,33 @@ await q("update path_param set value = to_jsonb('2026-12-16T19:10:00+08'::timest
 at('2026-12-16T19:00:00+08:00'); await tick(); await live();
 assert.equal((await q('select status, event_id from meeting_session where id=$1', [G]))[0].event_id, null); n++;
 assert.equal(texts(await fresh(), /^签到通知：/).length, 0); n++;
+
+// ---------- 报告截止默认开会前 2 小时（0258）；截止前约 24 小时提醒一次 ----------
+await q("update path_param set value = 'null' where key = 'calendar_id'");
+await q("update path_param set value = to_jsonb('2026-11-01T00:00:00+08'::timestamptz) where key = 'schedule_live_from'");
+at('2026-12-20T10:00:00+08:00');
+const S9 = (await call(D, "select schedule_session('seminar','hum','2027-01-05','19:00',60,null,null,null,null) id"))[0].id;
+const bj2 = async (id) => (await q("select to_char(cfp_until at time zone 'Asia/Shanghai','MM-DD HH24:MI') c from meeting_session where id=$1", [id]))[0].c;
+assert.equal(await bj2(S9), '01-05 17:00'); n++;                                                          // 空着的默认开会前 2 小时
+await call(D, "select edit_session($1,'2027-01-05','20:00',60,null,null,null,null)", [S9]);
+assert.equal(await bj2(S9), '01-05 18:00'); n++;                                                          // 改期时空着的同样
+await fresh();
+at('2027-01-02T20:00:00+08:00'); await tick();
+rows = await fresh();
+assert.match(texts(rows, /^研讨会征稿：「人文社会」/)[0].payload.text, /报告截止：1月5日（周二）18:00/); n++;   // 征稿仍在开会前 72 小时
+at('2027-01-04T17:59:00+08:00'); await tick();
+assert.equal(texts(await fresh(), /征稿提醒/).length, 0); n++;
+at('2027-01-04T18:00:00+08:00'); await tick(); await tick();
+assert.equal(texts(await fresh(), /^研讨会征稿提醒：「人文社会」/).length, 1); n++;                 // 截止前 24 小时（开会前 26 小时）提醒一次
+// 补改：往后的研讨会里截止还是原来默认值（开会前 24 小时）的改为开会前 2 小时；组织者自己定的、已开过的不动；提醒过的不再提醒
+const backfill = readFileSync('supabase/migrations/0258_cfp_two_hours.sql', 'utf8').match(/update meeting_session set cfp_until = starts_at - interval '2 hours'[^;]*;/)[0];
+const mk = async (start, cfpHours, status = 'scheduled', reminded = false) => (await q(`insert into meeting_session(kind,seminar,held_on,starts_at,minutes,cfp_until,status,cfp_sent_at,remind_sent_at)
+  values('seminar','fin',$1::timestamptz::date,$1::timestamptz,60,$1::timestamptz - make_interval(hours => $2),$3,now(),case when $4 then now() end) returning id`, [start, cfpHours, status, reminded]))[0].id;
+const fut = new Date(Date.now() + 5 * 864e5).toISOString(), past = new Date(Date.now() - 2 * 864e5).toISOString();
+const Bdef = await mk(fut, 24), Bown = await mk(new Date(Date.now() + 6 * 864e5).toISOString(), 30), Bpast = await mk(past, 24, 'missed'), Brem = await mk(new Date(Date.now() + 7 * 864e5).toISOString(), 24, 'scheduled', true);
+await q(backfill);
+const gap = async (id) => (await q("select extract(epoch from starts_at - cfp_until)/3600 h, remind_sent_at is not null r from meeting_session where id=$1", [id]))[0];
+assert.deepEqual([(await gap(Bdef)).h, (await gap(Bown)).h, (await gap(Bpast)).h, (await gap(Brem)).h].map(Number), [2, 30, 24, 2]); n++;
+assert.equal((await gap(Brem)).r, true); n++;                                                             // 提醒记录不清，不会再提醒
 
 console.log(`seminar-schedule: ${n} assertions passed`);
