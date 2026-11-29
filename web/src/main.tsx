@@ -16,6 +16,7 @@ import { Rules } from './pages/Rules';
 import { School } from './pages/School';
 import { StaffPage } from './pages/Staff';
 import { SalaryPage } from './pages/Salary';
+import { RecruitPage } from './pages/Recruit';
 import { Settle } from './pages/Settle';
 import { Admin } from './pages/Admin';
 import { Procure } from './pages/Procure';
@@ -180,7 +181,7 @@ function App() {
   // top：上一级目录。财务之下并列项目和资源两组
   const groups = [
     // 研究者的进程：入口按人。我的事项、成长主线、快照与质疑、双周表、训练课程
-    { top: '', label: '', home: '', note: '', pages: keep(['/', '我的事项'], ['/guide', '使用指南'], ['/path', '成长主线'], ['/iterate', '快照与质疑'], ['/select', '双选'], ['/council', '联席会议'], ['/members', '加入与考核'], ['/biweekly', '双周表'], ['/courses', '训练课程'], !can(me, 'salary.read') && !!me.has_salary && ['/salary', '我的工资'], ['/tasks', '任务管理'], seesCards && ['/center', '中心总览']) },
+    { top: '', label: '', home: '', note: '', pages: keep(['/', '我的事项'], ['/guide', '使用指南'], ['/path', '成长主线'], ['/iterate', '快照与质疑'], ['/select', '双选'], ['/council', '联席会议'], ['/members', '加入与考核'], ['/biweekly', '双周表'], ['/courses', '训练课程'], !can(me, 'salary.read') && !!me.has_salary && ['/salary', '我的工资'], !can(me, 'recruit.manage') && !!me.judging && ['/recruit', '面试打分'], ['/tasks', '任务管理'], seesCards && ['/center', '中心总览']) },
     // 课题：成员和负责人办的事——登记双周表、从预算行支出、领备用金、申领资源
     { top: '', label: '课题', home: '/s-topic', note: '课题与研究单元、立项、预算编制、支出申请、资源申领', pages: keep(['/projects', '课题管理'], ['/apply', '立项与延续申请'], !seesStaff && ['/plan', '年度档次'], !seesStaff && ['/budget', '预算编制'], canUse && ['/requests', '支出申请'], canUse && ['/petty', '备用金管理'], canUse && ['/resource', '资源申领'], ['/ask', '报销咨询']) },
     // 财务：并列三组。年度预算是每年申报、核定、下达、决算这一轮；项目是学校这一侧的经费；资源是中心的接口额度和资产
@@ -188,7 +189,7 @@ function App() {
     { top: '财务', label: '项目', home: seesCards ? '/s-fund' : '', note: '经费卡、采购、报销入账、结清', pages: keep(seesCards && ['/funds', '项目管理'], seesCards && ['/cards', '经费卡管理'], seesCards && ['/procure', '采购'], seesCards && ['/school', '报销与入账'], seesPeople && ['/staff', '人员经费'], can(me, 'salary.read') && ['/salary', '工资'], seesCards && ['/ledger', '明细账校准'], seesCards && ['/settle', '经费结清']) },
     { top: '财务', label: '资源', home: '/s-res', note: '调配、盘点', pages: keep(seesRes && ['/pool', '资源调配'], seesRes && ['/stock', '资产盘点']) },
     { top: '', label: '代币', home: '', note: '名义币与实际币的发行、兑换和通胀监控', pages: keep(seesToken && ['/token', '代币系统']) },
-    { top: '', label: '系统', home: '', note: '', pages: keep(seesPeople && ['/people', '人员档案'], seesAdmin && ['/admin', '权限管理'], seesCards && ['/rules', '采购与报销要求'], seesLegacy && ['/history', '历史数据'], ['/agent', '智能体接入'], ['/routes', '反馈分工'], ['/palette', '配色投票'], ['/naming', '中台征名']) },
+    { top: '', label: '系统', home: '', note: '', pages: keep(seesPeople && ['/people', '人员档案'], can(me, 'recruit.manage') && ['/recruit', '招聘'], seesAdmin && ['/admin', '权限管理'], seesCards && ['/rules', '采购与报销要求'], seesLegacy && ['/history', '历史数据'], ['/agent', '智能体接入'], ['/routes', '反馈分工'], ['/palette', '配色投票'], ['/naming', '中台征名']) },
   ].filter((g) => g.pages.length > 0);
   // 不在导航里、从别的页面点进去的页面
   const side = keep(['/track', '在途事项'], ['/center', '中心总览'], ['/s-spend', '课题汇总'], ['/s-res', '资源汇总'], ...groups.filter((g) => g.home).map((g): Page => [g.home, `${g.label}汇总`]), !seesReview && ['/review', '年度决算'], !seesLegacy && ['/history', '历史数据']);
@@ -258,6 +259,7 @@ function App() {
     : current === '/requests' ? <Requests me={me} start={arg} />
     : current === '/staff' ? <StaffPage me={me} />
     : current === '/salary' ? <SalaryPage me={me} />
+    : current === '/recruit' ? <RecruitPage me={me} />
     : current === '/school' ? <>
       <div className="tabs" style={{ marginBottom: 16 }}>
         <a className="btn sm" aria-current={procure ? undefined : 'page'} href="#/school">报销与入账</a>
