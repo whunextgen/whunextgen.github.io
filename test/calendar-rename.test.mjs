@@ -36,6 +36,17 @@ const F = (await call(D, "select calendar_rename('AI+医疗多模态','医疗研
 for (let i = 0; i < 5; i++) { await call(null, 'select * from calendar_rename_todo()'); await call(null, "select calendar_rename_done($1,$2::text::jsonb,'没有授权')", [F, JSON.stringify([{ event_id: '', kind: '', ok: false, error: '没有授权' }])]); }
 assert.equal((await q('select status from calendar_rename where id=$1', [F]))[0].status, 'failed'); n++;
 
+// 一个也没找到的不算办结（0261）：下一轮再找，五次后记为失败
+const E = (await call(D, "select calendar_rename('AI +金融项目会','金融研讨会') id"))[0].id;
+await call(null, 'select * from calendar_rename_todo()');
+await call(null, "select calendar_rename_done($1,'[]'::jsonb,'读到 3 个日程，没有标题为「AI +金融项目会」的')", [E]);
+assert.equal((await q('select status from calendar_rename where id=$1', [E]))[0].status, 'queued'); n++;
+for (let i = 0; i < 4; i++) { await call(null, 'select * from calendar_rename_todo()'); await call(null, "select calendar_rename_done($1,'[]'::jsonb,'没找到')", [E]); }
+assert.equal((await q('select status from calendar_rename where id=$1', [E]))[0].status, 'failed'); n++;
+// 第一轮没办成的（改不成的、一个也没找到的）重新排队；全部改成的不动
+const requeue = readFileSync('supabase/migrations/0261_calendar_rename_retry.sql', 'utf8').match(/update calendar_rename set status = 'queued'[^;]*;/)[0];
+await q(requeue);
+assert.deepEqual((await q('select id, status, tries from calendar_rename where id = any($1) order by created_at', [[R, F, E]])).map((x) => [x.status, x.tries]), [['done', 2], ['queued', 0], ['queued', 0]]); n++;
 // 改名前后读日历：按日程编号对上，不重复建场次
 const ts = (iso) => Math.floor(Date.parse(iso) / 1000);
 const pull = (summary) => call(null, 'select * from calendar_pull_save($1::text::jsonb)', [JSON.stringify([

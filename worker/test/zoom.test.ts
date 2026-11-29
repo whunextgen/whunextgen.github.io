@@ -1,5 +1,5 @@
 // 日程里写的 Zoom（0259）、原地改时在群里找原来那条卡片、Zoom 会的卡片
-import { zoomInfo, pickOwnCard, sessionCard, renameTargets } from '../src/index.ts';
+import { zoomInfo, pickOwnCard, sessionCard, renameTargets, normTitle, rootEventId, feishuErrText } from '../src/index.ts';
 let bad = 0, n = 0; const ok = (c: unknown, name: string, extra = '') => { n++; if (!c) { bad++; console.log('FAIL', name, extra); } };
 const eq = (a: unknown, b: unknown, name: string) => ok(JSON.stringify(a) === JSON.stringify(b), name, JSON.stringify(a));
 // 线上「AI+人文会议」说明的写法
@@ -18,12 +18,15 @@ ok(pickOwnCard([mk('om_hit', 1_000_004_000), mk('om_far', 1_000_030_000), mk('om
   ['cli_demo'], 1_000_000_000) === 'om_hit', '正则自己发的、前后 10 秒内只有一条：就是它');
 ok(pickOwnCard([mk('om_a', 1_000_002_000), mk('om_b', 1_000_008_000)], ['cli_demo'], 1_000_000_000) === null, '10 秒内有两条：对不上唯一一条，不改');
 ok(pickOwnCard([mk('om_a', 1_000_011_000)], ['cli_demo'], 1_000_000_000) === null, '超过 10 秒的不算');
-// 中心日历改名：重复日程改日程本身，单独改过的那一次、单独的日程各改各的，标题不完全一样的不改
+// 中心日历改名：重复日程改日程本身（编号「…_0」），单独改过的那一次、单独的日程各改各的；标题去掉空白、统一全半角和大小写后比较
 const rt = renameTargets([
-  { id: 'evtroot_1764590400', summary: 'AI+人文会议' }, { id: 'evtroot_1765195200', summary: 'AI+人文会议' },
-  { id: 'evtroot_1765800000', summary: 'AI+人文会议', is_exception: true }, { id: 'evtsingle', summary: 'AI+人文会议' },
-  { id: 'evtother_1764590400', summary: 'AI+人文会议（加开）' }, { id: 'evtmed_1764590400', summary: 'AI+医疗多模态' }], 'AI+人文会议');
-eq(rt, [{ event_id: 'evtroot', kind: '重复日程' }, { event_id: 'evtroot_1765800000', kind: '重复日程里单独改过的那一次' }, { event_id: 'evtsingle', kind: '日程' }], '改名的对象');
+  { id: 'c00ee537-e82a-46d3-b2d6-2fab28fa5978_1764590400', summary: 'AI+人文会议' }, { id: 'c00ee537-e82a-46d3-b2d6-2fab28fa5978_1765195200', summary: 'AI+人文会议 ' },
+  { id: 'c00ee537-e82a-46d3-b2d6-2fab28fa5978_1765800000', summary: 'AI＋人文会议', is_exception: true }, { id: 'aaaa0000-0000-0000-0000-000000000001_0', summary: 'ai + 人文会议' },
+  { id: 'bbbb0000-0000-0000-0000-000000000002_1764590400', summary: 'AI+人文会议（加开）' }, { id: 'cccc0000-0000-0000-0000-000000000003_1764590400', summary: 'AI+医疗多模态' }], 'AI+人文会议');
+eq(rt.map((x) => [x.event_id, x.kind]), [['c00ee537-e82a-46d3-b2d6-2fab28fa5978_0', '重复日程'], ['c00ee537-e82a-46d3-b2d6-2fab28fa5978_1765800000', '重复日程里单独改过的那一次'], ['aaaa0000-0000-0000-0000-000000000001_0', '日程']], '改名的对象');
+ok(rootEventId('c00ee537-e82a-46d3-b2d6-2fab28fa5978_1764590400') === 'c00ee537-e82a-46d3-b2d6-2fab28fa5978_0' && rootEventId('x_0') === 'x_0', '日程本身的编号');
+ok(normTitle(' AI +金融项目会\u3000') === normTitle('AI+金融项目会') && normTitle('ＡＩ＋医疗多模态') === normTitle('AI+医疗多模态') && normTitle('AI+医疗多模态') !== normTitle('AI+人文会议'), '标题比较');
+ok(feishuErrText({ code: 190014, msg: 'invalid request parameters', error: { field_violations: [{ field: 'event_id', description: 'invalid' }] } }).includes('"field":"event_id"'), '飞书报错带详情');
 // Zoom 会的卡片：列出会议号和密码，加入会议指向 Zoom
 const c = JSON.stringify(sessionCard({ title: '人文社会主题研讨会 · 已开会，请签到', tone: 'todo', fields: [['Zoom 会议号 / 密码', '89971825322 / 123456']],
   buttons: [{ text: '去签到', url: '#/live/x' }, { text: '加入会议', url: 'https://zoom.us/j/89971825322' }] }, {}, 'https://example.test'));

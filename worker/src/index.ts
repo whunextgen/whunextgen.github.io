@@ -853,36 +853,53 @@ async function grantTestSync(env: Env) {
 // 中心日历上的日程改名（0260）：标题正好是原标题的日程——重复日程改日程本身（编号去掉 _时间 的那个），单独的日程和重复日程里
 // 单独改过的那一次（is_exception）各改各的；只改标题，不发飞书通知
 export type CalItem = { id: string; summary: string; is_exception?: boolean | null };
-export function renameTargets(items: CalItem[], from: string): { event_id: string; kind: string }[] {
-  const out = new Map<string, string>();
+// 标题比较：去掉所有空白（含全角空格、不换行空格），统一全角半角（＋ → +），不分大小写
+export const normTitle = (x: string | null | undefined) => String(x ?? '').normalize('NFKC').replace(/[\s 　​]+/g, '').toLowerCase();
+// 飞书的日程编号：日程本身是「…_0」，重复日程的某一次是「…_时间」；改重复日程要改「…_0」那个
+export const rootEventId = (id: string) => id.replace(/_\d{9,13}$/, '_0');
+export function renameTargets(items: CalItem[], from: string): { event_id: string; kind: string; summary: string }[] {
+  const out = new Map<string, { kind: string; summary: string }>();
+  const want = normTitle(from);
   for (const it of items) {
-    if (it.summary !== from) continue;
-    const root = it.id.replace(/_\d{9,13}$/, '');
-    if (root !== it.id && !it.is_exception) out.set(root, '重复日程');
-    else out.set(it.id, root !== it.id ? '重复日程里单独改过的那一次' : '日程');
+    if (!want || normTitle(it.summary) !== want) continue;
+    const instance = /_\d{9,13}$/.test(it.id);
+    if (instance && !it.is_exception) out.set(rootEventId(it.id), { kind: '重复日程', summary: it.summary });
+    else out.set(it.id, { kind: instance ? '重复日程里单独改过的那一次' : '日程', summary: it.summary });
   }
-  return [...out].map(([event_id, kind]) => ({ event_id, kind }));
+  return [...out].map(([event_id, v]) => ({ event_id, ...v }));
 }
+// 飞书报错的全文：错误码、说明，以及 error 里逐项的原因（field_violations 等），方便看出哪个参数不对
+export const feishuErrText = (r: any) => `飞书返回 ${r?.code ?? '无'}：${String(r?.msg ?? '').slice(0, 120)}${r?.error ? `；详情 ${JSON.stringify(r.error).slice(0, 400)}` : ''}`;
 async function calendarRenames(env: Env, base: string, items: CalItem[]) {
   const todo = await withUser(env, null, (sql) => sql`select id, from_title, to_title from public.calendar_rename_todo()`).catch(() => []);
   if (!todo.length) return;
   const user = await directorAuth(env);
+  const json = user ? { ...user, 'content-type': 'application/json; charset=utf-8' } : null;
   for (const t of todo as { id: string; from_title: string; to_title: string }[]) {
-    const results: { event_id: string; kind: string; ok: boolean; error?: string }[] = [];
+    const results: { event_id: string; kind: string; summary?: string; ok: boolean; error?: string; via?: string }[] = [];
     let note = '';
-    if (!user) note = '没有中心负责人的有效授权，下一轮再试';
+    if (!json) note = '没有中心负责人的有效授权，下一轮再试';
     else {
       const targets = renameTargets(items, t.from_title);
-      if (!targets.length) note = `往后 60 天的中心日历上没有标题为「${t.from_title}」的日程`;
+      if (!targets.length) {
+        // 找不到：把这一轮读到的标题（去重）写进说明，看出是哪里对不上
+        const seen = [...new Set(items.map((x) => x.summary))].slice(0, 30).map((x) => JSON.stringify(x)).join('、');
+        note = `读到 ${items.length} 个日程，没有标题为「${t.from_title}」的；读到的标题：${seen}`.slice(0, 300);
+      }
       for (const g of targets) {
-        const r = await feishu(`${base}/${encodeURIComponent(g.event_id)}`, { method: 'PATCH', headers: { ...user, 'content-type': 'application/json; charset=utf-8' },
-          body: JSON.stringify({ summary: t.to_title, need_notification: false }) }).catch((e) => ({ code: -1, msg: String(e) }));
-        results.push(r?.code === 0 ? { ...g, ok: true } : { ...g, ok: false, error: `飞书返回 ${r?.code}：${String(r?.msg ?? '').slice(0, 160)}` });
+        // 只改标题；先带「不发通知」，飞书说参数不对（190014）的，再只带标题试一次
+        let r: any = null, via = '';
+        for (const [label, body] of [['标题，不发通知', { summary: t.to_title, need_notification: false }], ['只有标题', { summary: t.to_title }]] as [string, object][]) {
+          r = await feishu(`${base}/${encodeURIComponent(g.event_id)}`, { method: 'PATCH', headers: json, body: JSON.stringify(body) }).catch((e) => ({ code: -1, msg: String(e) }));
+          via = label;
+          if (r?.code !== 190014) break;
+        }
+        results.push(r?.code === 0 ? { ...g, ok: true, via } : { ...g, ok: false, via, error: feishuErrText(r) });
       }
       if (targets.length) note = `改了 ${results.filter((x) => x.ok).length} / ${results.length} 个`;
     }
-    // 没有授权的不算办过：结果记一条失败，下一轮再试
-    await withUser(env, null, (sql) => sql`select public.calendar_rename_done(${t.id}::uuid, ${JSON.stringify(user ? results : [{ event_id: '', kind: '', ok: false, error: note }])}::text::jsonb, ${note})`).catch((e) => console.error('存改名结果', e));
+    // 没有授权的、一个也没找到的都不算办过：下一轮再试，五次后记为失败
+    await withUser(env, null, (sql) => sql`select public.calendar_rename_done(${t.id}::uuid, ${JSON.stringify(json ? results : [{ event_id: '', kind: '', ok: false, error: note }])}::text::jsonb, ${note})`).catch((e) => console.error('存改名结果', e));
   }
 }
 const goneMsg = (x: any) => /not exist|not found|deleted|cancel/i.test(String(x?.msg ?? ''));
@@ -918,7 +935,7 @@ async function calendarSync(env: Env) {
   if (complete && bare.length) {
     const seen = new Map<string, ZoomInfo | null>();
     for (const b of bare) {
-      const root = b.id.replace(/_\d{9,13}$/, '');
+      const root = rootEventId(b.id);   // 日程本身的编号是「…_0」
       if (!seen.has(root)) {
         const g = await feishu(`${base}/${encodeURIComponent(root)}`, { headers: auth }).catch(() => null);
         const e = g?.code === 0 ? g.data?.event ?? {} : {};
