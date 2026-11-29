@@ -1,5 +1,5 @@
 // 中心负责人授权（0255）：授权页地址与权限、用谁的身份、失效判断、以他的身份建日程
-import { grantAuthorizeUrl, grantScopes, GRANT_SCOPES, pickAuth, grantDead, calendarEventBody, testEventBody, testStartMs, meetingNoOf, minuteTokenOf, TEST_MEETING_TITLE } from '../src/index.ts';
+import { grantAuthorizeUrl, grantScopes, GRANT_SCOPES, pickAuth, grantDead, calendarEventBody, testEventBody, testStartMs, meetingNoOf, minuteTokenOf, TEST_MEETING_TITLE, hostVariants } from '../src/index.ts';
 let bad = 0, n = 0; const ok = (c: unknown, name: string, extra = '') => { n++; if (!c) { bad++; console.log('FAIL', name, extra); } };
 const u = new URL(grantAuthorizeUrl('cli_demo', 'https://example.test/auth/feishu/callback', 'st', GRANT_SCOPES));
 ok(u.origin + u.pathname === 'https://accounts.feishu.cn/open-apis/authen/v1/authorize', '授权页与飞书登录同一个', u.toString());
@@ -21,4 +21,11 @@ const st = testStartMs(Date.parse('2026-11-30T02:00:30Z'));
 ok(st === Date.parse('2026-11-30T02:06:00Z'), '五分钟后，取整到分', new Date(st).toISOString());
 ok(meetingNoOf('https://vc.feishu.cn/j/123456789') === '123456789' && meetingNoOf('https://zoom.us/j/123456789') === null && meetingNoOf(null) === null, '飞书会议号');
 ok(minuteTokenOf('https://demo.feishu.cn/minutes/obcnDemoTok123') === 'obcnDemoTok123' && minuteTokenOf('https://vc.feishu.cn/j/1') === null, '妙记编号');
+// 共享日历上建会：中心负责人做主持人，依次试几种会议设置，都不发飞书自己的通知
+const hv = hostVariants(testEventBody(Date.parse('2026-11-30T02:05:00Z')), { open_id: 'ou_demo' });
+ok(hv.map(([l]) => l).join('|') === '主持人和指定主持人|指定主持人|主持人|入会范围和自动录制|不带会议设置', '依次试的会议设置', hv.map(([l]) => l).join('|'));
+const ms0 = hv[0][1].vchat.meeting_settings;
+ok(ms0.owner_id === 'ou_demo' && ms0.assign_hosts[0] === 'ou_demo' && ms0.join_meeting_permission === 'only_organization_employees' && ms0.auto_record === true && ms0.allow_attendees_start === true, '主持人、指定主持人、本单位都能进、自动录制', JSON.stringify(ms0));
+ok(!('owner_id' in hv[1][1].vchat.meeting_settings) && !('assign_hosts' in hv[2][1].vchat.meeting_settings) && !('meeting_settings' in hv[4][1].vchat), '逐步去掉');
+ok(hv.every(([, b]) => b.need_notification === false && b.summary === '正则测试会（可忽略）'), '都不发飞书自己的通知');
 console.log(bad ? `${bad} failed` : `grant: all passed (${n})`); process.exit(bad ? 1 : 0);

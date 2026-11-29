@@ -657,6 +657,48 @@ async function centerCalendarFor(env: Env) {
   const auth = await tenantAuth(env);
   return auth ? centerCalendarId(String(w.calendar_id), auth) : null;
 }
+// 中心日历是共享日历：日程的组织者是日历本身，不是中心负责人；不是参会人的人从链接进会，只能等组织者开会。
+// 所以以中心负责人的身份建会时，把他设为会议的主持人，并加为参会人（不发飞书自己的通知）。飞书对共享日历接受哪些会议设置不确定，
+// 依次试：主持人与指定主持人都设 → 只设指定主持人 → 只设主持人 → 只设入会范围和自动录制 → 不带会议设置；记下用了哪一种
+export type HostId = { open_id: string; union_id?: string | null };
+export function hostVariants(body: any, id: HostId): [string, any][] {
+  const vc = body.vchat ?? { vc_type: 'vc' };
+  const base = { ...(vc.meeting_settings ?? {}), auto_record: true, allow_attendees_start: true, join_meeting_permission: 'only_organization_employees' };
+  const v = (label: string, settings: object | null): [string, any] => [label, { ...body, need_notification: false, vchat: settings ? { vc_type: 'vc', meeting_settings: settings } : { vc_type: 'vc' } }];
+  return [
+    v('主持人和指定主持人', { ...base, owner_id: id.open_id, assign_hosts: [id.open_id] }),
+    v('指定主持人', { ...base, assign_hosts: [id.open_id] }),
+    v('主持人', { ...base, owner_id: id.open_id }),
+    v('入会范围和自动录制', base),
+    v('不带会议设置', null),
+  ];
+}
+// 中心负责人在正则这个应用下的 open_id：用他的令牌问飞书
+async function hostId(user: { authorization: string }): Promise<HostId | null> {
+  const r = await feishu('/authen/v1/user_info', { headers: user }).catch(() => null);
+  return r?.code === 0 && r.data?.open_id ? { open_id: String(r.data.open_id), union_id: r.data.union_id ? String(r.data.union_id) : null } : null;
+}
+// 以中心负责人的身份建日程，他做主持人、加为参会人。返回飞书的结果、用了哪一种会议设置、加参会人的结果
+async function createAsHost(base: string, user: { authorization: string }, body: any) {
+  const id = await hostId(user);
+  const json = { ...user, 'content-type': 'application/json; charset=utf-8' };
+  const tried: string[] = [];
+  let r: any = null, used = '';
+  for (const [label, b] of id ? hostVariants(body, id) : [['不知道中心负责人的 open_id，不带主持人', { ...body, need_notification: false }] as [string, any]]) {
+    r = await feishu(`${base}?user_id_type=open_id`, { method: 'POST', headers: json, body: JSON.stringify(b) }).catch((e) => ({ code: -1, msg: String(e) }));
+    if (r?.code === 0) { used = label; break; }
+    tried.push(`${label}：飞书返回 ${r?.code}：${String(r?.msg ?? '').slice(0, 80)}`);
+  }
+  let attendee = '';
+  const evId = r?.code === 0 ? r.data?.event?.event_id : null;
+  if (evId && id) {
+    const a = await feishu(`${base}/${encodeURIComponent(String(evId))}/attendees?user_id_type=open_id`, { method: 'POST', headers: json,
+      body: JSON.stringify({ attendees: [{ type: 'user', user_id: id.open_id, is_optional: false }], need_notification: false }) }).catch((e) => ({ code: -1, msg: String(e) }));
+    attendee = a?.code === 0 ? '中心负责人已加为参会人' : `加参会人：飞书返回 ${a?.code}：${String(a?.msg ?? '').slice(0, 80)}`;
+  }
+  const note = [used ? `会议设置：${used}` : '', tried.length ? `未被接受的：${tried.join('；')}` : '', attendee].filter(Boolean).join('；');
+  return { r, used, note };
+}
 async function grantTestCreate(env: Env, uid: string) {
   const user = await directorAuth(env);
   const start = testStartMs();
@@ -665,11 +707,13 @@ async function grantTestCreate(env: Env, uid: string) {
   if (!user) return save(null, null, '没有中心负责人的有效授权');
   const calId = await centerCalendarFor(env);
   if (!calId) return save(null, null, '没有设中心日历，或按名称没有搜到');
-  const r = await feishu(`/calendar/v4/calendars/${encodeURIComponent(calId)}/events`, { method: 'POST', headers: { ...user, 'content-type': 'application/json; charset=utf-8' },
-    body: JSON.stringify(testEventBody(start)) }).catch((e) => ({ code: -1, msg: String(e) }));
-  if (r?.code !== 0) return save(null, null, fsErr(r));
+  const { r, note } = await createAsHost(`/calendar/v4/calendars/${encodeURIComponent(calId)}/events`, user, testEventBody(start));
+  if (r?.code !== 0) return save(null, null, `${fsErr(r)}；${note}`);
   const ev = r.data?.event ?? {};
-  return save(ev.event_id ? String(ev.event_id) : null, ev.vchat?.meeting_url ? String(ev.vchat.meeting_url) : null, null);
+  const rows = await save(ev.event_id ? String(ev.event_id) : null, ev.vchat?.meeting_url ? String(ev.vchat.meeting_url) : null, null);
+  // 记下用了哪一种会议设置、加参会人的结果
+  if (rows[0]?.id) await withUser(env, null, (sql) => sql`select public.grant_test_progress(${rows[0].id}::uuid, ${JSON.stringify({ steps: { host: note } })}::text::jsonb)`).catch(() => null);
+  return rows;
 }
 async function grantTestDelete(env: Env, uid: string, id: string) {
   const [ev] = await withUser(env, uid, (sql) => sql`select public.grant_test_event(${id}::uuid) as cal_event_id`);
@@ -787,7 +831,8 @@ async function calendarSync(env: Env) {
       r = await feishu(`${base}/${encodeURIComponent(t.cal_event_id)}`, { method: 'PATCH', headers: json, body: JSON.stringify(calendarEventBody(t, origin, t.own_event ? 'own' : 'times')) }).catch((e) => ({ code: -1, msg: String(e) }));
       if (r?.code !== 0 && goneMsg(r)) gone = true;
     } else {
-      r = await feishu(`${base}?user_id_type=${idType}`, { method: 'POST', headers: json, body: JSON.stringify(calendarEventBody(t, origin, user ? 'create_user' : 'create')) }).catch((e) => ({ code: -1, msg: String(e) }));
+      if (user) { const c = await createAsHost(base, user, calendarEventBody(t, origin, 'create_user')); r = c.r; if (c.note) console.log('日程主持人', t.session_id, c.note); }
+      else r = await feishu(`${base}?user_id_type=${idType}`, { method: 'POST', headers: json, body: JSON.stringify(calendarEventBody(t, origin, 'create')) }).catch((e) => ({ code: -1, msg: String(e) }));
       if (r?.code !== 0) r = await feishu(base, { method: 'POST', headers: json, body: JSON.stringify(calendarEventBody(t, origin, 'create_plain')) }).catch((e) => ({ code: -1, msg: String(e) }));
     }
     if (gone) {

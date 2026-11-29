@@ -162,7 +162,7 @@ export function DirectorGrant() {
 interface GrantTest { id: string; created_at: string; starts_at: string; ends_at: string; meeting_url: string | null; status: 'failed' | 'created' | 'done' | 'gave_up' | 'deleted';
   on_calendar: boolean; minutes_owner: string | null; transcript_ok: boolean | null; transcript_len: number | null; transcript_head: string | null; steps: Record<string, string>; tries: number; checked_at: string | null }
 const GT: Record<GrantTest['status'], string> = { failed: '没建成', created: '已建，会后每 5 分钟查一次录制和妙记', done: '已取到逐字稿', gave_up: '开始后 3 小时没取到，不再查', deleted: '日程已删除' };
-const STEP: [string, string][] = [['auth', '授权'], ['create', '建日程'], ['list', '找会议'], ['recording', '录制'], ['meta', '妙记'], ['transcript', '逐字稿'], ['delete', '删日程'], ['end', '结束']];
+const STEP: [string, string][] = [['auth', '授权'], ['create', '建日程'], ['host', '主持人与参会人'], ['list', '找会议'], ['recording', '录制'], ['meta', '妙记'], ['transcript', '逐字稿'], ['delete', '删日程'], ['end', '结束']];
 function GrantTest() {
   const { data, reload } = useViews<{ t: GrantTest[] }>({ t: ['grant_test_meeting'] }, 'grant-test');
   const [busy, setBusy] = useState(false);
