@@ -10,17 +10,25 @@ const cfp = sessionCard({ title: '医疗主题研讨会 · 征稿', tone: 'post'
   list: { title: '已接收的报告', items: ['1. 虚构研究单元（口头报告 10 分钟）'] }, buttons: [{ text: '提交快照', url: '#/iterate', primary: true }] }, { text: '研讨会征稿：…', at: '11-30 21:30', by: '正则' }, O, APP);
 const all = flat(cfp.body);
 const texts = all.filter((x) => x.tag === 'plain_text').map((x) => x.content);
-ok(texts.includes('医疗主题研讨会 · 征稿') && texts.includes('11-30 21:30 北京时间 · 正则'), '顶栏标题和时间', JSON.stringify(texts.slice(0, 3)));
+ok(texts.includes('医疗主题研讨会 · 征稿') && texts.includes('11-30 21:30 北京时间') && texts.includes('征稿'), '顶栏：标题、时间（北京时间）、右上角的标签，与其他通知同样', JSON.stringify(texts.slice(0, 3)));
 ok(texts.includes('12月3日（周四）21:30') && texts.includes('报告截止（北京时间）') && !texts.includes('主题'), '分项；空的不放', JSON.stringify(texts));
 ok(texts.includes('1. 虚构研究单元（口头报告 10 分钟）'), '已接收的报告');
 const btns = all.filter((x) => x.tag === 'button');
-ok(btns.length === 1 && btns[0].text.content === '提交快照' && btns[0].type === 'primary', '征稿只有一个按钮', JSON.stringify(btns));
+ok(btns.length === 1 && btns[0].text.content === '提交快照' && btns[0].type === 'default' && btns[0].width === 'fill', '征稿只有一个按钮，样式与其他通知的按钮相同', JSON.stringify(btns));
 ok(btns[0].behaviors[0].default_url === inFeishu(`${O}/#/iterate`, O, APP), '按钮在飞书里直达站内页面', btns[0].behaviors[0].default_url);
 ok(cfp.config.update_multi === true && /医疗主题研讨会 · 征稿；时间（北京时间） 12月3日（周四）21:30/.test(cfp.config.summary.content), '摘要', cfp.config.summary.content);
+// 与其他通知同一个画法：带 card 的通知直接交给 noticeCard，结果一样；顶栏、落款、颜色表都相同
+const viaNotice = noticeCard({ text: '研讨会征稿：…', at: '11-30 21:30', by: '正则', card: { title: '医疗主题研讨会 · 征稿', tone: 'post', tag: '征稿', fields: [['时长', '60 分钟']], buttons: [{ text: '提交快照', url: '#/iterate' }] } }, O, APP).card;
+ok(JSON.stringify(viaNotice) === JSON.stringify(sessionCard({ title: '医疗主题研讨会 · 征稿', tone: 'post', tag: '征稿', fields: [['时长', '60 分钟']], buttons: [{ text: '提交快照', url: '#/iterate' }] }, { text: '研讨会征稿：…', at: '11-30 21:30', by: '正则' }, O, APP)), 'sessionCard 就是 noticeCard');
+const plainNotice = noticeCard({ text: '研讨会组织者：你已被指定为组织者', at: '11-30 21:30', by: '虚构经办' }, O, APP).card;
+const foot = (c: any) => flat(c.body).filter((x) => x.tag === 'plain_text').map((x) => x.content).at(-1);
+const groupPost = noticeCard({ text: '通报：虚构', group: true }, O, APP).card;
+ok(foot(cfp) === '正则 · 经办：正则' && foot(plainNotice) === '正则 · 经办：虚构经办', '落款与其他通知同一规则', `${foot(cfp)} | ${foot(plainNotice)}`);
+ok((cfp.body.elements[0] as any).background_style === (groupPost.body.elements[0] as any).background_style && JSON.stringify(cfp.config.style) === JSON.stringify(groupPost.config.style), '顶栏底色、颜色表与群里的通报相同');
 // 签到卡片：「去签到」+「加入会议」（会议链接原样打开）；不合规的链接不放
 const sign = flat(sessionCard({ title: '联席会议 · 已开会，请签到', tone: 'todo', buttons: [{ text: '去签到', url: '#/live/00000000-0000-0000-0000-000000000001', primary: true },
   { text: '加入会议', url: 'https://vc.feishu.cn/j/123456789' }, { text: '坏的', url: 'javascript:alert(1)' }] }, {}, O, APP).body).filter((x) => x.tag === 'button');
-ok(sign.map((b) => b.text.content).join('|') === '去签到|加入会议' && sign[1].behaviors[0].default_url === 'https://vc.feishu.cn/j/123456789', '签到卡片按钮', JSON.stringify(sign.map((b) => b.behaviors[0].default_url)));
+ok(sign.map((b) => b.text.content).join('|') === '去签到|加入会议' && sign[0].type === 'default' && sign[1].type === 'text' && sign[1].behaviors[0].default_url === 'https://vc.feishu.cn/j/123456789', '签到卡片：主按钮在前，「加入会议」不带边框，并排（与「同意 / 退回」同样排法）', JSON.stringify(sign.map((b) => [b.type, b.behaviors[0].default_url])));
 // 不放空行（0254）：空白的分项、空的列表都不放；占位行用淡色
 const blank = flat(sessionCard({ title: '联席会议 · 通知', fields: [['时长', '60 分钟'], ['说明', '   '], ['主题', '']], list: { title: '议程', items: [] } }, {}, O).body);
 const bt = blank.filter((x) => x.tag === 'plain_text').map((x) => x.content);

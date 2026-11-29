@@ -1075,9 +1075,11 @@ export type NoticeBody = { text?: string; by?: string | null; at?: string | null
   img?: string | null; img_key?: string | null; img_note?: string | null;
   mention?: string[] | null;                       // 群通知里要 @ 的人（姓名），发出前按群成员换成飞书编号
   fallback?: string | null;                        // 反馈分工的兜底人（0184）：要 @ 的人不在群里时改 @ 他
-  mention_ids?: { id: string; name: string }[] | null };   // 通报带的图：img 是图的 base64（PNG），发出前换成 img_key；img_note 是图下的小字
+  mention_ids?: { id: string; name: string }[] | null;   // 通报带的图：img 是图的 base64（PNG），发出前换成 img_key；img_note 是图下的小字
+  card?: SessionCardSpec | null };                 // 会议排期的通知（0252）：标题、归类、分项、列表、按钮都由数据库给出，不从正文里认
 // 通知的内容：归类、标题、分项、正文、按钮。卡片和测试都从这里取
 export function noticeView(body: NoticeBody, origin: string, appId?: string) {
+  if (body.card && typeof body.card === 'object' && typeof body.card.title === 'string' && body.card.title.trim()) return cardView(body, body.card, origin, appId);
   // 通知自带的链接：https 链接原样用；站内路径（#/ 开头）接到站点地址后面，在飞书里直达那一页
   const own = typeof body.url === 'string' && /^https:\/\/[^\s]+$/.test(body.url) ? body.url
     : typeof body.url === 'string' && /^#\/[\w\-/]+$/.test(body.url) ? `${origin}/${body.url}` : null;
@@ -1111,6 +1113,28 @@ export function noticeView(body: NoticeBody, origin: string, appId?: string) {
       url: inFeishu(own ?? (body.act?.unit && /^[0-9a-f-]{36}$/.test(body.act.unit) ? `${origin}/#/projects/${body.act.unit}` : `${origin}/#${rule ? rule[2] : '/'}`), origin, appId) },
     note: ['正则', body.by ? `经办：${body.by}` : ''].filter(Boolean).join(' · ') };
 }
+// 会议排期的通知（0252）：征稿、讲座预告、联席会议通知、签到通知。payload.card = {title, tone, tag, fields, list, buttons}。
+// 与 noticeView 给出同样的东西，另加列表（议程、已接收的报告）和第二个按钮；卡片仍由 noticeCard 画，样式完全相同
+export type SessionCardSpec = { title: string; tone?: string | null; tag?: string | null; fields?: [string, string][] | null;
+  list?: { title: string; items: string[]; muted?: boolean | null } | null; buttons?: { text: string; url: string; primary?: boolean }[] | null };
+function cardView(body: NoticeBody, spec: SessionCardSpec, origin: string, appId?: string) {
+  const kind: NoticeKind = spec.tone && spec.tone in KIND ? (spec.tone as NoticeKind) : 'post';
+  const title = spec.title.trim().slice(0, 40);
+  const tag = typeof spec.tag === 'string' && spec.tag.trim() ? spec.tag.trim().slice(0, 12) : KIND[kind].tag;
+  // 没有内容的分项（空、只有空白）不放
+  const fields = (spec.fields ?? []).filter((f) => Array.isArray(f) && f[1] != null && String(f[1]).trim() !== '').map((f) => [String(f[0]), String(f[1]).trim()] as [string, string]);
+  // 列表：空的不放；数据库给出的占位行（如「暂无已附议的议题」）用淡色
+  const items = (spec.list?.items ?? []).map(String).filter((x) => x.trim() !== '');
+  const list = spec.list && items.length ? { title: String(spec.list.title ?? ''), items, muted: spec.list.muted === true } : null;
+  // 按钮：站内页面在飞书里直达（与其他通知相同）；会议链接原样打开。第一个是主按钮，其余不带边框
+  const link = (u: string) => (u.startsWith('#/') ? inFeishu(`${origin}/${u}`, origin, appId) : u);
+  const btns = (spec.buttons ?? []).filter((b) => b && typeof b.url === 'string' && (/^#\/[\w\-/]*$/.test(b.url) || /^https:\/\/\S+$/.test(b.url))).slice(0, 3)
+    .map((b) => ({ text: String(b.text ?? '').slice(0, 12) || '前往查看', url: link(b.url) }));
+  const first = btns[0] ?? { text: '前往查看', url: inFeishu(`${origin}/#/`, origin, appId) };
+  return { kind, title, tag, sub: body.at ? `${body.at} 北京时间` : '正则', fields, text: undefined as string | undefined, all: body.all === true, done: null as string | null, act: null as string | null,
+    btn: { text: first.text, type: KIND[kind].btn, url: first.url }, more: btns.slice(1).map((b) => ({ ...b, type: 'text' })), list,
+    note: ['正则', body.by ? `经办：${body.by}` : ''].filter(Boolean).join(' · ') };
+}
 // 卡片摘要：会话列表和系统通知里显示的那一行。旧版飞书网页显示不了卡片，至少摘要里看得到要点（#138）
 const cardSummary = (v: ReturnType<typeof noticeView>) => {
   const s = [v.title, ...v.fields.map(([k, x]) => `${k} ${x}`), v.text ?? ''].filter(Boolean).join('；').replace(/\s+/g, ' ');
@@ -1141,6 +1165,9 @@ export function noticeCard(body: NoticeBody, origin: string, appId?: string, mar
     const a = v.fields[i], b = v.fields[i + 1];
     if (b && a[1].length <= 14 && b[1].length <= 14) { main.push(row([kv(a), kv(b)])); i += 2; } else { main.push(row([kv(a)])); i += 1; }
   }
+  // 列表（会议议程、已接收的报告）：小标题下面逐条列，与更新说明的分节同样排法
+  const vl = 'list' in v ? v.list : null;
+  if (vl) main.push(col2(plain(vl.title, 'zz-mute', 'notation'), plain(vl.items.join('\n'), vl.muted ? 'zz-mute' : 'zz-ink')));
   // 分段的长通知（双周表通报、更新说明）：小标题下面逐条列，长的折叠起来
   const lines = (v.text ?? '').split('\n').map((x) => x.trim()).filter(Boolean);
   const isHead = (x: string) => /^(已登记|未登记|连续两期及以上未登记|新增|调整|修复|说明)$/.test(x);
@@ -1188,50 +1215,17 @@ export function noticeCard(body: NoticeBody, origin: string, appId?: string, mar
     col([button('同意', 'default', [{ type: 'callback', value: { t: actToken, r: marks?.red ?? '', w: marks?.white ?? '' } }],
       { confirm: { title: { tag: 'plain_text', content: '同意这份申请？' }, text: { tag: 'plain_text', content: '同意后转给助理对照联席会议纪要核对。' } } })]),
     col([button('退回', 'danger_text', open)]) ]));
+  else if (!v.done && 'more' in v && v.more.length) main.push(row([col([button(v.btn.text, v.btn.type, open)]),
+    ...v.more.map((b) => col([button(b.text, b.type, [{ type: 'open_url', default_url: b.url }])]))]));
   else main.push(button(v.done ? '查看' : v.btn.text, v.done ? 'text' : v.btn.type, open));
   main.push(plain(v.note, 'zz-mute', 'notation'));
   return { title: v.title, view: v, card: { schema: '2.0', config: { update_multi: true, style: { color: CARD_COLORS }, summary: { content: cardSummary(v) } },
     body: { padding: '0px 0px 0px 0px', vertical_spacing: '0px', elements: [bar, row([col(main, { padding: '14px 16px 14px 16px', vertical_spacing: '12px' })])] } } };
 }
 
-// 会议排期的通知卡片（0252）：征稿、讲座预告、联席会议通知、签到通知。payload.card = {title, tone, tag, fields, list, buttons}；
-// 没有 card 的通知照旧走 noticeCard。顶栏与正则其他卡片同一套颜色；来自业务的文字一律按纯文本放
-export type SessionCardSpec = { title: string; tone?: string | null; tag?: string | null; fields?: [string, string][] | null;
-  list?: { title: string; items: string[]; muted?: boolean | null } | null; buttons?: { text: string; url: string; primary?: boolean }[] | null };
+// 会议排期的通知卡片：就是带 card 的普通通知卡片
 export function sessionCard(spec: SessionCardSpec, body: NoticeBody, origin: string, appId?: string, marks?: { red?: string; white?: string }) {
-  const kind: NoticeKind = spec.tone && spec.tone in KIND ? (spec.tone as NoticeKind) : 'post', k = KIND[kind];
-  const plain = (content: string, text_color: string, text_size = 'normal') => ({ tag: 'div', text: { tag: 'plain_text', content, text_color, text_size } });
-  const col = (elements: unknown[], extra: object = {}) => ({ tag: 'column', width: 'weighted', weight: 1, vertical_align: 'top', elements, ...extra });
-  const row = (columns: unknown[], extra: object = {}) => ({ tag: 'column_set', flex_mode: 'none', horizontal_spacing: '8px', columns, ...extra });
-  const mark = k.white ? marks?.white : marks?.red;
-  const title = String(spec.title ?? '通知').slice(0, 40);
-  const sub = [body.at ? `${body.at} 北京时间` : '', '正则'].filter(Boolean).join(' · ');
-  const bar = row([
-    ...(mark ? [{ tag: 'column', width: 'auto', vertical_align: 'center', padding: '12px 0px 12px 16px', elements: [{ tag: 'img', img_key: mark, alt: { tag: 'plain_text', content: '正则' }, scale_type: 'crop_center', size: '32px 32px', corner_radius: '9px' }] }] : []),
-    col([plain(title, k.title, 'heading'), plain(sub, k.sub, 'notation')], { vertical_align: 'center', vertical_spacing: '0px', padding: mark ? '12px 0px 12px 0px' : '12px 0px 12px 16px' }),
-    { tag: 'column', width: 'auto', vertical_align: 'center', padding: '12px 16px 12px 0px', elements: [plain(String(spec.tag ?? k.tag).slice(0, 12), k.tagColor, 'notation')] },
-  ], { background_style: k.bar, horizontal_spacing: '10px' });
-  const main: unknown[] = [];
-  const kv = ([name, value]: [string, string]) => col([plain(String(name), 'zz-mute', 'notation'), plain(String(value), 'zz-ink')], { vertical_spacing: '2px' });
-  // 没有内容的分项（空、只有空白）不放
-  const fields = (spec.fields ?? []).filter((f) => Array.isArray(f) && f[1] != null && String(f[1]).trim() !== '').map((f) => [String(f[0]), String(f[1]).trim()] as [string, string]);
-  // 分项两个一行；长的独占一行
-  for (let i = 0; i < fields.length;) {
-    const a = fields[i], b = fields[i + 1];
-    if (b && a[1].length <= 16 && b[1].length <= 16) { main.push(row([kv(a), kv(b)])); i += 2; } else { main.push(row([kv(a)])); i += 1; }
-  }
-  // 列表（议程、已接收的报告）：空的不放；数据库给出的占位行（如「暂无已附议的议题」）用淡色
-  const items = (spec.list?.items ?? []).map(String).filter((x) => x.trim() !== '');
-  if (spec.list && items.length) main.push(col([plain(spec.list.title, 'zz-mute', 'notation'), plain(items.join('\n'), spec.list.muted ? 'zz-mute' : 'zz-ink')], { vertical_spacing: '2px' }));
-  // 按钮：站内页面在飞书里直达；会议链接原样打开。两个一行
-  const btns = (spec.buttons ?? []).filter((b) => b && typeof b.url === 'string' && (/^#\/[\w\-/]*$/.test(b.url) || /^https:\/\/\S+$/.test(b.url))).slice(0, 4)
-    .map((b) => ({ tag: 'button', text: { tag: 'plain_text', content: String(b.text).slice(0, 12) }, type: b.primary ? 'primary' : 'default', size: 'medium', width: 'fill',
-      behaviors: [{ type: 'open_url', default_url: b.url.startsWith('#/') ? inFeishu(`${origin}/${b.url}`, origin, appId) : b.url }] }));
-  for (let i = 0; i < btns.length; i += 2) main.push(row(btns.slice(i, i + 2).map((b) => col([b]))));
-  main.push(plain(['正则', body.by && body.by !== '正则' ? `经办：${body.by}` : ''].filter(Boolean).join(' · '), 'zz-mute', 'notation'));
-  const summary = [title, ...fields.slice(0, 3).map(([a, b]) => `${a} ${b}`)].join('；');
-  return { schema: '2.0', config: { update_multi: true, style: { color: CARD_COLORS }, summary: { content: summary.length > 120 ? summary.slice(0, 119) + '…' : summary } },
-    body: { padding: '0px 0px 0px 0px', vertical_spacing: '0px', elements: [bar, row([col(main, { padding: '14px 16px 14px 16px', vertical_spacing: '12px' })])] } };
+  return noticeCard({ ...body, card: spec }, origin, appId, marks).card;
 }
 
 // ---------- 读视图、调函数：页面接口和 MCP 接口共用 ----------
@@ -1752,9 +1746,7 @@ export default {
       const plain = group && (body.plain === true || (m.target_id === 'assist' && ((body.mention ?? []).length > 0 || (body.mention_ids ?? []).length > 0)));
       let r = plain
         ? await send('text', { text: `${(body.mention_ids ?? []).filter((x: { id: string }) => /^ou_[0-9a-z]{10,64}$/.test(x.id)).map((x: { id: string; name: string }) => `<at user_id="${x.id}">${x.name}</at> `).join('')}${body.text}${typeof body.url === 'string' && /^https:\/\/\S+$/.test(body.url) ? `\n${body.url}` : ''}` })
-        : body.card && typeof body.card === 'object' && typeof body.card.title === 'string'
-          ? await send('interactive', sessionCard(body.card as SessionCardSpec, body, env.NOTICE_ORIGIN || 'https://clain-finance.pages.dev', env.FEISHU_APP_ID, markKeys))
-          : await send('interactive', noticeCard({ ...body, group }, env.NOTICE_ORIGIN || 'https://clain-finance.pages.dev', env.FEISHU_APP_ID, markKeys, actToken).card);
+        : await send('interactive', noticeCard({ ...body, group }, env.NOTICE_ORIGIN || 'https://clain-finance.pages.dev', env.FEISHU_APP_ID, markKeys, actToken).card);
       const why = (x: any) => `飞书返回 ${x?.code}：${String(x?.msg ?? '').slice(0, 200)}`;
       let note: string | null = [markNote, mentionNote].filter(Boolean).join('；') || null;
       if (r?.code !== 0) { note = `卡片未发出，已改发文字。${why(r)}`; r = await send('text', { text: `${group && body.all === true ? '<at user_id="all">所有人</at> ' : ''}${(body.mention_ids ?? []).map((x: { id: string; name: string }) => `<at user_id="${x.id}">${x.name}</at> `).join('')}【正则】${body.text}` }); }
