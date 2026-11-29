@@ -61,33 +61,46 @@
 
 `call_action`，`action: "report_cluster_usage"`，参数 `project`（UUID）、`period`（该期第一天，如 2026-11-23）、`hours`（该期已用卡时）。同一研究单元同一期再报即覆盖，可每天报一次本期累计。
 
-`call_action`，`action: "ack_cluster_quota"`，参数 `project`、`hours`（集群上当前执行的额度卡时）、`ok`（true / false）、`note`（失败原因等，选填）。每次在 Slurm 上更新额度后报一次。
+`call_action`，`action: "ack_cluster_quota"`，参数 `project`、`hours`（集群上这个 QOS 的总额度卡时，即 `GrpTRESMins` ÷ 60）、`ok`（true / false）、`note`（失败原因等，选填）。每次在 Slurm 上改了额度后报一次。
 
 成员本人登记用户名用的是 `set_cluster_account`（参数 `username`，留空即撤销），在研究单元页「GPU 卡时」里办理，集群一侧不用调。
 
 ## 集群一侧每天做什么
 
-按这个顺序，先报用量再设额度，中台算出的剩余才扣得准：
+按这个顺序，先报用量再比对额度，两边的已用量才对得上：
 
 1. 上报节点：读 Slurm 的节点清单，整份调 `report_cluster_nodes`。
 2. 核对账号：读 `cluster_account` 里 `pending` 的，在 Slurm 里有账户关联（`sacctmgr show assoc` 查得到这个用户）的算通过，调 `check_cluster_account`。读不到关联清单时整步跳过，免得误判。
 3. 报用量：每个研究单元按 QOS 算本期已用的 GPU 卡时，调 `report_cluster_usage`（同期覆盖，报的是本期累计）。
    - 算法：`sacct -a -X -n -P --qos=<qos> -S <本期第一天> -E now --truncate -o JobID,AllocTRES,ElapsedRaw`，每个作业取 `AllocTRES` 里的 `gres/gpu=N`，卡时 = N × ElapsedRaw ÷ 3600，求和。`--truncate` 把跨期的作业截在期内，在跑的作业算到此刻为止。
    - 跨期后的第一次同步，把上一期再报一次定稿（`-S <上期第一天> -E <本期第一天>`），补上上一期最后一天的用量。
-4. 设额度：再读一次 `cluster_quota`（这时的 `left_hours` 已经扣掉刚报的用量），每个研究单元一个共享 QOS（名称取 `qos` 列），做法和集群现有的临时额度（burst）一致，只是按研究单元、不按人：
-   - 总卡时：`GrpTRESMins=gres/gpu=<left_hours × 60>`，`Flags=NoDecay`（用量不随优先级衰减）；
-   - 并发上限：`GrpTRES=gres/gpu=<gpu_cap>`，名单内各人合计同时最多占用这么多张卡，超出的作业排队；
-   - 设好上限后，再把这个 QOS 的历史用量清零（`RawUsage=0`）。先设上限、后清零，两步之间隔得再久也只会少给、不会多给；
-   - 把这个 QOS 加进 `cluster_users` 里各账号在其所用账户下的允许 QOS（`QOS+=`），不在名单里的撤下（`QOS-=`）；不改默认 QOS，作业用 `--qos=<qos>` 指定；
-   - 改完调 `ack_cluster_quota` 报回执行的额度和成败。额度没变、名单没变的研究单元不用改，也不用报回执。
+4. 设额度：再读一次 `cluster_quota`，每个研究单元一个共享 QOS（名称取 `qos` 列）。做法和集群现有的临时额度（burst）一致，只是按研究单元、不按人：
+   - 总额度：`GrpTRESMins=gres/gpu=<(granted_hours − expired_hours) × 60>`，即累计换得减去已过期作废的卡时。
+     - 设 `Flags=NoDecay`，这个 QOS 的用量计数从建立起一直累加，不随优先级衰减，也不清零。
+     - 新换了卡时就把总额度往上加，有一笔过期就往下减，其余时候不用动。
+   - 并发上限：`GrpTRES=gres/gpu=<gpu_cap>`。名单内各人合计同时最多占用这么多张卡，超出的作业排队。
+   - 名单：
+     - 把这个 QOS 加进 `cluster_users` 里各账号的允许 QOS（`QOS+=`），加在他们所用的账户下；
+     - 不在名单里的撤下（`QOS-=`）；
+     - 不改默认 QOS，作业用 `--qos=<qos>` 指定。
+   - 改完调 `ack_cluster_quota` 报回总额度和成败。总额度没变、名单没变的研究单元不用改，也不用报回执。
 
 ### 用量和剩余怎么对上
 
-- 中台记账：`used_hours` 是各期报回的用量之和；`left_hours` 是换得的卡时按先买先扣减去用量、再去掉过期的部分。中台不看 Slurm 里的计数。
-- Slurm 执行：每次设额度时把 QOS 的计数清零、上限设成中台的剩余。到下一次同步之前，集群上最多再用掉这么多；用完了作业就排队。
-- 下一次同步先把这段时间的用量报回中台，中台的剩余随之减少，再按新的剩余设上限、清零。两边每天对齐一次，误差只在一天之内。
-- 清零前如果离报用量已经隔了一段时间（比如在等审批），先重报一次用量、按新的剩余重设上限，再清零，否则这段时间的用量会被清掉、不计入中台。
-- 研究单元新换了卡时、有卡时过期、名单有人进出，都在下一次同步时生效。要更快，可以在两次日常同步之间加查：`granted_hours`、`cluster_users` 和上次执行的不一样时，按第 3、4 步提前同步这个研究单元。
+- **中台记账**
+  - `used_hours` 是各期报回的用量之和。
+  - `left_hours` 是换得的卡时按先买先扣减去用量、再去掉过期的部分。
+  - 所以 `granted_hours − expired_hours = used_hours + left_hours`。
+- **Slurm 执行**
+  - QOS 的总额度是累计换得减已过期，用量计数一直累加。
+  - 集群上还能用的 = 总额度 − 计数，和中台的 `left_hours` 是同一个数。用完了作业就排队。
+- **两边互不等待**：报用量晚了，只影响中台上显示的已用和剩余。集群照样按自己的计数卡住，不会多用。
+- **每天对一次账**
+  - 报完用量后，QOS 的计数 ÷ 60 应当和中台的 `used_hours` 基本一致，只差最近一次报用量之后新用的部分。计数是 `scontrol -o show assoc_mgr flags=qos` 输出里 `GrpTRESMins` 的 `gres/gpu` 括号内的分钟数。
+  - 差得多就说明出了问题，比如有人手动清了计数，或者 QOS 被删掉重建了。要人工查明后再调额度。
+- **什么时候生效**
+  - 研究单元新换了卡时、有卡时过期、名单有人进出，都在下一次同步时生效。
+  - 要更快，可以在两次日常同步之间加查：`granted_hours`、`expired_hours`、`cluster_users` 和上次执行的不一样时，提前同步这个研究单元。
 
 ## 约定
 

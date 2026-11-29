@@ -369,7 +369,7 @@ export function UnitCluster({ me, unit }: { me: Me; unit: Project }) {
         <Tile k="剩余" v={coin(cq.left_hours)} f={cq.next_expiry ? `最近一笔 ${day(cq.next_expiry)} 到期` : ''} />
         <Tile k="已过期" v={coin(cq.expired_hours)} f="到期未用完的" />
       </div>
-      <p>{ack ? <>集群执行回执：{ack.ok ? <Badge tone="ok">已执行</Badge> : <Badge tone="bad">未执行</Badge>} 额度 {coin(ack.hours)} 卡时 · {at(ack.at)}{ack.note ? ` · ${ack.note}` : ''}</>
+      <p>{ack ? <>集群执行回执：{ack.ok ? <Badge tone="ok">已执行</Badge> : <Badge tone="bad">未执行</Badge>} 总额度 {coin(ack.hours)} 卡时（累计换得减已过期） · {at(ack.at)}{ack.note ? ` · ${ack.note}` : ''}</>
         : <span className="sub2">集群一侧尚未回执，额度还没有在集群上执行。</span>}</p>
       {uses.length > 0 && <ul className="path-hist">{uses.map((u) => <li key={u.period_start}>{day(u.period_start)} 起一期用了 {coin(u.hours)} 卡时<span className="sub2">报回于 {at(u.reported_at)}</span></li>)}</ul>}
       <div className="scroll"><table>
