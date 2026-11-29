@@ -119,7 +119,71 @@ create function cluster_qos_name(p_code text) returns text language sql immutabl
   select 'unit_' || trim(both '_' from lower(regexp_replace(coalesce(p_code, ''), '[^A-Za-z0-9]+', '_', 'g')))
 $$;
 
--- 末尾加列：qos（QOS 名称）、cluster_users（名单内已核对的集群用户名）、topic_id（所属课题）；members 每人加 cluster_user（已核对的才有）
+-- 并发上限：每个研究单元的 QOS 同时最多占用多少张 GPU（名单内各人合计），默认 16，中心负责人在「代币参数」里改。
+-- 用研究单元 QOS 的作业不受账户默认 QOS 的并发上限约束，所以要在研究单元的 QOS 上另设
+alter table token_param drop constraint token_param_key_check;
+alter table token_param add constraint token_param_key_check check (key in ('nominal', 'phase', 'split', 'reserve', 'levels', 'resubmit', 'rate', 'valid', 'salary', 'price', 'salary_periods', 'hours_days', 'gpu_cap'));
+insert into token_param (key, value) values ('gpu_cap', '16') on conflict (key) do nothing;
+create function cluster_gpu_cap() returns int language sql stable security definer set search_path = public as $$
+  select coalesce((select (value #>> '{}')::int from token_param where key = 'gpu_cap'), 16)
+$$;
+
+create or replace function set_token_param(p_key text, p_value jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+declare k text; v text; n numeric;
+  function_keys constant jsonb := '{"levels": ["r1", "t1", "l2", "l3", "l4"], "resubmit": ["lower", "decay", "rounds", "extra"], "split": ["eval"]}';
+begin
+  perform need_perm('budget.approve');
+  if p_key = 'nominal' then
+    if jsonb_typeof(p_value) <> 'object' then raise exception '各身份的名义币格式有误'; end if;
+    for k, v in select * from jsonb_each_text(p_value) loop
+      if k not in ('postdoc', 'phd', 'master', 'ra', 'ri', 'visitor') then raise exception '身份有误'; end if;
+      if v !~ '^\d+(\.\d+)?$' or v::numeric > 1000 then raise exception '名义币须为 0 到 1000 之间的数'; end if;
+    end loop;
+  elsif p_key in ('levels', 'resubmit', 'split') then
+    if jsonb_typeof(p_value) <> 'object' then raise exception '参数格式有误'; end if;
+    for k in select jsonb_array_elements_text(function_keys -> p_key) loop
+      if not (p_value ? k) or jsonb_typeof(p_value -> k) <> 'number' then raise exception '参数不完整'; end if;
+    end loop;
+    if (select count(*) from jsonb_object_keys(p_value)) <> jsonb_array_length(function_keys -> p_key) then raise exception '参数有多余的项'; end if;
+    if p_key = 'levels' then
+      if exists (select 1 from jsonb_each_text(p_value) e where e.value::numeric < 0 or e.value::numeric > 20) then raise exception '各级系数须在 0 到 20 之间'; end if;
+    elsif p_key = 'split' then
+      n := (p_value ->> 'eval')::numeric;
+      if n < 0.3 or n > 1 then raise exception '按档次评定发的比例须在 30%% 到 100%% 之间'; end if;
+    else
+      if (p_value ->> 'lower')::numeric not between 0 and 1 or (p_value ->> 'decay')::numeric not between 0 and 1 or (p_value ->> 'extra')::numeric not between 0 and 1 then
+        raise exception '折扣和比例须在 0 到 1 之间';
+      end if;
+      if (p_value ->> 'rounds')::numeric not between 1 and 6 or (p_value ->> 'rounds')::numeric <> trunc((p_value ->> 'rounds')::numeric) then raise exception '最多投稿轮数须为 1 到 6 的整数'; end if;
+    end if;
+  elsif p_key = 'reserve' then
+    if jsonb_typeof(p_value) <> 'number' or p_value::text::numeric not between 0 and 0.5 then raise exception '预备的比例须在 0 到 50%% 之间'; end if;
+  elsif p_key = 'valid' then
+    if jsonb_typeof(p_value) <> 'number' or p_value::text::numeric not between 1 and 36 then raise exception '有效期须在 1 到 36 个月之间'; end if;
+  elsif p_key = 'rate' then
+    if jsonb_typeof(p_value) not in ('null', 'number') or (jsonb_typeof(p_value) = 'number' and p_value::text::numeric <= 0) then raise exception '挂牌铸造率须大于 0'; end if;
+  elsif p_key = 'salary' then
+    if jsonb_typeof(p_value) <> 'object' then raise exception '各身份的发放额度格式有误'; end if;
+    for k, v in select * from jsonb_each_text(p_value) loop
+      if rank_label(k) is null then raise exception '身份不在六种之内'; end if;
+      if v is not null and (v !~ '^\d+(\.\d+)?$' or v::numeric > 100000) then raise exception '每期发放须为 0 到 100000 之间的数，未定的留空'; end if;
+    end loop;
+  elsif p_key = 'salary_periods' then
+    if jsonb_typeof(p_value) <> 'number' or p_value::text::numeric not between 1 and 6 or p_value::text::numeric <> trunc(p_value::text::numeric) then raise exception '按期发放的有效期须为 1 到 6 期'; end if;
+  elsif p_key = 'gpu_cap' then
+    if jsonb_typeof(p_value) <> 'number' or p_value::text::numeric not between 1 and 240 or p_value::text::numeric <> trunc(p_value::text::numeric) then raise exception '并发上限须为 1 到 240 之间的整数'; end if;
+  elsif p_key = 'hours_days' then
+    if jsonb_typeof(p_value) <> 'number' or p_value::text::numeric not between 7 and 365 or p_value::text::numeric <> trunc(p_value::text::numeric) then raise exception '卡时的有效期须为 7 到 365 天'; end if;
+  elsif p_key = 'price' then
+    if jsonb_typeof(p_value) not in ('null', 'number') or (jsonb_typeof(p_value) = 'number' and p_value::text::numeric <= 0) then raise exception '卡时标价须大于 0，未定的留空'; end if;
+  else
+    raise exception '该参数不可在此修改';
+  end if;
+  update token_param set value = p_value, updated_by = app_uid(), updated_at = now() where key = p_key;
+end $$;
+
+-- 末尾加列：qos（QOS 名称）、gpu_cap（并发上限）、cluster_users（名单内已核对的集群用户名）、topic_id（所属课题）；members 每人加 cluster_user（已核对的才有）
 create or replace view api.cluster_quota as
   select p.id as project_id, p.code as project_code, p.name as project_name,
          coalesce((select sum(hours) from compute_grant g where g.project_id = p.id), 0) as granted_hours,
@@ -132,6 +196,7 @@ create or replace view api.cluster_quota as
          unit_hours_expired(p.id) as expired_hours,
          (select min(g.expires_on) from compute_grant g where g.project_id = p.id and g.expires_on >= app_today()) as next_expiry,
          cluster_qos_name(p.code) as qos,
+         cluster_gpu_cap() as gpu_cap,
          (select coalesce(array_agg(a.username order by a.username), '{}') from cluster_account a join app_user u on u.id = a.user_id
            where a.status = 'ok' and u.active and (u.id = p.owner_id or exists (select 1 from project_member m where m.project_id = p.id and m.user_id = u.id and m.left_on is null))) as cluster_users,
          p.parent_id as topic_id

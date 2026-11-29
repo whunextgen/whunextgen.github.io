@@ -257,7 +257,7 @@ export function TokenParams({ me }: { me: Me }) {
   const get = (k: string) => data.params.find((p) => p.key === k)?.value;
   const lv = (get('levels') ?? {}) as Num, rs = (get('resubmit') ?? {}) as Num, sp = (get('split') ?? {}) as Num;
   const sal = (get('salary') ?? {}) as Record<string, number | null>, price = get('price') as number | null;
-  const hd = Number(get('hours_days') ?? 56);
+  const hd = Number(get('hours_days') ?? 56), gcap = Number(get('gpu_cap') ?? 16);
   const phase = get('phase'), reserve = Number(get('reserve') ?? 0), valid = Number(get('valid') ?? 0), rate = get('rate') as number | null;
   const director = can(me, 'budget.approve');
   const set = (key: string, value: unknown) => rpc('set_token_param', { key, value });
@@ -279,6 +279,8 @@ export function TokenParams({ me }: { me: Me }) {
       { title: '卡时标价', label: '保存', hint: '每卡时多少币。留空表示暂不开放兑换。', fields: [{ name: 'v', label: '每卡时的币数', type: 'number', required: false, value: price == null ? '' : String(price) }], run: (v) => set('price', v.v ? Number(v.v) : null) }],
     ['卡时的有效期', `${hd} 天`, '研究单元换得的 GPU 卡时，买后这些天内有效；报给集群的剩余卡时扣掉过期的部分。',
       { title: '卡时的有效期', label: '保存', fields: [nf('v', '天数', hd)], run: (v) => set('hours_days', Math.round(Number(v.v))) }],
+    ['研究单元的 GPU 并发上限', `同时最多 ${gcap} 张卡`, '每个研究单元在集群上同时最多占用多少张 GPU，名单内各人合计，超出的作业排队；集群按此设研究单元 QOS 的并发上限。',
+      { title: '研究单元的 GPU 并发上限', label: '保存', hint: '1 到 240 之间的整数。集群一侧下次同步时按新的上限设定。', fields: [nf('v', '卡数', gcap)], run: (v) => set('gpu_cap', Math.round(Number(v.v))) }],
     ['铸造所得的有效期', '不过期', '成果铸造的实际币不过期（0180），以后可开放兑换绩效；此参数已不使用。',
       { title: '铸造所得的有效期', label: '保存', fields: [nf('v', '月数', valid)], run: (v) => set('valid', Math.round(Number(v.v))) }],
   ];
@@ -300,7 +302,7 @@ export function TokenParams({ me }: { me: Me }) {
 export interface ClusterNode { name: string; partitions: string[] | string; gpu_model: string | null; gpus: number; state: string; usable: boolean; reported_at: string }
 export interface ClusterQuota { project_id: string; project_code: string; project_name: string; granted_hours: string; used_hours: string; left_hours: string; expired_hours: string; next_expiry: string | null;
   members: { user_id: string; name: string; owner: boolean; cluster_user: string | null }[]; last_ack: { hours: string; ok: boolean; note: string | null; at: string } | null;
-  qos: string; cluster_users: string[] | string; topic_id: string | null }
+  qos: string; gpu_cap: number; cluster_users: string[] | string; topic_id: string | null }
 export interface ClusterAccount { user_id: string; user_name: string; username: string; status: 'pending' | 'ok' | 'bad'; note: string | null; set_at: string; checked_at: string | null }
 const at = (v: string | null | undefined) => (v ? v.slice(0, 16).replace('T', ' ') : '—');
 const ACC: Record<ClusterAccount['status'], [string, string]> = { pending: ['待集群核对', 'warn'], ok: ['已核对', 'ok'], bad: ['未通过', 'bad'] };
@@ -359,8 +361,8 @@ export function UnitCluster({ me, unit }: { me: Me; unit: Project }) {
     run: (v) => rpc('set_cluster_account', { username: v.username || null }) };
   return (
     <section className="card" id="sec-gpu">
-      <h3>GPU 卡时 <span className="h3sub">集群上的 QOS <span className="code">{cq.qos}</span></span></h3>
-      <p className="hint">研究单元换得的 GPU 卡时，买后 {hoursValid(data.tp)}内有效，集群按研究单元的 QOS 设定额度：名单内登记了集群用户名、并经集群一侧核对的人可以用。提交作业时加 <span className="code">--qos={cq.qos}</span>，用量计入本研究单元；作业申请的卡数 × 时长超过剩余卡时的不会启动，时长按实际估。用量由集群一侧按期（两周一期）报回，先买的先扣。</p>
+      <h3>GPU 卡时 <span className="h3sub">集群上的 QOS <span className="code">{cq.qos}</span> · 同时最多 {cq.gpu_cap} 张卡</span></h3>
+      <p className="hint">研究单元换得的 GPU 卡时，买后 {hoursValid(data.tp)}内有效，集群按研究单元的 QOS 设定额度：名单内登记了集群用户名、并经集群一侧核对的人可以用，名单内各人合计同时最多占用 {cq.gpu_cap} 张卡，超出的作业排队。提交作业时加 <span className="code">--qos={cq.qos}</span>，用量计入本研究单元；作业申请的卡数 × 时长超过剩余卡时的不会启动，时长按实际估。用量由集群一侧按期（两周一期）报回，先买的先扣。</p>
       <div className="tiles">
         <Tile k="累计换得" v={coin(cq.granted_hours)} f="卡时" />
         <Tile k="已用" v={coin(cq.used_hours)} f="集群报回" />

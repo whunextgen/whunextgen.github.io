@@ -108,6 +108,16 @@ assert.deepEqual((await view(mem, 'cluster_quota', 'where project_id = $1', [u1]
 await q("update project_member set left_on = '2026-11-28' where project_id = $1 and user_id = $2", [u1, mem]);
 assert.deepEqual((await view(mem, 'cluster_quota', 'where project_id = $1', [u1]))[0].cluster_users, []); n++;
 
+// ---------- 并发上限：代币参数 gpu_cap，默认 16，中心负责人可改 ----------
+assert.equal((await view(mem, 'cluster_quota', 'where project_id = $1', [u1]))[0].gpu_cap, 16); n++;
+await raises(/需要权限/, () => call(mem, "select set_token_param('gpu_cap', '8'::jsonb)"));
+await raises(/1 到 240 之间的整数/, () => call(dir, "select set_token_param('gpu_cap', '0'::jsonb)"));
+await raises(/1 到 240 之间的整数/, () => call(dir, "select set_token_param('gpu_cap', '8.5'::jsonb)"));
+await call(dir, "select set_token_param('gpu_cap', '8'::jsonb)");
+assert.equal((await view(mem, 'cluster_quota', 'where project_id = $1', [u2]))[0].gpu_cap, 8); n++;
+await call(dir, "select set_token_param('hours_days', '56'::jsonb)");
+assert.equal((await view(mem, 'token_param', "where key = 'hours_days'"))[0].value, 56, '原有参数照常可改'); n++;
+
 // ---------- 按课题汇总 ----------
 await call(sync, "select report_cluster_usage($1, token_period('2026-11-29'::date), 30)", [u1]);
 await call(sync, "select report_cluster_usage($1, token_period('2026-11-29'::date), 5)", [u2]);
