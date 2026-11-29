@@ -68,15 +68,17 @@
 
 1. 上报节点：读 Slurm 的节点清单，整份调 `report_cluster_nodes`。
 2. 核对账号：读 `cluster_account` 里 `pending` 的，逐个查集群上有没有这个用户，调 `check_cluster_account`。
-3. 设额度：读 `cluster_quota`，每个研究单元一个 QOS（名称取 `qos` 列）：
-   - 额度只限总卡时、不限并发卡数：按 `left_hours` 设 GPU 卡时的硬上限（Slurm 里按分钟计，`Flags=NoDecay`，已用量不随时间衰减）；
-   - 把 `cluster_users` 里的账号挂上这个 QOS，不在名单里的撤下；
+3. 设额度：读 `cluster_quota`，每个研究单元一个共享 QOS（名称取 `qos` 列），做法和集群现有的临时额度（burst）一致，只是按研究单元、不按人：
+   - 只限总卡时、不限并发卡数：`GrpTRESMins=gres/gpu=<left_hours × 60>`，`Flags=NoDecay`（用量不随优先级衰减）；
+   - 每次更新额度时先把这个 QOS 的历史用量清零（`RawUsage=0`），再按最新的 `left_hours` 设上限，中台的剩余已经扣掉报回的用量和过期的部分；
+   - 把这个 QOS 加进 `cluster_users` 里各账号在其所用账户下的允许 QOS（`QOS+=`），不在名单里的撤下（`QOS-=`）；不改默认 QOS，作业用 `--qos=<qos>` 指定；
    - 改完调 `ack_cluster_quota` 报回执行的额度和成败。
 4. 报用量：按 QOS 汇总本期已用的 GPU 卡时，调 `report_cluster_usage`。
 
 ## 约定
 
 - 卡时按 GPU 计：一张卡用一小时为一卡时。卡型是否折算，由集群一侧在 Slurm 的计费权重里定，报回的是折算后的数。
-- 额度是固定卡时，不限并发卡数。
+- 额度是固定卡时，不限并发卡数。用研究单元 QOS 的作业按这个 QOS 计，账户默认 QOS 的并发上限不作用于这类作业。
+- 集群开了按额度预检查（`AccountingStorageEnforce` 含 `safe`）：作业申请的卡数 × 时长超过 QOS 剩余的卡时，作业不会启动。成员提交时要按实际估 `--time`。
 - 中台不存集群的地址、主机名以外的配置，也不存任何集群密码或密钥；集群一侧的命令由集群管理员审批后执行。
 - 集群一侧先只读核对一个周期（只做 1、2、4 步，第 3 步只比对不修改），确认无误后再启用自动修改额度。

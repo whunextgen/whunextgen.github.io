@@ -360,7 +360,7 @@ export function UnitCluster({ me, unit }: { me: Me; unit: Project }) {
   return (
     <section className="card" id="sec-gpu">
       <h3>GPU 卡时 <span className="h3sub">集群上的 QOS <span className="code">{cq.qos}</span></span></h3>
-      <p className="hint">研究单元换得的 GPU 卡时，买后 {hoursValid(data.tp)}内有效，集群按研究单元的 QOS 设定额度：名单内登记了集群用户名、并经集群一侧核对的人可以用。用量由集群一侧按期（两周一期）报回，先买的先扣。</p>
+      <p className="hint">研究单元换得的 GPU 卡时，买后 {hoursValid(data.tp)}内有效，集群按研究单元的 QOS 设定额度：名单内登记了集群用户名、并经集群一侧核对的人可以用。提交作业时加 <span className="code">--qos={cq.qos}</span>，用量计入本研究单元；作业申请的卡数 × 时长超过剩余卡时的不会启动，时长按实际估。用量由集群一侧按期（两周一期）报回，先买的先扣。</p>
       <div className="tiles">
         <Tile k="累计换得" v={coin(cq.granted_hours)} f="卡时" />
         <Tile k="已用" v={coin(cq.used_hours)} f="集群报回" />
