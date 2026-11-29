@@ -305,7 +305,7 @@ export interface ClusterQuota { project_id: string; project_code: string; projec
   qos: string; gpu_cap: number; cluster_users: string[] | string; topic_id: string | null }
 export interface ClusterAccount { user_id: string; user_name: string; username: string; status: 'pending' | 'ok' | 'bad'; note: string | null; set_at: string; checked_at: string | null; source: 'self' | 'auto' | 'request' }
 export interface ClusterRequest { id: string; user_id: string; username: string; status: 'open' | 'done' | 'failed' | 'cancelled'; note: string | null; created_at: string; done_at: string | null }
-const SRC: Record<ClusterAccount['source'], string> = { self: '本人登记', auto: '按集群用户清单自动对应', request: '申请开通' };
+const SRC: Record<ClusterAccount['source'], string> = { self: '本人登记', auto: '按集群登记的邮箱自动对应', request: '申请开通' };
 // 北京时间，到分钟
 const at = (v: string | null | undefined) => (v ? new Date(v).toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai', hour12: false }).slice(0, 16) : '—');
 const ACC: Record<ClusterAccount['status'], [string, string]> = { pending: ['待集群核对', 'warn'], ok: ['已核对', 'ok'], bad: ['未通过', 'bad'] };
@@ -359,7 +359,7 @@ export function UnitCluster({ me, unit }: { me: Me; unit: Project }) {
   const mine = data.mine[0], inList = cq.members.some((m) => m.user_id === me.id), ack = cq.last_ack;
   const uses = [...data.use].sort((a, b) => b.period_start.localeCompare(a.period_start)).slice(0, 6);
   const regAct: Act = { title: mine ? '修改本人的集群用户名' : '登记本人的集群用户名', label: '保存',
-    hint: '已有集群账号的，填本人在 GPU 集群上的登录用户名（小写）。全中心通用，不必每个研究单元各登一次。集群上有这个用户、并有 Slurm 账户关联的即生效；集群一侧每天上报用户清单，多数人会自动对上，不必手填。留空保存即撤销。',
+    hint: '已有集群账号的，填本人在 GPU 集群上的登录用户名（小写）。全中心通用，不必每个研究单元各登一次。集群上有这个用户、并有 Slurm 账户关联，且集群上登记的邮箱就是本人的即生效，其余的待集群管理员核对；集群一侧每天上报用户清单，邮箱一致的会自动对上，不必手填。留空保存即撤销。',
     fields: [{ name: 'username', label: '集群用户名', required: false, value: mine?.username ?? '' }],
     run: (v) => rpc('set_cluster_account', { username: v.username || null }) };
   const open = data.reqs.find((r) => r.status === 'open'), lastReq = [...data.reqs].sort((a, b) => b.created_at.localeCompare(a.created_at))[0];

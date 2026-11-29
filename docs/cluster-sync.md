@@ -49,7 +49,7 @@
 | id | 申请编号（UUID），报回时用它 |
 | user_id、user_name | 申请人 |
 | username | 想用的用户名（已转小写，已查过不与集群上的用户、他人的登记重名） |
-| ssh_key | SSH 公钥一整行（`ssh-ed25519 …` 或 `ssh-rsa …`），写进新账号的 `~/.ssh/authorized_keys` |
+| ssh_key | SSH 公钥，只有「类型 密钥」两段（`ssh-ed25519 …` 或 `ssh-rsa …`，备注已去掉），写进新账号的 `~/.ssh/authorized_keys` |
 | status | `open` 待开通、`done` 已开通、`failed` 没开通、`cancelled` 本人撤回 |
 | note、created_at、done_at | 没开通的原因、申请时间、办结时间 |
 
@@ -67,14 +67,18 @@
 
 `call_action`，`action: "report_cluster_users"`，参数 `users`：集群上全部用户的数组，每项 `{"username", "assoc", "name", "email"}`。
 
-- 整份覆盖：`username` 为登录用户名；`assoc` 为这个用户在 Slurm 里有没有账户关联（`sacctmgr show assoc` 查得到）；`name`、`email` 选填，取自 GECOS 或集群的用户登记，只用来对应，中台不存。
-- 中台据此自动办四件事：
-  1. 待核对的登记，用户名在清单里且有关联的，自动通过；
+- 整份覆盖：`username` 为登录用户名；`assoc` 为这个用户在 Slurm 里有没有账户关联（`sacctmgr show assoc` 查得到）；`email` 为这个用户登记的邮箱，中台只用来对应、不存；`name` 不用于对应（姓名会重名，也不可靠），不必报。
+- 对应只认邮箱：与中台成员的飞书企业邮箱（不分大小写）一致才算。
+  - **邮箱要取集群管理员维护的登记，不要取用户自己能改的字段**（如 `chfn` 可改的 GECOS）：否则任何用户改个邮箱就能把别人的额度挂到自己账号上。取不到可靠邮箱的用户不报 `email`，由本人登记、集群管理员核对。
+  - 清单里两个用户登记了同一个邮箱的，两个都不对应。
+- 中台据此自动办三件事：
+  1. 待核对的（本人登记的）登记：用户名在清单里、有关联、邮箱就是本人的，自动通过；邮箱属于另一位成员的，改为未通过并通知本人；没有邮箱可对的，留着待 `check_cluster_account` 逐个核对；
   2. 已通过的，用户名不在清单里或没了关联的，改为未通过并通知本人；
-  3. 还没被认领、有关联的集群用户，按邮箱（与中台账号邮箱一致且唯一）、再按姓名（集群清单和中台账号两边都只有一个同名）对上成员，记为自动对应并通知本人；
-  4. 待开通的申请，用户名已出现在清单里且有关联的，视同开通。
+  3. 还没被认领、有关联的集群用户，邮箱对上一位还没有有效登记的成员的，记为自动对应（`source = auto`）并通知本人；该成员待开通的申请随即作废。
+- 对错了怎么办：成员本人改走或撤销、或管理员用 `check_cluster_account` 按未通过退回自动对应的登记，中台记下这一对（成员、用户名），以后不再自动对回，用户名随即让出；本人明确登记同一个用户名不受影响。邮箱本身错了的，要集群管理员在集群上改正。
 - 一次要让一半以上（且超过 5 个）已核对的用户失效的，视为读漏，整份不生效。
-- 返回各类人数：`users`、`verified`、`revoked`、`matched`、`requests_done`。
+- 返回各类人数：`users`、`verified`、`revoked`、`matched`。
+- 用户名出现在清单里**不**视同申请已开通，申请只由 `finish_cluster_request` 办结。
 
 `call_action`，`action: "finish_cluster_request"`，参数 `id`、`ok`（true / false）、`note`（没开通时必填）。建好账号后报 `ok: true`，中台把用户名登记为已核对并通知本人；建不了的报 `ok: false` 写明原因，本人可改正后重新申请。
 
@@ -88,7 +92,7 @@
 
 `call_action`，`action: "ack_cluster_quota"`，参数 `project`、`hours`（集群上这个 QOS 的总额度卡时，即 `GrpTRESMins` ÷ 60）、`ok`（true / false）、`note`（失败原因等，选填）。每次在 Slurm 上改了额度后报一次。
 
-成员本人登记用户名用的是 `set_cluster_account`（参数 `username`，留空即撤销），申请账号用的是 `request_cluster_account`（参数 `username`、`ssh_key`），撤回用 `cancel_cluster_request`，都在研究单元页「GPU 卡时」里办理，集群一侧不用调。用户清单上报过之后，本人登记集群上没有的用户名不收，集群上有且有关联的当即通过。
+成员本人登记用户名用的是 `set_cluster_account`（参数 `username`，留空即撤销），申请账号用的是 `request_cluster_account`（参数 `username`、`ssh_key`），撤回用 `cancel_cluster_request`，都在研究单元页「GPU 卡时」里办理，集群一侧不用调。用户清单上报过之后，本人登记集群上没有的用户名不收；集群上登记的邮箱属于另一位成员的不收；集群上有、有关联且邮箱就是本人的当即通过，其余待核对。
 
 ## 集群一侧每天做什么
 
@@ -96,10 +100,11 @@
 
 1. 上报节点：读 Slurm 的节点清单，整份调 `report_cluster_nodes`。
 2. 开通申请：读 `cluster_request` 里 `open` 的，逐个建账号：
-   - 建 Linux 用户（不设密码，`passwd -l` 锁住口令登录），把 `ssh_key` 写进 `~/.ssh/authorized_keys`（权限 600，目录 700）；
-   - 在 Slurm 里加用户（`sacctmgr -i add user <username> account=<集群的默认账户>`），研究单元的 QOS 由第 5 步挂上；
-   - 建好调 `finish_cluster_request`（`ok: true`）；建不了（如用户名与系统用户冲突）报 `ok: false` 写明原因。
-3. 同步用户：读集群上全部用户（`getent passwd` 里普通用户，加上 `sacctmgr -n -P show assoc format=user` 有关联的），整份调 `report_cluster_users`。读不到关联清单时整步跳过，免得误判。这一步取代原来逐个调 `check_cluster_account` 的核对；`check_cluster_account` 仍保留，用于单个人工核对。
+   - 建 Linux 用户（不设密码，`passwd -l` 锁住口令登录），把 `ssh_key` 写进 `~/.ssh/authorized_keys`（权限 600，目录 700）。`username`、`ssh_key` 是申请人填的内容，已按格式校验，但仍要当作不可信输入：用参数传递、不要拼进 shell 命令字符串；
+   - 在 Slurm 里加用户（`sacctmgr -i add user <username> account=<集群的默认账户>`），研究单元的 QOS 由第 5 步挂上；默认账户按集群现有做法定，写在集群一侧的脚本配置里，中台不存；
+   - 建好调 `finish_cluster_request`（`ok: true`）；建不了（如用户名与系统用户冲突）报 `ok: false` 写明原因；
+   - 要能重复执行：上一次建好了但没报回的，用户已存在且 `authorized_keys` 里就是这把公钥的，直接报 `ok: true`；用户已存在但不是这把公钥的，报 `ok: false`（用户名被占用），不要覆盖已有账号。
+3. 同步用户：读集群上全部用户（`getent passwd` 里普通用户，加上 `sacctmgr -n -P show assoc format=user` 有关联的）及其登记的邮箱，整份调 `report_cluster_users`。读不到关联清单时整步跳过，免得误判。这一步取代原来逐个调 `check_cluster_account` 的核对；没有邮箱可对的待核对登记，仍由集群管理员用 `check_cluster_account` 逐个人工核对（核对账号确属本人）。
 4. 报用量：每个研究单元按 QOS 算本期已用的 GPU 卡时，调 `report_cluster_usage`（同期覆盖，报的是本期累计）。
    - 算法：`sacct -a -X -n -P --qos=<qos> -S <本期第一天> -E now --truncate -o JobID,AllocTRES,ElapsedRaw`，每个作业取 `AllocTRES` 里的 `gres/gpu=N`，卡时 = N × ElapsedRaw ÷ 3600，求和。`--truncate` 把跨期的作业截在期内，在跑的作业算到此刻为止。
    - 跨期后的第一次同步，把上一期再报一次定稿（`-S <上期第一天> -E <本期第一天>`），补上上一期最后一天的用量。
