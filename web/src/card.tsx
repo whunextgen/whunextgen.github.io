@@ -37,13 +37,13 @@ export const cardViews = (uid: string) => ({
   people: v('path_person', { mine: 'true' }), tasks: v('path_tracker', { mine: 'true' }), attrs: v('person_attr', { user_id: uid }), td: v('today_mine'), daily: v('daily_mine'), rec: v('period_record'), queries: v('query'),
   ch: v('challenge_mine'), titles: v('title_mine'), praise: v('praise_mine'), coin: v('coin_mine'), ledger: v('coin_ledger'), shares: v('unit_share'), pools: v('unit_pool'),
   projects: v('project'), tags: v('project_tag'), pick: v('people_pick'), seminars: v('seminar'), tp: v('token_param'),
-  trules: v('coin_task_rule'), tawards: v('coin_task_award'),
+  trules: v('coin_task_rule'), tawards: v('coin_task_award'), marks: v('calendar_mark'),
 });
 
 export function MyCard({ me, todoCount, todo, register, requests, petty, initiated }: {
   me: Me; todoCount: number; todo: ReactNode; register: ReactNode; requests: ReactNode; petty: ReactNode; initiated: number }) {
   const { data, error, reload } = useViews<{ people: PathPerson[]; tasks: PathTask[]; attrs: PersonAttr[]; td: TodayMine[]; daily: DailyRow[]; rec: PeriodRec[]; queries: Query[];
-    ch: Challenge[]; titles: TitleMine[]; praise: PraiseRow[]; coin: CoinMine[]; ledger: CoinRow[]; shares: UnitShare[]; pools: UnitPool[]; projects: Project[]; tags: ProjectTag[]; pick: PeoplePick[]; seminars: Seminar[]; tp: { key: string; value: unknown }[]; trules: TaskRule[]; tawards: TaskAward[] }>({
+    ch: Challenge[]; titles: TitleMine[]; praise: PraiseRow[]; coin: CoinMine[]; ledger: CoinRow[]; shares: UnitShare[]; pools: UnitPool[]; projects: Project[]; tags: ProjectTag[]; pick: PeoplePick[]; seminars: Seminar[]; tp: { key: string; value: unknown }[]; trules: TaskRule[]; tawards: TaskAward[]; marks: { held_on: string; kind: string; label: string; starts_at: string | null }[] }>({
     ...cardViews(me.id) });
   const [act, setAct] = useState<Act | null>(null);
   const [tab, setTab] = useState('all');
@@ -89,9 +89,11 @@ export function MyCard({ me, todoCount, todo, register, requests, petty, initiat
       { name: 'amount', label: '投入数', type: 'number' }, { name: 'note', label: '说明（选填）', required: false }],
     run: (v) => rpc('invest_coins', { project: v.project, amount: v.amount, note: v.note || null }) });
 
-  // 日历：本回合十四天
+  // 日历：本回合十四天。回合的开始、半程、快照，加上这一天排了的会（讲座、各研讨会、联席会议，来自排期），一天可以有几项
   const cal = Array.from({ length: 14 }, (_, i) => { const d = addDays(per, i); const w = new Date(`${d}T00:00:00Z`).getUTCDay();
-    const mark = i === 0 ? '开始' : i === 7 ? '半程' : i === 13 ? '快照' : w === 0 ? '讲座' : '';
+    const own = i === 0 ? '开始' : i === 7 ? '半程' : i === 13 ? '快照' : '';
+    const meets = [...new Set((data.marks ?? []).filter((x) => day(x.held_on) === d).sort((a, b) => (a.starts_at ?? '').localeCompare(b.starts_at ?? '')).map((x) => x.label))];
+    const mark = [own, ...meets].filter(Boolean).join(' · ');
     return { d, w, mark, past: d < today(), me: d === today() }; });
 
   // 任务列表

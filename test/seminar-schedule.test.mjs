@@ -1,0 +1,299 @@
+// 会议排期、自动开会散会、征稿与签到通知、现场卡片、中心日历同步（0252）。只用虚构人员和虚构群编号。
+import { PGlite } from '@electric-sql/pglite';
+import { readFileSync, readdirSync } from 'node:fs';
+import assert from 'node:assert/strict';
+const db = new PGlite();
+for (const f of readdirSync('supabase/migrations').sort()) await db.exec(readFileSync('supabase/migrations/' + f, 'utf8'));
+const q = async (sql, p = []) => (await db.query(sql, p)).rows;
+let n = 0, NOW = '', TODAY = '';
+const at = (iso) => { NOW = iso; TODAY = new Date(Date.parse(iso) + 8 * 3600e3).toISOString().slice(0, 10); };
+at('2026-11-30T10:00:00+08:00');
+const as = async (uid, fn) => {
+  await q("select set_config('app.uid',$1,false), set_config('app.today',$2,false), set_config('app.now',$3,false)", [uid || '', TODAY, NOW]);
+  await db.exec('set role app_api'); try { return await fn(); } finally { await db.exec('reset role'); }
+};
+const call = (uid, sql, p = []) => as(uid, () => q(sql, p));
+const raises = async (re, fn) => { try { await fn(); assert.fail('no error'); } catch (e) { assert.match(e.message, re); n++; } };
+const tick = () => call(null, 'select meeting_schedule_tick() k');
+const live = () => call(null, 'select meeting_live_tick() k');
+let seen = 0;
+// 自上次取过之后新入队的消息
+const fresh = async () => { const r = await q('select id, target, payload from feishu_outbox where id > $1 order by id', [seen]); if (r.length) seen = Number(r[r.length - 1].id); return r; };
+const texts = (rows, re) => rows.filter((r) => re.test(r.payload.text ?? ''));
+let seq = 0;
+const user = async (name, role = 'member') => (await q('insert into app_user(name,role,feishu_open_id) values($1,$2,$3) returning id', [name, role, `demo-open-${++seq}`]))[0].id;
+
+const D = await user('虚构主任', 'director'), O1 = await user('虚构组织甲'), O2 = await user('虚构组织乙'), M = await user('虚构成员'), H = await user('虚构人事'), P = await user('虚构汇报人');
+await q("insert into rbac_grant(user_id,role_id,from_date) select $1,id,'2026-01-01' from rbac_role where code='hr'", [H]);
+await q("insert into seminar_organizer(seminar,user_id) values ('cog',$1),('cog',$2)", [O1, O2]);
+const CHAT = 'oc_democogchatxx', OTHER = 'oc_demoothergrpx';
+
+// ---------- 群：定时任务存正则所在的群；研讨会的群由组织者或中心负责人选 ----------
+await raises(/当前角色/, () => call(M, 'select feishu_chat_save($1::text::jsonb)', ['[]']));
+assert.equal((await call(null, 'select feishu_chat_save($1::text::jsonb) k', [JSON.stringify([{ chat_id: CHAT, name: '虚构认知群' }, { chat_id: OTHER, name: '虚构别的群' }, { chat_id: 'bad', name: 'x' }])]))[0].k, 2); n++;
+await raises(/组织者或中心负责人/, () => call(M, "select set_seminar_chat('cog',$1)", [CHAT]));
+await raises(/组织者或中心负责人/, () => call(O1, "select set_seminar_chat('med',$1)", [CHAT]));
+await raises(/正则不在这个群里/, () => call(O1, "select set_seminar_chat('cog','oc_demonotthere')"));
+await call(O1, "select set_seminar_chat('cog',$1)", [CHAT]);
+assert.equal((await call(M, "select chat_id, chat_name, has_chat from api.seminar where code='cog'"))[0].chat_id, null); n++;   // 群编号只给组织者看
+assert.equal((await call(O2, "select chat_id from api.seminar where code='cog'"))[0].chat_id, CHAT); n++;
+assert.equal((await call(M, 'select * from api.feishu_chat')).length, 0); n++;
+assert.equal((await call(O1, 'select * from api.feishu_chat')).length, 2); n++;
+
+// ---------- 排期：只有组织者和中心负责人 ----------
+const sched = (uid, sem, on, tm, mins, cfpOn, cfpTm, theme = null) =>
+  call(uid, "select schedule_session('seminar',$1,$2::date,$3,$4,$5::date,$6,$7,null) id", [sem, on, tm, mins, cfpOn, cfpTm, theme]).then((r) => r[0].id);
+await raises(/组织者/, () => sched(M, 'cog', '2026-12-03', '19:00', 90, '2026-12-01', '18:00'));
+await raises(/组织者/, () => sched(O1, 'med', '2026-12-03', '19:00', 90, '2026-12-01', '18:00'));
+await raises(/报告截止须早于/, () => sched(O1, 'cog', '2026-12-03', '19:00', 90, '2026-12-04', '18:00'));
+await raises(/晚于现在/, () => sched(O1, 'cog', '2026-11-29', '19:00', 90, '2026-11-28', '18:00'));
+const S1 = await sched(O1, 'cog', '2026-12-03', '19:00', 90, '2026-12-01', '18:00', '虚构主题');
+await raises(/两小时内已排/, () => sched(O2, 'cog', '2026-12-03', '20:00', 60, '2026-12-01', '18:00'));
+// 没设中心日历：征稿当即发到研讨会群和大群
+let rows = await fresh();
+assert.deepEqual(texts(rows, /^研讨会征稿：/).map((r) => r.target).sort(), [CHAT, 'group'].sort()); n++;
+const cfp = texts(rows, /^研讨会征稿：/)[0].payload;
+assert.match(cfp.text, /「认知基础」主题研讨会定于 12月3日（周四）19:00（北京时间）召开，时长 90 分钟。报告截止：12月1日（周二）18:00（北京时间）。主题：虚构主题。/); n++;
+assert.match(cfp.text, /「快照与质疑」页提交本期快照，再点「提交研讨会」，勾选「认知基础」/); n++;
+assert.equal(cfp.url, '#/seminar/cog'); n++;
+// 中心负责人也能排；没选群的只发大群；截止距排期不足 24 小时的不提醒
+const S2 = await sched(D, 'med', '2026-12-02', '19:00', 60, '2026-12-01', '08:00');
+rows = await fresh();
+assert.deepEqual(texts(rows, /^研讨会征稿：/).map((r) => r.target), ['group']); n++;
+// 取消：通知同样的群；只有排期的岗位能取消
+const S3 = await sched(D, 'hum', '2026-12-04', '19:00', 60, '2026-12-02', '18:00');
+await fresh();
+await raises(/排期的岗位/, () => call(M, 'select cancel_session($1,null)', [S3]));
+await call(D, "select cancel_session($1,'虚构原因')", [S3]);
+rows = await fresh();
+assert.equal(texts(rows, /^研讨会取消：原定 12月4日（周五）19:00（北京时间）的「人文社会」主题研讨会取消。原因：虚构原因。/).length, 1); n++;
+await raises(/不能再取消/, () => call(D, 'select cancel_session($1,null)', [S3]));
+
+// ---------- 截止前约 24 小时提醒一次 ----------
+at('2026-11-30T12:00:00+08:00'); await tick();
+assert.equal(texts(await fresh(), /征稿提醒/).length, 0); n++;
+at('2026-11-30T18:30:00+08:00'); await tick();
+rows = await fresh();
+assert.deepEqual(texts(rows, /^研讨会征稿提醒：「认知基础」/).map((r) => r.target).sort(), [CHAT, 'group'].sort()); n++;
+assert.equal(texts(rows, /「医疗」/).length, 0); n++;
+await tick(); await tick();
+assert.equal(texts(await fresh(), /征稿提醒/).length, 0); n++;
+
+// ---------- 改时间：发更改通知；没改的不发 ----------
+const edit = (uid, id, on, tm, mins, cfpOn, cfpTm, theme = '虚构主题') => call(uid, 'select edit_session($1,$2::date,$3,$4,$5::date,$6,$7,null)', [id, on, tm, mins, cfpOn, cfpTm, theme]);
+await raises(/排期的岗位/, () => edit(M, S1, '2026-12-03', '20:00', 90, '2026-12-01', '18:00'));
+await edit(O2, S1, '2026-12-03', '19:00', 90, '2026-12-01', '18:00');
+assert.equal(texts(await fresh(), /时间更改/).length, 0); n++;
+at('2026-11-30T19:00:00+08:00');
+await edit(O2, S1, '2026-12-03', '20:00', 90, '2026-12-01', '18:00');
+rows = await fresh();
+assert.deepEqual(texts(rows, /^研讨会时间更改：「认知基础」主题研讨会改为 12月3日（周四）20:00（北京时间）召开.*原定 12月3日（周四）19:00 召开/).map((r) => r.target).sort(), [CHAT, 'group'].sort()); n++;
+
+// ---------- 议程：这个研讨会在开会那一期接收讨论的快照 ----------
+const topic = (await q("insert into project(code,name,owner_id,layer,active,proposed,kind) values('DEMO-T','虚构课题',$1,'big',true,false,'project') returning id", [P]))[0].id;
+const unit = (await q("insert into project(code,name,owner_id,layer,parent_id,active,proposed,kind) values('DEMO-T-1','虚构研究单元',$1,'paper',$2,true,false,'project') returning id", [P, topic]))[0].id;
+const snap = (await q("insert into snapshot(project_id,period_start,seq,link,submitted_by) values($1,'2026-11-23',1,'https://example.com/demo',$2) returning id", [unit, P]))[0].id;
+await q('insert into snapshot_author(snapshot_id,user_id) values($1,$2)', [snap, P]);
+const pitch = (await q("insert into snapshot_pitch(snapshot_id,seminar,status,format,minutes,decided_at) values($1,'cog','accepted','oral',10,now()) returning id", [snap]))[0].id;
+const ag = (await call(M, 'select agenda from api.meeting_session where id=$1', [S1]))[0].agenda;
+assert.deepEqual(ag.map((x) => [x.label, x.fmt]), [['虚构研究单元', '口头报告']]); n++;
+
+// ---------- 周日讲座：人事岗按规则排，日历标出讲座 ----------
+await raises(/人事岗/, () => call(M, "select save_meeting_series('lecture','2026-03-15','23:00',30,null,true)"));
+await call(H, "select save_meeting_series('lecture','2026-03-15','23:00',30,null,true)");
+const lec = await call(M, "select held_on::text d, starts_at from api.meeting_session where kind='lecture' order by held_on");
+assert.deepEqual(lec.slice(0, 3).map((x) => x.d), ['2026-12-06', '2026-12-20', '2027-01-03']); n++;
+const marks = await call(M, 'select held_on::text d, label from api.calendar_mark order by held_on, label');
+assert.ok(marks.some((x) => x.d === '2026-12-06' && x.label === '讲座')); n++;
+assert.ok(marks.some((x) => x.d === '2026-12-03' && x.label === '认知基础研讨会')); n++;
+assert.ok(!marks.some((x) => x.d === '2026-12-04')); n++;   // 取消的不标
+// 改规则时间：没单独改过的各场跟着改
+await call(H, "select save_meeting_series('lecture','2026-03-15','22:00',30,null,true)");
+assert.equal((await q("select to_char(starts_at at time zone 'Asia/Shanghai','HH24:MI') t from meeting_session where kind='lecture' and held_on='2026-12-06'"))[0].t, '22:00'); n++;
+await call(H, "select save_meeting_series('lecture','2026-03-15','23:00',30,null,true)");
+await fresh();
+
+// ---------- 到点自动开会（记在排期的人名下），重复跑不再开 ----------
+at('2026-12-03T19:58:00+08:00'); await tick();
+assert.equal((await q('select status from meeting_session where id=$1', [S1]))[0].status, 'scheduled'); n++;
+at('2026-12-03T20:00:00+08:00'); await tick(); await tick();
+const ev = await q("select e.id, e.recorded_by, e.code from attend_event e where e.kind='seminar' and e.seminar='cog'");
+assert.equal(ev.length, 1); n++;
+assert.equal(ev[0].recorded_by, O1); n++;
+let s1 = (await q('select * from meeting_session where id=$1', [S1]))[0];
+assert.equal(s1.status, 'open'); assert.equal(s1.event_id, ev[0].id); assert.equal(s1.auto_opened, true); n++;
+// 签到通知：研讨会群和大群各一条，附现场页和议程，不含签到码；只发一次
+await live(); await live();
+rows = await fresh();
+const sign = texts(rows, /^签到通知：/);
+assert.deepEqual(sign.map((r) => r.target).sort(), [CHAT, 'group'].sort()); n++;
+assert.equal(sign[0].payload.url, `#/live/${ev[0].id}`); n++;
+assert.match(sign[0].payload.text, /今日议程：\n1\. 虚构研究单元（口头报告 10 分钟）/); n++;
+assert.ok(!sign.some((r) => r.payload.text.includes(ev[0].code))); n++;
+// 医疗那一场没人开过、时间已过：记为未开
+assert.equal((await q('select status from meeting_session where id=$1', [S2]))[0].status, 'missed'); n++;
+
+// ---------- 现场卡片：只发研讨会群；有变化、距上次至少一分钟才更新 ----------
+const liveRows = () => q("select id, target, status, payload from feishu_outbox where payload ? 'live' order by id");
+let lr = await liveRows();
+assert.equal(lr.length, 1); assert.equal(lr[0].target, CHAT); n++;
+assert.equal(lr[0].payload.live.cur.label, '虚构研究单元'); assert.equal(lr[0].payload.live.cur.phase, '报告'); assert.equal(lr[0].payload.live.cur.presenter, '虚构汇报人'); n++;
+await q("insert into attend(event_id,user_id,status) values($1,$2,'present'),($1,$3,'present')", [ev[0].id, M, O2]);
+at('2026-12-03T20:00:30+08:00'); await live();
+lr = await liveRows();
+assert.equal(lr.length, 1); assert.equal(lr[0].payload.live.present, 0); n++;            // 不到一分钟，不更新
+at('2026-12-03T20:02:00+08:00'); await live();
+lr = await liveRows();
+assert.equal(lr.length, 1); assert.equal(lr[0].payload.live.present, 2); n++;            // 还没发出的那一条换成最新的
+assert.deepEqual(lr[0].payload.live.queue, ['虚构成员', '虚构组织乙']); n++;             // 汇报人不在发言顺序里
+await live(); assert.equal((await liveRows())[0].payload.live.present, 2); n++;
+// 发出后记下消息编号；之后的更新原地改那一条
+await q("update feishu_outbox set status='sent' where id=$1", [lr[0].id]);
+await call(null, "select session_live_saved($1,'om_demo_live_1')", [S1]);
+await q("update snapshot_pitch set card_round=true where id=$1", [pitch]);
+at('2026-12-03T20:04:00+08:00'); await live();
+lr = await liveRows();
+assert.equal(lr.length, 2); assert.equal(lr[1].payload.live_msg, 'om_demo_live_1'); assert.equal(lr[1].payload.live.cur.phase, '写质疑卡'); n++;
+await fresh();
+
+// ---------- 超时自动散会；散会后卡片收尾、发散会小结，只一次 ----------
+at('2026-12-03T22:29:00+08:00'); await tick();
+assert.equal((await q('select ended_at from attend_event where id=$1', [ev[0].id]))[0].ended_at, null); n++;
+at('2026-12-03T22:30:00+08:00'); await tick(); await tick();
+s1 = (await q('select * from meeting_session where id=$1', [S1]))[0];
+assert.equal(s1.status, 'done'); assert.equal(s1.auto_ended, true); n++;
+assert.notEqual((await q('select ended_at from attend_event where id=$1', [ev[0].id]))[0].ended_at, null); n++;
+await live(); await live();
+rows = await fresh();
+assert.deepEqual(texts(rows, /^研讨会散会：/).map((r) => r.target), [CHAT]); n++;
+assert.match(texts(rows, /^研讨会散会：/)[0].payload.text, /出席 2 人/); n++;
+lr = await liveRows();
+assert.equal(lr.length, 2); assert.equal(lr[1].payload.live.ended, true); assert.equal(lr[1].payload.live_msg, 'om_demo_live_1'); n++;   // 没发出的那一条改成收尾
+
+// ---------- 讲座：前一天十点后发预告到大群，只一次；到点自动开会，签到通知只发大群 ----------
+at('2026-12-05T09:50:00+08:00'); await tick();
+assert.equal(texts(await fresh(), /讲座预告/).length, 0); n++;
+at('2026-12-05T10:05:00+08:00'); await tick(); await tick();
+rows = await fresh();
+assert.deepEqual(texts(rows, /^讲座预告：周日讲座 12月6日（周日）23:00（北京时间）/).map((r) => r.target), ['group']); n++;
+at('2026-12-06T23:00:00+08:00'); await tick(); await live();
+const lev = await q("select recorded_by from attend_event where kind='lecture'");
+assert.equal(lev.length, 1); assert.equal(lev[0].recorded_by, H); n++;
+assert.deepEqual(texts(await fresh(), /^签到通知：周日讲座/).map((r) => r.target), ['group']); n++;
+assert.equal((await liveRows()).filter((r) => /讲座/.test(r.payload.live.name)).length, 0); n++;
+at('2026-12-07T00:31:00+08:00'); await tick();
+assert.equal((await q("select status from meeting_session where kind='lecture' and held_on='2026-12-06'"))[0].status, 'done'); n++;
+
+// ---------- 手动开会：前后两小时内有排期的挂上那一场；没有排期的照旧另开 ----------
+at('2026-12-07T10:00:00+08:00');
+const S4 = await sched(O1, 'cog', '2026-12-10', '19:00', 60, '2026-12-08', '18:00');
+at('2026-12-10T18:00:00+08:00');
+const man = (await call(O2, "select open_meeting('seminar','cog',null) id"))[0].id;
+assert.equal((await q('select event_id, status from meeting_session where id=$1', [S4]))[0].event_id, man); n++;
+assert.equal((await call(O1, "select open_meeting('seminar','cog',null) id"))[0].id, man); n++;      // 再点开会进同一场
+at('2026-12-10T19:00:00+08:00'); await tick();
+assert.equal((await q("select count(*)::int c from attend_event where kind='seminar' and seminar='cog' and ended_at is null"))[0].c, 1); n++;
+await call(O1, 'select end_meeting($1)', [man]);                                                       // 组织者可以提前散会
+assert.equal((await q('select status from meeting_session where id=$1', [S4]))[0].status, 'done'); n++;
+const unsched = (await call(D, "select open_meeting('seminar','fin',null) id"))[0].id;
+assert.equal((await q('select count(*)::int c from meeting_session where event_id=$1', [unsched]))[0].c, 0); n++;
+await call(D, 'select end_meeting($1)', [unsched]);
+
+// ---------- 中心日历：正则排的写到日历（队列），日历上的读进正则 ----------
+await call(D, "select set_center_calendar('demo-cal@group.calendar.feishu.cn')");
+await fresh();
+at('2026-12-11T10:00:00+08:00');
+const S5 = await sched(O1, 'cog', '2026-12-17', '19:00', 60, '2026-12-15', '18:00');
+assert.equal(texts(await fresh(), /^研讨会征稿：/).length, 0); n++;          // 等日历上的视频会议建好再发
+await raises(/当前角色/, () => call(M, 'select * from calendar_push_todo()'));
+await tick();                                                                  // 补写还没上日历的讲座
+const todo = await call(null, 'select * from calendar_push_todo()');
+const j5 = todo.find((x) => x.session_id === S5);
+assert.equal(j5.act, 'upsert'); assert.equal(j5.summary, '认知基础主题研讨会'); assert.equal(j5.calendar_id, 'demo-cal@group.calendar.feishu.cn'); n++;
+assert.equal(j5.owner_union_id, 'demo-open-2'); n++;                           // 没指定主持人的用排期的人
+assert.ok(todo.some((x) => x.act === 'upsert' && /周日讲座/.test(x.summary))); n++;
+for (const t of todo) await call(null, 'select calendar_push_done($1,true,null,$2,$3,$4,$5)', [t.job_id, `demo_evt_${t.session_id.slice(0, 8)}`, t.session_id === S5 ? 'https://vc.feishu.cn/j/123456789' : null, t.start_ts, t.end_ts]);
+await tick();
+rows = await fresh();
+assert.match(texts(rows, /^研讨会征稿：/)[0].payload.text, /会议链接：https:\/\/vc\.feishu\.cn\/j\/123456789/); n++;
+const E5 = `demo_evt_${S5.slice(0, 8)}`;
+const pull = (items) => call(null, 'select * from calendar_pull_save($1::text::jsonb)', [JSON.stringify(items)]);
+const ts = (iso) => Math.floor(Date.parse(iso) / 1000);
+const lecIds = (await q("select cal_event_id, starts_at from meeting_session where kind='lecture' and cal_event_id is not null order by held_on")).map((x) => ({ id: x.cal_event_id, summary: '周日讲座', start: Math.floor(new Date(x.starts_at).getTime() / 1000), end: Math.floor(new Date(x.starts_at).getTime() / 1000) + 1800 }));
+// 读回自己写的：没有变化，不发更改
+await pull([{ id: E5, summary: '认知基础主题研讨会', start: ts('2026-12-17T19:00:00+08:00'), end: ts('2026-12-17T20:00:00+08:00') }, ...lecIds]);
+assert.equal(texts(await fresh(), /更改/).length, 0); n++;
+// 组织者在日历上把时间挪了：以日历为准，发更改通知；重复读不重复发
+const moved = [{ id: E5, summary: '认知基础主题研讨会', start: ts('2026-12-17T20:00:00+08:00'), end: ts('2026-12-17T21:30:00+08:00') }, ...lecIds];
+await pull(moved); await pull(moved);
+assert.equal((await q("select to_char(starts_at at time zone 'Asia/Shanghai','HH24:MI') t, minutes from meeting_session where id=$1", [S5]))[0].t, '20:00'); n++;
+assert.equal(texts(await fresh(), /^研讨会时间更改：/).length, 2); n++;
+// 正则这边改了、还没写到日历时，读到的旧时间不覆盖
+await edit(O1, S5, '2026-12-17', '19:30', 90, '2026-12-15', '18:00', null);
+await pull(moved);
+assert.equal((await q("select to_char(starts_at at time zone 'Asia/Shanghai','HH24:MI') t from meeting_session where id=$1", [S5]))[0].t, '19:30'); n++;
+const pj = (await call(null, 'select * from calendar_push_todo()')).find((x) => x.session_id === S5);
+assert.equal(pj.cal_event_id, E5); assert.equal(pj.own_event, true); n++;                 // 正则建的日程：改时连标题一起改
+await call(null, 'select calendar_push_done($1,true,null,$2,null,$3,$4)', [pj.job_id, E5, pj.start_ts, pj.end_ts]);
+await fresh();
+// 日历上原有的每周例会（重复日程的每一次）：按对照表对上，新建；重复读不重复建；对照表外的不管
+const weekly = [
+  { id: 'demo_rec_med_1', summary: 'AI+医疗多模态', start: ts('2026-12-17T21:30:00+08:00'), end: ts('2026-12-17T22:30:00+08:00'), url: 'https://vc.feishu.cn/j/987654321' },
+  { id: 'demo_rec_med_2', summary: 'AI+医疗多模态', start: ts('2026-12-24T21:30:00+08:00'), end: ts('2026-12-24T22:30:00+08:00') },
+  { id: 'demo_rec_fin_1', summary: 'AI 金融项目会'.replace(' ', ' +'), start: ts('2026-12-18T20:00:00+08:00'), end: ts('2026-12-18T21:00:00+08:00') },
+  { id: 'demo_rec_other', summary: '集群管理会议', start: ts('2026-12-16T10:00:00+08:00'), end: ts('2026-12-16T11:00:00+08:00') },
+  { id: 'demo_rec_cog_1', summary: '心理认知组例会', start: ts('2026-12-24T17:00:00+08:00'), end: ts('2026-12-24T18:00:00+08:00') },
+];
+const pullAll = (extra = []) => pull([{ id: E5, summary: '认知基础主题研讨会', start: ts('2026-12-17T19:30:00+08:00'), end: ts('2026-12-17T21:00:00+08:00') }, ...lecIds, ...weekly, ...extra]);
+await pullAll(); await pullAll();
+const imp = await q("select seminar, source, cal_event_id, minutes, cal_url from meeting_session where source='calendar' order by cal_event_id");
+assert.deepEqual(imp.map((x) => [x.cal_event_id, x.seminar]), [['demo_rec_cog_1', 'cog'], ['demo_rec_fin_1', 'fin'], ['demo_rec_med_1', 'med'], ['demo_rec_med_2', 'med']]); n++;
+assert.equal((await q("select count(*)::int c from meeting_session where seminar='cog' and starts_at::date between '2026-12-16' and '2026-12-18' and status='scheduled'"))[0].c, 1); n++;   // 已对上的那一场不重复建
+assert.equal(imp.find((x) => x.cal_event_id === 'demo_rec_med_1').minutes, 60); n++;
+assert.equal((await q('select count(*)::int c from calendar_job where session_id in (select id from meeting_session where source=$1)', ['calendar']))[0].c, 0); n++;   // 日历上已有，不另建日程
+// 正则排的一场落在日历上已有的那一次（定时任务先读日历、再写）：对上那一次，不另建日程
+const S7 = await sched(O2, 'cog', '2026-12-31', '17:00', 60, '2026-12-29', '18:00');
+await pullAll([{ id: 'demo_rec_cog_2', summary: '心理认知组例会', start: ts('2026-12-31T17:00:00+08:00'), end: ts('2026-12-31T18:00:00+08:00') }]);
+assert.equal((await q('select cal_event_id from meeting_session where id=$1', [S7]))[0].cal_event_id, 'demo_rec_cog_2'); n++;
+assert.equal((await q("select count(*)::int c from calendar_job where session_id=$1 and status='queued'", [S7]))[0].c, 0); n++;
+// 读进来的例会：开会前 7 天内才征稿
+await tick();
+rows = await fresh();
+assert.equal(texts(rows, /^研讨会征稿：「(医疗|金融)」/).length, 1); n++;   // 12-17 医疗；12-18 金融、12-24 医疗还早
+assert.match(texts(rows, /^研讨会征稿：「医疗」/)[0].payload.text, /12月17日（周四）21:30.*报告截止：12月15日（周二）21:30/); n++;
+at('2026-12-11T20:01:00+08:00'); await tick();
+assert.equal(texts(await fresh(), /^研讨会征稿：「金融」/).length, 1); n++;
+// 日历上没有正则排的那一场的时间：在同一天、所对日程没读到的，当作改了时间对上（改了一次的例会）
+const S6 = await sched(D, 'hum', '2026-12-22', '21:00', 60, '2026-12-20', '18:00');
+const j6 = (await call(null, 'select * from calendar_push_todo()')).find((x) => x.session_id === S6);
+await call(null, "select calendar_push_done($1,true,null,'demo_rec_hum_1',null,$2,$3)", [j6.job_id, j6.start_ts, j6.end_ts]);
+await fresh();
+await pullAll([{ id: 'demo_rec_hum_x', summary: 'AI+人文会议', start: ts('2026-12-22T22:00:00+08:00'), end: ts('2026-12-22T23:00:00+08:00') }]);
+const s6 = (await q("select cal_event_id, to_char(starts_at at time zone 'Asia/Shanghai','HH24:MI') t from meeting_session where id=$1", [S6]))[0];
+assert.deepEqual([s6.cal_event_id, s6.t], ['demo_rec_hum_x', '22:00']); n++;
+assert.equal((await q("select count(*)::int c from meeting_session where seminar='hum' and status='scheduled'"))[0].c, 1); n++;
+// 日历上取消、删了的：取消对应的一场，发取消通知
+await fresh();
+const gone = await pull([{ id: E5, summary: '认知基础主题研讨会', start: ts('2026-12-17T19:30:00+08:00'), end: ts('2026-12-17T21:00:00+08:00') }, ...lecIds,
+  ...weekly.filter((x) => x.id !== 'demo_rec_med_2' && x.id !== 'demo_rec_fin_1'), { ...weekly[2], status: 'cancelled' }, { id: 'demo_rec_cog_2', summary: '心理认知组例会', start: ts('2026-12-31T17:00:00+08:00'), end: ts('2026-12-31T18:00:00+08:00') }, { id: 'demo_rec_hum_x', summary: 'AI+人文会议', start: ts('2026-12-22T22:00:00+08:00'), end: ts('2026-12-22T23:00:00+08:00') }]);
+assert.equal((await q("select status from meeting_session where cal_event_id='demo_rec_fin_1' or (source='calendar' and seminar='fin')"))[0].status, 'cancelled'); n++;
+assert.deepEqual(gone.map((x) => x.cal_event_id), ['demo_rec_med_2']); n++;            // 没读到的交定时任务去查
+const med2 = (await q("select id from meeting_session where cal_event_id='demo_rec_med_2'"))[0].id;
+await call(null, 'select calendar_event_gone($1)', [med2]);
+assert.equal((await q('select status from meeting_session where id=$1', [med2]))[0].status, 'cancelled'); n++;
+rows = await fresh();
+assert.equal(texts(rows, /^研讨会取消：.*「金融」/).length, 1); n++;                   // 金融那一场发过征稿，取消要通知
+assert.equal(texts(rows, /^研讨会取消：.*「医疗」/).length, 0); n++;                   // 12-24 那次还没征稿，不通知
+// 正则取消的：日历上删掉那一次
+await call(O1, 'select cancel_session($1,null)', [S5]);
+assert.equal((await call(null, 'select * from calendar_push_todo()')).find((x) => x.session_id === S5).act, 'delete'); n++;
+// 对照表由中心负责人维护
+await raises(/中心负责人/, () => call(O1, "select save_calendar_title('虚构例会','seminar','cog')"));
+await call(D, "select save_calendar_title('虚构例会','seminar','cog')");
+assert.equal((await call(M, "select seminar from api.calendar_title where pattern='虚构例会'"))[0].seminar, 'cog'); n++;
+// 主持人：中心负责人指定
+await raises(/中心负责人/, () => call(O1, 'select set_calendar_vc_owner($1)', [O2]));
+await call(D, 'select set_calendar_vc_owner($1)', [O2]);
+assert.equal((await call(D, 'select vc_owner_name from api.center_calendar'))[0].vc_owner_name, '虚构组织乙'); n++;
+
+console.log(`seminar-schedule: ${n} assertions passed`);

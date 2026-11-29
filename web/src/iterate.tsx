@@ -2,12 +2,13 @@ import { useState } from 'react';
 import { rpc, useViews, type Me, type PeoplePick, type Project, type ProjectMember, type ProjectTag } from './api';
 import { ActionDialog, Badge, Empty, Loading, can, day, num, today, type Field } from './ui';
 import { OpenMeeting, type Meeting } from './live';
+import { LectureSeries, SessionList } from './schedule';
 
 // 快照与质疑：《The Path of an Independent Researcher》草案第五十三版第五、六节。
 // 研究单元每期交一次快照，提交给主题研讨会；组织者接收、在会上记入质疑、结束讨论；
 // 未回应的质疑全中心公开，负责人组队；下一期无人再提的即为已回应，发 16 名义币由队员平分。
 export interface Seminar { code: string; name: string; seq: number; organizer_id: string | null; organizer_name: string | null; mine: boolean; can_set: boolean;
-  organizers?: { id: string; name: string }[]; oral_minutes?: number; poster_minutes?: number; oral_target?: number; poster_target?: number }
+  organizers?: { id: string; name: string }[]; oral_minutes?: number; poster_minutes?: number; oral_target?: number; poster_target?: number; chat_id?: string | null; chat_name?: string | null; has_chat?: boolean }
 export interface Snapshot { id: string; project_id: string; project_code: string; project_name: string; owner_id: string | null; owner_name: string | null; period_start: string; seq: number;
   link: string; note: string | null; submitted_by_name: string | null; submitted_at: string; authors: { id: string; name: string }[]; can_edit: boolean; person_id?: string | null; person_name?: string | null; title?: string | null }
 export interface Pitch { id: string; snapshot_id: string; project_id: string; project_code: string; project_name: string; seq: number; period_start: string; link: string;
@@ -33,7 +34,7 @@ const ids = (v: string) => v.split(',').filter(Boolean);
 const axisOf = (a: Axis) => AXES.find(([k]) => k === a)!;
 
 export function IteratePage({ me }: { me: Me }) {
-  const { data, error, reload } = useViews<{ seminars: Seminar[]; snaps: Snapshot[]; pitches: Pitch[]; queries: Query[]; projects: Project[]; tags: ProjectTag[]; members: ProjectMember[]; people: PeoplePick[]; events: AttendEvent[]; meetings: Meeting[]; cal: { calendar_id: string | null; can_set: boolean }[] }>({
+  const { data, error, reload } = useViews<{ seminars: Seminar[]; snaps: Snapshot[]; pitches: Pitch[]; queries: Query[]; projects: Project[]; tags: ProjectTag[]; members: ProjectMember[]; people: PeoplePick[]; events: AttendEvent[]; meetings: Meeting[]; cal: { calendar_id: string | null; can_set: boolean; vc_owner_id?: string | null; vc_owner_name?: string | null }[] }>({
     seminars: ['seminar'], snaps: ['snapshot'], pitches: ['snapshot_pitch'], queries: ['query'], projects: ['project'], tags: ['project_tag'], members: ['project_member'], people: ['people_pick'], events: ['attend_event'], meetings: ['meeting'], cal: ['center_calendar'] });
   const [act, setAct] = useState<Act | null>(null);
   const [axis, setAxis] = useState('');
@@ -210,6 +211,11 @@ export function IteratePage({ me }: { me: Me }) {
           </table></div>)}
       </section>
 
+      <SessionList kind="lecture" canSchedule={canAttend.lecture} title="周日讲座排期" />
+      {(canAttend.lecture || data.cal[0]?.can_set) && <section className="wb-sec" style={{ marginTop: -8 }}>
+        <LectureSeries canRun={canAttend.lecture} director={!!data.cal[0]?.can_set} people={[...data.people].sort((a, b) => a.name.localeCompare(b.name, 'zh'))} vcOwner={{ id: data.cal[0]?.vc_owner_id ?? null, name: data.cal[0]?.vc_owner_name ?? null }} />
+      </section>}
+
       {(canAttend.lecture || canAttend.seminar || canAttend.council) && (
         <section className="wb-sec">
           <h3>出勤登记 <span className="h3sub">日常任务按此判定</span></h3>
@@ -217,7 +223,7 @@ export function IteratePage({ me }: { me: Me }) {
             {canAttend.lecture && (data.meetings.some((x) => x.open && x.kind === 'lecture') ? <a className="btn sm" href={`#/live/${data.meetings.find((x) => x.open && x.kind === 'lecture')!.id}`}>进入讲座现场</a> : <OpenMeeting kind="lecture" label="开周日讲座签到" />)}
             {canAttend.council && (data.meetings.some((x) => x.open && x.kind === 'council') ? <a className="btn sm" href={`#/live/${data.meetings.find((x) => x.open && x.kind === 'council')!.id}`}>进入联席会议现场</a> : <OpenMeeting kind="council" label="开联席会议签到" />)}
             {(['lecture', 'seminar', 'council'] as const).filter((k) => canAttend[k]).map((k) => <button key={k} className="sm ghost" onClick={() => setAct(attendAct(k))}>补登{ATT[k]}出勤</button>)}
-            {data.cal[0]?.can_set && <button className="sm ghost" onClick={() => setAct({ title: '中心日历', label: '保存', hint: '飞书会议都加到中心日历上。开会时中台到中心日历里找同一时段、标题含研讨会名称（或「讲座」「联席」）的日程，把其中的飞书会议自动挂上。填中心日历的名称（如 CLAIN日历）或日历编号。',
+            {data.cal[0]?.can_set && <button className="sm ghost" onClick={() => setAct({ title: '中心日历', label: '保存', hint: '飞书会议都加到中心日历上。中台每 5 分钟与中心日历同步一次：正则里排的研讨会和讲座写到日历上（附飞书视频会议），日历上按标题对照表对得上的例会读进正则排期；开会时把其中的飞书会议自动挂上。填中心日历的名称（如 CLAIN日历）或日历编号。',
               fields: [{ name: 'id', label: '日历名称或编号', required: false, value: data.cal[0]?.calendar_id ?? '' }], run: (v) => rpc('set_center_calendar', { id: v.id || null }) })}>中心日历{data.cal[0]?.calendar_id ? '（已设）' : '（未设）'}</button>}
           </div>
           {data.events.length > 0 && <div className="scroll"><table className="wb-table">

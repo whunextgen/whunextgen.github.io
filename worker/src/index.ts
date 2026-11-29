@@ -40,7 +40,7 @@ export const VIEWS = new Set(['hr_invitation_default','hr_interview_calendar','h
   'biweekly_report', 'biweekly_status', 'submission', 'submission_review', 'review_point', 'review_thread', 'review_summary',
   'arr_cycle', 'arr_sponsor', 'arr_claim', 'path_tracker', 'path_person', 'rank_change',
   'seminar', 'snapshot', 'snapshot_pitch', 'query', 'person_attr', 'daily_mine', 'attend_event', 'assessment', 'merit', 'path_alert',
-  'today_mine', 'review_note', 'praise_mine', 'challenge_mine', 'title_mine', 'coin_mine', 'coin_ledger', 'compute_grant', 'period_record', 'unit_coin', 'unit_coin_balance', 'cluster_quota', 'cluster_usage', 'cluster_node', 'cluster_account', 'cluster_request', 'cluster_topic', 'course', 'unit_status', 'meeting', 'leave_mine', 'meeting_sync', 'center_calendar', 'query_draft', 'speak_order', 'meeting_transcript', 'council_motion', 'council_ballot', 'council_speech', 'council_info', 'council_rep', 'council_rep_pick', 'council_meeting', 'fixed_change', 'period_report', 'path_council', 'council_targets', 'council_people', 'selection_roster', 'recruit', 'recruit_interest', 'trial', 'trial_filing', 'feedback', 'admission_quota', 'admission', 'newcomer', 'term_review', 'term_record', 'special_approval', 'special_targets', 'special_budget_open', 'topic_issue', 'request_live', 'coin_quarter', 'budget_coin_exchange', 'coin_flow', 'coin_now', 'coin_task_rule', 'coin_task_award', 'feedback_route', 'api_grant', 'api_quarter', 'unit_api_key', 'unit_key_access', 'pay_grade', 'salary_people', 'salary_month', 'salary_line', 'candidate',
+  'today_mine', 'review_note', 'praise_mine', 'challenge_mine', 'title_mine', 'coin_mine', 'coin_ledger', 'compute_grant', 'period_record', 'unit_coin', 'unit_coin_balance', 'cluster_quota', 'cluster_usage', 'cluster_node', 'cluster_account', 'cluster_request', 'cluster_topic', 'course', 'unit_status', 'meeting', 'leave_mine', 'meeting_sync', 'center_calendar', 'meeting_session', 'meeting_series', 'feishu_chat', 'calendar_mark', 'calendar_title', 'query_draft', 'speak_order', 'meeting_transcript', 'council_motion', 'council_ballot', 'council_speech', 'council_info', 'council_rep', 'council_rep_pick', 'council_meeting', 'fixed_change', 'period_report', 'path_council', 'council_targets', 'council_people', 'selection_roster', 'recruit', 'recruit_interest', 'trial', 'trial_filing', 'feedback', 'admission_quota', 'admission', 'newcomer', 'term_review', 'term_record', 'special_approval', 'special_targets', 'special_budget_open', 'topic_issue', 'request_live', 'coin_quarter', 'budget_coin_exchange', 'coin_flow', 'coin_now', 'coin_task_rule', 'coin_task_award', 'feedback_route', 'api_grant', 'api_quarter', 'unit_api_key', 'unit_key_access', 'pay_grade', 'salary_people', 'salary_month', 'salary_line', 'candidate',
   'category_subject', 'budget_alloc', 'line_exec', 'line_pick', 'budget_revision', 'budget_review',
   'resource_pick', 'resource_plan', 'resource_request', 'resource_stock', 'secret_access', 'petty_cash',
   'perm', 'role', 'role_grant', 'rbac_log',
@@ -274,6 +274,15 @@ export const RPC: Record<string, [string, string][]> = {
   set_zoom_meeting: [['event', 'uuid'], ['link', 'text']],
   claim_name: [['event', 'uuid'], ['name', 'text'], ['user', 'uuid']],
   set_center_calendar: [['id', 'text']],
+  // 会议排期（0252）
+  schedule_session: [['kind', 'text'], ['seminar', 'text'], ['on', 'date'], ['time', 'text'], ['minutes', 'int'], ['cfp_on', 'date'], ['cfp_time', 'text'], ['theme', 'text'], ['note', 'text']],
+  edit_session: [['id', 'uuid'], ['on', 'date'], ['time', 'text'], ['minutes', 'int'], ['cfp_on', 'date'], ['cfp_time', 'text'], ['theme', 'text'], ['note', 'text']],
+  cancel_session: [['id', 'uuid'], ['reason', 'text']],
+  save_meeting_series: [['kind', 'text'], ['anchor', 'date'], ['time', 'text'], ['minutes', 'int'], ['title', 'text'], ['active', 'boolean']],
+  set_seminar_chat: [['seminar', 'text'], ['chat', 'text']],
+  set_calendar_vc_owner: [['user', 'uuid']],
+  save_calendar_title: [['pattern', 'text'], ['kind', 'text'], ['seminar', 'text']],
+  remove_calendar_title: [['pattern', 'text']],
   record_training: [['course', 'text'], ['on', 'date'], ['present', 'uuid[]'], ['leave', 'uuid[]']],
   save_personal_snapshot: [['topic', 'uuid'], ['title', 'text'], ['link', 'text'], ['note', 'text']],
   report_cluster_usage: [['project', 'uuid'], ['period', 'date'], ['hours', 'numeric']],
@@ -530,6 +539,141 @@ async function zoomToken(env: Env) {
     method: 'POST', headers: { authorization: `Basic ${btoa(`${env.ZOOM_CLIENT_ID}:${env.ZOOM_CLIENT_SECRET}`)}` } }).then((x) => x.json() as Promise<any>).catch(() => null);
   return r?.access_token ? String(r.access_token) : null;
 }
+// ---------- 会议排期（0252）：正则所在的群、中心日历、研讨会现场卡片 ----------
+async function tenantAuth(env: Env): Promise<{ authorization: string } | null> {
+  const tok = await feishu('/auth/v3/tenant_access_token/internal', { method: 'POST', headers: { 'content-type': 'application/json; charset=utf-8' },
+    body: JSON.stringify({ app_id: env.FEISHU_BOT_APP_ID || env.FEISHU_APP_ID, app_secret: env.FEISHU_BOT_APP_SECRET || env.FEISHU_APP_SECRET }) }).catch(() => null);
+  return tok?.tenant_access_token ? { authorization: `Bearer ${tok.tenant_access_token}` } : null;
+}
+// 正则所在的群：每小时读一次，组织者在研讨会页从中选本研讨会的群
+async function chatSync(env: Env) {
+  const auth = await tenantAuth(env);
+  if (!auth) return;
+  const items: { chat_id: string; name: string }[] = [];
+  let pt = '';
+  for (let i = 0; i < 20; i++) {
+    const r = await feishu(`/im/v1/chats?page_size=100${pt ? `&page_token=${encodeURIComponent(pt)}` : ''}`, { headers: auth }).catch(() => null);
+    if (r?.code !== 0) { console.error('读正则所在的群', r?.code, String(r?.msg ?? '').slice(0, 120)); return; }
+    for (const it of (r.data?.items ?? []) as { chat_id?: string; name?: string }[]) if (it.chat_id) items.push({ chat_id: String(it.chat_id), name: String(it.name ?? '').slice(0, 200) });
+    if (!r.data?.has_more || !r.data?.page_token) break;
+    pt = String(r.data.page_token);
+  }
+  await withUser(env, null, (sql) => sql`select public.feishu_chat_save(${JSON.stringify(items)}::text::jsonb)`);
+}
+// 中心日历：填的是名称的，按名称搜公开日历取编号
+async function centerCalendarId(calId: string, auth: { authorization: string }) {
+  if (calId.includes('@')) return calId;
+  const sr = await feishu('/calendar/v4/calendars/search?page_size=20', { method: 'POST', headers: { ...auth, 'content-type': 'application/json; charset=utf-8' }, body: JSON.stringify({ query: calId }) }).catch(() => null);
+  const hit = ((sr?.data?.items ?? []) as { calendar_id?: string; summary?: string }[]).find((x) => x.summary === calId) ?? (sr?.data?.items ?? [])[0];
+  return hit?.calendar_id ? String(hit.calendar_id) : null;
+}
+export type CalPush = { job_id: string | number; act: string; session_id: string; cal_event_id: string | null; summary: string; description: string | null; start_ts: string | number | null;
+  end_ts: string | number | null; all_day: string | null; owner_union_id: string | null; calendar_id: string | null; page: string | null; own_event: boolean };
+// 日程的时间：时间未定的讲座写成全天
+const nextDay = (d: string) => new Date(Date.parse(`${String(d).slice(0, 10)}T00:00:00Z`) + 864e5).toISOString().slice(0, 10);
+export function calendarEventBody(t: CalPush, origin: string, mode: 'create' | 'create_plain' | 'own' | 'times') {
+  const timed = t.start_ts != null && t.end_ts != null;
+  const times = timed
+    ? { start_time: { timestamp: String(t.start_ts), timezone: 'Asia/Shanghai' }, end_time: { timestamp: String(t.end_ts), timezone: 'Asia/Shanghai' } }
+    : { start_time: { date: String(t.all_day).slice(0, 10) }, end_time: { date: nextDay(String(t.all_day)) } };
+  if (mode === 'times') return times;
+  const page = t.page && /^#\/[\w\-/]+$/.test(t.page) ? `\n研讨会页：${origin}/${t.page}` : '';
+  const text = { summary: t.summary, description: `${t.description ?? ''}${page}`.slice(0, 4000) };
+  if (mode === 'own') return { ...text, ...times };
+  // 飞书视频会议；能开自动录制的开上（主持人：中心负责人指定的人，或排期的人）。被拒时退回不带会议设置
+  const settings = mode === 'create' ? { meeting_settings: { auto_record: true, allow_attendees_start: true, ...(t.owner_union_id ? { owner_id: t.owner_union_id } : {}) } } : {};
+  return { ...text, ...times, need_notification: false, vchat: { vc_type: 'vc', ...settings } };
+}
+const goneMsg = (x: any) => /not exist|not found|deleted|cancel/i.test(String(x?.msg ?? ''));
+async function calendarSync(env: Env) {
+  const [w] = await withUser(env, null, (sql) => sql`select calendar_id, from_ts, to_ts from public.calendar_pull_window()`).catch(() => []);
+  if (!w?.calendar_id) return;
+  const auth = await tenantAuth(env);
+  if (!auth) return;
+  const calId = await centerCalendarId(String(w.calendar_id), auth);
+  if (!calId) { console.error('中心日历按名称没有搜到'); return; }
+  const base = `/calendar/v4/calendars/${encodeURIComponent(calId)}/events`;
+  const origin = env.NOTICE_ORIGIN || 'https://clain-finance.pages.dev';
+  // 一、先读：重复日程按每一次展开（日程视图一次至多 40 天，分段读）；有一段读不到的，这一轮不处理，免得误判为已删
+  const items = new Map<string, { id: string; summary: string; start: number | null; end: number | null; date: string | null; status: string; url: string | null }>();
+  let complete = true;
+  for (let from = Number(w.from_ts); from < Number(w.to_ts); from += 40 * 86400) {
+    const to = Math.min(Number(w.to_ts), from + 40 * 86400 - 1);
+    const r = await feishu(`${base}/instance_view?start_time=${from}&end_time=${to}&user_id_type=open_id`, { headers: auth }).catch(() => null);
+    if (r?.code !== 0) { console.error('读中心日历', r?.code, String(r?.msg ?? '').slice(0, 120)); complete = false; break; }
+    for (const it of (r.data?.items ?? []) as { event_id?: string; summary?: string; status?: string; start_time?: { timestamp?: string; date?: string }; end_time?: { timestamp?: string; date?: string }; vchat?: { meeting_url?: string } }[]) {
+      if (!it.event_id) continue;
+      items.set(String(it.event_id), { id: String(it.event_id), summary: String(it.summary ?? ''), status: String(it.status ?? ''),
+        start: it.start_time?.timestamp ? Number(it.start_time.timestamp) : null, end: it.end_time?.timestamp ? Number(it.end_time.timestamp) : null,
+        date: it.start_time?.date ?? null, url: it.vchat?.meeting_url && /^https:\/\/\S+$/.test(it.vchat.meeting_url) ? it.vchat.meeting_url : null });
+    }
+  }
+  if (complete) {
+    const missing = await withUser(env, null, (sql) => sql`select session_id, cal_event_id from public.calendar_pull_save(${JSON.stringify([...items.values()])}::text::jsonb)`);
+    // 已对上、这次没读到的：逐个查，确实已删或已取消的才取消
+    for (const m of missing as unknown as { session_id: string; cal_event_id: string }[]) {
+      const r = await feishu(`${base}/${encodeURIComponent(m.cal_event_id)}`, { headers: auth }).catch(() => null);
+      if ((r?.code === 0 && r.data?.event?.status === 'cancelled') || (r && r.code !== 0 && goneMsg(r)))
+        await withUser(env, null, (sql) => sql`select public.calendar_event_gone(${m.session_id}::uuid)`).catch((e) => console.error('取消日历上删掉的会', e));
+    }
+  }
+  // 二、再写：正则里新排、改、取消的
+  const todo = (await withUser(env, null, (sql) => sql`select * from public.calendar_push_todo()`)) as unknown as CalPush[];
+  const json = { ...auth, 'content-type': 'application/json; charset=utf-8' };
+  for (const t of todo) {
+    let r: any = null; let gone = false;
+    const idType = String(t.owner_union_id ?? '').startsWith('on_') ? 'union_id' : 'open_id';
+    if (t.act === 'delete') {
+      if (t.cal_event_id) {
+        r = await feishu(`${base}/${encodeURIComponent(t.cal_event_id)}?need_notification=false`, { method: 'DELETE', headers: auth }).catch((e) => ({ code: -1, msg: String(e) }));
+        if (r?.code !== 0 && goneMsg(r)) r = { code: 0 };
+      } else r = { code: 0 };
+    } else if (t.cal_event_id) {
+      // 正则建的日程连标题、说明一起改；日历上原有的那一次只改时间
+      r = await feishu(`${base}/${encodeURIComponent(t.cal_event_id)}`, { method: 'PATCH', headers: json, body: JSON.stringify(calendarEventBody(t, origin, t.own_event ? 'own' : 'times')) }).catch((e) => ({ code: -1, msg: String(e) }));
+      if (r?.code !== 0 && goneMsg(r)) gone = true;
+    } else {
+      r = await feishu(`${base}?user_id_type=${idType}`, { method: 'POST', headers: json, body: JSON.stringify(calendarEventBody(t, origin, 'create')) }).catch((e) => ({ code: -1, msg: String(e) }));
+      if (r?.code !== 0) r = await feishu(base, { method: 'POST', headers: json, body: JSON.stringify(calendarEventBody(t, origin, 'create_plain')) }).catch((e) => ({ code: -1, msg: String(e) }));
+    }
+    if (gone) {
+      await withUser(env, null, (sql) => sql`select public.calendar_event_gone(${t.session_id}::uuid)`).catch(() => null);
+      await withUser(env, null, (sql) => sql`select public.calendar_push_done(${Number(t.job_id)}::bigint, true, '日历上的日程已删除', null, null, null, null)`);
+      continue;
+    }
+    const ev = r?.data?.event ?? {};
+    const err = r?.code === 0 ? null : `飞书返回 ${r?.code}：${String(r?.msg ?? '').slice(0, 200)}`;
+    const evId = ev.event_id ? String(ev.event_id) : null, url = ev.vchat?.meeting_url ? String(ev.vchat.meeting_url) : null;
+    const st = t.start_ts != null ? Number(t.start_ts) : null, en = t.end_ts != null ? Number(t.end_ts) : null;
+    await withUser(env, null, (sql) => sql`select public.calendar_push_done(${Number(t.job_id)}::bigint, ${r?.code === 0}::boolean, ${err}::text, ${evId}::text, ${url}::text, ${st}::bigint, ${en}::bigint)`);
+  }
+}
+// 研讨会群里的现场卡片：当前哪一份、在哪一段、发言顺序、签到人数、议程；散会后改为小结。来自业务的文字一律按纯文本放
+export type LiveState = { name: string; theme?: string | null; started?: string; url?: string; ended?: boolean; present?: number; leave?: number;
+  items?: { label: string; fmt: string; done: boolean; cur: boolean }[]; done?: number; total?: number;
+  cur?: { label: string; phase: string; presenter?: string | null; queries: number } | null; queue?: string[]; queries?: number; drafts?: number };
+export function liveCard(st: LiveState, origin: string, appId?: string, now = Date.now()) {
+  const plain = (content: string, text_color = 'zz-ink', text_size = 'normal') => ({ tag: 'div', text: { tag: 'plain_text', content, text_color, text_size } });
+  const hm = new Date(now + 8 * 3600e3).toISOString().slice(11, 16);
+  const items = st.items ?? [], queue = st.queue ?? [];
+  const head = `${st.name}${st.theme ? ` · ${st.theme}` : ''}`;
+  const sub = st.ended ? `已散会 · 出席 ${st.present ?? 0} 人 · 请假 ${st.leave ?? 0} 人 · 讨论完 ${st.done ?? 0} / ${st.total ?? 0} 份`
+    : `开会中 · ${st.started ?? ''} 开始 · 已签到 ${st.present ?? 0} 人 · 已讨论 ${st.done ?? 0} / ${st.total ?? 0} 份 · ${hm} 更新（北京时间）`;
+  const els: unknown[] = [plain(head, 'zz-ink', 'heading'), plain(sub, 'zz-mute', 'notation')];
+  if (!st.ended && st.cur) {
+    els.push(plain('现在', 'zz-mute', 'notation'), plain(st.cur.label, 'zz-ink', 'heading'),
+      plain(`${st.cur.phase}${st.cur.presenter ? ` · 汇报人 ${st.cur.presenter}` : ''} · 已记质疑 ${st.cur.queries} 条`, 'zz-brand'));
+  }
+  if (!st.ended && st.cur && queue.length) els.push(plain('发言顺序', 'zz-mute', 'notation'), plain(queue.map((x, i) => `${i + 1}. ${x}`).join('　')));
+  if (items.length) els.push(plain('议程', 'zz-mute', 'notation'), plain(items.map((x) => `${x.done ? '✓' : x.cur ? '▶' : '·'} ${x.label}${x.fmt ? `（${x.fmt}）` : ''}`).join('\n')));
+  else els.push(plain('本场还没有接收的快照。', 'zz-mute'));
+  if (st.ended) els.push(plain(`记入质疑 ${st.queries ?? 0} 条；待记入的质疑草稿 ${st.drafts ?? 0} 条，由组织者在会议现场页核对。`));
+  const url = typeof st.url === 'string' && /^#\/[\w\-/]+$/.test(st.url) ? inFeishu(`${origin}/${st.url}`, origin, appId) : origin;
+  els.push({ tag: 'button', text: { tag: 'plain_text', content: st.ended ? '查看现场与草稿' : '进入会议现场' }, type: st.ended ? 'default' : 'primary', size: 'medium', width: 'fill', behaviors: [{ type: 'open_url', default_url: url }] });
+  const summary = `${head}：${st.ended ? '已散会' : st.cur ? `${st.cur.label} · ${st.cur.phase}` : '开会中'}`.slice(0, 120);
+  return { schema: '2.0', config: { update_multi: true, style: { color: CARD_COLORS }, summary: { content: summary } }, body: { padding: '14px 16px 14px 16px', vertical_spacing: '10px', elements: els } };
+}
+
 async function meetingSync(env: Env) {
   const tok = await feishu('/auth/v3/tenant_access_token/internal', { method: 'POST', headers: { 'content-type': 'application/json; charset=utf-8' },
     body: JSON.stringify({ app_id: env.FEISHU_BOT_APP_ID || env.FEISHU_APP_ID, app_secret: env.FEISHU_BOT_APP_SECRET || env.FEISHU_APP_SECRET }) }).catch(() => null);
@@ -1441,12 +1585,18 @@ export default {
     await withUser(env, null, (sql) => sql`select public.trial_tick()`).catch((e) => console.error('试做期提醒', e));
     await withUser(env, null, (sql) => sql`select public.join_tick()`).catch((e) => console.error('新人与改进目标提醒', e));
     await feedbackSync(env).catch((e) => console.error('反馈转议题', e));
+    // 会议排期（0252）：先同步中心日历（先读后写），再按时开会、散会、发征稿与预告；读完飞书会议（挂上会议号、自动签到）后发签到通知、更新现场卡片
+    await calendarSync(env).catch((e) => console.error('中心日历同步', e));
+    await withUser(env, null, (sql) => sql`select public.meeting_schedule_tick()`).catch((e) => console.error('会议排期', e));
     await meetingSync(env).catch((e) => console.error('飞书会议同步', e));
+    await withUser(env, null, (sql) => sql`select public.meeting_live_tick()`).catch((e) => console.error('会议现场通知', e));
     // 录音整理每轮（5 分钟）都查：会议结束满 1 小时后取逐字稿、提取质疑草稿；没取到的 20 小时后重试，最多 3 次。
     // 待办查询很轻，没有待办时不调飞书和模型。原来每天只在凌晨 4 点跑，凌晨 3 点后自动结束的会要多等一天（2026-11-26 医疗研讨会）
     await transcriptSync(env).catch((e) => console.error('录音整理', e));
     // 飞书头像补齐每小时一轮（每小时头 5 分钟）
     if (new Date().getUTCMinutes() < 5) await avatarSync(env).catch((e) => console.error('飞书头像', e));
+    // 正则所在的群也是每小时一轮，组织者选研讨会的群用
+    if (new Date().getUTCMinutes() < 5) await chatSync(env).catch((e) => console.error('正则所在的群', e));
     const batch = await withUser(env, null, (sql) => sql`select msg_id, target_id, body from public.outbox_take(20)`);
     if (!batch.length) return;
     const tok = await feishu('/auth/v3/tenant_access_token/internal', {
@@ -1487,6 +1637,23 @@ export default {
         headers: { 'content-type': 'application/json; charset=utf-8', authorization: `Bearer ${tok.tenant_access_token}` },
         body: JSON.stringify({ receive_id: to, msg_type, content: JSON.stringify(content) }),
       }).catch((e) => ({ code: -1, msg: String(e?.message ?? e) }));
+      // 研讨会现场卡片：发过的原地更新（PATCH），没发过或那一条已被撤回删除的另发一张，记下消息编号
+      if (group && body.live && typeof body.live === 'object' && typeof body.live_session === 'string') {
+        const card = liveCard(body.live as LiveState, env.NOTICE_ORIGIN || 'https://clain-finance.pages.dev', env.FEISHU_APP_ID);
+        let lr: any = null;
+        if (typeof body.live_msg === 'string' && body.live_msg) {
+          lr = await feishu(`/im/v1/messages/${encodeURIComponent(body.live_msg)}`, { method: 'PATCH', headers: { 'content-type': 'application/json; charset=utf-8', authorization: `Bearer ${tok.tenant_access_token}` },
+            body: JSON.stringify({ content: JSON.stringify(card) }) }).catch((e) => ({ code: -1, msg: String(e?.message ?? e) }));
+          if (lr?.code !== 0 && !/not exist|withdrawn|deleted|recall/i.test(String(lr?.msg ?? ''))) { results.push([String(m.msg_id), false, `现场卡片未更新。飞书返回 ${lr?.code}：${String(lr?.msg ?? '').slice(0, 200)}`]); continue; }
+        }
+        if (lr?.code !== 0) {
+          lr = await direct('interactive', card);
+          const mid = lr?.code === 0 && lr.data?.message_id ? String(lr.data.message_id) : null;
+          if (mid) await withUser(env, null, (sql) => sql`select public.session_live_saved(${String(body.live_session)}::uuid, ${mid})`).catch((e) => console.error('存现场卡片编号', e));
+        }
+        results.push([String(m.msg_id), lr?.code === 0, lr?.code === 0 ? null : `现场卡片未发出。飞书返回 ${lr?.code}：${String(lr?.msg ?? '').slice(0, 200)}`]);
+        continue;
+      }
       // 协助群的 PR 通报：这个 PR 已有话题的，回复在话题里；还没有的，直接发到群里，这一条就是话题的根。
       // 根消息被撤回、删除的，清掉后把这一条当新的根
       const key = m.target_id === 'assist' && typeof body.thread === 'string' && /^(pr|issue):\d{1,7}$/.test(body.thread) ? body.thread : null;

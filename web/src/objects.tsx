@@ -3,6 +3,7 @@ import { rpc, useViews, type Me, type PeoplePick } from './api';
 import { ActionDialog, Badge, Empty, Loading, day, today, type Field } from './ui';
 import { AXES, type AttendEvent, type Pitch, type Query, type Seminar, type Snapshot } from './iterate';
 import type { Assessment } from './growth';
+import { SeminarChat, SessionList } from './schedule';
 
 // 各对象自己的页面：快照、质疑、考核、研讨会，以及训练课程。从列表点进来
 interface Act { title: string; hint?: ReactNode; label: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
@@ -136,6 +137,8 @@ export function SeminarPage({ code }: { code: string }) {
   return (
     <div className="wb">
       <Head crumb={<><a href="#/iterate">快照与质疑</a> › 主题研讨会</>} title={`${s.name}主题研讨会`} eyebrow={`组织者 ${s.organizer_name ?? '尚未指定'} · 主题只是开会的名目，研究单元和课题不固定归入某一个`} />
+      <SeminarChat code={s.code} chatName={s.chat_name ?? null} hasChat={!!s.has_chat} mine={s.mine} />
+      <SessionList kind="seminar" seminar={s.code} canSchedule={s.mine} title="下一次与排期" />
       {byPeriod.length === 0 ? <Empty>还没有快照提交给这个研讨会。</Empty> : byPeriod.map((p) => { const rows = data.pitches.filter((x) => x.period_start === p); return (
         <section className="wb-sec" key={p}>
           <h3>{day(p)} 起一期 <span className="h3sub">{rows.length} 份 · 接收 {rows.filter((x) => x.status === 'accepted' || x.status === 'closed').length} 份</span></h3>
