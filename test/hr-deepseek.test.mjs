@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';import {extractDeepSeek,validateExtraction} from '../scripts/hr-deepseek.mjs';
+const source='我叫虚构申请人，申请RA，本科在读（虚构学院，金融科技，2028预计毕业）。';
+const data={is_application:true,name:'虚构申请人',email:'fictional@example.invalid',kind:'ra',category:'ra',profile:{education:[{school:'虚构学院',degree:'本科在读',current:true}],summary:'虚构材料'},recommendation:'interview',reason:'具备材料明确陈述的研究基础',evidence:[{field:'kind',quote:'申请RA'}]};
+assert.equal(validateExtraction(data,source).profile.school,'虚构学院');assert.equal(validateExtraction(data,source,['扫描件']).recommendation,'uncertain');
+assert.throws(()=>validateExtraction({...data,category:'invented'},source));assert.throws(()=>validateExtraction({...data,evidence:[{field:'school',quote:'不存在的证据'}]},source));
+let request;const fetcher=async(url,opts)=>{request=JSON.parse(opts.body);return {ok:true,json:async()=>({choices:[{finish_reason:'stop',message:{content:JSON.stringify(data)}}]})}};
+const result=await extractDeepSeek({body:source,subject:'虚构RA申请'},[],{apiKey:'fictional-key',fetcher});assert.equal(result.provider,'deepseek');assert(request.response_format.type==='json_object');assert(!JSON.stringify(request).includes('fictional-key'));
+await assert.rejects(extractDeepSeek({body:source},[],{apiKey:'fictional',fetcher:async()=>({ok:false})}));
+await assert.rejects(extractDeepSeek({body:source},[],{apiKey:'fictional',fetcher:async()=>({ok:true,json:async()=>({choices:[{finish_reason:'length'}]})})}));
+await assert.rejects(extractDeepSeek({body:source},[],{apiKey:'fictional',fetcher:async()=>({ok:false,status:429})}),/请求受限/);
+assert(request.messages[0].content.includes('最新年度 QS'));
+console.log('PASS structured JSON, school fallback, evidence validation, incomplete attachments, provider errors and truncated response; no live API called');

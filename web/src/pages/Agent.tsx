@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { apiMeta, createToken, rpc, useViews, type ApiMeta, type Me } from '../api';
 import { ActionDialog, Badge, Empty, Loading, can, day, type Field } from '../ui';
 
-interface ApiToken { id: string; user_id: string; user_name: string; name: string; tail: string; can_write: boolean; created_at: string; expires_at: string; last_used_at: string | null; calls: number; revoked_at: string | null; mine: boolean; live: boolean }
+interface ApiToken { scope?: string; id: string; user_id: string; user_name: string; name: string; tail: string; can_write: boolean; created_at: string; expires_at: string; last_used_at: string | null; calls: number; revoked_at: string | null; mine: boolean; live: boolean }
 interface ApiCall { id: number; token_name: string; user_name: string; action: string; ok: boolean; error: string | null; at: string; mine: boolean }
 interface Act { title: string; hint?: string; label: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
 
@@ -21,11 +21,11 @@ export function Agent({ me }: { me: Me }) {
   const time = (v: string | null) => (v ? v.slice(0, 16).replace('T', ' ') : '—');
   const createAct: Act = {
     title: '新建访问令牌', label: '生成',
-    hint: '令牌交给本人的智能体使用，智能体凭它以本人的身份访问中台，能看到和能办的事与本人相同。只读的令牌只能查数据；可写的令牌可以提交申请、登记等，会改动数据，请只交给可信的智能体。令牌只在生成后显示一次，请当场保存；丢了就停用重建。每人最多同时持有 5 个有效令牌。',
-    fields: [{ name: 'name', label: '用途（例如：本人的 Claude）' },
+    hint: '令牌交给本人的智能体使用，智能体凭它以本人的身份访问中台，权限不超过本人；选择邮件专用范围可限制智能体的操作。只读的令牌只能查数据；可写的令牌可以提交申请、登记等，会改动数据，请只交给可信的智能体。令牌只在生成后显示一次，请当场保存；丢了就停用重建。每人最多同时持有 5 个有效令牌。',
+    fields: [{name:'scope',label:'访问范围',options:[['full','本人现有权限'],['mail_sync','后台同步：仅导入邮件和附件、推进同步进度'],['mail_delivery','后台投递：仅发送人事已确认的邀约队列']],value:'full'}, { name: 'name', label: '用途（例如：本人的 Claude）' },
       { name: 'write', label: '权限', options: [['false', '只读：只能查数据'], ['true', '可写：可以办理业务']], value: 'false' },
       { name: 'days', label: '有效期', options: [['30', '30 天'], ['90', '90 天'], ['365', '一年']], value: '90' }],
-    run: async (v) => { setFresh(await createToken(v.name, v.write === 'true', Number(v.days))); } };
+    run: async (v) => { setFresh(await createToken(v.name, v.write === 'true', Number(v.days),v.scope)); } };
   return (
     <>
       <div className="top"><h2>智能体接入</h2><div className="acts"><a className="btn ghost" href="#/agent" onClick={(e) => { e.preventDefault(); document.getElementById('api-doc')?.scrollIntoView({ behavior: 'smooth' }); }}>接口文档</a><button onClick={() => setAct(createAct)}>新建访问令牌</button></div></div>
@@ -56,7 +56,7 @@ export function Agent({ me }: { me: Me }) {
             <thead><tr><th>用途</th>{admin && <th>持有人</th>}<th>权限</th><th>末四位</th><th>建立</th><th>到期</th><th>最近使用</th><th className="r">调用次数</th><th>状态</th><th /></tr></thead>
             <tbody>{tokens.map((t) => (
               <tr key={t.id} style={t.live ? undefined : { opacity: .55 }}><td className="wrap">{t.name}</td>{admin && <td>{t.user_name}{t.mine && <span className="sub2">本人</span>}</td>}
-                <td>{t.can_write ? <Badge tone="warn">可写</Badge> : <Badge>只读</Badge>}</td><td><code>…{t.tail}</code></td><td>{day(t.created_at)}</td><td>{day(t.expires_at)}</td><td>{time(t.last_used_at)}</td><td className="r">{t.calls}</td>
+                <td>{t.scope&&t.scope!=='full'&&<span className="sub2">{t.scope==='mail_sync'?'邮件后台同步':t.scope==='mail_delivery'?'邮件后台投递':'邮件智能抽取'}</span>}{t.can_write ? <Badge tone="warn">可写</Badge> : <Badge>只读</Badge>}</td><td><code>…{t.tail}</code></td><td>{day(t.created_at)}</td><td>{day(t.expires_at)}</td><td>{time(t.last_used_at)}</td><td className="r">{t.calls}</td>
                 <td>{t.revoked_at ? <Badge tone="bad">已停用</Badge> : t.live ? <Badge tone="ok">有效</Badge> : <Badge>已过期</Badge>}</td>
                 <td className="r">{t.live && <button className="sm ghost danger" onClick={() => setAct({ title: `停用令牌：${t.name}`, label: '停用', danger: true, fields: [], hint: '停用后使用这个令牌的智能体立即不能再访问，不可恢复。', run: () => rpc('revoke_api_token', { id: t.id }) })}>停用</button>}</td></tr>))}</tbody>
           </table></div>

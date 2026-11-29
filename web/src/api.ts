@@ -6,7 +6,9 @@ export class ApiError extends Error {
 }
 
 async function send(path: string, init?: RequestInit) {
-  const r = await fetch(path, { credentials: 'same-origin', ...init });
+  let r: Response;
+  try { r = await fetch(path, { credentials: 'same-origin', ...init }); }
+  catch { throw new ApiError(0, '连接中断，请确认本地服务运行后刷新核对，再重新办理。'); }
   const body = await r.json().catch(() => ({}));
   if (!r.ok) throw new ApiError(r.status, body?.error ?? `请求失败（${r.status}）`);
   return body;
@@ -74,7 +76,7 @@ export const secretGet = (kind: SecretKind, id: string): Promise<string> => post
 export interface ApiMeta { tools: { name: string; description: string }[]; views: { view: string; columns: string[] }[]; actions: { action: string; params: string[] }[] }
 export const apiMeta = (): Promise<ApiMeta> => send('/api/meta');
 // 访问令牌：明文由服务端生成，只在这一次返回
-export const createToken = (name: string, write: boolean, days: number): Promise<string> => post('/api/token/create', { name, write, days });
+export const createToken = (name: string, write: boolean, days: number, scope='full'): Promise<string> => post('/api/token/create', { name, write, days, scope });
 
 // 本人点了退出的，这个窗口里不再自动登录
 export const logout = () => { try { sessionStorage.setItem('fp_out', '1'); } catch { /* 存不了就算了 */ } return send('/auth/logout', { method: 'POST' }); };

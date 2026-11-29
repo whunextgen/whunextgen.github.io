@@ -20,6 +20,7 @@ export const MANUALS: Record<string, [string, string, string]> = {
 // entry：本主题的办理入口；一个主题涉及几类申请的，用 entries 分别列出（#121）
 type Topic = { id: string; title: string; who: string; entry?: [string, string]; entries?: [string, string][]; steps: string[]; note: string; more: string[] };
 export const GUIDE_TOPICS: Topic[] = [
+  { id:'hr-intake',title:'人事：人才筛选、入职与信息收集',who:'授权人事经办及本人',entry:['/hr/talent','人才库与邮件库'],steps:['人事在人才库按申请分类查看资料，核对API抽取证据后决定是否发送邀约。每日邮件拉取时间为北京时间09:00，需先配置受控后台。','入职办理可选择已有人员档案；新人本人飞书登录关联后，在信息收集中填写资料，再由人事上传PDF合同。','离职经老师批准、完成交接并到生效日后，办理离职并更新档案；未回收接口额度将阻止办结。'],note:'菜单依权限显示；未配置邮箱或DeepSeek时不会自动连接外部服务。',more:['hr'] },
   { id: 'start', more: ['intern', 'member'], title: '第一次使用：从哪里开始', who: '所有成员', entry: ['/', '我的事项'],
     steps: ['用本人的飞书账号登录中台。若提示账号尚未启用，请联系人事确认档案；GitHub 身份不会自动变成中台权限。',
       '在「我的事项」查看与本人有关的待办，点击事项进入对应办理页。',

@@ -55,7 +55,8 @@ export function Tasks({ me, only }: { me: Me; only?: string }) {
 
   const card = (t: Task) => {
     const steps = stepsOf(t.id), [dueText, dueTone] = taskDue(t, now), live = t.status === 'open';
-    const canDo = live && (t.mine || t.can_manage);
+    const linkedHr = t.title.startsWith('人事 · ') || t.title.startsWith('课题双选 · ');
+    const canDo = live && !linkedHr && (t.mine || t.can_manage);
     return (
       <section className="card task" key={t.id}>
         <h3>{only ? '步骤与办理' : <a href={`#/tasks/${t.id}`}>{t.title}</a>}
@@ -67,7 +68,7 @@ export function Tasks({ me, only }: { me: Me; only?: string }) {
           {t.due_date && <> · 期限 {day(t.due_date)}</>}
           {t.card_id && <> · <a href={`#/card/${t.card_id}`}>{t.card_name}</a></>}
         </p>
-        {t.detail && <p className="task-detail">{t.detail}</p>}
+        {t.detail && <p className="task-detail">{t.detail.split(/(#[/](?:hr[/][a-z]+[?](?:case|mail)|selection[?]case)=[a-f0-9-]+(?:&tab=mail)?)/).map((part,i)=>part.startsWith('#/hr/')||part.startsWith('#/selection?')?<a className="hr-task-button" key={i} href={part}>办理此事项 →</a>:part)}</p>}
         {steps.length > 0 && (
           <ul className="tsteps">{steps.map((s) => (
             <li key={s.id} className={s.done ? 'done' : ''}>
@@ -85,10 +86,10 @@ export function Tasks({ me, only }: { me: Me; only?: string }) {
               fields: [{ name: 'note', label: '办结说明（选填）', required: false }], run: (v) => rpc('finish_task', { id: t.id, note: v.note || null }) })}>办结</button>}
           {canDo && <button className="sm ghost" onClick={() => setAct({ title: `新增步骤：${t.title}`, submitLabel: '新增', hint: `追加在现有步骤之后。${STEPS_HINT}`,
             fields: [{ name: 'steps', label: '新增步骤', type: 'area' }], run: (v) => rpc('add_task_steps', { id: t.id, steps: v.steps }) })}>新增步骤</button>}
-          {live && t.can_manage && <button className="sm ghost" onClick={() => setAct(editAct(t))}>修改</button>}
-          {live && t.can_manage && <button className="sm ghost danger" onClick={() => setAct({ title: `撤销：${t.title}`, submitLabel: '撤销', danger: true, hint: '撤销后办理人无需继续办理，记录保留。',
+          {live && !linkedHr && t.can_manage && <button className="sm ghost" onClick={() => setAct(editAct(t))}>修改</button>}
+          {live && !linkedHr && t.can_manage && <button className="sm ghost danger" onClick={() => setAct({ title: `撤销：${t.title}`, submitLabel: '撤销', danger: true, hint: '撤销后办理人无需继续办理，记录保留。',
             fields: [{ name: 'note', label: '撤销原因' }], run: (v) => rpc('cancel_task', { id: t.id, note: v.note }) })}>撤销</button>}
-          {!live && t.can_manage && <button className="sm ghost" onClick={() => setAct({ title: `退回重办：${t.title}`, submitLabel: '退回重办', hint: '任务重新开启，已勾选的步骤不变，办理人将收到通知。',
+          {!live && !linkedHr && t.can_manage && <button className="sm ghost" onClick={() => setAct({ title: `退回重办：${t.title}`, submitLabel: '退回重办', hint: '任务重新开启，已勾选的步骤不变，办理人将收到通知。',
             fields: [{ name: 'note', label: '需重新办理的事项' }], run: (v) => rpc('reopen_task', { id: t.id, note: v.note }) })}>退回重办</button>}
         </div>
       </section>

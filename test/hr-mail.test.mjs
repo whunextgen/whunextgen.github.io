@@ -1,0 +1,25 @@
+import{syncConnectedMail}from'../scripts/hr-mail-connected.mjs';
+import {PGlite}from'@electric-sql/pglite';import{readFileSync,readdirSync,mkdtempSync,writeFileSync,rmSync}from'node:fs';import{tmpdir}from'node:os';import{join}from'node:path';import{execFileSync}from'node:child_process';import assert from'node:assert/strict';
+const db=new PGlite();for(const f of readdirSync('supabase/migrations').sort())await db.exec(readFileSync('supabase/migrations/'+f,'utf8'));
+await db.exec("insert into rbac_role_perm(role_id,perm) select id,'hr.manage' from rbac_role where code='finance'");
+const q=async(s,p=[])=>(await db.query(s,p)).rows;const users={};for(const[k,role,kind]of[['hr','finance','ra'],['t','member','teacher'],['a','member','phd'],['b','member','phd'],['s','member','ra']]){users[k]=(await q('insert into app_user(name,role) values($1,$2) returning id',['虚构'+k,role]))[0].id;await q('insert into person(name,user_id,kind)values($1,$2,$3)',['虚构'+k,users[k],kind]);}
+const as=async k=>q("select set_config('app.uid',$1,false)",[users[k]]);await as('s');await assert.rejects(q("select hr_import_mail('fictional-key','a@example.invalid','测试','正文')"),/权限/);assert.equal((await q('select * from api.hr_mail')).length,0);
+await as('hr');const id=(await q("select hr_import_mail('fictional-key','a@example.invalid','测试','正文') id"))[0].id;assert(id);assert.equal((await q("select hr_import_mail('fictional-key','a@example.invalid','测试','正文') id"))[0].id,null);assert.equal((await q("select * from task where title like '%新邮件%' and status='open'")).length,1);
+const payload={candidate_name:'虚构邮件申请',email:'a@example.invalid',kind:'ra',direction:'虚构方向',judge1_id:users.a,judge2_id:users.b,second_manager_id:users.s,approver_id:users.t};const app=(await q('select hr_register_mail($1,$2::jsonb) id',[id,JSON.stringify(payload)]))[0].id;assert(app);await assert.rejects(q('select hr_register_mail($1,$2::jsonb)',[id,JSON.stringify(payload)]),/已登记/);assert.equal((await q("select * from task where title like '%新邮件%' and status='open'")).length,0);
+await as('s');assert.equal((await q('select * from api.hr_timeline where application_id=$1',[app])).length,1);await as('a');assert.equal((await q('select * from api.hr_timeline where application_id=$1',[app])).length,1);
+const folder=mkdtempSync(join(tmpdir(),'hr-mail-'));try{writeFileSync(join(folder,'test.eml'),'From: =?UTF-8?B?5rWL6K+V?= <test@example.invalid>\r\nSubject: =?UTF-8?B?5rWL6K+V?=\r\nMessage-ID: <fiction@example.invalid>\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n虚构正文');const parsed=JSON.parse(execFileSync('python3',['scripts/hr-mail-parse.py',folder],{encoding:'utf8'}));assert.equal(parsed[0].subject,'测试');assert.match(parsed[0].body,/虚构正文/);}finally{rmSync(folder,{recursive:true});}
+await as('hr');const template=(await q("insert into hr_template(name,kind,body) values('虚构模板','ra','{{姓名}}，欢迎面试') returning id"))[0].id;
+const mail=(await q('select hr_queue_invitation($1,$2,$3) id',[app,template,'虚构补充说明']))[0].id;
+await assert.rejects(q('select hr_queue_invitation($1,$2,$3)',[app,template,'重复']));
+await as('s');await assert.rejects(q('select hr_queue_invitation($1,$2,$3)',[app,template,'越权']),/权限/);await as('hr');
+const local={accounts:[{key:'hr',id:users.hr}],run:async(uid,fn)=>{await q("select set_config('app.uid',$1,false)",[uid]);return fn(db);}};let sent=0;
+await syncConnectedMail(local,{receive:async()=>[],send:async()=>{sent++;throw Error('mock failure');}},{inbound:false,outbound:true});assert.equal((await q('select state from hr_invitation where id=$1',[mail]))[0].state,'failed');
+await syncConnectedMail(local,{send:async()=>{sent++;}},{inbound:false,outbound:true});assert.equal(sent,1);await assert.rejects(q('select hr_queue_invitation($1,$2,$3)',[app,template,'失败待核对期间重复']),/核对/);
+await q("select hr_cancel_invitation($1,'核对后取消')",[mail]);
+const success=(await q('select hr_queue_invitation($1,$2,$3) id',[app,template,'虚构补充说明']))[0].id;
+await syncConnectedMail(local,{send:async m=>{assert.match(m.body,/虚构邮件申请，欢迎面试/);assert.equal(m.recipient,'a@example.invalid');sent++;}},{inbound:false,outbound:true});
+assert.equal((await q('select state from hr_invitation where id=$1',[success]))[0].state,'sent');assert.equal((await q('select state from hr_application where id=$1',[app]))[0].state,'collecting');assert.equal((await q("select * from hr_work_item where object_id=$1 and text='发送并核对邀约邮件' and state='open'",[app])).length,0);
+const stale=(await q('select hr_queue_invitation($1,$2,$3) id',[app,template,'过期邀约']))[0].id;await q("update hr_application set state='judge1' where id=$1",[app]);
+await syncConnectedMail(local,{send:async()=>{throw Error('must not send stale invitation');}},{inbound:false,outbound:true});assert.equal((await q('select state from hr_invitation where id=$1',[stale]))[0].state,'cancelled');
+console.log('PASS invitation queue, template snapshot, mock SMTP success/failure, no automatic retry, task synchronization');
+console.log('PASS mail intake permissions, idempotent scan, unified task completion, candidate registration, MIME parsing, timeline visibility');await db.close();

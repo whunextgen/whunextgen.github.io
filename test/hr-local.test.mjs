@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import { mkdtemp,rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { startLocal } from '../scripts/hr-local.mjs';
+const dir=await mkdtemp(join(tmpdir(),'hr-local-test-'));
+let app;
+try {
+ app=await startLocal({port:0,dataDir:dir});const origin=`http://127.0.0.1:${app.port}`;
+ const get=async(path,opts={})=>fetch(origin+path,opts);
+ assert.equal((await get('/api/v/me')).status,401);
+ assert.equal((await get('/__local/switch',{method:'POST',headers:{origin:'https://outside.invalid','content-type':'application/json'},body:'{"key":"hr"}'})).status,403);
+ let res=await get('/__local/switch',{method:'POST',headers:{origin,'content-type':'application/json'},body:'{"key":"hr"}'});assert.equal(res.status,200);
+ const cookie=res.headers.get('set-cookie').split(';')[0];
+ const headers={cookie,origin,'content-type':'application/json'};
+ res=await get('/api/v/me',{headers});assert.equal(res.status,200);assert.equal((await res.json())[0].role,'finance');
+ res=await get('/api/v/hr_people',{headers});assert((await res.json()).length>=6);
+ res=await get('/api/rpc/hr_action',{method:'POST',headers,body:JSON.stringify({kind:'template',id:null,action:'save',payload:{name:'Persistence test',kind:'ra',body:'fictional'},revision:0})});assert.equal(res.status,200);
+ assert.equal((await get('/api/rpc/hr_action',{method:'POST',headers:{...headers,origin:'https://outside.invalid'},body:'{}'})).status,403);
+ assert.equal((await get('/api/rpc/no_such_action',{method:'POST',headers,body:'{}'})).status,404);
+ const candidate=(await(await get('/api/v/hr_application',{headers})).json())[0];
+ res=await get('/api/rpc/hr_create_collection',{method:'POST',headers,body:JSON.stringify({id:candidate.id})});const token=(await res.json()).result.token;
+ const form=await(await get('/public/hr/collection?token='+token)).json();assert.equal(form.directions.length,4);
+ const start=new Date(Date.now()+86400000);const submission={token,direction:'medical',slots:[{start:start.toISOString(),end:new Date(+start+3600000).toISOString()}],note:'虚构HTTP测试'};
+ res=await get('/public/hr/collection',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({...submission,direction:''})});assert.equal(res.status,400);
+ res=await get('/public/hr/collection',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify(submission)});assert.equal(res.status,200);
+ const after=(await(await get('/api/v/hr_application',{headers})).json())[0];assert.equal(after.direction,'医疗');assert.equal(after.state,'direction_pending');
+ await app.close();app=await startLocal({port:0,dataDir:dir});
+ const rows=await (await fetch(`http://127.0.0.1:${app.port}/api/v/hr_template`,{headers:{cookie}})).json();assert(rows.some(x=>x.name==='Persistence test'));
+ console.log('PASS local HTTP identity, CSRF, view/RPC catalog, database persistence');
+} finally {if(app) await app.close();await rm(dir,{recursive:true,force:true});}

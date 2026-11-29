@@ -1,0 +1,66 @@
+import assert from 'node:assert/strict';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {openLocal} from '../scripts/hr-local-db.mjs';
+import {startLocal} from '../scripts/hr-local.mjs';
+const dir=await mkdtemp(join(tmpdir(),'hr-end-to-end-'));let server,origin;
+process.env.HR_IMAP_ENABLED='off';process.env.HR_SMTP_ENABLED='off';delete process.env.HR_MAIL_DIR;
+const start=async()=>{server=await startLocal({port:0,dataDir:dir,simulateLogin:true});origin=`http://127.0.0.1:${server.port}`;};
+const req=async(path,data,who='hr')=>{const r=await fetch(origin+path,{method:data===undefined?'GET':'POST',headers:{origin,'content-type':'application/json',...(who?{cookie:'hr_local='+who}:{})},body:data===undefined?undefined:JSON.stringify(data)});const b=await r.json();assert.equal(r.status,200,path+' '+JSON.stringify(b));return b;};
+const rpc=async(fn,data,who='hr')=>(await req('/api/rpc/'+fn,data,who)).result;
+const editFixture=async(fn)=>{await server.close();server=null;const l=await openLocal(dir);try{return await fn(l);}finally{await l.close();await start();}};
+try{
+let l=await openLocal(dir);const ids=Object.fromEntries(l.accounts.map(a=>[a.key,a.id]));
+const fixture=await l.service(ids.hr,async tx=>{
+ await tx.query("select hr_set_direction('humanities',$1,$2)",[ids.judge1,ids.judge2]);
+
+});await l.close();await start();
+assert.equal((await fetch(origin+'/api/v/selection_offering',{headers:{cookie:'hr_local=hr'}})).status,404,'cancelled selection not exposed');
+const aid=await rpc('hr_action',{kind:'application',id:null,action:'create',payload:{candidate_name:'虚构端到端新人',email:'end-to-end@example.invalid',kind:'ra'},revision:0});
+const app=async()=>(await req('/api/v/hr_application')).find(a=>a.id===aid);
+const action=async(action,payload={},who='hr')=>rpc('hr_action',{kind:'application',id:aid,action,payload,revision:(await app()).revision},who);
+let link=await rpc('hr_create_collection',{id:aid});await req('/public/hr/collection?token='+link.token,undefined,null);
+const base=new Date(Date.now()+86400000);base.setUTCHours(2,0,0,0);const slots=[{start:base.toISOString(),end:new Date(+base+2*3600000).toISOString()}];
+await req('/public/hr/collection',{token:link.token,direction:'humanities',slots,note:'虚构线上面试，两个小时均可'},null);
+assert.equal((await app()).state,'judge1');
+const assigned=await app();const firstWho=Object.entries(ids).find(([,id])=>id===assigned.judge1_id)[0],secondWho=Object.entries(ids).find(([,id])=>id===assigned.judge2_id)[0];
+await action('first_slots',{slots},firstWho);assert.equal((await app()).state,'judge2');
+await action('second_slots',{slots},secondWho);assert.equal((await app()).state,'hr_confirm');
+await action('confirm',{start:slots[0].start,end:new Date(+base+1800000).toISOString()});assert.equal((await app()).state,'scheduled');
+// Advance interview clock in isolated fixture; run the same due job as the local timer.
+await editFixture(async l=>{await l.service(null,async tx=>{await tx.query("update hr_application set confirmed_start=now()-interval '31 minutes',confirmed_end=now()-interval '1 minute' where id=$1",[aid]);await tx.query('select hr_process_due()');});});
+for(const who of ['judge1','judge2'])await rpc('hr_action',{kind:'score',id:null,action:'submit',payload:{application_id:aid,overall:4,dimensions:{a:4,b:4,c:4,d:4},reason:'虚构测试的面后评价'},revision:0},who);
+assert.equal((await app()).state,'first_approval');
+const approval=(await req('/api/v/hr_approval',undefined,'teacher')).find(x=>x.object_id===aid&&x.state==='pending');
+assert.equal((await req('/api/v/hr_score',undefined,'teacher')).filter(x=>x.application_id===aid).length,2);
+await rpc('hr_action',{kind:'approval',id:approval.id,action:'decide',payload:{decision:'approved'},revision:approval.revision},'teacher');
+assert.equal((await app()).state,'second');
+let inbox=(await req('/api/v/hr_inbox',undefined,'teacher')).filter(x=>x.object_id===aid&&x.state==='open');assert(!inbox.some(x=>x.text==='二面结果'));
+await action('second_schedule',{start:new Date(Date.now()+86400000).toISOString(),end:new Date(Date.now()+86400000+1800000).toISOString(),note:'虚构线上会议'},'second');
+await action('second_finish',{},'second');await action('second_conclusion',{result:'pass'},'teacher');
+assert.equal((await app()).state,'onboarding');
+await assert.rejects(action('onboard'),/加入与考核/);
+const cid=await rpc('hr_handoff_candidate',{id:aid,revision:(await app()).revision});
+const admission=await rpc('offer_candidate',{id:cid,kind:'ri',intro:'虚构测试加入推荐'});
+await rpc('confirm_admission',{id:admission,accept:true});
+const admitted=(await req('/api/v/admission')).find(row=>row.id===admission);
+const oid=await action('onboard');assert.equal((await app()).state,'completed');
+assert.equal((await app()).person_id,admitted.person_id);
+const onboarding=async()=>(await req('/api/v/hr_onboarding')).find(x=>x.id===oid);
+const onAction=async(action,data={})=>rpc('hr_onboarding_action',{id:oid,action,data,revision:(await onboarding()).revision});
+await onAction('notified');
+const loginResponse=await fetch(origin+'/__local/feishu-test',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({name:'虚构端到端新人',email:'end-to-end@example.invalid'})});
+assert.equal(loginResponse.status,200);const login=await loginResponse.json();assert(login.location.includes('/hr/onboarding?case='));
+const newcomerKey=loginResponse.headers.get('set-cookie').match(/^hr_local=([^;]+)/)[1];
+const person=(await onboarding()).person_id;
+assert.equal((await req('/api/v/hr_onboarding',undefined,newcomerKey)).find(x=>x.id===oid).stage,'profile');
+const data={name:'虚构端到端新人',phone:'13800000000',email:'new-person@example.invalid',identity:'000000000000000000',student_no:'无',school:'虚构大学',campus:'外校',english_level:'未考',english_score:'无',age:'23',birthday:'2003-01-01',bank:'虚构银行',bank_branch:'虚构支行',bank_number:'0000000000000000',hobbies:'阅读',research_interests:'人文',allergies:'无'};
+await req('/api/hr/personal',{person,data},newcomerKey);assert.equal((await onboarding()).stage,'contract');
+let o=await onboarding();await rpc('hr_onboarding_confirm_materials',{id:oid,agreement:'signed',confidentiality:'signed',personnel:true,revision:o.revision});o=await onboarding();await req('/api/hr/contract',{id:oid,revision:o.revision,filename:'fictional-only.pdf',base64:Buffer.from('%PDF-1.4\nFictional end-to-end contract, no legal content').toString('base64'),start:'2026-11-24',end:'2027-11-24'});
+assert.equal((await onboarding()).stage,'completed');
+assert(!(await req('/api/v/hr_inbox',undefined,newcomerKey)).some(x=>x.object_id===oid&&x.state==='open'));
+await editFixture(async l=>{const p=(await l.db.query('select user_id from person where id=$1',[person])).rows[0];await l.db.query("insert into _hr_local_accounts values('newcomer',$1)",[p.user_id]);});
+const profile=(await req('/api/v/hr_directory',undefined,'newcomer')).find(p=>p.id===person);assert.equal(profile.research_interests,'人文');
+console.log('PASS HTTP end-to-end: public calendar/direction -> sequential doctors -> 30min interview -> reminders -> two scores -> teacher initial approval -> second scheduling/finish/result -> independent onboarding/accounts -> authenticated newcomer personal form -> PDF contract -> newcomer profile -> profile task completed, no dual selection');
+}catch(e){console.error(e.message);process.exitCode=1;}finally{if(server)await server.close();await rm(dir,{recursive:true,force:true});}

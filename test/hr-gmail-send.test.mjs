@@ -1,0 +1,9 @@
+import assert from 'node:assert/strict';import {sendGmailInvitation} from '../scripts/hr-gmail-api.mjs';import {beginGoogleConsent,GMAIL_SCOPE,GMAIL_SEND_SCOPE,finishGoogleConsent} from '../scripts/hr-gmail-oauth.mjs';
+const client={client_id:'fictional.apps.googleusercontent.com',client_secret:'fictional'},redirect='http://127.0.0.1:5183/oauth/google/callback';
+const read=beginGoogleConsent(client,redirect);assert.equal(new URL(read.url).searchParams.get('scope'),GMAIL_SCOPE);
+const send=beginGoogleConsent(client,redirect,{send:true});assert(new URL(send.url).searchParams.get('scope').includes(GMAIL_SEND_SCOPE));
+await assert.rejects(finishGoogleConsent(client,send.pending,{state:send.pending.state,code:'fictional'},'/tmp/unused-token',async()=>({ok:true,json:async()=>({refresh_token:'fictional',access_token:'fictional',scope:GMAIL_SCOPE})})),/发送权限/);
+const item={id:'fictional-id',recipient:'recipient@example.invalid',subject:'虚构邀约测试',body:'虚构正文\nhttp://127.0.0.1/#/hr-form/fictional',attachments:[{filename:'fictional.jpg',mime:'image/jpeg',base64:Buffer.from([255,216,255,217]).toString('base64')}]};
+let sent=0;const result=await sendGmailInvitation(item,{sender:'sender@example.invalid',tokenPath:'fictional',authorized:async()=>true,access:async()=> 'fictional',fetcher:async(url,o)=>{sent++;assert(url.endsWith('/messages/send'));const raw=Buffer.from(JSON.parse(o.body).raw,'base64url').toString();assert(raw.includes('recipient@example.invalid'));assert(raw.includes('image/jpeg'));assert(raw.includes('fictional.jpg'));return {ok:true,json:async()=>({id:'fictional-google-id'})};}});assert.equal(result.id,'fictional-google-id');assert.equal(sent,1);
+await assert.rejects(sendGmailInvitation(item,{authorized:async()=>false,fetcher:async()=>{throw Error('Must not call');}}),/发送权限/);
+console.log('PASS readonly default, explicit send consent, denied scope guard, MIME recipient/body/QR and one targeted API call');

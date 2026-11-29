@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import {SearchSelect} from './SearchSelect';
 import type { ReqStatus } from './api';
 
 export const num = (v: string | number | null | undefined) => Number(v ?? 0);
@@ -87,13 +88,14 @@ export function Loading({ error }: { error?: Error }) {
 }
 
 // 一个带若干输入项的确认框，用于批准以外需要补充信息的操作
-export interface Field { name: string; label: string; type?: 'text' | 'date' | 'number' | 'month' | 'check' | 'multi' | 'area'; value?: string; required?: boolean; options?: [string, string][] }
+export interface Field { name: string; label: string; type?: 'text' | 'date' | 'time' | 'number' | 'month' | 'check' | 'multi' | 'area'; value?: string; required?: boolean; options?: [string, string][] }
 export function ActionDialog({ title, hint, fields, submitLabel = '确认', danger, onSubmit, onClose }: {
   title: string; hint?: ReactNode; fields: Field[]; submitLabel?: string; danger?: boolean;
   onSubmit: (values: Record<string, string>) => Promise<unknown>; onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(fields.map((f) => [f.name, f.value ?? ''])));
+  const [filter,setFilter]=useState<Record<string,string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => { ref.current?.showModal(); }, []);
@@ -115,17 +117,14 @@ export function ActionDialog({ title, hint, fields, submitLabel = '确认', dang
         ) : f.type === 'multi' ? (
           <fieldset key={f.name} className="multi">
             <legend>{f.label}</legend>
-            {(f.options ?? []).map(([v, label]) => { const on = values[f.name].split(',').filter(Boolean); return (
+            <input aria-label={`搜索${f.label}`} placeholder="输入姓名或关键词搜索…" value={filter[f.name]||''} onChange={e=>setFilter({...filter,[f.name]:e.target.value})}/>{(f.options ?? []).filter(([,label])=>label.toLowerCase().includes((filter[f.name]||'').toLowerCase())).map(([v, label]) => { const on = values[f.name].split(',').filter(Boolean); return (
               <label key={v} className="field check"><input type="checkbox" checked={on.includes(v)}
                 onChange={(e) => setValues({ ...values, [f.name]: (e.target.checked ? [...on, v] : on.filter((x) => x !== v)).join(',') })} /><span>{label}</span></label>); })}
           </fieldset>
         ) : (
           <label key={f.name} className="field">
             <span>{f.label}</span>
-            {f.options ? (
-              <select required={f.required ?? true} value={values[f.name]} onChange={(e) => setValues({ ...values, [f.name]: e.target.value })}>
-                <option value="">请选择</option>{f.options.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
-              </select>
+            {f.options ? (f.options.some(([v])=>/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(v)) ? <SearchSelect label={f.label} required={f.required ?? true} value={values[f.name]} options={f.options} onChange={v=>setValues({...values,[f.name]:v})}/> : <select required={f.required??true} value={values[f.name]} onChange={e=>setValues({...values,[f.name]:e.target.value})}><option value="">请选择</option>{f.options.map(([v,n])=><option key={v} value={v}>{n}</option>)}</select>
             ) : f.type === 'area' ? (
               <textarea rows={8} required={f.required ?? true} value={values[f.name]} onChange={(e) => setValues({ ...values, [f.name]: e.target.value })} />
             ) : (

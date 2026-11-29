@@ -1,0 +1,12 @@
+import {PGlite} from '@electric-sql/pglite';import{readFileSync,readdirSync}from'node:fs';import assert from'node:assert/strict';
+const db=new PGlite();for(const f of readdirSync('supabase/migrations').sort())await db.exec(readFileSync('supabase/migrations/'+f,'utf8'));
+await db.exec("insert into rbac_role_perm(role_id,perm) select id,'hr.manage' from rbac_role where code='finance'");
+const q=async(s,p=[])=>(await db.query(s,p)).rows;const user=async(name,role,kind)=>{const u=(await q('insert into app_user(name,role) values($1,$2) returning id',[name,role]))[0].id;const p=(await q('insert into person(name,user_id,kind) values($1,$2,$3) returning id',[name,u,kind]))[0].id;return {u,p};};
+const hr=await user('虚构人事','finance','ra'),mem=await user('虚构成员','member','ra'),phd=await user('虚构博士','member','phd'),other=await user('虚构其他','member','master');
+const as=async x=>q("select set_config('app.uid',$1,false)",[x.u]);await as(hr);
+await q('select hr_save_profile($1,$2::jsonb)',[mem.p,JSON.stringify({birthday:'2000-01-02',hobbies:'阅读',research_interests:'机器人',bio:'虚构介绍'})]);
+await as(other);assert.equal((await q('select birthday from api.hr_profile where person_id=$1',[mem.p])).length,0);assert((await q('select * from api.hr_directory where id=$1',[mem.p]))[0].research_interests==='机器人');
+await as(mem);await assert.rejects(q('select hr_choose_group($1,null,$2)',[mem.p,'希望加入']),/暂未开放/);await q("select hr_save_unit(null,$1,'虚构研究单元','测试目标',null)",[mem.p]);assert.equal((await q('select * from api.hr_person_unit')).length,1);
+await as(other);await assert.rejects(q('select hr_save_profile($1,$2::jsonb)',[mem.p,JSON.stringify({bio:'越权'})]),/无权/);await assert.rejects(q('select hr_save_unit(null,$1,$2,$3,$4)',[mem.p,'越权单元','',null]),/无权/);assert.equal((await q('select * from api.hr_roster_source')).length,0);
+await as(mem);await q('select hr_save_profile($1,$2::jsonb)',[mem.p,JSON.stringify({birthday_month_day:'02-29',hobbies:'虚构'})]);assert.equal((await q('select birthday_month_day from api.hr_profile where person_id=$1',[mem.p]))[0].birthday_month_day,'02-29');await assert.rejects(q('select hr_save_profile($1,$2::jsonb)',[mem.p,JSON.stringify({birthday_month_day:'02-30'})]));
+console.log('PASS directory birthday privacy, paused dual selection, personal unit permissions');await db.close();
