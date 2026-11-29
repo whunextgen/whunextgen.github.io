@@ -6,7 +6,7 @@ import { ActionDialog, Badge, Empty, Loading, Scholar, Tile, can, day, money, nu
 import { KIND, STAGE_TEXT } from './Budget';
 import { CapReqTable, askAct, capAct, capped, type Act } from './Caps';
 import { RequestTable } from './Requests';
-import { UnitToken, qFY, qLabel, type UnitShare } from '../token';
+import { TopicHours, UnitCluster, UnitToken, qFY, qLabel, type UnitShare } from '../token';
 import { UnitIterate } from '../iterate';
 import { UnitArr } from '../arr';
 import { UnitReviews } from '../review';
@@ -235,6 +235,8 @@ export function ProjectPage({ me, id, start }: { me: Me; id: string; start: stri
         </section>
 
         {isUnit && r.active && !data.tags.some((t) => t.id === r.id && t.proposed) && <UnitToken me={me} unit={r} />}
+        {isUnit && r.active && !data.tags.some((t) => t.id === r.id && t.proposed) && <UnitCluster me={me} unit={r} />}
+        {!isUnit && r.kind === 'project' && <TopicHours topic={r} />}
         {isUnit && r.active && !data.tags.some((t) => t.id === r.id && t.proposed) && <UnitArr me={me} unit={r} />}
         {isUnit && <UnitReviews unit={r} me={me} />}
 
