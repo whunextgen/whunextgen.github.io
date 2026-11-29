@@ -21,6 +21,12 @@ ok(cfp.config.update_multi === true && /医疗主题研讨会 · 征稿；时间
 const sign = flat(sessionCard({ title: '联席会议 · 已开会，请签到', tone: 'todo', buttons: [{ text: '去签到', url: '#/live/00000000-0000-0000-0000-000000000001', primary: true },
   { text: '加入会议', url: 'https://vc.feishu.cn/j/123456789' }, { text: '坏的', url: 'javascript:alert(1)' }] }, {}, O, APP).body).filter((x) => x.tag === 'button');
 ok(sign.map((b) => b.text.content).join('|') === '去签到|加入会议' && sign[1].behaviors[0].default_url === 'https://vc.feishu.cn/j/123456789', '签到卡片按钮', JSON.stringify(sign.map((b) => b.behaviors[0].default_url)));
+// 不放空行（0254）：空白的分项、空的列表都不放；占位行用淡色
+const blank = flat(sessionCard({ title: '联席会议 · 通知', fields: [['时长', '60 分钟'], ['说明', '   '], ['主题', '']], list: { title: '议程', items: [] } }, {}, O).body);
+const bt = blank.filter((x) => x.tag === 'plain_text').map((x) => x.content);
+ok(!bt.includes('说明') && !bt.includes('主题') && !bt.includes('议程') && bt.includes('60 分钟'), '空白分项和空列表不放', JSON.stringify(bt));
+const muted = flat(sessionCard({ title: '联席会议 · 通知', list: { title: '议程', items: ['暂无已附议的议题'], muted: true } }, {}, O).body).find((x) => x.tag === 'div' && x.text?.content === '暂无已附议的议题');
+ok(muted?.text.text_color === 'zz-mute', '占位行淡色', JSON.stringify(muted));
 // 没有 card 的通知照旧
 const old = noticeCard({ text: '研讨会组织者：你已被指定为组织者', group: false }, O).card;
 ok(old.schema === '2.0' && flat(old.body).some((x) => x.tag === 'button'), '原来的通知卡片不变');

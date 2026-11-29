@@ -1197,7 +1197,7 @@ export function noticeCard(body: NoticeBody, origin: string, appId?: string, mar
 // 会议排期的通知卡片（0252）：征稿、讲座预告、联席会议通知、签到通知。payload.card = {title, tone, tag, fields, list, buttons}；
 // 没有 card 的通知照旧走 noticeCard。顶栏与正则其他卡片同一套颜色；来自业务的文字一律按纯文本放
 export type SessionCardSpec = { title: string; tone?: string | null; tag?: string | null; fields?: [string, string][] | null;
-  list?: { title: string; items: string[] } | null; buttons?: { text: string; url: string; primary?: boolean }[] | null };
+  list?: { title: string; items: string[]; muted?: boolean | null } | null; buttons?: { text: string; url: string; primary?: boolean }[] | null };
 export function sessionCard(spec: SessionCardSpec, body: NoticeBody, origin: string, appId?: string, marks?: { red?: string; white?: string }) {
   const kind: NoticeKind = spec.tone && spec.tone in KIND ? (spec.tone as NoticeKind) : 'post', k = KIND[kind];
   const plain = (content: string, text_color: string, text_size = 'normal') => ({ tag: 'div', text: { tag: 'plain_text', content, text_color, text_size } });
@@ -1213,14 +1213,16 @@ export function sessionCard(spec: SessionCardSpec, body: NoticeBody, origin: str
   ], { background_style: k.bar, horizontal_spacing: '10px' });
   const main: unknown[] = [];
   const kv = ([name, value]: [string, string]) => col([plain(String(name), 'zz-mute', 'notation'), plain(String(value), 'zz-ink')], { vertical_spacing: '2px' });
-  const fields = (spec.fields ?? []).filter((f) => Array.isArray(f) && f[1] != null && String(f[1]) !== '').map((f) => [String(f[0]), String(f[1])] as [string, string]);
+  // 没有内容的分项（空、只有空白）不放
+  const fields = (spec.fields ?? []).filter((f) => Array.isArray(f) && f[1] != null && String(f[1]).trim() !== '').map((f) => [String(f[0]), String(f[1]).trim()] as [string, string]);
   // 分项两个一行；长的独占一行
   for (let i = 0; i < fields.length;) {
     const a = fields[i], b = fields[i + 1];
     if (b && a[1].length <= 16 && b[1].length <= 16) { main.push(row([kv(a), kv(b)])); i += 2; } else { main.push(row([kv(a)])); i += 1; }
   }
-  if (spec.list && spec.list.items?.length) main.push(col([plain(spec.list.title, 'zz-mute', 'notation'), plain(spec.list.items.map(String).join('\n'), 'zz-ink')], { vertical_spacing: '2px' }));
-  else if (spec.list) main.push(col([plain(spec.list.title, 'zz-mute', 'notation'), plain('暂无', 'zz-mute')], { vertical_spacing: '2px' }));
+  // 列表（议程、已接收的报告）：空的不放；数据库给出的占位行（如「暂无已附议的议题」）用淡色
+  const items = (spec.list?.items ?? []).map(String).filter((x) => x.trim() !== '');
+  if (spec.list && items.length) main.push(col([plain(spec.list.title, 'zz-mute', 'notation'), plain(items.join('\n'), spec.list.muted ? 'zz-mute' : 'zz-ink')], { vertical_spacing: '2px' }));
   // 按钮：站内页面在飞书里直达；会议链接原样打开。两个一行
   const btns = (spec.buttons ?? []).filter((b) => b && typeof b.url === 'string' && (/^#\/[\w\-/]*$/.test(b.url) || /^https:\/\/\S+$/.test(b.url))).slice(0, 4)
     .map((b) => ({ tag: 'button', text: { tag: 'plain_text', content: String(b.text).slice(0, 12) }, type: b.primary ? 'primary' : 'default', size: 'medium', width: 'fill',

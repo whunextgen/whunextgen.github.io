@@ -65,7 +65,15 @@ rows = await fresh();
 assert.deepEqual(texts(rows, /^研讨会征稿：/).map((r) => r.target), ['group']); n++;
 const card2 = texts(rows, /^研讨会征稿：/)[0].payload.card;
 assert.equal(card2.title, '医疗主题研讨会 · 征稿'); n++;
-assert.deepEqual(card2.buttons.map((x) => [x.text, x.url]), [['提交快照', '#/iterate']]); n++;   // 征稿只有「提交快照」一个按钮
+assert.deepEqual(card2.buttons.map((x) => [x.text, x.url]), [['提交快照', '#/iterate']]); n++;
+// 卡片不放空行（0254）：没填主题、说明的不放；还没有接收的报告，研讨会卡片不放这一块
+assert.deepEqual(card2.fields.map((x) => x[0]), ['时间（北京时间）', '时长', '报告截止（北京时间）', '投稿办法']); n++;
+assert.equal(card2.list, undefined); n++;
+// 整理规则：空白的分项去掉；联席会议的空议程写一行淡色的「暂无已附议的议题」
+const clean = async (c) => (await q('select session_card_clean($1::text::jsonb) c', [JSON.stringify(c)]))[0].c;
+assert.deepEqual(await clean({ title: '联席会议 · 通知', fields: [['时长', '60 分钟'], ['说明', '  '], ['主题', null]], list: { title: '议程', items: [] } }),
+  { title: '联席会议 · 通知', fields: [['时长', '60 分钟']], list: { title: '议程', items: ['暂无已附议的议题'], muted: true } }); n++;
+assert.deepEqual(await clean({ title: '医疗主题研讨会 · 已开会，请签到', fields: [], list: { title: '今日议程', items: [] } }), { title: '医疗主题研讨会 · 已开会，请签到', fields: [] }); n++;   // 征稿只有「提交快照」一个按钮
 // 72 小时内取消：通知同样的群；只有排期的岗位能取消
 const S3 = await sched(D, 'hum', '2026-12-02', '19:00', 60, '2026-12-01', '18:00');
 await fresh();
@@ -241,6 +249,7 @@ at('2026-12-05T10:05:00+08:00'); await tick(); await tick();
 rows = await fresh();
 assert.deepEqual(texts(rows, /^讲座预告：周日讲座 12月6日（周日）23:00（北京时间）/).map((r) => r.target), ['group']); n++;
 assert.deepEqual(texts(rows, /^讲座预告：/)[0].payload.card.buttons.map((x) => x.text), []); n++;
+assert.deepEqual(texts(rows, /^讲座预告：/)[0].payload.card.fields.map((x) => x[0]), ['时间（北京时间）', '时长']); n++;   // 没有题目的不放「题目」
 at('2026-12-06T23:00:00+08:00'); await tick(); await live();
 const lev = await q("select recorded_by from attend_event where kind='lecture'");
 assert.equal(lev.length, 1); assert.equal(lev[0].recorded_by, H); n++;
