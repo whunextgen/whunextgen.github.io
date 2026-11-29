@@ -2,6 +2,7 @@
 // 所有校验都在数据库函数里；这里只负责认出是谁，并把身份带进事务。
 import postgres from 'postgres';
 import { MARK_PNG, MARK_WHITE_PNG } from './mark.ts';
+import {hrPrivate} from './hr-private.ts';
 
 export interface Env {
   ZOOM_ACCOUNT_ID?: string; ZOOM_CLIENT_ID?: string; ZOOM_CLIENT_SECRET?: string;   // Zoom 服务端应用：读参会报告和云录制
@@ -21,13 +22,14 @@ export interface Env {
   FEISHU_TENANT_KEY?: string;                 // 设了就只允许本租户
   SESSION_SECRET: string;
   APP_ORIGIN?: string;                        // 前端地址；不设时前端与接口同源（页面由本 Worker 的静态资源提供）
+  HR_PRIVATE_KEY?: string;                   // 独立32字节base64密钥，私密资料/PDF；不得随代码提交
   VAULT_KEY?: string;                         // 加密密钥与账号用的口令；丢了，库里存的密钥就解不开
   FEISHU_NOTIFY?: string;                     // 设为 on 才真正发飞书通知；不设时消息只在数据库里排队，过 24 小时作废
   ASSIST_CHAT_ID?: string;                    // 协助群。队列里对象为 assist 的通知（GitHub 事件）发到这个群
   GITHUB_WEBHOOK_SECRET?: string;             // GitHub webhook 的签名密钥；不设时不收 GitHub 事件
 }
 
-export const VIEWS = new Set(['name_option', 'name_poll', 'palette_option', 'me', 'users', 'card_pick', 'fund_project', 'card_school_subject', 'card_subject_map', 'card_income', 'subject', 'expense_type', 'card', 'cell', 'node', 'cap', 'rule', 'ruling',
+export const VIEWS = new Set(['hr_invitation_default','hr_interview_calendar','hr_mail_runner_state','hr_mail_job','hr_pending_work','hr_talent','hr_mail_pending','hr_mail_attachment','hr_navigation','hr_pending_account','hr_interview_load','hr_onboarding','hr_personal_status','hr_recruit_settings','hr_interviewer_direction','hr_direction','hr_directory','hr_profile','hr_group','hr_group_choice','hr_person_unit','hr_timeline', 'hr_roster_source', 'hr_mail','hr_invitation','hr_application', 'hr_score', 'hr_approval', 'hr_people', 'hr_record', 'hr_exit', 'hr_handover', 'hr_inbox', 'hr_event', 'hr_reminder', 'hr_option', 'hr_template', 'name_option', 'name_poll', 'palette_option', 'me', 'users', 'card_pick', 'fund_project', 'card_school_subject', 'card_subject_map', 'card_income', 'subject', 'expense_type', 'card', 'cell', 'node', 'cap', 'rule', 'ruling',
   'request', 'request_event', 'procurement_event', 'budget_change', 'fund_event', 'person', 'pay_type', 'staff',
   'payroll_sheet', 'settlement', 'emergency', 'year_actual', 'settle_check',
   'template', 'template_cap', 'user_admin', 'outbox', 'project_tag', 'resource', 'allocation',
@@ -52,6 +54,50 @@ export const RPC: Record<string, [string, string][]> = {
   submission_delete: [['id', 'uuid']],
   review_save: [['id', 'uuid'], ['submission_id', 'uuid'], ['reviewer', 'text'], ['overall', 'numeric'], ['soundness', 'numeric'], ['excitement', 'numeric'], ['confidence', 'numeric'], ['strengths', 'text'], ['weaknesses', 'text'], ['comments', 'text']],
   review_delete: [['id', 'uuid']],
+  hr_start_person_onboarding: [['person','uuid']],
+  hr_execute_person_exit: [['id','uuid'],['revision','int']],
+  hr_queue_mail_job: [['kind','text']],
+  hr_retry_mail_extraction: [['id','uuid']],
+  hr_onboarding_action: [['id','uuid'],['action','text'],['data','jsonb'],['revision','int']],
+  hr_set_recruit_settings: [['teacher','uuid'],['coordinator','uuid']],
+  hr_set_interviewer: [['user','uuid'],['direction','text'],['enabled','boolean']],
+  hr_set_direction: [['code','text'],['judge1','uuid'],['judge2','uuid']],
+  hr_dispatch_direction: [['id','uuid']],
+  hr_queue_invitation: [['application','uuid'],['template','uuid'],['note','text']],
+  hr_cancel_invitation: [['id','uuid'],['note','text']],
+  hr_urge_work: [['id','uuid']],
+  hr_roster_preview: [['source','text'],['rows','jsonb']],
+  hr_roster_apply: [['source','text'],['rows','jsonb'],['revision','text']],
+  hr_take_invitation: [],
+  hr_set_invitation_default: [['kind','text'],['template','uuid']],
+  hr_send_default_invitations: [['candidates','jsonb'],['base_url','text'],['manual','boolean']],
+  hr_queue_screened_invitations: [['candidates','jsonb'],['template','uuid'],['template_revision','int'],['base_url','text']],
+  hr_open_candidate_intake: [['candidate','uuid']],
+  hr_handoff_candidate: [['id','uuid'],['revision','int'],['resume_link','text']],
+  hr_close_interview: [['id','uuid'],['revision','int'],['note','text']],
+  hr_resend_invitation: [['id','uuid'],['confirmed','boolean']],
+  hr_finish_invitation: [['id','uuid'],['ok','boolean'],['note','text']],
+  hr_mail_checkpoint: [['mailbox','text']],
+  hr_ingest_mail_batch: [['data','jsonb']],
+  hr_reconcile_invitation: [['id','uuid'],['delivered','boolean']],
+  hr_set_custodian: [['user','uuid']],
+  hr_mail_note: [['id','uuid'],['note','text']],
+  hr_onboarding_confirm_materials: [['id','uuid'],['agreement','text'],['confidentiality','text'],['personnel','boolean'],['revision','int']],
+  hr_generate_screening_lists: [],
+  hr_complete_screening_list: [['candidates','jsonb'],['list','text']],
+  hr_complete_talent: [['id','uuid'],['completed','boolean'],['revision','int']],
+  hr_talent_action: [['action','text'],['id','uuid'],['data','jsonb'],['revision','int']],
+  hr_store_attachment: [['data','jsonb']],
+  hr_read_attachment: [['id','uuid']],
+  hr_save_invitation_template: [['id','uuid'],['data','jsonb'],['revision','int']],
+  hr_talent_collection: [['id','uuid']],
+  hr_import_mail: [['key','text'],['sender','text'],['subject','text'],['body','text']],
+  hr_register_mail: [['id','uuid'],['payload','jsonb']],
+  hr_save_profile: [['person','uuid'],['data','jsonb']],
+  hr_save_unit: [['id','uuid'],['person','uuid'],['name','text'],['goal','text'],['group','uuid']],
+  hr_create_collection: [['id', 'uuid']],
+  hr_revoke_collection: [['id', 'uuid']],
+  hr_action: [['kind', 'text'], ['id', 'uuid'], ['action', 'text'], ['payload', 'jsonb'], ['revision', 'int']],
   submit_request: [['card_id', 'uuid'], ['subject_id', 'uuid'], ['expense_type_id', 'uuid'], ['title', 'text'], ['amount', 'numeric'], ['eta_date', 'date'], ['emergency', 'boolean'], ['path', 'text']],
   approve_request: [['id', 'uuid']],
   reject_request: [['id', 'uuid'], ['note', 'text']],
@@ -1022,7 +1068,8 @@ async function callRpc(run: Run, uid: string, fn: string, body: Record<string, u
   });
   // 所有参数一律先按文本收、再转成目标类型。直接写 ::jsonb 或 ::boolean 时，驱动会按目标类型把已是文本的值再编码一次：
   // JSON 字符串被再编码成一个字符串；文本 'true' 被布尔编码器当成“不是 true”而写成 false
-  const call = `select public.${fn}(${spec.map(([, type], i) => `$${i + 1}::text::${type}`).join(', ')}) as result`;
+  const expression = `public.${fn}(${spec.map(([, type], i) => `$${i + 1}::text::${type}`).join(', ')})`;
+  const call = `select ${fn==='hr_take_invitation'?`to_jsonb(${expression})`:expression} as result`;
   const [row] = await run(uid, call, args);
   return row?.result ?? null;
 }
@@ -1056,11 +1103,24 @@ const MCP_HINT = 'CLAIN 中台的后台接口。先用 whoami 确认身份；lis
 const rpcErr = (id: unknown, code: number, message: string) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
 const bizError = (e: any) => (e?.code === '42501' || e?.code === 'P0001' ? String(e.message) : typeof e?.code === 'string' && /^(22|23)/.test(e.code) ? '数据不合法' : null);
 
-async function mcpTool(run: Run, who: { token_id: string; user_id: string; can_write: boolean }, name: string, a: Record<string, any>) {
+async function mcpTool(run: Run, who: { token_id: string; user_id: string; can_write: boolean; scope?: string }, name: string, a: Record<string, any>) {
+  if(who.scope==='talent_ingest')throw new Error('人才抽取已改为后台DeepSeek API，请停用旧令牌');
+  if(name==='call_action'&&a.action==='hr_talent_action'&&['extract','ignore_mail'].includes(a.args?.action))throw new Error('人才抽取由后台API任务执行');
   const uid = who.user_id, kw = typeof a.keyword === 'string' ? a.keyword.toLowerCase() : '';
-  if (name === 'whoami') { const [me] = await readView(run, uid, 'me', []); return { ...me, token_can_write: who.can_write }; }
+  const allowedViews=['mail_sync','mail_delivery'].includes(who.scope||'')?['me']:who.scope==='talent_ingest'?['me','hr_mail_pending','hr_mail','hr_mail_attachment','hr_talent']:null;
+  const allowedActions=who.scope==='mail_delivery'?['hr_take_invitation','hr_finish_invitation','hr_read_attachment']:who.scope==='mail_sync'?['hr_mail_checkpoint','hr_ingest_mail_batch']:who.scope==='talent_ingest'?['hr_talent_action','hr_read_attachment','hr_mail_note']:null;
+  if(['mail_sync','mail_delivery'].includes(who.scope||'')){
+    if(name==='read_view'&&!allowedViews!.includes(a.view)||name==='call_action'&&!allowedActions!.includes(a.action))throw Error('邮件同步令牌不可执行此操作');
+  }
+  if(who.scope==='talent_ingest'){
+    const views=['me','hr_mail_pending','hr_mail','hr_mail_attachment','hr_talent'];
+    const actions=['hr_talent_action','hr_read_attachment','hr_mail_note'];
+    if(name==='read_view'&&!views.includes(a.view))throw Error('邮件抽取令牌不可读取此视图');
+    if(name==='call_action'&&(!actions.includes(a.action)||a.action==='hr_talent_action'&&!['extract','ignore_mail'].includes(a.args?.action)))throw Error('邮件抽取令牌不可执行此操作');
+  }
+  if (name === 'whoami') { const [me] = await readView(run, uid, 'me', []); return { ...me, token_can_write: who.can_write,token_scope:who.scope||'full' }; }
   if (name === 'list_views') {
-    const names = [...VIEWS].filter((v) => !kw || v.includes(kw)).sort();
+    const names = [...VIEWS].filter((v) => (!kw || v.includes(kw))&&(!allowedViews||allowedViews.includes(v))).sort();
     const cols = await run(uid, `select table_name as v, column_name as c, data_type as t from information_schema.columns where table_schema = 'api' order by table_name, ordinal_position`, []);
     return names.map((v) => ({ view: v, columns: (cols as any[]).filter((x) => x.v === v).map((x) => `${x.c}:${x.t}`) }));
   }
@@ -1070,7 +1130,7 @@ async function mcpTool(run: Run, who: { token_id: string; user_id: string; can_w
     const rows = await readView(run, uid, a.view, filters, typeof a.limit === 'number' ? a.limit : 200);
     return { rows, count: rows.length };
   }
-  if (name === 'list_actions') return Object.entries(RPC).filter(([k]) => !kw || k.includes(kw)).sort(([x], [y]) => x.localeCompare(y)).map(([k, spec]) => ({ action: k, params: spec.map(([n, t]) => `${n}:${t}`) }));
+  if (name === 'list_actions') return Object.entries(RPC).filter(([k]) => (!kw || k.includes(kw))&&(!allowedActions||allowedActions.includes(k))).sort(([x], [y]) => x.localeCompare(y)).map(([k, spec]) => ({ action: k, params: spec.map(([n, t]) => `${n}:${t}`) }));
   if (name === 'call_action') {
     if (typeof a.action !== 'string' || !RPC[a.action]) throw new Error('没有这个操作，请先用 list_actions 查看');
     if (!who.can_write) throw new Error('这个令牌是只读的，不能调用操作。需要办理业务请在中台另建一个可写的令牌');
@@ -1087,7 +1147,7 @@ export async function mcp(req: Request, run: Run): Promise<Response> {
   const deny = () => json(rpcErr(null, -32001, '令牌无效、已停用或已过期'), 401, { 'www-authenticate': 'Bearer' });
   if (!TOKEN_RE.test(bearer)) return deny();
   const hash = await sha256hex(bearer);
-  const [who] = await run(null, `select token_id, user_id, can_write from public.api_token_login($1::text)`, [hash]);
+  const [who] = await run(null, `select l.token_id, l.user_id, l.can_write, public.hr_token_scope(l.token_id) scope from public.api_token_login($1::text) l`, [hash]);
   if (!who) return deny();
   const msg = (await req.json().catch(() => null)) as any;
   if (!msg || Array.isArray(msg) || msg.jsonrpc !== '2.0' || typeof msg.method !== 'string') return json(rpcErr(msg?.id, -32600, '请求格式有误'), 400);
@@ -1108,6 +1168,29 @@ export async function mcp(req: Request, run: Run): Promise<Response> {
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
+    if (url.pathname === '/public/hr/collection') {
+      try {
+        if (req.method === 'GET') {
+          const token = url.searchParams.get('token') ?? '';
+          if (!/^[a-f0-9]{64}$/.test(token)) return json({error:'链接失效'},400);
+          const [row] = await withUser(env,null,sql=>sql`select hr_public_form(${token}) as result`);
+          return json(row.result,200,{'cache-control':'no-store','referrer-policy':'no-referrer'});
+        }
+        if (req.method === 'POST') {
+          if (req.headers.get('origin') !== (env.APP_ORIGIN || url.origin)) return json({error:'来源不允许'},403);
+          const raw = await req.text(); if (raw.length>100000) return json({error:'请求过大'},413);
+          const body = JSON.parse(raw);
+          if (!/^[a-f0-9]{64}$/.test(body.token ?? '')) return json({error:'链接失效'},400);
+          await withUser(env,null,sql=>sql`select hr_public_submit(${body.token},${JSON.stringify(body.slots)}::jsonb,${String(body.note??'')},${String(body.direction??'')})`);
+          return json({ok:true},200,{'cache-control':'no-store'});
+        }
+        return json({error:'不支持此方法'},405);
+      } catch { return json({error:'链接失效、已提交，或所选时段不符合要求，请联系人事核对'},400); }
+    }
+    if (url.pathname === '/public/hr/personal') {
+      if (req.method==='POST' && req.headers.get('origin')!==(env.APP_ORIGIN||url.origin)) return json({error:'来源不允许'},403);
+      return hrPrivate(req,null,pgRun(env),env.HR_PRIVATE_KEY);
+    }
     if (url.pathname === '/mcp') return mcp(req, pgRun(env)).catch((e) => { console.error(e); return json(rpcErr(null, -32603, '服务器错误'), 500); });
     const appOrigin = env.APP_ORIGIN || url.origin;
     const cors = {
@@ -1220,6 +1303,16 @@ export default {
       const uid = await verify(env.SESSION_SECRET, 'uid', jar.fp_session);
       if (!uid) return json({ error: '未登录' }, 401, cors);
 
+      if(url.pathname==='/api/hr/mail-jobs'&&req.method==='GET') {
+        const rows=await withUser(env,uid,sql=>sql`select has_perm('hr.manage') ok`);if(!rows[0]?.ok)return json({error:'仅人事经办可查看'},403,cors);
+        const state=await readView(pgRun(env),uid,'hr_mail_runner_state',[]),jobs=await readView(pgRun(env),uid,'hr_mail_job',[]);
+        const runner=state[0],live=runner&&Date.now()-new Date(runner.seen_at).getTime()<300000;
+        return json({configured:{sync:!!(live&&runner.sync_enabled),extract:!!(live&&runner.extract_enabled)},schedule:'每天北京时间 09:00',jobs},200,cors);
+      }
+      if(url.pathname.startsWith('/api/hr/')) {
+        if(req.method==='POST' && req.headers.get('origin')!==appOrigin)return json({error:'来源不允许'},403);
+        return hrPrivate(req,uid,pgRun(env),env.HR_PRIVATE_KEY);
+      }
       const view = url.pathname.match(/^\/api\/v\/([a-z_]+)$/)?.[1];
       if (view && req.method === 'GET') {
         if (!VIEWS.has(view)) return json({ error: 'not found' }, 404, cors);
@@ -1291,8 +1384,13 @@ export default {
       if (url.pathname === '/api/token/create' && req.method === 'POST') {
         if (req.headers.get('origin') !== appOrigin) return json({ error: '来源不允许' }, 403, cors);
         const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+        if(body.scope!==undefined&&!['full','mail_sync','mail_delivery'].includes(String(body.scope)))return json({error:'未知令牌范围'},400,cors);
+        if(body.scope&&body.scope!=='full'&&body.write!==true&&body.write!=='true')return json({error:'邮件专用令牌需要选择可写；服务器仍只允许所选范围的操作'},400,cors);
         const token = newToken();
-        await withUser(env, uid, async (sql) => sql`select public.create_api_token(${String(body.name ?? '')}::text, ${await sha256hex(token)}::text, ${token.slice(-4)}::text, ${String(body.write === true || body.write === 'true')}::text::boolean, ${String(Math.round(Number(body.days)) || 0)}::text::int)`);
+        if(body.scope==='mail_delivery') await withUser(env,uid,async sql=>sql`select create_hr_delivery_token(${String(body.name??'')}::text,${await sha256hex(token)}::text,${token.slice(-4)}::text,${String(Math.round(Number(body.days))||0)}::int)`);
+        else if(body.scope==='mail_sync') await withUser(env,uid,async sql=>sql`select create_hr_mail_token(${String(body.name??'')}::text,${await sha256hex(token)}::text,${token.slice(-4)}::text,${String(Math.round(Number(body.days))||0)}::int)`);
+        else if(body.scope==='talent_ingest') await withUser(env,uid,async sql=>sql`select create_hr_ingest_token(${String(body.name??'')}::text,${await sha256hex(token)}::text,${token.slice(-4)}::text,${String(Math.round(Number(body.days))||0)}::int)`);
+        else await withUser(env, uid, async (sql) => sql`select public.create_api_token(${String(body.name ?? '')}::text, ${await sha256hex(token)}::text, ${token.slice(-4)}::text, ${String(body.write === true || body.write === 'true')}::text::boolean, ${String(Math.round(Number(body.days)) || 0)}::text::int)`);
         return json({ result: token }, 200, { ...cors, 'cache-control': 'no-store' });
       }
       // 密钥与账号：保存时加密，取用时解密；数据库里只有密文，每次取用都留记录
@@ -1328,6 +1426,7 @@ export default {
   // 定时把通知队列里的消息以应用身份发出：发给本人，或发到全员群（对象为 group）。每天十点以后顺带看当天有没有该发的双周表汇总。
   // 原说明：定时把通知队列里的消息以应用身份发给本人。开关 FEISHU_NOTIFY 不是 on 时什么都不做，也不连数据库。
   async scheduled(_event: unknown, env: Env): Promise<void> {
+    await withUser(env, null, sql => sql`select hr_process_due()`);
     if (env.FEISHU_NOTIFY !== 'on') return;
     if ((new Date().getUTCHours() + 8) % 24 >= 10) await withUser(env, null, (sql) => sql`select public.group_digest_tick()`).catch((e) => console.error(e));
     await biweeklyTasks(env).catch((e) => console.error('双周表任务', e));

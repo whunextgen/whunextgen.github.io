@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node test/db.test.mjs && node test/selection-roster.test.mjs && node test/topic-member-count.test.mjs && node test/selection-reminders.test.mjs && node test/salary.test.mjs && node test/recruit.test.mjs && node test/cluster.test.mjs"
+    "test": "node test/db.test.mjs && node test/selection-roster.test.mjs && node test/topic-member-count.test.mjs && node test/selection-reminders.test.mjs && node test/salary.test.mjs && node test/recruit.test.mjs && node test/cluster.test.mjs",
+    "test:hr": "node --test --test-concurrency=1 test/hr*.test.mjs"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.5.16"

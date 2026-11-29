@@ -1,3 +1,12 @@
+import {Talent} from './pages/hr/Talent';
+import {Profile} from './pages/hr/Profile';
+import {PersonalForm} from './pages/hr/PersonalForm';
+import {Onboarding} from './pages/hr/Onboarding';
+import { Collection } from './pages/hr/Collection';
+import { InterviewCalendar } from './pages/hr/InterviewCalendar';
+import { Recruit } from './pages/hr/Recruit';
+import { Personnel } from './pages/hr/Personnel';
+import { Exit } from './pages/hr/Exit';
 import { Component, StrictMode, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ApiError, logout, rpc, view, type Me, type Project, type ProjectTag } from './api';
@@ -123,6 +132,11 @@ class PageGuard extends Component<{ children: ReactNode }, { err: Error | null }
 }
 
 function App() {
+  const route=useRoute();
+  return route.startsWith('/hr-personal/') ? <PersonalForm /> : route.startsWith('/hr-form/') ? <Collection /> : <PortalApp />;
+}
+
+function PortalApp() {
   const route = useRoute();
   const [me, setMe] = useState<Me | null | undefined>(undefined);   // undefined 加载中，null 未登录
   const [error, setError] = useState('');
@@ -146,11 +160,12 @@ function App() {
   useEffect(() => { const f = (e: Event) => setLiveKind(String((e as CustomEvent).detail ?? '')); window.addEventListener('live-kind', f); return () => window.removeEventListener('live-kind', f); }, []);
   useEffect(() => setOpen(false), [route]);
   useEffect(() => {
-    view<Me>('me').then((rows) => setMe(rows[0] ?? null))
+    view<Me>('me').then((rows) => {const user=rows[0]??null;setMe(user);if(user&&(!location.hash||location.hash==='#/'||location.hash==='#'))view<Record<string,any>>('hr_onboarding').then(items=>{const own=items.find(o=>o.user_id===user.id&&o.stage==='profile');if(own)location.hash='/hr/onboarding?case='+own.id;}).catch(()=>{});})
       .catch((e: ApiError) => { if (e.status !== 401) setError(e.message); setMe(null); });
   }, []);
   // 本人是否在已立项的课题或研究单元里（负责人或成员）：支出申请、备用金、资源申领的入口据此显示。待立项的不算
   const [inTopic, setInTopic] = useState(false);
+  const [hrNav,setHrNav]=useState({manage:false,recruit:false,calendar:false,onboarding:false,personnel:false,exits:false});
   const [scholar, setScholar] = useState(false);   // 填写本人的谷歌学术主页
   const uid = me?.id;
   useEffect(() => {
@@ -160,6 +175,10 @@ function App() {
       setInTopic(ps.some((p) => p.active && !waiting.has(p.id) && (p.mine || p.member)));
     }).catch(() => setInTopic(false));
   }, [uid, route === '/plan']);
+  useEffect(()=>{if(!uid)return;let active=true,version=0;
+    const refresh=()=>{const request=++version;Promise.all([view<Me>('me'),view<typeof hrNav>('hr_navigation')]).then(([users,nav])=>{if(active&&request===version){setMe(users[0]??null);setHrNav(nav[0]??{manage:false,recruit:false,calendar:false,onboarding:false,personnel:false,exits:false});}}).catch((e:ApiError)=>{if(active&&request===version&&e.status===401)setMe(null);});};
+    refresh();window.addEventListener('focus',refresh);return()=>{active=false;window.removeEventListener('focus',refresh);};
+  },[uid,route]);
   if (me === undefined) return <p className="empty">加载中…</p>;
   const waiting = new URLSearchParams(location.search).has('wait');
   if (me === null) return <Login reason={waiting ? '账号尚未启用：没有对应的人员档案，或者账号已停用。已通知人事岗，确认后即可登录。' : error} />;
@@ -188,11 +207,12 @@ function App() {
     { top: '财务', label: '年度预算', home: '', note: '总预算、档次、下达、决算', pages: keep(seesStaff && ['/plan', '总预算与档次'], seesStaff && ['/budget', '预算编制'], seesCaps && ['/caps', '预算控制'], seesReview && ['/review', '年度决算'], seesDesk && ['/desk', '预算参数']) },
     { top: '财务', label: '项目', home: seesCards ? '/s-fund' : '', note: '经费卡、采购、报销入账、结清', pages: keep(seesCards && ['/funds', '项目管理'], seesCards && ['/cards', '经费卡管理'], seesCards && ['/procure', '采购'], seesCards && ['/school', '报销与入账'], seesPeople && ['/staff', '人员经费'], can(me, 'salary.read') && ['/salary', '工资'], seesCards && ['/ledger', '明细账校准'], seesCards && ['/settle', '经费结清']) },
     { top: '财务', label: '资源', home: '/s-res', note: '调配、盘点', pages: keep(seesRes && ['/pool', '资源调配'], seesRes && ['/stock', '资产盘点']) },
+    { top: '人事', label: hrNav.manage?'人员管理':'我的人事事项', home: '', note: hrNav.manage?'招录、入职、人员记录、离职交接':'仅显示本人当前需办理的事项', pages: keep(hrNav.manage&&['/hr/talent','人才库与邮件库'], hrNav.recruit&&['/hr/recruit',hrNav.manage?'招录管理':'我的面试与审批'], hrNav.calendar&&['/hr/calendar','面试日历'], hrNav.onboarding&&['/hr/onboarding',hrNav.manage?'入职办理':'我的入职事项'], hrNav.personnel&&['/hr/people',hrNav.manage?'人员考核':'我的人员事项'], hrNav.exits&&['/hr/exit',hrNav.manage?'离职登记':'我的离职事项']) },
     { top: '', label: '代币', home: '', note: '名义币与实际币的发行、兑换和通胀监控', pages: keep(seesToken && ['/token', '代币系统']) },
     { top: '', label: '系统', home: '', note: '', pages: keep(seesPeople && ['/people', '人员档案'], can(me, 'recruit.manage') && ['/recruit', '招聘'], seesAdmin && ['/admin', '权限管理'], seesCards && ['/rules', '采购与报销要求'], seesLegacy && ['/history', '历史数据'], ['/agent', '智能体接入'], ['/routes', '反馈分工'], ['/palette', '配色投票'], ['/naming', '中台征名']) },
   ].filter((g) => g.pages.length > 0);
   // 不在导航里、从别的页面点进去的页面
-  const side = keep(['/track', '在途事项'], ['/center', '中心总览'], ['/s-spend', '课题汇总'], ['/s-res', '资源汇总'], ...groups.filter((g) => g.home).map((g): Page => [g.home, `${g.label}汇总`]), !seesReview && ['/review', '年度决算'], !seesLegacy && ['/history', '历史数据']);
+  const side = keep(['/hr/talent','人才库与邮件库'],['/hr/recruit','人事办理'],['/hr/onboarding','入职事项'],['/hr/people','人员事项'],['/hr/exit','离职事项'],['/track', '在途事项'], ['/center', '中心总览'], ['/s-spend', '课题汇总'], ['/s-res', '资源汇总'], ...groups.filter((g) => g.home).map((g): Page => [g.home, `${g.label}汇总`]), !seesReview && ['/review', '年度决算'], !seesLegacy && ['/history', '历史数据']);
 
   const reqId = route.match(/^\/req\/([^/]+)$/)?.[1];
   const resId = route.match(/^\/res\/([^/]+)$/)?.[1];
@@ -211,7 +231,7 @@ function App() {
   const seg = seg0;
   const allowed = new Set([...groups.flatMap((g) => g.pages), ...side].map(([to]) => to));
   const LIVE_NAV: Record<string, string> = { council: '/council', seminar: '/iterate', training: '/courses', lecture: '/', other: '/' };
-  const current = motionId ? '/council' : liveId ? (LIVE_NAV[liveKind ?? ''] ?? '/iterate') : snapId || queryId || semCode ? '/iterate' : asmId ? '/path' : reqId ? '/requests' : resId ? '/s-res' : cardId ? '/cards' : fundId ? '/funds' : proj ? '/projects' : allowed.has(`/${seg}`) ? `/${seg}` : '/';
+  const current = route.startsWith('/profile/') ? '/profile' : route.startsWith('/hr/') && allowed.has(route.split('?')[0]) ? route.split('?')[0] : motionId ? '/council' : liveId ? (LIVE_NAV[liveKind ?? ''] ?? '/iterate') : snapId || queryId || semCode ? '/iterate' : asmId ? '/path' : reqId ? '/requests' : resId ? '/s-res' : cardId ? '/cards' : fundId ? '/funds' : proj ? '/projects' : allowed.has(`/${seg}`) ? `/${seg}` : '/';
   const group = groups.find((g) => g.home === current || g.pages.some(([to]) => to === current));
   const page = liveId ? <LivePage id={liveId} me={me} />
     : motionId ? <MotionPage id={motionId} me={me} />
@@ -224,6 +244,13 @@ function App() {
     : cardId ? <CardPage me={me} id={cardId} />
     : fundId ? <Funds me={me} only={fundId} />
     : proj ? <ProjectPage me={me} id={proj[1]} start={proj[2] ?? ''} />
+    : current === '/profile' ? <Profile key={route} me={me} id={arg.split('?')[0]} />
+    : current === '/hr/talent' ? <Talent me={me} />
+    : current === '/hr/onboarding' ? <Onboarding key={route} me={me} />
+    : current === '/hr/calendar' ? <InterviewCalendar />
+    : current === '/hr/recruit' ? <Recruit me={me} />
+    : current === '/hr/people' ? <Personnel key={route} me={me} />
+    : current === '/hr/exit' ? <Exit me={me} />
     : current === '/budget' ? <BudgetPage me={me} start={arg} />
     : current === '/caps' ? <CapsPage me={me} start={arg} />
     : current === '/ask' ? <Ask me={me} />
@@ -259,7 +286,7 @@ function App() {
     : current === '/requests' ? <Requests me={me} start={arg} />
     : current === '/staff' ? <StaffPage me={me} />
     : current === '/salary' ? <SalaryPage me={me} />
-    : current === '/recruit' ? <RecruitPage me={me} />
+    : current === '/recruit' ? <RecruitPage key={route} me={me} />
     : current === '/school' ? <>
       <div className="tabs" style={{ marginBottom: 16 }}>
         <a className="btn sm" aria-current={procure ? undefined : 'page'} href="#/school">报销与入账</a>
@@ -277,7 +304,7 @@ function App() {
     : current === '/admin' ? <Admin me={me} />
     : <Home me={me} canUse={canUse} />;
   const link = ([to, label]: Page) => <a key={to} href={`#${to}`} className={`${current === to ? 'on' : ''}${SUB.has(to) ? ' sub' : ''}`} aria-current={current === to ? 'page' : undefined}>{label}</a>;
-  const title = [...groups.flatMap((g) => g.pages), ...side].find(([to]) => to === current)?.[1] ?? '首页';
+  const title = current === '/profile' ? '信息收集' : [...groups.flatMap((g) => g.pages), ...side].find(([to]) => to === current)?.[1] ?? '首页';
   return (
     <div className={`shell${open ? ' nav-open' : ''}`}>
       <aside className="sb" ref={sbRef}>
@@ -296,6 +323,7 @@ function App() {
           {me.avatar_url && <img className="avatar" src={me.avatar_url} alt="" loading="lazy" referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.style.display = 'none'; }} />}
           <span><b>{me.name}</b><span>{me.rank_label ?? ROLE[me.role]}</span></span>
           <button className="ghost sm" onClick={() => setScholar(true)} title={me.scholar_url ?? '填写本人的谷歌学术主页'}>学术主页</button>
+          <button className="ghost sm" onClick={() => {location.hash='/profile/self';}} title="补充本人资料并同步人员档案">信息收集</button>
           <button className="ghost sm" onClick={() => logout().finally(() => location.reload())}>退出</button>
         </div>
         <div className="ver">正则 v{__APP_VERSION__}</div>

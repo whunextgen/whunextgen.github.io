@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { rpc, useViews, type Me } from '../api';
-import { ActionDialog, Badge, Empty, Loading, day, type Field } from '../ui';
+import { ActionDialog, Badge, can, Empty, Loading, day, type Field } from '../ui';
 
 // 招聘（0188、0189）：候选人库。登记 → 推荐加入（转「加入」申请）或不录用、放弃、待定。
-// 不面试、不打分：加入中心即为 RI，能力考察一律走成长主线的考核。简历文件留在飞书，这里只存链接。
+// 招聘保留简历链接。人事通过关联的招录记录安排面试。
 // 只有人事岗和中心负责人（recruit.manage）能看。
 interface Cand { id: string; seq: number; name: string; email: string | null; phone: string | null; edu: string | null; grad_time: string | null; origin: string | null; direction: string | null;
   pubs: string | null; apply_kind: string; source: string | null; track: string | null; email_text: string | null; resume_link: string | null; resume_score: string | null; entered_on: string;
@@ -19,9 +19,9 @@ const ADM_ST: Record<string, string> = { pending: '待人事确认', voting: '�
 const admKind = (k: string) => (k === '博士' || k === '直博' ? 'phd' : k === '研究助理' ? 'ra' : k === '访问学者' ? 'visitor' : ['学硕', '专硕', '预推免'].includes(k) ? 'master' : 'ri');
 const opt = (v: string | null | undefined) => v ?? '';
 
-export function RecruitPage(_: { me: Me }) {
+export function RecruitPage({me}: { me: Me }) {
   const { data, error, reload } = useViews<{ cands: Cand[] }>({ cands: ['candidate'] });
-  const [sel, setSel] = useState<string | null>(null);
+  const [sel, setSel] = useState<string | null>(new URLSearchParams(location.hash.split('?')[1]).get('case'));
   const [status, setStatus] = useState('open');
   const [kind, setKind] = useState('');
   const [text, setText] = useState('');
@@ -46,7 +46,7 @@ export function RecruitPage(_: { me: Me }) {
   return (
     <div className="wb">
       <div className="top"><h2>招聘</h2><button onClick={() => setAct(candAct())}>登记候选人</button></div>
-      <p className="hint">候选人库：投递和推荐来的人在这里登记，看过材料后推荐加入，或定待定、不录用、放弃。不面试、不打分：加入中心即为 RI，以后的能力考察一律走「成长主线」的考核（RA 考核等）。推荐加入即提交「加入」申请，博士研究生、博士后、研究助理按年度名额走联席会议表决，其余由人事确认建档。简历文件留在飞书，这里只存链接。只有人事岗和中心负责人能看本页。</p>
+      <p className="hint">候选人库：投递和推荐来的人在这里登记，看过材料后推荐加入，或定待定、不录用、放弃。候选人如需面试，可进入人事招录办理。加入后的能力考察走「成长主线」。推荐加入即提交「加入」申请，博士研究生、博士后、研究助理按年度名额走联席会议表决，其余由人事确认建档。简历文件留在飞书，这里只存链接。只有人事岗和中心负责人能看本页。</p>
       <div className="acts" style={{ marginBottom: 12 }}>
         <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="按状态筛选"><option value="open">待处理与待定</option><option value="">全部</option>
           {(Object.keys(ST) as Status[]).map((s) => <option key={s} value={s}>{ST[s][0]}</option>)}</select>
@@ -60,14 +60,14 @@ export function RecruitPage(_: { me: Me }) {
           <td className="sub2">{c.direction ? (c.direction.length > 24 ? c.direction.slice(0, 24) + '…' : c.direction) : '—'}</td><td className="sub2">{day(c.entered_on)}</td>
           <td><Badge tone={ST[c.status][1]}>{ST[c.status][0]}</Badge></td></tr>)}</tbody>
       </table></div>}
-      {cur && <Detail c={cur} setAct={setAct} edit={() => setAct(candAct(cur))} />}
+      {cur && <Detail canIntake={can(me,'hr.manage')} c={cur} setAct={setAct} edit={() => setAct(candAct(cur))} />}
       {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.submit}
         onSubmit={async (v) => { await act.run(v); reload(); }} onClose={() => setAct(null)} />}
     </div>
   );
 }
 
-function Detail({ c, setAct, edit }: { c: Cand; setAct: (a: Act) => void; edit: () => void }) {
+function Detail({ c, setAct, edit, canIntake }: { canIntake: boolean; c: Cand; setAct: (a: Act) => void; edit: () => void }) {
   const done = ['offer', 'reject', 'withdrawn'].includes(c.status);
   const info: [string, string | null][] = [['申请类别', c.apply_kind], ['学历', c.edu], ['毕业时间', c.grad_time], ['生源', c.origin], ['方向', c.direction], ['意向方向', c.track],
     ['来源', c.source], ['邮箱', c.email], ['电话', c.phone], ['录入日期', day(c.entered_on)], ['简历分', c.resume_score]];
@@ -84,6 +84,10 @@ function Detail({ c, setAct, edit }: { c: Cand; setAct: (a: Act) => void; edit: 
             { name: 'note', label: '原因（不录用、放弃须写）', type: 'area', required: false }], run: (v) => rpc('set_candidate_status', { id: c.id, status: v.status, note: v.note || null }) })}>其他结论</button>
         </div>}</div>
       {c.decision_note && <p className="hint">结论说明：{c.decision_note}{c.decided_by_name ? `（${c.decided_by_name}）` : ''}</p>}
+      {canIntake&&!done&&<button className="ghost" onClick={()=>setAct({
+        title:'打开人事筛选与面试',fields:[],submit:'打开人才资料',
+        run:async()=>{const id=await rpc('hr_open_candidate_intake',{candidate:c.id});location.hash='/hr/talent?case='+id;}
+      })}>进入人事招录</button>}
       {c.status === 'offer' && <p className="hint">已转为加入申请{c.admission_status ? `，当前状态：${ADM_ST[c.admission_status] ?? c.admission_status}` : ''}，到「加入与考核」查看。</p>}
       <dl className="kv">{info.filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
       {c.resume_link && <p><a href={c.resume_link} target="_blank" rel="noreferrer">打开简历</a>{c.legacy_from && <span className="sub2">（简历附件在飞书「简历管理 › {c.legacy_from}」）</span>}</p>}
