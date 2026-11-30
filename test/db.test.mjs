@@ -3146,7 +3146,9 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   ok(s2.closed === 1, '研讨会现场：结束讨论的快照挂到这次会上', JSON.stringify(s2));
   ok((await one(`select minutes_link from api.meeting where id = $1`, [M])).minutes_link.includes('minutes'), '会议挂上纪要链接');
   ok((await one(`select card_round from api.snapshot_pitch where id = $1`, [PX])).card_round === false, '结束讨论时一并收卡');
-  await raises('讨论结束后卡片不能再记入', /讨论已结束/, `select accept_query_draft($1, true)`, [CARD]);
+  // 0266 起质疑卡默认记入：结束讨论时剩下的卡记在提出人名下，不必再逐条记入
+  ok((await one(`select status, mine from api.query_draft where id = $1`, [CARD])).status === 'accepted', '结束讨论时质疑卡默认记入');
+  await raises('已记入的卡不能再记入', /已处理/, `select accept_query_draft($1, true)`, [CARD]);
   // 录音补漏：散会后取逐字稿，提取的质疑作为草稿交组织者记入
   await db.exec(`reset role`);
   await q(`update attend_event set ended_at = now() - interval '2 hours' where id = $1`, [M]);
