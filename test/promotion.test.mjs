@@ -42,6 +42,10 @@ assert.deepEqual(await dms('group'), ['【虚构通知】周五下午三点讲�
 assert.equal((await dms('on_promomembera01')).at(-1), msg); n++;                       // 申请人收到结果
 row = (await call(Q, 'select * from api.promotion where seq = $1', [s1]))[0];
 assert.deepEqual([row.status, row.channels, row.final_text, row.manual_todo], ['approved', ['feishu', 'xiaohongshu'], '【虚构通知】周五下午三点讲座，欢迎参加', ['xiaohongshu']]); n++;
+assert.deepEqual([row.feishu_state, row.feishu_error], ['queued', null]); n++;   // 飞书群发送状态来自 outbox
+await q("update feishu_outbox set status = 'failed', last_error = '虚构：机器人不在群里' where id = (select (published #>> '{feishu,outbox_id}')::bigint from promotion where seq = $1)", [s1]);
+row = (await call(M, 'select * from api.promotion where seq = $1', [s1]))[0];
+assert.deepEqual([row.feishu_state, row.feishu_error], ['failed', '虚构：机器人不在群里']); n++;   // 申请人也能看到发送失败
 await fails(Q, 'select decide_promotion($1,$2,$3)', [s1, 'reject', null], /不在待审批/); n++;
 
 // 人工发布后登记
