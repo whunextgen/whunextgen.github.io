@@ -44,7 +44,8 @@ function loadSource(p: P, ver: string): Promise<Source> {
     const url = mat?.url ?? (await getResult<{ url: string } | null>(`/api/snapshot-pdf/${p.snapshot_id}`))?.url;
     if (!url) return { kind: 'none' };
     const lib = await pdfjs();
-    const doc = await lib.getDocument({ url }).promise as Doc;
+    // 整份取（接口层按文件缓存；也接得住分段，但整份取请求最少）
+    const doc = await lib.getDocument({ url, disableRange: true, disableStream: true }).promise as Doc;
     return { kind: 'pdf', doc, name: mat?.name ?? `第 ${p.seq} 次快照`, from: mat ? 'material' : 'snapshot' };
   })().catch((e) => { sources.delete(k); return { kind: 'none', why: (e as Error).message } as Source; }));
   return sources.get(k)!;

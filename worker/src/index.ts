@@ -24,7 +24,6 @@ export interface Env {
   APP_ORIGIN?: string;                        // 前端地址；不设时前端与接口同源（页面由本 Worker 的静态资源提供）
   HR_PRIVATE_KEY?: string;                   // 独立32字节base64密钥，私密资料/PDF；不得随代码提交
   FEISHU_GRANT_SCOPES?: string;               // 中心负责人授权的权限名（空格分隔）；不设用代码里的 GRANT_SCOPES
-  SUPABASE_URL?: string; SUPABASE_SERVICE_ROLE_KEY?: string;   // 报告材料、快照 PDF 存在 Supabase Storage 的私有桶（0266）；不设时这两项不可用
   VAULT_KEY?: string;                         // 加密密钥与账号用的口令；丢了，库里存的密钥就解不开
   FEISHU_NOTIFY?: string;                     // 设为 on 才真正发飞书通知；不设时消息只在数据库里排队，过 24 小时作废
   ASSIST_CHAT_ID?: string;                    // 协助群。队列里对象为 assist 的通知（GitHub 事件）发到这个群
@@ -967,42 +966,227 @@ async function calendarRecords(env: Env, base: string) {
     await save(t.root_event_id, worst, [`日程本身：${note}`, ...notes].join('；'));
   }
 }
-// ---------- 会议幻灯（0266）：私有存储（报告材料、快照 PDF）、快照导出 PDF、质疑卡建议归类 ----------
-// 存储用 Supabase Storage 的私有桶，只经接口层读写（服务端密钥只在接口层）；页面拿到的是短时有效、带签名的本站链接
-export const STORAGE_BUCKET = 'zhengze-files';
+// ---------- 会议幻灯（0266）：报告材料、快照 PDF 存在飞书云空间（0267），快照导出 PDF，质疑卡建议归类 ----------
+// 文件放在正则应用自己的云空间：根文件夹「正则会议材料」，每期一个子文件夹；换下来的挪到「已替换」。
+// 上传、下载、导出都用正则的应用身份（tenant token），不另设密钥；页面拿到的是本站的短时链接，接口层从飞书取文件再转给浏览器
 export const MATERIAL_MAX = 50 * 1024 * 1024;
-export function storageConfig(env: Env) {
-  return env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY ? { url: env.SUPABASE_URL.replace(/\/+$/, ''), key: env.SUPABASE_SERVICE_ROLE_KEY } : null;
-}
-export const storageObjectUrl = (base: string, path: string) => `${base}/storage/v1/object/${STORAGE_BUCKET}/${path.split('/').map(encodeURIComponent).join('/')}`;
-const storageHeaders = (key: string, extra: Record<string, string> = {}) => ({ authorization: `Bearer ${key}`, apikey: key, ...extra });
-async function storagePut(env: Env, path: string, body: BodyInit, type: string) {
-  const c = storageConfig(env)!;
-  const r = await fetch(storageObjectUrl(c.url, path), { method: 'POST', headers: storageHeaders(c.key, { 'content-type': type, 'x-upsert': 'true' }), body });
-  if (!r.ok) throw new Error(`存储返回 ${r.status}：${(await r.text().catch(() => '')).slice(0, 160)}`);
-}
-async function storageGet(env: Env, path: string) {
-  const c = storageConfig(env)!;
-  return fetch(storageObjectUrl(c.url, path), { headers: storageHeaders(c.key) });
-}
-async function storageDelete(env: Env, path: string) {
-  const c = storageConfig(env)!;
-  await fetch(`${c.url}/storage/v1/object/${STORAGE_BUCKET}`, { method: 'DELETE', headers: storageHeaders(c.key, { 'content-type': 'application/json' }), body: JSON.stringify({ prefixes: [path] }) }).catch(() => null);
-}
-// 报告材料：按文件名认类型；存放位置 material/<投稿>/<随机>.<类型>
+export const UPLOAD_ALL_MAX = 20 * 1024 * 1024;   // 不超过 20MB 的一次传（upload_all），更大的分片传
+export const DRIVE_ROOT_NAME = '正则会议材料';
+export const DRIVE_REPLACED_NAME = '已替换';
+export const DRIVE_CHECK_NAME = '正则自检';
+const FEISHU_API = 'https://open.feishu.cn/open-apis';
+export class DriveError extends Error {}
+// 给成员看的原因：不出现配置项的名字
+export const driveSaveFail = (e: unknown) => `正则暂时存不进飞书云空间：${e instanceof Error ? e.message : String(e)}`.slice(0, 300);
+export const driveReadFail = (e: unknown) => `正则暂时取不到飞书云空间里的文件：${e instanceof Error ? e.message : String(e)}`.slice(0, 300);
+
+// 报告材料：按文件名认类型
 export function materialKind(name: string): 'pdf' | 'ppt' | 'pptx' | null {
   const m = String(name).toLowerCase().match(/\.(pdf|pptx?|key)$/);
   return m && m[1] !== 'key' ? (m[1] as 'pdf' | 'ppt' | 'pptx') : null;
 }
-export const materialPath = (pitch: string, kind: string, rand: string) => `material/${pitch}/${rand}.${kind}`;
 export const CONTENT_TYPE: Record<string, string> = { pdf: 'application/pdf', ppt: 'application/vnd.ms-powerpoint', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' };
 // PPT/PPTX 转 PDF 的接口留给以后（服务端转换），现在只存、只给下载
 export const convertToPdfLater = (kind: string) => kind === 'ppt' || kind === 'pptx';
-// 下载链接：本站 /api/file?t=…，五分钟有效，签的是存放位置
+// 下载链接：本站 /api/file?t=…，五分钟有效，签的是「文件 token.类型」
 export const FILE_TTL = 300;
-// 签名里用「.」分段，存放位置里的「.」先换掉
-export const fileSign = (secret: string, path: string, now = Date.now()) => sign(secret, 'file', path.replace(/\./g, '%2E'), FILE_TTL, now);
+// 签名里用「.」分段，里面的「.」先换掉
+export const fileSign = (secret: string, ref: string, now = Date.now()) => sign(secret, 'file', ref.replace(/\./g, '%2E'), FILE_TTL, now);
 export const fileVerify = async (secret: string, token: string | undefined, now = Date.now()) => (await verify(secret, 'file', token, now))?.replace(/%2E/g, '.') ?? null;
+export const fileRef = (token: string, kind: string) => `${token}.${kind}`;
+export function parseFileRef(ref: string | null): { token: string; kind: string } | null {
+  const m = String(ref ?? '').match(/^([A-Za-z0-9_-]{8,100})\.(pdf|ppt|pptx)$/);
+  return m ? { token: m[1], kind: m[2] } : null;
+}
+
+// 文件名：「研究单元或报告人-题目-第N次快照-报告材料.pdf」「…-草稿.pdf」；去掉文件名里不能用的字符
+export const safeName = (s: unknown, max = 60) => String(s ?? '').replace(/[\\/:*?"<>|\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max).trim();
+export function driveFileName(m: { label?: string | null; title?: string | null; seq?: number | null }, what: '报告材料' | '草稿', ext: string) {
+  return `${[safeName(m.label) || '未命名', safeName(m.title), m.seq ? `第${m.seq}次快照` : '', what].filter(Boolean).join('-')}.${ext}`;
+}
+export const periodKey = (period: string) => `drive_folder:${String(period).slice(0, 10)}`;
+export const periodFolderName = (period: string) => `${String(period).slice(0, 10)} 起一期`;
+// 分片：按飞书给的块大小切，最后一块可以短
+export function planChunks(size: number, block: number): { seq: number; start: number; end: number }[] {
+  if (!(size > 0) || !(block > 0)) return [];
+  return Array.from({ length: Math.ceil(size / block) }, (_, i) => ({ seq: i, start: i * block, end: Math.min(size, (i + 1) * block) }));
+}
+export function uploadAllForm(name: string, folder: string, bytes: Uint8Array, type: string) {
+  const f = new FormData();
+  f.append('file_name', name); f.append('parent_type', 'explorer'); f.append('parent_node', folder); f.append('size', String(bytes.byteLength));
+  f.append('file', new Blob([bytes as Uint8Array<ArrayBuffer>], { type }), name);
+  return f;
+}
+export function uploadPartForm(uploadId: string, seq: number, chunk: Uint8Array) {
+  const f = new FormData();
+  f.append('upload_id', uploadId); f.append('seq', String(seq)); f.append('size', String(chunk.byteLength));
+  f.append('file', new Blob([chunk as Uint8Array<ArrayBuffer>], { type: 'application/octet-stream' }), 'part');
+  return f;
+}
+// 缓存键：文件 token 加密钥取散列，放在本站 /api/ 下（外面猜不到，也不会被当成页面直接给出去）
+export const driveCacheKey = async (origin: string, secret: string, token: string) => `${origin}/api/__drive_cache/${await sha256hex(`${secret}:drive:${token}`)}`;
+// Range：bytes=a-b、bytes=a-、bytes=-n；不合法的返回 'bad'
+export function parseRange(h: string | null, size: number): { start: number; end: number } | null | 'bad' {
+  if (!h) return null;
+  const m = h.trim().match(/^bytes=(\d*)-(\d*)$/);
+  if (!m || (m[1] === '' && m[2] === '')) return 'bad';
+  let start: number, end: number;
+  if (m[1] === '') { const n = Number(m[2]); if (!n) return 'bad'; start = Math.max(0, size - n); end = size - 1; }
+  else { start = Number(m[1]); end = m[2] === '' ? size - 1 : Math.min(Number(m[2]), size - 1); }
+  return start > end || start >= size ? 'bad' : { start, end };
+}
+
+type Auth = { authorization: string };
+const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+const uenc = encodeURIComponent;
+const jsonH = (auth: Auth) => ({ ...auth, 'content-type': 'application/json; charset=utf-8' });
+// 飞书接口：遇到频率限制稍等再试两次
+export const RATE_LIMITED = (r: any) => [99991400, 1061045].includes(Number(r?.code));
+async function fj(path: string, init: RequestInit = {}): Promise<any> {
+  for (let i = 0; ; i++) {
+    const r = await fetch(FEISHU_API + path, init).then((x) => x.json()).catch((e) => ({ code: -1, msg: String(e) })) as any;
+    if (RATE_LIMITED(r) && i < 2) { await sleep(800 * (i + 1)); continue; }
+    return r;
+  }
+}
+async function driveAuth(env: Env): Promise<Auth> {
+  const a = await tenantAuth(env);
+  if (!a) throw new DriveError('取不到正则的应用凭证');
+  return a;
+}
+async function createFolder(auth: Auth, name: string, parent: string): Promise<string> {
+  const r = await fj('/drive/v1/files/create_folder', { method: 'POST', headers: jsonH(auth), body: JSON.stringify({ name, folder_token: parent }) });
+  if (r?.code !== 0 || !r.data?.token) throw new DriveError(`建文件夹「${name}」：${feishuErrText(r)}`);
+  return String(r.data.token);
+}
+async function driveDelete(auth: Auth, token: string, type: 'file' | 'folder') {
+  const r = await fj(`/drive/v1/files/${uenc(token)}?type=${type}`, { method: 'DELETE', headers: auth });
+  return r?.code === 0;
+}
+// 组织内获得链接的人可阅读：先用 v2（支持文件夹），不行再试 v1；做不到只记下原因，不挡上传
+export async function shareTenantReadable(auth: Auth, token: string, type: 'folder' | 'file'): Promise<string> {
+  const body = JSON.stringify({ link_share_entity: 'tenant_readable' });
+  const r2 = await fj(`/drive/v2/permissions/${uenc(token)}/public?type=${type}`, { method: 'PATCH', headers: jsonH(auth), body });
+  if (r2?.code === 0) return '已设为组织内获得链接的人可阅读';
+  const r1 = await fj(`/drive/v1/permissions/${uenc(token)}/public?type=${type}`, { method: 'PATCH', headers: jsonH(auth), body });
+  if (r1?.code === 0) return '已设为组织内获得链接的人可阅读';
+  return `没能设为组织内可阅读（v2 ${feishuErrText(r2)}；v1 ${feishuErrText(r1)}）`;
+}
+const folderGet = async (env: Env, key: string) => ((await withUser(env, null, (sql) => sql`select public.drive_folder_get(${key}) as t`))[0]?.t as string | null) ?? null;
+// 文件夹：记过的直接用；没有就建，同时有人建了的以先记下的为准，删掉自己多建的
+async function ensureFolder(env: Env, auth: Auth, key: string, name: string, parent: () => Promise<string>, after?: (t: string) => Promise<unknown>): Promise<string> {
+  const have = await folderGet(env, key);
+  if (have) return have;
+  const mine = await createFolder(auth, name, await parent());
+  const won = ((await withUser(env, null, (sql) => sql`select public.drive_folder_claim(${key}, ${mine}) as t`))[0]?.t as string | null) ?? mine;
+  if (won !== mine) { await driveDelete(auth, mine, 'folder'); return won; }
+  if (after) await after(mine).catch(() => null);
+  return mine;
+}
+export let lastRootShare = '';
+const rootFolder = (env: Env, auth: Auth) => ensureFolder(env, auth, 'drive_root', DRIVE_ROOT_NAME, async () => {
+  const r = await fj('/drive/explorer/v2/root_folder/meta', { headers: auth });
+  if (r?.code !== 0 || !r.data?.token) throw new DriveError(`读正则云空间的根目录：${feishuErrText(r)}`);
+  return String(r.data.token);
+}, async (t) => { lastRootShare = await shareTenantReadable(auth, t, 'folder'); });
+const childFolder = (env: Env, auth: Auth, key: string, name: string) => ensureFolder(env, auth, key, name, () => rootFolder(env, auth));
+// 文件夹在飞书上被删了的：忘掉，下次重建（读不到元信息、且不是网络或限流）
+async function forgetIfGone(env: Env, auth: Auth, key: string): Promise<boolean> {
+  const t = await folderGet(env, key);
+  if (!t) return false;
+  const r = await fj(`/drive/explorer/v2/folder/${uenc(t)}/meta`, { headers: auth });
+  if (r?.code === 0 || r?.code === -1 || RATE_LIMITED(r)) return false;
+  await withUser(env, null, (sql) => sql`select public.drive_folder_forget(${key}, ${t})`);
+  return true;
+}
+export async function driveUpload(auth: Auth, folder: string, name: string, bytes: Uint8Array, type: string): Promise<string> {
+  if (bytes.byteLength <= UPLOAD_ALL_MAX) {
+    const r = await fj('/drive/v1/files/upload_all', { method: 'POST', headers: auth, body: uploadAllForm(name, folder, bytes, type) });
+    if (r?.code !== 0 || !r.data?.file_token) throw new DriveError(`上传：${feishuErrText(r)}`);
+    return String(r.data.file_token);
+  }
+  const p = await fj('/drive/v1/files/upload_prepare', { method: 'POST', headers: jsonH(auth), body: JSON.stringify({ file_name: name, parent_type: 'explorer', parent_node: folder, size: bytes.byteLength }) });
+  if (p?.code !== 0 || !p.data?.upload_id) throw new DriveError(`分片上传（准备）：${feishuErrText(p)}`);
+  const chunks = planChunks(bytes.byteLength, Number(p.data.block_size) || 4 * 1024 * 1024);
+  if (p.data.block_num && Number(p.data.block_num) !== chunks.length) throw new DriveError(`分片数对不上：飞书 ${p.data.block_num} 块，按块大小算 ${chunks.length} 块`);
+  for (const c of chunks) {
+    const r = await fj('/drive/v1/files/upload_part', { method: 'POST', headers: auth, body: uploadPartForm(String(p.data.upload_id), c.seq, bytes.subarray(c.start, c.end)) });
+    if (r?.code !== 0) throw new DriveError(`分片上传（第 ${c.seq + 1}/${chunks.length} 块）：${feishuErrText(r)}`);
+  }
+  const f = await fj('/drive/v1/files/upload_finish', { method: 'POST', headers: jsonH(auth), body: JSON.stringify({ upload_id: String(p.data.upload_id), block_num: chunks.length }) });
+  if (f?.code !== 0 || !f.data?.file_token) throw new DriveError(`分片上传（完成）：${feishuErrText(f)}`);
+  return String(f.data.file_token);
+}
+// 传到某个文件夹；文件夹被人删了的，重建后再传一次
+async function driveUploadTo(env: Env, auth: Auth, key: string, folderName: string, name: string, bytes: Uint8Array, type: string): Promise<string> {
+  const folder = () => key === 'drive_root' ? rootFolder(env, auth) : childFolder(env, auth, key, folderName);
+  try { return await driveUpload(auth, await folder(), name, bytes, type); }
+  catch (e) {
+    const gone = (await forgetIfGone(env, auth, key).catch(() => false)) || (key !== 'drive_root' && await forgetIfGone(env, auth, 'drive_root').catch(() => false));
+    if (!gone) throw e;
+    if (key !== 'drive_root') { const t = await folderGet(env, key); if (t) await withUser(env, null, (sql) => sql`select public.drive_folder_forget(${key}, ${t})`); }   // 根文件夹没了，子文件夹也一并重建
+    return driveUpload(auth, await folder(), name, bytes, type);
+  }
+}
+// 换下来的旧文件：挪到「已替换」；挪不动的删掉
+async function driveRetire(env: Env, auth: Auth, token: string): Promise<string> {
+  try {
+    const folder = await childFolder(env, auth, 'drive_replaced', DRIVE_REPLACED_NAME);
+    const r = await fj(`/drive/v1/files/${uenc(token)}/move`, { method: 'POST', headers: jsonH(auth), body: JSON.stringify({ type: 'file', folder_token: folder }) });
+    if (r?.code === 0) return '已挪到「已替换」';
+    return (await driveDelete(auth, token, 'file')) ? `已删除（挪不动：${feishuErrText(r)}）` : `没能挪走也没能删除：${feishuErrText(r)}`;
+  } catch (e) { return `没能挪走：${(e as Error).message}`; }
+}
+// 从飞书取文件：限流时稍等再试
+async function driveDownload(env: Env, token: string): Promise<ArrayBuffer> {
+  const auth = await driveAuth(env);
+  for (let i = 0; i < 3; i++) {
+    const r = await fetch(`${FEISHU_API}/drive/v1/files/${uenc(token)}/download`, { headers: auth });
+    if (r.ok && !(r.headers.get('content-type') ?? '').includes('application/json')) return r.arrayBuffer();
+    const j = await r.json().catch(() => ({ code: r.status, msg: r.statusText })) as any;
+    if ((r.status === 429 || RATE_LIMITED(j)) && i < 2) { await sleep(800 * (i + 1)); continue; }
+    throw new DriveError(`取文件：${feishuErrText(j)}`);
+  }
+  throw new DriveError('取文件：飞书一直限流');
+}
+// 看文件：先查 Cloudflare 缓存（按文件 token，七天；文件 token 对应的内容不会变），没有才从飞书取，同一个 isolate 里同一份只取一次。
+// 支持 Range（pdf.js 默认整份取，这里也接得住分段）
+const inflight = new Map<string, Promise<ArrayBuffer>>();
+type Ctx = { waitUntil(p: Promise<unknown>): void } | undefined;
+export async function serveDriveFile(env: Env, ctx: Ctx, origin: string, token: string, kind: string, range: string | null, extra: Record<string, string> = {}): Promise<Response> {
+  const cache = (globalThis as { caches?: { default?: Cache } }).caches?.default;
+  const key = new Request(await driveCacheKey(origin, env.SESSION_SECRET, token));
+  const type = CONTENT_TYPE[kind] ?? 'application/octet-stream';
+  const base = { ...extra, 'content-type': type, 'cache-control': 'private, max-age=300', 'accept-ranges': 'bytes' };
+  const hit = cache ? await cache.match(key).catch(() => undefined) : undefined;
+  if (hit && !range) return new Response(hit.body, { headers: { ...base, 'content-length': hit.headers.get('content-length') ?? '', 'x-zhengze-cache': 'hit' } });
+  let buf: ArrayBuffer;
+  if (hit) buf = await hit.arrayBuffer();
+  else {
+    let p = inflight.get(token);
+    if (!p) { p = driveDownload(env, token); inflight.set(token, p); p.then(() => inflight.delete(token), () => inflight.delete(token)); }
+    buf = await p;
+    if (cache) {
+      const put = cache.put(key, new Response(buf.slice(0), { headers: { 'content-type': type, 'cache-control': 'public, max-age=604800' } })).catch(() => null);
+      if (ctx) ctx.waitUntil(put); else await put;
+    }
+  }
+  const r = parseRange(range, buf.byteLength), state = hit ? 'hit' : 'miss';
+  if (r === 'bad') return new Response(null, { status: 416, headers: { ...base, 'content-range': `bytes */${buf.byteLength}` } });
+  if (r) return new Response(buf.slice(r.start, r.end + 1), { status: 206, headers: { ...base, 'content-range': `bytes ${r.start}-${r.end}/${buf.byteLength}`, 'content-length': String(r.end - r.start + 1), 'x-zhengze-cache': state } });
+  return new Response(buf, { headers: { ...base, 'content-length': String(buf.byteLength), 'x-zhengze-cache': state } });
+}
+// 报告材料上传：存进这一期的文件夹，换下来的旧文件挪到「已替换」
+export async function uploadMaterial(env: Env, ctx: Ctx, uid: string, pitch: string, name: string, kind: string, bytes: Uint8Array): Promise<string> {
+  const [m] = await withUser(env, uid, (sql) => sql`select can_upload, label, title, seq, period_start::text as period_start from public.material_upload_meta(${pitch}::uuid)`);
+  if (!m) throw new DriveError('这份投稿不存在');
+  const auth = await driveAuth(env);
+  const token = await driveUploadTo(env, auth, periodKey(m.period_start), periodFolderName(m.period_start), driveFileName(m, '报告材料', kind), bytes, CONTENT_TYPE[kind]);
+  const [row] = await withUser(env, uid, (sql) => sql`select public.material_save(${pitch}::uuid, ${token}, ${name}, ${kind}, ${bytes.byteLength}::bigint) as old`);
+  const tail = (async () => { await shareTenantReadable(auth, token, 'file'); if (row?.old) console.log('换下的报告材料', await driveRetire(env, auth, String(row.old))); })().catch(() => null);
+  if (ctx) ctx.waitUntil(tail); else await tail;
+  return token;
+}
 
 // 快照链接 → 飞书文档：docx、旧版 doc、知识库页面（再查实际的文档）；表格等不导出 PDF
 export function parseFeishuDoc(link: string): { type: 'docx' | 'doc' | 'wiki'; token: string } | { unsupported: string } {
@@ -1014,45 +1198,135 @@ export function parseFeishuDoc(link: string): { type: 'docx' | 'doc' | 'wiki'; t
   return { unsupported: `飞书${m[1]}不能导出 PDF` };
 }
 // 读不到（没开放阅读、没有权限）的错误
-export const exportPermDenied = (r: any) => [1069902, 1061004, 1061045, 1063002, 131006].includes(Number(r?.code)) || /permission|forbidden|no access|not have access|无权限/i.test(String(r?.msg ?? ''))
+export const exportPermDenied = (r: any) => [1069902, 1061004, 1063002, 131006].includes(Number(r?.code)) || /permission|forbidden|no access|not have access|无权限/i.test(String(r?.msg ?? ''))
   || Number(r?.data?.result?.job_status) === 110;
 export const PERM_HINT = '正则读不到这份文档，请把分享设为组织内获得链接的人可阅读';
+// 导出：建任务（知识库页面先查实际的文档）→ 查任务 → 下载导出的文件。导出的文件是飞书的临时文件，不在云空间里，挪不进文件夹，所以下载后再传进去
+type ExportFail = { error: string; perm: boolean; final: boolean };
+async function exportStart(auth: Auth, link: string): Promise<{ ticket: string; token: string; type: string } | ExportFail> {
+  const d = parseFeishuDoc(link);
+  if ('unsupported' in d) return { error: d.unsupported, perm: false, final: true };
+  let type: string = d.type, token = d.token;
+  if (d.type === 'wiki') {
+    const w = await fj(`/wiki/v2/spaces/get_node?token=${uenc(d.token)}`, { headers: auth });
+    if (w?.code !== 0) { const p = exportPermDenied(w); return { error: `${p ? PERM_HINT + '（' : ''}读知识库页面：${feishuErrText(w)}${p ? '）' : ''}`, perm: p, final: p }; }
+    type = String(w.data?.node?.obj_type ?? ''); token = String(w.data?.node?.obj_token ?? '');
+    if (type !== 'docx' && type !== 'doc') return { error: `知识库页面是${type || '未知类型'}，不能导出 PDF`, perm: false, final: true };
+  }
+  const c = await fj('/drive/v1/export_tasks', { method: 'POST', headers: jsonH(auth), body: JSON.stringify({ file_extension: 'pdf', token, type }) });
+  if (c?.code !== 0 || !c.data?.ticket) { const p = exportPermDenied(c); return { error: `${p ? PERM_HINT + '：' : ''}建导出任务：${feishuErrText(c)}`, perm: p, final: p }; }
+  return { ticket: String(c.data.ticket), token, type };
+}
+async function exportPoll(auth: Auth, ticket: string, token: string): Promise<{ file: string } | { running: true } | ExportFail> {
+  const g = await fj(`/drive/v1/export_tasks/${uenc(ticket)}?token=${uenc(token)}`, { headers: auth });
+  const st = Number(g?.data?.result?.job_status);
+  if (g?.code !== 0 || (st !== 0 && st !== 1 && st !== 2)) { const p = exportPermDenied(g); return { error: `${p ? PERM_HINT + '：' : ''}查导出任务：${feishuErrText(g)}${Number.isFinite(st) ? `（job_status ${st}：${g?.data?.result?.job_error_msg ?? ''}）` : ''}`, perm: p, final: p }; }
+  return st === 0 ? { file: String(g.data.result.file_token) } : { running: true };
+}
+async function exportDownload(auth: Auth, file: string): Promise<Uint8Array> {
+  const f = await fetch(`${FEISHU_API}/drive/v1/export_tasks/file/${uenc(file)}/download`, { headers: auth }).catch(() => null);
+  if (!f?.ok || (f.headers.get('content-type') ?? '').includes('application/json')) throw new DriveError(`下载导出的 PDF：${f ? feishuErrText(await f.json().catch(() => ({ code: f.status }))) : '连不上飞书'}`);
+  return new Uint8Array(await f.arrayBuffer());
+}
 async function snapshotPdfSync(env: Env) {
-  if (!storageConfig(env)) return;   // 没有配存储的不做
-  const todo = await withUser(env, null, (sql) => sql`select snapshot_id, link, status, ticket, doc_token, doc_type from public.snapshot_pdf_todo()`).catch(() => []);
+  const todo = await withUser(env, null, (sql) => sql`select snapshot_id, link, status, ticket, doc_token, doc_type, label, title, seq, period_start::text as period_start from public.snapshot_pdf_todo()`).catch(() => []);
   if (!todo.length) return;
   const auth = await tenantAuth(env);
   if (!auth) return;
-  const json = { ...auth, 'content-type': 'application/json; charset=utf-8' };
-  const save = (id: string, status: string, o: { ticket?: string | null; token?: string | null; type?: string | null; path?: string | null; error?: string | null; perm?: boolean } = {}) =>
-    withUser(env, null, (sql) => sql`select public.snapshot_pdf_save(${id}::uuid, ${status}, ${o.ticket ?? null}, ${o.token ?? null}, ${o.type ?? null}, ${o.path ?? null}, ${o.error ?? null}, ${o.perm ?? false})`).catch((e) => console.error('存快照 PDF', e));
-  for (const t of todo as { snapshot_id: string; link: string; status: string; ticket: string | null; doc_token: string | null; doc_type: string | null }[]) {
+  const save = (id: string, status: string, o: { ticket?: string | null; token?: string | null; type?: string | null; file?: string | null; error?: string | null; perm?: boolean } = {}) =>
+    withUser(env, null, (sql) => sql`select public.snapshot_pdf_save(${id}::uuid, ${status}, ${o.ticket ?? null}, ${o.token ?? null}, ${o.type ?? null}, ${o.file ?? null}, ${o.error ? o.error.slice(0, 300) : null}, ${o.perm ?? false}) as old`)
+      .then((r) => (r[0]?.old as string | null) ?? null).catch((e) => { console.error('存快照 PDF', e); return null; });
+  for (const t of todo as { snapshot_id: string; link: string; status: string; ticket: string | null; doc_token: string | null; doc_type: string | null; label: string; title: string | null; seq: number; period_start: string }[]) {
     if (t.status === 'queued' || !t.ticket) {
-      const d = parseFeishuDoc(t.link);
-      if ('unsupported' in d) { await save(t.snapshot_id, 'failed', { error: d.unsupported }); continue; }
-      let type: string = d.type, token = d.token;
-      if (d.type === 'wiki') {
-        const w = await feishu(`/wiki/v2/spaces/get_node?token=${encodeURIComponent(d.token)}`, { headers: auth }).catch((e) => ({ code: -1, msg: String(e) }));
-        if (w?.code !== 0) { await save(t.snapshot_id, exportPermDenied(w) ? 'failed' : 'retry', { error: `${exportPermDenied(w) ? PERM_HINT + '（' : ''}读知识库页面：${feishuErrText(w)}${exportPermDenied(w) ? '）' : ''}`.slice(0, 300), perm: exportPermDenied(w) }); continue; }
-        type = String(w.data?.node?.obj_type ?? ''); token = String(w.data?.node?.obj_token ?? '');
-        if (type !== 'docx' && type !== 'doc') { await save(t.snapshot_id, 'failed', { error: `知识库页面是${type || '未知类型'}，不能导出 PDF` }); continue; }
-      }
-      const c = await feishu('/drive/v1/export_tasks', { method: 'POST', headers: json, body: JSON.stringify({ file_extension: 'pdf', token, type }) }).catch((e) => ({ code: -1, msg: String(e) }));
-      if (c?.code !== 0 || !c.data?.ticket) { const p = exportPermDenied(c); await save(t.snapshot_id, p ? 'failed' : 'retry', { token, type, perm: p, error: `${p ? PERM_HINT + '：' : ''}建导出任务：${feishuErrText(c)}`.slice(0, 300) }); continue; }
-      await save(t.snapshot_id, 'running', { ticket: String(c.data.ticket), token, type });
+      const s = await exportStart(auth, t.link);
+      if ('error' in s) await save(t.snapshot_id, s.final ? 'failed' : 'retry', { error: s.error, perm: s.perm });
+      else await save(t.snapshot_id, 'running', { ticket: s.ticket, token: s.token, type: s.type });
       continue;
     }
-    const g = await feishu(`/drive/v1/export_tasks/${encodeURIComponent(t.ticket)}?token=${encodeURIComponent(String(t.doc_token))}`, { headers: auth }).catch((e) => ({ code: -1, msg: String(e) }));
-    const st = Number(g?.data?.result?.job_status);
-    if (g?.code !== 0 || (st !== 0 && st !== 1 && st !== 2)) { const p = exportPermDenied(g); await save(t.snapshot_id, p ? 'failed' : 'retry', { perm: p, error: `${p ? PERM_HINT + '：' : ''}查导出任务：${feishuErrText(g)}${Number.isFinite(st) ? `（job_status ${st}：${g?.data?.result?.job_error_msg ?? ''}）` : ''}`.slice(0, 300) }); continue; }
-    if (st !== 0) { await save(t.snapshot_id, 'running'); continue; }   // 还在导
-    const f = await fetch(`https://open.feishu.cn/open-apis/drive/v1/export_tasks/file/${encodeURIComponent(String(g.data.result.file_token))}/download`, { headers: auth }).catch(() => null);
-    if (!f?.ok) { await save(t.snapshot_id, 'retry', { error: `下载导出的 PDF 失败 ${f?.status ?? ''}` }); continue; }
-    const path = `snapshot/${t.snapshot_id}.pdf`;
-    try { await storagePut(env, path, await f.arrayBuffer(), 'application/pdf'); await save(t.snapshot_id, 'done', { path }); }
-    catch (e: any) { await save(t.snapshot_id, 'retry', { error: String(e?.message ?? e).slice(0, 300) }); }
+    const g = await exportPoll(auth, t.ticket, String(t.doc_token));
+    if ('error' in g) { await save(t.snapshot_id, g.final ? 'failed' : 'retry', { error: g.error, perm: g.perm }); continue; }
+    if ('running' in g) { await save(t.snapshot_id, 'running'); continue; }
+    try {
+      const bytes = await exportDownload(auth, g.file);
+      const file = await driveUploadTo(env, auth, periodKey(t.period_start), periodFolderName(t.period_start), driveFileName(t, '草稿', 'pdf'), bytes, 'application/pdf');
+      const old = await save(t.snapshot_id, 'done', { file });
+      await shareTenantReadable(auth, file, 'file');
+      if (old) console.log('换下的快照 PDF', await driveRetire(env, auth, old));
+    } catch (e) { await save(t.snapshot_id, 'retry', { error: driveSaveFail(e) }); }
   }
 }
+
+// 自检（中心负责人）：不碰任何投稿。建根文件夹、在「正则自检」里传一份小 PDF（可选一份超过 20MB 的走分片）、经本站链接取回两次（看缓存）、
+// 挪到「已替换」、（可选）导出一份飞书文档放进「正则自检」。逐步返回结果
+export function tinyPdf(text: string, pad = 0): Uint8Array {
+  const esc = (s: string) => s.replace(/[\\()]/g, (c) => '\\' + c).replace(/[^\x20-\x7e]/g, '?');
+  const c = `BT /F1 24 Tf 60 500 Td (${esc(text)}) Tj ET`;
+  const objs = ['', '<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+    `<< /Length ${c.length} >>\nstream\n${c}\nendstream`, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
+  let out = '%PDF-1.4\n' + (pad > 0 ? `%${'0'.repeat(pad)}\n` : '');
+  const off: number[] = [];
+  for (let i = 1; i < objs.length; i++) { off[i] = out.length; out += `${i} 0 obj\n${objs[i]}\nendobj\n`; }
+  const x = out.length;
+  out += `xref\n0 ${objs.length}\n0000000000 65535 f \n${off.slice(1).map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size ${objs.length} /Root 1 0 R >>\nstartxref\n${x}\n%%EOF\n`;
+  return new TextEncoder().encode(out);
+}
+export async function driveCheck(env: Env, ctx: Ctx, origin: string, o: { big?: boolean; doc?: string | null }) {
+  const steps: { step: string; ok: boolean; detail: string }[] = [];
+  const run = async <T,>(step: string, f: () => Promise<[T, string]>): Promise<T | null> => {
+    try { const [v, detail] = await f(); steps.push({ step, ok: true, detail }); return v; }
+    catch (e) { steps.push({ step, ok: false, detail: (e as Error).message ?? String(e) }); return null; }
+  };
+  const auth = await run('取应用凭证', async () => [await driveAuth(env), 'tenant token 已取到']);
+  if (!auth) return { steps };
+  const root = await run('根文件夹「正则会议材料」', async () => { lastRootShare = ''; const t = await rootFolder(env, auth); return [t, `token ${t}${lastRootShare ? `；${lastRootShare}` : '（原有的）'}`]; });
+  if (!root) return { steps };
+  await run('根文件夹设为组织内可阅读', async () => { const s = await shareTenantReadable(auth, root, 'folder'); if (!s.startsWith('已')) throw new DriveError(s); return [true, s]; });
+  const folder = await run('自检文件夹「正则自检」', async () => { const t = await childFolder(env, auth, 'drive_check', DRIVE_CHECK_NAME); return [t, `token ${t}`]; });
+  if (!folder) return { steps };
+  const at = new Date().toISOString().slice(0, 19).replace('T', ' ');
+  const small = tinyPdf(`zhengze drive check ${at}`);
+  const file = await run('一次上传（不超过 20MB）', async () => { const t = await driveUploadTo(env, auth, 'drive_check', DRIVE_CHECK_NAME, `自检-${at.replace(/:/g, '')}-小文件.pdf`, small, 'application/pdf'); return [t, `file_token ${t}，${small.byteLength} 字节`]; });
+  if (o.big) {
+    const big = tinyPdf(`zhengze drive check big ${at}`, 21 * 1024 * 1024);
+    await run('分片上传（超过 20MB）', async () => { const t = await driveUploadTo(env, auth, 'drive_check', DRIVE_CHECK_NAME, `自检-${at.replace(/:/g, '')}-大文件.pdf`, big, 'application/pdf'); return [t, `file_token ${t}，${big.byteLength} 字节`]; });
+  }
+  let link: string | null = null;
+  if (file) {
+    for (const k of [1, 2]) await run(`经本站取回（第 ${k} 次）`, async () => {
+      const r = await serveDriveFile(env, ctx, origin, file, 'pdf', null);
+      const n = (await r.arrayBuffer()).byteLength;
+      if (n !== small.byteLength) throw new DriveError(`字节数对不上：取回 ${n}，传了 ${small.byteLength}`);
+      return [true, `${n} 字节，缓存 ${r.headers.get('x-zhengze-cache')}`];
+    });
+    await run('分段取（Range）', async () => {
+      const r = await serveDriveFile(env, ctx, origin, file, 'pdf', 'bytes=0-7');
+      const s = new TextDecoder().decode(await r.arrayBuffer());
+      if (r.status !== 206 || s !== '%PDF-1.4') throw new DriveError(`HTTP ${r.status}：${s}`);
+      return [true, `206，${r.headers.get('content-range')}`];
+    });
+    link = `/api/file?t=${encodeURIComponent(await fileSign(env.SESSION_SECRET, fileRef(file, 'pdf')))}`;
+    await run('换下的文件挪到「已替换」', async () => { const s = await driveRetire(env, auth, file); if (!s.startsWith('已挪')) throw new DriveError(s); return [true, s]; });
+  }
+  if (o.doc) {
+    await run('导出飞书文档为 PDF', async () => {
+      const s = await exportStart(auth, o.doc!);
+      if ('error' in s) throw new DriveError(s.error);
+      for (let i = 0; i < 12; i++) {
+        await sleep(2000);
+        const g = await exportPoll(auth, s.ticket, s.token);
+        if ('error' in g) throw new DriveError(g.error);
+        if ('running' in g) continue;
+        const bytes = await exportDownload(auth, g.file);
+        const t = await driveUploadTo(env, auth, 'drive_check', DRIVE_CHECK_NAME, `自检-${at.replace(/:/g, '')}-导出.pdf`, bytes, 'application/pdf');
+        return [t, `导出 ${bytes.byteLength} 字节，存进「正则自检」，file_token ${t}`];
+      }
+      throw new DriveError('24 秒内没有导出完（任务还在跑，不影响正式的定时导出）');
+    });
+  }
+  return { steps, link };
+}
+
 // 质疑卡没归类的：模型建议理、据、体、用中的哪一问（有可用的模型时）
 export function parseAxisSuggestions(text: string, ids: string[]): { id: string; axis: string }[] {
   const m = String(text).match(/\{[\s\S]*\}/);
@@ -1886,7 +2160,7 @@ export async function mcp(req: Request, run: Run): Promise<Response> {
 }
 
 export default {
-  async fetch(req: Request, env: Env): Promise<Response> {
+  async fetch(req: Request, env: Env, ctx?: { waitUntil(p: Promise<unknown>): void }): Promise<Response> {
     const url = new URL(req.url);
     if (url.pathname === '/public/hr/collection') {
       try {
@@ -2164,41 +2438,45 @@ export default {
         if (!/^[0-9a-f-]{36}$/.test(String(body.id ?? ''))) return json({ error: '参数有误' }, 400, cors);
         return json({ result: await grantTestDelete(env, uid, String(body.id)) }, 200, cors);
       }
-      // 报告材料、快照 PDF（0266）：上传、取短时下载链接、按链接下载。存储只经接口层
+      // 报告材料、快照 PDF（0266，0267 起存飞书云空间）：上传、取短时下载链接、按链接下载。文件只经接口层
       const mat = url.pathname.match(/^\/api\/material\/([0-9a-f-]{36})$/)?.[1];
       const spdf = url.pathname.match(/^\/api\/snapshot-pdf\/([0-9a-f-]{36})$/)?.[1];
       if (mat || spdf || url.pathname === '/api/file') {
-        if (!storageConfig(env)) return json({ error: '尚未配置文件存储（SUPABASE_URL、SUPABASE_SERVICE_ROLE_KEY），暂不能上传或查看' }, 503, cors);
-        const link = async (path: string) => `/api/file?t=${encodeURIComponent(await fileSign(env.SESSION_SECRET, path))}`;
+        const link = async (token: string, kind: string) => `/api/file?t=${encodeURIComponent(await fileSign(env.SESSION_SECRET, fileRef(token, kind)))}`;
         if (url.pathname === '/api/file') {
-          const path = await fileVerify(env.SESSION_SECRET, url.searchParams.get('t') ?? undefined);
-          if (!path) return json({ error: '链接已过期，请刷新页面' }, 403, cors);
-          const r = await storageGet(env, path);
-          if (!r.ok) return json({ error: `取文件失败 ${r.status}` }, 502, cors);
-          const kind = path.split('.').pop() ?? '';
-          return new Response(r.body, { headers: { ...cors, 'content-type': CONTENT_TYPE[kind] ?? 'application/octet-stream', 'cache-control': 'private, max-age=300' } });
+          const ref = parseFileRef(await fileVerify(env.SESSION_SECRET, url.searchParams.get('t') ?? undefined));
+          if (!ref) return json({ error: '链接已过期，请刷新页面' }, 403, cors);
+          try { return await serveDriveFile(env, ctx, url.origin, ref.token, ref.kind, req.headers.get('range'), cors); }
+          catch (e) { return json({ error: driveReadFail(e) }, 502, cors); }
         }
         if (spdf) {
-          const [row] = await withUser(env, uid, (sql) => sql`select public.snapshot_pdf_path(${spdf}::uuid) as p`);
-          return json({ result: row?.p ? { url: await link(String(row.p)) } : null }, 200, { ...cors, 'cache-control': 'no-store' });
+          const [row] = await withUser(env, uid, (sql) => sql`select public.snapshot_pdf_file(${spdf}::uuid) as t`);
+          return json({ result: row?.t ? { url: await link(String(row.t), 'pdf') } : null }, 200, { ...cors, 'cache-control': 'no-store' });
         }
         if (req.method === 'POST') {
           if (req.headers.get('origin') !== appOrigin) return json({ error: '来源不允许' }, 403, cors);
           const name = String(url.searchParams.get('name') ?? '').slice(0, 200);
           const kind = materialKind(name);
           if (!kind) return json({ error: '报告材料只收 PDF、PPT、PPTX；Keynote 请导出 PDF' }, 400, cors);
-          const size = Number(req.headers.get('content-length') ?? 0);
-          if (!size || size > MATERIAL_MAX) return json({ error: '报告材料不超过 50MB' }, 400, cors);
+          if (Number(req.headers.get('content-length') ?? 0) > MATERIAL_MAX) return json({ error: '报告材料不超过 50MB' }, 400, cors);
           const [ok] = await withUser(env, uid, (sql) => sql`select public.material_can_upload(${mat!}::uuid) as ok`);
           if (!ok?.ok) return json({ error: '报告材料由报告人（接收以后）或该研讨会的组织者上传' }, 403, cors);
-          const path = materialPath(mat!, kind, b64u(crypto.getRandomValues(new Uint8Array(12))).replace(/[^A-Za-z0-9_-]/g, ''));
-          await storagePut(env, path, req.body!, CONTENT_TYPE[kind]);
-          const [row] = await withUser(env, uid, (sql) => sql`select public.material_save(${mat!}::uuid, ${path}, ${name}, ${kind}, ${size}::bigint) as old`);
-          if (row?.old && row.old !== path) await storageDelete(env, String(row.old));
+          const bytes = new Uint8Array(await req.arrayBuffer());
+          if (!bytes.byteLength || bytes.byteLength > MATERIAL_MAX) return json({ error: '报告材料不超过 50MB' }, 400, cors);
+          try { await uploadMaterial(env, ctx, uid, mat!, name, kind, bytes); }
+          catch (e) { return json({ error: driveSaveFail(e) }, 502, cors); }
           return json({ result: { kind, convert_later: convertToPdfLater(kind) } }, 200, cors);
         }
-        const [row] = await withUser(env, uid, (sql) => sql`select path, name, kind from public.material_path(${mat!}::uuid)`);
-        return json({ result: row ? { url: await link(String(row.path)), name: row.name, kind: row.kind } : null }, 200, { ...cors, 'cache-control': 'no-store' });
+        const [row] = await withUser(env, uid, (sql) => sql`select file_token, name, kind from public.material_file(${mat!}::uuid)`);
+        return json({ result: row ? { url: await link(String(row.file_token), String(row.kind)), name: row.name, kind: row.kind } : null }, 200, { ...cors, 'cache-control': 'no-store' });
+      }
+      // 云空间自检（0267）：中心负责人上线后跑一次，不碰任何投稿
+      if (url.pathname === '/api/drive-check' && req.method === 'POST') {
+        if (req.headers.get('origin') !== appOrigin) return json({ error: '来源不允许' }, 403, cors);
+        const [me] = await withUser(env, uid, (sql) => sql`select app_role() = 'director' as ok`);
+        if (!me?.ok) return json({ error: '由中心负责人办理' }, 403, cors);
+        const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+        return json({ result: await driveCheck(env, ctx, url.origin, { big: body.big === true, doc: typeof body.doc === 'string' ? body.doc : null }) }, 200, { ...cors, 'cache-control': 'no-store' });
       }
       const sec = url.pathname.match(/^\/api\/secret\/(set|get)$/)?.[1];
       if (sec && req.method === 'POST') {
