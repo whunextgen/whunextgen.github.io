@@ -24,6 +24,7 @@ export interface Env {
   APP_ORIGIN?: string;                        // 前端地址；不设时前端与接口同源（页面由本 Worker 的静态资源提供）
   HR_PRIVATE_KEY?: string;                   // 独立32字节base64密钥，私密资料/PDF；不得随代码提交
   FEISHU_GRANT_SCOPES?: string;               // 中心负责人授权的权限名（空格分隔）；不设用代码里的 GRANT_SCOPES
+  SUPABASE_URL?: string; SUPABASE_SERVICE_ROLE_KEY?: string;   // 报告材料、快照 PDF 存在 Supabase Storage 的私有桶（0266）；不设时这两项不可用
   VAULT_KEY?: string;                         // 加密密钥与账号用的口令；丢了，库里存的密钥就解不开
   FEISHU_NOTIFY?: string;                     // 设为 on 才真正发飞书通知；不设时消息只在数据库里排队，过 24 小时作废
   ASSIST_CHAT_ID?: string;                    // 协助群。队列里对象为 assist 的通知（GitHub 事件）发到这个群
@@ -41,7 +42,7 @@ export const VIEWS = new Set(['hr_invitation_default','hr_interview_calendar','h
   'biweekly_report', 'biweekly_status', 'submission', 'submission_review', 'review_point', 'review_thread', 'review_summary',
   'arr_cycle', 'arr_sponsor', 'arr_claim', 'path_tracker', 'path_person', 'rank_change',
   'seminar', 'snapshot', 'snapshot_pitch', 'query', 'person_attr', 'daily_mine', 'attend_event', 'assessment', 'merit', 'path_alert',
-  'today_mine', 'review_note', 'praise_mine', 'challenge_mine', 'title_mine', 'coin_mine', 'coin_ledger', 'compute_grant', 'period_record', 'unit_coin', 'unit_coin_balance', 'cluster_quota', 'cluster_usage', 'cluster_node', 'cluster_account', 'cluster_request', 'cluster_topic', 'course', 'unit_status', 'meeting', 'meeting_sync', 'center_calendar', 'meeting_session', 'meeting_series', 'feishu_chat', 'calendar_mark', 'calendar_title', 'director_grant', 'calendar_rename', 'calendar_record', 'daily_card_pref', 'feishu_id_health', 'grant_test_meeting', 'query_draft', 'speak_order', 'meeting_transcript', 'council_motion', 'council_ballot', 'council_speech', 'council_info', 'council_rep', 'council_rep_pick', 'council_meeting', 'fixed_change', 'period_report', 'path_council', 'council_targets', 'council_people', 'selection_roster', 'recruit', 'recruit_interest', 'trial', 'trial_filing', 'feedback', 'admission_quota', 'admission', 'newcomer', 'term_review', 'term_record', 'special_approval', 'special_targets', 'special_budget_open', 'topic_issue', 'request_live', 'coin_quarter', 'budget_coin_exchange', 'coin_flow', 'coin_now', 'coin_task_rule', 'coin_task_award', 'feedback_route', 'api_grant', 'api_quarter', 'unit_api_key', 'unit_key_access', 'pay_grade', 'salary_people', 'salary_month', 'salary_line', 'candidate',
+  'today_mine', 'review_note', 'praise_mine', 'challenge_mine', 'title_mine', 'coin_mine', 'coin_ledger', 'compute_grant', 'period_record', 'unit_coin', 'unit_coin_balance', 'cluster_quota', 'cluster_usage', 'cluster_node', 'cluster_account', 'cluster_request', 'cluster_topic', 'course', 'unit_status', 'meeting', 'meeting_sync', 'center_calendar', 'meeting_session', 'meeting_series', 'feishu_chat', 'calendar_mark', 'calendar_title', 'director_grant', 'calendar_rename', 'calendar_record', 'daily_card_pref', 'pitch_card_count', 'meeting_deck', 'pitch_material', 'snapshot_pdf', 'feishu_id_health', 'grant_test_meeting', 'query_draft', 'speak_order', 'meeting_transcript', 'council_motion', 'council_ballot', 'council_speech', 'council_info', 'council_rep', 'council_rep_pick', 'council_meeting', 'fixed_change', 'period_report', 'path_council', 'council_targets', 'council_people', 'selection_roster', 'recruit', 'recruit_interest', 'trial', 'trial_filing', 'feedback', 'admission_quota', 'admission', 'newcomer', 'term_review', 'term_record', 'special_approval', 'special_targets', 'special_budget_open', 'topic_issue', 'request_live', 'coin_quarter', 'budget_coin_exchange', 'coin_flow', 'coin_now', 'coin_task_rule', 'coin_task_award', 'feedback_route', 'api_grant', 'api_quarter', 'unit_api_key', 'unit_key_access', 'pay_grade', 'salary_people', 'salary_month', 'salary_line', 'candidate',
   'category_subject', 'budget_alloc', 'line_exec', 'line_pick', 'budget_revision', 'budget_review',
   'resource_pick', 'resource_plan', 'resource_request', 'resource_stock', 'secret_access', 'petty_cash',
   'perm', 'role', 'role_grant', 'rbac_log',
@@ -283,6 +284,13 @@ export const RPC: Record<string, [string, string][]> = {
   save_calendar_title: [['pattern', 'text'], ['kind', 'text'], ['seminar', 'text']],
   director_grant_revoke: [],
   calendar_rename: [['from', 'text'], ['to', 'text']],
+  // 会议幻灯（0266）
+  submit_query_card: [['pitch', 'uuid'], ['axis', 'text'], ['body', 'text'], ['page', 'int']],
+  draft_set_axis: [['id', 'uuid'], ['axis', 'text']],
+  draft_delete: [['id', 'uuid']],
+  draft_mark: [['id', 'uuid'], ['responded', 'text']],
+  draft_merge: [['keep', 'uuid'], ['others', 'uuid[]']],
+  deck_set: [['event', 'uuid'], ['pos', 'jsonb']],
   set_daily_card: [['on', 'boolean']],
   set_daily_card_running: [['on', 'boolean']],
   preview_daily_card: [['user', 'uuid']],
@@ -959,6 +967,115 @@ async function calendarRecords(env: Env, base: string) {
     await save(t.root_event_id, worst, [`日程本身：${note}`, ...notes].join('；'));
   }
 }
+// ---------- 会议幻灯（0266）：私有存储（报告材料、快照 PDF）、快照导出 PDF、质疑卡建议归类 ----------
+// 存储用 Supabase Storage 的私有桶，只经接口层读写（服务端密钥只在接口层）；页面拿到的是短时有效、带签名的本站链接
+export const STORAGE_BUCKET = 'zhengze-files';
+export const MATERIAL_MAX = 50 * 1024 * 1024;
+export function storageConfig(env: Env) {
+  return env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY ? { url: env.SUPABASE_URL.replace(/\/+$/, ''), key: env.SUPABASE_SERVICE_ROLE_KEY } : null;
+}
+export const storageObjectUrl = (base: string, path: string) => `${base}/storage/v1/object/${STORAGE_BUCKET}/${path.split('/').map(encodeURIComponent).join('/')}`;
+const storageHeaders = (key: string, extra: Record<string, string> = {}) => ({ authorization: `Bearer ${key}`, apikey: key, ...extra });
+async function storagePut(env: Env, path: string, body: BodyInit, type: string) {
+  const c = storageConfig(env)!;
+  const r = await fetch(storageObjectUrl(c.url, path), { method: 'POST', headers: storageHeaders(c.key, { 'content-type': type, 'x-upsert': 'true' }), body });
+  if (!r.ok) throw new Error(`存储返回 ${r.status}：${(await r.text().catch(() => '')).slice(0, 160)}`);
+}
+async function storageGet(env: Env, path: string) {
+  const c = storageConfig(env)!;
+  return fetch(storageObjectUrl(c.url, path), { headers: storageHeaders(c.key) });
+}
+async function storageDelete(env: Env, path: string) {
+  const c = storageConfig(env)!;
+  await fetch(`${c.url}/storage/v1/object/${STORAGE_BUCKET}`, { method: 'DELETE', headers: storageHeaders(c.key, { 'content-type': 'application/json' }), body: JSON.stringify({ prefixes: [path] }) }).catch(() => null);
+}
+// 报告材料：按文件名认类型；存放位置 material/<投稿>/<随机>.<类型>
+export function materialKind(name: string): 'pdf' | 'ppt' | 'pptx' | null {
+  const m = String(name).toLowerCase().match(/\.(pdf|pptx?|key)$/);
+  return m && m[1] !== 'key' ? (m[1] as 'pdf' | 'ppt' | 'pptx') : null;
+}
+export const materialPath = (pitch: string, kind: string, rand: string) => `material/${pitch}/${rand}.${kind}`;
+export const CONTENT_TYPE: Record<string, string> = { pdf: 'application/pdf', ppt: 'application/vnd.ms-powerpoint', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' };
+// PPT/PPTX 转 PDF 的接口留给以后（服务端转换），现在只存、只给下载
+export const convertToPdfLater = (kind: string) => kind === 'ppt' || kind === 'pptx';
+// 下载链接：本站 /api/file?t=…，五分钟有效，签的是存放位置
+export const FILE_TTL = 300;
+// 签名里用「.」分段，存放位置里的「.」先换掉
+export const fileSign = (secret: string, path: string, now = Date.now()) => sign(secret, 'file', path.replace(/\./g, '%2E'), FILE_TTL, now);
+export const fileVerify = async (secret: string, token: string | undefined, now = Date.now()) => (await verify(secret, 'file', token, now))?.replace(/%2E/g, '.') ?? null;
+
+// 快照链接 → 飞书文档：docx、旧版 doc、知识库页面（再查实际的文档）；表格等不导出 PDF
+export function parseFeishuDoc(link: string): { type: 'docx' | 'doc' | 'wiki'; token: string } | { unsupported: string } {
+  const m = String(link).match(/\/(docx|docs|doc|wiki|sheets|base|mindnotes|file|slides)\/([A-Za-z0-9]{8,})/);
+  if (!m) return { unsupported: '不是飞书文档的链接' };
+  if (m[1] === 'docx') return { type: 'docx', token: m[2] };
+  if (m[1] === 'docs' || m[1] === 'doc') return { type: 'doc', token: m[2] };
+  if (m[1] === 'wiki') return { type: 'wiki', token: m[2] };
+  return { unsupported: `飞书${m[1]}不能导出 PDF` };
+}
+// 读不到（没开放阅读、没有权限）的错误
+export const exportPermDenied = (r: any) => [1069902, 1061004, 1061045, 1063002, 131006].includes(Number(r?.code)) || /permission|forbidden|no access|not have access|无权限/i.test(String(r?.msg ?? ''))
+  || Number(r?.data?.result?.job_status) === 110;
+export const PERM_HINT = '正则读不到这份文档，请把分享设为组织内获得链接的人可阅读';
+async function snapshotPdfSync(env: Env) {
+  if (!storageConfig(env)) return;   // 没有配存储的不做
+  const todo = await withUser(env, null, (sql) => sql`select snapshot_id, link, status, ticket, doc_token, doc_type from public.snapshot_pdf_todo()`).catch(() => []);
+  if (!todo.length) return;
+  const auth = await tenantAuth(env);
+  if (!auth) return;
+  const json = { ...auth, 'content-type': 'application/json; charset=utf-8' };
+  const save = (id: string, status: string, o: { ticket?: string | null; token?: string | null; type?: string | null; path?: string | null; error?: string | null; perm?: boolean } = {}) =>
+    withUser(env, null, (sql) => sql`select public.snapshot_pdf_save(${id}::uuid, ${status}, ${o.ticket ?? null}, ${o.token ?? null}, ${o.type ?? null}, ${o.path ?? null}, ${o.error ?? null}, ${o.perm ?? false})`).catch((e) => console.error('存快照 PDF', e));
+  for (const t of todo as { snapshot_id: string; link: string; status: string; ticket: string | null; doc_token: string | null; doc_type: string | null }[]) {
+    if (t.status === 'queued' || !t.ticket) {
+      const d = parseFeishuDoc(t.link);
+      if ('unsupported' in d) { await save(t.snapshot_id, 'failed', { error: d.unsupported }); continue; }
+      let type: string = d.type, token = d.token;
+      if (d.type === 'wiki') {
+        const w = await feishu(`/wiki/v2/spaces/get_node?token=${encodeURIComponent(d.token)}`, { headers: auth }).catch((e) => ({ code: -1, msg: String(e) }));
+        if (w?.code !== 0) { await save(t.snapshot_id, exportPermDenied(w) ? 'failed' : 'retry', { error: `${exportPermDenied(w) ? PERM_HINT + '（' : ''}读知识库页面：${feishuErrText(w)}${exportPermDenied(w) ? '）' : ''}`.slice(0, 300), perm: exportPermDenied(w) }); continue; }
+        type = String(w.data?.node?.obj_type ?? ''); token = String(w.data?.node?.obj_token ?? '');
+        if (type !== 'docx' && type !== 'doc') { await save(t.snapshot_id, 'failed', { error: `知识库页面是${type || '未知类型'}，不能导出 PDF` }); continue; }
+      }
+      const c = await feishu('/drive/v1/export_tasks', { method: 'POST', headers: json, body: JSON.stringify({ file_extension: 'pdf', token, type }) }).catch((e) => ({ code: -1, msg: String(e) }));
+      if (c?.code !== 0 || !c.data?.ticket) { const p = exportPermDenied(c); await save(t.snapshot_id, p ? 'failed' : 'retry', { token, type, perm: p, error: `${p ? PERM_HINT + '：' : ''}建导出任务：${feishuErrText(c)}`.slice(0, 300) }); continue; }
+      await save(t.snapshot_id, 'running', { ticket: String(c.data.ticket), token, type });
+      continue;
+    }
+    const g = await feishu(`/drive/v1/export_tasks/${encodeURIComponent(t.ticket)}?token=${encodeURIComponent(String(t.doc_token))}`, { headers: auth }).catch((e) => ({ code: -1, msg: String(e) }));
+    const st = Number(g?.data?.result?.job_status);
+    if (g?.code !== 0 || (st !== 0 && st !== 1 && st !== 2)) { const p = exportPermDenied(g); await save(t.snapshot_id, p ? 'failed' : 'retry', { perm: p, error: `${p ? PERM_HINT + '：' : ''}查导出任务：${feishuErrText(g)}${Number.isFinite(st) ? `（job_status ${st}：${g?.data?.result?.job_error_msg ?? ''}）` : ''}`.slice(0, 300) }); continue; }
+    if (st !== 0) { await save(t.snapshot_id, 'running'); continue; }   // 还在导
+    const f = await fetch(`https://open.feishu.cn/open-apis/drive/v1/export_tasks/file/${encodeURIComponent(String(g.data.result.file_token))}/download`, { headers: auth }).catch(() => null);
+    if (!f?.ok) { await save(t.snapshot_id, 'retry', { error: `下载导出的 PDF 失败 ${f?.status ?? ''}` }); continue; }
+    const path = `snapshot/${t.snapshot_id}.pdf`;
+    try { await storagePut(env, path, await f.arrayBuffer(), 'application/pdf'); await save(t.snapshot_id, 'done', { path }); }
+    catch (e: any) { await save(t.snapshot_id, 'retry', { error: String(e?.message ?? e).slice(0, 300) }); }
+  }
+}
+// 质疑卡没归类的：模型建议理、据、体、用中的哪一问（有可用的模型时）
+export function parseAxisSuggestions(text: string, ids: string[]): { id: string; axis: string }[] {
+  const m = String(text).match(/\{[\s\S]*\}/);
+  if (!m) return [];
+  let j: any; try { j = JSON.parse(m[0]); } catch { return []; }
+  return ((j?.items ?? []) as { id?: string; axis?: string }[]).filter((x) => x && ids.includes(String(x.id)) && ['li', 'ju', 'ti', 'yong'].includes(String(x.axis))).map((x) => ({ id: String(x.id), axis: String(x.axis) }));
+}
+async function suggestAxes(env: Env) {
+  const rows = await withUser(env, null, (sql) => sql`select id, body, label from public.drafts_to_suggest()`).catch(() => []);
+  if (!rows.length) return;
+  const cfg = await llmConfig(env);
+  if (!cfg) return;
+  const { default: Anthropic } = await import('@anthropic-ai/sdk');
+  const client = new Anthropic({ apiKey: cfg.apiKey, ...(cfg.baseURL ? { baseURL: cfg.baseURL } : {}) });
+  const list = (rows as { id: string; body: string; label: string }[]).map((r) => `${r.id}｜${r.label}｜${r.body}`).join('\n');
+  const res: any = await client.messages.create({ model: cfg.model, max_tokens: 4000,
+    system: `你在给研讨会上的质疑归类。四问：${AXIS_GUIDE}。每条只归一问。只输出一个 JSON 对象：{"items":[{"id":"编号","axis":"li|ju|ti|yong"}]}，不要别的文字。`,
+    messages: [{ role: 'user', content: `每行是「编号｜稿子｜质疑」：\n${list}` }] } as any).catch((e: any) => { console.error('建议归类', e); return null; });
+  const text = (res?.content ?? []).filter((b: any) => b.type === 'text').map((b: any) => b.text).join('');
+  for (const s of parseAxisSuggestions(text, (rows as { id: string }[]).map((r) => r.id)))
+    await withUser(env, null, (sql) => sql`select public.draft_suggest(${s.id}::uuid, ${s.axis})`).catch(() => null);
+}
+
 const goneMsg = (x: any) => /not exist|not found|deleted|cancel/i.test(String(x?.msg ?? ''));
 async function calendarSync(env: Env) {
   const [w] = await withUser(env, null, (sql) => sql`select calendar_id, from_ts, to_ts from public.calendar_pull_window()`).catch(() => []);
@@ -2047,6 +2164,42 @@ export default {
         if (!/^[0-9a-f-]{36}$/.test(String(body.id ?? ''))) return json({ error: '参数有误' }, 400, cors);
         return json({ result: await grantTestDelete(env, uid, String(body.id)) }, 200, cors);
       }
+      // 报告材料、快照 PDF（0266）：上传、取短时下载链接、按链接下载。存储只经接口层
+      const mat = url.pathname.match(/^\/api\/material\/([0-9a-f-]{36})$/)?.[1];
+      const spdf = url.pathname.match(/^\/api\/snapshot-pdf\/([0-9a-f-]{36})$/)?.[1];
+      if (mat || spdf || url.pathname === '/api/file') {
+        if (!storageConfig(env)) return json({ error: '尚未配置文件存储（SUPABASE_URL、SUPABASE_SERVICE_ROLE_KEY），暂不能上传或查看' }, 503, cors);
+        const link = async (path: string) => `/api/file?t=${encodeURIComponent(await fileSign(env.SESSION_SECRET, path))}`;
+        if (url.pathname === '/api/file') {
+          const path = await fileVerify(env.SESSION_SECRET, url.searchParams.get('t') ?? undefined);
+          if (!path) return json({ error: '链接已过期，请刷新页面' }, 403, cors);
+          const r = await storageGet(env, path);
+          if (!r.ok) return json({ error: `取文件失败 ${r.status}` }, 502, cors);
+          const kind = path.split('.').pop() ?? '';
+          return new Response(r.body, { headers: { ...cors, 'content-type': CONTENT_TYPE[kind] ?? 'application/octet-stream', 'cache-control': 'private, max-age=300' } });
+        }
+        if (spdf) {
+          const [row] = await withUser(env, uid, (sql) => sql`select public.snapshot_pdf_path(${spdf}::uuid) as p`);
+          return json({ result: row?.p ? { url: await link(String(row.p)) } : null }, 200, { ...cors, 'cache-control': 'no-store' });
+        }
+        if (req.method === 'POST') {
+          if (req.headers.get('origin') !== appOrigin) return json({ error: '来源不允许' }, 403, cors);
+          const name = String(url.searchParams.get('name') ?? '').slice(0, 200);
+          const kind = materialKind(name);
+          if (!kind) return json({ error: '报告材料只收 PDF、PPT、PPTX；Keynote 请导出 PDF' }, 400, cors);
+          const size = Number(req.headers.get('content-length') ?? 0);
+          if (!size || size > MATERIAL_MAX) return json({ error: '报告材料不超过 50MB' }, 400, cors);
+          const [ok] = await withUser(env, uid, (sql) => sql`select public.material_can_upload(${mat!}::uuid) as ok`);
+          if (!ok?.ok) return json({ error: '报告材料由报告人（接收以后）或该研讨会的组织者上传' }, 403, cors);
+          const path = materialPath(mat!, kind, b64u(crypto.getRandomValues(new Uint8Array(12))).replace(/[^A-Za-z0-9_-]/g, ''));
+          await storagePut(env, path, req.body!, CONTENT_TYPE[kind]);
+          const [row] = await withUser(env, uid, (sql) => sql`select public.material_save(${mat!}::uuid, ${path}, ${name}, ${kind}, ${size}::bigint) as old`);
+          if (row?.old && row.old !== path) await storageDelete(env, String(row.old));
+          return json({ result: { kind, convert_later: convertToPdfLater(kind) } }, 200, cors);
+        }
+        const [row] = await withUser(env, uid, (sql) => sql`select path, name, kind from public.material_path(${mat!}::uuid)`);
+        return json({ result: row ? { url: await link(String(row.path)), name: row.name, kind: row.kind } : null }, 200, { ...cors, 'cache-control': 'no-store' });
+      }
       const sec = url.pathname.match(/^\/api\/secret\/(set|get)$/)?.[1];
       if (sec && req.method === 'POST') {
         if (req.headers.get('origin') !== appOrigin) return json({ error: '来源不允许' }, 403, cors);
@@ -2102,6 +2255,9 @@ export default {
     await transcriptSync(env).catch((e) => console.error('录音整理', e));
     // 测试会（0256）：会后查录制、妙记和逐字稿
     await grantTestSync(env).catch((e) => console.error('测试会', e));
+    // 会议幻灯（0266）：快照导出 PDF、质疑卡建议归类
+    await snapshotPdfSync(env).catch((e) => console.error('快照导出 PDF', e));
+    await suggestAxes(env).catch((e) => console.error('质疑卡建议归类', e));
     // 每日卡片（0262）：总开关打开、北京时间 9 点以后，每人每天一张
     await withUser(env, null, (sql) => sql`select public.daily_card_tick()`).catch((e) => console.error('每日卡片', e));
     // 飞书头像补齐每小时一轮（每小时头 5 分钟）
