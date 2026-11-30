@@ -7,7 +7,28 @@ permissions:
   contents: read
 jobs:
   verify_0:
-    name: "web test and build"
+    name: "root verification"
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: "."
+    env:
+      CI: "true"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install dependencies
+        id: install
+        run: npm ci --no-audit --no-fund
+      - name: test
+        if: ${{ always() && steps.install.outcome == 'success' }}
+        run: npm test
+  verify_1:
+    name: "web verification"
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -24,16 +45,14 @@ jobs:
       - name: Install dependencies
         id: install
         run: npm ci --no-audit --no-fund
-      - name: test
+      - name: typecheck
         if: ${{ always() && steps.install.outcome == 'success' }}
-        run: |
-          echo "Missing npm script: test; verification is incomplete."
-          exit 1
+        run: npx --no-install tsc --noEmit -p .
       - name: build
         if: ${{ always() && steps.install.outcome == 'success' }}
         run: npm run build
-  verify_1:
-    name: "worker test and build"
+  verify_2:
+    name: "worker verification"
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -47,14 +66,34 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Install root dependencies
+        id: install_root
+        # worker/test/mcp.test.ts 等用到的 @electric-sql/pglite 只在根目录 package.json 里
+        working-directory: "."
+        run: npm ci --no-audit --no-fund
       - name: Install dependencies
         id: install
         run: npm ci --no-audit --no-fund
       - name: test
-        if: ${{ always() && steps.install.outcome == 'success' }}
-        run: npm test
-      - name: build
-        if: ${{ always() && steps.install.outcome == 'success' }}
+        if: ${{ always() && steps.install.outcome == 'success' && steps.install_root.outcome == 'success' }}
         run: |
-          echo "Missing npm script: build; verification is incomplete."
-          exit 1
+          # 逐个跑，不因第一个失败就截断；失败摘要写进 annotation 便于定位
+          fail=0
+          for f in test/*.test.ts; do
+            echo "===== $f ====="
+            code=0
+            out=$(node --experimental-strip-types "$f" 2>&1) || code=$?
+            printf '%s\n' "$out"
+            if [ "$code" -eq 0 ]; then
+              echo "passed: $f"
+            else
+              echo "::error title=worker test failed::$f"
+              summary=$(printf '%s\n' "$out" | grep -v '^[[:space:]]*$' | tail -n 8 | tr '\n' '|' | tr -d '%' | cut -c1-1800)
+              echo "::error title=worker test detail ($f)::${summary:-no output}"
+              fail=1
+            fi
+          done
+          exit $fail
+      - name: typecheck
+        if: ${{ always() && steps.install.outcome == 'success' }}
+        run: npm run typecheck
