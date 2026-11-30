@@ -66,11 +66,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Install root dependencies
+        id: install_root
+        # worker/test/mcp.test.ts 等用到的 @electric-sql/pglite 只在根目录 package.json 里
+        working-directory: "."
+        run: npm ci --no-audit --no-fund
       - name: Install dependencies
         id: install
         run: npm ci --no-audit --no-fund
       - name: test
-        if: ${{ always() && steps.install.outcome == 'success' }}
+        if: ${{ always() && steps.install.outcome == 'success' && steps.install_root.outcome == 'success' }}
         run: |
           # 逐个跑，不因第一个失败就截断；失败摘要写进 annotation 便于定位
           fail=0
