@@ -41,7 +41,7 @@ export const VIEWS = new Set(['hr_invitation_default','hr_interview_calendar','h
   'biweekly_report', 'biweekly_status', 'submission', 'submission_review', 'review_point', 'review_thread', 'review_summary',
   'arr_cycle', 'arr_sponsor', 'arr_claim', 'path_tracker', 'path_person', 'rank_change',
   'seminar', 'snapshot', 'snapshot_pitch', 'query', 'person_attr', 'daily_mine', 'attend_event', 'assessment', 'merit', 'path_alert',
-  'today_mine', 'review_note', 'praise_mine', 'challenge_mine', 'title_mine', 'coin_mine', 'coin_ledger', 'compute_grant', 'period_record', 'unit_coin', 'unit_coin_balance', 'cluster_quota', 'cluster_usage', 'cluster_node', 'cluster_account', 'cluster_request', 'cluster_topic', 'course', 'unit_status', 'meeting', 'meeting_sync', 'center_calendar', 'meeting_session', 'meeting_series', 'feishu_chat', 'calendar_mark', 'calendar_title', 'director_grant', 'calendar_rename', 'grant_test_meeting', 'query_draft', 'speak_order', 'meeting_transcript', 'council_motion', 'council_ballot', 'council_speech', 'council_info', 'council_rep', 'council_rep_pick', 'council_meeting', 'fixed_change', 'period_report', 'path_council', 'council_targets', 'council_people', 'selection_roster', 'recruit', 'recruit_interest', 'trial', 'trial_filing', 'feedback', 'admission_quota', 'admission', 'newcomer', 'term_review', 'term_record', 'special_approval', 'special_targets', 'special_budget_open', 'topic_issue', 'request_live', 'coin_quarter', 'budget_coin_exchange', 'coin_flow', 'coin_now', 'coin_task_rule', 'coin_task_award', 'feedback_route', 'api_grant', 'api_quarter', 'unit_api_key', 'unit_key_access', 'pay_grade', 'salary_people', 'salary_month', 'salary_line', 'candidate',
+  'today_mine', 'review_note', 'praise_mine', 'challenge_mine', 'title_mine', 'coin_mine', 'coin_ledger', 'compute_grant', 'period_record', 'unit_coin', 'unit_coin_balance', 'cluster_quota', 'cluster_usage', 'cluster_node', 'cluster_account', 'cluster_request', 'cluster_topic', 'course', 'unit_status', 'meeting', 'meeting_sync', 'center_calendar', 'meeting_session', 'meeting_series', 'feishu_chat', 'calendar_mark', 'calendar_title', 'director_grant', 'calendar_rename', 'daily_card_pref', 'grant_test_meeting', 'query_draft', 'speak_order', 'meeting_transcript', 'council_motion', 'council_ballot', 'council_speech', 'council_info', 'council_rep', 'council_rep_pick', 'council_meeting', 'fixed_change', 'period_report', 'path_council', 'council_targets', 'council_people', 'selection_roster', 'recruit', 'recruit_interest', 'trial', 'trial_filing', 'feedback', 'admission_quota', 'admission', 'newcomer', 'term_review', 'term_record', 'special_approval', 'special_targets', 'special_budget_open', 'topic_issue', 'request_live', 'coin_quarter', 'budget_coin_exchange', 'coin_flow', 'coin_now', 'coin_task_rule', 'coin_task_award', 'feedback_route', 'api_grant', 'api_quarter', 'unit_api_key', 'unit_key_access', 'pay_grade', 'salary_people', 'salary_month', 'salary_line', 'candidate',
   'category_subject', 'budget_alloc', 'line_exec', 'line_pick', 'budget_revision', 'budget_review',
   'resource_pick', 'resource_plan', 'resource_request', 'resource_stock', 'secret_access', 'petty_cash',
   'perm', 'role', 'role_grant', 'rbac_log',
@@ -283,6 +283,9 @@ export const RPC: Record<string, [string, string][]> = {
   save_calendar_title: [['pattern', 'text'], ['kind', 'text'], ['seminar', 'text']],
   director_grant_revoke: [],
   calendar_rename: [['from', 'text'], ['to', 'text']],
+  set_daily_card: [['on', 'boolean']],
+  set_daily_card_running: [['on', 'boolean']],
+  preview_daily_card: [['user', 'uuid']],
   remove_calendar_title: [['pattern', 'text']],
   record_training: [['course', 'text'], ['on', 'date'], ['present', 'uuid[]'], ['leave', 'uuid[]']],
   save_personal_snapshot: [['topic', 'uuid'], ['title', 'text'], ['link', 'text'], ['note', 'text']],
@@ -1477,7 +1480,8 @@ export function noticeView(body: NoticeBody, origin: string, appId?: string) {
 // 会议排期的通知（0252）：征稿、讲座预告、联席会议通知、签到通知。payload.card = {title, tone, tag, fields, list, buttons}。
 // 与 noticeView 给出同样的东西，另加列表（议程、已接收的报告）和第二个按钮；卡片仍由 noticeCard 画，样式完全相同
 export type SessionCardSpec = { title: string; tone?: string | null; tag?: string | null; fields?: [string, string][] | null;
-  list?: { title: string; items: string[]; muted?: boolean | null } | null; buttons?: { text: string; url: string; primary?: boolean }[] | null };
+  list?: { title: string; items: string[]; muted?: boolean | null } | null; buttons?: { text: string; url: string; primary?: boolean }[] | null;
+  sections?: { title: string; items: string[]; muted?: boolean | null }[] | null };   // 几块列表（每日卡片，0262），排法与 list 相同
 function cardView(body: NoticeBody, spec: SessionCardSpec, origin: string, appId?: string) {
   const kind: NoticeKind = spec.tone && spec.tone in KIND ? (spec.tone as NoticeKind) : 'post';
   const title = spec.title.trim().slice(0, 40);
@@ -1487,13 +1491,16 @@ function cardView(body: NoticeBody, spec: SessionCardSpec, origin: string, appId
   // 列表：空的不放；数据库给出的占位行（如「暂无已附议的议题」）用淡色
   const items = (spec.list?.items ?? []).map(String).filter((x) => x.trim() !== '');
   const list = spec.list && items.length ? { title: String(spec.list.title ?? ''), items, muted: spec.list.muted === true } : null;
+  // 几块列表：空的不放
+  const lists = [...(list ? [list] : []), ...(Array.isArray(spec.sections) ? spec.sections : []).map((x) => ({ title: String(x?.title ?? ''), items: (x?.items ?? []).map(String).filter((i) => i.trim() !== ''), muted: x?.muted === true }))
+    .filter((x) => x.items.length)];
   // 按钮：站内页面在飞书里直达（与其他通知相同）；会议链接原样打开。第一个是主按钮，其余不带边框
   const link = (u: string) => (u.startsWith('#/') ? inFeishu(`${origin}/${u}`, origin, appId) : u);
   const btns = (spec.buttons ?? []).filter((b) => b && typeof b.url === 'string' && (/^#\/[\w\-/]*$/.test(b.url) || /^https:\/\/\S+$/.test(b.url))).slice(0, 3)
     .map((b) => ({ text: String(b.text ?? '').slice(0, 12) || '前往查看', url: link(b.url) }));
   const first = btns[0] ?? { text: '前往查看', url: inFeishu(`${origin}/#/`, origin, appId) };
   return { kind, title, tag, sub: body.at ? `${body.at} 北京时间` : '正则', fields, text: undefined as string | undefined, all: body.all === true, done: null as string | null, act: null as string | null,
-    btn: { text: first.text, type: KIND[kind].btn, url: first.url }, more: btns.slice(1).map((b) => ({ ...b, type: 'text' })), list,
+    btn: { text: first.text, type: KIND[kind].btn, url: first.url }, more: btns.slice(1).map((b) => ({ ...b, type: 'text' })), list, lists,
     note: ['正则', body.by ? `经办：${body.by}` : ''].filter(Boolean).join(' · ') };
 }
 // 卡片摘要：会话列表和系统通知里显示的那一行。旧版飞书网页显示不了卡片，至少摘要里看得到要点（#138）
@@ -1527,8 +1534,7 @@ export function noticeCard(body: NoticeBody, origin: string, appId?: string, mar
     if (b && a[1].length <= 14 && b[1].length <= 14) { main.push(row([kv(a), kv(b)])); i += 2; } else { main.push(row([kv(a)])); i += 1; }
   }
   // 列表（会议议程、已接收的报告）：小标题下面逐条列，与更新说明的分节同样排法
-  const vl = 'list' in v ? v.list : null;
-  if (vl) main.push(col2(plain(vl.title, 'zz-mute', 'notation'), plain(vl.items.join('\n'), vl.muted ? 'zz-mute' : 'zz-ink')));
+  for (const vl of 'lists' in v ? v.lists : []) main.push(col2(plain(vl.title, 'zz-mute', 'notation'), plain(vl.items.join('\n'), vl.muted ? 'zz-mute' : 'zz-ink')));
   // 分段的长通知（双周表通报、更新说明）：小标题下面逐条列，长的折叠起来
   const lines = (v.text ?? '').split('\n').map((x) => x.trim()).filter(Boolean);
   const isHead = (x: string) => /^(已登记|未登记|连续两期及以上未登记|新增|调整|修复|说明)$/.test(x);
@@ -2040,6 +2046,8 @@ export default {
     await transcriptSync(env).catch((e) => console.error('录音整理', e));
     // 测试会（0256）：会后查录制、妙记和逐字稿
     await grantTestSync(env).catch((e) => console.error('测试会', e));
+    // 每日卡片（0262）：总开关打开、北京时间 9 点以后，每人每天一张
+    await withUser(env, null, (sql) => sql`select public.daily_card_tick()`).catch((e) => console.error('每日卡片', e));
     // 飞书头像补齐每小时一轮（每小时头 5 分钟）
     if (new Date().getUTCMinutes() < 5) await avatarSync(env).catch((e) => console.error('飞书头像', e));
     // 正则所在的群也是每小时一轮，组织者选研讨会的群用

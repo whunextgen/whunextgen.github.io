@@ -49,4 +49,11 @@ const allDay = calendarEventBody(t, O, 'create') as any;
 ok(allDay.start_time.date === '2026-12-06' && allDay.end_time.date === '2026-12-07' && allDay.vchat.meeting_settings.auto_record === true && allDay.vchat.meeting_settings.owner_id === 'on_demo', '全天日程和自动录制', JSON.stringify(allDay));
 const times = calendarEventBody({ ...t, start_ts: 100, end_ts: 200 }, O, 'times') as any;
 ok(!('summary' in times) && times.start_time.timestamp === '100' && times.start_time.timezone === 'Asia/Shanghai', '只改时间', JSON.stringify(times));
+// 每日卡片（0262）：几块列表依次排，空的不放；单个按钮
+const daily = sessionCard({ title: '今日 · 12月5日（周六）', tone: 'fyi', tag: '每日', fields: [['昨天得名义币', '6'], ['本回合还剩', '2 天']],
+  sections: [{ title: '当日三项', items: ['修订草稿：还没登记（日常登记，记 2 名义币）'] }, { title: '空的', items: [] }, { title: '待我办理', items: ['派给本人的任务 1 项'] }],
+  buttons: [{ text: '打开我的事项', url: '#/' }] } as any, { at: '12-05 09:05' }, O, APP);
+const dt = flat(daily.body).filter((x: any) => x.tag === 'plain_text').map((x: any) => x.content);
+ok(dt.includes('当日三项') && dt.includes('待我办理') && !dt.includes('空的') && dt.indexOf('当日三项') < dt.indexOf('待我办理'), '每日卡片：几块列表依次排，空的不放', JSON.stringify(dt));
+ok(flat(daily.body).filter((x: any) => x.tag === 'button').length === 1, '每日卡片：只有「打开我的事项」');
 console.log(bad ? `${bad} failed` : `schedule card: all passed (${n})`); process.exit(bad ? 1 : 0);
