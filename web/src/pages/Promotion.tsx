@@ -11,12 +11,17 @@ type Act = 'approve' | 'return' | 'reject' | 'draft' | 'publish';
 interface Pub { at?: string; by?: string; url?: string; auto?: boolean }
 interface Row {
   id: string; seq: number; status: Status; content: string; has_notice: boolean; notice: string | null;
-  want_channels: unknown; draft: string | null; final_text: string | null; channels: unknown;
-  published: Record<string, Pub> | null; manual_todo: unknown; note: string | null;
+  want_channels: string[]; draft: string | null; final_text: string | null; channels: string[];
+  published: Record<string, Pub>; manual_todo: string[]; note: string | null;
   created_at: string; updated_at: string; decided_at: string | null;
   user_name: string; decided_by_name: string | null; mine: boolean; can_decide: boolean;
 }
 interface Setting { approver_id: string | null; approver_name: string | null; approver_active: boolean; updated_by_name: string | null; updated_at: string }
+
+// 视图回来的数组列可能是数组，也可能是 {a,b} 这样的字符串；读入时先按 unknown 收，还原成数组以后再当 Row 用
+type RawRow = Omit<Row, 'want_channels' | 'channels' | 'manual_todo' | 'published'> & {
+  want_channels: unknown; channels: unknown; manual_todo: unknown; published: Record<string, Pub> | null;
+};
 
 const ST: Record<Status, [string, string]> = {
   pending: ['待审批', 'warn'], returned: ['已退回', 'bad'], approved: ['已通过', 'ok'], rejected: ['已拒绝', ''], withdrawn: ['已撤回', ''],
@@ -31,7 +36,7 @@ const when = (v: string | null | undefined) => (v ? v.slice(5, 16).replace('T', 
 
 export function PromotionPage({ me }: { me: Me }) {
   const director = me.role === 'director';
-  const { data, error, reload } = useViews<{ rows: Row[]; setting: Setting[] }>({ rows: ['promotion'], setting: ['promotion_setting'] });
+  const { data, error, reload } = useViews<{ rows: RawRow[]; setting: Setting[] }>({ rows: ['promotion'], setting: ['promotion_setting'] });
   const [people, setPeople] = useState<{ id: string; name: string }[]>([]);
   const [err, setErr] = useState('');
   const [form, setForm] = useState<'' | 'new' | number>('');
@@ -45,7 +50,7 @@ export function PromotionPage({ me }: { me: Me }) {
       .catch(() => setPeople([]));
   }, [director]);
   if (!data) return <Loading error={error} />;
-  const rows = data.rows.map((r) => ({
+  const rows = data.rows.map((r): Row => ({
     ...r, want_channels: arr(r.want_channels), channels: arr(r.channels), manual_todo: arr(r.manual_todo), published: r.published ?? {},
   })).sort((a, b) => b.seq - a.seq);
   const setting = data.setting[0];
