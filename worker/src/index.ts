@@ -46,10 +46,18 @@ export const VIEWS = new Set(['hr_invitation_default','hr_interview_calendar','h
   'resource_pick', 'resource_plan', 'resource_request', 'resource_stock', 'secret_access', 'petty_cash',
   'perm', 'role', 'role_grant', 'rbac_log',
   'api_token', 'api_call',
-  'project_member', 'people_pick', 'project_cap', 'cap_request', 'budget_shift', 'project_asset', 'project_allocation', 'year_check', 'rule_lookup', 'task', 'task_step']);
+  'project_member', 'people_pick', 'project_cap', 'cap_request', 'budget_shift', 'project_asset', 'project_allocation', 'year_check', 'rule_lookup', 'task', 'task_step', 'promotion', 'promotion_setting']);
 
 // 函数名 → 参数名与类型（按位置传给数据库函数）
 export const RPC: Record<string, [string, string][]> = {
+  // 组内宣传（0264）：申请人提交、改后重提、撤回；审批人写稿、处理、登记人工发布；中心负责人指定审批人
+  submit_promotion: [['content', 'text'], ['has_notice', 'boolean'], ['notice', 'text'], ['channels', 'text']],
+  resubmit_promotion: [['seq', 'int'], ['content', 'text'], ['has_notice', 'boolean'], ['notice', 'text'], ['channels', 'text']],
+  withdraw_promotion: [['seq', 'int']],
+  save_promotion_draft: [['seq', 'int'], ['draft', 'text']],
+  decide_promotion: [['seq', 'int'], ['decision', 'text'], ['channels', 'text'], ['text', 'text'], ['note', 'text']],
+  mark_promotion_published: [['seq', 'int'], ['channel', 'text'], ['url', 'text']],
+  set_promotion_approver: [['user', 'uuid']],
   // 投稿与评审的自行填报
   submission_save: [['id', 'uuid'], ['project_id', 'uuid'], ['relation', 'text'], ['venue', 'text'], ['cycle', 'text'], ['number', 'int'], ['title', 'text'], ['status', 'text'], ['link', 'text'], ['scale', 'numeric'], ['keep', 'text'], ['ac_overall', 'numeric'], ['ac_text', 'text']],
   submission_delete: [['id', 'uuid']],
