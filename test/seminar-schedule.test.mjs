@@ -201,15 +201,15 @@ assert.equal(lr.length, 1); assert.equal(lr[0].payload.live.present, 0); n++;   
 at('2026-12-03T20:02:00+08:00'); await live();
 lr = await liveRows();
 assert.equal(lr.length, 1); assert.equal(lr[0].payload.live.present, 2); n++;            // 还没发出的那一条换成最新的
-assert.deepEqual(lr[0].payload.live.queue, ['虚构成员', '虚构组织乙']); n++;             // 汇报人不在发言顺序里
+assert.deepEqual(lr[0].payload.live.queue, []); n++;                                    // 不再列发言顺序（0266 取消轮流点名）
 await live(); assert.equal((await liveRows())[0].payload.live.present, 2); n++;
 // 发出后记下消息编号；之后的更新原地改那一条
 await q("update feishu_outbox set status='sent' where id=$1", [lr[0].id]);
 await call(null, "select session_live_saved($1,'om_demo_live_1')", [S1]);
-await q("update snapshot_pitch set card_round=true where id=$1", [pitch]);
+await q("insert into meeting_deck(event_id,pos) values($1, jsonb_build_object('key', 'queries:' || $2::text))", [ev[0].id, pitch]);   // 幻灯翻到质疑页（0266）
 at('2026-12-03T20:04:00+08:00'); await live();
 lr = await liveRows();
-assert.equal(lr.length, 2); assert.equal(lr[1].payload.live_msg, 'om_demo_live_1'); assert.equal(lr[1].payload.live.cur.phase, '写质疑卡'); n++;
+assert.equal(lr.length, 2); assert.equal(lr[1].payload.live_msg, 'om_demo_live_1'); assert.equal(lr[1].payload.live.cur.phase, '质疑'); n++;
 await fresh();
 
 // ---------- 超时自动散会；散会后卡片收尾、发散会小结，只一次 ----------

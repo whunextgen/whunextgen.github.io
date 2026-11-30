@@ -1177,7 +1177,7 @@ async function calendarSync(env: Env) {
     await withUser(env, null, (sql) => sql`select public.calendar_push_done(${Number(t.job_id)}::bigint, ${r?.code === 0}::boolean, ${err}::text, ${evId}::text, ${url}::text, ${st}::bigint, ${en}::bigint)`);
   }
 }
-// 研讨会群里的现场卡片：当前哪一份、在哪一段、发言顺序、签到人数、议程；散会后改为小结。来自业务的文字一律按纯文本放
+// 研讨会群里的现场卡片：当前哪一份、在哪一段（跟着会议幻灯）、签到人数、议程；散会后改为小结。来自业务的文字一律按纯文本放
 export type LiveState = { name: string; theme?: string | null; started?: string; url?: string; ended?: boolean; present?: number; leave?: number;
   items?: { label: string; fmt: string; done: boolean; cur: boolean }[]; done?: number; total?: number;
   cur?: { label: string; phase: string; presenter?: string | null; queries: number } | null; queue?: string[]; queries?: number; drafts?: number };
@@ -1191,7 +1191,7 @@ export function liveCard(st: LiveState, origin: string, appId?: string, now = Da
   const els: unknown[] = [plain(head, 'zz-ink', 'heading'), plain(sub, 'zz-mute', 'notation')];
   if (!st.ended && st.cur) {
     els.push(plain('现在', 'zz-mute', 'notation'), plain(st.cur.label, 'zz-ink', 'heading'),
-      plain(`${st.cur.phase}${st.cur.presenter ? ` · 汇报人 ${st.cur.presenter}` : ''} · 已记质疑 ${st.cur.queries} 条`, 'zz-brand'));
+      plain(`${st.cur.phase}${st.cur.presenter ? ` · 汇报人 ${st.cur.presenter}` : ''} · 已收到质疑 ${st.cur.queries} 条`, 'zz-brand'));
   }
   if (!st.ended && st.cur && queue.length) els.push(plain('发言顺序', 'zz-mute', 'notation'), plain(queue.map((x, i) => `${i + 1}. ${x}`).join('　')));
   if (items.length) els.push(plain('议程', 'zz-mute', 'notation'), plain(items.map((x) => `${x.done ? '✓' : x.cur ? '▶' : '·'} ${x.label}${x.fmt ? `（${x.fmt}）` : ''}`).join('\n')));

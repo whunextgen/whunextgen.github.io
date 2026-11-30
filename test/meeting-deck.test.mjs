@@ -79,12 +79,35 @@ await call(O, "select deck_set($1,'{\"key\":\"pages:x\",\"page\":3}'::jsonb)", [
 assert.deepEqual((await call(A, 'select pos from api.meeting_deck where event_id=$1', [ev]))[0].pos, { key: 'pages:x', page: 3 }); n++;
 await raises(/位置不对/, () => call(O, "select deck_set($1,'[1]'::jsonb)", [ev]));
 
+// 研讨会群的现场卡片跟着幻灯：正在讲的那一份、阶段按页
+const unit2 = (await q("insert into project(code,name,owner_id,layer,parent_id,active,proposed,kind) values('DEMO-T-2','虚构第二单元',$1,'paper',$2,true,false,'project') returning id", [P, topic]))[0].id;
+const snap2 = (await call(P, "select save_snapshot($1,'https://demo.feishu.cn/docx/DemoDocToken789') id", [unit2]))[0].id;
+const pitch2 = (await q("insert into snapshot_pitch(snapshot_id,seminar,status) values($1,'cog','pending') returning id", [snap2]))[0].id;
+await call(O, "select decide_pitch($1, true, null, 'oral')", [pitch2]);
+let ses = (await q('select id from meeting_session where event_id=$1', [ev]))[0]?.id;
+if (!ses) ses = (await q("insert into meeting_session(kind,seminar,held_on,starts_at,cfp_until,minutes,status,event_id) values('seminar','cog','2026-11-30','2026-11-30T20:00:00+08','2026-11-30T18:00:00+08',120,'open',$1) returning id", [ev]))[0].id;
+await call(O, 'select deck_set($1,$2::jsonb)', [ev, JSON.stringify({ key: `pages:${pitch2}`, page: 2 })]);
+let st = (await q('select session_live_state($1) s', [ses]))[0].s;
+assert.deepEqual([st.cur.label, st.cur.phase, st.queue], ['虚构第二单元', '报告', []]); n++;
+await call(A, "select submit_query_card($1,null,'第二份的质疑',2)", [pitch2]);
+await call(O, 'select deck_set($1,$2::jsonb)', [ev, JSON.stringify({ key: `queries:${pitch2}` })]);
+st = (await q('select session_live_state($1) s', [ses]))[0].s;
+assert.deepEqual([st.cur.phase, st.cur.queries], ['质疑', 1]); n++;
+
 // 快照 PDF：定时任务取、存；没开放阅读的标出来；导出成了给下载位置
 await raises(/当前角色/, () => call(A, 'select * from snapshot_pdf_todo()'));
 const t = await call(null, 'select * from snapshot_pdf_todo()');
 assert.ok(t.some((x) => x.snapshot_id === snap)); n++;
 await call(null, "select snapshot_pdf_save($1,'failed',null,'DemoDocToken123','docx',null,'正则读不到这份文档（飞书返回 1069902）',true)", [snap]);
 assert.deepEqual(Object.values((await call(P, 'select status, perm_denied, ready from api.snapshot_pdf where snapshot_id=$1', [snap]))[0]), ['failed', true, false]); n++;
+// 开放阅读后原样重新保存快照，重新排；正在导出的，原样保存不打断
+const st2 = async () => (await q('select status from snapshot_pdf where snapshot_id=$1', [snap2]))[0].status;
+await call(null, "select snapshot_pdf_save($1,'failed',null,null,null,null,'读不到',true)", [snap2]);
+await call(P, "select save_snapshot($1,'https://demo.feishu.cn/docx/DemoDocToken789')", [unit2]);
+assert.equal(await st2(), 'queued'); n++;
+await call(null, "select snapshot_pdf_save($1,'running','tk',null,null,null,null,false)", [snap2]);
+await call(P, "select save_snapshot($1,'https://demo.feishu.cn/docx/DemoDocToken789')", [unit2]);
+assert.equal(await st2(), 'running'); n++;
 await q("update snapshot set link = 'https://demo.feishu.cn/docx/DemoDocToken456' where id = $1", [snap]);   // 改链接重新排
 assert.equal((await q('select status, perm_denied from snapshot_pdf where snapshot_id=$1', [snap]))[0].status, 'queued'); n++;
 await call(null, 'select * from snapshot_pdf_todo()');

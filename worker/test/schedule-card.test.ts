@@ -42,7 +42,7 @@ ok(old.schema === '2.0' && flat(old.body).some((x) => x.tag === 'button'), '原�
 const live = flat(liveCard({ name: '「医疗」主题研讨会', started: '12月3日（周四）21:30', present: 5, done: 1, total: 2, url: '#/live/x',
   cur: { label: '虚构研究单元', phase: '质疑', presenter: '虚构汇报人', queries: 2 }, queue: ['甲', '乙'], items: [{ label: '甲单元', fmt: '口头报告', done: true, cur: false }, { label: '虚构研究单元', fmt: '海报', done: false, cur: true }] }, O, APP, Date.parse('2026-12-03T14:00:00Z')).body)
   .filter((x) => x.tag === 'plain_text').map((x) => x.content);
-ok(live.includes('质疑 · 汇报人 虚构汇报人 · 已记质疑 2 条') && live.includes('1. 甲　2. 乙') && live.includes('✓ 甲单元（口头报告）\n▶ 虚构研究单元（海报）') && live.some((t) => t.includes('22:00 更新')), '现场卡片', JSON.stringify(live));
+ok(live.includes('质疑 · 汇报人 虚构汇报人 · 已收到质疑 2 条') && live.includes('1. 甲　2. 乙') && live.includes('✓ 甲单元（口头报告）\n▶ 虚构研究单元（海报）') && live.some((t) => t.includes('22:00 更新')), '现场卡片', JSON.stringify(live));
 // 日历日程：时间未定的写成全天；日历上原有的那一次只改时间
 const t = { job_id: 1, act: 'upsert', session_id: 's', cal_event_id: null, summary: '周日讲座', description: 'x', start_ts: null, end_ts: null, all_day: '2026-12-06', owner_union_id: 'on_demo', calendar_id: 'c', page: null, own_event: false };
 const allDay = calendarEventBody(t, O, 'create') as any;

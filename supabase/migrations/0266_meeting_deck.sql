@@ -261,13 +261,12 @@ create table snapshot_pdf (
   updated_at  timestamptz not null default now()
 );
 select seal('snapshot_pdf');
--- 交快照、改链接时排一条导出
+-- 交快照、改链接时排一条导出；上次没导出来的（比如还没开放阅读），重新保存快照即重排
 create function trg_snapshot_pdf() returns trigger language plpgsql security definer set search_path = public as $$
 begin
-  if tg_op = 'INSERT' or old.link is distinct from new.link then
-    insert into snapshot_pdf (snapshot_id, link) values (new.id, new.link)
-    on conflict (snapshot_id) do update set link = excluded.link, status = 'queued', ticket = null, doc_token = null, doc_type = null, tries = 0, error = null, perm_denied = false, updated_at = now();
-  end if;
+  insert into snapshot_pdf (snapshot_id, link) values (new.id, new.link)
+  on conflict (snapshot_id) do update set link = excluded.link, status = 'queued', ticket = null, doc_token = null, doc_type = null, tries = 0, error = null, perm_denied = false, updated_at = now()
+  where snapshot_pdf.link is distinct from excluded.link or snapshot_pdf.status = 'failed';
   return null;
 end $$;
 create trigger snapshot_pdf after insert or update of link on snapshot for each row execute function trg_snapshot_pdf();
@@ -310,6 +309,43 @@ begin
   if exists (select 1 from pg_namespace where nspname = 'storage') and exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'storage' and c.relname = 'buckets') then
     execute $q$insert into storage.buckets (id, name, public) values ('zhengze-files', 'zhengze-files', false) on conflict (id) do nothing$q$;
   end if;
+end $$;
+
+-- 研讨会群里的现场卡片跟着幻灯走：正在讲的那一份取幻灯所在的那份；阶段按页（报告、质疑、结算）；不再列发言顺序（轮流点名已取消）
+create or replace function session_live_state(p_session uuid) returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare m meeting_session; e attend_event; cur uuid; act timestamptz; ph text; pres text; pos jsonb; k text;
+begin
+  select * into m from meeting_session where id = p_session;
+  select * into e from attend_event where id = m.event_id;
+  select d.pos into pos from meeting_deck d where d.event_id = e.id;
+  k := split_part(coalesce(pos->>'key', ''), ':', 1);
+  if k in ('title','prior','pages','queries','pick','settle') then
+    select a.pitch_id into cur from session_agenda(p_session) a join snapshot_pitch x on x.id = a.pitch_id
+    where a.pitch_id::text = split_part(pos->>'key', ':', 2) and x.status = 'accepted';
+  end if;
+  if cur is not null then
+    ph := case when k in ('queries','pick') then '质疑' when k = 'settle' then '结算' else '报告' end;
+  else
+    select a.pitch_id, (select max(d.created_at) from query_draft d where d.pitch_id = x.id and d.source = 'card') into cur, act
+    from session_agenda(p_session) a join snapshot_pitch x on x.id = a.pitch_id
+    where x.status = 'accepted' order by 2 desc nulls last, a.ord limit 1;
+    ph := '报告';
+  end if;
+  if cur is not null then
+    select coalesce((select name from app_user where id = s.person_id), (select string_agg(u.name, '、' order by u.name) from snapshot_author sa join app_user u on u.id = sa.user_id where sa.snapshot_id = s.id))
+      into pres from snapshot_pitch x join snapshot s on s.id = x.snapshot_id where x.id = cur;
+  end if;
+  return jsonb_build_object(
+    'name', session_name(m.kind, m.seminar), 'theme', m.theme, 'started', bj_at(e.started_at), 'url', '#/live/' || e.id, 'ended', e.ended_at is not null,
+    'present', (select count(*) from attend where event_id = e.id and status = 'present'),
+    'items', (select coalesce(jsonb_agg(jsonb_build_object('label', a.label, 'fmt', a.fmt, 'done', a.status = 'closed', 'cur', a.pitch_id = cur) order by a.ord), '[]') from session_agenda(p_session) a),
+    'done', (select count(*) from session_agenda(p_session) a where a.status = 'closed'),
+    'total', (select count(*) from session_agenda(p_session)),
+    'cur', case when cur is not null then jsonb_build_object('label', (select a.label from session_agenda(p_session) a where a.pitch_id = cur), 'phase', ph, 'presenter', pres,
+      'queries', (select count(*) from query_draft d where d.pitch_id = cur and d.source = 'card' and d.status in ('pending','accepted'))) end,
+    'queue', '[]'::jsonb,
+    'queries', (select count(*) from query qq join session_agenda(p_session) a on a.pitch_id = qq.pitch_id),
+    'drafts', (select count(*) from query_draft d join session_agenda(p_session) a on a.pitch_id = d.pitch_id where d.status = 'pending'));
 end $$;
 
 grant select on api.pitch_card_count, api.meeting_deck, api.pitch_material, api.snapshot_pdf to app_api;
