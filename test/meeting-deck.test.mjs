@@ -24,11 +24,17 @@ const can = (uid) => call(uid, 'select material_can_upload($1) c', [pitch]).then
 assert.deepEqual([await can(P), await can(O), await can(X)], [false, true, false]); n++;
 await call(O, "select decide_pitch($1, true, null, 'oral')", [pitch]);
 assert.deepEqual([await can(P), await can(X)], [true, false]); n++;
-await raises(/报告人|组织者/, () => call(X, "select material_save($1,$2,'报告.pdf','pdf',1000)", [pitch, `material/${pitch}/abcdefgh12.pdf`]));
-await raises(/存放位置/, () => call(P, "select material_save($1,$2,'报告.pdf','pdf',1000)", [pitch, `material/${O}/abcdefgh12.pdf`.replace(O, pitch.replace(/.$/, '0'))]));
-assert.equal((await call(P, "select material_save($1,$2,'报告.pdf','pdf',1000) o", [pitch, `material/${pitch}/abcdefgh12.pdf`]))[0].o, null); n++;
-assert.equal((await call(O, "select material_save($1,$2,'新报告.pptx','pptx',2000) o", [pitch, `material/${pitch}/ijklmnop34.pptx`]))[0].o, `material/${pitch}/abcdefgh12.pdf`); n++;   // 换掉的旧文件交接口层删
-assert.equal((await call(X, 'select * from material_path($1)', [pitch]))[0].kind, 'pptx'); n++;
+// 存的是飞书云空间的文件 token（0267）
+await raises(/报告人|组织者/, () => call(X, "select material_save($1,'DemoFileTok01','报告.pdf','pdf',1000)", [pitch]));
+await raises(/文件不对/, () => call(P, "select material_save($1,'material/x/y.pdf','报告.pdf','pdf',1000)", [pitch]));
+assert.equal((await call(P, "select material_save($1,'DemoFileTok01','报告.pdf','pdf',1000) o", [pitch]))[0].o, null); n++;
+assert.equal((await call(O, "select material_save($1,'DemoFileTok02','新报告.pptx','pptx',2000) o", [pitch]))[0].o, 'DemoFileTok01'); n++;   // 换掉的旧文件交接口层挪到「已替换」
+assert.equal((await call(O, "select material_save($1,'DemoFileTok02','新报告.pptx','pptx',2000) o", [pitch]))[0].o, null); n++;           // 同一个文件不算换掉
+assert.deepEqual(Object.values((await call(X, 'select * from material_file($1)', [pitch]))[0]), ['DemoFileTok02', '新报告.pptx', 'pptx']); n++;
+// 上传前取起名要的：研究单元或报告人、题目、第几次快照、哪一期
+const um = (await call(X, 'select * from material_upload_meta($1)', [pitch]))[0];
+assert.deepEqual([um.can_upload, um.label, um.title, um.seq], [false, '虚构研究单元', null, 1]); n++;
+assert.equal((await call(O, 'select can_upload from material_upload_meta($1)', [pitch]))[0].can_upload, true); n++;
 const pm = (await call(X, 'select * from api.pitch_material where pitch_id=$1', [pitch]))[0];
 assert.ok(pm.name === '新报告.pptx' && pm.can_upload === false && !('path' in pm)); n++;
 
@@ -97,6 +103,7 @@ assert.deepEqual([st.cur.phase, st.cur.queries], ['质疑', 1]); n++;
 // 快照 PDF：定时任务取、存；没开放阅读的标出来；导出成了给下载位置
 await raises(/当前角色/, () => call(A, 'select * from snapshot_pdf_todo()'));
 const t = await call(null, 'select * from snapshot_pdf_todo()');
+assert.ok(t.some((x) => x.snapshot_id === snap && x.label === '虚构研究单元' && x.seq === 1 && x.period_start)); n++;   // 带上起名要的
 assert.ok(t.some((x) => x.snapshot_id === snap)); n++;
 await call(null, "select snapshot_pdf_save($1,'failed',null,'DemoDocToken123','docx',null,'正则读不到这份文档（飞书返回 1069902）',true)", [snap]);
 assert.deepEqual(Object.values((await call(P, 'select status, perm_denied, ready from api.snapshot_pdf where snapshot_id=$1', [snap]))[0]), ['failed', true, false]); n++;
@@ -111,6 +118,21 @@ assert.equal(await st2(), 'running'); n++;
 await q("update snapshot set link = 'https://demo.feishu.cn/docx/DemoDocToken456' where id = $1", [snap]);   // 改链接重新排
 assert.equal((await q('select status, perm_denied from snapshot_pdf where snapshot_id=$1', [snap]))[0].status, 'queued'); n++;
 await call(null, 'select * from snapshot_pdf_todo()');
-await call(null, "select snapshot_pdf_save($1,'done',null,null,null,$2,null,false)", [snap, `snapshot/${snap}.pdf`]);
-assert.equal((await call(X, 'select snapshot_pdf_path($1) p', [snap]))[0].p, `snapshot/${snap}.pdf`); n++;
+await raises(/文件不对/, () => call(null, "select snapshot_pdf_save($1,'done',null,null,null,'snapshot/x.pdf',null,false)", [snap]));
+assert.equal((await call(null, "select snapshot_pdf_save($1,'done',null,null,null,'DemoPdfTok001',null,false) o", [snap]))[0].o, null); n++;
+assert.equal((await call(X, 'select snapshot_pdf_file($1) p', [snap]))[0].p, 'DemoPdfTok001'); n++;
+assert.equal((await call(null, "select snapshot_pdf_save($1,'done',null,null,null,'DemoPdfTok002',null,false) o", [snap]))[0].o, 'DemoPdfTok001'); n++;   // 重新导出的，旧文件交接口层挪走
+
+// 云空间的文件夹：只由定时任务和接口层（系统身份）记；同时建的以先记下的为准；被删了的忘掉
+await raises(/当前角色/, () => call(O, "select drive_folder_claim('drive_root','DemoFolder01')"));
+await raises(/文件夹不对/, () => call(null, "select drive_folder_claim('daily_from','DemoFolder01')"));
+assert.equal((await call(null, "select drive_folder_claim('drive_root','DemoFolder01') t"))[0].t, 'DemoFolder01'); n++;
+assert.equal((await call(null, "select drive_folder_claim('drive_root','DemoFolder02') t"))[0].t, 'DemoFolder01'); n++;
+assert.equal((await call(null, "select drive_folder_claim('drive_folder:2026-11-23','DemoFolder03') t"))[0].t, 'DemoFolder03'); n++;
+assert.equal((await call(null, "select drive_folder_get('drive_folder:2026-11-23') t"))[0].t, 'DemoFolder03'); n++;
+assert.equal((await call(null, "select drive_folder_get('daily_from') t"))[0].t, null); n++;           // 别的参数读不到
+await call(null, "select drive_folder_forget('drive_root','DemoFolder02')");                             // 不是记下的那个，不动
+assert.equal((await call(null, "select drive_folder_get('drive_root') t"))[0].t, 'DemoFolder01'); n++;
+await call(null, "select drive_folder_forget('drive_root','DemoFolder01')");
+assert.equal((await call(null, "select drive_folder_get('drive_root') t"))[0].t, null); n++;
 console.log(`meeting-deck: ${n} assertions passed`);
