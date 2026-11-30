@@ -39,7 +39,7 @@ assert.deepEqual(Object.keys(sec), ['当日三项', '今天的会（签到在会
 assert.match(sec['当日三项'][0], /^修订草稿：还没登记（日常登记，记 2 名义币）$/); n++;
 assert.deepEqual(sec['今天的会（签到在会上）'], ['15:00 · 联席会议 · 会议链接 https://vc.feishu.cn/j/111222333', '19:00 · 认知基础主题研讨会 · 会议链接 https://zoom.us/j/89971825322 · Zoom 会议号 89971825322，密码 123456']); n++;
 assert.ok(sec['48 小时内截止'].includes('「认知基础」主题研讨会的报告 12月5日（周六）17:00 截止（北京时间）') && sec['48 小时内截止'].includes('「医疗」主题研讨会的报告 12月6日（周日）19:30 截止（北京时间）')); n++;
-assert.ok(sec['48 小时内截止'].some((x) => /^本回合快照 12月6日（周日） 截止/.test(x))); n++;
+assert.ok(sec['48 小时内截止'].some((x) => /^本回合快照 12月6日（周日）截止/.test(x))); n++;
 assert.ok(sec['48 小时内截止'].includes('研究单元申请 12月7日（周一）：只在这一天办理')); n++;   // 明天是登记日
 assert.deepEqual(sec['待我办理'], ['待表决（会外）1 项', '派给本人的任务 1 项']); n++;
 assert.deepEqual(card.buttons, [{ text: '打开我的事项', url: '#/', primary: true }]); n++;
