@@ -32,7 +32,11 @@ const CH_OPTIONS: [string, string][] = [['feishu', '飞书群'], ['wechat', '微
 const arr = (v: unknown): string[] => Array.isArray(v) ? (v as string[])
   : typeof v === 'string' && v.length > 2 && v.startsWith('{') ? v.slice(1, -1).split(',').filter(Boolean) : [];
 const labels = (v: unknown) => arr(v).map((c) => CH[c] ?? c).join('、');
-const when = (v: string | null | undefined) => (v ? v.slice(5, 16).replace('T', ' ') : '—');
+// 库里是 UTC，按北京时间显示
+const when = (v: string | null | undefined) => {
+  const t = v ? Date.parse(v) : NaN;
+  return Number.isNaN(t) ? '—' : new Date(t + 8 * 3600e3).toISOString().slice(5, 16).replace('T', ' ');
+};
 
 export function PromotionPage({ me }: { me: Me }) {
   const director = me.role === 'director';
@@ -55,8 +59,8 @@ export function PromotionPage({ me }: { me: Me }) {
   })).sort((a, b) => b.seq - a.seq);
   const setting = data.setting[0];
   const todo = rows.filter((r) => r.can_decide && (r.status === 'pending' || (r.status === 'approved' && r.manual_todo.length > 0)));
-  const mine = rows.filter((r) => r.mine);
-  const others = rows.filter((r) => !r.mine);
+  const mine = rows.filter((r) => r.mine && !todo.includes(r));
+  const others = rows.filter((r) => !r.mine && !todo.includes(r));
   const editing = typeof form === 'number' ? rows.find((r) => r.seq === form) : undefined;
   // 写操作成功后重新取数；出错交给弹窗显示，不关窗
   const ok = (p: Promise<unknown>) => p.then(() => { setErr(''); reload(); });
@@ -121,7 +125,7 @@ export function PromotionPage({ me }: { me: Me }) {
       <h2>组内宣传</h2>
       <p className="hint">
         写下要宣传的内容，说明通知是不是已经写好了：写好了附上原文，没写由审批人起草。提交后正则私信审批人
-        {setting?.approver_name ? `（${setting.approver_name}）` : '（现在没设审批人，由中心负责人处理）'}。
+        {setting?.approver_active ? `（${setting.approver_name}）` : '（现在没有在用的审批人，由中心负责人处理）'}。
         通过时要选渠道：<b>飞书群由正则直接发到中心全员群</b>；微信群和小红书没有对外接口，审批人人工发布后在本页登记。
       </p>
       {err && <p className="err">{err}</p>}
@@ -144,7 +148,7 @@ export function PromotionPage({ me }: { me: Me }) {
       </>}
 
       <h3>我的申请</h3>
-      {mine.length === 0 ? <Empty>还没有提交过宣传申请。</Empty> : mine.map(item)}
+      {!rows.some((r) => r.mine) ? <Empty>还没有提交过宣传申请。</Empty> : mine.map(item)}
 
       {others.length > 0 && <>
         <h3>其他人提交的（{others.length}）</h3>
@@ -174,7 +178,7 @@ export function PromotionPage({ me }: { me: Me }) {
       {act?.kind === 'draft' && <ActionDialog
         title={`给第 ${act.row.seq} 号写稿`}
         submitLabel="保存稿子"
-        hint="稿子会连同申请一起给申请人看。通过时也可以直接改定稿。"
+        hint="申请人在自己的申请里看得到这份稿子。通过时也可以直接改定稿。"
         fields={[{ name: 'draft', label: '通知稿', type: 'area', value: act.row.draft ?? (act.row.has_notice ? act.row.notice ?? '' : '') }]}
         onSubmit={(v) => ok(rpc('save_promotion_draft', { seq: act.row.seq, draft: v.draft }))}
         onClose={() => setAct(null)} />}
