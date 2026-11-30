@@ -163,25 +163,25 @@ end $$;
 -- 登记：p_amount、p_days 只有中心负责人能给；不给用默认值。返回登记编号
 create function register_paper_like(p_url text, p_brief text default null, p_amount numeric default null, p_days int default null) returns int
 language plpgsql security definer set search_path = public as $$
-declare id text := paper_like_parse(p_url); b text := nullif(btrim(regexp_replace(coalesce(p_brief, ''), '\s+', ' ', 'g')), '');
+declare hid text := paper_like_parse(p_url); b text := nullif(btrim(regexp_replace(coalesce(p_brief, ''), '\s+', ' ', 'g')), '');
         s paper_like_setting; n int; old int;
 begin
   if app_uid() is null then raise exception '请先登录' using errcode = '42501'; end if;
   if (p_amount is not null or p_days is not null) and app_role() is distinct from 'director' then
     raise exception '币额和期限由中心负责人改' using errcode = '42501';
   end if;
-  if id is null then raise exception '请填 Hugging Face 论文页链接（huggingface.co/papers/<arXiv 编号>）或 arXiv 链接'; end if;
+  if hid is null then raise exception '请填 Hugging Face 论文页链接（huggingface.co/papers/<arXiv 编号>）或 arXiv 链接'; end if;
   if p_amount is not null and (p_amount <= 0 or p_amount > 100) then raise exception '币额须大于 0、不超过 100'; end if;
   if p_days is not null and (p_days < 1 or p_days > 60) then raise exception '期限须在 1 到 60 天之间'; end if;
   if length(b) > 200 then raise exception '一句话摘要不超过 200 字'; end if;
-  select seq into old from paper_like where hf_id = id and status <> 'withdrawn';
+  select seq into old from paper_like where hf_id = hid and status <> 'withdrawn';
   if found then raise exception '这篇论文已经登记过了（第 % 号）', old; end if;
   if (select count(*) from paper_like where user_id = app_uid() and created_at > now() - interval '1 hour') >= 10 then
     raise exception '一小时内登记太多了，请稍后再试';
   end if;
   select * into s from paper_like_setting;
   insert into paper_like (user_id, hf_id, brief, amount, days)
-  values (app_uid(), id, b, coalesce(round(p_amount, 2), s.amount), coalesce(p_days, s.days))
+  values (app_uid(), hid, b, coalesce(round(p_amount, 2), s.amount), coalesce(p_days, s.days))
   returning seq into n;
   return n;
 end $$;
