@@ -71,7 +71,18 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: test
         if: ${{ always() && steps.install.outcome == 'success' }}
-        run: npm test
+        run: |
+          # 逐个跑，不因第一个失败就截断，失败的写进 annotation 便于定位
+          fail=0
+          for f in test/*.test.ts; do
+            if node --experimental-strip-types "$f"; then
+              echo "passed: $f"
+            else
+              echo "::error title=worker test failed::$f"
+              fail=1
+            fi
+          done
+          exit $fail
       - name: typecheck
         if: ${{ always() && steps.install.outcome == 'success' }}
         run: npm run typecheck
