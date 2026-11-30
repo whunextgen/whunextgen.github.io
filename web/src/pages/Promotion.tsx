@@ -28,6 +28,7 @@ const ST: Record<Status, [string, string]> = {
   pending: ['待审批', 'warn'], returned: ['已退回', 'bad'], approved: ['已通过', 'ok'], rejected: ['已拒绝', ''], withdrawn: ['已撤回', ''],
 };
 const CH: Record<string, string> = { feishu: '飞书群', wechat: '微信群', xiaohongshu: '小红书' };
+const CH_OPTIONS: [string, string][] = Object.entries(CH);
 // 飞书群是否真发出去了，看队列行的状态：queued 只是排上队，不代表已经发到群里
 const feishuText = (state: string | null | undefined, err: string | null | undefined) =>
   state === 'sent' ? '已发到飞书群'
