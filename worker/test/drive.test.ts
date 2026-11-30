@@ -1,6 +1,6 @@
 // 飞书云空间（0267）：文件名、分片、上传表单、缓存键、Range、下载链接签名、经本站取文件（缓存与分段）、分片上传流程。飞书接口全部用假的
 import { driveFileName, safeName, periodKey, periodFolderName, planChunks, uploadAllForm, uploadPartForm, driveCacheKey, parseRange, fileSign, fileVerify, fileRef, parseFileRef,
-  serveDriveFile, driveUpload, tinyPdf, driveSaveFail, driveReadFail, DriveError, RATE_LIMITED, exportPermDenied, UPLOAD_ALL_MAX } from '../src/index.ts';
+  serveDriveFile, driveUpload, tinyPdf, ByteLru, fileMemory, streamBytes, shareMemberBody, shareFolderToGroup, shortId, driveSaveFail, driveReadFail, DriveError, RATE_LIMITED, exportPermDenied, UPLOAD_ALL_MAX } from '../src/index.ts';
 let bad = 0, n = 0; const ok = (c: unknown, name: string, extra = '') => { n++; if (!c) { bad++; console.log('FAIL', name, extra); } };
 const eq = (a: unknown, b: unknown, name: string) => ok(JSON.stringify(a) === JSON.stringify(b), name, JSON.stringify(a));
 
@@ -60,6 +60,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const u = String(input instanceof Request ? input.url : input);
   calls.push(u.replace('https://open.feishu.cn/open-apis', ''));
   if (u.endsWith('/auth/v3/tenant_access_token/internal')) return new Response(JSON.stringify({ code: 0, tenant_access_token: 't-demo' }), { headers: { 'content-type': 'application/json' } });
+  if (u.includes('/drive/v1/files/CrowdTok0001/download')) return new Response(body);
   if (u.includes('/drive/v1/files/DemoFileTok01/download')) { ok((init?.headers as Record<string, string>)?.authorization === 'Bearer t-demo', '用应用身份取'); return new Response(body, { headers: { 'content-type': 'application/octet-stream' } }); }
   if (u.includes('/drive/v1/files/GoneFileTok1/download')) return new Response(JSON.stringify({ code: 1061007, msg: 'file not exist' }), { status: 404, headers: { 'content-type': 'application/json' } });
   if (u.endsWith('/drive/v1/files/upload_prepare')) return new Response(JSON.stringify({ code: 0, data: { upload_id: 'up-9', block_size: 4 * 1024 * 1024, block_num: 6 } }));
@@ -73,7 +74,15 @@ const r1 = await serveDriveFile(env, undefined, 'https://demo.example', 'DemoFil
 ok(r1.status === 200 && r1.headers.get('content-type') === 'application/pdf' && r1.headers.get('x-zhengze-cache') === 'miss' && new TextDecoder().decode(await r1.arrayBuffer()) === '%PDF-1.4 demo file body', '第一次从飞书取');
 const before = calls.length;
 const r2 = await serveDriveFile(env, undefined, 'https://demo.example', 'DemoFileTok01', 'pdf', null);
-ok(r2.headers.get('x-zhengze-cache') === 'hit' && calls.length === before && (await r2.arrayBuffer()).byteLength === body.byteLength, '第二次命中缓存，不找飞书');
+ok(r2.headers.get('x-zhengze-cache') === 'memory' && calls.length === before && (await r2.arrayBuffer()).byteLength === body.byteLength, '第二次来自内存，不找飞书');
+// 内存里没有、Cloudflare 缓存里有的（换到自己的域名后）：用缓存，不找飞书
+store.set(await driveCacheKey('https://demo.example', 'demo-secret', 'CachedTok001'), new Response(body));
+const rc = await serveDriveFile(env, undefined, 'https://demo.example', 'CachedTok001', 'pdf', null);
+ok(rc.headers.get('x-zhengze-cache') === 'cache' && calls.length === before, 'Cloudflare 缓存命中');
+// 30 个人同时翻同一份：飞书只取一次
+const n0 = calls.filter((c) => c.includes('/download')).length;
+const many = await Promise.all(Array.from({ length: 30 }, () => serveDriveFile(env, undefined, 'https://demo.example', 'CrowdTok0001', 'pdf', null).then((r) => r.arrayBuffer())));
+ok(many.every((b) => b.byteLength === body.byteLength) && calls.filter((c) => c.includes('/download')).length - n0 === 1, '30 人同时取，飞书只取一次', String(calls.filter((c) => c.includes('/download')).length - n0));
 const r3 = await serveDriveFile(env, undefined, 'https://demo.example', 'DemoFileTok01', 'pdf', 'bytes=0-7');
 ok(r3.status === 206 && r3.headers.get('content-range') === `bytes 0-7/${body.byteLength}` && new TextDecoder().decode(await r3.arrayBuffer()) === '%PDF-1.4', 'Range 给 206');
 const r4 = await serveDriveFile(env, undefined, 'https://demo.example', 'DemoFileTok01', 'pdf', 'bytes=999-');
@@ -89,5 +98,30 @@ calls.length = 0;
 eq(await driveUpload(auth, 'DemoFolderTok', '大.pdf', new Uint8Array(UPLOAD_ALL_MAX + 1024 * 1024), 'application/pdf'), 'BigFileTok99', '大文件分片传');
 eq(calls.filter((c) => c.endsWith('upload_part')).length, 6, '传了 6 块');
 ok(calls[0].endsWith('upload_prepare') && calls[calls.length - 1].endsWith('upload_finish'), '先准备、最后完成');
+
+// 内存缓存：单个不超过上限，合计超了丢最久没看的
+const lru = new ByteLru(10, 6);
+ok(lru.set('a', new ArrayBuffer(4)) && lru.set('b', new ArrayBuffer(4)) && !lru.set('big', new ArrayBuffer(7)), '单个超过上限的不留');
+lru.get('a'); lru.set('c', new ArrayBuffer(4));
+ok(lru.get('a') && !lru.get('b') && lru.get('c') && lru.total === 8, '丢最久没看的', String(lru.total));
+ok(fileMemory.maxItem === 25 * 1024 * 1024 && fileMemory.maxTotal === 48 * 1024 * 1024, '25MB 以内的留，合计 48MB');
+// 分段拷出去
+const sb = new Uint8Array(3 * 1024 * 1024 + 5).map((_, i) => i % 251);
+const back = new Uint8Array(await new Response(streamBytes(sb.buffer, 10, 2 * 1024 * 1024 + 20)).arrayBuffer());
+ok(back.byteLength === 2 * 1024 * 1024 + 10 && back[0] === 10 % 251 && back[back.byteLength - 1] === (2 * 1024 * 1024 + 19) % 251 && sb.byteLength === 3 * 1024 * 1024 + 5, '按段拷出，原缓存不动');
+// 根文件夹：把全员大群加为可阅读的协作者（公开权限不收文件夹）
+eq(shareMemberBody('oc_democogchatxx'), { member_type: 'openchat', member_id: 'oc_democogchatxx', perm: 'view' }, '协作者：群、可阅读');
+const seen: string[] = [];
+globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  const u = String(input); seen.push(`${init?.method ?? 'GET'} ${u.replace('https://open.feishu.cn/open-apis', '')}`);
+  if (init?.method === 'POST') return new Response(JSON.stringify({ code: 1063001, msg: 'member already exists' }));
+  return new Response(JSON.stringify({ code: 0, data: { items: [{ member_type: 'openchat', member_id: 'oc_democogchatxx', perm: 'view' }] } }));
+}) as typeof fetch;
+eq(await shareFolderToGroup({ NOTICE_CHAT_ID: 'oc_democogchatxx' } as any, auth, 'DemoFolderTok'), '全员大群已是可阅读的协作者', '已加过的查名单认');
+ok(seen[0] === 'POST /drive/v1/permissions/DemoFolderTok/members?type=folder&need_notification=false', '加协作者的接口', seen[0]);
+ok((await shareFolderToGroup({} as any, auth, 'DemoFolderTok')).includes('没有配置全员大群'), '没配大群的说明');
+// 自检里只给短编号
+const sid = await shortId('DemoFolderTok');
+ok(/^#[0-9a-f]{6}$/.test(sid) && !sid.includes('Demo'), '短编号看不出 token');
 
 console.log(bad ? `${bad} failed` : `drive: all passed (${n})`); process.exit(bad ? 1 : 0);

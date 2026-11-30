@@ -1063,8 +1063,8 @@ async function driveDelete(auth: Auth, token: string, type: 'file' | 'folder') {
   const r = await fj(`/drive/v1/files/${uenc(token)}?type=${type}`, { method: 'DELETE', headers: auth });
   return r?.code === 0;
 }
-// 组织内获得链接的人可阅读：先用 v2（支持文件夹），不行再试 v1；做不到只记下原因，不挡上传
-export async function shareTenantReadable(auth: Auth, token: string, type: 'folder' | 'file'): Promise<string> {
+// 文件：组织内获得链接的人可阅读（公开权限只收文件、文档，不收文件夹）；先用 v2，不行再试 v1；做不到只记下原因，不挡上传
+export async function shareTenantReadable(auth: Auth, token: string, type: 'file'): Promise<string> {
   const body = JSON.stringify({ link_share_entity: 'tenant_readable' });
   const r2 = await fj(`/drive/v2/permissions/${uenc(token)}/public?type=${type}`, { method: 'PATCH', headers: jsonH(auth), body });
   if (r2?.code === 0) return '已设为组织内获得链接的人可阅读';
@@ -1083,12 +1083,24 @@ async function ensureFolder(env: Env, auth: Auth, key: string, name: string, par
   if (after) await after(mine).catch(() => null);
   return mine;
 }
+// 根文件夹：公开权限不收文件夹（飞书 99992402），改为把全员大群加为可阅读的协作者，群里的人都能在飞书里翻；做不到只记下原因
+export const shareMemberBody = (chat: string) => ({ member_type: 'openchat', member_id: chat, perm: 'view' });
+export async function shareFolderToGroup(env: Env, auth: Auth, folder: string): Promise<string> {
+  const chat = env.NOTICE_CHAT_ID;
+  if (!chat) return '没有配置全员大群，根文件夹没有加协作者';
+  const r = await fj(`/drive/v1/permissions/${uenc(folder)}/members?type=folder&need_notification=false`, { method: 'POST', headers: jsonH(auth), body: JSON.stringify(shareMemberBody(chat)) });
+  if (r?.code === 0) return '已把全员大群加为可阅读的协作者';
+  // 已经加过的：查一遍协作者名单
+  const l = await fj(`/drive/v1/permissions/${uenc(folder)}/members?type=folder`, { headers: auth });
+  if (l?.code === 0 && ((l.data?.items ?? []) as { member_id?: string }[]).some((m) => m.member_id === chat)) return '全员大群已是可阅读的协作者';
+  return `没能把全员大群加为协作者（${feishuErrText(r)}）`;
+}
 export let lastRootShare = '';
 const rootFolder = (env: Env, auth: Auth) => ensureFolder(env, auth, 'drive_root', DRIVE_ROOT_NAME, async () => {
   const r = await fj('/drive/explorer/v2/root_folder/meta', { headers: auth });
   if (r?.code !== 0 || !r.data?.token) throw new DriveError(`读正则云空间的根目录：${feishuErrText(r)}`);
   return String(r.data.token);
-}, async (t) => { lastRootShare = await shareTenantReadable(auth, t, 'folder'); });
+}, async (t) => { lastRootShare = await shareFolderToGroup(env, auth, t); });
 const childFolder = (env: Env, auth: Auth, key: string, name: string) => ensureFolder(env, auth, key, name, () => rootFolder(env, auth));
 // 文件夹在飞书上被删了的：忘掉，下次重建（读不到元信息、且不是网络或限流）
 async function forgetIfGone(env: Env, auth: Auth, key: string): Promise<boolean> {
@@ -1149,32 +1161,54 @@ async function driveDownload(env: Env, token: string): Promise<ArrayBuffer> {
   }
   throw new DriveError('取文件：飞书一直限流');
 }
-// 看文件：先查 Cloudflare 缓存（按文件 token，七天；文件 token 对应的内容不会变），没有才从飞书取，同一个 isolate 里同一份只取一次。
-// 支持 Range（pdf.js 默认整份取，这里也接得住分段）
+// 看文件的缓存：正则经 pages.dev 转到 workers.dev，Cloudflare 的 Cache API 在这里不起作用（0267 上线自检：第二次仍是 miss）。
+// 所以先放在 isolate 内存里：单个文件不超过 25MB 的留着，合计不超过 48MB，最久没看的先丢。接口层的放置区域固定，开会时同一份 PDF 基本落在同几个 isolate 上，
+// 加上同一份同时只取一次，30 个人翻同一份只从飞书取几次。Cache API 仍然先查（换到自己的域名后即起作用）
+export class ByteLru {
+  private m = new Map<string, ArrayBuffer>();
+  total = 0;
+  maxTotal: number; maxItem: number;
+  constructor(maxTotal: number, maxItem: number) { this.maxTotal = maxTotal; this.maxItem = maxItem; }
+  get(k: string) { const v = this.m.get(k); if (v) { this.m.delete(k); this.m.set(k, v); } return v; }
+  set(k: string, v: ArrayBuffer) {
+    if (v.byteLength > this.maxItem || v.byteLength > this.maxTotal) return false;
+    const old = this.m.get(k); if (old) { this.m.delete(k); this.total -= old.byteLength; }
+    while (this.total + v.byteLength > this.maxTotal && this.m.size) { const [k0, v0] = this.m.entries().next().value as [string, ArrayBuffer]; this.m.delete(k0); this.total -= v0.byteLength; }
+    this.m.set(k, v); this.total += v.byteLength; return true;
+  }
+  get size() { return this.m.size; }
+}
+export const fileMemory = new ByteLru(48 * 1024 * 1024, 25 * 1024 * 1024);
+// 回给浏览器：按 1MB 一段从内存里拷出去，同一份缓存可以同时给很多人，不整份复制
+export function streamBytes(buf: ArrayBuffer, start = 0, end = buf.byteLength) {
+  let off = start;
+  return new ReadableStream<Uint8Array>({ pull(c) { if (off >= end) { c.close(); return; } const n = Math.min(1 << 20, end - off); c.enqueue(new Uint8Array(buf.slice(off, off + n))); off += n; } });
+}
+// 支持 Range（pdf.js 整份取，这里也接得住分段）
 const inflight = new Map<string, Promise<ArrayBuffer>>();
 type Ctx = { waitUntil(p: Promise<unknown>): void } | undefined;
 export async function serveDriveFile(env: Env, ctx: Ctx, origin: string, token: string, kind: string, range: string | null, extra: Record<string, string> = {}): Promise<Response> {
-  const cache = (globalThis as { caches?: { default?: Cache } }).caches?.default;
-  const key = new Request(await driveCacheKey(origin, env.SESSION_SECRET, token));
   const type = CONTENT_TYPE[kind] ?? 'application/octet-stream';
   const base = { ...extra, 'content-type': type, 'cache-control': 'private, max-age=300', 'accept-ranges': 'bytes' };
-  const hit = cache ? await cache.match(key).catch(() => undefined) : undefined;
-  if (hit && !range) return new Response(hit.body, { headers: { ...base, 'content-length': hit.headers.get('content-length') ?? '', 'x-zhengze-cache': 'hit' } });
-  let buf: ArrayBuffer;
-  if (hit) buf = await hit.arrayBuffer();
-  else {
+  let buf = fileMemory.get(token), state = buf ? 'memory' : 'miss';
+  const cache = buf ? undefined : (globalThis as { caches?: { default?: Cache } }).caches?.default;
+  const key = cache ? new Request(await driveCacheKey(origin, env.SESSION_SECRET, token)) : null;
+  if (!buf && cache && key) { const hit = await cache.match(key).catch(() => undefined); if (hit) { buf = await hit.arrayBuffer(); state = 'cache'; fileMemory.set(token, buf); } }
+  if (!buf) {
     let p = inflight.get(token);
-    if (!p) { p = driveDownload(env, token); inflight.set(token, p); p.then(() => inflight.delete(token), () => inflight.delete(token)); }
+    if (p) state = 'shared';   // 别人正在取同一份，等它
+    else { p = driveDownload(env, token); inflight.set(token, p); p.then(() => inflight.delete(token), () => inflight.delete(token)); }
     buf = await p;
-    if (cache) {
+    fileMemory.set(token, buf);
+    if (cache && key && state === 'miss') {
       const put = cache.put(key, new Response(buf.slice(0), { headers: { 'content-type': type, 'cache-control': 'public, max-age=604800' } })).catch(() => null);
       if (ctx) ctx.waitUntil(put); else await put;
     }
   }
-  const r = parseRange(range, buf.byteLength), state = hit ? 'hit' : 'miss';
+  const r = parseRange(range, buf.byteLength);
   if (r === 'bad') return new Response(null, { status: 416, headers: { ...base, 'content-range': `bytes */${buf.byteLength}` } });
-  if (r) return new Response(buf.slice(r.start, r.end + 1), { status: 206, headers: { ...base, 'content-range': `bytes ${r.start}-${r.end}/${buf.byteLength}`, 'content-length': String(r.end - r.start + 1), 'x-zhengze-cache': state } });
-  return new Response(buf, { headers: { ...base, 'content-length': String(buf.byteLength), 'x-zhengze-cache': state } });
+  if (r) return new Response(streamBytes(buf, r.start, r.end + 1), { status: 206, headers: { ...base, 'content-range': `bytes ${r.start}-${r.end}/${buf.byteLength}`, 'content-length': String(r.end - r.start + 1), 'x-zhengze-cache': state } });
+  return new Response(streamBytes(buf), { headers: { ...base, 'content-length': String(buf.byteLength), 'x-zhengze-cache': state } });
 }
 // 报告材料上传：存进这一期的文件夹，换下来的旧文件挪到「已替换」
 export async function uploadMaterial(env: Env, ctx: Ctx, uid: string, pitch: string, name: string, kind: string, bytes: Uint8Array): Promise<string> {
@@ -1271,6 +1305,8 @@ export function tinyPdf(text: string, pad = 0): Uint8Array {
   out += `xref\n0 ${objs.length}\n0000000000 65535 f \n${off.slice(1).map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size ${objs.length} /Root 1 0 R >>\nstartxref\n${x}\n%%EOF\n`;
   return new TextEncoder().encode(out);
 }
+// 自检结果里不出现文件 token 和链接，只给一个短编号（散列的前 6 位）
+export const shortId = async (t: string) => `#${(await sha256hex(`drive-check:${t}`)).slice(0, 6)}`;
 export async function driveCheck(env: Env, ctx: Ctx, origin: string, o: { big?: boolean; doc?: string | null }) {
   const steps: { step: string; ok: boolean; detail: string }[] = [];
   const run = async <T,>(step: string, f: () => Promise<[T, string]>): Promise<T | null> => {
@@ -1279,25 +1315,28 @@ export async function driveCheck(env: Env, ctx: Ctx, origin: string, o: { big?: 
   };
   const auth = await run('取应用凭证', async () => [await driveAuth(env), 'tenant token 已取到']);
   if (!auth) return { steps };
-  const root = await run('根文件夹「正则会议材料」', async () => { lastRootShare = ''; const t = await rootFolder(env, auth); return [t, `token ${t}${lastRootShare ? `；${lastRootShare}` : '（原有的）'}`]; });
+  const root = await run('根文件夹「正则会议材料」', async () => { lastRootShare = ''; const t = await rootFolder(env, auth); return [t, `${await shortId(t)}${lastRootShare ? '，新建' : '，原有的'}`]; });
   if (!root) return { steps };
-  await run('根文件夹设为组织内可阅读', async () => { const s = await shareTenantReadable(auth, root, 'folder'); if (!s.startsWith('已')) throw new DriveError(s); return [true, s]; });
-  const folder = await run('自检文件夹「正则自检」', async () => { const t = await childFolder(env, auth, 'drive_check', DRIVE_CHECK_NAME); return [t, `token ${t}`]; });
+  await run('根文件夹给全员大群阅读权限', async () => { const s = await shareFolderToGroup(env, auth, root); if (!/^(已|全员大群已)/.test(s)) throw new DriveError(s); return [true, s]; });
+  const folder = await run('自检文件夹「正则自检」', async () => { const t = await childFolder(env, auth, 'drive_check', DRIVE_CHECK_NAME); return [t, await shortId(t)]; });
   if (!folder) return { steps };
   const at = new Date().toISOString().slice(0, 19).replace('T', ' ');
   const small = tinyPdf(`zhengze drive check ${at}`);
-  const file = await run('一次上传（不超过 20MB）', async () => { const t = await driveUploadTo(env, auth, 'drive_check', DRIVE_CHECK_NAME, `自检-${at.replace(/:/g, '')}-小文件.pdf`, small, 'application/pdf'); return [t, `file_token ${t}，${small.byteLength} 字节`]; });
+  const file = await run('一次上传（不超过 20MB）', async () => { const t = await driveUploadTo(env, auth, 'drive_check', DRIVE_CHECK_NAME, `自检-${at.replace(/:/g, '')}-小文件.pdf`, small, 'application/pdf'); return [t, `${await shortId(t)}，${small.byteLength} 字节`]; });
+  if (file) await run('文件设为组织内获得链接的人可阅读', async () => { const s = await shareTenantReadable(auth, file, 'file'); if (!s.startsWith('已')) throw new DriveError(s); return [true, s]; });
   if (o.big) {
     const big = tinyPdf(`zhengze drive check big ${at}`, 21 * 1024 * 1024);
-    await run('分片上传（超过 20MB）', async () => { const t = await driveUploadTo(env, auth, 'drive_check', DRIVE_CHECK_NAME, `自检-${at.replace(/:/g, '')}-大文件.pdf`, big, 'application/pdf'); return [t, `file_token ${t}，${big.byteLength} 字节`]; });
+    await run('分片上传（超过 20MB）', async () => { const t = await driveUploadTo(env, auth, 'drive_check', DRIVE_CHECK_NAME, `自检-${at.replace(/:/g, '')}-大文件.pdf`, big, 'application/pdf'); return [t, `${await shortId(t)}，${big.byteLength} 字节`]; });
   }
-  let link: string | null = null;
   if (file) {
+    // 第一次从飞书取，第二次应来自内存（memory）
     for (const k of [1, 2]) await run(`经本站取回（第 ${k} 次）`, async () => {
       const r = await serveDriveFile(env, ctx, origin, file, 'pdf', null);
       const n = (await r.arrayBuffer()).byteLength;
       if (n !== small.byteLength) throw new DriveError(`字节数对不上：取回 ${n}，传了 ${small.byteLength}`);
-      return [true, `${n} 字节，缓存 ${r.headers.get('x-zhengze-cache')}`];
+      const st = r.headers.get('x-zhengze-cache');
+      if (k === 2 && st === 'miss') throw new DriveError('第二次仍从飞书取（缓存没起作用）');
+      return [true, `${n} 字节，来源 ${st}（miss 从飞书取，memory 内存，cache Cloudflare 缓存）`];
     });
     await run('分段取（Range）', async () => {
       const r = await serveDriveFile(env, ctx, origin, file, 'pdf', 'bytes=0-7');
@@ -1305,7 +1344,6 @@ export async function driveCheck(env: Env, ctx: Ctx, origin: string, o: { big?: 
       if (r.status !== 206 || s !== '%PDF-1.4') throw new DriveError(`HTTP ${r.status}：${s}`);
       return [true, `206，${r.headers.get('content-range')}`];
     });
-    link = `/api/file?t=${encodeURIComponent(await fileSign(env.SESSION_SECRET, fileRef(file, 'pdf')))}`;
     await run('换下的文件挪到「已替换」', async () => { const s = await driveRetire(env, auth, file); if (!s.startsWith('已挪')) throw new DriveError(s); return [true, s]; });
   }
   if (o.doc) {
@@ -1319,12 +1357,12 @@ export async function driveCheck(env: Env, ctx: Ctx, origin: string, o: { big?: 
         if ('running' in g) continue;
         const bytes = await exportDownload(auth, g.file);
         const t = await driveUploadTo(env, auth, 'drive_check', DRIVE_CHECK_NAME, `自检-${at.replace(/:/g, '')}-导出.pdf`, bytes, 'application/pdf');
-        return [t, `导出 ${bytes.byteLength} 字节，存进「正则自检」，file_token ${t}`];
+        return [t, `导出 ${bytes.byteLength} 字节，存进「正则自检」，${await shortId(t)}`];
       }
       throw new DriveError('24 秒内没有导出完（任务还在跑，不影响正式的定时导出）');
     });
   }
-  return { steps, link };
+  return { steps, memory: { files: fileMemory.size, mb: Math.round(fileMemory.total / 1048576 * 10) / 10 } };
 }
 
 // 质疑卡没归类的：模型建议理、据、体、用中的哪一问（有可用的模型时）
