@@ -18,7 +18,7 @@ const db = new PGlite({ loadDataDir: new Blob([readFileSync(file)]) });
 await db.exec(readFileSync(path.join(root, 'scripts/demo/polish.sql'), 'utf8'));
 // 演示环境里登记日、登记时段都按真实规则
 const dist = path.join(root, 'web/dist');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.ico': 'image/x-icon', '.csv': 'text/csv' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.ico': 'image/x-icon', '.csv': 'text/csv' };
 
 // 与 Worker 一致：每个请求在一个事务里，先记下当前用户，再以接口层的角色读写
 async function asUser(uid, fn) {

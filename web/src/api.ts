@@ -75,6 +75,11 @@ export const secretGet = (kind: SecretKind, id: string): Promise<string> => post
 export const grantTestCreate = (): Promise<string | null> => post('/api/grant-test/create', {});
 export const grantTestDelete = (id: string): Promise<string | null> => post('/api/grant-test/delete', { id });
 
+// 会议幻灯（0266）：报告材料、快照 PDF 的短时下载链接；上传报告材料（原样传文件）
+export const getResult = <T,>(path: string): Promise<T> => send(path, { cache: 'no-store' }).then((b) => b.result as T);
+export const uploadFile = (path: string, file: Blob): Promise<{ kind: string; convert_later: boolean }> =>
+  (prefetched.clear(), send(path, { method: 'POST', headers: { 'content-type': file.type || 'application/octet-stream' }, body: file }).then((b) => b.result));
+
 // 接口目录：全部视图和操作的名称、列和参数，只有结构，不含数据
 export interface ApiMeta { tools: { name: string; description: string }[]; views: { view: string; columns: string[] }[]; actions: { action: string; params: string[] }[] }
 export const apiMeta = (): Promise<ApiMeta> => send('/api/meta');

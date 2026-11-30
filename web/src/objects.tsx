@@ -21,7 +21,7 @@ const Head = ({ crumb, title, eyebrow }: { crumb: React.ReactNode; title: string
 // ---------- 快照 ----------
 export function SnapshotPage({ id }: { id: string }) {
   const [asked, setAsked] = useState<string | false>(false);
-  const { data, error } = useViews<{ s: SnapX[]; pitches: Pitch[]; queries: QueryX[]; reviews: ReviewNote[] }>({ s: ['snapshot', { id }], pitches: ['snapshot_pitch', { snapshot_id: id }], queries: ['query'], reviews: ['review_note', { snapshot_id: id }] }, id);
+  const { data, error } = useViews<{ s: SnapX[]; pitches: Pitch[]; queries: QueryX[]; reviews: ReviewNote[]; pdf: { status: string; error: string | null; perm_denied: boolean; ready: boolean }[] }>({ s: ['snapshot', { id }], pitches: ['snapshot_pitch', { snapshot_id: id }], queries: ['query'], reviews: ['review_note', { snapshot_id: id }], pdf: ['snapshot_pdf', { snapshot_id: id }] }, id);
   if (!data) return <Loading error={error} />;
   const s = data.s[0];
   if (!s) return <Empty>快照不存在。</Empty>;
@@ -37,7 +37,10 @@ export function SnapshotPage({ id }: { id: string }) {
         <p><a className="btn sm" href={s.link} target="_blank" rel="noreferrer">打开草稿</a>{' '}
           {/* 草稿是作者自己的飞书文档，打不开时一键提醒作者开放阅读（#167） */}
           <button className="sm ghost" disabled={!!asked} onClick={() => rpc('ask_snapshot_access', { snapshot: s.id }).then((n) => setAsked(`已提醒 ${n} 位作者开放阅读权限`)).catch((e) => setAsked((e as Error).message))}>{asked ? '已提醒作者' : '打不开？提醒作者开放'}</button></p>
-        <p className="hint">草稿是作者自己的飞书文档，打不开说明作者还没把分享设为「组织内获得链接的人可阅读」，点上面的按钮提醒作者。{asked && typeof asked === 'string' ? `（${asked}）` : ''}</p>
+        {/* 交快照时正则把草稿导出一份 PDF 留存，会上翻页用（0266）；读不到的说明没开放阅读 */}
+        {data.pdf[0]?.perm_denied && <p className="hint" style={{ color: 'var(--bad)' }}>正则读不到这份文档，请把分享设为组织内获得链接的人可阅读。开放以后，作者重新保存一次快照即可。</p>}
+        <p className="hint">草稿是作者自己的飞书文档，打不开说明作者还没把分享设为「组织内获得链接的人可阅读」，点上面的按钮提醒作者。{asked && typeof asked === 'string' ? `（${asked}）` : ''}
+          {data.pdf[0] ? ` 会上翻页用的 PDF：${data.pdf[0].ready ? '已导出' : data.pdf[0].perm_denied ? '读不到' : data.pdf[0].status === 'failed' ? `没能导出（${data.pdf[0].error ?? ''}）` : '正在导出'}。` : ''}</p>
         {s.note && <p className="hint" style={{ whiteSpace: 'pre-wrap' }}>本期改了什么：{s.note}</p>}
         <p className="hint">本期有改动的成员：{s.authors.map((a) => a.name).join('、') || '—'}</p>
       </section>
@@ -148,7 +151,7 @@ export function SeminarPage({ code }: { code: string }) {
               <td><a href={`#/snapshot/${x.snapshot_id}`}>第 {x.seq} 次</a></td><td><Badge tone={PITCH[x.status][0]}>{PITCH[x.status][1]}</Badge></td>
               <td className="r">{x.new_queries}</td><td className="r">{x.again_queries}</td><td className="r">{x.resolved}</td>
               <td>{x.status === 'accepted' && <button className="ghost sm" onClick={() => setAct({ title: `写质疑卡：${px.person_name ? `${px.person_name} · ${px.title ?? '主线草稿'}` : x.project_name}`, label: '交卡',
-                hint: <>先读快照：<a href={x.link} target="_blank" rel="noreferrer">打开草稿</a>。会前写的卡和会上写的一样，由组织者记入后计在你名下（记入「利」）。</>,
+                hint: <>先读快照：<a href={x.link} target="_blank" rel="noreferrer">打开草稿</a>。会前写的卡和会上写的一样，组织者整理后，结束讨论时记在你名下（记入「利」）。</>,
                 fields: [{ name: 'axis', label: '针对哪一问', options: AXES.map(([k, n, d]): [string, string] => [k, `${n}：${d}`]) }, { name: 'body', label: '质疑', type: 'area' }],
                 run: (v) => rpc('submit_query_draft', { pitch: x.id, axis: v.axis, body: v.body, parent: null }) })}>写质疑卡</button>}</td></tr>; })}</tbody>
           </table></div>
