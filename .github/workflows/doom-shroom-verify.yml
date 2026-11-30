@@ -72,13 +72,18 @@ jobs:
       - name: test
         if: ${{ always() && steps.install.outcome == 'success' }}
         run: |
-          # 逐个跑，不因第一个失败就截断，失败的写进 annotation 便于定位
+          # 逐个跑，不因第一个失败就截断；失败摘要写进 annotation 便于定位
           fail=0
           for f in test/*.test.ts; do
-            if node --experimental-strip-types "$f"; then
+            echo "===== $f ====="
+            out=$(node --experimental-strip-types "$f" 2>&1); code=$?
+            printf '%s\n' "$out"
+            if [ "$code" -eq 0 ]; then
               echo "passed: $f"
             else
               echo "::error title=worker test failed::$f"
+              summary=$(printf '%s\n' "$out" | grep -v '^[[:space:]]*$' | tail -n 8 | tr '\n' '|' | tr -d '%' | cut -c1-1800)
+              echo "::error title=worker test detail ($f)::${summary:-no output}"
               fail=1
             fi
           done
