@@ -937,7 +937,9 @@ async function calendarRecords(env: Env, base: string) {
     if (g2?.code !== 0) return ['retry', `改后读日程 ${id}：${feishuErrText(g2)}`];
     const after = (g2.data?.event ?? {}) as CalEvent;
     if (!meetingUnchanged(before, after)) return ['failed', `改后会议链接变了（${before.vchat?.meeting_url ?? '无'} → ${after.vchat?.meeting_url ?? '无'}），不再重试；读日历时会更新到场次上`];
-    if (after.vchat?.meeting_settings?.auto_record !== true) return ['retry', `改日程 ${id}：飞书接受了，但再读仍不是自动录制`];
+    // 飞书读日程时可能不回传 meeting_settings（2026-11-30 实测认知的根日程只回 vc_type 和 meeting_url）：读不回就按改动成功记，不反复改
+    if (!after.vchat?.meeting_settings) return ['done', '已开自动录制（飞书读日程不回传会议设置，按改动成功记）'];
+    if (after.vchat.meeting_settings.auto_record !== true) return ['retry', `改日程 ${id}：飞书接受了，但再读仍不是自动录制`];
     return ['done', '已开自动录制'];
   };
   for (const t of todo as { root_event_id: string; zoom: boolean; instances: unknown }[]) {
