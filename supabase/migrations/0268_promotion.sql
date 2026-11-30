@@ -190,7 +190,7 @@ end $$;
 create function decide_promotion(p_seq int, p_decision text, p_channels text default null, p_text text default null, p_note text default null) returns text
 language plpgsql security definer set search_path = public as $$
 declare p promotion; d text := lower(btrim(coalesce(p_decision, ''))); ch text[]; manual text[]; t text;
-        nt text := nullif(btrim(coalesce(p_note, '')), ''); pub jsonb := '{}'; msg text;
+        nt text := nullif(btrim(coalesce(p_note, '')), ''); pub jsonb := '{}'; msg text; oid bigint;
         me text := (select name from app_user where id = app_uid());
 begin
   if not promotion_can_decide(app_uid()) then raise exception '只有组内宣传的审批人能处理' using errcode = '42501'; end if;
@@ -207,8 +207,10 @@ begin
     if 'feishu' = any(ch) then
       insert into feishu_outbox (target, payload)
       values ('group', jsonb_build_object('text', t, 'by', coalesce((select name from app_user where id = p.user_id), '正则'),
-        'at', to_char(now() at time zone 'Asia/Shanghai', 'MM-DD HH24:MI')));
-      pub := jsonb_build_object('feishu', jsonb_build_object('at', now(), 'by', app_uid(), 'auto', true));
+        'at', to_char(now() at time zone 'Asia/Shanghai', 'MM-DD HH24:MI')))
+      returning id into oid;
+      -- 只记下队列行的 id；发没发出去由视图读 feishu_outbox.status 判断
+      pub := jsonb_build_object('feishu', jsonb_build_object('at', now(), 'by', app_uid(), 'auto', true, 'outbox_id', oid));
     end if;
     select coalesce(array_agg(c), '{}') into manual from unnest(ch) c where c <> 'feishu';
     update promotion set status = 'approved', channels = ch, final_text = t, published = pub,
@@ -266,11 +268,13 @@ end $$;
 -- 申请人看自己的；审批人和中心负责人看全部
 create view api.promotion as
   select p.id, p.seq, p.status, p.content, p.has_notice, p.notice, p.want_channels, p.draft, p.final_text, p.channels, p.published,
+         o.status as feishu_state, o.last_error as feishu_error,
          (select coalesce(array_agg(c), '{}') from unnest(p.channels) c where c <> 'feishu' and not p.published ? c) as manual_todo,
          p.note, p.created_at, p.updated_at, p.decided_at,
          u.name as user_name, d.name as decided_by_name,
          (p.user_id = app_uid()) as mine, promotion_can_decide(app_uid()) as can_decide
   from promotion p join app_user u on u.id = p.user_id left join app_user d on d.id = p.decided_by
+  left join feishu_outbox o on o.id = (p.published #>> '{feishu,outbox_id}')::bigint
   where app_uid() is not null and (p.user_id = app_uid() or promotion_can_decide(app_uid()) or app_role() = 'director');
 
 create view api.promotion_setting as
