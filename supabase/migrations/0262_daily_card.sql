@@ -88,7 +88,7 @@ begin
   end loop;
   if cardinality(units) > 0 and per + 13 <= p_day + 1
      and exists (select 1 from unnest(units) x where not exists (select 1 from snapshot sn where sn.project_id = x and sn.period_start = per)) then
-    items := items || format('本回合快照 %s 截止：所在研究单元还有没交的', bj_day(per + 13));
+    items := items || format('本回合快照 %s截止：所在研究单元还有没交的', bj_day(per + 13));
   end if;
   -- 登记日：每期第一天；今天起两天内（48 小时内开始）的
   reg := (select min(x) from generate_series(p_day, p_day + 2, interval '1 day') g(t), lateral (select g.t::date as x) y where token_period(x) = x);
