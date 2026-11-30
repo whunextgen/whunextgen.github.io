@@ -135,7 +135,7 @@ interface Grant { feishu_name: string | null; user_name: string | null; scopes: 
   access_expires_at: string | null; refresh_expires_at: string | null; last_error: string | null }
 const bjFull = (ts: string | null) => (ts ? `${bjDay(ts)} ${bjTime(ts)}` : '—');
 export function DirectorGrant() {
-  const { data, reload } = useViews<{ g: Grant[] }>({ g: ['director_grant'] });
+  const { data, reload } = useViews<{ g: Grant[]; ids: { open_id_only: number; open_id_only_names: string[]; cross_app_failed: number }[] }>({ g: ['director_grant'], ids: ['feishu_id_health'] });
   const [msg] = useState(() => { const m = new URLSearchParams(location.search).get('grant'); if (m) history.replaceState(null, '', location.pathname + location.hash); return m; });
   const [act, setAct] = useState<Act | null>(null);
   if (!data) return null;
@@ -153,6 +153,7 @@ export function DirectorGrant() {
       {on && <button className="ghost sm danger" onClick={() => setAct({ title: '撤销授权', label: '撤销', danger: true, hint: '撤销后正则不再以你的身份办事：中心日历写不进去，你名下的妙记读不到。',
         fields: [], run: () => rpc('director_grant_revoke', {}) })}>撤销授权</button>}
     </div>
+    {(data.ids?.[0]?.open_id_only ?? 0) > 0 && <p className="msg warn">有 {data.ids[0].open_id_only} 位在岗成员的飞书编号只来自别的应用（{data.ids[0].open_id_only_names.slice(0, 12).join('、')}{data.ids[0].open_id_only > 12 ? ' 等' : ''}），正则的私信发不到；请他们重新登录一次正则即可补上。{data.ids[0].cross_app_failed ? `近七天因此发不出去的有 ${data.ids[0].cross_app_failed} 人。` : ''}</p>}
     {on && <GrantTest />}
     {on && <CalendarRename />}
     {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} danger={act.danger} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}

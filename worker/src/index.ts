@@ -41,7 +41,7 @@ export const VIEWS = new Set(['hr_invitation_default','hr_interview_calendar','h
   'biweekly_report', 'biweekly_status', 'submission', 'submission_review', 'review_point', 'review_thread', 'review_summary',
   'arr_cycle', 'arr_sponsor', 'arr_claim', 'path_tracker', 'path_person', 'rank_change',
   'seminar', 'snapshot', 'snapshot_pitch', 'query', 'person_attr', 'daily_mine', 'attend_event', 'assessment', 'merit', 'path_alert',
-  'today_mine', 'review_note', 'praise_mine', 'challenge_mine', 'title_mine', 'coin_mine', 'coin_ledger', 'compute_grant', 'period_record', 'unit_coin', 'unit_coin_balance', 'cluster_quota', 'cluster_usage', 'cluster_node', 'cluster_account', 'cluster_request', 'cluster_topic', 'course', 'unit_status', 'meeting', 'meeting_sync', 'center_calendar', 'meeting_session', 'meeting_series', 'feishu_chat', 'calendar_mark', 'calendar_title', 'director_grant', 'calendar_rename', 'daily_card_pref', 'grant_test_meeting', 'query_draft', 'speak_order', 'meeting_transcript', 'council_motion', 'council_ballot', 'council_speech', 'council_info', 'council_rep', 'council_rep_pick', 'council_meeting', 'fixed_change', 'period_report', 'path_council', 'council_targets', 'council_people', 'selection_roster', 'recruit', 'recruit_interest', 'trial', 'trial_filing', 'feedback', 'admission_quota', 'admission', 'newcomer', 'term_review', 'term_record', 'special_approval', 'special_targets', 'special_budget_open', 'topic_issue', 'request_live', 'coin_quarter', 'budget_coin_exchange', 'coin_flow', 'coin_now', 'coin_task_rule', 'coin_task_award', 'feedback_route', 'api_grant', 'api_quarter', 'unit_api_key', 'unit_key_access', 'pay_grade', 'salary_people', 'salary_month', 'salary_line', 'candidate',
+  'today_mine', 'review_note', 'praise_mine', 'challenge_mine', 'title_mine', 'coin_mine', 'coin_ledger', 'compute_grant', 'period_record', 'unit_coin', 'unit_coin_balance', 'cluster_quota', 'cluster_usage', 'cluster_node', 'cluster_account', 'cluster_request', 'cluster_topic', 'course', 'unit_status', 'meeting', 'meeting_sync', 'center_calendar', 'meeting_session', 'meeting_series', 'feishu_chat', 'calendar_mark', 'calendar_title', 'director_grant', 'calendar_rename', 'daily_card_pref', 'feishu_id_health', 'grant_test_meeting', 'query_draft', 'speak_order', 'meeting_transcript', 'council_motion', 'council_ballot', 'council_speech', 'council_info', 'council_rep', 'council_rep_pick', 'council_meeting', 'fixed_change', 'period_report', 'path_council', 'council_targets', 'council_people', 'selection_roster', 'recruit', 'recruit_interest', 'trial', 'trial_filing', 'feedback', 'admission_quota', 'admission', 'newcomer', 'term_review', 'term_record', 'special_approval', 'special_targets', 'special_budget_open', 'topic_issue', 'request_live', 'coin_quarter', 'budget_coin_exchange', 'coin_flow', 'coin_now', 'coin_task_rule', 'coin_task_award', 'feedback_route', 'api_grant', 'api_quarter', 'unit_api_key', 'unit_key_access', 'pay_grade', 'salary_people', 'salary_month', 'salary_line', 'candidate',
   'category_subject', 'budget_alloc', 'line_exec', 'line_pick', 'budget_revision', 'budget_review',
   'resource_pick', 'resource_plan', 'resource_request', 'resource_stock', 'secret_access', 'petty_cash',
   'perm', 'role', 'role_grant', 'rbac_log',
@@ -2182,6 +2182,13 @@ export default {
       const why = (x: any) => `飞书返回 ${x?.code}：${String(x?.msg ?? '').slice(0, 200)}`;
       let note: string | null = [markNote, mentionNote].filter(Boolean).join('；') || null;
       if (r?.code !== 0) { note = `卡片未发出，已改发文字。${why(r)}`; r = await send('text', { text: `${group && body.all === true ? '<at user_id="all">所有人</at> ' : ''}${(body.mention_ids ?? []).map((x: { id: string; name: string }) => `<at user_id="${x.id}">${x.name}</at> `).join('')}【正则】${body.text}` }); }
+      // 飞书说 open_id 不是本应用的（99992361）：取件时已按收件人改用 union_id，仍是 open_id 的说明这位成员没有 union_id，重试也没用
+      if (r?.code === 99992361 && !group && !to.startsWith('on_')) {
+        const reason = `这位成员的飞书编号来自别的应用，须重新登录一次正则（${why(r)}）`;
+        await withUser(env, null, (sql) => sql`select public.outbox_fail(${String(m.msg_id)}::bigint, ${reason})`).catch(() => null);
+        results.push([String(m.msg_id), false, reason]);
+        continue;
+      }
       results.push([String(m.msg_id), r?.code === 0, r?.code === 0 ? note : why(r)]);
       if (r?.code === 0 && r.data?.message_id) sentIds.push([String(m.msg_id), String(r.data.message_id)]);
     }
