@@ -7,7 +7,28 @@ permissions:
   contents: read
 jobs:
   verify_0:
-    name: "web test and build"
+    name: "root verification"
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: "."
+    env:
+      CI: "true"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install dependencies
+        id: install
+        run: npm ci --no-audit --no-fund
+      - name: test
+        if: ${{ always() && steps.install.outcome == 'success' }}
+        run: npm test
+  verify_1:
+    name: "web verification"
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -24,16 +45,14 @@ jobs:
       - name: Install dependencies
         id: install
         run: npm ci --no-audit --no-fund
-      - name: test
+      - name: typecheck
         if: ${{ always() && steps.install.outcome == 'success' }}
-        run: |
-          echo "Missing npm script: test; verification is incomplete."
-          exit 1
+        run: npx --no-install tsc --noEmit -p .
       - name: build
         if: ${{ always() && steps.install.outcome == 'success' }}
         run: npm run build
-  verify_1:
-    name: "worker test and build"
+  verify_2:
+    name: "worker verification"
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -53,8 +72,6 @@ jobs:
       - name: test
         if: ${{ always() && steps.install.outcome == 'success' }}
         run: npm test
-      - name: build
+      - name: typecheck
         if: ${{ always() && steps.install.outcome == 'success' }}
-        run: |
-          echo "Missing npm script: build; verification is incomplete."
-          exit 1
+        run: npm run typecheck
