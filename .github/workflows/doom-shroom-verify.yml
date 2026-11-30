@@ -76,7 +76,8 @@ jobs:
           fail=0
           for f in test/*.test.ts; do
             echo "===== $f ====="
-            out=$(node --experimental-strip-types "$f" 2>&1); code=$?
+            code=0
+            out=$(node --experimental-strip-types "$f" 2>&1) || code=$?
             printf '%s\n' "$out"
             if [ "$code" -eq 0 ]; then
               echo "passed: $f"
