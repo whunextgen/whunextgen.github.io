@@ -13,6 +13,7 @@ interface Row {
   id: string; seq: number; status: Status; content: string; has_notice: boolean; notice: string | null;
   want_channels: string[]; draft: string | null; final_text: string | null; channels: string[];
   published: Record<string, Pub>; manual_todo: string[]; note: string | null;
+  feishu_state: string | null; feishu_error: string | null;
   created_at: string; updated_at: string; decided_at: string | null;
   user_name: string; decided_by_name: string | null; mine: boolean; can_decide: boolean;
 }
@@ -27,7 +28,13 @@ const ST: Record<Status, [string, string]> = {
   pending: ['待审批', 'warn'], returned: ['已退回', 'bad'], approved: ['已通过', 'ok'], rejected: ['已拒绝', ''], withdrawn: ['已撤回', ''],
 };
 const CH: Record<string, string> = { feishu: '飞书群', wechat: '微信群', xiaohongshu: '小红书' };
-const CH_OPTIONS: [string, string][] = [['feishu', '飞书群'], ['wechat', '微信群'], ['xiaohongshu', '小红书']];
+// 飞书群是否真发出去了，看队列行的状态：queued 只是排上队，不代表已经发到群里
+const feishuText = (state: string | null | undefined, err: string | null | undefined) =>
+  state === 'sent' ? '已发到飞书群'
+  : state === 'failed' ? `发送失败${err ? `：${err}` : ''}`
+  : state === 'queued' ? '已进发送队列，等发送端发出'
+  : '已进发送队列，发送状态未知';
+
 // 数组列万一回来是 {a,b} 这样的字符串，也还原成数组
 const arr = (v: unknown): string[] => Array.isArray(v) ? (v as string[])
   : typeof v === 'string' && v.length > 2 && v.startsWith('{') ? v.slice(1, -1).split(',').filter(Boolean) : [];
@@ -92,7 +99,7 @@ export function PromotionPage({ me }: { me: Me }) {
         )}
         {Object.entries(r.published).map(([c, p]) => (
           <p key={c} className="sub2" style={{ margin: '6px 0 0' }}>
-            {CH[c] ?? c}：{p.auto ? '正则已自动发送' : '已人工发布'} · {when(p.at)}
+            {CH[c] ?? c}：{p.auto ? feishuText(r.feishu_state, r.feishu_error) : '已人工发布'} · {when(p.at)}
             {p.url && <> · <a href={p.url} target="_blank" rel="noreferrer">链接</a></>}
           </p>
         ))}
