@@ -41,7 +41,7 @@ export const VIEWS = new Set(['hr_invitation_default','hr_interview_calendar','h
   'biweekly_report', 'biweekly_status', 'submission', 'submission_review', 'review_point', 'review_thread', 'review_summary',
   'arr_cycle', 'arr_sponsor', 'arr_claim', 'path_tracker', 'path_person', 'rank_change',
   'seminar', 'snapshot', 'snapshot_pitch', 'query', 'person_attr', 'daily_mine', 'attend_event', 'assessment', 'merit', 'path_alert',
-  'today_mine', 'review_note', 'praise_mine', 'challenge_mine', 'title_mine', 'coin_mine', 'coin_ledger', 'compute_grant', 'period_record', 'unit_coin', 'unit_coin_balance', 'cluster_quota', 'cluster_usage', 'cluster_node', 'cluster_account', 'cluster_request', 'cluster_topic', 'course', 'unit_status', 'meeting', 'meeting_sync', 'center_calendar', 'meeting_session', 'meeting_series', 'feishu_chat', 'calendar_mark', 'calendar_title', 'director_grant', 'calendar_rename', 'daily_card_pref', 'feishu_id_health', 'grant_test_meeting', 'query_draft', 'speak_order', 'meeting_transcript', 'council_motion', 'council_ballot', 'council_speech', 'council_info', 'council_rep', 'council_rep_pick', 'council_meeting', 'fixed_change', 'period_report', 'path_council', 'council_targets', 'council_people', 'selection_roster', 'recruit', 'recruit_interest', 'trial', 'trial_filing', 'feedback', 'admission_quota', 'admission', 'newcomer', 'term_review', 'term_record', 'special_approval', 'special_targets', 'special_budget_open', 'topic_issue', 'request_live', 'coin_quarter', 'budget_coin_exchange', 'coin_flow', 'coin_now', 'coin_task_rule', 'coin_task_award', 'feedback_route', 'api_grant', 'api_quarter', 'unit_api_key', 'unit_key_access', 'pay_grade', 'salary_people', 'salary_month', 'salary_line', 'candidate',
+  'today_mine', 'review_note', 'praise_mine', 'challenge_mine', 'title_mine', 'coin_mine', 'coin_ledger', 'compute_grant', 'period_record', 'unit_coin', 'unit_coin_balance', 'cluster_quota', 'cluster_usage', 'cluster_node', 'cluster_account', 'cluster_request', 'cluster_topic', 'course', 'unit_status', 'meeting', 'meeting_sync', 'center_calendar', 'meeting_session', 'meeting_series', 'feishu_chat', 'calendar_mark', 'calendar_title', 'director_grant', 'calendar_rename', 'calendar_record', 'daily_card_pref', 'feishu_id_health', 'grant_test_meeting', 'query_draft', 'speak_order', 'meeting_transcript', 'council_motion', 'council_ballot', 'council_speech', 'council_info', 'council_rep', 'council_rep_pick', 'council_meeting', 'fixed_change', 'period_report', 'path_council', 'council_targets', 'council_people', 'selection_roster', 'recruit', 'recruit_interest', 'trial', 'trial_filing', 'feedback', 'admission_quota', 'admission', 'newcomer', 'term_review', 'term_record', 'special_approval', 'special_targets', 'special_budget_open', 'topic_issue', 'request_live', 'coin_quarter', 'budget_coin_exchange', 'coin_flow', 'coin_now', 'coin_task_rule', 'coin_task_award', 'feedback_route', 'api_grant', 'api_quarter', 'unit_api_key', 'unit_key_access', 'pay_grade', 'salary_people', 'salary_month', 'salary_line', 'candidate',
   'category_subject', 'budget_alloc', 'line_exec', 'line_pick', 'budget_revision', 'budget_review',
   'resource_pick', 'resource_plan', 'resource_request', 'resource_stock', 'secret_access', 'petty_cash',
   'perm', 'role', 'role_grant', 'rbac_log',
@@ -905,6 +905,58 @@ async function calendarRenames(env: Env, base: string, items: CalItem[]) {
     await withUser(env, null, (sql) => sql`select public.calendar_rename_done(${t.id}::uuid, ${JSON.stringify(json ? results : [{ event_id: '', kind: '', ok: false, error: note }])}::text::jsonb, ${note})`).catch((e) => console.error('存改名结果', e));
   }
 }
+// 日历上原有的会开自动录制（0265）：只改附了飞书视频会议的日程；在原有的会议设置上加 auto_record，不动会议本身，不发飞书通知
+export type CalEvent = { vchat?: { vc_type?: string; meeting_url?: string; meeting_settings?: Record<string, unknown> } | null };
+export function recordPatchBody(ev: CalEvent): { skip: string } | { already: true } | { body: Record<string, unknown> } {
+  const vc = ev?.vchat;
+  if (!vc || !vc.vc_type) return { skip: '日程没有附视频会议' };
+  if (vc.vc_type !== 'vc') return { skip: `日程附的不是飞书视频会议（${vc.vc_type}），不改` };
+  const ms = (vc.meeting_settings && typeof vc.meeting_settings === 'object') ? vc.meeting_settings : {};
+  if (ms.auto_record === true) return { already: true };
+  return { body: { need_notification: false, vchat: { vc_type: 'vc', meeting_settings: { ...ms, auto_record: true } } } };
+}
+// 改完会议链接（会议号）没变：飞书会议是同一场
+export const meetingUnchanged = (before: CalEvent, after: CalEvent) => String(before?.vchat?.meeting_url ?? '') === String(after?.vchat?.meeting_url ?? '');
+async function calendarRecords(env: Env, base: string) {
+  const todo = await withUser(env, null, (sql) => sql`select root_event_id, zoom, instances from public.calendar_record_todo()`).catch(() => []);
+  if (!todo.length) return;
+  const user = await directorAuth(env);
+  const json = user ? { ...user, 'content-type': 'application/json; charset=utf-8' } : null;
+  const save = (root: string, status: string, note: string) => withUser(env, null, (sql) => sql`select public.calendar_record_done(${root}, ${status}, ${note.slice(0, 500)})`).catch((e) => console.error('存自动录制结果', e));
+  // 改一个日程（日程本身或某一次）：读、改、再读核对
+  const one = async (id: string): Promise<[string, string]> => {
+    const g = await feishu(`${base}/${encodeURIComponent(id)}`, { headers: user! }).catch((e) => ({ code: -1, msg: String(e) }));
+    if (g?.code !== 0) return ['retry', `读日程 ${id}：${feishuErrText(g)}`];
+    const before = (g.data?.event ?? {}) as CalEvent;
+    const p = recordPatchBody(before);
+    if ('skip' in p) return ['skipped', p.skip];
+    if ('already' in p) return ['done', '已是自动录制'];
+    const r = await feishu(`${base}/${encodeURIComponent(id)}`, { method: 'PATCH', headers: json!, body: JSON.stringify(p.body) }).catch((e) => ({ code: -1, msg: String(e) }));
+    if (r?.code !== 0) return ['retry', `改日程 ${id}：${feishuErrText(r)}`];
+    const g2 = await feishu(`${base}/${encodeURIComponent(id)}`, { headers: user! }).catch((e) => ({ code: -1, msg: String(e) }));
+    if (g2?.code !== 0) return ['retry', `改后读日程 ${id}：${feishuErrText(g2)}`];
+    const after = (g2.data?.event ?? {}) as CalEvent;
+    if (!meetingUnchanged(before, after)) return ['failed', `改后会议链接变了（${before.vchat?.meeting_url ?? '无'} → ${after.vchat?.meeting_url ?? '无'}），不再重试；读日历时会更新到场次上`];
+    if (after.vchat?.meeting_settings?.auto_record !== true) return ['retry', `改日程 ${id}：飞书接受了，但再读仍不是自动录制`];
+    return ['done', '已开自动录制'];
+  };
+  for (const t of todo as { root_event_id: string; zoom: boolean; instances: unknown }[]) {
+    if (!json) { await save(t.root_event_id, 'retry', '没有中心负责人的有效授权，下一轮再试'); continue; }
+    if (t.zoom) { await save(t.root_event_id, 'skipped', '这个日程的会在 Zoom 上开，不改飞书会议'); continue; }
+    const [st, note] = await one(t.root_event_id);
+    if (st !== 'done') { await save(t.root_event_id, st, `日程本身：${note}`); continue; }
+    // 已经排出来的某几次：没随日程本身改过来的，逐个补改
+    const notes: string[] = [];
+    let worst = 'done';
+    for (const inst of (pgArray(t.instances) ?? []) as string[]) {
+      const [s2, n2] = await one(inst);
+      if (s2 === 'done' && n2 === '已是自动录制') continue;
+      notes.push(`${inst}：${n2}`);
+      if (s2 === 'failed' || (s2 === 'retry' && worst !== 'failed')) worst = s2;
+    }
+    await save(t.root_event_id, worst, [`日程本身：${note}`, ...notes].join('；'));
+  }
+}
 const goneMsg = (x: any) => /not exist|not found|deleted|cancel/i.test(String(x?.msg ?? ''));
 async function calendarSync(env: Env) {
   const [w] = await withUser(env, null, (sql) => sql`select calendar_id, from_ts, to_ts from public.calendar_pull_window()`).catch(() => []);
@@ -959,6 +1011,8 @@ async function calendarSync(env: Env) {
     }
     // 中心负责人提的改名：按这一轮读到的日程找，下一轮读日历时就是新标题（场次按日程编号对上，不会重复）
     await calendarRenames(env, base, [...items.values()].filter((x) => x.status !== 'cancelled')).catch((e) => console.error('中心日历改名', e));
+    // 日历上原有的会（正则对上的）开自动录制
+    await calendarRecords(env, base).catch((e) => console.error('中心日历自动录制', e));
   }
   // 二、再写：正则里新排、改、取消的。中心日历归中心负责人，正则的应用身份写不进去：有他的授权就以他的身份写
   const todo = (await withUser(env, null, (sql) => sql`select * from public.calendar_push_todo()`)) as unknown as CalPush[];
