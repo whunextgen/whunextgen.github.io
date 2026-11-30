@@ -112,6 +112,14 @@ interface Act { title: string; hint?: string; fields: Field[]; submitLabel?: str
 const REL: [string, string][] = [['self', '本稿：这个研究单元正在写的稿件'], ['prior', '前作：这个研究单元所依据的已投稿件']];
 const KEEP: [string, string][] = [['first', '首次投稿'], ['same', '重投，申请沿用原审稿人'], ['new', '重投，申请更换审稿人']];
 const SCALE: [string, string][] = [['5', '5 分制（ACL ARR 等）'], ['6', '6 分制（NeurIPS 等）'], ['10', '10 分制（ICLR、ICML 等）']];
+const SUB_HINT = '一轮投稿登记一次；重投的另登一轮，同一会议的各轮会连成一条线。登记后再逐位登记审稿人的评审。评审是保密材料，仅中心成员可见。';
+// 登记或修改一轮自行填报的投稿
+const subFields = (s?: Submission): Field[] => [{ name: 'relation', label: '这篇稿件是', value: s?.relation ?? 'self', options: REL }, { name: 'venue', label: '会议或期刊，如 ACL ARR、ICLR、NeurIPS', value: s?.venue ?? '' },
+  { name: 'cycle', label: '轮次所在的年月', type: 'month', value: s?.cycle.slice(0, 7) ?? '' }, { name: 'number', label: '投稿编号（没有就空着）', type: 'number', value: s?.number != null ? String(s.number) : '', required: false },
+  { name: 'title', label: '稿件标题', value: s?.title ?? '' }, { name: 'status', label: '状态', value: s?.status ?? 'review', options: Object.entries(STATUS) },
+  { name: 'scale', label: '总评的分制', value: s ? String(Number(s.scale)) : '5', options: SCALE }, { name: 'keep', label: '审稿人', value: s ? (s.keep_reviewers == null ? 'first' : s.keep_reviewers ? 'same' : 'new') : 'first', options: KEEP },
+  { name: 'link', label: 'OpenReview 帖子链接（没有就空着）', value: s?.forum ? `https://openreview.net/forum?id=${s.forum}` : '', required: false },
+  { name: 'ac_overall', label: 'AC 总评（没出就空着）', type: 'number', value: s?.ac_overall ?? '', required: false }, { name: 'ac_text', label: 'AC 意见原文（没出就空着）', type: 'area', value: s?.ac_text ?? '', required: false }];
 
 // 研究单元页的「投稿与评审」：中心成员都看得到，按会议分开；名单内成员、负责人和中心负责人可以自行填报
 export function UnitReviews({ unit, me }: { unit: Project; me: Me }) {
@@ -129,13 +137,7 @@ export function UnitReviews({ unit, me }: { unit: Project; me: Me }) {
         { name: 'ac_text', label: 'AC 意见原文（没出就空着）', type: 'area', value: s.ac_text ?? '', required: false }],
       run: (v) => rpc('submission_save', { id: s.id, venue: s.venue, cycle: s.cycle, title: s.title, ...v }),
     } : {
-      title: s ? '修改这一轮投稿' : '登记投稿', hint: '一轮投稿登记一次；重投的另登一轮，同一会议的各轮会连成一条线。登记后再逐位登记审稿人的评审。评审是保密材料，仅中心成员可见。',
-      fields: [{ name: 'relation', label: '这篇稿件是', value: s?.relation ?? 'self', options: REL }, { name: 'venue', label: '会议或期刊，如 ACL ARR、ICLR、NeurIPS', value: s?.venue ?? '' },
-        { name: 'cycle', label: '轮次所在的年月', type: 'month', value: s?.cycle.slice(0, 7) ?? '' }, { name: 'number', label: '投稿编号（没有就空着）', type: 'number', value: s?.number != null ? String(s.number) : '', required: false },
-        { name: 'title', label: '稿件标题', value: s?.title ?? '' }, { name: 'status', label: '状态', value: s?.status ?? 'review', options: Object.entries(STATUS) },
-        { name: 'scale', label: '总评的分制', value: s ? String(Number(s.scale)) : '5', options: SCALE }, { name: 'keep', label: '审稿人', value: s ? (s.keep_reviewers == null ? 'first' : s.keep_reviewers ? 'same' : 'new') : 'first', options: KEEP },
-        { name: 'link', label: 'OpenReview 帖子链接（没有就空着）', value: s?.forum ? `https://openreview.net/forum?id=${s.forum}` : '', required: false },
-        { name: 'ac_overall', label: 'AC 总评（没出就空着）', type: 'number', value: s?.ac_overall ?? '', required: false }, { name: 'ac_text', label: 'AC 意见原文（没出就空着）', type: 'area', value: s?.ac_text ?? '', required: false }],
+      title: s ? '修改这一轮投稿' : '登记投稿', hint: SUB_HINT, fields: subFields(s),
       run: (v) => rpc('submission_save', { id: s?.id ?? null, project_id: unit.id, ...v }),
     }),
     review: (s, r) => setAct({
@@ -166,19 +168,27 @@ export function UnitReviews({ unit, me }: { unit: Project; me: Me }) {
   </>;
 }
 
-// 课题汇总页的「投稿与评审」：每个研究单元的每篇稿件一行，分数和质疑取最近一轮有评审的
-export function ReviewSummary() {
-  const { data } = useViews<{ rows: Row[] }>({ rows: ['review_summary'] });
+// 课题汇总页的「投稿与评审」：每个研究单元的每篇稿件一行，分数和质疑取最近一轮有评审的。
+// units 是本人能填报的研究单元，可以在这里登记投稿；逐轮修改、登记评审在研究单元页
+export function ReviewSummary({ units: mine = [] }: { units?: Project[] }) {
+  const { data, reload } = useViews<{ rows: Row[] }>({ rows: ['review_summary'] });
+  const [adding, setAdding] = useState(false);
   if (!data) return null;
   const rows = [...data.rows].sort((a, b) => a.code.localeCompare(b.code) || b.relation.localeCompare(a.relation) || a.venue.localeCompare(b.venue));
-  if (rows.length === 0) return <Empty>暂无投稿记录。</Empty>;
+  const add = mine.length > 0 && <>
+    <div className="rv-ops"><button className="primary sm" onClick={() => setAdding(true)}>登记投稿</button><span className="sub2">名单内成员、负责人可以自行填报；已登记的在研究单元页逐轮修改、登记评审</span></div>
+    {adding && <ActionDialog title="登记投稿" hint={SUB_HINT} onClose={() => setAdding(false)} onSubmit={(v) => rpc('submission_save', { id: null, ...v }).then(reload)}
+      fields={[{ name: 'project_id', label: '研究单元', value: mine.length === 1 ? mine[0].id : '', options: [...mine].sort((a, b) => a.code.localeCompare(b.code)).map((u) => [u.id, `${u.code} ${u.name}`]) }, ...subFields()]} />}
+  </>;
+  if (rows.length === 0) return <>{add}<Empty>暂无投稿记录。</Empty></>;
   const units = new Set(rows.map((r) => r.project_id)).size, live = rows.filter((r) => r.status === 'review').length;
-  const open = rows.reduce((t, r) => t + r.threads_open, 0);
+  const open = rows.reduce((t, r) => t + r.threads_open, 0), editable = rows.some((r) => r.can_edit);
   return <>
+    {add}
     <p className="hint">{units} 个研究单元、{rows.length} 条投稿线（同一稿件投不同会议的各算一条），{live} 条在审；追踪的质疑中有 {open} 条在最近一轮评审里仍被提出。各会议分制不同，分数只在同一会议内比较；分数和质疑取最近一轮有评审的那一轮。「审稿人」一列是重投时提出的申请：沿用上一轮的，还是换一组。评审是保密材料，仅中心成员可见，不得外传。</p>
     <div className="rv-key">{AXES.map((a) => <span key={a}><Q a={a} />{AXIS[a][1]}</span>)}</div>
     <div className="scroll"><table className="wb-table rv-sumt">
-      <thead><tr><th>研究单元</th><th>稿件</th><th>会议</th><th>状态</th><th className="r">轮次</th><th className="r">本轮均分</th><th className="r">上一轮均分</th><th>审稿人</th><th className="r">AC</th>{AXES.map((a) => <th key={a} className="r"><Q a={a} /></th>)}<th className="r">仍被提出</th><th className="r">已回应</th></tr></thead>
+      <thead><tr><th>研究单元</th><th>稿件</th><th>会议</th><th>状态</th><th className="r">轮次</th><th className="r">本轮均分</th><th className="r">上一轮均分</th><th>审稿人</th><th className="r">AC</th>{AXES.map((a) => <th key={a} className="r"><Q a={a} /></th>)}<th className="r">仍被提出</th><th className="r">已回应</th>{editable && <th />}</tr></thead>
       <tbody>{rows.map((r) => { const d = r.mean != null && r.prev_mean != null ? Number(r.mean) - Number(r.prev_mean) : 0;
         return <tr key={r.project_id + r.relation + r.venue}>
           <td><a href={`#/project/${r.project_id}`}>{r.name}</a><span className="sub2 blk">{r.code}{r.owner_name ? ` · ${r.owner_name}` : ''}</span></td>
@@ -193,6 +203,7 @@ export function ReviewSummary() {
           {AXES.map((a) => <td key={a} className="r rv-mono">{r[a] || '·'}</td>)}
           <td className="r rv-mono">{r.threads_open ? <b className="rv-open">{r.threads_open}</b> : '·'}</td>
           <td className="r rv-mono">{r.judged_rounds > 1 ? r.threads - r.threads_open || '·' : '—'}</td>
+          {editable && <td>{r.can_edit && <a href={`#/project/${r.project_id}`} title="在研究单元页修改各轮投稿、登记评审">修改</a>}</td>}
         </tr>; })}</tbody>
     </table></div>
   </>;

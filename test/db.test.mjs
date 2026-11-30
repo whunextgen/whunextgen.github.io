@@ -2560,6 +2560,10 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   // 汇总（0093）：每篇稿件一行，分数和质疑取最近一轮有评审的
   const sm = await one(`select rounds, judged_rounds, mean, prev_mean, ac_overall, li, ju, ti, yong, threads, threads_open, status, number, keep_reviewers from api.review_summary where project_id = $1`, [u.id]);
   ok(sm.rounds === 2 && sm.judged_rounds === 1 && Number(sm.mean) === 2.75 && sm.prev_mean == null && Number(sm.ac_overall) === 3.5 && sm.li === 1 && sm.ti === 1 && sm.ju === 0 && sm.yong === 0 && sm.threads === 1 && sm.threads_open === 1 && sm.number === 22 && sm.keep_reviewers === false, '汇总按稿件一行，取最近一轮有评审的', JSON.stringify(sm));
+  // 汇总页带上能不能填报（0265，#191）：与 submission_save 的判断一致，页面据此给出修改入口
+  const sumEdit = async (uid) => { await as(uid, '2026-11-25'); return (await one(`select can_edit from api.review_summary where project_id = $1`, [u.id])).can_edit; };
+  ok(await sumEdit(u.owner_id) && await sumEdit(mem) && await sumEdit(U.dir), '汇总行对研究单元负责人、名单内成员和中心负责人标为可填报');
+  ok(!(await sumEdit(out)) && !(await sumEdit(u.topic_owner)), '名单外的成员和不在名单内的课题负责人看得到汇总，但不标为可填报');
   await as(null);
   ok((await q(`select 1 from api.review_summary`)).length === 0, '未登录看不到汇总');
   await as(u.owner_id, '2026-11-25');

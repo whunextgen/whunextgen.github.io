@@ -304,5 +304,5 @@ export interface SubmissionReview { id: string; submission_id: string; project_i
 export interface ReviewPoint { id: string; review_id: string; submission_id: string; project_id: string; ord: number; axis: string; gist: string; quote: string | null; thread_id: string | null }
 export interface ReviewSummary { project_id: string; code: string; name: string; owner_name: string | null; relation: 'self' | 'prior'; venue: string; cycle: string; number: number | null; title: string; status: string; scale: string
   rounds: number; judged_rounds: number; judged_cycle: string | null; mean: string | null; reviewers: number | null; prev_mean: string | null; ac_overall: string | null
-  li: number | null; ju: number | null; ti: number | null; yong: number | null; threads_open: number; threads: number; keep_reviewers: boolean | null; keep_ac: boolean | null }
+  li: number | null; ju: number | null; ti: number | null; yong: number | null; threads_open: number; threads: number; keep_reviewers: boolean | null; keep_ac: boolean | null; can_edit: boolean }
 export interface ReviewThread { id: string; project_id: string; relation: 'self' | 'prior'; axis: string; label: string; ord: number }
