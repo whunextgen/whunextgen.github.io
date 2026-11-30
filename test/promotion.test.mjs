@@ -47,6 +47,7 @@ await fails(Q, 'select decide_promotion($1,$2,$3)', [s1, 'reject', null], /不�
 // 人工发布后登记
 await fails(Q, 'select mark_promotion_published($1,$2,$3)', [s1, '微信群', null], /没有选/); n++;
 await fails(Q, 'select mark_promotion_published($1,$2,$3)', [s1, 'feishu', null], /自动发送/); n++;
+await fails(Q, 'select mark_promotion_published($1,$2,$3)', [s1, 'xhs', 'javascript:alert(1)'], /http/); n++;
 await call(Q, 'select mark_promotion_published($1,$2,$3)', [s1, 'xhs', 'https://example.invalid/note/1']);
 row = (await call(M, 'select * from api.promotion where seq = $1', [s1]))[0];
 assert.deepEqual([row.manual_todo, row.published.xiaohongshu.url], [[], 'https://example.invalid/note/1']); n++;
@@ -76,4 +77,8 @@ const s4 = (await call(M, 'select submit_promotion($1,$2,$3,$4) as s', ['虚构�
 assert.match((await dms('on_promodirector01')).at(-1), new RegExp(`第 ${s4} 号`)); n++;
 await call(D, 'select decide_promotion($1,$2,$3)', [s4, 'approve', '微信群']);
 assert.equal((await call(D, 'select status from api.promotion where seq = $1', [s4]))[0].status, 'approved'); n++;
+// 审计：改审批人、申请的增改都有记录
+const au = await q("select actor, detail from audit_log where entity = 'promotion_setting'");
+assert.deepEqual([au.length, au[0].actor, au[0].detail.new], [1, D, Q]); n++;
+assert.deepEqual((await q("select distinct action from audit_log where entity = 'promotion' order by 1")).map((r) => r.action), ['INSERT', 'UPDATE']); n++;
 console.log(`promotion: ${n} assertions passed`);

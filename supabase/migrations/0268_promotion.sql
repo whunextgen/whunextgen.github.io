@@ -44,6 +44,8 @@ create table promotion (
 );
 create index on promotion (user_id, created_at);
 select seal('promotion_setting', 'promotion');
+-- promotion_setting 的 id 是布尔，trg_audit 会把 id 转 uuid 而报错，所以改审批人在 set_promotion_approver 里记审计
+create trigger audit after insert or update or delete on promotion for each row execute function trg_audit();
 
 -- ---------- 小工具 ----------
 -- 渠道：逗号、顿号、空格分隔；认英文代号和中文名；去重后按 飞书群、微信群、小红书 排序
@@ -242,6 +244,7 @@ begin
   if c[1] = 'feishu' then raise exception '飞书群由正则自动发送，不用登记'; end if;
   if not c[1] = any(p.channels) then raise exception '这个申请没有选%', promotion_channel_label(c); end if;
   if length(u) > 500 then raise exception '链接不超过 500 字'; end if;
+  if u !~* '^https?://' then raise exception '链接须以 http:// 或 https:// 开头'; end if;
   update promotion set published = published || jsonb_build_object(c[1], jsonb_strip_nulls(jsonb_build_object('at', now(), 'by', app_uid(), 'url', u))),
     updated_at = now() where id = p.id;
   perform promotion_dm(p.user_id, format('你的组内宣传（第 %s 号）已在%s发布。', p.seq, promotion_channel_label(c)) || coalesce('链接：' || u, ''));
@@ -250,10 +253,13 @@ end $$;
 -- 中心负责人指定审批人；传空表示没有审批人（由中心负责人审批）
 create function set_promotion_approver(p_user uuid) returns void
 language plpgsql security definer set search_path = public as $$
+declare old_id uuid := (select approver_id from promotion_setting);
 begin
   if app_role() is distinct from 'director' then raise exception '由中心负责人指定审批人' using errcode = '42501'; end if;
   if p_user is not null and not exists (select 1 from app_user where id = p_user and active) then raise exception '审批人须是在用的账号'; end if;
   update promotion_setting set approver_id = p_user, updated_by = app_uid(), updated_at = now();
+  insert into audit_log (actor, action, entity, detail)
+  values (app_uid(), 'UPDATE', 'promotion_setting', jsonb_build_object('old', old_id, 'new', p_user));
 end $$;
 
 -- ---------- 读 ----------
