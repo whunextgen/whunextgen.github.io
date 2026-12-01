@@ -46,15 +46,15 @@ export const VIEWS = new Set(['hr_invitation_default','hr_interview_calendar','h
   'resource_pick', 'resource_plan', 'resource_request', 'resource_stock', 'secret_access', 'petty_cash',
   'perm', 'role', 'role_grant', 'rbac_log',
   'api_token', 'api_call',
-  'project_member', 'people_pick', 'project_cap', 'cap_request', 'budget_shift', 'project_asset', 'project_allocation', 'year_check', 'rule_lookup', 'task', 'task_step', 'promotion', 'promotion_setting', 'paper_post', 'paper_review', 'paper_post_setting']);
+  'project_member', 'people_pick', 'project_cap', 'cap_request', 'budget_shift', 'project_asset', 'project_allocation', 'year_check', 'rule_lookup', 'task', 'task_step', 'promotion', 'promotion_setting', 'paper_post', 'paper_click', 'paper_post_setting']);
 
 // 函数名 → 参数名与类型（按位置传给数据库函数）
 export const RPC: Record<string, [string, string][]> = {
-  // 新论文通知（0270）：成员登记、重新检查、撤回、写评议；中心负责人改全局设置和单篇币额期限（截止前）
+  // 新论文通知（0270）：成员登记、重新检查、撤回、点开记币；中心负责人改全局设置和单篇币额期限（截止前）
   register_paper_post: [['url', 'text'], ['brief', 'text'], ['amount', 'numeric'], ['days', 'int']],
   recheck_paper_post: [['seq', 'int']],
   withdraw_paper_post: [['seq', 'int']],
-  submit_paper_review: [['seq', 'int'], ['note', 'text']],
+  click_paper_post: [['seq', 'int']],
   set_paper_post_setting: [['amount', 'numeric'], ['days', 'int']],
   set_paper_post_terms: [['seq', 'int'], ['amount', 'numeric'], ['days', 'int']],
   // 组内宣传（0268）：申请人提交、改后重提、撤回；审批人写稿、处理、登记人工发布；中心负责人指定审批人
@@ -1775,7 +1775,8 @@ async function feedbackSync(env: Env) {
 
 // ---------- 新论文通知（0270） ----------
 // 待办由 paper_post_todo 给：新登记的和点了重新检查的查论文页，等论文页的 30 天内每小时查一次，到截止时间就截止。
-// 只查论文页在不在、取标题摘要作者；不读点赞数、不看是谁点的——平台指标不进卡片，也不发币。
+// 只查论文页在不在、取标题摘要作者；不读点赞数、不看是谁点的——平台指标不进卡片。
+// 发币靠站内「看论文」深链：成员点一次，click_paper_post 记 1 币，每人每篇一次。
 async function paperPostSync(env: Env) {
   const todo = await withUser(env, null, (sql) => sql`select id, hf_id, job from public.paper_post_todo()`)
     .catch((e) => { console.error('新论文待办', e); return [] as { id: string; hf_id: string; job: string }[]; });
