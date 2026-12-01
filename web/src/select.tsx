@@ -77,8 +77,17 @@ export function SelectPage({ me }: { me: Me }) {
     <div className="wb">
       <div className="top"><h2>双选</h2><a href="#/guide">查看使用指南</a></div>
       <p className="lede">中心已有的 Intern、Assistant 和硕士研究生选择参与的课题和研究单元。看课题和研究单元的介绍、阶段稿和还没回应的质疑，表达意向或直接私聊负责人，谈妥后由负责人加入成员名单；新加入的可以开一个月的试做期，期满结论报联席会议备案。规则见联席会议议题《项目双选与试做期规则（草案）》。</p>
-      {(myTrials.length > 0 || mentoring.length > 0) && <section className="wb-sec"><h3>我的试做</h3>
-        <ul className="path-hist">{myTrials.map((t) => <TrialCard key={t.id} t={t} />)}{mentoring.filter((t) => !t.mine).map((t) => <TrialCard key={t.id} t={t} />)}</ul></section>}
+      <section className="wb-sec"><h3>我的试做</h3>
+        {myTrials.length > 0 || mentoring.length > 0
+          ? <ul className="path-hist">{myTrials.map((t) => <TrialCard key={t.id} t={t} />)}{mentoring.filter((t) => !t.mine).map((t) => <TrialCard key={t.id} t={t} />)}</ul>
+          : <div className="sub2" style={{ marginLeft: 0 }}>
+            {data.rec.some((r) => r.am_member)
+              ? <>你已在研究单元名单中，当前没有正在进行的试做。试做由课题或研究单元负责人在「我负责的招募与成员」里开，适用于 Intern 和 Assistant；需要试做或调整安排，直接私聊负责人即可。</>
+              : <>你还没有试做记录。试做由课题或研究单元负责人在双方谈妥后开启，开启后这一栏会显示课题或研究单元、指导人、试做期限和首个小任务，以及「提交阶段进展」「提交期满交付」两个按钮。</>}
+            <div style={{ marginTop: 4 }}>想先参与：在下方「可以参与的研究」点「表达意向」，或直接私聊负责人；谈妥后由负责人把你加入成员名单并开试做期。没有试做期不影响加入中心，也不影响申请其他事项。</div>
+            <div style={{ marginTop: 4 }}><a href="#/guide">使用指南 · 双选与试做怎么走</a></div>
+          </div>}
+      </section>
       {mine.length > 0 && <section className="wb-sec"><h3>我负责的招募与成员 <span className="h3sub">{mine.length} 个课题或研究单元</span></h3>
         {mine.map((r) => { const ints = data.ints.filter((i) => i.project_id === r.id && i.status === 'open'); const trs = data.trials.filter((t) => t.project_id === r.id && !t.mine && !t.am_mentor); return (
           <div key={r.id} style={{ padding: '10px 0', borderTop: '1px solid var(--line)' }}>
