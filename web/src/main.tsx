@@ -41,6 +41,7 @@ import { PalettePoll, PaletteTrialBar } from './pages/Palette';
 import { FeedbackRoutePage } from './pages/FeedbackRoute';
 import { PromotionPage } from './pages/Promotion';
 import { PaperPostPage } from './pages/PaperPost';
+import { ParallelReportPage } from './pages/ParallelReport';
 import { restorePalette } from './palettes';
 import { Biweekly } from './pages/Biweekly';
 import { People } from './pages/People';
@@ -204,7 +205,7 @@ function PortalApp() {
     // 研究者的进程：入口按人。我的待办、成长主线、阶段稿与质疑、双周表、训练课程
     { top: '', label: '', home: '', note: '', pages: keep(['/', '我的待办'], ['/guide', '使用指南'], ['/path', '成长主线'], ['/iterate', '阶段稿与质疑'], ['/select', '双选'], ['/council', '联席会议'], ['/members', '加入与考核'], ['/biweekly', '双周表'], ['/courses', '训练课程'], !can(me, 'salary.read') && !!me.has_salary && ['/salary', '我的工资'], ['/tasks', '任务管理'], ['/promotion', '组内宣传'], ['/paper-post', '论文支持'], seesCards && ['/center', '中心总览']) },
     // 课题：成员和负责人办的事——登记双周表、从预算行支出、领备用金、申领资源
-    { top: '', label: '课题', home: '/s-topic', note: '课题与研究单元、立项、预算编制、支出申请、资源申领', pages: keep(['/projects', '课题管理'], ['/apply', '立项与延续申请'], !seesStaff && ['/plan', '年度档次'], !seesStaff && ['/budget', '预算编制'], canUse && ['/requests', '支出申请'], canUse && ['/petty', '备用金管理'], canUse && ['/resource', '资源申领'], ['/ask', '报销咨询']) },
+    { top: '', label: '课题', home: '/s-topic', note: '课题与研究单元、立项、预算编制、支出申请、资源申领、平行投稿报备', pages: keep(['/projects', '课题管理'], ['/apply', '立项与延续申请'], ['/parallel-report', '平行投稿报备'], !seesStaff && ['/plan', '年度档次'], !seesStaff && ['/budget', '预算编制'], canUse && ['/requests', '支出申请'], canUse && ['/petty', '备用金管理'], canUse && ['/resource', '资源申领'], ['/ask', '报销咨询']) },
     // 财务：并列三组。年度预算是每年申报、核定、下达、决算这一轮；项目是学校这一侧的经费；资源是中心的接口额度和资产
     { top: '财务', label: '年度预算', home: '', note: '总预算、档次、下达、决算', pages: keep(seesStaff && ['/plan', '总预算与档次'], seesStaff && ['/budget', '预算编制'], seesCaps && ['/caps', '预算控制'], seesReview && ['/review', '年度决算'], seesDesk && ['/desk', '预算参数']) },
     { top: '财务', label: '项目', home: seesCards ? '/s-fund' : '', note: '经费卡、采购、报销入账、结清', pages: keep(seesCards && ['/funds', '项目管理'], seesCards && ['/cards', '经费卡管理'], seesCards && ['/procure', '采购'], seesCards && ['/school', '报销与入账'], seesPeople && ['/staff', '人员经费'], can(me, 'salary.read') && ['/salary', '工资'], seesCards && ['/ledger', '明细账校准'], seesCards && ['/settle', '经费结清']) },
@@ -259,6 +260,7 @@ function PortalApp() {
     : current === '/tasks' ? <Tasks me={me} only={arg || undefined} />
     : current === '/promotion' ? <PromotionPage me={me} />
     : current === '/paper-post' ? <PaperPostPage me={me} seq={arg || undefined} />
+    : current === '/parallel-report' ? <ParallelReportPage me={me} />
     : current === '/projects' ? <Projects me={me} focus={arg || undefined} />
     : current === '/apply' ? <ApplyPage me={me} />
     : current === '/biweekly' ? <Biweekly />

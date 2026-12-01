@@ -46,10 +46,16 @@ export const VIEWS = new Set(['hr_invitation_default','hr_interview_calendar','h
   'resource_pick', 'resource_plan', 'resource_request', 'resource_stock', 'secret_access', 'petty_cash',
   'perm', 'role', 'role_grant', 'rbac_log',
   'api_token', 'api_call',
-  'project_member', 'people_pick', 'project_cap', 'cap_request', 'budget_shift', 'project_asset', 'project_allocation', 'year_check', 'rule_lookup', 'task', 'task_step', 'promotion', 'promotion_setting', 'paper_post', 'paper_support', 'paper_post_setting', 'hf_account']);
+  'project_member', 'people_pick', 'project_cap', 'cap_request', 'budget_shift', 'project_asset', 'project_allocation', 'year_check', 'rule_lookup', 'task', 'task_step', 'promotion', 'promotion_setting', 'paper_post', 'paper_support', 'paper_post_setting', 'hf_account', 'parallel_report', 'parallel_report_option']);
 
 // 函数名 → 参数名与类型（按位置传给数据库函数）
 export const RPC: Record<string, [string, string][]> = {
+  // 平行投稿报备（0275）：成员提交、受理前修改（已退回的改完即重新提交）、撤回；科研助理和中心负责人受理登记或退回
+  submit_parallel_report: [['project', 'text'], ['partner', 'text'], ['uses_center', 'boolean'], ['corr', 'text'], ['authors', 'text'], ['doc_url', 'text'], ['file_urls', 'text']],
+  update_parallel_report: [['seq', 'int'], ['project', 'text'], ['partner', 'text'], ['uses_center', 'boolean'], ['corr', 'text'], ['authors', 'text'], ['doc_url', 'text'], ['file_urls', 'text']],
+  withdraw_parallel_report: [['seq', 'int']],
+  accept_parallel_report: [['seq', 'int']],
+  return_parallel_report: [['seq', 'int'], ['note', 'text']],
   // 新论文支持（0270）：成员登记、重新检查、撤回、点「我已支持」记币；中心负责人改全局设置和单篇币额期限（截止前）
   register_paper_post: [['url', 'text'], ['brief', 'text'], ['amount', 'numeric'], ['days', 'int']],
   recheck_paper_post: [['seq', 'int']],

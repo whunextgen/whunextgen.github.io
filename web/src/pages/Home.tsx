@@ -23,9 +23,10 @@ export function Home({ me, view: asked = 'home', canUse = true }: { me: Me; view
   const seesRes = can(me, 'read.resource');
   type D = { reqs: Req[]; picks: CardPick[]; cards: Card[]; nodes: Node[]; events: FundEvent[];
     years: BudgetYear[]; projects: Project[]; budgets: ProjectBudget[]; lines: BudgetLine[]; exec: LineExec[]; petty: PettyCash[]; res: ResourceRequest[]; caps: CapRequest[]; shifts: BudgetShift[]; tasks: Task[];
-    funds: FundProject[]; cells: Cell[]; allocs: BudgetAlloc[]; pcaps: ProjectCap[]; school: CardSchoolSubject[]; resources: Resource[]; uapps: UnitApply[]; bws: BiweeklyStatus[]; arrs: ArrClaim[] };
+    funds: FundProject[]; cells: Cell[]; allocs: BudgetAlloc[]; pcaps: ProjectCap[]; school: CardSchoolSubject[]; resources: Resource[]; uapps: UnitApply[]; bws: BiweeklyStatus[]; arrs: ArrClaim[];
+    pars: { seq: number; status: string; mine: boolean; can_accept: boolean }[] };
   const spec: { [K in keyof D]: [string, Record<string, string>?] } = {
-    resources: ['resource'], uapps: ['unit_apply'], bws: ['biweekly_status'], arrs: ['arr_claim'],
+    resources: ['resource'], uapps: ['unit_apply'], bws: ['biweekly_status'], arrs: ['arr_claim'], pars: ['parallel_report'],
     school: ['card_school_subject'],
     reqs: ['request'], picks: ['card_pick'], cards: ['card'], nodes: ['node'], events: ['fund_event', { done: 'false' }],
     years: ['budget_year'], projects: ['project'], budgets: ['project_budget'], lines: ['budget_line'], exec: ['line_exec'], petty: ['petty_cash'], res: ['resource_request'], caps: ['cap_request'], shifts: ['budget_shift'], tasks: ['task', { status: 'open' }],
@@ -145,6 +146,10 @@ export function Home({ me, view: asked = 'home', canUse = true }: { me: Me; view
   const uBack = data.uapps.filter((u) => u.mine && u.proposed && !!u.return_note);
   count(uBack.length, 'bad', '已退回', '研究单元申请已退回，待修改后重新提交', '查看', ua(uBack));
   count(resOf('pending').filter((r) => r.my_project && r.requested_by !== me.id).length, 'warn', '待批示', '资源申请属本人负责的研究单元，待批示', '批示', '#/resource');
+  // 平行投稿报备（0275）：受理人有待受理的列一条；提交人有被退回的列一条
+  const parWait = data.pars.filter((r) => r.can_accept).length, parBack = data.pars.filter((r) => r.mine && r.status === 'returned').length;
+  if (parWait > 0) todo.push({ tone: 'warn', tag: '平行投稿报备', text: `${parWait} 条平行投稿报备待受理`, go: '受理', href: '#/parallel-report' });
+  if (parBack > 0) todo.push({ tone: 'bad', tag: '报备已退回', text: `${parBack} 条平行投稿报备被退回，按退回原因补充后重新提交`, go: '修改', href: '#/parallel-report' });
   // 双周表：只在登记日（每期第一天）登记。当天未登记的列为待办；过了当天未登记的提示逾期和下一个登记日
   for (const s of data.bws.filter((x) => x.can_fill && !x.filled)) {
     todo.push(s.open
