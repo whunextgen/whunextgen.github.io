@@ -65,6 +65,13 @@
 - `name` 为节点名；`partitions` 为所在分区名的数组；`gpu_model` 为卡型，如 `A800`；`gpus` 为这台节点的 GPU 卡数（0–64）；`state` 照抄 Slurm 的节点状态，如 `IDLE`、`MIXED`、`ALLOCATED`、`DOWN+DRAIN`。
 - 状态里含 DOWN、DRAIN、FAIL、MAINT、UNKNOWN、NOT_RESPONDING、POWER、REBOOT、INVAL、FUTURE 的算不可用，其余算可用。
 
+`read_view` 的 `cluster_binding_member` 返回可导入的在用成员 ID 和姓名，仅有集群同步权限的使用人可见。
+
+`call_action` 的 `import_cluster_bindings` 接收 `bindings`（每项为 `{user_id, username}`）和 `apply`（默认 `false`）。
+集群管理员核对归属，集群侧查询 Slurm 关联后，再把确认的成员 ID 和用户名交给接口。先预览，确认后以 `apply: true` 写入。
+清单中重复的成员或用户名、仍有待开通申请、已经绑定给他人或与当前有效登记冲突，都会使整批失败。相同的已核对绑定可重复提交。
+该操作只处理传入的绑定。登记来源为 `admin`；无需收集邮箱或上报整份用户清单。
+
 `call_action`，`action: "report_cluster_users"`，参数 `users`：集群上全部用户的数组，每项 `{"username", "assoc", "name", "email"}`。
 
 - 整份覆盖：`username` 为登录用户名；`assoc` 为这个用户在 Slurm 里有没有账户关联（`sacctmgr show assoc` 查得到）；`email` 为这个用户登记的邮箱，中台只用来对应、不存；`name` 不用于对应（姓名会重名，也不可靠），不必报。

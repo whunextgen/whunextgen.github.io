@@ -159,4 +159,34 @@ for (let i = 0; i < 6; i++) { const u = await user('虚构批量' + i); await q(
 await raises(/不完整/, () => report(sync, [{ username: 'demo_new4', assoc: true }]));
 assert.equal((await q("select count(*)::int c from cluster_account where username like 'demo_bulk%' and status='ok'"))[0].c, 6); n++;
 
+// 管理员导入：按已核对的成员 ID 写入，预览和冲突检查都不会修改登记。
+const bindA = await user('虚构导入甲');
+const bindB = await user('虚构导入乙');
+const bindDisabled = await user('虚构已停用');
+await q('update app_user set active=false where id=$1', [bindDisabled]);
+const bindings = [
+  { user_id: bindA, username: ' DEMO_BIND_A ' },
+  { user_id: bindB, username: 'demo_bind_b' },
+];
+const importBindings = (uid, rows, apply = false) => call(
+  uid, 'select import_cluster_bindings($1::text::jsonb,$2::boolean) as result', [JSON.stringify(rows), apply],
+).then((rows) => rows[0].result);
+await raises(/cluster.sync/, () => importBindings(bindA, bindings));
+assert.deepEqual(await as(bindA, () => q('select * from api.cluster_binding_member')), []); n++;
+assert.equal((await as(sync, () => q('select * from api.cluster_binding_member where user_id=$1', [bindA])))[0].user_id, bindA); n++;
+assert.deepEqual(await as(sync, () => q('select * from api.cluster_binding_member where user_id=$1', [bindDisabled])), []); n++;
+await raises(/不存在或已停用/, () => importBindings(sync, [bindings[0], { user_id: bindDisabled, username: 'demo_disabled' }], true));
+assert.equal(await acc(bindA), undefined); n++;
+await raises(/重复/, () => importBindings(sync, [bindings[0], { user_id: bindB, username: 'demo_bind_a' }], true));
+await raises(/重复/, () => importBindings(sync, [bindings[0], { user_id: bindA, username: 'demo_other' }], true));
+await raises(/待开通申请/, () => importBindings(sync, [{ user_id: bindB, username: 'demo_new4' }], true));
+assert.deepEqual(await importBindings(sync, bindings), { checked: 2, changes: 2, applied: false }); n++;
+assert.deepEqual(await importBindings(sync, bindings, null), { checked: 2, changes: 2, applied: false }); n++;
+assert.equal(await acc(bindA), undefined); n++;
+assert.deepEqual(await importBindings(sync, bindings, true), { checked: 2, changes: 2, applied: true }); n++;
+assert.deepEqual(await acc(bindA), { username: 'demo_bind_a', status: 'ok', source: 'admin' }); n++;
+assert.deepEqual(await importBindings(sync, bindings, true), { checked: 2, changes: 0, applied: true }); n++;
+await raises(/冲突/, () => importBindings(sync, [{ user_id: bindA, username: 'demo_other' }], true));
+await raises(/冲突/, () => importBindings(sync, [{ user_id: bindB, username: 'demo_bind_a' }], true));
+
 console.log(`cluster account: ${n} assertions passed`); await db.close();
