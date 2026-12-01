@@ -13,12 +13,14 @@ interface Row {
   id: string; seq: number; hf_id: string; url: string; title: string | null; summary: string | null; brief: string | null;
   authors: string | null; status: Status; status_label: string; amount: number | string; days: number;
   deadline: string | null; opened_at: string | null; closed_at: string | null; closed_count: number | null; created_at: string;
+  closed_unmatched: number | null; verified_at: string | null;
   user_name: string; mine: boolean; support_count: number; i_supported: boolean; can_support: boolean; can_edit: boolean;
   feishu_state: string | null; feishu_error: string | null;
 }
-interface Support { id: string; paper_post_id: string; seq: number; title: string | null; hf_id: string; user_id: string; user_name: string; amount: number | string; created_at: string }
+interface Support { id: string; paper_post_id: string; seq: number; title: string | null; hf_id: string; user_id: string; user_name: string; amount: number | string; created_at: string; verify_result: string | null }
 interface Setting { amount: number | string; days: number; updated_by_name: string | null; updated_at: string }
-interface SupportRes { url?: string; amount?: number | string }
+interface Hf { user_id: string; hf_user: string }
+interface SupportRes { url?: string; amount?: number | string; already?: boolean }
 
 const TONE: Record<Status, string> = { checking: '', awaiting_page: 'warn', open: 'ok', closed: '', withdrawn: '' };
 // numeric 列可能以字符串回来，去掉多余的小数位
@@ -40,8 +42,8 @@ const feishuText = (state: string | null, err: string | null) =>
 
 export function PaperPostPage({ me, seq }: { me: Me; seq?: string }) {
   const director = me.role === 'director';
-  const { data, error, reload } = useViews<{ rows: Row[]; setting: Setting[]; supports: Support[] }>({
-    rows: ['paper_post'], setting: ['paper_post_setting'], supports: ['paper_support'],
+  const { data, error, reload } = useViews<{ rows: Row[]; setting: Setting[]; supports: Support[]; hf: Hf[] }>({
+    rows: ['paper_post'], setting: ['paper_post_setting'], supports: ['paper_support'], hf: ['hf_account'],
   });
   const [err, setErr] = useState('');
   const [msg, setMsg] = useState('');
@@ -49,6 +51,7 @@ export function PaperPostPage({ me, seq }: { me: Me; seq?: string }) {
   const [terms, setTerms] = useState<Row | null>(null);
   const [setting, setSetting] = useState(false);
   const [opened, setOpened] = useState(false);
+  const [hfOpen, setHfOpen] = useState(false);
   const [paperUrl, setPaperUrl] = useState('');
   const target = seq && /^\d+$/.test(seq) ? Number(seq) : null;
   // 卡片上的「我已支持」是 #/paper-post/<号>/support，路由只认前两段，这里看结尾自己判断
@@ -60,6 +63,7 @@ export function PaperPostPage({ me, seq }: { me: Me; seq?: string }) {
     rpc('support_paper_post', { seq: r.seq }).then((res: unknown) => {
       const o = (res ?? {}) as SupportRes;
       if (o.url) setPaperUrl(o.url);
+      if (o.already) { setMsg(`第 ${r.seq} 号你已支持过，不重复记币。`); reload(); return; }
       const n = Number(o.amount ?? 0);
       setMsg(n > 0
         ? `第 ${r.seq} 号已记支持，记 ${num(n)} 名义币。`
@@ -87,6 +91,7 @@ export function PaperPostPage({ me, seq }: { me: Me; seq?: string }) {
   const mine = rows.filter((r) => r.mine && r.status !== 'open');
   const others = rows.filter((r) => !r.mine && r.status !== 'open');
   const supportsOf = (r: Row) => data.supports.filter((x) => x.paper_post_id === r.id);
+  const myHf = data.hf[0]?.hf_user ?? '';
   // 写操作成功后重新取数；出错交给弹窗显示，不关窗
   const ok = (p: Promise<unknown>) => p.then(() => { setErr(''); reload(); });
   const act = (fn: 'recheck_paper_post' | 'withdraw_paper_post', r: Row, confirm?: string) => {
@@ -125,6 +130,13 @@ export function PaperPostPage({ me, seq }: { me: Me; seq?: string }) {
         {r.status === 'checking' && <p className="sub2" style={{ margin: '6px 0 0' }}>正则几分钟内会去 Hugging Face 查论文页。</p>}
         {r.status === 'open' && <p className="sub2" style={{ margin: '6px 0 0' }}>截止 {when(r.deadline)} · 已有 {r.support_count} 人支持</p>}
         {r.status === 'closed' && <p className="sub2" style={{ margin: '6px 0 0' }}>已截止，共 {r.closed_count ?? r.support_count} 人支持（{when(r.deadline)}）</p>}
+        {r.status === 'closed' && (r.mine || director) && (
+          <p className="sub2" style={{ margin: '6px 0 0' }}>
+            {r.verified_at
+              ? `核对：${when(r.verified_at)} 按 Hugging Face 公开点赞名单核对一次，${r.closed_unmatched ?? 0} 条未核对到${r.closed_unmatched ? '，已私信中心负责人处理（不扣币）' : ''}`
+              : '核对：这次没读到 Hugging Face 的公开点赞名单，未核对。'}
+          </p>
+        )}
         {fs && (r.mine || director) && <p className={r.feishu_state === 'failed' ? 'msg bad' : 'sub2'} style={{ margin: '6px 0 0' }}>{fs}</p>}
         {r.i_supported && <p className="sub2" style={{ margin: '6px 0 0' }}>你已支持过这篇。</p>}
         {list.length > 0 && (
@@ -133,6 +145,7 @@ export function PaperPostPage({ me, seq }: { me: Me; seq?: string }) {
             {list.map((x) => (
               <div key={x.id} style={{ marginTop: 6 }}>
                 <span className="sub2">{x.user_name} · {when(x.created_at)} · 记 {num(x.amount)} 名义币</span>
+                {x.verify_result === 'unmatched' && <> <Badge tone="warn">未核对到</Badge></>}
               </div>
             ))}
           </details>
@@ -156,12 +169,18 @@ export function PaperPostPage({ me, seq }: { me: Me; seq?: string }) {
 
   return (
     <div className="wb">
-      <h2>新论文</h2>
+      <h2>论文支持</h2>
       <p className="hint">
         有新论文上了 arXiv，在这里登记它的 Hugging Face 论文页（给 arXiv 链接也行）。正则查到论文页后，往中心全员群发一张「支持 · 论文题目」卡片；
         卡片上两个按钮：「去支持」打开 Hugging Face 论文页，「我已支持」点一下即完成、记名义币，不用写内容；每人每篇一次、作者本人不计，
         每篇默认 {num(cfg?.amount ?? 2)} 名义币、{cfg?.days ?? 7} 天内有效，截止后原卡片改成「已截止，共 N 人支持」。
         Hugging Face 上还没有论文页的，登记先存着，正则会私信作者先去认领、提交到 Daily Papers。
+        截止时若你填了自己的 Hugging Face 用户名，正则会按论文页的公开点赞名单核对一次；对不上的标「未核对到」交中心负责人，不扣币。
+      </p>
+      <p className="hint">
+        我的 Hugging Face 用户名：{myHf ? <code>{myHf}</code> : '未填（选填）'}
+        {' '}<button className="ghost sm" onClick={() => setHfOpen(true)}>{myHf ? '更改' : '填写'}</button>
+        {' '}只用于截止核对；正则不收集 token、不替人点赞。
       </p>
       {err && <p className="err">{err}</p>}
       {msg && <p className="msg ok">{msg}</p>}
@@ -222,6 +241,14 @@ export function PaperPostPage({ me, seq }: { me: Me; seq?: string }) {
         ]}
         onSubmit={(v) => ok(rpc('set_paper_post_terms', { seq: terms.seq, amount: v.amount ? Number(v.amount) : null, days: v.days ? Number(v.days) : null }))}
         onClose={() => setTerms(null)} />}
+
+      {hfOpen && <ActionDialog
+        title="我的 Hugging Face 用户名"
+        submitLabel="保存"
+        hint="选填。截止时按论文页的公开点赞名单核对一次，只提示中心负责人，不影响已记的币；正则不收集 token、不替人点赞。留空即清除。"
+        fields={[{ name: 'hf_user', label: 'Hugging Face 用户名（留空清除）', required: false, value: myHf }]}
+        onSubmit={(v) => ok(rpc('set_hf_account', { hf_user: v.hf_user || '' }))}
+        onClose={() => setHfOpen(false)} />}
 
       {setting && <ActionDialog
         title="新论文的默认币额和期限"
