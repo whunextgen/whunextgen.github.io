@@ -289,7 +289,27 @@
 
 ## 本地整合中的人事流程
 
-以下入口属于本轮人事开发，待审批部署后启用。人才库与邮件库按申请类别筛选；每天北京时间09:00拉取，后台DeepSeek API抽取资料并创建人事筛选待办。未配置时显示未配置，邮件失败需核对后重试。不得仅按模型建议自动录用。
+人才库与邮件库按申请类别筛选。后台每天北京时间 09:00 从 Gmail 拉取邮件，通过 TokRouter 抽取正文和可读取的附件文字，并为新人才建立人事筛选待办。人事核对原文和证据后决定是否发邀约。
+
+#### Gmail 授权和上线配置
+
+1. 在本机招聘测试环境打开「人才与邮件 → Gmail 授权设置」，用 Google 桌面应用 OAuth 客户端给招聘邮箱授予 Gmail 只读权限。已有有效授权时，可以复用本机生成的授权文件。默认文件位于本机运行目录的 `data/integrations/gmail-oauth.json`。
+2. 部署人员通过私密渠道将授权文件交给运行邮件后台的账号，文件权限设为 `0600`。Google 外部 OAuth 应用如果处于测试状态，刷新令牌通常七天后过期。长期运行需在 Google Auth Platform 配置适用的正式发布或组织内部应用。
+3. 在受控主机配置以下私密环境文件，再由进程管理器常驻运行 `node --env-file=/private/path/hr.env scripts/hr-mail-runner.mjs`。运行环境需要 Node.js、Python 3 和 PDF 提取依赖 `pypdf`。数据库账号需能切换到 `app_api`，经办账号需具备 `hr.manage`。
+
+```dotenv
+HR_JOB_DATABASE_URL=<受控数据库连接>
+HR_JOB_USER_ID=<人事经办账号 UUID>
+HR_GMAIL_ENABLED=on
+HR_GMAIL_TOKEN_FILE=/private/path/gmail-oauth.json
+HR_TOKROUTER_ENABLED=on
+TOKROUTER_API_KEY=<从 TokRouter 获取的密钥>
+TOKROUTER_MODEL=<TokRouter 有权限调用且支持 JSON Object 输出的模型 ID>
+```
+
+4. 线上「Gmail 授权设置」会显示后台邮件拉取状态。显示「已启用」后，点击「手动补拉」核对最近一次拉取结果。密钥和模型 ID 配齐后，可以通过「批量抽取待处理邮件」核对人才入库。抽取会将对应邮件正文和可读取的附件文字交给 TokRouter。先用虚构邮件确认所选模型能正常返回结构化结果。[TokRouter 配置教程](https://tokrouter.ai/docs/getting-started/first-request/)
+
+本机手动抽取可在 `data/integrations/tokrouter.env` 配置 `TOKROUTER_API_KEY` 和 `TOKROUTER_MODEL`，再用 `node scripts/hr-intake-preview.mjs` 启动招聘测试环境。
 
 入职办理可从已有人员档案发起，或者承接通过二面的招聘申请，不重复建人。本人从“信息收集”完善资料，学校和研究方向进入人员档案，私密信息加密保存。合同限PDF。离职按老师审批、交接、生效日依次办理，最后点击“办理离职并更新档案”；有未回收接口额度时不能办结。
 

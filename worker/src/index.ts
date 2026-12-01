@@ -2208,7 +2208,7 @@ const rpcErr = (id: unknown, code: number, message: string) => ({ jsonrpc: '2.0'
 const bizError = (e: any) => (e?.code === '42501' || e?.code === 'P0001' ? String(e.message) : typeof e?.code === 'string' && /^(22|23)/.test(e.code) ? '数据不合法' : null);
 
 async function mcpTool(run: Run, who: { token_id: string; user_id: string; can_write: boolean; scope?: string }, name: string, a: Record<string, any>) {
-  if(who.scope==='talent_ingest')throw new Error('人才抽取已改为后台DeepSeek API，请停用旧令牌');
+  if(who.scope==='talent_ingest')throw new Error('人才抽取已改为后台TokRouter API，请停用旧令牌');
   if(name==='call_action'&&a.action==='hr_talent_action'&&['extract','ignore_mail'].includes(a.args?.action))throw new Error('人才抽取由后台API任务执行');
   const uid = who.user_id, kw = typeof a.keyword === 'string' ? a.keyword.toLowerCase() : '';
   const allowedViews=['mail_sync','mail_delivery'].includes(who.scope||'')?['me']:who.scope==='talent_ingest'?['me','hr_mail_pending','hr_mail','hr_mail_attachment','hr_talent']:null;

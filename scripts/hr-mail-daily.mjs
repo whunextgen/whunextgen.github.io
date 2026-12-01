@@ -1,14 +1,15 @@
 // Deterministic background runner. No agent or MCP client is involved.
-import {extractDeepSeek,ExtractionError} from './hr-deepseek.mjs';
+import {extractTokRouter,ExtractionError,tokRouterConfigured} from './hr-tokrouter.mjs';
 import {syncGmailApi} from './hr-gmail-api.mjs';
 import {syncConnectedMail} from './hr-mail-connected.mjs';
-export function createMailJobs(local,{env=process.env,extract=extractDeepSeek,sync=syncConnectedMail}={}){
+export function createMailJobs(local,{env=process.env,extract=(mail,attachments)=>extractTokRouter(mail,attachments,{apiKey:env.TOKROUTER_API_KEY,model:env.TOKROUTER_MODEL}),sync=syncConnectedMail}={}){
  const uid=local.accounts.find(a=>a.key==='hr')?.id;
  const q=(s,p=[])=>local.run(uid,async tx=>(await tx.query(s,p)).rows);
  let running=null;
  const syncEnabled=()=>env.HR_GMAIL_ENABLED==='on'&&!!env.HR_GMAIL_TOKEN_FILE||env.HR_IMAP_ENABLED==='on';
- const status=async()=>({localActions:true,configured:{sync:!!syncEnabled(),extract:env.HR_DEEPSEEK_ENABLED==='on'&&!!env.DEEPSEEK_API_KEY},manualExtract:manualEnabled(),schedule:'每天北京时间 09:00',jobs:await q('select * from api.hr_mail_job')});
- const manualEnabled=()=>env.HR_DEEPSEEK_ENABLED==='manual'&&!!env.DEEPSEEK_API_KEY;
+ const autoExtractEnabled=()=>env.HR_TOKROUTER_ENABLED==='on'&&tokRouterConfigured(env);
+ const status=async()=>({localActions:true,configured:{sync:!!syncEnabled(),extract:autoExtractEnabled()},manualExtract:manualEnabled(),schedule:'每天北京时间 09:00',jobs:await q('select * from api.hr_mail_job')});
+ const manualEnabled=()=>env.HR_TOKROUTER_ENABLED==='manual'&&tokRouterConfigured(env);
  const processMail=async mail=>{
   let phase='核对候选人关联';
   try {
@@ -16,10 +17,10 @@ export function createMailJobs(local,{env=process.env,extract=extractDeepSeek,sy
  phase='读取简历附件';
  const files=await q('select id from api.hr_mail_attachment where mail_id=$1',[mail.id]),attachments=[];
  for(const file of files)attachments.push((await q('select hr_read_attachment($1) file',[file.id]))[0].file);
- phase='调用 DeepSeek';
+ phase='调用 TokRouter';
  const data=await extract(mail,attachments);
  phase='写入人才库';
- if(data.is_application===false)await q("select hr_talent_action('ignore_mail',$1,$2,0)",[mail.id,JSON.stringify({note:'DeepSeek判定为非申请邮件；原邮件保留，可由人事核对'})]);
+ if(data.is_application===false)await q("select hr_talent_action('ignore_mail',$1,$2,0)",[mail.id,JSON.stringify({note:'TokRouter判定为非申请邮件；原邮件保留，可由人事核对'})]);
  else if(!(await q('select hr_mail_link_candidate($1,$2) id',[mail.id,data.email||null]))[0].id)await q("select hr_talent_action('extract',null,$1,0)",[JSON.stringify({...data,mail_id:mail.id})]);
  await q('select hr_mail_extraction_result($1,null)',[mail.id]);
   } catch(error) {
@@ -30,7 +31,7 @@ export function createMailJobs(local,{env=process.env,extract=extractDeepSeek,sy
  };
  let manualRun;
  const extractOne=async id=>{
-  if(!manualEnabled())throw Error('单封抽取未启用，请检查 DeepSeek 配置');
+  if(!manualEnabled())throw Error('单封抽取未启用，请检查 TokRouter 配置');
   if(manualRun)throw Error('正在抽取一封邮件，请稍后再试');
   manualRun=(async()=>{
    const [mail]=await q("select * from api.hr_mail where id=$1 and analysis_state in ('pending','ignored')",[id]);
@@ -41,7 +42,7 @@ export function createMailJobs(local,{env=process.env,extract=extractDeepSeek,sy
   try{await manualRun;}finally{manualRun=undefined;}
  };
  const extractBatch=()=>{
-  if(!manualEnabled())throw Error('手动抽取未启用，请检查 DeepSeek 配置');
+  if(!manualEnabled())throw Error('手动抽取未启用，请检查 TokRouter 配置');
   if(manualRun)throw Error('已有抽取任务正在进行');
   manualRun=(async()=>{
    const mails=await q("select * from api.hr_mail_pending where extraction_error is null order by received_at,id limit 5");
@@ -53,9 +54,9 @@ export function createMailJobs(local,{env=process.env,extract=extractDeepSeek,sy
  };
  const work=async()=>{
  if(!uid)return;
- await q('select hr_mail_runner_heartbeat($1,$2)',[!!syncEnabled(),env.HR_DEEPSEEK_ENABLED==='on'&&!!env.DEEPSEEK_API_KEY]);
+ await q('select hr_mail_runner_heartbeat($1,$2)',[!!syncEnabled(),autoExtractEnabled()]);
  for(const kind of ['sync','extract']){
- if(kind==='sync'&&!syncEnabled()||kind==='extract'&&!(env.HR_DEEPSEEK_ENABLED==='on'&&env.DEEPSEEK_API_KEY))continue;
+ if(kind==='sync'&&!syncEnabled()||kind==='extract'&&!autoExtractEnabled())continue;
  const job=(await q('select hr_claim_mail_job($1,true) job',[kind]))[0]?.job;if(!job)continue;
  let ok=true,result={};try{
  if(kind==='sync'){let processed=0,batches=0,batch;do{batch=env.HR_GMAIL_ENABLED==='on'?await syncGmailApi(local):await sync(local,undefined,{inbound:true,outbound:false});processed+=batch?.processed||0;batches++;}while(batch?.has_more&&batches<3);result={processed,has_more:!!batch?.has_more};ok=!batch?.has_more;}

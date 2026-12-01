@@ -35,7 +35,8 @@ const approval=async()=> (await q("select * from hr_approval where object_id=$1 
 await check('经办不能代老师拒绝初面',async()=>{const a=await approval();await assert.rejects(action('approval',a.id,'decide',{decision:'rejected'},a.revision),/审批|老师|权限/);});
 await as('teacher');let a=await approval();await action('approval',a.id,'decide',{decision:'approved'},a.revision);
 await check('初面批准生成两人事项',async()=>{const rows=await q("select * from hr_work_item where object_id=$1 and state='open'",[id]);assert(rows.some(x=>x.assignee_id===ids.hr));assert(rows.some(x=>x.assignee_id===ids.second));});
-await as('second');await act('second_schedule',{start:'2026-12-01T09:00:00+08:00',end:'2026-12-01T10:00:00+08:00'});
+const secondStart=new Date(+future+86400000);
+await as('second');await act('second_schedule',{start:secondStart.toISOString(),end:new Date(+secondStart+3600000).toISOString()});
 await q("update hr_application set second_end=now()-interval '1 minute' where id=$1",[id]);await as('second');await act('second_finish');await as('teacher');await act('second_conclusion',{result:'pass',note:'老师通过'});
 await check('过期审批不能重复决定',async()=>{await assert.rejects(action('approval',a.id,'decide',{decision:'approved'},a.revision),/版本|已处理|状态/);});
 const person=(await q('select * from person where user_id=$1',[ids.member]))[0];
