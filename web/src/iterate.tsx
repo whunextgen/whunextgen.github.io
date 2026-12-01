@@ -129,11 +129,60 @@ export function IteratePage({ me }: { me: Me }) {
   const unitsWithOpen = [...new Set(open.map((q) => q.project_id))].map((id) => open.find((q) => q.project_id === id)!).sort((a, b) => a.project_code.localeCompare(b.project_code));
   const canAttend = { lecture: can(me, 'people.manage') || me.role === 'director', seminar: organizer, council: can(me, 'budget.evaluate') || me.role === 'director' };
 
+  // 本期待办清单（#209）：每次征集阶段稿、质疑时把这一期要做的事逐条列出，
+  // 免得只交一份新版 paper 就以为完成了。清单全部由现有视图推导，不新增迁移。
+  type Todo = { key: string; done: boolean; text: string; sub?: string; go?: () => void; label?: string };
+  const todos: Todo[] = [];
+  for (const u of myUnits) {
+    const s = data.snaps.find((x) => x.project_id === u.id && x.period_start === per);
+    const ps = s ? data.pitches.filter((x) => x.snapshot_id === s.id) : [];
+    const nq = open.filter((q) => q.project_id === u.id).length;
+    todos.push({ key: `snap-${u.id}`, done: !!s, text: `${actName('submit', 'snapshot')}（${u.name}）`,
+      sub: s ? `本期已交第 ${s.seq} 次；本期有改动：${s.authors.map((a) => a.name).join('、') || '—'}`
+        : '不是另写一份新版 paper：在原来那份稿件上改出这一期的进展，并在「本期改了什么」里写清楚',
+      go: s ? undefined : () => setAct(snapAct(u)), label: s ? undefined : t('submit') });
+    todos.push({ key: `pitch-${u.id}`, done: ps.length > 0, text: `${t('pitch')}（${u.name}）`,
+      sub: ps.length === 0 ? (s ? '交给哪个主题研讨会的组织者，由他决定是否上会讨论；不交就没有会上提出的质疑' : '先交本期阶段稿，才能交报告申请')
+        : ps.map((x) => `${x.seminar_name}（${PITCH[x.status][1]}）`).join('、'),
+      go: s && ps.length === 0 ? () => setAct(pitchAct(s)) : undefined, label: s && ps.length === 0 ? t('pitch') : undefined });
+    todos.push({ key: `query-${u.id}`, done: nq === 0, text: `逐条回应挂着的${t('query')}（${u.name}）`,
+      sub: nq === 0 ? '本期没有挂着的质疑' : `还有 ${nq} 条没有回应：写进稿件，在会上逐条答复；下一期会上没有人再提，才算已回应`,
+      go: nq > 0 ? () => scrollToAnchor('open-queries') : undefined, label: nq > 0 ? '去看' : undefined });
+  }
+  // 不在任何研究单元里的，按本人稿件走（开题稿、综述、方案报告、立场论文）
+  if (myUnits.length === 0) {
+    const minePer = data.snaps.filter((x) => x.person_id === me.id && x.period_start === per);
+    todos.push({ key: 'personal', done: minePer.length > 0, text: `交本人稿件的本期${t('snapshot')}`,
+      sub: minePer.length ? `本期已交：${minePer.map((x) => `「${x.title}」`).join('')}` : '开题稿、综述、方案报告、立场论文，每一项成果都按同样的办法每两周取一次阶段稿',
+      go: minePer.length ? undefined : () => setAct(personalAct()), label: minePer.length ? undefined : t('submit') });
+  }
+  // 组织者：本期报告申请要接收或退回；会上记入质疑一条一议；质疑没回应不办结
+  if (organizer) {
+    const mineCur = cur.filter((x) => x.can_run);
+    const pend = mineCur.filter((x) => x.status === 'pending');
+    const live = mineCur.filter((x) => x.status === 'accepted');
+    if (pend.length > 0) todos.push({ key: 'decide', done: false, text: `接收或退回 ${pend.length} 份待定的${t('pitch')}`,
+      sub: '接收为口头报告或海报，或不接收；不接收的可在下一期重新提交', go: () => scrollToAnchor('sem-cur'), label: '去看' });
+    if (live.length > 0) todos.push({ key: 'record', done: false, text: `${live.length} 场本期讨论：会上${t('query')}一条一议，逐条记入`,
+      sub: '每条指明针对理、据、体、用中的哪一问；挂着的质疑没有人回应之前不办结，办结后不能再记入', go: () => scrollToAnchor('sem-cur'), label: '去看' });
+  }
+  const todoLeft = todos.filter((x) => !x.done).length;
+
   return (
     <div className="wb">
       <div className="top"><h2>{t('snapshot')}与{t('query')}</h2><a className="btn sm ghost" href={GLOSSARY_LINK}>术语表</a></div>
       <p className="lede"><b>{explain('snapshot')}。</b>研究单元把当期的稿件提交给主题研讨会，会上提出的质疑逐条记入，每条指明针对理、据、体、用中的哪一问。
         任务就是还没有回应的质疑：几个人组队去回应，把回应写进稿件，随下一次阶段稿展示；下一期的会上没有人再提的，即为已回应，发 16 名义币，由队员平分。本期 {per} 至 {day(new Date(Date.parse(`${per}T00:00:00Z`) + 13 * 864e5).toISOString())}。</p>
+
+      {/* #209：每次征集阶段稿、质疑时先给清单，免得以为交一份新版 paper 就完成了 */}
+      <section className="wb-sec">
+        <h3>本期要做的事 <span className="h3sub">第 {per} 起一期 · {todoLeft > 0 ? `还有 ${todoLeft} 项没办完` : '都已办完'} · 只交一份新版 paper 不算完成，要交阶段稿、写清本期改了什么、逐条回应上一轮挂着的质疑</span></h3>
+        <ul className="path-hist">{todos.map((x) => <li key={x.key}>
+          <b>{x.done ? '✓' : '○'}</b> {x.text}
+          {x.sub && <span className="sub2">{x.sub}</span>}
+          {x.go && <> <button className="ghost sm" onClick={x.go}>{x.label}</button></>}
+        </li>)}</ul>
+      </section>
 
       <section className="wb-sec">
         <h3 id="snap-units">本期{t('snapshot')} <span className="h3sub">本人负责或在名单里的{t('unit')}；{actName('submit', 'snapshot')}、{actName('view', 'snapshot')}、{actName('edit', 'snapshot')}、{actName('withdraw', 'snapshot')}都在各自那一行</span></h3>
@@ -170,7 +219,7 @@ export function IteratePage({ me }: { me: Me }) {
           </>; })()}
       </section>
 
-      <section className="wb-sec">
+      <section className="wb-sec" id="sem-cur">
         <h3>主题研讨会 <span className="h3sub">认知基础、医疗、金融、人文社会；研究单元不固定归入某一个</span></h3>
         <div className="tiles">{data.seminars.map((s) => { const n = cur.filter((x) => x.seminar === s.code); return (
           <div className="tile" key={s.code}><div className="k"><a href={`#/seminar/${s.code}`}>{s.name}</a></div>
@@ -218,7 +267,7 @@ export function IteratePage({ me }: { me: Me }) {
               {q.can_remove && q.status !== 'again' && <> <button className="ghost sm danger" onClick={() => setAct({ title: '删除这条质疑', label: '删除', danger: true, fields: [], run: () => rpc('remove_query', { query: q.id }) })}>删除</button></>}</li>)}</ul></div>); })}
       </section>
 
-      <section className="wb-sec">
+      <section className="wb-sec" id="open-queries">
         <h3>未回应的质疑 <span className="h3sub">共 {open.length} 条，全中心公开</span></h3>
         <div className="tabs" style={{ marginBottom: 12 }}>
           <button aria-pressed={axis === ''} onClick={() => setAxis('')}>全部</button>
