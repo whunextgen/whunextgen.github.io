@@ -1,11 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { rpc, useViews, type Me, type PeoplePick, type Project, type ProjectMember, type ProjectTag } from './api';
-import { ActionDialog, Badge, Empty, Loading, can, day, num, today, type Field } from './ui';
+import { ActionDialog, Badge, Empty, Loading, can, day, num, scrollToAnchor, today, type Field } from './ui';
 import { OpenMeeting, type Meeting } from './live';
 import { DirectorGrant, LectureSeries, SessionList } from './schedule';
+import { GLOSSARY_LINK, act as actName, explain, t } from './terms';
 
-// 快照与质疑：《The Path of an Independent Researcher》草案第五十三版第五、六节。
-// 研究单元每期交一次快照，提交给主题研讨会；组织者接收、在会上记入质疑、结束讨论；
+// 阶段稿与质疑：《The Path of an Independent Researcher》草案第五十三版第五、六节。
+// 研究单元每期交一次阶段稿，提交给主题研讨会；组织者接收、在会上记入质疑、结束讨论；
 // 未回应的质疑全中心公开，负责人组队；下一期无人再提的即为已回应，发 16 名义币由队员平分。
 export interface Seminar { code: string; name: string; seq: number; organizer_id: string | null; organizer_name: string | null; mine: boolean; can_set: boolean;
   organizers?: { id: string; name: string }[]; oral_minutes?: number; poster_minutes?: number; oral_target?: number; poster_target?: number; chat_id?: string | null; chat_name?: string | null; has_chat?: boolean; on_calendar?: boolean }
@@ -24,7 +25,7 @@ type Axis = 'li' | 'ju' | 'ti' | 'yong';
 interface Act { title: string; hint?: string; label: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
 
 export const AXES: [Axis, string, string][] = [['li', '理', '为什么读者要关注这个问题'], ['ju', '据', '为什么别人没有解决'], ['ti', '体', '为什么你能解决'], ['yong', '用', '为什么别人要关注你的解决和发现']];
-const PITCH: Record<Pitch['status'], [string, string]> = { pending: ['warn', '投稿待定'], accepted: ['ok', '已接收'], declined: ['', '未接收'], closed: ['', '讨论结束'] };
+const PITCH: Record<Pitch['status'], [string, string]> = { pending: ['warn', '报告申请待定'], accepted: ['ok', '已接收'], declined: ['', '未接收'], closed: ['', '讨论结束'] };
 const ATT: Record<AttendEvent['kind'], string> = { lecture: '周日讲座', seminar: '主题研讨会', council: '联席会议' };
 // 出勤表里显示用：还有训练课程和自建会议（#77）
 const EVENT_KIND: Record<string, string> = { ...ATT, training: '训练课程', other: '自建会议' };
@@ -39,6 +40,11 @@ export function IteratePage({ me }: { me: Me }) {
   const [act, setAct] = useState<Act | null>(null);
   const [axis, setAxis] = useState('');
   const [unit, setUnit] = useState('');
+  const [deep, setDeep] = useState(() => location.hash === '#/iterate/submit');
+  const deepRun = useRef<() => void>(undefined);
+  useEffect(() => { if (data && deep) { setDeep(false); deepRun.current?.(); } }, [data, deep]);
+  // 已经在本页时再点「提交阶段稿」（hash 换成 #/iterate/submit）也要办
+  useEffect(() => { const on = () => { if (location.hash === '#/iterate/submit') setDeep(true); }; addEventListener('hashchange', on); return () => removeEventListener('hashchange', on); }, []);
   if (!data) return <Loading error={error} />;
   const per = periodOf(today());
   const waiting = new Set(data.tags.filter((t) => t.proposed).map((t) => t.id));
@@ -55,14 +61,34 @@ export function IteratePage({ me }: { me: Me }) {
   const organizer = data.seminars.some((s) => s.mine);
   const open = data.queries.filter((x) => x.status === 'open');
 
-  const snapAct = (u: Project, s?: Snapshot): Act => ({ title: `${s ? '更新' : '提交'}本期快照：${u.name}`, label: s ? '更新' : '提交',
-    hint: '快照就是这一期写作草稿的样子：整篇都在，理、据、体、用四问都有回答。填写可以打开的链接，并勾选本期在草稿里有改动的成员（日常任务按此判定）。快照不打分。',
-    fields: [{ name: 'link', label: '写作草稿的链接', value: s?.link ?? '' }, { name: 'note', label: '本期改了什么（选填）', type: 'area', required: false, value: s?.note ?? '' },
+  const snapAct = (u: Project, s?: Snapshot): Act => ({ title: `${actName(s ? 'edit' : 'submit', 'snapshot')}：${u.name}`, label: s ? t('edit') : t('submit'),
+    hint: `${explain('snapshot')}。整篇都在，理、据、体、用四问都有回答。填写可以打开的链接，并勾选本期在稿件里有改动的成员（日常任务按此判定）。${t('snapshot')}不打分。`,
+    fields: [{ name: 'link', label: `${t('draft')}的链接`, value: s?.link ?? '' }, { name: 'note', label: '本期改了什么（选填）', type: 'area', required: false, value: s?.note ?? '' },
       { name: 'authors', label: '本期有改动的成员', type: 'multi', options: roster(u), value: (s?.authors.map((a) => a.id) ?? [me.id]).join(',') }, { name: 'shared', label: '已把这份文档的分享设为「组织内获得链接的人可阅读」（否则别人打不开，没法读稿提质疑）', type: 'check', value: 'false' }],
-    run: async (v) => { if (v.shared !== 'true') throw new Error('请先在飞书里把草稿文档的分享设为「组织内获得链接的人可阅读」，再勾选确认'); return rpc('save_snapshot', { project: u.id, link: v.link, note: v.note || null, authors: ids(v.authors) }); } });
-  const pitchAct = (s: Snapshot): Act => ({ title: `提交研讨会：第 ${s.seq} 次快照`, label: '提交',
-    hint: '四个研讨会都可以提交，同一期也可以交给不止一个，由所提交研讨会的组织者决定是否接收讨论。未接收的，可在下一期重新提交。',
+    run: async (v) => { if (v.shared !== 'true') throw new Error('请先在飞书里把稿件文档的分享设为「组织内获得链接的人可阅读」，再勾选确认'); return rpc('save_snapshot', { project: u.id, link: v.link, note: v.note || null, authors: ids(v.authors) }); } });
+  const pitchAct = (s: Snapshot): Act => ({ title: `${t('pitch')}：第 ${s.seq} 次${t('snapshot')}`, label: t('submit'),
+    hint: '四个研讨会都可以提交，同一期也可以交给不止一个，由所提交报告申请的组织者决定是否接收讨论。未接收的，可在下一期重新提交。',
     fields: [{ name: 'seminars', label: '研讨会', type: 'multi', options: semOpts, value: '' }], run: (v) => rpc('pitch_snapshot', { snapshot: s.id, seminars: ids(v.seminars) }) });
+  // 撤回阶段稿（#204）：本期的、还没被研讨会接收、也没人审阅过的；待定的报告申请一并撤回
+  const withdrawAct = (s: Snapshot, name: string): Act => ({ title: `${actName('withdraw', 'snapshot')}：${name} 第 ${s.seq} 次`, label: t('withdraw'), danger: true,
+    hint: `撤回后本期就像没交过，可以重新${actName('submit', 'snapshot')}。已被研讨会接收、或已有人审阅的不能撤回，可以${actName('edit', 'snapshot')}；待定的${t('pitch')}一并撤回，组织者会收到通知。`,
+    fields: [], run: () => rpc('withdraw_snapshot', { snapshot: s.id }) });
+  const canWithdraw = (s: Snapshot) => s.can_edit && !data.pitches.some((x) => x.snapshot_id === s.id && (x.status === 'accepted' || x.status === 'closed'));
+  const topics = data.projects.filter((p) => p.layer !== 'paper' && p.kind !== 'public' && p.active && !waiting.has(p.id)).sort((a, b) => a.code.localeCompare(b.code));
+  const personalAct = (x?: Snapshot): Act => { const curP = data.snaps.filter((y) => y.person_id === me.id && y.period_start === per);
+    return { title: x ? `${actName('edit', 'snapshot')}：「${x.title}」` : `${actName('submit', 'snapshot')}（本人${t('draft')}）`, label: x ? t('edit') : t('submit'),
+      hint: `本期每个课题之下一份，再交即${t('edit')}${curP.length ? `；本期已交 ${curP.map((y) => `「${y.title}」`).join('')}` : ''}。回应这份稿件上的${t('query')}同样记${t('nominal')}。`,
+      fields: [{ name: 'topic', label: '挂在哪个课题之下', options: topics.map((p): [string, string] => [p.id, `${p.code} ${p.name}`]), value: x?.project_id ?? '' }, { name: 'title', label: '哪一项成果（如开题稿、综述、方案报告、立场论文）', value: x?.title ?? '' },
+        { name: 'link', label: `${t('draft')}的链接`, value: x?.link ?? '' }, { name: 'note', label: '本期改了什么（选填）', type: 'area', required: false, value: x?.note ?? '' }, { name: 'shared', label: '已把这份文档的分享设为「组织内获得链接的人可阅读」（否则别人打不开，没法读稿提质疑）', type: 'check', value: 'false' }],
+      run: async (v) => { if (v.shared !== 'true') throw new Error('请先在飞书里把稿件文档的分享设为「组织内获得链接的人可阅读」，再勾选确认'); return rpc('save_personal_snapshot', { topic: v.topic, title: v.title, link: v.link, note: v.note || null }); } }; };
+  // 从「我的待办」点「提交阶段稿」进来（#/iterate/submit）：只有一个研究单元本期还没交的，直接打开它的对话框；没有研究单元的，打开本人稿件的；其余滚到本期阶段稿一节
+  deepRun.current = () => {
+    const todo = myUnits.filter((u) => !data.snaps.some((x) => x.project_id === u.id && x.period_start === per));
+    if (todo.length === 1) setAct(snapAct(todo[0]));
+    else if (myUnits.length === 0) setAct(personalAct());
+    else scrollToAnchor('snap-units');
+    history.replaceState(null, '', '#/iterate');
+  };
   const queryAct = (x: Pitch, parent?: Query): Act => ({ title: parent ? `再次提出：${parent.body.slice(0, 20)}` : `记入质疑：${x.project_name}`, label: '记入',
     hint: parent ? '与会者再次提出了相同或类似的质疑，挂在原来那一条下面，这一条继续留着，本期不结算。' : '与会者当场提出的问题和质疑逐条记入，每条指明针对理、据、体、用中的哪一问。',
     fields: [...(parent ? [] : [{ name: 'axis', label: '针对哪一问', options: AXES.map(([k, n, d]): [string, string] => [k, `${n}：${d}`]) } as Field]),
@@ -72,12 +98,12 @@ export function IteratePage({ me }: { me: Me }) {
   const closeAct = (x: Pitch): Act => { const earlier = open.filter((q) => q.project_id === x.project_id && q.period_start < x.period_start);
     const again = new Set(data.queries.filter((q) => q.status === 'again' && q.pitch_id === x.id).map((q) => q.parent_id));
     const settle = earlier.filter((q) => !again.has(q.id) && q.team.some((m) => m.from <= x.period_start));
-    return { title: `结束讨论：${x.project_name} 第 ${x.seq} 次快照`, label: '结束讨论',
-      hint: `结束后不能再记入。此前提出的 ${earlier.length} 条未回应质疑里，本次无人再提、且有可参与分配队员的 ${settle.length} 条即为已回应，每条 16 名义币由队员平分。${earlier.length - settle.length > 0 ? `其余 ${earlier.length - settle.length} 条继续留着。` : ''}`,
+    return { title: `${t('closeAct')}：${x.project_name} 第 ${x.seq} 次阶段稿`, label: t('close'),
+      hint: `办结后不能再记入。此前提出的 ${earlier.length} 条未回应质疑里，本次无人再提、且有可参与分配队员的 ${settle.length} 条即为已回应，每条 16 名义币由队员平分。${earlier.length - settle.length > 0 ? `其余 ${earlier.length - settle.length} 条继续留着。` : ''}`,
       fields: [], run: () => rpc('close_pitch', { pitch: x.id }) }; };
-  // 决定点错了可以撤回（#168）：改回投稿待定再重新决定；已接收的只在还没开始讨论时可以撤回
-  const undoAct = (x: Pitch): Act => ({ title: `${x.status === 'accepted' ? '撤回接收' : '撤回不接收'}：${x.project_name} 第 ${x.seq} 次快照`, label: '撤回',
-    hint: '改回投稿待定，再重新决定接收为口头报告、海报或不接收。只限本期；已接收的，记入过质疑、有人交了质疑卡或点过名后不能撤回。投稿人会收到通知。',
+  // 决定点错了可以撤回（#168）：改回报告申请待定再重新决定；已接收的只在还没开始讨论时可以撤回
+  const undoAct = (x: Pitch): Act => ({ title: `${x.status === 'accepted' ? '撤回接收' : '撤回不接收'}：${x.project_name} 第 ${x.seq} 次阶段稿`, label: '撤回',
+    hint: '改回报告申请待定，再重新决定接收为口头报告、海报或不接收。只限本期；已接收的，记入过质疑、有人交了质疑或点过名后不能撤回。报告申请人会收到通知。',
     fields: [], run: () => rpc('undo_pitch_decision', { pitch: x.id }) });
   const teamAct = (q: Query): Act => ({ title: `组队：${q.axis_label} · ${q.body.slice(0, 24)}`, label: '加入队伍',
     hint: '本研究单元的人和其他研究单元的人都可以入队，由负责人加人。新入队的自下一期起参与分配，入队当期的名义币仍由原有成员平分。',
@@ -97,41 +123,42 @@ export function IteratePage({ me }: { me: Me }) {
 
   return (
     <div className="wb">
-      <div className="top"><h2>快照与质疑</h2></div>
-      <p className="lede">每两周是一次快照。研究单元把当期的写作草稿提交给主题研讨会，会上提出的质疑逐条记入，每条指明针对理、据、体、用中的哪一问。
-        任务就是还没有回应的质疑：几个人组队去回应，把回应写进草稿，随下一次快照展示；下一期的会上没有人再提的，即为已回应，发 16 名义币，由队员平分。本期 {per} 至 {day(new Date(Date.parse(`${per}T00:00:00Z`) + 13 * 864e5).toISOString())}。</p>
+      <div className="top"><h2>{t('snapshot')}与{t('query')}</h2><a className="btn sm ghost" href={GLOSSARY_LINK}>术语表</a></div>
+      <p className="lede"><b>{explain('snapshot')}。</b>研究单元把当期的稿件提交给主题研讨会，会上提出的质疑逐条记入，每条指明针对理、据、体、用中的哪一问。
+        任务就是还没有回应的质疑：几个人组队去回应，把回应写进稿件，随下一次阶段稿展示；下一期的会上没有人再提的，即为已回应，发 16 名义币，由队员平分。本期 {per} 至 {day(new Date(Date.parse(`${per}T00:00:00Z`) + 13 * 864e5).toISOString())}。</p>
 
       <section className="wb-sec">
-        <h3>本期快照 <span className="h3sub">本人负责或在名单里的研究单元</span></h3>
+        <h3 id="snap-units">本期{t('snapshot')} <span className="h3sub">本人负责或在名单里的{t('unit')}；{actName('submit', 'snapshot')}、{actName('view', 'snapshot')}、{actName('edit', 'snapshot')}、{actName('withdraw', 'snapshot')}都在各自那一行</span></h3>
         {myUnits.length === 0 ? <Empty>本人尚不在任何已成立的研究单元里。回应某个研究单元的一条质疑、经负责人同意，即进入该研究单元。</Empty> : (
           <div className="scroll"><table className="wb-table">
-            <thead><tr><th>研究单元</th><th>本期快照</th><th>研讨会</th><th>未回应的质疑</th><th /></tr></thead>
+            <thead><tr><th>研究单元</th><th>本期阶段稿</th><th>研讨会</th><th>未回应的质疑</th><th /></tr></thead>
             <tbody>{myUnits.map((u) => { const s = data.snaps.find((x) => x.project_id === u.id && x.period_start === per); const ps = s ? data.pitches.filter((x) => x.snapshot_id === s.id) : [];
               return (<tr key={u.id}>
                 <td><a href={`#/project/${u.id}`}>{u.name}</a><span className="sub2">{u.code}{u.owner_id === me.id ? ' · 本人负责' : ''}</span></td>
-                <td className="wrap">{s ? <><a href={s.link} target="_blank" rel="noreferrer">第 {s.seq} 次快照</a><span className="sub2">有改动：{s.authors.map((a) => a.name).join('、') || '—'}</span></> : <span className="sub2">本期尚未提交</span>}</td>
+                <td className="wrap">{s ? <><a href={s.link} target="_blank" rel="noreferrer">第 {s.seq} 次阶段稿</a><span className="sub2">有改动：{s.authors.map((a) => a.name).join('、') || '—'}</span></> : <span className="sub2">本期尚未提交</span>}</td>
                 <td className="wrap">{ps.length === 0 ? <span className="sub2">—</span> : ps.map((x) => <div key={x.id}>{x.seminar_name} <Badge tone={PITCH[x.status][0]}>{PITCH[x.status][1]}</Badge></div>)}</td>
                 <td className="r">{open.filter((q) => q.project_id === u.id).length}</td>
                 <td className="r"><div className="acts">
-                  {(!s || s.can_edit) && !ps.some((x) => x.status === 'closed') && <button className="sm" onClick={() => setAct(snapAct(u, s))}>{s ? '更新快照' : '提交快照'}</button>}
-                  {s?.can_edit && <button className="ghost sm" onClick={() => setAct(pitchAct(s))}>提交研讨会</button>}
+                  {!s && <button className="sm" onClick={() => setAct(snapAct(u))}>{actName('submit', 'snapshot')}</button>}
+                  {s && <a className="btn ghost sm" href={`#/snapshot/${s.id}`}>{actName('view', 'snapshot')}</a>}
+                  {s?.can_edit && !ps.some((x) => x.status === 'closed') && <button className="ghost sm" onClick={() => setAct(snapAct(u, s))}>{actName('edit', 'snapshot')}</button>}
+                  {s && canWithdraw(s) && <button className="ghost sm" onClick={() => setAct(withdrawAct(s, u.name))}>{actName('withdraw', 'snapshot')}</button>}
+                  {s?.can_edit && <button className="ghost sm" onClick={() => setAct(pitchAct(s))}>{t('pitch')}</button>}
                 </div></td></tr>); })}</tbody>
           </table></div>)}
       </section>
 
       <section className="wb-sec">
-        <h3>本人主线上的草稿 <span className="h3sub">开题稿、综述、方案报告、立场论文等，挂在一个课题之下，由该课题的负责人指导</span></h3>
-        {(() => { const mine = data.snaps.filter((x) => x.person_id === me.id).sort((a, b) => b.period_start.localeCompare(a.period_start) || b.seq - a.seq); const curP = mine.filter((x) => x.period_start === per);
-          const topics = data.projects.filter((p) => p.layer !== 'paper' && p.kind !== 'public' && p.active && !waiting.has(p.id)).sort((a, b) => a.code.localeCompare(b.code));
+        <h3>本人的稿件 <span className="h3sub">开题稿、综述、方案报告、立场论文等，挂在一个课题之下，由该课题的负责人指导</span></h3>
+        {(() => { const mine = data.snaps.filter((x) => x.person_id === me.id).sort((a, b) => b.period_start.localeCompare(a.period_start) || b.seq - a.seq);
           return <>
-            {mine.length === 0 ? <Empty>还没有交过本人主线草稿的快照。主线上的每一项成果都按同样的办法做：有自己的草稿，每两周取快照，在会上展示并接受质疑。</Empty> : (
-              <ul className="path-hist">{mine.slice(0, 8).map((x) => <li key={x.id}>{day(x.period_start)} 起一期 · <a href={`#/snapshot/${x.id}`}>「{x.title}」第 {x.seq} 次快照</a> · 课题 {x.project_name}
-                {x.can_edit && <> <button className="ghost sm" onClick={() => setAct(pitchAct(x))}>提交研讨会</button></>}</li>)}</ul>)}
-            <div className="actions" style={{ justifyContent: 'flex-start' }}><button className="sm ghost" onClick={() => setAct({ title: '交本人主线草稿的快照', label: '提交',
-              hint: `本期每个课题之下一份，再交即更新${curP.length ? `；本期已交 ${curP.map((x) => `「${x.title}」`).join('')}` : ''}。回应这份草稿上的质疑同样记名义币。`,
-              fields: [{ name: 'topic', label: '挂在哪个课题之下', options: topics.map((p): [string, string] => [p.id, `${p.code} ${p.name}`]) }, { name: 'title', label: '哪一项成果（如开题稿、综述、方案报告、立场论文）' },
-                { name: 'link', label: '写作草稿的链接' }, { name: 'note', label: '本期改了什么（选填）', type: 'area', required: false }, { name: 'shared', label: '已把这份文档的分享设为「组织内获得链接的人可阅读」（否则别人打不开，没法读稿提质疑）', type: 'check', value: 'false' }],
-              run: async (v) => { if (v.shared !== 'true') throw new Error('请先在飞书里把草稿文档的分享设为「组织内获得链接的人可阅读」，再勾选确认'); return rpc('save_personal_snapshot', { topic: v.topic, title: v.title, link: v.link, note: v.note || null }); } })}>交主线草稿的快照</button></div>
+            {mine.length === 0 ? <Empty>还没有交过本人稿件的阶段稿。主线上的每一项成果都按同样的办法做：有自己的稿件，每两周取阶段稿，在会上展示并接受质疑。</Empty> : (
+              <ul className="path-hist">{mine.slice(0, 8).map((x) => <li key={x.id}>{day(x.period_start)} 起一期 · 「{x.title}」第 {x.seq} 次{t('snapshot')} · 课题 {x.project_name}
+                {' '}<a className="btn ghost sm" href={`#/snapshot/${x.id}`}>{actName('view', 'snapshot')}</a>
+                {x.can_edit && !data.pitches.some((y) => y.snapshot_id === x.id && y.status === 'closed') && <> <button className="ghost sm" onClick={() => setAct(personalAct(x))}>{actName('edit', 'snapshot')}</button></>}
+                {canWithdraw(x) && <> <button className="ghost sm" onClick={() => setAct(withdrawAct(x, `「${x.title}」`))}>{actName('withdraw', 'snapshot')}</button></>}
+                {x.can_edit && <> <button className="ghost sm" onClick={() => setAct(pitchAct(x))}>{t('pitch')}</button></>}</li>)}</ul>)}
+            <div className="actions" style={{ justifyContent: 'flex-start' }}><button className="sm ghost" onClick={() => setAct(personalAct())}>{actName('submit', 'snapshot')}（本人{t('draft')}）</button></div>
           </>; })()}
       </section>
 
@@ -145,19 +172,19 @@ export function IteratePage({ me }: { me: Me }) {
               ? <div className="acts" style={{ justifyContent: 'flex-start', marginTop: 6 }}><a className="btn sm" href={`#/live/${om.id}`}>进入现场 · 签到 {om.present}</a></div>
               : s.mine && <div className="acts" style={{ justifyContent: 'flex-start', marginTop: 6 }}><OpenMeeting kind="seminar" seminar={s.code} label="开会" /></div>; })()}
             {s.can_set && <div className="acts" style={{ justifyContent: 'flex-start', marginTop: 6 }}><button className="ghost sm" onClick={() => setAct({ title: `指定组织者：${s.name}`, label: '保存',
-              hint: '每个研讨会至少两位组织者，由 Researcher、Rising Star 和 PI 担任（Director 不参与组织），一起接收投稿、决定口头报告或海报、开会并记入质疑，记入各自的「亨」。', fields: [{ name: 'users', label: '组织者（至少两位）', type: 'multi', options: organizerPick, value: (s.organizers ?? []).map((o) => o.id).join(',') }],
+              hint: '每个研讨会至少两位组织者，由 Researcher、Rising Star 和 PI 担任（Director 不参与组织），一起接收报告申请、决定口头报告或海报、开会并记入质疑，记入各自的「亨」。', fields: [{ name: 'users', label: '组织者（至少两位）', type: 'multi', options: organizerPick, value: (s.organizers ?? []).map((o) => o.id).join(',') }],
               run: (v) => rpc('set_seminar_organizers', { seminar: s.code, users: ids(v.users) }) })}>指定组织者</button></div>}
             {s.mine && <div className="acts" style={{ justifyContent: 'flex-start', marginTop: 6 }}><button className="ghost sm" onClick={() => setAct({ title: `形式与目标：${s.name}`, label: '保存',
               hint: '口头报告和海报的讨论时长，以及每份希望收获的质疑条数。', fields: [{ name: 'om', label: '口头报告（分钟）', type: 'number', value: String(s.oral_minutes ?? 10) }, { name: 'pm', label: '海报（分钟）', type: 'number', value: String(s.poster_minutes ?? 5) },
                 { name: 'ot', label: '口头报告的质疑目标（条）', type: 'number', value: String(s.oral_target ?? 3) }, { name: 'pt', label: '海报的质疑目标（条）', type: 'number', value: String(s.poster_target ?? 1) }],
               run: async (v) => { await rpc('set_seminar_minutes', { seminar: s.code, oral: Math.round(Number(v.om)), poster: Math.round(Number(v.pm)) }); await rpc('set_seminar_targets', { seminar: s.code, oral: Math.round(Number(v.ot)), poster: Math.round(Number(v.pt)) }); } })}>形式与目标</button></div>}
           </div>); })}</div>
-        {cur.length === 0 ? <Empty>本期还没有快照提交给研讨会。</Empty> : (
+        {cur.length === 0 ? <Empty>本期还没有阶段稿提交给研讨会。</Empty> : (
           <div className="scroll" style={{ marginTop: 12 }}><table className="wb-table">
-            <thead><tr><th>研讨会</th><th>研究单元</th><th>快照</th><th>状态</th><th className="r">本次质疑</th><th /></tr></thead>
+            <thead><tr><th>研讨会</th><th>研究单元</th><th>阶段稿</th><th>状态</th><th className="r">本次质疑</th><th /></tr></thead>
             <tbody>{cur.sort((a, b) => a.seminar.localeCompare(b.seminar) || a.project_code.localeCompare(b.project_code)).map((x) => (
               <tr key={x.id}>
-                <td><a href={`#/seminar/${x.seminar}`}>{x.seminar_name}</a></td><td>{(x as Pitch & { person_name?: string | null; title?: string | null }).person_name ? `${(x as Pitch & { person_name?: string | null }).person_name} · ${(x as Pitch & { title?: string | null }).title ?? '主线草稿'}` : x.project_name}<span className="sub2">{x.project_code}</span></td>
+                <td><a href={`#/seminar/${x.seminar}`}>{x.seminar_name}</a></td><td>{(x as Pitch & { person_name?: string | null; title?: string | null }).person_name ? `${(x as Pitch & { person_name?: string | null }).person_name} · ${(x as Pitch & { title?: string | null }).title ?? '稿件'}` : x.project_name}<span className="sub2">{x.project_code}</span></td>
                 <td><a href={`#/snapshot/${x.snapshot_id}`}>第 {x.seq} 次</a></td>
                 <td className="wrap"><Badge tone={PITCH[x.status][0]}>{PITCH[x.status][1]}</Badge>{x.format && <span className="sub2">{x.format === 'oral' ? '口头报告' : '海报'} · {x.minutes} 分钟</span>}{x.note && <span className="sub2">{x.note}</span>}
                   {x.status === 'closed' && <span className="sub2">已回应 {x.resolved} 条</span>}</td>
@@ -169,7 +196,7 @@ export function IteratePage({ me }: { me: Me }) {
                   {x.status === 'accepted' && <><button className="sm" onClick={() => setAct(queryAct(x))}>记入质疑</button>
                     <button className="ghost sm" onClick={() => setAct({ title: `再次提出：${x.project_name}`, label: '下一步', hint: '选出被再次提出的那一条。', fields: [{ name: 'q', label: '原来那一条', options: open.filter((q) => q.project_id === x.project_id && q.period_start < x.period_start).map((q): [string, string] => [q.id, `${q.axis_label}：${q.body.slice(0, 40)}`]) }],
                       run: async (v) => { const p = open.find((q) => q.id === v.q); if (p) setTimeout(() => setAct(queryAct(x, p)), 0); } })}>再次提出</button>
-                    <button className="ghost sm" onClick={() => setAct(closeAct(x))}>结束讨论</button>
+                    <button className="ghost sm" onClick={() => setAct(closeAct(x))}>{t('closeAct')}</button>
                     {x.new_queries + x.again_queries === 0 && !x.card_round && <button className="ghost sm" onClick={() => setAct(undoAct(x))}>撤回接收</button>}</>}
                   {x.status === 'declined' && <button className="ghost sm" onClick={() => setAct(undoAct(x))}>撤回不接收</button>}
                 </div>}</td>
@@ -198,7 +225,7 @@ export function IteratePage({ me }: { me: Me }) {
                 <td>{q.project_name}<span className="sub2">{q.project_code} · 负责人 {q.owner_name ?? '—'}</span></td>
                 <td title={axisOf(q.axis)[2]}><b>{q.axis_label}</b></td>
                 <td className="wrap"><a href={`#/query/${q.id}`}>{q.body}</a>{ag.length > 0 && <span className="sub2">再次提出 {ag.length} 次：{ag.map((a) => `${day(a.period_start)} ${a.body.slice(0, 30)}`).join('；')}</span>}</td>
-                <td>{day(q.period_start)} 起一期<span className="sub2">{q.seminar_name} · 第 {q.snapshot_seq} 次快照</span></td>
+                <td>{day(q.period_start)} 起一期<span className="sub2">{q.seminar_name} · 第 {q.snapshot_seq} 次阶段稿</span></td>
                 <td className="wrap">{q.team.length === 0 ? <span className="sub2">尚无队员</span> : q.team.map((m) => <span key={m.id} className="sub2" style={{ display: 'block' }}>{m.name}{m.from > per ? `（${m.from} 起参与分配）` : ''}
                   {q.can_team && <> <button className="ghost sm danger" onClick={() => setAct({ title: `移出队伍：${m.name}`, label: '移出', danger: true, fields: [], run: () => rpc('remove_query_member', { query: q.id, user: m.id }) })}>移出</button></>}</span>)}</td>
                 <td className="r"><div className="acts">
@@ -239,7 +266,7 @@ export function IteratePage({ me }: { me: Me }) {
   );
 }
 
-// 研究单元页：按设计稿 ir-unit-card。本回合、历次快照、四问上的质疑、待回应质疑和队伍、审阅意见
+// 研究单元页：按设计稿 ir-unit-card。本回合、历次阶段稿、四问上的质疑、待回应质疑和队伍、审阅意见
 interface ReviewNote { id: string; snapshot_id: string; project_id: string; project_name: string; seq: number; author_id: string; author_name: string; day: string; body: string; adopted_at: string | null; can_adopt: boolean }
 export function UnitIterate({ unit, me }: { unit: Project; me: Me }) {
   const { data, reload } = useViews<{ snaps: Snapshot[]; queries: Query[]; reviews: ReviewNote[]; people: PeoplePick[] }>({ snaps: ['snapshot', { project_id: unit.id }], queries: ['query', { project_id: unit.id }],
@@ -252,7 +279,7 @@ export function UnitIterate({ unit, me }: { unit: Project; me: Me }) {
   const curSnap = snaps.find((x) => x.period_start === per);
   const open = data.queries.filter((q) => q.status === 'open').sort((a, b) => a.recorded_at.localeCompare(b.recorded_at));
   const all = data.queries.filter((q) => q.status !== 'again');
-  // 连续有快照的期数，从上一期往回数
+  // 连续有阶段稿的期数，从上一期往回数
   let run = 0; for (let d = curSnap ? per : new Date(Date.parse(`${per}T00:00:00Z`) - 14 * 864e5).toISOString().slice(0, 10); snaps.some((x) => x.period_start === d); d = new Date(Date.parse(`${d}T00:00:00Z`) - 14 * 864e5).toISOString().slice(0, 10)) run++;
   const lead = unit.owner_id === me.id || me.role === 'director';
   const people = [...data.people].sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((p): [string, string] => [p.id, p.name]);
@@ -265,15 +292,15 @@ export function UnitIterate({ unit, me }: { unit: Project; me: Me }) {
       <div className="ir" style={{ marginBottom: 18 }}>
         <div className="ir-bento">
           <section className="ir-t ir-hero">
-            <div className="ir-mono"><span>快照 · 每两周一次，依次编号</span><a href="#/iterate">快照与质疑 →</a></div>
-            <div className="ir-snaps">{snaps.map((x) => <a key={x.id} href={x.link} target="_blank" rel="noreferrer" className={x.period_start === per ? 'cur' : ''}>{md2(x.period_start)}<b>快照 {x.seq}</b></a>)}
-              {!curSnap && <span className="cur">本回合<b>快照 {snaps.length + 1}</b></span>}</div>
-            <p className="ir-hint">每一次迭代把整篇再做一轮。研究单元的进度看相邻两次快照之间变了什么，以及理、据、体、用四问上还有哪些质疑没有回应。</p>
+            <div className="ir-mono"><span>阶段稿 · 每两周一次，依次编号</span><a href="#/iterate">阶段稿与质疑 →</a></div>
+            <div className="ir-snaps">{snaps.map((x) => <a key={x.id} href={x.link} target="_blank" rel="noreferrer" className={x.period_start === per ? 'cur' : ''}>{md2(x.period_start)}<b>阶段稿 {x.seq}</b></a>)}
+              {!curSnap && <span className="cur">本回合<b>阶段稿 {snaps.length + 1}</b></span>}</div>
+            <p className="ir-hint">每一次迭代把整篇再做一轮。研究单元的进度看相邻两次阶段稿之间变了什么，以及理、据、体、用四问上还有哪些质疑没有回应。</p>
           </section>
           <section className="ir-t ir-turn">
-            <div className="ir-mono"><span>本回合 · 第 {curSnap ? curSnap.seq : snaps.length + 1} 次快照</span><span>{md2(per)} — {md2(new Date(Date.parse(`${per}T00:00:00Z`) + 13 * 864e5).toISOString().slice(0, 10))}</span></div>
+            <div className="ir-mono"><span>本回合 · 第 {curSnap ? curSnap.seq : snaps.length + 1} 次阶段稿</span><span>{md2(per)} — {md2(new Date(Date.parse(`${per}T00:00:00Z`) + 13 * 864e5).toISOString().slice(0, 10))}</span></div>
             <div className="ir-big">{left}<small>天</small></div>
-            <dl><div><dt>待回应质疑</dt><dd>{open.length} 条</dd></div><div><dt>连续有快照</dt><dd>{run} 期</dd></div></dl>
+            <dl><div><dt>待回应质疑</dt><dd>{open.length} 条</dd></div><div><dt>连续有阶段稿</dt><dd>{run} 期</dd></div></dl>
           </section>
           <section className="ir-q4" style={{ gridColumn: '1 / -1' }}>{AXES.map(([k, n, d], i) => { const o = open.filter((q) => q.axis === k), t = all.filter((q) => q.axis === k), done = t.filter((q) => q.status === 'resolved').length; const top = o[0];
             return <div key={k}><span className="ir-mono" style={{ margin: 0 }}><span>0{i + 1} / 质疑</span><span className="val">{o.length}</span></span><b>{n}</b><small>{d}</small>
@@ -282,19 +309,19 @@ export function UnitIterate({ unit, me }: { unit: Project; me: Me }) {
       </div>
       <section className="card" id="sec-iterate">
         <h3>待回应质疑 <span className="h3sub">每条是一个小副本，下一期无人再提即为已回应 · 共 {open.length} 条，{open.filter((q) => q.team.length === 0).length} 条待组队</span></h3>
-        {open.length === 0 ? <Empty>没有未回应的质疑。{curSnap ? '' : '本期快照还没有提交，在「快照与质疑」提交并交给主题研讨会。'}</Empty> : (
+        {open.length === 0 ? <Empty>没有未回应的质疑。{curSnap ? '' : '本期阶段稿还没有提交，在「阶段稿与质疑」提交并交给主题研讨会。'}</Empty> : (
           <div className="scroll"><table>
             <thead><tr><th>#</th><th>一问</th><th>质疑</th><th>提出</th><th>队伍</th><th /></tr></thead>
             <tbody>{open.map((q, i) => <tr key={q.id}><td className="mono">{String(i + 1).padStart(2, '0')}</td><td><b>{q.axis_label}</b></td>
               <td className="wrap">{q.body}{q.again > 0 && <span className="sub2">再次提出 {q.again} 次</span>}</td>
-              <td>{q.raised_by_name ?? '—'}<span className="sub2">第 {q.snapshot_seq} 次快照 · {q.seminar_name}</span></td>
+              <td>{q.raised_by_name ?? '—'}<span className="sub2">第 {q.snapshot_seq} 次阶段稿 · {q.seminar_name}</span></td>
               <td className="wrap">{q.team.length ? `${q.team.map((m) => m.name).join('、')}` : <span className="sub2">待组队</span>}{q.team.length > 0 && <span className="sub2">队伍 {q.team.length} 人</span>}</td>
               <td className="r">{q.can_team ? <button className="ghost sm" onClick={() => setAct(teamAct(q))}>加人</button>
                 : !q.in_team && <button className="ghost sm" onClick={() => setAct({ title: `申请入队：${q.body.slice(0, 24)}`, label: '申请', hint: `入队由负责人 ${q.owner_name ?? ''} 加人。`, fields: [{ name: 'note', label: '说明（选填）', type: 'area', required: false }], run: (v) => rpc('ask_join_query', { query: q.id, note: v.note || null }) })}>申请入队</button>}</td></tr>)}</tbody>
           </table></div>)}
         {data.reviews.length > 0 && <>
-          <h3 style={{ marginTop: 18 }}>审阅意见 <span className="h3sub">其他研究单元的人当日审阅本单元快照提的意见 · {pending.length} 条待采纳</span></h3>
-          <ul className="path-hist">{[...data.reviews].sort((a, b) => b.day.localeCompare(a.day)).slice(0, 8).map((r) => <li key={r.id}>{day(r.day)} {r.author_name} · 第 {r.seq} 次快照：{r.body}
+          <h3 style={{ marginTop: 18 }}>审阅意见 <span className="h3sub">其他研究单元的人当日审阅本单元阶段稿提的意见 · {pending.length} 条待采纳</span></h3>
+          <ul className="path-hist">{[...data.reviews].sort((a, b) => b.day.localeCompare(a.day)).slice(0, 8).map((r) => <li key={r.id}>{day(r.day)} {r.author_name} · 第 {r.seq} 次阶段稿：{r.body}
             {r.adopted_at ? '（已采纳）' : r.can_adopt && <> <button className="ghost sm" onClick={() => setAct({ title: '采纳审阅意见', label: '采纳', hint: '采纳后记入审阅人的「利」；可在下一次研讨会上作为质疑提出。', fields: [], run: () => rpc('adopt_review', { id: r.id }) })}>采纳</button></>}</li>)}</ul></>}
         {lead && <p className="hint">质疑由研讨会组织者在会上记入；负责人为质疑组队、把各人写的收成一篇。</p>}
       </section>

@@ -201,6 +201,10 @@ export const RPC: Record<string, [string, string][]> = {
   set_seminar_organizer: [['seminar', 'text'], ['user', 'uuid']],
   save_snapshot: [['project', 'uuid'], ['link', 'text'], ['note', 'text'], ['authors', 'uuid[]']],
   pitch_snapshot: [['snapshot', 'uuid'], ['seminars', 'text[]']],
+  withdraw_snapshot: [['snapshot', 'uuid']],
+  // 在会场自动签到（0271）
+  live_heartbeat: [['event', 'uuid'], ['visible', 'boolean']],
+  set_live_signin_minutes: [['minutes', 'int']],
   decide_pitch: [['pitch', 'uuid'], ['accept', 'boolean'], ['note', 'text'], ['format', 'text']],
   undo_pitch_decision: [['pitch', 'uuid']],
   set_seminar_organizers: [['seminar', 'text'], ['users', 'uuid[]']],
@@ -1015,10 +1019,10 @@ export function parseFileRef(ref: string | null): { token: string; kind: string 
   return m ? { token: m[1], kind: m[2] } : null;
 }
 
-// 文件名：「研究单元或报告人-题目-第N次快照-报告材料.pdf」「…-草稿.pdf」；去掉文件名里不能用的字符
+// 文件名：「研究单元或报告人-题目-第N次阶段稿-附件.pdf」「…-稿件.pdf」（#204 的叫法）；去掉文件名里不能用的字符
 export const safeName = (s: unknown, max = 60) => String(s ?? '').replace(/[\\/:*?"<>|\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max).trim();
-export function driveFileName(m: { label?: string | null; title?: string | null; seq?: number | null }, what: '报告材料' | '草稿', ext: string) {
-  return `${[safeName(m.label) || '未命名', safeName(m.title), m.seq ? `第${m.seq}次快照` : '', what].filter(Boolean).join('-')}.${ext}`;
+export function driveFileName(m: { label?: string | null; title?: string | null; seq?: number | null }, what: '附件' | '稿件', ext: string) {
+  return `${[safeName(m.label) || '未命名', safeName(m.title), m.seq ? `第${m.seq}次阶段稿` : '', what].filter(Boolean).join('-')}.${ext}`;
 }
 export const periodKey = (period: string) => `drive_folder:${String(period).slice(0, 10)}`;
 export const periodFolderName = (period: string) => `${String(period).slice(0, 10)} 起一期`;
@@ -1231,7 +1235,7 @@ export async function uploadMaterial(env: Env, ctx: Ctx, uid: string, pitch: str
   const [m] = await withUser(env, uid, (sql) => sql`select can_upload, label, title, seq, period_start::text as period_start from public.material_upload_meta(${pitch}::uuid)`);
   if (!m) throw new DriveError('这份投稿不存在');
   const auth = await driveAuth(env);
-  const token = await driveUploadTo(env, auth, periodKey(m.period_start), periodFolderName(m.period_start), driveFileName(m, '报告材料', kind), bytes, CONTENT_TYPE[kind]);
+  const token = await driveUploadTo(env, auth, periodKey(m.period_start), periodFolderName(m.period_start), driveFileName(m, '附件', kind), bytes, CONTENT_TYPE[kind]);
   const [row] = await withUser(env, uid, (sql) => sql`select public.material_save(${pitch}::uuid, ${token}, ${name}, ${kind}, ${bytes.byteLength}::bigint) as old`);
   const tail = (async () => { await shareTenantReadable(auth, token, 'file'); if (row?.old) console.log('换下的报告材料', await driveRetire(env, auth, String(row.old))); })().catch(() => null);
   if (ctx) ctx.waitUntil(tail); else await tail;
@@ -1298,7 +1302,7 @@ async function snapshotPdfSync(env: Env) {
     if ('running' in g) { await save(t.snapshot_id, 'running'); continue; }
     try {
       const bytes = await exportDownload(auth, g.file);
-      const file = await driveUploadTo(env, auth, periodKey(t.period_start), periodFolderName(t.period_start), driveFileName(t, '草稿', 'pdf'), bytes, 'application/pdf');
+      const file = await driveUploadTo(env, auth, periodKey(t.period_start), periodFolderName(t.period_start), driveFileName(t, '稿件', 'pdf'), bytes, 'application/pdf');
       const old = await save(t.snapshot_id, 'done', { file });
       await shareTenantReadable(auth, file, 'file');
       if (old) console.log('换下的快照 PDF', await driveRetire(env, auth, old));
@@ -1523,10 +1527,10 @@ export function liveCard(st: LiveState, origin: string, appId?: string, now = Da
   }
   if (!st.ended && st.cur && queue.length) els.push(plain('发言顺序', 'zz-mute', 'notation'), plain(queue.map((x, i) => `${i + 1}. ${x}`).join('　')));
   if (items.length) els.push(plain('议程', 'zz-mute', 'notation'), plain(items.map((x) => `${x.done ? '✓' : x.cur ? '▶' : '·'} ${x.label}${x.fmt ? `（${x.fmt}）` : ''}`).join('\n')));
-  else els.push(plain('本场还没有接收的快照。', 'zz-mute'));
-  if (st.ended) els.push(plain(`记入质疑 ${st.queries ?? 0} 条；待记入的质疑草稿 ${st.drafts ?? 0} 条，由组织者在会议现场页核对。`));
+  else els.push(plain('本场还没有接收的阶段稿。', 'zz-mute'));
+  if (st.ended) els.push(plain(`记入质疑 ${st.queries ?? 0} 条；待记入的质疑 ${st.drafts ?? 0} 条，由组织者在会议现场页核对。`));
   const url = typeof st.url === 'string' && /^#\/[\w\-/]+$/.test(st.url) ? inFeishu(`${origin}/${st.url}`, origin, appId) : origin;
-  els.push({ tag: 'button', text: { tag: 'plain_text', content: st.ended ? '查看现场与草稿' : '进入会议现场' }, type: st.ended ? 'default' : 'primary', size: 'medium', width: 'fill', behaviors: [{ type: 'open_url', default_url: url }] });
+  els.push({ tag: 'button', text: { tag: 'plain_text', content: st.ended ? '查看会议现场' : '进入会议现场' }, type: st.ended ? 'default' : 'primary', size: 'medium', width: 'fill', behaviors: [{ type: 'open_url', default_url: url }] });
   const summary = `${head}：${st.ended ? '已散会' : st.cur ? `${st.cur.label} · ${st.cur.phase}` : '开会中'}`.slice(0, 120);
   return { schema: '2.0', config: { update_multi: true, style: { color: CARD_COLORS }, summary: { content: summary } }, body: { padding: '14px 16px 14px 16px', vertical_spacing: '10px', elements: els } };
 }
@@ -1696,7 +1700,7 @@ async function extractQueries(env: Env) {
   const [row] = await withUser(env, null, (sql) => sql`select event_id, seminar_name, held_on, body, pitches, attendees from public.transcript_extract_todo()`);
   if (!row) return;
   const pitches = row.pitches as { id: string; label: string; format: string | null; authors: string[] }[];
-  if (!pitches.length) { await withUser(env, null, (sql) => sql`select public.transcript_drafts_save(${row.event_id}::uuid, '[]'::jsonb, '这场会没有可对应的快照')`); return; }
+  if (!pitches.length) { await withUser(env, null, (sql) => sql`select public.transcript_drafts_save(${row.event_id}::uuid, '[]'::jsonb, '这场会没有可对应的阶段稿')`); return; }
   const cfg = await llmConfig(env);
   if (!cfg) return;   // 没有可用的模型：等济民按需提取
   const { default: Anthropic } = await import('@anthropic-ai/sdk');
@@ -1872,9 +1876,9 @@ const NOTICE_RULES: [RegExp, string, string][] = [
   [/^主线任务已认定/, '成长主线', '/path'],
   [/^主线任务认定已撤销/, '成长主线', '/path'],
   [/^研讨会组织者/, '研讨会组织者', '/iterate'],
-  [/^快照待接收/, '待接收的快照', '/iterate'],
-  [/^快照已接收/, '快照已接收', '/iterate'],
-  [/^快照未接收/, '快照未接收', '/iterate'],
+  [/^(快照|阶段稿)待接收/, '待接收的报告申请', '/iterate'],
+  [/^(快照|阶段稿)已接收/, '报告申请已接收', '/iterate'],
+  [/^(快照|阶段稿)未接收/, '报告申请未接收', '/iterate'],
   [/^质疑小队/, '质疑小队', '/iterate'],
   [/^入队申请/, '入队申请待办', '/iterate'],
   [/^质疑已回应/, '质疑已回应', '/iterate'],
@@ -1887,7 +1891,9 @@ const NOTICE_RULES: [RegExp, string, string][] = [
   [/^审阅意见/, '审阅意见', '/iterate'],
   [/^嘉许/, '嘉许', '/'],
   [/^实际币投入/, '实际币投入', '/projects'],
-  [/^主线草稿/, '主线草稿', '/iterate'],
+  [/^本人稿件|^主线草稿/, '本人稿件', '/iterate'],
+  [/^报告申请已撤回|^投稿已撤回/, '报告申请已撤回', '/iterate'],
+  [/^开会提醒/, '开会提醒', '/'],
   [/^研究单元停滞|^研究单元应予终止/, '研究单元停滞', '/projects'],
   [/^(研究单元|课题)改名/, '改名', '/projects'],
   [/研究单元申请待同意/, '研究单元申请待同意', '/projects'],
@@ -2549,12 +2555,12 @@ export default {
           if (req.headers.get('origin') !== appOrigin) return json({ error: '来源不允许' }, 403, cors);
           const name = String(url.searchParams.get('name') ?? '').slice(0, 200);
           const kind = materialKind(name);
-          if (!kind) return json({ error: '报告材料只收 PDF、PPT、PPTX；Keynote 请导出 PDF' }, 400, cors);
-          if (Number(req.headers.get('content-length') ?? 0) > MATERIAL_MAX) return json({ error: '报告材料不超过 50MB' }, 400, cors);
+          if (!kind) return json({ error: '附件只收 PDF、PPT、PPTX；Keynote 请导出 PDF' }, 400, cors);
+          if (Number(req.headers.get('content-length') ?? 0) > MATERIAL_MAX) return json({ error: '附件不超过 50MB' }, 400, cors);
           const [ok] = await withUser(env, uid, (sql) => sql`select public.material_can_upload(${mat!}::uuid) as ok`);
-          if (!ok?.ok) return json({ error: '报告材料由报告人（接收以后）或该研讨会的组织者上传' }, 403, cors);
+          if (!ok?.ok) return json({ error: '附件由报告人（报告申请接收以后）或该研讨会的组织者上传' }, 403, cors);
           const bytes = new Uint8Array(await req.arrayBuffer());
-          if (!bytes.byteLength || bytes.byteLength > MATERIAL_MAX) return json({ error: '报告材料不超过 50MB' }, 400, cors);
+          if (!bytes.byteLength || bytes.byteLength > MATERIAL_MAX) return json({ error: '附件不超过 50MB' }, 400, cors);
           try { await uploadMaterial(env, ctx, uid, mat!, name, kind, bytes); }
           catch (e) { return json({ error: driveSaveFail(e) }, 502, cors); }
           return json({ result: { kind, convert_later: convertToPdfLater(kind) } }, 200, cors);

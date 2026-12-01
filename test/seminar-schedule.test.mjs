@@ -66,9 +66,9 @@ rows = await fresh();
 assert.deepEqual(texts(rows, /^研讨会征稿：/).map((r) => r.target), ['group']); n++;
 const card2 = texts(rows, /^研讨会征稿：/)[0].payload.card;
 assert.equal(card2.title, '医疗主题研讨会 · 征稿'); n++;
-assert.deepEqual(card2.buttons.map((x) => [x.text, x.url]), [['提交快照', '#/iterate']]); n++;
+assert.deepEqual(card2.buttons.map((x) => [x.text, x.url]), [['提交阶段稿', '#/iterate']]); n++;
 // 卡片不放空行（0254）：没填主题、说明的不放；还没有接收的报告，研讨会卡片不放这一块
-assert.deepEqual(card2.fields.map((x) => x[0]), ['时间（北京时间）', '时长', '报告截止（北京时间）', '投稿办法']); n++;
+assert.deepEqual(card2.fields.map((x) => x[0]), ['时间（北京时间）', '时长', '报告截止（北京时间）', '报告申请办法']); n++;
 assert.equal(card2.list, undefined); n++;
 // 整理规则：空白的分项去掉；联席会议的空议程写一行淡色的「暂无已附议的议题」
 const clean = async (c) => (await q('select session_card_clean($1::text::jsonb) c', [JSON.stringify(c)]))[0].c;
@@ -109,7 +109,7 @@ rows = await fresh();
 assert.deepEqual(texts(rows, /^研讨会征稿：/).map((r) => r.target).sort(), [CHAT, 'group'].sort()); n++;
 const cfp = texts(rows, /^研讨会征稿：/)[0].payload;
 assert.match(cfp.text, /「认知基础」主题研讨会定于 12月3日（周四）20:00（北京时间）召开，时长 90 分钟。报告截止：12月2日（周三）20:00（北京时间）。主题：虚构主题。/); n++;
-assert.match(cfp.text, /「快照与质疑」页提交本期快照，再点「提交研讨会」，勾选「认知基础」/); n++;
+assert.match(cfp.text, /「阶段稿与质疑」页提交本期阶段稿，再点「提交报告申请」，勾选「认知基础」/); n++;
 assert.equal(cfp.url, '#/seminar/cog'); n++;
 assert.equal(cfp.card.title, '认知基础主题研讨会 · 征稿'); n++;
 assert.deepEqual(cfp.card.fields.slice(0, 3), [['时间（北京时间）', '12月3日（周四）20:00'], ['时长', '90 分钟'], ['报告截止（北京时间）', '12月2日（周三）20:00']]); n++;
@@ -186,6 +186,10 @@ assert.deepEqual(sign.map((r) => r.target).sort(), [CHAT, 'group'].sort()); n++;
 assert.equal(sign[0].payload.url, `#/live/${ev[0].id}`); n++;
 assert.match(sign[0].payload.text, /今日议程：\n1\. 虚构研究单元（口头报告 10 分钟）/); n++;
 assert.ok(!sign.some((r) => r.payload.text.includes(ev[0].code))); n++;
+// 签到通知写明怎么签（#203，0271）：开着会议现场页满 10 分钟自动签到；签到码在共享屏幕第一页
+assert.ok(sign.every((r) => r.payload.text.includes('打开正则的会议现场页满 10 分钟自动签到；也可以用共享屏幕第一页的签到码，在正则「我的待办」点「签到」输入'))); n++;
+assert.ok(sign.every((r) => r.payload.card.fields.some((f) => f[0] === '签到' && f[1].startsWith('打开正则的会议现场页满 10 分钟自动签到；也可以用共享屏幕第一页的签到码')))); n++;
+assert.ok(!sign.some((r) => JSON.stringify(r.payload).includes(ev[0].code))); n++;   // 卡片里也没有签到码
 // 医疗那一场没人开过、时间已过：记为未开
 assert.equal((await q('select status from meeting_session where id=$1', [S2]))[0].status, 'missed'); n++;
 
@@ -340,7 +344,7 @@ at('2026-12-14T21:31:00+08:00'); await tick();
 rows = await fresh();
 assert.equal(texts(rows, /^研讨会征稿：「(医疗|金融)」/).length, 1); n++;   // 12-17 医疗；12-18 金融、12-24 医疗还早
 assert.match(texts(rows, /^研讨会征稿：「医疗」/)[0].payload.text, /12月17日（周四）21:30.*报告截止：12月17日（周四）19:30.*会议链接：https:\/\/vc\.feishu\.cn\/j\/987654321/); n++;
-assert.deepEqual(texts(rows, /^研讨会征稿：「医疗」/)[0].payload.card.buttons.map((x) => x.text), ['提交快照']); n++;
+assert.deepEqual(texts(rows, /^研讨会征稿：「医疗」/)[0].payload.card.buttons.map((x) => x.text), ['提交阶段稿']); n++;
 at('2026-12-15T20:01:00+08:00'); await tick();
 assert.equal(texts(await fresh(), /^研讨会征稿：「金融」/).length, 1); n++;
 // 日历上没有正则排的那一场的时间：在同一天、所对日程没读到的，当作改了时间对上（改了一次的例会）

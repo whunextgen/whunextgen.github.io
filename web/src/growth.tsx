@@ -95,7 +95,7 @@ export function GrowthSections({ me, rank, tasksDone }: { me: Me; rank: string |
         <h3>日常任务 <span className="h3sub">每期相同，随回合重置；连续完成的，贞多计</span></h3>
         {daily.length === 0 ? <Empty>还没有可判定的一期。</Empty> : (
           <div className="scroll"><table className="wb-table">
-            <thead><tr><th>期次</th><th>周日讲座</th><th>主题研讨会</th><th>快照里有本人的改动</th><th>负责的研究单元登记双周表并展示快照</th><th>联席会议</th><th>本期</th></tr></thead>
+            <thead><tr><th>期次</th><th>周日讲座</th><th>主题研讨会</th><th>阶段稿里有本人的改动</th><th>负责的研究单元登记双周表并展示阶段稿</th><th>联席会议</th><th>本期</th></tr></thead>
             <tbody>{daily.map((r) => <tr key={r.period_start}><td>{day(r.period_start)} 起{r.current && <span className="sub2">本期，进行中</span>}</td>
               <td>{tick(r.lecture_ok)}</td><td>{tick(r.seminar_ok)}</td><td>{tick(r.change_ok)}</td><td>{tick(r.biweekly_ok)}</td><td>{tick(r.council_ok)}</td>
               <td>{r.current ? <span className="sub2">—</span> : r.done ? <><Badge tone="ok">完成</Badge><span className="sub2">连续 {r.streak} 期 · 贞 +{coin(r.zhen)}</span></> : <Badge tone="bad">中断</Badge>}</td></tr>)}</tbody>
@@ -132,7 +132,7 @@ export function GrowthSections({ me, rank, tasksDone }: { me: Me; rank: string |
             <thead><tr><th>对象</th><th>情形</th></tr></thead>
             <tbody>{data.alerts.map((a, i) => <tr key={i}><td>{a.project_id ? <a href={`#/project/${a.project_id}`}>{a.subject}</a> : a.subject}<span className="sub2">{a.kind === 'unit' ? '研究单元' : '成员'}</span></td><td className="wrap">{a.what}</td></tr>)}</tbody>
           </table></div>
-          <p className="hint">按第二十一至二十三条列出，中台不自动下调身份。连续两期不在任何研究单元里、快照里没有本人改动的，收回资源额度；再满两期仍未恢复的，办理离开。</p>
+          <p className="hint">按第二十一至二十三条列出，中台不自动下调身份。连续两期不在任何研究单元里、阶段稿里没有本人改动的，收回资源额度；再满两期仍未恢复的，办理离开。</p>
         </section>)}
       {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} danger={act.danger} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
     </>

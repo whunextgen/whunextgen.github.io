@@ -45,8 +45,8 @@ assert.equal((await fresh()).length, 0); n++;
 NOW = '2026-12-03T17:00:00+08:00'; await tick(); await tick();
 let rows = await fresh();
 assert.deepEqual(rows.map((r) => r.user_id).sort(), [O1, O2].sort()); n++;
-assert.equal(rows[0].payload.text, '研讨会投稿待处理：「认知基础」主题研讨会征稿已截止，本场还有 1 篇投稿待你决定接收（口头报告或海报），请在开会前一小时议程发出前处理完。'); n++;
-assert.deepEqual([rows[0].payload.url, rows[0].payload.btn], ['#/iterate', '去处理投稿']); n++;
+assert.equal(rows[0].payload.text, '研讨会报告申请待处理：「认知基础」主题研讨会征稿已截止，本场还有 1 份报告申请待你决定接收（口头报告或海报），请在开会前一小时议程发出前处理完。'); n++;
+assert.deepEqual([rows[0].payload.url, rows[0].payload.btn], ['#/iterate', '去处理报告申请']); n++;
 // 议程：开会前一小时以前不发
 NOW = '2026-12-03T17:59:00+08:00'; await tick();
 assert.equal((await fresh()).length, 0); n++;
@@ -63,7 +63,7 @@ assert.equal(card.buttons[0].text, '查看议程'); n++;
 assert.equal(rows.filter((r) => r.payload.ref?.kind === 'agenda' && /联席|讲座/.test(r.payload.text)).length, 0); n++;
 const dm2 = rows.filter((r) => r.user_id);
 assert.deepEqual(dm2.map((r) => r.user_id).sort(), [O1, O2].sort()); n++;
-assert.equal(dm2[0].payload.text, '研讨会投稿待处理：「认知基础」主题研讨会的议程已发出，还有 1 篇没处理；现在接收的会更新到议程卡片上。'); n++;
+assert.equal(dm2[0].payload.text, '研讨会报告申请待处理：「认知基础」主题研讨会的议程已发出，还有 1 篇没处理；现在接收的会更新到议程卡片上。'); n++;
 const sess = (await q('select agenda_outbox from meeting_session where id=$1', [S]))[0];
 assert.deepEqual([...sess.agenda_outbox].map(Number).sort(), agenda.map((r) => Number(r.id)).sort()); n++;   // 记下发出的消息
 assert.ok(!/请假|缺席|补看/.test(JSON.stringify(rows))); n++;

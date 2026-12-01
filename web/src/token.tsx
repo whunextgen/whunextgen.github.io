@@ -4,7 +4,7 @@ import { ActionDialog, Badge, Empty, Loading, Tile, can, day, money, num, type F
 import { SecretDialog } from './pages/Resource';
 
 // 代币：名义币会过期——做任务、按期发放、回应质疑得的，以及研究单元账上的，都是名义币，当季作废；实际币不过期——成果解锁时按池子份额铸造，以后可开放兑换绩效。池子份额按个人投入研究单元的币记（0182）。
-// 代币不另设页面，加在已有的对象上：首页的我的事项、研究单元页、档次表、预算参数。
+// 代币不另设页面，加在已有的对象上：首页的我的待办、研究单元页、档次表、预算参数。
 export interface TokenMe { user_id: string; kind: string | null; nominal: string | null; period_start: string; period_end: string; prev_open: boolean }
 export interface TimeLog { id: string; period_start: string; user_id: string; user_name: string; user_kind: string | null; project_id: string; percent: number; coins: string;
   confirmed: boolean; confirmed_by_name: string | null; lapsed: boolean }
@@ -34,7 +34,7 @@ export const qNo = (start: string) => Math.floor(((Number(start.slice(5, 7)) + 1
 export const qLabel = (start: string) => { const y = Number(start.slice(0, 4)), m = Number(start.slice(5, 7)); const em = (m + 1) % 12 + 1, ey = m + 2 > 12 ? y + 1 : y;
   return `${qFY(start)} 年第 ${qNo(start)} 季度（${y} 年 ${m} 月–${ey === y ? '' : `${ey} 年 `}${em} 月）`; };
 
-// ---------- 首页 · 我的事项：我在各研究单元池子里的份额 ----------
+// ---------- 首页 · 我的待办：我在各研究单元池子里的份额 ----------
 // 研究单元就是池子：个人投入的币按投入数记份额（花掉不减），成果解锁时按份额铸造实际币；回应质疑只是任务，发名义币
 // 卡时有效期按参数 hours_days（默认 56 天）显示，整周的写周数
 export const hoursValid = (tp: { key: string; value: unknown }[]) => { const d = Number(tp.find((x) => x.key === 'hours_days')?.value ?? 56) || 56; return d % 7 === 0 ? `${d / 7} 周` : `${d} 天`; };
@@ -45,7 +45,7 @@ export function TokenMine({ me }: { me: Me }) {
   const myShares = data.shares.filter((s) => s.user_id === me.id);
   return (
     <>
-      <p className="hint" style={{ margin: '0 0 10px' }}>池子份额按投给研究单元的币记：投入多少记多少份额，花掉和季末作废只减余额，不减份额。研究单元取得第一个外部成果时池子解锁，按份额铸造实际币，不过期。回应质疑和其他任务一样发名义币，未回应的质疑在「<a href="#/iterate">快照与质疑</a>」。</p>
+      <p className="hint" style={{ margin: '0 0 10px' }}>池子份额按投给研究单元的币记：投入多少记多少份额，花掉和季末作废只减余额，不减份额。研究单元取得第一个外部成果时池子解锁，按份额铸造实际币，不过期。回应质疑和其他任务一样发名义币，未回应的质疑在「<a href="#/iterate">阶段稿与质疑</a>」。</p>
       {myShares.length === 0 ? <Empty>本人尚未在任何研究单元的池子里有份额。</Empty> : (
         <div className="scroll"><table className="wb-table">
           <thead><tr><th>研究单元</th><th>状态</th><th className="r">本人的份额</th><th className="r">占比</th></tr></thead>

@@ -1,5 +1,5 @@
 // 配色方案（#49 配色投票）。code 与数据库 palette_option 对应。
-// root：全站的颜色变量；card：「我的事项」卡片自己的一套（.ir）。现行方案不覆盖任何变量。
+// root：全站的颜色变量；card：「我的待办」卡片自己的一套（.ir）。现行方案不覆盖任何变量。
 export type Palette = { code: string; name: string; root: Record<string, string>; card: Record<string, string>; side?: Record<string, string> };
 
 // 四套都以红色为主色（与红底的「正」字标志一致），区别在底色、按钮、侧栏和字体

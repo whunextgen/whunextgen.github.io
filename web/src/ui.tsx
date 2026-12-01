@@ -7,6 +7,28 @@ export const money = (v: string | number | null | undefined) =>
   num(v).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const day = (v: string | null | undefined) => (v ? v.slice(0, 10) : '—');
 export const pct = (a: number, b: number) => (b > 0 ? `${((a / b) * 100).toFixed(1)}%` : '—');
+// 站内锚点（#/guide/glossary、#/iterate/submit 等）：页面渲染完后滚到那一节并短暂高亮。
+// 首次打开时字体、内容还在加载，布局会变，也可能被路由切换时的「回到顶部」盖掉，所以渲染后、字体加载完、页面加载完和稍后几次都再对一下；
+// 期间本人自己动了滚轮、手指或键盘的，不再拉回去
+export function scrollToAnchor(id: string, highlight = true) {
+  let stop = false;
+  const off = () => { stop = true; };
+  const evs = ['wheel', 'touchmove', 'keydown'] as const;
+  evs.forEach((e) => addEventListener(e, off, { once: true, passive: true }));
+  const go = () => {
+    if (stop) return;
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (el instanceof HTMLDetailsElement) el.open = true;
+    el.scrollIntoView({ block: 'start' });
+  };
+  requestAnimationFrame(go);
+  setTimeout(go, 0); setTimeout(go, 250); setTimeout(go, 800);
+  document.fonts?.ready.then(go).catch(() => null);
+  if (document.readyState !== 'complete') addEventListener('load', go, { once: true });
+  setTimeout(() => evs.forEach((e) => removeEventListener(e, off)), 2000);
+  if (highlight) setTimeout(() => { const el = document.getElementById(id); if (!el) return; el.classList.remove('anchor-hit'); void el.offsetWidth; el.classList.add('anchor-hit'); setTimeout(() => el.classList.remove('anchor-hit'), 2200); }, 60);
+}
 export const today = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);   // 北京时间
 
 // 基础角色只有三种。负责人不是基础角色：通过立项的成员就是其课题的负责人。leader 是历史上的取值，一律按成员显示
