@@ -18,6 +18,12 @@ export async function startLocal({port=5180,dataDir,simulateLogin=false,gmailSet
  const mailJobs=createMailJobs(local);
  const personal=await privateService(local,resolve(dataDir||resolve(root,'data/hr-local'),'private'));
  const send=(res,status,value,headers={})=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store',...headers});res.end(JSON.stringify(value));};
+ const readView=(who,view,filters,limit=false)=>local.run(who.id,async tx=>{
+  const columns=(await tx.query("select column_name from information_schema.columns where table_schema='api' and table_name=$1",[view])).rows.map(row=>row.column_name);
+  if(filters.some(([key])=>!columns.includes(key)))throw new Error('未知筛选字段');
+  const where=filters.map(([key],index)=>`"${key}"::text=$${index+1}`).join(' and ');
+  return (await tx.query(`select * from api.${view}${where?' where '+where:''}${limit?' limit 2000':''}`,filters.map(([,value])=>value))).rows;
+ });
  const server=http.createServer(async(req,res)=>{
   try {
    const host=req.headers.host||'';
@@ -29,7 +35,7 @@ export async function startLocal({port=5180,dataDir,simulateLogin=false,gmailSet
    const who=local.accounts.find(a=>a.key===cookie);
    const body=async()=>{let s='';for await(const chunk of req){s+=chunk;if(Buffer.byteLength(s)>(url.pathname==='/api/hr/contract'||url.pathname==='/api/hr/onboarding-material'||url.pathname==='/api/rpc/hr_store_attachment'||url.pathname==='/mcp'?12000000:150000))throw new Error('请求过大');}return JSON.parse(s||'{}');};
    if(gmailSetupEnabled&&await gmailSetup.handle(req,res,url,who,body))return;
-   if(url.pathname==='/api/hr/mail-jobs'&&req.method==='GET'){if(!who)return send(res,401,{error:'请登录'});const allowed=await local.run(who.id,async tx=>(await tx.query("select has_perm('hr.manage') ok")).rows[0].ok);if(!allowed)return send(res,403,{error:'仅人事经办可查看'});return send(res,200,await mailJobs.status());}
+   if(url.pathname==='/api/hr/mail-jobs'&&req.method==='GET'){if(!who)return send(res,401,{error:'请登录'});const allowed=await local.run(who.id,async tx=>(await tx.query("select has_perm('hr.manage') ok")).rows[0].ok);if(!allowed)return send(res,403,{error:'仅人事经办可查看'});return send(res,200,{...await mailJobs.status(),gmailSetupAvailable:gmailSetupEnabled});}
    if(['/api/hr/mail-extract','/api/hr/mail-extract-batch'].includes(url.pathname)&&req.method==='POST'){
     if(!who)return send(res,401,{error:'请登录'});
     const {ok}=await local.run(who.id,async tx=>(await tx.query("select has_perm('hr.manage') ok")).rows[0]);
@@ -95,15 +101,24 @@ export async function startLocal({port=5180,dataDir,simulateLogin=false,gmailSet
      await local.run(who.id,tx=>b.scope==='mail_delivery'?tx.query('select create_hr_delivery_token($1,$2,$3,$4)',[b.name,hash,token.slice(-4),Number(b.days)]):b.scope==='mail_sync'?tx.query('select create_hr_mail_token($1,$2,$3,$4)',[b.name,hash,token.slice(-4),Number(b.days)]):b.scope==='talent_ingest'?tx.query('select create_hr_ingest_token($1,$2,$3,$4)',[b.name,hash,token.slice(-4),Number(b.days)]):tx.query('select create_api_token($1,$2,$3,$4,$5)',[b.name,hash,token.slice(-4),b.write===true,Number(b.days)]));
      return send(res,200,{result:token});
     }
+    if(url.pathname==='/api/batch'&&req.method==='GET'){
+     let specs;
+     try{specs=JSON.parse(url.searchParams.get('q')??'[]');}catch{return send(res,400,{error:'格式不对'});}
+     if(!Array.isArray(specs)||specs.length===0||specs.length>40)return send(res,400,{error:'一次读 1 到 40 张视图'});
+     if(specs.some(spec=>!Array.isArray(spec)||!VIEWS.has(spec[0])))return send(res,404,{error:'未知视图'});
+     const results=[];
+     for(const [view,filter] of specs){
+      const filters=Object.entries(filter??{}).filter(([key])=>/^[a-z_]+$/.test(key)).map(([key,value])=>[key,String(value)]);
+      try{results.push({rows:await readView(who,view,filters,true)});}
+      catch{results.push({error:'服务器错误'});}
+     }
+     return send(res,200,results);
+    }
     const v=url.pathname.match(/^\/api\/v\/([a-z_]+)$/)?.[1];
     if(v&&req.method==='GET'){
      if(!VIEWS.has(v))return send(res,404,{error:'未知视图'});
      const filters=[...url.searchParams];if(filters.some(([k])=>!/^[_a-z]+$/.test(k)))return send(res,400,{error:'非法字段'});
-     const rows=await local.run(who.id,async tx=>{
-      const cols=(await tx.query("select column_name from information_schema.columns where table_schema='api' and table_name=$1",[v])).rows.map(r=>r.column_name);
-      if(filters.some(([k])=>!cols.includes(k)))throw new Error('未知筛选字段');
-      return (await tx.query(`select * from api.${v}${filters.length?' where '+filters.map(([k],i)=>`"${k}"::text=$${i+1}`).join(' and '):''}`,filters.map(([,val])=>val))).rows;
-     });return send(res,200,rows);
+     return send(res,200,await readView(who,v,filters));
     }
     const fn=url.pathname.match(/^\/api\/rpc\/([a-z_]+)$/)?.[1];
     if(fn&&req.method==='POST'){

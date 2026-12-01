@@ -15,6 +15,14 @@ try {
  const headers={cookie,origin,'content-type':'application/json'};
  res=await get('/api/v/me',{headers});assert.equal(res.status,200);assert.equal((await res.json())[0].role,'finance');
  res=await get('/api/v/hr_people',{headers});assert((await res.json()).length>=6);
+ const batch='/api/batch?q='+encodeURIComponent(JSON.stringify([['hr_people',{}],['hr_template',{unknown_column:'fictional'}],['hr_talent',{}]]));
+ assert.equal((await get(batch)).status,401);
+ const views=await (await get(batch,{headers})).json();
+ assert(views[0].rows.length>=6);
+ assert.equal(views[1].error,'服务器错误');
+ assert(Array.isArray(views[2].rows));
+ const jobs=await (await get('/api/hr/mail-jobs',{headers})).json();
+ assert.equal(jobs.gmailSetupAvailable,false);
  res=await get('/api/rpc/hr_action',{method:'POST',headers,body:JSON.stringify({kind:'template',id:null,action:'save',payload:{name:'Persistence test',kind:'ra',body:'fictional'},revision:0})});assert.equal(res.status,200);
  assert.equal((await get('/api/rpc/hr_action',{method:'POST',headers:{...headers,origin:'https://outside.invalid'},body:'{}'})).status,403);
  assert.equal((await get('/api/rpc/no_such_action',{method:'POST',headers,body:'{}'})).status,404);
