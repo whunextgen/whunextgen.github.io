@@ -46,10 +46,17 @@ export const VIEWS = new Set(['hr_invitation_default','hr_interview_calendar','h
   'resource_pick', 'resource_plan', 'resource_request', 'resource_stock', 'secret_access', 'petty_cash',
   'perm', 'role', 'role_grant', 'rbac_log',
   'api_token', 'api_call',
-  'project_member', 'people_pick', 'project_cap', 'cap_request', 'budget_shift', 'project_asset', 'project_allocation', 'year_check', 'rule_lookup', 'task', 'task_step', 'promotion', 'promotion_setting']);
+  'project_member', 'people_pick', 'project_cap', 'cap_request', 'budget_shift', 'project_asset', 'project_allocation', 'year_check', 'rule_lookup', 'task', 'task_step', 'promotion', 'promotion_setting', 'paper_post', 'paper_review', 'paper_post_setting']);
 
 // 函数名 → 参数名与类型（按位置传给数据库函数）
 export const RPC: Record<string, [string, string][]> = {
+  // 新论文通知（0270）：成员登记、重新检查、撤回、写评议；中心负责人改全局设置和单篇币额期限（截止前）
+  register_paper_post: [['url', 'text'], ['brief', 'text'], ['amount', 'numeric'], ['days', 'int']],
+  recheck_paper_post: [['seq', 'int']],
+  withdraw_paper_post: [['seq', 'int']],
+  submit_paper_review: [['seq', 'int'], ['note', 'text']],
+  set_paper_post_setting: [['amount', 'numeric'], ['days', 'int']],
+  set_paper_post_terms: [['seq', 'int'], ['amount', 'numeric'], ['days', 'int']],
   // 组内宣传（0268）：申请人提交、改后重提、撤回；审批人写稿、处理、登记人工发布；中心负责人指定审批人
   submit_promotion: [['content', 'text'], ['has_notice', 'boolean'], ['notice', 'text'], ['channels', 'text']],
   resubmit_promotion: [['seq', 'int'], ['content', 'text'], ['has_notice', 'boolean'], ['notice', 'text'], ['channels', 'text']],
