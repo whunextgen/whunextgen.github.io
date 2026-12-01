@@ -17,7 +17,8 @@ export interface Snapshot { id: string; project_id: string; project_code: string
 export interface Pitch { id: string; snapshot_id: string; project_id: string; project_code: string; project_name: string; seq: number; period_start: string; link: string;
   seminar: string; seminar_name: string; status: 'pending' | 'accepted' | 'declined' | 'closed'; note: string | null; decided_by_name: string | null; decided_at: string | null; closed_at: string | null;
   can_run: boolean; new_queries: number; again_queries: number; resolved: number; format?: 'oral' | 'poster' | null; minutes?: number | null;
-  card_round?: boolean; pending_drafts?: number; card_authors?: number }
+  card_round?: boolean; pending_drafts?: number; card_authors?: number;
+  target_period?: string | null; meet_period?: string }   // 提前申请（0276）：按本场那一期算
 export interface Query { id: string; project_id: string; project_code: string; project_name: string; owner_id: string | null; owner_name: string | null; pitch_id: string; seminar: string; seminar_name: string;
   snapshot_seq: number; period_start: string; axis: Axis; axis_label: string; body: string; raised_by_name: string | null; parent_id: string | null; status: 'open' | 'resolved' | 'again';
   resolved_period: string | null; recorded_at: string; again: number; team: { id: string; name: string; from: string }[]; in_team: boolean; can_team: boolean; can_remove: boolean }
@@ -120,7 +121,9 @@ export function IteratePage({ me }: { me: Me }) {
       { name: 'present', label: '签到了的人', type: 'multi', options: people, value: '' }],
     run: (v) => rpc('record_attendance', { kind, seminar: v.seminar || null, on: v.on, title: v.title || null, present: ids(v.present), leave: null, absent: [] }) });
 
-  const cur = data.pitches.filter((x) => x.period_start === per);
+  // 本期的报告申请，加上用本期阶段稿提前申请下一期场次的（0276）
+  const meetOf = (x: Pitch) => day(x.meet_period ?? x.period_start);
+  const cur = data.pitches.filter((x) => meetOf(x) >= per);
   const rows = open.filter((q) => (!axis || q.axis === axis) && (!unit || q.project_id === unit)).sort((a, b) => a.project_code.localeCompare(b.project_code) || a.recorded_at.localeCompare(b.recorded_at));
   const againOf = (id: string) => data.queries.filter((q) => q.parent_id === id);
   const unitsWithOpen = [...new Set(open.map((q) => q.project_id))].map((id) => open.find((q) => q.project_id === id)!).sort((a, b) => a.project_code.localeCompare(b.project_code));
@@ -193,7 +196,7 @@ export function IteratePage({ me }: { me: Me }) {
               <tr key={x.id}>
                 <td><a href={`#/seminar/${x.seminar}`}>{x.seminar_name}</a></td><td>{(x as Pitch & { person_name?: string | null; title?: string | null }).person_name ? `${(x as Pitch & { person_name?: string | null }).person_name} · ${(x as Pitch & { title?: string | null }).title ?? '稿件'}` : x.project_name}<span className="sub2">{x.project_code}</span></td>
                 <td><a href={`#/snapshot/${x.snapshot_id}`}>第 {x.seq} 次</a></td>
-                <td className="wrap"><Badge tone={PITCH[x.status][0]}>{PITCH[x.status][1]}</Badge>{x.format && <span className="sub2">{x.format === 'oral' ? '口头报告' : '海报'} · {x.minutes} 分钟</span>}{x.note && <span className="sub2">{x.note}</span>}
+                <td className="wrap"><Badge tone={PITCH[x.status][0]}>{PITCH[x.status][1]}</Badge>{x.target_period && <span className="sub2">提前申请：{day(x.target_period)} 起一期那一场</span>}{x.format && <span className="sub2">{x.format === 'oral' ? '口头报告' : '海报'} · {x.minutes} 分钟</span>}{x.note && <span className="sub2">{x.note}</span>}
                   {x.status === 'closed' && <span className="sub2">已回应 {x.resolved} 条</span>}</td>
                 <td className="r">{x.new_queries}{x.again_queries > 0 && <span className="sub2">再次提出 {x.again_queries}</span>}</td>
                 <td className="r">{x.can_run && <div className="acts">

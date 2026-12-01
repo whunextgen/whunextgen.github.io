@@ -136,13 +136,14 @@ export function SeminarPage({ code }: { code: string }) {
   if (!data) return <Loading error={error} />;
   const s = data.s[0];
   if (!s) return <Empty>研讨会不存在。</Empty>;
-  const byPeriod = [...new Set(data.pitches.map((x) => x.period_start))].sort().reverse();
+  const meetOf = (x: Pitch) => day(x.meet_period ?? x.period_start);   // 提前申请的按本场那一期（0276）
+  const byPeriod = [...new Set(data.pitches.map(meetOf))].sort().reverse();
   return (
     <div className="wb">
       <Head crumb={<><a href="#/iterate">阶段稿与质疑</a> › 主题研讨会</>} title={`${s.name}主题研讨会`} eyebrow={`组织者 ${s.organizer_name ?? '尚未指定'} · 主题只是开会的名目，研究单元和课题不固定归入某一个`} />
       <SeminarChat code={s.code} chatName={s.chat_name ?? null} hasChat={!!s.has_chat} mine={s.mine} onCalendar={s.on_calendar !== false} />
       <SessionList kind="seminar" seminar={s.code} canSchedule={s.mine} title="下一次与排期" />
-      {byPeriod.length === 0 ? <Empty>还没有阶段稿提交给这个研讨会。</Empty> : byPeriod.map((p) => { const rows = data.pitches.filter((x) => x.period_start === p); return (
+      {byPeriod.length === 0 ? <Empty>还没有阶段稿提交给这个研讨会。</Empty> : byPeriod.map((p) => { const rows = data.pitches.filter((x) => meetOf(x) === p); return (
         <section className="wb-sec" key={p}>
           <h3>{day(p)} 起一期 <span className="h3sub">{rows.length} 份 · 接收 {rows.filter((x) => x.status === 'accepted' || x.status === 'closed').length} 份</span></h3>
           <div className="scroll"><table className="wb-table">

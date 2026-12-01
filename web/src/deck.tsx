@@ -104,8 +104,9 @@ export function SeminarDeck({ id, data, reload }: { id: string; data: DeckData; 
   const now = useNow();
 
   // 议程：本期提交给这个研讨会、已接收的，先口头报告再海报
-  const per = data.pitches.length ? data.pitches.map((x) => x.period_start).sort().reverse()[0] : '';
-  const mine = data.pitches.filter((x) => x.seminar === m.seminar && x.period_start === per) as P[];
+  // 这场会那一期的（提前申请的按本场那一期算，0276）；两周一期，自 2026-11-23 起
+  const per = (() => { const b = Date.parse('2026-11-23T00:00:00Z'), x = Date.parse(`${day(m.held_on)}T00:00:00Z`); return new Date(b + Math.floor((x - b) / 864e5 / 14) * 14 * 864e5).toISOString().slice(0, 10); })();
+  const mine = data.pitches.filter((x) => x.seminar === m.seminar && day(x.meet_period ?? x.period_start) === per) as P[];
   const rank = (x: P) => x.format === 'poster' ? 1 : 0;
   const agenda = mine.filter((x) => x.status === 'accepted' || x.status === 'closed').sort((a, b) => rank(a) - rank(b));
   const pending = mine.filter((x) => x.status === 'pending');

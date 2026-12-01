@@ -3,7 +3,7 @@ import { rpc } from './api';
 import { act as actName, explain, t } from './terms';
 
 // 提交报告申请一步办（0275）：#/iterate/apply/<研讨会>/<场次>。研讨会定了不能改；选本期阶段稿，还没交的当场提交；截止了指向下一场
-interface Snap { id: string; kind: 'unit' | 'person'; label: string; seq: number; applied: string | null }
+interface Snap { id: string; kind: 'unit' | 'person'; label: string; seq: number; applied: string | null; period: string; early: boolean }
 interface Info { seminar: { code: string; name: string }; session: { id: string; starts_at: string; cfp_until: string } | null; closed: string | null;
   next: { id: string; starts_at: string; cfp_until: string; url: string } | null; snapshots: Snap[];
   units: { id: string; name: string; roster: { id: string; name: string }[] | null }[]; topics: { id: string; label: string }[] }
@@ -21,7 +21,7 @@ export function ApplyDialog({ seminar, session, me, onClose }: { seminar: string
   useEffect(() => { ref.current?.showModal(); }, []);
   useEffect(() => { rpc('apply_info', { seminar, session }).then((r: Info) => {
     setInfo(r);
-    const free = r.snapshots.filter((s) => !s.applied);
+    const free = r.snapshots.filter((s) => !s.applied && !s.early);
     setPick(free[0]?.id ?? (r.units[0] ? `unit:${r.units[0].id}` : 'person'));
   }).catch((e) => setErr((e as Error).message)); }, [seminar, session]);
   const title = info ? `${t('pitchSubmit')}：${info.seminar.name}主题研讨会${info.session ? `（${info.session.starts_at}，${t('pitch')}截止 ${info.session.cfp_until}）` : ''}` : t('pitchSubmit');
@@ -51,11 +51,11 @@ export function ApplyDialog({ seminar, session, me, onClose }: { seminar: string
           {info.next ? <div className="hint">下一场：{info.next.starts_at}，{t('pitch')}截止 {info.next.cfp_until}。<a href={info.next.url}>{t('pitchSubmit')}（下一场）→</a></div>
             : <div className="hint">{info.seminar.name}主题研讨会还没有排下一场，排了会在群里征稿。</div>}
         </> : <>
-          <div className="hint">{explain('pitch')}。研讨会已定为「{info.seminar.name}」；选本期的{t('snapshot')}，还没交的可以当场提交。</div>
-          {applied.length > 0 && <div className="hint">已提交：{applied.map((s) => <span key={s.id}>「{s.label}」第 {s.seq} 次{t('snapshot')}（{STATUS[s.applied!] ?? s.applied}）<a href={`#/snapshot/${s.id}`}>{t('view')}</a>　</span>)}</div>}
+          <div className="hint">{explain('pitch')}。研讨会已定为「{info.seminar.name}」；选本期的{t('snapshot')}，还没交的可以当场提交。下一期一开头的场次，可以用本期的{t('snapshot')}提前申请。</div>
+          {applied.length > 0 && <div className="hint">已提交：{applied.map((s) => <span key={s.id}>{s.period}「{s.label}」第 {s.seq} 次{t('snapshot')}（{STATUS[s.applied!] ?? s.applied}）<a href={`#/snapshot/${s.id}`}>{t('view')}</a>　</span>)}</div>}
           <label className="field"><span>用哪一份{t('snapshot')}</span>
             <select value={pick} onChange={(e) => setPick(e.target.value)} required>
-              {info.snapshots.filter((s) => !s.applied).map((s) => <option key={s.id} value={s.id}>{s.label} · 第 {s.seq} 次{t('snapshot')}</option>)}
+              {info.snapshots.filter((s) => !s.applied && !s.early).map((s) => <option key={s.id} value={s.id}>{s.period} · {s.label} · 第 {s.seq} 次{t('snapshot')}</option>)}
               {info.units.map((u) => <option key={u.id} value={`unit:${u.id}`}>{u.name} · 本期还没交，当场{actName('submit', 'snapshot')}</option>)}
               <option value="person">本人{t('draft')} · 当场{actName('submit', 'snapshot')}</option>
             </select></label>
