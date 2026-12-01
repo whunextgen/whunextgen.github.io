@@ -4,6 +4,8 @@ import { ActionDialog, Badge, Empty, Loading, can, day, num, scrollToAnchor, tod
 import { OpenMeeting, type Meeting } from './live';
 import { DirectorGrant, LectureSeries, SessionList } from './schedule';
 import { GLOSSARY_LINK, act as actName, explain, t } from './terms';
+import { ApplyDialog, applyRoute } from './apply';
+export interface ApplyOpen { session_id: string; seminar: string; seminar_name: string; starts_at: string; cfp_until: string; applied: boolean; eligible: boolean; url: string }
 
 // 阶段稿与质疑：《The Path of an Independent Researcher》草案第五十三版第五、六节。
 // 研究单元每期交一次阶段稿，提交给主题研讨会；组织者接收、在会上记入质疑、结束讨论；
@@ -15,7 +17,8 @@ export interface Snapshot { id: string; project_id: string; project_code: string
 export interface Pitch { id: string; snapshot_id: string; project_id: string; project_code: string; project_name: string; seq: number; period_start: string; link: string;
   seminar: string; seminar_name: string; status: 'pending' | 'accepted' | 'declined' | 'closed'; note: string | null; decided_by_name: string | null; decided_at: string | null; closed_at: string | null;
   can_run: boolean; new_queries: number; again_queries: number; resolved: number; format?: 'oral' | 'poster' | null; minutes?: number | null;
-  card_round?: boolean; pending_drafts?: number; card_authors?: number }
+  card_round?: boolean; pending_drafts?: number; card_authors?: number;
+  target_period?: string | null; meet_period?: string }   // 提前申请（0276）：按本场那一期算
 export interface Query { id: string; project_id: string; project_code: string; project_name: string; owner_id: string | null; owner_name: string | null; pitch_id: string; seminar: string; seminar_name: string;
   snapshot_seq: number; period_start: string; axis: Axis; axis_label: string; body: string; raised_by_name: string | null; parent_id: string | null; status: 'open' | 'resolved' | 'again';
   resolved_period: string | null; recorded_at: string; again: number; team: { id: string; name: string; from: string }[]; in_team: boolean; can_team: boolean; can_remove: boolean }
@@ -35,9 +38,12 @@ const ids = (v: string) => v.split(',').filter(Boolean);
 const axisOf = (a: Axis) => AXES.find(([k]) => k === a)!;
 
 export function IteratePage({ me }: { me: Me }) {
-  const { data, error, reload } = useViews<{ seminars: Seminar[]; snaps: Snapshot[]; pitches: Pitch[]; queries: Query[]; projects: Project[]; tags: ProjectTag[]; members: ProjectMember[]; people: PeoplePick[]; events: AttendEvent[]; meetings: Meeting[]; cal: { calendar_id: string | null; can_set: boolean; vc_owner_id?: string | null; vc_owner_name?: string | null }[] }>({
-    seminars: ['seminar'], snaps: ['snapshot'], pitches: ['snapshot_pitch'], queries: ['query'], projects: ['project'], tags: ['project_tag'], members: ['project_member'], people: ['people_pick'], events: ['attend_event'], meetings: ['meeting'], cal: ['center_calendar'] });
+  const { data, error, reload } = useViews<{ seminars: Seminar[]; snaps: Snapshot[]; pitches: Pitch[]; queries: Query[]; projects: Project[]; tags: ProjectTag[]; members: ProjectMember[]; people: PeoplePick[]; events: AttendEvent[]; meetings: Meeting[]; cal: { calendar_id: string | null; can_set: boolean; vc_owner_id?: string | null; vc_owner_name?: string | null }[]; applyOpen: ApplyOpen[] }>({
+    seminars: ['seminar'], snaps: ['snapshot'], pitches: ['snapshot_pitch'], queries: ['query'], projects: ['project'], tags: ['project_tag'], members: ['project_member'], people: ['people_pick'], events: ['attend_event'], meetings: ['meeting'], cal: ['center_calendar'], applyOpen: ['apply_open'] });
   const [act, setAct] = useState<Act | null>(null);
+  // 提交报告申请一步办（0275）：#/iterate/apply/<研讨会>/<场次>
+  const [apply, setApply] = useState(() => applyRoute(location.hash));
+  useEffect(() => { const on = () => { const r = applyRoute(location.hash); if (r) setApply(r); }; addEventListener('hashchange', on); return () => removeEventListener('hashchange', on); }, []);
   const [axis, setAxis] = useState('');
   const [unit, setUnit] = useState('');
   const [deep, setDeep] = useState(() => location.hash === '#/iterate/submit');
@@ -115,7 +121,9 @@ export function IteratePage({ me }: { me: Me }) {
       { name: 'present', label: '签到了的人', type: 'multi', options: people, value: '' }],
     run: (v) => rpc('record_attendance', { kind, seminar: v.seminar || null, on: v.on, title: v.title || null, present: ids(v.present), leave: null, absent: [] }) });
 
-  const cur = data.pitches.filter((x) => x.period_start === per);
+  // 本期的报告申请，加上用本期阶段稿提前申请下一期场次的（0276）
+  const meetOf = (x: Pitch) => day(x.meet_period ?? x.period_start);
+  const cur = data.pitches.filter((x) => meetOf(x) >= per);
   const rows = open.filter((q) => (!axis || q.axis === axis) && (!unit || q.project_id === unit)).sort((a, b) => a.project_code.localeCompare(b.project_code) || a.recorded_at.localeCompare(b.recorded_at));
   const againOf = (id: string) => data.queries.filter((q) => q.parent_id === id);
   const unitsWithOpen = [...new Set(open.map((q) => q.project_id))].map((id) => open.find((q) => q.project_id === id)!).sort((a, b) => a.project_code.localeCompare(b.project_code));
@@ -168,6 +176,8 @@ export function IteratePage({ me }: { me: Me }) {
           <div className="tile" key={s.code}><div className="k"><a href={`#/seminar/${s.code}`}>{s.name}</a></div>
             <div className="v" style={{ fontSize: 15 }}>{n.filter((x) => x.status !== 'declined').length} 份</div>
             <div className="f">组织者 {s.organizer_name ?? '尚未指定'}{n.some((x) => x.status === 'pending') && ` · 待接收 ${n.filter((x) => x.status === 'pending').length}`}</div>
+            {(() => { const ao = data.applyOpen.find((x) => x.seminar === s.code); return ao && <div className="acts" style={{ justifyContent: 'flex-start', marginTop: 6 }}>
+              <a className={`btn sm${ao.applied ? ' ghost' : ''}`} href={ao.url}>{t('pitchSubmit')}</a><span className="sub2">{ao.applied ? '本人已提交 · ' : ''}{ao.starts_at} 开会，{ao.cfp_until} 截止</span></div>; })()}
             {(() => { const om = data.meetings.find((x) => x.open && x.kind === 'seminar' && x.seminar === s.code); return om
               ? <div className="acts" style={{ justifyContent: 'flex-start', marginTop: 6 }}><a className="btn sm" href={`#/live/${om.id}`}>进入现场 · 签到 {om.present}</a></div>
               : s.mine && <div className="acts" style={{ justifyContent: 'flex-start', marginTop: 6 }}><OpenMeeting kind="seminar" seminar={s.code} label="开会" /></div>; })()}
@@ -186,7 +196,7 @@ export function IteratePage({ me }: { me: Me }) {
               <tr key={x.id}>
                 <td><a href={`#/seminar/${x.seminar}`}>{x.seminar_name}</a></td><td>{(x as Pitch & { person_name?: string | null; title?: string | null }).person_name ? `${(x as Pitch & { person_name?: string | null }).person_name} · ${(x as Pitch & { title?: string | null }).title ?? '稿件'}` : x.project_name}<span className="sub2">{x.project_code}</span></td>
                 <td><a href={`#/snapshot/${x.snapshot_id}`}>第 {x.seq} 次</a></td>
-                <td className="wrap"><Badge tone={PITCH[x.status][0]}>{PITCH[x.status][1]}</Badge>{x.format && <span className="sub2">{x.format === 'oral' ? '口头报告' : '海报'} · {x.minutes} 分钟</span>}{x.note && <span className="sub2">{x.note}</span>}
+                <td className="wrap"><Badge tone={PITCH[x.status][0]}>{PITCH[x.status][1]}</Badge>{x.target_period && <span className="sub2">提前申请：{day(x.target_period)} 起一期那一场</span>}{x.format && <span className="sub2">{x.format === 'oral' ? '口头报告' : '海报'} · {x.minutes} 分钟</span>}{x.note && <span className="sub2">{x.note}</span>}
                   {x.status === 'closed' && <span className="sub2">已回应 {x.resolved} 条</span>}</td>
                 <td className="r">{x.new_queries}{x.again_queries > 0 && <span className="sub2">再次提出 {x.again_queries}</span>}</td>
                 <td className="r">{x.can_run && <div className="acts">
@@ -262,6 +272,7 @@ export function IteratePage({ me }: { me: Me }) {
         </section>)}
 
       {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} danger={act.danger} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
+      {apply && <ApplyDialog seminar={apply.seminar} session={apply.session} me={me.id} onClose={(done) => { setApply(null); if (location.hash.startsWith('#/iterate/apply/')) history.replaceState(null, '', '#/iterate'); if (done) reload(); }} />}
     </div>
   );
 }

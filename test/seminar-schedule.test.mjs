@@ -4,6 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 const db = new PGlite();
 for (const f of readdirSync('supabase/migrations').sort()) await db.exec(readFileSync('supabase/migrations/' + f, 'utf8'));
+await db.exec("update path_param set value = 'false' where key = 'auto_cancel_empty_seminar'");   // 本文件测的是别的；截止时自动取消另见 apply-deeplink.test.mjs
 const q = async (sql, p = []) => (await db.query(sql, p)).rows;
 let n = 0, NOW = '', TODAY = '';
 const at = (iso) => { NOW = iso; TODAY = new Date(Date.parse(iso) + 8 * 3600e3).toISOString().slice(0, 10); };
@@ -66,9 +67,10 @@ rows = await fresh();
 assert.deepEqual(texts(rows, /^研讨会征稿：/).map((r) => r.target), ['group']); n++;
 const card2 = texts(rows, /^研讨会征稿：/)[0].payload.card;
 assert.equal(card2.title, '医疗主题研讨会 · 征稿'); n++;
-assert.deepEqual(card2.buttons.map((x) => [x.text, x.url]), [['提交阶段稿', '#/iterate']]); n++;
+assert.deepEqual(card2.buttons.map((x) => [x.text, x.url]), [['提交报告申请', `#/iterate/apply/med/${S2}`]]); n++;   // 直达这一场（0275）
 // 卡片不放空行（0254）：没填主题、说明的不放；还没有接收的报告，研讨会卡片不放这一块
-assert.deepEqual(card2.fields.map((x) => x[0]), ['时间（北京时间）', '时长', '报告截止（北京时间）', '报告申请办法']); n++;
+assert.deepEqual(card2.fields.map((x) => x[0]), ['时间（北京时间）', '时长', '报告截止（北京时间）', '报告申请']); n++;
+assert.equal(card2.fields[3][1], '点下方「提交报告申请」，选本期阶段稿（还没交的可以当场提交），截止 12月1日（周二）08:00'); n++;
 assert.equal(card2.list, undefined); n++;
 // 整理规则：空白的分项去掉；联席会议的空议程写一行淡色的「暂无已附议的议题」
 const clean = async (c) => (await q('select session_card_clean($1::text::jsonb) c', [JSON.stringify(c)]))[0].c;
@@ -109,7 +111,7 @@ rows = await fresh();
 assert.deepEqual(texts(rows, /^研讨会征稿：/).map((r) => r.target).sort(), [CHAT, 'group'].sort()); n++;
 const cfp = texts(rows, /^研讨会征稿：/)[0].payload;
 assert.match(cfp.text, /「认知基础」主题研讨会定于 12月3日（周四）20:00（北京时间）召开，时长 90 分钟。报告截止：12月2日（周三）20:00（北京时间）。主题：虚构主题。/); n++;
-assert.match(cfp.text, /「阶段稿与质疑」页提交本期阶段稿，再点「提交报告申请」，勾选「认知基础」/); n++;
+assert.match(cfp.text, /报告申请：点下方「提交报告申请」，选本期阶段稿（还没交的可以当场提交），截止 12月2日（周三）20:00。/); n++;
 assert.equal(cfp.url, '#/seminar/cog'); n++;
 assert.equal(cfp.card.title, '认知基础主题研讨会 · 征稿'); n++;
 assert.deepEqual(cfp.card.fields.slice(0, 3), [['时间（北京时间）', '12月3日（周四）20:00'], ['时长', '90 分钟'], ['报告截止（北京时间）', '12月2日（周三）20:00']]); n++;
@@ -344,7 +346,7 @@ at('2026-12-14T21:31:00+08:00'); await tick();
 rows = await fresh();
 assert.equal(texts(rows, /^研讨会征稿：「(医疗|金融)」/).length, 1); n++;   // 12-17 医疗；12-18 金融、12-24 医疗还早
 assert.match(texts(rows, /^研讨会征稿：「医疗」/)[0].payload.text, /12月17日（周四）21:30.*报告截止：12月17日（周四）19:30.*会议链接：https:\/\/vc\.feishu\.cn\/j\/987654321/); n++;
-assert.deepEqual(texts(rows, /^研讨会征稿：「医疗」/)[0].payload.card.buttons.map((x) => x.text), ['提交阶段稿']); n++;
+assert.deepEqual(texts(rows, /^研讨会征稿：「医疗」/)[0].payload.card.buttons.map((x) => x.text), ['提交报告申请']); n++;
 at('2026-12-15T20:01:00+08:00'); await tick();
 assert.equal(texts(await fresh(), /^研讨会征稿：「金融」/).length, 1); n++;
 // 日历上没有正则排的那一场的时间：在同一天、所对日程没读到的，当作改了时间对上（改了一次的例会）

@@ -43,7 +43,7 @@ assert.equal(rows[0].target, 'group'); n++;
 assert.ok(!JSON.stringify(ed).includes('vc.feishu.cn')); n++;                                                 // Zoom 会不给飞书链接
 assert.match(ed.text, /会议链接：https:\/\/zoom\.us\/j\/89971825322。Zoom 会议号 89971825322，密码 123456。/); n++;
 assert.deepEqual(ed.card.fields.find((f) => f[0] === 'Zoom 会议号 / 密码'), ['Zoom 会议号 / 密码', '89971825322 / 123456']); n++;
-assert.deepEqual(ed.card.buttons.map((b) => b.text), ['提交阶段稿']); n++;                                     // 征稿仍只有一个按钮
+assert.deepEqual(ed.card.buttons.map((b) => b.text), ['提交报告申请']); n++;                                     // 征稿仍只有一个按钮
 assert.equal(ed.at, cfp.payload.at); n++;                                                                     // 卡片上的时间仍是原来发出的时间
 // 再读一轮没有变化：不再排；改了密码：同一条还没改的换成最新的，不另排
 await pull([ev({ zoom_id: '89971825322', zoom_pwd: '123456' })]);

@@ -146,7 +146,7 @@ export function Home({ me, view: asked = 'home', canUse = true }: { me: Me; view
   const uBack = data.uapps.filter((u) => u.mine && u.proposed && !!u.return_note);
   count(uBack.length, 'bad', '已退回', '研究单元申请已退回，待修改后重新提交', '查看', ua(uBack));
   count(resOf('pending').filter((r) => r.my_project && r.requested_by !== me.id).length, 'warn', '待批示', '资源申请属本人负责的研究单元，待批示', '批示', '#/resource');
-  // 平行投稿报备（0275）：受理人有待受理的列一条；提交人有被退回的列一条
+  // 平行投稿报备（0277）：受理人有待受理的列一条；提交人有被退回的列一条
   const parWait = data.pars.filter((r) => r.can_accept).length, parBack = data.pars.filter((r) => r.mine && r.status === 'returned').length;
   if (parWait > 0) todo.push({ tone: 'warn', tag: '平行投稿报备', text: `${parWait} 条平行投稿报备待受理`, go: '受理', href: '#/parallel-report' });
   if (parBack > 0) todo.push({ tone: 'bad', tag: '报备已退回', text: `${parBack} 条平行投稿报备被退回，按退回原因补充后重新提交`, go: '修改', href: '#/parallel-report' });

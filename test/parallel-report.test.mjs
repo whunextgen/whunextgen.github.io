@@ -1,4 +1,4 @@
-// 平行投稿合作报备（0275）：成员提交 → 受理人（有 budget.evaluate 的科研助理、中心负责人）受理登记或退回 → 退回后改完重新提交；
+// 平行投稿合作报备（0277）：成员提交 → 受理人（有 budget.evaluate 的科研助理、中心负责人）受理登记或退回 → 退回后改完重新提交；
 // 受理前本人可改、可撤回，受理后不能改；本人、受理人和中心负责人能看，其他人看不到。只用虚构人名和链接
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync } from 'node:fs';

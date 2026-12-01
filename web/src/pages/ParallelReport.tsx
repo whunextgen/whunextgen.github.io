@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { list, rpc, useViews, type Me } from '../api';
 import { ActionDialog, Badge, Empty, Loading, can } from '../ui';
 
-// 平行投稿报备（0275）：原飞书审批里的「平行投稿合作报备」，改在正则提交和受理。
+// 平行投稿报备（0277）：原飞书审批里的「平行投稿合作报备」，改在正则提交和受理。
 // 章程第四十三条：中心学生、研究助理及研究实习生有平行投稿或其他合作的，须报备；第五十五条：秘书岗受理报备并登记。
 // 任何在用的成员都可以提交；受理前可改、可撤回，被退回的改完即重新提交。科研助理（有 budget.evaluate 权限）和中心负责人受理登记或退回。
 type Status = 'pending' | 'returned' | 'accepted' | 'withdrawn';
