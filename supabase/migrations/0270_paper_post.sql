@@ -4,17 +4,18 @@
 --     有页面：开任务、经 feishu_outbox 往中心全员群发一张卡片（paper_post_page）；
 --     没有页面：记为等论文页（awaiting_page），私信作者先去 Hugging Face 认领论文、提交到 Daily Papers；
 --               登记先存着，30 天内每小时复查这一篇，作者也可以在正则点「重新检查」。不扫描 Daily Papers 列表。
---   卡片：标题「新论文 · 论文题目」，字段作者、一句话摘要、截止时间；
---         按钮「看论文」走正则的深链（#/paper-post/<号>/open），由正则记一次点击再跳到 Hugging Face 论文页。
---   任务：每篇一个，全中心成员可做；期限默认 7 天、币额默认 1 名义币（paper_post_setting，中心负责人可改），
+--   卡片：标题「支持 · 论文题目」，字段作者、一句话摘要、截止时间；
+--         两个按钮：「我已支持」走正则的深链（#/paper-post/<号>/support），点一下即完成、当场记名义币，不用写任何内容；
+--                 「去支持」直接打开 Hugging Face 论文页，成员自己在那边点支持。
+--   任务：每篇一个，全中心成员可做；期限默认 7 天、币额默认 2 名义币（paper_post_setting，中心负责人可改），
 --         登记时和截止前只有中心负责人能改这一篇的币额和期限。每人每篇只计一次，作者本人不计。
---         点开论文即完成（不用另写评议），coin_task_give(..., 'paper_click', ...) 记入名义币（coin_ledger.kind = 'task'），规则同其他任务。
---   截止：worker 到点截止，原卡片原地改成「已截止，共 N 人点开」，不另发一条。
---   不组织点赞、不换点赞奖励、不收集任何人的 Hugging Face token：点开卡片即记币，与 Hugging Face 的点赞数无关，也不去读它。
+--         支持即完成，coin_task_give(..., 'paper_support', ...) 记入名义币（coin_ledger.kind = 'task'），规则同其他任务。
+--   截止：worker 到点截止，原卡片原地改成「已截止，共 N 人支持」，不另发一条。
+--   支持这个动作由成员自己在 Hugging Face 上做，正则不替人点、不收集任何人的 Hugging Face token。
 
 create table paper_post_setting (
   id         boolean primary key default true check (id),
-  amount     numeric(10,2) not null default 1 check (amount > 0 and amount <= 100),
+  amount     numeric(10,2) not null default 2 check (amount > 0 and amount <= 100),
   days       int not null default 7 check (days between 1 and 60),
   updated_by uuid references app_user(id),
   updated_at timestamptz not null default now()
@@ -22,7 +23,7 @@ create table paper_post_setting (
 insert into paper_post_setting default values;
 
 insert into coin_task_rule (code, label, amount, quarter_cap, sort)
-values ('paper_click', '点开新论文（每篇默认 1，中心负责人登记时可改）', 1, null, 71)
+values ('paper_support', '新论文支持（每篇默认 2，中心负责人登记时可改）', 2, null, 71)
 on conflict (code) do nothing;
 
 create table paper_post (
@@ -49,8 +50,8 @@ create table paper_post (
 create unique index paper_post_hf_live on paper_post (hf_id) where status <> 'withdrawn';
 create index on paper_post (status, deadline);
 
--- 点开记录：每人每篇一次。amount 是实发名义币（到季度上限或不在册的记 0）
-create table paper_click (
+-- 支持记录：每人每篇一次，只记谁在哪一篇上点了「我已支持」，不存任何正文。amount 是实发名义币（到季度上限或不在册的记 0）
+create table paper_support (
   id            uuid primary key default gen_random_uuid(),
   paper_post_id uuid not null references paper_post(id),
   user_id       uuid not null references app_user(id),
@@ -58,10 +59,10 @@ create table paper_click (
   created_at    timestamptz not null default now(),
   unique (paper_post_id, user_id)
 );
-select seal('paper_post_setting', 'paper_post', 'paper_click');
+select seal('paper_post_setting', 'paper_post', 'paper_support');
 -- paper_post_setting 的 id 是布尔，不挂 trg_audit，改设置时在函数里记审计（同 0268）
 create trigger audit after insert or update or delete on paper_post for each row execute function trg_audit();
-create trigger audit after insert or update or delete on paper_click for each row execute function trg_audit();
+create trigger audit after insert or update or delete on paper_support for each row execute function trg_audit();
 
 -- ---------- 小工具 ----------
 -- 认 Hugging Face 论文页、arXiv 摘要页 / PDF / HTML 链接、arXiv 编号（可带版本号），返回不带版本号的编号；认不出返回空
@@ -103,34 +104,37 @@ begin
   values (oid, jsonb_build_object('text', left(p_text, 3000), 'by', '正则', 'at', to_char(app_now() at time zone 'Asia/Shanghai', 'MM-DD HH24:MI')), p_user);
 end $$;
 
--- 卡片：进行中一个按钮「看论文」（深链，点开即记币）；截止后同样的按钮不再发币，加一行「已截止，共 N 人点开」
+-- 卡片：进行中两个按钮——「我已支持」是站内深链（排第一，作主按钮，点一下即完成记币），
+-- 「去支持」直接开 Hugging Face 论文页（排第二，作次要按钮）；截止后同一张卡片只留「去支持」，加一行「已截止，共 N 人支持」
 create function paper_post_card(p paper_post) returns jsonb language plpgsql stable security definer set search_path = public as $$
-declare t text := '新论文 · ' || coalesce(p.title, 'arXiv ' || p.hf_id);
+declare t text := '支持 · ' || coalesce(p.title, 'arXiv ' || p.hf_id);
         au text := coalesce(p.authors, (select name from app_user where id = p.user_id), '');
+        go jsonb := jsonb_build_object('text', '去支持', 'url', paper_post_url(p.hf_id));
 begin
   if length(t) > 40 then t := left(t, 39) || '…'; end if;
   if p.status = 'closed' then
     return jsonb_build_object('title', t, 'tone', 'fyi', 'tag', '已截止',
       'fields', jsonb_build_array(jsonb_build_array('作者', au), jsonb_build_array('一句话摘要', coalesce(p.summary, '')),
-        jsonb_build_array('截止时间', bj_at(p.deadline)), jsonb_build_array('结果', format('已截止，共 %s 人点开', coalesce(p.closed_count, 0)))),
-      'buttons', jsonb_build_array(jsonb_build_object('text', '看论文', 'url', '#/paper-post/' || p.seq || '/open')));
+        jsonb_build_array('截止时间', bj_at(p.deadline)), jsonb_build_array('结果', format('已截止，共 %s 人支持', coalesce(p.closed_count, 0)))),
+      'buttons', jsonb_build_array(go));
   end if;
-  return jsonb_build_object('title', t, 'tone', 'todo', 'tag', '新论文',
+  return jsonb_build_object('title', t, 'tone', 'todo', 'tag', '支持',
     'fields', jsonb_build_array(jsonb_build_array('作者', au), jsonb_build_array('一句话摘要', coalesce(p.summary, '')),
       jsonb_build_array('截止时间', bj_at(p.deadline))),
-    'buttons', jsonb_build_array(jsonb_build_object('text', '看论文', 'url', '#/paper-post/' || p.seq || '/open', 'primary', true)));
+    'buttons', jsonb_build_array(jsonb_build_object('text', '我已支持', 'url', '#/paper-post/' || p.seq || '/support'), go));
 end $$;
 
 -- 文字版（卡片发不出时用）
 create function paper_post_text(p paper_post) returns text language sql stable security definer set search_path = public as $$
   select case when p.status = 'closed' then
-    concat_ws(E'\n', format('新论文：%s', coalesce(p.title, 'arXiv ' || p.hf_id)), format('已截止，共 %s 人点开', coalesce(p.closed_count, 0)), paper_post_url(p.hf_id))
-  else concat_ws(E'\n', format('新论文：%s', coalesce(p.title, 'arXiv ' || p.hf_id)),
+    concat_ws(E'\n', format('支持 · %s', coalesce(p.title, 'arXiv ' || p.hf_id)), format('已截止，共 %s 人支持', coalesce(p.closed_count, 0)),
+      '去支持：' || paper_post_url(p.hf_id))
+  else concat_ws(E'\n', format('支持 · %s', coalesce(p.title, 'arXiv ' || p.hf_id)),
     '作者：' || coalesce(p.authors, (select name from app_user where id = p.user_id)),
     '一句话摘要：' || p.summary,
     '截止时间：' || bj_at(p.deadline),
-    '看论文：' || paper_post_url(p.hf_id),
-    format('点开看论文即记 %s 名义币，每人每篇一次，作者本人不计', trim_scale(p.amount)))
+    '去支持：' || paper_post_url(p.hf_id),
+    format('点「我已支持」记 %s 名义币，不用写内容；每人每篇一次，作者本人不计', trim_scale(p.amount)))
   end
 $$;
 
@@ -201,28 +205,24 @@ begin
   update paper_post set status = 'withdrawn', updated_at = now() where id = p.id;
 end $$;
 
--- 点开论文：记一次名义币，返回 {url, amount, first}。已截止、作者本人、已经点过的都不发币，只给论文页地址
-create function click_paper_post(p_seq int) returns jsonb language plpgsql security definer set search_path = public as $$
+-- 点「我已支持」：点一下即完成，当场记名义币，返回 {url, amount}；不用写任何内容。
+-- 已截止、作者本人、已经支持过的都直接报错，不重复记
+create function support_paper_post(p_seq int) returns jsonb language plpgsql security definer set search_path = public as $$
 declare p paper_post; amt numeric; u text;
 begin
   if app_uid() is null then raise exception '请先登录' using errcode = '42501'; end if;
   select * into p from paper_post where seq = p_seq for update;
   if not found or p.status = 'withdrawn' then raise exception '没有这篇论文，可能已撤回'; end if;
-  if p.status in ('checking', 'awaiting_page') then raise exception '这篇论文的卡片还没发出来，等论文页出来再点'; end if;
+  if p.status in ('checking', 'awaiting_page') then raise exception '这篇论文的卡片还没发出来，等论文页出来再支持'; end if;
+  if p.status <> 'open' or p.deadline <= app_now() then raise exception '第 % 号已截止，不能再支持', p.seq; end if;
+  if p.user_id = app_uid() then raise exception '第 % 号是你登记的论文，作者本人不计币', p.seq; end if;
+  if exists (select 1 from paper_support x where x.paper_post_id = p.id and x.user_id = app_uid()) then
+    raise exception '第 % 号你已经支持过了，每人每篇一次', p.seq;
+  end if;
   u := paper_post_url(p.hf_id);
-  -- 已截止：只打开论文页
-  if p.status <> 'open' or p.deadline <= app_now() then
-    return jsonb_build_object('url', u, 'amount', 0, 'first', false);
-  end if;
-  -- 作者本人不计
-  if p.user_id = app_uid() then return jsonb_build_object('url', u, 'amount', 0, 'first', false); end if;
-  -- 每人每篇只计一次；点过的再点只是打开论文页
-  if exists (select 1 from paper_click x where x.paper_post_id = p.id and x.user_id = app_uid()) then
-    return jsonb_build_object('url', u, 'amount', 0, 'first', false);
-  end if;
-  amt := coin_task_give(app_uid(), 'paper_click', p.id::text, p.amount, format('点开新论文第 %s 号：%s', p.seq, left(coalesce(p.title, p.hf_id), 80)));
-  insert into paper_click (paper_post_id, user_id, amount) values (p.id, app_uid(), coalesce(amt, 0));
-  return jsonb_build_object('url', u, 'amount', coalesce(amt, 0), 'first', true);
+  amt := coin_task_give(app_uid(), 'paper_support', p.id::text, p.amount, format('支持新论文第 %s 号：%s', p.seq, left(coalesce(p.title, p.hf_id), 80)));
+  insert into paper_support (paper_post_id, user_id, amount) values (p.id, app_uid(), coalesce(amt, 0));
+  return jsonb_build_object('url', u, 'amount', coalesce(amt, 0));
 end $$;
 
 -- ---------- 中心负责人 ----------
@@ -299,7 +299,7 @@ begin
     summary = coalesce(p.brief, paper_post_brief(p_summary)), updated_at = now()
   where id = p.id returning * into p;
   insert into feishu_outbox (target, payload)
-  values ('group', jsonb_strip_nulls(jsonb_build_object('text', paper_post_text(p), 'url', '#/paper-post/' || p.seq || '/open', 'btn', '打开新论文',
+  values ('group', jsonb_strip_nulls(jsonb_build_object('text', paper_post_text(p), 'url', '#/paper-post/' || p.seq || '/support', 'btn', '去支持',
     'card', session_card_clean(paper_post_card(p)), 'ref', jsonb_build_object('paper_post', p.id),
     'by', '正则', 'at', to_char(app_now() at time zone 'Asia/Shanghai', 'MM-DD HH24:MI'))))
   returning id into oid;
@@ -307,14 +307,14 @@ begin
   return 'open';
 end $$;
 
--- 截止：原卡片改成截止状态。返回点开人数
+-- 截止：原卡片改成截止状态。返回支持人数
 create function paper_post_close(p_id uuid) returns int language plpgsql security definer set search_path = public as $$
 declare p paper_post; n int;
 begin
   if app_uid() is not null then raise exception '当前角色不能执行此操作' using errcode = '42501'; end if;
   select * into p from paper_post where id = p_id for update;
   if not found or p.status <> 'open' or p.deadline > app_now() then return null; end if;
-  select count(*) into n from paper_click where paper_post_id = p.id;
+  select count(*) into n from paper_support where paper_post_id = p.id;
   update paper_post set status = 'closed', closed_at = now(), closed_count = n, updated_at = now()
   where id = p.id returning * into p;
   perform paper_post_edit_card(p);
@@ -326,19 +326,19 @@ create view api.paper_post as
   select p.id, p.seq, p.hf_id, paper_post_url(p.hf_id) as url, p.title, p.summary, p.brief, p.authors, p.status,
          paper_post_status_label(p.status) as status_label, p.amount, p.days, p.deadline, p.opened_at, p.closed_at, p.closed_count,
          p.created_at, u.name as user_name, (p.user_id = app_uid()) as mine,
-         (select count(*) from paper_click x where x.paper_post_id = p.id)::int as click_count,
-         exists (select 1 from paper_click x where x.paper_post_id = p.id and x.user_id = app_uid()) as i_clicked,
+         (select count(*) from paper_support x where x.paper_post_id = p.id)::int as support_count,
+         exists (select 1 from paper_support x where x.paper_post_id = p.id and x.user_id = app_uid()) as i_supported,
          (p.status = 'open' and p.deadline > app_now() and p.user_id <> app_uid()
-           and not exists (select 1 from paper_click x where x.paper_post_id = p.id and x.user_id = app_uid())) as can_click,
+           and not exists (select 1 from paper_support x where x.paper_post_id = p.id and x.user_id = app_uid())) as can_support,
          (app_role() = 'director') as can_edit,
          o.status as feishu_state, o.last_error as feishu_error
   from paper_post p join app_user u on u.id = p.user_id left join feishu_outbox o on o.id = p.outbox_id
   where app_uid() is not null and (p.status <> 'withdrawn' or p.user_id = app_uid() or app_role() = 'director');
 
--- 点开记录：本人看自己的，作者看自己论文的，中心负责人看全部
-create view api.paper_click as
+-- 支持记录：本人看自己的，作者看自己论文的，中心负责人看全部
+create view api.paper_support as
   select d.id, d.paper_post_id, p.seq, p.title, p.hf_id, d.user_id, u.name as user_name, d.amount, d.created_at
-  from paper_click d join paper_post p on p.id = d.paper_post_id join app_user u on u.id = d.user_id
+  from paper_support d join paper_post p on p.id = d.paper_post_id join app_user u on u.id = d.user_id
   where app_uid() is not null and (d.user_id = app_uid() or p.user_id = app_uid() or app_role() = 'director');
 
 create view api.paper_post_setting as
@@ -346,10 +346,10 @@ create view api.paper_post_setting as
   from paper_post_setting s left join app_user b on b.id = s.updated_by
   where app_uid() is not null;
 
-grant select on api.paper_post, api.paper_click, api.paper_post_setting to app_api;
+grant select on api.paper_post, api.paper_support, api.paper_post_setting to app_api;
 
 select expose('register_paper_post(text, text, numeric, int)', 'recheck_paper_post(int)', 'withdraw_paper_post(int)',
-              'click_paper_post(int)', 'set_paper_post_setting(numeric, int)', 'set_paper_post_terms(int, numeric, int)',
+              'support_paper_post(int)', 'set_paper_post_setting(numeric, int)', 'set_paper_post_terms(int, numeric, int)',
               'paper_post_todo()', 'paper_post_page(uuid, boolean, text, text, text)', 'paper_post_close(uuid)');
 revoke all on function paper_post_dm(uuid, text), paper_post_card(paper_post), paper_post_text(paper_post), paper_post_edit_card(paper_post),
                        paper_post_brief(text), paper_post_parse(text) from public;
