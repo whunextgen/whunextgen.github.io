@@ -175,12 +175,14 @@ export function IteratePage({ me }: { me: Me }) {
         任务就是还没有回应的质疑：几个人组队去回应，把回应写进稿件，随下一次阶段稿展示；下一期的会上没有人再提的，即为已回应，发 16 名义币，由队员平分。本期 {per} 至 {day(new Date(Date.parse(`${per}T00:00:00Z`) + 13 * 864e5).toISOString())}。</p>
 
       {/* #209：每次征集阶段稿、质疑时先给清单，免得以为交一份新版 paper 就完成了 */}
-      <section className="wb-sec">
+      <section className="wb-sec" id="todo-list">
         <h3>本期要做的事 <span className="h3sub">第 {per} 起一期 · {todoLeft > 0 ? `还有 ${todoLeft} 项没办完` : '都已办完'} · 只交一份新版 paper 不算完成，要交阶段稿、写清本期改了什么、逐条回应上一轮挂着的质疑</span></h3>
-        <ul className="path-hist">{todos.map((x) => <li key={x.key}>
-          <b>{x.done ? '✓' : '○'}</b> {x.text}
-          {x.sub && <span className="sub2">{x.sub}</span>}
-          {x.go && <> <button className="ghost sm" onClick={x.go}>{x.label}</button></>}
+        <ul className="todo-list">{todos.map((x) => <li key={x.key} className={x.done ? 'done' : undefined}>
+          <b>{x.done ? '✓' : '○'}</b>
+          <div>{x.text}
+            {x.sub && <div className="sub2">{x.sub}</div>}
+            {x.go && <div><button className="ghost sm" onClick={x.go}>{x.label}</button></div>}
+          </div>
         </li>)}</ul>
       </section>
 
