@@ -4,6 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 const db = new PGlite();
 for (const f of readdirSync('supabase/migrations').sort()) await db.exec(readFileSync('supabase/migrations/' + f, 'utf8'));
+await db.exec("update path_param set value = 'false' where key = 'auto_cancel_empty_seminar'");   // 本文件测的是别的；截止时自动取消另见 apply-deeplink.test.mjs
 const q = async (sql, p = []) => (await db.query(sql, p)).rows;
 let n = 0, NOW = '2026-12-01T10:00:00+08:00';
 const as = async (uid, fn) => { await q("select set_config('app.uid',$1,false), set_config('app.today',$2,false), set_config('app.now',$3,false)", [uid || '', new Date(Date.parse(NOW) + 8 * 3600e3).toISOString().slice(0, 10), NOW]); await db.exec('set role app_api'); try { return await fn(); } finally { await db.exec('reset role'); } };
