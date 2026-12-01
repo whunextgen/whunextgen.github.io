@@ -115,7 +115,7 @@ export function UnitToken({ me, unit }: { me: Me; unit: Project }) {
           {data.ucoin.length > 0 && <ul className="path-hist">{[...data.ucoin].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 8).map((c) => <li key={c.id}>{day(c.created_at)} {c.kind === 'invest' ? `${c.user_name ?? ''} 投入 ${coin(c.amount)}` : c.kind === 'budget' ? `课题预算兑入 ${coin(c.amount)}` : c.kind === 'expire' ? `到期作废 ${coin(-num(c.amount))}` : `${c.user_name ?? ''} ${c.note ?? '换卡时'}，用去 ${coin(-num(c.amount))}`}{c.kind === 'invest' && c.note ? `：${c.note}` : ''}</li>)}</ul>}
           <div className="actions" style={{ justifyContent: 'flex-start' }}>
             {mine > 0 && <button className="sm ghost" onClick={() => setAct({ title: `投给研究单元：${unit.name}`, label: '投入', hint: `本人余额 ${coin(mine)}（名义币和实际币），先扣快过期的名义币；投入后都成为研究单元的名义币，当季作废。`, fields: [{ name: 'amount', label: '投入数',  type: 'number' }, { name: 'note', label: '说明（选填）', required: false }], run: (v) => rpc('invest_coins', { project: unit.id, amount: v.amount, note: v.note || null }) })}>投入代币</button>}
-            {ub?.can_buy && price && num(ub.balance) >= price && <button className="sm" onClick={() => setAct({ title: `换 GPU 卡时：${unit.name}`, label: '换', hint: `按标价每卡时 ${coin(price)} 币，从研究单元的名义币账上扣；账上 ${coin(ub.balance)}，最多可换 ${Math.floor(num(ub.balance) / price)} 卡时。`, fields: [{ name: 'hours', label: '卡时', type: 'number' }], run: (v) => rpc('buy_compute', { project: unit.id, hours: v.hours }) })}>换 GPU 卡时</button>}
+            {ub?.can_buy && price && num(ub.balance) >= price && <button className="sm" onClick={() => setAct({ title: `换 GPU 卡时：${unit.name}`, label: '换', hint: `按标价每卡时 ${coin(price)} 币，从研究单元的名义币账上扣；账上 ${coin(ub.balance)}，最多可换 ${Math.floor(num(ub.balance) / price)} 卡时。兑换后到本页「GPU 卡时」查看集群执行回执。确认额度已同步后，已核对的成员可复制本单元的 QOS 参数来提交作业。`, fields: [{ name: 'hours', label: '卡时', type: 'number' }], run: (v) => rpc('buy_compute', { project: unit.id, hours: v.hours }) })}>换 GPU 卡时</button>}
             {ub?.can_buy && num(ub.balance) > 0 && <button className="sm" disabled={!aq || !aq.resource_id || room <= 0} title={!aq ? '本季度的兑换比例尚未公布' : !aq.resource_id ? '财务岗尚未指定研究单元的 key 开在哪个接口资源上' : room <= 0 ? '本季度全中心可换的 API 额度已换满' : undefined} onClick={() => aq && setAct({ title: `换 API 额度：${unit.name}`, label: '换',
               hint: `本季度 1 币兑 ${num(aq.api_rate)} 元 API 额度${aq.fx_rate != null ? `，按 1 ${aq.unit} = ${num(aq.fx_rate)} 元折成 ${Math.round(perCoin * 10000) / 10000} ${aq.unit}` : ''}，从研究单元的账上扣，计入本研究单元的 key（${aq.resource_name}）。全中心本季度还可换 ${money(room)} ${aq.unit}，换满即止；账上 ${coin(ub.balance)}，这次最多用 ${coin(maxCoins)} 名义币。只能单向兑换。`,
               fields: [{ name: 'coins', label: '换出的名义币', type: 'number' }], run: (v) => rpc('buy_api_quota', { project: unit.id, coins: v.coins }) })}>换 API 额度</button>}
@@ -303,9 +303,9 @@ export interface ClusterNode { name: string; partitions: string[] | string; gpu_
 export interface ClusterQuota { project_id: string; project_code: string; project_name: string; granted_hours: string; used_hours: string; left_hours: string; expired_hours: string; next_expiry: string | null;
   members: { user_id: string; name: string; owner: boolean; cluster_user: string | null }[]; last_ack: { hours: string; ok: boolean; note: string | null; at: string } | null;
   qos: string; gpu_cap: number; cluster_users: string[] | string; topic_id: string | null }
-export interface ClusterAccount { user_id: string; user_name: string; username: string; status: 'pending' | 'ok' | 'bad'; note: string | null; set_at: string; checked_at: string | null; source: 'self' | 'auto' | 'request' }
+export interface ClusterAccount { user_id: string; user_name: string; username: string; status: 'pending' | 'ok' | 'bad'; note: string | null; set_at: string; checked_at: string | null; source: 'self' | 'auto' | 'request' | 'admin' }
 export interface ClusterRequest { id: string; user_id: string; username: string; status: 'open' | 'done' | 'failed' | 'cancelled'; note: string | null; created_at: string; done_at: string | null }
-const SRC: Record<ClusterAccount['source'], string> = { self: '本人登记', auto: '按集群登记的邮箱自动对应', request: '申请开通' };
+const SRC: Record<ClusterAccount['source'], string> = { self: '本人登记', auto: '按集群登记的邮箱自动对应', request: '申请开通', admin: '管理员批量绑定' };
 // 北京时间，到分钟
 const at = (v: string | null | undefined) => (v ? new Date(v).toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai', hour12: false }).slice(0, 16) : '—');
 const ACC: Record<ClusterAccount['status'], [string, string]> = { pending: ['待集群核对', 'warn'], ok: ['已核对', 'ok'], bad: ['未通过', 'bad'] };
@@ -353,10 +353,20 @@ export function UnitCluster({ me, unit }: { me: Me; unit: Project }) {
   const { data, error, reload } = useViews<{ tp: TokenParam[]; cq: ClusterQuota[]; mine: ClusterAccount[]; reqs: ClusterRequest[]; use: { period_start: string; hours: string; reported_at: string }[] }>({
     tp: ['token_param'], cq: ['cluster_quota', { project_id: unit.id }], mine: ['cluster_account', { user_id: me.id }], reqs: ['cluster_request', { user_id: me.id }], use: ['cluster_usage', { project_id: unit.id }] }, unit.id);
   const [act, setAct] = useState<Act | null>(null);
+  const [copyFeedback, setCopyFeedback] = useState<{ arg: string; text: string } | null>(null);
   if (!data) return <Loading error={error} />;
   const cq = data.cq[0];
   if (!cq) return null;
   const mine = data.mine[0], inList = cq.members.some((m) => m.user_id === me.id), ack = cq.last_ack;
+  const qosArg = `--qos=${cq.qos}`;
+  const copyQos = async () => {
+    try {
+      await navigator.clipboard.writeText(qosArg);
+      setCopyFeedback({ arg: qosArg, text: '已复制' });
+    } catch {
+      setCopyFeedback({ arg: qosArg, text: '复制失败，请选中参数手动复制。' });
+    }
+  };
   const uses = [...data.use].sort((a, b) => b.period_start.localeCompare(a.period_start)).slice(0, 6);
   const regAct: Act = { title: mine ? '修改本人的集群用户名' : '登记本人的集群用户名', label: '保存',
     hint: '已有集群账号的，填本人在 GPU 集群上的登录用户名（小写）。全中心通用，不必每个研究单元各登一次。集群上有这个用户、并有 Slurm 账户关联，且集群上登记的邮箱就是本人的即生效，其余的待集群管理员核对；集群一侧每天上报用户清单，邮箱一致的会自动对上，不必手填。留空保存即撤销。',
@@ -371,7 +381,7 @@ export function UnitCluster({ me, unit }: { me: Me; unit: Project }) {
   return (
     <section className="card" id="sec-gpu">
       <h3>GPU 卡时 <span className="h3sub">集群上的 QOS <span className="code">{cq.qos}</span> · 同时最多 {cq.gpu_cap} 张卡</span></h3>
-      <p className="hint">研究单元换得的 GPU 卡时，买后 {hoursValid(data.tp)}内有效，集群按研究单元的 QOS 设定额度：名单内登记了集群用户名、并经集群一侧核对的人可以用，名单内各人合计同时最多占用 {cq.gpu_cap} 张卡，超出的作业排队。提交作业时加 <span className="code">--qos={cq.qos}</span>，用量计入本研究单元；作业申请的卡数 × 时长超过剩余卡时的不会启动，时长按实际估。用量由集群一侧按期（两周一期）报回，先买的先扣。</p>
+      <p className="hint">每笔兑换买后 {hoursValid(data.tp)}内有效，先买的卡时先扣。研究单元的额度由名单内、集群账号已核对的成员共享。</p>
       <div className="tiles">
         <Tile k="累计换得" v={coin(cq.granted_hours)} f="卡时" />
         <Tile k="已用" v={coin(cq.used_hours)} f="集群报回" />
@@ -380,6 +390,16 @@ export function UnitCluster({ me, unit }: { me: Me; unit: Project }) {
       </div>
       <p>{ack ? <>集群执行回执：{ack.ok ? <Badge tone="ok">已执行</Badge> : <Badge tone="bad">未执行</Badge>} 总额度 {coin(ack.hours)} 卡时（累计换得减已过期） · {at(ack.at)}{ack.note ? ` · ${ack.note}` : ''}</>
         : <span className="sub2">集群一侧尚未回执，额度还没有在集群上执行。</span>}</p>
+      <h4>在集群上使用</h4>
+      <p className="hint">确认集群回执的总额度已更新后，用本页显示的已核对用户名登录集群。提交作业时加上本单元的 QOS 参数，也可以把它写在脚本开头的 <code>#SBATCH</code> 行。</p>
+      <div className="actions" style={{ justifyContent: 'flex-start', alignItems: 'center', flexWrap: 'wrap' }}>
+        <code className="code">{qosArg}</code>
+        <button type="button" className="sm ghost" onClick={copyQos}>复制 QOS 参数</button>
+        <span className="hint" role="status">{copyFeedback?.arg === qosArg ? copyFeedback.text : ''}</span>
+      </div>
+      <p className="hint">示例申请 1 张 GPU，时限 1 小时。把 <code>job.sh</code> 换成自己的作业脚本，并沿用已获授权的 Slurm 账户和分区。</p>
+      <pre className="scroll"><code className="code">{`sbatch ${qosArg} \\\n  --gres=gpu:1 --time=01:00:00 \\\n  job.sh`}</code></pre>
+      <p className="hint">作业用量记到所选 QOS 对应的研究单元。按实际需求填写卡数和时长，申请的卡数 × 时长超过剩余卡时的作业不会启动。</p>
       {uses.length > 0 && <ul className="path-hist">{uses.map((u) => <li key={u.period_start}>{day(u.period_start)} 起一期用了 {coin(u.hours)} 卡时<span className="sub2">报回于 {at(u.reported_at)}</span></li>)}</ul>}
       <div className="scroll"><table>
         <thead><tr><th>名单内</th><th>集群用户名</th></tr></thead>
