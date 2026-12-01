@@ -3054,7 +3054,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   const PS1 = await val(`select save_personal_snapshot($1, '综述', 'https://example.org/s1') v`, [TB2]);
   await q(`select pitch_snapshot($1, array['cog'])`, [PS1]);
   await as(U.mem2, D);
-  await raises('别人不能替本人提交主线草稿', /本人主线草稿的本人/, `select pitch_snapshot($1, array['med'])`, [PS1]);
+  await raises('别人不能替本人提交主线草稿', /本人稿件的本人/, `select pitch_snapshot($1, array['med'])`, [PS1]);
   await as(U.lead, D);
   const PP1 = (await one(`select id from api.snapshot_pitch where snapshot_id = $1`, [PS1])).id;
   await q(`select decide_pitch($1, true)`, [PP1]);
@@ -4142,7 +4142,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
     await as(RD);
     const n = (await one(`select ask_snapshot_access($1) n`, [SN.id])).n;
     await db.exec(`reset role`);
-    ok(n >= 1 && (await q(`select 1 from feishu_outbox where user_id = $1 and payload->>'text' like '快照草稿打不开：读者己%' and payload->>'url' = $2`, [SN.user_id, '#/snapshot/' + SN.id])).length === 1, '读者一键提醒作者开放草稿，通知直达快照页', String(n));
+    ok(n >= 1 && (await q(`select 1 from feishu_outbox where user_id = $1 and payload->>'text' like '阶段稿打不开：读者己%' and payload->>'url' = $2`, [SN.user_id, '#/snapshot/' + SN.id])).length === 1, '读者一键提醒作者开放草稿，通知直达快照页', String(n));
   } else ok(false, '测试数据里找不到有作者的快照');
   await db.exec(`set role app_api`);
   await as(U.dir);

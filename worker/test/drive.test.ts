@@ -5,9 +5,9 @@ let bad = 0, n = 0; const ok = (c: unknown, name: string, extra = '') => { n++; 
 const eq = (a: unknown, b: unknown, name: string) => ok(JSON.stringify(a) === JSON.stringify(b), name, JSON.stringify(a));
 
 // 文件名与文件夹
-eq(driveFileName({ label: '虚构研究单元', title: null, seq: 2 }, '草稿', 'pdf'), '虚构研究单元-第2次快照-草稿.pdf', '研究单元的快照：没有题目');
-eq(driveFileName({ label: '虚构报告人', title: '开题稿：长程推理/评测?', seq: 1 }, '报告材料', 'pptx'), '虚构报告人-开题稿：长程推理 评测-第1次快照-报告材料.pptx', '本人主线草稿：去掉不能用的字符（全角的留着）');
-eq(driveFileName({ label: '', title: null, seq: null }, '草稿', 'pdf'), '未命名-草稿.pdf', '缺名字的');
+eq(driveFileName({ label: '虚构研究单元', title: null, seq: 2 }, '稿件', 'pdf'), '虚构研究单元-第2次阶段稿-稿件.pdf', '研究单元的快照：没有题目');
+eq(driveFileName({ label: '虚构报告人', title: '开题稿：长程推理/评测?', seq: 1 }, '附件', 'pptx'), '虚构报告人-开题稿：长程推理 评测-第1次阶段稿-附件.pptx', '本人主线草稿：去掉不能用的字符（全角的留着）');
+eq(driveFileName({ label: '', title: null, seq: null }, '稿件', 'pdf'), '未命名-稿件.pdf', '缺名字的');
 ok(safeName('甲'.repeat(80)).length === 60, '名字截到 60 字');
 eq([periodKey('2026-11-23T00:00:00Z'), periodFolderName('2026-11-23')], ['drive_folder:2026-11-23', '2026-11-23 起一期'], '每期一个文件夹');
 
