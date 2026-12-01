@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { rpc, useViews, type Me, type PeoplePick, type Project, type ProjectMember, type ProjectTag } from './api';
-import { ActionDialog, Badge, Empty, Loading, can, day, num, today, type Field } from './ui';
+import { ActionDialog, Badge, Empty, Loading, can, day, num, scrollToAnchor, today, type Field } from './ui';
 import { OpenMeeting, type Meeting } from './live';
 import { DirectorGrant, LectureSeries, SessionList } from './schedule';
 import { GLOSSARY_LINK, act as actName, explain, t } from './terms';
@@ -43,6 +43,8 @@ export function IteratePage({ me }: { me: Me }) {
   const [deep, setDeep] = useState(() => location.hash === '#/iterate/submit');
   const deepRun = useRef<() => void>(undefined);
   useEffect(() => { if (data && deep) { setDeep(false); deepRun.current?.(); } }, [data, deep]);
+  // 已经在本页时再点「提交阶段稿」（hash 换成 #/iterate/submit）也要办
+  useEffect(() => { const on = () => { if (location.hash === '#/iterate/submit') setDeep(true); }; addEventListener('hashchange', on); return () => removeEventListener('hashchange', on); }, []);
   if (!data) return <Loading error={error} />;
   const per = periodOf(today());
   const waiting = new Set(data.tags.filter((t) => t.proposed).map((t) => t.id));
@@ -84,7 +86,7 @@ export function IteratePage({ me }: { me: Me }) {
     const todo = myUnits.filter((u) => !data.snaps.some((x) => x.project_id === u.id && x.period_start === per));
     if (todo.length === 1) setAct(snapAct(todo[0]));
     else if (myUnits.length === 0) setAct(personalAct());
-    else document.getElementById('snap-units')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    else scrollToAnchor('snap-units');
     history.replaceState(null, '', '#/iterate');
   };
   const queryAct = (x: Pitch, parent?: Query): Act => ({ title: parent ? `再次提出：${parent.body.slice(0, 20)}` : `记入质疑：${x.project_name}`, label: '记入',

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { GLOSSARY } from './terms';
+import { scrollToAnchor } from './ui';
 
 // 使用指南：常用事项的简要步骤。带截图的完整手册在飞书 CLAIN 知识库「七、正则使用手册」，正文源文件在 docs/manual/。
 // 改动成员可见的流程时，同一个 PR 里更新这里的条目和 docs/manual 对应手册，见 docs/user-guide-maintenance.md。
@@ -128,8 +129,13 @@ export function GuidePage() {
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const topics = GUIDE_TOPICS.filter((t) => words.every((w) => [t.title, t.who, ...t.steps, t.note].join(' ').toLowerCase().includes(w)));
   const terms = GLOSSARY.filter(([w, d]) => words.every((x) => `${w} ${d}`.toLowerCase().includes(x)));
-  // 从别的页「术语表」链接进来（#/guide/glossary）：滚到术语表
-  useEffect(() => { if (location.hash === '#/guide/glossary') document.getElementById('guide-glossary')?.scrollIntoView({ block: 'start' }); }, []);
+  // #/guide/<锚点>：glossary 滚到术语表，指南条目的编号（如 seminar-deck）展开并滚到那一条；首次打开和站内跳转都管用
+  useEffect(() => {
+    const go = () => { const a = location.hash.match(/^#\/guide\/([\w-]+)/)?.[1]; if (a) scrollToAnchor(`guide-${a}`); };
+    go();
+    addEventListener('hashchange', go);   // 已经在指南页时换锚点（路由切换会先回到顶部，这里随后再滚）
+    return () => removeEventListener('hashchange', go);
+  }, []);
   return <div className="wb user-guide">
     <div className="top"><h2>使用指南</h2></div>
     <p className="lede">先找到你要办的事，按步骤进入对应页面。入口和按钮会随本人权限、项目归属及办理状态变化。</p>

@@ -826,3 +826,8 @@ button.signin-hot{font-size:16px;font-weight:700;padding:10px 20px;border-radius
 .guide-glossary dt{font-weight:700}.guide-glossary dd{margin:0;color:var(--mut,#555)}
 @media(max-width:640px){.guide-glossary dl{grid-template-columns:1fr}.guide-glossary dd{margin-bottom:6px}}
 .dk-signbar.ok{background:#e9f6ee;border-color:#a8d5b8}.dk-signbar.ok b{color:#1f7a4d}
+
+/* 站内锚点：滚过去时让开顶栏，并短暂高亮 */
+#guide-glossary,.guide-topic,#snap-units{scroll-margin-top:68px}
+@keyframes anchor-hit{0%{box-shadow:0 0 0 3px var(--brand,#c2351b);background-color:rgba(194,53,27,.08)}100%{box-shadow:0 0 0 3px transparent;background-color:transparent}}
+.anchor-hit{animation:anchor-hit 2.2s ease-out;border-radius:8px}
