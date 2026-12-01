@@ -3,16 +3,16 @@
 - 适用范围：全体成员
 - 负责岗位：中心助理
 - 中台入口：https://clain-finance.pages.dev （左侧导航「使用指南」）
-- 最后整理日期：2026-11-26
+- 最后整理日期：2026-12-01
 - 截图来自演示环境，人名、课题和金额均为虚构。
 
 正则按角色分册说明，每本带截图分步说明。先读《成员通用手册》，再读本人岗位的那一本；同时担任多个岗位的，各读对应的一本。正则里的「使用指南」页列出常用事项的简要步骤，并链接到这里。
 
 ## 各册
 
-- [成员通用手册](https://ucnbt9604qtb.feishu.cn/wiki/AlSAwmqUYildutkpa93cX2Zknrc)：全体成员。我的事项、签到、成长主线、快照与质疑、双选、联席会议、加入与考核、双周表、支出申请、备用金、资源申领、反馈。
+- [成员通用手册](https://ucnbt9604qtb.feishu.cn/wiki/AlSAwmqUYildutkpa93cX2Zknrc)：全体成员。我的事项、签到、成长主线、阶段稿与质疑、双选、联席会议、加入与考核、双周表、支出申请、备用金、资源申领、反馈。
 - [新成员入门](https://ucnbt9604qtb.feishu.cn/wiki/CsWTwjlQYiojBSkIWS0cvWrfnRb)：刚加入的 Intern。第一次登录、开题稿、进入研究单元、第一周要做的事。
-- [研究单元负责人手册](https://ucnbt9604qtb.feishu.cn/wiki/Njc0w7MGdivRGrkgr7kcYFcTnuh)：申请成立研究单元、成员名单、双周表、快照与研讨会、质疑队伍、确认支出、试做期、池子与实际币。
+- [研究单元负责人手册](https://ucnbt9604qtb.feishu.cn/wiki/Njc0w7MGdivRGrkgr7kcYFcTnuh)：申请成立研究单元、成员名单、双周表、阶段稿与研讨会、质疑队伍、确认支出、试做期、池子与实际币。
 - [课题负责人手册](https://ucnbt9604qtb.feishu.cn/wiki/KzY8wg8fpiChWekaK9KcPgmKnAc)：立项与延续申请、预算编制、预算期预算与复盘、调剂与调整、同意研究单元、研讨会组织者、联席会议、进展小组。
 - [财务岗手册](https://ucnbt9604qtb.feishu.cn/wiki/KCjBwkMImigpXNkjsYfcNnRUnQd)：项目与经费卡、采购、支出核对与入账、备用金核销、人员经费、结清、年度预算一整轮、按课题审核下达。
 - [资源岗手册](https://ucnbt9604qtb.feishu.cn/wiki/OyTPwdwu5iUp2TkuvB7cJ51BnEh)：资源调配、资产盘点、申领的批示批准与分发、密钥与回收、年末盘点。

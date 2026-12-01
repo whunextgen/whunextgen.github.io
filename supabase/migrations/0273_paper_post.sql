@@ -1,4 +1,4 @@
--- 0270 新论文通知（曲保杰 2026-12-01）
+-- 0273 新论文通知（曲保杰 2026-12-01）
 --   成员在正则登记自己论文的 Hugging Face 论文页（huggingface.co/papers/<arXiv 编号>）；只给 arXiv 链接的自动换成论文页。
 --   登记只记下来（checking），由 worker 定时去 Hugging Face 查这一篇的论文页（库函数不能联网）：
 --     有页面：开任务、经 feishu_outbox 往中心全员群发一张卡片（paper_post_page）；
