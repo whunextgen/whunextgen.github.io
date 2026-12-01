@@ -6,8 +6,9 @@ import type { Query, Seminar } from './iterate';
 import type { DailyRow, PersonAttr } from './growth';
 import { hoursValid, type UnitPool, type UnitShare, centerQ } from './token';
 import { SignIn } from './live';
+import { GLOSSARY_LINK, act as actName, explain, t } from './terms';
 
-// 个人主页「我的事项」：按设计稿 ir-character-card。身份、本回合、当日、属性、任务列表、主线、份额、实际币、嘉许、各期记录；
+// 个人主页「我的待办」：按设计稿 ir-character-card。身份、本回合、当日、属性、任务列表、主线、份额、实际币、嘉许、各期记录；
 // 待办、本期登记、支出申请、备用金和资源申领由首页传进来，放在同一版式里。
 interface TodayMine { day: string; period_start: string; day_no: number; rev_done: boolean; rev_yesterday: number; rev_streak: number;
   pick_query: string | null; pick_query_body: string | null; pick_query_axis: string | null; pick_query_project: string | null; pick_query_project_name: string | null; push_done: boolean;
@@ -73,13 +74,13 @@ export function MyCard({ me, todoCount, todo, register, requests, petty, initiat
   const rankAt = RANKS.findIndex(([k]) => k === p?.rank);
 
   // 当日的三项
-  const revAct = (): Act => ({ title: '登记当日修订', label: '登记', hint: '当日第一次修订写作草稿后登记，记入贞。修订的是哪个研究单元的稿子；推进了队里的某条质疑的，一并选上。',
+  const revAct = (): Act => ({ title: '登记当日修订', label: '登记', hint: '当日第一次修订稿件后登记，记入贞。修订的是哪个研究单元的稿子；推进了队里的某条质疑的，一并选上。',
     fields: [{ name: 'project', label: '研究单元', options: [...myUnits.map((u): [string, string] => [u.id, u.name]), ...myQ.filter((q) => !myUnits.some((u) => u.id === q.project_id)).map((q): [string, string] => [q.project_id, q.project_name])].filter((x, i, a) => a.findIndex((y) => y[0] === x[0]) === i), value: td?.pick_query_project ?? myUnits[0]?.id ?? '' },
       { name: 'query', label: '推进的质疑（选填）', options: myQ.map((q): [string, string] => [q.id, `${q.project_name} · ${q.axis_label}：${q.body.slice(0, 30)}`]), required: false, value: td?.pick_query ?? '' },
       { name: 'note', label: '改了什么（选填）', required: false }],
     run: (v) => rpc('log_revision', { project: v.project, query: v.query || null, note: v.note || null }) });
-  const reviewAct = (): Act => ({ title: `审阅：${td?.pick_snapshot_project_name} 第 ${td?.pick_snapshot_seq} 次快照`, label: '提交意见',
-    hint: <>打开 <a href={td?.pick_snapshot_link ?? '#'} target="_blank" rel="noreferrer">快照</a>，读其中一节并提交意见。负责人采纳的意见记入「利」，可在下一次研讨会上作为质疑提出。</>,
+  const reviewAct = (): Act => ({ title: `审阅：${td?.pick_snapshot_project_name} 第 ${td?.pick_snapshot_seq} 次阶段稿`, label: '提交意见',
+    hint: <>打开 <a href={td?.pick_snapshot_link ?? '#'} target="_blank" rel="noreferrer">阶段稿</a>，读其中一节并提交意见。负责人采纳的意见记入「利」，可在下一次研讨会上作为质疑提出。</>,
     fields: [{ name: 'body', label: '意见', type: 'area' }], run: (v) => rpc('submit_review', { snapshot: td?.pick_snapshot, body: v.body }) });
   const praiseAct = (): Act => ({ title: '嘉许', label: '嘉许', hint: `每期至多给出两次，本期尚可给出 ${2 - gaveNow} 次。记入对方的元、亨、利、贞中的一项。`,
     fields: [{ name: 'to', label: '嘉许谁', options: people }, { name: 'virtue', label: '记入', options: VIRTUE.map(([k, g, w]): [string, string] => [k, `${g} · ${w}`]) }, { name: 'note', label: '为什么（选填）', required: false }],
@@ -89,9 +90,9 @@ export function MyCard({ me, todoCount, todo, register, requests, petty, initiat
       { name: 'amount', label: '投入数', type: 'number' }, { name: 'note', label: '说明（选填）', required: false }],
     run: (v) => rpc('invest_coins', { project: v.project, amount: v.amount, note: v.note || null }) });
 
-  // 日历：本回合十四天。回合的开始、半程、快照，加上这一天排了的会（讲座、各研讨会、联席会议，来自排期），一天可以有几项
+  // 日历：本回合十四天。回合的开始、半程、阶段稿，加上这一天排了的会（讲座、各研讨会、联席会议，来自排期），一天可以有几项
   const cal = Array.from({ length: 14 }, (_, i) => { const d = addDays(per, i); const w = new Date(`${d}T00:00:00Z`).getUTCDay();
-    const own = i === 0 ? '开始' : i === 7 ? '半程' : i === 13 ? '快照' : '';
+    const own = i === 0 ? '开始' : i === 7 ? '半程' : i === 13 ? '阶段稿' : '';
     const meets = [...new Set((data.marks ?? []).filter((x) => day(x.held_on) === d).sort((a, b) => (a.starts_at ?? '').localeCompare(b.starts_at ?? '')).map((x) => x.label))];
     const mark = [own, ...meets].filter(Boolean).join(' · ');
     return { d, w, mark, past: d < today(), me: d === today() }; });
@@ -106,8 +107,8 @@ export function MyCard({ me, todoCount, todo, register, requests, petty, initiat
     ...(dm ? [
       { k: 'turn' as const, kd: '本期', title: '主题研讨会', sub: dm.seminar_ok ? '本期已签到' : '本期还没有签到', right: dm.seminar_ok ? '已完成' : '贞', done: !!dm.seminar_ok },
       { k: 'turn' as const, kd: '本期', title: '周日讲座', sub: dm.lecture_ok ? '本期已签到' : '本期还没有签到', right: dm.lecture_ok ? '已完成' : '贞', done: !!dm.lecture_ok },
-      { k: 'turn' as const, kd: '本期', title: '快照里有本人的改动', sub: '所在研究单元本期快照勾选了本人', right: dm.change_ok ? '已完成' : '贞', done: dm.change_ok, href: '#/iterate' },
-      ...(dm.biweekly_ok != null ? [{ k: 'turn' as const, kd: '本期', title: '负责的研究单元登记双周表并展示快照', sub: '每个负责的研究单元都要', right: dm.biweekly_ok ? '已完成' : '贞', done: dm.biweekly_ok, href: '#/biweekly' }] : []),
+      { k: 'turn' as const, kd: '本期', title: '阶段稿里有本人的改动', sub: '所在研究单元本期阶段稿勾选了本人', right: dm.change_ok ? '已完成' : '贞', done: dm.change_ok, href: '#/iterate' },
+      ...(dm.biweekly_ok != null ? [{ k: 'turn' as const, kd: '本期', title: '负责的研究单元登记双周表并展示阶段稿', sub: '每个负责的研究单元都要', right: dm.biweekly_ok ? '已完成' : '贞', done: dm.biweekly_ok, href: '#/biweekly' }] : []),
     ] : []),
     ...data.ch.sort((a, b) => a.seq - b.seq).map((c) => ({ k: 'term' as const, kd: '学期', title: c.title, sub: `已完成 ${c.progress} / ${c.need}${c.detail ? ` · ${c.detail}` : ''}`, right: c.reward, done: c.progress >= c.need })),
   ];
@@ -120,7 +121,7 @@ export function MyCard({ me, todoCount, todo, register, requests, petty, initiat
       <div className="ir-bento">
         <section className="ir-t ir-hero">
           <div>
-            <div className="ir-eyebrow">我的事项 · {me.name}{p ? ` · ${p.rank_label}` : ''}</div>
+            <div className="ir-eyebrow">我的待办 · {me.name}{p ? ` · ${p.rank_label}` : ''}</div>
             <h1>{me.avatar_url && <img className="ir-avatar" src={me.avatar_url} alt="" referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.style.display = 'none'; }} />}{me.name}</h1>
             {attr?.title && <span className="ir-title">称号　{attr.title}</span>}
             <div className="ir-facts">
@@ -137,6 +138,9 @@ export function MyCard({ me, todoCount, todo, register, requests, petty, initiat
           <dl><div><dt>待办</dt><dd>{todoCount} 项</dd></div><div><dt>主线</dt><dd>{p?.rank === 'director' ? '—' : `${doneN} / ${tasks.length}`}</dd></div></dl>
         </section>
         <section className="ir-t ir-full" style={{ paddingTop: 14, paddingBottom: 14 }}><div className="ir-mono" style={{ margin: 0 }}><span>签到、自建会议 · 周日讲座、主题研讨会、联席会议、训练课程都在这里</span></div><SignIn onDone={reload} /></section>
+        {/* 提交阶段稿：不必先找「阶段稿与质疑」页（#204） */}
+        <section className="ir-t ir-full" style={{ paddingTop: 14, paddingBottom: 14 }}><div className="ir-mono" style={{ margin: 0 }}><span>{explain('snapshot')}</span><a href={GLOSSARY_LINK}>术语表</a></div>
+          <div className="ir-acts" style={{ alignItems: 'center' }}><a className="btn sm" href="#/iterate/submit">{actName('submit', 'snapshot')}</a><a className="btn sm ghost" href="#/iterate">{t('snapshot')}与{t('query')} →</a></div></section>
         <nav className="ir-nav">{[['ir-today', '当日'], ['ir-attr', '属性'], ['ir-todo', '待办'], ['ir-reg', '本期登记'], ['ir-tasks', '任务列表'], ['ir-req', '本人的支出申请'], ['ir-petty', '本人的备用金和资源申领'], ['ir-share', '份额']]
           .map(([id, n]) => <a key={id} href={`#/`} onClick={(e) => { e.preventDefault(); const el = document.getElementById(id); if (!el) return; el.scrollIntoView({ behavior: 'smooth' }); if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1'); el.focus({ preventScroll: true }); }}>{n}</a>)}</nav>
 
@@ -144,16 +148,16 @@ export function MyCard({ me, todoCount, todo, register, requests, petty, initiat
           <div className="ir-mono"><span>当日 · {md(today())} {WEEK[new Date(`${today()}T00:00:00Z`).getUTCDay()]} · 本回合第 {td?.day_no ?? '—'} 日</span><span>每日 0 时更新 · <button className="ghost sm" title="每天上午九点，正则在飞书上私信一张当日卡片：当日三项、今天的会、48 小时内截止的、待我办理" onClick={() => rpc('set_daily_card', { on: !(data.dpref?.[0]?.on ?? true) }).then(reload)}>{(data.dpref?.[0]?.on ?? true) ? '每日卡片：收（点此不收）' : '每日卡片：不收（点此收）'}</button></span></div>
           <div className="ir-cal">{cal.map((c) => <div key={c.d} className={c.me ? 'me' : c.past ? 'd' : ''}><small>{WEEK[c.w]}</small><b>{c.d.slice(8)}</b>{c.mark && <em>{c.mark}</em>}</div>)}</div>
           <div className="ir-td3">
-            <div className={td?.rev_done ? '' : 'now'}><span className="ir-mono">日常 01 · 修订 · 每日固定</span><h4>当日首次修订草稿</h4>
+            <div className={td?.rev_done ? '' : 'now'}><span className="ir-mono">日常 01 · 修订 · 每日固定</span><h4>当日首次修订稿件</h4>
               <p>当日首次修订记入「贞」。{td && td.rev_yesterday > 0 ? '昨日已修订。' : '昨日没有修订。'}</p>
               {td?.rev_done ? <b>已完成{td.rev_streak > 0 ? ` · 连续修订 ${td.rev_streak + 1} 日` : ''}</b> : <button className="sm" onClick={() => setAct(revAct())}>登记修订</button>}</div>
             <div className={td?.pick_query && !td.push_done ? 'now' : ''}><span className="ir-mono">日常 02 · 推进 · 当日抽取</span>
               <h4>{td?.pick_query_body ?? '队里没有未回应的质疑'}</h4>
-              <p>{td?.pick_query ? `自本人所在队伍的质疑中抽取：${td.pick_query_project_name} · ${AX[td.pick_query_axis ?? ''] ?? ''}。当日有所推进并修订草稿。` : <>到「<a href="#/iterate">快照与质疑</a>」申请入队。</>}</p>
+              <p>{td?.pick_query ? `自本人所在队伍的质疑中抽取：${td.pick_query_project_name} · ${AX[td.pick_query_axis ?? ''] ?? ''}。当日有所推进并修订稿件。` : <>到「<a href="#/iterate">阶段稿与质疑</a>」申请入队。</>}</p>
               <b>{td?.push_done ? '已完成' : '次日更换'}</b></div>
             <div className={td?.pick_snapshot && !td.review_done ? 'now' : ''}><span className="ir-mono">日常 03 · 审阅 · 当日抽取</span>
-              <h4>{td?.pick_snapshot ? `审阅「${td.pick_snapshot_project_name}」第 ${td.pick_snapshot_seq} 次快照并提交意见` : '近两期没有其他研究单元的快照'}</h4>
-              <p>自其他研究单元最近的快照中抽取。意见被负责人采纳的，记入「利」。</p>
+              <h4>{td?.pick_snapshot ? `审阅「${td.pick_snapshot_project_name}」第 ${td.pick_snapshot_seq} 次阶段稿并提交意见` : '近两期没有其他研究单元的阶段稿'}</h4>
+              <p>自其他研究单元最近的阶段稿中抽取。意见被负责人采纳的，记入「利」。</p>
               {td?.review_done ? <b>已完成</b> : td?.pick_snapshot ? <button className="sm ghost" onClick={() => setAct(reviewAct())}>提交意见</button> : <b>次日更换</b>}</div>
           </div>
         </section>
@@ -234,7 +238,7 @@ export function MyCard({ me, todoCount, todo, register, requests, petty, initiat
         <section className="ir-t ir-past">
           <div className="ir-mono"><span>各期记录</span><span>实心为已签到或已完成</span></div>
           <div className="ir-scroll"><table className="ir-rec"><thead><tr><th />{[...data.rec].sort((a, b) => a.period_start.localeCompare(b.period_start)).map((r) => <th key={r.period_start}>{md(r.period_start)}</th>)}</tr></thead>
-            <tbody>{([['周日讲座', 'lecture'], ['主题研讨会', 'seminar'], ['双周表已登记', 'biweekly'], ['快照收录', 'snapshot']] as [string, keyof PeriodRec][]).map(([n, k]) => (
+            <tbody>{([['周日讲座', 'lecture'], ['主题研讨会', 'seminar'], ['双周表已登记', 'biweekly'], ['阶段稿收录', 'snapshot']] as [string, keyof PeriodRec][]).map(([n, k]) => (
               <tr key={k}><td>{n}</td>{[...data.rec].sort((a, b) => a.period_start.localeCompare(b.period_start)).map((r) => { const v = r[k] as number | null; return <td key={r.period_start}><i className={v === 2 ? 'c2' : v === 1 ? 'c1' : v == null ? 'na' : ''} title={v == null ? '不适用或未登记' : v === 2 ? '完成' : v === 1 ? '以前的记录' : '未完成'} /></td>; })}</tr>))}</tbody></table></div>
         </section>
         <section className="ir-t ir-third">

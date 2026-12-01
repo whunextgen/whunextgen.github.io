@@ -57,7 +57,7 @@ export function SessionList({ kind, seminar, canSchedule, title = '排期' }: { 
             <td className="wrap">{bjAt(s.starts_at, s.held_on)}<span className="sub2">{s.minutes} 分钟{SOURCE[s.source] ? ` · ${SOURCE[s.source]}` : ''}{s.meet_url && <> · <a href={s.meet_url} target="_blank" rel="noreferrer">会议链接</a></>}</span></td>
             <td className="wrap">{kind === 'seminar' ? <>{s.cfp_until ? bjAt(s.cfp_until) : '—'}<span className="sub2">{s.cfp_sent ? '征稿已发' : '征稿待发'}</span></> : `${s.minutes} 分钟`}</td>
             <td className="wrap">{s.theme ?? <span className="sub2">—</span>}{s.note && <span className="sub2">{s.note}</span>}
-              {kind !== 'lecture' && <span className="sub2">议程：{(s.agenda ?? []).length ? (s.agenda ?? []).map((a) => `${a.label}${a.fmt ? `（${a.fmt}）` : ''}`).join('、') : kind === 'seminar' ? '还没有接收的快照' : '还没有已附议待表决的议题'}</span>}
+              {kind !== 'lecture' && <span className="sub2">议程：{(s.agenda ?? []).length ? (s.agenda ?? []).map((a) => `${a.label}${a.fmt ? `（${a.fmt}）` : ''}`).join('、') : kind === 'seminar' ? '还没有接收的阶段稿' : '还没有已附议待表决的议题'}</span>}
               {s.can_run && s.calendar_note && <span className="sub2" style={{ color: 'var(--bad)' }}>中心日历：{s.calendar_note}</span>}</td>
             <td>{s.status === 'open' && s.event_id ? <a className="btn sm" href={`#/live/${s.event_id}`}>进入现场</a> : <Badge tone={STATUS[s.status][0]}>{STATUS[s.status][1]}</Badge>}</td>
             {up.some((x) => x.can_run) && <td className="r">{s.can_run && s.status === 'scheduled' && <div className="acts">

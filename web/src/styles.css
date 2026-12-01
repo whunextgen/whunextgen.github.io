@@ -817,3 +817,12 @@ details.fold[open] > summary { color: var(--mute, #6a6e75); }
 .dk-help{list-style:none;padding:0;margin:0;color:var(--d-mut);font-size:12.5px;line-height:1.7}.dk-help b{color:var(--d-ink)}
 .dk-bad{color:var(--bad);font-size:13px}
 @media(max-width:760px){.dk{height:calc(100vh - 72px)}.dk-fab{bottom:64px}.dk-side{position:static;max-width:none;margin:8px}.dk-thumb{width:80vw;height:40vh}}
+
+/* 还没签到：会议幻灯每页顶上一条（#203）；我的事项里有会正在开时的签到按钮 */
+.dk-signbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 14px;background:#fff4e5;border-bottom:1px solid #f0c48a;font-size:14px;position:sticky;top:0;z-index:5}
+.dk-signbar b{color:#8a4b00}.dk-signbar input{width:7em;font-size:16px;padding:4px 8px;letter-spacing:.2em}
+button.signin-hot{font-size:16px;font-weight:700;padding:10px 20px;border-radius:10px;background:var(--brand,#c2351b);border-color:var(--brand,#c2351b)}
+.guide-glossary dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;margin:8px 0 16px}.guide-glossary dl>div{display:contents}
+.guide-glossary dt{font-weight:700}.guide-glossary dd{margin:0;color:var(--mut,#555)}
+@media(max-width:640px){.guide-glossary dl{grid-template-columns:1fr}.guide-glossary dd{margin-bottom:6px}}
+.dk-signbar.ok{background:#e9f6ee;border-color:#a8d5b8}.dk-signbar.ok b{color:#1f7a4d}

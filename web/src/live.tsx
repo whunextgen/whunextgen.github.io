@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { rpc, useViews, type Me } from './api';
 import { ActionDialog, Empty, Loading, day, type Field } from './ui';
 import { CouncilLive } from './council';
@@ -30,6 +30,7 @@ export function LivePage({ id }: { id: string; me: Me }) {
   const people = [...data.people].sort((a, b) => a.name.localeCompare(b.name, 'zh'));
   return (
     <div className="ir live">
+      <LiveSignBar m={m} reload={reload} show={!m.can_run} />
       <div className="ir-bento">
         <section className="ir-t ir-hero">
           <div>
@@ -41,7 +42,7 @@ export function LivePage({ id }: { id: string; me: Me }) {
           <div className="ir-mono"><span>{m.open ? '签到码' : '已散会'}</span><span>{m.open && m.code_until ? `${new Date(m.code_until).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Shanghai' })} 前有效` : m.ended_at ? new Date(m.ended_at).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }) : ''}</span></div>
           <div className="ir-big">{m.open ? (m.code ?? '····') : '—'}</div>
           <dl><div><dt>已签到</dt><dd>{m.present} 人</dd></div></dl>
-          <p style={{ margin: '10px 0 0', fontSize: 12, opacity: .85 }}>在正则「我的事项」点「签到」输入签到码，线上线下同等计入。</p>
+          <p style={{ margin: '10px 0 0', fontSize: 12, opacity: .85 }}>在正则「我的待办」点「签到」输入签到码，线上线下同等计入。</p>
         </section>
 
         {m.kind === 'council' && <CouncilLive meetingId={m.id} open={m.open} canRun={m.can_run} />}
@@ -74,7 +75,55 @@ export function LivePage({ id }: { id: string; me: Me }) {
   );
 }
 
-// 签到、自建会议：放在「我的事项」。出勤只记签到（0253）
+// 在会场自动签到（0271）：页面可见时每 30 秒报一次，隐藏、离开时报一次；累计满规定分钟数由服务端签到。时长只按服务端时间算
+type Presence = { open: boolean; seconds: number; need: number; signed: boolean; just?: boolean; at: number };
+function beat(id: string, visible: boolean, keepalive = false) {
+  return fetch(`/api/rpc/live_heartbeat`, { method: 'POST', credentials: 'same-origin', keepalive, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ event: id, visible }) })
+    .then((r) => r.json()).then((b) => b?.result as Omit<Presence, 'at'> | undefined).catch(() => undefined);
+}
+export function usePresence(id: string, active: boolean, onSigned: () => void) {
+  const [p, setP] = useState<Presence | null>(null);
+  const signed = useRef(onSigned); signed.current = onSigned;
+  useEffect(() => {
+    if (!active) return;
+    let off = false;
+    const send = async (visible: boolean) => { const r = await beat(id, visible); if (off || !r) return; setP({ ...r, seconds: Number(r.seconds), at: Date.now() }); if (r.just) signed.current(); };
+    const tick = () => { if (document.visibilityState === 'visible') send(true); };
+    const vis = () => send(document.visibilityState === 'visible');
+    tick();
+    const t = setInterval(tick, 30000);
+    document.addEventListener('visibilitychange', vis);
+    const leave = () => { beat(id, false, true); };
+    window.addEventListener('pagehide', leave);
+    return () => { off = true; clearInterval(t); document.removeEventListener('visibilitychange', vis); window.removeEventListener('pagehide', leave); beat(id, false, true); };
+  }, [id, active]);
+  return p;
+}
+// 每一页顶上的签到条：还没签到时显示倒计时和签到码输入；签到后显示「已签到」一会儿再收起（#203）
+export function LiveSignBar({ m, reload, show }: { m: Meeting; reload: () => void; show: boolean }) {
+  const mine = m.my_status === 'present';
+  const [justSigned, setJust] = useState(false);
+  const p = usePresence(m.id, m.open && !mine, () => { setJust(true); reload(); setTimeout(() => setJust(false), 4000); });
+  const [code, setCode] = useState(''), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false);
+  const [, setNow] = useState(0);
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 15000); return () => clearInterval(t); }, []);
+  if (!show || !m.open) return null;
+  if (mine || justSigned) return justSigned ? <div className="dk-signbar ok" role="status"><b>已签到</b></div> : null;
+  const left = p?.open ? Math.max(0, p.need - p.seconds - (document.visibilityState === 'visible' ? Math.min(30, (Date.now() - p.at) / 1000) : 0)) : null;
+  const go = async () => {
+    if (!/^\d{4}$/.test(code.trim())) { setMsg('请输入四位签到码'); return; }
+    setBusy(true); setMsg('');
+    try { await rpc('check_in', { code: code.trim() }); setJust(true); reload(); setTimeout(() => setJust(false), 4000); } catch (e) { setMsg((e as Error).message); }
+    setBusy(false);
+  };
+  return <div className="dk-signbar" role="region" aria-label="签到">
+    <b>{left != null ? `已在会场，再 ${Math.max(1, Math.ceil(left / 60))} 分钟自动签到；也可以输入签到码（在共享屏幕第一页）` : '还没签到：签到码在共享屏幕第一页'}</b>
+    <input value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 4))} onKeyDown={(e) => e.key === 'Enter' && go()} inputMode="numeric" maxLength={4} placeholder="四位签到码" aria-label="四位签到码" />
+    <button className="sm" disabled={busy} onClick={go}>签到</button>{msg && <span>{msg}</span>}
+  </div>;
+}
+
+// 签到、自建会议：放在「我的待办」。出勤只记签到（0253）
 export function SignIn({ onDone }: { onDone?: () => void }) {
   const { data, reload } = useViews<{ ms: Meeting[] }>({ ms: ['meeting'] });
   const [act, setAct] = useState<Act | null>(null);
@@ -82,8 +131,12 @@ export function SignIn({ onDone }: { onDone?: () => void }) {
   const open = data.ms.filter((m) => m.open);
   return (
     <div className="ir-acts" style={{ alignItems: 'center' }}>
-      <button className="sm" onClick={() => setAct({ title: '签到', label: '签到', hint: open.length ? `正在开的会：${open.map(meetingName).join('、')}。签到码在会上共享的屏幕上。` : '现在没有正在开的会。', fields: [{ name: 'code', label: '四位签到码' }],
-        run: (v) => rpc('check_in', { code: v.code }) })}>签到</button>
+      {/* 有会正在开、本人还没签到的：签到按钮放大、写上会名（#203） */}
+      {(() => { const todo = open.filter((m) => m.my_status !== 'present' && !m.can_run);
+        const dialog = () => setAct({ title: todo.length ? `签到：${todo.map(meetingName).join('、')}` : '签到', label: '签到',
+          hint: open.length ? `签到码在会上共享屏幕的第一页（开会的人共享的正则会议现场页）。正在开的会：${open.map(meetingName).join('、')}。` : '现在没有正在开的会。', fields: [{ name: 'code', label: '四位签到码' }],
+          run: (v) => rpc('check_in', { code: v.code }) });
+        return todo.length ? <button className="signin-hot" onClick={dialog}>签到 · {todo.map(meetingName).join('、')}</button> : <button className="sm" onClick={dialog}>签到</button>; })()}
       <button className="sm ghost" onClick={() => setAct({ title: '自建会议', label: '开会', hint: '自己组织的会也可以在正则上开：有签到码，可以挂飞书或 Zoom 会议自动签到，散会后挂纪要。自建会议只作记录，不计入日常任务。',
         fields: [{ name: 'title', label: '题目' }], run: async (v) => { const id = await rpc('open_meeting', { kind: 'other', seminar: null, title: v.title }); location.hash = `#/live/${id}`; } })}>自建会议</button>
       {open.map((m) => <a key={m.id} className="sm" href={`#/live/${m.id}`}>正在开：{meetingName(m)} →</a>)}
@@ -92,7 +145,7 @@ export function SignIn({ onDone }: { onDone?: () => void }) {
   );
 }
 
-// 开会：放在「快照与质疑」页的研讨会和出勤一节
+// 开会：放在「阶段稿与质疑」页的研讨会和出勤一节
 export function OpenMeeting({ kind, seminar, label }: { kind: 'lecture' | 'seminar' | 'council'; seminar?: string; label: string }) {
   const [err, setErr] = useState('');
   return <><button className="sm" onClick={async () => { setErr(''); try { const id = await rpc('open_meeting', { kind, seminar: seminar ?? null, title: null }); location.hash = `#/live/${id}`; } catch (e) { setErr((e as Error).message); } }}>{label}</button>{err && <span className="sub2" style={{ color: 'var(--bad)' }}> {err}</span>}</>;

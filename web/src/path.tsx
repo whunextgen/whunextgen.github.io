@@ -73,7 +73,7 @@ function Track({ p, tasks, onAct, council, onAsk }: { p: PathPerson; tasks: Path
   );
 }
 
-// 首页「我的事项」里的一节：本人的身份和主线进度
+// 首页「我的待办」里的一节：本人的身份和主线进度
 export function PathMine() {
   const { data } = useViews<{ people: PathPerson[] }>({ people: ['path_person'] });
   const p = data?.people.find((x) => x.mine);

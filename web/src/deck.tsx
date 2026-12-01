@@ -2,10 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { getResult, rpc, uploadFile, view, type PeoplePick } from './api';
 import { ActionDialog, day, type Field } from './ui';
 import { AXES, type Pitch, type Query, type Seminar } from './iterate';
-import { meetingName, type Meeting, type Transcript } from './live';
+import { LiveSignBar, meetingName, type Meeting, type Transcript } from './live';
 
 // 研讨会现场：一套全屏的会议幻灯（#193、#194）。开会的人翻页、投屏；与会者在自己的设备上默认跟着翻，也可以自己往回翻。
-// 讲的时候随时写质疑卡；讲完翻到「质疑」页按理、据、体、用分组整理，挑几条请汇报人回应；翻过「结算」页即结束这份的讨论，剩下的卡默认记入。
+// 讲的时候随时写质疑；讲完翻到「质疑」页按理、据、体、用分组整理，挑几条请汇报人回应；翻过「办结」页即结束这份的讨论，剩下的卡默认记入。
 export interface Draft { id: string; pitch_id: string; axis: string | null; axis_label: string | null; body: string; parent_id: string | null; author_id: string | null; author_name: string | null;
   status: 'pending' | 'accepted' | 'dropped' | 'merged'; mine: boolean; can_accept: boolean; source: 'card' | 'transcript'; speaker: string | null; quote: string | null; created_at: string;
   page: number | null; suggested_axis: string | null; merged_into: string | null; merged_names: string[] | null; responded: 'live' | 'later' | null; picked_at: string | null }
@@ -23,8 +23,8 @@ interface Act { title: string; hint?: ReactNode; label: string; fields: Field[];
 
 const AXIS_HELP: Record<string, string> = { li: '这个问题值不值得做', ju: '为什么别人没解决', ti: '方法和证据站不站得住', yong: '结果对别人有什么用' };
 const axisName = (a: string | null | undefined) => AXES.find(([k]) => k === a)?.[1] ?? '';
-const who = (p: P) => p.person_name ? `${p.person_name} · ${p.title ?? '主线草稿'}` : p.project_name;
-const fmt = (p: P) => p.format === 'poster' ? '海报' : p.format === 'oral' ? '口头报告' : '投稿待定';
+const who = (p: P) => p.person_name ? `${p.person_name} · ${p.title ?? '稿件'}` : p.project_name;
+const fmt = (p: P) => p.format === 'poster' ? '海报' : p.format === 'oral' ? '口头报告' : '报告申请待定';
 const mmss = (ms: number) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const SYNC_BAD = /返回|失败|取不到|未配置|权限|不对/;
 const STATUS: Record<Draft['status'], string> = { pending: '待记入', accepted: '已记入', dropped: '未记入', merged: '已与别人的合并' };
@@ -46,7 +46,7 @@ function loadSource(p: P, ver: string): Promise<Source> {
     const lib = await pdfjs();
     // 整份取（接口层按文件缓存；也接得住分段，但整份取请求最少）
     const doc = await lib.getDocument({ url, disableRange: true, disableStream: true }).promise as Doc;
-    return { kind: 'pdf', doc, name: mat?.name ?? `第 ${p.seq} 次快照`, from: mat ? 'material' : 'snapshot' };
+    return { kind: 'pdf', doc, name: mat?.name ?? `第 ${p.seq} 次阶段稿`, from: mat ? 'material' : 'snapshot' };
   })().catch((e) => { sources.delete(k); return { kind: 'none', why: (e as Error).message } as Source; }));
   return sources.get(k)!;
 }
@@ -159,7 +159,7 @@ export function SeminarDeck({ id, data, reload }: { id: string; data: DeckData; 
 
   const settle = async (p: P) => {
     if (!organizer || p.status !== 'accepted') return true;
-    if (!window.confirm(`结束「${who(p)}」的讨论并结算？还没处理的质疑卡按归类记入；没有归类的留着，七天内归类后仍可记入。`)) return false;
+    if (!window.confirm(`办结这份报告：「${who(p)}」？还没处理的质疑按归类记入；没有归类的留着，七天内归类后仍可记入。`)) return false;
     try { await rpc('close_pitch', { pitch: p.id }); reload(); return true; } catch (e) { setMsg((e as Error).message); return false; }
   };
   const step = async (d: 1 | -1, src: Source | null) => {
@@ -198,29 +198,29 @@ export function SeminarDeck({ id, data, reload }: { id: string; data: DeckData; 
     if (kind === 'agenda') return <section className="dk-slide">
       <div className="dk-eyebrow">议程 · {day(per)} 起一期 · {agenda.filter((x) => x.status === 'closed').length} / {agenda.length} 已讨论</div>
       {agenda.length === 0 ? <h2>本期还没有接收的报告。</h2> : <ol className="dk-agenda">{agenda.map((x) => <li key={x.id} className={x.status === 'closed' ? 'done' : ''}>
-        <b>{who(x)}</b><span>{fmt(x)} {x.minutes ?? ''} 分钟 · 第 {x.seq} 次快照{x.status === 'closed' ? ' · 已讨论' : ''}</span></li>)}</ol>}
-      {pending.length > 0 && <p className="dk-hint">还有 {pending.length} 份投稿待定，<a href="#/iterate">到「快照与质疑」页决定 →</a></p>}
+        <b>{who(x)}</b><span>{fmt(x)} {x.minutes ?? ''} 分钟 · 第 {x.seq} 次阶段稿{x.status === 'closed' ? ' · 已讨论' : ''}</span></li>)}</ol>}
+      {pending.length > 0 && <p className="dk-hint">还有 {pending.length} 份报告申请待定，<a href="#/iterate">到「阶段稿与质疑」页决定 →</a></p>}
     </section>;
     if (kind === 'end') return <EndSlide m={m} agenda={agenda} organizer={organizer} onEnd={() => setAct({ title: `散会：${meetingName(m)}`, label: '散会', danger: true,
-      hint: `签到码随即作废。${agenda.some((x) => x.status === 'accepted') ? '还有报告没有结束讨论，散会后仍可在这里翻到「结算」页结束。' : ''}`, fields: [], run: () => rpc('end_meeting', { event: m.id }) })} />;
+      hint: `签到码随即作废。${agenda.some((x) => x.status === 'accepted') ? '还有报告没有办结，散会后仍可在这里翻到「办结」页办结。' : ''}`, fields: [], run: () => rpc('end_meeting', { event: m.id }) })} />;
     if (!pitch) return <section className="dk-slide"><h2>这一份不在本期议程里了。</h2></section>;
     const head = <div className="dk-eyebrow">{who(pitch)} · {fmt(pitch)}{pitch.minutes ? ` ${pitch.minutes} 分钟` : ''}</div>;
     if (kind === 'title') return <section className="dk-slide dk-title">
-      <div className="dk-eyebrow">{fmt(pitch)}{pitch.minutes ? ` · ${pitch.minutes} 分钟` : ''} · 第 {pitch.seq} 次快照</div>
+      <div className="dk-eyebrow">{fmt(pitch)}{pitch.minutes ? ` · ${pitch.minutes} 分钟` : ''} · 第 {pitch.seq} 次阶段稿</div>
       <h1>{pitch.title ?? pitch.project_name}</h1>
       <p className="dk-who">{pitch.person_name ? `${pitch.person_name} · ${pitch.project_name}` : `研究单元 ${pitch.project_code}`}</p>
       <MaterialBar p={pitch} mat={data.mats.find((x) => x.pitch_id === pitch.id)} reload={reload} />
     </section>;
     if (kind === 'prior') { const prior = priorOf(pitch); const again = new Set(data.queries.filter((q) => q.pitch_id === pitch.id && q.status === 'again').map((q) => q.parent_id));
-      return <section className="dk-slide">{head}<h2>上期遗留 {prior.length} 条</h2>
-        <p className="dk-hint">会上有人再次提出的，组织者点「再次提出」；没人再提的，结束讨论时即为已回应，每条 16 名义币由队员平分。</p>
+      return <section className="dk-slide">{head}<h2>未回应的质疑 {prior.length} 条</h2>
+        <p className="dk-hint">会上有人再次提出的，组织者点「再次提出」；没人再提的，办结时即为已回应，每条 16 名义币由队员平分。</p>
         <ul className="dk-list">{prior.map((q) => <li key={q.id}><span><b className="dk-ax">{q.axis_label}</b>{q.body}<small>队伍：{q.team.map((t) => t.name).join('、') || '还没有人组队'}</small></span>
           <em>{again.has(q.id) ? '已再次提出' : organizer && pitch.status === 'accepted' ? <button className="sm ghost" onClick={() => rpc('add_query', { pitch: pitch.id, axis: null, body: q.body, raised_by: null, parent: q.id }).then(reload).catch((e) => setMsg((e as Error).message))}>再次提出</button> : ''}</em></li>)}</ul>
       </section>; }
     if (kind === 'pages') return <section className="dk-slide dk-pages">
-      {curSrc === null ? <p className="dk-hint">正在取报告材料…</p>
+      {curSrc === null ? <p className="dk-hint">正在取附件…</p>
         : curSrc.kind === 'pdf' ? <><PdfPage doc={curSrc.doc} page={shown.page ?? 1} />
-          <div className="dk-pageno">{curSrc.from === 'material' ? '报告材料' : '快照'} · 第 {shown.page ?? 1} / {curSrc.doc.numPages} 页</div></>
+          <div className="dk-pageno">{curSrc.from === 'material' ? '附件' : '阶段稿'} · 第 {shown.page ?? 1} / {curSrc.doc.numPages} 页</div></>
         : curSrc.kind === 'ppt' ? <div className="dk-slide"><h2>{curSrc.name}</h2><p>PPT 在这里翻不了页：请报告人下载后共享屏幕放映；以后会自动转成 PDF 在这里翻。</p><p><a className="btn" href={curSrc.url}>下载</a></p></div>
         : <NoPages p={pitch} pdf={data.spdf.find((x) => x.snapshot_id === pitch.snapshot_id)} why={curSrc.why} />}
       <MaterialBar p={pitch} mat={data.mats.find((x) => x.pitch_id === pitch.id)} reload={() => { reload(); }} small />
@@ -253,6 +253,7 @@ export function SeminarDeck({ id, data, reload }: { id: string; data: DeckData; 
         {organizer && <button className={`sm ghost${syncBad ? ' dk-warn' : ''}`} onClick={() => setDrawer(!drawer)}>会议设置{syncBad ? ' ·' : ''}</button>}
         <button className="sm ghost" onClick={project}>投屏</button>
       </header>
+      <LiveSignBar m={m} reload={reload} show={!organizer} />
       <div className="dk-stage" onClick={stageClick}>
         {body}
         {shown.call && pitch && shown.call && ['queries', 'pick'].includes(kind) && <div className="dk-call">请 {shown.call} 说说</div>}
@@ -276,7 +277,7 @@ function SignInSlide({ m, reload }: { m: Meeting; reload: () => void }) {
     {m.open ? <>
       <div className="dk-code">{m.code ?? '····'}</div>
       <p className="dk-who">签到码{m.code_until ? `，${new Date(m.code_until).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Shanghai' })} 前有效` : ''} · 已签到 <b>{m.present}</b> 人</p>
-      <p className="dk-hint">在正则「我的事项」点「签到」，或在这一页输入签到码；线上线下同等计入，线上参会的也会按会议名单自动签到。</p>
+      <p className="dk-hint">在正则「我的待办」点「签到」，或在这一页输入签到码；线上线下同等计入，线上参会的也会按会议名单自动签到。</p>
       {!m.can_run && (m.my_status === 'present' ? <p className="dk-ok">你已签到。</p>
         : <div className="dk-row"><input value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" maxLength={4} placeholder="四位签到码" aria-label="签到码" />
           <button onClick={() => rpc('check_in', { code }).then(() => { setMsg('已签到'); reload(); }).catch((e) => setMsg((e as Error).message))}>签到</button>{msg && <span>{msg}</span>}</div>)}
@@ -288,7 +289,7 @@ function MaterialBar({ p, mat, reload, small }: { p: P; mat?: Material; reload: 
   const ref = useRef<HTMLInputElement>(null);
   const [msg, setMsg] = useState('');
   const up = async (f: File) => {
-    if (f.size > 50 * 1024 * 1024) { setMsg('报告材料不超过 50MB'); return; }
+    if (f.size > 50 * 1024 * 1024) { setMsg('附件不超过 50MB'); return; }
     setMsg('正在上传…');
     try { const r = await uploadFile(`/api/material/${p.id}?name=${encodeURIComponent(f.name)}`, f); setMsg(r.convert_later ? '已上传。PPT 先只给下载，放映请共享屏幕' : '已上传'); reload(); }
     catch (e) { setMsg((e as Error).message); }
@@ -296,9 +297,9 @@ function MaterialBar({ p, mat, reload, small }: { p: P; mat?: Material; reload: 
   const has = !!mat?.name, canUp = !!mat?.can_upload;
   if (!has && !canUp) return null;
   return <div className={`dk-mat${small ? ' small' : ''}`}>
-    {has && <span>报告材料：{mat!.name}（{((mat!.size ?? 0) / 1048576).toFixed(1)} MB{mat!.uploaded_by_name ? ` · ${mat!.uploaded_by_name}` : ''}）</span>}
-    {!has && <span>报告材料：PDF、PPT 或 PPTX，不超过 50MB；没有上传的放快照的 PDF</span>}
-    {canUp && <><button className="sm ghost" onClick={() => ref.current?.click()}>{has ? '换一份' : '上传报告材料'}</button>
+    {has && <span>附件：{mat!.name}（{((mat!.size ?? 0) / 1048576).toFixed(1)} MB{mat!.uploaded_by_name ? ` · ${mat!.uploaded_by_name}` : ''}）</span>}
+    {!has && <span>附件：PDF、PPT 或 PPTX，不超过 50MB；没有上传的放阶段稿的 PDF</span>}
+    {canUp && <><button className="sm ghost" onClick={() => ref.current?.click()}>{has ? '换一份' : '上传附件'}</button>
       <input ref={ref} type="file" accept=".pdf,.ppt,.pptx" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) up(f); e.target.value = ''; }} /></>}
     {msg && <span>{msg}</span>}
   </div>;
@@ -306,9 +307,9 @@ function MaterialBar({ p, mat, reload, small }: { p: P; mat?: Material; reload: 
 
 function NoPages({ p, pdf, why }: { p: P; pdf?: SnapPdf; why?: string }) {
   return <div className="dk-slide dk-none">
-    <h2>{p.title ?? p.project_name} · 第 {p.seq} 次快照</h2>
-    <p>{why ? why : !pdf ? '这份快照还没有导出 PDF。' : pdf.perm_denied ? '正则读不到这份文档，请把分享设为组织内获得链接的人可阅读。' : pdf.status === 'failed' ? `快照没能导出 PDF：${pdf.error ?? ''}` : '快照正在导出 PDF，几分钟后刷新。'}</p>
-    <p><a className="btn" href={p.link} target="_blank" rel="noreferrer">打开草稿</a></p>
+    <h2>{p.title ?? p.project_name} · 第 {p.seq} 次阶段稿</h2>
+    <p>{why ? why : !pdf ? '这份阶段稿还没有导出 PDF。' : pdf.perm_denied ? '正则读不到这份文档，请把分享设为组织内获得链接的人可阅读。' : pdf.status === 'failed' ? `阶段稿没能导出 PDF：${pdf.error ?? ''}` : '阶段稿正在导出 PDF，几分钟后刷新。'}</p>
+    <p><a className="btn" href={p.link} target="_blank" rel="noreferrer">打开稿件</a></p>
   </div>;
 }
 
@@ -318,7 +319,7 @@ function QueriesSlide({ p, head, drafts, organizer, count, sel, setSel, people, 
   const err = (e: unknown) => setMsg((e as Error).message);
   if (!organizer) {
     const own = drafts.filter((d) => d.mine && d.source === 'card');
-    return <section className="dk-slide">{head}<h2>质疑</h2><div className="dk-code" style={{ fontSize: 'clamp(64px,10vw,140px)' }}>{count}</div><p className="dk-who">已收到 {count} 条质疑卡，组织者正在整理</p>
+    return <section className="dk-slide">{head}<h2>质疑</h2><div className="dk-code" style={{ fontSize: 'clamp(64px,10vw,140px)' }}>{count}</div><p className="dk-who">已收到 {count} 条质疑，组织者正在整理</p>
       {own.length > 0 && <ul className="dk-list">{own.map((d) => <li key={d.id}><span>{d.axis ? <b className="dk-ax">{axisName(d.axis)}</b> : null}{d.body}</span><em>{STATUS[d.status]}</em></li>)}</ul>}</section>;
   }
   const live = drafts.filter((d) => d.status === 'pending' || d.status === 'accepted');
@@ -342,8 +343,8 @@ function QueriesSlide({ p, head, drafts, organizer, count, sel, setSel, people, 
             <button className="xs" onClick={() => rpc('accept_query_draft', { id: d.id, accept: true, raised_by: by[d.id] || d.author_id || null }).then(reload).catch(err)}>记入</button></>}
         </div>}
       </div>)}</div>)}</div>
-    {live.length === 0 && <p className="dk-hint">还没有收到质疑卡。</p>}
-    {p.status === 'accepted' && <p className="dk-hint">翻过「结算」页即结束讨论：没删的都按归类记入（模型建议的归类也算），没有归类的留着，七天内归类后仍可记入。</p>}
+    {live.length === 0 && <p className="dk-hint">还没有收到质疑。</p>}
+    {p.status === 'accepted' && <p className="dk-hint">翻过「办结」页即办结这份报告：没删的都按归类记入（模型建议的归类也算），没有归类的留着，七天内归类后仍可记入。</p>}
   </section>;
 }
 
@@ -365,7 +366,7 @@ function PickSlide({ p, head, pick, draft, ver, reload, setMsg }: { p: P; head: 
 function SettleSlide({ p, head, target, queries, prior, drafts, organizer, cards }: { p: P; head: ReactNode; target: number; queries: Query[]; prior: Query[]; drafts: Draft[]; organizer: boolean; cards: number }) {
   const here = queries.filter((q) => q.pitch_id === p.id && q.status !== 'again');
   const again = new Set(queries.filter((q) => q.pitch_id === p.id && q.status === 'again').map((q) => q.parent_id));
-  if (p.status === 'closed') return <section className="dk-slide">{head}<h2>结算</h2>
+  if (p.status === 'closed') return <section className="dk-slide">{head}<h2>办结</h2>
     <div className="dk-stats"><div><b>{p.new_queries}</b><span>新记质疑 / 目标 {target}</span></div><div><b>{p.again_queries}</b><span>再次提出</span></div><div><b>{p.resolved}</b><span>上期质疑已回应</span></div></div>
     <p className="dk-hint">这份的讨论已结束。已回应的每条 16 名义币由队员平分，进入研究单元的池子。</p></section>;
   const pend = drafts.filter((d) => d.status === 'pending');
@@ -373,13 +374,13 @@ function SettleSlide({ p, head, target, queries, prior, drafts, organizer, cards
   const resolve = prior.filter((q) => !again.has(q.id) && q.team.some((t) => t.from <= p.period_start));
   // 组织者看得到每张卡；与会者只看到条数（收到的卡，含已记入的）
   const got = organizer ? here.length + willRecord : Math.max(here.length, cards);
-  return <section className="dk-slide">{head}<h2>结算</h2>
+  return <section className="dk-slide">{head}<h2>办结</h2>
     <div className="dk-stats"><div className={got >= target ? '' : 'short'}><b>{got}</b><span>新质疑{organizer && willRecord ? `（含待记入 ${willRecord}）` : ''} / 目标 {target}</span></div>
       <div><b>{again.size}</b><span>上期的再次提出</span></div><div><b>{resolve.length}</b><span>上期质疑将为已回应</span></div></div>
     {resolve.length > 0 && <ul className="dk-list">{resolve.map((q) => { const k = q.team.filter((t) => t.from <= p.period_start).length; return <li key={q.id}><span><b className="dk-ax">{q.axis_label}</b>{q.body}</span>
       <em>16 ÷ {k} 人 = 每人 {(Math.round(1600 / k) / 100).toFixed(2)}</em></li>; })}</ul>}
     {organizer && loose > 0 && <p className="dk-hint">还有 {loose} 条没有归类，结束时不记入；归类后七天内仍可记入。</p>}
-    <p className="dk-hint">{organizer ? '往下翻即结束这份的讨论并结算。' : '组织者往下翻即结束这份的讨论。'}</p>
+    <p className="dk-hint">{organizer ? '往下翻即办结这份报告。' : '组织者往下翻即结束这份的讨论。'}</p>
   </section>;
 }
 
@@ -414,7 +415,7 @@ function WriteSheet({ p, page, onClose, onDone }: { p: P; page: number | null; o
 function MineSheet({ drafts, agenda, onClose }: { drafts: Draft[]; agenda: P[]; onClose: () => void }) {
   return <div className="dk-sheet" role="dialog" aria-label="我提的">
     <div className="dk-sheet-h"><b>我提的 · {drafts.length} 条</b><button className="sm ghost" onClick={onClose}>收起</button></div>
-    {drafts.length === 0 ? <p className="dk-hint">这场还没有写过质疑卡。</p> : <ul className="dk-list">{drafts.map((d) => { const p = agenda.find((x) => x.id === d.pitch_id);
+    {drafts.length === 0 ? <p className="dk-hint">这场还没有写过质疑。</p> : <ul className="dk-list">{drafts.map((d) => { const p = agenda.find((x) => x.id === d.pitch_id);
       return <li key={d.id}><span>{d.axis ? <b className="dk-ax">{axisName(d.axis)}</b> : null}{d.body}<small>{p ? who(p) : ''}{d.page ? ` · 第 ${d.page} 页` : ''}</small></span>
         <em>{STATUS[d.status]}{d.responded === 'live' ? ' · 已当场回应' : d.responded === 'later' ? ' · 会后回应' : ''}</em></li>; })}</ul>}
   </div>;
