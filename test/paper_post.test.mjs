@@ -1,4 +1,4 @@
-// 新论文支持（0270）：登记 → worker 查论文页（没有就等、私信作者一次）→ 发「支持 · 论文题目」卡片开任务 → 点「我已支持」当场记名义币 → 到期截止、原卡片原地改成「已截止，共 N 人支持」；只用虚构人名和编号
+// 新论文支持（0270）：登记 → worker 查论文页（没有就等、私信作者一次）→ 发「支持 · 论文题目」卡片开任务 → 点「我已支持」当场记名义币 → 到期截止、按公开点赞名单核对一次（只提示不扣币）、原卡片原地改成「已截止，共 N 人支持」；只用虚构人名和编号
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
@@ -16,7 +16,7 @@ const C = (await q("insert into app_user(name,feishu_union_id) values('虚构读
 for (const [nm, u] of [['虚构作者', A], ['虚构读者乙', B]]) await q("insert into person(name,user_id,kind,status) values($1,$2,'ra','active')", [nm, u]);
 const out = async (target) => (await q('select id, status, payload from feishu_outbox where target = $1 order by id', [target]));
 const row = async (uid, seq) => (await call(uid, 'select * from api.paper_post where seq = $1', [seq]))[0];
-// 点一下「我已支持」，返回 {url, amount}
+// 点一下「我已支持」，返回 {url, amount, already}
 const support = async (uid, seq) => (await call(uid, 'select support_paper_post($1) as r', [seq]))[0].r;
 
 // 登记：认 arXiv 链接并换成论文页；认不出、重复登记、成员自定币额都拒绝；默认 2 币
@@ -54,7 +54,7 @@ const card = g[0].payload.card;
 assert.equal(card.title, '支持 · 虚构论文：一个测试题目'); n++;
 assert.deepEqual([card.tone, card.tag], ['todo', '支持']); n++;
 assert.deepEqual(card.buttons.map((b) => [b.text, b.url]), [['我已支持', `#/paper-post/${s1}/support`], ['去支持', 'https://huggingface.co/papers/2512.01234']]); n++;
-assert.equal(g[0].payload.url, `#/paper-post/${s1}/support`); assert.equal(g[0].payload.btn, '去支持'); n++;
+assert.equal(g[0].payload.url, `#/paper-post/${s1}/support`); assert.equal(g[0].payload.btn, '我已支持'); n++;
 assert.match(JSON.stringify(card.fields), /We study a fictional problem\./); assert.match(JSON.stringify(card.fields), /虚构甲, 虚构乙/); n++;
 assert.match(g[0].payload.text, /记 2 名义币/); n++;
 assert.doesNotMatch(JSON.stringify(g[0].payload), /评议|点赞|upvote|点开/i); n++;
@@ -65,11 +65,17 @@ assert.equal((await row(A, s1)).can_support, false); n++;   // 作者本人不�
 await fails(A, 'select withdraw_paper_post($1)', [s1], /不能撤回/); n++;
 assert.equal((await call(null, 'select paper_post_page($1,$2) as s', [r.id, true]))[0].s, null); n++;   // 已开的不再处理
 
-// 点「我已支持」：作者本人报错；读者第一次记 2 币；重复支持报错；不在册的照样算一次支持但记 0
+// 点「我已支持」：作者本人报错；读者第一次记 2 币；重复点不报错、不重复记币；不在册的照样算一次支持但记 0
 await fails(A, 'select support_paper_post($1)', [s1], /作者本人/); n++;
 let sr = await support(B, s1);
 assert.deepEqual([sr.url, Number(sr.amount)], ['https://huggingface.co/papers/2512.01234', 2]); n++;
-await fails(B, 'select support_paper_post($1)', [s1], /已经支持过/); n++;
+assert.equal(sr.already, false); n++;
+const cntS = async () => Number((await q('select count(*)::int as c from paper_support'))[0].c);
+const cntL = async () => Number((await q('select count(*)::int as c from coin_ledger'))[0].c);
+const [s0, l0] = [await cntS(), await cntL()];
+sr = await support(B, s1);
+assert.deepEqual([sr.already, Number(sr.amount)], [true, 0]); n++;
+assert.deepEqual([await cntS(), await cntL()], [s0, l0]); n++;   // 重复点不新增支持记录、不重复记币
 sr = await support(C, s1);
 assert.equal(Number(sr.amount), 0); n++;
 const led = await q("select user_id, amount from coin_ledger where kind = 'task' and note like '支持新论文%'");
@@ -95,7 +101,30 @@ todo = await call(null, 'select * from paper_post_todo()');
 assert.deepEqual(todo.map((t) => t.job), ['close']); n++;
 await fails(D, 'select set_paper_post_terms($1,$2,$3)', [s1, 3, 30], /已截止/); n++;
 await fails(D, 'select support_paper_post($1)', [s1], /已截止/); n++;   // 过了截止点，状态还没改也不记币
-assert.equal((await call(null, 'select paper_post_close($1) as c', [todo[0].id]))[0].c, 2); n++;
+// 选填 Hugging Face 用户名：未登录不行；格式不对报错；空字符串清除；只看得到自己的
+await fails(null, 'select set_hf_account($1)', ['hf-x'], /请先登录/); n++;
+for (const bad of ['-ab', 'a b', 'a@b', 'x'.repeat(65)]) await fails(B, 'select set_hf_account($1)', [bad], /只能用字母/);
+n++;
+await call(B, 'select set_hf_account($1)', [' hf-reader-b ']);
+await call(C, 'select set_hf_account($1)', ['hf-reader-c']);
+let hf = await call(B, 'select * from api.hf_account');
+assert.deepEqual(hf.map((x) => [x.user_id, x.hf_user]), [[B, 'hf-reader-b']]); n++;
+await call(A, 'select set_hf_account($1)', ['hf-author-a']);
+await call(A, 'select set_hf_account($1)', ['']);
+assert.equal((await call(A, 'select * from api.hf_account'))[0].hf_user, ''); n++;
+// 截止时按公开点赞名单核对一次：名单里有的（不分大小写）记 matched，没有的记「未核对到」；私信中心负责人，不扣币
+const dm0 = (await out('on_paperdirector01')).length;
+const l1 = await cntL();
+assert.equal((await call(null, 'select paper_post_close($1, $2::jsonb) as c', [todo[0].id, JSON.stringify(['HF-Reader-B', 'someone-else'])]))[0].c, 2); n++;
+const ver = await call(D, 'select user_id, verify_result from api.paper_support where seq = $1', [s1]);
+assert.deepEqual(Object.fromEntries(ver.map((x) => [x.user_id, x.verify_result])), { [B]: 'matched', [C]: 'unmatched' }); n++;
+r = await row(D, s1);
+assert.equal(r.closed_unmatched, 1); assert.ok(r.verified_at); n++;
+dm = (await out('on_paperdirector01')).slice(dm0);
+assert.equal(dm.length, 1); n++;
+assert.match(dm[0].payload.text, /对不上/); assert.match(dm[0].payload.text, /虚构读者丙（Hugging Face：hf-reader-c）/); assert.match(dm[0].payload.text, /没有扣币/); n++;
+assert.doesNotMatch(dm[0].payload.text, /虚构读者乙/); n++;
+assert.equal(await cntL(), l1); n++;   // 核对不动账本
 g = await out('group');
 assert.equal(g.length, 2); assert.equal(g[1].payload.edit_of, g[0].id); n++;
 assert.equal(g[1].payload.card.tag, '已截止');
@@ -119,4 +148,18 @@ const s3 = (await call(B, 'select register_paper_post($1) as s', ['https://huggi
 assert.ok(s3 > s2); n++;   // 撤回后可以重新登记同一篇
 const au = await q("select actor, detail from audit_log where entity = 'paper_post_setting'");
 assert.deepEqual([au.length, au[0].actor, Number(au[0].detail.new.amount)], [1, D, 5]); n++;
+
+// 读不到公开点赞名单（null）：照常截止，不核对、不私信中心负责人
+const p3 = await row(B, s3);
+assert.equal((await call(null, 'select paper_post_page($1,$2,$3) as s', [p3.id, true, '虚构论文二']))[0].s, 'open'); n++;
+await call(A, 'select set_hf_account($1)', ['hf-author-a']);
+sr = await support(A, s3);
+assert.equal(Number(sr.amount), 5); n++;
+const dm1 = (await out('on_paperdirector01')).length;
+NOW = '2026-12-24T10:00:00+08:00';
+assert.equal((await call(null, 'select paper_post_close($1, null) as c', [p3.id]))[0].c, 1); n++;
+r = await row(D, s3);
+assert.deepEqual([r.status, r.verified_at, r.closed_unmatched], ['closed', null, 0]); n++;
+assert.deepEqual((await call(D, 'select verify_result from api.paper_support where seq = $1', [s3])).map((x) => x.verify_result), [null]); n++;
+assert.equal((await out('on_paperdirector01')).length, dm1); n++;
 console.log(`paper_post: ${n} assertions passed`);
