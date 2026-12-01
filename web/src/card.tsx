@@ -7,6 +7,7 @@ import type { DailyRow, PersonAttr } from './growth';
 import { hoursValid, type UnitPool, type UnitShare, centerQ } from './token';
 import { SignIn } from './live';
 import { GLOSSARY_LINK, act as actName, explain, t } from './terms';
+import type { ApplyOpen } from './iterate';
 
 // 个人主页「我的待办」：按设计稿 ir-character-card。身份、本回合、当日、属性、任务列表、主线、份额、实际币、嘉许、各期记录；
 // 待办、本期登记、支出申请、备用金和资源申领由首页传进来，放在同一版式里。
@@ -38,13 +39,13 @@ export const cardViews = (uid: string) => ({
   people: v('path_person', { mine: 'true' }), tasks: v('path_tracker', { mine: 'true' }), attrs: v('person_attr', { user_id: uid }), td: v('today_mine'), daily: v('daily_mine'), rec: v('period_record'), queries: v('query'),
   ch: v('challenge_mine'), titles: v('title_mine'), praise: v('praise_mine'), coin: v('coin_mine'), ledger: v('coin_ledger'), shares: v('unit_share'), pools: v('unit_pool'),
   projects: v('project'), tags: v('project_tag'), pick: v('people_pick'), seminars: v('seminar'), tp: v('token_param'),
-  trules: v('coin_task_rule'), tawards: v('coin_task_award'), marks: v('calendar_mark'), dpref: v('daily_card_pref'),
+  trules: v('coin_task_rule'), tawards: v('coin_task_award'), marks: v('calendar_mark'), dpref: v('daily_card_pref'), applyOpen: v('apply_open'),
 });
 
 export function MyCard({ me, todoCount, todo, register, requests, petty, initiated }: {
   me: Me; todoCount: number; todo: ReactNode; register: ReactNode; requests: ReactNode; petty: ReactNode; initiated: number }) {
   const { data, error, reload } = useViews<{ people: PathPerson[]; tasks: PathTask[]; attrs: PersonAttr[]; td: TodayMine[]; daily: DailyRow[]; rec: PeriodRec[]; queries: Query[];
-    ch: Challenge[]; titles: TitleMine[]; praise: PraiseRow[]; coin: CoinMine[]; ledger: CoinRow[]; shares: UnitShare[]; pools: UnitPool[]; projects: Project[]; tags: ProjectTag[]; pick: PeoplePick[]; seminars: Seminar[]; tp: { key: string; value: unknown }[]; trules: TaskRule[]; tawards: TaskAward[]; marks: { held_on: string; kind: string; label: string; starts_at: string | null }[]; dpref: { on: boolean; running: boolean }[] }>({
+    ch: Challenge[]; titles: TitleMine[]; praise: PraiseRow[]; coin: CoinMine[]; ledger: CoinRow[]; shares: UnitShare[]; pools: UnitPool[]; projects: Project[]; tags: ProjectTag[]; pick: PeoplePick[]; seminars: Seminar[]; tp: { key: string; value: unknown }[]; trules: TaskRule[]; tawards: TaskAward[]; marks: { held_on: string; kind: string; label: string; starts_at: string | null }[]; dpref: { on: boolean; running: boolean }[]; applyOpen: ApplyOpen[] }>({
     ...cardViews(me.id) });
   const [act, setAct] = useState<Act | null>(null);
   const [tab, setTab] = useState('all');
@@ -140,7 +141,10 @@ export function MyCard({ me, todoCount, todo, register, requests, petty, initiat
         <section className="ir-t ir-full" style={{ paddingTop: 14, paddingBottom: 14 }}><div className="ir-mono" style={{ margin: 0 }}><span>签到、自建会议 · 周日讲座、主题研讨会、联席会议、训练课程都在这里</span></div><SignIn onDone={reload} /></section>
         {/* 提交阶段稿：不必先找「阶段稿与质疑」页（#204） */}
         <section className="ir-t ir-full" style={{ paddingTop: 14, paddingBottom: 14 }}><div className="ir-mono" style={{ margin: 0 }}><span>{explain('snapshot')}</span><a href={GLOSSARY_LINK}>术语表</a></div>
-          <div className="ir-acts" style={{ alignItems: 'center' }}><a className="btn sm" href="#/iterate/submit">{actName('submit', 'snapshot')}</a><a className="btn sm ghost" href="#/iterate">{t('snapshot')}与{t('query')} →</a></div></section>
+          <div className="ir-acts" style={{ alignItems: 'center' }}><a className="btn sm" href="#/iterate/submit">{actName('submit', 'snapshot')}</a><a className="btn sm ghost" href="#/iterate">{t('snapshot')}与{t('query')} →</a></div>
+          {/* 开着征稿、本人还没提交报告申请的场次（0275）：一步直达 */}
+          {data.applyOpen.filter((x) => x.eligible && !x.applied).map((x) => <div key={x.session_id} className="ir-acts" style={{ alignItems: 'center' }}>
+            <a className="btn sm" href={x.url}>{t('pitchSubmit')}</a><span>{x.seminar_name}主题研讨会 · {x.starts_at} 开会 · {t('pitch')}截止 {x.cfp_until}</span></div>)}</section>
         <nav className="ir-nav">{[['ir-today', '当日'], ['ir-attr', '属性'], ['ir-todo', '待办'], ['ir-reg', '本期登记'], ['ir-tasks', '任务列表'], ['ir-req', '本人的支出申请'], ['ir-petty', '本人的备用金和资源申领'], ['ir-share', '份额']]
           .map(([id, n]) => <a key={id} href={`#/`} onClick={(e) => { e.preventDefault(); const el = document.getElementById(id); if (!el) return; el.scrollIntoView({ behavior: 'smooth' }); if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1'); el.focus({ preventScroll: true }); }}>{n}</a>)}</nav>
 
