@@ -66,6 +66,13 @@ try {
   const categories = new Set(selfRows[0].timeline.map((e) => e.category));
   assert(categories.has('recruit') && categories.has('onboarding') && categories.has('dual') && categories.has('rank_change'));
 
+  // 负责人：负责的课题和研究单元算从属，带教 PI 不算本人（0280）
+  await q("select set_config('app.uid', $1, false)", [mentorId]);
+  const ownRows = await q('select * from api.hr_summary');
+  assert.equal(ownRows.length, 1);
+  assert.equal(ownRows[0].unit_names, '虚构研究单元（负责）、虚构课题（负责）');
+  assert.equal(ownRows[0].mentor_name, '—');
+
   // HR manager sees all
   await q("select set_config('app.uid', $1, false)", [hrId]);
   const hrRows = await q('select * from api.hr_summary');
