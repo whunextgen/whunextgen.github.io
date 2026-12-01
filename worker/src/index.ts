@@ -46,10 +46,18 @@ export const VIEWS = new Set(['hr_invitation_default','hr_interview_calendar','h
   'resource_pick', 'resource_plan', 'resource_request', 'resource_stock', 'secret_access', 'petty_cash',
   'perm', 'role', 'role_grant', 'rbac_log',
   'api_token', 'api_call',
-  'project_member', 'people_pick', 'project_cap', 'cap_request', 'budget_shift', 'project_asset', 'project_allocation', 'year_check', 'rule_lookup', 'task', 'task_step', 'promotion', 'promotion_setting']);
+  'project_member', 'people_pick', 'project_cap', 'cap_request', 'budget_shift', 'project_asset', 'project_allocation', 'year_check', 'rule_lookup', 'task', 'task_step', 'promotion', 'promotion_setting', 'paper_post', 'paper_support', 'paper_post_setting', 'hf_account']);
 
 // 函数名 → 参数名与类型（按位置传给数据库函数）
 export const RPC: Record<string, [string, string][]> = {
+  // 新论文支持（0270）：成员登记、重新检查、撤回、点「我已支持」记币；中心负责人改全局设置和单篇币额期限（截止前）
+  register_paper_post: [['url', 'text'], ['brief', 'text'], ['amount', 'numeric'], ['days', 'int']],
+  recheck_paper_post: [['seq', 'int']],
+  withdraw_paper_post: [['seq', 'int']],
+  support_paper_post: [['seq', 'int']],
+  set_hf_account: [['hf_user', 'text']],
+  set_paper_post_setting: [['amount', 'numeric'], ['days', 'int']],
+  set_paper_post_terms: [['seq', 'int'], ['amount', 'numeric'], ['days', 'int']],
   // 组内宣传（0268）：申请人提交、改后重提、撤回；审批人写稿、处理、登记人工发布；中心负责人指定审批人
   submit_promotion: [['content', 'text'], ['has_notice', 'boolean'], ['notice', 'text'], ['channels', 'text']],
   resubmit_promotion: [['seq', 'int'], ['content', 'text'], ['has_notice', 'boolean'], ['notice', 'text'], ['channels', 'text']],
@@ -1770,6 +1778,44 @@ async function feedbackSync(env: Env) {
   }
 }
 
+// ---------- 新论文通知（0270） ----------
+// 待办由 paper_post_todo 给：新登记的和点了重新检查的查论文页，等论文页的 30 天内每小时查一次，到截止时间就截止。
+// 只查论文页在不在、取标题摘要作者；点赞数不进卡片。截止时读一次公开点赞名单做核对：
+// 填了 Hugging Face 用户名、名单上找不到的标「未核对到」，只提示中心负责人，不扣币、不在群里点名。
+// 发币靠卡片上的「我已支持」：成员点一下，support_paper_post 当场记名义币，不用写内容；每人每篇一次、作者本人不计。
+async function paperPostSync(env: Env) {
+  const todo = await withUser(env, null, (sql) => sql`select id, hf_id, job from public.paper_post_todo()`)
+    .catch((e) => { console.error('新论文待办', e); return [] as { id: string; hf_id: string; job: string }[]; });
+  if (!todo.length) return;
+  for (const t of todo) {
+    if (t.job === 'close') {
+      // 读一次公开点赞名单（免登录）供核对；读不到或为空就传 null，当作不核对，不影响截止
+      const u = await fetch(`https://huggingface.co/api/papers/${encodeURIComponent(t.hf_id)}/upvoters`,
+        { headers: { accept: 'application/json', 'user-agent': 'zhengze-paper-post' } })
+        .catch((e) => { console.error('查点赞名单', t.hf_id, e); return null as any; });
+      const j: any = u?.ok ? await u.json().catch(() => null) : null;
+      if (u && !u.ok) console.error('查点赞名单', t.hf_id, u.status);
+      const rows = Array.isArray(j?.upvoters) ? j.upvoters : Array.isArray(j) ? j : null;
+      const names = rows ? (rows as any[]).map((x) => (typeof x === 'string' ? x : x?.user ?? '')).filter(Boolean) : [];
+      await withUser(env, null, (sql) => sql`select public.paper_post_close(${t.id}::uuid, ${names.length ? JSON.stringify(names) : null}::jsonb)`)
+        .catch((e) => console.error('新论文截止', t.hf_id, e));
+      continue;
+    }
+    const r = await fetch(`https://huggingface.co/api/papers/${encodeURIComponent(t.hf_id)}`,
+      { headers: { accept: 'application/json', 'user-agent': 'zhengze-paper-post' } })
+      .catch((e) => ({ ok: false, status: 0 }) as any);
+    // 404 是没有论文页，按「等页面」处理；网络不通或 5xx 是没查成，下一轮再查，别据此私信作者说页面不存在
+    if (!r.ok && r.status !== 404) { console.error('查论文页', t.hf_id, r.status); continue; }
+    const j: any = r.ok ? await r.json().catch(() => null) : null;
+    const names = (v: any) => Array.isArray(v) ? v.map((a: any) => (typeof a === 'string' ? a : a?.name ?? '')).filter(Boolean).join('、') : null;
+    const title = typeof j?.title === 'string' ? j.title : typeof j?.paper?.title === 'string' ? j.paper.title : null;
+    const summary = typeof j?.summary === 'string' ? j.summary : typeof j?.paper?.summary === 'string' ? j.paper.summary : null;
+    const authors = names(j?.authors) || names(j?.paper?.authors) || null;
+    await withUser(env, null, (sql) => sql`select public.paper_post_page(${t.id}::uuid, ${!!r.ok}, ${title}, ${summary}, ${authors})`)
+      .catch((e) => console.error('新论文开任务', t.hf_id, e));
+  }
+}
+
 async function feishu(path: string, init: RequestInit) {
   const r = await fetch('https://open.feishu.cn/open-apis' + path, init);
   return (await r.json()) as any;
@@ -2588,6 +2634,8 @@ export default {
     // 会议幻灯（0266）：快照导出 PDF、质疑卡建议归类
     await snapshotPdfSync(env).catch((e) => console.error('快照导出 PDF', e));
     await suggestAxes(env).catch((e) => console.error('质疑卡建议归类', e));
+    // 新论文通知（0270）：新登记的查论文页、等论文页的每小时查一次、到截止时间就截止
+    await paperPostSync(env).catch((e) => console.error('新论文通知', e));
     // 每日卡片（0262）：总开关打开、北京时间 9 点以后，每人每天一张
     await withUser(env, null, (sql) => sql`select public.daily_card_tick()`).catch((e) => console.error('每日卡片', e));
     // 飞书头像补齐每小时一轮（每小时头 5 分钟）
