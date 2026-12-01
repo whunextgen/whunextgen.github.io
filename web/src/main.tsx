@@ -7,6 +7,7 @@ import { InterviewCalendar } from './pages/hr/InterviewCalendar';
 import { Recruit } from './pages/hr/Recruit';
 import { Personnel } from './pages/hr/Personnel';
 import { Exit } from './pages/hr/Exit';
+import { HrSummary } from './pages/hr/Summary';
 import { Component, StrictMode, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ApiError, logout, rpc, view, type Me, type Project, type ProjectTag } from './api';
@@ -210,12 +211,12 @@ function PortalApp() {
     { top: '财务', label: '年度预算', home: '', note: '总预算、档次、下达、决算', pages: keep(seesStaff && ['/plan', '总预算与档次'], seesStaff && ['/budget', '预算编制'], seesCaps && ['/caps', '预算控制'], seesReview && ['/review', '年度决算'], seesDesk && ['/desk', '预算参数']) },
     { top: '财务', label: '项目', home: seesCards ? '/s-fund' : '', note: '经费卡、采购、报销入账、结清', pages: keep(seesCards && ['/funds', '项目管理'], seesCards && ['/cards', '经费卡管理'], seesCards && ['/procure', '采购'], seesCards && ['/school', '报销与入账'], seesPeople && ['/staff', '人员经费'], can(me, 'salary.read') && ['/salary', '工资'], seesCards && ['/ledger', '明细账校准'], seesCards && ['/settle', '经费结清']) },
     { top: '财务', label: '资源', home: '/s-res', note: '调配、盘点', pages: keep(seesRes && ['/pool', '资源调配'], seesRes && ['/stock', '资产盘点']) },
-    { top: '人事', label: hrNav.manage?'人员管理':'我的人事事项', home: '', note: hrNav.manage?'招录、入职、人员记录、离职交接':'仅显示本人当前需办理的事项', pages: keep(hrNav.manage&&['/hr/talent','人才库与邮件库'], hrNav.recruit&&['/hr/recruit',hrNav.manage?'招录管理':'我的面试与审批'], hrNav.calendar&&['/hr/calendar','面试日历'], hrNav.onboarding&&['/hr/onboarding',hrNav.manage?'入职办理':'我的入职事项'], hrNav.personnel&&['/hr/people',hrNav.manage?'人员考核':'我的人员事项'], hrNav.exits&&['/hr/exit',hrNav.manage?'离职登记':'我的离职事项']) },
+    { top: '人事', label: hrNav.manage?'人员管理':'我的人事事项', home: '/hr/summary', note: hrNav.manage?'招录、入职、人员记录、离职交接':'查看本人人事汇总及个人在办事项', pages: keep(['/hr/summary','人事汇总'], hrNav.manage&&['/hr/talent','人才库与邮件库'], hrNav.recruit&&['/hr/recruit',hrNav.manage?'招录管理':'我的面试与审批'], hrNav.calendar&&['/hr/calendar','面试日历'], hrNav.onboarding&&['/hr/onboarding',hrNav.manage?'入职办理':'我的入职事项'], hrNav.personnel&&['/hr/people',hrNav.manage?'人员考核':'我的人员事项'], hrNav.exits&&['/hr/exit',hrNav.manage?'离职登记':'我的离职事项']) },
     { top: '', label: '代币', home: '', note: '名义币与实际币的发行、兑换和通胀监控', pages: keep(seesToken && ['/token', '代币系统']) },
     { top: '', label: '系统', home: '', note: '', pages: keep(seesPeople && ['/people', '人员档案'], can(me, 'recruit.manage') && ['/recruit', '招聘'], seesAdmin && ['/admin', '权限管理'], seesCards && ['/rules', '采购与报销要求'], seesLegacy && ['/history', '历史数据'], ['/agent', '智能体接入'], ['/routes', '反馈分工'], ['/palette', '配色投票'], ['/naming', '中台征名']) },
   ].filter((g) => g.pages.length > 0);
   // 不在导航里、从别的页面点进去的页面
-  const side = keep(['/hr/talent','人才库与邮件库'],['/hr/recruit','人事办理'],['/hr/onboarding','入职事项'],['/hr/people','人员事项'],['/hr/exit','离职事项'],['/track', '在途事项'], ['/center', '中心总览'], ['/s-spend', '课题汇总'], ['/s-res', '资源汇总'], ...groups.filter((g) => g.home).map((g): Page => [g.home, `${g.label}汇总`]), !seesReview && ['/review', '年度决算'], !seesLegacy && ['/history', '历史数据']);
+  const side = keep(['/hr/summary','人事汇总'],['/hr/talent','人才库与邮件库'],['/hr/recruit','人事办理'],['/hr/onboarding','入职事项'],['/hr/people','人员事项'],['/hr/exit','离职事项'],['/track', '在途事项'], ['/center', '中心总览'], ['/s-spend', '课题汇总'], ['/s-res', '资源汇总'], ...groups.filter((g) => g.home).map((g): Page => [g.home, `${g.label}汇总`]), !seesReview && ['/review', '年度决算'], !seesLegacy && ['/history', '历史数据']);
 
   const reqId = route.match(/^\/req\/([^/]+)$/)?.[1];
   const resId = route.match(/^\/res\/([^/]+)$/)?.[1];
@@ -248,6 +249,7 @@ function PortalApp() {
     : fundId ? <Funds me={me} only={fundId} />
     : proj ? <ProjectPage me={me} id={proj[1]} start={proj[2] ?? ''} />
     : current === '/profile' ? <Profile key={route} me={me} id={arg.split('?')[0]} />
+    : current === '/hr/summary' ? <HrSummary me={me} />
     : current === '/hr/talent' ? <Talent me={me} />
     : current === '/hr/onboarding' ? <Onboarding key={route} me={me} />
     : current === '/hr/calendar' ? <InterviewCalendar />

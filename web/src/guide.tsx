@@ -22,6 +22,7 @@ export const MANUALS: Record<string, [string, string, string]> = {
 // entry：本主题的办理入口；一个主题涉及几类申请的，用 entries 分别列出（#121）
 type Topic = { id: string; title: string; who: string; entry?: [string, string]; entries?: [string, string][]; steps: string[]; note: string; more: string[] };
 export const GUIDE_TOPICS: Topic[] = [
+  { id:'hr-summary',title:'人事汇总：名册、个人时间线与在途事项',who:'人事经办、中心负责人及全体成员',entry:['/hr/summary','人事汇总'],steps:['在左侧导航「人事」分组进入「人事汇总」，一站查看人员身份（六级）、所属研究单元或课题、带教 PI、加入日期与当前在办事项。','人事经办与中心负责人可查看全员，并按身份、研究单元/课题和在办状态筛选；普通成员只查看本人行与本人时间线。','点击任一成员「时间线」可按时间串联查看其招录面试、入职、加入表决、双选试做、学期考核及改进目标、身份变化与离职记录；切换到「在途事项」可按已停留天数跟进未办结节点。'],note:'名册与归属直接取自现有人员档案与课题/研究单元成员名单，不在人事汇总重复录入。',more:['hr','member'] },
   { id:'hr-intake',title:'人事：人才筛选、入职与信息收集',who:'授权人事经办及本人',entry:['/hr/talent','人才库与邮件库'],steps:['人事在人才库按申请分类查看资料，核对 TokRouter 抽取证据后决定是否发送邀约。每日邮件拉取时间为北京时间09:00。线上点击「Gmail 授权设置」可查看后台状态和配置步骤。本机完成 Google 授权后，由部署人员配置邮件后台。','入职办理可选择已有人员档案；新人本人飞书登录关联后，在信息收集中填写资料，再由人事上传PDF合同。','离职经老师批准、完成交接并到生效日后，办理离职并更新档案；未回收接口额度将阻止办结。'],note:'菜单依权限显示；未配置邮箱或TokRouter时不会自动连接外部服务。',more:['hr'] },
   { id: 'start', more: ['intern', 'member'], title: '第一次使用：从哪里开始', who: '所有成员', entry: ['/', '我的待办'],
     steps: ['用本人的飞书账号登录中台。若提示账号尚未启用，请联系人事确认档案；GitHub 身份不会自动变成中台权限。',
