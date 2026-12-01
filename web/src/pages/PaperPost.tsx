@@ -1,0 +1,234 @@
+import { useEffect, useState } from 'react';
+import { rpc, useViews, type Me } from '../api';
+import { ActionDialog, Badge, Empty, Loading } from '../ui';
+
+// 新论文通知（0270）：成员登记自己论文的 Hugging Face 论文页（给 arXiv 链接也行，自动换成论文页）。
+// 正则定时去 Hugging Face 查论文页：有页面就往中心全员群发一张新论文卡片、开评议任务；
+// 还没有页面的先存着，私信作者去认领、提交到 Daily Papers，之后每小时复查，也可以点「重新检查」。
+// 评议任务每篇一个，全中心成员可做，读完写一段评议即完成；每人每篇一次，作者本人不计。
+type Status = 'checking' | 'awaiting_page' | 'open' | 'closed' | 'withdrawn';
+
+interface Row {
+  id: string; seq: number; hf_id: string; url: string; title: string | null; summary: string | null; brief: string | null;
+  authors: string | null; status: Status; status_label: string; amount: number | string; days: number;
+  deadline: string | null; opened_at: string | null; closed_at: string | null; closed_count: number | null; created_at: string;
+  user_name: string; mine: boolean; review_count: number; i_reviewed: boolean; can_review: boolean; can_edit: boolean;
+  feishu_state: string | null; feishu_error: string | null;
+}
+interface Review { id: string; paper_post_id: string; seq: number; title: string | null; hf_id: string; user_id: string; user_name: string; note: string; amount: number | string; created_at: string }
+interface Setting { amount: number | string; days: number; updated_by_name: string | null; updated_at: string }
+
+const TONE: Record<Status, string> = { checking: '', awaiting_page: 'warn', open: 'ok', closed: '', withdrawn: '' };
+// numeric 列可能以字符串回来，去掉多余的小数位
+const num = (v: unknown) => {
+  const n = Number(v ?? 0);
+  return Number.isFinite(n) ? String(Math.round(n * 100) / 100) : '0';
+};
+// 库里是 UTC，按北京时间显示
+const when = (v: string | null | undefined) => {
+  const t = v ? Date.parse(v) : NaN;
+  return Number.isNaN(t) ? '—' : new Date(t + 8 * 3600e3).toISOString().slice(5, 16).replace('T', ' ');
+};
+// 卡片是否真发出去了，看队列行的状态：queued 只是排上队
+const feishuText = (state: string | null, err: string | null) =>
+  state === 'sent' ? '卡片已发到中心全员群'
+  : state === 'failed' ? `卡片发送失败${err ? `：${err}` : ''}`
+  : state === 'queued' ? '卡片已进发送队列，等发送端发出'
+  : null;
+
+export function PaperPostPage({ me, seq }: { me: Me; seq?: string }) {
+  const director = me.role === 'director';
+  const { data, error, reload } = useViews<{ rows: Row[]; setting: Setting[]; reviews: Review[] }>({
+    rows: ['paper_post'], setting: ['paper_post_setting'], reviews: ['paper_review'],
+  });
+  const [err, setErr] = useState('');
+  const [msg, setMsg] = useState('');
+  const [form, setForm] = useState(false);
+  const [review, setReview] = useState<Row | null>(null);
+  const [terms, setTerms] = useState<Row | null>(null);
+  const [setting, setSetting] = useState(false);
+  const [opened, setOpened] = useState(false);
+  const target = seq && /^\d+$/.test(seq) ? Number(seq) : null;
+
+  // 从卡片的「写评议」进来（#/paper-post/<号>）：能写就直接打开评议框，只打开一次
+  useEffect(() => {
+    if (!data || opened || target == null) return;
+    setOpened(true);
+    const r = data.rows.find((x) => x.seq === target);
+    if (!r) { setErr(`没有第 ${target} 号新论文，可能已撤回`); return; }
+    if (r.can_review) setReview(r);
+    else if (r.i_reviewed) setMsg(`第 ${r.seq} 号你已经评议过了，每人每篇只计一次。`);
+    else if (r.mine) setMsg(`第 ${r.seq} 号是你登记的论文，作者本人不计。`);
+    else if (r.status === 'closed') setMsg(`第 ${r.seq} 号的评议已截止。`);
+    window.setTimeout(() => document.getElementById(`paper-${r.seq}`)?.scrollIntoView({ block: 'start' }), 0);
+  }, [data, opened, target]);
+
+  if (!data) return <Loading error={error} />;
+  const rows = [...data.rows].sort((a, b) => b.seq - a.seq);
+  const cfg = data.setting[0];
+  const open = rows.filter((r) => r.status === 'open');
+  const mine = rows.filter((r) => r.mine && r.status !== 'open');
+  const others = rows.filter((r) => !r.mine && r.status !== 'open');
+  const reviewsOf = (r: Row) => data.reviews.filter((x) => x.paper_post_id === r.id);
+  // 写操作成功后重新取数；出错交给弹窗显示，不关窗
+  const ok = (p: Promise<unknown>) => p.then(() => { setErr(''); reload(); });
+  const act = (fn: 'recheck_paper_post' | 'withdraw_paper_post', r: Row, confirm?: string) => {
+    if (confirm && !window.confirm(confirm)) return;
+    setErr(''); setMsg('');
+    rpc(fn, { seq: r.seq }).then(() => {
+      setMsg(fn === 'recheck_paper_post' ? `第 ${r.seq} 号已排队重新检查，几分钟内正则会去 Hugging Face 再查一次。` : `第 ${r.seq} 号已撤回。`);
+      reload();
+    }).catch((e: Error) => setErr(e.message));
+  };
+
+  const item = (r: Row) => {
+    const list = reviewsOf(r);
+    const fs = feishuText(r.feishu_state, r.feishu_error);
+    return (
+      <section className="card" id={`paper-${r.seq}`} key={r.seq}
+        style={{ marginBottom: 12, outline: r.seq === target ? '2px solid var(--ink)' : undefined }}>
+        <div className="actions" style={{ marginBottom: 6, justifyContent: 'flex-start', flexWrap: 'wrap' }}>
+          <b>第 {r.seq} 号</b>
+          <Badge tone={TONE[r.status]}>{r.status_label}</Badge>
+          <span className="sub2">{r.user_name} 登记 · {when(r.created_at)}</span>
+          <span className="sub2">每篇评议 {num(r.amount)} 名义币 · 期限 {r.days} 天</span>
+        </div>
+        <p style={{ margin: '0 0 6px' }}>
+          <a href={r.url} target="_blank" rel="noreferrer"><b>{r.title ?? `arXiv ${r.hf_id}`}</b></a>
+        </p>
+        {r.authors && <p className="sub2" style={{ margin: '0 0 6px' }}>作者：{r.authors}</p>}
+        {(r.summary ?? r.brief) && <p style={{ whiteSpace: 'pre-wrap', margin: '0 0 6px' }}>{r.summary ?? r.brief}</p>}
+        {r.status === 'awaiting_page' && (
+          <p className="hint" style={{ margin: '6px 0 0' }}>
+            Hugging Face 上还没有这篇的论文页，卡片先不发。请作者在 Hugging Face 上认领论文、提交到
+            {' '}<a href="https://huggingface.co/papers" target="_blank" rel="noreferrer">Daily Papers</a>；
+            正则每小时复查（登记后 30 天内），提交好了也可以点「重新检查」。
+          </p>
+        )}
+        {r.status === 'checking' && <p className="sub2" style={{ margin: '6px 0 0' }}>正则几分钟内会去 Hugging Face 查论文页。</p>}
+        {r.status === 'open' && <p className="sub2" style={{ margin: '6px 0 0' }}>截止 {when(r.deadline)} · 已有 {r.review_count} 篇评议</p>}
+        {r.status === 'closed' && <p className="sub2" style={{ margin: '6px 0 0' }}>已截止（{when(r.deadline)}），共 {r.closed_count ?? r.review_count} 篇评议</p>}
+        {fs && (r.mine || director) && <p className={r.feishu_state === 'failed' ? 'msg bad' : 'sub2'} style={{ margin: '6px 0 0' }}>{fs}</p>}
+        {r.i_reviewed && <p className="sub2" style={{ margin: '6px 0 0' }}>你已评议过这篇。</p>}
+        {list.length > 0 && (
+          <details style={{ marginTop: 6 }}>
+            <summary className="sub2">{r.mine || director ? `评议（${list.length}）` : '我的评议'}</summary>
+            {list.map((x) => (
+              <div key={x.id} style={{ marginTop: 6 }}>
+                <span className="sub2">{x.user_name} · {when(x.created_at)} · 记 {num(x.amount)} 名义币</span>
+                <p style={{ whiteSpace: 'pre-wrap', margin: '2px 0 0' }}>{x.note}</p>
+              </div>
+            ))}
+          </details>
+        )}
+        <div className="actions" style={{ marginTop: 10, justifyContent: 'flex-start', flexWrap: 'wrap' }}>
+          <a className="ghost sm" href={r.url} target="_blank" rel="noreferrer">看论文</a>
+          {r.can_review && <button className="sm" onClick={() => setReview(r)}>写评议</button>}
+          {(r.mine || director) && r.status === 'awaiting_page' && <button className="ghost sm" onClick={() => act('recheck_paper_post', r)}>重新检查</button>}
+          {(r.mine || director) && (r.status === 'checking' || r.status === 'awaiting_page') &&
+            <button className="ghost sm" onClick={() => act('withdraw_paper_post', r, `确定撤回第 ${r.seq} 号登记吗？`)}>撤回</button>}
+          {r.can_edit && (r.status === 'checking' || r.status === 'awaiting_page' || r.status === 'open') &&
+            <button className="ghost sm" onClick={() => setTerms(r)}>改币额 / 期限</button>}
+        </div>
+      </section>
+    );
+  };
+
+  return (
+    <div className="wb">
+      <h2>新论文</h2>
+      <p className="hint">
+        有新论文上了 arXiv，在这里登记它的 Hugging Face 论文页（给 arXiv 链接也行）。正则查到论文页后，往中心全员群发一张新论文卡片，
+        并开一个评议任务：读完到本页写一段评议即完成，每人每篇一次、作者本人不计，
+        每篇默认 {num(cfg?.amount ?? 2)} 名义币、{cfg?.days ?? 7} 天内有效。
+        Hugging Face 上还没有论文页的，登记先存着，正则会私信作者先去认领、提交到 Daily Papers。
+      </p>
+      {err && <p className="err">{err}</p>}
+      {msg && <p className="msg ok">{msg}</p>}
+      {director && (
+        <p className="hint">
+          默认：每篇 {num(cfg?.amount)} 名义币、期限 {cfg?.days ?? '—'} 天
+          {cfg?.updated_by_name && ` · ${cfg.updated_by_name} ${when(cfg.updated_at)} 设定`}
+          {' '}<button className="ghost sm" onClick={() => setSetting(true)}>更改</button>
+        </p>
+      )}
+      <div className="actions" style={{ margin: '0 0 16px', justifyContent: 'flex-start' }}>
+        <button onClick={() => setForm(true)}>登记新论文</button>
+      </div>
+
+      <h3>评议中（{open.length}）</h3>
+      {open.length === 0 ? <Empty>现在没有评议中的新论文。</Empty> : open.map(item)}
+
+      <h3>我登记的</h3>
+      {mine.length === 0 ? <Empty>{rows.some((r) => r.mine) ? '你登记的论文都在评议中。' : '还没有登记过论文。'}</Empty> : mine.map(item)}
+
+      {others.length > 0 && <>
+        <h3>其他（{others.length}）</h3>
+        {others.map(item)}
+      </>}
+
+      {form && <ActionDialog
+        title="登记新论文"
+        submitLabel="登记"
+        hint="填 Hugging Face 论文页（huggingface.co/papers/<arXiv 编号>）或 arXiv 链接。正则查到论文页后发卡片到中心全员群；还没有论文页的会私信你。"
+        fields={director ? [
+          { name: 'url', label: '论文页或 arXiv 链接' },
+          { name: 'brief', label: '一句话摘要（可不填，不填取论文摘要第一句）', type: 'area', required: false },
+          { name: 'amount', label: `每篇评议名义币（留空用默认 ${num(cfg?.amount ?? 2)}）`, type: 'number', required: false },
+          { name: 'days', label: `期限天数（留空用默认 ${cfg?.days ?? 7}）`, type: 'number', required: false },
+        ] : [
+          { name: 'url', label: '论文页或 arXiv 链接' },
+          { name: 'brief', label: '一句话摘要（可不填，不填取论文摘要第一句）', type: 'area', required: false },
+        ]}
+        onSubmit={(v) => rpc('register_paper_post', {
+          url: v.url, brief: v.brief || null,
+          amount: director && v.amount ? Number(v.amount) : null,
+          days: director && v.days ? Number(v.days) : null,
+        }).then((n: unknown) => {
+          setErr('');
+          setMsg(`已登记${typeof n === 'number' ? `（第 ${n} 号）` : ''}，正则几分钟内去 Hugging Face 查论文页。`);
+          reload();
+        })}
+        onClose={() => setForm(false)} />}
+
+      {review && <ActionDialog
+        title={`评议第 ${review.seq} 号：${(review.title ?? `arXiv ${review.hf_id}`).slice(0, 30)}`}
+        submitLabel="提交评议"
+        hint={<>读完论文后写一段评议（10–1000 字）：亮点、疑问或可以改进的地方。提交即完成，每人每篇一次，记 {num(review.amount)} 名义币（到季度上限的记 0）。
+          {' '}<a href={review.url} target="_blank" rel="noreferrer">看论文</a></>}
+        fields={[{ name: 'note', label: '评议', type: 'area' }]}
+        onSubmit={(v) => {
+          if (v.note.trim().length < 10) return Promise.reject(new Error('评议至少写 10 个字'));
+          return rpc('submit_paper_review', { seq: review.seq, note: v.note }).then((amt: unknown) => {
+            const n = Number(amt ?? 0);
+            setErr('');
+            setMsg(n > 0 ? `评议已提交，记 ${num(n)} 名义币。` : '评议已提交；本季度名义币已到上限或你不在册，这次记 0。');
+            reload();
+          });
+        }}
+        onClose={() => setReview(null)} />}
+
+      {terms && <ActionDialog
+        title={`第 ${terms.seq} 号的币额和期限`}
+        submitLabel="保存"
+        hint={terms.status === 'open' ? '评议中的，截止时间从发卡片时起算，群里原卡片跟着改。已提交的评议按当时的币额计。' : '论文页出现、发卡片时按这里的期限算截止时间。'}
+        fields={[
+          { name: 'amount', label: '每篇评议名义币', type: 'number', value: num(terms.amount) },
+          { name: 'days', label: '期限天数（1–60）', type: 'number', value: String(terms.days) },
+        ]}
+        onSubmit={(v) => ok(rpc('set_paper_post_terms', { seq: terms.seq, amount: v.amount ? Number(v.amount) : null, days: v.days ? Number(v.days) : null }))}
+        onClose={() => setTerms(null)} />}
+
+      {setting && <ActionDialog
+        title="新论文的默认币额和期限"
+        submitLabel="保存"
+        hint="只影响之后登记的论文；已登记的单篇在列表里改。"
+        fields={[
+          { name: 'amount', label: '每篇评议名义币', type: 'number', value: num(cfg?.amount ?? 2) },
+          { name: 'days', label: '期限天数（1–60）', type: 'number', value: String(cfg?.days ?? 7) },
+        ]}
+        onSubmit={(v) => ok(rpc('set_paper_post_setting', { amount: Number(v.amount), days: Number(v.days) }))}
+        onClose={() => setSetting(false)} />}
+    </div>
+  );
+}
