@@ -1773,6 +1773,34 @@ async function feedbackSync(env: Env) {
   }
 }
 
+// ---------- 新论文通知（0270） ----------
+// 待办由 paper_post_todo 给：新登记的和点了重新检查的查论文页，等论文页的 30 天内每小时查一次，到截止时间就截止。
+// 只查论文页在不在、取标题摘要作者；不读点赞数、不看是谁点的——平台指标不进卡片，也不发币。
+async function paperPostSync(env: Env) {
+  const todo = await withUser(env, null, (sql) => sql`select id, hf_id, job from public.paper_post_todo()`)
+    .catch((e) => { console.error('新论文待办', e); return [] as { id: string; hf_id: string; job: string }[]; });
+  if (!todo.length) return;
+  for (const t of todo) {
+    if (t.job === 'close') {
+      await withUser(env, null, (sql) => sql`select public.paper_post_close(${t.id}::uuid)`)
+        .catch((e) => console.error('新论文截止', t.hf_id, e));
+      continue;
+    }
+    const r = await fetch(`https://huggingface.co/api/papers/${encodeURIComponent(t.hf_id)}`,
+      { headers: { accept: 'application/json', 'user-agent': 'zhengze-paper-post' } })
+      .catch((e) => ({ ok: false, status: 0 }) as any);
+    // 404 是没有论文页，按「等页面」处理；网络不通或 5xx 是没查成，下一轮再查，别据此私信作者说页面不存在
+    if (!r.ok && r.status !== 404) { console.error('查论文页', t.hf_id, r.status); continue; }
+    const j: any = r.ok ? await r.json().catch(() => null) : null;
+    const names = (v: any) => Array.isArray(v) ? v.map((a: any) => (typeof a === 'string' ? a : a?.name ?? '')).filter(Boolean).join('、') : null;
+    const title = typeof j?.title === 'string' ? j.title : typeof j?.paper?.title === 'string' ? j.paper.title : null;
+    const summary = typeof j?.summary === 'string' ? j.summary : typeof j?.paper?.summary === 'string' ? j.paper.summary : null;
+    const authors = names(j?.authors) || names(j?.paper?.authors) || null;
+    await withUser(env, null, (sql) => sql`select public.paper_post_page(${t.id}::uuid, ${!!r.ok}, ${title}, ${summary}, ${authors})`)
+      .catch((e) => console.error('新论文开任务', t.hf_id, e));
+  }
+}
+
 async function feishu(path: string, init: RequestInit) {
   const r = await fetch('https://open.feishu.cn/open-apis' + path, init);
   return (await r.json()) as any;
@@ -2589,6 +2617,8 @@ export default {
     // 会议幻灯（0266）：快照导出 PDF、质疑卡建议归类
     await snapshotPdfSync(env).catch((e) => console.error('快照导出 PDF', e));
     await suggestAxes(env).catch((e) => console.error('质疑卡建议归类', e));
+    // 新论文通知（0270）：新登记的查论文页、等论文页的每小时查一次、到截止时间就截止
+    await paperPostSync(env).catch((e) => console.error('新论文通知', e));
     // 每日卡片（0262）：总开关打开、北京时间 9 点以后，每人每天一张
     await withUser(env, null, (sql) => sql`select public.daily_card_tick()`).catch((e) => console.error('每日卡片', e));
     // 飞书头像补齐每小时一轮（每小时头 5 分钟）
