@@ -195,7 +195,7 @@ cross join lateral (
     select
       'recruit'::text as category,
       '招录 · ' || e.action as title,
-      coalesce(e.note, a.direction, '') as detail,
+      case when has_perm('people.manage') then coalesce(e.note, a.direction, '') else coalesce(a.direction, '') end as detail,  -- 招录事件原始记录只给人事看，与 api.hr_event 一致
       coalesce(au.name, '系统') as actor,
       e.created_at as at
     from hr_application a
@@ -267,7 +267,7 @@ cross join lateral (
     select
       case r.kind when 'dual' then 'dual' when 'assessment' then 'assessment' else 'record' end as category,
       '人事记录 · ' || r.kind || '（' || r.state || '）' as title,
-      coalesce(r.data->>'period', r.data->>'type', r.data->>'conclusion', '') as detail,
+      coalesce(r.data->>'period', r.data->>'type', case when has_perm('people.manage') or r.kind <> 'assessment' or r.state = 'approved' then r.data->>'conclusion' end, '') as detail,  -- 未批准的评价意见不给本人看，与 api.hr_record 一致
       '人事'::text as actor,
       r.created_at as at
     from hr_record r
