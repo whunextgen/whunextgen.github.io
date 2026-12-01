@@ -11,7 +11,9 @@
 --         登记时和截止前只有中心负责人能改这一篇的币额和期限。每人每篇只计一次，作者本人不计。
 --         支持即完成，coin_task_give(..., 'paper_support', ...) 记入名义币（coin_ledger.kind = 'task'），规则同其他任务。
 --   截止：worker 到点截止，原卡片原地改成「已截止，共 N 人支持」，不另发一条。
---   支持这个动作由成员自己在 Hugging Face 上做，正则不替人点、不收集任何人的 Hugging Face token。
+--   成员自己在 Hugging Face 上支持，正则不收集 token、不替人点赞。
+--   核对（选填）：成员可在「论文支持」页填自己的 Hugging Face 用户名；截止时 worker 读一次论文页的公开点赞名单，
+--         名单上没有的记「未核对到」，截止后私信中心负责人看一眼——只作提示，不自动扣币。
 
 create table paper_post_setting (
   id         boolean primary key default true check (id),
@@ -23,7 +25,7 @@ create table paper_post_setting (
 insert into paper_post_setting default values;
 
 insert into coin_task_rule (code, label, amount, quarter_cap, sort)
-values ('paper_support', '新论文支持（每篇默认 2，中心负责人登记时可改）', 2, null, 71)
+values ('paper_support', '新论文支持', 2, null, 71)
 on conflict (code) do nothing;
 
 create table paper_post (
@@ -44,6 +46,8 @@ create table paper_post (
   opened_at       timestamptz,
   closed_at       timestamptz,
   closed_count    int,
+  closed_unmatched int,                                          -- 截止核对时不在公开点赞名单上的人数（只提示，不扣币）
+  verified_at     timestamptz,                                   -- 截止时核对过名单的时间；没读到名单为空
   created_at      timestamptz not null default now(),
   updated_at      timestamptz not null default now()
 );
@@ -56,9 +60,13 @@ create table paper_support (
   paper_post_id uuid not null references paper_post(id),
   user_id       uuid not null references app_user(id),
   amount        numeric(10,2) not null default 0,
+  verify_result text check (verify_result in ('matched', 'unmatched')),   -- 截止时按公开点赞名单核对一次；unmatched 即「未核对到」
   created_at    timestamptz not null default now(),
   unique (paper_post_id, user_id)
 );
+-- 成员自己的 Hugging Face 用户名（选填）：只用于截止时按公开点赞名单核对一次，不换 token、不替人点赞
+alter table app_user add column if not exists hf_user text
+  check (hf_user is null or hf_user ~ '^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$');
 select seal('paper_post_setting', 'paper_post', 'paper_support');
 -- paper_post_setting 的 id 是布尔，不挂 trg_audit，改设置时在函数里记审计（同 0268）
 create trigger audit after insert or update or delete on paper_post for each row execute function trg_audit();
@@ -205,8 +213,8 @@ begin
   update paper_post set status = 'withdrawn', updated_at = now() where id = p.id;
 end $$;
 
--- 点「我已支持」：点一下即完成，当场记名义币，返回 {url, amount}；不用写任何内容。
--- 已截止、作者本人、已经支持过的都直接报错，不重复记
+-- 点「我已支持」：点一下即完成，当场记名义币，返回 {url, amount, already}；不用写任何内容。
+-- 已截止、作者本人报错；已经支持过的再点不报错，返回 already=true、amount=0，不重复记币。
 create function support_paper_post(p_seq int) returns jsonb language plpgsql security definer set search_path = public as $$
 declare p paper_post; amt numeric; u text;
 begin
@@ -216,13 +224,25 @@ begin
   if p.status in ('checking', 'awaiting_page') then raise exception '这篇论文的卡片还没发出来，等论文页出来再支持'; end if;
   if p.status <> 'open' or p.deadline <= app_now() then raise exception '第 % 号已截止，不能再支持', p.seq; end if;
   if p.user_id = app_uid() then raise exception '第 % 号是你登记的论文，作者本人不计币', p.seq; end if;
-  if exists (select 1 from paper_support x where x.paper_post_id = p.id and x.user_id = app_uid()) then
-    raise exception '第 % 号你已经支持过了，每人每篇一次', p.seq;
-  end if;
   u := paper_post_url(p.hf_id);
+  if exists (select 1 from paper_support x where x.paper_post_id = p.id and x.user_id = app_uid()) then
+    return jsonb_build_object('url', u, 'amount', 0, 'already', true);
+  end if;
   amt := coin_task_give(app_uid(), 'paper_support', p.id::text, p.amount, format('支持新论文第 %s 号：%s', p.seq, left(coalesce(p.title, p.hf_id), 80)));
   insert into paper_support (paper_post_id, user_id, amount) values (p.id, app_uid(), coalesce(amt, 0));
-  return jsonb_build_object('url', u, 'amount', coalesce(amt, 0));
+  return jsonb_build_object('url', u, 'amount', coalesce(amt, 0), 'already', false);
+end $$;
+
+-- 填 / 改自己的 Hugging Face 用户名（选填，留空即清除）。只做截止时的公开名单核对，不换 token、不替人点赞
+create function set_hf_account(p_hf text) returns text language plpgsql security definer set search_path = public as $$
+declare s text := nullif(btrim(coalesce(p_hf, '')), '');
+begin
+  if app_uid() is null then raise exception '请先登录' using errcode = '42501'; end if;
+  if s is not null and s !~ '^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$' then
+    raise exception 'Hugging Face 用户名只能用字母、数字、下划线、点、连字符，最长 64 个字符';
+  end if;
+  update app_user set hf_user = s where id = app_uid();
+  return s;
 end $$;
 
 -- ---------- 中心负责人 ----------
@@ -299,7 +319,7 @@ begin
     summary = coalesce(p.brief, paper_post_brief(p_summary)), updated_at = now()
   where id = p.id returning * into p;
   insert into feishu_outbox (target, payload)
-  values ('group', jsonb_strip_nulls(jsonb_build_object('text', paper_post_text(p), 'url', '#/paper-post/' || p.seq || '/support', 'btn', '去支持',
+  values ('group', jsonb_strip_nulls(jsonb_build_object('text', paper_post_text(p), 'url', '#/paper-post/' || p.seq || '/support', 'btn', '我已支持',
     'card', session_card_clean(paper_post_card(p)), 'ref', jsonb_build_object('paper_post', p.id),
     'by', '正则', 'at', to_char(app_now() at time zone 'Asia/Shanghai', 'MM-DD HH24:MI'))))
   returning id into oid;
@@ -307,17 +327,37 @@ begin
   return 'open';
 end $$;
 
--- 截止：原卡片改成截止状态。返回支持人数
-create function paper_post_close(p_id uuid) returns int language plpgsql security definer set search_path = public as $$
-declare p paper_post; n int;
+-- 截止：原卡片改成截止状态。p_upvoters 是 worker 读到的公开点赞名单（读不到、或名单为空就给 null，不核对）。
+-- 核对只做一次：填了 Hugging Face 用户名、名单上有的记 matched，名单上没有的记 unmatched（「未核对到」）；
+-- 结果只私信中心负责人看一眼，不自动扣币、不在群里点名。返回支持人数
+create function paper_post_close(p_id uuid, p_upvoters jsonb default null) returns int language plpgsql security definer set search_path = public as $$
+declare p paper_post; n int; m int; names text[]; who text; d uuid;
 begin
   if app_uid() is not null then raise exception '当前角色不能执行此操作' using errcode = '42501'; end if;
   select * into p from paper_post where id = p_id for update;
   if not found or p.status <> 'open' or p.deadline > app_now() then return null; end if;
+  if p_upvoters is not null and jsonb_typeof(p_upvoters) = 'array' and jsonb_array_length(p_upvoters) > 0 then
+    names := array(select lower(btrim(x)) from jsonb_array_elements_text(p_upvoters) x where btrim(x) <> '');
+    update paper_support s
+      set verify_result = case when lower(btrim(u.hf_user)) = any(names) then 'matched' else 'unmatched' end
+      from app_user u
+      where u.id = s.user_id and s.paper_post_id = p.id and nullif(btrim(u.hf_user), '') is not null;
+  end if;
   select count(*) into n from paper_support where paper_post_id = p.id;
-  update paper_post set status = 'closed', closed_at = now(), closed_count = n, updated_at = now()
+  select count(*) into m from paper_support where paper_post_id = p.id and verify_result = 'unmatched';
+  update paper_post set status = 'closed', closed_at = now(), closed_count = n, closed_unmatched = m,
+    verified_at = case when names is null then null else now() end, updated_at = now()
   where id = p.id returning * into p;
   perform paper_post_edit_card(p);
+  if m > 0 then
+    select string_agg(format('%s（Hugging Face：%s）', u.name, u.hf_user), '、') into who
+      from paper_support s join app_user u on u.id = s.user_id
+      where s.paper_post_id = p.id and s.verify_result = 'unmatched';
+    for d in select id from app_user where role = 'director' and active loop
+      perform paper_post_dm(d, format('第 %s 号「%s」已截止，共 %s 人支持。按 Hugging Face 公开点赞名单核对，有 %s 人对不上：%s。'
+        '只作提示，没有扣币，请你看一下。', p.seq, left(coalesce(p.title, p.hf_id), 60), n, m, who));
+    end loop;
+  end if;
   return n;
 end $$;
 
@@ -325,6 +365,7 @@ end $$;
 create view api.paper_post as
   select p.id, p.seq, p.hf_id, paper_post_url(p.hf_id) as url, p.title, p.summary, p.brief, p.authors, p.status,
          paper_post_status_label(p.status) as status_label, p.amount, p.days, p.deadline, p.opened_at, p.closed_at, p.closed_count,
+         p.closed_unmatched, p.verified_at,
          p.created_at, u.name as user_name, (p.user_id = app_uid()) as mine,
          (select count(*) from paper_support x where x.paper_post_id = p.id)::int as support_count,
          exists (select 1 from paper_support x where x.paper_post_id = p.id and x.user_id = app_uid()) as i_supported,
@@ -337,7 +378,7 @@ create view api.paper_post as
 
 -- 支持记录：本人看自己的，作者看自己论文的，中心负责人看全部
 create view api.paper_support as
-  select d.id, d.paper_post_id, p.seq, p.title, p.hf_id, d.user_id, u.name as user_name, d.amount, d.created_at
+  select d.id, d.paper_post_id, p.seq, p.title, p.hf_id, d.user_id, u.name as user_name, d.amount, u.hf_user, d.verify_result, d.created_at
   from paper_support d join paper_post p on p.id = d.paper_post_id join app_user u on u.id = d.user_id
   where app_uid() is not null and (d.user_id = app_uid() or p.user_id = app_uid() or app_role() = 'director');
 
@@ -346,11 +387,15 @@ create view api.paper_post_setting as
   from paper_post_setting s left join app_user b on b.id = s.updated_by
   where app_uid() is not null;
 
-grant select on api.paper_post, api.paper_support, api.paper_post_setting to app_api;
+create view api.hf_account as
+  select u.id as user_id, coalesce(u.hf_user, '') as hf_user
+  from app_user u where u.id = app_uid();
+
+grant select on api.paper_post, api.paper_support, api.paper_post_setting, api.hf_account to app_api;
 
 select expose('register_paper_post(text, text, numeric, int)', 'recheck_paper_post(int)', 'withdraw_paper_post(int)',
-              'support_paper_post(int)', 'set_paper_post_setting(numeric, int)', 'set_paper_post_terms(int, numeric, int)',
-              'paper_post_todo()', 'paper_post_page(uuid, boolean, text, text, text)', 'paper_post_close(uuid)');
+              'support_paper_post(int)', 'set_hf_account(text)', 'set_paper_post_setting(numeric, int)', 'set_paper_post_terms(int, numeric, int)',
+              'paper_post_todo()', 'paper_post_page(uuid, boolean, text, text, text)', 'paper_post_close(uuid, jsonb)');
 revoke all on function paper_post_dm(uuid, text), paper_post_card(paper_post), paper_post_text(paper_post), paper_post_edit_card(paper_post),
                        paper_post_brief(text), paper_post_parse(text) from public;
 -- 视图里要调这两个小工具
