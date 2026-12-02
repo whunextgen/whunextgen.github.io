@@ -1,6 +1,57 @@
-import{useViews,rpc}from'../../api';import{Loading}from'../../ui';import{type Row,f,options,label,useActions}from'./shared';
-import { t } from '../../i18n';
-export function DirectionRouting({users,onSaved}:{users:Row[];onSaved:()=>void}){
- const{data,error,reload}=useViews<{directions:Row[];eligible:Row[];load:Row[]}>({load:['hr_interview_load'],eligible:['hr_interviewer_direction'],directions:['hr_direction']});const a=useActions(()=>{reload();onSaved();});if(!data)return <Loading error={error}/>;
- return <section className="card"><h3>{t('面试方向与系统指派')}</h3><p className="hint">{t('候选人只选方向。配置各方向可面试的博士池。系统优先选择累计指派次数较少的两位博士，次数相同优先选择最久未分派者。资格范围不同，无法保证全体博士次数完全相等。未配置或博士账号无效时保留为“方向待分派”，由人事待办承接。保存配置后，系统会自动分派该方向的待分派申请；不会改派已经进行中的面试。')}</p>{a.error}{data.directions.sort((a,b)=>a.sort-b.sort).map(d=><article className="card" key={d.code}><div className="top"><h3>{d.name}</h3><button className="sm" onClick={()=>a.setAct({title:t('配置{name}面试博士', { name: d.name }),fields:[f('judge1',t('可面试博士 A'),{options:options(users.filter(u=>u.kind==='phd')),value:d.judge1_id||undefined}),f('judge2',t('可面试博士 B'),{options:options(users.filter(u=>u.kind==='phd')),value:d.judge2_id||undefined})],run:v=>rpc('hr_set_direction',{code:d.code,...v})})}>{t('配置基础博士池')}</button></div><div className="acts"><button className="ghost sm" onClick={()=>a.setAct({title:t('增加{name}面试博士', { name: d.name }),fields:[f('user',t('可面试此方向的博士'),{options:options(users.filter(u=>u.kind==='phd'))})],run:v=>rpc('hr_set_interviewer',{user:v.user,direction:d.code,enabled:true})})}>{t('添加面试博士')}</button></div><p className="hint">{t('额外可面试博士：')}{data.eligible.filter(e=>e.direction_code===d.code).map(e=>label(users,e.user_id)).join(t('、'))||t('尚未配置')}</p><p className="hint">{t('累计负担：')}{data.load.filter(u=>[d.judge1_id,d.judge2_id,...data.eligible.filter(e=>e.direction_code===d.code).map(e=>e.user_id)].includes(u.id)).map(u=>t('{name} {assignments}次', { name: u.name, assignments: u.assignments })).join(' · ')||t('尚无可分派博士')}</p><p>{d.judge1_id?t('基础池：{0}、{1}', { 0: label(users,d.judge1_id), 1: label(users,d.judge2_id) }):t('尚未配置 · 等待确认各博士可面试的方向')}</p></article>)}{a.dialog}</section>;
+import {useState} from 'react';
+import {useViews,rpc} from '../../api';
+import {Loading} from '../../ui';
+import {type Row,KIND,useActions} from './shared';
+import {t} from '../../i18n';
+
+export function DirectionRouting({people,trial,onSaved}:{people:Row[];trial:boolean;onSaved:()=>void}) {
+ const {data,error,reload}=useViews<{directions:Row[];eligible:Row[];load:Row[];stats:Row[]}>({
+  directions:['hr_direction'],eligible:['hr_interviewer_direction'],load:['hr_interview_load'],stats:['hr_interview_trial_stats']
+ });
+ const [query,setQuery]=useState('');
+ const [saving,setSaving]=useState(false);
+ const actions=useActions(()=>{reload();onSaved();});
+ if(!data)return <Loading error={error}/>;
+
+ const directions=[...data.directions].sort((a,b)=>a.sort-b.sort);
+ const loads=new Map(data.load.map(row=>[row.id,row.assignments]));
+ const rows=[...people].filter(row=>row.name.toLowerCase().includes(query.trim().toLowerCase()))
+  .sort((a,b)=>a.name.localeCompare(b.name,'zh-CN'));
+
+ return <section className="card">
+  <div className="top"><h3>{t('面试官配置')}</h3>
+   <button className="ghost" onClick={()=>actions.setAct({
+    title:trial?t('关闭进组意向试行'):t('启用进组意向试行'),
+    fields:[],run:()=>rpc('hr_set_intent_trial',{enabled:!trial})
+   })}>{trial?t('关闭意向试行'):t('启用意向试行')}</button>
+  </div>
+  <p className="hint">{t('按方向勾选面试资格。独立牵头项目由博士面试，跟随项目学习优先由硕士面试，缺额由博士补足。同池优先指派累计次数较少的人。')}</p>
+  {actions.error}
+  <input aria-label={t('搜索人员姓名')} placeholder={t('搜索人员姓名')} value={query} onChange={e=>setQuery(e.target.value)}/>
+  <div className="scroll"><table>
+   <thead><tr><th>{t('姓名')}</th><th>{t('身份与账号')}</th><th>{t('累计指派')}</th>{directions.map(d=><th key={d.code}>{d.name}</th>)}</tr></thead>
+   <tbody>{rows.map(person=>{
+    const qualified=['phd','master'].includes(person.kind)&&['active','offroll'].includes(person.status)&&!!person.account_active;
+    const status=person.status==='left'?t('已离开'):!person.user_id?t('未关联账号'):!person.account_active?t('账号未启用'):person.status==='pending'?t('档案待确认'):'';
+    return <tr key={person.id}><td>{person.name}</td><td>{KIND[person.kind]||person.kind}{status?' · '+status:''}</td><td>{loads.get(person.user_id)??'—'}</td>
+     {directions.map(d=>{
+      const checked=!!person.user_id&&([d.judge1_id,d.judge2_id].includes(person.user_id)||
+       data.eligible.some(row=>row.user_id===person.user_id&&row.direction_code===d.code));
+      return <td key={d.code}><input type="checkbox" aria-label={person.name+' '+d.name}
+       checked={checked} disabled={!qualified&&!checked||saving}
+       onChange={e=>{const enabled=e.target.checked;setSaving(true);void actions.run(()=>rpc('hr_set_interviewer',{user:person.user_id,direction:d.code,enabled})).finally(()=>setSaving(false));}}/></td>;
+     })}</tr>;
+   })}</tbody>
+  </table></div>
+  {!rows.length&&<p>{t('没有匹配的人员')}</p>}
+  {data.stats.length>0&&<section>
+   <h3>{t('进组意向试行记录')}</h3>
+   <div className="scroll"><table><thead><tr>{['进组目标','意向表','已凑齐两人','主动申请','使用拒绝卡','无时间提请','简历拒绝'].map(label=><th key={label}>{t(label)}</th>)}</tr></thead>
+   <tbody>{data.stats.map(row=><tr key={row.interview_intent}>
+    <td>{row.interview_intent==='lead'?t('独立牵头项目'):t('先跟随项目学习')}</td>
+    <td>{row.forms}</td><td>{row.paired}</td><td>{row.volunteered}</td><td>{row.refused}</td><td>{row.no_time}</td><td>{row.resume_rejected}</td>
+   </tr>)}</tbody></table></div>
+  </section>}
+  {actions.dialog}
+ </section>;
 }

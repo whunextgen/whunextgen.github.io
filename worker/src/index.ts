@@ -90,6 +90,8 @@ export const RPC: Record<string, [string, string][]> = {
   hr_set_recruit_settings: [['teacher','uuid'],['coordinator','uuid']],
   hr_set_interviewer: [['user','uuid'],['direction','text'],['enabled','boolean']],
   hr_set_direction: [['code','text'],['judge1','uuid'],['judge2','uuid']],
+  hr_volunteer_interview: [['id','uuid']],
+  hr_set_intent_trial: [['enabled','boolean']],
   hr_dispatch_direction: [['id','uuid']],
   hr_queue_invitation: [['application','uuid'],['template','uuid'],['note','text']],
   hr_cancel_invitation: [['id','uuid'],['note','text']],
@@ -2403,7 +2405,7 @@ export default {
           const raw = await req.text(); if (raw.length>100000) return json({error:'请求过大'},413);
           const body = JSON.parse(raw);
           if (!/^[a-f0-9]{64}$/.test(body.token ?? '')) return json({error:'链接失效'},400);
-          await withUser(env,null,sql=>sql`select hr_public_submit(${body.token},${JSON.stringify(body.slots)}::jsonb,${String(body.note??'')},${String(body.direction??'')})`);
+          await withUser(env,null,sql=>sql`select hr_public_submit(${body.token},${JSON.stringify(body.slots)}::jsonb,${String(body.note??'')},${String(body.direction??'')},${String(body.intent??'')})`);
           return json({ok:true},200,{'cache-control':'no-store'});
         }
         return json({error:'不支持此方法'},405);

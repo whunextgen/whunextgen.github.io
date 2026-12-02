@@ -65,7 +65,7 @@ export async function startLocal({port=5180,dataDir,simulateLogin=false,gmailSet
    }
    if(url.pathname==='/public/hr/collection'){
     if(req.method==='GET'){const token=url.searchParams.get('token')||'';const result=await local.run(null,async tx=>(await tx.query('select hr_public_form($1) result',[token])).rows[0].result);return send(res,200,result,{'referrer-policy':'no-referrer'});}
-    if(req.method==='POST'){const b=await body();await local.run(null,tx=>tx.query('select hr_public_submit($1,$2::jsonb,$3,$4)',[b.token,JSON.stringify(b.slots),String(b.note||''),String(b.direction||'')]));return send(res,200,{ok:true});}
+    if(req.method==='POST'){const b=await body();await local.run(null,tx=>tx.query('select hr_public_submit($1,$2::jsonb,$3,$4,$5)',[b.token,JSON.stringify(b.slots),String(b.note||''),String(b.direction||''),String(b.intent||'')]));return send(res,200,{ok:true});}
     return send(res,405,{error:'不支持此方法'});
    }
    if(url.pathname==='/health')return send(res,200,{ok:true,local:true});
