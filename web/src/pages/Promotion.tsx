@@ -7,8 +7,10 @@ import { t, tn } from '../i18n';
 // 提交后正则私信审批人（默认曲保杰，中心负责人可改）。审批人通过时选渠道：
 // 发通知（0282）：正则以卡片发到中心全员群（标题、正文、可选按钮、可选 @所有人），发出后可以在原卡片上修改；
 // 审批人和中心负责人可以直接发，不用走申请。微信群和小红书没有对外接口，人工发好以后在本页登记。
+// 网站（0283）：通过时填新闻标题、分类、一句话摘要，正则向网站仓库的 main 提 PR，合并后即发布；9 月 13 日以后通过的可以补提。
 type Status = 'pending' | 'returned' | 'approved' | 'rejected' | 'withdrawn';
-type Act = 'approve' | 'return' | 'reject' | 'draft' | 'publish' | 'edit';
+type Act = 'approve' | 'return' | 'reject' | 'draft' | 'publish' | 'edit' | 'site';
+type SiteState = 'queued' | 'pr_open' | 'merged' | 'closed' | 'failed' | 'manual';
 type Tab = 'outside' | 'notice';
 
 interface Pub { at?: string; by?: string; url?: string; auto?: boolean }
@@ -21,6 +23,9 @@ interface Row {
   user_name: string; decided_by_name: string | null; mine: boolean; can_decide: boolean;
   notice_title: string | null; btn_text: string | null; btn_url: string | null; at_all: boolean; direct: boolean;
   can_notice: boolean; edit_state: string | null; edit_error: string | null;
+  site_title: string | null; site_category: string | null; site_summary: string | null; site_cover: string | null; site_slug: string | null;
+  site_text: string | null; site_title_en: string | null; site_summary_en: string | null; site_text_en: string | null;
+  site_state: SiteState | null; site_pr_url: string | null; site_pr_number: number | null; site_error: string | null; site_can_queue: boolean;
 }
 interface Setting { approver_id: string | null; approver_name: string | null; approver_active: boolean; updated_by_name: string | null; updated_at: string }
 
@@ -32,7 +37,7 @@ type RawRow = Omit<Row, 'want_channels' | 'channels' | 'manual_todo' | 'publishe
 const ST: Record<Status, [string, string]> = {
   pending: [t('待审批'), 'warn'], returned: [t('已退回'), 'bad'], approved: [t('已通过'), 'ok'], rejected: [t('已拒绝'), ''], withdrawn: [t('已撤回'), ''],
 };
-const CH: Record<string, string> = { feishu: t('发通知'), wechat: t('微信群'), xiaohongshu: t('小红书') };
+const CH: Record<string, string> = { feishu: t('发通知'), wechat: t('微信群'), xiaohongshu: t('小红书'), website: t('网站') };
 const CH_OPTIONS: [string, string][] = Object.entries(CH);
 // 通知是否真发出去了，看队列行的状态：queued 只是排上队，不代表已经发到群里
 const feishuText = (state: string | null | undefined, err: string | null | undefined) =>
@@ -59,6 +64,35 @@ const btnCheck = (v: Record<string, string>) => {
 const noticeArgs = (v: Record<string, string>) => ({
   title: v.title?.trim() || null, btn_text: v.btn_text?.trim() || null, btn_url: v.btn_url?.trim() || null,
 });
+// 网站新闻（0283）：分类与网站 news 的 category 一致
+const CATS: [string, string][] = [
+  ['News', t('新闻（News）')], ['Award', t('获奖（Award）')], ['Event', t('活动（Event）')],
+  ['Talk', t('报告（Talk）')], ['Paper', t('论文（Paper）')], ['Recruitment', t('招生招聘（Recruitment）')],
+];
+// req：单独提交网站新闻时标题、分类、摘要必填；在「通过」弹窗里只有选了网站才填
+const siteFields = (r?: Partial<Row>, req = false) => {
+  const p = req ? '' : t('网站：');
+  return [
+    { name: 'site_title', label: p + t('新闻标题（80 字以内）'), required: req, value: r?.site_title ?? '' },
+    { name: 'site_category', label: p + t('新闻分类'), options: CATS, required: req, value: r?.site_category ?? '' },
+    { name: 'site_summary', label: p + t('一句话摘要（300 字以内）'), required: req, value: r?.site_summary ?? '' },
+    { name: 'site_cover', label: p + t('封面图（可不填；网站里 / 开头的图片路径，或 https:// 地址）'), required: false, value: r?.site_cover ?? '' },
+    { name: 'site_slug', label: p + t('文件名（可不填；小写英文、数字、短横线，不填按英文标题或编号生成）'), required: false, value: r?.site_slug ?? '' },
+    { name: 'site_text', label: p + t('网站正文（可不填，不填用定稿；不写手机号、邮箱）'), type: 'area' as const, required: false, value: r?.site_text ?? '' },
+    { name: 'site_title_en', label: p + t('英文标题（可不填）'), required: false, value: r?.site_title_en ?? '' },
+    { name: 'site_summary_en', label: p + t('英文摘要（可不填）'), required: false, value: r?.site_summary_en ?? '' },
+    { name: 'site_text_en', label: p + t('英文正文（可不填；没有英文稿时英文页暂用中文）'), type: 'area' as const, required: false, value: r?.site_text_en ?? '' },
+  ];
+};
+const siteArgs = (v: Record<string, string>) => ({
+  title: v.site_title?.trim() || null, category: v.site_category || null, summary: v.site_summary?.trim() || null,
+  cover: v.site_cover?.trim() || null, slug: v.site_slug?.trim() || null, text: v.site_text?.trim() || null,
+  title_en: v.site_title_en?.trim() || null, summary_en: v.site_summary_en?.trim() || null, text_en: v.site_text_en?.trim() || null,
+});
+const SITE: Record<SiteState, string> = {
+  queued: t('排队等正则向网站提交 PR'), pr_open: t('已向网站提交 PR，等审核合并'), merged: t('已合并到网站'),
+  closed: t('网站 PR 没有合并就关闭了'), failed: t('提交网站 PR 失败'), manual: t('转为人工发布'),
+};
 
 // 数组列万一回来是 {a,b} 这样的字符串，也还原成数组
 const arr = (v: unknown): string[] => Array.isArray(v) ? (v as string[])
@@ -135,11 +169,18 @@ export function PromotionPage({ me }: { me: Me }) {
         )}
         {Object.entries(r.published).map(([c, p]) => (
           <p key={c} className="sub2" style={{ margin: '6px 0 0' }}>
-            {CH[c] ?? c}{tn('：{0} ·', { 0: p.auto ? feishuText(r.feishu_state, r.feishu_error) : t('已人工发布') })} {when(p.at)}
+            {CH[c] ?? c}{tn('：{0} ·', { 0: !p.auto ? t('已人工发布') : c === 'website' ? t('已合并到网站') : feishuText(r.feishu_state, r.feishu_error) })} {when(p.at)}
             {p.url && <> · <a href={p.url} target="_blank" rel="noreferrer">{t('链接')}</a></>}
             {c === 'feishu' && r.edit_state && <> · {editText(r.edit_state, r.edit_error)}</>}
           </p>
         ))}
+        {r.status === 'approved' && r.channels.includes('website') && !r.published.website && r.site_state && (
+          <p className={r.site_state === 'failed' || r.site_state === 'closed' ? 'msg bad' : 'sub2'} style={{ margin: '6px 0 0' }}>
+            {t('网站：')}{SITE[r.site_state] ?? r.site_state}
+            {r.site_error && r.site_state !== 'pr_open' && t('（{err}）', { err: r.site_error })}
+            {r.site_pr_url && <> · <a href={r.site_pr_url} target="_blank" rel="noreferrer">{t('PR #{n}', { n: r.site_pr_number ?? '' })}</a></>}
+          </p>
+        )}
         {r.manual_todo.length > 0 && <p className="hint" style={{ margin: '6px 0 0' }}>{t('待人工发布：')}{labels(r.manual_todo)}</p>}
         {r.note && (
           <p className={r.status === 'returned' || r.status === 'rejected' ? 'msg bad' : 'sub2'} style={{ margin: '6px 0 0' }}>
@@ -156,6 +197,8 @@ export function PromotionPage({ me }: { me: Me }) {
           </>}
           {r.can_decide && r.status === 'approved' && r.manual_todo.length > 0 &&
             <button className="sm" onClick={() => setAct({ kind: 'publish', row: r })}>{t('登记发布')}</button>}
+          {r.site_can_queue &&
+            <button className="ghost sm" onClick={() => setAct({ kind: 'site', row: r })}>{r.channels.includes('website') ? t('重新提交网站新闻') : t('补提网站新闻')}</button>}
           {r.can_notice && r.status === 'approved' && sentOrQueued &&
             <button className="ghost sm" onClick={() => setAct({ kind: 'edit', row: r })}>{t('修改已发卡片')}</button>}
           {r.mine && r.status === 'returned' && <button className="sm" onClick={() => setForm(r.seq)}>{t('修改后重新提交')}</button>}
@@ -170,7 +213,7 @@ export function PromotionPage({ me }: { me: Me }) {
     <div className="wb">
       <h2>{t('组内宣传')}</h2>
       <p className="hint">
-        {tn('写下要宣传的内容，说明通知是不是已经写好了：写好了附上原文，没写由审批人起草。提交后正则私信审批人{0}。 通过时要选渠道：{1}；微信群和小红书没有对外接口，审批人人工发布后在本页登记。', { 0: setting?.approver_active ? t('（{approver_name}）', { approver_name: setting.approver_name }) : t('（现在没有在用的审批人，由中心负责人处理）'), 1: <b>{t('发通知：正则以卡片发到中心全员群')}</b> })}
+        {tn('写下要宣传的内容，说明通知是不是已经写好了：写好了附上原文，没写由审批人起草。提交后正则私信审批人{0}。 通过时要选渠道：{1}；选「网站」的由正则向网站提交新闻 PR，合并后发布；微信群和小红书没有对外接口，审批人人工发布后在本页登记。', { 0: setting?.approver_active ? t('（{approver_name}）', { approver_name: setting.approver_name }) : t('（现在没有在用的审批人，由中心负责人处理）'), 1: <b>{t('发通知：正则以卡片发到中心全员群')}</b> })}
       </p>
       <div className="actions" role="tablist" style={{ margin: '0 0 12px', justifyContent: 'flex-start' }}>
         <button role="tab" aria-selected={tab === 'outside'} className={tab === 'outside' ? 'sm' : 'ghost sm'} onClick={() => setTab('outside')}>{t('对外宣传')}</button>
@@ -249,19 +292,25 @@ export function PromotionPage({ me }: { me: Me }) {
       {act?.kind === 'approve' && <ActionDialog
         title={t('通过第 {seq} 号', { seq: act.row.seq })}
         submitLabel={t('通过并发布')}
-        hint={<>{tn('选发布渠道，可多选。{0}；微信群和小红书人工发布后回本页登记。通知标题、按钮和 @所有人只在选了「发通知」时用到。', { 0: <b>{t('发通知：正则以卡片发到中心全员群')}</b> })}</>}
+        hint={<>{tn('选发布渠道，可多选。{0}；微信群和小红书人工发布后回本页登记。通知标题、按钮和 @所有人只在选了「发通知」时用到。', { 0: <b>{t('发通知：正则以卡片发到中心全员群')}</b> })}
+          {t('选了「网站」的，要填「网站：」开头的新闻标题、分类和一句话摘要，正则向网站提交 PR，合并后发布；网站新闻里不写手机号、邮箱。')}</>}
         fields={[
           { name: 'channels', label: t('发布渠道'), type: 'multi', options: CH_OPTIONS, value: (act.row.want_channels.length ? act.row.want_channels : ['feishu']).join(',') },
           { name: 'text', label: t('定稿（可改；留空就用现有通知或草稿）'), type: 'area', required: false, value: act.row.final_text ?? (act.row.has_notice ? act.row.notice ?? '' : act.row.draft ?? '') },
           ...noticeFields(act.row),
+          ...siteFields(act.row),
           { name: 'note', label: t('给申请人的备注（可不填）'), type: 'area', required: false },
         ]}
         onSubmit={(v) => {
           const bad = btnCheck(v);
           if (bad) return Promise.reject(new Error(bad));
+          const web = v.channels.split(',').includes('website');
+          if (web && !(v.site_title?.trim() && v.site_category && v.site_summary?.trim())) {
+            return Promise.reject(new Error(t('选了网站，请填新闻标题、分类和一句话摘要')));
+          }
           return ok(rpc('decide_promotion', {
             seq: act.row.seq, decision: 'approve', channels: v.channels, text: v.text, note: v.note || null,
-            ...noticeArgs(v), at_all: v.at_all === 'true',
+            ...noticeArgs(v), at_all: v.at_all === 'true', site: web ? siteArgs(v) : null,
           }));
         }}
         onClose={() => setAct(null)} />}
@@ -286,12 +335,20 @@ export function PromotionPage({ me }: { me: Me }) {
       {act?.kind === 'publish' && <ActionDialog
         title={t('登记第 {seq} 号的发布', { seq: act.row.seq })}
         submitLabel={t('登记已发布')}
-        hint={t('微信群、小红书没有对外接口，先在对应平台发好，再回来登记；可以附上链接。')}
+        hint={t('微信群、小红书没有对外接口，先在对应平台发好，再回来登记；网站转了人工、提交失败或 PR 被关的，人工发到网站后也在这里登记。可以附上链接。')}
         fields={[
           { name: 'channel', label: t('渠道'), options: act.row.manual_todo.filter((c) => c !== 'feishu').map((c): [string, string] => [c, CH[c] ?? c]) },
           { name: 'url', label: t('链接（可不填）'), required: false },
         ]}
         onSubmit={(v) => ok(rpc('mark_promotion_published', { seq: act.row.seq, channel: v.channel, url: v.url || null }))}
+        onClose={() => setAct(null)} />}
+
+      {act?.kind === 'site' && <ActionDialog
+        title={act.row.channels.includes('website') ? t('重新提交第 {seq} 号的网站新闻', { seq: act.row.seq }) : t('补提第 {seq} 号的网站新闻', { seq: act.row.seq })}
+        submitLabel={t('提交到网站')}
+        hint={t('正则在网站仓库新增中英文两个新闻文件，向 main 提 PR，合并后即发布；没有英文稿时英文页暂用中文。网站新闻里不写手机号、邮箱。')}
+        fields={siteFields(act.row, true)}
+        onSubmit={(v) => ok(rpc('queue_promotion_website', { seq: act.row.seq, site: siteArgs(v) }))}
         onClose={() => setAct(null)} />}
 
       {act?.kind === 'edit' && <ActionDialog

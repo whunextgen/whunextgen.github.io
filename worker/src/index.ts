@@ -7,6 +7,7 @@ import {hrPrivate} from './hr-private.ts';
 export interface Env {
   ZOOM_ACCOUNT_ID?: string; ZOOM_CLIENT_ID?: string; ZOOM_CLIENT_SECRET?: string;   // Zoom 服务端应用：读参会报告和云录制
   GITHUB_ISSUE_TOKEN?: string; GITHUB_ISSUE_REPO?: string;   // 反馈转 GitHub issue：只需 issues 写权限的令牌，仓库写成 owner/name；没设的反馈先存在中台
+  GITHUB_NEWS_TOKEN?: string; GITHUB_NEWS_REPO?: string;     // 组内宣传发到网站（0283）：只给网站仓库 contents 与 pull requests 写权限的令牌，仓库写成 owner/name；没设的转人工发布
   ANTHROPIC_API_KEY?: string;   // 录音补漏：从逐字稿里自动找出质疑。没有设的，用「资源」里登记的「录音补漏」API 资源；都没有的，由济民按需提取
   HYPERDRIVE: { connectionString: string };   // 以 app_api 角色连接 Supabase Postgres
   DATABASE_URL?: string;   // 直连 Supabase 连接池（事务模式，端口 6543）；设了就不走 Hyperdrive。由负责人用 wrangler secret 设置
@@ -69,7 +70,9 @@ export const RPC: Record<string, [string, string][]> = {
   resubmit_promotion: [['seq', 'int'], ['content', 'text'], ['has_notice', 'boolean'], ['notice', 'text'], ['channels', 'text']],
   withdraw_promotion: [['seq', 'int']],
   save_promotion_draft: [['seq', 'int'], ['draft', 'text']],
-  decide_promotion: [['seq', 'int'], ['decision', 'text'], ['channels', 'text'], ['text', 'text'], ['note', 'text'], ['title', 'text'], ['btn_text', 'text'], ['btn_url', 'text'], ['at_all', 'boolean']],
+  decide_promotion: [['seq', 'int'], ['decision', 'text'], ['channels', 'text'], ['text', 'text'], ['note', 'text'], ['title', 'text'], ['btn_text', 'text'], ['btn_url', 'text'], ['at_all', 'boolean'], ['site', 'jsonb']],
+  // 网站新闻（0283）：9 月 13 日以后通过的补提，PR 被关、失败或转人工的重提
+  queue_promotion_website: [['seq', 'int'], ['site', 'jsonb']],
   post_promotion_notice: [['title', 'text'], ['text', 'text'], ['btn_text', 'text'], ['btn_url', 'text'], ['at_all', 'boolean']],
   edit_promotion_notice: [['seq', 'int'], ['title', 'text'], ['text', 'text'], ['btn_text', 'text'], ['btn_url', 'text']],
   mark_promotion_published: [['seq', 'int'], ['channel', 'text'], ['url', 'text']],
@@ -1776,6 +1779,114 @@ async function avatarSync(env: Env) {
     await withUser(env, null, (sql) => sql`select public.feishu_avatar_save(${t.user_id}::uuid, ${/^https:\/\/\S+$/.test(url) ? url : null})`).catch((e) => console.error('存飞书头像', e));
   }
 }
+// ---------- 组内宣传发到网站（0283） ----------
+// 审批通过、选了网站的宣传，在网站仓库开分支 news/promotion-<编号>，新增 content/news/zh|en/<日期>-<文件名>.md，向 main 提 PR；不直接推 main。
+// 网站按 en 目录列新闻，只有 zh 的不显示，所以总是两个文件都写；没有英文稿的 en 暂用中文，在 PR 里注明。
+export const NEWS_CATEGORIES = ['News', 'Award', 'Event', 'Talk', 'Paper', 'Recruitment'];
+export type NewsRow = { seq: number; decided_on: string; title: string; category: string; summary: string; cover: string | null; slug: string | null;
+  body: string; title_en: string | null; summary_en: string | null; body_en: string | null };
+// 文件名：从（英文）标题取小写字母数字；取不出像样的就用 promotion-<编号>
+export function newsSlug(title: string | null | undefined, seq: number) {
+  const s = String(title ?? '').normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+/, '').slice(0, 60).replace(/-+$/, '');
+  return s.length >= 3 && /[a-z]/.test(s) ? s : `promotion-${seq}`;
+}
+// 兜底去掉手机号、邮箱（数据库已拒绝含联系方式的稿子）
+export function stripContacts(t: string) {
+  return t.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g, '')
+    .replace(/(?<![0-9])(\+?86[- ]?)?1[3-9][0-9]{9}(?![0-9])/g, '');
+}
+// YAML 单引号字符串：单引号写两次，换行并成空格
+export function yamlStr(s: string) {
+  return `'${String(s).replace(/\s*[\r\n]+\s*/g, ' ').trim().replace(/'/g, "''")}'`;
+}
+export function newsMarkdown(n: { title: string; date: string; category: string; summary: string; cover?: string | null; body: string }) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(n.date)) throw new Error(`日期格式不对：${n.date}`);
+  if (!NEWS_CATEGORIES.includes(n.category)) throw new Error(`不认识的新闻分类：${n.category}`);
+  const head = ['---', `title: ${yamlStr(n.title)}`, `date: '${n.date}'`, `category: ${n.category}`, 'author: CLAIN',
+    'isPinned: false', 'isPublished: true', 'order: 0', `summary: ${yamlStr(n.summary)}`];
+  if (n.cover) head.push(`coverImage: ${yamlStr(n.cover)}`);
+  return [...head, '---', '', String(n.body).replace(/\r\n?/g, '\n').trim(), ''].join('\n');
+}
+export function newsFiles(r: NewsRow) {
+  const slug = r.slug || newsSlug(r.title_en || r.title, r.seq);
+  const name = `${r.decided_on}-${slug}.md`;
+  const enMissing = !(r.title_en && r.summary_en && r.body_en);
+  const zh = newsMarkdown({ title: r.title, date: r.decided_on, category: r.category, summary: r.summary, cover: r.cover, body: stripContacts(r.body) });
+  const en = newsMarkdown({ title: r.title_en || r.title, date: r.decided_on, category: r.category, summary: r.summary_en || r.summary, cover: r.cover,
+    body: stripContacts(r.body_en || r.body) });
+  return { name, slug, enMissing, files: [{ path: `content/news/zh/${name}`, content: zh }, { path: `content/news/en/${name}`, content: en }] };
+}
+export function newsPrBody(r: NewsRow, f: { name: string; enMissing: boolean }) {
+  return [`由正则「组内宣传」第 ${r.seq} 号自动提交（审批已通过）。`, '',
+    `- 标题：${r.title}${r.title_en ? ` / ${r.title_en}` : ''}`, `- 分类：${r.category}`, `- 日期：${r.decided_on}`,
+    `- 文件：\`content/news/zh/${f.name}\`、\`content/news/en/${f.name}\``,
+    ...(f.enMissing ? ['', '> 没有完整的英文稿：en 文件暂用中文内容（网站按 en 目录列出新闻，缺了不显示）。合并前可以在本 PR 里改成英文。'] : []),
+    '', '合并即发布到网站；不发布请直接关闭本 PR，正则会通知审批人。'].join('\n');
+}
+export function b64utf8(s: string) {
+  const b = new TextEncoder().encode(s); let out = '';
+  for (let i = 0; i < b.length; i += 0x8000) out += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  return btoa(out);
+}
+async function websiteSync(env: Env) {
+  const repo = env.GITHUB_NEWS_REPO ?? '';
+  if (!env.GITHUB_NEWS_TOKEN || !/^[\w.-]+\/[\w.-]+$/.test(repo)) {
+    // 没设凭证：排队的转人工发布，私信审批人
+    await withUser(env, null, (sql) => sql`select public.promotion_website_fallback(${'没有设置网站仓库的凭证（GITHUB_NEWS_TOKEN / GITHUB_NEWS_REPO）'})`)
+      .catch((e) => console.error('网站新闻转人工', e));
+    return;
+  }
+  const gh = async (path: string, method = 'GET', body?: unknown) => {
+    const r = await fetch(`https://api.github.com/repos/${repo}${path}`, {
+      method, body: body === undefined ? undefined : JSON.stringify(body),
+      headers: { authorization: `Bearer ${env.GITHUB_NEWS_TOKEN}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'zhengze-news', 'content-type': 'application/json' },
+    }).catch((e) => ({ ok: false, status: 0, json: async () => ({ message: String(e) }) }) as any);
+    const j = await r.json().catch(() => ({})) as any;
+    return { ok: !!r.ok, status: Number(r.status), j, msg: `GitHub 返回 ${r.status}：${String(j?.message ?? '').slice(0, 120)}` };
+  };
+  const todo = await withUser(env, null, (sql) => sql`select id, seq, decided_on, title, category, summary, cover, slug, body, title_en, summary_en, body_en from public.promotion_website_todo()`)
+    .catch((e) => { console.error('网站新闻待办', e); return [] as any[]; });
+  for (const t of todo as any[]) {
+    let num: number | null = null; let url: string | null = null; let err: string | null = null;
+    try {
+      const row = t as NewsRow; const nf = newsFiles(row); const branch = `news/promotion-${row.seq}`;
+      // 上次已开过 PR 但没记下的，直接用它
+      const ex = await gh(`/pulls?state=open&head=${encodeURIComponent(`${repo.split('/')[0]}:${branch}`)}`);
+      if (ex.ok && Array.isArray(ex.j) && ex.j[0]?.number) { num = Number(ex.j[0].number); url = String(ex.j[0].html_url ?? ''); }
+      else {
+        const ref = await gh('/git/ref/heads/main');
+        const sha = ref.j?.object?.sha;
+        if (!ref.ok || !sha) throw new Error(`读 main 失败，${ref.msg}`);
+        const mk = await gh('/git/refs', 'POST', { ref: `refs/heads/${branch}`, sha });
+        if (!mk.ok) {
+          if (mk.status !== 422) throw new Error(`建分支失败，${mk.msg}`);
+          // 分支是上次没提完留下的：重置到 main 再写
+          const up = await gh(`/git/refs/heads/${branch}`, 'PATCH', { sha, force: true });
+          if (!up.ok) throw new Error(`重置分支失败，${up.msg}`);
+        }
+        for (const f of nf.files) {
+          const put = await gh(`/contents/${f.path.split('/').map(encodeURIComponent).join('/')}`, 'PUT',
+            { message: `news: 组内宣传第 ${row.seq} 号（${f.path.includes('/en/') ? 'en' : 'zh'}）`, content: b64utf8(f.content), branch });
+          if (!put.ok) throw new Error(put.status === 422 ? `网站已有同名文件 ${f.path}，请换文件名后重新提交` : `写文件失败，${put.msg}`);
+        }
+        const pr = await gh('/pulls', 'POST', { title: `News: ${row.title_en || row.title}`, head: branch, base: 'main', body: newsPrBody(row, nf) });
+        if (!pr.ok || !pr.j?.number) throw new Error(`开 PR 失败，${pr.msg}`);
+        num = Number(pr.j.number); url = String(pr.j.html_url ?? '');
+      }
+    } catch (e: any) { err = String(e?.message ?? e).slice(0, 300); }
+    await withUser(env, null, (sql) => sql`select public.promotion_website_save(${t.id}::uuid, ${num}, ${url}, ${err})`).catch((e) => console.error('存网站 PR', e));
+  }
+  // 已开的 PR：合并了标为已发布，没合并就关了的通知审批人
+  const open = await withUser(env, null, (sql) => sql`select id, seq, pr_number from public.promotion_website_open()`)
+    .catch((e) => { console.error('网站 PR 列表', e); return [] as any[]; });
+  for (const o of open as any[]) {
+    const r = await gh(`/pulls/${Number(o.pr_number)}`);
+    if (!r.ok) { console.error('查网站 PR', o.seq, r.msg); continue; }
+    const state = r.j.merged || r.j.merged_at ? 'merged' : r.j.state === 'closed' ? 'closed' : 'open';
+    await withUser(env, null, (sql) => sql`select public.promotion_website_pr(${o.id}::uuid, ${state})`).catch((e) => console.error('存网站 PR 状态', e));
+  }
+}
+
 async function feedbackSync(env: Env) {
   const todo = await withUser(env, null, (sql) => sql`select id, seq, body, page, page_title, user_name, created_at, owner from public.feedback_todo()`).catch(() => []);
   if (!todo.length) return;
@@ -2638,6 +2749,7 @@ export default {
     await withUser(env, null, (sql) => sql`select public.trial_tick()`).catch((e) => console.error('试做期提醒', e));
     await withUser(env, null, (sql) => sql`select public.join_tick()`).catch((e) => console.error('新人与改进目标提醒', e));
     await feedbackSync(env).catch((e) => console.error('反馈转议题', e));
+    await websiteSync(env).catch((e) => console.error('网站新闻提 PR', e));
     // 中心负责人的授权：访问令牌离到期不足 40 分钟就换新，免得用到一半过期；刷新令牌随之换新
     await directorAuth(env, 40 * 60e3).catch((e) => console.error('中心负责人授权换新', e));
     // 会议排期（0252）：先同步中心日历（先读后写），再按时开会、散会、发征稿与预告；读完飞书会议（挂上会议号、自动签到）后发签到通知、更新现场卡片
