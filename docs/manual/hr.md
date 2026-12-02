@@ -315,6 +315,19 @@ TOKROUTER_MODEL=<TokRouter 有权限调用且支持 JSON Object 输出的模型 
 
 4. 线上「Gmail 授权设置」会显示后台邮件拉取状态。显示「已启用」后，点击「手动补拉」核对最近一次拉取结果。密钥和模型 ID 配齐后，可以通过「批量抽取待处理邮件」核对人才入库。抽取会将对应邮件正文和可读取的附件文字交给 TokRouter。先用虚构邮件确认所选模型能正常返回结构化结果。[TokRouter 配置教程](https://tokrouter.ai/docs/getting-started/first-request/)
 
+#### 在本机直接同步到线上
+
+已有本机 Gmail 授权时，可在中台「智能体接入」创建「后台同步」可写令牌。用本机 Node.js 和 Python 3 运行同步脚本。授权文件和中台令牌由本机读取，线上接口接收邮件和同步进度。
+
+在仓库外的 `~/.config/clain/hr-sync.env` 保存以下配置，文件权限设为 `0600`。
+
+```dotenv
+HR_MAIL_SYNC_TOKEN=<中台邮件同步令牌>
+HR_GMAIL_TOKEN_FILE=<本机 Gmail 授权文件的绝对路径>
+```
+
+在仓库目录运行 `node scripts/hr-gmail-local-sync.mjs --check` 检查两端授权，再去掉 `--check` 执行同步。第一次读取最近 20 封，后续从 Gmail 历史进度补拉。刷新线上邮件库核对结果。可由本机计划任务定时执行，休眠期间的新邮件在下次执行时补拉。TokRouter 抽取仍由已配置的邮件后台办理。
+
 本机手动抽取可在 `data/integrations/tokrouter.env` 配置 `TOKROUTER_API_KEY` 和 `TOKROUTER_MODEL`，再用 `node scripts/hr-intake-preview.mjs` 启动招聘测试环境。
 
 入职办理可从已有人员档案发起，或者承接通过二面的招聘申请，不重复建人。本人从“信息收集”完善资料，学校和研究方向进入人员档案，私密信息加密保存。合同限PDF。离职按老师审批、交接、生效日依次办理，最后点击“办理离职并更新档案”；有未回收接口额度时不能办结。
