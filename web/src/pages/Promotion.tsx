@@ -5,9 +5,11 @@ import { t, tn } from '../i18n';
 
 // 组内宣传（0268）：成员写下要宣传什么，说明有没有写好的通知——有就附原文，没有由审批人起草。
 // 提交后正则私信审批人（默认曲保杰，中心负责人可改）。审批人通过时选渠道：
-// 飞书群由正则直接发到中心全员群；微信群和小红书没有对外接口，人工发好以后在本页登记。
+// 发通知（0282）：正则以卡片发到中心全员群（标题、正文、可选按钮、可选 @所有人），发出后可以在原卡片上修改；
+// 审批人和中心负责人可以直接发，不用走申请。微信群和小红书没有对外接口，人工发好以后在本页登记。
 type Status = 'pending' | 'returned' | 'approved' | 'rejected' | 'withdrawn';
-type Act = 'approve' | 'return' | 'reject' | 'draft' | 'publish';
+type Act = 'approve' | 'return' | 'reject' | 'draft' | 'publish' | 'edit';
+type Tab = 'outside' | 'notice';
 
 interface Pub { at?: string; by?: string; url?: string; auto?: boolean }
 interface Row {
@@ -17,6 +19,8 @@ interface Row {
   feishu_state: string | null; feishu_error: string | null;
   created_at: string; updated_at: string; decided_at: string | null;
   user_name: string; decided_by_name: string | null; mine: boolean; can_decide: boolean;
+  notice_title: string | null; btn_text: string | null; btn_url: string | null; at_all: boolean; direct: boolean;
+  can_notice: boolean; edit_state: string | null; edit_error: string | null;
 }
 interface Setting { approver_id: string | null; approver_name: string | null; approver_active: boolean; updated_by_name: string | null; updated_at: string }
 
@@ -28,14 +32,33 @@ type RawRow = Omit<Row, 'want_channels' | 'channels' | 'manual_todo' | 'publishe
 const ST: Record<Status, [string, string]> = {
   pending: [t('待审批'), 'warn'], returned: [t('已退回'), 'bad'], approved: [t('已通过'), 'ok'], rejected: [t('已拒绝'), ''], withdrawn: [t('已撤回'), ''],
 };
-const CH: Record<string, string> = { feishu: t('飞书群'), wechat: t('微信群'), xiaohongshu: t('小红书') };
+const CH: Record<string, string> = { feishu: t('发通知'), wechat: t('微信群'), xiaohongshu: t('小红书') };
 const CH_OPTIONS: [string, string][] = Object.entries(CH);
-// 飞书群是否真发出去了，看队列行的状态：queued 只是排上队，不代表已经发到群里
+// 通知是否真发出去了，看队列行的状态：queued 只是排上队，不代表已经发到群里
 const feishuText = (state: string | null | undefined, err: string | null | undefined) =>
-  state === 'sent' ? t('已发到飞书群')
+  state === 'sent' ? t('卡片已发到中心全员群')
   : state === 'failed' ? t('发送失败{0}', { 0: err ? t('：{err}', { err }) : '' })
   : state === 'queued' ? t('已进发送队列，等发送端发出')
   : t('已进发送队列，发送状态未知');
+const editText = (state: string | null | undefined, err: string | null | undefined) =>
+  state === 'sent' ? t('卡片已修改')
+  : state === 'failed' ? t('修改失败{0}', { 0: err ? t('：{err}', { err }) : '' })
+  : state === 'queued' ? t('修改已排队，等发送端改卡片')
+  : '';
+// 通知卡片的四个字段：标题、按钮文字、按钮链接、@所有人。按钮文字和链接要么都填，要么都不填
+const noticeFields = (r?: Partial<Row>, withAll = true) => [
+  { name: 'title', label: t('通知标题（卡片顶上，40 字以内；不填为「组内通知」）'), required: false, value: r?.notice_title ?? '' },
+  { name: 'btn_text', label: t('按钮文字（可不填，12 字以内）'), required: false, value: r?.btn_text ?? '' },
+  { name: 'btn_url', label: t('按钮链接（https:// 开头，或站内 #/ 路径）'), required: false, value: r?.btn_url ?? '' },
+  ...(withAll ? [{ name: 'at_all', label: t('@所有人'), type: 'check' as const, value: r?.at_all ? 'true' : 'false' }] : []),
+];
+const btnCheck = (v: Record<string, string>) => {
+  if (!!v.btn_text?.trim() !== !!v.btn_url?.trim()) return t('按钮文字和按钮链接要么都填，要么都不填');
+  return '';
+};
+const noticeArgs = (v: Record<string, string>) => ({
+  title: v.title?.trim() || null, btn_text: v.btn_text?.trim() || null, btn_url: v.btn_url?.trim() || null,
+});
 
 // 数组列万一回来是 {a,b} 这样的字符串，也还原成数组
 const arr = (v: unknown): string[] => Array.isArray(v) ? (v as string[])
@@ -55,6 +78,8 @@ export function PromotionPage({ me }: { me: Me }) {
   const [form, setForm] = useState<'' | 'new' | number>('');
   const [act, setAct] = useState<{ kind: Act; row: Row } | null>(null);
   const [approver, setApprover] = useState(false);
+  const [tab, setTab] = useState<Tab>('outside');
+  const [direct, setDirect] = useState(false);
   // 人员名单只有中心负责人会用到；别的角色请求会因权限不足失败，不放进同一批，免得整页报错
   useEffect(() => {
     if (!director) return;
@@ -67,9 +92,13 @@ export function PromotionPage({ me }: { me: Me }) {
     ...r, want_channels: arr(r.want_channels), channels: arr(r.channels), manual_todo: arr(r.manual_todo), published: r.published ?? {},
   })).sort((a, b) => b.seq - a.seq);
   const setting = data.setting[0];
-  const todo = rows.filter((r) => r.can_decide && (r.status === 'pending' || (r.status === 'approved' && r.manual_todo.length > 0)));
-  const mine = rows.filter((r) => r.mine && !todo.includes(r));
-  const others = rows.filter((r) => !r.mine && !todo.includes(r));
+  // 审批人和中心负责人可以直接发通知；真正的检查在数据库里（promotion_can_notice）
+  const canNotice = director || (!!setting && setting.approver_active && setting.approver_id === me.id);
+  const apps = rows.filter((r) => !r.direct);
+  const notices = rows.filter((r) => r.direct || (r.status === 'approved' && r.channels.includes('feishu')));
+  const todo = apps.filter((r) => r.can_decide && (r.status === 'pending' || (r.status === 'approved' && r.manual_todo.length > 0)));
+  const mine = apps.filter((r) => r.mine && !todo.includes(r));
+  const others = apps.filter((r) => !r.mine && !todo.includes(r));
   const editing = typeof form === 'number' ? rows.find((r) => r.seq === form) : undefined;
   // 写操作成功后重新取数；出错交给弹窗显示，不关窗
   const ok = (p: Promise<unknown>) => p.then(() => { setErr(''); reload(); });
@@ -82,18 +111,23 @@ export function PromotionPage({ me }: { me: Me }) {
   const item = (r: Row) => {
     const text = r.final_text ?? r.draft ?? (r.has_notice ? r.notice : null);
     const textLabel = r.final_text ? t('定稿') : r.draft ? t('草稿') : t('申请人附的通知');
+    const sentOrQueued = r.published.feishu && (r.feishu_state === 'sent' || r.feishu_state === 'queued');
     return (
       <section className="card" key={r.seq} style={{ marginBottom: 12 }}>
         <div className="actions" style={{ marginBottom: 6, justifyContent: 'flex-start', flexWrap: 'wrap' }}>
           <b>{tn('第 {seq} 号', { seq: r.seq })}</b>
           <Badge tone={ST[r.status][1]}>{ST[r.status][0]}</Badge>
+          {r.direct && <Badge tone="pri">{t('直接发')}</Badge>}
           <span className="sub2">{r.user_name} · {when(r.created_at)}</span>
-          <span className="sub2">{r.has_notice ? t('已有写好的通知') : t('没有写好的通知')}</span>
-          <span className="sub2">{t('期望渠道：')}{labels(r.want_channels) || t('未指定')}</span>
+          {!r.direct && <span className="sub2">{r.has_notice ? t('已有写好的通知') : t('没有写好的通知')}</span>}
+          {!r.direct && <span className="sub2">{t('期望渠道：')}{labels(r.want_channels) || t('未指定')}</span>}
           {r.status === 'approved' && <span className="sub2">{t('发布渠道：')}{labels(r.channels) || t('未指定')}</span>}
         </div>
-        <p style={{ whiteSpace: 'pre-wrap', margin: '0 0 8px' }}>{r.content}</p>
-        {text && (
+        {r.notice_title && <p style={{ margin: '0 0 4px' }}><b>{r.notice_title}</b>{r.at_all && <span className="sub2"> · {t('@所有人')}</span>}</p>}
+        {!r.direct && <p style={{ whiteSpace: 'pre-wrap', margin: '0 0 8px' }}>{r.content}</p>}
+        {r.btn_text && r.btn_url && <p className="sub2" style={{ margin: '0 0 8px' }}>{t('按钮：')}{r.btn_text} → {r.btn_url}</p>}
+        {text && r.direct && <p style={{ whiteSpace: 'pre-wrap', margin: '0 0 8px' }}>{text}</p>}
+        {text && !r.direct && (
           <details>
             <summary className="sub2">{textLabel}</summary>
             <p style={{ whiteSpace: 'pre-wrap', marginTop: 6 }}>{text}</p>
@@ -103,6 +137,7 @@ export function PromotionPage({ me }: { me: Me }) {
           <p key={c} className="sub2" style={{ margin: '6px 0 0' }}>
             {CH[c] ?? c}{tn('：{0} ·', { 0: p.auto ? feishuText(r.feishu_state, r.feishu_error) : t('已人工发布') })} {when(p.at)}
             {p.url && <> · <a href={p.url} target="_blank" rel="noreferrer">{t('链接')}</a></>}
+            {c === 'feishu' && r.edit_state && <> · {editText(r.edit_state, r.edit_error)}</>}
           </p>
         ))}
         {r.manual_todo.length > 0 && <p className="hint" style={{ margin: '6px 0 0' }}>{t('待人工发布：')}{labels(r.manual_todo)}</p>}
@@ -121,6 +156,8 @@ export function PromotionPage({ me }: { me: Me }) {
           </>}
           {r.can_decide && r.status === 'approved' && r.manual_todo.length > 0 &&
             <button className="sm" onClick={() => setAct({ kind: 'publish', row: r })}>{t('登记发布')}</button>}
+          {r.can_notice && r.status === 'approved' && sentOrQueued &&
+            <button className="ghost sm" onClick={() => setAct({ kind: 'edit', row: r })}>{t('修改已发卡片')}</button>}
           {r.mine && r.status === 'returned' && <button className="sm" onClick={() => setForm(r.seq)}>{t('修改后重新提交')}</button>}
           {r.mine && (r.status === 'pending' || r.status === 'returned') &&
             <button className="ghost sm" onClick={() => withdraw(r)}>{t('撤回')}</button>}
@@ -133,8 +170,12 @@ export function PromotionPage({ me }: { me: Me }) {
     <div className="wb">
       <h2>{t('组内宣传')}</h2>
       <p className="hint">
-        {tn('写下要宣传的内容，说明通知是不是已经写好了：写好了附上原文，没写由审批人起草。提交后正则私信审批人{0}。 通过时要选渠道：{1}；微信群和小红书没有对外接口，审批人人工发布后在本页登记。', { 0: setting?.approver_active ? t('（{approver_name}）', { approver_name: setting.approver_name }) : t('（现在没有在用的审批人，由中心负责人处理）'), 1: <b>{t('飞书群由正则直接发到中心全员群')}</b> })}
+        {tn('写下要宣传的内容，说明通知是不是已经写好了：写好了附上原文，没写由审批人起草。提交后正则私信审批人{0}。 通过时要选渠道：{1}；微信群和小红书没有对外接口，审批人人工发布后在本页登记。', { 0: setting?.approver_active ? t('（{approver_name}）', { approver_name: setting.approver_name }) : t('（现在没有在用的审批人，由中心负责人处理）'), 1: <b>{t('发通知：正则以卡片发到中心全员群')}</b> })}
       </p>
+      <div className="actions" role="tablist" style={{ margin: '0 0 12px', justifyContent: 'flex-start' }}>
+        <button role="tab" aria-selected={tab === 'outside'} className={tab === 'outside' ? 'sm' : 'ghost sm'} onClick={() => setTab('outside')}>{t('对外宣传')}</button>
+        <button role="tab" aria-selected={tab === 'notice'} className={tab === 'notice' ? 'sm' : 'ghost sm'} onClick={() => setTab('notice')}>{tn('发通知（{n}）', { n: notices.length })}</button>
+      </div>
       {err && <p className="err">{err}</p>}
       {director && (
         <p className="hint">
@@ -145,21 +186,36 @@ export function PromotionPage({ me }: { me: Me }) {
           {' '}<button className="ghost sm" onClick={() => setApprover(true)}>{t('更改')}</button>
         </p>
       )}
-      <div className="actions" style={{ margin: '0 0 16px', justifyContent: 'flex-start' }}>
-        <button onClick={() => setForm('new')}>{t('申请组内宣传')}</button>
-      </div>
+      {tab === 'outside' && <>
+        <div className="actions" style={{ margin: '0 0 16px', justifyContent: 'flex-start' }}>
+          <button onClick={() => setForm('new')}>{t('申请组内宣传')}</button>
+        </div>
 
-      {todo.length > 0 && <>
-        <h3>{tn('待我处理（{length}）', { length: todo.length })}</h3>
-        {todo.map(item)}
+        {todo.length > 0 && <>
+          <h3>{tn('待我处理（{length}）', { length: todo.length })}</h3>
+          {todo.map(item)}
+        </>}
+
+        <h3>{t('我的申请')}</h3>
+        {!apps.some((r) => r.mine) ? <Empty>{t('还没有提交过宣传申请。')}</Empty> : mine.map(item)}
+
+        {others.length > 0 && <>
+          <h3>{tn('其他人提交的（{length}）', { length: others.length })}</h3>
+          {others.map(item)}
+        </>}
       </>}
 
-      <h3>{t('我的申请')}</h3>
-      {!rows.some((r) => r.mine) ? <Empty>{t('还没有提交过宣传申请。')}</Empty> : mine.map(item)}
-
-      {others.length > 0 && <>
-        <h3>{tn('其他人提交的（{length}）', { length: others.length })}</h3>
-        {others.map(item)}
+      {tab === 'notice' && <>
+        <p className="hint">
+          {t('审批通过时选了「发通知」的，以及审批人、中心负责人直接发的，都在这里。卡片发出后可以修改，改的是群里原来那张卡片，不另发新的。')}
+          {' '}<a href="#/group-notice">{t('群通知记录')}</a>
+        </p>
+        {canNotice && (
+          <div className="actions" style={{ margin: '0 0 16px', justifyContent: 'flex-start' }}>
+            <button onClick={() => setDirect(true)}>{t('直接发通知')}</button>
+          </div>
+        )}
+        {notices.length === 0 ? <Empty>{t('还没有发过通知。')}</Empty> : notices.map(item)}
       </>}
 
       {form !== '' && <ActionDialog
@@ -193,13 +249,21 @@ export function PromotionPage({ me }: { me: Me }) {
       {act?.kind === 'approve' && <ActionDialog
         title={t('通过第 {seq} 号', { seq: act.row.seq })}
         submitLabel={t('通过并发布')}
-        hint={<>{tn('选发布渠道，可多选。{0}；微信群和小红书人工发布后回本页登记。', { 0: <b>{t('飞书群由正则直接发到中心全员群')}</b> })}</>}
+        hint={<>{tn('选发布渠道，可多选。{0}；微信群和小红书人工发布后回本页登记。通知标题、按钮和 @所有人只在选了「发通知」时用到。', { 0: <b>{t('发通知：正则以卡片发到中心全员群')}</b> })}</>}
         fields={[
           { name: 'channels', label: t('发布渠道'), type: 'multi', options: CH_OPTIONS, value: (act.row.want_channels.length ? act.row.want_channels : ['feishu']).join(',') },
           { name: 'text', label: t('定稿（可改；留空就用现有通知或草稿）'), type: 'area', required: false, value: act.row.final_text ?? (act.row.has_notice ? act.row.notice ?? '' : act.row.draft ?? '') },
+          ...noticeFields(act.row),
           { name: 'note', label: t('给申请人的备注（可不填）'), type: 'area', required: false },
         ]}
-        onSubmit={(v) => ok(rpc('decide_promotion', { seq: act.row.seq, decision: 'approve', channels: v.channels, text: v.text, note: v.note || null }))}
+        onSubmit={(v) => {
+          const bad = btnCheck(v);
+          if (bad) return Promise.reject(new Error(bad));
+          return ok(rpc('decide_promotion', {
+            seq: act.row.seq, decision: 'approve', channels: v.channels, text: v.text, note: v.note || null,
+            ...noticeArgs(v), at_all: v.at_all === 'true',
+          }));
+        }}
         onClose={() => setAct(null)} />}
 
       {act?.kind === 'return' && <ActionDialog
@@ -229,6 +293,37 @@ export function PromotionPage({ me }: { me: Me }) {
         ]}
         onSubmit={(v) => ok(rpc('mark_promotion_published', { seq: act.row.seq, channel: v.channel, url: v.url || null }))}
         onClose={() => setAct(null)} />}
+
+      {act?.kind === 'edit' && <ActionDialog
+        title={t('修改第 {seq} 号的通知卡片', { seq: act.row.seq })}
+        submitLabel={t('修改卡片')}
+        hint={t('改的是群里原来那张卡片，不另发新的一条；@所有人不会再提醒一次。')}
+        fields={[
+          ...noticeFields(act.row, false),
+          { name: 'text', label: t('正文'), type: 'area', value: act.row.final_text ?? '' },
+        ]}
+        onSubmit={(v) => {
+          const bad = btnCheck(v);
+          if (bad) return Promise.reject(new Error(bad));
+          return ok(rpc('edit_promotion_notice', { seq: act.row.seq, text: v.text, ...noticeArgs(v) }));
+        }}
+        onClose={() => setAct(null)} />}
+
+      {direct && <ActionDialog
+        title={t('直接发通知')}
+        submitLabel={t('发到中心全员群')}
+        hint={t('审批人和中心负责人可以直接发，不用走申请。正则以卡片发到中心全员群，发出后可以在「发通知」里修改。')}
+        fields={[
+          ...noticeFields(undefined, false),
+          { name: 'text', label: t('正文'), type: 'area' },
+          { name: 'at_all', label: t('@所有人'), type: 'check', value: 'false' },
+        ]}
+        onSubmit={(v) => {
+          const bad = btnCheck(v);
+          if (bad) return Promise.reject(new Error(bad));
+          return ok(rpc('post_promotion_notice', { text: v.text, ...noticeArgs(v), at_all: v.at_all === 'true' }).then(() => setTab('notice')));
+        }}
+        onClose={() => setDirect(false)} />}
 
       {approver && <ActionDialog
         title={t('组内宣传的审批人')}

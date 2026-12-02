@@ -41,6 +41,7 @@ import { TokenSystem } from './token';
 import { PalettePoll, PaletteTrialBar } from './pages/Palette';
 import { FeedbackRoutePage } from './pages/FeedbackRoute';
 import { PromotionPage } from './pages/Promotion';
+import { GroupNoticePage } from './pages/GroupNotice';
 import { PaperPostPage } from './pages/PaperPost';
 import { ParallelReportPage } from './pages/ParallelReport';
 import { restorePalette } from './palettes';
@@ -205,7 +206,7 @@ function PortalApp() {
   // top：上一级目录。财务之下并列项目和资源两组
   const groups = [
     // 研究者的进程：入口按人。我的待办、成长主线、阶段稿与质疑、双周表、训练课程
-    { top: '', label: '', home: '', note: '', pages: keep(['/', t('我的待办')], ['/guide', t('使用指南')], ['/path', t('成长主线')], ['/iterate', t('阶段稿与质疑')], ['/select', t('双选')], ['/council', t('联席会议')], ['/members', t('加入与考核')], ['/biweekly', t('双周表')], ['/courses', t('训练课程')], !can(me, 'salary.read') && !!me.has_salary && ['/salary', t('我的工资')], ['/tasks', t('任务管理')], ['/promotion', t('组内宣传')], ['/paper-post', t('论文支持')], seesCards && ['/center', t('中心总览')]) },
+    { top: '', label: '', home: '', note: '', pages: keep(['/', t('我的待办')], ['/guide', t('使用指南')], ['/path', t('成长主线')], ['/iterate', t('阶段稿与质疑')], ['/select', t('双选')], ['/council', t('联席会议')], ['/members', t('加入与考核')], ['/biweekly', t('双周表')], ['/courses', t('训练课程')], !can(me, 'salary.read') && !!me.has_salary && ['/salary', t('我的工资')], ['/tasks', t('任务管理')], ['/promotion', t('组内宣传')], ['/group-notice', t('群通知记录')], ['/paper-post', t('论文支持')], seesCards && ['/center', t('中心总览')]) },
     // 课题：成员和负责人办的事——登记双周表、从预算行支出、领备用金、申领资源
     { top: '', label: t('课题'), home: '/s-topic', note: t('课题与研究单元、立项、预算编制、支出申请、资源申领、平行投稿报备'), pages: keep(['/projects', t('课题管理')], ['/apply', t('立项与延续申请')], ['/parallel-report', t('平行投稿报备')], !seesStaff && ['/plan', t('年度档次')], !seesStaff && ['/budget', t('预算编制')], canUse && ['/requests', t('支出申请')], canUse && ['/petty', t('备用金管理')], canUse && ['/resource', t('资源申领')], ['/ask', t('报销咨询')]) },
     // 财务：并列三组。年度预算是每年申报、核定、下达、决算这一轮；项目是学校这一侧的经费；资源是中心的接口额度和资产
@@ -262,6 +263,7 @@ function PortalApp() {
     : current === '/ask' ? <Ask me={me} />
     : current === '/tasks' ? <Tasks me={me} only={arg || undefined} />
     : current === '/promotion' ? <PromotionPage me={me} />
+    : current === '/group-notice' ? <GroupNoticePage me={me} />
     : current === '/paper-post' ? <PaperPostPage me={me} seq={arg || undefined} />
     : current === '/parallel-report' ? <ParallelReportPage me={me} />
     : current === '/projects' ? <Projects me={me} focus={arg || undefined} />

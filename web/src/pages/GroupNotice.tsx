@@ -1,0 +1,89 @@
+import { useState } from 'react';
+import { useViews, type Me } from '../api';
+import { Badge, Empty, Loading } from '../ui';
+import { t, tn } from '../i18n';
+
+// 群通知记录（0282）：正则发到飞书群的通知，系统自动发的和人写的（组内宣传「发通知」）放在一起。
+// 视图 api.group_notice_log 只给审批人和中心负责人返回内容，别人看到的是空表。
+type State = 'queued' | 'sent' | 'failed';
+interface Log {
+  id: number; target: string; chat_name: string | null; title: string | null; preview: string | null; at_all: boolean;
+  created_at: string; sent_at: string | null; status: State; last_error: string | null; attempts: number | null;
+  manual: boolean; promotion_seq: number | null; direct: boolean; user_name: string | null; decided_by_name: string | null;
+  edit_state: State | null; edit_error: string | null; edited_at: string | null;
+}
+
+const ST: Record<State, [string, string]> = { queued: [t('排队中'), 'warn'], sent: [t('已发出'), 'ok'], failed: [t('发送失败'), 'bad'] };
+const EDIT: Record<State, string> = { queued: t('修改排队中'), sent: t('已修改'), failed: t('修改失败') };
+// 库里是 UTC，按北京时间显示
+const when = (v: string | null | undefined) => {
+  const tv = v ? Date.parse(v) : NaN;
+  return Number.isNaN(tv) ? '—' : new Date(tv + 8 * 3600e3).toISOString().slice(5, 16).replace('T', ' ');
+};
+
+export function GroupNoticePage({ me }: { me: Me }) {
+  const { data, error } = useViews<{ rows: Log[] }>({ rows: ['group_notice_log'] });
+  const [only, setOnly] = useState<'' | 'manual' | 'system' | 'failed'>('');
+  if (!data) return <Loading error={error} />;
+  const all = [...data.rows].sort((a, b) => b.id - a.id);
+  const rows = all.filter((r) => only === '' || (only === 'manual' ? r.manual : only === 'system' ? !r.manual : r.status === 'failed' || r.edit_state === 'failed'));
+  const failed = all.filter((r) => r.status === 'failed' || r.edit_state === 'failed').length;
+  return (
+    <div className="wb">
+      <h2>{t('群通知记录')}</h2>
+      <p className="hint">
+        {t('正则发到飞书群的通知：系统自动发的和组内宣传里「发通知」发的放在一起。人写的通知另列申请人和审批人；发出后改过的，看「修改」一列。')}
+        {me.role === 'director' ? '' : t('只有审批人和中心负责人能看。')}
+      </p>
+      <div className="actions" style={{ margin: '0 0 12px', justifyContent: 'flex-start', flexWrap: 'wrap' }}>
+        {([['', t('全部')], ['manual', t('人写的')], ['system', t('系统自动')], ['failed', t('发送失败')]] as const).map(([k, label]) => (
+          <button key={k} className={only === k ? 'sm' : 'ghost sm'} onClick={() => setOnly(k)}>
+            {label}{k === 'failed' && failed > 0 ? ` (${failed})` : ''}
+          </button>
+        ))}
+      </div>
+      {rows.length === 0 ? <Empty>{all.length === 0 ? t('还没有记录，或者你没有查看权限：只有审批人和中心负责人能看。') : t('没有符合条件的记录。')}</Empty> : (
+        <div className="tw">
+          <table>
+            <thead>
+              <tr>
+                <th>{t('群')}</th><th>{t('标题')}</th><th>{t('时间')}</th><th>{t('状态')}</th><th>{t('来源')}</th>
+                <th>{t('申请人')}</th><th>{t('审批人')}</th><th>{t('修改')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.id}>
+                  <td>{r.chat_name ?? r.target}{r.at_all && <span className="sub2"> · {t('@所有人')}</span>}</td>
+                  <td>
+                    <b>{r.title ?? '—'}</b>
+                    {r.preview && <div className="sub2" style={{ whiteSpace: 'pre-wrap', maxWidth: 360 }}>{r.preview}</div>}
+                  </td>
+                  <td className="sub2">
+                    {when(r.created_at)}
+                    {r.sent_at && <div>{tn('发出 {0}', { 0: when(r.sent_at) })}</div>}
+                  </td>
+                  <td>
+                    <Badge tone={ST[r.status]?.[1] ?? ''}>{ST[r.status]?.[0] ?? r.status}</Badge>
+                    {r.last_error && <div className="msg bad" style={{ marginTop: 4 }}>{r.last_error}</div>}
+                    {(r.attempts ?? 0) > 1 && <div className="sub2">{t('已试 {n} 次', { n: r.attempts })}</div>}
+                  </td>
+                  <td className="sub2">
+                    {r.manual ? (r.promotion_seq != null ? t('组内宣传第 {seq} 号', { seq: r.promotion_seq }) : t('人写的')) : t('系统自动')}
+                    {r.direct && <div>{t('直接发')}</div>}
+                  </td>
+                  <td>{r.manual ? r.user_name ?? '—' : '—'}</td>
+                  <td>{r.manual ? (r.direct ? t('（直接发，不经审批）') : r.decided_by_name ?? '—') : '—'}</td>
+                  <td className="sub2">
+                    {r.edit_state ? <>{EDIT[r.edit_state] ?? r.edit_state} · {when(r.edited_at)}</> : '—'}
+                    {r.edit_error && <div className="msg bad" style={{ marginTop: 4 }}>{r.edit_error}</div>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
