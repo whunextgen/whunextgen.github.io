@@ -124,10 +124,10 @@
    - 要能重复执行：上一次建好了但没报回的，用户已存在且 `authorized_keys` 里就是这把公钥的，直接报 `ok: true`；用户已存在但不是这把公钥的，报 `ok: false`（用户名被占用），不要覆盖已有账号。
 3. 同步用户：读集群默认账户（`clain`）下有关联的用户（`sacctmgr -n -P show assoc where account=clain format=user`）及其登记的邮箱，整份调 `report_cluster_users`。读不到关联清单、读空、或比上次骤减一半以上时整步跳过，免得误判。这一步取代原来逐个调 `check_cluster_account` 的核对；没有邮箱可对的待核对登记，仍由集群管理员用 `check_cluster_account` 逐个人工核对（核对账号确属本人）。
    - **以中台为准**：`clain` 账户下的每个用户，都必须对应中台里一位在用成员、且集群用户名已核对（`cluster_account` 的 `status` 为 `ok`）。其他账户下的用户不归中台管，不要动。
-   - 对不上的，从 `clain` 账户下移除关联（`sacctmgr remove user <name> account=clain`），Linux 账号和家目录数据先不动。**第一次移除前，先把待移除名单交中心负责人审阅，确认后再执行。**中台里停用的成员，下一次同步就移除。
+   - 对不上的，从 `clain` 账户下移除关联（`sacctmgr remove user <name> account=clain`），Linux 账号和家目录数据先不动。第一次移除的名单已由中心负责人审阅；之后对不上的直接移除，不再逐个报名单。中台里停用的成员，下一次同步就移除。
    - 中台里已核对、还不在 `clain` 账户下的，加进来，再挂上所在研究单元的 QOS。
    - 新账号只走中台的「申请开通」，集群一侧不再单独开。
-   - 任何一步都**不得 kill 或暂停任何用户的作业**：摘关联、改 QOS 都不能以中断作业为代价。
+   - 有作业在跑或排队的账号，等作业结束再摘关联，不取消作业。
 4. 报用量：每个研究单元按 QOS 算本期已用的 GPU 卡时，调 `report_cluster_usage`（同期覆盖，报的是本期累计）。
    - 算法：`sacct -a -X -n -P --qos=<qos> -S <本期第一天> -E now --truncate -o JobID,AllocTRES,ElapsedRaw`，每个作业取 `AllocTRES` 里的 `gres/gpu=N`，卡时 = N × ElapsedRaw ÷ 3600，求和。`--truncate` 把跨期的作业截在期内，在跑的作业算到此刻为止。
    - 跨期后的第一次同步，把上一期再报一次定稿（`-S <上期第一天> -E <本期第一天>`），补上上一期最后一天的用量。
@@ -139,7 +139,8 @@
    - 名单：
      - 把这个 QOS 加进 `cluster_users` 里各账号的允许 QOS（`QOS+=`），加在他们所用的账户下；
      - 不在名单里的撤下（`QOS-=`）；
-     - 账号只属于一个研究单元的，把这个 QOS 设为它在 `clain` 账户下的默认 QOS（`DefaultQOS`）；属于多个研究单元的不改默认 QOS，作业用 `--qos=<qos>` 指定。
+     - 默认 QOS：只属于一个研究单元的账号，把这个 QOS 设为它在 `clain` 账户下的默认 QOS（`DefaultQOS`）；属于多个研究单元的账号默认 QOS 留空，提交时必须用 `--qos=<qos>` 指定。
+     - 没有可用研究单元 QOS 的账号不能提交作业：`clain` 账户自己的 QOS 列表和默认 QOS 都设为 `no_gpu`（每用户可提交作业数为 0、`Flags=DenyOnLimit` 的占位 QOS），账号自己的 QOS 列表为空时继承它，所以提交会被拒；账号一旦有了研究单元 QOS，就以自己的列表为准。账户的 QOS 列表里不再放 `normal`。
    - 改完调 `ack_cluster_quota` 报回总额度和成败。总额度没变、名单没变的研究单元不用改，也不用报回执。
 
 ### 用量和剩余怎么对上
