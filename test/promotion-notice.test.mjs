@@ -18,7 +18,8 @@ const DECIDE = 'select decide_promotion($1,$2,$3,$4,$5,$6,$7,$8,$9) as m';
 await call(D, 'select set_promotion_approver($1)', [Q]);
 
 // 渠道：「发通知」与旧叫法「飞书群」都认成 feishu，显示为「发通知」
-assert.deepEqual((await q("select promotion_channels('发通知') a, promotion_channels('飞书群') b, promotion_channel_label('{feishu,wechat}') c"))[0], { a: ['feishu'], b: ['feishu'], c: '发通知、微信群' }); n++;
+const ch = (await q("select promotion_channels('发通知') a, promotion_channels('飞书群') b, promotion_channel_label('{feishu,wechat}') c"))[0];
+assert.deepEqual([ch.a, ch.b, ch.c], [['feishu'], ['feishu'], '发通知、微信群']); n++;
 
 // 审批通过：卡片入队，text 仍是定稿
 const s1 = (await call(M, 'select submit_promotion($1,$2,$3,$4) as s', ['虚构讲座', true, '【虚构通知】周五下午三点讲座', '发通知']))[0].s;
@@ -90,7 +91,8 @@ await q("insert into feishu_chat (id, name) values ('oc_fakechat0001', '虚构�
 await q("insert into feishu_outbox (target, payload, status, last_error) values ('oc_fakechat0001', '{\"text\":\"虚构提醒\"}', 'failed', '虚构错误')");
 assert.equal((await call(M, 'select * from api.group_notice_log')).length, 0); n++;
 const log = await call(Q, 'select * from api.group_notice_log order by id');
-const groupIds = (await q("select id from feishu_outbox where (target = 'group' or target like 'oc_%') and not payload ? 'edit_of'")).map((r) => r.id);
+// 改过的行在堆里会挪到后面，这里也按 id 排序再比
+const groupIds = (await q("select id from feishu_outbox where (target in ('group', 'assist') or target ~ '^oc_') and not payload ? 'edit_of' order by id")).map((r) => r.id);
 assert.deepEqual(log.map((r) => r.id), groupIds); n++;
 assert.ok(log.every((r) => !String(r.target).startsWith('on_'))); n++;
 const sys = log.find((r) => r.title === '双周表登记情况：虚构');
