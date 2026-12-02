@@ -1,3 +1,4 @@
+import { t } from './i18n';
 // 在浏览器里读 .xls（Excel 97-2003，BIFF8）的第一张表，只取单元格里的文字和数字。
 // 学校财务系统导出的就是这种格式；文件只在浏览器里读，不上传。不支持公式重算、日期格式和加密文件。
 
@@ -7,7 +8,7 @@ const END = 0xfffffffe;
 function workbook(buf: ArrayBuffer): Uint8Array {
   const u8 = new Uint8Array(buf), dv = new DataView(buf);
   const sig = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
-  if (u8.length < 512 || sig.some((b, i) => u8[i] !== b)) throw new Error('不是 Excel 97-2003（.xls）文件');
+  if (u8.length < 512 || sig.some((b, i) => u8[i] !== b)) throw new Error(t('不是 Excel 97-2003（.xls）文件'));
   const ssz = 1 << dv.getUint16(30, true), msz = 1 << dv.getUint16(32, true);
   const nfat = dv.getUint32(44, true), dir0 = dv.getUint32(48, true), miniCut = dv.getUint32(56, true), mfat0 = dv.getUint32(60, true);
   let difatNext = dv.getUint32(68, true), ndifat = dv.getUint32(72, true);
@@ -30,7 +31,7 @@ function workbook(buf: ArrayBuffer): Uint8Array {
     const ent = { start: ddv.getUint32(o + 116, true), size: ddv.getUint32(o + 120, true) };
     if (type === 5) root = ent; else if (type === 2 && (name === 'Workbook' || name === 'Book')) book = ent;
   }
-  if (!book) throw new Error('文件中没有工作簿');
+  if (!book) throw new Error(t('文件中没有工作簿'));
   if (book.size >= miniCut) return chain(book.start, fat, ssz, sector).subarray(0, book.size);
   const mini = chain(root.start, fat, ssz, sector), mf = chain(mfat0, fat, ssz, sector), mdv = new DataView(mf.buffer);
   const mfat: number[] = []; for (let i = 0; i + 4 <= mf.length; i += 4) mfat.push(mdv.getUint32(i, true));

@@ -1,3 +1,4 @@
+import { t } from './i18n';
 // 配色方案（#49 配色投票）。code 与数据库 palette_option 对应。
 // root：全站的颜色变量；card：「我的待办」卡片自己的一套（.ir）。现行方案不覆盖任何变量。
 export type Palette = { code: string; name: string; root: Record<string, string>; card: Record<string, string>; side?: Record<string, string> };
@@ -8,11 +9,11 @@ const cool = { '--brand': RED, '--brand-soft': '#fbeceb', '--bg': '#f5f6f8', '--
   '--line': '#e3e5ea', '--track': '#e9ebef', '--btn': RED, '--btn-hover': RED_HOVER };
 const coolCard = { '--i-bg': '#ffffff', '--i-ink': '#14161b', '--i-mut': '#565c66', '--i-line': '#d5d8de', '--i-soft': '#f1f2f5', '--i-red': RED, '--i-paper': '#fafbfc', '--i-serif': 'var(--sans)' };
 export const PALETTES: Palette[] = [
-  { code: 'ochre', name: '赤陶 · 现行', root: {}, card: {} },
-  { code: 'vermilion', name: '朱红 · 冷白', root: cool, card: coolCard },
-  { code: 'inkside', name: '朱红 · 墨侧栏', root: cool, card: coolCard,
+  { code: 'ochre', name: t('赤陶 · 现行'), root: {}, card: {} },
+  { code: 'vermilion', name: t('朱红 · 冷白'), root: cool, card: coolCard },
+  { code: 'inkside', name: t('朱红 · 墨侧栏'), root: cool, card: coolCard,
     side: { '--paper': '#17191e', '--raise': '#22252b', '--ink': '#f2f3f5', '--mute': '#a9aeb7', '--faint': '#a9aeb7', '--nav-ink': '#d9dce1', '--line': '#2b2e35', '--brand': '#ff7a6b', '--brand-soft': '#3a1f1c' } },
-  { code: 'night', name: '朱红 · 深色',
+  { code: 'night', name: t('朱红 · 深色'),
     root: { '--brand': '#ff6b5b', '--brand-soft': '#3a1f1c', '--bg': '#111317', '--paper': '#181a1f', '--raise': '#1e2127', '--ink': '#eceef2', '--mute': '#a3a9b3', '--faint': '#a3a9b3',
       '--line': '#2a2d34', '--track': '#262930', '--btn': RED, '--btn-hover': '#d9483d', '--ok': '#4cc38a', '--warn': '#e0b04a', '--bad': '#ff7b72',
       '--nav-ink': '#cfd3da', '--shadow': '0 1px 2px rgba(0,0,0,.3)', '--lift': '0 10px 28px rgba(0,0,0,.45)', 'color-scheme': 'dark' },

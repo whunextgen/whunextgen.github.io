@@ -1,5 +1,6 @@
 // 所有请求都走这里。接口与页面同源，登录态在 HttpOnly Cookie 里，页面拿不到也不需要拿。
 import { useCallback, useEffect, useState } from 'react';
+import { t } from './i18n';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -8,9 +9,9 @@ export class ApiError extends Error {
 async function send(path: string, init?: RequestInit) {
   let r: Response;
   try { r = await fetch(path, { credentials: 'same-origin', ...init }); }
-  catch { throw new ApiError(0, '连接中断，请确认本地服务运行后刷新核对，再重新办理。'); }
+  catch { throw new ApiError(0, t('连接中断，请确认本地服务运行后刷新核对，再重新办理。')); }
   const body = await r.json().catch(() => ({}));
-  if (!r.ok) throw new ApiError(r.status, body?.error ?? `请求失败（${r.status}）`);
+  if (!r.ok) throw new ApiError(r.status, body?.error ?? t('请求失败（{status}）', { status: r.status }));
   return body;
 }
 
@@ -35,7 +36,7 @@ function flush() {
     send(`/api/batch?q=${encodeURIComponent(JSON.stringify(part.map((p) => [p.name, p.filter])))}`)
       .then((res: ({ rows: unknown[] } | { error: string })[]) => part.forEach((p, k) => {
         const r = res[k];
-        if (r && 'rows' in r) p.ok(r.rows); else p.fail(new ApiError(500, (r as { error?: string })?.error ?? '服务器错误'));
+        if (r && 'rows' in r) p.ok(r.rows); else p.fail(new ApiError(500, (r as { error?: string })?.error ?? t('服务器错误')));
       }), (e) => part.forEach((p) => p.fail(e)));
   }
 }
@@ -102,7 +103,7 @@ export function useViews<T extends Record<string, unknown[]>>(spec: { [K in keyo
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, tick]);
-  return { ...state, reload: useCallback(() => setTick((t) => t + 1), []) };
+  return { ...state, reload: useCallback(() => setTick((tv) => tv + 1), []) };
 }
 
 // ---------- 视图的行 ----------

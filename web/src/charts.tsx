@@ -1,17 +1,18 @@
 import { useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { money, pct } from './ui';
+import { t, tn } from './i18n';
 
 // 图表用色：已入账、承诺、计划各一个固定颜色，剩余额度用中性的底色
 export const C = { actual: '#bc442b', commit: '#d99a2b', plan: '#3b6fd4', rest: '#e4e4df' };
 
-const short = (v: number) => (Math.abs(v) >= 1e4 ? `${+(v / 1e4).toFixed(v >= 1e5 ? 0 : 1)} 万` : `${Math.round(v)}`);
+const short = (v: number) => (Math.abs(v) >= 1e4 ? t('{0} 万', { 0: +(v / 1e4).toFixed(v >= 1e5 ? 0 : 1) }) : `${Math.round(v)}`);
 
 // 鼠标停在图上时跟着走的说明框
 function useTip() {
   const ref = useRef<HTMLDivElement>(null);
   const [tip, setTip] = useState<{ x: number; y: number; t: ReactNode } | null>(null);
-  const on = (t: ReactNode) => ({
-    onMouseMove: (e: MouseEvent) => { const r = ref.current!.getBoundingClientRect(); setTip({ x: e.clientX - r.left, y: e.clientY - r.top, t }); },
+  const on = (tv: ReactNode) => ({
+    onMouseMove: (e: MouseEvent) => { const r = ref.current!.getBoundingClientRect(); setTip({ x: e.clientX - r.left, y: e.clientY - r.top, t: tv }); },
     onMouseLeave: () => setTip(null),
   });
   return { ref, on, el: tip && <div className="tip" role="status" style={{ left: tip.x, top: tip.y }}>{tip.t}</div> };
@@ -29,13 +30,13 @@ export function Donut({ parts, value, label }: { parts: { name: string; value: n
   let at = 0;
   return (
     <div className="donut" ref={ref}>
-      <svg viewBox="0 0 160 160" role="img" aria-label={parts.map((p) => `${p.name} ${pct(p.value, total)}`).join('，')}>
+      <svg viewBox="0 0 160 160" role="img" aria-label={parts.map((p) => `${p.name} ${pct(p.value, total)}`).join(t('，'))}>
         <circle cx="80" cy="80" r={r} fill="none" stroke={C.rest} strokeWidth="15" opacity=".5" />
         {total > 0 && parts.map((p) => {
           const l = (Math.max(0, p.value) / total) * len, from = at; at += l;
           if (l < 0.5) return null;
           return <circle key={p.name} cx="80" cy="80" r={r} fill="none" stroke={p.color} strokeWidth="15" strokeDasharray={`${Math.max(0.5, l - 2)} ${len}`} strokeDashoffset={-from}
-            transform="rotate(-90 80 80)" {...on(<><b>{p.name}</b>{money(p.value)} 元 · {pct(p.value, total)}</>)} />;
+            transform="rotate(-90 80 80)" {...on(<><b>{p.name}</b>{money(p.value)} {t('元 ·')} {pct(p.value, total)}</>)} />;
         })}
         <text x="80" y="78" textAnchor="middle" className="donut-v">{value}</text>
         <text x="80" y="98" textAnchor="middle" className="donut-l">{label}</text>
@@ -58,12 +59,12 @@ export function Columns({ labels, series, mark }: { labels: string[]; series: { 
   return (
     <div className="cols" ref={ref}>
       {series.length > 1 && <Legend items={series} />}
-      <div className="cols-in" role="img" aria-label={series.map((s) => `${s.name}：${labels.map((l, i) => `${l} ${money(s.values[i])}`).join('，')}`).join('；')}>
-        <div className="cols-y">{ticks.map((t) => <span key={t} style={{ bottom: `${(t / max) * 100}%` }}>{short(t)}</span>)}</div>
+      <div className="cols-in" role="img" aria-label={series.map((s) => t('{name}：{0}', { name: s.name, 0: labels.map((l, i) => `${l} ${money(s.values[i])}`).join(t('，')) })).join(t('；'))}>
+        <div className="cols-y">{ticks.map((tv) => <span key={tv} style={{ bottom: `${(tv / max) * 100}%` }}>{short(tv)}</span>)}</div>
         <div className="cols-plot">
-          {ticks.map((t) => <i key={t} className="gl" style={{ bottom: `${(t / max) * 100}%` }} />)}
+          {ticks.map((tv) => <i key={tv} className="gl" style={{ bottom: `${(tv / max) * 100}%` }} />)}
           {labels.map((l, i) => (
-            <div key={l} className={`cols-g${mark === i ? ' now' : ''}`} {...on(<><b>{l}</b>{series.map((s) => <span key={s.name}><i style={{ background: s.color }} />{series.length > 1 ? `${s.name} ` : ''}{money(s.values[i])} 元</span>)}</>)}>
+            <div key={l} className={`cols-g${mark === i ? ' now' : ''}`} {...on(<><b>{l}</b>{series.map((s) => <span key={s.name}><i style={{ background: s.color }} />{series.length > 1 ? `${s.name} ` : ''}{money(s.values[i])} {t('元')}</span>)}</>)}>
               <div className="cols-bars">{series.map((s) => <i key={s.name} style={{ height: `${(Math.max(0, s.values[i]) / max) * 100}%`, background: s.color }} />)}</div>
               <span className="cols-x">{l}</span>
             </div>
@@ -86,10 +87,10 @@ export function Bullets({ rows, legend }: { rows: BulletRow[]; legend: { name: s
         <a key={r.key} className="bl" href={r.href}>
           <span className="bl-n">{r.name}{r.sub && <small>{r.sub}</small>}</span>
           <span className="bl-t" {...on(<><b>{r.name}</b>
-            <span><i style={{ background: C.actual }} />已入账 {money(r.actual)} 元 · {pct(r.actual, r.cur)}</span>
-            <span><i style={{ background: C.commit }} />承诺或在途 {money(r.commit)} 元 · {pct(r.commit, r.cur)}</span>
-            <span><i style={{ background: C.rest }} />未使用 {money(r.cur - r.actual - r.commit)} 元</span>
-            {r.time != null && <span><i className="mk" />时间进度 {(r.time * 100).toFixed(0)}%</span>}</>)}>
+            <span><i style={{ background: C.actual }} />{tn('已入账 {0} 元 ·', { 0: money(r.actual) })} {pct(r.actual, r.cur)}</span>
+            <span><i style={{ background: C.commit }} />{tn('承诺或在途 {0} 元 ·', { 0: money(r.commit) })} {pct(r.commit, r.cur)}</span>
+            <span><i style={{ background: C.rest }} />{tn('未使用 {0} 元', { 0: money(r.cur - r.actual - r.commit) })}</span>
+            {r.time != null && <span><i className="mk" />{tn('时间进度 {0}%', { 0: (r.time * 100).toFixed(0) })}</span>}</>)}>
             <span className="bl-bar"><i style={{ width: w(r.actual, r.cur), background: C.actual }} /><i style={{ width: w(r.commit, r.cur), background: C.commit }} /></span>
             {r.time != null && <b className="bl-mk" style={{ left: `${Math.min(100, Math.max(0, r.time * 100))}%` }} />}
           </span>

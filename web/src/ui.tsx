@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {SearchSelect} from './SearchSelect';
 import type { ReqStatus } from './api';
+import { t, LOCALE } from './i18n';
 
 export const num = (v: string | number | null | undefined) => Number(v ?? 0);
 export const money = (v: string | number | null | undefined) =>
-  num(v).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  num(v).toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const day = (v: string | null | undefined) => (v ? v.slice(0, 10) : '—');
 export const pct = (a: number, b: number) => (b > 0 ? `${((a / b) * 100).toFixed(1)}%` : '—');
 // 站内锚点（#/guide/glossary、#/iterate/submit 等）：页面渲染完后滚到那一节并短暂高亮。
@@ -32,39 +33,39 @@ export function scrollToAnchor(id: string, highlight = true) {
 export const today = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);   // 北京时间
 
 // 基础角色只有三种。负责人不是基础角色：通过立项的成员就是其课题的负责人。leader 是历史上的取值，一律按成员显示
-export const ROLE: Record<string, string> = { finance: '财务岗', director: '中心负责人', leader: '成员', member: '成员' };
-export const ROLE_OPTIONS: [string, string][] = [['member', '成员'], ['finance', '财务岗'], ['director', '中心负责人']];
+export const ROLE: Record<string, string> = { finance: t('财务岗'), director: t('中心负责人'), leader: t('成员'), member: t('成员') };
+export const ROLE_OPTIONS: [string, string][] = [['member', t('成员')], ['finance', t('财务岗')], ['director', t('中心负责人')]];
 // 人员身份只管一件事：公共设备给博士后、博士、硕士和研究助理个人申领
-export const PERSON: Record<string, string> = { teacher: '教师', postdoc: '博士后', phd: '博士', master: '硕士', ra: '研究助理', ri: '研究实习生', visitor: '访问学生' };
+export const PERSON: Record<string, string> = { teacher: t('教师'), postdoc: t('博士后'), phd: t('博士'), master: t('硕士'), ra: t('研究助理'), ri: t('研究实习生'), visitor: t('访问学生') };
 // 页面上的按钮和入口跟着权限点走；真正的检查在数据库里
 export const can = (me: { perms?: string[] }, ...codes: string[]) => codes.some((c) => me.perms?.includes(c));
 export const canPublic = (k?: string | null) => k === 'postdoc' || k === 'phd' || k === 'master' || k === 'ra';
-export const FUND_KIND: Record<string, string> = { vertical: '纵向', fiscal: '财政', horizontal: '横向' };
+export const FUND_KIND: Record<string, string> = { vertical: t('纵向'), fiscal: t('财政'), horizontal: t('横向') };
 // 一张经费卡当年可用的总数（下达数连同上年结转）。填了下达数的取所填的数，没填的取明细合计；后台视图已按此给出 cur
 export const cardTotal = (c: { cur: string }) => Number(c.cur);
 // 下达了但还没分到科目的部分
 export const cardGap = (c: { cur: string; assigned?: string; pooled?: boolean }) => (c.pooled ? 0 : Math.max(Number(c.cur) - Number(c.assigned ?? c.cur), 0));
 export const cardGranted = (c: { granted: string | null; carried_in: string; orig: string }) => (c.granted != null ? Number(c.granted) : Number(c.orig) - Number(c.carried_in));
-export const FUND_SOURCE: Record<string, string> = { school: '学校', national: '国家', provincial: '省部', enterprise: '企业', other: '其他' };
+export const FUND_SOURCE: Record<string, string> = { school: t('学校'), national: t('国家'), provincial: t('省部'), enterprise: t('企业'), other: t('其他') };
 // 经费卡到期后结余的去向
 // 经费卡到期处理：新建、修改只能选到期回收或结转（0047 起结余上缴按项目办）；return 只出现在早年的旧卡上，仅供显示
-export const END_RULE: Record<string, string> = { recall: '到期回收', return: '结余上缴（旧规则）', carry: '结转' };
-export const END_RULE_CHOICES: [string, string][] = [['recall', '到期回收'], ['carry', '结转']];
+export const END_RULE: Record<string, string> = { recall: t('到期回收'), return: t('结余上缴（旧规则）'), carry: t('结转') };
+export const END_RULE_CHOICES: [string, string][] = [['recall', t('到期回收')], ['carry', t('结转')]];
 // 项目结束时结余的处理：结余上缴按项目办（如财政项目）
-export const CLOSE_RULE: Record<string, string> = { none: '无须上缴', return: '结余上缴' };
+export const CLOSE_RULE: Record<string, string> = { none: t('无须上缴'), return: t('结余上缴') };
 export const REQ: Record<ReqStatus, [string, string]> = {
-  pending: ['待确认', 'warn'], committed: ['待提交学校', 'pri'], at_school: ['学校审核中', 'pri'], posted: ['已入账', 'ok'],
-  returned: ['已退回', 'bad'], released: ['已释放', ''], rejected: ['已驳回', ''],
+  pending: [t('待确认'), 'warn'], committed: [t('待提交学校'), 'pri'], at_school: [t('学校审核中'), 'pri'], posted: [t('已入账'), 'ok'],
+  returned: [t('已退回'), 'bad'], released: [t('已释放'), ''], rejected: [t('已驳回'), ''],
 };
 // 待批的申请停在哪一步
-export const STEP: Record<string, [string, string]> = { confirm: ['待研究单元负责人确认', 'warn'], director: ['待中心负责人审批', 'warn'], check: ['待财务岗核对', 'warn'] };
+export const STEP: Record<string, [string, string]> = { confirm: [t('待研究单元负责人确认'), 'warn'], director: [t('待中心负责人审批'), 'warn'], check: [t('待财务岗核对'), 'warn'] };
 export const reqBadge = (r: { status: ReqStatus; step?: string | null; over_amount?: string | null }): [string, string] =>
-  r.status !== 'pending' || !r.step ? REQ[r.status] : r.step === 'director' && Number(r.over_amount ?? 0) > 0 ? ['超预算，待中心负责人审批', 'bad'] : STEP[r.step];
+  r.status !== 'pending' || !r.step ? REQ[r.status] : r.step === 'director' && Number(r.over_amount ?? 0) > 0 ? [t('超预算，待中心负责人审批'), 'bad'] : STEP[r.step];
 export const VERDICT: Record<string, [string, string]> = {
-  yes: ['可报销', 'ok'], conditional: ['有条件报销', 'warn'], no: ['不可报销', 'bad'], disputed: ['有争议', 'warn'],
+  yes: [t('可报销'), 'ok'], conditional: [t('有条件报销'), 'warn'], no: [t('不可报销'), 'bad'], disputed: [t('有争议'), 'warn'],
 };
 export const CHANGE: Record<string, [string, string]> = {
-  pending: ['待负责人确认', 'warn'], filed: ['已报发规办', 'pri'], approved: ['已批复', 'ok'], rejected: ['已驳回', ''],
+  pending: [t('待负责人确认'), 'warn'], filed: [t('已报发规办'), 'pri'], approved: [t('已批复'), 'ok'], rejected: [t('已驳回'), ''],
 };
 
 // 数字滚动到目标值；系统设置了减少动效时直接显示
@@ -74,7 +75,7 @@ export function useCount(target: number, ms = 1300) {
   useEffect(() => {
     if (still) { setV(target); return; }
     let raf = 0; const t0 = performance.now();
-    const tick = (t: number) => { const p = Math.min(1, (t - t0) / ms); setV(target * (1 - (1 - p) ** 4)); if (p < 1) raf = requestAnimationFrame(tick); };
+    const tick = (tv: number) => { const p = Math.min(1, (tv - t0) / ms); setV(target * (1 - (1 - p) ** 4)); if (p < 1) raf = requestAnimationFrame(tick); };
     raf = requestAnimationFrame(tick);
     const end = setTimeout(() => setV(target), ms + 300);   // 标签页在后台时动画帧不触发
     return () => { cancelAnimationFrame(raf); clearTimeout(end); };
@@ -88,7 +89,7 @@ export const Badge = ({ tone = '', children }: { tone?: string; children: ReactN
 export function Bar({ cur, actual, commit }: { cur: number; actual: number; commit: number }) {
   const w = (x: number) => `${cur > 0 ? Math.min(100, Math.max(0, (x / cur) * 100)) : 0}%`;
   return (
-    <div className="bar" role="img" aria-label={`决算 ${pct(actual, cur)}，承诺 ${pct(commit, cur)}`}>
+    <div className="bar" role="img" aria-label={t('决算 {0}，承诺 {1}', { 0: pct(actual, cur), 1: pct(commit, cur) })}>
       <i className="a" style={{ width: w(actual) }} /><i className="c" style={{ width: w(commit) }} />
     </div>
   );
@@ -103,15 +104,15 @@ export const Tile = ({ k, v, f, tone, color, meter }: { k: string; v: ReactNode;
 
 export const Empty = ({ children }: { children: ReactNode }) => <p className="empty">{children}</p>;
 // 谷歌学术主页：本人填写的，随姓名显示
-export const Scholar = ({ url }: { url?: string | null }) => (url ? <a className="sub2" href={url} target="_blank" rel="noreferrer">学术主页</a> : null);
+export const Scholar = ({ url }: { url?: string | null }) => (url ? <a className="sub2" href={url} target="_blank" rel="noreferrer">{t('学术主页')}</a> : null);
 
 export function Loading({ error }: { error?: Error }) {
-  return error ? <div className="msg bad" role="alert">{error.message}</div> : <p className="empty">加载中…</p>;
+  return error ? <div className="msg bad" role="alert">{error.message}</div> : <p className="empty">{t('加载中…')}</p>;
 }
 
 // 一个带若干输入项的确认框，用于批准以外需要补充信息的操作
 export interface Field { name: string; label: string; type?: 'text' | 'date' | 'time' | 'number' | 'month' | 'check' | 'multi' | 'area'; value?: string; required?: boolean; options?: [string, string][] }
-export function ActionDialog({ title, hint, fields, submitLabel = '确认', danger, onSubmit, onClose }: {
+export function ActionDialog({ title, hint, fields, submitLabel = t('确认'), danger, onSubmit, onClose }: {
   title: string; hint?: ReactNode; fields: Field[]; submitLabel?: string; danger?: boolean;
   onSubmit: (values: Record<string, string>) => Promise<unknown>; onClose: () => void;
 }) {
@@ -123,7 +124,7 @@ export function ActionDialog({ title, hint, fields, submitLabel = '确认', dang
   useEffect(() => { ref.current?.showModal(); }, []);
   // 填了内容还没提交时，按 Esc 或「取消」先确认是否放弃（#122）
   const dirty = fields.some((f) => (values[f.name] ?? '') !== (f.value ?? ''));
-  const keep = () => dirty && !busy && !window.confirm('填写的内容还没有提交，确定放弃吗？');
+  const keep = () => dirty && !busy && !window.confirm(t('填写的内容还没有提交，确定放弃吗？'));
   return (
     <dialog ref={ref} onClose={onClose} onCancel={(e) => { if (keep()) e.preventDefault(); }}>
       <form onSubmit={async (e) => {
@@ -139,14 +140,14 @@ export function ActionDialog({ title, hint, fields, submitLabel = '确认', dang
         ) : f.type === 'multi' ? (
           <fieldset key={f.name} className="multi">
             <legend>{f.label}</legend>
-            <input aria-label={`搜索${f.label}`} placeholder="输入姓名或关键词搜索…" value={filter[f.name]||''} onChange={e=>setFilter({...filter,[f.name]:e.target.value})}/>{(f.options ?? []).filter(([,label])=>label.toLowerCase().includes((filter[f.name]||'').toLowerCase())).map(([v, label]) => { const on = values[f.name].split(',').filter(Boolean); return (
+            <input aria-label={t('搜索{label}', { label: f.label })} placeholder={t('输入姓名或关键词搜索…')} value={filter[f.name]||''} onChange={e=>setFilter({...filter,[f.name]:e.target.value})}/>{(f.options ?? []).filter(([,label])=>label.toLowerCase().includes((filter[f.name]||'').toLowerCase())).map(([v, label]) => { const on = values[f.name].split(',').filter(Boolean); return (
               <label key={v} className="field check"><input type="checkbox" checked={on.includes(v)}
                 onChange={(e) => setValues({ ...values, [f.name]: (e.target.checked ? [...on, v] : on.filter((x) => x !== v)).join(',') })} /><span>{label}</span></label>); })}
           </fieldset>
         ) : (
           <label key={f.name} className="field">
             <span>{f.label}</span>
-            {f.options ? (f.options.some(([v])=>/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(v)) ? <SearchSelect label={f.label} required={f.required ?? true} value={values[f.name]} options={f.options} onChange={v=>setValues({...values,[f.name]:v})}/> : <select required={f.required??true} value={values[f.name]} onChange={e=>setValues({...values,[f.name]:e.target.value})}><option value="">请选择</option>{f.options.map(([v,n])=><option key={v} value={v}>{n}</option>)}</select>
+            {f.options ? (f.options.some(([v])=>/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(v)) ? <SearchSelect label={f.label} required={f.required ?? true} value={values[f.name]} options={f.options} onChange={v=>setValues({...values,[f.name]:v})}/> : <select required={f.required??true} value={values[f.name]} onChange={e=>setValues({...values,[f.name]:e.target.value})}><option value="">{t('请选择')}</option>{f.options.map(([v,n])=><option key={v} value={v}>{n}</option>)}</select>
             ) : f.type === 'area' ? (
               <textarea rows={8} required={f.required ?? true} value={values[f.name]} onChange={(e) => setValues({ ...values, [f.name]: e.target.value })} />
             ) : (
@@ -157,8 +158,8 @@ export function ActionDialog({ title, hint, fields, submitLabel = '确认', dang
         ))}
         {error && <div className="msg bad" role="alert">{error}</div>}
         <div className="actions">
-          <button type="button" className="ghost" onClick={() => { if (!keep()) onClose(); }}>取消</button>
-          <button type="submit" className={danger ? 'danger' : ''} disabled={busy}>{busy ? '处理中…' : submitLabel}</button>
+          <button type="button" className="ghost" onClick={() => { if (!keep()) onClose(); }}>{t('取消')}</button>
+          <button type="submit" className={danger ? 'danger' : ''} disabled={busy}>{busy ? t('处理中…') : submitLabel}</button>
         </div>
       </form>
     </dialog>
@@ -166,12 +167,12 @@ export function ActionDialog({ title, hint, fields, submitLabel = '确认', dang
 }
 
 // 一笔申请走到哪一步：申请 → 确认 → 交学校 → 入账。已驳回、已释放的不画
-export const FLOW = ['申请', '确认', '提交学校', '入账'];
+export const FLOW = [t('申请'), t('确认'), t('提交学校'), t('入账')];
 export function Flow({ status }: { status: ReqStatus }) {
   const at = ({ pending: 1, committed: 2, returned: 2, at_school: 3, posted: 4, released: -1, rejected: -1 } as Record<ReqStatus, number>)[status];
   if (at < 0) return null;
   return (
-    <ol className="flow" aria-label={at >= FLOW.length ? '四个环节均已完成' : `已完成 ${at} 个环节，当前等待${FLOW[at]}`}>
+    <ol className="flow" aria-label={at >= FLOW.length ? t('四个环节均已完成') : t('已完成 {at} 个环节，当前等待{0}', { at, 0: FLOW[at] })}>
       {FLOW.map((s, i) => <li key={s} title={s} className={i < at ? 'done' : i === at ? (status === 'returned' ? 'now bad' : 'now') : ''} />)}
     </ol>
   );

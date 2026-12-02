@@ -2,6 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { rpc, subjectsOf, type ProjectTag, useViews, type CardPick, type ExpenseType, type LinePick, type Me, type Project, type Req, type ReqStatus, type Subject, type User, type BudgetYear } from '../api';
 import { STAGE_TEXT } from './Budget';
 import { ActionDialog, Badge, Empty, Flow, Loading, can, REQ, reqBadge, day, money, num, today, type Field } from '../ui';
+import { t, tn } from '../i18n';
 
 export const PATHS = ['直采', '集采', '分散采购'];
 const OPEN: ReqStatus[] = ['pending', 'committed', 'at_school', 'returned'];
@@ -10,52 +11,52 @@ interface Action { label: string; title: string; hint?: string; fields: Field[];
 
 // 每个状态下，当前角色能做什么。权限最终由数据库函数判定，这里只决定显示哪些按钮。
 export function actionsFor(me: Me, r: Req, targets: [string, string][], lines: [string, string][] = []): Action[] {
-  const what = `${r.title}，${money(r.amount)}`;
+  const what = t('{title}，{0}', { title: r.title, 0: money(r.amount) });
   const out: Action[] = [];
   const over = num(r.over_amount);
   if (r.status === 'pending' && r.can_confirm) {
-    out.push({ label: '确认', title: '确认支出申请', hint: `${what}。${over > 0 ? `该笔超出预算行 ${money(over)}，确认后提交中心负责人审批。` : '确认后提交财务岗核对。'}`, fields: [], run: () => rpc('confirm_request', { id: r.id, ok: true, note: null }) });
-    out.push({ label: '不同意', title: '不同意支出申请', hint: what, danger: true, fields: [{ name: 'note', label: '原因' }], run: (v) => rpc('confirm_request', { id: r.id, ok: false, note: v.note }) });
+    out.push({ label: t('确认'), title: t('确认支出申请'), hint: t('{what}。{0}', { what, 0: over > 0 ? t('该笔超出预算行 {0}，确认后提交中心负责人审批。', { 0: money(over) }) : t('确认后提交财务岗核对。') }), fields: [], run: () => rpc('confirm_request', { id: r.id, ok: true, note: null }) });
+    out.push({ label: t('不同意'), title: t('不同意支出申请'), hint: what, danger: true, fields: [{ name: 'note', label: t('原因') }], run: (v) => rpc('confirm_request', { id: r.id, ok: false, note: v.note }) });
   }
   if (can(me, 'request.process') && r.status === 'pending' && r.step === 'check') {
-    out.push({ label: '核对通过', title: '支出申请核对通过', hint: `${what}。核对通过后占用额度，开始办理。`, fields: [], run: () => rpc('check_request', { id: r.id, ok: true, note: null }) });
-    out.push({ label: '退回', title: '退回支出申请', hint: `${what}。退回后该笔申请终止，申请人可查看退回原因，修改后重新提交。`, danger: true, fields: [{ name: 'note', label: '退回原因' }], run: (v) => rpc('check_request', { id: r.id, ok: false, note: v.note }) });
+    out.push({ label: t('核对通过'), title: t('支出申请核对通过'), hint: t('{what}。核对通过后占用额度，开始办理。', { what }), fields: [], run: () => rpc('check_request', { id: r.id, ok: true, note: null }) });
+    out.push({ label: t('退回'), title: t('退回支出申请'), hint: t('{what}。退回后该笔申请终止，申请人可查看退回原因，修改后重新提交。', { what }), danger: true, fields: [{ name: 'note', label: t('退回原因') }], run: (v) => rpc('check_request', { id: r.id, ok: false, note: v.note }) });
   }
   if (can(me, 'request.approve') && r.status === 'pending') {
-    if (!r.step) out.push({ label: '批准', title: '批准支出申请', hint: `${what}。批准后计入承诺。`, fields: [], run: () => rpc('approve_request', { id: r.id }) });
-    if (r.step === 'director') out.push({ label: '批准', title: over > 0 ? '批准超预算支出申请' : '批准支出申请',
-      hint: `${what}。${over > 0 ? `该笔超出预算行 ${money(over)}，批准后该预算行核定数相应调增，各研究单元核定数合计不得超过年度总预算。` : ''}批准后提交财务岗核对。`, fields: [], run: () => rpc('approve_request', { id: r.id }) });
-    out.push({ label: '驳回', title: '驳回支出申请', hint: what, danger: true, fields: [{ name: 'note', label: '驳回原因' }],
+    if (!r.step) out.push({ label: t('批准'), title: t('批准支出申请'), hint: t('{what}。批准后计入承诺。', { what }), fields: [], run: () => rpc('approve_request', { id: r.id }) });
+    if (r.step === 'director') out.push({ label: t('批准'), title: over > 0 ? t('批准超预算支出申请') : t('批准支出申请'),
+      hint: t('{what}。{0}批准后提交财务岗核对。', { what, 0: over > 0 ? t('该笔超出预算行 {0}，批准后该预算行核定数相应调增，各研究单元核定数合计不得超过年度总预算。', { 0: money(over) }) : '' }), fields: [], run: () => rpc('approve_request', { id: r.id }) });
+    out.push({ label: t('驳回'), title: t('驳回支出申请'), hint: what, danger: true, fields: [{ name: 'note', label: t('驳回原因') }],
       run: (v) => rpc('reject_request', { id: r.id, note: v.note }) });
   }
   if (can(me, 'request.process') && r.status === 'committed')
-    out.push({ label: '提交学校', title: '单据已提交学校', hint: what, fields: [], run: () => rpc('send_to_school', { id: r.id }) });
+    out.push({ label: t('提交学校'), title: t('单据已提交学校'), hint: what, fields: [], run: () => rpc('send_to_school', { id: r.id }) });
   if (can(me, 'ledger.post', 'request.process') && r.status === 'at_school') {
-    out.push({ label: '入账', title: '回写学校入账', hint: `${what}。决算数以学校正式入账为准。`,
-      fields: [{ name: 'posted_on', label: '入账日期', type: 'date', value: today() }, { name: 'amount', label: '入账金额', type: 'number', value: String(num(r.amount)) },
-        { name: 'voucher_no', label: '凭证号（选填）', required: false }],
+    out.push({ label: t('入账'), title: t('回写学校入账'), hint: t('{what}。决算数以学校正式入账为准。', { what }),
+      fields: [{ name: 'posted_on', label: t('入账日期'), type: 'date', value: today() }, { name: 'amount', label: t('入账金额'), type: 'number', value: String(num(r.amount)) },
+        { name: 'voucher_no', label: t('凭证号（选填）'), required: false }],
       run: (v) => rpc('post_voucher', { id: r.id, ...v }) });
-    out.push({ label: '退回', title: '学校退回单据', hint: `${what}。退回原因将记入采购与报销要求。`, danger: true,
-      fields: [{ name: 'reason', label: '退回原因' }], run: (v) => rpc('school_return', { id: r.id, reason: v.reason }) });
+    out.push({ label: t('退回'), title: t('学校退回单据'), hint: t('{what}。退回原因将记入采购与报销要求。', { what }), danger: true,
+      fields: [{ name: 'reason', label: t('退回原因') }], run: (v) => rpc('school_return', { id: r.id, reason: v.reason }) });
   }
   if (can(me, 'request.process') && r.status === 'committed' && r.path && r.stage != null && r.stages != null && r.stage < r.stages) {
-    out.push({ label: '推进采购', title: '采购进入下一阶段', hint: `${what}。${r.path}，当前为第 ${r.stage} 阶段，共 ${r.stages} 阶段；最后一个阶段为验收贴码，完成后方可提交学校。`,
+    out.push({ label: t('推进采购'), title: t('采购进入下一阶段'), hint: t('{what}。{path}，当前为第 {stage} 阶段，共 {stages} 阶段；最后一个阶段为验收贴码，完成后方可提交学校。', { what, path: r.path, stage: r.stage, stages: r.stages }),
       fields: [], run: () => rpc('procurement_advance', { id: r.id }) });
-    out.push({ label: '废标/流标', title: '记录废标或流标', hint: `${what}。采购退回挂网阶段，预计入账日顺延。`, danger: true,
-      fields: [{ name: 'kind', label: '类型', options: [['废标', '废标'], ['流标', '流标']] }, { name: 'reason', label: '原因' },
-        { name: 'delay_days', label: '预计入账顺延天数', type: 'number', value: '30' }],
+    out.push({ label: t('废标/流标'), title: t('记录废标或流标'), hint: t('{what}。采购退回挂网阶段，预计入账日顺延。', { what }), danger: true,
+      fields: [{ name: 'kind', label: t('类型'), options: [['废标', t('废标')], ['流标', t('流标')]] }, { name: 'reason', label: t('原因') },
+        { name: 'delay_days', label: t('预计入账顺延天数'), type: 'number', value: '30' }],
       run: (v) => rpc('procurement_fail', { id: r.id, kind: v.kind, reason: v.reason, delay_days: Math.round(Number(v.delay_days)) }) });
   }
   if (can(me, 'request.process') && r.status === 'returned' && targets.length > 0)
-    out.push({ label: '变更经费卡', title: '变更经费卡', hint: `${what}。目标经费卡须允许该类支出、可用额度充足，且预计入账日不晚于其单据截止日。`,
-      fields: [{ name: 'target', label: '目标经费卡和科目', options: targets }],
+    out.push({ label: t('变更经费卡'), title: t('变更经费卡'), hint: t('{what}。目标经费卡须允许该类支出、可用额度充足，且预计入账日不晚于其单据截止日。', { what }),
+      fields: [{ name: 'target', label: t('目标经费卡和科目'), options: targets }],
       run: (v) => { const [card_id, subject_id] = v.target.split('|'); return rpc('move_request', { id: r.id, card_id, subject_id }); } });
   if (can(me, 'request.adjust') && (r.status === 'committed' || r.status === 'returned'))
-    out.push({ label: '释放', title: '释放承诺', hint: `${what}。释放后额度恢复为可用，该笔申请作废。`, danger: true, fields: [],
+    out.push({ label: t('释放'), title: t('释放承诺'), hint: t('{what}。释放后额度恢复为可用，该笔申请作废。', { what }), danger: true, fields: [],
       run: () => rpc('release_request', { id: r.id }) });
   if (can(me, 'request.adjust') && can(me, 'ledger.post') && !r.budget_line_id && lines.length > 0 && r.status !== 'rejected' && r.status !== 'released')
-    out.push({ label: '关联预算行', title: '将支出关联至预算行', hint: `${what}。下达前按经费卡提交的支出，关联后计入对应研究单元的预算执行。关联后该预算行不得超过核定数。`,
-      fields: [{ name: 'line', label: '研究单元 · 预算行', options: lines }], run: (v) => rpc('set_request_line', { id: r.id, line_id: v.line }) });
+    out.push({ label: t('关联预算行'), title: t('将支出关联至预算行'), hint: t('{what}。下达前按经费卡提交的支出，关联后计入对应研究单元的预算执行。关联后该预算行不得超过核定数。', { what }),
+      fields: [{ name: 'line', label: t('研究单元 · 预算行'), options: lines }], run: (v) => rpc('set_request_line', { id: r.id, line_id: v.line }) });
   return out;
 }
 
@@ -67,7 +68,7 @@ export function RequestTable({ me, rows, subjectName, cardName, userName, cards,
   return (
     <div className="scroll">
       <table>
-        <thead><tr><th>事项</th>{cardName && <th>经费卡</th>}<th>研究单元 · 预算行</th><th className="r">金额</th><th>预计入账</th><th>状态</th><th /></tr></thead>
+        <thead><tr><th>{t('事项')}</th>{cardName && <th>{t('经费卡')}</th>}<th>{t('研究单元 · 预算行')}</th><th className="r">{t('金额')}</th><th>{t('预计入账')}</th><th>{t('状态')}</th><th /></tr></thead>
         <tbody>{rows.map((r) => {
           const targets = r.status === 'returned' && can(me, 'request.process') ? (cards ?? []).filter((c) => c.status === 'active' && c.id !== r.card_id)
             .flatMap((c) => subjectsOf(subjects ?? [], c)
@@ -76,15 +77,15 @@ export function RequestTable({ me, rows, subjectName, cardName, userName, cards,
           return (
             <tr key={r.id}>
               <td className="wrap"><a href={`#/req/${r.id}`}>{r.title}</a>
-                <div className="sub2">{[r.code, r.requester_name ?? userName?.get(r.requested_by ?? ''), r.requested_by === me.id ? '本人提交' : '',
-                  r.path && `${r.path} ${r.stage}/${r.stages}`, r.split_group && '分摊', r.project_id && tagged?.has(r.project_id) && '晨星', r.emergency && '紧急通道'].filter(Boolean).join(' · ')}</div>
-                {r.status === 'rejected' && r.return_note && <div className="sub2 neg">原因：{r.return_note}</div>}</td>
+                <div className="sub2">{[r.code, r.requester_name ?? userName?.get(r.requested_by ?? ''), r.requested_by === me.id ? t('本人提交') : '',
+                  r.path && `${r.path} ${r.stage}/${r.stages}`, r.split_group && t('分摊'), r.project_id && tagged?.has(r.project_id) && t('晨星'), r.emergency && t('紧急通道')].filter(Boolean).join(' · ')}</div>
+                {r.status === 'rejected' && r.return_note && <div className="sub2 neg">{t('原因：')}{r.return_note}</div>}</td>
               {cardName && <td>{cardName.get(r.card_id ?? '') ?? '—'}</td>}
               <td className="wrap">{r.project_name ?? projectName?.get(r.project_id ?? '') ?? '—'}<div className="sub2">{r.line_purpose ?? subjectName?.get(r.subject_id) ?? ''}</div></td>
-              <td className="r">{money(r.amount)}{num(r.over_amount) > 0 && <div className="sub2 neg">超预算 {money(r.over_amount)}</div>}</td>
-              <td>{r.status === 'posted' ? <>{day(r.posted_on)}<div className="sub2">已入账{r.voucher_no ? ` ${r.voucher_no}` : ''}</div></> : day(r.eta_date)}</td>
+              <td className="r">{money(r.amount)}{num(r.over_amount) > 0 && <div className="sub2 neg">{t('超预算')} {money(r.over_amount)}</div>}</td>
+              <td>{r.status === 'posted' ? <>{day(r.posted_on)}<div className="sub2">{t('已入账')}{r.voucher_no ? ` ${r.voucher_no}` : ''}</div></> : day(r.eta_date)}</td>
               <td><Badge tone={reqBadge(r)[1]}>{reqBadge(r)[0]}</Badge><Flow status={r.status} />
-                {r.step && (r.confirmed_by_name || r.checked_by_name) && <div className="sub2">{[r.confirmed_by_name && (r.self_confirmed ? '负责人本人提交' : `${r.confirmed_by_name} 已确认`), r.checked_by_name && `${r.checked_by_name} 已核对`].filter(Boolean).join(' · ')}</div>}</td>
+                {r.step && (r.confirmed_by_name || r.checked_by_name) && <div className="sub2">{[r.confirmed_by_name && (r.self_confirmed ? t('负责人本人提交') : t('{confirmed_by_name} 已确认', { confirmed_by_name: r.confirmed_by_name })), r.checked_by_name && t('{checked_by_name} 已核对', { checked_by_name: r.checked_by_name })].filter(Boolean).join(' · ')}</div>}</td>
               <td><div className="acts">{acts.map((a) => <button key={a.label} className={`sm ghost ${a.danger ? 'danger' : ''}`} onClick={() => setAct(a)}>{a.label}</button>)}</div></td>
             </tr>
           );
@@ -117,8 +118,8 @@ function NewRequest({ cards, subjects, types, picks, units, canCard, onDone }: {
   const card = usable.find((c) => c.id === v.card_id);
   const subsOf = (cardId: string) => { const c = usable.find((x) => x.id === cardId); return subjectsOf(subjects, c); };
   // 系统内部用的类型不给申请人选：在途补登、学校明细账、旧门户导入由财务岗在各自的页面上记
-  const choosable = types.filter((t) => !SYSTEM_TYPES.has(t.name) && (canCard || !t.finance_only));   // 仅财务岗办理的类型不给课题看
-  const type = types.find((t) => t.id === v.expense_type_id);
+  const choosable = types.filter((tv) => !SYSTEM_TYPES.has(tv.name) && (canCard || !tv.finance_only));   // 仅财务岗办理的类型不给课题看
+  const type = types.find((tv) => tv.id === v.expense_type_id);
   // 仅财务岗办理的支出类型（如 API 充值）：中心统一充值，课题不提交；使用接口额度走资源申领，计入课题预算、不动经费卡
   const financeOnly = !!type?.finance_only;
   const blocked = financeOnly && !canCard;
@@ -133,89 +134,89 @@ function NewRequest({ cards, subjects, types, picks, units, canCard, onDone }: {
     try {
       if (byLine) {
         await rpc('submit_project_request', { line_id: line.id, expense_type_id: v.expense_type_id, title: v.title, amount: v.amount, eta_date: v.eta_date, emergency: v.emergency, path, unit_id: unit || null });
-        onDone(`已提交：${v.title}，${money(v.amount)}，计入「${picks.find((x) => x.id === line.id)?.project_name ?? ''}」预算。先由研究单元负责人确认，再由财务岗核对；超出预算行的另由中心负责人审批。当前环节可在下方列表查看。`);
+        onDone(t('已提交：{title}，{0}，计入「{1}」预算。先由研究单元负责人确认，再由财务岗核对；超出预算行的另由中心负责人审批。当前环节可在下方列表查看。', { title: v.title, 0: money(v.amount), 1: picks.find((x) => x.id === line.id)?.project_name ?? '' }));
       } else if (split) {
         await rpc('submit_split', { expense_type_id: v.expense_type_id, title: v.title, eta_date: v.eta_date, path,
           parts: parts.map((p) => ({ card_id: p.card_id, subject_id: p.subject_id, amount: Math.round(num(p.amount) * 100) / 100 })) });
-        onDone(`已提交：${v.title}，分摊 ${parts.length} 项，合计 ${money(total)}。后续逐笔确认、核对。`);
+        onDone(t('已提交：{title}，分摊 {length} 项，合计 {0}。后续逐笔确认、核对。', { title: v.title, length: parts.length, 0: money(total) }));
       } else {
         await rpc('submit_request', { ...v, path });
-        onDone(`已提交：${v.title}，${money(v.amount)}。待研究单元负责人确认、财务岗核对。`);
+        onDone(t('已提交：{title}，{0}。待研究单元负责人确认、财务岗核对。', { title: v.title, 0: money(v.amount) }));
       }
     } catch (err) { setError((err as Error).message); setBusy(false); }
   };
   return (
     <form className="card" onSubmit={submit}>
-      <h3>提交支出申请</h3>
-      <p className="hint">{byLine ? '先申请、后支出。研究单元使用所属课题的预算：选择课题和预算行即可，申请记在本人所在的研究单元名下，经费来源由财务岗安排。仅可在本人所属成员名单的课题或研究单元内提交。提交后先由研究单元负责人确认，再由财务岗核对；超出该预算行的不拦截，标明超出金额，另由中心负责人审批。'
-        : '先申请、后支出。提交时按可报销规则、可用额度、单据截止日和采购路径检查，不符合的将说明原因。'}</p>
+      <h3>{t('提交支出申请')}</h3>
+      <p className="hint">{byLine ? t('先申请、后支出。研究单元使用所属课题的预算：选择课题和预算行即可，申请记在本人所在的研究单元名下，经费来源由财务岗安排。仅可在本人所属成员名单的课题或研究单元内提交。提交后先由研究单元负责人确认，再由财务岗核对；超出该预算行的不拦截，标明超出金额，另由中心负责人审批。')
+        : t('先申请、后支出。提交时按可报销规则、可用额度、单据截止日和采购路径检查，不符合的将说明原因。')}</p>
       {picks.length > 0 && canCard && <div className="tabs" style={{ marginBottom: 12 }}>
-        <button type="button" className="sm" aria-pressed={byLine} onClick={() => { setByLine(true); setSplit(false); }}>按课题预算</button>
-        <button type="button" className="sm" aria-pressed={!byLine} onClick={() => setByLine(false)}>未列入年度预算，按经费卡</button></div>}
+        <button type="button" className="sm" aria-pressed={byLine} onClick={() => { setByLine(true); setSplit(false); }}>{t('按课题预算')}</button>
+        <button type="button" className="sm" aria-pressed={!byLine} onClick={() => setByLine(false)}>{t('未列入年度预算，按经费卡')}</button></div>}
       <div className="grid">
         {byLine && <>
-          <label className="field"><span>课题</span>
+          <label className="field"><span>{t('课题')}</span>
             <select required value={line.project} onChange={(e) => { setLine({ project: e.target.value, id: '' }); setUnit(''); }}>
-              <option value="">请选择</option>{projects.map((x) => <option key={x.project_id} value={x.project_id}>{x.project_code} {x.project_name}</option>)}
+              <option value="">{t('请选择')}</option>{projects.map((x) => <option key={x.project_id} value={x.project_id}>{x.project_code} {x.project_name}</option>)}
             </select></label>
-          <label className="field"><span>预算行</span>
+          <label className="field"><span>{t('预算行')}</span>
             <select required value={line.id} disabled={!line.project} onChange={(e) => setLine({ ...line, id: e.target.value })}>
-              <option value="">{line.project ? '请选择' : '请先选择课题'}</option>{picks.filter((x) => x.project_id === line.project).map((x) => <option key={x.id} value={x.id}>{x.category_name} · {x.purpose}</option>)}
+              <option value="">{line.project ? t('请选择') : t('请先选择课题')}</option>{picks.filter((x) => x.project_id === line.project).map((x) => <option key={x.id} value={x.id}>{x.category_name} · {x.purpose}</option>)}
             </select></label>
-          {myUnits.length > 0 && <label className="field"><span>所属研究单元</span>
+          {myUnits.length > 0 && <label className="field"><span>{t('所属研究单元')}</span>
             <select value={unit} onChange={(e) => setUnit(e.target.value)}>
-              <option value="">{myUnits.length > 1 ? '请选择（本人在多个研究单元名单内）' : '按本人所在名单确定'}</option>{myUnits.map((u) => <option key={u.id} value={u.id}>{u.code} {u.name}</option>)}
+              <option value="">{myUnits.length > 1 ? t('请选择（本人在多个研究单元名单内）') : t('按本人所在名单确定')}</option>{myUnits.map((u) => <option key={u.id} value={u.id}>{u.code} {u.name}</option>)}
             </select></label>}
         </>}
         {!byLine && !split && <>
-          <label className="field"><span>经费卡</span>
+          <label className="field"><span>{t('经费卡')}</span>
             <select required value={v.card_id} onChange={(e) => set({ card_id: e.target.value, subject_id: '' })}>
-              <option value="">请选择</option>{usable.map((c) => <option key={c.id} value={c.id}>{c.name}（截止 {day(c.cutoff_date)}）</option>)}
+              <option value="">{t('请选择')}</option>{usable.map((c) => <option key={c.id} value={c.id}>{c.name}{t('（截止 {0}）', { 0: day(c.cutoff_date) })}</option>)}
             </select></label>
-          <label className="field"><span>科目</span>
+          <label className="field"><span>{t('科目')}</span>
             <select required value={v.subject_id} onChange={(e) => set({ subject_id: e.target.value })} disabled={!card}>
-              <option value="">{card ? '请选择' : '请先选择经费卡'}</option>{subsOf(v.card_id).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              <option value="">{card ? t('请选择') : t('请先选择经费卡')}</option>{subsOf(v.card_id).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select></label>
         </>}
-        <label className="field"><span>支出类型</span>
+        <label className="field"><span>{t('支出类型')}</span>
           <select required value={v.expense_type_id} onChange={(e) => set({ expense_type_id: e.target.value })}>
-            <option value="">请选择</option>{choosable.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-          </select>{choosable.length === 0 && <span className="sub2">财务岗还没有登记支出类型（如 API 充值、国内差旅），请联系财务岗在「采购与报销要求」中登记。</span>}</label>
+            <option value="">{t('请选择')}</option>{choosable.map((tv) => <option key={tv.id} value={tv.id}>{tv.name}</option>)}
+          </select>{choosable.length === 0 && <span className="sub2">{t('财务岗还没有登记支出类型（如 API 充值、国内差旅），请联系财务岗在「采购与报销要求」中登记。')}</span>}</label>
         {financeOnly && <div className={`msg ${blocked ? 'warn' : ''}`} role="status" style={{ gridColumn: '1 / -1', margin: 0 }}>{blocked
-          ? <>「{type!.name}」由财务岗统一办理：中心的接口账户由财务岗充值，课题不提交这类支出。使用接口额度请到「资源申领」点「申请接口额度」，计入课题预算、不动经费卡。 <a href="#/resource">去资源申领</a></>
-          : <>「{type!.name}」仅由财务岗办理：从经费卡付款，到账后在资源页把这笔充值入库为额度。</>}</div>}
-        <label className="field"><span>事项</span><input required maxLength={200} value={v.title} onChange={(e) => set({ title: e.target.value })} /></label>
-        {!split && <label className="field"><span>金额（元）</span><input required type="number" min="0.01" step="0.01" value={v.amount} onChange={(e) => set({ amount: e.target.value })} /></label>}
-        <label className="field"><span>预计学校入账日</span><input required type="date" min={today()} max={byLine ? undefined : cutoff}
+          ? <>{tn('「{name}」由财务岗统一办理：中心的接口账户由财务岗充值，课题不提交这类支出。使用接口额度请到「资源申领」点「申请接口额度」，计入课题预算、不动经费卡。', { name: type!.name })} <a href="#/resource">{t('去资源申领')}</a></>
+          : <>{tn('「{name}」仅由财务岗办理：从经费卡付款，到账后在资源页把这笔充值入库为额度。', { name: type!.name })}</>}</div>}
+        <label className="field"><span>{t('事项')}</span><input required maxLength={200} value={v.title} onChange={(e) => set({ title: e.target.value })} /></label>
+        {!split && <label className="field"><span>{t('金额（元）')}</span><input required type="number" min="0.01" step="0.01" value={v.amount} onChange={(e) => set({ amount: e.target.value })} /></label>}
+        <label className="field"><span>{t('预计学校入账日')}</span><input required type="date" min={today()} max={byLine ? undefined : cutoff}
           value={v.eta_date} onChange={(e) => set({ eta_date: e.target.value })} /></label>
-        <label className="field"><span>采购路径</span>
+        <label className="field"><span>{t('采购路径')}</span>
           <select value={type?.required_path ?? v.path} disabled={!!type?.required_path} onChange={(e) => set({ path: e.target.value })}>
-            <option value="">不涉及采购</option>{PATHS.map((p) => <option key={p}>{p}</option>)}
+            <option value="">{t('不涉及采购')}</option>{PATHS.map((p) => <option key={p} value={p}>{t(p)}</option>)}
           </select></label>
-        {!byLine && <label className="field check"><input type="checkbox" checked={split} onChange={(e) => { setSplit(e.target.checked); if (e.target.checked) set({ emergency: false }); }} /><span>一笔支出分摊至多张经费卡或多个科目</span></label>}
-        {!split && <label className="field check"><input type="checkbox" checked={v.emergency} onChange={(e) => set({ emergency: e.target.checked })} /><span>使用紧急通道（事后补批，设单笔和全年上限）</span></label>}
+        {!byLine && <label className="field check"><input type="checkbox" checked={split} onChange={(e) => { setSplit(e.target.checked); if (e.target.checked) set({ emergency: false }); }} /><span>{t('一笔支出分摊至多张经费卡或多个科目')}</span></label>}
+        {!split && <label className="field check"><input type="checkbox" checked={v.emergency} onChange={(e) => set({ emergency: e.target.checked })} /><span>{t('使用紧急通道（事后补批，设单笔和全年上限）')}</span></label>}
       </div>
       {split && !byLine && (
         <div className="change parts" style={{ border: 0, padding: 0, margin: '6px 0 0' }}>
-          <p className="hint">各分摊项分别按对应经费卡的规则和可用额度检查，任一项不通过则整笔不予提交。涉及采购的，各项共用一条采购，直采 5 万上限按合计金额计算。</p>
+          <p className="hint">{t('各分摊项分别按对应经费卡的规则和可用额度检查，任一项不通过则整笔不予提交。涉及采购的，各项共用一条采购，直采 5 万上限按合计金额计算。')}</p>
           <div className="scroll"><table>
-            <thead><tr><th>经费卡</th><th>科目</th><th className="r">金额（元）</th><th /></tr></thead>
+            <thead><tr><th>{t('经费卡')}</th><th>{t('科目')}</th><th className="r">{t('金额（元）')}</th><th /></tr></thead>
             <tbody>{parts.map((p, i) => (
               <tr key={i}>
-                <td><select required aria-label={`第 ${i + 1} 项经费卡`} value={p.card_id} onChange={(e) => setPart(i, { card_id: e.target.value, subject_id: '' })}>
-                  <option value="">请选择</option>{usable.map((c) => <option key={c.id} value={c.id}>{c.name}（截止 {day(c.cutoff_date)}）</option>)}</select></td>
-                <td><select required aria-label={`第 ${i + 1} 项科目`} value={p.subject_id} disabled={!p.card_id} onChange={(e) => setPart(i, { subject_id: e.target.value })}>
-                  <option value="">{p.card_id ? '请选择' : '请先选择经费卡'}</option>{subsOf(p.card_id).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></td>
-                <td className="r"><input required type="number" min="0.01" step="0.01" aria-label={`第 ${i + 1} 项金额`} value={p.amount} onChange={(e) => setPart(i, { amount: e.target.value })} /></td>
-                <td><div className="acts">{parts.length > 2 && <button type="button" className="sm ghost danger" onClick={() => setParts(parts.filter((_, j) => j !== i))}>移除</button>}</div></td>
+                <td><select required aria-label={t('第 {0} 项经费卡', { 0: i + 1 })} value={p.card_id} onChange={(e) => setPart(i, { card_id: e.target.value, subject_id: '' })}>
+                  <option value="">{t('请选择')}</option>{usable.map((c) => <option key={c.id} value={c.id}>{c.name}{t('（截止 {0}）', { 0: day(c.cutoff_date) })}</option>)}</select></td>
+                <td><select required aria-label={t('第 {0} 项科目', { 0: i + 1 })} value={p.subject_id} disabled={!p.card_id} onChange={(e) => setPart(i, { subject_id: e.target.value })}>
+                  <option value="">{p.card_id ? t('请选择') : t('请先选择经费卡')}</option>{subsOf(p.card_id).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></td>
+                <td className="r"><input required type="number" min="0.01" step="0.01" aria-label={t('第 {0} 项金额', { 0: i + 1 })} value={p.amount} onChange={(e) => setPart(i, { amount: e.target.value })} /></td>
+                <td><div className="acts">{parts.length > 2 && <button type="button" className="sm ghost danger" onClick={() => setParts(parts.filter((_, j) => j !== i))}>{t('移除')}</button>}</div></td>
               </tr>))}
-              <tr className="sum"><td colSpan={2}>合计</td><td className="r">{money(total)}</td><td /></tr></tbody>
+              <tr className="sum"><td colSpan={2}>{t('合计')}</td><td className="r">{money(total)}</td><td /></tr></tbody>
           </table></div>
-          {parts.length < 6 && <div className="actions" style={{ justifyContent: 'flex-start' }}><button type="button" className="sm ghost" onClick={() => setParts([...parts, blank()])}>新增分摊项</button></div>}
+          {parts.length < 6 && <div className="actions" style={{ justifyContent: 'flex-start' }}><button type="button" className="sm ghost" onClick={() => setParts([...parts, blank()])}>{t('新增分摊项')}</button></div>}
         </div>
       )}
       {error && <div className="msg bad" role="alert">{error}</div>}
-      <div className="actions"><button type="submit" disabled={busy || blocked} title={blocked ? '这类支出由财务岗统一办理；使用接口额度请到资源申领' : undefined}>{busy ? '提交中…' : '提交申请'}</button></div>
+      <div className="actions"><button type="submit" disabled={busy || blocked} title={blocked ? t('这类支出由财务岗统一办理；使用接口额度请到资源申领') : undefined}>{busy ? t('提交中…') : t('提交申请')}</button></div>
     </form>
   );
 }
@@ -223,9 +224,9 @@ function NewRequest({ cards, subjects, types, picks, units, canCard, onDone }: {
 // 没有可选的预算行时说明原因：当年没有已下达的年度预算，或本人不在已下达预算的研究单元名单里
 function noLineReason(years: BudgetYear[]) {
   const now = Number(today().slice(0, 4));
-  if (years.some((y) => y.year === now && y.stage === 'issued')) return '本人当前不在任何已下达预算研究单元的成员名单内，无法提交支出申请。请研究单元负责人在「课题管理」页加入名单；加入后即可选择该研究单元的预算行。';
+  if (years.some((y) => y.year === now && y.stage === 'issued')) return t('本人当前不在任何已下达预算研究单元的成员名单内，无法提交支出申请。请研究单元负责人在「课题管理」页加入名单；加入后即可选择该研究单元的预算行。');
   const next = [...years].sort((a, b) => a.year - b.year).find((y) => y.year >= now && y.stage !== 'closed');
-  return `本人所在的课题还没有已下达的年度预算，或本人不在已下达课题的研究单元成员名单内，暂不能按课题预算提交支出申请。${next ? `${next.year} 年度预算目前为「${STAGE_TEXT[next.stage]}」，按课题下达：课题负责人提交预算明细，财务岗审核通过即下达，之后就能提交；` : ''}课题的额度在下达之前只是核定数。急需支出的，请联系财务岗。`;
+  return t('本人所在的课题还没有已下达的年度预算，或本人不在已下达课题的研究单元成员名单内，暂不能按课题预算提交支出申请。{0}课题的额度在下达之前只是核定数。急需支出的，请联系财务岗。', { 0: next ? t('{year} 年度预算目前为「{0}」，按课题下达：课题负责人提交预算明细，财务岗审核通过即下达，之后就能提交；', { year: next.year, 0: STAGE_TEXT[next.stage] }) : '' });
 }
 
 export function Requests({ me, start = '' }: { me: Me; start?: string }) {
@@ -252,47 +253,47 @@ export function Requests({ me, start = '' }: { me: Me; start?: string }) {
   const rows = data.reqs.filter((r) => (tab === 'open' ? OPEN.includes(r.status) : tab === 'mine' ? myTurn(r) : tab === 'self' ? selfDone(r) : r.status === tab))
     .sort((a, b) => (b.posted_on ?? b.created_at).localeCompare(a.posted_on ?? a.created_at));
   const total = rows.reduce((s, r) => s + num(r.amount), 0);
-  const tabs: ['open' | 'mine' | 'self' | ReqStatus, string][] = [['open', `进行中 ${OPEN.reduce((s, x) => s + count(x), 0)}`],
-    ...(data.reqs.some(myTurn) || tab === 'mine' ? [['mine', `待我处理 ${data.reqs.filter(myTurn).length}`] as ['mine', string]] : []),
-    ...(staff ? [['self', `负责人本人提交 ${data.reqs.filter(selfDone).length}`] as ['self', string]] : []),
+  const tabs: ['open' | 'mine' | 'self' | ReqStatus, string][] = [['open', t('进行中 {0}', { 0: OPEN.reduce((s, x) => s + count(x), 0) })],
+    ...(data.reqs.some(myTurn) || tab === 'mine' ? [['mine', t('待我处理 {length}', { length: data.reqs.filter(myTurn).length })] as ['mine', string]] : []),
+    ...(staff ? [['self', t('负责人本人提交 {length}', { length: data.reqs.filter(selfDone).length })] as ['self', string]] : []),
     ...(['pending', 'committed', 'at_school', 'returned', 'posted', 'rejected', 'released'] as ReqStatus[]).map((s) => [s, `${REQ[s][0]} ${count(s)}`] as [ReqStatus, string])];
 
   return (
     <>
-      <div className="top"><h2>支出申请</h2>
+      <div className="top"><h2>{t('支出申请')}</h2>
         <div className="acts">
-          {can(me, 'request.process', 'ledger.post') && <button className="ghost" onClick={() => { setReg(true); setDone(''); }}>补登在途支出</button>}
-          <button onClick={() => { setAdding(!adding); setDone(''); }} className={adding ? 'ghost' : ''}>{adding ? '收起' : '提交支出申请'}</button></div></div>
-      {reg && <ActionDialog title="补登在途支出" submitLabel="补登"
-        hint="用于登记已经发生、学校尚未入账的支出。补登后计入该经费卡的在途金额；导入学校明细账时按金额对应，自动转为已入账。此后的支出仍须先提交支出申请。"
+          {can(me, 'request.process', 'ledger.post') && <button className="ghost" onClick={() => { setReg(true); setDone(''); }}>{t('补登在途支出')}</button>}
+          <button onClick={() => { setAdding(!adding); setDone(''); }} className={adding ? 'ghost' : ''}>{adding ? t('收起') : t('提交支出申请')}</button></div></div>
+      {reg && <ActionDialog title={t('补登在途支出')} submitLabel={t('补登')}
+        hint={t('用于登记已经发生、学校尚未入账的支出。补登后计入该经费卡的在途金额；导入学校明细账时按金额对应，自动转为已入账。此后的支出仍须先提交支出申请。')}
         fields={[
-          { name: 'card_id', label: '经费卡', options: data.cards.filter((c) => c.status === 'active').map((c): [string, string] => [c.id, c.name]) },
-          { name: 'title', label: '事项' },
-          { name: 'amount', label: '金额（元）', type: 'number' },
-          { name: 'spent_on', label: '发生日期', type: 'date', value: today() },
-          { name: 'state', label: '当前状态', value: 'at_school', options: [['at_school', '已提交学校，尚未入账'], ['committed', '已批准，尚未提交学校']] },
-          { name: 'user_id', label: '申请人（不选则记为本人）', required: false, options: data.users.filter((u) => u.active).map((u): [string, string] => [u.id, u.name]) },
-          { name: 'note', label: '说明（选填）', required: false },
+          { name: 'card_id', label: t('经费卡'), options: data.cards.filter((c) => c.status === 'active').map((c): [string, string] => [c.id, c.name]) },
+          { name: 'title', label: t('事项') },
+          { name: 'amount', label: t('金额（元）'), type: 'number' },
+          { name: 'spent_on', label: t('发生日期'), type: 'date', value: today() },
+          { name: 'state', label: t('当前状态'), value: 'at_school', options: [['at_school', t('已提交学校，尚未入账')], ['committed', t('已批准，尚未提交学校')]] },
+          { name: 'user_id', label: t('申请人（不选则记为本人）'), required: false, options: data.users.filter((u) => u.active).map((u): [string, string] => [u.id, u.name]) },
+          { name: 'note', label: t('说明（选填）'), required: false },
         ]}
         onSubmit={async (v) => { await rpc('register_inflight', { card_id: v.card_id, title: v.title, amount: v.amount, spent_on: v.spent_on, state: v.state, subject_id: null, user_id: v.user_id || null, note: v.note || null });
-          setDone(`已补登：${v.title}，${money(v.amount)}，计入在途金额。`); setTab('open'); reload(); }}
+          setDone(t('已补登：{title}，{0}，计入在途金额。', { title: v.title, 0: money(v.amount) })); setTab('open'); reload(); }}
         onClose={() => setReg(false)} />}
       {done && <div className="msg ok" role="status">{done}</div>}
       {adding && (data.picks.length === 0 && !adds
-        ? <section className="card"><h3>提交支出申请</h3><Empty>{noLineReason(data.years)}</Empty></section>
+        ? <section className="card"><h3>{t('提交支出申请')}</h3><Empty>{noLineReason(data.years)}</Empty></section>
         : <NewRequest cards={data.cards} subjects={data.subjects} types={data.types} picks={data.picks} canCard={staff}
-          units={data.projects.filter((p) => p.layer === 'paper' && p.active && (p.member || p.mine) && !data.tags.some((t) => t.id === p.id && t.proposed))}
+          units={data.projects.filter((p) => p.layer === 'paper' && p.active && (p.member || p.mine) && !data.tags.some((tv) => tv.id === p.id && tv.proposed))}
             onDone={(msg) => { setAdding(false); setDone(msg); setTab('open'); reload(); }} />)}
       <section className="card">
-        <h3>{staff ? '全部申请' : data.projects.some((p) => p.mine) ? '我的申请及负责研究单元的申请' : '我的申请'}</h3>
-        <p className="hint">每笔申请分四个环节：申请、确认、提交学校、入账。状态下方四格表示当前环节，金色为所在环节。确认环节分为研究单元负责人确认、财务岗核对两步；超出预算行的，中间增加中心负责人审批。{staff && '负责人本人提交的申请无他人确认，单独列出备查。'}</p>
+        <h3>{staff ? t('全部申请') : data.projects.some((p) => p.mine) ? t('我的申请及负责研究单元的申请') : t('我的申请')}</h3>
+        <p className="hint">{t('每笔申请分四个环节：申请、确认、提交学校、入账。状态下方四格表示当前环节，金色为所在环节。确认环节分为研究单元负责人确认、财务岗核对两步；超出预算行的，中间增加中心负责人审批。')}{staff && t('负责人本人提交的申请无他人确认，单独列出备查。')}</p>
         <div className="tabs" style={{ marginBottom: 12 }}>
           {tabs.map(([k, label]) => <button key={k} className="sm" aria-pressed={tab === k} onClick={() => setTab(k)}>{label}</button>)}
         </div>
-        {rows.length === 0 ? <Empty>{tab === 'open' ? '暂无进行中的申请。' : tab === 'mine' ? '暂无待办申请。' : '该状态下暂无申请。'}</Empty> : (
+        {rows.length === 0 ? <Empty>{tab === 'open' ? t('暂无进行中的申请。') : tab === 'mine' ? t('暂无待办申请。') : t('该状态下暂无申请。')}</Empty> : (
           <>
-            <RequestTable me={me} rows={rows} tagged={new Set(data.tags.filter((t) => t.morningstar).map((t) => t.id))} cards={data.cards} subjects={data.subjects} cardName={staff ? maps.card : undefined} subjectName={maps.subject} userName={maps.user} projectName={maps.project} lines={maps.lines} onChange={reload} />
-            <p className="sub2">{rows.length} 笔，合计 {money(total)}</p>
+            <RequestTable me={me} rows={rows} tagged={new Set(data.tags.filter((tv) => tv.morningstar).map((tv) => tv.id))} cards={data.cards} subjects={data.subjects} cardName={staff ? maps.card : undefined} subjectName={maps.subject} userName={maps.user} projectName={maps.project} lines={maps.lines} onChange={reload} />
+            <p className="sub2">{rows.length} {t('笔，合计')} {money(total)}</p>
           </>
         )}
       </section>

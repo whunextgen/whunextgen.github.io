@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import { t } from './i18n';
 
 // 研究介绍的预览：跳过开头的申请书抬头（实验室名、「年度课题预算申请书」、课题名称、申请档次、申请人等）和小标题，
 // 直接从研究问题或研究内容的正文起（#141）；展开后仍是全文
@@ -14,10 +15,10 @@ export function introPreview(text: string) {
 export function ResearchIntro({ text }: { text: string }) {
   const id = useId();
   return <details className="research-intro">
-    <summary aria-controls={id} aria-label="展开或收起研究介绍">
+    <summary aria-controls={id} aria-label={t('展开或收起研究介绍')}>
       <span className="research-intro-preview">{introPreview(text)}</span>
-      <span className="research-intro-open">展开研究介绍</span>
-      <span className="research-intro-close">收起研究介绍</span>
+      <span className="research-intro-open">{t('展开研究介绍')}</span>
+      <span className="research-intro-close">{t('收起研究介绍')}</span>
     </summary>
     <div id={id} className="research-intro-full">{text}</div>
   </details>;

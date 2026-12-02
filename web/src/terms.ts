@@ -33,9 +33,9 @@ export const TERMS = {
   withdraw: { word: '撤回' },
 } satisfies Record<string, Term>;
 export type TermKey = keyof typeof TERMS;
-export const t = (k: TermKey) => TERMS[k].word;
+export const word = (k: TermKey) => TERMS[k].word;
 // 「动词 + 对象」：act('edit', 'snapshot') → 修改阶段稿
-export const act = (verb: 'submit' | 'view' | 'edit' | 'withdraw', obj: TermKey) => `${t(verb)}${t(obj)}`;
+export const act = (verb: 'submit' | 'view' | 'edit' | 'withdraw', obj: TermKey) => `${word(verb)}${word(obj)}`;
 // 页面上第一次出现时的一行解释：「阶段稿：本期交的那一版稿件……」
 export const explain = (k: TermKey) => { const x = TERMS[k] as Term; return x.explain ? `${x.word}：${x.explain.replace(/（原来叫[^）]*）$/, '')}` : x.word; };
 // 术语表：有解释的都列上（含「原来叫……」，旧消息还看得懂）
@@ -46,12 +46,12 @@ export const GLOSSARY_LINK = '#/guide/glossary';
 export const SQL_SKIP = ['report_cluster_users'];
 // 数据库通知、卡片文字的换法：[旧说法, 新说法, 只在这些函数里换（不写即所有函数）]。scripts/terms-sql.mjs 按旧说法从长到短换
 export const SQL_PAIRS: [string, string, string[]?][] = [
-  ['我的事项', t('todo')],
-  ['快照草稿打不开', `${t('snapshot')}打不开`], ['提交快照', act('submit', 'snapshot')], ['快照', t('snapshot')],
+  ['我的事项', word('todo')],
+  ['快照草稿打不开', `${word('snapshot')}打不开`], ['提交快照', act('submit', 'snapshot')], ['快照', word('snapshot')],
   ['待记入的质疑草稿', '待记入的质疑'], ['查看现场与草稿', '查看会议现场'],
-  ['主线草稿：%s 在课题', `本人${t('draft')}：%s 在课题`], ['把第 %s 次快照提交给「%s」主题研讨会', `的第 %s 次${t('snapshot')}提交了「%s」主题研讨会的${t('pitch')}`],
-  ['本人主线上的草稿', `本人的${t('draft')}`], ['本人主线草稿', `本人${t('draft')}`], ['主线草稿', t('draft')], ['写作草稿', t('draft')], ['草稿', t('draft')],
-  ['提交研讨会', t('pitchSubmit')], ['还没投稿的', `还没${t('pitchSubmit')}的`], ['篇投稿', `份${t('pitch')}`], ['改回投稿待定', '改回待定'], ['投稿', t('pitch'), SEMINAR_FNS],
-  ['报告材料', t('material')], ['写质疑卡', t('queryWrite')], ['质疑卡', t('queryCard')],
-  ["'结算'", `'${t('close')}'`, ['session_live_state']],
+  ['主线草稿：%s 在课题', `本人${word('draft')}：%s 在课题`], ['把第 %s 次快照提交给「%s」主题研讨会', `的第 %s 次${word('snapshot')}提交了「%s」主题研讨会的${word('pitch')}`],
+  ['本人主线上的草稿', `本人的${word('draft')}`], ['本人主线草稿', `本人${word('draft')}`], ['主线草稿', word('draft')], ['写作草稿', word('draft')], ['草稿', word('draft')],
+  ['提交研讨会', word('pitchSubmit')], ['还没投稿的', `还没${word('pitchSubmit')}的`], ['篇投稿', `份${word('pitch')}`], ['改回投稿待定', '改回待定'], ['投稿', word('pitch'), SEMINAR_FNS],
+  ['报告材料', word('material')], ['写质疑卡', word('queryWrite')], ['质疑卡', word('queryCard')],
+  ["'结算'", `'${word('close')}'`, ['session_live_state']],
 ];

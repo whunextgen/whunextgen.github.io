@@ -3,6 +3,7 @@ import { rpc, useViews, type Me, type PeoplePick } from './api';
 import { ActionDialog, Badge, Empty, Loading, day, type Field } from './ui';
 import { SelectionRoster } from './SelectionRoster';
 import { ResearchIntro } from './ResearchIntro';
+import { t, tn } from './i18n';
 
 // 项目双选与试做期：成员找可以参与的研究、表达意向；负责人维护招募信息、加人并开试做期；指导人给反馈和期满结论
 interface Recruit { id: string; code: string; name: string; layer: 'big' | 'paper'; parent_id: string | null; parent_name: string | null; owner_id: string | null; owner_name: string | null; owner_scholar_url: string | null;
@@ -14,9 +15,9 @@ interface Trial { id: string; project_id: string; project_name: string; user_id:
   final_note: string | null; final_link: string | null; final_at: string | null; conclusion: string | null; conclusion_label: string | null; conclusion_note: string | null; concluded_at: string | null;
   stage: 'running' | 'mid' | 'feedback' | 'final' | 'done'; mine: boolean; am_mentor: boolean; can_manage: boolean; can_appeal: boolean; appeal_motion_id: string | null }
 interface Act { title: string; hint?: ReactNode; label: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
-const STAGE: Record<Trial['stage'], string> = { running: '试做中', mid: '待阶段进展', feedback: '待指导人反馈', final: '待期满结论', done: '已办结' };
+const STAGE: Record<Trial['stage'], string> = { running: t('试做中'), mid: t('待阶段进展'), feedback: t('待指导人反馈'), final: t('待期满结论'), done: t('已办结') };
 const plus = (n: number) => new Date(Date.now() + n * 864e5 + 8 * 3600e3).toISOString().slice(0, 10);
-const STANDARD = '考察标准按身份：Intern 和硕士研究生看研究热情和投入（按时交付，讲清做了什么、遇到什么问题、下一步打算）；Assistant 另看研究能力（结果可以核对，说明回答了什么问题、改变了什么判断，过程符合科研规范）。均不以发表为标准，负责人和指导人不另设标准。';
+const STANDARD = t('考察标准按身份：Intern 和硕士研究生看研究热情和投入（按时交付，讲清做了什么、遇到什么问题、下一步打算）；Assistant 另看研究能力（结果可以核对，说明回答了什么问题、改变了什么判断，过程符合科研规范）。均不以发表为标准，负责人和指导人不另设标准。');
 
 export function SelectPage({ me }: { me: Me }) {
   const { data, error, reload } = useViews<{ rec: Recruit[]; ints: Interest[]; trials: Trial[]; people: PeoplePick[] }>(
@@ -30,81 +31,81 @@ export function SelectPage({ me }: { me: Me }) {
   const hasQ = (r: Recruit) => r.open_queries > 0;
   const shown = (r: Recruit) => !only || hasQ(r) || unitsOf(r.id).some(hasQ);
   const mine = data.rec.filter((r) => r.can_manage).sort((a, b) => a.code.localeCompare(b.code));
-  const myTrials = data.trials.filter((t) => t.mine);
-  const mentoring = data.trials.filter((t) => t.am_mentor && t.status === 'running');
-  const interestAct = (r: Recruit): Act => ({ title: `表达意向：${r.name}`, label: '提交', hint: `提交后负责人 ${r.owner_name ?? ''} 会收到通知。也可以直接私聊联系，谈妥后由负责人在正则上把你加入成员名单。`,
-    fields: [{ name: 'note', label: '本人情况，对哪个方向感兴趣', type: 'area' }, { name: 'link', label: '研究兴趣、能力或作品的链接（选填）', required: false }],
+  const myTrials = data.trials.filter((tv) => tv.mine);
+  const mentoring = data.trials.filter((tv) => tv.am_mentor && tv.status === 'running');
+  const interestAct = (r: Recruit): Act => ({ title: t('表达意向：{name}', { name: r.name }), label: t('提交'), hint: t('提交后负责人 {0} 会收到通知。也可以直接私聊联系，谈妥后由负责人在正则上把你加入成员名单。', { 0: r.owner_name ?? '' }),
+    fields: [{ name: 'note', label: t('本人情况，对哪个方向感兴趣'), type: 'area' }, { name: 'link', label: t('研究兴趣、能力或作品的链接（选填）'), required: false }],
     run: (v) => rpc('express_interest', { project: r.id, note: v.note, link: v.link || null }) });
-  const trialAct = (r: Recruit, who?: string): Act => ({ title: `加入并开始试做：${r.name}`, label: '开始',
-    hint: <>成员加入名单，同时开试做期（一个月，可延长一次）。适用于 Intern 和 Assistant；已在名单中的成员不重新试做。{STANDARD}</>,
-    fields: [{ name: 'user', label: '成员', options: people, value: who ?? '' }, { name: 'mentor', label: '指导人（Researcher 及以上）', options: people, value: me.id },
-      { name: 'end', label: '试做期至', type: 'date', value: plus(30) }, { name: 'title', label: '首个小任务：做什么（一句话，不超过 80 字）' }, { name: 'detail', label: '交付什么（不超过 1000 字）', type: 'area' },
-      { name: 'due', label: '何时提交', type: 'date', value: plus(10) }, { name: 'ok', label: '指导人与该成员没有私人关系', type: 'check', value: 'false' }],
+  const trialAct = (r: Recruit, who?: string): Act => ({ title: t('加入并开始试做：{name}', { name: r.name }), label: t('开始'),
+    hint: <>{t('成员加入名单，同时开试做期（一个月，可延长一次）。适用于 Intern 和 Assistant；已在名单中的成员不重新试做。')}{STANDARD}</>,
+    fields: [{ name: 'user', label: t('成员'), options: people, value: who ?? '' }, { name: 'mentor', label: t('指导人（Researcher 及以上）'), options: people, value: me.id },
+      { name: 'end', label: t('试做期至'), type: 'date', value: plus(30) }, { name: 'title', label: t('首个小任务：做什么（一句话，不超过 80 字）') }, { name: 'detail', label: t('交付什么（不超过 1000 字）'), type: 'area' },
+      { name: 'due', label: t('何时提交'), type: 'date', value: plus(10) }, { name: 'ok', label: t('指导人与该成员没有私人关系'), type: 'check', value: 'false' }],
     run: (v) => rpc('start_trial', { project: r.id, user: v.user, mentor: v.mentor, end: v.end, task_title: v.title, task_detail: v.detail, task_due: v.due, no_conflict: v.ok === 'true' }) });
-  const TrialCard = ({ t }: { t: Trial }) => (
-    <li style={{ marginBottom: 12 }}><b>{t.mine ? t.project_name : `${t.user_name}（${t.rank_label}）· ${t.project_name}`}</b> · 指导人 {t.mentor_name} · {day(t.start_on)} 至 {day(t.end_on)}{t.extended ? '（已延长）' : ''} · <Badge tone={t.stage === 'done' ? '' : 'warn'}>{STAGE[t.stage]}</Badge>
-      <div className="sub2" style={{ marginLeft: 0 }}>首个小任务：{t.task_title}，{day(t.task_due)} 前提交。{t.task_detail}</div>
-      {t.mid_note && <div className="sub2" style={{ marginLeft: 0 }}>阶段进展：{t.mid_note}{t.mid_link && <> <a href={t.mid_link} target="_blank" rel="noreferrer">链接</a></>}</div>}
-      {t.mid_feedback && <div className="sub2" style={{ marginLeft: 0 }}>指导人反馈：{t.mid_feedback}</div>}
-      {t.final_note && <div className="sub2" style={{ marginLeft: 0 }}>期满交付：{t.final_note}{t.final_link && <> <a href={t.final_link} target="_blank" rel="noreferrer">链接</a></>}</div>}
-      {t.conclusion_label && <div className="sub2" style={{ marginLeft: 0 }}>期满结论：{t.conclusion_label}。{t.conclusion_note}</div>}
+  const TrialCard = ({ tv }: { tv: Trial }) => (
+    <li style={{ marginBottom: 12 }}><b>{tv.mine ? tv.project_name : t('{user_name}（{rank_label}）· {project_name}', { user_name: tv.user_name, rank_label: tv.rank_label, project_name: tv.project_name })}</b> {tn('· 指导人 {mentor_name} · {0} 至 {1}{2} ·', { mentor_name: tv.mentor_name, 0: day(tv.start_on), 1: day(tv.end_on), 2: tv.extended ? t('（已延长）') : '' })} <Badge tone={tv.stage === 'done' ? '' : 'warn'}>{STAGE[tv.stage]}</Badge>
+      <div className="sub2" style={{ marginLeft: 0 }}>{tn('首个小任务：{task_title}，{0} 前提交。', { task_title: tv.task_title, 0: day(tv.task_due) })}{tv.task_detail}</div>
+      {tv.mid_note && <div className="sub2" style={{ marginLeft: 0 }}>{t('阶段进展：')}{tv.mid_note}{tv.mid_link && <> <a href={tv.mid_link} target="_blank" rel="noreferrer">{t('链接')}</a></>}</div>}
+      {tv.mid_feedback && <div className="sub2" style={{ marginLeft: 0 }}>{t('指导人反馈：')}{tv.mid_feedback}</div>}
+      {tv.final_note && <div className="sub2" style={{ marginLeft: 0 }}>{t('期满交付：')}{tv.final_note}{tv.final_link && <> <a href={tv.final_link} target="_blank" rel="noreferrer">{t('链接')}</a></>}</div>}
+      {tv.conclusion_label && <div className="sub2" style={{ marginLeft: 0 }}>{tn('期满结论：{conclusion_label}。', { conclusion_label: tv.conclusion_label })}{tv.conclusion_note}</div>}
       <div className="ir-acts">
-        {t.mine && t.status === 'running' && <><button className="sm ghost" onClick={() => setAct({ title: '提交阶段进展', label: '提交', fields: [{ name: 'note', label: '已完成什么、遇到什么困难、下一步', type: 'area', value: t.mid_note ?? '' }, { name: 'link', label: '文档、代码或成果链接（选填）', required: false, value: t.mid_link ?? '' }],
-          run: (v) => rpc('submit_trial', { id: t.id, stage: 'mid', note: v.note, link: v.link || null }) })}>提交阶段进展</button>
-          <button className="sm ghost" onClick={() => setAct({ title: '提交期满交付', label: '提交', fields: [{ name: 'note', label: '交付物说明和简短自述', type: 'area', value: t.final_note ?? '' }, { name: 'link', label: '交付物链接（选填）', required: false, value: t.final_link ?? '' }],
-            run: (v) => rpc('submit_trial', { id: t.id, stage: 'final', note: v.note, link: v.link || null }) })}>提交期满交付</button></>}
-        {t.can_appeal && <button className="sm ghost" onClick={() => setAct({ title: `申诉：${t.project_name}`, label: '提交', hint: '申诉由正则列入联席会议议程（免附议、不记名），你可以到会陈述；表决通过的恢复成员资格。须在结论作出后七日内提出。',
-          fields: [{ name: 'r', label: '申诉理由', type: 'area' }], run: (v) => rpc('appeal_trial', { id: t.id, reason: v.r }).then((id) => { location.hash = `#/motion/${id}`; }) })}>向联席会议申诉</button>}
-        {t.appeal_motion_id && <a className="sm" href={`#/motion/${t.appeal_motion_id}`}>申诉议题 →</a>}
-        {t.am_mentor && t.status === 'running' && <><button className="sm ghost" onClick={() => setAct({ title: `反馈：${t.user_name}`, label: '反馈', fields: [{ name: 'n', label: '已完成什么、遇到什么困难、下一阶段继续或调整什么', type: 'area', value: t.mid_feedback ?? '' }],
-          run: (v) => rpc('trial_feedback', { id: t.id, note: v.n }) })}>阶段反馈</button>
-          <button className="sm" onClick={() => setAct({ title: `期满结论：${t.user_name} · ${t.project_name}`, label: '给出结论', hint: <>{STANDARD} 结论只影响这里的成员资格，不影响身份；报联席会议备案。结束参与的，本人可以在七日内向联席会议申诉。</>,
-            fields: [{ name: 'c', label: '结论', options: [['continue', '继续参与'], ['extend', '延长试做（只能一次，不超过一个月）'], ['adjust', '调整课题或指导安排（由科研助理协调）'], ['end', '结束本课题参与']] },
-              { name: 'n', label: '对照考察标准写明理由', type: 'area' }, { name: 'e', label: '延长至（只在延长时填）', type: 'date', required: false }, { name: 'k', label: '延长期间的任务（只在延长时填）', required: false }],
-            run: (v) => rpc('conclude_trial', { id: t.id, conclusion: v.c, note: v.n, new_end: v.e || null, new_task: v.k || null }) })}>期满结论</button></>}
+        {tv.mine && tv.status === 'running' && <><button className="sm ghost" onClick={() => setAct({ title: t('提交阶段进展'), label: t('提交'), fields: [{ name: 'note', label: t('已完成什么、遇到什么困难、下一步'), type: 'area', value: tv.mid_note ?? '' }, { name: 'link', label: t('文档、代码或成果链接（选填）'), required: false, value: tv.mid_link ?? '' }],
+          run: (v) => rpc('submit_trial', { id: tv.id, stage: 'mid', note: v.note, link: v.link || null }) })}>{t('提交阶段进展')}</button>
+          <button className="sm ghost" onClick={() => setAct({ title: t('提交期满交付'), label: t('提交'), fields: [{ name: 'note', label: t('交付物说明和简短自述'), type: 'area', value: tv.final_note ?? '' }, { name: 'link', label: t('交付物链接（选填）'), required: false, value: tv.final_link ?? '' }],
+            run: (v) => rpc('submit_trial', { id: tv.id, stage: 'final', note: v.note, link: v.link || null }) })}>{t('提交期满交付')}</button></>}
+        {tv.can_appeal && <button className="sm ghost" onClick={() => setAct({ title: t('申诉：{project_name}', { project_name: tv.project_name }), label: t('提交'), hint: t('申诉由正则列入联席会议议程（免附议、不记名），你可以到会陈述；表决通过的恢复成员资格。须在结论作出后七日内提出。'),
+          fields: [{ name: 'r', label: t('申诉理由'), type: 'area' }], run: (v) => rpc('appeal_trial', { id: tv.id, reason: v.r }).then((id) => { location.hash = `#/motion/${id}`; }) })}>{t('向联席会议申诉')}</button>}
+        {tv.appeal_motion_id && <a className="sm" href={`#/motion/${tv.appeal_motion_id}`}>{t('申诉议题 →')}</a>}
+        {tv.am_mentor && tv.status === 'running' && <><button className="sm ghost" onClick={() => setAct({ title: t('反馈：{user_name}', { user_name: tv.user_name }), label: t('反馈'), fields: [{ name: 'n', label: t('已完成什么、遇到什么困难、下一阶段继续或调整什么'), type: 'area', value: tv.mid_feedback ?? '' }],
+          run: (v) => rpc('trial_feedback', { id: tv.id, note: v.n }) })}>{t('阶段反馈')}</button>
+          <button className="sm" onClick={() => setAct({ title: t('期满结论：{user_name} · {project_name}', { user_name: tv.user_name, project_name: tv.project_name }), label: t('给出结论'), hint: <>{STANDARD} {t('结论只影响这里的成员资格，不影响身份；报联席会议备案。结束参与的，本人可以在七日内向联席会议申诉。')}</>,
+            fields: [{ name: 'c', label: t('结论'), options: [['continue', t('继续参与')], ['extend', t('延长试做（只能一次，不超过一个月）')], ['adjust', t('调整课题或指导安排（由科研助理协调）')], ['end', t('结束本课题参与')]] },
+              { name: 'n', label: t('对照考察标准写明理由'), type: 'area' }, { name: 'e', label: t('延长至（只在延长时填）'), type: 'date', required: false }, { name: 'k', label: t('延长期间的任务（只在延长时填）'), required: false }],
+            run: (v) => rpc('conclude_trial', { id: tv.id, conclusion: v.c, note: v.n, new_end: v.e || null, new_task: v.k || null }) })}>{t('期满结论')}</button></>}
       </div></li>);
   const Card = ({ r }: { r: Recruit }) => (
     <div style={{ padding: '10px 0', borderTop: '1px solid var(--line)' }}>
-      <div><b>{r.layer === 'big' ? '课题' : '研究单元'}「{r.name}」</b> <span className="sub2">{r.code} · 负责人 {r.owner_name ?? '—'}{r.owner_scholar_url && <> <a href={r.owner_scholar_url} target="_blank" rel="noreferrer">学术主页</a></>} · 成员 {r.members} 人{r.layer === 'big' && `（含下属研究单元，已去重；直属 ${r.direct_members} 人）`}</span></div>
+      <div><b>{r.layer === 'big' ? t('课题') : t('研究单元')}{tn('「{name}」', { name: r.name })}</b> <span className="sub2">{r.code} {tn('· 负责人 {0}{1} · 成员 {members} 人', { 0: r.owner_name ?? '—', 1: r.owner_scholar_url && <> <a href={r.owner_scholar_url} target="_blank" rel="noreferrer">{t('学术主页')}</a></>, members: r.members })}{r.layer === 'big' && t('（含下属研究单元，已去重；直属 {direct_members} 人）', { direct_members: r.direct_members })}</span></div>
       {r.intro && <ResearchIntro text={r.intro} />}
-      {r.snapshot && <div className="sub2" style={{ marginLeft: 0 }}>最新阶段稿：<a href={r.snapshot.link} target="_blank" rel="noreferrer">第 {r.snapshot.seq} 次（{day(r.snapshot.period_start)} 起一期）</a></div>}
-      {r.queries.length > 0 && <div style={{ marginTop: 4 }}>还没回应的质疑 {r.open_queries} 条，回应它们可以加入质疑小队：
-        <ul className="path-hist" style={{ margin: '2px 0' }}>{r.queries.map((x) => <li key={x.id}><a href={`#/query/${x.id}`}>{x.axis}：{x.body}</a></li>)}</ul></div>}
+      {r.snapshot && <div className="sub2" style={{ marginLeft: 0 }}>{t('最新阶段稿：')}<a href={r.snapshot.link} target="_blank" rel="noreferrer">{tn('第 {seq} 次（{0} 起一期）', { seq: r.snapshot.seq, 0: day(r.snapshot.period_start) })}</a></div>}
+      {r.queries.length > 0 && <div style={{ marginTop: 4 }}>{tn('还没回应的质疑 {open_queries} 条，回应它们可以加入质疑小队：', { open_queries: r.open_queries })}
+        <ul className="path-hist" style={{ margin: '2px 0' }}>{r.queries.map((x) => <li key={x.id}><a href={`#/query/${x.id}`}>{x.axis}{t('：')}{x.body}</a></li>)}</ul></div>}
       <div className="ir-acts" style={{ alignItems: 'center' }}>
-        {r.am_member ? <span className="sub2" style={{ marginLeft: 0 }}>已在名单里</span> : r.my_interest ? <span className="sub2" style={{ marginLeft: 0 }}>已表达意向</span> : <button className="sm ghost" onClick={() => setAct(interestAct(r))}>表达意向</button>}</div>
+        {r.am_member ? <span className="sub2" style={{ marginLeft: 0 }}>{t('已在名单里')}</span> : r.my_interest ? <span className="sub2" style={{ marginLeft: 0 }}>{t('已表达意向')}</span> : <button className="sm ghost" onClick={() => setAct(interestAct(r))}>{t('表达意向')}</button>}</div>
     </div>);
   return (
     <div className="wb">
-      <div className="top"><h2>双选</h2><a href="#/guide">查看使用指南</a></div>
-      <p className="lede">中心已有的 Intern、Assistant 和硕士研究生选择参与的课题和研究单元。看课题和研究单元的介绍、阶段稿和还没回应的质疑，表达意向或直接私聊负责人，谈妥后由负责人加入成员名单；新加入的可以开一个月的试做期，期满结论报联席会议备案。规则见联席会议议题《项目双选与试做期规则（草案）》。</p>
-      <section className="wb-sec"><h3>我的试做</h3>
+      <div className="top"><h2>{t('双选')}</h2><a href="#/guide">{t('查看使用指南')}</a></div>
+      <p className="lede">{t('中心已有的 Intern、Assistant 和硕士研究生选择参与的课题和研究单元。看课题和研究单元的介绍、阶段稿和还没回应的质疑，表达意向或直接私聊负责人，谈妥后由负责人加入成员名单；新加入的可以开一个月的试做期，期满结论报联席会议备案。规则见联席会议议题《项目双选与试做期规则（草案）》。')}</p>
+      <section className="wb-sec"><h3>{t('我的试做')}</h3>
         {myTrials.length > 0 || mentoring.length > 0
-          ? <ul className="path-hist">{myTrials.map((t) => <TrialCard key={t.id} t={t} />)}{mentoring.filter((t) => !t.mine).map((t) => <TrialCard key={t.id} t={t} />)}</ul>
+          ? <ul className="path-hist">{myTrials.map((tv) => <TrialCard key={tv.id} tv={tv} />)}{mentoring.filter((tv) => !tv.mine).map((tv) => <TrialCard key={tv.id} tv={tv} />)}</ul>
           : <div className="sub2" style={{ marginLeft: 0 }}>
             {data.rec.some((r) => r.am_member)
-              ? <>你已在研究单元名单中，当前没有正在进行的试做。试做由课题或研究单元负责人在「我负责的招募与成员」里开，适用于 Intern 和 Assistant；需要试做或调整安排，直接私聊负责人即可。</>
-              : <>你还没有试做记录。试做由课题或研究单元负责人在双方谈妥后开启，开启后这一栏会显示课题或研究单元、指导人、试做期限和首个小任务，以及「提交阶段进展」「提交期满交付」两个按钮。</>}
-            <div style={{ marginTop: 4 }}>想先参与：在下方「可以参与的研究」点「表达意向」，或直接私聊负责人；谈妥后由负责人把你加入成员名单并开试做期。没有试做期不影响加入中心，也不影响申请其他事项。</div>
-            <div style={{ marginTop: 4 }}><a href="#/guide">使用指南 · 双选与试做怎么走</a></div>
+              ? <>{t('你已在研究单元名单中，当前没有正在进行的试做。试做由课题或研究单元负责人在「我负责的招募与成员」里开，适用于 Intern 和 Assistant；需要试做或调整安排，直接私聊负责人即可。')}</>
+              : <>{t('你还没有试做记录。试做由课题或研究单元负责人在双方谈妥后开启，开启后这一栏会显示课题或研究单元、指导人、试做期限和首个小任务，以及「提交阶段进展」「提交期满交付」两个按钮。')}</>}
+            <div style={{ marginTop: 4 }}>{t('想先参与：在下方「可以参与的研究」点「表达意向」，或直接私聊负责人；谈妥后由负责人把你加入成员名单并开试做期。没有试做期不影响加入中心，也不影响申请其他事项。')}</div>
+            <div style={{ marginTop: 4 }}><a href="#/guide">{t('使用指南 · 双选与试做怎么走')}</a></div>
           </div>}
       </section>
-      {mine.length > 0 && <section className="wb-sec"><h3>我负责的招募与成员 <span className="h3sub">{mine.length} 个课题或研究单元</span></h3>
-        {mine.map((r) => { const ints = data.ints.filter((i) => i.project_id === r.id && i.status === 'open'); const trs = data.trials.filter((t) => t.project_id === r.id && !t.mine && !t.am_mentor); return (
+      {mine.length > 0 && <section className="wb-sec"><h3>{t('我负责的招募与成员')} <span className="h3sub">{mine.length} {t('个课题或研究单元')}</span></h3>
+        {mine.map((r) => { const ints = data.ints.filter((i) => i.project_id === r.id && i.status === 'open'); const trs = data.trials.filter((tv) => tv.project_id === r.id && !tv.mine && !tv.am_mentor); return (
           <div key={r.id} style={{ padding: '10px 0', borderTop: '1px solid var(--line)' }}>
-            <div><b>{r.name}</b> <span className="sub2">{r.code} · 成员 {r.members} 人{r.layer === 'big' && `（含下属研究单元，已去重；直属 ${r.direct_members} 人）`}</span>
-              <span className="ir-acts" style={{ display: 'inline-flex', marginLeft: 8 }}><button className="sm ghost" onClick={() => setAct(trialAct(r))}>加入并开始试做</button></span></div>
-            {ints.length > 0 && <ul className="path-hist">{ints.map((i) => <li key={i.id}>{i.user_name}（{i.rank_label}）：{i.note}{i.link && <> <a href={i.link} target="_blank" rel="noreferrer">资料</a></>} <span className="sub2">{day(i.created_at)}</span>
-              <button className="sm ghost" style={{ marginLeft: 8 }} onClick={() => setAct(trialAct(r, i.user_id))}>加入并开始试做</button></li>)}</ul>}
-            {trs.length > 0 && <ul className="path-hist">{trs.map((t) => <TrialCard key={t.id} t={t} />)}</ul>}
+            <div><b>{r.name}</b> <span className="sub2">{r.code} {tn('· 成员 {members} 人', { members: r.members })}{r.layer === 'big' && t('（含下属研究单元，已去重；直属 {direct_members} 人）', { direct_members: r.direct_members })}</span>
+              <span className="ir-acts" style={{ display: 'inline-flex', marginLeft: 8 }}><button className="sm ghost" onClick={() => setAct(trialAct(r))}>{t('加入并开始试做')}</button></span></div>
+            {ints.length > 0 && <ul className="path-hist">{ints.map((i) => <li key={i.id}>{i.user_name}{tn('（{rank_label}）：{note}{0}', { rank_label: i.rank_label, note: i.note, 0: i.link && <> <a href={i.link} target="_blank" rel="noreferrer">{t('资料')}</a></> })} <span className="sub2">{day(i.created_at)}</span>
+              <button className="sm ghost" style={{ marginLeft: 8 }} onClick={() => setAct(trialAct(r, i.user_id))}>{t('加入并开始试做')}</button></li>)}</ul>}
+            {trs.length > 0 && <ul className="path-hist">{trs.map((tv) => <TrialCard key={tv.id} tv={tv} />)}</ul>}
           </div>); })}
       </section>}
-      <section className="wb-sec"><h3>可以参与的研究 <span className="h3sub">课题和研究单元的介绍取自立项时的说明，负责人不另填；<label><input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} /> 只看有待回应质疑的</label></span></h3>
-        {topics.filter(shown).length === 0 ? <Empty>没有符合条件的课题或研究单元。</Empty> : topics.filter(shown).map((tp) => (
+      <section className="wb-sec"><h3>{t('可以参与的研究')} <span className="h3sub">{t('课题和研究单元的介绍取自立项时的说明，负责人不另填；')}<label><input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} /> {t('只看有待回应质疑的')}</label></span></h3>
+        {topics.filter(shown).length === 0 ? <Empty>{t('没有符合条件的课题或研究单元。')}</Empty> : topics.filter(shown).map((tp) => (
           <div key={tp.id} style={{ marginBottom: 18 }}><Card r={tp} />
             <div style={{ marginLeft: 20 }}>{unitsOf(tp.id).filter((u) => !only || hasQ(u)).map((u) => <Card key={u.id} r={u} />)}</div></div>))}
       </section>
-      {data.ints.some((i) => i.mine && i.status === 'open') && <section className="wb-sec"><h3>我的意向</h3>
-        <ul className="path-hist">{data.ints.filter((i) => i.mine && i.status === 'open').map((i) => <li key={i.id}>{i.project_name}：{i.note} <button className="sm ghost" onClick={() => rpc('withdraw_interest', { id: i.id }).then(reload)}>撤回</button></li>)}</ul></section>}
+      {data.ints.some((i) => i.mine && i.status === 'open') && <section className="wb-sec"><h3>{t('我的意向')}</h3>
+        <ul className="path-hist">{data.ints.filter((i) => i.mine && i.status === 'open').map((i) => <li key={i.id}>{i.project_name}{tn('：{note}', { note: i.note })} <button className="sm ghost" onClick={() => rpc('withdraw_interest', { id: i.id }).then(reload)}>{t('撤回')}</button></li>)}</ul></section>}
       <SelectionRoster me={me} />
       {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} danger={act.danger} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
     </div>
