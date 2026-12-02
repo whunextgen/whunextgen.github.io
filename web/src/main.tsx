@@ -54,7 +54,7 @@ import { LivePage } from './live';
 import { CouncilPage, MotionPage } from './council';
 import { SelectPage } from './select';
 import { GuidePage } from './guide';
-import { FeedbackButton } from './feedback';
+import { FeedbackButton, FeedbackPage } from './feedback';
 import { MembersPage } from './members';
 import { Desk } from './pages/Desk';
 import { Review } from './pages/Review';
@@ -215,7 +215,7 @@ function PortalApp() {
     { top: t('财务'), label: t('资源'), home: '/s-res', note: t('调配、盘点'), pages: keep(seesRes && ['/pool', t('资源调配')], seesRes && ['/stock', t('资产盘点')]) },
     { top: t('人事'), label: hrNav.manage?t('人员管理'):t('我的人事事项'), home: '/hr/summary', note: hrNav.manage?t('招录、入职、人员记录、离职交接'):t('查看本人人事汇总及个人在办事项'), pages: keep(['/hr/summary',t('人事汇总')], hrNav.manage&&['/hr/talent',t('人才库与邮件库')], hrNav.recruit&&['/hr/recruit',hrNav.manage?t('招录管理'):t('我的面试与审批')], hrNav.calendar&&['/hr/calendar',t('面试日历')], hrNav.onboarding&&['/hr/onboarding',hrNav.manage?t('入职办理'):t('我的入职事项')], hrNav.personnel&&['/hr/people',hrNav.manage?t('人员考核'):t('我的人员事项')], hrNav.exits&&['/hr/exit',hrNav.manage?t('离职登记'):t('我的离职事项')]) },
     { top: '', label: t('代币'), home: '', note: t('名义币与实际币的发行、兑换和通胀监控'), pages: keep(seesToken && ['/token', t('代币系统')]) },
-    { top: '', label: t('系统'), home: '', note: '', pages: keep(seesPeople && ['/people', t('人员档案')], can(me, 'recruit.manage') && ['/recruit', t('招聘')], seesAdmin && ['/admin', t('权限管理')], seesCards && ['/rules', t('采购与报销要求')], seesLegacy && ['/history', t('历史数据')], ['/agent', t('智能体接入')], ['/routes', t('反馈分工')], ['/palette', t('配色投票')], ['/naming', t('中台征名')]) },
+    { top: '', label: t('系统'), home: '', note: '', pages: keep(seesPeople && ['/people', t('人员档案')], can(me, 'recruit.manage') && ['/recruit', t('招聘')], seesAdmin && ['/admin', t('权限管理')], seesCards && ['/rules', t('采购与报销要求')], seesLegacy && ['/history', t('历史数据')], ['/agent', t('智能体接入')], ['/feedback', t('反馈')], ['/routes', t('反馈分工')], ['/palette', t('配色投票')], ['/naming', t('中台征名')]) },
   ].filter((g) => g.pages.length > 0);
   // 不在导航里、从别的页面点进去的页面
   const side = keep(['/hr/summary',t('人事汇总')],['/hr/talent',t('人才库与邮件库')],['/hr/recruit',t('人事办理')],['/hr/onboarding',t('入职事项')],['/hr/people',t('人员事项')],['/hr/exit',t('离职事项')],['/track', t('在途事项')], ['/center', t('中心总览')], ['/s-spend', t('课题汇总')], ['/s-res', t('资源汇总')], ...groups.filter((g) => g.home).map((g): Page => [g.home, t('{label}汇总', { label: g.label })]), !seesReview && ['/review', t('年度决算')], !seesLegacy && ['/history', t('历史数据')]);
@@ -279,6 +279,7 @@ function PortalApp() {
     : current === '/courses' ? <CoursesPage me={me} />
     : current === '/agent' ? <Agent me={me} />
     : current === '/routes' ? <FeedbackRoutePage me={me} />
+    : current === '/feedback' ? <FeedbackPage me={me} />
     : current === '/palette' ? <PalettePoll />
     : current === '/naming' ? <Naming />
     : current === '/desk' ? <Desk me={me} />

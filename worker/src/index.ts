@@ -253,6 +253,7 @@ export const RPC: Record<string, [string, string][]> = {
   execute_fixed_change: [['id', 'uuid']],
   submit_period_report: [['year', 'int'], ['quarter', 'int'], ['project', 'uuid'], ['review', 'text'], ['plan', 'text']],
   submit_feedback: [['body', 'text'], ['page', 'text'], ['title', 'text']],
+  submit_feedback_reply: [['feedback', 'uuid'], ['body', 'text'], ['close', 'boolean']],
   close_inquiry: [['id', 'uuid'], ['note', 'text']],
   propose_project_end: [['project', 'uuid'], ['kind', 'text'], ['reason', 'text']],
   propose_removal: [['person', 'uuid'], ['reason', 'text']],
@@ -516,6 +517,46 @@ function githubBody(event: string, p: any): { text: string; url: string; btn: st
     const brief = body ? `\n${body.length > 300 ? body.slice(0, 300) + '……' : body}` : '';
     const link = /^https:\/\/github\.com\//.test(String(r.html_url ?? '')) ? String(r.html_url) : url;
     return { text: `${t}：${head}\n审查人 ${who(r.user)} · ${line}${brief}`, url: link, btn: '查看审查' };
+  }
+  return null;
+}
+// GitHub 事件：校验签名后入队，由定时任务发到协助群；「反馈」议题的新评论和关闭另外私信提交人（0284）
+export async function githubWebhook(req: Request, env: Env, run: Run): Promise<Response> {
+  if (!env.GITHUB_WEBHOOK_SECRET) return json({ error: '未配置' }, 404);
+  const raw = await req.text();
+  if (raw.length > 2_000_000 || !(await githubSigned(env.GITHUB_WEBHOOK_SECRET, raw, req.headers.get('x-hub-signature-256')))) return json({ error: '签名不对' }, 401);
+  const event = req.headers.get('x-github-event') ?? '', delivery = (req.headers.get('x-github-delivery') ?? '').slice(0, 80);
+  if (event === 'ping') return json({ ok: true });
+  let p: unknown; try { p = JSON.parse(raw); } catch { return json({ error: '格式不对' }, 400); }
+  // 同一条评论、同一次关闭只通知一次，由数据库记着；GitHub 重投的照样认得出
+  const a = feedbackAnswer(event, p, env.GITHUB_ISSUE_REPO);
+  let answered: boolean | undefined;
+  if (a) answered = await run(null, 'select public.feedback_github_hook($1::int, $2::bigint, $3, $4, $5::timestamptz, $6) as v', [a.issue, a.comment, a.url, a.body, a.closed_at, a.reason])
+    .then((r) => r[0]?.v === true).catch((e) => { console.error('反馈回复通知', e); return false; });
+  const n = githubText(event, p);
+  if (!n || !delivery) return json({ ok: true, skipped: true, ...(answered !== undefined ? { answered } : {}) });
+  const [r] = await run(null, 'select public.github_notice($1, $2, $3, $4, $5) as queued', [delivery, n.text, n.url, n.btn, n.thread]);
+  return json({ ok: true, queued: r.queued, ...(answered !== undefined ? { answered } : {}) });
+}
+// 「反馈」议题上要告诉提交人的事：新评论（认领评论除外）、关闭。只认带「反馈」标签的议题；设了反馈仓库的，只认这个仓库
+export function feedbackAnswer(event: string, p: any, repo?: string): { issue: number; comment: string | null; url: string | null; body: string | null; closed_at: string | null; reason: string | null } | null {
+  const is = p?.issue;
+  if (!is || is.pull_request || !Number.isInteger(is.number) || is.number <= 0) return null;
+  if (!(Array.isArray(is.labels) && is.labels.some((l: any) => l?.name === '反馈'))) return null;
+  if (repo && typeof p.repository?.full_name === 'string' && p.repository.full_name.toLowerCase() !== repo.toLowerCase()) return null;
+  if (event === 'issue_comment') {
+    if (p.action !== 'created') return null;
+    const id = Number(p.comment?.id);
+    if (!Number.isSafeInteger(id) || id <= 0) return null;
+    const body = String(p.comment?.body ?? '').replace(/\r/g, '').trim();
+    if (/^认领/.test(body)) return null;
+    const url = /^https:\/\/github\.com\/\S+$/.test(String(p.comment?.html_url ?? '')) ? String(p.comment.html_url) : null;
+    return { issue: is.number, comment: String(id), url, body: body.slice(0, 4000), closed_at: null, reason: null };
+  }
+  if (event === 'issues' && p.action === 'closed') {
+    const at = String(is.closed_at ?? '');
+    if (!/^\d{4}-\d{2}-\d{2}T/.test(at) || Number.isNaN(Date.parse(at))) return null;
+    return { issue: is.number, comment: null, url: null, body: null, closed_at: at, reason: is.state_reason === 'not_planned' ? 'not_planned' : 'completed' };
   }
   return null;
 }
@@ -1907,6 +1948,44 @@ async function feedbackSync(env: Env) {
   }
 }
 
+// ---------- 在正则里回复反馈（0284） ----------
+// 评论以正则的身份发，末尾只写回复人的角色，不写姓名
+export const feedbackReplyComment = (body: string, role: string) => `${body.trim()}\n\n—— 由正则回复（${role === 'director' ? '中心负责人' : '反馈负责人'}）`;
+// 待发的回复：先发评论（发过的不再发），要关闭的再关闭议题（state_reason 记为 completed）。结果交给 feedback_reply_save：
+// 办完的私信提交人一次；失败的按次数隔一会儿再试，满 8 次记为未发出并私信回复人
+export async function feedbackReplySync(env: Env, run: Run = pgRun(env), go: typeof fetch = fetch) {
+  const todo = await run(null, 'select id, issue_number, body, close, author_role, comment_id::text as comment_id from public.feedback_reply_todo()', [])
+    .catch((e) => { console.error('反馈回复待办', e); return [] as any[]; });
+  if (!todo.length) return;
+  const repo = env.GITHUB_ISSUE_REPO ?? '';
+  const ready = !!env.GITHUB_ISSUE_TOKEN && /^[\w.-]+\/[\w.-]+$/.test(repo);
+  const gh = async (path: string, method: string, body: unknown) => {
+    const r = await go(`https://api.github.com/repos/${repo}/issues/${path}`, { method, body: JSON.stringify(body),
+      headers: { authorization: `Bearer ${env.GITHUB_ISSUE_TOKEN}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'zhengze-feedback', 'content-type': 'application/json' },
+    }).catch((e) => ({ ok: false, status: 0, json: async () => ({ message: String(e) }) }) as unknown as Response);
+    const j = (await r.json().catch(() => ({}))) as any;
+    return { ok: r.ok, j, err: `GitHub 返回 ${r.status}：${String(j?.message ?? '').slice(0, 120)}` };
+  };
+  for (const r of todo as { id: string; issue_number: number; body: string; close: boolean; author_role: string; comment_id: string | null }[]) {
+    let err: string | null = null, closed: string | null = null;
+    if (!ready) err = '未配置反馈转议题的仓库或令牌';
+    else {
+      if (r.comment_id == null) {
+        const c = await gh(`${Number(r.issue_number)}/comments`, 'POST', { body: feedbackReplyComment(r.body, r.author_role) });
+        if (c.ok && Number.isSafeInteger(Number(c.j?.id))) {
+          await run(null, 'select public.feedback_reply_posted($1::uuid, $2::bigint, $3)', [r.id, String(c.j.id), String(c.j.html_url ?? '')])
+            .catch((e) => { err = `评论已发出，记录失败：${String(e?.message ?? e).slice(0, 120)}`; });
+        } else err = c.err;
+      }
+      if (!err && r.close) {
+        const c = await gh(String(Number(r.issue_number)), 'PATCH', { state: 'closed', state_reason: 'completed' });
+        if (c.ok) closed = typeof c.j?.closed_at === 'string' && c.j.closed_at ? c.j.closed_at : new Date().toISOString(); else err = c.err;
+      }
+    }
+    await run(null, 'select public.feedback_reply_save($1::uuid, $2::timestamptz, $3)', [r.id, closed, err]).catch((e) => console.error('存反馈回复结果', e));
+  }
+}
+
 // ---------- 新论文通知（0270） ----------
 // 待办由 paper_post_todo 给：新登记的和点了重新检查的查论文页，等论文页的 30 天内每小时查一次，到截止时间就截止。
 // 只查论文页在不在、取标题摘要作者；点赞数不进卡片。截止时读一次公开点赞名单做核对：
@@ -2000,6 +2079,10 @@ async function withUser<T>(env: Env, uid: string | null, fn: (sql: postgres.Tran
 // ---------- 飞书通知卡片 ----------
 // 通知在数据库里是一句话。这里按句式给出标题、分项和跳转的页面，拼成卡片；认不出的句式整句放进正文。
 const NOTICE_RULES: [RegExp, string, string][] = [
+  // 反馈有回复、被关闭（0284）：正文里带着反馈原文和回复，放在最前，免得按正文里的字样归错类
+  [/^你提的反馈 #\d+（[\s\S]*?）不予处理/, '反馈不予处理', '/feedback'],
+  [/^你提的反馈 #\d+（[\s\S]*?）已处理/, '反馈已处理', '/feedback'],
+  [/^你提的反馈 #\d+/, '反馈有新回复', '/feedback'],
   [/ARR 担保/, 'ARR 担保', '/'],
   [/^身份认定/, '身份认定', '/path'],
   [/^主线任务已认定/, '成长主线', '/path'],
@@ -2178,6 +2261,7 @@ function cardView(body: NoticeBody, spec: SessionCardSpec, origin: string, appId
     btn: { text: first.text, type: KIND[kind].btn, url: first.url }, more: btns.slice(1).map((b) => ({ ...b, type: 'text' })), list, lists,
     note: ['正则', body.by ? `经办：${body.by}` : ''].filter(Boolean).join(' · ') };
 }
+export const DM_FOOTER = '本卡片不接收回复。有问题请在正则里提反馈。';
 // 卡片摘要：会话列表和系统通知里显示的那一行。旧版飞书网页显示不了卡片，至少摘要里看得到要点（#138）
 const cardSummary = (v: ReturnType<typeof noticeView>) => {
   const s = [v.title, ...v.fields.map(([k, x]) => `${k} ${x}`), v.text ?? ''].filter(Boolean).join('；').replace(/\s+/g, ' ');
@@ -2261,6 +2345,8 @@ export function noticeCard(body: NoticeBody, origin: string, appId?: string, mar
     ...v.more.map((b) => col([button(b.text, b.type, [{ type: 'open_url', default_url: b.url }])]))]));
   else main.push(button(v.done ? '查看' : v.btn.text, v.done ? 'text' : v.btn.type, open));
   main.push(plain(v.note, 'zz-mute', 'notation'));
+  // 私信卡片：正则不读私聊消息，回复卡片没人看得到（0284）。群里的卡片不加
+  if (body.group !== true) main.push(plain(DM_FOOTER, 'zz-mute', 'notation'));
   return { title: v.title, view: v, card: { schema: '2.0', config: { update_multi: true, style: { color: CARD_COLORS }, summary: { content: cardSummary(v) } },
     body: { padding: '0px 0px 0px 0px', vertical_spacing: '0px', elements: [bar, row([col(main, { padding: '14px 16px 14px 16px', vertical_spacing: '12px' })])] } } };
 }
@@ -2514,18 +2600,7 @@ export default {
         return json({ ok: true }, 200, { ...cors, 'set-cookie': setCookie('fp_session', '', 0) });
 
       // ---------- GitHub 事件：校验签名后入队，由定时任务发到协助群 ----------
-      if (url.pathname === '/github/webhook' && req.method === 'POST') {
-        if (!env.GITHUB_WEBHOOK_SECRET) return json({ error: '未配置' }, 404);
-        const raw = await req.text();
-        if (raw.length > 2_000_000 || !(await githubSigned(env.GITHUB_WEBHOOK_SECRET, raw, req.headers.get('x-hub-signature-256')))) return json({ error: '签名不对' }, 401);
-        const event = req.headers.get('x-github-event') ?? '', delivery = (req.headers.get('x-github-delivery') ?? '').slice(0, 80);
-        if (event === 'ping') return json({ ok: true });
-        let p: unknown; try { p = JSON.parse(raw); } catch { return json({ error: '格式不对' }, 400); }
-        const n = githubText(event, p);
-        if (!n || !delivery) return json({ ok: true, skipped: true });
-        const [r] = await withUser(env, null, (sql) => sql`select public.github_notice(${delivery}, ${n.text}, ${n.url}, ${n.btn}, ${n.thread}) as queued`);
-        return json({ ok: true, queued: r.queued });
-      }
+      if (url.pathname === '/github/webhook' && req.method === 'POST') return githubWebhook(req, env, pgRun(env));
 
       // 连通性检查：只确认接口层连得上数据库，不返回任何数据
       if (url.pathname === '/health') {
@@ -2752,6 +2827,7 @@ export default {
     await withUser(env, null, (sql) => sql`select public.join_tick()`).catch((e) => console.error('新人与改进目标提醒', e));
     await feedbackSync(env).catch((e) => console.error('反馈转议题', e));
     await websiteSync(env).catch((e) => console.error('网站新闻提 PR', e));
+    await feedbackReplySync(env).catch((e) => console.error('反馈回复', e));
     // 中心负责人的授权：访问令牌离到期不足 40 分钟就换新，免得用到一半过期；刷新令牌随之换新
     await directorAuth(env, 40 * 60e3).catch((e) => console.error('中心负责人授权换新', e));
     // 会议排期（0252）：先同步中心日历（先读后写），再按时开会、散会、发征稿与预告；读完飞书会议（挂上会议号、自动签到）后发签到通知、更新现场卡片

@@ -21,7 +21,8 @@ ok(cfp.config.update_multi === true && /医疗主题研讨会 · 征稿；时间
 const viaNotice = noticeCard({ text: '研讨会征稿：…', at: '11-30 21:30', by: '正则', card: { title: '医疗主题研讨会 · 征稿', tone: 'post', tag: '征稿', fields: [['时长', '60 分钟']], buttons: [{ text: '提交快照', url: '#/iterate' }] } }, O, APP).card;
 ok(JSON.stringify(viaNotice) === JSON.stringify(sessionCard({ title: '医疗主题研讨会 · 征稿', tone: 'post', tag: '征稿', fields: [['时长', '60 分钟']], buttons: [{ text: '提交快照', url: '#/iterate' }] }, { text: '研讨会征稿：…', at: '11-30 21:30', by: '正则' }, O, APP)), 'sessionCard 就是 noticeCard');
 const plainNotice = noticeCard({ text: '研讨会组织者：你已被指定为组织者', at: '11-30 21:30', by: '虚构经办' }, O, APP).card;
-const foot = (c: any) => flat(c.body).filter((x) => x.tag === 'plain_text').map((x) => x.content).at(-1);
+// 私信卡片最后一行是「本卡片不接收回复」的小字（0284），落款在它上面
+const foot = (c: any) => flat(c.body).filter((x) => x.tag === 'plain_text').map((x) => x.content).filter((x: string) => !x.startsWith('本卡片不接收回复')).at(-1);
 const groupPost = noticeCard({ text: '通报：虚构', group: true }, O, APP).card;
 ok(foot(cfp) === '正则 · 经办：正则' && foot(plainNotice) === '正则 · 经办：虚构经办', '落款与其他通知同一规则', `${foot(cfp)} | ${foot(plainNotice)}`);
 ok((cfp.body.elements[0] as any).background_style === (groupPost.body.elements[0] as any).background_style && JSON.stringify(cfp.config.style) === JSON.stringify(groupPost.config.style), '顶栏底色、颜色表与群里的通报相同');

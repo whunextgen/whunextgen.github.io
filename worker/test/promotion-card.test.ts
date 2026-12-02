@@ -6,7 +6,7 @@ const flat = (x: any): any[] => (x && typeof x === 'object' ? [x, ...Object.valu
 const texts = (c: any) => flat(c.body).filter((x) => x.tag === 'plain_text').map((x) => x.content);
 
 const body = '【虚构通知】周五下午三点讲座，欢迎参加\n地点：虚构报告厅';
-const card = noticeCard({ text: body, by: '虚构甲', at: '12-02 17:00', all: true,
+const card = noticeCard({ text: body, by: '虚构甲', at: '12-02 17:00', all: true, group: true,
   card: { title: '虚构讲座', tone: 'post', tag: '通知', body, buttons: [{ text: '报名', url: 'https://example.invalid/form', primary: true }] } }, O, APP).card;
 const tx = texts(card);
 ok(tx.includes('虚构讲座') && tx.includes('通知') && tx.includes('12-02 17:00 北京时间'), '顶栏：标题、标签、时间', JSON.stringify(tx.slice(0, 4)));
