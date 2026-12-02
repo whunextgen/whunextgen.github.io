@@ -125,3 +125,14 @@ await call(null, "select feedback_reply_save($1, null, 'x')", [R1]);
 assert.equal((await q('select status from feedback_reply where id = $1', [R1]))[0].status, 'sent'); n++;
 
 console.log(`feedback-reply: all passed (${n})`);
+
+// 0285：私信摘要去掉 Markdown 记号
+{
+  const { PGlite } = await import('@electric-sql/pglite');
+  const db = new PGlite();
+  const fs = await import('node:fs');
+  await db.exec(fs.readFileSync('supabase/migrations/0285_feedback_answer_plain.sql', 'utf8'));
+  const { rows: [r] } = await db.query(`select feedback_answer_text(60, '代币管理', E'谢谢。\n\n1. **不需要预估。** 用 \`--time\` 估\n- 第二点', 'completed') t`);
+  if (r.t !== '你提的反馈 #60（代币管理）已处理，回复：谢谢。 1. 不需要预估。 用 --time 估 第二点') { console.error('FAIL 去掉 Markdown', r.t); process.exit(1); }
+  console.log('feedback-answer-plain: passed');
+}

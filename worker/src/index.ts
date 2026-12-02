@@ -7,7 +7,7 @@ import {hrPrivate} from './hr-private.ts';
 export interface Env {
   ZOOM_ACCOUNT_ID?: string; ZOOM_CLIENT_ID?: string; ZOOM_CLIENT_SECRET?: string;   // Zoom 服务端应用：读参会报告和云录制
   GITHUB_ISSUE_TOKEN?: string; GITHUB_ISSUE_REPO?: string;   // 反馈转 GitHub issue：只需 issues 写权限的令牌，仓库写成 owner/name；没设的反馈先存在中台
-  GITHUB_NEWS_TOKEN?: string; GITHUB_NEWS_REPO?: string;     // 组内宣传发到网站（0283）：只给网站仓库 contents 与 pull requests 写权限的令牌，仓库写成 owner/name；没设的转人工发布
+  GITHUB_NEWS_TOKEN?: string; GITHUB_NEWS_REPO?: string;     // 组内宣传发到网站（0283）：仓库写成 owner/name；令牌不设时沿用 GITHUB_ISSUE_TOKEN（须有该仓库 contents 与 pull requests 写权限）；仓库没设的转人工发布
   ANTHROPIC_API_KEY?: string;   // 录音补漏：从逐字稿里自动找出质疑。没有设的，用「资源」里登记的「录音补漏」API 资源；都没有的，由济民按需提取
   HYPERDRIVE: { connectionString: string };   // 以 app_api 角色连接 Supabase Postgres
   DATABASE_URL?: string;   // 直连 Supabase 连接池（事务模式，端口 6543）；设了就不走 Hyperdrive。由负责人用 wrangler secret 设置
@@ -1873,16 +1873,18 @@ export function b64utf8(s: string) {
 }
 async function websiteSync(env: Env) {
   const repo = env.GITHUB_NEWS_REPO ?? '';
-  if (!env.GITHUB_NEWS_TOKEN || !/^[\w.-]+\/[\w.-]+$/.test(repo)) {
+  // 网站和正则同一个仓库，令牌沿用反馈转议题的那个；单独设了 GITHUB_NEWS_TOKEN 的以它为准
+  const token = env.GITHUB_NEWS_TOKEN || env.GITHUB_ISSUE_TOKEN;
+  if (!token || !/^[\w.-]+\/[\w.-]+$/.test(repo)) {
     // 没设凭证：排队的转人工发布，私信审批人
-    await withUser(env, null, (sql) => sql`select public.promotion_website_fallback(${'没有设置网站仓库的凭证（GITHUB_NEWS_TOKEN / GITHUB_NEWS_REPO）'})`)
+    await withUser(env, null, (sql) => sql`select public.promotion_website_fallback(${'没有设置网站仓库或令牌（GITHUB_NEWS_REPO / GITHUB_ISSUE_TOKEN）'})`)
       .catch((e) => console.error('网站新闻转人工', e));
     return;
   }
   const gh = async (path: string, method = 'GET', body?: unknown) => {
     const r = await fetch(`https://api.github.com/repos/${repo}${path}`, {
       method, body: body === undefined ? undefined : JSON.stringify(body),
-      headers: { authorization: `Bearer ${env.GITHUB_NEWS_TOKEN}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'zhengze-news', 'content-type': 'application/json' },
+      headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'zhengze-news', 'content-type': 'application/json' },
     }).catch((e) => ({ ok: false, status: 0, json: async () => ({ message: String(e) }) }) as any);
     const j = await r.json().catch(() => ({})) as any;
     return { ok: !!r.ok, status: Number(r.status), j, msg: `GitHub 返回 ${r.status}：${String(j?.message ?? '').slice(0, 120)}` };
