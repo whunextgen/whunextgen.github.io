@@ -46,7 +46,7 @@ export const VIEWS = new Set(['hr_summary','hr_invitation_default','hr_interview
   'resource_pick', 'resource_plan', 'resource_request', 'resource_stock', 'secret_access', 'petty_cash',
   'perm', 'role', 'role_grant', 'rbac_log',
   'api_token', 'api_call',
-  'project_member', 'people_pick', 'project_cap', 'cap_request', 'budget_shift', 'project_asset', 'project_allocation', 'year_check', 'rule_lookup', 'task', 'task_step', 'promotion', 'promotion_setting', 'paper_post', 'paper_support', 'paper_post_setting', 'hf_account', 'parallel_report', 'parallel_report_option']);
+  'project_member', 'people_pick', 'project_cap', 'cap_request', 'budget_shift', 'project_asset', 'project_allocation', 'year_check', 'rule_lookup', 'task', 'task_step', 'promotion', 'promotion_setting', 'group_notice_log', 'paper_post', 'paper_support', 'paper_post_setting', 'hf_account', 'parallel_report', 'parallel_report_option']);
 
 // 函数名 → 参数名与类型（按位置传给数据库函数）
 export const RPC: Record<string, [string, string][]> = {
@@ -69,7 +69,9 @@ export const RPC: Record<string, [string, string][]> = {
   resubmit_promotion: [['seq', 'int'], ['content', 'text'], ['has_notice', 'boolean'], ['notice', 'text'], ['channels', 'text']],
   withdraw_promotion: [['seq', 'int']],
   save_promotion_draft: [['seq', 'int'], ['draft', 'text']],
-  decide_promotion: [['seq', 'int'], ['decision', 'text'], ['channels', 'text'], ['text', 'text'], ['note', 'text']],
+  decide_promotion: [['seq', 'int'], ['decision', 'text'], ['channels', 'text'], ['text', 'text'], ['note', 'text'], ['title', 'text'], ['btn_text', 'text'], ['btn_url', 'text'], ['at_all', 'boolean']],
+  post_promotion_notice: [['title', 'text'], ['text', 'text'], ['btn_text', 'text'], ['btn_url', 'text'], ['at_all', 'boolean']],
+  edit_promotion_notice: [['seq', 'int'], ['title', 'text'], ['text', 'text'], ['btn_text', 'text'], ['btn_url', 'text']],
   mark_promotion_published: [['seq', 'int'], ['channel', 'text'], ['url', 'text']],
   set_promotion_approver: [['user', 'uuid']],
   // 投稿与评审的自行填报
@@ -2040,7 +2042,8 @@ export function noticeView(body: NoticeBody, origin: string, appId?: string) {
 // 与 noticeView 给出同样的东西，另加列表（议程、已接收的报告）和第二个按钮；卡片仍由 noticeCard 画，样式完全相同
 export type SessionCardSpec = { title: string; tone?: string | null; tag?: string | null; fields?: [string, string][] | null;
   list?: { title: string; items: string[]; muted?: boolean | null } | null; buttons?: { text: string; url: string; primary?: boolean }[] | null;
-  sections?: { title: string; items: string[]; muted?: boolean | null }[] | null };   // 几块列表（每日卡片，0262），排法与 list 相同
+  sections?: { title: string; items: string[]; muted?: boolean | null }[] | null;   // 几块列表（每日卡片，0262），排法与 list 相同
+  body?: string | null };   // 正文（组内宣传的通知，0282）：照常按纯文本放在分项、列表下面
 function cardView(body: NoticeBody, spec: SessionCardSpec, origin: string, appId?: string) {
   const kind: NoticeKind = spec.tone && spec.tone in KIND ? (spec.tone as NoticeKind) : 'post';
   const title = spec.title.trim().slice(0, 40);
@@ -2058,7 +2061,7 @@ function cardView(body: NoticeBody, spec: SessionCardSpec, origin: string, appId
   const btns = (spec.buttons ?? []).filter((b) => b && typeof b.url === 'string' && (/^#\/[\w\-/]*$/.test(b.url) || /^https:\/\/\S+$/.test(b.url))).slice(0, 3)
     .map((b) => ({ text: String(b.text ?? '').slice(0, 12) || '前往查看', url: link(b.url) }));
   const first = btns[0] ?? { text: '前往查看', url: inFeishu(`${origin}/#/`, origin, appId) };
-  return { kind, title, tag, sub: body.at ? `${body.at} 北京时间` : '正则', fields, text: undefined as string | undefined, all: body.all === true, done: null as string | null, act: null as string | null,
+  return { kind, title, tag, sub: body.at ? `${body.at} 北京时间` : '正则', fields, text: (typeof spec.body === 'string' && spec.body.trim() ? spec.body.trim() : undefined) as string | undefined, all: body.all === true, done: null as string | null, act: null as string | null,
     btn: { text: first.text, type: KIND[kind].btn, url: first.url }, more: btns.slice(1).map((b) => ({ ...b, type: 'text' })), list, lists,
     note: ['正则', body.by ? `经办：${body.by}` : ''].filter(Boolean).join(' · ') };
 }
