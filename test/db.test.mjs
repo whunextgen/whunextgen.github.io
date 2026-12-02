@@ -2058,7 +2058,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await raises('期次须为两周一期的起始日', /登记的期次有误/, BW, [U1, '2032-06-15', 'idea', 'a', 'b', 'c', null, 'd', 'e']);
   await raises('更早的期次不能登记', /仅可登记本期/, BW, [U1, '2032-05-31', 'idea', 'a', 'b', 'c', null, 'd', 'e']);
   await raises('课题本身不登记双周表', /双周表按研究单元登记/, BW, [TB, '2032-06-14', 'idea', 'a', 'b', 'c', null, 'd', 'e']);
-    await raises('写作进度只有六档', /写作进度仅限想法、摘要、首图、核心结果表、完整初稿、投稿稿/, BW, [U1, '2032-06-14', 'poster', 'a', 'b', 'c', null, 'd', 'e']);
+    await raises('写作进度只有六档，最后一档称「投稿版」', /写作进度仅限想法、摘要、首图、核心结果表、完整初稿、投稿版$/, BW, [U1, '2032-06-14', 'poster', 'a', 'b', 'c', null, 'd', 'e']);
   await raises('须写本轮回答的问题', /请填写本轮回答的问题/, BW, [U1, '2032-06-14', 'idea', ' ', 'b', 'c', null, 'd', 'e']);
   await raises('须写本轮改变的判断', /请填写本轮改变的判断/, BW, [U1, '2032-06-14', 'idea', 'a', 'b', '', null, 'd', 'e']);
     await raises('须写下一轮安排', /请填写下一轮安排与预期/, BW, [U1, '2032-06-14', 'idea', 'a', 'b', 'c', null, 'd', ' ']);

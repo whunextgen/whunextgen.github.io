@@ -1890,7 +1890,7 @@ export const EN: Record<string, string> = {
   "首图": "Lead figure",
   "核心结果表": "Core results table",
   "完整初稿": "Full first draft",
-  "投稿稿": "Submission draft",
+  "投稿版": "Submission draft",
   "未登记 1 期": "1 period not registered",
   "停滞 · 连续 {missed} 期未登记": "Stalled · {missed} periods in a row not registered",
   "本轮回答的问题（每轮只回答一个问题）": "Question answered this round (one question per round)",
