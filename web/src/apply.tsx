@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { rpc } from './api';
-import { act as actName, explain, word } from './terms-ui';
+import { act as actName, explain, word, wordLower } from './terms-ui';
 import { t, tn } from './i18n';
 
 // 提交报告申请一步办（0275）：#/iterate/apply/<研讨会>/<场次>。研讨会定了不能改；选本期阶段稿，还没交的当场提交；截止了指向下一场
@@ -50,15 +50,15 @@ export function ApplyDialog({ seminar, session, me, onClose }: { seminar: string
         {!info ? <div className="hint">{err || t('正在读取…')}</div> : info.closed ? <>
           <div className="msg bad" role="alert">{info.closed}</div>
           {info.next ? <div className="hint">{tn('下一场：{starts_at}，{0}截止 {cfp_until}。', { starts_at: info.next.starts_at, 0: word('pitch'), cfp_until: info.next.cfp_until })}<a href={info.next.url}>{word('pitchSubmit')}{t('（下一场）→')}</a></div>
-            : <div className="hint">{info.seminar.name}{t('主题研讨会还没有排下一场，排了会在群里征稿。')}</div>}
+            : <div className="hint">{t('{name}主题研讨会还没有排下一场，排了会在群里征稿。', { name: info.seminar.name })}</div>}
         </> : <>
           <div className="hint">{explain('pitch')}{tn('。研讨会已定为「{name}」；选本期的{0}，还没交的可以当场提交。下一期一开头的场次，可以用本期的{0}提前申请。', { name: info.seminar.name, 0: word('snapshot') })}</div>
-          {applied.length > 0 && <div className="hint">{t('已提交：')}{applied.map((s) => <span key={s.id}>{s.period}{tn('「{label}」第 {seq} 次{0}（{1}）{2}', { label: s.label, seq: s.seq, 0: word('snapshot'), 1: STATUS[s.applied!] ?? s.applied, 2: <a href={`#/snapshot/${s.id}`}>{word('view')}</a> })}　</span>)}</div>}
-          <label className="field"><span>{t('用哪一份')}{word('snapshot')}</span>
+          {applied.length > 0 && <div className="hint">{t('已提交：')}{applied.map((s) => <span key={s.id}>{s.period}{tn('「{label}」第 {seq} 次{0}（{1}）{2}', { label: s.label, seq: s.seq, 0: wordLower('snapshot'), 1: STATUS[s.applied!] ?? s.applied, 2: <a href={`#/snapshot/${s.id}`}>{word('view')}</a> })}　</span>)}</div>}
+          <label className="field"><span>{t('用哪一份{0}', { 0: wordLower('snapshot') })}</span>
             <select value={pick} onChange={(e) => setPick(e.target.value)} required>
-              {info.snapshots.filter((s) => !s.applied && !s.early).map((s) => <option key={s.id} value={s.id}>{s.period} {t('· {label} · 第 {seq} 次', { label: s.label, seq: s.seq })}{word('snapshot')}</option>)}
-              {info.units.map((u) => <option key={u.id} value={`unit:${u.id}`}>{u.name} {t('· 本期还没交，当场')}{actName('submit', 'snapshot')}</option>)}
-              <option value="person">{t('本人{0} · 当场', { 0: word('draft') })}{actName('submit', 'snapshot')}</option>
+              {info.snapshots.filter((s) => !s.applied && !s.early).map((s) => <option key={s.id} value={s.id}>{s.period} {t('· {label} · 第 {seq} 次{0}', { label: s.label, seq: s.seq, 0: wordLower('snapshot') })}</option>)}
+              {info.units.map((u) => <option key={u.id} value={`unit:${u.id}`}>{u.name} {t('· 本期还没交，当场{0}', { 0: actName('submit', 'snapshot') })}</option>)}
+              <option value="person">{t('本人{0} · 当场{1}', { 0: wordLower('draft'), 1: actName('submit', 'snapshot') })}</option>
             </select></label>
           {inline && <>
             {pick === 'person' && <>

@@ -6,7 +6,7 @@ import type { Query, Seminar } from './iterate';
 import type { DailyRow, PersonAttr } from './growth';
 import { hoursValid, type UnitPool, type UnitShare, centerQ } from './token';
 import { SignIn } from './live';
-import { GLOSSARY_LINK, act as actName, explain, word } from './terms-ui';
+import { GLOSSARY_LINK, act as actName, explain, word, wordLower } from './terms-ui';
 import type { ApplyOpen } from './iterate';
 import { t, tn, LOCALE } from './i18n';
 
@@ -142,10 +142,10 @@ export function MyCard({ me, todoCount, todo, register, requests, petty, initiat
         <section className="ir-t ir-full" style={{ paddingTop: 14, paddingBottom: 14 }}><div className="ir-mono" style={{ margin: 0 }}><span>{t('签到、自建会议 · 周日讲座、主题研讨会、联席会议、训练课程都在这里')}</span></div><SignIn onDone={reload} /></section>
         {/* 提交阶段稿：不必先找「阶段稿与质疑」页（#204） */}
         <section className="ir-t ir-full" style={{ paddingTop: 14, paddingBottom: 14 }}><div className="ir-mono" style={{ margin: 0 }}><span>{explain('snapshot')}</span><a href={GLOSSARY_LINK}>{t('术语表')}</a></div>
-          <div className="ir-acts" style={{ alignItems: 'center' }}><a className="btn sm" href="#/iterate/submit">{actName('submit', 'snapshot')}</a><a className="btn sm ghost" href="#/iterate">{word('snapshot')}{tn('与{0} →', { 0: word('query') })}</a></div>
+          <div className="ir-acts" style={{ alignItems: 'center' }}><a className="btn sm" href="#/iterate/submit">{actName('submit', 'snapshot')}</a><a className="btn sm ghost" href="#/iterate">{t('{0}与{1} →', { 0: word('snapshot'), 1: wordLower('query') })}</a></div>
           {/* 开着征稿、本人还没提交报告申请的场次（0275）：一步直达 */}
           {data.applyOpen.filter((x) => x.eligible && !x.applied).map((x) => <div key={x.session_id} className="ir-acts" style={{ alignItems: 'center' }}>
-            <a className="btn sm" href={x.url}>{word('pitchSubmit')}</a><span>{x.seminar_name}{tn('主题研讨会 · {starts_at} 开会 · {0}截止', { starts_at: x.starts_at, 0: word('pitch') })} {x.cfp_until}</span></div>)}</section>
+            <a className="btn sm" href={x.url}>{word('pitchSubmit')}</a><span>{t('{seminar_name}主题研讨会 · {starts_at} 开会 · {0}截止', { seminar_name: x.seminar_name, starts_at: x.starts_at, 0: word('pitch') })} {x.cfp_until}</span></div>)}</section>
         <nav className="ir-nav">{[['ir-today', t('当日')], ['ir-attr', t('属性')], ['ir-todo', t('待办')], ['ir-reg', t('本期登记')], ['ir-tasks', t('任务列表')], ['ir-req', t('本人的支出申请')], ['ir-petty', t('本人的备用金和资源申领')], ['ir-share', t('份额')]]
           .map(([id, n]) => <a key={id} href={`#/`} onClick={(e) => { e.preventDefault(); const el = document.getElementById(id); if (!el) return; el.scrollIntoView({ behavior: 'smooth' }); if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1'); el.focus({ preventScroll: true }); }}>{n}</a>)}</nav>
 

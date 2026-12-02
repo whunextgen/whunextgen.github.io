@@ -3,7 +3,7 @@ import { rpc, useViews, type Me, type PeoplePick, type Project, type ProjectMemb
 import { ActionDialog, Badge, Empty, Loading, can, day, num, scrollToAnchor, today, type Field } from './ui';
 import { OpenMeeting, type Meeting } from './live';
 import { DirectorGrant, LectureSeries, SessionList } from './schedule';
-import { GLOSSARY_LINK, act as actName, explain, word } from './terms-ui';
+import { GLOSSARY_LINK, act as actName, explain, word, wordLower } from './terms-ui';
 import { ApplyDialog, applyRoute } from './apply';
 import { t, tn } from './i18n';
 export interface ApplyOpen { session_id: string; seminar: string; seminar_name: string; starts_at: string; cfp_until: string; applied: boolean; eligible: boolean; url: string }
@@ -212,7 +212,7 @@ export function IteratePage({ me }: { me: Me }) {
         {(() => { const mine = data.snaps.filter((x) => x.person_id === me.id).sort((a, b) => b.period_start.localeCompare(a.period_start) || b.seq - a.seq);
           return <>
             {mine.length === 0 ? <Empty>{t('还没有交过本人稿件的阶段稿。主线上的每一项成果都按同样的办法做：有自己的稿件，每两周取阶段稿，在会上展示并接受质疑。')}</Empty> : (
-              <ul className="path-hist">{mine.slice(0, 8).map((x) => <li key={x.id}>{day(x.period_start)} {tn('起一期 · 「{title}」第 {seq} 次{0} · 课题', { title: x.title, seq: x.seq, 0: word('snapshot') })} {x.project_name}
+              <ul className="path-hist">{mine.slice(0, 8).map((x) => <li key={x.id}>{day(x.period_start)} {tn('起一期 · 「{title}」第 {seq} 次{0} · 课题', { title: x.title, seq: x.seq, 0: wordLower('snapshot') })} {x.project_name}
                 {' '}<a className="btn ghost sm" href={`#/snapshot/${x.id}`}>{actName('view', 'snapshot')}</a>
                 {x.can_edit && !data.pitches.some((y) => y.snapshot_id === x.id && y.status === 'closed') && <> <button className="ghost sm" onClick={() => setAct(personalAct(x))}>{actName('edit', 'snapshot')}</button></>}
                 {canWithdraw(x) && <> <button className="ghost sm" onClick={() => setAct(withdrawAct(x, t('「{title}」', { title: x.title })))}>{actName('withdraw', 'snapshot')}</button></>}

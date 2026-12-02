@@ -18,7 +18,10 @@ const detect = (): Lang => {
 
 // 不在浏览器里（如 node 跑脚本）一律中文
 export const lang: Lang = typeof window === 'undefined' ? 'zh' : detect();
-if (typeof document !== 'undefined') document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
+if (typeof document !== 'undefined') {
+  document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
+  if (lang === 'en') document.title = 'Zhengze · CLAIN Portal';
+}
 
 export const setLang = (l: Lang) => {
   try { localStorage.setItem(KEY, l); } catch { /* 存不了也切，本次有效 */ }

@@ -401,7 +401,7 @@ export function StockPage({ me }: { me: Me }) {
 
   return (
     <>
-      <div className="top"><h2>{t('资产盘点')}</h2><button onClick={() => setAct(resAct())}>{t('登记')}{KIND[tab]}</button></div>
+      <div className="top"><h2>{t('资产盘点')}</h2><button onClick={() => setAct(resAct())}>{t('登记{0}', { 0: KIND[tab] })}</button></div>
       <div className="tiles">
         <Tile k={t('接口账号')} v={apis.length} f={t('{length} 个已保存密钥', { length: apis.filter((r) => r.has_secret).length })} />
         <Tile k={t('资产')} v={assets.length} f={t('{length} 件单件，{0} 种成批', { length: assets.filter((r) => r.total == null).length, 0: assets.filter((r) => r.total != null).length })} />

@@ -173,8 +173,8 @@ export function GuidePage() {
       <ol>{tv.steps.map((s) => <li key={s}>{s}</li>)}</ol>
       <p className="guide-note">{tv.note}</p>
       <p className="guide-more">{t('详见：')}{tv.more.map((k, i) => <span key={k}>{i ? t('、') : ''}<a href={`${WIKI}${MANUALS[k][2]}`} target="_blank" rel="noreferrer">{tn('《{0}》', { 0: MANUALS[k][0] })}</a></span>)}</p>
-      {tv.entry && <a className="btn sm" href={`#${tv.entry[0]}`}>{t('打开')}{tv.entry[1]}</a>}
-      {tv.entries?.map(([to, label]) => <a key={to} className="btn sm" href={`#${to}`} style={{ marginRight: 6 }}>{t('打开')}{label}</a>)}
+      {tv.entry && <a className="btn sm" href={`#${tv.entry[0]}`}>{t('打开{0}', { 0: tv.entry[1] })}</a>}
+      {tv.entries?.map(([to, label]) => <a key={to} className="btn sm" href={`#${to}`} style={{ marginRight: 6 }}>{t('打开{0}', { 0: label })}</a>)}
     </details>)}
   </div>;
 }

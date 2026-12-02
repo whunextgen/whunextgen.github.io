@@ -66,7 +66,7 @@ export function SelectPage({ me }: { me: Me }) {
       </div></li>);
   const Card = ({ r }: { r: Recruit }) => (
     <div style={{ padding: '10px 0', borderTop: '1px solid var(--line)' }}>
-      <div><b>{r.layer === 'big' ? t('课题') : t('研究单元')}{tn('「{name}」', { name: r.name })}</b> <span className="sub2">{r.code} {tn('· 负责人 {0}{1} · 成员 {members} 人', { 0: r.owner_name ?? '—', 1: r.owner_scholar_url && <> <a href={r.owner_scholar_url} target="_blank" rel="noreferrer">{t('学术主页')}</a></>, members: r.members })}{r.layer === 'big' && t('（含下属研究单元，已去重；直属 {direct_members} 人）', { direct_members: r.direct_members })}</span></div>
+      <div><b>{t('{0}「{name}」', { 0: r.layer === 'big' ? t('课题') : t('研究单元'), name: r.name })}</b> <span className="sub2">{r.code} {tn('· 负责人 {0}{1} · 成员 {members} 人', { 0: r.owner_name ?? '—', 1: r.owner_scholar_url && <> <a href={r.owner_scholar_url} target="_blank" rel="noreferrer">{t('学术主页')}</a></>, members: r.members })}{r.layer === 'big' && t('（含下属研究单元，已去重；直属 {direct_members} 人）', { direct_members: r.direct_members })}</span></div>
       {r.intro && <ResearchIntro text={r.intro} />}
       {r.snapshot && <div className="sub2" style={{ marginLeft: 0 }}>{t('最新阶段稿：')}<a href={r.snapshot.link} target="_blank" rel="noreferrer">{tn('第 {seq} 次（{0} 起一期）', { seq: r.snapshot.seq, 0: day(r.snapshot.period_start) })}</a></div>}
       {r.queries.length > 0 && <div style={{ marginTop: 4 }}>{tn('还没回应的质疑 {open_queries} 条，回应它们可以加入质疑小队：', { open_queries: r.open_queries })}

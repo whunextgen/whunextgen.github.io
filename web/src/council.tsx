@@ -78,7 +78,7 @@ export function CouncilPage(_: { me: Me }) {
       {mains.length === 0 && <Empty>{t('还没有议题。')}</Empty>}
       <Specials />
       <Filings />
-      <section className="wb-sec"><h3>{info?.term}{t('学期代表')} <span className="h3sub">{t('Assistant 和 Intern 推选一名，列席联席会议，有发言权、无表决权；得票最多者当选，可以改票')}</span></h3>
+      <section className="wb-sec"><h3>{t('{term}学期代表', { term: info?.term ?? '' })} <span className="h3sub">{t('Assistant 和 Intern 推选一名，列席联席会议，有发言权、无表决权；得票最多者当选，可以改票')}</span></h3>
         <p>{data.rep.length ? [...data.rep].sort((a, b) => b.votes - a.votes).map((r) => t('{name} {votes} 票', { name: r.name, votes: r.votes })).join(t('，')) : t('还没有人投票。')}</p>
         {info?.can_rep_vote && <div className="ir-acts"><button className="sm ghost" onClick={() => setAct({ title: t('推选代表'), label: t('投票'), fields: [{ name: 'c', label: t('代表'), options: data.pick.map((p): [string, string] => [p.id, p.name]), value: info.my_rep_vote ?? '' }],
           run: (v) => rpc('vote_council_rep', { candidate: v.c }) })}>{info.my_rep_vote ? t('改票') : t('推选代表')}</button></div>}

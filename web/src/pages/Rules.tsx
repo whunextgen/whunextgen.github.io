@@ -75,7 +75,7 @@ export function Rules({ me }: { me: Me }) {
           <div className="scroll"><table className="matrix">
             <thead><tr><th>{t('支出类型')}</th>{ruled.map((c) => <th key={c.id}>{c.name}</th>)}</tr></thead>
             <tbody>{rtypes.map((tv) => (
-              <tr key={tv.id}><th scope="row">{tv.name}{tv.required_path && <div className="sub2">{t('须采用')}{tv.required_path}</div>}</th>
+              <tr key={tv.id}><th scope="row">{tv.name}{tv.required_path && <div className="sub2">{t('须采用{0}', { 0: t(tv.required_path) })}</div>}</th>
                 {ruled.map((c) => { const r = by.get(`${c.id}|${tv.id}`); const v = r && VERDICT[r.verdict]; return (
                   <td key={c.id} title={r?.note ?? undefined}>{v ? <Badge tone={v[1]}>{v[0]}</Badge> : <span className="none">—</span>}
                     {r?.note && <div className="sub2 wrap">{r.note}</div>}</td>); })}</tr>

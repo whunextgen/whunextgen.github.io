@@ -41,7 +41,7 @@ export function Ask({ me }: { me: Me }) {
           <div className="scroll"><table>
             <thead><tr><th>{t('支出类型')}</th><th>{t('结论')}</th><th>{t('说明')}</th><th>{t('最近答复')}</th></tr></thead>
             <tbody>{rows.map((r) => { const [text, tone, tip] = answer(r); return (
-              <tr key={r.expense_type_id}><td>{r.name}{r.required_path && <span className="sub2">{t('采用')}{r.required_path}</span>}</td>
+              <tr key={r.expense_type_id}><td>{r.name}{r.required_path && <span className="sub2">{t('采用{0}', { 0: t(r.required_path) })}</span>}</td>
                 <td><Badge tone={tone}>{text}</Badge></td>
                 <td className="wrap">{tip}{r.notes && <div className="sub2" style={{ marginLeft: 0 }}>{t('条件：')}{r.notes}</div>}</td>
                 <td>{r.ruled_on ? day(r.ruled_on) : '—'}</td></tr>); })}</tbody>

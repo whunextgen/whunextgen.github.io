@@ -840,3 +840,6 @@ button.signin-hot{font-size:16px;font-weight:700;padding:10px 20px;border-radius
 .todo-list>li.done{color:var(--mute)}
 .todo-list .sub2{display:block;margin-top:2px;line-height:1.5}
 .todo-list button{margin-top:6px}
+
+/* 英文界面：表头里的小字说明与标题之间留空（中文本来不需要，规则只在 lang=en 时生效） */
+html[lang="en"] th .sub2{margin-left:6px}
