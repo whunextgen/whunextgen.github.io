@@ -1,9 +1,10 @@
 // Deterministic one-shot job. Schedule this process outside the LLM; credentials stay outside Git.
 import {readFile,stat} from 'node:fs/promises';import {execFile} from 'node:child_process';import {resolve,dirname} from 'node:path';import {fileURLToPath} from 'node:url';
+import {receiveGmailPage} from './hr-gmail-api.mjs';
 function remoteCaller(config){
  const endpoint=new URL(config.url);if(endpoint.protocol!=='https:'&&!['127.0.0.1','localhost','[::1]'].includes(endpoint.hostname))throw Error('MCP requires HTTPS');
  let seq=0;const call=async(action,args)=>{
- const r=await fetch(endpoint,{method:'POST',headers:{...config.headers,'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:++seq,method:'tools/call',params:{name:'call_action',arguments:{action,args}}}),signal:AbortSignal.timeout(60000)});
+ const r=await fetch(endpoint,{method:'POST',redirect:'error',headers:{...config.headers,'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:++seq,method:'tools/call',params:{name:'call_action',arguments:{action,args}}}),signal:AbortSignal.timeout(60000)});
  if(!r.ok)throw Error('MCP request failed: '+r.status);const body=await r.json();if(body.error||body.result?.isError)throw Error('MCP business operation failed; checkpoint not advanced');return JSON.parse(body.result.content[0].text).result;
  };
  return call;
@@ -16,6 +17,23 @@ export async function syncRemoteMail(config,receive){
  for(const entry of batch.messages){await call('hr_ingest_mail_batch',{data:{mailbox,uidvalidity:batch.uidvalidity,expected_uid:cursor.last_uid||0,...entry}});cursor={uidvalidity:batch.uidvalidity,last_uid:entry.uid};imported++;}
  return {processed:imported,has_more:batch.messages.length===50};
 }
+export async function syncRemoteGmail(config, {receive=receiveGmailPage, mailbox='gmail-api-inbox', check=false}={}) {
+ const call=remoteCaller(config);
+ let expected;
+ try {
+  expected=await call('hr_gmail_checkpoint',{mailbox});
+ } catch(error) {
+  if (error.message==='MCP business operation failed; checkpoint not advanced') {
+   throw Error('线上中台尚未开放 Gmail 同步接口，或令牌缺少邮件同步权限');
+  }
+  throw error;
+ }
+ if (check) return;
+ const page=await receive(expected);
+ const processed=await call('hr_ingest_gmail_page',{mailbox,expected,page});
+ return {processed,has_more:page.has_more};
+}
+
 export async function deliverRemoteMail(config,send){
  const call=remoteCaller(config);let delivered=0,failed=0;
  for(let i=0;i<10;i++){

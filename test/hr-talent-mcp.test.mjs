@@ -4,7 +4,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash,randomBytes} from 'node:crypto';
 import {openLocal} from '../scripts/hr-local-db.mjs';
-import {deliverRemoteMail,syncRemoteMail} from '../scripts/hr-mail-background.mjs';
+import {deliverRemoteMail,syncRemoteGmail,syncRemoteMail} from '../scripts/hr-mail-background.mjs';
 import {startLocal} from '../scripts/hr-local.mjs';
 const dir=await mkdtemp(join(tmpdir(),'hr-agent-'));
 const local=await openLocal(dir);
@@ -31,6 +31,22 @@ try {
  assert.equal((await syncRemoteMail({url:url+'/mcp',headers:{authorization:'Bearer '+sync}},async()=>batch)).processed,1);
  assert.equal((await call(sync,'call_action',{action:'hr_talent_action',args:{action:'create',data:{},revision:0}})).error,true);
  assert.equal((await call(sync,'call_action',{action:'hr_take_invitation',args:{}})).error,true);
+ const gmailCheckpoint={action:'hr_gmail_checkpoint',args:{mailbox:'fictional-gmail'}};
+ assert.deepEqual((await call(sync,'call_action',gmailCheckpoint)).data?.result,{});
+ assert.equal((await call(delivery,'call_action',gmailCheckpoint)).error,true);
+ assert.equal((await call(rw,'call_action',gmailCheckpoint)).error,true);
+ const config={url:url+'/mcp',headers:{authorization:'Bearer '+sync}};
+ const gmailMail={key:'<fictional-gmail>',sender:'gmail@example.invalid',subject:'虚构 Gmail 同步',body:'申请RA',attachments:[]};
+ assert.deepEqual(await syncRemoteGmail(config,{mailbox:'fictional-gmail',receive:async cursor=>{
+  assert.deepEqual(cursor,{});
+  return {messages:[gmailMail],cursor:{history_id:'500'},has_more:false};
+ }}),{processed:1,has_more:false});
+ assert.equal((await syncRemoteGmail(config,{mailbox:'fictional-gmail',receive:async cursor=>{
+  assert.deepEqual(cursor,{history_id:'500'});
+  return {messages:[gmailMail],cursor:{history_id:'501'},has_more:false};
+ }})).processed,0);
+ assert.equal((await call(sync,'read_view',{view:'hr_mail'})).error,true);
+ assert.equal((await call(rw,'read_view',{view:'hr_mail',filters:{message_key:gmailMail.key}})).data.count,1);
  assert.equal((await call(delivery,'read_view',{view:'hr_mail'})).error,true);
  assert.equal((await call(delivery,'call_action',{action:'hr_take_invitation',args:{}})).data.result,null);
  assert.equal((await call(scoped,'call_action',{action:'hr_import_mail',args:{key:'forbidden'}})).error,true);
