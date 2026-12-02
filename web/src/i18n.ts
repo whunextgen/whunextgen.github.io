@@ -3,7 +3,6 @@
 // 语言存在 localStorage；没选过的按浏览器语言判断（zh 开头用中文，否则英文）。切换后整页重新加载，
 // 这样模块顶层算好的文字（映射表、选项）也跟着换。数据库返回的文字（报错、状态名、通知）不在这里翻。
 import { createElement, Fragment, type ReactNode } from 'react';
-import { EN } from './i18n-en';
 
 export type Lang = 'zh' | 'en';
 const KEY = 'fp_lang';
@@ -28,6 +27,10 @@ export const setLang = (l: Lang) => {
 
 // 日期、数字的格式按界面语言；金额仍是人民币
 export const LOCALE = lang === 'en' ? 'en-US' : 'zh-CN';
+
+// 英文词典只在英文界面下载（boot.ts 先等它载入，再加载页面代码），中文界面不多下这一份
+let EN: Record<string, string> = {};
+export const loadLang = async () => { if (lang === 'en') EN = (await import('./i18n-en')).EN; };
 
 type Vars = Record<string, string | number | null | undefined>;
 const lookup = (key: string) => (lang === 'en' ? EN[key] ?? key : key);

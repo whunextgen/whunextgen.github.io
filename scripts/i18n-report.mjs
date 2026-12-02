@@ -12,7 +12,7 @@ const root = resolve(process.argv.slice(2).find((a) => !a.startsWith('--')) ?? j
 const list = process.argv.includes('--list');
 const CJK = /[　-〿一-鿿＀-￯]/;
 // 这几个文件本来就是中文词典或给数据库用的叫法，不算
-const SKIP = new Set(['i18n-en.ts', 'terms.ts']);
+const SKIP = new Set(['i18n.ts', 'i18n-en.ts', 'terms.ts']);
 
 const files = [];
 (function walk(d) { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (/\.tsx?$/.test(f) && !SKIP.has(f)) files.push(p); } })(root);
