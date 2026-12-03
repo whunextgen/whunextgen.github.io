@@ -13,7 +13,9 @@ export interface Motion { id: string; seq: number; mtype: 'main' | 'amend' | 're
   decided_at: string | null; veto_until: string | null; veto_reason: string | null; effective_at: string | null; body_prev: string | null; created_at: string; seconded_at: string | null;
   cast_count: number; my_vote: 'yes' | 'no' | 'abstain' | null; can_vote: boolean; can_second: boolean; can_withdraw: boolean; can_chair: boolean; can_veto: boolean;
   recused: boolean; recused_names: string[]; meeting_requests: number; my_request: boolean; open_amendments: number }
-interface Info { term: string; electorate: number; am_voter: boolean; am_rep: boolean; can_rep_vote: boolean; can_chair: boolean; am_director: boolean; rep_name: string | null; my_rep_vote: string | null }
+interface Info { term: string; electorate: number; am_voter: boolean; am_rep: boolean; can_rep_vote: boolean; can_chair: boolean; am_director: boolean; rep_name: string | null; my_rep_vote: string | null; by_roster: boolean }
+interface RosterRow { id: string; user_id: string; name: string; rank_label: string; active: boolean; added_at: string; added_by_name: string | null; add_reason: string;
+  removed_at: string | null; removed_by_name: string | null; remove_reason: string | null }
 interface Speech { id: string; motion_id: string; round: number; user_id: string; user_name: string; side: 'pro' | 'con' | 'neutral'; requested_at: string; spoke_at: string | null; mine: boolean; spoken: number }
 interface Act { title: string; hint?: ReactNode; label: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
 
@@ -64,7 +66,8 @@ export function CouncilPage(_: { me: Me }) {
         {info?.am_voter && <button className="ghost" onClick={() => setAct({ title: t('建议退组'), label: t('提交'), danger: true, hint: t('按章程，连续两次需改进且未达成改进目标的，可以表决建议退组：须附议，投票者三分之二同意，不记名；本人可以到会申辩。通过后由中心负责人决定。'),
           fields: [{ name: 'p', label: t('成员'), options: [...data.persons].sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((x): [string, string] => [x.id, t('{name}（{rank_label}）', { name: x.name, rank_label: x.rank_label })]) }, { name: 'r', label: t('依据'), type: 'area' }],
           run: (v) => rpc('propose_removal', { person: v.p, reason: v.r }).then((id) => { location.hash = `#/motion/${id}`; }) })}>{t('建议退组')}</button>}</div>
-      <p className="lede">{tn('有表决权的成员 {0} 人（Researcher、Rising Star、PI）· {term}学期代表 {1}（列席，有发言权）· Director 不参加，决议通过后三个工作日内可以否决。会上表决在会议现场页进行。', { 0: info?.electorate ?? '—', term: info?.term, 1: info?.rep_name ?? t('尚未推选') })}</p>
+      <p className="lede">{tn('有表决权的成员 {0} 人（{2}）· {term}学期代表 {1}（列席，有发言权）· Director 不参加，决议通过后三个工作日内可以否决。会上表决在会议现场页进行。', { 0: info?.electorate ?? '—', term: info?.term, 1: info?.rep_name ?? t('尚未推选'),
+        2: info?.by_roster ? t('按联席会议名单') : t('联席会议名单尚未录入，暂按身份 Researcher、Rising Star、PI') })}</p>
       <SessionList kind="council" canSchedule={!!(info?.can_chair || info?.am_director)} title={t('联席会议排期')} />
       <section className="wb-sec" style={{ marginTop: -8 }}><CouncilChat director={!!info?.am_director} /></section>
       {groups.map(([name, rows]) => rows.length > 0 && <section className="wb-sec" key={name}>
@@ -76,6 +79,7 @@ export function CouncilPage(_: { me: Me }) {
               {m.status === 'passed' && <span className="sub2">{tv(m.veto_until)} {t('前未否决即生效')}</span>}</td></tr>)}</tbody></table></div>
       </section>)}
       {mains.length === 0 && <Empty>{t('还没有议题。')}</Empty>}
+      <Roster people={data.people} can={!!info?.can_chair} onChange={reload} />
       <Specials />
       <Filings />
       <section className="wb-sec"><h3>{t('{term}学期代表', { term: info?.term ?? '' })} <span className="h3sub">{t('Assistant 和 Intern 推选一名，列席联席会议，有发言权、无表决权；得票最多者当选，可以改票')}</span></h3>
@@ -155,7 +159,7 @@ export function MotionPage({ id }: { id: string; me: Me }) {
 // ---------- 会议现场：联席会议 ----------
 // 议程是已附议、待表决的议题；选一份，按发言规则安排讨论，开放表决，出席的成员各自投票，结束后当场公布
 export function CouncilLive({ meetingId, open, canRun }: { meetingId: string; open: boolean; canRun: boolean }) {
-  const { data, reload } = useViews<{ ms: Motion[]; sp: Speech[]; cm: { id: string; electorate: number; present_voters: number }[]; info: Info[] }>(
+  const { data, reload } = useViews<{ ms: Motion[]; sp: Speech[]; cm: { id: string; electorate: number; present_voters: number; observers: number; observer_names: string[] | null }[]; info: Info[] }>(
     { ms: ['council_motion'], sp: ['council_speech'], cm: ['council_meeting', { id: meetingId }], info: ['council_info'] }, meetingId);
   const [cur, setCur] = useState('');
   const [err, setErr] = useState('');
@@ -178,7 +182,8 @@ export function CouncilLive({ meetingId, open, canRun }: { meetingId: string; op
   return <>
     <section className="ir-t ir-third">
       <div className="ir-mono"><span>{t('议程')}</span><span>{agenda.filter((x) => !['seconded', 'voting'].includes(x.status)).length} {tn('/ {length} 已表决', { length: agenda.length })}</span></div>
-      <p className="ir-hint" style={{ marginTop: 0 }}>{tn('出席的有表决权成员 {0} / {1} 人，{2}。', { 0: cm?.present_voters ?? 0, 1: cm?.electorate ?? 0, 2: quorum ? t('已过半数，可以表决') : t('不足半数，不能表决') })}</p>
+      <p className="ir-hint" style={{ marginTop: 0 }}>{tn('出席的有表决权成员 {0} / {1} 人，{2}。', { 0: cm?.present_voters ?? 0, 1: cm?.electorate ?? 0, 2: quorum ? t('已过半数，可以表决') : t('不足半数，不能表决') })}
+        {cm?.observers ? tn('列席 {0} 人（没有表决权，不计入）{1}', { 0: cm.observers, 1: cm.observer_names?.length ? t('：{0}', { 0: cm.observer_names.join(t('、')) }) : '' }) : ''}</p>
       {agenda.length === 0 ? <p className="ir-hint">{t('没有待表决的议题。议题在「联席会议」页提交，经附议后列入议程。')}</p>
         : <ol className="ir-ch">{agenda.map((x) => <li key={x.id} className={['seconded', 'voting'].includes(x.status) ? '' : 'd'} style={{ cursor: 'pointer', background: m?.id === x.id ? 'var(--i-soft)' : undefined }} onClick={() => setCur(x.id)}>
           <i /><div>{label(x)} {x.title}<small>{TYPE[x.mtype]} · {rule(x)} · {stLabel(x)}</small></div></li>)}</ol>}
@@ -225,6 +230,30 @@ function InquiryClose({ id, onDone }: { id: string; onDone: () => void }) {
   return <><h3 style={{ margin: '14px 0 6px', fontSize: 14 }}>{t('过问')} <span className="h3sub">{t('负责人说明情况和恢复计划，不表决；主持人记下结果')}</span></h3>
     <textarea rows={3} value={n} onChange={(e) => setN(e.target.value)} placeholder={t('负责人的说明、恢复计划、会上意见')} style={{ width: '100%' }} aria-label={t('过问结果')} />
     <div className="ir-acts"><button className="sm" onClick={() => rpc('close_inquiry', { id, note: n }).then(onDone).catch((e) => setErr((e as Error).message))}>{t('记下过问结果')}</button>{err && <span className="sub2" style={{ color: 'var(--bad)' }}>{err}</span>}</div></>;
+}
+
+// 联席会议名单（0287）：表决权按名单判断；名单为空时暂按身份。所有人可见，中心助理和中心负责人添加、移出，每次变动记下谁、何时、原因
+function Roster({ people, can, onChange }: { people: PeoplePick[]; can: boolean; onChange: () => void }) {
+  const { data, reload } = useViews<{ r: RosterRow[] }>({ r: ['council_roster'] });
+  const [act, setAct] = useState<Act | null>(null);
+  if (!data) return null;
+  const cur = data.r.filter((x) => !x.removed_at).sort((a, b) => a.name.localeCompare(b.name, 'zh'));
+  const gone = data.r.filter((x) => x.removed_at).sort((a, b) => (b.removed_at ?? '').localeCompare(a.removed_at ?? ''));
+  const reason = (label: string) => ({ name: 'r', label, type: 'area' as const });
+  return (
+    <section className="wb-sec"><h3>{t('联席会议名单')} <span className="h3sub">{cur.length ? tn('{0} 人，有表决权的成员按这份名单', { 0: cur.length }) : t('尚未录入；录入第一人之前，有表决权的成员暂按身份 Researcher、Rising Star、PI')}</span></h3>
+      {can && <div className="ir-acts">
+        <button className="sm ghost" onClick={() => setAct({ title: t('加入联席会议名单'), label: t('加入'), hint: t('章程第十四条：联席会议由全体博士研究生和博士后组成。加入后即有表决权；名单一旦有人，表决权只按名单。'),
+          fields: [{ name: 'u', label: t('成员'), options: people.filter((p) => !cur.some((x) => x.user_id === p.id)).sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((p): [string, string] => [p.id, p.name]) }, reason(t('原因（不超过 200 字）'))],
+          run: (v) => rpc('council_member_add', { user: v.u, reason: v.r }) })}>{t('加入成员')}</button></div>}
+      {cur.length === 0 ? <Empty>{t('名单里还没有人。')}</Empty> : <div className="scroll"><table className="wb-table"><thead><tr><th>{t('成员')}</th><th>{t('加入')}</th><th>{t('原因')}</th>{can && <th />}</tr></thead>
+        <tbody>{cur.map((x) => <tr key={x.id}><td>{x.name}<span className="sub2">{x.rank_label}{x.active ? '' : t(' · 账号已停用')}</span></td><td>{day(x.added_at)}<span className="sub2">{x.added_by_name ?? '—'}</span></td><td className="wrap">{x.add_reason}</td>
+          {can && <td><button className="sm ghost danger" onClick={() => setAct({ title: t('移出联席会议名单：{name}', { name: x.name }), label: t('移出'), danger: true, hint: t('移出后不再有表决权，记录保留。'),
+            fields: [reason(t('原因（不超过 200 字）'))], run: (v) => rpc('council_member_remove', { user: x.user_id, reason: v.r }) })}>{t('移出')}</button></td>}</tr>)}</tbody></table></div>}
+      {gone.length > 0 && <details><summary className="sub2">{tn('已移出的记录 {0} 条', { 0: gone.length })}</summary>
+        <ul className="path-hist">{gone.map((x) => <li key={x.id}>{t('{name}：{0} 由 {1} 加入（{2}），{3} 由 {4} 移出（{5}）', { name: x.name, 0: day(x.added_at), 1: x.added_by_name ?? '—', 2: x.add_reason, 3: day(x.removed_at), 4: x.removed_by_name ?? '—', 5: x.remove_reason ?? '' })}</li>)}</ul></details>}
+      {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} danger={act.danger} onSubmit={(v) => act.run(v).then(() => { reload(); onChange(); })} onClose={() => setAct(null)} />}
+    </section>);
 }
 
 // 报联席会议备案：项目双选的试做期结论
