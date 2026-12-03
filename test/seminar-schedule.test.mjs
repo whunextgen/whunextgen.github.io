@@ -116,11 +116,11 @@ assert.equal(cfp.url, '#/seminar/cog'); n++;
 assert.equal(cfp.card.title, '认知基础主题研讨会 · 征稿'); n++;
 assert.deepEqual(cfp.card.fields.slice(0, 3), [['时间（北京时间）', '12月3日（周四）20:00'], ['时长', '90 分钟'], ['报告截止（北京时间）', '12月2日（周三）20:00']]); n++;
 
-// ---------- 联席会议通知：开会前 72 小时发到大群，附议程 ----------
+// ---------- 联席会议通知：开会前 72 小时只发联席会议群（0287），附议程 ----------
 at('2026-12-01T15:00:00+08:00'); await tick(); await tick();
 rows = await fresh();
 const cn = texts(rows, /^联席会议通知：/);
-assert.deepEqual(cn.map((r) => r.target), ['group']); n++;
+assert.deepEqual(cn.map((r) => r.target), [OTHER]); n++;
 assert.equal(cn[0].payload.card.title, '联席会议 · 通知'); n++;
 assert.deepEqual(cn[0].payload.card.list.items, [`1. 第 ${motion.seq} 号议题「虚构议题」（过半数 · 记名）`]); n++;
 assert.deepEqual(cn[0].payload.card.buttons.map((x) => x.text), ['查看议程']); n++;
@@ -232,14 +232,14 @@ assert.match(texts(rows, /^研讨会散会：/)[0].payload.text, /出席 2 人/)
 lr = await liveRows();
 assert.equal(lr.length, 2); assert.equal(lr[1].payload.live.ended, true); assert.equal(lr[1].payload.live_msg, 'om_demo_live_1'); n++;   // 没发出的那一条改成收尾
 
-// ---------- 联席会议：到点自动开会，议题挂到这场会上；签到通知发大群，现场卡片发联席会议的群 ----------
+// ---------- 联席会议：到点自动开会，议题挂到这场会上；签到通知、现场卡片只发联席会议的群（0287） ----------
 at('2026-12-04T15:00:00+08:00'); await tick(); await tick(); await live(); await live();
 const cev = await q("select id, recorded_by from attend_event where kind='council'");
 assert.equal(cev.length, 1); assert.equal(cev[0].recorded_by, D); n++;
 assert.equal((await q('select meeting_id from motion where id=$1', [motion.id]))[0].meeting_id, cev[0].id); n++;
 rows = await fresh();
 const csign = texts(rows, /^签到通知：联席会议/);
-assert.deepEqual(csign.map((r) => r.target), ['group']); n++;
+assert.deepEqual(csign.map((r) => r.target), [OTHER]); n++;
 assert.equal(csign[0].payload.card.title, '联席会议 · 已开会，请签到'); n++;
 assert.deepEqual(csign[0].payload.card.buttons.map((x) => [x.text, x.url]), [['去签到', `#/live/${cev[0].id}`]]); n++;
 const clive = rows.filter((r) => r.payload.live_session === C1);

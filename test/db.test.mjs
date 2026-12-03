@@ -3468,6 +3468,11 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   const pu = await one(`select proposed, meeting_on from project where id = $1`, [UN]);
   ok(pu.proposed === false && pu.meeting_on, '赞成超过半数即立项成立，不经否决期', JSON.stringify(pu));
   ok((await one(`select status from motion where id = $1`, [um2r.id])).status === 'effective', '表决结果记录存档');
+  // 在线表决通过的成立公告只发联席会议群，不发全员群；没选联席会议群的私信有表决权的成员和中心负责人（0287）
+  const ann = await q(`select target, user_id from feishu_outbox where payload->>'text' like '研究单元成立：研究单元「议事测试单元」经联席会议在线表决通过%' order by user_id`);
+  const annTo = await q(`select id from app_user where active and (council_voter(id) or role = 'director') and coalesce(feishu_union_id, feishu_open_id) is not null order by id`);
+  ok(annTo.length > 0 && JSON.stringify(ann.map((r) => r.user_id)) === JSON.stringify(annTo.map((r) => r.id)) && !ann.some((r) => r.target === 'group'),
+    '没选联席会议群：研究单元成立公告私信有表决权的成员和中心负责人，不发全员群', JSON.stringify(ann));
   await db.exec(`set role app_api`); await as(U.lead);
   ok(Number((await one(`select total from api.council_motion where id = $1`, [um2r.id])).total) === um2r.total, '议题页显示可以投票的总人数');
   await db.exec(`reset role`);
