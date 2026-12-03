@@ -407,6 +407,7 @@ export const RPC: Record<string, [string, string][]> = {
   set_resource_info: [['id', 'uuid'], ['info', 'jsonb']],
   stock_in: [['resource_id', 'uuid'], ['qty', 'numeric'], ['unit_price', 'numeric'], ['received_on', 'date'], ['supplier', 'text'], ['note', 'text'], ['request_id', 'uuid']],
   set_allocation_info: [['id', 'uuid'], ['used', 'numeric'], ['used_on', 'date'], ['asset_no', 'text'], ['location', 'text']],
+  set_allocation_quota: [['id', 'uuid'], ['quota', 'numeric']],
   save_resource_request: [['id', 'uuid'], ['kind', 'text'], ['resource_id', 'uuid'], ['line_id', 'uuid'], ['amount', 'numeric'], ['period', 'date'],
     ['purpose', 'text'], ['usage_note', 'text'], ['urgent', 'boolean'], ['unit_id', 'uuid']],
   decide_resource_request: [['id', 'uuid'], ['action', 'text'], ['amount', 'numeric'], ['note', 'text']],
