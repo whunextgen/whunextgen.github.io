@@ -39,6 +39,12 @@ ok(!me.isError && me.data.id === uid && me.data.token_can_write === false, '身�
 const lv = await tool(ro, 'list_views', { keyword: 'project' });
 ok(!lv.isError && lv.data.some((v: any) => v.view === 'project' && v.columns.some((c: string) => c.startsWith('name:'))), '列出视图和列', lv.text?.slice(0, 200));
 const all = await tool(ro, 'list_views');
+for (const view of ['hr_interview_opportunity','hr_replacement_option','hr_interview_refusal_balance','hr_interview_trial_stats']) {
+  ok(all.data.some((item: any) => item.view === view), '面试视图已登记：' + view);
+  const result = await tool(ro, 'read_view', { view });
+  ok(!result.isError && Array.isArray(result.data?.rows), '应用角色可以读取面试视图：' + view, result.text);
+}
+
 ok(all.data.every((v: any) => v.columns.length > 0), '登记的视图在数据库里都存在', JSON.stringify(all.data?.filter((v: any) => !v.columns.length).map((v: any) => v.view)));
 const rv = await tool(ro, 'read_view', { view: 'budget_category', limit: 3 });
 ok(!rv.isError && Array.isArray(rv.data.rows) && rv.data.rows.length <= 3, '读视图', rv.text?.slice(0, 200));
