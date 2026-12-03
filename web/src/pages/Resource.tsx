@@ -336,7 +336,7 @@ export function StockPage({ me }: { me: Me }) {
   });
   // 选使用人用全中心的在职名单（people_pick），资源管理员看不到人员档案也能分配
   const users = data.users.map((u): [string, string] => [u.id, u.name]);
-  const keyMgr = can(me, 'secret.manage'), keyView = can(me, 'secret.view'), resMgr = can(me, 'resource.manage');
+  const keyMgr = can(me, 'secret.manage'), keyView = can(me, 'secret.view'), resMgr = can(me, 'resource.manage'), grantMgr = can(me, 'resource.grant');
   const list = data.resources.filter((r) => r.kind === tab).sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name, 'zh'));
   const allocs = data.allocs.filter((a) => a.kind === tab && (past || a.current)).sort((a, b) => Number(b.current) - Number(a.current) || b.from_date.localeCompare(a.from_date));
   const apis = data.resources.filter((r) => r.kind === 'api' && r.active), assets = data.resources.filter((r) => r.kind === 'asset' && r.active);
@@ -396,6 +396,12 @@ export function StockPage({ me }: { me: Me }) {
     fields: [{ name: 'asset_no', label: t('资产编号'), required: false, value: a.asset_no ?? '' }, { name: 'location', label: t('存放地点'), required: false, value: a.location ?? '' }],
     run: (v) => rpc('set_allocation_info', { id: a.id, used: null, used_on: null, asset_no: v.asset_no, location: v.location }),
   };
+  const quotaAct = (a: Allocation): Act => ({
+    label: t('保存'), title: t('调整额度：{user_name} · {resource_name}', { user_name: a.user_name, resource_name: a.resource_name }),
+    hint: t('当前额度 {0}，已用 {1}。新额度不能低于已回写的已用量；账号设了总配额的，所有在用额度合计不能超过总配额。按资源申请分发的额度只能调减。已发放密钥的，调整后请同步在服务商处改额度。', { 0: qty(a.quota, a.unit), 1: a.used != null ? qty(a.used, a.unit) : t('未回写') }),
+    fields: [{ name: 'quota', label: t('新额度{0}', { 0: a.unit ? t('（{unit}）', { unit: a.unit }) : '' }), type: 'number', value: a.quota != null ? String(num(a.quota)) : '' }],
+    run: (v) => rpc('set_allocation_quota', { id: a.id, quota: v.quota }),
+  });
   const reqTitle = new Map(data.reqs.map((q) => [q.id, q.title]));
   const stock = data.stock.filter((s) => s.kind === tab).sort((a, b) => b.received_on.localeCompare(a.received_on));
 
@@ -462,6 +468,7 @@ export function StockPage({ me }: { me: Me }) {
                 <td>{a.returned_on ? <Badge>{day(a.returned_on)} {t('收回')}</Badge> : a.current ? <Badge tone="ok">{t('在用')}</Badge> : <Badge tone="warn">{t('已到期')}</Badge>}</td>
                 <td><div className="acts">{!a.returned_on && <>
                   <button className="sm ghost" onClick={() => setAct(useAct(a))}>{tab === 'api' ? t('回写用量') : t('编号存放')}</button>
+                  {tab === 'api' && grantMgr && a.current && <button className="sm ghost" onClick={() => setAct(quotaAct(a))}>{t('调整额度')}</button>}
                   {tab === 'api' && keyMgr && <button className="sm ghost" onClick={() => setAct(keyAct('allocation', a.id, `${a.user_name} · ${a.resource_name}`, a.has_secret))}>{a.has_secret ? t('更换密钥') : t('发放密钥')}</button>}
                   <button className="sm ghost danger" onClick={() => setAct({ label: t('收回'), title: t('收回：{user_name} · {resource_name}', { user_name: a.user_name, resource_name: a.resource_name }), danger: true,
                     hint: t('使用权至收回日终止{0}', { 0: tab === 'api' ? t('，发放给该持有人的密钥同时从中台删除。服务商侧的密钥须另行停用或轮换。') : t('，成批资产的库存相应恢复。') }),
