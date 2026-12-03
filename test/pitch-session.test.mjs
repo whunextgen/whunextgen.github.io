@@ -1,0 +1,159 @@
+// 报告与场次绑定（0289）：按 12-03 医疗研讨会的经过复现。本期 11-23 起；11-26、12-03 两场同属这一期。只用虚构数据
+import { PGlite } from '@electric-sql/pglite';
+import { readFileSync, readdirSync } from 'node:fs';
+import assert from 'node:assert/strict';
+const db = new PGlite();
+for (const f of readdirSync('supabase/migrations').sort()) await db.exec(readFileSync('supabase/migrations/' + f, 'utf8'));
+const q = async (sql, p = []) => (await db.query(sql, p)).rows;
+await q("update path_param set value = to_jsonb('2026-11-01T00:00:00+08'::timestamptz) where key in ('schedule_live_from','agenda_from')");   // 上线保护时段已过
+let n = 0, today = '2026-11-25', now = '2026-11-25T10:00:00+08';
+const as = async (uid, fn) => { await q("select set_config('app.uid',$1,false), set_config('app.today',$2,false), set_config('app.now',$3,false)", [uid || '', today, now]); await db.exec('set role app_api'); try { return await fn(); } finally { await db.exec('reset role'); } };
+const call = (uid, sql, p = []) => as(uid, () => q(sql, p));
+const val = async (uid, sql, p = []) => Object.values((await call(uid, sql, p))[0])[0];
+const raises = async (re, fn) => { try { await fn(); assert.fail('no error'); } catch (e) { assert.match(e.message, re); n++; } };
+const at = (d, t) => { today = d; now = `${d}T${t}+08`; };
+const user = async (name) => (await q('insert into app_user(name) values($1) returning id', [name]))[0].id;
+const O = await user('虚构组织'), X = await user('虚构旁人'), M = await user('虚构与会者');
+const [A, B, C, H, Q, R, P, Y, Z] = await Promise.all(['虚构甲', '虚构乙', '虚构丙', '虚构汇报人', '虚构丁', '虚构戊', '虚构己', '虚构庚', '虚构辛'].map(user));
+await q("insert into seminar_organizer(seminar,user_id) values ('med',$1),('cog',$1)", [O]);
+const topic = (await q("insert into project(code,name,owner_id,layer,active,proposed,kind) values('DEMO-T','虚构课题',$1,'big',true,false,'project') returning id", [A]))[0].id;
+let k = 0;
+const unit = async (owner) => (await q("insert into project(code,name,owner_id,layer,parent_id,active,proposed,kind) values($1,$1,$2,'paper',$3,true,false,'project') returning id", [`DEMO-T-${++k}`, owner, topic]))[0].id;
+const snap = async (u, owner, per = '2026-11-23', seq = 1) => (await q("insert into snapshot(project_id,period_start,seq,link,submitted_by) values($1,$2,$3,'https://demo.feishu.cn/docx/DemoSessionDoc',$4) returning id", [u, per, seq, owner]))[0].id;
+const pitch = async (owner, sem = 'med') => (await q("insert into snapshot_pitch(snapshot_id,seminar) values($1,$2) returning id", [await snap(await unit(owner), owner), sem]))[0].id;
+const sess = async (sem, held, start, cfp, mins = 120) => (await q("insert into meeting_session(kind,seminar,held_on,starts_at,minutes,cfp_until,cfp_sent_at) values('seminar',$1,$2,$3,$4,$5,'2026-11-20T10:00:00+08') returning id", [sem, held, start, mins, cfp]))[0].id;
+const applyTo = async (owner, s) => val(owner, 'select apply_submit($1,$2)', [s, await snap(await unit(owner), owner)]);
+const onMeeting = async (e) => (await call(M, 'select pitch_id from api.meeting_pitch where event_id = $1', [e])).map((r) => r.pitch_id).sort();
+const pit = async (id) => (await q('select status, session_id, meeting_id, format from snapshot_pitch where id = $1', [id]))[0];
+const eventOf = async (s) => (await q('select event_id, status from meeting_session where id = $1', [s]))[0];
+const tick = () => call(null, 'select meeting_schedule_tick()');
+const sorted = (...a) => [...a].sort();
+
+const S1126 = await sess('med', '2026-11-26', '2026-11-26T20:00:00+08', '2026-11-26T18:00:00+08');
+const S1203 = await sess('med', '2026-12-03', '2026-12-03T21:30:00+08', '2026-12-03T19:30:00+08');
+const SX = await sess('med', '2026-12-05', '2026-12-05T20:00:00+08', '2026-12-05T18:00:00+08');
+
+// ---------- 一、接收即挂到一场：11-26 那场的两份 ----------
+const P1 = await pitch(A), P2 = await pitch(B);
+await call(O, "select decide_pitch($1, true, null, 'oral')", [P1]);
+await call(O, "select decide_pitch($1, true, null, 'poster')", [P2]);
+assert.deepEqual([(await pit(P1)).session_id, (await pit(P2)).session_id], [S1126, S1126]); n++;               // 这一期最早一场还没开的
+at('2026-11-26', '20:00:00'); await tick();
+const E1126 = (await eventOf(S1126)).event_id;
+assert.deepEqual(await onMeeting(E1126), sorted(P1, P2)); n++;
+at('2026-11-26', '21:40:00'); await call(O, 'select end_meeting($1)', [E1126]);
+// 散会：两份没办结，状态不变，记在这场会上（会后补录的材料跟着报告，按这一场显示）
+assert.deepEqual([await pit(P1), await pit(P2)].map((x) => [x.status, x.meeting_id]), [['accepted', E1126], ['accepted', E1126]]); n++;
+assert.equal((await eventOf(S1126)).status, 'done'); n++;
+
+// ---------- 12-02：对 12-03 那一场提交报告申请，挂那一场 ----------
+at('2026-12-02', '10:00:00');
+const PH = await applyTo(H, S1203), PQ = await applyTo(Q, S1203);
+assert.deepEqual([(await pit(PH)).session_id, (await pit(PQ)).session_id], [S1203, S1203]); n++;
+
+// ---------- 12-03 早上 9:10 有人开了一场：不挂排期，上一场的、本场的报告都不出现 ----------
+at('2026-12-03', '09:10:00');
+const EAM = await val(O, "select open_meeting('seminar','med',null)");
+assert.equal((await eventOf(S1203)).status, 'scheduled'); n++;
+assert.deepEqual(await onMeeting(EAM), []); n++;                                                               // 原来按两周一期，会列出 11-26 的两份
+// 五、已有开着的一场，再点开会进入同一场
+assert.equal(await val(O, "select open_meeting('seminar','med',null)"), EAM); n++;
+
+// ---------- 16:20 接收本场的报告，办结 11-26 留下的两份：都不记到早上那一场 ----------
+at('2026-12-03', '16:20:00');
+await call(O, "select decide_pitch($1, true, null, 'oral')", [PH]);
+await call(O, "select decide_pitch($1, true, null, 'oral')", [PQ]);
+await call(O, 'select close_pitch($1)', [P1]); await call(O, 'select close_pitch($1)', [P2]);
+assert.deepEqual([(await pit(P1)).meeting_id, (await pit(P2)).meeting_id], [E1126, E1126]); n++;
+assert.deepEqual([(await pit(PH)).session_id, (await pit(PH)).meeting_id], [S1203, null]); n++;
+assert.deepEqual(await onMeeting(EAM), []); n++;
+
+// ---------- 三、19:30 截止：本场已有接收的报告，不取消 ----------
+at('2026-12-03', '19:31:00');
+assert.equal(await val(null, 'select session_auto_cancel_empty()'), 0); n++;
+assert.equal((await eventOf(S1203)).status, 'scheduled'); n++;
+
+// ---------- 二、21:28 在别处办结本场的一份：不记到早上那一场；21:30 早上那场散会，本场的报告不受影响 ----------
+at('2026-12-03', '21:28:00');
+await call(O, 'select close_pitch($1)', [PQ]);
+assert.deepEqual([(await pit(PQ)).meeting_id, (await pit(PQ)).session_id], [null, S1203]); n++;
+at('2026-12-03', '21:30:00');
+await call(O, 'select end_meeting($1)', [EAM]);
+assert.deepEqual([(await pit(PH)).status, (await pit(PH)).meeting_id], ['accepted', null]); n++;
+
+// ---------- 21:31 本场开会：只列本场的报告 ----------
+at('2026-12-03', '21:31:00'); await tick();
+const EPM = (await eventOf(S1203)).event_id;
+assert.ok(EPM && EPM !== EAM); n++;
+assert.deepEqual(await onMeeting(EPM), sorted(PH, PQ)); n++;
+assert.deepEqual((await q('select pitch_id from session_agenda($1)', [S1203])).map((r) => r.pitch_id).sort(), sorted(PH, PQ)); n++;
+assert.deepEqual((await q('select x.id from meeting_pitches($1) x', [EPM])).map((r) => r.id).sort(), sorted(PH, PQ)); n++;   // 录音补漏也只认本场
+assert.deepEqual(await onMeeting(E1126), sorted(P1, P2)); n++;                                                   // 11-26 的照旧按那一场
+
+// ---------- 四、组织者把报告加入本场 ----------
+await raises(/组织者/, () => call(X, 'select pitch_to_meeting($1,$2,null)', [PQ, EPM]));
+await call(O, 'select pitch_to_meeting($1,$2,null)', [PQ, EPM]);                                              // 被误办结的恢复为已接收
+const pq = (await q('select status, meeting_id, closed_at from snapshot_pitch where id = $1', [PQ]))[0];
+assert.deepEqual([pq.status, pq.meeting_id, pq.closed_at], ['accepted', EPM, null]); n++;
+assert.ok(await val(M, "select submit_query_card($1,'li','虚构质疑',2)", [PQ])); n++;                            // 恢复后能提质疑
+assert.equal(await val(Q, "select material_save($1,'DemoFileTok01','虚构材料.pdf','pdf',1000)", [PQ]), null); n++;   // 附件照常
+assert.ok(await val(M, "select submit_query_card($1,null,'虚构质疑二',null)", [PH])); n++;
+await raises(/已在本场/, () => call(O, 'select pitch_to_meeting($1,$2,null)', [PH, EPM]));
+// 现场把待决定的阶段稿临时加入本场：接收为海报
+const PP = await pitch(P);
+await call(O, "select pitch_to_meeting($1,$2,'poster')", [PP, EPM]);
+assert.deepEqual([(await pit(PP)).status, (await pit(PP)).format, (await pit(PP)).meeting_id], ['accepted', 'poster', EPM]); n++;
+assert.deepEqual(await onMeeting(EPM), sorted(PH, PQ, PP)); n++;
+// 未接收的、别的研讨会的不能加入
+const PD = await pitch(Y);
+await call(O, 'select decide_pitch($1, false)', [PD]);
+await raises(/未接收/, () => call(O, 'select pitch_to_meeting($1,$2,null)', [PD, EPM]));
+const PCOG = await pitch(Z, 'cog');
+await raises(/不是这个研讨会/, () => call(O, 'select pitch_to_meeting($1,$2,null)', [PCOG, EPM]));
+await call(O, 'select decide_pitch($1, false)', [PCOG]);
+// 办结时已结算了上期质疑的，不能恢复
+const PR0 = await unit(R), old = await snap(PR0, R, '2026-11-09');
+const oldp = (await q("insert into snapshot_pitch(snapshot_id,seminar,status) values($1,'med','closed') returning id", [old]))[0].id;
+const oq = (await q("insert into query(project_id,pitch_id,period_start,axis,body,raised_by,status,recorded_by) values($1,$2,'2026-11-09','ju','虚构旧质疑',$3,'open',$3) returning id", [PR0, oldp, O]))[0].id;
+await q("insert into query_member(query_id,user_id,from_period) values($1,$2,'2026-11-09')", [oq, R]);
+const PR = (await q("insert into snapshot_pitch(snapshot_id,seminar) values($1,'med') returning id", [await snap(PR0, R, '2026-11-23', 2)]))[0].id;
+await call(O, 'select pitch_to_meeting($1,$2,null)', [PR, EPM]);
+await call(O, 'select close_pitch($1)', [PR]);
+assert.equal((await pit(PR)).meeting_id, EPM); n++;
+await raises(/已结算/, () => call(O, 'select pitch_to_meeting($1,$2,null)', [PR, EPM]));
+
+// ---------- 二、五：同一研讨会当天两场，前一场散会只动前一场；开着一场时不另开第二个现场 ----------
+at('2026-12-04', '09:00:00');
+const C1 = await sess('cog', '2026-12-04', '2026-12-04T14:00:00+08', '2026-12-04T12:00:00+08', 180);
+const C2 = await sess('cog', '2026-12-04', '2026-12-04T17:00:00+08', '2026-12-04T15:00:00+08', 60);
+const PC1 = await applyTo(A, C1), PC2 = await applyTo(B, C2);
+await call(O, "select decide_pitch($1, true, null, 'oral')", [PC1]);
+await call(O, "select decide_pitch($1, true, null, 'oral')", [PC2]);
+at('2026-12-04', '14:00:00'); await tick();
+const EC1 = (await eventOf(C1)).event_id;
+assert.deepEqual(await onMeeting(EC1), [PC1]); n++;
+at('2026-12-04', '17:00:00'); await tick();
+assert.equal((await eventOf(C2)).status, 'scheduled'); n++;                                                  // 前一场还开着：不另开
+assert.equal((await q("select count(*)::int c from attend_event where kind = 'seminar' and seminar = 'cog' and ended_at is null"))[0].c, 1); n++;
+assert.equal(await val(O, "select open_meeting('seminar','cog',null)"), EC1); n++;
+await call(O, 'select close_pitch($1)', [PC1]);
+at('2026-12-04', '17:10:00'); await call(O, 'select end_meeting($1)', [EC1]);
+assert.deepEqual([(await pit(PC1)).meeting_id, (await pit(PC2)).status, (await pit(PC2)).meeting_id], [EC1, 'accepted', null]); n++;
+at('2026-12-04', '17:15:00'); await tick();
+const EC2 = (await eventOf(C2)).event_id;
+assert.ok(EC2 && EC2 !== EC1); n++;
+assert.deepEqual([await onMeeting(EC1), await onMeeting(EC2)], [[PC1], [PC2]]); n++;
+
+// ---------- 排期取消的：挂在上面的报告申请改挂这一期的下一场 ----------
+await call(O, 'select end_meeting($1)', [EC2]);
+const C3 = await sess('cog', '2026-12-05', '2026-12-05T20:00:00+08', '2026-12-05T18:00:00+08');
+const C4 = await sess('cog', '2026-12-05', '2026-12-05T22:30:00+08', '2026-12-05T21:00:00+08');
+const PZ = await applyTo(C, C3);
+await call(O, 'select cancel_session($1,null)', [C3]);
+assert.deepEqual([(await pit(PZ)).session_id, await val(null, 'select pitch_session($1)', [PZ])], [null, C4]); n++;
+
+// ---------- 三、截止时只看挂在本场的：12-05 医疗那一场没有报告申请，取消（同一期别的场次的报告不算） ----------
+at('2026-12-05', '18:01:00');
+assert.equal(await val(null, 'select session_auto_cancel_empty()'), 1); n++;
+assert.deepEqual([(await eventOf(SX)).status, (await eventOf(C4)).status], ['cancelled', 'scheduled']); n++;
+console.log(`pitch-session: ${n} assertions passed`);

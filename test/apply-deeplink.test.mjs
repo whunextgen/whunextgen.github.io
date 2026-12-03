@@ -88,8 +88,8 @@ const S5 = await sess('med', '2026-12-03', '2026-12-03T21:00:00+08', '2026-12-03
 const S6 = await sess('hum', '2026-12-05', '2026-12-05T20:00:00+08', '2026-11-30T18:00:00+08');   // 上线前就过了截止的
 const S7 = await sess('hum', '2026-12-10', '2026-12-10T20:00:00+08', '2026-12-10T18:00:00+08', false);   // 下一场
 await call(A, "select pitch_snapshot($1, array['fin'])", [sid]);
-// 上线时已过截止的不追溯：迁移里那一句
-await q(readFileSync('supabase/migrations/0275_apply_deeplink.sql', 'utf8').match(/update meeting_session set auto_cancel = false where[^;]*;/)[0]);
+// 上线时已过截止的不追溯：迁移里那一句（「上线时」按测试里的时刻 12-02 10:00，不按机器的时钟，免得 12-03 18:00 以后跑就不对）
+await q(readFileSync('supabase/migrations/0275_apply_deeplink.sql', 'utf8').match(/update meeting_session set auto_cancel = false where[^;]*;/)[0].replace('now()', `'${now}'::timestamptz`));
 const st = async () => Object.fromEntries((await q('select id, status from meeting_session where id = any($1)', [[S3, S4, S5, S6]])).map((r) => [r.id, r.status]));
 const tick = () => call(null, 'select session_auto_cancel_empty() n').then((r) => r[0].n);
 now = '2026-12-03T17:59:00+08';

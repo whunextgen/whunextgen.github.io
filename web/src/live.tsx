@@ -16,7 +16,7 @@ export const meetingName = (m: Meeting) => m.kind === 'seminar' ? t('{0}主题�
 
 export function LivePage({ id }: { id: string; me: Me }) {
   const { data, error, reload } = useViews<DeckData>({ m: ['meeting', { id }], pitches: ['snapshot_pitch'], queries: ['query'], people: ['people_pick'], sync: ['meeting_sync', { id }], drafts: ['query_draft'], seminars: ['seminar'],
-    order: ['speak_order'], tr: ['meeting_transcript', { id }], cards: ['pitch_card_count'], mats: ['pitch_material'], spdf: ['snapshot_pdf'] }, id);
+    order: ['speak_order'], tr: ['meeting_transcript', { id }], cards: ['pitch_card_count'], mats: ['pitch_material'], spdf: ['snapshot_pdf'], mp: ['meeting_pitch', { event_id: id }] }, id);
   const [act, setAct] = useState<Act | null>(null);
   // 现场每 15 秒刷新一次，签到人数和质疑条数跟着更新（研讨会的翻页另外每 2 秒读一次位置）
   useEffect(() => { const tv = setInterval(reload, 15000); return () => clearInterval(tv); }, [reload]);

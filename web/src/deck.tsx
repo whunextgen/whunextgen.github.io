@@ -15,7 +15,7 @@ type Order = { pitch_id: string; user_id: string; user_name: string };
 type Material = { pitch_id: string; name: string | null; kind: 'pdf' | 'ppt' | 'pptx' | null; size: number | null; uploaded_by_name: string | null; uploaded_at: string | null; can_upload: boolean };
 type SnapPdf = { snapshot_id: string; status: string; error: string | null; perm_denied: boolean; ready: boolean };
 export type DeckData = { m: Meeting[]; pitches: Pitch[]; queries: Query[]; people: PeoplePick[]; sync: Sync[]; drafts: Draft[]; seminars: Seminar[]; order: Order[]; tr: Transcript[];
-  cards: { pitch_id: string; cards: number }[]; mats: Material[]; spdf: SnapPdf[] };
+  cards: { pitch_id: string; cards: number }[]; mats: Material[]; spdf: SnapPdf[]; mp: { event_id: string; pitch_id: string }[] };
 type P = Pitch & { person_id?: string | null; person_name?: string | null; title?: string | null };
 // 位置：开会的人翻到哪一页（存在服务端，与会者每 2 秒读一次）
 interface Pos { key: string; page?: number; timer?: { pitch: string; at: number } | null; call?: string | null;
@@ -104,13 +104,21 @@ export function SeminarDeck({ id, data, reload }: { id: string; data: DeckData; 
   const root = useRef<HTMLDivElement>(null);
   const now = useNow();
 
-  // 议程：本期提交给这个研讨会、已接收的，先口头报告再海报
-  // 这场会那一期的（提前申请的按本场那一期算，0276）；两周一期，自 2026-11-23 起
-  const per = (() => { const b = Date.parse('2026-11-23T00:00:00Z'), x = Date.parse(`${day(m.held_on)}T00:00:00Z`); return new Date(b + Math.floor((x - b) / 864e5 / 14) * 14 * 864e5).toISOString().slice(0, 10); })();
-  const mine = data.pitches.filter((x) => x.seminar === m.seminar && day(x.meet_period ?? x.period_start) === per) as P[];
+  // 议程：挂在本场的报告（0289），已接收的先口头报告再海报；同一期别的场次的不列
+  const here = new Set(data.mp.map((x) => x.pitch_id));
+  const mine = data.pitches.filter((x) => here.has(x.id)) as P[];
   const rank = (x: P) => x.format === 'poster' ? 1 : 0;
   const agenda = mine.filter((x) => x.status === 'accepted' || x.status === 'closed').sort((a, b) => rank(a) - rank(b));
   const pending = mine.filter((x) => x.status === 'pending');
+  // 组织者可以加入本场的：这场会那一期（两周一期，自 2026-11-23 起；提前申请的按本场那一期）提交给本研讨会、还不在本场的
+  const per = (() => { const b = Date.parse('2026-11-23T00:00:00Z'), x = Date.parse(`${day(m.held_on)}T00:00:00Z`); return new Date(b + Math.floor((x - b) / 864e5 / 14) * 14 * 864e5).toISOString().slice(0, 10); })();
+  const addable = data.pitches.filter((x) => x.seminar === m.seminar && day(x.meet_period ?? x.period_start) === per && x.status !== 'declined' && !(here.has(x.id) && x.status !== 'closed')) as P[];
+  const PSTATUS: Record<string, string> = { pending: t('待定'), accepted: t('已接收，在别的场次'), closed: t('已办结') };
+  const addAct = () => setAct({ title: t('把报告加入本场'), label: t('加入本场'),
+    hint: t('本期提交给本研讨会的报告申请都可以加入本场：待定的按所选形式接收；已接收、挂在别的场次的改到本场；办结错了的恢复为已接收（办结时已结算上期质疑的除外）。加入后与会者可以对它写质疑，附件照常。'),
+    fields: [{ name: 'pitch', label: t('报告申请'), options: addable.map((x): [string, string] => [x.id, `${who(x)} · ${PSTATUS[x.status] ?? ''}`]) },
+      { name: 'format', label: t('待定的接收为'), options: [['oral', t('口头报告')], ['poster', t('海报')]], value: 'oral' }],
+    run: (v) => rpc('pitch_to_meeting', { pitch: v.pitch, event: m.id, format: v.format }) });
   const sem = data.seminars.find((x) => x.code === m.seminar);
   const target = (p: P) => p.format === 'poster' ? sem?.poster_target ?? 1 : sem?.oral_target ?? 3;
   const priorOf = (p: P) => data.queries.filter((q) => q.project_id === p.project_id && (q as Query & { person_id?: string | null }).person_id == p.person_id && q.status === 'open' && q.parent_id == null && q.period_start < p.period_start);
@@ -198,14 +206,15 @@ export function SeminarDeck({ id, data, reload }: { id: string; data: DeckData; 
   const body = (() => {
     if (kind === 'signin') return <SignInSlide m={m} reload={reload} />;
     if (kind === 'agenda') return <section className="dk-slide">
-      <div className="dk-eyebrow">{tn('议程 · {0} 起一期 · {length} / {1} 已讨论', { 0: day(per), length: agenda.filter((x) => x.status === 'closed').length, 1: agenda.length })}</div>
-      {agenda.length === 0 ? <h2>{t('本期还没有接收的报告。')}</h2> : <ol className="dk-agenda">{agenda.map((x) => <li key={x.id} className={x.status === 'closed' ? 'done' : ''}>
+      <div className="dk-eyebrow">{tn('议程 · 本场 {0} · {length} / {1} 已讨论', { 0: day(m.held_on), length: agenda.filter((x) => x.status === 'closed').length, 1: agenda.length })}</div>
+      {agenda.length === 0 ? <h2>{t('本场还没有接收的报告。')}</h2> : <ol className="dk-agenda">{agenda.map((x) => <li key={x.id} className={x.status === 'closed' ? 'done' : ''}>
         <b>{who(x)}</b><span>{fmt(x)} {tn('{0} 分钟 · 第 {seq} 次阶段稿', { 0: x.minutes ?? '', seq: x.seq })}{x.status === 'closed' ? t(' · 已讨论') : ''}</span></li>)}</ol>}
       {pending.length > 0 && <p className="dk-hint">{tn('还有 {length} 份报告申请待定，', { length: pending.length })}<a href="#/iterate">{t('到「阶段稿与质疑」页决定 →')}</a></p>}
+      {organizer && addable.length > 0 && <p className="dk-hint"><button className="sm ghost" onClick={addAct}>{t('把报告加入本场')}</button> {t('本期还有不在本场的报告申请，或办结错了的，可以加入本场')}</p>}
     </section>;
     if (kind === 'end') return <EndSlide m={m} agenda={agenda} organizer={organizer} onEnd={() => setAct({ title: t('散会：{0}', { 0: meetingName(m) }), label: t('散会'), danger: true,
       hint: t('签到码随即作废。{0}', { 0: agenda.some((x) => x.status === 'accepted') ? t('还有报告没有办结，散会后仍可在这里翻到「办结」页办结。') : '' }), fields: [], run: () => rpc('end_meeting', { event: m.id }) })} />;
-    if (!pitch) return <section className="dk-slide"><h2>{t('这一份不在本期议程里了。')}</h2></section>;
+    if (!pitch) return <section className="dk-slide"><h2>{t('这一份不在本场议程里了。')}</h2></section>;
     const head = <div className="dk-eyebrow">{who(pitch)} · {fmt(pitch)}{pitch.minutes ? t(' {minutes} 分钟', { minutes: pitch.minutes }) : ''}</div>;
     if (kind === 'title') return <section className="dk-slide dk-title">
       <div className="dk-eyebrow">{fmt(pitch)}{pitch.minutes ? t(' · {minutes} 分钟', { minutes: pitch.minutes }) : ''} {tn('· 第 {seq} 次阶段稿', { seq: pitch.seq })}</div>
