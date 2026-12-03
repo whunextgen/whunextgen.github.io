@@ -3468,6 +3468,11 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   const pu = await one(`select proposed, meeting_on from project where id = $1`, [UN]);
   ok(pu.proposed === false && pu.meeting_on, '赞成超过半数即立项成立，不经否决期', JSON.stringify(pu));
   ok((await one(`select status from motion where id = $1`, [um2r.id])).status === 'effective', '表决结果记录存档');
+  // 在线表决通过的成立公告只发联席会议群，不发全员群；没选联席会议群的私信有表决权的成员和中心负责人（0287）
+  const ann = await q(`select target, user_id from feishu_outbox where payload->>'text' like '研究单元成立：研究单元「议事测试单元」经联席会议在线表决通过%' order by user_id`);
+  const annTo = await q(`select id from app_user where active and (council_voter(id) or role = 'director') and coalesce(feishu_union_id, feishu_open_id) is not null order by id`);
+  ok(annTo.length > 0 && JSON.stringify(ann.map((r) => r.user_id)) === JSON.stringify(annTo.map((r) => r.id)) && !ann.some((r) => r.target === 'group'),
+    '没选联席会议群：研究单元成立公告私信有表决权的成员和中心负责人，不发全员群', JSON.stringify(ann));
   await db.exec(`set role app_api`); await as(U.lead);
   ok(Number((await one(`select total from api.council_motion where id = $1`, [um2r.id])).total) === um2r.total, '议题页显示可以投票的总人数');
   await db.exec(`reset role`);
@@ -4565,6 +4570,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   const RS2 = await id(`insert into resource (kind, name, unit) values ('api', '器械岗测试平台二', '元')`);
   const memName = (await one(`select name v from app_user where id = $1`, [U.mem])).v;
   const toRA = async (like) => { await db.exec(`reset role`); const n = Number((await one(`select count(*)::int n from feishu_outbox where user_id = $1 and payload->>'text' like $2`, [RA, like])).n); await db.exec(`set role app_api`); return n; };
+  const toUser = async (uid, like) => { await db.exec(`reset role`); const n = Number((await one(`select count(*)::int n from feishu_outbox where user_id = $1 and payload->>'text' like $2`, [uid, like])).n); await db.exec(`set role app_api`); return n; };
   const OPEN = `select stock_opening($1, $2, $3, $4, $5, $6) v`;
   await db.exec(`set role app_api`);
   // 普通成员：保存密钥、登记库存和汇率、分配一律拦下
@@ -4590,6 +4596,41 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await raises('资源管理员不能取用密钥（查看密钥的权限不放宽）', /仅可查看分配至本人名下/, `select get_secret('resource', $1)`, [RS]);
   await q(`select return_allocation($1, $2)`, [AL, D]);
   ok((await one(`select returned_on from api.allocation where id = $1`, [AL])).returned_on !== null, '资源管理员能收回个人名下的接口额度');
+  await raises('已收回的额度不能再调整', /已经收回/, `select set_allocation_quota($1, 30)`, [AL]);
+  // 调整已分配的接口额度：不用再分一条新的
+  const AQ = await val(`select allocate_resource($1, $2, 20, $3, null, '调额度') v`, [RS, U.mem, D]);
+  await q(`select set_allocation_info($1, 8, $2, null, null)`, [AQ, D]);
+  await q(`select set_secret('allocation', $1, 'v1.aaaa.bbbb', 'sk-…q1')`, [AQ]);
+  await q(`select set_allocation_quota($1, 35)`, [AQ]);
+  ok(Number((await one(`select quota from api.allocation where id = $1`, [AQ])).quota) === 35, '资源管理员能调增已分配的接口额度');
+  await q(`select set_allocation_quota($1, 10)`, [AQ]);
+  ok(Number((await one(`select quota from api.allocation where id = $1`, [AQ])).quota) === 10, '资源管理员能调减已分配的接口额度');
+  await raises('额度不能低于已用量', /不能低于已回写的已用量/, `select set_allocation_quota($1, 7)`, [AQ]);
+  await raises('额度要大于 0', /须大于 0/, `select set_allocation_quota($1, 0)`, [AQ]);
+  await raises('额度没变化不用改', /没有变化/, `select set_allocation_quota($1, 10)`, [AQ]);
+  await raises('调整后合计不能超过账号总配额', /总配额/, `select set_allocation_quota($1, 501)`, [AQ]);
+  ok(await toUser(U.mem, '%你名下的接口额度「器械岗测试平台」已由 20 调整为 35 美元%') === 1, '调整额度后通知持有人');
+  await as(U.mem, D);
+  await raises('普通成员不能调整额度', /需要权限：分发和收回资源/, `select set_allocation_quota($1, 12)`, [AQ]);
+  await as(RA, D);
+  await q(`select return_allocation($1, $2)`, [AQ, D]);
+  // 按资源申请分发的额度：只能调减并同步批准数量，不能绕过负责人批示和预算行核对调增
+  await db.exec(`reset role`);
+  const BL = await one(`select l.id, b.project_id from project_budget_line l join project_budget b on b.id = l.budget_id limit 1`);
+  const RQ = await id(`insert into resource_request (kind, resource_id, project_id, budget_line_id, requested_by, amount, purpose, status, approved_amount, fulfilled_at)
+    values ('api', $1, $2, $3, $4, 20, '额度调整测试', 'fulfilled', 20, now())`, [RS, BL.project_id, BL.id, U.mem]);
+  await db.exec(`set role app_api`); await as(RA, D);
+  const AR = await val(`select allocate_resource($1, $2, 20, $3, null, '按申请分发') v`, [RS, U.mem, D]);
+  await db.exec(`reset role`);
+  await q(`update resource_allocation set request_id = $2 where id = $1`, [AR, RQ]);
+  await db.exec(`set role app_api`); await as(RA, D);
+  await raises('按申请分发的额度不能调增', /只能调减/, `select set_allocation_quota($1, 30)`, [AR]);
+  await q(`select set_allocation_quota($1, 12)`, [AR]);
+  ok(Number((await one(`select quota from api.allocation where id = $1`, [AR])).quota) === 12, '按申请分发的额度可以调减');
+  await db.exec(`reset role`);
+  ok(Number((await one(`select approved_amount v from resource_request where id = $1`, [RQ])).v) === 12, '调减后同步申请的批准数量');
+  await db.exec(`set role app_api`); await as(RA, D);
+  await q(`select return_allocation($1, $2)`, [AR, D]);
   // 成员移出名单：待换 key 的提醒发给有 secret.manage 的人，资源管理员收得到
   await as(U.mem2, D);
   await q(`select remove_project_member($1, $2)`, [UNIT, U.mem]);

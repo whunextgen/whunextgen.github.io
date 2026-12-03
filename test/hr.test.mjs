@@ -10,7 +10,8 @@ for (const [key,role,kind] of [['hr','finance','ra'],['teacher','member','teache
  ids[key]=(await q('insert into app_user(name,role) values($1,$2) returning id',[`虚构测试-${key}`,role]))[0].id;
  await q('insert into person(name,user_id,kind,joined_on) values($1,$2,$3,$4)',[`虚构测试-${key}`,ids[key],kind,'2026-10-31']);
 }
-const as = async u => {await q("select set_config('app.uid',$1,false),set_config('app.today','2026-11-24',false)",[ids[u]]);};
+let today='2026-11-24';
+const as = async u => {await q("select set_config('app.uid',$1,false),set_config('app.today',$2,false)",[ids[u],today]);};
 const action = async (kind,id,act,p={},revision=0) => (await q('select hr_action($1,$2,$3,$4::jsonb,$5) id',[kind,id,act,JSON.stringify(p),revision]))[0].id;
 let count=0;
 const check = (label,fn) => fn().then(()=>{count++;console.log('PASS',label);});
@@ -20,8 +21,10 @@ const id=await action('application',null,'create',{candidate_name:'虚构候选�
 const app=async()=> (await q('select * from hr_application where id=$1',[id]))[0];
 const act=async(name,p={})=>action('application',id,name,p,(await app()).revision);
 await check('未分配成员看不到申请',async()=>{await as('member');assert.equal((await q('select * from api.hr_application')).length,0);});
-const future=new Date(Date.now()+86400000);future.setUTCMinutes(0,0,0);const slots=[{start:future.toISOString(),end:new Date(+future+3600000).toISOString()}];
-await as('hr');await act('collect',{slots});
+// 时段按北京时间定：取北京时间明天上午 10 点（UTC 02:00），与 app_today() 的北京日期口径一致，任何时刻运行都落在十天收集范围内。
+const bjNow=new Date(Date.now()+8*3600000);const bjToday=bjNow.toISOString().slice(0,10);
+const future=new Date(Date.UTC(bjNow.getUTCFullYear(),bjNow.getUTCMonth(),bjNow.getUTCDate()+1,2,0,0,0));const slots=[{start:future.toISOString(),end:new Date(+future+3600000).toISOString()}];
+today=bjToday;await as('hr');await act('collect',{slots});today='2026-11-24';
 await check('博士二不能越过博士一选时',async()=>{await as('j2');await assert.rejects(act('second_slots',{slots}),/阶段|状态|顺序/);});
 await as('j1');await act('first_slots',{slots});
 await check('博士二不能选上游之外时段',async()=>{await as('j2');await assert.rejects(act('second_slots',{slots:[{start:new Date(+future+7200000).toISOString(),end:new Date(+future+10800000).toISOString()}]}),/时段|范围|上游/);});
