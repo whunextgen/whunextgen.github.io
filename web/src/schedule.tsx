@@ -48,7 +48,7 @@ export function SessionList({ kind, seminar, canSchedule, title = t('排期') }:
       <h3>{title} <span className="h3sub">{t('北京时间；到开始时间中台自动开会，开始后时长加 60 分钟仍未散会的自动散会')}</span></h3>
       {canSchedule && <div className="actions" style={{ justifyContent: 'flex-start' }}><button className="sm" onClick={() => setAct({ title: kind === 'seminar' ? t('排下一次研讨会') : kind === 'council' ? t('排一场联席会议') : t('排一场讲座'), label: t('排期'),
         hint: kind === 'seminar' ? t('排期后写到中心日历上，附飞书视频会议。开会前 72 小时，中台向本研讨会的飞书群和全员大群发征稿通知；征稿到报告截止超过 24 小时的，截止前约 24 小时再提醒一次。')
-          : kind === 'council' ? t('排期后写到中心日历上，附飞书视频会议。开会前 72 小时向全员大群发联席会议通知，附议程（已附议、待会上表决的议题）。')
+          : kind === 'council' ? t('排期后写到中心日历上，附飞书视频会议。开会前 72 小时向联席会议的飞书群发联席会议通知，附议程（已附议、待会上表决的议题）；没选群的私信有表决权的成员和中心负责人，不发全员大群。')
           : t('排期后写到中心日历上；讲座前一天上午十点向全员大群发预告。'),
         fields: sessionFields(kind), run: (v) => rpc('schedule_session', { kind, seminar: seminar ?? null, ...sessionArgs(v) }) })}>{kind === 'seminar' ? t('排下一次') : t('排一场')}</button></div>}
       {up.length === 0 ? <Empty>{kind === 'seminar' ? t('还没有排下一次。组织者排期后，这里列出时间、报告截止和议程。') : t('往后还没有排期。')}</Empty> : (
@@ -114,17 +114,19 @@ export function LectureSeries({ canRun, people, director, vcOwner }: { canRun: b
   </>;
 }
 
-// 联席会议的飞书群：中心负责人从正则所在的群里选；选了的，开会期间现场卡片和散会小结发到这个群。联席会议通知和签到通知发全员大群
+// 联席会议的飞书群：中心负责人从正则所在的群里选；联席会议的通知、签到卡片、现场卡片和散会小结只发这个群，不发全员大群（0287）。
+// 没选群的，通知和签到卡片私信有表决权的成员和中心负责人，不发现场卡片
 export function CouncilChat({ director }: { director: boolean }) {
   const { data, reload } = useViews<{ cal: { council_chat_id: string | null; council_chat_name: string | null }[]; chats: { id: string; name: string }[] }>({ cal: ['center_calendar'], chats: ['feishu_chat'] }, `council-chat-${director}`);
   const [act, setAct] = useState<Act | null>(null);
   if (!data) return null;
   const c = data.cal[0];
   return <>
-    <p className="sub2">{t('联席会议通知（开会前 72 小时，附议程）和签到通知发全员大群；')}{c?.council_chat_name ? t('开会期间的现场卡片和散会小结发到「{council_chat_name}」。', { council_chat_name: c.council_chat_name }) : t('还没有选联席会议的飞书群，开会期间不发现场卡片。')}</p>
+    <p className="sub2">{c?.council_chat_name ? t('联席会议通知（开会前 72 小时，附议程）、改期和取消通知、签到卡片、开会期间的现场卡片和散会小结只发到「{council_chat_name}」，不发全员大群。', { council_chat_name: c.council_chat_name })
+      : t('还没有选联席会议的飞书群：联席会议通知、改期和取消通知、签到卡片改为私信有表决权的成员和中心负责人，不发全员大群；开会期间不发现场卡片。')}</p>
     {director && <div className="actions" style={{ justifyContent: 'flex-start' }}><button className="ghost sm" onClick={() => setAct({ title: t('联席会议的飞书群'), label: t('保存'),
       hint: t('列出的是正则（飞书应用）所在的群，每小时更新一次。要选的群不在列表里的，先在群设置里把正则加进群。'),
-      fields: [{ name: 'chat', label: t('飞书群'), required: false, value: c?.council_chat_id ?? '', options: [['', t('不选（不发现场卡片）')], ...data.chats.sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((x): [string, string] => [x.id, x.name || t('（未命名的群）')])] }],
+      fields: [{ name: 'chat', label: t('飞书群'), required: false, value: c?.council_chat_id ?? '', options: [['', t('不选（通知私信成员，不发现场卡片）')], ...data.chats.sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((x): [string, string] => [x.id, x.name || t('（未命名的群）')])] }],
       run: (v) => rpc('set_council_chat', { chat: v.chat || null }) })}>{c?.council_chat_name ? t('换联席会议的群') : t('选联席会议的群')}</button></div>}
     {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
   </>;

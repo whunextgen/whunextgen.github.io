@@ -9,7 +9,15 @@ await db.exec("insert into rbac_role_perm(role_id,perm) select id,'hr.manage' fr
   users[key]=(await q('insert into app_user(name,role) values($1,$2) returning id',['虚构导航'+key,role]))[0].id;
   await q('insert into person(name,user_id,kind) values($1,$2,$3)',['虚构导航'+key,users[key],kind]);
  }
- const nav=async id=>{await q("select set_config('app.uid',$1,false)",[id]);return(await q('select * from api.hr_navigation'))[0];};
+ const nav=async id=>{
+  await q("select set_config('app.uid',$1,false)",[id]);
+  await db.exec('set role app_api');
+  try {
+   return (await q('select * from api.hr_navigation'))[0];
+  } finally {
+   await db.exec('reset role');
+  }
+ };
  let n=await nav(users.ordinary);assert.deepEqual(n,{manage:false,recruit:false,calendar:false,onboarding:false,personnel:false,exits:false});
  n=await nav(users.hr);assert(Object.values(n).every(Boolean),'people manager sees all management entries');
  const aid=(await q("insert into hr_application(candidate_name,kind,owner_id,second_manager_id,approver_id,judge1_id,state) values('虚构导航申请','ra',$1,$1,$1,$2,'judge1') returning id",[users.hr,users.doctor]))[0].id;
