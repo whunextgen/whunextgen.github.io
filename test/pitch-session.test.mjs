@@ -1,4 +1,4 @@
-// 报告与场次绑定（0289）：按 12-03 医疗研讨会的经过复现。本期 11-23 起；11-26、12-03 两场同属这一期。只用虚构数据
+// 报告与场次绑定（0291）：按 12-03 医疗研讨会的经过复现。本期 11-23 起；11-26、12-03 两场同属这一期。只用虚构数据
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync } from 'node:fs';
 import assert from 'node:assert/strict';

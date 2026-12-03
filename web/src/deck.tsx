@@ -104,7 +104,7 @@ export function SeminarDeck({ id, data, reload }: { id: string; data: DeckData; 
   const root = useRef<HTMLDivElement>(null);
   const now = useNow();
 
-  // 议程：挂在本场的报告（0289），已接收的先口头报告再海报；同一期别的场次的不列
+  // 议程：挂在本场的报告（0291），已接收的先口头报告再海报；同一期别的场次的不列
   const here = new Set(data.mp.map((x) => x.pitch_id));
   const mine = data.pitches.filter((x) => here.has(x.id)) as P[];
   const rank = (x: P) => x.format === 'poster' ? 1 : 0;

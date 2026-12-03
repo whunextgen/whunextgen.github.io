@@ -3096,7 +3096,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await raises('不能请假', /中心不设请假/, `select ask_leave('lecture', $1::date, null, '出差')`, [D]);
   await as(U.dir, D);
   const L = await val(`select open_meeting('lecture', null, '如何开展卓越研究') v`);
-  ok(await val(`select open_meeting('lecture') v`) === L, '同类会已开着一场的，再点开会进入那一场（0289）');
+  ok(await val(`select open_meeting('lecture') v`) === L, '同类会已开着一场的，再点开会进入那一场（0291）');
   const code = (await one(`select code from api.meeting where id = $1`, [L])).code;
   ok(/^\d{4}$/.test(code), '开会给出四位签到码', code);
   await as(U.mem2, D);
