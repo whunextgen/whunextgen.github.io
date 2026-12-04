@@ -714,6 +714,17 @@ await raises('下达不能超过核定数', /超过该预算行核定数/, `sele
 await raises('下达不能超过这一格的可用额', /超出 50000/, `select allocate_line($1, $2)`, [L1, JSON.stringify([{ card_id: G, subject_id: SUB.S.equip, amount: 200000 }])]);
 await raises('有效期不在这一年的卡不能下达', /有效期不在 2027 年内/, `select allocate_line($1, $2)`, [L1, JSON.stringify([{ card_id: C.A, subject_id: SUB.S.equip, amount: 1 }])]);
 await raises('卡上没有的科目不能下达', /无此科目/, `select allocate_line($1, $2)`, [L1, JSON.stringify([{ card_id: G, subject_id: SUB.P.equip, amount: 1 }])]);
+// 推荐分配先看经费卡的下达优先级，没设的才按到期回收优先（#240）：想让各课题默认用海外人才项目的卡，给这张卡设优先级即可
+const sug = async (line) => (await one(`select suggest_allocation($1) v`, [line])).v.parts.map((x) => [(x.card_id === G ? '4131-G' : x.card_id === C.C ? '2121-C' : x.card_id), Number(x.amount)]);
+let sg7 = await sug(L1);
+ok(sg7[0]?.[0] === '4131-G' && sg7[0][1] === 150000, '没设优先级时推荐先用到期回收的卡', JSON.stringify(sg7));
+await q(`select set_card_info($1, 'vertical', 500000, 1)`, [C.C]);
+sg7 = await sug(L1);
+ok(sg7[0]?.[0] === '2121-C' && sg7[0][1] === Math.min(eqC, 200000) && (eqC >= 200000 || sg7[1]?.[0] === '4131-G'), '海外人才项目的卡设为优先级 1 后，推荐先用这张卡，不够的才去回收卡', JSON.stringify(sg7));
+sg7 = await sug(L0);
+ok(sg7[0]?.[0] === '2121-C', '优先级对每一行的推荐都起作用', JSON.stringify(sg7));
+await q(`select set_card_info($1, 'vertical', 500000, null)`, [C.C]);
+eq((await q(`select 1 from api.budget_alloc where line_id in ($1, $2)`, [L0, L1])).length, 0, '推荐只计算，不写入分配');
 eq(await val(`select auto_allocate(2027) v`), 3, '自动下达：三行都放下了');
 const alloc = async (line) => Object.fromEntries((await q(`select card_no, amount from api.budget_alloc where line_id = $1`, [line])).map(r => [r.card_no, Number(r.amount)]));
 let al7 = await alloc(L1);
