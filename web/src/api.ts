@@ -81,6 +81,14 @@ export const getResult = <T,>(path: string): Promise<T> => send(path, { cache: '
 export const uploadFile = (path: string, file: Blob): Promise<{ kind: string; convert_later: boolean }> =>
   (prefetched.clear(), send(path, { method: 'POST', headers: { 'content-type': file.type || 'application/octet-stream' }, body: file }).then((b) => b.result));
 
+// 阶段稿不是飞书文档的（例如 Overleaf），交阶段稿时先上传本期的 PDF（0293），拿到编号随阶段稿一起交。
+// 可导出的飞书文档：新版文档、旧版文档、知识库页面（与接口层 parseFeishuDoc、数据库 feishu_exportable 同一判断）
+export const UPLOAD_PDF_HINT = t('不是飞书文档，请上传 PDF（Overleaf 的稿件：在 Overleaf 项目页点 Download PDF，下载后上传）');
+export const feishuExportable =(link: string) => ['docx', 'docs', 'doc', 'wiki'].includes(String(link).match(/\/(docx|docs|doc|wiki|sheets|base|mindnotes|file|slides)\/[A-Za-z0-9]{8,}/)?.[1] ?? '');
+export const uploadSnapshotPdf = (project: string, title: string | null, file: File): Promise<string> =>
+  (prefetched.clear(), send(`/api/snapshot-upload?${new URLSearchParams({ project, name: file.name, ...(title ? { title } : {}) })}`, { method: 'POST', headers: { 'content-type': 'application/pdf' }, body: file })
+    .then((b) => (b.result as { id: string }).id));
+
 // 接口目录：全部视图和操作的名称、列和参数，只有结构，不含数据
 export interface ApiMeta { tools: { name: string; description: string }[]; views: { view: string; columns: string[] }[]; actions: { action: string; params: string[] }[] }
 export const apiMeta = (): Promise<ApiMeta> => send('/api/meta');

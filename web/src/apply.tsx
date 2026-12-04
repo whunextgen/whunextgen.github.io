@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { rpc } from './api';
+import { UPLOAD_PDF_HINT, feishuExportable, rpc, uploadSnapshotPdf } from './api';
 import { act as actName, explain, word, wordLower } from './terms-ui';
 import { t, tn } from './i18n';
 
@@ -18,6 +18,7 @@ export function ApplyDialog({ seminar, session, me, onClose }: { seminar: string
   const [err, setErr] = useState('');
   const [pick, setPick] = useState('');
   const [v, setV] = useState({ link: '', note: '', title: '', topic: '', shared: false, authors: [me] as string[] });
+  const [pdf, setPdf] = useState<File | undefined>();   // 稿件不是飞书文档的，本期的 PDF（0293）
   const [busy, setBusy] = useState(false);
   useEffect(() => { ref.current?.showModal(); }, []);
   useEffect(() => { rpc('apply_info', { seminar, session }).then((r: Info) => {
@@ -28,6 +29,7 @@ export function ApplyDialog({ seminar, session, me, onClose }: { seminar: string
   const title = info ? t('{0}：{name}主题研讨会{1}', { 0: word('pitchSubmit'), name: info.seminar.name, 1: info.session ? t('（{starts_at}，{0}截止 {cfp_until}）', { starts_at: info.session.starts_at, 0: word('pitch'), cfp_until: info.session.cfp_until }) : '' }) : word('pitchSubmit');
   const unit = pick.startsWith('unit:') ? info?.units.find((u) => u.id === pick.slice(5)) : undefined;
   const inline = !!unit || pick === 'person';
+  const needPdf = inline && !!v.link.trim() && !feishuExportable(v.link);
   const submit = async () => {
     if (!info?.session) return;
     setBusy(true); setErr('');
@@ -36,8 +38,10 @@ export function ApplyDialog({ seminar, session, me, onClose }: { seminar: string
       else {
         if (!v.link.trim()) throw new Error(t('请填写{0}的链接', { 0: word('draft') }));
         if (pick === 'person' && (!v.topic || !v.title.trim())) throw new Error(t('请选挂在哪个课题之下，并写明是哪一项成果'));
+        if (needPdf && !pdf) throw new Error(UPLOAD_PDF_HINT);
+        const up = needPdf && pdf ? await uploadSnapshotPdf(unit?.id ?? v.topic, unit ? null : v.title, pdf) : null;
         await rpc('apply_new', { session: info.session.id, unit: unit?.id ?? null, topic: unit ? null : v.topic, title: unit ? null : v.title, link: v.link, note: v.note || null,
-          authors: unit ? v.authors.filter((a) => unit.roster?.some((r) => r.id === a)) : null, shared: v.shared });
+          authors: unit ? v.authors.filter((a) => unit.roster?.some((r) => r.id === a)) : null, shared: v.shared, pdf: up });
       }
       onClose(true);
     } catch (e) { setErr((e as Error).message); setBusy(false); }
@@ -66,6 +70,8 @@ export function ApplyDialog({ seminar, session, me, onClose }: { seminar: string
                 <option value="">{t('请选择')}</option>{info.topics.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select></label>
               <label className="field"><span>{t('哪一项成果（如开题稿、综述、方案报告、立场论文）')}</span><input value={v.title} onChange={(e) => setV({ ...v, title: e.target.value })} required /></label></>}
             <label className="field"><span>{word('draft')}{t('的链接')}</span><input value={v.link} onChange={(e) => setV({ ...v, link: e.target.value })} required /></label>
+            {needPdf && <label className="field"><span>{t('本期的 PDF')}</span>
+              <input type="file" accept=".pdf,application/pdf" required onChange={(e) => setPdf(e.target.files?.[0])} /><small className="hint">{UPLOAD_PDF_HINT}</small></label>}
             <label className="field"><span>{t('本期改了什么（选填）')}</span><textarea rows={3} value={v.note} onChange={(e) => setV({ ...v, note: e.target.value })} /></label>
             {unit && <fieldset className="multi"><legend>{t('本期有改动的成员')}</legend>{(unit.roster ?? []).map((r) => <label key={r.id} className="field check">
               <input type="checkbox" checked={v.authors.includes(r.id)} onChange={(e) => setV({ ...v, authors: e.target.checked ? [...v.authors, r.id] : v.authors.filter((x) => x !== r.id) })} /><span>{r.name}</span></label>)}</fieldset>}

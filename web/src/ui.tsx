@@ -111,13 +111,16 @@ export function Loading({ error }: { error?: Error }) {
 }
 
 // 一个带若干输入项的确认框，用于批准以外需要补充信息的操作
-export interface Field { name: string; label: string; type?: 'text' | 'date' | 'time' | 'number' | 'month' | 'check' | 'multi' | 'area'; value?: string; required?: boolean; options?: [string, string][] }
+// 文件（type: 'file'）：选中的文件随 onSubmit 的第二个参数交出，值里只记文件名；when 按已填的内容决定显不显示，help 是下方的一行说明
+export interface Field { name: string; label: string; type?: 'text' | 'date' | 'time' | 'number' | 'month' | 'check' | 'multi' | 'area' | 'file'; value?: string; required?: boolean; options?: [string, string][];
+  accept?: string; when?: (values: Record<string, string>) => boolean; help?: string }
 export function ActionDialog({ title, hint, fields, submitLabel = t('确认'), danger, onSubmit, onClose }: {
   title: string; hint?: ReactNode; fields: Field[]; submitLabel?: string; danger?: boolean;
-  onSubmit: (values: Record<string, string>) => Promise<unknown>; onClose: () => void;
+  onSubmit: (values: Record<string, string>, files: Record<string, File | undefined>) => Promise<unknown>; onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(fields.map((f) => [f.name, f.value ?? ''])));
+  const [files, setFiles] = useState<Record<string, File | undefined>>({});
   const [filter,setFilter]=useState<Record<string,string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -129,11 +132,18 @@ export function ActionDialog({ title, hint, fields, submitLabel = t('确认'), d
     <dialog ref={ref} onClose={onClose} onCancel={(e) => { if (keep()) e.preventDefault(); }}>
       <form onSubmit={async (e) => {
         e.preventDefault(); setBusy(true); setError('');
-        try { await onSubmit(values); onClose(); } catch (err) { setError((err as Error).message); setBusy(false); }
+        try { await onSubmit(values, files); onClose(); } catch (err) { setError((err as Error).message); setBusy(false); }
       }}>
         <h3>{title}</h3>
         {hint && <div className="hint">{hint}</div>}
-        {fields.map((f) => f.type === 'check' ? (
+        {fields.filter((f) => !f.when || f.when(values)).map((f) => f.type === 'file' ? (
+          <label key={f.name} className="field">
+            <span>{f.label}</span>
+            <input type="file" accept={f.accept} required={f.required ?? true}
+              onChange={(e) => { const x = e.target.files?.[0]; setFiles({ ...files, [f.name]: x }); setValues({ ...values, [f.name]: x?.name ?? '' }); }} />
+            {f.help && <small className="hint">{f.help}</small>}
+          </label>
+        ) : f.type === 'check' ? (
           <label key={f.name} className="field check">
             <input type="checkbox" checked={values[f.name] === 'true'} onChange={(e) => setValues({ ...values, [f.name]: String(e.target.checked) })} /><span>{f.label}</span>
           </label>

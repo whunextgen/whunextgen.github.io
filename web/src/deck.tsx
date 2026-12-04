@@ -319,7 +319,7 @@ function MaterialBar({ p, mat, reload, small }: { p: P; mat?: Material; reload: 
 function NoPages({ p, pdf, why }: { p: P; pdf?: SnapPdf; why?: string }) {
   return <div className="dk-slide dk-none">
     <h2>{p.title ?? p.project_name} {tn('· 第 {seq} 次阶段稿', { seq: p.seq })}</h2>
-    <p>{why ? why : !pdf ? t('这份阶段稿还没有导出 PDF。') : pdf.perm_denied ? t('正则读不到这份文档，请把分享设为组织内获得链接的人可阅读。') : pdf.status === 'failed' ? t('阶段稿没能导出 PDF：{0}', { 0: pdf.error ?? '' }) : t('阶段稿正在导出 PDF，几分钟后刷新。')}</p>
+    <p>{why ? why : !pdf ? t('这份阶段稿还没有 PDF。稿件不是飞书文档的，请作者更新阶段稿时上传本期的 PDF。') : pdf.perm_denied ? t('正则读不到这份文档，请把分享设为组织内获得链接的人可阅读。') : pdf.status === 'failed' ? t('阶段稿没能导出 PDF：{0}', { 0: pdf.error ?? '' }) : t('阶段稿正在导出 PDF，几分钟后刷新。')}</p>
     <p><a className="btn" href={p.link} target="_blank" rel="noreferrer">{t('打开稿件')}</a></p>
   </div>;
 }

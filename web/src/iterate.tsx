@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { rpc, useViews, type Me, type PeoplePick, type Project, type ProjectMember, type ProjectTag } from './api';
+import { UPLOAD_PDF_HINT, feishuExportable, rpc, uploadSnapshotPdf, useViews, type Me, type PeoplePick, type Project, type ProjectMember, type ProjectTag } from './api';
 import { ActionDialog, Badge, Empty, Loading, can, day, num, scrollToAnchor, today, type Field } from './ui';
 import { OpenMeeting, type Meeting } from './live';
 import { DirectorGrant, LectureSeries, SessionList } from './schedule';
@@ -26,7 +26,8 @@ export interface Query { id: string; project_id: string; project_code: string; p
 export interface AttendEvent { id: string; kind: 'lecture' | 'seminar' | 'council'; seminar: string | null; seminar_name: string | null; held_on: string; title: string | null; recorded_by_name: string | null;
   present: number; leave: number; absent: number; my_status: string | null }
 type Axis = 'li' | 'ju' | 'ti' | 'yong';
-interface Act { title: string; hint?: string; label: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
+interface Act { title: string; hint?: string; label: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>, files?: Record<string, File | undefined>) => Promise<unknown> }
+export interface SnapPdf { snapshot_id: string; status: string; error: string | null; perm_denied: boolean; ready: boolean; source?: 'export' | 'upload' }
 
 export const AXES: [Axis, string, string][] = [['li', t('理'), t('为什么读者要关注这个问题')], ['ju', t('据'), t('为什么别人没有解决')], ['ti', t('体'), t('为什么你能解决')], ['yong', t('用'), t('为什么别人要关注你的解决和发现')]];
 const PITCH: Record<Pitch['status'], [string, string]> = { pending: ['warn', t('报告申请待定')], accepted: ['ok', t('已接收')], declined: ['', t('未接收')], closed: ['', t('讨论结束')] };
@@ -39,8 +40,8 @@ const ids = (v: string) => v.split(',').filter(Boolean);
 const axisOf = (a: Axis) => AXES.find(([k]) => k === a)!;
 
 export function IteratePage({ me }: { me: Me }) {
-  const { data, error, reload } = useViews<{ seminars: Seminar[]; snaps: Snapshot[]; pitches: Pitch[]; queries: Query[]; projects: Project[]; tags: ProjectTag[]; members: ProjectMember[]; people: PeoplePick[]; events: AttendEvent[]; meetings: Meeting[]; cal: { calendar_id: string | null; can_set: boolean; vc_owner_id?: string | null; vc_owner_name?: string | null }[]; applyOpen: ApplyOpen[] }>({
-    seminars: ['seminar'], snaps: ['snapshot'], pitches: ['snapshot_pitch'], queries: ['query'], projects: ['project'], tags: ['project_tag'], members: ['project_member'], people: ['people_pick'], events: ['attend_event'], meetings: ['meeting'], cal: ['center_calendar'], applyOpen: ['apply_open'] });
+  const { data, error, reload } = useViews<{ seminars: Seminar[]; snaps: Snapshot[]; pitches: Pitch[]; queries: Query[]; projects: Project[]; tags: ProjectTag[]; members: ProjectMember[]; people: PeoplePick[]; events: AttendEvent[]; meetings: Meeting[]; cal: { calendar_id: string | null; can_set: boolean; vc_owner_id?: string | null; vc_owner_name?: string | null }[]; applyOpen: ApplyOpen[]; spdf: SnapPdf[] }>({
+    seminars: ['seminar'], snaps: ['snapshot'], pitches: ['snapshot_pitch'], queries: ['query'], projects: ['project'], tags: ['project_tag'], members: ['project_member'], people: ['people_pick'], events: ['attend_event'], meetings: ['meeting'], cal: ['center_calendar'], applyOpen: ['apply_open'], spdf: ['snapshot_pdf'] });
   const [act, setAct] = useState<Act | null>(null);
   // 提交报告申请一步办（0275）：#/iterate/apply/<研讨会>/<场次>
   const [apply, setApply] = useState(() => applyRoute(location.hash));
@@ -68,11 +69,23 @@ export function IteratePage({ me }: { me: Me }) {
   const organizer = data.seminars.some((s) => s.mine);
   const open = data.queries.filter((x) => x.status === 'open');
 
+  // 稿件不是飞书文档的（例如 Overleaf）：上传本期的 PDF，正则存档、会上翻页用（0293）。本期已上传过的可以不再传，再传即替换
+  const hasUpload = (s?: Snapshot) => !!s && data.spdf.some((x) => x.snapshot_id === s.id && x.source === 'upload' && x.ready);
+  const pdfField = (s?: Snapshot): Field => ({ name: 'pdf', label: hasUpload(s) ? t('本期的 PDF（已上传过，可重新上传替换）') : t('本期的 PDF'), type: 'file', accept: '.pdf,application/pdf',
+    required: !hasUpload(s), when: (v) => !!v.link?.trim() && !feishuExportable(v.link), help: UPLOAD_PDF_HINT });
+  const pdfOf = async (project: string, title: string | null, v: Record<string, string>, files: Record<string, File | undefined> = {}, s?: Snapshot) => {
+    if (feishuExportable(v.link)) return null;
+    if (files.pdf) return uploadSnapshotPdf(project, title, files.pdf);
+    if (hasUpload(s)) return null;
+    throw new Error(UPLOAD_PDF_HINT);
+  };
   const snapAct = (u: Project, s?: Snapshot): Act => ({ title: t('{0}：{name}', { 0: actName(s ? 'edit' : 'submit', 'snapshot'), name: u.name }), label: s ? word('edit') : word('submit'),
-    hint: t('{0}。整篇都在，理、据、体、用四问都有回答。填写可以打开的链接，并勾选本期在稿件里有改动的成员（日常任务按此判定）。{1}不打分。', { 0: explain('snapshot'), 1: word('snapshot') }),
-    fields: [{ name: 'link', label: t('{0}的链接', { 0: word('draft') }), value: s?.link ?? '' }, { name: 'note', label: t('本期改了什么（选填）'), type: 'area', required: false, value: s?.note ?? '' },
+    hint: t('{0}。整篇都在，理、据、体、用四问都有回答。填写可以打开的链接，并勾选本期在稿件里有改动的成员（日常任务按此判定）。{1}不打分。', { 0: explain('snapshot'), 1: word('snapshot') }) + t('稿件不是飞书文档的（例如 Overleaf），另上传本期的 PDF。'),
+    fields: [{ name: 'link', label: t('{0}的链接', { 0: word('draft') }), value: s?.link ?? '' }, pdfField(s), { name: 'note', label: t('本期改了什么（选填）'), type: 'area', required: false, value: s?.note ?? '' },
       { name: 'authors', label: t('本期有改动的成员'), type: 'multi', options: roster(u), value: (s?.authors.map((a) => a.id) ?? [me.id]).join(',') }, { name: 'shared', label: t('已把这份文档的分享设为「组织内获得链接的人可阅读」（否则别人打不开，没法读稿提质疑）'), type: 'check', value: 'false' }],
-    run: async (v) => { if (v.shared !== 'true') throw new Error(t('请先在飞书里把稿件文档的分享设为「组织内获得链接的人可阅读」，再勾选确认')); return rpc('save_snapshot', { project: u.id, link: v.link, note: v.note || null, authors: ids(v.authors) }); } });
+    run: async (v, files) => { if (v.shared !== 'true') throw new Error(t('请先在飞书里把稿件文档的分享设为「组织内获得链接的人可阅读」，再勾选确认'));
+      const pdf = await pdfOf(u.id, null, v, files, s);
+      return rpc('save_snapshot', { project: u.id, link: v.link, note: v.note || null, authors: ids(v.authors), pdf }); } });
   const pitchAct = (s: Snapshot): Act => ({ title: t('{0}：第 {seq} 次{1}', { 0: word('pitch'), seq: s.seq, 1: word('snapshot') }), label: word('submit'),
     hint: t('四个研讨会都可以提交，同一期也可以交给不止一个，由所提交报告申请的组织者决定是否接收讨论。未接收的，可在下一期重新提交。'),
     fields: [{ name: 'seminars', label: t('研讨会'), type: 'multi', options: semOpts, value: '' }], run: (v) => rpc('pitch_snapshot', { snapshot: s.id, seminars: ids(v.seminars) }) });
@@ -86,8 +99,10 @@ export function IteratePage({ me }: { me: Me }) {
     return { title: x ? t('{0}：「{title}」', { 0: actName('edit', 'snapshot'), title: x.title }) : t('{0}（本人{1}）', { 0: actName('submit', 'snapshot'), 1: word('draft') }), label: x ? word('edit') : word('submit'),
       hint: t('本期每个课题之下一份，再交即{0}{1}。回应这份稿件上的{2}同样记{3}。', { 0: word('edit'), 1: curP.length ? t('；本期已交 {0}', { 0: curP.map((y) => t('「{title}」', { title: y.title })).join('') }) : '', 2: word('query'), 3: word('nominal') }),
       fields: [{ name: 'topic', label: t('挂在哪个课题之下'), options: topics.map((p): [string, string] => [p.id, `${p.code} ${p.name}`]), value: x?.project_id ?? '' }, { name: 'title', label: t('哪一项成果（如开题稿、综述、方案报告、立场论文）'), value: x?.title ?? '' },
-        { name: 'link', label: t('{0}的链接', { 0: word('draft') }), value: x?.link ?? '' }, { name: 'note', label: t('本期改了什么（选填）'), type: 'area', required: false, value: x?.note ?? '' }, { name: 'shared', label: t('已把这份文档的分享设为「组织内获得链接的人可阅读」（否则别人打不开，没法读稿提质疑）'), type: 'check', value: 'false' }],
-      run: async (v) => { if (v.shared !== 'true') throw new Error(t('请先在飞书里把稿件文档的分享设为「组织内获得链接的人可阅读」，再勾选确认')); return rpc('save_personal_snapshot', { topic: v.topic, title: v.title, link: v.link, note: v.note || null }); } }; };
+        { name: 'link', label: t('{0}的链接', { 0: word('draft') }), value: x?.link ?? '' }, pdfField(x), { name: 'note', label: t('本期改了什么（选填）'), type: 'area', required: false, value: x?.note ?? '' }, { name: 'shared', label: t('已把这份文档的分享设为「组织内获得链接的人可阅读」（否则别人打不开，没法读稿提质疑）'), type: 'check', value: 'false' }],
+      run: async (v, files) => { if (v.shared !== 'true') throw new Error(t('请先在飞书里把稿件文档的分享设为「组织内获得链接的人可阅读」，再勾选确认'));
+        const pdf = await pdfOf(v.topic, v.title, v, files, x && x.project_id === v.topic ? x : undefined);
+        return rpc('save_personal_snapshot', { topic: v.topic, title: v.title, link: v.link, note: v.note || null, pdf }); } }; };
   // 从「我的待办」点「提交阶段稿」进来（#/iterate/submit）：只有一个研究单元本期还没交的，直接打开它的对话框；没有研究单元的，打开本人稿件的；其余滚到本期阶段稿一节
   deepRun.current = () => {
     const todo = myUnits.filter((u) => !data.snaps.some((x) => x.project_id === u.id && x.period_start === per));
@@ -322,7 +337,7 @@ export function IteratePage({ me }: { me: Me }) {
           </table></div>}
         </section>)}
 
-      {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} danger={act.danger} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
+      {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} danger={act.danger} onSubmit={(v, files) => act.run(v, files).then(reload)} onClose={() => setAct(null)} />}
       {apply && <ApplyDialog seminar={apply.seminar} session={apply.session} me={me.id} onClose={(done) => { setApply(null); if (location.hash.startsWith('#/iterate/apply/')) history.replaceState(null, '', '#/iterate'); if (done) reload(); }} />}
     </div>
   );
