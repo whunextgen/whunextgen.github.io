@@ -215,13 +215,13 @@ export const RPC: Record<string, [string, string][]> = {
   confirm_path_task: [['person', 'uuid'], ['code', 'text'], ['done_on', 'date'], ['note', 'text']],
   undo_path_task: [['person', 'uuid'], ['code', 'text']],
   set_seminar_organizer: [['seminar', 'text'], ['user', 'uuid']],
-  save_snapshot: [['project', 'uuid'], ['link', 'text'], ['note', 'text'], ['authors', 'uuid[]']],
+  save_snapshot: [['project', 'uuid'], ['link', 'text'], ['note', 'text'], ['authors', 'uuid[]'], ['pdf', 'uuid']],
   pitch_snapshot: [['snapshot', 'uuid'], ['seminars', 'text[]']],
   withdraw_snapshot: [['snapshot', 'uuid']],
   // 提交报告申请一步办（0277）
   apply_info: [['seminar', 'text'], ['session', 'uuid']],
   apply_submit: [['session', 'uuid'], ['snapshot', 'uuid']],
-  apply_new: [['session', 'uuid'], ['unit', 'uuid'], ['topic', 'uuid'], ['title', 'text'], ['link', 'text'], ['note', 'text'], ['authors', 'uuid[]'], ['shared', 'boolean']],
+  apply_new: [['session', 'uuid'], ['unit', 'uuid'], ['topic', 'uuid'], ['title', 'text'], ['link', 'text'], ['note', 'text'], ['authors', 'uuid[]'], ['shared', 'boolean'], ['pdf', 'uuid']],
   set_auto_cancel_empty_seminar: [['on', 'boolean']],
   // 在会场自动签到（0271）
   live_heartbeat: [['event', 'uuid'], ['visible', 'boolean']],
@@ -340,7 +340,7 @@ export const RPC: Record<string, [string, string][]> = {
   preview_daily_card: [['user', 'uuid']],
   remove_calendar_title: [['pattern', 'text']],
   record_training: [['course', 'text'], ['on', 'date'], ['present', 'uuid[]'], ['leave', 'uuid[]']],
-  save_personal_snapshot: [['topic', 'uuid'], ['title', 'text'], ['link', 'text'], ['note', 'text']],
+  save_personal_snapshot: [['topic', 'uuid'], ['title', 'text'], ['link', 'text'], ['note', 'text'], ['pdf', 'uuid']],
   report_cluster_usage: [['project', 'uuid'], ['period', 'date'], ['hours', 'numeric']],
   ack_cluster_quota: [['project', 'uuid'], ['hours', 'numeric'], ['ok', 'boolean'], ['note', 'text']],
   report_cluster_nodes: [['nodes', 'jsonb']],
@@ -1309,14 +1309,60 @@ export async function uploadMaterial(env: Env, ctx: Ctx, uid: string, pitch: str
   return token;
 }
 
-// 快照链接 → 飞书文档：docx、旧版 doc、知识库页面（再查实际的文档）；表格等不导出 PDF
+// 阶段稿不是飞书文档的（例如 Overleaf），作者上传本期的 PDF（0293）：与导出的 PDF 放进同一期的文件夹、同样起名；
+// 记成一条待用的上传，交阶段稿时带上。大小上限与报告材料一致
+export const UPLOAD_PDF_HINT = '不是飞书文档，请上传 PDF（Overleaf 的稿件：在 Overleaf 项目页点 Download PDF，下载后上传）';
+export const isPdfBytes = (b: Uint8Array) => b.byteLength >= 5 && new TextDecoder().decode(b.subarray(0, 5)) === '%PDF-';
+export function snapshotPdfCheck(name: string, size: number): string | null {
+  if (materialKind(name) !== 'pdf') return '阶段稿只收 PDF';
+  if (!(size > 0) || size > MATERIAL_MAX) return 'PDF 不超过 50MB';
+  return null;
+}
+// 不收的（类型、大小、权限），原因直接给成员看
+export class UploadRefused extends Error { status = 400; }
+const refuse = (msg: string, status = 400) => Object.assign(new UploadRefused(msg), { status });
+type UploadMeta = { can_upload: boolean; label: string; title: string | null; seq: number; period_start: string };
+export type SnapshotUploadDeps = {
+  meta: () => Promise<UploadMeta | undefined>;
+  put: (key: string, folderName: string, fileName: string, bytes: Uint8Array) => Promise<string>;
+  save: (token: string) => Promise<string>;
+  drop: (token: string) => Promise<unknown>;      // 记不下来的，传上去的文件挪走
+  after?: (token: string) => Promise<unknown>;     // 设为组织内可阅读
+};
+export async function uploadSnapshotPdf(d: SnapshotUploadDeps, name: string, bytes: Uint8Array): Promise<string> {
+  const bad = snapshotPdfCheck(name, bytes.byteLength) ?? (isPdfBytes(bytes) ? null : '这不是 PDF 文件，请在 Overleaf 点 Download PDF 下载后上传');
+  if (bad) throw refuse(bad);
+  const m = await d.meta();
+  if (!m?.can_upload) throw refuse('研究单元的阶段稿由负责人和名单里的人上传，本人稿件挂在已立项的课题之下', 403);
+  const token = await d.put(periodKey(m.period_start), periodFolderName(m.period_start), driveFileName(m, '稿件', 'pdf'), bytes);
+  let id: string;
+  try { id = await d.save(token); } catch (e) { await d.drop(token).catch(() => null); throw e; }
+  if (d.after) await d.after(token).catch(() => null);
+  return id;
+}
+async function snapshotUpload(env: Env, ctx: Ctx, uid: string, project: string, title: string | null, name: string, bytes: Uint8Array): Promise<string> {
+  let auth: Auth | null = null;
+  const tail: Promise<unknown>[] = [];
+  const id = await uploadSnapshotPdf({
+    meta: async () => (await withUser(env, uid, (sql) => sql`select can_upload, label, title, seq, period_start::text as period_start from public.snapshot_upload_meta(${project}::uuid, ${title})`))[0] as UploadMeta | undefined,
+    put: async (key, folderName, fileName, b) => { auth = await driveAuth(env); return driveUploadTo(env, auth, key, folderName, fileName, b, 'application/pdf'); },
+    save: async (token) => String((await withUser(env, uid, (sql) => sql`select public.snapshot_upload_save(${project}::uuid, ${token}, ${name}, ${bytes.byteLength}::bigint) as id`))[0].id),
+    drop: async (token) => auth && driveRetire(env, auth, token),
+    after: async (token) => { if (auth) tail.push(shareTenantReadable(auth, token, 'file')); },
+  }, name, bytes);
+  const all = Promise.all(tail).catch(() => null);
+  if (ctx) ctx.waitUntil(all); else await all;
+  return id;
+}
+
+// 快照链接 → 飞书文档：docx、旧版 doc、知识库页面（再查实际的文档）；表格等不导出 PDF，与外部链接一样提示上传 PDF（0293）
 export function parseFeishuDoc(link: string): { type: 'docx' | 'doc' | 'wiki'; token: string } | { unsupported: string } {
   const m = String(link).match(/\/(docx|docs|doc|wiki|sheets|base|mindnotes|file|slides)\/([A-Za-z0-9]{8,})/);
-  if (!m) return { unsupported: '不是飞书文档的链接' };
+  if (!m) return { unsupported: UPLOAD_PDF_HINT };
   if (m[1] === 'docx') return { type: 'docx', token: m[2] };
   if (m[1] === 'docs' || m[1] === 'doc') return { type: 'doc', token: m[2] };
   if (m[1] === 'wiki') return { type: 'wiki', token: m[2] };
-  return { unsupported: `飞书${m[1]}不能导出 PDF` };
+  return { unsupported: UPLOAD_PDF_HINT };
 }
 // 读不到（没开放阅读、没有权限）的错误
 export const exportPermDenied = (r: any) => [1069902, 1061004, 1063002, 131006].includes(Number(r?.code)) || /permission|forbidden|no access|not have access|无权限/i.test(String(r?.msg ?? ''))
@@ -1375,6 +1421,14 @@ async function snapshotPdfSync(env: Env) {
       if (old) console.log('换下的快照 PDF', await driveRetire(env, auth, old));
     } catch (e) { await save(t.snapshot_id, 'retry', { error: driveSaveFail(e) }); }
   }
+}
+// 作者上传的 PDF 换下来的、上传了一天还没用上的（0293）：挪到「已替换」
+async function snapshotPdfRetire(env: Env) {
+  const rows = await withUser(env, null, (sql) => sql`select file_token from public.snapshot_pdf_retire_take()`).catch(() => []);
+  if (!rows.length) return;
+  const auth = await tenantAuth(env);
+  if (!auth) return;
+  for (const r of rows as { file_token: string }[]) console.log('换下的阶段稿 PDF', await driveRetire(env, auth, r.file_token));
 }
 
 // 自检（中心负责人）：不碰任何投稿。建根文件夹、在「正则自检」里传一份小 PDF（可选一份超过 20MB 的走分片）、经本站链接取回两次（看缓存）、
@@ -2782,6 +2836,23 @@ export default {
         const [row] = await withUser(env, uid, (sql) => sql`select file_token, name, kind from public.material_file(${mat!}::uuid)`);
         return json({ result: row ? { url: await link(String(row.file_token), String(row.kind)), name: row.name, kind: row.kind } : null }, 200, { ...cors, 'cache-control': 'no-store' });
       }
+      // 阶段稿上传 PDF（0293）：不是飞书文档的，交阶段稿前先传（原样传文件），返回编号，交阶段稿时带上
+      if (url.pathname === '/api/snapshot-upload' && req.method === 'POST') {
+        if (req.headers.get('origin') !== appOrigin) return json({ error: '来源不允许' }, 403, cors);
+        const project = String(url.searchParams.get('project') ?? '');
+        if (!/^[0-9a-f-]{36}$/.test(project)) return json({ error: '参数有误' }, 400, cors);
+        const name = String(url.searchParams.get('name') ?? '').slice(0, 200);
+        const title = url.searchParams.get('title')?.slice(0, 60) || null;
+        const pre = snapshotPdfCheck(name, Number(req.headers.get('content-length') ?? 1));
+        if (pre) return json({ error: pre }, 400, cors);
+        const bytes = new Uint8Array(await req.arrayBuffer());
+        try { return json({ result: { id: await snapshotUpload(env, ctx, uid, project, title, name, bytes) } }, 200, cors); }
+        catch (e) {
+          if (e instanceof UploadRefused) return json({ error: e.message }, e.status, cors);
+          if (e instanceof DriveError) return json({ error: driveSaveFail(e) }, 502, cors);
+          throw e;   // 数据库的报错交给下面统一处理
+        }
+      }
       // 云空间自检（0267）：中心负责人上线后跑一次，不碰任何投稿
       if (url.pathname === '/api/drive-check' && req.method === 'POST') {
         if (req.headers.get('origin') !== appOrigin) return json({ error: '来源不允许' }, 403, cors);
@@ -2849,6 +2920,9 @@ export default {
     await grantTestSync(env).catch((e) => console.error('测试会', e));
     // 会议幻灯（0266）：快照导出 PDF、质疑卡建议归类
     await snapshotPdfSync(env).catch((e) => console.error('快照导出 PDF', e));
+    // 阶段稿不是飞书文档的（0293）：换下的上传文件挪走；截止前提醒还没上传本期 PDF 的作者
+    await snapshotPdfRetire(env).catch((e) => console.error('挪走换下的阶段稿 PDF', e));
+    await withUser(env, null, (sql) => sql`select public.snapshot_pdf_remind_tick()`).catch((e) => console.error('阶段稿 PDF 提醒', e));
     await suggestAxes(env).catch((e) => console.error('质疑卡建议归类', e));
     // 新论文通知（0270）：新登记的查论文页、等论文页的每小时查一次、到截止时间就截止
     await paperPostSync(env).catch((e) => console.error('新论文通知', e));

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { rpc, useViews, type Me, type PeoplePick } from './api';
+import { getResult, rpc, useViews, type Me, type PeoplePick } from './api';
 import { ActionDialog, Badge, Empty, Loading, day, today, type Field } from './ui';
 import { AXES, type AttendEvent, type Pitch, type Query, type Seminar, type Snapshot } from './iterate';
 import type { Assessment } from './growth';
@@ -22,7 +22,8 @@ const Head = ({ crumb, title, eyebrow }: { crumb: React.ReactNode; title: string
 // ---------- 阶段稿 ----------
 export function SnapshotPage({ id }: { id: string }) {
   const [asked, setAsked] = useState<string | false>(false);
-  const { data, error } = useViews<{ s: SnapX[]; pitches: Pitch[]; queries: QueryX[]; reviews: ReviewNote[]; pdf: { status: string; error: string | null; perm_denied: boolean; ready: boolean }[] }>({ s: ['snapshot', { id }], pitches: ['snapshot_pitch', { snapshot_id: id }], queries: ['query'], reviews: ['review_note', { snapshot_id: id }], pdf: ['snapshot_pdf', { snapshot_id: id }] }, id);
+  const [pdfErr, setPdfErr] = useState('');
+  const { data, error } = useViews<{ s: SnapX[]; pitches: Pitch[]; queries: QueryX[]; reviews: ReviewNote[]; pdf: { status: string; error: string | null; perm_denied: boolean; ready: boolean; source?: 'export' | 'upload' }[] }>({ s: ['snapshot', { id }], pitches: ['snapshot_pitch', { snapshot_id: id }], queries: ['query'], reviews: ['review_note', { snapshot_id: id }], pdf: ['snapshot_pdf', { snapshot_id: id }] }, id);
   if (!data) return <Loading error={error} />;
   const s = data.s[0];
   if (!s) return <Empty>{t('阶段稿不存在。')}</Empty>;
@@ -36,12 +37,16 @@ export function SnapshotPage({ id }: { id: string }) {
       <section className="wb-sec">
         <h3>{t('稿件')}</h3>
         <p><a className="btn sm" href={s.link} target="_blank" rel="noreferrer">{t('打开稿件')}</a>{' '}
+          {/* 正则存档的 PDF（导出的或作者上传的，0293）：短时下载链接 */}
+          {data.pdf[0]?.ready && <><button className="sm ghost" onClick={() => { const w = window.open('', '_blank'); if (w) w.opener = null;   // 先开窗口，取到链接再跳，免得被当成弹窗拦掉
+            getResult<{ url: string } | null>(`/api/snapshot-pdf/${s.id}`).then((r) => { if (r && w) w.location.href = new URL(r.url, location.href).href; else w?.close(); }).catch((e) => { w?.close(); setPdfErr((e as Error).message); }); }}>{t('下载 PDF')}</button>{' '}</>}
           {/* 稿件是作者自己的飞书文档，打不开时一键提醒作者开放阅读（#167） */}
           <button className="sm ghost" disabled={!!asked} onClick={() => rpc('ask_snapshot_access', { snapshot: s.id }).then((n) => setAsked(t('已提醒 {n} 位作者开放阅读权限', { n }))).catch((e) => setAsked((e as Error).message))}>{asked ? t('已提醒作者') : t('打不开？提醒作者开放')}</button></p>
         {/* 交阶段稿时正则把稿件导出一份 PDF 留存，会上翻页用（0266）；读不到的说明没开放阅读 */}
         {data.pdf[0]?.perm_denied && <p className="hint" style={{ color: 'var(--bad)' }}>{t('正则读不到这份文档，请把分享设为组织内获得链接的人可阅读。开放以后，作者重新保存一次阶段稿即可。')}</p>}
         <p className="hint">{t('稿件是作者自己的飞书文档，打不开说明作者还没把分享设为「组织内获得链接的人可阅读」，点上面的按钮提醒作者。')}{asked && typeof asked === 'string' ? t('（{asked}）', { asked }) : ''}
-          {data.pdf[0] ? t(' 会上翻页用的 PDF：{0}。', { 0: data.pdf[0].ready ? t('已导出') : data.pdf[0].perm_denied ? t('读不到') : data.pdf[0].status === 'failed' ? t('没能导出（{0}）', { 0: data.pdf[0].error ?? '' }) : t('正在导出') }) : ''}</p>
+          {data.pdf[0] ? t(' 会上翻页用的 PDF：{0}。', { 0: data.pdf[0].ready ? (data.pdf[0].source === 'upload' ? t('作者上传') : t('已导出')) : data.pdf[0].perm_denied ? t('读不到') : data.pdf[0].status === 'failed' ? t('没能导出（{0}）', { 0: data.pdf[0].error ?? '' }) : t('正在导出') }) : ''}</p>
+        {pdfErr && <p className="hint" style={{ color: 'var(--bad)' }}>{pdfErr}</p>}
         {s.note && <p className="hint" style={{ whiteSpace: 'pre-wrap' }}>{t('本期改了什么：')}{s.note}</p>}
         <p className="hint">{t('本期有改动的成员：')}{s.authors.map((a) => a.name).join(t('、')) || '—'}</p>
       </section>
