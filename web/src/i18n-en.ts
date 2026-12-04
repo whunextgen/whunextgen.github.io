@@ -2968,7 +2968,7 @@ export const EN: Record<string, string> = {
   "核定数 {0}。由财务岗决定分配到哪些经费卡，合计不得超过核定数，不使用的经费卡留空。{1}{2}": "Approved amount {0}. The finance officer decides which fund accounts to allocate it to; the total must not exceed the approved amount, and unused fund accounts are left blank. {1}{2}",
   "已按系统推荐预填（标有【推荐】），": "Prefilled with the system recommendation (marked [Recommended]); ",
   "系统推荐见标有【推荐】的经费卡，": "The system recommendation is shown by the fund accounts marked [Recommended]; ",
-  "推荐只按到期回收优先和可用余额计算，不看能否列支，请对照每张卡的可报销答复核对后修改。": "The recommendation considers only recall at expiry first and available balance, not whether the expense is eligible. Check against each account's reimbursement answer before changing. ",
+  "推荐先用设了下达优先级的经费卡（在经费卡详情的「修改」中设置，数值小者优先），其余按到期回收优先和可用余额计算，不看能否列支，请对照每张卡的可报销答复核对后修改。": "The recommendation first uses accounts with an allocation priority (set under Edit on the account page; lower number first), then recall-at-expiry accounts and available balance. It does not check whether the expense is eligible. Check against each account's reimbursement answer before changing. ",
   "系统没有可推荐的经费卡。": "The system has no fund account to recommend. ",
   "可用余额不足，推荐后仍差 {0}。": "Available balance is insufficient; still short by {0} after the recommendation. ",
   "下达至经费卡": "Allocate to fund accounts",
