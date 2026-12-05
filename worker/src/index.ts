@@ -29,7 +29,8 @@ export interface Env {
   FEISHU_NOTIFY?: string;                     // 设为 on 才真正发飞书通知；不设时消息只在数据库里排队，过 24 小时作废
   ASSIST_CHAT_ID?: string;                    // 协助群。队列里对象为 assist 的通知（GitHub 事件）发到这个群
   GITHUB_WEBHOOK_SECRET?: string;             // GitHub webhook 的签名密钥；不设时不收 GitHub 事件
-  NAS?: { fetch(req: Request): Promise<Response> };   // 中心 NAS 上的服务：经 Cloudflare 隧道（Workers VPC）连过去，路由器不开端口
+  NAS?: { fetch(req: Request): Promise<Response> };
+  ALDINE?: { fetch(req: Request): Promise<Response> };   // NAS 上的 Aldine（同一条隧道，NAS 本机 8090 端口）   // 中心 NAS 上的服务：经 Cloudflare 隧道（Workers VPC）连过去，路由器不开端口
 }
 
 export const VIEWS = new Set(['hr_summary','hr_interview_opportunity','hr_replacement_option','hr_interview_refusal_balance','hr_interview_trial_stats','hr_invitation_default','hr_interview_calendar','hr_mail_runner_state','hr_mail_job','hr_pending_work','hr_talent','hr_mail_pending','hr_mail_attachment','hr_navigation','hr_pending_account','hr_interview_load','hr_onboarding','hr_personal_status','hr_recruit_settings','hr_interviewer_direction','hr_direction','hr_directory','hr_profile','hr_group','hr_group_choice','hr_person_unit','hr_timeline', 'hr_roster_source', 'hr_mail','hr_invitation','hr_application', 'hr_score', 'hr_approval', 'hr_people', 'hr_record', 'hr_exit', 'hr_handover', 'hr_inbox', 'hr_event', 'hr_reminder', 'hr_option', 'hr_template', 'name_option', 'name_poll', 'palette_option', 'me', 'users', 'card_pick', 'fund_project', 'card_school_subject', 'card_subject_map', 'card_income', 'subject', 'expense_type', 'card', 'cell', 'node', 'cap', 'rule', 'ruling',
@@ -2645,16 +2646,21 @@ export default {
       }
 
       // ---------- NAS：/nas/ 下的请求转给中心 NAS（经隧道），只有登录了正则的人能进 ----------
+      // /nas/aldine/… 是 Aldine（论文协作编辑），路径原样转过去（Aldine 设了 ALDINE_BASE_PATH=/nas/aldine）；其余 /nas/… 去掉前缀转给测试页
       if (url.pathname === '/nas' || url.pathname.startsWith('/nas/')) {
         if (!(await verify(env.SESSION_SECRET, 'uid', jar.fp_session))) return new Response(null, { status: 302, headers: { location: '/auth/feishu/login' } });
-        if (!env.NAS) return new Response('NAS 还没有接上', { status: 503, headers: { 'content-type': 'text/plain; charset=utf-8' } });
+        const aldine = url.pathname === '/nas/aldine' || url.pathname.startsWith('/nas/aldine/');
+        const svc = aldine ? env.ALDINE : env.NAS;
+        if (!svc) return new Response('NAS 还没有接上', { status: 503, headers: { 'content-type': 'text/plain; charset=utf-8' } });
         const to = new URL(req.url);
-        to.pathname = url.pathname.slice(4) || '/';
+        if (!aldine) to.pathname = url.pathname.slice(4) || '/';
         to.protocol = 'http:';   // 隧道到 NAS 本机这一段走 http（登记的是 http 端口）；成员到 Cloudflare 那段仍是 https
         const h = new Headers(req.headers);
-        h.delete('cookie');   // 正则的登录凭据不带到 NAS 上
+        // 正则自己的 Cookie（fp_ 开头，含登录凭据）不带到 NAS 上；NAS 上服务自己的 Cookie 照常
+        const rest = (req.headers.get('cookie') ?? '').split(';').map((c) => c.trim()).filter((c) => c && !c.startsWith('fp_'));
+        if (rest.length) h.set('cookie', rest.join('; ')); else h.delete('cookie');
         try {
-          return await env.NAS.fetch(new Request(to.toString(), { method: req.method, headers: h, body: req.body, redirect: 'manual' }));
+          return await svc.fetch(new Request(to.toString(), { method: req.method, headers: h, body: req.body, redirect: 'manual' }));
         } catch (e: any) {
           console.error('nas', e?.message);
           return new Response('连不上 NAS，可能隧道或服务没有在运行', { status: 502, headers: { 'content-type': 'text/plain; charset=utf-8' } });
