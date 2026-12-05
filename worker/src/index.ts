@@ -2650,6 +2650,7 @@ export default {
         if (!env.NAS) return new Response('NAS 还没有接上', { status: 503, headers: { 'content-type': 'text/plain; charset=utf-8' } });
         const to = new URL(req.url);
         to.pathname = url.pathname.slice(4) || '/';
+        to.protocol = 'http:';   // 隧道到 NAS 本机这一段走 http（登记的是 http 端口）；成员到 Cloudflare 那段仍是 https
         const h = new Headers(req.headers);
         h.delete('cookie');   // 正则的登录凭据不带到 NAS 上
         try {
