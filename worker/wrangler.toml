@@ -7,7 +7,7 @@ compatibility_flags = ["nodejs_compat"]
 [assets]
 directory = "../web/dist"
 not_found_handling = "single-page-application"
-run_worker_first = ["/api/*", "/auth/*", "/health", "/mcp", "/feishu/*", "/github/*"]
+run_worker_first = ["/api/*", "/auth/*", "/health", "/mcp", "/feishu/*", "/github/*", "/nas", "/nas/*"]
 
 # 密钥用 wrangler secret put 设置，不写在这里：FEISHU_APP_ID、FEISHU_APP_SECRET、SESSION_SECRET
 # Hyperdrive 指向 Supabase Postgres，以 app_api 角色连接
@@ -16,6 +16,11 @@ binding = "HYPERDRIVE"
 id = "74b386399f8e409c84b9b13ab2f9a5ca"
 
 # 每 5 分钟处理一次飞书通知队列。只有把 FEISHU_NOTIFY 设为 on（wrangler secret put 或在控制台加变量）才会真正发送
+# 中心 NAS 上的测试页（隧道 clain-nas，NAS 本机 8088 端口）
+[[vpc_services]]
+binding = "NAS"
+service_id = "01a247b0-4e0b-7c41-bccf-d897f50728d1"
+
 [triggers]
 crons = ["*/5 * * * *"]
 
