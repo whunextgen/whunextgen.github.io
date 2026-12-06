@@ -5,7 +5,7 @@ import { t, tn } from './i18n';
 
 // 使用指南：常用事项的简要步骤。带截图的完整手册在飞书 CLAIN 知识库「七、正则使用手册」，正文源文件在 docs/manual/。
 // 改动成员可见的流程时，同一个 PR 里更新这里的条目和 docs/manual 对应手册，见 docs/user-guide-maintenance.md。
-export const GUIDE_REVIEWED = '2026-12-03';
+export const GUIDE_REVIEWED = '2026-12-06';
 const WIKI = 'https://ucnbt9604qtb.feishu.cn/wiki/';
 export const MANUAL_HOME = `${WIKI}H1vgwKjqMixhUZkSSSAc0y8unEf`;
 // 按角色分册的完整手册：[书名, 适合谁、讲什么, 知识库节点]
