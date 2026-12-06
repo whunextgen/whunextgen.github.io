@@ -2487,6 +2487,22 @@ export async function mcp(req: Request, run: Run): Promise<Response> {
   return json(rpcErr(msg.id, -32601, '不支持的方法'));
 }
 
+// ---------- Aldine 的 MCP：哪些路径不要求正则登录 ----------
+// Claude 等 MCP 客户端不带正则的 Cookie，这些路径由 Aldine 自己验证（访问令牌、OAuth、PDF 链接签名）。
+// 授权页 /oauth/authorize 在成员自己的浏览器里打开，照旧先过正则登录。
+// MCP 客户端在站点根上找 OAuth 发现文档，前缀插在 .well-known 段之后
+export const ALDINE_WELL_KNOWN = ['/.well-known/oauth-authorization-server/nas/aldine', '/.well-known/oauth-protected-resource/nas/aldine/mcp'];
+export function aldineOpen(url: URL): boolean {
+  const p = url.pathname;
+  if (ALDINE_WELL_KNOWN.includes(p)) return true;
+  if (p === '/nas/aldine/mcp') return true;
+  if (p.startsWith('/nas/aldine/.well-known/')) return true;
+  if (p.startsWith('/nas/aldine/oauth/') && p !== '/nas/aldine/oauth/authorize') return true;
+  // 带签名的编译产物链接（15 分钟有效），签名由 Aldine 校验
+  if (/^\/nas\/aldine\/api\/projects\/[A-Za-z0-9_-]+\/output$/.test(p) && url.searchParams.has('exp') && url.searchParams.has('sig')) return true;
+  return false;
+}
+
 // ---------- OIDC：正则作为身份提供方，NAS 上的 Aldine 等凭正则单点登录 ----------
 // 授权码、访问令牌都用 sign() 签，不落库；身份令牌用 Ed25519 签名，私钥由 SESSION_SECRET 经 HKDF 派生，不另存密钥
 export const OIDC_ISSUER = `${SITE}/oidc`;
@@ -2770,9 +2786,11 @@ export default {
 
       // ---------- NAS：/nas/ 下的请求转给中心 NAS（经隧道），只有登录了正则的人能进 ----------
       // /nas/aldine/… 是 Aldine（论文协作编辑），路径原样转过去（Aldine 设了 ALDINE_BASE_PATH=/nas/aldine）；其余 /nas/… 去掉前缀转给测试页
-      if (url.pathname === '/nas' || url.pathname.startsWith('/nas/')) {
-        if (!(await verify(env.SESSION_SECRET, 'uid', jar.fp_session))) return new Response(null, { status: 302, headers: { location: '/auth/feishu/login' } });
-        const aldine = url.pathname === '/nas/aldine' || url.pathname.startsWith('/nas/aldine/');
+      // 例外：Aldine 的 MCP 接口、它的 OAuth 发现与换令牌、带签名的 PDF 链接，由 Aldine 自己验证，不要求正则登录（见 aldineOpen）
+      const aldineWellKnown = ALDINE_WELL_KNOWN.includes(url.pathname);
+      if (url.pathname === '/nas' || url.pathname.startsWith('/nas/') || aldineWellKnown) {
+        if (!aldineOpen(url) && !(await verify(env.SESSION_SECRET, 'uid', jar.fp_session))) return new Response(null, { status: 302, headers: { location: '/auth/feishu/login' } });
+        const aldine = aldineWellKnown || url.pathname === '/nas/aldine' || url.pathname.startsWith('/nas/aldine/');
         const svc = aldine ? env.ALDINE : env.NAS;
         if (!svc) return new Response('NAS 还没有接上', { status: 503, headers: { 'content-type': 'text/plain; charset=utf-8' } });
         const to = new URL(req.url);
