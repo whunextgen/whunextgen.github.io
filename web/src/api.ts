@@ -234,11 +234,16 @@ export interface SecretAccess { id: string; owner_kind: SecretKind; owner_id: st
 export interface ApiQuarter { q_start: string; total: string; api_rate: string; api_stock: string | null; bought: string; room: string;
   resource_id: string | null; resource_name: string | null; unit: string; fx_rate: string | null; total_fx: string; cap: string }
 export interface UnitApiKey { project_id: string; project_code: string; project_name: string; owner_name: string | null; api_quota: string; api_unit: string | null; last_bought_at: string | null;
-  has_key: boolean; key_hint: string | null; key_set_at: string | null; rotate_since: string | null; rotate_who: string | null; can_get: boolean }
+  has_key: boolean; key_hint: string | null; key_set_at: string | null; rotate_since: string | null; rotate_who: string | null; can_get: boolean; paused: boolean }
 export interface UnitKeyAccess { id: string; project_id: string; at: string; user_name: string | null }
-// 实际币换 API 额度（0171）：一笔兑换。quota 按资源的计价单位，coins 是扣的名义币
+// 资源岗直接操作（0293）：新建或删除研究单元 key 的请求，红皇后对账时执行
+export interface UnitKeyOp { id: string; project_id: string; project_code: string; project_name: string; op: 'create' | 'delete';
+  status: 'open' | 'done' | 'failed' | 'cancelled'; key_tail: string | null; note: string | null;
+  created_by_name: string | null; created_at: string; done_at: string | null; result: string | null; paused: boolean }
+// 实际币换 API 额度（0171）：一笔兑换。quota 按资源的计价单位，coins 是扣的名义币；kind = 'grant' 是直接加的
 export interface ApiGrant { id: string; project_id: string; project_code: string; project_name: string; quota: string; coins: string; rate: string; q_start: string;
-  bought_by_name: string | null; bought_at: string; resource_id: string; resource_name: string; unit: string | null; fx_rate: string | null }
+  bought_by_name: string | null; bought_at: string; resource_id: string; resource_name: string; unit: string | null; fx_rate: string | null;
+  kind: 'buy' | 'grant'; note: string | null }
 // 集群（0190、0250）：节点盘点、研究单元的 QOS 与卡时、集群用户名和开户申请
 export interface ClusterNode { name: string; partitions: string[] | string; gpu_model: string | null; gpus: number; state: string; usable: boolean; reported_at: string }
 export interface ClusterQuota { project_id: string; project_code: string; project_name: string; granted_hours: string; used_hours: string; left_hours: string; expired_hours: string; next_expiry: string | null;
