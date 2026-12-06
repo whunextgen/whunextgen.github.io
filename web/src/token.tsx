@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { list, rpc, useViews, type ApiQuarter, type BudgetCoinExchange, type CoinFlow, type CoinNow, type CoinQuarter, type Me, type Project, type UnitApiKey, type UnitKeyAccess } from './api';
+import { list, rpc, useViews, type ApiQuarter, type BudgetCoinExchange, type ClusterAccount, type ClusterNode, type ClusterQuota, type ClusterRequest, type CoinFlow, type CoinNow, type CoinQuarter, type Me, type Project, type UnitApiKey, type UnitKeyAccess } from './api';
 import { ActionDialog, Badge, Empty, Loading, Tile, can, day, money, num, type Field } from './ui';
 import { SecretDialog } from './pages/Resource';
 import { t, tn, LOCALE } from './i18n';
@@ -300,12 +300,6 @@ export function TokenParams({ me }: { me: Me }) {
 }
 
 // ---------- 算力进中台（0190）：集群节点盘点、研究单元的 GPU 卡时与集群用户名、课题汇总 ----------
-export interface ClusterNode { name: string; partitions: string[] | string; gpu_model: string | null; gpus: number; state: string; usable: boolean; reported_at: string }
-export interface ClusterQuota { project_id: string; project_code: string; project_name: string; granted_hours: string; used_hours: string; left_hours: string; expired_hours: string; next_expiry: string | null;
-  members: { user_id: string; name: string; owner: boolean; cluster_user: string | null }[]; last_ack: { hours: string; ok: boolean; note: string | null; at: string } | null;
-  qos: string; gpu_cap: number; cluster_users: string[] | string; topic_id: string | null }
-export interface ClusterAccount { user_id: string; user_name: string; username: string; status: 'pending' | 'ok' | 'bad'; note: string | null; set_at: string; checked_at: string | null; source: 'self' | 'auto' | 'request' | 'admin' }
-export interface ClusterRequest { id: string; user_id: string; username: string; status: 'open' | 'done' | 'failed' | 'cancelled'; note: string | null; created_at: string; done_at: string | null }
 const SRC: Record<ClusterAccount['source'], string> = { self: t('本人登记'), auto: t('按集群登记的邮箱自动对应'), request: t('申请开通'), admin: t('管理员批量绑定') };
 // 北京时间，到分钟
 const at = (v: string | null | undefined) => (v ? new Date(v).toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai', hour12: false }).slice(0, 16) : '—');
