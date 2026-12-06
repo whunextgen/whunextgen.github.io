@@ -2499,6 +2499,9 @@ export function isAldineAsMeta(p: string): boolean {
 export function aldineAsMeta(meta: Record<string, unknown>): Record<string, unknown> {
   return { ...meta, client_id_metadata_document_supported: false };
 }
+// Aldine 授权同意页取客户端信息、提交同意时漏了 ALDINE_BASE_PATH，直接请求根上的 /api/oauth/…，落到正则这里成了 404。
+// 用 307 送回 /nas/aldine/ 下（方法和请求体不变，浏览器在那条路径上才会带 Aldine 的登录 Cookie）。正则自己没有 /api/oauth/
+export const ALDINE_OAUTH_API = ['/api/oauth/client', '/api/oauth/consent'];
 export const ALDINE_WELL_KNOWN = ['/.well-known/oauth-authorization-server/nas/aldine', '/.well-known/oauth-protected-resource/nas/aldine/mcp'];
 export function aldineOpen(url: URL): boolean {
   const p = url.pathname;
@@ -2824,6 +2827,9 @@ export default {
           return new Response('连不上 NAS，可能隧道或服务没有在运行', { status: 502, headers: { 'content-type': 'text/plain; charset=utf-8' } });
         }
       }
+
+      if (ALDINE_OAUTH_API.includes(url.pathname))
+        return new Response(null, { status: 307, headers: { location: `/nas/aldine${url.pathname}${url.search}`, 'cache-control': 'no-store' } });
 
       // ---------- API ----------
       if (!url.pathname.startsWith('/api/')) return json({ error: 'not found' }, 404);

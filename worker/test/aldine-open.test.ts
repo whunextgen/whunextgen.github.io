@@ -1,5 +1,5 @@
 // Aldine 的 MCP：哪些路径不要求正则登录，其余 /nas/ 下照旧要登录
-import { aldineOpen, isAldineAsMeta, aldineAsMeta } from '../src/index.ts';
+import { aldineOpen, isAldineAsMeta, aldineAsMeta, ALDINE_OAUTH_API } from '../src/index.ts';
 let bad = 0, n = 0; const ok = (c: unknown, name: string) => { n++; if (!c) { bad++; console.log('FAIL', name); } };
 const B = 'https://clain-finance.pages.dev';
 const open = (p: string) => aldineOpen(new URL(B + p));
@@ -21,5 +21,6 @@ ok(isAldineAsMeta('/.well-known/oauth-authorization-server/nas/aldine') && isAld
 ok(!isAldineAsMeta('/.well-known/oauth-protected-resource/nas/aldine/mcp'), '资源元数据不改写');
 { const m = aldineAsMeta({ issuer: 'x', registration_endpoint: 'r', client_id_metadata_document_supported: true });
   ok(m.client_id_metadata_document_supported === false && m.registration_endpoint === 'r' && m.issuer === 'x', '关掉 CIMD，自注册和其余字段保留'); }
+ok(ALDINE_OAUTH_API.length === 2 && ALDINE_OAUTH_API.every((p) => p.startsWith('/api/oauth/')), '同意页的两个接口送回 Aldine');
 console.log(bad ? `aldine-open: ${bad}/${n} failed` : `aldine-open: ${n} ok`);
 if (bad) process.exit(1);
