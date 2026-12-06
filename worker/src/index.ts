@@ -2535,12 +2535,17 @@ export const MCP_TOOLS = [
     inputSchema: { type: 'object', properties: { keyword: { ...str, description: '操作名里包含的字样，可省略' } } } },
   { name: 'call_action', description: '调用一个操作，会改动生产数据，以令牌持有人的身份执行，各项权限和业务检查照常生效。需要可写的令牌。调用前先向使用者确认。',
     inputSchema: { type: 'object', required: ['action', 'args'], properties: { action: { ...str, description: '操作名，见 list_actions' }, args: { type: 'object', description: '参数名 → 值' } } } },
+  // 密钥的保存有意不经 call_action 开放：这里只开一件窄事——研究单元的 API key，且只能写 unit 这一种。
+  // 密文和掩码都由 worker 生成，调用方拿到的是「已保存」，完整的 key 由调用方自己保管、发给负责人。
+  { name: 'set_unit_key', description: '登记研究单元的 API key：加密保存到中台（等同「资产盘点 › 研究单元 API key」里的保存），并返回负责人的飞书编号，便于把新 key 发给负责人。需要可写令牌和 secret.manage 权限。保存后中台会通知负责人和名单内成员。',
+    inputSchema: { type: 'object', required: ['project', 'key'], properties: { project: { ...str, description: '研究单元（project）的编号' },
+      key: { ...str, description: '完整的 key，不要带空格' }, hint: { ...str, description: '掩码，省略则取 key 的前三位和后四位' } } } },
 ];
-const MCP_HINT = 'CLAIN 中台的后台接口。先用 whoami 确认身份；list_views / read_view 查数据；list_actions / call_action 办理业务。四个基本对象：项目（学校一侧的经费）、经费卡、课题、研究单元。支出一律先申请。call_action 会改动生产数据，调用前先向使用者确认。';
+const MCP_HINT = 'CLAIN 中台的后台接口。先用 whoami 确认身份；list_views / read_view 查数据；list_actions / call_action 办理业务。四个基本对象：项目（学校一侧的经费）、经费卡、课题、研究单元。支出一律先申请。call_action 会改动生产数据，调用前先向使用者确认。set_unit_key 只用来登记研究单元的 API key。';
 const rpcErr = (id: unknown, code: number, message: string) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
 const bizError = (e: any) => (e?.code === '42501' || e?.code === 'P0001' ? String(e.message) : typeof e?.code === 'string' && /^(22|23)/.test(e.code) ? '数据不合法' : null);
 
-async function mcpTool(run: Run, who: { token_id: string; user_id: string; can_write: boolean; scope?: string }, name: string, a: Record<string, any>) {
+async function mcpTool(run: Run, who: { token_id: string; user_id: string; can_write: boolean; scope?: string }, name: string, a: Record<string, any>, vault?: string) {
   if(who.scope==='talent_ingest')throw new Error('人才抽取已改为后台TokRouter API，请停用旧令牌');
   if(name==='call_action'&&a.action==='hr_talent_action'&&['extract','ignore_mail'].includes(a.args?.action))throw new Error('人才抽取由后台API任务执行');
   const uid = who.user_id, kw = typeof a.keyword === 'string' ? a.keyword.toLowerCase() : '';
@@ -2577,10 +2582,28 @@ async function mcpTool(run: Run, who: { token_id: string; user_id: string; can_w
     try { const result = await callRpc(run, uid, a.action, (a.args ?? {}) as Record<string, unknown>); await log(true, null); return { result }; }
     catch (e: any) { await log(false, bizError(e) ?? '服务器错误'); throw e; }
   }
+  if (name === 'set_unit_key') {
+    // 专用令牌（邮件同步、人才抽取）一律不碰密钥；只读令牌也不行
+    if (who.scope !== 'full') throw new Error('这个令牌不能保存密钥');
+    if (!who.can_write) throw new Error('这个令牌是只读的，不能保存密钥');
+    if (!vault) throw new Error('中台尚未配置加密口令，暂不可保存密钥');
+    const project = String(a.project ?? ''), key = String(a.key ?? '').trim();
+    if (!/^[0-9a-f-]{36}$/.test(project)) throw new Error('研究单元的编号有误');
+    if (!key || key.length > 2000) throw new Error('key 有误');
+    const hint = typeof a.hint === 'string' && a.hint.trim() ? a.hint.trim().slice(0, 40) : mask(key);
+    const log = (ok: boolean, error: string | null) => run(uid, `select public.log_api_call($1::text::uuid, $2::text, $3::text::boolean, $4::text)`, [who.token_id, 'set_unit_key', String(ok), error]).catch(() => null);
+    try {
+      // 与浏览器里的保存走同一个函数：加密、掩码、研究单元的校验、给负责人和成员的提醒都由它负责
+      await run(uid, `select public.set_secret($1::text, $2::text::uuid, $3::text, $4::text)`, ['unit', project, await seal(vault, `unit:${project}`, key), hint]);
+      await log(true, null);
+    } catch (e: any) { await log(false, bizError(e) ?? '服务器错误'); throw e; }
+    const [owner] = await run(uid, `select * from public.unit_key_owner($1::text::uuid)`, [project]);
+    return { ok: true, hint, owner: owner ? { name: owner.owner_name, union_id: owner.union_id, open_id: owner.open_id } : null };
+  }
   throw new Error('没有这个工具');
 }
 
-export async function mcp(req: Request, run: Run): Promise<Response> {
+export async function mcp(req: Request, run: Run, vault?: string): Promise<Response> {
   if (req.method !== 'POST') return json({ error: '只接受 POST' }, 405, { allow: 'POST' });
   const bearer = (req.headers.get('authorization') ?? '').match(/^Bearer\s+(\S+)$/i)?.[1] ?? '';
   const deny = () => json(rpcErr(null, -32001, '令牌无效、已停用或已过期'), 401, { 'www-authenticate': 'Bearer' });
@@ -2598,7 +2621,7 @@ export async function mcp(req: Request, run: Run): Promise<Response> {
   if (msg.method === 'tools/list') return done({ tools: MCP_TOOLS });
   if (msg.method === 'tools/call') {
     const text = (v: unknown, isError = false) => done({ content: [{ type: 'text', text: typeof v === 'string' ? v : JSON.stringify(v) }], isError });
-    try { return text(await mcpTool(run, who, String(msg.params?.name ?? ''), (msg.params?.arguments ?? {}) as Record<string, any>)); }
+    try { return text(await mcpTool(run, who, String(msg.params?.name ?? ''), (msg.params?.arguments ?? {}) as Record<string, any>, vault)); }
     catch (e: any) { const b = bizError(e); if (!b && e?.code) console.error(e); return text(b ?? (e?.code ? '服务器错误' : String(e?.message ?? e)), true); }
   }
   return json(rpcErr(msg.id, -32601, '不支持的方法'));
@@ -2774,7 +2797,7 @@ export default {
       if (req.method==='POST' && req.headers.get('origin')!==(env.APP_ORIGIN||url.origin)) return json({error:'来源不允许'},403);
       return hrPrivate(req,null,pgRun(env),env.HR_PRIVATE_KEY);
     }
-    if (url.pathname === '/mcp') return mcp(req, pgRun(env)).catch((e) => { console.error(e); return json(rpcErr(null, -32603, '服务器错误'), 500); });
+    if (url.pathname === '/mcp') return mcp(req, pgRun(env), env.VAULT_KEY).catch((e) => { console.error(e); return json(rpcErr(null, -32603, '服务器错误'), 500); });
     const appOrigin = env.APP_ORIGIN || url.origin;
     const cors = {
       'access-control-allow-origin': appOrigin,

@@ -47,7 +47,7 @@ export function Agent({ me }: { me: Me }) {
         <p className="hint">{tn('接口地址：{0}。协议为 MCP（Streamable HTTP），请求头带 {1}。', { 0: <code>{url}</code>, 1: <code>{t('Authorization: Bearer 令牌')}</code> })}</p>
         <p className="hint">{t('在 Claude Code 中接入：')}</p>
         <pre style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>{t('claude mcp add --transport http clain {url} --header "Authorization: Bearer 令牌"', { url })}</pre>
-        <p className="hint">{t('接口提供五个工具：whoami（确认身份）、list_views 和 read_view（查数据）、list_actions 和 call_action（办理业务）。密钥的保存和取用不经此接口开放。')}</p>
+        <p className="hint">{t('接口提供六个工具：whoami（确认身份）、list_views 和 read_view（查数据）、list_actions 和 call_action（办理业务）、set_unit_key（登记研究单元的 API key）。其它密钥的保存和所有密钥的取用不经此接口开放。')}</p>
       </section>
 
       <section className="card">
@@ -77,7 +77,7 @@ export function Agent({ me }: { me: Me }) {
       </section>
 
       <section className="card" id="api-doc">
-        <h3>{t('接口文档')} <span className="h3sub">{t('五个工具 ·')} {meta ? t('{length} 个视图 · {0} 个操作', { length: meta.views.length, 0: meta.actions.length }) : t('读取中')}</span></h3>
+        <h3>{t('接口文档')} <span className="h3sub">{t('六个工具 ·')} {meta ? t('{length} 个视图 · {0} 个操作', { length: meta.views.length, 0: meta.actions.length }) : t('读取中')}</span></h3>
         <p className="hint">{t('智能体接入后先调 whoami 确认身份；查数据用 list_views 找到视图，再用 read_view 读；办业务用 list_actions 找到操作和参数，再用 call_action 调。视图只能读到本人有权看到的行；操作以本人的身份执行，办不成时返回原因。同一份说明也放在飞书知识库「CLAIN 知识库 › 首页 › 中台 MCP 接口说明」。')}</p>
         <div className="scroll"><table>
           <thead><tr><th style={{ width: '16%' }}>{t('工具')}</th><th>{t('用途')}</th><th style={{ width: '34%' }}>{t('参数')}</th></tr></thead>

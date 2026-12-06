@@ -12,12 +12,19 @@ ok((await sha256hex('abc')) === 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9
 await db.query(`select set_config('app.uid', $1, false)`, [uid]);
 await db.query(`select create_api_token('只读', $1, $2, false, 30)`, [await sha256hex(ro), ro.slice(-4)]);
 await db.query(`select create_api_token('可写', $1, $2, true, 30)`, [await sha256hex(rw), rw.slice(-4)]);
+// 登记研究单元 key 用的：有 secret.manage 的中心负责人，和一个研究单元
+const dirId = ((await db.query(`insert into app_user (name, role, feishu_open_id, feishu_union_id) values ('测试负责人', 'director', 'ou_mcp_dir', 'on_mcp_dir') returning id`)).rows[0] as any).id as string;
+const bigId = ((await db.query(`insert into project (code, name, kind, owner_id) values ('X-00', '测试项目', 'project', $1) returning id`, [dirId])).rows[0] as any).id as string;
+const unitId = ((await db.query(`insert into project (code, name, kind, owner_id, layer, parent_id) values ('X-00-01', '测试单元', 'project', $1, 'paper', $2) returning id`, [dirId, bigId])).rows[0] as any).id as string;
+const dw = newToken();
+await db.query(`select set_config('app.uid', $1, false)`, [dirId]);
+await db.query(`select create_api_token('可写', $1, $2, true, 30)`, [await sha256hex(dw), dw.slice(-4)]);
 await db.exec(`set role app_api`);
 const run: Run = async (u, text, params) => { await db.query(`select set_config('app.uid', $1, false)`, [u ?? '']); return (await db.query(text, params as any[])).rows as any[]; };
 let id = 0;
 const call = async (token: string | null, method: string, params?: unknown, note = false) => {
   const r = await mcp(new Request('https://x/mcp', { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
-    body: JSON.stringify({ jsonrpc: '2.0', ...(note ? {} : { id: ++id }), method, params }) }), run);
+    body: JSON.stringify({ jsonrpc: '2.0', ...(note ? {} : { id: ++id }), method, params }) }), run, '测试用的加密口令');
   return { status: r.status, body: r.status === 202 ? null : (await r.json()) as any };
 };
 const tool = async (token: string, name: string, args: unknown = {}) => {
@@ -61,6 +68,17 @@ const okCall = await tool(rw, 'call_action', { action: 'revoke_api_token', args:
 ok(okCall.isError && /令牌不存在/.test(okCall.text), '参数按类型传到函数', okCall.text);
 const logs = await tool(rw, 'read_view', { view: 'api_call' });
 ok(logs.data.rows.length === 2 && logs.data.rows.every((r: any) => r.ok === false && r.token_name === '可写'), '写操作留了记录', logs.text?.slice(0, 300));
+// 登记研究单元的 API key：只有可写、有 secret.manage 的令牌能办
+const sua = await tool(ro, 'set_unit_key', { project: unitId, key: 'sk-gr-abc123456789' });
+ok(sua.isError && /只读/.test(sua.text), '只读令牌不能登记 key', sua.text);
+const sub = await tool(rw, 'set_unit_key', { project: unitId, key: 'sk-gr-abc123456789' });
+ok(sub.isError && /无权执行此操作/.test(sub.text), '没有 secret.manage 的成员不能登记 key', sub.text);
+const badp = await tool(rw, 'set_unit_key', { project: 'x', key: 'sk-gr-abc123456789' });
+ok(badp.isError && /编号有误/.test(badp.text), '研究单元编号要校验', badp.text);
+const made = await tool(dw, 'set_unit_key', { project: unitId, key: 'sk-gr-abc123456789' });
+ok(!made.isError && made.data?.ok === true && made.data.owner?.union_id === 'on_mcp_dir', '登记成功并返回负责人的飞书编号', made.text);
+const dv = await tool(dw, 'read_view', { view: 'unit_api_key', filters: { project_code: 'X-00-01' } });
+ok(dv.data.rows[0]?.has_key === true && /…6789$/.test(dv.data.rows[0]?.key_hint ?? ''), '掩码存进了中台', dv.text);
 const toks = await tool(rw, 'read_view', { view: 'api_token' });
 const mine = toks.data.rows.find((r: any) => r.name === '可写');
 const rev = await tool(rw, 'call_action', { action: 'revoke_api_token', args: { id: mine.id } });
