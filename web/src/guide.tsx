@@ -5,7 +5,7 @@ import { t, tn } from './i18n';
 
 // 使用指南：常用事项的简要步骤。带截图的完整手册在飞书 CLAIN 知识库「七、正则使用手册」，正文源文件在 docs/manual/。
 // 改动成员可见的流程时，同一个 PR 里更新这里的条目和 docs/manual 对应手册，见 docs/user-guide-maintenance.md。
-export const GUIDE_REVIEWED = '2026-12-03';
+export const GUIDE_REVIEWED = '2026-12-06';
 const WIKI = 'https://ucnbt9604qtb.feishu.cn/wiki/';
 export const MANUAL_HOME = `${WIKI}H1vgwKjqMixhUZkSSSAc0y8unEf`;
 // 按角色分册的完整手册：[书名, 适合谁、讲什么, 知识库节点]
@@ -55,6 +55,14 @@ export const GUIDE_TOPICS: Topic[] = [
       t('个人首页可登记当日修订，并查看被分配的推进、审阅事项。'),
       t('研究单元按现有登记日规则填写双周表；请先看页面显示的开放日期和当前期次。')],
     note: t('个人试做的两周阶段检查，不等同于研究单元双周表，不会开放额外的双周表补登日期。清单只作提示，不改变原有提交时限和办结规则。') },
+  { id: 'aldine', more: ['member', 'unit'], title: t('Aldine 写稿与交阶段稿：登录、新建、分享、接 Claude、提交、放映'), who: t('研究单元名单内成员和研究单元负责人'), entry: ['/iterate', t('阶段稿与质疑')],
+    steps: [t('登录：打开 https://clain-finance.pages.dev/nas/aldine/ ，选用正则登录，一键登录，不另设密码。Aldine 里的名字取自正则，提交阶段稿时按这个名字对应研究单元名单，请不要改成别的。'),
+      t('新建项目：在 Aldine 新建项目，模板选「CLAIN arXiv preprint」，起好名字。一个研究单元的稿件放在一个项目里，主稿在 main 分支。'),
+      t('分享给研究单元成员：在项目的分享设置里邀请研究单元名单里的成员；对方在正则里没有登记邮箱的，发共享链接给他打开一次。分享后大家在 Aldine 里一起改，提交阶段稿时也都能选到这个项目。'),
+      t('接 Claude：在终端运行 claude mcp add --transport http aldine https://clain-finance.pages.dev/nas/aldine/mcp ，再在 Claude Code 里输入 /mcp，选 aldine 授权（用正则登录）。之后 Claude 以「Assistant」身份提交，记在发起的人名下。'),
+      t('从 Aldine 交阶段稿：在「阶段稿与质疑」本研究单元那一行点「提交阶段稿」，选「从 Aldine 选项目」，选项目，点「编译并提交」。正则编译 main 分支，把编出的 PDF 存进正则，记下 main 当前的版本号；自上一份阶段稿（本期第一份则自本期开始）以来在 main 上有提交的成员预先勾上，Claude 的提交算在发起的人名下，对不上名单的提交人会列出来。编译出错的，对话框里列出报错的文件和行号，改好再交。'),
+      t('看稿与全屏放映：从 Aldine 交的阶段稿在正则里直接看（会议现场议程、审阅卡片、双选、阶段稿与质疑页和阶段稿页），可放大缩小、适应宽度或整页、跳页、看缩略图、搜文字，手机上双指缩放。点「全屏放映」后用方向键、PageUp/PageDown 或空格翻页，翻页笔可用，Esc 退出。有项目权限的人另有「在 Aldine 中打开」。')],
+    note: t('贴稿件链接的办法照旧可用，以前贴链接交的阶段稿仍打开原来的链接。从 Aldine 交的这一份是交的那一刻编出的 PDF，之后在 Aldine 里接着改不影响它；要换成新的，点「修改阶段稿」重新提交。阶段稿全中心可见。') },
   { id: 'reviews', more: ['unit', 'member'], title: t('登记投稿与评审'), who: t('研究单元名单内成员、负责人和中心负责人'), entries: [['/s-topic', t('课题汇总')], ['/projects', t('课题管理')]],
     steps: [t('在「课题汇总」页的「投稿与评审」一节点「登记投稿」，选研究单元，填会议、轮次所在的年月、标题、状态、分制和审稿人沿用还是更换；重投或改投别的会议另登一轮。也可以在研究单元页的「投稿与评审」登记。'),
       t('已登记的，在课题汇总页点本人能填报那一行末尾的「修改」，进入研究单元页的「投稿与评审」：每一轮有「登记评审」「修改这一轮」「删除这一轮」，每份评审旁有「修改」「删除」。')],
