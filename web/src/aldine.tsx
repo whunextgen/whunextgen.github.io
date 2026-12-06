@@ -383,7 +383,6 @@ export function AldineChanges({ project, from, to, roster, me, max, onDraft }: {
             <tbody>{st.people.map((p) => <tr key={p.id}><td>{p.name}</td><td className="r">{p.commits}</td>
               <td className="wrap">{p.files.length ? filesText(p.files) : '—'}</td><td className="r">{linesText(p) || '—'}</td></tr>)}</tbody>
           </table></div>}
-          {!st.lines && st.people.length > 0 && <p className="sub2">{t('Aldine 没有给出增删行数，只列提交次数和文件。')}</p>}
           {st.unmatched.length > 0 && <p className="aldine-warn">{t('这些提交人对不上研究单元名单：{0}。', { 0: st.unmatched.map((x) => t('{name}（{n} 次）', { name: x.name, n: x.commits })).join(t('、')) })}</p>}
           {st.ambiguous.length > 0 && <p className="aldine-warn">{t('名单里有同名的，没有算到人：{0}。', { 0: st.ambiguous.map((x) => t('{name}（{n} 次）', { name: x.name, n: x.commits })).join(t('、')) })}</p>}
         </>}

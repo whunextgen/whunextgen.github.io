@@ -6516,7 +6516,6 @@ export const EN: Record<string, string> = {
   "提交次数": "Commits",
   "改动的文件": "Files changed",
   "增删行": "Lines +/−",
-  "Aldine 没有给出增删行数，只列提交次数和文件。": "Aldine did not report line counts; only commits and files are listed.",
   "这些提交人对不上研究单元名单：{0}。": "These committers do not match the research unit roster: {0}.",
   "{name}（{n} 次）": "{name} ({n})",
   "名单里有同名的，没有算到人：{0}。": "Not attributed because the roster has people with the same name: {0}.",
