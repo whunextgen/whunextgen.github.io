@@ -31,6 +31,8 @@ import { Settle } from './pages/Settle';
 import { Admin } from './pages/Admin';
 import { Procure } from './pages/Procure';
 import { PoolPage, ResourcePage, StockPage } from './pages/Resource';
+import { ClusterPage } from './pages/Cluster';
+import { ApiPage } from './pages/Api';
 import { PettyPage, TrackPage } from './pages/Petty';
 import { BudgetPage } from './pages/Budget';
 import { Projects } from './pages/Projects';
@@ -212,7 +214,7 @@ function PortalApp() {
     // 财务：并列三组。年度预算是每年申报、核定、下达、决算这一轮；项目是学校这一侧的经费；资源是中心的接口额度和资产
     { top: t('财务'), label: t('年度预算'), home: '', note: t('总预算、档次、下达、决算'), pages: keep(seesStaff && ['/plan', t('总预算与档次')], seesStaff && ['/budget', t('预算编制')], seesCaps && ['/caps', t('预算控制')], seesReview && ['/review', t('年度决算')], seesDesk && ['/desk', t('预算参数')]) },
     { top: t('财务'), label: t('项目'), home: seesCards ? '/s-fund' : '', note: t('经费卡、采购、报销入账、结清'), pages: keep(seesCards && ['/funds', t('项目管理')], seesCards && ['/cards', t('经费卡管理')], seesCards && ['/procure', t('采购')], seesCards && ['/school', t('报销与入账')], seesPeople && ['/staff', t('人员经费')], can(me, 'salary.read') && ['/salary', t('工资')], seesCards && ['/ledger', t('明细账校准')], seesCards && ['/settle', t('经费结清')]) },
-    { top: t('财务'), label: t('资源'), home: '/s-res', note: t('调配、盘点'), pages: keep(seesRes && ['/pool', t('资源调配')], seesRes && ['/stock', t('资产盘点')]) },
+    { top: t('财务'), label: t('资源'), home: '/s-res', note: t('集群、API、调配、盘点'), pages: keep(seesRes && ['/cluster', t('集群管理')], seesRes && ['/api', t('API 管理')], seesRes && ['/pool', t('资源调配')], seesRes && ['/stock', t('资产盘点')]) },
     { top: t('人事'), label: hrNav.manage?t('人员管理'):t('我的人事事项'), home: '/hr/summary', note: hrNav.manage?t('招录、入职、人员记录、离职交接'):t('查看本人人事汇总及个人在办事项'), pages: keep(['/hr/summary',t('人事汇总')], hrNav.manage&&['/hr/talent',t('人才库与邮件库')], hrNav.recruit&&['/hr/recruit',hrNav.manage?t('招录管理'):t('我的面试与审批')], hrNav.calendar&&['/hr/calendar',t('面试日历')], hrNav.onboarding&&['/hr/onboarding',hrNav.manage?t('入职办理'):t('我的入职事项')], hrNav.personnel&&['/hr/people',hrNav.manage?t('人员考核'):t('我的人员事项')], hrNav.exits&&['/hr/exit',hrNav.manage?t('离职登记'):t('我的离职事项')]) },
     { top: '', label: t('代币'), home: '', note: t('名义币与实际币的发行、兑换和通胀监控'), pages: keep(seesToken && ['/token', t('代币系统')]) },
     { top: '', label: t('系统'), home: '', note: '', pages: keep(seesPeople && ['/people', t('人员档案')], can(me, 'recruit.manage') && ['/recruit', t('招聘')], seesAdmin && ['/admin', t('权限管理')], seesCards && ['/rules', t('采购与报销要求')], seesLegacy && ['/history', t('历史数据')], ['/agent', t('智能体接入')], ['/feedback', t('反馈')], ['/routes', t('反馈分工')], ['/palette', t('配色投票')], ['/naming', t('中台征名')]) },
@@ -310,6 +312,8 @@ function PortalApp() {
     : current === '/resource' ? <ResourcePage me={me} />
     : current === '/pool' ? <PoolPage me={me} />
     : current === '/stock' ? <StockPage me={me} />
+    : current === '/cluster' ? <ClusterPage me={me} />
+    : current === '/api' ? <ApiPage me={me} />
     : current === '/petty' ? <PettyPage me={me} only={arg || undefined} />
     : current === '/track' ? <TrackPage me={me} />
     : current === '/history' ? <History staff={can(me, 'read.legacy')} />

@@ -246,6 +246,18 @@ export interface ApiQuarter { q_start: string; total: string; api_rate: string; 
 export interface UnitApiKey { project_id: string; project_code: string; project_name: string; owner_name: string | null; api_quota: string; api_unit: string | null; last_bought_at: string | null;
   has_key: boolean; key_hint: string | null; key_set_at: string | null; rotate_since: string | null; rotate_who: string | null; can_get: boolean }
 export interface UnitKeyAccess { id: string; project_id: string; at: string; user_name: string | null }
+// 实际币换 API 额度（0171）：一笔兑换。quota 按资源的计价单位，coins 是扣的名义币
+export interface ApiGrant { id: string; project_id: string; project_code: string; project_name: string; quota: string; coins: string; rate: string; q_start: string;
+  bought_by_name: string | null; bought_at: string; resource_id: string; resource_name: string; unit: string | null; fx_rate: string | null }
+// 集群（0190、0250）：节点盘点、研究单元的 QOS 与卡时、集群用户名和开户申请
+export interface ClusterNode { name: string; partitions: string[] | string; gpu_model: string | null; gpus: number; state: string; usable: boolean; reported_at: string }
+export interface ClusterQuota { project_id: string; project_code: string; project_name: string; granted_hours: string; used_hours: string; left_hours: string; expired_hours: string; next_expiry: string | null;
+  members: { user_id: string; name: string; owner: boolean; cluster_user: string | null }[]; last_ack: { hours: string; ok: boolean; note: string | null; at: string } | null;
+  qos: string; gpu_cap: number; cluster_users: string[] | string; topic_id: string | null }
+export interface ClusterUsage { project_id: string; project_code: string; project_name: string; period_start: string; hours: string; reported_at: string }
+export interface ClusterTopic { topic_id: string; topic_code: string; topic_name: string; units: number; granted_hours: string; used_hours: string; left_hours: string; expired_hours: string }
+export interface ClusterAccount { user_id: string; user_name: string; username: string; status: 'pending' | 'ok' | 'bad'; note: string | null; set_at: string; checked_at: string | null; source: 'self' | 'auto' | 'request' | 'admin' }
+export interface ClusterRequest { id: string; user_id: string; user_name: string | null; username: string; status: 'open' | 'done' | 'failed' | 'cancelled'; note: string | null; created_at: string; done_at: string | null }
 export interface PettyCash { id: string; requested_by: string; requester_name: string; amount: string; purpose: string; status: 'pending' | 'approved' | 'rejected' | 'withdrawn' | 'settled';
   decided_at: string | null; decided_by_name: string | null; decide_note: string | null; spent: string | null; settled_on: string | null; settle_note: string | null; expense_request_id: string | null; created_at: string;
   project_id: string; project_code: string | null; project_name: string | null; budget_line_id: string; line_purpose: string | null }
