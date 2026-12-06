@@ -2491,6 +2491,14 @@ export async function mcp(req: Request, run: Run): Promise<Response> {
 // Claude 等 MCP 客户端不带正则的 Cookie，这些路径由 Aldine 自己验证（访问令牌、OAuth、PDF 链接签名）。
 // 授权页 /oauth/authorize 在成员自己的浏览器里打开，照旧先过正则登录。
 // MCP 客户端在站点根上找 OAuth 发现文档，前缀插在 .well-known 段之后
+// Aldine 的授权服务器元数据经正则转发时去掉「客户端元数据文档」（CIMD）：那条路要 NAS 去取客户端给的网址（如 claude.ai），
+// 国内 NAS 取不到，授权页就报「核验不了应用」；关掉后客户端改走 /oauth/register 自注册，NAS 不必往外访问
+export function isAldineAsMeta(p: string): boolean {
+  return p === '/.well-known/oauth-authorization-server/nas/aldine' || p === '/nas/aldine/.well-known/oauth-authorization-server';
+}
+export function aldineAsMeta(meta: Record<string, unknown>): Record<string, unknown> {
+  return { ...meta, client_id_metadata_document_supported: false };
+}
 export const ALDINE_WELL_KNOWN = ['/.well-known/oauth-authorization-server/nas/aldine', '/.well-known/oauth-protected-resource/nas/aldine/mcp'];
 export function aldineOpen(url: URL): boolean {
   const p = url.pathname;
@@ -2801,7 +2809,16 @@ export default {
         const rest = (req.headers.get('cookie') ?? '').split(';').map((c) => c.trim()).filter((c) => c && !c.startsWith('fp_'));
         if (rest.length) h.set('cookie', rest.join('; ')); else h.delete('cookie');
         try {
-          return await svc.fetch(new Request(to.toString(), { method: req.method, headers: h, body: req.body, redirect: 'manual' }));
+          const res = await svc.fetch(new Request(to.toString(), { method: req.method, headers: h, body: req.body, redirect: 'manual' }));
+          if (aldine && req.method === 'GET' && res.ok && isAldineAsMeta(url.pathname)) {
+            const meta = await res.json().catch(() => null) as Record<string, unknown> | null;
+            if (meta && typeof meta === 'object') {
+              const rh = new Headers(res.headers); rh.delete('content-length'); rh.delete('content-encoding'); rh.delete('etag');
+              rh.set('content-type', 'application/json; charset=utf-8');
+              return new Response(JSON.stringify(aldineAsMeta(meta)), { status: res.status, headers: rh });
+            }
+          }
+          return res;
         } catch (e: any) {
           console.error('nas', e?.message);
           return new Response('连不上 NAS，可能隧道或服务没有在运行', { status: 502, headers: { 'content-type': 'text/plain; charset=utf-8' } });
