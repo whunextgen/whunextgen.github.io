@@ -23,6 +23,16 @@ ok('error' in parseAldineSnapshotForm(form({ note: '字'.repeat(501) })), '说�
 ok('error' in parseAldineSnapshotForm(form({ file: null })), '没有 PDF');
 ok('error' in parseAldineSnapshotForm(form({ file: 'not a file' })), 'PDF 是文字');
 { const r = parseAldineSnapshotForm(form({ authors: '', note: '' })); ok(!('error' in r) && r.authors.length === 0 && r.note === null, '可以不勾成员、不写说明'); }
+// 本人稿件、当场提交（0294）
+{ const r = parseAldineSnapshotForm(form({ kind: 'person', title: ' 综述 ', authors: '' }));
+  ok(!('error' in r) && r.kind === 'person' && r.title === '综述' && r.session === null, '本人稿件：写明哪一项成果'); }
+{ const r = parseAldineSnapshotForm(form()); ok(!('error' in r) && r.kind === 'unit' && r.title === null, '不写 kind 的按研究单元'); }
+ok('error' in parseAldineSnapshotForm(form({ kind: 'person', authors: '' })), '本人稿件没写哪一项成果');
+ok('error' in parseAldineSnapshotForm(form({ kind: 'person', title: '字'.repeat(61), authors: '' })), '哪一项成果太长');
+ok('error' in parseAldineSnapshotForm(form({ kind: 'person', title: '综述' })), '本人稿件不带有改动的成员');
+ok('error' in parseAldineSnapshotForm(form({ kind: 'team' })), 'kind 不对');
+{ const r = parseAldineSnapshotForm(form({ session: V })); ok(!('error' in r) && r.session === V, '当场提交带上场次'); }
+ok('error' in parseAldineSnapshotForm(form({ session: 'x' })), '场次不是编号');
 ok(isPdfBytes(tinyPdf('x')), 'PDF 文件头');
 ok(!isPdfBytes(new TextEncoder().encode('<html>login</html>')), '登录页不是 PDF');
 

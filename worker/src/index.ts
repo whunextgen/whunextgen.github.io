@@ -1325,31 +1325,47 @@ export function isPdfBytes(b: Uint8Array): boolean {
   const head = new TextDecoder('latin1').decode(b.subarray(0, 1024));
   return head.includes('%PDF-');
 }
-export type AldineSnapshotForm = { project: string; aldine: string; commit: string; note: string | null; authors: string[]; file: Blob };
+// kind：unit 研究单元（project 是研究单元，authors 是有改动的成员）；person 本人稿件（project 是挂的课题，title 是哪一项成果，作者只有本人，0294）。
+// session：报告申请对话框里当场提交的，阶段稿和这一场的报告申请一起办（0294）
+export type AldineSnapshotForm = { kind: 'unit' | 'person'; project: string; title: string | null; session: string | null; aldine: string; commit: string; note: string | null; authors: string[]; file: Blob };
 export function parseAldineSnapshotForm(f: FormData | null): AldineSnapshotForm | { error: string } {
   if (!f) return { error: '提交的内容不完整' };
   const s = (k: string) => { const v = f.get(k); return typeof v === 'string' ? v.trim() : ''; };
-  const project = s('project'), aldine = s('aldine'), commit = s('commit').toLowerCase(), note = s('note');
+  const kind = s('kind') || 'unit', project = s('project'), title = s('title'), session = s('session'), aldine = s('aldine'), commit = s('commit').toLowerCase(), note = s('note');
   const authors = s('authors').split(',').map((x) => x.trim()).filter(Boolean);
   const file = f.get('file');
-  if (!UUID_RE.test(project)) return { error: '研究单元不对' };
+  if (kind !== 'unit' && kind !== 'person') return { error: '提交的内容不对' };
+  if (!UUID_RE.test(project)) return { error: kind === 'unit' ? '研究单元不对' : '课题不对' };
+  if (kind === 'person' && (!title || title.length > 60)) return { error: '请写明是哪一项成果，如开题稿、综述、方案报告、立场论文，不超过 60 个字' };
+  if (session && !UUID_RE.test(session)) return { error: '研讨会场次不对' };
   if (!ALDINE_PROJECT_RE.test(aldine)) return { error: 'Aldine 项目编号不对' };
   if (!COMMIT_RE.test(commit)) return { error: 'Aldine 版本号不对' };
   if (note.length > 500) return { error: '说明不得超过 500 个字' };
+  if (kind === 'person' && authors.length) return { error: '本人稿件的作者只有本人' };
   if (authors.length > 200 || !authors.every((a) => UUID_RE.test(a))) return { error: '有改动的成员不对' };
   if (!file || typeof file === 'string') return { error: '没有收到 PDF' };
-  return { project, aldine, commit, note: note || null, authors, file };
+  return { kind, project, title: kind === 'person' ? title : null, session: session || null, aldine, commit, note: note || null, authors, file };
 }
 export async function saveAldineSnapshot(env: Env, ctx: Ctx, uid: string, form: AldineSnapshotForm, bytes: Uint8Array): Promise<string> {
-  // 先问能不能交（不能交的不白传），顺带取起名用的研究单元名、第几次、哪一期
-  const [m] = await withUser(env, uid, (sql) => sql`select label, seq, period_start::text as period_start from public.aldine_snapshot_meta(${form.project}::uuid)`);
-  if (!m) throw new DriveError('研究单元不存在');
+  // 先问能不能交（不能交的不白传），顺带取起名用的研究单元名或本人姓名、哪一项成果、第几次、哪一期
+  const unit = form.kind === 'unit';
+  const [m] = await withUser(env, uid, async (sql) => {
+    if (form.session) await sql`select public.aldine_apply_check(${form.session}::text::uuid, ${unit ? form.project : null}::text::uuid)`;
+    return unit ? sql`select label, seq, period_start::text as period_start from public.aldine_snapshot_meta(${form.project}::text::uuid)`
+      : sql`select label, title, seq, period_start::text as period_start from public.aldine_personal_meta(${form.project}::text::uuid, ${form.title}::text)`;
+  });
+  if (!m) throw new DriveError(unit ? '研究单元不存在' : '课题不存在');
   let auth: Auth, token: string;
   try { auth = await driveAuth(env); token = await driveUploadTo(env, auth, periodKey(m.period_start), periodFolderName(m.period_start), driveFileName(m, '稿件', 'pdf'), bytes, 'application/pdf'); }
   catch (e) { throw new DriveError(driveSaveFail(e)); }
   let row: { id: string; old: string | null };
   try {
-    const [r] = await withUser(env, uid, (sql) => sql`select public.save_aldine_snapshot(${form.project}::text::uuid, ${form.aldine}::text, ${form.commit}::text, ${token}::text, ${String(bytes.byteLength)}::text::bigint, ${form.note}::text, ${`{${form.authors.join(',')}}`}::text::uuid[]) as r`);
+    const size = String(bytes.byteLength), authors = `{${form.authors.join(',')}}`;
+    const [r] = await withUser(env, uid, (sql) => form.session
+      ? sql`select public.apply_new_aldine(${form.session}::text::uuid, ${unit ? form.project : null}::text::uuid, ${unit ? null : form.project}::text::uuid, ${form.title}::text, ${form.aldine}::text, ${form.commit}::text, ${token}::text, ${size}::text::bigint, ${form.note}::text, ${unit ? authors : null}::text::uuid[]) as r`
+      : unit
+        ? sql`select public.save_aldine_snapshot(${form.project}::text::uuid, ${form.aldine}::text, ${form.commit}::text, ${token}::text, ${size}::text::bigint, ${form.note}::text, ${authors}::text::uuid[]) as r`
+        : sql`select public.save_aldine_personal_snapshot(${form.project}::text::uuid, ${form.title}::text, ${form.aldine}::text, ${form.commit}::text, ${token}::text, ${size}::text::bigint, ${form.note}::text) as r`);
     row = (typeof r?.r === 'string' ? JSON.parse(r.r) : r?.r) as { id: string; old: string | null };
   } catch (e) {
     // 没记下的：刚传上去的那份挪到「已替换」
