@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { postForm, rpc, type Me } from './api';
-import { ALDINE_BASE, aldineProjectPath, authorsSince, compileOutcome, COMMIT_RE, periodStartAt, previousVersion, safeOutputUrl, type AldineCommit, type AldineCompile } from './aldine-core';
+import { UPLOAD_PDF_HINT, feishuExportable, postForm, rpc, uploadSnapshotPdf, type Me } from './api';
+import { ALDINE_BASE, aldineProjectOfLink, aldineProjectPath, authorsSince, compileOutcome, COMMIT_RE, periodStartAt, previousVersion, safeOutputUrl, type AldineCommit, type AldineCompile } from './aldine-core';
 import type { Snapshot } from './iterate';
 import { act as actName, explain, word } from './terms-ui';
 import { day } from './ui';
@@ -167,12 +167,25 @@ export function SourceTabs({ mode, setMode }: { mode: 'aldine' | 'link'; setMode
 export const AldineNote = () => <p className="hint">{t('提交时正则用你的 Aldine 登录编译 main 分支，把编出的 PDF 存进正则，并记下 main 当前的版本号。之后在 Aldine 里接着改，不影响已提交的这一份；要换成新的，点「修改阶段稿」重新提交。')}</p>;
 export const SharedCheck = ({ shared, setShared }: { shared: boolean; setShared: (b: boolean) => void }) =>
   <label className="field check"><input type="checkbox" checked={shared} onChange={(e) => setShared(e.target.checked)} /><span>{t('已把这份文档的分享设为「组织内获得链接的人可阅读」（否则别人打不开，没法读稿提质疑）')}</span></label>;
+// 贴的链接不是飞书文档（也不是 Aldine 项目）的，须上传本期的 PDF（0296）
+export const needsPdf = (link: string) => /^https?:\/\//.test(link.trim()) && !feishuExportable(link) && !aldineProjectOfLink(link.trim());
+export const PdfUpload = ({ uploaded, setPdf }: { uploaded: boolean; setPdf: (f: File | undefined) => void }) =>
+  <label className="field"><span>{uploaded ? t('本期的 PDF（已上传过，可重新上传替换）') : t('本期的 PDF')}</span>
+    <input type="file" accept=".pdf,application/pdf" required={!uploaded} onChange={(e) => setPdf(e.target.files?.[0])} /><small className="hint">{UPLOAD_PDF_HINT}</small></label>;
+// 交贴链接的阶段稿前：要上传的先传，返回上传的编号；本期已上传过、又没选新文件的不再传
+export async function pdfFor(link: string, pdf: File | undefined, uploaded: boolean, project: string, title: string | null): Promise<string | null> {
+  if (!needsPdf(link)) return null;
+  if (pdf) return uploadSnapshotPdf(project, title, pdf);
+  if (uploaded) return null;
+  throw new Error(UPLOAD_PDF_HINT);
+}
+
 // 上一次怎么交的就默认怎么交：上一份是贴链接的默认贴链接，其余默认从 Aldine
 export const defaultMode = (s?: { aldine_project?: string | null } | null): 'aldine' | 'link' => s && !s.aldine_project ? 'link' : 'aldine';
 
 // ---------- 研究单元 ----------
-export function SnapshotDialog({ unit, cur, history, roster, me, period, onClose, onDone }: {
-  unit: { id: string; name: string }; cur?: Snapshot; history: Snapshot[]; roster: [string, string][]; me: Me; period: string; onClose: () => void; onDone: () => void;
+export function SnapshotDialog({ unit, cur, uploaded = false, history, roster, me, period, onClose, onDone }: {
+  unit: { id: string; name: string }; cur?: Snapshot; uploaded?: boolean; history: Snapshot[]; roster: [string, string][]; me: Me; period: string; onClose: () => void; onDone: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { ref.current?.showModal(); }, []);
@@ -182,6 +195,7 @@ export function SnapshotDialog({ unit, cur, history, roster, me, period, onClose
   const [authors, setAuthors] = useState<string[]>(() => cur?.authors.map((a) => a.id) ?? [me.id]);
   const [link, setLink] = useState(cur && !cur.aldine_project ? cur.link : '');
   const [shared, setShared] = useState(false);
+  const [pdf, setPdf] = useState<File | undefined>();   // 贴的链接不是飞书文档的，本期的 PDF（0296）
   const [pick, setPick] = useState(cur?.aldine_project ?? latest?.aldine_project ?? '');
   const [fromAldine, setFromAldine] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<string | null>(null);
@@ -199,7 +213,10 @@ export function SnapshotDialog({ unit, cur, history, roster, me, period, onClose
       if (!/^https?:\/\//.test(link.trim())) { setErr(t('请填写稿件的链接')); return; }
       if (!shared) { setErr(t('请先在飞书里把稿件文档的分享设为「组织内获得链接的人可阅读」，再勾选确认')); return; }
       setBusy(t('处理中…'));
-      try { await rpc('save_snapshot', { project: unit.id, link: link.trim(), note: note.trim() || null, authors }); onDone(); ref.current?.close(); }
+      try {
+        const up = await pdfFor(link, pdf, uploaded, unit.id, null);
+        await rpc('save_snapshot', { project: unit.id, link: link.trim(), note: note.trim() || null, authors, pdf: up }); onDone(); ref.current?.close();
+      }
       catch (e) { setErr((e as Error).message); setBusy(null); }
       return;
     }
@@ -219,7 +236,8 @@ export function SnapshotDialog({ unit, cur, history, roster, me, period, onClose
         <div className="hint">{t('{0}。整篇都在，理、据、体、用四问都有回答。勾选本期在稿件里有改动的成员（日常任务按此判定）。{1}不打分。', { 0: explain('snapshot'), 1: word('snapshot') })}</div>
         <SourceTabs mode={mode} setMode={(m) => { setMode(m); setErr(null); }} />
         {mode === 'aldine' ? <AldinePicker pick={pick} setPick={setPick} history={history} period={period} roster={roster} me={me.id} onAuthors={onAuthors} />
-          : <label className="field"><span>{t('{0}的链接', { 0: word('draft') })}</span><input value={link} onChange={(e) => setLink(e.target.value)} required /></label>}
+          : <><label className="field"><span>{t('{0}的链接', { 0: word('draft') })}</span><input value={link} onChange={(e) => setLink(e.target.value)} required /></label>
+            {needsPdf(link) && <PdfUpload uploaded={uploaded} setPdf={setPdf} />}</>}
         <label className="field"><span>{t('本期改了什么（选填）')}</span><textarea rows={4} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} /></label>
         <fieldset className="multi"><legend>{t('本期有改动的成员')}</legend>
           {roster.map(([id, name]) => <label key={id} className="field check"><input type="checkbox" checked={authors.includes(id)} onChange={() => toggle(id)} />
@@ -237,8 +255,8 @@ export function SnapshotDialog({ unit, cur, history, roster, me, period, onClose
 }
 
 // ---------- 本人稿件（开题稿、综述、方案报告、立场论文等），挂在一个已立项课题之下；作者只有本人 ----------
-export function PersonalSnapshotDialog({ topics, cur, mine, current, me, period, onClose, onDone }: {
-  topics: [string, string][]; cur?: Snapshot; mine: Snapshot[]; current: Snapshot[]; me: Me; period: string; onClose: () => void; onDone: () => void;
+export function PersonalSnapshotDialog({ topics, cur, uploaded = false, mine, current, me, period, onClose, onDone }: {
+  topics: [string, string][]; cur?: Snapshot; uploaded?: boolean; mine: Snapshot[]; current: Snapshot[]; me: Me; period: string; onClose: () => void; onDone: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { ref.current?.showModal(); }, []);
@@ -249,6 +267,7 @@ export function PersonalSnapshotDialog({ topics, cur, mine, current, me, period,
   const [note, setNote] = useState(cur?.note ?? '');
   const [link, setLink] = useState(cur && !cur.aldine_project ? cur.link : '');
   const [shared, setShared] = useState(false);
+  const [pdf, setPdf] = useState<File | undefined>();   // 贴的链接不是飞书文档的，本期的 PDF（0296）
   const [pick, setPick] = useState(cur?.aldine_project ?? latest?.aldine_project ?? '');
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<ReactNode>(null);
@@ -263,7 +282,10 @@ export function PersonalSnapshotDialog({ topics, cur, mine, current, me, period,
       if (!/^https?:\/\//.test(link.trim())) { setErr(t('请填写稿件的链接')); return; }
       if (!shared) { setErr(t('请先在飞书里把稿件文档的分享设为「组织内获得链接的人可阅读」，再勾选确认')); return; }
       setBusy(t('处理中…'));
-      try { await rpc('save_personal_snapshot', { topic, title: title.trim(), link: link.trim(), note: note.trim() || null }); onDone(); ref.current?.close(); }
+      try {
+        const up = await pdfFor(link, pdf, uploaded, topic, title.trim());
+        await rpc('save_personal_snapshot', { topic, title: title.trim(), link: link.trim(), note: note.trim() || null, pdf: up }); onDone(); ref.current?.close();
+      }
       catch (e) { setErr((e as Error).message); setBusy(null); }
       return;
     }
@@ -287,7 +309,8 @@ export function PersonalSnapshotDialog({ topics, cur, mine, current, me, period,
         <label className="field"><span>{t('哪一项成果（如开题稿、综述、方案报告、立场论文）')}</span><input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={60} required /></label>
         <SourceTabs mode={mode} setMode={(m) => { setMode(m); setErr(null); }} />
         {mode === 'aldine' ? <AldinePicker pick={pick} setPick={setPick} history={mine} period={period} me={me.id} />
-          : <label className="field"><span>{t('{0}的链接', { 0: word('draft') })}</span><input value={link} onChange={(e) => setLink(e.target.value)} required /></label>}
+          : <><label className="field"><span>{t('{0}的链接', { 0: word('draft') })}</span><input value={link} onChange={(e) => setLink(e.target.value)} required /></label>
+            {needsPdf(link) && <PdfUpload uploaded={uploaded} setPdf={setPdf} />}</>}
         <label className="field"><span>{t('本期改了什么（选填）')}</span><textarea rows={4} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} /></label>
         {mode === 'link' ? <SharedCheck shared={shared} setShared={setShared} /> : <AldineNote />}
         {err && <div className="msg bad" role="alert">{err}</div>}

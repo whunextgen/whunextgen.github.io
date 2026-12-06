@@ -30,6 +30,7 @@ export interface AttendEvent { id: string; kind: 'lecture' | 'seminar' | 'counci
   present: number; leave: number; absent: number; my_status: string | null }
 type Axis = 'li' | 'ju' | 'ti' | 'yong';
 interface Act { title: string; hint?: string; label: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
+export interface SnapPdf { snapshot_id: string; status: string; error: string | null; perm_denied: boolean; ready: boolean; source?: 'export' | 'upload' }
 
 export const AXES: [Axis, string, string][] = [['li', t('理'), t('为什么读者要关注这个问题')], ['ju', t('据'), t('为什么别人没有解决')], ['ti', t('体'), t('为什么你能解决')], ['yong', t('用'), t('为什么别人要关注你的解决和发现')]];
 const PITCH: Record<Pitch['status'], [string, string]> = { pending: ['warn', t('报告申请待定')], accepted: ['ok', t('已接收')], declined: ['', t('未接收')], closed: ['', t('讨论结束')] };
@@ -42,8 +43,8 @@ const ids = (v: string) => v.split(',').filter(Boolean);
 const axisOf = (a: Axis) => AXES.find(([k]) => k === a)!;
 
 export function IteratePage({ me }: { me: Me }) {
-  const { data, error, reload } = useViews<{ seminars: Seminar[]; snaps: Snapshot[]; pitches: Pitch[]; queries: Query[]; projects: Project[]; tags: ProjectTag[]; members: ProjectMember[]; people: PeoplePick[]; events: AttendEvent[]; meetings: Meeting[]; cal: { calendar_id: string | null; can_set: boolean; vc_owner_id?: string | null; vc_owner_name?: string | null }[]; applyOpen: ApplyOpen[] }>({
-    seminars: ['seminar'], snaps: ['snapshot'], pitches: ['snapshot_pitch'], queries: ['query'], projects: ['project'], tags: ['project_tag'], members: ['project_member'], people: ['people_pick'], events: ['attend_event'], meetings: ['meeting'], cal: ['center_calendar'], applyOpen: ['apply_open'] });
+  const { data, error, reload } = useViews<{ seminars: Seminar[]; snaps: Snapshot[]; pitches: Pitch[]; queries: Query[]; projects: Project[]; tags: ProjectTag[]; members: ProjectMember[]; people: PeoplePick[]; events: AttendEvent[]; meetings: Meeting[]; cal: { calendar_id: string | null; can_set: boolean; vc_owner_id?: string | null; vc_owner_name?: string | null }[]; applyOpen: ApplyOpen[]; spdf: SnapPdf[] }>({
+    seminars: ['seminar'], snaps: ['snapshot'], pitches: ['snapshot_pitch'], queries: ['query'], projects: ['project'], tags: ['project_tag'], members: ['project_member'], people: ['people_pick'], events: ['attend_event'], meetings: ['meeting'], cal: ['center_calendar'], applyOpen: ['apply_open'], spdf: ['snapshot_pdf'] });
   const [act, setAct] = useState<Act | null>(null);
   // 提交、修改阶段稿：从 Aldine 选项目或贴链接（0293）
   const [snapFor, setSnapFor] = useState<{ u: Project; s?: Snapshot } | null>(null);
@@ -73,6 +74,8 @@ export function IteratePage({ me }: { me: Me }) {
   const semOpts = data.seminars.map((s): [string, string] => [s.code, `${s.name}${s.organizer_name ? t('（组织者 {organizer_name}）', { organizer_name: s.organizer_name }) : t('（尚未指定组织者）')}`]);
   const organizer = data.seminars.some((s) => s.mine);
   const open = data.queries.filter((x) => x.status === 'open');
+  // 贴的链接不是飞书文档的，本期已上传过 PDF（0296）：修改时可以不再传
+  const uploaded = (s?: Snapshot) => !!s && data.spdf.some((x) => x.snapshot_id === s.id && x.source === 'upload' && x.ready);
 
   const pitchAct = (s: Snapshot): Act => ({ title: t('{0}：第 {seq} 次{1}', { 0: word('pitch'), seq: s.seq, 1: word('snapshot') }), label: word('submit'),
     hint: t('四个研讨会都可以提交，同一期也可以交给不止一个，由所提交报告申请的组织者决定是否接收讨论。未接收的，可在下一期重新提交。'),
@@ -320,9 +323,9 @@ export function IteratePage({ me }: { me: Me }) {
         </section>)}
 
       {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} danger={act.danger} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
-      {perFor && <PersonalSnapshotDialog topics={topics.map((p): [string, string] => [p.id, `${p.code} ${p.name}`])} cur={perFor.cur} mine={data.snaps.filter((y) => y.person_id === me.id)}
+      {perFor && <PersonalSnapshotDialog topics={topics.map((p): [string, string] => [p.id, `${p.code} ${p.name}`])} cur={perFor.cur} uploaded={uploaded(perFor.cur)} mine={data.snaps.filter((y) => y.person_id === me.id)}
         current={data.snaps.filter((y) => y.person_id === me.id && y.period_start === per)} me={me} period={per} onClose={() => setPerFor(null)} onDone={reload} />}
-      {snapFor && <SnapshotDialog unit={snapFor.u} cur={snapFor.s} history={data.snaps.filter((x) => x.project_id === snapFor.u.id && !x.person_id)} roster={roster(snapFor.u)} me={me} period={per} onClose={() => setSnapFor(null)} onDone={reload} />}
+      {snapFor && <SnapshotDialog unit={snapFor.u} cur={snapFor.s} uploaded={uploaded(snapFor.s)} history={data.snaps.filter((x) => x.project_id === snapFor.u.id && !x.person_id)} roster={roster(snapFor.u)} me={me} period={per} onClose={() => setSnapFor(null)} onDone={reload} />}
       {apply && <ApplyDialog seminar={apply.seminar} session={apply.session} me={me.id} period={per} onClose={(done) => { setApply(null); if (location.hash.startsWith('#/iterate/apply/')) history.replaceState(null, '', '#/iterate'); if (done) reload(); }} />}
     </div>
   );

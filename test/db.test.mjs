@@ -2713,11 +2713,11 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await raises('成员不能指定组织者', /中心负责人指定/, `select set_seminar_organizer('fin', $1)`, [U.lead]);
   ok((await q(`select code from api.seminar order by seq`)).map((r) => r.code).join() === 'cog,med,fin,hum', '四个主题研讨会');
   // 快照
-  await raises('不在名单里的不能交快照', /负责人和名单里的人/, `select save_snapshot($1, 'https://example.org/d1')`, [UU]);
+  await raises('不在名单里的不能交快照', /负责人和名单里的人/, `select save_snapshot($1, 'https://demo.feishu.cn/docx/DemoDbDocD1')`, [UU]);
   await as(own, A1);
-  await raises('有改动的人须在名单里', /须在研究单元的名单里/, `select save_snapshot($1, 'https://example.org/d1', null, $2)`, [UU, [own, U.mem]]);
+  await raises('有改动的人须在名单里', /须在研究单元的名单里/, `select save_snapshot($1, 'https://demo.feishu.cn/docx/DemoDbDocD1', null, $2)`, [UU, [own, U.mem]]);
   await raises('快照须有链接', /链接/, `select save_snapshot($1, 'draft.pdf')`, [UU]);
-  const S1 = await val(`select save_snapshot($1, 'https://example.org/d1', '第一稿', $2) v`, [UU, [own, U.mem2]]);
+  const S1 = await val(`select save_snapshot($1, 'https://demo.feishu.cn/docx/DemoDbDocD1', '第一稿', $2) v`, [UU, [own, U.mem2]]);
   eq(await val(`select pitch_snapshot($1, array['cog','med']) v`, [S1]), 2, '同一期可以交给几个研讨会');
   const pitches = await q(`select id, seminar from api.snapshot_pitch where snapshot_id = $1`, [S1]);
   const pc1 = pitches.find((x) => x.seminar === 'cog').id, pm1 = pitches.find((x) => x.seminar === 'med').id;
@@ -2807,10 +2807,10 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await db.exec(`set role app_api`);
   await as(own, A1);
   // 第二期：Q1 无人再提、队员已有分配资格，结算；Q2 被再次提出
-  const S2 = await val(`select save_snapshot($1, 'https://example.org/d2', null, $2) v`, [UU, [own, U.mem2]]).catch(() => null);
+  const S2 = await val(`select save_snapshot($1, 'https://demo.feishu.cn/docx/DemoDbDocD2', null, $2) v`, [UU, [own, U.mem2]]).catch(() => null);
   ok(S2 === null, '往期的快照不再改（本期是第一期之后才能交第二期）');
   await as(own, A2);
-  const S2b = await val(`select save_snapshot($1, 'https://example.org/d2', null, $2) v`, [UU, [own, U.mem2]]);
+  const S2b = await val(`select save_snapshot($1, 'https://demo.feishu.cn/docx/DemoDbDocD2', null, $2) v`, [UU, [own, U.mem2]]);
   await q(`select pitch_snapshot($1, array['cog'])`, [S2b]);
   const pc2 = (await one(`select id from api.snapshot_pitch where snapshot_id = $1`, [S2b])).id;
   ok((await one(`select seq from api.snapshot where id = $1`, [S2b])).seq === 2, '第二次快照');
@@ -3061,8 +3061,8 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   ok(tr.status === 'done', '三项入门训练都出席后，自动认定完成', JSON.stringify(tr));
   ok((await q(`select code from api.course where mine_done`)).length === 3, '课程列表看得到本人完成了哪几门');
   // 本人主线草稿：挂在课题下，交快照、上研讨会、接受质疑、结算
-  await raises('须挂在课题下', /挂在一个已立项的课题之下/, `select save_personal_snapshot($1, '综述', 'https://example.org/s1')`, [UU]);
-  const PS1 = await val(`select save_personal_snapshot($1, '综述', 'https://example.org/s1') v`, [TB2]);
+  await raises('须挂在课题下', /挂在一个已立项的课题之下/, `select save_personal_snapshot($1, '综述', 'https://demo.feishu.cn/docx/DemoDbDocS1')`, [UU]);
+  const PS1 = await val(`select save_personal_snapshot($1, '综述', 'https://demo.feishu.cn/docx/DemoDbDocS1') v`, [TB2]);
   await q(`select pitch_snapshot($1, array['cog'])`, [PS1]);
   await as(U.mem2, D);
   await raises('别人不能替本人提交主线草稿', /本人稿件的本人/, `select pitch_snapshot($1, array['med'])`, [PS1]);
@@ -3076,7 +3076,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await q(`select add_query_member($1, $2)`, [PQ, U.mem]);
   const D2 = (await one(`select ($1::date + 14)::text d`, [D])).d;
   await as(U.mem, D2);
-  const PS2 = await val(`select save_personal_snapshot($1, '综述', 'https://example.org/s2') v`, [TB2]);
+  const PS2 = await val(`select save_personal_snapshot($1, '综述', 'https://demo.feishu.cn/docx/DemoDbDocS2') v`, [TB2]);
   ok((await one(`select seq from api.snapshot where id = $1`, [PS2])).seq === 2, '本人主线草稿单独编号');
   await q(`select pitch_snapshot($1, array['cog'])`, [PS2]);
   await as(U.lead, D2);
@@ -3126,7 +3126,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   ok((await one(`select lecture_ok from daily_check($1, token_period($2::date))`, [U.mem, D])).lecture_ok === null, '出勤只认签到，没签到的不适用');
   // 研讨会现场：组织者开会，结束讨论挂到这次会上
   await as(own, D);
-  const S1 = await val(`select save_snapshot($1, 'https://example.org/live') v`, [UU]);
+  const S1 = await val(`select save_snapshot($1, 'https://demo.feishu.cn/docx/DemoDbDocLive') v`, [UU]);
   await q(`select pitch_snapshot($1, array['cog'])`, [S1]);
   await as(U.lead, D);
   const M = await val(`select open_meeting('seminar', 'cog') v`);

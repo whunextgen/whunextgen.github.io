@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { postForm, rpc, view } from './api';
-import { AldineNote, AldinePicker, SharedCheck, SourceTabs, aldineErrText, aldineForm, type Authors } from './aldine';
+import { AldineNote, AldinePicker, PdfUpload, SharedCheck, SourceTabs, aldineErrText, aldineForm, pdfFor, needsPdf, type Authors } from './aldine';
 import { act as actName, explain, word, wordLower } from './terms-ui';
 import { t, tn } from './i18n';
 
@@ -26,6 +26,7 @@ export function ApplyDialog({ seminar, session, me, period, onClose }: { seminar
   const [ald, setAld] = useState('');
   const [hist, setHist] = useState<Hist[]>([]);
   const [fromAldine, setFromAldine] = useState<Set<string>>(new Set());
+  const [pdf, setPdf] = useState<File | undefined>();   // 贴的链接不是飞书文档的，本期的 PDF（0296）
   useEffect(() => { ref.current?.showModal(); }, []);
   useEffect(() => { rpc('apply_info', { seminar, session }).then((r: Info) => {
     setInfo(r);
@@ -56,7 +57,8 @@ export function ApplyDialog({ seminar, session, me, period, onClose }: { seminar
           } catch (e) { setErr(aldineErrText(e, ald)); setBusy(null); return; }
         } else {
           if (!v.link.trim()) throw new Error(t('请填写{0}的链接', { 0: word('draft') }));
-          await rpc('apply_new', { session: info.session.id, unit: unit?.id ?? null, topic: unit ? null : v.topic, title: unit ? null : v.title, link: v.link, note: v.note || null, authors, shared: v.shared });
+          const up = await pdfFor(v.link, pdf, false, unit?.id ?? v.topic, unit ? null : v.title.trim());
+          await rpc('apply_new', { session: info.session.id, unit: unit?.id ?? null, topic: unit ? null : v.topic, title: unit ? null : v.title, link: v.link, note: v.note || null, authors, shared: v.shared, pdf: up });
         }
       }
       onClose(true);
@@ -88,7 +90,8 @@ export function ApplyDialog({ seminar, session, me, period, onClose }: { seminar
             <SourceTabs mode={mode} setMode={(m) => { setMode(m); setErr(''); }} />
             {mode === 'aldine' ? <AldinePicker key={pick} pick={ald} setPick={setAld} history={unit ? hist : []} period={period} me={me}
                 roster={unit ? (unit.roster ?? []).map((r): [string, string] => [r.id, r.name]) : null} onAuthors={unit ? onAuthors : undefined} />
-              : <label className="field"><span>{word('draft')}{t('的链接')}</span><input value={v.link} onChange={(e) => setV({ ...v, link: e.target.value })} required /></label>}
+              : <><label className="field"><span>{word('draft')}{t('的链接')}</span><input value={v.link} onChange={(e) => setV({ ...v, link: e.target.value })} required /></label>
+                {needsPdf(v.link) && <PdfUpload uploaded={false} setPdf={setPdf} />}</>}
             <label className="field"><span>{t('本期改了什么（选填）')}</span><textarea rows={3} value={v.note} onChange={(e) => setV({ ...v, note: e.target.value })} maxLength={500} /></label>
             {unit && <fieldset className="multi"><legend>{t('本期有改动的成员')}</legend>{(unit.roster ?? []).map((r) => <label key={r.id} className="field check">
               <input type="checkbox" checked={v.authors.includes(r.id)} onChange={(e) => setV({ ...v, authors: e.target.checked ? [...v.authors, r.id] : v.authors.filter((x) => x !== r.id) })} />
