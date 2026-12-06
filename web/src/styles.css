@@ -885,7 +885,7 @@ dialog.pv-dialog .pv-bar{padding-right:84px}
 dialog.snap-dialog{width:min(560px,calc(100vw - 32px))}
 .aldine-list{max-height:260px}
 .aldine-list input[type=radio]{width:15px;height:15px;flex:none;padding:0;accent-color:var(--brand);align-self:flex-start;margin-top:4px}
-.aldine-list .sub2,.snap-dialog fieldset .sub2{display:block}
+.aldine-list .sub2,.snap-dialog fieldset .sub2,.apply-dialog fieldset .sub2{display:block}
 .aldine-warn{display:block;color:var(--bad);margin-top:4px}
 .aldine-errs{margin:6px 0;padding-left:18px;font-size:12.5px}.aldine-errs code{font-size:12px}
 @media (max-width:640px){
