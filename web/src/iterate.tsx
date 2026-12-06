@@ -6,6 +6,8 @@ import { DirectorGrant, LectureSeries, SessionList } from './schedule';
 import { GLOSSARY_LINK, act as actName, explain, word, wordLower } from './terms-ui';
 import { ApplyDialog, applyRoute } from './apply';
 import { t, tn } from './i18n';
+import { SnapshotOpen } from './pdfview';
+import { SnapshotDialog } from './aldine';
 export interface ApplyOpen { session_id: string; seminar: string; seminar_name: string; starts_at: string; cfp_until: string; applied: boolean; eligible: boolean; url: string }
 
 // 阶段稿与质疑：《The Path of an Independent Researcher》草案第五十三版第五、六节。
@@ -14,7 +16,8 @@ export interface ApplyOpen { session_id: string; seminar: string; seminar_name: 
 export interface Seminar { code: string; name: string; seq: number; organizer_id: string | null; organizer_name: string | null; mine: boolean; can_set: boolean;
   organizers?: { id: string; name: string }[]; oral_minutes?: number; poster_minutes?: number; oral_target?: number; poster_target?: number; chat_id?: string | null; chat_name?: string | null; has_chat?: boolean; on_calendar?: boolean }
 export interface Snapshot { id: string; project_id: string; project_code: string; project_name: string; owner_id: string | null; owner_name: string | null; period_start: string; seq: number;
-  link: string; note: string | null; submitted_by_name: string | null; submitted_at: string; authors: { id: string; name: string }[]; can_edit: boolean; person_id?: string | null; person_name?: string | null; title?: string | null }
+  link: string; note: string | null; submitted_by_name: string | null; submitted_at: string; authors: { id: string; name: string }[]; can_edit: boolean; person_id?: string | null; person_name?: string | null; title?: string | null;
+  aldine_project?: string | null; aldine_commit?: string | null }   // 从 Aldine 提交的（0293）
 export interface Pitch { id: string; snapshot_id: string; project_id: string; project_code: string; project_name: string; seq: number; period_start: string; link: string;
   seminar: string; seminar_name: string; status: 'pending' | 'accepted' | 'declined' | 'closed'; note: string | null; decided_by_name: string | null; decided_at: string | null; closed_at: string | null;
   can_run: boolean; new_queries: number; again_queries: number; resolved: number; format?: 'oral' | 'poster' | null; minutes?: number | null;
@@ -42,6 +45,8 @@ export function IteratePage({ me }: { me: Me }) {
   const { data, error, reload } = useViews<{ seminars: Seminar[]; snaps: Snapshot[]; pitches: Pitch[]; queries: Query[]; projects: Project[]; tags: ProjectTag[]; members: ProjectMember[]; people: PeoplePick[]; events: AttendEvent[]; meetings: Meeting[]; cal: { calendar_id: string | null; can_set: boolean; vc_owner_id?: string | null; vc_owner_name?: string | null }[]; applyOpen: ApplyOpen[] }>({
     seminars: ['seminar'], snaps: ['snapshot'], pitches: ['snapshot_pitch'], queries: ['query'], projects: ['project'], tags: ['project_tag'], members: ['project_member'], people: ['people_pick'], events: ['attend_event'], meetings: ['meeting'], cal: ['center_calendar'], applyOpen: ['apply_open'] });
   const [act, setAct] = useState<Act | null>(null);
+  // 提交、修改阶段稿：从 Aldine 选项目或贴链接（0293）
+  const [snapFor, setSnapFor] = useState<{ u: Project; s?: Snapshot } | null>(null);
   // 提交报告申请一步办（0275）：#/iterate/apply/<研讨会>/<场次>
   const [apply, setApply] = useState(() => applyRoute(location.hash));
   useEffect(() => { const on = () => { const r = applyRoute(location.hash); if (r) setApply(r); }; addEventListener('hashchange', on); return () => removeEventListener('hashchange', on); }, []);
@@ -68,11 +73,6 @@ export function IteratePage({ me }: { me: Me }) {
   const organizer = data.seminars.some((s) => s.mine);
   const open = data.queries.filter((x) => x.status === 'open');
 
-  const snapAct = (u: Project, s?: Snapshot): Act => ({ title: t('{0}：{name}', { 0: actName(s ? 'edit' : 'submit', 'snapshot'), name: u.name }), label: s ? word('edit') : word('submit'),
-    hint: t('{0}。整篇都在，理、据、体、用四问都有回答。填写可以打开的链接，并勾选本期在稿件里有改动的成员（日常任务按此判定）。{1}不打分。', { 0: explain('snapshot'), 1: word('snapshot') }),
-    fields: [{ name: 'link', label: t('{0}的链接', { 0: word('draft') }), value: s?.link ?? '' }, { name: 'note', label: t('本期改了什么（选填）'), type: 'area', required: false, value: s?.note ?? '' },
-      { name: 'authors', label: t('本期有改动的成员'), type: 'multi', options: roster(u), value: (s?.authors.map((a) => a.id) ?? [me.id]).join(',') }, { name: 'shared', label: t('已把这份文档的分享设为「组织内获得链接的人可阅读」（否则别人打不开，没法读稿提质疑）'), type: 'check', value: 'false' }],
-    run: async (v) => { if (v.shared !== 'true') throw new Error(t('请先在飞书里把稿件文档的分享设为「组织内获得链接的人可阅读」，再勾选确认')); return rpc('save_snapshot', { project: u.id, link: v.link, note: v.note || null, authors: ids(v.authors) }); } });
   const pitchAct = (s: Snapshot): Act => ({ title: t('{0}：第 {seq} 次{1}', { 0: word('pitch'), seq: s.seq, 1: word('snapshot') }), label: word('submit'),
     hint: t('四个研讨会都可以提交，同一期也可以交给不止一个，由所提交报告申请的组织者决定是否接收讨论。未接收的，可在下一期重新提交。'),
     fields: [{ name: 'seminars', label: t('研讨会'), type: 'multi', options: semOpts, value: '' }], run: (v) => rpc('pitch_snapshot', { snapshot: s.id, seminars: ids(v.seminars) }) });
@@ -91,7 +91,7 @@ export function IteratePage({ me }: { me: Me }) {
   // 从「我的待办」点「提交阶段稿」进来（#/iterate/submit）：只有一个研究单元本期还没交的，直接打开它的对话框；没有研究单元的，打开本人稿件的；其余滚到本期阶段稿一节
   deepRun.current = () => {
     const todo = myUnits.filter((u) => !data.snaps.some((x) => x.project_id === u.id && x.period_start === per));
-    if (todo.length === 1) setAct(snapAct(todo[0]));
+    if (todo.length === 1) setSnapFor({ u: todo[0] });
     else if (myUnits.length === 0) setAct(personalAct());
     else scrollToAnchor('snap-units');
     history.replaceState(null, '', '#/iterate');
@@ -141,7 +141,7 @@ export function IteratePage({ me }: { me: Me }) {
     todos.push({ key: `snap-${u.id}`, done: !!s, text: t('{0}（{name}）', { 0: actName('submit', 'snapshot'), name: u.name }),
       sub: s ? t('本期已交第 {seq} 次；本期有改动：{0}', { seq: s.seq, 0: s.authors.map((a) => a.name).join(t('、')) || '—' })
         : t('不是另写一份新版 paper：在原来那份稿件上改出这一期的进展，并在「本期改了什么」里写清楚'),
-      go: s ? undefined : () => setAct(snapAct(u)), label: s ? undefined : word('submit') });
+      go: s ? undefined : () => setSnapFor({ u }), label: s ? undefined : word('submit') });
     todos.push({ key: `pitch-${u.id}`, done: ps.length > 0, text: t('{0}（{name}）', { 0: word('pitch'), name: u.name }),
       sub: ps.length === 0 ? (s ? t('交给哪个主题研讨会的组织者，由他决定是否上会讨论；不交就没有会上提出的质疑') : t('先交本期阶段稿，才能交报告申请'))
         : ps.map((x) => t('{seminar_name}（{0}）', { seminar_name: x.seminar_name, 0: PITCH[x.status][1] })).join(t('、')),
@@ -194,13 +194,13 @@ export function IteratePage({ me }: { me: Me }) {
             <tbody>{myUnits.map((u) => { const s = data.snaps.find((x) => x.project_id === u.id && x.period_start === per); const ps = s ? data.pitches.filter((x) => x.snapshot_id === s.id) : [];
               return (<tr key={u.id}>
                 <td><a href={`#/project/${u.id}`}>{u.name}</a><span className="sub2">{u.code}{u.owner_id === me.id ? t(' · 本人负责') : ''}</span></td>
-                <td className="wrap">{s ? <><a href={s.link} target="_blank" rel="noreferrer">{tn('第 {seq} 次阶段稿', { seq: s.seq })}</a><span className="sub2">{t('有改动：')}{s.authors.map((a) => a.name).join(t('、')) || '—'}</span></> : <span className="sub2">{t('本期尚未提交')}</span>}</td>
+                <td className="wrap">{s ? <><SnapshotOpen snap={{ ...s, title: u.name }} label={tn('第 {seq} 次阶段稿', { seq: s.seq })} />{s.aldine_commit && <span className="sub2">{tn('Aldine 版本 {0}', { 0: s.aldine_commit.slice(0, 7) })}</span>}<span className="sub2">{t('有改动：')}{s.authors.map((a) => a.name).join(t('、')) || '—'}</span></> : <span className="sub2">{t('本期尚未提交')}</span>}</td>
                 <td className="wrap">{ps.length === 0 ? <span className="sub2">—</span> : ps.map((x) => <div key={x.id}>{x.seminar_name} <Badge tone={PITCH[x.status][0]}>{PITCH[x.status][1]}</Badge></div>)}</td>
                 <td className="r">{open.filter((q) => q.project_id === u.id).length}</td>
                 <td className="r"><div className="acts">
-                  {!s && <button className="sm" onClick={() => setAct(snapAct(u))}>{actName('submit', 'snapshot')}</button>}
+                  {!s && <button className="sm" onClick={() => setSnapFor({ u })}>{actName('submit', 'snapshot')}</button>}
                   {s && <a className="btn ghost sm" href={`#/snapshot/${s.id}`}>{actName('view', 'snapshot')}</a>}
-                  {s?.can_edit && !ps.some((x) => x.status === 'closed') && <button className="ghost sm" onClick={() => setAct(snapAct(u, s))}>{actName('edit', 'snapshot')}</button>}
+                  {s?.can_edit && !ps.some((x) => x.status === 'closed') && <button className="ghost sm" onClick={() => setSnapFor({ u, s })}>{actName('edit', 'snapshot')}</button>}
                   {s && canWithdraw(s) && <button className="ghost sm" onClick={() => setAct(withdrawAct(s, u.name))}>{actName('withdraw', 'snapshot')}</button>}
                   {s?.can_edit && <button className="ghost sm" onClick={() => setAct(pitchAct(s))}>{word('pitch')}</button>}
                 </div></td></tr>); })}</tbody>
@@ -323,6 +323,7 @@ export function IteratePage({ me }: { me: Me }) {
         </section>)}
 
       {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} danger={act.danger} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
+      {snapFor && <SnapshotDialog unit={snapFor.u} cur={snapFor.s} history={data.snaps.filter((x) => x.project_id === snapFor.u.id && !x.person_id)} roster={roster(snapFor.u)} me={me} period={per} onClose={() => setSnapFor(null)} onDone={reload} />}
       {apply && <ApplyDialog seminar={apply.seminar} session={apply.session} me={me.id} onClose={(done) => { setApply(null); if (location.hash.startsWith('#/iterate/apply/')) history.replaceState(null, '', '#/iterate'); if (done) reload(); }} />}
     </div>
   );
@@ -355,7 +356,7 @@ export function UnitIterate({ unit, me }: { unit: Project; me: Me }) {
         <div className="ir-bento">
           <section className="ir-t ir-hero">
             <div className="ir-mono"><span>{t('阶段稿 · 每两周一次，依次编号')}</span><a href="#/iterate">{t('阶段稿与质疑 →')}</a></div>
-            <div className="ir-snaps">{snaps.map((x) => <a key={x.id} href={x.link} target="_blank" rel="noreferrer" className={x.period_start === per ? 'cur' : ''}>{md2(x.period_start)}<b>{t('阶段稿')} {x.seq}</b></a>)}
+            <div className="ir-snaps">{snaps.map((x) => <SnapshotOpen key={x.id} snap={{ ...x, title: unit.name }} className={x.period_start === per ? 'cur' : ''} label={<>{md2(x.period_start)}<b>{t('阶段稿')} {x.seq}</b></>} />)}
               {!curSnap && <span className="cur">{t('本回合')}<b>{t('阶段稿')} {snaps.length + 1}</b></span>}</div>
             <p className="ir-hint">{t('每一次迭代把整篇再做一轮。研究单元的进度看相邻两次阶段稿之间变了什么，以及理、据、体、用四问上还有哪些质疑没有回应。')}</p>
           </section>

@@ -5,6 +5,7 @@ import { AXES, type AttendEvent, type Pitch, type Query, type Seminar, type Snap
 import type { Assessment } from './growth';
 import { SeminarChat, SessionList } from './schedule';
 import { t, tn } from './i18n';
+import { SnapshotViewer, viewsInZhengze } from './pdfview';
 
 // 各对象自己的页面：阶段稿、质疑、考核、研讨会，以及训练课程。从列表点进来
 interface Act { title: string; hint?: ReactNode; label: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
@@ -34,7 +35,11 @@ export function SnapshotPage({ id }: { id: string }) {
       <Head crumb={<><a href="#/iterate">{t('阶段稿与质疑')}</a> {tn('› {0} › 第 {seq} 次阶段稿', { 0: s.person_name ? t('{person_name} 的稿件', { person_name: s.person_name }) : <a href={`#/project/${s.project_id}`}>{s.project_name}</a>, seq: s.seq })}</>}
         title={t('第 {seq} 次阶段稿', { seq: s.seq })} eyebrow={t('{0} · {1} 起一期 · {2} 提交', { 0: whose(s), 1: day(s.period_start), 2: s.submitted_by_name ?? '' })} />
       <section className="wb-sec">
-        <h3>{t('稿件')}</h3>
+        <h3>{t('稿件')}{s.aldine_commit && <span className="h3sub">{tn('从 Aldine 提交 · 版本 {0}', { 0: <code key="v">{s.aldine_commit.slice(0, 7)}</code> })}</span>}</h3>
+        {viewsInZhengze(s) ? <>
+          {/* 从 Aldine 交的：提交时编译出的 PDF 存在正则，在这里直接看；之后再改稿不影响这一份（0293） */}
+          <div className="pv-inline"><SnapshotViewer id={s.id} title={whose(s)} aldineProject={s.aldine_project} link={s.link} inline /></div>
+        </> : <>
         <p><a className="btn sm" href={s.link} target="_blank" rel="noreferrer">{t('打开稿件')}</a>{' '}
           {/* 稿件是作者自己的飞书文档，打不开时一键提醒作者开放阅读（#167） */}
           <button className="sm ghost" disabled={!!asked} onClick={() => rpc('ask_snapshot_access', { snapshot: s.id }).then((n) => setAsked(t('已提醒 {n} 位作者开放阅读权限', { n }))).catch((e) => setAsked((e as Error).message))}>{asked ? t('已提醒作者') : t('打不开？提醒作者开放')}</button></p>
@@ -42,6 +47,7 @@ export function SnapshotPage({ id }: { id: string }) {
         {data.pdf[0]?.perm_denied && <p className="hint" style={{ color: 'var(--bad)' }}>{t('正则读不到这份文档，请把分享设为组织内获得链接的人可阅读。开放以后，作者重新保存一次阶段稿即可。')}</p>}
         <p className="hint">{t('稿件是作者自己的飞书文档，打不开说明作者还没把分享设为「组织内获得链接的人可阅读」，点上面的按钮提醒作者。')}{asked && typeof asked === 'string' ? t('（{asked}）', { asked }) : ''}
           {data.pdf[0] ? t(' 会上翻页用的 PDF：{0}。', { 0: data.pdf[0].ready ? t('已导出') : data.pdf[0].perm_denied ? t('读不到') : data.pdf[0].status === 'failed' ? t('没能导出（{0}）', { 0: data.pdf[0].error ?? '' }) : t('正在导出') }) : ''}</p>
+        </>}
         {s.note && <p className="hint" style={{ whiteSpace: 'pre-wrap' }}>{t('本期改了什么：')}{s.note}</p>}
         <p className="hint">{t('本期有改动的成员：')}{s.authors.map((a) => a.name).join(t('、')) || '—'}</p>
       </section>

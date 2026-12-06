@@ -9,6 +9,7 @@ import { SignIn } from './live';
 import { GLOSSARY_LINK, act as actName, explain, word, wordLower } from './terms-ui';
 import type { ApplyOpen } from './iterate';
 import { t, tn, LOCALE } from './i18n';
+import { SnapshotOpen } from './pdfview';
 
 // 个人主页「我的待办」：按设计稿 ir-character-card。身份、本回合、当日、属性、任务列表、主线、份额、实际币、嘉许、各期记录；
 // 待办、本期登记、支出申请、备用金和资源申领由首页传进来，放在同一版式里。
@@ -82,7 +83,7 @@ export function MyCard({ me, todoCount, todo, register, requests, petty, initiat
       { name: 'note', label: t('改了什么（选填）'), required: false }],
     run: (v) => rpc('log_revision', { project: v.project, query: v.query || null, note: v.note || null }) });
   const reviewAct = (): Act => ({ title: t('审阅：{pick_snapshot_project_name} 第 {pick_snapshot_seq} 次阶段稿', { pick_snapshot_project_name: td?.pick_snapshot_project_name, pick_snapshot_seq: td?.pick_snapshot_seq }), label: t('提交意见'),
-    hint: <>{tn('打开 {0}，读其中一节并提交意见。负责人采纳的意见记入「利」，可在下一次研讨会上作为质疑提出。', { 0: <a href={td?.pick_snapshot_link ?? '#'} target="_blank" rel="noreferrer">{t('阶段稿')}</a> })}</>,
+    hint: <>{tn('打开 {0}，读其中一节并提交意见。负责人采纳的意见记入「利」，可在下一次研讨会上作为质疑提出。', { 0: td?.pick_snapshot ? <SnapshotOpen key="s" snap={{ id: td.pick_snapshot, link: td.pick_snapshot_link ?? '#', title: td.pick_snapshot_project_name, seq: td.pick_snapshot_seq ?? undefined }} label={t('阶段稿')} /> : t('阶段稿') })}</>,
     fields: [{ name: 'body', label: t('意见'), type: 'area' }], run: (v) => rpc('submit_review', { snapshot: td?.pick_snapshot, body: v.body }) });
   const praiseAct = (): Act => ({ title: t('嘉许'), label: t('嘉许'), hint: t('每期至多给出两次，本期尚可给出 {0} 次。记入对方的元、亨、利、贞中的一项。', { 0: 2 - gaveNow }),
     fields: [{ name: 'to', label: t('嘉许谁'), options: people }, { name: 'virtue', label: t('记入'), options: VIRTUE.map(([k, g, w]): [string, string] => [k, `${g} · ${w}`]) }, { name: 'note', label: t('为什么（选填）'), required: false }],

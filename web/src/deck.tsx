@@ -4,6 +4,7 @@ import { ActionDialog, day, type Field } from './ui';
 import { AXES, type Pitch, type Query, type Seminar } from './iterate';
 import { LiveSignBar, meetingName, type Meeting, type Transcript } from './live';
 import { t, tn, LOCALE } from './i18n';
+import { SnapshotOpen, SnapshotViewer, ViewerDialog, openPdf, type PdfDoc } from './pdfview';
 
 // 研讨会现场：一套全屏的会议幻灯（#193、#194）。开会的人翻页、投屏；与会者在自己的设备上默认跟着翻，也可以自己往回翻。
 // 讲的时候随时写质疑；讲完翻到「质疑」页按理、据、体、用分组整理，挑几条请汇报人回应；翻过「办结」页即结束这份的讨论，剩下的卡默认记入。
@@ -30,11 +31,8 @@ const mmss = (ms: number) => { const s = Math.max(0, Math.floor(ms / 1000)); ret
 const SYNC_BAD = /返回|失败|取不到|未配置|权限|不对/;
 const STATUS: Record<Draft['status'], string> = { pending: t('待记入'), accepted: t('已记入'), dropped: t('未记入'), merged: t('已与别人的合并') };
 
-// ---------- PDF：pdf.js 按需加载，同一份文件只取一次 ----------
-type Doc = { numPages: number; getPage: (n: number) => Promise<any> };
-let lib: Promise<any> | null = null;
-const pdfjs = () => lib ??= Promise.all([import('pdfjs-dist'), import('pdfjs-dist/build/pdf.worker.min.mjs?url')])
-  .then(([m, w]) => { m.GlobalWorkerOptions.workerSrc = w.default; return m; });
+// ---------- PDF：pdf.js 按需加载（与看稿组件共用），同一份文件只取一次 ----------
+type Doc = PdfDoc;
 type Source = { kind: 'pdf'; doc: Doc; name: string; from: 'material' | 'snapshot' } | { kind: 'ppt'; url: string; name: string } | { kind: 'none'; why?: string };
 const sources = new Map<string, Promise<Source>>();
 function loadSource(p: P, ver: string): Promise<Source> {
@@ -44,9 +42,7 @@ function loadSource(p: P, ver: string): Promise<Source> {
     if (mat && mat.kind !== 'pdf') return { kind: 'ppt', url: mat.url, name: mat.name };
     const url = mat?.url ?? (await getResult<{ url: string } | null>(`/api/snapshot-pdf/${p.snapshot_id}`))?.url;
     if (!url) return { kind: 'none' };
-    const lib = await pdfjs();
-    // 整份取（接口层按文件缓存；也接得住分段，但整份取请求最少）
-    const doc = await lib.getDocument({ url, disableRange: true, disableStream: true }).promise as Doc;
+    const doc = await openPdf(url);
     return { kind: 'pdf', doc, name: mat?.name ?? t('第 {seq} 次阶段稿', { seq: p.seq }), from: mat ? 'material' : 'snapshot' };
   })().catch((e) => { sources.delete(k); return { kind: 'none', why: (e as Error).message } as Source; }));
   return sources.get(k)!;
@@ -194,7 +190,7 @@ export function SeminarDeck({ id, data, reload }: { id: string; data: DeckData; 
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h);
   });
   const stageClick = (e: React.MouseEvent) => {
-    if (!organizer || (e.target as HTMLElement).closest('button,a,input,textarea,select,label,.dk-card,.dk-side')) return;
+    if (!organizer || (e.target as HTMLElement).closest('button,a,input,textarea,select,label,dialog,.dk-card,.dk-side')) return;
     step(e.clientX < window.innerWidth / 4 ? -1 : 1, curSrc);
   };
   const project = () => { const el = root.current; if (!el) return; document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen?.().catch(() => null); };
@@ -208,7 +204,8 @@ export function SeminarDeck({ id, data, reload }: { id: string; data: DeckData; 
     if (kind === 'agenda') return <section className="dk-slide">
       <div className="dk-eyebrow">{tn('议程 · 本场 {0} · {length} / {1} 已讨论', { 0: day(m.held_on), length: agenda.filter((x) => x.status === 'closed').length, 1: agenda.length })}</div>
       {agenda.length === 0 ? <h2>{t('本场还没有接收的报告。')}</h2> : <ol className="dk-agenda">{agenda.map((x) => <li key={x.id} className={x.status === 'closed' ? 'done' : ''}>
-        <b>{who(x)}</b><span>{fmt(x)} {tn('{0} 分钟 · 第 {seq} 次阶段稿', { 0: x.minutes ?? '', seq: x.seq })}{x.status === 'closed' ? t(' · 已讨论') : ''}</span></li>)}</ol>}
+        <b>{who(x)}</b><span>{fmt(x)} {tn('{0} 分钟 · 第 {seq} 次阶段稿', { 0: x.minutes ?? '', seq: x.seq })}{x.status === 'closed' ? t(' · 已讨论') : ''}
+          {' '}<SnapshotOpen snap={{ id: x.snapshot_id, link: x.link, title: who(x), seq: x.seq }} label={t('看稿')} className="btn sm ghost" /></span></li>)}</ol>}
       {pending.length > 0 && <p className="dk-hint">{tn('还有 {length} 份报告申请待定，', { length: pending.length })}<a href="#/iterate">{t('到「阶段稿与质疑」页决定 →')}</a></p>}
       {organizer && addable.length > 0 && <p className="dk-hint"><button className="sm ghost" onClick={addAct}>{t('把报告加入本场')}</button> {t('本期还有不在本场的报告申请，或办结错了的，可以加入本场')}</p>}
     </section>;
@@ -231,7 +228,8 @@ export function SeminarDeck({ id, data, reload }: { id: string; data: DeckData; 
     if (kind === 'pages') return <section className="dk-slide dk-pages">
       {curSrc === null ? <p className="dk-hint">{t('正在取附件…')}</p>
         : curSrc.kind === 'pdf' ? <><PdfPage doc={curSrc.doc} page={shown.page ?? 1} />
-          <div className="dk-pageno">{curSrc.from === 'material' ? t('附件') : t('阶段稿')} {tn('· 第 {0} / {numPages} 页', { 0: shown.page ?? 1, numPages: curSrc.doc.numPages })}</div></>
+          <div className="dk-pageno">{curSrc.from === 'material' ? t('附件') : t('阶段稿')} {tn('· 第 {0} / {numPages} 页', { 0: shown.page ?? 1, numPages: curSrc.doc.numPages })}
+            {curSrc.from === 'snapshot' && <> <ZoomIn id={pitch.snapshot_id} title={who(pitch)} link={pitch.link} page={shown.page ?? 1} /></>}</div></>
         : curSrc.kind === 'ppt' ? <div className="dk-slide"><h2>{curSrc.name}</h2><p>{t('PPT 在这里翻不了页：请报告人下载后共享屏幕放映；以后会自动转成 PDF 在这里翻。')}</p><p><a className="btn" href={curSrc.url}>{t('下载')}</a></p></div>
         : <NoPages p={pitch} pdf={data.spdf.find((x) => x.snapshot_id === pitch.snapshot_id)} why={curSrc.why} />}
       <MaterialBar p={pitch} mat={data.mats.find((x) => x.pitch_id === pitch.id)} reload={() => { reload(); }} small />
@@ -314,6 +312,13 @@ function MaterialBar({ p, mat, reload, small }: { p: P; mat?: Material; reload: 
       <input ref={ref} type="file" accept=".pdf,.ppt,.pptx" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) up(f); e.target.value = ''; }} /></>}
     {msg && <span>{msg}</span>}
   </div>;
+}
+
+// 正文页：自己放大、搜索、往前往后看这份阶段稿（不影响大家跟着翻的那一页）
+function ZoomIn({ id, title, link, page }: { id: string; title: string; link: string; page: number }) {
+  const [open, setOpen] = useState(false);
+  return <>{<button className="sm ghost" onClick={(e) => { e.stopPropagation(); setOpen(true); }}>{t('看稿')}</button>}
+    {open && <ViewerDialog onClose={() => setOpen(false)}><SnapshotViewer id={id} title={title} link={link} startPage={page} /></ViewerDialog>}</>;
 }
 
 function NoPages({ p, pdf, why }: { p: P; pdf?: SnapPdf; why?: string }) {

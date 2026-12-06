@@ -81,6 +81,9 @@ export const getResult = <T,>(path: string): Promise<T> => send(path, { cache: '
 export const uploadFile = (path: string, file: Blob): Promise<{ kind: string; convert_later: boolean }> =>
   (prefetched.clear(), send(path, { method: 'POST', headers: { 'content-type': file.type || 'application/octet-stream' }, body: file }).then((b) => b.result));
 
+// 表单上传（文件连同几个字段，如从 Aldine 提交阶段稿）
+export const postForm = (path: string, form: FormData): Promise<unknown> => (prefetched.clear(), send(path, { method: 'POST', body: form }).then((b) => b.result));
+
 // 接口目录：全部视图和操作的名称、列和参数，只有结构，不含数据
 export interface ApiMeta { tools: { name: string; description: string }[]; views: { view: string; columns: string[] }[]; actions: { action: string; params: string[] }[] }
 export const apiMeta = (): Promise<ApiMeta> => send('/api/meta');
