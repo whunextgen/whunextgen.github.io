@@ -1314,6 +1314,54 @@ export async function uploadMaterial(env: Env, ctx: Ctx, uid: string, pitch: str
   return token;
 }
 
+// ---------- 从 Aldine 提交阶段稿（0293）----------
+// 浏览器用本人的 Aldine 登录编译、取 PDF，连同项目、版本号、本期改了什么、有改动的成员一次交上来（multipart）。
+// 这里不连 Aldine、不用任何 Aldine 的凭据：只校验、存进云空间，再由数据库按贴链接同样的规则记下阶段稿
+export const ALDINE_PROJECT_RE = /^[a-z0-9]{4,20}$/;
+export const COMMIT_RE = /^[0-9a-f]{40}$/;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+// PDF 文件头（%PDF-）在前 1KB 里即认
+export function isPdfBytes(b: Uint8Array): boolean {
+  const head = new TextDecoder('latin1').decode(b.subarray(0, 1024));
+  return head.includes('%PDF-');
+}
+export type AldineSnapshotForm = { project: string; aldine: string; commit: string; note: string | null; authors: string[]; file: Blob };
+export function parseAldineSnapshotForm(f: FormData | null): AldineSnapshotForm | { error: string } {
+  if (!f) return { error: '提交的内容不完整' };
+  const s = (k: string) => { const v = f.get(k); return typeof v === 'string' ? v.trim() : ''; };
+  const project = s('project'), aldine = s('aldine'), commit = s('commit').toLowerCase(), note = s('note');
+  const authors = s('authors').split(',').map((x) => x.trim()).filter(Boolean);
+  const file = f.get('file');
+  if (!UUID_RE.test(project)) return { error: '研究单元不对' };
+  if (!ALDINE_PROJECT_RE.test(aldine)) return { error: 'Aldine 项目编号不对' };
+  if (!COMMIT_RE.test(commit)) return { error: 'Aldine 版本号不对' };
+  if (note.length > 500) return { error: '说明不得超过 500 个字' };
+  if (authors.length > 200 || !authors.every((a) => UUID_RE.test(a))) return { error: '有改动的成员不对' };
+  if (!file || typeof file === 'string') return { error: '没有收到 PDF' };
+  return { project, aldine, commit, note: note || null, authors, file };
+}
+export async function saveAldineSnapshot(env: Env, ctx: Ctx, uid: string, form: AldineSnapshotForm, bytes: Uint8Array): Promise<string> {
+  // 先问能不能交（不能交的不白传），顺带取起名用的研究单元名、第几次、哪一期
+  const [m] = await withUser(env, uid, (sql) => sql`select label, seq, period_start::text as period_start from public.aldine_snapshot_meta(${form.project}::uuid)`);
+  if (!m) throw new DriveError('研究单元不存在');
+  let auth: Auth, token: string;
+  try { auth = await driveAuth(env); token = await driveUploadTo(env, auth, periodKey(m.period_start), periodFolderName(m.period_start), driveFileName(m, '稿件', 'pdf'), bytes, 'application/pdf'); }
+  catch (e) { throw new DriveError(driveSaveFail(e)); }
+  let row: { id: string; old: string | null };
+  try {
+    const [r] = await withUser(env, uid, (sql) => sql`select public.save_aldine_snapshot(${form.project}::text::uuid, ${form.aldine}::text, ${form.commit}::text, ${token}::text, ${String(bytes.byteLength)}::text::bigint, ${form.note}::text, ${`{${form.authors.join(',')}}`}::text::uuid[]) as r`);
+    row = (typeof r?.r === 'string' ? JSON.parse(r.r) : r?.r) as { id: string; old: string | null };
+  } catch (e) {
+    // 没记下的：刚传上去的那份挪到「已替换」
+    const drop = driveRetire(env, auth, token).then((s) => console.log('没记下的阶段稿 PDF', s)).catch(() => null);
+    if (ctx) ctx.waitUntil(drop); else await drop;
+    throw e;
+  }
+  const tail = (async () => { await shareTenantReadable(auth, token, 'file'); if (row?.old) console.log('换下的阶段稿 PDF', await driveRetire(env, auth, String(row.old))); })().catch(() => null);
+  if (ctx) ctx.waitUntil(tail); else await tail;
+  return row.id;
+}
+
 // 快照链接 → 飞书文档：docx、旧版 doc、知识库页面（再查实际的文档）；表格等不导出 PDF
 export function parseFeishuDoc(link: string): { type: 'docx' | 'doc' | 'wiki'; token: string } | { unsupported: string } {
   const m = String(link).match(/\/(docx|docs|doc|wiki|sheets|base|mindnotes|file|slides)\/([A-Za-z0-9]{8,})/);
@@ -2937,6 +2985,18 @@ export default {
         const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
         if (!/^[0-9a-f-]{36}$/.test(String(body.id ?? ''))) return json({ error: '参数有误' }, 400, cors);
         return json({ result: await grantTestDelete(env, uid, String(body.id)) }, 200, cors);
+      }
+      // 从 Aldine 提交阶段稿（0293）：PDF 由浏览器用本人的 Aldine 登录编译取得，连同项目、版本号一起交上来
+      if (url.pathname === '/api/snapshot-aldine' && req.method === 'POST') {
+        if (req.headers.get('origin') !== appOrigin) return json({ error: '来源不允许' }, 403, cors);
+        if (Number(req.headers.get('content-length') ?? 0) > MATERIAL_MAX + 64 * 1024) return json({ error: '阶段稿的 PDF 不超过 50MB' }, 400, cors);
+        const form = parseAldineSnapshotForm(await req.formData().catch(() => null));
+        if ('error' in form) return json({ error: form.error }, 400, cors);
+        const bytes = new Uint8Array(await form.file.arrayBuffer());
+        if (!bytes.byteLength || bytes.byteLength > MATERIAL_MAX) return json({ error: '阶段稿的 PDF 不超过 50MB' }, 400, cors);
+        if (!isPdfBytes(bytes)) return json({ error: '收到的不是 PDF，请在 Aldine 里重新编译后再交' }, 400, cors);
+        try { return json({ result: await saveAldineSnapshot(env, ctx, uid, form, bytes) }, 200, cors); }
+        catch (e) { if (e instanceof DriveError) return json({ error: e.message }, 502, cors); throw e; }
       }
       // 报告材料、快照 PDF（0266，0267 起存飞书云空间）：上传、取短时下载链接、按链接下载。文件只经接口层
       const mat = url.pathname.match(/^\/api\/material\/([0-9a-f-]{36})$/)?.[1];
