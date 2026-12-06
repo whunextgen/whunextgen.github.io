@@ -367,6 +367,8 @@ assert.deepEqual(gone.map((x) => x.cal_event_id), ['demo_rec_med_2']); n++;     
 const med2 = (await q("select id from meeting_session where cal_event_id='demo_rec_med_2'"))[0].id;
 await call(null, 'select calendar_event_gone($1)', [med2]);
 assert.equal((await q('select status from meeting_session where id=$1', [med2]))[0].status, 'cancelled'); n++;
+assert.equal(texts(await fresh(), /^研讨会取消：/).length, 0); n++;                    // 取消通知暂缓 30 分钟，日历上同一天重新出现的当作改期（0295）
+at('2026-12-15T20:32:00+08:00'); await tick();
 rows = await fresh();
 assert.equal(texts(rows, /^研讨会取消：.*「金融」/).length, 1); n++;                   // 金融那一场发过征稿，取消要通知
 assert.equal(texts(rows, /^研讨会取消：.*「医疗」/).length, 0); n++;                   // 12-24 那次还没征稿，不通知
