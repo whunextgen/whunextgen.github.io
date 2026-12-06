@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { rpc, useViews } from '../api';
 import { Badge, Loading } from '../ui';
-import { PALETTES, tryPalette, triedPalette, type Palette } from '../palettes';
+import { CURRENT, PALETTES, tryPalette, triedPalette, type Palette } from '../palettes';
 import { t, tn, LOCALE } from '../i18n';
 
 interface Opt { code: string; name: string; note: string; sort: number; votes: number; mine: boolean; closes_at: string; open: boolean; total_votes: number }
@@ -46,8 +46,8 @@ export function PalettePoll() {
   const { data, error, reload } = useViews<{ opts: Opt[] }>({ opts: ['palette_option'] });
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
-  const [tried, setTried] = useState(() => triedPalette()?.code ?? 'ochre');
-  useEffect(() => { const f = () => setTried(triedPalette()?.code ?? 'ochre'); addEventListener('palette-try', f); return () => removeEventListener('palette-try', f); }, []);
+  const [tried, setTried] = useState(() => triedPalette()?.code ?? CURRENT);
+  useEffect(() => { const f = () => setTried(triedPalette()?.code ?? CURRENT); addEventListener('palette-try', f); return () => removeEventListener('palette-try', f); }, []);
   if (!data) return <Loading error={error} />;
   const opts = [...data.opts].sort((a, b) => a.sort - b.sort);
   const first = opts[0], open = !!first?.open, total = first?.total_votes ?? 0, top = Math.max(1, ...opts.map((o) => o.votes));
@@ -63,6 +63,7 @@ export function PalettePoll() {
       <p className="lede">{tn('中台换不换配色，由大家投票定。四套都以红色为主色，与「正」字标志一致，区别在底色、按钮、侧栏和字体；下面各画了一块小样，点「试用」可以把整个中台临时换成这套配色，到各页看看效果，只改你自己这台电脑的显示，随时可以恢复。每人一票，截止前可以改投；{0}。', { 0: open ? t('北京时间 {closes} 截止', { closes }) : t('投票已截止') })}</p>
       <section className="card">
         <h3>{t('候选配色')} <span className="h3sub">{opts.length} {tn('套 · 已投 {total} 票 ·', { total })} {open ? <Badge tone="pri">{t('进行中')}</Badge> : <Badge>{t('已截止')}</Badge>}</span></h3>
+        {!open && <p className="hint"><b>{t('投票已截止：「朱红 · 冷白」得票最多，已设为全站配色。其他几套仍可试用对照。')}</b></p>}
         <p className="hint">{t('匿名：页面上不显示票是谁投的。系统只为保证每人一票记下账号，不对外展示。')}</p>
         <div className="palette-grid">
           {opts.map((o) => { const p = PALETTES.find((x) => x.code === o.code); return (
@@ -74,8 +75,8 @@ export function PalettePoll() {
                 <div style={{ flex: 1, height: 8, background: 'var(--line)', borderRadius: 4 }}><div style={{ width: `${(o.votes / top) * 100}%`, height: 8, background: 'var(--brand)', borderRadius: 4 }} /></div>
                 <span style={{ minWidth: 40, textAlign: 'right' }}>{o.votes} {t('票')}</span></div>
               <div className="acts" style={{ justifyContent: 'flex-start' }}>
-                {tried === o.code ? <button className="sm ghost" onClick={() => tryPalette(null)}>{o.code === 'ochre' ? t('正在用现行配色') : t('恢复现行配色')}</button>
-                  : <button className="sm ghost" onClick={() => tryPalette(o.code)}>{o.code === 'ochre' ? t('恢复现行配色') : t('试用到整个中台')}</button>}
+                {tried === o.code ? <button className="sm ghost" onClick={() => tryPalette(null)}>{o.code === CURRENT ? t('正在用现行配色') : t('恢复现行配色')}</button>
+                  : <button className="sm ghost" onClick={() => tryPalette(o.code)}>{o.code === CURRENT ? t('恢复现行配色') : t('试用到整个中台')}</button>}
                 {open && (o.mine ? <button className="sm ghost" disabled={busy} onClick={() => vote(null)}>{t('撤回')}</button>
                   : <button className="sm" disabled={busy} onClick={() => vote(o.code)}>{t('投这套')}</button>)}
               </div>

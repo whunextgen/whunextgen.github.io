@@ -1,7 +1,8 @@
 :root{
-  /* 中性的底和白色面板；赤陶红只用在强调和图表上 */
-  --brand:#bc442b;--brand-soft:#fbefeb;--gold:#d99a2b;--gold-lt:#f3d9a4;--blue:#3b6fd4;
-  --bg:#f3f3f0;--paper:#fff;--raise:#f8f8f6;--ink:#16171a;--mute:#6a6e75;--faint:#6a6e75;--line:#e6e6e2;--track:#ebebe7;
+  /* 配色「朱红 · 冷白」（2026-12 配色投票得票最多）：冷白底、白色面板，朱红主色和按钮 */
+  --brand:#c8372d;--brand-soft:#fbeceb;--gold:#d99a2b;--gold-lt:#f3d9a4;--blue:#3b6fd4;
+  --bg:#f5f6f8;--paper:#fff;--raise:#f8f9fb;--ink:#14161b;--mute:#565c66;--faint:#565c66;--line:#e3e5ea;--track:#e9ebef;
+  --btn:#c8372d;--btn-hover:#a92c24;
   --ok:#1f7a4d;--warn:#8a5a00;--bad:#b42318;
   --sans:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Segoe UI",sans-serif;
   --serif:var(--sans);
@@ -547,7 +548,7 @@ tr.sel td{background:var(--raise)}
 .path-attrs .attr i{font-style:normal;font-size:11px;color:var(--mute)}
 
 /* 个人主页与研究单元页：按设计稿 ir-character-card、ir-unit-card */
-.ir{--i-bg:#f1ece2;--i-ink:#17130f;--i-mut:#635b50;--i-line:#17130f;--i-soft:#e4dccd;--i-red:#c2351b;--i-paper:#f8f4ec;--i-serif:"Songti SC","Noto Serif SC","Source Han Serif SC",serif;
+.ir{--i-bg:#fff;--i-ink:#14161b;--i-mut:#565c66;--i-line:#d5d8de;--i-soft:#f1f2f5;--i-red:#c8372d;--i-paper:#fafbfc;--i-serif:var(--sans);
   --i-mono:ui-monospace,"SF Mono",Menlo,monospace;background:var(--i-bg);color:var(--i-ink);margin:0 calc(-1 * clamp(16px,2.4vw,32px));padding:0 clamp(16px,2.4vw,32px) 32px}
 .ir a{color:inherit}
 /* 卡片里做成链接的按钮：不随 .ir a 继承墨色，否则黑底黑字（issue #46） */
