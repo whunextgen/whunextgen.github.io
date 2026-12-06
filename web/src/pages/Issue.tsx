@@ -61,7 +61,7 @@ export function IssuePanel({ me, y, projects, cats, onStage }: { me: Me; y: Budg
     ];
     return { title: t('下达：{0} · {purpose}', { 0: p?.name ?? '', purpose: l.purpose }), submitLabel: t('保存'), fields,
       hint: fields.length === 0 ? t('「{0}」尚未对应学校科目，或没有有效期覆盖 {year} 年的经费卡。请先在「预算参数」中设置科目对应，并在「项目管理」中开出经费卡。', { 0: cat.get(l.category_id)?.name ?? '', year })
-        : t('核定数 {0}。由财务岗决定分配到哪些经费卡，合计不得超过核定数，不使用的经费卡留空。{1}{2}', { 0: money(l.fixed), 1: rec.size ? (prefill ? t('已按系统推荐预填（标有【推荐】），') : t('系统推荐见标有【推荐】的经费卡，')) + t('推荐只按到期回收优先和可用余额计算，不看能否列支，请对照每张卡的可报销答复核对后修改。') : t('系统没有可推荐的经费卡。'), 2: sug && num(sug.short) > 0 ? t('可用余额不足，推荐后仍差 {0}。', { 0: money(sug.short) }) : '' }),
+        : t('核定数 {0}。由财务岗决定分配到哪些经费卡，合计不得超过核定数，不使用的经费卡留空。{1}{2}', { 0: money(l.fixed), 1: rec.size ? (prefill ? t('已按系统推荐预填（标有【推荐】），') : t('系统推荐见标有【推荐】的经费卡，')) + t('推荐先用设了下达优先级的经费卡（在经费卡详情的「修改」中设置，数值小者优先），其余按到期回收优先和可用余额计算，不看能否列支，请对照每张卡的可报销答复核对后修改。') : t('系统没有可推荐的经费卡。'), 2: sug && num(sug.short) > 0 ? t('可用余额不足，推荐后仍差 {0}。', { 0: money(sug.short) }) : '' }),
       run: (v) => rpc('allocate_line', { id: l.id, parts: Object.entries(v).filter(([, x]) => Number(x) > 0).map(([k, x]) => { const [card_id, subject_id] = k.split('|'); return { card_id, subject_id, amount: Number(x) }; }) }).then(reload) };
   };
 
