@@ -33,6 +33,9 @@ export interface Env {
   ALDINE?: { fetch(req: Request): Promise<Response> };   // NAS 上的 Aldine（同一条隧道，NAS 本机 8090 端口）   // 中心 NAS 上的服务：经 Cloudflare 隧道（Workers VPC）连过去，路由器不开端口
 }
 
+// 对成员公布的中台地址（pages.dev，国内能打开）
+export const SITE = 'https://clain-finance.pages.dev';
+
 export const VIEWS = new Set(['hr_summary','hr_interview_opportunity','hr_replacement_option','hr_interview_refusal_balance','hr_interview_trial_stats','hr_invitation_default','hr_interview_calendar','hr_mail_runner_state','hr_mail_job','hr_pending_work','hr_talent','hr_mail_pending','hr_mail_attachment','hr_navigation','hr_pending_account','hr_interview_load','hr_onboarding','hr_personal_status','hr_recruit_settings','hr_interviewer_direction','hr_direction','hr_directory','hr_profile','hr_group','hr_group_choice','hr_person_unit','hr_timeline', 'hr_roster_source', 'hr_mail','hr_invitation','hr_application', 'hr_score', 'hr_approval', 'hr_people', 'hr_record', 'hr_exit', 'hr_handover', 'hr_inbox', 'hr_event', 'hr_reminder', 'hr_option', 'hr_template', 'name_option', 'name_poll', 'palette_option', 'me', 'users', 'card_pick', 'fund_project', 'card_school_subject', 'card_subject_map', 'card_income', 'subject', 'expense_type', 'card', 'cell', 'node', 'cap', 'rule', 'ruling',
   'request', 'request_event', 'procurement_event', 'budget_change', 'fund_event', 'person', 'pay_type', 'staff',
   'payroll_sheet', 'settlement', 'emergency', 'year_actual', 'settle_check',
@@ -1486,7 +1489,7 @@ async function calendarSync(env: Env) {
   const calId = await centerCalendarId(String(w.calendar_id), auth);
   if (!calId) { console.error('中心日历按名称没有搜到'); return; }
   const base = `/calendar/v4/calendars/${encodeURIComponent(calId)}/events`;
-  const origin = env.NOTICE_ORIGIN || 'https://clain-finance.pages.dev';
+  const origin = env.NOTICE_ORIGIN || SITE;
   // 一、先读：重复日程按每一次展开（日程视图一次至多 40 天，分段读）；有一段读不到的，这一轮不处理，免得误判为已删
   const items = new Map<string, { id: string; summary: string; start: number | null; end: number | null; date: string | null; status: string; url: string | null;
     zoom_id?: string | null; zoom_url?: string | null; zoom_pwd?: string | null; is_exception?: boolean | null }>();
@@ -1808,7 +1811,7 @@ async function extractQueries(env: Env) {
 }
 
 // ---------- 反馈转 GitHub issue ----------
-export function feedbackIssue(f: { seq: number; body: string; page: string | null; page_title: string | null; user_name: string; created_at: string | Date; owner?: string | null }, origin = 'https://clain-finance.pages.dev') {
+export function feedbackIssue(f: { seq: number; body: string; page: string | null; page_title: string | null; user_name: string; created_at: string | Date; owner?: string | null }, origin = SITE) {
   const first = f.body.trim().split('\n')[0].slice(0, 50);
   const at = new Date(new Date(f.created_at).getTime() + 8 * 3600e3).toISOString().slice(0, 16).replace('T', ' ');
   const page = f.page ? `${f.page_title ? `${f.page_title}（${origin}/${f.page.replace(/^\/+/, '')}）` : `${origin}/${f.page.replace(/^\/+/, '')}`}` : '未记录';
@@ -2168,7 +2171,7 @@ async function biweeklyTasks(env: Env) {
     body: JSON.stringify({ app_id: env.FEISHU_BOT_APP_ID || env.FEISHU_APP_ID, app_secret: env.FEISHU_BOT_APP_SECRET || env.FEISHU_APP_SECRET }) }).catch(() => null);
   const out: [string, string, string, boolean, string | null, string | null][] = [];
   for (const r of rows as any[]) {
-    const call = tok?.tenant_access_token ? taskCall(r, env.NOTICE_ORIGIN || 'https://clain-finance.pages.dev', env.FEISHU_APP_ID) : null;
+    const call = tok?.tenant_access_token ? taskCall(r, env.NOTICE_ORIGIN || SITE, env.FEISHU_APP_ID) : null;
     if (!call) { out.push([r.project_id, r.period_start, r.act, false, null, tok?.tenant_access_token ? '任务编号无效' : '无法获取应用凭证']); continue; }
     const res = await feishu(call.path, { method: call.method, headers: { 'content-type': 'application/json; charset=utf-8', authorization: `Bearer ${tok.tenant_access_token}` },
       body: call.body ? JSON.stringify(call.body) : undefined }).catch((e) => ({ code: -1, msg: String(e?.message ?? e) }));
@@ -2484,6 +2487,123 @@ export async function mcp(req: Request, run: Run): Promise<Response> {
   return json(rpcErr(msg.id, -32601, '不支持的方法'));
 }
 
+// ---------- OIDC：正则作为身份提供方，NAS 上的 Aldine 等凭正则单点登录 ----------
+// 授权码、访问令牌都用 sign() 签，不落库；身份令牌用 Ed25519 签名，私钥由 SESSION_SECRET 经 HKDF 派生，不另存密钥
+export const OIDC_ISSUER = `${SITE}/oidc`;
+// 登记的客户端：都是公开客户端（无密钥，只凭 PKCE），回调地址须完全一致
+export const OIDC_CLIENTS: Record<string, { redirectUris: string[] }> = {
+  aldine: { redirectUris: [`${SITE}/nas/aldine/api/auth/oauth/oidc/callback`] },
+};
+const OIDC_CODE_TTL = 60, OIDC_AT_TTL = 300, OIDC_ID_TTL = 300;
+export const OIDC_DISCOVERY = {
+  issuer: OIDC_ISSUER,
+  authorization_endpoint: `${OIDC_ISSUER}/authorize`,
+  token_endpoint: `${OIDC_ISSUER}/token`,
+  userinfo_endpoint: `${OIDC_ISSUER}/userinfo`,
+  jwks_uri: `${OIDC_ISSUER}/jwks`,
+  scopes_supported: ['openid', 'profile', 'email'],
+  response_types_supported: ['code'],
+  response_modes_supported: ['query'],
+  grant_types_supported: ['authorization_code'],
+  subject_types_supported: ['public'],
+  id_token_signing_alg_values_supported: ['EdDSA'],
+  token_endpoint_auth_methods_supported: ['none'],
+  code_challenge_methods_supported: ['S256'],
+  claims_supported: ['iss', 'sub', 'aud', 'exp', 'iat', 'nonce', 'name', 'email', 'email_verified'],
+  authorization_response_iss_parameter_supported: true,   // 回调都带 iss（RFC 9207）
+};
+// 签名密钥：每个进程派生一次
+let oidcKeyCache: { secret: string; p: Promise<{ key: CryptoKey; jwk: { kty: string; crv: string; x: string; kid: string; alg: string; use: string } }> } | null = null;
+export function oidcKey(secret: string) {
+  if (oidcKeyCache?.secret === secret) return oidcKeyCache.p;
+  const p = (async () => {
+    const ikm = await crypto.subtle.importKey('raw', enc.encode(secret), 'HKDF', false, ['deriveBits']);
+    const seed = new Uint8Array(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: enc.encode('zhengze-oidc-ed25519-v1') }, ikm, 256));
+    const pkcs8 = new Uint8Array([...'302e020100300506032b657004220420'.match(/../g)!.map((h) => parseInt(h, 16)), ...seed]);
+    const pub = (await crypto.subtle.exportKey('jwk', await crypto.subtle.importKey('pkcs8', pkcs8, { name: 'Ed25519' }, true, ['sign']))) as JsonWebKey;
+    const key = await crypto.subtle.importKey('pkcs8', pkcs8, { name: 'Ed25519' }, false, ['sign']);
+    const x = String(pub.x);
+    const kid = b64u(await crypto.subtle.digest('SHA-256', enc.encode(x))).slice(0, 16);
+    return { key, jwk: { kty: 'OKP', crv: 'Ed25519', x, kid, alg: 'EdDSA', use: 'sig' } };
+  })();
+  oidcKeyCache = { secret, p };
+  p.catch(() => { if (oidcKeyCache?.p === p) oidcKeyCache = null; });
+  return p;
+}
+const b64json = (o: unknown) => b64u(enc.encode(JSON.stringify(o)));
+export async function oidcJwt(secret: string, claims: Record<string, unknown>) {
+  const { key, jwk } = await oidcKey(secret);
+  const input = `${b64json({ alg: 'EdDSA', typ: 'JWT', kid: jwk.kid })}.${b64json(claims)}`;
+  return `${input}.${b64u(await crypto.subtle.sign({ name: 'Ed25519' }, key, enc.encode(input)))}`;
+}
+type OidcUser = { id: string; name: string; email: string | null; active: boolean };
+const oidcUser = async (run: Run, uid: string) => ((await run(uid, 'select id, name, email, active from public.oidc_profile()', []))[0] ?? null) as OidcUser | null;
+const oidcClaims = (u: OidcUser) => ({ name: u.name, ...(u.email ? { email: u.email, email_verified: true } : {}) });   // 邮箱来自飞书登录
+const oidcPage = (msg: string, status = 400) => new Response(msg, { status, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
+const oauthErr = (error: string, desc: string, status = 400, h: Record<string, string> = {}) => json({ error, error_description: desc }, status, { 'cache-control': 'no-store', ...h });
+
+export async function oidc(req: Request, secret: string, run: Run, session: string | undefined, now = Date.now()): Promise<Response> {
+  const path = new URL(req.url).pathname.slice('/oidc'.length);
+  if (path === '/.well-known/openid-configuration') return json(OIDC_DISCOVERY, 200, { 'cache-control': 'public, max-age=300' });
+  if (path === '/jwks') return json({ keys: [(await oidcKey(secret)).jwk] }, 200, { 'cache-control': 'public, max-age=300' });
+
+  if (path === '/authorize' && req.method === 'GET') {
+    const q = new URL(req.url).searchParams;
+    const clientId = q.get('client_id') ?? '', redirectUri = q.get('redirect_uri') ?? '';
+    // 客户端或回调地址不对：不跳转，就地说明
+    if (!OIDC_CLIENTS[clientId]?.redirectUris.includes(redirectUri)) return oidcPage('登录请求无效：未登记的应用或回调地址');
+    const state = q.get('state'), nonce = q.get('nonce'), challenge = q.get('code_challenge') ?? '';
+    const back = (p: Record<string, string>) => {
+      const to = new URL(redirectUri);
+      for (const [k, v] of Object.entries(p)) to.searchParams.set(k, v);
+      if (state !== null) to.searchParams.set('state', state);
+      to.searchParams.set('iss', OIDC_ISSUER);
+      return new Response(null, { status: 302, headers: { location: to.toString(), 'cache-control': 'no-store' } });
+    };
+    if (q.get('response_type') !== 'code') return back({ error: 'unsupported_response_type', error_description: 'response_type 须为 code' });
+    if (!(q.get('scope') ?? '').split(' ').includes('openid')) return back({ error: 'invalid_scope', error_description: 'scope 须含 openid' });
+    if (q.get('code_challenge_method') !== 'S256' || !/^[A-Za-z0-9_-]{43}$/.test(challenge)) return back({ error: 'invalid_request', error_description: '须用 PKCE（S256）' });
+    if ((state?.length ?? 0) > 512 || (nonce?.length ?? 0) > 256) return back({ error: 'invalid_request', error_description: 'state 或 nonce 过长' });
+    const uid = await verify(secret, 'uid', session, now);
+    if (!uid) {
+      if ((q.get('prompt') ?? '').split(' ').includes('none')) return back({ error: 'login_required', error_description: '未登录正则' });
+      return new Response(null, { status: 302, headers: { location: '/auth/feishu/login', 'cache-control': 'no-store' } });
+    }
+    const u = await oidcUser(run, uid);
+    if (!u?.active) return oidcPage('你的正则账号未启用或已停用，不能用它登录', 403);
+    const code = await sign(secret, 'oidc_code', b64json({ u: u.id, c: clientId, r: redirectUri, p: challenge, n: nonce }), OIDC_CODE_TTL, now);
+    return back({ code });
+  }
+
+  if (path === '/token' && req.method === 'POST') {
+    const f = new URLSearchParams(await req.text());
+    if (f.get('grant_type') !== 'authorization_code') return oauthErr('unsupported_grant_type', '只支持 authorization_code');
+    const clientId = f.get('client_id') ?? '';
+    if (!OIDC_CLIENTS[clientId]) return oauthErr('invalid_client', '未登记的应用');
+    const raw = await verify(secret, 'oidc_code', f.get('code') ?? undefined, now);
+    let c: { u: string; c: string; r: string; p: string; n: string | null } | null = null;
+    try { c = raw ? JSON.parse(new TextDecoder().decode(unb64u(raw))) : null; } catch { c = null; }
+    if (!c || c.c !== clientId || c.r !== f.get('redirect_uri')) return oauthErr('invalid_grant', '授权码无效或已过期');
+    const verifier = f.get('code_verifier') ?? '';
+    if (!/^[A-Za-z0-9._~-]{43,128}$/.test(verifier) || !same(b64u(await crypto.subtle.digest('SHA-256', enc.encode(verifier))), c.p)) return oauthErr('invalid_grant', 'PKCE 校验未通过');
+    const u = await oidcUser(run, c.u);
+    if (!u?.active) return oauthErr('invalid_grant', '账号未启用或已停用');
+    const iat = Math.floor(now / 1000);
+    const idToken = await oidcJwt(secret, { iss: OIDC_ISSUER, sub: u.id, aud: clientId, iat, exp: iat + OIDC_ID_TTL, ...(c.n ? { nonce: c.n } : {}), ...oidcClaims(u) });
+    return json({ id_token: idToken, access_token: await sign(secret, 'oidc_at', u.id, OIDC_AT_TTL, now), token_type: 'Bearer', expires_in: OIDC_AT_TTL },
+      200, { 'cache-control': 'no-store', pragma: 'no-cache' });
+  }
+
+  if (path === '/userinfo' && (req.method === 'GET' || req.method === 'POST')) {
+    const bearer = (req.headers.get('authorization') ?? '').match(/^Bearer\s+(\S+)$/i)?.[1];
+    const uid = await verify(secret, 'oidc_at', bearer, now);
+    const u = uid ? await oidcUser(run, uid) : null;
+    if (!u?.active) return oauthErr('invalid_token', '访问令牌无效或已过期', 401, { 'www-authenticate': 'Bearer error="invalid_token"' });
+    return json({ sub: u.id, ...oidcClaims(u) }, 200, { 'cache-control': 'no-store' });
+  }
+  return json({ error: 'not found' }, 404);
+}
+
 export default {
   async fetch(req: Request, env: Env, ctx?: { waitUntil(p: Promise<unknown>): void }): Promise<Response> {
     const url = new URL(req.url);
@@ -2642,8 +2762,11 @@ export default {
         }
         const at = new Date(Date.now() + 8 * 3600e3).toISOString().slice(5, 16).replace('T', ' ');
         const key = (x: unknown) => (typeof x === 'string' && /^[\w-]{8,80}$/.test(x) ? x : undefined);
-        return toast('success', '已同意', noticeCard({ ...body, done: `你已同意 · ${at}` }, env.NOTICE_ORIGIN || 'https://clain-finance.pages.dev', env.FEISHU_APP_ID, { red: key(val.r), white: key(val.w) }).card);
+        return toast('success', '已同意', noticeCard({ ...body, done: `你已同意 · ${at}` }, env.NOTICE_ORIGIN || SITE, env.FEISHU_APP_ID, { red: key(val.r), white: key(val.w) }).card);
       }
+
+      // ---------- OIDC：Aldine 等凭正则登录（发现文档、公钥、授权、换令牌、用户信息） ----------
+      if (url.pathname.startsWith('/oidc/')) return await oidc(req, env.SESSION_SECRET, pgRun(env), jar.fp_session);
 
       // ---------- NAS：/nas/ 下的请求转给中心 NAS（经隧道），只有登录了正则的人能进 ----------
       // /nas/aldine/… 是 Aldine（论文协作编辑），路径原样转过去（Aldine 设了 ALDINE_BASE_PATH=/nas/aldine）；其余 /nas/… 去掉前缀转给测试页
@@ -2926,14 +3049,14 @@ export default {
       // 原地改（0259）：只改原来那条，改不成记为失败，不另发新消息
       if (body.edit_of != null && /^\d{1,18}$/.test(String(body.edit_of))) {
         const err = await editInPlace(env, { authorization: `Bearer ${tok.tenant_access_token}` }, Number(body.edit_of),
-          noticeCard({ ...body, group: true }, env.NOTICE_ORIGIN || 'https://clain-finance.pages.dev', env.FEISHU_APP_ID, markKeys).card);
+          noticeCard({ ...body, group: true }, env.NOTICE_ORIGIN || SITE, env.FEISHU_APP_ID, markKeys).card);
         if (err) await withUser(env, null, (sql) => sql`select public.outbox_fail(${String(m.msg_id)}::bigint, ${err})`).catch(() => null);
         results.push([String(m.msg_id), !err, err]);
         continue;
       }
       // 研讨会现场卡片：发过的原地更新（PATCH），没发过或那一条已被撤回删除的另发一张，记下消息编号
       if (group && body.live && typeof body.live === 'object' && typeof body.live_session === 'string') {
-        const card = liveCard(body.live as LiveState, env.NOTICE_ORIGIN || 'https://clain-finance.pages.dev', env.FEISHU_APP_ID);
+        const card = liveCard(body.live as LiveState, env.NOTICE_ORIGIN || SITE, env.FEISHU_APP_ID);
         let lr: any = null;
         if (typeof body.live_msg === 'string' && body.live_msg) {
           lr = await feishu(`/im/v1/messages/${encodeURIComponent(body.live_msg)}`, { method: 'PATCH', headers: { 'content-type': 'application/json; charset=utf-8', authorization: `Bearer ${tok.tenant_access_token}` },
@@ -3008,7 +3131,7 @@ export default {
       const plain = group && (body.plain === true || (m.target_id === 'assist' && ((body.mention ?? []).length > 0 || (body.mention_ids ?? []).length > 0)));
       let r = plain
         ? await send('text', { text: `${(body.mention_ids ?? []).filter((x: { id: string }) => /^ou_[0-9a-z]{10,64}$/.test(x.id)).map((x: { id: string; name: string }) => `<at user_id="${x.id}">${x.name}</at> `).join('')}${body.text}${typeof body.url === 'string' && /^https:\/\/\S+$/.test(body.url) ? `\n${body.url}` : ''}` })
-        : await send('interactive', noticeCard({ ...body, group }, env.NOTICE_ORIGIN || 'https://clain-finance.pages.dev', env.FEISHU_APP_ID, markKeys, actToken).card);
+        : await send('interactive', noticeCard({ ...body, group }, env.NOTICE_ORIGIN || SITE, env.FEISHU_APP_ID, markKeys, actToken).card);
       const why = (x: any) => `飞书返回 ${x?.code}：${String(x?.msg ?? '').slice(0, 200)}`;
       let note: string | null = [markNote, mentionNote].filter(Boolean).join('；') || null;
       if (r?.code !== 0) { note = `卡片未发出，已改发文字。${why(r)}`; r = await send('text', { text: `${group && body.all === true ? '<at user_id="all">所有人</at> ' : ''}${(body.mention_ids ?? []).map((x: { id: string; name: string }) => `<at user_id="${x.id}">${x.name}</at> `).join('')}【正则】${body.text}` }); }
