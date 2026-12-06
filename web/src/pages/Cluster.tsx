@@ -16,6 +16,7 @@ type HourKey = 'granted_hours' | 'used_hours' | 'left_hours' | 'expired_hours';
 
 export function ClusterPage({ me }: { me: Me }) {
   const sync = can(me, 'cluster.sync');
+  const grant = can(me, 'resource.grant');
   const { data, error, reload } = useViews<{ cq: ClusterQuota[]; topics: ClusterTopic[]; nodes: ClusterNode[]; accs: ClusterAccount[]; reqs: ClusterRequest[]; use: ClusterUsage[] }>({
     cq: ['cluster_quota'], topics: ['cluster_topic'], nodes: ['cluster_node'], accs: ['cluster_account'], reqs: ['cluster_request'], use: ['cluster_usage'],
   });
@@ -52,6 +53,14 @@ export function ClusterPage({ me }: { me: Me }) {
       { name: 'note', label: t('说明（没有开通时必填）'), required: false }],
     run: (v) => rpc('finish_cluster_request', { id: q.id, ok: v.ok === 'true', note: v.note || null }),
   });
+  // 直接加卡时：不经名义币购买，集群下一次同步按新的额度设 QOS
+  const grantAct = (q: ClusterQuota): Act => ({
+    label: t('保存'), title: t('直接加卡时：{project_name}', { project_name: q.project_name }),
+    hint: t('这一笔不经名义币兑换，直接记在研究单元名下，集群下一次同步时按新的累计额度设 QOS。原因必填，负责人和财务岗会收到通知。'),
+    fields: [{ name: 'hours', label: t('加多少小时'), required: true },
+      { name: 'note', label: t('原因'), required: true }],
+    run: (v) => rpc('grant_compute_hours', { project: q.project_id, hours: v.hours, note: v.note }),
+  });
 
   return (
     <>
@@ -72,7 +81,7 @@ export function ClusterPage({ me }: { me: Me }) {
         <p className="hint">{t('每笔兑换买后有效期内可用，先买的先扣。回执是集群按该研究单元的 QOS 设定额度后报回的确认；「已执行」且总额度与累计换得减已过期一致才算对得上。')}</p>
         {quotas.length === 0 ? <Empty>{t('还没有研究单元换得 GPU 卡时。')}</Empty> : (
           <div className="scroll"><table>
-            <thead><tr><th>{t('研究单元')}</th><th>QOS</th><th className="r">{t('换得')}</th><th className="r">{t('已用')}</th><th className="r">{t('剩余')}</th><th className="r">{t('已过期')}</th><th>{t('最近到期')}</th><th>{t('集群回执')}</th><th className="r">{t('集群账号')}</th></tr></thead>
+            <thead><tr><th>{t('研究单元')}</th><th>QOS</th><th className="r">{t('换得')}</th><th className="r">{t('已用')}</th><th className="r">{t('剩余')}</th><th className="r">{t('已过期')}</th><th>{t('最近到期')}</th><th>{t('集群回执')}</th><th className="r">{t('集群账号')}</th>{grant && <th />}</tr></thead>
             <tbody>{quotas.map((q) => (
               <tr key={q.project_id}><td><a href={`#/project/${q.project_id}`}>{q.project_name}</a><span className="sub2">{q.project_code}</span></td>
                 <td><span className="code">{`--qos=${q.qos}`}</span> <button className="sm ghost" onClick={() => copyQos(q.project_id, `--qos=${q.qos}`)}>{copied === q.project_id ? t('已复制') : t('复制')}</button>
@@ -82,7 +91,8 @@ export function ClusterPage({ me }: { me: Me }) {
                 <td>{q.next_expiry ? day(q.next_expiry) : '—'}</td>
                 <td>{q.last_ack ? <>{q.last_ack.ok ? <Badge tone="ok">{t('已执行')}</Badge> : <Badge tone="bad">{t('未执行')}</Badge>}
                   <div className="sub2">{hrs(q.last_ack.hours)} {t('卡时')} · {at(q.last_ack.at)}</div>{q.last_ack.note && <div className="sub2">{q.last_ack.note}</div>}</> : <span className="sub2">{t('尚未回执')}</span>}</td>
-                <td className="r">{list(q.cluster_users).length} / {q.members.length}</td></tr>
+                <td className="r">{list(q.cluster_users).length} / {q.members.length}</td>
+                {grant && <td className="r"><button className="sm ghost" onClick={() => setAct(grantAct(q))}>{t('加卡时')}</button></td>}</tr>
             ))}</tbody>
           </table></div>
         )}
