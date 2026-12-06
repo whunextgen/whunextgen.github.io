@@ -270,7 +270,7 @@ function PortalApp() {
     : current === '/parallel-report' ? <ParallelReportPage me={me} />
     : current === '/projects' ? <Projects me={me} focus={arg || undefined} />
     : current === '/apply' ? <ApplyPage me={me} />
-    : current === '/biweekly' ? <Biweekly />
+    : current === '/biweekly' ? <Biweekly me={me} />
     : current === '/people' ? <People me={me} />
     : current === '/path' ? <PathPage me={me} start={arg || undefined} />
     : current === '/iterate' ? <IteratePage me={me} />

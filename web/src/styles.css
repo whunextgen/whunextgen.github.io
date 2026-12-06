@@ -888,6 +888,9 @@ dialog.snap-dialog{width:min(560px,calc(100vw - 32px))}
 .aldine-list .sub2,.snap-dialog fieldset .sub2,.apply-dialog fieldset .sub2{display:block}
 .aldine-warn{display:block;color:var(--bad);margin-top:4px}
 .aldine-errs{margin:6px 0;padding-left:18px;font-size:12.5px}.aldine-errs code{font-size:12px}
+.bw-link{border:1px solid var(--line);background:var(--raise);border-radius:8px;padding:10px 12px;margin-bottom:12px}
+.bw-aldine h5{margin:0 0 6px;font-size:13.5px}.bw-aldine h5 .sub2{margin-left:6px;font-weight:400}.bw-aldine table{font-size:12.5px}
+.bw-link > .hint:last-child{margin-bottom:0}
 @media (max-width:640px){
   .pv-side,.pv-thumbs-btn{display:none}
   .pv-title{display:none}

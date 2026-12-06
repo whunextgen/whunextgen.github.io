@@ -4,7 +4,9 @@
 // 本人账号的名字即正则 OIDC 登录时的 name，见 Aldine auth.createAccount）、onBehalfOf（Assistant 代办的提交写着请求人的显示名）、
 // coAuthors（同一次自动保存里一起写的人，「Claude (for 某某)」这样写的是代办的）。Aldine 不对外给账号的 OIDC sub，所以只能按显示名对。
 
-export interface AldineCommit { hash: string; date: string; author: string; message?: string; onBehalfOf?: string; client?: string; coAuthors?: string[] }
+export interface AldineCommit { hash: string; date: string; author: string; message?: string; onBehalfOf?: string; client?: string; coAuthors?: string[];
+  // 带 details 读时 Aldine 给的改动明细。字段名按常见写法兼容（files / changes，每项 path 与 additions/deletions 或 insertions/deletions；或者 stats 合计），没有的按缺省处理
+  files?: unknown; changes?: unknown; stats?: unknown; additions?: unknown; deletions?: unknown; insertions?: unknown }
 export interface AldineCompile { ok?: boolean; pdf?: string | null; pdfUrl?: string | null; pdfStale?: boolean; pdfTruncated?: boolean; timedOut?: boolean; stopped?: boolean;
   error?: string; errors?: { type?: string; line?: number | null; message?: string; file?: string }[]; pages?: number; quotaExceeded?: boolean }
 
@@ -61,7 +63,8 @@ export const normName = (s: string) => noEmail(String(s ?? '')).normalize('NFKC'
 // 对到名单：名字一样的勾上；名单里同名的不猜，和对不上的一起列出来。self 是本人在 Aldine 里的显示名（改过名也认得出本人）
 export function matchAuthors(names: string[], roster: [string, string][], self?: { name: string; id: string } | null): { ids: string[]; unmatched: string[]; ambiguous: string[] } {
   const byName = new Map<string, string[]>();
-  for (const [id, name] of roster) { const k = normName(name); byName.set(k, [...(byName.get(k) ?? []), id]); }
+  // 同一人在名单里有两行的（先离开又加回来的）只算一个
+  for (const [id, name] of roster) { const k = normName(name); byName.set(k, [...new Set([...(byName.get(k) ?? []), id])]); }
   const ids = new Set<string>(), unmatched: string[] = [], ambiguous: string[] = [];
   for (const n of names) {
     const k = normName(n);
@@ -104,4 +107,93 @@ export function compileOutcome(r: AldineCompile | null | undefined, projectId: s
 // 编译返回的 PDF 地址只认 Aldine 自己的输出接口（防止被引去取别处的东西）
 export function safeOutputUrl(url: string, projectId: string): boolean {
   return url.startsWith(`${ALDINE_BASE}/api/projects/${projectId}/output?`);
+}
+
+// ---------- 读取超时 ----------
+// Aldine 经隧道转发，偶尔十几秒没有应答。一般的读取 15 秒为限；编译的请求另给长一些（编得久的应答可能断，断了改为查状态），总共最多等 5 分钟
+export const ALDINE_TIMEOUT_MS = 15_000;
+export const COMPILE_POST_MS = 90_000;
+export const COMPILE_MAX_MS = 5 * 60_000;
+export const PDF_FETCH_MS = 120_000;
+export class AldineTimeout extends Error { constructor() { super('aldine-timeout'); this.name = 'AldineTimeout'; } }
+// 到时就中止请求并报 AldineTimeout；run 不理会 signal 的也照样按时结束
+export async function withTimeout<T>(run: (signal: AbortSignal) => Promise<T>, ms: number): Promise<T> {
+  const ctl = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, no) => { timer = setTimeout(() => { no(new AldineTimeout()); ctl.abort(); }, ms); });
+  try { return await Promise.race([run(ctl.signal), late]); } finally { clearTimeout(timer); }
+}
+// 编译等了多久：一分钟内照常，三分钟内说明编得慢，再久说明最多等到 5 分钟
+export const compileWaitStage = (sec: number): 'normal' | 'slow' | 'long' => sec < 60 ? 'normal' : sec < 180 ? 'slow' : 'long';
+
+// ---------- 双周表：上一期的 Aldine 改动 ----------
+const count = (v: unknown): number | null => typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : null;
+// 一次提交改了哪些文件、增删多少行；Aldine 没给行数的记 null
+export function commitDiff(c: AldineCommit): { files: string[]; added: number | null; removed: number | null } {
+  const list = Array.isArray(c.files) ? c.files : Array.isArray(c.changes) ? c.changes : [];
+  const files: string[] = []; let added: number | null = null, removed: number | null = null;
+  const add = (a: number | null, r: number | null) => { if (a !== null) added = (added ?? 0) + a; if (r !== null) removed = (removed ?? 0) + r; };
+  for (const x of list) {
+    if (typeof x === 'string') { if (x.trim()) files.push(x.trim()); continue; }
+    if (!x || typeof x !== 'object') continue;
+    const o = x as Record<string, unknown>;
+    const path = [o.path, o.file, o.filename, o.name, o.newPath].find((v) => typeof v === 'string' && v.trim()) as string | undefined;
+    if (path) files.push(path.trim());
+    add(count(o.additions ?? o.insertions ?? o.added), count(o.deletions ?? o.removed ?? o.deleted));
+  }
+  if (added === null && removed === null) {
+    const st = (c.stats && typeof c.stats === 'object' ? c.stats : c) as Record<string, unknown>;
+    add(count(st.additions ?? st.insertions), count(st.deletions));
+  }
+  return { files: [...new Set(files)], added, removed };
+}
+// 某段时间内的提交：[from, to)
+export function commitsBetween(log: AldineCommit[], fromAt: string, toAt: string): AldineCommit[] {
+  const a = Date.parse(fromAt), b = Date.parse(toAt);
+  return log.filter((c) => { const d = Date.parse(c.date); return d >= a && d < b; });
+}
+export type PersonChange = { id: string; name: string; commits: number; files: string[]; added: number | null; removed: number | null };
+export type NameCount = { name: string; commits: number };
+export type PeriodChanges = { commits: number; people: PersonChange[]; unmatched: NameCount[]; ambiguous: NameCount[]; lines: boolean };
+// 上一期每人的提交次数、改动的文件、增删行。一次提交有几个人的（一起写的、Assistant 代办的），每人各记一次，文件和行数也各记一份
+export function periodChanges(log: AldineCommit[], fromAt: string, toAt: string, roster: [string, string][], self?: { name: string; id: string } | null): PeriodChanges {
+  const commits = commitsBetween(log, fromAt, toAt);
+  const by = new Map<string, { commits: number; files: Map<string, number>; added: number | null; removed: number | null }>();
+  const un = new Map<string, number>(), amb = new Map<string, number>();
+  let lines = false;
+  for (const c of commits) {
+    const d = commitDiff(c);
+    if (d.added !== null || d.removed !== null) lines = true;
+    const ids = new Set<string>();
+    for (const n of commitPeople(c)) {
+      const m = matchAuthors([n], roster, self);
+      if (m.ids[0]) ids.add(m.ids[0]);
+      else if (m.ambiguous.length) amb.set(n, (amb.get(n) ?? 0) + 1);
+      else if (m.unmatched.length) un.set(n, (un.get(n) ?? 0) + 1);
+    }
+    for (const id of ids) {
+      const p = by.get(id) ?? { commits: 0, files: new Map(), added: null, removed: null };
+      p.commits++;
+      for (const f of d.files) p.files.set(f, (p.files.get(f) ?? 0) + 1);
+      if (d.added !== null) p.added = (p.added ?? 0) + d.added;
+      if (d.removed !== null) p.removed = (p.removed ?? 0) + d.removed;
+      by.set(id, p);
+    }
+  }
+  const order = new Map(roster.map(([id], i) => [id, i]));
+  const people = [...by.entries()].map(([id, p]): PersonChange => ({ id, name: roster.find(([x]) => x === id)?.[1] ?? id, commits: p.commits,
+    files: [...p.files.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([f]) => f), added: p.added, removed: p.removed }))
+    .sort((a, b) => b.commits - a.commits || (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+  const list = (m: Map<string, number>) => [...m.entries()].map(([name, n]) => ({ name, commits: n })).sort((a, b) => b.commits - a.commits);
+  return { commits: commits.length, people, unmatched: list(un), ambiguous: list(amb), lines };
+}
+// 成员分工的初稿：每人一行，总长不超过 max（双周表成员分工 500 字）；放不下的人用 more(n) 收尾，单行太长的截断
+export function divisionDraft(people: PersonChange[], line: (p: PersonChange) => string, max: number, more: (n: number) => string): string {
+  const cut = (x: string) => [...x].length > max ? [...x].slice(0, max - 1).join('') + '…' : x;
+  const lines = people.map((p) => cut(line(p)));
+  for (let k = lines.length; k >= 0; k--) {
+    const text = (k < lines.length ? [...lines.slice(0, k), more(lines.length - k)] : lines).join('\n');
+    if ([...text].length <= max) return text;
+  }
+  return cut(more(people.length));
 }

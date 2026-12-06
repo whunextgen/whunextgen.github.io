@@ -1,8 +1,11 @@
 import { useState, type FormEvent } from 'react';
-import { rpc, useViews, type BiweeklyReport, type BiweeklyStatus, type BwStage } from '../api';
+import { rpc, useViews, type BiweeklyReport, type BiweeklyStatus, type BwStage, type Me, type ProjectMember } from '../api';
 import { Badge, Empty, Loading, day } from '../ui';
 import { addDays } from '../token';
 import { t, tn } from '../i18n';
+import { AldineChanges } from '../aldine';
+import { SnapshotViewer, ViewerDialog } from '../pdfview';
+import type { SnapPdf, Snapshot } from '../iterate';
 
 // 双周表：每个研究单元每两周登记一次，只在每期第一天（登记日）登记，交上一期的结果和这一期的计划；过了当天不补登。期次与名义币相同。
 // 上半部分是本人所在研究单元的登记，下半部分按课题列出全部研究单元的登记情况，点研究单元看历次登记。
@@ -22,7 +25,33 @@ const FIELDS: { k: 'question' | 'done' | 'changed' | 'issues' | 'division' | 'ne
   { k: 'next', label: t('下一轮安排与预期'), max: 1000, rows: 3 },
 ];
 
-function ReportForm({ unit, period, cur, last, onSaved }: { unit: BiweeklyStatus; period: string; cur?: BiweeklyReport; last?: BiweeklyReport; onSaved: () => void }) {
+// 与 Aldine 联动：研究单元最近一份从 Aldine 交的阶段稿记着哪个 Aldine 项目，就读哪个；没有的不显示（不另设绑定）
+export type AldineLink = { project: string; roster: [string, string][]; me: string; snap: Snapshot | null; snapIsCurrent: boolean };
+export function aldineLinkOf(snaps: Snapshot[], pdfs: SnapPdf[], members: ProjectMember[], unit: BiweeklyStatus, period: string, me: string): AldineLink | null {
+  const mine = snaps.filter((x) => x.project_id === unit.project_id && !x.person_id).sort((a, b) => b.period_start.localeCompare(a.period_start) || b.seq - a.seq);
+  const project = mine.find((x) => x.aldine_project)?.aldine_project;
+  if (!project) return null;
+  // 名单：上一期在名单上的都算（期中离开的也算），负责人在前
+  const from = addDays(period, -14);
+  const m = members.filter((x) => x.project_id === unit.project_id && (!x.left_on || day(x.left_on) >= from)).map((x): [string, string] => [x.user_id, x.user_name])
+    .filter(([id], i, xs) => xs.findIndex(([y]) => y === id) === i);   // 先离开又加回来的只算一行
+  const roster = unit.leader_id && !m.some(([id]) => id === unit.leader_id) ? [[unit.leader_id, unit.leader_name ?? t('负责人')] as [string, string], ...m] : m;
+  // 本期的阶段稿；本期还没交的，看上一期的。存了 PDF 的（从 Aldine 交的、导出或上传了 PDF 的）才能在正则里看
+  const hasPdf = (x: Snapshot) => !!x.aldine_project || pdfs.some((y) => y.snapshot_id === x.id && y.ready);
+  const cur = mine.find((x) => day(x.period_start) === period), prev = mine.find((x) => day(x.period_start) === from);
+  const snap = cur && hasPdf(cur) ? cur : !cur && prev && hasPdf(prev) ? prev : null;
+  return { project, roster, me, snap, snapIsCurrent: !!snap && snap === cur };
+}
+
+function SnapOpen({ snap, current }: { snap: Snapshot; current: boolean }) {
+  const [open, setOpen] = useState(false);
+  const title = t('第 {seq} 次阶段稿', { seq: snap.seq });
+  return <p className="hint">{current ? t('本期阶段稿：') : t('本期还没有交阶段稿，上一期的：')}{title}（{day(snap.submitted_at)}）{' '}
+    <button type="button" className="sm ghost" onClick={() => setOpen(true)}>{t('看稿')}</button>
+    {open && <ViewerDialog onClose={() => setOpen(false)}><SnapshotViewer id={snap.id} title={title} aldineProject={snap.aldine_project} link={snap.link} /></ViewerDialog>}</p>;
+}
+
+function ReportForm({ unit, period, cur, last, link, onSaved }: { unit: BiweeklyStatus; period: string; cur?: BiweeklyReport; last?: BiweeklyReport; link?: AldineLink | null; onSaved: () => void }) {
   // 本期已登记的按已登记的改；没登记的沿用上一次的写作进度和成员分工，其余按本轮填写
   const [v, setV] = useState({ stage: cur?.stage ?? last?.stage ?? '', question: cur?.question ?? '', done: cur?.done ?? '', changed: cur?.changed_judgment ?? '',
     issues: cur?.issues ?? '', division: cur?.division ?? last?.division ?? '', next: cur?.next_plan ?? '' });
@@ -36,8 +65,18 @@ function ReportForm({ unit, period, cur, last, onSaved }: { unit: BiweeklyStatus
     } catch (err) { setMsg((err as Error).message); }
     setBusy(false);
   };
+  const divMax = FIELDS.find((f) => f.k === 'division')!.max;
+  // 「按 Aldine 改动带入成员分工」：只在点按钮时填，已有内容的先问是否替换；其他栏不动
+  const draft = (text: string) => {
+    if (v.division.trim() && v.division !== text && !window.confirm(t('「成员分工」已有内容，用按 Aldine 改动生成的初稿替换吗？'))) return;
+    setV((x) => ({ ...x, division: text }));
+  };
   return (
     <form onSubmit={save}>
+      {link && <div className="bw-link">
+        <AldineChanges project={link.project} from={addDays(period, -14)} to={period} roster={link.roster} me={link.me} max={divMax} onDraft={draft} />
+        {link.snap && <SnapOpen snap={link.snap} current={link.snapIsCurrent} />}
+      </div>}
       {last && !cur && <p className="hint">{tn('上一次登记（{0} 起）：本轮问题「{question}」；下一轮安排与预期：', { 0: day(last.period_start), question: last.question })}{last.next_plan}</p>}
       <div className="grid">
         <label className="field"><span>{t('写作进度')}</span>
@@ -72,9 +111,9 @@ function History({ rows }: { rows: BiweeklyReport[] }) {
   );
 }
 
-export function Biweekly() {
-  const { data, error, reload } = useViews<{ st: BiweeklyStatus[]; reps: BiweeklyReport[] }>({ st: ['biweekly_status'], reps: ['biweekly_report'] });
-  const [pick, setPick] = useState<Record<string, string>>({});   // 各研究单元在填哪一期
+export function Biweekly({ me }: { me: Me }) {
+  const { data, error, reload } = useViews<{ st: BiweeklyStatus[]; reps: BiweeklyReport[]; snaps: Snapshot[]; spdf: SnapPdf[]; members: ProjectMember[] }>({
+    st: ['biweekly_status'], reps: ['biweekly_report'], snaps: ['snapshot'], spdf: ['snapshot_pdf'], members: ['project_member'] });
   const [open, setOpen] = useState<string | null>(null);
   if (!data) return <Loading error={error} />;
   const all = [...data.st].sort((a, b) => (a.topic_code ?? '').localeCompare(b.topic_code ?? '') || a.unit_code.localeCompare(b.unit_code));
@@ -98,7 +137,7 @@ export function Biweekly() {
               <div key={s.project_id}>
                 <h4 className="subhd">{s.unit_name}<span className="sub2">{s.unit_code} {tn('· {0} · 负责人', { 0: s.topic_name ?? '—' })} {s.leader_name ?? '—'}</span>{' '}
                   {s.filled ? <Badge tone="ok">{t('本期已登记')}</Badge> : s.open ? <Badge tone="warn">{t('今天是登记日，尚未登记')}</Badge> : <Badge tone="bad">{t('本期逾期未登记')}</Badge>} {bwMissed(s)}</h4>
-                {s.open ? <ReportForm key={`${s.project_id}-${p}`} unit={s} period={p} cur={now} last={last} onSaved={reload} />
+                {s.open ? <ReportForm key={`${s.project_id}-${p}`} unit={s} period={p} cur={now} last={last} link={aldineLinkOf(data.snaps, data.spdf, data.members, s, p, me.id)} onSaved={reload} />
                   : <p className="hint">{s.filled ? t('本期已登记。') : t('本期的登记日已过，不能补登。')}{tn('下一个登记日是 {0}，届时登记这一期的结果和下一期的计划。', { 0: day(s.register_day) })}{now ? t('本期登记的内容在下方「全部研究单元」里点名称查看。') : ''}</p>}
               </div>); })}</div>
         )}
