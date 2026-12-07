@@ -55,6 +55,12 @@ export function ApiPage({ me }: { me: Me }) {
     fields: [{ name: 'note', label: t('原因'), required: true }],
     run: (v) => rpc('request_unit_key_op', { project: u.project_id, op: 'delete', note: v.note }),
   });
+  const cancelOpAct = (o: UnitKeyOp): Act => ({
+    label: t('撤回'), danger: true, title: t('撤回 key 操作：{project_name}', { project_name: o.project_name }),
+    hint: t('撤回后红皇后不再执行这项操作。撤回「删除 key」不会恢复对账，中台里这个单元的 key 仍然没有；要重建请在上面点「恢复对账」。'),
+    fields: [],
+    run: () => rpc('cancel_unit_key_op', { id: o.id }),
+  });
   const resumeAct = (u: UnitApiKey): Act => ({
     label: t('恢复'), title: t('恢复对账：{project_name}', { project_name: u.project_name }),
     hint: t('恢复后，有额度、没 key 的，红皇后下一轮对账时自动建 key 并通知名单内成员。'),
@@ -135,13 +141,14 @@ export function ApiPage({ me }: { me: Me }) {
         <p className="hint">{t('新建和删除 key 由红皇后在对账时执行，这里看进度和结果。删除后这个单元的对账暂停，不会自动重建；恢复要在上面的表里点「恢复对账」。')}</p>
         {data.ops.length === 0 ? <Empty>{t('还没有新建或删除 key 的操作。')}</Empty> : (
           <div className="scroll"><table>
-            <thead><tr><th>{t('提交于')}</th><th>{t('研究单元')}</th><th>{t('操作')}</th><th>{t('状态')}</th><th>{t('经办')}</th><th>{t('结果')}</th></tr></thead>
+            <thead><tr><th>{t('提交于')}</th><th>{t('研究单元')}</th><th>{t('操作')}</th><th>{t('状态')}</th><th>{t('经办')}</th><th>{t('结果')}</th><th></th></tr></thead>
             <tbody>{[...data.ops].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 12).map((o) => (
               <tr key={o.id}><td>{at(o.created_at)}</td><td>{o.project_name}<span className="sub2">{o.project_code}</span></td>
                 <td>{o.op === 'create' ? t('新建 key') : t('删除 key')}</td>
                 <td>{o.status === 'done' ? <Badge tone="ok">{t('已办结')}</Badge> : o.status === 'open' ? <Badge tone="warn">{t('待执行')}</Badge>
                   : o.status === 'failed' ? <Badge tone="bad">{t('失败')}</Badge> : <Badge>{t('已撤回')}</Badge>}</td>
-                <td>{o.created_by_name ?? '—'}</td><td className="wrap">{o.result ?? o.note ?? '—'}</td></tr>
+                <td>{o.created_by_name ?? '—'}</td><td className="wrap">{o.result ?? o.note ?? '—'}</td>
+                <td>{keyMgr && o.status === 'open' && <button className="sm ghost" onClick={() => setAct(cancelOpAct(o))}>{t('撤回')}</button>}</td></tr>
             ))}</tbody>
           </table></div>
         )}
