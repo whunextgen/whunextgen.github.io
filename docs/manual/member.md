@@ -215,6 +215,7 @@ Aldine 是中心的在线 LaTeX 写作平台，地址 https://clain-finance.page
    - 编译出错的，对话框里列出报错的文件和行号，阶段稿不会提交；在 Aldine 里改好再交。
    - 还没登录 Aldine 的，对话框里有「打开 Aldine，用正则登录」，登录后回来点「重新读取」。
 6. 交的这一份是提交那一刻编出的 PDF，之后在 Aldine 里接着改不影响它；要换成新的，点「修改阶段稿」重新提交。
+7. 也可以让智能体代交：用访问令牌接入正则后，调 aldine_snapshot，见第十四节 14.1。
 
 > 截图待补：提交阶段稿对话框，「从 Aldine 选项目」页签，选好项目、预先勾好有改动的成员（img/member/14b-snapshot-aldine.png）
 
@@ -556,16 +557,35 @@ Intern、Assistant 和硕士研究生在此选择参与的课题和研究单元�
 1. 左侧导航「系统」组点「智能体接入」，点「新建访问令牌」。
 2. 填写用途（例如本人的 Claude），选择权限（只读或可写）和有效期（30 天、90 天、一年），点「生成」。
 3. 令牌只在生成后显示一次，当场复制保存。
-4. 按页面「接入方法」把接口地址和令牌配置到智能体中。接口提供 whoami、list_views、read_view、list_actions、call_action、set_unit_key 六个工具；set_unit_key 只用于登记研究单元的 API key。
+4. 按页面「接入方法」把接口地址和令牌配置到智能体中。接口提供十二个工具：
+   - whoami 确认身份；list_views、read_view 查数据；list_actions、call_action 办理业务；set_unit_key 只用于登记研究单元的 API key。
+   - aldine_projects、aldine_snapshot、aldine_changes：从 Aldine 选项目、交阶段稿、读一段时间的改动（见下面 14.1）。
+   - upload_snapshot_pdf、upload_pitch_material、file_link：上传阶段稿的 PDF、上传报告材料、取阶段稿 PDF 或报告材料的下载链接。
 5. 不再使用的令牌在「本人的令牌」中点「停用」，停用后立即失效，不可恢复。
 
 ![新建访问令牌对话框](img/member/31-agent.png)
 
+### 14.1 让智能体从 Aldine 交阶段稿
+
+用可写令牌接入后，智能体可以替你把 Aldine 里的稿件交成本期阶段稿，不用打开网页：
+
+1. 调 aldine_projects，列出你在 Aldine 里看得到的项目，记下要交的项目编号。
+2. 调 aldine_snapshot：
+   - 研究单元的阶段稿：`{"project": "研究单元编号", "aldine": "Aldine 项目编号", "note": "本期改了什么"}`。有改动的成员不写时，按 Aldine 自上一份阶段稿以来的提交人对到研究单元名单，与网页上预先勾的一样；结果里的 author_match 列出对不上名单的提交人。要自己定的，加 `"authors": ["成员编号", …]`。
+   - 本人稿件：`{"kind": "person", "project": "课题编号", "title": "综述", "aldine": "Aldine 项目编号"}`。
+   - 在报告申请里当场交的，再加 `"session": "研讨会场次编号"`。
+3. 正则以你的身份登录 Aldine，编译 main 分支，把编出的 PDF 存进正则，记下 main 当前的版本号，交完即退出 Aldine。结果的 status 是 submitted 即已交上。
+4. 编译一次最多等约 50 秒。没编完的返回 status 为 compiling 和一个 since，过半分钟用同样的参数加上 since 再调一次；总共最多等 5 分钟。
+5. 编译出错的，返回报错的文件和行号，阶段稿不会提交；在 Aldine 里改好再交。
+
+能跑命令的智能体、或 PDF 超过 10MB 的，也可以用同一个令牌直接调文件接口（请求头带 `Authorization: Bearer 令牌`）：`POST /api/snapshot-aldine`（表单，字段与网页提交时相同，自己编好的 PDF 放在 file 字段）、`POST /api/snapshot-upload?project=…&name=….pdf`、`POST /api/material/报告申请编号?name=…`。下载用 file_link 给的链接，同样带令牌。只读令牌只能读和下载。
+
 注意：
 - 每人最多同时持有 5 个有效令牌。
 - 可写令牌会改动数据，只交给可信的智能体；令牌丢失的停用重建。
-- 经令牌办理的业务（成功和失败）都记入「操作记录」；查数据不记。
-- 密钥：研究单元的 API key 可以用 set_unit_key 加密登记；其它密钥的保存和所有密钥的取用不经此接口开放。
+- 经令牌办理的业务（成功和失败）都记入「操作记录」，包括从 Aldine 交阶段稿、上传文件；查数据、列 Aldine 项目、下载不记。
+- 密钥：研究单元的 API key 可以用 set_unit_key 加密登记；其它密钥的保存和所有密钥的取用、访问令牌的建立和停用不经此接口开放。
+- 网页上必须本人在浏览器里办的：飞书登录与中心负责人的飞书授权、打开 Aldine 编辑稿件、人事的个人资料与合同（含证件号、银行卡号，加密保存）。
 
 ---
 

@@ -47,7 +47,9 @@ export function Agent({ me }: { me: Me }) {
         <p className="hint">{tn('接口地址：{0}。协议为 MCP（Streamable HTTP），请求头带 {1}。', { 0: <code>{url}</code>, 1: <code>{t('Authorization: Bearer 令牌')}</code> })}</p>
         <p className="hint">{t('在 Claude Code 中接入：')}</p>
         <pre style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>{t('claude mcp add --transport http clain {url} --header "Authorization: Bearer 令牌"', { url })}</pre>
-        <p className="hint">{t('接口提供六个工具：whoami（确认身份）、list_views 和 read_view（查数据）、list_actions 和 call_action（办理业务）、set_unit_key（登记研究单元的 API key）。其它密钥的保存和所有密钥的取用不经此接口开放。')}</p>
+        <p className="hint">{t('接口提供十二个工具：whoami（确认身份）、list_views 和 read_view（查数据）、list_actions 和 call_action（办理业务）、set_unit_key（登记研究单元的 API key）；aldine_projects、aldine_snapshot、aldine_changes（从 Aldine 选项目、交阶段稿、读改动）；upload_snapshot_pdf、upload_pitch_material、file_link（上传阶段稿 PDF 和报告材料、取下载链接）。其它密钥的保存和所有密钥的取用、访问令牌的管理不经此接口开放。')}</p>
+        <p className="hint">{t('从 Aldine 交阶段稿：先用 aldine_projects 选项目，再调 aldine_snapshot。正则以令牌持有人的身份登录 Aldine，编译 main 分支、把编出的 PDF 存进正则、记下版本号，与网页上「从 Aldine 选项目」一样；用完即退出 Aldine。编译一次最多等约 50 秒，没编完的返回 status=compiling 和 since，过半分钟带上 since 再调一次。')}</p>
+        <p className="hint">{tn('大文件（超过 10MB）和能跑命令的智能体：同一个令牌也可以直接调文件接口，{0}（表单，字段同网页）、{1}、{2}；下载用 file_link 给的链接。只读令牌只能下载。', { 0: <code>POST /api/snapshot-aldine</code>, 1: <code>POST /api/snapshot-upload?project=…&name=….pdf</code>, 2: <code>POST /api/material/…?name=…</code> })}</p>
       </section>
 
       <section className="card">
@@ -77,13 +79,13 @@ export function Agent({ me }: { me: Me }) {
       </section>
 
       <section className="card" id="api-doc">
-        <h3>{t('接口文档')} <span className="h3sub">{t('六个工具 ·')} {meta ? t('{length} 个视图 · {0} 个操作', { length: meta.views.length, 0: meta.actions.length }) : t('读取中')}</span></h3>
+        <h3>{t('接口文档')} <span className="h3sub">{t('十二个工具 ·')} {meta ? t('{length} 个视图 · {0} 个操作', { length: meta.views.length, 0: meta.actions.length }) : t('读取中')}</span></h3>
         <p className="hint">{t('智能体接入后先调 whoami 确认身份；查数据用 list_views 找到视图，再用 read_view 读；办业务用 list_actions 找到操作和参数，再用 call_action 调。视图只能读到本人有权看到的行；操作以本人的身份执行，办不成时返回原因。同一份说明也放在飞书知识库「CLAIN 知识库 › 首页 › 中台 MCP 接口说明」。')}</p>
         <div className="scroll"><table>
           <thead><tr><th style={{ width: '16%' }}>{t('工具')}</th><th>{t('用途')}</th><th style={{ width: '34%' }}>{t('参数')}</th></tr></thead>
           <tbody>
             {(meta?.tools ?? []).map((tv) => <tr key={tv.name}><td><code>{tv.name}</code></td><td className="wrap">{tv.description}</td>
-              <td className="wrap"><code>{({ whoami: t('无'), list_views: t('keyword（可省略）'), read_view: t('view，filters（可省略），limit（可省略）'), list_actions: t('keyword（可省略）'), call_action: t('action，args') } as Record<string, string>)[tv.name] ?? ''}</code></td></tr>)}
+              <td className="wrap"><code>{({ whoami: t('无'), list_views: t('keyword（可省略）'), read_view: t('view，filters（可省略），limit（可省略）'), list_actions: t('keyword（可省略）'), call_action: t('action，args'), set_unit_key: t('project，key，hint（可省略）'), aldine_projects: t('无'), aldine_snapshot: t('project，aldine，kind、title、note、authors、session、since（可省略）'), aldine_changes: t('aldine，from，to，unit（可省略）'), upload_snapshot_pdf: t('project，name，content_base64，title（可省略）'), upload_pitch_material: t('pitch，name，content_base64'), file_link: t('kind，id') } as Record<string, string>)[tv.name] ?? ''}</code></td></tr>)}
           </tbody>
         </table></div>
         <p className="hint">{tn('示例：读本人能看到的课题，{0}；登记本期时间去向，{1}。', { 0: <code>{'read_view {"view": "project", "filters": {"active": "true"}, "limit": 50}'}</code>, 1: <code>{'call_action {"action": "save_time_log", "args": {"period": "2026-11-23", "items": [{"project_id": "…", "percent": 60}]}}'}</code> })}</p>

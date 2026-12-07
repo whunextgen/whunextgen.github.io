@@ -3,6 +3,9 @@
 import postgres from 'postgres';
 import { MARK_PNG, MARK_WHITE_PNG } from './mark.ts';
 import {hrPrivate} from './hr-private.ts';
+import { withAldine, AldineError, type AldineSession, type Fetcher } from './aldine-agent.ts';
+import { AldineTimeout, COMPILE_MAX_MS, PDF_FETCH_MS, aldineProjectPath, authorsSince, compileOutcome, periodChanges, periodStartAt, previousVersion, safeOutputUrl,
+  type AldineCommit, type AldineCompile, type CompileOutcome } from '../../web/src/aldine-core.ts';
 
 export interface Env {
   ZOOM_ACCOUNT_ID?: string; ZOOM_CLIENT_ID?: string; ZOOM_CLIENT_SECRET?: string;   // Zoom 服务端应用：读参会报告和云录制
@@ -1308,21 +1311,37 @@ export async function serveDriveFile(env: Env, ctx: Ctx, origin: string, token: 
   if (r) return new Response(streamBytes(buf, r.start, r.end + 1), { status: 206, headers: { ...base, 'content-range': `bytes ${r.start}-${r.end}/${buf.byteLength}`, 'content-length': String(r.end - r.start + 1), 'x-zhengze-cache': state } });
   return new Response(streamBytes(buf), { headers: { ...base, 'content-length': String(buf.byteLength), 'x-zhengze-cache': state } });
 }
+// 云空间的几件事（存、挪到「已替换」、设为组织内可阅读），用正则的应用身份；拿 tenant token 一次请求只拿一回。
+// later：不必等的收尾（设可阅读、挪旧文件），有 ctx 的交给 waitUntil，没有的等它做完
+export type DriveOps = {
+  put: (key: string, folderName: string, fileName: string, bytes: Uint8Array, type: string) => Promise<string>;
+  retire: (token: string) => Promise<unknown>;
+  share: (token: string) => Promise<unknown>;
+  later: (p: Promise<unknown>) => Promise<void>;
+};
+export function driveOps(env: Env, ctx: Ctx): DriveOps {
+  let auth: Promise<Auth> | null = null;
+  const get = () => (auth ??= driveAuth(env).catch((e) => { auth = null; throw e; }));
+  return {
+    put: async (key, folderName, fileName, bytes, type) => driveUploadTo(env, await get(), key, folderName, fileName, bytes, type),
+    retire: async (token) => driveRetire(env, await get(), token),
+    share: async (token) => shareTenantReadable(await get(), token, 'file'),
+    later: async (p) => { const q = p.catch(() => null); if (ctx) ctx.waitUntil(q); else await q; },
+  };
+}
 // 报告材料上传：存进这一期的文件夹，换下来的旧文件挪到「已替换」
-export async function uploadMaterial(env: Env, ctx: Ctx, uid: string, pitch: string, name: string, kind: string, bytes: Uint8Array): Promise<string> {
-  const [m] = await withUser(env, uid, (sql) => sql`select can_upload, label, title, seq, period_start::text as period_start from public.material_upload_meta(${pitch}::uuid)`);
+export async function uploadMaterialWith(run: Run, drive: DriveOps, uid: string, pitch: string, name: string, kind: string, bytes: Uint8Array): Promise<string> {
+  const [m] = await run(uid, 'select can_upload, label, title, seq, period_start::text as period_start from public.material_upload_meta($1::text::uuid)', [pitch]);
   if (!m) throw new DriveError('这份投稿不存在');
-  const auth = await driveAuth(env);
-  const token = await driveUploadTo(env, auth, periodKey(m.period_start), periodFolderName(m.period_start), driveFileName(m, '附件', kind), bytes, CONTENT_TYPE[kind]);
-  const [row] = await withUser(env, uid, (sql) => sql`select public.material_save(${pitch}::uuid, ${token}, ${name}, ${kind}, ${bytes.byteLength}::bigint) as old`);
-  const tail = (async () => { await shareTenantReadable(auth, token, 'file'); if (row?.old) console.log('换下的报告材料', await driveRetire(env, auth, String(row.old))); })().catch(() => null);
-  if (ctx) ctx.waitUntil(tail); else await tail;
+  const token = await drive.put(periodKey(m.period_start), periodFolderName(m.period_start), driveFileName(m, '附件', kind), bytes, CONTENT_TYPE[kind]);
+  const [row] = await run(uid, 'select public.material_save($1::text::uuid, $2::text, $3::text, $4::text, $5::text::bigint) as old', [pitch, token, name, kind, String(bytes.byteLength)]);
+  await drive.later((async () => { await drive.share(token); if (row?.old) console.log('换下的报告材料', await drive.retire(String(row.old))); })());
   return token;
 }
 
 // ---------- 从 Aldine 提交阶段稿（0293）----------
 // 浏览器用本人的 Aldine 登录编译、取 PDF，连同项目、版本号、本期改了什么、有改动的成员一次交上来（multipart）。
-// 这里不连 Aldine、不用任何 Aldine 的凭据：只校验、存进云空间，再由数据库按贴链接同样的规则记下阶段稿
+// 这里只校验、存进云空间，再由数据库按贴链接同样的规则记下阶段稿。智能体经 MCP 交的（aldine_snapshot）由正则替持有人登录 Aldine 编译取 PDF（见 aldine-agent.ts），之后同走这里
 export const ALDINE_PROJECT_RE = /^[a-z0-9]{4,20}$/;
 export const COMMIT_RE = /^[0-9a-f]{40}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -1336,51 +1355,61 @@ export function isPdfBytes(b: Uint8Array): boolean {
 export type AldineSnapshotForm = { kind: 'unit' | 'person'; project: string; title: string | null; session: string | null; aldine: string; commit: string; note: string | null; authors: string[]; file: Blob };
 export function parseAldineSnapshotForm(f: FormData | null): AldineSnapshotForm | { error: string } {
   if (!f) return { error: '提交的内容不完整' };
-  const s = (k: string) => { const v = f.get(k); return typeof v === 'string' ? v.trim() : ''; };
+  const r = aldineFields((k) => { const v = f.get(k); return typeof v === 'string' ? v : ''; });
+  if ('error' in r) return r;
+  const file = f.get('file');
+  if (!file || typeof file === 'string') return { error: '没有收到 PDF' };
+  return { ...r, file };
+}
+// 表单的各项（浏览器的表单、智能体经 MCP 给的参数共用）。noCommit：版本号由正则自己从 Aldine 读，不查
+export function aldineFields(get: (k: string) => string, noCommit = false): Omit<AldineSnapshotForm, 'file'> | { error: string } {
+  const s = (k: string) => String(get(k) ?? '').trim();
   const kind = s('kind') || 'unit', project = s('project'), title = s('title'), session = s('session'), aldine = s('aldine'), commit = s('commit').toLowerCase(), note = s('note');
   const authors = s('authors').split(',').map((x) => x.trim()).filter(Boolean);
-  const file = f.get('file');
   if (kind !== 'unit' && kind !== 'person') return { error: '提交的内容不对' };
   if (!UUID_RE.test(project)) return { error: kind === 'unit' ? '研究单元不对' : '课题不对' };
   if (kind === 'person' && (!title || title.length > 60)) return { error: '请写明是哪一项成果，如开题稿、综述、方案报告、立场论文，不超过 60 个字' };
   if (session && !UUID_RE.test(session)) return { error: '研讨会场次不对' };
   if (!ALDINE_PROJECT_RE.test(aldine)) return { error: 'Aldine 项目编号不对' };
-  if (!COMMIT_RE.test(commit)) return { error: 'Aldine 版本号不对' };
+  if (!noCommit && !COMMIT_RE.test(commit)) return { error: 'Aldine 版本号不对' };
   if (note.length > 500) return { error: '说明不得超过 500 个字' };
   if (kind === 'person' && authors.length) return { error: '本人稿件的作者只有本人' };
   if (authors.length > 200 || !authors.every((a) => UUID_RE.test(a))) return { error: '有改动的成员不对' };
-  if (!file || typeof file === 'string') return { error: '没有收到 PDF' };
-  return { kind, project, title: kind === 'person' ? title : null, session: session || null, aldine, commit, note: note || null, authors, file };
+  return { kind, project, title: kind === 'person' ? title : null, session: session || null, aldine, commit, note: note || null, authors };
 }
-export async function saveAldineSnapshot(env: Env, ctx: Ctx, uid: string, form: AldineSnapshotForm, bytes: Uint8Array): Promise<string> {
-  // 先问能不能交（不能交的不白传），顺带取起名用的研究单元名或本人姓名、哪一项成果、第几次、哪一期
+type AldineMeta = { label: string; title?: string | null; seq: number; period_start: string };
+// 能不能交、起名用的研究单元名或本人姓名、哪一项成果、第几次、哪一期。不能交的在这里抛出（数据库的原话）
+export async function aldineSnapshotMeta(run: Run, uid: string, form: Pick<AldineSnapshotForm, 'kind' | 'project' | 'title' | 'session'>): Promise<AldineMeta | undefined> {
   const unit = form.kind === 'unit';
-  const [m] = await withUser(env, uid, async (sql) => {
-    if (form.session) await sql`select public.aldine_apply_check(${form.session}::text::uuid, ${unit ? form.project : null}::text::uuid)`;
-    return unit ? sql`select label, seq, period_start::text as period_start from public.aldine_snapshot_meta(${form.project}::text::uuid)`
-      : sql`select label, title, seq, period_start::text as period_start from public.aldine_personal_meta(${form.project}::text::uuid, ${form.title}::text)`;
-  });
+  if (form.session) await run(uid, 'select public.aldine_apply_check($1::text::uuid, $2::text::uuid)', [form.session, unit ? form.project : null]);
+  const [m] = unit ? await run(uid, 'select label, seq, period_start::text as period_start from public.aldine_snapshot_meta($1::text::uuid)', [form.project])
+    : await run(uid, 'select label, title, seq, period_start::text as period_start from public.aldine_personal_meta($1::text::uuid, $2::text)', [form.project, form.title]);
+  return m as AldineMeta | undefined;
+}
+// saveAldineSnapshotWith：浏览器交上来的、正则替智能体从 Aldine 取来的，都经这里存：先问能不能交（不能交的不白传），存进云空间，再由数据库按贴链接同样的规则记下
+export async function saveAldineSnapshotWith(run: Run, drive: DriveOps, uid: string, form: Omit<AldineSnapshotForm, 'file'>, bytes: Uint8Array): Promise<string> {
+  const unit = form.kind === 'unit';
+  const m = await aldineSnapshotMeta(run, uid, form);
   if (!m) throw new DriveError(unit ? '研究单元不存在' : '课题不存在');
-  let auth: Auth, token: string;
-  try { auth = await driveAuth(env); token = await driveUploadTo(env, auth, periodKey(m.period_start), periodFolderName(m.period_start), driveFileName(m, '稿件', 'pdf'), bytes, 'application/pdf'); }
+  let token: string;
+  try { token = await drive.put(periodKey(m.period_start), periodFolderName(m.period_start), driveFileName(m, '稿件', 'pdf'), bytes, 'application/pdf'); }
   catch (e) { throw new DriveError(driveSaveFail(e)); }
   let row: { id: string; old: string | null };
   try {
     const size = String(bytes.byteLength), authors = `{${form.authors.join(',')}}`;
-    const [r] = await withUser(env, uid, (sql) => form.session
-      ? sql`select public.apply_new_aldine(${form.session}::text::uuid, ${unit ? form.project : null}::text::uuid, ${unit ? null : form.project}::text::uuid, ${form.title}::text, ${form.aldine}::text, ${form.commit}::text, ${token}::text, ${size}::text::bigint, ${form.note}::text, ${unit ? authors : null}::text::uuid[]) as r`
+    const [r] = form.session
+      ? await run(uid, 'select public.apply_new_aldine($1::text::uuid, $2::text::uuid, $3::text::uuid, $4::text, $5::text, $6::text, $7::text, $8::text::bigint, $9::text, $10::text::uuid[]) as r',
+        [form.session, unit ? form.project : null, unit ? null : form.project, form.title, form.aldine, form.commit, token, size, form.note, unit ? authors : null])
       : unit
-        ? sql`select public.save_aldine_snapshot(${form.project}::text::uuid, ${form.aldine}::text, ${form.commit}::text, ${token}::text, ${size}::text::bigint, ${form.note}::text, ${authors}::text::uuid[]) as r`
-        : sql`select public.save_aldine_personal_snapshot(${form.project}::text::uuid, ${form.title}::text, ${form.aldine}::text, ${form.commit}::text, ${token}::text, ${size}::text::bigint, ${form.note}::text) as r`);
+        ? await run(uid, 'select public.save_aldine_snapshot($1::text::uuid, $2::text, $3::text, $4::text, $5::text::bigint, $6::text, $7::text::uuid[]) as r', [form.project, form.aldine, form.commit, token, size, form.note, authors])
+        : await run(uid, 'select public.save_aldine_personal_snapshot($1::text::uuid, $2::text, $3::text, $4::text, $5::text, $6::text::bigint, $7::text) as r', [form.project, form.title, form.aldine, form.commit, token, size, form.note]);
     row = (typeof r?.r === 'string' ? JSON.parse(r.r) : r?.r) as { id: string; old: string | null };
   } catch (e) {
     // 没记下的：刚传上去的那份挪到「已替换」
-    const drop = driveRetire(env, auth, token).then((s) => console.log('没记下的阶段稿 PDF', s)).catch(() => null);
-    if (ctx) ctx.waitUntil(drop); else await drop;
+    await drive.later(drive.retire(token).then((x) => console.log('没记下的阶段稿 PDF', x)));
     throw e;
   }
-  const tail = (async () => { await shareTenantReadable(auth, token, 'file'); if (row?.old) console.log('换下的阶段稿 PDF', await driveRetire(env, auth, String(row.old))); })().catch(() => null);
-  if (ctx) ctx.waitUntil(tail); else await tail;
+  await drive.later((async () => { await drive.share(token); if (row?.old) console.log('换下的阶段稿 PDF', await drive.retire(String(row.old))); })());
   return row.id;
 }
 
@@ -1414,18 +1443,16 @@ export async function uploadSnapshotPdf(d: SnapshotUploadDeps, name: string, byt
   if (d.after) await d.after(token).catch(() => null);
   return id;
 }
-async function snapshotUpload(env: Env, ctx: Ctx, uid: string, project: string, title: string | null, name: string, bytes: Uint8Array): Promise<string> {
-  let auth: Auth | null = null;
+export async function snapshotUploadWith(run: Run, drive: DriveOps, uid: string, project: string, title: string | null, name: string, bytes: Uint8Array): Promise<string> {
   const tail: Promise<unknown>[] = [];
   const id = await uploadSnapshotPdf({
-    meta: async () => (await withUser(env, uid, (sql) => sql`select can_upload, label, title, seq, period_start::text as period_start from public.snapshot_upload_meta(${project}::uuid, ${title})`))[0] as UploadMeta | undefined,
-    put: async (key, folderName, fileName, b) => { auth = await driveAuth(env); return driveUploadTo(env, auth, key, folderName, fileName, b, 'application/pdf'); },
-    save: async (token) => String((await withUser(env, uid, (sql) => sql`select public.snapshot_upload_save(${project}::uuid, ${token}, ${name}, ${bytes.byteLength}::bigint) as id`))[0].id),
-    drop: async (token) => auth && driveRetire(env, auth, token),
-    after: async (token) => { if (auth) tail.push(shareTenantReadable(auth, token, 'file')); },
+    meta: async () => (await run(uid, 'select can_upload, label, title, seq, period_start::text as period_start from public.snapshot_upload_meta($1::text::uuid, $2::text)', [project, title]))[0] as UploadMeta | undefined,
+    put: (key, folderName, fileName, b) => drive.put(key, folderName, fileName, b, 'application/pdf'),
+    save: async (token) => String((await run(uid, 'select public.snapshot_upload_save($1::text::uuid, $2::text, $3::text, $4::text::bigint) as id', [project, token, name, String(bytes.byteLength)]))[0].id),
+    drop: (token) => drive.retire(token),
+    after: async (token) => { tail.push(drive.share(token)); },
   }, name, bytes);
-  const all = Promise.all(tail).catch(() => null);
-  if (ctx) ctx.waitUntil(all); else await all;
+  await drive.later(Promise.all(tail));
   return id;
 }
 
@@ -2546,12 +2573,39 @@ export const MCP_TOOLS = [
   { name: 'set_unit_key', description: '登记研究单元的 API key：加密保存到中台（等同「资产盘点 › 研究单元 API key」里的保存），并返回负责人的飞书编号，便于把新 key 发给负责人。需要可写令牌和 secret.manage 权限。保存后中台会通知负责人和名单内成员。',
     inputSchema: { type: 'object', required: ['project', 'key'], properties: { project: { ...str, description: '研究单元（project）的编号' },
       key: { ...str, description: '完整的 key，不要带空格' }, hint: { ...str, description: '掩码，省略则取 key 的前三位和后四位' } } } },
+  // ---- 从 Aldine 交阶段稿：正则以令牌持有人的身份登录 Aldine（正则是 Aldine 的身份提供方），编译、取 PDF、存进正则，与网页上「从 Aldine 选项目」同一套 ----
+  { name: 'aldine_projects', description: '列出令牌持有人在 Aldine 里看得到的项目（编号、名称、谁建的、最近改动），用于选要交阶段稿的项目。正则以持有人的身份登录 Aldine 读取，读完即退出。',
+    inputSchema: { type: 'object', properties: {} } },
+  { name: 'aldine_snapshot', description: '从 Aldine 交本期阶段稿：正则编译该项目的 main 分支，取编出的 PDF 存进正则，并记下 main 当前的版本号。kind=unit 交研究单元的阶段稿（project 是研究单元编号）；kind=person 交本人稿件（project 是挂的课题编号，title 写明哪一项成果）。研究单元的 authors（有改动的成员）省略时，按 Aldine 自上一份阶段稿以来的提交人对到名单，与网页一致。编译一次最多等约 50 秒：还没编完的返回 status=compiling 和 since，过半分钟用同样的参数加上 since 再调一次，直到 status=submitted。会改动生产数据，需要可写令牌，调用前先向使用者确认。',
+    inputSchema: { type: 'object', required: ['project', 'aldine'], properties: {
+      kind: { ...str, enum: ['unit', 'person'], description: 'unit（默认）研究单元的阶段稿；person 本人稿件' },
+      project: { ...str, description: 'unit：研究单元编号；person：挂的课题编号（read_view project 可查）' },
+      aldine: { ...str, description: 'Aldine 项目编号，见 aldine_projects' },
+      title: { ...str, description: 'person 必填：哪一项成果，如开题稿、综述、方案报告、立场论文，不超过 60 字' },
+      note: { ...str, description: '本期改了什么（选填，不超过 500 字）' },
+      authors: { type: 'array', items: str, description: 'unit 选填：本期有改动的成员编号。省略则按 Aldine 提交人自动对' },
+      session: { ...str, description: '选填：在报告申请里当场提交时，研讨会场次的编号，阶段稿与这一场的报告申请一起办' },
+      since: { type: 'number', description: '上一次调用返回 status=compiling 时给的 since，原样带上' } } } },
+  { name: 'aldine_changes', description: '读一个 Aldine 项目在一段时间内 main 分支上的提交，按人汇总（提交次数、改动的文件），用于双周表「成员分工」。给了 unit（研究单元编号）的按它的名单对人。只读。',
+    inputSchema: { type: 'object', required: ['aldine', 'from', 'to'], properties: { aldine: { ...str, description: 'Aldine 项目编号' },
+      from: { ...str, description: '开始日期 YYYY-MM-DD（北京时间当天 0 点起）' }, to: { ...str, description: '结束日期 YYYY-MM-DD（不含这一天）' },
+      unit: { ...str, description: '研究单元编号，选填' } } } },
+  // ---- 文件：小文件用 base64 直接传（解码后不超过 10MB）；更大的用同一个令牌调 REST 接口，见使用说明 ----
+  { name: 'upload_snapshot_pdf', description: '阶段稿贴的链接不是飞书文档（如 Overleaf）时，先上传本期的 PDF，返回上传编号；再用 call_action 调 save_snapshot（研究单元）或 save_personal_snapshot（本人稿件），把编号作为 pdf 参数带上。PDF 解码后不超过 10MB，更大的用 REST 接口 /api/snapshot-upload。需要可写令牌。',
+    inputSchema: { type: 'object', required: ['project', 'name', 'content_base64'], properties: { project: { ...str, description: '研究单元编号，或本人稿件挂的课题编号' },
+      title: { ...str, description: '本人稿件：哪一项成果；研究单元不填' }, name: { ...str, description: '文件名，须以 .pdf 结尾' }, content_base64: { ...str, description: 'PDF 内容的 base64' } } } },
+  { name: 'upload_pitch_material', description: '上传报告材料（PDF、PPT、PPTX）到一份报告申请（pitch）：报告人在申请被接收后、或该研讨会的组织者可传。换下来的旧文件挪到「已替换」。解码后不超过 10MB，更大的用 REST 接口 /api/material/<pitch>。需要可写令牌。',
+    inputSchema: { type: 'object', required: ['pitch', 'name', 'content_base64'], properties: { pitch: { ...str, description: '报告申请编号（read_view snapshot_pitch 或 pitch_material 可查）' },
+      name: { ...str, description: '文件名，以 .pdf、.ppt 或 .pptx 结尾' }, content_base64: { ...str, description: '文件内容的 base64' } } } },
+  { name: 'file_link', description: '取阶段稿 PDF 或报告材料的下载链接（5 分钟有效）。下载时带同一个令牌：curl -H "Authorization: Bearer <令牌>" <url>。只读。',
+    inputSchema: { type: 'object', required: ['kind', 'id'], properties: { kind: { ...str, enum: ['snapshot_pdf', 'material'], description: 'snapshot_pdf：阶段稿（id 是阶段稿编号）；material：报告材料（id 是报告申请编号）' },
+      id: { ...str, description: '编号' } } } },
 ];
-const MCP_HINT = 'CLAIN 中台的后台接口。先用 whoami 确认身份；list_views / read_view 查数据；list_actions / call_action 办理业务。四个基本对象：项目（学校一侧的经费）、经费卡、课题、研究单元。支出一律先申请。call_action 会改动生产数据，调用前先向使用者确认。set_unit_key 只用来登记研究单元的 API key。';
+const MCP_HINT = 'CLAIN 中台的后台接口。先用 whoami 确认身份；list_views / read_view 查数据；list_actions / call_action 办理业务。四个基本对象：项目（学校一侧的经费）、经费卡、课题、研究单元。支出一律先申请。call_action 会改动生产数据，调用前先向使用者确认。set_unit_key 只用来登记研究单元的 API key。从 Aldine 交阶段稿用 aldine_projects 选项目、aldine_snapshot 提交；文件上传用 upload_snapshot_pdf、upload_pitch_material。';
 const rpcErr = (id: unknown, code: number, message: string) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
 const bizError = (e: any) => (e?.code === '42501' || e?.code === 'P0001' ? String(e.message) : typeof e?.code === 'string' && /^(22|23)/.test(e.code) ? '数据不合法' : null);
 
-async function mcpTool(run: Run, who: { token_id: string; user_id: string; can_write: boolean; scope?: string }, name: string, a: Record<string, any>, vault?: string) {
+async function mcpTool(run: Run, who: TokenWho, name: string, a: Record<string, any>, vault?: string, ext?: McpExt) {
   if(who.scope==='talent_ingest')throw new Error('人才抽取已改为后台TokRouter API，请停用旧令牌');
   if(name==='call_action'&&a.action==='hr_talent_action'&&['extract','ignore_mail'].includes(a.args?.action))throw new Error('人才抽取由后台API任务执行');
   const uid = who.user_id, kw = typeof a.keyword === 'string' ? a.keyword.toLowerCase() : '';
@@ -2606,16 +2660,232 @@ async function mcpTool(run: Run, who: { token_id: string; user_id: string; can_w
     const [owner] = await run(uid, `select * from public.unit_key_owner($1::text::uuid)`, [project]);
     return { ok: true, hint, owner: owner ? { name: owner.owner_name, union_id: owner.union_id, open_id: owner.open_id } : null };
   }
+  if (['aldine_projects', 'aldine_snapshot', 'aldine_changes', 'upload_snapshot_pdf', 'upload_pitch_material', 'file_link'].includes(name)) return agentTool(run, who, name, a, ext ?? {});
   throw new Error('没有这个工具');
 }
 
-export async function mcp(req: Request, run: Run, vault?: string): Promise<Response> {
+// ---------- 智能体：从 Aldine 交阶段稿、上传和取文件 ----------
+// 正则替令牌持有人登录 Aldine 的回调地址（登记的那一条）
+const aldineCallback = () => OIDC_CLIENTS.aldine.redirectUris[0];
+export const MCP_FILE_MAX = 10 * 1024 * 1024;          // 经 MCP 用 base64 传的文件（解码后）
+export const ALDINE_MCP_WAIT_MS = 50_000;              // 一次调用里等编译的时长；没编完的让调用方带 since 再调
+export type McpExt = { secret?: string; aldine?: Fetcher; drive?: DriveOps; compileWaitMs?: number; now?: () => number };
+type TokenWho = { token_id: string; user_id: string; can_write: boolean; scope?: string };
+// 经令牌做的写操作留一条记录（成功和失败都记），与 call_action 一致
+const logCall = (run: Run, who: TokenWho, action: string, ok: boolean, error: string | null) =>
+  run(who.user_id, `select public.log_api_call($1::text::uuid, $2::text, $3::text::boolean, $4::text)`, [who.token_id, action, String(ok), error]).catch(() => null);
+const errText = (e: any) => bizError(e) ?? (e?.code ? '服务器错误' : String(e?.message ?? e).slice(0, 300));
+export class AgentRefused extends Error {}
+const refuseAgent = (m: string) => new AgentRefused(m);
+
+function decodeB64(s: unknown, max: number): Uint8Array {
+  const t = typeof s === 'string' ? s.replace(/\s+/g, '') : '';
+  if (!t || !/^[A-Za-z0-9+/_-]*={0,2}$/.test(t)) throw refuseAgent('content_base64 不是 base64');
+  if (Math.floor(t.length * 3 / 4) > max + 3) throw refuseAgent(`文件解码后不超过 ${max / 1024 / 1024}MB；更大的请用 REST 接口上传（见使用说明）`);
+  let bin: string;
+  try { bin = atob(t.replace(/-/g, '+').replace(/_/g, '/')); } catch { throw refuseAgent('content_base64 不是 base64'); }
+  if (bin.length > max) throw refuseAgent(`文件解码后不超过 ${max / 1024 / 1024}MB；更大的请用 REST 接口上传（见使用说明）`);
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+}
+
+// 编译出错、额度用完、没编出新的：给调用方的说明（与网页的说法一致）
+export function compileFailMessage(o: CompileOutcome): string {
+  if (o.kind === 'quota') return 'Aldine 本月的编译额度用完了，请联系中心负责人。';
+  if (o.kind === 'stale') return '这次编译没有生成新的 PDF。请在 Aldine 里打开项目看一下，再交。';
+  if (o.kind !== 'failed') return '';
+  const why = o.error === 'timeout' ? '编译超时' : o.error === 'stopped' ? '编译被人停下了' : o.error;
+  const errs = o.errors.slice(0, 8).map((e) => `${e.file ?? 'main.tex'}${e.line ? `:${e.line}` : ''} ${e.message}`);
+  return ['Aldine 编译失败，没有生成 PDF，阶段稿没有提交。', why ? `原因：${why}` : '', ...errs, o.errors.length > 8 ? `还有 ${o.errors.length - 8} 处报错。` : '', '在 Aldine 里改好、能编出 PDF 后再交。'].filter(Boolean).join('\n');
+}
+// 发起编译，等到 wait 为止：编完的、Aldine 给了说法的（额度、分支正在删除等）直接用；超时、断了、Aldine 正忙的记为「还在编」
+async function compileStart(s: AldineSession, id: string, wait: number): Promise<AldineCompile | 'pending'> {
+  try { return await s.json<AldineCompile>(`/api/projects/${id}/compile`, { method: 'POST', body: { branch: 'main' }, timeout: wait }); }
+  catch (e) {
+    if (e instanceof AldineTimeout) return 'pending';
+    if (e instanceof AldineError) {
+      const st = e.status, body = e.body as AldineCompile | null;
+      if (st === 429 || st === 502 || st === 504 || st === 524) return 'pending';
+      if (st >= 400 && body && typeof body === 'object' && !(st === 401)) return body;
+    }
+    throw e;
+  }
+}
+// 提交记录：从新到旧一页 250 条，翻到上一份的版本号（或早于 since.at）为止，最多 1000 条（与网页 readLog 一致）
+async function aldineLog(s: AldineSession, id: string, since: { hash?: string | null; at: string }, details = false): Promise<AldineCommit[]> {
+  const out: AldineCommit[] = [], from = Date.parse(since.at);
+  for (let skip = 0; skip < 1000; skip += 250) {
+    const page = await s.json<AldineCommit[]>(`/api/projects/${id}/log?branch=main&limit=250&skip=${skip}${details ? '&details=1' : ''}`);
+    if (!Array.isArray(page)) break;
+    out.push(...page);
+    if (page.length < 250) break;
+    if (since.hash ? page.some((c) => c.hash === since.hash) : Date.parse(page[page.length - 1].date) < from) break;
+  }
+  return out;
+}
+// 研究单元名单：在名单里的（没离开的）和负责人（与网页 iterate 的 roster 一致）
+async function unitRoster(run: Run, uid: string, unit: string): Promise<[string, string][]> {
+  const [p] = await readView(run, uid, 'project', [['id', unit]]);
+  const m = (await readView(run, uid, 'project_member', [['project_id', unit]])).filter((x: any) => !x.left_on).map((x: any): [string, string] => [String(x.user_id), String(x.user_name)]);
+  return p?.owner_id && !m.some(([id]) => id === p.owner_id) ? [[String(p.owner_id), String(p.owner_name ?? '负责人')], ...m] : m;
+}
+type AldineProjectRow = { id: string; name: string; ownerName?: string | null; access?: string; lastEdit?: { at?: string } | null; createdAt?: string };
+
+async function agentTool(run: Run, who: TokenWho, name: string, a: Record<string, any>, ext: McpExt) {
+  const uid = who.user_id;
+  if (who.scope && who.scope !== 'full') throw refuseAgent('这个令牌只能办它的专用业务');
+  const write = name === 'aldine_snapshot' || name === 'upload_snapshot_pdf' || name === 'upload_pitch_material';
+  if (write && !who.can_write) throw refuseAgent('这个令牌是只读的，不能提交。需要办理请在中台另建一个可写的令牌');
+  const now = ext.now ?? Date.now;
+  const aldine = <T>(fn: (s: AldineSession) => Promise<T>) => {
+    if (!ext.aldine || !ext.secret) throw refuseAgent('正则还没有接上 Aldine');
+    return withAldine(ext.aldine, SITE, aldineCallback(), oidcMint(ext.secret, run, uid, now()), fn);
+  };
+
+  if (name === 'file_link') {
+    if (!ext.secret) throw refuseAgent('暂时取不到下载链接');
+    const id = String(a.id ?? '');
+    if (!UUID_RE.test(id)) throw refuseAgent('编号不对');
+    const link = async (token: string, kind: string) => `${SITE}/api/file?t=${encodeURIComponent(await fileSign(ext.secret!, fileRef(token, kind)))}`;
+    if (a.kind === 'snapshot_pdf') {
+      const [row] = await run(uid, 'select public.snapshot_pdf_file($1::text::uuid) as t', [id]);
+      return row?.t ? { url: await link(String(row.t), 'pdf'), kind: 'pdf', expires_in: FILE_TTL } : { url: null, note: '这份阶段稿还没有 PDF' };
+    }
+    if (a.kind === 'material') {
+      const [row] = await run(uid, 'select file_token, name, kind from public.material_file($1::text::uuid)', [id]);
+      return row ? { url: await link(String(row.file_token), String(row.kind)), name: row.name, kind: row.kind, expires_in: FILE_TTL } : { url: null, note: '这份报告申请还没有材料' };
+    }
+    throw refuseAgent('kind 只能是 snapshot_pdf 或 material');
+  }
+
+  if (name === 'aldine_projects') return aldine(async (s) => {
+    const [ps, me] = await Promise.all([s.json<AldineProjectRow[]>('/api/projects'), s.json<{ user?: { name?: string | null } | null }>('/api/auth/me').catch(() => null)]);
+    const at = (p: AldineProjectRow) => p.lastEdit?.at ?? p.createdAt ?? '';
+    return { aldine_user: me?.user?.name ?? null, projects: (Array.isArray(ps) ? ps : []).sort((x, y) => at(y).localeCompare(at(x)))
+      .map((p) => ({ id: p.id, name: p.name, owner: p.ownerName ?? null, access: p.access ?? null, last_edit: p.lastEdit?.at ?? null, link: `${SITE}${aldineProjectPath(p.id)}` })) };
+  });
+
+  if (name === 'aldine_changes') {
+    const id = String(a.aldine ?? ''), from = String(a.from ?? ''), to = String(a.to ?? ''), unit = a.unit ? String(a.unit) : null;
+    if (!ALDINE_PROJECT_RE.test(id)) throw refuseAgent('Aldine 项目编号不对');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || to <= from) throw refuseAgent('日期写成 YYYY-MM-DD，结束晚于开始');
+    if (unit && !UUID_RE.test(unit)) throw refuseAgent('研究单元编号不对');
+    const roster = unit ? await unitRoster(run, uid, unit) : [];
+    return aldine(async (s) => {
+      const [log, me] = await Promise.all([aldineLog(s, id, { at: periodStartAt(from) }, true), s.json<{ user?: { name?: string | null } | null }>('/api/auth/me').catch(() => null)]);
+      return periodChanges(log, periodStartAt(from), periodStartAt(to), roster, me?.user?.name ? { name: me.user.name, id: uid } : null);
+    });
+  }
+
+  if (name === 'upload_snapshot_pdf' || name === 'upload_pitch_material') {
+    if (!ext.drive) throw refuseAgent('正则暂时存不进云空间');
+    const fname = String(a.name ?? '').slice(0, 200);
+    try {
+      const bytes = decodeB64(a.content_base64, MCP_FILE_MAX);
+      let out: unknown;
+      if (name === 'upload_snapshot_pdf') {
+        const project = String(a.project ?? ''), title = typeof a.title === 'string' && a.title.trim() ? a.title.trim().slice(0, 60) : null;
+        if (!UUID_RE.test(project)) throw refuseAgent('参数有误');
+        const pre = snapshotPdfCheck(fname, bytes.byteLength);
+        if (pre) throw refuseAgent(pre);
+        try { out = { id: await snapshotUploadWith(run, ext.drive, uid, project, title, fname, bytes) }; }
+        catch (e) { if (e instanceof DriveError) throw refuseAgent(driveSaveFail(e)); throw e; }
+      } else {
+        const pitch = String(a.pitch ?? '');
+        if (!UUID_RE.test(pitch)) throw refuseAgent('参数有误');
+        const kind = materialKind(fname);
+        if (!kind) throw refuseAgent('附件只收 PDF、PPT、PPTX；Keynote 请导出 PDF');
+        if (!bytes.byteLength) throw refuseAgent('文件是空的');
+        const [ok] = await run(uid, 'select public.material_can_upload($1::text::uuid) as ok', [pitch]);
+        if (!ok?.ok) throw refuseAgent('附件由报告人（报告申请接收以后）或该研讨会的组织者上传');
+        try { await uploadMaterialWith(run, ext.drive, uid, pitch, fname, kind, bytes); }
+        catch (e) { if (e instanceof DriveError) throw refuseAgent(e.message); if (!(e as any)?.code) throw refuseAgent(driveSaveFail(e)); throw e; }
+        out = { kind, convert_later: convertToPdfLater(kind) };
+      }
+      await logCall(run, who, name, true, null);
+      return out;
+    } catch (e: any) { await logCall(run, who, name, false, e instanceof UploadRefused || e instanceof AgentRefused ? e.message : errText(e)); throw e; }
+  }
+
+  if (name === 'aldine_snapshot') {
+    const authorsGiven = Array.isArray(a.authors) || typeof a.authors === 'string';
+    const f = aldineFields((k) => k === 'authors' ? (Array.isArray(a.authors) ? a.authors.join(',') : String(a.authors ?? '')) : a[k] == null ? '' : String(a[k]), true);
+    if ('error' in f) throw refuseAgent(f.error);
+    const since = typeof a.since === 'number' && Number.isFinite(a.since) && a.since > 0 ? a.since : null;
+    if (!ext.drive) throw refuseAgent('正则暂时存不进云空间');
+    let pending: number | null = null;
+    try {
+      // 先问能不能交，不能交的不去编译
+      const meta = await aldineSnapshotMeta(run, uid, f);
+      if (!meta) throw refuseAgent(f.kind === 'unit' ? '研究单元不存在' : '课题不存在');
+      const id = f.aldine, wait = ext.compileWaitMs ?? ALDINE_MCP_WAIT_MS;
+      const got = await aldine(async (s) => {
+        const t0 = now();
+        let res: AldineCompile | null = null;
+        if (since) {
+          // 上一次没编完的：还在编就接着等；编完了、是那次以后的结果就用；都不是（没编起来）再编一次
+          const st = await s.json<{ running: boolean; result: AldineCompile | null; finishedAt: number | null }>(`/api/projects/${id}/compile-status?branch=main`);
+          if (st?.running) {
+            if (now() - since > COMPILE_MAX_MS) throw refuseAgent('编译等了 5 分钟还没有结束，阶段稿没有提交。请在 Aldine 里打开项目看看能不能编出 PDF，再回来提交。');
+            return { pending: since };
+          }
+          if (st?.result && (st.finishedAt ?? 0) >= since - 1000) res = st.result;
+        }
+        if (!res) {
+          const r = await compileStart(s, id, wait);
+          if (r === 'pending') return { pending: since ?? t0 };
+          res = r;
+        }
+        const o = compileOutcome(res, id);
+        if (o.kind !== 'ok') throw refuseAgent(compileFailMessage(o));
+        if (!safeOutputUrl(o.pdfUrl, id)) throw refuseAgent('Aldine 给的 PDF 地址不对');
+        const [pdf, head] = await Promise.all([s.bytes(o.pdfUrl, MATERIAL_MAX, PDF_FETCH_MS), s.json<AldineCommit[]>(`/api/projects/${id}/log?branch=main&limit=1`)]);
+        const commit = Array.isArray(head) ? head[0]?.hash : undefined;
+        if (!commit || !COMMIT_RE.test(commit)) throw refuseAgent('读不到 main 的版本号：项目里还没有提交');
+        if (!pdf.byteLength || !isPdfBytes(pdf)) throw refuseAgent('Aldine 给的不是 PDF，请在 Aldine 里重新编译后再交');
+        // 有改动的成员：给了的照用；没给的按自上一份阶段稿（本期以前、同一个项目）以来的提交人对到名单，没有新提交的沿用本期已交的，再没有的记本人
+        let authors = f.authors, match: Record<string, unknown> | null = null;
+        if (f.kind === 'unit' && !authorsGiven) {
+          const hist = (await readView(run, uid, 'snapshot', [['project_id', f.project]])).filter((x: any) => !x.person_id)
+            .map((x: any) => ({ ...x, period_start: String(x.period_start).slice(0, 10) }));
+          const prev = previousVersion(hist, id, meta.period_start);
+          const sinceV = { hash: prev?.aldine_commit ?? null, at: periodStartAt(meta.period_start) };
+          const [log, me, roster] = await Promise.all([aldineLog(s, id, sinceV), s.json<{ user?: { name?: string | null } | null }>('/api/auth/me').catch(() => null), unitRoster(run, uid, f.project)]);
+          const r = authorsSince(log, sinceV, roster, me?.user?.name ? { name: me.user.name, id: uid } : null);
+          const cur = hist.find((x: any) => x.period_start === String(meta.period_start).slice(0, 10));
+          authors = r.commits > 0 ? r.ids : cur ? (cur.authors ?? []).map((x: any) => String(x.id)) : [uid];
+          match = { commits: r.commits, basis: r.basis, since: r.basis === 'hash' ? sinceV.hash : sinceV.at, matched: authors.map((x) => roster.find(([i]) => i === x)?.[1] ?? x), unmatched: r.unmatched, ambiguous: r.ambiguous };
+        }
+        return { pdf, commit, authors, match, pages: o.pages, problems: o.problems };
+      });
+      if ('pending' in got) { pending = got.pending as number; return { status: 'compiling', since: got.pending, note: 'Aldine 还在编译。过半分钟用同样的参数、带上 since 再调一次 aldine_snapshot；最多等 5 分钟，超过的请在 Aldine 里打开项目看看能不能编出 PDF。' }; }
+      let sid: string;
+      try { sid = await saveAldineSnapshotWith(run, ext.drive, uid, { ...f, commit: got.commit, authors: got.authors }, got.pdf); }
+      catch (e) { if (e instanceof DriveError) throw refuseAgent(e.message); throw e; }
+      await logCall(run, who, 'aldine_snapshot', true, null);
+      return { status: 'submitted', snapshot: sid, kind: f.kind, aldine: id, commit: got.commit, pdf_bytes: got.pdf.byteLength, pages: got.pages, compile_warnings: got.problems,
+        authors: f.kind === 'unit' ? got.authors : undefined, author_match: got.match ?? undefined, link: `${SITE}${aldineProjectPath(id)}` };
+    } catch (e: any) {
+      if (pending === null) await logCall(run, who, 'aldine_snapshot', false, e instanceof AgentRefused || e instanceof AldineError ? e.message.slice(0, 300) : e instanceof AldineTimeout ? 'Aldine 暂时没有响应' : errText(e));
+      if (e instanceof AldineTimeout) throw refuseAgent('Aldine 暂时没有响应，阶段稿没有提交。请稍后再试');
+      throw e;
+    }
+  }
+  throw new Error('没有这个工具');
+}
+
+// 访问令牌认人：Authorization: Bearer clain_…；令牌无效、停用、过期或持有人已停用的返回 null。MCP 和接受令牌的几个 REST 接口共用
+export const bearerOf = (req: Request) => (req.headers.get('authorization') ?? '').match(/^Bearer\s+(\S+)$/i)?.[1] ?? null;
+export async function tokenLogin(run: Run, req: Request): Promise<TokenWho | null> {
+  const bearer = bearerOf(req) ?? '';
+  if (!TOKEN_RE.test(bearer)) return null;
+  const [who] = await run(null, `select l.token_id, l.user_id, l.can_write, public.hr_token_scope(l.token_id) scope from public.api_token_login($1::text) l`, [await sha256hex(bearer)]);
+  return (who as TokenWho | undefined) ?? null;
+}
+
+export async function mcp(req: Request, run: Run, vault?: string, ext?: McpExt): Promise<Response> {
   if (req.method !== 'POST') return json({ error: '只接受 POST' }, 405, { allow: 'POST' });
-  const bearer = (req.headers.get('authorization') ?? '').match(/^Bearer\s+(\S+)$/i)?.[1] ?? '';
   const deny = () => json(rpcErr(null, -32001, '令牌无效、已停用或已过期'), 401, { 'www-authenticate': 'Bearer' });
-  if (!TOKEN_RE.test(bearer)) return deny();
-  const hash = await sha256hex(bearer);
-  const [who] = await run(null, `select l.token_id, l.user_id, l.can_write, public.hr_token_scope(l.token_id) scope from public.api_token_login($1::text) l`, [hash]);
+  const who = await tokenLogin(run, req);
   if (!who) return deny();
   const msg = (await req.json().catch(() => null)) as any;
   if (!msg || Array.isArray(msg) || msg.jsonrpc !== '2.0' || typeof msg.method !== 'string') return json(rpcErr(msg?.id, -32600, '请求格式有误'), 400);
@@ -2627,10 +2897,100 @@ export async function mcp(req: Request, run: Run, vault?: string): Promise<Respo
   if (msg.method === 'tools/list') return done({ tools: MCP_TOOLS });
   if (msg.method === 'tools/call') {
     const text = (v: unknown, isError = false) => done({ content: [{ type: 'text', text: typeof v === 'string' ? v : JSON.stringify(v) }], isError });
-    try { return text(await mcpTool(run, who, String(msg.params?.name ?? ''), (msg.params?.arguments ?? {}) as Record<string, any>, vault)); }
+    try { return text(await mcpTool(run, who, String(msg.params?.name ?? ''), (msg.params?.arguments ?? {}) as Record<string, any>, vault, ext)); }
     catch (e: any) { const b = bizError(e); if (!b && e?.code) console.error(e); return text(b ?? (e?.code ? '服务器错误' : String(e?.message ?? e)), true); }
   }
   return json(rpcErr(msg.id, -32601, '不支持的方法'));
+}
+
+// ---------- 文件：阶段稿 PDF（从 Aldine、上传）、报告材料的上传与下载 ----------
+// 浏览器凭会话来；智能体凭访问令牌来（见 tokenFileRoutes）。fromPage：浏览器的写请求须来自本站页面，凭令牌的不看来源（不带 Cookie，不会被别的网站借用）
+export function isFileRoute(p: string) {
+  return p === '/api/snapshot-aldine' || p === '/api/snapshot-upload' || p === '/api/file' || /^\/api\/(material|snapshot-pdf)\/[0-9a-f-]{36}$/.test(p);
+}
+const fileRouteAction = (method: string, p: string) => method !== 'POST' ? null : p === '/api/snapshot-aldine' ? 'snapshot_aldine' : p === '/api/snapshot-upload' ? 'snapshot_upload' : p.startsWith('/api/material/') ? 'upload_material' : null;
+export type FileDeps = { run: Run; drive: DriveOps; secret: string; serve: (token: string, kind: string, range: string | null, cors: Record<string, string>) => Promise<Response> };
+export const fileDeps = (env: Env, ctx: Ctx, origin: string): FileDeps => ({ run: pgRun(env), drive: driveOps(env, ctx), secret: env.SESSION_SECRET,
+  serve: (token, kind, range, cors) => serveDriveFile(env, ctx, origin, token, kind, range, cors) });
+export async function fileRoutes(req: Request, url: URL, d: FileDeps, uid: string, cors: Record<string, string>, fromPage: boolean): Promise<Response | null> {
+  // 从 Aldine 提交阶段稿（0293）：PDF 由浏览器用本人的 Aldine 登录编译取得，连同项目、版本号一起交上来
+  if (url.pathname === '/api/snapshot-aldine' && req.method === 'POST') {
+    if (!fromPage) return json({ error: '来源不允许' }, 403, cors);
+    if (Number(req.headers.get('content-length') ?? 0) > MATERIAL_MAX + 64 * 1024) return json({ error: '阶段稿的 PDF 不超过 50MB' }, 400, cors);
+    const form = parseAldineSnapshotForm(await req.formData().catch(() => null));
+    if ('error' in form) return json({ error: form.error }, 400, cors);
+    const bytes = new Uint8Array(await form.file.arrayBuffer());
+    if (!bytes.byteLength || bytes.byteLength > MATERIAL_MAX) return json({ error: '阶段稿的 PDF 不超过 50MB' }, 400, cors);
+    if (!isPdfBytes(bytes)) return json({ error: '收到的不是 PDF，请在 Aldine 里重新编译后再交' }, 400, cors);
+    try { return json({ result: await saveAldineSnapshotWith(d.run, d.drive, uid, form, bytes) }, 200, cors); }
+    catch (e) { if (e instanceof DriveError) return json({ error: e.message }, 502, cors); throw e; }
+  }
+  // 报告材料、快照 PDF（0266，0267 起存飞书云空间）：上传、取短时下载链接、按链接下载。文件只经接口层
+  const mat = url.pathname.match(/^\/api\/material\/([0-9a-f-]{36})$/)?.[1];
+  const spdf = url.pathname.match(/^\/api\/snapshot-pdf\/([0-9a-f-]{36})$/)?.[1];
+  if (mat || spdf || url.pathname === '/api/file') {
+    const link = async (token: string, kind: string) => `/api/file?t=${encodeURIComponent(await fileSign(d.secret, fileRef(token, kind)))}`;
+    if (url.pathname === '/api/file') {
+      const ref = parseFileRef(await fileVerify(d.secret, url.searchParams.get('t') ?? undefined));
+      if (!ref) return json({ error: '链接已过期，请刷新页面' }, 403, cors);
+      try { return await d.serve(ref.token, ref.kind, req.headers.get('range'), cors); }
+      catch (e) { return json({ error: driveReadFail(e) }, 502, cors); }
+    }
+    if (spdf) {
+      const [row] = await d.run(uid, 'select public.snapshot_pdf_file($1::text::uuid) as t', [spdf]);
+      return json({ result: row?.t ? { url: await link(String(row.t), 'pdf') } : null }, 200, { ...cors, 'cache-control': 'no-store' });
+    }
+    if (req.method === 'POST') {
+      if (!fromPage) return json({ error: '来源不允许' }, 403, cors);
+      const name = String(url.searchParams.get('name') ?? '').slice(0, 200);
+      const kind = materialKind(name);
+      if (!kind) return json({ error: '附件只收 PDF、PPT、PPTX；Keynote 请导出 PDF' }, 400, cors);
+      if (Number(req.headers.get('content-length') ?? 0) > MATERIAL_MAX) return json({ error: '附件不超过 50MB' }, 400, cors);
+      const [ok] = await d.run(uid, 'select public.material_can_upload($1::text::uuid) as ok', [mat]);
+      if (!ok?.ok) return json({ error: '附件由报告人（报告申请接收以后）或该研讨会的组织者上传' }, 403, cors);
+      const bytes = new Uint8Array(await req.arrayBuffer());
+      if (!bytes.byteLength || bytes.byteLength > MATERIAL_MAX) return json({ error: '附件不超过 50MB' }, 400, cors);
+      try { await uploadMaterialWith(d.run, d.drive, uid, mat!, name, kind, bytes); }
+      catch (e) { return json({ error: driveSaveFail(e) }, 502, cors); }
+      return json({ result: { kind, convert_later: convertToPdfLater(kind) } }, 200, cors);
+    }
+    const [row] = await d.run(uid, 'select file_token, name, kind from public.material_file($1::text::uuid)', [mat]);
+    return json({ result: row ? { url: await link(String(row.file_token), String(row.kind)), name: row.name, kind: row.kind } : null }, 200, { ...cors, 'cache-control': 'no-store' });
+  }
+  // 阶段稿上传 PDF（0296）：不是飞书文档的，交阶段稿前先传（原样传文件），返回编号，交阶段稿时带上
+  if (url.pathname === '/api/snapshot-upload' && req.method === 'POST') {
+    if (!fromPage) return json({ error: '来源不允许' }, 403, cors);
+    const project = String(url.searchParams.get('project') ?? '');
+    if (!/^[0-9a-f-]{36}$/.test(project)) return json({ error: '参数有误' }, 400, cors);
+    const name = String(url.searchParams.get('name') ?? '').slice(0, 200);
+    const title = url.searchParams.get('title')?.slice(0, 60) || null;
+    const pre = snapshotPdfCheck(name, Number(req.headers.get('content-length') ?? 1));
+    if (pre) return json({ error: pre }, 400, cors);
+    const bytes = new Uint8Array(await req.arrayBuffer());
+    try { return json({ result: { id: await snapshotUploadWith(d.run, d.drive, uid, project, title, name, bytes) } }, 200, cors); }
+    catch (e) {
+      if (e instanceof UploadRefused) return json({ error: e.message }, e.status, cors);
+      if (e instanceof DriveError) return json({ error: driveSaveFail(e) }, 502, cors);
+      throw e;   // 数据库的报错交给下面统一处理
+    }
+  }
+  return null;
+}
+// 凭访问令牌：与 MCP 同样认人（令牌须是通用的；专用令牌不行），写的要可写令牌，成功失败都记一条，与 call_action 一样
+export async function tokenFileRoutes(req: Request, url: URL, d: FileDeps, who: TokenWho, cors: Record<string, string>): Promise<Response> {
+  if (who.scope && who.scope !== 'full') return json({ error: '这个令牌只能办它的专用业务' }, 403, cors);
+  const action = fileRouteAction(req.method, url.pathname);
+  if (action && !who.can_write) return json({ error: '这个令牌是只读的，不能提交。需要办理请在中台另建一个可写的令牌' }, 403, cors);
+  const run = d.run;
+  let res: Response | null;
+  try { res = await fileRoutes(req, url, d, who.user_id, cors, true); }
+  catch (e: any) { if (action) await logCall(run, who, action, false, errText(e)); throw e; }
+  if (!res) return json({ error: 'not found' }, 404, cors);
+  if (action) {
+    const err = res.ok ? null : String(((await res.clone().json().catch(() => null)) as { error?: string } | null)?.error ?? `返回 ${res.status}`);
+    await logCall(run, who, action, res.ok, err);
+  }
+  return res;
 }
 
 // ---------- Aldine 的 MCP：哪些路径不要求正则登录 ----------
@@ -2715,38 +3075,52 @@ const oidcClaims = (u: OidcUser) => ({ name: u.name, ...(u.email ? { email: u.em
 const oidcPage = (msg: string, status = 400) => new Response(msg, { status, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
 const oauthErr = (error: string, desc: string, status = 400, h: Record<string, string> = {}) => json({ error, error_description: desc }, status, { 'cache-control': 'no-store', ...h });
 
+// 授权：uid 是已登录正则的成员（浏览器里来自会话；正则替令牌持有人登录 Aldine 时是令牌的持有人，见 oidcMint）
+export async function oidcAuthorize(q: URLSearchParams, secret: string, run: Run, uid: string | null, now = Date.now()): Promise<Response> {
+  const clientId = q.get('client_id') ?? '', redirectUri = q.get('redirect_uri') ?? '';
+  // 客户端或回调地址不对：不跳转，就地说明
+  if (!OIDC_CLIENTS[clientId]?.redirectUris.includes(redirectUri)) return oidcPage('登录请求无效：未登记的应用或回调地址');
+  const state = q.get('state'), nonce = q.get('nonce'), challenge = q.get('code_challenge') ?? '';
+  const back = (p: Record<string, string>) => {
+    const to = new URL(redirectUri);
+    for (const [k, v] of Object.entries(p)) to.searchParams.set(k, v);
+    if (state !== null) to.searchParams.set('state', state);
+    to.searchParams.set('iss', OIDC_ISSUER);
+    return new Response(null, { status: 302, headers: { location: to.toString(), 'cache-control': 'no-store' } });
+  };
+  if (q.get('response_type') !== 'code') return back({ error: 'unsupported_response_type', error_description: 'response_type 须为 code' });
+  if (!(q.get('scope') ?? '').split(' ').includes('openid')) return back({ error: 'invalid_scope', error_description: 'scope 须含 openid' });
+  if (q.get('code_challenge_method') !== 'S256' || !/^[A-Za-z0-9_-]{43}$/.test(challenge)) return back({ error: 'invalid_request', error_description: '须用 PKCE（S256）' });
+  if ((state?.length ?? 0) > 512 || (nonce?.length ?? 0) > 256) return back({ error: 'invalid_request', error_description: 'state 或 nonce 过长' });
+  if (!uid) {
+    if ((q.get('prompt') ?? '').split(' ').includes('none')) return back({ error: 'login_required', error_description: '未登录正则' });
+    return new Response(null, { status: 302, headers: { location: '/auth/feishu/login', 'cache-control': 'no-store' } });
+  }
+  const u = await oidcUser(run, uid);
+  if (!u?.active) return oidcPage('你的正则账号未启用或已停用，不能用它登录', 403);
+  const code = await sign(secret, 'oidc_code', b64json({ u: u.id, c: clientId, r: redirectUri, p: challenge, n: nonce }), OIDC_CODE_TTL, now);
+  return back({ code });
+}
+// 正则替令牌持有人登录 Aldine 时签授权码：Aldine 给的授权地址须是正则的授权端点，客户端和回调地址须已登记，其余校验与浏览器登录同一个函数。
+// 返回带授权码的回调地址；不成的抛出原因（不含授权码）
+export const oidcMint = (secret: string, run: Run, uid: string, now = Date.now()) => async (authorizeUrl: string): Promise<string> => {
+  let u: URL;
+  try { u = new URL(authorizeUrl); } catch { throw new Error('Aldine 给的授权地址不对'); }
+  if (`${u.origin}${u.pathname}` !== OIDC_DISCOVERY.authorization_endpoint) throw new Error('Aldine 给的授权地址不是正则');
+  const r = await oidcAuthorize(u.searchParams, secret, run, uid, now);
+  const loc = r.headers.get('location');
+  const back = loc ? new URL(loc) : null;
+  const err = back?.searchParams.get('error_description') ?? back?.searchParams.get('error');
+  if (r.status !== 302 || !back || err || !back.searchParams.get('code')) throw new Error(`正则没有签发 Aldine 的登录：${err ?? (r.status === 302 ? '未知原因' : (await r.text()).slice(0, 100))}`);
+  return back.toString();
+};
+
 export async function oidc(req: Request, secret: string, run: Run, session: string | undefined, now = Date.now()): Promise<Response> {
   const path = new URL(req.url).pathname.slice('/oidc'.length);
   if (path === '/.well-known/openid-configuration') return json(OIDC_DISCOVERY, 200, { 'cache-control': 'public, max-age=300' });
   if (path === '/jwks') return json({ keys: [(await oidcKey(secret)).jwk] }, 200, { 'cache-control': 'public, max-age=300' });
 
-  if (path === '/authorize' && req.method === 'GET') {
-    const q = new URL(req.url).searchParams;
-    const clientId = q.get('client_id') ?? '', redirectUri = q.get('redirect_uri') ?? '';
-    // 客户端或回调地址不对：不跳转，就地说明
-    if (!OIDC_CLIENTS[clientId]?.redirectUris.includes(redirectUri)) return oidcPage('登录请求无效：未登记的应用或回调地址');
-    const state = q.get('state'), nonce = q.get('nonce'), challenge = q.get('code_challenge') ?? '';
-    const back = (p: Record<string, string>) => {
-      const to = new URL(redirectUri);
-      for (const [k, v] of Object.entries(p)) to.searchParams.set(k, v);
-      if (state !== null) to.searchParams.set('state', state);
-      to.searchParams.set('iss', OIDC_ISSUER);
-      return new Response(null, { status: 302, headers: { location: to.toString(), 'cache-control': 'no-store' } });
-    };
-    if (q.get('response_type') !== 'code') return back({ error: 'unsupported_response_type', error_description: 'response_type 须为 code' });
-    if (!(q.get('scope') ?? '').split(' ').includes('openid')) return back({ error: 'invalid_scope', error_description: 'scope 须含 openid' });
-    if (q.get('code_challenge_method') !== 'S256' || !/^[A-Za-z0-9_-]{43}$/.test(challenge)) return back({ error: 'invalid_request', error_description: '须用 PKCE（S256）' });
-    if ((state?.length ?? 0) > 512 || (nonce?.length ?? 0) > 256) return back({ error: 'invalid_request', error_description: 'state 或 nonce 过长' });
-    const uid = await verify(secret, 'uid', session, now);
-    if (!uid) {
-      if ((q.get('prompt') ?? '').split(' ').includes('none')) return back({ error: 'login_required', error_description: '未登录正则' });
-      return new Response(null, { status: 302, headers: { location: '/auth/feishu/login', 'cache-control': 'no-store' } });
-    }
-    const u = await oidcUser(run, uid);
-    if (!u?.active) return oidcPage('你的正则账号未启用或已停用，不能用它登录', 403);
-    const code = await sign(secret, 'oidc_code', b64json({ u: u.id, c: clientId, r: redirectUri, p: challenge, n: nonce }), OIDC_CODE_TTL, now);
-    return back({ code });
-  }
+  if (path === '/authorize' && req.method === 'GET') return oidcAuthorize(new URL(req.url).searchParams, secret, run, await verify(secret, 'uid', session, now), now);
 
   if (path === '/token' && req.method === 'POST') {
     const f = new URLSearchParams(await req.text());
@@ -2803,7 +3177,7 @@ export default {
       if (req.method==='POST' && req.headers.get('origin')!==(env.APP_ORIGIN||url.origin)) return json({error:'来源不允许'},403);
       return hrPrivate(req,null,pgRun(env),env.HR_PRIVATE_KEY);
     }
-    if (url.pathname === '/mcp') return mcp(req, pgRun(env), env.VAULT_KEY).catch((e) => { console.error(e); return json(rpcErr(null, -32603, '服务器错误'), 500); });
+    if (url.pathname === '/mcp') return mcp(req, pgRun(env), env.VAULT_KEY, { secret: env.SESSION_SECRET, aldine: env.ALDINE, drive: driveOps(env, ctx) }).catch((e) => { console.error(e); return json(rpcErr(null, -32603, '服务器错误'), 500); });
     const appOrigin = env.APP_ORIGIN || url.origin;
     const cors = {
       'access-control-allow-origin': appOrigin,
@@ -2980,6 +3354,13 @@ export default {
       // ---------- API ----------
       if (!url.pathname.startsWith('/api/')) return json({ error: 'not found' }, 404);
       const uid = await verify(env.SESSION_SECRET, 'uid', jar.fp_session);
+      // 没有会话、带了访问令牌的：只开文件这几个接口（智能体交阶段稿 PDF、传报告材料、取文件），其余业务走 /mcp
+      if (!uid && bearerOf(req)) {
+        if (!isFileRoute(url.pathname)) return json({ error: '访问令牌请经 /mcp 调用；REST 只接受文件上传与下载' }, 403, cors);
+        const who = await tokenLogin(pgRun(env), req);
+        if (!who) return json({ error: '令牌无效、已停用或已过期' }, 401, { ...cors, 'www-authenticate': 'Bearer' });
+        return await tokenFileRoutes(req, url, fileDeps(env, ctx, url.origin), who, cors);
+      }
       if (!uid) return json({ error: '未登录' }, 401, cors);
 
       if(url.pathname==='/api/hr/mail-jobs'&&req.method==='GET') {
@@ -3084,67 +3465,7 @@ export default {
         if (!/^[0-9a-f-]{36}$/.test(String(body.id ?? ''))) return json({ error: '参数有误' }, 400, cors);
         return json({ result: await grantTestDelete(env, uid, String(body.id)) }, 200, cors);
       }
-      // 从 Aldine 提交阶段稿（0293）：PDF 由浏览器用本人的 Aldine 登录编译取得，连同项目、版本号一起交上来
-      if (url.pathname === '/api/snapshot-aldine' && req.method === 'POST') {
-        if (req.headers.get('origin') !== appOrigin) return json({ error: '来源不允许' }, 403, cors);
-        if (Number(req.headers.get('content-length') ?? 0) > MATERIAL_MAX + 64 * 1024) return json({ error: '阶段稿的 PDF 不超过 50MB' }, 400, cors);
-        const form = parseAldineSnapshotForm(await req.formData().catch(() => null));
-        if ('error' in form) return json({ error: form.error }, 400, cors);
-        const bytes = new Uint8Array(await form.file.arrayBuffer());
-        if (!bytes.byteLength || bytes.byteLength > MATERIAL_MAX) return json({ error: '阶段稿的 PDF 不超过 50MB' }, 400, cors);
-        if (!isPdfBytes(bytes)) return json({ error: '收到的不是 PDF，请在 Aldine 里重新编译后再交' }, 400, cors);
-        try { return json({ result: await saveAldineSnapshot(env, ctx, uid, form, bytes) }, 200, cors); }
-        catch (e) { if (e instanceof DriveError) return json({ error: e.message }, 502, cors); throw e; }
-      }
-      // 报告材料、快照 PDF（0266，0267 起存飞书云空间）：上传、取短时下载链接、按链接下载。文件只经接口层
-      const mat = url.pathname.match(/^\/api\/material\/([0-9a-f-]{36})$/)?.[1];
-      const spdf = url.pathname.match(/^\/api\/snapshot-pdf\/([0-9a-f-]{36})$/)?.[1];
-      if (mat || spdf || url.pathname === '/api/file') {
-        const link = async (token: string, kind: string) => `/api/file?t=${encodeURIComponent(await fileSign(env.SESSION_SECRET, fileRef(token, kind)))}`;
-        if (url.pathname === '/api/file') {
-          const ref = parseFileRef(await fileVerify(env.SESSION_SECRET, url.searchParams.get('t') ?? undefined));
-          if (!ref) return json({ error: '链接已过期，请刷新页面' }, 403, cors);
-          try { return await serveDriveFile(env, ctx, url.origin, ref.token, ref.kind, req.headers.get('range'), cors); }
-          catch (e) { return json({ error: driveReadFail(e) }, 502, cors); }
-        }
-        if (spdf) {
-          const [row] = await withUser(env, uid, (sql) => sql`select public.snapshot_pdf_file(${spdf}::uuid) as t`);
-          return json({ result: row?.t ? { url: await link(String(row.t), 'pdf') } : null }, 200, { ...cors, 'cache-control': 'no-store' });
-        }
-        if (req.method === 'POST') {
-          if (req.headers.get('origin') !== appOrigin) return json({ error: '来源不允许' }, 403, cors);
-          const name = String(url.searchParams.get('name') ?? '').slice(0, 200);
-          const kind = materialKind(name);
-          if (!kind) return json({ error: '附件只收 PDF、PPT、PPTX；Keynote 请导出 PDF' }, 400, cors);
-          if (Number(req.headers.get('content-length') ?? 0) > MATERIAL_MAX) return json({ error: '附件不超过 50MB' }, 400, cors);
-          const [ok] = await withUser(env, uid, (sql) => sql`select public.material_can_upload(${mat!}::uuid) as ok`);
-          if (!ok?.ok) return json({ error: '附件由报告人（报告申请接收以后）或该研讨会的组织者上传' }, 403, cors);
-          const bytes = new Uint8Array(await req.arrayBuffer());
-          if (!bytes.byteLength || bytes.byteLength > MATERIAL_MAX) return json({ error: '附件不超过 50MB' }, 400, cors);
-          try { await uploadMaterial(env, ctx, uid, mat!, name, kind, bytes); }
-          catch (e) { return json({ error: driveSaveFail(e) }, 502, cors); }
-          return json({ result: { kind, convert_later: convertToPdfLater(kind) } }, 200, cors);
-        }
-        const [row] = await withUser(env, uid, (sql) => sql`select file_token, name, kind from public.material_file(${mat!}::uuid)`);
-        return json({ result: row ? { url: await link(String(row.file_token), String(row.kind)), name: row.name, kind: row.kind } : null }, 200, { ...cors, 'cache-control': 'no-store' });
-      }
-      // 阶段稿上传 PDF（0296）：不是飞书文档的，交阶段稿前先传（原样传文件），返回编号，交阶段稿时带上
-      if (url.pathname === '/api/snapshot-upload' && req.method === 'POST') {
-        if (req.headers.get('origin') !== appOrigin) return json({ error: '来源不允许' }, 403, cors);
-        const project = String(url.searchParams.get('project') ?? '');
-        if (!/^[0-9a-f-]{36}$/.test(project)) return json({ error: '参数有误' }, 400, cors);
-        const name = String(url.searchParams.get('name') ?? '').slice(0, 200);
-        const title = url.searchParams.get('title')?.slice(0, 60) || null;
-        const pre = snapshotPdfCheck(name, Number(req.headers.get('content-length') ?? 1));
-        if (pre) return json({ error: pre }, 400, cors);
-        const bytes = new Uint8Array(await req.arrayBuffer());
-        try { return json({ result: { id: await snapshotUpload(env, ctx, uid, project, title, name, bytes) } }, 200, cors); }
-        catch (e) {
-          if (e instanceof UploadRefused) return json({ error: e.message }, e.status, cors);
-          if (e instanceof DriveError) return json({ error: driveSaveFail(e) }, 502, cors);
-          throw e;   // 数据库的报错交给下面统一处理
-        }
-      }
+      { const r = await fileRoutes(req, url, fileDeps(env, ctx, url.origin), uid, cors, req.headers.get('origin') === appOrigin); if (r) return r; }
       // 云空间自检（0267）：中心负责人上线后跑一次，不碰任何投稿
       if (url.pathname === '/api/drive-check' && req.method === 'POST') {
         if (req.headers.get('origin') !== appOrigin) return json({ error: '来源不允许' }, 403, cors);
