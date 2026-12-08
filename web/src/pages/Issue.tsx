@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { rpc, subjectsOf, useViews, type BudgetAlloc, type BudgetCategory, type BudgetYear, type Card, type CategorySubject, type Cell, type ExpenseType, type LineExec, type Rule, type Me, type Project, type Subject } from '../api';
 import { ActionDialog, Badge, Empty, END_RULE, Loading, can, day, money, num, type Field } from '../ui';
 import { t, tn } from '../i18n';
+import { yearHref } from '../nav';
 
 interface Act { title: string; hint?: string; fields: Field[]; submitLabel?: string; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
 const RANK: Record<Card['end_rule'], number> = { recall: 0, carry: 2 };
@@ -75,7 +76,7 @@ export function IssuePanel({ me, y, projects, cats, onStage }: { me: Me; y: Budg
         <h3>{t('下达至经费卡')} {y.stage === 'fixed' ? <Badge tone="warn">{t('待下达')}</Badge> : y.stage === 'issued' ? <Badge tone="ok">{t('已下达')}</Badge> : <Badge>{t('已决算')}</Badge>}</h3>
         <p className="hint">{y.stage === 'fixed' ? t('可以按课题审核下达（见下一节），审核通过的课题即可支出；也可以等各行核定数全部分配至经费卡的学校科目后，整个年度一并下达。')
           : y.stage === 'issued' ? t('{0} 已下达。复盘时调增核定数的行须在此补充下达；调减部分系统已自动收回。', { 0: day(y.issued_at) }) : t('{year} 年度已决算，下达记录仅供查看。', { year })}</p>
-        {unmapped.length > 0 && <div className="msg bad">{tn('以下预算科目尚未对应学校科目，推荐分配时无法匹配经费卡：{0}。', { 0: unmapped.join(t('、')) })}<a href="#/desk">{t('前往预算参数设置')}</a></div>}
+        {unmapped.length > 0 && <div className="msg bad">{tn('以下预算科目尚未对应学校科目，推荐分配时无法匹配经费卡：{0}。', { 0: unmapped.join(t('、')) })}<a href={yearHref('', 'settings')}>{t('前往年度预算的设置')}</a></div>}
         {note && <div className="msg ok" role="status">{note}</div>}
         <div className="tiles">
           <div className="tile"><div className="k">{t('核定数合计')}</div><div className="v">{money(fixedSum)}</div><div className="f">{lines.length} {t('行预算')}</div></div>

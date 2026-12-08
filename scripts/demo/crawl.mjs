@@ -13,11 +13,11 @@ const ROLES = {
   intern:   { who: '陆一帆', pages: ['/', '/path', '/select', '/iterate', '/biweekly'] },
   unit:     { who: '唐书言', pages: ['/', '/biweekly', '/research', '/apply', '/select', '/iterate', '/members', '/requests'] },
   topic:    { who: '林知行', pages: ['/', '/research', '/apply', '/plan', '/budget', '/iterate', '/council', '/members', '/s-finance', '/requests', '/petty', '/resource'] },
-  finance:  { who: '何静', pages: ['/', '/s-finance', '/s-fund', '/funds', '/cards', '/procure', '/school', '/staff', '/ledger', '/settle', '/plan', '/budget', '/caps', '/review', '/desk', '/requests', '/petty', '/rules', '/track'] },
+  finance:  { who: '何静', pages: ['/', '/s-finance', '/s-fund', '/funds', '/cards', '/procure', '/school', '/staff', '/ledger', '/settle', '/budget-year/01', '/budget-year/02', '/budget-year/03', '/budget-year/04', '/budget-year/05', '/budget-year/settings', '/requests', '/petty', '/rules', '/track'] },
   hr:       { who: '苏晴', pages: ['/', '/people', '/staff', '/members', '/courses'] },
   chair:    { who: '沈可', pages: ['/', '/council', '/members', '/apply', '/iterate', '/tasks', '/courses'] },
   resource: { who: '韩立', pages: ['/', '/s-res', '/pool', '/stock', '/resource'] },
-  director: { who: '周明远', pages: ['/', '/s-finance', '/s-center', '/s-system', '/council', '/members', '/path', '/plan', '/budget', '/caps', '/review', '/admin', '/people', '/history', '/requests', '/s-fund', '/naming'] },
+  director: { who: '周明远', pages: ['/', '/s-finance', '/s-center', '/s-system', '/council', '/members', '/path', '/budget-year/01', '/budget-year/03', '/budget-year/04', '/budget-year/05', '/admin', '/people', '/history', '/requests', '/s-fund', '/naming'] },
 };
 
 const browser = await chromium.launch({ executablePath: path.join(os.homedir(), 'Library/Caches/ms-playwright/chromium-1254/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing') });

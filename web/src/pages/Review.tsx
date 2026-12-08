@@ -3,12 +3,32 @@ import { rpc, useViews, type BudgetAlloc, type BudgetCategory, type BudgetReview
 import { ActionDialog, Badge, Empty, Loading, can, Tile, day, money, num, pct, today, type Field } from '../ui';
 import { t, tn } from '../i18n';
 
-interface Act { title: string; hint?: string; fields: Field[]; submitLabel?: string; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
+export interface Act { title: string; hint?: string; fields: Field[]; submitLabel?: string; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
 const Q = ['q1', 'q2', 'q3', 'q4'] as const, A = ['a1', 'a2', 'a3', 'a4'] as const;
 const QN = [t('1–3 月'), t('4–6 月'), t('7–9 月'), t('10–12 月')];
 
+// 待审批的预算调剂（全年累计超过课题年度预算 10% 的由中心负责人审批）：本页和年度预算第 04 步共用
+export function ShiftReqTable({ rows, director, setAct, reload }: { rows: BudgetShift[]; director: boolean; setAct: (a: Act) => void; reload: () => void }) {
+  return (
+    <div className="scroll"><table>
+      <thead><tr><th>{t('提交日期')}</th><th>{t('课题')}</th><th>{t('调出')}</th><th>{t('调入')}</th><th className="r">{t('金额')}</th><th>{t('原因')}</th><th /></tr></thead>
+      <tbody>{rows.map((s) => (
+        <tr key={s.id}><td>{day(s.created_at)}<span className="sub2">{s.requester_name ?? ''}</span></td><td>{s.project_name}</td><td className="wrap">{s.from_purpose}</td><td className="wrap">{s.to_purpose}</td>
+          <td className="r">{money(s.amount)}</td><td className="wrap">{s.note}</td>
+          <td><div className="acts">{director ? <>
+            <button className="sm" onClick={() => setAct({ title: t('同意调剂：{project_name}', { project_name: s.project_name }), submitLabel: t('同意'), hint: t('从「{from_purpose}」调剂 {0} 至「{to_purpose}」。原因：{note}。同意后两条预算行的核定数即时调整。', { from_purpose: s.from_purpose, 0: money(s.amount), to_purpose: s.to_purpose, note: s.note }),
+              fields: [{ name: 'note', label: t('批示（选填）'), required: false }], run: (v) => rpc('decide_budget_shift', { id: s.id, ok: true, note: v.note || null }).then(reload) })}>{t('同意')}</button>
+            <button className="sm ghost danger" onClick={() => setAct({ title: t('不同意调剂：{project_name}', { project_name: s.project_name }), submitLabel: t('不同意'), danger: true, hint: t('从「{from_purpose}」调剂 {0} 至「{to_purpose}」。原因：{note}', { from_purpose: s.from_purpose, 0: money(s.amount), to_purpose: s.to_purpose, note: s.note }),
+              fields: [{ name: 'note', label: t('原因') }], run: (v) => rpc('decide_budget_shift', { id: s.id, ok: false, note: v.note }).then(reload) })}>{t('不同意')}</button></>
+            : <Badge tone="warn">{t('待中心负责人审批')}</Badge>}</div></td></tr>
+      ))}</tbody>
+    </table></div>
+  );
+}
+
 // 07 复盘与决算：每三个月按课题对一次计划和实际，复盘时可以调整核定数；年末做年度决算，未用的预算不结转。
-export function Review({ me, start }: { me: Me; start: string }) {
+// embed：嵌在「财务 › 年度预算」第 05 步里，不出页头和年度切换；待审批的调剂在第 04 步办，这里不再列。不传是原来的整页（#/review），课题负责人提交预算期预算仍用这一页
+export function Review({ me, start, embed }: { me: Me; start: string; embed?: boolean }) {
   const staff = can(me, 'budget.review'), director = can(me, 'budget.approve'), seesCards = can(me, 'read.finance');
   const { data, error, reload } = useViews<{ years: BudgetYear[]; projects: Project[]; cats: BudgetCategory[]; exec: LineExec[]; allocs: BudgetAlloc[]; revisions: BudgetRevision[]; reviews: BudgetReview[]; shifts: BudgetShift[]; checks: YearCheck[] }>({
     years: ['budget_year'], projects: ['project'], cats: ['budget_category'], exec: ['line_exec'], allocs: ['budget_alloc'], revisions: ['budget_revision'], reviews: ['budget_review'], shifts: ['budget_shift'], checks: ['year_check'],
@@ -45,7 +65,7 @@ export function Review({ me, start }: { me: Me; start: string }) {
     run: (v) => rpc('review_project', { year, quarter: Number(v.quarter), project_id: p.id, note: v.note }).then(reload) }; };
   const reviseAct = (p: Project, l: LineExec): Act => ({
     title: t('调整核定数：{name} · {purpose}', { name: p.name, purpose: l.purpose }), submitLabel: t('调整'),
-    hint: t('当前核定 {0}，已用 {1}（含在途）。调减不得低于已用，超额下达部分自动从经费卡收回；调增部分须在「预算编制」补充下达。各课题核定数合计不得超过年度总预算。', { 0: money(l.fixed), 1: money(l.used) }),
+    hint: t('当前核定 {0}，已用 {1}（含在途）。调减不得低于已用，超额下达部分自动从经费卡收回；调增部分须补充下达到经费卡。各课题核定数合计不得超过年度总预算。', { 0: money(l.fixed), 1: money(l.used) }),
     fields: [{ name: 'amount', label: t('新核定数（元）'), type: 'number', value: String(num(l.fixed)) }, { name: 'note', label: t('调整原因') }],
     run: (v) => rpc('revise_fixed', { id: l.id, amount: v.amount, note: v.note }).then(reload) });
   // 课题负责人：预算期预算与复盘、追加或调减核定数，都提交联席会议表决
@@ -65,11 +85,11 @@ export function Review({ me, start }: { me: Me; start: string }) {
 
   return (
     <>
-      <div className="top">
+      {!embed && <><div className="top">
         <div className="crumb">{y.stage === 'closed' ? t('{0} 已决算', { 0: day(y.closed_at) }) : quarter > 0 ? t('执行中 · 当前为第 {quarter} 期（{0}）', { quarter, 0: QN[quarter - 1] }) : t('已下达，尚未开始执行')}</div>
         <h2>{year} {t('年度决算')}</h2>
       </div>
-      {years.length > 1 && <div className="tabs" style={{ marginBottom: 16 }}>{years.map((n) => <a key={n.year} className="btn sm" aria-current={n.year === year ? 'page' : undefined} href={`#/review/${n.year}`}>{n.year}</a>)}</div>}
+      {years.length > 1 && <div className="tabs" style={{ marginBottom: 16 }}>{years.map((n) => <a key={n.year} className="btn sm" aria-current={n.year === year ? 'page' : undefined} href={`#/review/${n.year}`}>{n.year}</a>)}</div>}</>}
 
       {projects.length === 0 ? <Empty>{tn('本人名下暂无 {year} 年度有预算的课题。课题的执行和复盘情况仅课题负责人、财务岗和中心负责人可查看。', { year })}</Empty> : (
         <>
@@ -96,22 +116,10 @@ export function Review({ me, start }: { me: Me; start: string }) {
             </table></div>
           </section>
 
-          {pendingShifts.length > 0 && (
+          {!embed && pendingShifts.length > 0 && (
             <section className="card">
               <h3>{t('待审批的预算调剂')} <span className="h3sub">{t('全年累计超过课题年度预算 10% 的，由中心负责人审批')}</span></h3>
-              <div className="scroll"><table>
-                <thead><tr><th>{t('提交日期')}</th><th>{t('课题')}</th><th>{t('调出')}</th><th>{t('调入')}</th><th className="r">{t('金额')}</th><th>{t('原因')}</th><th /></tr></thead>
-                <tbody>{pendingShifts.map((s) => (
-                  <tr key={s.id}><td>{day(s.created_at)}<span className="sub2">{s.requester_name ?? ''}</span></td><td>{s.project_name}</td><td className="wrap">{s.from_purpose}</td><td className="wrap">{s.to_purpose}</td>
-                    <td className="r">{money(s.amount)}</td><td className="wrap">{s.note}</td>
-                    <td><div className="acts">{director ? <>
-                      <button className="sm" onClick={() => setAct({ title: t('同意调剂：{project_name}', { project_name: s.project_name }), submitLabel: t('同意'), hint: t('从「{from_purpose}」调剂 {0} 至「{to_purpose}」。原因：{note}。同意后两条预算行的核定数即时调整。', { from_purpose: s.from_purpose, 0: money(s.amount), to_purpose: s.to_purpose, note: s.note }),
-                        fields: [{ name: 'note', label: t('批示（选填）'), required: false }], run: (v) => rpc('decide_budget_shift', { id: s.id, ok: true, note: v.note || null }).then(reload) })}>{t('同意')}</button>
-                      <button className="sm ghost danger" onClick={() => setAct({ title: t('不同意调剂：{project_name}', { project_name: s.project_name }), submitLabel: t('不同意'), danger: true, hint: t('从「{from_purpose}」调剂 {0} 至「{to_purpose}」。原因：{note}', { from_purpose: s.from_purpose, 0: money(s.amount), to_purpose: s.to_purpose, note: s.note }),
-                        fields: [{ name: 'note', label: t('原因') }], run: (v) => rpc('decide_budget_shift', { id: s.id, ok: false, note: v.note }).then(reload) })}>{t('不同意')}</button></>
-                      : <Badge tone="warn">{t('待中心负责人审批')}</Badge>}</div></td></tr>
-                ))}</tbody>
-              </table></div>
+              <ShiftReqTable rows={pendingShifts} director={director} setAct={setAct} reload={reload} />
             </section>
           )}
 

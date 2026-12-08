@@ -4,9 +4,10 @@ import { ActionDialog, Badge, Empty, Loading, can, day, today, type Field } from
 import { STAGE_TEXT } from './Budget';
 import { Backfill, SchoolImport } from './Import';
 import { t } from '../i18n';
+import { yearHref } from '../nav';
 
-// 财务工作台：年度预算用到的设置都在这里改，不写死在系统里。
-export function Desk({ me }: { me: Me }) {
+// 财务工作台：年度预算用到的设置都在这里改，不写死在系统里。原「预算参数」页（#/desk），现在是「财务 › 年度预算」页头的「设置」（embed：不出页头）
+export function Desk({ me, embed }: { me: Me; embed?: boolean }) {
   const { data, error, reload } = useViews<{ years: BudgetYear[]; cats: BudgetCategory[]; map: CategorySubject[]; subjects: Subject[]; cards: Card[] }>({
     years: ['budget_year'], cats: ['budget_category'], map: ['category_subject'], subjects: ['subject'], cards: ['card'] });
   const [link, setLink] = useState<BudgetCategory | null>(null);
@@ -22,7 +23,7 @@ export function Desk({ me }: { me: Me }) {
   const linked = (id: string) => subs.filter((s) => data.map.some((m) => m.category_id === id && m.subject_id === s.id));
   return (
     <>
-      <div className="top"><h2>{t('预算参数')}</h2></div>
+      {!embed && <div className="top"><h2>{t('预算参数')}</h2></div>}
       <p className="lede">{t('年度预算截止日、预算科目及其对应的学校科目在此调整，学校系统导出的文件也在此导入；经费卡和用户在「权限管理」中管理。')}</p>
       <section className="card">
         <h3>{t('年度预算')}</h3>
@@ -30,7 +31,7 @@ export function Desk({ me }: { me: Me }) {
           <div className="scroll"><table>
             <thead><tr><th>{t('年度')}</th><th>{t('当前环节')}</th><th>{t('申报截止日')}</th><th>{t('报学校')}</th><th>{t('学校批复')}</th><th /></tr></thead>
             <tbody>{data.years.slice().sort((a, b) => b.year - a.year).map((r) => (
-              <tr key={r.year}><td><a href={`#/budget/${r.year}`}>{r.year}</a></td><td><Badge tone={r.stage === 'declare' ? 'warn' : 'pri'}>{STAGE_TEXT[r.stage]}</Badge></td>
+              <tr key={r.year}><td><a href={yearHref(r.year)}>{r.year}</a></td><td><Badge tone={r.stage === 'declare' ? 'warn' : 'pri'}>{STAGE_TEXT[r.stage]}</Badge></td>
                 <td>{day(r.due_date)}</td><td>{day(r.applied_on)}</td><td>{day(r.granted_on)}</td>
                 <td className="r">{r.stage === 'declare' && <button className="ghost sm" onClick={() => setYr(r)}>{t('修改截止日')}</button>}</td></tr>
             ))}</tbody>

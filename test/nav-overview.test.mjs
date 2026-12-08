@@ -89,7 +89,7 @@ assert.deepEqual(staffFin('财务岗').slice(0, 6), ['年度预算', '支出', '
 assert.deepEqual(staffFin('中心负责人').slice(0, 6), ['年度预算', '支出', '资源', '项目', '入账', '工资'], '中心负责人：年度预算排第一'); n++;
 assert.deepEqual(staffFin('中心负责人'), ['年度预算', '支出', '资源', '项目', '入账', '工资', '代币']); n++;
 for (const k of ['成员', '课题负责人', '人事岗']) { assert.ok(!staffFin(k).includes('年度预算'), `${k}看不到年度预算`); n++; }
-for (const k of ['财务岗', '中心负责人']) { const g = navGroups(who[k].me, false, who[k].hr).find((x) => x.key === 'finance'); assert.deepEqual(g.pages.find(([, l]) => l === '年度预算'), ['/plan', '年度预算']); n++; assert.deepEqual(g.pages.find(([, l]) => l === '工资'), ['/staff', '工资'], '工资先进人员经费页'); n++; }
+for (const k of ['财务岗', '中心负责人']) { const g = navGroups(who[k].me, false, who[k].hr).find((x) => x.key === 'finance'); assert.deepEqual(g.pages.find(([, l]) => l === '年度预算'), ['/budget-year', '年度预算'], '年度预算进年度预算一页（第 2 步）'); n++; assert.deepEqual(g.pages.find(([, l]) => l === '工资'), ['/staff', '工资'], '工资先进人员经费页'); n++; }
 assert.ok(bar('中心负责人').系统.includes('设置') && !bar('成员').系统.includes('设置'), '设置只给原来看得到权限管理的人'); n++;
 assert.deepEqual(bar('人事岗').系统, ['人员档案', '智能体接入', '反馈']); n++;
 for (const k of Object.keys(who)) { for (const l of ['配色投票', '中台征名']) { assert.ok(!Object.values(bar(k)).flat().includes(l), `${k}：${l}不上边栏`); n++; } }
@@ -101,19 +101,22 @@ for (const k of Object.keys(who)) {
 
 // ---------- 三、没有页丢入口 ----------
 const REDIRECT = { '/center': '/s-finance', '/s-spend': '/s-finance' };
+// 第 2 步：财务岗、中心负责人的原年度预算几页并进年度预算一页（旧地址跳过去，见 test/budget-year.test.mjs）
+const BUDGET_YEAR = { '/plan': '/budget-year', '/budget': '/budget-year', '/caps': '/budget-year', '/review': '/budget-year', '/desk': '/budget-year' };
 for (const [k, w] of Object.entries(who)) {
+  const REDIRECT_K = w.me.perms.includes('read.finance') ? { ...REDIRECT, ...BUDGET_YEAR } : REDIRECT;
   const now = navGroups(w.me, w.inTopic, w.hr), byKey = Object.fromEntries(now.map((g) => [g.key, g]));
   const reach = (g) => new Set([g.home, ...g.pages.map(([to]) => to), ...g.more.map(([to]) => to)]);
   for (const og of OLD(w.me, w.inTopic, w.hr)) {
     for (const [to, label] of [...(og.home ? [[og.home, `${og.label}汇总`]] : []), ...og.pages]) {
       const key = groupOf(og.label, to), g = byKey[key];
       assert.ok(g, `${k}：${label}（${to}）找不到改版后的组`);
-      const target = REDIRECT[to] ?? to;
+      const target = REDIRECT_K[to] ?? to;
       assert.ok(reach(g).has(target), `${k}：改版前「${og.label || '首组'} › ${label}」（${to}）在改版后的「${g.label}」一组里找不到入口`); n++;
     }
   }
   // 改版后纵览页「本组的页」+ 边栏 + 组标题，合起来不少于改版前边栏的全部页
-  const before = new Set(OLD(w.me, w.inTopic, w.hr).flatMap((g) => [g.home, ...g.pages.map(([to]) => to)]).filter(Boolean).map((to) => REDIRECT[to] ?? to));
+  const before = new Set(OLD(w.me, w.inTopic, w.hr).flatMap((g) => [g.home, ...g.pages.map(([to]) => to)]).filter(Boolean).map((to) => REDIRECT_K[to] ?? to));
   const after = new Set(now.flatMap((g) => [...reach(g)]));
   for (const to of before) { assert.ok(after.has(to), `${k}：${to} 丢了入口`); n++; }
   assert.ok(after.size >= before.size, `${k}：改版后入口不少于改版前`); n++;

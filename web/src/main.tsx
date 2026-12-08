@@ -58,15 +58,14 @@ import { SelectPage } from './select';
 import { GuidePage } from './guide';
 import { FeedbackButton, FeedbackPage } from './feedback';
 import { MembersPage } from './members';
-import { Desk } from './pages/Desk';
+import { BudgetYearPage } from './pages/BudgetYear';
 import { Review } from './pages/Review';
 import { Ask } from './pages/Ask';
-import { CapsPage } from './pages/Caps';
 import { ProjectPage } from './pages/Project';
 import { UnitPage } from './pages/Unit';
 import { Tasks } from './pages/Tasks';
 import { CenterOverview, GroupPages, SystemOverview } from './overview';
-import { navGroups, navSees, navSide, type NavGroup } from './nav';
+import { budgetYearRoute, navGroups, navSees, navSide, type NavGroup } from './nav';
 import '@fontsource/instrument-serif/latin-400.css';
 import '@fontsource/instrument-serif/latin-400-italic.css';
 import '@fontsource/jetbrains-mono/latin-400.css';
@@ -202,7 +201,9 @@ function PortalApp() {
   },[uid,route]);
   // 旧地址（群通知、私信卡片、收藏里的）换成新地址，不留历史记录：课题管理 → 研究目录，其中 #/projects/<申请> 是研究单元申请定位，到立项与延续申请；
   // 课题汇总、经费使用、中心总览 → 财务纵览（原课题汇总的投稿与评审在「研究 › 成果」）
-  const moved = movedRoute(route);
+  // 年度预算一页（第二轮整理第 2 步）：财务岗、中心负责人打开 #/plan、#/budget、#/caps、#/review、#/desk 时换到年度预算的对应一步；
+  // 成员和课题负责人不换，年度档次、预算编制、年度决算照旧是原来的页
+  const moved = movedRoute(route) ?? (me && navSees(me, false).seesStaff ? budgetYearRoute(route) : null);
   useEffect(() => { if (moved) location.replace(`#${moved}`); }, [moved]);
   if (me === undefined || moved) return <p className="empty">{t('加载中…')}</p>;
   const waiting = new URLSearchParams(location.search).has('wait');
@@ -226,11 +227,13 @@ function PortalApp() {
   const asmId = route.match(/^\/assessment\/([0-9a-f-]{36})$/)?.[1];
   const semCode = route.match(/^\/seminar\/(cog|med|fin|hum)$/)?.[1];
   const liveId = route.match(/^\/live\/([0-9a-f-]{36})$/)?.[1];
+  // 年度预算：#/budget-year/<年度>/<步>?<参数>，年度和步都可省
+  const byR = route.match(/^\/budget-year(?:\/(\d{4}))?(?:\/(0[1-5]|settings))?\/?(?:\?(.*))?$/);
   const motionId = route.match(/^\/motion\/([0-9a-f-]{36})$/)?.[1];
   const [, seg0 = '', arg = ''] = route.split('/');
   // 采购并进学校侧进度，旧的 #/procure 链接照样能用
   const procure = seg0 === 'school' && arg === 'procure';
-  const seg = seg0;
+  const seg = seg0.startsWith('budget-year?') ? 'budget-year' : seg0;   // #/budget-year?from=… 不带年度时参数紧跟在后面
   const allowed = new Set([...groups.flatMap((g): Page[] => [[g.home, g.title], ...g.pages, ...g.more]), ...side].map(([to]) => to));
   const LIVE_NAV: Record<string, string> = { council: '/council', seminar: '/iterate', training: '/courses', lecture: '/', other: '/' };
   const current = route.startsWith('/profile/') ? '/profile' : route.startsWith('/hr/') && allowed.has(route.split('?')[0]) ? route.split('?')[0] : motionId ? '/council' : liveId ? (LIVE_NAV[liveKind ?? ''] ?? '/iterate') : snapId || queryId || semCode ? '/iterate' : asmId ? '/path' : reqId ? '/requests' : resId ? '/s-res' : cardId ? '/cards' : fundId ? '/funds' : proj || unitR ? '/research' : allowed.has(`/${seg}`) ? `/${seg}` : '/';
@@ -257,7 +260,7 @@ function PortalApp() {
     : current === '/hr/people' ? <Personnel key={route} me={me} />
     : current === '/hr/exit' ? <Exit me={me} />
     : current === '/budget' ? <BudgetPage me={me} start={arg} />
-    : current === '/caps' ? <CapsPage me={me} start={arg} />
+    : current === '/budget-year' ? <BudgetYearPage me={me} year={byR?.[1] ?? ''} step={byR?.[2] ?? ''} query={byR?.[3] ?? ''} />
     : current === '/ask' ? <Ask me={me} />
     : current === '/tasks' ? <Tasks me={me} only={arg || undefined} />
     : current === '/promotion' ? <PromotionPage me={me} />
@@ -282,7 +285,6 @@ function PortalApp() {
     : current === '/feedback' ? <FeedbackPage me={me} />
     : current === '/palette' ? <PalettePoll />
     : current === '/naming' ? <Naming />
-    : current === '/desk' ? <Desk me={me} />
     : current === '/token' ? <TokenSystem me={me} />
     : current === '/funds' ? <Funds me={me} />
     : current === '/s-finance' ? <Home me={me} view="finance" canUse={canUse} />

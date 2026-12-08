@@ -84,17 +84,20 @@ export function ObjHead({ crumb, eyebrow, title, badge, actions, label, value, u
 }
 
 // 本级的流程：五个环节各带一个数，当前所在环节加重显示
-export interface Stage { nm: string; ds: string; v: ReactNode; f?: ReactNode }
-export function Stages({ path, items, at }: { path: string; items: Stage[]; at: number }) {
+// 带 href 的环节可以点（年度预算一页的步骤条）；sel 是正在看的那一步
+export interface Stage { nm: string; ds: string; v: ReactNode; f?: ReactNode; href?: string }
+export function Stages({ path, items, at, sel, head = true }: { path: string; items: Stage[]; at: number; sel?: number; head?: boolean }) {
   return (
     <section className="wb-sec">
-      <div className="wb-sh"><span className="no">01</span><h2>{t('流程')}</h2><span className="path">{path}</span></div>
-      <div className={items.length === 5 ? 'flowline' : 'flowline n'} style={{ ['--n' as string]: items.length }} aria-label={t('流程')}>
-        {items.map((g, i) => (
-          <div key={g.nm} className={`stage still${i + 1 === at ? ' on' : i + 1 < at ? ' done' : ''}`} aria-current={i + 1 === at ? 'step' : undefined}>
-            <span className="no">0{i + 1}</span><span className="nm">{g.nm}</span><span className="ds">{g.ds}</span><span className="v">{g.v}</span><span className="f">{g.f}</span>
-          </div>
-        ))}
+      {head && <div className="wb-sh"><span className="no">01</span><h2>{t('流程')}</h2><span className="path">{path}</span></div>}
+      <div className={items.length === 5 ? 'flowline' : 'flowline n'} style={{ ['--n' as string]: items.length }} aria-label={head ? t('流程') : path}>
+        {items.map((g, i) => {
+          const cls = `stage${g.href ? '' : ' still'}${i + 1 === at ? ' on' : i + 1 < at ? ' done' : ''}${i + 1 === sel ? ' sel' : ''}`;
+          const body = <><span className="no">0{i + 1}</span><span className="nm">{g.nm}</span><span className="ds">{g.ds}</span><span className="v">{g.v}</span><span className="f">{g.f}</span></>;
+          return g.href
+            ? <a key={g.nm} href={g.href} className={cls} aria-current={i + 1 === sel ? 'page' : i + 1 === at ? 'step' : undefined}>{body}</a>
+            : <div key={g.nm} className={cls} aria-current={i + 1 === at ? 'step' : undefined}>{body}</div>;
+        })}
       </div>
     </section>
   );

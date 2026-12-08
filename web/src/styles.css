@@ -278,6 +278,9 @@ fieldset.multi .field{margin-bottom:8px}
 /* 金额和件数完整显示，窄屏换行而不截断（#130） */
 .flowline.n .stage{padding:14px 15px;min-width:0}.flowline.n .stage .v{font-size:clamp(14px,1.4vw,22px);overflow-wrap:anywhere;white-space:normal;line-height:1.25}
 .stage.warnline{border-color:var(--gold)}.stage.warnline .v{color:var(--warn)}
+/* 年度预算一页：正在看的那一步；页头选年度和设置 */
+.stage.sel{background:var(--raise);outline:2px solid var(--brand);outline-offset:-1px}
+.by-head{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:14px}.by-head h2{margin:0}.by-head .acts{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
 .sg-top{padding:0 10px 8px;font-size:12.5px;font-weight:600;letter-spacing:.04em;color:var(--ink);border-top:1px solid var(--line);padding-top:14px;margin-bottom:2px}
 .sg.in{margin-left:8px;padding-left:8px;border-left:1px solid var(--line)}.sg.in .sg-top{margin-left:-17px;border-top:1px solid var(--line)}.sg.in+.sg.in{margin-top:12px}
 .sg.in+.sg:not(.in){border-top:1px solid var(--line);padding-top:14px}

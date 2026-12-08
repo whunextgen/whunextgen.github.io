@@ -6,6 +6,7 @@ import { ActionDialog, Badge, Empty, Loading, Scholar, Tile, can, day, money, nu
 import { KIND, STAGE_TEXT } from './Budget';
 import { CapReqTable, askAct, capAct, capped, type Act } from './Caps';
 import { RequestTable } from './Requests';
+import { yearHref } from '../nav';
 import { TopicHours, qFY, qLabel, type UnitShare } from '../token';
 import { KIND as RES_KIND, RES_REQ, qty } from './Resource';
 import { t, tn, LOCALE } from '../i18n';
@@ -19,7 +20,7 @@ export const typeText = (r: Project) => r.layer === 'paper' ? t('研究单元') 
 // 课题管钱（元），研究单元管迭代（币）：预算行只在课题上，支出申请记两头——钱从哪条预算行出（必填）、哪个研究单元在用（选填）。
 // 研究单元有自己的主页（Unit.tsx，#/unit/<编号>）；旧的 #/project/<研究单元> 链接（群通知、私信卡片里的）到这里后换成新地址。
 export function ProjectPage({ me, id, start }: { me: Me; id: string; start: string }) {
-  const director = can(me, 'budget.approve');
+  const director = can(me, 'budget.approve'), staff = can(me, 'read.finance');
   const { data, error, reload } = useViews<{ projects: Project[]; years: BudgetYear[]; lines: BudgetLine[]; exec: LineExec[]; cats: BudgetCategory[]; shifts: BudgetShift[];
     members: ProjectMember[]; people: PeoplePick[]; persons: PersonPick[]; shares: UnitShare[]; ustatus: { project_id: string; status: 'active' | 'stalled' | 'terminate' }[]; caps: ProjectCap[]; capreqs: CapRequest[]; assets: ProjectAsset[]; pallocs: ProjectAllocation[]; tags: ProjectTag[]; ue: TopicUnitExec[]; budgets: ProjectBudget[]; reqs: Req[]; resreqs: ResourceRequest[]; uapps: UnitApply[]; cqs: CoinQuarter[]; cxs: BudgetCoinExchange[] }>({
     reqs: ['request'], resreqs: ['resource_request'], uapps: ['unit_apply'], cqs: ['coin_quarter'], cxs: ['budget_coin_exchange'],
@@ -162,8 +163,9 @@ export function ProjectPage({ me, id, start }: { me: Me; id: string; start: stri
         ) : <Empty>{year} {tn('年度本{un}自身暂无预算行。', { un })}{r.mine && y.stage === 'declare' ? (r.layer === 'paper' ? t('研究单元使用所属课题的预算，由课题负责人在预算编制页面填报。') : t('请到预算编制页面填报。')) : ''}</Empty>}
         {myX.length > 0 && <p className="hint">{t('本课题已把 {0} 预算兑成名义币，见下方「兑给研究单元的币」。', { 0: money(myX.reduce((tv, x) => tv + num(x.amount), 0)) })}</p>}
         <div className="actions" style={{ justifyContent: 'flex-start' }}>
-          {y && <a className="btn ghost sm" href={`#/budget/${year}`}>{r.mine && r.layer !== 'paper' && y.stage === 'declare' ? t('前往预算编制填报') : t('在预算编制中查看')}</a>}
-          {y && run && rows.length > 0 && <a className="btn ghost sm" href={`#/review/${year}`}>{t('查看分期执行和复盘')}</a>}
+          {/* 财务岗、中心负责人进「财务 › 年度预算」的申档一步并定位到本课题；成员、课题负责人照旧进预算编制、年度决算 */}
+          {y && <a className="btn ghost sm" href={staff ? yearHref(year, '02', `p=${r.id}`) : `#/budget/${year}`}>{staff ? t('在年度预算中查看') : r.mine && r.layer !== 'paper' && y.stage === 'declare' ? t('前往预算编制填报') : t('在预算编制中查看')}</a>}
+          {y && run && rows.length > 0 && <a className="btn ghost sm" href={staff ? yearHref(year, '05') : `#/review/${year}`}>{t('查看分期执行和复盘')}</a>}
         </div>
       </section>
 
