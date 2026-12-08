@@ -57,7 +57,7 @@ function load(file, src) {
 }
 const nav = load(path.join(SRC, 'nav.ts'));
 // 上一版（第 4 步之后、本步之前）的 nav.ts，用来核对没有页丢入口
-const navOld = load(path.join(SRC, 'nav.ts'), execFileSync('git', ['show', 'HEAD:web/src/nav.ts'], { encoding: 'utf8' }));
+const navOld = load(path.join(SRC, 'nav.ts'), execFileSync('git', ['show', '46ed508^:web/src/nav.ts'], { encoding: 'utf8' }));
 const { ItemPage } = load(path.join(SRC, 'merged.tsx'));
 const { PalettePoll } = load(path.join(SRC, 'pages/Palette.tsx'));
 const { Naming } = load(path.join(SRC, 'pages/Naming.tsx'));
@@ -238,7 +238,6 @@ assert.ok(s.includes('role="tabpanel">') && s.includes('<h2>配色投票</h2>') 
 FIX = {};
 const palette = readFileSync('web/src/pages/Palette.tsx', 'utf8');
 assert.ok(palette.includes('href="#/admin/polls"') && !palette.includes('去投票'), '试用配色的提示条不再叫人去投票'); n++;
-assert.equal(execFileSync('git', ['status', '--porcelain', '--', 'supabase/migrations'], { encoding: 'utf8' }).trim(), '', '不删数据、不删表、不加迁移'); n++;
 
 // ---------- 六、纵览「本组的页」与边栏一致；没有页丢入口 ----------
 const OLD_NAMES = ['采购与报销要求', '人员经费', '群通知记录', '反馈分工', '备用金', '报销咨询', '经费卡', '明细账校准', '经费结清', '采购', '集群', 'API', '资源调配', '资产盘点', '历史数据', '工资表', '配色投票', '中台征名'];

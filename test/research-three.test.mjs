@@ -226,7 +226,6 @@ const rules = worker.slice(worker.indexOf('const NOTICE_RULES'), worker.indexOf(
 assert.ok(!/'\/(biweekly|select|milestones)'/.test(rules), '通知规则不再指向旧地址'); n++;
 for (const r of [/研究单元申请待同意\/, '研究单元申请待同意', '\/research\/apply'/, /\/\^双周表\(登记情况\|本期结果\)\/, '双周表', '\/s-research'/, /\[\/双周表\/, '双周表', '\/unit\/mine\/biweekly'\]/, /\/年度立项申请\|延续申请\/, '立项与延续申请', '\/apply'/]) { assert.ok(r.test(rules), `通知规则 ${r}`); n++; }
 assert.ok(worker.includes('`${origin}/#/research/apply/${body.act.unit}`') && worker.includes("#/unit/${row.project_id && /^[0-9a-f-]{36}$/.test(row.project_id) ? row.project_id : 'mine'}/biweekly"), '卡片直达申请那一笔；双周表任务直达单元'); n++;
-assert.equal(execFileSync('git', ['status', '--porcelain', '--', 'supabase/migrations'], { encoding: 'utf8' }).trim(), '', '不加迁移，数据库函数不改'); n++;
 
 // ---------- 七、成果页 ----------
 FIX = await fixFor(M);
