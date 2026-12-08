@@ -150,6 +150,13 @@ export function PromotionPage({ me }: { me: Me }) {
       .then((u) => setPeople(u.filter((x) => x.active).sort((a, b) => a.name.localeCompare(b.name, 'zh'))))
       .catch(() => setPeople([]));
   }, [director]);
+  // 从成果进来的：拿到成果就开新申请的表单，内容带出来（只带一次，之后用户改了不再覆盖）
+  const pickedForForm = fromId ? from.data?.achs.find((x) => x.achievement_id === fromId) : undefined;
+  useEffect(() => {
+    if (!pickedForForm || fromA) return;
+    setFromA(pickedForForm);
+    setForm((f) => (f === '' ? 'new' : f));
+  }, [pickedForForm, fromA]);
   if (!data) return <Loading error={error} />;
   // 从成果进来：取到成果就开表单，带出内容。取不到（没权限或不在了）不报错，普通申请表单照常用
   const picked = fromId ? from.data?.achs.find((x) => x.achievement_id === fromId) : undefined;
@@ -192,6 +199,13 @@ export function PromotionPage({ me }: { me: Me }) {
           {!r.direct && <span className="sub2">{t('期望渠道：')}{labels(r.want_channels) || t('未指定')}</span>}
           {r.status === 'approved' && <span className="sub2">{t('发布渠道：')}{labels(r.channels) || t('未指定')}</span>}
         </div>
+        {/* 关联的成果（0305）：点了链回里程碑与成果里那一条，研究单元链回它的页 */}
+        {(() => { const a = achOf(r); return a && (
+          <p className="sub2" style={{ margin: '0 0 6px' }}>
+            {t('成果：')}<a href={`#/milestones#sec-ach-${r.achievement_id ?? fromId}`}>{a.title}</a>
+            {[a.venue, a.year].filter(Boolean).length > 0 && ` · ${[a.venue, a.year].filter(Boolean).join(' ')}`}
+            {a.project_id && <> · <a href={`#/research/${a.project_id}`}>{t(a.unit_code ? `{code} {name}` : '{name}', { code: a.unit_code ?? '', name: a.unit_name ?? '' })}</a></>}
+          </p>); })()}
         {r.notice_title && <p style={{ margin: '0 0 4px' }}><b>{r.notice_title}</b>{r.at_all && <span className="sub2"> · {t('@所有人')}</span>}</p>}
         {!r.direct && <p style={{ whiteSpace: 'pre-wrap', margin: '0 0 8px' }}>{r.content}</p>}
         {r.btn_text && r.btn_url && <p className="sub2" style={{ margin: '0 0 8px' }}>{t('按钮：')}{r.btn_text} → {r.btn_url}</p>}
