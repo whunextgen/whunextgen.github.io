@@ -2,6 +2,7 @@
 // 所有校验都在数据库函数里；这里只负责认出是谁，并把身份带进事务。
 import postgres from 'postgres';
 import { MARK_PNG, MARK_WHITE_PNG } from './mark.ts';
+import {hrTokRouter} from './hr-tokrouter.ts';
 import {hrPrivate} from './hr-private.ts';
 import { withAldine, AldineError, type AldineSession, type Fetcher } from './aldine-agent.ts';
 import { AldineTimeout, COMPILE_MAX_MS, PDF_FETCH_MS, aldineProjectPath, authorsSince, compileOutcome, periodChanges, periodStartAt, previousVersion, safeOutputUrl,
@@ -94,6 +95,7 @@ export const RPC: Record<string, [string, string][]> = {
   hr_start_person_onboarding: [['person','uuid']],
   hr_execute_person_exit: [['id','uuid'],['revision','int']],
   hr_queue_mail_job: [['kind','text']],
+  hr_repair_mail_body: [['id','uuid'],['previous','text'],['body','text']],
   hr_retry_mail_extraction: [['id','uuid']],
   hr_onboarding_action: [['id','uuid'],['action','text'],['data','jsonb'],['revision','int']],
   hr_set_recruit_settings: [['teacher','uuid'],['coordinator','uuid']],
@@ -3379,6 +3381,10 @@ export default {
         const state=await readView(pgRun(env),uid,'hr_mail_runner_state',[]),jobs=await readView(pgRun(env),uid,'hr_mail_job',[]);
         const runner=state[0],live=runner&&Date.now()-new Date(runner.seen_at).getTime()<300000;
         return json({configured:{sync:!!(live&&runner.sync_enabled),extract:!!(live&&runner.extract_enabled)},schedule:'每天北京时间 09:00',jobs},200,cors);
+      }
+      if(url.pathname==='/api/hr/tokrouter-extract' && req.method==='POST') {
+        if(req.headers.get('origin')!==appOrigin)return json({error:'来源不允许'},403,cors);
+        return hrTokRouter(req,uid,pgRun(env));
       }
       if(url.pathname.startsWith('/api/hr/')) {
         if(req.method==='POST' && req.headers.get('origin')!==appOrigin)return json({error:'来源不允许'},403);
