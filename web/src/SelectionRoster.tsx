@@ -54,7 +54,7 @@ export function SelectionRoster({ me }: { me: Me }) {
           <div className="selection-person-title"><strong>{r.name}</strong><span>{r.rank_label}{r.kind === 'master' && t(' · 硕士研究生')}</span><Badge tone={r.selection_status === 'joined' ? 'ok' : 'warn'}>{LABEL[r.selection_status]}</Badge></div>
           {r.projects.length > 0 && <ul>{r.projects.map((p) => <li key={p.id}><b>{p.code} · {p.name}</b> · {p.layer === 'paper' ? t('研究单元') : t('课题')}{p.parent_name && t('（所属课题：{parent_name}）', { parent_name: p.parent_name })}<div className="hint">{tn('负责人：{0} · 加入日期：', { 0: p.owner_name ?? t('待明确') })}{day(p.joined_on ?? '')}</div></li>)}</ul>}
           {r.selection_status === 'interested' && <p>{tn('已表达意向：{0}。待双方谈妥后由负责人加入名单。', { 0: r.interests.map((p) => `${p.code} · ${p.name}`).join(t('；')) })}</p>}
-          {r.selection_status === 'unselected' && <p className="hint">{t('暂无有效成员关系或系统意向；线下已谈妥的，请负责人在课题管理中添加成员。')}</p>}
+          {r.selection_status === 'unselected' && <p className="hint">{t('暂无有效成员关系或系统意向；线下已谈妥的，请负责人在课题页或研究单元主页「名单与招募」中添加成员。')}</p>}
           {r.selection_status === 'unlinked' && <p className="hint">{t('人员档案尚未关联登录账号，暂无法核对成员关系，请有权限的经办核对档案。')}</p>}
           {r.selection_status === 'inactive' && <p className="hint">{t('关联账号已停用，请有权限的经办核对人员状态；已有归属仅供核对，不计为完成。')}</p>}
         </li>)}</ul>}

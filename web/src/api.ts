@@ -286,6 +286,10 @@ export interface Project { id: string; code: string; name: string; kind: 'projec
   // 研究单元的基本项（0300）；课题的这几项为空
   unit_status: UnitStatus | null; recruiting: boolean | null; aldine_main: string | null; repo_url: string | null; target_venue: string | null; can_edit_basics: boolean; can_manage_unit: boolean }
 export type UnitStatus = 'applying' | 'active' | 'ended';
+// 研究目录（0301 api.research_unit）：一行一个研究单元，不带预算数字。本期双周表、连续未登记只算进行中的；最近里程碑目前是最近一轮投稿
+export interface ResearchUnit { id: string; code: string; name: string; topic_id: string | null; topic_code: string | null; topic_name: string | null; owner_id: string | null; owner_name: string | null;
+  unit_status: UnitStatus; recruiting: boolean; aldine_main: string | null; period_start: string; snapshot_id: string | null; snapshot_in: boolean; biweekly_in: boolean; biweekly_missed: number | null;
+  milestone_venue: string | null; milestone_cycle: string | null; milestone_status: string | null; milestone_relation: string | null; mine: boolean }
 export interface ProjectMember { id: string; project_id: string; user_id: string; user_name: string; joined_on: string; left_on: string | null; added_by_name: string | null; holding: number; scholar_url?: string | null; rank_label?: string | null }
 export interface PeoplePick { id: string; name: string; rank?: string | null }
 export interface Task { id: string; title: string; detail: string | null; assignee_id: string; assignee_name: string | null; due_date: string | null; card_id: string | null; card_name: string | null;

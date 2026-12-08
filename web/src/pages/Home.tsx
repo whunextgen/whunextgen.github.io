@@ -8,14 +8,13 @@ import { KIND, STAGE_TEXT, STEP_OF } from './Budget';
 import { taskDue } from './Tasks';
 import { addDays } from '../token';
 import { MyCard, cardViews } from '../card';
-import { ReviewSummary } from '../review';
 import { t, tn, LOCALE } from '../i18n';
 import { unitHref } from '../unitBasics';
 
 const wan = (x: number) => t('{0} 万', { 0: (x / 1e4).toFixed(Math.abs(x) >= 1e6 ? 0 : 1) });
 const OPEN: ReqStatus[] = ['pending', 'committed', 'at_school', 'returned'];
 
-// 首页和各汇总页。首页按角色分流：中心负责人、财务岗进中心总览，课题和研究单元负责人进课题汇总，成员进「我的事项」。
+// 首页和各汇总页。首页按角色分流：中心负责人、财务岗进中心总览，其余进「我的事项」；经费使用、研究的汇总在左侧各组标题。
 // 各部分的待办列在该部分的汇总页里，不另设待办页。
 const STEPS = [t('申报'), t('汇总报批'), t('核定下达'), t('申请'), t('承诺'), t('入账'), t('复盘结清')];
 export type HomeView = 'home' | 'mine' | 'center' | 'fund' | 'topic' | 'res';
@@ -139,7 +138,7 @@ export function Home({ me, view: asked = 'home', canUse = true }: { me: Me; view
     count(resOf('approved').length, 'warn', t('资源待分发'), t('资源申请已批准，待分发'), t('分发'), '#/pool');
   }
   // 研究单元申请的待办直达那一笔（#131 #136）
-  const ua = (xs: UnitApply[]) => (xs.length ? `#/projects/${xs[0].id}` : '#/projects');
+  const ua = (xs: UnitApply[]) => (xs.length ? `#/apply/${xs[0].id}` : '#/apply/unit');
   const uOk = data.uapps.filter((u) => u.can_ok && u.proposed && !u.return_note && !u.parent_ok_at);
   count(uOk.length, 'warn', t('待课题负责人同意'), t('研究单元申请挂在本人负责的课题之下，待课题负责人同意'), t('办理'), ua(uOk));
   const uChk = data.uapps.filter((u) => u.proposed && !u.return_note && !!u.parent_ok_at);
@@ -364,7 +363,7 @@ export function Home({ me, view: asked = 'home', canUse = true }: { me: Me; view
           {head('01', t('各部分'), t('点进该部分的汇总页'))}
           {strip([
             { no: t('项目'), nm: t('{length} 个项目 · {0} 张经费卡', { length: funds.length, 0: active.length }), v: money(avail), f: t('有效期内可用 · {length} 笔待提交学校{0}{1}', { length: ready.length, 0: returned.length ? t(' · {length} 笔被退回', { length: returned.length }) : '', 1: dueCards.length ? t(' · {length} 张到期待结清', { length: dueCards.length }) : '' }), href: '#/s-fund', warn: dueCards.length > 0 || returned.length > 0 },
-            { no: t('课题'), nm: t('{length} 个课题 · {0} 个研究单元', { length: tops.length, 0: data.projects.filter((p) => p.layer === 'paper' && p.active).length }), v: execYear ? money(topicLeft) : '—', f: execYear ? t('{year} 年度可用 · {length} 笔支出在途', { year: execYear.year, length: openReqs.length }) : t('暂无已下达的年度预算'), href: '#/s-topic' },
+            { no: t('课题'), nm: t('{length} 个课题 · {0} 个研究单元', { length: tops.length, 0: data.projects.filter((p) => p.layer === 'paper' && p.active).length }), v: execYear ? money(topicLeft) : '—', f: execYear ? t('{year} 年度可用 · {length} 笔支出在途', { year: execYear.year, length: openReqs.length }) : t('暂无已下达的年度预算'), href: '#/s-spend' },
             { no: t('资源'), nm: t('{length} 项资源', { length: data.resources.length }), v: t('{length} 项在用', { length: resLive.length }), f: t('{length} 项申领在办', { length: resAsk.length }), href: '#/s-res' },
           ], t('各部分'))}
         </section>
@@ -421,7 +420,7 @@ export function Home({ me, view: asked = 'home', canUse = true }: { me: Me; view
     );
   }
 
-  // ---------- 课题汇总 ----------
+  // ---------- 经费使用汇总（原课题汇总的预算流程部分；投稿与评审移到「研究」）----------
   if (view === 'topic') {
     const y = planYear ?? execYear;
     const at = !y ? 0 : y.stage === 'declare' ? 1 : ['summary', 'approved', 'applied'].includes(y.stage) ? 2 : ['granted', 'fixed'].includes(y.stage) ? 3 : y.stage === 'issued' ? 4 : 5;
@@ -433,7 +432,7 @@ export function Home({ me, view: asked = 'home', canUse = true }: { me: Me; view
     return (
       <div className="wb">
         {/* 页头的课题数按在用的课题算；还没有整体下达的年度时，数字取正在编制的年度并标明年度，与流程卡同一口径（#129） */}
-        {hero(t('课题 · 汇总{0} · {length} 个课题', { 0: execYear ? t(' · {year} 年度', { year: execYear.year }) : y ? t(' · {year} 年度（未整体下达）', { year: y.year }) : '', length: data.projects.filter((p) => p.layer !== 'paper' && p.active).length }), execYear ? t('本年度各课题可用合计') : t('年度预算'), execYear ? topicLeft : t('未下达'), execYear ? t('元') : '', <>
+        {hero(t('经费使用 · 汇总{0} · {length} 个课题', { 0: execYear ? t(' · {year} 年度', { year: execYear.year }) : y ? t(' · {year} 年度（未整体下达）', { year: y.year }) : '', length: data.projects.filter((p) => p.layer !== 'paper' && p.active).length }), execYear ? t('本年度各课题可用合计') : t('年度预算'), execYear ? topicLeft : t('未下达'), execYear ? t('元') : '', <>
           {execTrack(topicAll.fixed, topicAll.actual, Math.max(topicAll.used - topicAll.actual, 0), t('核定数')) ?? <Empty>{y ? t('{year} 年度预算尚未整体下达，执行情况按课题下达后在下方逐个课题显示。', { year: y.year }) : t('暂无已下达的年度预算。')}</Empty>}
           <div className="wb-facts">{execYear ? <><span>{t('核定数')}<b>{money(topicAll.fixed)}</b></span><span>{t('已入账')}<b>{money(topicAll.actual)}</b></span><span>{t('已承诺')}<b>{money(Math.max(topicAll.used - topicAll.actual, 0))}</b></span></>
             : y ? <><span>{y.year} {t('年度申报数')}<b>{money(sumOf('declared'))}</b></span><span>{y.year} {t('年度核定数')}<b>{money(sumOf('fixed'))}</b></span><span>{t('已提交')}<b>{subs} {t('个')}</b></span></> : null}
@@ -474,8 +473,8 @@ export function Home({ me, view: asked = 'home', canUse = true }: { me: Me; view
           ], t('课题的资源'))}
           <p className="hint">{t('每个课题、研究单元名下的设备、接口额度和申领记录，在它自己的页面里。')}</p>
         </section>
-        <section className="wb-sec">{head('05', t('投稿与评审'), t('各研究单元稿件的评分和质疑 · 点研究单元看逐轮评审'))}<ReviewSummary units={data.projects.filter((p) => p.layer === 'paper' && p.active && (me.role === 'director' || p.member))} /></section>
-        {!(topicNodes.length > 0 || orphans.length > 0 || planYear) && <section className="wb-sec">{head('03', t('课题'))}<Empty>{t('暂无课题。')}<a href="#/projects">{t('前往课题管理')}</a></Empty></section>}
+        <p className="hint">{tn('研究单元的阶段稿、双周表和投稿与评审在「研究」一组：{0}、{1}。', { 0: <a href="#/research">{t('课题与研究单元')}</a>, 1: <a href="#/milestones">{t('里程碑与成果')}</a> })}</p>
+        {!(topicNodes.length > 0 || orphans.length > 0 || planYear) && <section className="wb-sec">{head('03', t('课题'))}<Empty>{t('暂无课题。')}<a href="#/research">{t('前往课题与研究单元')}</a></Empty></section>}
       </div>
     );
   }

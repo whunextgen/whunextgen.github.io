@@ -3,12 +3,13 @@ import { rpc, useViews, type BiweeklyReport, type BiweeklyStatus, type BwStage, 
 import { Badge, Empty, Loading, day } from '../ui';
 import { addDays } from '../token';
 import { t, tn } from '../i18n';
+import { unitHref } from '../unitBasics';
 import { AldineChanges } from '../aldine';
 import { SnapshotViewer, ViewerDialog } from '../pdfview';
 import type { SnapPdf, Snapshot } from '../iterate';
 
 // 双周表：每个研究单元每两周登记一次，只在每期第一天（登记日）登记，交上一期的结果和这一期的计划；过了当天不补登。期次与名义币相同。
-// 上半部分是本人所在研究单元的登记，下半部分按课题列出全部研究单元的登记情况，点研究单元看历次登记。
+// 上半部分是本人所在研究单元的登记；全部研究单元本期登了没有在研究目录（#/research）看，历次登记在各研究单元主页。
 export const BW_STAGE: [BwStage, string][] = [['idea', t('想法')], ['abstract', t('摘要')], ['first_figure', t('首图')], ['results_table', t('核心结果表')], ['full_draft', t('完整初稿')], ['submitted', t('投稿版')]];
 export const bwStage = (s: string | null | undefined) => BW_STAGE.find(([k]) => k === s)?.[1] ?? '—';
 // 未登记的期数：一期未登记由联席会议优先过问；连续两期未登记转为停滞（培养路径第二十二条）
@@ -114,14 +115,12 @@ export function BiweeklyHistory({ rows }: { rows: BiweeklyReport[] }) {
 export function Biweekly({ me }: { me: Me }) {
   const { data, error, reload } = useViews<{ st: BiweeklyStatus[]; reps: BiweeklyReport[]; snaps: Snapshot[]; spdf: SnapPdf[]; members: ProjectMember[] }>({
     st: ['biweekly_status'], reps: ['biweekly_report'], snaps: ['snapshot'], spdf: ['snapshot_pdf'], members: ['project_member'] });
-  const [open, setOpen] = useState<string | null>(null);
   if (!data) return <Loading error={error} />;
   const all = [...data.st].sort((a, b) => (a.topic_code ?? '').localeCompare(b.topic_code ?? '') || a.unit_code.localeCompare(b.unit_code));
   const reps = [...data.reps].sort((a, b) => b.period_start.localeCompare(a.period_start));
   const of = (id: string) => reps.filter((r) => r.project_id === id);
   const mine = all.filter((s) => s.can_fill);
   const cur = all[0] ? day(all[0].period_start) : '';
-  const topics = [...new Map(all.map((s) => [s.topic_id ?? '', s.topic_name ?? t('未挂课题')])).entries()];
   const filled = all.filter((s) => s.filled).length, late = all.filter((s) => s.missed > 0).length;
   return (
     <>
@@ -138,32 +137,13 @@ export function Biweekly({ me }: { me: Me }) {
                 <h4 className="subhd">{s.unit_name}<span className="sub2">{s.unit_code} {tn('· {0} · 负责人', { 0: s.topic_name ?? '—' })} {s.leader_name ?? '—'}</span>{' '}
                   {s.filled ? <Badge tone="ok">{t('本期已登记')}</Badge> : s.open ? <Badge tone="warn">{t('今天是登记日，尚未登记')}</Badge> : <Badge tone="bad">{t('本期逾期未登记')}</Badge>} {bwMissed(s)}</h4>
                 {s.open ? <ReportForm key={`${s.project_id}-${p}`} unit={s} period={p} cur={now} last={last} link={aldineLinkOf(data.snaps, data.spdf, data.members, s, p, me.id)} onSaved={reload} />
-                  : <p className="hint">{s.filled ? t('本期已登记。') : t('本期的登记日已过，不能补登。')}{tn('下一个登记日是 {0}，届时登记这一期的结果和下一期的计划。', { 0: day(s.register_day) })}{now ? t('本期登记的内容在下方「全部研究单元」里点名称查看。') : ''}</p>}
+                  : <p className="hint">{s.filled ? t('本期已登记。') : t('本期的登记日已过，不能补登。')}{tn('下一个登记日是 {0}，届时登记这一期的结果和下一期的计划。', { 0: day(s.register_day) })}{now ? tn('本期登记的内容在{0}「本期」里查看。', { 0: <a href={unitHref(s.project_id)}>{t('研究单元主页')}</a> }) : ''}</p>}
               </div>); })}</div>
         )}
       </section>
       <section className="card">
         <h3>{t('全部研究单元')} <span className="h3sub">{t('进行中的')} {all.length} {tn('个 · 本期已登记 {filled} 个', { filled })}{late > 0 ? t(' · 未登记 {late} 个，其中停滞 {length} 个', { late, length: all.filter((s) => s.missed >= 2).length }) : ''}</span></h3>
-        <p className="hint">{t('点研究单元名称查看历次登记。登记日过了仍未登记的，当期即计为未登记一期；连续两期未登记的转为停滞。研究单元成立之前的期次不计。')}</p>
-        {all.length === 0 ? <Empty>{t('暂无已成立的研究单元。')}</Empty> : (
-          <div className="stack">{topics.map(([tid, tname]) => (
-            <div key={tid}>
-              <h4 className="subhd">{tname}</h4>
-              <div className="scroll"><table>
-                <thead><tr><th>{t('研究单元')}</th><th>{t('负责人')}</th><th>{t('本期')}</th><th>{t('最近写作进度')}</th><th>{t('最近登记')}</th><th>{t('连续未登记')}</th></tr></thead>
-                <tbody>{all.filter((s) => (s.topic_id ?? '') === tid).map((s) => [
-                  <tr key={s.project_id}>
-                    <td><button type="button" className="ghost sm" aria-expanded={open === s.project_id} onClick={() => setOpen(open === s.project_id ? null : s.project_id)}>{s.unit_name}</button><span className="sub2">{s.unit_code}</span></td>
-                    <td>{s.leader_name ?? '—'}</td>
-                    <td>{s.filled ? <Badge tone="ok">{t('已登记')}</Badge> : <span className="sub2">{t('未登记')}</span>}</td>
-                    <td>{bwStage(s.last_stage)}</td>
-                    <td>{s.last_period ? day(s.last_period) : '—'}</td>
-                    <td>{s.missed > 0 ? <>{s.missed} {t('期')} {bwMissed(s)}</> : '—'}</td></tr>,
-                  open === s.project_id && <tr key={`${s.project_id}-h`}><td colSpan={6}><BiweeklyHistory rows={of(s.project_id)} /></td></tr>,
-                ])}</tbody>
-              </table></div>
-            </div>))}</div>
-        )}
+        <p className="hint">{tn('各研究单元本期登了没有，在「{0}」里按课题一起看；点研究单元进入它的主页，「本期」看这一期的登记，「迭代历史」看历次登记。登记日过了仍未登记的，当期即计为未登记一期；连续两期未登记的转为停滞。研究单元成立之前的期次不计。', { 0: <a href="#/research">{t('课题与研究单元')}</a> })}</p>
       </section>
     </>
   );

@@ -15,7 +15,7 @@ function Swatch({ p }: { p: Palette }) {
     <div style={box} aria-hidden="true">
       <div style={side}>
         <div style={{ width: 26, height: 26, borderRadius: 7, background: '#c8372d', color: '#fff', display: 'grid', placeItems: 'center', fontWeight: 700, marginBottom: 12 }}>{t('正')}</div>
-        {[t('我的事项'), t('课题管理'), t('支出申请')].map((x, i) => <div key={x} style={{ padding: '4px 5px', borderRadius: 5, marginBottom: 3, background: i === 0 ? v('--brand-soft', '#fbefeb') : 'transparent', color: i === 0 ? v('--brand', '#bc442b') : v('--nav-ink', '#3d4046'), fontWeight: i === 0 ? 600 : 400 }}>{x}</div>)}
+        {[t('我的事项'), t('课题与研究单元'), t('支出申请')].map((x, i) => <div key={x} style={{ padding: '4px 5px', borderRadius: 5, marginBottom: 3, background: i === 0 ? v('--brand-soft', '#fbefeb') : 'transparent', color: i === 0 ? v('--brand', '#bc442b') : v('--nav-ink', '#3d4046'), fontWeight: i === 0 ? 600 : 400 }}>{x}</div>)}
       </div>
       <div style={{ flex: 1, minWidth: 0, padding: 12 }}>
         <div style={{ background: v('--i-bg', '#f1ece2'), color: v('--i-ink', '#17130f'), border: `1px solid ${v('--i-line', '#17130f')}`, padding: '10px 12px', marginBottom: 10 }}>

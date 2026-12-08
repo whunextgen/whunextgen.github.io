@@ -6,7 +6,7 @@ import { unitHref } from '../unitBasics';
 
 interface Act { title: string; hint?: string; label: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
 
-// 立项与延续申请、研究单元申请都是课题这一侧的事：前者在课题之下自成一页，后者放在「课题管理」页。
+// 「研究 › 立项与延续申请」一页：上面是课题的立项与延续申请，下面是研究单元申请（原在「课题管理」页）。
 // 「总预算与档次」只办年度预算方案和评定：评定只评课题，研究单元不参加评定，全年随时可以申请。
 
 // ---------- 立项与延续申请：每年一次，预算方案批准后开放 ----------
@@ -67,18 +67,20 @@ export function TopicApply({ me, onChange }: { me: Me; onChange?: () => void }) 
   );
 }
 
-// 课题之下的一页：只放立项与延续申请。研究单元申请在「课题管理」页。
-export function ApplyPage({ me }: { me: Me }) {
+// 立项与延续申请（课题，每年一次）和研究单元申请（随时）。focus：研究单元申请的编号（从待办、飞书卡片、旧的 #/projects/<申请> 来），
+// unit 滚到研究单元申请一栏，new 直接打开「申请成立研究单元」（研究目录的「申请研究单元」按钮）
+export function ApplyPage({ me, focus }: { me: Me; focus?: string }) {
   return (
     <>
       <div className="top"><h2>{t('立项与延续申请')}</h2></div>
-      <p className="lede">{tn('课题每年申请一次：新课题申请立项，已有课题申请延续。年度预算方案批准后开放，由联席会议评定档次。评定只评课题；研究单元不参加评定，全年随时可以在「{0}」中申请。', { 0: <a href="#/projects">{t('课题管理')}</a> })}</p>
+      <p className="lede">{tn('课题每年申请一次：新课题申请立项，已有课题申请延续。年度预算方案批准后开放，由联席会议评定档次。研究单元不参加评定，挂在已立项的课题下面，全年随时可以在本页下方「{0}」一栏申请。', { 0: <a href="#/apply/unit">{t('研究单元申请')}</a> })}</p>
       <TopicApply me={me} />
+      <UnitApplyCard me={me} focus={focus} />
     </>
   );
 }
 
-// 研究单元申请的情况：首页待办、课题管理、课题页都用这一套叫法（#136）
+// 研究单元申请的情况：首页待办、立项与延续申请、课题页都用这一套叫法（#136）
 export function unitStage(u: UnitApply, today0 = today()): [string, 'ok' | 'bad' | 'warn' | 'pri'] {
   if (!u.proposed) return [t('已成立'), 'ok'];
   if (u.return_note) return [t('已退回'), 'bad'];
@@ -90,8 +92,9 @@ export function unitStage(u: UnitApply, today0 = today()): [string, 'ok' | 'bad'
 export function UnitApplyCard({ me, onChange, focus }: { me: Me; onChange?: () => void; focus?: string }) {
   const { data, error, reload } = useViews<{ units: UnitApply[]; tags: ProjectTag[]; projects: Project[]; users: User[] }>({ units: ['unit_apply'], tags: ['project_tag'], projects: ['project'], users: ['users'] });
   const [act, setAct] = useState<Act | null>(null);
-  // 从待办或飞书卡片点进来（#/projects/<申请>）：滚到这一行并高亮
-  useEffect(() => { if (!data || !focus) return; const el = document.getElementById(`unit-apply-${focus}`); if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, [data, focus]);
+  const [fresh, setFresh] = useState(focus === 'new');   // 研究目录「申请研究单元」进来的，直接打开申请表
+  // 从待办或飞书卡片点进来（#/apply/<申请>，旧的 #/projects/<申请> 也转到这里）：滚到这一行并高亮；#/apply/unit、new 滚到这一栏
+  useEffect(() => { if (!data || !focus) return; const el = document.getElementById(focus === 'unit' || focus === 'new' ? 'unit-apply' : `unit-apply-${focus}`); if (el) el.scrollIntoView({ block: focus === 'unit' || focus === 'new' ? 'start' : 'center', behavior: 'smooth' }); }, [data, focus]);
   if (!data) return <section className="card"><h3>{t('研究单元申请')}</h3><Loading error={error} /></section>;
   const finance = can(me, 'budget.setup'), recorder = can(me, 'budget.evaluate'), director = me.role === 'director';
   const waiting = new Set(data.tags.filter((tv) => tv.proposed).map((tv) => tv.id));
@@ -110,8 +113,9 @@ export function UnitApplyCard({ me, onChange, focus }: { me: Me; onChange?: () =
         options: data.users.filter((x) => x.active && x.id !== me.id).sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((x): [string, string] => [x.id, x.name]) }],
     run: (v) => rpc('propose_unit', { id: u?.id ?? null, parent: u?.parent_id ?? v.parent, name: v.name, meeting_on: v.meeting_on || null, minutes_on: v.minutes_on || null, note: v.note, members: v.members || null }) });
   const btn = (label: string, a: Act, cls = 'sm ghost') => <button className={a.danger ? `${cls} danger` : cls} onClick={() => setAct(a)}>{label}</button>;
+  const shown = act ?? (fresh ? unitAct() : null);
   return (
-    <section className="card">
+    <section className="card" id="unit-apply">
       <h3>{t('研究单元申请')} <span className="h3sub">{t('随时提交，每期第一天办理 ·')} {recorder ? t('按联席会议纪要核对') : t('本人提交的申请，以及本人所负责课题之下的申请')}</span></h3>
       <p className="hint">{t('研究单元一律独立申请，挂在一个已立项的课题下面，随时可以提交，不必等年度预算；所挂课题负责人的同意、退回和助理的核对，只在每两周一期的第一天（登记日）办理，其余日子不办。课题负责人同意后，正则在联席会议发起在线表决，赞成人数超过可以投票的有表决权成员一半的即刻成立，不经否决期，成立后申请人即为负责人。已在会上表决通过、填了会议日期的，由助理对照纪要核对成立。研究单元不参加评定，使用所挂课题的预算。')}</p>
       {unitRows.length === 0 ? <Empty>{t('暂无研究单元申请。')}</Empty> : (
@@ -140,8 +144,8 @@ export function UnitApplyCard({ me, onChange, focus }: { me: Me; onChange?: () =
         </table></div>
       )}
       <div className="actions" style={{ justifyContent: 'flex-start' }}>{btn(t('申请成立研究单元'), unitAct(), 'sm')}</div>
-      {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} danger={act.danger} submitLabel={act.label}
-        onSubmit={(v) => act.run(v).then(() => { reload(); onChange?.(); })} onClose={() => setAct(null)} />}
+      {shown && <ActionDialog title={shown.title} hint={shown.hint} fields={shown.fields} danger={shown.danger} submitLabel={shown.label}
+        onSubmit={(v) => shown.run(v).then(() => { reload(); onChange?.(); })} onClose={() => { setAct(null); setFresh(false); }} />}
     </section>
   );
 }

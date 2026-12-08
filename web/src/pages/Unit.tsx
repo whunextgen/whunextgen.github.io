@@ -12,6 +12,7 @@ import { UnitCluster, UnitToken, addDays, type UnitShare } from '../token';
 import { BiweeklyHistory, bwMissed, bwStage } from './Biweekly';
 import { ProjectAllocs, ProjectAssets, ProjectMembers, ResReqList } from './Project';
 import { RequestTable } from './Requests';
+import { ProjectStaffActs } from './Projects';
 import type { Act } from './Caps';
 import { t, tn } from '../i18n';
 
@@ -36,7 +37,7 @@ export function UnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab: strin
   const [snapFor, setSnapFor] = useState<{ s?: Snapshot } | null>(null);
   if (!data) return <Loading error={error} />;
   const r = data.units[0];
-  if (!r) return <><div className="top"><h2>{t('研究单元')}</h2></div><Empty>{t('研究单元不存在或无权查看。')}<a href="#/projects">{t('返回课题管理')}</a></Empty></>;
+  if (!r) return <><div className="top"><h2>{t('研究单元')}</h2></div><Empty>{t('研究单元不存在或无权查看。')}<a href="#/research">{t('返回课题与研究单元')}</a></Empty></>;
   if (r.layer !== 'paper') { location.replace(`#/project/${r.id}`); return <Loading />; }
   // 切换标签只换地址不重载整页，复制下来的链接直接到这一栏
   const go = (k: UnitTab) => { setTab(k); history.replaceState(null, '', unitHref(r.id, k)); };
@@ -62,13 +63,14 @@ export function UnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab: strin
     fields: [{ name: 'name', label: t('名称'), value: r.name }], run: (v) => rpc('rename_project', { id: r.id, name: v.name }) };
 
   const head = <>
-    <p className="hint" style={{ margin: 0 }}><a href="#/projects">{t('研究')}</a> › {r.parent_id ? <a href={`#/project/${r.parent_id}`}>{r.parent_name}</a> : t('未挂课题')} › {r.code}</p>
+    <p className="hint" style={{ margin: 0 }}><a href="#/research">{t('研究')}</a> › {r.parent_id ? <a href={`#/project/${r.parent_id}`}>{r.parent_name}</a> : t('未挂课题')} › {r.code}</p>
     <div className="top" style={{ marginTop: 6 }}>
       <h2>{r.name}{r.mine && live && <button className="ghost sm" style={{ marginLeft: 12, verticalAlign: 'middle' }} onClick={() => setAct(renameAct)}>{t('修改名称')}</button>}</h2>
     </div>
     <p className="lede">{t('研究单元')} · {r.code}{r.owner_name ? t(' · 负责人 {owner_name}', { owner_name: r.owner_name }) : ''}{r.parent_name ? t(' · 课题 {0}', { 0: r.parent_name }) : ''}</p>
     {r.unit_status && <ol className="unit-steps" aria-label={t('研究单元状态')}>{STEPS.map(([k, d]) => <li key={k} aria-current={k === r.unit_status ? 'step' : undefined}><b>{UNIT_STATUS[k]}</b><small>{d}</small></li>)}</ol>}
     <UnitBasics unit={r} director={me.role === 'director'} onChange={reload} members={memberCount} />
+    <ProjectStaffActs me={me} r={r} onChange={reload} />
     {(canSubmit || cur || bw?.can_fill) && <div className="actions" style={{ justifyContent: 'flex-start', margin: '0 0 16px' }}>
       {canSubmit && !cur && <button className="primary" onClick={() => setSnapFor({})}>{t('交本期阶段稿')}</button>}
       {cur && canSubmit && canEditCur && <button className="ghost" onClick={() => setSnapFor({ s: cur })}>{t('改本期阶段稿')}</button>}

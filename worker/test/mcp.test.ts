@@ -16,6 +16,8 @@ await db.query(`select create_api_token('可写', $1, $2, true, 30)`, [await sha
 const dirId = ((await db.query(`insert into app_user (name, role, feishu_open_id, feishu_union_id) values ('测试负责人', 'director', 'ou_mcp_dir', 'on_mcp_dir') returning id`)).rows[0] as any).id as string;
 const bigId = ((await db.query(`insert into project (code, name, kind, owner_id) values ('X-00', '测试项目', 'project', $1) returning id`, [dirId])).rows[0] as any).id as string;
 const unitId = ((await db.query(`insert into project (code, name, kind, owner_id, layer, parent_id) values ('X-00-01', '测试单元', 'project', $1, 'paper', $2) returning id`, [dirId, bigId])).rows[0] as any).id as string;
+// 研究目录：再造一个已结束的研究单元（只有负责人、名单里的人、财务岗和中心负责人看得到）
+await db.query(`insert into project (code, name, kind, owner_id, layer, parent_id, active) values ('X-00-02', '已结束的测试单元', 'project', $1, 'paper', $2, false)`, [dirId, bigId]);
 const dw = newToken();
 await db.query(`select set_config('app.uid', $1, false)`, [dirId]);
 await db.query(`select create_api_token('可写', $1, $2, true, 30)`, [await sha256hex(dw), dw.slice(-4)]);
@@ -64,6 +66,19 @@ for (const view of ['snapshot', 'query', 'biweekly_status', 'biweekly_report', '
   const r = await tool(ro, 'read_view', { view, filters: { project_id: unitId } });
   ok(!r.isError && Array.isArray(r.data?.rows), '读研究单元概况：' + view, r.text?.slice(0, 200));
 }
+// 研究目录（research_units）：只读，与网页「研究 › 课题与研究单元」同一张视图，可见性照网页，不带预算数字
+ok(tl.body.result.tools.some((t: any) => t.name === 'research_units'), '工具清单里有研究目录');
+const rd = await tool(ro, 'research_units');
+ok(!rd.isError && rd.data.count === 1 && rd.data.units[0].code === 'X-00-01' && rd.data.units[0].topic_code === 'X-00' && rd.data.units[0].unit_status === 'active'
+  && rd.data.units[0].snapshot_in === false && rd.data.units[0].biweekly_in === false && rd.data.units[0].mine === false && rd.data.units[0].recruiting === true, '研究目录：默认列申请中和进行中的', rd.text?.slice(0, 300));
+ok(Object.keys(rd.data.units[0]).every((k) => !/budget|amount|fixed|used|money|cap/.test(k)), '研究目录不带预算数字', Object.keys(rd.data.units[0] ?? {}).join(','));
+ok((await tool(ro, 'research_units', { status: 'ended' })).data.count === 0, '已结束的研究单元旁人看不到');
+ok((await tool(dw, 'research_units', { status: 'ended' })).data.units?.[0]?.code === 'X-00-02', '已结束的中心负责人看得到');
+ok((await tool(dw, 'research_units')).data.count === 1, '不给 status 时不列已结束的');
+ok((await tool(ro, 'research_units', { mine: true })).data.count === 0 && (await tool(dw, 'research_units', { mine: true })).data.count === 1, '我参与的：负责人或在名单上');
+ok((await tool(ro, 'research_units', { topic: 'X-00' })).data.count === 1 && (await tool(ro, 'research_units', { topic: 'NOPE' })).data.count === 0, '按课题编号筛');
+ok((await tool(ro, 'research_units', { missing: true, recruiting: true })).data.count === 1, '本期未交、在招募');
+ok((await tool(ro, 'research_units', { status: 'bogus' })).isError, 'status 只认三种');
 const la = await tool(ro, 'list_actions', { keyword: 'time_log' });
 ok(la.data.some((x: any) => x.action === 'save_time_log' && x.params.includes('items:jsonb')), '列出操作和参数', la.text);
 const deniedW = await tool(ro, 'call_action', { action: 'save_time_log', args: { period: '2026-11-16', items: [] } });

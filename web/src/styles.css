@@ -912,3 +912,10 @@ a.unit-iter:hover{border-color:var(--ink)}
 .unit-iter .sub2{margin-left:0}
 .unit-iter b{font-size:15px;font-weight:500}
 @media (max-width:640px){.unit-steps{grid-template-columns:1fr}.unit-steps li{border-left:0;border-top:1px solid var(--line)}.unit-steps li:first-child{border-top:0}}
+
+/* 研究目录（Research.tsx）：按课题成组，组头一行；整行可点 */
+.research-dir tr.grp > th { text-align: left; font-weight: 600; padding-top: 18px; background: none; border-bottom: 1px solid var(--line); }
+.research-dir tr.grp > th .sub2 { font-weight: 400; }
+.research-dir tbody:first-of-type tr.grp > th { padding-top: 8px; }
+.research-dir tr.click { cursor: pointer; }
+.research-dir tr.click:hover > td { background: color-mix(in srgb, var(--brand, #bc442b) 5%, transparent); }

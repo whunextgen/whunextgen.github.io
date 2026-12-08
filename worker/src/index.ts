@@ -44,7 +44,7 @@ export const VIEWS = new Set(['hr_summary','hr_interview_opportunity','hr_replac
   'payroll_sheet', 'settlement', 'emergency', 'year_actual', 'settle_check',
   'template', 'template_cap', 'user_admin', 'outbox', 'project_tag', 'resource', 'allocation',
   'legacy_ms_submission', 'legacy_ms_item', 'legacy_budget_adjust', 'legacy_resource_request', 'legacy_quota_ledger', 'legacy_source', 'legacy_record', 'legacy_recon',
-  'project', 'budget_category', 'budget_year', 'project_budget', 'budget_line',
+  'project', 'research_unit', 'budget_category', 'budget_year', 'project_budget', 'budget_line',
   'budget_plan', 'budget_source', 'budget_module', 'budget_tier', 'tier_pick', 'module_topic', 'unit_apply', 'unit_exec',
   'token_param', 'tier_token', 'token_me', 'time_log', 'unit_pool', 'unit_share', 'outcome',
   'biweekly_report', 'biweekly_status', 'submission', 'submission_review', 'review_point', 'review_thread', 'review_summary',
@@ -2269,18 +2269,18 @@ const NOTICE_RULES: [RegExp, string, string][] = [
   [/^德行记入/, '德行记入', '/path'],
   [/^审阅意见/, '审阅意见', '/iterate'],
   [/^嘉许/, '嘉许', '/'],
-  [/^实际币投入/, '实际币投入', '/projects'],
+  [/^实际币投入/, '实际币投入', '/research'],
   [/^本人稿件|^主线草稿/, '本人稿件', '/iterate'],
   [/^报告申请已撤回|^投稿已撤回/, '报告申请已撤回', '/iterate'],
   [/^开会提醒/, '开会提醒', '/'],
-  [/^研究单元停滞|^研究单元应予终止/, '研究单元停滞', '/projects'],
-  [/^(研究单元|课题)改名/, '改名', '/projects'],
-  [/研究单元申请待同意/, '研究单元申请待同意', '/projects'],
-  [/研究单元立项/, '研究单元立项提醒', '/projects'],
-  [/研究单元申请待核对|待助理对照联席会议纪要核对/, '研究单元申请待核对', '/projects'],
-  [/研究单元申请「」已退回/, '研究单元申请已退回', '/projects'],
-  [/研究单元「」已成立|新成立研究单元/, '研究单元已成立', '/projects'],
-  [/研究单元「」.*成员名单/, '研究单元成员名单', '/projects'],
+  [/^研究单元停滞|^研究单元应予终止/, '研究单元停滞', '/research'],
+  [/^(研究单元|课题)改名/, '改名', '/research'],
+  [/研究单元申请待同意/, '研究单元申请待同意', '/apply'],
+  [/研究单元立项/, '研究单元立项提醒', '/apply'],
+  [/研究单元申请待核对|待助理对照联席会议纪要核对/, '研究单元申请待核对', '/apply'],
+  [/研究单元申请「」已退回/, '研究单元申请已退回', '/apply'],
+  [/研究单元「」已成立|新成立研究单元/, '研究单元已成立', '/research'],
+  [/研究单元「」.*成员名单/, '研究单元成员名单', '/research'],
   [/双周表/, '双周表', '/biweekly'],
   [/任务/, '任务', '/tasks'],
   [/年度立项申请|延续申请/, '立项与延续申请', '/apply'],
@@ -2398,7 +2398,7 @@ export function noticeView(body: NoticeBody, origin: string, appId?: string) {
     act: !done && kind === 'todo' && body.act?.kind === 'unit_consent' ? 'unit_consent' : null,
     // 能在卡片上办的研究单元申请：按钮直达课题管理页里那一笔（#136）
     btn: { text: own && body.btn ? String(body.btn).slice(0, 12) : act ? '前往办理' : '前往查看', type: KIND[kind].btn,
-      url: inFeishu(own ?? (body.act?.unit && /^[0-9a-f-]{36}$/.test(body.act.unit) ? `${origin}/#/projects/${body.act.unit}` : `${origin}/#${rule ? rule[2] : '/'}`), origin, appId) },
+      url: inFeishu(own ?? (body.act?.unit && /^[0-9a-f-]{36}$/.test(body.act.unit) ? `${origin}/#/apply/${body.act.unit}` : `${origin}/#${rule ? rule[2] : '/'}`), origin, appId) },
     note: ['正则', body.by ? `经办：${body.by}` : ''].filter(Boolean).join(' · ') };
 }
 // 会议排期的通知（0252）：征稿、讲座预告、联席会议通知、签到通知。payload.card = {title, tone, tag, fields, list, buttons}。
@@ -2578,6 +2578,14 @@ export const MCP_TOOLS = [
   { name: 'set_unit_key', description: '登记研究单元的 API key：加密保存到中台（等同「资产盘点 › 研究单元 API key」里的保存），并返回负责人的飞书编号，便于把新 key 发给负责人。需要可写令牌和 secret.manage 权限。保存后中台会通知负责人和名单内成员。',
     inputSchema: { type: 'object', required: ['project', 'key'], properties: { project: { ...str, description: '研究单元（project）的编号' },
       key: { ...str, description: '完整的 key，不要带空格' }, hint: { ...str, description: '掩码，省略则取 key 的前三位和后四位' } } } },
+  // 研究目录（「研究 › 课题与研究单元」一页）：只读，与网页同一张视图（api.research_unit），可见性照网页
+  { name: 'research_units', description: '列研究目录：每个研究单元的编号（id）、code、名称、所挂课题、负责人、状态（applying 申请中 / active 进行中 / ended 已结束）、在招募、主 Aldine 项目、本期阶段稿是否已交、本期双周表是否已登、连续未登记期数、最近里程碑（最近一轮投稿的会议、年月、状态）。不含预算数字。默认不列已结束的；已结束的只有负责人、名单里的人、财务岗和中心负责人看得到。只读。',
+    inputSchema: { type: 'object', properties: {
+      status: { ...str, enum: ['applying', 'active', 'ended'], description: '只列这一种状态；省略则列申请中和进行中' },
+      recruiting: { type: 'boolean', description: 'true 只列在招募的' },
+      mine: { type: 'boolean', description: 'true 只列本人是负责人或在名单上的' },
+      missing: { type: 'boolean', description: 'true 只列进行中、本期阶段稿还没交的' },
+      topic: { ...str, description: '课题编号（如 P-07），只列这个课题下的' } } } },
   // ---- 从 Aldine 交阶段稿：正则以令牌持有人的身份登录 Aldine（正则是 Aldine 的身份提供方），编译、取 PDF、存进正则，与网页上「从 Aldine 选项目」同一套 ----
   { name: 'aldine_projects', description: '列出令牌持有人在 Aldine 里看得到的项目（编号、名称、谁建的、最近改动），用于选要交阶段稿的项目。正则以持有人的身份登录 Aldine 读取，读完即退出。',
     inputSchema: { type: 'object', properties: {} } },
@@ -2606,7 +2614,7 @@ export const MCP_TOOLS = [
     inputSchema: { type: 'object', required: ['kind', 'id'], properties: { kind: { ...str, enum: ['snapshot_pdf', 'material'], description: 'snapshot_pdf：阶段稿（id 是阶段稿编号）；material：报告材料（id 是报告申请编号）' },
       id: { ...str, description: '编号' } } } },
 ];
-const MCP_HINT = 'CLAIN 中台的后台接口。先用 whoami 确认身份；list_views / read_view 查数据；list_actions / call_action 办理业务。四个基本对象：项目（学校一侧的经费）、经费卡、课题、研究单元。支出一律先申请。call_action 会改动生产数据，调用前先向使用者确认。set_unit_key 只用来登记研究单元的 API key。从 Aldine 交阶段稿用 aldine_projects 选项目、aldine_snapshot 提交；文件上传用 upload_snapshot_pdf、upload_pitch_material。';
+const MCP_HINT = 'CLAIN 中台的后台接口。先用 whoami 确认身份；list_views / read_view 查数据，研究目录（各研究单元的状态、本期阶段稿和双周表、最近里程碑）用 research_units；list_actions / call_action 办理业务。四个基本对象：项目（学校一侧的经费）、经费卡、课题、研究单元。支出一律先申请。call_action 会改动生产数据，调用前先向使用者确认。set_unit_key 只用来登记研究单元的 API key。从 Aldine 交阶段稿用 aldine_projects 选项目、aldine_snapshot 提交；文件上传用 upload_snapshot_pdf、upload_pitch_material。';
 const rpcErr = (id: unknown, code: number, message: string) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
 const bizError = (e: any) => (e?.code === '42501' || e?.code === 'P0001' ? String(e.message) : typeof e?.code === 'string' && /^(22|23)/.test(e.code) ? '数据不合法' : null);
 
@@ -2664,6 +2672,19 @@ async function mcpTool(run: Run, who: TokenWho, name: string, a: Record<string, 
     } catch (e: any) { await log(false, bizError(e) ?? '服务器错误'); throw e; }
     const [owner] = await run(uid, `select * from public.unit_key_owner($1::text::uuid)`, [project]);
     return { ok: true, hint, owner: owner ? { name: owner.owner_name, union_id: owner.union_id, open_id: owner.open_id } : null };
+  }
+  if (name === 'research_units') {
+    if (allowedViews) throw new Error('这个专用令牌不能读研究目录');
+    if (a.status != null && !['applying', 'active', 'ended'].includes(a.status)) throw new Error('status 只能是 applying、active、ended');
+    const f: [string, string][] = [];
+    if (a.status) f.push(['unit_status', a.status]);
+    if (a.recruiting === true) f.push(['recruiting', 'true']);
+    if (a.mine === true) f.push(['mine', 'true']);
+    if (a.missing === true) f.push(['unit_status', 'active'], ['snapshot_in', 'false']);
+    if (typeof a.topic === 'string' && a.topic.trim()) f.push(['topic_code', a.topic.trim()]);
+    const rows = (await readView(run, uid, 'research_unit', f)).filter((r: any) => a.status || r.unit_status !== 'ended')
+      .sort((x: any, y: any) => String(x.topic_code ?? '').localeCompare(String(y.topic_code ?? '')) || String(x.code).localeCompare(String(y.code)));
+    return { units: rows, count: rows.length };
   }
   if (['aldine_projects', 'aldine_snapshot', 'aldine_changes', 'upload_snapshot_pdf', 'upload_pitch_material', 'file_link'].includes(name)) return agentTool(run, who, name, a, ext ?? {});
   throw new Error('没有这个工具');

@@ -11,7 +11,7 @@ interface Act { title: string; hint?: string; label: string; fields: Field[]; da
 // 总预算与档次：财务岗按明年各项目可用的经费测算总预算，先给中心公共开支这样的课题直接确定金额，余下的编成档次。
 // 没有单独的一类东西叫模块：中心公共开支就是一个课题，只是金额由方案直接确定，不参加档次评定；
 // 中心负责人批准后，各课题带着明细申请档次（在「立项与延续申请」页办）；评定由联席会议决定、助理录入结果；中心负责人确认评定完成后，档次即课题上限、明细即预算行，转入下达。
-// 这一页只办方案和评定。评定只评课题；立项与延续申请在课题之下自成一页，研究单元申请在「课题管理」页，研究单元不参加评定，全年随时可以申请。
+// 这一页只办方案和评定。评定只评课题；立项与延续申请在课题之下自成一页，研究单元申请在同一页下方，研究单元不参加评定，全年随时可以申请。
 export function PlanPage({ me, start }: { me: Me; start: string }) {
   const { data, error, reload } = useViews<{ years: BudgetYear[]; plans: BudgetPlan[]; sources: BudgetSource[]; modules: BudgetModule[]; tiers: BudgetTier[]; picks: TierPick[];
     funds: FundProject[]; cards: Card[]; projects: Project[]; cats: BudgetCategory[]; users: User[]; ttok: TierToken[] }>({
@@ -49,7 +49,7 @@ export function PlanPage({ me, start }: { me: Me; start: string }) {
     run: (v) => rpc('save_budget_source', { year, fund_project: p.id, amount: v.amount || null, note: v.note || null }) }; };
   // 可由方案直接确定金额的课题：已立项、本年度没有申请档次、方案里还没有的
   const fixable = data.projects.filter((p) => p.layer !== 'paper' && p.active && !picks.some((k) => k.project_id === p.id) && !modules.some((m) => m.project_id === p.id)).sort((a, b) => a.code.localeCompare(b.code));
-  // 课题可以从已有的里选，也可以就在这里新立（如中心公共开支），不必先去课题管理
+  // 课题可以从已有的里选，也可以就在这里新立（如中心公共开支），不必先去研究目录
   const moduleAct = (m?: BudgetModule): Act => ({
     title: m ? t('修改金额：{name}', { name: m.name }) : t('直接确定课题的金额'), label: t('保存'),
     hint: m ? t('该课题的金额由本方案直接确定，从总预算中先行扣除，不参加档次评定。') : t('中心公共开支这样的课题，金额由本方案直接确定，从总预算中先行扣除，不参加档次评定；课题的明细合计不得超过这个金额。{0}', { 0: fixable.length > 0 ? t('课题可以从已有的里选，也可以在下面填名称直接新立，编号自动生成。') : t('现有课题都已在本方案里或已申请档次，没有可选的，请在下面填名称新立，编号自动生成。') }),
@@ -160,7 +160,7 @@ export function PlanPage({ me, start }: { me: Me; start: string }) {
         )}
         {editable && <div className="actions" style={{ justifyContent: 'flex-start' }}>{btn(t('新增档次'), tierAct(), 'sm')}</div>}
         {finance && y.stage === 'declare' && published && <p className="hint">{t('方案已批准。如需修改总预算、直接确定金额的课题或档次，请中心负责人先撤回批准。')}</p>}
-        {published && y.stage === 'declare' && <p className="hint">{tn('立项与延续申请在「{0}」中提交。评定只评课题；研究单元不参加评定，全年随时可以在「{1}」中申请。', { 0: <a href="#/apply">{t('课题 › 立项与延续申请')}</a>, 1: <a href="#/projects">{t('课题管理')}</a> })}</p>}
+        {published && y.stage === 'declare' && <p className="hint">{tn('立项与延续申请在「{0}」中提交。评定只评课题；研究单元不参加评定，全年随时可以在「{1}」中申请。', { 0: <a href="#/apply">{t('研究 › 立项与延续申请')}</a>, 1: <a href="#/apply/unit">{t('研究单元申请')}</a> })}</p>}
       </section>
 
       {(staff || recorder) && published && (

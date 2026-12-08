@@ -40,7 +40,7 @@ export function RequestPage({ me, id }: { me: Me; id: string }) {
   const when = (k: string) => { const e = last(k); return e ? day(e.at) : ''; };
   return (
     <div className="wb obj">
-      <ObjHead crumb={<><a href="#/s-topic">{t('课题')}</a> › <a href={`#/requests/${r.status}`}>{t('支出申请')}</a> › {r.code ?? r.title}</>}
+      <ObjHead crumb={<><a href="#/s-spend">{t('经费使用')}</a> › <a href={`#/requests/${r.status}`}>{t('支出申请')}</a> › {r.code ?? r.title}</>}
         eyebrow={[t('支出申请'), r.code, r.requester_name ?? userName.get(r.requested_by ?? ''), r.split_group && t('分摊'), r.project_id && tagged.has(r.project_id) && t('晨星'), r.emergency && t('紧急通道')].filter(Boolean).join(' · ')}
         title={r.title} badge={<Badge tone={tone}>{badge}</Badge>}
         label={r.status === 'posted' ? t('已入账金额') : t('申请金额')} value={amount}

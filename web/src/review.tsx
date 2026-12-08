@@ -7,7 +7,7 @@ import { unitHref } from './unitBasics';
 // 文章四字：理（为什么要关注这个问题）、据（为什么别人没解决）、体（方法）、用（发现）
 const AXES = ['li', 'ju', 'ti', 'yong'] as const;
 const AXIS: Record<string, [string, string]> = { li: [t('理'), t('为什么要关注这个问题')], ju: [t('据'), t('为什么别人没解决')], ti: [t('体'), t('方法')], yong: [t('用'), t('发现')] };
-const STATUS: Record<string, string> = { review: t('在审'), resubmitted: t('已重投'), desk_reject: t('未送审退回'), withdrawn: t('已撤稿'), accepted: t('已录用'), rejected: t('未录用') };
+export const SUB_STATUS: Record<string, string> = { review: t('在审'), resubmitted: t('已重投'), desk_reject: t('未送审退回'), withdrawn: t('已撤稿'), accepted: t('已录用'), rejected: t('未录用') };
 const n1 = (v: string | number | null | undefined) => (v == null ? '—' : String(Number(v)));
 const round = (s: Submission) => `${s.venue} ${s.cycle.slice(0, 7)}`;
 // 重投时作者申请的是沿用上一轮的审稿人，还是换一组；首次投稿没有这一项
@@ -56,7 +56,7 @@ function Chain({ title, sub, subs, reviews, points: allPoints, threads, edit }: 
 
       <h4 className="rv-h">{t('各轮评分')}</h4>
       <div className="tiles rv-tiles">
-        <Tile k={t('投稿轮次')} v={asc.length} f={STATUS[cur.status] ?? cur.status} />
+        <Tile k={t('投稿轮次')} v={asc.length} f={SUB_STATUS[cur.status] ?? cur.status} />
         <Tile k={t('本轮审稿人均分（满分 {scale}）', { scale })} v={<>{n1(cur.mean_overall)}{delta != null && delta !== 0 && <small className={delta < 0 ? 'rv-down' : 'rv-up'}> {delta < 0 ? '↓' : '↑'} {n1(Math.abs(delta).toFixed(2))}</small>}</>} f={t('{length} 位审稿人', { length: of(cur).length })} />
         <Tile k={t('上一轮审稿人均分')} v={prev ? n1(prev.mean_overall) : '—'} f={prev ? round(prev) : t('首次投稿')} />
         <Tile k={t('最近一次 AC 总评')} v={acRound ? n1(acRound.ac_overall) : '—'} f={acRound ? `${round(acRound)}${cur.ac_overall == null ? t('；本轮未出') : ''}` : t('尚无')} />
@@ -84,7 +84,7 @@ function Chain({ title, sub, subs, reviews, points: allPoints, threads, edit }: 
       <h4 className="rv-h">{t('逐轮评审')}</h4>
       {desc.map((s, i) => (
         <details key={s.id} className="rv-round" open={i === 0}>
-          <summary><span><b>{round(s)}</b> <small>{s.number != null ? `#${s.number} · ` : ''}{STATUS[s.status] ?? s.status}{i === 0 ? t(' · 本轮') : ''}</small> <Keep v={s.keep_reviewers} /> <Keep v={s.keep_ac} who=" AC" /></span>
+          <summary><span><b>{round(s)}</b> <small>{s.number != null ? `#${s.number} · ` : ''}{SUB_STATUS[s.status] ?? s.status}{i === 0 ? t(' · 本轮') : ''}</small> <Keep v={s.keep_reviewers} /> <Keep v={s.keep_ac} who=" AC" /></span>
             <span className="rv-mono rv-sum">{of(s).map((r) => n1(r.overall)).join(' / ') || t('无评审')} · AC {s.ac_overall == null ? t('未出') : n1(s.ac_overall)}</span></summary>
           {s.can_edit && <div className="rv-ops">{s.source === 'manual' && <button className="ghost sm" onClick={() => edit.review(s)}>{t('登记评审')}</button>}<button className="ghost sm" onClick={() => edit.sub(s)}>{s.source === 'manual' ? t('修改这一轮') : t('更新状态和 AC 意见')}</button>{s.source === 'manual' && <button className="ghost sm" onClick={() => edit.delSub(s)}>{t('删除这一轮')}</button>}<span className="sub2">{s.source === 'manual' ? t('自行填报') : t('导入')}</span></div>}
           <div className="rv-title">{s.title} {s.forum && <a href={`https://openreview.net/forum?id=${encodeURIComponent(s.forum)}`} target="_blank" rel="noreferrer">{t('在 OpenReview 查看')}</a>}</div>
@@ -118,7 +118,7 @@ const SUB_HINT = t('一轮投稿登记一次；重投的另登一轮，同一会
 // 登记或修改一轮自行填报的投稿
 const subFields = (s?: Submission): Field[] => [{ name: 'relation', label: t('这篇稿件是'), value: s?.relation ?? 'self', options: REL }, { name: 'venue', label: t('会议或期刊，如 ACL ARR、ICLR、NeurIPS'), value: s?.venue ?? '' },
   { name: 'cycle', label: t('轮次所在的年月'), type: 'month', value: s?.cycle.slice(0, 7) ?? '' }, { name: 'number', label: t('投稿编号（没有就空着）'), type: 'number', value: s?.number != null ? String(s.number) : '', required: false },
-  { name: 'title', label: t('稿件标题'), value: s?.title ?? '' }, { name: 'status', label: t('状态'), value: s?.status ?? 'review', options: Object.entries(STATUS) },
+  { name: 'title', label: t('稿件标题'), value: s?.title ?? '' }, { name: 'status', label: t('状态'), value: s?.status ?? 'review', options: Object.entries(SUB_STATUS) },
   { name: 'scale', label: t('总评的分制'), value: s ? String(Number(s.scale)) : '5', options: SCALE }, { name: 'keep', label: t('审稿人'), value: s ? (s.keep_reviewers == null ? 'first' : s.keep_reviewers ? 'same' : 'new') : 'first', options: KEEP },
   { name: 'link', label: t('OpenReview 帖子链接（没有就空着）'), value: s?.forum ? `https://openreview.net/forum?id=${s.forum}` : '', required: false },
   { name: 'ac_overall', label: t('AC 总评（没出就空着）'), type: 'number', value: s?.ac_overall ?? '', required: false }, { name: 'ac_text', label: t('AC 意见原文（没出就空着）'), type: 'area', value: s?.ac_text ?? '', required: false }];
@@ -135,7 +135,7 @@ export function UnitReviews({ unit, me, showEmpty }: { unit: Project; me: Me; sh
   const edit: Edit = {
     sub: (s) => setAct(s && s.source === 'import' ? {
       title: t('更新状态和 AC 意见'), hint: t('{venue} {0}。这一轮是导入的，页面上只能改状态和 AC 的总评、意见。', { venue: s.venue, 0: s.cycle.slice(0, 7) }),
-      fields: [{ name: 'status', label: t('状态'), value: s.status, options: Object.entries(STATUS) }, { name: 'ac_overall', label: t('AC 总评（满分 {0}，没出就空着）', { 0: Number(s.scale) }), type: 'number', value: s.ac_overall ?? '', required: false },
+      fields: [{ name: 'status', label: t('状态'), value: s.status, options: Object.entries(SUB_STATUS) }, { name: 'ac_overall', label: t('AC 总评（满分 {0}，没出就空着）', { 0: Number(s.scale) }), type: 'number', value: s.ac_overall ?? '', required: false },
         { name: 'ac_text', label: t('AC 意见原文（没出就空着）'), type: 'area', value: s.ac_text ?? '', required: false }],
       run: (v) => rpc('submission_save', { id: s.id, venue: s.venue, cycle: s.cycle, title: s.title, ...v }),
     } : {
@@ -170,7 +170,7 @@ export function UnitReviews({ unit, me, showEmpty }: { unit: Project; me: Me; sh
   </>;
 }
 
-// 课题汇总页的「投稿与评审」：每个研究单元的每篇稿件一行，分数和质疑取最近一轮有评审的。
+// 「研究」汇总页和「里程碑与成果」的投稿与评审：每个研究单元的每篇稿件一行，分数和质疑取最近一轮有评审的。
 // units 是本人能填报的研究单元，可以在这里登记投稿；逐轮修改、登记评审在研究单元页
 export function ReviewSummary({ units: mine = [] }: { units?: Project[] }) {
   const { data, reload } = useViews<{ rows: Row[] }>({ rows: ['review_summary'] });
@@ -196,7 +196,7 @@ export function ReviewSummary({ units: mine = [] }: { units?: Project[] }) {
           <td><a href={unitHref(r.project_id)}>{r.name}</a><span className="sub2 blk">{r.code}{r.owner_name ? ` · ${r.owner_name}` : ''}</span></td>
           <td className="wrap">{r.relation === 'prior' && <Badge>{t('前作')}</Badge>} {r.title}<span className="sub2 blk">{r.cycle.slice(0, 7)}{r.number != null ? ` · #${r.number}` : ''}{r.judged_cycle && r.judged_cycle !== r.cycle ? t(' · 评审取自 {0}', { 0: r.judged_cycle.slice(0, 7) }) : ''}</span></td>
           <td>{r.venue}<span className="sub2 blk">{t('满分')} {Number(r.scale)}</span></td>
-          <td>{STATUS[r.status] ?? r.status}</td>
+          <td>{SUB_STATUS[r.status] ?? r.status}</td>
           <td className="r rv-mono">{r.rounds}</td>
           <td className="r rv-mono">{n1(r.mean)}{d !== 0 ? <small className={d < 0 ? 'rv-down' : 'rv-up'}> {d < 0 ? '↓' : '↑'}{n1(Math.abs(d).toFixed(2))}</small> : r.judged_rounds > 1 && <small className="sub2"> {t('持平')}</small>}</td>
           <td className="r rv-mono">{r.judged_rounds > 1 ? n1(r.prev_mean) : <span className="sub2">{t('首轮')}</span>}</td>

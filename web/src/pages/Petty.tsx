@@ -60,7 +60,7 @@ export function PettyPage({ me, only }: { me: Me; only?: string }) {
     const amt = num(r.amount), spent = r.spent != null ? num(r.spent) : null;
     const at = r.status === 'rejected' || r.status === 'withdrawn' ? 0 : r.status === 'pending' ? 2 : r.status === 'approved' ? 4 : 5;
     return (<>
-      <ObjHead crumb={<><a href="#/s-topic">{t('课题')}</a> › <a href="#/petty">{t('备用金管理')}</a> › {r.requester_name} {day(r.created_at)}</>}
+      <ObjHead crumb={<><a href="#/s-spend">{t('经费使用')}</a> › <a href="#/petty">{t('备用金管理')}</a> › {r.requester_name} {day(r.created_at)}</>}
         eyebrow={t('备用金 · {requester_name} · {0} 提交', { requester_name: r.requester_name, 0: day(r.created_at) })} title={r.purpose} badge={<Badge tone={PETTY[r.status][1]}>{PETTY[r.status][0]}</Badge>}
         label={r.status === 'settled' ? t('实际支出') : t('领用金额')} value={r.status === 'settled' && spent != null ? spent : amt}
         chart={spent != null ? <Track cap={t('核销 · 实际支出与退回')} segs={[{ cls: 'sa big', value: spent, text: t('实际支出 {0}', { 0: money(spent) }), tip: t('实际支出 {0}', { 0: money(spent) }) }, { cls: 'sr big', value: Math.max(amt - spent, 0), text: t('退回 {0}', { 0: money(amt - spent) }), tip: t('退回 {0}，释放预算', { 0: money(amt - spent) }) }]} />
