@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { list, rpc, useViews, type ClusterAccount, type ClusterNode, type ClusterQuota, type ClusterRequest, type ClusterTopic, type ClusterUsage, type Me } from '../api';
 import { ActionDialog, Badge, Empty, Loading, Tile, can, day, num, type Field } from '../ui';
 import { t, tn, LOCALE } from '../i18n';
+import { unitHref } from '../unitBasics';
 
 // 集群管理（资源岗）：把散在「资源调配」「资产盘点」「课题管理」里的卡时集中到一页。
 // 集群一侧每天整份上报节点、用量和执行回执，这里只读；资源岗做的是核对接账号、办结开户申请、确认各研究单元的额度对得上。
@@ -83,7 +84,7 @@ export function ClusterPage({ me }: { me: Me }) {
           <div className="scroll"><table>
             <thead><tr><th>{t('研究单元')}</th><th>QOS</th><th className="r">{t('换得')}</th><th className="r">{t('已用')}</th><th className="r">{t('剩余')}</th><th className="r">{t('已过期')}</th><th>{t('最近到期')}</th><th>{t('集群回执')}</th><th className="r">{t('集群账号')}</th>{grant && <th />}</tr></thead>
             <tbody>{quotas.map((q) => (
-              <tr key={q.project_id}><td><a href={`#/project/${q.project_id}`}>{q.project_name}</a><span className="sub2">{q.project_code}</span></td>
+              <tr key={q.project_id}><td><a href={unitHref(q.project_id)}>{q.project_name}</a><span className="sub2">{q.project_code}</span></td>
                 <td><span className="code">{`--qos=${q.qos}`}</span> <button className="sm ghost" onClick={() => copyQos(q.project_id, `--qos=${q.qos}`)}>{copied === q.project_id ? t('已复制') : t('复制')}</button>
                   {copied === `fail:${q.project_id}` && <div className="sub2">{t('复制失败，请选中参数手动复制。')}</div>}</td>
                 <td className="r">{hrs(q.granted_hours)}</td><td className="r">{hrs(q.used_hours)}</td>

@@ -6,7 +6,7 @@ import { capped } from './Caps';
 import { typeText } from './Project';
 import { UnitApplyCard, unitStage } from './Apply';
 import { t, tn } from '../i18n';
-import { UNIT_STATUS } from '../unitBasics';
+import { UNIT_STATUS, unitHref } from '../unitBasics';
 
 // 课题和研究单元：预算按它们管。研究单元挂在课题下面。每个一行，看它各年度的预算走到哪一步。
 // 点名称进详情页，预算、成员、上限、调剂、设备、接口额度都在那一页。
@@ -55,7 +55,7 @@ export function Projects({ me, focus }: { me: Me; focus?: string }) {
             <thead><tr><th>{t('课题 / 研究单元')}</th><th>{t('类型')}</th><th>{t('负责人')}</th>{years.map((y) => <th key={y.year} className="r">{y.year} {t('年度')}<span className="sub2">{STAGE_TEXT[y.stage]}</span></th>)}{staff && <th />}</tr></thead>
             <tbody>{rows.map((r) => (
               <tr key={r.id} style={r.active ? undefined : { opacity: .55 }}>
-                <td style={r.layer === 'paper' ? { paddingLeft: 28 } : undefined}>{r.seen ? <a href={`#/project/${r.id}`}>{r.name}</a> : r.name}{data.tags.some((tv) => tv.id === r.id && tv.proposed) && (() => { const ua = r.layer === 'paper' ? data.uapps.find((x) => x.id === r.id) : undefined; const [lb, tn] = ua ? unitStage(ua) : [t('待立项'), 'warn'] as const;
+                <td style={r.layer === 'paper' ? { paddingLeft: 28 } : undefined}>{r.layer === 'paper' ? <a href={unitHref(r.id)}>{r.name}</a> : r.seen ? <a href={`#/project/${r.id}`}>{r.name}</a> : r.name}{data.tags.some((tv) => tv.id === r.id && tv.proposed) && (() => { const ua = r.layer === 'paper' ? data.uapps.find((x) => x.id === r.id) : undefined; const [lb, tn] = ua ? unitStage(ua) : [t('待立项'), 'warn'] as const;
                   return <> <Badge tone={tn}>{ua ? <a href={`#/projects/${r.id}`}>{lb}</a> : lb}</Badge></>; })()}{tagged.has(r.id) && <> <Badge>{t('晨星')}</Badge></>}<span className="sub2">{r.code}{r.layer === 'paper' && r.unit_status ? ` · ${UNIT_STATUS[r.unit_status]}${r.unit_status === 'active' && !r.recruiting ? t(' · 不招募') : ''}` : r.active ? '' : t(' · 已停用')}{r.layer === 'paper' && !bigs.some((b) => b.id === r.parent_id) ? t(' · 隶属 {parent_name}', { parent_name: r.parent_name }) : ''}</span>
                   {r.kind !== 'public' && <div className="sub2" style={{ marginLeft: 0 }}>{tn('成员 {members} 人', { members: r.members })}{r.layer === 'big' && t('（含下属研究单元，已去重；直属 {direct_members} 人）', { direct_members: r.direct_members })}{r.member && r.owner_id !== me.id ? t(' · 本人在名单中') : ''}</div>}</td><td>{typeText(r)}</td>
                 <td>{r.owner_name ?? '—'}{r.owner_id === me.id && <span className="sub2">{t('本人')}</span>}<Scholar url={r.owner_scholar_url} /></td>

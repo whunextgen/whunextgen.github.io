@@ -897,3 +897,18 @@ dialog.snap-dialog{width:min(560px,calc(100vw - 32px))}
   .pv-title{display:none}
   .pv-search input{width:120px}
 }
+/* 研究单元主页：状态条（三格）和迭代历史（每期一格） */
+.unit-steps{display:grid;grid-template-columns:repeat(3,1fr);list-style:none;padding:0;margin:12px 0 14px;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.unit-steps li{padding:8px 12px;border-left:1px solid var(--line);color:var(--mute);background:var(--paper)}
+.unit-steps li:first-child{border-left:0}
+.unit-steps li[aria-current]{background:var(--ink);color:#fff}
+.unit-steps b{display:block;font-size:14px;font-weight:500}
+.unit-steps small{font-size:12px}
+.unit-iters{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
+.unit-iter{display:flex;flex-direction:column;gap:3px;border:1px solid var(--line);border-radius:8px;padding:10px 12px;color:inherit;text-decoration:none;background:var(--paper)}
+a.unit-iter:hover{border-color:var(--ink)}
+.unit-iter.cur{border-color:var(--ink)}
+.unit-iter.miss{border-style:dashed;opacity:.6}
+.unit-iter .sub2{margin-left:0}
+.unit-iter b{font-size:15px;font-weight:500}
+@media (max-width:640px){.unit-steps{grid-template-columns:1fr}.unit-steps li{border-left:0;border-top:1px solid var(--line)}.unit-steps li:first-child{border-top:0}}

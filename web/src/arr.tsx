@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { rpc, useViews, type Me, type Project } from './api';
 import { ActionDialog, Badge, Empty, Loading, can, day, type Field } from './ui';
 import { t } from './i18n';
+import { unitHref } from './unitBasics';
 
 // ARR 担保名额：担保资格和每轮名额记在人上，研究单元投 ARR 时由负责人请一位有余量的担保人。
 // 不另设页面：研究单元页上办申请和答复，人员档案页上登记资格、开启轮次。
@@ -99,7 +100,7 @@ export function ArrAdmin({ me, users }: { me: Me; users: { id: string; name: str
             <tr key={s.user_id}><td>{s.user_name}{!s.user_active && <span className="sub2">{t('账号已停用')}</span>}{s.note && <span className="sub2">{s.note}</span>}</td>
               <td>{s.qualified ? <Badge tone="ok">{t('合格')}</Badge> : <Badge>{t('不合格')}</Badge>}</td>
               <td className="r">{s.quota}</td><td className="r">{s.used}{s.offline_used > 0 && <span className="sub2">{t('含线下')} {s.offline_used}</span>}</td><td className="r">{s.remaining}</td>
-              <td>{live.filter((c) => c.sponsor_id === s.user_id).map((c) => <span key={c.id}><a href={`#/project/${c.project_id}`}>{c.unit_code} {c.unit_name}</a>{c.status === 'pending' && <span className="sub2">{t('待答复')}</span>} </span>)}</td>
+              <td>{live.filter((c) => c.sponsor_id === s.user_id).map((c) => <span key={c.id}><a href={unitHref(c.project_id)}>{c.unit_code} {c.unit_name}</a>{c.status === 'pending' && <span className="sub2">{t('待答复')}</span>} </span>)}</td>
               <td className="r">{edit && <button className="ghost sm" onClick={() => setAct(saveAct(s))}>{t('修改')}</button>}</td></tr>
           ))}</tbody>
         </table></div>

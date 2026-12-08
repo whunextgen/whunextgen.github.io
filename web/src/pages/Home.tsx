@@ -10,6 +10,7 @@ import { addDays } from '../token';
 import { MyCard, cardViews } from '../card';
 import { ReviewSummary } from '../review';
 import { t, tn, LOCALE } from '../i18n';
+import { unitHref } from '../unitBasics';
 
 const wan = (x: number) => t('{0} 万', { 0: (x / 1e4).toFixed(Math.abs(x) >= 1e6 ? 0 : 1) });
 const OPEN: ReqStatus[] = ['pending', 'committed', 'at_school', 'returned'];
@@ -257,7 +258,7 @@ export function Home({ me, view: asked = 'home', canUse = true }: { me: Me; view
     status={num(l.pending) > 0 ? ['warn', t('在途申请 {0}', { 0: money(l.pending) })] : num(l.fixed) - num(l.used) < 0 ? ['bad', t('超出核定数')] : null} />;
   const unitNode = (u: Project, open: boolean) => { const rows = rowsOf(u.id), tv = tot(rows);
     return (
-      <TreeNode key={u.id} level={2} lv={t('研究单元')} title={u.name} meta={u.owner_name ? t('负责人 {owner_name}', { owner_name: u.owner_name }) : ''} href={`#/project/${u.id}/${execYear!.year}`} open={open}
+      <TreeNode key={u.id} level={2} lv={t('研究单元')} title={u.name} meta={u.owner_name ? t('负责人 {owner_name}', { owner_name: u.owner_name }) : ''} href={unitHref(u.id)} open={open}
         chart={<Track cap={t('执行')} segs={execSegs(tv.fixed, tv.actual, tv.used - tv.actual, t('核定数'))} />} num={t('核定 {0}', { 0: money(tv.fixed) })} sub={t('执行 {0} · 可用 {1}', { 0: pct(tv.used, tv.fixed), 1: money(tv.fixed - tv.used) })}
         status={tv.fixed - tv.used < 0 ? ['bad', t('超出核定数')] : null}>
         {rows.map((l) => lineNode(l, tv.fixed))}

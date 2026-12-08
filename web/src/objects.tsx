@@ -6,6 +6,7 @@ import type { Assessment } from './growth';
 import { SeminarChat, SessionList } from './schedule';
 import { t, tn } from './i18n';
 import { SnapshotViewer, ViewerDialog, viewsInZhengze } from './pdfview';
+import { unitHref } from './unitBasics';
 
 // 各对象自己的页面：阶段稿、质疑、考核、研讨会，以及训练课程。从列表点进来
 interface Act { title: string; hint?: ReactNode; label: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
@@ -33,7 +34,7 @@ export function SnapshotPage({ id }: { id: string }) {
   const settled = data.queries.filter((q) => q.resolved_period === s.period_start && q.project_id === s.project_id && q.person_id === s.person_id && q.status === 'resolved');
   return (
     <div className="wb">
-      <Head crumb={<><a href="#/iterate">{t('阶段稿与质疑')}</a> {tn('› {0} › 第 {seq} 次阶段稿', { 0: s.person_name ? t('{person_name} 的稿件', { person_name: s.person_name }) : <a href={`#/project/${s.project_id}`}>{s.project_name}</a>, seq: s.seq })}</>}
+      <Head crumb={<><a href="#/iterate">{t('阶段稿与质疑')}</a> {tn('› {0} › 第 {seq} 次阶段稿', { 0: s.person_name ? t('{person_name} 的稿件', { person_name: s.person_name }) : <a href={unitHref(s.project_id)}>{s.project_name}</a>, seq: s.seq })}</>}
         title={t('第 {seq} 次阶段稿', { seq: s.seq })} eyebrow={t('{0} · {1} 起一期 · {2} 提交', { 0: whose(s), 1: day(s.period_start), 2: s.submitted_by_name ?? '' })} />
       <section className="wb-sec">
         <h3>{t('稿件')}{s.aldine_commit && <span className="h3sub">{tn('从 Aldine 提交 · 版本 {0}', { 0: <code key="v">{s.aldine_commit.slice(0, 7)}</code> })}</span>}</h3>
@@ -86,7 +87,7 @@ export function QueryPage({ id }: { id: string }) {
   const people = [...data.people].filter((p) => !q.team.some((m) => m.id === p.id)).sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((p): [string, string] => [p.id, p.name]);
   return (
     <div className="wb">
-      <Head crumb={<><a href="#/iterate">{t('阶段稿与质疑')}</a> {tn('› {0} › 质疑', { 0: q.person_name ? t('{person_name} 的稿件', { person_name: q.person_name }) : <a href={`#/project/${q.project_id}`}>{q.project_name}</a> })}</>}
+      <Head crumb={<><a href="#/iterate">{t('阶段稿与质疑')}</a> {tn('› {0} › 质疑', { 0: q.person_name ? t('{person_name} 的稿件', { person_name: q.person_name }) : <a href={unitHref(q.project_id)}>{q.project_name}</a> })}</>}
         title={`${q.axis_label} · ${q.body.length > 30 ? q.body.slice(0, 30) + '……' : q.body}`} eyebrow={t('{0} · 第 {snapshot_seq} 次阶段稿 · {seminar_name} · {1} 起一期{2}', { 0: ax ? ax[2] : '', snapshot_seq: q.snapshot_seq, seminar_name: q.seminar_name, 1: day(q.period_start), 2: q.raised_by_name ? t(' · 提出人 {raised_by_name}', { raised_by_name: q.raised_by_name }) : '' })} />
       <section className="wb-sec">
         <h3>{t('状态')} <Badge tone={QST[q.status][0]}>{QST[q.status][1]}</Badge></h3>

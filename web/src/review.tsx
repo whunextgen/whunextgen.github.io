@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { rpc, useViews, type Me, type Project, type ReviewPoint, type ReviewSummary as Row, type ReviewThread, type Submission, type SubmissionReview } from './api';
 import { ActionDialog, Badge, Empty, Tile, type Field } from './ui';
 import { t, tn } from './i18n';
+import { unitHref } from './unitBasics';
 
 // 文章四字：理（为什么要关注这个问题）、据（为什么别人没解决）、体（方法）、用（发现）
 const AXES = ['li', 'ju', 'ti', 'yong'] as const;
@@ -123,14 +124,14 @@ const subFields = (s?: Submission): Field[] => [{ name: 'relation', label: t('�
   { name: 'ac_overall', label: t('AC 总评（没出就空着）'), type: 'number', value: s?.ac_overall ?? '', required: false }, { name: 'ac_text', label: t('AC 意见原文（没出就空着）'), type: 'area', value: s?.ac_text ?? '', required: false }];
 
 // 研究单元页的「投稿与评审」：中心成员都看得到，按会议分开；名单内成员、负责人和中心负责人可以自行填报
-export function UnitReviews({ unit, me }: { unit: Project; me: Me }) {
+export function UnitReviews({ unit, me, showEmpty }: { unit: Project; me: Me; showEmpty?: boolean }) {
   const f = { project_id: unit.id };
   const { data, reload } = useViews<{ subs: Submission[]; reviews: SubmissionReview[]; points: ReviewPoint[]; threads: ReviewThread[] }>(
     { subs: ['submission', f], reviews: ['submission_review', f], points: ['review_point', f], threads: ['review_thread', f] }, unit.id);
   const [act, setAct] = useState<Act | null>(null);
   if (!data) return null;
   const canEdit = me.role === 'director' || unit.mine || unit.member;
-  if (data.subs.length === 0 && !canEdit) return null;
+  if (data.subs.length === 0 && !canEdit) return showEmpty ? <Empty>{t('这个研究单元还没有登记投稿。')}</Empty> : null;
   const edit: Edit = {
     sub: (s) => setAct(s && s.source === 'import' ? {
       title: t('更新状态和 AC 意见'), hint: t('{venue} {0}。这一轮是导入的，页面上只能改状态和 AC 的总评、意见。', { venue: s.venue, 0: s.cycle.slice(0, 7) }),
@@ -192,7 +193,7 @@ export function ReviewSummary({ units: mine = [] }: { units?: Project[] }) {
       <thead><tr><th>{t('研究单元')}</th><th>{t('稿件')}</th><th>{t('会议')}</th><th>{t('状态')}</th><th className="r">{t('轮次')}</th><th className="r">{t('本轮均分')}</th><th className="r">{t('上一轮均分')}</th><th>{t('审稿人')}</th><th className="r">AC</th>{AXES.map((a) => <th key={a} className="r"><Q a={a} /></th>)}<th className="r">{t('仍被提出')}</th><th className="r">{t('已回应')}</th>{editable && <th />}</tr></thead>
       <tbody>{rows.map((r) => { const d = r.mean != null && r.prev_mean != null ? Number(r.mean) - Number(r.prev_mean) : 0;
         return <tr key={r.project_id + r.relation + r.venue}>
-          <td><a href={`#/project/${r.project_id}`}>{r.name}</a><span className="sub2 blk">{r.code}{r.owner_name ? ` · ${r.owner_name}` : ''}</span></td>
+          <td><a href={unitHref(r.project_id)}>{r.name}</a><span className="sub2 blk">{r.code}{r.owner_name ? ` · ${r.owner_name}` : ''}</span></td>
           <td className="wrap">{r.relation === 'prior' && <Badge>{t('前作')}</Badge>} {r.title}<span className="sub2 blk">{r.cycle.slice(0, 7)}{r.number != null ? ` · #${r.number}` : ''}{r.judged_cycle && r.judged_cycle !== r.cycle ? t(' · 评审取自 {0}', { 0: r.judged_cycle.slice(0, 7) }) : ''}</span></td>
           <td>{r.venue}<span className="sub2 blk">{t('满分')} {Number(r.scale)}</span></td>
           <td>{STATUS[r.status] ?? r.status}</td>
@@ -204,7 +205,7 @@ export function ReviewSummary({ units: mine = [] }: { units?: Project[] }) {
           {AXES.map((a) => <td key={a} className="r rv-mono">{r[a] || '·'}</td>)}
           <td className="r rv-mono">{r.threads_open ? <b className="rv-open">{r.threads_open}</b> : '·'}</td>
           <td className="r rv-mono">{r.judged_rounds > 1 ? r.threads - r.threads_open || '·' : '—'}</td>
-          {editable && <td>{r.can_edit && <a href={`#/project/${r.project_id}`} title={t('在研究单元页修改各轮投稿、登记评审')}>{t('修改')}</a>}</td>}
+          {editable && <td>{r.can_edit && <a href={unitHref(r.project_id, 'outcome')} title={t('在研究单元页修改各轮投稿、登记评审')}>{t('修改')}</a>}</td>}
         </tr>; })}</tbody>
     </table></div>
   </>;

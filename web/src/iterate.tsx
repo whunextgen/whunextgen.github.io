@@ -8,6 +8,7 @@ import { ApplyDialog, applyRoute } from './apply';
 import { t, tn } from './i18n';
 import { SnapshotOpen } from './pdfview';
 import { PersonalSnapshotDialog, SnapshotDialog } from './aldine';
+import { unitHref } from './unitBasics';
 export interface ApplyOpen { session_id: string; seminar: string; seminar_name: string; starts_at: string; cfp_until: string; applied: boolean; eligible: boolean; url: string }
 
 // 阶段稿与质疑：《The Path of an Independent Researcher》草案第五十三版第五、六节。
@@ -33,12 +34,12 @@ interface Act { title: string; hint?: string; label: string; fields: Field[]; da
 export interface SnapPdf { snapshot_id: string; status: string; error: string | null; perm_denied: boolean; ready: boolean; source?: 'export' | 'upload' }
 
 export const AXES: [Axis, string, string][] = [['li', t('理'), t('为什么读者要关注这个问题')], ['ju', t('据'), t('为什么别人没有解决')], ['ti', t('体'), t('为什么你能解决')], ['yong', t('用'), t('为什么别人要关注你的解决和发现')]];
-const PITCH: Record<Pitch['status'], [string, string]> = { pending: ['warn', t('报告申请待定')], accepted: ['ok', t('已接收')], declined: ['', t('未接收')], closed: ['', t('讨论结束')] };
+export const PITCH: Record<Pitch['status'], [string, string]> = { pending: ['warn', t('报告申请待定')], accepted: ['ok', t('已接收')], declined: ['', t('未接收')], closed: ['', t('讨论结束')] };
 const ATT: Record<AttendEvent['kind'], string> = { lecture: t('周日讲座'), seminar: t('主题研讨会'), council: t('联席会议') };
 // 出勤表里显示用：还有训练课程和自建会议（#77）
 const EVENT_KIND: Record<string, string> = { ...ATT, training: t('训练课程'), other: t('自建会议') };
 // 两周一期，自 2026-11-23 起
-const periodOf = (d: string) => { const b = Date.parse('2026-11-23T00:00:00Z'), x = Date.parse(`${day(d)}T00:00:00Z`); return new Date(b + Math.floor((x - b) / 864e5 / 14) * 14 * 864e5).toISOString().slice(0, 10); };
+export const periodOf = (d: string) => { const b = Date.parse('2026-11-23T00:00:00Z'), x = Date.parse(`${day(d)}T00:00:00Z`); return new Date(b + Math.floor((x - b) / 864e5 / 14) * 14 * 864e5).toISOString().slice(0, 10); };
 const ids = (v: string) => v.split(',').filter(Boolean);
 const axisOf = (a: Axis) => AXES.find(([k]) => k === a)!;
 
@@ -191,7 +192,7 @@ export function IteratePage({ me }: { me: Me }) {
             <thead><tr><th>{t('研究单元')}</th><th>{t('本期阶段稿')}</th><th>{t('研讨会')}</th><th>{t('未回应的质疑')}</th><th /></tr></thead>
             <tbody>{myUnits.map((u) => { const s = data.snaps.find((x) => x.project_id === u.id && x.period_start === per); const ps = s ? data.pitches.filter((x) => x.snapshot_id === s.id) : [];
               return (<tr key={u.id}>
-                <td><a href={`#/project/${u.id}`}>{u.name}</a><span className="sub2">{u.code}{u.owner_id === me.id ? t(' · 本人负责') : ''}</span></td>
+                <td><a href={unitHref(u.id)}>{u.name}</a><span className="sub2">{u.code}{u.owner_id === me.id ? t(' · 本人负责') : ''}</span></td>
                 <td className="wrap">{s ? <><SnapshotOpen snap={{ ...s, title: u.name }} label={tn('第 {seq} 次阶段稿', { seq: s.seq })} />{s.aldine_commit && <span className="sub2">{tn('Aldine 版本 {0}', { 0: s.aldine_commit.slice(0, 7) })}</span>}<span className="sub2">{t('有改动：')}{s.authors.map((a) => a.name).join(t('、')) || '—'}</span></> : <span className="sub2">{t('本期尚未提交')}</span>}</td>
                 <td className="wrap">{ps.length === 0 ? <span className="sub2">—</span> : ps.map((x) => <div key={x.id}>{x.seminar_name} <Badge tone={PITCH[x.status][0]}>{PITCH[x.status][1]}</Badge></div>)}</td>
                 <td className="r">{open.filter((q) => q.project_id === u.id).length}</td>

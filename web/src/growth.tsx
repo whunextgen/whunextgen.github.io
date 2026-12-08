@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { rpc, useViews, type Me, type PeoplePick } from './api';
 import { ActionDialog, Badge, Empty, Loading, day, num, today, type Field } from './ui';
 import { t, tn, LOCALE } from './i18n';
+import { unitHref } from './unitBasics';
 
 // 成长主线页上的几节：属性、日常任务、考核、德行确认、须过问的情形（草案第五十三版第三、五、六、七节）
 export interface PersonAttr { user_id: string; user_name: string; a_li: string; a_ju: string; a_ti: string; a_yong: string; d_yuan: number; d_heng: number; d_li: string | number; d_zhen: string; streak: number; title?: string | null }
@@ -131,7 +132,7 @@ export function GrowthSections({ me, rank, tasksDone }: { me: Me; rank: string |
           <h3>{t('须过问的情形')} <span className="h3sub">{data.alerts.length} {t('项，由人事岗通知本人及其接收人')}</span></h3>
           <div className="scroll"><table className="wb-table">
             <thead><tr><th>{t('对象')}</th><th>{t('情形')}</th></tr></thead>
-            <tbody>{data.alerts.map((a, i) => <tr key={i}><td>{a.project_id ? <a href={`#/project/${a.project_id}`}>{a.subject}</a> : a.subject}<span className="sub2">{a.kind === 'unit' ? t('研究单元') : t('成员')}</span></td><td className="wrap">{a.what}</td></tr>)}</tbody>
+            <tbody>{data.alerts.map((a, i) => <tr key={i}><td>{a.project_id ? <a href={a.kind === 'unit' ? unitHref(a.project_id) : `#/project/${a.project_id}`}>{a.subject}</a> : a.subject}<span className="sub2">{a.kind === 'unit' ? t('研究单元') : t('成员')}</span></td><td className="wrap">{a.what}</td></tr>)}</tbody>
           </table></div>
           <p className="hint">{t('按第二十一至二十三条列出，中台不自动下调身份。连续两期不在任何研究单元里、阶段稿里没有本人改动的，收回资源额度；再满两期仍未恢复的，办理离开。')}</p>
         </section>)}

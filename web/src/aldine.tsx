@@ -134,7 +134,7 @@ export function AldinePicker({ pick, setPick, history, period, roster, me, onAut
   useEffect(() => {
     let off = false; setProjects('loading');
     Promise.all([aj<AldineProject[]>('/api/projects'), aj<{ user?: { name?: string | null } | null }>('/api/auth/me').catch(() => null)])
-      .then(([ps, m]) => { if (off) return; setProjects(ps); setSelfName(m?.user?.name ?? null); if (pick && !ps.some((p) => p.id === pick)) setPick(''); })
+      .then(([ps, m]) => { if (off) return; if (!Array.isArray(ps)) { setProjects({ error: t('Aldine 返回的不是项目列表') }); return; } setProjects(ps); setSelfName(m?.user?.name ?? null); if (pick && !ps.some((p) => p.id === pick)) setPick(''); })
       .catch((e) => { if (!off) setProjects(e instanceof NeedLogin ? 'login' : e instanceof AldineTimeout ? 'timeout' : { error: (e as Error).message }); });
     return () => { off = true; };
   }, [round]);   // eslint-disable-line react-hooks/exhaustive-deps

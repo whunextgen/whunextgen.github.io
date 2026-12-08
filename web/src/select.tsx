@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { rpc, useViews, type Me, type PeoplePick } from './api';
+import { rpc, useViews, type Me, type PeoplePick, type Project } from './api';
 import { ActionDialog, Badge, Empty, Loading, day, type Field } from './ui';
 import { SelectionRoster } from './SelectionRoster';
 import { ResearchIntro } from './ResearchIntro';
@@ -20,30 +20,21 @@ const STAGE: Record<Trial['stage'], string> = { running: t('试做中'), mid: t(
 const plus = (n: number) => new Date(Date.now() + n * 864e5 + 8 * 3600e3).toISOString().slice(0, 10);
 const STANDARD = t('考察标准按身份：Intern 和硕士研究生看研究热情和投入（按时交付，讲清做了什么、遇到什么问题、下一步打算）；Assistant 另看研究能力（结果可以核对，说明回答了什么问题、改变了什么判断，过程符合科研规范）。均不以发表为标准，负责人和指导人不另设标准。');
 
-export function SelectPage({ me }: { me: Me }) {
-  const { data, error, reload } = useViews<{ rec: Recruit[]; ints: Interest[]; trials: Trial[]; people: PeoplePick[] }>(
-    { rec: ['recruit'], ints: ['recruit_interest'], trials: ['trial'], people: ['people_pick'] });
-  const [act, setAct] = useState<Act | null>(null);
-  const [only, setOnly] = useState(false);
-  if (!data) return <Loading error={error} />;
-  const people = [...data.people].sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((p): [string, string] => [p.id, p.name]);
-  const topics = data.rec.filter((r) => r.layer === 'big').sort((a, b) => a.code.localeCompare(b.code));
-  const unitsOf = (id: string) => data.rec.filter((r) => r.parent_id === id && r.recruiting).sort((a, b) => a.code.localeCompare(b.code));
-  const hasQ = (r: Recruit) => r.open_queries > 0;
-  const shown = (r: Recruit) => !only || hasQ(r) || unitsOf(r.id).some(hasQ);
-  const mine = data.rec.filter((r) => r.can_manage).sort((a, b) => a.code.localeCompare(b.code));
-  const myTrials = data.trials.filter((tv) => tv.mine);
-  const mentoring = data.trials.filter((tv) => tv.am_mentor && tv.status === 'running');
-  const interestAct = (r: Recruit): Act => ({ title: t('表达意向：{name}', { name: r.name }), label: t('提交'), hint: t('提交后负责人 {0} 会收到通知。也可以直接私聊联系，谈妥后由负责人在正则上把你加入成员名单。', { 0: r.owner_name ?? '' }),
-    fields: [{ name: 'note', label: t('本人情况，对哪个方向感兴趣'), type: 'area' }, { name: 'link', label: t('研究兴趣、能力或作品的链接（选填）'), required: false }],
-    run: (v) => rpc('express_interest', { project: r.id, note: v.note, link: v.link || null }) });
-  const trialAct = (r: Recruit, who?: string): Act => ({ title: t('加入并开始试做：{name}', { name: r.name }), label: t('开始'),
-    hint: <>{t('成员加入名单，同时开试做期（一个月，可延长一次）。适用于 Intern 和 Assistant；已在名单中的成员不重新试做。')}{STANDARD}</>,
-    fields: [{ name: 'user', label: t('成员'), options: people, value: who ?? '' }, { name: 'mentor', label: t('指导人（Researcher 及以上）'), options: people, value: me.id },
-      { name: 'end', label: t('试做期至'), type: 'date', value: plus(30) }, { name: 'title', label: t('首个小任务：做什么（一句话，不超过 80 字）') }, { name: 'detail', label: t('交付什么（不超过 1000 字）'), type: 'area' },
-      { name: 'due', label: t('何时提交'), type: 'date', value: plus(10) }, { name: 'ok', label: t('指导人与该成员没有私人关系'), type: 'check', value: 'false' }],
-    run: (v) => rpc('start_trial', { project: r.id, user: v.user, mentor: v.mentor, end: v.end, task_title: v.title, task_detail: v.detail, task_due: v.due, no_conflict: v.ok === 'true' }) });
-  const TrialCard = ({ tv }: { tv: Trial }) => (
+// 加入并开始试做：双选页和研究单元主页「名单与招募」共用
+const trialActOf = (r: { id: string; name: string }, people: [string, string][], me: Me, who?: string): Act => ({ title: t('加入并开始试做：{name}', { name: r.name }), label: t('开始'),
+  hint: <>{t('成员加入名单，同时开试做期（一个月，可延长一次）。适用于 Intern 和 Assistant；已在名单中的成员不重新试做。')}{STANDARD}</>,
+  fields: [{ name: 'user', label: t('成员'), options: people, value: who ?? '' }, { name: 'mentor', label: t('指导人（Researcher 及以上）'), options: people, value: me.id },
+    { name: 'end', label: t('试做期至'), type: 'date', value: plus(30) }, { name: 'title', label: t('首个小任务：做什么（一句话，不超过 80 字）') }, { name: 'detail', label: t('交付什么（不超过 1000 字）'), type: 'area' },
+    { name: 'due', label: t('何时提交'), type: 'date', value: plus(10) }, { name: 'ok', label: t('指导人与该成员没有私人关系'), type: 'check', value: 'false' }],
+  run: (v) => rpc('start_trial', { project: r.id, user: v.user, mentor: v.mentor, end: v.end, task_title: v.title, task_detail: v.detail, task_due: v.due, no_conflict: v.ok === 'true' }) });
+
+const interestActOf = (r: { id: string; name: string; owner_name: string | null }): Act => ({ title: t('表达意向：{name}', { name: r.name }), label: t('提交'), hint: t('提交后负责人 {0} 会收到通知。也可以直接私聊联系，谈妥后由负责人在正则上把你加入成员名单。', { 0: r.owner_name ?? '' }),
+  fields: [{ name: 'note', label: t('本人情况，对哪个方向感兴趣'), type: 'area' }, { name: 'link', label: t('研究兴趣、能力或作品的链接（选填）'), required: false }],
+  run: (v) => rpc('express_interest', { project: r.id, note: v.note, link: v.link || null }) });
+
+// 一条试做：本人、指导人、负责人各自的按钮
+function TrialItem({ tv, setAct }: { tv: Trial; setAct: (a: Act) => void }) {
+  return (
     <li style={{ marginBottom: 12 }}><b>{tv.mine ? tv.project_name : t('{user_name}（{rank_label}）· {project_name}', { user_name: tv.user_name, rank_label: tv.rank_label, project_name: tv.project_name })}</b> {tn('· 指导人 {mentor_name} · {0} 至 {1}{2} ·', { mentor_name: tv.mentor_name, 0: day(tv.start_on), 1: day(tv.end_on), 2: tv.extended ? t('（已延长）') : '' })} <Badge tone={tv.stage === 'done' ? '' : 'warn'}>{STAGE[tv.stage]}</Badge>
       <div className="sub2" style={{ marginLeft: 0 }}>{tn('首个小任务：{task_title}，{0} 前提交。', { task_title: tv.task_title, 0: day(tv.task_due) })}{tv.task_detail}</div>
       {tv.mid_note && <div className="sub2" style={{ marginLeft: 0 }}>{t('阶段进展：')}{tv.mid_note}{tv.mid_link && <> <a href={tv.mid_link} target="_blank" rel="noreferrer">{t('链接')}</a></>}</div>}
@@ -65,6 +56,25 @@ export function SelectPage({ me }: { me: Me }) {
               { name: 'n', label: t('对照考察标准写明理由'), type: 'area' }, { name: 'e', label: t('延长至（只在延长时填）'), type: 'date', required: false }, { name: 'k', label: t('延长期间的任务（只在延长时填）'), required: false }],
             run: (v) => rpc('conclude_trial', { id: tv.id, conclusion: v.c, note: v.n, new_end: v.e || null, new_task: v.k || null }) })}>{t('期满结论')}</button></>}
       </div></li>);
+}
+
+export function SelectPage({ me }: { me: Me }) {
+  const { data, error, reload } = useViews<{ rec: Recruit[]; ints: Interest[]; trials: Trial[]; people: PeoplePick[] }>(
+    { rec: ['recruit'], ints: ['recruit_interest'], trials: ['trial'], people: ['people_pick'] });
+  const [act, setAct] = useState<Act | null>(null);
+  const [only, setOnly] = useState(false);
+  if (!data) return <Loading error={error} />;
+  const people = [...data.people].sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((p): [string, string] => [p.id, p.name]);
+  const topics = data.rec.filter((r) => r.layer === 'big').sort((a, b) => a.code.localeCompare(b.code));
+  const unitsOf = (id: string) => data.rec.filter((r) => r.parent_id === id && r.recruiting).sort((a, b) => a.code.localeCompare(b.code));
+  const hasQ = (r: Recruit) => r.open_queries > 0;
+  const shown = (r: Recruit) => !only || hasQ(r) || unitsOf(r.id).some(hasQ);
+  const mine = data.rec.filter((r) => r.can_manage).sort((a, b) => a.code.localeCompare(b.code));
+  const myTrials = data.trials.filter((tv) => tv.mine);
+  const mentoring = data.trials.filter((tv) => tv.am_mentor && tv.status === 'running');
+  const interestAct = interestActOf;
+  const trialAct = (r: Recruit, who?: string) => trialActOf(r, people, me, who);
+  const TrialCard = ({ tv }: { tv: Trial }) => <TrialItem tv={tv} setAct={setAct} />;
   const Card = ({ r }: { r: Recruit }) => (
     <div style={{ padding: '10px 0', borderTop: '1px solid var(--line)' }}>
       <div><b>{t('{0}「{name}」', { 0: r.layer === 'big' ? t('课题') : t('研究单元'), name: r.name })}</b> <span className="sub2">{r.code} {tn('· 负责人 {0}{1} · 成员 {members} 人', { 0: r.owner_name ?? '—', 1: r.owner_scholar_url && <> <a href={r.owner_scholar_url} target="_blank" rel="noreferrer">{t('学术主页')}</a></>, members: r.members })}{r.layer === 'big' && t('（含下属研究单元，已去重；直属 {direct_members} 人）', { direct_members: r.direct_members })}</span></div>
@@ -110,5 +120,42 @@ export function SelectPage({ me }: { me: Me }) {
       <SelectionRoster me={me} />
       {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} danger={act.danger} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
     </div>
+  );
+}
+
+// 研究单元主页「名单与招募」：本单元的在招募、收到的意向和试做，取自双选的视图（recruit、recruit_interest、trial），规则与双选页一致
+export function UnitRecruit({ unit, me, onChange }: { unit: Project; me: Me; onChange: () => void }) {
+  const f = { project_id: unit.id };
+  const { data, reload } = useViews<{ rec: Recruit[]; ints: Interest[]; trials: Trial[]; people: PeoplePick[] }>(
+    { rec: ['recruit', { id: unit.id }], ints: ['recruit_interest', f], trials: ['trial', f], people: ['people_pick'] }, unit.id);
+  const [act, setAct] = useState<Act | null>(null);
+  if (!data) return null;
+  const r = data.rec[0];
+  const people = [...data.people].sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((p): [string, string] => [p.id, p.name]);
+  const ints = data.ints.filter((i) => i.status === 'open').sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const trials = [...data.trials].sort((a, b) => b.start_on.localeCompare(a.start_on));
+  const manage = !!r?.can_manage;
+  const active = unit.unit_status === 'active';
+  return (
+    <section className="card" id="sec-recruit">
+      <h3>{t('招募')} {active && <Badge tone={unit.recruiting ? 'ok' : ''}>{unit.recruiting ? t('在招募') : t('不招募')}</Badge>}
+        <span className="h3sub">{t('意向、试做与双选页同步')}</span></h3>
+      <p className="hint">{!active ? t('只有进行中的研究单元招募。') : unit.recruiting ? t('在招募打开：本研究单元出现在双选「可以参与的研究」里，成员可以表达意向。') : t('在招募关上：不收新的意向，已有的意向和试做照常处理。')}</p>
+      <div className="ir-acts">
+        {unit.can_manage_unit && active && <button className="sm ghost" onClick={() => rpc('set_unit_recruiting', { unit: unit.id, on: !unit.recruiting }).then(onChange)}>{unit.recruiting ? t('关上在招募') : t('打开在招募')}</button>}
+        {manage && <button className="sm ghost" onClick={() => setAct(trialActOf(unit, people, me))}>{t('加入并开始试做')}</button>}
+        {r && !r.am_member && r.recruiting && (r.my_interest ? <span className="sub2" style={{ marginLeft: 0 }}>{t('已表达意向')}</span> : <button className="sm ghost" onClick={() => setAct(interestActOf(r))}>{t('表达意向')}</button>)}
+        <a className="btn ghost sm" href="#/select">{t('双选')}</a>
+      </div>
+      {manage && <>
+        <h4>{t('收到的意向')} <span className="sub2">{ints.length} {t('条')}</span></h4>
+        {ints.length === 0 ? <Empty>{t('暂无待处理的意向。')}</Empty> : <ul className="path-hist">{ints.map((i) => <li key={i.id}>{i.user_name}{tn('（{rank_label}）：{note}{0}', { rank_label: i.rank_label, note: i.note, 0: i.link && <> <a href={i.link} target="_blank" rel="noreferrer">{t('资料')}</a></> })} <span className="sub2">{day(i.created_at)}</span>
+          <button className="sm ghost" style={{ marginLeft: 8 }} onClick={() => setAct(trialActOf(unit, people, me, i.user_id))}>{t('加入并开始试做')}</button></li>)}</ul>}
+      </>}
+      {!manage && ints.some((i) => i.mine) && <ul className="path-hist">{ints.filter((i) => i.mine).map((i) => <li key={i.id}>{t('我的意向：')}{i.note} <button className="sm ghost" onClick={() => rpc('withdraw_interest', { id: i.id }).then(reload)}>{t('撤回')}</button></li>)}</ul>}
+      <h4>{t('试做')} <span className="sub2">{trials.length} {t('条')}</span></h4>
+      {trials.length === 0 ? <Empty>{t('暂无本研究单元的试做记录。')}</Empty> : <ul className="path-hist">{trials.map((tv) => <TrialItem key={tv.id} tv={tv} setAct={setAct} />)}</ul>}
+      {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} danger={act.danger} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
+    </section>
   );
 }

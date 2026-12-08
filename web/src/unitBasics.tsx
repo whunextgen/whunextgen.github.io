@@ -4,15 +4,20 @@ import { ActionDialog, Badge, type Field } from './ui';
 import { t } from './i18n';
 import { aldineProjectPath } from './aldine-core';
 
-// 研究单元的基本项（0300）：状态、在招募、主 Aldine 项目、代码仓库、目标会议。
+// 研究单元的基本项（0300）：状态、在招募、主 Aldine 项目、代码仓库、目标会议。在研究单元主页页首；在招募的开关在「名单与招募」。
 // 状态由待批、停用算出：申请中、进行中、已结束；投稿、录用不是状态。
 export const UNIT_STATUS: Record<UnitStatus, string> = { applying: t('申请中'), active: t('进行中'), ended: t('已结束') };
 const TONE: Record<UnitStatus, string> = { applying: 'warn', active: 'ok', ended: '' };
+// 研究单元主页的地址（Unit.tsx）；tab 为本期、迭代历史、里程碑与成果、名单与招募、资源与代币之一
+export type UnitTab = 'now' | 'history' | 'outcome' | 'roster' | 'resource';
+export const unitHref = (id: string, tab?: UnitTab) => `#/unit/${id}${tab && tab !== 'now' ? `/${tab}` : ''}`;
+// 指向课题或研究单元的链接：研究单元进主页，课题进课题页
+export const projectHref = (p: { id: string; layer?: string | null }) => p.layer === 'paper' ? unitHref(p.id) : `#/project/${p.id}`;
 export const UnitStatusBadge = ({ s }: { s: UnitStatus | null | undefined }) => s ? <Badge tone={TONE[s]}>{UNIT_STATUS[s]}</Badge> : null;
 
 type Act = { title: string; hint?: string; label: string; danger?: boolean; fields: Field[]; run: (v: Record<string, string>) => Promise<unknown> };
 
-export function UnitBasics({ unit: u, director, onChange }: { unit: Project; director: boolean; onChange: () => void }) {
+export function UnitBasics({ unit: u, director, onChange, members }: { unit: Project; director: boolean; onChange: () => void; members?: number }) {
   const [act, setAct] = useState<Act | null>(null);
   if (u.layer !== 'paper' || !u.unit_status) return null;
   const ended = u.unit_status === 'ended';
@@ -39,14 +44,14 @@ export function UnitBasics({ unit: u, director, onChange }: { unit: Project; dir
       <h3>{t('研究单元基本项')} <UnitStatusBadge s={u.unit_status} />{u.unit_status === 'active' && <> <Badge tone={u.recruiting ? 'ok' : ''}>{u.recruiting ? t('在招募') : t('不招募')}</Badge></>}</h3>
       <dl className="kv">
         <div><dt>{t('状态')}</dt><dd>{UNIT_STATUS[u.unit_status]}{u.unit_status === 'applying' && <span className="sub2">{t('成立后自动转为进行中')}</span>}</dd></div>
-        {u.unit_status === 'active' && <div><dt>{t('在招募')}</dt><dd>{u.recruiting ? t('打开：出现在双选里，可以表达意向') : t('关上：不收新的意向')}</dd></div>}
+        {u.unit_status === 'active' && <div><dt>{t('在招募')}</dt><dd><a href={unitHref(u.id, 'roster')}>{u.recruiting ? t('打开：出现在双选里，可以表达意向') : t('关上：不收新的意向')}</a></dd></div>}
         <div><dt>{t('主 Aldine 项目')}</dt><dd>{u.aldine_main ? <a href={aldineProjectPath(u.aldine_main)} target="_blank" rel="noreferrer">{u.aldine_main}</a> : dash}</dd></div>
         <div><dt>{t('代码仓库')}</dt><dd>{u.repo_url ? <a href={u.repo_url} target="_blank" rel="noreferrer">{u.repo_url}</a> : dash}</dd></div>
         <div><dt>{t('目标会议')}</dt><dd>{u.target_venue ?? dash}</dd></div>
+        {members != null && <div><dt>{t('名单人数')}</dt><dd><a href={unitHref(u.id, 'roster')}>{t('{n} 人', { n: members })}</a></dd></div>}
       </dl>
       <div className="ir-acts">
         {canEdit && <button className="sm ghost" onClick={() => setAct(editAct)}>{t('修改基本项')}</button>}
-        {u.can_manage_unit && u.unit_status === 'active' && <button className="sm ghost" onClick={() => rpc('set_unit_recruiting', { unit: u.id, on: !u.recruiting }).then(onChange)}>{u.recruiting ? t('关上在招募') : t('打开在招募')}</button>}
         {u.can_manage_unit && u.unit_status === 'active' && <button className="sm ghost" onClick={() => setAct(endAct)}>{t('结束研究单元')}</button>}
         {director && ended && <button className="sm ghost" onClick={() => setAct(reopenAct)}>{t('重新开始')}</button>}
       </div>

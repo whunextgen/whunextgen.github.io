@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { ObjHead, Stages, Track, execSegs } from '../tree';
 import { unitStage } from './Apply';
 import { rpc, useViews, type BudgetCoinExchange, type CoinQuarter, type ProjectTag, type UnitExec, type Req, type ResourceRequest, type BudgetCategory, type BudgetLine, type BudgetShift, type BudgetYear, type CapRequest, type LineExec, type Me, type PeoplePick, type Project, type ProjectAllocation, type ProjectAsset, type ProjectCap, type ProjectMember, type ProjectBudget, type UnitApply } from '../api';
@@ -6,18 +6,16 @@ import { ActionDialog, Badge, Empty, Loading, Scholar, Tile, can, day, money, nu
 import { KIND, STAGE_TEXT } from './Budget';
 import { CapReqTable, askAct, capAct, capped, type Act } from './Caps';
 import { RequestTable } from './Requests';
-import { TopicHours, UnitCluster, UnitToken, qFY, qLabel, type UnitShare } from '../token';
-import { UnitIterate } from '../iterate';
-import { UnitArr } from '../arr';
-import { UnitReviews } from '../review';
+import { TopicHours, qFY, qLabel, type UnitShare } from '../token';
 import { KIND as RES_KIND, RES_REQ, qty } from './Resource';
 import { t, tn, LOCALE } from '../i18n';
-import { UnitBasics } from '../unitBasics';
+import { unitHref } from '../unitBasics';
 
 const q = (n: string | number | null | undefined, unit?: string | null) => (n == null ? '—' : `${num(n).toLocaleString(LOCALE, { maximumFractionDigits: 2 })}${unit ? ` ${unit}` : ''}`);
 export const typeText = (r: Project) => r.layer === 'paper' ? t('研究单元') : r.kind === 'project' ? t('课题') : KIND[r.kind];
 
-// 详情页：一个课题或研究单元的事都在这一页。预算和执行、下面的研究单元、行间调剂、成员名单、年度上限、出钱买的设备、发出去的接口额度。
+// 课题页：预算和执行、下面的研究单元、行间调剂、成员名单、年度上限、出钱买的设备、发出去的接口额度。
+// 研究单元有自己的主页（Unit.tsx，#/unit/<编号>）；旧的 #/project/<研究单元> 链接（群通知、私信卡片里的）到这里后换成新地址。
 export function ProjectPage({ me, id, start }: { me: Me; id: string; start: string }) {
   const director = can(me, 'budget.approve');
   const { data, error, reload } = useViews<{ projects: Project[]; years: BudgetYear[]; lines: BudgetLine[]; exec: LineExec[]; cats: BudgetCategory[]; shifts: BudgetShift[];
@@ -29,7 +27,9 @@ export function ProjectPage({ me, id, start }: { me: Me; id: string; start: stri
   });
   const [act, setAct] = useState<Act | null>(null);
   const [showPosted, setShowPosted] = useState(false);
-  if (!data) return <Loading error={error} />;
+  const isPaper = !!data?.projects.some((x) => x.id === id && x.layer === 'paper');
+  useEffect(() => { if (isPaper) location.replace(unitHref(id)); }, [isPaper, id]);
+  if (!data || isPaper) return <Loading error={error} />;
   const r = data.projects.find((x) => x.id === id);
   if (!r) return <><div className="top"><h2>{t('课题管理')}</h2></div><Empty>{t('课题或研究单元不存在或无权查看。')}<a href="#/projects">{t('返回课题管理')}</a></Empty></>;
   const un = typeText(r);   // 本页是课题、研究单元还是中心公共开支
@@ -42,9 +42,7 @@ export function ProjectPage({ me, id, start }: { me: Me; id: string; start: stri
       <h2>{r.name}{r.mine && r.active && r.kind !== 'public' && !data.tags.some((tv) => tv.id === r.id && tv.proposed) && <button className="ghost sm" style={{ marginLeft: 12, verticalAlign: 'middle' }} onClick={() => setAct(renameAct())}>{t('修改名称')}</button>}</h2>
     </div>
   );
-  const basics = r.layer === 'paper' && <UnitBasics unit={r} director={me.role === 'director'} onChange={reload} />;
-  if (!r.seen && r.unit_status === 'ended') return <>{head}{basics}<Empty>{t('研究单元已结束。已提交的支出申请照常办理，可在「支出申请」中查看。')}</Empty><UnitReviews unit={r} me={me} /></>;
-  if (!r.seen) return <>{head}{basics}<Empty>{tn('该{un}的预算和执行情况仅负责人、财务岗和中心负责人可查看。', { un })}{r.member ? t('本人在成员名单中，可在「支出申请」中从该{un}的预算行提交支出申请。', { un }) : ''}</Empty>{r.layer === 'paper' && <UnitReviews unit={r} me={me} />}</>;
+  if (!r.seen) return <>{head}<Empty>{tn('该{un}的预算和执行情况仅负责人、财务岗和中心负责人可查看。', { un })}{r.member ? t('本人在成员名单中，可在「支出申请」中从该{un}的预算行提交支出申请。', { un }) : ''}</Empty></>;
 
   const years = data.years.slice().sort((a, b) => b.year - a.year);
   const cat = new Map(data.cats.map((c) => [c.id, c.name]));
@@ -91,16 +89,6 @@ export function ProjectPage({ me, id, start }: { me: Me; id: string; start: stri
       run: (v) => rpc('shift_budget', { from_line: v.from_line, to_line: v.to_line, amount: v.amount, note: v.note }) }; };
 
   // 成员
-  const members = data.members.filter((m) => m.project_id === r.id && !m.left_on).sort((a, b) => a.joined_on.localeCompare(b.joined_on));
-  const gone = data.members.filter((m) => m.project_id === r.id && m.left_on);
-  const inList = new Set(members.map((m) => m.user_id));
-  const addAct: Act = { title: t('新增成员：{name}', { name: r.name }), submitLabel: t('加入名单'),
-    hint: t('加入名单的人员即可从本{un}的预算行提交支出申请、申领本{un}的接口额度，无需本人确认。', { un }),
-    fields: [{ name: 'user_id', label: t('成员'), options: data.people.filter((u) => !inList.has(u.id)).map((u): [string, string] => [u.id, u.name]) }],
-    run: (v) => rpc('add_project_member', { project_id: r.id, user_id: v.user_id }) };
-  const removeAct = (m: ProjectMember): Act => ({ title: t('移出名单：{user_name}', { user_name: m.user_name }), submitLabel: t('移出'), danger: true,
-    hint: t('移出后 {user_name} 不能再从「{name}」提交支出申请和申领接口额度；已提交的申请照常办理。{0}', { user_name: m.user_name, name: r.name, 0: m.holding > 0 ? t('{user_name} 名下尚有 {holding} 条本{un}的接口额度，须先在下方收回。', { user_name: m.user_name, holding: m.holding, un }) : '' }),
-    fields: [], run: () => rpc('remove_project_member', { project_id: r.id, user_id: m.user_id }) });
   const caps = years.map((yy) => ({ y: yy, c: capOf(yy.year) })).filter(({ y: yy, c }) => c || yy.stage !== 'closed');
   const capreqs = data.capreqs.filter((x) => x.project_id === r.id).sort((a, b) => b.created_at.localeCompare(a.created_at));
   const assets = data.assets.filter((a) => a.project_id === r.id).sort((a, b) => b.received_on.localeCompare(a.received_on));
@@ -141,7 +129,6 @@ export function ProjectPage({ me, id, start }: { me: Me; id: string; start: stri
         facts={[[t('{0} 年度预算', { 0: year || '' }).trim(), own.n || kt.length ? money(all.budget) : t('未填报')], [t('已入账'), run ? money(all.actual) : '—'], [t('已承诺'), run ? money(pendingAmt) : '—'],
           ...(cap ? [[t('年度上限'), money(cap.amount)] as [string, string], [t('上限内剩余可排'), money(num(cap.amount) - num(cap.used))] as [string, string]] : []),
           ...(!isUnit && kids.length ? [[t('研究单元'), t('{length} 个', { length: kids.length })] as [string, string]] : [])]} />
-      {basics}
       {y && <Stages path={t('立项或延续申请 › 评定下达 › 支出申请 › 提交报销 › 学校入账 › 年度决算')} at={stepNo} items={[
         { nm: t('立项或延续申请'), ds: t('每年申请档次并提交明细'), v: own.n || kt.length ? t('{0} 行', { 0: own.n + kt.reduce((tv, x) => tv + x.tv.n, 0) }) : t('未填报'), f: run ? t('已申请') : STAGE_TEXT[y.stage] },
         { nm: t('评定下达'), ds: t('联席会议评定后下达到经费卡'), v: run ? money(all.budget) : '—', f: run ? t('核定数') : t('尚未下达') },
@@ -150,7 +137,6 @@ export function ProjectPage({ me, id, start }: { me: Me; id: string; start: stri
         { nm: t('学校入账'), ds: t('以学校明细账的入账为准'), v: run ? money(all.actual) : '—', f: run ? t('{length} 笔 · 执行率 {0}', { length: rq('posted').length, 0: pct(all.actual, all.budget) }) : '' },
         { nm: t('年度决算'), ds: t('年末未使用的不结转'), v: y.stage === 'closed' ? t('已决算') : t('未决算'), f: run ? t('未使用 {0}', { 0: money(all.budget - all.used) }) : '' },
       ]} />}
-      {isUnit && r.active && !data.tags.some((tv) => tv.id === r.id && tv.proposed) && <UnitIterate unit={r} me={me} />}
       {years.length > 1 && <div className="tabs" style={{ marginBottom: 12 }}>{years.map((n) => <a key={n.year} className="btn sm" aria-current={n.year === year ? 'page' : undefined} href={`#/project/${r.id}/${n.year}`}>{n.year}</a>)}</div>}
       <div className="tabs" style={{ marginBottom: 16 }}>{nav.map(([k, label]) => <button key={k} className="ghost sm" onClick={() => jump(k)}>{label}</button>)}</div>
       <section className="card" id="sec-budget">
@@ -215,7 +201,7 @@ export function ProjectPage({ me, id, start }: { me: Me; id: string; start: stri
             <thead><tr><th>{t('研究单元')}</th><th>{t('负责人')}</th><th className="r">{t('成员')}</th><th className="r">{t('支出申请')}</th><th style={{ minWidth: 180 }}>{t('执行')}</th><th className="r">{t('已用（含在途）')}</th><th className="r">{t('已入账')}</th><th className="r">{t('占课题已用')}</th></tr></thead>
             <tbody>
               {kids.map((k) => (
-                <tr key={k.id} style={k.active ? undefined : { opacity: .55 }}><td>{k.seen ? <a href={`#/project/${k.id}/${year}`}>{k.name}</a> : k.name}<span className="sub2">{k.code}{k.active ? '' : t(' · 已停用')}</span>{waiting.has(k.id) && (() => { const ua = data.uapps.find((x) => x.id === k.id); const [lb, tn] = ua ? unitStage(ua) : [t('待立项'), 'warn'] as const; return <> <Badge tone={tn}><a href={`#/projects/${k.id}`}>{lb}</a></Badge></>; })()}</td>
+                <tr key={k.id} style={k.active ? undefined : { opacity: .55 }}><td><a href={unitHref(k.id)}>{k.name}</a><span className="sub2">{k.code}{k.active ? '' : t(' · 已停用')}</span>{waiting.has(k.id) && (() => { const ua = data.uapps.find((x) => x.id === k.id); const [lb, tn] = ua ? unitStage(ua) : [t('待立项'), 'warn'] as const; return <> <Badge tone={tn}><a href={`#/projects/${k.id}`}>{lb}</a></Badge></>; })()}</td>
                   <td>{k.owner_name ?? '—'}</td><td className="r">{k.members}</td>{cells(of(k.id))}</tr>))}
               <tr><td>{t('记在课题名下')}</td><td>{r.owner_name ?? '—'}</td><td className="r">{r.members}</td>{cells(of(r.id))}</tr>
             </tbody>
@@ -239,30 +225,9 @@ export function ProjectPage({ me, id, start }: { me: Me; id: string; start: stri
           </div>
         </section>
 
-        {isUnit && r.active && !data.tags.some((tv) => tv.id === r.id && tv.proposed) && <UnitToken me={me} unit={r} />}
-        {isUnit && r.active && !data.tags.some((tv) => tv.id === r.id && tv.proposed) && <UnitCluster me={me} unit={r} />}
         {!isUnit && r.kind === 'project' && <TopicHours topic={r} />}
-        {isUnit && r.active && !data.tags.some((tv) => tv.id === r.id && tv.proposed) && <UnitArr me={me} unit={r} />}
-        {isUnit && <UnitReviews unit={r} me={me} />}
 
-        <section className="card" id="sec-members">
-          <h3>{isUnit ? t('成员') : t('直属成员')} <span className="h3sub">{members.length} {t('人')}</span></h3>
-          {!isUnit && <p className="hint">{t('此处维护课题直属名单；双选页和课题列表的总人数另包含下属有效研究单元成员，并按账号去重。研究单元成员不会因此自动进入本课题的直属名单。')}</p>}
-          <p className="hint">{tn('仅名单内人员可从本{un}的预算行提交支出申请、申领本{un}的接口额度。负责人可直接新增和移出成员，无需本人确认；负责人和副手默认在名单内。', { un })}</p>
-          {members.length === 0 ? <Empty>{t('名单暂无成员。')}{r.can_roster ? t('请先将参与本{un}的人员加入名单，加入后方可提交支出申请。', { un }) : ''}</Empty> : (
-            <div className="scroll"><table>
-              <thead><tr><th>{t('成员')}</th><th>{t('加入日期')}</th><th>{t('加入人')}</th>{isUnit && <><th className="r">{t('池子份额')}</th><th className="r">{t('占比')}</th></>}<th className="r">{t('名下接口额度')}</th><th /></tr></thead>
-              <tbody>{members.map((m) => (
-                <tr key={m.id}><td>{m.user_name}{m.user_id === me.id && <span className="sub2">{t('本人')}</span>}<span className="sub2">{[m.user_id === r.owner_id ? t('负责人') : '', m.rank_label ?? ''].filter(Boolean).join(' · ')}</span><Scholar url={m.scholar_url} /></td><td>{day(m.joined_on)}</td><td>{m.added_by_name ?? '—'}</td>
-                  {isUnit && (() => { const sh = data.shares.find((x) => x.project_id === r.id && x.user_id === m.user_id); return <><td className="r">{sh ? num(sh.coins).toLocaleString(LOCALE) : '—'}</td><td className="r">{sh?.share ? `${Math.round(num(sh.share) * 100)}%` : '—'}</td></>; })()}
-                  <td className="r">{m.holding > 0 ? t('{holding} 条', { holding: m.holding }) : '—'}</td>
-                  <td className="r">{r.can_roster && <button className="ghost sm danger" onClick={() => setAct(removeAct(m))}>{t('移出')}</button>}</td></tr>
-              ))}</tbody>
-            </table></div>
-          )}
-          {gone.length > 0 && <p className="sub2">{t('已移出：')}{gone.map((m) => t('{user_name}（{0}）', { user_name: m.user_name, 0: day(m.left_on) })).join(t('、'))}</p>}
-          {r.can_roster && <div className="actions" style={{ justifyContent: 'flex-start' }}><button className="sm" onClick={() => setAct(addAct)}>{t('新增成员')}</button></div>}
-        </section>
+        <ProjectMembers r={r} me={me} all={data.members} people={data.people} shares={data.shares} setAct={setAct} />
 
         {capped(r) && (
           <section className="card" id="sec-cap">
@@ -285,53 +250,111 @@ export function ProjectPage({ me, id, start }: { me: Me; id: string; start: stri
           </section>
         )}
 
-        <section className="card" id="sec-assets">
-          <h3>{t('设备')} <span className="h3sub">{tn('本{un}出资购置', { un })}</span></h3>
-          <p className="hint">{tn('设备由{un}出资，验收入库后为中心公共设备，记入公共设备台账，使用人按身份申领；出资方的成员申领时优先。', { un })}</p>
-          {assets.length === 0 ? <Empty>{tn('本{un}暂无出资购置的设备。', { un })}</Empty> : (
-            <div className="scroll"><table>
-              <thead><tr><th>{t('验收日')}</th><th>{t('设备')}</th><th className="r">{t('数量')}</th><th className="r">{t('单价')}</th><th>{t('预算行')}</th><th>{t('当前使用人')}</th></tr></thead>
-              <tbody>{assets.map((a) => (
-                <tr key={a.id}><td>{day(a.received_on)}</td><td>{a.resource_name}</td><td className="r">{q(a.qty, a.unit)}</td><td className="r">{a.unit_price != null ? money(a.unit_price) : '—'}</td>
-                  <td className="wrap">{a.line_purpose ?? '—'}</td><td className="wrap">{a.holders ?? t('在库')}</td></tr>
-              ))}</tbody>
-            </table></div>
-          )}
-        </section>
-
-        <section className="card" id="sec-api">
-          <h3>{t('接口额度')} <span className="h3sub">{t('已发放给成员')}</span></h3>
-          <p className="hint">{tn('接口额度记在{un}名下，仅发放给名单内人员。成员离开或不再需要额度时，由负责人在此收回；收回后发放给该成员的密钥同时从中台删除。', { un })}</p>
-          {allocs.length === 0 ? <Empty>{tn('本{un}暂无已发放的接口额度。', { un })}</Empty> : (
-            <div className="scroll"><table>
-              <thead><tr><th>{t('接口')}</th><th>{t('使用人')}</th><th className="r">{t('额度')}</th><th className="r">{t('已用')}</th><th>{t('起始')}</th><th>{t('到期')}</th><th>{t('状态')}</th><th /></tr></thead>
-              <tbody>{allocs.map((a) => (
-                <tr key={a.id}><td>{a.resource_name}</td><td>{a.user_name}</td><td className="r">{q(a.quota, a.unit)}</td>
-                  <td className="r">{a.used == null ? t('未回写') : q(a.used, a.unit)}{a.used_on && <div className="sub2">{t('截至')} {day(a.used_on)}</div>}</td>
-                  <td>{day(a.from_date)}</td><td>{a.to_date ? day(a.to_date) : t('长期')}</td>
-                  <td>{a.returned_on ? <Badge>{day(a.returned_on)} {t('收回')}</Badge> : a.current ? <Badge tone="ok">{t('在用')}</Badge> : <Badge tone="warn">{t('已到期')}</Badge>}</td>
-                  <td className="r">{r.can_roster && !a.returned_on && <button className="ghost sm danger" onClick={() => setAct({ title: t('收回：{user_name} · {resource_name}', { user_name: a.user_name, resource_name: a.resource_name }), submitLabel: t('收回'), danger: true,
-                    hint: t('收回日记为当日（{0}）。发放给 {user_name} 的密钥同时从中台删除；服务商侧的密钥须请财务岗另行停用或轮换。', { 0: today(), user_name: a.user_name }), fields: [], run: () => rpc('recall_project_allocation', { id: a.id }) })}>{t('收回')}</button>}</td></tr>
-              ))}</tbody>
-            </table></div>
-          )}
-        </section>
+        <ProjectAssets r={r} rows={assets} />
+        <ProjectAllocs r={r} rows={allocs} setAct={setAct} />
       </>}
-      {r.kind !== 'public' && (
-        <section className="card" id="sec-resreq">
-          <h3>{t('资源申领')} <span className="h3sub">{tn('本{un}{0}的申领记录', { un, 0: kids.length ? t('连同研究单元') : '' })}</span></h3>
-          {resReqs.length === 0 ? <Empty>{t('暂无资源申领记录。')}</Empty> : (
-            <div className="scroll"><table>
-              <thead><tr><th>{t('提交日期')}</th><th>{t('申请人')}</th><th>{t('资源')}</th><th className="r">{t('申领')}</th><th>{t('用途')}</th><th>{t('状态')}</th></tr></thead>
-              <tbody>{resReqs.map((q) => <tr key={q.id}><td>{day(q.created_at)}</td><td>{q.requester_name}</td>
-                <td>{q.resource_id ? <a href={`#/res/${q.resource_id}`}>{q.resource_name}</a> : t('{0}（未指定）', { 0: RES_KIND[q.kind] })}</td><td className="r">{qty(q.amount, q.unit)}</td>
-                <td className="wrap">{q.purpose}</td><td><Badge tone={RES_REQ[q.status][1]}>{RES_REQ[q.status][0]}</Badge></td></tr>)}</tbody>
-            </table></div>
-          )}
-          <div className="actions" style={{ justifyContent: 'flex-start' }}><a className="btn ghost sm" href="#/resource">{t('申领资源')}</a><a className="btn ghost sm" href="#/s-res">{t('资源汇总')}</a></div>
-        </section>
-      )}
+      {r.kind !== 'public' && <ResReqList rows={resReqs} sub={tn('本{un}{0}的申领记录', { un, 0: kids.length ? t('连同研究单元') : '' })} />}
       {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.submitLabel} danger={act.danger} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
     </div>
+  );
+}
+
+// ---------- 课题页和研究单元主页共用的几节 ----------
+// 成员名单：负责人和副手可加人、移人；研究单元另列池子份额
+export function ProjectMembers({ r, me, all, people, shares, setAct }: { r: Project; me: Me; all: ProjectMember[]; people: PeoplePick[]; shares: UnitShare[]; setAct: (a: Act) => void }) {
+  const un = typeText(r), isUnit = r.layer === 'paper';
+  const members = all.filter((m) => m.project_id === r.id && !m.left_on).sort((a, b) => a.joined_on.localeCompare(b.joined_on));
+  const gone = all.filter((m) => m.project_id === r.id && m.left_on);
+  const inList = new Set(members.map((m) => m.user_id));
+  const addAct: Act = { title: t('新增成员：{name}', { name: r.name }), submitLabel: t('加入名单'),
+    hint: t('加入名单的人员即可从本{un}的预算行提交支出申请、申领本{un}的接口额度，无需本人确认。', { un }),
+    fields: [{ name: 'user_id', label: t('成员'), options: people.filter((u) => !inList.has(u.id)).map((u): [string, string] => [u.id, u.name]) }],
+    run: (v) => rpc('add_project_member', { project_id: r.id, user_id: v.user_id }) };
+  const removeAct = (m: ProjectMember): Act => ({ title: t('移出名单：{user_name}', { user_name: m.user_name }), submitLabel: t('移出'), danger: true,
+    hint: t('移出后 {user_name} 不能再从「{name}」提交支出申请和申领接口额度；已提交的申请照常办理。{0}', { user_name: m.user_name, name: r.name, 0: m.holding > 0 ? t('{user_name} 名下尚有 {holding} 条本{un}的接口额度，须先在下方收回。', { user_name: m.user_name, holding: m.holding, un }) : '' }),
+    fields: [], run: () => rpc('remove_project_member', { project_id: r.id, user_id: m.user_id }) });
+  return (
+  <section className="card" id="sec-members">
+    <h3>{isUnit ? t('成员') : t('直属成员')} <span className="h3sub">{members.length} {t('人')}</span></h3>
+    {!isUnit && <p className="hint">{t('此处维护课题直属名单；双选页和课题列表的总人数另包含下属有效研究单元成员，并按账号去重。研究单元成员不会因此自动进入本课题的直属名单。')}</p>}
+    <p className="hint">{tn('仅名单内人员可从本{un}的预算行提交支出申请、申领本{un}的接口额度。负责人可直接新增和移出成员，无需本人确认；负责人和副手默认在名单内。', { un })}</p>
+    {members.length === 0 ? <Empty>{t('名单暂无成员。')}{r.can_roster ? t('请先将参与本{un}的人员加入名单，加入后方可提交支出申请。', { un }) : ''}</Empty> : (
+      <div className="scroll"><table>
+        <thead><tr><th>{t('成员')}</th><th>{t('加入日期')}</th><th>{t('加入人')}</th>{isUnit && <><th className="r">{t('池子份额')}</th><th className="r">{t('占比')}</th></>}<th className="r">{t('名下接口额度')}</th><th /></tr></thead>
+        <tbody>{members.map((m) => (
+          <tr key={m.id}><td>{m.user_name}{m.user_id === me.id && <span className="sub2">{t('本人')}</span>}<span className="sub2">{[m.user_id === r.owner_id ? t('负责人') : '', m.rank_label ?? ''].filter(Boolean).join(' · ')}</span><Scholar url={m.scholar_url} /></td><td>{day(m.joined_on)}</td><td>{m.added_by_name ?? '—'}</td>
+            {isUnit && (() => { const sh = shares.find((x) => x.project_id === r.id && x.user_id === m.user_id); return <><td className="r">{sh ? num(sh.coins).toLocaleString(LOCALE) : '—'}</td><td className="r">{sh?.share ? `${Math.round(num(sh.share) * 100)}%` : '—'}</td></>; })()}
+            <td className="r">{m.holding > 0 ? t('{holding} 条', { holding: m.holding }) : '—'}</td>
+            <td className="r">{r.can_roster && <button className="ghost sm danger" onClick={() => setAct(removeAct(m))}>{t('移出')}</button>}</td></tr>
+        ))}</tbody>
+      </table></div>
+    )}
+    {gone.length > 0 && <p className="sub2">{t('已移出：')}{gone.map((m) => t('{user_name}（{0}）', { user_name: m.user_name, 0: day(m.left_on) })).join(t('、'))}</p>}
+    {r.can_roster && <div className="actions" style={{ justifyContent: 'flex-start' }}><button className="sm" onClick={() => setAct(addAct)}>{t('新增成员')}</button></div>}
+  </section>
+  );
+}
+
+// 出资购置的设备
+export function ProjectAssets({ r, rows: assets, hideEmpty }: { r: Project; rows: ProjectAsset[]; hideEmpty?: boolean }) {
+  const un = typeText(r);
+  if (hideEmpty && assets.length === 0) return null;
+  return (
+  <section className="card" id="sec-assets">
+    <h3>{t('设备')} <span className="h3sub">{tn('本{un}出资购置', { un })}</span></h3>
+    <p className="hint">{tn('设备由{un}出资，验收入库后为中心公共设备，记入公共设备台账，使用人按身份申领；出资方的成员申领时优先。', { un })}</p>
+    {assets.length === 0 ? <Empty>{tn('本{un}暂无出资购置的设备。', { un })}</Empty> : (
+      <div className="scroll"><table>
+        <thead><tr><th>{t('验收日')}</th><th>{t('设备')}</th><th className="r">{t('数量')}</th><th className="r">{t('单价')}</th><th>{t('预算行')}</th><th>{t('当前使用人')}</th></tr></thead>
+        <tbody>{assets.map((a) => (
+          <tr key={a.id}><td>{day(a.received_on)}</td><td>{a.resource_name}</td><td className="r">{q(a.qty, a.unit)}</td><td className="r">{a.unit_price != null ? money(a.unit_price) : '—'}</td>
+            <td className="wrap">{a.line_purpose ?? '—'}</td><td className="wrap">{a.holders ?? t('在库')}</td></tr>
+        ))}</tbody>
+      </table></div>
+    )}
+  </section>
+  );
+}
+
+// 发给名单内成员的接口额度，负责人可收回
+export function ProjectAllocs({ r, rows: allocs, setAct, hideEmpty }: { r: Project; rows: ProjectAllocation[]; setAct: (a: Act) => void; hideEmpty?: boolean }) {
+  const un = typeText(r);
+  if (hideEmpty && allocs.length === 0) return null;
+  return (
+  <section className="card" id="sec-api">
+    <h3>{t('接口额度')} <span className="h3sub">{t('已发放给成员')}</span></h3>
+    <p className="hint">{tn('接口额度记在{un}名下，仅发放给名单内人员。成员离开或不再需要额度时，由负责人在此收回；收回后发放给该成员的密钥同时从中台删除。', { un })}</p>
+    {allocs.length === 0 ? <Empty>{tn('本{un}暂无已发放的接口额度。', { un })}</Empty> : (
+      <div className="scroll"><table>
+        <thead><tr><th>{t('接口')}</th><th>{t('使用人')}</th><th className="r">{t('额度')}</th><th className="r">{t('已用')}</th><th>{t('起始')}</th><th>{t('到期')}</th><th>{t('状态')}</th><th /></tr></thead>
+        <tbody>{allocs.map((a) => (
+          <tr key={a.id}><td>{a.resource_name}</td><td>{a.user_name}</td><td className="r">{q(a.quota, a.unit)}</td>
+            <td className="r">{a.used == null ? t('未回写') : q(a.used, a.unit)}{a.used_on && <div className="sub2">{t('截至')} {day(a.used_on)}</div>}</td>
+            <td>{day(a.from_date)}</td><td>{a.to_date ? day(a.to_date) : t('长期')}</td>
+            <td>{a.returned_on ? <Badge>{day(a.returned_on)} {t('收回')}</Badge> : a.current ? <Badge tone="ok">{t('在用')}</Badge> : <Badge tone="warn">{t('已到期')}</Badge>}</td>
+            <td className="r">{r.can_roster && !a.returned_on && <button className="ghost sm danger" onClick={() => setAct({ title: t('收回：{user_name} · {resource_name}', { user_name: a.user_name, resource_name: a.resource_name }), submitLabel: t('收回'), danger: true,
+              hint: t('收回日记为当日（{0}）。发放给 {user_name} 的密钥同时从中台删除；服务商侧的密钥须请财务岗另行停用或轮换。', { 0: today(), user_name: a.user_name }), fields: [], run: () => rpc('recall_project_allocation', { id: a.id }) })}>{t('收回')}</button>}</td></tr>
+        ))}</tbody>
+      </table></div>
+    )}
+  </section>
+  );
+}
+
+// 资源申领记录
+export function ResReqList({ rows: resReqs, sub }: { rows: ResourceRequest[]; sub: ReactNode }) {
+  return (
+      <section className="card" id="sec-resreq">
+        <h3>{t('资源申领')} <span className="h3sub">{sub}</span></h3>
+        {resReqs.length === 0 ? <Empty>{t('暂无资源申领记录。')}</Empty> : (
+          <div className="scroll"><table>
+            <thead><tr><th>{t('提交日期')}</th><th>{t('申请人')}</th><th>{t('资源')}</th><th className="r">{t('申领')}</th><th>{t('用途')}</th><th>{t('状态')}</th></tr></thead>
+            <tbody>{resReqs.map((q) => <tr key={q.id}><td>{day(q.created_at)}</td><td>{q.requester_name}</td>
+              <td>{q.resource_id ? <a href={`#/res/${q.resource_id}`}>{q.resource_name}</a> : t('{0}（未指定）', { 0: RES_KIND[q.kind] })}</td><td className="r">{qty(q.amount, q.unit)}</td>
+              <td className="wrap">{q.purpose}</td><td><Badge tone={RES_REQ[q.status][1]}>{RES_REQ[q.status][0]}</Badge></td></tr>)}</tbody>
+          </table></div>
+        )}
+        <div className="actions" style={{ justifyContent: 'flex-start' }}><a className="btn ghost sm" href="#/resource">{t('申领资源')}</a><a className="btn ghost sm" href="#/s-res">{t('资源汇总')}</a></div>
+      </section>
   );
 }

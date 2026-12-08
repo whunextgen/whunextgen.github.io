@@ -57,6 +57,13 @@ const rv = await tool(ro, 'read_view', { view: 'budget_category', limit: 3 });
 ok(!rv.isError && Array.isArray(rv.data.rows) && rv.data.rows.length <= 3, '读视图', rv.text?.slice(0, 200));
 ok((await tool(ro, 'read_view', { view: 'app_user' })).isError, '不在清单里的表读不到');
 ok((await tool(ro, 'read_view', { view: 'project; drop table x' })).isError, '视图名只认清单');
+// 研究单元主页的几栏，智能体用只读令牌按研究单元编号读得到（docs/manual/member.md 十四节）
+const up = await tool(ro, 'read_view', { view: 'project', filters: { id: unitId } });
+ok(!up.isError && up.data.rows.length === 1 && up.data.rows[0].layer === 'paper', '读研究单元概况：project', up.text?.slice(0, 200));
+for (const view of ['snapshot', 'query', 'biweekly_status', 'biweekly_report', 'project_member', 'unit_exec', 'unit_coin_balance', 'compute_grant', 'api_grant', 'submission', 'trial', 'request']) {
+  const r = await tool(ro, 'read_view', { view, filters: { project_id: unitId } });
+  ok(!r.isError && Array.isArray(r.data?.rows), '读研究单元概况：' + view, r.text?.slice(0, 200));
+}
 const la = await tool(ro, 'list_actions', { keyword: 'time_log' });
 ok(la.data.some((x: any) => x.action === 'save_time_log' && x.params.includes('items:jsonb')), '列出操作和参数', la.text);
 const deniedW = await tool(ro, 'call_action', { action: 'save_time_log', args: { period: '2026-11-16', items: [] } });

@@ -4,6 +4,7 @@ import { rpc, secretSet, useViews,
 import { ActionDialog, Badge, Empty, Loading, Tile, can, day, num, type Field } from '../ui';
 import { t, tn, LOCALE } from '../i18n';
 import { SecretDialog } from './Resource';
+import { unitHref } from '../unitBasics';
 
 // API 管理（资源岗）：本季度能兑多少、各研究单元的额度和 key、谁在什么时候取过 key。
 // key 由红皇后按研究单元的兑换自动建好并保存；这里看对账、更换 key、处理兑换后还没 key 的单元。
@@ -111,7 +112,7 @@ export function ApiPage({ me }: { me: Me }) {
           <div className="scroll"><table>
             <thead><tr><th>{t('研究单元')}</th><th>{t('负责人')}</th><th className="r">{t('累计额度')}</th><th>{t('最近兑换')}</th><th>{t('Key')}</th><th>{t('保存于')}</th><th>{t('需更换')}</th><th /></tr></thead>
             <tbody>{units.map((u) => (
-              <tr key={u.project_id}><td><a href={`#/project/${u.project_id}`}>{u.project_name}</a><span className="sub2">{u.project_code}</span></td>
+              <tr key={u.project_id}><td><a href={unitHref(u.project_id)}>{u.project_name}</a><span className="sub2">{u.project_code}</span></td>
                 <td>{u.owner_name ?? '—'}</td><td className="r">{qty(u.api_quota, u.api_unit)}</td><td>{u.last_bought_at ? at(u.last_bought_at) : '—'}</td>
                 <td>{u.has_key ? <code>{u.key_hint ?? '…'}</code> : <Badge tone="warn">{t('未保存')}</Badge>}</td>
                 <td>{u.key_set_at ? at(u.key_set_at) : '—'}</td>

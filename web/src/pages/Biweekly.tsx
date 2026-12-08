@@ -96,7 +96,7 @@ function ReportForm({ unit, period, cur, last, link, onSaved }: { unit: Biweekly
   );
 }
 
-function History({ rows }: { rows: BiweeklyReport[] }) {
+export function BiweeklyHistory({ rows }: { rows: BiweeklyReport[] }) {
   if (rows.length === 0) return <Empty>{t('尚无登记。')}</Empty>;
   return (
     <div className="scroll"><table className="recon">
@@ -159,7 +159,7 @@ export function Biweekly({ me }: { me: Me }) {
                     <td>{bwStage(s.last_stage)}</td>
                     <td>{s.last_period ? day(s.last_period) : '—'}</td>
                     <td>{s.missed > 0 ? <>{s.missed} {t('期')} {bwMissed(s)}</> : '—'}</td></tr>,
-                  open === s.project_id && <tr key={`${s.project_id}-h`}><td colSpan={6}><History rows={of(s.project_id)} /></td></tr>,
+                  open === s.project_id && <tr key={`${s.project_id}-h`}><td colSpan={6}><BiweeklyHistory rows={of(s.project_id)} /></td></tr>,
                 ])}</tbody>
               </table></div>
             </div>))}</div>

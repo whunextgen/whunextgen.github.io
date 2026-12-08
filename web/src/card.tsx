@@ -10,6 +10,7 @@ import { GLOSSARY_LINK, act as actName, explain, word, wordLower } from './terms
 import type { ApplyOpen } from './iterate';
 import { t, tn, LOCALE } from './i18n';
 import { SnapshotOpen } from './pdfview';
+import { unitHref } from './unitBasics';
 
 // 个人主页「我的待办」：按设计稿 ir-character-card。身份、本回合、当日、属性、任务列表、主线、份额、实际币、嘉许、各期记录；
 // 待办、本期登记、支出申请、备用金和资源申领由首页传进来，放在同一版式里。
@@ -208,7 +209,7 @@ export function MyCard({ me, todoCount, todo, register, requests, petty, initiat
           <div className="ir-mono"><span>{t('我在各研究单元的份额')}</span><span>{rate != null ? t('铸造率 {rate}', { rate }) : t('铸造率未挂牌')}</span></div>
           {shares.length === 0 ? <p className="ir-hint">{t('尚未在任何研究单元的池子里有份额。把币投给研究单元后按投入数计入。')}</p> : <table className="ir-share"><tbody>
             {shares.map((s) => { const pool = data.pools.find((x) => x.project_id === s.project_id); const u = data.projects.find((x) => x.id === s.project_id);
-              return <tr key={s.project_id}><td><a href={`#/project/${s.project_id}`}>{u?.name ?? t('研究单元')}</a><small><span className={`ir-lock${(pool?.level ?? 0) >= 1 ? ' ok' : ''}`}>{(pool?.level ?? 0) >= 1 ? t('已解锁') : t('锁定中')}</span></small></td>
+              return <tr key={s.project_id}><td><a href={unitHref(s.project_id)}>{u?.name ?? t('研究单元')}</a><small><span className={`ir-lock${(pool?.level ?? 0) >= 1 ? ' ok' : ''}`}>{(pool?.level ?? 0) >= 1 ? t('已解锁') : t('锁定中')}</span></small></td>
                 <td>{n1(s.coins)}</td><td>{Math.round(num(s.share) * 100)}%</td></tr>; })}</tbody></table>}
           <div className="ir-conv"><div><small>{t('累计投入')}</small><b>{n1(inPool)}</b><em>{t('份额')}</em></div><i>→</i>
             <div><small>{t('解锁后期望铸造')}</small><b>{rate != null ? n1(inPool * rate) : '—'}</b><em>{t('实际币')}</em></div><i>→</i>

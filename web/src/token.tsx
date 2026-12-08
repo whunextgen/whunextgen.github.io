@@ -3,6 +3,7 @@ import { list, rpc, useViews, type ApiQuarter, type BudgetCoinExchange, type Clu
 import { ActionDialog, Badge, Empty, Loading, Tile, can, day, money, num, type Field } from './ui';
 import { SecretDialog } from './pages/Resource';
 import { t, tn, LOCALE } from './i18n';
+import { unitHref } from './unitBasics';
 
 // 代币：名义币会过期——做任务、按期发放、回应质疑得的，以及研究单元账上的，都是名义币，当季作废；实际币不过期——成果解锁时按池子份额铸造，以后可开放兑换绩效。池子份额按个人投入研究单元的币记（0182）。
 // 代币不另设页面，加在已有的对象上：首页的我的待办、研究单元页、档次表、预算参数。
@@ -51,7 +52,7 @@ export function TokenMine({ me }: { me: Me }) {
         <div className="scroll"><table className="wb-table">
           <thead><tr><th>{t('研究单元')}</th><th>{t('状态')}</th><th className="r">{t('本人的份额')}</th><th className="r">{t('占比')}</th></tr></thead>
           <tbody>{myShares.map((s) => { const u = data.projects.find((p) => p.id === s.project_id); const pool = data.pools.find((p) => p.project_id === s.project_id); return (
-            <tr key={s.project_id}><td><a href={`#/project/${s.project_id}`}>{u?.name ?? t('研究单元')}</a></td><td>{levelBadge(pool?.level ?? 0)}{(pool?.level ?? 0) === 0 && <span className="sub2"> {t('尚未取得外部成果')}</span>}</td>
+            <tr key={s.project_id}><td><a href={unitHref(s.project_id)}>{u?.name ?? t('研究单元')}</a></td><td>{levelBadge(pool?.level ?? 0)}{(pool?.level ?? 0) === 0 && <span className="sub2"> {t('尚未取得外部成果')}</span>}</td>
               <td className="r">{coin(s.coins)}</td><td className="r">{pctOf(s.share)}</td></tr>); })}</tbody>
         </table></div>)}
     </>
@@ -429,7 +430,7 @@ export function TopicHours({ topic }: { topic: Project }) {
       <p className="hint">{t('各研究单元用名义币换得的 GPU 卡时和集群报回的用量，合计即本课题的汇总。剩余不含已过期的；已登记指名单内已核对集群用户名的人数。')}</p>
       <div className="scroll"><table>
         <thead><tr><th>{t('研究单元')}</th><th>QOS</th><th className="r">{t('换得')}</th><th className="r">{t('已用')}</th><th className="r">{t('剩余')}</th><th className="r">{t('已过期')}</th><th className="r">{t('已登记')}</th></tr></thead>
-        <tbody>{rows.map((r) => <tr key={r.project_id}><td><a href={`#/project/${r.project_id}`}>{r.project_name}</a><span className="sub2">{r.project_code}</span></td><td className="code">{r.qos}</td>
+        <tbody>{rows.map((r) => <tr key={r.project_id}><td><a href={unitHref(r.project_id)}>{r.project_name}</a><span className="sub2">{r.project_code}</span></td><td className="code">{r.qos}</td>
           <td className="r">{coin(r.granted_hours)}</td><td className="r">{coin(r.used_hours)}</td><td className="r">{coin(r.left_hours)}</td><td className="r">{coin(r.expired_hours)}</td>
           <td className="r">{list(r.cluster_users).length} / {r.members.length}</td></tr>)}</tbody>
         <tfoot><tr><th scope="row">{t('合计')}</th><td /><td className="r">{coin(sum('granted_hours'))}</td><td className="r">{coin(sum('used_hours'))}</td><td className="r">{coin(sum('left_hours'))}</td><td className="r">{coin(sum('expired_hours'))}</td><td /></tr></tfoot>

@@ -63,6 +63,7 @@ import { Review } from './pages/Review';
 import { Ask } from './pages/Ask';
 import { CapsPage } from './pages/Caps';
 import { ProjectPage } from './pages/Project';
+import { UnitPage } from './pages/Unit';
 import { Tasks } from './pages/Tasks';
 import '@fontsource/instrument-serif/latin-400.css';
 import '@fontsource/instrument-serif/latin-400-italic.css';
@@ -227,6 +228,8 @@ function PortalApp() {
   const cardId = seesCards ? route.match(/^\/card\/([0-9a-f-]{36})$/)?.[1] : undefined;
   const fundId = seesCards ? route.match(/^\/fund\/([^/]+)$/)?.[1] : undefined;
   const proj = route.match(/^\/project\/([^/]+)(?:\/(\d{4}))?$/);
+  // 研究单元主页（#/unit/<编号>/<标签>）；旧的 #/project/<研究单元> 由课题页换成这个地址
+  const unitR = route.match(/^\/unit\/([0-9a-f-]{36})(?:\/([a-z]+))?$/);
   const snapId = route.match(/^\/snapshot\/([0-9a-f-]{36})$/)?.[1];
   const queryId = route.match(/^\/query\/([0-9a-f-]{36})$/)?.[1];
   const asmId = route.match(/^\/assessment\/([0-9a-f-]{36})$/)?.[1];
@@ -239,7 +242,7 @@ function PortalApp() {
   const seg = seg0;
   const allowed = new Set([...groups.flatMap((g) => g.pages), ...side].map(([to]) => to));
   const LIVE_NAV: Record<string, string> = { council: '/council', seminar: '/iterate', training: '/courses', lecture: '/', other: '/' };
-  const current = route.startsWith('/profile/') ? '/profile' : route.startsWith('/hr/') && allowed.has(route.split('?')[0]) ? route.split('?')[0] : motionId ? '/council' : liveId ? (LIVE_NAV[liveKind ?? ''] ?? '/iterate') : snapId || queryId || semCode ? '/iterate' : asmId ? '/path' : reqId ? '/requests' : resId ? '/s-res' : cardId ? '/cards' : fundId ? '/funds' : proj ? '/projects' : allowed.has(`/${seg}`) ? `/${seg}` : '/';
+  const current = route.startsWith('/profile/') ? '/profile' : route.startsWith('/hr/') && allowed.has(route.split('?')[0]) ? route.split('?')[0] : motionId ? '/council' : liveId ? (LIVE_NAV[liveKind ?? ''] ?? '/iterate') : snapId || queryId || semCode ? '/iterate' : asmId ? '/path' : reqId ? '/requests' : resId ? '/s-res' : cardId ? '/cards' : fundId ? '/funds' : proj || unitR ? '/projects' : allowed.has(`/${seg}`) ? `/${seg}` : '/';
   const group = groups.find((g) => g.home === current || g.pages.some(([to]) => to === current));
   const page = liveId ? <LivePage id={liveId} me={me} />
     : motionId ? <MotionPage id={motionId} me={me} />
@@ -252,6 +255,7 @@ function PortalApp() {
     : cardId ? <CardPage me={me} id={cardId} />
     : fundId ? <Funds me={me} only={fundId} />
     : proj ? <ProjectPage me={me} id={proj[1]} start={proj[2] ?? ''} />
+    : unitR ? <UnitPage me={me} id={unitR[1]} tab={unitR[2] ?? 'now'} />
     : current === '/profile' ? <Profile key={route} me={me} id={arg.split('?')[0]} />
     : current === '/hr/summary' ? <HrSummary me={me} />
     : current === '/hr/talent' ? <Talent me={me} />
