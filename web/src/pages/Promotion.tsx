@@ -132,6 +132,10 @@ const when = (v: string | null | undefined) => {
 export function PromotionPage({ me }: { me: Me }) {
   const director = me.role === 'director';
   const { data, error, reload } = useViews<{ rows: RawRow[]; setting: Setting[] }>({ rows: ['promotion'], setting: ['promotion_setting'] });
+  // 从成果发起：地址带 #/promotion/from/<成果id>，照 #/paper-post/from/<成果id> 的写法
+  const fromId = window.location.hash.match(/\/promotion\/from\/([0-9a-f-]{36})/)?.[1] ?? '';
+  const from = useViews<{ achs: FromAch[] }>({ achs: ['promotion_from'] }, fromId ? { achs: {} } : undefined);
+  const [fromA, setFromA] = useState<FromAch | null>(null);
   const [people, setPeople] = useState<{ id: string; name: string }[]>([]);
   const [err, setErr] = useState('');
   const [form, setForm] = useState<'' | 'new' | number>('');
@@ -147,6 +151,12 @@ export function PromotionPage({ me }: { me: Me }) {
       .catch(() => setPeople([]));
   }, [director]);
   if (!data) return <Loading error={error} />;
+  // 从成果进来：取到成果就开表单，带出内容。取不到（没权限或不在了）不报错，普通申请表单照常用
+  const picked = fromId ? from.data?.achs.find((x) => x.achievement_id === fromId) : undefined;
+  // 申请里挂的成果：优先看视图带出的列，本页刚提交还没刷新时用从成果进来的那条
+  const achOf = (r: Row) => (r.achievement_id
+    ? { title: r.achievement_title, venue: r.achievement_venue, year: r.achievement_year, project_id: r.project_id, unit_code: r.unit_code, unit_name: r.unit_name }
+    : fromA && fromId && picked ? { title: picked.title, venue: picked.venue, year: picked.year, project_id: picked.project_id, unit_code: picked.unit_code, unit_name: picked.unit_name } : null);
   const rows = data.rows.map((r): Row => ({
     ...r, want_channels: arr(r.want_channels), channels: arr(r.channels), manual_todo: arr(r.manual_todo), published: r.published ?? {},
   })).sort((a, b) => b.seq - a.seq);
