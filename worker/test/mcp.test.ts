@@ -147,6 +147,25 @@ const made = await tool(dw, 'set_unit_key', { project: unitId, key: 'sk-gr-abc12
 ok(!made.isError && made.data?.ok === true && made.data.owner?.union_id === 'on_mcp_dir', '登记成功并返回负责人的飞书编号', made.text);
 const dv = await tool(dw, 'read_view', { view: 'unit_api_key', filters: { project_code: 'X-00-01' } });
 ok(dv.data.rows[0]?.has_key === true && /…6789$/.test(dv.data.rows[0]?.key_hint ?? ''), '掩码存进了中台', dv.text);
+// 名单改挂人员档案（0305）：读名单带 person_id 和档案姓名；写操作按档案收 person_id，旧的 user_id 照收
+await db.exec('reset role');
+const memPerson = ((await db.query(`insert into person (name, user_id, status) values ('测试成员（档案名）', $1, 'active') returning id`, [uid])).rows[0] as any).id as string;
+const offPerson = ((await db.query(`insert into person (name, status) values ('没登录过的测试人', 'active') returning id`)).rows[0] as any).id as string;
+await db.exec('set role app_api');
+ok((await tool(ro, 'list_actions', { keyword: 'project_member' })).data.some((x: any) => x.action === 'add_project_member' && x.params.join() === 'project_id:uuid,person_id|user_id:uuid'), '加入名单的人员参数写明收 person_id 或 user_id');
+ok((await tool(ro, 'list_views', { keyword: 'person_pick' })).data[0]?.columns.some((c: string) => c.startsWith('linked:')), '选人视图 person_pick 带有没有登录过');
+const addOff = await tool(dw, 'call_action', { action: 'add_project_member', args: { project_id: unitId, person_id: offPerson } });
+ok(!addOff.isError, '按档案把没登录过的人加进名单', addOff.text);
+const addOld = await tool(dw, 'call_action', { action: 'add_project_member', args: { project_id: unitId, user_id: uid } });
+ok(!addOld.isError, '旧调用按账号加人照用', addOld.text);
+const pm = (await tool(dw, 'read_view', { view: 'project_member', filters: { project_id: unitId } })).data.rows;
+ok(pm.length === 2 && pm.some((r: any) => r.person_id === offPerson && r.user_id === null && r.person_name === '没登录过的测试人' && r.linked === false)
+  && pm.some((r: any) => r.person_id === memPerson && r.user_id === uid && r.user_name === '测试成员（档案名）'), '读名单返回 person_id 和档案姓名', JSON.stringify(pm).slice(0, 400));
+const noRec = await tool(dw, 'call_action', { action: 'add_project_member', args: { project_id: unitId, user_id: dirId } });
+ok(noRec.isError && /此人还没有人员档案，请人事先建档/.test(noRec.text), '账号没有档案的报清楚的错', noRec.text);
+const rmOff = await tool(dw, 'call_action', { action: 'remove_project_member', args: { project_id: unitId, person_id: offPerson } });
+ok(!rmOff.isError, '按档案移出名单', rmOff.text);
+ok((await tool(ro, 'read_view', { view: 'selection_roster' })).data.rows.every((r: any) => 'person_id' in r), '双选名单带 person_id');
 const toks = await tool(rw, 'read_view', { view: 'api_token' });
 const mine = toks.data.rows.find((r: any) => r.name === '可写');
 const rev = await tool(rw, 'call_action', { action: 'revoke_api_token', args: { id: mine.id } });

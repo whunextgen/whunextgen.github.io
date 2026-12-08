@@ -210,7 +210,9 @@ export interface ReqEvent { id: string; request_id: string; at: string; kind: st
 export interface Person { id: string; name: string; no: string | null; kind: Kind | 'external' | null; status: 'active' | 'offroll' | 'left' | 'pending' | 'ignored';
   ignore_note?: string | null; ignored_at?: string | null; ignored_by_name?: string | null;
   joined_on: string | null; left_on: string | null; edu: string | null; school: string | null; direction: string | null; mentor: string | null; note: string | null;
-  user_id: string | null; account_name: string | null; account_active: boolean | null; has_feishu: boolean; has_pay: boolean; updated_at: string }
+  user_id: string | null; account_name: string | null; account_active: boolean | null; has_feishu: boolean; has_pay: boolean; updated_at: string;
+  units?: { id: string; code: string; name: string; layer: string; joined_on: string }[]; trials?: { id: string; project_id: string; code: string; name: string; end_on: string }[];
+  organizes?: { code: string; name: string }[] }
 export interface PayType { id: string; name: string; subject_code: string; monthly_cap: string | null }
 export interface Staff { id: string; person_id: string; pay_type_id: string; month: string; card_id: string; amount: string; sheet_id: string | null; gap: string | null }
 export interface Sheet { id: string; month: string; pay_type_id: string; card_id: string; status: 'draft' | 'submitted' | 'posted'; posted_on: string | null; total: string }
@@ -303,8 +305,13 @@ export interface Achievement { id: string; project_id: string; code: string; nam
   title: string; venue: string | null; year: number | null; link: string | null; doi: string | null; other_authors: string | null; author_ids: unknown; author_names: string | null;
   accept_id: string | null; accept_on: string | null; publish_id: string | null; publish_on: string | null; status: 'accepted' | 'published'; submission_id: string | null;
   created_by_name: string | null; created_at: string; updated_at: string; can_edit: boolean; can_post: boolean }
-export interface ProjectMember { id: string; project_id: string; user_id: string; user_name: string; joined_on: string; left_on: string | null; added_by_name: string | null; holding: number; scholar_url?: string | null; rank_label?: string | null }
+// 名单挂在人员档案上（0305）：user_id 是档案对应的账号，没登录过的为空；user_name 即档案姓名
+export interface ProjectMember { id: string; project_id: string; user_id: string | null; user_name: string; joined_on: string; left_on: string | null; added_by_name: string | null; holding: number; scholar_url?: string | null; rank_label?: string | null;
+  person_id: string; person_name: string; linked: boolean }
 export interface PeoplePick { id: string; name: string; rank?: string | null }
+// 选人（名单、试做、组织者）：在岗、非编的人员档案，含还没登录过的（linked 为 false）
+export interface PersonPick { id: string; name: string; rank: string | null; rank_label: string | null; kind: string | null; user_id: string | null; linked: boolean }
+export const personLabel = (p: PersonPick) => p.linked ? p.name : `${p.name}${t('（未登录）')}`;
 export interface Task { id: string; title: string; detail: string | null; assignee_id: string; assignee_name: string | null; due_date: string | null; card_id: string | null; card_name: string | null;
   status: 'open' | 'done' | 'cancelled'; created_by: string; creator_name: string | null; created_at: string; closed_by_name: string | null; closed_at: string | null; close_note: string | null;
   steps: number; steps_done: number; mine: boolean; can_manage: boolean }

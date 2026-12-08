@@ -68,6 +68,7 @@ export function People({ me }: { me: Me }) {
     <>
       <div className="top"><h2>{t('人员档案')}</h2>{edit && <div className="acts"><button onClick={() => setAct(add)}>{t('登记人员')}</button></div>}</div>
       <p className="lede">{t('每人一条档案，独立于账号：可以先登记、后登录。类别和状态以档案为准，账号上的身份跟着档案变；档案登记为已离开，账号随即停用。没有档案的人用飞书登录后不能直接进入，须在这里确认。')}</p>
+      <p className="hint">{t('研究单元和课题的名单、试做、双选意向、研讨会组织者都挂在档案上：没登录过的在岗人员也可以被加进名单、设为组织者，本人登录后自动对上。档案登记为已离开时，名单里记为离开（不删），进行中的试做终止，未处理的意向撤回，组织者移除。')}</p>
       <div className="tiles">
         <Tile k={t('在岗')} v={on.filter((p) => p.status === 'active').length} f={t('另有非编 {length} 人', { length: on.filter((p) => p.status === 'offroll').length })} />
         <Tile k={t('待人事确认')} v={pending.length} tone={pending.length ? 'warn' : undefined} f={t('已登录、没有档案')} />
@@ -103,7 +104,7 @@ export function People({ me }: { me: Me }) {
         </div>
         {rows.length === 0 ? <Empty>{t('没有符合条件的档案。')}</Empty> : (
           <div className="scroll"><table>
-            <thead><tr><th>{t('编号')}</th><th>{t('姓名')}</th><th>{t('类别')}</th><th>{t('状态')}</th><th>{t('学历 · 学校')}</th><th>{t('研究方向')}</th><th>{t('账号')}</th><th /></tr></thead>
+            <thead><tr><th>{t('编号')}</th><th>{t('姓名')}</th><th>{t('类别')}</th><th>{t('状态')}</th><th>{t('学历 · 学校')}</th><th>{t('研究方向')}</th><th>{t('研究单元 · 试做 · 组织')}</th><th>{t('账号')}</th><th /></tr></thead>
             <tbody>{rows.map((p) => (
               <tr key={p.id}>
                 <td className="mono">{p.no ?? '—'}</td>
@@ -113,6 +114,7 @@ export function People({ me }: { me: Me }) {
                   {p.status !== 'left' && p.joined_on && <div className="sub2" style={{ marginLeft: 0 }}>{day(p.joined_on)} {t('加入')}</div>}</td>
                 <td className="wrap">{[p.edu, p.school].filter(Boolean).join(' · ') || '—'}</td>
                 <td className="wrap">{p.direction ?? '—'}{p.note && <div className="sub2" style={{ marginLeft: 0 }}>{p.note}</div>}</td>
+                <td className="wrap"><Involved p={p} /></td>
                 <td>{p.user_id ? (p.account_active ? <Badge tone="ok">{t('已启用')}</Badge> : <Badge>{t('已停用')}</Badge>) : p.has_feishu ? <span className="sub2" style={{ marginLeft: 0 }}>{t('未登录，已记飞书身份')}</span> : <span className="sub2" style={{ marginLeft: 0 }}>{t('未登录')}</span>}</td>
                 <td className="r">{edit && <div className="acts">{btn(editAct(p), 'sm ghost')}</div>}</td>
               </tr>))}</tbody>
@@ -136,4 +138,15 @@ export function People({ me }: { me: Me }) {
       {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
     </>
   );
+}
+
+// 此人所在的名单（课题直属或研究单元）、进行中的试做、组织的研讨会
+function Involved({ p }: { p: Person }) {
+  const units = p.units ?? [], trials = p.trials ?? [], orgs = p.organizes ?? [];
+  if (!units.length && !trials.length && !orgs.length) return <>—</>;
+  return <>
+    {units.length > 0 && <div>{units.map((u, i) => <span key={u.id}>{i > 0 && t('、')}<a href={u.layer === 'paper' ? `#/unit/${u.id}` : `#/project/${u.id}`}>{u.code}</a></span>)}</div>}
+    {trials.length > 0 && <div className="sub2" style={{ marginLeft: 0 }}>{trials.map((x) => t('{code} 试做至 {end}', { code: x.code, end: day(x.end_on) })).join(t('；'))}</div>}
+    {orgs.length > 0 && <div className="sub2" style={{ marginLeft: 0 }}>{t('组织：{0}', { 0: orgs.map((o) => o.name).join(t('、')) })}</div>}
+  </>;
 }

@@ -34,7 +34,7 @@ export function aldineLinkOf(snaps: Snapshot[], pdfs: SnapPdf[], members: Projec
   if (!project) return null;
   // 名单：上一期在名单上的都算（期中离开的也算），负责人在前
   const from = addDays(period, -14);
-  const m = members.filter((x) => x.project_id === unit.project_id && (!x.left_on || day(x.left_on) >= from)).map((x): [string, string] => [x.user_id, x.user_name])
+  const m = members.filter((x) => x.project_id === unit.project_id && x.user_id && (!x.left_on || day(x.left_on) >= from)).map((x): [string, string] => [x.user_id!, x.user_name])
     .filter(([id], i, xs) => xs.findIndex(([y]) => y === id) === i);   // 先离开又加回来的只算一行
   const roster = unit.leader_id && !m.some(([id]) => id === unit.leader_id) ? [[unit.leader_id, unit.leader_name ?? t('负责人')] as [string, string], ...m] : m;
   // 本期的阶段稿；本期还没交的，看上一期的。存了 PDF 的（从 Aldine 交的、导出或上传了 PDF 的）才能在正则里看

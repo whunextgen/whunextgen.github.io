@@ -24,7 +24,9 @@ for (const [v, col] of used) {
 }
 
 // ---------- 二、用了课题多少元 ----------
-const user = async (name, role = 'member') => (await q('insert into app_user(name,role) values($1,$2) returning id', [name, role]))[0].id;
+const userAccount = async (name, role = 'member') => (await q('insert into app_user(name,role) values($1,$2) returning id', [name, role]))[0].id;
+// 账号一律有人员档案（0305 起名单、组织者挂在档案上），与正式库一致
+const user = async (...a) => { const id = await userAccount(...a); await q("insert into person(name,user_id,status) values($1,$2,'active')", [a[0], id]); return id; };
 const TO = await user('虚构课题负责人'), P = await user('虚构单元负责人'), A = await user('虚构成员甲'), X = await user('虚构旁人');
 const topic = (await q("insert into project(code,name,owner_id,layer,active,proposed,kind) values('DEMO-H','虚构课题',$1,'big',true,false,'project') returning id", [TO]))[0].id;
 const unit = (await q("insert into project(code,name,owner_id,layer,parent_id,active,proposed,kind,checked_at) values('DEMO-H-01','虚构研究单元',$1,'paper',$2,true,false,'project','2026-11-20') returning id", [P, topic]))[0].id;

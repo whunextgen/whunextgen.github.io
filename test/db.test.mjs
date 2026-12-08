@@ -86,6 +86,14 @@ await db.exec(`update coin_task_setting set since = '2100-01-01'`);
 const U = {};
 for (const [k, n, r] of [['fin', '财务岗', 'finance'], ['dir', '负责人', 'director'], ['lead', '项目负责人', 'leader'], ['mem', '成员甲', 'member'], ['mem2', '成员乙', 'member']])
   U[k] = await id(`insert into app_user (name, role, feishu_open_id) values ($1, $2, $3)`, [n, r, 'ou_' + k]);
+// 账号一律有人员档案（0305 起名单、试做、意向、组织者挂在档案上），与正式库一致；后文新建、要进名单的账号用 ensurePerson 补
+const ensurePerson = async (...ids) => {
+  const role = (await db.query(`select current_user u`)).rows[0].u;
+  await db.exec(`reset role`);
+  for (const u of ids) if (!(await db.query(`select 1 from person where user_id = $1`, [u])).rows.length) await db.query(`insert into person (name, user_id, status, rank) select name, id, 'active', 'assistant' from app_user where id = $1`, [u]);
+  if (role === 'app_api') await db.exec(`set role app_api`);
+};
+
 const T = {}, SUB = {};
 for (const [code, t] of Object.entries(TPL)) {
   T[code] = await id(`insert into card_template (code, name, locked) values ($1, $2, $3)`, [code, t.n, !!t.locked]);
@@ -755,6 +763,7 @@ eq((await q(`select * from api.line_pick where project_id = $1`, [P1])).length, 
 await raises('不在名单里不能从这个项目提支出', /拦截：本人不在该课题及其研究单元的成员名单内，请研究单元负责人先将本人加入名单/, `select submit_project_request($1, $2, 'GPU 节点', 1000, '2027-06-30')`, [L1, TY['服务器与 GPU']]);
 await raises('成员不能自己把自己加进名单', /仅研究单元负责人、副手和财务岗可修改成员名单/, `select add_project_member($1, $2)`, [P1, U.mem2]);
 await as(U.lead, D7);
+await ensurePerson(U.mem2);
 await q(`select add_project_member($1, $2)`, [P1, U.mem2]);
 await raises('名单里不能重复加', /该用户已在名单内/, `select add_project_member($1, $2)`, [P1, U.mem2]);
 await as(U.fin, D7);
@@ -2556,6 +2565,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   ok(!!u, '有一个负责人与课题负责人不同的研究单元可用');
   const out = (await one(`insert into app_user (name, role, feishu_open_id) values ('评审外人', 'member', 'ou_review_out') returning id`)).id;
   const mem = (await one(`insert into app_user (name, role, feishu_open_id) values ('评审成员', 'member', 'ou_review_mem') returning id`)).id;
+  await ensurePerson(mem);
   await q(`insert into project_member (project_id, user_id, joined_on) values ($1, $2, '2026-11-01')`, [u.id, mem]);
   const s0 = (await one(`insert into submission (project_id, venue, cycle, forum, number, title, status, ac_overall, ac_gist) values ($1, 'ACL ARR', '2026-08-01', 'f-old', 11, '旧稿', 'resubmitted', 3.5, '补充基线') returning id`, [u.id])).id;
   const s1 = (await one(`insert into submission (project_id, venue, cycle, forum, number, title, prev_id) values ($1, 'ACL ARR', '2026-10-01', 'f-new', 22, '新稿', $2) returning id`, [u.id, s0])).id;
@@ -2665,6 +2675,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await db.exec(`reset role`);
   const po = (await one(`select id from person where user_id = $1`, [unitOwnedBy]).catch(() => null))?.id
     ?? (await one(`insert into person (name, user_id, status) select name, id, 'active' from app_user where id = $1 returning id`, [unitOwnedBy])).id;
+  await q(`update person set rank = 'intern' where id = $1`, [po]);   // ensurePerson 补的档案记为 Assistant，这里按 Intern 的主线任务看
   await db.exec(`set role app_api`);
   await as(U.dir, D4);
   ok((await one(`select status from api.path_tracker where person_id = $1 and code = 'ri-unit'`, [po])).status === 'done', '负责研究单元的人，「进入一个研究单元」自动完成');
@@ -2754,19 +2765,18 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await q(`select set_rank($1, 'rising_star', '测试：晨星')`, [Pfin]);
   await q(`select set_seminar_organizers('med', $1)`, [[U.lead, U.fin]]);
   ok((await one(`select organizers from api.seminar where code = 'med'`)).organizers.length === 2, '研讨会有两位组织者');
-  // 还没有账号的人先记为待登录的组织者，首次登录对上档案时自动成为组织者
+  // 还没有账号的人直接按档案设为组织者（0305 起不另记待登录），首次登录对上档案时填上账号并收到通知
   await db.exec(`reset role`);
   const PP = (await one(`insert into person (name, status, rank) values ('待登录研究者', 'active', 'researcher') returning id`)).id;
   const PI0 = (await one(`insert into person (name, status, rank) values ('待登录实习生', 'active', 'intern') returning id`)).id;
   await db.exec(`set role app_api`);
   await as(U.dir, A1);
   await raises('待登录的组织者也须 Researcher 及以上', /Researcher 及以上/, `select add_pending_organizer('hum', $1)`, [PI0]);
-  await raises('已有账号的直接指定', /直接指定/, `select add_pending_organizer('hum', $1)`, [Plead]);
   await q(`select add_pending_organizer('hum', $1)`, [PP]);
   await db.exec(`reset role`);
   const NU = (await one(`select (login_feishu('ou_pending_org', '待登录研究者', null, 'on_pending_org')).id as id`)).id;
   ok((await one(`select count(*)::int n from seminar_organizer where seminar = 'hum' and user_id = $1`, [NU])).n === 1, '首次登录对上档案后自动成为组织者');
-  ok((await one(`select count(*)::int n from seminar_organizer_pending`)).n === 0, '待登录记录办完即清');
+  ok((await one(`select to_regclass('public.seminar_organizer_pending') is null as gone`)).gone, '组织者待对应表已撤掉');
   await db.exec(`set role app_api`);
   await as(U.dir, A1);
   await as(U.lead, A1);
@@ -4365,7 +4375,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
     select 'KEY-UNIT', '换密钥测试研究单元', kind, $1, true, 'paper', id, false, now() from project where id = $2`, [U.mem2, TOP]);
   await q(`insert into project_member (project_id, user_id, joined_on, added_by) values ($1, $2, '2027-08-01', $3)`, [UNIT, U.mem, U.mem2]);
   await q(`insert into unit_coin (project_id, kind, amount, user_id, note) values ($1, 'budget', 200, $2, '课题预算兑换')`, [UNIT, U.fin]);
-  const memName = (await one(`select name v from app_user where id = $1`, [U.mem])).v;
+  const memName = (await one(`select name v from person where user_id = $1`, [U.mem])).v;   // 名字取档案（0305）
   const outbox = async (like) => { await db.exec(`reset role`); const r = Number((await one(`select count(*)::int n from feishu_outbox where payload->>'text' like $1`, [like])).n); await db.exec(`set role app_api`); return r; };
   await db.exec(`set role app_api`);
   const BUY = `select buy_api_quota($1, $2) v`;
@@ -4457,7 +4467,9 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
 // 做任务换实际币（0176）：按正则上的操作发币，连续奖励，同一件事只发一次，条数上限和每人每季度合计上限
 { await db.exec(`reset role`);
   await q(`update coin_task_setting set since = now() - interval '1 second', cap = 3000`);
-  const W = await one(`select pr.user_id u from person pr join app_user u on u.id = pr.user_id where pr.status in ('active','offroll') and u.active order by pr.created_at limit 1`);
+  // 用一个新账号测，前文各节的登记不混进来（0305 起前文为进名单补了档案，最早的档案不一定是干净的）
+  const W = { u: await id(`insert into app_user (name, role, feishu_open_id) values ('任务币测试人', 'member', 'ou_task_coin')`) };
+  await q(`insert into person (name, user_id, status) values ('任务币测试人', $1, 'active')`, [W.u]);
   const PJ = (await one(`select id from project where layer = 'paper' and active order by code limit 1`)).id;
   const CQ = await one(`select center_quarter('2026-11-28')::text a, center_quarter('2027-01-31')::text b, center_quarter('2027-02-01')::text c, center_quarter('2026-10-31')::text d, coin_quarter_end('2026-12-05')::text e`);
   ok(CQ.a === '2026-11-01' && CQ.b === '2026-11-01' && CQ.c === '2027-02-01' && CQ.d === '2026-08-01' && CQ.e === '2027-01-31', '中心季度为 11–1、2–4、5–7、8–10 月（0178）', JSON.stringify(CQ));
@@ -4570,7 +4582,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await q(`insert into project_member (project_id, user_id, joined_on, added_by) values ($1, $2, '2027-09-01', $3)`, [UNIT, U.mem, U.mem2]);
   const RS = await id(`insert into resource (kind, name, unit) values ('api', '器械岗测试平台', '元')`);
   const RS2 = await id(`insert into resource (kind, name, unit) values ('api', '器械岗测试平台二', '元')`);
-  const memName = (await one(`select name v from app_user where id = $1`, [U.mem])).v;
+  const memName = (await one(`select name v from person where user_id = $1`, [U.mem])).v;   // 名字取档案（0305）
   const toRA = async (like) => { await db.exec(`reset role`); const n = Number((await one(`select count(*)::int n from feishu_outbox where user_id = $1 and payload->>'text' like $2`, [RA, like])).n); await db.exec(`set role app_api`); return n; };
   const toUser = async (uid, like) => { await db.exec(`reset role`); const n = Number((await one(`select count(*)::int n from feishu_outbox where user_id = $1 and payload->>'text' like $2`, [uid, like])).n); await db.exec(`set role app_api`); return n; };
   const OPEN = `select stock_opening($1, $2, $3, $4, $5, $6) v`;

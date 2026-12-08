@@ -5,7 +5,9 @@ import assert from 'node:assert/strict';
 const db=new PGlite();
 for(const f of readdirSync('supabase/migrations').sort())await db.exec(readFileSync('supabase/migrations/'+f,'utf8'));
 const q=async(s,p=[])=>(await db.query(s,p)).rows;
-const user=async(name)=>(await q('insert into app_user(name) values($1) returning id',[name]))[0].id;
+const userAccount=async(name)=>(await q('insert into app_user(name) values($1) returning id',[name]))[0].id;
+// 账号一律有人员档案（0305 起名单、组织者挂在档案上），与正式库一致
+const user = async (...a) => { const id = await userAccount(...a); await q("insert into person(name,user_id,status) values($1,$2,'active')", [a[0], id]); return id; };
 const owner=await user('虚构负责人'), a=await user('虚构成员甲'), b=await user('虚构成员乙'), c=await user('虚构成员丙'), d=await user('虚构历史成员'), e=await user('虚构未来成员'), disabled=await user('虚构停用成员');
 await q('update app_user set active=false where id=$1',[disabled]);
 const project=async(code,parent=null,active=true,proposed=false,kind='project')=>(await q('insert into project(code,name,owner_id,layer,parent_id,active,proposed,kind) values($1,$1,$2,$3,$4,$5,$6,$7) returning id',[code,owner,parent?'paper':'big',parent,active,proposed,kind]))[0].id;

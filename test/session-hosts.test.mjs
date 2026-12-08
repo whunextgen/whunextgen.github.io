@@ -9,7 +9,9 @@ const q = async (sql, p = []) => (await db.query(sql, p)).rows;
 let n = 0;
 const as = async (uid, fn) => { await q("select set_config('app.uid',$1,false), set_config('app.today','2026-11-30',false)", [uid || '']); await db.exec('set role app_api'); try { return await fn(); } finally { await db.exec('reset role'); } };
 const call = (uid, sql, p = []) => as(uid, () => q(sql, p));
-const user = async (name, oid, role = 'member') => (await q('insert into app_user(name,role,feishu_open_id) values($1,$2,$3) returning id', [name, role, oid]))[0].id;
+const userAccount = async (name, oid, role = 'member') => (await q('insert into app_user(name,role,feishu_open_id) values($1,$2,$3) returning id', [name, role, oid]))[0].id;
+// 账号一律有人员档案（0305 起名单、组织者挂在档案上），与正式库一致
+const user = async (...a) => { const id = await userAccount(...a); await q("insert into person(name,user_id,status) values($1,$2,'active')", [a[0], id]); return id; };
 const grant = (u, role) => q("insert into rbac_grant(user_id,role_id,from_date) select $1,id,'2026-01-01' from rbac_role where code=$2", [u, role]);
 const D = await user('虚构主任', 'ou_directordemo1', 'director');
 const O1 = await user('虚构组织甲', 'ou_organizerdemo1'), O2 = await user('虚构组织乙', 'demo-open-no'), O3 = await user('虚构组织丙', 'ou_organizerdemo3');

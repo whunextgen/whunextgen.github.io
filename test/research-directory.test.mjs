@@ -29,7 +29,9 @@ assert.ok(!/money\(|num\(|budget_line|line_exec|unit_exec/.test(page), '研究�
 assert.ok(/name: 'research_units'/.test(worker) && /readView\(run, uid, 'research_unit'/.test(worker), 'MCP 的 research_units 读同一张视图、以持有人身份'); n++;
 
 // ---------- 二、可见性 ----------
-const user = async (name, role = 'member') => (await q('insert into app_user(name,role) values($1,$2) returning id', [name, role]))[0].id;
+const userAccount = async (name, role = 'member') => (await q('insert into app_user(name,role) values($1,$2) returning id', [name, role]))[0].id;
+// 账号一律有人员档案（0305 起名单、组织者挂在档案上），与正式库一致
+const user = async (...a) => { const id = await userAccount(...a); await q("insert into person(name,user_id,status) values($1,$2,'active')", [a[0], id]); return id; };
 const TO = await user('虚构课题负责人'), P = await user('虚构单元负责人'), A = await user('虚构成员甲'), X = await user('虚构旁人'), F = await user('虚构财务', 'finance'), D = await user('虚构中心负责人', 'director');
 const topic = (await q("insert into project(code,name,owner_id,layer,active,proposed,kind) values('DEMO-R','虚构课题',$1,'big',true,false,'project') returning id", [TO]))[0].id;
 const unit = async (code, name, active, proposed) => (await q("insert into project(code,name,owner_id,layer,parent_id,active,proposed,kind,checked_at) values($1,$2,$3,'paper',$4,$5,$6,'project','2026-11-20') returning id", [code, name, P, topic, active, proposed]))[0].id;

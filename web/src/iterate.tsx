@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { rpc, useViews, type Me, type PeoplePick, type Project, type ProjectMember, type ProjectTag } from './api';
+import { personLabel, rpc, useViews, type Me, type PeoplePick, type PersonPick, type Project, type ProjectMember, type ProjectTag } from './api';
 import { ActionDialog, Badge, Empty, Loading, can, day, num, scrollToAnchor, today, type Field } from './ui';
 import { OpenMeeting, type Meeting } from './live';
 import { DirectorGrant, LectureSeries, SessionList } from './schedule';
@@ -15,7 +15,7 @@ export interface ApplyOpen { session_id: string; seminar: string; seminar_name: 
 // 研究单元每期交一次阶段稿，提交给主题研讨会；组织者接收、在会上记入质疑、结束讨论；
 // 未回应的质疑全中心公开，负责人组队；下一期无人再提的即为已回应，发 16 名义币由队员平分。
 export interface Seminar { code: string; name: string; seq: number; organizer_id: string | null; organizer_name: string | null; mine: boolean; can_set: boolean;
-  organizers?: { id: string; name: string }[]; oral_minutes?: number; poster_minutes?: number; oral_target?: number; poster_target?: number; chat_id?: string | null; chat_name?: string | null; has_chat?: boolean; on_calendar?: boolean }
+  organizers?: { id: string | null; name: string; person_id: string; linked: boolean }[]; oral_minutes?: number; poster_minutes?: number; oral_target?: number; poster_target?: number; chat_id?: string | null; chat_name?: string | null; has_chat?: boolean; on_calendar?: boolean }
 export interface Snapshot { id: string; project_id: string; project_code: string; project_name: string; owner_id: string | null; owner_name: string | null; period_start: string; seq: number;
   link: string; note: string | null; submitted_by_name: string | null; submitted_at: string; authors: { id: string; name: string }[]; can_edit: boolean; title?: string | null;
   aldine_project?: string | null; aldine_commit?: string | null }   // 从 Aldine 提交的（0293）
@@ -44,8 +44,8 @@ const ids = (v: string) => v.split(',').filter(Boolean);
 const axisOf = (a: Axis) => AXES.find(([k]) => k === a)!;
 
 export function IteratePage({ me }: { me: Me }) {
-  const { data, error, reload } = useViews<{ seminars: Seminar[]; snaps: Snapshot[]; pitches: Pitch[]; queries: Query[]; projects: Project[]; tags: ProjectTag[]; members: ProjectMember[]; people: PeoplePick[]; events: AttendEvent[]; meetings: Meeting[]; cal: { calendar_id: string | null; can_set: boolean; vc_owner_id?: string | null; vc_owner_name?: string | null }[]; applyOpen: ApplyOpen[]; spdf: SnapPdf[] }>({
-    seminars: ['seminar'], snaps: ['snapshot'], pitches: ['snapshot_pitch'], queries: ['query'], projects: ['project'], tags: ['project_tag'], members: ['project_member'], people: ['people_pick'], events: ['attend_event'], meetings: ['meeting'], cal: ['center_calendar'], applyOpen: ['apply_open'], spdf: ['snapshot_pdf'] });
+  const { data, error, reload } = useViews<{ seminars: Seminar[]; snaps: Snapshot[]; pitches: Pitch[]; queries: Query[]; projects: Project[]; tags: ProjectTag[]; members: ProjectMember[]; people: PeoplePick[]; persons: PersonPick[]; events: AttendEvent[]; meetings: Meeting[]; cal: { calendar_id: string | null; can_set: boolean; vc_owner_id?: string | null; vc_owner_name?: string | null }[]; applyOpen: ApplyOpen[]; spdf: SnapPdf[] }>({
+    seminars: ['seminar'], snaps: ['snapshot'], pitches: ['snapshot_pitch'], queries: ['query'], projects: ['project'], tags: ['project_tag'], members: ['project_member'], people: ['people_pick'], persons: ['person_pick'], events: ['attend_event'], meetings: ['meeting'], cal: ['center_calendar'], applyOpen: ['apply_open'], spdf: ['snapshot_pdf'] });
   const [act, setAct] = useState<Act | null>(null);
   // 提交、修改阶段稿：从 Aldine 选项目或贴链接（0293）
   const [snapFor, setSnapFor] = useState<{ u: Project; s?: Snapshot } | null>(null);
@@ -66,9 +66,10 @@ export function IteratePage({ me }: { me: Me }) {
   const myUnits = units.filter((p) => p.owner_id === me.id || p.member).sort((a, b) => a.code.localeCompare(b.code));
   const people = [...data.people].sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((p): [string, string] => [p.id, p.name]);
   // 组织者由 Researcher、Rising Star、PI 担任，Director 不参与组织（#76）
-  const organizerPick = [...data.people].filter((p) => ['researcher', 'rising_star', 'pi'].includes(p.rank ?? '')).sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((p): [string, string] => [p.id, p.name]);
+  // 组织者从人员档案里选：还没登录过正则的 Researcher 也可以设（标「未登录」），本人登录后即是组织者
+  const organizerPick = [...data.persons].filter((p) => ['researcher', 'rising_star', 'pi'].includes(p.rank ?? '')).sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((p): [string, string] => [p.id, personLabel(p)]);
   const roster = (u: Project): [string, string][] => {
-    const m = data.members.filter((x) => x.project_id === u.id && !x.left_on).map((x): [string, string] => [x.user_id, x.user_name]);
+    const m = data.members.filter((x) => x.project_id === u.id && !x.left_on && x.user_id).map((x): [string, string] => [x.user_id!, x.user_name]);
     return u.owner_id && !m.some(([id]) => id === u.owner_id) ? [[u.owner_id, u.owner_name ?? t('负责人')], ...m] : m;
   };
   const semOpts = data.seminars.map((s): [string, string] => [s.code, `${s.name}${s.organizer_name ? t('（组织者 {organizer_name}）', { organizer_name: s.organizer_name }) : t('（尚未指定组织者）')}`]);
@@ -211,8 +212,8 @@ export function IteratePage({ me }: { me: Me }) {
               ? <div className="acts" style={{ justifyContent: 'flex-start', marginTop: 6 }}><a className="btn sm" href={`#/live/${om.id}`}>{t('进入现场 · 签到')} {om.present}</a></div>
               : s.mine && <div className="acts" style={{ justifyContent: 'flex-start', marginTop: 6 }}><OpenMeeting kind="seminar" seminar={s.code} label={t('开会')} /></div>; })()}
             {s.can_set && <div className="acts" style={{ justifyContent: 'flex-start', marginTop: 6 }}><button className="ghost sm" onClick={() => setAct({ title: t('指定组织者：{name}', { name: s.name }), label: t('保存'),
-              hint: t('每个研讨会至少两位组织者，由 Researcher、Rising Star 和 PI 担任（Director 不参与组织），一起接收报告申请、决定口头报告或海报、开会并记入质疑，记入各自的「亨」。'), fields: [{ name: 'users', label: t('组织者（至少两位）'), type: 'multi', options: organizerPick, value: (s.organizers ?? []).map((o) => o.id).join(',') }],
-              run: (v) => rpc('set_seminar_organizers', { seminar: s.code, users: ids(v.users) }) })}>{t('指定组织者')}</button></div>}
+              hint: t('每个研讨会至少两位组织者，由 Researcher、Rising Star 和 PI 担任（Director 不参与组织），一起接收报告申请、决定口头报告或海报、开会并记入质疑，记入各自的「亨」。从人员档案里选，还没登录过正则的也可以设（标「未登录」），本人登录后收到通知。'), fields: [{ name: 'users', label: t('组织者（至少两位）'), type: 'multi', options: organizerPick, value: (s.organizers ?? []).map((o) => o.person_id).join(',') }],
+              run: (v) => rpc('set_seminar_organizers', { seminar: s.code, persons: ids(v.users) }) })}>{t('指定组织者')}</button></div>}
             {s.mine && <div className="acts" style={{ justifyContent: 'flex-start', marginTop: 6 }}><button className="ghost sm" onClick={() => setAct({ title: t('形式与目标：{name}', { name: s.name }), label: t('保存'),
               hint: t('口头报告和海报的讨论时长，以及每份希望收获的质疑条数。'), fields: [{ name: 'om', label: t('口头报告（分钟）'), type: 'number', value: String(s.oral_minutes ?? 10) }, { name: 'pm', label: t('海报（分钟）'), type: 'number', value: String(s.poster_minutes ?? 5) },
                 { name: 'ot', label: t('口头报告的质疑目标（条）'), type: 'number', value: String(s.oral_target ?? 3) }, { name: 'pt', label: t('海报的质疑目标（条）'), type: 'number', value: String(s.poster_target ?? 1) }],

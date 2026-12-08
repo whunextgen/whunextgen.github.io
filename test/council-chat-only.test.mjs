@@ -26,7 +26,7 @@ const targets = (rows, re) => texts(rows, re).map((r) => r.target).sort();
 let seq = 0;
 const user = async (name, role = 'member', rank = null, open = true) => {
   const id = (await q('insert into app_user(name,role,feishu_open_id) values($1,$2,$3) returning id', [name, role, open ? `demo-open-${++seq}` : null]))[0].id;
-  if (rank) await q("insert into person(name,user_id,status,rank) values($1,$2,'active',$3)", [name, id, rank]);
+  await q("insert into person(name,user_id,status,rank) values($1,$2,'active',coalesce($3,'intern'))", [name, id, rank]);   // 账号一律有档案（0305）
   return id;
 };
 const D = await user('虚构主任', 'director'), V1 = await user('虚构研究员', 'member', 'researcher'), V2 = await user('虚构首席', 'member', 'pi');

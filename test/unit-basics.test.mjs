@@ -11,7 +11,9 @@ let n = 0; const today = '2026-12-07';   // 登记日（每期第一天）
 const as = async (uid, fn) => { await q("select set_config('app.uid',$1,false), set_config('app.today',$2,false), set_config('app.role_cache','',false)", [uid || '', today]); await db.exec('set role app_api'); try { return await fn(); } finally { await db.exec('reset role'); } };
 const call = (uid, sql, p = []) => as(uid, () => q(sql, p));
 const raises = async (re, fn) => { try { await fn(); assert.fail('no error'); } catch (e) { assert.match(e.message, re); n++; } };
-const user = async (name, role = 'member') => (await q('insert into app_user(name,role) values($1,$2) returning id', [name, role]))[0].id;
+const userAccount = async (name, role = 'member') => (await q('insert into app_user(name,role) values($1,$2) returning id', [name, role]))[0].id;
+// 账号一律有人员档案（0305 起名单、组织者挂在档案上），与正式库一致
+const user = async (...a) => { const id = await userAccount(...a); await q("insert into person(name,user_id,status) values($1,$2,'active')", [a[0], id]); return id; };
 const P = await user('虚构负责人'), A = await user('虚构甲'), X = await user('虚构旁人'), D = await user('虚构中心负责人', 'director'), Q = await user('虚构申请人');
 const topic = (await q("insert into project(code,name,owner_id,layer,active,proposed,kind) values('DEMO-T','虚构课题',$1,'big',true,false,'project') returning id", [D]))[0].id;
 const mk = async (code, owner, proposed) => (await q("insert into project(code,name,owner_id,layer,parent_id,active,proposed,kind,checked_at) values($1,$1,$2,'paper',$3,true,$4,'project','2026-11-20') returning id", [code, owner, topic, proposed]))[0].id;

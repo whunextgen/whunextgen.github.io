@@ -12,7 +12,9 @@ const call = (uid, sql, p = []) => as(uid, () => q(sql, p));
 const val = async (uid, sql, p = []) => Object.values((await call(uid, sql, p))[0])[0];
 const raises = async (re, fn) => { try { await fn(); assert.fail('no error'); } catch (e) { assert.match(e.message, re); n++; } };
 const at = (d, t) => { today = d; now = `${d}T${t}+08`; };
-const user = async (name) => (await q('insert into app_user(name) values($1) returning id', [name]))[0].id;
+const userAccount = async (name) => (await q('insert into app_user(name) values($1) returning id', [name]))[0].id;
+// 账号一律有人员档案（0305 起名单、组织者挂在档案上），与正式库一致
+const user = async (...a) => { const id = await userAccount(...a); await q("insert into person(name,user_id,status) values($1,$2,'active')", [a[0], id]); return id; };
 const O = await user('虚构组织'), X = await user('虚构旁人'), M = await user('虚构与会者');
 const [A, B, C, H, Q, R, P, Y, Z] = await Promise.all(['虚构甲', '虚构乙', '虚构丙', '虚构汇报人', '虚构丁', '虚构戊', '虚构己', '虚构庚', '虚构辛'].map(user));
 await q("insert into seminar_organizer(seminar,user_id) values ('med',$1),('cog',$1)", [O]);

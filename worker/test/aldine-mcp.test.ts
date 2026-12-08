@@ -10,7 +10,9 @@ const db = new PGlite(); const mig = new URL('../../supabase/migrations/', impor
 for (const f of readdirSync(mig).sort()) await db.exec(readFileSync(new URL(f, mig), 'utf8'));
 const q = async (sql: string, p: unknown[] = []) => (await db.query(sql, p as any[])).rows as any[];
 const TODAY = '2026-11-30';
-const user = async (name: string) => (await q(`insert into app_user (name, role, feishu_open_id) values ($1, 'member', $2) returning id`, [name, `test_${name}`]))[0].id as string;
+const userAccount = async (name: string) => (await q(`insert into app_user (name, role, feishu_open_id) values ($1, 'member', $2) returning id`, [name, `test_${name}`]))[0].id as string;
+// 账号一律有人员档案（0305 起名单挂在档案上），与正式库一致
+const user = async (name: string) => { const id = await userAccount(name); await q(`insert into person (name, user_id, status) values ($1, $2, 'active')`, [name, id]); return id; };
 const P = await user('虚构负责人'), A = await user('虚构甲'), X = await user('虚构旁人');
 const topic = (await q(`insert into project(code,name,owner_id,layer,active,proposed,kind) values('DEMO-T','虚构课题',$1,'big',true,false,'project') returning id`, [P]))[0].id as string;
 const unit = (await q(`insert into project(code,name,owner_id,layer,parent_id,active,proposed,kind) values('DEMO-T-1','虚构研究单元',$1,'paper',$2,true,false,'project') returning id`, [P, topic]))[0].id as string;

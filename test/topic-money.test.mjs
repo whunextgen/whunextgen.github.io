@@ -20,7 +20,9 @@ const asUser = async (uid, sql, p = []) => { await q("select set_config('app.uid
 const fails = async (uid, sql, p, re, msg) => { await assert.rejects(() => asUser(uid, sql, p), re, msg); n++; };
 const failsApi = async (uid, sql, p, re, msg) => { await assert.rejects(() => call(uid, sql, p), re, msg); n++; };
 
-const user = async (name, role = 'member') => (await q('insert into app_user(name,role) values($1,$2) returning id', [name, role]))[0].id;
+const userAccount = async (name, role = 'member') => (await q('insert into app_user(name,role) values($1,$2) returning id', [name, role]))[0].id;
+// 账号一律有人员档案（0305 起名单、组织者挂在档案上），与正式库一致
+const user = async (...a) => { const id = await userAccount(...a); await q("insert into person(name,user_id,status) values($1,$2,'active')", [a[0], id]); return id; };
 const TO = await user('虚构课题负责人'), P1 = await user('虚构单元负责人甲'), P2 = await user('虚构单元负责人乙'), A = await user('虚构成员甲');
 const T = await user('虚构课题成员'), X = await user('虚构旁人'), F = await user('虚构财务', 'finance'), D = await user('虚构中心负责人', 'director');
 const project = async (code, name, owner, layer = 'big', parent = null, extra = {}) => (await q(

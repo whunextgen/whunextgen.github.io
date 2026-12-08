@@ -11,7 +11,9 @@ const as = async (uid, fn) => { await q("select set_config('app.uid',$1,false), 
 const call = (uid, sql, p = []) => as(uid, () => q(sql, p));
 const raises = async (re, fn) => { try { await fn(); assert.fail('no error'); } catch (e) { assert.match(e.message, re); n++; } };
 let seq = 0;
-const user = async (name, role = 'member') => (await q('insert into app_user(name,role,feishu_union_id) values($1,$2,$3) returning id', [name, role, `on_demounion${String(++seq).padStart(4, '0')}`]))[0].id;
+const userAccount = async (name, role = 'member') => (await q('insert into app_user(name,role,feishu_union_id) values($1,$2,$3) returning id', [name, role, `on_demounion${String(++seq).padStart(4, '0')}`]))[0].id;
+// 账号一律有人员档案（0305 起名单、组织者挂在档案上），与正式库一致
+const user = async (...a) => { const id = await userAccount(...a); await q("insert into person(name,user_id,status) values($1,$2,'active')", [a[0], id]); return id; };
 const D = await user('虚构主任', 'director'), O1 = await user('虚构组织甲'), O2 = await user('虚构组织乙'), M = await user('虚构成员'), P = await user('虚构听众');
 await q("insert into seminar_organizer(seminar,user_id) values ('cog',$1),('cog',$2)", [O1, O2]);
 const dms = (ev) => q("select user_id, payload from feishu_outbox where payload->>'url' = $1 and payload->>'text' like '开会提醒%' order by id", ['#/live/' + ev]);

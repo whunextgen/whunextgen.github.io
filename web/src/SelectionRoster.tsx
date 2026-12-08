@@ -8,7 +8,7 @@ interface Project { id: string; code: string; name: string; layer: string; paren
 interface Row { id: string; user_id: string | null; name: string; kind: string; rank: string; rank_label: string; selection_status: Status; projects: Project[]; interests: Project[] }
 interface Recipient { user_id: string | null; name: string; audience: 'apply' | 'contact' | 'owner'; message: string; blocked: string | null }
 const AUDIENCE = { apply: t('未申请的 Intern'), contact: t('已表达意向的 Intern'), owner: t('待联系的负责人') };
-const LABEL: Record<Status, string> = { joined: t('已加入'), interested: t('仅表达意向'), unselected: t('尚未加入'), unlinked: t('待关联账号'), inactive: t('账号已停用') };
+const LABEL: Record<Status, string> = { joined: t('已加入'), interested: t('仅表达意向'), unselected: t('尚未加入'), unlinked: t('未登录'), inactive: t('账号已停用') };
 
 export function SelectionRoster({ me }: { me: Me }) {
   const { data, error, reload } = useViews<{ roster: Row[] }>({ roster: ['selection_roster'] });
@@ -41,7 +41,7 @@ export function SelectionRoster({ me }: { me: Me }) {
         <span>{t('名单人数')} <b>{rows.length}</b></span><span>{t('已加入')} <b>{rows.filter((r) => r.selection_status === 'joined').length}</b></span>
         <span>{t('尚未加入（含待核对）')} <b>{rows.filter((r) => r.selection_status !== 'joined').length}</b></span>
         <span>{t('其中仅表达意向')} <b>{rows.filter((r) => r.selection_status === 'interested').length}</b></span>
-        <span>{t('待关联 / 停用账号')} <b>{rows.filter((r) => ['unlinked', 'inactive'].includes(r.selection_status)).length}</b></span>
+        <span>{t('未登录 / 停用账号')} <b>{rows.filter((r) => ['unlinked', 'inactive'].includes(r.selection_status)).length}</b></span>
       </div>
       <div className="selection-filters">
         <label>{t('搜索人员或课题')}<input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('姓名、课题、负责人')} /></label>
@@ -55,7 +55,7 @@ export function SelectionRoster({ me }: { me: Me }) {
           {r.projects.length > 0 && <ul>{r.projects.map((p) => <li key={p.id}><b>{p.code} · {p.name}</b> · {p.layer === 'paper' ? t('研究单元') : t('课题')}{p.parent_name && t('（所属课题：{parent_name}）', { parent_name: p.parent_name })}<div className="hint">{tn('负责人：{0} · 加入日期：', { 0: p.owner_name ?? t('待明确') })}{day(p.joined_on ?? '')}</div></li>)}</ul>}
           {r.selection_status === 'interested' && <p>{tn('已表达意向：{0}。待双方谈妥后由负责人加入名单。', { 0: r.interests.map((p) => `${p.code} · ${p.name}`).join(t('；')) })}</p>}
           {r.selection_status === 'unselected' && <p className="hint">{t('暂无有效成员关系或系统意向；线下已谈妥的，请负责人在课题页或研究单元主页「名单与招募」中添加成员。')}</p>}
-          {r.selection_status === 'unlinked' && <p className="hint">{t('人员档案尚未关联登录账号，暂无法核对成员关系，请有权限的经办核对档案。')}</p>}
+          {r.selection_status === 'unlinked' && <p className="hint">{t('还没登录过正则，也还没进任何名单；负责人可以直接从人员档案把他加进名单，本人登录后自动对上。')}</p>}
           {r.selection_status === 'inactive' && <p className="hint">{t('关联账号已停用，请有权限的经办核对人员状态；已有归属仅供核对，不计为完成。')}</p>}
         </li>)}</ul>}
     </>}

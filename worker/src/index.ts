@@ -56,7 +56,7 @@ export const VIEWS = new Set(['hr_summary','hr_interview_opportunity','hr_replac
   'resource_pick', 'resource_plan', 'resource_request', 'resource_stock', 'secret_access', 'petty_cash',
   'perm', 'role', 'role_grant', 'rbac_log',
   'api_token', 'api_call',
-  'project_member', 'people_pick', 'project_cap', 'cap_request', 'budget_shift', 'project_asset', 'project_allocation', 'year_check', 'rule_lookup', 'task', 'task_step', 'promotion', 'promotion_setting', 'group_notice_log', 'paper_post', 'paper_support', 'paper_post_setting', 'hf_account', 'parallel_report', 'parallel_report_option', 'milestone', 'achievement']);
+  'project_member', 'people_pick', 'person_pick', 'project_cap', 'cap_request', 'budget_shift', 'project_asset', 'project_allocation', 'year_check', 'rule_lookup', 'task', 'task_step', 'promotion', 'promotion_setting', 'group_notice_log', 'paper_post', 'paper_support', 'paper_post_setting', 'hf_account', 'parallel_report', 'parallel_report_option', 'milestone', 'achievement']);
 
 // 函数名 → 参数名与类型（按位置传给数据库函数）
 export const RPC: Record<string, [string, string][]> = {
@@ -228,7 +228,7 @@ export const RPC: Record<string, [string, string][]> = {
   set_rank: [['person', 'uuid'], ['rank', 'text'], ['basis', 'text']],
   confirm_path_task: [['person', 'uuid'], ['code', 'text'], ['done_on', 'date'], ['note', 'text']],
   undo_path_task: [['person', 'uuid'], ['code', 'text']],
-  set_seminar_organizer: [['seminar', 'text'], ['user', 'uuid']],
+  set_seminar_organizer: [['seminar', 'text'], ['person|user', 'uuid']],
   save_snapshot: [['project', 'uuid'], ['link', 'text'], ['note', 'text'], ['authors', 'uuid[]'], ['pdf', 'uuid']],
   pitch_snapshot: [['snapshot', 'uuid'], ['seminars', 'text[]']],
   withdraw_snapshot: [['snapshot', 'uuid']],
@@ -242,7 +242,7 @@ export const RPC: Record<string, [string, string][]> = {
   set_live_signin_minutes: [['minutes', 'int']],
   decide_pitch: [['pitch', 'uuid'], ['accept', 'boolean'], ['note', 'text'], ['format', 'text']],
   undo_pitch_decision: [['pitch', 'uuid']],
-  set_seminar_organizers: [['seminar', 'text'], ['users', 'uuid[]']],
+  set_seminar_organizers: [['seminar', 'text'], ['persons|users', 'uuid[]']],
   set_seminar_minutes: [['seminar', 'text'], ['oral', 'int'], ['poster', 'int']],
   set_seminar_targets: [['seminar', 'text'], ['oral', 'int'], ['poster', 'int']],
   submit_query_draft: [['pitch', 'uuid'], ['axis', 'text'], ['body', 'text'], ['parent', 'uuid']],
@@ -279,7 +279,7 @@ export const RPC: Record<string, [string, string][]> = {
   send_selection_reminders: [],
   express_interest: [['project', 'uuid'], ['note', 'text'], ['link', 'text']],
   withdraw_interest: [['id', 'uuid']],
-  start_trial: [['project', 'uuid'], ['user', 'uuid'], ['mentor', 'uuid'], ['end', 'date'], ['task_title', 'text'], ['task_detail', 'text'], ['task_due', 'date'], ['no_conflict', 'boolean']],
+  start_trial: [['project', 'uuid'], ['person|user', 'uuid'], ['mentor', 'uuid'], ['end', 'date'], ['task_title', 'text'], ['task_detail', 'text'], ['task_due', 'date'], ['no_conflict', 'boolean']],
   submit_trial: [['id', 'uuid'], ['stage', 'text'], ['note', 'text'], ['link', 'text']],
   trial_feedback: [['id', 'uuid'], ['note', 'text']],
   conclude_trial: [['id', 'uuid'], ['conclusion', 'text'], ['note', 'text'], ['new_end', 'date'], ['new_task', 'text']],
@@ -461,8 +461,8 @@ export const RPC: Record<string, [string, string][]> = {
   move_card: [['card_id', 'uuid'], ['project_id', 'uuid']],
   delete_card: [['card_id', 'uuid']],
   delete_fund_project: [['id', 'uuid']],
-  add_project_member: [['project_id', 'uuid'], ['user_id', 'uuid']],
-  remove_project_member: [['project_id', 'uuid'], ['user_id', 'uuid']],
+  add_project_member: [['project_id', 'uuid'], ['person_id|user_id', 'uuid']],
+  remove_project_member: [['project_id', 'uuid'], ['person_id|user_id', 'uuid']],
   recall_project_allocation: [['id', 'uuid']],
   set_project_cap: [['year', 'int'], ['project_id', 'uuid'], ['amount', 'numeric']],
   request_cap: [['year', 'int'], ['project_id', 'uuid'], ['amount', 'numeric'], ['reason', 'text']],
@@ -2539,7 +2539,8 @@ async function readView(run: Run, uid: string, view: string, filters: [string, s
 async function callRpc(run: Run, uid: string, fn: string, body: Record<string, unknown>) {
   const spec = RPC[fn];
   const args = spec.map(([name, type]) => {
-    const v = body[name];
+    // 「a|b」：两个参数名都收，先看前一个（名单、组织者、试做按人员档案收 person，旧调用给账号 user 照用）
+    const v = name.split('|').map((k) => body[k]).find((x) => x !== undefined && x !== null && x !== '');
     if (v === undefined || v === null || v === '') return null;
     if (type === 'jsonb') return JSON.stringify(v);
     // 数组按 Postgres 的数组文本写：{"a","b"}
@@ -2623,7 +2624,7 @@ export const MCP_TOOLS = [
     inputSchema: { type: 'object', required: ['kind', 'id'], properties: { kind: { ...str, enum: ['snapshot_pdf', 'material'], description: 'snapshot_pdf：阶段稿（id 是阶段稿编号）；material：报告材料（id 是报告申请编号）' },
       id: { ...str, description: '编号' } } } },
 ];
-const MCP_HINT = 'CLAIN 中台的后台接口。先用 whoami 确认身份；list_views / read_view 查数据，研究目录（各研究单元的状态、本期阶段稿和双周表、最近里程碑）用 research_units，里程碑与成果用 milestones（打点经 call_action 调 milestone_save）；list_actions / call_action 办理业务。四个基本对象：项目（学校一侧的经费）、经费卡、课题、研究单元。课题管钱（元，预算行只在课题上），研究单元管迭代（币）。支出一律先申请：submit_project_request 的 line_id（课题的预算行）必填，unit_id（哪个研究单元在用）选填，省略即课题自身的开销。课题的执行按研究单元分列读 topic_unit_exec（unit_id 为空的是课题自身），兑给各研究单元的币读 budget_coin_exchange，设备与在用的研究单元读 project_asset。call_action 会改动生产数据，调用前先向使用者确认。set_unit_key 只用来登记研究单元的 API key。从 Aldine 交阶段稿用 aldine_projects 选项目、aldine_snapshot 提交；文件上传用 upload_snapshot_pdf、upload_pitch_material。';
+const MCP_HINT = 'CLAIN 中台的后台接口。先用 whoami 确认身份；list_views / read_view 查数据，研究目录（各研究单元的状态、本期阶段稿和双周表、最近里程碑）用 research_units，里程碑与成果用 milestones（打点经 call_action 调 milestone_save）；list_actions / call_action 办理业务。四个基本对象：项目（学校一侧的经费）、经费卡、课题、研究单元。课题管钱（元，预算行只在课题上），研究单元管迭代（币）。支出一律先申请：submit_project_request 的 line_id（课题的预算行）必填，unit_id（哪个研究单元在用）选填，省略即课题自身的开销。课题的执行按研究单元分列读 topic_unit_exec（unit_id 为空的是课题自身），兑给各研究单元的币读 budget_coin_exchange，设备与在用的研究单元读 project_asset。名单、试做、双选意向、研讨会组织者挂在人员档案上：project_member、trial、recruit_interest、selection_roster 带 person_id 和档案姓名（没登录过的人 user_id 为空），选人读 person_pick；add_project_member、remove_project_member、start_trial、set_seminar_organizer(s) 的人员参数传 person_id（旧的账号 user_id 照收）。call_action 会改动生产数据，调用前先向使用者确认。set_unit_key 只用来登记研究单元的 API key。从 Aldine 交阶段稿用 aldine_projects 选项目、aldine_snapshot 提交；文件上传用 upload_snapshot_pdf、upload_pitch_material。';
 const rpcErr = (id: unknown, code: number, message: string) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
 const bizError = (e: any) => (e?.code === '42501' || e?.code === 'P0001' ? String(e.message) : typeof e?.code === 'string' && /^(22|23)/.test(e.code) ? '数据不合法' : null);
 
@@ -2774,7 +2775,7 @@ async function aldineLog(s: AldineSession, id: string, since: { hash?: string | 
 // 研究单元名单：在名单里的（没离开的）和负责人（与网页 iterate 的 roster 一致）
 async function unitRoster(run: Run, uid: string, unit: string): Promise<[string, string][]> {
   const [p] = await readView(run, uid, 'project', [['id', unit]]);
-  const m = (await readView(run, uid, 'project_member', [['project_id', unit]])).filter((x: any) => !x.left_on).map((x: any): [string, string] => [String(x.user_id), String(x.user_name)]);
+  const m = (await readView(run, uid, 'project_member', [['project_id', unit]])).filter((x: any) => !x.left_on && x.user_id).map((x: any): [string, string] => [String(x.user_id), String(x.user_name)]);
   return p?.owner_id && !m.some(([id]) => id === p.owner_id) ? [[String(p.owner_id), String(p.owner_name ?? '负责人')], ...m] : m;
 }
 type AldineProjectRow = { id: string; name: string; ownerName?: string | null; access?: string; lastEdit?: { at?: string } | null; createdAt?: string };

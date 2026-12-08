@@ -22,7 +22,9 @@ let seen = 0;
 const fresh = async () => { const r = await q('select id, target, payload from feishu_outbox where id > $1 order by id', [seen]); if (r.length) seen = Number(r[r.length - 1].id); return r; };
 const texts = (rows, re) => rows.filter((r) => re.test(r.payload.text ?? ''));
 let seq = 0;
-const user = async (name, role = 'member') => (await q('insert into app_user(name,role,feishu_open_id) values($1,$2,$3) returning id', [name, role, `demo-open-${++seq}`]))[0].id;
+const userAccount = async (name, role = 'member') => (await q('insert into app_user(name,role,feishu_open_id) values($1,$2,$3) returning id', [name, role, `demo-open-${++seq}`]))[0].id;
+// 账号一律有人员档案（0305 起名单、组织者挂在档案上），与正式库一致
+const user = async (...a) => { const id = await userAccount(...a); await q("insert into person(name,user_id,status) values($1,$2,'active')", [a[0], id]); return id; };
 
 const D = await user('虚构主任', 'director'), O1 = await user('虚构组织甲'), O2 = await user('虚构组织乙'), M = await user('虚构成员'), H = await user('虚构人事'), P = await user('虚构汇报人');
 await q("insert into rbac_grant(user_id,role_id,from_date) select $1,id,'2026-01-01' from rbac_role where code='hr'", [H]);

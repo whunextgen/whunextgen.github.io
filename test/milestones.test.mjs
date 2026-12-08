@@ -48,7 +48,9 @@ assert.ok(!/^\s*(update|delete)\b/im.test(body), '迁移顶层没有 update、de
 assert.ok(!/\btruncate\b/i.test(body), '迁移没有 truncate'); n++;
 
 // ---------- 人和单元 ----------
-const user = async (name, role = 'member') => (await q('insert into app_user(name,role) values($1,$2) returning id', [name, role]))[0].id;
+const userAccount = async (name, role = 'member') => (await q('insert into app_user(name,role) values($1,$2) returning id', [name, role]))[0].id;
+// 账号一律有人员档案（0305 起名单、组织者挂在档案上），与正式库一致
+const user = async (...a) => { const id = await userAccount(...a); await q("insert into person(name,user_id,status) values($1,$2,'active')", [a[0], id]); return id; };
 const TO = await user('虚构课题负责人'), P = await user('虚构单元负责人'), A = await user('虚构成员甲'), B = await user('虚构成员乙'), X = await user('虚构旁人');
 const F = await user('虚构财务', 'finance'), D = await user('虚构中心负责人', 'director'), S = await user('虚构助理');
 await q("insert into rbac_grant(user_id,role_id,from_date) select $1,id,'2026-01-01' from rbac_role where code='assistant'", [S]);

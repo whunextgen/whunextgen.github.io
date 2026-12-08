@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { rpc, useViews, type ApiGrant, type BiweeklyReport, type BiweeklyStatus, type Me, type PeoplePick, type Project, type ProjectAllocation, type ProjectAsset, type ProjectMember, type Req, type ResourceRequest, type UnitExec } from '../api';
+import { rpc, useViews, type ApiGrant, type BiweeklyReport, type BiweeklyStatus, type Me, type PeoplePick, type PersonPick, type Project, type ProjectAllocation, type ProjectAsset, type ProjectMember, type Req, type ResourceRequest, type UnitExec } from '../api';
 import { ActionDialog, Badge, Empty, Loading, day, money, num, today } from '../ui';
 import { UnitBasics, UNIT_STATUS, unitHref, type UnitTab } from '../unitBasics';
 import { PITCH, UnitIterate, periodOf, type Pitch, type Query, type SnapPdf, type Snapshot } from '../iterate';
@@ -26,10 +26,10 @@ const periodNo = (p: string) => Math.round((Date.parse(`${day(p)}T00:00:00Z`) - 
 
 export function UnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab: string }) {
   const f = { project_id: id };
-  const { data, error, reload } = useViews<{ units: Project[]; members: ProjectMember[]; people: PeoplePick[]; shares: UnitShare[]; snaps: Snapshot[]; pitches: Pitch[]; queries: Query[]; spdf: SnapPdf[];
+  const { data, error, reload } = useViews<{ units: Project[]; members: ProjectMember[]; people: PeoplePick[]; persons: PersonPick[]; shares: UnitShare[]; snaps: Snapshot[]; pitches: Pitch[]; queries: Query[]; spdf: SnapPdf[];
     bw: BiweeklyStatus[]; reps: BiweeklyReport[]; assets: ProjectAsset[]; allocs: ProjectAllocation[]; resreqs: ResourceRequest[]; uexec: UnitExec[]; reqs: Req[]; agrants: ApiGrant[];
     cgrants: { id: string; project_id: string; hours: string; coins: string; bought_by_name: string | null; bought_at: string; expires_on: string | null }[] }>({
-    units: ['project', { id }], members: ['project_member', f], people: ['people_pick'], shares: ['unit_share', f], snaps: ['snapshot', f], pitches: ['snapshot_pitch', f], queries: ['query', f], spdf: ['snapshot_pdf'],
+    units: ['project', { id }], members: ['project_member', f], people: ['people_pick'], persons: ['person_pick'], shares: ['unit_share', f], snaps: ['snapshot', f], pitches: ['snapshot_pitch', f], queries: ['query', f], spdf: ['snapshot_pdf'],
     bw: ['biweekly_status', f], reps: ['biweekly_report', f], assets: ['project_asset', { unit_id: id }], allocs: ['project_allocation', f], resreqs: ['resource_request', f],
     uexec: ['unit_exec', f], reqs: ['request', f], cgrants: ['compute_grant', f], agrants: ['api_grant', f],
   }, id);
@@ -54,7 +54,7 @@ export function UnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab: strin
   const bw = data.bw[0];
   const reps = [...data.reps].sort((a, b) => b.period_start.localeCompare(a.period_start));
   const roster = (): [string, string][] => {
-    const m = data.members.filter((x) => !x.left_on).map((x): [string, string] => [x.user_id, x.user_name]);
+    const m = data.members.filter((x) => !x.left_on && x.user_id).map((x): [string, string] => [x.user_id!, x.user_name]);
     return r.owner_id && !m.some(([uid]) => uid === r.owner_id) ? [[r.owner_id, r.owner_name ?? t('负责人')], ...m] : m;
   };
   const uploaded = (s?: Snapshot) => !!s && data.spdf.some((x) => x.snapshot_id === s.id && x.source === 'upload' && x.ready);
@@ -147,7 +147,7 @@ export function UnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab: strin
 
   // ---------- 名单与招募 ----------
   const rosterTab = <>
-    <ProjectMembers r={r} me={me} all={data.members} people={data.people} shares={data.shares} setAct={setAct} />
+    <ProjectMembers r={r} me={me} all={data.members} persons={data.persons} shares={data.shares} setAct={setAct} />
     <UnitRecruit unit={r} me={me} onChange={reload} />
   </>;
 

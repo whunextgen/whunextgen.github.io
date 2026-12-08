@@ -14,7 +14,9 @@ let seen = 0;
 const fresh = async () => { const r = await q('select id, target, user_id, status, payload from feishu_outbox where id > $1 order by id', [seen]); if (r.length) seen = Number(r[r.length - 1].id); return r; };
 await q("update path_param set value = to_jsonb('2026-11-01T00:00:00+08'::timestamptz) where key in ('schedule_live_from','agenda_from')");
 let seq = 0;
-const user = async (name, oid = `ou_agendademo${String(++seq).padStart(3, '0')}`) => (await q('insert into app_user(name,feishu_open_id) values($1,$2) returning id', [name, oid]))[0].id;
+const userAccount = async (name, oid = `ou_agendademo${String(++seq).padStart(3, '0')}`) => (await q('insert into app_user(name,feishu_open_id) values($1,$2) returning id', [name, oid]))[0].id;
+// 账号一律有人员档案（0305 起名单、组织者挂在档案上），与正式库一致
+const user = async (...a) => { const id = await userAccount(...a); await q("insert into person(name,user_id,status) values($1,$2,'active')", [a[0], id]); return id; };
 const O1 = await user('虚构组织甲'), O2 = await user('虚构组织乙'), O3 = await user('虚构停用组织'), M = await user('虚构成员'), P = await user('虚构汇报人');
 await q('update app_user set active = false where id = $1', [O3]);
 await q("insert into seminar_organizer(seminar,user_id) values ('cog',$1),('cog',$2),('cog',$3)", [O1, O2, O3]);

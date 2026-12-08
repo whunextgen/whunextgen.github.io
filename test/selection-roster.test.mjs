@@ -35,7 +35,7 @@ assert.equal(rows.find(r=>r.name==='虚构多课题').projects.length,2);
 assert.equal(rows.find(r=>r.name==='虚构已加入').projects[0].parent_name,'DEMO-A');
 assert.equal(rows.find(r=>r.name==='虚构未加入').projects.length,0);
 assert.equal((await as(none)).length,1);assert.equal((await as(owner)).length,0);assert.equal((await as(null)).length,0);
-assert.deepEqual(Object.keys(rows[0]).sort(),['id','user_id','name','kind','rank','rank_label','selection_status','projects','interests'].sort());
+assert.deepEqual(Object.keys(rows[0]).sort(),['id','user_id','name','kind','rank','rank_label','selection_status','projects','interests','person_id'].sort());
 // 验证负责人在现有名单中加人后，统计即时变为已加入；退出后恢复未加入。
 await q("update project_member set joined_on=app_today() where user_id=$1 and project_id=$2 and left_on is null",[none,unit]);assert.equal((await as(hr)).find(r=>r.user_id===none).selection_status,'joined');
 await q('update project_member set left_on=app_today() where user_id=$1 and project_id=$2 and left_on is null',[none,unit]);assert.equal((await as(hr)).find(r=>r.user_id===none).selection_status,'unselected');

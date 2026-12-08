@@ -11,7 +11,9 @@ const call = (uid, sql, p = []) => as(uid, () => q(sql, p));
 const val = async (uid, sql, p = []) => Object.values((await call(uid, sql, p))[0])[0];
 const raises = async (re, fn) => { try { await fn(); assert.fail('no error'); } catch (e) { assert.match(e.message, re); n++; } };
 let seq = 0;
-const user = async (name) => (await q('insert into app_user(name,role,feishu_union_id) values($1,$2,$3) returning id', [name, 'member', `on_demoald${String(++seq).padStart(4, '0')}`]))[0].id;
+const userAccount = async (name) => (await q('insert into app_user(name,role,feishu_union_id) values($1,$2,$3) returning id', [name, 'member', `on_demoald${String(++seq).padStart(4, '0')}`]))[0].id;
+// 账号一律有人员档案（0305 起名单、组织者挂在档案上），与正式库一致
+const user = async (...a) => { const id = await userAccount(...a); await q("insert into person(name,user_id,status) values($1,$2,'active')", [a[0], id]); return id; };
 const P = await user('虚构课题负责人'), A = await user('虚构甲'), B = await user('虚构乙'), X = await user('虚构旁人');
 const topic = (await q("insert into project(code,name,owner_id,layer,active,proposed,kind) values('DEMO-T','虚构课题',$1,'big',true,false,'project') returning id", [P]))[0].id;
 const unit = (await q("insert into project(code,name,owner_id,layer,parent_id,active,proposed,kind) values('DEMO-T-1','虚构研究单元',$1,'paper',$2,true,false,'project') returning id", [P, topic]))[0].id;

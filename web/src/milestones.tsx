@@ -99,7 +99,7 @@ export function UnitMilestones({ unit, me, snaps }: { unit: Project; me: Me; sna
     run: () => rpc('milestone_delete', { id: m.id }) });
   const people = (): [string, string][] => {
     const m = new Map<string, string>(); if (unit.owner_id) m.set(unit.owner_id, unit.owner_name ?? t('负责人'));
-    for (const x of data.members) m.set(x.user_id, x.user_name + (x.left_on ? t('（已离开）') : ''));
+    for (const x of data.members) if (x.user_id) m.set(x.user_id, x.user_name + (x.left_on ? t('（已离开）') : ''));
     return [...m.entries()];
   };
   const editAch = (a: Achievement) => setAct({ title: t('修改成果'), submitLabel: t('保存'),
