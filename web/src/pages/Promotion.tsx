@@ -204,7 +204,7 @@ export function PromotionPage({ me }: { me: Me }) {
           <p className="sub2" style={{ margin: '0 0 6px' }}>
             {t('成果：')}<a href={`#/milestones#sec-ach-${r.achievement_id ?? fromId}`}>{a.title}</a>
             {[a.venue, a.year].filter(Boolean).length > 0 && ` · ${[a.venue, a.year].filter(Boolean).join(' ')}`}
-            {a.project_id && <> · <a href={`#/research/${a.project_id}`}>{t(a.unit_code ? `{code} {name}` : '{name}', { code: a.unit_code ?? '', name: a.unit_name ?? '' })}</a></>}
+            {a.project_id && <> · <a href={`#/research/${a.project_id}`}>{[a.unit_code, a.unit_name].filter(Boolean).join(' ')}</a></>}
           </p>); })()}
         {r.notice_title && <p style={{ margin: '0 0 4px' }}><b>{r.notice_title}</b>{r.at_all && <span className="sub2"> · {t('@所有人')}</span>}</p>}
         {!r.direct && <p style={{ whiteSpace: 'pre-wrap', margin: '0 0 8px' }}>{r.content}</p>}
@@ -315,9 +315,10 @@ export function PromotionPage({ me }: { me: Me }) {
         submitLabel={t('提交')}
         hint={editing?.note
           ? t('上次退回的意见：{note}', { note: editing.note })
+          : fromA ? t('内容按成果「{0}」带出，可以改；改完连同通知原文一起送给审批人。', { 0: fromA.title })
           : t('内容连同通知原文一起送给审批人；没有现成通知的，审批人起草后给你看。')}
         fields={[
-          { name: 'content', label: t('要宣传的内容（做什么、面向谁、希望达到什么效果）'), type: 'area', value: editing?.content ?? '' },
+          { name: 'content', label: t('要宣传的内容（做什么、面向谁、希望达到什么效果）'), type: 'area', value: editing?.content ?? (fromA ? fromAchievementText(fromA) : '') },
           { name: 'has_notice', label: t('通知已经写好了'), type: 'check', value: editing?.has_notice ? 'true' : 'false' },
           { name: 'notice', label: t('通知原文（写好了才填）'), type: 'area', required: false, value: editing?.notice ?? '' },
           { name: 'channels', label: t('期望的发布渠道（可不选，由审批人定）'), type: 'multi', options: CH_OPTIONS, required: false, value: arr(editing?.want_channels).join(',') },
@@ -325,8 +326,12 @@ export function PromotionPage({ me }: { me: Me }) {
         onSubmit={(v) => {
           const has = v.has_notice === 'true';
           if (has && !v.notice.trim()) return Promise.reject(new Error(t('勾了「通知已经写好了」，请附上通知原文')));
+          // 关联的成果：改后重提时沿用这条申请原有的成果；新申请用带进来的那条
+          const achievement = editing?.achievement_id ?? (fromA ? fromA.achievement_id : null);
           const args = { content: v.content, has_notice: has, notice: has ? v.notice : null, channels: v.channels || null };
-          return form === 'new' ? ok(rpc('submit_promotion', args)) : ok(rpc('resubmit_promotion', { seq: form, ...args }));
+          return form === 'new'
+            ? ok(rpc('submit_promotion', { ...args, achievement }))
+            : ok(rpc('resubmit_promotion', { seq: form, ...args, achievement }));
         }}
         onClose={() => setForm('')} />}
 
