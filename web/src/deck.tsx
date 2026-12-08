@@ -17,7 +17,7 @@ type Material = { pitch_id: string; name: string | null; kind: 'pdf' | 'ppt' | '
 type SnapPdf = { snapshot_id: string; status: string; error: string | null; perm_denied: boolean; ready: boolean };
 export type DeckData = { m: Meeting[]; pitches: Pitch[]; queries: Query[]; people: PeoplePick[]; sync: Sync[]; drafts: Draft[]; seminars: Seminar[]; order: Order[]; tr: Transcript[];
   cards: { pitch_id: string; cards: number }[]; mats: Material[]; spdf: SnapPdf[]; mp: { event_id: string; pitch_id: string }[] };
-type P = Pitch & { person_id?: string | null; person_name?: string | null; title?: string | null };
+type P = Pitch & { title?: string | null };
 // 位置：开会的人翻到哪一页（存在服务端，与会者每 2 秒读一次）
 interface Pos { key: string; page?: number; timer?: { pitch: string; at: number } | null; call?: string | null;
   pick?: { pitch: string; body: string; axis: string | null; page: number | null; asker: string | null } | null }
@@ -25,7 +25,7 @@ interface Act { title: string; hint?: ReactNode; label: string; fields: Field[];
 
 const AXIS_HELP: Record<string, string> = { li: t('这个问题值不值得做'), ju: t('为什么别人没解决'), ti: t('方法和证据站不站得住'), yong: t('结果对别人有什么用') };
 const axisName = (a: string | null | undefined) => AXES.find(([k]) => k === a)?.[1] ?? '';
-const who = (p: P) => p.person_name ? `${p.person_name} · ${p.title ?? t('稿件')}` : p.project_name;
+const who = (p: P) => p.project_name;
 const fmt = (p: P) => p.format === 'poster' ? t('海报') : p.format === 'oral' ? t('口头报告') : t('报告申请待定');
 const mmss = (ms: number) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const SYNC_BAD = /返回|失败|取不到|未配置|权限|不对/;
@@ -117,7 +117,7 @@ export function SeminarDeck({ id, data, reload }: { id: string; data: DeckData; 
     run: (v) => rpc('pitch_to_meeting', { pitch: v.pitch, event: m.id, format: v.format }) });
   const sem = data.seminars.find((x) => x.code === m.seminar);
   const target = (p: P) => p.format === 'poster' ? sem?.poster_target ?? 1 : sem?.oral_target ?? 3;
-  const priorOf = (p: P) => data.queries.filter((q) => q.project_id === p.project_id && (q as Query & { person_id?: string | null }).person_id == p.person_id && q.status === 'open' && q.parent_id == null && q.period_start < p.period_start);
+  const priorOf = (p: P) => data.queries.filter((q) => q.project_id === p.project_id && q.status === 'open' && q.parent_id == null && q.period_start < p.period_start);
   const draftsOf = (pid: string) => data.drafts.filter((d) => d.pitch_id === pid);
   const cardCount = (pid: string) => data.cards.find((c) => c.pitch_id === pid)?.cards ?? 0;
 
@@ -216,7 +216,7 @@ export function SeminarDeck({ id, data, reload }: { id: string; data: DeckData; 
     if (kind === 'title') return <section className="dk-slide dk-title">
       <div className="dk-eyebrow">{fmt(pitch)}{pitch.minutes ? t(' · {minutes} 分钟', { minutes: pitch.minutes }) : ''} {tn('· 第 {seq} 次阶段稿', { seq: pitch.seq })}</div>
       <h1>{pitch.title ?? pitch.project_name}</h1>
-      <p className="dk-who">{pitch.person_name ? `${pitch.person_name} · ${pitch.project_name}` : t('研究单元 {project_code}', { project_code: pitch.project_code })}</p>
+      <p className="dk-who">{t('研究单元 {project_code}', { project_code: pitch.project_code })}</p>
       <MaterialBar p={pitch} mat={data.mats.find((x) => x.pitch_id === pitch.id)} reload={reload} />
     </section>;
     if (kind === 'prior') { const prior = priorOf(pitch); const again = new Set(data.queries.filter((q) => q.pitch_id === pitch.id && q.status === 'again').map((q) => q.parent_id));

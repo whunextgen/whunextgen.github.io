@@ -45,8 +45,8 @@ export function UnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab: strin
 
   const per = periodOf(today());
   const live = r.unit_status === 'active';
-  const snaps = data.snaps.filter((x) => !x.person_id).sort((a, b) => b.seq - a.seq);
-  const cur = snaps.find((x) => day(x.period_start) === per);
+  const snaps = [...data.snaps].sort((a, b) => b.seq - a.seq);
+  const cur = snaps.find((x) => day(x.period_start) === per && !x.title);
   const curPitches = cur ? data.pitches.filter((x) => x.snapshot_id === cur.id) : [];
   const onRoster = r.owner_id === me.id || r.member;
   const canSubmit = live && onRoster;
@@ -120,19 +120,20 @@ export function UnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab: strin
       <h3>{t('迭代历史')} <span className="h3sub">{tn('共 {n} 次阶段稿 · 每两周一期', { n: snaps.length })}</span></h3>
       <p className="hint">{t('每一格是一期：第几次阶段稿、版本、会上记入的质疑数、是否从 Aldine 交。点格子进入那一期的阶段稿页；虚线格是那一期没有交。')}</p>
       {periods.length === 0 ? <Empty>{t('还没有交过阶段稿。')}</Empty> : <div className="unit-iters">{periods.map((p) => {
-        const s = snaps.find((x) => day(x.period_start) === p);
-        if (!s) return <div key={p} className="unit-iter miss"><span className="sub2">{tn('第 {n} 期 · {0}', { n: periodNo(p), 0: p.slice(5) })}</span><b>{p === per ? t('本期尚未提交') : t('未交')}</b></div>;
-        const qs = data.queries.filter((q) => q.snapshot_seq === s.seq);
+        // 一期通常一份；原来的本人稿件并入时（0304）同一期可能多一份，带着原来的说明（开题稿、综述），各占一格
+        const inP = snaps.filter((x) => day(x.period_start) === p).sort((x, y) => x.seq - y.seq);
+        if (inP.length === 0) return <div key={p} className="unit-iter miss"><span className="sub2">{tn('第 {n} 期 · {0}', { n: periodNo(p), 0: p.slice(5) })}</span><b>{p === per ? t('本期尚未提交') : t('未交')}</b></div>;
         const bwr = data.reps.find((x) => day(x.period_start) === p);
+        return inP.map((s) => { const qs = data.queries.filter((q) => q.snapshot_seq === s.seq);
         const ps = data.pitches.filter((x) => x.snapshot_id === s.id);
-        return <a key={p} className={`unit-iter${p === per ? ' cur' : ''}`} href={`#/snapshot/${s.id}`}>
+        return <a key={s.id} id={`snap-${s.id}`} className={`unit-iter${p === per ? ' cur' : ''}`} href={`#/snapshot/${s.id}`}>
           <span className="sub2">{tn('第 {n} 期 · {0}', { n: periodNo(p), 0: p.slice(5) })}</span>
-          <b>{tn('第 {seq} 次阶段稿', { seq: s.seq })}</b>
+          <b>{tn('第 {seq} 次阶段稿', { seq: s.seq })}{s.title ? ` · ${s.title}` : ''}</b>
           <span>{s.aldine_commit ? <>{t('版本')} <code>{s.aldine_commit.slice(0, 7)}</code></> : <span className="sub2" style={{ marginLeft: 0 }}>{t('贴链接交的')}</span>}</span>
           <span>{tn('质疑 {n} 条', { n: qs.filter((q) => !q.parent_id).length })}{qs.some((q) => q.parent_id) ? t('（再次提出 {n}）', { n: qs.filter((q) => q.parent_id).length }) : ''}</span>
           <span>{s.aldine_project ? <Badge tone="ok">{t('从 Aldine')}</Badge> : <Badge>{t('链接')}</Badge>}{ps.some((x) => x.status === 'closed' || x.status === 'accepted') && <> <Badge>{t('上过研讨会')}</Badge></>}</span>
           {bwr && <span className="sub2" style={{ marginLeft: 0 }}>{t('双周表 · {0}', { 0: bwStage(bwr.stage) })}</span>}
-        </a>; })}</div>}
+        </a>; }); })}</div>}
     </section>
     {reps.length > 0 && <section className="card"><h3>{t('历次双周表')} <span className="h3sub">{reps.length} {t('期')}</span></h3><BiweeklyHistory rows={reps} /></section>}
   </>;

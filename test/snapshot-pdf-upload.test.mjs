@@ -31,8 +31,9 @@ let m = (await call(P, 'select can_upload, label, title, seq, period_start::text
 assert.deepEqual([m.can_upload, m.label, m.title, m.seq, m.period_start], [true, '虚构研究单元', null, 1, '2026-11-23']); n++;
 assert.equal((await call(A, 'select can_upload from snapshot_upload_meta($1)', [unit]))[0].can_upload, true); n++;   // 名单里的人
 assert.equal((await call(X, 'select can_upload from snapshot_upload_meta($1)', [unit]))[0].can_upload, false); n++;  // 旁人不能
-m = (await call(Q, "select * from snapshot_upload_meta($1,'综述')", [topic]))[0];
-assert.deepEqual([m.can_upload, m.label, m.title, m.seq], [true, '虚构本人', '综述', 1]); n++;                          // 本人稿件挂在课题下
+const GONE = /本人稿件已并入研究单元，请用研究单元编号/;
+await raises(GONE, () => call(Q, "select * from snapshot_upload_meta($1,'综述')", [topic]));                          // 本人稿件已并入研究单元（0304）
+await raises(GONE, () => stage(Q, topic, 'DemoUpTokQ000', '综述'));
 await raises(/负责人和名单里的人/, () => stage(X, unit, 'DemoUpTokX001'));
 await raises(/文件不对/, () => stage(P, unit, 'bad token'));
 await raises(/50MB/, () => call(P, "select snapshot_upload_save($1,'DemoUpTokBig1','a.pdf',52428801)", [unit]));
@@ -64,10 +65,12 @@ const snapF = (await call(R, 'select save_snapshot($1,$2) id', [unit2, DOC]))[0]
 assert.deepEqual(await pdfRow(snapF), { status: 'queued', source: 'export', file_token: null, link: DOC }); n++;
 assert.ok((await call(null, 'select snapshot_id from snapshot_pdf_todo()')).some((t) => t.snapshot_id === snapF)); n++;
 
-// ---------- 本人稿件、当场提交并申请 ----------
-await raises(/请上传本期的 PDF/, () => call(Q, "select save_personal_snapshot($1,'综述',$2)", [topic, OVL]));
-const upQ1 = await stage(Q, topic, 'DemoUpTokQ001', '综述');
-const ps = (await call(Q, "select save_personal_snapshot($1,'综述',$2,null,$3) id", [topic, OVL, upQ1]))[0].id;
+// ---------- 原来交本人稿件的人：在自己的研究单元里交；当场提交并申请 ----------
+await raises(GONE, () => call(Q, "select save_personal_snapshot($1,'综述',$2)", [topic, OVL]));
+const unitQ = await mkUnit('DEMO-T-Q', '虚构本人单元', Q);
+await raises(/请上传本期的 PDF/, () => call(Q, 'select save_snapshot($1,$2,null,$3)', [unitQ, OVL, [Q]]));
+const upQ1 = await stage(Q, unitQ, 'DemoUpTokQ001');
+const ps = (await call(Q, 'select save_snapshot($1,$2,null,$3,$4) id', [unitQ, OVL, [Q], upQ1]))[0].id;
 assert.deepEqual(await pdfRow(ps), { status: 'done', source: 'upload', file_token: 'DemoUpTokQ001', link: OVL }); n++;
 const S1 = (await q("insert into meeting_session(kind,seminar,held_on,starts_at,minutes,cfp_until,cfp_sent_at) values('seminar','cog','2026-11-27','2026-11-27T20:00:00+08',60,'2026-11-27T18:00:00+08','2026-11-24T10:00:00+08') returning id"))[0].id;
 const unit3 = await mkUnit('DEMO-T-3', '虚构第三单元', P);
@@ -92,9 +95,9 @@ today = '2026-12-09'; now = '2026-12-09T10:00:00+08';
 await q("insert into meeting_session(kind,seminar,held_on,starts_at,minutes,cfp_until,cfp_sent_at) values('seminar','cog','2026-12-11','2026-12-11T20:00:00+08',60,'2026-12-11T18:00:00+08','2026-12-08T10:00:00+08')");
 await raises(/当前角色/, () => call(P, 'select snapshot_pdf_remind_tick()'));
 assert.equal((await call(null, 'select snapshot_pdf_remind_tick() k'))[0].k, 0); n++;   // 还没到报告截止前 24 小时
-// 本人稿件的作者本期已经交了、上传了 PDF：不提醒
-const upQ = await stage(Q, topic, 'DemoUpTokQ002', '综述');
-await call(Q, "select save_personal_snapshot($1,'综述',$2,null,$3)", [topic, OVL, upQ]);
+// 本期已经交了、上传了 PDF 的：不提醒
+const upQ = await stage(Q, unitQ, 'DemoUpTokQ002');
+await call(Q, 'select save_snapshot($1,$2,null,$3,$4)', [unitQ, OVL, [Q], upQ]);
 now = '2026-12-10T20:00:00+08';
 const before = (await q('select coalesce(max(id),0) m from feishu_outbox'))[0].m;
 assert.equal((await call(null, 'select snapshot_pdf_remind_tick() k'))[0].k, 2); n++;
@@ -122,10 +125,9 @@ assert.equal((await q('select aldine_project from snapshot where id=$1', [a1.id]
 const a2 = await ald(A, unit4, C2, 'DemoAldTok002');
 assert.equal(a2.old, 'DemoUpTok0004'); n++;
 assert.deepEqual(await pdfRow(a1.id), { status: 'done', source: 'export', file_token: 'DemoAldTok002', link: 'https://clain-finance.pages.dev/nas/aldine/p/demoald1' }); n++;
-// 下一期截止前：本期从 Aldine 交的（研究单元、本人稿件）不提醒；上一期贴 Overleaf 链接、本期还没交的照旧提醒（对照）
+// 下一期截止前：本期从 Aldine 交的不提醒；上一期贴 Overleaf 链接、本期还没交的照旧提醒（对照）
 today = '2026-12-23'; now = '2026-12-23T10:00:00+08';
 await ald(P, unit4, C1, 'DemoAldTok003');
-await call(X, "select save_aldine_personal_snapshot($1,'方案',$2,$3,'DemoAldTokX01',1000,null)", [topic, 'demoald2', C1]);
 now = '2026-12-24T20:00:00+08';
 await q("insert into meeting_session(kind,seminar,held_on,starts_at,minutes,cfp_until,cfp_sent_at) values('seminar','cog','2026-12-25','2026-12-25T20:00:00+08',60,'2026-12-25T18:00:00+08','2026-12-22T10:00:00+08')");
 const before2 = (await q('select coalesce(max(id),0) m from feishu_outbox'))[0].m;

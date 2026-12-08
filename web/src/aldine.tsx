@@ -6,9 +6,9 @@ import { act as actName, explain, word } from './terms-ui';
 import { day } from './ui';
 import { t, tn } from './i18n';
 
-// 提交阶段稿（研究单元、本人稿件，以及报告申请里的当场提交）：从 Aldine 选项目，或贴稿件的链接。
+// 提交阶段稿（研究单元，以及报告申请里的当场提交）：从 Aldine 选项目，或贴稿件的链接。阶段稿只由研究单元交（本人稿件已并入研究单元，0304）。
 // 从 Aldine：浏览器用本人的 Aldine 登录（同源 /nas/aldine/，Cookie 只在那条路径下）列出本人看得到的项目、编译 main、取 PDF，
-// 交给正则存进云空间（0293、0294）；研究单元按 Aldine 的提交记录预先勾好本期有改动的成员，本人稿件的作者只有本人。
+// 交给正则存进云空间（0293、0294）；按 Aldine 的提交记录预先勾好本期有改动的成员。
 // 正则不保存、也不需要任何 Aldine 的凭据
 
 type AldineProject = { id: string; name: string; ownerName?: string | null; access?: 'owner' | 'member' | 'link'; lastEdit?: { at?: string } | null; createdAt?: string };
@@ -97,7 +97,7 @@ export function aldineErrText(e: unknown, pick: string): ReactNode {
   return (e as Error).message;
 }
 
-// 编译 main、取编出的 PDF 和 main 当前的版本号，装进交给正则的表单（研究单元、本人稿件、当场提交共用）
+// 编译 main、取编出的 PDF 和 main 当前的版本号，装进交给正则的表单（研究单元、当场提交共用）
 export async function aldineForm(pick: string, setBusy: (s: string) => void, fields: Record<string, string | null | undefined>): Promise<FormData> {
   setBusy(t('正在编译…'));
   const res = await compileMain(pick, (s) => { const w = compileWaitStage(s);
@@ -191,9 +191,9 @@ export const PdfUpload = ({ uploaded, setPdf }: { uploaded: boolean; setPdf: (f:
   <label className="field"><span>{uploaded ? t('本期的 PDF（已上传过，可重新上传替换）') : t('本期的 PDF')}</span>
     <input type="file" accept=".pdf,application/pdf" required={!uploaded} onChange={(e) => setPdf(e.target.files?.[0])} /><small className="hint">{UPLOAD_PDF_HINT}</small></label>;
 // 交贴链接的阶段稿前：要上传的先传，返回上传的编号；本期已上传过、又没选新文件的不再传
-export async function pdfFor(link: string, pdf: File | undefined, uploaded: boolean, project: string, title: string | null): Promise<string | null> {
+export async function pdfFor(link: string, pdf: File | undefined, uploaded: boolean, project: string): Promise<string | null> {
   if (!needsPdf(link)) return null;
-  if (pdf) return uploadSnapshotPdf(project, title, pdf);
+  if (pdf) return uploadSnapshotPdf(project, pdf);
   if (uploaded) return null;
   throw new Error(UPLOAD_PDF_HINT);
 }
@@ -233,7 +233,7 @@ export function SnapshotDialog({ unit, cur, uploaded = false, history, roster, m
       if (!shared) { setErr(t('请先在飞书里把稿件文档的分享设为「组织内获得链接的人可阅读」，再勾选确认')); return; }
       setBusy(t('处理中…'));
       try {
-        const up = await pdfFor(link, pdf, uploaded, unit.id, null);
+        const up = await pdfFor(link, pdf, uploaded, unit.id);
         await rpc('save_snapshot', { project: unit.id, link: link.trim(), note: note.trim() || null, authors, pdf: up }); onDone(); ref.current?.close();
       }
       catch (e) { setErr((e as Error).message); setBusy(null); }
@@ -262,75 +262,6 @@ export function SnapshotDialog({ unit, cur, uploaded = false, history, roster, m
           {roster.map(([id, name]) => <label key={id} className="field check"><input type="checkbox" checked={authors.includes(id)} onChange={() => toggle(id)} />
             <span>{name}{mode === 'aldine' && fromAldine.has(id) && <small className="sub2">{t('Aldine 上有提交')}</small>}</span></label>)}
         </fieldset>
-        {mode === 'link' ? <SharedCheck shared={shared} setShared={setShared} /> : <AldineNote />}
-        {err && <div className="msg bad" role="alert">{err}</div>}
-        <div className="actions">
-          <button type="button" className="ghost" onClick={close} disabled={!!busy}>{t('取消')}</button>
-          <button type="submit" disabled={!!busy || (mode === 'aldine' && !pick)}>{busy ?? (mode === 'aldine' ? t('编译并提交') : cur ? word('edit') : word('submit'))}</button>
-        </div>
-      </form>
-    </dialog>
-  );
-}
-
-// ---------- 本人稿件（开题稿、综述、方案报告、立场论文等），挂在一个已立项课题之下；作者只有本人 ----------
-export function PersonalSnapshotDialog({ topics, cur, uploaded = false, mine, current, me, period, onClose, onDone }: {
-  topics: [string, string][]; cur?: Snapshot; uploaded?: boolean; mine: Snapshot[]; current: Snapshot[]; me: Me; period: string; onClose: () => void; onDone: () => void;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => { ref.current?.showModal(); }, []);
-  const latest = [...mine].sort((a, b) => b.period_start.localeCompare(a.period_start) || b.seq - a.seq)[0];
-  const [mode, setMode] = useState<'aldine' | 'link'>(() => defaultMode(cur ?? latest));
-  const [topic, setTopic] = useState(cur?.project_id ?? '');
-  const [title, setTitle] = useState(cur?.title ?? '');
-  const [note, setNote] = useState(cur?.note ?? '');
-  const [link, setLink] = useState(cur && !cur.aldine_project ? cur.link : '');
-  const [shared, setShared] = useState(false);
-  const [pdf, setPdf] = useState<File | undefined>();   // 贴的链接不是飞书文档的，本期的 PDF（0296）
-  const [pick, setPick] = useState(cur?.aldine_project ?? latest?.aldine_project ?? '');
-  const [busy, setBusy] = useState<string | null>(null);
-  const [err, setErr] = useState<ReactNode>(null);
-  const dirty = note !== (cur?.note ?? '') || title !== (cur?.title ?? '') || link !== (cur && !cur.aldine_project ? cur.link : '');
-  const close = () => { if (busy) return; if (dirty && !window.confirm(t('填写的内容还没有提交，确定放弃吗？'))) return; ref.current?.close(); };
-
-  const submit = async () => {
-    setErr(null);
-    if (!topic || !title.trim()) { setErr(t('请选挂在哪个课题之下，并写明是哪一项成果')); return; }
-    if (note.trim().length > 500) { setErr(t('说明不得超过 500 个字')); return; }
-    if (mode === 'link') {
-      if (!/^https?:\/\//.test(link.trim())) { setErr(t('请填写稿件的链接')); return; }
-      if (!shared) { setErr(t('请先在飞书里把稿件文档的分享设为「组织内获得链接的人可阅读」，再勾选确认')); return; }
-      setBusy(t('处理中…'));
-      try {
-        const up = await pdfFor(link, pdf, uploaded, topic, title.trim());
-        await rpc('save_personal_snapshot', { topic, title: title.trim(), link: link.trim(), note: note.trim() || null, pdf: up }); onDone(); ref.current?.close();
-      }
-      catch (e) { setErr((e as Error).message); setBusy(null); }
-      return;
-    }
-    if (!pick) { setErr(t('请先选一个 Aldine 项目')); return; }
-    try {
-      const fd = await aldineForm(pick, setBusy, { kind: 'person', project: topic, title: title.trim(), note: note.trim() });
-      await postForm('/api/snapshot-aldine', fd);
-      onDone(); setBusy(null); ref.current?.close();
-    } catch (e) { setErr(aldineErrText(e, pick)); setBusy(null); }
-  };
-
-  const others = current.filter((y) => y.id !== cur?.id);
-  const head = cur ? t('{0}：「{title}」', { 0: actName('edit', 'snapshot'), title: cur.title }) : t('{0}（本人{1}）', { 0: actName('submit', 'snapshot'), 1: word('draft') });
-  return (
-    <dialog ref={ref} className="snap-dialog" onClose={onClose} onCancel={(e) => { e.preventDefault(); close(); }}>
-      <form onSubmit={(e) => { e.preventDefault(); submit(); }}>
-        <h3>{head}</h3>
-        <div className="hint">{t('本期每个课题之下一份，再交即{0}{1}。回应这份稿件上的{2}同样记{3}。', { 0: word('edit'), 1: others.length ? t('；本期已交 {0}', { 0: others.map((y) => t('「{title}」', { title: y.title })).join('') }) : '', 2: word('query'), 3: word('nominal') })}</div>
-        <label className="field"><span>{t('挂在哪个课题之下')}</span><select value={topic} onChange={(e) => setTopic(e.target.value)} required disabled={!!cur}>
-          <option value="">{t('请选择')}</option>{topics.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
-        <label className="field"><span>{t('哪一项成果（如开题稿、综述、方案报告、立场论文）')}</span><input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={60} required /></label>
-        <SourceTabs mode={mode} setMode={(m) => { setMode(m); setErr(null); }} />
-        {mode === 'aldine' ? <AldinePicker pick={pick} setPick={setPick} history={mine} period={period} me={me.id} />
-          : <><label className="field"><span>{t('{0}的链接', { 0: word('draft') })}</span><input value={link} onChange={(e) => setLink(e.target.value)} required /></label>
-            {needsPdf(link) && <PdfUpload uploaded={uploaded} setPdf={setPdf} />}</>}
-        <label className="field"><span>{t('本期改了什么（选填）')}</span><textarea rows={4} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} /></label>
         {mode === 'link' ? <SharedCheck shared={shared} setShared={setShared} /> : <AldineNote />}
         {err && <div className="msg bad" role="alert">{err}</div>}
         <div className="actions">

@@ -1,5 +1,5 @@
 // 从 Aldine 提交阶段稿（0293）：表单校验、PDF 文件头；提交记录里哪些算本期（版本号比较）、算谁的、对到名单上的谁；编译结果能不能用。只用虚构数据
-import { isPdfBytes, parseAldineSnapshotForm, tinyPdf } from '../src/index.ts';
+import { isPdfBytes, parseAldineSnapshotForm, tinyPdf, PERSONAL_GONE } from '../src/index.ts';
 import { aldineProjectOfLink, authorsSince, commitPeople, commitsSince, compileOutcome, matchAuthors, normName, previousVersion, safeOutputUrl, type AldineCommit } from '../../web/src/aldine-core.ts';
 let bad = 0, n = 0; const ok = (c: unknown, name: string) => { n++; if (!c) { bad++; console.log('FAIL', name); } };
 const eq = (a: unknown, b: unknown, name: string) => ok(JSON.stringify(a) === JSON.stringify(b), `${name}：${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`);
@@ -23,13 +23,11 @@ ok('error' in parseAldineSnapshotForm(form({ note: '字'.repeat(501) })), '说�
 ok('error' in parseAldineSnapshotForm(form({ file: null })), '没有 PDF');
 ok('error' in parseAldineSnapshotForm(form({ file: 'not a file' })), 'PDF 是文字');
 { const r = parseAldineSnapshotForm(form({ authors: '', note: '' })); ok(!('error' in r) && r.authors.length === 0 && r.note === null, '可以不勾成员、不写说明'); }
-// 本人稿件、当场提交（0294）
-{ const r = parseAldineSnapshotForm(form({ kind: 'person', title: ' 综述 ', authors: '' }));
-  ok(!('error' in r) && r.kind === 'person' && r.title === '综述' && r.session === null, '本人稿件：写明哪一项成果'); }
-{ const r = parseAldineSnapshotForm(form()); ok(!('error' in r) && r.kind === 'unit' && r.title === null, '不写 kind 的按研究单元'); }
-ok('error' in parseAldineSnapshotForm(form({ kind: 'person', authors: '' })), '本人稿件没写哪一项成果');
-ok('error' in parseAldineSnapshotForm(form({ kind: 'person', title: '字'.repeat(61), authors: '' })), '哪一项成果太长');
-ok('error' in parseAldineSnapshotForm(form({ kind: 'person', title: '综述' })), '本人稿件不带有改动的成员');
+// 本人稿件已并入研究单元（0304）：kind=person、带 title 的旧表单给清楚的去处；当场提交（0294）
+for (const o of [{ kind: 'person', title: ' 综述 ', authors: '' }, { kind: 'person' }, { title: '综述' }]) {
+  const r = parseAldineSnapshotForm(form(o)); ok('error' in r && r.error === PERSONAL_GONE, `本人稿件的旧表单报错：${JSON.stringify(o)}`); }
+{ const r = parseAldineSnapshotForm(form()); ok(!('error' in r) && r.kind === 'unit' && !('title' in r), '不写 kind 的按研究单元'); }
+{ const r = parseAldineSnapshotForm(form({ kind: 'unit' })); ok(!('error' in r) && r.kind === 'unit', 'kind=unit 照收'); }
 ok('error' in parseAldineSnapshotForm(form({ kind: 'team' })), 'kind 不对');
 { const r = parseAldineSnapshotForm(form({ session: V })); ok(!('error' in r) && r.session === V, '当场提交带上场次'); }
 ok('error' in parseAldineSnapshotForm(form({ session: 'x' })), '场次不是编号');

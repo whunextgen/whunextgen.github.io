@@ -201,12 +201,25 @@ await run(A, `select set_unit_basic($1::text::uuid, 'aldine_main', 'demoproj01')
 { const r = await tool(rwA, 'aldine_snapshot', { project: unit, authors: [A] });
   ok(!r.isError && r.data.status === 'submitted' && r.data.aldine === 'demoproj01', '不给 aldine 的用研究单元的主 Aldine 项目', r.text); }
 
-// ---------- 本人稿件 ----------
-{ const r = await tool(rwA, 'aldine_snapshot', { kind: 'person', project: topic, aldine: 'demoproj01', title: '虚构综述' });
-  ok(!r.isError && r.data.status === 'submitted', '交本人稿件', r.text);
-  const [s] = await run(A, `select person_id, title, aldine_project from api.snapshot where id = $1`, [r.data.snapshot]);
-  ok(s?.person_id === A && s.title === '虚构综述' && s.aldine_project === 'demoproj01', '本人稿件记在本人名下', JSON.stringify(s)); }
-{ const r = await tool(rwA, 'aldine_snapshot', { kind: 'person', project: topic, aldine: 'demoproj01' }); ok(r.isError && /哪一项成果/.test(r.text), '本人稿件要写哪一项成果'); }
+// ---------- 本人稿件已并入研究单元（0304）：旧参数给清楚的报错，不去编译、不留下阶段稿 ----------
+{ const before = aldine.compiles, nSnap = (await asAdmin(() => q(`select count(*)::int c from snapshot`)))[0].c;
+  for (const args of [{ kind: 'person', project: topic, aldine: 'demoproj01', title: '虚构综述' }, { kind: 'person', project: topic, aldine: 'demoproj01' }, { project: unit, aldine: 'demoproj01', title: '虚构综述' }]) {
+    const r = await tool(rwA, 'aldine_snapshot', args);
+    ok(r.isError && r.text.includes('本人稿件已并入研究单元，请用研究单元编号'), `aldine_snapshot 的本人稿件参数报错：${JSON.stringify(args)}`, r.text); }
+  ok(aldine.compiles === before && (await asAdmin(() => q(`select count(*)::int c from snapshot`)))[0].c === nSnap, '报错的不编译、不留下阶段稿');
+  const sch = MCP_TOOLS.find((x) => x.name === 'aldine_snapshot')!.inputSchema as any;
+  ok(!('kind' in sch.properties) && !('title' in sch.properties) && !/kind=person/.test(MCP_TOOLS.find((x) => x.name === 'aldine_snapshot')!.description.replace('不再有 kind=person', '')), 'aldine_snapshot 不再列本人稿件的参数');
+  ok(!('title' in (MCP_TOOLS.find((x) => x.name === 'upload_snapshot_pdf')!.inputSchema as any).properties), 'upload_snapshot_pdf 不再有 title');
+  const c = await tool(rwA, 'call_action', { action: 'save_personal_snapshot', args: { topic, title: '综述', link: 'https://demo.feishu.cn/docx/DemoMcpPer1' } });
+  ok(c.isError && c.text.includes('本人稿件已并入研究单元，请用研究单元编号'), 'call_action save_personal_snapshot 报错说明去处', c.text);
+  const la = await tool(roA, 'list_actions', { keyword: 'personal' });
+  ok(!la.isError && !JSON.stringify(la.data).includes('save_personal_snapshot'), 'list_actions 不再列 save_personal_snapshot', la.text);
+  const an = await tool(rwA, 'call_action', { action: 'apply_new', args: { session: unit, topic, title: '综述', link: 'https://demo.feishu.cn/docx/DemoMcpPer2', shared: true } });
+  ok(an.isError && an.text.includes('本人稿件已并入研究单元，请用研究单元编号'), 'apply_new 给课题的报错说明去处', an.text);
+  const up = await tool(rwA, 'upload_snapshot_pdf', { project: topic, title: '综述', name: 'draft.pdf', content_base64: Buffer.from(tinyPdf('x')).toString('base64') });
+  ok(up.isError && up.text.includes('本人稿件已并入研究单元，请用研究单元编号'), 'upload_snapshot_pdf 带 title 的报错', up.text);
+  const up2 = await tool(rwA, 'upload_snapshot_pdf', { project: topic, name: 'draft.pdf', content_base64: Buffer.from(tinyPdf('x')).toString('base64') });
+  ok(up2.isError && up2.text.includes('本人稿件已并入研究单元，请用研究单元编号'), 'upload_snapshot_pdf 给课题的报错', up2.text); }
 { const r = await tool(rwA, 'aldine_snapshot', { project: unit, aldine: '../etc' }); ok(r.isError && /项目编号/.test(r.text), 'Aldine 项目编号要合法'); }
 
 // ---------- 双周表：上一期的改动 ----------

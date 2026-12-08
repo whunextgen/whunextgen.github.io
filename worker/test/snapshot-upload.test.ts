@@ -30,7 +30,7 @@ eq(await uploadSnapshotPdf(deps(), 'draft.pdf', pdf), 'upload-id-1', '返回待�
 eq(log, [`put drive_folder:2026-11-23 2026-11-23 起一期 虚构研究单元-第2次阶段稿-稿件.pdf ${pdf.byteLength}`, 'save DemoUpTok0001', 'share DemoUpTok0001'], '本期文件夹、同样起名、记下、设可阅读');
 const refused = async (p: Promise<unknown>) => { try { await p; return null; } catch (e) { return e instanceof UploadRefused ? `${e.status} ${e.message}` : `other ${(e as Error).message}`; } };
 log.length = 0;
-eq(await refused(uploadSnapshotPdf(deps({ meta: async () => ({ ...meta, can_upload: false }) }), 'draft.pdf', pdf)), '403 研究单元的阶段稿由负责人和名单里的人上传，本人稿件挂在已立项的课题之下', '不能传的不传');
+eq(await refused(uploadSnapshotPdf(deps({ meta: async () => ({ ...meta, can_upload: false }) }), 'draft.pdf', pdf)), '403 研究单元的阶段稿由负责人和名单里的人上传', '不能传的不传');
 eq(await refused(uploadSnapshotPdf(deps(), 'draft.pdf', new TextEncoder().encode('not a pdf'))), '400 这不是 PDF 文件，请在 Overleaf 点 Download PDF 下载后上传', '不是 PDF 的不传');
 eq(await refused(uploadSnapshotPdf(deps(), 'draft.docx', pdf)), '400 阶段稿只收 PDF', '别的类型不传');
 eq(log, [], '不收的不碰飞书');

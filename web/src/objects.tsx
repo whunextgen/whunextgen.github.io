@@ -10,13 +10,13 @@ import { unitHref } from './unitBasics';
 
 // 各对象自己的页面：阶段稿、质疑、考核、研讨会，以及训练课程。从列表点进来
 interface Act { title: string; hint?: ReactNode; label: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
-interface SnapX extends Snapshot { person_id: string | null; person_name: string | null; title: string | null }
-interface QueryX extends Query { person_id: string | null; person_name: string | null }
+interface SnapX extends Snapshot { title: string | null }
 interface ReviewNote { id: string; snapshot_id: string; author_name: string; day: string; body: string; adopted_at: string | null }
 interface Course { code: string; name: string; audience: string; audience_label: string; seq: number; intro: boolean; is_new: boolean; sessions: number; last_on: string | null; mine_done: boolean }
 const PITCH: Record<Pitch['status'], [string, string]> = { pending: ['warn', t('待接收')], accepted: ['ok', t('接收讨论')], declined: ['', t('未接收')], closed: ['', t('讨论结束')] };
 const QST: Record<Query['status'], [string, string]> = { open: ['warn', t('未回应')], resolved: ['ok', t('已回应')], again: ['', t('再次提出')] };
-const whose = (s: { person_name: string | null; title: string | null; project_name: string }) => s.person_name ? t('{person_name} 的稿件「{0}」· 课题 {project_name}', { person_name: s.person_name, 0: s.title ?? '', project_name: s.project_name }) : t('研究单元 {project_name}', { project_name: s.project_name });
+// 本人稿件并入研究单元的那几份（0304）带着原来的说明（开题稿、综述），一并写出
+const whose = (s: { title: string | null; project_name: string }) => s.title ? t('研究单元 {project_name} · {title}', { project_name: s.project_name, title: s.title }) : t('研究单元 {project_name}', { project_name: s.project_name });
 const Head = ({ crumb, title, eyebrow }: { crumb: React.ReactNode; title: string; eyebrow: string }) => (
   <><div className="crumb" style={{ fontSize: 12, color: 'var(--mute)', margin: '14px 0 6px' }}>{crumb}</div>
     <div className="top"><h2>{title}</h2></div><p className="lede">{eyebrow}</p></>);
@@ -25,16 +25,16 @@ const Head = ({ crumb, title, eyebrow }: { crumb: React.ReactNode; title: string
 export function SnapshotPage({ id }: { id: string }) {
   const [asked, setAsked] = useState<string | false>(false);
   const [viewing, setViewing] = useState(false);
-  const { data, error } = useViews<{ s: SnapX[]; pitches: Pitch[]; queries: QueryX[]; reviews: ReviewNote[]; pdf: { status: string; error: string | null; perm_denied: boolean; ready: boolean; source?: 'export' | 'upload' }[] }>({ s: ['snapshot', { id }], pitches: ['snapshot_pitch', { snapshot_id: id }], queries: ['query'], reviews: ['review_note', { snapshot_id: id }], pdf: ['snapshot_pdf', { snapshot_id: id }] }, id);
+  const { data, error } = useViews<{ s: SnapX[]; pitches: Pitch[]; queries: Query[]; reviews: ReviewNote[]; pdf: { status: string; error: string | null; perm_denied: boolean; ready: boolean; source?: 'export' | 'upload' }[] }>({ s: ['snapshot', { id }], pitches: ['snapshot_pitch', { snapshot_id: id }], queries: ['query'], reviews: ['review_note', { snapshot_id: id }], pdf: ['snapshot_pdf', { snapshot_id: id }] }, id);
   if (!data) return <Loading error={error} />;
   const s = data.s[0];
   if (!s) return <Empty>{t('阶段稿不存在。')}</Empty>;
   const pids = new Set(data.pitches.map((x) => x.id));
   const raised = data.queries.filter((q) => pids.has(q.pitch_id));
-  const settled = data.queries.filter((q) => q.resolved_period === s.period_start && q.project_id === s.project_id && q.person_id === s.person_id && q.status === 'resolved');
+  const settled = data.queries.filter((q) => q.resolved_period === s.period_start && q.project_id === s.project_id && q.status === 'resolved');
   return (
     <div className="wb">
-      <Head crumb={<><a href="#/iterate">{t('阶段稿与质疑')}</a> {tn('› {0} › 第 {seq} 次阶段稿', { 0: s.person_name ? t('{person_name} 的稿件', { person_name: s.person_name }) : <a href={unitHref(s.project_id)}>{s.project_name}</a>, seq: s.seq })}</>}
+      <Head crumb={<><a href="#/iterate">{t('阶段稿与质疑')}</a> {tn('› {0} › 第 {seq} 次阶段稿', { 0: <a href={unitHref(s.project_id, 'history')}>{s.project_name}</a>, seq: s.seq })}</>}
         title={t('第 {seq} 次阶段稿', { seq: s.seq })} eyebrow={t('{0} · {1} 起一期 · {2} 提交', { 0: whose(s), 1: day(s.period_start), 2: s.submitted_by_name ?? '' })} />
       <section className="wb-sec">
         <h3>{t('稿件')}{s.aldine_commit && <span className="h3sub">{tn('从 Aldine 提交 · 版本 {0}', { 0: <code key="v">{s.aldine_commit.slice(0, 7)}</code> })}</span>}</h3>
@@ -78,7 +78,7 @@ export function SnapshotPage({ id }: { id: string }) {
 
 // ---------- 质疑 ----------
 export function QueryPage({ id }: { id: string }) {
-  const { data, error, reload } = useViews<{ q: QueryX[]; again: QueryX[]; people: PeoplePick[] }>({ q: ['query', { id }], again: ['query', { parent_id: id }], people: ['people_pick'] }, id);
+  const { data, error, reload } = useViews<{ q: Query[]; again: Query[]; people: PeoplePick[] }>({ q: ['query', { id }], again: ['query', { parent_id: id }], people: ['people_pick'] }, id);
   const [act, setAct] = useState<Act | null>(null);
   if (!data) return <Loading error={error} />;
   const q = data.q[0];
@@ -87,7 +87,7 @@ export function QueryPage({ id }: { id: string }) {
   const people = [...data.people].filter((p) => !q.team.some((m) => m.id === p.id)).sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((p): [string, string] => [p.id, p.name]);
   return (
     <div className="wb">
-      <Head crumb={<><a href="#/iterate">{t('阶段稿与质疑')}</a> {tn('› {0} › 质疑', { 0: q.person_name ? t('{person_name} 的稿件', { person_name: q.person_name }) : <a href={unitHref(q.project_id)}>{q.project_name}</a> })}</>}
+      <Head crumb={<><a href="#/iterate">{t('阶段稿与质疑')}</a> {tn('› {0} › 质疑', { 0: <a href={unitHref(q.project_id)}>{q.project_name}</a> })}</>}
         title={`${q.axis_label} · ${q.body.length > 30 ? q.body.slice(0, 30) + '……' : q.body}`} eyebrow={t('{0} · 第 {snapshot_seq} 次阶段稿 · {seminar_name} · {1} 起一期{2}', { 0: ax ? ax[2] : '', snapshot_seq: q.snapshot_seq, seminar_name: q.seminar_name, 1: day(q.period_start), 2: q.raised_by_name ? t(' · 提出人 {raised_by_name}', { raised_by_name: q.raised_by_name }) : '' })} />
       <section className="wb-sec">
         <h3>{t('状态')} <Badge tone={QST[q.status][0]}>{QST[q.status][1]}</Badge></h3>
@@ -104,7 +104,7 @@ export function QueryPage({ id }: { id: string }) {
           {q.can_team && q.status === 'open' && <> <button className="ghost sm danger" onClick={() => setAct({ title: t('移出队伍：{name}', { name: m.name }), label: t('移出'), danger: true, fields: [], run: () => rpc('remove_query_member', { query: q.id, user: m.id }) })}>{t('移出')}</button></>}</li>)}</ul>}
         {q.status === 'open' && <div className="actions" style={{ justifyContent: 'flex-start' }}>
           {q.can_team ? <button className="sm" onClick={() => setAct({ title: t('加入队伍'), label: t('加入'), hint: t('新入队的自下一期起参与分配。'), fields: [{ name: 'user', label: t('成员'), options: people }], run: (v) => rpc('add_query_member', { query: q.id, user: v.user }) })}>{t('加人')}</button>
-            : !q.in_team && <button className="sm ghost" onClick={() => setAct({ title: t('申请入队'), label: t('申请'), hint: t('由 {0} 加人。', { 0: q.person_name ?? q.owner_name ?? t('负责人') }), fields: [{ name: 'note', label: t('说明（选填）'), type: 'area', required: false }], run: (v) => rpc('ask_join_query', { query: q.id, note: v.note || null }) })}>{t('申请入队')}</button>}
+            : !q.in_team && <button className="sm ghost" onClick={() => setAct({ title: t('申请入队'), label: t('申请'), hint: t('由 {0} 加人。', { 0: q.owner_name ?? t('负责人') }), fields: [{ name: 'note', label: t('说明（选填）'), type: 'area', required: false }], run: (v) => rpc('ask_join_query', { query: q.id, note: v.note || null }) })}>{t('申请入队')}</button>}
         </div>}
       </section>
       {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} danger={act.danger} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
@@ -162,10 +162,10 @@ export function SeminarPage({ code }: { code: string }) {
           <h3>{day(p)} {t('起一期')} <span className="h3sub">{rows.length} {tn('份 · 接收 {length} 份', { length: rows.filter((x) => x.status === 'accepted' || x.status === 'closed').length })}</span></h3>
           <div className="scroll"><table className="wb-table">
             <thead><tr><th>{t('稿件')}</th><th>{t('阶段稿')}</th><th>{t('状态')}</th><th className="r">{t('新记质疑')}</th><th className="r">{t('再次提出')}</th><th className="r">{t('已回应')}</th><th /></tr></thead>
-            <tbody>{rows.map((x) => { const px = x as Pitch & { person_name?: string | null; title?: string | null }; return <tr key={x.id}><td>{px.person_name ? `${px.person_name} · ${px.title ?? t('稿件')}` : x.project_name}<span className="sub2">{x.project_code}</span></td>
+            <tbody>{rows.map((x) => { return <tr key={x.id}><td>{x.project_name}<span className="sub2">{x.project_code}</span></td>
               <td><a href={`#/snapshot/${x.snapshot_id}`}>{tn('第 {seq} 次', { seq: x.seq })}</a></td><td><Badge tone={PITCH[x.status][0]}>{PITCH[x.status][1]}</Badge></td>
               <td className="r">{x.new_queries}</td><td className="r">{x.again_queries}</td><td className="r">{x.resolved}</td>
-              <td>{x.status === 'accepted' && <button className="ghost sm" onClick={() => setAct({ title: t('写质疑：{0}', { 0: px.person_name ? `${px.person_name} · ${px.title ?? t('稿件')}` : x.project_name }), label: t('交卡'),
+              <td>{x.status === 'accepted' && <button className="ghost sm" onClick={() => setAct({ title: t('写质疑：{0}', { 0: x.project_name }), label: t('交卡'),
                 hint: <>{tn('先读阶段稿：{0}。会前写的卡和会上写的一样，组织者整理后，结束讨论时记在你名下（记入「利」）。', { 0: <a href={x.link} target="_blank" rel="noreferrer">{t('打开稿件')}</a> })}</>,
                 fields: [{ name: 'axis', label: t('针对哪一问'), options: AXES.map(([k, n, d]): [string, string] => [k, t('{n}：{d}', { n, d })]) }, { name: 'body', label: t('质疑'), type: 'area' }],
                 run: (v) => rpc('submit_query_draft', { pitch: x.id, axis: v.axis, body: v.body, parent: null }) })}>{t('写质疑')}</button>}</td></tr>; })}</tbody>

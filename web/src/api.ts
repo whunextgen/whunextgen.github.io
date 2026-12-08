@@ -87,8 +87,8 @@ export const postForm = (path: string, form: FormData): Promise<unknown> => (pre
 // 可导出的飞书文档：新版文档、旧版文档、知识库页面（与接口层 parseFeishuDoc、数据库 feishu_exportable 同一判断）
 export const UPLOAD_PDF_HINT = t('不是飞书文档，请上传 PDF（Overleaf 的稿件：在 Overleaf 项目页点 Download PDF，下载后上传）');
 export const feishuExportable =(link: string) => ['docx', 'docs', 'doc', 'wiki'].includes(String(link).match(/\/(docx|docs|doc|wiki|sheets|base|mindnotes|file|slides)\/[A-Za-z0-9]{8,}/)?.[1] ?? '');
-export const uploadSnapshotPdf = (project: string, title: string | null, file: File): Promise<string> =>
-  (prefetched.clear(), send(`/api/snapshot-upload?${new URLSearchParams({ project, name: file.name, ...(title ? { title } : {}) })}`, { method: 'POST', headers: { 'content-type': 'application/pdf' }, body: file })
+export const uploadSnapshotPdf = (project: string, file: File): Promise<string> =>
+  (prefetched.clear(), send(`/api/snapshot-upload?${new URLSearchParams({ project, name: file.name })}`, { method: 'POST', headers: { 'content-type': 'application/pdf' }, body: file })
     .then((b) => (b.result as { id: string }).id));
 
 // 接口目录：全部视图和操作的名称、列和参数，只有结构，不含数据

@@ -24,7 +24,7 @@ const linkOf = (a: Achievement) => a.link ?? (a.doi ? `https://doi.org/${a.doi}`
 type Act = { title: string; hint?: string; fields: Field[]; submitLabel?: string; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> };
 interface Report { id: string; seq: number; status: string; status_label: string; project_name: string; partner: string; milestone_id: string | null; mine: boolean }
 interface PaperPostRow { id: string; seq: number; title: string | null; hf_id: string; status: string; status_label: string; achievement_id: string | null; support_count: number }
-interface Snap { id: string; seq: number; period_start: string; person_id?: string | null }
+interface Snap { id: string; seq: number; period_start: string }
 
 // 打点用的表单：按类型给不同的几项
 const NEW_HINT: Record<MilestoneKind, string> = {
@@ -41,7 +41,7 @@ const NEW_HINT: Record<MilestoneKind, string> = {
 export function MilestoneDialog({ unit, kind, subs, snaps, achievements, cur, sub, onClose, onDone }: {
   unit: Project; kind: MilestoneKind; subs: Milestone[]; snaps: Snap[]; achievements: Achievement[]; cur?: Milestone; sub?: string; onClose: () => void; onDone: () => void;
 }) {
-  const snapOpts: [string, string][] = [['', t('不挂')], ...snaps.filter((s) => !s.person_id).sort((a, b) => b.seq - a.seq).map((s): [string, string] => [s.id, t('第 {seq} 次阶段稿 · {0}', { seq: s.seq, 0: day(s.period_start) })])];
+  const snapOpts: [string, string][] = [['', t('不挂')], ...[...snaps].sort((a, b) => b.seq - a.seq).map((s): [string, string] => [s.id, t('第 {seq} 次阶段稿 · {0}', { seq: s.seq, 0: day(s.period_start) })])];
   const subOpts: [string, string][] = subs.filter((m) => m.kind === 'submit' && m.submission_id).sort(sortDesc)
     .map((m): [string, string] => [m.submission_id!, `${cycleText(m)} · ${m.submission_title ?? ''}${m.relation === 'prior' ? t('（前作）') : ''}`]);
   const base: Field[] = [{ name: 'on', label: t('日期'), type: 'date', value: cur?.on_date ? day(cur.on_date) : cur ? '' : today(), required: !cur }];

@@ -3073,31 +3073,9 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   tr = await one(`select status from api.path_tracker where mine and code = 'ri-train'`);
   ok(tr.status === 'done', '三项入门训练都出席后，自动认定完成', JSON.stringify(tr));
   ok((await q(`select code from api.course where mine_done`)).length === 3, '课程列表看得到本人完成了哪几门');
-  // 本人主线草稿：挂在课题下，交快照、上研讨会、接受质疑、结算
-  await raises('须挂在课题下', /挂在一个已立项的课题之下/, `select save_personal_snapshot($1, '综述', 'https://demo.feishu.cn/docx/DemoDbDocS1')`, [UU]);
-  const PS1 = await val(`select save_personal_snapshot($1, '综述', 'https://demo.feishu.cn/docx/DemoDbDocS1') v`, [TB2]);
-  await q(`select pitch_snapshot($1, array['cog'])`, [PS1]);
-  await as(U.mem2, D);
-  await raises('别人不能替本人提交主线草稿', /本人稿件的本人/, `select pitch_snapshot($1, array['med'])`, [PS1]);
-  await as(U.lead, D);
-  const PP1 = (await one(`select id from api.snapshot_pitch where snapshot_id = $1`, [PS1])).id;
-  await q(`select decide_pitch($1, true)`, [PP1]);
-  const PQ = await val(`select add_query($1, 'ju', '前人的工作没有梳理清楚', $2) v`, [PP1, U.mem2]);
-  await q(`select close_pitch($1)`, [PP1]);
-  await as(U.mem, D);
-  ok((await one(`select person_name, title from api.snapshot where id = $1`, [PS1])).title === '综述', '主线草稿的快照写明是哪一项成果');
-  await q(`select add_query_member($1, $2)`, [PQ, U.mem]);
+  // 本人稿件已并入研究单元（0304）：旧入口一调用就说明去处
+  await raises('本人稿件的入口已撤', /本人稿件已并入研究单元，请用研究单元编号/, `select save_personal_snapshot($1, '综述', 'https://demo.feishu.cn/docx/DemoDbDocS1')`, [TB2]);
   const D2 = (await one(`select ($1::date + 14)::text d`, [D])).d;
-  await as(U.mem, D2);
-  const PS2 = await val(`select save_personal_snapshot($1, '综述', 'https://demo.feishu.cn/docx/DemoDbDocS2') v`, [TB2]);
-  ok((await one(`select seq from api.snapshot where id = $1`, [PS2])).seq === 2, '本人主线草稿单独编号');
-  await q(`select pitch_snapshot($1, array['cog'])`, [PS2]);
-  await as(U.lead, D2);
-  const PP2 = (await one(`select id from api.snapshot_pitch where snapshot_id = $1`, [PS2])).id;
-  await q(`select decide_pitch($1, true)`, [PP2]);
-  eq(await val(`select close_pitch($1) v`, [PP2]), 1, '本人主线草稿上的质疑下一期无人再提即结算');
-  await as(U.mem, D2);
-  ok((await one(`select status from api.query where id = $1`, [PQ])).status === 'resolved', '回应了本人主线草稿上的质疑');
   // 停滞
   await as(U.dir, D2);
   const st = await q(`select status from api.unit_status`);

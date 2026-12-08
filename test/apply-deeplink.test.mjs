@@ -50,16 +50,16 @@ info = (await call(A, "select apply_info('cog',$1) i", [S1]))[0].i;
 assert.deepEqual([info.snapshots.map((s) => [s.label, s.applied]), info.units.length], [[['虚构研究单元', 'pending']], 0]); n++;
 open = await call(B, 'select applied from api.apply_open');
 assert.deepEqual(open, [{ applied: true }]); n++;
-// 用已有的阶段稿申请：本人稿件
-const ps = (await call(B, "select save_personal_snapshot($1,'开题稿','https://demo.feishu.cn/docx/DemoApplyDoc2',null) id", [topic]))[0].id;
-await raises(/负责人和名单里的人、或本人稿件的本人/, () => call(A, 'select apply_submit($1,$2)', [S1, ps]));
-await call(B, 'select apply_submit($1,$2)', [S1, ps]);
-assert.equal((await q("select status from snapshot_pitch where snapshot_id=$1 and seminar='cog'", [ps]))[0].status, 'pending'); n++;
+// 本人稿件已并入研究单元（0304）：不能再交，当场提交也不收；可挂的课题不再列出
+await raises(/本人稿件已并入研究单元，请用研究单元编号/, () => call(B, "select save_personal_snapshot($1,'开题稿','https://demo.feishu.cn/docx/DemoApplyDoc2',null) id", [topic]));
+await raises(/本人稿件已并入研究单元，请用研究单元编号/, () => call(B, "select apply_new($1,null,$2,'综述','https://demo.feishu.cn/docx/DemoApplyDoc3',null,null,true)", [S1, topic]));
+assert.deepEqual(info.topics, []); n++;
+assert.equal(info.snapshots[0].kind, 'unit'); n++;
 
 // ---------- 截止以后不收，指向下一场 ----------
 now = '2026-12-04T18:00:01+08';
-await raises(/本场报告申请已截止/, () => call(B, 'select apply_submit($1,$2)', [S1, ps]));
-await raises(/本场报告申请已截止/, () => call(B, "select apply_new($1,null,$2,'综述','https://demo.feishu.cn/docx/DemoApplyDoc3',null,null,true)", [S1, topic]));
+await raises(/本场报告申请已截止/, () => call(B, 'select apply_submit($1,$2)', [S1, sid]));
+await raises(/本场报告申请已截止/, () => call(B, "select apply_new($1,$2,null,null,'https://demo.feishu.cn/docx/DemoApplyDoc3',null,null,true)", [S1, unit]));
 info = (await call(B, "select apply_info('cog',$1) i", [S1]))[0].i;
 assert.deepEqual([info.closed, info.next.id, info.next.url], ['本场报告申请已截止', SN, `#/iterate/apply/cog/${SN}`]); n++;
 assert.equal((await call(B, 'select count(*)::int c from api.apply_open'))[0].c, 0); n++;

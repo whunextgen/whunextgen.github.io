@@ -9,7 +9,7 @@ const SEMINAR_FNS = ['calendar_push_todo', 'daily_card_json', 'meeting_schedule_
 export const TERMS = {
   todo: { word: '我的待办' },
   snapshot: { word: '阶段稿', explain: '本期交的那一版稿件。每两周一期，每期交一次，本期内可以修改或撤回（原来叫「快照」）' },
-  draft: { word: '稿件', explain: '写论文或成果的那份飞书文档本身，研究单元的和本人成长主线上的（开题稿、综述等）都叫稿件；阶段稿是它在某一期的样子（原来叫草稿、写作草稿、主线草稿）' },
+  draft: { word: '稿件', explain: '研究单元写论文或成果的那份文档本身叫稿件，开题稿、综述等也一样；阶段稿是它在某一期的样子（原来叫草稿、写作草稿、主线草稿）' },
   pitch: { word: '报告申请', explain: '把本期阶段稿交给一个或几个主题研讨会，申请在会上报告；组织者决定接收为口头报告、海报，或不接收；到截止时一场都没有报告申请的会自动取消（原来叫投稿、提交研讨会）' },
   pitchSubmit: { word: '提交报告申请' },
   material: { word: '附件', explain: '会上放的 PDF 或 PPT，由报告人（报告申请接收以后）或组织者上传；没传的放阶段稿导出的 PDF（原来叫报告材料）' },
