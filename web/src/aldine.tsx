@@ -203,18 +203,19 @@ export const defaultMode = (s?: { aldine_project?: string | null } | null): 'ald
 
 // ---------- 研究单元 ----------
 export function SnapshotDialog({ unit, cur, uploaded = false, history, roster, me, period, onClose, onDone }: {
-  unit: { id: string; name: string }; cur?: Snapshot; uploaded?: boolean; history: Snapshot[]; roster: [string, string][]; me: Me; period: string; onClose: () => void; onDone: () => void;
+  unit: { id: string; name: string; aldine_main?: string | null }; cur?: Snapshot; uploaded?: boolean; history: Snapshot[]; roster: [string, string][]; me: Me; period: string; onClose: () => void; onDone: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { ref.current?.showModal(); }, []);
   const latest = [...history].sort((a, b) => b.seq - a.seq)[0];
-  const [mode, setMode] = useState<'aldine' | 'link'>(() => defaultMode(cur ?? latest));
+  const [mode, setMode] = useState<'aldine' | 'link'>(() => !cur && unit.aldine_main ? 'aldine' : defaultMode(cur ?? latest));
   const [note, setNote] = useState(cur?.note ?? '');
   const [authors, setAuthors] = useState<string[]>(() => cur?.authors.map((a) => a.id) ?? [me.id]);
   const [link, setLink] = useState(cur && !cur.aldine_project ? cur.link : '');
   const [shared, setShared] = useState(false);
   const [pdf, setPdf] = useState<File | undefined>();   // 贴的链接不是飞书文档的，本期的 PDF（0296）
-  const [pick, setPick] = useState(cur?.aldine_project ?? latest?.aldine_project ?? '');
+  // 默认选研究单元登记的主 Aldine 项目（0300）；本期已从 Aldine 交过的选那一个；都没有的退回上一份阶段稿的项目
+  const [pick, setPick] = useState(cur?.aldine_project ?? unit.aldine_main ?? latest?.aldine_project ?? '');
   const [fromAldine, setFromAldine] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<ReactNode>(null);

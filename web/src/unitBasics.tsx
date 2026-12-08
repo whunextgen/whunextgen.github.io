@@ -1,0 +1,56 @@
+import { useState } from 'react';
+import { rpc, type Project, type UnitStatus } from './api';
+import { ActionDialog, Badge, type Field } from './ui';
+import { t } from './i18n';
+import { aldineProjectPath } from './aldine-core';
+
+// 研究单元的基本项（0300）：状态、在招募、主 Aldine 项目、代码仓库、目标会议。
+// 状态由待批、停用算出：申请中、进行中、已结束；投稿、录用不是状态。
+export const UNIT_STATUS: Record<UnitStatus, string> = { applying: t('申请中'), active: t('进行中'), ended: t('已结束') };
+const TONE: Record<UnitStatus, string> = { applying: 'warn', active: 'ok', ended: '' };
+export const UnitStatusBadge = ({ s }: { s: UnitStatus | null | undefined }) => s ? <Badge tone={TONE[s]}>{UNIT_STATUS[s]}</Badge> : null;
+
+type Act = { title: string; hint?: string; label: string; danger?: boolean; fields: Field[]; run: (v: Record<string, string>) => Promise<unknown> };
+
+export function UnitBasics({ unit: u, director, onChange }: { unit: Project; director: boolean; onChange: () => void }) {
+  const [act, setAct] = useState<Act | null>(null);
+  if (u.layer !== 'paper' || !u.unit_status) return null;
+  const ended = u.unit_status === 'ended';
+  const canEdit = u.can_edit_basics && (!ended || director);
+  // 一次改一项：只提交改动了的，空的即清掉
+  const editAct: Act = { title: t('基本项：{name}', { name: u.name }), label: t('保存'),
+    hint: t('负责人、名单里的人和中心负责人可以改。主 Aldine 项目是 Aldine 项目地址 /p/ 后面的编号，交阶段稿时「从 Aldine 选项目」默认选它；代码仓库只收 https:// 开头的链接；目标会议写简称和年份，如 ACL 2027。留空即清掉。'),
+    fields: [{ name: 'aldine_main', label: t('主 Aldine 项目（编号）'), required: false, value: u.aldine_main ?? '' },
+      { name: 'repo_url', label: t('代码仓库链接'), required: false, value: u.repo_url ?? '' },
+      { name: 'target_venue', label: t('目标会议'), required: false, value: u.target_venue ?? '' }],
+    run: async (v) => {
+      for (const f of ['aldine_main', 'repo_url', 'target_venue'] as const) {
+        if ((v[f] ?? '').trim() !== (u[f] ?? '')) await rpc('set_unit_basic', { unit: u.id, field: f, value: (v[f] ?? '').trim() || null });
+      }
+    } };
+  const endAct: Act = { title: t('结束研究单元：{name}', { name: u.name }), label: t('结束'), danger: true,
+    hint: t('结束后研究单元不再登记双周表、交阶段稿，也不再招募，不计入本期的统计和提醒；名单里的人会收到通知。已提交的支出申请照常办理。结束后要恢复，须由中心负责人重新开始。'),
+    fields: [], run: () => rpc('end_unit', { unit: u.id }) };
+  const reopenAct: Act = { title: t('重新开始：{name}', { name: u.name }), label: t('重新开始'),
+    hint: t('研究单元恢复为进行中，在招募保持结束前的设置。'), fields: [], run: () => rpc('reopen_unit', { unit: u.id }) };
+  const dash = <span className="sub2" style={{ marginLeft: 0 }}>{t('未填')}</span>;
+  return (
+    <div className="card unit-basics">
+      <h3>{t('研究单元基本项')} <UnitStatusBadge s={u.unit_status} />{u.unit_status === 'active' && <> <Badge tone={u.recruiting ? 'ok' : ''}>{u.recruiting ? t('在招募') : t('不招募')}</Badge></>}</h3>
+      <dl className="kv">
+        <div><dt>{t('状态')}</dt><dd>{UNIT_STATUS[u.unit_status]}{u.unit_status === 'applying' && <span className="sub2">{t('成立后自动转为进行中')}</span>}</dd></div>
+        {u.unit_status === 'active' && <div><dt>{t('在招募')}</dt><dd>{u.recruiting ? t('打开：出现在双选里，可以表达意向') : t('关上：不收新的意向')}</dd></div>}
+        <div><dt>{t('主 Aldine 项目')}</dt><dd>{u.aldine_main ? <a href={aldineProjectPath(u.aldine_main)} target="_blank" rel="noreferrer">{u.aldine_main}</a> : dash}</dd></div>
+        <div><dt>{t('代码仓库')}</dt><dd>{u.repo_url ? <a href={u.repo_url} target="_blank" rel="noreferrer">{u.repo_url}</a> : dash}</dd></div>
+        <div><dt>{t('目标会议')}</dt><dd>{u.target_venue ?? dash}</dd></div>
+      </dl>
+      <div className="ir-acts">
+        {canEdit && <button className="sm ghost" onClick={() => setAct(editAct)}>{t('修改基本项')}</button>}
+        {u.can_manage_unit && u.unit_status === 'active' && <button className="sm ghost" onClick={() => rpc('set_unit_recruiting', { unit: u.id, on: !u.recruiting }).then(onChange)}>{u.recruiting ? t('关上在招募') : t('打开在招募')}</button>}
+        {u.can_manage_unit && u.unit_status === 'active' && <button className="sm ghost" onClick={() => setAct(endAct)}>{t('结束研究单元')}</button>}
+        {director && ended && <button className="sm ghost" onClick={() => setAct(reopenAct)}>{t('重新开始')}</button>}
+      </div>
+      {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} danger={act.danger} onSubmit={(v) => act.run(v).then(onChange)} onClose={() => setAct(null)} />}
+    </div>
+  );
+}

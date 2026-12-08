@@ -9,7 +9,7 @@ import { SnapshotOpen } from './pdfview';
 // 项目双选与试做期：成员找可以参与的研究、表达意向；负责人维护招募信息、加人并开试做期；指导人给反馈和期满结论
 interface Recruit { id: string; code: string; name: string; layer: 'big' | 'paper'; parent_id: string | null; parent_name: string | null; owner_id: string | null; owner_name: string | null; owner_scholar_url: string | null;
   intro: string | null; snapshot: { id: string; seq: number; link: string; period_start: string } | null; open_queries: number; queries: { id: string; axis: string; body: string }[];
-  members: number; direct_members: number; can_manage: boolean; am_member: boolean; my_interest: boolean }
+  members: number; direct_members: number; can_manage: boolean; am_member: boolean; my_interest: boolean; recruiting: boolean }
 interface Interest { id: string; project_id: string; project_name: string; user_id: string; user_name: string; rank_label: string; note: string; link: string | null; status: string; created_at: string; mine: boolean }
 interface Trial { id: string; project_id: string; project_name: string; user_id: string; user_name: string; rank_label: string; mentor_id: string; mentor_name: string; start_on: string; end_on: string; extended: boolean;
   task_title: string; task_detail: string; task_due: string; status: 'running' | 'done'; mid_note: string | null; mid_link: string | null; mid_at: string | null; mid_feedback: string | null;
@@ -28,7 +28,7 @@ export function SelectPage({ me }: { me: Me }) {
   if (!data) return <Loading error={error} />;
   const people = [...data.people].sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((p): [string, string] => [p.id, p.name]);
   const topics = data.rec.filter((r) => r.layer === 'big').sort((a, b) => a.code.localeCompare(b.code));
-  const unitsOf = (id: string) => data.rec.filter((r) => r.parent_id === id).sort((a, b) => a.code.localeCompare(b.code));
+  const unitsOf = (id: string) => data.rec.filter((r) => r.parent_id === id && r.recruiting).sort((a, b) => a.code.localeCompare(b.code));
   const hasQ = (r: Recruit) => r.open_queries > 0;
   const shown = (r: Recruit) => !only || hasQ(r) || unitsOf(r.id).some(hasQ);
   const mine = data.rec.filter((r) => r.can_manage).sort((a, b) => a.code.localeCompare(b.code));
@@ -90,17 +90,17 @@ export function SelectPage({ me }: { me: Me }) {
             <div style={{ marginTop: 4 }}><a href="#/guide">{t('使用指南 · 双选与试做怎么走')}</a></div>
           </div>}
       </section>
-      {mine.length > 0 && <section className="wb-sec"><h3>{t('我负责的招募与成员')} <span className="h3sub">{mine.length} {t('个课题或研究单元')}</span></h3>
+      {mine.length > 0 && <section className="wb-sec"><h3>{t('我负责的招募与成员')} <span className="h3sub">{mine.length} {t('个课题或研究单元')}{t(' · 研究单元的在招募由负责人在研究单元页开关')}</span></h3>
         {mine.map((r) => { const ints = data.ints.filter((i) => i.project_id === r.id && i.status === 'open'); const trs = data.trials.filter((tv) => tv.project_id === r.id && !tv.mine && !tv.am_mentor); return (
           <div key={r.id} style={{ padding: '10px 0', borderTop: '1px solid var(--line)' }}>
-            <div><b>{r.name}</b> <span className="sub2">{r.code} {tn('· 成员 {members} 人', { members: r.members })}{r.layer === 'big' && t('（含下属研究单元，已去重；直属 {direct_members} 人）', { direct_members: r.direct_members })}</span>
+            <div><b>{r.name}</b> {r.layer === 'paper' && <Badge tone={r.recruiting ? 'ok' : ''}>{r.recruiting ? t('在招募') : t('不招募')}</Badge>} <span className="sub2">{r.code} {tn('· 成员 {members} 人', { members: r.members })}{r.layer === 'big' && t('（含下属研究单元，已去重；直属 {direct_members} 人）', { direct_members: r.direct_members })}</span>
               <span className="ir-acts" style={{ display: 'inline-flex', marginLeft: 8 }}><button className="sm ghost" onClick={() => setAct(trialAct(r))}>{t('加入并开始试做')}</button></span></div>
             {ints.length > 0 && <ul className="path-hist">{ints.map((i) => <li key={i.id}>{i.user_name}{tn('（{rank_label}）：{note}{0}', { rank_label: i.rank_label, note: i.note, 0: i.link && <> <a href={i.link} target="_blank" rel="noreferrer">{t('资料')}</a></> })} <span className="sub2">{day(i.created_at)}</span>
               <button className="sm ghost" style={{ marginLeft: 8 }} onClick={() => setAct(trialAct(r, i.user_id))}>{t('加入并开始试做')}</button></li>)}</ul>}
             {trs.length > 0 && <ul className="path-hist">{trs.map((tv) => <TrialCard key={tv.id} tv={tv} />)}</ul>}
           </div>); })}
       </section>}
-      <section className="wb-sec"><h3>{t('可以参与的研究')} <span className="h3sub">{t('课题和研究单元的介绍取自立项时的说明，负责人不另填；')}<label><input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} /> {t('只看有待回应质疑的')}</label></span></h3>
+      <section className="wb-sec"><h3>{t('可以参与的研究')} <span className="h3sub">{t('课题和研究单元的介绍取自立项时的说明，负责人不另填；')}{t('只列进行中、在招募的研究单元；')}<label><input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} /> {t('只看有待回应质疑的')}</label></span></h3>
         {topics.filter(shown).length === 0 ? <Empty>{t('没有符合条件的课题或研究单元。')}</Empty> : topics.filter(shown).map((tp) => (
           <div key={tp.id} style={{ marginBottom: 18 }}><Card r={tp} />
             <div style={{ marginLeft: 20 }}>{unitsOf(tp.id).filter((u) => !only || hasQ(u)).map((u) => <Card key={u.id} r={u} />)}</div></div>))}

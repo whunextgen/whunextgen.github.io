@@ -193,6 +193,14 @@ aldine.compile = 'slow';
   ok(!r2.isError && r2.data.status === 'submitted' && aldine.compiles === before, '带 since 再调：用那次编出的结果，不重编', r2.text); }
 aldine.compile = 'ok';
 
+// 研究单元不给 aldine：用登记的主 Aldine 项目（0300）；没登记的说清楚，不去编译
+{ const before = aldine.compiles;
+  const r = await tool(rwA, 'aldine_snapshot', { project: unit, authors: [A] });
+  ok(r.isError && /主 Aldine 项目/.test(r.text) && aldine.compiles === before, '没给 aldine、也没登记主 Aldine 项目的拦下', r.text); }
+await run(A, `select set_unit_basic($1::text::uuid, 'aldine_main', 'demoproj01')`, [unit]);
+{ const r = await tool(rwA, 'aldine_snapshot', { project: unit, authors: [A] });
+  ok(!r.isError && r.data.status === 'submitted' && r.data.aldine === 'demoproj01', '不给 aldine 的用研究单元的主 Aldine 项目', r.text); }
+
 // ---------- 本人稿件 ----------
 { const r = await tool(rwA, 'aldine_snapshot', { kind: 'person', project: topic, aldine: 'demoproj01', title: '虚构综述' });
   ok(!r.isError && r.data.status === 'submitted', '交本人稿件', r.text);

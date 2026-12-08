@@ -556,8 +556,10 @@ await q(`select save_project($1, 'P-01-02', '论文乙', null, $2, false, $3)`, 
 await as(U.lead, D);
 let sv = await one(`select mine, seen from api.project where id = $1`, [PA1]);
 ok(sv.mine === false && sv.seen === true, '大项目负责人看得到下面论文项目的预算，但不能替它填', JSON.stringify(sv));
-ok((await q(`select 1 from api.project where id = $1`, [PA2])).length === 0, '停用的论文项目负责人看不到');
+// 0300 起：停用的研究单元即已结束，负责人、名单里的人和中心负责人仍看得到（看本单元的记录），旁人看不到
+ok((await one(`select unit_status from api.project where id = $1`, [PA2]))?.unit_status === 'ended', '停用的研究单元负责人看得到，状态为已结束');
 await as(U.mem2, D);
+ok((await q(`select 1 from api.project where id = $1`, [PA2])).length === 0, '停用的研究单元旁人看不到');
 sv = await one(`select mine, seen from api.project where id = $1`, [PA1]);
 ok(sv.mine === true && sv.seen === true, '论文项目负责人能填自己的论文项目');
 ok((await one(`select seen from api.project where id = $1`, [P1])).seen === true, '课题全公开：研究单元负责人看得到所属课题的预算');

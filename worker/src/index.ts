@@ -373,6 +373,11 @@ export const RPC: Record<string, [string, string][]> = {
   confirm_unit: [['unit', 'uuid']],
   return_unit: [['unit', 'uuid'], ['note', 'text']],
   withdraw_unit: [['unit', 'uuid']],
+  // 研究单元的基本项（0300）：field 为 aldine_main、repo_url、target_venue，value 省略即清掉；在招募开关；结束；中心负责人重新开始
+  set_unit_basic: [['unit', 'uuid'], ['field', 'text'], ['value', 'text']],
+  set_unit_recruiting: [['unit', 'uuid'], ['on', 'boolean']],
+  end_unit: [['unit', 'uuid']],
+  reopen_unit: [['unit', 'uuid']],
   save_time_log: [['period', 'date'], ['items', 'jsonb']],
   confirm_time_logs: [['project', 'uuid'], ['period', 'date']],
   save_biweekly_report: [['project', 'uuid'], ['period', 'date'], ['stage', 'text'], ['question', 'text'], ['done', 'text'], ['changed', 'text'], ['issues', 'text'], ['division', 'text'], ['next', 'text']],
@@ -2576,11 +2581,11 @@ export const MCP_TOOLS = [
   // ---- 从 Aldine 交阶段稿：正则以令牌持有人的身份登录 Aldine（正则是 Aldine 的身份提供方），编译、取 PDF、存进正则，与网页上「从 Aldine 选项目」同一套 ----
   { name: 'aldine_projects', description: '列出令牌持有人在 Aldine 里看得到的项目（编号、名称、谁建的、最近改动），用于选要交阶段稿的项目。正则以持有人的身份登录 Aldine 读取，读完即退出。',
     inputSchema: { type: 'object', properties: {} } },
-  { name: 'aldine_snapshot', description: '从 Aldine 交本期阶段稿：正则编译该项目的 main 分支，取编出的 PDF 存进正则，并记下 main 当前的版本号。kind=unit 交研究单元的阶段稿（project 是研究单元编号）；kind=person 交本人稿件（project 是挂的课题编号，title 写明哪一项成果）。研究单元的 authors（有改动的成员）省略时，按 Aldine 自上一份阶段稿以来的提交人对到名单，与网页一致。编译一次最多等约 50 秒：还没编完的返回 status=compiling 和 since，过半分钟用同样的参数加上 since 再调一次，直到 status=submitted。会改动生产数据，需要可写令牌，调用前先向使用者确认。',
-    inputSchema: { type: 'object', required: ['project', 'aldine'], properties: {
+  { name: 'aldine_snapshot', description: '从 Aldine 交本期阶段稿：正则编译该项目的 main 分支，取编出的 PDF 存进正则，并记下 main 当前的版本号。kind=unit 交研究单元的阶段稿（project 是研究单元编号）；kind=person 交本人稿件（project 是挂的课题编号，title 写明哪一项成果）。研究单元的 aldine 省略时用该单元登记的主 Aldine 项目（read_view project 的 aldine_main）。研究单元的 authors（有改动的成员）省略时，按 Aldine 自上一份阶段稿以来的提交人对到名单，与网页一致。编译一次最多等约 50 秒：还没编完的返回 status=compiling 和 since，过半分钟用同样的参数加上 since 再调一次，直到 status=submitted。会改动生产数据，需要可写令牌，调用前先向使用者确认。',
+    inputSchema: { type: 'object', required: ['project'], properties: {
       kind: { ...str, enum: ['unit', 'person'], description: 'unit（默认）研究单元的阶段稿；person 本人稿件' },
       project: { ...str, description: 'unit：研究单元编号；person：挂的课题编号（read_view project 可查）' },
-      aldine: { ...str, description: 'Aldine 项目编号，见 aldine_projects' },
+      aldine: { ...str, description: 'Aldine 项目编号，见 aldine_projects。unit 省略时用研究单元的主 Aldine 项目；person 必填' },
       title: { ...str, description: 'person 必填：哪一项成果，如开题稿、综述、方案报告、立场论文，不超过 60 字' },
       note: { ...str, description: '本期改了什么（选填，不超过 500 字）' },
       authors: { type: 'array', items: str, description: 'unit 选填：本期有改动的成员编号。省略则按 Aldine 提交人自动对' },
@@ -2808,6 +2813,12 @@ async function agentTool(run: Run, who: TokenWho, name: string, a: Record<string
 
   if (name === 'aldine_snapshot') {
     const authorsGiven = Array.isArray(a.authors) || typeof a.authors === 'string';
+    // 研究单元没给 aldine 的：用该单元登记的主 Aldine 项目（0300）；没登记的说清楚
+    if ((a.kind ?? 'unit') === 'unit' && (a.aldine == null || String(a.aldine).trim() === '') && typeof a.project === 'string' && UUID_RE.test(a.project.trim())) {
+      const [p] = await readView(run, uid, 'project', [['id', a.project.trim()]]);
+      if (!p?.aldine_main) throw refuseAgent('没有给 aldine，研究单元也还没有登记主 Aldine 项目：用 aldine_projects 选一个项目传 aldine，或先在研究单元页登记主 Aldine 项目');
+      a = { ...a, aldine: p.aldine_main };
+    }
     const f = aldineFields((k) => k === 'authors' ? (Array.isArray(a.authors) ? a.authors.join(',') : String(a.authors ?? '')) : a[k] == null ? '' : String(a[k]), true);
     if ('error' in f) throw refuseAgent(f.error);
     const since = typeof a.since === 'number' && Number.isFinite(a.since) && a.since > 0 ? a.since : null;

@@ -129,7 +129,7 @@ export function Biweekly({ me }: { me: Me }) {
       <p className="lede">{tn('每个研究单元每两周登记一次：写作进度、本轮回答的问题、已完成的工作与阶段结果、本轮改变的判断、遇到的问题、成员分工和下一轮安排。双周表只在每期第一天（登记日）登记，交上一期的结果和这一期的计划，当天 24:00 截止，不补登。一期未登记的研究单元由联席会议优先过问，连续两期未登记的转为停滞；未登记双周表的研究单元不参加方向会汇报。 两周一期，与名义币的期次相同。本期的时间去向在{0}登记。', { 0: <a href="#/">{t('首页「我的事项」')}</a> })}</p>
       <section className="card">
         <h3>{t('我的研究单元')} {cur && <span className="h3sub">{tn('本期 {cur} 至', { cur })} {day(all[0].period_end)}</span>}</h3>
-        {mine.length === 0 ? <Empty>{t('本人尚不在任何已成立的研究单元里，暂无需登记的双周表。')}</Empty> : (
+        {mine.length === 0 ? <Empty>{t('本人尚不在任何进行中的研究单元里，暂无需登记的双周表。申请中、已结束的研究单元不登记。')}</Empty> : (
           <div className="stack">{mine.map((s) => {
             const p = day(s.period_start);
             const here = of(s.project_id), now = here.find((r) => day(r.period_start) === p), last = here.find((r) => day(r.period_start) < p);
@@ -143,7 +143,7 @@ export function Biweekly({ me }: { me: Me }) {
         )}
       </section>
       <section className="card">
-        <h3>{t('全部研究单元')} <span className="h3sub">{all.length} {tn('个 · 本期已登记 {filled} 个', { filled })}{late > 0 ? t(' · 未登记 {late} 个，其中停滞 {length} 个', { late, length: all.filter((s) => s.missed >= 2).length }) : ''}</span></h3>
+        <h3>{t('全部研究单元')} <span className="h3sub">{t('进行中的')} {all.length} {tn('个 · 本期已登记 {filled} 个', { filled })}{late > 0 ? t(' · 未登记 {late} 个，其中停滞 {length} 个', { late, length: all.filter((s) => s.missed >= 2).length }) : ''}</span></h3>
         <p className="hint">{t('点研究单元名称查看历次登记。登记日过了仍未登记的，当期即计为未登记一期；连续两期未登记的转为停滞。研究单元成立之前的期次不计。')}</p>
         {all.length === 0 ? <Empty>{t('暂无已成立的研究单元。')}</Empty> : (
           <div className="stack">{topics.map(([tid, tname]) => (

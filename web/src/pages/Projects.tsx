@@ -6,6 +6,7 @@ import { capped } from './Caps';
 import { typeText } from './Project';
 import { UnitApplyCard, unitStage } from './Apply';
 import { t, tn } from '../i18n';
+import { UNIT_STATUS } from '../unitBasics';
 
 // 课题和研究单元：预算按它们管。研究单元挂在课题下面。每个一行，看它各年度的预算走到哪一步。
 // 点名称进详情页，预算、成员、上限、调剂、设备、接口额度都在那一页。
@@ -16,12 +17,15 @@ export function Projects({ me, focus }: { me: Me; focus?: string }) {
     projects: ['project'], years: ['budget_year'], budgets: ['project_budget'], lines: ['budget_line'], exec: ['line_exec'], users: ['users'], caps: ['project_cap'],
   });
   const [edit, setEdit] = useState<Project | 'new' | { under: Project } | null>(null);
+  const [showEnded, setShowEnded] = useState(false);   // 已结束的研究单元默认不列
   if (!data) return <Loading error={error} />;
   const years = data.years.slice().sort((a, b) => b.year - a.year);
   const bigs = data.projects.filter((x) => x.layer !== 'paper').sort((a, b) => Number(b.active) - Number(a.active) || Number(a.kind === 'public') - Number(b.kind === 'public') || a.code.localeCompare(b.code));
-  const kids = (b: Project) => data.projects.filter((x) => x.parent_id === b.id).sort((a, c) => Number(c.active) - Number(a.active) || a.code.localeCompare(c.code));
+  const listed = (x: Project) => showEnded || x.unit_status !== 'ended';
+  const ended = data.projects.filter((x) => x.unit_status === 'ended').length;
+  const kids = (b: Project) => data.projects.filter((x) => x.parent_id === b.id && listed(x)).sort((a, c) => Number(c.active) - Number(a.active) || a.code.localeCompare(c.code));
   // 研究单元跟在所属课题后面；课题自己看不到的（比如只负责其中一篇论文），研究单元单独列在最后
-  const rows = [...bigs.flatMap((b) => [b, ...kids(b)]), ...data.projects.filter((x) => x.layer === 'paper' && !bigs.some((b) => b.id === x.parent_id))];
+  const rows = [...bigs.flatMap((b) => [b, ...kids(b)]), ...data.projects.filter((x) => x.layer === 'paper' && listed(x) && !bigs.some((b) => b.id === x.parent_id))];
   const sum = (p: Project, year: number, k: 'declared' | 'applied' | 'fixed') => {
     const l = data.lines.filter((x) => x.project_id === p.id && x.year === year);
     return l.length === 0 || (k !== 'declared' && l.every((x) => x[k] == null)) ? null : l.reduce((s, x) => s + num(x[k]), 0);
@@ -45,14 +49,14 @@ export function Projects({ me, focus }: { me: Me; focus?: string }) {
       <div className="top"><h2>{t('课题管理')}</h2>{staff && <button onClick={() => setEdit('new')}>{t('新立课题')}</button>}</div>
       <p className="lede">{tn('预算按课题管理，不按人员分配。课题通过立项申请成立，每年申请延续，由联席会议评定档次；研究单元隶属于课题，全年随时可以申请，不参加评定。立项与延续在「{0}」中办理，研究单元在本页下方申请。点击名称进入详情页，可查看预算、成员、上限、调剂、设备和接口额度。', { 0: <a href="#/apply">{t('立项与延续申请')}</a> })}</p>
       <section className="card">
-        <h3>{t('全部课题和研究单元')}</h3>
+        <h3>{t('全部课题和研究单元')}{ended > 0 && <span className="h3sub"><label><input type="checkbox" checked={showEnded} onChange={(e) => setShowEnded(e.target.checked)} /> {t('显示已结束的研究单元（{n} 个）', { n: ended })}</label></span>}</h3>
         {rows.length === 0 ? <Empty>{staff ? t('暂无课题。请先新立课题并指定负责人，再在其下新增研究单元。') : t('暂无课题。新课题请在「立项与延续申请」中申请立项。')}</Empty> : (
           <div className="scroll"><table>
             <thead><tr><th>{t('课题 / 研究单元')}</th><th>{t('类型')}</th><th>{t('负责人')}</th>{years.map((y) => <th key={y.year} className="r">{y.year} {t('年度')}<span className="sub2">{STAGE_TEXT[y.stage]}</span></th>)}{staff && <th />}</tr></thead>
             <tbody>{rows.map((r) => (
               <tr key={r.id} style={r.active ? undefined : { opacity: .55 }}>
                 <td style={r.layer === 'paper' ? { paddingLeft: 28 } : undefined}>{r.seen ? <a href={`#/project/${r.id}`}>{r.name}</a> : r.name}{data.tags.some((tv) => tv.id === r.id && tv.proposed) && (() => { const ua = r.layer === 'paper' ? data.uapps.find((x) => x.id === r.id) : undefined; const [lb, tn] = ua ? unitStage(ua) : [t('待立项'), 'warn'] as const;
-                  return <> <Badge tone={tn}>{ua ? <a href={`#/projects/${r.id}`}>{lb}</a> : lb}</Badge></>; })()}{tagged.has(r.id) && <> <Badge>{t('晨星')}</Badge></>}<span className="sub2">{r.code}{r.active ? '' : t(' · 已停用')}{r.layer === 'paper' && !bigs.some((b) => b.id === r.parent_id) ? t(' · 隶属 {parent_name}', { parent_name: r.parent_name }) : ''}</span>
+                  return <> <Badge tone={tn}>{ua ? <a href={`#/projects/${r.id}`}>{lb}</a> : lb}</Badge></>; })()}{tagged.has(r.id) && <> <Badge>{t('晨星')}</Badge></>}<span className="sub2">{r.code}{r.layer === 'paper' && r.unit_status ? ` · ${UNIT_STATUS[r.unit_status]}${r.unit_status === 'active' && !r.recruiting ? t(' · 不招募') : ''}` : r.active ? '' : t(' · 已停用')}{r.layer === 'paper' && !bigs.some((b) => b.id === r.parent_id) ? t(' · 隶属 {parent_name}', { parent_name: r.parent_name }) : ''}</span>
                   {r.kind !== 'public' && <div className="sub2" style={{ marginLeft: 0 }}>{tn('成员 {members} 人', { members: r.members })}{r.layer === 'big' && t('（含下属研究单元，已去重；直属 {direct_members} 人）', { direct_members: r.direct_members })}{r.member && r.owner_id !== me.id ? t(' · 本人在名单中') : ''}</div>}</td><td>{typeText(r)}</td>
                 <td>{r.owner_name ?? '—'}{r.owner_id === me.id && <span className="sub2">{t('本人')}</span>}<Scholar url={r.owner_scholar_url} /></td>
                 {years.map((y) => { const b = data.budgets.find((x) => x.project_id === r.id && x.year === y.year);
