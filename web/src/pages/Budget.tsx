@@ -13,7 +13,7 @@ interface Act { title: string; hint?: string; fields: Field[]; submitLabel?: str
 export const STEP_OF: Record<BudgetStage, number> = { declare: 1, summary: 2, approved: 2, applied: 2, granted: 3, fixed: 3, issued: 4, closed: 7 };
 export const STAGE_TEXT: Record<BudgetStage, string> = {
   declare: t('方案编制与课题申请中'), summary: t('财务岗汇总中'), approved: t('已批准，待报学校'), applied: t('已报学校，待批复'),
-  granted: t('学校已批复，核定中'), fixed: t('评定完成，待下达到经费卡'), issued: t('已下达，执行中'), closed: t('已决算'),
+  granted: t('学校已批复，核定中'), fixed: t('评定完成，下达中'), issued: t('已下达，执行中'), closed: t('已决算'),
 };
 export const KIND: Record<Project['kind'], string> = { project: t('课题'), public: t('中心公共开支') };
 const PB: Record<ProjectBudget['status'] | 'none', [string, string]> = { none: [t('未填报'), ''], draft: [t('填报中'), 'warn'], submitted: [t('已提交'), 'ok'], returned: [t('已退回'), 'bad'] };
@@ -24,7 +24,7 @@ const opt = (v: string | null) => (v == null ? '—' : money(v));
 // 预算编制：各课题、研究单元在这里填年度预算的明细。流程是：财务岗测算总预算、编档次，中心负责人批准方案；
 // 课题申请档次并提交明细（明细须符合所选档次的金额和限制）；联席会议评定；评定完成后档次即上限、明细即核定的预算行，再下达到经费卡。
 // 方案和评定在「总预算与档次」办，这一页办明细和下达。
-// part：嵌在「财务 › 年度预算」一页里时只出其中一块——detail 是第 02 步（本阶段工作、核对、按科目汇总、各课题的明细），issue 是第 03 步的下达。
+// part：嵌在「财务 › 年度预算」一页里时只出其中一块——detail 是第 02 步（本阶段工作、核对、按科目汇总、各课题的明细），issue 是第 04 步的下达。
 // only：课题页「预算」一栏（第二轮整理第 3 步）只出这个课题（连同下面单独编过预算的研究单元）的明细，课题负责人在这里填、改、提交；按钮和权限与原来一样。
 // 不传 part、only 的是原来的整页（#/budget）；现在只有财务岗、中心负责人会从旧地址经过，随即转到年度预算，其他人转到课题页。
 export function BudgetPage({ me, start, part, only }: { me: Me; start: string; part?: 'detail' | 'issue'; only?: string }) {
@@ -156,7 +156,7 @@ export function BudgetPage({ me, start, part, only }: { me: Me; start: string; p
   const early = tot(step === 1 ? lines : summed, 'q1');
   const carryAvail = carry.reduce((s, c) => s + num(c.avail), 0);
   const planHref = yearHref(year, '01'), planName = part ? t('第 01 步 · 方案') : t('总预算与档次');
-  const reviewHref = yearHref(year, '05');
+  const reviewHref = yearHref(year, '06');
   // 课题页：只出本课题的明细
   if (only) {
     const mineHere = projects.filter((p) => p.mine && (p.id === only || p.parent_id === only));
@@ -300,7 +300,7 @@ export function BudgetPage({ me, start, part, only }: { me: Me; start: string; p
             {special && (isPublic
               ? <div className="msg warn" role="status">{t('公共课题不评档次，申报截止后由财务岗补填明细；提交即按明细核定，下达前可以撤回修改。')}</div>
               : <div className="msg warn" role="status">{t('本课题的档次已评定（或由中心负责人特批），年度预算下达前可以补填明细；提交时按档次的金额和限制校验，通过即核定，下达时与其他课题一并分到经费卡上。')}</div>)}
-            {staff && y.stage === 'fixed' && b?.issued_at && <p className="hint">{part ? tn('本课题已按课题下达。如需调整核定数，请先在「{0}」的「按课题审核下达」中撤销下达（尚无支出时可以撤销），调整后再审核下达。', { 0: <a href={yearHref(year, '03')}>{t('第 03 步 · 评定')}</a> }) : t('本课题已按课题下达。如需调整核定数，请先在下方「按课题审核下达」中撤销下达（尚无支出时可以撤销），调整后再审核下达。')}</p>}
+            {staff && y.stage === 'fixed' && b?.issued_at && <p className="hint">{part ? tn('本课题已按课题下达。如需调整核定数，请先在「{0}」的「按课题审核下达」中撤销下达（尚无支出时可以撤销），调整后再审核下达。', { 0: <a href={yearHref(year, '04')}>{t('第 04 步 · 下达')}</a> }) : t('本课题已按课题下达。如需调整核定数，请先在下方「按课题审核下达」中撤销下达（尚无支出时可以撤销），调整后再审核下达。')}</p>}
             {rows.length === 0 ? <Empty>{y.stage === 'declare' ? t('尚未填报明细。') : t('未填报明细。')}</Empty> : (
               <div className="scroll"><table className="tight">
                 <thead><tr><th>{t('科目')}</th><th>{t('用途')}</th>{QN.map((n) => <th key={n} className="r">{n}</th>)}<th className="r">{t('明细')}</th>{legacy && <th className="r">{t('申请数')}</th>}<th className="r">{t('核定数')}</th><th /></tr></thead>

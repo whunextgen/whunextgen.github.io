@@ -75,9 +75,9 @@ export function navSide(me: NavMe, inTopic: boolean): Page[] {
 }
 
 // ---------- 年度预算一页（#/budget-year/<年度>/<步>）----------
-// 五步：01 方案、02 申档、03 评定、04 执行、05 复盘；页头另有设置（原预算参数）。给财务岗和中心负责人（read.finance）；
-// 中心助理（budget.evaluate）也能进，但只看第 03 步评定
-export const BUDGET_STEPS = ['01', '02', '03', '04', '05'] as const;
+// 六步：01 方案、02 申档、03 评定、04 下达、05 执行、06 复盘；页头另有设置（原预算参数）。给财务岗和中心负责人（read.finance）；
+// 中心助理（budget.evaluate）也能进，但只看第 03 步评定。12-08 起原第 03 步拆成 03 评定、04 下达，原 04 执行、05 复盘顺延成 05、06（旧书签不跳）
+export const BUDGET_STEPS = ['01', '02', '03', '04', '05', '06'] as const;
 export type BudgetStep = typeof BUDGET_STEPS[number] | 'settings';
 export const yearHref = (year?: number | string | null, step?: BudgetStep | '', query = '') =>
   `#/budget-year${year ? `/${year}` : ''}${step ? `/${step}` : ''}${query ? `?${query}` : ''}`;
@@ -86,7 +86,7 @@ export const yearHref = (year?: number | string | null, step?: BudgetStep | '', 
 export function budgetYearRoute(route: string): string | null {
   const [path, query = ''] = route.split('?');
   const [, seg = '', arg = ''] = path.split('/');
-  const to: Record<string, BudgetStep | ''> = { plan: '01', budget: '', caps: '', review: '05', desk: 'settings' };
+  const to: Record<string, BudgetStep | ''> = { plan: '01', budget: '', caps: '', review: '06', desk: 'settings' };
   if (!Object.hasOwn(to, seg)) return null;
   const year = /^\d{4}$/.test(arg) ? arg : '';
   const q = [seg === 'budget' || seg === 'caps' ? `from=${seg}` : '', query].filter(Boolean).join('&');

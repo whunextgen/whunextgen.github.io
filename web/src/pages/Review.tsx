@@ -8,7 +8,7 @@ export interface Act { title: string; hint?: string; fields: Field[]; submitLabe
 const Q = ['q1', 'q2', 'q3', 'q4'] as const, A = ['a1', 'a2', 'a3', 'a4'] as const;
 const QN = [t('1–3 月'), t('4–6 月'), t('7–9 月'), t('10–12 月')];
 
-// 待审批的预算调剂（全年累计超过课题年度预算 10% 的由中心负责人审批）：本页和年度预算第 04 步共用
+// 待审批的预算调剂（全年累计超过课题年度预算 10% 的由中心负责人审批）：本页和年度预算第 05 步执行共用
 export function ShiftReqTable({ rows, director, setAct, reload }: { rows: BudgetShift[]; director: boolean; setAct: (a: Act) => void; reload: () => void }) {
   return (
     <div className="scroll"><table>
@@ -28,9 +28,9 @@ export function ShiftReqTable({ rows, director, setAct, reload }: { rows: Budget
 }
 
 // 07 复盘与决算：每三个月按课题对一次计划和实际，复盘时可以调整核定数；年末做年度决算，未用的预算不结转。
-// embed：嵌在「财务 › 年度预算」第 05 步里，不出页头和年度切换；待审批的调剂在第 04 步办，这里不再列。
+// embed：嵌在「财务 › 年度预算」第 06 步复盘里，不出页头和年度切换；待审批的调剂在第 05 步执行办，这里不再列。
 // only：课题页「预算」一栏（第二轮整理第 3 步）只出这个课题的复盘一行和各预算行（展开），课题负责人在这里提交预算期预算、申请调整核定数；按钮和权限与原来一样。
-// 不传的是原来的整页（#/review）；现在只有财务岗、中心负责人会从旧地址经过，随即转到年度预算第 05 步
+// 不传的是原来的整页（#/review）；现在只有财务岗、中心负责人会从旧地址经过，随即转到年度预算第 06 步
 export function Review({ me, start, embed, only }: { me: Me; start: string; embed?: boolean; only?: string }) {
   const staff = can(me, 'budget.review'), director = can(me, 'budget.approve'), seesCards = can(me, 'read.finance');
   const { data, error, reload } = useViews<{ years: BudgetYear[]; projects: Project[]; cats: BudgetCategory[]; exec: LineExec[]; allocs: BudgetAlloc[]; revisions: BudgetRevision[]; reviews: BudgetReview[]; shifts: BudgetShift[]; checks: YearCheck[] }>({
@@ -93,7 +93,7 @@ export function Review({ me, start, embed, only }: { me: Me; start: string; embe
         <div className="crumb">{y.stage === 'closed' ? t('{0} 已决算', { 0: day(y.closed_at) }) : quarter > 0 ? t('执行中 · 当前为第 {quarter} 期（{0}）', { quarter, 0: QN[quarter - 1] }) : t('已下达，尚未开始执行')}</div>
         <h2>{year} {t('年度决算')}</h2>
       </div>
-      {years.length > 1 && <div className="tabs" style={{ marginBottom: 16 }}>{years.map((n) => <a key={n.year} className="btn sm" aria-current={n.year === year ? 'page' : undefined} href={yearHref(n.year, '05')}>{n.year}</a>)}</div>}</>}
+      {years.length > 1 && <div className="tabs" style={{ marginBottom: 16 }}>{years.map((n) => <a key={n.year} className="btn sm" aria-current={n.year === year ? 'page' : undefined} href={yearHref(n.year, '06')}>{n.year}</a>)}</div>}</>}
 
       {projects.length === 0 ? (only ? null : <Empty>{tn('本人名下暂无 {year} 年度有预算的课题。课题的执行和复盘情况仅课题负责人、财务岗和中心负责人可查看。', { year })}</Empty>) : (
         <>

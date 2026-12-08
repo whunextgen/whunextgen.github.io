@@ -43,7 +43,7 @@ export function CapReqTable({ rows, director, setAct, withProject }: { rows: Cap
   );
 }
 
-// 年度总预算、各课题上限合计和机动（总预算减上限合计）：本页和年度预算第 04 步共用一个算法
+// 年度总预算、各课题上限合计和机动（总预算减上限合计）：本页和年度预算第 05 步执行共用一个算法
 export function capTotals(y: BudgetYear, projects: Project[], caps: ProjectCap[]) {
   const bigs = projects.filter((p) => capped(p) && p.active).sort((a, b) => a.code.localeCompare(b.code));
   const capOf = (p: Project) => caps.find((c) => c.project_id === p.id && c.year === y.year);
@@ -53,7 +53,7 @@ export function capTotals(y: BudgetYear, projects: Project[], caps: ProjectCap[]
 }
 
 // 上限与机动：中心负责人给每个课题定一年的上限；各课题上限合计和年度总预算之间的差是机动，留在中心负责人手里。
-// part：嵌在「财务 › 年度预算」一页里时只出其中一块——caps 是第 03 步的定上限，approve 是第 04 步的提高上限审批。不传 part 是原来的整页（#/caps）
+// part：嵌在「财务 › 年度预算」一页里时只出其中一块——caps 是第 04 步下达里的定上限，approve 是第 05 步执行里的提高上限审批。不传 part 是原来的整页（#/caps）
 export function CapsPage({ me, start, part }: { me: Me; start: string; part?: 'caps' | 'approve' }) {
   const director = can(me, 'budget.approve');
   const { data, error, reload } = useViews<{ years: BudgetYear[]; projects: Project[]; caps: ProjectCap[]; reqs: CapRequest[] }>({
@@ -84,7 +84,7 @@ export function CapsPage({ me, start, part }: { me: Me; start: string; part?: 'c
     <>
       {!part && <>
         <div className="top"><div className="crumb">{STAGE_TEXT[y.stage]}</div><h2>{year} {t('年度预算控制')}</h2></div>
-        {years.length > 1 && <div className="tabs" style={{ marginBottom: 16 }}>{years.map((n) => <a key={n.year} className="btn sm" aria-current={n.year === year ? 'page' : undefined} href={yearHref(n.year, '03')}>{n.year}</a>)}</div>}
+        {years.length > 1 && <div className="tabs" style={{ marginBottom: 16 }}>{years.map((n) => <a key={n.year} className="btn sm" aria-current={n.year === year ? 'page' : undefined} href={yearHref(n.year, '04')}>{n.year}</a>)}</div>}
       </>}
       <p className="lede">{t('各课题的年度预算额度由中心负责人按档设定上限；课题连同下属研究单元的预算合计不得超过上限。各课题上限合计低于年度总预算的部分为机动，用于年中提高上限和超预算支出。')}</p>
       <div className="tiles">

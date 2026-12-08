@@ -231,7 +231,7 @@ function PortalApp() {
   const semCode = route.match(/^\/seminar\/(cog|med|fin|hum)$/)?.[1];
   const liveId = route.match(/^\/live\/([0-9a-f-]{36})$/)?.[1];
   // 年度预算：#/budget-year/<年度>/<步>?<参数>，年度和步都可省
-  const byR = route.match(/^\/budget-year(?:\/(\d{4}))?(?:\/(0[1-5]|settings))?\/?(?:\?(.*))?$/);
+  const byR = route.match(/^\/budget-year(?:\/(\d{4}))?(?:\/(0[1-6]|settings))?\/?(?:\?(.*))?$/);
   const motionId = route.match(/^\/motion\/([0-9a-f-]{36})$/)?.[1];
   const [, seg0 = '', arg = ''] = route.split('/');
   // 并成一项的页（第 5 步）：#/<项>[/<栏>][/<参数>]；#/petty/<备用金>、#/tasks/<任务> 是对象页，不在栏里

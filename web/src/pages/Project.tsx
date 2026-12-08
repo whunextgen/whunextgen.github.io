@@ -211,7 +211,7 @@ export function TopicPage({ me, id: idArg, tab: tabArg, start }: { me: Me; id: s
     {yearTabs('budget')}
     {staff && y && <div className="actions" style={{ justifyContent: 'flex-start', margin: '0 0 12px' }}>
       {/* 财务岗、中心负责人：到「财务 › 年度预算」，申档一步定位到本课题 */}
-      <a className="btn ghost sm" href={yearHref(year, run ? '04' : y.stage === 'declare' ? '02' : '03', `p=${r.id}`)}>{t('到年度预算')}</a>
+      <a className="btn ghost sm" href={yearHref(year, run ? '05' : y.stage === 'declare' ? '02' : '04', `p=${r.id}`)}>{t('到年度预算')}</a>
     </div>}
     {!y ? <section className="card" id="sec-budget"><h3>{t('预算')}</h3><Empty>{t('暂无已启动的年度预算。')}</Empty></section> : <>
       {capped(r) && (() => { const c = cap; const left = c ? num(c.amount) - num(c.used) : null; const asking = capreqs.some((x) => x.year === year && x.status === 'pending'); return (

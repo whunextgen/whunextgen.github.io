@@ -13,7 +13,8 @@ interface Act { title: string; hint?: string; label: string; fields: Field[]; da
 // 没有单独的一类东西叫模块：中心公共开支就是一个课题，只是金额由方案直接确定，不参加档次评定；
 // 中心负责人批准后，各课题带着明细申请档次（在「立项与延续申请」页办）；评定由联席会议决定、助理录入结果；中心负责人确认评定完成后，档次即课题上限、明细即预算行，转入下达。
 // 这一页只办方案和评定。评定只评课题；立项与延续申请在课题之下自成一页，研究单元申请在同一页下方，研究单元不参加评定，全年随时可以申请。
-// part：嵌在「财务 › 年度预算」一页里时只出其中一块——plan 是第 01 步（测算、直接确定金额、档次、批准方案），decide 是第 03 步的评定。
+// part：嵌在「财务 › 年度预算」一页里时只出其中一块——plan 是第 01 步（测算、直接确定金额、档次、批准方案），decide 是第 03 步的评定
+// （评定中是评定表；评定完成后只出只读的结果摘要和中心负责人的「撤回评定完成」，定上限和下达在第 04 步）。
 // 不传 part 是原来的整页，已不再有路由（#/plan 跳到课题页「预算」一栏或年度预算；中心助理在年度预算第 03 步录入评定结果）。
 export function PlanPage({ me, start, part }: { me: Me; start: string; part?: 'plan' | 'decide' }) {
   const { data, error, reload } = useViews<{ years: BudgetYear[]; plans: BudgetPlan[]; sources: BudgetSource[]; modules: BudgetModule[]; tiers: BudgetTier[]; picks: TierPick[];
@@ -105,7 +106,37 @@ export function PlanPage({ me, start, part }: { me: Me; start: string; part?: 'p
 
   const dialog = act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} danger={act.danger} submitLabel={act.label}
     onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />;
-  if (part === 'decide') return <>{decideCard()}{dialog}</>;
+  if (part === 'decide') return <>{y.stage === 'declare' ? decideCard() : resultCard()}{dialog}</>;
+  // 03 评定完成后：只读的结果摘要。几个立项、延续，各定什么档，几个不予通过，哪天联席会议，由中心负责人确认评定完成；撤回的条件不变
+  function resultCard() {
+    if (!(staff || recorder)) return null;
+    const meetings = [...new Set(picks.map((k) => k.meeting_on && day(k.meeting_on)).filter(Boolean))].sort().join(t('、'));
+    const rejected = picks.filter((k) => k.rejected);
+    const byTier = tiers.map((tv) => ({ tv, ks: picks.filter((k) => !k.rejected && k.decided_tier_id === tv.id) })).filter((x) => x.ks.length > 0);
+    return (
+      <section className="card" id="decide-result">
+        <h3>{t('评定结果')} <Badge tone="ok">{t('评定完成')}</Badge></h3>
+        {picks.length === 0 ? <Empty>{t('{year} 年度没有课题申请档次。', { year })}</Empty> : <>
+          <ul>
+            <li>{t('{0} 个立项申请、{1} 个延续申请，共 {2} 个课题。', { 0: picks.filter((k) => k.kind === 'new').length, 1: picks.filter((k) => k.kind === 'renew').length, 2: picks.length })}</li>
+            {byTier.map(({ tv, ks }) => <li key={tv.id}>{t('定为「{name}」（{0}）{1} 个：{2}', { name: tv.name, 0: money(tv.amount), 1: ks.length, 2: ks.map((k) => k.project_name).join(t('、')) })}</li>)}
+            <li>{rejected.length > 0 ? t('不予通过 {0} 个：{1}', { 0: rejected.length, 1: rejected.map((k) => k.project_name).join(t('、')) }) : t('没有不予通过的课题。')}</li>
+            <li>{meetings ? t('联席会议：{0}。', { 0: meetings }) : t('没有记录联席会议日期。')}</li>
+            <li>{tn('中心负责人已确认评定完成。定上限、分经费卡、审核下达在「{0}」办。', { 0: <a href={yearHref(year, '04')}>{t('第 04 步 · 下达')}</a> })}</li>
+          </ul>
+          <div className="scroll"><table className="tight">
+            <thead><tr><th>{t('课题')}</th><th>{t('类别')}</th><th>{t('负责人')}</th><th>{t('评定结果')}</th><th>{t('联席会议')}</th></tr></thead>
+            <tbody>{picks.map((k) => { const d = tierOf(k.decided_tier_id); return (
+              <tr key={k.project_id}><td><a href={topicHref(k.project_id, 'budget', year)}>{k.project_name}</a></td><td>{KIND[k.kind] ?? '—'}</td><td>{k.owner_name ?? '—'}</td>
+                <td>{k.rejected ? <Badge tone="bad">{t('不予通过')}</Badge> : d ? <>{d.name}<span className="sub2">{money(d.amount)}</span></> : '—'}</td>
+                <td>{k.meeting_on ? day(k.meeting_on) : '—'}{k.decided_by_name && <span className="sub2">{t('{decided_by_name} 录入', { decided_by_name: k.decided_by_name })}</span>}</td></tr>); })}</tbody>
+          </table></div>
+        </>}
+        {director && y.stage === 'fixed' && <div className="actions" style={{ justifyContent: 'flex-start' }}>
+          <button className="sm ghost" onClick={() => setAct({ title: t('撤回评定完成'), label: t('撤回'), danger: true, fields: [], hint: t('回到评定阶段，各课题的上限和核定数一并撤销。已有预算行下达到经费卡的不得撤回。'), run: () => rpc('unsettle_tiers', { year }) })}>{t('撤回评定完成')}</button></div>}
+      </section>
+    );
+  }
   function decideCard() { return (staff || recorder) && published && (
         <section className="card">
           <h3>{t('评定')} <span className="h3sub">{picks.filter((k) => k.kind === 'new').length} {tn('个立项申请、{length} 个延续申请，{0} 个已录入结果', { length: picks.filter((k) => k.kind === 'renew').length, 0: picks.length - undecided })}</span></h3>
@@ -124,11 +155,11 @@ export function PlanPage({ me, start, part }: { me: Me; start: string; part?: 'p
           )}
           {director && y.stage === 'declare' && picks.length > 0 && <div className="actions" style={{ justifyContent: 'flex-start' }}>
             <button className="sm" disabled={undecided > 0} title={undecided > 0 ? t('全部课题的评定结果录入后方可办理') : undefined} onClick={() => setAct({ title: t('{year} 年度评定完成，转入下达', { year }), label: t('确认'),
-              hint: t('{length} 个课题的评定结果已全部录入。确认后：定档的课题档次金额成为年度上限，已提交的明细成为核定的预算行；立项通过的课题正式成立，立项未通过的不成立；延续未通过的课题保留，本年度没有预算；财务岗随后逐个课题审核下达到经费卡。尚未提交的预算不带入。', { length: picks.length }), fields: [], run: () => rpc('settle_tiers', { year }) })}>{t('评定完成，转入下达')}</button>
+              hint: t('{length} 个课题的评定结果已全部录入。确认后：定档的课题档次金额成为年度上限，已提交的明细成为核定的预算行；立项通过的课题正式成立，立项未通过的不成立；延续未通过的课题保留，本年度没有预算；财务岗随后在第 04 步逐个课题审核下达到经费卡。尚未提交的预算不带入。', { length: picks.length }), fields: [], run: () => rpc('settle_tiers', { year }) })}>{t('评定完成，转入下达')}</button>
             {undecided > 0 && <span className="sub2">{tn('尚有 {undecided} 个课题的评定结果未录入。', { undecided })}</span>}</div>}
           {director && y.stage === 'fixed' && <div className="actions" style={{ justifyContent: 'flex-start' }}>
             <button className="sm ghost" onClick={() => setAct({ title: t('撤回评定完成'), label: t('撤回'), danger: true, fields: [], hint: t('回到评定阶段，各课题的上限和核定数一并撤销。已有预算行下达到经费卡的不得撤回。'), run: () => rpc('unsettle_tiers', { year }) })}>{t('撤回评定完成')}</button>
-            {!part && <a className="btn sm" href={yearHref(year, '03')}>{t('前往审核下达')}</a>}</div>}
+            {!part && <a className="btn sm" href={yearHref(year, '04')}>{t('前往审核下达')}</a>}</div>}
         </section>
       ); }
 

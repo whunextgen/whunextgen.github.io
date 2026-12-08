@@ -185,7 +185,7 @@ FIX = BASE;
 for (const k of ['财务岗', '中心负责人']) {
   const h = topic(ME[k], T1, 'budget', '2026');
   assert.ok(h.includes('<th>经费卡</th>') && h.includes('href="#/card/card1"') && h.includes('虚构经费卡一号'), `${k}：预算行对应的经费卡`); n++;
-  assert.ok(h.includes(`href="#/budget-year/2026/04?p=${T1}"`) && h.includes('>到年度预算<'), `${k}：到年度预算（执行中进第 04 步，定位到本课题）`); n++;
+  assert.ok(h.includes(`href="#/budget-year/2026/05?p=${T1}"`) && h.includes('>到年度预算<'), `${k}：到年度预算（执行中进第 05 步，定位到本课题）`); n++;
   assert.ok(topic(ME[k], T1, 'budget', '2027').includes(`href="#/budget-year/2027/02?p=${T1}"`), `${k}：申档中进第 02 步`); n++;
   assert.equal(h.includes('>设定上限<') || h.includes('>修改上限<'), k === '中心负责人', `${k}：设定上限只有中心负责人有`); n++;
   assert.equal(h.includes('>申请提高上限<'), k === '财务岗', `${k}：申请提高上限照原来的权限（可编辑课题的、不是中心负责人的才有）`); n++;
@@ -241,10 +241,10 @@ assert.equal(movedFor(ME.中心助理, '/plan'), '/budget-year/03'); n++;
 const allowed = (k) => new Set([...nav.navGroups(ME[k], false, { manage: false, recruit: false, calendar: false, onboarding: false, personnel: false, exits: false }).flatMap((g) => [g.home, ...g.pages.map(([to]) => to), ...g.more.map(([to]) => to)]), ...nav.navSide(ME[k], false).map(([to]) => to)]);
 assert.ok(allowed('中心助理').has('/budget-year') && !allowed('成员').has('/budget-year'), '中心助理能进年度预算，成员不能'); n++;
 FIX = { ...BASE, tier_pick: [...BASE.tier_pick, { ...BASE.tier_pick[0], year: 2027, tier_id: TIER, decided_tier_id: null, meeting_on: null, decided_at: null, decided_by_name: null, total: '280000' }] };
-for (const step of ['', '01', '02', '04', '05', 'settings']) {
+for (const step of ['', '01', '02', '04', '05', '06', 'settings']) {
   const h = html(React.createElement(BudgetYearPage, { me: ME.中心助理, year: '2027', step, query: '' }));
   assert.ok(h.includes('评定只评课题，由联席会议决定') && h.includes('>定档<'), `中心助理（step=${step || '无'}）：看到第 03 步的评定`); n++;
-  for (const s of ['测算依据', '各课题申档', '下达至经费卡', '各课题上限合计', '启动新年度预算', '按课题复盘', '>评定完成，转入下达<']) { assert.ok(!h.includes(s), `中心助理（step=${step || '无'}）：看不到「${s}」`); n++; }
+  for (const s of ['测算依据', '各课题申档', '下达至经费卡', '各课题下达情况', '各课题上限合计', '启动新年度预算', '按课题复盘', '>评定完成，转入下达<']) { assert.ok(!h.includes(s), `中心助理（step=${step || '无'}）：看不到「${s}」`); n++; }
 }
 FIX = BASE;
 // #/apply：只办申请立项和研究单元申请；已有课题的延续进课题页
@@ -253,7 +253,7 @@ assert.ok(ap.includes('>申请立项<') && ap.includes(`href="#/topic/${T1}/budg
 assert.ok(!ap.includes('>申请延续<') && !ap.includes('>改申请<'), '#/apply：不再办延续'); n++;
 const apply = readFileSync('web/src/pages/Apply.tsx', 'utf8');
 assert.ok(apply.includes("<h2>{t('立项')}</h2>") || /<h2>\{t\('立项'\)\}/.test(apply), '#/apply 页名「立项」'); n++;
-// 通知卡片的链接：评定、预算类到本人课题的预算一栏，定档待处理到年度预算第 03 步
+// 通知卡片的链接：评定、预算类到本人课题的预算一栏，定档待处理到年度预算第 03 步，评定完成转入下达到第 04 步
 const worker = readFileSync('worker/src/index.ts', 'utf8');
 const rulesSrc = worker.slice(worker.indexOf('const NOTICE_RULES'), worker.indexOf('\n];', worker.indexOf('const NOTICE_RULES')) + 3).replace(/^const NOTICE_RULES: \[RegExp, string, string\]\[\] =/, 'return');
 const RULES = new Function(rulesSrc)();
@@ -265,6 +265,7 @@ for (const [text, to] of [
   ['虚构课题甲提高 2026 年度上限的申请已同意', '/topic/mine/budget/2026'],
   ['2027 年度预算方案已公布，请申请延续', '/topic/mine/budget/2027'],
   ['2027 年度定档待处理：3 个课题', '/budget-year/2027/03'],
+  ['2027 年度评定完成，转入下达', '/budget-year/2027/04'],
   ['虚构课题甲的预算已退回', '/topic/mine/budget'],
 ]) { assert.equal(linkOf(text), to, `通知「${text}」→ ${to}`); n++; }
 assert.ok(!/'\/(plan|budget|review|caps|desk)(\/\{year\})?'\]/.test(rulesSrc), '通知卡片不再指向 #/plan、#/budget、#/review'); n++;

@@ -8,7 +8,7 @@ interface Act { title: string; hint?: string; fields: Field[]; submitLabel?: str
 const RANK: Record<Card['end_rule'], number> = { recall: 0, carry: 2 };
 const endOf = (c: Card) => day(c.settle_date ?? c.cutoff_date);
 
-// 03 下达：把每一行的核定数对到经费卡的学校科目上。到期回收的卡先填满，填不满的缺口在这里标出来。
+// 年度预算第 04 步下达：把每一行的核定数对到经费卡的学校科目上。到期回收的卡先填满，填不满的缺口在这里标出来。
 // 分课题下达：财务岗审核通过一个课题的预算即下达，这个课题随即可以支出
 interface TopicIssue { year: number; project_id: string; code: string; name: string; status: string; issued_at: string | null; issued_by_name: string | null; issue_note: string | null;
   fixed: string; allocated: string; can_issue: boolean; can_unissue: boolean }
@@ -74,7 +74,7 @@ export function IssuePanel({ me, y, projects, cats, onStage }: { me: Me; y: Budg
     <>
       <section className="card" id="issue">
         <h3>{t('下达至经费卡')} {y.stage === 'fixed' ? <Badge tone="warn">{t('待下达')}</Badge> : y.stage === 'issued' ? <Badge tone="ok">{t('已下达')}</Badge> : <Badge>{t('已决算')}</Badge>}</h3>
-        <p className="hint">{y.stage === 'fixed' ? t('可以按课题审核下达（见下一节），审核通过的课题即可支出；也可以等各行核定数全部分配至经费卡的学校科目后，整个年度一并下达。')
+        <p className="hint">{y.stage === 'fixed' ? t('先按课题审核下达（见下一节）：一个课题的各行分到经费卡、审核通过，这个课题即可支出。所有课题都下达或处理完、各行核定数全部分到经费卡后，再办年度整体下达，年度进入执行。')
           : y.stage === 'issued' ? t('{0} 已下达。复盘时调增核定数的行须在此补充下达；调减部分系统已自动收回。', { 0: day(y.issued_at) }) : t('{year} 年度已决算，下达记录仅供查看。', { year })}</p>
         {unmapped.length > 0 && <div className="msg bad">{tn('以下预算科目尚未对应学校科目，推荐分配时无法匹配经费卡：{0}。', { 0: unmapped.join(t('、')) })}<a href={yearHref('', 'settings')}>{t('前往年度预算的设置')}</a></div>}
         {note && <div className="msg ok" role="status">{note}</div>}
@@ -85,7 +85,7 @@ export function IssuePanel({ me, y, projects, cats, onStage }: { me: Me; y: Budg
         </div>
         {editable && <div className="actions" style={{ justifyContent: 'flex-start' }}>
           {y.stage === 'fixed' && <button className={open.length > 0 ? 'ghost' : ''} disabled={open.length > 0} title={open.length > 0 ? t('尚有预算行未分配完毕') : undefined}
-            onClick={() => setAct({ title: t('下达 {year} 年度预算', { year }), submitLabel: t('下达'), fields: [], hint: t('{length} 行预算、合计 {0} 已全部分配至经费卡。下达后各研究单元可按预算提交支出申请。', { length: lines.length, 0: money(fixedSum) }), run: () => go('issue') })}>{t('下达')}</button>}
+            onClick={() => setAct({ title: t('下达 {year} 年度预算', { year }), submitLabel: t('下达'), fields: [], hint: t('{length} 行预算、合计 {0} 已全部分配至经费卡。下达后各研究单元可按预算提交支出申请。', { length: lines.length, 0: money(fixedSum) }) + t('年度整体下达后，没有明细的课题不能再补交明细。'), run: () => go('issue') })}>{t('年度整体下达')}</button>}
           {y.stage === 'fixed' && director && allocSum === 0 && <button className="ghost" onClick={() => setAct({ title: t('退回核定'), danger: true, submitLabel: t('退回'), fields: [], hint: t('退回核定阶段，可重新调整各行核定数和年度总预算。'), run: () => go('reopen') })}>{t('退回核定')}</button>}
         </div>}
       </section>
