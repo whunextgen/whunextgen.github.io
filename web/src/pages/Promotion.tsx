@@ -50,16 +50,18 @@ const ST: Record<Status, [string, string]> = {
 };
 const CH: Record<string, string> = { feishu: t('发通知'), wechat: t('微信群'), xiaohongshu: t('小红书'), website: t('网站') };
 const CH_OPTIONS: [string, string][] = Object.entries(CH);
-// 通知是否真发出去了，看队列行的状态：queued 只是排上队，不代表已经发到群里
+// 通知是否真发出去了，看队列行的状态：queued 只是排上队，sending 是发送端已经认领（0305 加了这一档），sent 才是已经到群里
 const feishuText = (state: string | null | undefined, err: string | null | undefined) =>
   state === 'sent' ? t('卡片已发到中心全员群')
   : state === 'failed' ? t('发送失败{0}', { 0: err ? t('：{err}', { err }) : '' })
   : state === 'queued' ? t('已进发送队列，等发送端发出')
+  : state === 'sending' ? t('卡片正在发送，等发送端发完')
   : t('已进发送队列，发送状态未知');
 const editText = (state: string | null | undefined, err: string | null | undefined) =>
   state === 'sent' ? t('卡片已修改')
   : state === 'failed' ? t('修改失败{0}', { 0: err ? t('：{err}', { err }) : '' })
   : state === 'queued' ? t('修改已排队，等发送端改卡片')
+  : state === 'sending' ? t('修改正在发送，等发送端改完卡片')
   : '';
 // 通知卡片的四个字段：标题、按钮文字、按钮链接、@所有人。按钮文字和链接要么都填，要么都不填
 const noticeFields = (r?: Partial<Row>, withAll = true) => [
@@ -188,7 +190,7 @@ export function PromotionPage({ me }: { me: Me }) {
   const item = (r: Row) => {
     const text = r.final_text ?? r.draft ?? (r.has_notice ? r.notice : null);
     const textLabel = r.final_text ? t('定稿') : r.draft ? t('草稿') : t('申请人附的通知');
-    const sentOrQueued = r.published.feishu && (r.feishu_state === 'sent' || r.feishu_state === 'queued');
+    const sentOrQueued = r.published.feishu && (r.feishu_state === 'sent' || r.feishu_state === 'queued' || r.feishu_state === 'sending');
     return (
       <section className="card" key={r.seq} style={{ marginBottom: 12 }}>
         <div className="actions" style={{ marginBottom: 6, justifyContent: 'flex-start', flexWrap: 'wrap' }}>
