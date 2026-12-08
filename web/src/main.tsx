@@ -185,6 +185,9 @@ function PortalApp() {
   const [inTopic, setInTopic] = useState(false);
   const [hrNav,setHrNav]=useState({manage:false,recruit:false,calendar:false,onboarding:false,personnel:false,exits:false});
   const [scholar, setScholar] = useState(false);   // 填写本人的谷歌学术主页
+  // 是不是组内宣传的在用审批人：群通知记录只给审批人和中心负责人看，导航据此显示。
+  // promotion_setting 对非审批人取会失败，单独请求并 catch，不进主取数批，免得整页报错
+  const [promoApprover, setPromoApprover] = useState(false);
   const uid = me?.id;
   useEffect(() => {
     if (!uid) return;
@@ -193,6 +196,14 @@ function PortalApp() {
       setInTopic(ps.some((p) => p.active && !waiting.has(p.id) && (p.mine || p.member)));
     }).catch(() => setInTopic(false));
   }, [uid, route === '/plan']);
+  useEffect(() => {
+    if (!uid) return;
+    let active = true;
+    view<{ approver_id: string | null; approver_active: boolean }>('promotion_setting')
+      .then((rows) => { if (active) setPromoApprover(!!rows[0] && rows[0].approver_active && rows[0].approver_id === uid); })
+      .catch(() => { if (active) setPromoApprover(false); });
+    return () => { active = false; };
+  }, [uid, route]);
   useEffect(()=>{if(!uid)return;let active=true,version=0;
     const refresh=()=>{const request=++version;Promise.all([view<Me>('me'),view<typeof hrNav>('hr_navigation')]).then(([users,nav])=>{if(active&&request===version){setMe(users[0]??null);setHrNav(nav[0]??{manage:false,recruit:false,calendar:false,onboarding:false,personnel:false,exits:false});}}).catch((e:ApiError)=>{if(active&&request===version&&e.status===401)setMe(null);});};
     refresh();window.addEventListener('focus',refresh);return()=>{active=false;window.removeEventListener('focus',refresh);};
@@ -213,6 +224,8 @@ function PortalApp() {
   const seesToken = can(me, 'budget.issue', 'budget.approve');   // 代币系统：发行、兑换、通胀监控
   const seesAdmin = can(me, 'read.admin', 'rbac.manage', 'user.manage', 'rule.manage', 'card.manage');
   const seesCaps = can(me, 'budget.approve', 'budget.setup'), seesReview = can(me, 'budget.review'), seesLegacy = can(me, 'read.legacy') || seesAdmin;
+  // 群通知记录：审批人和中心负责人能看，别人不显示入口（视图本身也只给他们返回内容）
+  const seesNotice = me.role === 'director' || promoApprover;
   // 导航按对象分组：项目（及其经费卡、入账、结清）、课题（及其研究单元、预算、决算）、支出、资源、系统。每组标题下一行说这一组管什么
   const canUse = seesStaff || can(me, 'request.process') || inTopic;   // 能用支出申请、备用金、资源申领
   type Page = [string, string];
@@ -222,7 +235,7 @@ function PortalApp() {
   // top：上一级目录。财务之下并列项目和资源两组
   const groups = [
     // 按人：我的待办、使用指南、成长主线、加入与考核、训练课程、联席会议、任务管理、群通知记录；我的工资、中心总览按原样留在这一组
-    { top: '', label: '', home: '', note: '', pages: keep(['/', t('我的待办')], ['/guide', t('使用指南')], ['/path', t('成长主线')], ['/members', t('加入与考核')], ['/courses', t('训练课程')], ['/council', t('联席会议')], ['/tasks', t('任务管理')], ['/group-notice', t('群通知记录')], !can(me, 'salary.read') && !!me.has_salary && ['/salary', t('我的工资')], seesCards && ['/center', t('中心总览')]) },
+    { top: '', label: '', home: '', note: '', pages: keep(['/', t('我的待办')], ['/guide', t('使用指南')], ['/path', t('成长主线')], ['/members', t('加入与考核')], ['/courses', t('训练课程')], ['/council', t('联席会议')], ['/tasks', t('任务管理')], seesNotice && ['/group-notice', t('群通知记录')], !can(me, 'salary.read') && !!me.has_salary && ['/salary', t('我的工资')], seesCards && ['/center', t('中心总览')]) },
     // 研究：研究单元管迭代。组标题进研究汇总（本期进度、最近里程碑）。宣传、论文支持、平行投稿报备暂放这里，以后挂到里程碑与成果
     { top: '', label: t('研究'), home: '/s-research', note: t('课题与研究单元、阶段稿、双周表、双选、投稿与成果、立项'), pages: keep(['/research', t('课题与研究单元')], ['/iterate', t('阶段稿与质疑')], ['/biweekly', t('双周表')], ['/select', t('双选')], ['/milestones', t('里程碑与成果')], ['/apply', t('立项与延续申请')], ['/promotion', t('组内宣传')], ['/paper-post', t('论文支持')], ['/parallel-report', t('平行投稿报备')]) },
     // 经费使用：课题管钱。组标题进原课题汇总的预算流程部分
