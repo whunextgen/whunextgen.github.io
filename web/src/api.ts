@@ -291,7 +291,18 @@ export type UnitStatus = 'applying' | 'active' | 'ended';
 // 研究目录（0301 api.research_unit）：一行一个研究单元，不带预算数字。本期双周表、连续未登记只算进行中的；最近里程碑目前是最近一轮投稿
 export interface ResearchUnit { id: string; code: string; name: string; topic_id: string | null; topic_code: string | null; topic_name: string | null; owner_id: string | null; owner_name: string | null;
   unit_status: UnitStatus; recruiting: boolean; aldine_main: string | null; period_start: string; snapshot_id: string | null; snapshot_in: boolean; biweekly_in: boolean; biweekly_missed: number | null;
-  milestone_venue: string | null; milestone_cycle: string | null; milestone_status: string | null; milestone_relation: string | null; mine: boolean }
+  milestone_venue: string | null; milestone_cycle: string | null; milestone_status: string | null; milestone_relation: string | null; mine: boolean;
+  milestone_kind: MilestoneKind | null; milestone_on: string | null }
+// 里程碑与成果（0303）：研究单元迭代时间线上的点；成果由录用、发表生成，一篇一条
+export type MilestoneKind = 'kickoff' | 'draft' | 'submit' | 'review' | 'reject' | 'withdraw' | 'accept' | 'publish';
+export interface Milestone { id: string; project_id: string; code: string; name: string; unit_status: UnitStatus; topic_id: string | null; topic_code: string | null; topic_name: string | null;
+  kind: MilestoneKind; kind_label: string; on_date: string | null; sort_on: string; kind_ord: number; period_start: string | null; venue: string | null; cycle: string | null;
+  relation: 'self' | 'prior'; desk: boolean; submission_id: string | null; submission_title: string | null; submission_status: string | null; submission_number: number | null; forum: string | null;
+  snapshot_id: string | null; snapshot_seq: number | null; note: string | null; source: 'manual' | 'auto' | 'backfill'; created_by_name: string | null; created_at: string; achievement_id: string | null; can_edit: boolean }
+export interface Achievement { id: string; project_id: string; code: string; name: string; topic_id: string | null; topic_code: string | null; topic_name: string | null;
+  title: string; venue: string | null; year: number | null; link: string | null; doi: string | null; other_authors: string | null; author_ids: unknown; author_names: string | null;
+  accept_id: string | null; accept_on: string | null; publish_id: string | null; publish_on: string | null; status: 'accepted' | 'published'; submission_id: string | null;
+  created_by_name: string | null; created_at: string; updated_at: string; can_edit: boolean; can_post: boolean }
 export interface ProjectMember { id: string; project_id: string; user_id: string; user_name: string; joined_on: string; left_on: string | null; added_by_name: string | null; holding: number; scholar_url?: string | null; rank_label?: string | null }
 export interface PeoplePick { id: string; name: string; rank?: string | null }
 export interface Task { id: string; title: string; detail: string | null; assignee_id: string; assignee_name: string | null; due_date: string | null; card_id: string | null; card_name: string | null;

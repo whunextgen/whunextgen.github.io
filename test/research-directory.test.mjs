@@ -52,8 +52,9 @@ await db.exec('set session_replication_role = replica');
 await q("insert into snapshot(project_id,period_start,seq,link,submitted_by) values($1,$2,1,'https://example.test/a',$3)", [U1, PERIOD, P]);          // 本期交了
 await q("insert into snapshot(project_id,period_start,seq,link,submitted_by) values($1,'2026-11-23',1,'https://example.test/b',$2)", [U2, P]);    // 上一期交的，不算本期
 await q("insert into biweekly_report(project_id,period_start,stage,question,done,changed_judgment,division,next_plan,submitted_by) values($1,$2,'idea','问','做','变','分','下',$3)", [U1, PERIOD, P]);
-await q("insert into submission(project_id,relation,venue,cycle,forum,title,status) values($1,'self','ACL','2026-08-01','f1','虚构稿','resubmitted'), ($1,'self','EMNLP','2026-11-01','f2','虚构稿','review'), ($1,'prior','NAACL','2026-12-01','f3','前作','review')", [U1]);
 await db.exec('set session_replication_role = origin');
+// 投稿登记照常插入（触发器同步生成投稿点，0303 起最近里程碑取里程碑表）
+await q("insert into submission(project_id,relation,venue,cycle,forum,title,status) values($1,'self','ACL','2026-08-01','f1','虚构稿','resubmitted'), ($1,'self','EMNLP','2026-11-01','f2','虚构稿','review'), ($1,'prior','NAACL','2026-12-01','f3','前作','review')", [U1]);
 const rows = Object.fromEntries((await call(A, 'select * from api.research_unit')).map((r) => [r.code, r]));
 const r1 = rows['DEMO-R-01'], r2 = rows['DEMO-R-02'], ra = rows['DEMO-R-03'], re = rows['DEMO-R-04'];
 assert.equal(new Date(r1.period_start).toISOString().slice(0, 10), PERIOD); n++;
@@ -62,7 +63,7 @@ assert.equal(r2.snapshot_in, false); n++; assert.equal(r2.snapshot_id, null); n+
 assert.equal(r1.biweekly_in, true); n++; assert.equal(r2.biweekly_in, false); n++;
 assert.equal(ra.biweekly_in, false); n++; assert.equal(ra.biweekly_missed, null); n++;            // 申请中的不登双周表，也不算未登记
 assert.deepEqual([r1.unit_status, r2.unit_status, ra.unit_status, re.unit_status], ['active', 'active', 'applying', 'ended']); n++;
-assert.deepEqual([r1.milestone_venue, new Date(r1.milestone_cycle).toISOString().slice(0, 7), r1.milestone_status], ['EMNLP', '2026-11', 'review']); n++;   // 最近一轮本稿，前作不算
+assert.deepEqual([r1.milestone_venue, new Date(r1.milestone_cycle).toISOString().slice(0, 7), r1.milestone_status, r1.milestone_kind], ['EMNLP', '2026-11', 'review', 'submit']); n++;   // 最近一轮本稿的投稿点，前作不算
 assert.equal(r2.milestone_venue, null); n++;
 assert.deepEqual([r1.mine, r2.mine, re.mine], [true, false, true]); n++;                        // 名单里的人
 assert.equal((await call(P, "select bool_and(mine) m from api.research_unit"))[0].m, true); n++;  // 负责人

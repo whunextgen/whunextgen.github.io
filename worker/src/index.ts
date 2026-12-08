@@ -56,18 +56,20 @@ export const VIEWS = new Set(['hr_summary','hr_interview_opportunity','hr_replac
   'resource_pick', 'resource_plan', 'resource_request', 'resource_stock', 'secret_access', 'petty_cash',
   'perm', 'role', 'role_grant', 'rbac_log',
   'api_token', 'api_call',
-  'project_member', 'people_pick', 'project_cap', 'cap_request', 'budget_shift', 'project_asset', 'project_allocation', 'year_check', 'rule_lookup', 'task', 'task_step', 'promotion', 'promotion_setting', 'group_notice_log', 'paper_post', 'paper_support', 'paper_post_setting', 'hf_account', 'parallel_report', 'parallel_report_option']);
+  'project_member', 'people_pick', 'project_cap', 'cap_request', 'budget_shift', 'project_asset', 'project_allocation', 'year_check', 'rule_lookup', 'task', 'task_step', 'promotion', 'promotion_setting', 'group_notice_log', 'paper_post', 'paper_support', 'paper_post_setting', 'hf_account', 'parallel_report', 'parallel_report_option', 'milestone', 'achievement']);
 
 // 函数名 → 参数名与类型（按位置传给数据库函数）
 export const RPC: Record<string, [string, string][]> = {
   // 平行投稿报备（0277）：成员提交、受理前修改（已退回的改完即重新提交）、撤回；科研助理和中心负责人受理登记或退回
-  submit_parallel_report: [['project', 'text'], ['partner', 'text'], ['uses_center', 'boolean'], ['corr', 'text'], ['authors', 'text'], ['doc_url', 'text'], ['file_urls', 'text']],
+  // 0303 起可从投稿点发起：milestone（投稿点的编号）选填，不给与原来一样
+  submit_parallel_report: [['project', 'text'], ['partner', 'text'], ['uses_center', 'boolean'], ['corr', 'text'], ['authors', 'text'], ['doc_url', 'text'], ['file_urls', 'text'], ['milestone', 'uuid']],
   update_parallel_report: [['seq', 'int'], ['project', 'text'], ['partner', 'text'], ['uses_center', 'boolean'], ['corr', 'text'], ['authors', 'text'], ['doc_url', 'text'], ['file_urls', 'text']],
   withdraw_parallel_report: [['seq', 'int']],
   accept_parallel_report: [['seq', 'int']],
   return_parallel_report: [['seq', 'int'], ['note', 'text']],
   // 新论文支持（0270）：成员登记、重新检查、撤回、点「我已支持」记币；中心负责人改全局设置和单篇币额期限（截止前）
-  register_paper_post: [['url', 'text'], ['brief', 'text'], ['amount', 'numeric'], ['days', 'int']],
+  // 0303 起可从成果发起：achievement（成果的编号）选填，不给与原来一样
+  register_paper_post: [['url', 'text'], ['brief', 'text'], ['amount', 'numeric'], ['days', 'int'], ['achievement', 'uuid']],
   recheck_paper_post: [['seq', 'int']],
   withdraw_paper_post: [['seq', 'int']],
   support_paper_post: [['seq', 'int']],
@@ -91,6 +93,10 @@ export const RPC: Record<string, [string, string][]> = {
   submission_delete: [['id', 'uuid']],
   review_save: [['id', 'uuid'], ['submission_id', 'uuid'], ['reviewer', 'text'], ['overall', 'numeric'], ['soundness', 'numeric'], ['excitement', 'numeric'], ['confidence', 'numeric'], ['strengths', 'text'], ['weaknesses', 'text'], ['comments', 'text']],
   review_delete: [['id', 'uuid']],
+  // 里程碑与成果（0303）：打点（id 为空）或改错（给 id）；投稿点即登记一轮投稿；录用、发表生成成果。删点；改成果（作者按名单选人）
+  milestone_save: [['id', 'uuid'], ['project_id', 'uuid'], ['kind', 'text'], ['on', 'text'], ['venue', 'text'], ['cycle', 'text'], ['submission_id', 'uuid'], ['snapshot_id', 'uuid'], ['note', 'text'], ['title', 'text'], ['number', 'int'], ['link', 'text'], ['scale', 'numeric'], ['desk', 'boolean'], ['achievement_id', 'uuid']],
+  milestone_delete: [['id', 'uuid']],
+  achievement_save: [['id', 'uuid'], ['title', 'text'], ['venue', 'text'], ['year', 'int'], ['link', 'text'], ['doi', 'text'], ['authors', 'uuid[]'], ['other_authors', 'text']],
   hr_start_person_onboarding: [['person','uuid']],
   hr_execute_person_exit: [['id','uuid'],['revision','int']],
   hr_queue_mail_job: [['kind','text']],
@@ -2581,13 +2587,20 @@ export const MCP_TOOLS = [
     inputSchema: { type: 'object', required: ['project', 'key'], properties: { project: { ...str, description: '研究单元（project）的编号' },
       key: { ...str, description: '完整的 key，不要带空格' }, hint: { ...str, description: '掩码，省略则取 key 的前三位和后四位' } } } },
   // 研究目录（「研究 › 课题与研究单元」一页）：只读，与网页同一张视图（api.research_unit），可见性照网页
-  { name: 'research_units', description: '列研究目录：每个研究单元的编号（id）、code、名称、所挂课题、负责人、状态（applying 申请中 / active 进行中 / ended 已结束）、在招募、主 Aldine 项目、本期阶段稿是否已交、本期双周表是否已登、连续未登记期数、最近里程碑（最近一轮投稿的会议、年月、状态）。不含预算数字。默认不列已结束的；已结束的只有负责人、名单里的人、财务岗和中心负责人看得到。只读。',
+  { name: 'research_units', description: '列研究目录：每个研究单元的编号（id）、code、名称、所挂课题、负责人、状态（applying 申请中 / active 进行中 / ended 已结束）、在招募、主 Aldine 项目、本期阶段稿是否已交、本期双周表是否已登、连续未登记期数、最近里程碑（本稿最近的一个点：milestone_kind 类型、milestone_on 日期、会议、轮次、状态）。不含预算数字。默认不列已结束的；已结束的只有负责人、名单里的人、财务岗和中心负责人看得到。只读。',
     inputSchema: { type: 'object', properties: {
       status: { ...str, enum: ['applying', 'active', 'ended'], description: '只列这一种状态；省略则列申请中和进行中' },
       recruiting: { type: 'boolean', description: 'true 只列在招募的' },
       mine: { type: 'boolean', description: 'true 只列本人是负责人或在名单上的' },
       missing: { type: 'boolean', description: 'true 只列进行中、本期阶段稿还没交的' },
       topic: { ...str, description: '课题编号（如 P-07），只列这个课题下的' } } } },
+  // 里程碑与成果（「研究 › 里程碑与成果」和研究单元主页的「里程碑与成果」）：只读，与网页同两张视图（api.milestone、api.achievement），可见性照网页
+  { name: 'milestones', description: '读里程碑与成果：研究单元迭代时间线上的点（kind：kickoff 开题、draft 完整稿、submit 投稿、review 评审结果、reject 被拒（desk=true 为桌拒）、withdraw 撤稿、accept 录用、publish 发表），按时间从近到远；以及成果（由录用、发表生成，一篇一条：题目、去向、年份、作者、链接、DOI）。可按研究单元、课题、类型筛。打点用 call_action 调 milestone_save（id 留空；投稿点即登记一轮投稿，评审结果、被拒、撤稿要给 submission_id），改错也用 milestone_save（给 id，各项照原样带上），删点用 milestone_delete，改成果用 achievement_save。只读。',
+    inputSchema: { type: 'object', properties: {
+      unit: { ...str, description: '研究单元编号（id），只看这一个' },
+      topic: { ...str, description: '课题编号（如 P-07），只看这个课题下的' },
+      kind: { ...str, enum: ['kickoff', 'draft', 'submit', 'review', 'reject', 'withdraw', 'accept', 'publish'], description: '只看这一类点' },
+      limit: { type: 'number', description: '里程碑最多返回几条，默认 200' } } } },
   // ---- 从 Aldine 交阶段稿：正则以令牌持有人的身份登录 Aldine（正则是 Aldine 的身份提供方），编译、取 PDF、存进正则，与网页上「从 Aldine 选项目」同一套 ----
   { name: 'aldine_projects', description: '列出令牌持有人在 Aldine 里看得到的项目（编号、名称、谁建的、最近改动），用于选要交阶段稿的项目。正则以持有人的身份登录 Aldine 读取，读完即退出。',
     inputSchema: { type: 'object', properties: {} } },
@@ -2616,7 +2629,7 @@ export const MCP_TOOLS = [
     inputSchema: { type: 'object', required: ['kind', 'id'], properties: { kind: { ...str, enum: ['snapshot_pdf', 'material'], description: 'snapshot_pdf：阶段稿（id 是阶段稿编号）；material：报告材料（id 是报告申请编号）' },
       id: { ...str, description: '编号' } } } },
 ];
-const MCP_HINT = 'CLAIN 中台的后台接口。先用 whoami 确认身份；list_views / read_view 查数据，研究目录（各研究单元的状态、本期阶段稿和双周表、最近里程碑）用 research_units；list_actions / call_action 办理业务。四个基本对象：项目（学校一侧的经费）、经费卡、课题、研究单元。课题管钱（元，预算行只在课题上），研究单元管迭代（币）。支出一律先申请：submit_project_request 的 line_id（课题的预算行）必填，unit_id（哪个研究单元在用）选填，省略即课题自身的开销。课题的执行按研究单元分列读 topic_unit_exec（unit_id 为空的是课题自身），兑给各研究单元的币读 budget_coin_exchange，设备与在用的研究单元读 project_asset。call_action 会改动生产数据，调用前先向使用者确认。set_unit_key 只用来登记研究单元的 API key。从 Aldine 交阶段稿用 aldine_projects 选项目、aldine_snapshot 提交；文件上传用 upload_snapshot_pdf、upload_pitch_material。';
+const MCP_HINT = 'CLAIN 中台的后台接口。先用 whoami 确认身份；list_views / read_view 查数据，研究目录（各研究单元的状态、本期阶段稿和双周表、最近里程碑）用 research_units，里程碑与成果用 milestones（打点经 call_action 调 milestone_save）；list_actions / call_action 办理业务。四个基本对象：项目（学校一侧的经费）、经费卡、课题、研究单元。课题管钱（元，预算行只在课题上），研究单元管迭代（币）。支出一律先申请：submit_project_request 的 line_id（课题的预算行）必填，unit_id（哪个研究单元在用）选填，省略即课题自身的开销。课题的执行按研究单元分列读 topic_unit_exec（unit_id 为空的是课题自身），兑给各研究单元的币读 budget_coin_exchange，设备与在用的研究单元读 project_asset。call_action 会改动生产数据，调用前先向使用者确认。set_unit_key 只用来登记研究单元的 API key。从 Aldine 交阶段稿用 aldine_projects 选项目、aldine_snapshot 提交；文件上传用 upload_snapshot_pdf、upload_pitch_material。';
 const rpcErr = (id: unknown, code: number, message: string) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
 const bizError = (e: any) => (e?.code === '42501' || e?.code === 'P0001' ? String(e.message) : typeof e?.code === 'string' && /^(22|23)/.test(e.code) ? '数据不合法' : null);
 
@@ -2687,6 +2700,19 @@ async function mcpTool(run: Run, who: TokenWho, name: string, a: Record<string, 
     const rows = (await readView(run, uid, 'research_unit', f)).filter((r: any) => a.status || r.unit_status !== 'ended')
       .sort((x: any, y: any) => String(x.topic_code ?? '').localeCompare(String(y.topic_code ?? '')) || String(x.code).localeCompare(String(y.code)));
     return { units: rows, count: rows.length };
+  }
+  if (name === 'milestones') {
+    if (allowedViews) throw new Error('这个专用令牌不能读里程碑与成果');
+    if (a.kind != null && !['kickoff', 'draft', 'submit', 'review', 'reject', 'withdraw', 'accept', 'publish'].includes(a.kind)) throw new Error('kind 不对，见工具说明');
+    if (a.unit != null && !/^[0-9a-f-]{36}$/.test(String(a.unit))) throw new Error('研究单元的编号有误');
+    const f: [string, string][] = [];
+    if (a.unit) f.push(['project_id', String(a.unit)]);
+    if (typeof a.topic === 'string' && a.topic.trim()) f.push(['topic_code', a.topic.trim()]);
+    const ms = (await readView(run, uid, 'milestone', a.kind ? [...f, ['kind', a.kind]] : f))
+      .sort((x: any, y: any) => String(y.sort_on ?? '').localeCompare(String(x.sort_on ?? '')) || (y.kind_ord ?? 0) - (x.kind_ord ?? 0))
+      .slice(0, typeof a.limit === 'number' && a.limit > 0 ? Math.min(2000, Math.floor(a.limit)) : 200);
+    const ach = await readView(run, uid, 'achievement', f);
+    return { milestones: ms, achievements: ach, count: ms.length };
   }
   if (['aldine_projects', 'aldine_snapshot', 'aldine_changes', 'upload_snapshot_pdf', 'upload_pitch_material', 'file_link'].includes(name)) return agentTool(run, who, name, a, ext ?? {});
   throw new Error('没有这个工具');

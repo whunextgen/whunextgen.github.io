@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { rpc, useViews, type Me } from '../api';
+import { rpc, useViews, type Achievement, type Me } from '../api';
 import { ActionDialog, Badge, Empty, Loading } from '../ui';
 import { t, tn } from '../i18n';
 
@@ -8,6 +8,7 @@ import { t, tn } from '../i18n';
 // 还没有页面的先存着，私信作者去认领、提交到 Daily Papers，之后每小时复查，也可以点「重新检查」。
 // 卡片两个按钮：「去支持」打开 Hugging Face 论文页；「我已支持」点一下即完成，记名义币（默认 2），
 // 不用写内容；每人每篇一次，作者本人不计。截止后原卡片改成「已截止，共 N 人支持」。
+// 0303 起论文支持挂在成果下：从研究单元主页的成果进来（#/paper-post/from/<成果>），登记时记下是哪项成果；这里的入口保留。
 type Status = 'checking' | 'awaiting_page' | 'open' | 'closed' | 'withdrawn';
 
 interface Row {
@@ -16,7 +17,7 @@ interface Row {
   deadline: string | null; opened_at: string | null; closed_at: string | null; closed_count: number | null; created_at: string;
   closed_unmatched: number | null; verified_at: string | null;
   user_name: string; mine: boolean; support_count: number; i_supported: boolean; can_support: boolean; can_edit: boolean;
-  feishu_state: string | null; feishu_error: string | null;
+  feishu_state: string | null; feishu_error: string | null; achievement_id: string | null;
 }
 interface Support { id: string; paper_post_id: string; seq: number; title: string | null; hf_id: string; user_id: string; user_name: string; amount: number | string; created_at: string; verify_result: string | null }
 interface Setting { amount: number | string; days: number; updated_by_name: string | null; updated_at: string }
@@ -43,9 +44,12 @@ const feishuText = (state: string | null, err: string | null) =>
 
 export function PaperPostPage({ me, seq }: { me: Me; seq?: string }) {
   const director = me.role === 'director';
-  const { data, error, reload } = useViews<{ rows: Row[]; setting: Setting[]; supports: Support[]; hf: Hf[] }>({
-    rows: ['paper_post'], setting: ['paper_post_setting'], supports: ['paper_support'], hf: ['hf_account'],
+  // 从成果发起：#/paper-post/from/<成果编号>
+  const fromId = window.location.hash.match(/\/paper-post\/from\/([0-9a-f-]{36})/)?.[1] ?? '';
+  const { data, error, reload } = useViews<{ rows: Row[]; setting: Setting[]; supports: Support[]; hf: Hf[]; achs: Achievement[] }>({
+    rows: ['paper_post'], setting: ['paper_post_setting'], supports: ['paper_support'], hf: ['hf_account'], achs: ['achievement'],
   });
+  const [fromA, setFromA] = useState<Achievement | null>(null);
   const [err, setErr] = useState('');
   const [msg, setMsg] = useState('');
   const [form, setForm] = useState(false);
@@ -85,8 +89,14 @@ export function PaperPostPage({ me, seq }: { me: Me; seq?: string }) {
     support(r);
   }, [data, opened, target, wantSupport]);
 
+  useEffect(() => {
+    const a = fromId ? data?.achs.find((x) => x.id === fromId) : undefined;
+    if (a && !fromA) { setFromA(a); setForm(true); }
+  }, [data, fromId]);
+
   if (!data) return <Loading error={error} />;
   const rows = [...data.rows].sort((a, b) => (b.seq - a.seq));
+  const achOf = (r: Row) => (r.achievement_id ? data.achs.find((a) => a.id === r.achievement_id) : undefined);
   const cfg = data.setting[0];
   const open = rows.filter((r) => r.status === 'open');
   const mine = rows.filter((r) => r.mine && r.status !== 'open');
@@ -120,6 +130,7 @@ export function PaperPostPage({ me, seq }: { me: Me; seq?: string }) {
           <a href={r.url} target="_blank" rel="noreferrer"><b>{t('支持 ·')} {r.title ?? `arXiv ${r.hf_id}`}</b></a>
         </p>
         {r.authors && <p className="sub2" style={{ margin: '0 0 6px' }}>{t('作者：')}{r.authors}</p>}
+        {achOf(r) && <p className="sub2" style={{ margin: '0 0 6px' }}>{t('成果：')}<a href={`#/unit/${achOf(r)!.project_id}/outcome`}>{achOf(r)!.code}</a> {achOf(r)!.title}</p>}
         {(r.summary ?? r.brief) && <p style={{ whiteSpace: 'pre-wrap', margin: '0 0 6px' }}>{r.summary ?? r.brief}</p>}
         {r.status === 'awaiting_page' && (
           <p className="hint" style={{ margin: '6px 0 0' }}>
@@ -172,6 +183,7 @@ export function PaperPostPage({ me, seq }: { me: Me; seq?: string }) {
       <p className="hint">
         {tn('有新论文上了 arXiv，在这里登记它的 Hugging Face 论文页（给 arXiv 链接也行）。正则查到论文页后，往中心全员群发一张「支持 · 论文题目」卡片； 卡片上两个按钮：「去支持」打开 Hugging Face 论文页，「我已支持」点一下即完成、记名义币，不用写内容；每人每篇一次、作者本人不计， 每篇默认 {0} 名义币、{1} 天内有效，截止后原卡片改成「已截止，共 N 人支持」。 Hugging Face 上还没有论文页的，登记先存着，正则会私信作者先去认领、提交到 Daily Papers。 截止时若你填了自己的 Hugging Face 用户名，正则会按论文页的公开点赞名单核对一次；对不上的标「未核对到」交中心负责人，不扣币。', { 0: num(cfg?.amount ?? 2), 1: cfg?.days ?? 7 })}
       </p>
+      <p className="hint">{tn('论文支持挂在研究单元的成果下：录用、发表后，在研究单元主页「里程碑与成果」的成果上点「发起论文支持」，登记时记下是哪项成果。不属于哪个研究单元的论文，照旧在这里直接登记。全中心的成果在「{0}」。', { 0: <a href="#/milestones">{t('里程碑与成果')}</a> })}</p>
       <p className="hint">
         {tn('我的 Hugging Face 用户名：{0} {1} 只用于截止核对；正则不收集 token、不替人点赞。', { 0: myHf ? <code>{myHf}</code> : t('未填（选填）'), 1: <button className="ghost sm" onClick={() => setHfOpen(true)}>{myHf ? t('更改') : t('填写')}</button> })}
       </p>
@@ -203,26 +215,28 @@ export function PaperPostPage({ me, seq }: { me: Me; seq?: string }) {
       {form && <ActionDialog
         title={t('登记新论文')}
         submitLabel={t('登记')}
-        hint={t('填 Hugging Face 论文页（huggingface.co/papers/<arXiv 编号>）或 arXiv 链接。正则查到论文页后发「支持」卡片到中心全员群；还没有论文页的会私信你。')}
+        hint={fromA ? t('挂在成果：{0}「{1}」。填 Hugging Face 论文页或 arXiv 链接，正则查到论文页后发「支持」卡片到中心全员群。', { 0: fromA.code, 1: fromA.title })
+          : t('填 Hugging Face 论文页（huggingface.co/papers/<arXiv 编号>）或 arXiv 链接。正则查到论文页后发「支持」卡片到中心全员群；还没有论文页的会私信你。')}
         fields={director ? [
-          { name: 'url', label: t('论文页或 arXiv 链接') },
+          { name: 'url', label: t('论文页或 arXiv 链接'), value: fromA?.link && /arxiv\.org|huggingface\.co/.test(fromA.link) ? fromA.link : '' },
           { name: 'brief', label: t('一句话摘要（可不填，不填取论文摘要第一句）'), type: 'area', required: false },
           { name: 'amount', label: t('每人支持记多少名义币（留空用默认 {0}）', { 0: num(cfg?.amount ?? 2) }), type: 'number', required: false },
           { name: 'days', label: t('期限天数（留空用默认 {0}）', { 0: cfg?.days ?? 7 }), type: 'number', required: false },
         ] : [
-          { name: 'url', label: t('论文页或 arXiv 链接') },
+          { name: 'url', label: t('论文页或 arXiv 链接'), value: fromA?.link && /arxiv\.org|huggingface\.co/.test(fromA.link) ? fromA.link : '' },
           { name: 'brief', label: t('一句话摘要（可不填，不填取论文摘要第一句）'), type: 'area', required: false },
         ]}
         onSubmit={(v) => rpc('register_paper_post', {
           url: v.url, brief: v.brief || null,
           amount: director && v.amount ? Number(v.amount) : null,
           days: director && v.days ? Number(v.days) : null,
+          achievement: fromA?.id ?? null,
         }).then((n: unknown) => {
           setErr('');
           setMsg(t('已登记{0}，正则几分钟内去 Hugging Face 查论文页。', { 0: typeof n === 'number' ? t('（第 {n} 号）', { n }) : '' }));
           reload();
         })}
-        onClose={() => setForm(false)} />}
+        onClose={() => { setForm(false); if (fromA) { setFromA(null); history.replaceState(null, '', '#/paper-post'); } }} />}
 
       {terms && <ActionDialog
         title={t('第 {seq} 号的币额和期限', { seq: terms.seq })}

@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useViews, type Me, type Project, type ProjectTag, type ResearchUnit, type UnitApply } from '../api';
 import { Badge, Empty, Loading, can, day } from '../ui';
 import { ReviewSummary, SUB_STATUS } from '../review';
+import { AchievementList, KIND, MilestoneFeed } from '../milestones';
 import { UNIT_STATUS, UnitStatusBadge, unitHref } from '../unitBasics';
 import { ProjectEditDialog } from './Projects';
 import { t, tn } from '../i18n';
@@ -15,8 +16,14 @@ export type DirFilter = 'active' | 'recruiting' | 'mine' | 'missing';
 const FILTERS: [DirFilter, string][] = [['active', t('进行中')], ['recruiting', t('在招募')], ['mine', t('我参与的')], ['missing', t('本期未交')]];
 const UUID = /^[0-9a-f-]{36}$/;
 const ORDER: Record<string, number> = { active: 0, applying: 1, ended: 2 };
-// 最近里程碑：最近一轮投稿的会议、年月与状态
-const milestone = (u: ResearchUnit) => u.milestone_venue ? `${u.milestone_venue} ${String(u.milestone_cycle ?? '').slice(0, 7)} · ${SUB_STATUS[u.milestone_status ?? ''] ?? u.milestone_status ?? ''}` : '';
+// 最近里程碑（0303 起取里程碑表）：本稿最近的一个点——类型、日期，投稿和评审结果再带会议、轮次与那一轮的状态
+const milestone = (u: ResearchUnit) => {
+  if (!u.milestone_kind) return '';
+  const k = u.milestone_kind === 'reject' && u.milestone_status === 'desk_reject' ? t('被拒（桌拒）') : KIND[u.milestone_kind];
+  const where = [u.milestone_venue, u.milestone_cycle ? String(u.milestone_cycle).slice(0, 7) : null].filter(Boolean).join(' ');
+  const st = (u.milestone_kind === 'submit' || u.milestone_kind === 'review') && u.milestone_status ? SUB_STATUS[u.milestone_status] ?? u.milestone_status : '';
+  return [k, where, st, u.milestone_on ? day(u.milestone_on) : ''].filter(Boolean).join(' · ');
+};
 const statusText = (u: ResearchUnit) => `${UNIT_STATUS[u.unit_status]}${u.unit_status === 'active' && u.recruiting ? t(' · 招募') : ''}`;
 
 export function ResearchDir({ me, arg = '' }: { me: Me; arg?: string }) {
@@ -58,7 +65,7 @@ export function ResearchDir({ me, arg = '' }: { me: Me; arg?: string }) {
     <>
       <div className="top"><h2>{t('课题与研究单元')}</h2>
         <div className="acts"><a className="btn" href="#/apply/new">{t('申请研究单元')}</a>{staff && <button className="ghost" onClick={() => setNewTopic(true)}>{t('新立课题')}</button>}</div></div>
-      <p className="lede">{tn('课题管钱，研究单元管迭代。这里按课题列出全部研究单元：状态、本期阶段稿交了没有、本期双周表登了没有、最近一轮投稿。阶段稿、质疑和投稿全中心公开，这一页不列预算；预算和支出在课题页和「{0}」。点一行进入研究单元主页，点课题名称进入课题页。', { 0: <a href="#/s-spend">{t('经费使用')}</a> })}</p>
+      <p className="lede">{tn('课题管钱，研究单元管迭代。这里按课题列出全部研究单元：状态、本期阶段稿交了没有、本期双周表登了没有、最近里程碑。阶段稿、质疑和投稿全中心公开，这一页不列预算；预算和支出在课题页和「{0}」。点一行进入研究单元主页，点课题名称进入课题页。', { 0: <a href="#/s-spend">{t('经费使用')}</a> })}</p>
       {todo > 0 && <p className="msg warn">{tn('有 {n} 份研究单元申请等你办理，在「{0}」里同意、退回或核对。', { n: todo, 0: <a href="#/apply/unit">{t('立项与延续申请')}</a> })}</p>}
       <div className="tabs" style={{ marginBottom: 12, alignItems: 'center' }}>
         {FILTERS.map(([k, label]) => <button key={k} className="sm" aria-pressed={f === k} onClick={() => pick(k)}>{label}</button>)}
@@ -93,7 +100,7 @@ export function ResearchDir({ me, arg = '' }: { me: Me; arg?: string }) {
               {publics.map((p) => <tr key={p.id} className="click" onClick={(e) => { if (!(e.target as HTMLElement).closest('a')) location.hash = `/project/${p.id}`; }}>
                 <td className="mono">{p.code}</td><td><a href={`#/project/${p.id}`}>{p.name}</a><span className="sub2">{t('公共 · 只有预算和支出，无单元')}</span></td></tr>)}</tbody>
           </table></div>}
-          <p className="hint">{tn('本期是 {0} 起的两周。「本期已交」数的是进行中的研究单元本期交了阶段稿的个数；双周表只在每期第一天登记；连续两期没登的标「停滞」。最近里程碑目前是最近一轮投稿，逐轮评分和质疑在「{1}」。已结束的研究单元只有负责人、名单里的人、财务岗和中心负责人看得到。', { 0: data.units[0] ? day(data.units[0].period_start) : '—', 1: <a href="#/milestones">{t('里程碑与成果')}</a> })}</p>
+          <p className="hint">{tn('本期是 {0} 起的两周。「本期已交」数的是进行中的研究单元本期交了阶段稿的个数；双周表只在每期第一天登记；连续两期没登的标「停滞」。最近里程碑是本稿时间线上最近的一个点（投稿、评审结果、被拒、录用、发表等），全部的点和成果在「{1}」。已结束的研究单元只有负责人、名单里的人、财务岗和中心负责人看得到。', { 0: data.units[0] ? day(data.units[0].period_start) : '—', 1: <a href="#/milestones">{t('里程碑与成果')}</a> })}</p>
         </section>
       )}
       {newTopic && <ProjectEditDialog target="new" onClose={() => setNewTopic(false)} onDone={reload} />}
@@ -138,14 +145,18 @@ export function ResearchSummary({ me }: { me: Me }) {
         <p className="hint">{tn('逐个研究单元看在「{0}」；只看本期还没交阶段稿的，点「{1}」。', { 0: <a href="#/research">{t('课题与研究单元')}</a>, 1: <a href="#/research/missing">{t('本期未交')}</a> })}</p>
       </section>
       <section className="wb-sec">
-        {head('02', t('最近里程碑'), t('各研究单元的投稿与评审 · 点研究单元看逐轮评审'))}
+        {head('02', t('最近里程碑'), t('全中心的投稿、评审结果、录用、发表 · 点研究单元看它的时间线'))}
+        <MilestoneFeed limit={12} filters={false} />
+      </section>
+      <section className="wb-sec">
+        {head('03', t('投稿与评审'), t('每条投稿线一行 · 分数和质疑取最近一轮有评审的'))}
         <ReviewSummary units={mineUnits} />
       </section>
     </div>
   );
 }
 
-// 里程碑与成果：目前是全中心各研究单元的投稿与评审一页看；录用、成果以后接进来
+// 里程碑与成果（0303）：全中心最近的投稿、评审结果、录用、发表一页看，可按类型、课题筛；成果一栏；逐轮评分在最后
 export function MilestonesPage({ me }: { me: Me }) {
   const { data, error } = useViews<{ projects: Project[] }>({ projects: ['project'] });
   if (!data) return <Loading error={error} />;
@@ -153,8 +164,10 @@ export function MilestonesPage({ me }: { me: Me }) {
   return (
     <>
       <div className="top"><h2>{t('里程碑与成果')}</h2></div>
-      <p className="lede">{t('全中心各研究单元的投稿与评审：每条投稿线一行，分数和质疑取最近一轮有评审的那一轮。名单里的人和负责人可以登记投稿；逐轮修改、登记评审在研究单元主页「里程碑与成果」标签。')}</p>
-      <section className="card"><ReviewSummary units={mineUnits} /></section>
+      <p className="lede">{tn('研究单元只有三个状态：申请中、进行中、已结束。投稿、评审结果、被拒、录用、发表都是迭代时间线上的点，可以重复。打点在研究单元主页「里程碑与成果」标签，负责人、名单里的人和中心负责人可以打；录用、发表自动生成成果。平行投稿报备挂在投稿点下，论文支持挂在成果下；原来的入口「{0}」「{1}」照旧能用。', { 0: <a href="#/parallel-report">{t('平行投稿报备')}</a>, 1: <a href="#/paper-post">{t('论文支持')}</a> })}</p>
+      <section className="card"><h3>{t('最近的里程碑')}</h3><MilestoneFeed /></section>
+      <section className="card"><h3>{t('成果')} <span className="h3sub">{t('由录用、发表生成，一篇一条')}</span></h3><AchievementList /></section>
+      <section className="card"><h3>{t('投稿与评审')} <span className="h3sub">{t('每条投稿线一行，分数和质疑取最近一轮有评审的那一轮')}</span></h3><ReviewSummary units={mineUnits} /></section>
     </>
   );
 }

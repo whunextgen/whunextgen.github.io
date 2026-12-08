@@ -7,6 +7,7 @@ import { SnapshotDialog } from '../aldine';
 import { SnapshotOpen } from '../pdfview';
 import { UnitReviews } from '../review';
 import { UnitArr } from '../arr';
+import { UnitMilestones } from '../milestones';
 import { UnitRecruit } from '../select';
 import { UnitCluster, UnitToken, addDays, type UnitShare } from '../token';
 import { BiweeklyHistory, bwMissed, bwStage } from './Biweekly';
@@ -136,8 +137,9 @@ export function UnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab: strin
     {reps.length > 0 && <section className="card"><h3>{t('历次双周表')} <span className="h3sub">{reps.length} {t('期')}</span></h3><BiweeklyHistory rows={reps} /></section>}
   </>;
 
-  // ---------- 里程碑与成果：目前是投稿与评审（全中心可见），以及 ARR 担保 ----------
+  // ---------- 里程碑与成果：迭代时间线（打点）、成果（0303），逐轮的投稿与评审，ARR 担保 ----------
   const outcome = <>
+    <UnitMilestones unit={r} me={me} snaps={data.snaps} />
     <UnitReviews unit={r} me={me} showEmpty />
     {live && <UnitArr me={me} unit={r} />}
   </>;

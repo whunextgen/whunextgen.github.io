@@ -114,7 +114,7 @@ interface Act { title: string; hint?: string; fields: Field[]; submitLabel?: str
 const REL: [string, string][] = [['self', t('本稿：这个研究单元正在写的稿件')], ['prior', t('前作：这个研究单元所依据的已投稿件')]];
 const KEEP: [string, string][] = [['first', t('首次投稿')], ['same', t('重投，申请沿用原审稿人')], ['new', t('重投，申请更换审稿人')]];
 const SCALE: [string, string][] = [['5', t('5 分制（ACL ARR 等）')], ['6', t('6 分制（NeurIPS 等）')], ['10', t('10 分制（ICLR、ICML 等）')]];
-const SUB_HINT = t('一轮投稿登记一次；重投的另登一轮，同一会议的各轮会连成一条线。登记后再逐位登记审稿人的评审。评审是保密材料，仅中心成员可见。');
+const SUB_HINT = t('一轮投稿登记一次；重投的另登一轮，同一会议的各轮会连成一条线。登记后研究单元的迭代时间线上自动打一个投稿点，再逐位登记审稿人的评审。评审是保密材料，仅中心成员可见。');
 // 登记或修改一轮自行填报的投稿
 const subFields = (s?: Submission): Field[] => [{ name: 'relation', label: t('这篇稿件是'), value: s?.relation ?? 'self', options: REL }, { name: 'venue', label: t('会议或期刊，如 ACL ARR、ICLR、NeurIPS'), value: s?.venue ?? '' },
   { name: 'cycle', label: t('轮次所在的年月'), type: 'month', value: s?.cycle.slice(0, 7) ?? '' }, { name: 'number', label: t('投稿编号（没有就空着）'), type: 'number', value: s?.number != null ? String(s.number) : '', required: false },

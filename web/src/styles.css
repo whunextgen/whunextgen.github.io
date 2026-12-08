@@ -911,6 +911,21 @@ a.unit-iter:hover{border-color:var(--ink)}
 .unit-iter.miss{border-style:dashed;opacity:.6}
 .unit-iter .sub2{margin-left:0}
 .unit-iter b{font-size:15px;font-weight:500}
+/* 里程碑与成果（0303）：迭代时间线，左边日期和期次，中间点的内容，右边改错 */
+.ms-line{list-style:none;margin:8px 0 0;padding:0;border-left:2px solid var(--line)}
+.ms-pt{display:grid;grid-template-columns:112px minmax(0,1fr) auto;gap:4px 14px;padding:8px 0 10px 14px;position:relative;border-bottom:1px solid var(--track)}
+.ms-pt:last-child{border-bottom:0}
+.ms-pt::before{content:"";position:absolute;left:-6px;top:14px;width:10px;height:10px;border-radius:50%;background:var(--paper);border:2px solid var(--mute)}
+.ms-pt.ms-submit::before{border-color:var(--warn)}
+.ms-pt.ms-reject::before{border-color:var(--bad)}
+.ms-pt.ms-accept::before,.ms-pt.ms-publish::before{border-color:var(--ok);background:var(--ok)}
+.ms-when{display:flex;flex-direction:column;gap:2px}
+.ms-when b{font-weight:500}
+.ms-ops{display:flex;gap:6px;align-items:flex-start}
+.ms-sub{margin-top:2px}
+.ms-ach{padding:10px 0;border-bottom:1px solid var(--track)}
+.ms-ach:last-child{border-bottom:0}
+@media (max-width:640px){.ms-pt{grid-template-columns:1fr}.ms-ops{justify-content:flex-start}}
 @media (max-width:640px){.unit-steps{grid-template-columns:1fr}.unit-steps li{border-left:0;border-top:1px solid var(--line)}.unit-steps li:first-child{border-top:0}}
 
 /* 研究目录（Research.tsx）：按课题成组，组头一行；整行可点 */
