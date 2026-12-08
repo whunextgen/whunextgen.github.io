@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ObjHead, Stages, Track, execSegs } from '../tree';
 import { unitStage } from './Apply';
-import { rpc, useViews, type BudgetCoinExchange, type CoinQuarter, type ProjectTag, type UnitExec, type Req, type ResourceRequest, type BudgetCategory, type BudgetLine, type BudgetShift, type BudgetYear, type CapRequest, type LineExec, type Me, type PeoplePick, type Project, type ProjectAllocation, type ProjectAsset, type ProjectCap, type ProjectMember, type ProjectBudget, type UnitApply } from '../api';
+import { rpc, useViews, type BudgetCoinExchange, type CoinQuarter, type ProjectTag, type TopicUnitExec, type Req, type ResourceRequest, type BudgetCategory, type BudgetLine, type BudgetShift, type BudgetYear, type CapRequest, type LineExec, type Me, type PeoplePick, type Project, type ProjectAllocation, type ProjectAsset, type ProjectCap, type ProjectMember, type ProjectBudget, type UnitApply } from '../api';
 import { ActionDialog, Badge, Empty, Loading, Scholar, Tile, can, day, money, num, pct, today } from '../ui';
 import { KIND, STAGE_TEXT } from './Budget';
 import { CapReqTable, askAct, capAct, capped, type Act } from './Caps';
@@ -15,14 +15,15 @@ import { ProjectStaffActs } from './Projects';
 const q = (n: string | number | null | undefined, unit?: string | null) => (n == null ? '—' : `${num(n).toLocaleString(LOCALE, { maximumFractionDigits: 2 })}${unit ? ` ${unit}` : ''}`);
 export const typeText = (r: Project) => r.layer === 'paper' ? t('研究单元') : r.kind === 'project' ? t('课题') : KIND[r.kind];
 
-// 课题页：预算和执行、下面的研究单元、行间调剂、成员名单、年度上限、出钱买的设备、发出去的接口额度。
+// 课题页：预算和执行、执行按研究单元分列、兑给研究单元的币、行间调剂、成员名单、年度上限、出钱买的设备、发出去的接口额度。
+// 课题管钱（元），研究单元管迭代（币）：预算行只在课题上，支出申请记两头——钱从哪条预算行出（必填）、哪个研究单元在用（选填）。
 // 研究单元有自己的主页（Unit.tsx，#/unit/<编号>）；旧的 #/project/<研究单元> 链接（群通知、私信卡片里的）到这里后换成新地址。
 export function ProjectPage({ me, id, start }: { me: Me; id: string; start: string }) {
   const director = can(me, 'budget.approve');
   const { data, error, reload } = useViews<{ projects: Project[]; years: BudgetYear[]; lines: BudgetLine[]; exec: LineExec[]; cats: BudgetCategory[]; shifts: BudgetShift[];
-    members: ProjectMember[]; people: PeoplePick[]; shares: UnitShare[]; ustatus: { project_id: string; status: 'active' | 'stalled' | 'terminate' }[]; caps: ProjectCap[]; capreqs: CapRequest[]; assets: ProjectAsset[]; pallocs: ProjectAllocation[]; tags: ProjectTag[]; uexec: UnitExec[]; budgets: ProjectBudget[]; reqs: Req[]; resreqs: ResourceRequest[]; uapps: UnitApply[]; cqs: CoinQuarter[]; cxs: BudgetCoinExchange[] }>({
+    members: ProjectMember[]; people: PeoplePick[]; shares: UnitShare[]; ustatus: { project_id: string; status: 'active' | 'stalled' | 'terminate' }[]; caps: ProjectCap[]; capreqs: CapRequest[]; assets: ProjectAsset[]; pallocs: ProjectAllocation[]; tags: ProjectTag[]; ue: TopicUnitExec[]; budgets: ProjectBudget[]; reqs: Req[]; resreqs: ResourceRequest[]; uapps: UnitApply[]; cqs: CoinQuarter[]; cxs: BudgetCoinExchange[] }>({
     reqs: ['request'], resreqs: ['resource_request'], uapps: ['unit_apply'], cqs: ['coin_quarter'], cxs: ['budget_coin_exchange'],
-    tags: ['project_tag'], uexec: ['unit_exec'], budgets: ['project_budget'],
+    tags: ['project_tag'], ue: ['topic_unit_exec'], budgets: ['project_budget'],
     projects: ['project'], years: ['budget_year'], lines: ['budget_line'], exec: ['line_exec'], cats: ['budget_category'], shifts: ['budget_shift'],
     members: ['project_member'], people: ['people_pick'], shares: ['unit_share'], ustatus: ['unit_status'], caps: ['project_cap'], capreqs: ['cap_request'], assets: ['project_asset'], pallocs: ['project_allocation'],
   });
@@ -94,7 +95,7 @@ export function ProjectPage({ me, id, start }: { me: Me; id: string; start: stri
   const capreqs = data.capreqs.filter((x) => x.project_id === r.id).sort((a, b) => b.created_at.localeCompare(a.created_at));
   const assets = data.assets.filter((a) => a.project_id === r.id).sort((a, b) => b.received_on.localeCompare(a.received_on));
   const allocs = data.pallocs.filter((a) => a.project_id === r.id).sort((a, b) => Number(b.current) - Number(a.current) || b.from_date.localeCompare(a.from_date));
-  const nav: [string, string][] = [['budget', t('预算')], ['spend', t('支出与报销')], ...(kids.length ? [['papers', t('研究单元')] as [string, string]] : []), ...(r.kind !== 'public' ? [['shift', t('调剂')], ['members', t('成员')], ...(capped(r) ? [['cap', t('上限')] as [string, string]] : []), ['assets', t('设备')], ['api', t('接口额度')], ['resreq', t('资源申领')]] as [string, string][] : [])];
+  const nav: [string, string][] = [['budget', t('预算')], ['spend', t('支出与报销')], ...(kids.length ? [['papers', t('研究单元')] as [string, string]] : []), ...(r.kind === 'project' && r.layer !== 'paper' ? [['coins', t('兑给研究单元的币')] as [string, string]] : []), ...(r.kind !== 'public' ? [['shift', t('调剂')], ['members', t('成员')], ...(capped(r) ? [['cap', t('上限')] as [string, string]] : []), ['assets', t('设备')], ['api', t('接口额度')], ['resreq', t('资源申领')]] as [string, string][] : [])];
   const jump = (k: string) => document.getElementById(`sec-${k}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
   // 流程：申报 → 核定下达 → 支出申请 → 学校入账 → 年度决算
@@ -159,10 +160,7 @@ export function ProjectPage({ me, id, start }: { me: Me; id: string; start: stri
             <tfoot><tr><th scope="row">{t('合计')}</th><td className="r">{money(own.budget)}</td><td /></tr></tfoot>
           </table></div>
         ) : <Empty>{year} {tn('年度本{un}自身暂无预算行。', { un })}{r.mine && y.stage === 'declare' ? (r.layer === 'paper' ? t('研究单元使用所属课题的预算，由课题负责人在预算编制页面填报。') : t('请到预算编制页面填报。')) : ''}</Empty>}
-        {myX.length > 0 && <div className="scroll" style={{ marginTop: 12 }}><table>
-          <thead><tr><th>{t('兑换日期')}</th><th>{t('预算行')}</th><th>{t('记入研究单元')}</th><th className="r">{t('兑掉的预算')}</th><th className="r">{t('名义币')}</th><th>{t('经办')}</th></tr></thead>
-          <tbody>{myX.map((x) => <tr key={x.id}><td>{day(x.at)}</td><td>{x.line_purpose}</td><td>{x.unit_code} {x.unit_name}</td><td className="r">{money(x.amount)}</td><td className="r">{num(x.coins)}</td><td>{x.by_name ?? '—'}</td></tr>)}</tbody>
-        </table></div>}
+        {myX.length > 0 && <p className="hint">{t('本课题已把 {0} 预算兑成名义币，见下方「兑给研究单元的币」。', { 0: money(myX.reduce((tv, x) => tv + num(x.amount), 0)) })}</p>}
         <div className="actions" style={{ justifyContent: 'flex-start' }}>
           {y && <a className="btn ghost sm" href={`#/budget/${year}`}>{r.mine && r.layer !== 'paper' && y.stage === 'declare' ? t('前往预算编制填报') : t('在预算编制中查看')}</a>}
           {y && run && rows.length > 0 && <a className="btn ghost sm" href={`#/review/${year}`}>{t('查看分期执行和复盘')}</a>}
@@ -185,31 +183,66 @@ export function ProjectPage({ me, id, start }: { me: Me; id: string; start: stri
       </section>
 
       {kids.length > 0 && (() => {
-        // 研究单元都用课题的钱：预算行都在课题上，这里按申请记在谁名下分列执行
+        // 执行按研究单元分列（0302）：每个研究单元一行，外加课题自身一行（不指定研究单元的支出）。取 topic_unit_exec，与上面的预算执行同一口径：
+        // 支出申请加兑成名义币的预算（兑换即算已入账，记在兑给的研究单元名下），所以合计等于本课题的已用、已入账。只列合计，逐笔在「支出与报销」
         const waiting = new Set(data.tags.filter((tv) => tv.proposed).map((tv) => tv.id));
-        const ue = data.uexec.filter((x) => x.topic_id === r.id && x.year === year);
-        const of = (pid: string) => { const x = ue.find((e) => e.project_id === pid); return { n: x?.n ?? 0, used: num(x?.used ?? 0), actual: num(x?.actual ?? 0) }; };
-        const sum = ue.reduce((tv, x) => ({ n: tv.n + x.n, used: tv.used + num(x.used), actual: tv.actual + num(x.actual) }), { n: 0, used: 0, actual: 0 });
-        const cells = (tv: { n: number; used: number; actual: number }) => <>
+        const ue = data.ue.filter((x) => x.topic_id === r.id && x.year === year);
+        type Cell = { n: number; used: number; actual: number; committed: number; coin: number };
+        const zero: Cell = { n: 0, used: 0, actual: 0, committed: 0, coin: 0 };
+        const cell = (x?: TopicUnitExec): Cell => x ? { n: x.n, used: num(x.used), actual: num(x.actual), committed: num(x.committed), coin: num(x.coin) } : zero;
+        const of = (uid: string | null) => cell(ue.find((e) => e.unit_id === uid));
+        const sum = ue.reduce((tv, x) => { const c = cell(x); return { n: tv.n + c.n, used: tv.used + c.used, actual: tv.actual + c.actual, committed: tv.committed + c.committed, coin: tv.coin + c.coin }; }, zero);
+        // 旁人看不到已结束的研究单元本身，但它用过的钱仍在合计里：按视图带出的编号、名称补一行
+        const unseen = ue.filter((x) => x.unit_id && !kids.some((k) => k.id === x.unit_id));
+        const cells = (tv: Cell) => <>
           <td className="r">{run ? tv.n : '—'}</td>
-          <td>{run && sum.used > 0 && tv.used > 0 ? <Track segs={execSegs(sum.used, tv.actual, Math.max(tv.used - tv.actual, 0), t('课题已用'))} scale={sum.used} /> : null}</td>
-          <td className="r">{run ? money(tv.used) : '—'}</td><td className="r">{run ? money(tv.actual) : '—'}</td>
+          <td>{run && sum.used > 0 && tv.used > 0 ? <Track segs={execSegs(sum.used, tv.actual, tv.committed, t('课题已用'))} scale={sum.used} /> : null}</td>
+          <td className="r">{run ? money(tv.committed) : '—'}</td>
+          <td className="r">{run ? money(tv.actual) : '—'}{run && tv.coin > 0 && <div className="sub2">{t('其中兑成名义币 {0}', { 0: money(tv.coin) })}</div>}</td>
+          <td className="r">{run ? money(tv.used) : '—'}</td>
           <td className="r">{run && sum.used > 0 ? pct(tv.used, sum.used) : '—'}</td></>;
         return (
         <section className="card" id="sec-papers">
-          <h3>{t('研究单元')} <span className="h3sub">{kids.length} {tn('个 · {year} 年度', { year })}</span></h3>
-          <p className="hint">{t('研究单元使用本课题的预算，不单独编预算。支出申请记在所属研究单元名下，由该研究单元的负责人确认；下表按研究单元分列本课题预算的执行，只列汇总数。')}{run ? '' : t('预算下达后开始有执行数。')}</p>
+          <h3>{t('研究单元')} <span className="h3sub">{kids.length} {tn('个 · {year} 年度执行按研究单元分列', { year })}</span></h3>
+          <p className="hint">{t('研究单元不单独编预算，钱都从本课题的预算行出。支出申请写明哪个研究单元在用的，记在那个研究单元一行，由研究单元负责人确认；没写的是课题自身的开销，由课题负责人确认。兑成名义币的预算算已入账，记在兑给的研究单元一行。合计就是本课题的执行数（已承诺含待确认）。这里只列合计，逐笔在「支出与报销」。')}{run ? '' : t('预算下达后开始有执行数。')}</p>
           <div className="scroll"><table>
-            <thead><tr><th>{t('研究单元')}</th><th>{t('负责人')}</th><th className="r">{t('成员')}</th><th className="r">{t('支出申请')}</th><th style={{ minWidth: 180 }}>{t('执行')}</th><th className="r">{t('已用（含在途）')}</th><th className="r">{t('已入账')}</th><th className="r">{t('占课题已用')}</th></tr></thead>
+            <thead><tr><th>{t('研究单元')}</th><th>{t('负责人')}</th><th className="r">{t('成员')}</th><th className="r">{t('支出申请')}</th><th style={{ minWidth: 180 }}>{t('执行')}</th><th className="r">{t('已承诺')}</th><th className="r">{t('已入账')}</th><th className="r">{t('合计')}</th><th className="r">{t('占课题已用')}</th></tr></thead>
             <tbody>
               {kids.map((k) => (
-                <tr key={k.id} style={k.active ? undefined : { opacity: .55 }}><td><a href={unitHref(k.id)}>{k.name}</a><span className="sub2">{k.code}{k.active ? '' : t(' · 已停用')}</span>{waiting.has(k.id) && (() => { const ua = data.uapps.find((x) => x.id === k.id); const [lb, tn] = ua ? unitStage(ua) : [t('待立项'), 'warn'] as const; return <> <Badge tone={tn}><a href={`#/apply/${k.id}`}>{lb}</a></Badge></>; })()}</td>
+                <tr key={k.id} style={k.active ? undefined : { opacity: .55 }}><td><a href={unitHref(k.id)}>{k.name}</a><span className="sub2">{k.code}{k.active ? '' : t(' · 已结束')}</span>{waiting.has(k.id) && (() => { const ua = data.uapps.find((x) => x.id === k.id); const [lb, tn] = ua ? unitStage(ua) : [t('待立项'), 'warn'] as const; return <> <Badge tone={tn}><a href={`#/apply/${k.id}`}>{lb}</a></Badge></>; })()}</td>
                   <td>{k.owner_name ?? '—'}</td><td className="r">{k.members}</td>{cells(of(k.id))}</tr>))}
-              <tr><td>{t('记在课题名下')}</td><td>{r.owner_name ?? '—'}</td><td className="r">{r.members}</td>{cells(of(r.id))}</tr>
+              {unseen.map((x) => <tr key={x.unit_id!} style={{ opacity: .55 }}><td>{x.unit_name}<span className="sub2">{x.unit_code}{t(' · 已结束')}</span></td><td>—</td><td className="r">—</td>{cells(cell(x))}</tr>)}
+              <tr><td>{t('课题自身')}<span className="sub2">{t('未指定研究单元')}</span></td><td>{r.owner_name ?? '—'}</td><td className="r">{r.members}</td>{cells(of(null))}</tr>
             </tbody>
-            <tfoot><tr><th scope="row">{t('合计')}</th><td /><td /><td className="r">{run ? sum.n : '—'}</td><td /><td className="r">{run ? money(sum.used) : '—'}</td><td className="r">{run ? money(sum.actual) : '—'}</td><td /></tr>
-              {cap && <tr><th scope="row">{t('距上限')}</th><td /><td /><td /><td /><td className={`r ${num(cap.amount) - num(cap.used) <= 0 ? 'neg' : ''}`}>{money(num(cap.amount) - num(cap.used))}</td><td /><td /></tr>}</tfoot>
+            <tfoot><tr><th scope="row">{t('合计')}</th><td /><td /><td className="r">{run ? sum.n : '—'}</td><td /><td className="r">{run ? money(sum.committed) : '—'}</td><td className="r">{run ? money(sum.actual) : '—'}</td><td className="r">{run ? money(sum.used) : '—'}</td><td /></tr>
+              {cap && <tr><th scope="row">{t('距上限')}</th><td /><td /><td /><td /><td /><td /><td className={`r ${num(cap.amount) - num(cap.used) <= 0 ? 'neg' : ''}`}>{money(num(cap.amount) - num(cap.used))}</td><td /></tr>}</tfoot>
           </table></div>
+        </section>); })()}
+
+      {r.kind === 'project' && !isUnit && (() => {
+        // 兑给各研究单元的币（budget_coin_exchange）：按季度、研究单元合计。兑换由课题负责人在「预算」一节的「算力与模型接口」预算行上办，规则不变
+        const g = new Map<string, { q: string; unit: string; n: number; amount: number; coins: number }>();
+        for (const x of myX) {
+          const k = `${x.q_start}|${x.unit_id}`, o = g.get(k) ?? { q: x.q_start, unit: `${x.unit_code} ${x.unit_name}`, n: 0, amount: 0, coins: 0 };
+          g.set(k, { ...o, n: o.n + 1, amount: o.amount + num(x.amount), coins: o.coins + num(x.coins) });
+        }
+        const groups = [...g.values()].sort((a, b) => b.q.localeCompare(a.q) || a.unit.localeCompare(b.unit));
+        const tot = groups.reduce((tv, x) => ({ amount: tv.amount + x.amount, coins: tv.coins + x.coins }), { amount: 0, coins: 0 });
+        return (
+        <section className="card" id="sec-coins">
+          <h3>{t('兑给研究单元的币')} <span className="h3sub">{t('课题的元兑成研究单元的名义币')}</span></h3>
+          <p className="hint">{t('「算力与模型接口」科目的预算不走支出申请，由课题负责人按季度兑成名义币，记入指定研究单元的账上，研究单元用来换 API 额度或 GPU 卡时。全中心每季度的兑换总额兑满即止，只能单向兑换。兑掉的预算算作该预算行已入账。')}</p>
+          {groups.length === 0 ? <Empty>{t('本课题还没有兑过名义币。')}</Empty> : <>
+            <div className="scroll"><table>
+              <thead><tr><th>{t('季度')}</th><th>{t('研究单元')}</th><th className="r">{t('兑了多少元')}</th><th className="r">{t('兑成名义币')}</th><th className="r">{t('笔数')}</th></tr></thead>
+              <tbody>{groups.map((x) => <tr key={`${x.q}|${x.unit}`}><td>{qLabel(x.q)}</td><td>{x.unit}</td><td className="r">{money(x.amount)}</td><td className="r">{x.coins.toLocaleString(LOCALE)}</td><td className="r">{x.n}</td></tr>)}</tbody>
+              <tfoot><tr><th scope="row">{t('合计')}</th><td /><td className="r">{money(tot.amount)}</td><td className="r">{tot.coins.toLocaleString(LOCALE)}</td><td className="r">{myX.length}</td></tr></tfoot>
+            </table></div>
+            <details><summary className="sub2">{t('逐笔兑换记录')}</summary><div className="scroll"><table>
+              <thead><tr><th>{t('兑换日期')}</th><th>{t('预算行')}</th><th>{t('记入研究单元')}</th><th className="r">{t('兑掉的预算')}</th><th className="r">{t('名义币')}</th><th>{t('经办')}</th></tr></thead>
+              <tbody>{myX.map((x) => <tr key={x.id}><td>{day(x.at)}</td><td>{x.line_purpose}</td><td>{x.unit_code} {x.unit_name}</td><td className="r">{money(x.amount)}</td><td className="r">{num(x.coins)}</td><td>{x.by_name ?? '—'}</td></tr>)}</tbody>
+            </table></div></details>
+          </>}
         </section>); })()}
 
       {r.kind !== 'public' && <>
@@ -252,7 +285,7 @@ export function ProjectPage({ me, id, start }: { me: Me; id: string; start: stri
           </section>
         )}
 
-        <ProjectAssets r={r} rows={assets} />
+        <ProjectAssets r={r} rows={assets} units={kids.filter((k) => k.active && !data.tags.some((tv) => tv.id === k.id && tv.proposed))} setAct={setAct} />
         <ProjectAllocs r={r} rows={allocs} setAct={setAct} />
       </>}
       {r.kind !== 'public' && <ResReqList rows={resReqs} sub={tn('本{un}{0}的申领记录', { un, 0: kids.length ? t('连同研究单元') : '' })} />}
@@ -297,20 +330,30 @@ export function ProjectMembers({ r, me, all, people, shares, setAct }: { r: Proj
   );
 }
 
-// 出资购置的设备
-export function ProjectAssets({ r, rows: assets, hideEmpty }: { r: Project; rows: ProjectAsset[]; hideEmpty?: boolean }) {
+// 出资购置的设备：用课题的元买，记在课题的资产上，注明哪个研究单元在用（0302），不进研究单元的池子。
+// 课题页列本课题的全部设备，课题负责人、财务岗可改在用的研究单元；研究单元主页（inUnit）列课题出资、在本单元用的设备
+export function ProjectAssets({ r, rows: assets, hideEmpty, inUnit, units = [], setAct }: { r: Project; rows: ProjectAsset[]; hideEmpty?: boolean; inUnit?: boolean; units?: Project[]; setAct?: (a: Act) => void }) {
   const un = typeText(r);
   if (hideEmpty && assets.length === 0) return null;
+  const unitAct = (a: ProjectAsset): Act => ({ title: t('在用的研究单元：{resource_name}', { resource_name: a.resource_name }), submitLabel: t('保存'),
+    hint: t('设备记在课题的资产上，这里注明哪个研究单元在用；只能选本课题下的研究单元，空着即课题自身在用。在用研究单元名单里的人申领时优先。'),
+    fields: [{ name: 'unit', label: t('在用的研究单元'), required: false, value: a.unit_id ?? '', options: units.map((k): [string, string] => [k.id, `${k.code} ${k.name}`]) }],
+    run: (v) => rpc('set_asset_unit', { stock: a.id, unit: v.unit || null }) });
   return (
   <section className="card" id="sec-assets">
-    <h3>{t('设备')} <span className="h3sub">{tn('本{un}出资购置', { un })}</span></h3>
-    <p className="hint">{tn('设备由{un}出资，验收入库后为中心公共设备，记入公共设备台账，使用人按身份申领；出资方的成员申领时优先。', { un })}</p>
-    {assets.length === 0 ? <Empty>{tn('本{un}暂无出资购置的设备。', { un })}</Empty> : (
+    <h3>{t('设备')} <span className="h3sub">{inUnit ? t('课题出资、在本研究单元用') : tn('本{un}出资购置', { un })}</span></h3>
+    <p className="hint">{inUnit ? t('设备用课题的钱买，记在课题的资产上，由课题负责人或财务岗注明在本研究单元用；不进研究单元的池子。验收入库后为中心公共设备，本研究单元名单里的人申领时优先。')
+      : tn('设备用{un}的钱买，记在{un}的资产上，并注明哪个研究单元在用（课题负责人、财务岗可改）；不进研究单元的池子。验收入库后为中心公共设备，记入公共设备台账，使用人按身份申领；在用研究单元名单里的人申领时优先，没注明研究单元的，{un}名单里的人优先。', { un })}</p>
+    {assets.length === 0 ? <Empty>{inUnit ? t('课题还没有注明在本研究单元用的设备。') : tn('本{un}暂无出资购置的设备。', { un })}</Empty> : (
       <div className="scroll"><table>
-        <thead><tr><th>{t('验收日')}</th><th>{t('设备')}</th><th className="r">{t('数量')}</th><th className="r">{t('单价')}</th><th>{t('预算行')}</th><th>{t('当前使用人')}</th></tr></thead>
+        <thead><tr><th>{t('验收日')}</th><th>{t('设备')}</th><th className="r">{t('数量')}</th><th className="r">{t('单价')}</th><th>{t('预算行')}</th><th>{inUnit ? t('出资课题') : t('在用的研究单元')}</th><th>{t('当前使用人')}</th></tr></thead>
         <tbody>{assets.map((a) => (
           <tr key={a.id}><td>{day(a.received_on)}</td><td>{a.resource_name}</td><td className="r">{q(a.qty, a.unit)}</td><td className="r">{a.unit_price != null ? money(a.unit_price) : '—'}</td>
-            <td className="wrap">{a.line_purpose ?? '—'}</td><td className="wrap">{a.holders ?? t('在库')}</td></tr>
+            <td className="wrap">{a.line_purpose ?? '—'}</td>
+            <td className="wrap">{inUnit ? (r.parent_id ? <a href={`#/project/${r.parent_id}`}>{r.parent_name}</a> : '—')
+              : <>{a.unit_id ? <a href={unitHref(a.unit_id)}>{a.unit_code} {a.unit_name}</a> : <span className="sub2" style={{ marginLeft: 0 }}>{t('课题自身')}</span>}
+                {a.can_set_unit && setAct && r.active && <button className="ghost sm" style={{ marginLeft: 8 }} onClick={() => setAct(unitAct(a))}>{t('修改')}</button>}</>}</td>
+            <td className="wrap">{a.holders ?? t('在库')}</td></tr>
         ))}</tbody>
       </table></div>
     )}

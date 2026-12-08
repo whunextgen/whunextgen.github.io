@@ -17,7 +17,7 @@ import type { Act } from './Caps';
 import { t, tn } from '../i18n';
 
 // 研究单元主页（#/unit/<编号>/<标签>）。课题管钱（预算行只在课题上），研究单元管迭代：稿子、币、资源。
-// 本页不显示课题的预算、上限、调剂，只留一栏只读的「用了课题多少元」。各节都取现有视图，数据可见性照各视图的规则。
+// 本页不显示课题的预算、上限、调剂，只留一栏只读的「用了课题多少元」；设备是课题出资的，列出注明在本单元用的（0302）。各节都取现有视图，数据可见性照各视图的规则。
 const TABS: [UnitTab, string][] = [['now', t('本期')], ['history', t('迭代历史')], ['outcome', t('里程碑与成果')], ['roster', t('名单与招募')], ['resource', t('资源与代币')]];
 const STEPS: ['applying' | 'active' | 'ended', string][] = [['applying', t('立项申请提交后、成立之前')], ['active', t('登记双周表、交阶段稿、招募')], ['ended', t('不再登记、交稿和招募')]];
 // 期次两周一期，自 2026-11-23 起为第 1 期
@@ -29,7 +29,7 @@ export function UnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab: strin
     bw: BiweeklyStatus[]; reps: BiweeklyReport[]; assets: ProjectAsset[]; allocs: ProjectAllocation[]; resreqs: ResourceRequest[]; uexec: UnitExec[]; reqs: Req[]; agrants: ApiGrant[];
     cgrants: { id: string; project_id: string; hours: string; coins: string; bought_by_name: string | null; bought_at: string; expires_on: string | null }[] }>({
     units: ['project', { id }], members: ['project_member', f], people: ['people_pick'], shares: ['unit_share', f], snaps: ['snapshot', f], pitches: ['snapshot_pitch', f], queries: ['query', f], spdf: ['snapshot_pdf'],
-    bw: ['biweekly_status', f], reps: ['biweekly_report', f], assets: ['project_asset', f], allocs: ['project_allocation', f], resreqs: ['resource_request', f],
+    bw: ['biweekly_status', f], reps: ['biweekly_report', f], assets: ['project_asset', { unit_id: id }], allocs: ['project_allocation', f], resreqs: ['resource_request', f],
     uexec: ['unit_exec', f], reqs: ['request', f], cgrants: ['compute_grant', f], agrants: ['api_grant', f],
   }, id);
   const [tab, setTab] = useState<UnitTab>(() => (TABS.some(([k]) => k === tab0) ? tab0 as UnitTab : 'now'));
@@ -163,7 +163,7 @@ export function UnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab: strin
     </section>
     {live && <UnitCluster me={me} unit={r} />}
     <ProjectAllocs r={r} rows={data.allocs} setAct={setAct} hideEmpty />
-    <ProjectAssets r={r} rows={data.assets} hideEmpty />
+    <ProjectAssets r={r} rows={data.assets} inUnit />
     {data.resreqs.length > 0 && <ResReqList rows={[...data.resreqs].sort((a, b) => b.created_at.localeCompare(a.created_at))} sub={t('本研究单元的申领记录')} />}
     <UnitSpend r={r} me={me} exec={data.uexec} reqs={data.reqs} onChange={reload} />
   </>;
@@ -178,7 +178,7 @@ export function UnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab: strin
   );
 }
 
-// 用了课题多少元：研究单元不编预算，支出申请从所属课题的预算行提交、记在研究单元名下。
+// 用了课题多少元：研究单元不编预算，支出申请从所属课题的预算行提交，写明本研究单元在用的记在本单元名下（0302 起选填）。
 // 合计取 unit_exec（与课题页「研究单元」一节同一口径，全中心可见）；逐笔取 request，照原有规则只有申请人、本研究单元负责人、财务岗等看得到。
 function UnitSpend({ r, me, exec, reqs, onChange }: { r: Project; me: Me; exec: UnitExec[]; reqs: Req[]; onChange: () => void }) {
   const years = [...exec].sort((a, b) => b.year - a.year);
@@ -187,7 +187,7 @@ function UnitSpend({ r, me, exec, reqs, onChange }: { r: Project; me: Me; exec: 
   return (
     <section className="card" id="sec-spend">
       <h3>{t('用了课题多少元')} <span className="h3sub">{t('只读 · 预算在课题上')}</span></h3>
-      <p className="hint">{t('研究单元不单独编预算，支出申请从所属课题的预算行提交、记在本研究单元名下。合计全中心可见；逐笔明细只有申请人、本研究单元负责人和财务岗看得到。预算、上限和调剂在课题页。')}</p>
+      <p className="hint">{t('研究单元不单独编预算，钱都从所属课题的预算行出。这里是提交时写明本研究单元在用的支出申请。合计全中心可见；逐笔明细只有申请人、本研究单元负责人和财务岗看得到。预算、上限、调剂和兑给本单元的名义币在课题页。')}</p>
       {years.length === 0 ? <Empty>{t('本研究单元名下还没有支出申请。')}</Empty> : <div className="scroll"><table>
         <thead><tr><th>{t('年度')}</th><th className="r">{t('支出申请')}</th><th className="r">{t('已用（含在途）')}</th><th className="r">{t('已入账')}</th></tr></thead>
         <tbody>{years.map((x) => <tr key={`${x.year}-${x.topic_id}`}><td>{x.year}</td><td className="r">{t('{n} 笔', { n: x.n })}</td><td className="r">{money(x.used)}</td><td className="r">{money(x.actual)}</td></tr>)}</tbody>

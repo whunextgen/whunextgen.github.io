@@ -15,7 +15,7 @@ const call = (uid, sql, p = []) => as(uid, () => q(sql, p));
 const page = readFileSync('web/src/pages/Unit.tsx', 'utf8');
 const worker = readFileSync('worker/src/index.ts', 'utf8');
 const whitelist = worker.slice(worker.indexOf('export const VIEWS'), worker.indexOf(']);', worker.indexOf('export const VIEWS')));
-const used = [...page.matchAll(/\[\s*'([a-z_]+)',\s*(f|\{ id \})\s*\]/g)].map((m) => [m[1], m[2] === 'f' ? 'project_id' : 'id']);
+const used = [...page.matchAll(/\[\s*'([a-z_]+)',\s*(f|\{ id \}|\{ unit_id: id \})\s*\]/g)].map((m) => [m[1], m[2] === 'f' ? 'project_id' : m[2] === '{ id }' ? 'id' : 'unit_id']);   // 设备按在用的研究单元筛（0302）
 assert.ok(used.length >= 15, `页面里按研究单元筛的视图只认出 ${used.length} 个`); n++;
 const cols = new Set((await q("select table_name || '.' || column_name as c from information_schema.columns where table_schema = 'api'")).map((r) => r.c));
 for (const [v, col] of used) {

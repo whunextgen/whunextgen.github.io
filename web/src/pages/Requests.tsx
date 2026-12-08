@@ -108,7 +108,7 @@ function NewRequest({ cards, subjects, types, picks, units, canCard, onDone }: {
   // 年度预算下达之后按研究单元提交：只选研究单元和预算行，经费卡由系统在这一行下达到的卡里挑
   const [byLine, setByLine] = useState(picks.length > 0);
   const [line, setLine] = useState({ project: '', id: '' });
-  // 研究单元都用课题的钱：选课题的预算行，申请记在本人所在的研究单元名下
+  // 支出申请记两头（0302）：钱从课题哪条预算行出（必填），哪个研究单元在用（选填；不指定即课题自身的开销，由课题负责人确认）
   const [unit, setUnit] = useState('');
   const myUnits = units.filter((u) => u.parent_id === line.project);
   const projects = [...new Map(picks.map((x) => [x.project_id, x])).values()].sort((a, b) => a.project_code.localeCompare(b.project_code));
@@ -134,7 +134,7 @@ function NewRequest({ cards, subjects, types, picks, units, canCard, onDone }: {
     try {
       if (byLine) {
         await rpc('submit_project_request', { line_id: line.id, expense_type_id: v.expense_type_id, title: v.title, amount: v.amount, eta_date: v.eta_date, emergency: v.emergency, path, unit_id: unit || null });
-        onDone(t('已提交：{title}，{0}，计入「{1}」预算。先由研究单元负责人确认，再由财务岗核对；超出预算行的另由中心负责人审批。当前环节可在下方列表查看。', { title: v.title, 0: money(v.amount), 1: picks.find((x) => x.id === line.id)?.project_name ?? '' }));
+        onDone(t('已提交：{title}，{0}，计入「{1}」预算。先由{2}确认，再由财务岗核对；超出预算行的另由中心负责人审批。当前环节可在下方列表查看。', { title: v.title, 0: money(v.amount), 1: picks.find((x) => x.id === line.id)?.project_name ?? '', 2: unit ? t('研究单元负责人') : t('课题负责人') }));
       } else if (split) {
         await rpc('submit_split', { expense_type_id: v.expense_type_id, title: v.title, eta_date: v.eta_date, path,
           parts: parts.map((p) => ({ card_id: p.card_id, subject_id: p.subject_id, amount: Math.round(num(p.amount) * 100) / 100 })) });
@@ -148,7 +148,7 @@ function NewRequest({ cards, subjects, types, picks, units, canCard, onDone }: {
   return (
     <form className="card" onSubmit={submit}>
       <h3>{t('提交支出申请')}</h3>
-      <p className="hint">{byLine ? t('先申请、后支出。研究单元使用所属课题的预算：选择课题和预算行即可，申请记在本人所在的研究单元名下，经费来源由财务岗安排。仅可在本人所属成员名单的课题或研究单元内提交。提交后先由研究单元负责人确认，再由财务岗核对；超出该预算行的不拦截，标明超出金额，另由中心负责人审批。')
+      <p className="hint">{byLine ? t('先申请、后支出。钱都从课题的预算行出：选课题和预算行（必填），再选哪个研究单元在用（选填；不选就是课题自身的开销），经费来源由财务岗安排。仅可在本人所在名单的课题或研究单元内提交。选了研究单元的先由研究单元负责人确认，没选的先由课题负责人确认，再由财务岗核对；超出该预算行的不拦截，标明超出金额，另由中心负责人审批。')
         : t('先申请、后支出。提交时按可报销规则、可用额度、单据截止日和采购路径检查，不符合的将说明原因。')}</p>
       {picks.length > 0 && canCard && <div className="tabs" style={{ marginBottom: 12 }}>
         <button type="button" className="sm" aria-pressed={byLine} onClick={() => { setByLine(true); setSplit(false); }}>{t('按课题预算')}</button>
@@ -163,9 +163,9 @@ function NewRequest({ cards, subjects, types, picks, units, canCard, onDone }: {
             <select required value={line.id} disabled={!line.project} onChange={(e) => setLine({ ...line, id: e.target.value })}>
               <option value="">{line.project ? t('请选择') : t('请先选择课题')}</option>{picks.filter((x) => x.project_id === line.project).map((x) => <option key={x.id} value={x.id}>{x.category_name} · {x.purpose}</option>)}
             </select></label>
-          {myUnits.length > 0 && <label className="field"><span>{t('所属研究单元')}</span>
+          {myUnits.length > 0 && <label className="field"><span>{t('在用的研究单元（选填）')}</span>
             <select value={unit} onChange={(e) => setUnit(e.target.value)}>
-              <option value="">{myUnits.length > 1 ? t('请选择（本人在多个研究单元名单内）') : t('按本人所在名单确定')}</option>{myUnits.map((u) => <option key={u.id} value={u.id}>{u.code} {u.name}</option>)}
+              <option value="">{t('不指定（课题自身的开销）')}</option>{myUnits.map((u) => <option key={u.id} value={u.id}>{u.code} {u.name}</option>)}
             </select></label>}
         </>}
         {!byLine && !split && <>

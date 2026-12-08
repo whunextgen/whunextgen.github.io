@@ -1268,10 +1268,20 @@ await as(U.mem2, D9);
 eq((await q(`select * from api.line_pick where project_id = $1`, [BX])).length, 3, '进了研究单元的名单，就能选所属课题的预算行');
 
 // 支出：成员提 → 项目负责人确认 → 财务岗核对；核对不通过退回并写原因
-const sp9 = `select submit_project_request($1, $2, $3, $4, $5) v`;
-const e1 = await val(sp9, [PL2, TY['耗材'], '试剂一批', 3000, '2029-04-30']);
-ok((await one(`select project_id from api.request where id = $1`, [e1])).project_id === PX1, '用的是课题的预算行，申请记在本人所在的研究单元名下');
+// 研究单元选填（0302）：这几笔指明记在研究单元 PX1 名下；不指明的是课题自身的开销，见 test/topic-money.test.mjs
+const sp9 = `select submit_project_request($1, $2, $3, $4, $5, false, null, $6) v`;
+const e1 = await val(sp9, [PL2, TY['耗材'], '试剂一批', 3000, '2029-04-30', PX1]);
+ok((await one(`select project_id from api.request where id = $1`, [e1])).project_id === PX1, '用的是课题的预算行，申请记在所指的研究单元名下');
 await raises('指明的研究单元须属于预算行所在的课题', /所选研究单元不属于该预算行所在的课题/, `select submit_project_request($1, $2, '试', 10, '2029-04-30', false, null, $3)`, [PL2, TY['耗材'], PA1]);
+// 0302：不指明研究单元的是课题自身的开销，记在课题名下，由课题负责人确认（研究单元负责人不经手）
+const e0 = await val(`select submit_project_request($1, $2, $3, $4, $5) v`, [PL1, TY['耗材'], '课题公用耗材', 10, '2029-04-30']);
+const e0r = await one(`select project_id, step from api.request where id = $1`, [e0]);
+ok(e0r?.project_id === BX && e0r.step === 'confirm', '不指明研究单元：记在课题名下，待课题负责人确认', JSON.stringify(e0r));
+await as(U.mem, D9);
+eq((await q(`select 1 from api.request where id = $1`, [e0])).length, 0, '课题自身的开销，研究单元负责人看不到逐笔');
+await as(U.lead, D9);
+await q(`select confirm_request($1, false, '测试用，退回')`, [e0]);
+await as(U.mem2, D9);
 await as(U.mem, D9);
 await q(`select confirm_request($1, true)`, [e1]);
 await as(U.fin, D9);
@@ -1280,14 +1290,14 @@ await as(U.mem2, D9);
 let e9 = await one(`select status, return_note, card_id from api.request where id = $1`, [e1]);
 ok(e9.status === 'rejected' && e9.return_note === '报价单没附' && e9.card_id === null, '财务岗核对不通过退回，申请人看得到原因', JSON.stringify(e9));
 // 项目负责人不同意
-const e2 = await val(sp9, [PL2, TY['耗材'], '不必要的耗材', 500, '2029-04-30']);
+const e2 = await val(sp9, [PL2, TY['耗材'], '不必要的耗材', 500, '2029-04-30', PX1]);
 await as(U.mem, D9);
 await q(`select confirm_request($1, false, '这批先不买')`, [e2]);
 ok((await one(`select status from api.request where id = $1`, [e2])).status === 'rejected', '项目负责人不同意，申请就退回');
 // 超预算：不拦，标出超多少，项目负责人确认后到中心负责人
 await as(U.mem2, D9);
-const e3 = await val(sp9, [PL2, TY['耗材'], '试剂二批', 6000, '2029-04-30']);
-const e4 = await val(sp9, [PL2, TY['耗材'], '试剂三批', 4000, '2029-04-30']);
+const e3 = await val(sp9, [PL2, TY['耗材'], '试剂二批', 6000, '2029-04-30', PX1]);
+const e4 = await val(sp9, [PL2, TY['耗材'], '试剂三批', 4000, '2029-04-30', PX1]);
 e9 = await one(`select step, over_amount from api.request where id = $1`, [e4]);
 ok(e9.step === 'confirm' && Number(e9.over_amount) === 2000, '超出预算行的支出不拦，标出超了多少', JSON.stringify(e9));
 await as(U.mem, D9);
@@ -1308,7 +1318,7 @@ await q(`select check_request($1, true)`, [e4]);
 ok((await one(`select status from api.request where id = $1`, [e4])).status === 'committed', '超预算的经中心负责人批、财务岗核对后承诺');
 // 负责人自己提的：没有副手，记本人确认，直接到财务岗
 await as(U.mem, D9);
-const e5 = await val(sp9, [PL1, TY['服务器与 GPU'], '工作站一台', 9000, '2029-04-30']);
+const e5 = await val(sp9, [PL1, TY['服务器与 GPU'], '工作站一台', 9000, '2029-04-30', PX1]);
 e9 = await one(`select step, self_confirmed, confirmed_by_name from api.request where id = $1`, [e5]);
 ok(e9.step === 'check' && e9.self_confirmed === true && e9.confirmed_by_name === '成员甲', '负责人自己提的、没有副手，记本人确认', JSON.stringify(e9));
 await as(U.fin, D9);
@@ -1361,14 +1371,15 @@ await as(U.fin, D9);
 const ws = await val(`select save_resource(null, 'asset', '图形工作站', null, 1, '台') v`);
 await q(`select stock_in($1, 1, 9000, null, '供应商乙', null, $2)`, [ws, e5]);
 const stk = await one(`select project_id, project_name, line_purpose from api.resource_stock where resource_id = $1`, [ws]);
-ok(stk.project_id === PX1 && stk.project_name === '论文：评测基准' && stk.line_purpose === '算力与设备', '入库记下是哪个项目哪一行预算出的钱', JSON.stringify(stk));
+// 0302：设备用课题的元买，记在课题的资产上；支出申请记在研究单元名下的，那个研究单元记为在用
+ok(stk.project_id === BX && stk.project_name === '可信评测' && stk.line_purpose === '算力与设备', '入库记下是哪个课题哪一行预算出的钱', JSON.stringify(stk));
 const api9 = await val(`select save_resource(null, 'api', '评测接口二号', 'sk-…9x', 1000, '美元') v`);
 await q(`select set_line_resource($1, $2, 2)`, [PL1, ws]);
 await q(`select set_line_resource($1, $2, 1)`, [BXL, ws]);
 await q(`select set_line_resource($1, $2, 500)`, [PL2, api9]);
 await as(U.mem, D9);
-const pa = await q(`select resource_name, qty, holders, line_purpose from api.project_asset where project_id = $1`, [PX1]);
-ok(pa.length === 1 && pa[0].resource_name === '图形工作站' && pa[0].holders === null, '项目负责人看得到本项目出钱买的设备，现在没人领', JSON.stringify(pa));
+const pa = await q(`select resource_name, qty, holders, line_purpose, project_id from api.project_asset where unit_id = $1`, [PX1]);
+ok(pa.length === 1 && pa[0].resource_name === '图形工作站' && pa[0].holders === null && pa[0].project_id === BX, '研究单元负责人看得到课题出钱买、在本单元用的设备，现在没人领', JSON.stringify(pa));
 const srq9 = `select save_resource_request(null, $1, $2, $3, $4, $5, $6, $7, $8) v`;
 await as(U.lead, D9);
 const rq9a = await val(srq9, ['asset', null, BXL, 1, null, '组里公用', null, false]);
@@ -1379,13 +1390,13 @@ await as(U.mem, D9);
 await q(`select decide_resource_request($1, 'review')`, [rq9b]); await q(`select decide_resource_request($1, 'review')`, [rq9c]);
 await as(U.fin, D9);
 const pr9 = await q(`select id, priority from api.resource_request where id in ($1, $2)`, [rq9a, rq9b]);
-ok(pr9.find(x => x.id === rq9b).priority === true && pr9.find(x => x.id === rq9a).priority === false, '出钱项目成员的申领标着优先');
+ok(pr9.find(x => x.id === rq9b).priority === true && pr9.find(x => x.id === rq9a).priority === false, '在用研究单元成员的申领标着优先');
 for (const x of [rq9a, rq9b, rq9c]) await q(`select decide_resource_request($1, 'approve')`, [x]);
 await raises('出钱项目的申领没发完，不能先发给别人', /优先领用/, `select fulfil_resource_request($1)`, [rq9a]);
 await q(`select fulfil_resource_request($1)`, [rq9b]);
 const al9 = await val(`select fulfil_resource_request($1) v`, [rq9c]);
 await as(U.mem, D9);
-ok((await one(`select holders from api.project_asset where project_id = $1`, [PX1])).holders === '成员乙 ×2', '设备发出去后项目负责人看得到在谁手里');
+ok((await one(`select holders from api.project_asset where unit_id = $1`, [PX1])).holders === '成员乙 ×2', '设备发出去后项目负责人看得到在谁手里');
 const pal = await q(`select * from api.project_allocation where project_id = $1`, [PX1]);
 ok(pal.length === 1 && pal[0].user_name === '成员乙' && Number(pal[0].quota) === 100 && pal[0].current && !('has_secret' in pal[0]) && !('secret_hint' in pal[0]), '项目负责人看得到本项目的接口额度分给了谁，不带密钥', JSON.stringify(pal));
 // 移出成员前要先逐项收回接口额度
@@ -1400,7 +1411,7 @@ await q(`select remove_project_member($1, $2)`, [PX1, U.mem2]);
 await raises('不在名单里的不能再移', /该用户不在名单内/, `select remove_project_member($1, $2)`, [PX1, U.mem2]);
 await as(U.mem2, D9);
 eq((await q(`select * from api.line_pick where project_id = $1`, [BX])).length, 0, '移出后选不到课题的预算行');
-await raises('移出后不能再从这个项目提支出', /拦截：本人不在该课题及其研究单元的成员名单内，请研究单元负责人先将本人加入名单/, sp9, [PL1, TY['服务器与 GPU'], '再买一台', 100, '2029-04-30']);
+await raises('移出后不能再从这个项目提支出', /拦截：本人不在该课题及其研究单元的成员名单内，请研究单元负责人先将本人加入名单/, sp9, [PL1, TY['服务器与 GPU'], '再买一台', 100, '2029-04-30', null]);
 ok((await q(`select * from api.allocation where resource_id = $1 and current`, [ws])).length === 1, '手里的设备是公共设备，不跟着名单走');
 
 // 年末盘点和对账

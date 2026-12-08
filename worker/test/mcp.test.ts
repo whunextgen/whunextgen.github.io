@@ -90,6 +90,29 @@ const okCall = await tool(rw, 'call_action', { action: 'revoke_api_token', args:
 ok(okCall.isError && /令牌不存在/.test(okCall.text), '参数按类型传到函数', okCall.text);
 const logs = await tool(rw, 'read_view', { view: 'api_call' });
 ok(logs.data.rows.length === 2 && logs.data.rows.every((r: any) => r.ok === false && r.token_name === '可写'), '写操作留了记录', logs.text?.slice(0, 300));
+// 课题的钱（0302）：执行按研究单元分列、兑给研究单元的币、设备在用的研究单元，智能体读得到；支出申请的研究单元选填
+ok(/topic_unit_exec/.test(init.body.result.instructions) && /unit_id（哪个研究单元在用）选填/.test(init.body.result.instructions), '使用说明写了课题的钱怎么读、研究单元选填');
+for (const view of ['topic_unit_exec', 'budget_coin_exchange', 'project_asset', 'line_exec']) {
+  const r = await tool(ro, 'read_view', { view, filters: view === 'topic_unit_exec' ? { topic_id: bigId } : {} });
+  ok(!r.isError && Array.isArray(r.data?.rows), '读课题的钱：' + view, r.text?.slice(0, 200));
+}
+ok((await tool(ro, 'list_views', { keyword: 'project_asset' })).data[0]?.columns.some((c: string) => c.startsWith('unit_id:')), '设备视图带在用的研究单元');
+ok((await tool(ro, 'list_actions', { keyword: 'submit_project_request' })).data[0]?.params.includes('unit_id:uuid'), '提交支出申请的 unit_id 仍在参数里（选填）');
+ok((await tool(ro, 'list_actions', { keyword: 'asset_unit' })).data.some((x: any) => x.action === 'set_asset_unit' && x.params.join() === 'stock:uuid,unit:uuid'), '设备在用单元走 call_action，不另设工具');
+ok(!MCP_TOOLS.some((x) => /asset|money|exec/.test(x.name)), '没有新增写工具');
+await db.exec('reset role');
+await db.exec('set session_replication_role = replica');
+const resId = ((await db.query(`insert into resource (kind, name, total) values ('asset', '测试工作站', 1) returning id`)).rows[0] as any).id as string;
+const stockId = ((await db.query(`insert into resource_stock (resource_id, qty, received_on, project_id, expense_request_id) values ($1, 1, '2027-01-05', $2, gen_random_uuid()) returning id`, [resId, bigId])).rows[0] as any).id as string;
+await db.exec('set session_replication_role = origin');
+await db.exec('set role app_api');
+const sau = await tool(rw, 'call_action', { action: 'set_asset_unit', args: { stock: stockId, unit: unitId } });
+ok(sau.isError && /课题负责人或财务岗/.test(sau.text), '成员不能改设备在用的研究单元', sau.text);
+const sad = await tool(dw, 'call_action', { action: 'set_asset_unit', args: { stock: stockId, unit: unitId } });
+ok(!sad.isError, '课题负责人填在用的研究单元', sad.text);
+const ua = await tool(ro, 'read_view', { view: 'project_asset', filters: { unit_id: unitId } });
+ok(ua.data?.rows.length === 1 && ua.data.rows[0].unit_code === 'X-00-01' && ua.data.rows[0].project_id === bigId && ua.data.rows[0].can_set_unit === false, '按研究单元读得到课题出资、在本单元用的设备', ua.text?.slice(0, 300));
+ok((await tool(dw, 'call_action', { action: 'set_asset_unit', args: { stock: stockId, unit: bigId } })).isError, '在用的只能是本课题下的研究单元');
 // 登记研究单元的 API key：只有可写、有 secret.manage 的令牌能办
 const sua = await tool(ro, 'set_unit_key', { project: unitId, key: 'sk-gr-abc123456789' });
 ok(sua.isError && /只读/.test(sua.text), '只读令牌不能登记 key', sua.text);

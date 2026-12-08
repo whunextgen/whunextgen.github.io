@@ -156,6 +156,8 @@ export interface TierPick { year: number; project_id: string; project_name: stri
 export interface ProjectTag { id: string; morningstar: boolean; proposed: boolean }
 // 课题的预算按研究单元分列的执行：project_id 为研究单元，或课题本身（记在课题名下的）
 export interface UnitExec { year: number; topic_id: string; project_id: string; n: number; used: string; actual: string }
+// 课题预算执行按研究单元分列（0302）：unit_id 为空的是课题自身。committed 未入账（含待确认），coin 已入账里兑成名义币的部分。按年度、课题加总与 line_exec 一致
+export interface TopicUnitExec { year: number; topic_id: string; unit_id: string | null; unit_code: string | null; unit_name: string | null; n: number; used: string; actual: string; committed: string; pending: string; coin: string }
 // 研究单元申请：先经联席会议通过，再在系统里申请，所挂课题的负责人同意后，助理对照纪要核对成立。veto_until 为三个工作日否决期的最后一天
 export interface UnitApply { id: string; code: string; name: string; parent_id: string; parent_code: string; parent_name: string; owner_id: string | null; owner_name: string | null;
   apply_note: string | null; meeting_on: string | null; minutes_on: string | null; applied_at: string; return_note: string | null; checked_by_name: string | null; checked_at: string | null;
@@ -301,7 +303,9 @@ export interface CapRequest { id: string; year: number; project_id: string; proj
   requester_name: string | null; decide_note: string | null; created_at: string; decided_at: string | null; cap: string | null; used: string }
 export interface BudgetShift { id: string; year: number; project_id: string; project_name: string; from_line: string; from_purpose: string; to_line: string; to_purpose: string;
   amount: string; note: string; status: 'applied' | 'pending' | 'rejected'; requester_name: string | null; decided_by_name: string | null; decide_note: string | null; created_at: string; decided_at: string | null; to_project_id: string | null; to_project_name: string | null }
-export interface ProjectAsset { id: string; project_id: string; resource_id: string; resource_name: string; unit: string | null; qty: string; unit_price: string | null; received_on: string; line_purpose: string | null; holders: string | null }
+// 设备记在课题上（project_id），unit_id 是在用的研究单元（0302），可空；can_set_unit：本人是课题负责人（副手）或财务岗
+export interface ProjectAsset { id: string; project_id: string; resource_id: string; resource_name: string; unit: string | null; qty: string; unit_price: string | null; received_on: string; line_purpose: string | null; holders: string | null;
+  unit_id: string | null; unit_code: string | null; unit_name: string | null; can_set_unit: boolean }
 export interface ProjectAllocation { id: string; project_id: string; resource_id: string; resource_name: string; unit: string | null; user_id: string; user_name: string;
   quota: string | null; used: string | null; used_on: string | null; from_date: string; to_date: string | null; returned_on: string | null; current: boolean }
 export interface YearCheck { year: number; resource_id: string; kind: 'api' | 'asset'; resource_name: string; unit: string | null; book_now: string; book: string | null; actual: string | null; diff: string | null;
