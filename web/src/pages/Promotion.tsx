@@ -131,10 +131,13 @@ const when = (v: string | null | undefined) => {
 
 export function PromotionPage({ me }: { me: Me }) {
   const director = me.role === 'director';
-  const { data, error, reload } = useViews<{ rows: RawRow[]; setting: Setting[] }>({ rows: ['promotion'], setting: ['promotion_setting'] });
-  // 从成果发起：地址带 #/promotion/from/<成果id>，照 #/paper-post/from/<成果id> 的写法
+  // 从成果发起：地址带 #/promotion/from/<成果id>，照 #/paper-post/from/<成果id> 的写法。
+  // 成果和主视图放在同一次 useViews 里取，不另发请求；没有 fromId 时不放到 spec 里
   const fromId = window.location.hash.match(/\/promotion\/from\/([0-9a-f-]{36})/)?.[1] ?? '';
-  const from = useViews<{ achs: FromAch[] }>({ achs: ['promotion_from'] }, fromId ? { achs: {} } : undefined);
+  const { data, error, reload } = useViews<{ rows: RawRow[]; setting: Setting[]; achs?: FromAch[] }>(
+    fromId ? { rows: ['promotion'], setting: ['promotion_setting'], achs: ['promotion_from'] } : { rows: ['promotion'], setting: ['promotion_setting'] },
+    fromId,
+  );
   const [fromA, setFromA] = useState<FromAch | null>(null);
   const [people, setPeople] = useState<{ id: string; name: string }[]>([]);
   const [err, setErr] = useState('');
@@ -150,16 +153,14 @@ export function PromotionPage({ me }: { me: Me }) {
       .then((u) => setPeople(u.filter((x) => x.active).sort((a, b) => a.name.localeCompare(b.name, 'zh'))))
       .catch(() => setPeople([]));
   }, [director]);
-  // 从成果进来的：拿到成果就开新申请的表单，内容带出来（只带一次，之后用户改了不再覆盖）
-  const pickedForForm = fromId ? from.data?.achs.find((x) => x.achievement_id === fromId) : undefined;
+  // 从成果进来：取到成果就开新申请的表单，内容带出来（只带一次，用户改了不再覆盖；没权限或成果不在了就不带）
+  const picked = fromId ? data?.achs?.find((x) => x.achievement_id === fromId) : undefined;
   useEffect(() => {
-    if (!pickedForForm || fromA) return;
-    setFromA(pickedForForm);
+    if (!picked || fromA) return;
+    setFromA(picked);
     setForm((f) => (f === '' ? 'new' : f));
-  }, [pickedForForm, fromA]);
+  }, [picked, fromA]);
   if (!data) return <Loading error={error} />;
-  // 从成果进来：取到成果就开表单，带出内容。取不到（没权限或不在了）不报错，普通申请表单照常用
-  const picked = fromId ? from.data?.achs.find((x) => x.achievement_id === fromId) : undefined;
   // 申请里挂的成果：优先看视图带出的列，本页刚提交还没刷新时用从成果进来的那条
   const achOf = (r: Row) => (r.achievement_id
     ? { title: r.achievement_title, venue: r.achievement_venue, year: r.achievement_year, project_id: r.project_id, unit_code: r.unit_code, unit_name: r.unit_name }
