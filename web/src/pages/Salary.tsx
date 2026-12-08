@@ -59,8 +59,20 @@ function Manage({ me }: { me: Me }) {
       { name: 'base', label: t('每月基本工资（元）'), type: 'number', value: g?.base ?? '' }, { name: 'active', label: t('在用'), type: 'check', value: g ? String(g.active) : 'true', required: false }],
     run: (v) => rpc('save_pay_grade', { id: g?.id ?? null, track: v.track, grade: v.grade, base: Number(v.base), active: v.active === 'true' }),
   });
-  const noGrade = data.people.filter((p) => !p.pay_grade_id).sort((a, b) => a.name.localeCompare(b.name, 'zh'));
-  const addable = data.people.filter((p) => p.pay_grade_id && !inSheet.has(p.id)).sort((a, b) => a.name.localeCompare(b.name, 'zh'));
+  const active = new Set(grades.filter((g) => g.active).map((g) => g.id));
+  const graded = (p: P) => !!p.pay_grade_id && active.has(p.pay_grade_id);
+  const noGrade = data.people.filter((p) => !graded(p));
+  const people = [...data.people].sort((a, b) => a.name.localeCompare(b.name, 'zh'));
+  const addable = people.filter((p) => graded(p) && !inSheet.has(p.id));
+  // 草稿里「加人」为什么点不了：说清楚卡在哪一步（#251）
+  const blocked = addable.length > 0 ? '' : active.size === 0 ? t('还没有在用的职级：先在「职级」新增职级，再在下面「人员与职级」给人员定职级，就能加人。')
+    : noGrade.length > 0 ? t('可加的人员都在这张表里了；其余人员还没有定职级（或职级已停用），先在下面「人员与职级」给他们定职级。')
+    : people.length === 0 ? t('没有在岗或非编的人员档案。') : t('在岗和非编的人员都已列入这张工资表。');
+  const personGradeAct = (p: P): Act => ({
+    title: p.pay_grade_id ? t('改 {name} 的职级', { name: p.name }) : t('给 {name} 定职级', { name: p.name }), hint: t('只影响以后新加的工资条，已经列入工资表的金额不变。'),
+    fields: [{ name: 'grade', label: t('职级'), options: gradeOpts, value: gradeOpts.some(([id]) => id === p.pay_grade_id) ? p.pay_grade_id! : gradeOpts[0]?.[0] }],
+    run: (v) => rpc('set_person_grade', { person: p.id, grade: v.grade }),
+  });
   return (
     <div className="wb">
       <div className="top"><h2>{t('工资')}</h2>{edit && <button onClick={() => setAct({
@@ -78,10 +90,6 @@ function Manage({ me }: { me: Me }) {
           <td className="sub2">{g.updated_by_name ? `${g.updated_by_name} ${bj(g.updated_at)}` : '—'}</td>
           {edit && <td><button className="sm ghost" onClick={() => setAct(gradeAct(g))}>{t('修改')}</button></td>}</tr>)}</tbody>
       </table></div>}
-      {edit && noGrade.length > 0 && <p className="hint">{noGrade.length} {t('位在岗人员还没有定职级，定了才能列入工资表：')}
-        <button className="sm ghost" onClick={() => setAct({ title: t('给人员定职级'), hint: t('只影响以后新加的工资条。'), fields: [
-          { name: 'person', label: t('人员'), options: noGrade.map((p) => [p.id, p.name]) }, { name: 'grade', label: t('职级'), options: gradeOpts }],
-          run: (v) => rpc('set_person_grade', { person: v.person, grade: v.grade }) })}>{t('定职级')}</button></p>}
 
       <div className="wb-sh"><span className="no">02</span><h2>{t('工资表')}</h2></div>
       {months.length === 0 ? <Empty>{t('还没有工资表。')}</Empty> : <>
@@ -92,9 +100,10 @@ function Manage({ me }: { me: Me }) {
             ? <><Badge tone="ok">{t('已确认')}</Badge> {cur.legacy ? t('自飞书「工资绩效表」导入，金额为当时实发（含当时的补贴和津贴）。') : `${cur.confirmed_by_name ?? ''} ${bj(cur.confirmed_at)}`}</>
             : <Badge tone="warn">{t('草稿')}</Badge>}{cur.note && <span className="sub2"> {cur.note}</span>}</p>
           {edit && <div className="acts">
-            {draft && <button className="sm" disabled={addable.length === 0} onClick={() => setAct({ title: t('列入 {0} 工资表', { 0: ym(cur.month) }), hint: t('金额取此人当前职级的基本工资。'), fields: [
-              { name: 'person', label: t('人员'), options: addable.map((p) => [p.id, t('{name}（{grade_label}）', { name: p.name, grade_label: p.grade_label })]) }, { name: 'campus', label: t('校内或校外'), options: [['in', t('校内')], ['out', t('校外')]], value: 'in' }],
-              run: (v) => rpc('add_salary_line', { month: cur.month, person: v.person, campus: v.campus }) })}>{t('加人')}</button>}
+            {draft && <button className="sm" disabled={addable.length === 0} onClick={() => setAct({ title: t('列入 {0} 工资表', { 0: ym(cur.month) }), hint: t('可一次勾选多人，金额取各人当前职级的基本工资。只列出已定职级、还没列入本月的人员。'), fields: [
+              { name: 'people', label: t('人员'), type: 'multi', options: addable.map((p) => [p.id, t('{name}（{grade_label}）', { name: p.name, grade_label: p.grade_label })]) }, { name: 'campus', label: t('校内或校外'), options: [['in', t('校内')], ['out', t('校外')]], value: 'in' }],
+              run: async (v) => { const ids = v.people.split(',').filter(Boolean); if (ids.length === 0) throw new Error(t('请至少勾选一人'));
+                try { for (const id of ids) await rpc('add_salary_line', { month: cur.month, person: id, campus: v.campus }); } finally { reload(); } } })}>{t('加人')}</button>}
             {draft && <button className="sm" disabled={lines.length === 0} onClick={() => setAct({ title: t('确认 {0} 工资表', { 0: ym(cur.month) }), hint: t('{people} 人，合计 {0} 元。确认后锁定，本人即可看到自己的工资条。', { people: cur.people, 0: money(cur.total) }), fields: [], submit: t('确认工资表'),
               run: () => rpc('confirm_salary_month', { month: cur.month }) })}>{t('确认工资表')}</button>}
             {draft && <button className="sm ghost danger" onClick={() => setAct({ title: t('删除 {0} 工资表', { 0: ym(cur.month) }), hint: t('草稿连同名单一起删除。'), fields: [], danger: true, submit: t('删除'),
@@ -102,7 +111,8 @@ function Manage({ me }: { me: Me }) {
             {cur.status === 'confirmed' && !cur.legacy && <button className="sm ghost" onClick={() => setAct({ title: t('撤回确认 {0} 工资表', { 0: ym(cur.month) }), hint: t('撤回后本人暂时看不到这个月的工资条，改完再确认。原因会记在工资表上。'),
               fields: [{ name: 'note', label: t('撤回原因'), type: 'area' }], run: (v) => rpc('unconfirm_salary_month', { month: cur.month, note: v.note }) })}>{t('撤回确认')}</button>}
           </div>}
-          {lines.length === 0 ? <Empty>{t('这张工资表还没有人。')}</Empty> : <div className="scroll"><table>
+          {draft && blocked && <p className="hint">{blocked}</p>}
+          {lines.length === 0 ? <Empty>{t('这张工资表还没有人。点「加人」从已定职级的人员里勾选。')}</Empty> : <div className="scroll"><table>
             <thead><tr><th>{t('姓名')}</th><th>{t('职级')}</th><th>{t('校内/校外')}</th><th className="num">{t('基本工资')}</th><th className="num">{t('实发')}</th><th>{t('原因')}</th>{draft && <th></th>}</tr></thead>
             <tbody>{lines.map((l) => <tr key={l.id}><td>{l.person_name}</td><td>{l.grade_label ?? '—'}</td><td>{l.campus ? CAMPUS[l.campus] : '—'}</td>
               <td className="num">{money(l.base)}</td><td className="num"><b>{money(l.amount)}</b></td><td className="sub2">{l.adjust_note ?? ''}</td>
@@ -114,6 +124,16 @@ function Manage({ me }: { me: Me }) {
           </table></div>}
         </>}
       </>}
+
+      <div className="wb-sh"><span className="no">03</span><h2>{t('人员与职级')}</h2></div>
+      <p className="hint">{t('在岗和非编的人员档案都列在这里，定了职级才能列入工资表。')}{noGrade.length > 0 && <> {t('{0} 位还没有定职级或职级已停用。', { 0: noGrade.length })}</>}
+        {edit && gradeOpts.length === 0 && <> {t('先在上面「新增职级」，再给人员定职级。')}</>}</p>
+      {people.length === 0 ? <Empty>{t('没有在岗或非编的人员档案。')}</Empty> : <div className="scroll"><table>
+        <thead><tr><th>{t('姓名')}</th><th>{t('职级')}</th><th className="num">{t('每月基本工资')}</th>{draft && cur && <th>{t('{0} 工资表', { 0: ym(cur.month) })}</th>}{edit && <th></th>}</tr></thead>
+        <tbody>{people.map((p) => <tr key={p.id}><td>{p.name}</td><td>{p.grade_label ?? <Badge tone="warn">{t('未定职级')}</Badge>}{p.pay_grade_id && !active.has(p.pay_grade_id) && <> <Badge tone="warn">{t('职级已停用')}</Badge></>}</td><td className="num">{p.base == null ? '—' : money(p.base)}</td>
+          {draft && <td className="sub2">{inSheet.has(p.id) ? t('已列入') : ''}</td>}
+          {edit && <td><button className="sm ghost" disabled={gradeOpts.length === 0} onClick={() => setAct(personGradeAct(p))}>{p.pay_grade_id ? t('改职级') : t('定职级')}</button></td>}</tr>)}</tbody>
+      </table></div>}
       {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.submit} danger={act.danger}
         onSubmit={async (v) => { await act.run(v); reload(); }} onClose={() => setAct(null)} />}
     </div>
