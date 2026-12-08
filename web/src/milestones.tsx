@@ -149,7 +149,7 @@ export function UnitMilestones({ unit, me, snaps }: { unit: Project; me: Me; sna
     </section>
     <section className="card" id="sec-achievements">
       <h3>{t('成果')} <span className="h3sub">{t('由录用、发表生成，一篇一条')}</span></h3>
-      <p className="hint">{tn('录用时生成，发表时补全，同一篇不重复。论文支持（群里发卡片请大家去 Hugging Face 支持）从成果发起；组内宣传在「{0}」申请。成果等级和按池子份额铸造实际币在「{1}」，由助理核对，不在这里。', { 0: <a href="#/promotion">{t('组内宣传')}</a>, 1: <a href={unitHref(unit.id, 'resource')}>{t('资源与代币')}</a> })}</p>
+      <p className="hint">{tn('录用时生成，发表时补全，同一篇不重复。论文支持（群里发卡片请大家去 Hugging Face 支持）和组内宣传都从成果发起；成果等级和按池子份额铸造实际币在「{1}」，由助理核对，不在这里。', { 0: <a href="#/promotion">{t('组内宣传')}</a>, 1: <a href={unitHref(unit.id, 'resource')}>{t('资源与代币')}</a> })}</p>
       {achs.length === 0 ? <Empty>{t('还没有成果。登「录用」或「发表」点后自动生成。')}</Empty> : achs.map((a) => {
         const posts = data.posts.filter((p) => p.achievement_id === a.id);
         const href = linkOf(a);
@@ -161,7 +161,7 @@ export function UnitMilestones({ unit, me, snaps }: { unit: Project; me: Me; sna
           {posts.length > 0 && <div className="sub2" style={{ marginLeft: 0 }}>{t('论文支持：')}{posts.map((p, i) => <span key={p.id}>{i ? t('、') : ''}<a href={`#/paper-post/${p.seq}`}>{tn('第 {seq} 号', { seq: p.seq })}</a> {p.status_label}</span>)}</div>}
           <div className="actions" style={{ justifyContent: 'flex-start', margin: '4px 0 0' }}>
             {a.can_post && <a className="btn ghost sm" href={`#/paper-post/from/${a.id}`}>{t('发起论文支持')}</a>}
-            <a className="btn ghost sm" href="#/promotion">{t('组内宣传')}</a>
+            <a className="btn ghost sm" href={`#/promotion/from/${a.id}`}>{t('组内宣传')}</a>
             <a className="btn ghost sm" href={unitHref(unit.id, 'resource')}>{t('成果等级与铸造')}</a>
             {a.can_edit && <button className="ghost sm" onClick={() => editAch(a)}>{t('修改成果')}</button>}
           </div>
