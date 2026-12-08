@@ -8,12 +8,21 @@ import { t, tn } from '../i18n';
 // 发通知（0282）：正则以卡片发到中心全员群（标题、正文、可选按钮、可选 @所有人），发出后可以在原卡片上修改；
 // 审批人和中心负责人可以直接发，不用走申请。微信群和小红书没有对外接口，人工发好以后在本页登记。
 // 网站（0283）：通过时填新闻标题、分类、一句话摘要，正则向网站仓库的 main 提 PR，合并后即发布；9 月 13 日以后通过的可以补提。
+// 成果（0305）：从「里程碑与成果」里的成果点「组内宣传」进来（#/promotion/from/<成果id>），自动带出题目、会议/期刊、年份、
+// 链接/DOI、作者、研究单元编号与名称；带出来只是默认值，申请人可以改。宣传详情里反链回成果和所属研究单元。
 type Status = 'pending' | 'returned' | 'approved' | 'rejected' | 'withdrawn';
 type Act = 'approve' | 'return' | 'reject' | 'draft' | 'publish' | 'edit' | 'site';
 type SiteState = 'queued' | 'pr_open' | 'merged' | 'closed' | 'failed' | 'manual';
 type Tab = 'outside' | 'notice';
 
 interface Pub { at?: string; by?: string; url?: string; auto?: boolean }
+// api.promotion_from：从成果发起时带出的内容（视图已按权限过滤，只给能发起的人）
+interface FromAch {
+  achievement_id: string; title: string; venue: string | null; year: number | null; link: string | null; doi: string | null;
+  other_authors: string | null; author_names: string | null; project_id: string | null; unit_code: string | null; unit_name: string | null;
+  topic_code: string | null; topic_name: string | null; status: string; can_promote: boolean;
+  promotions: { id: string; seq: number; status: Status; status_label: string; created_at: string }[] | null;
+}
 interface Row {
   id: string; seq: number; status: Status; content: string; has_notice: boolean; notice: string | null;
   want_channels: string[]; draft: string | null; final_text: string | null; channels: string[];
@@ -26,6 +35,8 @@ interface Row {
   site_title: string | null; site_category: string | null; site_summary: string | null; site_cover: string | null; site_slug: string | null;
   site_text: string | null; site_title_en: string | null; site_summary_en: string | null; site_text_en: string | null;
   site_state: SiteState | null; site_pr_url: string | null; site_pr_number: number | null; site_error: string | null; site_can_queue: boolean;
+  achievement_id: string | null; achievement_title: string | null; achievement_venue: string | null; achievement_year: number | null;
+  project_id: string | null; unit_code: string | null; unit_name: string | null;
 }
 interface Setting { approver_id: string | null; approver_name: string | null; approver_active: boolean; updated_by_name: string | null; updated_at: string }
 
@@ -84,6 +95,20 @@ const siteFields = (r?: Partial<Row>, req = false) => {
     { name: 'site_text_en', label: p + t('英文正文（可不填；没有英文稿时英文页暂用中文）'), type: 'area' as const, required: false, value: r?.site_text_en ?? '' },
   ];
 };
+
+// 从成果带出的宣传内容（0305）：题目、会议/期刊、年份、链接/DOI、作者、研究单元都摆进去，申请人可以改
+export function fromAchievementText(a: FromAch): string {
+  const who = [a.author_names, a.other_authors].filter(Boolean).join(t('、'));
+  const unit = a.unit_code ? t('{code} {name}', { code: a.unit_code, name: a.unit_name ?? '' }).trim() : '';
+  return [
+    t('题目：{0}', { 0: a.title }),
+    a.venue || a.year ? t('{venue} {year}', { venue: a.venue ?? '', year: a.year ?? '' }).trim() : '',
+    who ? t('作者：{0}', { 0: who }) : '',
+    unit ? t('研究单元：{0}', { 0: unit }) : '',
+    a.doi ? t('DOI {0}', { 0: a.doi }) : a.link ? t('链接：{0}', { 0: a.link }) : '',
+    t('请补上要宣传的角度：讲什么、面向谁、希望达到什么效果。'),
+  ].filter(Boolean).join('\n');
+}
 const siteArgs = (v: Record<string, string>) => ({
   title: v.site_title?.trim() || null, category: v.site_category || null, summary: v.site_summary?.trim() || null,
   cover: v.site_cover?.trim() || null, slug: v.site_slug?.trim() || null, text: v.site_text?.trim() || null,
