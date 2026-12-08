@@ -12,7 +12,7 @@ const ROLES = {
   member:   { who: '许若溪', pages: ['/', '/path', '/iterate', '/select', '/council', '/members', '/biweekly', '/courses', '/tasks', '/requests', '/petty', '/resource', '/ask', '/agent', '/s-finance', '/s-center', '/s-system', '/research', '/s-research', '/milestones'] },
   intern:   { who: '陆一帆', pages: ['/', '/path', '/select', '/iterate', '/biweekly'] },
   unit:     { who: '唐书言', pages: ['/', '/biweekly', '/research', '/apply', '/select', '/iterate', '/members', '/requests'] },
-  topic:    { who: '林知行', pages: ['/', '/research', '/apply', '/plan', '/budget', '/iterate', '/council', '/members', '/s-finance', '/requests', '/petty', '/resource'] },
+  topic:    { who: '林知行', pages: ['/', '/research', '/apply', '/topic/mine', '/topic/mine/budget', '/topic/mine/units', '/topic/mine/people', '/iterate', '/council', '/members', '/s-finance', '/requests', '/petty', '/resource'] },
   finance:  { who: '何静', pages: ['/', '/s-finance', '/s-fund', '/funds', '/cards', '/procure', '/school', '/staff', '/ledger', '/settle', '/budget-year/01', '/budget-year/02', '/budget-year/03', '/budget-year/04', '/budget-year/05', '/budget-year/settings', '/requests', '/petty', '/rules', '/track'] },
   hr:       { who: '苏晴', pages: ['/', '/people', '/staff', '/members', '/courses'] },
   chair:    { who: '沈可', pages: ['/', '/council', '/members', '/apply', '/iterate', '/tasks', '/courses'] },

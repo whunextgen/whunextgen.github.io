@@ -4,6 +4,7 @@ import { ActionDialog, Badge, Empty, day, today, type Field } from './ui';
 import { SUB_STATUS } from './review';
 import { unitHref } from './unitBasics';
 import { t, tn } from './i18n';
+import { topicHref } from './nav';
 
 // 里程碑与成果（0303）。研究单元只有三个状态；投稿、评审、录用、发表都是迭代时间线上可重复的点。
 // 投稿点就是投稿登记（submission）的那一轮：登记投稿、登记评审、改投稿状态都会自动打点，打点也会改投稿登记，两边是同一份数据。
@@ -194,7 +195,7 @@ export function MilestoneFeed({ limit, filters = true }: { limit?: number; filte
         <td><KindBadge m={m} />{m.relation === 'prior' && <> <Badge>{t('前作')}</Badge></>}</td>
         <td className="wrap">{cycleText(m) || '—'}{m.submission_title && <span className="sub2 blk">{m.submission_title}</span>}</td>
         <td><a href={unitHref(m.project_id, 'outcome')}>{m.name}</a><span className="sub2 blk">{m.code}</span></td>
-        <td>{m.topic_id ? <a href={`#/project/${m.topic_id}`}>{m.topic_code}</a> : '—'}</td>
+        <td>{m.topic_id ? <a href={topicHref(m.topic_id)}>{m.topic_code}</a> : '—'}</td>
       </tr>)}</tbody>
     </table></div>}
     {limit && all.length > limit && <p className="hint">{tn('只列最近 {n} 条，全部在「{0}」。', { n: limit, 0: <a href="#/milestones">{t('成果')}</a> })}</p>}

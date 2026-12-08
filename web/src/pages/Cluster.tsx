@@ -3,6 +3,7 @@ import { list, rpc, useViews, type ClusterAccount, type ClusterNode, type Cluste
 import { ActionDialog, Badge, Empty, Loading, Tile, can, day, num, type Field } from '../ui';
 import { t, tn, LOCALE } from '../i18n';
 import { unitHref } from '../unitBasics';
+import { topicHref } from '../nav';
 
 // 集群管理（资源岗）：把散在「资源调配」「资产盘点」「课题管理」里的卡时集中到一页。
 // 集群一侧每天整份上报节点、用量和执行回执，这里只读；资源岗做的是核对接账号、办结开户申请、确认各研究单元的额度对得上。
@@ -106,7 +107,7 @@ export function ClusterPage({ me }: { me: Me }) {
           <div className="scroll"><table>
             <thead><tr><th>{t('课题')}</th><th className="r">{t('研究单元')}</th><th className="r">{t('换得')}</th><th className="r">{t('已用')}</th><th className="r">{t('剩余')}</th><th className="r">{t('已过期')}</th></tr></thead>
             <tbody>{[...data.topics].sort((a, b) => a.topic_code.localeCompare(b.topic_code)).map((x) => (
-              <tr key={x.topic_id}><td><a href={`#/project/${x.topic_id}`}>{x.topic_name}</a><span className="sub2">{x.topic_code}</span></td>
+              <tr key={x.topic_id}><td><a href={topicHref(x.topic_id, 'people')}>{x.topic_name}</a><span className="sub2">{x.topic_code}</span></td>
                 <td className="r">{x.units}</td><td className="r">{hrs(x.granted_hours)}</td><td className="r">{hrs(x.used_hours)}</td><td className="r">{hrs(x.left_hours)}</td><td className="r">{hrs(x.expired_hours)}</td></tr>
             ))}</tbody>
           </table></div>

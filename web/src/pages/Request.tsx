@@ -3,6 +3,7 @@ import { Badge, Empty, Loading, can, day, money, num, reqBadge } from '../ui';
 import { ObjHead, Stages, Track, type Seg } from '../tree';
 import { RequestTable } from './Requests';
 import { t, tn } from '../i18n';
+import { topicHref } from '../nav';
 
 // 办理记录里各类动作的叫法
 const EVENT: Record<string, string> = {
@@ -46,7 +47,7 @@ export function RequestPage({ me, id }: { me: Me; id: string }) {
         label={r.status === 'posted' ? t('已入账金额') : t('申请金额')} value={amount}
         chart={dead ? <Empty>{tn('该申请已{0}，不再占用预算和经费卡。', { 0: r.status === 'released' ? t('释放') : t('驳回') })}</Empty>
           : <Track cap={t('所在环节')} segs={names.map((n, i) => seg(i + 1 === at, i + 1 < at, n))} />}
-        facts={[[t('研究单元 · 预算行'), r.project_id ? <a href={`#/project/${r.project_id}`}>{r.project_name}{r.line_purpose ? ` · ${r.line_purpose}` : ''}</a> : '—'],
+        facts={[[t('研究单元 · 预算行'), r.project_id ? <a href={topicHref(r.project_id, 'budget')}>{r.project_name}{r.line_purpose ? ` · ${r.line_purpose}` : ''}</a> : '—'],
           [t('经费卡'), r.card_id && staff ? <a href={`#/card/${r.card_id}`}>{card?.name ?? t('经费卡')}</a> : card?.name ?? '—'],
           [t('科目'), subject?.name ?? '—'], [t('预计入账'), day(r.eta_date)], ...(r.voucher_no ? [[t('凭证号'), r.voucher_no] as [string, string]] : [])]} />
       {!dead && <Stages path={t('申请 › 确认与核对 › {0} › 提交学校 › 入账', { 0: buying ? t('采购') : t('无须采购') })} at={at} items={[

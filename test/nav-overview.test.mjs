@@ -103,8 +103,10 @@ for (const k of Object.keys(who)) {
 const REDIRECT = { '/center': '/s-finance', '/s-spend': '/s-finance' };
 // 第 2 步：财务岗、中心负责人的原年度预算几页并进年度预算一页（旧地址跳过去，见 test/budget-year.test.mjs）
 const BUDGET_YEAR = { '/plan': '/budget-year', '/budget': '/budget-year', '/caps': '/budget-year', '/review': '/budget-year', '/desk': '/budget-year' };
+// 第 3 步：成员的年度档次、预算编制、复盘并进课题页「预算」一栏（旧地址跳到自己课题的预算栏，见 test/topic-page.test.mjs）；课题页从研究目录进
+const TOPIC_PAGE = { '/plan': '/research', '/budget': '/research', '/review': '/research', '/caps': '/research' };
 for (const [k, w] of Object.entries(who)) {
-  const REDIRECT_K = w.me.perms.includes('read.finance') ? { ...REDIRECT, ...BUDGET_YEAR } : REDIRECT;
+  const REDIRECT_K = w.me.perms.includes('read.finance') ? { ...REDIRECT, ...BUDGET_YEAR } : { ...REDIRECT, ...TOPIC_PAGE };
   const now = navGroups(w.me, w.inTopic, w.hr), byKey = Object.fromEntries(now.map((g) => [g.key, g]));
   const reach = (g) => new Set([g.home, ...g.pages.map(([to]) => to), ...g.more.map(([to]) => to)]);
   for (const og of OLD(w.me, w.inTopic, w.hr)) {
@@ -112,7 +114,8 @@ for (const [k, w] of Object.entries(who)) {
       const key = groupOf(og.label, to), g = byKey[key];
       assert.ok(g, `${k}：${label}（${to}）找不到改版后的组`);
       const target = REDIRECT_K[to] ?? to;
-      assert.ok(reach(g).has(target), `${k}：改版前「${og.label || '首组'} › ${label}」（${to}）在改版后的「${g.label}」一组里找不到入口`); n++;
+      const inGroup = TOPIC_PAGE[to] === target && !w.me.perms.includes('read.finance') ? now.some((x) => reach(x).has(target)) : reach(g).has(target);
+      assert.ok(inGroup, `${k}：改版前「${og.label || '首组'} › ${label}」（${to}）在改版后的「${g.label}」一组里找不到入口`); n++;
     }
   }
   // 改版后纵览页「本组的页」+ 边栏 + 组标题，合起来不少于改版前边栏的全部页

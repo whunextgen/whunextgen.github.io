@@ -3,6 +3,7 @@ import { rpc, useViews, type Me, type Person, type User } from '../api';
 import { ArrAdmin } from '../arr';
 import { ActionDialog, Badge, Empty, Loading, PERSON, Tile, can, day, type Field } from '../ui';
 import { t } from '../i18n';
+import { topicHref } from '../nav';
 
 const KIND: Record<string, string> = { ...PERSON, external: t('外部人员') };
 const KINDS = Object.entries(KIND);
@@ -145,7 +146,7 @@ function Involved({ p }: { p: Person }) {
   const units = p.units ?? [], trials = p.trials ?? [], orgs = p.organizes ?? [];
   if (!units.length && !trials.length && !orgs.length) return <>—</>;
   return <>
-    {units.length > 0 && <div>{units.map((u, i) => <span key={u.id}>{i > 0 && t('、')}<a href={u.layer === 'paper' ? `#/unit/${u.id}` : `#/project/${u.id}`}>{u.code}</a></span>)}</div>}
+    {units.length > 0 && <div>{units.map((u, i) => <span key={u.id}>{i > 0 && t('、')}<a href={u.layer === 'paper' ? `#/unit/${u.id}` : topicHref(u.id)}>{u.code}</a></span>)}</div>}
     {trials.length > 0 && <div className="sub2" style={{ marginLeft: 0 }}>{trials.map((x) => t('{code} 试做至 {end}', { code: x.code, end: day(x.end_on) })).join(t('；'))}</div>}
     {orgs.length > 0 && <div className="sub2" style={{ marginLeft: 0 }}>{t('组织：{0}', { 0: orgs.map((o) => o.name).join(t('、')) })}</div>}
   </>;

@@ -3,6 +3,7 @@ import { rpc, type Project, type UnitStatus } from './api';
 import { ActionDialog, Badge, type Field } from './ui';
 import { t } from './i18n';
 import { aldineProjectPath } from './aldine-core';
+import { topicHref } from './nav';
 
 // 研究单元的基本项（0300）：状态、在招募、主 Aldine 项目、代码仓库、目标会议。在研究单元主页页首；在招募的开关在「名单与招募」。
 // 状态由待批、停用算出：申请中、进行中、已结束；投稿、录用不是状态。
@@ -12,7 +13,7 @@ const TONE: Record<UnitStatus, string> = { applying: 'warn', active: 'ok', ended
 export type UnitTab = 'now' | 'history' | 'outcome' | 'roster' | 'resource';
 export const unitHref = (id: string, tab?: UnitTab) => `#/unit/${id}${tab && tab !== 'now' ? `/${tab}` : ''}`;
 // 指向课题或研究单元的链接：研究单元进主页，课题进课题页
-export const projectHref = (p: { id: string; layer?: string | null }) => p.layer === 'paper' ? unitHref(p.id) : `#/project/${p.id}`;
+export const projectHref = (p: { id: string; layer?: string | null }) => p.layer === 'paper' ? unitHref(p.id) : topicHref(p.id);
 export const UnitStatusBadge = ({ s }: { s: UnitStatus | null | undefined }) => s ? <Badge tone={TONE[s]}>{UNIT_STATUS[s]}</Badge> : null;
 
 type Act = { title: string; hint?: string; label: string; danger?: boolean; fields: Field[]; run: (v: Record<string, string>) => Promise<unknown> };

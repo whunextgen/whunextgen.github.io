@@ -5,7 +5,7 @@ import { IssuePanel } from './Issue';
 import { BudgetFlow, flowState } from './BudgetFlow';
 import { amt, parse } from './Import';
 import { t, tn, LOCALE } from '../i18n';
-import { yearHref } from '../nav';
+import { topicHref, yearHref } from '../nav';
 
 interface Act { title: string; hint?: string; fields: Field[]; submitLabel?: string; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
 
@@ -25,8 +25,9 @@ const opt = (v: string | null) => (v == null ? '—' : money(v));
 // 课题申请档次并提交明细（明细须符合所选档次的金额和限制）；联席会议评定；评定完成后档次即上限、明细即核定的预算行，再下达到经费卡。
 // 方案和评定在「总预算与档次」办，这一页办明细和下达。
 // part：嵌在「财务 › 年度预算」一页里时只出其中一块——detail 是第 02 步（本阶段工作、核对、按科目汇总、各课题的明细），issue 是第 03 步的下达。
-// 不传 part 是原来的整页（#/budget），课题负责人填明细仍用这一页。
-export function BudgetPage({ me, start, part }: { me: Me; start: string; part?: 'detail' | 'issue' }) {
+// only：课题页「预算」一栏（第二轮整理第 3 步）只出这个课题（连同下面单独编过预算的研究单元）的明细，课题负责人在这里填、改、提交；按钮和权限与原来一样。
+// 不传 part、only 的是原来的整页（#/budget）；现在只有财务岗、中心负责人会从旧地址经过，随即转到年度预算，其他人转到课题页。
+export function BudgetPage({ me, start, part, only }: { me: Me; start: string; part?: 'detail' | 'issue'; only?: string }) {
   const staff = can(me, 'budget.compile');
   const director = can(me, 'budget.approve');
   const { data, error, reload } = useViews<{ years: BudgetYear[]; projects: Project[]; cats: BudgetCategory[]; budgets: ProjectBudget[]; lines: BudgetLine[]; cards: Card[]; picks: ResourcePick[]; sopen: { year: number; project_id: string; can_withdraw: boolean }[];
@@ -37,6 +38,7 @@ export function BudgetPage({ me, start, part }: { me: Me; start: string; part?: 
   });
   const [act, setAct] = useState<Act | null>(null);
   if (!data) return <Loading error={error} />;
+  const D = data;   // 下面 card() 里用
   const years = data.years.map((y) => y.year).sort((a, b) => b - a);
   const next = Number(today().slice(0, 4)) + 1;
   const openAct = (y?: BudgetYear): Act => ({
@@ -45,7 +47,7 @@ export function BudgetPage({ me, start, part }: { me: Me; start: string; part?: 
     run: (v) => rpc('open_budget_year', { year: y?.year ?? Math.round(Number(v.year)), due_date: v.due }).then(reload),
   });
   const dialog = act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.submitLabel} danger={act.danger} onSubmit={act.run} onClose={() => setAct(null)} />;
-  if (years.length === 0) return (
+  if (years.length === 0) return only ? null : (
     <>
       {part ? null : <div className="top"><h2>{t('预算编制')}</h2>{staff && <button onClick={() => setAct(openAct())}>{tn('启动 {next} 年度预算', { next })}</button>}</div>}
       <Empty>{t('暂无已启动的年度预算。')}{staff ? t('启动后先在「总预算与档次」中编制预算方案，方案批准后各课题申请档次并在此填报明细。') : t('财务岗启动后，在此填报明细。')}</Empty>
@@ -153,8 +155,13 @@ export function BudgetPage({ me, start, part }: { me: Me; start: string; part?: 
   const mustSpend = recall.reduce((s, c) => s + num(c.avail), 0);
   const early = tot(step === 1 ? lines : summed, 'q1');
   const carryAvail = carry.reduce((s, c) => s + num(c.avail), 0);
-  const planHref = part ? yearHref(year, '01') : `#/plan/${year}`, planName = part ? t('第 01 步 · 方案') : t('总预算与档次');
-  const reviewHref = part ? yearHref(year, '05') : '#/review';
+  const planHref = yearHref(year, '01'), planName = part ? t('第 01 步 · 方案') : t('总预算与档次');
+  const reviewHref = yearHref(year, '05');
+  // 课题页：只出本课题的明细
+  if (only) {
+    const mineHere = projects.filter((p) => p.mine && (p.id === only || p.parent_id === only));
+    return mineHere.length === 0 ? null : <>{mineHere.map(card)}{dialog}</>;
+  }
   if (part === 'issue') return <>{staff && step >= 3 && y.stage !== 'granted' ? <IssuePanel me={me} y={y} projects={projects} cats={data.cats} onStage={reload} /> : null}{dialog}</>;
 
   return (
@@ -165,7 +172,7 @@ export function BudgetPage({ me, start, part }: { me: Me; start: string; part?: 
           <h2>{year} {t('年度预算')}</h2>
           {staff && <button className="ghost" onClick={() => setAct(openAct())}>{t('启动新年度预算')}</button>}
         </div>
-        {years.length > 1 && <div className="tabs" style={{ marginBottom: 16 }}>{years.map((n) => <a key={n} className="btn sm" aria-current={n === year ? 'page' : undefined} href={`#/budget/${n}`}>{n}</a>)}</div>}
+        {years.length > 1 && <div className="tabs" style={{ marginBottom: 16 }}>{years.map((n) => <a key={n} className="btn sm" aria-current={n === year ? 'page' : undefined} href={yearHref(n, '02')}>{n}</a>)}</div>}
 
         <BudgetFlow y={y} staff={staff} plan={plan} sources={sources} modules={modules} tiers={tiers} picks={tpicks} />
       </>}
@@ -174,7 +181,7 @@ export function BudgetPage({ me, start, part }: { me: Me; start: string; part?: 
         <section className="card">
           <h3>{t('本阶段工作')}</h3>
           {y.stage === 'declare' && !flow.published && <p className="hint">{tn('预算方案尚未批准。请先在「{0}」中测算总预算、给中心公共开支这样的课题直接确定金额、编好档次，由中心负责人批准后公布；批准后各课题才能申请档次。明细可以先填。', { 0: <a href={planHref}>{planName}</a> })}</p>}
-          {y.stage === 'declare' && flow.published && <p className="hint">{tn('方案已批准，申报截止日 {0}。各课题在「{1}」中选档次，在本页填明细并提交；提交时按所选档次的金额和限制校验，填报有误的可退回重新填报。联席会议的评定结果由中心助理录入，中心负责人在「总预算与档次」中确认评定完成后，档次金额即课题的年度上限、提交的明细即核定的预算行，转入下达。已有 {length} 个课题申请，{undecided} 个待评定；{submitted} / {2} 个课题和研究单元已提交明细。', { 0: day(y.due_date), 1: <a href="#/apply">{t('立项与延续申请')}</a>, length: tpicks.length, undecided: flow.undecided, submitted, 2: projects.length })}</p>}
+          {y.stage === 'declare' && flow.published && <p className="hint">{tn('方案已批准，申报截止日 {0}。各课题负责人在课题页的「预算」一栏选档次、填明细并提交；提交时按所选档次的金额和限制校验，填报有误的可退回重新填报。联席会议的评定结果由中心助理录入，中心负责人在「总预算与档次」中确认评定完成后，档次金额即课题的年度上限、提交的明细即核定的预算行，转入下达。已有 {length} 个课题申请，{undecided} 个待评定；{submitted} / {2} 个课题和研究单元已提交明细。', { 0: day(y.due_date), length: tpicks.length, undecided: flow.undecided, submitted, 2: projects.length })}</p>}
           {y.stage === 'summary' && <p className="hint">{t('在下表中逐行调整申请数，形成报学校的年度总预算草案。')}{director ? t('确认无误后批准。') : t('调整完成后提请中心负责人批准。')}</p>}
           {y.stage === 'approved' && <p className="hint">{tn('申请数已批准，合计 {0}。在学校系统报送后，在此登记报送日期。', { 0: money(tot(summed, 'applied')) })}</p>}
           {y.stage === 'applied' && <p className="hint">{tn('已于 {0} 报学校，申请数合计 {1}。学校批复后录入批复数。', { 0: day(y.applied_on), 1: money(tot(summed, 'applied')) })}</p>}
@@ -255,17 +262,23 @@ export function BudgetPage({ me, start, part }: { me: Me; start: string; part?: 
 
       {myUnits.length > 0 && <section className="card"><h3>{t('本人负责的研究单元')}</h3>
         <p className="hint">{t('年度预算只编在课题上，研究单元不单独填报。请把研究单元的预算交给所属课题的负责人，由其在课题的年度预算中填报。')}</p>
-        <ul>{myUnits.map((u) => <li key={u.id}>{u.code} {tn('{name}：所属课题', { name: u.name })} <a href={`#/project/${u.parent_id}/${year}`}>{u.parent_code} {u.parent_name}</a>
+        <ul>{myUnits.map((u) => <li key={u.id}>{u.code} {tn('{name}：所属课题', { name: u.name })} <a href={topicHref(u.parent_id ?? '', 'budget', year)}>{u.parent_code} {u.parent_name}</a>
           {(() => { const tv = data.projects.find((x) => x.id === u.parent_id); return tv?.owner_name ? t('，负责人 {owner_name}', { owner_name: tv.owner_name }) : ''; })()}
           {(() => { const st = budget.get(u.parent_id ?? '')?.status; return st ? <> <Badge tone={PB[st][1]}>{PB[st][0]}</Badge></> : null; })()}</li>)}</ul>
       </section>}
 
-      {!staff && myUnits.length === 0 && projects.filter((p) => p.mine).length === 0 && <Empty>{tn('本人名下暂无课题。年度预算只编在课题上，由课题负责人填报，研究单元使用所属课题的预算；新课题请在「{0}」中申请立项。', { 0: <a href="#/apply">{t('立项与延续申请')}</a> })}</Empty>}
+      {!staff && myUnits.length === 0 && projects.filter((p) => p.mine).length === 0 && <Empty>{tn('本人名下暂无课题。年度预算只编在课题上，由课题负责人填报，研究单元使用所属课题的预算；新课题请在「{0}」中申请立项。', { 0: <a href="#/apply">{t('立项')}</a> })}</Empty>}
 
-      {projects.filter((p) => p.mine).map((p) => {
+      {projects.filter((p) => p.mine).map(card)}
+      {dialog}
+    </>
+  );
+
+  // 一个课题的明细：填报、修改、提交、撤回；财务岗的退回、调整、资源计划
+  function card(p: Project) {
         const b = budget.get(p.id); const rows = lines.filter((l) => l.project_id === p.id);
         // 已评定档次或特批的课题：年度核定后、下达前仍可补填明细，提交即核定（#92）
-        const so = data.sopen.find((x) => x.year === y.year && x.project_id === p.id);
+        const so = D.sopen.find((x) => x.year === y.year && x.project_id === p.id);
         const special = !!so && (b?.status !== 'submitted' || so.can_withdraw);
         const editable = (y.stage === 'declare' || special) && b?.status !== 'submitted';
         const adjustable = staff && b?.status === 'submitted' && (y.stage === 'summary' || y.stage === 'granted');
@@ -281,7 +294,7 @@ export function BudgetPage({ me, start, part }: { me: Me; start: string; part?: 
               ? <p className="hint">{tn('金额由预算方案直接确定：{0}，不参加档次评定。课题连同研究单元已填明细 {1}，合计不得超过这个金额。', { 0: money(ti.direct.amount), 1: money(ti.filled) })}</p>
               : ti.k ? <p className="hint">{ti.k.kind === 'new' ? t('立项') : t('延续')}{tn('申请「{0}」{1}，{2} 课题连同研究单元已填明细 {3}；提交时按{4}档次的金额和限制校验。', { 0: kt?.name ?? '—', 1: kt ? money(kt.amount) : '', 2: ti.k.rejected ? <Badge tone="bad">{t('联席会议不予通过')}</Badge> : dt ? <Badge tone="ok">{tn('已评定为「{name}」', { name: dt.name })}{money(dt.amount)}</Badge> : <Badge tone="warn">{t('待评定')}</Badge>, 3: money(ti.filled), 4: dt ? t('评定') : t('所选') })}</p>
               : y.stage === 'declare' && p.kind !== 'public' ? <div className="msg warn" role="status">{flow.published
-                  ? <>{tn('该课题尚未申请档次。请先在「{0}」中选择档次，再提交明细。', { 0: <a href="#/apply">{t('立项与延续申请')}</a> })}</>
+                  ? <>{only ? t('该课题尚未申请档次。请先在上方「申请延续」中选择档次，再提交明细。') : tn('该课题尚未申请档次。请先在「{0}」中选择档次，再提交明细。', { 0: <a href={topicHref(p.id, 'budget', year)}>{t('课题页 › 预算')}</a> })}</>
                   : t('预算方案尚未批准公布，批准后才能申请档次。明细可以先填，申请档次后再提交。')}</div> : null)}
             {b?.status === 'returned' && <div className="msg bad">{t('财务岗退回：')}{b.return_note}</div>}
             {special && (isPublic
@@ -321,8 +334,5 @@ export function BudgetPage({ me, start, part }: { me: Me; start: string; part?: 
             </div>
           </section>
         );
-      })}
-      {dialog}
-    </>
-  );
+  }
 }

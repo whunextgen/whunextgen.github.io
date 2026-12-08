@@ -4,6 +4,7 @@ import { rpc, useViews, type LinePick, type Me, type PettyCash, type Project, ty
 import { ActionDialog, Badge, Empty, Loading, can, REQ, Tile, day, money, num, today } from '../ui';
 import { KIND, RES_REQ, qty, type Act } from './Resource';
 import { t, tn } from '../i18n';
+import { topicHref } from '../nav';
 
 const PETTY: Record<PettyCash['status'], [string, string]> = {
   pending: [t('待审批'), 'warn'], approved: [t('已领用，待核销'), 'pri'], settled: [t('已核销'), 'ok'], rejected: [t('已驳回'), ''], withdrawn: [t('已撤回'), ''],
@@ -66,7 +67,7 @@ export function PettyPage({ me, only }: { me: Me; only?: string }) {
         chart={spent != null ? <Track cap={t('核销 · 实际支出与退回')} segs={[{ cls: 'sa big', value: spent, text: t('实际支出 {0}', { 0: money(spent) }), tip: t('实际支出 {0}', { 0: money(spent) }) }, { cls: 'sr big', value: Math.max(amt - spent, 0), text: t('退回 {0}', { 0: money(amt - spent) }), tip: t('退回 {0}，释放预算', { 0: money(amt - spent) }) }]} />
           : at === 0 ? <Empty>{tn('该申请已{0}，不占用预算。', { 0: r.status === 'rejected' ? t('驳回') : t('撤回') })}</Empty>
           : <Track cap={t('领用期间占用预算行')} segs={[{ cls: 'sc big', value: amt, text: `${r.status === 'pending' ? t('待审批') : t('已领用，待核销')} ${money(amt)}`, tip: t('{0} 占用预算行', { 0: money(amt) }) }]} />}
-        facts={[[t('研究单元 · 预算行'), <a href={`#/project/${r.project_id}`}>{r.project_name ?? r.project_code}{r.line_purpose ? ` · ${r.line_purpose}` : ''}</a>], [t('领用'), money(amt)],
+        facts={[[t('研究单元 · 预算行'), <a href={topicHref(r.project_id ?? '', 'budget')}>{r.project_name ?? r.project_code}{r.line_purpose ? ` · ${r.line_purpose}` : ''}</a>], [t('领用'), money(amt)],
           ...(r.decided_by_name ? [[t('审批'), `${r.decided_by_name}${r.decided_at ? ` ${day(r.decided_at)}` : ''}`] as [string, string]] : []),
           ...(r.settled_on ? [[t('核销日'), day(r.settled_on)] as [string, string]] : []),
           ...(r.expense_request_id ? [[t('对应支出申请'), <a href={`#/req/${r.expense_request_id}`}>{t('查看')}</a>] as [string, React.ReactNode]] : [])]} />

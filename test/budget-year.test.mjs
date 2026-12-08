@@ -1,11 +1,11 @@
 // 年度预算一页（第二轮整理第 2 步；web/src/pages/BudgetYear.tsx、web/src/nav.ts、web/src/main.tsx）。只用虚构数据。核对：
 // 一、五步各放原来的哪个组件：把页面连同 Plan、Budget、Caps、Review、Desk、Apply 这些原组件真的渲染一遍（视图数据用虚构的固定数据代替），
 //     看每一步出来的是原组件的哪一块、按钮按权限出不出；走到哪步亮哪步，看的那步另标；
-// 二、谁能进：财务岗、中心负责人能进；成员、课题负责人进不了，但 #/budget、#/plan、#/review 原来的成员视图照常（不跳、页面照常渲染）；
+// 二、谁能进：财务岗、中心负责人能进，中心助理只看第 03 步；成员、课题负责人进不了，#/budget、#/plan、#/review 跳到本人课题页「预算」一栏（第 3 步）；
 // 三、旧地址：财务岗、中心负责人打开 #/plan、#/budget、#/caps、#/review、#/desk 换到对应一步，年度和参数（定位到课题的 ?p=）照带；
 //     #/budget、#/caps 按年度走到哪步、有没有待审核下达和提高上限待批定到哪步；数据库通知里的 #/budget/<年度>（去审核下达）落在第 03 步；
-// 四、边栏和财务纵览「本组的页」：年度预算指向新页；预算编制、预算控制、年度决算、预算参数不再列给财务岗、中心负责人；成员的年度档次、预算编制保留；
-// 五、站内链接：给财务岗的链接改到新地址，成员的链接不变；通知卡片里成员也会收到的 /plan、/budget 保持原地址，靠跳转。
+// 四、边栏和财务纵览「本组的页」：年度预算指向新页；预算编制、预算控制、年度决算、预算参数不再列；成员的年度档次、预算编制也已收进课题页；
+// 五、站内链接：给财务岗的链接改到新地址，成员的链接进课题页；通知卡片进课题页「预算」一栏或年度预算第 03 步。
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -173,33 +173,32 @@ FIX = BASE;
 // ---------- 二、谁能进 ----------
 const allowed = (k, inTopic = false) => new Set([...nav.navGroups(ME[k], inTopic, { manage: false, recruit: false, calendar: false, onboarding: false, personnel: false, exits: false }).flatMap((g) => [g.home, ...g.pages.map(([to]) => to), ...g.more.map(([to]) => to)]), ...nav.navSide(ME[k], inTopic).map(([to]) => to)]);
 for (const k of ['财务岗', '中心负责人']) { assert.ok(allowed(k).has('/budget-year'), `${k}能进年度预算`); n++; }
-for (const [k, inTopic] of [['成员', false], ['课题负责人', true], ['中心助理', false]]) {
+for (const [k, inTopic] of [['成员', false], ['课题负责人', true]]) {
   const a = allowed(k, inTopic);
   assert.ok(!a.has('/budget-year'), `${k}进不了年度预算（main.tsx 不在 allowed 里的落回首页）`); n++;
-  for (const to of ['/plan', '/budget', '/review']) { assert.ok(a.has(to), `${k}：${to} 照常能打开`); n++; }
+  for (const to of ['/plan', '/budget', '/review']) { assert.ok(!a.has(to), `${k}：${to} 的成员视图已收进课题页「预算」一栏（第 3 步）`); n++; }
 }
+assert.ok(allowed('中心助理').has('/budget-year'), '中心助理能进年度预算（只看第 03 步，见 test/topic-page.test.mjs）'); n++;
 const main = readFileSync('web/src/main.tsx', 'utf8');
 // main.tsx 里换地址的那一句原样拿来算：movedRoute 照 nav-overview 的办法从 main.tsx 取出
 const movedSrc = main.slice(main.indexOf('export function movedRoute'), main.indexOf('\n}\n', main.indexOf('export function movedRoute')) + 2).replace('export function movedRoute(route: string): string | null', 'return function (route)');
 const movedRoute = new Function(movedSrc)();
-const movedFor = (me, route) => movedRoute(route) ?? (me && nav.navSees(me, false).seesStaff ? nav.budgetYearRoute(route) : null);
-for (const k of ['成员', '课题负责人', '中心助理']) for (const to of ['/plan', '/budget', '/review', '/plan/2027', '/budget/2027', '/review/2026', '/caps', '/desk']) { assert.equal(movedFor(ME[k], to), null, `${k}：${to} 不跳`); n++; }
+const movedFor = (me, route) => movedRoute(route) ?? (me ? nav.budgetRoute(route, me) : null);
+for (const k of ['成员', '课题负责人']) for (const to of ['/plan', '/budget', '/review', '/plan/2027', '/budget/2027', '/review/2026', '/caps']) { assert.ok(movedFor(ME[k], to)?.startsWith('/topic/mine/budget'), `${k}：${to} 跳到本人课题的「预算」一栏`); n++; }
 for (const k of ['财务岗', '中心负责人']) for (const to of ['/plan', '/budget/2027', '/caps', '/review/2026', '/desk']) { assert.ok(movedFor(ME[k], to)?.startsWith('/budget-year'), `${k}：${to} 跳到年度预算`); n++; }
-assert.ok(main.includes("const moved = movedRoute(route) ?? (me && navSees(me, false).seesStaff ? budgetYearRoute(route) : null);"), '只对财务岗、中心负责人换旧地址'); n++;
+assert.ok(main.includes("const moved = movedRoute(route) ?? (me ? budgetRoute(route, me) : null);"), '财务岗、中心负责人换到年度预算，其他人换到课题页'); n++;
 assert.ok(/current === '\/budget-year' \? <BudgetYearPage me=\{me\} year=\{byR\?\.\[1\] \?\? ''\} step=\{byR\?\.\[2\] \?\? ''\} query=\{byR\?\.\[3\] \?\? ''\} \/>/.test(main), '年度预算有路由'); n++;
-for (const r of ["current === '/budget' ? <BudgetPage me={me} start={arg} />", "current === '/plan' ? <PlanPage me={me} start={arg} />", "current === '/review' ? <Review me={me} start={arg} />"]) { assert.ok(main.includes(r), `成员视图的路由照旧：${r}`); n++; }
-// 成员视图真的照常渲染：课题负责人的预算编制（填明细、提交）、年度档次、年度决算（提交预算期预算）；中心助理在年度档次录入评定
+for (const r of ["current === '/budget' ?", "current === '/plan' ?", "current === '/review' ?"]) { assert.ok(!main.includes(r), `成员视图的路由已收掉：${r}`); n++; }
+// 原组件照常能渲染（课题页「预算」一栏按本课题筛着用，见 test/topic-page.test.mjs）
 FIX = { ...BASE, project: BASE.project.map((p) => ({ ...p, mine: p.id === T1 })), project_budget: [{ ...BASE.project_budget[0], status: 'draft' }, BASE.project_budget[1]] };
-const ob = html(React.createElement(BudgetPage, { me: ME.课题负责人, start: '2027' }));
-for (const s of ['2027 年度预算', '新增预算行', '整表导入', '>提交<']) { assert.ok(ob.includes(s), `课题负责人 #/budget：有「${s}」`); n++; }
-assert.ok(!ob.includes('本阶段工作') && !ob.includes('虚构课题乙'), '课题负责人 #/budget：只看本人课题，不出财务岗的部分'); n++;
-const op = html(React.createElement(PlanPage, { me: ME.课题负责人, start: '2027' }));
-assert.ok(op.includes('课题 › 年度档次') && op.includes('甲档') && !op.includes('测算依据'), '课题负责人 #/plan：年度档次照常'); n++;
-const oa = html(React.createElement(PlanPage, { me: ME.中心助理, start: '2027' }));
-assert.ok(oa.includes('评定只评课题，由联席会议决定') && oa.includes('>定档<'), '中心助理 #/plan：评定照常在年度档次页录入'); n++;
+const ob = html(React.createElement(BudgetPage, { me: ME.课题负责人, start: '2027', only: T1 }));
+for (const s of ['新增预算行', '整表导入', '>提交<']) { assert.ok(ob.includes(s), `课题页用的预算明细：有「${s}」`); n++; }
+assert.ok(!ob.includes('本阶段工作') && !ob.includes('虚构课题乙'), '课题页用的预算明细：只看本课题，不出财务岗的部分'); n++;
+const oa = html(React.createElement(PlanPage, { me: ME.中心助理, start: '2027', part: 'decide' }));
+assert.ok(oa.includes('评定只评课题，由联席会议决定') && oa.includes('>定档<'), '中心助理：评定照常（在年度预算第 03 步）'); n++;
 FIX = { ...BASE, project: BASE.project.map((p) => ({ ...p, mine: p.id === T1 })), line_exec: BASE.line_exec.filter((l) => l.project_id === T1) };
-const orv = html(React.createElement(Review, { me: { ...ME.课题负责人, id: TO }, start: '2026' }));
-assert.ok(orv.includes('2026 年度决算') && orv.includes('提交预算期预算'), '课题负责人 #/review：提交预算期预算照常'); n++;
+const orv = html(React.createElement(Review, { me: { ...ME.课题负责人, id: TO }, start: '2026', only: T1 }));
+assert.ok(orv.includes('提交预算期预算'), '课题页用的复盘：提交预算期预算照常'); n++;
 FIX = BASE;
 
 // ---------- 三、旧地址 ----------
@@ -230,10 +229,10 @@ for (const k of ['财务岗', '中心负责人']) {
 }
 for (const [k, inTopic] of [['成员', false], ['课题负责人', true]]) {
   const more = fin(k, inTopic).more;
-  assert.ok(more.some(([to, l]) => to === '/plan' && l === '年度档次'), `${k}：年度档次保留`); n++;
-  assert.ok(more.some(([to, l]) => to === '/budget' && l === '预算编制'), `${k}：预算编制保留（课题负责人在这里填明细，第 3 步才挪进课题页）`); n++;
+  assert.ok(!more.some(([to]) => to === '/plan' || to === '/budget'), `${k}：本组的页不再列年度档次、预算编制（第 3 步挪进课题页「预算」一栏）`); n++;
   assert.ok(!fin(k, inTopic).pages.some(([to]) => to === '/budget-year'), `${k}：边栏没有年度预算`); n++;
 }
+assert.deepEqual(fin('中心助理').pages.find(([to]) => to === '/budget-year'), ['/budget-year', '年度预算'], '中心助理：边栏有年度预算（只看第 03 步）'); n++;
 for (const l of ['年度预算', '方案', '申档', '评定', '执行', '复盘', '设置']) { assert.ok(!/与|管理/.test(l), `「${l}」一项一个词`); n++; }
 const by = readFileSync('web/src/pages/BudgetYear.tsx', 'utf8');
 assert.ok(by.includes("export const STEP_NAMES: Record<BudgetStep, string> = { '01': t('方案'), '02': t('申档'), '03': t('评定'), '04': t('执行'), '05': t('复盘'), settings: t('设置') };"), '五步和设置的名字'); n++;
@@ -252,16 +251,16 @@ for (const f of walk('web/src')) {
 }
 const home = readFileSync('web/src/pages/Home.tsx', 'utf8');
 assert.ok(home.includes("href: yearHref(c.year, '04')") && home.includes("href: yearHref(s.year, '04')"), '待办：提高上限、调剂的审批进第 04 步'); n++;
-assert.ok(home.includes("budgetHref(y.year, '03', href)"), '待办：待审核下达进第 03 步'); n++;
-assert.ok(/const href = `#\/budget\/\$\{y\.year\}`/.test(home) && /tag: t\('待申报'\)[^\n]*href \}\);/.test(home), '待办：课题负责人的待申报、已退回照旧进预算编制'); n++;
-assert.ok(home.includes("const budgetHref = (year: number | undefined, step: '' | '01' | '02' | '03' | '04' | '05', old: string) => (seesStaff ? yearHref(year, step) : old);"), '财务纵览：财务岗进新页，成员照旧'); n++;
+assert.ok(home.includes("budgetHref(y.year, '03')"), '待办：待审核下达进第 03 步'); n++;
+assert.ok(home.includes("href = topicHref(p.id, 'budget', y.year)") && /tag: t\('待申报'\)[^\n]*href \}\);/.test(home), '待办：课题负责人的待申报、已退回进课题页「预算」一栏'); n++;
+assert.ok(home.includes("const budgetHref = (year: number | undefined, step: '' | '01' | '02' | '03' | '04' | '05') => (seesStaff ? yearHref(year, step) : topicHref('mine', 'budget', year));"), '财务纵览：财务岗进年度预算，成员进本人课题的预算一栏'); n++;
 const pj = readFileSync('web/src/pages/Project.tsx', 'utf8');
-assert.ok(pj.includes("href={staff ? yearHref(year, '02', `p=${r.id}`) : `#/budget/${year}`}") && pj.includes("href={staff ? yearHref(year, '05') : `#/review/${year}`}"), '课题页：财务岗进新页并定位到本课题，课题负责人照旧进预算编制、年度决算'); n++;
-assert.ok(pj.includes('askAct(r, yy.year, c)') && pj.includes('shift_budget'), '课题页：申请提高上限、调剂照旧在课题页'); n++;
+assert.ok(pj.includes("href={yearHref(year, run ? '04' : y.stage === 'declare' ? '02' : '03', `p=${r.id}`)}>{t('到年度预算')}"), '课题页：财务岗、中心负责人有「到年度预算」，定位到本课题'); n++;
+assert.ok(pj.includes('askAct(r, year, c)') && pj.includes('shift_budget'), '课题页：申请提高上限、调剂在课题页「预算」一栏'); n++;
 const apply = readFileSync('web/src/pages/Apply.tsx', 'utf8');
-assert.ok(apply.includes("href={staff ? yearHref(year, '02') : `#/budget/${year}`}") && apply.includes("href={staff ? yearHref(year, '01') : `#/plan/${year}`}"), '立项与延续申请：成员的链接不变'); n++;
-// 通知卡片：评定、预算类通知成员也会收到，保持 /plan、/budget，财务岗、中心负责人点开后由页面跳到新页
-assert.ok(worker.includes("[/评定/, '年度评定', '/plan']") && worker.includes("[/预算/, '年度预算', '/budget']"), '通知卡片保持原地址'); n++;
-assert.ok(!/'\/(caps|desk)'/.test(worker), '通知卡片不指向 #/caps、#/desk'); n++;
+assert.ok(apply.includes("href={topicHref(p.id, 'budget', year)}>{t('到课题页办理')}") && apply.includes("href={yearHref(year, '01')}"), '立项：已有课题的延续进课题页办理，财务岗的方案链接进年度预算'); n++;
+// 通知卡片：评定、预算类通知按课题落到「预算」一栏（#/topic/mine 由课题页转到本人课题），定档待处理进第 03 步
+assert.ok(worker.includes("[/评定/, '年度评定', '/topic/mine/budget/{year}']") && worker.includes("[/预算/, '年度预算', '/topic/mine/budget/{year}']") && worker.includes("'/budget-year/{year}/03'"), '通知卡片指向课题页「预算」一栏和年度预算第 03 步'); n++;
+assert.ok(!/'\/(caps|desk|plan|budget|review)'/.test(worker), '通知卡片不指向 #/caps、#/desk、#/plan、#/budget、#/review'); n++;
 
 console.log(`budget-year：${n} 项断言全部通过`);

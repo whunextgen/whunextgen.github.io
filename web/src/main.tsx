@@ -15,7 +15,6 @@ import { ActionDialog, ROLE, can, today } from './ui';
 import { Overview } from './pages/Overview';
 import { Funds } from './pages/Funds';
 import { SyncPage } from './pages/Sync';
-import { PlanPage } from './pages/Plan';
 import { RequestPage } from './pages/Request';
 import { ResourceOne } from './pages/ResourceOne';
 import { Home } from './pages/Home';
@@ -34,7 +33,6 @@ import { PoolPage, ResourcePage, StockPage } from './pages/Resource';
 import { ClusterPage } from './pages/Cluster';
 import { ApiPage } from './pages/Api';
 import { PettyPage, TrackPage } from './pages/Petty';
-import { BudgetPage } from './pages/Budget';
 import { MilestonesPage, ResearchDir, ResearchSummary } from './pages/Research';
 import { ApplyPage } from './pages/Apply';
 import { Agent } from './pages/Agent';
@@ -59,13 +57,12 @@ import { GuidePage } from './guide';
 import { FeedbackButton, FeedbackPage } from './feedback';
 import { MembersPage } from './members';
 import { BudgetYearPage } from './pages/BudgetYear';
-import { Review } from './pages/Review';
 import { Ask } from './pages/Ask';
-import { ProjectPage } from './pages/Project';
+import { TopicPage } from './pages/Project';
 import { UnitPage } from './pages/Unit';
 import { Tasks } from './pages/Tasks';
 import { CenterOverview, GroupPages, SystemOverview } from './overview';
-import { budgetYearRoute, navGroups, navSees, navSide, type NavGroup } from './nav';
+import { budgetRoute, navGroups, navSees, navSide, topicRoute, type NavGroup } from './nav';
 import '@fontsource/instrument-serif/latin-400.css';
 import '@fontsource/instrument-serif/latin-400-italic.css';
 import '@fontsource/jetbrains-mono/latin-400.css';
@@ -141,10 +138,17 @@ class PageGuard extends Component<{ children: ReactNode }, { err: Error | null }
   }
 }
 
-// 旧地址 → 新地址（v1.18.4 研究目录与导航；第二轮整理边栏六组：中心总览、经费使用并入财务纵览）
+// 旧地址 → 新地址（v1.18.4 研究目录与导航；第二轮整理边栏六组：中心总览、经费使用并入财务纵览；
+// 第 3 步：课题页分标签，#/project/<课题>[/<年度>][#sec-<节>] 换到 #/topic/<课题>/<标签>/<年度>，各节归到所在的标签；#/project/<研究单元> 由课题页再换到研究单元主页）
 export function movedRoute(route: string): string | null {
   const [path, query = ''] = route.split('?');
   const [, seg = '', arg = ''] = path.split('/');
+  const pm = path.match(/^\/project\/([^/#]+)(?:\/(\d{4}))?\/?(?:#(?:sec-)?([a-z]+))?$/);
+  if (pm) {
+    const sec = pm[3] ?? '';
+    const tab = /^(budget|coins|shift|cap)$/.test(sec) ? 'budget' : sec === 'spend' ? 'spend' : sec === 'papers' ? 'units' : /^(members|assets|api|resreq|gpu)$/.test(sec) ? 'people' : '';
+    return `/topic/${pm[1]}${tab ? `/${tab}` : ''}${pm[2] ? `/${pm[2]}` : ''}`;
+  }
   if (seg === 'projects') return /^[0-9a-f-]{36}$/.test(arg) ? `/apply/${arg}` : '/research';
   if (seg === 's-topic' || seg === 's-spend') return `/s-finance${query ? `?${query}` : ''}`;
   if (seg === 'center') return '/s-finance';
@@ -194,7 +198,7 @@ function PortalApp() {
       const waiting = new Set(tags.filter((tv) => tv.proposed).map((tv) => tv.id));
       setInTopic(ps.some((p) => p.active && !waiting.has(p.id) && (p.mine || p.member)));
     }).catch(() => setInTopic(false));
-  }, [uid, route === '/plan']);
+  }, [uid, route.startsWith('/topic/')]);
   useEffect(()=>{if(!uid)return;let active=true,version=0;
     const refresh=()=>{const request=++version;Promise.all([view<Me>('me'),view<typeof hrNav>('hr_navigation')]).then(([users,nav])=>{if(active&&request===version){setMe(users[0]??null);setHrNav(nav[0]??{manage:false,recruit:false,calendar:false,onboarding:false,personnel:false,exits:false});}}).catch((e:ApiError)=>{if(active&&request===version&&e.status===401)setMe(null);});};
     refresh();window.addEventListener('focus',refresh);return()=>{active=false;window.removeEventListener('focus',refresh);};
@@ -202,8 +206,8 @@ function PortalApp() {
   // 旧地址（群通知、私信卡片、收藏里的）换成新地址，不留历史记录：课题管理 → 研究目录，其中 #/projects/<申请> 是研究单元申请定位，到立项与延续申请；
   // 课题汇总、经费使用、中心总览 → 财务纵览（原课题汇总的投稿与评审在「研究 › 成果」）
   // 年度预算一页（第二轮整理第 2 步）：财务岗、中心负责人打开 #/plan、#/budget、#/caps、#/review、#/desk 时换到年度预算的对应一步；
-  // 成员和课题负责人不换，年度档次、预算编制、年度决算照旧是原来的页
-  const moved = movedRoute(route) ?? (me && navSees(me, false).seesStaff ? budgetYearRoute(route) : null);
+  // 第 3 步收掉成员视图：其他人打开 #/plan、#/budget、#/review、#/caps 换到本人负责的课题页「预算」一栏，中心助理的 #/plan 换到年度预算第 03 步（见 nav.ts budgetRoute）
+  const moved = movedRoute(route) ?? (me ? budgetRoute(route, me) : null);
   useEffect(() => { if (moved) location.replace(`#${moved}`); }, [moved]);
   if (me === undefined || moved) return <p className="empty">{t('加载中…')}</p>;
   const waiting = new URLSearchParams(location.search).has('wait');
@@ -219,8 +223,9 @@ function PortalApp() {
   const resId = route.match(/^\/res\/([^/]+)$/)?.[1];
   const cardId = seesCards ? route.match(/^\/card\/([0-9a-f-]{36})$/)?.[1] : undefined;
   const fundId = seesCards ? route.match(/^\/fund\/([^/]+)$/)?.[1] : undefined;
-  const proj = route.match(/^\/project\/([^/]+)(?:\/(\d{4}))?$/);
-  // 研究单元主页（#/unit/<编号>/<标签>）；旧的 #/project/<研究单元> 由课题页换成这个地址
+  // 课题页（#/topic/<课题>/<标签>/<年度>）；旧的 #/project/<课题> 由 movedRoute 换成这个地址
+  const topicR = topicRoute(route);
+  // 研究单元主页（#/unit/<编号>/<标签>）；旧的 #/project/<研究单元> 经课题页换成这个地址
   const unitR = route.match(/^\/unit\/([0-9a-f-]{36})(?:\/([a-z]+))?$/);
   const snapId = route.match(/^\/snapshot\/([0-9a-f-]{36})$/)?.[1];
   const queryId = route.match(/^\/query\/([0-9a-f-]{36})$/)?.[1];
@@ -236,7 +241,7 @@ function PortalApp() {
   const seg = seg0.startsWith('budget-year?') ? 'budget-year' : seg0;   // #/budget-year?from=… 不带年度时参数紧跟在后面
   const allowed = new Set([...groups.flatMap((g): Page[] => [[g.home, g.title], ...g.pages, ...g.more]), ...side].map(([to]) => to));
   const LIVE_NAV: Record<string, string> = { council: '/council', seminar: '/iterate', training: '/courses', lecture: '/', other: '/' };
-  const current = route.startsWith('/profile/') ? '/profile' : route.startsWith('/hr/') && allowed.has(route.split('?')[0]) ? route.split('?')[0] : motionId ? '/council' : liveId ? (LIVE_NAV[liveKind ?? ''] ?? '/iterate') : snapId || queryId || semCode ? '/iterate' : asmId ? '/path' : reqId ? '/requests' : resId ? '/s-res' : cardId ? '/cards' : fundId ? '/funds' : proj || unitR ? '/research' : allowed.has(`/${seg}`) ? `/${seg}` : '/';
+  const current = route.startsWith('/profile/') ? '/profile' : route.startsWith('/hr/') && allowed.has(route.split('?')[0]) ? route.split('?')[0] : motionId ? '/council' : liveId ? (LIVE_NAV[liveKind ?? ''] ?? '/iterate') : snapId || queryId || semCode ? '/iterate' : asmId ? '/path' : reqId ? '/requests' : resId ? '/s-res' : cardId ? '/cards' : fundId ? '/funds' : topicR || unitR ? '/research' : allowed.has(`/${seg}`) ? `/${seg}` : '/';
   const inGroup = (g: NavGroup) => g.home === current || [...g.pages, ...g.more].some(([to]) => to === current);
   const group = groups.find(inGroup);
   const page = liveId ? <LivePage id={liveId} me={me} />
@@ -249,7 +254,7 @@ function PortalApp() {
     : resId ? <ResourceOne me={me} id={resId} />
     : cardId ? <CardPage me={me} id={cardId} />
     : fundId ? <Funds me={me} only={fundId} />
-    : proj ? <ProjectPage me={me} id={proj[1]} start={proj[2] ?? ''} />
+    : topicR ? <TopicPage me={me} id={topicR.id} tab={topicR.tab} start={topicR.year} />
     : unitR ? <UnitPage me={me} id={unitR[1]} tab={unitR[2] ?? 'now'} />
     : current === '/profile' ? <Profile key={route} me={me} id={arg.split('?')[0]} />
     : current === '/hr/summary' ? <HrSummary me={me} />
@@ -259,7 +264,6 @@ function PortalApp() {
     : current === '/hr/recruit' ? <Recruit me={me} />
     : current === '/hr/people' ? <Personnel key={route} me={me} />
     : current === '/hr/exit' ? <Exit me={me} />
-    : current === '/budget' ? <BudgetPage me={me} start={arg} />
     : current === '/budget-year' ? <BudgetYearPage me={me} year={byR?.[1] ?? ''} step={byR?.[2] ?? ''} query={byR?.[3] ?? ''} />
     : current === '/ask' ? <Ask me={me} />
     : current === '/tasks' ? <Tasks me={me} only={arg || undefined} />
@@ -293,7 +297,6 @@ function PortalApp() {
     : current === '/s-fund' ? <Home me={me} view="fund" />
     : current === '/s-res' ? <Home me={me} view="res" />
     : current === '/ledger' ? <SyncPage />
-    : current === '/plan' ? <PlanPage me={me} start={arg} />
     : current === '/procure' ? <Procure me={me} />
     : current === '/cards' ? <Overview me={me} />
     : current === '/rules' ? <Rules me={me} />
@@ -307,7 +310,6 @@ function PortalApp() {
         <a className="btn sm" aria-current={procure ? 'page' : undefined} href="#/school/procure">{t('采购')}</a>
       </div>
       {procure ? <Procure me={me} /> : <School me={me} />}</>
-    : current === '/review' ? <Review me={me} start={arg} />
     : current === '/settle' ? <Settle me={me} />
     : current === '/resource' ? <ResourcePage me={me} />
     : current === '/pool' ? <PoolPage me={me} />

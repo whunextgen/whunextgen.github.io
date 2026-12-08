@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useViews, type BudgetModule, type BudgetPlan, type BudgetShift, type BudgetTier, type BudgetYear, type CapRequest, type LineExec, type Me, type Project, type ProjectBudget, type ProjectCap, type TierPick } from '../api';
 import { ActionDialog, Badge, Empty, Loading, can, day, money, num, pct, scrollToAnchor, today } from '../ui';
 import { Stages } from '../tree';
-import { BUDGET_STEPS, navSees, yearHref, type BudgetStep } from '../nav';
+import { BUDGET_STEPS, navSees, topicHref, yearHref, type BudgetStep } from '../nav';
 import { t, tn } from '../i18n';
 import { PlanPage } from './Plan';
 import { BudgetPage, STAGE_TEXT } from './Budget';
@@ -19,7 +19,8 @@ import { TopicApply } from './Apply';
 //   04 执行   各课题一行：档次、上限、核定、已承诺、已入账、待办；机动；提高上限审批（Caps.tsx）、调剂审批（Review.tsx）
 //   05 复盘   原「年度决算」（Review.tsx）
 //   设置      原「预算参数」（Desk.tsx），在页头
-// 只给财务岗和中心负责人（read.finance）。成员、课题负责人照旧用 #/plan、#/budget、#/review 和课题页。
+// 给财务岗和中心负责人（read.finance）。中心助理（budget.evaluate，录入联席会议的评定结果）也能进，但只看第 03 步评定，其余步不出（第 3 步）。
+// 课题负责人的年度预算动作在课题页「预算」一栏（#/topic/<课题>/budget），不在这里。
 export const STEP_NAMES: Record<BudgetStep, string> = { '01': t('方案'), '02': t('申档'), '03': t('评定'), '04': t('执行'), '05': t('复盘'), settings: t('设置') };
 
 // 年度走到第几步
@@ -50,6 +51,7 @@ export function BudgetYearPage({ me, year: yearArg, step: stepArg, query }: { me
   }, [focus]);
   if (!data) return <Loading error={error} />;
   const sees = navSees(me, false);
+  const evalOnly = !sees.seesStaff && sees.seesEvaluate;   // 中心助理：只看第 03 步评定
   const years = [...data.years].sort((a, b) => b.year - a.year);
   const head = (title: string, badge?: React.ReactNode, tabs?: React.ReactNode) => (
     <div className="by-head">
@@ -75,7 +77,7 @@ export function BudgetYearPage({ me, year: yearArg, step: stepArg, query }: { me
   const capWait = data.capreqs.some((c) => c.status === 'pending' && c.year === year);
   const auto = from === 'budget' ? (y.stage === 'fixed' || (y.stage === 'issued' && waitIssue) ? 3 : 2)
     : from === 'caps' ? (capWait ? 4 : 3) : at;
-  const step: BudgetStep = (BUDGET_STEPS as readonly string[]).includes(stepArg) || stepArg === 'settings' ? stepArg as BudgetStep : BUDGET_STEPS[auto - 1];
+  const step: BudgetStep = evalOnly ? '03' : (BUDGET_STEPS as readonly string[]).includes(stepArg) || stepArg === 'settings' ? stepArg as BudgetStep : BUDGET_STEPS[auto - 1];
   const sel = step === 'settings' ? 0 : Number(step);
 
   // ---------- 步骤条上每步的一个数 ----------
@@ -93,9 +95,10 @@ export function BudgetYearPage({ me, year: yearArg, step: stepArg, query }: { me
     { nm: t('复盘'), ds: t('每三个月复盘，年末决算'), v: y.stage === 'closed' ? t('已决算') : y.stage === 'issued' ? t('执行中') : '—', f: y.closed_at ? day(y.closed_at) : '' },
   ].map((x, i) => ({ ...x, href: yearHref(year, BUDGET_STEPS[i]) }));
 
-  const tabs = years.length > 1 && <span className="tabs">{years.map((n) => <a key={n.year} className="btn sm" aria-current={n.year === year ? 'page' : undefined} href={yearHref(n.year, stepArg ? step : '')}>{n.year}</a>)}</span>;
+  const tabs = years.length > 1 && <span className="tabs">{years.map((n) => <a key={n.year} className="btn sm" aria-current={n.year === year ? 'page' : undefined} href={yearHref(n.year, stepArg || evalOnly ? step : '')}>{n.year}</a>)}</span>;
   const start = String(year);
-  const body = step === '01' ? <PlanPage me={me} start={start} part="plan" />
+  const body = evalOnly ? <>{!plan?.published && <section className="card"><Empty>{t('{year} 年度的方案批准、课题申档后，在这里录入评定结果。', { year })}</Empty></section>}<PlanPage me={me} start={start} part="decide" /></>
+    : step === '01' ? <PlanPage me={me} start={start} part="plan" />
     : step === '02' ? <><TopicApply me={me} summary={{ year }} /><BudgetPage me={me} start={start} part="detail" /></>
     : step === '03' ? <>
       {!plan?.published && y.stage === 'declare' && <section className="card"><Empty>{tn('方案批准、课题申档后在这里评定。现在先办「{0}」。', { 0: <a href={yearHref(year, '01')}>{t('第 01 步 · 方案')}</a> })}</Empty></section>}
@@ -110,7 +113,8 @@ export function BudgetYearPage({ me, year: yearArg, step: stepArg, query }: { me
   return (
     <>
       {head(t('{year} 年度预算', { year }), <Badge tone={y.stage === 'closed' ? 'ok' : y.stage === 'declare' ? 'warn' : 'pri'}>{STAGE_TEXT[y.stage]}</Badge>, tabs)}
-      <Stages path={t('五步：方案 › 申档 › 评定 › 执行 › 复盘')} head={false} items={items} at={at} sel={sel} />
+      {evalOnly ? <p className="hint">{t('第 03 步 · 评定：联席会议对各课题档次的评定结果在这里录入。其余几步由财务岗和中心负责人办理。')}</p>
+        : <Stages path={t('五步：方案 › 申档 › 评定 › 执行 › 复盘')} head={false} items={items} at={at} sel={sel} />}
       {step === 'settings' && <p className="hint">{t('设置：年度预算的截止日、预算科目和对应的学校科目，以及学校系统导出文件的导入。')}</p>}
       {body}
       {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.submitLabel} danger={act.danger} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
@@ -146,7 +150,7 @@ function ExecStep({ me, y, data, setAct, reload }: { me: Me; y: BudgetYear; data
           <div className="scroll"><table>
             <thead><tr><th>{t('课题')}</th><th>{t('档次')}</th><th className="r">{t('上限')}</th><th className="r">{t('核定数')}</th><th className="r">{t('已承诺')}</th><th className="r">{t('已入账')}</th><th>{t('待办')}</th></tr></thead>
             <tbody>{rows.map((r) => (
-              <tr key={r.p.id}><td><a href={`#/project/${r.p.id}/${year}`}>{r.p.name}</a><span className="sub2">{r.p.code}{r.p.owner_name ? ` · ${r.p.owner_name}` : ''}</span></td>
+              <tr key={r.p.id}><td><a href={topicHref(r.p.id, 'budget', year)}>{r.p.name}</a><span className="sub2">{r.p.code}{r.p.owner_name ? ` · ${r.p.owner_name}` : ''}</span></td>
                 <td>{r.m ? <span className="sub2" style={{ marginLeft: 0 }}>{t('方案直接确定')}</span> : r.k?.decided_tier_id ? tierName.get(r.k.decided_tier_id) ?? '—' : '—'}</td>
                 <td className="r">{r.cap ? money(r.cap.amount) : <span className="sub2">{r.p.kind === 'public' ? t('不设上限') : t('未设定')}</span>}</td>
                 <td className="r">{money(r.fixed)}</td>

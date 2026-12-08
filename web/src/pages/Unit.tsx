@@ -16,6 +16,7 @@ import { RequestTable } from './Requests';
 import { ProjectStaffActs } from './Projects';
 import type { Act } from './Caps';
 import { t, tn } from '../i18n';
+import { topicHref } from '../nav';
 
 // 研究单元主页（#/unit/<编号>/<标签>）。课题管钱（预算行只在课题上），研究单元管迭代：稿子、币、资源。
 // 本页不显示课题的预算、上限、调剂，只留一栏只读的「用了课题多少元」；设备是课题出资的，列出注明在本单元用的（0302）。各节都取现有视图，数据可见性照各视图的规则。
@@ -39,7 +40,7 @@ export function UnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab: strin
   if (!data) return <Loading error={error} />;
   const r = data.units[0];
   if (!r) return <><div className="top"><h2>{t('研究单元')}</h2></div><Empty>{t('研究单元不存在或无权查看。')}<a href="#/research">{t('返回研究目录')}</a></Empty></>;
-  if (r.layer !== 'paper') { location.replace(`#/project/${r.id}`); return <Loading />; }
+  if (r.layer !== 'paper') { location.replace(topicHref(r.id)); return <Loading />; }
   // 切换标签只换地址不重载整页，复制下来的链接直接到这一栏
   const go = (k: UnitTab) => { setTab(k); history.replaceState(null, '', unitHref(r.id, k)); };
 
@@ -64,7 +65,7 @@ export function UnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab: strin
     fields: [{ name: 'name', label: t('名称'), value: r.name }], run: (v) => rpc('rename_project', { id: r.id, name: v.name }) };
 
   const head = <>
-    <p className="hint" style={{ margin: 0 }}><a href="#/research">{t('研究')}</a> › {r.parent_id ? <a href={`#/project/${r.parent_id}`}>{r.parent_name}</a> : t('未挂课题')} › {r.code}</p>
+    <p className="hint" style={{ margin: 0 }}><a href="#/research">{t('研究')}</a> › {r.parent_id ? <a href={topicHref(r.parent_id)}>{r.parent_name}</a> : t('未挂课题')} › {r.code}</p>
     <div className="top" style={{ marginTop: 6 }}>
       <h2>{r.name}{r.mine && live && <button className="ghost sm" style={{ marginLeft: 12, verticalAlign: 'middle' }} onClick={() => setAct(renameAct)}>{t('修改名称')}</button>}</h2>
     </div>
@@ -198,7 +199,7 @@ function UnitSpend({ r, me, exec, reqs, onChange }: { r: Project; me: Me; exec: 
       </table></div>}
       {rows.length > 0 && <RequestTable me={me} rows={rows} onChange={onChange} />}
       <div className="actions" style={{ justifyContent: 'flex-start' }}>
-        {r.parent_id && <a className="btn ghost sm" href={`#/project/${r.parent_id}`}>{t('到课题页看预算')}</a>}
+        {r.parent_id && <a className="btn ghost sm" href={topicHref(r.parent_id, 'budget')}>{t('到课题页看预算')}</a>}
         {(r.member || r.owner_id === me.id) && isLive(r) && <a className="btn ghost sm" href="#/requests/new">{t('提交支出申请')}</a>}
       </div>
     </section>

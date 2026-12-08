@@ -22,6 +22,8 @@ export function navSees(me: NavMe, inTopic: boolean) {
     seesDesk: has(me, 'budget.setup', 'ledger.post'),
     seesToken: has(me, 'budget.issue', 'budget.approve'),
     seesAdmin, seesCaps: has(me, 'budget.approve', 'budget.setup'), seesReview: has(me, 'budget.review'),
+    // 中心助理录入联席会议的评定结果（budget.evaluate），不是财务岗：能进年度预算，但只看第 03 步评定
+    seesEvaluate: has(me, 'budget.evaluate'),
     seesLegacy: has(me, 'read.legacy') || seesAdmin,
     salaryRead: has(me, 'salary.read'),
     canUse: seesStaff || has(me, 'request.process') || inTopic,   // 能用支出申请、备用金、资源申领
@@ -37,11 +39,12 @@ export function navGroups(me: NavMe, inTopic: boolean, hrNav: HrNav): NavGroup[]
       pages: keep(['/path', t('成长主线')], !s.salaryRead && !!me.has_salary && ['/salary', t('工资')], ['/guide', t('使用指南')]), more: [] },
     { key: 'research', label: t('研究'), home: '/s-research', title: t('研究纵览'), note: '',
       pages: keep(['/research', t('研究目录')], ['/iterate', t('迭代')], ['/milestones', t('成果')]),
-      more: keep(['/biweekly', t('双周表')], ['/select', t('双选')], ['/apply', t('立项与延续申请')], ['/promotion', t('组内宣传')], ['/paper-post', t('论文支持')], ['/parallel-report', t('平行投稿报备')]) },
+      more: keep(['/biweekly', t('双周表')], ['/select', t('双选')], ['/apply', t('立项')], ['/promotion', t('组内宣传')], ['/paper-post', t('论文支持')], ['/parallel-report', t('平行投稿报备')]) },
     { key: 'finance', label: t('财务'), home: '/s-finance', title: t('财务纵览'), note: '',
-      pages: keep(s.seesStaff && ['/budget-year', t('年度预算')], s.canUse && ['/requests', t('支出')], s.canUse && ['/resource', t('资源')], s.seesCards && ['/funds', t('项目')], s.seesCards && ['/school', t('入账')], wage, s.seesToken && ['/token', t('代币')]),
-      // 年度预算一页（第二轮整理第 2 步）：原预算编制、预算控制、年度决算、预算参数都在页内。成员和课题负责人进不了年度预算，照旧从年度档次、预算编制进
-      more: keep(!s.seesStaff && ['/plan', t('年度档次')], !s.seesStaff && ['/budget', t('预算编制')], s.canUse && ['/petty', t('备用金')], ['/ask', t('报销咨询')],
+      pages: keep((s.seesStaff || s.seesEvaluate) && ['/budget-year', t('年度预算')], s.canUse && ['/requests', t('支出')], s.canUse && ['/resource', t('资源')], s.seesCards && ['/funds', t('项目')], s.seesCards && ['/school', t('入账')], wage, s.seesToken && ['/token', t('代币')]),
+      // 年度预算一页（第二轮整理第 2 步）：原预算编制、预算控制、年度决算、预算参数都在页内。
+      // 课题负责人的年度预算动作（申请延续、明细、预算期预算、调剂、提高上限）在课题页「预算」一栏办（第 3 步），原来成员看的年度档次、预算编制不再单独列
+      more: keep(s.canUse && ['/petty', t('备用金')], ['/ask', t('报销咨询')],
         s.seesCards && ['/s-fund', t('项目汇总')], s.seesCards && ['/cards', t('经费卡')], s.seesCards && ['/procure', t('采购')], s.seesPeople && s.salaryRead && ['/salary', t('工资表')],
         s.seesCards && ['/ledger', t('明细账校准')], s.seesCards && ['/settle', t('经费结清')], ['/track', t('在途事项')],
         ['/s-res', t('资源汇总')], s.seesRes && ['/cluster', t('集群')], s.seesRes && ['/api', t('API')], s.seesRes && ['/pool', t('资源调配')], s.seesRes && ['/stock', t('资产盘点')]) },
@@ -63,11 +66,12 @@ export function navGroups(me: NavMe, inTopic: boolean, hrNav: HrNav): NavGroup[]
 export function navSide(me: NavMe, inTopic: boolean): Page[] {
   const s = navSees(me, inTopic);
   return keep(['/hr/summary',t('人事汇总')],['/hr/talent',t('人才库与邮件库')],['/hr/recruit',t('人事办理')],['/hr/onboarding',t('入职事项')],['/hr/people',t('人员事项')],['/hr/exit',t('离职事项')],
-    !s.seesStaff && ['/review', t('年度决算')], !s.seesLegacy && ['/history', t('历史数据')]);
+    !s.seesLegacy && ['/history', t('历史数据')]);
 }
 
 // ---------- 年度预算一页（#/budget-year/<年度>/<步>）----------
-// 五步：01 方案、02 申档、03 评定、04 执行、05 复盘；页头另有设置（原预算参数）。只给财务岗和中心负责人（read.finance，与边栏一致）
+// 五步：01 方案、02 申档、03 评定、04 执行、05 复盘；页头另有设置（原预算参数）。给财务岗和中心负责人（read.finance）；
+// 中心助理（budget.evaluate）也能进，但只看第 03 步评定
 export const BUDGET_STEPS = ['01', '02', '03', '04', '05'] as const;
 export type BudgetStep = typeof BUDGET_STEPS[number] | 'settings';
 export const yearHref = (year?: number | string | null, step?: BudgetStep | '', query = '') =>
@@ -83,3 +87,29 @@ export function budgetYearRoute(route: string): string | null {
   const q = [seg === 'budget' || seg === 'caps' ? `from=${seg}` : '', query].filter(Boolean).join('&');
   return yearHref(seg === 'desk' ? '' : year, to[seg], q).slice(1);
 }
+
+// 不是财务岗的人打开旧地址（第二轮整理第 3 步）：#/budget、#/plan、#/review、#/caps 换到本人负责的课题页「预算」一栏，年度照带；
+// 带 ?p=<课题> 的直接到那个课题。#/topic/mine/… 由课题页按本人负责（或副手）的课题再定：一个的直接进，多个的给选课题的小页，没有的到财务纵览。
+// 中心助理打开 #/plan（去录评定结果）换到年度预算第 03 步
+export function budgetRoute(route: string, me: NavMe): string | null {
+  const s = navSees(me, false);
+  if (s.seesStaff) return budgetYearRoute(route);
+  const [path, query = ''] = route.split('?');
+  const [, seg = '', arg = ''] = path.split('/');
+  if (!['plan', 'budget', 'review', 'caps'].includes(seg)) return null;
+  const year = /^\d{4}$/.test(arg) ? arg : '';
+  if (seg === 'plan' && s.seesEvaluate) return yearHref(year, '03').slice(1);
+  const p = new URLSearchParams(query).get('p');
+  return topicHref(p && /^[\w-]+$/.test(p) ? p : 'mine', 'budget', year).slice(1);
+}
+
+// ---------- 课题页（#/topic/<编号或 id>/<标签>/<年度>）----------
+// 五个标签：概况（默认，地址里不写）、预算、支出、研究单元、成员；公共课题只有概况、预算、支出。id 写 mine 的由页面换成本人负责的课题
+export const TOPIC_TABS = ['overview', 'budget', 'spend', 'units', 'people'] as const;
+export type TopicTab = typeof TOPIC_TABS[number];
+export const topicHref = (id: string, tab: TopicTab | '' = '', year?: number | string | null) =>
+  `#/topic/${id}${tab && tab !== 'overview' ? `/${tab}` : ''}${year ? `/${year}` : ''}`;
+export const topicRoute = (route: string) => {
+  const m = route.match(/^\/topic\/([^/?#]+)(?:\/(budget|spend|units|people))?(?:\/(\d{4}))?\/?$/);
+  return m ? { id: decodeURIComponent(m[1]), tab: (m[2] ?? 'overview') as TopicTab, year: m[3] ?? '' } : null;
+};

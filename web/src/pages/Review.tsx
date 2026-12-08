@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { rpc, useViews, type BudgetAlloc, type BudgetCategory, type BudgetReview, type BudgetRevision, type BudgetShift, type BudgetYear, type LineExec, type Me, type Project, type YearCheck } from '../api';
 import { ActionDialog, Badge, Empty, Loading, can, Tile, day, money, num, pct, today, type Field } from '../ui';
 import { t, tn } from '../i18n';
+import { topicHref, yearHref } from '../nav';
 
 export interface Act { title: string; hint?: string; fields: Field[]; submitLabel?: string; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
 const Q = ['q1', 'q2', 'q3', 'q4'] as const, A = ['a1', 'a2', 'a3', 'a4'] as const;
@@ -27,16 +28,19 @@ export function ShiftReqTable({ rows, director, setAct, reload }: { rows: Budget
 }
 
 // 07 复盘与决算：每三个月按课题对一次计划和实际，复盘时可以调整核定数；年末做年度决算，未用的预算不结转。
-// embed：嵌在「财务 › 年度预算」第 05 步里，不出页头和年度切换；待审批的调剂在第 04 步办，这里不再列。不传是原来的整页（#/review），课题负责人提交预算期预算仍用这一页
-export function Review({ me, start, embed }: { me: Me; start: string; embed?: boolean }) {
+// embed：嵌在「财务 › 年度预算」第 05 步里，不出页头和年度切换；待审批的调剂在第 04 步办，这里不再列。
+// only：课题页「预算」一栏（第二轮整理第 3 步）只出这个课题的复盘一行和各预算行（展开），课题负责人在这里提交预算期预算、申请调整核定数；按钮和权限与原来一样。
+// 不传的是原来的整页（#/review）；现在只有财务岗、中心负责人会从旧地址经过，随即转到年度预算第 05 步
+export function Review({ me, start, embed, only }: { me: Me; start: string; embed?: boolean; only?: string }) {
   const staff = can(me, 'budget.review'), director = can(me, 'budget.approve'), seesCards = can(me, 'read.finance');
   const { data, error, reload } = useViews<{ years: BudgetYear[]; projects: Project[]; cats: BudgetCategory[]; exec: LineExec[]; allocs: BudgetAlloc[]; revisions: BudgetRevision[]; reviews: BudgetReview[]; shifts: BudgetShift[]; checks: YearCheck[] }>({
     years: ['budget_year'], projects: ['project'], cats: ['budget_category'], exec: ['line_exec'], allocs: ['budget_alloc'], revisions: ['budget_revision'], reviews: ['budget_review'], shifts: ['budget_shift'], checks: ['year_check'],
   });
   const [act, setAct] = useState<Act | null>(null);
-  const [open, setOpen] = useState('');
+  const [open, setOpen] = useState(only ?? '');
   if (!data) return <Loading error={error} />;
   const years = data.years.filter((x) => x.stage === 'issued' || x.stage === 'closed').sort((a, b) => b.year - a.year);
+  if (only && !years.some((x) => x.year === Number(start))) return null;
   if (years.length === 0) return (
     <>
       <div className="top"><h2>{t('年度决算')}</h2></div>
@@ -52,7 +56,7 @@ export function Review({ me, start, embed }: { me: Me; start: string; embed?: bo
   // 分期计划是申报时填的；核定数和申报数不一样时，按各期原来的比例摊到核定数上
   const qp = (l: LineExec, i: number) => { const d = Q.reduce((tv, k) => tv + num(l[k]), 0); return d > 0 ? Math.round(num(l.fixed) * num(l[Q[i]]) / d * 100) / 100 : num(l.fixed) / 4; };
   const plan = (rows: LineExec[], upto: number) => rows.reduce((s, l) => s + Q.slice(0, upto).reduce((tv, _, i) => tv + qp(l, i), 0), 0);
-  const projects = data.projects.map((p) => ({ p, rows: lines.filter((l) => l.project_id === p.id) })).filter((x) => x.rows.length > 0)
+  const projects = data.projects.filter((p) => !only || p.id === only || p.parent_id === only).map((p) => ({ p, rows: lines.filter((l) => l.project_id === p.id) })).filter((x) => x.rows.length > 0)
     .sort((a, b) => Number(a.p.kind === 'public') - Number(b.p.kind === 'public') || a.p.code.localeCompare(b.p.code));
   const reviewOf = (pid: string, q: number) => data.reviews.find((r) => r.year === year && r.project_id === pid && r.quarter === q);
   const fixed = sum(lines, 'fixed'), used = sum(lines, 'used'), actual = sum(lines, 'actual'), pending = sum(lines, 'pending');
@@ -85,28 +89,28 @@ export function Review({ me, start, embed }: { me: Me; start: string; embed?: bo
 
   return (
     <>
-      {!embed && <><div className="top">
+      {!embed && !only && <><div className="top">
         <div className="crumb">{y.stage === 'closed' ? t('{0} 已决算', { 0: day(y.closed_at) }) : quarter > 0 ? t('执行中 · 当前为第 {quarter} 期（{0}）', { quarter, 0: QN[quarter - 1] }) : t('已下达，尚未开始执行')}</div>
         <h2>{year} {t('年度决算')}</h2>
       </div>
-      {years.length > 1 && <div className="tabs" style={{ marginBottom: 16 }}>{years.map((n) => <a key={n.year} className="btn sm" aria-current={n.year === year ? 'page' : undefined} href={`#/review/${n.year}`}>{n.year}</a>)}</div>}</>}
+      {years.length > 1 && <div className="tabs" style={{ marginBottom: 16 }}>{years.map((n) => <a key={n.year} className="btn sm" aria-current={n.year === year ? 'page' : undefined} href={yearHref(n.year, '05')}>{n.year}</a>)}</div>}</>}
 
-      {projects.length === 0 ? <Empty>{tn('本人名下暂无 {year} 年度有预算的课题。课题的执行和复盘情况仅课题负责人、财务岗和中心负责人可查看。', { year })}</Empty> : (
+      {projects.length === 0 ? (only ? null : <Empty>{tn('本人名下暂无 {year} 年度有预算的课题。课题的执行和复盘情况仅课题负责人、财务岗和中心负责人可查看。', { year })}</Empty>) : (
         <>
-          <div className="tiles">
+          {!only && <div className="tiles">
             <Tile k={staff ? t('核定数合计') : t('本人课题核定数')} v={money(fixed)} f={t('{length} 个课题，{0} 行', { length: projects.length, 0: lines.length })} />
             <Tile k={t('已用（含在途）')} v={money(used)} f={t('占核定数 {0}{1}', { 0: pct(used, fixed), 1: pending > 0 ? t(' · 待审批 {0}', { 0: money(pending) }) : '' })} />
             <Tile k={t('已入账')} v={money(actual)} f={t('执行率 {0}', { 0: pct(actual, fixed) })} />
             <Tile k={y.stage === 'closed' ? t('未用（不结转）') : t('未使用')} v={money(fixed - used)} f={y.stage === 'closed' ? t('年度决算时作废') : t('年末未用完部分不结转')} />
-          </div>
+          </div>}
 
           <section className="card">
-            <h3>{t('按课题复盘')}</h3>
-            <p className="hint">{t('每三个月核对一次：截至本期末的计划支出与学校实际入账。各期计划按申报时的分期比例分摊至核定数。入账不足计划 70% 的标为落后。复盘结论由财务岗和中心负责人记录，课题负责人可查看。预算行之间的调剂在课题详情页办理，点击课题名称进入。')}</p>
+            <h3>{only ? t('复盘') : t('按课题复盘')}</h3>
+            {only ? <p className="hint">{t('每三个月核对一次：截至本期末的计划支出与学校实际入账，入账不足计划 70% 的标为落后。课题负责人每个预算期提交一次本期预算，并附上一期复盘，提交后列入联席会议议程；追加或调减某一行的核定数，在下面该行点「申请调整」，同样经联席会议表决。')}</p> : <p className="hint">{t('每三个月核对一次：截至本期末的计划支出与学校实际入账。各期计划按申报时的分期比例分摊至核定数。入账不足计划 70% 的标为落后。复盘结论由财务岗和中心负责人记录，课题负责人可查看。预算行之间的调剂在课题页「预算」一栏办理，点击课题名称进入。')}</p>}
             <div className="scroll"><table>
               <thead><tr><th>{t('课题')}</th><th className="r">{t('核定数')}</th><th className="r">{t('已入账')}</th><th>{t('进度')}</th><th>{t('本期复盘')}</th><th /></tr></thead>
               <tbody>{projects.map(({ p, rows }) => { const pl = plan(rows, Math.max(quarter, 1)), ac = sum(rows, 'actual'), rv = reviewOf(p.id, Math.max(quarter, 1)); return (
-                <tr key={p.id}><td><a href={`#/project/${p.id}/${year}`}>{p.name}</a><span className="sub2">{p.code}{p.owner_name ? ` · ${p.owner_name}` : ''}</span></td>
+                <tr key={p.id}><td><a href={topicHref(p.id, 'budget', year)}>{p.name}</a><span className="sub2">{p.code}{p.owner_name ? ` · ${p.owner_name}` : ''}</span></td>
                   <td className="r">{money(sum(rows, 'fixed'))}</td><td className="r">{money(ac)}<div className="sub2">{t('在途')} {money(sum(rows, 'used') - ac)}</div></td>
                   <td>{quarter === 0 || pl === 0 ? '—' : ac < pl * 0.7 ? <Badge tone="bad">{t('落后，差额')} {money(pl - ac)}</Badge> : <Badge tone="ok">{t('正常')}</Badge>}{quarter > 0 && pl > 0 && <div className="sub2">{tn('截至第 {quarter} 期末计划', { quarter })} {money(pl)}</div>}</td>
                   <td className="wrap">{rv ? <><Badge tone="ok">{t('已复盘')}</Badge><span className="sub2">{rv.reviewed_by_name ?? ''} {day(rv.reviewed_at)}</span></> : quarter === 0 ? '—' : <Badge tone="warn">{t('尚未复盘')}</Badge>}</td>
@@ -116,7 +120,7 @@ export function Review({ me, start, embed }: { me: Me; start: string; embed?: bo
             </table></div>
           </section>
 
-          {!embed && pendingShifts.length > 0 && (
+          {!embed && !only && pendingShifts.length > 0 && (
             <section className="card">
               <h3>{t('待审批的预算调剂')} <span className="h3sub">{t('全年累计超过课题年度预算 10% 的，由中心负责人审批')}</span></h3>
               <ShiftReqTable rows={pendingShifts} director={director} setAct={setAct} reload={reload} />
@@ -145,7 +149,7 @@ export function Review({ me, start, embed }: { me: Me; start: string; embed?: bo
                 {notes.length === 0 ? <Empty>{t('暂无复盘记录。')}</Empty> : (
                   <div className="scroll"><table><thead><tr><th>{t('预算期')}</th><th>{t('结论')}</th><th>{t('记录人')}</th><th>{t('日期')}</th></tr></thead>
                     <tbody>{notes.map((r) => <tr key={r.id}><td>{tn('第 {quarter} 期', { quarter: r.quarter })}<span className="sub2">{QN[r.quarter - 1]}</span></td><td className="wrap">{r.note}</td><td>{r.reviewed_by_name ?? '—'}</td><td>{day(r.reviewed_at)}</td></tr>)}</tbody></table></div>)}
-                {shifts.length > 0 && <>
+                {shifts.length > 0 && !only && <>
                   <h4>{t('预算调剂记录')}</h4>
                   <div className="scroll"><table><thead><tr><th>{t('日期')}</th><th>{t('调出')}</th><th>{t('调入')}</th><th className="r">{t('金额')}</th><th>{t('原因')}</th><th>{t('状态')}</th></tr></thead>
                     <tbody>{shifts.map((s) => <tr key={s.id}><td>{day(s.created_at)}<span className="sub2">{s.requester_name ?? ''}</span></td><td className="wrap">{s.from_purpose}</td><td className="wrap">{s.to_purpose}</td><td className="r">{money(s.amount)}</td>
@@ -158,7 +162,7 @@ export function Review({ me, start, embed }: { me: Me; start: string; embed?: bo
               </section>
             ); })}
 
-          <section className="card">
+          {!only && <section className="card">
             <h3>{t('年度决算')}</h3>
             <p className="hint">{y.stage === 'closed' ? t('{year} 年度已于 {0} 决算。决算数仅以学校正式入账为准；未用完的预算作废，不结转至下一年度。', { year, 0: day(y.closed_at) })
               : t('年度结束且全部支出申请审批完毕后，由中心负责人办理年度决算。决算后 {year} 年度预算不可再支出，未用完部分不结转；年末尚未入账的在途支出照常在经费卡上办结。', { year })}</p>
@@ -176,9 +180,9 @@ export function Review({ me, start, embed }: { me: Me; start: string; embed?: bo
                     run: () => rpc('advance_budget_year', { year, action: 'final', amount: null, on_date: null }).then(reload) })}>{t('办理年度决算')}</button>
                 : <span className="sub2">{t('已具备决算条件，请中心负责人确认。')}</span>}
             </div>}
-          </section>
+          </section>}
 
-          {can(me, 'read.resource') && (
+          {!only && can(me, 'read.resource') && (
             <section className="card">
               <h3>{t('年末盘点差异')} <span className="h3sub">{checked.length === 0 ? t('尚未盘点') : t('已盘 {length} 项，{0} 项不一致', { length: checked.length, 0: off.length })}</span><a className="more" href="#/stock">{t('资产盘点 →')}</a></h3>
               <p className="hint">{t('年末对接口额度和设备进行实盘，与账面不一致的列示于此，决算前须有说明。盘点在「资产盘点」中登记。')}</p>

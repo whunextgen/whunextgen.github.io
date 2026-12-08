@@ -10,7 +10,7 @@ import { addDays } from '../token';
 import { MyCard, cardViews } from '../card';
 import { t, tn, LOCALE } from '../i18n';
 import { unitHref } from '../unitBasics';
-import { yearHref } from '../nav';
+import { topicHref, yearHref } from '../nav';
 
 const wan = (x: number) => t('{0} 万', { 0: (x / 1e4).toFixed(Math.abs(x) >= 1e6 ? 0 : 1) });
 const OPEN: ReqStatus[] = ['pending', 'committed', 'at_school', 'returned'];
@@ -22,9 +22,9 @@ export type HomeView = 'home' | 'mine' | 'finance' | 'fund' | 'res';
 // canUse：本人在已立项的课题或研究单元里，能用支出申请、备用金和资源申领
 export function Home({ me, view: asked = 'home', canUse = true }: { me: Me; view?: HomeView; canUse?: boolean }) {
   const seesCards = can(me, 'read.finance') || me.scoped?.includes('card.read');
-  // 财务岗、中心负责人的年度预算链接直接进「财务 › 年度预算」的对应一步；成员、课题负责人照旧进预算编制、年度档次、年度决算
+  // 财务岗、中心负责人的年度预算链接直接进「财务 › 年度预算」的对应一步；其他人进本人负责的课题页「预算」一栏（第二轮整理第 3 步，#/topic/mine 由课题页再定是哪个课题）
   const seesStaff = can(me, 'read.finance');
-  const budgetHref = (year: number | undefined, step: '' | '01' | '02' | '03' | '04' | '05', old: string) => (seesStaff ? yearHref(year, step) : old);
+  const budgetHref = (year: number | undefined, step: '' | '01' | '02' | '03' | '04' | '05') => (seesStaff ? yearHref(year, step) : topicHref('mine', 'budget', year));
   const seesRes = can(me, 'read.resource');
   type D = { reqs: Req[]; picks: CardPick[]; cards: Card[]; nodes: Node[]; events: FundEvent[];
     years: BudgetYear[]; projects: Project[]; budgets: ProjectBudget[]; lines: BudgetLine[]; exec: LineExec[]; petty: PettyCash[]; res: ResourceRequest[]; caps: CapRequest[]; shifts: BudgetShift[]; tasks: Task[];
@@ -71,7 +71,7 @@ export function Home({ me, view: asked = 'home', canUse = true }: { me: Me; view
     const at = budgeting ? STEP_OF[y.stage] : year > thisYear ? 3 : year < thisYear ? 7 : 4;
     const span = budgeting ? 1 : year === thisYear ? 3 : 1;   // 执行的三步同时在走
     const text = budgeting ? `${STAGE_TEXT[y.stage]}${y.stage === 'declare' ? t('，{0} 截止', { 0: day(y.due_date) }) : ''}` : year === thisYear ? t('执行中') : year < thisYear ? t('已结束') : STAGE_TEXT[y!.stage];
-    return { year, at, span, text, href: budgeting ? budgetHref(year, '', `#/budget/${year}`) : year === thisYear ? '#/requests' : seesCards ? '#/settle' : budgetHref(year, '', `#/budget/${year}`) };
+    return { year, at, span, text, href: budgeting ? budgetHref(year, '') : year === thisYear ? '#/requests' : seesCards ? '#/settle' : budgetHref(year, '') };
   });
 
   // 轮到当前这个人做的事
@@ -84,11 +84,11 @@ export function Home({ me, view: asked = 'home', canUse = true }: { me: Me; view
   }
   for (const y of data.years) {
     const b = new Map(data.budgets.filter((x) => x.year === y.year).map((x) => [x.project_id, x]));
-    const href = `#/budget/${y.year}`, staffHref = budgetHref(y.year, '02', href);
+    const staffHref = budgetHref(y.year, '02');
     if (y.stage === 'declare') {
-      // 年度预算只编在课题上，研究单元不设预算行：只提醒课题负责人
+      // 年度预算只编在课题上，研究单元不设预算行：只提醒课题负责人，链到课题页「预算」一栏
       for (const p of data.projects.filter((x) => x.active && x.layer !== 'paper' && x.owner_id === me.id)) {
-        const st = b.get(p.id)?.status;
+        const st = b.get(p.id)?.status, href = topicHref(p.id, 'budget', y.year);
         if (st === 'returned') todo.push({ tone: 'bad', tag: t('预算已退回'), text: t('{name} 的 {year} 年度预算被财务岗退回：{0}', { name: p.name, year: y.year, 0: b.get(p.id)!.return_note ?? '' }), go: t('修改'), href });
         else if (st !== 'submitted') todo.push({ tone: 'warn', tag: t('待申报'), text: t('{name} 的 {year} 年度预算尚未提交，{0} 截止', { name: p.name, year: y.year, 0: day(y.due_date) }), go: t('填报'), href });
       }
@@ -100,7 +100,7 @@ export function Home({ me, view: asked = 'home', canUse = true }: { me: Me; view
     // 分课题审核下达（0129、0183）：年度核定后，已提交、尚未下达的课题列给财务岗
     if ((y.stage === 'fixed' || y.stage === 'issued') && can(me, 'budget.issue')) {
       const wait = data.budgets.filter((x) => x.year === y.year && x.status === 'submitted' && !x.issued_at);
-      if (wait.length > 0) todo.push({ tone: 'warn', tag: t('待审核下达'), text: t('{year} 年度 {length} 个课题的预算已提交，待审核下达：{0}', { year: y.year, length: wait.length, 0: wait.map((x) => data.projects.find((p) => p.id === x.project_id)?.name ?? t('课题')).join(t('、')) }), go: t('审核'), href: budgetHref(y.year, '03', href) });
+      if (wait.length > 0) todo.push({ tone: 'warn', tag: t('待审核下达'), text: t('{year} 年度 {length} 个课题的预算已提交，待审核下达：{0}', { year: y.year, length: wait.length, 0: wait.map((x) => data.projects.find((p) => p.id === x.project_id)?.name ?? t('课题')).join(t('、')) }), go: t('审核'), href: budgetHref(y.year, '03') });
     }
     const total = (k: 'applied' | 'fixed') => money(data.lines.filter((l) => l.year === y.year).reduce((s, l) => s + num(l[k]), 0));
     if (y.stage === 'summary') todo.push(can(me, 'budget.approve') ? { tone: 'warn', tag: t('待审批'), text: t('{year} 年度预算申请数合计 {0}，待审批后报学校', { year: y.year, 0: total('applied') }), go: t('审批'), href: staffHref }
@@ -147,7 +147,7 @@ export function Home({ me, view: asked = 'home', canUse = true }: { me: Me; view
   count(uOk.length, 'warn', t('待课题负责人同意'), t('研究单元申请挂在本人负责的课题之下，待课题负责人同意'), t('办理'), ua(uOk));
   const uChk = data.uapps.filter((u) => u.proposed && !u.return_note && !!u.parent_ok_at);
   if (can(me, 'budget.evaluate')) count(uChk.length, 'warn', t('待核对'), t('研究单元申请，待按联席会议纪要核对'), t('核对'), ua(uChk));
-  for (const c of data.arrs.filter((x) => x.can_answer)) todo.push({ tone: 'warn', tag: t('ARR 担保'), text: t('{0} 请本人为研究单元「{unit_name}」在「{cycle}」一轮担保，待答复', { 0: c.asked_by_name ?? '', unit_name: c.unit_name, cycle: c.cycle }), go: t('答复'), href: `#/project/${c.project_id}` });
+  for (const c of data.arrs.filter((x) => x.can_answer)) todo.push({ tone: 'warn', tag: t('ARR 担保'), text: t('{0} 请本人为研究单元「{unit_name}」在「{cycle}」一轮担保，待答复', { 0: c.asked_by_name ?? '', unit_name: c.unit_name, cycle: c.cycle }), go: t('答复'), href: unitHref(c.project_id) });
   const uBack = data.uapps.filter((u) => u.mine && u.proposed && !!u.return_note);
   count(uBack.length, 'bad', t('已退回'), t('研究单元申请已退回，待修改后重新提交'), t('查看'), ua(uBack));
   count(resOf('pending').filter((r) => r.my_project && r.requested_by !== me.id).length, 'warn', t('待批示'), t('资源申请属本人负责的研究单元，待批示'), t('批示'), '#/resource');
@@ -279,7 +279,7 @@ export function Home({ me, view: asked = 'home', canUse = true }: { me: Me; view
     if (capAmt != null && capAmt > all.fixed) segs.push({ cls: 'hatch', value: capAmt - all.fixed, text: t('未核定 {0}', { 0: wan(capAmt - all.fixed) }), tip: t('上限内未核定 {0}', { 0: money(capAmt - all.fixed) }) });
     const asking = data.caps.find((c) => c.status === 'pending' && c.project_id === p.id);
     return (
-      <TreeNode key={p.id} level={1} lv={p.kind === 'project' ? t('课题') : KIND[p.kind]} title={p.name} meta={p.owner_name ? t('负责人 {owner_name}', { owner_name: p.owner_name }) : ''} href={`#/project/${p.id}/${execYear!.year}`} open={ti === 0}
+      <TreeNode key={p.id} level={1} lv={p.kind === 'project' ? t('课题') : KIND[p.kind]} title={p.name} meta={p.owner_name ? t('负责人 {owner_name}', { owner_name: p.owner_name }) : ''} href={topicHref(p.id, 'budget', execYear!.year)} open={ti === 0}
         chart={<Track cap={capAmt != null ? t('上限构成 · 各研究单元核定数与未核定部分') : t('核定数构成')} segs={segs} />}
         num={t('核定 {0}', { 0: money(all.fixed) })} sub={t('{0} · 可用 {1}', { 0: capAmt != null ? t('上限 {0}', { 0: money(capAmt) }) : t('不设上限'), 1: money(all.fixed - all.used) })}
         status={asking ? ['warn', t('已申请将上限调整为 {0}', { 0: money(asking.amount) })] : all.fixed - all.used < 0 ? ['bad', t('超出核定数')] : null}>
@@ -300,7 +300,7 @@ export function Home({ me, view: asked = 'home', canUse = true }: { me: Me; view
   const view: HomeView = landing ? 'mine' : asked;
   type Todo = (typeof todo)[number];
   // 待办按去处归到各部分：课题（预算、上限、决算）、支出（申请、报销、备用金）、资源、项目（经费卡）
-  const secOf = (tv: Todo): string => /^#\/(budget|budget-year|caps|review|requests|petty|plan|biweekly)/.test(tv.href) ? 'topic' : /^#\/(school|procure)/.test(tv.href) ? 'fund' : /^#\/(pool|resource)/.test(tv.href) ? 'res' : /^#\/(card|funds|settle|cards)/.test(tv.href) ? 'fund' : 'mine';
+  const secOf = (tv: Todo): string => /^#\/(budget|budget-year|caps|review|requests|petty|plan|biweekly|topic)/.test(tv.href) ? 'topic' : /^#\/(school|procure)/.test(tv.href) ? 'fund' : /^#\/(pool|resource)/.test(tv.href) ? 'res' : /^#\/(card|funds|settle|cards)/.test(tv.href) ? 'fund' : 'mine';
   const risks = todo.filter((tv) => tv.href.startsWith('#/card/') || tv.href === '#/biweekly');
   const todoTable = (rows: Todo[], none: string) => rows.length === 0 ? <Empty>{none}</Empty> : (
     <div className="scroll"><table className="wb-table">
@@ -482,7 +482,7 @@ export function Home({ me, view: asked = 'home', canUse = true }: { me: Me; view
             {head(nx(), t('各部分'), t('点进该部分的页'))}
             {strip([
               { no: t('项目'), nm: t('{length} 个项目 · {0} 张经费卡', { length: funds.length, 0: active.length }), v: money(avail), f: t('有效期内可用 · {length} 笔待提交学校{0}{1}', { length: ready.length, 0: returned.length ? t(' · {length} 笔被退回', { length: returned.length }) : '', 1: dueCards.length ? t(' · {length} 张到期待结清', { length: dueCards.length }) : '' }), href: '#/s-fund', warn: dueCards.length > 0 || returned.length > 0 },
-              { no: t('课题'), nm: t('{length} 个课题 · {0} 个研究单元', { length: tops.length, 0: data.projects.filter((p) => p.layer === 'paper' && p.active).length }), v: execYear ? money(topicLeft) : '—', f: execYear ? t('{year} 年度可用 · {length} 笔支出在途', { year: execYear.year, length: openReqs.length }) : t('暂无已下达的年度预算'), href: budgetHref(undefined, '', '#/plan') },
+              { no: t('课题'), nm: t('{length} 个课题 · {0} 个研究单元', { length: tops.length, 0: data.projects.filter((p) => p.layer === 'paper' && p.active).length }), v: execYear ? money(topicLeft) : '—', f: execYear ? t('{year} 年度可用 · {length} 笔支出在途', { year: execYear.year, length: openReqs.length }) : t('暂无已下达的年度预算'), href: budgetHref(undefined, '') },
               { no: t('资源'), nm: t('{length} 项资源', { length: data.resources.length }), v: t('{length} 项在用', { length: resLive.length }), f: t('{length} 项申领在办', { length: resAsk.length }), href: '#/s-res' },
             ], t('各部分'))}
           </section>
@@ -510,19 +510,19 @@ export function Home({ me, view: asked = 'home', canUse = true }: { me: Me; view
           {head(nx(), t('年度预算流程'), y ? t('{year} 年度 · 申报 › 汇总报批 › 核定下达 › 支出申请 › 提交报销 › 学校入账 › 年度决算', { year: y.year }) : t('申报 › 汇总报批 › 核定下达 › 支出申请 › 提交报销 › 学校入账 › 年度决算'))}
           {seesCards && <div style={{ marginBottom: 12 }}>{topicHero}</div>}
           {strip([
-            { nm: t('申报'), ds: t('研究单元负责人填报'), v: y ? t('{subs} 个已提交', { subs }) : '—', f: y ? t('申报数 {0}', { 0: money(sumOf('declared')) }) : t('暂无已启动的年度'), href: budgetHref(y?.year, '02', y ? `#/budget/${y.year}` : '#/budget'), on: at === 1 },
-            { nm: t('汇总报批'), ds: t('财务岗汇总，报学校'), v: y && at >= 2 ? money(sumOf('applied')) : '—', f: t('申请数'), href: budgetHref(y?.year, '02', y ? `#/budget/${y.year}` : '#/budget'), on: at === 2 },
-            { nm: t('核定下达'), ds: t('核定后下达到经费卡'), v: y && at >= 3 ? money(sumOf('fixed')) : '—', f: t('核定数'), href: budgetHref(y?.year, '03', y ? `#/budget/${y.year}` : '#/budget'), on: at === 3 },
+            { nm: t('申报'), ds: t('研究单元负责人填报'), v: y ? t('{subs} 个已提交', { subs }) : '—', f: y ? t('申报数 {0}', { 0: money(sumOf('declared')) }) : t('暂无已启动的年度'), href: budgetHref(y?.year, '02'), on: at === 1 },
+            { nm: t('汇总报批'), ds: t('财务岗汇总，报学校'), v: y && at >= 2 ? money(sumOf('applied')) : '—', f: t('申请数'), href: budgetHref(y?.year, '02'), on: at === 2 },
+            { nm: t('核定下达'), ds: t('核定后下达到经费卡'), v: y && at >= 3 ? money(sumOf('fixed')) : '—', f: t('核定数'), href: budgetHref(y?.year, '03'), on: at === 3 },
             { nm: t('支出申请'), ds: t('从预算行提交，批准后占用'), v: t('{0} 笔', { 0: tReq('pending').length + tReq('committed').length }), f: execYear ? t('已用 {0}，{1}', { 0: money(topicAll.used), 1: pct(topicAll.used, topicAll.fixed) }) : t('下达后开始执行'), href: '#/requests', on: at === 4 },
             { nm: t('提交报销'), ds: t('报销材料交学校审核'), v: t('{length} 笔审核中', { length: tReq('at_school').length }), f: t('{length} 笔待提交{0}', { length: tReq('committed').length, 0: tReq('returned').length ? t(' · {length} 笔退回', { length: tReq('returned').length }) : '' }), href: to('#/school', 'at_school'), on: at === 4, warn: tReq('returned').length > 0 },
             { nm: t('学校入账'), ds: t('以学校明细账的入账为准'), v: execYear ? money(topicAll.actual) : '—', f: t('{length} 笔已入账', { length: tReq('posted').length }), href: '#/requests/posted', on: at === 4 },
-            { nm: t('年度决算'), ds: t('年末未使用的不结转'), v: at === 5 ? t('已决算') : t('未决算'), f: execYear ? t('未使用 {0}', { 0: money(topicLeft) }) : '', href: budgetHref(y?.year, '05', y ? `#/review/${y.year}` : '#/review'), on: at === 5 },
+            { nm: t('年度决算'), ds: t('年末未使用的不结转'), v: at === 5 ? t('已决算') : t('未决算'), f: execYear ? t('未使用 {0}', { 0: money(topicLeft) }) : '', href: budgetHref(y?.year, '05'), on: at === 5 },
           ], t('课题流程'))}
         </section>
         <section className="wb-sec">{head(nx(), t('待办'), t('年度预算、支出、备用金'))}{todoTable(todo.filter((tv) => secOf(tv) === 'topic'), t('这一部分暂无待办事项。'))}</section>
         <section className="wb-sec">
           <div className="wb-sh"><span className="no">{nx()}</span><h2>{t('课题')}</h2><span className="path"><b>{t('课题')}</b> › <b>{t('研究单元')}</b> › <b>{t('预算行')}</b>{execYear ? t('　{year} 年度 · 点击逐级展开', { year: execYear.year }) : ''}</span></div>
-          {planYear && <p className="hint"><a href={budgetHref(planYear.year, '02', `#/budget/${planYear.year}`)}>{planYear.year} {t('年度预算')}</a>{tn('：{0}{1}。申报数合计 {2}{3}{4}。', { 0: STAGE_TEXT[planYear.stage], 1: planYear.stage === 'declare' ? t('，{0} 截止', { 0: day(planYear.due_date) }) : '', 2: money(planTotal('declared')), 3: planTotal('applied') > 0 ? t('，申请数 {0}', { 0: money(planTotal('applied')) }) : '', 4: planTotal('fixed') > 0 ? t('，核定数 {0}', { 0: money(planTotal('fixed')) }) : '' })}</p>}
+          {planYear && <p className="hint"><a href={budgetHref(planYear.year, '02')}>{planYear.year} {t('年度预算')}</a>{tn('：{0}{1}。申报数合计 {2}{3}{4}。', { 0: STAGE_TEXT[planYear.stage], 1: planYear.stage === 'declare' ? t('，{0} 截止', { 0: day(planYear.due_date) }) : '', 2: money(planTotal('declared')), 3: planTotal('applied') > 0 ? t('，申请数 {0}', { 0: money(planTotal('applied')) }) : '', 4: planTotal('fixed') > 0 ? t('，核定数 {0}', { 0: money(planTotal('fixed')) }) : '' })}</p>}
           {!hasTopics ? <Empty>{t('暂无课题。')}<a href="#/research">{t('前往研究目录')}</a></Empty>
             : topicNodes.length + orphans.length === 0 ? <Empty>{t('暂无已下达的年度预算。年度预算下达后，此处按课题、研究单元、预算行显示核定数与执行情况。')}</Empty> : (
             <>

@@ -5,7 +5,7 @@ import { ObjHead, Track, type Seg } from '../tree';
 import { BudgetFlow } from './BudgetFlow';
 import type { TierToken } from '../token';
 import { t, tn, LOCALE } from '../i18n';
-import { yearHref } from '../nav';
+import { topicHref, yearHref } from '../nav';
 
 interface Act { title: string; hint?: string; label: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
 
@@ -14,7 +14,7 @@ interface Act { title: string; hint?: string; label: string; fields: Field[]; da
 // 中心负责人批准后，各课题带着明细申请档次（在「立项与延续申请」页办）；评定由联席会议决定、助理录入结果；中心负责人确认评定完成后，档次即课题上限、明细即预算行，转入下达。
 // 这一页只办方案和评定。评定只评课题；立项与延续申请在课题之下自成一页，研究单元申请在同一页下方，研究单元不参加评定，全年随时可以申请。
 // part：嵌在「财务 › 年度预算」一页里时只出其中一块——plan 是第 01 步（测算、直接确定金额、档次、批准方案），decide 是第 03 步的评定。
-// 不传 part 是原来的整页（#/plan），成员看年度档次、中心助理录入评定结果仍用这一页。
+// 不传 part 是原来的整页，已不再有路由（#/plan 跳到课题页「预算」一栏或年度预算；中心助理在年度预算第 03 步录入评定结果）。
 export function PlanPage({ me, start, part }: { me: Me; start: string; part?: 'plan' | 'decide' }) {
   const { data, error, reload } = useViews<{ years: BudgetYear[]; plans: BudgetPlan[]; sources: BudgetSource[]; modules: BudgetModule[]; tiers: BudgetTier[]; picks: TierPick[];
     funds: FundProject[]; cards: Card[]; projects: Project[]; cats: BudgetCategory[]; users: User[]; ttok: TierToken[] }>({
@@ -114,7 +114,7 @@ export function PlanPage({ me, start, part }: { me: Me; start: string; part?: 'p
             <div className="scroll"><table>
               <thead><tr><th>{t('课题')}</th><th>{t('类别')}</th><th>{t('负责人')}</th><th>{t('申请的档次')}</th><th className="r">{t('明细合计')}</th><th>{t('限制')}</th><th>{t('评定结果')}</th>{recorder && y.stage === 'declare' && <th />}</tr></thead>
               <tbody>{picks.map((k) => { const tv = tierOf(k.tier_id), d = tierOf(k.decided_tier_id); return (
-                <tr key={k.project_id}><td className="wrap" style={{ minWidth: 260 }}><a href={`#/project/${k.project_id}/${year}`}>{k.project_name}</a>{k.reason && <div className="sub2" style={{ marginLeft: 0, whiteSpace: 'pre-wrap' }}>{k.reason}</div>}</td><td>{k.kind === 'new' ? <Badge tone="pri">{t('立项')}</Badge> : <Badge>{t('延续')}</Badge>}{k.kind === 'new' && k.units > 0 && <div className="sub2" style={{ marginLeft: 0 }}>{k.units} {t('个研究单元')}</div>}</td><td>{k.owner_name ?? '—'}</td>
+                <tr key={k.project_id}><td className="wrap" style={{ minWidth: 260 }}><a href={topicHref(k.project_id, 'budget', year)}>{k.project_name}</a>{k.reason && <div className="sub2" style={{ marginLeft: 0, whiteSpace: 'pre-wrap' }}>{k.reason}</div>}</td><td>{k.kind === 'new' ? <Badge tone="pri">{t('立项')}</Badge> : <Badge>{t('延续')}</Badge>}{k.kind === 'new' && k.units > 0 && <div className="sub2" style={{ marginLeft: 0 }}>{k.units} {t('个研究单元')}</div>}</td><td>{k.owner_name ?? '—'}</td>
                   <td>{tv?.name}<span className="sub2">{tv ? money(tv.amount) : ''}</span></td><td className="r">{money(k.total)}{k.drafts > 0 && <div className="sub2" style={{ marginLeft: 0 }}>{tn('另有 {drafts} 份未提交', { drafts: k.drafts })}</div>}</td>
                   <td className="wrap">{k.violation ? <Badge tone="bad">{k.violation}</Badge> : <Badge tone="ok">{t('符合')}</Badge>}</td>
                   <td className="wrap" style={{ minWidth: 220 }}>{k.rejected ? <><Badge tone="bad">{t('不予通过')}</Badge><div className="sub2" style={{ marginLeft: 0 }}>{[k.meeting_on && t('{0} 联席会议', { 0: day(k.meeting_on) }), k.decided_by_name && t('{decided_by_name} 录入', { decided_by_name: k.decided_by_name }), k.decide_note].filter(Boolean).join(' · ')}</div></> : d ? <><Badge tone="ok">{d.name}</Badge><div className="sub2" style={{ marginLeft: 0 }}>{[k.meeting_on && t('{0} 联席会议', { 0: day(k.meeting_on) }), k.decided_by_name && t('{decided_by_name} 录入', { decided_by_name: k.decided_by_name }), k.decide_note].filter(Boolean).join(' · ')}</div></> : <Badge tone="warn">{t('待评定')}</Badge>}</td>
@@ -128,13 +128,13 @@ export function PlanPage({ me, start, part }: { me: Me; start: string; part?: 'p
             {undecided > 0 && <span className="sub2">{tn('尚有 {undecided} 个课题的评定结果未录入。', { undecided })}</span>}</div>}
           {director && y.stage === 'fixed' && <div className="actions" style={{ justifyContent: 'flex-start' }}>
             <button className="sm ghost" onClick={() => setAct({ title: t('撤回评定完成'), label: t('撤回'), danger: true, fields: [], hint: t('回到评定阶段，各课题的上限和核定数一并撤销。已有预算行下达到经费卡的不得撤回。'), run: () => rpc('unsettle_tiers', { year }) })}>{t('撤回评定完成')}</button>
-            {!part && <a className="btn sm" href={staff ? yearHref(year, '03') : `#/budget/${year}`}>{t('前往审核下达')}</a>}</div>}
+            {!part && <a className="btn sm" href={yearHref(year, '03')}>{t('前往审核下达')}</a>}</div>}
         </section>
       ); }
 
   return (
     <div className="wb obj">
-      <ObjHead crumb={part ? <>{t('第 01 步 · 方案')}</> : <>{staff ? t('财务 › 年度预算 › 方案') : t('课题 › 年度档次')}{years.length > 1 && <> · {years.map((n) => <a key={n.year} href={`#/plan/${n.year}`} style={{ marginLeft: 8, fontWeight: n.year === year ? 600 : 400 }}>{n.year}</a>)}</>}</>}
+      <ObjHead crumb={part ? <>{t('第 01 步 · 方案')}</> : <>{staff ? t('财务 › 年度预算 › 方案') : t('课题 › 年度档次')}{years.length > 1 && <> · {years.map((n) => <a key={n.year} href={yearHref(n.year, '01')} style={{ marginLeft: 8, fontWeight: n.year === year ? 600 : 400 }}>{n.year}</a>)}</>}</>}
         eyebrow={t('年度预算 · {year} 年度 · {0}', { year, 0: published ? t('方案已批准{0}', { 0: plan?.plan_by_name ? t('（{plan_by_name}）', { plan_by_name: plan.plan_by_name }) : '' }) : t('方案编制中') })} title={t('{year} 年度预算', { year })}
         badge={y.stage === 'declare' ? <Badge tone={published ? 'pri' : 'warn'}>{published ? t('课题申请与评定中') : t('方案编制中')}</Badge> : <Badge tone="ok">{y.stage === 'closed' ? t('已决算') : y.stage === 'issued' ? t('已下达，执行中') : t('评定完成，待下达')}</Badge>}
         label={staff ? t('年度总预算') : t('档次合计')} value={staff ? total : tierSum}
@@ -168,7 +168,7 @@ export function PlanPage({ me, start, part }: { me: Me; start: string; part?: 'p
           <h3>{t('直接确定金额的课题')} <span className="h3sub">{t('中心公共开支这样的课题，金额由方案直接确定，从总预算中先行扣除，不参加档次评定')}</span></h3>
           {modules.length === 0 ? <Empty>{t('尚未给任何课题直接确定金额。')}</Empty> : (
             <table><thead><tr><th>{t('课题')}</th><th>{t('负责人')}</th><th className="r">{t('金额')}</th><th className="r">{t('已提交明细')}</th><th>{t('说明')}</th>{editable && <th />}</tr></thead>
-              <tbody>{modules.map((m) => <tr key={m.id}><td><a href={`#/project/${m.project_id}/${year}`}>{m.name}</a><div className="sub2">{m.code}</div></td><td>{m.owner_name ?? <span className="sub2">{t('未指定')}</span>}</td><td className="r">{money(m.amount)}</td><td className="r">{num(m.used) > 0 ? money(m.used) : '—'}</td><td className="wrap">{m.note ?? '—'}</td>
+              <tbody>{modules.map((m) => <tr key={m.id}><td><a href={topicHref(m.project_id, 'budget', year)}>{m.name}</a><div className="sub2">{m.code}</div></td><td>{m.owner_name ?? <span className="sub2">{t('未指定')}</span>}</td><td className="r">{money(m.amount)}</td><td className="r">{num(m.used) > 0 ? money(m.used) : '—'}</td><td className="wrap">{m.note ?? '—'}</td>
                 {editable && <td className="r"><div className="acts">{btn(t('修改'), moduleAct(m))}{btn(t('移出'), del(t('移出方案：{name}', { name: m.name }), () => rpc('save_budget_module', { id: m.id, year, project: m.project_id, amount: null, note: null })))}</div></td>}</tr>)}</tbody>
               <tfoot><tr><th scope="row">{t('扣除后可按档次分配')}</th><td /><td className="r">{money(total - modSum)}</td><td /><td />{editable && <td />}</tr></tfoot></table>
           )}
@@ -192,7 +192,7 @@ export function PlanPage({ me, start, part }: { me: Me; start: string; part?: 'p
         )}
         {editable && <div className="actions" style={{ justifyContent: 'flex-start' }}>{btn(t('新增档次'), tierAct(), 'sm')}</div>}
         {finance && y.stage === 'declare' && published && <p className="hint">{t('方案已批准。如需修改总预算、直接确定金额的课题或档次，请中心负责人先撤回批准。')}</p>}
-        {published && y.stage === 'declare' && <p className="hint">{tn('立项与延续申请在「{0}」中提交。评定只评课题；研究单元不参加评定，全年随时可以在「{1}」中申请。', { 0: <a href="#/apply">{t('研究 › 立项与延续申请')}</a>, 1: <a href="#/apply/unit">{t('研究单元申请')}</a> })}</p>}
+        {published && y.stage === 'declare' && <p className="hint">{tn('立项与延续申请在「{0}」中提交。评定只评课题；研究单元不参加评定，全年随时可以在「{1}」中申请。', { 0: <a href="#/apply">{t('研究 › 立项')}</a>, 1: <a href="#/apply/unit">{t('研究单元申请')}</a> })}</p>}
       </section>
 
       {!part && decideCard()}

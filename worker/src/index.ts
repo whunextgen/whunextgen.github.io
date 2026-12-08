@@ -2250,6 +2250,9 @@ async function withUser<T>(env: Env, uid: string | null, fn: (sql: postgres.Tran
 
 // ---------- 飞书通知卡片 ----------
 // 通知在数据库里是一句话。这里按句式给出标题、分项和跳转的页面，拼成卡片；认不出的句式整句放进正文。
+// 跳转的页面里写 {year} 的，取正文里的「NNNN 年度」，没有年度的连同前面的斜杠去掉。
+// 课题的年度预算（第二轮整理第 3 步）：课题负责人收到的评定结果、调剂、提高上限、审核下达等去课题页「预算」一栏（#/topic/mine/budget，
+// 由课题页换成本人负责的课题，负责几个的先选课题）；录入评定、转入下达这类给助理、财务岗的去年度预算第 03 步
 const NOTICE_RULES: [RegExp, string, string][] = [
   // 反馈有回复、被关闭（0284）：正文里带着反馈原文和回复，放在最前，免得按正文里的字样归错类
   [/^你提的反馈 #\d+（[\s\S]*?）不予处理/, '反馈不予处理', '/feedback'],
@@ -2289,12 +2292,15 @@ const NOTICE_RULES: [RegExp, string, string][] = [
   [/双周表/, '双周表', '/biweekly'],
   [/任务/, '任务', '/tasks'],
   [/年度立项申请|延续申请/, '立项与延续申请', '/apply'],
-  [/评定/, '年度评定', '/plan'],
+  [/定档待处理|评定完成，转入下达/, '年度评定', '/budget-year/{year}/03'],
+  [/评定/, '年度评定', '/topic/mine/budget/{year}'],
   [/备用金/, '备用金', '/petty'],
-  [/支出申请|报销|垫付/, '支出申请', '/requests'],
+  [/已由财务岗审核下达/, '年度预算', '/topic/mine/budget/{year}'],
+  [/支出申请|报销|垫付|超预算/, '支出申请', '/requests'],
+  [/上限/, '课题上限', '/topic/mine/budget/{year}'],
   [/人事确认|人员档案/, '人员档案', '/people'],
   [/资源|额度/, '资源申领', '/resource'],
-  [/预算/, '年度预算', '/budget'],
+  [/预算/, '年度预算', '/topic/mine/budget/{year}'],
 ];
 const NOTICE_FIELDS: [RegExp, string[]][] = [
   [/([^\s：]+) 申请在课题「(.+?)」之下成立「(.+?)」/, ['申请人', '所挂课题', '研究单元']],
@@ -2303,6 +2309,8 @@ const NOTICE_FIELDS: [RegExp, string[]][] = [
   [/课题「(.+?)」之下新成立研究单元「(.+?)」/, ['所挂课题', '研究单元']],
   [/联席会议 (\d{4}-\d{2}-\d{2}) 通过/, ['联席会议通过']],
 ];
+// 规则里的跳转页面：{year} 换成正文里的年度，没有的连同前面的斜杠去掉
+export const ruleHref = (path: string, text: string) => { const y = text.match(/(20\d{2}) 年(度)?/)?.[1]; return y ? path.replace('{year}', y) : path.replace('/{year}', ''); };
 // 指向中台页面的链接改走飞书的应用链接，在飞书里打开网页应用并直达该页；其他链接（如知识库）不动。没有应用标识时保持原链接
 export const inFeishu = (u: string, origin: string, appId?: string) =>
   appId && (u === origin || u.startsWith(origin + '/'))
@@ -2403,7 +2411,7 @@ export function noticeView(body: NoticeBody, origin: string, appId?: string) {
     act: !done && kind === 'todo' && body.act?.kind === 'unit_consent' ? 'unit_consent' : null,
     // 能在卡片上办的研究单元申请：按钮直达课题管理页里那一笔（#136）
     btn: { text: own && body.btn ? String(body.btn).slice(0, 12) : act ? '前往办理' : '前往查看', type: KIND[kind].btn,
-      url: inFeishu(own ?? (body.act?.unit && /^[0-9a-f-]{36}$/.test(body.act.unit) ? `${origin}/#/apply/${body.act.unit}` : `${origin}/#${rule ? rule[2] : '/'}`), origin, appId) },
+      url: inFeishu(own ?? (body.act?.unit && /^[0-9a-f-]{36}$/.test(body.act.unit) ? `${origin}/#/apply/${body.act.unit}` : `${origin}/#${rule ? ruleHref(rule[2], text) : '/'}`), origin, appId) },
     note: ['正则', body.by ? `经办：${body.by}` : ''].filter(Boolean).join(' · ') };
 }
 // 会议排期的通知（0252）：征稿、讲座预告、联席会议通知、签到通知。payload.card = {title, tone, tag, fields, list, buttons}。

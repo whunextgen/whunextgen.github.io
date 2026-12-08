@@ -3,7 +3,7 @@ import { rpc, useViews, type BudgetYear, type CapRequest, type Me, type Project,
 import { ActionDialog, Badge, Empty, Loading, Tile, can, day, money, num, pct, type Field } from '../ui';
 import { STAGE_TEXT } from './Budget';
 import { t, tn } from '../i18n';
-import { yearHref } from '../nav';
+import { topicHref, yearHref } from '../nav';
 
 export interface Act { title: string; hint?: string; fields: Field[]; submitLabel?: string; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
 export const TIERS = t('1 千、5 千、2 万、5 万、20 万、50 万，50 万以上按实际数填写');
@@ -26,7 +26,7 @@ export function CapReqTable({ rows, director, setAct, withProject }: { rows: Cap
     <div className="scroll"><table>
       <thead><tr><th>{t('提交')}</th>{withProject && <th>{t('课题')}</th>}<th>{t('年度')}</th><th className="r">{t('申请上限')}</th><th>{t('申请理由')}</th><th>{t('状态')}</th><th /></tr></thead>
       <tbody>{rows.map((x) => (
-        <tr key={x.id}><td>{day(x.created_at)}<span className="sub2">{x.requester_name ?? ''}</span></td>{withProject && <td><a href={`#/project/${x.project_id}`}>{x.project_name}</a></td>}<td>{x.year}</td>
+        <tr key={x.id}><td>{day(x.created_at)}<span className="sub2">{x.requester_name ?? ''}</span></td>{withProject && <td><a href={topicHref(x.project_id, 'budget', x.year)}>{x.project_name}</a></td>}<td>{x.year}</td>
           <td className="r">{money(x.amount)}{x.status === 'pending' && <div className="sub2">{t('当前')} {money(x.cap)}</div>}</td>
           <td className="wrap">{x.reason}{x.decide_note && <div className="sub2">{t('批示：')}{x.decide_note}</div>}</td>
           <td><Badge tone={CAP_REQ[x.status][1]}>{CAP_REQ[x.status][0]}</Badge></td>
@@ -102,7 +102,7 @@ export function CapsPage({ me, start, part }: { me: Me; start: string; part?: 'c
           <div className="scroll"><table>
             <thead><tr><th>{t('课题')}</th><th>{t('负责人')}</th><th className="r">{t('上限')}</th><th className="r">{t('已编入预算')}</th><th className="r">{t('剩余可排')}</th><th /></tr></thead>
             <tbody>{bigs.map((p) => { const c = capOf(p); const left = c ? num(c.amount) - num(c.used) : null; return (
-              <tr key={p.id}><td><a href={`#/project/${p.id}`}>{p.name}</a><span className="sub2">{p.code}</span></td><td>{p.owner_name ?? '—'}</td>
+              <tr key={p.id}><td><a href={topicHref(p.id, 'budget', year)}>{p.name}</a><span className="sub2">{p.code}</span></td><td>{p.owner_name ?? '—'}</td>
                 <td className="r">{c ? money(c.amount) : <span className="sub2">{t('未设定')}</span>}</td><td className="r">{c ? money(c.used) : '—'}</td>
                 <td className={`r ${left != null && left <= 0 ? 'neg' : ''}`}>{left != null ? money(left) : '—'}</td>
                 <td className="r">{director && open && <button className="ghost sm" onClick={() => setAct(capAct(p, year, c))}>{c ? t('修改上限') : t('设定上限')}</button>}</td></tr>); })}</tbody>

@@ -84,11 +84,12 @@ const ID = '11111111-2222-3333-4444-555555555555';
 assert.equal(movedRoute('/projects'), '/research'); n++;
 assert.equal(movedRoute(`/projects/${ID}`), `/apply/${ID}`); n++;                                 // 研究单元申请的定位（待办、飞书卡片）
 assert.equal(movedRoute('/s-topic'), '/s-finance'); n++;
-for (const r of ['/research', '/s-finance', '/apply', `/unit/${ID}`, `/project/${ID}`, '/biweekly', '/']) { assert.equal(movedRoute(r), null); n++; }
+for (const r of ['/research', '/s-finance', '/apply', `/unit/${ID}`, `/topic/${ID}`, '/biweekly', '/']) { assert.equal(movedRoute(r), null); n++; }
+assert.equal(movedRoute(`/project/${ID}`), `/topic/${ID}`); n++;                                  // 第 3 步：课题页改到 #/topic，研究单元再由课题页转去 #/unit
 assert.ok(/location\.replace\(`#\$\{moved\}`\)/.test(main), '旧地址用 location.replace 换，不留历史'); n++;
 const nav = readFileSync('web/src/nav.ts', 'utf8');   // 边栏各组定义在 nav.ts（第二轮整理）
 for (const [label, home] of [['研究', '/s-research'], ['财务', '/s-finance']]) { assert.ok(nav.includes(`label: t('${label}'), home: '${home}'`), `导航「${label}」组标题进 ${home}`); n++; }
-for (const p of ['/research', '/iterate', '/biweekly', '/select', '/milestones', '/apply', '/promotion', '/paper-post', '/parallel-report', '/plan', '/budget', '/requests', '/petty', '/resource', '/ask', '/guide', '/path', '/members', '/courses', '/council', '/tasks', '/group-notice']) {
+for (const p of ['/research', '/iterate', '/biweekly', '/select', '/milestones', '/apply', '/promotion', '/paper-post', '/parallel-report', '/budget-year', '/requests', '/petty', '/resource', '/ask', '/guide', '/path', '/members', '/courses', '/council', '/tasks', '/group-notice']) {
   assert.ok(nav.includes(`['${p}', t(`), `导航里少了 ${p}`); n++;
 }
 assert.ok(!nav.includes("['/projects', t(") && !nav.includes("home: '/s-topic'") && !nav.includes("home: '/s-spend'"), '导航不再有课题管理、课题汇总、经费使用'); n++;
