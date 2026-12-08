@@ -81,7 +81,7 @@ export function ApplyDialog({ seminar, session, me, period, onClose }: { seminar
               {info.snapshots.filter((s) => !s.applied && !s.early).map((s) => <option key={s.id} value={s.id}>{s.period} {t('· {label} · 第 {seq} 次{0}', { label: s.label, seq: s.seq, 0: wordLower('snapshot') })}</option>)}
               {info.units.map((u) => <option key={u.id} value={`unit:${u.id}`}>{u.name} {t('· 本期还没交，当场{0}', { 0: actName('submit', 'snapshot') })}</option>)}
             </select></label>
-          {!pick && <div className="hint">{t('本人还不在任何研究单元里，没有可以申请的阶段稿。阶段稿只由研究单元交，')}<a href="#/apply">{t('申请研究单元')}</a></div>}
+          {!pick && <div className="hint">{t('本人还不在任何研究单元里，没有可以申请的阶段稿。阶段稿只由研究单元交，')}<a href="#/research/apply/new">{t('申请研究单元')}</a></div>}
           {inline && <>
             <SourceTabs mode={mode} setMode={(m) => { setMode(m); setErr(''); }} />
             {mode === 'aldine' ? <AldinePicker key={pick} pick={ald} setPick={setAld} history={hist} period={period} me={me}

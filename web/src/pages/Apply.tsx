@@ -7,7 +7,8 @@ import { topicHref, yearHref } from '../nav';
 
 interface Act { title: string; hint?: string; label: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
 
-// 「研究 › 立项」一页：上面是新课题的立项申请（已有课题的延续申请在课题页「预算」一栏，第二轮整理第 3 步），下面是研究单元申请（原在「课题管理」页）。
+// 「研究 › 立项」一页：新课题的立项申请（已有课题的延续申请在课题页「预算」一栏，第二轮整理第 3 步）。
+// 研究单元申请（UnitApplyCard）在研究目录「研究单元申请」一栏（第二轮整理第 4 步）。
 // 「总预算与档次」只办年度预算方案和评定：评定只评课题，研究单元不参加评定，全年随时可以申请。
 
 // ---------- 立项与延续申请：每年一次，预算方案批准后开放 ----------
@@ -83,20 +84,19 @@ export function TopicApply({ me, onChange, summary, only }: { me: Me; onChange?:
   );
 }
 
-// 立项与延续申请（课题，每年一次）和研究单元申请（随时）。focus：研究单元申请的编号（从待办、飞书卡片、旧的 #/projects/<申请> 来），
-// unit 滚到研究单元申请一栏，new 直接打开「申请成立研究单元」（研究目录的「申请研究单元」按钮）
-export function ApplyPage({ me, focus }: { me: Me; focus?: string }) {
+// 「研究 › 立项」：只办新课题立项（每年一次）。研究单元申请（随时）在研究目录「研究单元申请」一栏（#/research/apply，第二轮整理第 4 步），
+// 旧的 #/apply/unit、#/apply/new、#/apply/<申请> 由 movedRoute 换过去
+export function ApplyPage({ me }: { me: Me }) {
   return (
     <>
       <div className="top"><h2>{t('立项')}</h2></div>
-      <p className="lede">{tn('新课题在这里申请立项，年度预算方案批准后开放，由联席会议评定档次。已有课题每年的延续申请在各自课题页的「预算」一栏办。研究单元不参加评定，挂在已立项的课题下面，全年随时可以在本页下方「{0}」一栏申请。', { 0: <a href="#/apply/unit">{t('研究单元申请')}</a> })}</p>
+      <p className="lede">{tn('新课题在这里申请立项，年度预算方案批准后开放，由联席会议评定档次。已有课题每年的延续申请在各自课题页的「预算」一栏办。研究单元不参加评定，挂在已立项的课题下面，全年随时可以在研究目录的「{0}」一栏申请。', { 0: <a href="#/research/apply">{t('研究单元申请')}</a> })}</p>
       <TopicApply me={me} />
-      <UnitApplyCard me={me} focus={focus} />
     </>
   );
 }
 
-// 研究单元申请的情况：首页待办、立项与延续申请、课题页都用这一套叫法（#136）
+// 研究单元申请的情况：首页待办、研究目录「研究单元申请」、课题页都用这一套叫法（#136）
 export function unitStage(u: UnitApply, today0 = today()): [string, 'ok' | 'bad' | 'warn' | 'pri'] {
   if (!u.proposed) return [t('已成立'), 'ok'];
   if (u.return_note) return [t('已退回'), 'bad'];
@@ -109,7 +109,7 @@ export function UnitApplyCard({ me, onChange, focus }: { me: Me; onChange?: () =
   const { data, error, reload } = useViews<{ units: UnitApply[]; tags: ProjectTag[]; projects: Project[]; users: User[] }>({ units: ['unit_apply'], tags: ['project_tag'], projects: ['project'], users: ['users'] });
   const [act, setAct] = useState<Act | null>(null);
   const [fresh, setFresh] = useState(focus === 'new');   // 研究目录「申请研究单元」进来的，直接打开申请表
-  // 从待办或飞书卡片点进来（#/apply/<申请>，旧的 #/projects/<申请> 也转到这里）：滚到这一行并高亮；#/apply/unit、new 滚到这一栏
+  // 从待办或飞书卡片点进来（#/research/apply/<申请>，旧的 #/apply/<申请>、#/projects/<申请> 也转到这里）：滚到这一行并高亮；new 滚到这一栏并打开申请表
   useEffect(() => { if (!data || !focus) return; const el = document.getElementById(focus === 'unit' || focus === 'new' ? 'unit-apply' : `unit-apply-${focus}`); if (el) el.scrollIntoView({ block: focus === 'unit' || focus === 'new' ? 'start' : 'center', behavior: 'smooth' }); }, [data, focus]);
   if (!data) return <section className="card"><h3>{t('研究单元申请')}</h3><Loading error={error} /></section>;
   const finance = can(me, 'budget.setup'), recorder = can(me, 'budget.evaluate'), director = me.role === 'director';

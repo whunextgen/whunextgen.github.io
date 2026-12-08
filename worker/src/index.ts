@@ -2283,13 +2283,17 @@ const NOTICE_RULES: [RegExp, string, string][] = [
   [/^开会提醒/, '开会提醒', '/'],
   [/^研究单元停滞|^研究单元应予终止/, '研究单元停滞', '/research'],
   [/^(研究单元|课题)改名/, '改名', '/research'],
-  [/研究单元申请待同意/, '研究单元申请待同意', '/apply'],
-  [/研究单元立项/, '研究单元立项提醒', '/apply'],
-  [/研究单元申请待核对|待助理对照联席会议纪要核对/, '研究单元申请待核对', '/apply'],
-  [/研究单元申请「」已退回/, '研究单元申请已退回', '/apply'],
+  // 研究单元申请在研究目录「研究单元申请」一栏（第二轮整理第 4 步）；#/apply 只办新课题立项
+  [/研究单元申请待同意/, '研究单元申请待同意', '/research/apply'],
+  [/研究单元立项/, '研究单元立项提醒', '/research/apply'],
+  [/研究单元申请待核对|待助理对照联席会议纪要核对/, '研究单元申请待核对', '/research/apply'],
+  [/研究单元申请「」已退回/, '研究单元申请已退回', '/research/apply'],
   [/研究单元「」已成立|新成立研究单元/, '研究单元已成立', '/research'],
   [/研究单元「」.*成员名单/, '研究单元成员名单', '/research'],
-  [/双周表/, '双周表', '/biweekly'],
+  // 双周表在研究单元主页登（第二轮整理第 4 步）：本期的登记情况、结果是全中心汇总，去研究纵览；其余（登记日、提醒等）去本人研究单元的双周表一节，
+  // #/unit/mine/biweekly 由页面按本人的研究单元再定（一个的直接进，多个的到研究目录「我参与的」，没有的到研究纵览）
+  [/^双周表(登记情况|本期结果)/, '双周表', '/s-research'],
+  [/双周表/, '双周表', '/unit/mine/biweekly'],
   [/任务/, '任务', '/tasks'],
   [/年度立项申请|延续申请/, '立项与延续申请', '/apply'],
   [/定档待处理|评定完成，转入下达/, '年度评定', '/budget-year/{year}/03'],
@@ -2315,15 +2319,15 @@ export const ruleHref = (path: string, text: string) => { const y = text.match(/
 export const inFeishu = (u: string, origin: string, appId?: string) =>
   appId && (u === origin || u.startsWith(origin + '/'))
     ? `https://applink.feishu.cn/client/web_app/open?appId=${encodeURIComponent(appId)}&lk_target_url=${encodeURIComponent(u)}` : u;
-// 双周表的飞书任务：把数据库给出的一条计划变成对飞书任务接口的一次调用
-export function taskCall(row: { act: string; target_id: string; summary: string; due: string; task_guid: string | null }, origin: string, appId?: string, now = Date.now()) {
+// 双周表的飞书任务：把数据库给出的一条计划变成对飞书任务接口的一次调用。任务里的链接直达那个研究单元主页的双周表一节（第二轮整理第 4 步）
+export function taskCall(row: { act: string; target_id: string; summary: string; due: string; task_guid: string | null; project_id?: string | null }, origin: string, appId?: string, now = Date.now()) {
   if (row.act === 'create') {
     const [y, m, d] = String(row.due).slice(0, 10).split('-').map(Number);
     return { method: 'POST', path: `/task/v2/tasks?user_id_type=${row.target_id.startsWith('on_') ? 'union_id' : 'open_id'}`, body: {
       summary: row.summary, description: '登记后这条任务会自动完成。',
       due: { timestamp: String(Date.UTC(y, m - 1, d)), is_all_day: true },
       members: [{ id: row.target_id, type: 'user', role: 'assignee' }],
-      origin: { platform_i18n_name: { zh_cn: '正则' }, href: { url: inFeishu(`${origin}/#/biweekly`, origin, appId), title: '去登记双周表' } } } };
+      origin: { platform_i18n_name: { zh_cn: '正则' }, href: { url: inFeishu(`${origin}/#/unit/${row.project_id && /^[0-9a-f-]{36}$/.test(row.project_id) ? row.project_id : 'mine'}/biweekly`, origin, appId), title: '去登记双周表' } } } };
   }
   if (!row.task_guid || !/^[\w-]{8,80}$/.test(row.task_guid)) return null;
   if (row.act === 'done') return { method: 'PATCH', path: `/task/v2/tasks/${row.task_guid}`, body: { task: { completed_at: String(now) }, update_fields: ['completed_at'] } };
@@ -2409,9 +2413,9 @@ export function noticeView(body: NoticeBody, origin: string, appId?: string) {
   const sub = [rule && rule[1] !== title ? rule[1] : '', body.at ? `${body.at} 北京时间` : ''].filter(Boolean).join(' · ') || '正则';
   return { kind, title, tag, sub, fields, text: rest || undefined, all: body.all === true, done,
     act: !done && kind === 'todo' && body.act?.kind === 'unit_consent' ? 'unit_consent' : null,
-    // 能在卡片上办的研究单元申请：按钮直达课题管理页里那一笔（#136）
+    // 能在卡片上办的研究单元申请：按钮直达研究目录「研究单元申请」一栏里那一笔（#136）
     btn: { text: own && body.btn ? String(body.btn).slice(0, 12) : act ? '前往办理' : '前往查看', type: KIND[kind].btn,
-      url: inFeishu(own ?? (body.act?.unit && /^[0-9a-f-]{36}$/.test(body.act.unit) ? `${origin}/#/apply/${body.act.unit}` : `${origin}/#${rule ? ruleHref(rule[2], text) : '/'}`), origin, appId) },
+      url: inFeishu(own ?? (body.act?.unit && /^[0-9a-f-]{36}$/.test(body.act.unit) ? `${origin}/#/research/apply/${body.act.unit}` : `${origin}/#${rule ? ruleHref(rule[2], text) : '/'}`), origin, appId) },
     note: ['正则', body.by ? `经办：${body.by}` : ''].filter(Boolean).join(' · ') };
 }
 // 会议排期的通知（0252）：征稿、讲座预告、联席会议通知、签到通知。payload.card = {title, tone, tag, fields, list, buttons}。

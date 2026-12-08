@@ -45,24 +45,22 @@ import { GroupNoticePage } from './pages/GroupNotice';
 import { PaperPostPage } from './pages/PaperPost';
 import { ParallelReportPage } from './pages/ParallelReport';
 import { restorePalette } from './palettes';
-import { Biweekly } from './pages/Biweekly';
 import { People } from './pages/People';
 import { PathPage } from './path';
 import { IteratePage } from './iterate';
 import { AssessmentPage, CoursesPage, QueryPage, SeminarPage, SnapshotPage } from './objects';
 import { LivePage } from './live';
 import { CouncilPage, MotionPage } from './council';
-import { SelectPage } from './select';
 import { GuidePage } from './guide';
 import { FeedbackButton, FeedbackPage } from './feedback';
 import { MembersPage } from './members';
 import { BudgetYearPage } from './pages/BudgetYear';
 import { Ask } from './pages/Ask';
 import { TopicPage } from './pages/Project';
-import { UnitPage } from './pages/Unit';
+import { UnitMine, UnitPage } from './pages/Unit';
 import { Tasks } from './pages/Tasks';
 import { CenterOverview, GroupPages, SystemOverview } from './overview';
-import { budgetRoute, navGroups, navSees, navSide, topicRoute, type NavGroup } from './nav';
+import { budgetRoute, navGroups, navSees, navSide, researchRoute, topicRoute, type NavGroup } from './nav';
 import '@fontsource/instrument-serif/latin-400.css';
 import '@fontsource/instrument-serif/latin-400-italic.css';
 import '@fontsource/jetbrains-mono/latin-400.css';
@@ -139,7 +137,8 @@ class PageGuard extends Component<{ children: ReactNode }, { err: Error | null }
 }
 
 // 旧地址 → 新地址（v1.18.4 研究目录与导航；第二轮整理边栏六组：中心总览、经费使用并入财务纵览；
-// 第 3 步：课题页分标签，#/project/<课题>[/<年度>][#sec-<节>] 换到 #/topic/<课题>/<标签>/<年度>，各节归到所在的标签；#/project/<研究单元> 由课题页再换到研究单元主页）
+// 第 3 步：课题页分标签，#/project/<课题>[/<年度>][#sec-<节>] 换到 #/topic/<课题>/<标签>/<年度>，各节归到所在的标签；#/project/<研究单元> 由课题页再换到研究单元主页；
+// 第 4 步：研究三项，见下）
 export function movedRoute(route: string): string | null {
   const [path, query = ''] = route.split('?');
   const [, seg = '', arg = ''] = path.split('/');
@@ -149,7 +148,13 @@ export function movedRoute(route: string): string | null {
     const tab = /^(budget|coins|shift|cap)$/.test(sec) ? 'budget' : sec === 'spend' ? 'spend' : sec === 'papers' ? 'units' : /^(members|assets|api|resreq|gpu)$/.test(sec) ? 'people' : '';
     return `/topic/${pm[1]}${tab ? `/${tab}` : ''}${pm[2] ? `/${pm[2]}` : ''}`;
   }
-  if (seg === 'projects') return /^[0-9a-f-]{36}$/.test(arg) ? `/apply/${arg}` : '/research';
+  if (seg === 'projects') return /^[0-9a-f-]{36}$/.test(arg) ? `/research/apply/${arg}` : '/research';
+  // 第 4 步研究三项：双选、研究单元申请换到研究目录的栏（#/apply 本身留给立项）；双周表换到本人研究单元主页的双周表
+  // （#/unit/mine/biweekly，由页面按本人的研究单元再定）；里程碑与成果换到成果（#/outcome）
+  if (seg === 'select') return '/research/select';
+  if (seg === 'biweekly') return '/unit/mine/biweekly';
+  if (seg === 'milestones') return `/outcome${query ? `?${query}` : ''}`;
+  if (seg === 'apply' && arg) return arg === 'unit' ? '/research/apply' : `/research/apply/${arg}`;
   if (seg === 's-topic' || seg === 's-spend') return `/s-finance${query ? `?${query}` : ''}`;
   if (seg === 'center') return '/s-finance';
   return null;
@@ -203,7 +208,7 @@ function PortalApp() {
     const refresh=()=>{const request=++version;Promise.all([view<Me>('me'),view<typeof hrNav>('hr_navigation')]).then(([users,nav])=>{if(active&&request===version){setMe(users[0]??null);setHrNav(nav[0]??{manage:false,recruit:false,calendar:false,onboarding:false,personnel:false,exits:false});}}).catch((e:ApiError)=>{if(active&&request===version&&e.status===401)setMe(null);});};
     refresh();window.addEventListener('focus',refresh);return()=>{active=false;window.removeEventListener('focus',refresh);};
   },[uid,route]);
-  // 旧地址（群通知、私信卡片、收藏里的）换成新地址，不留历史记录：课题管理 → 研究目录，其中 #/projects/<申请> 是研究单元申请定位，到立项与延续申请；
+  // 旧地址（群通知、私信卡片、收藏里的）换成新地址，不留历史记录：课题管理 → 研究目录，其中 #/projects/<申请> 是研究单元申请定位，到研究目录「研究单元申请」一栏；双选、双周表、里程碑与成果见 movedRoute（第 4 步）；
   // 课题汇总、经费使用、中心总览 → 财务纵览（原课题汇总的投稿与评审在「研究 › 成果」）
   // 年度预算一页（第二轮整理第 2 步）：财务岗、中心负责人打开 #/plan、#/budget、#/caps、#/review、#/desk 时换到年度预算的对应一步；
   // 第 3 步收掉成员视图：其他人打开 #/plan、#/budget、#/review、#/caps 换到本人负责的课题页「预算」一栏，中心助理的 #/plan 换到年度预算第 03 步（见 nav.ts budgetRoute）
@@ -225,8 +230,9 @@ function PortalApp() {
   const fundId = seesCards ? route.match(/^\/fund\/([^/]+)$/)?.[1] : undefined;
   // 课题页（#/topic/<课题>/<标签>/<年度>）；旧的 #/project/<课题> 由 movedRoute 换成这个地址
   const topicR = topicRoute(route);
-  // 研究单元主页（#/unit/<编号>/<标签>）；旧的 #/project/<研究单元> 经课题页换成这个地址
-  const unitR = route.match(/^\/unit\/([0-9a-f-]{36})(?:\/([a-z]+))?$/);
+  // 研究单元主页（#/unit/<编号>/<标签>）；旧的 #/project/<研究单元> 经课题页换成这个地址。
+  // 编号写 mine 的（旧 #/biweekly 换来，通知卡片也用）由页面换成本人的研究单元：一个的直接进，多个的到研究目录「我参与的」
+  const unitR = route.match(/^\/unit\/([0-9a-f-]{36}|mine)(?:\/([a-z]+))?$/);
   const snapId = route.match(/^\/snapshot\/([0-9a-f-]{36})$/)?.[1];
   const queryId = route.match(/^\/query\/([0-9a-f-]{36})$/)?.[1];
   const asmId = route.match(/^\/assessment\/([0-9a-f-]{36})$/)?.[1];
@@ -255,7 +261,7 @@ function PortalApp() {
     : cardId ? <CardPage me={me} id={cardId} />
     : fundId ? <Funds me={me} only={fundId} />
     : topicR ? <TopicPage me={me} id={topicR.id} tab={topicR.tab} start={topicR.year} />
-    : unitR ? <UnitPage me={me} id={unitR[1]} tab={unitR[2] ?? 'now'} />
+    : unitR ? unitR[1] === 'mine' ? <UnitMine me={me} tab={unitR[2] ?? ''} /> : <UnitPage me={me} id={unitR[1]} tab={unitR[2] ?? 'now'} />
     : current === '/profile' ? <Profile key={route} me={me} id={arg.split('?')[0]} />
     : current === '/hr/summary' ? <HrSummary me={me} />
     : current === '/hr/talent' ? <Talent me={me} />
@@ -271,16 +277,14 @@ function PortalApp() {
     : current === '/group-notice' ? <GroupNoticePage me={me} />
     : current === '/paper-post' ? <PaperPostPage me={me} seq={arg || undefined} />
     : current === '/parallel-report' ? <ParallelReportPage me={me} />
-    : current === '/research' ? <ResearchDir me={me} arg={arg} />
+    : current === '/research' ? <ResearchDir me={me} {...(researchRoute(route) ?? { tab: 'dir', arg: '' })} />
     : current === '/s-research' ? <ResearchSummary me={me} />
-    : current === '/milestones' ? <MilestonesPage me={me} />
-    : current === '/apply' ? <ApplyPage me={me} focus={arg || undefined} />
-    : current === '/biweekly' ? <Biweekly me={me} />
+    : current === '/outcome' ? <MilestonesPage me={me} />
+    : current === '/apply' ? <ApplyPage me={me} />
     : current === '/people' ? <People me={me} />
     : current === '/path' ? <PathPage me={me} start={arg || undefined} />
     : current === '/iterate' ? <IteratePage me={me} />
     : current === '/council' ? <CouncilPage me={me} />
-    : current === '/select' ? <SelectPage me={me} />
     : current === '/guide' ? <GuidePage />
     : current === '/members' ? <MembersPage me={me} />
     : current === '/courses' ? <CoursesPage me={me} />

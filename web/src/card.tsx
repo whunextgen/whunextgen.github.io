@@ -112,7 +112,7 @@ export function MyCard({ me, todoCount, todo, register, requests, petty, initiat
       { k: 'turn' as const, kd: t('本期'), title: t('主题研讨会'), sub: dm.seminar_ok ? t('本期已签到') : t('本期还没有签到'), right: dm.seminar_ok ? t('已完成') : t('贞'), done: !!dm.seminar_ok },
       { k: 'turn' as const, kd: t('本期'), title: t('周日讲座'), sub: dm.lecture_ok ? t('本期已签到') : t('本期还没有签到'), right: dm.lecture_ok ? t('已完成') : t('贞'), done: !!dm.lecture_ok },
       { k: 'turn' as const, kd: t('本期'), title: t('阶段稿里有本人的改动'), sub: t('所在研究单元本期阶段稿勾选了本人'), right: dm.change_ok ? t('已完成') : t('贞'), done: dm.change_ok, href: '#/iterate' },
-      ...(dm.biweekly_ok != null ? [{ k: 'turn' as const, kd: t('本期'), title: t('负责的研究单元登记双周表并展示阶段稿'), sub: t('每个负责的研究单元都要'), right: dm.biweekly_ok ? t('已完成') : t('贞'), done: dm.biweekly_ok, href: '#/biweekly' }] : []),
+      ...(dm.biweekly_ok != null ? [{ k: 'turn' as const, kd: t('本期'), title: t('负责的研究单元登记双周表并展示阶段稿'), sub: t('每个负责的研究单元都要'), right: dm.biweekly_ok ? t('已完成') : t('贞'), done: dm.biweekly_ok, href: '#/unit/mine/biweekly' }] : []),
     ] : []),
     ...data.ch.sort((a, b) => a.seq - b.seq).map((c) => ({ k: 'term' as const, kd: t('学期'), title: c.title, sub: t('已完成 {progress} / {need}{0}', { progress: c.progress, need: c.need, 0: c.detail ? ` · ${c.detail}` : '' }), right: c.reward, done: c.progress >= c.need })),
   ];
@@ -176,7 +176,7 @@ export function MyCard({ me, todoCount, todo, register, requests, petty, initiat
           return <div key={g} className={`ir-g${num(v) === 0 ? ' zero' : ''}`}><i className="fill" style={{ height: `${Math.round((num(v) / max) * 100)}%` }} /><span className="no">{no}</span><span className="val">{n1(v)}</span><b>{g}</b><span className="cap">{cap}</span></div>; })}</section>
 
         <section className="ir-t ir-half" id="ir-todo"><div className="ir-mono"><span>{t('待办 · 只列与本人有关的事项')}</span><span>{todoCount} {t('项')}</span></div>{todo}</section>
-        <section className="ir-t ir-half" id="ir-reg"><div className="ir-mono"><span>{t('本期登记 · 双周表每两周登记一次')}</span><a href="#/biweekly">{t('双周表 →')}</a></div>{register}</section>
+        <section className="ir-t ir-half" id="ir-reg"><div className="ir-mono"><span>{t('本期登记 · 双周表每两周登记一次')}</span><a href="#/unit/mine/biweekly">{t('双周表 →')}</a></div>{register}</section>
 
         <section className="ir-t ir-tlist" id="ir-tasks">
           <div className="ir-mono"><span>{t('任务列表')}</span><span>{tn('共 {length} 项', { length: items.length })}</span></div>

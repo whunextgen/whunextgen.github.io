@@ -38,8 +38,10 @@ export function navGroups(me: NavMe, inTopic: boolean, hrNav: HrNav): NavGroup[]
     { key: 'mine', label: t('我的'), home: '/', title: t('我的待办'), note: '',
       pages: keep(['/path', t('成长主线')], !s.salaryRead && !!me.has_salary && ['/salary', t('工资')], ['/guide', t('使用指南')]), more: [] },
     { key: 'research', label: t('研究'), home: '/s-research', title: t('研究纵览'), note: '',
-      pages: keep(['/research', t('研究目录')], ['/iterate', t('迭代')], ['/milestones', t('成果')]),
-      more: keep(['/biweekly', t('双周表')], ['/select', t('双选')], ['/apply', t('立项')], ['/promotion', t('组内宣传')], ['/paper-post', t('论文支持')], ['/parallel-report', t('平行投稿报备')]) },
+      // 研究三项（第二轮整理第 4 步）：研究目录分三栏（目录、双选、研究单元申请）；双周表在研究单元主页登，不单列；
+      // 成果 = 投稿、录用、发表，宣传、论文支持、平行投稿报备从成果页进（这里也照列，纵览页「本组的页」不丢入口）
+      pages: keep(['/research', t('研究目录')], ['/iterate', t('迭代')], ['/outcome', t('成果')]),
+      more: keep(['/apply', t('立项')], ['/promotion', t('组内宣传')], ['/paper-post', t('论文支持')], ['/parallel-report', t('平行投稿报备')]) },
     { key: 'finance', label: t('财务'), home: '/s-finance', title: t('财务纵览'), note: '',
       pages: keep((s.seesStaff || s.seesEvaluate) && ['/budget-year', t('年度预算')], s.canUse && ['/requests', t('支出')], s.canUse && ['/resource', t('资源')], s.seesCards && ['/funds', t('项目')], s.seesCards && ['/school', t('入账')], wage, s.seesToken && ['/token', t('代币')]),
       // 年度预算一页（第二轮整理第 2 步）：原预算编制、预算控制、年度决算、预算参数都在页内。
@@ -112,4 +114,16 @@ export const topicHref = (id: string, tab: TopicTab | '' = '', year?: number | s
 export const topicRoute = (route: string) => {
   const m = route.match(/^\/topic\/([^/?#]+)(?:\/(budget|spend|units|people))?(?:\/(\d{4}))?\/?$/);
   return m ? { id: decodeURIComponent(m[1]), tab: (m[2] ?? 'overview') as TopicTab, year: m[3] ?? '' } : null;
+};
+
+// ---------- 研究目录（#/research[/<栏>][/<参数>]）----------
+// 三栏：目录（默认，地址里不写；参数是筛选或研究单元，定位到那一行）、双选（原 #/select）、研究单元申请（原 #/apply 的下半页；参数是 new 或某一份申请）
+export const RESEARCH_TABS = ['dir', 'select', 'apply'] as const;
+export type ResearchTab = typeof RESEARCH_TABS[number];
+export const researchHref = (tab: ResearchTab | '' = '', arg = '') =>
+  `#/research${tab && tab !== 'dir' ? `/${tab}` : ''}${arg ? `/${arg}` : ''}`;
+export const researchRoute = (route: string): { tab: ResearchTab; arg: string } | null => {
+  const m = route.split('?')[0].match(/^\/research(?:\/([^/]+))?(?:\/([^/]+))?\/?$/);
+  if (!m) return null;
+  return m[1] === 'select' || m[1] === 'apply' ? { tab: m[1], arg: m[2] ?? '' } : { tab: 'dir', arg: m[1] ?? '' };
 };

@@ -100,7 +100,9 @@ for (const k of Object.keys(who)) {
 }
 
 // ---------- 三、没有页丢入口 ----------
-const REDIRECT = { '/center': '/s-finance', '/s-spend': '/s-finance' };
+// 第 4 步研究三项：双选并进研究目录（#/research/select）；双周表在研究单元主页登（从研究目录进，旧地址跳 #/unit/mine/biweekly）；里程碑与成果改为成果（#/outcome）。
+// 详细核对在 test/research-three.test.mjs
+const REDIRECT = { '/center': '/s-finance', '/s-spend': '/s-finance', '/select': '/research', '/biweekly': '/research', '/milestones': '/outcome' };
 // 第 2 步：财务岗、中心负责人的原年度预算几页并进年度预算一页（旧地址跳过去，见 test/budget-year.test.mjs）
 const BUDGET_YEAR = { '/plan': '/budget-year', '/budget': '/budget-year', '/caps': '/budget-year', '/review': '/budget-year', '/desk': '/budget-year' };
 // 第 3 步：成员的年度档次、预算编制、复盘并进课题页「预算」一栏（旧地址跳到自己课题的预算栏，见 test/topic-page.test.mjs）；课题页从研究目录进
@@ -136,10 +138,11 @@ const src = main.slice(main.indexOf('export function movedRoute'), main.indexOf(
   .replace('export function movedRoute(route: string): string | null', 'return function (route)');
 const movedRoute = new Function(src)();
 const ID = '11111111-2222-3333-4444-555555555555';
-for (const [from, to] of [['/center', '/s-finance'], ['/s-spend', '/s-finance'], ['/s-spend?year=2026', '/s-finance?year=2026'], ['/s-topic', '/s-finance'], ['/s-topic?a=1', '/s-finance?a=1'], ['/projects', '/research'], [`/projects/${ID}`, `/apply/${ID}`]]) {
+for (const [from, to] of [['/center', '/s-finance'], ['/s-spend', '/s-finance'], ['/s-spend?year=2026', '/s-finance?year=2026'], ['/s-topic', '/s-finance'], ['/s-topic?a=1', '/s-finance?a=1'], ['/projects', '/research'], [`/projects/${ID}`, `/research/apply/${ID}`],
+  ['/select', '/research/select'], ['/biweekly', '/unit/mine/biweekly'], ['/milestones', '/outcome'], ['/apply/unit', '/research/apply'], [`/apply/${ID}`, `/research/apply/${ID}`]]) {
   assert.equal(movedRoute(from), to, `${from} → ${to}`); n++;
 }
-for (const r of ['/', '/s-finance', '/s-center', '/s-system', '/s-research', '/s-fund', '/s-res', '/plan', '/hr/summary', '/research', '/members']) { assert.equal(movedRoute(r), null, `${r} 不跳`); n++; }
+for (const r of ['/', '/s-finance', '/s-center', '/s-system', '/s-research', '/s-fund', '/s-res', '/plan', '/hr/summary', '/research', '/research/select', '/outcome', '/apply', '/iterate', '/members']) { assert.equal(movedRoute(r), null, `${r} 不跳`); n++; }
 assert.ok(/location\.replace\(`#\$\{moved\}`\)/.test(main), '旧地址用 location.replace 换，不留历史'); n++;
 // 站内链接、通知卡片不再指向旧地址
 const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(`${d}/${e.name}`) : /\.tsx?$/.test(e.name) ? [`${d}/${e.name}`] : []);

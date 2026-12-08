@@ -10,7 +10,7 @@ const els = (b: any, id?: string, marks?: any) => { const body = (noticeCard(b, 
 const button = (b: any, id?: string) => els(b, id).main.find((x) => x.tag === 'button');
 let c = parts('研究单元申请待同意：甲 申请在课题「课题一」之下成立「单元一」，使用该课题的预算。请在「课题管理」中同意或退回', '甲');
 ok(c.title === '研究单元申请待同意' && c.fields['申请人'] === '甲' && c.fields['所挂课题'] === '课题一' && c.fields['研究单元'] === '单元一', '待同意：标题和分项', JSON.stringify(c));
-ok(c.btn.url === O + '/#/apply' && c.btn.text.content === '前往办理' && c.kind === 'todo' && c.tag === '待办', '待同意：按钮去立项与延续申请页（研究单元申请一栏），归为待办', JSON.stringify(c.btn));
+ok(c.btn.url === O + '/#/research/apply' && c.btn.text.content === '前往办理' && c.kind === 'todo' && c.tag === '待办', '待同意：按钮去研究目录「研究单元申请」一栏，归为待办', JSON.stringify(c.btn));
 ok(c.text === '使用该课题的预算。请在「课题管理」中同意或退回' && c.note === '正则 · 经办：甲' && c.sub === '11-24 01:00 北京时间', '待同意：正文只留余下的话，落款有经办人，时间在顶栏副行', JSON.stringify(c));
 c = parts('研究单元申请待核对：甲 申请成立「单元一」，挂在课题「课题一」之下，课题负责人已同意，联席会议 2032-06-04 通过');
 ok(c.title === '研究单元申请待核对' && c.fields['联席会议通过'] === '2032-06-04' && c.fields['研究单元'] === '单元一' && c.text === '课题负责人已同意', '待核对：会议日期进分项', JSON.stringify(c));
@@ -24,7 +24,7 @@ ok(c.btn.url === O + '/#/', '不认的链接不用', c.btn.url);
 { const sm = (noticeCard({ text: '研究单元申请待同意：甲 申请在课题「课题一」之下成立「单元一」，使用该课题的预算。' }, O).card as any).config.summary.content;
   ok(sm.startsWith('研究单元申请待同意；') && sm.includes('研究单元 单元一'), '卡片摘要带上要点，旧版网页至少看得到摘要（#138）', sm); }
 c = parts('研究单元申请待同意：甲 申请在课题「课题一」之下成立「单元一」，使用该课题的预算。', '甲', { act: { kind: 'unit_consent', unit: '11111111-2222-3333-4444-555555555555' } });
-ok(c.btn.url === O + '/#/apply/11111111-2222-3333-4444-555555555555', '研究单元申请的卡片直达那一笔（#136），在立项与延续申请页', c.btn.url);
+ok(c.btn.url === O + '/#/research/apply/11111111-2222-3333-4444-555555555555', '研究单元申请的卡片直达那一笔（#136），在研究目录「研究单元申请」一栏', c.btn.url);
 { const m = els({ text: '议题分工：一句', group: true, kind: 'post', mention_ids: [{ id: 'ou_testuserxyzw', name: '甲' }, { id: 'bad"></at>', name: '乙' }] }).main;
   const md = m.find((x: any) => x.tag === 'markdown' && String(x.content).includes('<at id=ou_'));
   ok(md && md.content === '<at id=ou_testuserxyzw></at>', '群通知 @ 具体的人，编号不合法的不放', JSON.stringify(md)); }
@@ -46,11 +46,21 @@ for (const [text, url, name] of [
 c = parts('一句认不出的话');
 ok(c.title === '通知' && c.btn.url === O + '/#/' && c.text === '一句认不出的话', '认不出的句式整句放正文，按钮回首页', JSON.stringify(c));
 c = parts('研究单元立项提醒：你作为第一作者的项目「甲」还没有提交研究单元立项申请。\n请在 11 月 24 日 24:00 前完成', '乙');
-ok(c.title === '研究单元立项提醒' && c.btn.url.endsWith('/#/apply') && c.btn.text.content === '前往办理' && c.text!.includes('\n') && c.kind === 'remind', '立项提醒去立项与延续申请页，正文保留换行，归为提醒', JSON.stringify(c));
+ok(c.title === '研究单元立项提醒' && c.btn.url.endsWith('/#/research/apply') && c.btn.text.content === '前往办理' && c.text!.includes('\n') && c.kind === 'remind', '研究单元立项提醒去研究目录「研究单元申请」一栏，正文保留换行，归为提醒', JSON.stringify(c));
 c = parts('研究单元成立：研究单元「单元一」已成立，挂在课题「课题一」之下，负责人 甲', '乙', { group: true });
 ok(c.title === '研究单元成立' && c.fields['研究单元'] === '单元一' && c.fields['所挂课题'] === '课题一' && c.text === '负责人 甲' && c.btn.url.endsWith('/#/research') && c.kind === 'post' && c.tag === '通报', '群里的成立公告：分项和负责人，归为通报', JSON.stringify(c));
 c = parts('双周表登记情况：本期 11-23 至 12-06，应登记 3 个研究单元，已登记 1 个，未登记 2 个。\n未登记\n· 单元一（甲）');
-ok(c.title === '双周表登记情况' && c.btn.url.endsWith('/#/biweekly') && c.text!.includes('\n· 单元一（甲）'), '双周表汇总去双周表页，名单分行', JSON.stringify(c));
+ok(c.title === '双周表登记情况' && c.btn.url.endsWith('/#/s-research') && c.text!.includes('\n· 单元一（甲）'), '双周表汇总去研究纵览（全中心汇总），名单分行', JSON.stringify(c));
+// 双周表在研究单元主页登（第二轮整理第 4 步）：提醒类去本人研究单元的双周表一节；卡片规则里不再有 #/biweekly、#/select、#/milestones，研究单元申请不再去 #/apply
+for (const [text, url, name] of [
+  ['双周表登记提醒：本期 11-23 至 12-06 明日截止，尚有 2 个研究单元未登记，请负责人或名单内成员尽快登记。', '/#/unit/mine/biweekly', '双周表提醒：本人研究单元的双周表一节'],
+  ['双周表本期结果：11-23 至 12-06 一期的登记已于 11-23 24:00 截止，应登记 3 个研究单元，已登记 1 个，未登记 2 个。', '/#/s-research', '双周表本期结果：研究纵览'],
+  ['研究单元申请「」已退回：原因', '/#/research/apply', '研究单元申请退回：研究单元申请一栏'],
+  ['2032 年度立项申请已开放', '/#/apply', '课题立项照旧去立项'],
+] as [string, string, string][]) { const v = parts(text); ok(v.btn.url === O + url, name, v.btn.url); }
+{ const src = (await import('node:fs')).readFileSync(new URL('../src/index.ts', import.meta.url), 'utf8');
+  const rules = src.slice(src.indexOf('const NOTICE_RULES'), src.indexOf('const NOTICE_FIELDS'));
+  ok(!/'\/(biweekly|select|milestones)'/.test(rules) && !/研究单元[^\n]*'\/apply'/.test(rules) && !src.includes('#/biweekly') && !src.includes('#/apply/${'), '通知卡片规则不再指向旧地址'); }
 { const b2 = button({ text: '说明：已放到知识库', url: 'https://example.test/wiki/x', btn: '查看说明' });
   ok(b2.behaviors[0].default_url === 'https://example.test/wiki/x' && b2.text.content === '查看说明', '通知自带链接的，按钮去该链接', JSON.stringify(b2));
   const b3 = button({ text: '说明：已放到知识库', url: 'javascript:alert(1)', btn: '查看说明' });
@@ -114,6 +124,9 @@ ok(parts('一句话', undefined, { kind: 'pass' }).kind === 'pass' && parts('一
 { const base = { target_id: 'on_abc', summary: '登记双周表：单元一（08-23 至 09-05）', due: '2032-09-05', task_guid: null as string | null };
   const c1 = taskCall({ ...base, act: 'create' }, O, 'app_demo') as any;
   ok(c1.method === 'POST' && c1.path === '/task/v2/tasks?user_id_type=union_id' && c1.body.summary === base.summary && c1.body.due.is_all_day === true && c1.body.due.timestamp === String(Date.UTC(2032, 8, 5)) && c1.body.members[0].id === 'on_abc' && c1.body.members[0].role === 'assignee' && c1.body.origin.href.url.startsWith('https://applink.feishu.cn/'), '建任务：负责人为执行人，截止日为全天，带回中台的链接', JSON.stringify(c1));
+  const U = '11111111-2222-3333-4444-555555555555';
+  ok(decodeURIComponent((taskCall({ ...base, act: 'create', project_id: U }, O, 'app_demo') as any).body.origin.href.url).endsWith(`${O}/#/unit/${U}/biweekly`), '任务链接直达那个研究单元主页的双周表一节');
+  ok((taskCall({ ...base, act: 'create' }, O) as any).body.origin.href.url === `${O}/#/unit/mine/biweekly`, '没有研究单元编号的去本人研究单元的双周表');
   ok((taskCall({ ...base, act: 'create', target_id: 'ou_abc' }, O) as any).path.endsWith('user_id_type=open_id'), '没有跨应用标识的按本应用标识建');
   const c2 = taskCall({ ...base, act: 'done', task_guid: 'guid-0001' }, O, undefined, 1234) as any;
   ok(c2.method === 'PATCH' && c2.path === '/task/v2/tasks/guid-0001' && c2.body.task.completed_at === '1234' && c2.body.update_fields[0] === 'completed_at', '登记后把任务标为完成');

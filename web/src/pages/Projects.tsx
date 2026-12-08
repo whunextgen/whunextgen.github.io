@@ -5,9 +5,9 @@ import { KIND } from './Budget';
 import { t } from '../i18n';
 
 // 原「课题管理」页（#/projects）已拆开：浏览在「研究 › 课题与研究单元」（Research.tsx，#/research），
-// 研究单元申请在「立项与延续申请」（#/apply），预算各年度数字在课题页和「经费使用」。
+// 研究单元申请在研究目录「研究单元申请」一栏（#/research/apply），预算各年度数字在课题页和「经费使用」。
 // 这里留下只有财务岗（budget.setup）用的几项操作：新立课题、在课题下新增研究单元、修改（名称、编号、类型、负责人、在用）、晨星标签。
-// 新立课题在研究目录页首；其余在课题页、研究单元主页页首。
+// 新立课题在研究目录「目录」一栏；其余在课题页、研究单元主页页首。
 export type EditTarget = Project | 'new' | { under: Project };
 
 export function ProjectEditDialog({ target, onClose, onDone }: { target: EditTarget; onClose: () => void; onDone: () => void }) {

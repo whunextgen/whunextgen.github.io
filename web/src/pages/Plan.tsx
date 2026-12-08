@@ -192,7 +192,7 @@ export function PlanPage({ me, start, part }: { me: Me; start: string; part?: 'p
         )}
         {editable && <div className="actions" style={{ justifyContent: 'flex-start' }}>{btn(t('新增档次'), tierAct(), 'sm')}</div>}
         {finance && y.stage === 'declare' && published && <p className="hint">{t('方案已批准。如需修改总预算、直接确定金额的课题或档次，请中心负责人先撤回批准。')}</p>}
-        {published && y.stage === 'declare' && <p className="hint">{tn('立项与延续申请在「{0}」中提交。评定只评课题；研究单元不参加评定，全年随时可以在「{1}」中申请。', { 0: <a href="#/apply">{t('研究 › 立项')}</a>, 1: <a href="#/apply/unit">{t('研究单元申请')}</a> })}</p>}
+        {published && y.stage === 'declare' && <p className="hint">{tn('立项与延续申请在「{0}」中提交。评定只评课题；研究单元不参加评定，全年随时可以在「{1}」中申请。', { 0: <a href="#/apply">{t('研究 › 立项')}</a>, 1: <a href="#/research/apply">{t('研究单元申请')}</a> })}</p>}
       </section>
 
       {!part && decideCard()}

@@ -12,6 +12,9 @@ import { t, tn, LOCALE } from '../i18n';
 import { unitHref } from '../unitBasics';
 import { topicHref, yearHref } from '../nav';
 
+// 双周表的待办链到研究单元主页的双周表一节（#/unit/<编号>/biweekly）
+const isBw = (href: string) => /^#\/unit\/[^/]+\/biweekly$/.test(href);
+
 const wan = (x: number) => t('{0} 万', { 0: (x / 1e4).toFixed(Math.abs(x) >= 1e6 ? 0 : 1) });
 const OPEN: ReqStatus[] = ['pending', 'committed', 'at_school', 'returned'];
 
@@ -142,7 +145,7 @@ export function Home({ me, view: asked = 'home', canUse = true }: { me: Me; view
     count(resOf('approved').length, 'warn', t('资源待分发'), t('资源申请已批准，待分发'), t('分发'), '#/pool');
   }
   // 研究单元申请的待办直达那一笔（#131 #136）
-  const ua = (xs: UnitApply[]) => (xs.length ? `#/apply/${xs[0].id}` : '#/apply/unit');
+  const ua = (xs: UnitApply[]) => (xs.length ? `#/research/apply/${xs[0].id}` : '#/research/apply');
   const uOk = data.uapps.filter((u) => u.can_ok && u.proposed && !u.return_note && !u.parent_ok_at);
   count(uOk.length, 'warn', t('待课题负责人同意'), t('研究单元申请挂在本人负责的课题之下，待课题负责人同意'), t('办理'), ua(uOk));
   const uChk = data.uapps.filter((u) => u.proposed && !u.return_note && !!u.parent_ok_at);
@@ -155,11 +158,12 @@ export function Home({ me, view: asked = 'home', canUse = true }: { me: Me; view
   const parWait = data.pars.filter((r) => r.can_accept).length, parBack = data.pars.filter((r) => r.mine && r.status === 'returned').length;
   if (parWait > 0) todo.push({ tone: 'warn', tag: t('平行投稿报备'), text: t('{parWait} 条平行投稿报备待受理', { parWait }), go: t('受理'), href: '#/parallel-report' });
   if (parBack > 0) todo.push({ tone: 'bad', tag: t('报备已退回'), text: t('{parBack} 条平行投稿报备被退回，按退回原因补充后重新提交', { parBack }), go: t('修改'), href: '#/parallel-report' });
-  // 双周表：只在登记日（每期第一天）登记。当天未登记的列为待办；过了当天未登记的提示逾期和下一个登记日
+  // 双周表：只在登记日（每期第一天）登记。当天未登记的列为待办；过了当天未登记的提示逾期和下一个登记日。
+  // 登记在研究单元主页「本期」的双周表一节（第二轮整理第 4 步），链接直达那个单元的那一节
   for (const s of data.bws.filter((x) => x.can_fill && !x.filled)) {
     todo.push(s.open
-      ? { tone: 'warn', tag: t('双周表'), go: t('登记'), href: '#/biweekly', text: t('今天是登记日：{unit_name} 的双周表请在今天 24:00 前登记，过期不补登', { unit_name: s.unit_name }) }
-      : { tone: 'bad', tag: t('双周表'), go: t('查看'), href: '#/biweekly', text: t('{unit_name} 本期（{0} 至 {1}）的双周表逾期未登记{2}；下一个登记日 {3}', { unit_name: s.unit_name, 0: day(s.period_start), 1: day(s.period_end), 2: s.missed >= 2 ? t('，已连续 {missed} 期，转为停滞，负责人须到联席会议说明', { missed: s.missed }) : t('，由联席会议优先过问'), 3: day(s.register_day) }) });
+      ? { tone: 'warn', tag: t('双周表'), go: t('登记'), href: unitHref(s.project_id, 'biweekly'), text: t('今天是登记日：{unit_name} 的双周表请在今天 24:00 前登记，过期不补登', { unit_name: s.unit_name }) }
+      : { tone: 'bad', tag: t('双周表'), go: t('查看'), href: unitHref(s.project_id, 'biweekly'), text: t('{unit_name} 本期（{0} 至 {1}）的双周表逾期未登记{2}；下一个登记日 {3}', { unit_name: s.unit_name, 0: day(s.period_start), 1: day(s.period_end), 2: s.missed >= 2 ? t('，已连续 {missed} 期，转为停滞，负责人须到联席会议说明', { missed: s.missed }) : t('，由联席会议优先过问'), 3: day(s.register_day) }) });
   }
   if (seesCards) {
     for (const c of active.filter((x) => num(x.avail) < 0))
@@ -300,8 +304,8 @@ export function Home({ me, view: asked = 'home', canUse = true }: { me: Me; view
   const view: HomeView = landing ? 'mine' : asked;
   type Todo = (typeof todo)[number];
   // 待办按去处归到各部分：课题（预算、上限、决算）、支出（申请、报销、备用金）、资源、项目（经费卡）
-  const secOf = (tv: Todo): string => /^#\/(budget|budget-year|caps|review|requests|petty|plan|biweekly|topic)/.test(tv.href) ? 'topic' : /^#\/(school|procure)/.test(tv.href) ? 'fund' : /^#\/(pool|resource)/.test(tv.href) ? 'res' : /^#\/(card|funds|settle|cards)/.test(tv.href) ? 'fund' : 'mine';
-  const risks = todo.filter((tv) => tv.href.startsWith('#/card/') || tv.href === '#/biweekly');
+  const secOf = (tv: Todo): string => /^#\/(budget|budget-year|caps|review|requests|petty|plan|topic)/.test(tv.href) || isBw(tv.href) ? 'topic' : /^#\/(school|procure)/.test(tv.href) ? 'fund' : /^#\/(pool|resource)/.test(tv.href) ? 'res' : /^#\/(card|funds|settle|cards)/.test(tv.href) ? 'fund' : 'mine';
+  const risks = todo.filter((tv) => tv.href.startsWith('#/card/') || isBw(tv.href));
   const todoTable = (rows: Todo[], none: string) => rows.length === 0 ? <Empty>{none}</Empty> : (
     <div className="scroll"><table className="wb-table">
       <thead><tr><th>{t('类型')}</th><th>{t('事项')}</th><th /></tr></thead>
@@ -419,7 +423,7 @@ export function Home({ me, view: asked = 'home', canUse = true }: { me: Me; view
   // ---------- 成员的首页「我的事项」和全部待办 ----------
   const myPetty = data.petty.filter((r) => r.requested_by === me.id && (r.status === 'pending' || r.status === 'approved'));
   const myRes = data.res.filter((r) => r.requested_by === me.id && ['pending', 'reviewed', 'approved'].includes(r.status));
-  const myBw = todo.filter((tv) => tv.href === '#/biweekly');
+  const myBw = todo.filter((tv) => isBw(tv.href));
   const mineTable = mineOpen.length === 0 ? <Empty>{t('暂无进行中的支出申请。')}{mine.length > 0 && <> <a href="#/requests/posted">{t('查看已入账申请')}</a></>}</Empty> : (
     <div className="scroll"><table className="wb-table">
       <thead><tr><th>{t('单据')}</th><th>{t('所属')}</th><th className="r">{t('金额')}</th><th>{t('状态')}</th><th /></tr></thead>
@@ -540,7 +544,7 @@ export function Home({ me, view: asked = 'home', canUse = true }: { me: Me; view
           ], t('课题的资源'))}
           <p className="hint">{t('每个课题、研究单元名下的设备、接口额度和申领记录，在它自己的页面里。')}</p>
         </section>
-        <p className="hint">{tn('研究单元的阶段稿、双周表和投稿与评审在「研究」一组：{0}、{1}。', { 0: <a href="#/research">{t('研究目录')}</a>, 1: <a href="#/milestones">{t('成果')}</a> })}</p>
+        <p className="hint">{tn('研究单元的阶段稿、双周表和投稿与评审在「研究」一组：{0}、{1}。', { 0: <a href="#/research">{t('研究目录')}</a>, 1: <a href="#/outcome">{t('成果')}</a> })}</p>
       </div>
     );
   }

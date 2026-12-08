@@ -149,7 +149,7 @@ export function IteratePage({ me }: { me: Me }) {
   }
   // 不在任何研究单元里的：阶段稿只由研究单元交（本人稿件已并入研究单元，0304），先申请一个研究单元或加入一个
   if (myUnits.length === 0) todos.push({ key: 'no-unit', done: false, text: t('加入或申请一个研究单元'),
-    sub: t('阶段稿只由研究单元交。开题稿、综述、方案报告也是在一个研究单元里交，每两周一份'), go: () => { location.hash = '#/apply'; }, label: t('去申请') });
+    sub: t('阶段稿只由研究单元交。开题稿、综述、方案报告也是在一个研究单元里交，每两周一份'), go: () => { location.hash = '#/research/apply/new'; }, label: t('去申请') });
   // 组织者：本期报告申请要接收或退回；会上记入质疑一条一议；质疑没回应不办结
   if (organizer) {
     const mineCur = cur.filter((x) => x.can_run);
@@ -181,7 +181,7 @@ export function IteratePage({ me }: { me: Me }) {
 
       <section className="wb-sec">
         <h3 id="snap-units">{tn('本期{0}', { 0: word('snapshot') })} <span className="h3sub">{tn('本人负责或在名单里的{0}；{1}、{2}、{3}、{4}都在各自那一行', { 0: word('unit'), 1: actName('submit', 'snapshot'), 2: actName('view', 'snapshot'), 3: actName('edit', 'snapshot'), 4: actName('withdraw', 'snapshot') })}</span></h3>
-        {myUnits.length === 0 ? <Empty>{t('本人尚不在任何已成立的研究单元里。可以申请一个研究单元；也可以回应某个研究单元的一条质疑，经负责人同意即进入该研究单元。')} <a href="#/apply">{t('申请研究单元')}</a></Empty> : (
+        {myUnits.length === 0 ? <Empty>{t('本人尚不在任何已成立的研究单元里。可以申请一个研究单元；也可以回应某个研究单元的一条质疑，经负责人同意即进入该研究单元。')} <a href="#/research/apply/new">{t('申请研究单元')}</a></Empty> : (
           <div className="scroll"><table className="wb-table">
             <thead><tr><th>{t('研究单元')}</th><th>{t('本期阶段稿')}</th><th>{t('研讨会')}</th><th>{t('未回应的质疑')}</th><th /></tr></thead>
             <tbody>{myUnits.map((u) => { const s = data.snaps.find((x) => x.project_id === u.id && x.period_start === per); const ps = s ? data.pitches.filter((x) => x.snapshot_id === s.id) : [];

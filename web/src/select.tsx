@@ -59,7 +59,8 @@ function TrialItem({ tv, setAct }: { tv: Trial; setAct: (a: Act) => void }) {
       </div></li>);
 }
 
-export function SelectPage({ me }: { me: Me }) {
+// inDir：放在研究目录「双选」一栏里（第二轮整理第 4 步，原 #/select），大标题由研究目录给，这里不再出
+export function SelectPage({ me, inDir }: { me: Me; inDir?: boolean }) {
   const { data, error, reload } = useViews<{ rec: Recruit[]; ints: Interest[]; trials: Trial[]; people: PeoplePick[]; persons: PersonPick[] }>(
     { rec: ['recruit'], ints: ['recruit_interest'], trials: ['trial'], people: ['people_pick'], persons: ['person_pick'] });
   const [act, setAct] = useState<Act | null>(null);
@@ -89,7 +90,7 @@ export function SelectPage({ me }: { me: Me }) {
     </div>);
   return (
     <div className="wb">
-      <div className="top"><h2>{t('双选')}</h2><a href="#/guide">{t('查看使用指南')}</a></div>
+      {inDir ? <p className="hint" style={{ margin: '0 0 8px' }}><a href="#/guide">{t('查看使用指南')}</a></p> : <div className="top"><h2>{t('双选')}</h2><a href="#/guide">{t('查看使用指南')}</a></div>}
       <p className="lede">{t('中心已有的 Intern、Assistant 和硕士研究生选择参与的课题和研究单元。看课题和研究单元的介绍、阶段稿和还没回应的质疑，表达意向或直接私聊负责人，谈妥后由负责人加入成员名单；新加入的可以开一个月的试做期，期满结论报联席会议备案。规则见联席会议议题《项目双选与试做期规则（草案）》。')}</p>
       <section className="wb-sec"><h3>{t('我的试做')}</h3>
         {myTrials.length > 0 || mentoring.length > 0
@@ -148,7 +149,7 @@ export function UnitRecruit({ unit, me, onChange }: { unit: Project; me: Me; onC
         {unit.can_manage_unit && active && <button className="sm ghost" onClick={() => rpc('set_unit_recruiting', { unit: unit.id, on: !unit.recruiting }).then(onChange)}>{unit.recruiting ? t('关上在招募') : t('打开在招募')}</button>}
         {manage && <button className="sm ghost" onClick={() => setAct(trialActOf(unit, persons, people, me))}>{t('加入并开始试做')}</button>}
         {r && !r.am_member && r.recruiting && (r.my_interest ? <span className="sub2" style={{ marginLeft: 0 }}>{t('已表达意向')}</span> : <button className="sm ghost" onClick={() => setAct(interestActOf(r))}>{t('表达意向')}</button>)}
-        <a className="btn ghost sm" href="#/select">{t('双选')}</a>
+        <a className="btn ghost sm" href="#/research/select">{t('双选')}</a>
       </div>
       {manage && <>
         <h4>{t('收到的意向')} <span className="sub2">{ints.length} {t('条')}</span></h4>

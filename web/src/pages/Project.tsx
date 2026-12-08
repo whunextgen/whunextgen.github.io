@@ -201,7 +201,7 @@ export function TopicPage({ me, id: idArg, tab: tabArg, start }: { me: Me; id: s
       <h4>{t('最近里程碑')}</h4>
       {recent.length === 0 ? <Empty>{t('本课题的研究单元还没有里程碑。')}</Empty>
         : <ul className="ov-list">{recent.map((u) => <li key={u.id}><a href={unitHref(u.id, 'outcome')}>{u.name}</a><span className="sub2">{milestone(u)}</span></li>)}</ul>}
-      <div className="actions" style={{ justifyContent: 'flex-start' }}><button className="ghost sm" onClick={() => go('units')}>{t('看研究单元')}</button><a className="btn ghost sm" href="#/milestones">{t('全中心的成果')}</a></div>
+      <div className="actions" style={{ justifyContent: 'flex-start' }}><button className="ghost sm" onClick={() => go('units')}>{t('看研究单元')}</button><a className="btn ghost sm" href="#/outcome">{t('全中心的成果')}</a></div>
     </section>}
   </>;
 
@@ -374,7 +374,7 @@ export function TopicPage({ me, id: idArg, tab: tabArg, start }: { me: Me; id: s
           <tr key={u.id} style={u.unit_status === 'ended' ? { opacity: .6 } : undefined}>
             <td className="mono">{u.code}</td>
             <td><a href={unitHref(u.id)}>{u.name}</a><span className="sub2">{u.owner_name ?? '—'}</span>
-              {waiting.has(u.id) && (() => { const ua = data.uapps.find((x) => x.id === u.id); const [lb, tone] = ua ? unitStage(ua) : [t('待立项'), 'warn'] as const; return <> <Badge tone={tone}><a href={`#/apply/${u.id}`}>{lb}</a></Badge></>; })()}</td>
+              {waiting.has(u.id) && (() => { const ua = data.uapps.find((x) => x.id === u.id); const [lb, tone] = ua ? unitStage(ua) : [t('待立项'), 'warn'] as const; return <> <Badge tone={tone}><a href={`#/research/apply/${u.id}`}>{lb}</a></Badge></>; })()}</td>
             <td><UnitStatusBadge s={u.unit_status} />{u.unit_status === 'active' && u.recruiting && <span className="sub2">{t('在招募')}</span>}</td>
             <td>{u.unit_status !== 'active' ? '—' : u.snapshot_in ? <a href={`#/snapshot/${u.snapshot_id}`}><Badge tone="ok">{t('已交')}</Badge></a> : <span className="sub2" style={{ marginLeft: 0 }}>{t('未交')}</span>}</td>
             <td>{u.unit_status !== 'active' ? '—' : u.biweekly_in ? <Badge tone="ok">{t('已登')}</Badge> : <span className="sub2" style={{ marginLeft: 0 }}>{t('未登')}</span>}
@@ -382,7 +382,7 @@ export function TopicPage({ me, id: idArg, tab: tabArg, start }: { me: Me; id: s
             <td className="wrap">{milestone(u) || '—'}</td></tr>))}</tbody>
       </table></div>}
       <div className="actions" style={{ justifyContent: 'flex-start' }}>
-        {r.active && !proposed && <a className="btn sm" href="#/apply/new">{t('申请研究单元')}</a>}
+        {r.active && !proposed && <a className="btn sm" href="#/research/apply/new">{t('申请研究单元')}</a>}
         <a className="btn ghost sm" href={`#/research`}>{t('研究目录')}</a>
       </div>
     </section>

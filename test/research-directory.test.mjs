@@ -82,24 +82,25 @@ const src = main.slice(main.indexOf('export function movedRoute'), main.indexOf(
 const movedRoute = new Function(src)();
 const ID = '11111111-2222-3333-4444-555555555555';
 assert.equal(movedRoute('/projects'), '/research'); n++;
-assert.equal(movedRoute(`/projects/${ID}`), `/apply/${ID}`); n++;                                 // 研究单元申请的定位（待办、飞书卡片）
+assert.equal(movedRoute(`/projects/${ID}`), `/research/apply/${ID}`); n++;                        // 研究单元申请的定位（待办、飞书卡片）；第 4 步起在研究目录「研究单元申请」一栏
 assert.equal(movedRoute('/s-topic'), '/s-finance'); n++;
-for (const r of ['/research', '/s-finance', '/apply', `/unit/${ID}`, `/topic/${ID}`, '/biweekly', '/']) { assert.equal(movedRoute(r), null); n++; }
+for (const r of ['/research', '/s-finance', '/apply', `/unit/${ID}`, `/topic/${ID}`, '/']) { assert.equal(movedRoute(r), null); n++; }
+assert.equal(movedRoute('/biweekly'), '/unit/mine/biweekly'); n++;                               // 第 4 步：双周表在研究单元主页登
 assert.equal(movedRoute(`/project/${ID}`), `/topic/${ID}`); n++;                                  // 第 3 步：课题页改到 #/topic，研究单元再由课题页转去 #/unit
 assert.ok(/location\.replace\(`#\$\{moved\}`\)/.test(main), '旧地址用 location.replace 换，不留历史'); n++;
 const nav = readFileSync('web/src/nav.ts', 'utf8');   // 边栏各组定义在 nav.ts（第二轮整理）
 for (const [label, home] of [['研究', '/s-research'], ['财务', '/s-finance']]) { assert.ok(nav.includes(`label: t('${label}'), home: '${home}'`), `导航「${label}」组标题进 ${home}`); n++; }
-for (const p of ['/research', '/iterate', '/biweekly', '/select', '/milestones', '/apply', '/promotion', '/paper-post', '/parallel-report', '/budget-year', '/requests', '/petty', '/resource', '/ask', '/guide', '/path', '/members', '/courses', '/council', '/tasks', '/group-notice']) {
+for (const p of ['/research', '/iterate', '/outcome', '/apply', '/promotion', '/paper-post', '/parallel-report', '/budget-year', '/requests', '/petty', '/resource', '/ask', '/guide', '/path', '/members', '/courses', '/council', '/tasks', '/group-notice']) {
   assert.ok(nav.includes(`['${p}', t(`), `导航里少了 ${p}`); n++;
 }
 assert.ok(!nav.includes("['/projects', t(") && !nav.includes("home: '/s-topic'") && !nav.includes("home: '/s-spend'"), '导航不再有课题管理、课题汇总、经费使用'); n++;
 const notices = worker.slice(worker.indexOf("[/^实际币投入/"), worker.indexOf("[/双周表/, '双周表'"));
 assert.ok(!notices.includes("'/projects'") && !worker.includes('#/projects/${'), '通知卡片不再指向课题管理'); n++;
 const bwPage = readFileSync('web/src/pages/Biweekly.tsx', 'utf8');
-assert.ok(!bwPage.includes('BiweeklyHistory rows={of(') && bwPage.includes('href="#/research"'), '双周表页的全部研究单元列表换成研究目录的链接'); n++;
-assert.ok(bwPage.includes('<ReportForm'), '双周表的登记还在'); n++;
-const apply = readFileSync('web/src/pages/Apply.tsx', 'utf8');
-assert.ok(/export function ApplyPage[\s\S]*<UnitApplyCard me=\{me\} focus=\{focus\} \/>/.test(apply), '研究单元申请在立项与延续申请页，带定位'); n++;
+assert.ok(!bwPage.includes('export function Biweekly(') && /export function ReportForm\(/.test(bwPage), '双周表不再单独成页，登记表留给研究单元主页用（第 4 步）'); n++;
+assert.ok(readFileSync('web/src/pages/Unit.tsx', 'utf8').includes('<ReportForm'), '双周表的登记在研究单元主页'); n++;
+const research = readFileSync('web/src/pages/Research.tsx', 'utf8');
+assert.ok(/<UnitApplyCard me=\{me\} focus=\{sub \|\| undefined\} \/>/.test(research), '研究单元申请在研究目录「研究单元申请」一栏，带定位（第 4 步）'); n++;
 const staff = readFileSync('web/src/pages/Projects.tsx', 'utf8');
 for (const k of ["'save_project'", "'set_project_morningstar'", '新增研究单元', '新立课题']) { assert.ok(staff.includes(k) || page.includes(k), `课题管理里财务岗的操作没丢：${k}`); n++; }
 for (const f of ['web/src/pages/Project.tsx', 'web/src/pages/Unit.tsx']) { assert.ok(readFileSync(f, 'utf8').includes('<ProjectStaffActs'), `${f} 页首有财务岗操作`); n++; }

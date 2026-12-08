@@ -173,7 +173,7 @@ export function UnitMilestones({ unit, me, snaps }: { unit: Project; me: Me; sna
   </>;
 }
 
-// 全中心最近的里程碑：#/milestones 和研究汇总共用。可按类型、课题筛；limit 给了只列最近几条（研究汇总用）
+// 全中心最近的里程碑：成果页（#/outcome）和研究纵览共用。可按类型、课题筛；limit 给了只列最近几条（研究汇总用）
 export function MilestoneFeed({ limit, filters = true }: { limit?: number; filters?: boolean }) {
   const { data } = useViews<{ ms: Milestone[] }>({ ms: ['milestone'] });
   const [kind, setKind] = useState<'' | MilestoneKind>('');
@@ -198,7 +198,7 @@ export function MilestoneFeed({ limit, filters = true }: { limit?: number; filte
         <td>{m.topic_id ? <a href={topicHref(m.topic_id)}>{m.topic_code}</a> : '—'}</td>
       </tr>)}</tbody>
     </table></div>}
-    {limit && all.length > limit && <p className="hint">{tn('只列最近 {n} 条，全部在「{0}」。', { n: limit, 0: <a href="#/milestones">{t('成果')}</a> })}</p>}
+    {limit && all.length > limit && <p className="hint">{tn('只列最近 {n} 条，全部在「{0}」。', { n: limit, 0: <a href="#/outcome">{t('成果')}</a> })}</p>}
   </>;
 }
 
