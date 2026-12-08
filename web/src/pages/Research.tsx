@@ -63,9 +63,9 @@ export function ResearchDir({ me, arg = '' }: { me: Me; arg?: string }) {
   const go = (id: string) => { location.hash = unitHref(id).slice(1); };
   return (
     <>
-      <div className="top"><h2>{t('课题与研究单元')}</h2>
+      <div className="top"><h2>{t('研究目录')}</h2>
         <div className="acts"><a className="btn" href="#/apply/new">{t('申请研究单元')}</a>{staff && <button className="ghost" onClick={() => setNewTopic(true)}>{t('新立课题')}</button>}</div></div>
-      <p className="lede">{tn('课题管钱，研究单元管迭代。这里按课题列出全部研究单元：状态、本期阶段稿交了没有、本期双周表登了没有、最近里程碑。阶段稿、质疑和投稿全中心公开，这一页不列预算；预算和支出在课题页和「{0}」。点一行进入研究单元主页，点课题名称进入课题页。', { 0: <a href="#/s-spend">{t('经费使用')}</a> })}</p>
+      <p className="lede">{tn('课题管钱，研究单元管迭代。这里按课题列出全部研究单元：状态、本期阶段稿交了没有、本期双周表登了没有、最近里程碑。阶段稿、质疑和投稿全中心公开，这一页不列预算；预算和支出在课题页和「{0}」。点一行进入研究单元主页，点课题名称进入课题页。', { 0: <a href="#/s-finance">{t('财务')}</a> })}</p>
       {todo > 0 && <p className="msg warn">{tn('有 {n} 份研究单元申请等你办理，在「{0}」里同意、退回或核对。', { n: todo, 0: <a href="#/apply/unit">{t('立项与延续申请')}</a> })}</p>}
       <div className="tabs" style={{ marginBottom: 12, alignItems: 'center' }}>
         {FILTERS.map(([k, label]) => <button key={k} className="sm" aria-pressed={f === k} onClick={() => pick(k)}>{label}</button>)}
@@ -100,7 +100,7 @@ export function ResearchDir({ me, arg = '' }: { me: Me; arg?: string }) {
               {publics.map((p) => <tr key={p.id} className="click" onClick={(e) => { if (!(e.target as HTMLElement).closest('a')) location.hash = `/project/${p.id}`; }}>
                 <td className="mono">{p.code}</td><td><a href={`#/project/${p.id}`}>{p.name}</a><span className="sub2">{t('公共 · 只有预算和支出，无单元')}</span></td></tr>)}</tbody>
           </table></div>}
-          <p className="hint">{tn('本期是 {0} 起的两周。「本期已交」数的是进行中的研究单元本期交了阶段稿的个数；双周表只在每期第一天登记；连续两期没登的标「停滞」。最近里程碑是本稿时间线上最近的一个点（投稿、评审结果、被拒、录用、发表等），全部的点和成果在「{1}」。已结束的研究单元只有负责人、名单里的人、财务岗和中心负责人看得到。', { 0: data.units[0] ? day(data.units[0].period_start) : '—', 1: <a href="#/milestones">{t('里程碑与成果')}</a> })}</p>
+          <p className="hint">{tn('本期是 {0} 起的两周。「本期已交」数的是进行中的研究单元本期交了阶段稿的个数；双周表只在每期第一天登记；连续两期没登的标「停滞」。最近里程碑是本稿时间线上最近的一个点（投稿、评审结果、被拒、录用、发表等），全部的点和成果在「{1}」。已结束的研究单元只有负责人、名单里的人、财务岗和中心负责人看得到。', { 0: data.units[0] ? day(data.units[0].period_start) : '—', 1: <a href="#/milestones">{t('成果')}</a> })}</p>
         </section>
       )}
       {newTopic && <ProjectEditDialog target="new" onClose={() => setNewTopic(false)} onDone={reload} />}
@@ -142,7 +142,7 @@ export function ResearchSummary({ me }: { me: Me }) {
             <td className="r">{r.n}</td><td className="r">{r.snap} / {r.n}</td><td className="r">{r.bw} / {r.n}</td><td className="r">{r.stall || '·'}</td></tr>)}
             <tr><th>{t('合计')}</th><th className="r">{live.length}</th><th className="r">{sum('snap')} / {live.length}</th><th className="r">{sum('bw')} / {live.length}</th><th className="r">{byTopic.reduce((s, r) => s + r.stall, 0) || '·'}</th></tr></tbody>
         </table></div>}
-        <p className="hint">{tn('逐个研究单元看在「{0}」；只看本期还没交阶段稿的，点「{1}」。', { 0: <a href="#/research">{t('课题与研究单元')}</a>, 1: <a href="#/research/missing">{t('本期未交')}</a> })}</p>
+        <p className="hint">{tn('逐个研究单元看在「{0}」；只看本期还没交阶段稿的，点「{1}」。', { 0: <a href="#/research">{t('研究目录')}</a>, 1: <a href="#/research/missing">{t('本期未交')}</a> })}</p>
       </section>
       <section className="wb-sec">
         {head('02', t('最近里程碑'), t('全中心的投稿、评审结果、录用、发表 · 点研究单元看它的时间线'))}
@@ -163,7 +163,7 @@ export function MilestonesPage({ me }: { me: Me }) {
   const mineUnits = data.projects.filter((p) => p.layer === 'paper' && p.unit_status === 'active' && (me.role === 'director' || p.member || p.owner_id === me.id));
   return (
     <>
-      <div className="top"><h2>{t('里程碑与成果')}</h2></div>
+      <div className="top"><h2>{t('成果')}</h2></div>
       <p className="lede">{tn('研究单元只有三个状态：申请中、进行中、已结束。投稿、评审结果、被拒、录用、发表都是迭代时间线上的点，可以重复。打点在研究单元主页「里程碑与成果」标签，负责人、名单里的人和中心负责人可以打；录用、发表自动生成成果。平行投稿报备挂在投稿点下，论文支持挂在成果下；原来的入口「{0}」「{1}」照旧能用。', { 0: <a href="#/parallel-report">{t('平行投稿报备')}</a>, 1: <a href="#/paper-post">{t('论文支持')}</a> })}</p>
       <section className="card"><h3>{t('最近的里程碑')}</h3><MilestoneFeed /></section>
       <section className="card"><h3>{t('成果')} <span className="h3sub">{t('由录用、发表生成，一篇一条')}</span></h3><AchievementList /></section>

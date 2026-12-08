@@ -47,7 +47,7 @@ export function TokenMine({ me }: { me: Me }) {
   const myShares = data.shares.filter((s) => s.user_id === me.id);
   return (
     <>
-      <p className="hint" style={{ margin: '0 0 10px' }}>{tn('池子份额按投给研究单元的币记：投入多少记多少份额，花掉和季末作废只减余额，不减份额。研究单元取得第一个外部成果时池子解锁，按份额铸造实际币，不过期。回应质疑和其他任务一样发名义币，未回应的质疑在「{0}」。', { 0: <a href="#/iterate">{t('阶段稿与质疑')}</a> })}</p>
+      <p className="hint" style={{ margin: '0 0 10px' }}>{tn('池子份额按投给研究单元的币记：投入多少记多少份额，花掉和季末作废只减余额，不减份额。研究单元取得第一个外部成果时池子解锁，按份额铸造实际币，不过期。回应质疑和其他任务一样发名义币，未回应的质疑在「{0}」。', { 0: <a href="#/iterate">{t('迭代')}</a> })}</p>
       {myShares.length === 0 ? <Empty>{t('本人尚未在任何研究单元的池子里有份额。')}</Empty> : (
         <div className="scroll"><table className="wb-table">
           <thead><tr><th>{t('研究单元')}</th><th>{t('状态')}</th><th className="r">{t('本人的份额')}</th><th className="r">{t('占比')}</th></tr></thead>
@@ -207,7 +207,7 @@ export function TokenSystem({ me }: { me: Me }) {
   if (fc && issued(fc) > 0 && burned(fc) / issued(fc) < 0.3) warn.push(t('本季度新发 {0}，用掉和过期合计 {1}，不到三成，币在积压。', { 0: issued(fc).toFixed(0), 1: burned(fc).toFixed(0) }));
   return (
     <>
-      <div className="top"><h2>{t('代币系统')}</h2></div>
+      <div className="top"><h2>{t('代币')}</h2></div>
       <p className="lede">{t('名义币和实际币的发行、兑换和流通。名义币当季作废：做任务、按期发放、回应质疑、课题预算兑换得的，以及研究单元账上的；实际币不过期：成果按池子份额铸造，以后可开放兑换绩效。出：研究单元换 GPU 卡时、换 API 额度、到期作废。投给研究单元只是从个人账转到单元账，总量不变。')}</p>
       <div className="tiles">
         <Tile k={t('流通量')} v={out.toFixed(0)} f={n ? t('个人 {0} · 研究单元 {1}', { 0: num(n.out_person).toFixed(0), 1: num(n.out_unit).toFixed(0) }) : ''} />

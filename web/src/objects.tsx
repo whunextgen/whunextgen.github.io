@@ -34,7 +34,7 @@ export function SnapshotPage({ id }: { id: string }) {
   const settled = data.queries.filter((q) => q.resolved_period === s.period_start && q.project_id === s.project_id && q.status === 'resolved');
   return (
     <div className="wb">
-      <Head crumb={<><a href="#/iterate">{t('阶段稿与质疑')}</a> {tn('› {0} › 第 {seq} 次阶段稿', { 0: <a href={unitHref(s.project_id, 'history')}>{s.project_name}</a>, seq: s.seq })}</>}
+      <Head crumb={<><a href="#/iterate">{t('迭代')}</a> {tn('› {0} › 第 {seq} 次阶段稿', { 0: <a href={unitHref(s.project_id, 'history')}>{s.project_name}</a>, seq: s.seq })}</>}
         title={t('第 {seq} 次阶段稿', { seq: s.seq })} eyebrow={t('{0} · {1} 起一期 · {2} 提交', { 0: whose(s), 1: day(s.period_start), 2: s.submitted_by_name ?? '' })} />
       <section className="wb-sec">
         <h3>{t('稿件')}{s.aldine_commit && <span className="h3sub">{tn('从 Aldine 提交 · 版本 {0}', { 0: <code key="v">{s.aldine_commit.slice(0, 7)}</code> })}</span>}</h3>
@@ -87,7 +87,7 @@ export function QueryPage({ id }: { id: string }) {
   const people = [...data.people].filter((p) => !q.team.some((m) => m.id === p.id)).sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((p): [string, string] => [p.id, p.name]);
   return (
     <div className="wb">
-      <Head crumb={<><a href="#/iterate">{t('阶段稿与质疑')}</a> {tn('› {0} › 质疑', { 0: <a href={unitHref(q.project_id)}>{q.project_name}</a> })}</>}
+      <Head crumb={<><a href="#/iterate">{t('迭代')}</a> {tn('› {0} › 质疑', { 0: <a href={unitHref(q.project_id)}>{q.project_name}</a> })}</>}
         title={`${q.axis_label} · ${q.body.length > 30 ? q.body.slice(0, 30) + '……' : q.body}`} eyebrow={t('{0} · 第 {snapshot_seq} 次阶段稿 · {seminar_name} · {1} 起一期{2}', { 0: ax ? ax[2] : '', snapshot_seq: q.snapshot_seq, seminar_name: q.seminar_name, 1: day(q.period_start), 2: q.raised_by_name ? t(' · 提出人 {raised_by_name}', { raised_by_name: q.raised_by_name }) : '' })} />
       <section className="wb-sec">
         <h3>{t('状态')} <Badge tone={QST[q.status][0]}>{QST[q.status][1]}</Badge></h3>
@@ -154,7 +154,7 @@ export function SeminarPage({ code }: { code: string }) {
   const byPeriod = [...new Set(data.pitches.map(meetOf))].sort().reverse();
   return (
     <div className="wb">
-      <Head crumb={<><a href="#/iterate">{t('阶段稿与质疑')}</a> {t('› 主题研讨会')}</>} title={t('{name}主题研讨会', { name: s.name })} eyebrow={t('组织者 {0} · 主题只是开会的名目，研究单元和课题不固定归入某一个', { 0: s.organizer_name ?? t('尚未指定') })} />
+      <Head crumb={<><a href="#/iterate">{t('迭代')}</a> {t('› 主题研讨会')}</>} title={t('{name}主题研讨会', { name: s.name })} eyebrow={t('组织者 {0} · 主题只是开会的名目，研究单元和课题不固定归入某一个', { 0: s.organizer_name ?? t('尚未指定') })} />
       <SeminarChat code={s.code} chatName={s.chat_name ?? null} hasChat={!!s.has_chat} mine={s.mine} onCalendar={s.on_calendar !== false} />
       <SessionList kind="seminar" seminar={s.code} canSchedule={s.mine} title={t('下一次与排期')} />
       {byPeriod.length === 0 ? <Empty>{t('还没有阶段稿提交给这个研讨会。')}</Empty> : byPeriod.map((p) => { const rows = data.pitches.filter((x) => meetOf(x) === p); return (
@@ -188,7 +188,7 @@ export function CoursesPage({ me }: { me: Me }) {
   const groups: [string, string][] = [['intern', t('Intern（RI）')], ['assistant', t('Assistant（RA）')], ['researcher', 'Researcher']];
   return (
     <div className="wb">
-      <div className="top"><h2>{t('训练课程')}</h2></div>
+      <div className="top"><h2>{t('课程')}</h2></div>
       <p className="lede">{t('课程为完成任务提供方法上的支持，按身份开设，自愿参加。除 Intern 的三项入门训练外，课程不是取得身份的条件。入门训练（T101、T102、T103）按签到出勤由中台自动认定。')}</p>
       {groups.map(([k, n]) => { const rows = data.courses.filter((c) => c.audience === k).sort((a, b) => a.seq - b.seq); return (
         <section className="wb-sec" key={k}>

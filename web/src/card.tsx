@@ -160,7 +160,7 @@ export function MyCard({ me, todoCount, todo, register, requests, petty, initiat
               {td?.rev_done ? <b>{t('已完成')}{td.rev_streak > 0 ? t(' · 连续修订 {0} 日', { 0: td.rev_streak + 1 }) : ''}</b> : <button className="sm" onClick={() => setAct(revAct())}>{t('登记修订')}</button>}</div>
             <div className={td?.pick_query && !td.push_done ? 'now' : ''}><span className="ir-mono">{t('日常 02 · 推进 · 当日抽取')}</span>
               <h4>{td?.pick_query_body ?? t('队里没有未回应的质疑')}</h4>
-              <p>{td?.pick_query ? t('自本人所在队伍的质疑中抽取：{pick_query_project_name} · {0}。当日有所推进并修订稿件。', { pick_query_project_name: td.pick_query_project_name, 0: AX[td.pick_query_axis ?? ''] ?? '' }) : <>{tn('到「{0}」申请入队。', { 0: <a href="#/iterate">{t('阶段稿与质疑')}</a> })}</>}</p>
+              <p>{td?.pick_query ? t('自本人所在队伍的质疑中抽取：{pick_query_project_name} · {0}。当日有所推进并修订稿件。', { pick_query_project_name: td.pick_query_project_name, 0: AX[td.pick_query_axis ?? ''] ?? '' }) : <>{tn('到「{0}」申请入队。', { 0: <a href="#/iterate">{t('迭代')}</a> })}</>}</p>
               <b>{td?.push_done ? t('已完成') : t('次日更换')}</b></div>
             <div className={td?.pick_snapshot && !td.review_done ? 'now' : ''}><span className="ir-mono">{t('日常 03 · 审阅 · 当日抽取')}</span>
               <h4>{td?.pick_snapshot ? t('审阅「{pick_snapshot_project_name}」第 {pick_snapshot_seq} 次阶段稿并提交意见', { pick_snapshot_project_name: td.pick_snapshot_project_name, pick_snapshot_seq: td.pick_snapshot_seq }) : t('近两期没有其他研究单元的阶段稿')}</h4>

@@ -2,7 +2,7 @@
 // 一、视图的列、不带预算数字，页面用的视图都在 Worker 的白名单里；
 // 二、可见性与 api.project 一致：已成立、申请中的全中心可见，已结束的只有财务岗、负责人、名单里的人和中心负责人看得到；
 // 三、本期阶段稿、本期双周表、最近里程碑、我参与的各列的口径；
-// 四、导航与旧地址：课题管理 → 研究目录（研究单元申请的定位 → 立项与延续申请），课题汇总 → 经费使用；通知卡片不再指向旧地址。
+// 四、导航与旧地址：课题管理 → 研究目录（研究单元申请的定位 → 立项与延续申请），课题汇总 → 财务纵览（第二轮整理起经费使用并入财务）；通知卡片不再指向旧地址。
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
@@ -83,14 +83,15 @@ const movedRoute = new Function(src)();
 const ID = '11111111-2222-3333-4444-555555555555';
 assert.equal(movedRoute('/projects'), '/research'); n++;
 assert.equal(movedRoute(`/projects/${ID}`), `/apply/${ID}`); n++;                                 // 研究单元申请的定位（待办、飞书卡片）
-assert.equal(movedRoute('/s-topic'), '/s-spend'); n++;
-for (const r of ['/research', '/s-spend', '/apply', `/unit/${ID}`, `/project/${ID}`, '/biweekly', '/']) { assert.equal(movedRoute(r), null); n++; }
+assert.equal(movedRoute('/s-topic'), '/s-finance'); n++;
+for (const r of ['/research', '/s-finance', '/apply', `/unit/${ID}`, `/project/${ID}`, '/biweekly', '/']) { assert.equal(movedRoute(r), null); n++; }
 assert.ok(/location\.replace\(`#\$\{moved\}`\)/.test(main), '旧地址用 location.replace 换，不留历史'); n++;
-for (const [label, home] of [['研究', '/s-research'], ['经费使用', '/s-spend']]) { assert.ok(main.includes(`label: t('${label}'), home: '${home}'`), `导航「${label}」组标题进 ${home}`); n++; }
+const nav = readFileSync('web/src/nav.ts', 'utf8');   // 边栏各组定义在 nav.ts（第二轮整理）
+for (const [label, home] of [['研究', '/s-research'], ['财务', '/s-finance']]) { assert.ok(nav.includes(`label: t('${label}'), home: '${home}'`), `导航「${label}」组标题进 ${home}`); n++; }
 for (const p of ['/research', '/iterate', '/biweekly', '/select', '/milestones', '/apply', '/promotion', '/paper-post', '/parallel-report', '/plan', '/budget', '/requests', '/petty', '/resource', '/ask', '/guide', '/path', '/members', '/courses', '/council', '/tasks', '/group-notice']) {
-  assert.ok(main.includes(`['${p}', t(`), `导航里少了 ${p}`); n++;
+  assert.ok(nav.includes(`['${p}', t(`), `导航里少了 ${p}`); n++;
 }
-assert.ok(!main.includes("['/projects', t(") && !main.includes("home: '/s-topic'"), '导航不再有课题管理、课题汇总'); n++;
+assert.ok(!nav.includes("['/projects', t(") && !nav.includes("home: '/s-topic'") && !nav.includes("home: '/s-spend'"), '导航不再有课题管理、课题汇总、经费使用'); n++;
 const notices = worker.slice(worker.indexOf("[/^实际币投入/"), worker.indexOf("[/双周表/, '双周表'"));
 assert.ok(!notices.includes("'/projects'") && !worker.includes('#/projects/${'), '通知卡片不再指向课题管理'); n++;
 const bwPage = readFileSync('web/src/pages/Biweekly.tsx', 'utf8');

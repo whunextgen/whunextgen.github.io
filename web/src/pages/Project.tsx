@@ -33,14 +33,14 @@ export function ProjectPage({ me, id, start }: { me: Me; id: string; start: stri
   useEffect(() => { if (isPaper) location.replace(unitHref(id)); }, [isPaper, id]);
   if (!data || isPaper) return <Loading error={error} />;
   const r = data.projects.find((x) => x.id === id);
-  if (!r) return <><div className="top"><h2>{t('课题')}</h2></div><Empty>{t('课题或研究单元不存在或无权查看。')}<a href="#/research">{t('返回课题与研究单元')}</a></Empty></>;
+  if (!r) return <><div className="top"><h2>{t('课题')}</h2></div><Empty>{t('课题或研究单元不存在或无权查看。')}<a href="#/research">{t('返回研究目录')}</a></Empty></>;
   const un = typeText(r);   // 本页是课题、研究单元还是中心公共开支
   const renameAct = (): Act => ({ title: t('修改名称：{name}', { name: r.name }), submitLabel: t('保存'),
     hint: t('只改名称，编号 {code}、负责人和{0}不变。{1}', { code: r.code, 0: r.layer === 'paper' ? t('所挂课题') : t('名下的研究单元'), 1: r.layer === 'paper' ? t('改名后通知所挂课题的负责人。') : t('改名后通知中心负责人。') }),
     fields: [{ name: 'name', label: t('名称'), value: r.name }], run: (v) => rpc('rename_project', { id: r.id, name: v.name }) });
   const head = (
     <div className="top">
-      <div className="crumb"><a href="#/research">{t('课题与研究单元')}</a>{r.layer === 'paper' && r.parent_id && <> / {data.projects.some((x) => x.id === r.parent_id && x.seen) ? <a href={`#/project/${r.parent_id}`}>{r.parent_name}</a> : r.parent_name}</>} · {r.code} · {typeText(r)}{r.owner_name ? t(' · 负责人 {owner_name}', { owner_name: r.owner_name }) : ''}{r.active ? '' : r.layer === 'paper' ? t(' · 已结束') : t(' · 已停用')}</div>
+      <div className="crumb"><a href="#/research">{t('研究目录')}</a>{r.layer === 'paper' && r.parent_id && <> / {data.projects.some((x) => x.id === r.parent_id && x.seen) ? <a href={`#/project/${r.parent_id}`}>{r.parent_name}</a> : r.parent_name}</>} · {r.code} · {typeText(r)}{r.owner_name ? t(' · 负责人 {owner_name}', { owner_name: r.owner_name }) : ''}{r.active ? '' : r.layer === 'paper' ? t(' · 已结束') : t(' · 已停用')}</div>
       <h2>{r.name}{r.mine && r.active && r.kind !== 'public' && !data.tags.some((tv) => tv.id === r.id && tv.proposed) && <button className="ghost sm" style={{ marginLeft: 12, verticalAlign: 'middle' }} onClick={() => setAct(renameAct())}>{t('修改名称')}</button>}</h2>
     </div>
   );
@@ -122,7 +122,7 @@ export function ProjectPage({ me, id, start }: { me: Me; id: string; start: stri
     run: (v) => rpc('exchange_budget', { line_id: l.id, unit_id: v.unit_id, amount: v.amount }) });
   return (
     <div className="wb obj">
-      <ObjHead crumb={<><a href="#/research">{t('课题与研究单元')}</a>{isUnit && r.parent_id && <> › {data.projects.some((x) => x.id === r.parent_id && x.seen) ? <a href={`#/project/${r.parent_id}`}>{r.parent_name}</a> : r.parent_name}</>} › {r.name}</>}
+      <ObjHead crumb={<><a href="#/research">{t('研究目录')}</a>{isUnit && r.parent_id && <> › {data.projects.some((x) => x.id === r.parent_id && x.seen) ? <a href={`#/project/${r.parent_id}`}>{r.parent_name}</a> : r.parent_name}</>} › {r.name}</>}
         eyebrow={`${un} · ${r.code}${r.owner_name ? t(' · 负责人 {owner_name}', { owner_name: r.owner_name }) : ''}${y ? t(' · {year} 年度', { year }) : ''}`} title={r.name} badge={<>{data.tags.some((tv) => tv.id === r.id && tv.proposed) && <Badge tone="warn">{t('待立项')}</Badge>}{data.tags.some((tv) => tv.id === r.id && tv.morningstar) && <> <Badge>{t('晨星')}</Badge></>}{r.active === false && r.layer !== 'paper' && <> <Badge>{t('已停用')}</Badge></>}{(() => { const st = data.ustatus.find((x) => x.project_id === r.id)?.status; return st === 'stalled' ? <> <Badge tone="warn">{t('停滞')}</Badge></> : st === 'terminate' ? <> <Badge tone="bad">{t('应予终止')}</Badge></> : null; })()}</>}
         label={run ? t('可用') : t('{0} 年度预算', { 0: year || '' }).trim()} value={!y ? t('未启动') : run ? all.budget - all.used : own.n || kt.length ? all.budget : t('未填报')} neg={run && all.budget - all.used < 0}
         chart={run && all.budget > 0 ? <Track cap={t('执行 · 已入账、已承诺、可用')} segs={execSegs(all.budget, all.actual, pendingAmt, t('核定数')).map((g) => ({ ...g, cls: `${g.cls} big` }))} />

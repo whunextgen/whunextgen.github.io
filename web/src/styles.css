@@ -934,3 +934,15 @@ a.unit-iter:hover{border-color:var(--ink)}
 .research-dir tbody:first-of-type tr.grp > th { padding-top: 8px; }
 .research-dir tr.click { cursor: pointer; }
 .research-dir tr.click:hover > td { background: color-mix(in srgb, var(--brand, #bc442b) 5%, transparent); }
+/* 纵览页：本组的页、中心与系统纵览的小卡片 */
+.grp-pages ul{list-style:none;margin:8px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.grp-pages li a{display:block;padding:8px 12px;border:1px solid var(--line);border-radius:var(--r);background:var(--paper);color:var(--ink);text-decoration:none;font-size:13px}
+.grp-pages li a:hover{border-color:var(--ink)}
+.ov-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.ov-box{display:flex;flex-direction:column;margin-bottom:0}
+.ov-box h3{margin-top:0}
+.ov-list{list-style:none;margin:0 0 8px;padding:0}
+.ov-list li{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px}
+.ov-list li:last-child{border-bottom:0}
+.ov-go{margin-top:auto;padding-top:8px;font-size:13px}
+@media (max-width:960px){.ov-grid{grid-template-columns:minmax(0,1fr)}}

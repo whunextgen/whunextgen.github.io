@@ -164,7 +164,7 @@ export function IteratePage({ me }: { me: Me }) {
 
   return (
     <div className="wb">
-      <div className="top"><h2>{word('snapshot')}{t('与')}{word('query')}</h2><a className="btn sm ghost" href={GLOSSARY_LINK}>{t('术语表')}</a></div>
+      <div className="top"><h2>{t('迭代')}</h2><a className="btn sm ghost" href={GLOSSARY_LINK}>{t('术语表')}</a></div>
       <p className="lede"><b>{explain('snapshot')}{t('。')}</b>{tn('研究单元把当期的稿件提交给主题研讨会，会上提出的质疑逐条记入，每条指明针对理、据、体、用中的哪一问。 任务就是还没有回应的质疑：几个人组队去回应，把回应写进稿件，随下一次阶段稿展示；下一期的会上没有人再提的，即为已回应，发 16 名义币，由队员平分。本期 {per} 至 {0}。', { per, 0: day(new Date(Date.parse(`${per}T00:00:00Z`) + 13 * 864e5).toISOString()) })}</p>
 
       {/* #209：每次征集阶段稿、质疑时先给清单，免得以为交一份新版 paper 就完成了 */}
@@ -334,7 +334,7 @@ export function UnitIterate({ unit, me }: { unit: Project; me: Me }) {
       <div className="ir" style={{ marginBottom: 18 }}>
         <div className="ir-bento">
           <section className="ir-t ir-hero">
-            <div className="ir-mono"><span>{t('阶段稿 · 每两周一次，依次编号')}</span><a href="#/iterate">{t('阶段稿与质疑 →')}</a></div>
+            <div className="ir-mono"><span>{t('阶段稿 · 每两周一次，依次编号')}</span><a href="#/iterate">{t('迭代 →')}</a></div>
             <div className="ir-snaps">{snaps.map((x) => <SnapshotOpen key={x.id} snap={{ ...x, title: unit.name }} className={x.period_start === per ? 'cur' : ''} label={<>{md2(x.period_start)}<b>{t('阶段稿')} {x.seq}</b></>} />)}
               {!curSnap && <span className="cur">{t('本回合')}<b>{t('阶段稿')} {snaps.length + 1}</b></span>}</div>
             <p className="ir-hint">{t('每一次迭代把整篇再做一轮。研究单元的进度看相邻两次阶段稿之间变了什么，以及理、据、体、用四问上还有哪些质疑没有回应。')}</p>
@@ -351,7 +351,7 @@ export function UnitIterate({ unit, me }: { unit: Project; me: Me }) {
       </div>
       <section className="card" id="sec-iterate">
         <h3>{t('待回应质疑')} <span className="h3sub">{tn('每条是一个小副本，下一期无人再提即为已回应 · 共 {length} 条，{0} 条待组队', { length: open.length, 0: open.filter((q) => q.team.length === 0).length })}</span></h3>
-        {open.length === 0 ? <Empty>{t('没有未回应的质疑。')}{curSnap ? '' : t('本期阶段稿还没有提交，在「阶段稿与质疑」提交并交给主题研讨会。')}</Empty> : (
+        {open.length === 0 ? <Empty>{t('没有未回应的质疑。')}{curSnap ? '' : t('本期阶段稿还没有提交，在「迭代」提交并交给主题研讨会。')}</Empty> : (
           <div className="scroll"><table>
             <thead><tr><th>#</th><th>{t('一问')}</th><th>{t('质疑')}</th><th>{t('提出')}</th><th>{t('队伍')}</th><th /></tr></thead>
             <tbody>{open.map((q, i) => <tr key={q.id}><td className="mono">{String(i + 1).padStart(2, '0')}</td><td><b>{q.axis_label}</b></td>

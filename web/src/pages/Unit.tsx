@@ -38,7 +38,7 @@ export function UnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab: strin
   const [snapFor, setSnapFor] = useState<{ s?: Snapshot } | null>(null);
   if (!data) return <Loading error={error} />;
   const r = data.units[0];
-  if (!r) return <><div className="top"><h2>{t('研究单元')}</h2></div><Empty>{t('研究单元不存在或无权查看。')}<a href="#/research">{t('返回课题与研究单元')}</a></Empty></>;
+  if (!r) return <><div className="top"><h2>{t('研究单元')}</h2></div><Empty>{t('研究单元不存在或无权查看。')}<a href="#/research">{t('返回研究目录')}</a></Empty></>;
   if (r.layer !== 'paper') { location.replace(`#/project/${r.id}`); return <Loading />; }
   // 切换标签只换地址不重载整页，复制下来的链接直接到这一栏
   const go = (k: UnitTab) => { setTab(k); history.replaceState(null, '', unitHref(r.id, k)); };
@@ -97,7 +97,7 @@ export function UnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab: strin
       </> : <Empty>{live ? t('本期尚未提交阶段稿。') : t('只有进行中的研究单元交阶段稿。')}</Empty>}
       <div className="actions" style={{ justifyContent: 'flex-start' }}>
         {canSubmit && !cur && <button className="sm" onClick={() => setSnapFor({})}>{t('交本期阶段稿')}</button>}
-        <a className="btn ghost sm" href="#/iterate">{t('到「阶段稿与质疑」提交报告申请')}</a>
+        <a className="btn ghost sm" href="#/iterate">{t('到「迭代」提交报告申请')}</a>
       </div>
     </section>
     <section className="card" id="sec-biweekly">

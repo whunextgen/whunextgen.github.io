@@ -183,7 +183,7 @@ export function PaperPostPage({ me, seq }: { me: Me; seq?: string }) {
       <p className="hint">
         {tn('有新论文上了 arXiv，在这里登记它的 Hugging Face 论文页（给 arXiv 链接也行）。正则查到论文页后，往中心全员群发一张「支持 · 论文题目」卡片； 卡片上两个按钮：「去支持」打开 Hugging Face 论文页，「我已支持」点一下即完成、记名义币，不用写内容；每人每篇一次、作者本人不计， 每篇默认 {0} 名义币、{1} 天内有效，截止后原卡片改成「已截止，共 N 人支持」。 Hugging Face 上还没有论文页的，登记先存着，正则会私信作者先去认领、提交到 Daily Papers。 截止时若你填了自己的 Hugging Face 用户名，正则会按论文页的公开点赞名单核对一次；对不上的标「未核对到」交中心负责人，不扣币。', { 0: num(cfg?.amount ?? 2), 1: cfg?.days ?? 7 })}
       </p>
-      <p className="hint">{tn('论文支持挂在研究单元的成果下：录用、发表后，在研究单元主页「里程碑与成果」的成果上点「发起论文支持」，登记时记下是哪项成果。不属于哪个研究单元的论文，照旧在这里直接登记。全中心的成果在「{0}」。', { 0: <a href="#/milestones">{t('里程碑与成果')}</a> })}</p>
+      <p className="hint">{tn('论文支持挂在研究单元的成果下：录用、发表后，在研究单元主页「里程碑与成果」的成果上点「发起论文支持」，登记时记下是哪项成果。不属于哪个研究单元的论文，照旧在这里直接登记。全中心的成果在「{0}」。', { 0: <a href="#/milestones">{t('成果')}</a> })}</p>
       <p className="hint">
         {tn('我的 Hugging Face 用户名：{0} {1} 只用于截止核对；正则不收集 token、不替人点赞。', { 0: myHf ? <code>{myHf}</code> : t('未填（选填）'), 1: <button className="ghost sm" onClick={() => setHfOpen(true)}>{myHf ? t('更改') : t('填写')}</button> })}
       </p>

@@ -39,7 +39,7 @@ export function Tasks({ me, only }: { me: Me; only?: string }) {
     setBusy('');
   };
   const createAct = (): Act => ({ title: t('新建任务'), submitLabel: t('创建'),
-    hint: assign ? t('选定办理人即指派给该人员，对方可在「任务管理」中查看。{STEPS_HINT}', { STEPS_HINT }) : t('为本人创建的任务仅本人和中心负责人可见。{STEPS_HINT}', { STEPS_HINT }),
+    hint: assign ? t('选定办理人即指派给该人员，对方可在「任务」中查看。{STEPS_HINT}', { STEPS_HINT }) : t('为本人创建的任务仅本人和中心负责人可见。{STEPS_HINT}', { STEPS_HINT }),
     fields: [{ name: 'title', label: t('任务名称') },
       ...(assign ? [{ name: 'assignee', label: t('办理人'), options: people, value: me.id }] : []),
       { name: 'due', label: t('期限（选填）'), type: 'date' as const, required: false },
@@ -101,12 +101,12 @@ export function Tasks({ me, only }: { me: Me; only?: string }) {
     const tv = data.tasks.find((x) => x.id === only);
     const dialog = act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.submitLabel} danger={act.danger}
       onSubmit={async (v) => { await act.run(v); reload(); }} onClose={() => setAct(null)} />;
-    if (!tv) return <><div className="top"><h2>{t('任务')}</h2></div><Empty>{t('该任务不存在或无权查看。')}<a href="#/tasks">{t('返回任务管理')}</a></Empty></>;
+    if (!tv) return <><div className="top"><h2>{t('任务')}</h2></div><Empty>{t('该任务不存在或无权查看。')}<a href="#/tasks">{t('返回任务')}</a></Empty></>;
     const steps = stepsOf(tv.id), [dueText, dueTone] = taskDue(tv, now), live = tv.status === 'open';
     const at = tv.status === 'cancelled' ? 0 : tv.status === 'done' ? 4 : 2;
     return (
       <div className="wb obj">
-        <ObjHead crumb={<><a href="#/tasks">{t('任务管理')}</a> › {tv.title}</>}
+        <ObjHead crumb={<><a href="#/tasks">{t('任务')}</a> › {tv.title}</>}
           eyebrow={[t('任务'), tv.mine ? t('办理人：本人') : t('办理人：{0}', { 0: tv.assignee_name ?? '—' }), tv.created_by === me.id ? t('本人创建') : t('{0} 指派', { 0: tv.creator_name ?? '—' })].join(' · ')} title={tv.title}
           badge={live ? <Badge tone={dueTone}>{dueText}</Badge> : <Badge tone={tv.status === 'done' ? 'ok' : ''}>{tv.status === 'done' ? t('已办结') : t('已撤销')}</Badge>}
           label={t('步骤进度')} value={tv.steps > 0 ? t('{steps_done} / {steps} 步', { steps_done: tv.steps_done, steps: tv.steps }) : live ? t('未分步骤') : t('已办结')}
@@ -129,7 +129,7 @@ export function Tasks({ me, only }: { me: Me; only?: string }) {
   return (
     <>
       <div className="top">
-        <h2>{t('任务管理')}</h2>
+        <h2>{t('任务')}</h2>
         <button onClick={() => setAct(createAct())}>{t('新建任务')}</button>
       </div>
       <p className="lede">{t('每项任务指派一名办理人，可分若干步骤，逐步勾选，全部完成后办结。')}{assign ? t('可指派给任何人员，并可查看全部任务。') : t('可为本人创建任务；指派给本人的任务也在此列示。')}</p>

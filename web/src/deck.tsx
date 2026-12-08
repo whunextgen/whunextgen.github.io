@@ -206,7 +206,7 @@ export function SeminarDeck({ id, data, reload }: { id: string; data: DeckData; 
       {agenda.length === 0 ? <h2>{t('本场还没有接收的报告。')}</h2> : <ol className="dk-agenda">{agenda.map((x) => <li key={x.id} className={x.status === 'closed' ? 'done' : ''}>
         <b>{who(x)}</b><span>{fmt(x)} {tn('{0} 分钟 · 第 {seq} 次阶段稿', { 0: x.minutes ?? '', seq: x.seq })}{x.status === 'closed' ? t(' · 已讨论') : ''}
           {' '}<SnapshotOpen snap={{ id: x.snapshot_id, link: x.link, title: who(x), seq: x.seq }} label={t('看稿')} className="btn sm ghost" /></span></li>)}</ol>}
-      {pending.length > 0 && <p className="dk-hint">{tn('还有 {length} 份报告申请待定，', { length: pending.length })}<a href="#/iterate">{t('到「阶段稿与质疑」页决定 →')}</a></p>}
+      {pending.length > 0 && <p className="dk-hint">{tn('还有 {length} 份报告申请待定，', { length: pending.length })}<a href="#/iterate">{t('到「迭代」页决定 →')}</a></p>}
       {organizer && addable.length > 0 && <p className="dk-hint"><button className="sm ghost" onClick={addAct}>{t('把报告加入本场')}</button> {t('本期还有不在本场的报告申请，或办结错了的，可以加入本场')}</p>}
     </section>;
     if (kind === 'end') return <EndSlide m={m} agenda={agenda} organizer={organizer} onEnd={() => setAct({ title: t('散会：{0}', { 0: meetingName(m) }), label: t('散会'), danger: true,

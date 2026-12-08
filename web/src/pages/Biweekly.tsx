@@ -143,7 +143,7 @@ export function Biweekly({ me }: { me: Me }) {
       </section>
       <section className="card">
         <h3>{t('全部研究单元')} <span className="h3sub">{t('进行中的')} {all.length} {tn('个 · 本期已登记 {filled} 个', { filled })}{late > 0 ? t(' · 未登记 {late} 个，其中停滞 {length} 个', { late, length: all.filter((s) => s.missed >= 2).length }) : ''}</span></h3>
-        <p className="hint">{tn('各研究单元本期登了没有，在「{0}」里按课题一起看；点研究单元进入它的主页，「本期」看这一期的登记，「迭代历史」看历次登记。登记日过了仍未登记的，当期即计为未登记一期；连续两期未登记的转为停滞。研究单元成立之前的期次不计。', { 0: <a href="#/research">{t('课题与研究单元')}</a> })}</p>
+        <p className="hint">{tn('各研究单元本期登了没有，在「{0}」里按课题一起看；点研究单元进入它的主页，「本期」看这一期的登记，「迭代历史」看历次登记。登记日过了仍未登记的，当期即计为未登记一期；连续两期未登记的转为停滞。研究单元成立之前的期次不计。', { 0: <a href="#/research">{t('研究目录')}</a> })}</p>
       </section>
     </>
   );

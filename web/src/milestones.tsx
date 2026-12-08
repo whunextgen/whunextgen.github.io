@@ -197,7 +197,7 @@ export function MilestoneFeed({ limit, filters = true }: { limit?: number; filte
         <td>{m.topic_id ? <a href={`#/project/${m.topic_id}`}>{m.topic_code}</a> : '—'}</td>
       </tr>)}</tbody>
     </table></div>}
-    {limit && all.length > limit && <p className="hint">{tn('只列最近 {n} 条，全部在「{0}」。', { n: limit, 0: <a href="#/milestones">{t('里程碑与成果')}</a> })}</p>}
+    {limit && all.length > limit && <p className="hint">{tn('只列最近 {n} 条，全部在「{0}」。', { n: limit, 0: <a href="#/milestones">{t('成果')}</a> })}</p>}
   </>;
 }
 

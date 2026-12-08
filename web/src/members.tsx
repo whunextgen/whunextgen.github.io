@@ -101,7 +101,7 @@ export function MembersPage({ me }: { me: Me }) {
   const done = data.adm.filter((a) => !['pending', 'voting', 'recommended'].includes(a.status)).slice(0, 20);
   return (
     <div className="wb">
-      <div className="top"><h2>{t('加入与考核')}</h2>
+      <div className="top"><h2>{t('考核')}</h2>
         <div className="ir-acts" role="tablist">{([['join', t('人员加入')], ['term', t('学期考核')]] as const).map(([k, n]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'sm' : 'sm ghost'} onClick={() => setTab(k)}>{n}</button>)}</div></div>
       {tab === 'join' ? <>
         <p className="lede">{t('加入中心即为 Intern（RI），不需要考核，也不做小任务。博士研究生、博士后、研究助理在中心负责人确定的年度名额内推荐，经联席会议表决、中心负责人决定后建档（章程第十八条、第三十条）；硕士研究生、研究实习生、访问学生由人事确认建档。加入满两期仍未进入任何研究单元的，办理离开（成长路径第三节）。')}</p>

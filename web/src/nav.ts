@@ -1,0 +1,67 @@
+import { t } from './i18n';
+
+// 边栏六组（12-08 定）：我的、研究、财务、中心、人事、系统。每组标题进本组的纵览页（home）。
+// pages 是边栏上的项；more 只列在纵览页「本组的页」里（还没合并进主页面的页、不常用的页）。纵览页列出 pages 和 more 的全部入口。
+// 起名一项一个词，用平时说的词；名字里不出现「与」「管理」。人事一组的项原样沿用人事岗的定义。
+export type Page = [string, string];
+export interface NavGroup { key: 'mine' | 'research' | 'finance' | 'center' | 'hr' | 'system'; label: string; home: string; title: string; note: string; pages: Page[]; more: Page[] }
+export interface NavMe { perms?: string[]; scoped?: string[]; has_salary?: boolean }
+export interface HrNav { manage: boolean; recruit: boolean; calendar: boolean; onboarding: boolean; personnel: boolean; exits: boolean }
+
+const has = (me: NavMe, ...codes: string[]) => codes.some((c) => me.perms?.includes(c));
+const keep = (...p: (Page | false)[]) => p.filter(Boolean) as Page[];
+
+// 各页的可见性，与改版前一致
+export function navSees(me: NavMe, inTopic: boolean) {
+  const seesStaff = has(me, 'read.finance');
+  const seesAdmin = has(me, 'read.admin', 'rbac.manage', 'user.manage', 'rule.manage', 'card.manage');
+  return {
+    seesStaff,
+    seesCards: seesStaff || !!me.scoped?.includes('card.read'),   // 经费卡：中心负责人、财务岗，以及单独授权了某张卡的人
+    seesPeople: has(me, 'read.people'), seesRes: has(me, 'read.resource'),
+    seesDesk: has(me, 'budget.setup', 'ledger.post'),
+    seesToken: has(me, 'budget.issue', 'budget.approve'),
+    seesAdmin, seesCaps: has(me, 'budget.approve', 'budget.setup'), seesReview: has(me, 'budget.review'),
+    seesLegacy: has(me, 'read.legacy') || seesAdmin,
+    salaryRead: has(me, 'salary.read'),
+    canUse: seesStaff || has(me, 'request.process') || inTopic,   // 能用支出申请、备用金、资源申领
+  };
+}
+
+export function navGroups(me: NavMe, inTopic: boolean, hrNav: HrNav): NavGroup[] {
+  const s = navSees(me, inTopic);
+  // 工资：财务岗、中心负责人进人员经费；只有工资权限的进工资表；本人的工资条在「我的」
+  const wage: Page | false = s.seesPeople ? ['/staff', t('工资')] : s.salaryRead && ['/salary', t('工资')];
+  return [
+    { key: 'mine', label: t('我的'), home: '/', title: t('我的待办'), note: '',
+      pages: keep(['/path', t('成长主线')], !s.salaryRead && !!me.has_salary && ['/salary', t('工资')], ['/guide', t('使用指南')]), more: [] },
+    { key: 'research', label: t('研究'), home: '/s-research', title: t('研究纵览'), note: '',
+      pages: keep(['/research', t('研究目录')], ['/iterate', t('迭代')], ['/milestones', t('成果')]),
+      more: keep(['/biweekly', t('双周表')], ['/select', t('双选')], ['/apply', t('立项与延续申请')], ['/promotion', t('组内宣传')], ['/paper-post', t('论文支持')], ['/parallel-report', t('平行投稿报备')]) },
+    { key: 'finance', label: t('财务'), home: '/s-finance', title: t('财务纵览'), note: '',
+      pages: keep(s.seesStaff && ['/plan', t('年度预算')], s.canUse && ['/requests', t('支出')], s.canUse && ['/resource', t('资源')], s.seesCards && ['/funds', t('项目')], s.seesCards && ['/school', t('入账')], wage, s.seesToken && ['/token', t('代币')]),
+      more: keep(!s.seesStaff && ['/plan', t('年度档次')], ['/budget', t('预算编制')], s.canUse && ['/petty', t('备用金')], ['/ask', t('报销咨询')],
+        s.seesCaps && ['/caps', t('预算控制')], s.seesReview && ['/review', t('年度决算')], s.seesDesk && ['/desk', t('预算参数')],
+        s.seesCards && ['/s-fund', t('项目汇总')], s.seesCards && ['/cards', t('经费卡')], s.seesCards && ['/procure', t('采购')], s.seesPeople && s.salaryRead && ['/salary', t('工资表')],
+        s.seesCards && ['/ledger', t('明细账校准')], s.seesCards && ['/settle', t('经费结清')], ['/track', t('在途事项')],
+        ['/s-res', t('资源汇总')], s.seesRes && ['/cluster', t('集群')], s.seesRes && ['/api', t('API')], s.seesRes && ['/pool', t('资源调配')], s.seesRes && ['/stock', t('资产盘点')]) },
+    { key: 'center', label: t('中心'), home: '/s-center', title: t('中心纵览'), note: '',
+      pages: keep(['/council', t('联席会议')], ['/members', t('考核')], ['/courses', t('课程')], ['/tasks', t('任务')]),
+      more: keep(['/group-notice', t('群通知记录')]) },
+    // 人事：组内各项照人事岗的定义，不改
+    { key: 'hr', label: t('人事'), home: '/hr/summary', title: t('人事汇总'), note: hrNav.manage?t('招录、入职、人员记录、离职交接'):t('查看本人人事汇总及个人在办事项'),
+      pages: keep(['/hr/summary',t('人事汇总')], hrNav.manage&&['/hr/talent',t('人才库与邮件库')], hrNav.recruit&&['/hr/recruit',hrNav.manage?t('招录管理'):t('我的面试与审批')], hrNav.calendar&&['/hr/calendar',t('面试日历')], hrNav.onboarding&&['/hr/onboarding',hrNav.manage?t('入职办理'):t('我的入职事项')], hrNav.personnel&&['/hr/people',hrNav.manage?t('人员考核'):t('我的人员事项')], hrNav.exits&&['/hr/exit',hrNav.manage?t('离职登记'):t('我的离职事项')]),
+      more: [] },
+    // 配色投票、中台征名不上边栏，只在系统纵览里列
+    { key: 'system', label: t('系统'), home: '/s-system', title: t('系统纵览'), note: '',
+      pages: keep(s.seesPeople && ['/people', t('人员档案')], s.seesAdmin && ['/admin', t('设置')], ['/agent', t('智能体接入')], ['/feedback', t('反馈')]),
+      more: keep(has(me, 'recruit.manage') && ['/recruit', t('招聘')], s.seesCards && ['/rules', t('采购与报销要求')], s.seesLegacy && ['/history', t('历史数据')], ['/routes', t('反馈分工')], ['/palette', t('配色投票')], ['/naming', t('中台征名')]) },
+  ];
+}
+
+// 不在边栏、也不在纵览页列表里，从别的页面点进去的页面
+export function navSide(me: NavMe, inTopic: boolean): Page[] {
+  const s = navSees(me, inTopic);
+  return keep(['/hr/summary',t('人事汇总')],['/hr/talent',t('人才库与邮件库')],['/hr/recruit',t('人事办理')],['/hr/onboarding',t('入职事项')],['/hr/people',t('人员事项')],['/hr/exit',t('离职事项')],
+    !s.seesReview && ['/review', t('年度决算')], !s.seesLegacy && ['/history', t('历史数据')]);
+}

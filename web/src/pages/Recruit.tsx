@@ -89,7 +89,7 @@ function Detail({ c, setAct, edit, canIntake }: { canIntake: boolean; c: Cand; s
         title:t('打开人事筛选与面试'),fields:[],submit:t('打开人才资料'),
         run:async()=>{const id=await rpc('hr_open_candidate_intake',{candidate:c.id});location.hash='/hr/talent?case='+id;}
       })}>{t('进入人事招录')}</button>}
-      {c.status === 'offer' && <p className="hint">{tn('已转为加入申请{0}，到「加入与考核」查看。', { 0: c.admission_status ? t('，当前状态：{0}', { 0: ADM_ST[c.admission_status] ?? c.admission_status }) : '' })}</p>}
+      {c.status === 'offer' && <p className="hint">{tn('已转为加入申请{0}，到「考核」查看。', { 0: c.admission_status ? t('，当前状态：{0}', { 0: ADM_ST[c.admission_status] ?? c.admission_status }) : '' })}</p>}
       <dl className="kv">{info.filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
       {c.resume_link && <p><a href={c.resume_link} target="_blank" rel="noreferrer">{t('打开简历')}</a>{c.legacy_from && <span className="sub2">{tn('（简历附件在飞书「简历管理 › {legacy_from}」）', { legacy_from: c.legacy_from })}</span>}</p>}
       {c.pubs && <><h3>{t('发表与经历')}</h3><p style={{ whiteSpace: 'pre-wrap' }}>{c.pubs}</p></>}

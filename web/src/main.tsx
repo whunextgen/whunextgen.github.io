@@ -65,6 +65,8 @@ import { CapsPage } from './pages/Caps';
 import { ProjectPage } from './pages/Project';
 import { UnitPage } from './pages/Unit';
 import { Tasks } from './pages/Tasks';
+import { CenterOverview, GroupPages, SystemOverview } from './overview';
+import { navGroups, navSees, navSide, type NavGroup } from './nav';
 import '@fontsource/instrument-serif/latin-400.css';
 import '@fontsource/instrument-serif/latin-400-italic.css';
 import '@fontsource/jetbrains-mono/latin-400.css';
@@ -140,12 +142,13 @@ class PageGuard extends Component<{ children: ReactNode }, { err: Error | null }
   }
 }
 
-// 旧地址 → 新地址（v1.18.4 研究目录与导航）
+// 旧地址 → 新地址（v1.18.4 研究目录与导航；第二轮整理边栏六组：中心总览、经费使用并入财务纵览）
 export function movedRoute(route: string): string | null {
   const [path, query = ''] = route.split('?');
   const [, seg = '', arg = ''] = path.split('/');
   if (seg === 'projects') return /^[0-9a-f-]{36}$/.test(arg) ? `/apply/${arg}` : '/research';
-  if (seg === 's-topic') return `/s-spend${query ? `?${query}` : ''}`;
+  if (seg === 's-topic' || seg === 's-spend') return `/s-finance${query ? `?${query}` : ''}`;
+  if (seg === 'center') return '/s-finance';
   return null;
 }
 
@@ -198,45 +201,18 @@ function PortalApp() {
     refresh();window.addEventListener('focus',refresh);return()=>{active=false;window.removeEventListener('focus',refresh);};
   },[uid,route]);
   // 旧地址（群通知、私信卡片、收藏里的）换成新地址，不留历史记录：课题管理 → 研究目录，其中 #/projects/<申请> 是研究单元申请定位，到立项与延续申请；
-  // 课题汇总 → 经费使用（原课题汇总的投稿与评审在「研究 › 里程碑与成果」）
+  // 课题汇总、经费使用、中心总览 → 财务纵览（原课题汇总的投稿与评审在「研究 › 成果」）
   const moved = movedRoute(route);
   useEffect(() => { if (moved) location.replace(`#${moved}`); }, [moved]);
   if (me === undefined || moved) return <p className="empty">{t('加载中…')}</p>;
   const waiting = new URLSearchParams(location.search).has('wait');
   if (me === null) return <Login reason={waiting ? t('账号尚未启用：没有对应的人员档案，或者账号已停用。已通知人事岗，确认后即可登录。') : error} />;
 
-  // 经费卡只给中心负责人和财务岗看；单独授权了某张卡的人也看得到
-  const seesCards = can(me, 'read.finance') || me.scoped?.includes('card.read');
-  const seesStaff = can(me, 'read.finance');
-  const seesPeople = can(me, 'read.people'), seesRes = can(me, 'read.resource');
-  const seesDesk = can(me, 'budget.setup', 'ledger.post');
-  const seesToken = can(me, 'budget.issue', 'budget.approve');   // 代币系统：发行、兑换、通胀监控
-  const seesAdmin = can(me, 'read.admin', 'rbac.manage', 'user.manage', 'rule.manage', 'card.manage');
-  const seesCaps = can(me, 'budget.approve', 'budget.setup'), seesReview = can(me, 'budget.review'), seesLegacy = can(me, 'read.legacy') || seesAdmin;
-  // 导航按对象分组：项目（及其经费卡、入账、结清）、课题（及其研究单元、预算、决算）、支出、资源、系统。每组标题下一行说这一组管什么
-  const canUse = seesStaff || can(me, 'request.process') || inTopic;   // 能用支出申请、备用金、资源申领
+  // 边栏六组和各页的可见性见 nav.ts
+  const { seesCards, canUse } = navSees(me, inTopic);
+  const groups = navGroups(me, inTopic, hrNav);
+  const side = navSide(me, inTopic);
   type Page = [string, string];
-  const keep = (...p: (Page | false)[]) => p.filter(Boolean) as Page[];
-  const SUB = new Set(['/cards']);   // 缩进显示的下一级：经费卡在项目之下
-  // 每个部分的标题可以点，进入该部分的汇总页（home）
-  // top：上一级目录。财务之下并列项目和资源两组
-  const groups = [
-    // 按人：我的待办、使用指南、成长主线、加入与考核、训练课程、联席会议、任务管理、群通知记录；我的工资、中心总览按原样留在这一组
-    { top: '', label: '', home: '', note: '', pages: keep(['/', t('我的待办')], ['/guide', t('使用指南')], ['/path', t('成长主线')], ['/members', t('加入与考核')], ['/courses', t('训练课程')], ['/council', t('联席会议')], ['/tasks', t('任务管理')], ['/group-notice', t('群通知记录')], !can(me, 'salary.read') && !!me.has_salary && ['/salary', t('我的工资')], seesCards && ['/center', t('中心总览')]) },
-    // 研究：研究单元管迭代。组标题进研究汇总（本期进度、最近里程碑）。宣传、论文支持、平行投稿报备暂放这里，以后挂到里程碑与成果
-    { top: '', label: t('研究'), home: '/s-research', note: t('课题与研究单元、阶段稿、双周表、双选、投稿与成果、立项'), pages: keep(['/research', t('课题与研究单元')], ['/iterate', t('阶段稿与质疑')], ['/biweekly', t('双周表')], ['/select', t('双选')], ['/milestones', t('里程碑与成果')], ['/apply', t('立项与延续申请')], ['/promotion', t('组内宣传')], ['/paper-post', t('论文支持')], ['/parallel-report', t('平行投稿报备')]) },
-    // 经费使用：课题管钱。组标题进原课题汇总的预算流程部分
-    { top: '', label: t('经费使用'), home: '/s-spend', note: t('年度档次、预算编制、支出申请、备用金、资源申领'), pages: keep(!seesStaff && ['/plan', t('年度档次')], !seesStaff && ['/budget', t('预算编制')], canUse && ['/requests', t('支出申请')], canUse && ['/petty', t('备用金管理')], canUse && ['/resource', t('资源申领')], ['/ask', t('报销咨询')]) },
-    // 财务：并列三组。年度预算是每年申报、核定、下达、决算这一轮；项目是学校这一侧的经费；资源是中心的接口额度和资产
-    { top: t('财务'), label: t('年度预算'), home: '', note: t('总预算、档次、下达、决算'), pages: keep(seesStaff && ['/plan', t('总预算与档次')], seesStaff && ['/budget', t('预算编制')], seesCaps && ['/caps', t('预算控制')], seesReview && ['/review', t('年度决算')], seesDesk && ['/desk', t('预算参数')]) },
-    { top: t('财务'), label: t('项目'), home: seesCards ? '/s-fund' : '', note: t('经费卡、采购、报销入账、结清'), pages: keep(seesCards && ['/funds', t('项目管理')], seesCards && ['/cards', t('经费卡管理')], seesCards && ['/procure', t('采购')], seesCards && ['/school', t('报销与入账')], seesPeople && ['/staff', t('人员经费')], can(me, 'salary.read') && ['/salary', t('工资')], seesCards && ['/ledger', t('明细账校准')], seesCards && ['/settle', t('经费结清')]) },
-    { top: t('财务'), label: t('资源'), home: '/s-res', note: t('集群、API、调配、盘点'), pages: keep(seesRes && ['/cluster', t('集群管理')], seesRes && ['/api', t('API 管理')], seesRes && ['/pool', t('资源调配')], seesRes && ['/stock', t('资产盘点')]) },
-    { top: t('人事'), label: hrNav.manage?t('人员管理'):t('我的人事事项'), home: '/hr/summary', note: hrNav.manage?t('招录、入职、人员记录、离职交接'):t('查看本人人事汇总及个人在办事项'), pages: keep(['/hr/summary',t('人事汇总')], hrNav.manage&&['/hr/talent',t('人才库与邮件库')], hrNav.recruit&&['/hr/recruit',hrNav.manage?t('招录管理'):t('我的面试与审批')], hrNav.calendar&&['/hr/calendar',t('面试日历')], hrNav.onboarding&&['/hr/onboarding',hrNav.manage?t('入职办理'):t('我的入职事项')], hrNav.personnel&&['/hr/people',hrNav.manage?t('人员考核'):t('我的人员事项')], hrNav.exits&&['/hr/exit',hrNav.manage?t('离职登记'):t('我的离职事项')]) },
-    { top: '', label: t('代币'), home: '', note: t('名义币与实际币的发行、兑换和通胀监控'), pages: keep(seesToken && ['/token', t('代币系统')]) },
-    { top: '', label: t('系统'), home: '', note: '', pages: keep(seesPeople && ['/people', t('人员档案')], can(me, 'recruit.manage') && ['/recruit', t('招聘')], seesAdmin && ['/admin', t('权限管理')], seesCards && ['/rules', t('采购与报销要求')], seesLegacy && ['/history', t('历史数据')], ['/agent', t('智能体接入')], ['/feedback', t('反馈')], ['/routes', t('反馈分工')], ['/palette', t('配色投票')], ['/naming', t('中台征名')]) },
-  ].filter((g) => g.pages.length > 0);
-  // 不在导航里、从别的页面点进去的页面
-  const side = keep(['/hr/summary',t('人事汇总')],['/hr/talent',t('人才库与邮件库')],['/hr/recruit',t('人事办理')],['/hr/onboarding',t('入职事项')],['/hr/people',t('人员事项')],['/hr/exit',t('离职事项')],['/track', t('在途事项')], ['/center', t('中心总览')], ['/s-res', t('资源汇总')], ...groups.filter((g) => g.home).map((g): Page => [g.home, t('{label}汇总', { label: g.label })]), !seesReview && ['/review', t('年度决算')], !seesLegacy && ['/history', t('历史数据')]);
 
   const reqId = route.match(/^\/req\/([^/]+)$/)?.[1];
   const resId = route.match(/^\/res\/([^/]+)$/)?.[1];
@@ -255,10 +231,11 @@ function PortalApp() {
   // 采购并进学校侧进度，旧的 #/procure 链接照样能用
   const procure = seg0 === 'school' && arg === 'procure';
   const seg = seg0;
-  const allowed = new Set([...groups.flatMap((g) => g.pages), ...side].map(([to]) => to));
+  const allowed = new Set([...groups.flatMap((g): Page[] => [[g.home, g.title], ...g.pages, ...g.more]), ...side].map(([to]) => to));
   const LIVE_NAV: Record<string, string> = { council: '/council', seminar: '/iterate', training: '/courses', lecture: '/', other: '/' };
   const current = route.startsWith('/profile/') ? '/profile' : route.startsWith('/hr/') && allowed.has(route.split('?')[0]) ? route.split('?')[0] : motionId ? '/council' : liveId ? (LIVE_NAV[liveKind ?? ''] ?? '/iterate') : snapId || queryId || semCode ? '/iterate' : asmId ? '/path' : reqId ? '/requests' : resId ? '/s-res' : cardId ? '/cards' : fundId ? '/funds' : proj || unitR ? '/research' : allowed.has(`/${seg}`) ? `/${seg}` : '/';
-  const group = groups.find((g) => g.home === current || g.pages.some(([to]) => to === current));
+  const inGroup = (g: NavGroup) => g.home === current || [...g.pages, ...g.more].some(([to]) => to === current);
+  const group = groups.find(inGroup);
   const page = liveId ? <LivePage id={liveId} me={me} />
     : motionId ? <MotionPage id={motionId} me={me} />
     : snapId ? <SnapshotPage id={snapId} />
@@ -308,9 +285,10 @@ function PortalApp() {
     : current === '/desk' ? <Desk me={me} />
     : current === '/token' ? <TokenSystem me={me} />
     : current === '/funds' ? <Funds me={me} />
-    : current === '/center' ? <Home me={me} view="center" />
+    : current === '/s-finance' ? <Home me={me} view="finance" canUse={canUse} />
+    : current === '/s-center' ? <CenterOverview me={me} />
+    : current === '/s-system' ? <SystemOverview me={me} />
     : current === '/s-fund' ? <Home me={me} view="fund" />
-    : current === '/s-spend' ? <Home me={me} view="topic" />
     : current === '/s-res' ? <Home me={me} view="res" />
     : current === '/ledger' ? <SyncPage />
     : current === '/plan' ? <PlanPage me={me} start={arg} />
@@ -339,17 +317,18 @@ function PortalApp() {
     : current === '/history' ? <History staff={can(me, 'read.legacy')} />
     : current === '/admin' ? <Admin me={me} />
     : <Home me={me} canUse={canUse} />;
-  const link = ([to, label]: Page) => <a key={to} href={`#${to}`} className={`${current === to ? 'on' : ''}${SUB.has(to) ? ' sub' : ''}`} aria-current={current === to ? 'page' : undefined}>{label}</a>;
-  const title = current === '/profile' ? t('信息收集') : [...groups.flatMap((g) => g.pages), ...side].find(([to]) => to === current)?.[1] ?? t('首页');
+  const link = ([to, label]: Page) => <a key={to} href={`#${to}`} className={current === to ? 'on' : ''} aria-current={current === to ? 'page' : undefined}>{label}</a>;
+  const title = current === '/profile' ? t('信息收集') : [...groups.flatMap((g): Page[] => [...g.pages, ...g.more, [g.home, g.title]]), ...side].find(([to]) => to === current)?.[1] ?? t('首页');
+  // 纵览页（组标题进的页）在页尾列出本组全部页的入口，按权限显示
+  const home = groups.find((g) => g.home === current);
   return (
     <div className={`shell${open ? ' nav-open' : ''}`}>
       <aside className="sb" ref={sbRef}>
         <a className="brand" href="#/"><i aria-hidden="true"><Mark /></i><span><b>{t('正则')}</b><span>{t('CLAIN 中台')}</span></span></a>
         <nav aria-label={t('导航')}>
-          {groups.map((g, gi) => (
-            <div className={`sg${g.top ? ' in' : ''}${g.home === current || g.pages.some(([to]) => to === current) ? ' cur' : ''}`} key={g.label}>
-              {g.top && groups[gi - 1]?.top !== g.top && <div className="sg-top">{g.top}</div>}
-              {g.label && (g.home ? <a className={`sg-h${g.home === current ? ' on' : ''}`} href={`#${g.home}`} aria-current={g.home === current ? 'page' : undefined}><b>{g.label}</b><i>{t('汇总')}</i></a> : <div className="sg-h"><b>{g.label}</b></div>)}
+          {groups.map((g) => (
+            <div className={`sg${inGroup(g) ? ' cur' : ''}`} key={g.key}>
+              <a className={`sg-h${g.home === current ? ' on' : ''}`} href={`#${g.home}`} aria-current={g.home === current ? 'page' : undefined}><b>{g.label}</b><i>{t('纵览')}</i></a>
               {g.note && <div className="sg-n">{g.note}</div>}
               {g.pages.map(link)}
             </div>
@@ -374,10 +353,10 @@ function PortalApp() {
         <PaletteTrialBar />
         <header className="tb">
           <button ref={menuRef} className="ghost sm menu" aria-expanded={open} onClick={() => setOpen(!open)}>{t('菜单')}</button>
-          <div className="bc">{group?.top && <>{group.top}<i>/</i></>}{group?.label && <>{group.label}<i>/</i></>}<b>{title}</b></div>
+          <div className="bc">{group && <>{group.label}<i>/</i></>}<b>{title}</b></div>
           <span>{today()}</span><LangSwitch />
         </header>
-        <main key={route}><PageGuard key={route}>{page}</PageGuard></main>
+        <main key={route}><PageGuard key={route}>{page}{home && <GroupPages group={home} />}</PageGuard></main>
         <FeedbackButton me={me} title={title} />
         <footer className="ft"><span>{t('项目 · 经费卡 · 课题 · 研究单元')}</span><span>{t('决算数以学校正式入账为准')}</span></footer>
       </div>

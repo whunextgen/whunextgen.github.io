@@ -83,7 +83,7 @@ export function ApiPage({ me }: { me: Me }) {
           <Tile k={t('剩余可兑')} v={qty(q.room, q.unit)} f={t('换满即止')} tone={num(q.room) <= 0 ? 'warn' : undefined} />
           <Tile k={t('有 key 的研究单元')} v={`${withKey.length} / ${units.length}`} f={needKey.length > 0 ? t('{0} 个换了额度还没 key', { 0: needKey.length }) : t('都已有 key')} tone={needKey.length > 0 ? 'warn' : undefined} />
         </div>
-      ) : <div className="msg warn" role="status">{t('本季度还没有公布可兑换的 API 额度，兑换比例由财务岗在「代币系统」设置。')}</div>}
+      ) : <div className="msg warn" role="status">{t('本季度还没有公布可兑换的 API 额度，兑换比例由财务岗在「代币」页设置。')}</div>}
 
       {needKey.length > 0 && <div className="msg warn" role="status">{t('这些研究单元换了额度但还没有保存 key：')}{needKey.map((u) => u.project_code).join(t('、'))}。{t('红皇后会在下一次对账时按兑换建好并私聊负责人；还没好的，可在下表逐条保存。')}</div>}
       {rotate.length > 0 && <div className="msg warn" role="status">{t('这些研究单元有成员移出名单，key 需要更换：')}{rotate.map((u) => `${u.project_name}（${u.rotate_who ?? t('名单变动')}，${u.rotate_since ? day(u.rotate_since) : ''}）`).join(t('、'))}{t('。在服务商处作废旧 key 后在下方保存新的。')}</div>}
