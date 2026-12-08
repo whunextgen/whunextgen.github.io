@@ -74,7 +74,7 @@ export function Home({ me, view: asked = 'home', canUse = true }: { me: Me; view
     const at = budgeting ? STEP_OF[y.stage] : year > thisYear ? 3 : year < thisYear ? 7 : 4;
     const span = budgeting ? 1 : year === thisYear ? 3 : 1;   // 执行的三步同时在走
     const text = budgeting ? `${STAGE_TEXT[y.stage]}${y.stage === 'declare' ? t('，{0} 截止', { 0: day(y.due_date) }) : ''}` : year === thisYear ? t('执行中') : year < thisYear ? t('已结束') : STAGE_TEXT[y!.stage];
-    return { year, at, span, text, href: budgeting ? budgetHref(year, '') : year === thisYear ? '#/requests' : seesCards ? '#/settle' : budgetHref(year, '') };
+    return { year, at, span, text, href: budgeting ? budgetHref(year, '') : year === thisYear ? '#/requests' : seesCards ? '#/funds/settle' : budgetHref(year, '') };
   });
 
   // 轮到当前这个人做的事
@@ -138,11 +138,11 @@ export function Home({ me, view: asked = 'home', canUse = true }: { me: Me; view
   const count = (n: number, tone: string, tag: string, text: string, go: string, href: string) => { if (n > 0) todo.push({ tone, tag, text: t('{n} 笔{text}', { n, text }), go, href }); };
   const pettyOf = (st: PettyCash['status']) => data.petty.filter((r) => r.status === st);
   const resOf = (st: ResourceRequest['status']) => data.res.filter((r) => r.status === st);
-  if (can(me, 'petty.approve')) count(pettyOf('pending').length, 'warn', t('待审批'), t('备用金申请待审批，合计 {0}', { 0: money(pettyOf('pending').reduce((tv, r) => tv + num(r.amount), 0)) }), t('审批'), '#/petty');
+  if (can(me, 'petty.approve')) count(pettyOf('pending').length, 'warn', t('待审批'), t('备用金申请待审批，合计 {0}', { 0: money(pettyOf('pending').reduce((tv, r) => tv + num(r.amount), 0)) }), t('审批'), '#/requests/petty');
   if (can(me, 'petty.settle')) {
-    count(pettyOf('approved').length, 'pri', t('待核销'), t('备用金已领用尚未核销，合计 {0}', { 0: money(pettyOf('approved').reduce((tv, r) => tv + num(r.amount), 0)) }), t('核销'), '#/petty');
-    count(resOf('reviewed').length, 'warn', t('资源待批准'), t('资源申请研究单元负责人已批示，待批准'), t('审批'), '#/pool');
-    count(resOf('approved').length, 'warn', t('资源待分发'), t('资源申请已批准，待分发'), t('分发'), '#/pool');
+    count(pettyOf('approved').length, 'pri', t('待核销'), t('备用金已领用尚未核销，合计 {0}', { 0: money(pettyOf('approved').reduce((tv, r) => tv + num(r.amount), 0)) }), t('核销'), '#/requests/petty');
+    count(resOf('reviewed').length, 'warn', t('资源待批准'), t('资源申请研究单元负责人已批示，待批准'), t('审批'), '#/resource/pool');
+    count(resOf('approved').length, 'warn', t('资源待分发'), t('资源申请已批准，待分发'), t('分发'), '#/resource/pool');
   }
   // 研究单元申请的待办直达那一笔（#131 #136）
   const ua = (xs: UnitApply[]) => (xs.length ? `#/research/apply/${xs[0].id}` : '#/research/apply');
@@ -363,11 +363,11 @@ export function Home({ me, view: asked = 'home', canUse = true }: { me: Me; view
           {head('01', t('流程'), t('申请下达 › 学校下达 › 支出申请 › 提交报销 › 学校入账 › 到期结清'))}
           {strip([
             { nm: t('申请下达'), ds: t('连同提交学校的科目预算'), v: t('{length} 个项目', { length: canApply.length }), f: t('额度剩余 {0}', { 0: money(unapplied) }), href: '#/funds' },
-            { nm: t('学校下达'), ds: t('开经费卡，登记下达数'), v: t('{length} 张', { length: active.length }), f: noGrant.length ? t('{length} 张尚未填下达数', { length: noGrant.length }) : t('均已填下达数'), href: '#/cards', warn: noGrant.length > 0 },
+            { nm: t('学校下达'), ds: t('开经费卡，登记下达数'), v: t('{length} 张', { length: active.length }), f: noGrant.length ? t('{length} 张尚未填下达数', { length: noGrant.length }) : t('均已填下达数'), href: '#/funds/cards', warn: noGrant.length > 0 },
             { nm: t('支出申请'), ds: t('批准后占用经费卡'), v: t('{0} 笔在途', { 0: pending.length + committed.length }), f: t('已承诺 {0}', { 0: money(commit) }), href: '#/requests' },
             { nm: t('提交报销'), ds: t('报销材料交学校审核'), v: t('{length} 笔待交', { length: ready.length }), f: t('{length} 笔学校审核中{0}', { length: atSchool.length, 0: returned.length ? t(' · {length} 笔退回', { length: returned.length }) : '' }), href: '#/school', warn: returned.length > 0 },
-            { nm: t('学校入账'), ds: t('上传学校明细账校准'), v: money(actual), f: ledgerN ? t('学校明细账 {ledgerN} 笔', { ledgerN }) : t('尚未导入学校明细账'), href: '#/ledger' },
-            { nm: t('到期结清'), ds: t('结余回收或结转'), v: t('{length} 张到期', { length: dueCards.length }), f: t('{length} 张 60 天内到期', { length: soonCards.length }), href: '#/settle', warn: dueCards.length > 0 },
+            { nm: t('学校入账'), ds: t('上传学校明细账校准'), v: money(actual), f: ledgerN ? t('学校明细账 {ledgerN} 笔', { ledgerN }) : t('尚未导入学校明细账'), href: '#/funds/ledger' },
+            { nm: t('到期结清'), ds: t('结余回收或结转'), v: t('{length} 张到期', { length: dueCards.length }), f: t('{length} 张 60 天内到期', { length: soonCards.length }), href: '#/funds/settle', warn: dueCards.length > 0 },
           ], t('项目流程'))}
         </section>
         <section className="wb-sec">{head('02', t('待办'), t('只列这一部分的事项'))}{todoTable(list, t('这一部分暂无待办事项。'))}</section>
@@ -398,10 +398,10 @@ export function Home({ me, view: asked = 'home', canUse = true }: { me: Me; view
           {head('01', t('流程'), t('申领 › 批示 › 批准 › 分发 › 使用与盘点'))}
           {strip([
             { nm: t('申领'), ds: t('成员提出申领'), v: t('{0} 项', { 0: st('pending') }), f: t('待研究单元负责人批示'), href: '#/resource' },
-            { nm: t('批示'), ds: t('研究单元负责人批示'), v: t('{0} 项', { 0: st('reviewed') }), f: t('待批准'), href: seesRes ? '#/pool' : '#/resource', warn: st('reviewed') > 0 },
-            { nm: t('批准'), ds: t('批准后待分发'), v: t('{0} 项', { 0: st('approved') }), f: t('待分发'), href: seesRes ? '#/pool' : '#/resource', warn: st('approved') > 0 },
-            { nm: t('分发'), ds: t('发放额度或交付设备'), v: t('{0} 项', { 0: data.res.length - resAsk.length }), f: t('已办结'), href: seesRes ? '#/pool' : '#/resource' },
-            { nm: t('使用与盘点'), ds: t('定期盘点，到期回收'), v: t('{length} 项在用', { length: resLive.length }), f: t('资产盘点'), href: seesRes ? '#/stock' : '#/resource' },
+            { nm: t('批示'), ds: t('研究单元负责人批示'), v: t('{0} 项', { 0: st('reviewed') }), f: t('待批准'), href: seesRes ? '#/resource/pool' : '#/resource', warn: st('reviewed') > 0 },
+            { nm: t('批准'), ds: t('批准后待分发'), v: t('{0} 项', { 0: st('approved') }), f: t('待分发'), href: seesRes ? '#/resource/pool' : '#/resource', warn: st('approved') > 0 },
+            { nm: t('分发'), ds: t('发放额度或交付设备'), v: t('{0} 项', { 0: data.res.length - resAsk.length }), f: t('已办结'), href: seesRes ? '#/resource/pool' : '#/resource' },
+            { nm: t('使用与盘点'), ds: t('定期盘点，到期回收'), v: t('{length} 项在用', { length: resLive.length }), f: t('资产盘点'), href: seesRes ? '#/resource/stock' : '#/resource' },
           ], t('资源流程'))}
         </section>
         <section className="wb-sec">{head('02', t('待办'), t('只列这一部分的事项'))}{todoTable(todo.filter((tv) => secOf(tv) === 'res'), t('这一部分暂无待办事项。'))}</section>
@@ -441,7 +441,7 @@ export function Home({ me, view: asked = 'home', canUse = true }: { me: Me; view
     </table></div>);
   const reqBlock = <>{mineTable}{canUse ? <div className="ir-acts"><a className="btn sm" href="#/requests/new">{t('提交支出申请')}</a></div>
     : <p className="ir-hint">{t('本人尚不在已立项的课题或研究单元中，暂不能提交支出申请、申领资源和申请备用金。可请研究单元负责人将本人加入名单。')}</p>}</>;
-  const pettyBlock = <>{pettyTable}{canUse && <div className="ir-acts"><a className="btn sm ghost" href="#/resource">{t('申领资源')}</a><a className="btn sm ghost" href="#/petty">{t('申请备用金')}</a></div>}</>;
+  const pettyBlock = <>{pettyTable}{canUse && <div className="ir-acts"><a className="btn sm ghost" href="#/resource">{t('申领资源')}</a><a className="btn sm ghost" href="#/requests/petty">{t('申请备用金')}</a></div>}</>;
   // ---------- 财务纵览 ----------
   if (view === 'finance') {
     // 年度预算流程（原经费使用汇总）：申报、核定下达、支出、报销、入账、决算；按课题、研究单元、预算行看执行；课题的资源

@@ -25,7 +25,7 @@ export function ResourceOne({ me, id }: { me: Me; id: string }) {
   const at = !r.active ? 6 : cur.length > 0 ? 3 : stock.length > 0 || total != null ? 2 : 1;
   return (
     <div className="wb obj">
-      <ObjHead crumb={<>{staff ? <><a href="#/s-res">{t('财务 › 资源')}</a> › <a href="#/stock">{t('资产盘点')}</a></> : <a href="#/resource">{t('资源申领')}</a>} › {r.name}</>}
+      <ObjHead crumb={<>{staff ? <><a href="#/s-res">{t('财务 › 资源')}</a> › <a href="#/resource/stock">{t('盘点')}</a></> : <a href="#/resource">{t('资源 › 申领')}</a>} › {r.name}</>}
         eyebrow={[t('资源'), KIND[r.kind], spec].filter(Boolean).join(' · ')} title={r.name} badge={r.active ? <Badge tone="ok">{t('在用')}</Badge> : <Badge>{t('已停用')}</Badge>}
         label={total != null ? t('未分配') : t('已分配')} value={total != null ? qty(total - given, r.unit) : qty(given, r.unit)} neg={total != null && total - given < 0}
         chart={total != null && total > 0 ? <Track cap={t('分配情况 · 已分配与未分配')} segs={[
@@ -55,7 +55,7 @@ export function ResourceOne({ me, id }: { me: Me; id: string }) {
                 <td>{day(a.from_date)}{a.to_date ? t(' 至 {0}', { 0: day(a.to_date) }) : t(' 起')}</td><td className="wrap">{[a.location, a.note].filter(Boolean).join(' · ') || '—'}</td></tr>); })}</tbody>
           </table></div>
         )}
-        {staff && <p className="hint">{tn('申领的批准和分发在「{0}」办理；入库、直接分配、调整和收回、盘点在「{1}」办理。', { 0: <a href="#/pool">{t('资源调配')}</a>, 1: <a href="#/stock">{t('资产盘点')}</a> })}</p>}
+        {staff && <p className="hint">{tn('申领的批准和分发在「{0}」办理；入库、直接分配、调整和收回、盘点在「{1}」办理。', { 0: <a href="#/resource/pool">{t('资源 › 调配')}</a>, 1: <a href="#/resource/stock">{t('资源 › 盘点')}</a> })}</p>}
       </section>
 
       <section className="card">

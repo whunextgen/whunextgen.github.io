@@ -72,7 +72,7 @@ export function RequestPage({ me, id }: { me: Me; id: string }) {
             <table><thead><tr><th>{t('日期')}</th><th>{t('事项')}</th><th>{t('说明')}</th></tr></thead>
               <tbody>{[...data.buys].sort((a, b) => a.at.localeCompare(b.at)).map((e) => <tr key={e.id}><td>{day(e.at)}</td><td>{EVENT[e.kind] ?? e.kind}</td><td className="wrap">{e.note ?? '—'}</td></tr>)}</tbody></table>
           )}
-          {staff && <p className="hint">{tn('采购各阶段在「{0}」中推进；最后一个阶段为验收贴码，完成后方可提交学校。', { 0: <a href="#/procure">{t('采购')}</a> })}</p>}
+          {staff && <p className="hint">{tn('采购各阶段在「{0}」中推进；最后一个阶段为验收贴码，完成后方可提交学校。', { 0: <a href="#/school/procure">{t('采购')}</a> })}</p>}
         </section>
       )}
 

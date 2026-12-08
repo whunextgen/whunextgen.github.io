@@ -186,7 +186,7 @@ const movedRoute = new Function(movedSrc)();
 const movedFor = (me, route) => movedRoute(route) ?? (me ? nav.budgetRoute(route, me) : null);
 for (const k of ['成员', '课题负责人']) for (const to of ['/plan', '/budget', '/review', '/plan/2027', '/budget/2027', '/review/2026', '/caps']) { assert.ok(movedFor(ME[k], to)?.startsWith('/topic/mine/budget'), `${k}：${to} 跳到本人课题的「预算」一栏`); n++; }
 for (const k of ['财务岗', '中心负责人']) for (const to of ['/plan', '/budget/2027', '/caps', '/review/2026', '/desk']) { assert.ok(movedFor(ME[k], to)?.startsWith('/budget-year'), `${k}：${to} 跳到年度预算`); n++; }
-assert.ok(main.includes("const moved = movedRoute(route) ?? (me ? budgetRoute(route, me) : null);"), '财务岗、中心负责人换到年度预算，其他人换到课题页'); n++;
+assert.ok(main.includes("const moved = movedRoute(route) ?? (me ? budgetRoute(route, me) ?? wageRoute(route, me) : null);"), '财务岗、中心负责人换到年度预算，其他人换到课题页'); n++;
 assert.ok(/current === '\/budget-year' \? <BudgetYearPage me=\{me\} year=\{byR\?\.\[1\] \?\? ''\} step=\{byR\?\.\[2\] \?\? ''\} query=\{byR\?\.\[3\] \?\? ''\} \/>/.test(main), '年度预算有路由'); n++;
 for (const r of ["current === '/budget' ?", "current === '/plan' ?", "current === '/review' ?"]) { assert.ok(!main.includes(r), `成员视图的路由已收掉：${r}`); n++; }
 // 原组件照常能渲染（课题页「预算」一栏按本课题筛着用，见 test/topic-page.test.mjs）

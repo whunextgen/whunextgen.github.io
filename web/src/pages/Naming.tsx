@@ -6,14 +6,15 @@ import { t, tn, LOCALE } from '../i18n';
 interface NameOption { id: string; name: string; note: string | null; created_at: string; votes: number; mine: boolean; closes_at: string; open: boolean; total_votes: number }
 
 // 中台征名：可以给已有的名字投票，也可以提新的名字。每人一票，截止前可以改投。不显示谁提的、谁投的。
-export function Naming() {
+// 征名已结束（第二轮整理第 5 步下线）：只读显示在设置「投票结果」一栏（readOnly），不出提名、投票、撤回按钮
+export function Naming({ readOnly }: { readOnly?: boolean } = {}) {
   const { data, error, reload } = useViews<{ names: NameOption[]; poll: { closes_at: string; open: boolean; total_votes: number }[] }>({ names: ['name_option'], poll: ['name_poll'] });
   const [adding, setAdding] = useState(false);
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
   if (!data) return <Loading error={error} />;
   const names = [...data.names].sort((a, b) => b.votes - a.votes || a.created_at.localeCompare(b.created_at));
-  const first = data.poll[0], open = !!first?.open, total = first?.total_votes ?? 0, top = Math.max(1, ...names.map((n) => n.votes));
+  const first = data.poll[0], open = !readOnly && !!first?.open, total = first?.total_votes ?? 0, top = Math.max(1, ...names.map((n) => n.votes));
   const closes = first ? new Date(first.closes_at).toLocaleString(LOCALE, { timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '';
   const vote = async (id: string | null) => {
     setBusy(true); setMsg('');

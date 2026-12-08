@@ -90,7 +90,8 @@ assert.equal(movedRoute(`/project/${ID}`), `/topic/${ID}`); n++;                
 assert.ok(/location\.replace\(`#\$\{moved\}`\)/.test(main), '旧地址用 location.replace 换，不留历史'); n++;
 const nav = readFileSync('web/src/nav.ts', 'utf8');   // 边栏各组定义在 nav.ts（第二轮整理）
 for (const [label, home] of [['研究', '/s-research'], ['财务', '/s-finance']]) { assert.ok(nav.includes(`label: t('${label}'), home: '${home}'`), `导航「${label}」组标题进 ${home}`); n++; }
-for (const p of ['/research', '/iterate', '/outcome', '/apply', '/promotion', '/paper-post', '/parallel-report', '/budget-year', '/requests', '/petty', '/resource', '/ask', '/guide', '/path', '/members', '/courses', '/council', '/tasks', '/group-notice']) {
+// 第 5 步：备用金、报销咨询并进「支出」，群通知记录并进「任务」，成了栏（nav.ts ITEM_TABS，见 test/merge-rest.test.mjs）
+for (const p of ['/research', '/iterate', '/outcome', '/apply', '/promotion', '/paper-post', '/parallel-report', '/budget-year', '/requests', '/resource', '/guide', '/path', '/members', '/courses', '/council', '/tasks']) {
   assert.ok(nav.includes(`['${p}', t(`), `导航里少了 ${p}`); n++;
 }
 assert.ok(!nav.includes("['/projects', t(") && !nav.includes("home: '/s-topic'") && !nav.includes("home: '/s-spend'"), '导航不再有课题管理、课题汇总、经费使用'); n++;

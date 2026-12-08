@@ -2298,7 +2298,7 @@ const NOTICE_RULES: [RegExp, string, string][] = [
   [/年度立项申请|延续申请/, '立项与延续申请', '/apply'],
   [/定档待处理|评定完成，转入下达/, '年度评定', '/budget-year/{year}/03'],
   [/评定/, '年度评定', '/topic/mine/budget/{year}'],
-  [/备用金/, '备用金', '/petty'],
+  [/备用金/, '备用金', '/requests/petty'],
   [/已由财务岗审核下达/, '年度预算', '/topic/mine/budget/{year}'],
   [/支出申请|报销|垫付|超预算/, '支出申请', '/requests'],
   [/上限/, '课题上限', '/topic/mine/budget/{year}'],

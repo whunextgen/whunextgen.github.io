@@ -41,8 +41,9 @@ function Swatch({ p }: { p: Palette }) {
   );
 }
 
-// 配色投票：几套候选配色，每人一票、截止前可改投，不显示谁投的；每套都可以先「试用」到整个中台看看效果
-export function PalettePoll() {
+// 配色投票：几套候选配色，每人一票、截止前可改投，不显示谁投的；每套都可以先「试用」到整个中台看看效果。
+// 投票已结束（第二轮整理第 5 步下线）：只读显示在设置「投票结果」一栏（readOnly），不出投票、撤回按钮，试用照旧
+export function PalettePoll({ readOnly }: { readOnly?: boolean } = {}) {
   const { data, error, reload } = useViews<{ opts: Opt[] }>({ opts: ['palette_option'] });
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
@@ -50,7 +51,7 @@ export function PalettePoll() {
   useEffect(() => { const f = () => setTried(triedPalette()?.code ?? CURRENT); addEventListener('palette-try', f); return () => removeEventListener('palette-try', f); }, []);
   if (!data) return <Loading error={error} />;
   const opts = [...data.opts].sort((a, b) => a.sort - b.sort);
-  const first = opts[0], open = !!first?.open, total = first?.total_votes ?? 0, top = Math.max(1, ...opts.map((o) => o.votes));
+  const first = opts[0], open = !readOnly && !!first?.open, total = first?.total_votes ?? 0, top = Math.max(1, ...opts.map((o) => o.votes));
   const closes = first ? new Date(first.closes_at).toLocaleString(LOCALE, { timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '';
   const vote = async (code: string | null) => {
     setBusy(true); setMsg('');
@@ -93,5 +94,5 @@ export function PaletteTrialBar() {
   const [p, setP] = useState(() => triedPalette());
   useEffect(() => { const f = () => setP(triedPalette()); addEventListener('palette-try', f); return () => removeEventListener('palette-try', f); }, []);
   if (!p) return null;
-  return <div className="palette-bar" role="status">{tn('正在试用「{name}」配色，只改你自己的显示。', { name: p.name })}<a href="#/palette">{t('去投票')}</a><button className="sm ghost" onClick={() => tryPalette(null)}>{t('恢复现行配色')}</button></div>;
+  return <div className="palette-bar" role="status">{tn('正在试用「{name}」配色，只改你自己的显示。', { name: p.name })}<a href="#/admin/polls">{t('看各套配色')}</a><button className="sm ghost" onClick={() => tryPalette(null)}>{t('恢复现行配色')}</button></div>;
 }

@@ -949,3 +949,8 @@ a.unit-iter:hover{border-color:var(--ink)}
 .ov-list li:last-child{border-bottom:0}
 .ov-go{margin-top:auto;padding-top:8px;font-size:13px}
 @media (max-width:960px){.ov-grid{grid-template-columns:minmax(0,1fr)}}
+
+/* 并成一项的页（第二轮整理第 5 步）：栏里原来那一页的大标题收起，页头只留这一项的名字；原来标题旁的按钮照旧 */
+.in-tab>div:first-child>h2:first-child,.in-tab>div:first-child>.top:first-child>h2:first-child{display:none}
+.in-tab>.top:first-child:not(:has(>:not(h2))),.in-tab>div:first-child>.top:first-child:not(:has(>:not(h2))){display:none}
+.in-tab>.top:first-child,.in-tab>div:first-child>.top:first-child{justify-content:flex-end;padding-top:0}

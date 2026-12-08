@@ -118,7 +118,7 @@ export function CardPage({ me, id }: { me: Me; id: string }) {
   }, id);
   if (!data) return <Loading error={error} />;
   const c = data.card[0];
-  if (!c) return <><div className="top"><h2>{t('经费卡管理')}</h2></div><Empty>{t('经费卡不存在或无权查看。')}<a href="#/cards">{t('返回经费卡管理')}</a></Empty></>;
+  if (!c) return <><div className="top"><h2>{t('经费卡')}</h2></div><Empty>{t('经费卡不存在或无权查看。')}<a href="#/funds/cards">{t('返回经费卡')}</a></Empty></>;
   const now = today();
   const cells = [...data.cells].sort((a, b) => a.sort - b.sort || a.subject_code.localeCompare(b.subject_code));
   // 预算科目是本卡自编的（按任务书），编号以 item- 开头；学校明细账的科目编号以数字开头

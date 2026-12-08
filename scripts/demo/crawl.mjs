@@ -9,15 +9,15 @@ const BASE = 'http://127.0.0.1:8788';
 const OUT = process.argv[2];
 const only = process.argv.slice(3);
 const ROLES = {
-  member:   { who: '许若溪', pages: ['/', '/path', '/iterate', '/research/select', '/council', '/members', '/unit/mine/biweekly', '/courses', '/tasks', '/requests', '/petty', '/resource', '/ask', '/agent', '/s-finance', '/s-center', '/s-system', '/research', '/s-research', '/outcome'] },
+  member:   { who: '许若溪', pages: ['/', '/path', '/iterate', '/research/select', '/council', '/members', '/unit/mine/biweekly', '/courses', '/tasks', '/requests', '/requests/petty', '/resource', '/requests/ask', '/agent', '/s-finance', '/s-center', '/s-system', '/research', '/s-research', '/outcome'] },
   intern:   { who: '陆一帆', pages: ['/', '/path', '/research/select', '/iterate', '/unit/mine/biweekly'] },
   unit:     { who: '唐书言', pages: ['/', '/unit/mine/biweekly', '/research', '/apply', '/research/select', '/iterate', '/members', '/requests'] },
-  topic:    { who: '林知行', pages: ['/', '/research', '/apply', '/topic/mine', '/topic/mine/budget', '/topic/mine/units', '/topic/mine/people', '/iterate', '/council', '/members', '/s-finance', '/requests', '/petty', '/resource'] },
-  finance:  { who: '何静', pages: ['/', '/s-finance', '/s-fund', '/funds', '/cards', '/procure', '/school', '/staff', '/ledger', '/settle', '/budget-year/01', '/budget-year/02', '/budget-year/03', '/budget-year/04', '/budget-year/05', '/budget-year/settings', '/requests', '/petty', '/rules', '/track'] },
+  topic:    { who: '林知行', pages: ['/', '/research', '/apply', '/topic/mine', '/topic/mine/budget', '/topic/mine/units', '/topic/mine/people', '/iterate', '/council', '/members', '/s-finance', '/requests', '/requests/petty', '/resource'] },
+  finance:  { who: '何静', pages: ['/', '/s-finance', '/s-fund', '/funds', '/funds/cards', '/school/procure', '/school', '/staff', '/funds/ledger', '/funds/settle', '/budget-year/01', '/budget-year/02', '/budget-year/03', '/budget-year/04', '/budget-year/05', '/budget-year/settings', '/requests', '/requests/petty', '/admin/rules', '/track', '/staff/salary', '/tasks/notice'] },
   hr:       { who: '苏晴', pages: ['/', '/people', '/staff', '/members', '/courses'] },
   chair:    { who: '沈可', pages: ['/', '/council', '/members', '/apply', '/iterate', '/tasks', '/courses'] },
-  resource: { who: '韩立', pages: ['/', '/s-res', '/pool', '/stock', '/resource'] },
-  director: { who: '周明远', pages: ['/', '/s-finance', '/s-center', '/s-system', '/council', '/members', '/path', '/budget-year/01', '/budget-year/03', '/budget-year/04', '/budget-year/05', '/admin', '/people', '/history', '/requests', '/s-fund', '/naming'] },
+  resource: { who: '韩立', pages: ['/', '/s-res', '/resource/pool', '/resource/stock', '/resource'] },
+  director: { who: '周明远', pages: ['/', '/s-finance', '/s-center', '/s-system', '/council', '/members', '/path', '/budget-year/01', '/budget-year/03', '/budget-year/04', '/budget-year/05', '/admin', '/people', '/admin/history', '/requests', '/s-fund', '/admin/polls', '/resource/cluster', '/feedback/routes'] },
 };
 
 const browser = await chromium.launch({ executablePath: path.join(os.homedir(), 'Library/Caches/ms-playwright/chromium-1254/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing') });

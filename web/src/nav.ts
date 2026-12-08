@@ -32,8 +32,8 @@ export function navSees(me: NavMe, inTopic: boolean) {
 
 export function navGroups(me: NavMe, inTopic: boolean, hrNav: HrNav): NavGroup[] {
   const s = navSees(me, inTopic);
-  // 工资：财务岗、中心负责人进人员经费；只有工资权限的进工资表；本人的工资条在「我的」
-  const wage: Page | false = s.seesPeople ? ['/staff', t('工资')] : s.salaryRead && ['/salary', t('工资')];
+  // 工资一页（#/staff）：人员经费、工资两栏，各按原来的权限出；本人的工资条在「我的」（#/salary）
+  const wage: Page | false = (s.seesPeople || s.salaryRead) && ['/staff', t('工资')];
   return [
     { key: 'mine', label: t('我的'), home: '/', title: t('我的待办'), note: '',
       pages: keep(['/path', t('成长主线')], !s.salaryRead && !!me.has_salary && ['/salary', t('工资')], ['/guide', t('使用指南')]), more: [] },
@@ -43,32 +43,35 @@ export function navGroups(me: NavMe, inTopic: boolean, hrNav: HrNav): NavGroup[]
       pages: keep(['/research', t('研究目录')], ['/iterate', t('迭代')], ['/outcome', t('成果')]),
       more: keep(['/apply', t('立项')], ['/promotion', t('组内宣传')], ['/paper-post', t('论文支持')], ['/parallel-report', t('平行投稿报备')]) },
     { key: 'finance', label: t('财务'), home: '/s-finance', title: t('财务纵览'), note: '',
-      pages: keep((s.seesStaff || s.seesEvaluate) && ['/budget-year', t('年度预算')], s.canUse && ['/requests', t('支出')], s.canUse && ['/resource', t('资源')], s.seesCards && ['/funds', t('项目')], s.seesCards && ['/school', t('入账')], wage, s.seesToken && ['/token', t('代币')]),
+      // 第 5 步其余合并：支出（支出申请、备用金、报销咨询）、资源（申领、集群、API、调配、盘点）、项目（项目、经费卡、明细账校准、结清）、
+      // 入账（报销与入账、采购）、工资（人员经费、工资）各是一页，原来的页是页里的栏，见下面 ITEM_TABS
+      pages: keep((s.seesStaff || s.seesEvaluate) && ['/budget-year', t('年度预算')], s.canUse && ['/requests', t('支出')], (s.canUse || s.seesRes) && ['/resource', t('资源')], s.seesCards && ['/funds', t('项目')], s.seesCards && ['/school', t('入账')], wage, s.seesToken && ['/token', t('代币')]),
       // 年度预算一页（第二轮整理第 2 步）：原预算编制、预算控制、年度决算、预算参数都在页内。
-      // 课题负责人的年度预算动作（申请延续、明细、预算期预算、调剂、提高上限）在课题页「预算」一栏办（第 3 步），原来成员看的年度档次、预算编制不再单独列
-      more: keep(s.canUse && ['/petty', t('备用金')], ['/ask', t('报销咨询')],
-        s.seesCards && ['/s-fund', t('项目汇总')], s.seesCards && ['/cards', t('经费卡')], s.seesCards && ['/procure', t('采购')], s.seesPeople && s.salaryRead && ['/salary', t('工资表')],
-        s.seesCards && ['/ledger', t('明细账校准')], s.seesCards && ['/settle', t('经费结清')], ['/track', t('在途事项')],
-        ['/s-res', t('资源汇总')], s.seesRes && ['/cluster', t('集群')], s.seesRes && ['/api', t('API')], s.seesRes && ['/pool', t('资源调配')], s.seesRes && ['/stock', t('资产盘点')]) },
+      // 课题负责人的年度预算动作（申请延续、明细、预算期预算、调剂、提高上限）在课题页「预算」一栏办（第 3 步），原来成员看的年度档次、预算编制不再单独列。
+      // 不在课题里的人边栏上没有「支出」，从这里进（只有「报销咨询」一栏）
+      more: keep(!s.canUse && ['/requests', t('支出')], s.seesCards && ['/s-fund', t('项目汇总')], ['/track', t('在途事项')], ['/s-res', t('资源汇总')]) },
     { key: 'center', label: t('中心'), home: '/s-center', title: t('中心纵览'), note: '',
+      // 任务一页两栏：任务、群通知记录（第 5 步）
       pages: keep(['/council', t('联席会议')], ['/members', t('考核')], ['/courses', t('课程')], ['/tasks', t('任务')]),
-      more: keep(['/group-notice', t('群通知记录')]) },
+      more: [] },
     // 人事：组内各项照人事岗的定义，不改
     { key: 'hr', label: t('人事'), home: '/hr/summary', title: t('人事汇总'), note: hrNav.manage?t('招录、入职、人员记录、离职交接'):t('查看本人人事汇总及个人在办事项'),
       pages: keep(['/hr/summary',t('人事汇总')], hrNav.manage&&['/hr/talent',t('人才库与邮件库')], hrNav.recruit&&['/hr/recruit',hrNav.manage?t('招录管理'):t('我的面试与审批')], hrNav.calendar&&['/hr/calendar',t('面试日历')], hrNav.onboarding&&['/hr/onboarding',hrNav.manage?t('入职办理'):t('我的入职事项')], hrNav.personnel&&['/hr/people',hrNav.manage?t('人员考核'):t('我的人员事项')], hrNav.exits&&['/hr/exit',hrNav.manage?t('离职登记'):t('我的离职事项')]),
       more: [] },
-    // 配色投票、中台征名不上边栏，只在系统纵览里列
+    // 设置一页：权限、采购与报销要求、历史数据、投票结果几栏；反馈一页：反馈、分工两栏（第 5 步）。配色投票、中台征名已结束，
+    // 不再有入口，结果只读放在设置「投票结果」一栏
     { key: 'system', label: t('系统'), home: '/s-system', title: t('系统纵览'), note: '',
-      pages: keep(s.seesPeople && ['/people', t('人员档案')], s.seesAdmin && ['/admin', t('设置')], ['/agent', t('智能体接入')], ['/feedback', t('反馈')]),
-      more: keep(has(me, 'recruit.manage') && ['/recruit', t('招聘')], s.seesCards && ['/rules', t('采购与报销要求')], s.seesLegacy && ['/history', t('历史数据')], ['/routes', t('反馈分工')], ['/palette', t('配色投票')], ['/naming', t('中台征名')]) },
+      pages: keep(s.seesPeople && ['/people', t('人员档案')], (s.seesAdmin || s.seesCards || s.seesLegacy) && ['/admin', t('设置')], ['/agent', t('智能体接入')], ['/feedback', t('反馈')]),
+      more: keep(has(me, 'recruit.manage') && ['/recruit', t('招聘')]) },
   ];
 }
 
 // 不在边栏、也不在纵览页列表里，从别的页面点进去的页面
 export function navSide(me: NavMe, inTopic: boolean): Page[] {
   const s = navSees(me, inTopic);
+  // 设置：边栏上没有的人也能从旧链接（#/history、#/palette、#/naming）进「历史数据」「投票结果」两栏
   return keep(['/hr/summary',t('人事汇总')],['/hr/talent',t('人才库与邮件库')],['/hr/recruit',t('人事办理')],['/hr/onboarding',t('入职事项')],['/hr/people',t('人员事项')],['/hr/exit',t('离职事项')],
-    !s.seesLegacy && ['/history', t('历史数据')]);
+    !(s.seesAdmin || s.seesCards || s.seesLegacy) && ['/admin', t('设置')]);
 }
 
 // ---------- 年度预算一页（#/budget-year/<年度>/<步>）----------
@@ -127,3 +130,44 @@ export const researchRoute = (route: string): { tab: ResearchTab; arg: string } 
   if (!m) return null;
   return m[1] === 'select' || m[1] === 'apply' ? { tab: m[1], arg: m[2] ?? '' } : { tab: 'dir', arg: m[1] ?? '' };
 };
+
+// ---------- 并成一项的页（第二轮整理第 5 步；#/<项>[/<栏>][/<参数>]）----------
+// 原来的页成了这一项里的栏；第一栏是默认栏，地址里不写。各栏的可见性照原来那一页的；看不到默认栏的，打开时进第一个看得到的栏。
+// old：这一栏原来的地址（第一段）。旧地址用 location.replace 跳到对应的栏（main.tsx movedRoute）；反馈按 old 分给原来的负责人（feedbackPage）
+export const ITEMS = { requests: t('支出'), resource: t('资源'), funds: t('项目'), school: t('入账'), staff: t('工资'), tasks: t('任务'), admin: t('设置'), feedback: t('反馈') } as const;
+export type Item = keyof typeof ITEMS;
+type S = ReturnType<typeof navSees>;
+const ITEM_TABS: Record<Item, [key: string, label: string, old: string, sees: (s: S) => boolean][]> = {
+  requests: [['', t('支出申请'), 'requests', (s) => s.canUse], ['petty', t('备用金'), 'petty', (s) => s.canUse], ['ask', t('报销咨询'), 'ask', () => true]],
+  resource: [['', t('申领'), 'resource', (s) => s.canUse], ['cluster', t('集群'), 'cluster', (s) => s.seesRes], ['api', t('API'), 'api', (s) => s.seesRes], ['pool', t('调配'), 'pool', (s) => s.seesRes], ['stock', t('盘点'), 'stock', (s) => s.seesRes]],
+  funds: [['', t('项目'), 'funds', (s) => s.seesCards], ['cards', t('经费卡'), 'cards', (s) => s.seesCards], ['ledger', t('明细账校准'), 'ledger', (s) => s.seesCards], ['settle', t('结清'), 'settle', (s) => s.seesCards]],
+  school: [['', t('报销与入账'), 'school', (s) => s.seesCards], ['procure', t('采购'), 'procure', (s) => s.seesCards]],
+  staff: [['', t('人员经费'), 'staff', (s) => s.seesPeople], ['salary', t('工资'), 'salary', (s) => s.salaryRead]],
+  tasks: [['', t('任务'), 'tasks', () => true], ['notice', t('群通知记录'), 'group-notice', () => true]],
+  admin: [['', t('权限'), 'admin', (s) => s.seesAdmin], ['rules', t('采购与报销要求'), 'rules', (s) => s.seesCards], ['history', t('历史数据'), 'history', () => true], ['polls', t('投票结果'), 'palette', () => true]],
+  feedback: [['', t('反馈'), 'feedback', () => true], ['routes', t('分工'), 'routes', () => true]],
+};
+export const isItem = (x: string): x is Item => Object.hasOwn(ITEMS, x);
+// 本人看得到的栏：[栏, 名字]
+export function itemTabs(item: Item, me: NavMe, inTopic: boolean): [string, string][] {
+  const s = navSees(me, inTopic);
+  return ITEM_TABS[item].filter(([, , , sees]) => sees(s)).map(([k, l]) => [k, l]);
+}
+export const itemHref = (item: Item, tab = '', arg = '') => `#/${item}${tab ? `/${tab}` : ''}${arg ? `/${arg}` : ''}`;
+// #/<项>/<栏>/<参数>；第二段不是栏名的，是默认栏的参数（如 #/requests/new、#/tasks/<任务>）
+export function itemRoute(route: string): { item: Item; tab: string; arg: string } | null {
+  const [, seg = '', a = '', b = ''] = route.split('?')[0].split('/');
+  if (!isItem(seg)) return null;
+  return ITEM_TABS[seg].some(([k]) => k && k === a) ? { item: seg, tab: a, arg: b } : { item: seg, tab: '', arg: a };
+}
+// 旧地址 → 栏（不看权限的部分在 main.tsx movedRoute 里）。#/salary：有工资权限的到「工资」一页的工资栏；其他人照旧是「我的 › 工资」（本人的工资条）
+export function wageRoute(route: string, me: NavMe): string | null {
+  return route.split('?')[0].replace(/\/$/, '') === '/salary' && navSees(me, false).salaryRead ? '/staff/salary' : null;
+}
+// 「遇到问题？」记下的页面：栏换回原来的地址，反馈照旧分给原来那一页的负责人（反馈分工按地址第一段分，表里是原来的页）
+export function feedbackPage(hash: string): string {
+  const r = itemRoute(hash.replace(/^#/, ''));
+  if (!r || !r.tab) return hash;
+  const old = ITEM_TABS[r.item].find(([k]) => k === r.tab)![2];
+  return `#/${old}${r.arg ? `/${r.arg}` : ''}`;
+}

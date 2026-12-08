@@ -204,7 +204,7 @@ for (const [from, to] of [
   [`/project/DEMO-T1`, `/topic/DEMO-T1`], [`/project/${U1}`, `/topic/${U1}`],
 ]) { assert.equal(movedRoute(from), to, `${from} → ${to}`); n++; }
 for (const r of [`/topic/${T1}`, `/topic/${T1}/budget/2026`, '/research', `/unit/${U1}`]) { assert.equal(movedRoute(r), null, `${r} 不跳`); n++; }
-assert.ok(main.includes("const moved = movedRoute(route) ?? (me ? budgetRoute(route, me) : null);") && /location\.replace\(`#\$\{moved\}`\)/.test(main), '换地址用 location.replace'); n++;
+assert.ok(main.includes("const moved = movedRoute(route) ?? (me ? budgetRoute(route, me) ?? wageRoute(route, me) : null);") && /location\.replace\(`#\$\{moved\}`\)/.test(main), '换地址用 location.replace'); n++;
 assert.ok(main.includes('<TopicPage me={me} id={topicR.id} tab={topicR.tab} start={topicR.year} />'), '#/topic 有路由'); n++;
 // 打开的是研究单元：换到研究单元主页（最接近的一栏）
 topic(ME.课题负责人, U1);

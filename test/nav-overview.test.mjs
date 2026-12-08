@@ -94,8 +94,9 @@ assert.ok(bar('中心负责人').系统.includes('设置') && !bar('成员').系
 assert.deepEqual(bar('人事岗').系统, ['人员档案', '智能体接入', '反馈']); n++;
 for (const k of Object.keys(who)) { for (const l of ['配色投票', '中台征名']) { assert.ok(!Object.values(bar(k)).flat().includes(l), `${k}：${l}不上边栏`); n++; } }
 for (const k of Object.keys(who)) {
+  // 第 5 步：反馈分工并进反馈一页的「分工」一栏；配色投票、中台征名下线，纵览页也不再列（见 test/merge-rest.test.mjs）
   const sys = navGroups(who[k].me, who[k].inTopic, who[k].hr).find((x) => x.key === 'system').more.map(([, l]) => l);
-  for (const l of ['反馈分工', '配色投票', '中台征名']) { assert.ok(sys.includes(l), `${k}：系统纵览列出${l}`); n++; }
+  for (const l of ['反馈分工', '配色投票', '中台征名']) { assert.ok(!sys.includes(l), `${k}：系统纵览不再列${l}`); n++; }
   assert.ok(navGroups(who[k].me, who[k].inTopic, who[k].hr).find((x) => x.key === 'finance').more.some(([to]) => to === '/track'), `${k}：在途事项列在财务纵览`); n++;
 }
 
@@ -107,12 +108,17 @@ const REDIRECT = { '/center': '/s-finance', '/s-spend': '/s-finance', '/select':
 const BUDGET_YEAR = { '/plan': '/budget-year', '/budget': '/budget-year', '/caps': '/budget-year', '/review': '/budget-year', '/desk': '/budget-year' };
 // 第 3 步：成员的年度档次、预算编制、复盘并进课题页「预算」一栏（旧地址跳到自己课题的预算栏，见 test/topic-page.test.mjs）；课题页从研究目录进
 const TOPIC_PAGE = { '/plan': '/research', '/budget': '/research', '/review': '/research', '/caps': '/research' };
+// 第 5 步其余合并：原来的页成了支出、资源、项目、入账、任务、设置、反馈里的栏；有工资权限的 #/salary 到「工资」一页（详细核对在 test/merge-rest.test.mjs）
+const MERGED = { '/petty': '/requests', '/ask': '/requests', '/cluster': '/resource', '/api': '/resource', '/pool': '/resource', '/stock': '/resource',
+  '/cards': '/funds', '/ledger': '/funds', '/settle': '/funds', '/procure': '/school', '/group-notice': '/tasks', '/rules': '/admin', '/history': '/admin', '/routes': '/feedback' };
+const GONE = ['/palette', '/naming'];
 for (const [k, w] of Object.entries(who)) {
-  const REDIRECT_K = w.me.perms.includes('read.finance') ? { ...REDIRECT, ...BUDGET_YEAR } : { ...REDIRECT, ...TOPIC_PAGE };
+  const REDIRECT_K = { ...(w.me.perms.includes('read.finance') ? { ...REDIRECT, ...BUDGET_YEAR } : { ...REDIRECT, ...TOPIC_PAGE }), ...MERGED, ...(w.me.perms.includes('salary.read') ? { '/salary': '/staff' } : {}) };
   const now = navGroups(w.me, w.inTopic, w.hr), byKey = Object.fromEntries(now.map((g) => [g.key, g]));
   const reach = (g) => new Set([g.home, ...g.pages.map(([to]) => to), ...g.more.map(([to]) => to)]);
   for (const og of OLD(w.me, w.inTopic, w.hr)) {
     for (const [to, label] of [...(og.home ? [[og.home, `${og.label}汇总`]] : []), ...og.pages]) {
+      if (GONE.includes(to)) continue;   // 第 5 步下线，旧地址到设置「投票结果」只读看结果
       const key = groupOf(og.label, to), g = byKey[key];
       assert.ok(g, `${k}：${label}（${to}）找不到改版后的组`);
       const target = REDIRECT_K[to] ?? to;
@@ -121,7 +127,7 @@ for (const [k, w] of Object.entries(who)) {
     }
   }
   // 改版后纵览页「本组的页」+ 边栏 + 组标题，合起来不少于改版前边栏的全部页
-  const before = new Set(OLD(w.me, w.inTopic, w.hr).flatMap((g) => [g.home, ...g.pages.map(([to]) => to)]).filter(Boolean).map((to) => REDIRECT_K[to] ?? to));
+  const before = new Set(OLD(w.me, w.inTopic, w.hr).flatMap((g) => [g.home, ...g.pages.map(([to]) => to)]).filter((to) => to && !GONE.includes(to)).map((to) => REDIRECT_K[to] ?? to));
   const after = new Set(now.flatMap((g) => [...reach(g)]));
   for (const to of before) { assert.ok(after.has(to), `${k}：${to} 丢了入口`); n++; }
   assert.ok(after.size >= before.size, `${k}：改版后入口不少于改版前`); n++;

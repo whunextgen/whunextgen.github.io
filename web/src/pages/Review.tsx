@@ -184,8 +184,8 @@ export function Review({ me, start, embed, only }: { me: Me; start: string; embe
 
           {!only && can(me, 'read.resource') && (
             <section className="card">
-              <h3>{t('年末盘点差异')} <span className="h3sub">{checked.length === 0 ? t('尚未盘点') : t('已盘 {length} 项，{0} 项不一致', { length: checked.length, 0: off.length })}</span><a className="more" href="#/stock">{t('资产盘点 →')}</a></h3>
-              <p className="hint">{t('年末对接口额度和设备进行实盘，与账面不一致的列示于此，决算前须有说明。盘点在「资产盘点」中登记。')}</p>
+              <h3>{t('年末盘点差异')} <span className="h3sub">{checked.length === 0 ? t('尚未盘点') : t('已盘 {length} 项，{0} 项不一致', { length: checked.length, 0: off.length })}</span><a className="more" href="#/resource/stock">{t('资源 › 盘点 →')}</a></h3>
+              <p className="hint">{t('年末对接口额度和设备进行实盘，与账面不一致的列示于此，决算前须有说明。盘点在「资源 › 盘点」中登记。')}</p>
               {checked.length === 0 ? <Empty>{year} {t('年末盘点尚未登记。')}</Empty> : off.length === 0 ? <Empty>{tn('已盘的 {length} 项与账面均一致。', { length: checked.length })}</Empty> : (
                 <div className="scroll"><table>
                   <thead><tr><th>{t('资源')}</th><th>{t('类型')}</th><th className="r">{t('账面')}</th><th className="r">{t('实盘')}</th><th className="r">{t('差异')}</th><th>{t('说明')}</th><th>{t('盘点')}</th></tr></thead>

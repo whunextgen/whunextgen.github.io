@@ -61,7 +61,7 @@ export function PettyPage({ me, only }: { me: Me; only?: string }) {
     const amt = num(r.amount), spent = r.spent != null ? num(r.spent) : null;
     const at = r.status === 'rejected' || r.status === 'withdrawn' ? 0 : r.status === 'pending' ? 2 : r.status === 'approved' ? 4 : 5;
     return (<>
-      <ObjHead crumb={<><a href="#/s-finance">{t('财务')}</a> › <a href="#/petty">{t('备用金管理')}</a> › {r.requester_name} {day(r.created_at)}</>}
+      <ObjHead crumb={<><a href="#/s-finance">{t('财务')}</a> › <a href="#/requests">{t('支出')}</a> › <a href="#/requests/petty">{t('备用金')}</a> › {r.requester_name} {day(r.created_at)}</>}
         eyebrow={t('备用金 · {requester_name} · {0} 提交', { requester_name: r.requester_name, 0: day(r.created_at) })} title={r.purpose} badge={<Badge tone={PETTY[r.status][1]}>{PETTY[r.status][0]}</Badge>}
         label={r.status === 'settled' ? t('实际支出') : t('领用金额')} value={r.status === 'settled' && spent != null ? spent : amt}
         chart={spent != null ? <Track cap={t('核销 · 实际支出与退回')} segs={[{ cls: 'sa big', value: spent, text: t('实际支出 {0}', { 0: money(spent) }), tip: t('实际支出 {0}', { 0: money(spent) }) }, { cls: 'sr big', value: Math.max(amt - spent, 0), text: t('退回 {0}', { 0: money(amt - spent) }), tip: t('退回 {0}，释放预算', { 0: money(amt - spent) }) }]} />
@@ -81,7 +81,7 @@ export function PettyPage({ me, only }: { me: Me; only?: string }) {
   };
   return (
     <div className={only ? 'wb obj' : undefined}>
-      {only ? (one ? headOf(one) : <><div className="top"><h2>{t('备用金')}</h2></div><Empty>{t('该笔备用金不存在或无权查看。')}<a href="#/petty">{t('返回备用金管理')}</a></Empty></>) : <>
+      {only ? (one ? headOf(one) : <><div className="top"><h2>{t('备用金')}</h2></div><Empty>{t('该笔备用金不存在或无权查看。')}<a href="#/requests/petty">{t('返回备用金')}</a></Empty></>) : <>
       <div className="top"><h2>{t('备用金管理')}</h2><button onClick={() => setAct(saveAct())}>{t('申请备用金')}</button></div>
       <div className="tiles">
         <Tile k={t('待审批')} v={rows.filter((r) => r.status === 'pending').length} f={t('待中心负责人审批')} tone={can(me, 'petty.approve') && rows.some((r) => r.status === 'pending') ? 'warn' : ''} />
@@ -140,10 +140,10 @@ export function TrackPage({ me }: { me: Me }) {
     ...data.reqs.filter((r) => r.status in WAIT).map((r): Item => ({ id: r.id, type: '支出申请', flag: r.emergency ? t('紧急') : '', title: r.title, sub: r.code ?? '',
       who: r.requested_by === me.id ? t('我') : name.get(r.requested_by ?? '') ?? '—', amount: money(r.amount), at: r.created_at, wait: r.status === 'pending' && r.step ? { confirm: t('研究单元负责人确认'), director: t('中心负责人批准'), check: t('财务岗核对') }[r.step] ?? WAIT.pending : WAIT[r.status], badge: REQ[r.status], href: `#/requests/${r.status}` })),
     ...data.petty.filter((r) => r.status === 'pending' || r.status === 'approved').map((r): Item => ({ id: r.id, type: '备用金', flag: '', title: r.purpose, sub: '',
-      who: r.requested_by === me.id ? t('我') : r.requester_name, amount: money(r.amount), at: r.created_at, wait: r.status === 'pending' ? t('中心负责人审批') : t('财务岗凭票核销'), badge: PETTY[r.status], href: '#/petty' })),
+      who: r.requested_by === me.id ? t('我') : r.requester_name, amount: money(r.amount), at: r.created_at, wait: r.status === 'pending' ? t('中心负责人审批') : t('财务岗凭票核销'), badge: PETTY[r.status], href: '#/requests/petty' })),
     ...data.res.filter((r) => ['pending', 'reviewed', 'approved'].includes(r.status)).map((r): Item => ({ id: r.id, type: '资源申请', flag: r.urgent ? t('加急') : '', title: r.purpose,
       sub: `${r.resource_name ?? KIND[r.kind]}${r.project_code ? ` · ${r.project_code}` : ''}`, who: r.requested_by === me.id ? t('我') : r.requester_name, amount: qty(r.approved_amount ?? r.amount, r.unit), at: r.created_at,
-      wait: { pending: t('研究单元负责人批示'), reviewed: t('财务岗批准'), approved: t('财务岗分发') }[r.status as 'pending'], badge: RES_REQ[r.status], href: resStaff ? '#/pool' : '#/resource' })),
+      wait: { pending: t('研究单元负责人批示'), reviewed: t('财务岗批准'), approved: t('财务岗分发') }[r.status as 'pending'], badge: RES_REQ[r.status], href: resStaff ? '#/resource/pool' : '#/resource' })),
   ].sort((a, b) => Number(!!b.flag) - Number(!!a.flag) || a.at.localeCompare(b.at));
   const types = ['支出申请', '备用金', '资源申请'] as const;
   const shown = items.filter((i) => !type || i.type === type);

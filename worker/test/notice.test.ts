@@ -61,6 +61,15 @@ for (const [text, url, name] of [
 { const src = (await import('node:fs')).readFileSync(new URL('../src/index.ts', import.meta.url), 'utf8');
   const rules = src.slice(src.indexOf('const NOTICE_RULES'), src.indexOf('const NOTICE_FIELDS'));
   ok(!/'\/(biweekly|select|milestones)'/.test(rules) && !/研究单元[^\n]*'\/apply'/.test(rules) && !src.includes('#/biweekly') && !src.includes('#/apply/${'), '通知卡片规则不再指向旧地址'); }
+// 其余合并（第二轮整理第 5 步）：备用金去「支出」一页的备用金栏；卡片规则里不再有并进别的页的旧地址
+for (const [text, url, name] of [
+  ['备用金申请待审批：甲 申请备用金 1000 元', '/#/requests/petty', '备用金：支出一页的备用金栏'],
+  ['支出申请已退回：原因', '/#/requests', '支出申请照旧去支出'],
+  ['乙 给你派了任务「整理」', '/#/tasks', '任务照旧'],
+] as [string, string, string][]) { const v = parts(text); ok(v.btn.url === O + url, name, v.btn.url); }
+{ const src = (await import('node:fs')).readFileSync(new URL('../src/index.ts', import.meta.url), 'utf8');
+  const rules = src.slice(src.indexOf('const NOTICE_RULES'), src.indexOf('const NOTICE_FIELDS'));
+  ok(!/'\/(petty|ask|cluster|api|pool|stock|cards|ledger|settle|procure|group-notice|rules|history|routes|palette|naming)'/.test(rules), '通知卡片规则不再指向并进别的页的旧地址'); }
 { const b2 = button({ text: '说明：已放到知识库', url: 'https://example.test/wiki/x', btn: '查看说明' });
   ok(b2.behaviors[0].default_url === 'https://example.test/wiki/x' && b2.text.content === '查看说明', '通知自带链接的，按钮去该链接', JSON.stringify(b2));
   const b3 = button({ text: '说明：已放到知识库', url: 'javascript:alert(1)', btn: '查看说明' });

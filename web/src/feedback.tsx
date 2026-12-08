@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { rpc, view, useViews, type Me } from './api';
 import { ActionDialog, Badge, Empty, Loading } from './ui';
 import { t, tn, LOCALE } from './i18n';
+import { feedbackPage } from './nav';
 
 // 每个页面右下角的「反馈」按钮：写下问题或建议，自动记下提交人、时间和页面；中台转成 GitHub 议题，转好后通知本人
 interface Mine { id: string; seq: number; body: string; created_at: string; issue_number: number | null; issue_url: string | null; mine: boolean; replies?: Reply[] | string | null }
@@ -12,7 +13,8 @@ export function FeedbackButton({ me, title }: { me: Me; title: string }) {
   const [all, setAll] = useState(false);
   useEffect(() => { if (open) view('feedback').then((r) => setMine((r as Mine[]).filter((x) => x.mine).sort((a, b) => b.seq - a.seq))).catch(() => setMine([])); }, [open]);
   useEffect(() => { if (!done) return; const tv = setTimeout(() => setDone(''), 6000); return () => clearTimeout(tv); }, [done]);
-  const page = location.hash || '#/';
+  // 并成一项的页里的栏记原来那一页的地址，反馈照旧分给那一页的负责人（第 5 步，见 nav.ts feedbackPage）
+  const page = feedbackPage(location.hash || '#/');
   const now = new Date().toLocaleString(LOCALE, { timeZone: 'Asia/Shanghai', hour12: false, month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
   return <>
     <button className="feedback-fab" onClick={() => setOpen(true)} aria-label={t('遇到问题？点这里反馈')} title={t('有问题点这里反馈')}>{t('遇到问题？')}</button>
