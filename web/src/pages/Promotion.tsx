@@ -110,7 +110,11 @@ const when = (v: string | null | undefined) => {
 
 export function PromotionPage({ me }: { me: Me }) {
   const director = me.role === 'director';
-  const { data, error, reload } = useViews<{ rows: RawRow[]; setting: Setting[] }>({ rows: ['promotion'], setting: ['promotion_setting'] });
+  // 从成果发起：#/promotion/from/<成果编号>（0303 成果后的后续，与 #/paper-post/from/<编号> 同一做法）
+  const fromId = window.location.hash.match(/\/promotion\/from\/([0-9a-f-]{36})/)?.[1] ?? '';
+  const { data, error, reload } = useViews<{ rows: RawRow[]; setting: Setting[]; achs: Achievement[]; promo: PromoOfAch[] }>({
+    rows: ['promotion'], setting: ['promotion_setting'], achs: ['achievement'], promo: ['promotion_of_achievement'],
+  });
   const [people, setPeople] = useState<{ id: string; name: string }[]>([]);
   const [err, setErr] = useState('');
   const [form, setForm] = useState<'' | 'new' | number>('');
@@ -118,6 +122,8 @@ export function PromotionPage({ me }: { me: Me }) {
   const [approver, setApprover] = useState(false);
   const [tab, setTab] = useState<Tab>('outside');
   const [direct, setDirect] = useState(false);
+  // 从成果发起时带过来的成果；提交时一并交给数据库，不传则与原来一样
+  const [fromA, setFromA] = useState<Achievement | null>(null);
   // 人员名单只有中心负责人会用到；别的角色请求会因权限不足失败，不放进同一批，免得整页报错
   useEffect(() => {
     if (!director) return;
