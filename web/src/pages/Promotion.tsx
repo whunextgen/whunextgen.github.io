@@ -37,6 +37,12 @@ interface Setting { approver_id: string | null; approver_name: string | null; ap
 type RawRow = Omit<Row, 'want_channels' | 'channels' | 'manual_todo' | 'published'> & {
   want_channels: unknown; channels: unknown; manual_todo: unknown; published: Record<string, Pub> | null;
 };
+// api.promotion_of_achievement：按成果查它名下已经关联的宣传（反向显示用）；可见范围与 api.promotion 相同
+interface PromoOfAch {
+  id: string; seq: number; achievement_id: string; status: Status; status_label: string;
+  notice_title: string | null; channels: unknown; channels_label: string; site_state: SiteState | null;
+  created_at: string; decided_at: string | null; user_name: string;
+}
 
 const ST: Record<Status, [string, string]> = {
   pending: [t('待审批'), 'warn'], returned: [t('已退回'), 'bad'], approved: [t('已通过'), 'ok'], rejected: [t('已拒绝'), ''], withdrawn: [t('已撤回'), ''],
