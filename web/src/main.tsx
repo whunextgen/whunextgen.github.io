@@ -189,11 +189,11 @@ function PortalApp() {
   const [scholar, setScholar] = useState(false);   // 填写本人的谷歌学术主页
   // 群通知记录一栏按 can_notice 显示（#225-3）：照 hr_navigation 的做法，单独取一个小视图，并进导航用的 me
   const [canNotice, setCanNotice] = useState(false);
-  useEffect(() => {
-    if (!uid0) return;
-    view<{ can_notice: boolean }>('promotion_navigation').then((rows) => setCanNotice(!!rows[0]?.can_notice)).catch(() => setCanNotice(false));
-  }, [uid0]);
   const uid = me?.id;
+  useEffect(() => {
+    if (!uid) return;
+    view<{ can_notice: boolean }>('promotion_navigation').then((rows) => setCanNotice(!!rows[0]?.can_notice)).catch(() => setCanNotice(false));
+  }, [uid, route]);
   useEffect(() => {
     if (!uid) return;
     Promise.all([view<Project>('project'), view<ProjectTag>('project_tag')]).then(([ps, tags]) => {
