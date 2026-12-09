@@ -3878,7 +3878,7 @@ export const EN: Record<string, string> = {
   "组内宣传：": "In-group promotion: ",
   "上一页": "Previous",
   "下一页": "Next",
-  "第 {0}/{1} 页，共 {2} 条": "Page {0}/{1}, {2} in total"
+  "第 {0}/{1} 页，共 {2} 条": "Page {0}/{1}, {2} in total",
   "待定": "On hold",
   "已推荐加入": "Recommended to join",
   "不录用": "Not admitted",
