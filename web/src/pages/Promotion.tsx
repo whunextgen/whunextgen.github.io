@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { rpc, useViews, view, type Me } from '../api';
+import { rpc, useViews, view, type Achievement, type Me } from '../api';
 import { ActionDialog, Badge, Empty, Loading } from '../ui';
 import { t, tn } from '../i18n';
 
@@ -26,6 +26,10 @@ interface Row {
   site_title: string | null; site_category: string | null; site_summary: string | null; site_cover: string | null; site_slug: string | null;
   site_text: string | null; site_title_en: string | null; site_summary_en: string | null; site_text_en: string | null;
   site_state: SiteState | null; site_pr_url: string | null; site_pr_number: number | null; site_error: string | null; site_can_queue: boolean;
+  // 0314：从成果发起时关联的成果；成果的题目、会议或期刊、年份、链接或 DOI、作者都由视图连成果表取，不复制
+  achievement_id: string | null; achievement_project_id: string | null; achievement_title: string | null;
+  achievement_venue: string | null; achievement_year: string | null; achievement_link: string | null; achievement_doi: string | null;
+  achievement_code: string | null; achievement_unit: string | null; achievement_authors: string | null; achievement_can_post: boolean;
 }
 interface Setting { approver_id: string | null; approver_name: string | null; approver_active: boolean; updated_by_name: string | null; updated_at: string }
 
