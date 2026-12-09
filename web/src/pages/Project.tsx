@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ObjHead, Stages, Track, execSegs } from '../tree';
 import { unitStage } from './Apply';
-import { personLabel, rpc, useViews, type BudgetAlloc, type BudgetCoinExchange, type BudgetTier, type CoinQuarter, type ModuleTopic, type ProjectTag, type ResearchUnit, type TierPick, type TopicUnitExec, type Req, type ResourceRequest, type BudgetCategory, type BudgetLine, type BudgetShift, type BudgetYear, type CapRequest, type LineExec, type Me, type PeoplePick, type PersonPick, type Project, type ProjectAllocation, type ProjectAsset, type ProjectCap, type ProjectMember, type ProjectBudget, type UnitApply } from '../api';
+import { personLabel, rpc, useViews, type BudgetAlloc, type BudgetCoinExchange, type LineAdjust, type BudgetTier, type CoinQuarter, type ModuleTopic, type ProjectTag, type ResearchUnit, type TierPick, type TopicUnitExec, type Req, type ResourceRequest, type BudgetCategory, type BudgetLine, type BudgetShift, type BudgetYear, type CapRequest, type LineExec, type Me, type PeoplePick, type PersonPick, type Project, type ProjectAllocation, type ProjectAsset, type ProjectCap, type ProjectMember, type ProjectBudget, type UnitApply } from '../api';
 import { ActionDialog, Badge, Empty, Loading, Scholar, Tile, can, day, money, num, pct, today } from '../ui';
 import { BudgetPage, KIND, STAGE_TEXT } from './Budget';
 import { CapReqTable, askAct, capAct, capped, type Act } from './Caps';
@@ -41,12 +41,12 @@ export function TopicPage({ me, id: idArg, tab: tabArg, start }: { me: Me; id: s
   const director = can(me, 'budget.approve'), staff = can(me, 'read.finance');
   const { data, error, reload } = useViews<{ projects: Project[]; years: BudgetYear[]; lines: BudgetLine[]; exec: LineExec[]; cats: BudgetCategory[]; shifts: BudgetShift[];
     members: ProjectMember[]; people: PeoplePick[]; persons: PersonPick[]; shares: UnitShare[]; ustatus: { project_id: string; status: 'active' | 'stalled' | 'terminate' }[]; caps: ProjectCap[]; capreqs: CapRequest[]; assets: ProjectAsset[]; pallocs: ProjectAllocation[]; tags: ProjectTag[]; ue: TopicUnitExec[]; budgets: ProjectBudget[]; reqs: Req[]; resreqs: ResourceRequest[]; uapps: UnitApply[]; cqs: CoinQuarter[]; cxs: BudgetCoinExchange[];
-    runits: ResearchUnit[]; picks: TierPick[]; tiers: BudgetTier[]; mods: ModuleTopic[]; allocs: BudgetAlloc[] }>({
+    runits: ResearchUnit[]; picks: TierPick[]; tiers: BudgetTier[]; mods: ModuleTopic[]; allocs: BudgetAlloc[]; adjusts: LineAdjust[] }>({
     reqs: ['request'], resreqs: ['resource_request'], uapps: ['unit_apply'], cqs: ['coin_quarter'], cxs: ['budget_coin_exchange'],
     tags: ['project_tag'], ue: ['topic_unit_exec'], budgets: ['project_budget'],
     projects: ['project'], years: ['budget_year'], lines: ['budget_line'], exec: ['line_exec'], cats: ['budget_category'], shifts: ['budget_shift'],
     members: ['project_member'], people: ['people_pick'], persons: ['person_pick'], shares: ['unit_share'], ustatus: ['unit_status'], caps: ['project_cap'], capreqs: ['cap_request'], assets: ['project_asset'], pallocs: ['project_allocation'],
-    runits: ['research_unit'], picks: ['tier_pick'], tiers: ['budget_tier'], mods: ['module_topic'], allocs: ['budget_alloc'],
+    runits: ['research_unit'], picks: ['tier_pick'], tiers: ['budget_tier'], mods: ['module_topic'], allocs: ['budget_alloc'], adjusts: ['line_adjust'],
   });
   const [act, setAct] = useState<Act | null>(null);
   const [showPosted, setShowPosted] = useState(false);
@@ -208,6 +208,18 @@ export function TopicPage({ me, id: idArg, tab: tabArg, start }: { me: Me; id: s
   // ---------- 预算 ----------
   const lineCards = (l: LineExec) => data.allocs.filter((a) => a.line_id === l.id);
   const rejectedLines = data.lines.filter((l) => l.year === year && l.rejected_at && (l.project_id === r.id || data.projects.some((u) => u.id === l.project_id && u.parent_id === r.id)));
+  // 驳回的行由课题负责人（研究单元的行还有所属课题的负责人）调整，财务岗审核（0311）
+  const canAdjust = (l: BudgetLine) => { const lp = data.projects.find((p) => p.id === l.project_id); return !!lp && (lp.owner_id === me.id || data.projects.find((p) => p.id === lp.parent_id)?.owner_id === me.id); };
+  const pendingAdj = (l: BudgetLine) => data.adjusts.find((a) => a.line_id === l.id && a.status === 'pending');
+  const returnedAdj = (l: BudgetLine) => data.adjusts.filter((a) => a.line_id === l.id && a.status === 'returned').sort((a, b) => b.submitted_at.localeCompare(a.submitted_at))[0];
+  const adjustAct = (l: BudgetLine): Act => ({ title: t('调整：{0}', { 0: l.purpose }), submitLabel: t('提交调整'),
+    fields: [{ name: 'category', label: t('类别'), value: l.category_id, required: true, options: data.cats.map((c): [string, string] => [c.id, c.name]) },
+      { name: 'purpose', label: t('用途'), value: l.purpose, required: true },
+      { name: 'q1', label: t('第一季度'), type: 'number', value: String(num(l.q1)) }, { name: 'q2', label: t('第二季度'), type: 'number', value: String(num(l.q2)) },
+      { name: 'q3', label: t('第三季度'), type: 'number', value: String(num(l.q3)) }, { name: 'q4', label: t('第四季度'), type: 'number', value: String(num(l.q4)) },
+      { name: 'note', label: t('调整理由'), type: 'area', required: true }],
+    hint: t('驳回理由：{0}。可改类别、用途和各季度金额，核定数为各季度合计；四个季度都填 0 即撤掉这一行。调整后课题核定数合计不得超过档次金额。提交后由财务岗审核，通过后这一行由财务岗重新核算。', { 0: l.reject_note ?? '' }),
+    run: (v) => rpc('submit_line_adjust', { line: l.id, category: v.category || null, purpose: v.purpose, q1: num(v.q1), q2: num(v.q2), q3: num(v.q3), q4: num(v.q4), note: v.note }) });
   const budgetTab = <>
     {yearTabs('budget')}
     {staff && y && <div className="actions" style={{ justifyContent: 'flex-start', margin: '0 0 12px' }}>
@@ -236,11 +248,14 @@ export function TopicPage({ me, id: idArg, tab: tabArg, start }: { me: Me; id: s
 
       <section className="card" id="sec-budget">
         <h3>{t('预算行')} <span className="h3sub">{t('{year} 年度 · {0}', { year, 0: STAGE_TEXT[y.stage] })}</span></h3>
-        {/* 第 04 步核算时放不下、驳回的行（0309）：写清理由；核定数暂不变，要调整找财务岗 */}
+        {/* 第 04 步核算时放不下、驳回的行（0309）：写清理由；放好或调整核定数之前课题不能核算完成（0311） */}
         {rejectedLines.length > 0 && <div className="msg bad" id="sec-rejected">
           <b>{t('核算时驳回的预算行')}</b>
-          <ul>{rejectedLines.map((l) => <li key={l.id}>{l.purpose}<span className="sub2">{cat.get(l.category_id) ?? '—'} · {t('核定数')} {money(l.fixed)}</span>{t('：')}{l.reject_note}<span className="sub2">{l.rejected_by_name ?? ''} {day(l.rejected_at)}</span></li>)}</ul>
-          <div className="sub2">{t('核定数暂不变，这一行不能支出。如需调整请联系财务岗。')}</div>
+          <ul>{rejectedLines.map((l) => { const pa = pendingAdj(l), ra = returnedAdj(l); return <li key={l.id}>{l.purpose}<span className="sub2">{cat.get(l.category_id) ?? '—'} · {t('核定数')} {money(l.fixed)}</span>{t('：')}{l.reject_note}<span className="sub2">{l.rejected_by_name ?? ''} {day(l.rejected_at)}</span>
+            {pa ? <> <Badge tone="warn">{t('调整待审')}</Badge><span className="sub2">{num(pa.amount) > 0 ? t('{0} · {1} · 核定数 {2}', { 0: pa.category_name, 1: pa.purpose, 2: money(pa.amount) }) : t('撤掉这一行（核定数 0）')}</span></>
+              : <>{ra && <span className="sub2">{t('上次调整已退回：{0}', { 0: ra.decide_note ?? '' })}</span>}
+                {y?.stage === 'fixed' && canAdjust(l) && <button className="sm" style={{ marginLeft: 8 }} onClick={() => setAct(adjustAct(l))}>{t('调整')}</button>}</>}</li>; })}</ul>
+          <div className="sub2">{t('驳回的行不能支出。课题负责人对这一行点「调整」，财务岗审核通过后重新核算；在此之前课题不能核算完成。')}</div>
         </div>}
         {run && rows.length > 0 ? (
           <div className="scroll"><table>

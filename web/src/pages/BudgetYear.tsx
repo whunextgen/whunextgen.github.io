@@ -140,7 +140,8 @@ export function BudgetYearPage({ me, year: yearArg, step: stepArg, query }: { me
 }
 
 // ---------- 04 核算：各课题核算情况 ----------
-// 每个课题一行：档次、上限、核定数、已放、状态、下一步谁办。状态只按现有数据判断，不改流程（驳回的行不算，0309）：
+// 每个课题一行：档次、上限、核定数、已放、状态、下一步谁办。状态只按现有数据判断，不改流程（驳回的行也要放好，0311）：
+//   有驳回           有核定数大于 0 的驳回行（还挡着核算完成）：等课题负责人调整、审核通过后再放
 //   已核算           课题已核算完成（issue_topic，project_budget.issued_at；或已登记学校下达）
 //   不予通过         联席会议不予通过，本年度没有预算
 //   还没放           有核定数，还没放到项目·科目上
@@ -149,22 +150,24 @@ export function BudgetYearPage({ me, year: yearArg, step: stepArg, query }: { me
 //   没有明细         有上限，核定数为 0（明细没提交）。登记学校下达前，已定档的课题由负责人、公共课题由财务岗补填明细并提交，
 //                    提交即核定（special_budget_open，0134、0141）；登记学校下达后不能再补交
 //   本年度无预算     以上都不是：没有上限，也没有核定数
-export type IssueState = 'issued' | 'rejected' | 'unalloc' | 'partial' | 'ready' | 'nodetail' | 'none';
-export interface TopicIssue { year: number; project_id: string; status: string; issued_at: string | null; issued_by_name: string | null; fixed: string; allocated: string; rejected?: string }
-export function issueState(r: { issued: boolean; rejected: boolean; cap: number; fixed: number; allocated: number }): IssueState {
+export type IssueState = 'issued' | 'rejected' | 'blocked' | 'unalloc' | 'partial' | 'ready' | 'nodetail' | 'none';
+export interface TopicIssue { year: number; project_id: string; status: string; issued_at: string | null; issued_by_name: string | null; fixed: string; allocated: string; rejected?: string; rejected_n?: number }
+export function issueState(r: { issued: boolean; rejected: boolean; cap: number; fixed: number; allocated: number; rejectedOpen?: number }): IssueState {
   if (r.issued) return 'issued';
   if (r.rejected) return 'rejected';
+  if ((r.rejectedOpen ?? 0) > 0) return 'blocked';
   if (r.fixed > 0) return r.allocated <= 0 ? 'unalloc' : r.allocated < r.fixed ? 'partial' : 'ready';
   return r.cap > 0 ? 'nodetail' : 'none';
 }
 export const ISSUE_STATE: Record<IssueState, [string, string]> = {
-  issued: [t('已核算'), 'ok'], rejected: [t('不予通过'), ''], unalloc: [t('还没放'), 'warn'], partial: [t('放了一部分'), 'warn'],
+  issued: [t('已核算'), 'ok'], rejected: [t('不予通过'), ''], blocked: [t('有驳回'), 'bad'], unalloc: [t('还没放'), 'warn'], partial: [t('放了一部分'), 'warn'],
   ready: [t('已放完待核算完成'), 'pri'], nodetail: [t('没有明细'), 'bad'], none: [t('本年度无预算'), ''],
 };
 // 下一步谁办
 export function issueNext(st: IssueState, stage: string, isPublic: boolean): string {
   if (st === 'unalloc') return t('财务岗把核定数逐行放到项目·科目上，放不下的驳回');
   if (st === 'partial') return t('财务岗把余下的核定数放到项目·科目上，放不下的驳回');
+  if (st === 'blocked') return t('课题负责人调整驳回的行，财务岗审核通过后再放');
   if (st === 'ready') return t('财务岗点「核算完成」');
   if (st === 'nodetail') return stage !== 'fixed' ? t('学校已下达，不能再补交明细')
     : isPublic ? t('财务岗补填明细并提交，提交即核定') : t('课题负责人在课题页「预算」一栏补填明细并提交，提交即核定');
@@ -180,15 +183,14 @@ function IssueStatus({ y, data }: { y: BudgetYear; data: IssueData }) {
     const c = data.caps.find((x) => x.year === year && x.project_id === p.id);
     const ti = data.issues.find((x) => x.year === year && x.project_id === p.id);
     const b = data.budgets.find((x) => x.year === year && x.project_id === p.id);
-    const cap = c ? num(c.amount) : m ? num(m.amount) : 0, fixed = num(ti?.fixed), allocated = num(ti?.allocated), dropped = num(ti?.rejected);
-    // 驳回的行不算：没驳回的都放完即「已放完待核算完成」
-    const allDropped = dropped > 0 && fixed - dropped <= 0;
-    const st = issueState({ issued: !!(ti?.issued_at ?? b?.issued_at), rejected: !!k?.rejected, cap, fixed: allDropped ? fixed : fixed - dropped, allocated });
-    return { p, k, m, c, ti, b, cap, fixed, allocated, st, allDropped };
+    const cap = c ? num(c.amount) : m ? num(m.amount) : 0, fixed = num(ti?.fixed), allocated = num(ti?.allocated);
+    // 驳回的行也要放好：核定数大于 0 的驳回行挡着，状态「有驳回」
+    const st = issueState({ issued: !!(ti?.issued_at ?? b?.issued_at), rejected: !!k?.rejected, cap, fixed, allocated, rejectedOpen: ti?.rejected_n ?? 0 });
+    return { p, k, m, c, ti, b, cap, fixed, allocated, st };
   }).filter((r) => r.p.active || r.k || r.m || r.c || r.ti)   // 在用的课题都列；停用的只列本年度有申请、上限或预算的
     .sort((a, b) => a.p.code.localeCompare(b.p.code));
   const count = (s: IssueState) => rows.filter((r) => r.st === s).length;
-  const order: IssueState[] = ['issued', 'ready', 'partial', 'unalloc', 'nodetail', 'rejected', 'none'];
+  const order: IssueState[] = ['issued', 'ready', 'partial', 'unalloc', 'blocked', 'nodetail', 'rejected', 'none'];
   const sum = (k: 'cap' | 'fixed' | 'allocated') => rows.reduce((s, r) => s + r[k], 0);
   const BST: Record<string, string> = { draft: t('明细已填、未提交'), returned: t('明细已退回') };
   return (
@@ -207,7 +209,7 @@ function IssueStatus({ y, data }: { y: BudgetYear; data: IssueData }) {
               <td><Badge tone={tone}>{nm}</Badge>{r.st === 'issued' && r.ti?.issued_at && <span className="sub2">{r.ti.issued_by_name ?? ''} {day(r.ti.issued_at)}</span>}
                 {r.st === 'nodetail' && r.b && BST[r.b.status] && <span className="sub2">{BST[r.b.status]}</span>}
                 {r.st === 'rejected' && <span className="sub2">{t('本年度没有预算')}</span>}</td>
-              <td className="wrap">{r.allDropped && r.st !== 'issued' ? t('各行都已驳回：调整核定数，或财务岗撤销驳回') : issueNext(r.st, y.stage, r.p.kind === 'public')}</td></tr>); })}</tbody>
+              <td className="wrap">{issueNext(r.st, y.stage, r.p.kind === 'public')}</td></tr>); })}</tbody>
           <tfoot><tr><th scope="row">{t('合计')}</th><td /><td className="r">{money(sum('cap'))}</td><td className="r">{money(sum('fixed'))}</td><td className="r">{money(sum('allocated'))}</td><td /><td /></tr></tfoot>
         </table></div>
       )}

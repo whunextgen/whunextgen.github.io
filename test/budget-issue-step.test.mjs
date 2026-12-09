@@ -157,6 +157,7 @@ const cases = [
   [{ issued: false, rejected: false, cap: 30000, fixed: 30000, allocated: 0 }, 'unalloc', '还没放'],
   [{ issued: false, rejected: false, cap: 10000, fixed: 10000, allocated: 4000 }, 'partial', '放了一部分'],
   [{ issued: false, rejected: false, cap: 30000, fixed: 20000, allocated: 20000 }, 'ready', '已放完待核算完成'],
+  [{ issued: false, rejected: false, cap: 30000, fixed: 20000, allocated: 15000, rejectedOpen: 1 }, 'blocked', '有驳回'],   // 0311：核定数大于 0 的驳回行挡着
   [{ issued: false, rejected: false, cap: 30000, fixed: 0, allocated: 0 }, 'nodetail', '没有明细'],
   [{ issued: false, rejected: true, cap: 0, fixed: 0, allocated: 0 }, 'rejected', '不予通过'],
   [{ issued: false, rejected: false, cap: 0, fixed: 0, allocated: 0 }, 'none', '本年度无预算'],
@@ -164,6 +165,7 @@ const cases = [
 for (const [r, st, nm] of cases) { assert.equal(issueState(r), st, `判定：${nm}`); n++; assert.equal(ISSUE_STATE[st][0], nm); n++; }
 assert.equal(issueNext('unalloc', 'fixed', false), '财务岗把核定数逐行放到项目·科目上，放不下的驳回'); n++;
 assert.equal(issueNext('partial', 'fixed', false), '财务岗把余下的核定数放到项目·科目上，放不下的驳回'); n++;
+assert.equal(issueNext('blocked', 'fixed', false), '课题负责人调整驳回的行，财务岗审核通过后再放'); n++;
 assert.equal(issueNext('ready', 'fixed', false), '财务岗点「核算完成」'); n++;
 assert.equal(issueNext('nodetail', 'fixed', false), '课题负责人在课题页「预算」一栏补填明细并提交，提交即核定', '没有明细（已定档）：负责人补交（special_budget_open）'); n++;
 assert.equal(issueNext('nodetail', 'fixed', true), '财务岗补填明细并提交，提交即核定', '没有明细（公共课题）：财务岗补填'); n++;

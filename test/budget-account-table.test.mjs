@@ -3,7 +3,8 @@
 // 二、科目：项目下有经费卡自己编了任务书科目的用最近那张卡的，否则用项目模板的（fund_project_subjects，与页面 projectSubjectsOf 一致）；
 // 三、每行放的合计不超过核定数；一行可拆成两份；原来同一项目·科目上挂了卡的，保存后卡留着（allocate_line 的老路照常可用）；
 // 四、suggest_placement 按各项目本年度可用（budget_source）减去已放的推荐，没有对应科目的行不给推荐；
-// 五、reject_line 清掉放法、通知课题负责人，驳回的行不挡「核算完成」，也不能支出；unreject_line 撤销；
+// 五、reject_line 清掉放法、通知课题负责人，驳回的行不能支出；unreject_line 撤销；
+//     0311：驳回且核定数大于 0 的行挡「核算完成」和「登记学校已下达」，撤销驳回放好、或调整核定数到 0 后不再挡（驳回记录留着）；
 // 六、can_issue / issue_topic：没驳回的各行都放完才行；核算完成后（fixed）不能再改，撤回核算后放法留着；
 // 七、已结束的经费卡（2026-11-04 收回的两张双一流卡）不再推荐、不再自动分配、不能再分配；
 // 八、05 申请按 budget_allocation.fund_project_id 合计；调减核定数先收没挂卡的；
@@ -153,7 +154,7 @@ await as(F, () => q('select reject_line($1, $2)', [L5, '没有可列支的项目
 assert.equal((await allocs(L5)).length, 0, '驳回清掉这一行的放法'); n++;
 const msg = await one('select payload->>\'text\' t from feishu_outbox where user_id = $1 order by id desc limit 1', [O]);
 assert.equal(Number((await one('select count(*) v from feishu_outbox where user_id = $1', [O])).v), before + 1, '通知课题负责人'); n++;
-assert.equal(msg.t, '课题「虚构课题二」2027 年度的预算行「虚构无处可放」核算时放不下，已驳回：没有可列支的项目。核定数暂不变，如需调整请联系财务岗。', '通知的话'); n++;
+assert.equal(msg.t, '课题「虚构课题二」2027 年度的预算行「虚构无处可放」核算时放不下，已驳回：没有可列支的项目。请在课题页对这一行点「调整」，调整通过后由财务岗重新核算；在此之前课题不能核算完成。', '通知的话'); n++;
 assert.equal(Number((await one('select fixed v from project_budget_line where id = $1', [L5])).v), 5000, '核定数不变'); n++;
 const rl = await as(O, () => one('select reject_note, rejected_by_name from api.budget_line where id = $1', [L5]));
 assert.deepEqual(rl, { reject_note: '没有可列支的项目', rejected_by_name: '虚构财务' }, '课题负责人在课题页看得到驳回理由'); n++;
@@ -166,14 +167,57 @@ await as(F, () => q('select reject_line($1, $2)', [L5, '没有可列支的项目
 // ---------- 六、核算完成：没驳回的各行都放完 ----------
 const ti = (p) => as(F, () => one('select can_issue, fixed::float8, allocated::float8, rejected::float8, open_n from api.topic_issue where year = 2027 and project_id = $1', [p]));
 assert.deepEqual(await ti(P1), { can_issue: true, fixed: 80000, allocated: 80000, rejected: 0, open_n: 0 }, '课题一各行放完：可以核算完成（不看卡）'); n++;
-assert.deepEqual(await ti(P2), { can_issue: false, fixed: 45000, allocated: 0, rejected: 5000, open_n: 1 }, '课题二还有一行没放：不能核算完成（驳回的那行不算）'); n++;
+assert.deepEqual(await ti(P2), { can_issue: false, fixed: 45000, allocated: 0, rejected: 5000, open_n: 2 }, '课题二还有一行没放、一行驳回：不能核算完成（驳回的也算没放完）'); n++;
 await raises('没放完不能核算完成', /尚未放完：虚构设备「虚构存储」还差 40,000\.00 元/, F, 'select issue_topic(2027, $1)', [P2]);
 await as(F, () => q(place(sug.filter((x) => x.line_id === L4))));
-assert.equal((await ti(P2)).can_issue, true, '按推荐放完后（驳回的行不挡）可以核算完成'); n++;
+// 0311：必须把预算放好才算核算完成，驳回的行挡着
+assert.deepEqual(await ti(P2), { can_issue: false, fixed: 45000, allocated: 40000, rejected: 5000, open_n: 1 }, '没驳回的放完了，驳回的一行（5000）挡着核算完成'); n++;
+assert.equal((await as(F, () => one('select rejected_n from api.topic_issue where year = 2027 and project_id = $1', [P2]))).rejected_n, 1, 'topic_issue.rejected_n：挡着的驳回行 1 行'); n++;
+await raises('驳回的行挡核算完成，列出并标已驳回', /虚构无对应「虚构无处可放」还差 5,000\.00 元（已驳回）[\s\S]*驳回的行要等课题负责人调整、审核通过后再放/, F, 'select issue_topic(2027, $1)', [P2]);
+await raises('驳回的行挡登记学校下达，单独说驳回几行', /尚有 1 行核定数未放到项目·科目上（其中驳回 1 行），合计 5000/, F, "select advance_budget_year(2027, 'issue')");
+// 驳回不算，要等课题负责人调整、审核通过：财务岗不能自己调核定数了结
+await raises('财务岗不能用调整核定数了结驳回的行', /该行已驳回，等课题负责人调整、审核通过/, F, "select adjust_fixed($1, 0, '虚构')", [L5]);
+const adj = (line, cat, purpose, q1, note) => `select submit_line_adjust('${line}', ${cat ? `'${cat}'` : 'null'}, ${purpose ? `'${purpose}'` : 'null'}, ${q1}, 0, 0, 0, '${note}') v`;
+await raises('只有课题负责人能调整', /仅课题负责人可调整/, F, adj(L5, null, null, 3000, '虚构'));
+await raises('没驳回的行不用调整', /该行没有驳回/, O, adj(L4, null, null, 3000, '虚构'));
+await raises('调整要写理由', /请填写调整理由/, O, adj(L5, null, null, 3000, ' '));
+// 档次金额：课题二设方案直接确定 46000（现核定 45000），调到 7000 合计 47000 超出
+const MOD = await ins("insert into budget_module (year, amount, project_id) values (2027, 46000, $1)", [P2]);
+await raises('调整后不超过档次金额', /调整后本课题核定数合计 47000(\.00)? 超过档次金额 46000/, O, adj(L5, null, null, 7000, '虚构加钱'));
+await q('delete from budget_module where id = $1', [MOD]);
+const finBefore = Number((await one('select count(*) v from feishu_outbox where user_id = $1', [F])).v);
+const A1 = (await as(O, () => one(adj(L5, CE, null, 3000, '改到设备类，减到 3000')))).v;
+assert.equal(Number((await one('select count(*) v from feishu_outbox where user_id = $1', [F])).v), finBefore + 1, '提交调整通知财务岗（有 budget.issue 的）'); n++;
+await raises('每行同时只有一条待审', /已有调整待审/, O, adj(L5, null, null, 2000, '再来'));
+await raises('有调整待审不能撤销驳回', /调整待审/, F, 'select unreject_line($1)', [L5]);
+const la = await as(O, () => one('select status, amount::float8, old_fixed::float8, reject_note, category_name, can_decide from api.line_adjust where id = $1', [A1]));
+assert.deepEqual(la, { status: 'pending', amount: 3000, old_fixed: 5000, reject_note: '没有可列支的项目', category_name: '虚构设备', can_decide: false }, '课题负责人看得到调整待审，不能审'); n++;
+assert.equal((await as(F, () => one('select can_decide from api.line_adjust where id = $1', [A1]))).can_decide, true, '财务岗可以审'); n++;
+await raises('课题负责人不能审', /./, O, 'select decide_line_adjust($1, true)', [A1]);
+await raises('退回要写原因', /退回须填写原因/, F, 'select decide_line_adjust($1, false)', [A1]);
+const ownBefore = Number((await one('select count(*) v from feishu_outbox where user_id = $1', [O])).v);
+await as(F, () => q("select decide_line_adjust($1, false, '虚构：设备类也放不下')", [A1]));
+assert.equal(Number((await one('select count(*) v from feishu_outbox where user_id = $1', [O])).v), ownBefore + 1, '退回通知课题负责人'); n++;
+assert.deepEqual(await ti(P2), { can_issue: false, fixed: 45000, allocated: 40000, rejected: 5000, open_n: 1 }, '退回后仍是驳回，挡着'); n++;
+// 负责人再调整，财务岗通过：按调整改行、撤掉驳回，回到还没放
+const A2 = (await as(O, () => one(adj(L5, CE, null, 4000, '改到设备类，减到 4000')))).v;
+await as(F, () => q('select decide_line_adjust($1, true)', [A2]));
+assert.deepEqual(await one('select rejected_at, reject_note, category_id, purpose, fixed::float8 as fixed, q1::float8 as q1 from project_budget_line where id = $1', [L5]),
+  { rejected_at: null, reject_note: null, category_id: CE, purpose: '虚构无处可放', fixed: 4000, q1: 4000 }, '通过：类别、季度金额、核定数按调整改，撤掉驳回'); n++;
+assert.equal((await one('select reject_note from budget_line_adjust where id = $1', [A2])).reject_note, '没有可列支的项目', '驳回理由留在调整记录里'); n++;
+assert.deepEqual(await ti(P2), { can_issue: false, fixed: 44000, allocated: 40000, rejected: 0, open_n: 1 }, '通过后回到还没放，还挡着，等财务岗放'); n++;
+await as(F, () => q(place([{ line_id: L5, fund_project_id: FA, subject_id: S.equip, amount: 4000 }])));
+assert.equal((await ti(P2)).can_issue, true, '放好后可以核算完成'); n++;
+// 撤掉这一行：负责人调到 0，通过后不再挡
+await as(F, () => q('select reject_line($1, $2)', [L5, '没有可列支的项目']));
+assert.equal((await ti(P2)).can_issue, false, '再驳回：又挡着'); n++;
+const A3 = (await as(O, () => one(adj(L5, null, null, 0, '这一行撤掉')))).v;
+await as(F, () => q('select decide_line_adjust($1, true)', [A3]));
+assert.deepEqual(await ti(P2), { can_issue: true, fixed: 40000, allocated: 40000, rejected: 0, open_n: 0 }, '调到 0 通过后不再挡'); n++;
+assert.equal(Number((await one("select count(*) v from budget_line_adjust where line_id = $1", [L5])).v), 3, '三次调整都留着'); n++;
 await as(F, () => q('select issue_topic(2027, $1)', [P2]));
 assert.ok((await one('select issued_at from project_budget where id = $1', [B2])).issued_at, '课题二核算完成'); n++;
 assert.equal((await one('select line_live($1) v', [L4])).v, true, '核算完成的行可以支出'); n++;
-assert.equal((await one('select line_live($1) v', [L5])).v, false, '驳回的行不能支出'); n++;
 await raises('核算完成后不能再改', /已核算完成，请先撤回核算/, F, place([{ line_id: L4, fund_project_id: FA, subject_id: S.equip, amount: 1 }]));
 await raises('核算完成后不能驳回', /请先撤回核算/, F, 'select reject_line($1, $2)', [L4, '理由']);
 await as(F, () => q('select unissue_topic(2027, $1)', [P2]));
@@ -199,15 +243,19 @@ assert.equal((await allocs(L5)).length, 0, '自动分配不碰驳回的行'); n+
 await as(F, () => q(place([{ line_id: L3, fund_project_id: FA, subject_id: S.equip, amount: 6000 }, { line_id: L3, fund_project_id: FB, subject_id: S.equip, amount: 4000 }])));
 await as(F, () => q("select adjust_fixed($1, 7000, '虚构调减')", [L3]));
 assert.deepEqual((await allocs(L3)).map((a) => [a.card_id, a.amount]), [[KA, 6000], [null, 1000]], '调减 3000：先收没挂卡的那份'); n++;
-// 登记学校下达：驳回的行不挡
-assert.equal((await one("select count(*) v from v_line where year = 2027 and coalesce(fixed, 0) > allocated and rejected_at is null")).v, 0, '没驳回的都放完了'); n++;
+// 登记学校下达：核定数大于 0 的各行（驳回的也算）都放完了；驳回的那行核定数已调到 0
+assert.equal((await one("select count(*) v from v_line where year = 2027 and coalesce(fixed, 0) > allocated")).v, 0, '各行都放完了'); n++;
 
 // ---------- 九、页面 ----------
+// 驳回的行（核定数已调到 0）再驳回一次，负责人提交调整待审：04 表末写调整待审和提的调整，财务岗有通过、退回
+await as(F, () => q('select reject_line($1, $2)', [L5, '没有可列支的项目']));
+assert.equal((await one('select line_live($1) v', [L5])).v, false, '驳回的行不能支出'); n++;
+await as(O, () => q(adj(L5, null, null, 2000, '虚构：换个用法')));
 const [meF] = await as(F, () => q('select id, name, role, perms, scoped, has_salary from api.me'));
 const [meO] = await as(O, () => q('select id, name, role, perms, scoped, has_salary from api.me'));
 const views = async (uid) => {
   const out = {};
-  for (const v of ['budget_alloc', 'line_exec', 'fund_project', 'budget_source', 'subject', 'card', 'category_subject', 'topic_issue', 'project', 'budget_category', 'budget_year', 'project_budget'])
+  for (const v of ['budget_alloc', 'line_exec', 'fund_project', 'budget_source', 'subject', 'card', 'category_subject', 'topic_issue', 'project', 'budget_category', 'budget_year', 'project_budget', 'line_adjust'])
     out[v] = await as(uid, () => q(`select * from api.${v}`)).then((rs) => rs.map((r) => Object.fromEntries(Object.entries(r).map(([k, x]) => [k, x instanceof Date ? x.toISOString().slice(0, 10) : typeof x === 'number' && !['year', 'sort', 'open_n', 'cards'].includes(k) ? String(x) : x]))));
   out.budget_plan = [{ year: 2027, published: true, plan_at: '2026-10-20', plan_by_name: '虚构中心负责人', total: '1000000', modules: null, tiers: '' }];
   return out;
@@ -229,7 +277,8 @@ assert.ok(/虚构项目甲[\s\S]*本年度可用 100,000\.00 · 已放 111,000\.
 assert.ok(grp(FA).includes('设备费') && grp(FA).includes('虚构服务器') && grp(FA).includes('已挂卡 KA'), '04：项目下按科目，挂了卡的写卡号'); n++;
 assert.ok(!h4.includes('id="acct-open"'), '04：都放完了，没有「还没放」一组'); n++;
 const rej = h4.match(/<tbody id="acct-rejected">([\s\S]*?)<\/tbody>/)?.[1] ?? '';
-assert.ok(rej.includes('虚构无处可放') && rej.includes('没有可列支的项目') && rej.includes('>撤销驳回<'), '04：驳回的行写理由，可撤销'); n++;
+assert.ok(rej.includes('虚构无处可放') && rej.includes('没有可列支的项目'), '04：驳回的行写理由'); n++;
+assert.ok(rej.includes('调整待审') && rej.includes('2,000.00') && rej.includes('虚构：换个用法') && rej.includes('>通过<') && rej.includes('>退回<') && !rej.includes('>撤销驳回<'), '04：调整待审写提的调整，财务岗可通过、退回；待审时不能撤销驳回'); n++;
 assert.ok(!h4.includes('各预算行分配情况') && !h4.includes('到期回收的经费卡须使用完毕'), '04：逐行分到经费卡的旧表撤掉'); n++;
 assert.ok(h4.includes('不用卡号') && h4.includes('第 06 步下达时再挂') && h4.includes('驳回给课题负责人'), '04：说明写清不用卡号、06 再挂卡、放不下的驳回'); n++;
 // 还没放的一组：L4 改回没放
@@ -237,7 +286,7 @@ await as(F, () => q(place([{ line_id: L4 }])));
 FIX = await views(F);
 const h4b = page(me, '04');
 const open = h4b.match(/<tbody id="acct-open">([\s\S]*?)<\/tbody>/)?.[1] ?? '';
-assert.ok(open.includes('还没放') && open.includes('虚构存储') && open.includes('还差') && open.includes('40,000.00') && !open.includes('虚构无处可放'), '04：还没放的一组在最前，驳回的不算'); n++;
+assert.ok(open.includes('还没放') && open.includes('虚构存储') && open.includes('还差') && open.includes('40,000.00') && !open.includes('虚构无处可放'), '04：还没放的一组在最前，驳回的列在表末'); n++;
 assert.ok(h4b.indexOf('id="acct-open"') < h4b.indexOf(`data-fund="${FA}"`), '04：还没放排在各项目前'); n++;
 // 只读：没有 budget.issue 的看不到保存
 const ro = { ...me, perms: me.perms.filter((p) => p !== 'budget.issue') };
@@ -246,9 +295,10 @@ assert.ok(h4r.includes('id="account-table"') && !h4r.includes('>保存<') && !h4
 // 课题页的预算行：驳回理由（Project.tsx 用 api.budget_line 的 reject_note）
 const proj = readFileSync('web/src/pages/Project.tsx', 'utf8');
 assert.ok(proj.includes("t('核算时驳回的预算行')") && proj.includes('l.reject_note'), '课题页写驳回理由'); n++;
+assert.ok(proj.includes("rpc('submit_line_adjust'") && proj.includes("t('调整待审')"), '课题页：驳回的行有「调整」，待审时写调整待审'); n++;
 // Worker：新函数在 RPC 白名单里
 const worker = readFileSync('worker/src/index.ts', 'utf8');
-for (const fn of ['place_lines', 'suggest_placement', 'reject_line', 'unreject_line']) { assert.ok(new RegExp(`\\n  ${fn}: \\[`).test(worker), `${fn} 在 Worker 的 RPC 里`); n++; }
+for (const fn of ['place_lines', 'suggest_placement', 'reject_line', 'unreject_line', 'submit_line_adjust', 'decide_line_adjust']) { assert.ok(new RegExp(`\\n  ${fn}: \\[`).test(worker), `${fn} 在 Worker 的 RPC 里`); n++; }
 // 英文词典
 const en = readFileSync('web/src/i18n-en.ts', 'utf8');
 for (const l of ['还没放', '已放', '按项目·科目', '按课题', '按建议填', '拆分', '批量放到', '撤销驳回', '放到：项目、科目、金额', '核算时驳回的预算行']) { assert.ok(en.includes(`\n  ${JSON.stringify(l)}:`), `英文词典里有「${l}」`); n++; }
@@ -283,9 +333,10 @@ await as(F, () => q("select check_request($1, false, '虚构：等学校下达')
 assert.equal((await one('select status from expense_request where id = $1', [R1])).status, 'rejected', '财务岗可以驳回'); n++;
 assert.equal(Number((await one('select used v from v_alloc where line_id = $1 and card_id is null', [L1])).v), 0, '驳回后不再占那一份'); n++;
 const en2 = readFileSync('web/src/i18n-en.ts', 'utf8');
-for (const l of ['还没有经费卡（{0}）']) { assert.ok(en2.includes(`\n  ${JSON.stringify(l)}:`), `英文词典里有「${l}」`); n++; }
+for (const l of ['还没有经费卡（{0}）']) { assert.ok(worker.includes("'line_adjust'"), 'line_adjust 在 Worker 的 VIEWS 里'); n++;
+assert.ok(en2.includes(`\n  ${JSON.stringify(l)}:`), `英文词典里有「${l}」`); n++; }
 
 // 不用的词
-for (const f of ['web/src/pages/Account.tsx', 'web/src/pages/Issue.tsx', 'web/src/pages/BudgetYear.tsx', 'supabase/migrations/0309_account_table.sql', 'supabase/migrations/0310_cardless_request.sql', 'web/src/pages/Request.tsx']) { assert.ok(!/请假|缺席|补看/.test(readFileSync(f, 'utf8')), `${f} 不用请假、缺席、补看`); n++; }
+for (const f of ['web/src/pages/Account.tsx', 'web/src/pages/Issue.tsx', 'web/src/pages/BudgetYear.tsx', 'supabase/migrations/0309_account_table.sql', 'supabase/migrations/0310_cardless_request.sql', 'supabase/migrations/0311_reject_blocks_issue.sql', 'web/src/pages/Request.tsx', 'web/src/pages/Project.tsx']) { assert.ok(!/请假|缺席|补看/.test(readFileSync(f, 'utf8')), `${f} 不用请假、缺席、补看`); n++; }
 
 console.log(`budget-account-table：${n} 项断言全部通过`);

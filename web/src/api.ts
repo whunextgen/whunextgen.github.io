@@ -354,6 +354,11 @@ export interface BudgetAlloc { id: string; line_id: string; year: number; projec
 export interface LineExec { id: string; year: number; project_id: string; category_id: string; purpose: string; q1: string; q2: string; q3: string; q4: string;
   fixed: string | null; allocated: string; used: string; actual: string; pending: string; a1: string; a2: string; a3: string; a4: string;
   rejected_at?: string | null; reject_note?: string | null; rejected_by_name?: string | null }
+/** 驳回行的调整（0311）：课题负责人提交，财务岗或中心负责人审核 */
+export interface LineAdjust { id: string; line_id: string; year: number; project_id: string; category_id: string; category_name: string; purpose: string;
+  q1: string; q2: string; q3: string; q4: string; amount: string; old_fixed: string | null; note: string; reject_note: string | null;
+  status: 'pending' | 'approved' | 'returned'; submitted_at: string; decided_at: string | null; decide_note: string | null;
+  submitted_by_name: string | null; decided_by_name: string | null; can_decide: boolean }
 export interface LinePick { id: string; project_id: string; project_code: string; project_name: string; category_id: string; category_name: string; purpose: string }
 export interface BudgetRevision { id: string; line_id: string; year: number; project_id: string; purpose: string; old_amount: string; new_amount: string; note: string | null; revised_by_name: string | null; revised_at: string }
 export interface BudgetReview { id: string; year: number; quarter: number; project_id: string; note: string | null; reviewed_by_name: string | null; reviewed_at: string }

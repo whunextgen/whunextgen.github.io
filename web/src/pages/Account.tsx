@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { rpc, type BudgetAlloc, type BudgetCategory, type BudgetSource, type BudgetYear, type Card, type CategorySubject, type FundProject, type LineExec, type Project, type Subject } from '../api';
+import { rpc, type BudgetAlloc, type BudgetCategory, type BudgetSource, type BudgetYear, type Card, type CategorySubject, type FundProject, type LineAdjust, type LineExec, type Project, type Subject } from '../api';
 import { ActionDialog, Badge, Empty, day, money, num, type Field } from '../ui';
 import { t, tn } from '../i18n';
 
@@ -17,15 +17,15 @@ export function projectSubjectsOf(all: Subject[], cards: { card_id: string; proj
     .sort((a, b) => a.sort - b.sort || a.code.localeCompare(b.code));
 }
 
-export interface PlaceTopic { project_id: string; code: string; name: string; issued_at: string | null; fixed: string; allocated: string; can_issue: boolean; can_unissue: boolean; rejected?: string; open_n?: number }
+export interface PlaceTopic { project_id: string; code: string; name: string; issued_at: string | null; fixed: string; allocated: string; can_issue: boolean; can_unissue: boolean; rejected?: string; open_n?: number; rejected_n?: number }
 type Part = { fp: string; sub: string; amount: string; sug?: boolean; card?: string | null };
 const r2 = (x: number) => Math.round(x * 100) / 100;
 const sumOf = (ps: Part[]) => r2(ps.reduce((s, p) => s + num(p.amount), 0));
 const key = (ps: Part[]) => ps.filter((p) => num(p.amount) > 0).map((p) => `${p.fp}|${p.sub}|${r2(num(p.amount))}`).sort().join(',');
 
-export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards, map, cats, projects, topics, editable, reload, topicActs }: {
+export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards, map, cats, projects, topics, adjusts = [], editable, reload, topicActs }: {
   y: BudgetYear; lines: LineExec[]; allocs: BudgetAlloc[]; funds: FundProject[]; sources: BudgetSource[]; subjects: Subject[]; cards: Card[]; map: CategorySubject[];
-  cats: BudgetCategory[]; projects: Project[]; topics: PlaceTopic[]; editable: boolean; reload: () => void; topicActs: (tv: PlaceTopic) => ReactNode;
+  cats: BudgetCategory[]; projects: Project[]; topics: PlaceTopic[]; adjusts?: LineAdjust[]; editable: boolean; reload: () => void; topicActs: (tv: PlaceTopic) => ReactNode;
 }) {
   const year = y.year;
   const [draft, setDraft] = useState<Record<string, Part[]>>({});
@@ -157,10 +157,20 @@ export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards
   };
   const rejectAct = (l: LineExec) => setDlg({ title: t('驳回：{0}', { 0: l.purpose }), submitLabel: t('驳回'), danger: true,
     fields: [{ name: 'note', label: t('驳回理由（课题负责人会看到）'), type: 'area', required: true }],
-    hint: t('核定数 {0}。驳回后这一行的放法清空，课题负责人会收到通知；核定数暂不变，这一行不挡「核算完成」，也不能支出。', { 0: money(l.fixed) }),
+    hint: t('核定数 {0}。驳回后这一行的放法清空，课题负责人会收到通知，在课题页调整这一行；调整审核通过后回到「还没放」。在此之前这一行挡着「核算完成」，也不能支出。', { 0: money(l.fixed) }),
     run: (v) => rpc('reject_line', { id: l.id, note: v.note }).then(() => { setDraft((d) => { const n = { ...d }; delete n[l.id]; return n; }); reload(); }) });
   const unrejectAct = (l: LineExec) => setDlg({ title: t('撤销驳回：{0}', { 0: l.purpose }), submitLabel: t('撤销驳回'), fields: [],
-    hint: t('撤销后这一行回到「还没放」，再放到项目·科目上。'), run: () => rpc('unreject_line', { id: l.id }).then(reload) });
+    hint: t('只用于驳回错了：撤销后这一行回到「还没放」，再放到项目·科目上。'), run: () => rpc('unreject_line', { id: l.id }).then(reload) });
+  // 驳回行的调整（0311）：负责人在课题页提交，这里通过或退回
+  const pendingOf = (id: string) => adjusts.find((a) => a.line_id === id && a.status === 'pending');
+  const returnedOf = (id: string) => adjusts.filter((a) => a.line_id === id && a.status === 'returned').sort((a, b) => b.submitted_at.localeCompare(a.submitted_at))[0];
+  const adjText = (a: LineAdjust) => num(a.amount) > 0 ? t('{0} · {1} · 核定数 {2}', { 0: a.category_name, 1: a.purpose, 2: money(a.amount) }) : t('撤掉这一行（核定数 0）');
+  const approveAct = (l: LineExec, a: LineAdjust) => setDlg({ title: t('通过调整：{0}', { 0: l.purpose }), submitLabel: t('通过'), fields: [{ name: 'note', label: t('审核说明（选填）'), required: false }],
+    hint: t('调整为：{0}。理由：{1}。通过后按调整改这一行、撤掉驳回，回到「还没放」，再放到项目·科目上；课题负责人会收到通知。', { 0: adjText(a), 1: a.note }),
+    run: (v) => rpc('decide_line_adjust', { id: a.id, ok: true, note: v.note || null }).then(reload) });
+  const returnAct = (l: LineExec, a: LineAdjust) => setDlg({ title: t('退回调整：{0}', { 0: l.purpose }), submitLabel: t('退回'), danger: true,
+    fields: [{ name: 'note', label: t('退回原因（课题负责人会看到）'), type: 'area', required: true }],
+    hint: t('退回后这一行仍是驳回，课题负责人可以再调整。'), run: (v) => rpc('decide_line_adjust', { id: a.id, ok: false, note: v.note }).then(reload) });
 
   // ---------- 一行（几份就几行；没放的给一份空的） ----------
   const COLS = 9;
@@ -233,12 +243,15 @@ export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards
     });
   }
   if (rejected.length > 0) body.push(<tbody key="rejected" id="acct-rejected">
-    {head(t('已驳回'), t('{0} 行，不算在还没放里', { 0: rejected.length }))}
-    {rejected.map((l) => { const tp = topicOf(l); return (
+    {head(t('已驳回'), t('{0} 行，挡着核算完成：等课题负责人调整、审核通过后再放', { 0: rejected.length }))}
+    {rejected.map((l) => { const tp = topicOf(l), pa = pendingOf(l.id), ra = returnedOf(l.id), open = editable && y.stage === 'fixed' && !(issuedOf.get(tp?.id ?? '')?.issued_at); return (
       <tr key={l.id} data-line={l.id} data-rejected="1"><td /><td>{tp?.name ?? '—'}<span className="sub2">{tp?.code}</span></td><td className="wrap">{l.purpose}</td><td>{cat.get(l.category_id) ?? '—'}</td>
         <td className="r">{money(l.fixed)}</td>
-        <td colSpan={3} className="wrap"><Badge tone="bad">{t('已驳回')}</Badge> {l.reject_note}<span className="sub2">{l.rejected_by_name ?? ''} {day(l.rejected_at)}</span></td>
-        <td className="r">{editable && y.stage === 'fixed' && !(issuedOf.get(tp?.id ?? '')?.issued_at) && <button className="ghost sm" onClick={() => unrejectAct(l)}>{t('撤销驳回')}</button>}</td></tr>); })}
+        <td colSpan={3} className="wrap"><Badge tone="bad">{t('已驳回')}</Badge> {l.reject_note}<span className="sub2">{l.rejected_by_name ?? ''} {day(l.rejected_at)}</span>
+          <div>{pa ? <><Badge tone="warn">{t('调整待审')}</Badge> {adjText(pa)}<span className="sub2">{pa.submitted_by_name ?? ''} {day(pa.submitted_at)}{t('：')}{pa.note}</span></>
+            : <><Badge>{t('等负责人调整')}</Badge>{ra && <span className="sub2">{t('上次调整已退回：{0}', { 0: ra.decide_note ?? '' })}</span>}</>}</div></td>
+        <td className="r">{pa ? (open && pa.can_decide && <><button className="sm" onClick={() => approveAct(l, pa)}>{t('通过')}</button> <button className="ghost sm" onClick={() => returnAct(l, pa)}>{t('退回')}</button></>)
+          : open && <button className="ghost sm" onClick={() => unrejectAct(l)}>{t('撤销驳回')}</button>}</td></tr>); })}
   </tbody>);
 
   const bulkSubs = subsOf.get(bulk.fp) ?? [];
