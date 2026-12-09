@@ -86,7 +86,7 @@ export function MilestoneDialog({ unit, kind, subs, snaps, achievements, cur, su
 // 研究单元主页「里程碑与成果」：迭代时间线、打点、成果
 export function UnitMilestones({ unit, me, snaps }: { unit: Project; me: Me; snaps: Snap[] }) {
   const f = { project_id: unit.id };
-  const { data, reload } = useViews<{ ms: Milestone[]; achs: Achievement[]; reps: Report[]; posts: PaperPostRow[]; members: ProjectMember[] }>({
+  const { data, reload } = useViews<{ ms: Milestone[]; achs: Achievement[]; reps: Report[]; posts: PaperPostRow[]; promos: PromoRow[]; members: ProjectMember[] }>({
     ms: ['milestone', f], achs: ['achievement', f], reps: ['parallel_report', { unit_id: unit.id }], posts: ['paper_post'], promos: ['promotion_of_achievement'], members: ['project_member', f] }, unit.id);
   const [dlg, setDlg] = useState<{ kind: MilestoneKind; cur?: Milestone; sub?: string } | null>(null);
   const [act, setAct] = useState<Act | null>(null);
@@ -152,7 +152,7 @@ export function UnitMilestones({ unit, me, snaps }: { unit: Project; me: Me; sna
     </section>
     <section className="card" id="sec-achievements">
       <h3>{t('成果')} <span className="h3sub">{t('由录用、发表生成，一篇一条')}</span></h3>
-      <p className="hint">{tn('录用时生成，发表时补全，同一篇不重复。论文支持（群里发卡片请大家去 Hugging Face 支持）从成果发起；组内宣传在「{0}」申请。成果等级和按池子份额铸造实际币在「{1}」，由助理核对，不在这里。', { 0: <a href="#/promotion">{t('组内宣传')}</a>, 1: <a href={unitHref(unit.id, 'resource')}>{t('资源与代币')}</a> })}</p>
+      <p className="hint">{tn('录用时生成，发表时补全，同一篇不重复。论文支持和组内宣传都从成果发起（能从成果发起的：能标里程碑的人、成果作者）；不属于任何研究单元的，也可以在「{0}」直接申请。成果等级和按池子份额铸造实际币在「{1}」，由助理核对，不在这里。', { 0: <a href="#/promotion">{t('组内宣传')}</a>, 1: <a href={unitHref(unit.id, 'resource')}>{t('资源与代币')}</a> })}</p>
       {achs.length === 0 ? <Empty>{t('还没有成果。登「录用」或「发表」点后自动生成。')}</Empty> : achs.map((a) => {
         const posts = data.posts.filter((p) => p.achievement_id === a.id);
         // 0314：这项成果名下已经申请过的组内宣传（反向显示）
