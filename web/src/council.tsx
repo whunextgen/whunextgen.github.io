@@ -167,7 +167,7 @@ export function CouncilLive({ meetingId, open, canRun }: { meetingId: string; op
   if (!data) return null;
   const info = data.info[0];
   const cm = data.cm[0];
-  const agenda = data.ms.filter((m) => m.status === 'seconded' || m.meeting_id === meetingId)
+  const agenda = data.ms.filter((m) => (m.status === 'seconded' && !m.online) || m.meeting_id === meetingId)   // 研究单元的议题在线表决，不上会（0316）
     .sort((a, b) => (a.status === 'voting' ? 0 : a.status === 'seconded' ? 1 : 2) - (b.status === 'voting' ? 0 : b.status === 'seconded' ? 1 : 2) || a.seq - b.seq);
   const m = agenda.find((x) => x.id === cur) ?? agenda.find((x) => x.status === 'voting') ?? agenda[0];
   const go = (p: Promise<unknown>) => { setErr(''); p.then(reload).catch((e) => setErr((e as Error).message)); };

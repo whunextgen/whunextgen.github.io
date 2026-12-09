@@ -122,7 +122,7 @@ export function UnitApplyCard({ me, onChange, focus }: { me: Me; onChange?: () =
     hint: t('研究单元一律独立申请，挂在一个已立项的课题下面，中心公共开支之下不设。全年随时可以申请，不必等年度预算。提交后先由所挂课题的负责人在登记日（每期第一天）同意，本人即该课题负责人的免；同意后正则即在联席会议发起在线表决，赞成人数超过可以投票的有表决权成员一半的，研究单元即刻成立，不经否决期，申请人即为负责人；赞成已不可能过半的，即为未通过，退回申请人。已在联席会议上表决通过的，可以填写会议和纪要日期，改由助理在登记日对照纪要核对成立。研究单元不参加评定，使用所挂课题的预算，不单独编预算。{0}', { 0: !u && hosts.length === 0 ? t('目前没有可挂靠的已立项课题。') : '' }),
     fields: [...(u ? [] : [{ name: 'parent', label: t('所挂课题'), options: hosts.map((p): [string, string] => [p.id, `${p.code} ${p.name}${p.owner_name ? t('（负责人 {owner_name}）', { owner_name: p.owner_name }) : ''}`]) } as Field]),
       { name: 'name', label: t('研究单元名称'), value: u?.name },
-      { name: 'meeting_on', label: t('联席会议通过的日期（已在会上表决的才填；不填，提交后自动列入议程）'), type: 'date', required: false, value: u?.meeting_on ? day(u.meeting_on) : '' },
+      { name: 'meeting_on', label: t('联席会议通过的日期（只填在正则开过、会上已表决通过的那次会议；不填，提交后自动列入议程）'), type: 'date', required: false, value: u?.meeting_on ? day(u.meeting_on) : '' },
       { name: 'minutes_on', label: t('会议纪要发出的日期（同上）'), type: 'date', required: false, value: u?.minutes_on ? day(u.minutes_on) : '' },
       { name: 'note', label: t('说明（研究内容，拟使用的经费和资源）'), type: 'area', value: u?.apply_note ?? '' },
       { name: 'members', label: t('拟加入的成员（选填，成立后可再调整）'), type: 'multi', required: false, value: u?.member_ids ?? '',

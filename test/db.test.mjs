@@ -29,6 +29,10 @@ const as = async (uid, today) => {
   await db.query(`select set_config('app.uid', $1, false), set_config('app.today', $2, false)`, [uid ?? '', today ?? '']);
 };
 
+// 虚构几场已在正则开过的联席会议（0316：研究单元申请自填的会议日期须是这样的会）
+const councilHeld = async (...days) => { const r0 = (await one(`select current_user u`)).u; await db.exec(`reset role`);
+  for (const d of days) await q(`insert into attend_event (kind, held_on, recorded_by, started_at, ended_at) select 'council', $1::date, id, $1::date + time '15:00', $1::date + time '16:00' from app_user where role = 'director' order by created_at limit 1`, [d]);
+  await db.exec(`set role ${r0}`); };
 // ---------- 虚构数据，与 docs 原型一致 ----------
 const SUBJ = { equip: '设备购置', mat: '专用材料', labor: '劳务费', wage: '工资福利（编外）', travel: '国内差旅', conf: '会议费', net: '网络运行与维护', abroad: '因公出国', print: '印刷费', consult: '专家咨询费', biz: '业务费' };
 const TPL = {
@@ -1898,6 +1902,8 @@ const autoCode = (await one(`select code from api.project where id = $1`, [autoI
 ok(/^P-\d{2,}$/.test(autoCode), '新立课题不填编号时自动生成', autoCode);
 await raises('课题类型只有课题和中心公共开支两种', /类型仅限课题或中心公共开支/, `select save_project(null, null, '第三种类型', 'line', null, true)`);
 // 研究单元立项：一律独立申请，挂在已立项的课题下面；先经联席会议通过，再在系统里申请，助理对照纪要核对后成立
+// 自填的会议日期须是在正则开过的联席会议（0316）
+await councilHeld('2032-06-04', '2032-06-08', '2032-06-15');
 await as(plain, '2032-06-09');
 ok((await val(`select can_use_project($1) v`, [P0])) === false, '不在任何课题或研究单元名单里的人，不能从中心公共开支申请');
 const pu = `select propose_unit($1, $2, $3, $4, $5, $6, $7) v`;
@@ -2505,6 +2511,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   ok((await st()).missed === mOpen.missed, '登记了的，过了登记日不计未登记');
   // 研究单元申请：提交不限日子，同意、退回、核对只在登记日
   await as(U.mem2, D1);
+  await councilHeld(D0);
   const A1 = await val(pu, [null, TB, '登记日之外提交的研究单元', D0, D0, '说明', null]);
   ok(!!A1, '研究单元申请平时可以提交');
   await as(U.lead, D1);

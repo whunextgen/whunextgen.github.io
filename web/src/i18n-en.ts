@@ -1851,7 +1851,7 @@ export const EN: Record<string, string> = {
   "所挂课题": "Parent topic",
   "（负责人 {owner_name}）": " (lead {owner_name})",
   "研究单元名称": "Research unit name",
-  "联席会议通过的日期（已在会上表决的才填；不填，提交后自动列入议程）": "Date approved by the Joint Council (fill in only if already voted in a meeting; if blank, it is added to the agenda automatically after submission)",
+  "联席会议通过的日期（只填在正则开过、会上已表决通过的那次会议；不填，提交后自动列入议程）": "Date approved by the Joint Council (fill in only the date of a council meeting held in Zhengze that already approved it; if blank, it is added to the agenda automatically after submission)",
   "会议纪要发出的日期（同上）": "Date the minutes were issued (same as above)",
   "说明（研究内容，拟使用的经费和资源）": "Description (research content, funds and resources to be used)",
   "拟加入的成员（选填，成立后可再调整）": "Members to join (optional; can be adjusted after establishment)",
