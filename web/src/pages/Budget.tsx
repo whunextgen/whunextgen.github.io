@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { rpc, useViews, type BudgetCategory, type BudgetLine, type BudgetModule, type BudgetPlan, type BudgetSource, type BudgetStage, type BudgetTier, type BudgetYear, type Card, type Me, type ModuleTopic, type Project, type ProjectBudget, type ResourcePick, type TierPick } from '../api';
-import { ActionDialog, Badge, Empty, Loading, can, Tile, day, money, num, today, type Field } from '../ui';
+import { ActionDialog, Badge, Empty, Loading, can, Tile, budgetYearStart, day, lineQN, money, num, today, type Field } from '../ui';
 import { IssuePanel } from './Issue';
 import { BudgetFlow, flowState } from './BudgetFlow';
 import { amt, parse } from './Import';
@@ -13,21 +13,20 @@ interface Act { title: string; hint?: string; fields: Field[]; submitLabel?: str
 export const STEP_OF: Record<BudgetStage, number> = { declare: 1, summary: 2, approved: 2, applied: 2, granted: 3, fixed: 3, issued: 4, closed: 7 };
 export const STAGE_TEXT: Record<BudgetStage, string> = {
   declare: t('方案编制与课题申请中'), summary: t('财务岗汇总中'), approved: t('已批准，待报学校'), applied: t('已报学校，待批复'),
-  granted: t('学校已批复，核定中'), fixed: t('评定完成，下达中'), issued: t('已下达，执行中'), closed: t('已决算'),
+  granted: t('学校已批复，核定中'), fixed: t('评定完成，核算中'), issued: t('已下达，执行中'), closed: t('已决算'),
 };
 export const KIND: Record<Project['kind'], string> = { project: t('课题'), public: t('中心公共开支') };
 const PB: Record<ProjectBudget['status'] | 'none', [string, string]> = { none: [t('未填报'), ''], draft: [t('填报中'), 'warn'], submitted: [t('已提交'), 'ok'], returned: [t('已退回'), 'bad'] };
 const Q = ['q1', 'q2', 'q3', 'q4'] as const;
-const QN = [t('1–3 月'), t('4–6 月'), t('7–9 月'), t('10–12 月')];
 const opt = (v: string | null) => (v == null ? '—' : money(v));
 
 // 预算编制：各课题、研究单元在这里填年度预算的明细。流程是：财务岗测算总预算、编档次，中心负责人批准方案；
 // 课题申请档次并提交明细（明细须符合所选档次的金额和限制）；联席会议评定；评定完成后档次即上限、明细即核定的预算行，再下达到经费卡。
 // 方案和评定在「总预算与档次」办，这一页办明细和下达。
-// part：嵌在「财务 › 年度预算」一页里时只出其中一块——detail 是第 02 步（本阶段工作、核对、按科目汇总、各课题的明细），issue 是第 04 步的下达。
+// part：嵌在「财务 › 年度预算」一页里时只出其中一块——detail 是第 02 步（本阶段工作、核对、按科目汇总、各课题的明细），issue 是第 04 步的核算，school 是第 06 步登记学校下达。
 // only：课题页「预算」一栏（第二轮整理第 3 步）只出这个课题（连同下面单独编过预算的研究单元）的明细，课题负责人在这里填、改、提交；按钮和权限与原来一样。
 // 不传 part、only 的是原来的整页（#/budget）；现在只有财务岗、中心负责人会从旧地址经过，随即转到年度预算，其他人转到课题页。
-export function BudgetPage({ me, start, part, only }: { me: Me; start: string; part?: 'detail' | 'issue'; only?: string }) {
+export function BudgetPage({ me, start, part, only }: { me: Me; start: string; part?: 'detail' | 'issue' | 'school'; only?: string }) {
   const staff = can(me, 'budget.compile');
   const director = can(me, 'budget.approve');
   const { data, error, reload } = useViews<{ years: BudgetYear[]; projects: Project[]; cats: BudgetCategory[]; budgets: ProjectBudget[]; lines: BudgetLine[]; cards: Card[]; picks: ResourcePick[]; sopen: { year: number; project_id: string; can_withdraw: boolean }[];
@@ -56,6 +55,7 @@ export function BudgetPage({ me, start, part, only }: { me: Me; start: string; p
   );
   const year = years.includes(Number(start)) ? Number(start) : years[0];
   const y = data.years.find((x) => x.year === year)!;
+  const QN = lineQN(year);   // 预算行四个季度的名字，2027 年度起按中心季度（11–1 月为第1季度）
   const step = STEP_OF[y.stage];
   const cat = new Map(data.cats.map((c) => [c.id, c]));
   const lines = data.lines.filter((l) => l.year === year);
@@ -145,10 +145,10 @@ export function BudgetPage({ me, start, part, only }: { me: Me; start: string; p
     submitLabel: t('保存'), run: (v) => rpc('adjust_fixed', { id: l.id, amount: v.amount, note: v.note }).then(reload) });
   const setBudget = (p: Project, action: string, note: string | null = null) => rpc('set_project_budget', { year, project_id: p.id, action, note }).then(reload);
 
-  // 经费来源核对：到期回收的卡必须花完；学校 4 月才批复，之前只能用可结转的卡
+  // 经费来源核对：到期回收的卡必须花完；学校 4 月才批复，之前只能用可结转的卡（年度起点 2027 年度起是上一年 11 月 1 日）
   const live = data.cards.filter((c) => c.status === 'active');
-  const recall = live.filter((c) => c.end_rule === 'recall' && day(c.settle_date ?? c.cutoff_date) >= `${year}-01-01`).sort((a, b) => day(a.cutoff_date).localeCompare(day(b.cutoff_date)));
-  const carry = live.filter((c) => c.end_rule !== 'recall' && day(c.cutoff_date) >= `${year}-01-01`);
+  const recall = live.filter((c) => c.end_rule === 'recall' && day(c.settle_date ?? c.cutoff_date) >= budgetYearStart(year)).sort((a, b) => day(a.cutoff_date).localeCompare(day(b.cutoff_date)));
+  const carry = live.filter((c) => c.end_rule !== 'recall' && day(c.cutoff_date) >= budgetYearStart(year));
   const base = step >= 3 ? 'fixed' : step === 2 ? 'applied' : 'declared';
   const baseName = { declared: t('明细合计'), applied: t('申请数'), fixed: t('核定数') }[base];
   const planned = tot(step === 1 ? lines : summed, base);
@@ -156,13 +156,13 @@ export function BudgetPage({ me, start, part, only }: { me: Me; start: string; p
   const early = tot(step === 1 ? lines : summed, 'q1');
   const carryAvail = carry.reduce((s, c) => s + num(c.avail), 0);
   const planHref = yearHref(year, '01'), planName = part ? t('第 01 步 · 方案') : t('总预算与档次');
-  const reviewHref = yearHref(year, '06');
+  const reviewHref = yearHref(year, '08');
   // 课题页：只出本课题的明细
   if (only) {
     const mineHere = projects.filter((p) => p.mine && (p.id === only || p.parent_id === only));
     return mineHere.length === 0 ? null : <>{mineHere.map(card)}{dialog}</>;
   }
-  if (part === 'issue') return <>{staff && step >= 3 && y.stage !== 'granted' ? <IssuePanel me={me} y={y} projects={projects} cats={data.cats} onStage={reload} /> : null}{dialog}</>;
+  if (part === 'issue' || part === 'school') return <>{staff && step >= 3 && y.stage !== 'granted' ? <IssuePanel me={me} y={y} projects={projects} cats={data.cats} onStage={reload} part={part === 'issue' ? 'account' : 'school'} /> : null}{dialog}</>;
 
   return (
     <>
@@ -186,7 +186,7 @@ export function BudgetPage({ me, start, part, only }: { me: Me; start: string; p
           {y.stage === 'approved' && <p className="hint">{tn('申请数已批准，合计 {0}。在学校系统报送后，在此登记报送日期。', { 0: money(tot(summed, 'applied')) })}</p>}
           {y.stage === 'applied' && <p className="hint">{tn('已于 {0} 报学校，申请数合计 {1}。学校批复后录入批复数。', { 0: day(y.applied_on), 1: money(tot(summed, 'applied')) })}</p>}
           {y.stage === 'granted' && <p className="hint">{tn('学校批复 {0}。按联席会议决定逐行填写核定数，合计不得超过年度总预算；', { 0: opt(y.granted_amount) })}{director ? t('填写完成后确定年度总预算。') : t('填写完成后提请中心负责人确定年度总预算。')}</p>}
-          {y.stage === 'fixed' && <p className="hint">{tn('评定已完成，年度总预算 {0}。在下方将各行核定数分配至经费卡，全部分配完毕后下达。', { 0: opt(y.fixed_total) })}</p>}
+          {y.stage === 'fixed' && <p className="hint">{tn('评定已完成，年度总预算 {0}。财务岗在第 04 步核算：把各行核定数放到经费卡，一个课题放完即点「核算完成」；学校下达后在第 06 步登记。', { 0: opt(y.fixed_total) })}</p>}
           {y.stage === 'issued' && <p className="hint">{tn('预算已于 {0} 下达，各研究单元按预算提交支出申请。每三个月复盘一次，年末办理年度决算。', { 0: day(y.issued_at) })}<a href={reviewHref}>{t('前往年度决算')}</a></p>}
           {y.stage === 'closed' && <p className="hint">{year} {tn('年度已于 {0} 决算，未使用的预算不结转。', { 0: day(y.closed_at) })}<a href={reviewHref}>{t('查看决算')}</a></p>}
           <div className="actions" style={{ justifyContent: 'flex-start' }}>
@@ -235,13 +235,13 @@ export function BudgetPage({ me, start, part, only }: { me: Me; start: string; p
                   <td className="r">{money(mustSpend)}</td><td className="r">{money(planned)}</td>
                   <td className={`r ${planned < mustSpend ? 'neg' : ''}`}>{money(planned - mustSpend)}</td>
                   <td>{recall.length === 0 ? '—' : planned < mustSpend ? <Badge tone="bad">{t('预算不足以用完回收经费卡')}</Badge> : <Badge tone="ok">{t('充足')}</Badge>}</td></tr>
-                <tr><td>{t('批复前（1–3 月）的支出')}<span className="sub2">{t('只能由可结转的经费卡列支：')}{carry.length === 0 ? t('无可结转的经费卡') : carry.map((c) => c.name).join(t('、'))}</span></td>
+                <tr><td>{t('{0}的支出', { 0: QN[0] })}<span className="sub2">{t('只能由可结转的经费卡列支：')}{carry.length === 0 ? t('无可结转的经费卡') : carry.map((c) => c.name).join(t('、'))}</span></td>
                   <td className="r">{money(early)}</td><td className="r">{money(carryAvail)}</td>
                   <td className={`r ${carryAvail < early ? 'neg' : ''}`}>{money(carryAvail - early)}</td>
                   <td>{early === 0 ? '—' : carryAvail < early ? <Badge tone="bad">{t('可结转资金不足以垫付')}</Badge> : <Badge tone="ok">{t('充足')}</Badge>}</td></tr>
               </tbody>
             </table></div>
-            <p className="hint">{t('回收经费卡的要求取各卡当前可用额；1–3 月的预算安排取可结转经费卡当前可用额。差额的处理由联席会议决定。')}</p>
+            <p className="hint">{t('回收经费卡的要求取各卡当前可用额；{0}的预算安排取可结转经费卡当前可用额。差额的处理由联席会议决定。', { 0: QN[0] })}</p>
           </section>
           <section className="card">
             <h3>{t('按科目汇总')}</h3>
@@ -300,7 +300,7 @@ export function BudgetPage({ me, start, part, only }: { me: Me; start: string; p
             {special && (isPublic
               ? <div className="msg warn" role="status">{t('公共课题不评档次，申报截止后由财务岗补填明细；提交即按明细核定，下达前可以撤回修改。')}</div>
               : <div className="msg warn" role="status">{t('本课题的档次已评定（或由中心负责人特批），年度预算下达前可以补填明细；提交时按档次的金额和限制校验，通过即核定，下达时与其他课题一并分到经费卡上。')}</div>)}
-            {staff && y.stage === 'fixed' && b?.issued_at && <p className="hint">{part ? tn('本课题已按课题下达。如需调整核定数，请先在「{0}」的「按课题审核下达」中撤销下达（尚无支出时可以撤销），调整后再审核下达。', { 0: <a href={yearHref(year, '04')}>{t('第 04 步 · 下达')}</a> }) : t('本课题已按课题下达。如需调整核定数，请先在下方「按课题审核下达」中撤销下达（尚无支出时可以撤销），调整后再审核下达。')}</p>}
+            {staff && y.stage === 'fixed' && b?.issued_at && <p className="hint">{part ? tn('本课题已核算完成。如需调整核定数，请先在「{0}」的「按课题核算」中撤回核算（尚无支出时可以撤回），调整后再点「核算完成」。', { 0: <a href={yearHref(year, '04')}>{t('第 04 步 · 核算')}</a> }) : t('本课题已核算完成。如需调整核定数，请先在下方「按课题核算」中撤回核算（尚无支出时可以撤回），调整后再点「核算完成」。')}</p>}
             {rows.length === 0 ? <Empty>{y.stage === 'declare' ? t('尚未填报明细。') : t('未填报明细。')}</Empty> : (
               <div className="scroll"><table className="tight">
                 <thead><tr><th>{t('科目')}</th><th>{t('用途')}</th>{QN.map((n) => <th key={n} className="r">{n}</th>)}<th className="r">{t('明细')}</th>{legacy && <th className="r">{t('申请数')}</th>}<th className="r">{t('核定数')}</th><th /></tr></thead>

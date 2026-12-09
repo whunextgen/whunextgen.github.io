@@ -31,6 +31,23 @@ export function scrollToAnchor(id: string, highlight = true) {
   if (highlight) setTimeout(() => { const el = document.getElementById(id); if (!el) return; el.classList.remove('anchor-hit'); void el.offsetWidth; el.classList.add('anchor-hit'); setTimeout(() => el.classList.remove('anchor-hit'), 2200); }, 60);
 }
 export const today = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);   // 北京时间
+// 预算年度与预算行的季度跟中心季度走（12-09 定，2027 年度起）：Y 年度从 (Y-1)-11-01 到 Y-10-31，
+// 第1季度 11–1 月、第2季度 2–4 月、第3季度 5–7 月、第4季度 8–10 月（与数据库 budget_year_start / budget_year_end / budget_q 一致，0308）。
+// 2026 年度及以前的年度照原来按自然年。
+export const CENTER_FY_FROM = 2027;
+export const budgetYearStart = (y: number) => (y >= CENTER_FY_FROM ? `${y - 1}-11-01` : `${y}-01-01`);
+export const budgetYearEnd = (y: number) => (y >= CENTER_FY_FROM ? `${y}-10-31` : `${y}-12-31`);
+// 各季度的月份，如「11–1月」
+export const lineQM = (y: number) => (y >= CENTER_FY_FROM ? [t('11–1月'), t('2–4月'), t('5–7月'), t('8–10月')] : [t('1–3月'), t('4–6月'), t('7–9月'), t('10–12月')]);
+// 预算行季度的名字，如「第1季度（11–1月）」
+export const lineQN = (y: number) => lineQM(y).map((m, i) => t('第{0}季度（{1}）', { 0: i + 1, 1: m }));
+// 某天在 y 年度的第几季度：还没到这一年度为 0，年度已过为 4
+export function lineQNow(y: number, d: string): number {
+  if (d < budgetYearStart(y)) return 0;
+  if (d > budgetYearEnd(y)) return 4;
+  const m = Number(d.slice(5, 7));
+  return y >= CENTER_FY_FROM ? Math.floor(((m + 1) % 12) / 3) + 1 : Math.ceil(m / 3);
+}
 
 // 基础角色只有三种。负责人不是基础角色：通过立项的成员就是其课题的负责人。leader 是历史上的取值，一律按成员显示
 export const ROLE: Record<string, string> = { finance: t('财务岗'), director: t('中心负责人'), leader: t('成员'), member: t('成员') };

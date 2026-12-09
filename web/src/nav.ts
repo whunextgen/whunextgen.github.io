@@ -75,18 +75,19 @@ export function navSide(me: NavMe, inTopic: boolean): Page[] {
 }
 
 // ---------- 年度预算一页（#/budget-year/<年度>/<步>）----------
-// 六步：01 方案、02 申档、03 评定、04 下达、05 执行、06 复盘；页头另有设置（原预算参数）。给财务岗和中心负责人（read.finance）；
-// 中心助理（budget.evaluate）也能进，但只看第 03 步评定。12-08 起原第 03 步拆成 03 评定、04 下达，原 04 执行、05 复盘顺延成 05、06（旧书签不跳）
-export const BUDGET_STEPS = ['01', '02', '03', '04', '05', '06'] as const;
+// 八步：01 方案、02 申档、03 评定、04 核算、05 申请、06 下达、07 执行、08 复盘；页头另有设置（原预算参数）。给财务岗和中心负责人（read.finance）；
+// 中心助理（budget.evaluate）也能进，但只看第 03 步评定。12-08 起原第 03 步拆成 03 评定、04 下达；12-09 原 04 下达拆成 04 核算、05 申请（报学校）、06 下达（学校下达），
+// 原 05 执行、06 复盘顺延成 07、08（旧书签不跳：#/budget-year/<年度>/05、06 现在是申请、下达）
+export const BUDGET_STEPS = ['01', '02', '03', '04', '05', '06', '07', '08'] as const;
 export type BudgetStep = typeof BUDGET_STEPS[number] | 'settings';
 export const yearHref = (year?: number | string | null, step?: BudgetStep | '', query = '') =>
   `#/budget-year${year ? `/${year}` : ''}${step ? `/${step}` : ''}${query ? `?${query}` : ''}`;
 // 财务岗、中心负责人打开旧地址时换到年度预算的对应一步；年度、其余参数照带。成员和课题负责人不换，照旧用原来的页。
-// #/budget、#/caps 要看年度走到哪一步才知道去哪步（审核下达、提高上限待批），交给页面按 from 判断
+// #/budget、#/caps 要看年度走到哪一步才知道去哪步（核算、提高上限待批），交给页面按 from 判断
 export function budgetYearRoute(route: string): string | null {
   const [path, query = ''] = route.split('?');
   const [, seg = '', arg = ''] = path.split('/');
-  const to: Record<string, BudgetStep | ''> = { plan: '01', budget: '', caps: '', review: '06', desk: 'settings' };
+  const to: Record<string, BudgetStep | ''> = { plan: '01', budget: '', caps: '', review: '08', desk: 'settings' };
   if (!Object.hasOwn(to, seg)) return null;
   const year = /^\d{4}$/.test(arg) ? arg : '';
   const q = [seg === 'budget' || seg === 'caps' ? `from=${seg}` : '', query].filter(Boolean).join('&');

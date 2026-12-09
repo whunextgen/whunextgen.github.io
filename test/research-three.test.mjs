@@ -72,7 +72,7 @@ let TODAY = '2026-12-07';   // 2026-12-07 是一期的第一天（登记日）�
 const as = async (uid, fn) => { await q("select set_config('app.uid',$1,false), set_config('app.role_cache','',false), set_config('app.today',$2,false)", [uid ?? '', TODAY]); await db.exec('set role app_api'); try { return await fn(); } finally { await db.exec('reset role'); } };
 const user = async (name, role = 'member', rank = 'intern') => { const id = (await q('insert into app_user(name,role) values($1,$2) returning id', [name, role]))[0].id; await q("insert into person(name,user_id,status,rank) values($1,$2,'active',$3)", [name, id, rank]); return id; };
 const M = await user('虚构成员', 'member', 'assistant'), TO = await user('虚构课题负责人'), P = await user('虚构单元负责人'), P2 = await user('虚构两单元成员'), X = await user('虚构旁人'), F = await user('虚构财务', 'finance'), D = await user('虚构中心负责人', 'director'), A = await user('虚构助理');
-await q("insert into rbac_grant (user_id, role_id, from_date) select $1, id, current_date - 1 from rbac_role where code = 'assistant'", [A]);
+await q("insert into rbac_grant (user_id, role_id, from_date) select $1, id, date '2026-01-01' from rbac_role where code = 'assistant'", [A]);
 const T1 = (await q("insert into project(code,name,owner_id,layer,active,proposed,kind) values('DEMO-T1','虚构课题甲',$1,'big',true,false,'project') returning id", [TO]))[0].id;
 const unit = async (code, name) => (await q("insert into project(code,name,owner_id,layer,parent_id,active,proposed,kind,checked_at,recruiting) values($1,$2,$3,'paper',$4,true,false,'project','2026-11-20',true) returning id", [code, name, P, T1]))[0].id;
 const U1 = await unit('DEMO-T1-01', '虚构单元一'), U2 = await unit('DEMO-T1-02', '虚构单元二');

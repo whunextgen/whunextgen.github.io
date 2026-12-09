@@ -14,7 +14,7 @@ interface Act { title: string; hint?: string; label: string; fields: Field[]; da
 // 中心负责人批准后，各课题带着明细申请档次（在「立项与延续申请」页办）；评定由联席会议决定、助理录入结果；中心负责人确认评定完成后，档次即课题上限、明细即预算行，转入下达。
 // 这一页只办方案和评定。评定只评课题；立项与延续申请在课题之下自成一页，研究单元申请在同一页下方，研究单元不参加评定，全年随时可以申请。
 // part：嵌在「财务 › 年度预算」一页里时只出其中一块——plan 是第 01 步（测算、直接确定金额、档次、批准方案），decide 是第 03 步的评定
-// （评定中是评定表；评定完成后只出只读的结果摘要和中心负责人的「撤回评定完成」，定上限和下达在第 04 步）。
+// （评定中是评定表；评定完成后只出只读的结果摘要和中心负责人的「撤回评定完成」，定上限和核算在第 04 步）。
 // 不传 part 是原来的整页，已不再有路由（#/plan 跳到课题页「预算」一栏或年度预算；中心助理在年度预算第 03 步录入评定结果）。
 export function PlanPage({ me, start, part }: { me: Me; start: string; part?: 'plan' | 'decide' }) {
   const { data, error, reload } = useViews<{ years: BudgetYear[]; plans: BudgetPlan[]; sources: BudgetSource[]; modules: BudgetModule[]; tiers: BudgetTier[]; picks: TierPick[];
@@ -122,7 +122,7 @@ export function PlanPage({ me, start, part }: { me: Me; start: string; part?: 'p
             {byTier.map(({ tv, ks }) => <li key={tv.id}>{t('定为「{name}」（{0}）{1} 个：{2}', { name: tv.name, 0: money(tv.amount), 1: ks.length, 2: ks.map((k) => k.project_name).join(t('、')) })}</li>)}
             <li>{rejected.length > 0 ? t('不予通过 {0} 个：{1}', { 0: rejected.length, 1: rejected.map((k) => k.project_name).join(t('、')) }) : t('没有不予通过的课题。')}</li>
             <li>{meetings ? t('联席会议：{0}。', { 0: meetings }) : t('没有记录联席会议日期。')}</li>
-            <li>{tn('中心负责人已确认评定完成。定上限、分经费卡、审核下达在「{0}」办。', { 0: <a href={yearHref(year, '04')}>{t('第 04 步 · 下达')}</a> })}</li>
+            <li>{tn('中心负责人已确认评定完成。定上限、分经费卡、核算在「{0}」办。', { 0: <a href={yearHref(year, '04')}>{t('第 04 步 · 核算')}</a> })}</li>
           </ul>
           <div className="scroll"><table className="tight">
             <thead><tr><th>{t('课题')}</th><th>{t('类别')}</th><th>{t('负责人')}</th><th>{t('评定结果')}</th><th>{t('联席会议')}</th></tr></thead>
@@ -154,12 +154,12 @@ export function PlanPage({ me, start, part }: { me: Me; start: string; part?: 'p
             </table></div>
           )}
           {director && y.stage === 'declare' && picks.length > 0 && <div className="actions" style={{ justifyContent: 'flex-start' }}>
-            <button className="sm" disabled={undecided > 0} title={undecided > 0 ? t('全部课题的评定结果录入后方可办理') : undefined} onClick={() => setAct({ title: t('{year} 年度评定完成，转入下达', { year }), label: t('确认'),
-              hint: t('{length} 个课题的评定结果已全部录入。确认后：定档的课题档次金额成为年度上限，已提交的明细成为核定的预算行；立项通过的课题正式成立，立项未通过的不成立；延续未通过的课题保留，本年度没有预算；财务岗随后在第 04 步逐个课题审核下达到经费卡。尚未提交的预算不带入。', { length: picks.length }), fields: [], run: () => rpc('settle_tiers', { year }) })}>{t('评定完成，转入下达')}</button>
+            <button className="sm" disabled={undecided > 0} title={undecided > 0 ? t('全部课题的评定结果录入后方可办理') : undefined} onClick={() => setAct({ title: t('{year} 年度评定完成，转入核算', { year }), label: t('确认'),
+              hint: t('{length} 个课题的评定结果已全部录入。确认后：定档的课题档次金额成为年度上限，已提交的明细成为核定的预算行；立项通过的课题正式成立，立项未通过的不成立；延续未通过的课题保留，本年度没有预算；财务岗随后在第 04 步逐个课题核算到经费卡。尚未提交的预算不带入。', { length: picks.length }), fields: [], run: () => rpc('settle_tiers', { year }) })}>{t('评定完成，转入核算')}</button>
             {undecided > 0 && <span className="sub2">{tn('尚有 {undecided} 个课题的评定结果未录入。', { undecided })}</span>}</div>}
           {director && y.stage === 'fixed' && <div className="actions" style={{ justifyContent: 'flex-start' }}>
             <button className="sm ghost" onClick={() => setAct({ title: t('撤回评定完成'), label: t('撤回'), danger: true, fields: [], hint: t('回到评定阶段，各课题的上限和核定数一并撤销。已有预算行下达到经费卡的不得撤回。'), run: () => rpc('unsettle_tiers', { year }) })}>{t('撤回评定完成')}</button>
-            {!part && <a className="btn sm" href={yearHref(year, '04')}>{t('前往审核下达')}</a>}</div>}
+            {!part && <a className="btn sm" href={yearHref(year, '04')}>{t('前往核算')}</a>}</div>}
         </section>
       ); }
 

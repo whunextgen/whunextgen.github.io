@@ -704,6 +704,8 @@ eq((await one(`select fixed from api.budget_line where id = $1`, [L1])).fixed, 2
 await db.exec(`reset role`);
 // 预算只能下达到同年度的卡：这一段把卡 C 当作该经费项目 2027 年的卡
 await q(`update fund_card set year = 2027 where id = $1`, [C.C]);
+// 2027 年度从 2026-11-01 起（0308 中心年度）：把卡 A 当作 2026-10-31 截止的卡，不与 2027 年度相交
+await q(`update fund_card set cutoff_date = '2026-10-31' where id = $1`, [C.A]);
 const G = await id(`insert into fund_card (card_no, name, template_id, start_date, cutoff_date, settle_date, end_rule) values ('4131-G', '人才启动经费 2027', $1, '2027-04-20', '2027-11-04', '2027-12-10', 'recall')`, [T.S]);
 await q(`insert into budget_line (card_id, subject_id, amount) values ($1,$2,150000), ($1,$3,50000)`, [G, SUB.S.equip, SUB.S.labor]);
 for (const t of ['服务器与 GPU', '耗材']) await q(`insert into reimb_ruling (card_id, expense_type_id, ruled_on, ruled_by, verdict) values ($1,$2,'2027-04-21','财务甲','yes')`, [G, TY[t]]);
@@ -722,7 +724,7 @@ eq((await q(`select * from api.category_subject`)).length, 4, '科目对应整�
 const eqC = Number(await val(`select avail v from api.cell where card_id = $1 and subject_id = $2`, [C.C, SUB.P.equip]));
 await raises('下达不能超过核定数', /超过该预算行核定数/, `select allocate_line($1, $2)`, [L0, JSON.stringify([{ card_id: C.C, subject_id: SUB.P.equip, amount: 50000 }])]);
 await raises('下达不能超过这一格的可用额', /超出 50000/, `select allocate_line($1, $2)`, [L1, JSON.stringify([{ card_id: G, subject_id: SUB.S.equip, amount: 200000 }])]);
-await raises('有效期不在这一年的卡不能下达', /有效期不在 2027 年内/, `select allocate_line($1, $2)`, [L1, JSON.stringify([{ card_id: C.A, subject_id: SUB.S.equip, amount: 1 }])]);
+await raises('有效期不在这一年度的卡不能下达', /有效期不在 2027 年度内/, `select allocate_line($1, $2)`, [L1, JSON.stringify([{ card_id: C.A, subject_id: SUB.S.equip, amount: 1 }])]);
 await raises('卡上没有的科目不能下达', /无此科目/, `select allocate_line($1, $2)`, [L1, JSON.stringify([{ card_id: G, subject_id: SUB.P.equip, amount: 1 }])]);
 // 推荐分配先看经费卡的下达优先级，没设的才按到期回收优先（#240）：想让各课题默认用海外人才项目的卡，给这张卡设优先级即可
 const sug = async (line) => (await one(`select suggest_allocation($1) v`, [line])).v.parts.map((x) => [(x.card_id === G ? '4131-G' : x.card_id === C.C ? '2121-C' : x.card_id), Number(x.amount)]);
@@ -750,7 +752,7 @@ eq((await q(`select * from api.line_pick`)).length, 0, '没下达之前提交支
 await raises('没下达不能按项目支出', /年度预算尚未下达/, `select submit_project_request($1, $2, 'GPU 节点', 1000, '2027-06-30')`, [L1, TY['服务器与 GPU']]);
 await raises('项目负责人不能下达', /./, `select advance_budget_year(2027, 'issue')`);
 await as(U.dir, D7);
-await raises('已经下达到卡的不能直接退回', /已有预算行下达至经费卡，请先撤销下达再退回/, `select advance_budget_year(2027, 'reopen')`);
+await raises('已经下达到卡的不能直接退回', /已有预算行放到经费卡，请先撤回核算、清空分配再退回/, `select advance_budget_year(2027, 'reopen')`);
 await as(U.fin, D7);
 await q(`select advance_budget_year(2027, 'issue')`);
 ok((await one(`select stage, issued_at from api.budget_year where year = 2027`)).stage === 'issued', '全部对到卡之后财务岗下达');
@@ -803,7 +805,7 @@ await raises('放不下时对成员说明原因、不说经费卡号', /^(?!.*41
 await as(U.fin, D7);
 await raises('卡上不能列支的类型拦截并说明', /4131-G 不能列支「会员订阅」/, sp, [L1, TY['会员订阅'], '订阅', 100, '2027-06-30']);
 await raises('下达到的卡都放不下时逐张说明原因', /4131-G 单据 2027-11-04 截止.*2121-C 下达的预算仅剩 0/s, sp, [L1, TY['服务器与 GPU'], '年底到货', 20000, '2027-12-01']);
-await as(U.mem2, D);
+await as(U.mem2, '2026-10-20');   // 2027 年度从 2026-11-01 起（0308），10 月还不在 2027 年度
 await raises('只能在预算当年支出', /年度，仅可在当年支出/, sp, [L1, TY['服务器与 GPU'], '提前花', 100, '2027-06-30']);
 await as(U.fin, D7);
 let le7 = await one(`select fixed, allocated, used, actual, pending from api.line_exec where id = $1`, [L1]);
@@ -845,7 +847,7 @@ await q(`insert into voucher (request_id, posted_on, amount) values ($1, '2027-0
 await db.exec(`set role app_api`);
 await as(U.lead, '2027-07-05');
 le7 = await one(`select used, actual, a1, a2, a3 from api.line_exec where id = $1`, [L1]);
-ok(Number(le7.used) === 168000 && Number(le7.actual) === 118000 && Number(le7.a2) === 118000 && Number(le7.a1) === 0, '入账后按凭证金额计，决算数落在对应的预算期');
+ok(Number(le7.used) === 168000 && Number(le7.actual) === 118000 && Number(le7.a3) === 118000 && Number(le7.a2) === 0 && Number(le7.a1) === 0, '入账后按凭证金额计，决算数落在对应的预算期（中心季度：6 月在第 3 季度 5–7 月）');
 
 // ---------- 资源和备用金都从年度预算里出 ----------
 const KEY = 'sk-abcdefghijklmnopqrstuvwxyz012345';
@@ -1054,8 +1056,8 @@ eq((await q(`select 1 from pg_proc where proname in ('save_quota', 'quota_to_pro
 eq((await q(`select 1 from pg_views where schemaname = 'api' and viewname in ('quota', 'quota_pick')`)).length, 0, '晨星额度的视图已取消');
 
 // 年度决算
-await as(U.dir, '2027-12-20');
-await raises('年度没过完不能决算', /年度尚未结束，结束后方可办理年度决算/, `select advance_budget_year(2027, 'final')`);
+await as(U.dir, '2027-10-20');
+await raises('年度没过完不能决算（2027 年度到 2027-10-31）', /年度尚未结束，结束后方可办理年度决算/, `select advance_budget_year(2027, 'final')`);
 await as(U.dir, '2028-01-10');
 await raises('有待批的支出不能决算', /1 笔支出申请未审批/, `select advance_budget_year(2027, 'final')`);
 await as(U.fin, '2028-01-10');
@@ -1881,7 +1883,7 @@ await db.exec(`reset role`);
   ok(await n('2033 年度预算方案已批准%') > 0, '方案批准通知全体成员');
   ok(await n('2033 年度%申请：%') > 0, '课题提交申请通知录入评定结果的人');
   ok(await n('%2033 年度评定为%') > 0 && await n('%2033 年度%申请不予通过%') > 0, '录入评定结果通知课题负责人');
-  ok(await n('2033 年度评定完成：%') > 0 && await n('2033 年度评定完成，转入下达') > 0 && await n('%评定完成已撤回%') > 0, '评定完成和撤回通知课题负责人与财务岗'); }
+  ok(await n('2033 年度评定完成：%') > 0 && await n('2033 年度评定完成，转入核算') > 0 && await n('%评定完成已撤回%') > 0, '评定完成和撤回通知课题负责人与财务岗'); }
 const npOk = await one(`select active, proposed, (select fixed from project_budget_line where id = $2) fixed, (select amount from project_cap where year = 2033 and project_id = $1) cap,
   (select count(*)::int from project q where q.parent_id = $1 and not q.proposed) units from project where id = $1`, [NP, NL]);
 await db.exec(`set role app_api`);
@@ -4090,7 +4092,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
     await q(`update project_budget set issued_at = now() where id = $1`, [TK.budget_id]);
     await db.exec(`set role app_api`);
     await as(U.fin);
-    await raises('已下达的课题先撤销下达再调整', /先在「按课题审核下达」中撤销下达/, `select adjust_fixed($1, 1, '减一点')`, [TK.line_id]);
+    await raises('已核算完成的课题先撤回核算再调整', /先在「按课题核算」中撤回核算/, `select adjust_fixed($1, 1, '减一点')`, [TK.line_id]);
     await db.exec(`reset role`);
     await q(`delete from project_budget_line where id = $1`, [made]);
     await q(`update project_budget set status = $2, issued_at = $3 where id = $1`, [TK.budget_id, TK.prev.status, TK.prev.issued_at]);
@@ -4538,14 +4540,14 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   const Y = await one(`select year from budget_year where stage = 'fixed' order by year desc limit 1`);
   const B = await one(`select id from project_budget where year = $1 limit 1`, [Y.year]);
   await q(`update project_budget set status = 'draft', issued_at = null where id = $1`, [B.id]);
-  const n0 = await cnt('%年度预算明细已提交，可以审核下达%');
+  const n0 = await cnt('%年度预算明细已提交，可以核算%');
   await q(`select set_config('app.uid', $1, false)`, [U.dir]);
   await q(`update project_budget set status = 'submitted' where id = $1`, [B.id]);
-  ok(fr !== 'finance' || (await cnt('%年度预算明细已提交，可以审核下达%')) === n0 + 1, '年度核定后课题提交明细，私信财务岗去审核下达', fr);
+  ok(fr !== 'finance' || (await cnt('%年度预算明细已提交，可以核算%')) === n0 + 1, '年度核定后课题提交明细，私信财务岗去核算', fr);
   await q(`update budget_year set stage = 'granted' where year = $1`, [Y.year]);
-  const m0 = await cnt('%个课题的明细已提交，可以逐个审核下达%');
+  const m0 = await cnt('%个课题的明细已提交，可以逐个核算%');
   await q(`update budget_year set stage = 'fixed' where year = $1`, [Y.year]);
-  ok(fr !== 'finance' || (await cnt('%个课题的明细已提交，可以逐个审核下达%')) === m0 + 1, '年度核定时，已提交未下达的课题合并提醒财务岗');
+  ok(fr !== 'finance' || (await cnt('%个课题的明细已提交，可以逐个核算%')) === m0 + 1, '年度核定时，已提交未下达的课题合并提醒财务岗');
   await q(`select set_config('app.uid', '', false)`);
   await db.exec(`set role app_api`); await as(U.dir);
 }

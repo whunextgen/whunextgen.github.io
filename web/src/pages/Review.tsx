@@ -1,14 +1,13 @@
 import { useState } from 'react';
 import { rpc, useViews, type BudgetAlloc, type BudgetCategory, type BudgetReview, type BudgetRevision, type BudgetShift, type BudgetYear, type LineExec, type Me, type Project, type YearCheck } from '../api';
-import { ActionDialog, Badge, Empty, Loading, can, Tile, day, money, num, pct, today, type Field } from '../ui';
+import { ActionDialog, Badge, Empty, Loading, budgetYearEnd, can, Tile, day, lineQM, lineQNow, money, num, pct, today, type Field } from '../ui';
 import { t, tn } from '../i18n';
 import { topicHref, yearHref } from '../nav';
 
 export interface Act { title: string; hint?: string; fields: Field[]; submitLabel?: string; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
 const Q = ['q1', 'q2', 'q3', 'q4'] as const, A = ['a1', 'a2', 'a3', 'a4'] as const;
-const QN = [t('1–3 月'), t('4–6 月'), t('7–9 月'), t('10–12 月')];
 
-// 待审批的预算调剂（全年累计超过课题年度预算 10% 的由中心负责人审批）：本页和年度预算第 05 步执行共用
+// 待审批的预算调剂（全年累计超过课题年度预算 10% 的由中心负责人审批）：本页和年度预算第 07 步执行共用
 export function ShiftReqTable({ rows, director, setAct, reload }: { rows: BudgetShift[]; director: boolean; setAct: (a: Act) => void; reload: () => void }) {
   return (
     <div className="scroll"><table>
@@ -28,9 +27,9 @@ export function ShiftReqTable({ rows, director, setAct, reload }: { rows: Budget
 }
 
 // 07 复盘与决算：每三个月按课题对一次计划和实际，复盘时可以调整核定数；年末做年度决算，未用的预算不结转。
-// embed：嵌在「财务 › 年度预算」第 06 步复盘里，不出页头和年度切换；待审批的调剂在第 05 步执行办，这里不再列。
+// embed：嵌在「财务 › 年度预算」第 08 步复盘里，不出页头和年度切换；待审批的调剂在第 07 步执行办，这里不再列。
 // only：课题页「预算」一栏（第二轮整理第 3 步）只出这个课题的复盘一行和各预算行（展开），课题负责人在这里提交预算期预算、申请调整核定数；按钮和权限与原来一样。
-// 不传的是原来的整页（#/review）；现在只有财务岗、中心负责人会从旧地址经过，随即转到年度预算第 06 步
+// 不传的是原来的整页（#/review）；现在只有财务岗、中心负责人会从旧地址经过，随即转到年度预算第 08 步
 export function Review({ me, start, embed, only }: { me: Me; start: string; embed?: boolean; only?: string }) {
   const staff = can(me, 'budget.review'), director = can(me, 'budget.approve'), seesCards = can(me, 'read.finance');
   const { data, error, reload } = useViews<{ years: BudgetYear[]; projects: Project[]; cats: BudgetCategory[]; exec: LineExec[]; allocs: BudgetAlloc[]; revisions: BudgetRevision[]; reviews: BudgetReview[]; shifts: BudgetShift[]; checks: YearCheck[] }>({
@@ -48,8 +47,9 @@ export function Review({ me, start, embed, only }: { me: Me; start: string; embe
     </>
   );
   const y = years.find((x) => x.year === Number(start)) ?? years[0];
-  const year = y.year, now = today(), thisYear = Number(now.slice(0, 4));
-  const quarter = year < thisYear ? 4 : year > thisYear ? 0 : Math.ceil(Number(now.slice(5, 7)) / 3);
+  const year = y.year, now = today();
+  // 预算期即预算行的季度：2027 年度起按中心季度（第 1 期 11–1 月 … 第 4 期 8–10 月），年度从上一年 11 月 1 日起
+  const quarter = lineQNow(year, now), QN = lineQM(year);
   const cat = new Map(data.cats.map((c) => [c.id, c.name]));
   const lines = data.exec.filter((l) => l.year === year);
   const sum = (rows: LineExec[], k: 'fixed' | 'used' | 'actual' | 'pending' | 'allocated') => rows.reduce((s, l) => s + num(l[k]), 0);
@@ -93,7 +93,7 @@ export function Review({ me, start, embed, only }: { me: Me; start: string; embe
         <div className="crumb">{y.stage === 'closed' ? t('{0} 已决算', { 0: day(y.closed_at) }) : quarter > 0 ? t('执行中 · 当前为第 {quarter} 期（{0}）', { quarter, 0: QN[quarter - 1] }) : t('已下达，尚未开始执行')}</div>
         <h2>{year} {t('年度决算')}</h2>
       </div>
-      {years.length > 1 && <div className="tabs" style={{ marginBottom: 16 }}>{years.map((n) => <a key={n.year} className="btn sm" aria-current={n.year === year ? 'page' : undefined} href={yearHref(n.year, '06')}>{n.year}</a>)}</div>}</>}
+      {years.length > 1 && <div className="tabs" style={{ marginBottom: 16 }}>{years.map((n) => <a key={n.year} className="btn sm" aria-current={n.year === year ? 'page' : undefined} href={yearHref(n.year, '08')}>{n.year}</a>)}</div>}</>}
 
       {projects.length === 0 ? (only ? null : <Empty>{tn('本人名下暂无 {year} 年度有预算的课题。课题的执行和复盘情况仅课题负责人、财务岗和中心负责人可查看。', { year })}</Empty>) : (
         <>
@@ -173,7 +173,7 @@ export function Review({ me, start, embed, only }: { me: Me; start: string; embe
               <tfoot><tr><th scope="row">{t('合计')}</th><td className="r">{money(fixed)}</td><td className="r">{money(actual)}</td><td className="r">{money(used - actual)}</td><td className="r">{money(fixed - used)}</td><td className="r">{pct(actual, fixed)}</td></tr></tfoot>
             </table></div>
             {editable && staff && <div className="actions" style={{ justifyContent: 'flex-start' }}>
-              {year >= thisYear ? <span className="sub2">{year} {t('年度结束后方可办理年度决算。')}</span>
+              {now <= budgetYearEnd(year) ? <span className="sub2">{t('{year} 年度到 {0} 结束，结束后方可办理年度决算。', { year, 0: budgetYearEnd(year) })}</span>
                 : pending > 0 ? <span className="sub2">{tn('尚有 {0} 的支出申请未审批，审批完毕后方可决算。', { 0: money(pending) })}</span>
                 : director ? <button className="danger" onClick={() => setAct({ title: t('{year} 年度决算', { year }), danger: true, submitLabel: t('确认决算'), fields: [],
                     hint: t('核定 {0}，已入账 {1}，在途 {2}，未用 {3} 不结转。决算后不可撤回。', { 0: money(fixed), 1: money(actual), 2: money(used - actual), 3: money(fixed - used) }),
