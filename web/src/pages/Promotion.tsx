@@ -179,6 +179,20 @@ export function PromotionPage({ me }: { me: Me }) {
           {r.status === 'approved' && <span className="sub2">{t('发布渠道：')}{labels(r.channels) || t('未指定')}</span>}
         </div>
         {r.notice_title && <p style={{ margin: '0 0 4px' }}><b>{r.notice_title}</b>{r.at_all && <span className="sub2"> · {t('@所有人')}</span>}</p>}
+        {r.achievement_id && (
+          <p className="sub2" style={{ margin: '0 0 6px' }}>
+            {t('成果：')}
+            {r.achievement_project_id && r.achievement_code
+              ? <a href={`#/unit/${r.achievement_project_id}/outcome`}>{r.achievement_code}</a>
+              : <span>{r.achievement_unit ?? ''}</span>}{' '}
+            {r.achievement_title}{' '}
+            {[r.achievement_venue, r.achievement_year].filter(Boolean).length > 0 && t('（{0}）', { 0: [r.achievement_venue, r.achievement_year].filter(Boolean).join(t(' · ')) })}
+            {r.achievement_authors && <>{' '}· {t('作者：')}{r.achievement_authors}</>}
+            {(r.achievement_link ?? r.achievement_doi) && <>{' · '}
+              <a href={r.achievement_link ?? `https://doi.org/${r.achievement_doi}`} target="_blank" rel="noreferrer">{r.achievement_doi ? `DOI ${r.achievement_doi}` : t('论文链接')}</a>
+            </>}
+          </p>
+        )}
         {!r.direct && <p style={{ whiteSpace: 'pre-wrap', margin: '0 0 8px' }}>{r.content}</p>}
         {r.btn_text && r.btn_url && <p className="sub2" style={{ margin: '0 0 8px' }}>{t('按钮：')}{r.btn_text} → {r.btn_url}</p>}
         {text && r.direct && <p style={{ whiteSpace: 'pre-wrap', margin: '0 0 8px' }}>{text}</p>}
