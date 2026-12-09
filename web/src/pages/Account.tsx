@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { rpc, type ApiRecharge, type BudgetAlloc, type BudgetCategory, type BudgetSource, type BudgetYear, type Card, type CategorySubject, type FundProject, type LineAdjust, type LineExec, type LineItem, type Project, type Subject } from '../api';
+import { rpc, type ApiRecharge, type BudgetAlloc, type BudgetCategory, type BudgetSource, type BudgetYear, type Card, type CategorySubject, type FundProject, type LineAdjust, type LineExec, type LineItem, type Project, type SchoolProject, type Subject } from '../api';
 import { ActionDialog, Badge, Empty, day, money, num, type Field } from '../ui';
 import { t, tn } from '../i18n';
 
@@ -25,9 +25,9 @@ const r2 = (x: number) => Math.round(x * 100) / 100;
 const sumOf = (ps: Part[]) => r2(ps.reduce((s, p) => s + num(p.amount), 0));
 const key = (ps: Part[]) => ps.filter((p) => num(p.amount) > 0).map((p) => `${p.fp}|${p.sub}|${r2(num(p.amount))}`).sort().join(',');
 
-export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards, map, cats, projects, topics, adjusts = [], api = [], items = [], editable, reload, topicActs }: {
+export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards, map, cats, projects, topics, adjusts = [], api = [], items = [], school = [], editable, reload, topicActs }: {
   y: BudgetYear; lines: LineExec[]; allocs: BudgetAlloc[]; funds: FundProject[]; sources: BudgetSource[]; subjects: Subject[]; cards: Card[]; map: CategorySubject[];
-  cats: BudgetCategory[]; projects: Project[]; topics: PlaceTopic[]; adjusts?: LineAdjust[]; api?: ApiRecharge[]; items?: LineItem[]; editable: boolean; reload: () => void; topicActs: (tv: PlaceTopic) => ReactNode;
+  cats: BudgetCategory[]; projects: Project[]; topics: PlaceTopic[]; adjusts?: LineAdjust[]; api?: ApiRecharge[]; items?: LineItem[]; school?: SchoolProject[]; editable: boolean; reload: () => void; topicActs: (tv: PlaceTopic) => ReactNode;
 }) {
   const year = y.year;
   const [draft, setDraft] = useState<Record<string, Part[]>>({});
@@ -335,7 +335,10 @@ export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards
         ...quarters.flatMap((a) => qPartsOf(a.q).filter((p) => p.fp === fp && num(p.amount) > 0).map((p) => p.sub))])]
         .sort((a, b) => (subName.get(a) ?? '').localeCompare(subName.get(b) ?? ''));
       body.push(<tbody key={fp} data-fund={fp}>
-        {head(fund.get(fp)?.name ?? t('（项目已删除）'), <>{t('本年度可用')} {money(src)} · {t('已放')} {money(pl)} · {t('剩余')} <b className={left < 0 ? 'neg' : ''} style={left < 0 ? { color: 'var(--bad)' } : undefined}>{money(left)}</b></>)}
+        {head(fund.get(fp)?.name ?? t('（项目已删除）'), <>{t('本年度可用')} {money(src)} · {t('已放')} {money(pl)} · {t('剩余')} <b className={left < 0 ? 'neg' : ''} style={left < 0 ? { color: 'var(--bad)' } : undefined}>{money(left)}</b>
+          {/* 06 登记学校下达后（0314）：写卡号；已放多于学校下达的科目标出来 */}
+          {(() => { const sc = school.find((x) => x.fund_project_id === fp && x.issue_id); return sc && <>{' · '}<span data-card={sc.card_no ?? ''}>{t('学校下达 {0}', { 0: sc.card_no ?? '' })}</span>
+            {(sc.over ?? []).length > 0 && <b className="neg" style={{ color: 'var(--bad)' }}>{' · '}{t('超出学校下达：{0}', { 0: (sc.over ?? []).map((o) => o.subject_name).join(t('、')) })}</b>}</>; })()}</>)}
         {subs.length === 0 ? <tr><td colSpan={COLS} className="sub2">{t('还没有预算行放到这个项目上。')}</td></tr> : subs.flatMap((sb) => {
           const ls = live.filter((l) => partsOf(l.id).some((p) => p.fp === fp && p.sub === sb && num(p.amount) > 0));
           const aps = qps(sb);

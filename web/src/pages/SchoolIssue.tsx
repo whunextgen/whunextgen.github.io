@@ -1,0 +1,88 @@
+import { rpc, type BudgetYear, type Me, type SchoolApply, type SchoolProject } from '../api';
+import { Badge, Empty, can, day, money, num, type Field } from '../ui';
+import { t } from '../i18n';
+import type { Act } from './Caps';
+
+// 05 报学校、06 学校下达按项目登记卡号（0314）。
+// 05：财务岗按项目点「已报学校」，按当前已放（预算行的放法 + API 充值行）存一份快照；之后已放有变动的标「有变动」，再报一次。
+// 06：学校下达后按项目登记经费卡（选已有的或新开）和各科目下达数；本年度该项目还没挂卡的放法和等着的支出申请随即挂上。
+//     科目对不上的不挂，列出来回 04 重放；已放多于下达的科目标「超出学校下达」，不挡登记。
+
+export const schoolEditable = (me: Me, y: BudgetYear) => can(me, 'budget.issue') && (y.stage === 'fixed' || y.stage === 'issued');
+
+// 05：每个项目一行
+export function SchoolApplyTable({ me, y, rows, setAct, reload }: { me: Me; y: BudgetYear; rows: SchoolProject[]; setAct: (a: Act) => void; reload: () => void }) {
+  const year = y.year, edit = schoolEditable(me, y);
+  const list = rows.filter((r) => r.year === year && num(r.placed) > 0).sort((a, b) => a.fund_project_name.localeCompare(b.fund_project_name));
+  const applyAct = (r: SchoolProject): Act => ({ title: t('已报学校：{0}', { 0: r.fund_project_name }), submitLabel: t('已报学校'),
+    hint: t('按这个项目当前已放的各科目合计（{0}）记一份报学校的快照。之后 04 有变动的会标「有变动」，改好后再报一次，旧的记录留底。', { 0: money(r.placed) }),
+    fields: [{ name: 'on', label: t('报送日'), type: 'date', value: new Date().toISOString().slice(0, 10) }],
+    run: (v) => rpc('apply_school', { year, project: r.fund_project_id, on: v.on || null }).then(reload) });
+  return (
+    <section className="card" id="apply-status">
+      <h3>{t('报学校')} <span className="h3sub">{t('{year} 年度 · 按项目', { year })}</span></h3>
+      <p className="hint">{t('按项目到学校系统填好各科目的预算后，点「已报学校」记下报送日和金额。04 放法再有变动的标「有变动」，到学校改好后再报一次。')}</p>
+      {list.length === 0 ? <Empty>{t('还没有预算行放到项目上。先在第 04 步核算。')}</Empty> : (
+        <div className="scroll"><table className="tight">
+          <thead><tr><th>{t('项目')}</th><th className="r">{t('已放合计')}</th><th>{t('已报学校')}</th><th /></tr></thead>
+          <tbody>{list.map((r) => (
+            <tr key={r.fund_project_id} data-apply={r.fund_project_id}><td>{r.fund_project_name}</td><td className="r">{money(r.placed)}</td>
+              <td>{r.applied_on ? <>{day(r.applied_on)} · {money(r.applied ?? 0)}{r.applied_by_name && <span className="sub2">{r.applied_by_name}</span>}
+                {r.changed && <> <Badge tone="warn">{t('有变动')}</Badge></>}</> : <span className="sub2">{t('还没报')}</span>}</td>
+              <td className="r">{edit && <button className={r.applied_on && !r.changed ? 'ghost sm' : 'sm'} onClick={() => setAct(applyAct(r))}>{r.applied_on ? t('再报一次') : t('已报学校')}</button>}</td></tr>))}</tbody>
+        </table></div>)}
+    </section>
+  );
+}
+
+// 06：每个项目一行，登记学校下达、撤销登记
+export function SchoolIssueTable({ me, y, rows, applies, setAct, reload }: { me: Me; y: BudgetYear; rows: SchoolProject[]; applies: SchoolApply[]; setAct: (a: Act) => void; reload: () => void }) {
+  const year = y.year, edit = schoolEditable(me, y);
+  const list = rows.filter((r) => r.year === year && (num(r.placed) > 0 || r.issue_id)).sort((a, b) => a.fund_project_name.localeCompare(b.fund_project_name));
+  const registerAct = (r: SchoolProject): Act => {
+    const subs = new Map<string, string>();
+    for (const c of r.cards) for (const s of c.subjects) subs.set(s.id, s.name);
+    for (const s of r.new_subjects) subs.set(s.id, s.name);
+    const applied = new Map(applies.filter((a) => a.year === year && a.fund_project_id === r.fund_project_id).map((a) => [a.subject_id, a.applied ?? a.placed]));
+    const shown = [...subs.entries()].filter(([id]) => applied.has(id) || r.cards.length === 0 || r.cards.some((c) => c.subjects.some((s) => s.id === id)));
+    const fields: Field[] = [
+      { name: 'card', label: t('经费卡'), required: false, value: r.cards[0]?.id ?? '', options: [...r.cards.map((c): [string, string] => [c.id, t('{0} {1}（{2} 至 {3}）', { 0: c.card_no, 1: c.name, 2: day(c.start_date), 3: day(c.cutoff_date) })]), ['', t('新开一张卡')]] },
+      { name: 'card_no', label: t('新卡卡号（新开时填）'), required: false },
+      { name: 'name', label: t('新卡名称（空着即项目名称）'), required: false },
+      { name: 'start', label: t('新卡下达日'), type: 'date', required: false, value: r.year_start },
+      { name: 'cutoff', label: t('新卡单据截止日'), type: 'date', required: false, value: r.year_end },
+      { name: 'on', label: t('学校下达日'), type: 'date', value: new Date().toISOString().slice(0, 10) },
+      ...shown.map(([id, name]): Field => ({ name: `amt_${id}`, label: t('{0} 学校下达数（元）', { 0: name }), type: 'number', required: false, value: applied.has(id) ? String(num(applied.get(id))) : '0' })),
+    ];
+    return { title: t('登记学校下达：{0}', { 0: r.fund_project_name }), submitLabel: t('登记'), fields,
+      hint: t('选这个项目已有、有效期覆盖本年度的经费卡，或新开一张。各科目下达数默认是报学校的数，学校少给了照实填；不在所选卡上的科目不计。登记后本年度这个项目还没挂卡的放法和等着的支出申请都挂到这张卡上，科目对不上的列出来回 04 重放。'),
+      run: (v) => {
+        const card = r.cards.find((c) => c.id === v.card);
+        const ok = new Set(card ? card.subjects.map((s) => s.id) : r.new_subjects.map((s) => s.id));
+        const amounts = shown.filter(([id]) => ok.has(id)).map(([id]) => ({ subject_id: id, amount: num(v[`amt_${id}`]) }));
+        return rpc('register_school_issue', { year, project: r.fund_project_id, card: card?.id ?? null, amounts, on: v.on || null,
+          card_no: card ? null : v.card_no || null, name: card ? null : v.name || null, start: card ? null : v.start || null, cutoff: card ? null : v.cutoff || null }).then(reload);
+      } };
+  };
+  const undoAct = (r: SchoolProject): Act => ({ title: t('撤销登记：{0}', { 0: r.fund_project_name }), submitLabel: t('撤销登记'), danger: true, fields: [],
+    hint: t('摘下这次挂到经费卡 {0} 上的放法和支出申请，科目下达数减回去；卡是这次新开、别处没用过的一并删掉。挂上的预算已有承诺的支出时不能撤销。', { 0: r.card_no ?? '' }),
+    run: () => rpc('undo_school_issue', { year, project: r.fund_project_id }).then(reload) });
+  return (
+    <div className="scroll" id="school-projects"><table className="tight">
+      <thead><tr><th>{t('项目')}</th><th className="r">{t('已放')}</th><th>{t('已报学校')}</th><th>{t('学校下达')}</th><th /></tr></thead>
+      <tbody>{list.length === 0 ? <tr><td colSpan={5}><Empty>{t('还没有预算行放到项目上。')}</Empty></td></tr> : list.map((r) => (
+        <tr key={r.fund_project_id} data-issue={r.fund_project_id}>
+          <td className="wrap">{r.fund_project_name}
+            {(r.unattached ?? []).length > 0 && <div className="sub2 neg" data-mismatch="1">{t('科目对不上，没挂卡（回 04 重放）：')}{(r.unattached ?? []).map((u) => `${u.label} · ${u.subject_name} ${money(u.amount)}`).join(t('；'))}</div>}
+            {(r.over ?? []).length > 0 && <div className="sub2 neg" data-over="1">{t('超出学校下达：')}{(r.over ?? []).map((o) => t('{0} 已放 {1}，下达 {2}', { 0: o.subject_name, 1: money(o.placed), 2: money(o.issued) })).join(t('；'))}</div>}</td>
+          <td className="r">{money(r.placed)}</td>
+          <td>{r.applied_on ? <>{day(r.applied_on)} · {money(r.applied ?? 0)}{r.changed && <> <Badge tone="warn">{t('有变动')}</Badge></>}</> : <span className="sub2">{t('还没报')}</span>}</td>
+          <td>{r.issue_id ? <><Badge tone="ok">{r.card_no}</Badge> {money(r.issued ?? 0)}<span className="sub2">{day(r.issued_on)}{r.card_created ? t(' · 新开的卡') : ''}</span></>
+            : num(r.cardless) > 0 ? <Badge tone="warn">{t('未登记')}</Badge> : <span className="sub2">{t('已全部挂卡')}</span>}</td>
+          <td className="r"><div className="acts">
+            {edit && !r.issue_id && <button className="sm" onClick={() => setAct(registerAct(r))}>{t('登记学校下达')}</button>}
+            {edit && r.can_undo && <button className="ghost sm" onClick={() => setAct(undoAct(r))}>{t('撤销登记')}</button>}
+          </div></td></tr>))}</tbody>
+    </table></div>
+  );
+}

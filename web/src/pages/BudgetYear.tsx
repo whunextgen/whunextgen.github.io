@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useViews, type ApiRecharge, type BudgetAlloc, type BudgetModule, type BudgetPlan, type BudgetShift, type BudgetTier, type BudgetYear, type CapRequest, type LineExec, type Me, type Project, type ProjectBudget, type ProjectCap, type TierPick } from '../api';
+import { useViews, type ApiRecharge, type BudgetAlloc, type BudgetModule, type BudgetPlan, type BudgetShift, type BudgetTier, type BudgetYear, type CapRequest, type LineExec, type Me, type Project, type ProjectBudget, type ProjectCap, type SchoolProject, type TierPick } from '../api';
 import { ActionDialog, Badge, Empty, Loading, can, day, money, num, pct, scrollToAnchor, today } from '../ui';
 import { Stages } from '../tree';
 import { BUDGET_STEPS, navSees, topicHref, yearHref, type BudgetStep } from '../nav';
@@ -8,6 +8,7 @@ import { PlanPage } from './Plan';
 import { BudgetPage, STAGE_TEXT } from './Budget';
 import { CapsPage, capTotals, type Act } from './Caps';
 import { Review, ShiftReqTable } from './Review';
+import { SchoolApplyTable } from './SchoolIssue';
 import { Desk } from './Desk';
 import { TopicApply } from './Apply';
 
@@ -17,7 +18,7 @@ import { TopicApply } from './Apply';
 //   02 申档   各课题申档的只读汇总（Apply.tsx 的 TopicApply）和原「预算编制」（Budget.tsx）的全局部分与各课题明细
 //   03 评定   只有评定（Plan.tsx 的 decide）：评定中是评定表和确认评定完成；评定完成后是只读的结果摘要和撤回评定完成
 //   04 核算   各课题核算情况（本页 IssueStatus）、定上限（Caps.tsx）、核算表：各行放到项目·科目上、驳回、按课题核算完成（Budget.tsx → Issue.tsx、Account.tsx；0309）
-//   05 申请   财务岗报学校：按项目（budget_allocation.fund_project_id）、科目合计已放的预算（本页 ApplyStep，只读）
+//   05 申请   财务岗报学校：按项目（budget_allocation.fund_project_id）、科目合计已放的预算（本页 ApplyStep）；按项目点「已报学校」记快照（0314）
 //   06 下达   学校下达后登记「学校已下达」（advance_budget_year('issue')，fixed → issued；Issue.tsx 的 school 一节）
 //   07 执行   各课题一行：档次、上限、核定、已承诺、已入账、待办；机动；提高上限审批（Caps.tsx）、调剂审批（Review.tsx）
 //   08 复盘   原「年度决算」（Review.tsx）
@@ -119,7 +120,7 @@ export function BudgetYearPage({ me, year: yearArg, step: stepArg, query }: { me
       <BudgetPage me={me} start={start} part="issue" />
     </>
     : step === '05' ? (y.stage === 'declare' ? <section className="card"><Empty>{tn('评定完成、各课题核算后，在这里按项目合计报学校。现在先办「{0}」。', { 0: <a href={yearHref(year, '03')}>{t('第 03 步 · 评定')}</a> })}</Empty></section>
-      : <ApplyStep y={y} />)
+      : <ApplyStep me={me} y={y} setAct={setAct} />)
     : step === '06' ? (y.stage === 'declare' ? <section className="card"><Empty>{tn('评定完成、核算并报学校后，学校下达了在这里登记。现在先办「{0}」。', { 0: <a href={yearHref(year, '03')}>{t('第 03 步 · 评定')}</a> })}</Empty></section>
       : <BudgetPage me={me} start={start} part="school" />)
     : step === '07' ? <ExecStep me={me} y={y} data={data} setAct={setAct} reload={reload} />
@@ -222,9 +223,9 @@ function IssueStatus({ y, data }: { y: BudgetYear; data: IssueData }) {
 // ---------- 05 申请：按项目合计报学校 ----------
 // 已放的预算（budget_alloc，本年度），按第 04 步放到的项目（budget_allocation.fund_project_id，0309 起核算时不挂卡）和科目合计。只读：
 // 财务岗照此到学校系统填预算，学校下达后在第 06 步登记。已挂了卡的列出卡名
-function ApplyStep({ y }: { y: BudgetYear }) {
+function ApplyStep({ me, y, setAct }: { me: Me; y: BudgetYear; setAct: (a: Act) => void }) {
   const year = y.year;
-  const { data, error } = useViews<{ allocs: BudgetAlloc[]; api: ApiRecharge[] }>({ allocs: ['budget_alloc', { year: String(year) }], api: ['api_recharge', { year: String(year) }] }, String(year));
+  const { data, error, reload } = useViews<{ allocs: BudgetAlloc[]; api: ApiRecharge[]; school: SchoolProject[] }>({ allocs: ['budget_alloc', { year: String(year) }], api: ['api_recharge', { year: String(year) }], school: ['school_project', { year: String(year) }] }, String(year));
   if (!data) return <Loading error={error} />;
   type Row = { subject: string; amount: number; cards: Set<string> };
   const by = new Map<string, { name: string; rows: Map<string, Row> }>();
@@ -244,7 +245,9 @@ function ApplyStep({ y }: { y: BudgetYear }) {
   const groups = [...by.entries()].map(([id, g]) => ({ id, name: g.name, rows: [...g.rows.values()].sort((a, b) => a.subject.localeCompare(b.subject)) }))
     .sort((a, b) => Number(a.id === '') - Number(b.id === '') || a.name.localeCompare(b.name));
   const total = groups.reduce((s, g) => s + g.rows.reduce((x, r) => x + r.amount, 0), 0);
-  return (
+  return (<>
+    {/* 按项目记下报学校的快照（0314）：已报学校、有变动 */}
+    <SchoolApplyTable me={me} y={y} rows={data.school} setAct={setAct} reload={reload} />
     <section className="card" id="apply-school">
       <h3>{t('按项目报学校')} <span className="h3sub">{t('{year} 年度 · {0} 个项目', { year, 0: groups.length })}</span></h3>
       <p className="hint">{t('财务岗按各项目的科目合计到学校系统填预算；学校下达后在 06 登记。')}</p>
@@ -259,7 +262,7 @@ function ApplyStep({ y }: { y: BudgetYear }) {
         </table></div>
       )}
     </section>
-  );
+  </>);
 }
 
 // ---------- 07 执行：各课题一行 ----------

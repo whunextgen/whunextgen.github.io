@@ -196,6 +196,10 @@ FIX = await views(F);
 assert.ok(/本季度兑换总数 3,000\.00，算力预算超出 1,500\.00/.test(page(me, '04')), '04：超出的季度标红写超出多少'); n++;
 await q("update coin_quarter set total = 5000 where q_start = '2027-02-01'");
 for (const k of [2, 3, 4]) await as(F, () => q(papi([{ q: k, fund_project_id: FA, subject_id: S.api, amount: 4500 }])));
+// 0314：还没挂卡的放法所在的项目先在 06 登记学校下达
+await raises('项目没登记学校下达挡登记', /以下项目还没有登记学校下达：虚构项目乙、虚构项目甲/, F, "select advance_budget_year(2027, 'issue')");
+await as(F, () => q('select register_school_issue(2027, $1, $2)', [FA, KA]));
+await as(F, () => q("select register_school_issue(2027, $1, null, null, null, 'KB')", [FB]));
 await as(F, () => q("select advance_budget_year(2027, 'issue')"));
 assert.equal((await one('select stage from budget_year where year = 2027')).stage, 'issued', 'API 充值行放满、不超兑换总数后登记通过'); n++;
 

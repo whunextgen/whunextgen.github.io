@@ -329,6 +329,15 @@ export interface ProjectAsset { id: string; project_id: string; resource_id: str
   unit_id: string | null; unit_code: string | null; unit_name: string | null; can_set_unit: boolean;
   // api.topic_asset（0313）多出的几项
   topic_id?: string; spec?: string | null; supplier?: string | null; line_item_id?: string | null; year?: number | null }
+// 05 报学校、06 学校下达（0314，api.school_project / api.school_apply）
+export interface SchoolSubject { id: string; name: string }
+export interface SchoolProject { year: number; fund_project_id: string; fund_project_name: string; placed: string; cardless?: string; applied: string | null; applied_on: string | null; applied_by_name: string | null; changed: boolean;
+  issue_id: string | null; card_id: string | null; card_no: string | null; card_name: string | null; card_created: boolean | null; issued_on: string | null; issued_by_name: string | null; issued: string | null;
+  over: { subject_id: string; subject_name: string; placed: string | number; issued: string | number }[] | null;
+  unattached: { kind: 'line' | 'api' | 'request'; id: string; label: string; subject_name: string; amount: string | number }[] | null;
+  cards: { id: string; card_no: string; name: string; start_date: string; cutoff_date: string; subjects: SchoolSubject[] }[]; new_subjects: SchoolSubject[];
+  year_start: string; year_end: string; can_undo: boolean }
+export interface SchoolApply { year: number; fund_project_id: string; fund_project_name: string; subject_id: string; subject_name: string; sort: number; placed: string; applied: string | null; issued: string | null }
 // 设备行的资源计划（0313，api.line_item）
 export interface LineItem { id: string; line_id: string; year: number; line_project_id: string; topic_id: string; line_purpose: string; sort: number; resource_id: string | null; resource_name: string | null;
   name: string; spec: string | null; qty: string; unit_price: string; amount: string; unit_id: string | null; unit_code: string | null; unit_name: string | null; note: string | null;
