@@ -26,7 +26,7 @@ export function navSees(me: NavMe, inTopic: boolean) {
     seesEvaluate: has(me, 'budget.evaluate'),
     seesLegacy: has(me, 'read.legacy') || seesAdmin,
     salaryRead: has(me, 'salary.read'),
-    // 群通知记录（#225-3）：按 0282 的 promotion_can_notice（宣传审批人 + 中心负责人）控制，https://api.promotion_navigation 取
+    // 群通知记录（#225-3）：按 0282 的 promotion_can_notice（宣传审批人 + 中心负责人）控制，由 0317 的 api.promotion_navigation 取
     canNotice: !!me.can_notice,
     canUse: seesStaff || has(me, 'request.process') || inTopic,   // 能用支出申请、备用金、资源申领
   };
