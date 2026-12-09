@@ -1769,7 +1769,8 @@ export type LiveState = { name: string; theme?: string | null; started?: string;
   items?: { label: string; fmt: string; done: boolean; cur: boolean }[]; done?: number; total?: number;
   cur?: { label: string; phase: string; presenter?: string | null; queries: number } | null; queue?: string[]; queries?: number; drafts?: number;
   // 联席会议（0317）：议程三部分，前两部分是排好的文字，items 是会上表决的议题（第三部分）
-  kind?: string; report?: string[] | null; online?: string[] | null };
+  kind?: string; report?: string[] | null; online?: string[] | null;
+  notice_title?: string | null; notice?: string[] | null };   // 缺交通报（0318）：列在第三部分最前面，不表决
 export function liveCard(st: LiveState, origin: string, appId?: string, now = Date.now()) {
   const plain = (content: string, text_color = 'zz-ink', text_size = 'normal') => ({ tag: 'div', text: { tag: 'plain_text', content, text_color, text_size } });
   const hm = new Date(now + 8 * 3600e3).toISOString().slice(11, 16);
@@ -1791,7 +1792,11 @@ export function liveCard(st: LiveState, origin: string, appId?: string, now = Da
     els.push(plain(title, 'zz-mute', 'notation'), r.length ? plain(r.map((x, i) => `${i + 1}. ${x}`).join('\n')) : plain(empty, 'zz-mute'));
   };
   if (council) { part('一、决议执行汇报（秘书岗）', st.report, '暂无已生效的决议'); part('二、在线表决情况', st.online, '暂无在线表决'); }
-  if (items.length) els.push(plain(council ? '三、其他议程' : '议程', 'zz-mute', 'notation'), plain(items.map((x) => `${x.done ? '✓' : x.cur ? '▶' : '·'} ${x.label}${x.fmt ? `（${x.fmt}）` : ''}`).join('\n')));
+  const notice = council ? (st.notice ?? []).map(String).filter((x) => x.trim() !== '') : [];
+  const noticeText = notice.length ? `${st.notice_title || '双周表与阶段稿缺交通报（不表决）'}\n${notice.map((x) => `   · ${x}`).join('\n')}` : '';
+  const itemText = items.map((x) => `${x.done ? '✓' : x.cur ? '▶' : '·'} ${x.label}${x.fmt ? `（${x.fmt}）` : ''}`).join('\n');
+  if (council && (notice.length || items.length)) els.push(plain('三、其他议程', 'zz-mute', 'notation'), plain([noticeText, itemText].filter(Boolean).join('\n')));
+  else if (items.length) els.push(plain('议程', 'zz-mute', 'notation'), plain(itemText));
   else if (council) els.push(plain('三、其他议程', 'zz-mute', 'notation'), plain('暂无待会上表决的议题', 'zz-mute'));
   else els.push(plain('本场还没有接收的阶段稿。', 'zz-mute'));
   if (st.ended && !council) els.push(plain(`记入质疑 ${st.queries ?? 0} 条；待记入的质疑 ${st.drafts ?? 0} 条，由组织者在会议现场页核对。`));

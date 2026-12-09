@@ -55,6 +55,11 @@ ok(cl.find((x) => x.text.content === '暂无在线表决')?.text.text_color === 
 const cend = flat(liveCard({ name: '联席会议', present: 4, done: 1, total: 1, url: '#/live/y', kind: 'council', ended: true, report: [], online: [], items: [] } as any, O, APP).body)
   .filter((x) => x.tag === 'plain_text').map((x) => x.content);
 ok(cend.includes('暂无已生效的决议') && cend.includes('暂无待会上表决的议题') && !cend.some((x) => x.includes('质疑')), '联席会议现场卡片散会：没有质疑那一行', JSON.stringify(cend));
+// 缺交通报（0318）：第三部分最前面，议题接在后面
+const cn = flat(liveCard({ name: '联席会议', present: 4, done: 0, total: 1, url: '#/live/y', kind: 'council', report: [], online: [],
+  notice_title: '双周表与阶段稿缺交通报（不表决）', notice: ['DEMO-T1-01 虚构单元甲（甲，乙）：12-07 一期未交阶段稿'],
+  items: [{ label: '第 8 号「虚构会上议题」', fmt: '过半数 · 记名', done: false, cur: false }] } as any, O, APP).body).filter((x) => x.tag === 'plain_text').map((x) => x.content);
+ok(cn.includes('双周表与阶段稿缺交通报（不表决）\n   · DEMO-T1-01 虚构单元甲（甲，乙）：12-07 一期未交阶段稿\n· 第 8 号「虚构会上议题」（过半数 · 记名）') && cn.indexOf('三、其他议程') >= 0, '联席会议现场卡片：缺交通报在第三部分最前面', JSON.stringify(cn));
 // 日历日程：时间未定的写成全天；日历上原有的那一次只改时间
 const t = { job_id: 1, act: 'upsert', session_id: 's', cal_event_id: null, summary: '周日讲座', description: 'x', start_ts: null, end_ts: null, all_day: '2026-12-06', owner_union_id: 'on_demo', calendar_id: 'c', page: null, own_event: false };
 const allDay = calendarEventBody(t, O, 'create') as any;

@@ -11,6 +11,8 @@ import assert from 'node:assert/strict';
 const db = new PGlite();
 for (const f of readdirSync('supabase/migrations').sort()) await db.exec(readFileSync('supabase/migrations/' + f, 'utf8'));
 await db.exec("update path_param set value = to_jsonb('2026-11-01T00:00:00+08'::timestamptz) where key = 'schedule_live_from'");
+// 缺交通报（0318）另在 council-register-miss 里核对；这里关掉，免得结果随测试当天的日期变
+await db.exec("update path_param set value = to_jsonb('2099-01-05'::date) where key in ('daily_from','snapshot_notice_from')");
 const q = async (sql, p = []) => (await db.query(sql, p)).rows;
 const one = async (sql, p = []) => (await q(sql, p))[0];
 let n = 0, NOW = '', TODAY = '';
@@ -67,7 +69,8 @@ const C1 = (await call(D, "select schedule_session('council',null,'2026-12-17','
 const parts = async (s) => (await one('select council_agenda_parts($1) p', [s])).p;
 const agendaText = async (s) => (await one('select session_agenda_text($1) t', [s])).t;
 let p = await parts(C1);
-assert.deepEqual(Object.keys(p).sort(), ['items', 'online', 'report']); n++;
+assert.deepEqual(Object.keys(p).sort(), ['items', 'notice', 'notice_title', 'online', 'report']); n++;
+assert.deepEqual(p.notice, []); n++;
 assert.deepEqual(p.report.map((x) => x.motion_id), [R1.id, R2.id]); n++;                       // 否决期内的不算决议；研究单元在线表决通过即成立，不需汇报
 assert.ok(p.report.every((x) => x.state === 'none' && /：未汇报$/.test(x.line))); n++;
 assert.deepEqual(p.online.map((x) => [x.motion_id, x.phase]), [[O1.id, 'voting'], [O2.id, 'waiting'], [O3.id, 'decided']]); n++;   // 12-01 有结果的早于上次会议，不列
@@ -185,7 +188,7 @@ assert.match((await one("select session_card_text($1,'cfp') t", [C2])).t, /\n议
 at('2027-01-05T10:00:00+08:00');
 const E3 = (await call(D, "select open_meeting('council') v"))[0].v;
 const cm3 = (await call(V1, 'select agenda_parts from api.council_meeting where id = $1', [E3]))[0].agenda_parts;
-assert.deepEqual(Object.keys(cm3).sort(), ['items', 'online', 'report']); n++;
+assert.deepEqual(Object.keys(cm3).sort(), ['items', 'notice', 'notice_title', 'online', 'report']); n++;
 
 // ---------- 六、研讨会议程不变 ----------
 const SS = (await call(D, "select schedule_session('seminar','cog','2027-01-08','20:00',60,'2027-01-08','18:00',null,null) id"))[0].id;

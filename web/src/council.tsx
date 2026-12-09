@@ -20,7 +20,9 @@ interface Speech { id: string; motion_id: string; round: number; user_id: string
 // 决议执行进度（0317）：秘书岗（中心助理、科研助理）或中心负责人填写，只追加；最新一条为当前状态
 interface Progress { id: string; motion_id: string; seq: number; title: string; state: 'not_started' | 'in_progress' | 'done' | 'blocked'; state_label: string; progress: string; plan: string | null; by_name: string | null; at: string; latest: boolean }
 // 联席会议议程三部分（0317）：每条带一行排好的文字
-export interface AgendaParts { report: { motion_id: string; line: string }[]; online: { motion_id: string; line: string }[]; items: { motion_id: string; line: string }[] }
+export interface AgendaParts { report: { motion_id: string; line: string }[]; online: { motion_id: string; line: string }[]; items: { motion_id: string; line: string }[];
+  // 缺交通报（0318）：没登双周表、没交阶段稿的研究单元，列在第三部分最前面，不表决
+  notice_title?: string; notice?: { project_id: string; line: string }[] }
 const PSTATE: [Progress['state'], string][] = [['not_started', t('未开始')], ['in_progress', t('进行中')], ['done', t('已完成')], ['blocked', t('受阻')]];
 const PTONE: Record<Progress['state'], string> = { not_started: '', in_progress: 'warn', done: 'ok', blocked: 'bad' };
 interface Act { title: string; hint?: ReactNode; label: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
@@ -191,6 +193,13 @@ export function AgendaHead({ parts }: { parts: AgendaParts | null | undefined })
       : <ol className="ir-ch">{rows.map((x) => <li key={x.motion_id}><i /><div><a href={`#/motion/${x.motion_id}`}>{x.line}</a></div></li>)}</ol>}</div>;
   return <>{block(t('一、决议执行汇报（秘书岗）'), parts.report, t('暂无已生效的决议'))}{block(t('二、在线表决情况'), parts.online, t('暂无在线表决'))}</>;
 }
+// 第三部分最前面的缺交通报；没有时不显示
+export function AgendaNotice({ parts }: { parts: AgendaParts | null | undefined }) {
+  const rows = parts?.notice ?? [];
+  if (rows.length === 0) return null;
+  return <div style={{ marginBottom: 8 }}><p className="ir-hint" style={{ margin: '0 0 4px' }}><b>{parts?.notice_title ?? t('双周表与阶段稿缺交通报（不表决）')}</b></p>
+    <ul className="path-hist" style={{ marginTop: 0 }}>{rows.map((x) => <li key={x.project_id}>{x.line}</li>)}</ul></div>;
+}
 
 // ---------- 会议现场：联席会议 ----------
 // 议程是已附议、待表决的议题；选一份，按发言规则安排讨论，开放表决，出席的成员各自投票，结束后当场公布
@@ -221,6 +230,7 @@ export function CouncilLive({ meetingId, open, canRun }: { meetingId: string; op
       <div className="ir-mono"><span>{t('三、其他议程')}</span><span>{agenda.filter((x) => !['seconded', 'voting'].includes(x.status)).length} {tn('/ {length} 已表决', { length: agenda.length })}</span></div>
       <p className="ir-hint" style={{ marginTop: 0 }}>{tn('出席的有表决权成员 {0} / {1} 人，{2}。', { 0: cm?.present_voters ?? 0, 1: cm?.electorate ?? 0, 2: quorum ? t('已过半数，可以表决') : t('不足半数，不能表决') })}
         {cm?.observers ? tn('列席 {0} 人（没有表决权，不计入）{1}', { 0: cm.observers, 1: cm.observer_names?.length ? t('：{0}', { 0: cm.observer_names.join(t('、')) }) : '' }) : ''}</p>
+      <AgendaNotice parts={cm?.agenda_parts} />
       {agenda.length === 0 ? <p className="ir-hint">{t('没有待表决的议题。议题在「联席会议」页提交，经附议后列入议程。')}</p>
         : <ol className="ir-ch">{agenda.map((x) => <li key={x.id} className={['seconded', 'voting'].includes(x.status) ? '' : 'd'} style={{ cursor: 'pointer', background: m?.id === x.id ? 'var(--i-soft)' : undefined }} onClick={() => setCur(x.id)}>
           <i /><div>{label(x)} {x.title}<small>{TYPE[x.mtype]} · {rule(x)} · {stLabel(x)}</small></div></li>)}</ol>}

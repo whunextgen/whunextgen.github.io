@@ -10,11 +10,15 @@ export interface Session { id: string; kind: 'lecture' | 'seminar' | 'council'; 
   source: 'zhengze' | 'series' | 'calendar'; can_run: boolean; scheduled_by_name: string | null; on_calendar: boolean; meet_url: string | null; cfp_sent: boolean;
   agenda: { pitch_id: string; label: string; fmt: string; minutes: number | null; status: string }[] | null; calendar_note: string | null;
   // 联席会议的议程三部分（0317）：决议执行汇报（秘书岗）、在线表决情况、其他议程；每条一行排好的文字
-  agenda_parts?: { report: { line: string }[]; online: { line: string }[]; items: { line: string }[] } | null }
+  agenda_parts?: { report: { line: string }[]; online: { line: string }[]; items: { line: string }[]; notice_title?: string; notice?: { line: string }[] } | null }
 // 联席会议议程三部分：每部分一个小标题，逐条编号；空的写一行占位
 const councilParts = (p: NonNullable<Session['agenda_parts']>) => ([[t('一、决议执行汇报（秘书岗）'), p.report, t('暂无已生效的决议')], [t('二、在线表决情况'), p.online, t('暂无在线表决')],
-  [t('三、其他议程'), p.items, t('暂无待会上表决的议题，开会前附议的列入')]] as [string, { line: string }[], string][]).map(([h, rows, empty]) =>
-  <span className="sub2" key={h}><b>{h}</b>{rows.length ? rows.map((x, i) => <span key={i} style={{ display: 'block' }}>{i + 1}. {x.line}</span>) : <span style={{ display: 'block' }}>{empty}</span>}</span>);
+  [t('三、其他议程'), p.items, t('暂无待会上表决的议题，开会前附议的列入')]] as [string, { line: string }[], string][]).map(([h, rows, empty], k) => {
+  // 第三部分：缺交通报（0318）作第 1 项，议题接着编号
+  const notice = k === 2 ? p.notice ?? [] : [], off = notice.length ? 1 : 0;
+  return <span className="sub2" key={h}><b>{h}</b>
+    {notice.length > 0 && <span style={{ display: 'block' }}>1. {p.notice_title ?? t('双周表与阶段稿缺交通报（不表决）')}{notice.map((x, i) => <span key={i} style={{ display: 'block', paddingLeft: '1.5em' }}>· {x.line}</span>)}</span>}
+    {rows.length ? rows.map((x, i) => <span key={i} style={{ display: 'block' }}>{i + 1 + off}. {x.line}</span>) : notice.length ? null : <span style={{ display: 'block' }}>{empty}</span>}</span>; });
 export interface Series { id: string; kind: 'lecture' | 'council'; anchor: string; weekday: number; start_time: string | null; minutes: number; title: string | null; active: boolean; can_run: boolean; updated_by_name: string | null; next_on: string | null }
 interface Act { title: string; hint?: ReactNode; label: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
 
