@@ -25,6 +25,8 @@ const linkOf = (a: Achievement) => a.link ?? (a.doi ? `https://doi.org/${a.doi}`
 type Act = { title: string; hint?: string; fields: Field[]; submitLabel?: string; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> };
 interface Report { id: string; seq: number; status: string; status_label: string; project_name: string; partner: string; milestone_id: string | null; mine: boolean }
 interface PaperPostRow { id: string; seq: number; title: string | null; hf_id: string; status: string; status_label: string; achievement_id: string | null; support_count: number }
+// 0314：按成果查已关联的组内宣传（api.promotion_of_achievement）
+interface PromoRow { id: string; seq: number; achievement_id: string; status: string; status_label: string; channels_label: string }
 interface Snap { id: string; seq: number; period_start: string }
 
 // 打点用的表单：按类型给不同的几项
@@ -85,7 +87,7 @@ export function MilestoneDialog({ unit, kind, subs, snaps, achievements, cur, su
 export function UnitMilestones({ unit, me, snaps }: { unit: Project; me: Me; snaps: Snap[] }) {
   const f = { project_id: unit.id };
   const { data, reload } = useViews<{ ms: Milestone[]; achs: Achievement[]; reps: Report[]; posts: PaperPostRow[]; members: ProjectMember[] }>({
-    ms: ['milestone', f], achs: ['achievement', f], reps: ['parallel_report', { unit_id: unit.id }], posts: ['paper_post'], members: ['project_member', f] }, unit.id);
+    ms: ['milestone', f], achs: ['achievement', f], reps: ['parallel_report', { unit_id: unit.id }], posts: ['paper_post'], promos: ['promotion_of_achievement'], members: ['project_member', f] }, unit.id);
   const [dlg, setDlg] = useState<{ kind: MilestoneKind; cur?: Milestone; sub?: string } | null>(null);
   const [act, setAct] = useState<Act | null>(null);
   if (!data) return null;
