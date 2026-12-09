@@ -329,6 +329,11 @@ export interface ProjectAsset { id: string; project_id: string; resource_id: str
   unit_id: string | null; unit_code: string | null; unit_name: string | null; can_set_unit: boolean;
   // api.topic_asset（0313）多出的几项
   topic_id?: string; spec?: string | null; supplier?: string | null; line_item_id?: string | null; year?: number | null }
+// 劳务行经工资表发放（0315，api.labor_line / api.labor_entry）：只给看全部工资的人和这一行的课题负责人看
+export interface LaborLine { id: string; year: number; project_id: string; topic_code: string; topic_name: string; topic_kind: string; purpose: string; fixed: string; used: string; rest: string; live: boolean; mine: boolean }
+export interface LaborEntry { id: string; month: string; year: number; person_id: string; person_name: string; line_id: string; line_purpose: string; topic_id: string; topic_code: string; topic_name: string;
+  amount: string; note: string | null; source: 'topic' | 'salary'; salary_line_id: string | null; status: 'pending' | 'confirmed' | 'returned'; fund_project_name: string; card_no: string | null;
+  proposed_by_name: string | null; proposed_at: string; decided_by_name: string | null; decided_at: string | null; decide_note: string | null; sheet_status: string | null; can_decide: boolean; can_withdraw: boolean }
 // 05 报学校、06 学校下达（0314，api.school_project / api.school_apply）
 export interface SchoolSubject { id: string; name: string }
 export interface SchoolProject { year: number; fund_project_id: string; fund_project_name: string; placed: string; cardless?: string; applied: string | null; applied_on: string | null; applied_by_name: string | null; changed: boolean;

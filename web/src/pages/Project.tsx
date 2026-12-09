@@ -16,6 +16,7 @@ import { t, tn, LOCALE } from '../i18n';
 import { UnitStatusBadge, unitHref, type UnitTab } from '../unitBasics';
 import { ProjectStaffActs } from './Projects';
 import { EquipPlan } from './EquipPlan';
+import { LaborPanel } from './Labor';
 
 const q = (n: string | number | null | undefined, unit?: string | null) => (n == null ? '—' : `${num(n).toLocaleString(LOCALE, { maximumFractionDigits: 2 })}${unit ? ` ${unit}` : ''}`);
 export const typeText = (r: Project) => r.layer === 'paper' ? t('研究单元') : r.kind === 'project' ? t('课题') : KIND[r.kind];
@@ -283,6 +284,8 @@ export function TopicPage({ me, id: idArg, tab: tabArg, start }: { me: Me; id: s
 
       {/* 设备行的资源计划（0313）：买什么、几件、谁用；状态计划 / 已到货 */}
       <EquipPlan me={me} topic={r} year={year} stage={y.stage} lines={data.lines} cats={data.cats} units={kids.filter((k) => k.layer === 'paper')} canOwn={canAdjust} setAct={setAct} reload={reload} />
+      {/* 劳务行经工资表发放（0315）：提报劳务；只有课题负责人和财务岗看得到 */}
+      <LaborPanel me={me} topic={r} year={year} units={kids.filter((k) => k.layer === 'paper')} persons={data.persons} setAct={setAct} reload={reload} />
 
       {/* 明细的填报、修改、提交（原「预算编制」里本课题的一块）；下达后收起，只看分期 */}
       {r.mine && (run ? <details className="card"><summary>{t('申报明细（按三个月一期）')}</summary><BudgetPage me={me} start={String(year)} only={r.id} /></details>

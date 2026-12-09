@@ -1,13 +1,14 @@
 import { useState } from 'react';
-import { rpc, useViews, type Me } from '../api';
-import { ActionDialog, Badge, Empty, Loading, can, money, type Field } from '../ui';
+import { rpc, useViews, type LaborEntry, type LaborLine, type Me } from '../api';
+import { LABOR_STATUS } from './Labor';
+import { ActionDialog, Badge, Empty, Loading, can, money, num, type Field } from '../ui';
 import { t, tn, LOCALE } from '../i18n';
 
 // 工资（0187）：只发基本工资。职级 × 序列定基本工资；每月一张工资表，名单由财务岗手动选定；
 // 金额默认取职级，改了要写原因；确认后锁定。财务岗、中心负责人看全部，本人只看自己已确认的工资条。
 interface Grade { id: string; track: string; grade: string; label: string; base: string; active: boolean; people: number; updated_by_name: string | null; updated_at: string }
-interface Month { month: string; status: 'draft' | 'confirmed'; legacy: boolean; note: string | null; people: number; total: string; created_by_name: string | null; confirmed_by_name: string | null; confirmed_at: string | null }
-interface Line { id: string; month: string; person_id: string; person_name: string; grade_label: string | null; base: string; amount: string; adjust_note: string | null; campus: 'in' | 'out' | null; status: string; legacy: boolean; mine: boolean }
+interface Month { month: string; status: 'draft' | 'confirmed'; legacy: boolean; note: string | null; people: number; total: string; labor_n?: number; labor_total?: string; labor_pending?: number; created_by_name: string | null; confirmed_by_name: string | null; confirmed_at: string | null }
+interface Line { id: string; month: string; person_id: string; person_name: string; grade_label: string | null; base: string; amount: string; adjust_note: string | null; campus: 'in' | 'out' | null; status: string; legacy: boolean; mine: boolean; charge_line_id?: string | null; charge_label?: string | null }
 interface P { id: string; name: string; kind: string | null; status: string; pay_grade_id: string | null; grade_label: string | null; base: string | null }
 type Act = { title: string; hint?: string; fields: Field[]; submit?: string; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> };
 
@@ -40,7 +41,8 @@ function Mine() {
 
 function Manage({ me }: { me: Me }) {
   const edit = can(me, 'salary.manage');
-  const { data, error, reload } = useViews<{ grades: Grade[]; months: Month[]; lines: Line[]; people: P[] }>({ grades: ['pay_grade'], months: ['salary_month'], lines: ['salary_line'], people: ['salary_people'] });
+  const { data, error, reload } = useViews<{ grades: Grade[]; months: Month[]; lines: Line[]; people: P[]; labor: LaborEntry[]; llines: LaborLine[] }>({ grades: ['pay_grade'], months: ['salary_month'], lines: ['salary_line'], people: ['salary_people'],
+    labor: ['labor_entry'], llines: ['labor_line'] });
   const [sel, setSel] = useState<string | null>(null);
   const [act, setAct] = useState<Act | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -59,6 +61,15 @@ function Manage({ me }: { me: Me }) {
       { name: 'base', label: t('每月基本工资（元）'), type: 'number', value: g?.base ?? '' }, { name: 'active', label: t('在用'), type: 'check', value: g ? String(g.active) : 'true', required: false }],
     run: (v) => rpc('save_pay_grade', { id: g?.id ?? null, track: v.track, grade: v.grade, base: Number(v.base), active: v.active === 'true' }),
   });
+  // 劳务行经工资表发放（0315）：课题提报的劳务待确认、已确认；工资条计入哪条劳务行
+  const labor = data.labor.filter((e) => e.month === cur?.month && e.source === 'topic').sort((a, b) => a.status.localeCompare(b.status) || a.topic_code.localeCompare(b.topic_code));
+  const lineOpts: [string, string][] = data.llines.filter((l) => l.live && num(l.rest) > 0).sort((a, b) => a.topic_code.localeCompare(b.topic_code))
+    .map((l) => [l.id, t('{0} {1}（剩余 {2}）', { 0: l.topic_code, 1: l.purpose, 2: money(l.rest) })]);
+  const restOf = new Map(data.llines.map((l) => [l.id, l.rest]));
+  const chargeAct = (l: Line): Act => ({ title: t('计入劳务行：{person_name}', { person_name: l.person_name }), submit: t('保存'),
+    hint: t('实发 {0} 元从这条劳务行出，计入这一行的已用；超出剩余的计入不了。选「不计入」即撤掉。', { 0: money(l.amount) }),
+    fields: [{ name: 'line', label: t('劳务行'), required: false, value: l.charge_line_id ?? '', options: [['', t('不计入')], ...lineOpts] }],
+    run: (v) => rpc('charge_salary_line', { salary_line: l.id, line: v.line || null }) });
   const noGrade = data.people.filter((p) => !p.pay_grade_id).sort((a, b) => a.name.localeCompare(b.name, 'zh'));
   const addable = data.people.filter((p) => p.pay_grade_id && !inSheet.has(p.id)).sort((a, b) => a.name.localeCompare(b.name, 'zh'));
   return (
@@ -84,17 +95,22 @@ function Manage({ me }: { me: Me }) {
           run: (v) => rpc('set_person_grade', { person: v.person, grade: v.grade }) })}>{t('定职级')}</button></p>}
 
       <div className="wb-sh"><span className="no">02</span><h2>{t('工资表')}</h2></div>
+      {(() => { const have = new Set(data.months.map((m) => m.month)); const orphan = [...new Set(data.labor.filter((e) => e.status === 'pending' && !have.has(e.month)).map((e) => e.month))].sort();
+        return orphan.length > 0 && <p className="hint" id="labor-no-sheet">{t('以下月份有课题提报的劳务待确认，还没有工资表，新建后在工资表下方确认：{0}', { 0: orphan.map(ym).join(t('、')) })}</p>; })()}
       {months.length === 0 ? <Empty>{t('还没有工资表。')}</Empty> : <>
         <div className="tabs" style={{ marginBottom: 12 }}>{months.map((m) => <button key={m.month} aria-pressed={m.month === cur?.month} onClick={() => setSel(m.month)}>
           {ym(m.month)} {m.status === 'draft' ? t('（草稿）') : ''}</button>)}</div>
         {cur && <>
-          <p>{ym(cur.month)}{tn('：{people} 人，合计 {0} 元。', { people: cur.people, 0: <b>{money(cur.total)}</b> })}{cur.status === 'confirmed'
+          <p>{ym(cur.month)}{tn('：{people} 人，合计 {0} 元。', { people: cur.people, 0: <b>{money(cur.total)}</b> })}{(cur.labor_n ?? 0) > 0 && tn('另有课题提报的劳务 {0} 笔，合计 {1} 元。', { 0: cur.labor_n ?? 0, 1: <b>{money(cur.labor_total ?? 0)}</b> })}{cur.status === 'confirmed'
             ? <><Badge tone="ok">{t('已确认')}</Badge> {cur.legacy ? t('自飞书「工资绩效表」导入，金额为当时实发（含当时的补贴和津贴）。') : `${cur.confirmed_by_name ?? ''} ${bj(cur.confirmed_at)}`}</>
             : <Badge tone="warn">{t('草稿')}</Badge>}{cur.note && <span className="sub2"> {cur.note}</span>}</p>
           {edit && <div className="acts">
             {draft && <button className="sm" disabled={addable.length === 0} onClick={() => setAct({ title: t('列入 {0} 工资表', { 0: ym(cur.month) }), hint: t('金额取此人当前职级的基本工资。'), fields: [
               { name: 'person', label: t('人员'), options: addable.map((p) => [p.id, t('{name}（{grade_label}）', { name: p.name, grade_label: p.grade_label })]) }, { name: 'campus', label: t('校内或校外'), options: [['in', t('校内')], ['out', t('校外')]], value: 'in' }],
               run: (v) => rpc('add_salary_line', { month: cur.month, person: v.person, campus: v.campus }) })}>{t('加人')}</button>}
+            {draft && <button className="sm ghost" disabled={lines.length === 0 || lineOpts.length === 0} onClick={() => setAct({ title: t('全部计入劳务行'), submit: t('全部计入'),
+              hint: t('本月还没计入劳务行的工资条，都计入所选的劳务行（如中心公共开支的固定工资行）。合计超出这一行剩余的整批计入不了。'),
+              fields: [{ name: 'line', label: t('劳务行'), options: lineOpts }], run: (v) => rpc('charge_salary_month', { month: cur.month, line: v.line }) })}>{t('全部计入')}</button>}
             {draft && <button className="sm" disabled={lines.length === 0} onClick={() => setAct({ title: t('确认 {0} 工资表', { 0: ym(cur.month) }), hint: t('{people} 人，合计 {0} 元。确认后锁定，本人即可看到自己的工资条。', { people: cur.people, 0: money(cur.total) }), fields: [], submit: t('确认工资表'),
               run: () => rpc('confirm_salary_month', { month: cur.month }) })}>{t('确认工资表')}</button>}
             {draft && <button className="sm ghost danger" onClick={() => setAct({ title: t('删除 {0} 工资表', { 0: ym(cur.month) }), hint: t('草稿连同名单一起删除。'), fields: [], danger: true, submit: t('删除'),
@@ -103,14 +119,28 @@ function Manage({ me }: { me: Me }) {
               fields: [{ name: 'note', label: t('撤回原因'), type: 'area' }], run: (v) => rpc('unconfirm_salary_month', { month: cur.month, note: v.note }) })}>{t('撤回确认')}</button>}
           </div>}
           {lines.length === 0 ? <Empty>{t('这张工资表还没有人。')}</Empty> : <div className="scroll"><table>
-            <thead><tr><th>{t('姓名')}</th><th>{t('职级')}</th><th>{t('校内/校外')}</th><th className="num">{t('基本工资')}</th><th className="num">{t('实发')}</th><th>{t('原因')}</th>{draft && <th></th>}</tr></thead>
+            <thead><tr><th>{t('姓名')}</th><th>{t('职级')}</th><th>{t('校内/校外')}</th><th className="num">{t('基本工资')}</th><th className="num">{t('实发')}</th><th>{t('原因')}</th><th>{t('计入劳务行')}</th>{draft && <th></th>}</tr></thead>
             <tbody>{lines.map((l) => <tr key={l.id}><td>{l.person_name}</td><td>{l.grade_label ?? '—'}</td><td>{l.campus ? CAMPUS[l.campus] : '—'}</td>
               <td className="num">{money(l.base)}</td><td className="num"><b>{money(l.amount)}</b></td><td className="sub2">{l.adjust_note ?? ''}</td>
+              <td className="wrap" data-charge={l.charge_line_id ?? ''}>{l.charge_label ?? <span className="sub2">{t('未计入')}</span>}{l.charge_line_id && restOf.has(l.charge_line_id) && <span className="sub2">{t('剩余 {0}', { 0: money(restOf.get(l.charge_line_id) ?? 0) })}</span>}</td>
               {draft && <td><div className="acts">
+                <button className="sm ghost" onClick={() => setAct(chargeAct(l))}>{t('计入')}</button>
                 <button className="sm ghost" onClick={() => setAct({ title: t('改 {person_name} 的实发', { person_name: l.person_name }), hint: t('基本工资 {0} 元。与基本工资不同的须写原因；填回基本工资即清掉原因。', { 0: money(l.base) }), fields: [
                   { name: 'amount', label: t('实发（元）'), type: 'number', value: l.amount }, { name: 'note', label: t('原因'), type: 'area', value: l.adjust_note ?? '', required: false }],
                   run: (v) => rpc('set_salary_amount', { line: l.id, amount: Number(v.amount), note: v.note || null }) })}>{t('改金额')}</button>
                 <button className="sm ghost danger" onClick={() => go(() => rpc('remove_salary_line', { line: l.id }))}>{t('移出')}</button></div></td>}</tr>)}</tbody>
+          </table></div>}
+          <h3 id="salary-labor" style={{ marginTop: 16 }}>{t('课题提报的劳务')}{(cur.labor_pending ?? 0) > 0 && <> <Badge tone="warn">{t('{0} 笔待确认', { 0: cur.labor_pending ?? 0 })}</Badge></>}</h3>
+          {labor.length === 0 ? <Empty>{t('这个月没有课题提报的劳务。')}</Empty> : <div className="scroll"><table>
+            <thead><tr><th>{t('课题 · 劳务行')}</th><th>{t('姓名')}</th><th className="num">{t('金额')}</th><th>{t('状态')}</th><th>{t('说明')}</th><th className="num">{t('这一行剩余')}</th>{draft && <th></th>}</tr></thead>
+            <tbody>{labor.map((e) => <tr key={e.id} data-labor={e.id}><td className="wrap">{e.topic_code} {e.line_purpose}<span className="sub2">{e.fund_project_name}{e.card_no ? ` · ${e.card_no}` : ''}</span></td><td>{e.person_name}</td>
+              <td className="num"><b>{money(e.amount)}</b></td><td><Badge tone={LABOR_STATUS[e.status][1]}>{LABOR_STATUS[e.status][0]}</Badge><span className="sub2">{e.proposed_by_name ?? ''}</span></td>
+              <td className="sub2">{e.note ?? ''}{e.decide_note ? ` ${e.decide_note}` : ''}</td><td className="num">{restOf.has(e.line_id) ? money(restOf.get(e.line_id) ?? 0) : '—'}</td>
+              {draft && <td>{e.can_decide && <div className="acts">
+                <button className="sm" onClick={() => setAct({ title: t('确认劳务：{0}', { 0: e.person_name }), hint: t('{0} {1}，{2} 元。确认后列入本月工资表。', { 0: e.topic_code, 1: e.line_purpose, 2: money(e.amount) }), fields: [], submit: t('确认'),
+                  run: () => rpc('decide_labor', { id: e.id, ok: true, note: null }) })}>{t('确认')}</button>
+                <button className="sm ghost danger" onClick={() => setAct({ title: t('退回劳务：{0}', { 0: e.person_name }), fields: [{ name: 'note', label: t('退回原因（提报人会看到）'), type: 'area' }], submit: t('退回'), danger: true,
+                  run: (v) => rpc('decide_labor', { id: e.id, ok: false, note: v.note }) })}>{t('退回')}</button></div>}</td>}</tr>)}</tbody>
           </table></div>}
         </>}
       </>}

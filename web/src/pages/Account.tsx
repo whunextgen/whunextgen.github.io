@@ -42,7 +42,10 @@ export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards
   const cat = new Map(cats.map((c) => [c.id, c.name]));
   // 设备行的资源计划（0313）：几项、合计对核定数；没填的标「资源计划未填」。只提示，不挡核算完成（equipment_plan_ok 只用来显示）
   const assetCat = new Set(cats.filter((c) => c.asset).map((c) => c.id));
+  const laborCat = new Set(cats.filter((c) => c.labor).map((c) => c.id));
   const planOf = (l: LineExec) => {
+    // 劳务行经工资表发放（0315），不走支出申请
+    if (laborCat.has(l.category_id)) return <span className="sub2 blk" data-labor="1">{t('经工资表发放')}</span>;
     if (!assetCat.has(l.category_id)) return null;
     const its = items.filter((i) => i.line_id === l.id);
     if (its.length === 0) return <span className="blk" data-plan="none"><Badge tone="warn">{t('资源计划未填')}</Badge></span>;
