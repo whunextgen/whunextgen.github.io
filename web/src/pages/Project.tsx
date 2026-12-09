@@ -15,6 +15,7 @@ import { KIND as RES_KIND, RES_REQ, qty } from './Resource';
 import { t, tn, LOCALE } from '../i18n';
 import { UnitStatusBadge, unitHref, type UnitTab } from '../unitBasics';
 import { ProjectStaffActs } from './Projects';
+import { EquipPlan } from './EquipPlan';
 
 const q = (n: string | number | null | undefined, unit?: string | null) => (n == null ? '—' : `${num(n).toLocaleString(LOCALE, { maximumFractionDigits: 2 })}${unit ? ` ${unit}` : ''}`);
 export const typeText = (r: Project) => r.layer === 'paper' ? t('研究单元') : r.kind === 'project' ? t('课题') : KIND[r.kind];
@@ -45,7 +46,7 @@ export function TopicPage({ me, id: idArg, tab: tabArg, start }: { me: Me; id: s
     reqs: ['request'], resreqs: ['resource_request'], uapps: ['unit_apply'], cqs: ['coin_quarter'], cxs: ['budget_coin_exchange'],
     tags: ['project_tag'], ue: ['topic_unit_exec'], budgets: ['project_budget'],
     projects: ['project'], years: ['budget_year'], lines: ['budget_line'], exec: ['line_exec'], cats: ['budget_category'], shifts: ['budget_shift'],
-    members: ['project_member'], people: ['people_pick'], persons: ['person_pick'], shares: ['unit_share'], ustatus: ['unit_status'], caps: ['project_cap'], capreqs: ['cap_request'], assets: ['project_asset'], pallocs: ['project_allocation'],
+    members: ['project_member'], people: ['people_pick'], persons: ['person_pick'], shares: ['unit_share'], ustatus: ['unit_status'], caps: ['project_cap'], capreqs: ['cap_request'], assets: ['topic_asset'], pallocs: ['project_allocation'],
     runits: ['research_unit'], picks: ['tier_pick'], tiers: ['budget_tier'], mods: ['module_topic'], allocs: ['budget_alloc'], adjusts: ['line_adjust'],
   });
   const [act, setAct] = useState<Act | null>(null);
@@ -280,6 +281,9 @@ export function TopicPage({ me, id: idArg, tab: tabArg, start }: { me: Me; id: s
         <p className="hint">{t('核定数已含生效的调剂；「调剂」一列是本年度调进（+）调出（−）的净额。已承诺是已批准、尚未入账的支出（含待确认的）；已入账以学校明细账为准。')}{myX.length > 0 ? t('本课题已把 {0} 预算兑成名义币，见下方「兑给研究单元的币」。', { 0: money(myX.reduce((tv, x) => tv + num(x.amount), 0)) }) : ''}</p>
       </section>
 
+      {/* 设备行的资源计划（0313）：买什么、几件、谁用；状态计划 / 已到货 */}
+      <EquipPlan me={me} topic={r} year={year} stage={y.stage} lines={data.lines} cats={data.cats} units={kids.filter((k) => k.layer === 'paper')} canOwn={canAdjust} setAct={setAct} reload={reload} />
+
       {/* 明细的填报、修改、提交（原「预算编制」里本课题的一块）；下达后收起，只看分期 */}
       {r.mine && (run ? <details className="card"><summary>{t('申报明细（按三个月一期）')}</summary><BudgetPage me={me} start={String(year)} only={r.id} /></details>
         : <BudgetPage me={me} start={String(year)} only={r.id} />)}
@@ -492,15 +496,15 @@ export function ProjectAssets({ r, rows: assets, hideEmpty, inUnit, units = [], 
     run: (v) => rpc('set_asset_unit', { stock: a.id, unit: v.unit || null }) });
   return (
   <section className="card" id="sec-assets">
-    <h3>{t('设备')} <span className="h3sub">{inUnit ? t('课题出资、在本研究单元用') : tn('本{un}出资购置', { un })}</span></h3>
+    <h3>{t('资产')} <span className="h3sub">{inUnit ? t('课题出资的设备、在本研究单元用') : tn('本{un}出资购置的设备', { un })}</span></h3>
     <p className="hint">{inUnit ? t('设备用课题的钱买，记在课题的资产上，由课题负责人或财务岗注明在本研究单元用；不进研究单元的池子。验收入库后为中心公共设备，本研究单元名单里的人申领时优先。')
       : tn('设备用{un}的钱买，记在{un}的资产上，并注明哪个研究单元在用（课题负责人、财务岗可改）；不进研究单元的池子。验收入库后为中心公共设备，记入公共设备台账，使用人按身份申领；在用研究单元名单里的人申领时优先，没注明研究单元的，{un}名单里的人优先。', { un })}</p>
     {assets.length === 0 ? <Empty>{inUnit ? t('课题还没有注明在本研究单元用的设备。') : tn('本{un}暂无出资购置的设备。', { un })}</Empty> : (
       <div className="scroll"><table>
-        <thead><tr><th>{t('验收日')}</th><th>{t('设备')}</th><th className="r">{t('数量')}</th><th className="r">{t('单价')}</th><th>{t('预算行')}</th><th>{inUnit ? t('出资课题') : t('在用的研究单元')}</th><th>{t('当前使用人')}</th></tr></thead>
+        <thead><tr><th>{t('验收日')}</th><th>{t('设备')}</th><th className="r">{t('数量')}</th><th className="r">{t('单价')}</th><th>{t('预算行')}</th><th>{t('供应商')}</th><th>{inUnit ? t('出资课题') : t('在用的研究单元')}</th><th>{t('当前使用人')}</th></tr></thead>
         <tbody>{assets.map((a) => (
-          <tr key={a.id}><td>{day(a.received_on)}</td><td>{a.resource_name}</td><td className="r">{q(a.qty, a.unit)}</td><td className="r">{a.unit_price != null ? money(a.unit_price) : '—'}</td>
-            <td className="wrap">{a.line_purpose ?? '—'}</td>
+          <tr key={a.id}><td>{day(a.received_on)}</td><td>{a.resource_name}{a.spec && <span className="sub2">{a.spec}</span>}</td><td className="r">{q(a.qty, a.unit)}</td><td className="r">{a.unit_price != null ? money(a.unit_price) : '—'}</td>
+            <td className="wrap">{a.line_purpose ?? '—'}</td><td className="wrap">{a.supplier ?? '—'}</td>
             <td className="wrap">{inUnit ? (r.parent_id ? <a href={topicHref(r.parent_id, 'people')}>{r.parent_name}</a> : '—')
               : <>{a.unit_id ? <a href={unitHref(a.unit_id)}>{a.unit_code} {a.unit_name}</a> : <span className="sub2" style={{ marginLeft: 0 }}>{t('课题自身')}</span>}
                 {a.can_set_unit && setAct && r.active && <button className="ghost sm" style={{ marginLeft: 8 }} onClick={() => setAct(unitAct(a))}>{t('修改')}</button>}</>}</td>

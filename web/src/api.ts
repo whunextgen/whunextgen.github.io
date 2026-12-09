@@ -244,7 +244,8 @@ export interface ResourceRequest { id: string; kind: 'api' | 'asset'; resource_i
   reviewed_at: string | null; reviewed_by_name: string | null; approved_amount: string | null; decided_at: string | null; decided_by_name: string | null; decide_note: string | null; fulfilled_at: string | null; created_at: string; my_project: boolean;
   budget_line_id: string; line_purpose: string | null; plan_qty: string | null; priority: boolean ; plan_add?: string | null }
 export interface ResourceStock { id: string; resource_id: string; kind: 'api' | 'asset'; resource_name: string; unit: string | null; qty: string; unit_price: string | null; supplier: string | null; note: string | null;
-  received_on: string; expense_request_id: string | null; created_by_name: string | null; project_id: string | null; project_name: string | null; line_purpose: string | null ; source?: 'purchase' | 'opening' }
+  received_on: string; expense_request_id: string | null; created_by_name: string | null; project_id: string | null; project_name: string | null; line_purpose: string | null ; source?: 'purchase' | 'opening' | 'budget';
+  unit_id?: string | null; unit_code?: string | null; unit_name?: string | null; line_item_id?: string | null }
 export interface SecretAccess { id: string; owner_kind: SecretKind; owner_id: string; at: string; user_name: string; resource_name: string; holder_name: string | null }
 // 实际币换 API 额度（0171）：本季度上限、研究单元的 key、key 的取用记录。额度按 key 所在资源的计价单位（unit），total 是公布的充值额（元）
 export interface ApiQuarter { q_start: string; total: string; api_rate: string; api_stock: string | null; bought: string; room: string;
@@ -325,13 +326,19 @@ export interface BudgetShift { id: string; year: number; project_id: string; pro
   amount: string; note: string; status: 'applied' | 'pending' | 'rejected'; requester_name: string | null; decided_by_name: string | null; decide_note: string | null; created_at: string; decided_at: string | null; to_project_id: string | null; to_project_name: string | null }
 // 设备记在课题上（project_id），unit_id 是在用的研究单元（0302），可空；can_set_unit：本人是课题负责人（副手）或财务岗
 export interface ProjectAsset { id: string; project_id: string; resource_id: string; resource_name: string; unit: string | null; qty: string; unit_price: string | null; received_on: string; line_purpose: string | null; holders: string | null;
-  unit_id: string | null; unit_code: string | null; unit_name: string | null; can_set_unit: boolean }
+  unit_id: string | null; unit_code: string | null; unit_name: string | null; can_set_unit: boolean;
+  // api.topic_asset（0313）多出的几项
+  topic_id?: string; spec?: string | null; supplier?: string | null; line_item_id?: string | null; year?: number | null }
+// 设备行的资源计划（0313，api.line_item）
+export interface LineItem { id: string; line_id: string; year: number; line_project_id: string; topic_id: string; line_purpose: string; sort: number; resource_id: string | null; resource_name: string | null;
+  name: string; spec: string | null; qty: string; unit_price: string; amount: string; unit_id: string | null; unit_code: string | null; unit_name: string | null; note: string | null;
+  received_qty: string | null; received_at: string | null; status: 'plan' | 'received'; can_edit: boolean }
 export interface ProjectAllocation { id: string; project_id: string; resource_id: string; resource_name: string; unit: string | null; user_id: string; user_name: string;
   quota: string | null; used: string | null; used_on: string | null; from_date: string; to_date: string | null; returned_on: string | null; current: boolean }
 export interface YearCheck { year: number; resource_id: string; kind: 'api' | 'asset'; resource_name: string; unit: string | null; book_now: string; book: string | null; actual: string | null; diff: string | null;
   note: string | null; checked_by_name: string | null; checked_at: string | null }
 export interface RuleLookup { expense_type_id: string; name: string; required_path: string | null; can_yes: boolean; has_cond: boolean; has_no: boolean; disputed: boolean; notes: string | null; ruled_on: string | null }
-export interface BudgetCategory { id: string; code: string; name: string; labor: boolean; sort: number; active: boolean; coin?: boolean }
+export interface BudgetCategory { id: string; code: string; name: string; labor: boolean; sort: number; active: boolean; coin?: boolean; asset?: boolean }
 // 课题预算兑换实际币（0164）：财务岗每季度公布全中心可兑换总额和兑换比例；兑满即止
 export interface CoinQuarter { q_start: string; total: string; rate: string; api_rate: string; gpu_price: string; note: string | null; published_at: string; published_by_name: string | null; exchanged: string; current: boolean; gpu_hours: string | null; api_stock?: string | null; api_fx?: string | null }
 // 代币系统：按季度的流量与期末流通量；当前概况
@@ -362,7 +369,8 @@ export interface LineAdjust { id: string; line_id: string; year: number; project
 /** 算力与模型接口按季度汇成的 API 充值行（0312）：每年四条，应充值 = 没驳回的算力行这一季度的合计 */
 export interface ApiPart { id: string; fund_project_id: string; fund_project_name: string; card_id: string | null; card_no: string | null; subject_id: string; subject_name: string; amount: string | number }
 export interface ApiRecharge { year: number; q: number; label: string; due: string; placed: string; coin_total: string | null; over: boolean; parts: ApiPart[] }
-export interface LinePick { id: string; project_id: string; project_code: string; project_name: string; category_id: string; category_name: string; purpose: string }
+export interface LinePick { id: string; project_id: string; project_code: string; project_name: string; category_id: string; category_name: string; purpose: string;
+  asset?: boolean; items?: { id: string; name: string; spec: string | null; qty: string; received: boolean }[] }
 export interface BudgetRevision { id: string; line_id: string; year: number; project_id: string; purpose: string; old_amount: string; new_amount: string; note: string | null; revised_by_name: string | null; revised_at: string }
 export interface BudgetReview { id: string; year: number; quarter: number; project_id: string; note: string | null; reviewed_by_name: string | null; reviewed_at: string }
 

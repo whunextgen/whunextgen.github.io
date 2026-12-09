@@ -510,10 +510,10 @@ export function StockPage({ me }: { me: Me }) {
         <h3>{tab === 'api' ? t('充值记录') : t('入库记录')}</h3>
         {stock.length === 0 ? <Empty>{tn('暂无{0}记录。', { 0: tab === 'api' ? t('充值') : t('入库') })}</Empty> : (
           <div className="scroll"><table>
-            <thead><tr><th>{t('日期')}</th><th>{t('资源')}</th><th className="r">{t('数量')}</th><th className="r">{tab === 'api' ? t('实付') : t('单价')}</th><th>{t('出资研究单元')}</th><th>{t('对应支出申请')}</th><th>{t('供应商')}</th><th>{t('备注')}</th><th>{t('经办')}</th></tr></thead>
+            <thead><tr><th>{t('日期')}</th><th>{t('资源')}</th><th className="r">{t('数量')}</th><th className="r">{tab === 'api' ? t('实付') : t('单价')}</th><th>{tab === 'api' ? t('出资研究单元') : t('出资课题 · 在用研究单元')}</th><th>{t('对应支出申请')}</th><th>{t('供应商')}</th><th>{t('备注')}</th><th>{t('经办')}</th></tr></thead>
             <tbody>{stock.map((s) => (
               <tr key={s.id}><td>{day(s.received_on)}</td><td>{s.resource_name}</td><td className="r">{qty(s.qty, s.unit)}</td><td className="r">{s.unit_price != null ? money(s.unit_price) : '—'}</td>
-                <td className="wrap">{s.project_name ?? '—'}{s.line_purpose && <div className="sub2">{s.line_purpose}</div>}</td>
+                <td className="wrap">{s.project_name ?? '—'}{s.unit_id && <div className="sub2" data-stock-unit={s.unit_id}>{t('在用：{0} {1}', { 0: s.unit_code ?? '', 1: s.unit_name ?? '' })}</div>}{s.line_purpose && <div className="sub2">{s.line_purpose}</div>}</td>
                 <td className="wrap">{s.expense_request_id ? reqTitle.get(s.expense_request_id) ?? t('已关联') : '—'}</td><td>{s.supplier ?? '—'}</td><td className="wrap">{s.note ?? '—'}</td><td>{s.created_by_name ?? '—'}</td></tr>
             ))}</tbody>
           </table></div>

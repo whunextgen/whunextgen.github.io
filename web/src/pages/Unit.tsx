@@ -32,7 +32,7 @@ export function UnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab: strin
     bw: BiweeklyStatus[]; reps: BiweeklyReport[]; assets: ProjectAsset[]; allocs: ProjectAllocation[]; resreqs: ResourceRequest[]; uexec: UnitExec[]; reqs: Req[]; agrants: ApiGrant[];
     cgrants: { id: string; project_id: string; hours: string; coins: string; bought_by_name: string | null; bought_at: string; expires_on: string | null }[] }>({
     units: ['project', { id }], members: ['project_member', f], people: ['people_pick'], persons: ['person_pick'], shares: ['unit_share', f], snaps: ['snapshot', f], pitches: ['snapshot_pitch', f], queries: ['query', f], spdf: ['snapshot_pdf'],
-    bw: ['biweekly_status', f], reps: ['biweekly_report', f], assets: ['project_asset', { unit_id: id }], allocs: ['project_allocation', f], resreqs: ['resource_request', f],
+    bw: ['biweekly_status', f], reps: ['biweekly_report', f], assets: ['topic_asset', { unit_id: id }], allocs: ['project_allocation', f], resreqs: ['resource_request', f],
     uexec: ['unit_exec', f], reqs: ['request', f], cgrants: ['compute_grant', f], agrants: ['api_grant', f],
   }, id);
   const [tab, setTab] = useState<UnitTab>(() => (TABS.some(([k]) => k === tab0) ? tab0 as UnitTab : 'now'));

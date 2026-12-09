@@ -56,7 +56,7 @@ export const VIEWS = new Set(['hr_summary','hr_interview_opportunity','hr_replac
   'resource_pick', 'resource_plan', 'resource_request', 'resource_stock', 'secret_access', 'petty_cash',
   'perm', 'role', 'role_grant', 'rbac_log',
   'api_token', 'api_call',
-  'project_member', 'people_pick', 'person_pick', 'project_cap', 'cap_request', 'budget_shift', 'project_asset', 'project_allocation', 'year_check', 'rule_lookup', 'task', 'task_step', 'promotion', 'promotion_setting', 'group_notice_log', 'paper_post', 'paper_support', 'paper_post_setting', 'hf_account', 'parallel_report', 'parallel_report_option', 'milestone', 'achievement']);
+  'project_member', 'people_pick', 'person_pick', 'project_cap', 'cap_request', 'budget_shift', 'project_asset', 'topic_asset', 'line_item', 'project_allocation', 'year_check', 'rule_lookup', 'task', 'task_step', 'promotion', 'promotion_setting', 'group_notice_log', 'paper_post', 'paper_support', 'paper_post_setting', 'hf_account', 'parallel_report', 'parallel_report_option', 'milestone', 'achievement']);
 
 // 函数名 → 参数名与类型（按位置传给数据库函数）
 export const RPC: Record<string, [string, string][]> = {
@@ -421,7 +421,7 @@ export const RPC: Record<string, [string, string][]> = {
   set_category_subjects: [['category_id', 'uuid'], ['subjects', 'jsonb']],
   allocate_line: [['id', 'uuid'], ['parts', 'jsonb']],
   auto_allocate: [['year', 'int']],
-  submit_project_request: [['line_id', 'uuid'], ['expense_type_id', 'uuid'], ['title', 'text'], ['amount', 'numeric'], ['eta_date', 'date'], ['emergency', 'boolean'], ['path', 'text'], ['unit_id', 'uuid']],
+  submit_project_request: [['line_id', 'uuid'], ['expense_type_id', 'uuid'], ['title', 'text'], ['amount', 'numeric'], ['eta_date', 'date'], ['emergency', 'boolean'], ['path', 'text'], ['unit_id', 'uuid'], ['item_id', 'uuid']],
   set_request_line: [['id', 'uuid'], ['line_id', 'uuid']],
   review_project: [['year', 'int'], ['quarter', 'int'], ['project_id', 'uuid'], ['note', 'text']],
   revise_fixed: [['id', 'uuid'], ['amount', 'numeric'], ['note', 'text']],
@@ -435,6 +435,9 @@ export const RPC: Record<string, [string, string][]> = {
   unreject_line: [['id', 'uuid']],
   submit_line_adjust: [['line', 'uuid'], ['category', 'uuid'], ['purpose', 'text'], ['q1', 'numeric'], ['q2', 'numeric'], ['q3', 'numeric'], ['q4', 'numeric'], ['note', 'text']],
   decide_line_adjust: [['id', 'uuid'], ['ok', 'boolean'], ['note', 'text']],
+  // 设备行的资源计划、到货记成课题的资产（0313）
+  save_line_items: [['line', 'uuid'], ['items', 'jsonb']],
+  receive_line_item: [['item', 'uuid'], ['qty', 'numeric'], ['unit_price', 'numeric'], ['supplier', 'text'], ['on', 'date'], ['resource', 'uuid'], ['unit', 'uuid'], ['request', 'uuid']],
   ask_snapshot_access: [['snapshot', 'uuid']],
   submit_split: [['expense_type_id', 'uuid'], ['title', 'text'], ['eta_date', 'date'], ['path', 'text'], ['parts', 'jsonb']],
   save_resource: [['id', 'uuid'], ['kind', 'text'], ['name', 'text'], ['ref', 'text'], ['total', 'numeric'], ['unit', 'text'], ['note', 'text'], ['active', 'boolean']],

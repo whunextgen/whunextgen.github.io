@@ -86,7 +86,8 @@ export function ResourceOne({ me, id }: { me: Me; id: string }) {
             <div className="scroll"><table>
               <thead><tr><th>{t('入库日期')}</th><th className="r">{t('数量')}</th><th className="r">{t('单价')}</th><th>{t('供应方')}</th><th>{t('出资')}</th><th>{t('说明')}</th></tr></thead>
               <tbody>{stock.map((s) => <tr key={s.id}><td>{day(s.received_on)}</td><td className="r">{qty(s.qty, r.unit)}</td><td className="r">{s.unit_price != null ? money(s.unit_price) : '—'}</td><td>{s.supplier ?? '—'}</td>
-                <td>{s.source === 'opening' ? <Badge>{t('期初余额')}</Badge> : s.expense_request_id ? <a href={`#/req/${s.expense_request_id}`}>{s.project_name ?? t('支出申请')}{s.line_purpose ? ` · ${s.line_purpose}` : ''}</a> : s.project_name ?? '—'}</td><td className="wrap">{s.note ?? '—'}</td></tr>)}</tbody>
+                <td>{s.source === 'opening' ? <Badge>{t('期初余额')}</Badge> : s.expense_request_id ? <a href={`#/req/${s.expense_request_id}`}>{s.project_name ?? t('支出申请')}{s.line_purpose ? ` · ${s.line_purpose}` : ''}</a> : s.project_name ?? '—'}
+                  {s.unit_id && <div className="sub2">{t('在用：{0} {1}', { 0: s.unit_code ?? '', 1: s.unit_name ?? '' })}</div>}</td><td className="wrap">{s.note ?? '—'}</td></tr>)}</tbody>
             </table></div>
           )}
         </section>

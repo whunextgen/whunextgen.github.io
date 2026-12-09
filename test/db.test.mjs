@@ -628,6 +628,8 @@ await q(`select open_budget_year(2027, '2026-12-05')`);
 ok(String((await one(`select due_date::text d from api.budget_year where year = 2027`)).d) === '2026-12-05', '申报阶段财务岗可以改截止日');
 const cat = async (c) => await val(`select id v from api.budget_category where code = $1`, [c]);
 const [cE, cL, cT] = [await cat('EQUIP'), await cat('LABOR'), await cat('TRAVEL')];
+// 本文件把「设备」当一般类别用（服务器、耗材都记在它上面）；设备行的资源计划、支出须选计划里的一项、到货记资产（0313）见 test/budget-equipment-plan.test.mjs
+{ const role = (await db.query(`select current_user u`)).rows[0].u; await db.exec(`reset role`); await db.query(`update budget_category set asset = false where code = 'EQUIP'`); if (role === 'app_api') await db.exec(`set role app_api`); }
 await as(U.lead, D);
 const L1 = await val(`select save_budget_line(null, 2027, $1, $2, 'GPU 服务器', 300000, 0, 0, 0) v`, [P1, cE]);
 const L2 = await val(`select save_budget_line(null, 2027, $1, $2, '学生劳务', 20000, 20000, 20000, 20000) v`, [P1, cL]);

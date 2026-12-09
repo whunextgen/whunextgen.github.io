@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { rpc, type ApiRecharge, type BudgetAlloc, type BudgetCategory, type BudgetSource, type BudgetYear, type Card, type CategorySubject, type FundProject, type LineAdjust, type LineExec, type Project, type Subject } from '../api';
+import { rpc, type ApiRecharge, type BudgetAlloc, type BudgetCategory, type BudgetSource, type BudgetYear, type Card, type CategorySubject, type FundProject, type LineAdjust, type LineExec, type LineItem, type Project, type Subject } from '../api';
 import { ActionDialog, Badge, Empty, day, money, num, type Field } from '../ui';
 import { t, tn } from '../i18n';
 
@@ -25,9 +25,9 @@ const r2 = (x: number) => Math.round(x * 100) / 100;
 const sumOf = (ps: Part[]) => r2(ps.reduce((s, p) => s + num(p.amount), 0));
 const key = (ps: Part[]) => ps.filter((p) => num(p.amount) > 0).map((p) => `${p.fp}|${p.sub}|${r2(num(p.amount))}`).sort().join(',');
 
-export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards, map, cats, projects, topics, adjusts = [], api = [], editable, reload, topicActs }: {
+export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards, map, cats, projects, topics, adjusts = [], api = [], items = [], editable, reload, topicActs }: {
   y: BudgetYear; lines: LineExec[]; allocs: BudgetAlloc[]; funds: FundProject[]; sources: BudgetSource[]; subjects: Subject[]; cards: Card[]; map: CategorySubject[];
-  cats: BudgetCategory[]; projects: Project[]; topics: PlaceTopic[]; adjusts?: LineAdjust[]; api?: ApiRecharge[]; editable: boolean; reload: () => void; topicActs: (tv: PlaceTopic) => ReactNode;
+  cats: BudgetCategory[]; projects: Project[]; topics: PlaceTopic[]; adjusts?: LineAdjust[]; api?: ApiRecharge[]; items?: LineItem[]; editable: boolean; reload: () => void; topicActs: (tv: PlaceTopic) => ReactNode;
 }) {
   const year = y.year;
   const [draft, setDraft] = useState<Record<string, Part[]>>({});
@@ -40,6 +40,15 @@ export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards
   const [dlg, setDlg] = useState<{ title: string; hint: string; fields: Field[]; submitLabel: string; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> } | null>(null);
 
   const cat = new Map(cats.map((c) => [c.id, c.name]));
+  // 设备行的资源计划（0313）：几项、合计对核定数；没填的标「资源计划未填」。只提示，不挡核算完成（equipment_plan_ok 只用来显示）
+  const assetCat = new Set(cats.filter((c) => c.asset).map((c) => c.id));
+  const planOf = (l: LineExec) => {
+    if (!assetCat.has(l.category_id)) return null;
+    const its = items.filter((i) => i.line_id === l.id);
+    if (its.length === 0) return <span className="blk" data-plan="none"><Badge tone="warn">{t('资源计划未填')}</Badge></span>;
+    const total = its.reduce((s, i) => s + num(i.amount), 0), over = total > num(l.fixed) + 0.005;
+    return <span className={`sub2 blk ${over ? 'neg' : ''}`} data-plan={over ? 'over' : 'ok'}>{t('资源计划 {0} 项，合计 {1}', { 0: its.length, 1: money(total) })}{over ? t('，超过核定数 {0}', { 0: money(total - num(l.fixed)) }) : ''}</span>;
+  };
   const proj = new Map(projects.map((p) => [p.id, p]));
   const fund = new Map(funds.map((f) => [f.id, f]));
   const subName = new Map(subjects.map((s) => [s.id, s.name]));
@@ -249,7 +258,7 @@ export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards
       <tr key={`${l.id}|${i}|${k}`} className={[k > 0 ? 'subrow' : '', d ? 'dirty' : ''].join(' ').trim() || undefined} data-line={l.id}>
         <td>{k === 0 && editable && !dis && <input type="checkbox" checked={sel.has(l.id)} aria-label={t('选中')} onChange={(e) => { const s = new Set(sel); if (e.target.checked) s.add(l.id); else s.delete(l.id); setSel(s); }} />}</td>
         <td>{k === 0 && showTopic && <>{tp?.name ?? '—'}<span className="sub2">{tp?.code}</span></>}</td>
-        <td className="wrap">{k === 0 && l.purpose}</td>
+        <td className="wrap">{k === 0 && <>{l.purpose}{planOf(l)}</>}</td>
         <td>{k === 0 && (cat.get(l.category_id) ?? '—')}</td>
         <td className="r">{k === 0 && <>{money(l.fixed)}{r > 0.005 && <span className="sub2 neg">{t('还差')} {money(r)}</span>}{r < -0.005 && <span className="sub2 neg">{t('超出')} {money(-r)}</span>}</>}</td>
         <td><select value={p.fp} disabled={dis} onChange={(e) => editPart(l, i, { fp: e.target.value })} aria-label={t('项目')}>

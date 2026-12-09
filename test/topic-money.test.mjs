@@ -55,7 +55,7 @@ await fails(X, 'select expense_owner($1, $2)', [pub, null], /暂不能从中心�
 assert.equal((await asUser(A, 'select expense_owner($1, null) v', [pub]))[0].v, pub, '公共课题：在任一名单里的人照旧可以'); n++;
 // 提交支出申请、备用金都改用 expense_owner；资源申领（接口额度、设备申领）照旧用 request_owner
 const def = async (sig) => (await q('select pg_get_functiondef($1::regprocedure) d', [sig]))[0].d;
-const sub = await def('submit_project_request(uuid, uuid, text, numeric, date, boolean, text, uuid)');
+const sub = await def('submit_project_request(uuid, uuid, text, numeric, date, boolean, text, uuid, uuid)');
 assert.ok(sub.includes('tgt := expense_owner(pj.id, p_unit);') && !sub.includes('request_owner('), '提交支出申请：研究单元选填'); n++;
 assert.ok(/p_line uuid, p_type uuid/.test(sub) && sub.includes("raise exception '预算行不存在'"), '预算行照旧必填'); n++;
 assert.ok((await def('save_petty_cash(uuid, numeric, text, uuid, uuid)')).includes('tgt := expense_owner(l.project_id, p_unit);'), '备用金同样选填'); n++;
@@ -187,7 +187,7 @@ const whitelist = worker.slice(worker.indexOf('export const VIEWS'), worker.inde
 for (const v of ['topic_unit_exec', 'budget_coin_exchange', 'project_asset', 'line_exec']) { assert.ok(whitelist.includes(`'${v}'`), `${v} 不在 Worker 的 VIEWS 里`); n++; }
 assert.ok(/set_asset_unit: \[\['stock', 'uuid'\], \['unit', 'uuid'\]\]/.test(worker), 'set_asset_unit 登记在 RPC'); n++;
 const unitPage = readFileSync('web/src/pages/Unit.tsx', 'utf8');
-assert.ok(/assets: \['project_asset', \{ unit_id: id \}\]/.test(unitPage) && unitPage.includes('inUnit'), '研究单元主页列出课题出资、在本单元用的设备'); n++;
+assert.ok(/assets: \['(project|topic)_asset', \{ unit_id: id \}\]/.test(unitPage) && unitPage.includes('inUnit'), '研究单元主页列出课题出资、在本单元用的设备'); n++;
 assert.ok(!/topic_unit_exec|budget_line|line_exec/.test(unitPage), '研究单元主页不显示课题的预算'); n++;
 
 console.log(`topic-money：${n} 项断言全部通过`);

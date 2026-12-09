@@ -108,6 +108,9 @@ function NewRequest({ cards, subjects, types, picks, units, canCard, onDone }: {
   // 年度预算下达之后按研究单元提交：只选研究单元和预算行，经费卡由系统在这一行下达到的卡里挑
   const [byLine, setByLine] = useState(picks.length > 0);
   const [line, setLine] = useState({ project: '', id: '' });
+  // 设备行（0313）：支出申请要选资源计划里的一项
+  const [item, setItem] = useState('');
+  const pickedLine = picks.find((x) => x.id === line.id);
   // 支出申请记两头（0302）：钱从课题哪条预算行出（必填），哪个研究单元在用（选填；不指定即课题自身的开销，由课题负责人确认）
   const [unit, setUnit] = useState('');
   const myUnits = units.filter((u) => u.parent_id === line.project);
@@ -133,7 +136,7 @@ function NewRequest({ cards, subjects, types, picks, units, canCard, onDone }: {
     const path = v.path || type?.required_path || null;
     try {
       if (byLine) {
-        await rpc('submit_project_request', { line_id: line.id, expense_type_id: v.expense_type_id, title: v.title, amount: v.amount, eta_date: v.eta_date, emergency: v.emergency, path, unit_id: unit || null });
+        await rpc('submit_project_request', { line_id: line.id, expense_type_id: v.expense_type_id, title: v.title, amount: v.amount, eta_date: v.eta_date, emergency: v.emergency, path, unit_id: unit || null, item_id: pickedLine?.asset ? item || null : null });
         onDone(t('已提交：{title}，{0}，计入「{1}」预算。先由{2}确认，再由财务岗核对；超出预算行的另由中心负责人审批。当前环节可在下方列表查看。', { title: v.title, 0: money(v.amount), 1: picks.find((x) => x.id === line.id)?.project_name ?? '', 2: unit ? t('研究单元负责人') : t('课题负责人') }));
       } else if (split) {
         await rpc('submit_split', { expense_type_id: v.expense_type_id, title: v.title, eta_date: v.eta_date, path,
@@ -160,9 +163,14 @@ function NewRequest({ cards, subjects, types, picks, units, canCard, onDone }: {
               <option value="">{t('请选择')}</option>{projects.map((x) => <option key={x.project_id} value={x.project_id}>{x.project_code} {x.project_name}</option>)}
             </select></label>
           <label className="field"><span>{t('预算行')}</span>
-            <select required value={line.id} disabled={!line.project} onChange={(e) => setLine({ ...line, id: e.target.value })}>
+            <select required value={line.id} disabled={!line.project} onChange={(e) => { setLine({ ...line, id: e.target.value }); setItem(''); }}>
               <option value="">{line.project ? t('请选择') : t('请先选择课题')}</option>{picks.filter((x) => x.project_id === line.project).map((x) => <option key={x.id} value={x.id}>{x.category_name} · {x.purpose}</option>)}
             </select></label>
+          {pickedLine?.asset && <label className="field"><span>{t('资源计划里的哪一项')}</span>
+            <select required value={item} onChange={(e) => setItem(e.target.value)}>
+              <option value="">{(pickedLine.items ?? []).length > 0 ? t('请选择') : t('资源计划还没有填，请课题负责人先在课题页填上')}</option>
+              {(pickedLine.items ?? []).map((i) => <option key={i.id} value={i.id}>{i.name}{i.spec ? `（${i.spec}）` : ''} × {num(i.qty)}{i.received ? t('（已到货）') : ''}</option>)}
+            </select></label>}
           {myUnits.length > 0 && <label className="field"><span>{t('在用的研究单元（选填）')}</span>
             <select value={unit} onChange={(e) => setUnit(e.target.value)}>
               <option value="">{t('不指定（课题自身的开销）')}</option>{myUnits.map((u) => <option key={u.id} value={u.id}>{u.code} {u.name}</option>)}

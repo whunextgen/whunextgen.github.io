@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { rpc, useViews, type BudgetAlloc, type BudgetCategory, type BudgetSource, type BudgetYear, type Card, type CategorySubject, type ApiRecharge, type FundProject, type LineAdjust, type LineExec, type Me, type Project, type Subject } from '../api';
+import { rpc, useViews, type BudgetAlloc, type BudgetCategory, type BudgetSource, type BudgetYear, type Card, type CategorySubject, type ApiRecharge, type FundProject, type LineAdjust, type LineExec, type LineItem, type Me, type Project, type Subject } from '../api';
 import { ActionDialog, Badge, Empty, Loading, can, day, money, num, type Field } from '../ui';
 import { t, tn } from '../i18n';
 import { yearHref } from '../nav';
@@ -17,9 +17,10 @@ const BST: Record<string, string> = { draft: t('草稿'), submitted: t('已提�
 
 export function IssuePanel({ me, y, projects, cats, onStage, part }: { me: Me; y: BudgetYear; projects: Project[]; cats: BudgetCategory[]; onStage: () => void; part?: 'account' | 'school' }) {
   const year = y.year, director = can(me, 'budget.approve');
-  const { data, error, reload } = useViews<{ exec: LineExec[]; allocs: BudgetAlloc[]; map: CategorySubject[]; subjects: Subject[]; cards: Card[]; topics: TopicIssue[]; funds: FundProject[]; sources: BudgetSource[]; adjusts: LineAdjust[]; api: ApiRecharge[] }>({
+  const { data, error, reload } = useViews<{ exec: LineExec[]; allocs: BudgetAlloc[]; map: CategorySubject[]; subjects: Subject[]; cards: Card[]; topics: TopicIssue[]; funds: FundProject[]; sources: BudgetSource[]; adjusts: LineAdjust[]; api: ApiRecharge[]; items: LineItem[] }>({
     exec: ['line_exec', { year: String(year) }], allocs: ['budget_alloc', { year: String(year) }], map: ['category_subject'], subjects: ['subject'], cards: ['card'], topics: ['topic_issue', { year: String(year) }],
     funds: ['fund_project'], sources: ['budget_source', { year: String(year) }], adjusts: ['line_adjust', { year: String(year) }], api: ['api_recharge', { year: String(year) }],
+    items: ['line_item', { year: String(year) }],
   }, String(year));
   const [act, setAct] = useState<Act | null>(null);
   const [note, setNote] = useState('');
@@ -89,7 +90,7 @@ export function IssuePanel({ me, y, projects, cats, onStage, part }: { me: Me; y
           {rejected.length > 0 && <div className="tile"><div className="k">{t('已驳回')}</div><div className="v">{money(rejected.reduce((s, l) => s + num(l.fixed), 0))}</div><div className="f">{rejected.length} {t('行')}</div></div>}
         </div>
         <AccountTable y={y} lines={lines} allocs={data.allocs} funds={data.funds} sources={data.sources} subjects={data.subjects} cards={data.cards} map={data.map} cats={cats} projects={projects}
-          topics={data.topics} adjusts={data.adjusts} api={api} editable={editable} reload={reload} topicActs={(tv) => topicActs(tv as TopicIssue)} />
+          topics={data.topics} adjusts={data.adjusts} api={api} items={data.items} editable={editable} reload={reload} topicActs={(tv) => topicActs(tv as TopicIssue)} />
         {editable && y.stage === 'fixed' && director && allocSum === 0 && <div className="actions" style={{ justifyContent: 'flex-start' }}>
           <button className="ghost" onClick={() => setAct({ title: t('退回核定'), danger: true, submitLabel: t('退回'), fields: [], hint: t('退回核定阶段，可重新调整各行核定数和年度总预算。'), run: () => go('reopen') })}>{t('退回核定')}</button>
         </div>}
