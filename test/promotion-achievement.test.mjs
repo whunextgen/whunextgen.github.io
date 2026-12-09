@@ -1,4 +1,4 @@
-// 组内宣传关联成果（0314）+ #225 六项：关联可空、从成果带出、反向查、发起权限、旧调用兼容；
+// 组内宣传关联成果（0316）+ #225 六项：关联可空、从成果带出、反向查、发起权限、旧调用兼容；
 // 认领即 sending 的竞态、群通知记录排序、导航按 can_notice、直接发与改卡片记审计、网站同日同 slug、文案补齐
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync } from 'node:fs';
