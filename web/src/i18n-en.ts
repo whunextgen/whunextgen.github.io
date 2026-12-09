@@ -7472,4 +7472,7 @@ export const EN: Record<string, string> = {
   "（已到货）": " (received)",
   "出资课题 · 在用研究单元": "Funding topic · research unit using it",
   "在用：{0} {1}": "In use: {0} {1}",
+  "从成果发起：在「研究 › 成果」页或研究单元主页「里程碑与成果」标签里，成果上点「组内宣传」，带出题目、会议或期刊、年份、链接或 DOI 和中心内作者，接着写宣传内容。能从成果发起的是这项成果的作者、所在研究单元的负责人和名单里的人，与打里程碑的人相同；旁人只能看。": "Start from an achievement: on the Research > Achievements page or under Milestones and achievements on a research unit page, click 'Group promotion' on an achievement. The title, venue or journal, year, link or DOI and in-centre authors are filled in; then write the promotion text. You can start from an achievement if you are one of its authors, the lead of its research unit, or on that unit's list—the same people who can mark milestones; others can only view.",
+  "反过来，成果下面列出已关联到这项成果的宣传和它们各自的审批、发布状态。关联不强制，不走成果的宣传照旧，「对外宣传」页签里和以前一样。": "Conversely, an achievement lists the promotions linked to it and each one's approval and publishing status. Linking is optional; promotions without an achievement work as before, unchanged on the External promotion tab.",
+  "全体成员申请，成果的作者和所在研究单元的人可以从成果发起；审批人和中心负责人审批、直接发通知、看群通知记录": "All members can apply, and an achievement's authors and its research unit's people can start from an achievement; approvers and the centre director approve, send notices directly, and view the group notice log",
 };
