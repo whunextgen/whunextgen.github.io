@@ -167,6 +167,8 @@ export function PromotionPage({ me }: { me: Me }) {
     const text = r.final_text ?? r.draft ?? (r.has_notice ? r.notice : null);
     const textLabel = r.final_text ? t('定稿') : r.draft ? t('草稿') : t('申请人附的通知');
     const sentOrQueued = r.published.feishu && (r.feishu_state === 'sent' || r.feishu_state === 'queued');
+    // 同一项成果下的其它宣传（反向显示）：从成果进来看得见已经发过什么，不另开页
+    const siblings = r.achievement_id ? data.promo.filter((x) => x.achievement_id === r.achievement_id && x.id !== r.id) : [];
     return (
       <section className="card" key={r.seq} style={{ marginBottom: 12 }}>
         <div className="actions" style={{ marginBottom: 6, justifyContent: 'flex-start', flexWrap: 'wrap' }}>
@@ -191,6 +193,12 @@ export function PromotionPage({ me }: { me: Me }) {
             {(r.achievement_link ?? r.achievement_doi) && <>{' · '}
               <a href={r.achievement_link ?? `https://doi.org/${r.achievement_doi}`} target="_blank" rel="noreferrer">{r.achievement_doi ? `DOI ${r.achievement_doi}` : t('论文链接')}</a>
             </>}
+          </p>
+        )}
+        {siblings.length > 0 && (
+          <p className="hint" style={{ margin: '0 0 6px' }}>
+            {tn('这项成果下还有 {n} 条宣传：', { n: siblings.length })}
+            {siblings.map((x, i) => <span key={x.id}>{i ? t('、') : ''}{tn('第 {seq} 号', { seq: x.seq })} {x.status_label}{x.channels_label ? t('（{0}）', { 0: x.channels_label }) : ''}</span>)}
           </p>
         )}
         {!r.direct && <p style={{ whiteSpace: 'pre-wrap', margin: '0 0 8px' }}>{r.content}</p>}
