@@ -260,7 +260,8 @@ export function PromotionPage({ me }: { me: Me }) {
       </p>
       <div className="actions" role="tablist" style={{ margin: '0 0 12px', justifyContent: 'flex-start' }}>
         <button role="tab" aria-selected={tab === 'outside'} className={tab === 'outside' ? 'sm' : 'ghost sm'} onClick={() => setTab('outside')}>{t('对外宣传')}</button>
-        <button role="tab" aria-selected={tab === 'notice'} className={tab === 'notice' ? 'sm' : 'ghost sm'} onClick={() => setTab('notice')}>{tn('发通知（{n}）', { n: notices.length })}</button>
+        {/* 发通知一栏只有管群通知的（审批人、中心负责人）才有，与导航的群通知记录同一口径（#225-3） */}
+        {canNotice && <button role="tab" aria-selected={tab === 'notice'} className={tab === 'notice' ? 'sm' : 'ghost sm'} onClick={() => setTab('notice')}>{tn('发通知（{n}）', { n: notices.length })}</button>}
       </div>
       {err && <p className="err">{err}</p>}
       {director && (
