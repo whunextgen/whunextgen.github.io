@@ -124,7 +124,8 @@ rows = await fresh();
 const cn = texts(rows, /^联席会议通知：/);
 assert.deepEqual(cn.map((r) => r.target), [OTHER]); n++;
 assert.equal(cn[0].payload.card.title, '联席会议 · 通知'); n++;
-assert.deepEqual(cn[0].payload.card.list.items, [`1. 第 ${motion.seq} 号议题「虚构议题」（过半数 · 记名）`]); n++;
+assert.deepEqual(cn[0].payload.card.sections.map((x) => x.title), ['一、决议执行汇报（秘书岗）', '二、在线表决情况', '三、其他议程']); n++;   // 三部分议程（0317）
+assert.deepEqual(cn[0].payload.card.sections[2].items, [`1. 第 ${motion.seq} 号议题「虚构议题」（过半数 · 记名）`]); n++;
 assert.deepEqual(cn[0].payload.card.buttons.map((x) => x.text), ['查看议程']); n++;
 assert.equal((await call(M, 'select agenda from api.meeting_session where id=$1', [C1]))[0].agenda[0].label, `第 ${motion.seq} 号「虚构议题」`); n++;
 

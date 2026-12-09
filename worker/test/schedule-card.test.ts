@@ -44,6 +44,17 @@ const live = flat(liveCard({ name: '「医疗」主题研讨会', started: '12�
   cur: { label: '虚构研究单元', phase: '质疑', presenter: '虚构汇报人', queries: 2 }, queue: ['甲', '乙'], items: [{ label: '甲单元', fmt: '口头报告', done: true, cur: false }, { label: '虚构研究单元', fmt: '海报', done: false, cur: true }] }, O, APP, Date.parse('2026-12-03T14:00:00Z')).body)
   .filter((x) => x.tag === 'plain_text').map((x) => x.content);
 ok(live.includes('质疑 · 汇报人 虚构汇报人 · 已收到质疑 2 条') && live.includes('1. 甲　2. 乙') && live.includes('✓ 甲单元（口头报告）\n▶ 虚构研究单元（海报）') && live.some((t) => t.includes('22:00 更新')), '现场卡片', JSON.stringify(live));
+// 联席会议的现场卡片（0317）：议程三部分依次排，空的写淡色占位；进度按项计
+const cl = flat(liveCard({ name: '联席会议', started: '12月17日（周四）15:00', present: 4, done: 0, total: 1, url: '#/live/y', kind: 'council',
+  report: ['第 1 号决议「虚构决议甲」：进行中（12-12 汇报）。进展：虚构进展'], online: [], items: [{ label: '第 8 号「虚构会上议题」', fmt: '过半数 · 记名', done: false, cur: true }] } as any, O, APP, Date.parse('2026-12-17T07:10:00Z')).body)
+  .filter((x) => x.tag === 'div');
+const ct = cl.map((x) => x.text.content);
+ok(ct.indexOf('一、决议执行汇报（秘书岗）') >= 0 && ct.indexOf('一、决议执行汇报（秘书岗）') < ct.indexOf('二、在线表决情况') && ct.indexOf('二、在线表决情况') < ct.indexOf('三、其他议程'), '联席会议现场卡片：三部分依次排', JSON.stringify(ct));
+ok(ct.includes('1. 第 1 号决议「虚构决议甲」：进行中（12-12 汇报）。进展：虚构进展') && ct.includes('▶ 第 8 号「虚构会上议题」（过半数 · 记名）'), '联席会议现场卡片：各部分的条目', JSON.stringify(ct));
+ok(cl.find((x) => x.text.content === '暂无在线表决')?.text.text_color === 'zz-mute' && ct.some((x) => x.includes('已表决或办结 0 / 1 项')), '联席会议现场卡片：空的部分淡色占位', JSON.stringify(ct));
+const cend = flat(liveCard({ name: '联席会议', present: 4, done: 1, total: 1, url: '#/live/y', kind: 'council', ended: true, report: [], online: [], items: [] } as any, O, APP).body)
+  .filter((x) => x.tag === 'plain_text').map((x) => x.content);
+ok(cend.includes('暂无已生效的决议') && cend.includes('暂无待会上表决的议题') && !cend.some((x) => x.includes('质疑')), '联席会议现场卡片散会：没有质疑那一行', JSON.stringify(cend));
 // 日历日程：时间未定的写成全天；日历上原有的那一次只改时间
 const t = { job_id: 1, act: 'upsert', session_id: 's', cal_event_id: null, summary: '周日讲座', description: 'x', start_ts: null, end_ts: null, all_day: '2026-12-06', owner_union_id: 'on_demo', calendar_id: 'c', page: null, own_event: false };
 const allDay = calendarEventBody(t, O, 'create') as any;

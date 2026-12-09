@@ -8,7 +8,13 @@ import { t, tn } from './i18n';
 export interface Session { id: string; kind: 'lecture' | 'seminar' | 'council'; seminar: string | null; seminar_name: string | null; label: string; held_on: string; starts_at: string | null; minutes: number;
   cfp_until: string | null; theme: string | null; note: string | null; status: 'scheduled' | 'open' | 'done' | 'cancelled' | 'missed'; event_id: string | null; series_id: string | null;
   source: 'zhengze' | 'series' | 'calendar'; can_run: boolean; scheduled_by_name: string | null; on_calendar: boolean; meet_url: string | null; cfp_sent: boolean;
-  agenda: { pitch_id: string; label: string; fmt: string; minutes: number | null; status: string }[] | null; calendar_note: string | null }
+  agenda: { pitch_id: string; label: string; fmt: string; minutes: number | null; status: string }[] | null; calendar_note: string | null;
+  // 联席会议的议程三部分（0317）：决议执行汇报（秘书岗）、在线表决情况、其他议程；每条一行排好的文字
+  agenda_parts?: { report: { line: string }[]; online: { line: string }[]; items: { line: string }[] } | null }
+// 联席会议议程三部分：每部分一个小标题，逐条编号；空的写一行占位
+const councilParts = (p: NonNullable<Session['agenda_parts']>) => ([[t('一、决议执行汇报（秘书岗）'), p.report, t('暂无已生效的决议')], [t('二、在线表决情况'), p.online, t('暂无在线表决')],
+  [t('三、其他议程'), p.items, t('暂无待会上表决的议题，开会前附议的列入')]] as [string, { line: string }[], string][]).map(([h, rows, empty]) =>
+  <span className="sub2" key={h}><b>{h}</b>{rows.length ? rows.map((x, i) => <span key={i} style={{ display: 'block' }}>{i + 1}. {x.line}</span>) : <span style={{ display: 'block' }}>{empty}</span>}</span>);
 export interface Series { id: string; kind: 'lecture' | 'council'; anchor: string; weekday: number; start_time: string | null; minutes: number; title: string | null; active: boolean; can_run: boolean; updated_by_name: string | null; next_on: string | null }
 interface Act { title: string; hint?: ReactNode; label: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
 
@@ -48,7 +54,7 @@ export function SessionList({ kind, seminar, canSchedule, title = t('排期') }:
       <h3>{title} <span className="h3sub">{t('北京时间；到开始时间中台自动开会，开始后时长加 60 分钟仍未散会的自动散会')}</span></h3>
       {canSchedule && <div className="actions" style={{ justifyContent: 'flex-start' }}><button className="sm" onClick={() => setAct({ title: kind === 'seminar' ? t('排下一次研讨会') : kind === 'council' ? t('排一场联席会议') : t('排一场讲座'), label: t('排期'),
         hint: kind === 'seminar' ? t('排期后写到中心日历上，附飞书视频会议。开会前 72 小时，中台向本研讨会的飞书群和全员大群发征稿通知；征稿到报告截止超过 24 小时的，截止前约 24 小时再提醒一次。')
-          : kind === 'council' ? t('排期后写到中心日历上，附飞书视频会议。开会前 72 小时向联席会议的飞书群发联席会议通知，附议程（已附议、待会上表决的议题）；没选群的私信有表决权的成员和中心负责人，不发全员大群。')
+          : kind === 'council' ? t('排期后写到中心日历上，附飞书视频会议。开会前 72 小时向联席会议的飞书群发联席会议通知，附议程三部分：决议执行汇报（秘书岗）、在线表决情况、其他议程（已附议、待会上表决的议题）；同时私信秘书岗填写决议执行进度。没选群的私信有表决权的成员和中心负责人，不发全员大群。')
           : t('排期后写到中心日历上；讲座前一天上午十点向全员大群发预告。'),
         fields: sessionFields(kind), run: (v) => rpc('schedule_session', { kind, seminar: seminar ?? null, ...sessionArgs(v) }) })}>{kind === 'seminar' ? t('排下一次') : t('排一场')}</button></div>}
       {up.length === 0 ? <Empty>{kind === 'seminar' ? t('还没有排下一次。组织者排期后，这里列出时间、报告截止和议程。') : t('往后还没有排期。')}</Empty> : (
@@ -58,7 +64,7 @@ export function SessionList({ kind, seminar, canSchedule, title = t('排期') }:
             <td className="wrap">{bjAt(s.starts_at, s.held_on)}<span className="sub2">{s.minutes} {t('分钟')}{SOURCE[s.source] ? ` · ${SOURCE[s.source]}` : ''}{s.meet_url && <> · <a href={s.meet_url} target="_blank" rel="noreferrer">{t('会议链接')}</a></>}</span></td>
             <td className="wrap">{kind === 'seminar' ? <>{s.cfp_until ? bjAt(s.cfp_until) : '—'}<span className="sub2">{s.cfp_sent ? t('征稿已发') : t('征稿待发')}</span></> : t('{minutes} 分钟', { minutes: s.minutes })}</td>
             <td className="wrap">{s.theme ?? <span className="sub2">—</span>}{s.note && <span className="sub2">{s.note}</span>}
-              {kind !== 'lecture' && <span className="sub2">{t('议程：')}{(s.agenda ?? []).length ? (s.agenda ?? []).map((a) => `${a.label}${a.fmt ? t('（{fmt}）', { fmt: a.fmt }) : ''}`).join(t('、')) : kind === 'seminar' ? t('还没有接收的阶段稿') : t('还没有已附议待表决的议题')}</span>}
+              {kind === 'council' && s.agenda_parts ? councilParts(s.agenda_parts) : kind !== 'lecture' && <span className="sub2">{t('议程：')}{(s.agenda ?? []).length ? (s.agenda ?? []).map((a) => `${a.label}${a.fmt ? t('（{fmt}）', { fmt: a.fmt }) : ''}`).join(t('、')) : kind === 'seminar' ? t('还没有接收的阶段稿') : t('还没有已附议待表决的议题')}</span>}
               {s.can_run && s.calendar_note && <span className="sub2" style={{ color: 'var(--bad)' }}>{t('中心日历：')}{s.calendar_note}</span>}</td>
             <td>{s.status === 'open' && s.event_id ? <a className="btn sm" href={`#/live/${s.event_id}`}>{t('进入现场')}</a> : <Badge tone={STATUS[s.status][0]}>{STATUS[s.status][1]}</Badge>}</td>
             {up.some((x) => x.can_run) && <td className="r">{s.can_run && s.status === 'scheduled' && <div className="acts">

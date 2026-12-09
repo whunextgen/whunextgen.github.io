@@ -56,7 +56,7 @@ export const VIEWS = new Set(['hr_summary','hr_interview_opportunity','hr_replac
   'resource_pick', 'resource_plan', 'resource_request', 'resource_stock', 'secret_access', 'petty_cash',
   'perm', 'role', 'role_grant', 'rbac_log',
   'api_token', 'api_call',
-  'project_member', 'people_pick', 'person_pick', 'project_cap', 'cap_request', 'budget_shift', 'project_asset', 'topic_asset', 'line_item', 'project_allocation', 'year_check', 'rule_lookup', 'task', 'task_step', 'promotion', 'promotion_setting', 'group_notice_log', 'paper_post', 'paper_support', 'paper_post_setting', 'hf_account', 'parallel_report', 'parallel_report_option', 'milestone', 'achievement']);
+  'project_member', 'people_pick', 'person_pick', 'project_cap', 'cap_request', 'budget_shift', 'project_asset', 'topic_asset', 'line_item', 'project_allocation', 'year_check', 'rule_lookup', 'task', 'task_step', 'promotion', 'promotion_setting', 'group_notice_log', 'paper_post', 'paper_support', 'paper_post_setting', 'hf_account', 'parallel_report', 'parallel_report_option', 'milestone', 'achievement', 'motion_progress']);
 
 // 函数名 → 参数名与类型（按位置传给数据库函数）
 export const RPC: Record<string, [string, string][]> = {
@@ -272,6 +272,8 @@ export const RPC: Record<string, [string, string][]> = {
   submit_feedback: [['body', 'text'], ['page', 'text'], ['title', 'text']],
   submit_feedback_reply: [['feedback', 'uuid'], ['body', 'text'], ['close', 'boolean']],
   close_inquiry: [['id', 'uuid'], ['note', 'text']],
+  // 决议执行进度（0317）：秘书岗或中心负责人填写，列入联席会议议程第一部分
+  report_motion_progress: [['motion', 'uuid'], ['state', 'text'], ['progress', 'text'], ['plan', 'text']],
   propose_project_end: [['project', 'uuid'], ['kind', 'text'], ['reason', 'text']],
   propose_removal: [['person', 'uuid'], ['reason', 'text']],
   decide_removal: [['id', 'uuid'], ['accept', 'boolean'], ['note', 'text']],
@@ -1765,23 +1767,34 @@ async function calendarSync(env: Env) {
 // 研讨会群里的现场卡片：当前哪一份、在哪一段（跟着会议幻灯）、签到人数、议程；散会后改为小结。来自业务的文字一律按纯文本放
 export type LiveState = { name: string; theme?: string | null; started?: string; url?: string; ended?: boolean; present?: number; leave?: number;
   items?: { label: string; fmt: string; done: boolean; cur: boolean }[]; done?: number; total?: number;
-  cur?: { label: string; phase: string; presenter?: string | null; queries: number } | null; queue?: string[]; queries?: number; drafts?: number };
+  cur?: { label: string; phase: string; presenter?: string | null; queries: number } | null; queue?: string[]; queries?: number; drafts?: number;
+  // 联席会议（0317）：议程三部分，前两部分是排好的文字，items 是会上表决的议题（第三部分）
+  kind?: string; report?: string[] | null; online?: string[] | null };
 export function liveCard(st: LiveState, origin: string, appId?: string, now = Date.now()) {
   const plain = (content: string, text_color = 'zz-ink', text_size = 'normal') => ({ tag: 'div', text: { tag: 'plain_text', content, text_color, text_size } });
   const hm = new Date(now + 8 * 3600e3).toISOString().slice(11, 16);
   const items = st.items ?? [], queue = st.queue ?? [];
   const head = `${st.name}${st.theme ? ` · ${st.theme}` : ''}`;
-  const sub = st.ended ? `已散会 · 出席 ${st.present ?? 0} 人 · 讨论完 ${st.done ?? 0} / ${st.total ?? 0} 份`
-    : `开会中 · ${st.started ?? ''} 开始 · 已签到 ${st.present ?? 0} 人 · 已讨论 ${st.done ?? 0} / ${st.total ?? 0} 份 · ${hm} 更新（北京时间）`;
+  const council = st.kind === 'council';
+  const prog = council ? `已表决或办结 ${st.done ?? 0} / ${st.total ?? 0} 项` : `${st.ended ? '讨论完' : '已讨论'} ${st.done ?? 0} / ${st.total ?? 0} 份`;
+  const sub = st.ended ? `已散会 · 出席 ${st.present ?? 0} 人 · ${prog}`
+    : `开会中 · ${st.started ?? ''} 开始 · 已签到 ${st.present ?? 0} 人 · ${prog} · ${hm} 更新（北京时间）`;
   const els: unknown[] = [plain(head, 'zz-ink', 'heading'), plain(sub, 'zz-mute', 'notation')];
   if (!st.ended && st.cur) {
     els.push(plain('现在', 'zz-mute', 'notation'), plain(st.cur.label, 'zz-ink', 'heading'),
       plain(`${st.cur.phase}${st.cur.presenter ? ` · 汇报人 ${st.cur.presenter}` : ''} · 已收到质疑 ${st.cur.queries} 条`, 'zz-brand'));
   }
   if (!st.ended && st.cur && queue.length) els.push(plain('发言顺序', 'zz-mute', 'notation'), plain(queue.map((x, i) => `${i + 1}. ${x}`).join('　')));
-  if (items.length) els.push(plain('议程', 'zz-mute', 'notation'), plain(items.map((x) => `${x.done ? '✓' : x.cur ? '▶' : '·'} ${x.label}${x.fmt ? `（${x.fmt}）` : ''}`).join('\n')));
+  // 联席会议：议程三部分，空的写一行淡色占位
+  const part = (title: string, rows: string[] | null | undefined, empty: string) => {
+    const r = (rows ?? []).map(String).filter((x) => x.trim() !== '');
+    els.push(plain(title, 'zz-mute', 'notation'), r.length ? plain(r.map((x, i) => `${i + 1}. ${x}`).join('\n')) : plain(empty, 'zz-mute'));
+  };
+  if (council) { part('一、决议执行汇报（秘书岗）', st.report, '暂无已生效的决议'); part('二、在线表决情况', st.online, '暂无在线表决'); }
+  if (items.length) els.push(plain(council ? '三、其他议程' : '议程', 'zz-mute', 'notation'), plain(items.map((x) => `${x.done ? '✓' : x.cur ? '▶' : '·'} ${x.label}${x.fmt ? `（${x.fmt}）` : ''}`).join('\n')));
+  else if (council) els.push(plain('三、其他议程', 'zz-mute', 'notation'), plain('暂无待会上表决的议题', 'zz-mute'));
   else els.push(plain('本场还没有接收的阶段稿。', 'zz-mute'));
-  if (st.ended) els.push(plain(`记入质疑 ${st.queries ?? 0} 条；待记入的质疑 ${st.drafts ?? 0} 条，由组织者在会议现场页核对。`));
+  if (st.ended && !council) els.push(plain(`记入质疑 ${st.queries ?? 0} 条；待记入的质疑 ${st.drafts ?? 0} 条，由组织者在会议现场页核对。`));
   const url = typeof st.url === 'string' && /^#\/[\w\-/]+$/.test(st.url) ? inFeishu(`${origin}/${st.url}`, origin, appId) : origin;
   els.push({ tag: 'button', text: { tag: 'plain_text', content: st.ended ? '查看会议现场' : '进入会议现场' }, type: st.ended ? 'default' : 'primary', size: 'medium', width: 'fill', behaviors: [{ type: 'open_url', default_url: url }] });
   const summary = `${head}：${st.ended ? '已散会' : st.cur ? `${st.cur.label} · ${st.cur.phase}` : '开会中'}`.slice(0, 120);

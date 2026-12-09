@@ -69,7 +69,7 @@ await call(D, "select decide_tier(2027,$1,$2,'虚构会外结果','2026-12-03')"
 assert.equal((await one('select status from motion where id = $1', [tm2.id])).status, 'withdrawn'); n++;
 assert.equal((await one('select decided_tier_id from tier_pick where year = 2027 and project_id = $1', [T2])).decided_tier_id, TIER); n++;
 
-// ---------- 72 小时通知：议程列出自动议题，不列研究单元的在线表决 ----------
+// ---------- 72 小时通知：议程列出自动议题；研究单元的在线表决只通报，不列入会上表决的议程 ----------
 const C1 = (await call(D, "select schedule_session('council',null,'2026-12-17','15:00',60,null,null,null,null) id"))[0].id;
 await fresh();
 at('2026-12-14T15:01:00+08:00'); await tick();
@@ -77,7 +77,10 @@ let rows = (await fresh()).filter((r) => /^联席会议通知：/.test(r.payload
 assert.equal(rows.length, 1); n++;
 assert.deepEqual(rows.map((r) => r.target), ['oc_democouncilgrp']); n++;
 const cardText = JSON.stringify(rows[0].payload);
-assert.ok(cardText.includes('虚构课题甲') && !cardText.includes('虚构课题乙') && !cardText.includes('虚构单元丙'), cardText); n++;
+assert.ok(cardText.includes('虚构课题甲') && !cardText.includes('虚构课题乙'), cardText); n++;
+// 三部分议程（0317）：研究单元的在线表决只在「二、在线表决情况」里通报，不列入「三、其他议程」
+const secs = rows[0].payload.card.sections;
+assert.ok(secs[1].items.join().includes('虚构单元丙') && !secs[2].items.join().includes('虚构单元丙') && secs[2].items.join().includes('虚构课题甲'), cardText); n++;
 const agendaIds = async (s) => (await q('select motion_id from council_agenda($1)', [s])).map((x) => x.motion_id);
 assert.deepEqual(await agendaIds(C1), [tm1.id]); n++;
 

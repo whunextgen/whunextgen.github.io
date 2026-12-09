@@ -17,6 +17,12 @@ interface Info { term: string; electorate: number; am_voter: boolean; am_rep: bo
 interface RosterRow { id: string; user_id: string; name: string; rank_label: string; active: boolean; added_at: string; added_by_name: string | null; add_reason: string;
   removed_at: string | null; removed_by_name: string | null; remove_reason: string | null }
 interface Speech { id: string; motion_id: string; round: number; user_id: string; user_name: string; side: 'pro' | 'con' | 'neutral'; requested_at: string; spoke_at: string | null; mine: boolean; spoken: number }
+// 决议执行进度（0317）：秘书岗（中心助理、科研助理）或中心负责人填写，只追加；最新一条为当前状态
+interface Progress { id: string; motion_id: string; seq: number; title: string; state: 'not_started' | 'in_progress' | 'done' | 'blocked'; state_label: string; progress: string; plan: string | null; by_name: string | null; at: string; latest: boolean }
+// 联席会议议程三部分（0317）：每条带一行排好的文字
+export interface AgendaParts { report: { motion_id: string; line: string }[]; online: { motion_id: string; line: string }[]; items: { motion_id: string; line: string }[] }
+const PSTATE: [Progress['state'], string][] = [['not_started', t('未开始')], ['in_progress', t('进行中')], ['done', t('已完成')], ['blocked', t('受阻')]];
+const PTONE: Record<Progress['state'], string> = { not_started: '', in_progress: 'warn', done: 'ok', blocked: 'bad' };
 interface Act { title: string; hint?: ReactNode; label: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
 
 export const CAT: Record<string, string> = { research: t('研究方向与项目'), unit: t('研究单元'), topic: t('课题立项与延续'), path: t('成长主线认定'), budget: t('预算'), assessment: t('考核推荐'), personnel: t('人员推荐'), removal: t('建议退组'), rules: t('议事规则'), other: t('其他事务'), procedure: t('程序') };
@@ -44,8 +50,8 @@ const submit = (v: Record<string, string>, extra: Record<string, unknown> = {}) 
 // ---------- 联席会议页 ----------
 export function CouncilPage(_: { me: Me }) {
   const { data, error, reload } = useViews<{ ms: Motion[]; info: Info[]; rep: { id: string; name: string; votes: number }[]; pick: { id: string; name: string }[]; people: PeoplePick[];
-    targets: { id: string; code: string; name: string; layer: string; owner_name: string | null }[]; persons: { id: string; name: string; rank_label: string }[] }>(
-    { ms: ['council_motion'], info: ['council_info'], rep: ['council_rep'], pick: ['council_rep_pick'], people: ['people_pick'], targets: ['council_targets'], persons: ['council_people'] });
+    targets: { id: string; code: string; name: string; layer: string; owner_name: string | null }[]; persons: { id: string; name: string; rank_label: string }[]; prog: Progress[] }>(
+    { ms: ['council_motion'], info: ['council_info'], rep: ['council_rep'], pick: ['council_rep_pick'], people: ['people_pick'], targets: ['council_targets'], persons: ['council_people'], prog: ['motion_progress'] });
   const [act, setAct] = useState<Act | null>(null);
   if (!data) return <Loading error={error} />;
   const info = data.info[0];
@@ -55,6 +61,7 @@ export function CouncilPage(_: { me: Me }) {
     [t('已通过，否决期内'), mains.filter((m) => m.status === 'passed')], [t('已生效'), mains.filter((m) => m.status === 'effective')],
     [t('未通过、被否决、已撤回'), mains.filter((m) => ['failed', 'vetoed', 'withdrawn'].includes(m.status))]];
   const canPropose = info && (info.am_voter || info.am_director || info.am_rep);
+  const seeProg = !!info && (info.am_voter || info.am_rep || info.can_chair || info.am_director);   // 执行进度的记录只给联席会议成员、秘书岗和中心负责人看
   return (
     <div className="wb">
       <div className="top"><h2>{t('联席会议')}</h2>{canPropose && <button onClick={() => setAct({ title: t('提交提案'), label: t('提交'), fields: motionFields(data.people),
@@ -76,7 +83,9 @@ export function CouncilPage(_: { me: Me }) {
           <tbody>{rows.map((m) => <tr key={m.id}><td><a href={`#/motion/${m.id}`}>{label(m)} {m.title}</a>{m.open_amendments > 0 && <span className="sub2">{tn('修正案 {open_amendments} 份待表决', { open_amendments: m.open_amendments })}</span>}</td>
             <td>{CAT[m.category]}</td><td>{m.proposer_name}{m.seconder_name ? <span className="sub2">{t('附议')} {m.seconder_name}</span> : m.auto ? <span className="sub2">{t('申请自动列入')}</span> : null}</td><td className="sub2">{rule(m)}</td>
             <td><Badge tone={ST[m.status][0]}>{stLabel(m)}</Badge>{m.status === 'voting' && m.online && <span className="sub2">{tn('会外表决，{0} 截止', { 0: tv(m.vote_until) })}</span>}
-              {m.status === 'passed' && <span className="sub2">{tv(m.veto_until)} {t('前未否决即生效')}</span>}</td></tr>)}</tbody></table></div>
+              {m.status === 'passed' && <span className="sub2">{tv(m.veto_until)} {t('前未否决即生效')}</span>}
+              {m.status === 'effective' && m.mtype === 'main' && seeProg && (() => { const p = data.prog.find((x) => x.motion_id === m.id && x.latest);
+                return <span className="sub2">{p ? t('执行：{0}（{1} 汇报）', { 0: p.state_label, 1: day(p.at) }) : t('执行：未汇报')}</span>; })()}</td></tr>)}</tbody></table></div>
       </section>)}
       {mains.length === 0 && <Empty>{t('还没有议题。')}</Empty>}
       <Roster people={data.people} can={!!info?.can_chair} onChange={reload} />
@@ -94,8 +103,8 @@ export function CouncilPage(_: { me: Me }) {
 
 // ---------- 议题页 ----------
 export function MotionPage({ id }: { id: string; me: Me }) {
-  const { data, error, reload } = useViews<{ ms: Motion[]; info: Info[]; ballot: { motion_id: string; name: string; choice: string }[]; people: PeoplePick[]; meetings: { id: string; kind: string; open: boolean }[] }>(
-    { ms: ['council_motion'], info: ['council_info'], ballot: ['council_ballot', { motion_id: id }], people: ['people_pick'], meetings: ['meeting'] }, id);
+  const { data, error, reload } = useViews<{ ms: Motion[]; info: Info[]; ballot: { motion_id: string; name: string; choice: string }[]; people: PeoplePick[]; meetings: { id: string; kind: string; open: boolean }[]; prog: Progress[] }>(
+    { ms: ['council_motion'], info: ['council_info'], ballot: ['council_ballot', { motion_id: id }], people: ['people_pick'], meetings: ['meeting'], prog: ['motion_progress', { motion_id: id }] }, id);
   const [act, setAct] = useState<Act | null>(null);
   const [err, setErr] = useState('');
   if (!data) return <Loading error={error} />;
@@ -145,6 +154,7 @@ export function MotionPage({ id }: { id: string; me: Me }) {
           {err && <span className="sub2" style={{ color: 'var(--bad)' }}>{err}</span>}
         </div>
       </section>
+      {m.status === 'effective' && m.mtype === 'main' && info && (info.am_voter || info.am_rep || info.can_chair || info.am_director) && <ProgressBlock m={m} rows={data.prog} can={!!info?.can_chair} onAct={setAct} />}
       <section className="wb-sec"><h3>{t('提案')}</h3>
         <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.8 }}>{m.body}</div>
         {m.link && <p><a href={m.link} target="_blank" rel="noreferrer">{t('附件 →')}</a></p>}
@@ -156,10 +166,36 @@ export function MotionPage({ id }: { id: string; me: Me }) {
   );
 }
 
+// 决议执行进度：每次联席会议议程的第一部分由秘书岗汇报。历史全部保留，最新一条为当前状态
+function ProgressBlock({ m, rows, can, onAct }: { m: Motion; rows: Progress[]; can: boolean; onAct: (a: Act) => void }) {
+  const hist = [...rows].filter((x) => x.motion_id === m.id).sort((a, b) => b.at.localeCompare(a.at));
+  const cur = hist[0];
+  return <section className="wb-sec"><h3>{t('执行进度')} {cur ? <Badge tone={PTONE[cur.state]}>{cur.state_label}</Badge> : <Badge tone="warn">{t('未汇报')}</Badge>}
+    <span className="h3sub">{t('秘书岗在每次联席会议前填写，列入议程第一部分「决议执行汇报」；汇报为已完成的，在下一次会议上报告一次后不再列入')}</span></h3>
+    {can && <div className="ir-acts"><button className="sm" onClick={() => onAct({ title: t('填写执行进度：{title}', { title: m.title }), label: t('提交'),
+      hint: t('每次填写另记一条，最新的一条为当前状态。已完成的可以不写下一步计划。'),
+      fields: [{ name: 's', label: t('执行状态'), options: PSTATE, value: cur?.state ?? 'in_progress' }, { name: 'p', label: t('进展（不超过 2000 字）'), type: 'area' },
+        { name: 'n', label: t('下一步计划（已完成的可不填）'), type: 'area', required: false, value: cur?.plan ?? '' }],
+      run: (v) => rpc('report_motion_progress', { motion: m.id, state: v.s, progress: v.p, plan: v.n || null }) })}>{t('填写执行进度')}</button></div>}
+    {hist.length === 0 ? <Empty>{t('还没有汇报。')}</Empty> : <ul className="path-hist">{hist.map((x) => <li key={x.id}>{tv(x.at)} · {x.by_name ?? '—'} · <Badge tone={PTONE[x.state]}>{x.state_label}</Badge>
+      <div style={{ whiteSpace: 'pre-wrap' }}>{t('进展：')}{x.progress}</div>{x.plan && <div style={{ whiteSpace: 'pre-wrap' }}>{t('下一步：')}{x.plan}</div>}</li>)}</ul>}
+  </section>;
+}
+
+// 议程三部分的前两部分：决议执行汇报、在线表决情况（只通报，不在会上表决）
+export function AgendaHead({ parts }: { parts: AgendaParts | null | undefined }) {
+  if (!parts) return null;
+  const block = (title: string, rows: { motion_id: string; line: string }[], empty: string) => <div style={{ marginBottom: 8 }}>
+    <div className="ir-mono"><span>{title}</span><span>{rows.length ? t('{0} 项', { 0: rows.length }) : ''}</span></div>
+    {rows.length === 0 ? <p className="ir-hint" style={{ marginTop: 0 }}>{empty}</p>
+      : <ol className="ir-ch">{rows.map((x) => <li key={x.motion_id}><i /><div><a href={`#/motion/${x.motion_id}`}>{x.line}</a></div></li>)}</ol>}</div>;
+  return <>{block(t('一、决议执行汇报（秘书岗）'), parts.report, t('暂无已生效的决议'))}{block(t('二、在线表决情况'), parts.online, t('暂无在线表决'))}</>;
+}
+
 // ---------- 会议现场：联席会议 ----------
 // 议程是已附议、待表决的议题；选一份，按发言规则安排讨论，开放表决，出席的成员各自投票，结束后当场公布
 export function CouncilLive({ meetingId, open, canRun }: { meetingId: string; open: boolean; canRun: boolean }) {
-  const { data, reload } = useViews<{ ms: Motion[]; sp: Speech[]; cm: { id: string; electorate: number; present_voters: number; observers: number; observer_names: string[] | null }[]; info: Info[] }>(
+  const { data, reload } = useViews<{ ms: Motion[]; sp: Speech[]; cm: { id: string; electorate: number; present_voters: number; observers: number; observer_names: string[] | null; agenda_parts: AgendaParts | null }[]; info: Info[] }>(
     { ms: ['council_motion'], sp: ['council_speech'], cm: ['council_meeting', { id: meetingId }], info: ['council_info'] }, meetingId);
   const [cur, setCur] = useState('');
   const [err, setErr] = useState('');
@@ -181,7 +217,8 @@ export function CouncilLive({ meetingId, open, canRun }: { meetingId: string; op
   const quorum = cm ? cm.present_voters * 2 > cm.electorate : false;
   return <>
     <section className="ir-t ir-third">
-      <div className="ir-mono"><span>{t('议程')}</span><span>{agenda.filter((x) => !['seconded', 'voting'].includes(x.status)).length} {tn('/ {length} 已表决', { length: agenda.length })}</span></div>
+      <AgendaHead parts={cm?.agenda_parts} />
+      <div className="ir-mono"><span>{t('三、其他议程')}</span><span>{agenda.filter((x) => !['seconded', 'voting'].includes(x.status)).length} {tn('/ {length} 已表决', { length: agenda.length })}</span></div>
       <p className="ir-hint" style={{ marginTop: 0 }}>{tn('出席的有表决权成员 {0} / {1} 人，{2}。', { 0: cm?.present_voters ?? 0, 1: cm?.electorate ?? 0, 2: quorum ? t('已过半数，可以表决') : t('不足半数，不能表决') })}
         {cm?.observers ? tn('列席 {0} 人（没有表决权，不计入）{1}', { 0: cm.observers, 1: cm.observer_names?.length ? t('：{0}', { 0: cm.observer_names.join(t('、')) }) : '' }) : ''}</p>
       {agenda.length === 0 ? <p className="ir-hint">{t('没有待表决的议题。议题在「联席会议」页提交，经附议后列入议程。')}</p>
