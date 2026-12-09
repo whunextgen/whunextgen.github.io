@@ -131,6 +131,11 @@ export function PromotionPage({ me }: { me: Me }) {
       .then((u) => setPeople(u.filter((x) => x.active).sort((a, b) => a.name.localeCompare(b.name, 'zh'))))
       .catch(() => setPeople([]));
   }, [director]);
+  // 从成果进来：找到那项成果就带进申请框（带出题目、会议或期刊、年份、链接或 DOI、作者）；找不到就照平常填
+  useEffect(() => {
+    const a = fromId ? data?.achs.find((x) => x.id === fromId) : undefined;
+    if (a && !fromA) { setFromA(a); setForm('new'); }
+  }, [data, fromId]);
   if (!data) return <Loading error={error} />;
   const rows = data.rows.map((r): Row => ({
     ...r, want_channels: arr(r.want_channels), channels: arr(r.channels), manual_todo: arr(r.manual_todo), published: r.published ?? {},
