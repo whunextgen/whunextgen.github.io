@@ -301,9 +301,12 @@ export function PromotionPage({ me }: { me: Me }) {
         submitLabel={t('提交')}
         hint={editing?.note
           ? t('上次退回的意见：{note}', { note: editing.note })
-          : t('内容连同通知原文一起送给审批人；没有现成通知的，审批人起草后给你看。')}
+          : fromA
+            ? t('挂在成果：{0}「{1}」。内容连同通知原文一起送给审批人；没有现成通知的，审批人起草后给你看。', { 0: fromA.code, 1: fromA.title })
+            : t('内容连同通知原文一起送给审批人；没有现成通知的，审批人起草后给你看。')}
         fields={[
-          { name: 'content', label: t('要宣传的内容（做什么、面向谁、希望达到什么效果）'), type: 'area', value: editing?.content ?? '' },
+          { name: 'content', label: t('要宣传的内容（做什么、面向谁、希望达到什么效果）'), type: 'area',
+            value: editing?.content ?? (fromA ? t('{0}（{1}）的成果宣传', { 0: fromA.title, 1: fromA.venue ?? fromA.year ?? fromA.code }) : '') },
           { name: 'has_notice', label: t('通知已经写好了'), type: 'check', value: editing?.has_notice ? 'true' : 'false' },
           { name: 'notice', label: t('通知原文（写好了才填）'), type: 'area', required: false, value: editing?.notice ?? '' },
           { name: 'channels', label: t('期望的发布渠道（可不选，由审批人定）'), type: 'multi', options: CH_OPTIONS, required: false, value: arr(editing?.want_channels).join(',') },
@@ -311,10 +314,10 @@ export function PromotionPage({ me }: { me: Me }) {
         onSubmit={(v) => {
           const has = v.has_notice === 'true';
           if (has && !v.notice.trim()) return Promise.reject(new Error(t('勾了「通知已经写好了」，请附上通知原文')));
-          const args = { content: v.content, has_notice: has, notice: has ? v.notice : null, channels: v.channels || null };
+          const args = { content: v.content, has_notice: has, notice: has ? v.notice : null, channels: v.channels || null, achievement: fromA?.id ?? null };
           return form === 'new' ? ok(rpc('submit_promotion', args)) : ok(rpc('resubmit_promotion', { seq: form, ...args }));
         }}
-        onClose={() => setForm('')} />}
+        onClose={() => { setForm(''); if (fromA) { setFromA(null); history.replaceState(null, '', '#/promotion'); } }} />}
 
       {act?.kind === 'draft' && <ActionDialog
         title={t('给第 {seq} 号写稿', { seq: act.row.seq })}
