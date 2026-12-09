@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useViews, type BudgetAlloc, type BudgetModule, type BudgetPlan, type BudgetShift, type BudgetTier, type BudgetYear, type CapRequest, type LineExec, type Me, type Project, type ProjectBudget, type ProjectCap, type TierPick } from '../api';
+import { useViews, type ApiRecharge, type BudgetAlloc, type BudgetModule, type BudgetPlan, type BudgetShift, type BudgetTier, type BudgetYear, type CapRequest, type LineExec, type Me, type Project, type ProjectBudget, type ProjectCap, type TierPick } from '../api';
 import { ActionDialog, Badge, Empty, Loading, can, day, money, num, pct, scrollToAnchor, today } from '../ui';
 import { Stages } from '../tree';
 import { BUDGET_STEPS, navSees, topicHref, yearHref, type BudgetStep } from '../nav';
@@ -151,7 +151,7 @@ export function BudgetYearPage({ me, year: yearArg, step: stepArg, query }: { me
 //                    提交即核定（special_budget_open，0134、0141）；登记学校下达后不能再补交
 //   本年度无预算     以上都不是：没有上限，也没有核定数
 export type IssueState = 'issued' | 'rejected' | 'blocked' | 'unalloc' | 'partial' | 'ready' | 'nodetail' | 'none';
-export interface TopicIssue { year: number; project_id: string; status: string; issued_at: string | null; issued_by_name: string | null; fixed: string; allocated: string; rejected?: string; rejected_n?: number }
+export interface TopicIssue { year: number; project_id: string; status: string; issued_at: string | null; issued_by_name: string | null; fixed: string; allocated: string; rejected?: string; rejected_n?: number; coin_fixed?: string }
 export function issueState(r: { issued: boolean; rejected: boolean; cap: number; fixed: number; allocated: number; rejectedOpen?: number }): IssueState {
   if (r.issued) return 'issued';
   if (r.rejected) return 'rejected';
@@ -183,9 +183,9 @@ function IssueStatus({ y, data }: { y: BudgetYear; data: IssueData }) {
     const c = data.caps.find((x) => x.year === year && x.project_id === p.id);
     const ti = data.issues.find((x) => x.year === year && x.project_id === p.id);
     const b = data.budgets.find((x) => x.year === year && x.project_id === p.id);
-    const cap = c ? num(c.amount) : m ? num(m.amount) : 0, fixed = num(ti?.fixed), allocated = num(ti?.allocated);
+    const cap = c ? num(c.amount) : m ? num(m.amount) : 0, fixed = num(ti?.fixed), allocated = num(ti?.allocated), coin = num(ti?.coin_fixed), onlyCoin = fixed > 0 && fixed - coin <= 0;
     // 驳回的行也要放好：核定数大于 0 的驳回行挡着，状态「有驳回」
-    const st = issueState({ issued: !!(ti?.issued_at ?? b?.issued_at), rejected: !!k?.rejected, cap, fixed, allocated, rejectedOpen: ti?.rejected_n ?? 0 });
+    const st = issueState({ issued: !!(ti?.issued_at ?? b?.issued_at), rejected: !!k?.rejected, cap, fixed: onlyCoin ? fixed : fixed - coin, allocated: onlyCoin ? fixed : allocated, rejectedOpen: ti?.rejected_n ?? 0 });   // 算力行按季度汇成 API 充值行放，不逐行放（0312）
     return { p, k, m, c, ti, b, cap, fixed, allocated, st };
   }).filter((r) => r.p.active || r.k || r.m || r.c || r.ti)   // 在用的课题都列；停用的只列本年度有申请、上限或预算的
     .sort((a, b) => a.p.code.localeCompare(b.p.code));
@@ -224,7 +224,7 @@ function IssueStatus({ y, data }: { y: BudgetYear; data: IssueData }) {
 // 财务岗照此到学校系统填预算，学校下达后在第 06 步登记。已挂了卡的列出卡名
 function ApplyStep({ y }: { y: BudgetYear }) {
   const year = y.year;
-  const { data, error } = useViews<{ allocs: BudgetAlloc[] }>({ allocs: ['budget_alloc', { year: String(year) }] }, String(year));
+  const { data, error } = useViews<{ allocs: BudgetAlloc[]; api: ApiRecharge[] }>({ allocs: ['budget_alloc', { year: String(year) }], api: ['api_recharge', { year: String(year) }] }, String(year));
   if (!data) return <Loading error={error} />;
   type Row = { subject: string; amount: number; cards: Set<string> };
   const by = new Map<string, { name: string; rows: Map<string, Row> }>();
@@ -233,6 +233,13 @@ function ApplyStep({ y }: { y: BudgetYear }) {
     const r = g.rows.get(a.subject_id) ?? { subject: a.subject_name, amount: 0, cards: new Set<string>() };
     r.amount += num(a.amount); if (a.card_name) r.cards.add(a.card_name);
     g.rows.set(a.subject_id, r); by.set(key, g);
+  }
+  // 算力与模型接口按季度的 API 充值行（0312）也按项目·科目合计
+  for (const a of data.api.filter((x) => x.year === year).flatMap((x) => x.parts ?? []).filter((p) => num(p.amount) > 0)) {
+    const g = by.get(a.fund_project_id) ?? { name: a.fund_project_name, rows: new Map<string, Row>() };
+    const r = g.rows.get(a.subject_id) ?? { subject: a.subject_name, amount: 0, cards: new Set<string>() };
+    r.amount += num(a.amount); if (a.card_no) r.cards.add(a.card_no);
+    g.rows.set(a.subject_id, r); by.set(a.fund_project_id, g);
   }
   const groups = [...by.entries()].map(([id, g]) => ({ id, name: g.name, rows: [...g.rows.values()].sort((a, b) => a.subject.localeCompare(b.subject)) }))
     .sort((a, b) => Number(a.id === '') - Number(b.id === '') || a.name.localeCompare(b.name));

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { rpc, type BudgetAlloc, type BudgetCategory, type BudgetSource, type BudgetYear, type Card, type CategorySubject, type FundProject, type LineAdjust, type LineExec, type Project, type Subject } from '../api';
+import { rpc, type ApiRecharge, type BudgetAlloc, type BudgetCategory, type BudgetSource, type BudgetYear, type Card, type CategorySubject, type FundProject, type LineAdjust, type LineExec, type Project, type Subject } from '../api';
 import { ActionDialog, Badge, Empty, day, money, num, type Field } from '../ui';
 import { t, tn } from '../i18n';
 
@@ -7,6 +7,8 @@ import { t, tn } from '../i18n';
 // 经费卡到第 06 步下达时再挂。放不下的行驳回给课题负责人（reject_line）。
 // 默认按项目·科目分组：先是「还没放」，再是每个项目（本年度可用 = 方案里的 budget_source，已放，剩余），项目下按科目；可切换按课题分组。
 // 改动先记在页面上（标黄），「保存」一次调 place_lines；「按建议填」调 suggest_placement，只填还没放的部分，保存前标「建议」。
+// 算力与模型接口（budget_category.coin）不逐行放（0312）：按季度汇成四条「API 充值 · 第N季度」放（place_api_rows），
+// 算力行只读列出（各季度金额、已兑换），照样可以驳回。
 
 // 一个项目可放的科目（与数据库 fund_project_subjects 一致）：项目下有经费卡自己编了任务书科目的，用最近一张这样的卡的；否则用项目模板的
 export function projectSubjectsOf(all: Subject[], cards: { card_id: string; project_id: string; year: number; start_date: string; card_no: string }[], fp: { id: string; template_id: string } | undefined): Subject[] {
@@ -23,12 +25,13 @@ const r2 = (x: number) => Math.round(x * 100) / 100;
 const sumOf = (ps: Part[]) => r2(ps.reduce((s, p) => s + num(p.amount), 0));
 const key = (ps: Part[]) => ps.filter((p) => num(p.amount) > 0).map((p) => `${p.fp}|${p.sub}|${r2(num(p.amount))}`).sort().join(',');
 
-export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards, map, cats, projects, topics, adjusts = [], editable, reload, topicActs }: {
+export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards, map, cats, projects, topics, adjusts = [], api = [], editable, reload, topicActs }: {
   y: BudgetYear; lines: LineExec[]; allocs: BudgetAlloc[]; funds: FundProject[]; sources: BudgetSource[]; subjects: Subject[]; cards: Card[]; map: CategorySubject[];
-  cats: BudgetCategory[]; projects: Project[]; topics: PlaceTopic[]; adjusts?: LineAdjust[]; editable: boolean; reload: () => void; topicActs: (tv: PlaceTopic) => ReactNode;
+  cats: BudgetCategory[]; projects: Project[]; topics: PlaceTopic[]; adjusts?: LineAdjust[]; api?: ApiRecharge[]; editable: boolean; reload: () => void; topicActs: (tv: PlaceTopic) => ReactNode;
 }) {
   const year = y.year;
   const [draft, setDraft] = useState<Record<string, Part[]>>({});
+  const [qdraft, setQdraft] = useState<Record<number, Part[]>>({});
   const [group, setGroup] = useState<'fund' | 'topic'>('fund');
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [bulk, setBulk] = useState({ fp: '', sub: '' });
@@ -62,10 +65,42 @@ export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards
   const dirty = Object.keys(draft).filter((id) => key(draft[id]) !== key(saved.get(id) ?? []));
   const isDirty = (id: string) => dirty.includes(id);
   const rest = (l: LineExec) => r2(num(l.fixed) - sumOf(partsOf(l.id)));
+  // API 充值行：每季一条，已保存的各份同一项目·科目合成一份
+  const coinCat = new Set(cats.filter((c) => c.coin).map((c) => c.id));
+  const isCoin = (l: LineExec) => coinCat.has(l.category_id);
+  const quarters = api.filter((a) => a.year === year).sort((a, b) => a.q - b.q);
+  const qSaved = useMemo(() => {
+    const m = new Map<number, Part[]>();
+    for (const a of api) for (const x of a.parts ?? []) {
+      const ps = m.get(a.q) ?? [];
+      const p = ps.find((v) => v.fp === x.fund_project_id && v.sub === x.subject_id);
+      if (p) { p.amount = String(r2(num(p.amount) + num(x.amount))); if (x.card_no) p.card = [p.card, x.card_no].filter(Boolean).join(t('、')); }
+      else ps.push({ fp: x.fund_project_id, sub: x.subject_id, amount: String(num(x.amount)), card: x.card_no });
+      m.set(a.q, ps);
+    }
+    return m;
+  }, [api]);
+  const qPartsOf = (q: number) => qdraft[q] ?? qSaved.get(q) ?? [];
+  const qDirty = Object.keys(qdraft).map(Number).filter((q) => key(qdraft[q]) !== key(qSaved.get(q) ?? []));
+  const qRest = (a: ApiRecharge) => r2(num(a.due) - sumOf(qPartsOf(a.q)));
+  const coinSubs = new Set(map.filter((m) => coinCat.has(m.category_id)).map((m) => m.subject_id));
+  const editQ = (a: ApiRecharge, i: number, patch: Partial<Part>) => {
+    const ps = [...qPartsOf(a.q)];
+    while (ps.length <= i) ps.push({ fp: '', sub: '', amount: '' });
+    const p = { ...ps[i], ...patch, sug: false };
+    if (patch.fp !== undefined) {
+      const list = subsOf.get(patch.fp) ?? [];
+      p.sub = list.find((x) => coinSubs.has(x.id))?.id ?? (list.some((x) => x.id === p.sub) ? p.sub : '');
+      if (!p.amount) p.amount = String(Math.max(qRest(a), 0));
+      p.card = null;
+    }
+    ps[i] = p;
+    setQdraft((d) => ({ ...d, [a.q]: ps }));
+  };
 
   // 离开前提醒：关页、刷新，或点站内链接
   useEffect(() => {
-    if (dirty.length === 0) return;
+    if (dirty.length + qDirty.length === 0) return;
     const warn = t('核算表有未保存的修改，离开后这些修改不保存。确定离开？');
     const before = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
     const click = (e: MouseEvent) => {
@@ -75,7 +110,7 @@ export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards
     };
     addEventListener('beforeunload', before); document.addEventListener('click', click, true);
     return () => { removeEventListener('beforeunload', before); document.removeEventListener('click', click, true); };
-  }, [dirty.length]);
+  }, [dirty.length + qDirty.length]);
 
   const setParts = (id: string, ps: Part[]) => setDraft((d) => ({ ...d, [id]: ps }));
   const editPart = (l: LineExec, i: number, patch: Partial<Part>) => {
@@ -103,13 +138,16 @@ export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards
     return out;
   };
 
-  const live = lines.filter((l) => !l.rejected_at);
+  const live = lines.filter((l) => !l.rejected_at && !isCoin(l));
+  const coinLines = lines.filter((l) => !l.rejected_at && isCoin(l));
   const rejected = lines.filter((l) => l.rejected_at);
   const open = live.filter((l) => rest(l) > 0.005);
   // 各项目：本年度可用、已放（按页面上当前的数，含未保存的）、剩余
   const source = new Map(sources.filter((s) => s.year === year).map((s) => [s.fund_project_id, num(s.amount)]));
   const placed = new Map<string, number>();
-  for (const l of live) for (const p of partsOf(l.id)) if (p.fp && num(p.amount) > 0) placed.set(p.fp, r2((placed.get(p.fp) ?? 0) + num(p.amount)));
+  // 算力行原有的放法（0312 之前已有支出或兑换、没挪走的）也算已放
+  for (const l of [...live, ...coinLines]) for (const p of partsOf(l.id)) if (p.fp && num(p.amount) > 0) placed.set(p.fp, r2((placed.get(p.fp) ?? 0) + num(p.amount)));
+  for (const a of quarters) for (const p of qPartsOf(a.q)) if (p.fp && num(p.amount) > 0) placed.set(p.fp, r2((placed.get(p.fp) ?? 0) + num(p.amount)));
   const fundIds = [...new Set([...source.keys(), ...placed.keys()])]
     .sort((a, b) => (source.get(b) ?? 0) - (source.get(a) ?? 0) || (fund.get(a)?.name ?? '').localeCompare(fund.get(b)?.name ?? ''));
   const fundOpts = funds.filter((f) => f.status === 'active').sort((a, b) => a.name.localeCompare(b.name));
@@ -122,29 +160,50 @@ export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards
     if (ps.some((p) => num(p.amount) > 0 && (!p.fp || !p.sub))) out.push(t('「{0}」有一份没选项目或科目', { 0: l.purpose }));
     if (ps.some((p) => num(p.amount) < 0)) out.push(t('「{0}」金额不得为负', { 0: l.purpose }));
     return out;
-  });
+  }).concat(qDirty.flatMap((q) => {
+    const a = quarters.find((x) => x.q === q); if (!a) return [];
+    const ps = qPartsOf(q), out: string[] = [];
+    if (sumOf(ps) > num(a.due) + 0.005) out.push(t('{0}放的合计 {1} 超过应充值 {2}', { 0: a.label, 1: money(sumOf(ps)), 2: money(a.due) }));
+    if (ps.some((p) => num(p.amount) > 0 && (!p.fp || !p.sub))) out.push(t('{0}有一份没选项目或科目', { 0: a.label }));
+    if (ps.some((p) => num(p.amount) < 0)) out.push(t('{0}金额不得为负', { 0: a.label }));
+    return out;
+  }));
 
   const save = async () => {
     const parts = dirty.flatMap((id) => { const ps = partsOf(id).filter((p) => num(p.amount) > 0);
       return ps.length ? ps.map((p) => ({ line_id: id, fund_project_id: p.fp, subject_id: p.sub, amount: r2(num(p.amount)) })) : [{ line_id: id }]; });
+    const qparts = qDirty.flatMap((q) => { const ps = qPartsOf(q).filter((p) => num(p.amount) > 0);
+      return ps.length ? ps.map((p) => ({ q, fund_project_id: p.fp, subject_id: p.sub, amount: r2(num(p.amount)) })) : [{ q }]; });
     setBusy(true); setMsg({});
-    try { await rpc('place_lines', { year, parts }); setDraft({}); setMsg({ ok: t('已保存 {0} 行。', { 0: dirty.length }) }); reload(); }
+    try {
+      if (parts.length) await rpc('place_lines', { year, parts });
+      if (qparts.length) await rpc('place_api_rows', { year, parts: qparts });
+      setDraft({}); setQdraft({}); setMsg({ ok: t('已保存 {0} 行。', { 0: dirty.length + qDirty.length }) }); reload();
+    }
     catch (e) { setMsg({ bad: (e as Error).message }); }
     finally { setBusy(false); }
   };
   const suggest = async () => {
     setBusy(true); setMsg({});
     try {
-      const got = (await rpc('suggest_placement', { year }) ?? []) as { line_id: string; fund_project_id: string; subject_id: string; amount: string | number }[];
-      const next = { ...draft }; let n = 0;
+      const got = (await rpc('suggest_placement', { year }) ?? []) as { line_id?: string; q?: number; fund_project_id: string; subject_id: string; amount: string | number }[];
+      const next = { ...draft }, qnext = { ...qdraft }; let n = 0;
       for (const x of got) {
+        if (x.q) {   // API 充值行
+          const a = quarters.find((v) => v.q === x.q); if (!a || !editable) continue;
+          const ps = qnext[a.q] ?? qSaved.get(a.q) ?? [];
+          const amt = Math.min(num(x.amount), r2(num(a.due) - sumOf(ps)));
+          if (amt <= 0.005) continue;
+          qnext[a.q] = addTo(ps, x.fund_project_id, x.subject_id, amt, true); n++;
+          continue;
+        }
         const l = lines.find((v) => v.id === x.line_id); if (!l || locked(l)) continue;
         const ps = next[l.id] ?? saved.get(l.id) ?? [];
         const amt = Math.min(num(x.amount), r2(num(l.fixed) - sumOf(ps)));
         if (amt <= 0.005) continue;
         next[l.id] = addTo(ps, x.fund_project_id, x.subject_id, amt, true); n++;
       }
-      setDraft(next);
+      setDraft(next); setQdraft(qnext);
       setMsg(n ? { ok: t('已按建议填 {0} 处（标有「建议」），核对后点「保存」。', { 0: n }) } : { ok: t('没有可给的建议：各项目本年度可用已放满，或还没放的行没有对应的科目。') });
     } catch (e) { setMsg({ bad: (e as Error).message }); }
     finally { setBusy(false); }
@@ -208,6 +267,49 @@ export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards
         </div></td>
       </tr>));
   };
+  // API 充值行：一季几份就几行
+  const qRowsOf = (a: ApiRecharge) => {
+    const all = qPartsOf(a.q), dis = !editable, r = qRest(a), d = qDirty.includes(a.q);
+    const idx = all.map((p, i) => [p, i] as const);
+    if (idx.length === 0) idx.push([{ fp: '', sub: '', amount: '' }, 0]);
+    return idx.map(([p, i], k) => (
+      <tr key={`q${a.q}|${i}`} className={[k > 0 ? 'subrow' : '', d ? 'dirty' : ''].join(' ').trim() || undefined} data-q={a.q}>
+        <td />
+        <td colSpan={2}>{k === 0 && <><b>{a.label}</b>{a.coin_total == null ? <span className="sub2">{t('本季度兑换总数未公布')}</span>
+          : <span className={`sub2 ${a.over ? 'neg' : ''}`} style={a.over ? { color: 'var(--bad)' } : undefined}>{t('本季度兑换总数 {0}', { 0: money(a.coin_total) })}{a.over && t('，算力预算超出 {0}，请驳回部分算力行', { 0: money(num(a.due) - num(a.coin_total)) })}</span>}</>}</td>
+        <td>{k === 0 && t('应充值')}</td>
+        <td className="r">{k === 0 && <>{money(a.due)}{r > 0.005 && <span className="sub2 neg">{t('还差')} {money(r)}</span>}{r < -0.005 && <span className="sub2 neg">{t('超出')} {money(-r)}</span>}</>}</td>
+        <td><select value={p.fp} disabled={dis} onChange={(e) => editQ(a, i, { fp: e.target.value })} aria-label={t('项目')}>
+          <option value="">{t('选项目')}</option>
+          {fundOpts.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+          {p.fp && !fundOpts.some((f) => f.id === p.fp) && <option value={p.fp}>{fund.get(p.fp)?.name ?? p.fp}</option>}
+        </select></td>
+        <td><select value={p.sub} disabled={dis || !p.fp} onChange={(e) => editQ(a, i, { sub: e.target.value })} aria-label={t('科目')}>
+          <option value="">{p.fp ? t('选科目') : '—'}</option>
+          {(subsOf.get(p.fp) ?? []).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+          {p.sub && !(subsOf.get(p.fp) ?? []).some((x) => x.id === p.sub) && <option value={p.sub}>{subName.get(p.sub) ?? p.sub}</option>}
+        </select></td>
+        <td className="r"><input type="number" min={0} step="0.01" style={{ width: '9em' }} value={p.amount} disabled={dis} aria-label={t('金额')} onChange={(e) => editQ(a, i, { amount: e.target.value })} />
+          {p.sug && <> <Badge tone="pri">{t('建议')}</Badge></>}{p.card && <span className="sub2">{t('已挂卡 {0}', { 0: p.card })}</span>}</td>
+        <td className="r"><div className="acts">
+          {!dis && all.length > 1 && <button className="ghost sm" onClick={() => setQdraft((dd) => ({ ...dd, [a.q]: all.filter((_, x) => x !== i) }))} title={t('去掉这一份')}>{t('去掉')}</button>}
+          {k === 0 && !dis && <button className="ghost sm" onClick={() => setQdraft((dd) => ({ ...dd, [a.q]: [...all, { fp: '', sub: '', amount: String(Math.max(r, 0)) }] }))}>{t('拆分')}</button>}
+        </div></td>
+      </tr>));
+  };
+  // 算力行：只读，写各季度金额和已兑换；可以驳回
+  const coinRow = (l: LineExec, showTopic = true) => { const tp = topicOf(l), canRej = editable && y.stage === 'fixed' && !issuedOf.get(tp?.id ?? '')?.issued_at; return (
+    <tr key={l.id} data-line={l.id} data-coin="1"><td />
+      <td>{showTopic && <>{tp?.name ?? '—'}<span className="sub2">{tp?.code}</span></>}</td>
+      <td className="wrap">{l.purpose}</td><td>{cat.get(l.category_id) ?? '—'}</td><td className="r">{money(l.fixed)}</td>
+      <td colSpan={3} className="wrap"><Badge>{t('按季度 API 充值')}</Badge> <span className="sub2">{[l.q1, l.q2, l.q3, l.q4].map((v, i) => t('第{0}季度 {1}', { 0: i + 1, 1: money(v) })).join(' · ')} · {t('已兑换')} {money(l.used)}</span></td>
+      <td className="r">{canRej && <button className="ghost sm" onClick={() => rejectAct(l)}>{t('驳回')}</button>}</td></tr>); };
+  const apiDue = quarters.reduce((x, a) => x + num(a.due), 0), apiPl = quarters.reduce((x, a) => x + sumOf(qPartsOf(a.q)), 0);
+  const apiBody = (quarters.length > 0 || coinLines.length > 0) && <tbody key="api" id="acct-api">
+    <tr className="grp"><th colSpan={9} scope="colgroup" style={{ textAlign: 'left' }}>{t('算力与模型接口 · 按季度 API 充值')}<span className="sub2">{t('应充值合计 {0} · 已放 {1} · 算力行 {2} 行', { 0: money(apiDue), 1: money(apiPl), 2: coinLines.length })}</span></th></tr>
+    {quarters.flatMap((a) => qRowsOf(a))}
+    {coinLines.map((l) => coinRow(l))}
+  </tbody>;
   const head = (label: ReactNode, extra?: ReactNode, cls = 'grp') => <tr className={cls}><th colSpan={COLS} scope="colgroup" style={{ textAlign: 'left' }}>{label}{extra && <span className="sub2">{extra}</span>}</th></tr>;
 
   // ---------- 分组 ----------
@@ -216,17 +318,22 @@ export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards
     if (open.length > 0) {
       body.push(<tbody key="open" id="acct-open">{head(t('还没放'), t('{0} 行，合计 {1}', { 0: open.length, 1: money(open.reduce((s, l) => s + rest(l), 0)) }))}{open.flatMap((l) => rowsOf(l))}</tbody>);
     }
+    if (apiBody) body.push(apiBody);
     for (const fp of fundIds) {
       const src = source.get(fp) ?? 0, pl = placed.get(fp) ?? 0, left = r2(src - pl);
-      const subs = [...new Set(live.flatMap((l) => partsOf(l.id).filter((p) => p.fp === fp && num(p.amount) > 0).map((p) => p.sub)))]
+      const qps = (sb: string) => quarters.flatMap((a) => qPartsOf(a.q).filter((p) => p.fp === fp && p.sub === sb && num(p.amount) > 0).map((p) => ({ a, p })));
+      const subs = [...new Set([...live.flatMap((l) => partsOf(l.id).filter((p) => p.fp === fp && num(p.amount) > 0).map((p) => p.sub)),
+        ...quarters.flatMap((a) => qPartsOf(a.q).filter((p) => p.fp === fp && num(p.amount) > 0).map((p) => p.sub))])]
         .sort((a, b) => (subName.get(a) ?? '').localeCompare(subName.get(b) ?? ''));
       body.push(<tbody key={fp} data-fund={fp}>
         {head(fund.get(fp)?.name ?? t('（项目已删除）'), <>{t('本年度可用')} {money(src)} · {t('已放')} {money(pl)} · {t('剩余')} <b className={left < 0 ? 'neg' : ''} style={left < 0 ? { color: 'var(--bad)' } : undefined}>{money(left)}</b></>)}
         {subs.length === 0 ? <tr><td colSpan={COLS} className="sub2">{t('还没有预算行放到这个项目上。')}</td></tr> : subs.flatMap((sb) => {
           const ls = live.filter((l) => partsOf(l.id).some((p) => p.fp === fp && p.sub === sb && num(p.amount) > 0));
-          const tot = ls.reduce((s, l) => s + partsOf(l.id).filter((p) => p.fp === fp && p.sub === sb).reduce((x, p) => x + num(p.amount), 0), 0);
-          return [<tr key={`${fp}|${sb}`} className="grp2"><td /><td colSpan={COLS - 1}><b>{subName.get(sb) ?? '—'}</b><span className="sub2">{t('{0} 行，合计 {1}', { 0: ls.length, 1: money(tot) })}</span></td></tr>,
-            ...ls.flatMap((l) => rowsOf(l, (p) => p.fp === fp && p.sub === sb))];
+          const aps = qps(sb);
+          const tot = ls.reduce((s, l) => s + partsOf(l.id).filter((p) => p.fp === fp && p.sub === sb).reduce((x, p) => x + num(p.amount), 0), 0) + aps.reduce((x, v) => x + num(v.p.amount), 0);
+          return [<tr key={`${fp}|${sb}`} className="grp2"><td /><td colSpan={COLS - 1}><b>{subName.get(sb) ?? '—'}</b><span className="sub2">{t('{0} 行，合计 {1}', { 0: ls.length + aps.length, 1: money(tot) })}</span></td></tr>,
+            ...ls.flatMap((l) => rowsOf(l, (p) => p.fp === fp && p.sub === sb)),
+            ...aps.map(({ a, p }) => <tr key={`${fp}|${sb}|q${a.q}`} data-q={a.q}><td /><td colSpan={4}>{a.label}</td><td>{fund.get(fp)?.name ?? '—'}</td><td>{subName.get(sb) ?? '—'}</td><td className="r">{money(p.amount)}{p.card && <span className="sub2">{t('已挂卡 {0}', { 0: p.card })}</span>}</td><td /></tr>)];
         })}
       </tbody>);
     }
@@ -234,13 +341,18 @@ export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards
     const tops = [...new Set(lines.map((l) => topicOf(l)?.id ?? l.project_id))]
       .map((id) => ({ id, p: proj.get(id), tv: issuedOf.get(id) })).sort((a, b) => (a.p?.code ?? '').localeCompare(b.p?.code ?? ''));
     body = tops.map(({ id, p, tv }) => {
-      const ls = live.filter((l) => (topicOf(l)?.id ?? l.project_id) === id);
-      const fx = ls.reduce((s, l) => s + num(l.fixed), 0), pl = ls.reduce((s, l) => s + sumOf(partsOf(l.id)), 0);
+      const ls = live.filter((l) => (topicOf(l)?.id ?? l.project_id) === id), cs = coinLines.filter((l) => (topicOf(l)?.id ?? l.project_id) === id);
+      const fx = ls.reduce((s, l) => s + num(l.fixed), 0) + cs.reduce((s, l) => s + num(l.fixed), 0), pl = ls.reduce((s, l) => s + sumOf(partsOf(l.id)), 0);
       return <tbody key={id} data-topic={id}>
         {head(<>{p?.name ?? '—'}<span className="sub2">{p?.code}</span></>, <>{t('核定数')} {money(fx)} · {t('已放')} {money(pl)} · {tv?.issued_at ? <Badge tone="ok">{t('核算完成')}</Badge> : <Badge tone="warn">{t('未完成')}</Badge>} {tv && topicActs(tv)}</>)}
-        {ls.length === 0 ? <tr><td colSpan={COLS} className="sub2">{t('各行都已驳回。')}</td></tr> : ls.flatMap((l) => rowsOf(l, undefined, false))}
+        {ls.length + cs.length === 0 ? <tr><td colSpan={COLS} className="sub2">{t('各行都已驳回。')}</td></tr> : ls.flatMap((l) => rowsOf(l, undefined, false))}
+        {cs.map((l) => coinRow(l, false))}
       </tbody>;
     });
+    if (quarters.length > 0) body.unshift(<tbody key="api" id="acct-api">
+      <tr className="grp"><th colSpan={COLS} scope="colgroup" style={{ textAlign: 'left' }}>{t('算力与模型接口 · 按季度 API 充值')}<span className="sub2">{t('应充值合计 {0} · 已放 {1}', { 0: money(apiDue), 1: money(apiPl) })}</span></th></tr>
+      {quarters.flatMap((a) => qRowsOf(a))}
+    </tbody>);
   }
   if (rejected.length > 0) body.push(<tbody key="rejected" id="acct-rejected">
     {head(t('已驳回'), t('{0} 行，挡着核算完成：等课题负责人调整、审核通过后再放', { 0: rejected.length }))}
@@ -263,10 +375,10 @@ export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards
           <button className="sm" aria-pressed={group === 'topic'} onClick={() => setGroup('topic')}>{t('按课题')}</button>
         </span>
         {editable && <>
-          <button className="ghost sm" disabled={busy || open.length === 0} onClick={suggest}>{t('按建议填')}</button>
-          <button className="sm" disabled={busy || dirty.length === 0 || errors.length > 0} onClick={save}>{dirty.length ? t('保存（{0} 行）', { 0: dirty.length }) : t('保存')}</button>
-          {dirty.length > 0 && <button className="ghost sm" disabled={busy} onClick={() => { setDraft({}); setMsg({}); }}>{t('放弃修改')}</button>}
-          {dirty.length > 0 && <Badge tone="warn">{tn('{0} 行未保存', { 0: dirty.length })}</Badge>}
+          <button className="ghost sm" disabled={busy || (open.length === 0 && !quarters.some((a) => qRest(a) > 0.005))} onClick={suggest}>{t('按建议填')}</button>
+          <button className="sm" disabled={busy || dirty.length + qDirty.length === 0 || errors.length > 0} onClick={save}>{dirty.length + qDirty.length ? t('保存（{0} 行）', { 0: dirty.length + qDirty.length }) : t('保存')}</button>
+          {dirty.length + qDirty.length > 0 && <button className="ghost sm" disabled={busy} onClick={() => { setDraft({}); setQdraft({}); setMsg({}); }}>{t('放弃修改')}</button>}
+          {dirty.length + qDirty.length > 0 && <Badge tone="warn">{tn('{0} 行未保存', { 0: dirty.length + qDirty.length })}</Badge>}
         </>}
       </div>
       {editable && sel.size > 0 && <div className="actions" style={{ justifyContent: 'flex-start', flexWrap: 'wrap', gap: 8 }} id="acct-bulk">

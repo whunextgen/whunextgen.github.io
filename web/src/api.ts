@@ -359,6 +359,9 @@ export interface LineAdjust { id: string; line_id: string; year: number; project
   q1: string; q2: string; q3: string; q4: string; amount: string; old_fixed: string | null; note: string; reject_note: string | null;
   status: 'pending' | 'approved' | 'returned'; submitted_at: string; decided_at: string | null; decide_note: string | null;
   submitted_by_name: string | null; decided_by_name: string | null; can_decide: boolean }
+/** 算力与模型接口按季度汇成的 API 充值行（0312）：每年四条，应充值 = 没驳回的算力行这一季度的合计 */
+export interface ApiPart { id: string; fund_project_id: string; fund_project_name: string; card_id: string | null; card_no: string | null; subject_id: string; subject_name: string; amount: string | number }
+export interface ApiRecharge { year: number; q: number; label: string; due: string; placed: string; coin_total: string | null; over: boolean; parts: ApiPart[] }
 export interface LinePick { id: string; project_id: string; project_code: string; project_name: string; category_id: string; category_name: string; purpose: string }
 export interface BudgetRevision { id: string; line_id: string; year: number; project_id: string; purpose: string; old_amount: string; new_amount: string; note: string | null; revised_by_name: string | null; revised_at: string }
 export interface BudgetReview { id: string; year: number; quarter: number; project_id: string; note: string | null; reviewed_by_name: string | null; reviewed_at: string }
