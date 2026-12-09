@@ -713,7 +713,7 @@ await db.exec(`set role app_api`);
 const D7 = '2027-05-10';
 await as(U.fin, D7);
 await raises('没设科目对应不能自动下达', /尚未设置预算科目对应的学校科目，请先在「预算参数」中设置/, `select auto_allocate(2027)`);
-await raises('核定数没对到卡不能下达', /3 行核定数未分配至经费卡，合计 300000/, `select advance_budget_year(2027, 'issue')`);
+await raises('核定数没放完不能登记学校下达', /3 行核定数未放到项目·科目上，合计 300000/, `select advance_budget_year(2027, 'issue')`);
 await as(U.lead, D7);
 await raises('项目负责人不能设科目对应', /./, `select set_category_subjects($1, $2)`, [cE, JSON.stringify([SUB.S.equip])]);
 await as(U.fin, D7);
@@ -752,7 +752,7 @@ eq((await q(`select * from api.line_pick`)).length, 0, '没下达之前提交支
 await raises('没下达不能按项目支出', /年度预算尚未下达/, `select submit_project_request($1, $2, 'GPU 节点', 1000, '2027-06-30')`, [L1, TY['服务器与 GPU']]);
 await raises('项目负责人不能下达', /./, `select advance_budget_year(2027, 'issue')`);
 await as(U.dir, D7);
-await raises('已经下达到卡的不能直接退回', /已有预算行放到经费卡，请先撤回核算、清空分配再退回/, `select advance_budget_year(2027, 'reopen')`);
+await raises('已经下达到卡的不能直接退回', /已有预算行放到项目·科目上，请先撤回核算、清空再退回/, `select advance_budget_year(2027, 'reopen')`);
 await as(U.fin, D7);
 await q(`select advance_budget_year(2027, 'issue')`);
 ok((await one(`select stage, issued_at from api.budget_year where year = 2027`)).stage === 'issued', '全部对到卡之后财务岗下达');
@@ -3901,9 +3901,9 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
     await raises('课题负责人不能自己下达', /./, `select issue_topic($1, $2)`, [Y27.year, TP.id]);
     ok((await q(`select 1 from api.line_pick where id = $1`, [LN])).length === 0, '下达前选不到这行预算');
     await as(U.fin);
-    ok((await one(`select can_issue from api.topic_issue where year = $1 and project_id = $2`, [Y27.year, TP.id])).can_issue === true, '财务岗可以审核下达');
+    ok((await one(`select can_issue from api.topic_issue where year = $1 and project_id = $2`, [Y27.year, TP.id])).can_issue === false, '各行没放完：还不能核算完成（0309）');
     // 经费卡由财务岗手动匹配，系统只推荐（0142）：未分配的行不能下达，推荐不写入
-    await raises('未分配到经费卡的课题不能审核下达', /尚未分配到经费卡/, `select issue_topic($1, $2, '明细核对无误')`, [Y27.year, TP.id]);
+    await raises('没放完的课题不能核算完成', /尚未放完/, `select issue_topic($1, $2, '明细核对无误')`, [Y27.year, TP.id]);
     const SG = (await one(`select suggest_allocation($1) v`, [LN])).v;
     ok(Array.isArray(SG.parts), '财务岗可以取到推荐分配', JSON.stringify(SG));
     await db.exec(`reset role`);
@@ -3922,6 +3922,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
       parts = null;
     }
     if (parts) await q(`select allocate_line($1, $2::jsonb)`, [LN, JSON.stringify(parts)]);
+    ok((await one(`select can_issue from api.topic_issue where year = $1 and project_id = $2`, [Y27.year, TP.id])).can_issue === true, '放完后财务岗可以核算完成');
     await q(`select issue_topic($1, $2, '明细核对无误')`, [Y27.year, TP.id]);
     const issued = true;
     if (issued) {

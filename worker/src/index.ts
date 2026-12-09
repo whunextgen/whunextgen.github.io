@@ -427,6 +427,11 @@ export const RPC: Record<string, [string, string][]> = {
   revise_fixed: [['id', 'uuid'], ['amount', 'numeric'], ['note', 'text']],
   adjust_fixed: [['id', 'uuid'], ['amount', 'numeric'], ['note', 'text']],
   suggest_allocation: [['id', 'uuid']],
+  // 第 04 步核算表（0309）：各行放到项目·科目上（不挂卡）、推荐、驳回
+  place_lines: [['year', 'int'], ['parts', 'jsonb']],
+  suggest_placement: [['year', 'int']],
+  reject_line: [['id', 'uuid'], ['note', 'text']],
+  unreject_line: [['id', 'uuid']],
   ask_snapshot_access: [['snapshot', 'uuid']],
   submit_split: [['expense_type_id', 'uuid'], ['title', 'text'], ['eta_date', 'date'], ['path', 'text'], ['parts', 'jsonb']],
   save_resource: [['id', 'uuid'], ['kind', 'text'], ['name', 'text'], ['ref', 'text'], ['total', 'numeric'], ['unit', 'text'], ['note', 'text'], ['active', 'boolean']],

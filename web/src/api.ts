@@ -199,6 +199,8 @@ export interface Req {
   step: 'confirm' | 'director' | 'check' | null; over_amount: string | null; self_confirmed: boolean | null; return_note: string | null;
   project_name: string | null; line_purpose: string | null; requester_name: string | null; confirmed_by_name: string | null; checked_by_name: string | null; can_confirm: boolean;
   school_name?: string | null; school_code?: string | null;
+  /** 学校下达登记卡号之前提交的：card_id 为空，记在核算放的项目上 */
+  fund_project_id?: string | null; fund_project_name?: string | null;
 }
 export interface Change { id: string; card_id: string; reason: string; status: 'pending' | 'filed' | 'approved' | 'rejected';
   approved_on: string | null; created_at: string; lines: { subject_id: string; delta: number }[] | null }
@@ -341,14 +343,17 @@ export interface BudgetYear { year: number; due_date: string; stage: BudgetStage
 export interface ProjectBudget { id: string; year: number; project_id: string; status: 'draft' | 'submitted' | 'returned'; return_note: string | null; submitted_at: string | null; submitted_by_name: string | null; issued_at?: string | null }
 export interface BudgetLine { id: string; budget_id: string; year: number; project_id: string; category_id: string; purpose: string; q1: string; q2: string; q3: string; q4: string;
   declared: string; applied: string | null; adjust_note: string | null; fixed: string | null;
-  resource_id: string | null; resource_name: string | null; resource_kind: 'api' | 'asset' | null; resource_unit: string | null; plan_qty: string | null }
+  resource_id: string | null; resource_name: string | null; resource_kind: 'api' | 'asset' | null; resource_unit: string | null; plan_qty: string | null;
+  rejected_at?: string | null; reject_note?: string | null; rejected_by_name?: string | null }   // 第 04 步核算时驳回（0309）
 export interface ResourcePlan { id: string; year: number; project_id: string; project_code: string; project_name: string; category_name: string; purpose: string;
   resource_id: string; resource_name: string; kind: 'api' | 'asset'; unit: string | null; plan_qty: string; asked: string; granted: string; open: boolean; project_kind: 'project' | 'public' }
 export interface CategorySubject { category_id: string; subject_id: string }
-export interface BudgetAlloc { id: string; line_id: string; year: number; project_id: string; card_id: string | null; card_no: string | null; card_name: string | null; end_rule: 'recall' | 'carry'; card_end: string;
-  subject_id: string; subject_name: string; amount: string; used: string; actual: string }
+// 一行预算放到哪个项目·科目上多少（0309）：核算时不挂卡，card_* 为空，到第 06 步下达时再挂
+export interface BudgetAlloc { id: string; line_id: string; year: number; project_id: string; card_id: string | null; card_no: string | null; card_name: string | null; end_rule: 'recall' | 'carry' | null; card_end: string | null;
+  subject_id: string; subject_name: string; amount: string; used: string; actual: string; fund_project_id: string; fund_project_name: string }
 export interface LineExec { id: string; year: number; project_id: string; category_id: string; purpose: string; q1: string; q2: string; q3: string; q4: string;
-  fixed: string | null; allocated: string; used: string; actual: string; pending: string; a1: string; a2: string; a3: string; a4: string }
+  fixed: string | null; allocated: string; used: string; actual: string; pending: string; a1: string; a2: string; a3: string; a4: string;
+  rejected_at?: string | null; reject_note?: string | null; rejected_by_name?: string | null }
 export interface LinePick { id: string; project_id: string; project_code: string; project_name: string; category_id: string; category_name: string; purpose: string }
 export interface BudgetRevision { id: string; line_id: string; year: number; project_id: string; purpose: string; old_amount: string; new_amount: string; note: string | null; revised_by_name: string | null; revised_at: string }
 export interface BudgetReview { id: string; year: number; quarter: number; project_id: string; note: string | null; reviewed_by_name: string | null; reviewed_at: string }

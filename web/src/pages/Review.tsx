@@ -141,7 +141,7 @@ export function Review({ me, start, embed, only }: { me: Me; start: string; embe
                       {Q.map((k, i) => <td key={k} className="r">{qp(l, i) > 0 ? money(qp(l, i)) : '—'}<div className="sub2">{num(l[A[i]]) > 0 ? money(l[A[i]]) : '—'}</div></td>)}
                       <td className="r">{money(l.fixed)}{num(l.fixed) > num(l.allocated) && <span className="sub2 neg">{money(num(l.fixed) - num(l.allocated))} {t('待下达')}</span>}</td>
                       <td className={`r ${left < 0 ? 'neg' : ''}`}>{money(left)}<div className="sub2">{t('已用')} {money(l.used)}</div></td>
-                      {seesCards && <td className="wrap">{al.length === 0 ? '—' : al.map((a) => <div key={a.id}>{a.card_name ?? '—'}<span className="sub2">{money(a.amount)}{t('，已用')} {money(a.used)}</span></div>)}</td>}
+                      {seesCards && <td className="wrap">{al.length === 0 ? '—' : al.map((a) => <div key={a.id}>{a.card_name ?? `${a.fund_project_name} · ${a.subject_name}`}<span className="sub2">{money(a.amount)}{t('，已用')} {money(a.used)}</span></div>)}</td>}
                       <td className="r">{director && editable && <button className="ghost sm" onClick={() => setAct(reviseAct(p, l))}>{t('调整')}</button>}
                         {editable && p.kind !== 'public' && p.owner_id === me.id && <button className="ghost sm" onClick={() => setAct(changeAct(p, l))}>{t('申请调整')}</button>}</td></tr>); })}</tbody>
                 </table></div>

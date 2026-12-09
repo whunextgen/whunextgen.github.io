@@ -91,6 +91,11 @@ textarea{width:100%;font:400 13px/1.5 var(--mono)}
 .empty{color:var(--mute);margin:0;padding:2px 0}
 .sub2{color:var(--mute);font-size:12px}
 tr.subrow td{background:var(--raise);font-size:13px}
+/* 第 04 步核算表（Account.tsx）：分组表头、科目小标题、未保存的行 */
+table.acct tr.grp th{background:var(--raise);font-weight:600;padding-top:10px}
+table.acct tr.grp2 td{font-size:13px;color:var(--mute)}
+table.acct tr.dirty td{background:#fff6e0}
+table.acct select{max-width:14em}
 p.sub2{margin:12px 0 0}
 .g2,.g3{display:grid;gap:16px;align-items:stretch}
 .g2{grid-template-columns:repeat(2,minmax(0,1fr))}

@@ -3,7 +3,7 @@
 // 二、按 stage 自动落步：declare 照原来 01/02/03，fixed → 04 核算，issued → 07 执行，closed → 08 复盘；
 // 三、04 核算：按课题「核算完成」「撤回核算」（函数照旧 issue_topic / unissue_topic），状态叫已核算、已分完待核算完成，说明里写清核算完成即可提支出申请、
 //     放不到项目·科目的驳回给课题负责人；没有年度一级的下达；
-// 四、05 申请：按项目（经费卡所属的项目）、学校科目合计已放到经费卡的预算，只读；
+// 四、05 申请：按项目（0309 起按 budget_allocation.fund_project_id）、科目合计已放的预算，只读；
 // 五、06 下达：「登记学校已下达」在这一步，调的是 advance_budget_year('issue')；行没放完不能点；登记后只写登记日期；
 // 六、通知卡片：评定完成转入核算（旧消息转入下达）到第 04 步，标题「年度核算」；核算完成的通知到课题页；
 // 七、预算行季度：页面上写「第1季度（11–1月）」等；2026 年度及以前照自然季度；
@@ -87,7 +87,9 @@ const pick = (k, extra = {}) => ({ year: 2027, project_id: id(k), project_name: 
 const ti = (k, fixed, allocated, extra = {}) => ({ year: 2027, project_id: id(k), code: `C${k}`, name: `虚构课题C${k}`, status: 'submitted', issued_at: null, issued_by_name: null, issue_note: null, fixed: String(fixed), allocated: String(allocated), can_issue: true, can_unissue: false, ...extra });
 const line = (k, p, fixed, allocated, extra = {}) => ({ id: id(k), year: 2027, project_id: id(p), category_id: CAT, purpose: `虚构用途${k}`, q1: '0', q2: '0', q3: '0', q4: '0', fixed: String(fixed), allocated: String(allocated), used: '0', actual: '0', pending: '0', a1: '0', a2: '0', a3: '0', a4: '0', ...extra });
 const card = (cid, no, fp, extra = {}) => ({ card_id: cid, card_no: no, name: `虚构经费卡${no}`, status: 'active', start_date: '2026-11-01', cutoff_date: '2027-12-31', settle_date: null, end_rule: 'carry', avail: '500000', project_id: fp, year: 2027, priority: null, template_id: id(990), ...extra });
-const alloc = (k, lineK, p, cid, no, subject, amount) => ({ id: id(k), line_id: id(lineK), year: 2027, project_id: id(p), card_id: cid, card_no: no, card_name: `虚构经费卡${no}`, end_rule: 'carry', card_end: '2027-12-31', subject_id: id(950), subject_name: subject, amount: String(amount), used: '0', actual: '0' });
+// 0309：05 申请按 budget_alloc.fund_project_id 分组（核算时不挂卡；这里的几份已挂了卡，卡名照列）
+const FP_OF = { [K1]: [FP1, '虚构项目甲'], [K2]: [FP1, '虚构项目甲'], [K3]: [FP2, '虚构项目乙'] };
+const alloc = (k, lineK, p, cid, no, subject, amount) => ({ id: id(k), line_id: id(lineK), year: 2027, project_id: id(p), card_id: cid, card_no: no, card_name: `虚构经费卡${no}`, end_rule: 'carry', card_end: '2027-12-31', subject_id: id(subject === '设备费' ? 950 : 951), subject_name: subject, amount: String(amount), used: '0', actual: '0', fund_project_id: FP_OF[cid][0], fund_project_name: FP_OF[cid][1] });
 const BASE = {
   budget_year: [year(2027, 'fixed')],
   budget_plan: [{ year: 2027, published: true, plan_at: '2026-10-20', plan_by_name: '虚构中心负责人', total: '1000000', modules: null, tiers: '' }],
@@ -128,13 +130,13 @@ assert.equal(sel(page(ME.财务岗, 2027, '', 'from=budget')), 4, '#/budget（�
 
 // ---------- 三、04 核算 ----------
 assert.equal(ISSUE_STATE.issued[0], '已核算'); n++;
-assert.equal(ISSUE_STATE.ready[0], '已分完待核算完成'); n++;
-assert.equal(ISSUE_STATE.unalloc[0], '待分经费卡', '待分经费卡不改'); n++;
+assert.equal(ISSUE_STATE.ready[0], '已放完待核算完成'); n++;
+assert.equal(ISSUE_STATE.unalloc[0], '还没放', '0309：核算放到项目·科目上，不再叫待分经费卡'); n++;
 assert.equal(issueNext('ready', 'fixed', false), '财务岗点「核算完成」'); n++;
 for (const who of ['财务岗', '中心负责人']) {
   const h = page(ME[who], 2027, '04');
   assert.ok(h.includes('核算完成的课题即可提支出申请，批不批由财务岗定。') && h.includes('放不到任何项目·科目上的预算行，驳回给课题负责人。'), `${who}：04 的说明写清核算完成即可提支出申请、放不下的驳回`); n++;
-  assert.ok(h.includes('各课题核算情况') && h.includes('1 个已核算') && h.includes('1 个已分完待核算完成'), `${who}：04 页首各课题核算情况`); n++;
+  assert.ok(h.includes('各课题核算情况') && h.includes('1 个已核算') && h.includes('1 个已放完待核算完成'), `${who}：04 页首各课题核算情况`); n++;
   assert.ok(h.includes('按课题核算') && h.includes('>核算完成<') && h.includes('>撤回核算<'), `${who}：按课题「核算完成」「撤回核算」`); n++;
   for (const s of ['审核下达', '审核通过并下达', '撤销下达', '年度整体下达', '>登记学校已下达<', 'id="school-issue"', '按项目报学校']) { assert.ok(!h.includes(s), `${who}：04 没有「${s}」`); n++; }
 }
@@ -169,7 +171,7 @@ for (const who of ['财务岗', '中心负责人']) {
 }
 FIX = { ...BASE, line_exec: [line(1, 1, 30000, 30000), line(2, 2, 20000, 5000)] };
 { const h = page(ME.财务岗, 2027, '06');
-  assert.ok(/<button[^>]*disabled[^>]*>登记学校已下达<\/button>/.test(h) && h.includes('尚有 1 行未放到经费卡') && h.includes('href="#/budget-year/2027/04"'), '还有行没放到经费卡：不能登记，提示回 04'); n++; }
+  assert.ok(/<button[^>]*disabled[^>]*>登记学校已下达<\/button>/.test(h) && h.includes('尚有 1 行未放到项目·科目上') && h.includes('href="#/budget-year/2027/04"'), '还有行没放到项目·科目上：不能登记，提示回 04'); n++; }
 FIX = { ...BASE, budget_year: [year(2027, 'issued', { issued_at: '2026-12-20T08:00:00Z' })] };
 { const h = page(ME.财务岗, 2027, '06');
   assert.ok(h.includes('2026-12-20 登记学校已下达，年度在执行中') && !h.includes('>登记学校已下达<'), '已登记：只写登记日期，没有按钮'); n++; }
@@ -220,10 +222,10 @@ const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isD
 for (const f of walk('web/src')) { const s = readFileSync(f, 'utf8'); assert.ok(!/t\('1–3 月'\)|t\('10–12 月'\)|批复前（1–3 月）/.test(s), `${f} 不再写死自然季度`); n++; }
 const budgetSrc = readFileSync('web/src/pages/Budget.tsx', 'utf8');
 assert.ok(budgetSrc.includes('const QN = lineQN(year);') && readFileSync('web/src/pages/Review.tsx', 'utf8').includes('QN = lineQM(year)'), '预算编制、复盘按年度取季度名'); n++;
-assert.ok(issueSrc.includes('day(c.start_date) <= budgetYearEnd(year) && day(c.cutoff_date) >= budgetYearStart(year)'), '分配框里可选的经费卡按中心年度（与 allocate_line 一致）'); n++;
+assert.ok(!issueSrc.includes("rpc('allocate_line'") && !issueSrc.includes("rpc('suggest_allocation'"), '0309：第 04 步不再逐行分到经费卡（对话框撤掉），改用核算表'); n++;
 // 英文词典
 const en = readFileSync('web/src/i18n-en.ts', 'utf8');
-for (const l of ['核算', '核算完成', '撤回核算', '登记学校已下达', '按项目报学校', '已核算', '已分完待核算完成', '第{0}季度（{1}）', '11–1月', '八步：方案 › 申档 › 评定 › 核算 › 申请 › 下达 › 执行 › 复盘']) { assert.ok(en.includes(`\n  ${JSON.stringify(l)}:`), `英文词典里有「${l}」`); n++; }
+for (const l of ['核算', '核算完成', '撤回核算', '登记学校已下达', '按项目报学校', '已核算', '已放完待核算完成', '第{0}季度（{1}）', '11–1月', '八步：方案 › 申档 › 评定 › 核算 › 申请 › 下达 › 执行 › 复盘']) { assert.ok(en.includes(`\n  ${JSON.stringify(l)}:`), `英文词典里有「${l}」`); n++; }
 
 // ---------- 八、数据库（0308） ----------
 for (const [d, fy, fq] of [['2026-10-31', 2026, 4], ['2026-11-15', 2027, 1], ['2027-01-31', 2027, 1], ['2027-02-01', 2027, 2], ['2027-10-31', 2027, 4], ['2027-11-01', 2028, 1]]) {

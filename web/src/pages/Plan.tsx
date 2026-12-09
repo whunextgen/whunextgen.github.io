@@ -122,7 +122,7 @@ export function PlanPage({ me, start, part }: { me: Me; start: string; part?: 'p
             {byTier.map(({ tv, ks }) => <li key={tv.id}>{t('定为「{name}」（{0}）{1} 个：{2}', { name: tv.name, 0: money(tv.amount), 1: ks.length, 2: ks.map((k) => k.project_name).join(t('、')) })}</li>)}
             <li>{rejected.length > 0 ? t('不予通过 {0} 个：{1}', { 0: rejected.length, 1: rejected.map((k) => k.project_name).join(t('、')) }) : t('没有不予通过的课题。')}</li>
             <li>{meetings ? t('联席会议：{0}。', { 0: meetings }) : t('没有记录联席会议日期。')}</li>
-            <li>{tn('中心负责人已确认评定完成。定上限、分经费卡、核算在「{0}」办。', { 0: <a href={yearHref(year, '04')}>{t('第 04 步 · 核算')}</a> })}</li>
+            <li>{tn('中心负责人已确认评定完成。定上限、核算在「{0}」办。', { 0: <a href={yearHref(year, '04')}>{t('第 04 步 · 核算')}</a> })}</li>
           </ul>
           <div className="scroll"><table className="tight">
             <thead><tr><th>{t('课题')}</th><th>{t('类别')}</th><th>{t('负责人')}</th><th>{t('评定结果')}</th><th>{t('联席会议')}</th></tr></thead>

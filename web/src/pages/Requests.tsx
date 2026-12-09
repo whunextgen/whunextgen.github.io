@@ -80,7 +80,7 @@ export function RequestTable({ me, rows, subjectName, cardName, userName, cards,
                 <div className="sub2">{[r.code, r.requester_name ?? userName?.get(r.requested_by ?? ''), r.requested_by === me.id ? t('本人提交') : '',
                   r.path && `${r.path} ${r.stage}/${r.stages}`, r.split_group && t('分摊'), r.project_id && tagged?.has(r.project_id) && t('晨星'), r.emergency && t('紧急通道')].filter(Boolean).join(' · ')}</div>
                 {r.status === 'rejected' && r.return_note && <div className="sub2 neg">{t('原因：')}{r.return_note}</div>}</td>
-              {cardName && <td>{cardName.get(r.card_id ?? '') ?? '—'}</td>}
+              {cardName && <td>{cardName.get(r.card_id ?? '') ?? (!r.card_id && r.fund_project_name ? t('还没有经费卡（{0}）', { 0: r.fund_project_name }) : '—')}</td>}
               <td className="wrap">{r.project_name ?? projectName?.get(r.project_id ?? '') ?? '—'}<div className="sub2">{r.line_purpose ?? subjectName?.get(r.subject_id) ?? ''}</div></td>
               <td className="r">{money(r.amount)}{num(r.over_amount) > 0 && <div className="sub2 neg">{t('超预算')} {money(r.over_amount)}</div>}</td>
               <td>{r.status === 'posted' ? <>{day(r.posted_on)}<div className="sub2">{t('已入账')}{r.voucher_no ? ` ${r.voucher_no}` : ''}</div></> : day(r.eta_date)}</td>

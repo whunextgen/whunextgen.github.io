@@ -207,6 +207,7 @@ export function TopicPage({ me, id: idArg, tab: tabArg, start }: { me: Me; id: s
 
   // ---------- 预算 ----------
   const lineCards = (l: LineExec) => data.allocs.filter((a) => a.line_id === l.id);
+  const rejectedLines = data.lines.filter((l) => l.year === year && l.rejected_at && (l.project_id === r.id || data.projects.some((u) => u.id === l.project_id && u.parent_id === r.id)));
   const budgetTab = <>
     {yearTabs('budget')}
     {staff && y && <div className="actions" style={{ justifyContent: 'flex-start', margin: '0 0 12px' }}>
@@ -235,6 +236,12 @@ export function TopicPage({ me, id: idArg, tab: tabArg, start }: { me: Me; id: s
 
       <section className="card" id="sec-budget">
         <h3>{t('预算行')} <span className="h3sub">{t('{year} 年度 · {0}', { year, 0: STAGE_TEXT[y.stage] })}</span></h3>
+        {/* 第 04 步核算时放不下、驳回的行（0309）：写清理由；核定数暂不变，要调整找财务岗 */}
+        {rejectedLines.length > 0 && <div className="msg bad" id="sec-rejected">
+          <b>{t('核算时驳回的预算行')}</b>
+          <ul>{rejectedLines.map((l) => <li key={l.id}>{l.purpose}<span className="sub2">{cat.get(l.category_id) ?? '—'} · {t('核定数')} {money(l.fixed)}</span>{t('：')}{l.reject_note}<span className="sub2">{l.rejected_by_name ?? ''} {day(l.rejected_at)}</span></li>)}</ul>
+          <div className="sub2">{t('核定数暂不变，这一行不能支出。如需调整请联系财务岗。')}</div>
+        </div>}
         {run && rows.length > 0 ? (
           <div className="scroll"><table>
             <thead><tr><th>{t('预算行')}</th><th className="r">{t('核定数')}</th><th className="r">{t('调剂')}</th><th style={{ minWidth: 160 }}>{t('执行')}</th><th className="r">{t('已承诺')}</th><th className="r">{t('已入账')}</th><th className="r">{t('剩余')}</th>{staff && <th>{t('经费卡')}</th>}</tr></thead>
@@ -244,7 +251,7 @@ export function TopicPage({ me, id: idArg, tab: tabArg, start }: { me: Me; id: s
                 <td>{num(l.fixed) > 0 && <Track segs={execSegs(num(l.fixed), num(l.actual), Math.max(num(l.used) - num(l.actual), 0), t('核定数'))} scale={Math.max(...rows.map((x) => num(x.fixed)))} />}</td>
                 <td className="r">{money(Math.max(num(l.used) - num(l.actual), 0))}{num(l.pending) > 0 && <div className="sub2">{t('其中待确认')} {money(l.pending)}</div>}</td>
                 <td className="r">{money(l.actual)}</td><td className={`r ${left < 0 ? 'neg' : ''}`}>{money(left)}</td>
-                {staff && <td className="wrap">{lineCards(l).length === 0 ? '—' : lineCards(l).map((a) => <div key={a.id}>{a.card_id ? <a href={`#/card/${a.card_id}`}>{a.card_name ?? a.card_no ?? '—'}</a> : a.card_name ?? '—'}<span className="sub2">{money(a.amount)}</span></div>)}</td>}</tr>); })}</tbody>
+                {staff && <td className="wrap">{lineCards(l).length === 0 ? '—' : lineCards(l).map((a) => <div key={a.id}>{a.card_id ? <a href={`#/card/${a.card_id}`}>{a.card_name ?? a.card_no ?? '—'}</a> : a.card_name ?? `${a.fund_project_name} · ${a.subject_name}`}<span className="sub2">{money(a.amount)}</span></div>)}</td>}</tr>); })}</tbody>
             <tfoot><tr><th scope="row">{t('合计')}</th><td className="r">{money(own.budget)}</td><td /><td /><td className="r">{money(Math.max(own.used - own.actual, 0))}</td><td className="r">{money(own.actual)}</td><td className="r">{money(own.budget - own.used)}</td>{staff && <td />}</tr></tfoot>
           </table></div>
         ) : !r.mine && draft.length > 0 ? (

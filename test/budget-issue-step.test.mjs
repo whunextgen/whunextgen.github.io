@@ -4,8 +4,8 @@
 // 二、年度自动落在哪一步按 stage：declare 照原来 01/02/03，fixed → 04 核算，issued → 07 执行，closed → 08 复盘；
 // 三、03 评定：评定中是评定表；评定完成后只读的结果摘要（立项/延续、各定什么档、不予通过、联席会议日期、中心负责人确认），
 //     「撤回评定完成」只给中心负责人、只在 fixed（原条件不变）；
-// 四、04 核算：页首「各课题核算情况」，七种状态各一例（已核算、待分经费卡、分了一部分、已分完待核算完成、没有明细、不予通过、本年度无预算）
-//     和「下一步谁办」；核算的先后说明；定上限、核算到经费卡也在这一步，登记学校下达不在这一步（在 06）；
+// 四、04 核算：页首「各课题核算情况」，七种状态各一例（已核算、还没放、放了一部分、已放完待核算完成、没有明细、不予通过、本年度无预算）
+//     和「下一步谁办」；核算的先后说明；定上限、核算表（放到项目·科目上，0309）也在这一步，登记学校下达不在这一步（在 06）；
 // 五、中心助理只看 03；
 // 六、站内链接与通知卡片：执行指向 07、复盘指向 08；手册、指南用新编号。
 import { PGlite } from '@electric-sql/pglite';
@@ -82,7 +82,7 @@ const pick = (k, extra = {}) => ({ year: 2027, project_id: id(k), project_name: 
   total: '0', drafts: 0, violation: null, meeting_on: '2026-11-20', decided_by_name: '虚构助理', kind: 'new', rejected: false, units: 0, ...extra });
 const cap = (k, amount) => ({ year: 2027, project_id: id(k), amount: String(amount), used: '0' });
 const ti = (k, fixed, allocated, extra = {}) => ({ year: 2027, project_id: id(k), code: `C${k}`, name: `虚构课题${k}`, status: 'submitted', issued_at: null, issued_by_name: null, issue_note: null, fixed: String(fixed), allocated: String(allocated), can_issue: true, can_unissue: false, ...extra });
-// 课题 1 已核算；2 待分经费卡；3 分了一部分；4 已分完待核算完成；5 没有明细（已定档，草稿）；6 没有明细（公共课题，方案直接确定）；7 不予通过；8 本年度无预算（有课题、没档次没上限）
+// 课题 1 已核算；2 还没放；3 放了一部分；4 已放完待核算完成；5 没有明细（已定档，草稿）；6 没有明细（公共课题，方案直接确定）；7 不予通过；8 本年度无预算（有课题、没档次没上限）
 const BASE = {
   budget_year: [year(2027, 'fixed')],
   budget_plan: [{ year: 2027, published: true, plan_at: '2026-10-20', plan_by_name: '虚构中心负责人', total: '1000000', modules: null, tiers: '' }],
@@ -148,22 +148,22 @@ for (const k of ['中心负责人', '中心助理']) {
   if (k === '中心助理') { assert.ok(h.includes('>定档<'), '中心助理在 03 录入评定结果'); n++; }
 }
 const hd = page(ME.中心负责人, 2027, '04');
-assert.ok(hd.includes('评定完成后在这里定上限、分经费卡、核算') && hd.includes('各课题上限合计') && !hd.includes('各课题核算情况'), '评定中：04 只提示，定上限照常'); n++;
+assert.ok(hd.includes('评定完成后在这里定上限、核算') && hd.includes('各课题上限合计') && !hd.includes('各课题核算情况'), '评定中：04 只提示，定上限照常'); n++;
 FIX = BASE;
 
 // ---------- 四、04 核算：各课题核算情况 ----------
 const cases = [
   [{ issued: true, rejected: false, cap: 30000, fixed: 30000, allocated: 30000 }, 'issued', '已核算'],
-  [{ issued: false, rejected: false, cap: 30000, fixed: 30000, allocated: 0 }, 'unalloc', '待分经费卡'],
-  [{ issued: false, rejected: false, cap: 10000, fixed: 10000, allocated: 4000 }, 'partial', '分了一部分'],
-  [{ issued: false, rejected: false, cap: 30000, fixed: 20000, allocated: 20000 }, 'ready', '已分完待核算完成'],
+  [{ issued: false, rejected: false, cap: 30000, fixed: 30000, allocated: 0 }, 'unalloc', '还没放'],
+  [{ issued: false, rejected: false, cap: 10000, fixed: 10000, allocated: 4000 }, 'partial', '放了一部分'],
+  [{ issued: false, rejected: false, cap: 30000, fixed: 20000, allocated: 20000 }, 'ready', '已放完待核算完成'],
   [{ issued: false, rejected: false, cap: 30000, fixed: 0, allocated: 0 }, 'nodetail', '没有明细'],
   [{ issued: false, rejected: true, cap: 0, fixed: 0, allocated: 0 }, 'rejected', '不予通过'],
   [{ issued: false, rejected: false, cap: 0, fixed: 0, allocated: 0 }, 'none', '本年度无预算'],
 ];
 for (const [r, st, nm] of cases) { assert.equal(issueState(r), st, `判定：${nm}`); n++; assert.equal(ISSUE_STATE[st][0], nm); n++; }
-assert.equal(issueNext('unalloc', 'fixed', false), '财务岗把核定数逐行分到经费卡'); n++;
-assert.equal(issueNext('partial', 'fixed', false), '财务岗把余下的核定数分到经费卡'); n++;
+assert.equal(issueNext('unalloc', 'fixed', false), '财务岗把核定数逐行放到项目·科目上，放不下的驳回'); n++;
+assert.equal(issueNext('partial', 'fixed', false), '财务岗把余下的核定数放到项目·科目上，放不下的驳回'); n++;
 assert.equal(issueNext('ready', 'fixed', false), '财务岗点「核算完成」'); n++;
 assert.equal(issueNext('nodetail', 'fixed', false), '课题负责人在课题页「预算」一栏补填明细并提交，提交即核定', '没有明细（已定档）：负责人补交（special_budget_open）'); n++;
 assert.equal(issueNext('nodetail', 'fixed', true), '财务岗补填明细并提交，提交即核定', '没有明细（公共课题）：财务岗补填'); n++;
@@ -173,11 +173,11 @@ for (const st of ['issued', 'rejected', 'none']) { assert.equal(issueNext(st, 'f
 const rowOf = (h, k) => h.match(new RegExp(`<tr id="p-${id(k)}" data-state="([a-z]+)">([\\s\\S]*?)</tr>`));
 for (const who of ['财务岗', '中心负责人']) {
   const h = page(ME[who], 2027, '04');
-  assert.ok(h.includes('各课题核算情况') && h.includes('8 个课题，1 个已核算，1 个已分完待核算完成，1 个分了一部分，1 个待分经费卡，2 个没有明细，1 个不予通过，1 个本年度无预算'), `${who}：04 页首有各课题核算情况和各状态个数`); n++;
-  for (const th of ['<th>档次</th>', '<th class="r">上限</th>', '<th class="r">核定数</th>', '<th class="r">已分到经费卡</th>', '<th>状态</th>', '<th>下一步谁办</th>']) { assert.ok(h.includes(th), `${who}：表头有 ${th}`); n++; }
+  assert.ok(h.includes('各课题核算情况') && h.includes('8 个课题，1 个已核算，1 个已放完待核算完成，1 个放了一部分，1 个还没放，2 个没有明细，1 个不予通过，1 个本年度无预算'), `${who}：04 页首有各课题核算情况和各状态个数`); n++;
+  for (const th of ['<th>档次</th>', '<th class="r">上限</th>', '<th class="r">核定数</th>', '<th class="r">已放</th>', '<th>状态</th>', '<th>下一步谁办</th>']) { assert.ok(h.includes(th), `${who}：表头有 ${th}`); n++; }
   for (const [k, st, must] of [
-    [1, 'issued', ['已核算', '虚构财务 2026-11-25', '甲档']], [2, 'unalloc', ['待分经费卡', '财务岗把核定数逐行分到经费卡', '30,000.00']],
-    [3, 'partial', ['分了一部分', '4,000.00', '乙档', '财务岗把余下的核定数分到经费卡']], [4, 'ready', ['已分完待核算完成', '财务岗点「核算完成」']],
+    [1, 'issued', ['已核算', '虚构财务 2026-11-25', '甲档']], [2, 'unalloc', ['还没放', '财务岗把核定数逐行放到项目·科目上，放不下的驳回', '30,000.00']],
+    [3, 'partial', ['放了一部分', '4,000.00', '乙档', '财务岗把余下的核定数放到项目·科目上，放不下的驳回']], [4, 'ready', ['已放完待核算完成', '财务岗点「核算完成」']],
     [5, 'nodetail', ['没有明细', '明细已填、未提交', '课题负责人在课题页「预算」一栏补填明细并提交']], [6, 'nodetail', ['没有明细', '方案直接确定', '50,000.00', '财务岗补填明细并提交']],
     [7, 'rejected', ['不予通过', '本年度没有预算']], [8, 'none', ['本年度无预算']],
   ]) {
@@ -187,7 +187,7 @@ for (const who of ['财务岗', '中心负责人']) {
     for (const s of must) { assert.ok(m[2].includes(s), `${who}：课题 ${k} 一行有「${s}」`); n++; }
   }
   assert.ok(!h.includes(`id="p-${id(9)}"`), `${who}：研究单元不单列`); n++;
-  assert.ok(h.includes('核算的先后：财务岗把一个课题的核定数逐行分到经费卡') && h.includes('学校下达后在「') && h.includes('年度进入第 07 步执行'), `${who}：说明核算、报学校、学校下达的先后`); n++;
+  assert.ok(h.includes('核算的先后：财务岗把一个课题的核定数逐行放到项目·科目上') && h.includes('学校下达后在「') && h.includes('年度进入第 07 步执行'), `${who}：说明核算、报学校、学校下达的先后`); n++;
   assert.ok(h.indexOf('id="issue-status"') < h.indexOf('各课题上限合计') && h.indexOf('各课题上限合计') < h.indexOf('id="issue"'), `${who}：04 依次是核算情况、定上限、核算到经费卡`); n++;
   assert.ok(h.includes('按课题核算') && h.includes('>核算完成<'), `${who}：按课题核算、核算完成在 04`); n++;
   assert.ok(!h.includes('>登记学校已下达<') && !h.includes('>年度整体下达<') && !h.includes('id="school-issue"'), `${who}：年度一级的下达不在 04（在 06）`); n++;
@@ -256,6 +256,6 @@ assert.ok(guide.includes("t('年度预算：一页八步')") && guide.includes("
 for (const s of [readFileSync('docs/manual/finance.md', 'utf8'), readFileSync('docs/manual/director.md', 'utf8')]) { assert.ok(s.includes('04 核算') && s.includes('06 下达') && s.includes('07 执行') && s.includes('08 复盘'), '财务岗、中心负责人手册写 04 核算、06 下达、07 执行、08 复盘'); n++; }
 // 英文词典
 const en = readFileSync('web/src/i18n-en.ts', 'utf8');
-for (const l of ['核算', '下达', '各课题核算情况', '待分经费卡', '分了一部分', '已分完待核算完成', '没有明细', '本年度无预算', '下一步谁办', '登记学校已下达', '八步：方案 › 申档 › 评定 › 核算 › 申请 › 下达 › 执行 › 复盘']) { assert.ok(en.includes(`\n  ${JSON.stringify(l)}:`), `英文词典里有「${l}」`); n++; }
+for (const l of ['核算', '下达', '各课题核算情况', '还没放', '放了一部分', '已放完待核算完成', '没有明细', '本年度无预算', '下一步谁办', '登记学校已下达', '八步：方案 › 申档 › 评定 › 核算 › 申请 › 下达 › 执行 › 复盘']) { assert.ok(en.includes(`\n  ${JSON.stringify(l)}:`), `英文词典里有「${l}」`); n++; }
 
 console.log(`budget-issue-step：${n} 项断言全部通过`);

@@ -136,12 +136,12 @@ for (const k of ['财务岗', '中心负责人']) {
   assert.ok(!h3.includes('各课题上限合计') && !h3.includes('下达至经费卡'), `${k}：第 03 步不再有定上限、下达`); n++;
   const h3b = page(me, 2026, '03');
   assert.ok(h3b.includes('评定结果') && h3b.includes('中心负责人已确认评定完成') && !h3b.includes('下达至经费卡'), `${k}：评定完成后第 03 步是只读摘要`); n++;
-  // 04 核算：定上限、各课题核算情况、核算到经费卡（2026 年度学校已下达）
+  // 04 核算：定上限、各课题核算情况、核算表（放到项目·科目上，0309；2026 年度学校已下达）
   const h4d = page(me, 2027, '04');
-  assert.ok(h4d.includes('各课题上限合计') && h4d.includes('评定完成后在这里定上限、分经费卡、核算'), `${k}：评定中的年度，第 04 步有定上限和提示`); n++;
+  assert.ok(h4d.includes('各课题上限合计') && h4d.includes('评定完成后在这里定上限、核算'), `${k}：评定中的年度，第 04 步有定上限和提示`); n++;
   assert.equal(h4d.includes('>设定上限<'), dir, `${k}：设定上限只有中心负责人有`); n++;
   const h4b = page(me, 2026, '04');
-  assert.ok(h4b.includes('核算到经费卡') && h4b.includes('各课题核算情况'), `${k}：第 04 步有核算和各课题核算情况`); n++;
+  assert.ok(h4b.includes('id="account-table"') && h4b.includes('各课题核算情况'), `${k}：第 04 步有核算表和各课题核算情况`); n++;
   assert.ok(!h4b.includes('>登记学校已下达<') && !h4b.includes('>年度整体下达<'), `${k}：第 04 步没有年度一级的下达`); n++;
   // 07 执行：各课题一行（档次、上限、核定、已承诺、已入账、待办），机动，提高上限和调剂的审批
   const h4 = page(me, 2026, '07');

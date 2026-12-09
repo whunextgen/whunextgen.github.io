@@ -1,0 +1,278 @@
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { rpc, type BudgetAlloc, type BudgetCategory, type BudgetSource, type BudgetYear, type Card, type CategorySubject, type FundProject, type LineExec, type Project, type Subject } from '../api';
+import { ActionDialog, Badge, Empty, day, money, num, type Field } from '../ui';
+import { t, tn } from '../i18n';
+
+// 年度预算第 04 步核算的一张表（0309，中心负责人 2026-12-09 定）：财务岗把每一行预算的核定数放到「项目 · 科目 · 金额」上，不用卡号；
+// 经费卡到第 06 步下达时再挂。放不下的行驳回给课题负责人（reject_line）。
+// 默认按项目·科目分组：先是「还没放」，再是每个项目（本年度可用 = 方案里的 budget_source，已放，剩余），项目下按科目；可切换按课题分组。
+// 改动先记在页面上（标黄），「保存」一次调 place_lines；「按建议填」调 suggest_placement，只填还没放的部分，保存前标「建议」。
+
+// 一个项目可放的科目（与数据库 fund_project_subjects 一致）：项目下有经费卡自己编了任务书科目的，用最近一张这样的卡的；否则用项目模板的
+export function projectSubjectsOf(all: Subject[], cards: { card_id: string; project_id: string; year: number; start_date: string; card_no: string }[], fp: { id: string; template_id: string } | undefined): Subject[] {
+  if (!fp) return [];
+  const own = cards.filter((c) => c.project_id === fp.id && all.some((x) => x.card_id === c.card_id))
+    .sort((a, b) => b.year - a.year || b.start_date.localeCompare(a.start_date) || a.card_no.localeCompare(b.card_no))[0];
+  return (own ? all.filter((x) => x.card_id === own.card_id) : all.filter((x) => x.template_id === fp.template_id && !x.card_id))
+    .sort((a, b) => a.sort - b.sort || a.code.localeCompare(b.code));
+}
+
+export interface PlaceTopic { project_id: string; code: string; name: string; issued_at: string | null; fixed: string; allocated: string; can_issue: boolean; can_unissue: boolean; rejected?: string; open_n?: number }
+type Part = { fp: string; sub: string; amount: string; sug?: boolean; card?: string | null };
+const r2 = (x: number) => Math.round(x * 100) / 100;
+const sumOf = (ps: Part[]) => r2(ps.reduce((s, p) => s + num(p.amount), 0));
+const key = (ps: Part[]) => ps.filter((p) => num(p.amount) > 0).map((p) => `${p.fp}|${p.sub}|${r2(num(p.amount))}`).sort().join(',');
+
+export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards, map, cats, projects, topics, editable, reload, topicActs }: {
+  y: BudgetYear; lines: LineExec[]; allocs: BudgetAlloc[]; funds: FundProject[]; sources: BudgetSource[]; subjects: Subject[]; cards: Card[]; map: CategorySubject[];
+  cats: BudgetCategory[]; projects: Project[]; topics: PlaceTopic[]; editable: boolean; reload: () => void; topicActs: (tv: PlaceTopic) => ReactNode;
+}) {
+  const year = y.year;
+  const [draft, setDraft] = useState<Record<string, Part[]>>({});
+  const [group, setGroup] = useState<'fund' | 'topic'>('fund');
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [bulk, setBulk] = useState({ fp: '', sub: '' });
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok?: string; bad?: string }>({});
+  const [dlg, setDlg] = useState<{ title: string; hint: string; fields: Field[]; submitLabel: string; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> } | null>(null);
+
+  const cat = new Map(cats.map((c) => [c.id, c.name]));
+  const proj = new Map(projects.map((p) => [p.id, p]));
+  const fund = new Map(funds.map((f) => [f.id, f]));
+  const subName = new Map(subjects.map((s) => [s.id, s.name]));
+  const subsOf = useMemo(() => { const m = new Map<string, Subject[]>(); for (const f of funds) m.set(f.id, projectSubjectsOf(subjects, cards, f)); return m; }, [funds, subjects, cards]);
+  const topicOf = (l: LineExec) => { const p = proj.get(l.project_id); return p?.parent_id && p.layer === 'paper' ? proj.get(p.parent_id) ?? p : p; };
+  const issuedOf = new Map(topics.map((tv) => [tv.project_id, tv]));
+  // 评定完成后（fixed）已核算完成的课题先撤回核算再改；登记学校下达后（issued）复盘调增的行照常补放
+  const locked = (l: LineExec) => !editable || !!l.rejected_at || (y.stage === 'fixed' && !!issuedOf.get(topicOf(l)?.id ?? '')?.issued_at);
+
+  // 已保存的放法：同一项目·科目合成一份（挂了卡的写卡号）
+  const saved = useMemo(() => {
+    const m = new Map<string, Part[]>();
+    for (const a of allocs) {
+      const ps = m.get(a.line_id) ?? [];
+      const p = ps.find((x) => x.fp === a.fund_project_id && x.sub === a.subject_id);
+      if (p) { p.amount = String(r2(num(p.amount) + num(a.amount))); if (a.card_no) p.card = [p.card, a.card_no].filter(Boolean).join(t('、')); }
+      else ps.push({ fp: a.fund_project_id, sub: a.subject_id, amount: String(num(a.amount)), card: a.card_no ?? a.card_name });
+      m.set(a.line_id, ps);
+    }
+    return m;
+  }, [allocs]);
+  const partsOf = (id: string) => draft[id] ?? saved.get(id) ?? [];
+  const dirty = Object.keys(draft).filter((id) => key(draft[id]) !== key(saved.get(id) ?? []));
+  const isDirty = (id: string) => dirty.includes(id);
+  const rest = (l: LineExec) => r2(num(l.fixed) - sumOf(partsOf(l.id)));
+
+  // 离开前提醒：关页、刷新，或点站内链接
+  useEffect(() => {
+    if (dirty.length === 0) return;
+    const warn = t('核算表有未保存的修改，离开后这些修改不保存。确定离开？');
+    const before = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
+    const click = (e: MouseEvent) => {
+      const a = (e.target as HTMLElement | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
+      if (!a || a.target === '_blank' || a.closest('#account-table')) return;
+      if (!confirm(warn)) { e.preventDefault(); e.stopPropagation(); }
+    };
+    addEventListener('beforeunload', before); document.addEventListener('click', click, true);
+    return () => { removeEventListener('beforeunload', before); document.removeEventListener('click', click, true); };
+  }, [dirty.length]);
+
+  const setParts = (id: string, ps: Part[]) => setDraft((d) => ({ ...d, [id]: ps }));
+  const editPart = (l: LineExec, i: number, patch: Partial<Part>) => {
+    const ps = [...partsOf(l.id)];
+    while (ps.length <= i) ps.push({ fp: '', sub: '', amount: '' });
+    const p = { ...ps[i], ...patch, sug: false };
+    // 换了项目：科目改成这个项目里与该行预算科目对应的第一个（没有的留空）
+    if (patch.fp !== undefined) {
+      const ok = new Set(map.filter((m) => m.category_id === l.category_id).map((m) => m.subject_id));
+      const list = subsOf.get(patch.fp) ?? [];
+      p.sub = list.find((s) => ok.has(s.id))?.id ?? (list.some((s) => s.id === p.sub) ? p.sub : '');
+      if (!p.amount) p.amount = String(Math.max(rest(l), 0));
+      p.card = null;
+    }
+    ps[i] = p;
+    setParts(l.id, ps);
+  };
+  const dropPart = (l: LineExec, i: number) => setParts(l.id, partsOf(l.id).filter((_, k) => k !== i));
+  const split = (l: LineExec) => setParts(l.id, [...partsOf(l.id), { fp: '', sub: '', amount: String(Math.max(rest(l), 0)) }]);
+  const addTo = (ps: Part[], fp: string, sub: string, amt: number, sug = false): Part[] => {
+    const out = ps.filter((p) => p.fp || num(p.amount) > 0);
+    const i = out.findIndex((p) => p.fp === fp && p.sub === sub);
+    if (i >= 0) out[i] = { ...out[i], amount: String(r2(num(out[i].amount) + amt)), sug };
+    else out.push({ fp, sub, amount: String(r2(amt)), sug });
+    return out;
+  };
+
+  const live = lines.filter((l) => !l.rejected_at);
+  const rejected = lines.filter((l) => l.rejected_at);
+  const open = live.filter((l) => rest(l) > 0.005);
+  // 各项目：本年度可用、已放（按页面上当前的数，含未保存的）、剩余
+  const source = new Map(sources.filter((s) => s.year === year).map((s) => [s.fund_project_id, num(s.amount)]));
+  const placed = new Map<string, number>();
+  for (const l of live) for (const p of partsOf(l.id)) if (p.fp && num(p.amount) > 0) placed.set(p.fp, r2((placed.get(p.fp) ?? 0) + num(p.amount)));
+  const fundIds = [...new Set([...source.keys(), ...placed.keys()])]
+    .sort((a, b) => (source.get(b) ?? 0) - (source.get(a) ?? 0) || (fund.get(a)?.name ?? '').localeCompare(fund.get(b)?.name ?? ''));
+  const fundOpts = funds.filter((f) => f.status === 'active').sort((a, b) => a.name.localeCompare(b.name));
+
+  // 保存前的检查：每行合计不超过核定数；有金额的份要选了项目和科目
+  const errors = dirty.flatMap((id) => {
+    const l = lines.find((x) => x.id === id); if (!l) return [];
+    const ps = partsOf(id), out: string[] = [];
+    if (sumOf(ps) > num(l.fixed) + 0.005) out.push(t('「{0}」放的合计 {1} 超过核定数 {2}', { 0: l.purpose, 1: money(sumOf(ps)), 2: money(l.fixed) }));
+    if (ps.some((p) => num(p.amount) > 0 && (!p.fp || !p.sub))) out.push(t('「{0}」有一份没选项目或科目', { 0: l.purpose }));
+    if (ps.some((p) => num(p.amount) < 0)) out.push(t('「{0}」金额不得为负', { 0: l.purpose }));
+    return out;
+  });
+
+  const save = async () => {
+    const parts = dirty.flatMap((id) => { const ps = partsOf(id).filter((p) => num(p.amount) > 0);
+      return ps.length ? ps.map((p) => ({ line_id: id, fund_project_id: p.fp, subject_id: p.sub, amount: r2(num(p.amount)) })) : [{ line_id: id }]; });
+    setBusy(true); setMsg({});
+    try { await rpc('place_lines', { year, parts }); setDraft({}); setMsg({ ok: t('已保存 {0} 行。', { 0: dirty.length }) }); reload(); }
+    catch (e) { setMsg({ bad: (e as Error).message }); }
+    finally { setBusy(false); }
+  };
+  const suggest = async () => {
+    setBusy(true); setMsg({});
+    try {
+      const got = (await rpc('suggest_placement', { year }) ?? []) as { line_id: string; fund_project_id: string; subject_id: string; amount: string | number }[];
+      const next = { ...draft }; let n = 0;
+      for (const x of got) {
+        const l = lines.find((v) => v.id === x.line_id); if (!l || locked(l)) continue;
+        const ps = next[l.id] ?? saved.get(l.id) ?? [];
+        const amt = Math.min(num(x.amount), r2(num(l.fixed) - sumOf(ps)));
+        if (amt <= 0.005) continue;
+        next[l.id] = addTo(ps, x.fund_project_id, x.subject_id, amt, true); n++;
+      }
+      setDraft(next);
+      setMsg(n ? { ok: t('已按建议填 {0} 处（标有「建议」），核对后点「保存」。', { 0: n }) } : { ok: t('没有可给的建议：各项目本年度可用已放满，或还没放的行没有对应的科目。') });
+    } catch (e) { setMsg({ bad: (e as Error).message }); }
+    finally { setBusy(false); }
+  };
+  const bulkPut = () => {
+    if (!bulk.fp || !bulk.sub) return;
+    const next = { ...draft };
+    for (const id of sel) { const l = lines.find((v) => v.id === id); if (!l || locked(l)) continue; const r = rest(l); if (r <= 0.005) continue; next[id] = addTo(partsOf(id), bulk.fp, bulk.sub, r); }
+    setDraft(next); setSel(new Set());
+  };
+  const rejectAct = (l: LineExec) => setDlg({ title: t('驳回：{0}', { 0: l.purpose }), submitLabel: t('驳回'), danger: true,
+    fields: [{ name: 'note', label: t('驳回理由（课题负责人会看到）'), type: 'area', required: true }],
+    hint: t('核定数 {0}。驳回后这一行的放法清空，课题负责人会收到通知；核定数暂不变，这一行不挡「核算完成」，也不能支出。', { 0: money(l.fixed) }),
+    run: (v) => rpc('reject_line', { id: l.id, note: v.note }).then(() => { setDraft((d) => { const n = { ...d }; delete n[l.id]; return n; }); reload(); }) });
+  const unrejectAct = (l: LineExec) => setDlg({ title: t('撤销驳回：{0}', { 0: l.purpose }), submitLabel: t('撤销驳回'), fields: [],
+    hint: t('撤销后这一行回到「还没放」，再放到项目·科目上。'), run: () => rpc('unreject_line', { id: l.id }).then(reload) });
+
+  // ---------- 一行（几份就几行；没放的给一份空的） ----------
+  const COLS = 9;
+  const subjSelect = (l: LineExec, p: Part, i: number, dis: boolean) => (
+    <select value={p.sub} disabled={dis || !p.fp} onChange={(e) => editPart(l, i, { sub: e.target.value })} aria-label={t('科目')}>
+      <option value="">{p.fp ? t('选科目') : '—'}</option>
+      {(subsOf.get(p.fp) ?? []).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+      {p.sub && !(subsOf.get(p.fp) ?? []).some((s) => s.id === p.sub) && <option value={p.sub}>{subName.get(p.sub) ?? p.sub}</option>}
+    </select>
+  );
+  const rowsOf = (l: LineExec, only?: (p: Part) => boolean, showTopic = true) => {
+    const all = partsOf(l.id), dis = locked(l);
+    const idx = all.map((p, i) => [p, i] as const).filter(([p]) => !only || only(p));
+    if (!only && idx.length === 0) idx.push([{ fp: '', sub: '', amount: '' }, 0]);
+    const r = rest(l), tp = topicOf(l), d = isDirty(l.id);
+    return idx.map(([p, i], k) => (
+      <tr key={`${l.id}|${i}|${k}`} className={[k > 0 ? 'subrow' : '', d ? 'dirty' : ''].join(' ').trim() || undefined} data-line={l.id}>
+        <td>{k === 0 && editable && !dis && <input type="checkbox" checked={sel.has(l.id)} aria-label={t('选中')} onChange={(e) => { const s = new Set(sel); if (e.target.checked) s.add(l.id); else s.delete(l.id); setSel(s); }} />}</td>
+        <td>{k === 0 && showTopic && <>{tp?.name ?? '—'}<span className="sub2">{tp?.code}</span></>}</td>
+        <td className="wrap">{k === 0 && l.purpose}</td>
+        <td>{k === 0 && (cat.get(l.category_id) ?? '—')}</td>
+        <td className="r">{k === 0 && <>{money(l.fixed)}{r > 0.005 && <span className="sub2 neg">{t('还差')} {money(r)}</span>}{r < -0.005 && <span className="sub2 neg">{t('超出')} {money(-r)}</span>}</>}</td>
+        <td><select value={p.fp} disabled={dis} onChange={(e) => editPart(l, i, { fp: e.target.value })} aria-label={t('项目')}>
+          <option value="">{t('选项目')}</option>
+          {fundOpts.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+          {p.fp && !fundOpts.some((f) => f.id === p.fp) && <option value={p.fp}>{fund.get(p.fp)?.name ?? p.fp}</option>}
+        </select></td>
+        <td>{subjSelect(l, p, i, dis)}</td>
+        <td className="r"><input type="number" min={0} step="0.01" style={{ width: '9em' }} value={p.amount} disabled={dis} aria-label={t('金额')} onChange={(e) => editPart(l, i, { amount: e.target.value })} />
+          {p.sug && <> <Badge tone="pri">{t('建议')}</Badge></>}{p.card && <span className="sub2">{t('已挂卡 {0}', { 0: p.card })}</span>}</td>
+        <td className="r"><div className="acts">
+          {!dis && all.length > 1 && <button className="ghost sm" onClick={() => dropPart(l, i)} title={t('去掉这一份')}>{t('去掉')}</button>}
+          {k === 0 && !dis && <button className="ghost sm" onClick={() => split(l)}>{t('拆分')}</button>}
+          {k === 0 && editable && y.stage === 'fixed' && !dis && <button className="ghost sm" onClick={() => rejectAct(l)}>{t('驳回')}</button>}
+        </div></td>
+      </tr>));
+  };
+  const head = (label: ReactNode, extra?: ReactNode, cls = 'grp') => <tr className={cls}><th colSpan={COLS} scope="colgroup" style={{ textAlign: 'left' }}>{label}{extra && <span className="sub2">{extra}</span>}</th></tr>;
+
+  // ---------- 分组 ----------
+  let body: ReactNode[] = [];
+  if (group === 'fund') {
+    if (open.length > 0) {
+      body.push(<tbody key="open" id="acct-open">{head(t('还没放'), t('{0} 行，合计 {1}', { 0: open.length, 1: money(open.reduce((s, l) => s + rest(l), 0)) }))}{open.flatMap((l) => rowsOf(l))}</tbody>);
+    }
+    for (const fp of fundIds) {
+      const src = source.get(fp) ?? 0, pl = placed.get(fp) ?? 0, left = r2(src - pl);
+      const subs = [...new Set(live.flatMap((l) => partsOf(l.id).filter((p) => p.fp === fp && num(p.amount) > 0).map((p) => p.sub)))]
+        .sort((a, b) => (subName.get(a) ?? '').localeCompare(subName.get(b) ?? ''));
+      body.push(<tbody key={fp} data-fund={fp}>
+        {head(fund.get(fp)?.name ?? t('（项目已删除）'), <>{t('本年度可用')} {money(src)} · {t('已放')} {money(pl)} · {t('剩余')} <b className={left < 0 ? 'neg' : ''} style={left < 0 ? { color: 'var(--bad)' } : undefined}>{money(left)}</b></>)}
+        {subs.length === 0 ? <tr><td colSpan={COLS} className="sub2">{t('还没有预算行放到这个项目上。')}</td></tr> : subs.flatMap((sb) => {
+          const ls = live.filter((l) => partsOf(l.id).some((p) => p.fp === fp && p.sub === sb && num(p.amount) > 0));
+          const tot = ls.reduce((s, l) => s + partsOf(l.id).filter((p) => p.fp === fp && p.sub === sb).reduce((x, p) => x + num(p.amount), 0), 0);
+          return [<tr key={`${fp}|${sb}`} className="grp2"><td /><td colSpan={COLS - 1}><b>{subName.get(sb) ?? '—'}</b><span className="sub2">{t('{0} 行，合计 {1}', { 0: ls.length, 1: money(tot) })}</span></td></tr>,
+            ...ls.flatMap((l) => rowsOf(l, (p) => p.fp === fp && p.sub === sb))];
+        })}
+      </tbody>);
+    }
+  } else {
+    const tops = [...new Set(lines.map((l) => topicOf(l)?.id ?? l.project_id))]
+      .map((id) => ({ id, p: proj.get(id), tv: issuedOf.get(id) })).sort((a, b) => (a.p?.code ?? '').localeCompare(b.p?.code ?? ''));
+    body = tops.map(({ id, p, tv }) => {
+      const ls = live.filter((l) => (topicOf(l)?.id ?? l.project_id) === id);
+      const fx = ls.reduce((s, l) => s + num(l.fixed), 0), pl = ls.reduce((s, l) => s + sumOf(partsOf(l.id)), 0);
+      return <tbody key={id} data-topic={id}>
+        {head(<>{p?.name ?? '—'}<span className="sub2">{p?.code}</span></>, <>{t('核定数')} {money(fx)} · {t('已放')} {money(pl)} · {tv?.issued_at ? <Badge tone="ok">{t('核算完成')}</Badge> : <Badge tone="warn">{t('未完成')}</Badge>} {tv && topicActs(tv)}</>)}
+        {ls.length === 0 ? <tr><td colSpan={COLS} className="sub2">{t('各行都已驳回。')}</td></tr> : ls.flatMap((l) => rowsOf(l, undefined, false))}
+      </tbody>;
+    });
+  }
+  if (rejected.length > 0) body.push(<tbody key="rejected" id="acct-rejected">
+    {head(t('已驳回'), t('{0} 行，不算在还没放里', { 0: rejected.length }))}
+    {rejected.map((l) => { const tp = topicOf(l); return (
+      <tr key={l.id} data-line={l.id} data-rejected="1"><td /><td>{tp?.name ?? '—'}<span className="sub2">{tp?.code}</span></td><td className="wrap">{l.purpose}</td><td>{cat.get(l.category_id) ?? '—'}</td>
+        <td className="r">{money(l.fixed)}</td>
+        <td colSpan={3} className="wrap"><Badge tone="bad">{t('已驳回')}</Badge> {l.reject_note}<span className="sub2">{l.rejected_by_name ?? ''} {day(l.rejected_at)}</span></td>
+        <td className="r">{editable && y.stage === 'fixed' && !(issuedOf.get(tp?.id ?? '')?.issued_at) && <button className="ghost sm" onClick={() => unrejectAct(l)}>{t('撤销驳回')}</button>}</td></tr>); })}
+  </tbody>);
+
+  const bulkSubs = subsOf.get(bulk.fp) ?? [];
+  return (
+    <div id="account-table">
+      <div className="actions" style={{ justifyContent: 'flex-start', flexWrap: 'wrap', gap: 8 }}>
+        <span className="tabs">
+          <button className="sm" aria-pressed={group === 'fund'} onClick={() => setGroup('fund')}>{t('按项目·科目')}</button>
+          <button className="sm" aria-pressed={group === 'topic'} onClick={() => setGroup('topic')}>{t('按课题')}</button>
+        </span>
+        {editable && <>
+          <button className="ghost sm" disabled={busy || open.length === 0} onClick={suggest}>{t('按建议填')}</button>
+          <button className="sm" disabled={busy || dirty.length === 0 || errors.length > 0} onClick={save}>{dirty.length ? t('保存（{0} 行）', { 0: dirty.length }) : t('保存')}</button>
+          {dirty.length > 0 && <button className="ghost sm" disabled={busy} onClick={() => { setDraft({}); setMsg({}); }}>{t('放弃修改')}</button>}
+          {dirty.length > 0 && <Badge tone="warn">{tn('{0} 行未保存', { 0: dirty.length })}</Badge>}
+        </>}
+      </div>
+      {editable && sel.size > 0 && <div className="actions" style={{ justifyContent: 'flex-start', flexWrap: 'wrap', gap: 8 }} id="acct-bulk">
+        <span>{t('已选 {0} 行，各行还没放的部分批量放到：', { 0: sel.size })}</span>
+        <select value={bulk.fp} onChange={(e) => setBulk({ fp: e.target.value, sub: '' })} aria-label={t('项目')}><option value="">{t('选项目')}</option>{fundOpts.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select>
+        <select value={bulk.sub} disabled={!bulk.fp} onChange={(e) => setBulk({ ...bulk, sub: e.target.value })} aria-label={t('科目')}><option value="">{t('选科目')}</option>{bulkSubs.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+        <button className="sm" disabled={!bulk.fp || !bulk.sub} onClick={bulkPut}>{t('批量放到')}</button>
+        <button className="ghost sm" onClick={() => setSel(new Set())}>{t('取消选择')}</button>
+      </div>}
+      {msg.ok && <div className="msg ok" role="status">{msg.ok}</div>}
+      {msg.bad && <div className="msg bad" role="alert">{msg.bad}</div>}
+      {errors.length > 0 && <div className="msg bad">{errors.join(t('；'))}</div>}
+      {lines.length === 0 ? <Empty>{t('暂无核定数大于 0 的预算行。')}</Empty> : (
+        <div className="scroll"><table className="tight acct">
+          <thead><tr><th /><th>{t('课题')}</th><th>{t('用途')}</th><th>{t('类别')}</th><th className="r">{t('核定数')}</th><th colSpan={3}>{t('放到：项目、科目、金额')}</th><th /></tr></thead>
+          {body}
+        </table></div>
+      )}
+      {dlg && <ActionDialog title={dlg.title} hint={dlg.hint} fields={dlg.fields} submitLabel={dlg.submitLabel} danger={dlg.danger} onSubmit={dlg.run} onClose={() => setDlg(null)} />}
+    </div>
+  );
+}
