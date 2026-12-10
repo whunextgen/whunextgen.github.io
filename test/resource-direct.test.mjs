@@ -84,7 +84,7 @@ await raises(/没有暂停/, () => call(staff, 'select resume_unit_key($1)', [un
 await call(staff, 'select request_unit_key_op($1,$2,$3)', [unit.id, 'create', '恢复后重建']);
 ok((await q("select count(*)::int c from unit_key_op where project_id=$1 and status='open'", [unit.id]))[0].c === 1, '恢复后可以再发起新建 key');
 
-// ---------- 撤回待执行的 key 操作（0300）----------
+// ---------- 撤回待执行的 key 操作（0321）----------
 const open2 = (await q("select id from unit_key_op where project_id=$1 and status='open'", [unit.id]))[0];
 await raises(/secret\.manage|需要权限/, () => call(member, 'select cancel_unit_key_op($1)', [open2.id]));
 await call(staff, 'select cancel_unit_key_op($1)', [open2.id]);
@@ -94,7 +94,7 @@ await raises(/待办|办结|撤回/, () => call(staff, 'select cancel_unit_key_o
 await call(staff, "select request_unit_key_op($1,'create','撤回后再发')", [unit.id]);
 ok((await q("select count(*)::int c from unit_key_op where project_id=$1 and status='open'", [unit.id]))[0].c === 1, '撤回后不再挡住新的操作');
 
-// ---------- 暂停对账时不许保存 key（0300）----------
+// ---------- 暂停对账时不许保存 key（0321）----------
 const open3 = (await q("select id from unit_key_op where project_id=$1 and status='open'", [unit.id]))[0];
 await call(staff, 'select finish_unit_key_op($1,true,null)', [open3.id]);
 await q("insert into secret(owner_kind,owner_id,cipher,hint,set_by) values('unit',$1,'demo-cipher','wxyz',null)", [unit.id]);

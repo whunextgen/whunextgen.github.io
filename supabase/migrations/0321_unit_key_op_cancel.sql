@@ -1,4 +1,4 @@
--- 0300：key 操作可以撤回；对账暂停时服务端不再接受保存 key
+-- 0321：key 操作可以撤回；对账暂停时服务端不再接受保存 key
 --
 -- 评审（#245）提的两条：
 --   1. 红皇后一直不办结，这个单元的 key 操作会一直挂在 open，唯一索引挡住新的操作。
@@ -8,7 +8,7 @@
 --
 -- 撤回「删除 key」的操作不会自动恢复对账：删除时中台已经清掉 key，要重建得点「恢复对账」。
 
-create function cancel_unit_key_op(p_id uuid) returns void
+create or replace function cancel_unit_key_op(p_id uuid) returns void
 language plpgsql security definer set search_path = public as $$
 declare o unit_key_op; p project;
 begin
