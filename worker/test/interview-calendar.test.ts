@@ -3,7 +3,7 @@ import { interviewEventBody } from '../src/index.ts';
 let bad = 0, n = 0; const ok = (c: unknown, name: string, extra = '') => { n++; if (!c) { bad++; console.log('FAIL', name, extra); } };
 const O = 'https://example.test';
 const t = { job_id: 1, act: 'upsert', application_id: '00000000-0000-0000-0000-000000000001', round: 'first', event_id: null, summary: '面试 · 虚构候选人（初面）',
-  description: '由正则排期。\n#/hr/recruit?case=00000000-0000-0000-0000-000000000001', start_ts: 1800000000, end_ts: 1800001800, attendees: ['ou_0123456789abcdef'], calendar_id: null, remind_minutes: 15 };
+  description: '由正则排期。\n#/hr/recruit?case=00000000-0000-0000-0000-000000000001', start_ts: 1800000000, end_ts: 1800001800, attendees: ['ou_testuser89abcdef'], calendar_id: null, remind_minutes: 15 };
 const c = interviewEventBody(t, O, 'create');
 ok(c.visibility === 'private', '日程私密');
 ok(c.reminders?.[0]?.minutes === 15, '提醒 15 分钟', JSON.stringify(c.reminders));
