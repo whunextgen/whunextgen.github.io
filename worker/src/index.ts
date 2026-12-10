@@ -376,6 +376,7 @@ export const RPC: Record<string, [string, string][]> = {
   request_unit_key_op: [['project', 'uuid'], ['op', 'text'], ['note', 'text']],
   resume_unit_key: [['project', 'uuid']],
   finish_unit_key_op: [['id', 'uuid'], ['ok', 'boolean'], ['note', 'text']],
+  cancel_unit_key_op: [['id', 'uuid']],
   rename_project: [['id', 'uuid'], ['name', 'text']],
   approve_unit: [['unit', 'uuid']],
   confirm_unit: [['unit', 'uuid']],

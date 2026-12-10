@@ -110,6 +110,8 @@ export const EN: Record<string, string> = {
   "担保": "sponsorship",
   "担保申请": "sponsorship request",
   "撤回": "Withdraw",
+  "撤回 key 操作：{project_name}": "Withdraw key operation: {project_name}",
+  "撤回后红皇后不再执行这项操作。撤回「删除 key」不会恢复对账，中台里这个单元的 key 仍然没有；要重建请在上面点「恢复对账」。": "After withdrawal RedQueen will not carry out this operation. Withdrawing a “delete key” request does not resume reconciliation: the unit still has no key in the console; to rebuild one, use “Resume reconciliation” above.",
   "撤回已同意的担保后，{sponsor_name} 的名额退回，研究单元负责人会收到通知。稿件已经投出的，担保在 ARR 那边已经用掉，不得撤回。": "After approved sponsorship is withdrawn, {sponsor_name}'s slot is returned and the research unit lead is notified. If the manuscript has already been submitted, the sponsorship has been used at ARR and cannot be withdrawn. ",
   "撤回后 {sponsor_name} 的名额退回，本研究单元可以另请他人。": "After withdrawal, {sponsor_name}'s slot is returned and this research unit may ask someone else. ",
   "ARR 担保": "ARR sponsorship",
