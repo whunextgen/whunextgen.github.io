@@ -193,7 +193,8 @@ export interface BiweeklyStatus { project_id: string; unit_code: string; unit_na
 export interface FundProject { id: string; name: string; source: 'school' | 'national' | 'provincial' | 'enterprise' | 'other' | null; fund_kind: 'vertical' | 'fiscal' | 'horizontal' | null;
   owner_id: string | null; owner_name: string | null; quota: string | null; period_start: string | null; period_end: string | null; template_id: string; template_name: string;
   end_rule: 'recall' | 'carry'; note: string | null; status: 'active' | 'closed'; granted: string; recalled: string; cards: number;
-  auto: boolean; close_rule: 'none' | 'return'; returned: string | null }   // close_rule：项目结束处理；returned：结题时记下的上缴数；auto：由经费卡自动生成的占位，还不是正式的项目
+  auto: boolean; close_rule: 'none' | 'return'; returned: string | null;
+  school_no?: string | null; returned_on?: string | null }   // 0354 学校项目编号；0353 结余已上缴的日期   // close_rule：项目结束处理；returned：结题时记下的上缴数；auto：由经费卡自动生成的占位，还不是正式的项目
 export interface Cell { card_id: string; subject_id: string; subject_code: string; subject_name: string; sort: number;
   orig: string; adj: string; cur: string; commit: string; actual: string; avail: string }
 export interface Node { node_id: string; card_id: string; node_date: string; ratio: string; consequence: string; need: string; forecast: string }
@@ -437,7 +438,9 @@ export interface LineAdjust { id: string; line_id: string; year: number; project
 export interface ApiPart { id: string; fund_project_id: string; fund_project_name: string; card_id: string | null; card_no: string | null; subject_id: string; subject_name: string; amount: string | number }
 export interface ApiRecharge { year: number; q: number; label: string; due: string; placed: string; coin_total: string | null; over: boolean; parts: ApiPart[] }
 export interface LinePick { id: string; project_id: string; project_code: string; project_name: string; category_id: string; category_name: string; purpose: string;
-  asset?: boolean; items?: { id: string; name: string; spec: string | null; qty: string; received: boolean }[] }
+  asset?: boolean; items?: { id: string; name: string; spec: string | null; qty: string; received: boolean }[];
+  // 0351：剩余（核定数 − 已用）、核算完成时间、当前的拦截原因、放在几张在用的卡上
+  remaining?: string; issued_at?: string | null; block?: string | null; cards?: number }
 export interface BudgetRevision { id: string; line_id: string; year: number; project_id: string; purpose: string; old_amount: string; new_amount: string; note: string | null; revised_by_name: string | null; revised_at: string }
 export interface BudgetReview { id: string; year: number; quarter: number; project_id: string; note: string | null; reviewed_by_name: string | null; reviewed_at: string }
 
