@@ -306,8 +306,10 @@ export interface Milestone { id: string; project_id: string; code: string; name:
   snapshot_id: string | null; snapshot_seq: number | null; note: string | null; source: 'manual' | 'auto' | 'backfill'; created_by_name: string | null; created_at: string; achievement_id: string | null; can_edit: boolean }
 export interface Achievement { id: string; project_id: string; code: string; name: string; topic_id: string | null; topic_code: string | null; topic_name: string | null;
   title: string; venue: string | null; year: number | null; link: string | null; doi: string | null; other_authors: string | null; author_ids: unknown; author_names: string | null;
-  accept_id: string | null; accept_on: string | null; publish_id: string | null; publish_on: string | null; status: 'accepted' | 'published'; submission_id: string | null;
-  created_by_name: string | null; created_at: string; updated_at: string; can_edit: boolean; can_post: boolean }
+  accept_id: string | null; accept_on: string | null; publish_id: string | null; publish_on: string | null; status: 'accepted' | 'published' | 'withdrawn'; submission_id: string | null;
+  created_by_name: string | null; created_at: string; updated_at: string; can_edit: boolean; can_post: boolean;
+  // 0373：撤销录用的成果标为已撤回（不删）；从 Aldine 交的录用稿；对应的成果等级
+  withdrawn_at?: string | null; withdrawn_note?: string | null; final_aldine_project?: string | null; final_commit?: string | null; final_at?: string | null; outcome_id?: string | null }
 // 名单挂在人员档案上（0305）：user_id 是档案对应的账号，没登录过的为空；user_name 即档案姓名
 export interface ProjectMember { id: string; project_id: string; user_id: string | null; user_name: string; joined_on: string; left_on: string | null; added_by_name: string | null; holding: number; scholar_url?: string | null; rank_label?: string | null;
   person_id: string; person_name: string; linked: boolean }

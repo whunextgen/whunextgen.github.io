@@ -13,7 +13,7 @@ export interface TimeLog { id: string; period_start: string; user_id: string; us
 export interface UnitPool { project_id: string; parent_id: string | null; pool_cap: string | null; coins: string; people: number; pending: number; level: number }
 export interface UnitShare { project_id: string; user_id: string; user_name: string; user_kind: string | null; coins: string; share: string | null }
 export interface Outcome { id: string; project_id: string; level: number; link: string; venue: string | null; note: string | null; submitted_by_name: string | null; submitted_at: string;
-  status: 'pending' | 'checked' | 'rejected'; checked_by_name: string | null; checked_at: string | null; check_note: string | null; can_check: boolean }
+  status: 'pending' | 'checked' | 'rejected' | 'withdrawn'; checked_by_name: string | null; checked_at: string | null; check_note: string | null; can_check: boolean }
 export interface TokenParam { key: string; value: unknown }
 export interface TierToken { tier_id: string; year: number; token_amount: string | null }
 
@@ -92,7 +92,7 @@ export function UnitToken({ me, unit }: { me: Me; unit: Project }) {
       <div className="tiles">
         {[1, 2, 3, 4].map((lv) => { const o = outs.find((x) => x.level === lv); return (
           <div className="tile" key={lv}><div className="k">{LEVEL[lv]}</div>
-            <div className="v" style={{ fontSize: 15 }}>{!o ? <span className="sub2">{t('尚未达到')}</span> : o.status === 'checked' ? <Badge tone="ok">{t('已核对')}</Badge> : o.status === 'rejected' ? <Badge tone="bad">{t('已退回')}</Badge> : <Badge tone="warn">{t('待核对')}</Badge>}</div>
+            <div className="v" style={{ fontSize: 15 }}>{!o ? <span className="sub2">{t('尚未达到')}</span> : o.status === 'checked' ? <Badge tone="ok">{t('已核对')}</Badge> : o.status === 'rejected' ? <Badge tone="bad">{t('已退回')}</Badge> : o.status === 'withdrawn' ? <Badge tone="bad">{t('录用已撤销')}</Badge> : <Badge tone="warn">{t('待核对')}</Badge>}</div>
             <div className="f">{o ? <><a href={o.link} target="_blank" rel="noreferrer">{o.venue ?? t('查看链接')}</a>{o.status === 'checked' && o.checked_at && ` · ${day(o.checked_at)}`}{o.status === 'rejected' && o.check_note && ` · ${o.check_note}`}</> : LEVEL_HINT[lv]}</div>
             {o?.status === 'pending' && o.can_check && <div className="acts" style={{ justifyContent: 'flex-start', marginTop: 6 }}>
               <button className="sm" onClick={() => setAct({ title: t('核对成果：{0}', { 0: LEVEL[lv] }), label: t('属实'), fields: [], hint: t('请打开链接核对：{link}。只核对是否属实、是否属于本研究单元，不评价好坏。', { link: o.link }), run: () => rpc('check_outcome', { id: o.id, ok: true, note: null }) })}>{t('属实')}</button>
