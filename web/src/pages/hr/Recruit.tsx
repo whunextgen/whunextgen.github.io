@@ -10,10 +10,11 @@ import { can,Loading,Empty } from '../../ui';
 import { type Row,STATE,KIND,f,options,label,date,time,call,useActions,Notice,Inbox,ApprovalButtons,PendingWork } from './shared';
 import { t, tn } from '../../i18n';
 export function Recruit({me}:{me:Me}){
- const {data,error,reload}=useViews<{apps:Row[];users:Row[];scores:Row[];approvals:Row[];people:Row[];templates:Row[];inbox:Row[];timeline:Row[];invitations:Row[];settings:Row[];replacement:Row[];refusals:Row[];opportunities:Row[]}>({opportunities:['hr_interview_opportunity'],replacement:['hr_replacement_option'],refusals:['hr_interview_refusal_balance'],settings:['hr_recruit_settings'],apps:['hr_application'],users:['hr_option'],scores:['hr_score'],approvals:['hr_approval'],people:['hr_people'],templates:['hr_template'],inbox:['hr_inbox'],timeline:['hr_timeline'],invitations:['hr_invitation']});
+ const {data,error,reload}=useViews<{apps:Row[];users:Row[];scores:Row[];approvals:Row[];people:Row[];templates:Row[];inbox:Row[];timeline:Row[];invitations:Row[];settings:Row[];replacement:Row[];refusals:Row[];opportunities:Row[];projects:Row[]}>({projects:['project'],opportunities:['hr_interview_opportunity'],replacement:['hr_replacement_option'],refusals:['hr_interview_refusal_balance'],settings:['hr_recruit_settings'],apps:['hr_application'],users:['hr_option'],scores:['hr_score'],approvals:['hr_approval'],people:['hr_people'],templates:['hr_template'],inbox:['hr_inbox'],timeline:['hr_timeline'],invitations:['hr_invitation']});
  const [appointment,setAppointment]=useState<'first'|'second'|null>(null);
  const [schedule,setSchedule]=useState<'collect'|'first_slots'|'second_slots'|null>(null),[formLink,setFormLink]=useState(''),[linkOpen,setLinkOpen]=useState(false);
  const [selected,setSelected]=useState(new URLSearchParams(location.hash.split('?')[1]||'').get('case')||''),[query,setQuery]=useState(''),[tab,setTab]=useState('申请');const a=useActions(reload);if(!data)return <Loading error={error}/>;
+ const units:[string,string][]=data.projects.filter(x=>x.layer==='paper'&&x.active).sort((x,y)=>String(x.name).localeCompare(String(y.name),'zh')).map(x=>[String(x.id),String(x.name)]);
  const mgr=can(me,'hr.manage'),users=data.users,app=data.apps.find(x=>x.id===selected),teacher=options(users.filter(x=>x.teacher)),userOptions=options(users);
 
  const appAct=(title:string,action:string,fields:ReturnType<typeof f>[]=[],parse?:(v:Record<string,string>)=>Row)=>{if(app)a.setAct({title,fields,run:v=>call('application',app.id,action,parse?parse(v):v,app.revision)});};
@@ -29,17 +30,14 @@ export function Recruit({me}:{me:Me}){
  </section>}
  <section className="card"><input aria-label={t('搜索候选人')} placeholder={t('搜索候选人或方向')} value={query} onChange={e=>setQuery(e.target.value)}/><div className="scroll"><table><thead><tr><th>{t('候选人')}</th><th>{t('类型 / 方向')}</th><th>{t('当前阶段')}</th><th>{t('经办')}</th><th/></tr></thead><tbody>{data.apps.filter(x=>(x.candidate_name+x.direction).includes(query)).map(x=><tr key={x.id}><td><b>{x.candidate_name}</b></td><td>{KIND[x.kind]} · {x.direction}</td><td>{x.closed_at?t('已关闭'):STATE[x.state]}{x.pause_invite?t(' · 暂停邀约'):''}</td><td>{label(users,x.owner_id)}</td><td><button className="sm" onClick={()=>setSelected(x.id)}>{t('查看办理')}</button></td></tr>)}</tbody></table></div>{!data.apps.length&&<Empty>{t('没有你可以查看的招录事项。')}</Empty>}</section>
  {app&&<section className="card"><div className="top"><h3>{app.candidate_name} · {app.closed_at?t('已关闭'):STATE[app.state]}</h3><button className="ghost sm" onClick={()=>setSelected('')}>{t('收起')}</button></div>{app.state==='onboarding'&&<div className="hr-next-step">
- <div><b>{t('二面已通过')}</b><p>{t('先在招聘推荐加入。加入申请建档后，回来使用该人员档案办理入职。')}</p></div>
+ <div><b>{t('二面已通过')}</b><p>{t('转为加入申请：一步提交。建档后自动发起入职；填了拟加入的研究单元的，单元负责人会收到「开始试做或加入名单」的任务。')}</p></div>
  {mgr&&app.owner_id===me.id&&<>
- {app.candidate_id?<a className="btn ghost" href={'#/recruit?case='+app.candidate_id}>{t('打开招聘候选人')}</a>:
- <button onClick={()=>a.setAct({title:t('关联招聘候选人'),fields:[f('resume_link',t('飞书简历链接（选填）'),{required:false})],run:async v=>{
-  const id=await rpc('hr_handoff_candidate',{id:app.id,revision:app.revision,resume_link:v.resume_link||null});
-  location.hash='/recruit?case='+id;
- }})}>{t('转到招聘推荐加入')}</button>}
- {app.candidate_id&&<button onClick={()=>a.run(async()=>{
-  const id=await call('application',app.id,'onboard',{},app.revision);
-  location.hash='/hr/onboarding?case='+id;
- })}>{t('使用加入档案办理入职')}</button>}
+ <button onClick={()=>a.setAct({title:t('转为加入申请'),fields:[
+  f('kind',t('加入类别'),{options:[['ri',t('研究实习生')],['ra',t('研究助理（联席会议表决）')],['master',t('硕士研究生')],['phd',t('博士研究生（联席会议表决）')],['postdoc',t('博士后（联席会议表决）')],['visitor',t('访问学生')]],value:app.kind==='intern'?'ri':String(app.kind||'ri')}),
+  f('intro',t('推荐理由（选填，留空写二面结论）'),{type:'area',required:false}),
+  f('unit',t('拟加入的研究单元（选填）'),{required:false,options:units})],
+  run:v=>rpc('hr_admit_candidate',{id:app.id,revision:app.revision,kind:v.kind||null,intro:v.intro||null,unit:v.unit||null})})}>{t('转为加入申请')}</button>
+ {app.candidate_id&&<a className="btn ghost" href={'#/recruit?case='+app.candidate_id}>{t('打开招聘候选人')}</a>}
  </>}
  </div>}<ApprovalButtons items={data.approvals} objectId={app.id} me={me} actions={a}/><div className="hr-candidate-card"><div><span className="hr-profile-kicker">CANDIDATE</span><h2>{app.candidate_name}</h2><p>{KIND[app.kind]} · {app.direction||t('方向待选择')}</p><a href={'mailto:'+app.email}>{app.email||t('邮箱待登记')}</a></div><dl><div><dt>{t('材料')}</dt><dd>{app.material_ref||t('未登记')}</dd></div><div><dt>{t('初面面试官')}</dt><dd>{!app.judge1_id||!app.judge2_id?t('候选人选方向后由系统匹配'):t('{0}、{1}', { 0: label(users,app.judge1_id), 1: label(users,app.judge2_id) })}</dd></div><div><dt>{t('进组目标')}</dt><dd>{app.interview_intent==='lead'?t('独立牵头项目'):app.interview_intent==='learn'?t('先跟随项目学习'):t('未登记')}</dd></div><div><dt>{t('二面主面老师')}</dt><dd>{label(users,app.approver_id)}</dd></div><div><dt>{t('二面协调')}</dt><dd>{label(users,app.second_manager_id)}</dd></div></dl><div className="hr-appointment-cards"><article><small>{t('初面 · 线上')}</small><p>{app.confirmed_start?t('{0} ～ {1}', { 0: time(app.confirmed_start), 1: time(app.confirmed_end) }):t('尚未确认时间')}</p></article><article><small>{t('二面 · 线上')}</small><p>{app.second_start?t('{0} ～ {1}', { 0: time(app.second_start), 1: time(app.second_end) }):t('尚未排期')}</p>{app.second_meeting_note&&<p>{app.second_meeting_note}</p>}<b>{app.second_result?t('结果：{0}', { 0: app.second_result==='pass'?t('通过'):t('未通过') }):app.second_finished_at?t('已结束，等待老师或二面协调人给出结果'):app.state==='second'?t('排期 / 准备中'):''}</b></article></div></div>
  {formLink&&<div className="msg"><p>{t('复制此链接发给候选人，无需登录即可选择研究方向、填写时间与备注。提交一次后关闭；重新生成会使旧链接失效。')}</p><input aria-label={t('候选人收集链接')} readOnly value={formLink} onFocus={e=>e.target.select()}/><a href={formLink} target="_blank" rel="noreferrer">{t('预览收集表')}</a></div>}<details className="hr-notes"><summary>{t('沟通备注')}</summary><div className="hr-form-grid">{[[t('候选人'),app.candidate_note],[t('第一位面试官'),app.first_note],[t('第二位面试官'),app.second_note]].map(([title,note])=><article className="card" key={title}><b>{title}</b><p>{note||t('暂无备注')}</p></article>)}</div></details>
