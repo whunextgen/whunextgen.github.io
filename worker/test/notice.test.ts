@@ -182,8 +182,10 @@ ok(c.btn.url.endsWith('/#/path') && c.kind === 'back', 'RA 考核未通过：去
   ok(r3.ids[0]?.id === 'ou_aaaaaaaaaa03' && r3.replaced[0] === '虚构离群', '离群改 @ 兜底人', JSON.stringify(r3));
   const r4 = pickMentions([{ name: '虚构某人', open_id: 'ou_aaaaaaaaaa05' }], new Map());
   ok(r4.ids[0]?.id === 'ou_aaaaaaaaaa05', '读不到群成员时用编号', JSON.stringify(r4)); }
-// 中心日历只认名称正好相同、且只有一个的（0384），不再取搜索结果第一条
-ok(pickCalendar([{ calendar_id: 'a@x', summary: '别的日历' }, { calendar_id: 'b@x', summary: '虚构中心日历' }], '虚构中心日历') === 'b@x', '日历：名称相同的那一个');
-ok(pickCalendar([{ calendar_id: 'a@x', summary: '别的日历' }], '虚构中心日历') === null, '日历：没有同名的不取第一条');
-ok(pickCalendar([{ calendar_id: 'a@x', summary: '虚构中心日历' }, { calendar_id: 'b@x', summary: '虚构中心日历' }], '虚构中心日历') === null, '日历：同名不止一个的不取');
+// 中心日历按名称（0383）：唯一同名的存回编号；同名不止一个的照旧用第一个（并提醒）；没有同名的这一轮跳过
+{ const one = pickCalendar([{ calendar_id: 'a@x', summary: '别的日历' }, { calendar_id: 'b@x', summary: '虚构中心日历' }], '虚构中心日历');
+  ok(one.id === 'b@x' && !one.many, '日历：唯一同名的那一个', JSON.stringify(one));
+  ok(pickCalendar([{ calendar_id: 'a@x', summary: '别的日历' }], '虚构中心日历').id === null, '日历：没有同名的不取第一条');
+  const many = pickCalendar([{ calendar_id: 'a@x', summary: '虚构中心日历' }, { calendar_id: 'b@x', summary: '虚构中心日历' }], '虚构中心日历');
+  ok(many.id === 'a@x' && many.many, '日历：同名不止一个的用第一个并标出', JSON.stringify(many)); }
 console.log(bad ? `${bad} failed` : `notice: all passed (${n})`); process.exit(bad ? 1 : 0);

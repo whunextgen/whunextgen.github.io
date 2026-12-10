@@ -305,7 +305,7 @@ begin
   if last is not null and last > now() - interval '1 day' then return; end if;
   insert into path_param (key, value) values ('calendar_alert_at', to_jsonb(now())) on conflict (key) do update set value = excluded.value;
   for u in select id from app_user where active and role = 'director' loop
-    perform notify_sys_link(u, format('中心日历对不上：%s。正则暂停读写中心日历（不自动排期、不写日程），请在「迭代」页的中心日历一栏填日历编号。', left(coalesce(p_note, '原因不明'), 200)), '#/iterate', '去填日历编号');
+    perform notify_sys_link(u, format('中心日历对不上：%s。请在「迭代」页的中心日历一栏填日历编号；没找到同名日历的轮次不读写日历。', left(coalesce(p_note, '原因不明'), 200)), '#/iterate', '去填日历编号');
   end loop;
 end $$;
 select expose('calendar_missing_alert(text)');

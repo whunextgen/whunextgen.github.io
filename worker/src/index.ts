@@ -855,22 +855,22 @@ async function chatSync(env: Env) {
   }
   await withUser(env, null, (sql) => sql`select public.feishu_chat_save(${JSON.stringify(items)}::text::jsonb)`);
 }
-// 中心日历只按编号（0384）：设置里存的是编号的直接用。早先填的是名称的，按名称搜，只认名称正好相同的那一个、并把编号存回设置；
-// 搜不到或不止一个同名的，不再取搜索结果第一条，记下原因并通知中心负责人（一天一次）
-export function pickCalendar(items: { calendar_id?: string; summary?: string }[], name: string): string | null {
+// 中心日历（0383）：设置里存的是编号的直接用。早先填的是名称的，按名称搜：正好一个同名的，用它并把编号存回设置；
+// 同名不止一个的，照旧用第一个同名的、同时通知中心负责人（一天一次）；一个同名的也没有的，这一轮跳过并通知
+export function pickCalendar(items: { calendar_id?: string; summary?: string }[], name: string): { id: string | null; many: boolean } {
   const hit = items.filter((x) => x.calendar_id && x.summary === name);
-  return hit.length === 1 ? String(hit[0].calendar_id) : null;
+  return { id: hit.length ? String(hit[0].calendar_id) : null, many: hit.length > 1 };
 }
 async function centerCalendarId(env: Env, calId: string, auth: { authorization: string }) {
   if (calId.includes('@')) return calId;
   const sr = await feishu('/calendar/v4/calendars/search?page_size=20', { method: 'POST', headers: { ...auth, 'content-type': 'application/json; charset=utf-8' }, body: JSON.stringify({ query: calId }) }).catch(() => null);
   const items = (sr?.data?.items ?? []) as { calendar_id?: string; summary?: string }[];
-  const id = sr?.code === 0 ? pickCalendar(items, calId) : null;
-  if (id) { await withUser(env, null, (sql) => sql`select public.calendar_id_resolved(${calId}, ${id})`).catch((e) => console.error('存中心日历编号', e)); return id; }
+  const pick = sr?.code === 0 ? pickCalendar(items, calId) : { id: null, many: false };
+  if (pick.id && !pick.many) { await withUser(env, null, (sql) => sql`select public.calendar_id_resolved(${calId}, ${pick.id})`).catch((e) => console.error('存中心日历编号', e)); return pick.id; }
   const why = sr?.code !== 0 ? `按名称找中心日历失败（${feishuErrText(sr)}）`
-    : items.filter((x) => x.summary === calId).length > 1 ? `叫「${calId}」的日历不止一个` : `没有找到叫「${calId}」的日历`;
+    : pick.many ? `叫「${calId}」的日历不止一个，暂用第一个` : `没有找到叫「${calId}」的日历`;
   await withUser(env, null, (sql) => sql`select public.calendar_missing_alert(${why})`).catch((e) => console.error('中心日历提醒', e));
-  return null;
+  return pick.id;
 }
 export type CalPush = { job_id: string | number; act: string; session_id: string; cal_event_id: string | null; summary: string; description: string | null; start_ts: string | number | null;
   end_ts: string | number | null; all_day: string | null; owner_union_id: string | null; calendar_id: string | null; page: string | null; own_event: boolean };
