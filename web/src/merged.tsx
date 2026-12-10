@@ -18,6 +18,7 @@ import { StaffPage } from './pages/Staff';
 import { SalaryPage } from './pages/Salary';
 import { Tasks } from './pages/Tasks';
 import { GroupNoticePage } from './pages/GroupNotice';
+import { RotationPage } from './pages/Rotation';
 import { Admin } from './pages/Admin';
 import { Rules } from './pages/Rules';
 import { History } from './pages/Legacy';
@@ -50,6 +51,7 @@ function body(item: Item, tab: string, arg: string, me: Me): ReactNode {
     case 'staff/salary': return <SalaryPage me={me} />;
     case 'tasks/': return <Tasks me={me} />;
     case 'tasks/notice': return <GroupNoticePage me={me} />;
+    case 'tasks/rotation': return <RotationPage me={me} />;
     case 'admin/': return <Admin me={me} />;
     case 'admin/rules': return <Rules me={me} />;
     case 'admin/history': return <History staff={can(me, 'read.legacy')} />;

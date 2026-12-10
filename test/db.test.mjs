@@ -4495,7 +4495,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   const aw = await q(`select code, amount from coin_task_award where user_id = $1 order by code`, [W.u]);
   ok(aw.filter((a) => a.code === 'daily').length === 5 && aw.filter((a) => a.code === 'daily').every((a) => Number(a.amount) === 2), '日常登记每天 2 实际币', JSON.stringify(aw));
   ok(aw.some((a) => a.code === 's_daily' && Number(a.amount) === 5), '连续 5 个工作日登记，连续奖励 +5');
-  ok(aw.some((a) => a.code === 'feedback' && Number(a.amount) === 6), '反馈转成议题 6 实际币');
+  ok(!aw.some((a) => a.code === 'feedback'), '提交反馈本身不得币（0323 起改为反馈被采纳得币）');
   const t1 = await got();
   ok(Number((await one(`select coalesce(sum(amount), 0) v from coin_ledger where user_id = $1 and kind = 'task'`, [W.u])).v) === t1, '任务币进个人账，记为 task');
   ok((await one(`select expires_on::text v from coin_ledger where user_id = $1 and kind = 'task' limit 1`, [W.u])).v === '2027-04-30', '任务币和按期发放一样到当季最后一天作废，按中心季度 2–4 月（0177、0178）');
@@ -4529,11 +4529,10 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await q(`select coin_tick()`);
   eq(await got(), t2 + 1, '每人每季度合计到上限为止，超出的记 0');
   ok((await one(`select count(*)::int n from coin_task_award where user_id = $1 and amount = 0`, [W.u])).n >= 1, '到了上限的仍留一条 0 的记录');
-  // 条数上限：反馈每季度最多 10 条
+  // 条数上限：反馈被采纳每季度最多 20 次（0323）
   await q(`update coin_task_setting set cap = 3000`);
-  for (let i = 0; i < 11; i++) await q(`insert into feedback (user_id, body, page, issue_number) values ($1, $2, '#/', $3)`, [W.u, '反馈' + i, 9100 + i]);
-  await q(`select coin_tick()`);
-  eq((await one(`select count(*)::int n from coin_task_award where user_id = $1 and code = 'feedback' and amount > 0`, [W.u])).n, 10, '反馈每季度最多发 10 条');
+  for (let i = 0; i < 21; i++) { const f = await one(`insert into feedback (user_id, body, page, issue_number) values ($1, $2, '#/', $3) returning id`, [W.u, '反馈' + i, 9100 + i]); await q(`select feedback_adopt_award($1)`, [f.id]); }
+  eq((await one(`select count(*)::int n from coin_task_award where user_id = $1 and code = 'feedback_adopted' and amount > 0`, [W.u])).n, 20, '反馈被采纳每季度最多发 20 次');
   await db.exec(`set role app_api`);
   await as(U.mem2);
   ok((await q(`select 1 from api.coin_task_rule`)).length >= 30, '任务表全中心可见');

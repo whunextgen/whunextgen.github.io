@@ -63,14 +63,17 @@ export function FeedbackPage({ me }: { me: Me }) {
   );
 }
 
+const CLOSE_KIND: [string, string][] = [['fixed', t('已修复')], ['adopted', t('已采纳')], ['wontfix', t('不需要改')], ['duplicate', t('重复')]];
+
 function FeedbackItem({ r, onDone }: { r: Row; me: Me; onDone: () => void }) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const list = replies(r.replies);
+  const [kind, setKind] = useState('fixed');
   const send = async (close: boolean) => {
     setErr(null); setBusy(true);
-    try { await rpc('submit_feedback_reply', { feedback: r.id, body: text, close }); setText(''); onDone(); }
+    try { await rpc('submit_feedback_reply', { feedback: r.id, body: text, close, kind: close ? kind : null }); setText(''); onDone(); }
     catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
   return (
@@ -93,6 +96,10 @@ function FeedbackItem({ r, onDone }: { r: Row; me: Me; onDone: () => void }) {
         <textarea value={text} maxLength={4000} rows={3} style={{ width: '100%' }} placeholder={t('写回复（提交人会收到私信；GitHub 上署名只写角色）')} onChange={(e) => setText(e.target.value)} />
         {err && <p className="err">{err}</p>}
         <p style={{ display: 'flex', flexWrap: 'wrap', gap: 8, margin: '6px 0 0' }}>
+          {/* 关闭方式（0323）：已修复、已采纳的给提交人记 8 名义币（每人每季度最多 20 次）；不需要改、重复的不记 */}
+          <select value={kind} onChange={(e) => setKind(e.target.value)} aria-label={t('关闭方式')}>
+            {CLOSE_KIND.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+          </select>
           <button type="button" disabled={busy || !text.trim()} onClick={() => send(true)}>{t('回复并关闭')}</button>
           <button type="button" className="ghost" disabled={busy || !text.trim()} onClick={() => send(false)}>{t('仅回复')}</button>
         </p>

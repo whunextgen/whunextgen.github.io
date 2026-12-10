@@ -44,7 +44,7 @@ export const VIEWS = new Set(['hr_summary','hr_interview_opportunity','hr_replac
   'payroll_sheet', 'settlement', 'emergency', 'year_actual', 'settle_check',
   'template', 'template_cap', 'user_admin', 'outbox', 'project_tag', 'resource', 'allocation',
   'legacy_ms_submission', 'legacy_ms_item', 'legacy_budget_adjust', 'legacy_resource_request', 'legacy_quota_ledger', 'legacy_source', 'legacy_record', 'legacy_recon',
-  'project', 'research_unit', 'budget_category', 'budget_year', 'project_budget', 'budget_line',
+  'project', 'research_unit', 'github_account', 'assist_item', 'assist_period', 'assist_board', 'budget_category', 'budget_year', 'project_budget', 'budget_line',
   'budget_plan', 'budget_source', 'budget_module', 'budget_tier', 'tier_pick', 'module_topic', 'unit_apply', 'unit_exec', 'topic_unit_exec',
   'token_param', 'tier_token', 'token_me', 'time_log', 'unit_pool', 'unit_share', 'outcome',
   'biweekly_report', 'biweekly_status', 'submission', 'submission_review', 'review_point', 'review_thread', 'review_summary',
@@ -270,7 +270,12 @@ export const RPC: Record<string, [string, string][]> = {
   execute_fixed_change: [['id', 'uuid']],
   submit_period_report: [['year', 'int'], ['quarter', 'int'], ['project', 'uuid'], ['review', 'text'], ['plan', 'text']],
   submit_feedback: [['body', 'text'], ['page', 'text'], ['title', 'text']],
-  submit_feedback_reply: [['feedback', 'uuid'], ['body', 'text'], ['close', 'boolean']],
+  submit_feedback_reply: [['feedback', 'uuid'], ['body', 'text'], ['close', 'boolean'], ['kind', 'text']],
+  // 助理轮转（0323）
+  set_github_login: [['login', 'text']],
+  confirm_github_login: [['user', 'uuid'], ['ok', 'boolean']],
+  decide_assist_removal: [['id', 'uuid'], ['accept', 'boolean'], ['note', 'text']],
+  assist_import: [['issues', 'jsonb'], ['prs', 'jsonb']],
   close_inquiry: [['id', 'uuid'], ['note', 'text']],
   // 决议执行进度（0317）：秘书岗或中心负责人填写，列入联席会议议程第一部分
   report_motion_progress: [['motion', 'uuid'], ['state', 'text'], ['progress', 'text'], ['plan', 'text']],
@@ -587,10 +592,65 @@ export async function githubWebhook(req: Request, env: Env, run: Run): Promise<R
   let answered: boolean | undefined;
   if (a) answered = await run(null, 'select public.feedback_github_hook($1::int, $2::bigint, $3, $4, $5::timestamptz, $6) as v', [a.issue, a.comment, a.url, a.body, a.closed_at, a.reason])
     .then((r) => r[0]?.v === true).catch((e) => { console.error('反馈回复通知', e); return false; });
+  // 助理轮转（0323）：议题与 PR 的状态记进库里，按投递编号去重；出错不影响协助群通报
+  const ev = assistEvent(event, p, env.GITHUB_ISSUE_REPO);
+  if (ev && delivery) await run(null, 'select public.assist_github_event($1, $2, $3::text::jsonb) as v', [delivery, event, JSON.stringify(ev)]).catch((e) => console.error('助理轮转', e));
   const n = githubText(event, p);
   if (!n || !delivery) return json({ ok: true, skipped: true, ...(answered !== undefined ? { answered } : {}) });
   const [r] = await run(null, 'select public.github_notice($1, $2, $3, $4, $5) as queued', [delivery, n.text, n.url, n.btn, n.thread]);
   return json({ ok: true, queued: r.queued, ...(answered !== undefined ? { answered } : {}) });
+}
+// 助理轮转（0323）：议题的指派、关闭、重新打开，PR 的开出、草稿、推送、合并，审查要求修改。整理成数据库要的几个字段；
+// 设了反馈仓库的只认这个仓库；PR 只认提到中台分支的。正文只用来找关联的议题（#N），截到 20000 字
+export function assistEvent(event: string, p: any, repo?: string): Record<string, unknown> | null {
+  if (repo && typeof p?.repository?.full_name === 'string' && p.repository.full_name.toLowerCase() !== repo.toLowerCase()) return null;
+  const login = (u: any) => (typeof u?.login === 'string' && /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/.test(u.login) ? u.login.toLowerCase() : null);
+  const gh = (u: unknown) => (typeof u === 'string' && /^https:\/\/github\.com\/\S+$/.test(u) ? u : null);
+  if (event === 'issues') {
+    const is = p?.issue;
+    if (!is || is.pull_request || !Number.isInteger(is.number) || is.number <= 0) return null;
+    if (!['assigned', 'unassigned', 'closed', 'reopened', 'edited', 'opened'].includes(p.action)) return null;
+    return { kind: 'issue', action: p.action, number: is.number, title: String(is.title ?? '').slice(0, 300), url: gh(is.html_url),
+      state: is.state === 'closed' ? 'closed' : 'open', state_reason: typeof is.state_reason === 'string' ? is.state_reason : null,
+      assignee: login(is.assignee) ?? (Array.isArray(is.assignees) ? login(is.assignees[0]) : null),
+      created_at: typeof is.created_at === 'string' && !Number.isNaN(Date.parse(is.created_at)) ? is.created_at : null };
+  }
+  const pr = p?.pull_request;
+  if (!pr || pr.base?.ref !== GITHUB_BASE || !Number.isInteger(pr.number) || pr.number <= 0) return null;
+  const base = { number: pr.number, title: String(pr.title ?? '').slice(0, 300), body: String(pr.body ?? '').slice(0, 20000), url: gh(pr.html_url),
+    branch: String(pr.head?.ref ?? '').slice(0, 200), author: login(pr.user), draft: pr.draft === true, state: pr.state === 'closed' ? 'closed' : 'open', merged: pr.merged === true };
+  if (event === 'pull_request') {
+    if (!['opened', 'reopened', 'ready_for_review', 'converted_to_draft', 'synchronize', 'closed', 'edited'].includes(p.action)) return null;
+    return { kind: 'pr', action: p.action, ...base };
+  }
+  if (event === 'pull_request_review' && p.action === 'submitted' && String(p.review?.state ?? '').toLowerCase() === 'changes_requested')
+    return { kind: 'review', action: 'submitted', review_state: 'changes_requested', ...base };
+  return null;
+}
+// 上线时补齐（0323）：读仓库里开着的议题（带指派）和提到中台分支、开着的 PR，只读；用反馈转议题的令牌。补齐一次后不再读。
+// 没有令牌或仓库时什么都不做，由中心负责人经 assist_import 导入清单
+export async function assistBackfill(env: Env, run: Run = pgRun(env), go: typeof fetch = fetch) {
+  const [need] = await run(null, 'select public.assist_backfill_needed() as v', []);
+  if (need?.v !== true) return null;
+  const repo = env.GITHUB_ISSUE_REPO ?? '';
+  if (!env.GITHUB_ISSUE_TOKEN || !/^[\w.-]+\/[\w.-]+$/.test(repo)) return null;
+  const get = async (path: string) => {
+    const out: any[] = [];
+    for (let page = 1; page <= 10; page++) {
+      const r = await go(`https://api.github.com/repos/${repo}/${path}&per_page=100&page=${page}`, {
+        headers: { authorization: `Bearer ${env.GITHUB_ISSUE_TOKEN}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'zhengze-assist' } });
+      if (!r.ok) throw new Error(`GitHub 返回 ${r.status}`);
+      const j = (await r.json()) as any[];
+      out.push(...j);
+      if (j.length < 100) break;
+    }
+    return out;
+  };
+  const issues = (await get('issues?state=open')).filter((x) => !x.pull_request && (x.assignee || x.assignees?.length))
+    .map((x) => assistEvent('issues', { action: 'opened', issue: x })).filter(Boolean);
+  const prs = (await get(`pulls?state=open&base=${GITHUB_BASE}`)).map((x) => assistEvent('pull_request', { action: 'opened', pull_request: x })).filter(Boolean);
+  const [r] = await run(null, 'select public.assist_backfill($1::text::jsonb, $2::text::jsonb) as n', [JSON.stringify(issues), JSON.stringify(prs)]);
+  return Number(r?.n ?? 0);
 }
 // 「反馈」议题上要告诉提交人的事：新评论（认领评论除外）、关闭。只认带「反馈」标签的议题；设了反馈仓库的，只认这个仓库
 export function feedbackAnswer(event: string, p: any, repo?: string): { issue: number; comment: string | null; url: string | null; body: string | null; closed_at: string | null; reason: string | null } | null {
@@ -610,7 +670,7 @@ export function feedbackAnswer(event: string, p: any, repo?: string): { issue: n
   if (event === 'issues' && p.action === 'closed') {
     const at = String(is.closed_at ?? '');
     if (!/^\d{4}-\d{2}-\d{2}T/.test(at) || Number.isNaN(Date.parse(at))) return null;
-    return { issue: is.number, comment: null, url: null, body: null, closed_at: at, reason: is.state_reason === 'not_planned' ? 'not_planned' : 'completed' };
+    return { issue: is.number, comment: null, url: null, body: null, closed_at: at, reason: is.state_reason === 'not_planned' || is.state_reason === 'duplicate' ? 'not_planned' : 'completed' };
   }
   return null;
 }
@@ -2189,7 +2249,10 @@ export async function feedbackReplySync(env: Env, run: Run = pgRun(env), go: typ
         } else err = c.err;
       }
       if (!err && r.close) {
-        const c = await gh(String(Number(r.issue_number)), 'PATCH', { state: 'closed', state_reason: 'completed' });
+        // 关闭方式（0323）：不需要改记为 not_planned，重复记为 duplicate，已修复、已采纳记为 completed
+        const [why] = await run(null, 'select public.feedback_close_reason($1::uuid) as v', [r.id]).catch(() => [null]);
+        const reason = why?.v === 'not_planned' || why?.v === 'duplicate' ? why.v : 'completed';
+        const c = await gh(String(Number(r.issue_number)), 'PATCH', { state: 'closed', state_reason: reason });
         if (c.ok) closed = typeof c.j?.closed_at === 'string' && c.j.closed_at ? c.j.closed_at : new Date().toISOString(); else err = c.err;
       }
     }
@@ -2652,6 +2715,9 @@ export const MCP_TOOLS = [
       topic: { ...str, description: '课题编号（如 P-07），只看这个课题下的' },
       kind: { ...str, enum: ['kickoff', 'draft', 'submit', 'review', 'reject', 'withdraw', 'accept', 'publish'], description: '只看这一类点' },
       limit: { type: 'number', description: '里程碑最多返回几条，默认 200' } } } },
+  // 助理轮转（「中心 › 任务 › 轮转」，0323）：只读，与网页同三张视图；本人只看到自己，中心负责人和有人员维护权限的人看到全部
+  { name: 'assist_review', description: '读助理轮转：每位助理当前未完成的议题（剩余小时或逾期天数、是否因 PR 等待审查而暂停）、要求修改等推送的 PR、最近几期（每期两周）的按期完成率，以及免去助理岗位议题的状态。只读。本人只看得到自己；中心负责人和有 people.manage 的人看得到全部。',
+    inputSchema: { type: 'object', properties: { user: { ...str, description: '只看这个人（用户编号），可省略' }, items: { type: 'boolean', description: 'true 时附上每个议题的明细（含已完成的）' } } } },
   // ---- 从 Aldine 交阶段稿：正则以令牌持有人的身份登录 Aldine（正则是 Aldine 的身份提供方），编译、取 PDF、存进正则，与网页上「从 Aldine 选项目」同一套 ----
   { name: 'aldine_projects', description: '列出令牌持有人在 Aldine 里看得到的项目（编号、名称、谁建的、最近改动），用于选要交阶段稿的项目。正则以持有人的身份登录 Aldine 读取，读完即退出。',
     inputSchema: { type: 'object', properties: {} } },
@@ -2762,6 +2828,14 @@ async function mcpTool(run: Run, who: TokenWho, name: string, a: Record<string, 
       .slice(0, typeof a.limit === 'number' && a.limit > 0 ? Math.min(2000, Math.floor(a.limit)) : 200);
     const ach = await readView(run, uid, 'achievement', f);
     return { milestones: ms, achievements: ach, count: ms.length };
+  }
+  if (name === 'assist_review') {
+    if (allowedViews) throw new Error('这个专用令牌不能读助理轮转');
+    if (a.user != null && !/^[0-9a-f-]{36}$/.test(String(a.user))) throw new Error('用户编号有误');
+    const f: [string, string][] = a.user ? [['user_id', String(a.user)]] : [];
+    const board = await readView(run, uid, 'assist_board', f);
+    const items = a.items === true ? await readView(run, uid, 'assist_item', f) : undefined;
+    return { assistants: board, ...(items ? { items } : {}), count: board.length };
   }
   if (['aldine_projects', 'aldine_snapshot', 'aldine_changes', 'upload_snapshot_pdf', 'upload_pitch_material', 'file_link'].includes(name)) return agentTool(run, who, name, a, ext ?? {});
   throw new Error('没有这个工具');
@@ -3626,6 +3700,9 @@ export default {
     await withUser(env, null, (sql) => sql`select public.coin_tick()`).catch((e) => console.error('实际币发放与到期', e));
     await withUser(env, null, (sql) => sql`select public.unit_stall_tick()`).catch((e) => console.error('研究单元停滞', e));
     await withUser(env, null, (sql) => sql`select public.council_tick()`).catch((e) => console.error('联席会议表决与生效', e));
+    // 助理轮转（0323）：上线时补齐一次开着的议题；发币、按规则提出或撤回议题、9 点（北京时间）以后私信提醒
+    await assistBackfill(env).catch((e) => console.error('助理轮转补齐', e));
+    await withUser(env, null, (sql) => sql`select public.assist_tick()`).catch((e) => console.error('助理轮转', e));
     await withUser(env, null, (sql) => sql`select public.trial_tick()`).catch((e) => console.error('试做期提醒', e));
     await withUser(env, null, (sql) => sql`select public.join_tick()`).catch((e) => console.error('新人与改进目标提醒', e));
     await feedbackSync(env).catch((e) => console.error('反馈转议题', e));
