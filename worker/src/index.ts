@@ -57,7 +57,9 @@ export const VIEWS = new Set(['hr_summary','hr_interview_opportunity','hr_replac
   'resource_pick', 'resource_plan', 'resource_request', 'resource_stock', 'secret_access', 'petty_cash',
   'perm', 'role', 'role_grant', 'rbac_log',
   'api_token', 'api_call',
-  'project_member', 'people_pick', 'person_pick', 'project_cap', 'cap_request', 'budget_shift', 'project_asset', 'topic_asset', 'line_item', 'project_allocation', 'year_check', 'rule_lookup', 'task', 'task_step', 'promotion', 'promotion_setting', 'group_notice_log', 'promotion_of_achievement', 'promotion_navigation', 'paper_post', 'paper_support', 'paper_post_setting', 'hf_account', 'parallel_report', 'parallel_report_option', 'milestone', 'achievement', 'motion_progress']);
+  'project_member', 'people_pick', 'person_pick', 'project_cap', 'cap_request', 'budget_shift', 'project_asset', 'topic_asset', 'line_item', 'project_allocation', 'year_check', 'rule_lookup', 'task', 'task_step', 'promotion', 'promotion_setting', 'group_notice_log', 'promotion_of_achievement', 'promotion_navigation', 'paper_post', 'paper_support', 'paper_post_setting', 'hf_account', 'parallel_report', 'parallel_report_option', 'milestone', 'achievement', 'motion_progress',
+  // 联动修补 e 线（0390–0393）：同步程序心跳、集群账号停用单、库存不足时的支出草稿、入库后待分发
+  'sync_heartbeat', 'cluster_close', 'expense_draft', 'resource_waiting']);
 
 // 函数名 → 参数名与类型（按位置传给数据库函数）
 export const RPC: Record<string, [string, string][]> = {
@@ -389,6 +391,16 @@ export const RPC: Record<string, [string, string][]> = {
   resume_unit_key: [['project', 'uuid']],
   finish_unit_key_op: [['id', 'uuid'], ['ok', 'boolean'], ['note', 'text']],
   cancel_unit_key_op: [['id', 'uuid']],
+  // 联动修补 e 线（0390–0393）：QOS 名存档、平台 key 编号、同步程序与对账机器人心跳、集群账号停用单回告
+  set_unit_qos: [['unit', 'uuid'], ['qos', 'text']],
+  set_unit_key_id: [['project', 'uuid'], ['key_id', 'text']],
+  sync_heartbeat: [['name', 'text'], ['note', 'text']],
+  finish_cluster_close: [['id', 'uuid'], ['ok', 'boolean'], ['note', 'text']],
+  // 资源：入库后一键分发、支出草稿用上或不用、盘点差额挂支出或报损；实际币直接换卡时（规则待定，缺省不开放）
+  fulfil_waiting: [['resource', 'uuid']],
+  close_expense_draft: [['id', 'uuid'], ['request', 'uuid'], ['note', 'text']],
+  link_year_check: [['year', 'int'], ['resource_id', 'uuid'], ['request', 'uuid'], ['writeoff', 'boolean'], ['note', 'text']],
+  buy_compute_real: [['project', 'uuid'], ['hours', 'numeric']],
   rename_project: [['id', 'uuid'], ['name', 'text']],
   approve_unit: [['unit', 'uuid']],
   confirm_unit: [['unit', 'uuid']],
@@ -2706,9 +2718,10 @@ export const MCP_TOOLS = [
     inputSchema: { type: 'object', required: ['action', 'args'], properties: { action: { ...str, description: '操作名，见 list_actions' }, args: { type: 'object', description: '参数名 → 值' } } } },
   // 密钥的保存有意不经 call_action 开放：这里只开一件窄事——研究单元的 API key，且只能写 unit 这一种。
   // 密文和掩码都由 worker 生成，调用方拿到的是「已保存」，完整的 key 由调用方自己保管、发给负责人。
-  { name: 'set_unit_key', description: '登记研究单元的 API key：加密保存到中台（等同「资产盘点 › 研究单元 API key」里的保存），并返回负责人的飞书编号，便于把新 key 发给负责人。需要可写令牌和 secret.manage 权限。保存后中台会通知负责人和名单内成员。',
+  { name: 'set_unit_key', description: '登记研究单元的 API key：加密保存到中台（等同「资产盘点 › 研究单元 API key」里的保存），并返回负责人的飞书编号，便于把新 key 发给负责人。需要可写令牌和 secret.manage 权限。保存后中台会通知负责人和名单内成员，并办结这个单元未办的「新建 key」。请一并传 key_id（平台上的 key 编号）。',
     inputSchema: { type: 'object', required: ['project', 'key'], properties: { project: { ...str, description: '研究单元（project）的编号' },
-      key: { ...str, description: '完整的 key，不要带空格' }, hint: { ...str, description: '掩码，省略则取 key 的前三位和后四位' } } } },
+      key: { ...str, description: '完整的 key，不要带空格' }, hint: { ...str, description: '掩码，省略则取 key 的前三位和后四位' },
+      key_id: { ...str, description: '平台上这枚 key 的编号；删除和调额度时按编号认 key，不再按尾号' } } } },
   // 研究目录（「研究 › 课题与研究单元」一页）：只读，与网页同一张视图（api.research_unit），可见性照网页
   { name: 'research_units', description: '列研究目录：每个研究单元的编号（id）、code、名称、所挂课题、负责人、状态（applying 申请中 / active 进行中 / ended 已结束）、在招募、主 Aldine 项目、本期阶段稿是否已交、本期双周表是否已登、连续未登记期数、最近里程碑（本稿最近的一个点：milestone_kind 类型、milestone_on 日期、会议、轮次、状态）。不含预算数字。默认不列已结束的；已结束的只有负责人、名单里的人、财务岗和中心负责人看得到。只读。',
     inputSchema: { type: 'object', properties: {
@@ -2758,7 +2771,7 @@ export const MCP_TOOLS = [
     inputSchema: { type: 'object', required: ['kind', 'id'], properties: { kind: { ...str, enum: ['snapshot_pdf', 'material'], description: 'snapshot_pdf：阶段稿（id 是阶段稿编号）；material：报告材料（id 是报告申请编号）' },
       id: { ...str, description: '编号' } } } },
 ];
-const MCP_HINT = 'CLAIN 中台的后台接口。先用 whoami 确认身份；list_views / read_view 查数据，研究目录（各研究单元的状态、本期阶段稿和双周表、最近里程碑）用 research_units，里程碑与成果用 milestones（打点经 call_action 调 milestone_save）；list_actions / call_action 办理业务。四个基本对象：项目（学校一侧的经费）、经费卡、课题、研究单元。课题管钱（元，预算行只在课题上），研究单元管迭代（币）。支出一律先申请：submit_project_request 的 line_id（课题的预算行）必填，unit_id（哪个研究单元在用）选填，省略即课题自身的开销。课题的执行按研究单元分列读 topic_unit_exec（unit_id 为空的是课题自身），兑给各研究单元的币读 budget_coin_exchange，设备与在用的研究单元读 project_asset。名单、试做、双选意向、研讨会组织者挂在人员档案上：project_member、trial、recruit_interest、selection_roster 带 person_id 和档案姓名（没登录过的人 user_id 为空），选人读 person_pick；add_project_member、remove_project_member、start_trial、set_seminar_organizer(s) 的人员参数传 person_id（旧的账号 user_id 照收）。call_action 会改动生产数据，调用前先向使用者确认。set_unit_key 只用来登记研究单元的 API key。从 Aldine 交阶段稿用 aldine_projects 选项目、aldine_snapshot 提交；文件上传用 upload_snapshot_pdf、upload_pitch_material。';
+const MCP_HINT = 'CLAIN 中台的后台接口。先用 whoami 确认身份；list_views / read_view 查数据，研究目录（各研究单元的状态、本期阶段稿和双周表、最近里程碑）用 research_units，里程碑与成果用 milestones（打点经 call_action 调 milestone_save）；list_actions / call_action 办理业务。四个基本对象：项目（学校一侧的经费）、经费卡、课题、研究单元。课题管钱（元，预算行只在课题上），研究单元管迭代（币）。支出一律先申请：submit_project_request 的 line_id（课题的预算行）必填，unit_id（哪个研究单元在用）选填，省略即课题自身的开销。课题的执行按研究单元分列读 topic_unit_exec（unit_id 为空的是课题自身），兑给各研究单元的币读 budget_coin_exchange，设备与在用的研究单元读 project_asset。名单、试做、双选意向、研讨会组织者挂在人员档案上：project_member、trial、recruit_interest、selection_roster 带 person_id 和档案姓名（没登录过的人 user_id 为空），选人读 person_pick；add_project_member、remove_project_member、start_trial、set_seminar_organizer(s) 的人员参数传 person_id（旧的账号 user_id 照收）。call_action 会改动生产数据，调用前先向使用者确认。set_unit_key 只用来登记研究单元的 API key。集群同步程序和 API 对账机器人每一轮都调 sync_heartbeat（name 为 cluster 或 apikey），没有待办的轮次也调；key 操作单 unit_key_op 的 op 为 create、delete、quota（按 api_quota 调平台上的额度上限），办完调 finish_unit_key_op；成员离开时的集群账号停用单读 cluster_close，办完调 finish_cluster_close。从 Aldine 交阶段稿用 aldine_projects 选项目、aldine_snapshot 提交；文件上传用 upload_snapshot_pdf、upload_pitch_material。';
 const rpcErr = (id: unknown, code: number, message: string) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
 const bizError = (e: any) => (e?.code === '42501' || e?.code === 'P0001' ? String(e.message) : typeof e?.code === 'string' && /^(22|23)/.test(e.code) ? '数据不合法' : null);
 
@@ -2813,6 +2826,8 @@ async function mcpTool(run: Run, who: TokenWho, name: string, a: Record<string, 
     try {
       // 与浏览器里的保存走同一个函数：加密、掩码、研究单元的校验、给负责人和成员的提醒都由它负责
       await run(uid, `select public.set_secret($1::text, $2::text::uuid, $3::text, $4::text)`, ['unit', project, await seal(vault, `unit:${project}`, key), hint]);
+      const keyId = typeof a.key_id === 'string' ? a.key_id.trim() : '';
+      if (keyId) await run(uid, `select public.set_unit_key_id($1::text::uuid, $2::text)`, [project, keyId.slice(0, 120)]);
       await log(true, null);
     } catch (e: any) { await log(false, bizError(e) ?? '服务器错误'); throw e; }
     const [owner] = await run(uid, `select * from public.unit_key_owner($1::text::uuid)`, [project]);
@@ -3727,6 +3742,8 @@ export default {
     await biweeklyTasks(env).catch((e) => console.error('双周表任务', e));
     await withUser(env, null, (sql) => sql`select public.path_latch_tick()`).catch((e) => console.error('主线任务补记', e));
     await withUser(env, null, (sql) => sql`select public.coin_tick()`).catch((e) => console.error('实际币发放与到期', e));
+    // 资源与代币的提醒（0390–0392）：卡时、分配、研究单元账到期前提醒，分配到期收回，同步程序失联提醒
+    await withUser(env, null, (sql) => sql`select public.resource_tick()`).catch((e) => console.error('资源到期与同步提醒', e));
     await withUser(env, null, (sql) => sql`select public.unit_stall_tick()`).catch((e) => console.error('研究单元停滞', e));
     await withUser(env, null, (sql) => sql`select public.council_tick()`).catch((e) => console.error('联席会议表决与生效', e));
     // 助理轮转（0323）：上线时补齐一次开着的议题；发币、按规则提出或撤回议题、9 点（北京时间）以后私信提醒
