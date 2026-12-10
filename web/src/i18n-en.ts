@@ -7598,4 +7598,17 @@ export const EN: Record<string, string> = {
   "财务岗在边栏「财务 › 工资」的「工资」一栏维护职级；页面最下面「人员与职级」列出在岗和非编的人员，逐人点「定职级」或「改职级」。没有定职级（或职级已停用）的人不能列入工资表。": "Finance maintains grades on the Salary tab under Finance › Salary in the sidebar; “People and grades” at the bottom lists active and non-establishment staff, with “Assign grade” or “Change grade” on each row. People without a grade (or with a retired grade) cannot be put on a payroll sheet.",
   "每月点「新建工资表」，可勾选沿用上一张的名单；再点「加人」一次勾选多人，不发的点「移出」，金额默认取职级的基本工资。「加人」点不了时，工资表下面会写明先做哪一步。改实发金额须写原因。": "Each month click “New payroll sheet”, optionally reusing the previous list; click “Add” to tick several at once and “Remove” for anyone not paid. Amounts default to the grade's base pay. When “Add” is disabled, a note under the sheet says what to do first. Changing the net pay requires a reason.",
   "只有财务岗和中心负责人能看全部工资；人事岗和其他成员看不到金额。工资表在页面上编制，暂不支持上传表格导入。工资从哪张经费卡出暂未与「人员经费」打通。": "Only finance and the Director can see all salaries; HR and other members cannot see amounts. Payroll sheets are built on the page; uploading a spreadsheet is not supported yet. Which funding card pays salaries is not yet linked to “Personnel funds”.",
+  // #248 人事在线抽取与乱码修复
+  "有 TokRouter Key 时，可在人才与邮件页选择填写 Key 并抽取。发现邮件正文乱码时，先从 Gmail 复制原文，在邮件详情修复正文。": "With a TokRouter key you can choose “Enter key and extract” on the Talent and mail page. If a mail body is garbled, copy the original from Gmail and repair the body in the mail details first.",
+  "Gmail 原始正文": "Original Gmail body",
+  "TokRouter 模型 ID": "TokRouter model ID",
+  "使用 TokRouter Key 抽取": "Extract with a TokRouter key",
+  "修复邮件正文": "Repair mail body",
+  "可使用 TokRouter Key 手动抽取。": "You can extract manually with a TokRouter key.",
+  "填写 Key 并抽取待处理邮件": "Enter key and extract pending mail",
+  "填写 Key 并抽取这封邮件": "Enter key and extract this mail",
+  "密钥仅用于本次抽取。邮件正文、可读取的 PDF 或 TXT 附件文字会发送给 TokRouter。": "The key is used for this extraction only. The mail body and the text of readable PDF or TXT attachments are sent to TokRouter.",
+  "已处理 {0} 封。{1}": "{0} processed. {1}",
+  "本批已处理 {0} 封": "{0} processed in this batch",
+  "请从 Gmail 原邮件复制完整正文。主题、附件和来源记录会保留。": "Copy the full body from the original Gmail message. The subject, attachments and source record are kept.",
 };
