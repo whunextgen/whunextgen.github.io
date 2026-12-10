@@ -116,8 +116,9 @@ export function IteratePage({ me }: { me: Me }) {
     hint: t('名单里勾选签到了的人。出勤只记签到，签到即得到场的名义币。'),
     fields: [...(kind === 'seminar' ? [{ name: 'seminar', label: t('研讨会'), options: data.seminars.filter((s) => s.mine).map((s): [string, string] => [s.code, s.name]) } as Field] : []),
       { name: 'on', label: t('日期'), type: 'date', value: today() }, { name: 'title', label: t('题目（选填）'), required: false },
+      ...(kind === 'lecture' ? [{ name: 'speaker', label: t('讲者（选填）'), options: people, required: false, value: '' } as Field] : []),
       { name: 'present', label: t('签到了的人'), type: 'multi', options: people, value: '' }],
-    run: (v) => rpc('record_attendance', { kind, seminar: v.seminar || null, on: v.on, title: v.title || null, present: ids(v.present), leave: null, absent: [] }) });
+    run: (v) => rpc('record_attendance', { kind, seminar: v.seminar || null, on: v.on, title: v.title || null, present: ids(v.present), leave: null, absent: [], speaker: v.speaker || null }) });
 
   // 本期的报告申请，加上用本期阶段稿提前申请下一期场次的（0276）
   const meetOf = (x: Pitch) => day(x.meet_period ?? x.period_start);
@@ -292,7 +293,7 @@ export function IteratePage({ me }: { me: Me }) {
             {canAttend.council && (data.meetings.some((x) => x.open && x.kind === 'council') ? <a className="btn sm" href={`#/live/${data.meetings.find((x) => x.open && x.kind === 'council')!.id}`}>{t('进入联席会议现场')}</a> : <OpenMeeting kind="council" label={t('开联席会议签到')} />)}
             {(['lecture', 'seminar', 'council'] as const).filter((k) => canAttend[k]).map((k) => <button key={k} className="sm ghost" onClick={() => setAct(attendAct(k))}>{tn('补登{0}出勤', { 0: ATT[k] })}</button>)}
             {data.cal[0]?.can_set && <button className="sm ghost" onClick={() => setAct({ title: t('中心日历'), label: t('保存'), hint: t('飞书会议都加到中心日历上。中台每 5 分钟与中心日历同步一次：正则里排的研讨会和讲座写到日历上（附飞书视频会议），日历上按标题对照表对得上的例会读进正则排期；开会时把其中的飞书会议自动挂上。填中心日历的名称（如 CLAIN日历）或日历编号。'),
-              fields: [{ name: 'id', label: t('日历名称或编号'), required: false, value: data.cal[0]?.calendar_id ?? '' }], run: (v) => rpc('set_center_calendar', { id: v.id || null }) })}>{t('中心日历')}{data.cal[0]?.calendar_id ? t('（已设）') : t('（未设）')}</button>}
+              fields: [{ name: 'id', label: t('日历编号（日历设置里的日历 ID，形如 …@group.calendar.feishu.cn）'), required: false, value: data.cal[0]?.calendar_id ?? '' }], run: (v) => rpc('set_center_calendar', { id: v.id || null }) })}>{t('中心日历')}{data.cal[0]?.calendar_id ? t('（已设）') : t('（未设）')}</button>}
           </div>
           {data.events.length > 0 && <div className="scroll"><table className="wb-table">
             <thead><tr><th>{t('日期')}</th><th>{t('会议')}</th><th className="r">{t('签到')}</th><th>{t('登记人')}</th></tr></thead>

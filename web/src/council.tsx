@@ -5,7 +5,7 @@ import { CouncilChat, SessionList } from './schedule';
 import { t, tn, LOCALE } from './i18n';
 
 // 联席会议：议题从提案、附议、讨论、表决到否决期和生效，全在中台办。会上表决在会议现场页，紧急议题可以会外表决
-export interface Motion { id: string; seq: number; mtype: 'main' | 'amend' | 'reconsider' | 'procedural' | 'inquiry'; decided_note?: string | null; director_decision?: string | null; can_decide?: boolean; can_decide_assist?: boolean; can_execute?: boolean; auto?: boolean; category: string; title: string; body: string; link: string | null;
+export interface Motion { id: string; seq: number; executor_id?: string | null; executor_name?: string | null; exec_due?: string | null; exec_task?: string | null; exec_status?: string | null; exec_progress?: string | null; can_assign_executor?: boolean; mtype: 'main' | 'amend' | 'reconsider' | 'procedural' | 'inquiry'; decided_note?: string | null; director_decision?: string | null; can_decide?: boolean; can_decide_assist?: boolean; can_execute?: boolean; auto?: boolean; category: string; title: string; body: string; link: string | null;
   parent_id: string | null; parent_seq: number | null; parent_title: string | null; proposer_id: string; proposer_name: string; seconder_name: string | null; subject_names: string[];
   threshold: 'majority' | 'two_thirds' | 'abs_majority'; total?: number | null; ballot: 'open' | 'secret'; urgent: boolean; ref_kind: string | null; ref_id: string | null;
   status: 'proposed' | 'seconded' | 'voting' | 'passed' | 'failed' | 'vetoed' | 'effective' | 'withdrawn'; round: number; meeting_id: string | null; online: boolean;
@@ -129,6 +129,9 @@ export function MotionPage({ id }: { id: string; me: Me }) {
         <span className="h3sub">{m.status === 'voting' ? (m.threshold === 'abs_majority' ? t('在线表决中，可以投票的 {0} 人，已投 {cast_count} 人；赞成过半即立项，赞成已不可能过半即未通过', { 0: m.total ?? '—', cast_count: m.cast_count }) : m.online ? t('会外表决，{0} 截止；已投 {cast_count} 人{1}', { 0: tv(m.vote_until), cast_count: m.cast_count, 1: m.meeting_requests ? t('；{meeting_requests} 人要求当面讨论（两人即转到会上）', { meeting_requests: m.meeting_requests }) : '' }) : t('会上表决中，已投 {cast_count} 人', { cast_count: m.cast_count }))
           : m.status === 'passed' ? t('{0} 前未否决即生效', { 0: tv(m.veto_until) }) : m.status === 'effective' ? t('{0} 生效', { 0: tv(m.effective_at) }) : ''}</span></h3>
         {m.decided_note && <p>{m.mtype === 'inquiry' ? t('过问结果') : t('中心负责人说明')}{t('：')}{m.decided_note}</p>}
+        {m.status === 'effective' && m.executor_name && <p>{t('执行人：{0}，{1} 前办完', { 0: m.executor_name, 1: m.exec_due ? day(m.exec_due) : '—' })}
+          {m.exec_task && <> · <a href={`#/tasks/${m.exec_task}`}>{m.exec_status === 'done' ? t('执行任务已办结') : m.exec_status === 'cancelled' ? t('执行任务已撤销') : t('执行任务')}</a></>}
+          {m.exec_progress ? t(' · 进度：{0}', { 0: m.exec_progress }) : ''}</p>}
         {m.director_decision && <p>{t('中心负责人决定：')}{m.director_decision === 'accepted' ? t('同意退组') : t('不予采纳')}</p>}
         {decided && m.mtype !== 'inquiry' && m.yes != null && <p>{tn('同意 {yes}，反对 {no}，弃权 {abstain}（可以投票的 {eligible} 人）', { yes: m.yes, no: m.no, abstain: m.abstain, eligible: m.eligible })}{m.note ? t('。{note}', { note: m.note }) : ''}{m.veto_reason ? t('。否决理由：{veto_reason}', { veto_reason: m.veto_reason }) : ''}</p>}
         {decided && data.ballot.length > 0 && <p className="sub2">{data.ballot.map((b) => `${b.name} ${CHOICE[b.choice]}`).join(t('、'))}</p>}
@@ -149,6 +152,11 @@ export function MotionPage({ id }: { id: string; me: Me }) {
             hint: t('由投了多数一方票的成员在本次或下一次会议提出，经附议、过半数同意的，原议题重新表决。同一议题只能复议一次。'), fields: [{ name: 'title', label: t('复议理由（一句话）') }, { name: 'body', label: t('说明'), type: 'area' }],
             run: (v) => submit(v, { mtype: 'reconsider', parent: m.id, category: null }) })}>{t('提复议')}</button>}
           {m.can_execute && <button className="sm" onClick={() => go(rpc('execute_fixed_change', { id: m.ref_id }))}>{t('按决议调整核定数')}</button>}
+          {m.can_assign_executor && <button className="sm ghost" onClick={() => setAct({ title: t('执行人：{title}', { title: m.title }), label: t('保存'),
+            hint: t('决议生效时默认由提案人执行。改派后任务转到新执行人名下，双方收到通知；执行人在任务里更新进度，会上按进度汇报。'),
+            fields: [{ name: 'u', label: t('执行人'), options: data.people.map((p): [string, string] => [p.id, p.name]), value: m.executor_id ?? '' },
+              { name: 'd', label: t('期限'), type: 'date', value: m.exec_due ? day(m.exec_due) : '' }, { name: 'n', label: t('说明（选填）'), required: false }],
+            run: (v) => rpc('assign_motion_executor', { motion: m.id, user: v.u, due: v.d || null, note: v.n || null }) })}>{m.executor_id ? t('改派执行人') : t('指定执行人')}</button>}
           {m.mtype === 'inquiry' && m.can_chair && ['proposed', 'seconded'].includes(m.status) && <button className="sm" onClick={() => setAct({ title: t('记下过问结果：{title}', { title: m.title }), label: t('记下'), fields: [{ name: 'n', label: t('过问结果（负责人的说明、恢复计划、会上意见）'), type: 'area' }], run: (v) => rpc('close_inquiry', { id: m.id, note: v.n }) })}>{t('记下过问结果')}</button>}
           {m.can_decide && <><button className="sm" onClick={() => setAct({ title: t('决定：{title}', { title: m.title }), label: t('同意退组'), danger: true, hint: t('同意的，人员档案记为已离开，并通知本人。'), fields: [{ name: 'n', label: t('说明（选填）'), required: false }], run: (v) => rpc('decide_removal', { id: m.id, accept: true, note: v.n || null }) })}>{t('同意退组')}</button>
             <button className="sm ghost" onClick={() => setAct({ title: t('决定：{title}', { title: m.title }), label: t('不予采纳'), fields: [{ name: 'n', label: t('说明（选填）'), required: false }], run: (v) => rpc('decide_removal', { id: m.id, accept: false, note: v.n || null }) })}>{t('不予采纳')}</button></>}
