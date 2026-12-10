@@ -192,7 +192,7 @@ begin
     end if;
     return;
   end if;
-  update aldine_op set tries = tries + 1, last_error = left(coalesce(p_error, '未知原因'), 300), updated_at = now(),
+  update aldine_op set tries = tries + 1, last_error = left(coalesce(p_error, '未知原因'), 1000), updated_at = now(),
     status = case when p_final or tries + 1 >= 5 then 'failed' else 'pending' end where id = p_id returning * into o;
   if o.status = 'failed' then
     perform emit_event('unit', o.unit_id, 'aldine_failed', null, o.kind, jsonb_build_object('op', o.id, 'error', o.last_error));

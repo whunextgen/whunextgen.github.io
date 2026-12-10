@@ -3815,8 +3815,8 @@ export default {
     await assistBackfill(env).catch((e) => console.error('助理轮转补齐', e));
     await withUser(env, null, (sql) => sql`select public.assist_tick()`).catch((e) => console.error('助理轮转', e));
     await withUser(env, null, (sql) => sql`select public.trial_tick()`).catch((e) => console.error('试做期提醒', e));
-    // 正则 → Aldine（0372）：成立建项目、名单共享、质疑写批注，读回批注的回复和解决。以研究单元负责人的身份登录 Aldine
-    if (env.ALDINE && env.SESSION_SECRET) await aldineSync(pgRun(env), (uid, fn) => withAldine(env.ALDINE!, SITE, aldineCallback(), oidcMint(env.SESSION_SECRET, pgRun(env), uid), fn))
+    // 正则 → Aldine（0372）：成立建项目、名单共享、质疑写批注，读回批注的回复和解决。以研究单元负责人的身份登录 Aldine，经它的 MCP 接口办
+    if (env.ALDINE && env.SESSION_SECRET) await aldineSync(pgRun(env), (uid, fn) => withAldine(env.ALDINE!, SITE, aldineCallback(), oidcMint(env.SESSION_SECRET, pgRun(env), uid), fn), SITE)
       .catch((e) => console.error('Aldine 同步', e));
     await withUser(env, null, (sql) => sql`select public.join_tick()`).catch((e) => console.error('新人与改进目标提醒', e));
     await feedbackSync(env).catch((e) => console.error('反馈转议题', e));
