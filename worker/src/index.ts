@@ -2279,7 +2279,7 @@ async function extractQueries(env: Env) {
   try { items = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)).items ?? []; } catch { console.error('提取结果不是 JSON', res.stop_reason); return; }
   const mapped = items.filter((x) => Number.isInteger(x.pitch) && pitches[x.pitch - 1]).map((x) => ({ pitch: pitches[x.pitch - 1].id, speaker: x.speaker, axis: x.axis, body: x.body, quote: x.quote }));
   const note = `自动提取 ${items.length} 条（${res.model ?? cfg.model}，经 ${cfg.via}，输入 ${res.usage?.input_tokens ?? '?'}、输出 ${res.usage?.output_tokens ?? '?'} tokens）`;
-  await withUser(env, null, (sql) => sql`select public.transcript_drafts_save(${row.event_id}::uuid, ${JSON.stringify(mapped)}::jsonb, ${note})`);
+  await withUser(env, null, (sql) => sql`select public.transcript_drafts_save(${row.event_id}::uuid, ${JSON.stringify(mapped)}::text::jsonb, ${note})`);
 }
 
 // ---------- 反馈转 GitHub issue ----------
@@ -3998,7 +3998,7 @@ export default {
           const raw = await req.text(); if (raw.length>100000) return json({error:'请求过大'},413);
           const body = JSON.parse(raw);
           if (!/^[a-f0-9]{64}$/.test(body.token ?? '')) return json({error:'链接失效'},400);
-          await withUser(env,null,sql=>sql`select hr_public_submit(${body.token},${JSON.stringify(body.slots)}::jsonb,${String(body.note??'')},${String(body.direction??'')},${String(body.intent??'')})`);
+          await withUser(env,null,sql=>sql`select hr_public_submit(${body.token},${JSON.stringify(body.slots)}::text::jsonb,${String(body.note??'')},${String(body.direction??'')},${String(body.intent??'')})`);
           return json({ok:true},200,{'cache-control':'no-store'});
         }
         return json({error:'不支持此方法'},405);
@@ -4442,7 +4442,7 @@ export default {
     // NAS 与 Aldine 每轮探一次：不通记中断，恢复时关掉（0411）
     await step('nasProbe', () => nasProbeAll(env));
     if (notify) await step('outbox', () => sendOutbox());
-    await withUser(env, null, (sql) => sql`select public.cron_beat(${JSON.stringify(steps)}::jsonb, ${Date.now() - t0}::int)`).catch((e) => console.error('定时任务记录', e));
+    await withUser(env, null, (sql) => sql`select public.cron_beat(${JSON.stringify(steps)}::text::jsonb, ${Date.now() - t0}::int)`).catch((e) => console.error('定时任务记录', e));
 
     async function sendOutbox() {
     // 普通通知每轮 20 条；每日卡片单走一道（0341），不和其他通知挤
