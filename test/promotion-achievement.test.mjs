@@ -84,8 +84,10 @@ ok(JSON.stringify(ofAchMine.map((r) => r.seq)) === JSON.stringify([s2]), '作者
 ok((await call(A, 'select count(*)::int c from api.promotion_of_achievement where achievement_id = $1', [AC2]))[0].c === 0, '没关联的成果下没有宣传');
 ok((await call(X, 'select count(*)::int c from api.promotion where seq = $1', [s2]))[0].c === 0, '旁人看不到这条宣传');
 
-// ---------- 五、重提保留原关联（不传成果）----------
+// ---------- 五、重提沿用原关联；另传一项成果直接拒绝（0328，与手册一致）----------
 await call(Q, 'select decide_promotion($1,$2,$3,$4,$5)', [s2, '退回', null, null, '补上时间地点']);
+await fails(A, 'select resubmit_promotion($1,$2,$3,$4,$5,$6)', [s2, '改挂到别的成果', false, null, null, AC2], /不能改挂/); n++;
+ok((await call(A, 'select status, achievement_id from api.promotion where seq = $1', [s2]))[0].status === 'returned', '改挂被拒后仍是已退回');
 await call(A, 'select resubmit_promotion($1,$2,$3,$4,$5)', [s2, '补上时间地点后重提', false, null, null]);
 ok((await call(A, 'select achievement_id from api.promotion where seq = $1', [s2]))[0].achievement_id === AC, '重提不传成果时保留原来的关联');
 
@@ -110,18 +112,29 @@ ok((await q('select status from feishu_outbox where id = $1', [ob]))[0].status =
 await call(Q, 'select edit_promotion_notice($1,$2,$3,$4,$5)', [s2, '虚构成果宣传（再改）', '再改一次', null, null]);
 ok((await q("select count(*)::int c from feishu_outbox where payload->>'edit_of' = $1", [String(ob)]))[0].c === 1, '再改只留一条 edit_of');
 
-// 认领了却没回音：超过 30 分钟放回队列，不算一次失败
+// 认领了却没回音：超过 30 分钟不再自动重发，置 failed 等人工核对（0328）
+const s5 = (await call(M, 'select submit_promotion($1,$2,$3,$4) as s', ['虚构第五条', true, '虚构通知五', '发通知']))[0].s;
+await call(Q, 'select decide_promotion($1,$2,$3)', [s5, 'approve', '发通知']);
+const ob5 = (await q("select (published #>> '{feishu,outbox_id}')::bigint id from promotion where seq = $1", [s5]))[0].id;
+await anon(() => q('select * from outbox_take(50)'));
+ok((await q('select status from feishu_outbox where id = $1', [ob5]))[0].status === 'sending', '第五条被认领');
+await q("update feishu_outbox set updated_at = now() - interval '31 minutes' where id = $1", [ob5]);
+const retaken = await anon(() => q('select * from outbox_take(50)'));
+ok(!retaken.some((t) => String(t.msg_id) === String(ob5)), '超过 30 分钟不再放回队列重发');
+const stale = (await q('select status, attempts, last_error from feishu_outbox where id = $1', [ob5]))[0];
+ok(stale.status === 'failed', '发送中断的置 failed 等人工核对');
+ok(/不确定是否已发出/.test(stale.last_error) && /不自动重发/.test(stale.last_error), '原因写明不确定是否已发出');
+ok(stale.attempts === 1, '不再重新认领，attempts 不加一');
+// 停在 failed 的不会被自动再发；迟到的回执也不改它（status 不在 queued/sending）
+await anon(() => q('select outbox_done($1, true)', [ob5]));
+ok((await q('select status from feishu_outbox where id = $1', [ob5]))[0].status === 'failed', '迟到的成功回执不改已置 failed 的那条');
+
+// 发送端明确回报没发出：回到 queued，可以再发一次
 const s4 = (await call(M, 'select submit_promotion($1,$2,$3,$4) as s', ['虚构第四条', true, '虚构通知四', '发通知']))[0].s;
 await call(Q, 'select decide_promotion($1,$2,$3)', [s4, 'approve', '发通知']);
 const ob4 = (await q("select (published #>> '{feishu,outbox_id}')::bigint id from promotion where seq = $1", [s4]))[0].id;
 await anon(() => q('select * from outbox_take(50)'));
 ok((await q('select status from feishu_outbox where id = $1', [ob4]))[0].status === 'sending', '第四条被认领');
-await q("update feishu_outbox set updated_at = now() - interval '31 minutes' where id = $1", [ob4]);
-// 同一次 outbox_take 里先放回队列、随即重新认领，计一次尝试
-const retaken = await anon(() => q('select * from outbox_take(50)'));
-ok(retaken.some((t) => String(t.msg_id) === String(ob4)), '超过 30 分钟放回队列并重新认领');
-ok((await q('select status, attempts from feishu_outbox where id = $1', [ob4]))[0].attempts === 2, '重新认领计一次尝试');
-// 发送端回报没发出：回到 queued
 await anon(() => q('select outbox_done($1, false, $2)', [ob4, '虚构发送失败']));
 ok((await q('select status from feishu_outbox where id = $1', [ob4]))[0].status === 'queued', '没发出的回到排队');
 
