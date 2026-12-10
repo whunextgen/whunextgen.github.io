@@ -1,3 +1,4 @@
+import {extractPortalMail} from './portal-extract';
 import {InvitationDefaults, defaultInvitation, invitationEntry} from './InvitationDefaults';
 import {ScreenedInvitations} from './ScreenedInvitations';
 import {useState,useEffect,useRef,type ReactNode} from 'react';
@@ -92,6 +93,26 @@ export function Talent({me}:{me:Me}){
  const linkedMails=tv?data.mails.filter(x=>x.related_talent_id===tv.id):[];
 
  const fileButtons=(files:Row[])=><div className="talent-files">{files.map(file=><button className="ghost sm" key={file.id} onClick={()=>a.run(()=>openAttachment(file.id))}>{file.mime==='application/pdf'?'PDF':t('附件')} · {file.filename} · {Math.ceil(file.bytes/1024)} KB ↓</button>)}</div>;
+ const portalExtract=(mailIds:string[])=>a.setAct({
+  title:t('使用 TokRouter Key 抽取'),
+  hint:t('密钥仅用于本次抽取。邮件正文、可读取的 PDF 或 TXT 附件文字会发送给 TokRouter。'),
+  fields:[f('apiKey','TokRouter Key',{type:'password'}),f('model',t('TokRouter 模型 ID'))],
+  run:async values=>{
+   let processed=0;
+   let failure='';
+   for(const id of mailIds){
+    try{
+     await extractPortalMail(id,data.files.filter(file=>file.mail_id===id).map(file=>({id:file.id,mime:file.mime})),
+      {apiKey:values.apiKey.trim(),model:values.model.trim()});
+     processed++;
+    }catch(error){failure=(error as Error).message;break;}
+   }
+   setBatchResult(failure?t('已处理 {0} 封。{1}',{0:processed,1:failure}):t('本批已处理 {0} 封',{0:processed}));
+   if(failure&&mailIds.length===1)throw Error(failure);
+  }
+ });
+ const pendingIds=data.mails.filter(mail=>mail.analysis_state==='pending'&&!mail.extraction_error&&
+  (String(mail.body).match(/\uFFFD/g)??[]).length<2).slice(0,5).map(mail=>mail.id);
  return <div className="talent-page"><header className="talent-hero"><div><p className="eyebrow">PEOPLE PIPELINE</p><h2>{t('人才与邮件')}</h2><p>{t('先了解申请者，再开始面试。邮件有来源，资料有依据，每位新人才都有筛选待办。')}</p></div><button onClick={()=>editTalent()}>{t('＋ 新建人才')}</button></header>{a.error}
  <section className="card"><div className="top"><h3>{t('邮件拉取与资料抽取')}</h3>{jobs?.gmailSetupAvailable
   ? <a className="btn ghost sm" href="/__gmail">{t('Gmail 授权设置')}</a>
@@ -117,7 +138,8 @@ export function Talent({me}:{me:Me}){
 
  }).finally(()=>setSyncing(false));}}>{t('手动补拉')}</button></>;})()}
  </article>
- <article><b>{t('TokRouter 资料抽取')}</b><p role="status">{extracting?t('正在抽取…'):batchResult||(jobs&&!(jobs.manualExtract||jobs.configured?.extract)?t('未启用。请核对后台的 TokRouter 密钥和模型 ID。'):t('每批处理最多 5 封待抽取邮件，已匹配的人才来信直接归档。'))}</p>
+ <article><b>{t('TokRouter 资料抽取')}</b><p role="status">{extracting?t('正在抽取…'):batchResult||(jobs&&!(jobs.manualExtract||jobs.configured?.extract)?t('可使用 TokRouter Key 手动抽取。'):t('每批处理最多 5 封待抽取邮件，已匹配的人才来信直接归档。'))}</p>
+ {!jobs?.localActions&&<button className="ghost sm" disabled={!pendingIds.length} onClick={()=>portalExtract(pendingIds)}>{t('填写 Key 并抽取待处理邮件')}</button>}
  <button className="ghost sm" disabled={extracting||!(jobs?.manualExtract||jobs?.configured?.extract)} onClick={()=>a.setAct({
   title:t('确认批量抽取'),hint:t('本批最多处理 5 封待抽取邮件，未匹配的邮件正文与可读取附件将交给 TokRouter。'),fields:[],
   run:async()=>{setExtracting(true);try{
@@ -153,7 +175,13 @@ export function Talent({me}:{me:Me}){
   fields:[],
   run:()=>rpc('hr_resend_invitation',{id:x.id,confirmed:true})
  })}>{t('重新发送')}</button>}{x.state==='sending'&&<button className="ghost" onClick={()=>a.setAct({title:t('核对中断的邮件发送'),hint:t('仅在发送超过30分钟后使用。请先查看Gmail发件箱，确认这封邮件是否已发出；系统不会自动重发。'),fields:[f('delivered',t('投递记录核对结果'),{options:[['true',t('已在发件箱确认发出')],['false',t('核对后标为未确认送达')]]} )],run:v=>rpc('hr_reconcile_invitation',{id:x.id,delivered:v.delivered==='true'})})}>{t('核对发送状态')}</button>}{fileButtons(data.files.filter(f=>(x.attachment_ids||[]).includes(f.id)))}</details>)}</section></DetailDialog>}
- {tab==='mail'&&m&&<DetailDialog onClose={()=>setSelected('')}><section className="card talent-detail"><div className="top"><h2>{m.subject||t('无主题')}</h2><button className="ghost sm" onClick={()=>setSelected('')}>{t('关闭邮件')}</button></div><p>{m.sender} · {time(m.received_at)}</p><p className="talent-body">{m.body}</p>{fileButtons(data.files.filter(f=>f.mail_id===m.id))}{m.analysis_note&&<p className="msg">{m.analysis_note}</p>}{jobs?.manualExtract&&m.analysis_state!=='extracted'&&<button onClick={()=>a.setAct({
+ {tab==='mail'&&m&&<DetailDialog onClose={()=>setSelected('')}><section className="card talent-detail"><div className="top"><h2>{m.subject||t('无主题')}</h2><button className="ghost sm" onClick={()=>setSelected('')}>{t('关闭邮件')}</button></div><p>{m.sender} · {time(m.received_at)}</p><p className="talent-body">{m.body}</p>{fileButtons(data.files.filter(f=>f.mail_id===m.id))}
+ {String(m.body).includes('�')&&m.analysis_state!=='extracted'&&<button className="ghost" onClick={()=>a.setAct({
+  title:t('修复邮件正文'),hint:t('请从 Gmail 原邮件复制完整正文。主题、附件和来源记录会保留。'),
+  fields:[f('body',t('Gmail 原始正文'),{type:'area'})],run:v=>rpc('hr_repair_mail_body',{id:m.id,previous:m.body,body:v.body})
+ })}>{t('修复邮件正文')}</button>}
+ {!jobs?.localActions&&m.analysis_state==='pending'&&<button className="ghost" onClick={()=>portalExtract([m.id])}>{t('填写 Key 并抽取这封邮件')}</button>}
+ {m.analysis_note&&<p className="msg">{m.analysis_note}</p>}{jobs?.manualExtract&&m.analysis_state!=='extracted'&&<button onClick={()=>a.setAct({
  title:t('确认抽取这封邮件'),
  hint:t('《{0}》的正文与可读取附件将交给 TokRouter。申请邮件抽取成功后可查看关联人才资料。', { 0: m.subject||t('无主题') }),
  fields:[],run:()=>hrRequest('/api/hr/mail-extract',{id:m.id})
