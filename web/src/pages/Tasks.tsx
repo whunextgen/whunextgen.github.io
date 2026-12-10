@@ -71,8 +71,8 @@ export function Tasks({ me, only }: { me: Me; only?: string }) {
           {tv.card_id && <> · <a href={`#/card/${tv.card_id}`}>{tv.card_name}</a></>}
           {tv.session_id && <> · <a href="#/finmeet">{t('财务人事会议交办')}</a></>}
         </p>
-        {tv.session_id && live && tv.progress && <p className="sub2">{t('进度：{0}（{1}）', { 0: tv.progress, 1: day(tv.progress_at ?? null) })}</p>}
-        {tv.detail && <p className="task-detail">{tv.detail.split(/(#[/](?:hr[/][a-z]+[?](?:case|mail)|selection[?]case)=[a-f0-9-]+(?:&tab=mail)?)/).map((part,i)=>part.startsWith('#/hr/')||part.startsWith('#/selection?')?<a className="hr-task-button" key={i} href={part}>{t('办理此事项 →')}</a>:part)}</p>}
+        {live && tv.progress && <p className="sub2">{t('进度：{0}（{1}）', { 0: tv.progress, 1: day(tv.progress_at ?? null) })}</p>}
+        {tv.detail && <p className="task-detail">{tv.detail.split(/(#[/](?:hr[/][a-z]+[?](?:case|mail)|selection[?]case)=[a-f0-9-]+(?:&tab=mail)?|#[/]motion[/][a-f0-9-]{36})/).map((part,i)=>part.startsWith('#/hr/')||part.startsWith('#/selection?')?<a className="hr-task-button" key={i} href={part}>{t('办理此事项 →')}</a>:part.startsWith('#/motion/')?<a key={i} href={part}>{t('查看决议 →')}</a>:part)}</p>}
         {steps.length > 0 && (
           <ul className="tsteps">{steps.map((s) => (
             <li key={s.id} className={s.done ? 'done' : ''}>
@@ -89,6 +89,9 @@ export function Tasks({ me, only }: { me: Me; only?: string }) {
             onClick={() => setAct({ title: t('办结：{title}', { title: tv.title }), submitLabel: t('办结'), hint: tv.steps > 0 ? t('{steps} 个步骤均已勾选。', { steps: tv.steps }) : t('该任务未分步骤，办理完成后直接办结。'),
               fields: [{ name: 'note', label: t('办结说明（选填）'), required: false }], run: (v) => rpc('finish_task', { id: tv.id, note: v.note || null }) })}>{t('办结')}</button>}
           {canDo && tv.session_id && <button className="sm ghost" onClick={() => setAct(itemUpdateAct({ id: tv.id, title: tv.title, progress: tv.progress ?? null }))}>{t('更新进度')}</button>}
+          {canDo && !tv.session_id && <button className="sm ghost" onClick={() => setAct({ title: t('更新进度：{title}', { title: tv.title }), submitLabel: t('保存'),
+            hint: t('写明办到哪一步、下一步做什么；指派人会收到通知。联席会议决议的执行任务，进度同步到议题页，会上按这里汇报。'),
+            fields: [{ name: 'note', label: t('进度'), type: 'area', value: tv.progress ?? '' }], run: (v) => rpc('task_progress', { task: tv.id, note: v.note }) })}>{t('更新进度')}</button>}
           {canDo && <button className="sm ghost" onClick={() => setAct({ title: t('新增步骤：{title}', { title: tv.title }), submitLabel: t('新增'), hint: t('追加在现有步骤之后。{STEPS_HINT}', { STEPS_HINT }),
             fields: [{ name: 'steps', label: t('新增步骤'), type: 'area' }], run: (v) => rpc('add_task_steps', { id: tv.id, steps: v.steps }) })}>{t('新增步骤')}</button>}
           {live && !linkedHr && tv.can_manage && <button className="sm ghost" onClick={() => setAct(editAct(tv))}>{t('修改')}</button>}
