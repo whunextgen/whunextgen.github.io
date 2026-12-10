@@ -77,8 +77,9 @@ export const RPC: Record<string, [string, string][]> = {
   set_paper_post_setting: [['amount', 'numeric'], ['days', 'int']],
   set_paper_post_terms: [['seq', 'int'], ['amount', 'numeric'], ['days', 'int']],
   // 组内宣传（0268）：申请人提交、改后重提、撤回；审批人写稿、处理、登记人工发布；中心负责人指定审批人
-  submit_promotion: [['content', 'text'], ['has_notice', 'boolean'], ['notice', 'text'], ['channels', 'text']],
-  resubmit_promotion: [['seq', 'int'], ['content', 'text'], ['has_notice', 'boolean'], ['notice', 'text'], ['channels', 'text']],
+  // 0316 起可从成果发起：achievement（成果的编号）选填，省略与原来一样；关联不强制
+  submit_promotion: [['content', 'text'], ['has_notice', 'boolean'], ['notice', 'text'], ['channels', 'text'], ['achievement', 'uuid']],
+  resubmit_promotion: [['seq', 'int'], ['content', 'text'], ['has_notice', 'boolean'], ['notice', 'text'], ['channels', 'text'], ['achievement', 'uuid']],
   withdraw_promotion: [['seq', 'int']],
   save_promotion_draft: [['seq', 'int'], ['draft', 'text']],
   decide_promotion: [['seq', 'int'], ['decision', 'text'], ['channels', 'text'], ['text', 'text'], ['note', 'text'], ['title', 'text'], ['btn_text', 'text'], ['btn_url', 'text'], ['at_all', 'boolean'], ['site', 'jsonb']],

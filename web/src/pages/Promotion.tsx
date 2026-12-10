@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { rpc, useViews, view, type Me } from '../api';
+import { rpc, useViews, view, type Achievement, type Me } from '../api';
 import { ActionDialog, Badge, Empty, Loading } from '../ui';
 import { t, tn } from '../i18n';
 
@@ -26,6 +26,10 @@ interface Row {
   site_title: string | null; site_category: string | null; site_summary: string | null; site_cover: string | null; site_slug: string | null;
   site_text: string | null; site_title_en: string | null; site_summary_en: string | null; site_text_en: string | null;
   site_state: SiteState | null; site_pr_url: string | null; site_pr_number: number | null; site_error: string | null; site_can_queue: boolean;
+  // 0314：从成果发起时关联的成果；成果的题目、会议或期刊、年份、链接或 DOI、作者都由视图连成果表取，不复制
+  achievement_id: string | null; achievement_project_id: string | null; achievement_title: string | null;
+  achievement_venue: string | null; achievement_year: string | null; achievement_link: string | null; achievement_doi: string | null;
+  achievement_code: string | null; achievement_unit: string | null; achievement_authors: string | null; achievement_can_post: boolean;
 }
 interface Setting { approver_id: string | null; approver_name: string | null; approver_active: boolean; updated_by_name: string | null; updated_at: string }
 
@@ -33,6 +37,12 @@ interface Setting { approver_id: string | null; approver_name: string | null; ap
 type RawRow = Omit<Row, 'want_channels' | 'channels' | 'manual_todo' | 'published'> & {
   want_channels: unknown; channels: unknown; manual_todo: unknown; published: Record<string, Pub> | null;
 };
+// api.promotion_of_achievement：按成果查它名下已经关联的宣传（反向显示用）；可见范围与 api.promotion 相同
+interface PromoOfAch {
+  id: string; seq: number; achievement_id: string; status: Status; status_label: string;
+  notice_title: string | null; channels: unknown; channels_label: string; site_state: SiteState | null;
+  created_at: string; decided_at: string | null; user_name: string;
+}
 
 const ST: Record<Status, [string, string]> = {
   pending: [t('待审批'), 'warn'], returned: [t('已退回'), 'bad'], approved: [t('已通过'), 'ok'], rejected: [t('已拒绝'), ''], withdrawn: [t('已撤回'), ''],
@@ -106,7 +116,11 @@ const when = (v: string | null | undefined) => {
 
 export function PromotionPage({ me }: { me: Me }) {
   const director = me.role === 'director';
-  const { data, error, reload } = useViews<{ rows: RawRow[]; setting: Setting[] }>({ rows: ['promotion'], setting: ['promotion_setting'] });
+  // 从成果发起：#/promotion/from/<成果编号>（0303 成果后的后续，与 #/paper-post/from/<编号> 同一做法）
+  const fromId = window.location.hash.match(/\/promotion\/from\/([0-9a-f-]{36})/)?.[1] ?? '';
+  const { data, error, reload } = useViews<{ rows: RawRow[]; setting: Setting[]; achs: Achievement[]; promo: PromoOfAch[] }>({
+    rows: ['promotion'], setting: ['promotion_setting'], achs: ['achievement'], promo: ['promotion_of_achievement'],
+  });
   const [people, setPeople] = useState<{ id: string; name: string }[]>([]);
   const [err, setErr] = useState('');
   const [form, setForm] = useState<'' | 'new' | number>('');
@@ -114,6 +128,8 @@ export function PromotionPage({ me }: { me: Me }) {
   const [approver, setApprover] = useState(false);
   const [tab, setTab] = useState<Tab>('outside');
   const [direct, setDirect] = useState(false);
+  // 从成果发起时带过来的成果；提交时一并交给数据库，不传则与原来一样
+  const [fromA, setFromA] = useState<Achievement | null>(null);
   // 人员名单只有中心负责人会用到；别的角色请求会因权限不足失败，不放进同一批，免得整页报错
   useEffect(() => {
     if (!director) return;
@@ -121,6 +137,11 @@ export function PromotionPage({ me }: { me: Me }) {
       .then((u) => setPeople(u.filter((x) => x.active).sort((a, b) => a.name.localeCompare(b.name, 'zh'))))
       .catch(() => setPeople([]));
   }, [director]);
+  // 从成果进来：找到那项成果就带进申请框（带出题目、会议或期刊、年份、链接或 DOI、作者）；找不到就照平常填
+  useEffect(() => {
+    const a = fromId ? data?.achs.find((x) => x.id === fromId) : undefined;
+    if (a && !fromA) { setFromA(a); setForm('new'); }
+  }, [data, fromId]);
   if (!data) return <Loading error={error} />;
   const rows = data.rows.map((r): Row => ({
     ...r, want_channels: arr(r.want_channels), channels: arr(r.channels), manual_todo: arr(r.manual_todo), published: r.published ?? {},
@@ -146,6 +167,8 @@ export function PromotionPage({ me }: { me: Me }) {
     const text = r.final_text ?? r.draft ?? (r.has_notice ? r.notice : null);
     const textLabel = r.final_text ? t('定稿') : r.draft ? t('草稿') : t('申请人附的通知');
     const sentOrQueued = r.published.feishu && (r.feishu_state === 'sent' || r.feishu_state === 'queued');
+    // 同一项成果下的其它宣传（反向显示）：从成果进来看得见已经发过什么，不另开页
+    const siblings = r.achievement_id ? data.promo.filter((x) => x.achievement_id === r.achievement_id && x.id !== r.id) : [];
     return (
       <section className="card" key={r.seq} style={{ marginBottom: 12 }}>
         <div className="actions" style={{ marginBottom: 6, justifyContent: 'flex-start', flexWrap: 'wrap' }}>
@@ -158,6 +181,26 @@ export function PromotionPage({ me }: { me: Me }) {
           {r.status === 'approved' && <span className="sub2">{t('发布渠道：')}{labels(r.channels) || t('未指定')}</span>}
         </div>
         {r.notice_title && <p style={{ margin: '0 0 4px' }}><b>{r.notice_title}</b>{r.at_all && <span className="sub2"> · {t('@所有人')}</span>}</p>}
+        {r.achievement_id && (
+          <p className="sub2" style={{ margin: '0 0 6px' }}>
+            {t('成果：')}
+            {r.achievement_project_id && r.achievement_code
+              ? <a href={`#/unit/${r.achievement_project_id}/outcome`}>{r.achievement_code}</a>
+              : <span>{r.achievement_unit ?? ''}</span>}{' '}
+            {r.achievement_title}{' '}
+            {[r.achievement_venue, r.achievement_year].filter(Boolean).length > 0 && t('（{0}）', { 0: [r.achievement_venue, r.achievement_year].filter(Boolean).join(t(' · ')) })}
+            {r.achievement_authors && <>{' '}· {t('作者：')}{r.achievement_authors}</>}
+            {(r.achievement_link ?? r.achievement_doi) && <>{' · '}
+              <a href={r.achievement_link ?? `https://doi.org/${r.achievement_doi}`} target="_blank" rel="noreferrer">{r.achievement_doi ? `DOI ${r.achievement_doi}` : t('论文链接')}</a>
+            </>}
+          </p>
+        )}
+        {siblings.length > 0 && (
+          <p className="hint" style={{ margin: '0 0 6px' }}>
+            {tn('这项成果下还有 {n} 条宣传：', { n: siblings.length })}
+            {siblings.map((x, i) => <span key={x.id}>{i ? t('、') : ''}{tn('第 {seq} 号', { seq: x.seq })} {x.status_label}{x.channels_label ? t('（{0}）', { 0: x.channels_label }) : ''}</span>)}
+          </p>
+        )}
         {!r.direct && <p style={{ whiteSpace: 'pre-wrap', margin: '0 0 8px' }}>{r.content}</p>}
         {r.btn_text && r.btn_url && <p className="sub2" style={{ margin: '0 0 8px' }}>{t('按钮：')}{r.btn_text} → {r.btn_url}</p>}
         {text && r.direct && <p style={{ whiteSpace: 'pre-wrap', margin: '0 0 8px' }}>{text}</p>}
@@ -217,7 +260,8 @@ export function PromotionPage({ me }: { me: Me }) {
       </p>
       <div className="actions" role="tablist" style={{ margin: '0 0 12px', justifyContent: 'flex-start' }}>
         <button role="tab" aria-selected={tab === 'outside'} className={tab === 'outside' ? 'sm' : 'ghost sm'} onClick={() => setTab('outside')}>{t('对外宣传')}</button>
-        <button role="tab" aria-selected={tab === 'notice'} className={tab === 'notice' ? 'sm' : 'ghost sm'} onClick={() => setTab('notice')}>{tn('发通知（{n}）', { n: notices.length })}</button>
+        {/* 发通知一栏只有管群通知的（审批人、中心负责人）才有，与导航的群通知记录同一口径（#225-3） */}
+        {canNotice && <button role="tab" aria-selected={tab === 'notice'} className={tab === 'notice' ? 'sm' : 'ghost sm'} onClick={() => setTab('notice')}>{tn('发通知（{n}）', { n: notices.length })}</button>}
       </div>
       {err && <p className="err">{err}</p>}
       {director && (
@@ -266,9 +310,12 @@ export function PromotionPage({ me }: { me: Me }) {
         submitLabel={t('提交')}
         hint={editing?.note
           ? t('上次退回的意见：{note}', { note: editing.note })
-          : t('内容连同通知原文一起送给审批人；没有现成通知的，审批人起草后给你看。')}
+          : fromA
+            ? t('挂在成果：{0}「{1}」。内容连同通知原文一起送给审批人；没有现成通知的，审批人起草后给你看。', { 0: fromA.code, 1: fromA.title })
+            : t('内容连同通知原文一起送给审批人；没有现成通知的，审批人起草后给你看。')}
         fields={[
-          { name: 'content', label: t('要宣传的内容（做什么、面向谁、希望达到什么效果）'), type: 'area', value: editing?.content ?? '' },
+          { name: 'content', label: t('要宣传的内容（做什么、面向谁、希望达到什么效果）'), type: 'area',
+            value: editing?.content ?? (fromA ? t('{0}（{1}）的成果宣传', { 0: fromA.title, 1: fromA.venue ?? fromA.year ?? fromA.code }) : '') },
           { name: 'has_notice', label: t('通知已经写好了'), type: 'check', value: editing?.has_notice ? 'true' : 'false' },
           { name: 'notice', label: t('通知原文（写好了才填）'), type: 'area', required: false, value: editing?.notice ?? '' },
           { name: 'channels', label: t('期望的发布渠道（可不选，由审批人定）'), type: 'multi', options: CH_OPTIONS, required: false, value: arr(editing?.want_channels).join(',') },
@@ -276,10 +323,10 @@ export function PromotionPage({ me }: { me: Me }) {
         onSubmit={(v) => {
           const has = v.has_notice === 'true';
           if (has && !v.notice.trim()) return Promise.reject(new Error(t('勾了「通知已经写好了」，请附上通知原文')));
-          const args = { content: v.content, has_notice: has, notice: has ? v.notice : null, channels: v.channels || null };
+          const args = { content: v.content, has_notice: has, notice: has ? v.notice : null, channels: v.channels || null, achievement: fromA?.id ?? null };
           return form === 'new' ? ok(rpc('submit_promotion', args)) : ok(rpc('resubmit_promotion', { seq: form, ...args }));
         }}
-        onClose={() => setForm('')} />}
+        onClose={() => { setForm(''); if (fromA) { setFromA(null); history.replaceState(null, '', '#/promotion'); } }} />}
 
       {act?.kind === 'draft' && <ActionDialog
         title={t('给第 {seq} 号写稿', { seq: act.row.seq })}
