@@ -315,11 +315,24 @@ export interface PeoplePick { id: string; name: string; rank?: string | null }
 // 选人（名单、试做、组织者）：在岗、非编的人员档案，含还没登录过的（linked 为 false）
 export interface PersonPick { id: string; name: string; rank: string | null; rank_label: string | null; kind: string | null; user_id: string | null; linked: boolean }
 export const personLabel = (p: PersonPick) => p.linked ? p.name : `${p.name}${t('（未登录）')}`;
-export interface Task { id: string; title: string; detail: string | null; assignee_id: string; assignee_name: string | null; due_date: string | null; card_id: string | null; card_name: string | null;
-  status: 'open' | 'done' | 'cancelled'; created_by: string; creator_name: string | null; created_at: string; closed_by_name: string | null; closed_at: string | null; close_note: string | null;
+export interface Task { id: string; title: string; detail: string | null; assignee_id: string | null; assignee_name: string | null; due_date: string | null; card_id: string | null; card_name: string | null;
+  status: TaskStatus; created_by: string; creator_name: string | null; created_at: string; closed_by_name: string | null; closed_at: string | null; close_note: string | null;
   steps: number; steps_done: number; mine: boolean; can_manage: boolean;
   // 财务人事会议的交办事项（0324）：来源会议、负责人填的进度
-  session_id?: string | null; progress?: string | null; progress_at?: string | null }
+  session_id?: string | null; progress?: string | null; progress_at?: string | null;
+  // 任务对象（0402）：类型决定要不要领取、要不要验收；币数在参数打开前不发
+  type?: string; type_label?: string | null; coin?: string; claimed_at?: string | null; submitted_at?: string | null; accepted_at?: string | null;
+  return_note?: string | null; can_claim?: boolean; can_accept?: boolean }
+// 待领取、办理中、待验收、退回、已办结、已撤销
+export type TaskStatus = 'unclaimed' | 'open' | 'review' | 'returned' | 'done' | 'cancelled';
+export interface TaskType { code: string; label: string; need_claim: boolean; need_accept: boolean; coin: string; sort: number }
+export interface RuleParam { key: string; grp: string; label: string; kind: 'number' | 'time' | 'bool'; lo: string | null; hi: string | null; integer: boolean;
+  dflt: unknown; value: unknown; note: string | null; sort: number; can_edit: boolean }
+export interface Release { id: string; version: string; codename: string | null; commit_sha: string | null; prs: number[]; summary: string | null; deployed_at: string;
+  deployed_by_name: string | null; note_status: 'pending' | 'sent' | 'skipped'; note_target: 'assist' | 'group'; note_body: string | null; note_skip_reason: string | null;
+  note_at: string | null; pr_list: { number: number; title: string; url: string | null }[]; can_manage: boolean }
+export interface FeedbackIssueFailed { id: string; seq: number; body: string; page: string | null; page_title: string | null; user_name: string; owner_name: string | null;
+  tries: number; last_error: string | null; gave_up_at: string; can_retry: boolean }
 export interface TaskStep { id: string; task_id: string; sort: number; text: string; done: boolean; done_by_name: string | null; done_at: string | null; note: string | null }
 export interface ProjectCap { year: number; project_id: string; amount: string; used: string }
 export interface CapRequest { id: string; year: number; project_id: string; project_name: string; amount: string; reason: string; status: 'pending' | 'approved' | 'rejected';
