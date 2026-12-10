@@ -1,24 +1,24 @@
 import { useEffect, useState } from 'react';
+import { useViews } from './api';
 import { GLOSSARY } from './terms-ui';
 import { scrollToAnchor } from './ui';
 import { t, tn } from './i18n';
 
 // 使用指南：常用事项的简要步骤。带截图的完整手册在飞书 CLAIN 知识库「七、正则使用手册」，正文源文件在 docs/manual/。
 // 改动成员可见的流程时，同一个 PR 里更新这里的条目和 docs/manual 对应手册，见 docs/user-guide-maintenance.md。
-export const GUIDE_REVIEWED = '2026-12-09';
+export const GUIDE_REVIEWED = '2026-12-10';
 const WIKI = 'https://ucnbt9604qtb.feishu.cn/wiki/';
-export const MANUAL_HOME = `${WIKI}H1vgwKjqMixhUZkSSSAc0y8unEf`;
-// 按角色分册的完整手册：[书名, 适合谁、讲什么, 知识库节点]
-export const MANUALS: Record<string, [string, string, string]> = {
-  member: [t('成员通用手册'), t('全体成员：我的待办、签到、成长主线、迭代、双选、联席会议、考核、双周表、平行投稿报备、组内宣传与发通知、支出申请、备用金、资源申领、反馈'), 'AlSAwmqUYildutkpa93cX2Zknrc'],
-  intern: [t('新成员入门'), t('刚加入的 Intern：第一次登录、开题稿、进入研究单元、第一周要做的事'), 'CsWTwjlQYiojBSkIWS0cvWrfnRb'],
-  unit: [t('研究单元负责人手册'), t('申请成立研究单元、成员名单、双周表、阶段稿与研讨会、质疑队伍、确认支出、试做期、池子与代币'), 'Njc0w7MGdivRGrkgr7kcYFcTnuh'],
-  topic: [t('课题负责人手册'), t('课题页五个标签、申请延续和立项、明细、预算期预算和复盘、调剂和调整、同意研究单元、研讨会组织者、联席会议、进展小组'), 'KzY8wg8fpiChWekaK9KcPgmKnAc'],
-  finance: [t('财务岗手册'), t('项目与经费卡、采购、支出核对与入账、备用金核销、人员经费、工资、结清、年度预算、按课题核算'), 'KCjBwkMImigpXNkjsYfcNnRUnQd'],
-  resource: [t('资源岗手册'), t('资源调配、资产盘点、申领的批示批准与分发、密钥与回收、年末盘点'), 'OyTPwdwu5iUp2TkuvB7cJ51BnEh'],
-  hr: [t('人事岗手册'), t('人员档案、招聘、新面孔确认、加入建档、新人提醒、人员经费、讲座与训练课程出勤'), 'PtuswXnNRibckwkHPricbv3Ynzg'],
-  assistant: [t('中心助理手册'), t('联席会议主持、财务人事会议记交办事项、会外表决、备案、学期考核发起、研究单元确认、年度评定录入、训练课程、平行投稿报备受理'), 'NXoCw5w2wi7F52ko0SCc7bTGnHg'],
-  director: [t('中心负责人手册'), t('否决与决定、特批、加入名额、身份认定、年度预算批准与控制、超预算审批、设置（权限）、群通知记录'), 'JfEgwuv9Vi0fWukcVvAcZfwMnJc'],
+// 按角色分册的完整手册：[书名, 适合谁、讲什么]。知识库节点编号在设置里（0383 的 manual_nodes，中心负责人在「设置 · 飞书」里改），这里不写
+export const MANUALS: Record<string, [string, string]> = {
+  member: [t('成员通用手册'), t('全体成员：我的待办、签到、成长主线、迭代、双选、联席会议、考核、双周表、平行投稿报备、组内宣传与发通知、支出申请、备用金、资源申领、反馈')],
+  intern: [t('新成员入门'), t('刚加入的 Intern：第一次登录、开题稿、进入研究单元、第一周要做的事')],
+  unit: [t('研究单元负责人手册'), t('申请成立研究单元、成员名单、双周表、阶段稿与研讨会、质疑队伍、确认支出、试做期、池子与代币')],
+  topic: [t('课题负责人手册'), t('课题页五个标签、申请延续和立项、明细、预算期预算和复盘、调剂和调整、同意研究单元、研讨会组织者、联席会议、进展小组')],
+  finance: [t('财务岗手册'), t('项目与经费卡、采购、支出核对与入账、备用金核销、人员经费、工资、结清、年度预算、按课题核算')],
+  resource: [t('资源岗手册'), t('资源调配、资产盘点、申领的批示批准与分发、密钥与回收、年末盘点')],
+  hr: [t('人事岗手册'), t('人员档案、招聘、新面孔确认、加入建档、新人提醒、人员经费、讲座与训练课程出勤')],
+  assistant: [t('中心助理手册'), t('联席会议主持、财务人事会议记交办事项、会外表决、备案、学期考核发起、研究单元确认、年度评定录入、训练课程、平行投稿报备受理')],
+  director: [t('中心负责人手册'), t('否决与决定、特批、加入名额、身份认定、年度预算批准与控制、超预算审批、设置（权限）、群通知记录')],
 };
 // entry：本主题的办理入口；一个主题涉及几类申请的，用 entries 分别列出（#121）
 type Topic = { id: string; title: string; who: string; entry?: [string, string]; entries?: [string, string][]; steps: string[]; note: string; more: string[] };
@@ -187,6 +187,27 @@ export const GUIDE_TOPICS: Topic[] = [
       t('填写执行进度：秘书岗或中心负责人在议题页「执行进度」一节点「填写执行进度」，选执行状态，写进展和下一步计划（已完成的可不写计划），点「提交」。每次填写另记一条，历史都保留，最新一条为当前状态。联席会议页「已生效」一组每行注明最新的执行状态。'),
       t('72 小时通知发出时，正则私信秘书岗，列出上次会议以来还没有汇报的决议，按钮直达议题页或联席会议页。')],
     note: t('执行进度的记录联席会议成员、秘书岗和中心负责人可以看。时间一律按北京时间。') },
+  { id: 'motion-executor', more: ['assistant', 'member', 'director'], title: t('决议的执行人与执行任务'), who: t('提案人、执行人；秘书岗和中心负责人指定或改派'), entry: ['/council', t('联席会议')],
+    steps: [t('普通议题生效时，正则把执行交给提案人（提案人已离开的交秘书岗），期限是生效日起 14 天，在执行人的「任务」里建一条「执行联席会议第 N 号决议」的任务，并私信执行人。'),
+      t('秘书岗或中心负责人在议题页点「指定执行人」或「改派执行人」，选人、改期限；任务转到新执行人名下，新旧执行人都收到私信。'),
+      t('执行人在任务里点「更新进度」写办到哪一步；进度同步为议题页「执行进度」的一条记录，办结、撤销任务也各记一条。会前 72 小时，还没更新进度的执行人收到提醒。'),
+      t('会上表决的结果（通过、未通过、生效、被否决）与会外表决一样在联席会议群通报；生效的写明执行人。')],
+    note: t('研究单元、课题、免去等有专门办理流程的决议不另建执行任务。待附议、待投票的议题进有表决权成员的「我的待办」。') },
+  { id: 'session-changes', more: ['hr', 'assistant', 'topic', 'director'], title: t('排期的变化：取消、未开、临时开会、课程、纪要'), who: t('排期的岗位；讲者；开会的人'), entry: ['/courses', t('课程')],
+    steps: [t('到点没在正则开的会记为「未开」，私信排期的人和这类会的排期岗位；会实际开了的，补登出勤。'),
+      t('财务人事会议取消或未开的，会前提交的事项转到下一场，私信提交人；还没排下一场的，排好时转入。联席会议取消或未开的，已附议的议题私信提案人转到下次会议。'),
+      t('中心日历上原有的日程（不是正则建的）对上的场次，在正则取消时只取消正则这边，不删日历上的日程。从中心日历读入的新场次由系统排期，私信这类会的排期岗位核对。'),
+      t('训练课程可以提前排期：人事岗在「课程」页对应课程一行点「排课」，写日期、时间，可同时写讲者。排期写到中心日历，到点正则自动开课、发签到通知。讲座和课程的讲者在排期表点「讲者」写；课程的授课币开完课后记给讲者。'),
+      t('手动开会、前后两小时内没有排期的，正则补建一场「临时开会」的场次，签到通知和现场卡片照常发。'),
+      t('会议现场页点「写纪要」，挂飞书妙记或录屏链接、写纪要正文；联席会议第一次写入正文时在联席会议群通报。'),
+      t('研讨会散会后找出质疑的逐字稿，由组织者在会议幻灯「会议设置」里核对完点「核对完毕」，之后才记录音整理币。')],
+    note: t('组织研讨会的币按开会那天的组织者平分；同一研讨会同一天又补登的一场不重复记组织币。研讨会组织者不足两位时，正则提醒中心负责人补指定。') },
+  { id: 'feishu-settings', more: ['director'], title: t('设置 · 飞书：群、录音稿整理、手册链接'), who: t('中心负责人'), entry: ['/admin', t('设置')],
+    steps: [t('在「设置」的「飞书」一页选全员群和协助群（列出的是正则所在的群）；没选的照旧用部署配置。正则退出了在用的群，正则私信中心负责人。'),
+      t('「录音稿整理」选散会后取逐字稿、找质疑的会议类别，默认只有主题研讨会。'),
+      t('「使用手册」改各本手册在知识库的节点编号，使用指南页的链接随之改。'),
+      t('中心日历在「迭代」页填日历编号（日历设置里的日历 ID），不再按名称找；对不上时正则暂停读写日历并私信中心负责人。群通知记录页里发送失败的群消息可以点「重发」。')],
+    note: t('群里 @ 人按飞书编号核对群成员，不再按显示名对；重名的不会 @ 错人。') },
   { id: 'seminar-deck', more: ['topic', 'unit', 'member'], title: t('研讨会现场：会议幻灯、写质疑、整理与办结'), who: t('研讨会组织者、报告人、与会者'), entry: ['/iterate', t('迭代')],
     steps: [t('开会第一件事：组织者先在飞书会议里共享正则的会议现场页，第一页就是签到码。与会者打开同一页满 10 分钟（页面开着、看得见才计时）自动签到；还没签到的，每一页顶上有签到提示和签到码输入框。'),
       t('研讨会的会议现场页是一套会议幻灯：签到、议程，每份报告依次是标题、未回应的质疑、正文、质疑、挑出的质疑、办结，最后散会。组织者用左右方向键、空格或点击翻页，点「投屏」全屏共享；与会者在自己的手机或电脑上打开同一页，默认跟着组织者翻，也可以自己往回翻，点「回到当前页」再跟上。进入一份的标题页开始计时，超时变红。'),
@@ -275,6 +296,10 @@ export const GUIDE_TOPICS: Topic[] = [
 declare const __APP_VERSION__: string;
 export function GuidePage() {
   const [query, setQuery] = useState('');
+  const { data: nodes } = useViews<{ n: { key: string; node: string }[] }>({ n: ['manual_node'] });
+  // 某一本的链接：设置里有节点的直达那一本，没有的去知识库目录；目录也没设的去知识库首页
+  const node = (k: string) => nodes?.n.find((x) => x.key === k)?.node;
+  const book = (k: string) => `${WIKI}${node(k) ?? node('home') ?? ''}`;
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const topics = GUIDE_TOPICS.filter((tv) => words.every((w) => [tv.title, tv.who, ...tv.steps, tv.note].join(' ').toLowerCase().includes(w)));
   const terms = GLOSSARY.filter(([w, d]) => words.every((x) => `${w} ${d}`.toLowerCase().includes(x)));
@@ -290,8 +315,8 @@ export function GuidePage() {
     <p className="lede">{t('先找到你要办的事，按步骤进入对应页面。入口和按钮会随本人权限、项目归属及办理状态变化。')}</p>
     <p className="guide-meta">{tn('当前系统 v{__APP_VERSION__} · 指南核对日期', { __APP_VERSION__ })} {GUIDE_REVIEWED}</p>
     <section className="guide-books" aria-label={t('完整手册')}>
-      <h3>{t('完整手册')} <span className="h3sub">{t('按角色分册，带截图分步说明，在飞书 CLAIN 知识库；先读成员通用手册，再读本人岗位的那一本 ·')} <a href={MANUAL_HOME} target="_blank" rel="noreferrer">{t('知识库目录')}</a></span></h3>
-      <ul>{Object.values(MANUALS).map(([tv, d, n]) => <li key={n}><a href={`${WIKI}${n}`} target="_blank" rel="noreferrer">{tv}</a><span>{d}</span></li>)}</ul>
+      <h3>{t('完整手册')} <span className="h3sub">{t('按角色分册，带截图分步说明，在飞书 CLAIN 知识库；先读成员通用手册，再读本人岗位的那一本 ·')} <a href={book('home')} target="_blank" rel="noreferrer">{t('知识库目录')}</a></span></h3>
+      <ul>{Object.entries(MANUALS).map(([k, [tv, d]]) => <li key={k}><a href={book(k)} target="_blank" rel="noreferrer">{tv}</a><span>{d}</span></li>)}</ul>
     </section>
     <label className="guide-search">{t('搜索使用方法')}<input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('例如：双选、加入、支出、考核')} /></label>
     <nav className="guide-index" aria-label={t('指南目录')}>{topics.map((tv) => <a key={tv.id} href="#/guide" onClick={(e) => { e.preventDefault(); const el = document.getElementById(`guide-${tv.id}`) as HTMLDetailsElement | null; if (el) { el.open = true; el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }}>{tv.title}</a>)}</nav>
@@ -304,7 +329,7 @@ export function GuidePage() {
       <summary><strong>{tv.title}</strong><span>{tv.who}</span></summary>
       <ol>{tv.steps.map((s) => <li key={s}>{s}</li>)}</ol>
       <p className="guide-note">{tv.note}</p>
-      <p className="guide-more">{t('详见：')}{tv.more.map((k, i) => <span key={k}>{i ? t('、') : ''}<a href={`${WIKI}${MANUALS[k][2]}`} target="_blank" rel="noreferrer">{tn('《{0}》', { 0: MANUALS[k][0] })}</a></span>)}</p>
+      <p className="guide-more">{t('详见：')}{tv.more.map((k, i) => <span key={k}>{i ? t('、') : ''}<a href={book(k)} target="_blank" rel="noreferrer">{tn('《{0}》', { 0: MANUALS[k][0] })}</a></span>)}</p>
       {tv.entry && <a className="btn sm" href={`#${tv.entry[0]}`}>{t('打开{0}', { 0: tv.entry[1] })}</a>}
       {tv.entries?.map(([to, label]) => <a key={to} className="btn sm" href={`#${to}`} style={{ marginRight: 6 }}>{t('打开{0}', { 0: label })}</a>)}
     </details>)}
