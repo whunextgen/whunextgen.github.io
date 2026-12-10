@@ -58,8 +58,7 @@ export const VIEWS = new Set(['hr_summary','hr_interview_opportunity','hr_replac
   'seminar', 'snapshot', 'snapshot_pitch', 'query', 'person_attr', 'daily_mine', 'attend_event', 'assessment', 'merit', 'path_alert',
   'today_mine', 'review_note', 'praise_mine', 'challenge_mine', 'title_mine', 'coin_mine', 'coin_ledger', 'compute_grant', 'period_record', 'unit_coin', 'unit_coin_balance', 'cluster_quota', 'cluster_usage', 'cluster_node', 'cluster_account', 'cluster_binding_member', 'cluster_request', 'cluster_topic', 'course', 'unit_status', 'meeting', 'meeting_sync', 'center_calendar', 'meeting_session', 'meeting_series', 'feishu_chat', 'calendar_mark', 'calendar_title', 'director_grant', 'calendar_rename', 'calendar_record', 'daily_card_pref', 'apply_open', 'pitch_card_count', 'meeting_deck', 'pitch_material', 'meeting_pitch', 'snapshot_pdf', 'feishu_id_health', 'grant_test_meeting', 'query_draft', 'speak_order', 'meeting_transcript', 'council_motion', 'council_ballot', 'council_speech', 'council_info', 'council_rep', 'council_rep_pick', 'council_meeting', 'fixed_change', 'period_report', 'path_council', 'council_targets', 'council_people', 'selection_roster', 'recruit', 'recruit_interest', 'trial', 'trial_filing', 'feedback', 'admission_quota', 'admission', 'newcomer', 'term_review', 'term_record', 'special_approval', 'special_targets', 'special_budget_open', 'topic_issue', 'request_live', 'coin_quarter', 'budget_coin_exchange', 'coin_flow', 'coin_now', 'coin_task_rule', 'coin_task_award', 'feedback_route', 'api_grant', 'api_quarter', 'unit_api_key', 'unit_key_access', 'unit_key_op', 'pay_grade', 'salary_people', 'salary_month', 'salary_line', 'candidate',
   'today_mine', 'review_note', 'praise_mine', 'challenge_mine', 'title_mine', 'coin_mine', 'coin_ledger', 'compute_grant', 'period_record', 'unit_coin', 'unit_coin_balance', 'cluster_quota', 'cluster_usage', 'cluster_node', 'cluster_account', 'cluster_binding_member', 'cluster_request', 'cluster_topic', 'course', 'unit_status', 'meeting', 'meeting_sync', 'center_calendar', 'meeting_session', 'meeting_series', 'feishu_chat', 'calendar_mark', 'calendar_title', 'director_grant', 'calendar_rename', 'calendar_record', 'daily_card_pref', 'apply_open', 'pitch_card_count', 'meeting_deck', 'pitch_material', 'snapshot_pdf', 'feishu_id_health', 'grant_test_meeting', 'query_draft', 'speak_order', 'meeting_transcript', 'council_motion', 'council_ballot', 'council_speech', 'council_info', 'council_rep', 'council_rep_pick', 'council_meeting', 'council_roster', 'fixed_change', 'period_report', 'path_council', 'council_targets', 'council_people', 'selection_roster', 'recruit', 'recruit_interest', 'trial', 'trial_filing', 'feedback', 'admission_quota', 'admission', 'newcomer', 'term_review', 'term_record', 'special_approval', 'special_targets', 'special_budget_open', 'topic_issue', 'request_live', 'coin_quarter', 'budget_coin_exchange', 'coin_flow', 'coin_now', 'coin_task_rule', 'coin_task_award', 'feedback_route', 'api_grant', 'api_quarter', 'unit_api_key', 'unit_key_access', 'unit_key_op', 'pay_grade', 'salary_people', 'salary_month', 'salary_line', 'candidate',
-  'meeting_minutes', 'group_chat_setting', 'manual_node', 'transcript_setting',
-  'category_subject', 'budget_alloc', 'line_exec', 'line_adjust', 'api_recharge', 'school_apply', 'school_project', 'labor_line', 'labor_entry', 'line_pick', 'budget_revision', 'budget_review',
+  'category_subject', 'budget_alloc', 'line_exec', 'line_adjust', 'api_recharge', 'school_apply', 'school_project', 'labor_line', 'labor_entry', 'line_pick', 'budget_revision', 'budget_review', 'finance_param', 'card_balance_check', 'school_apply_reject',
   'resource_pick', 'resource_plan', 'resource_request', 'resource_stock', 'secret_access', 'petty_cash',
   'perm', 'role', 'role_grant', 'rbac_log',
   'api_token', 'api_call', 'api_read_day', 'oidc_login', 'site_change', 'person_site', 'nas_binding', 'nas_outage', 'cron_step', 'cron_error', 'contact_change',
@@ -69,7 +68,10 @@ export const VIEWS = new Set(['hr_summary','hr_interview_opportunity','hr_replac
   // 联动修补 e 线（0390–0393）：同步程序心跳、集群账号停用单、库存不足时的支出草稿、入库后待分发
   'sync_heartbeat', 'cluster_close', 'expense_draft', 'resource_waiting',
   // 联动修补 c 线（0370–0375）
-  'aldine_op', 'aldine_people']);
+  'aldine_op', 'aldine_people',
+  // 会议线（0382–0383）
+  'meeting_minutes', 'group_chat_setting', 'manual_node', 'transcript_setting',
+]);
 
 // 函数名 → 参数名与类型（按位置传给数据库函数）
 export const RPC: Record<string, [string, string][]> = {
@@ -168,7 +170,8 @@ export const RPC: Record<string, [string, string][]> = {
   submit_request: [['card_id', 'uuid'], ['subject_id', 'uuid'], ['expense_type_id', 'uuid'], ['title', 'text'], ['amount', 'numeric'], ['eta_date', 'date'], ['emergency', 'boolean'], ['path', 'text']],
   approve_request: [['id', 'uuid']],
   reject_request: [['id', 'uuid'], ['note', 'text']],
-  send_to_school: [['id', 'uuid']],
+  send_to_school: [['id', 'uuid'], ['reimb_no', 'text']],
+  set_school_reimb_no: [['id', 'uuid'], ['reimb_no', 'text']],
   post_voucher: [['id', 'uuid'], ['posted_on', 'date'], ['amount', 'numeric'], ['voucher_no', 'text']],
   school_return: [['id', 'uuid'], ['reason', 'text']],
   move_request: [['id', 'uuid'], ['card_id', 'uuid'], ['subject_id', 'uuid']],
@@ -492,6 +495,8 @@ export const RPC: Record<string, [string, string][]> = {
   allocate_line: [['id', 'uuid'], ['parts', 'jsonb']],
   auto_allocate: [['year', 'int']],
   submit_project_request: [['line_id', 'uuid'], ['expense_type_id', 'uuid'], ['title', 'text'], ['amount', 'numeric'], ['eta_date', 'date'], ['emergency', 'boolean'], ['path', 'text'], ['unit_id', 'uuid'], ['item_id', 'uuid']],
+  // 被拦时不报错：返回原因代码、办理人，并给办理人建任务（0351）
+  submit_line_request: [['line_id', 'uuid'], ['expense_type_id', 'uuid'], ['title', 'text'], ['amount', 'numeric'], ['eta_date', 'date'], ['emergency', 'boolean'], ['path', 'text'], ['unit_id', 'uuid'], ['item_id', 'uuid']],
   set_request_line: [['id', 'uuid'], ['line_id', 'uuid']],
   review_project: [['year', 'int'], ['quarter', 'int'], ['project_id', 'uuid'], ['note', 'text']],
   revise_fixed: [['id', 'uuid'], ['amount', 'numeric'], ['note', 'text']],
@@ -544,7 +549,10 @@ export const RPC: Record<string, [string, string][]> = {
   open_card: [['project_id', 'uuid'], ['year', 'int'], ['card_no', 'text'], ['applied', 'numeric'], ['start_date', 'date'], ['cutoff_date', 'date'], ['settle_date', 'date'], ['name', 'text']],
   set_card_applied: [['card_id', 'uuid'], ['applied', 'numeric']],
   set_card_granted: [['card_id', 'uuid'], ['granted', 'numeric']],
-  import_ledger: [['card_id', 'uuid'], ['rows', 'jsonb'], ['incomes', 'jsonb'], ['opening', 'numeric'], ['balance', 'numeric'], ['pooled', 'boolean']],
+  import_ledger: [['card_id', 'uuid'], ['rows', 'jsonb'], ['incomes', 'jsonb'], ['opening', 'numeric'], ['balance', 'numeric'], ['pooled', 'boolean'], ['card_no', 'text']],
+  set_fund_project_school_no: [['id', 'uuid'], ['school_no', 'text']],
+  confirm_project_return: [['id', 'uuid'], ['on', 'date']],
+  register_school_reject: [['year', 'int'], ['fund_project_id', 'uuid'], ['kind', 'text'], ['note', 'text'], ['amount', 'numeric']],
   register_inflight: [['card_id', 'uuid'], ['title', 'text'], ['amount', 'numeric'], ['spent_on', 'date'], ['state', 'text'], ['subject_id', 'uuid'], ['user_id', 'uuid'], ['note', 'text']],
   void_stray_posted: [['card_id', 'uuid']],
   set_card_pooled: [['card_id', 'uuid'], ['pooled', 'boolean']],
@@ -562,6 +570,7 @@ export const RPC: Record<string, [string, string][]> = {
   confirm_request: [['id', 'uuid'], ['ok', 'boolean'], ['note', 'text']],
   check_request: [['id', 'uuid'], ['ok', 'boolean'], ['note', 'text']],
   shift_budget: [['from_line', 'uuid'], ['to_line', 'uuid'], ['amount', 'numeric'], ['note', 'text']],
+  set_shift_free_ratio: [['ratio', 'numeric']],
   decide_budget_shift: [['id', 'uuid'], ['ok', 'boolean'], ['note', 'text']],
   move_budget: [['from_line', 'uuid'], ['to_line', 'uuid'], ['amount', 'numeric'], ['note', 'text']],
   create_task: [['title', 'text'], ['assignee', 'uuid'], ['due', 'date'], ['card_id', 'uuid'], ['detail', 'text'], ['steps', 'text']],
@@ -3268,7 +3277,7 @@ export const MCP_TOOLS = [
     inputSchema: { type: 'object', required: ['kind', 'id'], properties: { kind: { ...str, enum: ['snapshot_pdf', 'material'], description: 'snapshot_pdf：阶段稿（id 是阶段稿编号）；material：报告材料（id 是报告申请编号）' },
       id: { ...str, description: '编号' } } } },
 ];
-const MCP_HINT = 'CLAIN 中台的后台接口。先用 whoami 确认身份；list_views / read_view 查数据，研究目录（各研究单元的状态、本期阶段稿和双周表、最近里程碑）用 research_units，里程碑与成果用 milestones（打点经 call_action 调 milestone_save）；list_actions / call_action 办理业务。四个基本对象：项目（学校一侧的经费）、经费卡、课题、研究单元。课题管钱（元，预算行只在课题上），研究单元管迭代（币）。支出一律先申请：submit_project_request 的 line_id（课题的预算行）必填，unit_id（哪个研究单元在用）选填，省略即课题自身的开销。课题的执行按研究单元分列读 topic_unit_exec（unit_id 为空的是课题自身），兑给各研究单元的币读 budget_coin_exchange，设备与在用的研究单元读 project_asset。名单、试做、双选意向、研讨会组织者挂在人员档案上：project_member、trial、recruit_interest、selection_roster 带 person_id 和档案姓名（没登录过的人 user_id 为空），选人读 person_pick；add_project_member、remove_project_member、start_trial、set_seminar_organizer(s) 的人员参数传 person_id（旧的账号 user_id 照收）。call_action 会改动生产数据，调用前先向使用者确认。set_unit_key 只用来登记研究单元的 API key。集群同步程序和 API 对账机器人每一轮都调 sync_heartbeat（name 为 cluster 或 apikey），没有待办的轮次也调；key 操作单 unit_key_op 的 op 为 create、delete、quota（按 api_quota 调平台上的额度上限），办完调 finish_unit_key_op；成员离开时的集群账号停用单读 cluster_close，办完调 finish_cluster_close。从 Aldine 交阶段稿用 aldine_projects 选项目、aldine_snapshot 提交；文件上传用 upload_snapshot_pdf、upload_pitch_material。';
+const MCP_HINT = 'CLAIN 中台的后台接口。先用 whoami 确认身份；list_views / read_view 查数据，研究目录（各研究单元的状态、本期阶段稿和双周表、最近里程碑）用 research_units，里程碑与成果用 milestones（打点经 call_action 调 milestone_save）；list_actions / call_action 办理业务。四个基本对象：项目（学校一侧的经费）、经费卡、课题、研究单元。课题管钱（元，预算行只在课题上），研究单元管迭代（币）。支出一律先申请：submit_line_request（被拦时返回原因和办理人，不报错；旧的 submit_project_request 照收）的 line_id（课题的预算行）必填，unit_id（哪个研究单元在用）选填，省略即课题自身的开销。课题的执行按研究单元分列读 topic_unit_exec（unit_id 为空的是课题自身），兑给各研究单元的币读 budget_coin_exchange，设备与在用的研究单元读 project_asset。名单、试做、双选意向、研讨会组织者挂在人员档案上：project_member、trial、recruit_interest、selection_roster 带 person_id 和档案姓名（没登录过的人 user_id 为空），选人读 person_pick；add_project_member、remove_project_member、start_trial、set_seminar_organizer(s) 的人员参数传 person_id（旧的账号 user_id 照收）。call_action 会改动生产数据，调用前先向使用者确认。set_unit_key 只用来登记研究单元的 API key。集群同步程序和 API 对账机器人每一轮都调 sync_heartbeat（name 为 cluster 或 apikey），没有待办的轮次也调；key 操作单 unit_key_op 的 op 为 create、delete、quota（按 api_quota 调平台上的额度上限），办完调 finish_unit_key_op；成员离开时的集群账号停用单读 cluster_close，办完调 finish_cluster_close。从 Aldine 交阶段稿用 aldine_projects 选项目、aldine_snapshot 提交；文件上传用 upload_snapshot_pdf、upload_pitch_material。';
 const rpcErr = (id: unknown, code: number, message: string) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
 const bizError = (e: any) => (e?.code === '42501' || e?.code === 'P0001' ? String(e.message) : typeof e?.code === 'string' && /^(22|23)/.test(e.code) ? '数据不合法' : null);
 
@@ -4387,6 +4396,8 @@ export default {
     await tick('resource_tick');
     await tick('unit_stall_tick');
     await tick('council_tick');
+    // 经费（0355）：备用金超期提醒申请人、每期复盘提醒课题负责人
+    await tick('finance_tick');
     // 助理轮转（0323）：上线时补齐一次开着的议题；发币、按规则提出或撤回议题、9 点（北京时间）以后私信提醒
     await step('assistBackfill', () => assistBackfill(env));
     await tick('assist_tick');
