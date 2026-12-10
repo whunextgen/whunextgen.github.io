@@ -493,6 +493,12 @@ declare d text := pg_get_functiondef('public.coin_task_tick()'::regprocedure); n
 begin
   n := regexp_replace(d, E'\\n[ ]*perform coin_task_give\\(f\\.user_id, ''feedback'', f\\.id::text, 6\\)[^\\n]*', '');
   if n = d then raise exception 'coin_task_tick 里找不到反馈转成议题一项'; end if;
+  -- 正则按轮转规则自动提出的免去助理岗位议题：提案人只是挂名的中心负责人，不发「提案列入议程」的 20 名义币。
+  -- 其他自动列入的议题（研究单元、课题档次等）提案人是申请人本人，照旧发
+  d := n;
+  n := replace(d, $x$from motion m where m.status not in ('proposed','withdrawn') and m.proposer_id is not null and$x$,
+                  $x$from motion m where m.status not in ('proposed','withdrawn') and m.proposer_id is not null and m.ref_kind is distinct from 'assist_removal' and$x$);
+  if n = d then raise exception 'coin_task_tick 里找不到提案列入议程一项'; end if;
   execute n;
 end $$;
 

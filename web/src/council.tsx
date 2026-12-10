@@ -28,6 +28,8 @@ const PTONE: Record<Progress['state'], string> = { not_started: '', in_progress:
 interface Act { title: string; hint?: ReactNode; label: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
 
 export const CAT: Record<string, string> = { research: t('研究方向与项目'), unit: t('研究单元'), topic: t('课题立项与延续'), path: t('成长主线认定'), budget: t('预算'), assessment: t('考核推荐'), personnel: t('人员推荐'), removal: t('建议退组'), rules: t('议事规则'), other: t('其他事务'), procedure: t('程序') };
+// 类别的显示名：正则按轮转规则自动提出的免去助理岗位议题（ref_kind = assist_removal）类别仍记为 personnel（不动类别约束），显示为「免去岗位」
+export const catLabel = (m: { category: string; ref_kind?: string | null }) : string => (m.ref_kind === 'assist_removal' ? t('免去岗位') : CAT[m.category]);
 const TYPE: Record<Motion['mtype'], string> = { main: t('议题'), amend: t('修正案'), reconsider: t('复议'), procedural: t('程序动议'), inquiry: t('过问') };
 const ST: Record<Motion['status'], [string, string]> = { proposed: ['warn', t('待附议')], seconded: ['', t('待表决')], voting: ['warn', t('表决中')], passed: ['ok', t('通过，否决期内')],
   failed: ['bad', t('未通过')], vetoed: ['bad', t('被否决')], effective: ['ok', t('已生效')], withdrawn: ['', t('已撤回')] };
@@ -83,7 +85,7 @@ export function CouncilPage(_: { me: Me }) {
         <h3>{name} <span className="h3sub">{rows.length} {t('份')}</span></h3>
         <div className="scroll"><table className="wb-table"><thead><tr><th>{t('议题')}</th><th>{t('类别')}</th><th>{t('提案人')}</th><th>{t('规则')}</th><th>{t('状态')}</th></tr></thead>
           <tbody>{rows.map((m) => <tr key={m.id}><td><a href={`#/motion/${m.id}`}>{label(m)} {m.title}</a>{m.open_amendments > 0 && <span className="sub2">{tn('修正案 {open_amendments} 份待表决', { open_amendments: m.open_amendments })}</span>}</td>
-            <td>{CAT[m.category]}</td><td>{m.proposer_name}{m.seconder_name ? <span className="sub2">{t('附议')} {m.seconder_name}</span> : m.auto ? <span className="sub2">{t('申请自动列入')}</span> : null}</td><td className="sub2">{rule(m)}</td>
+            <td>{catLabel(m)}</td><td>{m.proposer_name}{m.seconder_name ? <span className="sub2">{t('附议')} {m.seconder_name}</span> : m.auto ? <span className="sub2">{t('申请自动列入')}</span> : null}</td><td className="sub2">{rule(m)}</td>
             <td><Badge tone={ST[m.status][0]}>{stLabel(m)}</Badge>{m.status === 'voting' && m.online && <span className="sub2">{tn('会外表决，{0} 截止', { 0: tv(m.vote_until) })}</span>}
               {m.status === 'passed' && <span className="sub2">{tv(m.veto_until)} {t('前未否决即生效')}</span>}
               {m.status === 'effective' && m.mtype === 'main' && seeProg && (() => { const p = data.prog.find((x) => x.motion_id === m.id && x.latest);
@@ -121,7 +123,7 @@ export function MotionPage({ id }: { id: string; me: Me }) {
     <div className="wb">
       <div className="crumb" style={{ fontSize: 12, color: 'var(--mute)', margin: '14px 0 6px' }}><a href="#/council">{t('联席会议')}</a> › {label(m)}</div>
       <div className="top"><h2>{m.title}</h2></div>
-      <p className="lede">{TYPE[m.mtype]}{m.parent_id && <> {t('· 针对')} <a href={`#/motion/${m.parent_id}`}>{tn('第 {parent_seq} 号「{parent_title}」', { parent_seq: m.parent_seq, parent_title: m.parent_title })}</a></>} {tn('· {0} · {1} · 提案人 {proposer_name}，{2} 提交', { 0: CAT[m.category], 1: rule(m), proposer_name: m.proposer_name, 2: tv(m.created_at) })}
+      <p className="lede">{TYPE[m.mtype]}{m.parent_id && <> {t('· 针对')} <a href={`#/motion/${m.parent_id}`}>{tn('第 {parent_seq} 号「{parent_title}」', { parent_seq: m.parent_seq, parent_title: m.parent_title })}</a></>} {tn('· {0} · {1} · 提案人 {proposer_name}，{2} 提交', { 0: catLabel(m), 1: rule(m), proposer_name: m.proposer_name, 2: tv(m.created_at) })}
         {m.seconder_name ? t(' · {seconder_name} 附议', { seconder_name: m.seconder_name }) : ''}{m.subject_names.length ? t(' · 涉及 {0}（不参加投票）', { 0: m.subject_names.join(t('、')) }) : ''}{m.recused_names.length ? t(' · 回避 {0}', { 0: m.recused_names.join(t('、')) }) : ''}</p>
       <section className="wb-sec"><h3>{t('状态')} <Badge tone={ST[m.status][0]}>{stLabel(m)}</Badge>
         <span className="h3sub">{m.status === 'voting' ? (m.threshold === 'abs_majority' ? t('在线表决中，可以投票的 {0} 人，已投 {cast_count} 人；赞成过半即立项，赞成已不可能过半即未通过', { 0: m.total ?? '—', cast_count: m.cast_count }) : m.online ? t('会外表决，{0} 截止；已投 {cast_count} 人{1}', { 0: tv(m.vote_until), cast_count: m.cast_count, 1: m.meeting_requests ? t('；{meeting_requests} 人要求当面讨论（两人即转到会上）', { meeting_requests: m.meeting_requests }) : '' }) : t('会上表决中，已投 {cast_count} 人', { cast_count: m.cast_count }))
@@ -239,7 +241,7 @@ export function CouncilLive({ meetingId, open, canRun }: { meetingId: string; op
     </section>
     <section className="ir-t ir-main">
       {!m ? <p className="ir-hint">{t('选一份议题开始。')}</p> : <>
-        <div className="ir-mono"><span>{label(m)} · {CAT[m.category]} · {rule(m)}</span><a href={`#/motion/${m.id}`}>{t('议题页 →')}</a></div>
+        <div className="ir-mono"><span>{label(m)} · {catLabel(m)} · {rule(m)}</span><a href={`#/motion/${m.id}`}>{t('议题页 →')}</a></div>
         <h2 style={{ font: '700 28px/1.3 var(--i-serif)', margin: '0 0 6px' }}>{m.title}</h2>
         <p className="ir-hint">{t('提案人')} {m.proposer_name}{m.seconder_name ? t(' · {seconder_name} 附议', { seconder_name: m.seconder_name }) : ''}{m.subject_names.length ? t(' · 涉及 {0}，不参加投票', { 0: m.subject_names.join(t('、')) }) : ''}{m.open_amendments ? t(' · 修正案 {open_amendments} 份待表决，先表决修正案', { open_amendments: m.open_amendments }) : ''}</p>
         <details><summary className="ir-hint">{t('提案全文')}</summary><div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.8 }}>{m.body}</div></details>

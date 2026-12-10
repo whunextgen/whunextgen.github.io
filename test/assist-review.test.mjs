@@ -221,6 +221,17 @@ await q("update path_param set value = to_jsonb(30) where key = 'assist_overdue_
 assert.equal((await q("select assist_param('assist_overdue_days', 3) v"))[0].v, '30'); n++;
 await q("update path_param set value = to_jsonb(3) where key = 'assist_overdue_days'");
 
+// ---------- 自动提出的免去助理岗位议题不给挂名的中心负责人发「提案列入议程」的币；别的议题照发 ----------
+const plain = (await q("insert into motion (mtype, category, title, body, proposer_id, threshold, ballot, status, seconded_at) values ('main', 'other', '虚构的普通议题', '正文', $1, 'majority', 'open', 'seconded', now()) returning id", [D]))[0].id;
+await call(null, 'select coin_task_tick()');
+const mot = await q("select source_key from coin_task_award where user_id = $1 and code = 'motion'", [D]);
+assert.ok(mot.some((r) => r.source_key === plain)); n++;
+assert.equal(mot.filter((r) => r.source_key !== plain).length, 0); n++;
+assert.ok((await q("select count(*)::int c from motion where ref_kind = 'assist_removal' and status <> 'withdrawn'"))[0].c >= 3); n++;
+// 类别仍记为 personnel，网页上显示「免去岗位」
+const cs = readFileSync('web/src/council.tsx', 'utf8');
+assert.match(cs, /ref_kind === 'assist_removal' \? t\('免去岗位'\)/); assert.doesNotMatch(cs, /CAT\[m\.category\]\}/); n++;
+
 // ---------- 生效后中心负责人决定：同意的收回反馈分工并记下 ----------
 const m2 = (await motions(A2))[0];
 await q("update motion set status = 'effective', decided_at = now() where id = $1", [m2.id]);
