@@ -2766,9 +2766,8 @@ async function inTx<T>(c: ReturnType<typeof pgClient>, uid: string | null, via: 
     // 直连时切到接口角色 app_api，权限与走 Hyperdrive 时相同；连接账号本身就是 app_api 或无权切换的，不切
     if (c.direct) await tx`select set_config('role', 'app_api', true) where current_user <> 'app_api' and pg_has_role(current_user, 'app_api', 'SET')`;
     const i = via ? via.indexOf(':') : -1;
-    await tx`select set_config('app.uid', ${uid ?? ''}, true), set_config('app.channel', ${i > 0 ? via!.slice(0, i) : ''}, true), set_config('app.via', ${i > 0 ? via!.slice(i + 1) : ''}, true),
-      // app.sys：没有登录身份的事务（定时任务、回调）。库里借经办人身份办事时，私信仍以「正则」发（0332）
-      set_config('app.sys', ${uid ? '' : 'on'}, true)`;
+    // app.sys：没有登录身份的事务（定时任务、回调）。库里借经办人身份办事时，私信仍以「正则」发（0332）
+    await tx`select set_config('app.uid', ${uid ?? ''}, true), set_config('app.channel', ${i > 0 ? via!.slice(0, i) : ''}, true), set_config('app.via', ${i > 0 ? via!.slice(i + 1) : ''}, true), set_config('app.sys', ${uid ? '' : 'on'}, true)`;
     return fn(tx);
   })) as T;
 }
