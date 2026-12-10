@@ -1,7 +1,7 @@
 -- 0332 定时任务发的私信不再丢（联动计划第 0 阶段 0-6）
 --   一、notify_user / notify_user_link / notify_user_act 原来在没有办事人（定时任务、app_uid() 为空）时直接不发，
 --       现在改为以「正则」的身份发。发给本人的照旧不发。
---   二、发给已停用账号的：人员档案上指定了消息接手人（person.handover_to，见 0331）的，转给接手人，正文前写明原收件人；
+--   二、发给已停用账号的：人员档案上指定了消息接手人（person_receiver，见 0331）的，转给接手人，正文前写明原收件人；
 --       带办理按钮的卡片转过去只留文字。没有接手人、或账号没有飞书身份的，记进 notice_undelivered，不再悄悄丢掉。
 --   三、notify_sys 同样按这条路走。所有私信经 notice_send 一处入队。
 --   四、定时任务里借办事人身份办事的（如 hr_process_due 把 app.uid 设为经办人）：接口层在没有登录身份的事务里设 app.sys = on，
@@ -31,7 +31,7 @@ begin
   if not on_ then
     oid := null;
     select r.id, coalesce(r.feishu_union_id, r.feishu_open_id) into to_u, oid
-    from person p join app_user r on r.id = p.handover_to and r.active where p.user_id = p_user limit 1;
+    from person p join person_receiver pr on pr.person_id = p.id join app_user r on r.id = pr.user_id and r.active where p.user_id = p_user limit 1;
     if oid is not null then
       pl := (pl - 'act') || jsonb_build_object('text', format('（原发给 %s，账号已停用，转给接手人）%s', nm, pl->>'text'), 'forwarded_from', p_user);
     end if;

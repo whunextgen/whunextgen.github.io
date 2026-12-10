@@ -73,7 +73,7 @@ const hv = await q('select id, obj_kind, assignee_id from hr_handover where exit
 ok(['feedback_route', 'task', 'unit'].every((x) => hv.some((h) => h.obj_kind === x && h.assignee_id === null)), '交接单预填，等人事指定接手人');
 await call(H, "select hr_action('handover',$1,'assign',$2::jsonb,0)", [hv[0].id, JSON.stringify({ assignee_id: B })]);
 eq((await one('select assignee_id from hr_handover where id=$1', [hv[0].id])).assignee_id, B, '指定接手人');
-eq((await one('select handover_to from person where id=$1', [pA])).handover_to, B, '第一位接手人默认为消息接手人');
+eq((await one('select user_id from person_receiver where person_id=$1', [pA])).user_id, B, '第一位接手人默认为消息接手人');
 ok((await one("select count(*)::int c from hr_work_item where handover_id=$1 and assignee_id=$2 and state='open'", [hv[0].id, B])).c === 1, '接手人有一条交接事项');
 ok((await one("select count(*)::int c from feishu_outbox where user_id=$1 and payload->>'text' like '交接：%'", [B])).c === 1, '告诉接手人');
 ok((await one("select count(*)::int c from feishu_outbox where user_id=$1 and payload->>'text' like '研究单元负责人离开%'", [D])).c === 1, '告诉上级课题负责人');

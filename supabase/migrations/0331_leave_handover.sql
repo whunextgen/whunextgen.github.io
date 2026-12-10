@@ -3,7 +3,7 @@
 --       学期考核的考核人、研讨会组织者、还没进发放表的劳务排布、带的试做。离开交接、换负责人、过问都从它取。
 --   二、交接单预填：离职登记经老师批准时，按 v_owned_by 逐项列进交接单（责任人空着），人事逐项指定接手人；
 --       不经离职登记离开的（档案改状态、学期考核退组、联席会议退组、名册导入），person.left 时自动建一条离开登记（途径写明），同样预填。
---   三、消息接手人：person.handover_to。人事指定第一项交接的接手人时默认设为他，也可以单独改；发给已停用账号的私信转给他（见 0332）。
+--   三、消息接手人：person_receiver（单独一张表，不改人员档案的列）。人事指定第一项交接的接手人时默认设为他，也可以单独改；发给已停用账号的私信转给他（见 0332）。
 --   四、离开时告诉受影响的人：所负责研究单元的上级课题负责人、维护工资表的人。编工资表、生成劳务发放表时跳过已离开的人。
 
 -- ---------- 一、名下对象 ----------
@@ -64,7 +64,13 @@ create unique index if not exists hr_handover_obj on hr_handover (exit_id, obj_k
 alter table hr_exit drop constraint if exists hr_exit_kind_check;
 alter table hr_exit add constraint hr_exit_kind_check check (kind in ('voluntary','dismissal','other'));
 alter table hr_exit add column if not exists via text;
-alter table person add column if not exists handover_to uuid references app_user;
+create table if not exists person_receiver (
+  person_id uuid primary key references person on delete cascade,
+  user_id uuid not null references app_user,
+  set_by uuid references app_user,
+  set_at timestamptz not null default now()
+);
+alter table person_receiver enable row level security;
 
 -- 按名下对象预填，已有的不重复；返回新列入几项
 create or replace function hr_exit_prefill(p_exit uuid) returns int language plpgsql security definer set search_path = public as $$
@@ -109,7 +115,7 @@ begin
       update hr_handover set assignee_id = who where id = p_id;
       update hr_work_item set assignee_id = who, state = 'open' where handover_id = p_id;
       if not found then insert into hr_work_item (text, assignee_id, object_kind, object_id, handover_id) values ('完成离职交接', who, 'exit', h.exit_id, h.id); end if;
-      update person set handover_to = who where id = (select person_id from hr_exit where id = h.exit_id) and handover_to is null;
+      insert into person_receiver (person_id, user_id, set_by) select person_id, who, app_uid() from hr_exit where id = h.exit_id on conflict (person_id) do nothing;
       perform notify_user_link(who, format('交接：%s 的「%s」交给你接手，办完后在离职登记里点「完成交接」并写明情况',
         (select p.name from hr_exit e join person p on p.id = e.person_id where e.id = h.exit_id), h.title), '#/hr/exit?case=' || h.exit_id, '查看交接');
       rid := p_id;
@@ -132,7 +138,9 @@ begin
   if not exists (select 1 from person where id = p_person) then raise exception '人员档案不存在'; end if;
   if p_user is not null and not exists (select 1 from app_user where id = p_user and active) then raise exception '接手人须是在岗的账号'; end if;
   if p_user is not null and p_user = (select user_id from person where id = p_person) then raise exception '接手人不能是本人'; end if;
-  update person set handover_to = p_user, updated_at = now() where id = p_person;
+  if p_user is null then delete from person_receiver where person_id = p_person;
+  else insert into person_receiver (person_id, user_id, set_by) values (p_person, p_user, app_uid())
+    on conflict (person_id) do update set user_id = excluded.user_id, set_by = excluded.set_by, set_at = now(); end if;
 end $$;
 
 -- ---------- 三、person.left：建离开登记、预填交接单、告诉受影响的人 ----------
@@ -230,8 +238,8 @@ create or replace view api.hr_handover as
 create or replace view api.hr_exit as
   select x.id, x.person_id, p.name as person_name, x.owner_id, x.approver_id, x.kind, x.effective_on, x.public_note,
          case when has_perm('hr.manage') or x.approver_id = app_uid() then x.internal_note end as internal_note,
-         x.state, x.revision, x.created_at, x.via, p.handover_to, (select name from app_user where id = p.handover_to) as handover_to_name
-  from hr_exit x join person p on p.id = x.person_id
+         x.state, x.revision, x.created_at, x.via, pr.user_id as handover_to, (select name from app_user where id = pr.user_id) as handover_to_name
+  from hr_exit x join person p on p.id = x.person_id left join person_receiver pr on pr.person_id = x.person_id
   where app_role() is not null and (has_perm('hr.manage') or p.user_id = app_uid() or x.owner_id = app_uid()
     or exists (select 1 from hr_approval ap where ap.object_id = x.id and ap.object_kind = 'exit' and ap.approver_id = app_uid())
     or exists (select 1 from hr_handover h where h.exit_id = x.id and h.assignee_id = app_uid()));
