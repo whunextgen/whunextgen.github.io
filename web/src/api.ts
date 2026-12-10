@@ -254,9 +254,18 @@ export interface UnitApiKey { project_id: string; project_code: string; project_
   has_key: boolean; key_hint: string | null; key_set_at: string | null; rotate_since: string | null; rotate_who: string | null; can_get: boolean; paused: boolean }
 export interface UnitKeyAccess { id: string; project_id: string; at: string; user_name: string | null }
 // 资源岗直接操作（0298）：新建或删除研究单元 key 的请求，红皇后对账时执行
-export interface UnitKeyOp { id: string; project_id: string; project_code: string; project_name: string; op: 'create' | 'delete';
+// 0390：名义币换得额度后自动登记；op = 'quota' 是按 api_quota 调平台上 key 的额度上限；key_id 是平台上的 key 编号
+export interface UnitKeyOp { id: string; project_id: string; project_code: string; project_name: string; op: 'create' | 'delete' | 'quota';
   status: 'open' | 'done' | 'failed' | 'cancelled'; key_tail: string | null; note: string | null;
-  created_by_name: string | null; created_at: string; done_at: string | null; result: string | null; paused: boolean }
+  created_by_name: string | null; created_at: string; done_at: string | null; result: string | null; paused: boolean; key_id?: string | null; api_quota?: string }
+// 0390：集群同步程序、API 对账机器人的心跳
+export interface SyncHeartbeat { name: 'cluster' | 'apikey'; label: string; last_at: string; note: string | null; by_name: string | null; stale: boolean }
+// 0391：已批准、待分发的申领（入库后可一键分发）；库存不足时预填的支出草稿
+export interface ResourceWaiting { id: string; resource_id: string; resource_name: string; kind: 'api' | 'asset'; unit: string | null; requested_by: string; requester_name: string | null;
+  project_id: string | null; project_code: string | null; amount: string; purpose: string; decided_at: string | null; priority: boolean; free: string | null; purchasing: boolean }
+export interface ExpenseDraft { id: string; budget_line_id: string; line_purpose: string | null; project_id: string | null; project_code: string | null; project_name: string | null;
+  resource_id: string | null; resource_name: string | null; unit: string | null; qty: string; amount: string | null; title: string; request_id: string | null; task_id: string | null;
+  status: 'open' | 'used' | 'dropped'; expense_request_id: string | null; close_note: string | null; created_at: string; closed_at: string | null }
 // 实际币换 API 额度（0171）：一笔兑换。quota 按资源的计价单位，coins 是扣的名义币；kind = 'grant' 是直接加的
 export interface ApiGrant { id: string; project_id: string; project_code: string; project_name: string; quota: string; coins: string; rate: string; q_start: string;
   bought_by_name: string | null; bought_at: string; resource_id: string; resource_name: string; unit: string | null; fx_rate: string | null;
@@ -352,7 +361,9 @@ export interface LineItem { id: string; line_id: string; year: number; line_proj
 export interface ProjectAllocation { id: string; project_id: string; resource_id: string; resource_name: string; unit: string | null; user_id: string; user_name: string;
   quota: string | null; used: string | null; used_on: string | null; from_date: string; to_date: string | null; returned_on: string | null; current: boolean }
 export interface YearCheck { year: number; resource_id: string; kind: 'api' | 'asset'; resource_name: string; unit: string | null; book_now: string; book: string | null; actual: string | null; diff: string | null;
-  note: string | null; checked_by_name: string | null; checked_at: string | null }
+  note: string | null; checked_by_name: string | null; checked_at: string | null;
+  // 0391：差额挂到支出申请或记为报损
+  expense_request_id?: string | null; expense_title?: string | null; writeoff?: boolean; settle_note?: string | null; settled_at?: string | null }
 export interface RuleLookup { expense_type_id: string; name: string; required_path: string | null; can_yes: boolean; has_cond: boolean; has_no: boolean; disputed: boolean; notes: string | null; ruled_on: string | null }
 export interface BudgetCategory { id: string; code: string; name: string; labor: boolean; sort: number; active: boolean; coin?: boolean; asset?: boolean }
 // 课题预算兑换实际币（0164）：财务岗每季度公布全中心可兑换总额和兑换比例；兑满即止
