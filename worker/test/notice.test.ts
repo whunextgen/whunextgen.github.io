@@ -177,15 +177,15 @@ ok(c.btn.url.endsWith('/#/path') && c.kind === 'back', 'RA 考核未通过：去
   ok(r.next.path === '/task/v2/tasks/guid-0001/remove_members?user_id_type=open_id' && r.next.body.members[0].id === 'ou_old0000001', '改派：去掉原负责人', JSON.stringify(r.next));
   ok(taskCall({ act: 'reassign', target_id: 'on_new0000001', summary: 'x', due: '2026-12-21', task_guid: null }, O) === null, '改派：没有任务编号不调用'); }
 // 群里 @ 人按编号（0383）：同名的两个人，按编号对上群里的那一个；编号不在群里的不按名字硬对；离群的改 @ 兜底人
-{ const members = new Map([['ou_test_01', '虚构同名'], ['ou_test_02', '虚构同名'], ['ou_test_03', '虚构兜底']]);
-  const r = pickMentions([{ name: '虚构同名', open_id: 'ou_test_02' }], members);
-  ok(r.ids.length === 1 && r.ids[0].id === 'ou_test_02', '按编号对，不按显示名', JSON.stringify(r));
+{ const members = new Map([['ou_testxxxxxx01', '虚构同名'], ['ou_testxxxxxx02', '虚构同名'], ['ou_testxxxxxx03', '虚构兜底']]);
+  const r = pickMentions([{ name: '虚构同名', open_id: 'ou_testxxxxxx02' }], members);
+  ok(r.ids.length === 1 && r.ids[0].id === 'ou_testxxxxxx02', '按编号对，不按显示名', JSON.stringify(r));
   const r2 = pickMentions([{ name: '虚构同名' }], members);
   ok(r2.ids.length === 0 && r2.miss[0] === '虚构同名', '没编号又重名的不 @', JSON.stringify(r2));
-  const r3 = pickMentions([{ name: '虚构离群', open_id: 'ou_test_09' }], members, { name: '虚构兜底', open_id: 'ou_test_03' });
-  ok(r3.ids[0]?.id === 'ou_test_03' && r3.replaced[0] === '虚构离群', '离群改 @ 兜底人', JSON.stringify(r3));
-  const r4 = pickMentions([{ name: '虚构某人', open_id: 'ou_test_05' }], new Map());
-  ok(r4.ids[0]?.id === 'ou_test_05', '读不到群成员时用编号', JSON.stringify(r4)); }
+  const r3 = pickMentions([{ name: '虚构离群', open_id: 'ou_testxxxxxx09' }], members, { name: '虚构兜底', open_id: 'ou_testxxxxxx03' });
+  ok(r3.ids[0]?.id === 'ou_testxxxxxx03' && r3.replaced[0] === '虚构离群', '离群改 @ 兜底人', JSON.stringify(r3));
+  const r4 = pickMentions([{ name: '虚构某人', open_id: 'ou_testxxxxxx05' }], new Map());
+  ok(r4.ids[0]?.id === 'ou_testxxxxxx05', '读不到群成员时用编号', JSON.stringify(r4)); }
 // 中心日历按名称（0383）：唯一同名的存回编号；同名不止一个的照旧用第一个（并提醒）；没有同名的这一轮跳过
 { const one = pickCalendar([{ calendar_id: 'a@x', summary: '别的日历' }, { calendar_id: 'b@x', summary: '虚构中心日历' }], '虚构中心日历');
   ok(one.id === 'b@x' && !one.many, '日历：唯一同名的那一个', JSON.stringify(one));
