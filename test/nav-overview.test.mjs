@@ -99,6 +99,15 @@ for (const k of Object.keys(who)) {
   for (const l of ['反馈分工', '配色投票', '中台征名']) { assert.ok(!sys.includes(l), `${k}：系统纵览不再列${l}`); n++; }
   assert.ok(navGroups(who[k].me, who[k].inTopic, who[k].hr).find((x) => x.key === 'finance').more.some(([to]) => to === '/track'), `${k}：在途事项列在财务纵览`); n++;
 }
+// #256：经费卡在财务纵览「本组的页」另列一项，直达项目页的经费卡一栏；看不到经费卡的人不列
+for (const k of Object.keys(who)) {
+  const fin = navGroups(who[k].me, who[k].inTopic, who[k].hr).find((x) => x.key === 'finance');
+  const card = fin.more.find(([to]) => to === '/funds/cards');
+  const sees = fin.pages.some(([to]) => to === '/funds');
+  assert.equal(!!card, sees, `${k}：财务纵览列不列经费卡，跟看不看得到项目页一致`); n++;
+  if (card) { assert.equal(card[1], '经费卡'); n++; }
+}
+assert.ok(navGroups(who['财务岗'].me, false, who['财务岗'].hr).find((x) => x.key === 'finance').more.some(([to]) => to === '/funds/cards'), '财务岗的财务纵览列出经费卡'); n++;
 
 // ---------- 三、没有页丢入口 ----------
 // 第 4 步研究三项：双选并进研究目录（#/research/select）；双周表在研究单元主页登（从研究目录进，旧地址跳 #/unit/mine/biweekly）；里程碑与成果改为成果（#/outcome）。

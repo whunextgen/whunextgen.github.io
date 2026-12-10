@@ -201,6 +201,9 @@ FIX = BASE;
 // 07 执行、08 复盘还是原来的内容
 assert.ok(page(ME.财务岗, 2027, '07').includes('待审批的预算调剂'), '07 是执行'); n++;
 assert.ok(page(ME.财务岗, 2027, '08').includes('2027 年度预算学校尚未下达'), '08 是复盘（学校未下达只提示）'); n++;
+// #256：06 只列 04 有放法的项目，提示别的项目到哪里开卡、全部经费卡在哪里
+{ const h6 = page(ME.财务岗, 2027, '06');
+  assert.ok(h6.includes('id="school-cards-hint"') && h6.includes('<a href="#/funds">项目 › 项目</a>') && h6.includes('<a href="#/funds/cards">项目 › 经费卡</a>') && h6.includes('「开经费卡」'), '06 下达：提示到项目页开卡、到经费卡一栏看全部卡'); n++; }
 
 // ---------- 五、中心助理只看 03 ----------
 for (const step of ['', '01', '02', '04', '05', '06', '07', '08', 'settings']) {

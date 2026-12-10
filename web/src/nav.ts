@@ -5,7 +5,7 @@ import { t } from './i18n';
 // 起名一项一个词，用平时说的词；名字里不出现「与」「管理」。人事一组的项原样沿用人事岗的定义。
 export type Page = [string, string];
 export interface NavGroup { key: 'mine' | 'research' | 'finance' | 'center' | 'hr' | 'system'; label: string; home: string; title: string; note: string; pages: Page[]; more: Page[] }
-export interface NavMe { perms?: string[]; scoped?: string[]; has_salary?: boolean }
+export interface NavMe { perms?: string[]; scoped?: string[]; has_salary?: boolean; can_notice?: boolean }
 export interface HrNav { manage: boolean; recruit: boolean; calendar: boolean; onboarding: boolean; personnel: boolean; exits: boolean }
 
 const has = (me: NavMe, ...codes: string[]) => codes.some((c) => me.perms?.includes(c));
@@ -26,6 +26,8 @@ export function navSees(me: NavMe, inTopic: boolean) {
     seesEvaluate: has(me, 'budget.evaluate'),
     seesLegacy: has(me, 'read.legacy') || seesAdmin,
     salaryRead: has(me, 'salary.read'),
+    // 群通知记录（#225-3）：按 0282 的 promotion_can_notice（宣传审批人 + 中心负责人）控制，由 0320 的 api.promotion_navigation 取
+    canNotice: !!me.can_notice,
     canUse: seesStaff || has(me, 'request.process') || inTopic,   // 能用支出申请、备用金、资源申领
   };
 }
@@ -49,7 +51,8 @@ export function navGroups(me: NavMe, inTopic: boolean, hrNav: HrNav): NavGroup[]
       // 年度预算一页（第二轮整理第 2 步）：原预算编制、预算控制、年度决算、预算参数都在页内。
       // 课题负责人的年度预算动作（申请延续、明细、预算期预算、调剂、提高上限）在课题页「预算」一栏办（第 3 步），原来成员看的年度档次、预算编制不再单独列。
       // 不在课题里的人边栏上没有「支出」，从这里进（只有「报销咨询」一栏）
-      more: keep(!s.canUse && ['/requests', t('支出')], s.seesCards && ['/s-fund', t('项目汇总')], ['/track', t('在途事项')], ['/s-res', t('资源汇总')]) },
+      // 经费卡是「项目」页的第二栏，纵览里另列一项直达（#256：财务岗找不到经费卡）
+      more: keep(!s.canUse && ['/requests', t('支出')], s.seesCards && ['/funds/cards', t('经费卡')], s.seesCards && ['/s-fund', t('项目汇总')], ['/track', t('在途事项')], ['/s-res', t('资源汇总')]) },
     { key: 'center', label: t('中心'), home: '/s-center', title: t('中心纵览'), note: '',
       // 任务一页两栏：任务、群通知记录（第 5 步）
       pages: keep(['/council', t('联席会议')], ['/members', t('考核')], ['/courses', t('课程')], ['/tasks', t('任务')]),
@@ -145,7 +148,7 @@ const ITEM_TABS: Record<Item, [key: string, label: string, old: string, sees: (s
   school: [['', t('报销与入账'), 'school', (s) => s.seesCards], ['procure', t('采购'), 'procure', (s) => s.seesCards]],
   staff: [['', t('人员经费'), 'staff', (s) => s.seesPeople], ['salary', t('工资'), 'salary', (s) => s.salaryRead]],
   // 轮转（0323）：助理的议题计时与按期完成率。人人可进，本人只看到自己，中心负责人和有人员维护权限的人看到全部
-  tasks: [['', t('任务'), 'tasks', () => true], ['notice', t('群通知记录'), 'group-notice', () => true], ['rotation', t('轮转'), 'rotation', () => true]],
+  tasks: [['', t('任务'), 'tasks', () => true], ['notice', t('群通知记录'), 'group-notice', (s) => s.canNotice], ['rotation', t('轮转'), 'rotation', () => true]],
   admin: [['', t('权限'), 'admin', (s) => s.seesAdmin], ['rules', t('采购与报销要求'), 'rules', (s) => s.seesCards], ['history', t('历史数据'), 'history', () => true], ['polls', t('投票结果'), 'palette', () => true]],
   feedback: [['', t('反馈'), 'feedback', () => true], ['routes', t('分工'), 'routes', () => true]],
 };

@@ -5,7 +5,7 @@ import { t, tn } from '../i18n';
 
 // 群通知记录（0282）：正则发到飞书群的通知，系统自动发的和人写的（组内宣传「发通知」）放在一起。
 // 视图 api.group_notice_log 只给审批人和中心负责人返回内容，别人看到的是空表。
-type State = 'queued' | 'sent' | 'failed';
+type State = 'queued' | 'sending' | 'sent' | 'failed';
 interface Log {
   id: number; target: string; chat_name: string | null; title: string | null; preview: string | null; at_all: boolean;
   created_at: string; sent_at: string | null; status: State; last_error: string | null; attempts: number | null;
@@ -13,21 +13,29 @@ interface Log {
   edit_state: State | null; edit_error: string | null; edited_at: string | null;
 }
 
-const ST: Record<State, [string, string]> = { queued: [t('排队中'), 'warn'], sent: [t('已发出'), 'ok'], failed: [t('发送失败'), 'bad'] };
-const EDIT: Record<State, string> = { queued: t('修改排队中'), sent: t('已修改'), failed: t('修改失败') };
+const ST: Record<State, [string, string]> = { queued: [t('排队中'), 'warn'], sending: [t('发送中'), 'warn'], sent: [t('已发出'), 'ok'], failed: [t('发送失败'), 'bad'] };
+const EDIT: Record<State, string> = { queued: t('修改排队中'), sending: t('修改排队中'), sent: t('已修改'), failed: t('修改失败') };
 // 库里是 UTC，按北京时间显示
 const when = (v: string | null | undefined) => {
   const tv = v ? Date.parse(v) : NaN;
   return Number.isNaN(tv) ? '—' : new Date(tv + 8 * 3600e3).toISOString().slice(5, 16).replace('T', ' ');
 };
 
+// 每页条数。api.group_notice_log 没有 limit/offset 参数，先全量取回再在前端切页，这样不用改视图签名
+const PAGE = 50;
+
 export function GroupNoticePage({ me }: { me: Me }) {
   const { data, error } = useViews<{ rows: Log[] }>({ rows: ['group_notice_log'] });
   const [only, setOnly] = useState<'' | 'manual' | 'system' | 'failed'>('');
+  const [page, setPage] = useState(0);
   if (!data) return <Loading error={error} />;
   const all = [...data.rows].sort((a, b) => b.id - a.id);
-  const rows = all.filter((r) => only === '' || (only === 'manual' ? r.manual : only === 'system' ? !r.manual : r.status === 'failed' || r.edit_state === 'failed'));
+  const hit = all.filter((r) => only === '' || (only === 'manual' ? r.manual : only === 'system' ? !r.manual : r.status === 'failed' || r.edit_state === 'failed'));
   const failed = all.filter((r) => r.status === 'failed' || r.edit_state === 'failed').length;
+  // 换了筛选或记录变少时，当前页可能已经越界，收回最后一页
+  const pages = Math.max(1, Math.ceil(hit.length / PAGE));
+  const cur = Math.min(page, pages - 1);
+  const rows = hit.slice(cur * PAGE, cur * PAGE + PAGE);
   return (
     <div className="wb">
       <h2>{t('群通知记录')}</h2>
@@ -37,7 +45,7 @@ export function GroupNoticePage({ me }: { me: Me }) {
       </p>
       <div className="actions" style={{ margin: '0 0 12px', justifyContent: 'flex-start', flexWrap: 'wrap' }}>
         {([['', t('全部')], ['manual', t('人写的')], ['system', t('系统自动')], ['failed', t('发送失败')]] as const).map(([k, label]) => (
-          <button key={k} className={only === k ? 'sm' : 'ghost sm'} onClick={() => setOnly(k)}>
+          <button key={k} className={only === k ? 'sm' : 'ghost sm'} onClick={() => { setOnly(k); setPage(0); }}>
             {label}{k === 'failed' && failed > 0 ? ` (${failed})` : ''}
           </button>
         ))}
@@ -82,6 +90,13 @@ export function GroupNoticePage({ me }: { me: Me }) {
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+      {rows.length > 0 && pages > 1 && (
+        <div className="actions" style={{ margin: '12px 0 0', justifyContent: 'flex-start' }}>
+          <button className="ghost sm" disabled={cur <= 0} onClick={() => setPage(cur - 1)}>{t('上一页')}</button>
+          <span className="sub2">{t('第 {0}/{1} 页，共 {2} 条', { 0: cur + 1, 1: pages, 2: hit.length })}</span>
+          <button className="ghost sm" disabled={cur >= pages - 1} onClick={() => setPage(cur + 1)}>{t('下一页')}</button>
         </div>
       )}
     </div>

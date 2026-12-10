@@ -76,4 +76,34 @@ await raises(/已确认/, () => as(fin, () => q("select delete_salary_month('202
 await raises(/需要权限/, () => as(a, () => q("select open_salary_month('2026-12-01',false)")));
 await raises(/需要权限/, () => as(hr, () => q('select set_person_grade($1,$2)', [pb, g9])));
 
+// #251 新建工资表后找不到人员表：api.salary_people 列出在岗和非编的人（定没定职级都在），离开的不在；
+// 财务岗能看、能改已定的职级，改后再加人取新职级；其他人看不到
+const pd = await person('虚构丁', null), pe = await person('虚构非编', null, 'offroll');
+let sp = await view(fin, 'salary_people');
+assert.deepEqual(sp.map((r) => r.name).sort(), ['虚构丁', '虚构乙', '虚构甲', '虚构非编'].sort(), '人员表含在岗和非编，不含离开的'); n++;
+assert.equal(sp.find((r) => r.id === pd).pay_grade_id, null, '未定职级的人也列出'); n++;
+assert.equal((await view(dir, 'salary_people')).length, 4); n++;
+assert.equal((await view(hr, 'salary_people')).length, 0); n++;
+assert.equal((await view(a, 'salary_people')).length, 0); n++;
+await as(fin, () => q("select open_salary_month('2026-12-01',false)"));
+await as(fin, () => q('select set_person_grade($1,$2)', [pd, g8]));
+await as(fin, () => q('select set_person_grade($1,$2)', [pd, g9]));
+sp = await view(fin, 'salary_people');
+assert.equal(sp.find((r) => r.id === pd).grade_label, '研究 九级', '改职级后人员表显示新职级'); n++;
+await as(fin, () => q("select add_salary_line('2026-12-01',$1,'in')", [pd]));
+await raises(/还没有定职级/, () => as(fin, () => q("select add_salary_line('2026-12-01',$1,'in')", [pe])));
+assert.deepEqual((await as(fin, () => q("select person_name from api.salary_line where month = '2026-12-01'"))).map((l) => l.person_name), ['虚构丁'], '定了职级的加进、未定的加不进'); n++;
+// 职级停用后，已定此职级的人不能再加
+await as(fin, () => q("select save_pay_grade($1,'admin','八级',3500,false)", [g8]));
+await raises(/还没有定职级/, () => as(fin, () => q("select add_salary_line('2026-12-01',$1,'in')", [pb])));
+await as(fin, () => q("select delete_salary_month('2026-12-01')"));
+
+// 页面：工资表下面有「人员与职级」表，逐人定职级、改职级；加人可多选；加不了时写明原因
+const page = readFileSync('web/src/pages/Salary.tsx', 'utf8');
+assert.ok(page.includes("t('人员与职级')") && page.includes("people: ['salary_people']") && /people\.map\(\(p\) => <tr/.test(page), '工资页列出人员表'); n++;
+assert.ok(page.includes("t('改职级') : t('定职级')") && page.includes("rpc('set_person_grade', { person: p.id"), '人员表每行可定职级、改职级'); n++;
+assert.ok(/name: 'people', label: t\('人员'\), type: 'multi'/.test(page), '加人可一次勾选多人'); n++;
+assert.ok(page.includes('{draft && blocked &&') && page.includes('还没有在用的职级') && page.includes('还没有定职级（或职级已停用）'), '加人点不了时写明卡在哪一步'); n++;
+assert.ok(/graded\(p\) && !inSheet\.has\(p\.id\)/.test(page) && page.includes('active.has(p.pay_grade_id)'), '可加的人只算定了在用职级的'); n++;
+
 console.log(`salary: ${n} assertions passed`); await db.close();

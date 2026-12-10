@@ -83,7 +83,7 @@ export function Home({ me, view: asked = 'home', canUse = true }: { me: Me; view
   // 派给自己的任务排在最前，先到期的在上
   for (const tv of data.tasks.filter((x) => x.mine).sort((a, b) => (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999'))) {
     const [dueText, dueTone] = taskDue(tv, now);
-    todo.push({ tone: dueTone || 'pri', tag: t('任务'), text: t('{title}{0}，{dueText}{1}', { title: tv.title, 0: tv.steps > 0 ? t('，{steps_done} / {steps} 步', { steps_done: tv.steps_done, steps: tv.steps }) : '', dueText, 1: tv.created_by !== me.id && tv.creator_name ? t(' · {creator_name} 指派', { creator_name: tv.creator_name }) : '' }), go: t('办理'), href: '#/tasks' });
+    todo.push({ tone: dueTone || 'pri', tag: t('任务'), text: t('{title}{0}，{dueText}{1}', { title: tv.title, 0: tv.steps > 0 ? t('，{steps_done} / {steps} 步', { steps_done: tv.steps_done, steps: tv.steps }) : '', dueText, 1: tv.created_by !== me.id && tv.creator_name ? t(' · {creator_name} 指派', { creator_name: tv.creator_name }) : '' }), go: t('办理'), href: `#/tasks/${tv.id}` });
   }
   for (const y of data.years) {
     const b = new Map(data.budgets.filter((x) => x.year === y.year).map((x) => [x.project_id, x]));
@@ -162,8 +162,8 @@ export function Home({ me, view: asked = 'home', canUse = true }: { me: Me; view
   // 登记在研究单元主页「本期」的双周表一节（第二轮整理第 4 步），链接直达那个单元的那一节
   for (const s of data.bws.filter((x) => x.can_fill && !x.filled)) {
     todo.push(s.open
-      ? { tone: 'warn', tag: t('双周表'), go: t('登记'), href: unitHref(s.project_id, 'biweekly'), text: t('今天是登记日：{unit_name} 的双周表请在今天 24:00 前登记，过期不补登', { unit_name: s.unit_name }) }
-      : { tone: 'bad', tag: t('双周表'), go: t('查看'), href: unitHref(s.project_id, 'biweekly'), text: t('{unit_name} 本期（{0} 至 {1}）的双周表逾期未登记{2}；下一个登记日 {3}', { unit_name: s.unit_name, 0: day(s.period_start), 1: day(s.period_end), 2: s.missed >= 2 ? t('，已连续 {missed} 期，转为停滞，负责人须到联席会议说明', { missed: s.missed }) : t('，由联席会议优先过问'), 3: day(s.register_day) }) });
+      ? { tone: 'warn', tag: t('双周表'), go: t('登记'), href: unitHref(s.project_id, 'biweekly'), text: t('今天是登记日：{unit_name} 的双周表请在今天 24:00（北京时间）前登记，过期不补登', { unit_name: s.unit_name }) }
+      : { tone: 'bad', tag: t('双周表'), go: t('查看'), href: unitHref(s.project_id, 'biweekly'), text: t('{unit_name} 本期（{0} 至 {1}）的双周表没有在登记日 {4} 24:00（北京时间）前登记，已逾期{2}；下一个登记日 {3}', { unit_name: s.unit_name, 0: day(s.period_start), 1: day(s.period_end), 4: day(s.period_start).slice(5), 2: s.missed >= 2 ? t('，已连续 {missed} 期，转为停滞，负责人须到联席会议说明', { missed: s.missed }) : t('，由联席会议优先过问'), 3: day(s.register_day) }) });
   }
   if (seesCards) {
     for (const c of active.filter((x) => num(x.avail) < 0))
@@ -309,7 +309,7 @@ export function Home({ me, view: asked = 'home', canUse = true }: { me: Me; view
   const todoTable = (rows: Todo[], none: string) => rows.length === 0 ? <Empty>{none}</Empty> : (
     <div className="scroll"><table className="wb-table">
       <thead><tr><th>{t('类型')}</th><th>{t('事项')}</th><th /></tr></thead>
-      <tbody>{rows.map((tv, i) => <tr key={i}><td><Badge tone={tv.tone}>{tv.tag}</Badge></td><td className="wrap">{tv.text}</td><td className="r"><a className="wb-op" href={tv.href}>{tv.go}</a></td></tr>)}</tbody>
+      <tbody>{rows.map((tv, i) => <tr key={i}><td><Badge tone={tv.tone}>{tv.tag}</Badge></td><td className="wrap"><a className="wb-row" href={tv.href}>{tv.text}</a></td><td className="r"><a className="wb-op" href={tv.href}>{tv.go}</a></td></tr>)}</tbody>
     </table></div>);
   interface Step { nm: string; ds?: string; v: string; f?: string; href: string; warn?: boolean; on?: boolean; no?: string }
   const strip = (items: Step[], label: string) => (

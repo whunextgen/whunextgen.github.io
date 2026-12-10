@@ -187,7 +187,13 @@ function PortalApp() {
   const [inTopic, setInTopic] = useState(false);
   const [hrNav,setHrNav]=useState({manage:false,recruit:false,calendar:false,onboarding:false,personnel:false,exits:false});
   const [scholar, setScholar] = useState(false);   // 填写本人的谷歌学术主页
+  // 群通知记录一栏按 can_notice 显示（#225-3）：照 hr_navigation 的做法，单独取一个小视图，并进导航用的 me
+  const [canNotice, setCanNotice] = useState(false);
   const uid = me?.id;
+  useEffect(() => {
+    if (!uid) return;
+    view<{ can_notice: boolean }>('promotion_navigation').then((rows) => setCanNotice(!!rows[0]?.can_notice)).catch(() => setCanNotice(false));
+  }, [uid, route]);
   useEffect(() => {
     if (!uid) return;
     Promise.all([view<Project>('project'), view<ProjectTag>('project_tag')]).then(([ps, tags]) => {
@@ -211,9 +217,10 @@ function PortalApp() {
   if (me === null) return <Login reason={waiting ? t('账号尚未启用：没有对应的人员档案，或者账号已停用。已通知人事岗，确认后即可登录。') : error} />;
 
   // 边栏六组和各页的可见性见 nav.ts
-  const { seesCards, canUse } = navSees(me, inTopic);
-  const groups = navGroups(me, inTopic, hrNav);
-  const side = navSide(me, inTopic);
+  const navMe = { ...me, can_notice: canNotice };
+  const { seesCards, canUse } = navSees(navMe, inTopic);
+  const groups = navGroups(navMe, inTopic, hrNav);
+  const side = navSide(navMe, inTopic);
   type Page = [string, string];
 
   const reqId = route.match(/^\/req\/([^/]+)$/)?.[1];

@@ -2,6 +2,7 @@
 // 所有校验都在数据库函数里；这里只负责认出是谁，并把身份带进事务。
 import postgres from 'postgres';
 import { MARK_PNG, MARK_WHITE_PNG } from './mark.ts';
+import {hrTokRouter} from './hr-tokrouter.ts';
 import {hrPrivate} from './hr-private.ts';
 import { withAldine, AldineError, type AldineSession, type Fetcher } from './aldine-agent.ts';
 import { AldineTimeout, COMPILE_MAX_MS, PDF_FETCH_MS, aldineProjectPath, authorsSince, compileOutcome, periodChanges, periodStartAt, previousVersion, safeOutputUrl,
@@ -56,7 +57,7 @@ export const VIEWS = new Set(['hr_summary','hr_interview_opportunity','hr_replac
   'resource_pick', 'resource_plan', 'resource_request', 'resource_stock', 'secret_access', 'petty_cash',
   'perm', 'role', 'role_grant', 'rbac_log',
   'api_token', 'api_call',
-  'project_member', 'people_pick', 'person_pick', 'project_cap', 'cap_request', 'budget_shift', 'project_asset', 'topic_asset', 'line_item', 'project_allocation', 'year_check', 'rule_lookup', 'task', 'task_step', 'promotion', 'promotion_setting', 'group_notice_log', 'paper_post', 'paper_support', 'paper_post_setting', 'hf_account', 'parallel_report', 'parallel_report_option', 'milestone', 'achievement', 'motion_progress']);
+  'project_member', 'people_pick', 'person_pick', 'project_cap', 'cap_request', 'budget_shift', 'project_asset', 'topic_asset', 'line_item', 'project_allocation', 'year_check', 'rule_lookup', 'task', 'task_step', 'promotion', 'promotion_setting', 'group_notice_log', 'promotion_of_achievement', 'promotion_navigation', 'paper_post', 'paper_support', 'paper_post_setting', 'hf_account', 'parallel_report', 'parallel_report_option', 'milestone', 'achievement', 'motion_progress']);
 
 // 函数名 → 参数名与类型（按位置传给数据库函数）
 export const RPC: Record<string, [string, string][]> = {
@@ -77,8 +78,9 @@ export const RPC: Record<string, [string, string][]> = {
   set_paper_post_setting: [['amount', 'numeric'], ['days', 'int']],
   set_paper_post_terms: [['seq', 'int'], ['amount', 'numeric'], ['days', 'int']],
   // 组内宣传（0268）：申请人提交、改后重提、撤回；审批人写稿、处理、登记人工发布；中心负责人指定审批人
-  submit_promotion: [['content', 'text'], ['has_notice', 'boolean'], ['notice', 'text'], ['channels', 'text']],
-  resubmit_promotion: [['seq', 'int'], ['content', 'text'], ['has_notice', 'boolean'], ['notice', 'text'], ['channels', 'text']],
+  // 0319 起可从成果发起：achievement（成果的编号）选填，省略与原来一样；关联不强制
+  submit_promotion: [['content', 'text'], ['has_notice', 'boolean'], ['notice', 'text'], ['channels', 'text'], ['achievement', 'uuid']],
+  resubmit_promotion: [['seq', 'int'], ['content', 'text'], ['has_notice', 'boolean'], ['notice', 'text'], ['channels', 'text'], ['achievement', 'uuid']],
   withdraw_promotion: [['seq', 'int']],
   save_promotion_draft: [['seq', 'int'], ['draft', 'text']],
   decide_promotion: [['seq', 'int'], ['decision', 'text'], ['channels', 'text'], ['text', 'text'], ['note', 'text'], ['title', 'text'], ['btn_text', 'text'], ['btn_url', 'text'], ['at_all', 'boolean'], ['site', 'jsonb']],
@@ -100,6 +102,7 @@ export const RPC: Record<string, [string, string][]> = {
   hr_start_person_onboarding: [['person','uuid']],
   hr_execute_person_exit: [['id','uuid'],['revision','int']],
   hr_queue_mail_job: [['kind','text']],
+  hr_repair_mail_body: [['id','uuid'],['previous','text'],['body','text']],
   hr_retry_mail_extraction: [['id','uuid']],
   hr_onboarding_action: [['id','uuid'],['action','text'],['data','jsonb'],['revision','int']],
   hr_set_recruit_settings: [['teacher','uuid'],['coordinator','uuid']],
@@ -380,6 +383,7 @@ export const RPC: Record<string, [string, string][]> = {
   request_unit_key_op: [['project', 'uuid'], ['op', 'text'], ['note', 'text']],
   resume_unit_key: [['project', 'uuid']],
   finish_unit_key_op: [['id', 'uuid'], ['ok', 'boolean'], ['note', 'text']],
+  cancel_unit_key_op: [['id', 'uuid']],
   rename_project: [['id', 'uuid'], ['name', 'text']],
   approve_unit: [['unit', 'uuid']],
   confirm_unit: [['unit', 'uuid']],
@@ -3553,6 +3557,10 @@ export default {
         const state=await readView(pgRun(env),uid,'hr_mail_runner_state',[]),jobs=await readView(pgRun(env),uid,'hr_mail_job',[]);
         const runner=state[0],live=runner&&Date.now()-new Date(runner.seen_at).getTime()<300000;
         return json({configured:{sync:!!(live&&runner.sync_enabled),extract:!!(live&&runner.extract_enabled)},schedule:'每天北京时间 09:00',jobs},200,cors);
+      }
+      if(url.pathname==='/api/hr/tokrouter-extract' && req.method==='POST') {
+        if(req.headers.get('origin')!==appOrigin)return json({error:'来源不允许'},403,cors);
+        return hrTokRouter(req,uid,pgRun(env));
       }
       if(url.pathname.startsWith('/api/hr/')) {
         if(req.method==='POST' && req.headers.get('origin')!==appOrigin)return json({error:'来源不允许'},403);
