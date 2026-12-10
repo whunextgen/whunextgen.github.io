@@ -1,5 +1,5 @@
--- 0328 组内宣传 #254 后续：发送中断不重发、旧的就地改写函数认 sending
--- 一、outbox_take：worker 认领（queued -> sending）后、调 outbox_done 前中断的，30 分钟后原来放回队列，
+-- 0345 组内宣传 #254 后续：发送中断不重发、旧的就地改写函数认 sending
+-- 一、outbox_take_lane（outbox_take 委托它）：worker 认领（queued -> sending）后、调 outbox_done 前中断的，30 分钟后原来放回队列，
 --     这一行会再发一次；重新认领也把 attempts 加一，与注释「不算一次失败」不符。
 --     改为置 failed 等人工核对：可能已经发出去，宁可让人在群通知记录里看一眼，不自动重发。
 --     attempts 只在发送端回报失败、回到队列后重新认领时加一。
@@ -11,11 +11,13 @@
 --     却接受新成果。按手册的口径收紧：重提沿用原来的关联；另传一项成果直接拒绝，要换请撤回后重新发起。
 
 -- ---------- 一、认领后没回音的不再自动重发 ----------
-create or replace function outbox_take(p_limit integer default 20) returns table(msg_id bigint, target_id text, body jsonb) language plpgsql security definer set search_path = public as $$
+-- outbox_take 委托 outbox_take_lane，这里只改 lane 里的「30 分钟没回音」那一段，其余（分道、退避、过期时间）照 0341。
+create or replace function outbox_take_lane(p_lane text, p_limit integer default 20) returns table(msg_id bigint, target_id text, body jsonb)
+language plpgsql security definer set search_path = public as $$
 begin
   if app_uid() is not null then raise exception '当前角色无权执行此操作' using errcode = '42501'; end if;
-  update feishu_outbox set status = 'failed', last_error = '超过 24 小时未发送，已作废'
-  where status = 'queued' and created_at < now() - interval '24 hours';
+  update feishu_outbox set status = 'failed', last_error = coalesce(last_error || '；', '') || format('超过 %s 小时未发送，已作废', pp_int('outbox_expire_hours', 24))
+  where status = 'queued' and coalesce(requeued_at, created_at) < now() - make_interval(hours => pp_int('outbox_expire_hours', 24));
   -- 认领后超过 30 分钟没回音（worker 中途重启）：发没发出去不知道，再发一次可能重复。
   -- 置 failed 等人工核对，不自动重发；确认没发出去的，由审批人在群通知记录里重发一条。
   update feishu_outbox set status = 'failed',
@@ -32,7 +34,9 @@ begin
   return query
     with t as (
       update feishu_outbox o set attempts = o.attempts + 1, status = 'sending', updated_at = now()
-      where o.id in (select q.id from feishu_outbox q where q.status = 'queued' order by q.id limit greatest(1, least(coalesce(p_limit, 20), 50)) for update skip locked)
+      where o.id in (select q.id from feishu_outbox q where q.status = 'queued' and q.lane = coalesce(p_lane, 'normal')
+                       and (q.next_at is null or q.next_at <= now())
+                     order by q.id limit greatest(1, least(coalesce(p_limit, 20), 50)) for update skip locked)
       returning o.id, o.target, o.payload)
     select * from t order by t.id;
 end $$;
