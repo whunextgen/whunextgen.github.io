@@ -62,6 +62,8 @@ assert.equal((await as(H, () => one('select hr_material_access() v'))).v, false,
 await q('update app_user set active=false where id=$1', [H2]);
 assert.equal((await as(H, () => one('select hr_material_access() v'))).v, true, '保管人停用：兜底给人事岗'); n++;
 await q('update app_user set active=true where id=$1', [H2]);
+// 停用会撤销授权、改回启用不恢复（t0）：重新授权
+await q("insert into rbac_grant(user_id,role_id,from_date) select $1,id,'2026-01-01' from rbac_role where code='hr'", [H2]);
 await q('delete from hr_private_settings');
 await as(H, () => q("select hr_private_contract('upload',null,$1,$2)", [ob.id, JSON.stringify({ revision: rev, sealed: 'x', start: '2026-12-10', end: '2027-12-09', filename: 'c.pdf' })]));
 assert.equal((await one('select stage from hr_onboarding where id=$1', [ob.id])).stage, 'completed'); n++;
@@ -79,6 +81,8 @@ const re = await one("select assignee_id from hr_work_item where object_id=$1 an
 assert.ok(re.assignee_id !== H, '停用的经办人：事项改派'); n++;
 assert.equal((await one('select owner_id from hr_onboarding where id=$1', [ob2.id])).owner_id, re.assignee_id, '入职经办人随之改'); n++;
 await q('update app_user set active=true where id=$1', [H]);
+// 停用会撤销授权、改回启用不恢复（t0）：重新授权
+await q("insert into rbac_grant(user_id,role_id,from_date) select $1,id,'2026-01-01' from rbac_role where code='hr'", [H]);
 
 // ---------- 候选人一步转加入申请（按编号，不按邮箱） ----------
 const other = (await one("insert into candidate(name,email,apply_kind,created_by) values('虚构别人','same@example.test','研究实习',$1) returning id", [H])).id;
