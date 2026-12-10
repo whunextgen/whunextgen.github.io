@@ -1,6 +1,15 @@
 // 英文词典：以中文原文为键，由各页面 t()/tn() 的键整理而来；缺的键界面上照旧显示中文。术语见 docs/i18n-glossary.md
 // 查缺：node scripts/i18n-report.mjs --list
 export const EN: Record<string, string> = {
+  "{n} 项：{0} 等": "{n} items: {0}, etc.",
+  "动态": "Activity",
+  "还没有动态记录。": "No activity yet.",
+  "重开": "Reopened",
+  "生效": "Effective",
+  "支付": "Paid",
+  "重发": "Resend",
+  "重新修改": "Retry edit",
+  "正则发到飞书群的通知：系统自动发的和组内宣传里「发通知」发的放在一起。人写的通知另列申请人和审批人；发出后改过的，看「修改」一列。发送失败的会自动重试，仍未发出的可点「重发」。": "Notices Zhengze posted to Feishu groups: automatic ones and those sent from Promotion are listed together. Notices written by people also show the applicant and approver; edits after sending are in the Edit column. Failed sends are retried automatically; those still unsent can be resent.",
   "展开或收起研究介绍": "Expand or collapse research introduction",
   "展开研究介绍": "Expand research introduction",
   "收起研究介绍": "Collapse research introduction",

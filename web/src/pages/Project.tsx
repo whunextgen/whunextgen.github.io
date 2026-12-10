@@ -17,6 +17,7 @@ import { UnitStatusBadge, unitHref, type UnitTab } from '../unitBasics';
 import { ProjectStaffActs } from './Projects';
 import { EquipPlan } from './EquipPlan';
 import { LaborPanel } from './Labor';
+import { ObjectEvents } from '../objectEvents';
 
 const q = (n: string | number | null | undefined, unit?: string | null) => (n == null ? '—' : `${num(n).toLocaleString(LOCALE, { maximumFractionDigits: 2 })}${unit ? ` ${unit}` : ''}`);
 export const typeText = (r: Project) => r.layer === 'paper' ? t('研究单元') : r.kind === 'project' ? t('课题') : KIND[r.kind];
@@ -430,6 +431,7 @@ export function TopicPage({ me, id: idArg, tab: tabArg, start }: { me: Me; id: s
     <div className="wb obj topic-home">
       {head}
       {cur === 'overview' ? overview : cur === 'budget' ? budgetTab : cur === 'spend' ? spendTab : cur === 'units' ? unitsTab : peopleTab}
+      {cur === 'overview' && <ObjectEvents kind="topic" id={r.id} />}
       {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.submitLabel} danger={act.danger} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
     </div>
   );

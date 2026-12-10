@@ -40,7 +40,7 @@ export interface Env {
 // 对成员公布的中台地址（pages.dev，国内能打开）
 export const SITE = 'https://clain-finance.pages.dev';
 
-export const VIEWS = new Set(['hr_summary','hr_interview_opportunity','hr_replacement_option','hr_interview_refusal_balance','hr_interview_trial_stats','hr_invitation_default','hr_interview_calendar','hr_mail_runner_state','hr_mail_job','hr_pending_work','hr_talent','hr_mail_pending','hr_mail_attachment','hr_navigation','hr_pending_account','hr_interview_load','hr_onboarding','hr_personal_status','hr_recruit_settings','hr_interviewer_direction','hr_direction','hr_directory','hr_profile','hr_group','hr_group_choice','hr_person_unit','hr_timeline', 'hr_roster_source', 'hr_mail','hr_invitation','hr_application', 'hr_score', 'hr_approval', 'hr_people', 'hr_record', 'hr_exit', 'hr_handover', 'hr_inbox', 'hr_event', 'hr_reminder', 'hr_option', 'hr_template', 'name_option', 'name_poll', 'palette_option', 'me', 'users', 'card_pick', 'fund_project', 'card_school_subject', 'card_subject_map', 'card_income', 'subject', 'expense_type', 'card', 'cell', 'node', 'cap', 'rule', 'ruling',
+export const VIEWS = new Set(['hr_summary','hr_interview_opportunity','hr_replacement_option','hr_interview_refusal_balance','hr_interview_trial_stats','hr_invitation_default','hr_interview_calendar','hr_mail_runner_state','hr_mail_job','hr_pending_work','hr_talent','hr_mail_pending','hr_mail_attachment','hr_navigation','hr_pending_account','hr_interview_load','hr_onboarding','hr_personal_status','hr_recruit_settings','hr_interviewer_direction','hr_direction','hr_directory','hr_profile','hr_group','hr_group_choice','hr_person_unit','hr_timeline', 'hr_roster_source', 'hr_mail','hr_invitation','hr_application', 'hr_score', 'hr_approval', 'hr_people', 'hr_record', 'hr_exit', 'hr_handover', 'hr_inbox', 'hr_event', 'hr_reminder', 'hr_option', 'hr_template', 'name_option', 'name_poll', 'palette_option', 'me', 'users', 'my_todo', 'object_events', 'event_queue', 'object_owner', 'card_pick', 'fund_project', 'card_school_subject', 'card_subject_map', 'card_income', 'subject', 'expense_type', 'card', 'cell', 'node', 'cap', 'rule', 'ruling',
   'request', 'request_event', 'procurement_event', 'budget_change', 'fund_event', 'person', 'pay_type', 'staff',
   'payroll_sheet', 'settlement', 'emergency', 'year_actual', 'settle_check',
   'template', 'template_cap', 'user_admin', 'outbox', 'project_tag', 'resource', 'allocation',
@@ -365,6 +365,9 @@ export const RPC: Record<string, [string, string][]> = {
   draft_merge: [['keep', 'uuid'], ['others', 'uuid[]']],
   deck_set: [['event', 'uuid'], ['pos', 'jsonb']],
   set_daily_card: [['on', 'boolean']],
+  // 联动底座（0340、0341）：失败的通知重发；办理失败的异步事件重办
+  outbox_resend: [['id', 'bigint']],
+  event_queue_retry: [['id', 'bigint']],
   set_daily_card_running: [['on', 'boolean']],
   preview_daily_card: [['user', 'uuid']],
   remove_calendar_title: [['pattern', 'text']],
@@ -769,6 +772,19 @@ export function zoomInfo(...texts: (string | null | undefined)[]): ZoomInfo | nu
   const id = m ? m[1].replace(/[ \-]/g, '') : '';
   if (!/^\d{9,12}$/.test(id)) return null;
   return { id, url: `https://zoom.us/j/${id}`, passcode: pass };
+}
+
+// ---------- 异步事件的库外处理（0340）：event_rule 里 handler 以 worker: 开头的，在这里按名字办；没有登记的记为失败 ----------
+export const EVENT_HANDLERS: Record<string, (env: Env, ev: Record<string, unknown>) => Promise<void>> = {};
+async function eventQueueExt(env: Env) {
+  const rows = await withUser(env, null, (sql) => sql`select id, handler, event from public.event_queue_take(20)`);
+  for (const r of rows as unknown as { id: string | number; handler: string; event: Record<string, unknown> }[]) {
+    const h = EVENT_HANDLERS[String(r.handler).replace(/^worker:/, '')];
+    let ok = false, err: string | null = null;
+    if (!h) err = `没有这个处理程序：${r.handler}`;
+    else { try { await h(env, typeof r.event === 'string' ? JSON.parse(r.event) : r.event); ok = true; } catch (e: any) { err = String(e?.message ?? e).slice(0, 300); } }
+    await withUser(env, null, (sql) => sql`select public.event_queue_done(${String(r.id)}::bigint, ${ok}::boolean, ${err}::text)`);
+  }
 }
 
 // ---------- 发出去的卡片原地改（0259）：发件队列里带 edit_of 的一条，按自己的卡片内容改掉原来那条消息，不另发新的 ----------
@@ -2490,6 +2506,7 @@ const KIND: Record<NoticeKind, { bar: string; title: string; sub: string; tagCol
 export type NoticeBody = { text?: string; by?: string | null; at?: string | null; url?: string | null; btn?: string | null; all?: boolean | null; group?: boolean | null; kind?: string | null; tag?: string | null;
   act?: { kind?: string; unit?: string } | null;   // 能在卡片上直接办的动作
   done?: string | null;                            // 已在卡片上办完：这句话替换掉按钮
+  done_tag?: string | null;                        // 在别处办完后原地改的（0344）：标签用这个字（如「已办」），不标「已通过」
   img?: string | null; img_key?: string | null; img_note?: string | null;
   mention?: string[] | null;                       // 群通知里要 @ 的人（姓名），发出前按群成员换成飞书编号
   fallback?: string | null;                        // 反馈分工的兜底人（0184）：要 @ 的人不在群里时改 @ 他
@@ -2505,7 +2522,8 @@ export function noticeView(body: NoticeBody, origin: string, appId?: string) {
   const rule = NOTICE_RULES.find(([re]) => re.test(bare));
   const head = text.match(/^([^：「」，。]{2,16})：/);
   const done = typeof body.done === 'string' && body.done.trim() ? body.done.trim().slice(0, 60) : null;
-  const title = (head ? head[1] : rule ? rule[1] : '通知').replace(done ? /待同意$/ : /$^/, '已同意');
+  const doneTag = done && typeof body.done_tag === 'string' && body.done_tag.trim() ? body.done_tag.trim().slice(0, 8) : null;
+  const title = (head ? head[1] : rule ? rule[1] : '通知').replace(done && !doneTag ? /待同意$/ : /$^/, '已同意');
   const fields: [string, string][] = [];
   let rest = head ? text.slice(head[0].length) : text;
   for (const [re, names] of NOTICE_FIELDS) {
@@ -2516,12 +2534,12 @@ export function noticeView(body: NoticeBody, origin: string, appId?: string) {
   }
   if (fields.length) rest = rest.replace(/^[，。、\s]+/, '').replace(/[，、\s]*(课题负责人已同意)?[，、\s]*$/, (_, a) => (a ? a : '')).replace(/^，/, '');
   // 归类先看标题，标题看不出的再看正文里有没有要办的字样
-  const given = done ? 'pass' : body.kind && body.kind in KIND ? (body.kind as NoticeKind) : null;
+  const given = done ? (doneTag ? 'fyi' : 'pass') : body.kind && body.kind in KIND ? (body.kind as NoticeKind) : null;
   const kind: NoticeKind = given ?? (body.group === true ? (/提醒/.test(title) ? 'remind' : 'post')
     : /退回|不同意|未通过/.test(title) ? 'back' : /^待|待(同意|核对|审|确认|办|答复|接收|决定)/.test(title) ? 'todo' : /提醒|截止|逾期/.test(title) ? 'remind'
     : /已成立|已同意|已通过|已批准|已认定/.test(title) ? 'pass' : /待同意|待核对|待审|待确认|待办|待答复|派了任务/.test(bare) ? 'todo' : 'fyi');
   const act = kind === 'todo' || kind === 'remind' || kind === 'back';
-  const tag = typeof body.tag === 'string' && body.tag.trim() ? body.tag.trim().slice(0, 12) : KIND[kind].tag;
+  const tag = typeof body.tag === 'string' && body.tag.trim() ? body.tag.trim().slice(0, 12) : doneTag ?? KIND[kind].tag;
   // 时间按北京时间记，标明时区：飞书会话按各人客户端的时区显示，两处可能对不上（#128）
   const sub = [rule && rule[1] !== title ? rule[1] : '', body.at ? `${body.at} 北京时间` : ''].filter(Boolean).join(' · ') || '正则';
   return { kind, title, tag, sub, fields, text: rest || undefined, all: body.all === true, done,
@@ -3517,6 +3535,8 @@ export default {
         } catch (e: any) {
           return toast('info', String(e?.message ?? '没有办成，请到正则里办理').slice(0, 80));
         }
+        // 在卡片上办完的记下，定时任务不再改第二次（0344）
+        await withUser(env, null, (sql) => sql`select public.outbox_card_closed(${msg}::bigint)`).catch(() => null);
         const at = new Date(Date.now() + 8 * 3600e3).toISOString().slice(5, 16).replace('T', ' ');
         const key = (x: unknown) => (typeof x === 'string' && /^[\w-]{8,80}$/.test(x) ? x : undefined);
         return toast('success', '已同意', noticeCard({ ...body, done: `你已同意 · ${at}` }, env.NOTICE_ORIGIN || SITE, env.FEISHU_APP_ID, { red: key(val.r), white: key(val.w) }).card);
@@ -3722,6 +3742,9 @@ export default {
   // 原说明：定时把通知队列里的消息以应用身份发给本人。开关 FEISHU_NOTIFY 不是 on 时什么都不做，也不连数据库。
   async scheduled(_event: unknown, env: Env): Promise<void> {
     await withUser(env, null, sql => sql`select hr_process_due()`);
+    // 异步事件（0340）：库内的处理函数逐条办，失败按退避重试；worker: 开头的在这里办（调外部系统）
+    await withUser(env, null, (sql) => sql`select public.event_queue_tick()`).catch((e) => console.error('异步事件', e));
+    await eventQueueExt(env).catch((e) => console.error('异步事件（库外）', e));
     if (env.FEISHU_NOTIFY !== 'on') return;
     if ((new Date().getUTCHours() + 8) % 24 >= 10) await withUser(env, null, (sql) => sql`select public.group_digest_tick()`).catch((e) => console.error(e));
     await biweeklyTasks(env).catch((e) => console.error('双周表任务', e));
@@ -3759,11 +3782,16 @@ export default {
     await paperPostSync(env).catch((e) => console.error('新论文通知', e));
     // 每日卡片（0262）：总开关打开、北京时间 9 点以后，每人每天一张
     await withUser(env, null, (sql) => sql`select public.daily_card_tick()`).catch((e) => console.error('每日卡片', e));
+    // 待办卡片（0344）：事情在别处办完的，原卡片改成已办；发送失败的定时提醒告到协助群（0341）
+    await withUser(env, null, (sql) => sql`select public.outbox_card_done_tick()`).catch((e) => console.error('待办卡片改已办', e));
+    await withUser(env, null, (sql) => sql`select public.outbox_alert_tick()`).catch((e) => console.error('通知失败告警', e));
     // 飞书头像补齐每小时一轮（每小时头 5 分钟）
     if (new Date().getUTCMinutes() < 5) await avatarSync(env).catch((e) => console.error('飞书头像', e));
     // 正则所在的群也是每小时一轮，组织者选研讨会的群用
     if (new Date().getUTCMinutes() < 5) await chatSync(env).catch((e) => console.error('正则所在的群', e));
-    const batch = await withUser(env, null, (sql) => sql`select msg_id, target_id, body from public.outbox_take(20)`);
+    // 普通通知每轮 20 条；每日卡片单走一道（0341），不和其他通知挤
+    const batch = [...await withUser(env, null, (sql) => sql`select msg_id, target_id, body from public.outbox_take(20)`),
+      ...await withUser(env, null, (sql) => sql`select msg_id, target_id, body from public.outbox_take_lane('daily', 30)`).catch(() => [])];
     if (!batch.length) return;
     const tok = await feishu('/auth/v3/tenant_access_token/internal', {
       method: 'POST', headers: { 'content-type': 'application/json; charset=utf-8' },
@@ -3807,7 +3835,7 @@ export default {
       // 原地改（0259）：只改原来那条，改不成记为失败，不另发新消息
       if (body.edit_of != null && /^\d{1,18}$/.test(String(body.edit_of))) {
         const err = await editInPlace(env, { authorization: `Bearer ${tok.tenant_access_token}` }, Number(body.edit_of),
-          noticeCard({ ...body, group: true }, env.NOTICE_ORIGIN || SITE, env.FEISHU_APP_ID, markKeys).card);
+          noticeCard({ ...body, group }, env.NOTICE_ORIGIN || SITE, env.FEISHU_APP_ID, markKeys).card);
         if (err) await withUser(env, null, (sql) => sql`select public.outbox_fail(${String(m.msg_id)}::bigint, ${err})`).catch(() => null);
         results.push([String(m.msg_id), !err, err]);
         continue;
