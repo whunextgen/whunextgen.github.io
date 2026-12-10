@@ -1461,7 +1461,8 @@ const tk = await val(`select create_task('结算基金', $1, '2029-04-30', $2, '
 const st = await q(`select id, sort, text, done from api.task_step where task_id = $1 order by sort`, [tk]);
 ok(st.length === 3 && st[0].text === '第一步' && st[2].sort === 3 && !st[0].done, '步骤按行拆开，按顺序排', JSON.stringify(st));
 ok(Number(await val(`select count(*) v from api.outbox`)) === obBefore + 1, '派任务通知办理人');
-ok((await q(`select id from api.task`)).length === 2, '有派任务权限的人看得到全部任务');
+// 资源申领批准时库存不足会自动派采购任务（0391），这里只数手建的任务
+ok((await q(`select id from api.task where title not like '采购「%'`)).length === 2, '有派任务权限的人看得到全部任务');
 
 await as(U.mem2, D9);
 ok((await q(`select id from api.task`)).length === 0 && (await q(`select id from api.task_step`)).length === 0, '别人的任务和步骤看不到');
@@ -1469,7 +1470,7 @@ await raises('别人不能勾步骤', /仅办理人和指派人可勾选/, `sele
 await raises('别人不能办结', /仅办理人和指派人可办结/, `select finish_task($1, null)`, [tk]);
 
 await as(U.fin, D9);
-const mineT = await q(`select * from api.task`);
+const mineT = await q(`select * from api.task where title not like '采购「%'`);
 ok(mineT.length === 1 && mineT[0].mine && !mineT[0].can_manage && mineT[0].card_id === cardA && mineT[0].card_name && mineT[0].creator_name === '负责人', '办理人看得到派给自己的任务和挂的卡', JSON.stringify(mineT));
 await raises('没勾完不能办结', /尚有 3 步未完成/, `select finish_task($1, null)`, [tk]);
 await raises('办理人不能撤销', /仅指派人可撤销/, `select cancel_task($1, '试')`, [tk]);
