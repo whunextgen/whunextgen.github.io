@@ -7563,7 +7563,10 @@ export const EN: Record<string, string> = {
   "72 小时通知发出时，正则私信秘书岗，列出上次会议以来还没有汇报的决议，按钮直达议题页或联席会议页。": "When the 72-hour notice goes out, Zhengze sends the secretary post a direct message listing resolutions not reported since the last meeting, with a button to the motion page or the Joint Council page.",
   "执行进度的记录联席会议成员、秘书岗和中心负责人可以看。时间一律按北京时间。": "Progress records are visible to Joint Council members, the secretary post and the Director. All times are Beijing time.",
   "双周表与阶段稿缺交通报（不表决）": "Missing biweekly reports and stage drafts (notice, no vote)",
-  // 0316 从成果发起组内宣传
+  // 0319 从成果发起组内宣传
+  "录用时生成，发表时补全，同一篇不重复。论文支持和组内宣传都从成果发起（能从成果发起的：能标里程碑的人、成果作者）；不属于任何研究单元的，也可以在「{0}」直接申请。成果等级和按池子份额铸造实际币在「{1}」，由助理核对，不在这里。": "Created at acceptance and completed at publication, never duplicated. Paper support and in-group promotion both start from an achievement (those who can mark milestones and the achievement's authors can start them); work outside any research unit can also be submitted directly under \u201c{0}\u201d. Achievement grades and minting actual coins by pool share are under \u201c{1}\u201d, checked by the assistants, not here.",
+  "{0}（{1}）的成果宣传": "Promotion of the achievement {0} ({1})",
+  "挂在成果：{0}「{1}」。内容连同通知原文一起送给审批人；没有现成通知的，审批人起草后给你看。": "Linked to achievement: {0} \u201c{1}\u201d. The content goes to the approver together with the notice text; if there is no ready notice, the approver drafts one and shows it to you.",
   "发起组内宣传": "Request in-group promotion",
   "组内宣传：": "In-group promotion: ",
   "第 {0}/{1} 页，共 {2} 条": "Page {0}/{1}, {2} in total",

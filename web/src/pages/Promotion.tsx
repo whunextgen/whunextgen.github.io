@@ -26,7 +26,7 @@ interface Row {
   site_title: string | null; site_category: string | null; site_summary: string | null; site_cover: string | null; site_slug: string | null;
   site_text: string | null; site_title_en: string | null; site_summary_en: string | null; site_text_en: string | null;
   site_state: SiteState | null; site_pr_url: string | null; site_pr_number: number | null; site_error: string | null; site_can_queue: boolean;
-  // 0314：从成果发起时关联的成果；成果的题目、会议或期刊、年份、链接或 DOI、作者都由视图连成果表取，不复制
+  // 0319：从成果发起时关联的成果；成果的题目、会议或期刊、年份、链接或 DOI、作者都由视图连成果表取，不复制
   achievement_id: string | null; achievement_project_id: string | null; achievement_title: string | null;
   achievement_venue: string | null; achievement_year: string | null; achievement_link: string | null; achievement_doi: string | null;
   achievement_code: string | null; achievement_unit: string | null; achievement_authors: string | null; achievement_can_post: boolean;
@@ -53,12 +53,12 @@ const CH_OPTIONS: [string, string][] = Object.entries(CH);
 const feishuText = (state: string | null | undefined, err: string | null | undefined) =>
   state === 'sent' ? t('卡片已发到中心全员群')
   : state === 'failed' ? t('发送失败{0}', { 0: err ? t('：{err}', { err }) : '' })
-  : state === 'queued' ? t('已进发送队列，等发送端发出')
+  : state === 'queued' || state === 'sending' ? t('已进发送队列，等发送端发出')
   : t('已进发送队列，发送状态未知');
 const editText = (state: string | null | undefined, err: string | null | undefined) =>
   state === 'sent' ? t('卡片已修改')
   : state === 'failed' ? t('修改失败{0}', { 0: err ? t('：{err}', { err }) : '' })
-  : state === 'queued' ? t('修改已排队，等发送端改卡片')
+  : state === 'queued' || state === 'sending' ? t('修改已排队，等发送端改卡片')
   : '';
 // 通知卡片的四个字段：标题、按钮文字、按钮链接、@所有人。按钮文字和链接要么都填，要么都不填
 const noticeFields = (r?: Partial<Row>, withAll = true) => [

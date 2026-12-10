@@ -5,7 +5,7 @@ import { t, tn } from '../i18n';
 
 // 群通知记录（0282）：正则发到飞书群的通知，系统自动发的和人写的（组内宣传「发通知」）放在一起。
 // 视图 api.group_notice_log 只给审批人和中心负责人返回内容，别人看到的是空表。
-type State = 'queued' | 'sent' | 'failed';
+type State = 'queued' | 'sending' | 'sent' | 'failed';
 interface Log {
   id: number; target: string; chat_name: string | null; title: string | null; preview: string | null; at_all: boolean;
   created_at: string; sent_at: string | null; status: State; last_error: string | null; attempts: number | null;
@@ -13,8 +13,8 @@ interface Log {
   edit_state: State | null; edit_error: string | null; edited_at: string | null;
 }
 
-const ST: Record<State, [string, string]> = { queued: [t('排队中'), 'warn'], sent: [t('已发出'), 'ok'], failed: [t('发送失败'), 'bad'] };
-const EDIT: Record<State, string> = { queued: t('修改排队中'), sent: t('已修改'), failed: t('修改失败') };
+const ST: Record<State, [string, string]> = { queued: [t('排队中'), 'warn'], sending: [t('发送中'), 'warn'], sent: [t('已发出'), 'ok'], failed: [t('发送失败'), 'bad'] };
+const EDIT: Record<State, string> = { queued: t('修改排队中'), sending: t('修改排队中'), sent: t('已修改'), failed: t('修改失败') };
 // 库里是 UTC，按北京时间显示
 const when = (v: string | null | undefined) => {
   const tv = v ? Date.parse(v) : NaN;

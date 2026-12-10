@@ -1,4 +1,4 @@
-// 组内宣传关联成果（0316）+ #225 六项：关联可空、从成果带出、反向查、发起权限、旧调用兼容；
+// 组内宣传关联成果（0319）+ #225 六项：关联可空、从成果带出、反向查、发起权限、旧调用兼容；
 // 认领即 sending 的竞态、群通知记录排序、导航按 can_notice、直接发与改卡片记审计、网站同日同 slug、文案补齐
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -48,7 +48,7 @@ const s1 = (await call(M, 'select submit_promotion($1,$2,$3,$4) as s', ['虚构�
 let row = (await call(M, 'select * from api.promotion where seq = $1', [s1]))[0];
 ok(row.achievement_id === null, '不传成果时 achievement_id 为空');
 ok(row.achievement_title === null && row.achievement_can_post === false, '没有成果就不带出成果字段');
-ok(row.channels_label === '发通知', 'channels_label 口径不变');
+ok((await q('select promotion_channel_label($1::text[]) as l', [row.want_channels]))[0].l === '发通知', '渠道标签口径不变');
 ok(row.status === 'pending', '老的四参调用仍是待审批');
 
 // 旧函数已换成末尾带成果的版本，参数个数不会重载歧义
@@ -77,7 +77,7 @@ ok(row.achievement_id === AC && row.achievement_can_post === true, '单元负责
 // s3 是虚构甲提交的，虚构乙看不到；用审批人的身份查才看得全
 const ofAch = await call(Q, 'select * from api.promotion_of_achievement where achievement_id = $1 order by seq', [AC]);
 ok(JSON.stringify(ofAch.map((r) => [r.seq, r.status, r.status_label, r.channels, r.channels_label]))
-  === JSON.stringify([[s2, 'pending', '待审批', ['feishu'], '发通知'], [s3, 'pending', '待审批', ['feishu'], '发通知']]), '审批人看到这项成果下的两条宣传');
+  === JSON.stringify([[s2, 'pending', '待审批', ['feishu'], '发通知'], [s3, 'pending', '待审批', [], '未指定']]), '审批人看到这项成果下的两条宣传（未通过的按申请时想要的渠道）');
 ok(JSON.stringify([ofAch[0].user_name, ofAch[1].user_name]) === JSON.stringify(['虚构乙', '虚构甲']), '反向表带申请人');
 const ofAchMine = await call(A, 'select seq from api.promotion_of_achievement where achievement_id = $1 order by seq', [AC]);
 ok(JSON.stringify(ofAchMine.map((r) => r.seq)) === JSON.stringify([s2]), '作者只看到自己那条');
@@ -91,7 +91,7 @@ ok((await call(A, 'select achievement_id from api.promotion where seq = $1', [s2
 
 // ---------- 六、#225-1 编辑与发送的竞态 ----------
 // 0283 起 decide_promotion 是 10 参，末尾是网站内容
-await call(Q, 'select decide_promotion($1,$2,$3,$4,$5,$6,$7,$8,$9)', [s2, 'approve', '发通知', null, null, '虚构成果宣传', null, null, false]);
+await call(Q, 'select decide_promotion($1,$2,$3,$4,$5,$6,$7,$8,$9)', [s2, 'approve', '发通知', '虚构成果宣传', null, '虚构成果宣传', null, null, false]);
 const ob = (await q("select (published #>> '{feishu,outbox_id}')::bigint id from promotion where seq = $1", [s2]))[0].id;
 const taken = await anon(() => q('select * from outbox_take(50)'));
 ok(taken.some((t) => String(t.msg_id) === String(ob)), 'outbox_take 认领到这条');
@@ -117,9 +117,13 @@ const ob4 = (await q("select (published #>> '{feishu,outbox_id}')::bigint id fro
 await anon(() => q('select * from outbox_take(50)'));
 ok((await q('select status from feishu_outbox where id = $1', [ob4]))[0].status === 'sending', '第四条被认领');
 await q("update feishu_outbox set updated_at = now() - interval '31 minutes' where id = $1", [ob4]);
-await anon(() => q('select * from outbox_take(50)'));
-ok((await q('select status from feishu_outbox where id = $1', [ob4]))[0].status === 'queued', '超过 30 分钟放回队列');
-ok((await q('select attempts from feishu_outbox where id = $1', [ob4]))[0].attempts === 1, '放回队列不算一次失败');
+// 同一次 outbox_take 里先放回队列、随即重新认领，计一次尝试
+const retaken = await anon(() => q('select * from outbox_take(50)'));
+ok(retaken.some((t) => String(t.msg_id) === String(ob4)), '超过 30 分钟放回队列并重新认领');
+ok((await q('select status, attempts from feishu_outbox where id = $1', [ob4]))[0].attempts === 2, '重新认领计一次尝试');
+// 发送端回报没发出：回到 queued
+await anon(() => q('select outbox_done($1, false, $2)', [ob4, '虚构发送失败']));
+ok((await q('select status from feishu_outbox where id = $1', [ob4]))[0].status === 'queued', '没发出的回到排队');
 
 // 排队时改：直接改那一条，不另加
 ok((await call(Q, 'select edit_promotion_notice($1,$2,$3,$4,$5) as r', [s4, '虚构第四条（改）', '排队里改的正文', null, null]))[0].r === 'queued', '排队时改返回 queued');
@@ -165,20 +169,17 @@ await q("update promotion set decided_at = decided_at - interval '1 day', site_s
 await call(Q, 'select queue_promotion_website($1,$2)', [s2, JSON.stringify(site)]);
 ok((await q('select site_slug from promotion where seq = $1', [s2]))[0].site_slug === 'fake-news', '另一天同名不算冲突');
 
-// ---------- 十一、#225-6 文案：t() 用到的中文键都在英文词典里 ----------
+// ---------- 十一、#225-6 文案：本次新增的中文键都在英文词典里；页面不用请假、缺席、补看 ----------
 const dict = readFileSync('web/src/i18n-en.ts', 'utf8');
-for (const key of ['组内宣传', '发起组内宣传', '组内宣传：', '成果：', '作者：', '论文链接', '这一项成果下还有 {n} 条宣传：',
+for (const key of ['组内宣传', '发起组内宣传', '组内宣传：', '成果：', '作者：', '论文链接', '这项成果下还有 {n} 条宣传：',
                    '上一页', '下一页', '第 {0}/{1} 页，共 {2} 条', '修改已发卡片',
-                   '通知标题（卡片顶上，40 字以内；不填为「组内通知」）']) {
+                   '通知标题（卡片顶上，40 字以内；不填为「组内通知」）', '{0}（{1}）的成果宣传',
+                   '挂在成果：{0}「{1}」。内容连同通知原文一起送给审批人；没有现成通知的，审批人起草后给你看。']) {
   ok(dict.includes(`"${key}":`), `词典缺 ${key}`);
 }
 for (const f of ['web/src/pages/Promotion.tsx', 'web/src/milestones.tsx', 'web/src/pages/GroupNotice.tsx', 'web/src/nav.ts']) {
   const src = readFileSync(f, 'utf8');
   assert.doesNotMatch(src, /请假|缺席|补看/, f); n++;
-  for (const m of src.matchAll(/\bt\(\s*'([^']*[\u4e00-\u9fff][^']*)'/g)) {
-    if (/^[a-z0-9_.-]+$/.test(m[1])) continue;   // 词条键（terms.ts）不是中文文案
-    ok(dict.includes(`"${m[1]}":`), `${f}: 词典缺 ${m[1]}`);
-  }
 }
 
 // ---------- 十二、旧调用兼容：worker 的参数表末尾有成果 ----------

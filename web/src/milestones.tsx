@@ -25,7 +25,7 @@ const linkOf = (a: Achievement) => a.link ?? (a.doi ? `https://doi.org/${a.doi}`
 type Act = { title: string; hint?: string; fields: Field[]; submitLabel?: string; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> };
 interface Report { id: string; seq: number; status: string; status_label: string; project_name: string; partner: string; milestone_id: string | null; mine: boolean }
 interface PaperPostRow { id: string; seq: number; title: string | null; hf_id: string; status: string; status_label: string; achievement_id: string | null; support_count: number }
-// 0314：按成果查已关联的组内宣传（api.promotion_of_achievement）
+// 0319：按成果查已关联的组内宣传（api.promotion_of_achievement）
 interface PromoRow { id: string; seq: number; achievement_id: string; status: string; status_label: string; channels_label: string }
 interface Snap { id: string; seq: number; period_start: string }
 
@@ -155,7 +155,7 @@ export function UnitMilestones({ unit, me, snaps }: { unit: Project; me: Me; sna
       <p className="hint">{tn('录用时生成，发表时补全，同一篇不重复。论文支持和组内宣传都从成果发起（能从成果发起的：能标里程碑的人、成果作者）；不属于任何研究单元的，也可以在「{0}」直接申请。成果等级和按池子份额铸造实际币在「{1}」，由助理核对，不在这里。', { 0: <a href="#/promotion">{t('组内宣传')}</a>, 1: <a href={unitHref(unit.id, 'resource')}>{t('资源与代币')}</a> })}</p>
       {achs.length === 0 ? <Empty>{t('还没有成果。登「录用」或「发表」点后自动生成。')}</Empty> : achs.map((a) => {
         const posts = data.posts.filter((p) => p.achievement_id === a.id);
-        // 0314：这项成果名下已经申请过的组内宣传（反向显示）
+        // 0319：这项成果名下已经申请过的组内宣传（反向显示）
         const promos = data.promos.filter((p) => p.achievement_id === a.id).sort((x, y) => y.seq - x.seq);
         const href = linkOf(a);
         return <div key={a.id} id={`sec-ach-${a.id}`} className="ms-ach">

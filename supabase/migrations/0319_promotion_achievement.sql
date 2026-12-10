@@ -80,7 +80,9 @@ end $$;
 -- 按成果查已关联的宣传（反向显示用；可见范围与 api.promotion 相同）
 create or replace view api.promotion_of_achievement as
   select p.id, p.seq, p.achievement_id, p.status, promotion_status_label(p.status) as status_label,
-         p.notice_title, p.channels, promotion_channel_label(p.channels) as channels_label,
+         -- 没通过的显示申请时想要的渠道，通过后显示审批人定下的渠道
+         p.notice_title, case when p.status = 'approved' then p.channels else p.want_channels end as channels,
+         promotion_channel_label(case when p.status = 'approved' then p.channels else p.want_channels end) as channels_label,
          p.site_state, p.created_at, p.decided_at, u.name as user_name
   from promotion p join app_user u on u.id = p.user_id
   where p.achievement_id is not null and app_uid() is not null
@@ -126,7 +128,7 @@ begin
   update feishu_outbox set
     status = case when p_ok then 'sent' when attempts >= 5 then 'failed' else 'queued' end,
     sent_at = case when p_ok then now() end,
-    last_error = case when p_ok then null else left(coalesce(p_error, '发送失败'), 300) end,
+    last_error = case when p_ok then left(p_error, 300) else left(coalesce(p_error, '发送失败'), 300) end,
     updated_at = now()
   where id = p_id and status in ('queued', 'sending');
 end $$;
@@ -239,7 +241,7 @@ begin
     if p.site_state in ('queued', 'pr_open') then raise exception '第 % 号的网站新闻已在提交中，不用重复提交', p.seq; end if;
   else
     if p.decided_at < promotion_site_since() then
-      raise exception '只补提 % 以后通过的宣传', to_char(promotion_site_since() at time zone 'Asia/Shanghai', 'YYYY-MM-DD');
+      raise exception '只补提 %以后通过的宣传', to_char(promotion_site_since() at time zone 'Asia/Shanghai', 'FMMM 月 FMDD 日');
     end if;
     update promotion set channels = promotion_channels(array_to_string(channels || '{website}'::text[], ',')) where id = p.id;
   end if;
