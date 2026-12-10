@@ -412,6 +412,8 @@ export const RPC: Record<string, [string, string][]> = {
   remove_salary_line: [['line', 'uuid']],
   set_salary_amount: [['line', 'uuid'], ['amount', 'numeric'], ['note', 'text']],
   open_salary_month: [['month', 'date'], ['copy', 'boolean']],
+  submit_salary_month: [['month', 'date']],
+  director_decide_salary_month: [['month', 'date'], ['ok', 'boolean'], ['note', 'text']],
   confirm_salary_month: [['month', 'date']],
   unconfirm_salary_month: [['month', 'date'], ['note', 'text']],
   delete_salary_month: [['month', 'date']],

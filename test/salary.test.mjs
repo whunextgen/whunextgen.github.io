@@ -22,6 +22,12 @@ const g9 = (await as(fin, () => q("select save_pay_grade(null,'research','九级
 const g8 = (await as(dir, () => q("select save_pay_grade(null,'admin','八级',3500,true) id")))[0].id;
 await raises(/已经有了/, () => as(fin, () => q("select save_pay_grade(null,'research','九级',200,true)")));
 await raises(/序列/, () => as(fin, () => q("select save_pay_grade(null,'sales','九级',200,true)")));
+// 0329：支出确认前要先由财务岗提交、中心负责人确认
+const payConfirm = async (month) => {
+  await as(fin, () => q('select submit_salary_month($1)', [month]));
+  await as(dir, () => q('select director_decide_salary_month($1, true, null)', [month]));
+  await as(fin, () => q('select confirm_salary_month($1)', [month]));
+};
 
 // 新建工资表，名单手动选：没定职级的不能加，离开的不能加
 await as(fin, () => q("select open_salary_month('2026-11-01',false)"));
@@ -47,7 +53,7 @@ assert.equal((await view(hr, 'salary_line')).length, 0); n++;
 assert.equal((await view(hr, 'pay_grade')).length, 0); n++;
 assert.equal((await view(hr, 'salary_month')).length, 0); n++;
 await as(fin, () => q("select add_salary_line('2026-11-01',$1,'out')", [pb]));
-await as(fin, () => q("select confirm_salary_month('2026-11-01')"));
+await payConfirm('2026-11-01');
 const mine = await view(a, 'salary_line');
 assert.equal(mine.length, 1); assert.equal(mine[0].person_name, '虚构甲'); assert.equal(mine[0].mine, true); n += 3;
 assert.equal((await view(dir, 'salary_line')).length, 2); n++;
@@ -63,7 +69,7 @@ await raises(/原因/, () => as(fin, () => q("select unconfirm_salary_month('202
 await as(fin, () => q("select unconfirm_salary_month('2026-11-01','虚构：漏了一人')"));
 assert.equal((await view(a, 'salary_line')).length, 0, '撤回后本人看不到草稿'); n++;
 assert.match((await view(fin, 'salary_month'))[0].note, /撤回确认：虚构：漏了一人/); n++;
-await as(fin, () => q("select confirm_salary_month('2026-11-01')"));
+await payConfirm('2026-11-01');
 
 // 下个月沿用名单；最多提前一个月
 assert.equal((await as(fin, () => q("select open_salary_month('2026-12-01',true) n")))[0].n, 2); n++;
