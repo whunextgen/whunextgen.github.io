@@ -3771,8 +3771,9 @@ export default {
         if (info?.code !== 0 || !u?.open_id) return json({ error: '读取飞书身份失败' }, 401);
         // 本单位租户（0413）：环境变量没设时用库里记下的或飞书接口取到的；都取不到的不放行
         const tenantKey = await tenantKeyOf(env, pgRun(env));
-        if (!tenantKey) return json({ error: '暂时无法核对飞书单位，请稍后再登录' }, 503);
-        if (u.tenant_key !== tenantKey) return json({ error: '仅限本单位飞书账号登录' }, 403);
+        // 取不到本单位 tenant_key 时与以前一样放行（只记告警），免得飞书接口无权限时全员登不上
+        if (!tenantKey) console.error('未能取得本单位 tenant_key，本次登录未核对单位');
+        if (tenantKey && u.tenant_key !== tenantKey) return json({ error: '仅限本单位飞书账号登录' }, 403);
         const [row] = await withUser(env, null, (sql) =>
           sql`select id, active from login_feishu(${u.open_id}, ${u.name ?? ''}, ${u.enterprise_email || u.email || null}, ${u.union_id ?? null})`);
         // 飞书头像：登录时顺带记下（中心网站有照片的仍以网站为准，见 api.me）
@@ -3812,7 +3813,7 @@ export default {
         const ev = b.event ?? {}, val = ev.action?.value ?? {};
         if (b.header?.event_type !== 'card.action.trigger') return json({});
         const cardTenant = await tenantKeyOf(env, pgRun(env));
-        if (!cardTenant || ev.operator?.tenant_key !== cardTenant) return toast('error', '仅限本单位飞书账号办理');
+        if (cardTenant && ev.operator?.tenant_key !== cardTenant) return toast('error', '仅限本单位飞书账号办理');
         const msg = await verify(env.SESSION_SECRET, 'act', typeof val.t === 'string' ? val.t : undefined);
         if (!msg || !/^\d+$/.test(msg)) return toast('error', '这张卡片已过期，请到正则里办理');
         const [o] = await withUser(env, null, (sql) => sql`select user_id, target_id, body from public.outbox_act(${msg}::bigint)`);
