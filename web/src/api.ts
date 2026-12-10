@@ -12,7 +12,26 @@ async function send(path: string, init?: RequestInit) {
   catch { throw new ApiError(0, t('连接中断，请确认本地服务运行后刷新核对，再重新办理。')); }
   const body = await r.json().catch(() => ({}));
   if (!r.ok) throw new ApiError(r.status, body?.error ?? t('请求失败（{status}）', { status: r.status }));
+  const cap = r.headers.get('x-truncated');
+  if (cap) noteTruncated(path.match(/^\/api\/v\/([a-z_]+)/)?.[1] ?? path, cap);
   return body;
+}
+
+// 视图一次最多给 2000 行，超出的接口会标出来（0-7）：页面底部提示哪些数据只显示了前 2000 行，不再悄悄少数据
+const truncatedViews = new Set<string>();
+function noteTruncated(view: string, cap: string | number = 2000) {
+  if (typeof document === 'undefined') return;
+  truncatedViews.add(view);
+  let box = document.getElementById('zz-truncated');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'zz-truncated';
+    box.className = 'truncated-note';
+    box.setAttribute('role', 'status');
+    box.onclick = () => box?.remove();
+    document.body.appendChild(box);
+  }
+  box.textContent = t('数据较多，以下内容只显示了前 {cap} 行：{views}。请用页面上的筛选缩小范围（点此关闭）', { cap, views: [...truncatedViews].join('、') });
 }
 
 const LISTS: Record<string, string[]> = { me: ['perms', 'scoped'], role: ['perms'] };
@@ -36,7 +55,8 @@ function flush() {
     send(`/api/batch?q=${encodeURIComponent(JSON.stringify(part.map((p) => [p.name, p.filter])))}`)
       .then((res: ({ rows: unknown[] } | { error: string })[]) => part.forEach((p, k) => {
         const r = res[k];
-        if (r && 'rows' in r) p.ok(r.rows); else p.fail(new ApiError(500, (r as { error?: string })?.error ?? t('服务器错误')));
+        if (r && 'rows' in r) { if ((r as { truncated?: boolean }).truncated) noteTruncated(p.name); p.ok(r.rows); }
+        else p.fail(new ApiError(500, (r as { error?: string })?.error ?? t('服务器错误')));
       }), (e) => part.forEach((p) => p.fail(e)));
   }
 }

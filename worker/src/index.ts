@@ -61,6 +61,7 @@ export const VIEWS = new Set(['hr_summary','hr_interview_opportunity','hr_replac
   'resource_pick', 'resource_plan', 'resource_request', 'resource_stock', 'secret_access', 'petty_cash',
   'perm', 'role', 'role_grant', 'rbac_log',
   'api_token', 'api_call', 'api_read_day', 'oidc_login', 'site_change', 'person_site', 'nas_binding', 'nas_outage', 'cron_step', 'cron_error', 'contact_change',
+  'leave_action', 'owned_by', 'notice_undelivered',
   'project_member', 'people_pick', 'person_pick', 'project_cap', 'cap_request', 'budget_shift', 'project_asset', 'topic_asset', 'line_item', 'project_allocation', 'year_check', 'rule_lookup', 'task', 'task_step', 'promotion', 'promotion_setting', 'group_notice_log', 'promotion_of_achievement', 'promotion_navigation', 'paper_post', 'paper_support', 'paper_post_setting', 'hf_account', 'parallel_report', 'parallel_report_option', 'milestone', 'achievement', 'motion_progress']);
 
 // 函数名 → 参数名与类型（按位置传给数据库函数）
@@ -221,6 +222,10 @@ export const RPC: Record<string, [string, string][]> = {
   vote_name: [['option', 'uuid']],
   vote_palette: [['code', 'text']],
   set_scholar_url: [['url', 'text']],
+  // 离开（0330、0331）：统一的离开办理、收尾事项登记办结、消息接手人
+  person_leave: [['person', 'uuid'], ['date', 'date'], ['reason', 'text'], ['via', 'text']],
+  leave_action_done: [['id', 'uuid'], ['done', 'boolean'], ['note', 'text']],
+  set_handover_receiver: [['person', 'uuid'], ['user', 'uuid']],
   save_person_record: [['id', 'uuid'], ['no', 'text'], ['name', 'text'], ['kind', 'text'], ['status', 'text'], ['joined', 'date'], ['left', 'date'],
     ['edu', 'text'], ['school', 'text'], ['direction', 'text'], ['mentor', 'text'], ['note', 'text']],
   link_person: [['person', 'uuid'], ['user', 'uuid']],
@@ -749,6 +754,22 @@ export const mask = (s: string) => (s.length >= 12 ? `${s.slice(0, 3)}…${s.sli
 export const ACT_TTL = 30 * 86400;
 // 会话有效期：30 天，每次打开页面顺延
 export const SESSION_TTL = 30 * 86400;
+// 会话里签的是「账号编号:登录版本号」（0330）。停用、离开、改角色时版本号加一，旧会话随即作废；只有账号编号的旧会话按版本 1 算
+export const sessionValue = (uid: string, ver: number | string | null | undefined) => `${uid}:${Number(ver) || 1}`;
+export function parseSession(v: string | null): { uid: string; ver: number } | null {
+  if (!v) return null;
+  const [uid, ver, extra] = v.split(':');
+  if (extra !== undefined || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(uid)) return null;
+  const n = ver === undefined ? 1 : Number(ver);
+  return Number.isInteger(n) && n >= 1 ? { uid, ver: n } : null;
+}
+// 每个带会话的请求查一次数据库：账号在岗、版本号一致才算登录（一个请求里只查一次，见 fetch 里的 session()）
+export async function sessionUser(secret: string, run: Run, token: string | undefined, now = Date.now()): Promise<{ uid: string; ver: number } | null> {
+  const s = parseSession(await verify(secret, 'uid', token, now));
+  if (!s) return null;
+  const [r] = await run(null, 'select public.session_ok($1::uuid, $2::int) as ok', [s.uid, s.ver]);
+  return r?.ok === true ? s : null;
+}
 // 登录后要回到的页面：只认站内路径，其余一律回首页
 export const safeTo = (s: string | null | undefined) => (s && /^\/[A-Za-z0-9_\-\/]{0,120}$/.test(s) ? s : '/');
 
@@ -1298,14 +1319,16 @@ async function driveDelete(auth: Auth, token: string, type: 'file' | 'folder') {
   const r = await fj(`/drive/v1/files/${uenc(token)}?type=${type}`, { method: 'DELETE', headers: auth });
   return r?.code === 0;
 }
-// 文件：组织内获得链接的人可阅读（公开权限只收文件、文档，不收文件夹）；先用 v2，不行再试 v1；做不到只记下原因，不挡上传
-export async function shareTenantReadable(auth: Auth, token: string, type: 'file'): Promise<string> {
-  const body = JSON.stringify({ link_share_entity: 'tenant_readable' });
+// 文件：关掉链接分享（0-8）。原来设为「组织内获得链接的人可阅读」，全校飞书的人拿到链接都能看；现在只有根文件夹的协作者
+// （全员大群，即中心成员）在飞书里能看，页面上经本站的签名链接看，不受影响。公开权限只收文件、文档，不收文件夹；先用 v2，不行再试 v1；做不到只记下原因，不挡上传
+export const LINK_CLOSED = { link_share_entity: 'closed' } as const;
+export async function shareMembersOnly(auth: Auth, token: string, type: 'file'): Promise<string> {
+  const body = JSON.stringify(LINK_CLOSED);
   const r2 = await fj(`/drive/v2/permissions/${uenc(token)}/public?type=${type}`, { method: 'PATCH', headers: jsonH(auth), body });
-  if (r2?.code === 0) return '已设为组织内获得链接的人可阅读';
+  if (r2?.code === 0) return '已关闭链接分享，只有中心成员可看';
   const r1 = await fj(`/drive/v1/permissions/${uenc(token)}/public?type=${type}`, { method: 'PATCH', headers: jsonH(auth), body });
-  if (r1?.code === 0) return '已设为组织内获得链接的人可阅读';
-  return `没能设为组织内可阅读（v2 ${feishuErrText(r2)}；v1 ${feishuErrText(r1)}）`;
+  if (r1?.code === 0) return '已关闭链接分享，只有中心成员可看';
+  return `没能关闭链接分享（v2 ${feishuErrText(r2)}；v1 ${feishuErrText(r1)}）`;
 }
 const folderGet = async (env: Env, key: string) => ((await withUser(env, null, (sql) => sql`select public.drive_folder_get(${key}) as t`))[0]?.t as string | null) ?? null;
 // 文件夹：记过的直接用；没有就建，同时有人建了的以先记下的为准，删掉自己多建的
@@ -1445,8 +1468,8 @@ export async function serveDriveFile(env: Env, ctx: Ctx, origin: string, token: 
   if (r) return new Response(streamBytes(buf, r.start, r.end + 1), { status: 206, headers: { ...base, 'content-range': `bytes ${r.start}-${r.end}/${buf.byteLength}`, 'content-length': String(r.end - r.start + 1), 'x-zhengze-cache': state } });
   return new Response(streamBytes(buf), { headers: { ...base, 'content-length': String(buf.byteLength), 'x-zhengze-cache': state } });
 }
-// 云空间的几件事（存、挪到「已替换」、设为组织内可阅读），用正则的应用身份；拿 tenant token 一次请求只拿一回。
-// later：不必等的收尾（设可阅读、挪旧文件），有 ctx 的交给 waitUntil，没有的等它做完
+// 云空间的几件事（存、挪到「已替换」、关闭链接分享），用正则的应用身份；拿 tenant token 一次请求只拿一回。
+// later：不必等的收尾（关闭链接分享、挪旧文件），有 ctx 的交给 waitUntil，没有的等它做完
 export type DriveOps = {
   put: (key: string, folderName: string, fileName: string, bytes: Uint8Array, type: string) => Promise<string>;
   retire: (token: string) => Promise<unknown>;
@@ -1459,7 +1482,7 @@ export function driveOps(env: Env, ctx: Ctx): DriveOps {
   return {
     put: async (key, folderName, fileName, bytes, type) => driveUploadTo(env, await get(), key, folderName, fileName, bytes, type),
     retire: async (token) => driveRetire(env, await get(), token),
-    share: async (token) => shareTenantReadable(await get(), token, 'file'),
+    share: async (token) => shareMembersOnly(await get(), token, 'file'),
     later: async (p) => { const q = p.catch(() => null); if (ctx) ctx.waitUntil(q); else await q; },
   };
 }
@@ -1562,7 +1585,7 @@ export type SnapshotUploadDeps = {
   put: (key: string, folderName: string, fileName: string, bytes: Uint8Array) => Promise<string>;
   save: (token: string) => Promise<string>;
   drop: (token: string) => Promise<unknown>;      // 记不下来的，传上去的文件挪走
-  after?: (token: string) => Promise<unknown>;     // 设为组织内可阅读
+  after?: (token: string) => Promise<unknown>;     // 关闭链接分享
 };
 export async function uploadSnapshotPdf(d: SnapshotUploadDeps, name: string, bytes: Uint8Array): Promise<string> {
   const bad = snapshotPdfCheck(name, bytes.byteLength) ?? (isPdfBytes(bytes) ? null : '这不是 PDF 文件，请在 Overleaf 点 Download PDF 下载后上传');
@@ -1650,7 +1673,7 @@ async function snapshotPdfSync(env: Env) {
       const bytes = await exportDownload(auth, g.file);
       const file = await driveUploadTo(env, auth, periodKey(t.period_start), periodFolderName(t.period_start), driveFileName(t, '稿件', 'pdf'), bytes, 'application/pdf');
       const old = await save(t.snapshot_id, 'done', { file });
-      await shareTenantReadable(auth, file, 'file');
+      await shareMembersOnly(auth, file, 'file');
       if (old) console.log('换下的快照 PDF', await driveRetire(env, auth, old));
     } catch (e) { await save(t.snapshot_id, 'retry', { error: driveSaveFail(e) }); }
   }
@@ -1697,7 +1720,7 @@ export async function driveCheck(env: Env, ctx: Ctx, origin: string, o: { big?: 
   const at = new Date().toISOString().slice(0, 19).replace('T', ' ');
   const small = tinyPdf(`zhengze drive check ${at}`);
   const file = await run('一次上传（不超过 20MB）', async () => { const t = await driveUploadTo(env, auth, 'drive_check', DRIVE_CHECK_NAME, `自检-${at.replace(/:/g, '')}-小文件.pdf`, small, 'application/pdf'); return [t, `${await shortId(t)}，${small.byteLength} 字节`]; });
-  if (file) await run('文件设为组织内获得链接的人可阅读', async () => { const s = await shareTenantReadable(auth, file, 'file'); if (!s.startsWith('已')) throw new DriveError(s); return [true, s]; });
+  if (file) await run('文件关闭链接分享（只有中心成员可看）', async () => { const s = await shareMembersOnly(auth, file, 'file'); if (!s.startsWith('已')) throw new DriveError(s); return [true, s]; });
   if (o.big) {
     const big = tinyPdf(`zhengze drive check big ${at}`, 21 * 1024 * 1024);
     await run('分片上传（超过 20MB）', async () => { const t = await driveUploadTo(env, auth, 'drive_check', DRIVE_CHECK_NAME, `自检-${at.replace(/:/g, '')}-大文件.pdf`, big, 'application/pdf'); return [t, `${await shortId(t)}，${big.byteLength} 字节`]; });
@@ -2686,7 +2709,9 @@ async function inTx<T>(c: ReturnType<typeof pgClient>, uid: string | null, via: 
     // 直连时切到接口角色 app_api，权限与走 Hyperdrive 时相同；连接账号本身就是 app_api 或无权切换的，不切
     if (c.direct) await tx`select set_config('role', 'app_api', true) where current_user <> 'app_api' and pg_has_role(current_user, 'app_api', 'SET')`;
     const i = via ? via.indexOf(':') : -1;
-    await tx`select set_config('app.uid', ${uid ?? ''}, true), set_config('app.channel', ${i > 0 ? via!.slice(0, i) : ''}, true), set_config('app.via', ${i > 0 ? via!.slice(i + 1) : ''}, true)`;
+    await tx`select set_config('app.uid', ${uid ?? ''}, true), set_config('app.channel', ${i > 0 ? via!.slice(0, i) : ''}, true), set_config('app.via', ${i > 0 ? via!.slice(i + 1) : ''}, true),
+      // app.sys：没有登录身份的事务（定时任务、回调）。库里借经办人身份办事时，私信仍以「正则」发（0332）
+      set_config('app.sys', ${uid ? '' : 'on'}, true)`;
     return fn(tx);
   })) as T;
 }
@@ -3005,9 +3030,16 @@ export function sessionCard(spec: SessionCardSpec, body: NoticeBody, origin: str
 // run：以某人的身份执行一条带参数的语句。线上走 Hyperdrive；测试里换成内存数据库。
 export type Run = (uid: string | null, text: string, params: unknown[], via?: string) => Promise<any[]>;
 const pgRun = (env: Env): Run => (uid, text, params, via) => withUser(env, uid, (sql) => sql.unsafe(text, params as any), via).then((r) => fixArrays(r as any));
-async function readView(run: Run, uid: string, view: string, filters: [string, string][], limit = 2000) {
+// 一次最多读 VIEW_CAP 行。多取一行看是否超出：超出的标 truncated，页面和 MCP 都会说明只给了前若干行，不再悄悄截断（0-7）
+export const VIEW_CAP = 2000;
+export async function readViewPage(run: Run, uid: string, view: string, filters: [string, string][], limit = VIEW_CAP) {
+  const n = Math.max(1, Math.min(VIEW_CAP, Math.floor(limit) || VIEW_CAP));
   const where = filters.map(([k], i) => `${k}::text = $${i + 1}`).join(' and ');
-  return run(uid, `select * from api.${view}${where ? ' where ' + where : ''} limit ${Math.max(1, Math.min(2000, Math.floor(limit) || 2000))}`, filters.map(([, v]) => v));
+  const rows = await run(uid, `select * from api.${view}${where ? ' where ' + where : ''} limit ${n + 1}`, filters.map(([, v]) => v));
+  return { rows: rows.slice(0, n), truncated: rows.length > n, limit: n };
+}
+async function readView(run: Run, uid: string, view: string, filters: [string, string][], limit = VIEW_CAP) {
+  return (await readViewPage(run, uid, view, filters, limit)).rows;
 }
 async function callRpc(run: Run, uid: string, fn: string, body: Record<string, unknown>) {
   const spec = RPC[fn];
@@ -3139,8 +3171,8 @@ async function mcpTool(run: Run, who: TokenWho, name: string, a: Record<string, 
   if (name === 'read_view') {
     if (typeof a.view !== 'string' || !VIEWS.has(a.view)) throw new Error('没有这个视图，请先用 list_views 查看');
     const filters = Object.entries(a.filters ?? {}).filter(([k]) => /^[a-z_]+$/.test(k)).map(([k, v]): [string, string] => [k, String(v)]);
-    const rows = await readView(run, uid, a.view, filters, typeof a.limit === 'number' ? a.limit : 200);
-    return { rows, count: rows.length };
+    const { rows, truncated, limit } = await readViewPage(run, uid, a.view, filters, typeof a.limit === 'number' ? a.limit : 200);
+    return truncated ? { rows, count: rows.length, truncated: true, note: `只给了前 ${limit} 行，后面还有：加筛选条件${limit < VIEW_CAP ? `，或把 limit 调大（上限 ${VIEW_CAP}）` : ''}` } : { rows, count: rows.length };
   }
   if (name === 'list_actions') return Object.entries(RPC).filter(([k]) => (!kw || k.includes(kw))&&(!allowedActions||allowedActions.includes(k))&&(!gmailActions.includes(k)||who.scope==='mail_sync')).sort(([x], [y]) => x.localeCompare(y)).map(([k, spec]) => ({ action: k, params: spec.map(([n, t]) => `${n}:${t}`) }));
   if (name === 'call_action') {
@@ -3649,9 +3681,12 @@ export async function oidcJwt(secret: string, claims: Record<string, unknown>) {
   const input = `${b64json({ alg: 'EdDSA', typ: 'JWT', kid: jwk.kid })}.${b64json(claims)}`;
   return `${input}.${b64u(await crypto.subtle.sign({ name: 'Ed25519' }, key, enc.encode(input)))}`;
 }
-type OidcUser = { id: string; name: string; email: string | null; active: boolean };
-const oidcUser = async (run: Run, uid: string) => ((await run(uid, 'select id, name, email, active from public.oidc_profile()', []))[0] ?? null) as OidcUser | null;
-const oidcClaims = (u: OidcUser) => ({ name: u.name, ...(u.email ? { email: u.email, email_verified: true } : {}) });   // 邮箱来自飞书登录
+type OidcUser = { id: string; name: string; email: string | null; active: boolean; email_verified: boolean; session_version: number };
+const oidcUser = async (run: Run, uid: string) => ((await run(uid, 'select id, name, email, active, email_verified, session_version from public.oidc_profile()', []))[0] ?? null) as OidcUser | null;
+// 邮箱：只有最近一次飞书登录带来的企业邮箱与账号邮箱一致才算已验证（0333）
+const oidcClaims = (u: OidcUser) => ({ name: u.name, ...(u.email ? { email: u.email, email_verified: u.email_verified === true } : {}) });
+// 授权码、访问令牌里带着签发时的登录版本号：停用、离开、改角色后作废
+const oidcLive = (u: OidcUser | null, ver: unknown): u is OidcUser => !!u?.active && (ver === undefined || Number(ver) === Number(u.session_version));
 const oidcPage = (msg: string, status = 400) => new Response(msg, { status, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
 const oauthErr = (error: string, desc: string, status = 400, h: Record<string, string> = {}) => json({ error, error_description: desc }, status, { 'cache-control': 'no-store', ...h });
 
@@ -3679,7 +3714,7 @@ export async function oidcAuthorize(q: URLSearchParams, secret: string, run: Run
   }
   const u = await oidcUser(run, uid);
   if (!u?.active) return oidcPage('你的正则账号未启用或已停用，不能用它登录', 403);
-  const code = await sign(secret, 'oidc_code', b64json({ u: u.id, c: clientId, r: redirectUri, p: challenge, n: nonce, ...(agent ? { g: agent } : {}) }), OIDC_CODE_TTL, now);
+  const code = await sign(secret, 'oidc_code', b64json({ u: u.id, c: clientId, r: redirectUri, p: challenge, n: nonce, v: u.session_version, ...(agent ? { g: agent } : {}) }), OIDC_CODE_TTL, now);
   return back({ code });
 }
 // 正则替令牌持有人登录 Aldine 时签授权码：Aldine 给的授权地址须是正则的授权端点，客户端和回调地址须已登记，其余校验与浏览器登录同一个函数。
@@ -3701,35 +3736,39 @@ export async function oidc(req: Request, secret: string, run: Run, session: stri
   if (path === '/.well-known/openid-configuration') return json(OIDC_DISCOVERY, 200, { 'cache-control': 'public, max-age=300' });
   if (path === '/jwks') return json({ keys: [(await oidcKey(secret)).jwk] }, 200, { 'cache-control': 'public, max-age=300' });
 
-  if (path === '/authorize' && req.method === 'GET') return oidcAuthorize(new URL(req.url).searchParams, secret, run, await verify(secret, 'uid', session, now), now);
+  if (path === '/authorize' && req.method === 'GET') return oidcAuthorize(new URL(req.url).searchParams, secret, run, (await sessionUser(secret, run, session, now))?.uid ?? null, now);
 
   if (path === '/token' && req.method === 'POST') {
     const f = new URLSearchParams(await req.text());
     if (f.get('grant_type') !== 'authorization_code') return oauthErr('unsupported_grant_type', '只支持 authorization_code');
     const clientId = f.get('client_id') ?? '';
     if (!OIDC_CLIENTS[clientId]) return oauthErr('invalid_client', '未登记的应用');
-    const raw = await verify(secret, 'oidc_code', f.get('code') ?? undefined, now);
-    let c: { u: string; c: string; r: string; p: string; n: string | null; g?: string } | null = null;
+    const code = f.get('code') ?? '';
+    const raw = await verify(secret, 'oidc_code', code || undefined, now);
+    let c: { u: string; c: string; r: string; p: string; n: string | null; g?: string; v?: number } | null = null;
     try { c = raw ? JSON.parse(new TextDecoder().decode(unb64u(raw))) : null; } catch { c = null; }
     if (!c || c.c !== clientId || c.r !== f.get('redirect_uri')) return oauthErr('invalid_grant', '授权码无效或已过期');
     const verifier = f.get('code_verifier') ?? '';
     if (!/^[A-Za-z0-9._~-]{43,128}$/.test(verifier) || !same(b64u(await crypto.subtle.digest('SHA-256', enc.encode(verifier))), c.p)) return oauthErr('invalid_grant', 'PKCE 校验未通过');
+    // 授权码只能用一次（0333）：记下摘要，到期前再来一律拒绝
+    const [once] = await run(null, 'select public.oidc_code_use($1::text, to_timestamp($2::bigint)) as ok', [await sha256hex(code), String(code.split('.')[2])]);
+    if (once?.ok !== true) return oauthErr('invalid_grant', '授权码已用过');
     const u = await oidcUser(run, c.u);
-    if (!u?.active) return oauthErr('invalid_grant', '账号未启用或已停用');
+    if (!oidcLive(u, c.v)) return oauthErr('invalid_grant', '账号未启用、已停用或登录已失效');
     const iat = Math.floor(now / 1000);
     const agent = typeof c.g === 'string' && UUID_RE.test(c.g) ? c.g : null;
     const idToken = await oidcJwt(secret, { iss: OIDC_ISSUER, sub: u.id, aud: clientId, iat, exp: iat + OIDC_ID_TTL, ...(c.n ? { nonce: c.n } : {}), ...oidcClaims(u),
       amr: [agent ? 'agent' : 'feishu'], ...(agent ? { act: { sub: 'zhengze-agent', token: agent } } : {}) });
     await run(u.id, 'select public.oidc_login_log($1::text, $2::text::uuid)', [clientId, agent]).catch((e) => console.error('记 OIDC 登录', e));
-    return json({ id_token: idToken, access_token: await sign(secret, 'oidc_at', u.id, OIDC_AT_TTL, now), token_type: 'Bearer', expires_in: OIDC_AT_TTL },
+    return json({ id_token: idToken, access_token: await sign(secret, 'oidc_at', sessionValue(u.id, u.session_version), OIDC_AT_TTL, now), token_type: 'Bearer', expires_in: OIDC_AT_TTL },
       200, { 'cache-control': 'no-store', pragma: 'no-cache' });
   }
 
   if (path === '/userinfo' && (req.method === 'GET' || req.method === 'POST')) {
     const bearer = (req.headers.get('authorization') ?? '').match(/^Bearer\s+(\S+)$/i)?.[1];
-    const uid = await verify(secret, 'oidc_at', bearer, now);
-    const u = uid ? await oidcUser(run, uid) : null;
-    if (!u?.active) return oauthErr('invalid_token', '访问令牌无效或已过期', 401, { 'www-authenticate': 'Bearer error="invalid_token"' });
+    const at = parseSession(await verify(secret, 'oidc_at', bearer, now));
+    const u = at ? await oidcUser(run, at.uid) : null;
+    if (!oidcLive(u, at?.ver)) return oauthErr('invalid_token', '访问令牌无效或已过期', 401, { 'www-authenticate': 'Bearer error="invalid_token"' });
     return json({ sub: u.id, ...oidcClaims(u) }, 200, { 'cache-control': 'no-store' });
   }
   return json({ error: 'not found' }, 404);
@@ -3782,6 +3821,9 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     const redirectUri = `${url.origin}/auth/feishu/callback`;
     const jar = cookies(req);
+    // 会话：验签后查一次在岗和登录版本号（0330），一个请求里只查一次
+    let sess: Promise<{ uid: string; ver: number } | null> | undefined;
+    const session = () => (sess ??= sessionUser(env.SESSION_SECRET, pgRun(env), jar.fp_session));
 
     try {
       // ---------- 飞书登录 ----------
@@ -3801,7 +3843,7 @@ export default {
 
       // 中心负责人授权正则以其身份管理中心日历和会议妙记（0255）：须已登录、是中心负责人；令牌加密后才进数据库
       if (url.pathname === '/auth/feishu/grant') {
-        const uid = await verify(env.SESSION_SECRET, 'uid', jar.fp_session);
+        const uid = (await session())?.uid;
         if (!uid) return new Response(null, { status: 302, headers: { location: `/auth/feishu/login?to=${encodeURIComponent('/iterate')}` } });
         const [me] = await withUser(env, uid, (sql) => sql`select app_role() = 'director' as ok`);
         if (!me?.ok) return json({ error: '由中心负责人本人授权' }, 403);
@@ -3855,7 +3897,9 @@ export default {
         if (!tenantKey) console.error('未能取得本单位 tenant_key，本次登录未核对单位');
         if (tenantKey && u.tenant_key !== tenantKey) return json({ error: '仅限本单位飞书账号登录' }, 403);
         const [row] = await withUser(env, null, (sql) =>
-          sql`select id, active from login_feishu(${u.open_id}, ${u.name ?? ''}, ${u.enterprise_email || u.email || null}, ${u.union_id ?? null})`);
+          sql`select id, active, session_version from login_feishu(${u.open_id}, ${u.name ?? ''}, ${u.enterprise_email || u.email || null}, ${u.union_id ?? null})`);
+        // 企业邮箱是飞书验证过的，记下来供 Aldine 登录时判断 email_verified（0333）
+        await withUser(env, null, (sql) => sql`select public.email_verified_save(${row.id}::uuid, ${u.enterprise_email || null})`).catch((e) => console.error('记企业邮箱', e));
         // 飞书头像：登录时顺带记下（中心网站有照片的仍以网站为准，见 api.me）
         const av = String(u.avatar_big || u.avatar_middle || u.avatar_url || '');
         if (/^https:\/\/\S+$/.test(av)) await withUser(env, null, (sql) => sql`select public.feishu_avatar_save(${row.id}::uuid, ${av})`).catch((e) => console.error('存飞书头像', e));
@@ -3863,7 +3907,7 @@ export default {
         if (!row.active) return new Response(null, { status: 302, headers: { location: `${appOrigin}/?wait=1`, 'set-cookie': setCookie('fp_state', '', 0) } });
         const back = safeTo(await verify(env.SESSION_SECRET, 'to', jar.fp_to));
         const headers = new Headers({ location: back === '/' ? appOrigin : `${appOrigin}/#${back}` });
-        headers.append('set-cookie', setCookie('fp_session', await sign(env.SESSION_SECRET, 'uid', row.id, SESSION_TTL), SESSION_TTL));
+        headers.append('set-cookie', setCookie('fp_session', await sign(env.SESSION_SECRET, 'uid', sessionValue(row.id, row.session_version), SESSION_TTL), SESSION_TTL));
         headers.append('set-cookie', setCookie('fp_to', '', 0));
         headers.append('set-cookie', setCookie('fp_state', '', 0));
         return new Response(null, { status: 302, headers });
@@ -3914,14 +3958,14 @@ export default {
       }
 
       // ---------- OIDC：Aldine 等凭正则登录（发现文档、公钥、授权、换令牌、用户信息） ----------
-      if (url.pathname.startsWith('/oidc/')) return await oidc(req, env.SESSION_SECRET, pgRun(env), jar.fp_session);
+      if (url.pathname.startsWith('/oidc/')) return await oidc(req, env.SESSION_SECRET, pgRun(env), jar.fp_session);   // 授权时同样核对在岗和登录版本号
 
       // ---------- NAS：/nas/ 下的请求转给中心 NAS（经隧道），只有登录了正则的人能进 ----------
       // /nas/aldine/… 是 Aldine（论文协作编辑），路径原样转过去（Aldine 设了 ALDINE_BASE_PATH=/nas/aldine）；其余 /nas/… 去掉前缀转给测试页
       // 例外：Aldine 的 MCP 接口、它的 OAuth 发现与换令牌、带签名的 PDF 链接，由 Aldine 自己验证，不要求正则登录（见 aldineOpen）
       const aldineWellKnown = ALDINE_WELL_KNOWN.includes(url.pathname);
       if (url.pathname === '/nas' || url.pathname.startsWith('/nas/') || aldineWellKnown) {
-        if (!aldineOpen(url) && !(await verify(env.SESSION_SECRET, 'uid', jar.fp_session))) return new Response(null, { status: 302, headers: { location: '/auth/feishu/login' } });
+        if (!aldineOpen(url) && !(await session())) return new Response(null, { status: 302, headers: { location: '/auth/feishu/login' } });
         const aldine = aldineWellKnown || url.pathname === '/nas/aldine' || url.pathname.startsWith('/nas/aldine/');
         const svc = aldine ? env.ALDINE : env.NAS;
         if (!svc) return new Response('NAS 还没有接上', { status: 503, headers: { 'content-type': 'text/plain; charset=utf-8' } });
@@ -3958,7 +4002,8 @@ export default {
 
       // ---------- API ----------
       if (!url.pathname.startsWith('/api/')) return json({ error: 'not found' }, 404);
-      const uid = await verify(env.SESSION_SECRET, 'uid', jar.fp_session);
+      const me = await session();
+      const uid = me?.uid ?? null;
       // 没有会话、带了访问令牌的：只开文件这几个接口（智能体交阶段稿 PDF、传报告材料、取文件），其余业务走 /mcp
       if (!uid && bearerOf(req)) {
         if (!isFileRoute(url.pathname)) return json({ error: '访问令牌请经 /mcp 调用；REST 只接受文件上传与下载' }, 403, cors);
@@ -3990,10 +4035,11 @@ export default {
       if (view && req.method === 'GET') {
         if (!VIEWS.has(view)) return json({ error: 'not found' }, 404, cors);
         const filters = [...url.searchParams].filter(([k]) => /^[a-z_]+$/.test(k));
-        const rows = await readView(pgRun(env), uid, view, filters);
+        const { rows, truncated } = await readViewPage(pgRun(env), uid, view, filters);
         // 页面每次打开都先读本人信息：读到了就把会话顺延
         const renew = view === 'me' && Array.isArray(rows) && rows.length > 0;
-        return json(rows, 200, renew ? { ...cors, 'set-cookie': setCookie('fp_session', await sign(env.SESSION_SECRET, 'uid', uid, SESSION_TTL), SESSION_TTL) } : cors);
+        const h: Record<string, string> = truncated ? { ...cors, 'x-truncated': String(VIEW_CAP) } : { ...cors };
+        return json(rows, 200, renew ? { ...h, 'set-cookie': setCookie('fp_session', await sign(env.SESSION_SECRET, 'uid', sessionValue(uid, me?.ver), SESSION_TTL), SESSION_TTL) } : h);
       }
 
       // 一次读多张视图（只读）：页面一屏要的十几张合成一次请求、一个事务，每张单独隔离，一张出错不影响别的
@@ -4011,22 +4057,24 @@ export default {
         }
         const text = (v: string, filters: [string, string][]) => {
           const where = filters.map(([k], i) => `${k}::text = $${i + 1}`).join(' and ');
-          return `select * from api.${v}${where ? ' where ' + where : ''} limit 2000`;
+          return `select * from api.${v}${where ? ' where ' + where : ''} limit ${VIEW_CAP + 1}`;
         };
+        // 超出上限的只给前 VIEW_CAP 行，并标 truncated
+        const page = (rows: unknown) => { const r = fixArrays(rows as any); return r.length > VIEW_CAP ? { rows: r.slice(0, VIEW_CAP), truncated: true } : { rows: r }; };
         // 快路径：一批查询不逐个等待、连发出去（驱动按流水线发送），整批只需几次往返
         try {
           const out = await withUser(env, uid, (tx) => Promise.all(list.map(([v, f]) => tx.unsafe(text(v, f), f.map(([, val]) => val) as any))));
-          return json(out.map((rows) => ({ rows: fixArrays(rows as any) })), 200, cors);
+          return json(out.map(page), 200, cors);
         } catch (e: any) {
           console.error('batch 快路径失败，改逐张隔离', e?.message);
         }
         // 慢路径：有一张出错时，逐张用 savepoint 隔离，出错的那张返回 error，其余照常
         const out = await withUser(env, uid, async (tx) => {
-          const res: ({ rows: unknown[] } | { error: string })[] = [];
+          const res: ({ rows: unknown[]; truncated?: boolean } | { error: string })[] = [];
           for (const [v, filters] of list) {
             try {
               const rows = await tx.savepoint((sp) => sp.unsafe(text(v, filters), filters.map(([, val]) => val) as any));
-              res.push({ rows: fixArrays(rows as any) });
+              res.push(page(rows));
             } catch (e: any) {
               console.error('batch', v, e?.message);
               res.push({ error: '服务器错误' });

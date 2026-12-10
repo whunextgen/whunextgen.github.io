@@ -5,9 +5,11 @@ import { oidc, sign, OIDC_ISSUER, OIDC_CLIENTS, type Run } from '../src/index.ts
 let bad = 0, n = 0; const ok = (c: unknown, name: string, extra = '') => { n++; if (!c) { bad++; console.log('FAIL', name, extra); } };
 const db = new PGlite(); const mig = new URL('../../supabase/migrations/', import.meta.url);
 for (const f of readdirSync(mig).sort()) await db.exec(readFileSync(new URL(f, mig), 'utf8'));
-const add = async (name: string, email: string | null, active = true) => ((await db.query(`insert into app_user (name, email, active, feishu_open_id) values ($1, $2, $3, $4) returning id`,
-  [name, email, active, `test_${name}`])).rows[0] as any).id as string;
+// verified_email：飞书登录时带来的企业邮箱（0333），与账号邮箱一致才算已验证
+const add = async (name: string, email: string | null, active = true, verified = email) => ((await db.query(`insert into app_user (name, email, active, feishu_open_id, verified_email) values ($1, $2, $3, $4, $5) returning id`,
+  [name, email, active, `test_${name}`, verified])).rows[0] as any).id as string;
 const uid = await add('测试成员', 'member@example.test'), noMail = await add('无邮箱成员', null), off = await add('停用成员', 'off@example.test', false);
+const preset = await add('预登记成员', 'preset@example.test', true, null);
 await db.exec(`set role app_api`);
 const run: Run = async (u, text, params) => { await db.query(`select set_config('app.uid', $1, false)`, [u ?? '']); return (await db.query(text, params as any[])).rows as any[]; };
 
@@ -55,7 +57,7 @@ ok(new URL(r.headers.get('location')!).searchParams.get('error') === 'login_requ
 r = await authorize(session);
 const loc = new URL(r.headers.get('location')!);
 ok(r.status === 302 && loc.origin + loc.pathname === REDIRECT && loc.searchParams.get('state') === 'st-1' && loc.searchParams.get('iss') === OIDC_ISSUER && !!loc.searchParams.get('code'), '发授权码并带回 state、iss');
-ok((await authorize(await sign(S, 'uid', off, 600))).status === 403, '停用账号不能登录');
+ok((await authorize(await sign(S, 'uid', off, 600))).headers.get('location') === '/auth/feishu/login', '停用账号的会话作废，不发授权码');
 // 回调地址或客户端不对：不跳转
 for (const [p, name] of [[{ redirect_uri: REDIRECT + 'x' }, '回调地址不完全一致'], [{ redirect_uri: 'https://evil.example/cb' }, '外站回调'], [{ client_id: 'nobody' }, '未登记的客户端']] as const) {
   const x = await authorize(session, p);
@@ -96,8 +98,15 @@ const tok2 = (await (await token({ code: c2 })).json()) as any;
 const cl2 = JSON.parse(Buffer.from(tok2.id_token.split('.')[1], 'base64url').toString());
 ok(cl2.sub === noMail && cl2.name === '无邮箱成员' && !('email' in cl2) && !('email_verified' in cl2), '无邮箱不带 email');
 
+// 邮箱没经飞书企业邮箱核对过的：email_verified 为 false
+const c4 = codeOf(await authorize(await sign(S, 'uid', preset, 600)));
+const cl4 = JSON.parse(Buffer.from(((await (await token({ code: c4 })).json()) as any).id_token.split('.')[1], 'base64url').toString());
+ok(cl4.email === 'preset@example.test' && cl4.email_verified === false, '未核对的邮箱 email_verified 为 false');
+
 // 拒绝：PKCE 不符、回调地址不符、客户端不符、过期、伪造
 const err = async (x: Response) => ({ status: x.status, ...((await x.json()) as any) });
+let used = await err(await token({ code }));
+ok(used.status === 400 && used.error === 'invalid_grant', '授权码只能用一次');
 let e = await err(await token({ code, code_verifier: 'w'.repeat(43) }));
 ok(e.status === 400 && e.error === 'invalid_grant', 'PKCE 不符');
 e = await err(await token({ code, code_verifier: '' }));
@@ -119,8 +128,19 @@ e = await err(await token({ code: await sign(S, 'uid', uid, 60) }));
 ok(e.error === 'invalid_grant', '会话凭据不能当授权码');
 e = await err(await token({ code, grant_type: 'refresh_token' }));
 ok(e.error === 'unsupported_grant_type', '只支持授权码');
+// 登录版本号：会话里带版本号；改角色（版本号加一）后旧会话、旧授权码、旧访问令牌都作废
+const s2 = await sign(S, 'uid', `${uid}:1`, 600);
+ok((await authorize(s2)).status === 302 && !!codeOf(await authorize(s2)), '带版本号的会话照常授权');
+const c5 = codeOf(await authorize(s2));
+const tok5 = (await (await token({ code: c5 })).json()) as any;
+const c6 = codeOf(await authorize(s2));
+await db.exec(`reset role`); await db.query(`update app_user set role = 'finance' where id = $1`, [uid]); await db.exec(`set role app_api`);
+ok((await authorize(s2)).status === 302 && (await authorize(s2)).headers.get('location') === '/auth/feishu/login', '版本号变了：旧会话要重新登录');
+ok((await err(await token({ code: c6 }))).error === 'invalid_grant', '版本号变了：旧授权码换不到令牌');
+ok((await info(tok5.access_token)).status === 401, '版本号变了：旧访问令牌拿不到用户信息');
+ok((await authorize(await sign(S, 'uid', `${uid}:2`, 600))).status === 302, '新版本号的会话可以');
 // 账号在授权后被停用：换不到令牌
-const c3 = codeOf(await authorize(session));
+const c3 = codeOf(await authorize(await sign(S, 'uid', `${uid}:2`, 600)));
 await db.exec(`reset role`); await db.query(`update app_user set active = false where id = $1`, [uid]); await db.exec(`set role app_api`);
 e = await err(await token({ code: c3 }));
 ok(e.error === 'invalid_grant', '授权后停用的账号换不到令牌');

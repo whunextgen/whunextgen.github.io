@@ -960,3 +960,6 @@ a.unit-iter:hover{border-color:var(--ink)}
 .in-tab>div:first-child>h2:first-child,.in-tab>div:first-child>.top:first-child>h2:first-child{display:none}
 .in-tab>.top:first-child:not(:has(>:not(h2))),.in-tab>div:first-child>.top:first-child:not(:has(>:not(h2))){display:none}
 .in-tab>.top:first-child,.in-tab>div:first-child>.top:first-child{justify-content:flex-end;padding-top:0}
+
+/* 视图超出 2000 行的提示（0-7）：贴在页面底部，点一下关闭 */
+.truncated-note{position:fixed;left:16px;bottom:16px;z-index:60;max-width:min(560px,calc(100vw - 32px));padding:10px 14px;border:1px solid #f0dcae;border-radius:8px;background:#fdf6e6;color:var(--warn);font-size:13px;line-height:1.5;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,.08)}
