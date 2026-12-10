@@ -115,6 +115,10 @@ ok(parts('一句话', undefined, { kind: 'pass' }).kind === 'pass' && parts('一
   ok(!JSON.stringify(main({ ...body, group: true }, 'tok-1')).includes('callback') && !JSON.stringify(main({ ...body, act: { kind: 'other' } }, 'tok-1')).includes('callback'), '发到群里的、动作不认识的，都不放同意按钮');
   const d = noticeCard({ ...body, done: '你已同意 · 11-24 02:00' }, O), dm = (d.card.body.elements as any[])[1].columns[0].elements as any[];
   ok(d.view.kind === 'pass' && d.title === '研究单元申请已同意' && !JSON.stringify(dm).includes('callback') && dm.some((x) => x.tag === 'interactive_container' && x.background_style === 'zz-ok-bg' && x.elements[0].text.content === '你已同意 · 11-24 02:00') && dm.find((x) => x.tag === 'button')?.text.content === '查看', '办完后的卡片：标题改为已同意，绿框写明，按钮只剩查看', JSON.stringify(dm).slice(0, 300)); }
+  // 在别处办完后原地改的（0344）：标「已办」，不标「已通过」，标题不改成已同意，没有按钮可点
+{ const body = { text: '研究单元申请待同意：甲 申请在课题「课题一」之下成立「单元一」', at: '11-24 01:00', act: { kind: 'unit_consent', unit: '00000000-0000-0000-0000-000000000001' } };
+  const d2 = noticeCard({ ...body, done: '已在正则办理 · 12-10 09:00', done_tag: '已办' }, O);
+  ok(d2.view.kind === 'fyi' && d2.view.tag === '已办' && d2.title === '研究单元申请待同意' && !JSON.stringify(d2.card).includes('callback'), '在别处办完的卡片改成已办', JSON.stringify(d2.view)); }
 { const m = (b: any) => els(b).main, J = (x: unknown) => JSON.stringify(x);
   const d1 = m({ text: '双周表登记情况：本期 11-23 至 12-06，应登记 4 个研究单元，已登记 1 个，未登记 3 个。\n已登记\n· 单元一（甲）\n未登记\n· 单元二（乙）\n· 单元三（丙）\n· **单元四**（丁）', group: true });
   const nums = d1.find((x) => x.tag === 'column_set' && x.columns.length === 3), bar = d1.find((x) => x.tag === 'markdown'), folds = d1.filter((x) => x.tag === 'collapsible_panel');

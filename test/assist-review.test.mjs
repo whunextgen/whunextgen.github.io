@@ -95,10 +95,11 @@ assert.deepEqual((await q('select issues from gh_pr where number = 201'))[0].iss
 await at('2026-12-15 12:00');
 await pr('ready_for_review', 201, 'fake-alpha', { body: '修好了。\n\nCloses #101' });
 assert.ok((await item(101, 'fake-alpha')).paused_since); n++;
-await pr('opened', 202, 'fake-beta', { branch: 'fix/104-title' });   // 分支名里的议题号
+await pr('opened', 202, 'fake-beta', { branch: 'fix/104-title', body: 'Refs #104' });   // 只认关联关键字（0400），分支名里的数字不算
 assert.deepEqual((await q('select issues from gh_pr where number = 202'))[0].issues, [104]); n++;
 assert.ok((await item(104, 'fake-beta')).paused_since); n++;
-assert.deepEqual((await q("select gh_links('Fixes #12, see #3 and issue#7', 'issue-45-x') v"))[0].v, [3, 7, 12, 45]); n++;
+assert.deepEqual((await q("select gh_links('Fixes #12, see #3 and issue#7, refs #9', 'issue-45-x') v"))[0].v, [9, 12]); n++;
+assert.deepEqual((await q("select gh_closes('Fixes #12, refs #9, closes: #4') v"))[0].v, [4, 12]); n++;
 assert.deepEqual((await q("select gh_links('', 'v2-fix') v"))[0].v, []); n++;
 
 // ---------- 重新打开：完成不满 7 天的作废，按当前指派重新起算 ----------
@@ -112,7 +113,7 @@ await issue('closed', 111, 'fake-gamma', { state: 'closed', state_reason: 'compl
 // ---------- 恢复：审查要求修改后照常计时，下一次推送再暂停 ----------
 await at('2026-12-16 12:00');
 await changes(201, 'fake-alpha');
-await changes(202, 'fake-beta', { branch: 'fix/104-title' });
+await changes(202, 'fake-beta', { branch: 'fix/104-title', body: 'Refs #104' });
 let i101 = await item(101, 'fake-alpha');
 assert.equal(i101.paused_since, null); assert.equal(Number(i101.paused_sec), 24 * 3600); n++;
 await at('2026-12-16 13:00');
@@ -155,7 +156,8 @@ assert.equal(await call(null, 'select assist_check_tick() v').then((r) => r[0].v
 let m1 = (await motions(A1));
 assert.equal(m1.length, 1); n++;
 assert.equal(m1[0].title, '建议免去 虚构助理甲 的助理岗位'); n++;
-assert.deepEqual([m1[0].category, m1[0].ballot, m1[0].threshold, m1[0].status, m1[0].proposer_id], ['personnel', 'secret', 'majority', 'seconded', D]); n++;
+// 提议人是确认这位助理 GitHub 账号、让他进入轮转的人（0402），不再固定取最早的中心负责人
+assert.deepEqual([m1[0].category, m1[0].ballot, m1[0].threshold, m1[0].status, m1[0].proposer_id], ['personnel', 'secret', 'majority', 'seconded', F]); n++;
 assert.deepEqual(m1[0].subjects, [A1]); n++;
 assert.match(m1[0].body, /12-07 至 12-20：到期 3 项，按期完成 1 项，按期完成率 33%/); n++;
 assert.match(m1[0].body, /依据：12-07 一期按期完成率 33%，低于 50%/); n++;
@@ -243,6 +245,9 @@ await raises(/由中心负责人决定/, () => call(F, 'select decide_assist_rem
 await raises(/已生效、尚未决定/, () => call(D, 'select decide_assist_removal($1, true, null)', [m1[1].id]));
 await call(D, "select decide_assist_removal($1, true, '按决议执行')", [m2.id]);
 assert.equal((await q("select count(*)::int c from feedback_route where owner_id = $1", [A2]))[0].c, 0); n++;
+// 在手的议题移交：计时结束，中心负责人收到一项移交任务（0402）
+assert.equal((await q("select count(*)::int c from assist_item where lower(login) = 'fake-beta' and finished_at is null and ended is null"))[0].c, 0); n++;
+assert.match((await q("select title from task where assignee = $1 and title like '移交 GitHub 议题：%'", [D]))[0].title, /虚构助理乙 的 \d+ 个议题/); n++;
 const rv = (await q('select pages, by_id, note from assist_revoke where motion_id = $1', [m2.id]))[0];
 assert.deepEqual([rv.pages, rv.by_id, rv.note], [['plan', 'resource'], D, '按决议执行']); n++;
 assert.equal((await q('select director_decision from motion where id = $1', [m2.id]))[0].director_decision, 'accepted'); n++;
@@ -306,8 +311,9 @@ assert.equal(c1[0].card.title, '轮转提醒：有议题已逾期'); assert.equa
 assert.ok(c1[0].card.sections[0].items.some((x) => /^#107 示例议题 107 · 已逾期 14 天$/.test(x)), JSON.stringify(c1[0].card.sections)); n++;
 assert.ok(c1[0].card.sections[0].items.some((x) => /^#130 补齐的议题 · 等待审查，计时暂停$/.test(x))); n++;
 assert.equal(c1[0].card.buttons[0].url, '#/tasks/rotation'); n++;
-const c2 = await card(A2);
-assert.deepEqual(c2[0].card.sections[1].items, ['#202 示例 PR 202']); n++;   // 要求修改、等推送的 PR
+// 乙已免去助理岗位（0402）：账号停用，不再提醒、不再计
+assert.equal((await card(A2)).length, 0); n++;
+assert.deepEqual((await q('select active, inactive_reason from github_account where user_id = $1', [A2])).map((r) => [r.active, r.inactive_reason]), [[false, '免去助理岗位']]); n++
 const cd = await card(D);
 assert.equal(cd.length, 1); assert.equal(cd[0].card.title, '轮转：逾期议题汇总'); n++;
 assert.ok(cd[0].card.sections[0].items.some((x) => x.startsWith('虚构助理甲：#107 示例议题 107（已逾期 14 天）'))); n++;

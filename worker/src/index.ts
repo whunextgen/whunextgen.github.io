@@ -5,7 +5,8 @@ import { MARK_PNG, MARK_WHITE_PNG } from './mark.ts';
 import {hrTokRouter} from './hr-tokrouter.ts';
 import {hrPrivate} from './hr-private.ts';
 import { withAldine, AldineError, type AldineSession, type Fetcher } from './aldine-agent.ts';
-import { AldineTimeout, COMPILE_MAX_MS, PDF_FETCH_MS, aldineProjectPath, authorsSince, compileOutcome, periodChanges, periodStartAt, previousVersion, safeOutputUrl,
+import { aldineSync } from './aldine-sync.ts';
+import { withAldineAliases, AldineTimeout, COMPILE_MAX_MS, PDF_FETCH_MS, aldineProjectPath, authorsSince, compileOutcome, periodChanges, periodStartAt, previousVersion, safeOutputUrl,
   type AldineCommit, type AldineCompile, type CompileOutcome } from '../../web/src/aldine-core.ts';
 
 export interface Env {
@@ -33,14 +34,18 @@ export interface Env {
   FEISHU_NOTIFY?: string;                     // 设为 on 才真正发飞书通知；不设时消息只在数据库里排队，过 24 小时作废
   ASSIST_CHAT_ID?: string;                    // 协助群。队列里对象为 assist 的通知（GitHub 事件）发到这个群
   GITHUB_WEBHOOK_SECRET?: string;             // GitHub webhook 的签名密钥；不设时不收 GitHub 事件
+  SITE_ORIGIN?: string;                       // 对成员公布的中台地址；不设用 DEFAULT_SITE。改了要同步改飞书登录回调白名单和 Aldine 的 OIDC 设置
+  FEISHU_ENCRYPT_KEY?: string;                // 飞书事件订阅的加密密钥（Encrypt Key）；设了就按它解密并校验签名
+  CONTACT_SYNC?: string;                      // 设为 off 时不按通讯录比对（默认每天比对一轮在用账号）
   NAS?: { fetch(req: Request): Promise<Response> };
   ALDINE?: { fetch(req: Request): Promise<Response> };   // NAS 上的 Aldine（同一条隧道，NAS 本机 8090 端口）   // 中心 NAS 上的服务：经 Cloudflare 隧道（Workers VPC）连过去，路由器不开端口
 }
 
-// 对成员公布的中台地址（pages.dev，国内能打开）
-export const SITE = 'https://clain-finance.pages.dev';
+// 对成员公布的中台地址（pages.dev，国内能打开）。可用环境变量 SITE_ORIGIN 改，每次请求和定时任务开头按它设一次（setSite）
+export const DEFAULT_SITE = 'https://clain-finance.pages.dev';
+export let SITE = DEFAULT_SITE;
 
-export const VIEWS = new Set(['hr_summary','hr_interview_opportunity','hr_replacement_option','hr_interview_refusal_balance','hr_interview_trial_stats','hr_invitation_default','hr_interview_calendar','hr_mail_runner_state','hr_mail_job','hr_pending_work','hr_talent','hr_mail_pending','hr_mail_attachment','hr_navigation','hr_pending_account','hr_interview_load','hr_onboarding','hr_personal_status','hr_recruit_settings','hr_interviewer_direction','hr_direction','hr_directory','hr_profile','hr_group','hr_group_choice','hr_person_unit','hr_timeline', 'hr_roster_source', 'hr_mail','hr_invitation','hr_application', 'hr_score', 'hr_approval', 'hr_people', 'hr_record', 'hr_exit', 'hr_handover', 'hr_inbox', 'hr_event', 'hr_reminder', 'hr_option', 'hr_template', 'name_option', 'name_poll', 'palette_option', 'me', 'users', 'card_pick', 'fund_project', 'card_school_subject', 'card_subject_map', 'card_income', 'subject', 'expense_type', 'card', 'cell', 'node', 'cap', 'rule', 'ruling',
+export const VIEWS = new Set(['hr_summary','hr_interview_opportunity','hr_replacement_option','hr_interview_refusal_balance','hr_interview_trial_stats','hr_invitation_default','hr_interview_calendar','hr_mail_runner_state','hr_mail_job','hr_pending_work','hr_talent','hr_mail_pending','hr_mail_attachment','hr_navigation','hr_pending_account','hr_interview_load','hr_onboarding','hr_personal_status','hr_recruit_settings','hr_interviewer_direction','hr_direction','hr_directory','hr_profile','hr_group','hr_group_choice','hr_person_unit','hr_timeline', 'hr_roster_source', 'hr_mail','hr_invitation','hr_application', 'hr_score', 'hr_approval', 'hr_people', 'hr_record', 'hr_exit', 'hr_handover', 'hr_inbox', 'hr_event', 'hr_reminder', 'hr_option', 'hr_template', 'name_option', 'name_poll', 'palette_option', 'me', 'users', 'my_todo', 'object_events', 'event_queue', 'object_owner', 'card_pick', 'fund_project', 'card_school_subject', 'card_subject_map', 'card_income', 'subject', 'expense_type', 'card', 'cell', 'node', 'cap', 'rule', 'ruling',
   'request', 'request_event', 'procurement_event', 'budget_change', 'fund_event', 'person', 'pay_type', 'staff',
   'payroll_sheet', 'settlement', 'emergency', 'year_actual', 'settle_check',
   'template', 'template_cap', 'user_admin', 'outbox', 'project_tag', 'resource', 'allocation',
@@ -57,11 +62,21 @@ export const VIEWS = new Set(['hr_summary','hr_interview_opportunity','hr_replac
   'category_subject', 'budget_alloc', 'line_exec', 'line_adjust', 'api_recharge', 'school_apply', 'school_project', 'labor_line', 'labor_entry', 'line_pick', 'budget_revision', 'budget_review',
   'resource_pick', 'resource_plan', 'resource_request', 'resource_stock', 'secret_access', 'petty_cash',
   'perm', 'role', 'role_grant', 'rbac_log',
-  'api_token', 'api_call',
-  'project_member', 'people_pick', 'person_pick', 'project_cap', 'cap_request', 'budget_shift', 'project_asset', 'topic_asset', 'line_item', 'project_allocation', 'year_check', 'rule_lookup', 'task', 'task_step', 'promotion', 'promotion_setting', 'group_notice_log', 'promotion_of_achievement', 'promotion_navigation', 'paper_post', 'paper_support', 'paper_post_setting', 'hf_account', 'parallel_report', 'parallel_report_option', 'milestone', 'achievement', 'motion_progress']);
+  'api_token', 'api_call', 'api_read_day', 'oidc_login', 'site_change', 'person_site', 'nas_binding', 'nas_outage', 'cron_step', 'cron_error', 'contact_change',
+  'leave_action', 'owned_by', 'notice_undelivered',
+  'project_member', 'people_pick', 'person_pick', 'project_cap', 'cap_request', 'budget_shift', 'project_asset', 'topic_asset', 'line_item', 'project_allocation', 'year_check', 'rule_lookup', 'task', 'task_step', 'promotion', 'promotion_setting', 'group_notice_log', 'promotion_of_achievement', 'promotion_navigation', 'paper_post', 'paper_support', 'paper_post_setting', 'hf_account', 'parallel_report', 'parallel_report_option', 'milestone', 'achievement', 'motion_progress',
+  'feedback_issue_failed', 'release', 'rule_param', 'task_type',
+  // 联动修补 e 线（0390–0393）：同步程序心跳、集群账号停用单、库存不足时的支出草稿、入库后待分发
+  'sync_heartbeat', 'cluster_close', 'expense_draft', 'resource_waiting',
+  // 联动修补 c 线（0370–0375）
+  'aldine_op', 'aldine_people']);
 
 // 函数名 → 参数名与类型（按位置传给数据库函数）
 export const RPC: Record<string, [string, string][]> = {
+  // 联动 x 线（0410–0413）：网站人员条目与英文名、NAS 目录、通讯录变化标为已处理
+  set_person_site: [['person', 'uuid'], ['slug', 'text'], ['name_en', 'text']],
+  set_nas_path: [['project', 'uuid'], ['path', 'text']],
+  contact_change_done: [['id', 'bigint']],
   // 平行投稿报备（0277）：成员提交、受理前修改（已退回的改完即重新提交）、撤回；科研助理和中心负责人受理登记或退回
   // 0303 起可从投稿点发起：milestone（投稿点的编号）选填，不给与原来一样
   submit_parallel_report: [['project', 'text'], ['partner', 'text'], ['uses_center', 'boolean'], ['corr', 'text'], ['authors', 'text'], ['doc_url', 'text'], ['file_urls', 'text'], ['milestone', 'uuid']],
@@ -123,6 +138,7 @@ export const RPC: Record<string, [string, string][]> = {
   hr_queue_screened_invitations: [['candidates','jsonb'],['template','uuid'],['template_revision','int'],['base_url','text']],
   hr_open_candidate_intake: [['candidate','uuid']],
   hr_handoff_candidate: [['id','uuid'],['revision','int'],['resume_link','text']],
+  hr_admit_candidate: [['id','uuid'],['revision','int'],['kind','text'],['intro','text'],['unit','uuid']],
   hr_close_interview: [['id','uuid'],['revision','int'],['note','text']],
   hr_resend_invitation: [['id','uuid'],['confirmed','boolean']],
   hr_finish_invitation: [['id','uuid'],['ok','boolean'],['note','text']],
@@ -166,6 +182,7 @@ export const RPC: Record<string, [string, string][]> = {
   reassign_staff: [['person_id', 'uuid'], ['pay_type_id', 'uuid'], ['from_month', 'date'], ['to_month', 'date'], ['card_id', 'uuid']],
   build_payroll: [['month', 'date']],
   post_payroll: [['id', 'uuid'], ['posted_on', 'date']],
+  submit_payroll: [['id', 'uuid']],
   settle_card: [['card_id', 'uuid']],
   reopen_card: [['card_id', 'uuid'], ['note', 'text']],
   add_ruling: [['card_id', 'uuid'], ['expense_type_id', 'uuid'], ['ruled_on', 'date'], ['ruled_by', 'text'], ['verdict', 'text'], ['note', 'text'], ['source', 'text']],
@@ -212,6 +229,10 @@ export const RPC: Record<string, [string, string][]> = {
   vote_name: [['option', 'uuid']],
   vote_palette: [['code', 'text']],
   set_scholar_url: [['url', 'text']],
+  // 离开（0330、0331）：统一的离开办理、收尾事项登记办结、消息接手人
+  person_leave: [['person', 'uuid'], ['date', 'date'], ['reason', 'text'], ['via', 'text']],
+  leave_action_done: [['id', 'uuid'], ['done', 'boolean'], ['note', 'text']],
+  set_handover_receiver: [['person', 'uuid'], ['user', 'uuid']],
   save_person_record: [['id', 'uuid'], ['no', 'text'], ['name', 'text'], ['kind', 'text'], ['status', 'text'], ['joined', 'date'], ['left', 'date'],
     ['edu', 'text'], ['school', 'text'], ['direction', 'text'], ['mentor', 'text'], ['note', 'text']],
   link_person: [['person', 'uuid'], ['user', 'uuid']],
@@ -298,6 +319,10 @@ export const RPC: Record<string, [string, string][]> = {
   send_selection_reminders: [],
   express_interest: [['project', 'uuid'], ['note', 'text'], ['link', 'text']],
   withdraw_interest: [['id', 'uuid']],
+  // 研究线（0371–0374）：负责人不接收意向；另指定试做指导人；绑定研究单元的 Aldine 项目（负责人、中心负责人）
+  decline_interest: [['id', 'uuid'], ['note', 'text']],
+  set_trial_mentor: [['trial', 'uuid'], ['mentor', 'uuid']],
+  set_unit_aldine: [['unit', 'uuid'], ['aldine', 'text']],
   start_trial: [['project', 'uuid'], ['person|user', 'uuid'], ['mentor', 'uuid'], ['end', 'date'], ['task_title', 'text'], ['task_detail', 'text'], ['task_due', 'date'], ['no_conflict', 'boolean']],
   submit_trial: [['id', 'uuid'], ['stage', 'text'], ['note', 'text'], ['link', 'text']],
   trial_feedback: [['id', 'uuid'], ['note', 'text']],
@@ -308,6 +333,8 @@ export const RPC: Record<string, [string, string][]> = {
   withdraw_admission: [['id', 'uuid']],
   confirm_admission: [['id', 'uuid'], ['accept', 'boolean'], ['note', 'text']],
   decide_admission: [['id', 'uuid'], ['accept', 'boolean'], ['note', 'text']],
+  set_admission_unit: [['id', 'uuid'], ['unit', 'uuid']],
+  person_ext_done: [['id', 'uuid'], ['ok', 'boolean'], ['note', 'text']],
   open_term_review: [],
   set_term_reviewers: [['id', 'uuid'], ['users', 'uuid[]'], ['no_conflict', 'boolean']],
   write_term_comment: [['id', 'uuid'], ['body', 'text']],
@@ -355,7 +382,6 @@ export const RPC: Record<string, [string, string][]> = {
   set_group_chat: [['which', 'text'], ['chat', 'text']],
   set_transcript_kinds: [['kinds', 'text[]']],
   set_manual_node: [['key', 'text'], ['node', 'text']],
-  outbox_resend: [['id', 'bigint']],
   end_meeting: [['event', 'uuid']],
   set_feishu_meeting: [['event', 'uuid'], ['link', 'text']],
   set_zoom_meeting: [['event', 'uuid'], ['link', 'text']],
@@ -379,6 +405,9 @@ export const RPC: Record<string, [string, string][]> = {
   draft_merge: [['keep', 'uuid'], ['others', 'uuid[]']],
   deck_set: [['event', 'uuid'], ['pos', 'jsonb']],
   set_daily_card: [['on', 'boolean']],
+  // 联动底座（0340、0341）：失败的通知重发；办理失败的异步事件重办
+  outbox_resend: [['id', 'bigint']],
+  event_queue_retry: [['id', 'bigint']],
   set_daily_card_running: [['on', 'boolean']],
   preview_daily_card: [['user', 'uuid']],
   remove_calendar_title: [['pattern', 'text']],
@@ -403,6 +432,16 @@ export const RPC: Record<string, [string, string][]> = {
   resume_unit_key: [['project', 'uuid']],
   finish_unit_key_op: [['id', 'uuid'], ['ok', 'boolean'], ['note', 'text']],
   cancel_unit_key_op: [['id', 'uuid']],
+  // 联动修补 e 线（0390–0393）：QOS 名存档、平台 key 编号、同步程序与对账机器人心跳、集群账号停用单回告
+  set_unit_qos: [['unit', 'uuid'], ['qos', 'text']],
+  set_unit_key_id: [['project', 'uuid'], ['key_id', 'text']],
+  sync_heartbeat: [['name', 'text'], ['note', 'text']],
+  finish_cluster_close: [['id', 'uuid'], ['ok', 'boolean'], ['note', 'text']],
+  // 资源：入库后一键分发、支出草稿用上或不用、盘点差额挂支出或报损；实际币直接换卡时（规则待定，缺省不开放）
+  fulfil_waiting: [['resource', 'uuid']],
+  close_expense_draft: [['id', 'uuid'], ['request', 'uuid'], ['note', 'text']],
+  link_year_check: [['year', 'int'], ['resource_id', 'uuid'], ['request', 'uuid'], ['writeoff', 'boolean'], ['note', 'text']],
+  buy_compute_real: [['project', 'uuid'], ['hours', 'numeric']],
   rename_project: [['id', 'uuid'], ['name', 'text']],
   approve_unit: [['unit', 'uuid']],
   confirm_unit: [['unit', 'uuid']],
@@ -422,6 +461,7 @@ export const RPC: Record<string, [string, string][]> = {
   set_feedback_route: [['page', 'text'], ['owner', 'uuid']],
   save_pay_grade: [['id', 'uuid'], ['track', 'text'], ['grade', 'text'], ['base', 'numeric'], ['active', 'boolean']],
   set_person_grade: [['person', 'uuid'], ['grade', 'uuid']],
+  ack_rank_pay: [['id', 'uuid']],
   add_salary_line: [['month', 'date'], ['person', 'uuid'], ['campus', 'text']],
   remove_salary_line: [['line', 'uuid']],
   set_salary_amount: [['line', 'uuid'], ['amount', 'numeric'], ['note', 'text']],
@@ -469,6 +509,7 @@ export const RPC: Record<string, [string, string][]> = {
   propose_labor: [['line', 'uuid'], ['person', 'uuid'], ['month', 'date'], ['amount', 'numeric'], ['note', 'text']],
   decide_labor: [['id', 'uuid'], ['ok', 'boolean'], ['note', 'text']],
   withdraw_labor: [['id', 'uuid']],
+  resubmit_labor: [['id', 'uuid'], ['amount', 'numeric'], ['note', 'text']],
   charge_salary_line: [['salary_line', 'uuid'], ['line', 'uuid']],
   charge_salary_month: [['month', 'date'], ['line', 'uuid']],
   // 05 报学校、06 学校下达按项目登记卡号（0314）
@@ -532,6 +573,16 @@ export const RPC: Record<string, [string, string][]> = {
   cancel_task: [['id', 'uuid'], ['note', 'text']],
   reopen_task: [['id', 'uuid'], ['note', 'text']],
   save_year_check: [['year', 'int'], ['resource_id', 'uuid'], ['actual', 'numeric'], ['note', 'text']],
+  // f 线（0400–0403）：反馈转议题失败重提；上线记录与更新说明；任务的类型、领取、验收；规则参数
+  retry_feedback_issue: [['id', 'uuid']],
+  release_record: [['version', 'text'], ['codename', 'text'], ['sha', 'text'], ['prs', 'int[]'], ['summary', 'text']],
+  release_note_send: [['version', 'text'], ['body', 'text'], ['target', 'text']],
+  release_note_skip: [['version', 'text'], ['note', 'text']],
+  create_typed_task: [['type', 'text'], ['title', 'text'], ['assignee', 'uuid'], ['due', 'date'], ['card_id', 'uuid'], ['detail', 'text'], ['steps', 'text'], ['coin', 'numeric']],
+  claim_task: [['id', 'uuid']],
+  accept_task: [['id', 'uuid'], ['ok', 'boolean'], ['note', 'text']],
+  set_rule_param: [['key', 'text'], ['value', 'jsonb']],
+  set_task_type: [['code', 'text'], ['label', 'text'], ['need_claim', 'boolean'], ['need_accept', 'boolean'], ['coin', 'numeric']],
 };
 
 const enc = new TextEncoder();
@@ -615,6 +666,9 @@ export async function githubWebhook(req: Request, env: Env, run: Run): Promise<R
   let answered: boolean | undefined;
   if (a) answered = await run(null, 'select public.feedback_github_hook($1::int, $2::bigint, $3, $4, $5::timestamptz, $6) as v', [a.issue, a.comment, a.url, a.body, a.closed_at, a.reason])
     .then((r) => r[0]?.v === true).catch((e) => { console.error('反馈回复通知', e); return false; });
+  // 网站新闻 PR（0400）：合并或关闭经 webhook 回来，定时查询只作兜底
+  const site = sitePr(event, p, env.GITHUB_NEWS_REPO);
+  if (site) await run(null, 'select public.promotion_website_hook($1::int, $2, $3::boolean) as v', [site.number, site.branch, site.merged]).catch((e) => console.error('网站新闻 PR', e));
   // 助理轮转（0323）：议题与 PR 的状态记进库里，按投递编号去重；出错不影响协助群通报
   const ev = assistEvent(event, p, env.GITHUB_ISSUE_REPO);
   if (ev && delivery) await run(null, 'select public.assist_github_event($1, $2, $3::text::jsonb) as v', [delivery, event, JSON.stringify(ev)]).catch((e) => console.error('助理轮转', e));
@@ -623,25 +677,41 @@ export async function githubWebhook(req: Request, env: Env, run: Run): Promise<R
   const [r] = await run(null, 'select public.github_notice($1, $2, $3, $4, $5) as queued', [delivery, n.text, n.url, n.btn, n.thread]);
   return json({ ok: true, queued: r.queued, ...(answered !== undefined ? { answered } : {}) });
 }
+// 网站新闻 PR（0400）：提到 main、分支是 news/promotion-<编号> 的 PR 关闭时（合并或不合并）。只认网站仓库
+export function sitePr(event: string, p: any, repo?: string): { number: number; branch: string; merged: boolean } | null {
+  if (event !== 'pull_request' || p?.action !== 'closed' || !repo) return null;
+  if (typeof p?.repository?.full_name !== 'string' || p.repository.full_name.toLowerCase() !== repo.toLowerCase()) return null;
+  const pr = p.pull_request;
+  if (!pr || pr.base?.ref !== 'main' || !Number.isInteger(pr.number) || pr.number <= 0) return null;
+  const branch = String(pr.head?.ref ?? '');
+  if (!/^news\/promotion-\d{1,7}$/.test(branch)) return null;
+  return { number: pr.number, branch, merged: pr.merged === true };
+}
 // 助理轮转（0323）：议题的指派、关闭、重新打开，PR 的开出、草稿、推送、合并，审查要求修改。整理成数据库要的几个字段；
 // 设了反馈仓库的只认这个仓库；PR 只认提到中台分支的。正文只用来找关联的议题（#N），截到 20000 字
 export function assistEvent(event: string, p: any, repo?: string): Record<string, unknown> | null {
   if (repo && typeof p?.repository?.full_name === 'string' && p.repository.full_name.toLowerCase() !== repo.toLowerCase()) return null;
   const login = (u: any) => (typeof u?.login === 'string' && /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/.test(u.login) ? u.login.toLowerCase() : null);
+  // GitHub 用户的数字编号：改登录名也不变，正则按它认人（0400）
+  const uid = (u: any) => (login(u) && Number.isSafeInteger(u?.id) && u.id > 0 ? String(u.id) : null);
   const gh = (u: unknown) => (typeof u === 'string' && /^https:\/\/github\.com\/\S+$/.test(u) ? u : null);
   if (event === 'issues') {
     const is = p?.issue;
     if (!is || is.pull_request || !Number.isInteger(is.number) || is.number <= 0) return null;
+    // 议题删除或转到别的仓库（0400）：正则结束计时，反馈议题记为转议题失败
+    if (p.action === 'deleted' || p.action === 'transferred')
+      return { kind: 'issue', action: p.action, number: is.number, new_url: gh(p.changes?.new_issue?.html_url) };
     if (!['assigned', 'unassigned', 'closed', 'reopened', 'edited', 'opened'].includes(p.action)) return null;
+    const who = is.assignee ?? (Array.isArray(is.assignees) ? is.assignees[0] : null);
     return { kind: 'issue', action: p.action, number: is.number, title: String(is.title ?? '').slice(0, 300), url: gh(is.html_url),
       state: is.state === 'closed' ? 'closed' : 'open', state_reason: typeof is.state_reason === 'string' ? is.state_reason : null,
-      assignee: login(is.assignee) ?? (Array.isArray(is.assignees) ? login(is.assignees[0]) : null),
+      assignee: login(who), assignee_id: uid(who),
       created_at: typeof is.created_at === 'string' && !Number.isNaN(Date.parse(is.created_at)) ? is.created_at : null };
   }
   const pr = p?.pull_request;
   if (!pr || pr.base?.ref !== GITHUB_BASE || !Number.isInteger(pr.number) || pr.number <= 0) return null;
   const base = { number: pr.number, title: String(pr.title ?? '').slice(0, 300), body: String(pr.body ?? '').slice(0, 20000), url: gh(pr.html_url),
-    branch: String(pr.head?.ref ?? '').slice(0, 200), author: login(pr.user), draft: pr.draft === true, state: pr.state === 'closed' ? 'closed' : 'open', merged: pr.merged === true };
+    branch: String(pr.head?.ref ?? '').slice(0, 200), author: login(pr.user), author_id: uid(pr.user), draft: pr.draft === true, state: pr.state === 'closed' ? 'closed' : 'open', merged: pr.merged === true };
   if (event === 'pull_request') {
     if (!['opened', 'reopened', 'ready_for_review', 'converted_to_draft', 'synchronize', 'closed', 'edited'].includes(p.action)) return null;
     return { kind: 'pr', action: p.action, ...base };
@@ -746,6 +816,22 @@ export const mask = (s: string) => (s.length >= 12 ? `${s.slice(0, 3)}…${s.sli
 export const ACT_TTL = 30 * 86400;
 // 会话有效期：30 天，每次打开页面顺延
 export const SESSION_TTL = 30 * 86400;
+// 会话里签的是「账号编号:登录版本号」（0330）。停用、离开、改角色时版本号加一，旧会话随即作废；只有账号编号的旧会话按版本 1 算
+export const sessionValue = (uid: string, ver: number | string | null | undefined) => `${uid}:${Number(ver) || 1}`;
+export function parseSession(v: string | null): { uid: string; ver: number } | null {
+  if (!v) return null;
+  const [uid, ver, extra] = v.split(':');
+  if (extra !== undefined || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(uid)) return null;
+  const n = ver === undefined ? 1 : Number(ver);
+  return Number.isInteger(n) && n >= 1 ? { uid, ver: n } : null;
+}
+// 每个带会话的请求查一次数据库：账号在岗、版本号一致才算登录（一个请求里只查一次，见 fetch 里的 session()）
+export async function sessionUser(secret: string, run: Run, token: string | undefined, now = Date.now()): Promise<{ uid: string; ver: number } | null> {
+  const s = parseSession(await verify(secret, 'uid', token, now));
+  if (!s) return null;
+  const [r] = await run(null, 'select public.session_ok($1::uuid, $2::int) as ok', [s.uid, s.ver]);
+  return r?.ok === true ? s : null;
+}
 // 登录后要回到的页面：只认站内路径，其余一律回首页
 export const safeTo = (s: string | null | undefined) => (s && /^\/[A-Za-z0-9_\-\/]{0,120}$/.test(s) ? s : '/');
 
@@ -783,6 +869,19 @@ export function zoomInfo(...texts: (string | null | undefined)[]): ZoomInfo | nu
   const id = m ? m[1].replace(/[ \-]/g, '') : '';
   if (!/^\d{9,12}$/.test(id)) return null;
   return { id, url: `https://zoom.us/j/${id}`, passcode: pass };
+}
+
+// ---------- 异步事件的库外处理（0340）：event_rule 里 handler 以 worker: 开头的，在这里按名字办；没有登记的记为失败 ----------
+export const EVENT_HANDLERS: Record<string, (env: Env, ev: Record<string, unknown>) => Promise<void>> = {};
+async function eventQueueExt(env: Env) {
+  const rows = await withUser(env, null, (sql) => sql`select id, handler, event from public.event_queue_take(20)`);
+  for (const r of rows as unknown as { id: string | number; handler: string; event: Record<string, unknown> }[]) {
+    const h = EVENT_HANDLERS[String(r.handler).replace(/^worker:/, '')];
+    let ok = false, err: string | null = null;
+    if (!h) err = `没有这个处理程序：${r.handler}`;
+    else { try { await h(env, typeof r.event === 'string' ? JSON.parse(r.event) : r.event); ok = true; } catch (e: any) { err = String(e?.message ?? e).slice(0, 300); } }
+    await withUser(env, null, (sql) => sql`select public.event_queue_done(${String(r.id)}::bigint, ${ok}::boolean, ${err}::text)`);
+  }
 }
 
 // ---------- 发出去的卡片原地改（0259）：发件队列里带 edit_of 的一条，按自己的卡片内容改掉原来那条消息，不另发新的 ----------
@@ -1305,14 +1404,16 @@ async function driveDelete(auth: Auth, token: string, type: 'file' | 'folder') {
   const r = await fj(`/drive/v1/files/${uenc(token)}?type=${type}`, { method: 'DELETE', headers: auth });
   return r?.code === 0;
 }
-// 文件：组织内获得链接的人可阅读（公开权限只收文件、文档，不收文件夹）；先用 v2，不行再试 v1；做不到只记下原因，不挡上传
-export async function shareTenantReadable(auth: Auth, token: string, type: 'file'): Promise<string> {
-  const body = JSON.stringify({ link_share_entity: 'tenant_readable' });
+// 文件：关掉链接分享（0-8）。原来设为「组织内获得链接的人可阅读」，全校飞书的人拿到链接都能看；现在只有根文件夹的协作者
+// （全员大群，即中心成员）在飞书里能看，页面上经本站的签名链接看，不受影响。公开权限只收文件、文档，不收文件夹；先用 v2，不行再试 v1；做不到只记下原因，不挡上传
+export const LINK_CLOSED = { link_share_entity: 'closed' } as const;
+export async function shareMembersOnly(auth: Auth, token: string, type: 'file'): Promise<string> {
+  const body = JSON.stringify(LINK_CLOSED);
   const r2 = await fj(`/drive/v2/permissions/${uenc(token)}/public?type=${type}`, { method: 'PATCH', headers: jsonH(auth), body });
-  if (r2?.code === 0) return '已设为组织内获得链接的人可阅读';
+  if (r2?.code === 0) return '已关闭链接分享，只有中心成员可看';
   const r1 = await fj(`/drive/v1/permissions/${uenc(token)}/public?type=${type}`, { method: 'PATCH', headers: jsonH(auth), body });
-  if (r1?.code === 0) return '已设为组织内获得链接的人可阅读';
-  return `没能设为组织内可阅读（v2 ${feishuErrText(r2)}；v1 ${feishuErrText(r1)}）`;
+  if (r1?.code === 0) return '已关闭链接分享，只有中心成员可看';
+  return `没能关闭链接分享（v2 ${feishuErrText(r2)}；v1 ${feishuErrText(r1)}）`;
 }
 const folderGet = async (env: Env, key: string) => ((await withUser(env, null, (sql) => sql`select public.drive_folder_get(${key}) as t`))[0]?.t as string | null) ?? null;
 // 文件夹：记过的直接用；没有就建，同时有人建了的以先记下的为准，删掉自己多建的
@@ -1452,8 +1553,8 @@ export async function serveDriveFile(env: Env, ctx: Ctx, origin: string, token: 
   if (r) return new Response(streamBytes(buf, r.start, r.end + 1), { status: 206, headers: { ...base, 'content-range': `bytes ${r.start}-${r.end}/${buf.byteLength}`, 'content-length': String(r.end - r.start + 1), 'x-zhengze-cache': state } });
   return new Response(streamBytes(buf), { headers: { ...base, 'content-length': String(buf.byteLength), 'x-zhengze-cache': state } });
 }
-// 云空间的几件事（存、挪到「已替换」、设为组织内可阅读），用正则的应用身份；拿 tenant token 一次请求只拿一回。
-// later：不必等的收尾（设可阅读、挪旧文件），有 ctx 的交给 waitUntil，没有的等它做完
+// 云空间的几件事（存、挪到「已替换」、关闭链接分享），用正则的应用身份；拿 tenant token 一次请求只拿一回。
+// later：不必等的收尾（关闭链接分享、挪旧文件），有 ctx 的交给 waitUntil，没有的等它做完
 export type DriveOps = {
   put: (key: string, folderName: string, fileName: string, bytes: Uint8Array, type: string) => Promise<string>;
   retire: (token: string) => Promise<unknown>;
@@ -1466,7 +1567,7 @@ export function driveOps(env: Env, ctx: Ctx): DriveOps {
   return {
     put: async (key, folderName, fileName, bytes, type) => driveUploadTo(env, await get(), key, folderName, fileName, bytes, type),
     retire: async (token) => driveRetire(env, await get(), token),
-    share: async (token) => shareTenantReadable(await get(), token, 'file'),
+    share: async (token) => shareMembersOnly(await get(), token, 'file'),
     later: async (p) => { const q = p.catch(() => null); if (ctx) ctx.waitUntil(q); else await q; },
   };
 }
@@ -1569,7 +1670,7 @@ export type SnapshotUploadDeps = {
   put: (key: string, folderName: string, fileName: string, bytes: Uint8Array) => Promise<string>;
   save: (token: string) => Promise<string>;
   drop: (token: string) => Promise<unknown>;      // 记不下来的，传上去的文件挪走
-  after?: (token: string) => Promise<unknown>;     // 设为组织内可阅读
+  after?: (token: string) => Promise<unknown>;     // 关闭链接分享
 };
 export async function uploadSnapshotPdf(d: SnapshotUploadDeps, name: string, bytes: Uint8Array): Promise<string> {
   const bad = snapshotPdfCheck(name, bytes.byteLength) ?? (isPdfBytes(bytes) ? null : '这不是 PDF 文件，请在 Overleaf 点 Download PDF 下载后上传');
@@ -1657,7 +1758,7 @@ async function snapshotPdfSync(env: Env) {
       const bytes = await exportDownload(auth, g.file);
       const file = await driveUploadTo(env, auth, periodKey(t.period_start), periodFolderName(t.period_start), driveFileName(t, '稿件', 'pdf'), bytes, 'application/pdf');
       const old = await save(t.snapshot_id, 'done', { file });
-      await shareTenantReadable(auth, file, 'file');
+      await shareMembersOnly(auth, file, 'file');
       if (old) console.log('换下的快照 PDF', await driveRetire(env, auth, old));
     } catch (e) { await save(t.snapshot_id, 'retry', { error: driveSaveFail(e) }); }
   }
@@ -1704,7 +1805,7 @@ export async function driveCheck(env: Env, ctx: Ctx, origin: string, o: { big?: 
   const at = new Date().toISOString().slice(0, 19).replace('T', ' ');
   const small = tinyPdf(`zhengze drive check ${at}`);
   const file = await run('一次上传（不超过 20MB）', async () => { const t = await driveUploadTo(env, auth, 'drive_check', DRIVE_CHECK_NAME, `自检-${at.replace(/:/g, '')}-小文件.pdf`, small, 'application/pdf'); return [t, `${await shortId(t)}，${small.byteLength} 字节`]; });
-  if (file) await run('文件设为组织内获得链接的人可阅读', async () => { const s = await shareTenantReadable(auth, file, 'file'); if (!s.startsWith('已')) throw new DriveError(s); return [true, s]; });
+  if (file) await run('文件关闭链接分享（只有中心成员可看）', async () => { const s = await shareMembersOnly(auth, file, 'file'); if (!s.startsWith('已')) throw new DriveError(s); return [true, s]; });
   if (o.big) {
     const big = tinyPdf(`zhengze drive check big ${at}`, 21 * 1024 * 1024);
     await run('分片上传（超过 20MB）', async () => { const t = await driveUploadTo(env, auth, 'drive_check', DRIVE_CHECK_NAME, `自检-${at.replace(/:/g, '')}-大文件.pdf`, big, 'application/pdf'); return [t, `${await shortId(t)}，${big.byteLength} 字节`]; });
@@ -1869,6 +1970,62 @@ async function calendarSync(env: Env) {
     const evId = ev.event_id ? String(ev.event_id) : null, url = ev.vchat?.meeting_url ? String(ev.vchat.meeting_url) : null;
     const st = t.start_ts != null ? Number(t.start_ts) : null, en = t.end_ts != null ? Number(t.end_ts) : null;
     await withUser(env, null, (sql) => sql`select public.calendar_push_done(${Number(t.job_id)}::bigint, ${r?.code === 0}::boolean, ${err}::text, ${evId}::text, ${url}::text, ${st}::bigint, ${en}::bigint)`);
+  }
+}
+// ---------- 面试日程（0363）：初面、二面时间写进飞书日历 ----------
+// 照中心日历的写法（feishu、addAttendees）：写在正则应用自己的日历（或参数 hr_interview_calendar_id 指定的日历），
+// 日程私密，参会人为面试官、经办人等，带飞书提醒；改时间改日程，关闭面试删日程
+export type InterviewPush = { job_id: string | number; act: string; application_id: string; round: string; event_id: string | null; summary: string;
+  description: string | null; start_ts: string | number | null; end_ts: string | number | null; attendees: string[] | null; calendar_id: string | null; remind_minutes: number | null };
+export function interviewEventBody(t: InterviewPush, origin: string, mode: 'create' | 'update') {
+  const times = { start_time: { timestamp: String(t.start_ts), timezone: 'Asia/Shanghai' }, end_time: { timestamp: String(t.end_ts), timezone: 'Asia/Shanghai' } };
+  const desc = String(t.description ?? '').replace(/(^|\n)#\/(hr\/recruit\?case=[0-9a-f-]{36})$/, (_m, a, path) => `${a}${origin}/#/${path}`).slice(0, 4000);
+  const mins = Math.max(0, Math.min(1440, Math.round(Number(t.remind_minutes ?? 15)) || 0));
+  const body: any = { summary: t.summary, description: desc, ...times, need_notification: false, visibility: 'private', reminders: [{ minutes: mins }] };
+  if (mode === 'create') body.vchat = { vc_type: 'vc' };
+  return body;
+}
+async function interviewCalendarSync(env: Env) {
+  const todo = (await withUser(env, null, (sql) => sql`select * from public.hr_calendar_todo()`).catch(() => [])) as unknown as InterviewPush[];
+  if (!todo.length) return;
+  const auth = await tenantAuth(env);
+  const done = (t: InterviewPush, ok: boolean, err: string | null, evId: string | null = null) =>
+    withUser(env, null, (sql) => sql`select public.hr_calendar_done(${Number(t.job_id)}::bigint, ${ok}::boolean, ${err}::text, ${evId}::text)`).catch((e) => console.error('面试日程回写', e));
+  if (!auth) { for (const t of todo) await done(t, false, '没有拿到正则的应用身份'); return; }
+  const json = { ...auth, 'content-type': 'application/json; charset=utf-8' };
+  let calId = todo[0].calendar_id ? await centerCalendarId(env, String(todo[0].calendar_id), auth) : null;
+  if (!calId) {
+    const p = await feishu('/calendar/v4/calendars/primary', { method: 'POST', headers: json, body: '{}' }).catch(() => null);
+    const c = p?.code === 0 ? p.data?.calendars?.[0]?.calendar?.calendar_id : null;
+    calId = c ? String(c) : null;
+  }
+  if (!calId) { for (const t of todo) await done(t, false, '没有找到写面试日程的日历'); return; }
+  const base = `/calendar/v4/calendars/${encodeURIComponent(calId)}/events`;
+  const origin = env.NOTICE_ORIGIN || SITE;
+  for (const t of todo) {
+    let r: any;
+    if (t.act === 'delete') {
+      if (!t.event_id) { await done(t, true, null); continue; }
+      r = await feishu(`${base}/${encodeURIComponent(t.event_id)}?need_notification=false`, { method: 'DELETE', headers: auth }).catch((e) => ({ code: -1, msg: String(e) }));
+      if (r?.code !== 0 && goneMsg(r)) r = { code: 0 };
+      await done(t, r?.code === 0, r?.code === 0 ? null : `飞书返回 ${r?.code}：${String(r?.msg ?? '').slice(0, 200)}`);
+      continue;
+    }
+    if (t.start_ts == null || t.end_ts == null) { await done(t, true, null); continue; }
+    let evId = t.event_id;
+    if (evId) {
+      r = await feishu(`${base}/${encodeURIComponent(evId)}`, { method: 'PATCH', headers: json, body: JSON.stringify(interviewEventBody(t, origin, 'update')) }).catch((e) => ({ code: -1, msg: String(e) }));
+      if (r?.code !== 0 && goneMsg(r)) evId = null;
+    }
+    if (!evId) {
+      r = await feishu(`${base}?user_id_type=open_id`, { method: 'POST', headers: json, body: JSON.stringify(interviewEventBody(t, origin, 'create')) }).catch((e) => ({ code: -1, msg: String(e) }));
+      evId = r?.code === 0 && r.data?.event?.event_id ? String(r.data.event.event_id) : null;
+    }
+    if (evId && r?.code === 0) {
+      const note = await addAttendees(base, evId, json, (t.attendees ?? []).map(String)).catch(() => '');
+      if (note && !/^参会人已加/.test(note)) console.log('面试日程参会人', t.application_id, note);
+    }
+    await done(t, r?.code === 0, r?.code === 0 ? null : `飞书返回 ${r?.code}：${String(r?.msg ?? '').slice(0, 200)}`, evId);
   }
 }
 // 研讨会群里的现场卡片：当前哪一份、在哪一段（跟着会议幻灯）、签到人数、议程；散会后改为小结。来自业务的文字一律按纯文本放
@@ -2138,6 +2295,129 @@ async function avatarSync(env: Env) {
     await withUser(env, null, (sql) => sql`select public.feishu_avatar_save(${t.user_id}::uuid, ${/^https:\/\/\S+$/.test(url) ? url : null})`).catch((e) => console.error('存飞书头像', e));
   }
 }
+// ---------- 飞书通讯录比对（0413） ----------
+// 每小时一轮，每轮最多 100 个在用账号，每个账号约 20 小时查一次：
+//   有 union_id 的按 union_id 查：离职（is_resigned）或查得到但已改名的记进 contact_change，通知人事岗；
+//   只有 open_id 的，用登录应用和发消息应用各试一次按 open_id 换 union_id，换到即 feishu_union_found（必要时把重复账号并回）。
+// 需要应用有通讯录读取权限（contact:user.base:readonly 及 contact:user.employee:readonly 读在职状态）；查不到的人不算离职。
+type FeishuGet = (path: string, init: RequestInit) => Promise<any>;
+export async function appToken(get: FeishuGet, appId?: string, secret?: string): Promise<string | null> {
+  if (!appId || !secret) return null;
+  const tok = await get('/auth/v3/tenant_access_token/internal', { method: 'POST', headers: { 'content-type': 'application/json; charset=utf-8' },
+    body: JSON.stringify({ app_id: appId, app_secret: secret }) }).catch(() => null);
+  return tok?.tenant_access_token ? String(tok.tenant_access_token) : null;
+}
+export async function contactSync(env: Env, run: Run = pgRun(env), get: FeishuGet = feishu) {
+  const todo = await run(null, 'select user_id, open_id, union_id from public.feishu_contact_todo(100)', []) as { user_id: string; open_id: string | null; union_id: string | null }[];
+  if (!todo.length) return { checked: 0 };
+  const apps = [[env.FEISHU_APP_ID, env.FEISHU_APP_SECRET], ...(env.FEISHU_BOT_APP_ID && env.FEISHU_BOT_APP_ID !== env.FEISHU_APP_ID ? [[env.FEISHU_BOT_APP_ID, env.FEISHU_BOT_APP_SECRET]] : [])];
+  const toks = (await Promise.all(apps.map(([a, b]) => appToken(get, a, b)))).filter(Boolean) as string[];
+  if (!toks.length) throw new Error('取不到飞书应用凭证');
+  const batch = async (tok: string, type: 'union_id' | 'open_id', ids: string[]) => {
+    const r = await get(`/contact/v3/users/batch?user_id_type=${type}&${ids.map((x) => `user_ids=${encodeURIComponent(x)}`).join('&')}`, { headers: { authorization: `Bearer ${tok}` } }).catch(() => null);
+    if (r?.code !== 0) { console.error('通讯录比对', type, r?.code, String(r?.msg ?? '').slice(0, 120)); return [] as any[]; }
+    return (r.data?.items ?? []) as any[];
+  };
+  const done: string[] = []; let found = 0;
+  const withUnion = todo.filter((t) => t.union_id);
+  for (let i = 0; i < withUnion.length; i += 50) {
+    const part = withUnion.slice(i, i + 50);
+    for (const it of await batch(toks[0], 'union_id', part.map((t) => t.union_id!))) {
+      if (!it?.union_id) continue;
+      const gone = !!(it.status?.is_resigned || it.status?.is_exited);
+      await run(null, 'select public.feishu_contact_note($1::text, $2::text, $3::text, $4::text, $5::text::boolean)', ['sync', String(it.union_id), null, it.name ? String(it.name) : null, String(gone)]);
+    }
+    done.push(...part.map((t) => t.user_id));
+  }
+  const openOnly = todo.filter((t) => !t.union_id && t.open_id);
+  for (let i = 0; i < openOnly.length; i += 50) {
+    const part = openOnly.slice(i, i + 50);
+    const left = new Set(part.map((t) => t.open_id!));
+    for (const tok of toks) {
+      if (!left.size) break;
+      for (const it of await batch(tok, 'open_id', [...left])) {
+        if (!it?.open_id || !it?.union_id || !left.has(String(it.open_id))) continue;
+        left.delete(String(it.open_id));
+        const [r] = await run(null, 'select public.feishu_union_found($1::text, $2::text) as r', [String(it.open_id), String(it.union_id)]);
+        if (r?.r === 'bound' || r?.r === 'merged') found++;
+      }
+    }
+    done.push(...part.map((t) => t.user_id));
+  }
+  await run(null, 'select public.feishu_contact_checked($1::text::uuid[])', [`{${done.join(',')}}`]);
+  return { checked: done.length, found };
+}
+
+// ---------- 本单位租户（0413） ----------
+// 依次用环境变量 FEISHU_TENANT_KEY、库里记下的值、飞书接口 tenant/v2/tenant/query（取到即记下）。都取不到的返回 null，登录处拒绝
+let tenantCache: string | null = null;
+export async function tenantKeyOf(env: Env, run: Run, get: FeishuGet = feishu): Promise<string | null> {
+  if (env.FEISHU_TENANT_KEY) return env.FEISHU_TENANT_KEY;
+  if (tenantCache) return tenantCache;
+  const [row] = await run(null, 'select public.feishu_tenant_key() as k', []).catch(() => [null]);
+  if (row?.k) return (tenantCache = String(row.k));
+  const tok = await appToken(get, env.FEISHU_APP_ID, env.FEISHU_APP_SECRET);
+  const r = tok ? await get('/tenant/v2/tenant/query', { headers: { authorization: `Bearer ${tok}` } }).catch(() => null) : null;
+  const k = r?.code === 0 ? r.data?.tenant?.tenant_key : null;
+  if (!k) { console.error('取本单位 tenant_key', r?.code, String(r?.msg ?? '').slice(0, 120)); return null; }
+  const [saved] = await run(null, 'select public.feishu_tenant_save($1::text) as k', [String(k)]);
+  return (tenantCache = String(saved?.k ?? k));
+}
+
+// ---------- 飞书事件订阅（0413）：通讯录里有人离职、被删除或改名 ----------
+// 在飞书开发者后台「事件与回调」把请求地址设为 <对外地址>/feishu/event，订阅 contact.user.updated_v3、contact.user.deleted_v3。
+// 设了 Encrypt Key 的同时在 Worker 设 FEISHU_ENCRYPT_KEY；校验令牌 FEISHU_VERIFICATION_TOKEN 与卡片回调同一个
+async function feishuDecrypt(key: string, enc64: string): Promise<string> {
+  const k = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(key)));
+  const raw = Uint8Array.from(atob(enc64), (c) => c.charCodeAt(0));
+  const ck = await crypto.subtle.importKey('raw', k, { name: 'AES-CBC' }, false, ['decrypt']);
+  return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-CBC', iv: raw.slice(0, 16) }, ck, raw.slice(16)));
+}
+export async function feishuEvent(req: Request, env: Env, run: Run, tenant: () => Promise<string | null>): Promise<Response> {
+  const raw = await req.text();
+  if (raw.length > 200_000) return json({ error: 'too large' }, 413);
+  let b: any = null;
+  try { b = JSON.parse(raw); } catch { return json({ error: 'bad request' }, 400); }
+  if (typeof b?.encrypt === 'string') {
+    if (!env.FEISHU_ENCRYPT_KEY) return json({ error: 'forbidden' }, 403);
+    const sig = req.headers.get('x-lark-signature');
+    if (sig) {
+      const want = await sha256hex(`${req.headers.get('x-lark-request-timestamp') ?? ''}${req.headers.get('x-lark-request-nonce') ?? ''}${env.FEISHU_ENCRYPT_KEY}${raw}`);
+      if (!same(want, sig)) return json({ error: 'forbidden' }, 403);
+    }
+    try { b = JSON.parse(await feishuDecrypt(env.FEISHU_ENCRYPT_KEY, b.encrypt)); } catch { return json({ error: 'bad request' }, 400); }
+  } else if (env.FEISHU_ENCRYPT_KEY) return json({ error: 'forbidden' }, 403);
+  const tok = b?.token ?? b?.header?.token;
+  if (!env.FEISHU_VERIFICATION_TOKEN || tok !== env.FEISHU_VERIFICATION_TOKEN) return json({ error: 'forbidden' }, 403);
+  if (b.type === 'url_verification') return json({ challenge: String(b.challenge ?? '') });
+  const type = String(b.header?.event_type ?? '');
+  const tk = await tenant();
+  if (!tk || b.header?.tenant_key !== tk) return json({ error: 'forbidden' }, 403);
+  const obj = b.event?.object ?? {};
+  if (type === 'contact.user.deleted_v3' || type === 'contact.user.updated_v3') {
+    const gone = type === 'contact.user.deleted_v3' || !!(obj.status?.is_resigned || obj.status?.is_exited);
+    await run(null, 'select public.feishu_contact_note($1::text, $2::text, $3::text, $4::text, $5::text::boolean)',
+      ['event', obj.union_id ? String(obj.union_id) : null, obj.open_id ? String(obj.open_id) : null, obj.name ? String(obj.name) : null, String(gone)]);
+  }
+  return json({});
+}
+
+// 群里 @ 人：登录应用与发消息应用不是同一个时，登录时记下的 open_id 在发消息应用下不能用，按 union_id 换成发消息应用的 open_id
+export async function botOpenIds(env: Env, botToken: string, rows: { name: string; feishu_union_id: string | null; feishu_open_id: string | null }[], get: FeishuGet = feishu) {
+  const same = !env.FEISHU_BOT_APP_ID || env.FEISHU_BOT_APP_ID === env.FEISHU_APP_ID;
+  const out = new Map<string, string>();
+  for (const r of rows) {
+    if (out.has(r.name)) continue;
+    if (r.feishu_union_id) {
+      const u = await get(`/contact/v3/users/${encodeURIComponent(r.feishu_union_id)}?user_id_type=union_id`, { headers: { authorization: `Bearer ${botToken}` } }).catch(() => null);
+      const oid = u?.code === 0 ? String(u.data?.user?.open_id ?? '') : '';
+      if (/^ou_[0-9a-z]{10,64}$/.test(oid)) { out.set(r.name, oid); continue; }
+    }
+    if (same && r.feishu_open_id && /^ou_/.test(r.feishu_open_id)) out.set(r.name, r.feishu_open_id);
+  }
+  return out;
+}
+
 // ---------- 组内宣传发到网站（0283） ----------
 // 审批通过、选了网站的宣传，在网站仓库开分支 news/promotion-<编号>，新增 content/news/zh|en/<日期>-<文件名>.md，向 main 提 PR；不直接推 main。
 // 网站按 en 目录列新闻，只有 zh 的不显示，所以总是两个文件都写；没有英文稿的 en 暂用中文，在 PR 里注明。
@@ -2187,6 +2467,102 @@ export function b64utf8(s: string) {
   for (let i = 0; i < b.length; i += 0x8000) out += String.fromCharCode(...b.subarray(i, i + 0x8000));
   return btoa(out);
 }
+// 网站仓库的 GitHub 接口（新闻、人员、论文 PR 共用）。令牌须对网站仓库有 Contents 与 Pull requests 的读写权限
+type GhRes = { ok: boolean; status: number; j: any; msg: string };
+export function ghClient(repo: string, token: string, go: typeof fetch = fetch) {
+  return async (path: string, method = 'GET', body?: unknown): Promise<GhRes> => {
+    const r = await go(`https://api.github.com/repos/${repo}${path}`, {
+      method, body: body === undefined ? undefined : JSON.stringify(body),
+      headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'zhengze-news', 'content-type': 'application/json' },
+    }).catch((e) => ({ ok: false, status: 0, json: async () => ({ message: String(e) }) }) as any);
+    const j = await r.json().catch(() => ({})) as any;
+    return { ok: !!r.ok, status: Number(r.status), j, msg: `GitHub 返回 ${r.status}：${String(j?.message ?? '').slice(0, 120)}` };
+  };
+}
+const siteRepo = (env: Env) => ({ repo: env.GITHUB_NEWS_REPO ?? '', token: env.GITHUB_NEWS_TOKEN || env.GITHUB_ISSUE_TOKEN || '' });
+export function b64utf8decode(b: string) {
+  const bin = atob(String(b).replace(/\s+/g, ''));
+  return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+}
+// 网站人员、论文的 yml：只写顶层的简单键；数组写成「- 项」，空数组写 []
+const ymlVal = (v: unknown) => typeof v === 'number' ? String(v)
+  : /^[A-Za-z][A-Za-z0-9 ._-]*$/.test(String(v)) && !/^(true|false|null|yes|no|on|off|y|n)$/i.test(String(v)) && !/ $/.test(String(v)) ? String(v) : yamlStr(String(v));
+export function siteYaml(fields: Record<string, unknown>) {
+  const out: string[] = [];
+  for (const [k, v] of Object.entries(fields)) {
+    if (v === null || v === undefined) continue;
+    if (Array.isArray(v)) { out.push(v.length ? `${k}:\n${v.map((x) => `  - ${ymlVal(x)}`).join('\n')}` : `${k}: []`); continue; }
+    out.push(`${k}: ${ymlVal(v)}`);
+  }
+  return out.join('\n') + '\n';
+}
+// 改已有 yml 的顶层键：值为 null 的删掉这一行；没有的加在末尾。只改单行的键（类别、离开年月）
+export function sitePatch(text: string, fields: Record<string, unknown>) {
+  let lines = text.replace(/\r\n?/g, '\n').replace(/\n+$/, '').split('\n');
+  for (const [k, v] of Object.entries(fields)) {
+    const re = new RegExp(`^${k.replace(/[^\w]/g, '')}:`);
+    const i = lines.findIndex((l) => re.test(l));
+    if (v === null || v === undefined) { if (i >= 0) lines = lines.filter((_, j) => j !== i); continue; }
+    const line = `${k}: ${ymlVal(v)}`;
+    if (i >= 0) lines[i] = line; else lines.push(line);
+  }
+  return lines.join('\n') + '\n';
+}
+export type SiteChangeRow = { id: string; seq: number; kind: string; path: string; op: 'create' | 'patch'; slug: string; fields: Record<string, unknown>; title: string; summary: string };
+// 一项网站改动提一个 PR：建分支、写文件、开 PR。返回 PR，或 skipped（改完与原文件相同）
+export async function siteChangePr(gh: ReturnType<typeof ghClient>, repo: string, c: SiteChangeRow): Promise<{ number: number; url: string } | { skipped: string }> {
+  const branch = `site/${c.kind.replace('_', '-')}-${c.seq}`;
+  const ex = await gh(`/pulls?state=open&head=${encodeURIComponent(`${repo.split('/')[0]}:${branch}`)}`);
+  if (ex.ok && Array.isArray(ex.j) && ex.j[0]?.number) return { number: Number(ex.j[0].number), url: String(ex.j[0].html_url ?? '') };
+  const fpath = `/contents/${c.path.split('/').map(encodeURIComponent).join('/')}`;
+  const cur = await gh(`${fpath}?ref=main`);
+  if (!cur.ok && cur.status !== 404) throw new Error(`读网站文件失败，${cur.msg}`);
+  const old = cur.ok && typeof cur.j?.content === 'string' ? b64utf8decode(cur.j.content) : null;
+  // 新加入的人网站上已有同名条目：当作重新加入，只改类别、去掉离开年月
+  const content = old === null
+    ? (c.op === 'create' ? siteYaml(c.fields) : null)
+    : sitePatch(old, c.op === 'create' && c.kind === 'person_join' ? { category: c.fields.category, leftAt: null } : c.op === 'create' ? {} : c.fields);
+  if (content === null) throw new Error(`网站上没有 ${c.path}，请在人员档案里核对网站人员条目`);
+  if (old !== null && c.op === 'create' && c.kind !== 'person_join') throw new Error(`网站已有 ${c.path}，请核对是否已加过`);
+  if (old !== null && content === old.replace(/\r\n?/g, '\n').replace(/\n+$/, '') + '\n') return { skipped: '网站上已是这样，不用改' };
+  const ref = await gh('/git/ref/heads/main');
+  const sha = ref.j?.object?.sha;
+  if (!ref.ok || !sha) throw new Error(`读 main 失败，${ref.msg}`);
+  const mk = await gh('/git/refs', 'POST', { ref: `refs/heads/${branch}`, sha });
+  if (!mk.ok) {
+    if (mk.status !== 422) throw new Error(`建分支失败，${mk.msg}`);
+    const up = await gh(`/git/refs/heads/${branch}`, 'PATCH', { sha, force: true });
+    if (!up.ok) throw new Error(`重置分支失败，${up.msg}`);
+  }
+  const put = await gh(fpath, 'PUT', { message: `${c.title}（正则网站改动第 ${c.seq} 号）`, content: b64utf8(content), branch, ...(cur.ok && cur.j?.sha ? { sha: cur.j.sha } : {}) });
+  if (!put.ok) throw new Error(`写文件失败，${put.msg}`);
+  const pr = await gh('/pulls', 'POST', { title: c.title, head: branch, base: 'main',
+    body: [`由正则自动提交（网站改动第 ${c.seq} 号）。`, '', c.summary, '', `- 文件：\`${c.path}\``, '', '合并即发布到网站；不改请直接关闭本 PR，正则会通知相关的人。'].join('\n') });
+  if (!pr.ok || !pr.j?.number) throw new Error(`开 PR 失败，${pr.msg}`);
+  return { number: Number(pr.j.number), url: String(pr.j.html_url ?? '') };
+}
+// 人员加入、身份变更、离开与成果录用 → 网站 PR（0410）。没设仓库或令牌的留在队列里，不转人工
+async function siteChangeSync(env: Env, run: Run = pgRun(env), go: typeof fetch = fetch) {
+  const { repo, token } = siteRepo(env);
+  if (!token || !/^[\w.-]+\/[\w.-]+$/.test(repo)) return;
+  const gh = ghClient(repo, token, go);
+  const todo = await run(null, 'select id, seq, kind, path, op, slug, fields, title, summary from public.site_change_todo()', []);
+  for (const c of todo as SiteChangeRow[]) {
+    let res: { number: number; url: string } | { skipped: string } | null = null; let err: string | null = null;
+    try { res = await siteChangePr(gh, repo, { ...c, fields: typeof c.fields === 'string' ? JSON.parse(c.fields) : c.fields }); }
+    catch (e: any) { err = String(e?.message ?? e).slice(0, 300); }
+    if (res && 'skipped' in res) await run(null, 'select public.site_change_skip($1::text::uuid, $2::text)', [c.id, res.skipped]);
+    else await run(null, 'select public.site_change_save($1::text::uuid, $2::text::int, $3::text, $4::text, $5::text)', [c.id, res ? String(res.number) : null, res?.url ?? null, err, c.slug]);
+  }
+  const open = await run(null, 'select id, seq, pr_number from public.site_change_open()', []);
+  for (const o of open as any[]) {
+    const r = await gh(`/pulls/${Number(o.pr_number)}`);
+    if (!r.ok) { console.error('查网站 PR', o.seq, r.msg); continue; }
+    const state = r.j.merged || r.j.merged_at ? 'merged' : r.j.state === 'closed' ? 'closed' : 'open';
+    await run(null, 'select public.site_change_pr($1::text::uuid, $2::text)', [o.id, state]);
+  }
+}
+export { siteChangeSync };
 async function websiteSync(env: Env) {
   const repo = env.GITHUB_NEWS_REPO ?? '';
   // 网站和正则同一个仓库，令牌沿用反馈转议题的那个；单独设了 GITHUB_NEWS_TOKEN 的以它为准
@@ -2197,14 +2573,7 @@ async function websiteSync(env: Env) {
       .catch((e) => console.error('网站新闻转人工', e));
     return;
   }
-  const gh = async (path: string, method = 'GET', body?: unknown) => {
-    const r = await fetch(`https://api.github.com/repos/${repo}${path}`, {
-      method, body: body === undefined ? undefined : JSON.stringify(body),
-      headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'zhengze-news', 'content-type': 'application/json' },
-    }).catch((e) => ({ ok: false, status: 0, json: async () => ({ message: String(e) }) }) as any);
-    const j = await r.json().catch(() => ({})) as any;
-    return { ok: !!r.ok, status: Number(r.status), j, msg: `GitHub 返回 ${r.status}：${String(j?.message ?? '').slice(0, 120)}` };
-  };
+  const gh = ghClient(repo, token);
   const todo = await withUser(env, null, (sql) => sql`select id, seq, decided_on, title, category, summary, cover, slug, body, title_en, summary_en, body_en from public.promotion_website_todo()`)
     .catch((e) => { console.error('网站新闻待办', e); return [] as any[]; });
   for (const t of todo as any[]) {
@@ -2237,7 +2606,8 @@ async function websiteSync(env: Env) {
     } catch (e: any) { err = String(e?.message ?? e).slice(0, 300); }
     await withUser(env, null, (sql) => sql`select public.promotion_website_save(${t.id}::uuid, ${num}, ${url}, ${err})`).catch((e) => console.error('存网站 PR', e));
   }
-  // 已开的 PR：合并了标为已发布，没合并就关了的通知审批人
+  // 已开的 PR：合并了标为已发布，没合并就关了的通知审批人。配了 webhook 的由 webhook 回来（0400），这里每小时兜底查一次
+  if (env.GITHUB_WEBHOOK_SECRET && new Date().getUTCMinutes() >= 5) return;
   const open = await withUser(env, null, (sql) => sql`select id, seq, pr_number from public.promotion_website_open()`)
     .catch((e) => { console.error('网站 PR 列表', e); return [] as any[]; });
   for (const o of open as any[]) {
@@ -2246,6 +2616,40 @@ async function websiteSync(env: Env) {
     const state = r.j.merged || r.j.merged_at ? 'merged' : r.j.state === 'closed' ? 'closed' : 'open';
     await withUser(env, null, (sql) => sql`select public.promotion_website_pr(${o.id}::uuid, ${state})`).catch((e) => console.error('存网站 PR 状态', e));
   }
+}
+
+// ---------- NAS 与 Aldine 是否通（0411） ----------
+// 连上了、回的不是 502/503/504/530 就算通；探测 8 秒超时
+export const NAS_DOWN = new Set([502, 503, 504, 530]);
+export async function probeSvc(svc: { fetch(req: Request): Promise<Response> } | undefined, path: string, ms = 8000): Promise<{ ok: boolean; status: number | null; error: string | null }> {
+  if (!svc) return { ok: false, status: null, error: '没有绑定' };
+  try {
+    const res = await Promise.race([svc.fetch(new Request(`http://localhost${path}`, { method: 'GET', redirect: 'manual' })),
+      new Promise<never>((_, no) => setTimeout(() => no(new Error(`${ms / 1000} 秒没有回应`)), ms))]);
+    await res.body?.cancel().catch(() => null);
+    return { ok: !NAS_DOWN.has(res.status), status: res.status, error: null };
+  } catch (e: any) { return { ok: false, status: null, error: String(e?.message ?? e).slice(0, 200) }; }
+}
+const nasRecord = (run: Run, svc: 'nas' | 'aldine', r: { ok: boolean; status: number | null; error: string | null }) =>
+  run(null, 'select public.nas_probe($1::text, $2::text::boolean, $3::text::int, $4::text)', [svc, String(r.ok), r.status === null ? null : String(r.status), r.error]);
+async function nasProbeAll(env: Env, run: Run = pgRun(env)) {
+  // 没绑 NAS 的环境（本地、演示）不探
+  if (env.NAS) await nasRecord(run, 'nas', await probeSvc(env.NAS, '/'));
+  if (env.ALDINE) await nasRecord(run, 'aldine', await probeSvc(env.ALDINE, '/nas/aldine/'));
+}
+
+export async function healthCheck(env: Env, run: Run = pgRun(env)): Promise<[Record<string, unknown>, number]> {
+  const [dbr, nas, aldine] = await Promise.all([
+    run(null, 'select current_user as role, (select count(*) from api.me)::int as me, public.health_status() as h', []).then((r) => r[0]).catch(() => null),
+    env.NAS ? probeSvc(env.NAS, '/', 5000) : Promise.resolve(null),
+    env.ALDINE ? probeSvc(env.ALDINE, '/nas/aldine/', 5000) : Promise.resolve(null),
+  ]);
+  const h = dbr ? (typeof dbr.h === 'string' ? JSON.parse(dbr.h) : dbr.h) ?? {} : {};
+  const db = !!dbr && dbr.role === 'app_api' && dbr.me === 0;
+  const cron = { last_tick: h.cron_last_at ?? null, fresh: !!h.cron_fresh, failing: h.cron_failing ?? [] };
+  const out = { ok: db && cron.fresh && nas?.ok !== false && aldine?.ok !== false, db,
+    nas: nas ? nas.ok : null, aldine: aldine ? aldine.ok : null, cron };
+  return [out, out.ok ? 200 : 503];
 }
 
 async function feedbackSync(env: Env) {
@@ -2377,23 +2781,39 @@ function fixArrays<R extends Record<string, unknown>>(rows: R[] & { columns?: { 
   return rows.map((r) => { const o: Record<string, unknown> = { ...r }; for (const c of cols) o[c] = pgArray(o[c]); return o as R; });
 }
 
-async function withUser<T>(env: Env, uid: string | null, fn: (sql: postgres.TransactionSql) => Promise<T>): Promise<T> {
+function pgClient(env: Env) {
   // 日期列（date）按数据库里的原文返回 YYYY-MM-DD。交给驱动会变成 JS 时间，序列化后带上时分秒，页面拼日期时出错
   // 2026-11-26 Hyperdrive 免费用量当天用完、全站报错：设了 DATABASE_URL 的直连 Supabase 连接池，不受 Hyperdrive 用量限制
   const direct = !!env.DATABASE_URL;
   const sql = postgres(direct ? env.DATABASE_URL! : env.HYPERDRIVE.connectionString, { max: 1, fetch_types: false, prepare: false,
     ...(direct ? { ssl: 'require' as const, connect_timeout: 10 } : {}),
     types: { date: { to: 1082, from: [1082], serialize: (x: unknown) => (x instanceof Date ? x.toISOString().slice(0, 10) : String(x)), parse: (x: string) => x } } });
-  try {
-    return (await sql.begin(async (tx) => {
-      // 直连时切到接口角色 app_api，权限与走 Hyperdrive 时相同；连接账号本身就是 app_api 或无权切换的，不切
-      if (direct) await tx`select set_config('role', 'app_api', true) where current_user <> 'app_api' and pg_has_role(current_user, 'app_api', 'SET')`;
-      await tx`select set_config('app.uid', ${uid ?? ''}, true)`;
-      return fn(tx);
-    })) as T;
-  } finally {
-    await sql.end({ timeout: 1 });
-  }
+  return { sql, direct };
+}
+// via：经令牌来的请求写「通道:token:<令牌编号>」，如 mcp:token:…、rest:token:…；事务里设 app.channel 与 app.via，审计与 api_call 据此区分本人和智能体（0412）
+async function inTx<T>(c: ReturnType<typeof pgClient>, uid: string | null, via: string | undefined, fn: (sql: postgres.TransactionSql) => Promise<T>): Promise<T> {
+  return (await c.sql.begin(async (tx) => {
+    // 直连时切到接口角色 app_api，权限与走 Hyperdrive 时相同；连接账号本身就是 app_api 或无权切换的，不切
+    if (c.direct) await tx`select set_config('role', 'app_api', true) where current_user <> 'app_api' and pg_has_role(current_user, 'app_api', 'SET')`;
+    const i = via ? via.indexOf(':') : -1;
+    await tx`select set_config('app.uid', ${uid ?? ''}, true), set_config('app.channel', ${i > 0 ? via!.slice(0, i) : ''}, true), set_config('app.via', ${i > 0 ? via!.slice(i + 1) : ''}, true),
+      // app.sys：没有登录身份的事务（定时任务、回调）。库里借经办人身份办事时，私信仍以「正则」发（0332）
+      set_config('app.sys', ${uid ? '' : 'on'}, true)`;
+    return fn(tx);
+  })) as T;
+}
+async function withUser<T>(env: Env, uid: string | null, fn: (sql: postgres.TransactionSql) => Promise<T>, via?: string): Promise<T> {
+  const c = pgClient(env);
+  try { return await inTx(c, uid, via, fn); }
+  finally { await c.sql.end({ timeout: 1 }); }
+}
+// 一次 MCP 调用（或一次令牌请求）共用一条连接：认令牌、读视图、记录都在这条连接上，各自一个事务；用完 end()
+export function pgSession(env: Env): { run: Run; end: () => Promise<void> } {
+  let c: ReturnType<typeof pgClient> | null = null;
+  return {
+    run: (uid, text, params, via) => inTx(c ??= pgClient(env), uid, via, (sql) => sql.unsafe(text, params as any)).then((r) => fixArrays(r as any)),
+    end: async () => { if (c) await c.sql.end({ timeout: 1 }); c = null; },
+  };
 }
 
 
@@ -2560,6 +2980,7 @@ const KIND: Record<NoticeKind, { bar: string; title: string; sub: string; tagCol
 export type NoticeBody = { text?: string; by?: string | null; at?: string | null; url?: string | null; btn?: string | null; all?: boolean | null; group?: boolean | null; kind?: string | null; tag?: string | null;
   act?: { kind?: string; unit?: string } | null;   // 能在卡片上直接办的动作
   done?: string | null;                            // 已在卡片上办完：这句话替换掉按钮
+  done_tag?: string | null;                        // 在别处办完后原地改的（0344）：标签用这个字（如「已办」），不标「已通过」
   img?: string | null; img_key?: string | null; img_note?: string | null;
   mention?: string[] | null;                       // 群通知里要 @ 的人（姓名），发出前按群成员换成飞书编号
   fallback?: string | null;                        // 反馈分工的兜底人（0184）：要 @ 的人不在群里时改 @ 他
@@ -2577,7 +2998,8 @@ export function noticeView(body: NoticeBody, origin: string, appId?: string) {
   const rule = NOTICE_RULES.find(([re]) => re.test(bare));
   const head = text.match(/^([^：「」，。]{2,16})：/);
   const done = typeof body.done === 'string' && body.done.trim() ? body.done.trim().slice(0, 60) : null;
-  const title = (head ? head[1] : rule ? rule[1] : '通知').replace(done ? /待同意$/ : /$^/, '已同意');
+  const doneTag = done && typeof body.done_tag === 'string' && body.done_tag.trim() ? body.done_tag.trim().slice(0, 8) : null;
+  const title = (head ? head[1] : rule ? rule[1] : '通知').replace(done && !doneTag ? /待同意$/ : /$^/, '已同意');
   const fields: [string, string][] = [];
   let rest = head ? text.slice(head[0].length) : text;
   for (const [re, names] of NOTICE_FIELDS) {
@@ -2588,12 +3010,12 @@ export function noticeView(body: NoticeBody, origin: string, appId?: string) {
   }
   if (fields.length) rest = rest.replace(/^[，。、\s]+/, '').replace(/[，、\s]*(课题负责人已同意)?[，、\s]*$/, (_, a) => (a ? a : '')).replace(/^，/, '');
   // 归类先看标题，标题看不出的再看正文里有没有要办的字样
-  const given = done ? 'pass' : body.kind && body.kind in KIND ? (body.kind as NoticeKind) : null;
+  const given = done ? (doneTag ? 'fyi' : 'pass') : body.kind && body.kind in KIND ? (body.kind as NoticeKind) : null;
   const kind: NoticeKind = given ?? (body.group === true ? (/提醒/.test(title) ? 'remind' : 'post')
     : /退回|不同意|未通过/.test(title) ? 'back' : /^待|待(同意|核对|审|确认|办|答复|接收|决定)/.test(title) ? 'todo' : /提醒|截止|逾期/.test(title) ? 'remind'
     : /已成立|已同意|已通过|已批准|已认定/.test(title) ? 'pass' : /待同意|待核对|待审|待确认|待办|待答复|派了任务/.test(bare) ? 'todo' : 'fyi');
   const act = kind === 'todo' || kind === 'remind' || kind === 'back';
-  const tag = typeof body.tag === 'string' && body.tag.trim() ? body.tag.trim().slice(0, 12) : KIND[kind].tag;
+  const tag = typeof body.tag === 'string' && body.tag.trim() ? body.tag.trim().slice(0, 12) : doneTag ?? KIND[kind].tag;
   // 时间按北京时间记，标明时区：飞书会话按各人客户端的时区显示，两处可能对不上（#128）
   const sub = [rule && rule[1] !== title ? rule[1] : '', body.at ? `${body.at} 北京时间` : ''].filter(Boolean).join(' · ') || '正则';
   return { kind, title, tag, sub, fields, text: rest || undefined, all: body.all === true, done,
@@ -2727,11 +3149,18 @@ export function sessionCard(spec: SessionCardSpec, body: NoticeBody, origin: str
 
 // ---------- 读视图、调函数：页面接口和 MCP 接口共用 ----------
 // run：以某人的身份执行一条带参数的语句。线上走 Hyperdrive；测试里换成内存数据库。
-export type Run = (uid: string | null, text: string, params: unknown[]) => Promise<any[]>;
-const pgRun = (env: Env): Run => (uid, text, params) => withUser(env, uid, (sql) => sql.unsafe(text, params as any)).then((r) => fixArrays(r as any));
-async function readView(run: Run, uid: string, view: string, filters: [string, string][], limit = 2000) {
+export type Run = (uid: string | null, text: string, params: unknown[], via?: string) => Promise<any[]>;
+const pgRun = (env: Env): Run => (uid, text, params, via) => withUser(env, uid, (sql) => sql.unsafe(text, params as any), via).then((r) => fixArrays(r as any));
+// 一次最多读 VIEW_CAP 行。多取一行看是否超出：超出的标 truncated，页面和 MCP 都会说明只给了前若干行，不再悄悄截断（0-7）
+export const VIEW_CAP = 2000;
+export async function readViewPage(run: Run, uid: string, view: string, filters: [string, string][], limit = VIEW_CAP) {
+  const n = Math.max(1, Math.min(VIEW_CAP, Math.floor(limit) || VIEW_CAP));
   const where = filters.map(([k], i) => `${k}::text = $${i + 1}`).join(' and ');
-  return run(uid, `select * from api.${view}${where ? ' where ' + where : ''} limit ${Math.max(1, Math.min(2000, Math.floor(limit) || 2000))}`, filters.map(([, v]) => v));
+  const rows = await run(uid, `select * from api.${view}${where ? ' where ' + where : ''} limit ${n + 1}`, filters.map(([, v]) => v));
+  return { rows: rows.slice(0, n), truncated: rows.length > n, limit: n };
+}
+async function readView(run: Run, uid: string, view: string, filters: [string, string][], limit = VIEW_CAP) {
+  return (await readViewPage(run, uid, view, filters, limit)).rows;
 }
 async function callRpc(run: Run, uid: string, fn: string, body: Record<string, unknown>) {
   const spec = RPC[fn];
@@ -2761,9 +3190,12 @@ export const newToken = () => 'clain_' + b64u(crypto.getRandomValues(new Uint8Ar
 
 // ---------- MCP：后台的全部视图和函数，以令牌持有人的身份开放给智能体 ----------
 // 无状态的 Streamable HTTP：每个 POST 一条 JSON-RPC 消息，直接回 JSON，不开 SSE。
-// 工具只有五个，视图和函数的名字作为参数传：九十多个视图、一百三十多个函数逐个列成工具，客户端装不下。
+// 工具清单就是下面的 MCP_TOOLS（「智能体接入」页的工具数和名单从它生成）；视图和函数的名字作为参数传：几百个视图和函数逐个列成工具，客户端装不下。
 // 密钥的保存和取用（/api/secret）不经 MCP 开放。
 const MCP_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
+// 只读的工具：调用记进 api_read_day，并抽样记 api_call（写操作仍逐条记 api_call）
+export const MCP_READ_TOOLS = new Set(['whoami', 'list_views', 'read_view', 'list_actions', 'research_units', 'milestones', 'assist_review', 'finance_meeting', 'aldine_projects', 'aldine_changes', 'file_link']);
+const readCount = (o: any) => typeof o?.count === 'number' ? o.count : Array.isArray(o) ? o.length : null;
 const str = { type: 'string' } as const;
 export const MCP_TOOLS = [
   { name: 'whoami', description: '当前令牌持有人的姓名、角色和权限。先调这个确认身份。', inputSchema: { type: 'object', properties: {} } },
@@ -2778,9 +3210,10 @@ export const MCP_TOOLS = [
     inputSchema: { type: 'object', required: ['action', 'args'], properties: { action: { ...str, description: '操作名，见 list_actions' }, args: { type: 'object', description: '参数名 → 值' } } } },
   // 密钥的保存有意不经 call_action 开放：这里只开一件窄事——研究单元的 API key，且只能写 unit 这一种。
   // 密文和掩码都由 worker 生成，调用方拿到的是「已保存」，完整的 key 由调用方自己保管、发给负责人。
-  { name: 'set_unit_key', description: '登记研究单元的 API key：加密保存到中台（等同「资产盘点 › 研究单元 API key」里的保存），并返回负责人的飞书编号，便于把新 key 发给负责人。需要可写令牌和 secret.manage 权限。保存后中台会通知负责人和名单内成员。',
+  { name: 'set_unit_key', description: '登记研究单元的 API key：加密保存到中台（等同「资产盘点 › 研究单元 API key」里的保存），并返回负责人的飞书编号，便于把新 key 发给负责人。需要可写令牌和 secret.manage 权限。保存后中台会通知负责人和名单内成员，并办结这个单元未办的「新建 key」。请一并传 key_id（平台上的 key 编号）。',
     inputSchema: { type: 'object', required: ['project', 'key'], properties: { project: { ...str, description: '研究单元（project）的编号' },
-      key: { ...str, description: '完整的 key，不要带空格' }, hint: { ...str, description: '掩码，省略则取 key 的前三位和后四位' } } } },
+      key: { ...str, description: '完整的 key，不要带空格' }, hint: { ...str, description: '掩码，省略则取 key 的前三位和后四位' },
+      key_id: { ...str, description: '平台上这枚 key 的编号；删除和调额度时按编号认 key，不再按尾号' } } } },
   // 研究目录（「研究 › 课题与研究单元」一页）：只读，与网页同一张视图（api.research_unit），可见性照网页
   { name: 'research_units', description: '列研究目录：每个研究单元的编号（id）、code、名称、所挂课题、负责人、状态（applying 申请中 / active 进行中 / ended 已结束）、在招募、主 Aldine 项目、本期阶段稿是否已交、本期双周表是否已登、连续未登记期数、最近里程碑（本稿最近的一个点：milestone_kind 类型、milestone_on 日期、会议、轮次、状态）。不含预算数字。默认不列已结束的；已结束的只有负责人、名单里的人、财务岗和中心负责人看得到。只读。',
     inputSchema: { type: 'object', properties: {
@@ -2808,16 +3241,21 @@ export const MCP_TOOLS = [
   // ---- 从 Aldine 交阶段稿：正则以令牌持有人的身份登录 Aldine（正则是 Aldine 的身份提供方），编译、取 PDF、存进正则，与网页上「从 Aldine 选项目」同一套 ----
   { name: 'aldine_projects', description: '列出令牌持有人在 Aldine 里看得到的项目（编号、名称、谁建的、最近改动），用于选要交阶段稿的项目。正则以持有人的身份登录 Aldine 读取，读完即退出。',
     inputSchema: { type: 'object', properties: {} } },
-  { name: 'aldine_snapshot', description: '从 Aldine 交本期阶段稿：正则编译该项目的 main 分支，取编出的 PDF 存进正则，并记下 main 当前的版本号。project 是研究单元编号（本人稿件已并入研究单元，不再有 kind=person）。aldine 省略时用该单元登记的主 Aldine 项目（read_view project 的 aldine_main）。authors（有改动的成员）省略时，按 Aldine 自上一份阶段稿以来的提交人对到名单，与网页一致。编译一次最多等约 50 秒：还没编完的返回 status=compiling 和 since，过半分钟用同样的参数加上 since 再调一次，直到 status=submitted。会改动生产数据，需要可写令牌，调用前先向使用者确认。',
+  { name: 'aldine_snapshot', description: '从 Aldine 交本期阶段稿：正则编译该项目的 main 分支，取编出的 PDF 存进正则，并记下 main 当前的版本号。project 是研究单元编号（本人稿件已并入研究单元，不再有 kind=person）。aldine 省略时用该单元绑定的 Aldine 项目（read_view project 的 aldine_project_id）；给了别的项目会被拒，没绑定的交了即绑定。authors（有改动的成员）省略时，按 Aldine 自上一份阶段稿以来的提交人对到名单，与网页一致。编译一次最多等约 50 秒：还没编完的返回 status=compiling 和 since，过半分钟用同样的参数加上 since 再调一次，直到 status=submitted。会改动生产数据，需要可写令牌，调用前先向使用者确认。',
     inputSchema: { type: 'object', required: ['project'], properties: {
       project: { ...str, description: '研究单元编号（read_view research_unit 或 project 可查）' },
-      aldine: { ...str, description: 'Aldine 项目编号，见 aldine_projects。省略时用研究单元的主 Aldine 项目' },
+      aldine: { ...str, description: 'Aldine 项目编号，见 aldine_projects。省略时用研究单元绑定的项目；只能是绑定的那个' },
       note: { ...str, description: '本期改了什么（选填，不超过 500 字）' },
       authors: { type: 'array', items: str, description: '选填：本期有改动的成员编号。省略则按 Aldine 提交人自动对' },
       session: { ...str, description: '选填：在报告申请里当场提交时，研讨会场次的编号，阶段稿与这一场的报告申请一起办' },
       since: { type: 'number', description: '上一次调用返回 status=compiling 时给的 since，原样带上' } } } },
+  { name: 'aldine_accepted', description: '从 Aldine 交录用稿：正则编译研究单元绑定的 Aldine 项目的 main 分支，取 PDF 存进正则，把这一轮投稿记为录用（打录用点、生成成果，并生成待核对的成果等级交秘书岗核对），成果上记下录用稿的版本号。submission 是投稿登记编号（read_view submission）。研究单元的负责人和名单里的人可交。编译没完的返回 status=compiling 和 since，带上 since 再调。会改动生产数据，需要可写令牌，调用前先向使用者确认。',
+    inputSchema: { type: 'object', required: ['submission'], properties: {
+      submission: { ...str, description: '投稿登记编号' },
+      aldine: { ...str, description: '选填：Aldine 项目编号；研究单元还没绑定时给，交了即绑定' },
+      since: { type: 'number', description: '上一次调用返回 status=compiling 时给的 since，原样带上' } } } },
   { name: 'aldine_changes', description: '读一个 Aldine 项目在一段时间内 main 分支上的提交，按人汇总（提交次数、改动的文件），用于双周表「成员分工」。给了 unit（研究单元编号）的按它的名单对人。只读。',
-    inputSchema: { type: 'object', required: ['aldine', 'from', 'to'], properties: { aldine: { ...str, description: 'Aldine 项目编号' },
+    inputSchema: { type: 'object', required: ['from', 'to'], properties: { aldine: { ...str, description: 'Aldine 项目编号；给了 unit 的可省略，读研究单元绑定的项目' },
       from: { ...str, description: '开始日期 YYYY-MM-DD（北京时间当天 0 点起）' }, to: { ...str, description: '结束日期 YYYY-MM-DD（不含这一天）' },
       unit: { ...str, description: '研究单元编号，选填' } } } },
   // ---- 文件：小文件用 base64 直接传（解码后不超过 10MB）；更大的用同一个令牌调 REST 接口，见使用说明 ----
@@ -2830,26 +3268,21 @@ export const MCP_TOOLS = [
     inputSchema: { type: 'object', required: ['kind', 'id'], properties: { kind: { ...str, enum: ['snapshot_pdf', 'material'], description: 'snapshot_pdf：阶段稿（id 是阶段稿编号）；material：报告材料（id 是报告申请编号）' },
       id: { ...str, description: '编号' } } } },
 ];
-const MCP_HINT = 'CLAIN 中台的后台接口。先用 whoami 确认身份；list_views / read_view 查数据，研究目录（各研究单元的状态、本期阶段稿和双周表、最近里程碑）用 research_units，里程碑与成果用 milestones（打点经 call_action 调 milestone_save）；list_actions / call_action 办理业务。四个基本对象：项目（学校一侧的经费）、经费卡、课题、研究单元。课题管钱（元，预算行只在课题上），研究单元管迭代（币）。支出一律先申请：submit_project_request 的 line_id（课题的预算行）必填，unit_id（哪个研究单元在用）选填，省略即课题自身的开销。课题的执行按研究单元分列读 topic_unit_exec（unit_id 为空的是课题自身），兑给各研究单元的币读 budget_coin_exchange，设备与在用的研究单元读 project_asset。名单、试做、双选意向、研讨会组织者挂在人员档案上：project_member、trial、recruit_interest、selection_roster 带 person_id 和档案姓名（没登录过的人 user_id 为空），选人读 person_pick；add_project_member、remove_project_member、start_trial、set_seminar_organizer(s) 的人员参数传 person_id（旧的账号 user_id 照收）。call_action 会改动生产数据，调用前先向使用者确认。set_unit_key 只用来登记研究单元的 API key。从 Aldine 交阶段稿用 aldine_projects 选项目、aldine_snapshot 提交；文件上传用 upload_snapshot_pdf、upload_pitch_material。';
+const MCP_HINT = 'CLAIN 中台的后台接口。先用 whoami 确认身份；list_views / read_view 查数据，研究目录（各研究单元的状态、本期阶段稿和双周表、最近里程碑）用 research_units，里程碑与成果用 milestones（打点经 call_action 调 milestone_save）；list_actions / call_action 办理业务。四个基本对象：项目（学校一侧的经费）、经费卡、课题、研究单元。课题管钱（元，预算行只在课题上），研究单元管迭代（币）。支出一律先申请：submit_project_request 的 line_id（课题的预算行）必填，unit_id（哪个研究单元在用）选填，省略即课题自身的开销。课题的执行按研究单元分列读 topic_unit_exec（unit_id 为空的是课题自身），兑给各研究单元的币读 budget_coin_exchange，设备与在用的研究单元读 project_asset。名单、试做、双选意向、研讨会组织者挂在人员档案上：project_member、trial、recruit_interest、selection_roster 带 person_id 和档案姓名（没登录过的人 user_id 为空），选人读 person_pick；add_project_member、remove_project_member、start_trial、set_seminar_organizer(s) 的人员参数传 person_id（旧的账号 user_id 照收）。call_action 会改动生产数据，调用前先向使用者确认。set_unit_key 只用来登记研究单元的 API key。集群同步程序和 API 对账机器人每一轮都调 sync_heartbeat（name 为 cluster 或 apikey），没有待办的轮次也调；key 操作单 unit_key_op 的 op 为 create、delete、quota（按 api_quota 调平台上的额度上限），办完调 finish_unit_key_op；成员离开时的集群账号停用单读 cluster_close，办完调 finish_cluster_close。从 Aldine 交阶段稿用 aldine_projects 选项目、aldine_snapshot 提交；文件上传用 upload_snapshot_pdf、upload_pitch_material。';
 const rpcErr = (id: unknown, code: number, message: string) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
 const bizError = (e: any) => (e?.code === '42501' || e?.code === 'P0001' ? String(e.message) : typeof e?.code === 'string' && /^(22|23)/.test(e.code) ? '数据不合法' : null);
 
 async function mcpTool(run: Run, who: TokenWho, name: string, a: Record<string, any>, vault?: string, ext?: McpExt) {
+  // 旧的 talent_ingest 令牌（0403 起不再能建）：一律拒绝
   if(who.scope==='talent_ingest')throw new Error('人才抽取已改为后台TokRouter API，请停用旧令牌');
   if(name==='call_action'&&a.action==='hr_talent_action'&&['extract','ignore_mail'].includes(a.args?.action))throw new Error('人才抽取由后台API任务执行');
   const uid = who.user_id, kw = typeof a.keyword === 'string' ? a.keyword.toLowerCase() : '';
-  const allowedViews=['mail_sync','mail_delivery'].includes(who.scope||'')?['me']:who.scope==='talent_ingest'?['me','hr_mail_pending','hr_mail','hr_mail_attachment','hr_talent']:null;
+  const allowedViews=['mail_sync','mail_delivery'].includes(who.scope||'')?['me']:null;
   const gmailActions=['hr_gmail_checkpoint','hr_ingest_gmail_page'];
   if(name==='call_action'&&gmailActions.includes(a.action)&&who.scope!=='mail_sync')throw Error('请使用邮件同步专用令牌');
-  const allowedActions=who.scope==='mail_delivery'?['hr_take_invitation','hr_finish_invitation','hr_read_attachment']:who.scope==='mail_sync'?['hr_mail_checkpoint','hr_ingest_mail_batch',...gmailActions]:who.scope==='talent_ingest'?['hr_talent_action','hr_read_attachment','hr_mail_note']:null;
+  const allowedActions=who.scope==='mail_delivery'?['hr_take_invitation','hr_finish_invitation','hr_read_attachment']:who.scope==='mail_sync'?['hr_mail_checkpoint','hr_ingest_mail_batch',...gmailActions]:null;
   if(['mail_sync','mail_delivery'].includes(who.scope||'')){
     if(name==='read_view'&&!allowedViews!.includes(a.view)||name==='call_action'&&!allowedActions!.includes(a.action))throw Error('邮件同步令牌不可执行此操作');
-  }
-  if(who.scope==='talent_ingest'){
-    const views=['me','hr_mail_pending','hr_mail','hr_mail_attachment','hr_talent'];
-    const actions=['hr_talent_action','hr_read_attachment','hr_mail_note'];
-    if(name==='read_view'&&!views.includes(a.view))throw Error('邮件抽取令牌不可读取此视图');
-    if(name==='call_action'&&(!actions.includes(a.action)||a.action==='hr_talent_action'&&!['extract','ignore_mail'].includes(a.args?.action)))throw Error('邮件抽取令牌不可执行此操作');
   }
   if (name === 'whoami') { const [me] = await readView(run, uid, 'me', []); return { ...me, token_can_write: who.can_write,token_scope:who.scope||'full' }; }
   if (name === 'list_views') {
@@ -2860,8 +3293,8 @@ async function mcpTool(run: Run, who: TokenWho, name: string, a: Record<string, 
   if (name === 'read_view') {
     if (typeof a.view !== 'string' || !VIEWS.has(a.view)) throw new Error('没有这个视图，请先用 list_views 查看');
     const filters = Object.entries(a.filters ?? {}).filter(([k]) => /^[a-z_]+$/.test(k)).map(([k, v]): [string, string] => [k, String(v)]);
-    const rows = await readView(run, uid, a.view, filters, typeof a.limit === 'number' ? a.limit : 200);
-    return { rows, count: rows.length };
+    const { rows, truncated, limit } = await readViewPage(run, uid, a.view, filters, typeof a.limit === 'number' ? a.limit : 200);
+    return truncated ? { rows, count: rows.length, truncated: true, note: `只给了前 ${limit} 行，后面还有：加筛选条件${limit < VIEW_CAP ? `，或把 limit 调大（上限 ${VIEW_CAP}）` : ''}` } : { rows, count: rows.length };
   }
   if (name === 'list_actions') return Object.entries(RPC).filter(([k]) => (!kw || k.includes(kw))&&(!allowedActions||allowedActions.includes(k))&&(!gmailActions.includes(k)||who.scope==='mail_sync')).sort(([x], [y]) => x.localeCompare(y)).map(([k, spec]) => ({ action: k, params: spec.map(([n, t]) => `${n}:${t}`) }));
   if (name === 'call_action') {
@@ -2885,6 +3318,8 @@ async function mcpTool(run: Run, who: TokenWho, name: string, a: Record<string, 
     try {
       // 与浏览器里的保存走同一个函数：加密、掩码、研究单元的校验、给负责人和成员的提醒都由它负责
       await run(uid, `select public.set_secret($1::text, $2::text::uuid, $3::text, $4::text)`, ['unit', project, await seal(vault, `unit:${project}`, key), hint]);
+      const keyId = typeof a.key_id === 'string' ? a.key_id.trim() : '';
+      if (keyId) await run(uid, `select public.set_unit_key_id($1::text::uuid, $2::text)`, [project, keyId.slice(0, 120)]);
       await log(true, null);
     } catch (e: any) { await log(false, bizError(e) ?? '服务器错误'); throw e; }
     const [owner] = await run(uid, `select * from public.unit_key_owner($1::text::uuid)`, [project]);
@@ -2934,7 +3369,7 @@ async function mcpTool(run: Run, who: TokenWho, name: string, a: Record<string, 
     const items = a.items === false ? undefined : await readView(run, uid, 'finmeet_item', []);
     return { sessions, ...(items ? { items } : {}), member: sessions.length > 0 || all.length > 0 };
   }
-  if (['aldine_projects', 'aldine_snapshot', 'aldine_changes', 'upload_snapshot_pdf', 'upload_pitch_material', 'file_link'].includes(name)) return agentTool(run, who, name, a, ext ?? {});
+  if (['aldine_projects', 'aldine_snapshot', 'aldine_accepted', 'aldine_changes', 'upload_snapshot_pdf', 'upload_pitch_material', 'file_link'].includes(name)) return agentTool(run, who, name, a, ext ?? {});
   throw new Error('没有这个工具');
 }
 
@@ -3000,19 +3435,51 @@ async function aldineLog(s: AldineSession, id: string, since: { hash?: string | 
 async function unitRoster(run: Run, uid: string, unit: string): Promise<[string, string][]> {
   const [p] = await readView(run, uid, 'project', [['id', unit]]);
   const m = (await readView(run, uid, 'project_member', [['project_id', unit]])).filter((x: any) => !x.left_on && x.user_id).map((x: any): [string, string] => [String(x.user_id), String(x.user_name)]);
-  return p?.owner_id && !m.some(([id]) => id === p.owner_id) ? [[String(p.owner_id), String(p.owner_name ?? '负责人')], ...m] : m;
+  const r: [string, string][] = p?.owner_id && !m.some(([id]) => id === p.owner_id) ? [[String(p.owner_id), String(p.owner_name ?? '负责人')], ...m] : m;
+  // 按账号记下的 Aldine 登录名（0370）补进来：提交人按登录身份对，不只按名单上的姓名
+  const people = await readView(run, uid, 'aldine_people', []).catch(() => []);
+  return withAldineAliases(r, people as { user_id: string; aldine_names?: string[] | null }[]);
 }
 type AldineProjectRow = { id: string; name: string; ownerName?: string | null; access?: string; lastEdit?: { at?: string } | null; createdAt?: string };
+
+// 编译 main、取编出的 PDF 和 main 的版本号（阶段稿、录用稿共用）。since：上一次没编完时的起始时刻；还在编的返回 pending
+async function compileFetch(s: AldineSession, id: string, since: number | null, wait: number, now: () => number):
+  Promise<{ pending: number } | { pdf: Uint8Array; commit: string; o: { pages: number | null; problems: number } }> {
+  const t0 = now();
+  let res: AldineCompile | null = null;
+  if (since) {
+    // 上一次没编完的：还在编就接着等；编完了、是那次以后的结果就用；都不是（没编起来）再编一次
+    const st = await s.json<{ running: boolean; result: AldineCompile | null; finishedAt: number | null }>(`/api/projects/${id}/compile-status?branch=main`);
+    if (st?.running) {
+      if (now() - since > COMPILE_MAX_MS) throw refuseAgent('编译等了 5 分钟还没有结束，没有提交。请在 Aldine 里打开项目看看能不能编出 PDF，再回来提交。');
+      return { pending: since };
+    }
+    if (st?.result && (st.finishedAt ?? 0) >= since - 1000) res = st.result;
+  }
+  if (!res) {
+    const r = await compileStart(s, id, wait);
+    if (r === 'pending') return { pending: since ?? t0 };
+    res = r;
+  }
+  const o = compileOutcome(res, id);
+  if (o.kind !== 'ok') throw refuseAgent(compileFailMessage(o));
+  if (!safeOutputUrl(o.pdfUrl, id)) throw refuseAgent('Aldine 给的 PDF 地址不对');
+  const [pdf, head] = await Promise.all([s.bytes(o.pdfUrl, MATERIAL_MAX, PDF_FETCH_MS), s.json<AldineCommit[]>(`/api/projects/${id}/log?branch=main&limit=1`)]);
+  const commit = Array.isArray(head) ? head[0]?.hash : undefined;
+  if (!commit || !COMMIT_RE.test(commit)) throw refuseAgent('读不到 main 的版本号：项目里还没有提交');
+  if (!pdf.byteLength || !isPdfBytes(pdf)) throw refuseAgent('Aldine 给的不是 PDF，请在 Aldine 里重新编译后再交');
+  return { pdf, commit, o };
+}
 
 async function agentTool(run: Run, who: TokenWho, name: string, a: Record<string, any>, ext: McpExt) {
   const uid = who.user_id;
   if (who.scope && who.scope !== 'full') throw refuseAgent('这个令牌只能办它的专用业务');
-  const write = name === 'aldine_snapshot' || name === 'upload_snapshot_pdf' || name === 'upload_pitch_material';
+  const write = name === 'aldine_snapshot' || name === 'aldine_accepted' || name === 'upload_snapshot_pdf' || name === 'upload_pitch_material';
   if (write && !who.can_write) throw refuseAgent('这个令牌是只读的，不能提交。需要办理请在中台另建一个可写的令牌');
   const now = ext.now ?? Date.now;
   const aldine = <T>(fn: (s: AldineSession) => Promise<T>) => {
     if (!ext.aldine || !ext.secret) throw refuseAgent('正则还没有接上 Aldine');
-    return withAldine(ext.aldine, SITE, aldineCallback(), oidcMint(ext.secret, run, uid, now()), fn);
+    return withAldine(ext.aldine, SITE, aldineCallback(), oidcMint(ext.secret, run, uid, now(), who.token_id), fn);
   };
 
   if (name === 'file_link') {
@@ -3039,8 +3506,10 @@ async function agentTool(run: Run, who: TokenWho, name: string, a: Record<string
   });
 
   if (name === 'aldine_changes') {
-    const id = String(a.aldine ?? ''), from = String(a.from ?? ''), to = String(a.to ?? ''), unit = a.unit ? String(a.unit) : null;
-    if (!ALDINE_PROJECT_RE.test(id)) throw refuseAgent('Aldine 项目编号不对');
+    const from = String(a.from ?? ''), to = String(a.to ?? ''), unit = a.unit ? String(a.unit) : null;
+    // 给了研究单元、没给项目的读它绑定的 Aldine 项目（0370）
+    const id = String(a.aldine ?? (unit && UUID_RE.test(unit) ? (await run(uid, 'select public.unit_aldine($1::text::uuid) as a', [unit]))[0]?.a ?? '' : ''));
+    if (!ALDINE_PROJECT_RE.test(id)) throw refuseAgent(unit ? '研究单元还没有绑定 Aldine 项目，请给 aldine' : 'Aldine 项目编号不对');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || to <= from) throw refuseAgent('日期写成 YYYY-MM-DD，结束晚于开始');
     if (unit && !UUID_RE.test(unit)) throw refuseAgent('研究单元编号不对');
     const roster = unit ? await unitRoster(run, uid, unit) : [];
@@ -3099,31 +3568,13 @@ async function agentTool(run: Run, who: TokenWho, name: string, a: Record<string
       // 先问能不能交，不能交的不去编译
       const meta = await aldineSnapshotMeta(run, uid, f);
       if (!meta) throw refuseAgent('研究单元不存在');
+      const [bound] = await run(uid, 'select public.unit_aldine($1::text::uuid) as a', [f.project]);
+      if (bound?.a && bound.a !== f.aldine) throw refuseAgent(`本研究单元绑定的 Aldine 项目是 ${bound.a}，只能从这个项目交；要换项目，请负责人先在研究单元主页改绑定`);
       const id = f.aldine, wait = ext.compileWaitMs ?? ALDINE_MCP_WAIT_MS;
       const got = await aldine(async (s) => {
-        const t0 = now();
-        let res: AldineCompile | null = null;
-        if (since) {
-          // 上一次没编完的：还在编就接着等；编完了、是那次以后的结果就用；都不是（没编起来）再编一次
-          const st = await s.json<{ running: boolean; result: AldineCompile | null; finishedAt: number | null }>(`/api/projects/${id}/compile-status?branch=main`);
-          if (st?.running) {
-            if (now() - since > COMPILE_MAX_MS) throw refuseAgent('编译等了 5 分钟还没有结束，阶段稿没有提交。请在 Aldine 里打开项目看看能不能编出 PDF，再回来提交。');
-            return { pending: since };
-          }
-          if (st?.result && (st.finishedAt ?? 0) >= since - 1000) res = st.result;
-        }
-        if (!res) {
-          const r = await compileStart(s, id, wait);
-          if (r === 'pending') return { pending: since ?? t0 };
-          res = r;
-        }
-        const o = compileOutcome(res, id);
-        if (o.kind !== 'ok') throw refuseAgent(compileFailMessage(o));
-        if (!safeOutputUrl(o.pdfUrl, id)) throw refuseAgent('Aldine 给的 PDF 地址不对');
-        const [pdf, head] = await Promise.all([s.bytes(o.pdfUrl, MATERIAL_MAX, PDF_FETCH_MS), s.json<AldineCommit[]>(`/api/projects/${id}/log?branch=main&limit=1`)]);
-        const commit = Array.isArray(head) ? head[0]?.hash : undefined;
-        if (!commit || !COMMIT_RE.test(commit)) throw refuseAgent('读不到 main 的版本号：项目里还没有提交');
-        if (!pdf.byteLength || !isPdfBytes(pdf)) throw refuseAgent('Aldine 给的不是 PDF，请在 Aldine 里重新编译后再交');
+        const c = await compileFetch(s, id, since, wait, now);
+        if ('pending' in c) return c;
+        const { pdf, commit, o } = c;
         // 有改动的成员：给了的照用；没给的按自上一份阶段稿（本期以前、同一个项目）以来的提交人对到名单，没有新提交的沿用本期已交的，再没有的记本人
         let authors = f.authors, match: Record<string, unknown> | null = null;
         if (!authorsGiven) {
@@ -3152,6 +3603,29 @@ async function agentTool(run: Run, who: TokenWho, name: string, a: Record<string
       throw e;
     }
   }
+  if (name === 'aldine_accepted') {
+    const sub = String(a.submission ?? '').trim();
+    if (!UUID_RE.test(sub)) throw refuseAgent('投稿登记编号不对');
+    const since = typeof a.since === 'number' && Number.isFinite(a.since) && a.since > 0 ? a.since : null;
+    if (!ext.drive) throw refuseAgent('正则暂时存不进云空间');
+    let pending: number | null = null;
+    try {
+      const [m] = await run(uid, 'select project_id, title, aldine from public.accepted_aldine_meta($1::text::uuid, $2::text)', [sub, a.aldine ? String(a.aldine) : null]);
+      const id = String(m?.aldine ?? a.aldine ?? '');
+      if (!ALDINE_PROJECT_RE.test(id)) throw refuseAgent('研究单元还没有绑定 Aldine 项目：请负责人先在研究单元主页绑定，或传 aldine');
+      const got = await aldine((s) => compileFetch(s, id, since, ext.compileWaitMs ?? ALDINE_MCP_WAIT_MS, now));
+      if ('pending' in got) { pending = got.pending; return { status: 'compiling', since: got.pending, note: 'Aldine 还在编译。过半分钟用同样的参数、带上 since 再调一次 aldine_accepted。' }; }
+      let r: { achievement: string };
+      try { r = await saveAcceptedAldineWith(run, ext.drive, uid, sub, id, got.commit, got.pdf); }
+      catch (e) { if (e instanceof DriveError) throw refuseAgent(e.message); throw e; }
+      await logCall(run, who, 'aldine_accepted', true, null);
+      return { status: 'submitted', achievement: r.achievement, aldine: id, commit: got.commit, pdf_bytes: got.pdf.byteLength, pages: got.o.pages, link: `${SITE}${aldineProjectPath(id)}` };
+    } catch (e: any) {
+      if (pending === null) await logCall(run, who, 'aldine_accepted', false, e instanceof AgentRefused || e instanceof AldineError ? e.message.slice(0, 300) : e instanceof AldineTimeout ? 'Aldine 暂时没有响应' : errText(e));
+      if (e instanceof AldineTimeout) throw refuseAgent('Aldine 暂时没有响应，录用稿没有提交。请稍后再试');
+      throw e;
+    }
+  }
   throw new Error('没有这个工具');
 }
 
@@ -3164,11 +3638,14 @@ export async function tokenLogin(run: Run, req: Request): Promise<TokenWho | nul
   return (who as TokenWho | undefined) ?? null;
 }
 
-export async function mcp(req: Request, run: Run, vault?: string, ext?: McpExt): Promise<Response> {
+// 令牌认出人以后的语句都带上来源，审计和 api_call 能分出是智能体经令牌做的（0412）
+export const viaToken = (run: Run, who: TokenWho, channel: 'mcp' | 'rest'): Run => (uid, text, params, via) => run(uid, text, params, via ?? `${channel}:token:${who.token_id}`);
+export async function mcp(req: Request, run0: Run, vault?: string, ext?: McpExt): Promise<Response> {
   if (req.method !== 'POST') return json({ error: '只接受 POST' }, 405, { allow: 'POST' });
   const deny = () => json(rpcErr(null, -32001, '令牌无效、已停用或已过期'), 401, { 'www-authenticate': 'Bearer' });
-  const who = await tokenLogin(run, req);
+  const who = await tokenLogin(run0, req);
   if (!who) return deny();
+  const run = viaToken(run0, who, 'mcp');
   const msg = (await req.json().catch(() => null)) as any;
   if (!msg || Array.isArray(msg) || msg.jsonrpc !== '2.0' || typeof msg.method !== 'string') return json(rpcErr(msg?.id, -32600, '请求格式有误'), 400);
   if (msg.id === undefined) return new Response(null, { status: 202 });   // 通知，不需要回
@@ -3179,7 +3656,14 @@ export async function mcp(req: Request, run: Run, vault?: string, ext?: McpExt):
   if (msg.method === 'tools/list') return done({ tools: MCP_TOOLS });
   if (msg.method === 'tools/call') {
     const text = (v: unknown, isError = false) => done({ content: [{ type: 'text', text: typeof v === 'string' ? v : JSON.stringify(v) }], isError });
-    try { return text(await mcpTool(run, who, String(msg.params?.name ?? ''), (msg.params?.arguments ?? {}) as Record<string, any>, vault, ext)); }
+    const name = String(msg.params?.name ?? ''), args = (msg.params?.arguments ?? {}) as Record<string, any>;
+    try {
+      const out = await mcpTool(run, who, name, args, vault, ext);
+      // 读取也留痕（0412）：按令牌、操作、日累计；同一操作 10 分钟内只在 api_call 记一条
+      if (MCP_READ_TOOLS.has(name)) await run(who.user_id, 'select public.log_api_read($1::text::uuid, $2::text, $3::text::int)',
+        [who.token_id, name === 'read_view' ? `read:${String(args.view ?? '').slice(0, 60)}` : `read:${name}`, readCount(out)]).catch((e) => console.error('记读取', e));
+      return text(out);
+    }
     catch (e: any) { const b = bizError(e); if (!b && e?.code) console.error(e); return text(b ?? (e?.code ? '服务器错误' : String(e?.message ?? e)), true); }
   }
   return json(rpcErr(msg.id, -32601, '不支持的方法'));
@@ -3187,10 +3671,28 @@ export async function mcp(req: Request, run: Run, vault?: string, ext?: McpExt):
 
 // ---------- 文件：阶段稿 PDF（从 Aldine、上传）、报告材料的上传与下载 ----------
 // 浏览器凭会话来；智能体凭访问令牌来（见 tokenFileRoutes）。fromPage：浏览器的写请求须来自本站页面，凭令牌的不看来源（不带 Cookie，不会被别的网站借用）
-export function isFileRoute(p: string) {
-  return p === '/api/snapshot-aldine' || p === '/api/snapshot-upload' || p === '/api/file' || /^\/api\/(material|snapshot-pdf)\/[0-9a-f-]{36}$/.test(p);
+// 录用稿（0373）：先问能不能交、绑的哪个项目，存进云空间「录用稿」文件夹，再由数据库记为录用、记下版本号
+export async function saveAcceptedAldineWith(run: Run, drive: DriveOps, uid: string, submission: string, aldine: string, commit: string, bytes: Uint8Array): Promise<{ achievement: string }> {
+  const [m] = await run(uid, 'select project_id, title, aldine from public.accepted_aldine_meta($1::text::uuid, $2::text)', [submission, aldine]);
+  if (!m) throw new DriveError('投稿登记不存在');
+  let token: string;
+  try { token = await drive.put('drive_folder:accepted', '录用稿', driveFileName({ title: m.title }, '稿件', 'pdf'), bytes, 'application/pdf'); }
+  catch (e) { throw new DriveError(driveSaveFail(e)); }
+  let row: { achievement: string; old: string | null };
+  try {
+    const [r] = await run(uid, 'select public.save_accepted_aldine($1::text::uuid, $2::text, $3::text, $4::text, $5::text::bigint) as r', [submission, aldine, commit, token, String(bytes.byteLength)]);
+    row = (typeof r?.r === 'string' ? JSON.parse(r.r) : r?.r) as { achievement: string; old: string | null };
+  } catch (e) {
+    await drive.later(drive.retire(token).then((x) => console.log('没记下的录用稿 PDF', x)));
+    throw e;
+  }
+  await drive.later((async () => { await drive.share(token); if (row?.old) console.log('换下的录用稿 PDF', await drive.retire(String(row.old))); })());
+  return { achievement: row.achievement };
 }
-const fileRouteAction = (method: string, p: string) => method !== 'POST' ? null : p === '/api/snapshot-aldine' ? 'snapshot_aldine' : p === '/api/snapshot-upload' ? 'snapshot_upload' : p.startsWith('/api/material/') ? 'upload_material' : null;
+export function isFileRoute(p: string) {
+  return p === '/api/snapshot-aldine' || p === '/api/accepted-aldine' || p === '/api/snapshot-upload' || p === '/api/file' || /^\/api\/(material|snapshot-pdf)\/[0-9a-f-]{36}$/.test(p);
+}
+const fileRouteAction = (method: string, p: string) => method !== 'POST' ? null : p === '/api/snapshot-aldine' ? 'snapshot_aldine' : p === '/api/accepted-aldine' ? 'accepted_aldine' : p === '/api/snapshot-upload' ? 'snapshot_upload' : p.startsWith('/api/material/') ? 'upload_material' : null;
 export type FileDeps = { run: Run; drive: DriveOps; secret: string; serve: (token: string, kind: string, range: string | null, cors: Record<string, string>) => Promise<Response> };
 export const fileDeps = (env: Env, ctx: Ctx, origin: string): FileDeps => ({ run: pgRun(env), drive: driveOps(env, ctx), secret: env.SESSION_SECRET,
   serve: (token, kind, range, cors) => serveDriveFile(env, ctx, origin, token, kind, range, cors) });
@@ -3205,6 +3707,19 @@ export async function fileRoutes(req: Request, url: URL, d: FileDeps, uid: strin
     if (!bytes.byteLength || bytes.byteLength > MATERIAL_MAX) return json({ error: '阶段稿的 PDF 不超过 50MB' }, 400, cors);
     if (!isPdfBytes(bytes)) return json({ error: '收到的不是 PDF，请在 Aldine 里重新编译后再交' }, 400, cors);
     try { return json({ result: await saveAldineSnapshotWith(d.run, d.drive, uid, form, bytes) }, 200, cors); }
+    catch (e) { if (e instanceof DriveError) return json({ error: e.message }, 502, cors); throw e; }
+  }
+  // 从 Aldine 交录用稿（0373）：浏览器用本人的 Aldine 登录编译取得 PDF，连同投稿登记、项目、版本号交上来
+  if (url.pathname === '/api/accepted-aldine' && req.method === 'POST') {
+    if (!fromPage) return json({ error: '来源不允许' }, 403, cors);
+    if (Number(req.headers.get('content-length') ?? 0) > MATERIAL_MAX + 64 * 1024) return json({ error: '录用稿的 PDF 不超过 50MB' }, 400, cors);
+    const fd = await req.formData().catch(() => null);
+    const sub = String(fd?.get('submission') ?? ''), ald = String(fd?.get('aldine') ?? ''), commit = String(fd?.get('commit') ?? ''), file = fd?.get('file');
+    if (!UUID_RE.test(sub) || !ALDINE_PROJECT_RE.test(ald) || !COMMIT_RE.test(commit) || !(file instanceof Blob)) return json({ error: '录用稿的信息不全' }, 400, cors);
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (!bytes.byteLength || bytes.byteLength > MATERIAL_MAX) return json({ error: '录用稿的 PDF 不超过 50MB' }, 400, cors);
+    if (!isPdfBytes(bytes)) return json({ error: '收到的不是 PDF，请在 Aldine 里重新编译后再交' }, 400, cors);
+    try { return json({ result: (await saveAcceptedAldineWith(d.run, d.drive, uid, sub, ald, commit, bytes)).achievement }, 200, cors); }
     catch (e) { if (e instanceof DriveError) return json({ error: e.message }, 502, cors); throw e; }
   }
   // 报告材料、快照 PDF（0266，0267 起存飞书云空间）：上传、取短时下载链接、按链接下载。文件只经接口层
@@ -3304,7 +3819,7 @@ export function aldineOpen(url: URL): boolean {
 
 // ---------- OIDC：正则作为身份提供方，NAS 上的 Aldine 等凭正则单点登录 ----------
 // 授权码、访问令牌都用 sign() 签，不落库；身份令牌用 Ed25519 签名，私钥由 SESSION_SECRET 经 HKDF 派生，不另存密钥
-export const OIDC_ISSUER = `${SITE}/oidc`;
+export let OIDC_ISSUER = `${SITE}/oidc`;
 // 登记的客户端：都是公开客户端（无密钥，只凭 PKCE），回调地址须完全一致
 export const OIDC_CLIENTS: Record<string, { redirectUris: string[] }> = {
   aldine: { redirectUris: [`${SITE}/nas/aldine/api/auth/oauth/oidc/callback`] },
@@ -3324,9 +3839,18 @@ export const OIDC_DISCOVERY = {
   id_token_signing_alg_values_supported: ['EdDSA'],
   token_endpoint_auth_methods_supported: ['none'],
   code_challenge_methods_supported: ['S256'],
-  claims_supported: ['iss', 'sub', 'aud', 'exp', 'iat', 'nonce', 'name', 'email', 'email_verified'],
+  claims_supported: ['iss', 'sub', 'aud', 'exp', 'iat', 'nonce', 'name', 'email', 'email_verified', 'amr', 'act'],
   authorization_response_iss_parameter_supported: true,   // 回调都带 iss（RFC 9207）
 };
+// 按环境变量换对外地址：OIDC 的 issuer、端点和 Aldine 回调随之改
+export function setSite(origin?: string) {
+  const o = origin && /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(origin) ? origin.replace(/\/$/, '') : DEFAULT_SITE;
+  if (o === SITE) return;
+  SITE = o; OIDC_ISSUER = `${SITE}/oidc`;
+  OIDC_CLIENTS.aldine.redirectUris = [`${SITE}/nas/aldine/api/auth/oauth/oidc/callback`];
+  Object.assign(OIDC_DISCOVERY, { issuer: OIDC_ISSUER, authorization_endpoint: `${OIDC_ISSUER}/authorize`, token_endpoint: `${OIDC_ISSUER}/token`,
+    userinfo_endpoint: `${OIDC_ISSUER}/userinfo`, jwks_uri: `${OIDC_ISSUER}/jwks` });
+}
 // 签名密钥：每个进程派生一次
 let oidcKeyCache: { secret: string; p: Promise<{ key: CryptoKey; jwk: { kty: string; crv: string; x: string; kid: string; alg: string; use: string } }> } | null = null;
 export function oidcKey(secret: string) {
@@ -3351,14 +3875,18 @@ export async function oidcJwt(secret: string, claims: Record<string, unknown>) {
   const input = `${b64json({ alg: 'EdDSA', typ: 'JWT', kid: jwk.kid })}.${b64json(claims)}`;
   return `${input}.${b64u(await crypto.subtle.sign({ name: 'Ed25519' }, key, enc.encode(input)))}`;
 }
-type OidcUser = { id: string; name: string; email: string | null; active: boolean };
-const oidcUser = async (run: Run, uid: string) => ((await run(uid, 'select id, name, email, active from public.oidc_profile()', []))[0] ?? null) as OidcUser | null;
-const oidcClaims = (u: OidcUser) => ({ name: u.name, ...(u.email ? { email: u.email, email_verified: true } : {}) });   // 邮箱来自飞书登录
+type OidcUser = { id: string; name: string; email: string | null; active: boolean; email_verified: boolean; session_version: number };
+const oidcUser = async (run: Run, uid: string) => ((await run(uid, 'select id, name, email, active, email_verified, session_version from public.oidc_profile()', []))[0] ?? null) as OidcUser | null;
+// 邮箱：只有最近一次飞书登录带来的企业邮箱与账号邮箱一致才算已验证（0333）
+const oidcClaims = (u: OidcUser) => ({ name: u.name, ...(u.email ? { email: u.email, email_verified: u.email_verified === true } : {}) });
+// 授权码、访问令牌里带着签发时的登录版本号：停用、离开、改角色后作废
+const oidcLive = (u: OidcUser | null, ver: unknown): u is OidcUser => !!u?.active && (ver === undefined || Number(ver) === Number(u.session_version));
 const oidcPage = (msg: string, status = 400) => new Response(msg, { status, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
 const oauthErr = (error: string, desc: string, status = 400, h: Record<string, string> = {}) => json({ error, error_description: desc }, status, { 'cache-control': 'no-store', ...h });
 
 // 授权：uid 是已登录正则的成员（浏览器里来自会话；正则替令牌持有人登录 Aldine 时是令牌的持有人，见 oidcMint）
-export async function oidcAuthorize(q: URLSearchParams, secret: string, run: Run, uid: string | null, now = Date.now()): Promise<Response> {
+// agent：正则替令牌持有人代登录时为令牌编号，写进授权码，换令牌时身份令牌带 amr=["agent"] 和 act，并记 oidc_login（0412）
+export async function oidcAuthorize(q: URLSearchParams, secret: string, run: Run, uid: string | null, now = Date.now(), agent?: string): Promise<Response> {
   const clientId = q.get('client_id') ?? '', redirectUri = q.get('redirect_uri') ?? '';
   // 客户端或回调地址不对：不跳转，就地说明
   if (!OIDC_CLIENTS[clientId]?.redirectUris.includes(redirectUri)) return oidcPage('登录请求无效：未登记的应用或回调地址');
@@ -3380,16 +3908,16 @@ export async function oidcAuthorize(q: URLSearchParams, secret: string, run: Run
   }
   const u = await oidcUser(run, uid);
   if (!u?.active) return oidcPage('你的正则账号未启用或已停用，不能用它登录', 403);
-  const code = await sign(secret, 'oidc_code', b64json({ u: u.id, c: clientId, r: redirectUri, p: challenge, n: nonce }), OIDC_CODE_TTL, now);
+  const code = await sign(secret, 'oidc_code', b64json({ u: u.id, c: clientId, r: redirectUri, p: challenge, n: nonce, v: u.session_version, ...(agent ? { g: agent } : {}) }), OIDC_CODE_TTL, now);
   return back({ code });
 }
 // 正则替令牌持有人登录 Aldine 时签授权码：Aldine 给的授权地址须是正则的授权端点，客户端和回调地址须已登记，其余校验与浏览器登录同一个函数。
 // 返回带授权码的回调地址；不成的抛出原因（不含授权码）
-export const oidcMint = (secret: string, run: Run, uid: string, now = Date.now()) => async (authorizeUrl: string): Promise<string> => {
+export const oidcMint = (secret: string, run: Run, uid: string, now = Date.now(), agent?: string) => async (authorizeUrl: string): Promise<string> => {
   let u: URL;
   try { u = new URL(authorizeUrl); } catch { throw new Error('Aldine 给的授权地址不对'); }
   if (`${u.origin}${u.pathname}` !== OIDC_DISCOVERY.authorization_endpoint) throw new Error('Aldine 给的授权地址不是正则');
-  const r = await oidcAuthorize(u.searchParams, secret, run, uid, now);
+  const r = await oidcAuthorize(u.searchParams, secret, run, uid, now, agent);
   const loc = r.headers.get('location');
   const back = loc ? new URL(loc) : null;
   const err = back?.searchParams.get('error_description') ?? back?.searchParams.get('error');
@@ -3402,32 +3930,41 @@ export async function oidc(req: Request, secret: string, run: Run, session: stri
   if (path === '/.well-known/openid-configuration') return json(OIDC_DISCOVERY, 200, { 'cache-control': 'public, max-age=300' });
   if (path === '/jwks') return json({ keys: [(await oidcKey(secret)).jwk] }, 200, { 'cache-control': 'public, max-age=300' });
 
-  if (path === '/authorize' && req.method === 'GET') return oidcAuthorize(new URL(req.url).searchParams, secret, run, await verify(secret, 'uid', session, now), now);
+  if (path === '/authorize' && req.method === 'GET') return oidcAuthorize(new URL(req.url).searchParams, secret, run, (await sessionUser(secret, run, session, now))?.uid ?? null, now);
 
   if (path === '/token' && req.method === 'POST') {
     const f = new URLSearchParams(await req.text());
     if (f.get('grant_type') !== 'authorization_code') return oauthErr('unsupported_grant_type', '只支持 authorization_code');
     const clientId = f.get('client_id') ?? '';
     if (!OIDC_CLIENTS[clientId]) return oauthErr('invalid_client', '未登记的应用');
-    const raw = await verify(secret, 'oidc_code', f.get('code') ?? undefined, now);
-    let c: { u: string; c: string; r: string; p: string; n: string | null } | null = null;
+    const code = f.get('code') ?? '';
+    const raw = await verify(secret, 'oidc_code', code || undefined, now);
+    let c: { u: string; c: string; r: string; p: string; n: string | null; g?: string; v?: number } | null = null;
     try { c = raw ? JSON.parse(new TextDecoder().decode(unb64u(raw))) : null; } catch { c = null; }
     if (!c || c.c !== clientId || c.r !== f.get('redirect_uri')) return oauthErr('invalid_grant', '授权码无效或已过期');
     const verifier = f.get('code_verifier') ?? '';
     if (!/^[A-Za-z0-9._~-]{43,128}$/.test(verifier) || !same(b64u(await crypto.subtle.digest('SHA-256', enc.encode(verifier))), c.p)) return oauthErr('invalid_grant', 'PKCE 校验未通过');
+    // 授权码只能用一次（0333）：记下摘要，到期前再来一律拒绝
+    const [once] = await run(null, 'select public.oidc_code_use($1::text, to_timestamp($2::bigint)) as ok', [await sha256hex(code), String(code.split('.')[2])]);
+    if (once?.ok !== true) return oauthErr('invalid_grant', '授权码已用过');
     const u = await oidcUser(run, c.u);
-    if (!u?.active) return oauthErr('invalid_grant', '账号未启用或已停用');
+    if (!oidcLive(u, c.v)) return oauthErr('invalid_grant', '账号未启用、已停用或登录已失效');
     const iat = Math.floor(now / 1000);
-    const idToken = await oidcJwt(secret, { iss: OIDC_ISSUER, sub: u.id, aud: clientId, iat, exp: iat + OIDC_ID_TTL, ...(c.n ? { nonce: c.n } : {}), ...oidcClaims(u) });
-    return json({ id_token: idToken, access_token: await sign(secret, 'oidc_at', u.id, OIDC_AT_TTL, now), token_type: 'Bearer', expires_in: OIDC_AT_TTL },
+    const agent = typeof c.g === 'string' && UUID_RE.test(c.g) ? c.g : null;
+    const idToken = await oidcJwt(secret, { iss: OIDC_ISSUER, sub: u.id, aud: clientId, iat, exp: iat + OIDC_ID_TTL, ...(c.n ? { nonce: c.n } : {}), ...oidcClaims(u),
+      amr: [agent ? 'agent' : 'feishu'], ...(agent ? { act: { sub: 'zhengze-agent', token: agent } } : {}) });
+    await run(u.id, 'select public.oidc_login_log($1::text, $2::text::uuid)', [clientId, agent]).catch((e) => console.error('记 OIDC 登录', e));
+    // 记下谁经正则登录过 Aldine、发给 Aldine 的名字（0370 person.aldine_sub / aldine_names），提交作者按它对人；记不上不影响登录
+    if (clientId === 'aldine') await run(u.id, 'select public.aldine_seen($1::text)', [u.name]).catch(() => null);
+    return json({ id_token: idToken, access_token: await sign(secret, 'oidc_at', sessionValue(u.id, u.session_version), OIDC_AT_TTL, now), token_type: 'Bearer', expires_in: OIDC_AT_TTL },
       200, { 'cache-control': 'no-store', pragma: 'no-cache' });
   }
 
   if (path === '/userinfo' && (req.method === 'GET' || req.method === 'POST')) {
     const bearer = (req.headers.get('authorization') ?? '').match(/^Bearer\s+(\S+)$/i)?.[1];
-    const uid = await verify(secret, 'oidc_at', bearer, now);
-    const u = uid ? await oidcUser(run, uid) : null;
-    if (!u?.active) return oauthErr('invalid_token', '访问令牌无效或已过期', 401, { 'www-authenticate': 'Bearer error="invalid_token"' });
+    const at = parseSession(await verify(secret, 'oidc_at', bearer, now));
+    const u = at ? await oidcUser(run, at.uid) : null;
+    if (!oidcLive(u, at?.ver)) return oauthErr('invalid_token', '访问令牌无效或已过期', 401, { 'www-authenticate': 'Bearer error="invalid_token"' });
     return json({ sub: u.id, ...oidcClaims(u) }, 200, { 'cache-control': 'no-store' });
   }
   return json({ error: 'not found' }, 404);
@@ -3436,6 +3973,10 @@ export async function oidc(req: Request, secret: string, run: Run, session: stri
 export default {
   async fetch(req: Request, env: Env, ctx?: { waitUntil(p: Promise<unknown>): void }): Promise<Response> {
     const url = new URL(req.url);
+    setSite(env.SITE_ORIGIN);
+    // 经 workers.dev 打开页面的转到对外地址（OIDC 的 issuer 和回调都按对外地址算）；接口、回调、webhook 照常处理
+    if (url.hostname.endsWith('.workers.dev') && req.method === 'GET' && !/^\/(api|auth|mcp|feishu|github|health|oidc|nas|public|\.well-known)(\/|$)/.test(url.pathname))
+      return new Response(null, { status: 302, headers: { location: `${SITE}${url.pathname}${url.search}` } });
     if (url.pathname === '/public/hr/collection') {
       try {
         if (req.method === 'GET') {
@@ -3459,7 +4000,12 @@ export default {
       if (req.method==='POST' && req.headers.get('origin')!==(env.APP_ORIGIN||url.origin)) return json({error:'来源不允许'},403);
       return hrPrivate(req,null,pgRun(env),env.HR_PRIVATE_KEY);
     }
-    if (url.pathname === '/mcp') return mcp(req, pgRun(env), env.VAULT_KEY, { secret: env.SESSION_SECRET, aldine: env.ALDINE, drive: driveOps(env, ctx) }).catch((e) => { console.error(e); return json(rpcErr(null, -32603, '服务器错误'), 500); });
+    if (url.pathname === '/mcp') {
+      const db = pgSession(env);
+      return mcp(req, db.run, env.VAULT_KEY, { secret: env.SESSION_SECRET, aldine: env.ALDINE, drive: driveOps(env, ctx) })
+        .catch((e) => { console.error(e); return json(rpcErr(null, -32603, '服务器错误'), 500); })
+        .finally(() => db.end().catch(() => null));
+    }
     const appOrigin = env.APP_ORIGIN || url.origin;
     const cors = {
       'access-control-allow-origin': appOrigin,
@@ -3471,6 +4017,9 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     const redirectUri = `${url.origin}/auth/feishu/callback`;
     const jar = cookies(req);
+    // 会话：验签后查一次在岗和登录版本号（0330），一个请求里只查一次
+    let sess: Promise<{ uid: string; ver: number } | null> | undefined;
+    const session = () => (sess ??= sessionUser(env.SESSION_SECRET, pgRun(env), jar.fp_session));
 
     try {
       // ---------- 飞书登录 ----------
@@ -3490,7 +4039,7 @@ export default {
 
       // 中心负责人授权正则以其身份管理中心日历和会议妙记（0255）：须已登录、是中心负责人；令牌加密后才进数据库
       if (url.pathname === '/auth/feishu/grant') {
-        const uid = await verify(env.SESSION_SECRET, 'uid', jar.fp_session);
+        const uid = (await session())?.uid;
         if (!uid) return new Response(null, { status: 302, headers: { location: `/auth/feishu/login?to=${encodeURIComponent('/iterate')}` } });
         const [me] = await withUser(env, uid, (sql) => sql`select app_role() = 'director' as ok`);
         if (!me?.ok) return json({ error: '由中心负责人本人授权' }, 403);
@@ -3538,9 +4087,15 @@ export default {
         const info = await feishu('/authen/v1/user_info', { headers: { authorization: `Bearer ${tok.access_token}` } });
         const u = info?.data;
         if (info?.code !== 0 || !u?.open_id) return json({ error: '读取飞书身份失败' }, 401);
-        if (env.FEISHU_TENANT_KEY && u.tenant_key !== env.FEISHU_TENANT_KEY) return json({ error: '仅限本单位飞书账号登录' }, 403);
+        // 本单位租户（0413）：环境变量没设时用库里记下的或飞书接口取到的；都取不到的不放行
+        const tenantKey = await tenantKeyOf(env, pgRun(env));
+        // 取不到本单位 tenant_key 时与以前一样放行（只记告警），免得飞书接口无权限时全员登不上
+        if (!tenantKey) console.error('未能取得本单位 tenant_key，本次登录未核对单位');
+        if (tenantKey && u.tenant_key !== tenantKey) return json({ error: '仅限本单位飞书账号登录' }, 403);
         const [row] = await withUser(env, null, (sql) =>
-          sql`select id, active from login_feishu(${u.open_id}, ${u.name ?? ''}, ${u.enterprise_email || u.email || null}, ${u.union_id ?? null})`);
+          sql`select id, active, session_version from login_feishu(${u.open_id}, ${u.name ?? ''}, ${u.enterprise_email || u.email || null}, ${u.union_id ?? null})`);
+        // 企业邮箱是飞书验证过的，记下来供 Aldine 登录时判断 email_verified（0333）
+        await withUser(env, null, (sql) => sql`select public.email_verified_save(${row.id}::uuid, ${u.enterprise_email || null})`).catch((e) => console.error('记企业邮箱', e));
         // 飞书头像：登录时顺带记下（中心网站有照片的仍以网站为准，见 api.me）
         const av = String(u.avatar_big || u.avatar_middle || u.avatar_url || '');
         if (/^https:\/\/\S+$/.test(av)) await withUser(env, null, (sql) => sql`select public.feishu_avatar_save(${row.id}::uuid, ${av})`).catch((e) => console.error('存飞书头像', e));
@@ -3548,7 +4103,7 @@ export default {
         if (!row.active) return new Response(null, { status: 302, headers: { location: `${appOrigin}/?wait=1`, 'set-cookie': setCookie('fp_state', '', 0) } });
         const back = safeTo(await verify(env.SESSION_SECRET, 'to', jar.fp_to));
         const headers = new Headers({ location: back === '/' ? appOrigin : `${appOrigin}/#${back}` });
-        headers.append('set-cookie', setCookie('fp_session', await sign(env.SESSION_SECRET, 'uid', row.id, SESSION_TTL), SESSION_TTL));
+        headers.append('set-cookie', setCookie('fp_session', await sign(env.SESSION_SECRET, 'uid', sessionValue(row.id, row.session_version), SESSION_TTL), SESSION_TTL));
         headers.append('set-cookie', setCookie('fp_to', '', 0));
         headers.append('set-cookie', setCookie('fp_state', '', 0));
         return new Response(null, { status: 302, headers });
@@ -3561,10 +4116,11 @@ export default {
       if (url.pathname === '/github/webhook' && req.method === 'POST') return githubWebhook(req, env, pgRun(env));
 
       // 连通性检查：只确认接口层连得上数据库，不返回任何数据
-      if (url.pathname === '/health') {
-        const [r] = await withUser(env, null, (sql) => sql`select current_user as role, (select count(*) from api.me)::int as me`);
-        return json({ ok: r.role === 'app_api' && r.me === 0 });
-      }
+      // 健康检查（0411）：数据库（连到 app_api、匿名看不到数据）、NAS、Aldine、定时任务最近一轮的时间。不返回业务数据
+      if (url.pathname === '/health') return json(...await healthCheck(env), { 'cache-control': 'no-store' });
+
+      // ---------- 飞书事件订阅：通讯录变化（0413） ----------
+      if (url.pathname === '/feishu/event' && req.method === 'POST') return feishuEvent(req, env, pgRun(env), () => tenantKeyOf(env, pgRun(env)));
 
       // ---------- 飞书卡片上的点击 ----------
       // 凭据是发卡片时签的，绑定那一条通知；点的人必须就是那条通知的收件人（卡片被转发给别人，别人点了不算）
@@ -3576,7 +4132,8 @@ export default {
         const toast = (type: string, content: string, card?: unknown) => json({ toast: { type, content }, ...(card ? { card: { type: 'raw', data: card } } : {}) });
         const ev = b.event ?? {}, val = ev.action?.value ?? {};
         if (b.header?.event_type !== 'card.action.trigger') return json({});
-        if (env.FEISHU_TENANT_KEY && ev.operator?.tenant_key !== env.FEISHU_TENANT_KEY) return toast('error', '仅限本单位飞书账号办理');
+        const cardTenant = await tenantKeyOf(env, pgRun(env));
+        if (cardTenant && ev.operator?.tenant_key !== cardTenant) return toast('error', '仅限本单位飞书账号办理');
         const msg = await verify(env.SESSION_SECRET, 'act', typeof val.t === 'string' ? val.t : undefined);
         if (!msg || !/^\d+$/.test(msg)) return toast('error', '这张卡片已过期，请到正则里办理');
         const [o] = await withUser(env, null, (sql) => sql`select user_id, target_id, body from public.outbox_act(${msg}::bigint)`);
@@ -3589,20 +4146,22 @@ export default {
         } catch (e: any) {
           return toast('info', String(e?.message ?? '没有办成，请到正则里办理').slice(0, 80));
         }
+        // 在卡片上办完的记下，定时任务不再改第二次（0344）
+        await withUser(env, null, (sql) => sql`select public.outbox_card_closed(${msg}::bigint)`).catch(() => null);
         const at = new Date(Date.now() + 8 * 3600e3).toISOString().slice(5, 16).replace('T', ' ');
         const key = (x: unknown) => (typeof x === 'string' && /^[\w-]{8,80}$/.test(x) ? x : undefined);
         return toast('success', '已同意', noticeCard({ ...body, done: `你已同意 · ${at}` }, env.NOTICE_ORIGIN || SITE, env.FEISHU_APP_ID, { red: key(val.r), white: key(val.w) }).card);
       }
 
       // ---------- OIDC：Aldine 等凭正则登录（发现文档、公钥、授权、换令牌、用户信息） ----------
-      if (url.pathname.startsWith('/oidc/')) return await oidc(req, env.SESSION_SECRET, pgRun(env), jar.fp_session);
+      if (url.pathname.startsWith('/oidc/')) return await oidc(req, env.SESSION_SECRET, pgRun(env), jar.fp_session);   // 授权时同样核对在岗和登录版本号
 
       // ---------- NAS：/nas/ 下的请求转给中心 NAS（经隧道），只有登录了正则的人能进 ----------
       // /nas/aldine/… 是 Aldine（论文协作编辑），路径原样转过去（Aldine 设了 ALDINE_BASE_PATH=/nas/aldine）；其余 /nas/… 去掉前缀转给测试页
       // 例外：Aldine 的 MCP 接口、它的 OAuth 发现与换令牌、带签名的 PDF 链接，由 Aldine 自己验证，不要求正则登录（见 aldineOpen）
       const aldineWellKnown = ALDINE_WELL_KNOWN.includes(url.pathname);
       if (url.pathname === '/nas' || url.pathname.startsWith('/nas/') || aldineWellKnown) {
-        if (!aldineOpen(url) && !(await verify(env.SESSION_SECRET, 'uid', jar.fp_session))) return new Response(null, { status: 302, headers: { location: '/auth/feishu/login' } });
+        if (!aldineOpen(url) && !(await session())) return new Response(null, { status: 302, headers: { location: '/auth/feishu/login' } });
         const aldine = aldineWellKnown || url.pathname === '/nas/aldine' || url.pathname.startsWith('/nas/aldine/');
         const svc = aldine ? env.ALDINE : env.NAS;
         if (!svc) return new Response('NAS 还没有接上', { status: 503, headers: { 'content-type': 'text/plain; charset=utf-8' } });
@@ -3623,9 +4182,13 @@ export default {
               return new Response(JSON.stringify(aldineAsMeta(meta)), { status: res.status, headers: rh });
             }
           }
+          // 隧道或服务不通：记一次（0411），开始中断时通知资源岗；恢复由定时探测关掉
+          if (NAS_DOWN.has(res.status)) { const w = nasRecord(pgRun(env), aldine ? 'aldine' : 'nas', { ok: false, status: res.status, error: null }).catch((e) => console.error('记 NAS 中断', e)); if (ctx) ctx.waitUntil(w); else await w; }
           return res;
         } catch (e: any) {
           console.error('nas', e?.message);
+          const w = nasRecord(pgRun(env), aldine ? 'aldine' : 'nas', { ok: false, status: 502, error: String(e?.message ?? e).slice(0, 200) }).catch((x) => console.error('记 NAS 中断', x));
+          if (ctx) ctx.waitUntil(w); else await w;
           return new Response('连不上 NAS，可能隧道或服务没有在运行', { status: 502, headers: { 'content-type': 'text/plain; charset=utf-8' } });
         }
       }
@@ -3635,13 +4198,18 @@ export default {
 
       // ---------- API ----------
       if (!url.pathname.startsWith('/api/')) return json({ error: 'not found' }, 404);
-      const uid = await verify(env.SESSION_SECRET, 'uid', jar.fp_session);
+      const me = await session();
+      const uid = me?.uid ?? null;
       // 没有会话、带了访问令牌的：只开文件这几个接口（智能体交阶段稿 PDF、传报告材料、取文件），其余业务走 /mcp
       if (!uid && bearerOf(req)) {
         if (!isFileRoute(url.pathname)) return json({ error: '访问令牌请经 /mcp 调用；REST 只接受文件上传与下载' }, 403, cors);
-        const who = await tokenLogin(pgRun(env), req);
-        if (!who) return json({ error: '令牌无效、已停用或已过期' }, 401, { ...cors, 'www-authenticate': 'Bearer' });
-        return await tokenFileRoutes(req, url, fileDeps(env, ctx, url.origin), who, cors);
+        const db = pgSession(env);
+        try {
+          const who = await tokenLogin(db.run, req);
+          if (!who) return json({ error: '令牌无效、已停用或已过期' }, 401, { ...cors, 'www-authenticate': 'Bearer' });
+          const d = fileDeps(env, ctx, url.origin);
+          return await tokenFileRoutes(req, url, { ...d, run: viaToken(db.run, who, 'rest') }, who, cors);
+        } finally { await db.end().catch(() => null); }
       }
       if (!uid) return json({ error: '未登录' }, 401, cors);
 
@@ -3663,10 +4231,11 @@ export default {
       if (view && req.method === 'GET') {
         if (!VIEWS.has(view)) return json({ error: 'not found' }, 404, cors);
         const filters = [...url.searchParams].filter(([k]) => /^[a-z_]+$/.test(k));
-        const rows = await readView(pgRun(env), uid, view, filters);
+        const { rows, truncated } = await readViewPage(pgRun(env), uid, view, filters);
         // 页面每次打开都先读本人信息：读到了就把会话顺延
         const renew = view === 'me' && Array.isArray(rows) && rows.length > 0;
-        return json(rows, 200, renew ? { ...cors, 'set-cookie': setCookie('fp_session', await sign(env.SESSION_SECRET, 'uid', uid, SESSION_TTL), SESSION_TTL) } : cors);
+        const h: Record<string, string> = truncated ? { ...cors, 'x-truncated': String(VIEW_CAP) } : { ...cors };
+        return json(rows, 200, renew ? { ...h, 'set-cookie': setCookie('fp_session', await sign(env.SESSION_SECRET, 'uid', sessionValue(uid, me?.ver), SESSION_TTL), SESSION_TTL) } : h);
       }
 
       // 一次读多张视图（只读）：页面一屏要的十几张合成一次请求、一个事务，每张单独隔离，一张出错不影响别的
@@ -3684,22 +4253,24 @@ export default {
         }
         const text = (v: string, filters: [string, string][]) => {
           const where = filters.map(([k], i) => `${k}::text = $${i + 1}`).join(' and ');
-          return `select * from api.${v}${where ? ' where ' + where : ''} limit 2000`;
+          return `select * from api.${v}${where ? ' where ' + where : ''} limit ${VIEW_CAP + 1}`;
         };
+        // 超出上限的只给前 VIEW_CAP 行，并标 truncated
+        const page = (rows: unknown) => { const r = fixArrays(rows as any); return r.length > VIEW_CAP ? { rows: r.slice(0, VIEW_CAP), truncated: true } : { rows: r }; };
         // 快路径：一批查询不逐个等待、连发出去（驱动按流水线发送），整批只需几次往返
         try {
           const out = await withUser(env, uid, (tx) => Promise.all(list.map(([v, f]) => tx.unsafe(text(v, f), f.map(([, val]) => val) as any))));
-          return json(out.map((rows) => ({ rows: fixArrays(rows as any) })), 200, cors);
+          return json(out.map(page), 200, cors);
         } catch (e: any) {
           console.error('batch 快路径失败，改逐张隔离', e?.message);
         }
         // 慢路径：有一张出错时，逐张用 savepoint 隔离，出错的那张返回 error，其余照常
         const out = await withUser(env, uid, async (tx) => {
-          const res: ({ rows: unknown[] } | { error: string })[] = [];
+          const res: ({ rows: unknown[]; truncated?: boolean } | { error: string })[] = [];
           for (const [v, filters] of list) {
             try {
               const rows = await tx.savepoint((sp) => sp.unsafe(text(v, filters), filters.map(([, val]) => val) as any));
-              res.push({ rows: fixArrays(rows as any) });
+              res.push(page(rows));
             } catch (e: any) {
               console.error('batch', v, e?.message);
               res.push({ error: '服务器错误' });
@@ -3736,7 +4307,6 @@ export default {
         const token = newToken();
         if(body.scope==='mail_delivery') await withUser(env,uid,async sql=>sql`select create_hr_delivery_token(${String(body.name??'')}::text,${await sha256hex(token)}::text,${token.slice(-4)}::text,${String(Math.round(Number(body.days))||0)}::int)`);
         else if(body.scope==='mail_sync') await withUser(env,uid,async sql=>sql`select create_hr_mail_token(${String(body.name??'')}::text,${await sha256hex(token)}::text,${token.slice(-4)}::text,${String(Math.round(Number(body.days))||0)}::int)`);
-        else if(body.scope==='talent_ingest') await withUser(env,uid,async sql=>sql`select create_hr_ingest_token(${String(body.name??'')}::text,${await sha256hex(token)}::text,${token.slice(-4)}::text,${String(Math.round(Number(body.days))||0)}::int)`);
         else await withUser(env, uid, async (sql) => sql`select public.create_api_token(${String(body.name ?? '')}::text, ${await sha256hex(token)}::text, ${token.slice(-4)}::text, ${String(body.write === true || body.write === 'true')}::text::boolean, ${String(Math.round(Number(body.days)) || 0)}::text::int)`);
         return json({ result: token }, 200, { ...cors, 'cache-control': 'no-store' });
       }
@@ -3793,49 +4363,81 @@ export default {
   // 定时把通知队列里的消息以应用身份发出：发给本人，或发到全员群（对象为 group）。每天十点以后顺带看当天有没有该发的双周表汇总。
   // 原说明：定时把通知队列里的消息以应用身份发给本人。开关 FEISHU_NOTIFY 不是 on 时什么都不做，也不连数据库。
   async scheduled(_event: unknown, env: Env): Promise<void> {
-    await withUser(env, null, sql => sql`select hr_process_due()`);
-    if (env.FEISHU_NOTIFY !== 'on') return;
-    if ((new Date().getUTCHours() + 8) % 24 >= 10) await withUser(env, null, (sql) => sql`select public.group_digest_tick()`).catch((e) => console.error(e));
-    await biweeklyTasks(env).catch((e) => console.error('双周表任务', e));
-    await withUser(env, null, (sql) => sql`select public.path_latch_tick()`).catch((e) => console.error('主线任务补记', e));
-    await withUser(env, null, (sql) => sql`select public.coin_tick()`).catch((e) => console.error('实际币发放与到期', e));
-    await withUser(env, null, (sql) => sql`select public.unit_stall_tick()`).catch((e) => console.error('研究单元停滞', e));
-    await withUser(env, null, (sql) => sql`select public.council_tick()`).catch((e) => console.error('联席会议表决与生效', e));
+    setSite(env.SITE_ORIGIN);
+    // 每一步单独兜住：一步出错不影响本轮其余步骤；结果在本轮末尾一次写进 cron_beat（出错的记 cron_error 并告警中心负责人）。
+    // FEISHU_NOTIFY 只管发飞书消息（通知队列、双周表飞书任务）；币、表决、会议、日历、网站 PR 等照常跑（0411）
+    const t0 = Date.now();
+    const steps: { step: string; ok: boolean; error?: string }[] = [];
+    const step = async (name: string, fn: () => Promise<unknown>) => {
+      try { await fn(); steps.push({ step: name, ok: true }); }
+      catch (e: any) { console.error(name, e); steps.push({ step: name, ok: false, error: String(e?.message ?? e).slice(0, 500) }); }
+    };
+    const tick = (fn: string) => step(fn, () => withUser(env, null, (sql) => sql.unsafe(`select public.${fn}()`)));
+    const notify = env.FEISHU_NOTIFY === 'on';
+    const hourly = new Date().getUTCMinutes() < 5;
+    await tick('hr_process_due');
+    // 异步事件（0340）：库内的处理函数逐条办，失败按退避重试；worker: 开头的在这里办（调外部系统）
+    await tick('event_queue_tick');
+    await step('eventQueueExt', () => eventQueueExt(env));
+    if ((new Date().getUTCHours() + 8) % 24 >= 10) await tick('group_digest_tick');
+    if (notify) await step('biweeklyTasks', () => biweeklyTasks(env));
+    await tick('path_latch_tick');
+    await tick('coin_tick');
+    // 资源与代币的提醒（0390–0392）：卡时、分配、研究单元账到期前提醒，分配到期收回，同步程序失联提醒
+    await tick('resource_tick');
+    await tick('unit_stall_tick');
+    await tick('council_tick');
     // 助理轮转（0323）：上线时补齐一次开着的议题；发币、按规则提出或撤回议题、9 点（北京时间）以后私信提醒
-    await assistBackfill(env).catch((e) => console.error('助理轮转补齐', e));
-    await withUser(env, null, (sql) => sql`select public.assist_tick()`).catch((e) => console.error('助理轮转', e));
-    await withUser(env, null, (sql) => sql`select public.trial_tick()`).catch((e) => console.error('试做期提醒', e));
-    await withUser(env, null, (sql) => sql`select public.join_tick()`).catch((e) => console.error('新人与改进目标提醒', e));
-    await feedbackSync(env).catch((e) => console.error('反馈转议题', e));
-    await websiteSync(env).catch((e) => console.error('网站新闻提 PR', e));
-    await feedbackReplySync(env).catch((e) => console.error('反馈回复', e));
+    await step('assistBackfill', () => assistBackfill(env));
+    await tick('assist_tick');
+    await tick('trial_tick');
+    // 正则 → Aldine（0372）：成立建项目、名单共享、质疑写批注，读回批注的回复和解决。以研究单元负责人的身份登录 Aldine，经它的 MCP 接口办
+    if (env.ALDINE && env.SESSION_SECRET) await step('aldineSync', () => aldineSync(pgRun(env), (uid, fn) => withAldine(env.ALDINE!, SITE, aldineCallback(), oidcMint(env.SESSION_SECRET, pgRun(env), uid), fn), SITE));
+    await tick('join_tick');
+    await step('feedbackSync', () => feedbackSync(env));
+    await step('websiteSync', () => websiteSync(env));
+    await step('siteChangeSync', () => siteChangeSync(env));
+    await step('feedbackReplySync', () => feedbackReplySync(env));
+    // f 线（0403）：访问令牌快到期、已到期告诉本人
+    await tick('f_tick');
     // 中心负责人的授权：访问令牌离到期不足 40 分钟就换新，免得用到一半过期；刷新令牌随之换新
-    await directorAuth(env, 40 * 60e3).catch((e) => console.error('中心负责人授权换新', e));
+    await step('directorAuth', () => directorAuth(env, 40 * 60e3));
     // 会议排期（0252）：先同步中心日历（先读后写），再按时开会、散会、发征稿与预告；读完飞书会议（挂上会议号、自动签到）后发签到通知、更新现场卡片
-    await calendarSync(env).catch((e) => console.error('中心日历同步', e));
-    await withUser(env, null, (sql) => sql`select public.meeting_schedule_tick()`).catch((e) => console.error('会议排期', e));
-    await meetingSync(env).catch((e) => console.error('飞书会议同步', e));
-    await withUser(env, null, (sql) => sql`select public.meeting_live_tick()`).catch((e) => console.error('会议现场通知', e));
+    await step('calendarSync', () => calendarSync(env));
+    await step('interviewCalendarSync', () => interviewCalendarSync(env));
+    await tick('meeting_schedule_tick');
+    await step('meetingSync', () => meetingSync(env));
+    await tick('meeting_live_tick');
     // 录音整理每轮（5 分钟）都查：会议结束满 1 小时后取逐字稿、提取质疑草稿；没取到的 20 小时后重试，最多 3 次。
-    // 待办查询很轻，没有待办时不调飞书和模型。原来每天只在凌晨 4 点跑，凌晨 3 点后自动结束的会要多等一天（2026-11-26 医疗研讨会）
-    await transcriptSync(env).catch((e) => console.error('录音整理', e));
+    await step('transcriptSync', () => transcriptSync(env));
     // 测试会（0256）：会后查录制、妙记和逐字稿
-    await grantTestSync(env).catch((e) => console.error('测试会', e));
+    await step('grantTestSync', () => grantTestSync(env));
     // 会议幻灯（0266）：快照导出 PDF、质疑卡建议归类
-    await snapshotPdfSync(env).catch((e) => console.error('快照导出 PDF', e));
+    await step('snapshotPdfSync', () => snapshotPdfSync(env));
     // 阶段稿不是飞书文档的（0296）：换下的上传文件挪走；截止前提醒还没上传本期 PDF 的作者
-    await snapshotPdfRetire(env).catch((e) => console.error('挪走换下的阶段稿 PDF', e));
-    await withUser(env, null, (sql) => sql`select public.snapshot_pdf_remind_tick()`).catch((e) => console.error('阶段稿 PDF 提醒', e));
-    await suggestAxes(env).catch((e) => console.error('质疑卡建议归类', e));
+    await step('snapshotPdfRetire', () => snapshotPdfRetire(env));
+    await tick('snapshot_pdf_remind_tick');
+    await step('suggestAxes', () => suggestAxes(env));
     // 新论文通知（0270）：新登记的查论文页、等论文页的每小时查一次、到截止时间就截止
-    await paperPostSync(env).catch((e) => console.error('新论文通知', e));
+    await step('paperPostSync', () => paperPostSync(env));
     // 每日卡片（0262）：总开关打开、北京时间 9 点以后，每人每天一张
-    await withUser(env, null, (sql) => sql`select public.daily_card_tick()`).catch((e) => console.error('每日卡片', e));
-    // 飞书头像补齐每小时一轮（每小时头 5 分钟）
-    if (new Date().getUTCMinutes() < 5) await avatarSync(env).catch((e) => console.error('飞书头像', e));
-    // 正则所在的群也是每小时一轮，组织者选研讨会的群用
-    if (new Date().getUTCMinutes() < 5) await chatSync(env).catch((e) => console.error('正则所在的群', e));
-    const batch = await withUser(env, null, (sql) => sql`select msg_id, target_id, body from public.outbox_take(20)`);
+    await tick('daily_card_tick');
+    // 待办卡片（0344）：事情在别处办完的，原卡片改成已办；发送失败的定时提醒告到协助群（0341）
+    await tick('outbox_card_done_tick');
+    await tick('outbox_alert_tick');
+    // 每小时：飞书头像补齐、正则所在的群（组织者选研讨会的群用）、通讯录比对（0413）
+    if (hourly) await step('avatarSync', () => avatarSync(env));
+    if (hourly) await step('chatSync', () => chatSync(env));
+    if (hourly && env.CONTACT_SYNC !== 'off') await step('contactSync', () => contactSync(env));
+    // NAS 与 Aldine 每轮探一次：不通记中断，恢复时关掉（0411）
+    await step('nasProbe', () => nasProbeAll(env));
+    if (notify) await step('outbox', () => sendOutbox());
+    await withUser(env, null, (sql) => sql`select public.cron_beat(${JSON.stringify(steps)}::jsonb, ${Date.now() - t0}::int)`).catch((e) => console.error('定时任务记录', e));
+
+    async function sendOutbox() {
+    // 普通通知每轮 20 条；每日卡片单走一道（0341），不和其他通知挤
+    const batch = [...await withUser(env, null, (sql) => sql`select msg_id, target_id, body from public.outbox_take(20)`),
+      ...await withUser(env, null, (sql) => sql`select msg_id, target_id, body from public.outbox_take_lane('daily', 30)`).catch(() => [])];
     if (!batch.length) return;
     const tok = await feishu('/auth/v3/tenant_access_token/internal', {
       method: 'POST', headers: { 'content-type': 'application/json; charset=utf-8' },
@@ -3880,7 +4482,7 @@ export default {
       // 原地改（0259）：只改原来那条，改不成记为失败，不另发新消息
       if (body.edit_of != null && /^\d{1,18}$/.test(String(body.edit_of))) {
         const err = await editInPlace(env, { authorization: `Bearer ${tok.tenant_access_token}` }, Number(body.edit_of),
-          noticeCard({ ...body, group: true }, env.NOTICE_ORIGIN || SITE, env.FEISHU_APP_ID, markKeys).card);
+          noticeCard({ ...body, group }, env.NOTICE_ORIGIN || SITE, env.FEISHU_APP_ID, markKeys).card);
         if (err) await withUser(env, null, (sql) => sql`select public.outbox_fail(${String(m.msg_id)}::bigint, ${err})`).catch(() => null);
         results.push([String(m.msg_id), !err, err]);
         continue;
@@ -3932,15 +4534,25 @@ export default {
           for (const it of (mr?.data?.items ?? []) as { member_id?: string; name?: string }[]) if (it.member_id) members.set(it.member_id, String(it.name ?? ''));
           if (!mr?.data?.has_more || !mr?.data?.page_token) break; pt = String(mr.data.page_token);
         }
-        let users = Array.isArray(body.mention_users) ? body.mention_users as MentionUser[] : (body.mention as string[]).map((name) => ({ name }));
-        // 旧消息没带编号的：按本人登录正则时记下的 open_id 补上（只认重名以外的）
-        const noId = users.filter((u) => !u.open_id).map((u) => u.name);
-        if (noId.length && !Array.isArray(body.mention_users)) {
-          const rows = await withUser(env, null, (sql) => sql`select name, min(feishu_open_id) as open_id from app_user where active and feishu_open_id like 'ou_%' and name = any(${noId}) group by name having count(*) = 1`).catch(() => []);
-          const byName = new Map((rows as { name: string; open_id: string }[]).map((r) => [r.name, r.open_id]));
-          users = users.map((u) => (u.open_id ? u : { ...u, open_id: byName.get(u.name) ?? null }));
+        let users: MentionUser[] = Array.isArray(body.mention_users) ? body.mention_users as MentionUser[] : (body.mention as string[]).map((name) => ({ name }));
+        // 编号换成发消息应用的 open_id（0413）：登录应用与发消息应用不同时，登录记下的 open_id 不能用，按 union_id 换。
+        // 有人员编号的按人员编号查；没有的（旧消息）只认不重名的
+        const withId = users.filter((u) => u.id).map((u) => String(u.id));
+        const noId = users.filter((u) => !u.id).map((u) => u.name);
+        const rows = [
+          ...(withId.length ? await withUser(env, null, (sql) => sql`select id::text as name, feishu_union_id, feishu_open_id from app_user where active and id::text = any(${withId})`).catch(() => []) : []),
+          ...(noId.length ? await withUser(env, null, (sql) => sql`select name, min(feishu_union_id) as feishu_union_id, min(feishu_open_id) as feishu_open_id from app_user where active and name = any(${noId}) group by name having count(*) = 1`).catch(() => []) : []),
+        ] as unknown as { name: string; feishu_union_id: string | null; feishu_open_id: string | null }[];
+        const bot = rows.length ? await botOpenIds(env, String(tok.tenant_access_token), rows).catch(() => new Map<string, string>()) : new Map<string, string>();
+        users = users.map((u) => ({ ...u, open_id: bot.get(u.id ? String(u.id) : u.name) ?? null }));
+        const fb0: MentionUser | null = body.fallback_user && typeof body.fallback_user === 'object' ? body.fallback_user as MentionUser : typeof body.fallback === 'string' && body.fallback ? { name: String(body.fallback) } : null;
+        let fb = fb0;
+        if (fb0) {
+          const fr = await withUser(env, null, (sql) => fb0.id ? sql`select id::text as name, feishu_union_id, feishu_open_id from app_user where active and id::text = ${String(fb0.id)}`
+            : sql`select name, min(feishu_union_id) as feishu_union_id, min(feishu_open_id) as feishu_open_id from app_user where active and name = ${fb0.name} group by name having count(*) = 1`).catch(() => []);
+          const fm = fr.length ? await botOpenIds(env, String(tok.tenant_access_token), fr as any[]).catch(() => new Map<string, string>()) : new Map<string, string>();
+          fb = { ...fb0, open_id: fm.get(fb0.id ? String(fb0.id) : fb0.name) ?? null };
         }
-        const fb = body.fallback_user && typeof body.fallback_user === 'object' ? body.fallback_user as MentionUser : typeof body.fallback === 'string' && body.fallback ? { name: body.fallback } : null;
         const res = pickMentions(users, members, fb);
         // 反馈分工（0184）：要 @ 的人已不在群里（离岗退群）的，改 @ 兜底人，正文里的「负责：某某」一并改掉
         if (res.replaced.length && typeof body.text === 'string') for (const g of res.replaced) body.text = body.text.split(`负责：${g}`).join(`负责：${fb!.name}`);
@@ -3979,5 +4591,6 @@ export default {
       for (const [id, ok, err] of results) await sql`select public.outbox_done(${id}::bigint, ${ok}::boolean, ${err}::text)`;
       for (const [id, msg] of sentIds) await sql`select public.outbox_sent_msg(${id}::bigint, ${msg})`;
     });
+    }
   },
 };

@@ -356,7 +356,8 @@ export function Admin({ me }: { me: Me }) {
               <thead><tr><th>{t('时间')}</th><th>{t('接收人')}</th><th>{t('内容')}</th><th>{t('状态')}</th></tr></thead>
               <tbody>{[...data.outbox].sort((a, b) => b.id - a.id).slice(0, 200).map((o) => (
                 <tr key={o.id}><td>{o.created_at.slice(0, 16).replace('T', ' ')}</td><td>{o.user_name ?? '—'}</td><td className="wrap">{o.text}</td>
-                  <td><Badge tone={OUT[o.status]?.[1]}>{OUT[o.status]?.[0] ?? o.status}</Badge>{o.last_error && <div className="sub2">{o.last_error}</div>}</td></tr>
+                  <td><Badge tone={OUT[o.status]?.[1]}>{OUT[o.status]?.[0] ?? o.status}</Badge>{o.last_error && <div className="sub2">{o.last_error}</div>}
+                    {o.can_resend && <button className="ghost sm" onClick={async () => { await rpc('outbox_resend', { id: o.id }); reload(); }}>{t('重发')}</button>}</td></tr>
               ))}</tbody>
             </table></div>
           )}

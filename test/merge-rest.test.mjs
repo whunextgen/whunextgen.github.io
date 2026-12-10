@@ -99,7 +99,7 @@ assert.deepEqual(Object.keys(nav.ITEMS), ['requests', 'resource', 'funds', 'scho
 assert.deepEqual(Object.values(nav.ITEMS), ['支出', '资源', '项目', '入账', '工资', '任务', '设置', '反馈']); n++;
 const ALL = {
   requests: ['支出申请', '备用金', '报销咨询'], resource: ['申领', '集群', 'API', '调配', '盘点'], funds: ['项目', '经费卡', '明细账校准', '结清'],
-  school: ['报销与入账', '采购'], staff: ['人员经费', '工资'], tasks: ['任务', '群通知记录', '轮转'], admin: ['权限', '采购与报销要求', '历史数据', '投票结果'], feedback: ['反馈', '分工'],
+  school: ['报销与入账', '采购'], staff: ['人员经费', '工资'], tasks: ['任务', '群通知记录', '轮转'], admin: ['权限', '采购与报销要求', '历史数据', '投票结果', '规则参数'], feedback: ['反馈', '分工', '版本'],
 };
 for (const [item, labels] of Object.entries(ALL)) { assert.deepEqual(tabs('中心负责人', item), labels, `中心负责人看得到「${nav.ITEMS[item]}」的全部栏`); n++; }
 for (const [route, want] of [['/requests', ['requests', '', '']], ['/requests/new', ['requests', '', 'new']], ['/requests/pending', ['requests', '', 'pending']], ['/requests/petty', ['requests', 'petty', '']], ['/requests/ask', ['requests', 'ask', '']],
@@ -127,12 +127,12 @@ for (const [k, want] of Object.entries(EXPECT)) for (const [g, labels] of Object
   assert.deepEqual(got, labels, `${k}：「${g}」一组边栏`); n++;
 }
 const TABS = {
-  成员:     { requests: ['报销咨询'], resource: [], funds: [], school: [], staff: [], tasks: ['任务', '轮转'], admin: ['历史数据', '投票结果'], feedback: ['反馈', '分工'] },
-  课题负责人: { requests: ['支出申请', '备用金', '报销咨询'], resource: ['申领'], funds: [], school: [], staff: [], tasks: ['任务', '轮转'], admin: ['历史数据', '投票结果'], feedback: ['反馈', '分工'] },
+  成员:     { requests: ['报销咨询'], resource: [], funds: [], school: [], staff: [], tasks: ['任务', '轮转'], admin: ['历史数据', '投票结果', '规则参数'], feedback: ['反馈', '分工', '版本'] },
+  课题负责人: { requests: ['支出申请', '备用金', '报销咨询'], resource: ['申领'], funds: [], school: [], staff: [], tasks: ['任务', '轮转'], admin: ['历史数据', '投票结果', '规则参数'], feedback: ['反馈', '分工', '版本'] },
   财务岗:   { ...ALL, tasks: ['任务', '轮转'] }, 中心负责人: ALL,
-  助理:     { requests: ['报销咨询'], resource: [], funds: [], school: [], staff: [], tasks: ['任务', '轮转'], admin: ['历史数据', '投票结果'], feedback: ['反馈', '分工'] },
-  资源管理员: { requests: ['报销咨询'], resource: ['集群', 'API', '调配', '盘点'], funds: [], school: [], staff: [], tasks: ['任务', '轮转'], admin: ['历史数据', '投票结果'], feedback: ['反馈', '分工'] },
-  人事岗:   { requests: ['报销咨询'], resource: [], funds: [], school: [], staff: ['人员经费'], tasks: ['任务', '轮转'], admin: ['历史数据', '投票结果'], feedback: ['反馈', '分工'] },
+  助理:     { requests: ['报销咨询'], resource: [], funds: [], school: [], staff: [], tasks: ['任务', '轮转'], admin: ['历史数据', '投票结果', '规则参数'], feedback: ['反馈', '分工', '版本'] },
+  资源管理员: { requests: ['报销咨询'], resource: ['集群', 'API', '调配', '盘点'], funds: [], school: [], staff: [], tasks: ['任务', '轮转'], admin: ['历史数据', '投票结果', '规则参数'], feedback: ['反馈', '分工', '版本'] },
+  人事岗:   { requests: ['报销咨询'], resource: [], funds: [], school: [], staff: ['人员经费'], tasks: ['任务', '轮转'], admin: ['历史数据', '投票结果', '规则参数'], feedback: ['反馈', '分工', '版本'] },
 };
 for (const [k, want] of Object.entries(TABS)) for (const [item, labels] of Object.entries(want)) {
   let got = tabs(k, item);
@@ -174,7 +174,7 @@ assert.ok(tabsOf(page('课题负责人', 'resource')).length === 0 && page('课�
 s = page('人事岗', 'staff', 'salary');
 assert.ok(tabsOf(s).length === 0 && s.includes('人员经费'), '人事岗打开工资栏的地址：没有工资权限，落到人员经费'); n++;
 s = page('成员', 'admin');
-assert.deepEqual(tabsOf(s), [['历史数据', true], ['投票结果', false]], '成员打开设置：历史数据、投票结果'); n++;
+assert.deepEqual(tabsOf(s), [['历史数据', true], ['投票结果', false], ['规则参数', false]], '成员打开设置：历史数据、投票结果、规则参数'); n++;
 assert.ok(page('成员', 'funds').includes('没有可看的栏'), '一栏都看不到的，说明没有可看的栏'); n++;
 // 组件原样放进栏里：各栏对应原来的组件；集群一栏原样放 ClusterPage，不改它的代码
 const merged = readFileSync('web/src/merged.tsx', 'utf8');

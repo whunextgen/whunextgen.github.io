@@ -143,11 +143,12 @@ await fresh();
 await q("delete from seminar_organizer where seminar = 'cog' and user_id = $1", [V2]);
 rows = await fresh();
 assert.ok(texts(rows.filter((r) => r.user_id === D), /^研讨会组织者待补：/).length === 1); n++;
-await call(A, 'select council_member_add($1,$2)', [M, '虚构原因']);
-assert.equal(texts(await fresh(), /^联席会议名单：你已加入/).filter((r) => r.user_id === M).length, 1); n++;
-const pm = (await one('select id from person where user_id = $1', [M])).id;
+const ML = await user('虚构离开成员');   // 离开会停账号，另用一人
+await call(A, 'select council_member_add($1,$2)', [ML, '虚构原因']);
+assert.equal(texts(await fresh(), /^联席会议名单：你已加入/).filter((r) => r.user_id === ML).length, 1); n++;
+const pm = (await one('select id from person where user_id = $1', [ML])).id;
 await q("select emit_event('person', $1, 'left', 'active', 'left', '{}'::jsonb)", [pm]);
-assert.equal((await one('select count(*)::int c from council_member where user_id = $1 and removed_at is null', [M])).c, 0); n++;   // 离开中心自动移出
+assert.equal((await one('select count(*)::int c from council_member where user_id = $1 and removed_at is null', [ML])).c, 0); n++;   // 离开中心自动移出
 at('2026-12-16T15:00:00+08:00');
 const ce = await val(A, "select open_meeting('council') v");
 await fresh();
@@ -171,7 +172,7 @@ await q("insert into feishu_outbox(target, payload) values('group', $1::jsonb)",
 const ob = await one("select id, payload from feishu_outbox where payload->>'text' = '虚构群通知'");
 assert.deepEqual(ob.payload.mention_users, [{ id: V1, name: '虚构研究员甲', open_id: 'ou_demo00000003' }]); n++;
 await q("update feishu_outbox set status = 'failed', last_error = '虚构失败' where id = $1", [ob.id]);
-await raises(/中心负责人或审批人/, M, 'select outbox_resend($1)', [ob.id]);
+await raises(/中心负责人/, M, 'select outbox_resend($1)', [ob.id]);
 await call(D, 'select outbox_resend($1)', [ob.id]);
 assert.equal((await one('select status from feishu_outbox where id = $1', [ob.id])).status, 'queued'); n++;
 await call(D, 'select set_group_chat($1,$2)', ['notice', 'oc_demonoticegrp']);

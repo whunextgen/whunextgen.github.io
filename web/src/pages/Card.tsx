@@ -8,6 +8,7 @@ import { nodeState } from './Overview';
 import { RequestTable } from './Requests';
 import { LegacyAdjustList } from './Legacy';
 import { t, tn } from '../i18n';
+import { ObjectEvents } from '../objectEvents';
 
 interface Act { label: string; title: string; hint?: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
 
@@ -399,6 +400,7 @@ export function CardPage({ me, id }: { me: Me; id: string }) {
         </section>
       )}
       <LegacyAdjustList cardId={id} />
+      <ObjectEvents kind="fund_card" id={id} />
       {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} danger={act.danger} submitLabel={act.label}
         onSubmit={async (v) => { await act.run(v); reload(); }} onClose={() => setAct(null)} />}
     </div>
