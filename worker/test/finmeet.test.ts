@@ -40,7 +40,8 @@ let r = await tool(tD2, 'finance_meeting');
 ok(!r.isError && r.data.sessions.length === 1 && r.data.sessions[0].status === 'scheduled', '第二位中心负责人：给最近一场还没开的', r.text);
 const p = r.data.sessions[0]?.agenda_parts;
 ok(p && p.review.length === 1 && p.review[0].task_id === T && /^「虚构交办事项」（虚构财务）：进行中，计划 /.test(p.review[0].line), '议程第一部分列出上次的交办事项', JSON.stringify(p?.review));
-ok(p && p.finance.length === 10 && p.hr.length === 5, '财务、人事各行');
+ok(p && ['budget', 'account', 'salary', 'api', 'budget_wait', 'settle', 'sync'].every((k) => p.finance.some((x: { key: string }) => x.key === k))
+  && p.hr.map((x: { key: string }) => x.key).join() === 'join,exit,labor,recruit,assist,hr_approval,hr_reminder,review,parallel', '财务、人事各行（0327 起含年度预算、学校账同步等）', JSON.stringify(p?.finance.map((x: { key: string }) => x.key)));
 ok(r.data.items.length === 1 && r.data.items[0].owner_name === '虚构财务', '附交办事项');
 r = await tool(tD2, 'finance_meeting', { all: true, items: false });
 ok(r.data.sessions.length === 2 && r.data.items === undefined, '全部各场、不附事项');

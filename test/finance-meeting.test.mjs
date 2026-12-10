@@ -128,23 +128,23 @@ assert.deepEqual(Object.keys(p).sort(), ['decide', 'finance', 'from', 'hr', 'pre
 assert.equal(p.window, '上次财务人事会议（12月10日（周四）18:00）以来'); n++;
 assert.deepEqual(p.review.map((x) => [x.task_id, x.state]), [[A, 'open'], [B, 'open']]); n++;
 assert.equal(p.review[0].line, '「虚构事项甲：核对备用金」（虚构财务）：进行中，计划 12 月 15 日完成'); n++;
-assert.deepEqual(p.finance.map((x) => x.key), ['account', 'petty', 'pending', 'committed', 'at_school', 'returned', 'cards', 'expiry', 'salary', 'api']); n++;
+assert.deepEqual(p.finance.map((x) => x.key), ['budget', 'account', 'petty', 'pending', 'committed', 'at_school', 'returned', 'cards', 'expiry', 'salary', 'api', 'budget_wait', 'resource', 'settle', 'sync']); n++;   // 0327 加年度预算等
 assert.equal(p.finance.find((x) => x.key === 'petty').line, '备用金：无'); n++;
 assert.equal(p.finance.find((x) => x.key === 'at_school').line, '待报销：无'); n++;
 assert.match(p.finance.find((x) => x.key === 'pending').line, /^待审批：1 笔 3,200 元，最久 24 天（「虚构耗材采购」24 天）$/); n++;
 assert.match(p.finance.find((x) => x.key === 'expiry').line, /^30 天内到期的经费卡：1 张：「虚构卡甲」12-20 截止，余 50,000 元，到期回收$/); n++;
 assert.match(p.finance.find((x) => x.key === 'account').line, /^公账收支：余额 100,000 元/); n++;
 assert.equal(p.finance.find((x) => x.key === 'salary').line, '12 月工资：工资表还没建'); n++;
-assert.deepEqual(p.hr.map((x) => x.key), ['join', 'exit', 'labor', 'recruit', 'assist']); n++;
+assert.deepEqual(p.hr.map((x) => x.key), ['join', 'exit', 'labor', 'recruit', 'assist', 'hr_approval', 'hr_reminder', 'review', 'parallel']); n++;
 assert.equal(p.hr.find((x) => x.key === 'exit').line, '退出：无'); n++;
 // 四、自动列入：支出申请开了 24 天（超过 14 天）、经费卡 12-20 截止（7 天内）
-assert.deepEqual(p.decide.filter((x) => x.kind === 'auto').map((x) => x.ref), ['request', 'card']); n++;
+assert.deepEqual(p.decide.filter((x) => x.kind === 'auto').map((x) => x.ref), ['request', 'card', 'sync']); n++;   // 0327：虚构的经费卡没导入过学校明细账，也自动列入
 assert.match(p.decide[0].line, /^自动列入：支出申请「虚构耗材采购」3,200 元，待审批已 24 天$/); n++;
 assert.match(p.decide[1].line, /^自动列入：经费卡「虚构卡甲」12-20 截止，余 50,000 元，须定回收$/); n++;
 // 阈值在 path_param：调成 30 天，这笔就不列
 await q("update path_param set value = to_jsonb(30) where key = 'finmeet_request_days'");
 p = await parts(S1);
-assert.deepEqual(p.decide.filter((x) => x.kind === 'auto').map((x) => x.ref), ['card']); n++;
+assert.deepEqual(p.decide.filter((x) => x.kind === 'auto').map((x) => x.ref), ['card', 'sync']); n++;
 await q("update path_param set value = to_jsonb(14) where key = 'finmeet_request_days'");
 // 纯文字：四个标题
 const txt = (await one('select session_agenda_text($1) t', [S1])).t;
