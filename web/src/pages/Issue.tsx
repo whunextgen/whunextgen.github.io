@@ -64,6 +64,7 @@ export function IssuePanel({ me, y, projects, cats, onStage, part }: { me: Me; y
       <h3>{t('学校下达')} {y.stage === 'fixed' ? <Badge tone="warn">{t('未登记')}</Badge> : y.stage === 'issued' ? <Badge tone="ok">{t('已登记')}</Badge> : <Badge>{t('已决算')}</Badge>}</h3>
       <p className="hint">{y.stage === 'fixed' ? t('学校在学校系统下达后，财务岗按项目登记：选已有的经费卡或新开一张，填各科目的学校下达数；04 放在这个项目上、还没挂卡的份和等着的支出申请随即挂上这张卡，可以照常审批。科目对不上的回 04 重放。各项目都登记后，点「登记学校已下达」，年度进入第 07 步执行：调剂、调整核定数、复盘开放；没有明细的课题不能再提交明细。')
         : y.stage === 'issued' ? t('{0} 登记学校已下达，年度在执行中。', { 0: day(y.issued_at) }) : t('{year} 年度已决算。', { year })}</p>
+      <p className="hint" id="school-cards-hint">{tn('这里只列 04 有放法的项目。不在本年度预算里的项目，到「{0}」在该项目上点「开经费卡」；全部经费卡在「{1}」。', { 0: <a href="#/funds">{t('项目 › 项目')}</a>, 1: <a href="#/funds/cards">{t('项目 › 经费卡')}</a> })}</p>
       <div className="tiles">
         <div className="tile"><div className="k">{t('核定数合计')}</div><div className="v">{money(fixedSum)}</div><div className="f">{lines.length} {t('行预算')}</div></div>
         <div className="tile"><div className="k">{t('已放到项目·科目')}</div><div className="v">{money(allocSum)}</div><div className="f">{lines.length - open.length} {t('行放完')}</div></div>

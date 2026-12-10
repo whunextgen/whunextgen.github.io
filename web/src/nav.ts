@@ -51,7 +51,8 @@ export function navGroups(me: NavMe, inTopic: boolean, hrNav: HrNav): NavGroup[]
       // 年度预算一页（第二轮整理第 2 步）：原预算编制、预算控制、年度决算、预算参数都在页内。
       // 课题负责人的年度预算动作（申请延续、明细、预算期预算、调剂、提高上限）在课题页「预算」一栏办（第 3 步），原来成员看的年度档次、预算编制不再单独列。
       // 不在课题里的人边栏上没有「支出」，从这里进（只有「报销咨询」一栏）
-      more: keep(!s.canUse && ['/requests', t('支出')], s.seesCards && ['/s-fund', t('项目汇总')], ['/track', t('在途事项')], ['/s-res', t('资源汇总')]) },
+      // 经费卡是「项目」页的第二栏，纵览里另列一项直达（#256：财务岗找不到经费卡）
+      more: keep(!s.canUse && ['/requests', t('支出')], s.seesCards && ['/funds/cards', t('经费卡')], s.seesCards && ['/s-fund', t('项目汇总')], ['/track', t('在途事项')], ['/s-res', t('资源汇总')]) },
     { key: 'center', label: t('中心'), home: '/s-center', title: t('中心纵览'), note: '',
       // 任务一页两栏：任务、群通知记录（第 5 步）
       pages: keep(['/council', t('联席会议')], ['/members', t('考核')], ['/courses', t('课程')], ['/tasks', t('任务')]),

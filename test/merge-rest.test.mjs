@@ -242,7 +242,8 @@ const palette = readFileSync('web/src/pages/Palette.tsx', 'utf8');
 assert.ok(palette.includes('href="#/admin/polls"') && !palette.includes('去投票'), '试用配色的提示条不再叫人去投票'); n++;
 
 // ---------- 六、纵览「本组的页」与边栏一致；没有页丢入口 ----------
-const OLD_NAMES = ['采购与报销要求', '人员经费', '群通知记录', '反馈分工', '备用金', '报销咨询', '经费卡', '明细账校准', '经费结清', '采购', '集群', 'API', '资源调配', '资产盘点', '历史数据', '工资表', '配色投票', '中台征名'];
+// 经费卡 #256 起在财务纵览另列一项（#/funds/cards），不算旧名字
+const OLD_NAMES = ['采购与报销要求', '人员经费', '群通知记录', '反馈分工', '备用金', '报销咨询', '明细账校准', '经费结清', '采购', '集群', 'API', '资源调配', '资产盘点', '历史数据', '工资表', '配色投票', '中台征名'];
 for (const k of Object.keys(ME)) {
   for (const g of groups(k)) {
     const labels = [...g.pages, ...g.more];
