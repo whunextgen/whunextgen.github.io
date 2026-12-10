@@ -3,6 +3,7 @@ import { useViews, type ApiRecharge, type BudgetAlloc, type BudgetModule, type B
 import { ActionDialog, Badge, Empty, Loading, can, day, money, num, pct, scrollToAnchor, today } from '../ui';
 import { Stages } from '../tree';
 import { BUDGET_STEPS, navSees, topicHref, yearHref, type BudgetStep } from '../nav';
+import { useShiftRatio, pctText } from '../finparam';
 import { t, tn } from '../i18n';
 import { PlanPage } from './Plan';
 import { BudgetPage, STAGE_TEXT } from './Budget';
@@ -269,6 +270,7 @@ function ApplyStep({ me, y, setAct }: { me: Me; y: BudgetYear; setAct: (a: Act) 
 type ExecData = { years: BudgetYear[]; picks: TierPick[]; tiers: BudgetTier[]; modules: BudgetModule[]; projects: Project[]; caps: ProjectCap[]; capreqs: CapRequest[]; shifts: BudgetShift[]; exec: LineExec[] };
 function ExecStep({ me, y, data, setAct, reload }: { me: Me; y: BudgetYear; data: ExecData; setAct: (a: Act) => void; reload: () => void }) {
   const year = y.year, director = can(me, 'budget.approve');
+  const ratio = useShiftRatio();
   const { total, sumCap, spare } = capTotals(y, data.projects, data.caps);
   const tierName = new Map(data.tiers.filter((tv) => tv.year === year).map((tv) => [tv.id, tv.name]));
   const exec = data.exec.filter((l) => l.year === year);
@@ -312,7 +314,7 @@ function ExecStep({ me, y, data, setAct, reload }: { me: Me; y: BudgetYear; data
         <p className="hint">{t('已承诺是已批准、尚未入账的支出；已入账以学校明细账为准。机动用于年中提高上限和超预算支出，由中心负责人掌握。课题负责人在课题页申请调剂和提高上限。')}</p>
       </section>
       <section className="card">
-        <h3>{t('待审批的预算调剂')} <span className="h3sub">{t('全年累计超过课题年度预算 10% 的，由中心负责人审批')}</span></h3>
+        <h3>{t('待审批的预算调剂')} <span className="h3sub">{t('全年累计超过课题年度预算 {pct} 的，由中心负责人审批', { pct: pctText(ratio) })}</span></h3>
         {pendShifts.length === 0 ? <Empty>{t('暂无待审批的调剂。')}</Empty> : <ShiftReqTable rows={pendShifts} director={director} setAct={setAct} reload={reload} />}
       </section>
       <CapsPage me={me} start={String(year)} part="approve" />

@@ -5,6 +5,7 @@ import { Badge, Empty, END_RULE, Flow, FUND_SOURCE, Loading, can, cardGap, cardG
 import { Track, TreeNode, execSegs, type Seg } from '../tree';
 import { cardRisk, nodeState } from './Overview';
 import { KIND, STAGE_TEXT, STEP_OF } from './Budget';
+import { useShiftRatio, pctText } from '../finparam';
 import { taskDue } from './Tasks';
 import { addDays } from '../token';
 import { MyCard, cardViews } from '../card';
@@ -25,6 +26,7 @@ export type HomeView = 'home' | 'mine' | 'finance' | 'fund' | 'res';
 // canUse：本人在已立项的课题或研究单元里，能用支出申请、备用金和资源申领
 export function Home({ me, view: asked = 'home', canUse = true }: { me: Me; view?: HomeView; canUse?: boolean }) {
   const seesCards = can(me, 'read.finance') || me.scoped?.includes('card.read');
+  const ratio = useShiftRatio();
   // 财务岗、中心负责人的年度预算链接直接进「财务 › 年度预算」的对应一步；其他人进本人负责的课题页「预算」一栏（第二轮整理第 3 步，#/topic/mine 由课题页再定是哪个课题）
   const seesStaff = can(me, 'read.finance');
   const budgetHref = (year: number | undefined, step: '' | '01' | '02' | '03' | '04' | '05' | '06' | '07' | '08') => (seesStaff ? yearHref(year, step) : topicHref('mine', 'budget', year));
@@ -124,7 +126,7 @@ export function Home({ me, view: asked = 'home', canUse = true }: { me: Me; view
   }
   if (can(me, 'budget.approve')) {
     for (const c of data.caps.filter((x) => x.status === 'pending')) todo.push({ tone: 'warn', tag: t('上限调整'), text: t('{project_name} 申请将 {year} 年上限由 {0} 调整为 {1}', { project_name: c.project_name, year: c.year, 0: money(c.cap), 1: money(c.amount) }), go: t('审批'), href: yearHref(c.year, '07') });
-    for (const s of data.shifts.filter((x) => x.status === 'pending')) todo.push({ tone: 'warn', tag: t('预算调剂'), text: t('{project_name} 申请由「{from_purpose}」调剂 {0} 至「{to_purpose}」，全年累计超过年度预算的 10%', { project_name: s.project_name, from_purpose: s.from_purpose, 0: money(s.amount), to_purpose: s.to_purpose }), go: t('审批'), href: yearHref(s.year, '07') });
+    for (const s of data.shifts.filter((x) => x.status === 'pending')) todo.push({ tone: 'warn', tag: t('预算调剂'), text: t('{project_name} 申请由「{from_purpose}」调剂 {0} 至「{to_purpose}」，全年累计超过年度预算的 {pct}', { pct: pctText(ratio), project_name: s.project_name, from_purpose: s.from_purpose, 0: money(s.amount), to_purpose: s.to_purpose }), go: t('审批'), href: yearHref(s.year, '07') });
   }
   if (can(me, 'request.process')) {
     add(pending.filter((r) => r.step === 'check'), 'warn', t('待核对'), t('支出申请研究单元负责人已确认，待核对'), t('核对'), '#/requests/mine');

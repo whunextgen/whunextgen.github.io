@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { rpc, useViews, type BudgetAlloc, type BudgetCategory, type BudgetReview, type BudgetRevision, type BudgetShift, type BudgetYear, type LineExec, type Me, type Project, type YearCheck } from '../api';
 import { ActionDialog, Badge, Empty, Loading, budgetYearEnd, can, Tile, day, lineQM, lineQNow, money, num, pct, today, type Field } from '../ui';
+import { useShiftRatio, pctText } from '../finparam';
 import { t, tn } from '../i18n';
 import { topicHref, yearHref } from '../nav';
 
 export interface Act { title: string; hint?: string; fields: Field[]; submitLabel?: string; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
 const Q = ['q1', 'q2', 'q3', 'q4'] as const, A = ['a1', 'a2', 'a3', 'a4'] as const;
 
-// 待审批的预算调剂（全年累计超过课题年度预算 10% 的由中心负责人审批）：本页和年度预算第 07 步执行共用
+// 待审批的预算调剂（全年累计超过课题年度预算一定比例的由中心负责人审批，比例见规则参数 shift_free_ratio）：本页和年度预算第 07 步执行共用
 export function ShiftReqTable({ rows, director, setAct, reload }: { rows: BudgetShift[]; director: boolean; setAct: (a: Act) => void; reload: () => void }) {
   return (
     <div className="scroll"><table>
@@ -32,6 +33,7 @@ export function ShiftReqTable({ rows, director, setAct, reload }: { rows: Budget
 // 不传的是原来的整页（#/review）；现在只有财务岗、中心负责人会从旧地址经过，随即转到年度预算第 08 步
 export function Review({ me, start, embed, only }: { me: Me; start: string; embed?: boolean; only?: string }) {
   const staff = can(me, 'budget.review'), director = can(me, 'budget.approve'), seesCards = can(me, 'read.finance');
+  const ratio = useShiftRatio();
   const { data, error, reload } = useViews<{ years: BudgetYear[]; projects: Project[]; cats: BudgetCategory[]; exec: LineExec[]; allocs: BudgetAlloc[]; revisions: BudgetRevision[]; reviews: BudgetReview[]; shifts: BudgetShift[]; checks: YearCheck[] }>({
     years: ['budget_year'], projects: ['project'], cats: ['budget_category'], exec: ['line_exec'], allocs: ['budget_alloc'], revisions: ['budget_revision'], reviews: ['budget_review'], shifts: ['budget_shift'], checks: ['year_check'],
   });
@@ -122,7 +124,7 @@ export function Review({ me, start, embed, only }: { me: Me; start: string; embe
 
           {!embed && !only && pendingShifts.length > 0 && (
             <section className="card">
-              <h3>{t('待审批的预算调剂')} <span className="h3sub">{t('全年累计超过课题年度预算 10% 的，由中心负责人审批')}</span></h3>
+              <h3>{t('待审批的预算调剂')} <span className="h3sub">{t('全年累计超过课题年度预算 {pct} 的，由中心负责人审批', { pct: pctText(ratio) })}</span></h3>
               <ShiftReqTable rows={pendingShifts} director={director} setAct={setAct} reload={reload} />
             </section>
           )}

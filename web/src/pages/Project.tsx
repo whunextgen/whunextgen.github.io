@@ -9,6 +9,7 @@ import { RequestTable } from './Requests';
 import { TopicApply } from './Apply';
 import { Review } from './Review';
 import { milestone } from './Research';
+import { useShiftRatio, pctText } from '../finparam';
 import { topicHref, yearHref, type TopicTab } from '../nav';
 import { TopicHours, qFY, qLabel, type UnitShare } from '../token';
 import { KIND as RES_KIND, RES_REQ, qty } from './Resource';
@@ -41,6 +42,7 @@ export const myTopics = (me: Me, projects: Project[]) => projects.filter((p) => 
 
 export function TopicPage({ me, id: idArg, tab: tabArg, start }: { me: Me; id: string; tab: TopicTab; start: string }) {
   const director = can(me, 'budget.approve'), staff = can(me, 'read.finance');
+  const ratio = useShiftRatio();
   const { data, error, reload } = useViews<{ projects: Project[]; years: BudgetYear[]; lines: BudgetLine[]; exec: LineExec[]; cats: BudgetCategory[]; shifts: BudgetShift[];
     members: ProjectMember[]; people: PeoplePick[]; persons: PersonPick[]; shares: UnitShare[]; ustatus: { project_id: string; status: 'active' | 'stalled' | 'terminate' }[]; caps: ProjectCap[]; capreqs: CapRequest[]; assets: ProjectAsset[]; pallocs: ProjectAllocation[]; tags: ProjectTag[]; ue: TopicUnitExec[]; budgets: ProjectBudget[]; reqs: Req[]; resreqs: ResourceRequest[]; uapps: UnitApply[]; cqs: CoinQuarter[]; cxs: BudgetCoinExchange[];
     runits: ResearchUnit[]; picks: TierPick[]; tiers: BudgetTier[]; mods: ModuleTopic[]; allocs: BudgetAlloc[]; adjusts: LineAdjust[] }>({
@@ -103,14 +105,14 @@ export function TopicPage({ me, id: idArg, tab: tabArg, start }: { me: Me; id: s
   const stageWord = (l: BudgetLine) => l.fixed != null ? t('核定数') : l.applied != null ? t('申请数') : t('申报数');
   const proposed = data.tags.some((tv) => tv.id === r.id && tv.proposed);
 
-  // 调剂：课题内各预算行之间挪，全年累计不超过年度预算的 10% 负责人自己定，超过的交中心负责人批
+  // 调剂：课题内各预算行之间挪，全年累计不超过年度预算的一定比例（规则参数 shift_free_ratio，默认 10%）负责人自己定，超过的交中心负责人批
   const fam = new Set([r.id, ...kids.map((k) => k.id)]);
   const shifts = data.shifts.filter((s) => s.year === year && (s.project_id === r.id || s.to_project_id === r.id || (!!s.to_project_id && fam.has(s.project_id)))).sort((a, b) => b.created_at.localeCompare(a.created_at));
   const canShift = r.mine && !isPublic && y?.stage === 'issued' && rows.length > 1 && !shifts.some((s) => s.status === 'pending');
   const shiftAct = (): Act => { const total = rows.reduce((s, l) => s + num(l.fixed), 0);
     const done = shifts.filter((s) => s.status === 'applied' && !s.decided_by_name && !s.to_project_id).reduce((tv, s) => tv + num(s.amount), 0);
     return { title: t('预算调剂：{name}', { name: r.name }), submitLabel: t('调剂'),
-      hint: t('在本{un} {year} 年度的预算行之间调剂，核定数合计不变。调出预算行只能调出尚未使用的部分。本年度已自行调剂 {0}，累计不超过年度预算的 10%（{1}）直接生效；超过的报中心负责人审批，审批前不生效。', { un, year, 0: money(done), 1: money(total * 0.1) }),
+      hint: t('在本{un} {year} 年度的预算行之间调剂，核定数合计不变。调出预算行只能调出尚未使用的部分。本年度已自行调剂 {0}，累计不超过年度预算的 {pct}（{1}）直接生效；超过的报中心负责人审批，审批前不生效。', { un, year, 0: money(done), 1: money(total * ratio), pct: pctText(ratio) }),
       fields: [{ name: 'from_line', label: t('调出预算行'), options: rows.filter((l) => num(l.fixed) - num(l.used) > 0).map((l): [string, string] => [l.id, t('{purpose}，剩余 {0}', { purpose: l.purpose, 0: money(num(l.fixed) - num(l.used)) })]) },
         { name: 'to_line', label: t('调入预算行'), options: rows.map((l): [string, string] => [l.id, t('{purpose}，核定 {0}', { purpose: l.purpose, 0: money(l.fixed) })]) },
         { name: 'amount', label: t('金额（元）'), type: 'number' }, { name: 'note', label: t('原因') }],
@@ -293,7 +295,7 @@ export function TopicPage({ me, id: idArg, tab: tabArg, start }: { me: Me; id: s
 
       {!isPublic && <section className="card" id="sec-shift">
         <h3>{t('调剂')} <span className="h3sub">{year} {t('年度')}</span></h3>
-        <p className="hint">{tn('预算下达后，负责人可在本{un}的预算行之间调剂，核定数合计不变。全年累计不超过年度预算 10% 的直接生效，超过的报中心负责人审批。', { un })}</p>
+        <p className="hint">{tn('预算下达后，负责人可在本{un}的预算行之间调剂，核定数合计不变。全年累计不超过年度预算 {pct} 的直接生效，超过的报中心负责人审批。', { un, pct: pctText(ratio) })}</p>
         {shifts.length === 0 ? <Empty>{year} {t('年度暂无调剂记录。')}</Empty> : (
           <div className="scroll"><table><thead><tr><th>{t('日期')}</th><th>{t('调出')}</th><th>{t('调入')}</th><th className="r">{t('金额')}</th><th>{t('原因')}</th><th>{t('状态')}</th></tr></thead>
             <tbody>{shifts.map((s) => <tr key={s.id}><td>{day(s.created_at)}<span className="sub2">{s.requester_name ?? ''}</span></td><td className="wrap">{s.to_project_id ? `${s.project_name} · ` : ''}{s.from_purpose}</td><td className="wrap">{s.to_project_id ? `${s.to_project_name} · ` : ''}{s.to_purpose}</td><td className="r">{money(s.amount)}</td>
