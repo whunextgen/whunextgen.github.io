@@ -225,7 +225,8 @@ export interface User { id: string; name: string; role: Role; active: boolean; k
 export interface Template { id: string; code: string; name: string; locked: boolean; cards: number }
 export interface TemplateCap { id: string; template_id: string; name: string; max_ratio: string; subject_ids: string[] }
 export interface UserAdmin { id: string; name: string; email: string | null; role: Role; active: boolean; linked: boolean; migrated: boolean; created_at: string; cards: number; requests: number }
-export interface Outbox { id: number; created_at: string; user_id: string | null; user_name: string | null; text: string; status: 'queued' | 'sent' | 'failed' | 'expired'; attempts: number; last_error: string | null; sent_at: string | null }
+export interface Outbox { id: number; created_at: string; user_id: string | null; user_name: string | null; text: string; status: 'queued' | 'sent' | 'failed' | 'expired'; attempts: number; last_error: string | null; sent_at: string | null;
+  obj_kind?: string | null; obj_id?: string | null; can_resend?: boolean }
 export interface Quota { id: string; leader_id: string; leader_name: string; year: number; amount: string; labor_cap_ratio: string; used: string; actual: string; labor_used: string;
   requests: number; labor_cap: string; quarter: number; due: string; behind: boolean; project_id: string | null }
 export interface QuotaPick { id: string; leader_name: string; year: number }
@@ -315,6 +316,10 @@ export interface PeoplePick { id: string; name: string; rank?: string | null }
 // 选人（名单、试做、组织者）：在岗、非编的人员档案，含还没登录过的（linked 为 false）
 export interface PersonPick { id: string; name: string; rank: string | null; rank_label: string | null; kind: string | null; user_id: string | null; linked: boolean }
 export const personLabel = (p: PersonPick) => p.linked ? p.name : `${p.name}${t('（未登录）')}`;
+// 统一待办（0342）：api.my_todo，本人的全部待办；tag、tone、go 来自 todo_kind
+export interface MyTodo { kind: string; tag: string; tone: string; go: string; sort: number; obj_kind: string | null; obj_id: string | null; title: string; link: string; since: string | null; due: string | null }
+// 对象的动态（0340）：api.object_events
+export interface ObjectEvent { id: number; at: string; obj_kind: string; obj_id: string | null; event: string; from_state: string | null; to_state: string | null; actor_id: string | null; actor_name: string | null; data: Record<string, unknown> }
 export interface Task { id: string; title: string; detail: string | null; assignee_id: string; assignee_name: string | null; due_date: string | null; card_id: string | null; card_name: string | null;
   status: 'open' | 'done' | 'cancelled'; created_by: string; creator_name: string | null; created_at: string; closed_by_name: string | null; closed_at: string | null; close_note: string | null;
   steps: number; steps_done: number; mine: boolean; can_manage: boolean;
