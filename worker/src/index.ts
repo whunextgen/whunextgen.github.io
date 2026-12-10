@@ -122,6 +122,7 @@ export const RPC: Record<string, [string, string][]> = {
   hr_queue_screened_invitations: [['candidates','jsonb'],['template','uuid'],['template_revision','int'],['base_url','text']],
   hr_open_candidate_intake: [['candidate','uuid']],
   hr_handoff_candidate: [['id','uuid'],['revision','int'],['resume_link','text']],
+  hr_admit_candidate: [['id','uuid'],['revision','int'],['kind','text'],['intro','text'],['unit','uuid']],
   hr_close_interview: [['id','uuid'],['revision','int'],['note','text']],
   hr_resend_invitation: [['id','uuid'],['confirmed','boolean']],
   hr_finish_invitation: [['id','uuid'],['ok','boolean'],['note','text']],
@@ -165,6 +166,7 @@ export const RPC: Record<string, [string, string][]> = {
   reassign_staff: [['person_id', 'uuid'], ['pay_type_id', 'uuid'], ['from_month', 'date'], ['to_month', 'date'], ['card_id', 'uuid']],
   build_payroll: [['month', 'date']],
   post_payroll: [['id', 'uuid'], ['posted_on', 'date']],
+  submit_payroll: [['id', 'uuid']],
   settle_card: [['card_id', 'uuid']],
   reopen_card: [['card_id', 'uuid'], ['note', 'text']],
   add_ruling: [['card_id', 'uuid'], ['expense_type_id', 'uuid'], ['ruled_on', 'date'], ['ruled_by', 'text'], ['verdict', 'text'], ['note', 'text'], ['source', 'text']],
@@ -304,6 +306,8 @@ export const RPC: Record<string, [string, string][]> = {
   withdraw_admission: [['id', 'uuid']],
   confirm_admission: [['id', 'uuid'], ['accept', 'boolean'], ['note', 'text']],
   decide_admission: [['id', 'uuid'], ['accept', 'boolean'], ['note', 'text']],
+  set_admission_unit: [['id', 'uuid'], ['unit', 'uuid']],
+  person_ext_done: [['id', 'uuid'], ['ok', 'boolean'], ['note', 'text']],
   open_term_review: [],
   set_term_reviewers: [['id', 'uuid'], ['users', 'uuid[]'], ['no_conflict', 'boolean']],
   write_term_comment: [['id', 'uuid'], ['body', 'text']],
@@ -408,6 +412,7 @@ export const RPC: Record<string, [string, string][]> = {
   set_feedback_route: [['page', 'text'], ['owner', 'uuid']],
   save_pay_grade: [['id', 'uuid'], ['track', 'text'], ['grade', 'text'], ['base', 'numeric'], ['active', 'boolean']],
   set_person_grade: [['person', 'uuid'], ['grade', 'uuid']],
+  ack_rank_pay: [['id', 'uuid']],
   add_salary_line: [['month', 'date'], ['person', 'uuid'], ['campus', 'text']],
   remove_salary_line: [['line', 'uuid']],
   set_salary_amount: [['line', 'uuid'], ['amount', 'numeric'], ['note', 'text']],
@@ -455,6 +460,7 @@ export const RPC: Record<string, [string, string][]> = {
   propose_labor: [['line', 'uuid'], ['person', 'uuid'], ['month', 'date'], ['amount', 'numeric'], ['note', 'text']],
   decide_labor: [['id', 'uuid'], ['ok', 'boolean'], ['note', 'text']],
   withdraw_labor: [['id', 'uuid']],
+  resubmit_labor: [['id', 'uuid'], ['amount', 'numeric'], ['note', 'text']],
   charge_salary_line: [['salary_line', 'uuid'], ['line', 'uuid']],
   charge_salary_month: [['month', 'date'], ['line', 'uuid']],
   // 05 报学校、06 学校下达按项目登记卡号（0314）
@@ -1831,6 +1837,62 @@ async function calendarSync(env: Env) {
     const evId = ev.event_id ? String(ev.event_id) : null, url = ev.vchat?.meeting_url ? String(ev.vchat.meeting_url) : null;
     const st = t.start_ts != null ? Number(t.start_ts) : null, en = t.end_ts != null ? Number(t.end_ts) : null;
     await withUser(env, null, (sql) => sql`select public.calendar_push_done(${Number(t.job_id)}::bigint, ${r?.code === 0}::boolean, ${err}::text, ${evId}::text, ${url}::text, ${st}::bigint, ${en}::bigint)`);
+  }
+}
+// ---------- 面试日程（0363）：初面、二面时间写进飞书日历 ----------
+// 照中心日历的写法（feishu、addAttendees）：写在正则应用自己的日历（或参数 hr_interview_calendar_id 指定的日历），
+// 日程私密，参会人为面试官、经办人等，带飞书提醒；改时间改日程，关闭面试删日程
+export type InterviewPush = { job_id: string | number; act: string; application_id: string; round: string; event_id: string | null; summary: string;
+  description: string | null; start_ts: string | number | null; end_ts: string | number | null; attendees: string[] | null; calendar_id: string | null; remind_minutes: number | null };
+export function interviewEventBody(t: InterviewPush, origin: string, mode: 'create' | 'update') {
+  const times = { start_time: { timestamp: String(t.start_ts), timezone: 'Asia/Shanghai' }, end_time: { timestamp: String(t.end_ts), timezone: 'Asia/Shanghai' } };
+  const desc = String(t.description ?? '').replace(/(^|\n)#\/(hr\/recruit\?case=[0-9a-f-]{36})$/, (_m, a, path) => `${a}${origin}/#/${path}`).slice(0, 4000);
+  const mins = Math.max(0, Math.min(1440, Math.round(Number(t.remind_minutes ?? 15)) || 0));
+  const body: any = { summary: t.summary, description: desc, ...times, need_notification: false, visibility: 'private', reminders: [{ minutes: mins }] };
+  if (mode === 'create') body.vchat = { vc_type: 'vc' };
+  return body;
+}
+async function interviewCalendarSync(env: Env) {
+  const todo = (await withUser(env, null, (sql) => sql`select * from public.hr_calendar_todo()`).catch(() => [])) as unknown as InterviewPush[];
+  if (!todo.length) return;
+  const auth = await tenantAuth(env);
+  const done = (t: InterviewPush, ok: boolean, err: string | null, evId: string | null = null) =>
+    withUser(env, null, (sql) => sql`select public.hr_calendar_done(${Number(t.job_id)}::bigint, ${ok}::boolean, ${err}::text, ${evId}::text)`).catch((e) => console.error('面试日程回写', e));
+  if (!auth) { for (const t of todo) await done(t, false, '没有拿到正则的应用身份'); return; }
+  const json = { ...auth, 'content-type': 'application/json; charset=utf-8' };
+  let calId = todo[0].calendar_id ? await centerCalendarId(String(todo[0].calendar_id), auth) : null;
+  if (!calId) {
+    const p = await feishu('/calendar/v4/calendars/primary', { method: 'POST', headers: json, body: '{}' }).catch(() => null);
+    const c = p?.code === 0 ? p.data?.calendars?.[0]?.calendar?.calendar_id : null;
+    calId = c ? String(c) : null;
+  }
+  if (!calId) { for (const t of todo) await done(t, false, '没有找到写面试日程的日历'); return; }
+  const base = `/calendar/v4/calendars/${encodeURIComponent(calId)}/events`;
+  const origin = env.NOTICE_ORIGIN || SITE;
+  for (const t of todo) {
+    let r: any;
+    if (t.act === 'delete') {
+      if (!t.event_id) { await done(t, true, null); continue; }
+      r = await feishu(`${base}/${encodeURIComponent(t.event_id)}?need_notification=false`, { method: 'DELETE', headers: auth }).catch((e) => ({ code: -1, msg: String(e) }));
+      if (r?.code !== 0 && goneMsg(r)) r = { code: 0 };
+      await done(t, r?.code === 0, r?.code === 0 ? null : `飞书返回 ${r?.code}：${String(r?.msg ?? '').slice(0, 200)}`);
+      continue;
+    }
+    if (t.start_ts == null || t.end_ts == null) { await done(t, true, null); continue; }
+    let evId = t.event_id;
+    if (evId) {
+      r = await feishu(`${base}/${encodeURIComponent(evId)}`, { method: 'PATCH', headers: json, body: JSON.stringify(interviewEventBody(t, origin, 'update')) }).catch((e) => ({ code: -1, msg: String(e) }));
+      if (r?.code !== 0 && goneMsg(r)) evId = null;
+    }
+    if (!evId) {
+      r = await feishu(`${base}?user_id_type=open_id`, { method: 'POST', headers: json, body: JSON.stringify(interviewEventBody(t, origin, 'create')) }).catch((e) => ({ code: -1, msg: String(e) }));
+      evId = r?.code === 0 && r.data?.event?.event_id ? String(r.data.event.event_id) : null;
+    }
+    if (evId && r?.code === 0) {
+      const note = await addAttendees(base, evId, json, (t.attendees ?? []).map(String)).catch(() => '');
+      if (note && !/^参会人已加/.test(note)) console.log('面试日程参会人', t.application_id, note);
+    }
+    await done(t, r?.code === 0, r?.code === 0 ? null : `飞书返回 ${r?.code}：${String(r?.msg ?? '').slice(0, 200)}`, evId);
   }
 }
 // 研讨会群里的现场卡片：当前哪一份、在哪一段（跟着会议幻灯）、签到人数、议程；散会后改为小结。来自业务的文字一律按纯文本放
@@ -3741,6 +3803,7 @@ export default {
     await directorAuth(env, 40 * 60e3).catch((e) => console.error('中心负责人授权换新', e));
     // 会议排期（0252）：先同步中心日历（先读后写），再按时开会、散会、发征稿与预告；读完飞书会议（挂上会议号、自动签到）后发签到通知、更新现场卡片
     await calendarSync(env).catch((e) => console.error('中心日历同步', e));
+    await interviewCalendarSync(env).catch((e) => console.error('面试日程', e));
     await withUser(env, null, (sql) => sql`select public.meeting_schedule_tick()`).catch((e) => console.error('会议排期', e));
     await meetingSync(env).catch((e) => console.error('飞书会议同步', e));
     await withUser(env, null, (sql) => sql`select public.meeting_live_tick()`).catch((e) => console.error('会议现场通知', e));
