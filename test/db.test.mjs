@@ -195,10 +195,9 @@ await raises('成员不能提交学校', /当前角色|需要权限/, `select se
 await as(U.fin, '2026-09-07');
 await raises('采购未验收不能提交学校', /未验收/, `select send_to_school($1)`, [R.R02]);
 await q(`select school_return($1, '该卡不能列支 API')`, [R.R04]);
-ok((await one(`select verdict from v_reimb_rule where card_id=$1 and expense_type_id=$2`, [C.A, TY['API 充值']])).verdict === 'disputed', '退单写入规则表并标为争议');
+ok((await one(`select count(*)::int n from reimb_ruling where source = $1`, ['request:' + R.R04])).n === 0 && (await one(`select note from request_event where request_id=$1 and kind='return'`, [R.R04])).note === '该卡不能列支 API', '学校退单只记在申请上，不再写一条不能列支的答复（0354）');
 ok((await one(submit, [C.A, sub('A', 'net'), TY['API 充值'], '争议仍可提交', 100, '2026-09-20', false, null])).id, '争议规则可提交');
 await as(U.fin, '2026-09-08');
-await raises('不能改挂到学校退过单的卡', /不允许此类支出/, `select move_request($1,$2,$3)`, [R.R04, C.A, sub('A', 'net')]);
 await q(`select move_request($1,$2,$3)`, [R.R04, C.C, sub('C', 'net')]);
 ok((await one(`select card_id from expense_request where id=$1`, [R.R04])).card_id === C.C, '改卡成功');
 await q(`select send_to_school($1)`, [R.R04]);
