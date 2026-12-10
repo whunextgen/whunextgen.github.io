@@ -7149,6 +7149,7 @@ export const EN: Record<string, string> = {
   "否决与决定、特批、加入名额、身份认定、年度预算批准与控制、超预算审批、设置（权限）、群通知记录": "Vetoes and decisions, special approvals, joining quotas, identity recognition, annual budget approval and control, over-budget approval, settings (permissions), group notices",
   "年末对接口额度和设备进行实盘，与账面不一致的列示于此，决算前须有说明。盘点在「资源 › 盘点」中登记。": "At year end, API quota and equipment are physically counted, and any mismatch with the books is listed here; it must be explained before the final accounts. Record the stocktake under \"Resources › Stocktake\".",
   "投票结果": "Poll results",
+  "规则参数": "Rule parameters",
   "支出 · 备用金": "Expenses · Petty cash",
   "没有可看的栏。": "No tabs to show.",
   "看不到某一栏的，那一栏不出现；只剩一栏时不显示栏名。不在课题里的成员边栏上没有「支出」，从财务纵览「本组的页」进去只有「报销咨询」一栏。": "Tabs you cannot see are not shown; when only one is left, no tab names are shown. Members not in a topic have no \"Expenses\" in the sidebar; they open it from \"Pages in this group\" on the finance overview, where it has only the \"Reimbursement Q&A\" tab.",

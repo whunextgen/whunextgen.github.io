@@ -257,10 +257,10 @@ export function TokenParams({ me }: { me: Me }) {
   const [act, setAct] = useState<Act | null>(null);
   if (!data) return <Loading error={error} />;
   const get = (k: string) => data.params.find((p) => p.key === k)?.value;
-  const lv = (get('levels') ?? {}) as Num, rs = (get('resubmit') ?? {}) as Num, sp = (get('split') ?? {}) as Num;
+  const lv = (get('levels') ?? {}) as Num;
   const sal = (get('salary') ?? {}) as Record<string, number | null>, price = get('price') as number | null;
   const hd = Number(get('hours_days') ?? 56), gcap = Number(get('gpu_cap') ?? 16);
-  const phase = get('phase'), reserve = Number(get('reserve') ?? 0), valid = Number(get('valid') ?? 0), rate = get('rate') as number | null;
+  const valid = Number(get('valid') ?? 0), rate = get('rate') as number | null;
   const director = can(me, 'budget.approve');
   const set = (key: string, value: unknown) => rpc('set_token_param', { key, value });
   const pc = (v: number) => `${Math.round(v * 100)}%`;

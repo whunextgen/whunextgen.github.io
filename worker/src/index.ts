@@ -62,7 +62,8 @@ export const VIEWS = new Set(['hr_summary','hr_interview_opportunity','hr_replac
   'perm', 'role', 'role_grant', 'rbac_log',
   'api_token', 'api_call', 'api_read_day', 'oidc_login', 'site_change', 'person_site', 'nas_binding', 'nas_outage', 'cron_step', 'cron_error', 'contact_change',
   'leave_action', 'owned_by', 'notice_undelivered',
-  'project_member', 'people_pick', 'person_pick', 'project_cap', 'cap_request', 'budget_shift', 'project_asset', 'topic_asset', 'line_item', 'project_allocation', 'year_check', 'rule_lookup', 'task', 'task_step', 'promotion', 'promotion_setting', 'group_notice_log', 'promotion_of_achievement', 'promotion_navigation', 'paper_post', 'paper_support', 'paper_post_setting', 'hf_account', 'parallel_report', 'parallel_report_option', 'milestone', 'achievement', 'motion_progress']);
+  'project_member', 'people_pick', 'person_pick', 'project_cap', 'cap_request', 'budget_shift', 'project_asset', 'topic_asset', 'line_item', 'project_allocation', 'year_check', 'rule_lookup', 'task', 'task_step', 'promotion', 'promotion_setting', 'group_notice_log', 'promotion_of_achievement', 'promotion_navigation', 'paper_post', 'paper_support', 'paper_post_setting', 'hf_account', 'parallel_report', 'parallel_report_option', 'milestone', 'achievement', 'motion_progress',
+  'feedback_issue_failed', 'release', 'rule_param', 'task_type']);
 
 // 函数名 → 参数名与类型（按位置传给数据库函数）
 export const RPC: Record<string, [string, string][]> = {
@@ -540,6 +541,16 @@ export const RPC: Record<string, [string, string][]> = {
   cancel_task: [['id', 'uuid'], ['note', 'text']],
   reopen_task: [['id', 'uuid'], ['note', 'text']],
   save_year_check: [['year', 'int'], ['resource_id', 'uuid'], ['actual', 'numeric'], ['note', 'text']],
+  // f 线（0400–0403）：反馈转议题失败重提；上线记录与更新说明；任务的类型、领取、验收；规则参数
+  retry_feedback_issue: [['id', 'uuid']],
+  release_record: [['version', 'text'], ['codename', 'text'], ['sha', 'text'], ['prs', 'int[]'], ['summary', 'text']],
+  release_note_send: [['version', 'text'], ['body', 'text'], ['target', 'text']],
+  release_note_skip: [['version', 'text'], ['note', 'text']],
+  create_typed_task: [['type', 'text'], ['title', 'text'], ['assignee', 'uuid'], ['due', 'date'], ['card_id', 'uuid'], ['detail', 'text'], ['steps', 'text'], ['coin', 'numeric']],
+  claim_task: [['id', 'uuid']],
+  accept_task: [['id', 'uuid'], ['ok', 'boolean'], ['note', 'text']],
+  set_rule_param: [['key', 'text'], ['value', 'jsonb']],
+  set_task_type: [['code', 'text'], ['label', 'text'], ['need_claim', 'boolean'], ['need_accept', 'boolean'], ['coin', 'numeric']],
 };
 
 const enc = new TextEncoder();
@@ -623,6 +634,9 @@ export async function githubWebhook(req: Request, env: Env, run: Run): Promise<R
   let answered: boolean | undefined;
   if (a) answered = await run(null, 'select public.feedback_github_hook($1::int, $2::bigint, $3, $4, $5::timestamptz, $6) as v', [a.issue, a.comment, a.url, a.body, a.closed_at, a.reason])
     .then((r) => r[0]?.v === true).catch((e) => { console.error('反馈回复通知', e); return false; });
+  // 网站新闻 PR（0400）：合并或关闭经 webhook 回来，定时查询只作兜底
+  const site = sitePr(event, p, env.GITHUB_NEWS_REPO);
+  if (site) await run(null, 'select public.promotion_website_hook($1::int, $2, $3::boolean) as v', [site.number, site.branch, site.merged]).catch((e) => console.error('网站新闻 PR', e));
   // 助理轮转（0323）：议题与 PR 的状态记进库里，按投递编号去重；出错不影响协助群通报
   const ev = assistEvent(event, p, env.GITHUB_ISSUE_REPO);
   if (ev && delivery) await run(null, 'select public.assist_github_event($1, $2, $3::text::jsonb) as v', [delivery, event, JSON.stringify(ev)]).catch((e) => console.error('助理轮转', e));
@@ -631,25 +645,41 @@ export async function githubWebhook(req: Request, env: Env, run: Run): Promise<R
   const [r] = await run(null, 'select public.github_notice($1, $2, $3, $4, $5) as queued', [delivery, n.text, n.url, n.btn, n.thread]);
   return json({ ok: true, queued: r.queued, ...(answered !== undefined ? { answered } : {}) });
 }
+// 网站新闻 PR（0400）：提到 main、分支是 news/promotion-<编号> 的 PR 关闭时（合并或不合并）。只认网站仓库
+export function sitePr(event: string, p: any, repo?: string): { number: number; branch: string; merged: boolean } | null {
+  if (event !== 'pull_request' || p?.action !== 'closed' || !repo) return null;
+  if (typeof p?.repository?.full_name !== 'string' || p.repository.full_name.toLowerCase() !== repo.toLowerCase()) return null;
+  const pr = p.pull_request;
+  if (!pr || pr.base?.ref !== 'main' || !Number.isInteger(pr.number) || pr.number <= 0) return null;
+  const branch = String(pr.head?.ref ?? '');
+  if (!/^news\/promotion-\d{1,7}$/.test(branch)) return null;
+  return { number: pr.number, branch, merged: pr.merged === true };
+}
 // 助理轮转（0323）：议题的指派、关闭、重新打开，PR 的开出、草稿、推送、合并，审查要求修改。整理成数据库要的几个字段；
 // 设了反馈仓库的只认这个仓库；PR 只认提到中台分支的。正文只用来找关联的议题（#N），截到 20000 字
 export function assistEvent(event: string, p: any, repo?: string): Record<string, unknown> | null {
   if (repo && typeof p?.repository?.full_name === 'string' && p.repository.full_name.toLowerCase() !== repo.toLowerCase()) return null;
   const login = (u: any) => (typeof u?.login === 'string' && /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/.test(u.login) ? u.login.toLowerCase() : null);
+  // GitHub 用户的数字编号：改登录名也不变，正则按它认人（0400）
+  const uid = (u: any) => (login(u) && Number.isSafeInteger(u?.id) && u.id > 0 ? String(u.id) : null);
   const gh = (u: unknown) => (typeof u === 'string' && /^https:\/\/github\.com\/\S+$/.test(u) ? u : null);
   if (event === 'issues') {
     const is = p?.issue;
     if (!is || is.pull_request || !Number.isInteger(is.number) || is.number <= 0) return null;
+    // 议题删除或转到别的仓库（0400）：正则结束计时，反馈议题记为转议题失败
+    if (p.action === 'deleted' || p.action === 'transferred')
+      return { kind: 'issue', action: p.action, number: is.number, new_url: gh(p.changes?.new_issue?.html_url) };
     if (!['assigned', 'unassigned', 'closed', 'reopened', 'edited', 'opened'].includes(p.action)) return null;
+    const who = is.assignee ?? (Array.isArray(is.assignees) ? is.assignees[0] : null);
     return { kind: 'issue', action: p.action, number: is.number, title: String(is.title ?? '').slice(0, 300), url: gh(is.html_url),
       state: is.state === 'closed' ? 'closed' : 'open', state_reason: typeof is.state_reason === 'string' ? is.state_reason : null,
-      assignee: login(is.assignee) ?? (Array.isArray(is.assignees) ? login(is.assignees[0]) : null),
+      assignee: login(who), assignee_id: uid(who),
       created_at: typeof is.created_at === 'string' && !Number.isNaN(Date.parse(is.created_at)) ? is.created_at : null };
   }
   const pr = p?.pull_request;
   if (!pr || pr.base?.ref !== GITHUB_BASE || !Number.isInteger(pr.number) || pr.number <= 0) return null;
   const base = { number: pr.number, title: String(pr.title ?? '').slice(0, 300), body: String(pr.body ?? '').slice(0, 20000), url: gh(pr.html_url),
-    branch: String(pr.head?.ref ?? '').slice(0, 200), author: login(pr.user), draft: pr.draft === true, state: pr.state === 'closed' ? 'closed' : 'open', merged: pr.merged === true };
+    branch: String(pr.head?.ref ?? '').slice(0, 200), author: login(pr.user), author_id: uid(pr.user), draft: pr.draft === true, state: pr.state === 'closed' ? 'closed' : 'open', merged: pr.merged === true };
   if (event === 'pull_request') {
     if (!['opened', 'reopened', 'ready_for_review', 'converted_to_draft', 'synchronize', 'closed', 'edited'].includes(p.action)) return null;
     return { kind: 'pr', action: p.action, ...base };
@@ -2520,7 +2550,8 @@ async function websiteSync(env: Env) {
     } catch (e: any) { err = String(e?.message ?? e).slice(0, 300); }
     await withUser(env, null, (sql) => sql`select public.promotion_website_save(${t.id}::uuid, ${num}, ${url}, ${err})`).catch((e) => console.error('存网站 PR', e));
   }
-  // 已开的 PR：合并了标为已发布，没合并就关了的通知审批人
+  // 已开的 PR：合并了标为已发布，没合并就关了的通知审批人。配了 webhook 的由 webhook 回来（0400），这里每小时兜底查一次
+  if (env.GITHUB_WEBHOOK_SECRET && new Date().getUTCMinutes() >= 5) return;
   const open = await withUser(env, null, (sql) => sql`select id, seq, pr_number from public.promotion_website_open()`)
     .catch((e) => { console.error('网站 PR 列表', e); return [] as any[]; });
   for (const o of open as any[]) {
@@ -3146,21 +3177,16 @@ const rpcErr = (id: unknown, code: number, message: string) => ({ jsonrpc: '2.0'
 const bizError = (e: any) => (e?.code === '42501' || e?.code === 'P0001' ? String(e.message) : typeof e?.code === 'string' && /^(22|23)/.test(e.code) ? '数据不合法' : null);
 
 async function mcpTool(run: Run, who: TokenWho, name: string, a: Record<string, any>, vault?: string, ext?: McpExt) {
+  // 旧的 talent_ingest 令牌（0403 起不再能建）：一律拒绝
   if(who.scope==='talent_ingest')throw new Error('人才抽取已改为后台TokRouter API，请停用旧令牌');
   if(name==='call_action'&&a.action==='hr_talent_action'&&['extract','ignore_mail'].includes(a.args?.action))throw new Error('人才抽取由后台API任务执行');
   const uid = who.user_id, kw = typeof a.keyword === 'string' ? a.keyword.toLowerCase() : '';
-  const allowedViews=['mail_sync','mail_delivery'].includes(who.scope||'')?['me']:who.scope==='talent_ingest'?['me','hr_mail_pending','hr_mail','hr_mail_attachment','hr_talent']:null;
+  const allowedViews=['mail_sync','mail_delivery'].includes(who.scope||'')?['me']:null;
   const gmailActions=['hr_gmail_checkpoint','hr_ingest_gmail_page'];
   if(name==='call_action'&&gmailActions.includes(a.action)&&who.scope!=='mail_sync')throw Error('请使用邮件同步专用令牌');
-  const allowedActions=who.scope==='mail_delivery'?['hr_take_invitation','hr_finish_invitation','hr_read_attachment']:who.scope==='mail_sync'?['hr_mail_checkpoint','hr_ingest_mail_batch',...gmailActions]:who.scope==='talent_ingest'?['hr_talent_action','hr_read_attachment','hr_mail_note']:null;
+  const allowedActions=who.scope==='mail_delivery'?['hr_take_invitation','hr_finish_invitation','hr_read_attachment']:who.scope==='mail_sync'?['hr_mail_checkpoint','hr_ingest_mail_batch',...gmailActions]:null;
   if(['mail_sync','mail_delivery'].includes(who.scope||'')){
     if(name==='read_view'&&!allowedViews!.includes(a.view)||name==='call_action'&&!allowedActions!.includes(a.action))throw Error('邮件同步令牌不可执行此操作');
-  }
-  if(who.scope==='talent_ingest'){
-    const views=['me','hr_mail_pending','hr_mail','hr_mail_attachment','hr_talent'];
-    const actions=['hr_talent_action','hr_read_attachment','hr_mail_note'];
-    if(name==='read_view'&&!views.includes(a.view))throw Error('邮件抽取令牌不可读取此视图');
-    if(name==='call_action'&&(!actions.includes(a.action)||a.action==='hr_talent_action'&&!['extract','ignore_mail'].includes(a.args?.action)))throw Error('邮件抽取令牌不可执行此操作');
   }
   if (name === 'whoami') { const [me] = await readView(run, uid, 'me', []); return { ...me, token_can_write: who.can_write,token_scope:who.scope||'full' }; }
   if (name === 'list_views') {
@@ -4111,7 +4137,6 @@ export default {
         const token = newToken();
         if(body.scope==='mail_delivery') await withUser(env,uid,async sql=>sql`select create_hr_delivery_token(${String(body.name??'')}::text,${await sha256hex(token)}::text,${token.slice(-4)}::text,${String(Math.round(Number(body.days))||0)}::int)`);
         else if(body.scope==='mail_sync') await withUser(env,uid,async sql=>sql`select create_hr_mail_token(${String(body.name??'')}::text,${await sha256hex(token)}::text,${token.slice(-4)}::text,${String(Math.round(Number(body.days))||0)}::int)`);
-        else if(body.scope==='talent_ingest') await withUser(env,uid,async sql=>sql`select create_hr_ingest_token(${String(body.name??'')}::text,${await sha256hex(token)}::text,${token.slice(-4)}::text,${String(Math.round(Number(body.days))||0)}::int)`);
         else await withUser(env, uid, async (sql) => sql`select public.create_api_token(${String(body.name ?? '')}::text, ${await sha256hex(token)}::text, ${token.slice(-4)}::text, ${String(body.write === true || body.write === 'true')}::text::boolean, ${String(Math.round(Number(body.days)) || 0)}::text::int)`);
         return json({ result: token }, 200, { ...cors, 'cache-control': 'no-store' });
       }
@@ -4199,6 +4224,8 @@ export default {
     await step('websiteSync', () => websiteSync(env));
     await step('siteChangeSync', () => siteChangeSync(env));
     await step('feedbackReplySync', () => feedbackReplySync(env));
+    // f 线（0403）：访问令牌快到期、已到期告诉本人
+    await tick('f_tick');
     // 中心负责人的授权：访问令牌离到期不足 40 分钟就换新，免得用到一半过期；刷新令牌随之换新
     await step('directorAuth', () => directorAuth(env, 40 * 60e3));
     // 会议排期（0252）：先同步中心日历（先读后写），再按时开会、散会、发征稿与预告；读完飞书会议（挂上会议号、自动签到）后发签到通知、更新现场卡片

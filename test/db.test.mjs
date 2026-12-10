@@ -1494,7 +1494,7 @@ await raises('办理人不能自己退回重办', /仅指派人可退回重办/,
 await as(U.dir, D9);
 await raises('退回重办要写原因', /请填写需重办的事项/, `select reopen_task($1, ' ')`, [tk]);
 await q(`select reopen_task($1, '第三步的材料不全')`, [tk]);
-ok((await one(`select status, closed_at from api.task where id = $1`, [tk])).status === 'open', '派任务的人可以退回重办');
+ok((await one(`select status, closed_at from api.task where id = $1`, [tk])).status === 'returned', '派任务的人可以退回重办（0402 起记为「退回」）');
 await q(`select edit_task($1, '结算基金（改期）', $2, '2029-05-15', null)`, [tk, U.lead]);
 const ed = await one(`select title, assignee_id, due_date, detail from api.task where id = $1`, [tk]);
 ok(ed.title === '结算基金（改期）' && ed.assignee_id === U.lead && ed.detail === null, '派任务的人可以改名称、期限和办理人', JSON.stringify(ed));
@@ -2038,13 +2038,11 @@ eq((await one(`select token_amount from api.tier_token where tier_id = $1`, [t1]
 await as(plain, '2032-06-23');
 ok(Number((await one(`select nominal from api.token_me`)).nominal) === 90 && Number((await one(`select pool_cap from api.unit_pool where project_id = $1`, [U1])).pool_cap) === 100, '参数和池子上限改了之后成员看得到');
 await as(U.dir, '2032-06-23');
-eq((await q(`select * from api.token_param`)).length, 13, '代币参数都设在系统里（0190 加了研究单元的 GPU 并发上限）');
+eq((await q(`select * from api.token_param`)).length, 9, '代币参数都设在系统里（0403 删掉没人读的 phase、split、reserve、resubmit）');
 await raises('各级系数要齐', /参数不完整/, `select set_token_param('levels', '{"r1": 1}'::jsonb)`);
-await raises('评定的比例不能太低', /30% 到 100% 之间/, `select set_token_param('split', '{"eval": 0.1}'::jsonb)`);
-await q(`select set_token_param('split', '{"eval": 0.85}'::jsonb)`);
+await raises('没人读的参数不再能改', /不可在此修改/, `select set_token_param('split', '{"eval": 0.85}'::jsonb)`);
 await q(`select set_token_param('levels', '{"r1": 1, "t1": 0.2, "l2": 0.3, "l3": 1, "l4": 3}'::jsonb)`);
-await q(`select set_token_param('resubmit', '{"lower": 0.4, "decay": 0.8, "rounds": 3, "extra": 0.3}'::jsonb)`);
-ok(Number((await one(`select value from api.token_param where key = 'split'`)).value.eval) === 0.85, '中心负责人可以改参数');
+ok(Number((await one(`select value from api.token_param where key = 'levels'`)).value.l4) === 3, '中心负责人可以改参数');
 await as(plain, '2032-07-27');
 await raises('不再确认时间登记', /不再登记时间/, `select confirm_time_logs($1, $2)`, [U1, '2032-06-14']);
 // 旧入口直接建的卡自动补上经费项目
