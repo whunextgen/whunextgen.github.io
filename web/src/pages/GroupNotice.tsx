@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useViews, type Me } from '../api';
+import { rpc, useViews, type Me } from '../api';
 import { Badge, Empty, Loading } from '../ui';
 import { t, tn } from '../i18n';
 
@@ -25,7 +25,9 @@ const when = (v: string | null | undefined) => {
 const PAGE = 50;
 
 export function GroupNoticePage({ me }: { me: Me }) {
-  const { data, error } = useViews<{ rows: Log[] }>({ rows: ['group_notice_log'] });
+  const { data, error, reload } = useViews<{ rows: Log[] }>({ rows: ['group_notice_log'] });
+  const [busy, setBusy] = useState(0);
+  const [err, setErr] = useState('');
   const [only, setOnly] = useState<'' | 'manual' | 'system' | 'failed'>('');
   const [page, setPage] = useState(0);
   if (!data) return <Loading error={error} />;
@@ -50,6 +52,7 @@ export function GroupNoticePage({ me }: { me: Me }) {
           </button>
         ))}
       </div>
+      {err && <p className="msg bad">{err}</p>}
       {rows.length === 0 ? <Empty>{all.length === 0 ? t('还没有记录，或者你没有查看权限：只有审批人和中心负责人能看。') : t('没有符合条件的记录。')}</Empty> : (
         <div className="tw">
           <table>
@@ -75,6 +78,8 @@ export function GroupNoticePage({ me }: { me: Me }) {
                     <Badge tone={ST[r.status]?.[1] ?? ''}>{ST[r.status]?.[0] ?? r.status}</Badge>
                     {r.last_error && <div className="msg bad" style={{ marginTop: 4 }}>{r.last_error}</div>}
                     {(r.attempts ?? 0) > 1 && <div className="sub2">{t('已试 {n} 次', { n: r.attempts })}</div>}
+                    {r.status === 'failed' && <button className="ghost sm" style={{ marginTop: 4 }} disabled={busy === r.id}
+                      onClick={() => { setBusy(r.id); setErr(''); rpc('outbox_resend', { id: r.id }).then(reload).catch((e) => setErr((e as Error).message)).finally(() => setBusy(0)); }}>{t('重发')}</button>}
                   </td>
                   <td className="sub2">
                     {r.manual ? (r.promotion_seq != null ? t('组内宣传第 {seq} 号', { seq: r.promotion_seq }) : t('人写的')) : t('系统自动')}

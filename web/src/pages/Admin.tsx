@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { rpc, useViews, type Card, type Emergency, type Me, type Outbox, type Perm, type Project, type RbacLog, type RoleDef, type RoleGrant, type Subject, type Template, type TemplateCap, type User, type UserAdmin } from '../api';
 import { ActionDialog, Badge, Empty, END_RULE, END_RULE_CHOICES, FUND_KIND, Loading, can, PERSON, ROLE, ROLE_OPTIONS, canPublic, day, money, num, today, type Field } from '../ui';
 import { t, tn } from '../i18n';
+import { FeishuSettings } from './FeishuSettings';
 
 interface Act { label: string; title: string; hint?: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
 type Opt = [string, string];
@@ -38,7 +39,7 @@ const OUT: Record<string, [string, string]> = { queued: [t('排队中'), 'warn']
 export function Admin({ me }: { me: Me }) {
   const director = can(me, 'user.manage'), canLimit = can(me, 'limit.manage'), rbac = can(me, 'rbac.manage'), seesRbac = rbac || can(me, 'read.admin');
   const canCards = can(me, 'card.manage'), canRules = can(me, 'rule.manage'), canPeople = can(me, 'people.manage');
-  const [tab, setTab] = useState<'cards' | 'templates' | 'users' | 'roles' | 'grants' | 'rbaclog' | 'kinds' | 'limits' | 'outbox'>(can(me, 'card.manage', 'read.finance') ? 'cards' : 'roles');
+  const [tab, setTab] = useState<'cards' | 'templates' | 'users' | 'roles' | 'grants' | 'rbaclog' | 'kinds' | 'limits' | 'outbox' | 'feishu'>(can(me, 'card.manage', 'read.finance') ? 'cards' : 'roles');
   const [matrix, setMatrix] = useState(false);
   const [tpl, setTpl] = useState('');
   const [act, setAct] = useState<Act | null>(null);
@@ -136,7 +137,7 @@ export function Admin({ me }: { me: Me }) {
   const tabs: [typeof tab, string][] = [['cards', t('经费卡 {length}', { length: cards.length })], ['templates', t('科目模板 {length}', { length: data.templates.length })],
     ...(director ? [['users', t('用户 {length}', { length: data.admin.length })] as [typeof tab, string]] : []),
     ...(seesRbac ? [['roles', t('角色 {length}', { length: roles.length })], ['grants', t('授权 {length}', { length: live.length })], ['rbaclog', t('授权记录')]] as [typeof tab, string][] : []),
-    ['kinds', t('人员身份')], ['limits', t('紧急通道限额')], ['outbox', t('飞书通知')]];
+    ['kinds', t('人员身份')], ['limits', t('紧急通道限额')], ['outbox', t('飞书通知')], ...(me.role === 'director' ? [['feishu', t('飞书')] as [typeof tab, string]] : [])];
   const kindAct = (u: User): Act => ({
     label: u.kind ? t('修改') : t('登记'), title: t('登记身份：{name}', { name: u.name }),
     hint: t('身份仅用于一项判断：公共设备面向博士后、博士、硕士和研究助理个人申领。研究单元内的预算、资源和审批均按研究单元负责人确定，与身份无关。'),
@@ -343,6 +344,8 @@ export function Admin({ me }: { me: Me }) {
           )}
         </section>
       )}
+
+      {tab === 'feishu' && me.role === 'director' && <FeishuSettings />}
 
       {tab === 'outbox' && (
         <section className="card">

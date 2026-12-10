@@ -1,5 +1,5 @@
 // 通知卡片：句式 → 标题、分项、跳转页面
-import { noticeCard, inFeishu, taskCall } from '../src/index.ts';
+import { noticeCard, inFeishu, taskCall, pickMentions, pickCalendar } from '../src/index.ts';
 let bad = 0, n = 0; const ok = (c: unknown, name: string, extra = '') => { n++; if (!c) { bad++; console.log('FAIL', name, extra); } };
 const O = 'https://example.test';
 const parts = (text: string, by?: string, more: object = {}) => {
@@ -167,4 +167,23 @@ c = parts('质疑已回应：研究单元「单元一」的质疑（理：为什
 ok(c.btn.url.endsWith('/#/iterate'), '质疑已回应：去快照与质疑页', JSON.stringify(c));
 c = parts('RA 考核未通过：结果不能核对。可在下一期重新申请', '甲');
 ok(c.btn.url.endsWith('/#/path') && c.kind === 'back', 'RA 考核未通过：去成长主线页，归为退回', JSON.stringify(c));
+// 双周表任务改派（0383）：先加新负责人，再去掉原负责人
+{ const r = taskCall({ act: 'reassign', target_id: 'on_new0000001', old_target_id: 'ou_old0000001', summary: 'x', due: '2026-12-21', task_guid: 'guid-0001' }, O) as any;
+  ok(r.method === 'POST' && r.path === '/task/v2/tasks/guid-0001/add_members?user_id_type=union_id' && r.body.members[0].id === 'on_new0000001', '改派：加新负责人', JSON.stringify(r));
+  ok(r.next.path === '/task/v2/tasks/guid-0001/remove_members?user_id_type=open_id' && r.next.body.members[0].id === 'ou_old0000001', '改派：去掉原负责人', JSON.stringify(r.next));
+  ok(taskCall({ act: 'reassign', target_id: 'on_new0000001', summary: 'x', due: '2026-12-21', task_guid: null }, O) === null, '改派：没有任务编号不调用'); }
+// 群里 @ 人按编号（0383）：同名的两个人，按编号对上群里的那一个；编号不在群里的不按名字硬对；离群的改 @ 兜底人
+{ const members = new Map([['ou_aaaaaaaaaa01', '虚构同名'], ['ou_aaaaaaaaaa02', '虚构同名'], ['ou_aaaaaaaaaa03', '虚构兜底']]);
+  const r = pickMentions([{ name: '虚构同名', open_id: 'ou_aaaaaaaaaa02' }], members);
+  ok(r.ids.length === 1 && r.ids[0].id === 'ou_aaaaaaaaaa02', '按编号对，不按显示名', JSON.stringify(r));
+  const r2 = pickMentions([{ name: '虚构同名' }], members);
+  ok(r2.ids.length === 0 && r2.miss[0] === '虚构同名', '没编号又重名的不 @', JSON.stringify(r2));
+  const r3 = pickMentions([{ name: '虚构离群', open_id: 'ou_aaaaaaaaaa09' }], members, { name: '虚构兜底', open_id: 'ou_aaaaaaaaaa03' });
+  ok(r3.ids[0]?.id === 'ou_aaaaaaaaaa03' && r3.replaced[0] === '虚构离群', '离群改 @ 兜底人', JSON.stringify(r3));
+  const r4 = pickMentions([{ name: '虚构某人', open_id: 'ou_aaaaaaaaaa05' }], new Map());
+  ok(r4.ids[0]?.id === 'ou_aaaaaaaaaa05', '读不到群成员时用编号', JSON.stringify(r4)); }
+// 中心日历只认名称正好相同、且只有一个的（0384），不再取搜索结果第一条
+ok(pickCalendar([{ calendar_id: 'a@x', summary: '别的日历' }, { calendar_id: 'b@x', summary: '虚构中心日历' }], '虚构中心日历') === 'b@x', '日历：名称相同的那一个');
+ok(pickCalendar([{ calendar_id: 'a@x', summary: '别的日历' }], '虚构中心日历') === null, '日历：没有同名的不取第一条');
+ok(pickCalendar([{ calendar_id: 'a@x', summary: '虚构中心日历' }, { calendar_id: 'b@x', summary: '虚构中心日历' }], '虚构中心日历') === null, '日历：同名不止一个的不取');
 console.log(bad ? `${bad} failed` : `notice: all passed (${n})`); process.exit(bad ? 1 : 0);

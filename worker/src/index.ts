@@ -53,6 +53,7 @@ export const VIEWS = new Set(['hr_summary','hr_interview_opportunity','hr_replac
   'seminar', 'snapshot', 'snapshot_pitch', 'query', 'person_attr', 'daily_mine', 'attend_event', 'assessment', 'merit', 'path_alert',
   'today_mine', 'review_note', 'praise_mine', 'challenge_mine', 'title_mine', 'coin_mine', 'coin_ledger', 'compute_grant', 'period_record', 'unit_coin', 'unit_coin_balance', 'cluster_quota', 'cluster_usage', 'cluster_node', 'cluster_account', 'cluster_binding_member', 'cluster_request', 'cluster_topic', 'course', 'unit_status', 'meeting', 'meeting_sync', 'center_calendar', 'meeting_session', 'meeting_series', 'feishu_chat', 'calendar_mark', 'calendar_title', 'director_grant', 'calendar_rename', 'calendar_record', 'daily_card_pref', 'apply_open', 'pitch_card_count', 'meeting_deck', 'pitch_material', 'meeting_pitch', 'snapshot_pdf', 'feishu_id_health', 'grant_test_meeting', 'query_draft', 'speak_order', 'meeting_transcript', 'council_motion', 'council_ballot', 'council_speech', 'council_info', 'council_rep', 'council_rep_pick', 'council_meeting', 'fixed_change', 'period_report', 'path_council', 'council_targets', 'council_people', 'selection_roster', 'recruit', 'recruit_interest', 'trial', 'trial_filing', 'feedback', 'admission_quota', 'admission', 'newcomer', 'term_review', 'term_record', 'special_approval', 'special_targets', 'special_budget_open', 'topic_issue', 'request_live', 'coin_quarter', 'budget_coin_exchange', 'coin_flow', 'coin_now', 'coin_task_rule', 'coin_task_award', 'feedback_route', 'api_grant', 'api_quarter', 'unit_api_key', 'unit_key_access', 'unit_key_op', 'pay_grade', 'salary_people', 'salary_month', 'salary_line', 'candidate',
   'today_mine', 'review_note', 'praise_mine', 'challenge_mine', 'title_mine', 'coin_mine', 'coin_ledger', 'compute_grant', 'period_record', 'unit_coin', 'unit_coin_balance', 'cluster_quota', 'cluster_usage', 'cluster_node', 'cluster_account', 'cluster_binding_member', 'cluster_request', 'cluster_topic', 'course', 'unit_status', 'meeting', 'meeting_sync', 'center_calendar', 'meeting_session', 'meeting_series', 'feishu_chat', 'calendar_mark', 'calendar_title', 'director_grant', 'calendar_rename', 'calendar_record', 'daily_card_pref', 'apply_open', 'pitch_card_count', 'meeting_deck', 'pitch_material', 'snapshot_pdf', 'feishu_id_health', 'grant_test_meeting', 'query_draft', 'speak_order', 'meeting_transcript', 'council_motion', 'council_ballot', 'council_speech', 'council_info', 'council_rep', 'council_rep_pick', 'council_meeting', 'council_roster', 'fixed_change', 'period_report', 'path_council', 'council_targets', 'council_people', 'selection_roster', 'recruit', 'recruit_interest', 'trial', 'trial_filing', 'feedback', 'admission_quota', 'admission', 'newcomer', 'term_review', 'term_record', 'special_approval', 'special_targets', 'special_budget_open', 'topic_issue', 'request_live', 'coin_quarter', 'budget_coin_exchange', 'coin_flow', 'coin_now', 'coin_task_rule', 'coin_task_award', 'feedback_route', 'api_grant', 'api_quarter', 'unit_api_key', 'unit_key_access', 'unit_key_op', 'pay_grade', 'salary_people', 'salary_month', 'salary_line', 'candidate',
+  'meeting_minutes', 'group_chat_setting', 'manual_node', 'transcript_setting',
   'category_subject', 'budget_alloc', 'line_exec', 'line_adjust', 'api_recharge', 'school_apply', 'school_project', 'labor_line', 'labor_entry', 'line_pick', 'budget_revision', 'budget_review',
   'resource_pick', 'resource_plan', 'resource_request', 'resource_stock', 'secret_access', 'petty_cash',
   'perm', 'role', 'role_grant', 'rbac_log',
@@ -257,6 +258,9 @@ export const RPC: Record<string, [string, string][]> = {
   submit_motion: [['title', 'text'], ['category', 'text'], ['body', 'text'], ['link', 'text'], ['subjects', 'uuid[]'], ['urgent', 'boolean'], ['mtype', 'text'], ['parent', 'uuid'], ['ref_kind', 'text'], ['ref_id', 'uuid'], ['two_thirds', 'boolean']],
   second_motion: [['id', 'uuid']],
   withdraw_motion: [['id', 'uuid']],
+  // 0380：决议执行人（中心助理、中心负责人指定或改派）；任务负责人报进度（决议执行进度从任务回填）
+  assign_motion_executor: [['motion', 'uuid'], ['user', 'uuid'], ['due', 'date'], ['note', 'text']],
+  task_progress: [['task', 'uuid'], ['note', 'text']],
   recuse_motion: [['id', 'uuid'], ['note', 'text']],
   open_vote: [['id', 'uuid'], ['meeting', 'uuid']],
   open_online_vote: [['id', 'uuid'], ['hours', 'int']],
@@ -324,7 +328,7 @@ export const RPC: Record<string, [string, string][]> = {
   ask_join_query: [['query', 'uuid'], ['note', 'text']],
   close_pitch: [['pitch', 'uuid']],
   pitch_to_meeting: [['pitch', 'uuid'], ['event', 'uuid'], ['format', 'text']],
-  record_attendance: [['kind', 'text'], ['seminar', 'text'], ['on', 'date'], ['title', 'text'], ['present', 'uuid[]'], ['leave', 'uuid[]'], ['absent', 'uuid[]']],
+  record_attendance: [['kind', 'text'], ['seminar', 'text'], ['on', 'date'], ['title', 'text'], ['present', 'uuid[]'], ['leave', 'uuid[]'], ['absent', 'uuid[]'], ['speaker', 'uuid']],
   apply_assessment: [['kind', 'text'], ['link', 'text'], ['note', 'text']],
   withdraw_assessment: [['id', 'uuid']],
   join_examiner: [['id', 'uuid'], ['no_conflict', 'boolean']],
@@ -342,6 +346,16 @@ export const RPC: Record<string, [string, string][]> = {
   check_in: [['code', 'text']],
   // 中心不设请假（0253）：ask_leave、report_makeup、mark_made_up 不再开放
   set_minutes: [['event', 'uuid'], ['link', 'text']],
+  // 0382：纪要（链接加正文）、录音整理核对完毕（核对后才记录音整理币）、讲座和课程的讲者
+  set_meeting_minutes: [['event', 'uuid'], ['link', 'text'], ['body', 'text']],
+  confirm_transcript: [['event', 'uuid']],
+  set_session_speaker: [['session', 'uuid'], ['user', 'uuid'], ['name', 'text']],
+  set_meeting_speaker: [['event', 'uuid'], ['user', 'uuid']],
+  // 0383：全员群、协助群、录音稿整理范围、手册节点（中心负责人在设置里改）；没发出去的群消息重发
+  set_group_chat: [['which', 'text'], ['chat', 'text']],
+  set_transcript_kinds: [['kinds', 'text[]']],
+  set_manual_node: [['key', 'text'], ['node', 'text']],
+  outbox_resend: [['id', 'bigint']],
   end_meeting: [['event', 'uuid']],
   set_feishu_meeting: [['event', 'uuid'], ['link', 'text']],
   set_zoom_meeting: [['event', 'uuid'], ['link', 'text']],
@@ -368,7 +382,7 @@ export const RPC: Record<string, [string, string][]> = {
   set_daily_card_running: [['on', 'boolean']],
   preview_daily_card: [['user', 'uuid']],
   remove_calendar_title: [['pattern', 'text']],
-  record_training: [['course', 'text'], ['on', 'date'], ['present', 'uuid[]'], ['leave', 'uuid[]']],
+  record_training: [['course', 'text'], ['on', 'date'], ['present', 'uuid[]'], ['leave', 'uuid[]'], ['speaker', 'uuid']],
   report_cluster_usage: [['project', 'uuid'], ['period', 'date'], ['hours', 'numeric']],
   ack_cluster_quota: [['project', 'uuid'], ['hours', 'numeric'], ['ok', 'boolean'], ['note', 'text']],
   report_cluster_nodes: [['nodes', 'jsonb']],
@@ -781,12 +795,24 @@ export function pickOwnCard(items: ChatMsg[], appIds: string[], sentMs: number) 
     && Math.abs(Number(x.create_time) - sentMs) <= 10_000);
   return near.length === 1 ? String(near[0].message_id) : null;
 }
+// 全员群、协助群（0383）：在正则「设置 · 飞书」里选定的优先，没选的用部署配置。每个运行实例缓存 5 分钟
+let chatCache: { at: number; notice?: string; assist?: string } | null = null;
+export async function groupChats(env: Env): Promise<{ notice?: string; assist?: string }> {
+  if (!chatCache || Date.now() - chatCache.at >= 300_000) {
+    const rows = await withUser(env, null, (sql) => sql`select notice_chat, assist_chat from public.group_chat_config()`).catch(() => null);
+    // 读不到设置的（数据库一时连不上）不缓存，下次再读；这次用部署配置
+    if (rows) chatCache = { at: Date.now(), notice: rows[0]?.notice_chat || undefined, assist: rows[0]?.assist_chat || undefined };
+    else return { notice: env.NOTICE_CHAT_ID, assist: env.ASSIST_CHAT_ID };
+  }
+  return { notice: chatCache.notice || env.NOTICE_CHAT_ID, assist: chatCache.assist || env.ASSIST_CHAT_ID };
+}
 async function editInPlace(env: Env, auth: { authorization: string }, editOf: number, card: unknown): Promise<string | null> {
   const [o] = await withUser(env, null, (sql) => sql`select target, message_id, sent_at, title from public.outbox_edit_target(${editOf}::bigint)`).catch(() => []);
   if (!o) return '原消息不存在或没有发出';
   let msg: string | null = o.message_id ? String(o.message_id) : null;
   if (!msg) {
-    const chat = o.target === 'group' ? env.NOTICE_CHAT_ID : o.target === 'assist' ? env.ASSIST_CHAT_ID : /^oc_/.test(String(o.target)) ? String(o.target) : null;
+    const gc = await groupChats(env);
+    const chat = o.target === 'group' ? gc.notice : o.target === 'assist' ? gc.assist : /^oc_/.test(String(o.target)) ? String(o.target) : null;
     if (!chat) return '原消息是私信，没有记消息编号，找不到';
     const at = Math.floor(new Date(o.sent_at).getTime() / 1000);
     const items: ChatMsg[] = [];
@@ -829,12 +855,22 @@ async function chatSync(env: Env) {
   }
   await withUser(env, null, (sql) => sql`select public.feishu_chat_save(${JSON.stringify(items)}::text::jsonb)`);
 }
-// 中心日历：填的是名称的，按名称搜公开日历取编号
-async function centerCalendarId(calId: string, auth: { authorization: string }) {
+// 中心日历只按编号（0384）：设置里存的是编号的直接用。早先填的是名称的，按名称搜，只认名称正好相同的那一个、并把编号存回设置；
+// 搜不到或不止一个同名的，不再取搜索结果第一条，记下原因并通知中心负责人（一天一次）
+export function pickCalendar(items: { calendar_id?: string; summary?: string }[], name: string): string | null {
+  const hit = items.filter((x) => x.calendar_id && x.summary === name);
+  return hit.length === 1 ? String(hit[0].calendar_id) : null;
+}
+async function centerCalendarId(env: Env, calId: string, auth: { authorization: string }) {
   if (calId.includes('@')) return calId;
   const sr = await feishu('/calendar/v4/calendars/search?page_size=20', { method: 'POST', headers: { ...auth, 'content-type': 'application/json; charset=utf-8' }, body: JSON.stringify({ query: calId }) }).catch(() => null);
-  const hit = ((sr?.data?.items ?? []) as { calendar_id?: string; summary?: string }[]).find((x) => x.summary === calId) ?? (sr?.data?.items ?? [])[0];
-  return hit?.calendar_id ? String(hit.calendar_id) : null;
+  const items = (sr?.data?.items ?? []) as { calendar_id?: string; summary?: string }[];
+  const id = sr?.code === 0 ? pickCalendar(items, calId) : null;
+  if (id) { await withUser(env, null, (sql) => sql`select public.calendar_id_resolved(${calId}, ${id})`).catch((e) => console.error('存中心日历编号', e)); return id; }
+  const why = sr?.code !== 0 ? `按名称找中心日历失败（${feishuErrText(sr)}）`
+    : items.filter((x) => x.summary === calId).length > 1 ? `叫「${calId}」的日历不止一个` : `没有找到叫「${calId}」的日历`;
+  await withUser(env, null, (sql) => sql`select public.calendar_missing_alert(${why})`).catch((e) => console.error('中心日历提醒', e));
+  return null;
 }
 export type CalPush = { job_id: string | number; act: string; session_id: string; cal_event_id: string | null; summary: string; description: string | null; start_ts: string | number | null;
   end_ts: string | number | null; all_day: string | null; owner_union_id: string | null; calendar_id: string | null; page: string | null; own_event: boolean };
@@ -924,7 +960,7 @@ async function centerCalendarFor(env: Env) {
   const [w] = await withUser(env, null, (sql) => sql`select calendar_id from public.calendar_pull_window()`).catch(() => []);
   if (!w?.calendar_id) return null;
   const auth = await tenantAuth(env);
-  return auth ? centerCalendarId(String(w.calendar_id), auth) : null;
+  return auth ? centerCalendarId(env, String(w.calendar_id), auth) : null;
 }
 // 中心日历是共享日历：日程的组织者是日历本身，不是中心负责人；不是参会人的人从链接进会，只能等组织者开会。
 // 所以以中心负责人的身份建会时，把他设为会议的主持人，并加为参会人（不发飞书自己的通知）。飞书对共享日历接受哪些会议设置不确定，
@@ -1086,20 +1122,21 @@ export function renameTargets(items: CalItem[], from: string): { event_id: strin
 // 飞书报错的全文：错误码、说明，以及 error 里逐项的原因（field_violations 等），方便看出哪个参数不对
 export const feishuErrText = (r: any) => `飞书返回 ${r?.code ?? '无'}：${String(r?.msg ?? '').slice(0, 120)}${r?.error ? `；详情 ${JSON.stringify(r.error).slice(0, 400)}` : ''}`;
 async function calendarRenames(env: Env, base: string, items: CalItem[]) {
-  const todo = await withUser(env, null, (sql) => sql`select id, from_title, to_title from public.calendar_rename_todo()`).catch(() => []);
+  const todo = await withUser(env, null, (sql) => sql`select id, from_title, to_title, targets from public.calendar_rename_todo()`).catch(() => []);
   if (!todo.length) return;
   const user = await directorAuth(env);
   const json = user ? { ...user, 'content-type': 'application/json; charset=utf-8' } : null;
-  for (const t of todo as { id: string; from_title: string; to_title: string }[]) {
+  for (const t of todo as { id: string; from_title: string; to_title: string; targets?: { event_id: string; kind: string; summary: string }[] | null }[]) {
     const results: { event_id: string; kind: string; summary?: string; ok: boolean; error?: string; via?: string }[] = [];
     let note = '';
     if (!json) note = '没有中心负责人的有效授权，下一轮再试';
     else {
-      const targets = renameTargets(items, t.from_title);
+      // 按正则记下的日程编号改（0383）：数据库按场次上记的日程标题对出编号，不再在日历上按标题搜
+      const targets = (t.targets ?? []).filter((g) => g && typeof g.event_id === 'string' && g.event_id);
       if (!targets.length) {
         // 找不到：把这一轮读到的标题（去重）写进说明，看出是哪里对不上
         const seen = [...new Set(items.map((x) => x.summary))].slice(0, 30).map((x) => JSON.stringify(x)).join('、');
-        note = `读到 ${items.length} 个日程，没有标题为「${t.from_title}」的；读到的标题：${seen}`.slice(0, 300);
+        note = `正则排着的场次里没有日程标题为「${t.from_title}」的；日历上读到的标题：${seen}`.slice(0, 300);
       }
       for (const g of targets) {
         // 只改标题；先带「不发通知」，飞书说参数不对（190014）的，再只带标题试一次
@@ -1291,7 +1328,7 @@ async function ensureFolder(env: Env, auth: Auth, key: string, name: string, par
 // 根文件夹：公开权限不收文件夹（飞书 99992402），改为把全员大群加为可阅读的协作者，群里的人都能在飞书里翻；做不到只记下原因
 export const shareMemberBody = (chat: string) => ({ member_type: 'openchat', member_id: chat, perm: 'view' });
 export async function shareFolderToGroup(env: Env, auth: Auth, folder: string): Promise<string> {
-  const chat = env.NOTICE_CHAT_ID;
+  const chat = (await groupChats(env)).notice;
   if (!chat) return '没有配置全员大群，根文件夹没有加协作者';
   const r = await fj(`/drive/v1/permissions/${uenc(folder)}/members?type=folder&need_notification=false`, { method: 'POST', headers: jsonH(auth), body: JSON.stringify(shareMemberBody(chat)) });
   if (r?.code === 0) return '已把全员大群加为可阅读的协作者';
@@ -1738,8 +1775,8 @@ async function calendarSync(env: Env) {
   if (!w?.calendar_id) return;
   const auth = await tenantAuth(env);
   if (!auth) return;
-  const calId = await centerCalendarId(String(w.calendar_id), auth);
-  if (!calId) { console.error('中心日历按名称没有搜到'); return; }
+  const calId = await centerCalendarId(env, String(w.calendar_id), auth);
+  if (!calId) { console.error('中心日历没有对上编号'); return; }
   const base = `/calendar/v4/calendars/${encodeURIComponent(calId)}/events`;
   const origin = env.NOTICE_ORIGIN || SITE;
   // 一、先读：重复日程按每一次展开（日程视图一次至多 40 天，分段读）；有一段读不到的，这一轮不处理，免得误判为已删
@@ -1798,7 +1835,8 @@ async function calendarSync(env: Env) {
     let r: any = null; let gone = false;
     const idType = String(t.owner_union_id ?? '').startsWith('on_') ? 'union_id' : 'open_id';
     if (t.act === 'delete') {
-      if (t.cal_event_id) {
+      // 日历上原有、正则认领来的日程不删（0381；数据库已不再排这种删除，这里再挡一道）
+      if (t.cal_event_id && t.own_event) {
         r = await feishu(`${base}/${encodeURIComponent(t.cal_event_id)}?need_notification=false`, { method: 'DELETE', headers: wAuth }).catch((e) => ({ code: -1, msg: String(e) }));
         if (r?.code !== 0 && goneMsg(r)) r = { code: 0 };
       } else r = { code: 0 };
@@ -2432,8 +2470,31 @@ export const ruleHref = (path: string, text: string) => { const y = text.match(/
 export const inFeishu = (u: string, origin: string, appId?: string) =>
   appId && (u === origin || u.startsWith(origin + '/'))
     ? `https://applink.feishu.cn/client/web_app/open?appId=${encodeURIComponent(appId)}&lk_target_url=${encodeURIComponent(u)}` : u;
+// 群里 @ 人（0383）：users 带数据库给的飞书编号；members 是群成员（编号 → 群里的名字），读不到时为空。
+// 有编号的按编号核对；没编号的才按群里唯一的同名成员对；读得到群成员、人却不在群里的，有兜底人就改 @ 兜底人
+export type MentionUser = { id?: string | null; name: string; open_id?: string | null };
+export function pickMentions(users: MentionUser[], members: Map<string, string>, fallback?: MentionUser | null) {
+  const ids: { id: string; name: string }[] = []; const miss: string[] = []; const replaced: string[] = [];
+  const ok = (x: string | null | undefined) => !!x && /^ou_[0-9a-z]{10,64}$/.test(x);
+  const find = (u: MentionUser): string | null => {
+    if (members.size === 0) return ok(u.open_id) ? u.open_id! : null;
+    if (ok(u.open_id)) return members.has(u.open_id!) ? u.open_id! : null;
+    const same = [...members].filter(([, n]) => n === u.name);
+    return same.length === 1 ? same[0][0] : null;
+  };
+  for (const u of users) {
+    let id = find(u); let name = u.name;
+    if (!id && members.size > 0 && fallback && fallback.name !== u.name) { const f = find(fallback); if (f) { id = f; name = fallback.name; replaced.push(u.name); } }
+    if (!id) { miss.push(u.name); continue; }
+    if (!ids.some((x) => x.id === id)) ids.push({ id, name });
+  }
+  return { ids, miss, replaced };
+}
 // 双周表的飞书任务：把数据库给出的一条计划变成对飞书任务接口的一次调用。任务里的链接直达那个研究单元主页的双周表一节（第二轮整理第 4 步）
-export function taskCall(row: { act: string; target_id: string; summary: string; due: string; task_guid: string | null; project_id?: string | null }, origin: string, appId?: string, now = Date.now()) {
+// 改派（0383）：本期中途换了研究单元负责人的，先把新负责人加为执行人，成功后再去掉原负责人（next）
+type TaskApi = { method: string; path: string; body: unknown; next?: TaskApi };
+const idTypeOf = (id: string) => (id.startsWith('on_') ? 'union_id' : 'open_id');
+export function taskCall(row: { act: string; target_id: string; summary: string; due: string; task_guid: string | null; project_id?: string | null; old_target_id?: string | null }, origin: string, appId?: string, now = Date.now()): TaskApi | null {
   if (row.act === 'create') {
     const [y, m, d] = String(row.due).slice(0, 10).split('-').map(Number);
     return { method: 'POST', path: `/task/v2/tasks?user_id_type=${row.target_id.startsWith('on_') ? 'union_id' : 'open_id'}`, body: {
@@ -2445,12 +2506,18 @@ export function taskCall(row: { act: string; target_id: string; summary: string;
   if (!row.task_guid || !/^[\w-]{8,80}$/.test(row.task_guid)) return null;
   if (row.act === 'done') return { method: 'PATCH', path: `/task/v2/tasks/${row.task_guid}`, body: { task: { completed_at: String(now) }, update_fields: ['completed_at'] } };
   if (row.act === 'drop') return { method: 'DELETE', path: `/task/v2/tasks/${row.task_guid}`, body: undefined };
+  if (row.act === 'reassign' && row.target_id) {
+    const member = (id: string) => ({ members: [{ id, type: 'user', role: 'assignee' }] });
+    return { method: 'POST', path: `/task/v2/tasks/${row.task_guid}/add_members?user_id_type=${idTypeOf(row.target_id)}`, body: member(row.target_id),
+      next: row.old_target_id && row.old_target_id !== row.target_id
+        ? { method: 'POST', path: `/task/v2/tasks/${row.task_guid}/remove_members?user_id_type=${idTypeOf(row.old_target_id)}`, body: member(row.old_target_id) } : undefined };
+  }
   return null;
 }
 async function biweeklyTasks(env: Env) {
   // 新任务不在后半夜建（北京时间 0 点到 7 点），完成和撤掉随时办
   const hour = (new Date().getUTCHours() + 8) % 24;
-  const rows = await withUser(env, null, (sql) => sql`select act, project_id, period_start::text as period_start, target_id, summary, due::text as due, task_guid from public.biweekly_task_plan(${hour >= 7}::boolean)`);
+  const rows = await withUser(env, null, (sql) => sql`select act, project_id, period_start::text as period_start, target_id, summary, due::text as due, task_guid, old_target_id from public.biweekly_task_plan(${hour >= 7}::boolean)`);
   if (!rows.length) return;
   const tok = await feishu('/auth/v3/tenant_access_token/internal', { method: 'POST', headers: { 'content-type': 'application/json; charset=utf-8' },
     body: JSON.stringify({ app_id: env.FEISHU_BOT_APP_ID || env.FEISHU_APP_ID, app_secret: env.FEISHU_BOT_APP_SECRET || env.FEISHU_APP_SECRET }) }).catch(() => null);
@@ -2458,8 +2525,11 @@ async function biweeklyTasks(env: Env) {
   for (const r of rows as any[]) {
     const call = tok?.tenant_access_token ? taskCall(r, env.NOTICE_ORIGIN || SITE, env.FEISHU_APP_ID) : null;
     if (!call) { out.push([r.project_id, r.period_start, r.act, false, null, tok?.tenant_access_token ? '任务编号无效' : '无法获取应用凭证']); continue; }
-    const res = await feishu(call.path, { method: call.method, headers: { 'content-type': 'application/json; charset=utf-8', authorization: `Bearer ${tok.tenant_access_token}` },
-      body: call.body ? JSON.stringify(call.body) : undefined }).catch((e) => ({ code: -1, msg: String(e?.message ?? e) }));
+    const send = (c: TaskApi) => feishu(c.path, { method: c.method, headers: { 'content-type': 'application/json; charset=utf-8', authorization: `Bearer ${tok.tenant_access_token}` },
+      body: c.body ? JSON.stringify(c.body) : undefined }).catch((e) => ({ code: -1, msg: String(e?.message ?? e) }));
+    let res = await send(call);
+    // 改派：新负责人加上了再去掉原负责人；去不掉的不算失败（任务已在新负责人名下）
+    if (res?.code === 0 && call.next) await send(call.next);
     // 撤任务时飞书说已经不存在的，也算办完
     const fine = res?.code === 0 || (r.act !== 'create' && /not.?found|不存在|deleted/i.test(String(res?.msg ?? '')));
     out.push([r.project_id, r.period_start, r.act, fine, r.act === 'create' ? (res?.data?.task?.guid ?? null) : null, fine ? null : `飞书返回 ${res?.code}：${String(res?.msg ?? '').slice(0, 200)}`]);
@@ -2493,6 +2563,8 @@ export type NoticeBody = { text?: string; by?: string | null; at?: string | null
   img?: string | null; img_key?: string | null; img_note?: string | null;
   mention?: string[] | null;                       // 群通知里要 @ 的人（姓名），发出前按群成员换成飞书编号
   fallback?: string | null;                        // 反馈分工的兜底人（0184）：要 @ 的人不在群里时改 @ 他
+  mention_users?: MentionUser[] | null;            // 入队时数据库按姓名对出的人员和飞书编号（0383）；发出时按编号核对群成员
+  fallback_user?: MentionUser | null;              // 兜底人的编号（0383）
   mention_ids?: { id: string; name: string }[] | null;   // 通报带的图：img 是图的 base64（PNG），发出前换成 img_key；img_note 是图下的小字
   card?: SessionCardSpec | null };                 // 会议排期的通知（0252）：标题、归类、分项、列表、按钮都由数据库给出，不从正文里认
 // 通知的内容：归类、标题、分项、正文、按钮。卡片和测试都从这里取
@@ -3792,12 +3864,13 @@ export default {
       roots.set(key, id);
       await withUser(env, null, (sql) => sql`select public.notice_thread_set(${key}, ${id ?? ''})`).catch(() => null);
     };
+    const gchats = await groupChats(env);
     for (const m of batch) {
       if (!tok?.tenant_access_token) { results.push([String(m.msg_id), false, '无法获取应用凭证']); continue; }
       const body = typeof m.body === 'string' ? JSON.parse(m.body) : m.body;
       // 发到其他群（如办公群）：target 直接写群编号 oc_…，正则须已在群里
       const group = m.target_id === 'group' || m.target_id === 'assist' || /^oc_[0-9a-z]{10,64}$/.test(String(m.target_id));
-      const to = m.target_id === 'group' ? env.NOTICE_CHAT_ID : m.target_id === 'assist' ? env.ASSIST_CHAT_ID : String(m.target_id);
+      const to = m.target_id === 'group' ? gchats.notice : m.target_id === 'assist' ? gchats.assist : String(m.target_id);
       if (!to) { results.push([String(m.msg_id), false, m.target_id === 'assist' ? '未配置协助群' : '未配置全员群']); continue; }
       const direct = (msg_type: string, content: unknown) => feishu(`/im/v1/messages?receive_id_type=${group ? 'chat_id' : to.startsWith('on_') ? 'union_id' : 'open_id'}`, {
         method: 'POST',
@@ -3848,33 +3921,32 @@ export default {
         if (r?.code === 0 && r.data?.message_id) await setRoot(key, String(r.data.message_id));
         return r;
       };
-      // 群通知要 @ 的人：按群成员名单把姓名换成本应用的 open_id；对不上的记下来
+      // 群通知要 @ 的人（0383）：入队时数据库已把姓名换成人员和飞书编号（mention_users），按编号核对群成员，不再按显示名对；
+      // 没有编号的（重名、旧消息）才按群里唯一的同名成员对。对不上的记下来
       let mentionNote: string | null = null;
       if (group && Array.isArray(body.mention) && body.mention.length && !body.mention_ids) {
-        const names = new Map<string, string>();
+        const members = new Map<string, string>();
         let pt = '';
         for (let i = 0; i < 10; i++) {
           const mr = await feishu(`/im/v1/chats/${encodeURIComponent(to)}/members?member_id_type=open_id&page_size=100${pt ? `&page_token=${encodeURIComponent(pt)}` : ''}`, { headers: { authorization: `Bearer ${tok.tenant_access_token}` } }).catch(() => null);
-          for (const it of (mr?.data?.items ?? []) as { member_id?: string; name?: string }[]) if (it.member_id && it.name) names.set(it.name, it.member_id);
+          for (const it of (mr?.data?.items ?? []) as { member_id?: string; name?: string }[]) if (it.member_id) members.set(it.member_id, String(it.name ?? ''));
           if (!mr?.data?.has_more || !mr?.data?.page_token) break; pt = String(mr.data.page_token);
         }
-        // 反馈分工（0184）：读得到群成员名单、要 @ 的人却不在群里（已离岗退群）的，改 @ 兜底人，正文里的「负责：某某」一并改掉
-        if (names.size > 0 && typeof body.fallback === 'string' && body.fallback) {
-          const gone = (body.mention as string[]).filter((n) => !names.has(n));
-          if (gone.length) {
-            body.mention = [...new Set((body.mention as string[]).map((n) => (gone.includes(n) ? body.fallback : n)))];
-            if (typeof body.text === 'string') for (const g of gone) body.text = body.text.split(`负责：${g}`).join(`负责：${body.fallback}`);
-          }
+        let users = Array.isArray(body.mention_users) ? body.mention_users as MentionUser[] : (body.mention as string[]).map((name) => ({ name }));
+        // 旧消息没带编号的：按本人登录正则时记下的 open_id 补上（只认重名以外的）
+        const noId = users.filter((u) => !u.open_id).map((u) => u.name);
+        if (noId.length && !Array.isArray(body.mention_users)) {
+          const rows = await withUser(env, null, (sql) => sql`select name, min(feishu_open_id) as open_id from app_user where active and feishu_open_id like 'ou_%' and name = any(${noId}) group by name having count(*) = 1`).catch(() => []);
+          const byName = new Map((rows as { name: string; open_id: string }[]).map((r) => [r.name, r.open_id]));
+          users = users.map((u) => (u.open_id ? u : { ...u, open_id: byName.get(u.name) ?? null }));
         }
-        // 群成员名单读不到（应用没有读群成员的权限）或对不上的，用本人登录正则时记下的 open_id
-        const left = (body.mention as string[]).filter((n) => !names.has(n));
-        if (left.length) {
-          const rows = await withUser(env, null, (sql) => sql`select name, feishu_open_id from app_user where active and feishu_open_id like 'ou_%' and name = any(${left})`).catch(() => []);
-          for (const r of rows as { name: string; feishu_open_id: string }[]) if (!names.has(r.name)) names.set(r.name, r.feishu_open_id);
-        }
-        body.mention_ids = (body.mention as string[]).filter((n) => names.has(n)).map((n) => ({ id: names.get(n)!, name: n }));
-        const miss = (body.mention as string[]).filter((n) => !names.has(n));
-        if (miss.length) mentionNote = `群里找不到，未能 @：${miss.join('、')}`;
+        const fb = body.fallback_user && typeof body.fallback_user === 'object' ? body.fallback_user as MentionUser : typeof body.fallback === 'string' && body.fallback ? { name: body.fallback } : null;
+        const res = pickMentions(users, members, fb);
+        // 反馈分工（0184）：要 @ 的人已不在群里（离岗退群）的，改 @ 兜底人，正文里的「负责：某某」一并改掉
+        if (res.replaced.length && typeof body.text === 'string') for (const g of res.replaced) body.text = body.text.split(`负责：${g}`).join(`负责：${fb!.name}`);
+        body.mention = res.ids.map((x) => x.name);
+        body.mention_ids = res.ids;
+        if (res.miss.length) mentionNote = `群里找不到，未能 @：${res.miss.join('、')}`;
       }
       // 先发卡片；卡片被拒的，退回发纯文字，通知不能因为版式丢掉
       const actToken = env.CARD_ACTIONS === '1' && !group && body.act ? await sign(env.SESSION_SECRET, 'act', String(m.msg_id), ACT_TTL) : undefined;
