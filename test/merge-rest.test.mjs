@@ -87,6 +87,8 @@ assert.ok(has('财务岗', 'read.finance') && has('中心负责人', 'read.finan
 assert.ok(has('资源管理员', 'read.resource') && !has('资源管理员', 'read.finance') && !has('成员', 'read.resource'), '资源管理员只有 read.resource'); n++;
 assert.ok(has('助理', 'budget.evaluate'), '助理录评定结果'); n++;
 assert.ok(has('财务岗', 'salary.read') && has('中心负责人', 'salary.read') && !has('人事岗', 'salary.read') && has('人事岗', 'read.people'), '工资给财务岗、中心负责人；人事岗看人员经费'); n++;
+// 0320 起「群通知记录」一栏按 can_notice（宣传审批人 + 中心负责人）显示；main.tsx 从 api.promotion_navigation 取
+ME['中心负责人'].can_notice = true;
 const hrNav = { manage: false, recruit: false, calendar: false, onboarding: false, personnel: false, exits: false };
 const groups = (k) => nav.navGroups(ME[k], IN[k], hrNav);
 const groupsOld = (k) => navOld.navGroups(ME[k], IN[k], hrNav);
@@ -125,12 +127,12 @@ for (const [k, want] of Object.entries(EXPECT)) for (const [g, labels] of Object
   assert.deepEqual(got, labels, `${k}：「${g}」一组边栏`); n++;
 }
 const TABS = {
-  成员:     { requests: ['报销咨询'], resource: [], funds: [], school: [], staff: [], tasks: ['任务', '群通知记录'], admin: ['历史数据', '投票结果'], feedback: ['反馈', '分工'] },
-  课题负责人: { requests: ['支出申请', '备用金', '报销咨询'], resource: ['申领'], funds: [], school: [], staff: [], tasks: ['任务', '群通知记录'], admin: ['历史数据', '投票结果'], feedback: ['反馈', '分工'] },
-  财务岗:   ALL, 中心负责人: ALL,
-  助理:     { requests: ['报销咨询'], resource: [], funds: [], school: [], staff: [], tasks: ['任务', '群通知记录'], admin: ['历史数据', '投票结果'], feedback: ['反馈', '分工'] },
-  资源管理员: { requests: ['报销咨询'], resource: ['集群', 'API', '调配', '盘点'], funds: [], school: [], staff: [], tasks: ['任务', '群通知记录'], admin: ['历史数据', '投票结果'], feedback: ['反馈', '分工'] },
-  人事岗:   { requests: ['报销咨询'], resource: [], funds: [], school: [], staff: ['人员经费'], tasks: ['任务', '群通知记录'], admin: ['历史数据', '投票结果'], feedback: ['反馈', '分工'] },
+  成员:     { requests: ['报销咨询'], resource: [], funds: [], school: [], staff: [], tasks: ['任务'], admin: ['历史数据', '投票结果'], feedback: ['反馈', '分工'] },
+  课题负责人: { requests: ['支出申请', '备用金', '报销咨询'], resource: ['申领'], funds: [], school: [], staff: [], tasks: ['任务'], admin: ['历史数据', '投票结果'], feedback: ['反馈', '分工'] },
+  财务岗:   { ...ALL, tasks: ['任务'] }, 中心负责人: ALL,
+  助理:     { requests: ['报销咨询'], resource: [], funds: [], school: [], staff: [], tasks: ['任务'], admin: ['历史数据', '投票结果'], feedback: ['反馈', '分工'] },
+  资源管理员: { requests: ['报销咨询'], resource: ['集群', 'API', '调配', '盘点'], funds: [], school: [], staff: [], tasks: ['任务'], admin: ['历史数据', '投票结果'], feedback: ['反馈', '分工'] },
+  人事岗:   { requests: ['报销咨询'], resource: [], funds: [], school: [], staff: ['人员经费'], tasks: ['任务'], admin: ['历史数据', '投票结果'], feedback: ['反馈', '分工'] },
 };
 for (const [k, want] of Object.entries(TABS)) for (const [item, labels] of Object.entries(want)) {
   let got = tabs(k, item);
@@ -262,7 +264,8 @@ for (const k of Object.keys(ME)) {
     const r = nav.itemRoute(target);
     if (!r) { assert.ok(reach.has(target), `${k}：${to} 丢了入口`); n++; continue; }
     assert.ok(reach.has(`/${r.item}`), `${k}：${to} 跳到 #${target}，但「${nav.ITEMS[r.item]}」没有入口`); n++;
-    const want = OLD_TAB[to]; if (want) { assert.ok(tabs(k, r.item).includes(want[1]), `${k}：${to} 原来看得到，现在「${nav.ITEMS[r.item]}」的「${want[1]}」一栏看不到`); n++; }
+    // 群通知记录 0320 起只给能管群通知的人（#225-3），别人原来点进去也是空表
+    const want = to === '/group-notice' && !ME[k].can_notice ? null : OLD_TAB[to]; if (want) { assert.ok(tabs(k, r.item).includes(want[1]), `${k}：${to} 原来看得到，现在「${nav.ITEMS[r.item]}」的「${want[1]}」一栏看不到`); n++; }
   }
 }
 
