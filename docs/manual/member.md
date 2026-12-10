@@ -674,13 +674,15 @@ Intern、Assistant 和硕士研究生在此选择参与的课题和研究单元�
 1. 在边栏「系统」一组点「智能体接入」，点「新建访问令牌」。
 2. 填写用途（例如本人的 Claude），选择权限（只读或可写）和有效期（30 天、90 天、一年），点「生成」。
 3. 令牌只在生成后显示一次，当场复制保存。
-4. 按页面「接入方法」把接口地址和令牌配置到智能体中。接口提供十四个工具：
+4. 按页面「接入方法」把接口地址和令牌配置到智能体中。工具的个数和名单以「智能体接入」页为准（由接口的工具清单生成），目前有：
    - whoami 确认身份；list_views、read_view 查数据；list_actions、call_action 办理业务；set_unit_key 只用于登记研究单元的 API key。
    - research_units：列研究目录，与「研究目录」一页同一份数据、同样的可见性，只读。每个研究单元给出编号、名称、所挂课题、状态、在招募、主 Aldine 项目、本期阶段稿交了没有、本期双周表登了没有、最近里程碑（本稿时间线上最近的一个点）。可以按状态（status）、在招募（recruiting）、我参与的（mine）、本期未交（missing）、课题编号（topic）筛；不给状态时不列已结束的。
    - milestones：读里程碑与成果，与「成果」页和研究单元主页同一份数据、同样的可见性，只读。可以按研究单元编号（unit）、课题编号（topic）、类型（kind）筛。打点用 call_action 调 milestone_save（id 留空；投稿点即登记一轮投稿，评审结果、被拒、撤稿要给 submission_id），改错也用 milestone_save（给 id，各项照原样带上），删点用 milestone_delete，改成果用 achievement_save，权限与网页相同。
    - aldine_projects、aldine_snapshot、aldine_changes：从 Aldine 选项目、交阶段稿、读一段时间的改动（见下面 14.1）。
    - upload_snapshot_pdf、upload_pitch_material、file_link：上传阶段稿的 PDF、上传报告材料、取阶段稿 PDF 或报告材料的下载链接。
+   - assist_review、finance_meeting：读助理轮转和财务人事会议，只读。
 5. 不再使用的令牌在「本人的令牌」中点「停用」，停用后立即失效，不可恢复。
+6. 留痕：经令牌办理的业务逐条记在「操作记录」；查数据也记，同一操作 10 分钟内记一条，另按日累计次数。经令牌改动的数据在审计里带令牌编号；正则替你登录 Aldine 时，Aldine 收到的身份令牌标明是智能体代登录（amr 为 agent），与你本人在浏览器里登录分得开。
 
 智能体读一个研究单元的概况：用 read_view 按研究单元编号筛，`project` 用 `{"id": 编号}` 读基本项和状态；`snapshot`、`query`、`biweekly_status`、`biweekly_report`、`project_member`、`submission`、`milestone`、`achievement`、`unit_coin_balance`、`compute_grant`、`api_grant`、`unit_exec` 用 `{"project_id": 编号}` 读阶段稿、质疑、双周表、名单、投稿、里程碑、成果、名义币、换得的额度和用了课题多少元，`project_asset` 用 `{"unit_id": 编号}` 读课题出资、在本单元用的设备，与研究单元主页各栏一致，看得到什么与网页相同。
 

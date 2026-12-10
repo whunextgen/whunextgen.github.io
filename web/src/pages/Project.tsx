@@ -14,6 +14,7 @@ import { TopicHours, qFY, qLabel, type UnitShare } from '../token';
 import { KIND as RES_KIND, RES_REQ, qty } from './Resource';
 import { t, tn, LOCALE } from '../i18n';
 import { UnitStatusBadge, unitHref, type UnitTab } from '../unitBasics';
+import { NasPath } from '../nasPath';
 import { ProjectStaffActs } from './Projects';
 import { EquipPlan } from './EquipPlan';
 import { LaborPanel } from './Labor';
@@ -182,6 +183,7 @@ export function TopicPage({ me, id: idArg, tab: tabArg, start }: { me: Me; id: s
         <Tile k={t('已承诺')} v={run ? money(pendingAmt) : '—'} f={run ? t('已批准、尚未入账') : t('下达后开始执行')} />
         <Tile k={t('已入账')} v={run ? money(all.actual) : '—'} f={run ? t('执行率 {0}', { 0: pct(all.actual, all.budget) }) : ''} />
       </div>
+      <NasPath project={r.id} kv={false} />
       <div className="actions" style={{ justifyContent: 'flex-start' }}><button className="ghost sm" onClick={() => go('budget')}>{t('看预算')}</button></div>
     </section>
     {y && <Stages path={t('立项或延续申请 › 评定下达 › 支出申请 › 提交报销 › 学校入账 › 年度决算')} at={stepNo} items={[

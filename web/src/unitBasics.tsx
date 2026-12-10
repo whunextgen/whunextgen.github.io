@@ -4,6 +4,7 @@ import { ActionDialog, Badge, type Field } from './ui';
 import { t } from './i18n';
 import { aldineProjectPath } from './aldine-core';
 import { topicHref } from './nav';
+import { NasPath } from './nasPath';
 
 // 研究单元的基本项（0300）：状态、在招募、主 Aldine 项目、代码仓库、目标会议。在研究单元主页页首；在招募的开关在「名单与招募」。
 // 状态由待批、停用算出：申请中、进行中、已结束；投稿、录用不是状态。
@@ -50,6 +51,7 @@ export function UnitBasics({ unit: u, director, onChange, members }: { unit: Pro
         <div><dt>{t('主 Aldine 项目')}</dt><dd>{u.aldine_main ? <a href={aldineProjectPath(u.aldine_main)} target="_blank" rel="noreferrer">{u.aldine_main}</a> : dash}</dd></div>
         <div><dt>{t('代码仓库')}</dt><dd>{u.repo_url ? <a href={u.repo_url} target="_blank" rel="noreferrer">{u.repo_url}</a> : dash}</dd></div>
         <div><dt>{t('目标会议')}</dt><dd>{u.target_venue ?? dash}</dd></div>
+        <NasPath project={u.id} />
         {members != null && <div><dt>{t('名单人数')}</dt><dd><a href={unitHref(u.id, 'roster')}>{t('{n} 人', { n: members })}</a></dd></div>}
       </dl>
       <div className="ir-acts">
