@@ -23,7 +23,7 @@ interface TitleMine { code: string; seq: number; name: string; rule: string; ear
 interface PraiseRow { id: string; from_user: string; from_name: string; to_user: string; to_name: string; virtue: 'yuan' | 'heng' | 'li' | 'zhen'; period_start: string; note: string | null; created_at: string }
 interface CoinMine { balance: string; expiring: string; next_expiry: string | null; price: string | null; rate: string | null; salary: string | null; nominal?: string; real?: string }
 interface TaskRule { code: string; label: string; amount: string; quarter_cap: number | null; streak: Record<string, number> | null; unit: string | null; sort: number; quarter_total_cap: string }
-interface TaskAward { id: string; user_id: string; code: string; label: string; amount: string; q_start: string; note: string | null; created_at: string }
+interface TaskAward { id: string; user_id: string; code: string; label: string; amount: string; q_start: string; note: string | null; created_at: string; capped?: string | null }
 interface CoinRow { id: string; kind: 'salary' | 'mint' | 'invest' | 'expire' | 'adjust' | 'task'; amount: string; expires_on: string | null; project_name: string | null; note: string | null; created_at: string }
 interface PeriodRec { period_start: string; lecture: number | null; seminar: number | null; biweekly: number | null; snapshot: number }
 interface Act { title: string; hint?: ReactNode; label: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
@@ -232,7 +232,8 @@ export function MyCard({ me, todoCount, todo, register, requests, petty, initiat
             const rules = [...(data.trules ?? [])].sort((a, b) => a.sort - b.sort);
             return rules.length > 0 && <details className="ir-hint" style={{ marginTop: 8 }}><summary>{tn('做任务换币：本季度已得 {0} / 上限', { 0: <b>{n1(got)}</b> })} {n1(cap)}</summary>
               <ul className="ir-sc">{rules.filter((r) => !r.streak).map((r) => <li key={r.code}><span>{r.label}{r.quarter_cap ? t('（每季度最多 {quarter_cap} 次）', { quarter_cap: r.quarter_cap }) : ''}</span><em>+{n1(r.amount)}</em></li>)}
-                {rules.filter((r) => r.streak).map((r) => <li key={r.code}><span>{r.label}{t('：')}{Object.entries(r.streak ?? {}).map(([k, v]) => `${k}${r.unit === 'workday' ? t(' 天') : t(' 期')} +${v}`).join(t('，'))}</span><em /></li>)}</ul></details>; })()}
+                {rules.filter((r) => r.streak).map((r) => <li key={r.code}><span>{r.label}{t('：')}{Object.entries(r.streak ?? {}).map(([k, v]) => `${k}${r.unit === 'workday' ? t(' 天') : t(' 期')} +${v}`).join(t('，'))}</span><em /></li>)}</ul>
+              {mine.filter((a) => a.capped).slice(-3).map((a) => <p key={a.id} className="ir-hint">{a.capped}</p>)}</details>; })()}
           <p className="ir-hint">{tn('代币不是经费。在正则上做事（组织研讨会、提质疑、签到、写点评、登记双周表和日常、回应质疑等）就发名义币，连续做还有奖励；名义币当季有效，季末（1、4、7、10 月最后一天）作废。实际币由研究单元的成果按池子份额铸造，不过期，以后可开放兑换绩效。换资源要投给研究单元，投入后都成为研究单元的名义币，由负责人换 GPU 卡时（买后 {0}内有效）或 API 额度；投出时先扣快过期的名义币。', { 0: hoursValid(data.tp) })}</p>
         </section>
         <section className="ir-t ir-third">

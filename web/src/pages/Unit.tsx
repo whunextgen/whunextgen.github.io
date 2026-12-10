@@ -17,6 +17,7 @@ import { ProjectStaffActs } from './Projects';
 import type { Act } from './Caps';
 import { t, tn } from '../i18n';
 import { researchHref, topicHref } from '../nav';
+import { ObjectEvents } from '../objectEvents';
 
 // 研究单元主页（#/unit/<编号>/<标签>）。课题管钱（预算行只在课题上），研究单元管迭代：稿子、币、资源。
 // 本页不显示课题的预算、上限、调剂，只留一栏只读的「用了课题多少元」；设备是课题出资的，列出注明在本单元用的（0302）。各节都取现有视图，数据可见性照各视图的规则。
@@ -112,7 +113,7 @@ export function UnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab: strin
         <p className="hint">{t('双周表只在每期第一天（登记日）登记，当天 24:00 截止，不补登。')}{bw.open ? t('今天是登记日，交上一期的结果和这一期的计划。') : tn('下一个登记日是 {0}。', { 0: day(bw.register_day) })}{bw.last_stage ? t('最近写作进度：{0}。', { 0: bwStage(bw.last_stage) }) : ''}</p>
         {/* 登记：负责人和名单里的人，只在登记日（或经特批的那一期）出登记表；其余日子只看 */}
         {bw.can_fill && bw.open ? <ReportForm key={`${r.id}-${day(bw.period_start)}`} unit={bw} period={day(bw.period_start)} cur={bwCur} last={bwLast}
-            link={aldineLinkOf(data.snaps, data.spdf, data.members, bw, day(bw.period_start), me.id)} onSaved={reload} />
+            link={aldineLinkOf(data.snaps, data.spdf, data.members, bw, day(bw.period_start), me.id, r.aldine_main)} onSaved={reload} />
           : bw.can_fill && !bw.filled ? <p className="hint">{t('本期的登记日已过，不能补登。')}</p> : null}
         {reps.length > 0 && !(bw.can_fill && bw.open) && <BiweeklyHistory rows={reps.slice(0, 1)} />}
       </>}
@@ -185,6 +186,7 @@ export function UnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab: strin
     <div className="wb obj unit-home">
       {head}
       {tab === 'now' ? now : tab === 'history' ? history_ : tab === 'outcome' ? outcome : tab === 'roster' ? rosterTab : resource}
+      {tab === 'now' && <ObjectEvents kind="unit" id={r.id} />}
       {snapFor && <SnapshotDialog unit={r} cur={snapFor.s} uploaded={uploaded(snapFor.s)} history={snaps} roster={roster()} me={me} period={per} onClose={() => setSnapFor(null)} onDone={reload} />}
       {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.submitLabel} danger={act.danger} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
     </div>

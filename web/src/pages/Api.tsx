@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { rpc, secretSet, useViews,
-  type ApiGrant, type ApiQuarter, type Me, type Resource, type UnitApiKey, type UnitKeyAccess, type UnitKeyOp } from '../api';
+  type ApiGrant, type ApiQuarter, type Me, type Resource, type SyncHeartbeat, type UnitApiKey, type UnitKeyAccess, type UnitKeyOp } from '../api';
 import { ActionDialog, Badge, Empty, Loading, Tile, can, day, num, type Field } from '../ui';
 import { t, tn, LOCALE } from '../i18n';
 import { SecretDialog } from './Resource';
@@ -15,8 +15,8 @@ const at = (v: string | null | undefined) => (v ? new Date(v).toLocaleString('sv
 interface Act { label: string; title: string; hint?: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
 
 export function ApiPage({ me }: { me: Me }) {
-  const { data, error, reload } = useViews<{ res: Resource[]; ukeys: UnitApiKey[]; aq: ApiQuarter[]; grants: ApiGrant[]; acc: UnitKeyAccess[]; ops: UnitKeyOp[] }>({
-    res: ['resource'], ukeys: ['unit_api_key'], aq: ['api_quarter'], grants: ['api_grant'], acc: ['unit_key_access'], ops: ['unit_key_op'],
+  const { data, error, reload } = useViews<{ res: Resource[]; ukeys: UnitApiKey[]; aq: ApiQuarter[]; grants: ApiGrant[]; acc: UnitKeyAccess[]; ops: UnitKeyOp[]; beat: SyncHeartbeat[] }>({
+    res: ['resource'], ukeys: ['unit_api_key'], aq: ['api_quarter'], grants: ['api_grant'], acc: ['unit_key_access'], ops: ['unit_key_op'], beat: ['sync_heartbeat'],
   });
   const [act, setAct] = useState<Act | null>(null);
   const [view, setView] = useState<UnitApiKey | null>(null);
@@ -33,8 +33,11 @@ export function ApiPage({ me }: { me: Me }) {
   const grants = [...data.grants].sort((a, b) => b.bought_at.localeCompare(a.bought_at));
   const acc = [...data.acc].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 30);
   const unitName = (id: string) => units.find((u) => u.project_id === id)?.project_name ?? data.grants.find((g) => g.project_id === id)?.project_name ?? id;
-  // 每个研究单元还没办完的 key 操作（红皇后对账时执行）
-  const openOp = (id: string) => data.ops.find((o) => o.project_id === id && o.status === 'open');
+  // 每个研究单元还没办完的新建或删除 key（红皇后对账时执行）；调额度上限的另算，不挡这几个按钮
+  const openOp = (id: string) => data.ops.find((o) => o.project_id === id && o.status === 'open' && o.op !== 'quota');
+  const openQuota = (id: string) => data.ops.some((o) => o.project_id === id && o.status === 'open' && o.op === 'quota');
+  const OP: Record<UnitKeyOp['op'], string> = { create: t('新建 key'), delete: t('删除 key'), quota: t('调额度上限') };
+  const bot = data.beat.find((b) => b.name === 'apikey');
 
   // 直接加 API 额度：不经名义币兑换，计入本季度已兑换和季度上限
   const quotaAct = (u: UnitApiKey): Act => ({
@@ -125,6 +128,7 @@ export function ApiPage({ me }: { me: Me }) {
                 <td>{u.rotate_since ? <span className="sub2">{u.rotate_who ?? t('名单变动')} · {day(u.rotate_since)}</span> : '—'}</td>
                 <td><div className="acts">
                   {openOp(u.project_id) && <Badge tone="warn">{openOp(u.project_id)!.op === 'create' ? t('待红皇后建 key') : t('待红皇后删 key')}</Badge>}
+                  {openQuota(u.project_id) && <Badge tone="warn">{t('待红皇后调额度')}</Badge>}
                   {u.paused && <Badge tone="bad">{t('对账已暂停')}</Badge>}
                   {u.can_get && u.has_key && <button className="sm ghost" onClick={() => setView(u)}>{t('显示 key')}</button>}
                   {keyMgr && !u.paused && !openOp(u.project_id) && <button className="sm ghost" onClick={() => setAct(keyAct(u))}>{u.has_key ? t('更换') : t('保存')}</button>}
@@ -139,13 +143,14 @@ export function ApiPage({ me }: { me: Me }) {
 
       <section className="card wide">
         <h3>{t('最近的 key 操作')} <span className="h3sub">{t('{0} 条', { 0: data.ops.length })}</span></h3>
-        <p className="hint">{t('新建和删除 key 由红皇后在对账时执行，这里看进度和结果。删除后这个单元的对账暂停，不会自动重建；恢复要在上面的表里点「恢复对账」。')}</p>
+        <p className="hint">{t('新建和删除 key 由红皇后在对账时执行，这里看进度和结果。研究单元用名义币换得额度后，中台自动登记「新建 key」或「调额度上限」；没办成的会提醒资源岗。删除后这个单元的对账暂停，不会自动重建；恢复要在上面的表里点「恢复对账」。')}</p>
+        {bot && <p className={`hint ${bot.stale ? 'neg' : ''}`}>{t('红皇后最近一次回音：{0}{1}', { 0: at(bot.last_at), 1: bot.stale ? t('（已失联，请检查对账机器人）') : '' })}</p>}
         {data.ops.length === 0 ? <Empty>{t('还没有新建或删除 key 的操作。')}</Empty> : (
           <div className="scroll"><table>
             <thead><tr><th>{t('提交于')}</th><th>{t('研究单元')}</th><th>{t('操作')}</th><th>{t('状态')}</th><th>{t('经办')}</th><th>{t('结果')}</th><th></th></tr></thead>
             <tbody>{[...data.ops].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 12).map((o) => (
               <tr key={o.id}><td>{at(o.created_at)}</td><td>{o.project_name}<span className="sub2">{o.project_code}</span></td>
-                <td>{o.op === 'create' ? t('新建 key') : t('删除 key')}</td>
+                <td>{OP[o.op] ?? o.op}{o.key_id && <span className="sub2">{o.key_id}</span>}</td>
                 <td>{o.status === 'done' ? <Badge tone="ok">{t('已办结')}</Badge> : o.status === 'open' ? <Badge tone="warn">{t('待执行')}</Badge>
                   : o.status === 'failed' ? <Badge tone="bad">{t('失败')}</Badge> : <Badge>{t('已撤回')}</Badge>}</td>
                 <td>{o.created_by_name ?? '—'}</td><td className="wrap">{o.result ?? o.note ?? '—'}</td>

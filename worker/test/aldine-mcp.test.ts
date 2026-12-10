@@ -126,7 +126,7 @@ const tool = async (token: string, name: string, args: unknown = {}) => {
   ok(!String(text).includes('SECRETSID'), `${name} 的结果里没有 Aldine 的会话`);
   return { isError: !!c?.isError, text, data };
 };
-const calls = async (uid: string) => asAdmin(() => q(`select action, ok, error from api_call where user_id = $1 order by at, id`, [uid]));
+const calls = async (uid: string) => asAdmin(() => q(`select action, ok, error from api_call where user_id = $1 and action not like 'read:%' order by at, id`, [uid]));
 
 // ---------- 工具清单 ----------
 for (const t of ['aldine_projects', 'aldine_snapshot', 'aldine_changes', 'upload_snapshot_pdf', 'upload_pitch_material', 'file_link'])
@@ -174,6 +174,9 @@ driveLog.length = 0;
   ok(sessions.size === 0 && seen.includes('POST /nas/aldine/api/auth/logout'), '交完退出 Aldine'); }
 { const c = await calls(A);
   ok(c.filter((x) => x.action === 'aldine_snapshot').map((x) => x.ok).join() === 'false,false,true', '经令牌交的成功失败都记下', JSON.stringify(c)); }
+// 代登录留痕（0412）：正则替令牌持有人登录 Aldine 记为 agent，带令牌编号
+{ const l = await asAdmin(() => q(`select origin, token_id, client from oidc_login where user_id = $1`, [A]));
+  ok(l.length > 0 && l.every((x: any) => x.origin === 'agent' && x.token_id && x.client === 'aldine'), '代登录记为智能体登录', JSON.stringify(l)); }
 
 // 手动给有改动的成员、再交一次（修改）：旧 PDF 挪到「已替换」
 driveLog.length = 0;
@@ -195,13 +198,14 @@ aldine.compile = 'slow';
   ok(!r2.isError && r2.data.status === 'submitted' && aldine.compiles === before, '带 since 再调：用那次编出的结果，不重编', r2.text); }
 aldine.compile = 'ok';
 
-// 研究单元不给 aldine：用登记的主 Aldine 项目（0300）；没登记的说清楚，不去编译
+// 第一次从 Aldine 交阶段稿即绑定该项目（0370）：不给 aldine 的用绑定的项目；给了别的项目的拦下，不去编译
+{ const [b] = await asAdmin(() => q(`select aldine_project_id a from project where id = $1`, [unit]));
+  ok(b?.a === 'demoproj01', '交了即绑定', JSON.stringify(b)); }
 { const before = aldine.compiles;
-  const r = await tool(rwA, 'aldine_snapshot', { project: unit, authors: [A] });
-  ok(r.isError && /主 Aldine 项目/.test(r.text) && aldine.compiles === before, '没给 aldine、也没登记主 Aldine 项目的拦下', r.text); }
-await run(A, `select set_unit_basic($1::text::uuid, 'aldine_main', 'demoproj01')`, [unit]);
+  const r = await tool(rwA, 'aldine_snapshot', { project: unit, aldine: 'oldproj01', authors: [A] });
+  ok(r.isError && /绑定的 Aldine 项目是 demoproj01/.test(r.text) && aldine.compiles === before, '给了别的项目的拦下，不去编译', r.text); }
 { const r = await tool(rwA, 'aldine_snapshot', { project: unit, authors: [A] });
-  ok(!r.isError && r.data.status === 'submitted' && r.data.aldine === 'demoproj01', '不给 aldine 的用研究单元的主 Aldine 项目', r.text); }
+  ok(!r.isError && r.data.status === 'submitted' && r.data.aldine === 'demoproj01', '不给 aldine 的用研究单元绑定的项目', r.text); }
 
 // ---------- 本人稿件已并入研究单元（0304）：旧参数给清楚的报错，不去编译、不留下阶段稿 ----------
 { const before = aldine.compiles, nSnap = (await asAdmin(() => q(`select count(*)::int c from snapshot`)))[0].c;

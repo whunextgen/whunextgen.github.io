@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { UPLOAD_PDF_HINT, feishuExportable, postForm, rpc, uploadSnapshotPdf, type Me } from './api';
-import { ALDINE_BASE, ALDINE_TIMEOUT_MS, divisionDraft, periodChanges, type PeriodChanges, type PersonChange, AldineTimeout, COMPILE_MAX_MS, COMPILE_POST_MS, PDF_FETCH_MS, aldineProjectOfLink, aldineProjectPath, authorsSince, compileOutcome, compileWaitStage, COMMIT_RE, periodStartAt, previousVersion, safeOutputUrl, withTimeout, type AldineCommit, type AldineCompile } from './aldine-core';
+import { UPLOAD_PDF_HINT, feishuExportable, postForm, rpc, uploadSnapshotPdf, view, type Me } from './api';
+import { withAldineAliases, ALDINE_BASE, ALDINE_TIMEOUT_MS, divisionDraft, periodChanges, type PeriodChanges, type PersonChange, AldineTimeout, COMPILE_MAX_MS, COMPILE_POST_MS, PDF_FETCH_MS, aldineProjectOfLink, aldineProjectPath, authorsSince, compileOutcome, compileWaitStage, COMMIT_RE, periodStartAt, previousVersion, safeOutputUrl, withTimeout, type AldineCommit, type AldineCompile } from './aldine-core';
 import type { Snapshot } from './iterate';
 import { act as actName, explain, word } from './terms-ui';
 import { day } from './ui';
@@ -122,6 +122,10 @@ export async function aldineForm(pick: string, setBusy: (s: string) => void, fie
 }
 
 // 选 Aldine 项目：列出本人看得到的项目；给了名单的（研究单元），按提交记录对出本期有改动的成员，交给 onAuthors 预先勾上
+// 各人登录 Aldine 时用过的名字（0370），读不到的按名单姓名对
+type AldineAlias = { user_id: string; aldine_names?: string[] | null };
+let aliasCache: Promise<AldineAlias[]> | null = null;
+const aldineAliases = () => (aliasCache ??= view<AldineAlias>('aldine_people').catch(() => { aliasCache = null; return []; }));
 export function AldinePicker({ pick, setPick, history, period, roster, me, onAuthors }: {
   pick: string; setPick: (id: string) => void; history: Hist[]; period: string; roster?: [string, string][] | null; me: string; onAuthors?: (a: Authors | null) => void;
 }) {
@@ -130,6 +134,8 @@ export function AldinePicker({ pick, setPick, history, period, roster, me, onAut
   const [info, setInfo] = useState<Authors | 'loading' | 'timeout' | { error: string } | null>(null);
   const [round, setRound] = useState(0);
   const [logRound, setLogRound] = useState(0);
+  const [aliases, setAliases] = useState<AldineAlias[] | null>(null);
+  useEffect(() => { aldineAliases().then(setAliases); }, []);
   // 本人看得到的 Aldine 项目；没登录 Aldine 的，请先点开 Aldine 用正则登录
   useEffect(() => {
     let off = false; setProjects('loading');
@@ -146,12 +152,12 @@ export function AldinePicker({ pick, setPick, history, period, roster, me, onAut
     const since = { hash: prev?.aldine_commit ?? null, at: periodStartAt(period) };
     readLog(pick, since).then((log) => {
       if (off) return;
-      const r = authorsSince(log, since, roster, selfName ? { name: selfName, id: me } : null);
+      const r = authorsSince(log, since, withAldineAliases(roster, aliases), selfName ? { name: selfName, id: me } : null);
       const a: Authors = { commits: r.commits, basis: r.basis, since: r.basis === 'hash' ? prev!.aldine_commit!.slice(0, 7) : day(period), ids: r.ids, unmatched: r.unmatched, ambiguous: r.ambiguous };
       setInfo(a); onAuthors?.(a);
     }).catch((e) => { if (!off) { setInfo(e instanceof NeedLogin ? { error: t('Aldine 登录已过期，请重新打开 Aldine 登录') } : e instanceof AldineTimeout ? 'timeout' : { error: (e as Error).message }); onAuthors?.(null); } });
     return () => { off = true; };
-  }, [pick, projects, selfName, !!roster, logRound]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [pick, projects, selfName, !!roster, logRound, aliases]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const projList = Array.isArray(projects) ? [...projects].sort((a, b) => (b.lastEdit?.at ?? b.createdAt ?? '').localeCompare(a.lastEdit?.at ?? a.createdAt ?? '')) : [];
   const ACCESS: Record<string, string> = { owner: t('本人建的'), member: t('分享给我的'), link: t('经链接打开过的') };
@@ -214,8 +220,8 @@ export function SnapshotDialog({ unit, cur, uploaded = false, history, roster, m
   const [link, setLink] = useState(cur && !cur.aldine_project ? cur.link : '');
   const [shared, setShared] = useState(false);
   const [pdf, setPdf] = useState<File | undefined>();   // 贴的链接不是飞书文档的，本期的 PDF（0296）
-  // 默认选研究单元登记的主 Aldine 项目（0300）；本期已从 Aldine 交过的选那一个；都没有的退回上一份阶段稿的项目
-  const [pick, setPick] = useState(cur?.aldine_project ?? unit.aldine_main ?? latest?.aldine_project ?? '');
+  // 研究单元绑定了 Aldine 项目的只从它交（0370）；没绑定的：本期已从 Aldine 交过的选那一个，再退回上一份阶段稿的项目，交了即绑定
+  const [pick, setPick] = useState(unit.aldine_main ?? cur?.aldine_project ?? latest?.aldine_project ?? '');
   const [fromAldine, setFromAldine] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<ReactNode>(null);
@@ -240,6 +246,7 @@ export function SnapshotDialog({ unit, cur, uploaded = false, history, roster, m
       return;
     }
     if (!pick) { setErr(t('请先选一个 Aldine 项目')); return; }
+    if (unit.aldine_main && pick !== unit.aldine_main) { setErr(t('本研究单元绑定的 Aldine 项目是 {0}，只能从这个项目交；要换项目，请负责人先在研究单元主页改绑定', { 0: unit.aldine_main })); return; }
     try {
       const fd = await aldineForm(pick, setBusy, { kind: 'unit', project: unit.id, note: note.trim(), authors: authors.join(',') });
       await postForm('/api/snapshot-aldine', fd);
@@ -292,8 +299,8 @@ export function AldineChanges({ project, from, to, roster, me, max, onDraft }: {
   useEffect(() => {
     let off = false; setSt('loading');
     const a = periodStartAt(from), b = periodStartAt(to);
-    Promise.all([readLog(project, { at: a }, true), aj<{ user?: { name?: string | null } | null }>('/api/auth/me').catch(() => null)])
-      .then(([log, m]) => { if (!off) setSt(periodChanges(log, a, b, roster, m?.user?.name ? { name: m.user.name, id: me } : null)); })
+    Promise.all([readLog(project, { at: a }, true), aj<{ user?: { name?: string | null } | null }>('/api/auth/me').catch(() => null), aldineAliases()])
+      .then(([log, m, al]) => { if (!off) setSt(periodChanges(log, a, b, withAldineAliases(roster, al), m?.user?.name ? { name: m.user.name, id: me } : null)); })
       .catch((e) => { if (off) return; const code = (e as { status?: number }).status;
         setSt(e instanceof NeedLogin ? 'login' : e instanceof AldineTimeout ? 'timeout'
           : code === 403 || code === 404 ? { error: t('本人在 Aldine 里看不到这个项目，请研究单元负责人在 Aldine 里把项目分享给你') } : { error: (e as Error).message }); });

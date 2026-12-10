@@ -78,6 +78,15 @@ export function matchAuthors(names: string[], roster: [string, string][], self?:
   return { ids: [...ids], unmatched: [...new Set(unmatched)], ambiguous: [...new Set(ambiguous)] };
 }
 
+// 名单补上各人登录 Aldine 时用过的名字（0370 aldine_people：经正则单点登录时按账号记下）。
+// 改了名、用了别名的提交人也按账号对上；同一账号的几行在 matchAuthors 里只算一个
+export function withAldineAliases(roster: [string, string][], people: { user_id: string; aldine_names?: string[] | null }[] | null | undefined): [string, string][] {
+  if (!people?.length) return roster;
+  const ids = new Set(roster.map(([id]) => id));
+  const extra = people.filter((p) => ids.has(String(p.user_id))).flatMap((p) => (p.aldine_names ?? []).map((n): [string, string] => [String(p.user_id), String(n)]));
+  return [...roster, ...extra];
+}
+
 // 自上一份以来改过稿的人，对到名单
 export function authorsSince(log: AldineCommit[], since: { hash?: string | null; at: string }, roster: [string, string][], self?: { name: string; id: string } | null) {
   const { commits, basis } = commitsSince(log, since);

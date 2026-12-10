@@ -1461,7 +1461,8 @@ const tk = await val(`select create_task('结算基金', $1, '2029-04-30', $2, '
 const st = await q(`select id, sort, text, done from api.task_step where task_id = $1 order by sort`, [tk]);
 ok(st.length === 3 && st[0].text === '第一步' && st[2].sort === 3 && !st[0].done, '步骤按行拆开，按顺序排', JSON.stringify(st));
 ok(Number(await val(`select count(*) v from api.outbox`)) === obBefore + 1, '派任务通知办理人');
-ok((await q(`select id from api.task`)).length === 2, '有派任务权限的人看得到全部任务');
+// 资源申领批准时库存不足会自动派采购任务（0391），这里只数手建的任务
+ok((await q(`select id from api.task where title not like '采购「%'`)).length === 2, '有派任务权限的人看得到全部任务');
 
 await as(U.mem2, D9);
 ok((await q(`select id from api.task`)).length === 0 && (await q(`select id from api.task_step`)).length === 0, '别人的任务和步骤看不到');
@@ -1469,7 +1470,7 @@ await raises('别人不能勾步骤', /仅办理人和指派人可勾选/, `sele
 await raises('别人不能办结', /仅办理人和指派人可办结/, `select finish_task($1, null)`, [tk]);
 
 await as(U.fin, D9);
-const mineT = await q(`select * from api.task`);
+const mineT = await q(`select * from api.task where title not like '采购「%'`);
 ok(mineT.length === 1 && mineT[0].mine && !mineT[0].can_manage && mineT[0].card_id === cardA && mineT[0].card_name && mineT[0].creator_name === '负责人', '办理人看得到派给自己的任务和挂的卡', JSON.stringify(mineT));
 await raises('没勾完不能办结', /尚有 3 步未完成/, `select finish_task($1, null)`, [tk]);
 await raises('办理人不能撤销', /仅指派人可撤销/, `select cancel_task($1, '试')`, [tk]);
@@ -1494,7 +1495,7 @@ await raises('办理人不能自己退回重办', /仅指派人可退回重办/,
 await as(U.dir, D9);
 await raises('退回重办要写原因', /请填写需重办的事项/, `select reopen_task($1, ' ')`, [tk]);
 await q(`select reopen_task($1, '第三步的材料不全')`, [tk]);
-ok((await one(`select status, closed_at from api.task where id = $1`, [tk])).status === 'open', '派任务的人可以退回重办');
+ok((await one(`select status, closed_at from api.task where id = $1`, [tk])).status === 'returned', '派任务的人可以退回重办（0402 起记为「退回」）');
 await q(`select edit_task($1, '结算基金（改期）', $2, '2029-05-15', null)`, [tk, U.lead]);
 const ed = await one(`select title, assignee_id, due_date, detail from api.task where id = $1`, [tk]);
 ok(ed.title === '结算基金（改期）' && ed.assignee_id === U.lead && ed.detail === null, '派任务的人可以改名称、期限和办理人', JSON.stringify(ed));
@@ -2038,13 +2039,11 @@ eq((await one(`select token_amount from api.tier_token where tier_id = $1`, [t1]
 await as(plain, '2032-06-23');
 ok(Number((await one(`select nominal from api.token_me`)).nominal) === 90 && Number((await one(`select pool_cap from api.unit_pool where project_id = $1`, [U1])).pool_cap) === 100, '参数和池子上限改了之后成员看得到');
 await as(U.dir, '2032-06-23');
-eq((await q(`select * from api.token_param`)).length, 13, '代币参数都设在系统里（0190 加了研究单元的 GPU 并发上限）');
+eq((await q(`select * from api.token_param`)).length, 9, '代币参数都设在系统里（0403 删掉没人读的 phase、split、reserve、resubmit）');
 await raises('各级系数要齐', /参数不完整/, `select set_token_param('levels', '{"r1": 1}'::jsonb)`);
-await raises('评定的比例不能太低', /30% 到 100% 之间/, `select set_token_param('split', '{"eval": 0.1}'::jsonb)`);
-await q(`select set_token_param('split', '{"eval": 0.85}'::jsonb)`);
+await raises('没人读的参数不再能改', /不可在此修改/, `select set_token_param('split', '{"eval": 0.85}'::jsonb)`);
 await q(`select set_token_param('levels', '{"r1": 1, "t1": 0.2, "l2": 0.3, "l3": 1, "l4": 3}'::jsonb)`);
-await q(`select set_token_param('resubmit', '{"lower": 0.4, "decay": 0.8, "rounds": 3, "extra": 0.3}'::jsonb)`);
-ok(Number((await one(`select value from api.token_param where key = 'split'`)).value.eval) === 0.85, '中心负责人可以改参数');
+ok(Number((await one(`select value from api.token_param where key = 'levels'`)).value.l4) === 3, '中心负责人可以改参数');
 await as(plain, '2032-07-27');
 await raises('不再确认时间登记', /不再登记时间/, `select confirm_time_logs($1, $2)`, [U1, '2032-06-14']);
 // 旧入口直接建的卡自动补上经费项目
@@ -2301,7 +2300,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await as(U.dir, D);
   await q(`select merge_user($1, $2)`, [m1.id, U.mem2]);
   eq((await q(`select 1 from api.person where name = '重复账号'`)).length, 0, '合并账号时并掉待确认的档案');
-  // 首次登录按姓名自动对上原有账号或档案
+  // 首次登录不按姓名对原有账号（0413）：新建待确认账号，由人事确认；只有档案没有账号的仍按姓名对到档案
   await db.exec(`reset role`);
   const oldA = (await one(`insert into app_user (feishu_open_id, name, active) values ('ou_old_a', '旧账号甲', true) returning id`)).id;
   await db.query(`insert into app_user (feishu_open_id, name, active) values ('ou_old_b1', '同名乙', true), ('ou_old_b2', '同名乙', true)`);
@@ -2309,8 +2308,8 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   const nq0 = (await one(`select count(*)::int n from feishu_outbox where payload->>'text' like '人员档案自动对应：%'`)).n;
   await db.exec(`set role app_api`); await as(null, D);
   const ca = await one(`select id, active, feishu_union_id u from login_feishu('ou_new_a', '旧账号甲', null, 'on_new_a')`);
-  ok(ca.id === oldA && ca.active === true && ca.u === 'on_new_a', '旧账号没有记 union_id 的，首次登录按姓名对到原账号，不另建', JSON.stringify(ca));
-  ok((await one(`select id from login_feishu('ou_new_a', '旧账号甲', null, 'on_new_a')`)).id === oldA, '对上之后再登录仍是原账号');
+  ok(ca.id !== oldA && ca.active === false && ca.u === 'on_new_a', '旧账号没有记 union_id 的，不按姓名对，新建待确认账号', JSON.stringify(ca));
+  ok((await one(`select id from login_feishu('ou_new_a', '旧账号甲', null, 'on_new_a')`)).id === ca.id, '再登录仍是同一个待确认账号');
   const cb = await one(`select id, active from login_feishu('ou_new_b', '同名乙', null, 'on_new_b')`);
   ok(cb.active === false, '同名账号不止一个的不自动对，仍待人事确认');
   const cc = await one(`select id, active from login_feishu('ou_new_c', '旧账号丙', null, 'on_new_c')`);
@@ -2322,7 +2321,8 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await as(U.fin, D);
   const pdn = await one(`select user_id, has_feishu from api.person where id = $1`, [pd]);
   ok(cd.active === true && cd.kind === 'ri' && pdn.user_id === cd.id && pdn.has_feishu === true, '只有档案没有账号的，首次登录按姓名对到档案，账号启用', JSON.stringify([cd, pdn]));
-  eq((await q(`select 1 from api.person where name in ('旧账号甲', '只有档案丁') and status = 'pending'`)).length, 0, '自动对上的不留待确认档案');
+  eq((await q(`select 1 from api.person where name = '只有档案丁' and status = 'pending'`)).length, 0, '按姓名对到档案的不留待确认档案');
+  eq((await q(`select 1 from api.person where name = '旧账号甲' and status = 'pending'`)).length, 1, '同名原有账号的新登录留待确认档案');
   await db.exec(`reset role`);
   eq((await one(`select count(*)::int n from feishu_outbox where payload->>'text' like '人员档案自动对应：%'`)).n - nq0 > 0 ? 1 : 0, 1, '自动对上的通知人事核对');
   await db.exec(`set role app_api`);
