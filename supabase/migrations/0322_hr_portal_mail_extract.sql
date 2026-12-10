@@ -1,4 +1,5 @@
-create function hr_commit_portal_mail_extraction(p_id uuid, p_body text, p_result jsonb)
+-- 0322 人事在线抽取邮件（经 TokRouter，Key 只用于本次请求、不入库）与乱码正文修复
+create or replace function hr_commit_portal_mail_extraction(p_id uuid, p_body text, p_result jsonb)
 returns void language plpgsql security definer set search_path=public as $$
 declare mail hr_mail;
 begin
@@ -20,7 +21,7 @@ begin
   perform hr_mail_extraction_result(p_id, null);
 end $$;
 
-create function hr_repair_mail_body(p_id uuid, p_previous text, p_body text)
+create or replace function hr_repair_mail_body(p_id uuid, p_previous text, p_body text)
 returns void language plpgsql security definer set search_path=public as $$
 begin
   perform need_perm('hr.manage');
