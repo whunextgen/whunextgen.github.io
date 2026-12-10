@@ -5,7 +5,7 @@ import { t } from './i18n';
 // 起名一项一个词，用平时说的词；名字里不出现「与」「管理」。人事一组的项原样沿用人事岗的定义。
 export type Page = [string, string];
 export interface NavGroup { key: 'mine' | 'research' | 'finance' | 'center' | 'hr' | 'system'; label: string; home: string; title: string; note: string; pages: Page[]; more: Page[] }
-export interface NavMe { perms?: string[]; scoped?: string[]; has_salary?: boolean; can_notice?: boolean }
+export interface NavMe { perms?: string[]; scoped?: string[]; has_salary?: boolean; can_notice?: boolean; finmeet?: boolean }
 export interface HrNav { manage: boolean; recruit: boolean; calendar: boolean; onboarding: boolean; personnel: boolean; exits: boolean }
 
 const has = (me: NavMe, ...codes: string[]) => codes.some((c) => me.perms?.includes(c));
@@ -54,8 +54,8 @@ export function navGroups(me: NavMe, inTopic: boolean, hrNav: HrNav): NavGroup[]
       // 经费卡是「项目」页的第二栏，纵览里另列一项直达（#256：财务岗找不到经费卡）
       more: keep(!s.canUse && ['/requests', t('支出')], s.seesCards && ['/funds/cards', t('经费卡')], s.seesCards && ['/s-fund', t('项目汇总')], ['/track', t('在途事项')], ['/s-res', t('资源汇总')]) },
     { key: 'center', label: t('中心'), home: '/s-center', title: t('中心纵览'), note: '',
-      // 任务一页两栏：任务、群通知记录（第 5 步）
-      pages: keep(['/council', t('联席会议')], ['/members', t('考核')], ['/courses', t('课程')], ['/tasks', t('任务')]),
+      // 任务一页两栏：任务、群通知记录（第 5 步）。财务人事会议（0324）只给参会人（中心负责人、财务岗、秘书岗），按 api.finmeet_navigation
+      pages: keep(['/council', t('联席会议')], !!me.finmeet && ['/finmeet', t('财务人事会议')], ['/members', t('考核')], ['/courses', t('课程')], ['/tasks', t('任务')]),
       more: [] },
     // 人事：组内各项照人事岗的定义，不改
     { key: 'hr', label: t('人事'), home: '/hr/summary', title: t('人事汇总'), note: hrNav.manage?t('招录、入职、人员记录、离职交接'):t('查看本人人事汇总及个人在办事项'),

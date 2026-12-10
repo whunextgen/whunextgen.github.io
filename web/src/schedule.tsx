@@ -5,7 +5,7 @@ import { t, tn } from './i18n';
 
 // 会议排期（0252）：研讨会由组织者、讲座由人事岗排期；到点中台自动开会、超时自动散会，征稿、预告、签到通知自动发到飞书群。
 // 时间一律按北京时间显示和填写
-export interface Session { id: string; kind: 'lecture' | 'seminar' | 'council'; seminar: string | null; seminar_name: string | null; label: string; held_on: string; starts_at: string | null; minutes: number;
+export interface Session { id: string; kind: 'lecture' | 'seminar' | 'council' | 'finance'; seminar: string | null; seminar_name: string | null; label: string; held_on: string; starts_at: string | null; minutes: number;
   cfp_until: string | null; theme: string | null; note: string | null; status: 'scheduled' | 'open' | 'done' | 'cancelled' | 'missed'; event_id: string | null; series_id: string | null;
   source: 'zhengze' | 'series' | 'calendar'; can_run: boolean; scheduled_by_name: string | null; on_calendar: boolean; meet_url: string | null; cfp_sent: boolean;
   agenda: { pitch_id: string; label: string; fmt: string; minutes: number | null; status: string }[] | null; calendar_note: string | null;
@@ -105,7 +105,7 @@ export function LectureSeries({ canRun, people, director, vcOwner }: { canRun: b
   const [act, setAct] = useState<Act | null>(null);
   if (!data) return null;
   const lec = data.sr.find((x) => x.kind === 'lecture');
-  const KIND: Record<string, string> = { lecture: t('周日讲座'), seminar: t('研讨会'), council: t('联席会议') };
+  const KIND: Record<string, string> = { lecture: t('周日讲座'), seminar: t('研讨会'), council: t('联席会议'), finance: t('财务人事会议') };
   return <>
     <p className="sub2">{tn('周日讲座的规则：{0}。 中心日历上的日程按标题对应：{1}。', { 0: lec ? t('{0}每两周一次，{1} {2}，{minutes} 分钟，自 {3} 起{4}', { 0: lec.active ? '' : t('（已停用）'), 1: WEEK[lec.weekday], 2: lec.start_time ?? t('时间未定'), minutes: lec.minutes, 3: lec.anchor.slice(0, 10), 4: lec.next_on ? t('，下一次 {0}', { 0: lec.next_on.slice(0, 10) }) : '' }) : t('未设（以中心日历上的讲座为准）'), 1: data.titles.map((tv) => t('「{pattern}」→{0}', { pattern: tv.pattern, 0: tv.seminar_name ? t('{seminar_name}研讨会', { seminar_name: tv.seminar_name }) : KIND[tv.kind] })).join(t('，')) })}</p>
     <div className="actions" style={{ justifyContent: 'flex-start' }}>
@@ -115,7 +115,7 @@ export function LectureSeries({ canRun, people, director, vcOwner }: { canRun: b
           { name: 'active', label: t('按规则排期'), type: 'check', value: String(lec?.active ?? true) }],
         run: (v) => rpc('save_meeting_series', { kind: 'lecture', anchor: v.anchor, time: v.time || null, minutes: v.minutes, title: v.title || null, active: v.active === 'true' }) })}>{t('讲座规则')}</button>}
       {director && <button className="ghost sm" onClick={() => setAct({ title: t('日历日程对应哪个会'), label: t('保存'), hint: t('日程标题里含这一段（不计空格和大小写）即对应这个会。中心日历上新加、改、删的这些日程，下一轮同步时进正则。'),
-        fields: [{ name: 'pattern', label: t('标题里的一段') }, { name: 'kind', label: t('对应'), options: [['seminar:cog', t('认知基础研讨会')], ['seminar:med', t('医疗研讨会')], ['seminar:fin', t('金融研讨会')], ['seminar:hum', t('人文社会研讨会')], ['lecture:', t('周日讲座')], ['council:', t('联席会议')]] }],
+        fields: [{ name: 'pattern', label: t('标题里的一段') }, { name: 'kind', label: t('对应'), options: [['seminar:cog', t('认知基础研讨会')], ['seminar:med', t('医疗研讨会')], ['seminar:fin', t('金融研讨会')], ['seminar:hum', t('人文社会研讨会')], ['lecture:', t('周日讲座')], ['council:', t('联席会议')], ['finance:', t('财务人事会议')]] }],
         run: (v) => { const [k, sem] = v.kind.split(':'); return rpc('save_calendar_title', { pattern: v.pattern, kind: k, seminar: sem || null }); } })}>{t('日历标题对照')}</button>}
       {director && <button className="ghost sm" onClick={() => setAct({ title: t('日历上视频会议的主持人'), label: t('保存'), hint: t('正则在中心日历上建日程时附飞书视频会议并开自动录制，主持人用这里指定的人；不指定的用排期的人。'),
         fields: [{ name: 'user', label: t('主持人'), required: false, value: vcOwner.id ?? '', options: [['', t('不指定（用排期的人）')], ...people.map((p): [string, string] => [p.id, p.name])] }], run: (v) => rpc('set_calendar_vc_owner', { user: v.user || null }) })}>{t('视频会议主持人')}{vcOwner.name ? t('（{name}）', { name: vcOwner.name }) : ''}</button>}

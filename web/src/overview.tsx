@@ -33,7 +33,7 @@ const weekOf = (d: string) => {
   const x = new Date(`${d}T00:00:00Z`), mon = new Date(x.getTime() - ((x.getUTCDay() + 6) % 7) * 864e5);
   return [mon.toISOString().slice(0, 10), new Date(mon.getTime() + 6 * 864e5).toISOString().slice(0, 10)];
 };
-const SESSION_KIND: Record<Session['kind'], string> = { council: t('联席会议'), seminar: t('研讨会'), lecture: t('周日讲座') };
+const SESSION_KIND: Record<Session['kind'], string> = { council: t('联席会议'), seminar: t('研讨会'), lecture: t('周日讲座'), finance: t('财务人事会议') };
 const REVIEW: Record<string, string> = { open: t('审阅中'), voting: t('联席会议议程中'), leave_pending: t('待中心负责人决定'), done: t('已办结') };
 interface Review { term: string; status: string; mine: boolean }
 interface Admission { status: string }

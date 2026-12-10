@@ -4,6 +4,7 @@ import { rpc, useViews, type CardPick, type Me, type PeoplePick, type Task, type
 import { ActionDialog, Badge, Empty, Loading, can, day, today } from '../ui';
 import type { Act } from './Caps';
 import { t, tn } from '../i18n';
+import { itemUpdateAct } from '../finmeet';
 
 // 期限离今天多远：过期、七天内、其他
 export const taskDue = (tv: Task, now: string): [string, string] => {
@@ -68,7 +69,9 @@ export function Tasks({ me, only }: { me: Me; only?: string }) {
           {tv.mine ? t('办理人：本人') : t('办理人：{0}', { 0: tv.assignee_name ?? '—' })} · {tv.created_by === me.id ? t('本人创建') : t('{0} 指派', { 0: tv.creator_name ?? '—' })} · {day(tv.created_at)}
           {tv.due_date && <> {t('· 期限')} {day(tv.due_date)}</>}
           {tv.card_id && <> · <a href={`#/card/${tv.card_id}`}>{tv.card_name}</a></>}
+          {tv.session_id && <> · <a href="#/finmeet">{t('财务人事会议交办')}</a></>}
         </p>
+        {tv.session_id && live && tv.progress && <p className="sub2">{t('进度：{0}（{1}）', { 0: tv.progress, 1: day(tv.progress_at ?? null) })}</p>}
         {tv.detail && <p className="task-detail">{tv.detail.split(/(#[/](?:hr[/][a-z]+[?](?:case|mail)|selection[?]case)=[a-f0-9-]+(?:&tab=mail)?)/).map((part,i)=>part.startsWith('#/hr/')||part.startsWith('#/selection?')?<a className="hr-task-button" key={i} href={part}>{t('办理此事项 →')}</a>:part)}</p>}
         {steps.length > 0 && (
           <ul className="tsteps">{steps.map((s) => (
@@ -85,6 +88,7 @@ export function Tasks({ me, only }: { me: Me; only?: string }) {
           {canDo && <button className="sm" disabled={tv.steps_done < tv.steps} title={tv.steps_done < tv.steps ? t('全部步骤勾选后方可办结') : undefined}
             onClick={() => setAct({ title: t('办结：{title}', { title: tv.title }), submitLabel: t('办结'), hint: tv.steps > 0 ? t('{steps} 个步骤均已勾选。', { steps: tv.steps }) : t('该任务未分步骤，办理完成后直接办结。'),
               fields: [{ name: 'note', label: t('办结说明（选填）'), required: false }], run: (v) => rpc('finish_task', { id: tv.id, note: v.note || null }) })}>{t('办结')}</button>}
+          {canDo && tv.session_id && <button className="sm ghost" onClick={() => setAct(itemUpdateAct({ id: tv.id, title: tv.title, progress: tv.progress ?? null }))}>{t('更新进度')}</button>}
           {canDo && <button className="sm ghost" onClick={() => setAct({ title: t('新增步骤：{title}', { title: tv.title }), submitLabel: t('新增'), hint: t('追加在现有步骤之后。{STEPS_HINT}', { STEPS_HINT }),
             fields: [{ name: 'steps', label: t('新增步骤'), type: 'area' }], run: (v) => rpc('add_task_steps', { id: tv.id, steps: v.steps }) })}>{t('新增步骤')}</button>}
           {live && !linkedHr && tv.can_manage && <button className="sm ghost" onClick={() => setAct(editAct(tv))}>{t('修改')}</button>}

@@ -45,7 +45,7 @@ export const VIEWS = new Set(['hr_summary','hr_interview_opportunity','hr_replac
   'payroll_sheet', 'settlement', 'emergency', 'year_actual', 'settle_check',
   'template', 'template_cap', 'user_admin', 'outbox', 'project_tag', 'resource', 'allocation',
   'legacy_ms_submission', 'legacy_ms_item', 'legacy_budget_adjust', 'legacy_resource_request', 'legacy_quota_ledger', 'legacy_source', 'legacy_record', 'legacy_recon',
-  'project', 'research_unit', 'github_account', 'assist_item', 'assist_period', 'assist_board', 'budget_category', 'budget_year', 'project_budget', 'budget_line',
+  'project', 'research_unit', 'github_account', 'assist_item', 'assist_period', 'assist_board', 'finmeet', 'finmeet_item', 'finmeet_topic', 'finmeet_roster', 'finmeet_navigation', 'budget_category', 'budget_year', 'project_budget', 'budget_line',
   'budget_plan', 'budget_source', 'budget_module', 'budget_tier', 'tier_pick', 'module_topic', 'unit_apply', 'unit_exec', 'topic_unit_exec',
   'token_param', 'tier_token', 'token_me', 'time_log', 'unit_pool', 'unit_share', 'outcome',
   'biweekly_report', 'biweekly_status', 'submission', 'submission_review', 'review_point', 'review_thread', 'review_summary',
@@ -282,6 +282,11 @@ export const RPC: Record<string, [string, string][]> = {
   close_inquiry: [['id', 'uuid'], ['note', 'text']],
   // 决议执行进度（0317）：秘书岗或中心负责人填写，列入联席会议议程第一部分
   report_motion_progress: [['motion', 'uuid'], ['state', 'text'], ['progress', 'text'], ['plan', 'text']],
+  // 财务人事会议（0324）：会上或会后记交办事项（秘书岗、中心负责人）；负责人更新进度、办结；参会人会前 24 小时以前提交事项
+  finmeet_assign: [['session', 'uuid'], ['title', 'text'], ['owner', 'uuid'], ['due', 'date'], ['note', 'text']],
+  finmeet_item_update: [['task', 'uuid'], ['done', 'boolean'], ['note', 'text']],
+  finmeet_submit: [['session', 'uuid'], ['title', 'text'], ['body', 'text']],
+  finmeet_withdraw: [['topic', 'uuid']],
   propose_project_end: [['project', 'uuid'], ['kind', 'text'], ['reason', 'text']],
   propose_removal: [['person', 'uuid'], ['reason', 'text']],
   decide_removal: [['id', 'uuid'], ['accept', 'boolean'], ['note', 'text']],
@@ -2722,6 +2727,12 @@ export const MCP_TOOLS = [
   // 助理轮转（「中心 › 任务 › 轮转」，0323）：只读，与网页同三张视图；本人只看到自己，中心负责人和有人员维护权限的人看到全部
   { name: 'assist_review', description: '读助理轮转：每位助理当前未完成的议题（剩余小时或逾期天数、是否因 PR 等待审查而暂停）、要求修改等推送的 PR、最近几期（每期两周）的按期完成率，以及免去助理岗位议题的状态。只读。本人只看得到自己；中心负责人和有 people.manage 的人看得到全部。',
     inputSchema: { type: 'object', properties: { user: { ...str, description: '只看这个人（用户编号），可省略' }, items: { type: 'boolean', description: 'true 时附上每个议题的明细（含已完成的）' } } } },
+  // 财务人事会议（「中心 › 财务人事会议」，0324）：只读，与网页同两张视图；只有参会人（中心负责人、财务岗、秘书岗）看得到，交办事项的负责人看得到自己的
+  { name: 'finance_meeting', description: '读财务人事会议：各场会（近 60 天以来的和以后的）的时间、状态和系统生成的四部分议程（一、上次分工的执行情况；二、财务；三、人事；四、决策与分工，每条一行），以及交办事项一览（事项、负责人、完成日期、进行中/已办结/已逾期、进度）。记交办事项用 call_action 调 finmeet_assign，负责人更新进度或办结用 finmeet_item_update，会前提交事项用 finmeet_submit。只读。只有中心负责人、财务岗和秘书岗看得到会议；交办事项的负责人看得到自己的事项。',
+    inputSchema: { type: 'object', properties: {
+      session: { ...str, description: '只看这一场（会议编号），可省略；省略时给最近一场还没开完的' },
+      all: { type: 'boolean', description: 'true 时给全部各场，不只一场' },
+      items: { type: 'boolean', description: 'false 时不附交办事项，默认附上' } } } },
   // ---- 从 Aldine 交阶段稿：正则以令牌持有人的身份登录 Aldine（正则是 Aldine 的身份提供方），编译、取 PDF、存进正则，与网页上「从 Aldine 选项目」同一套 ----
   { name: 'aldine_projects', description: '列出令牌持有人在 Aldine 里看得到的项目（编号、名称、谁建的、最近改动），用于选要交阶段稿的项目。正则以持有人的身份登录 Aldine 读取，读完即退出。',
     inputSchema: { type: 'object', properties: {} } },
@@ -2840,6 +2851,16 @@ async function mcpTool(run: Run, who: TokenWho, name: string, a: Record<string, 
     const board = await readView(run, uid, 'assist_board', f);
     const items = a.items === true ? await readView(run, uid, 'assist_item', f) : undefined;
     return { assistants: board, ...(items ? { items } : {}), count: board.length };
+  }
+  if (name === 'finance_meeting') {
+    if (allowedViews) throw new Error('这个专用令牌不能读财务人事会议');
+    if (a.session != null && !/^[0-9a-f-]{36}$/.test(String(a.session))) throw new Error('会议编号有误');
+    const all = await readView(run, uid, 'finmeet', a.session ? [['id', String(a.session)]] : []);
+    const sorted = [...all].sort((x: any, y: any) => String(x.starts_at ?? x.held_on).localeCompare(String(y.starts_at ?? y.held_on)));
+    const next = sorted.find((x: any) => x.status === 'scheduled' || x.status === 'open') ?? sorted[sorted.length - 1];
+    const sessions = a.session || a.all === true ? sorted : next ? [next] : [];
+    const items = a.items === false ? undefined : await readView(run, uid, 'finmeet_item', []);
+    return { sessions, ...(items ? { items } : {}), member: sessions.length > 0 || all.length > 0 };
   }
   if (['aldine_projects', 'aldine_snapshot', 'aldine_changes', 'upload_snapshot_pdf', 'upload_pitch_material', 'file_link'].includes(name)) return agentTool(run, who, name, a, ext ?? {});
   throw new Error('没有这个工具');

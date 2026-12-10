@@ -2,15 +2,16 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { rpc, useViews, type Me } from './api';
 import { ActionDialog, Empty, Loading, day, type Field } from './ui';
 import { CouncilLive } from './council';
+import { FinMeetLive } from './finmeet';
 import { SeminarDeck, type DeckData } from './deck';
 import { t, tn, LOCALE } from './i18n';
 
 // 会议现场：组织者开会时共享这一页。研讨会是一套会议幻灯（deck.tsx）；讲座和联席会议在这一页签到。散会出纪要。
-export interface Meeting { id: string; kind: 'lecture' | 'seminar' | 'council' | 'training' | 'other'; seminar: string | null; seminar_name: string | null; held_on: string; title: string | null;
+export interface Meeting { id: string; kind: 'lecture' | 'seminar' | 'council' | 'training' | 'other' | 'finance'; seminar: string | null; seminar_name: string | null; held_on: string; title: string | null;
   host_name: string | null; started_at: string | null; ended_at: string | null; open: boolean; code: string | null; code_until: string | null; minutes_link: string | null; can_run: boolean;
   present: number; leave: number; absent: number; my_status: 'present' | 'leave' | 'absent' | null; my_made_up: boolean | null; roll: { name: string; status: string; made_up: boolean }[] | null }
 interface Act { title: string; hint?: ReactNode; label: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
-const KIND: Record<Meeting['kind'], string> = { lecture: t('周日讲座'), seminar: t('主题研讨会'), council: t('联席会议'), training: t('训练课程'), other: t('自建会议') };
+const KIND: Record<Meeting['kind'], string> = { lecture: t('周日讲座'), seminar: t('主题研讨会'), council: t('联席会议'), training: t('训练课程'), other: t('自建会议'), finance: t('财务人事会议') };
 export interface Transcript { id: string; source: 'feishu' | 'zoom' | null; fetched_at: string | null; tries: number; note: string | null; extracted_at: string | null; extract_note: string | null; drafts: number | null; chars: number | null; body: string | null }
 export const meetingName = (m: Meeting) => m.kind === 'seminar' ? t('{0}主题研讨会', { 0: m.seminar_name ?? '' }) : m.title ?? KIND[m.kind];
 
@@ -47,6 +48,7 @@ export function LivePage({ id }: { id: string; me: Me }) {
         </section>
 
         {m.kind === 'council' && <CouncilLive meetingId={m.id} open={m.open} canRun={m.can_run} />}
+        {m.kind === 'finance' && <FinMeetLive eventId={m.id} />}
 
         <section className="ir-t ir-half">
           <div className="ir-mono"><span>{t('签到名单')}</span><span>{m.present} {t('人')}</span></div>
@@ -147,7 +149,7 @@ export function SignIn({ onDone }: { onDone?: () => void }) {
 }
 
 // 开会：放在「阶段稿与质疑」页的研讨会和出勤一节
-export function OpenMeeting({ kind, seminar, label }: { kind: 'lecture' | 'seminar' | 'council'; seminar?: string; label: string }) {
+export function OpenMeeting({ kind, seminar, label }: { kind: 'lecture' | 'seminar' | 'council' | 'finance'; seminar?: string; label: string }) {
   const [err, setErr] = useState('');
   return <><button className="sm" onClick={async () => { setErr(''); try { const id = await rpc('open_meeting', { kind, seminar: seminar ?? null, title: null }); location.hash = `#/live/${id}`; } catch (e) { setErr((e as Error).message); } }}>{label}</button>{err && <span className="sub2" style={{ color: 'var(--bad)' }}> {err}</span>}</>;
 }

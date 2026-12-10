@@ -317,7 +317,9 @@ export interface PersonPick { id: string; name: string; rank: string | null; ran
 export const personLabel = (p: PersonPick) => p.linked ? p.name : `${p.name}${t('（未登录）')}`;
 export interface Task { id: string; title: string; detail: string | null; assignee_id: string; assignee_name: string | null; due_date: string | null; card_id: string | null; card_name: string | null;
   status: 'open' | 'done' | 'cancelled'; created_by: string; creator_name: string | null; created_at: string; closed_by_name: string | null; closed_at: string | null; close_note: string | null;
-  steps: number; steps_done: number; mine: boolean; can_manage: boolean }
+  steps: number; steps_done: number; mine: boolean; can_manage: boolean;
+  // 财务人事会议的交办事项（0324）：来源会议、负责人填的进度
+  session_id?: string | null; progress?: string | null; progress_at?: string | null }
 export interface TaskStep { id: string; task_id: string; sort: number; text: string; done: boolean; done_by_name: string | null; done_at: string | null; note: string | null }
 export interface ProjectCap { year: number; project_id: string; amount: string; used: string }
 export interface CapRequest { id: string; year: number; project_id: string; project_name: string; amount: string; reason: string; status: 'pending' | 'approved' | 'rejected';

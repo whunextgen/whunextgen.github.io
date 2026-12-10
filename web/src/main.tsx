@@ -35,6 +35,7 @@ import { IteratePage } from './iterate';
 import { AssessmentPage, CoursesPage, QueryPage, SeminarPage, SnapshotPage } from './objects';
 import { LivePage } from './live';
 import { CouncilPage, MotionPage } from './council';
+import { FinMeetPage } from './finmeet';
 import { GuidePage } from './guide';
 import { FeedbackButton } from './feedback';
 import { MembersPage } from './members';
@@ -189,10 +190,13 @@ function PortalApp() {
   const [scholar, setScholar] = useState(false);   // 填写本人的谷歌学术主页
   // 群通知记录一栏按 can_notice 显示（#225-3）：照 hr_navigation 的做法，单独取一个小视图，并进导航用的 me
   const [canNotice, setCanNotice] = useState(false);
+  // 财务人事会议（0324）：只有参会人边栏上有这一项
+  const [finmeet, setFinmeet] = useState(false);
   const uid = me?.id;
   useEffect(() => {
     if (!uid) return;
     view<{ can_notice: boolean }>('promotion_navigation').then((rows) => setCanNotice(!!rows[0]?.can_notice)).catch(() => setCanNotice(false));
+    view<{ member: boolean }>('finmeet_navigation').then((rows) => setFinmeet(!!rows[0]?.member)).catch(() => setFinmeet(false));
   }, [uid, route]);
   useEffect(() => {
     if (!uid) return;
@@ -217,7 +221,7 @@ function PortalApp() {
   if (me === null) return <Login reason={waiting ? t('账号尚未启用：没有对应的人员档案，或者账号已停用。已通知人事岗，确认后即可登录。') : error} />;
 
   // 边栏六组和各页的可见性见 nav.ts
-  const navMe = { ...me, can_notice: canNotice };
+  const navMe = { ...me, can_notice: canNotice, finmeet };
   const { seesCards, canUse } = navSees(navMe, inTopic);
   const groups = navGroups(navMe, inTopic, hrNav);
   const side = navSide(navMe, inTopic);
@@ -247,7 +251,7 @@ function PortalApp() {
   const taskId = itemR?.item === 'tasks' && !itemR.tab && itemR.arg ? itemR.arg : undefined;
   const seg = seg0.startsWith('budget-year?') ? 'budget-year' : seg0;   // #/budget-year?from=… 不带年度时参数紧跟在后面
   const allowed = new Set([...groups.flatMap((g): Page[] => [[g.home, g.title], ...g.pages, ...g.more]), ...side].map(([to]) => to));
-  const LIVE_NAV: Record<string, string> = { council: '/council', seminar: '/iterate', training: '/courses', lecture: '/', other: '/' };
+  const LIVE_NAV: Record<string, string> = { council: '/council', finance: '/finmeet', seminar: '/iterate', training: '/courses', lecture: '/', other: '/' };
   const current = route.startsWith('/profile/') ? '/profile' : route.startsWith('/hr/') && allowed.has(route.split('?')[0]) ? route.split('?')[0] : motionId ? '/council' : liveId ? (LIVE_NAV[liveKind ?? ''] ?? '/iterate') : snapId || queryId || semCode ? '/iterate' : asmId ? '/path' : reqId || pettyId ? '/requests' : resId ? '/s-res' : cardId || fundId ? '/funds' : topicR || unitR ? '/research' : allowed.has(`/${seg}`) ? `/${seg}` : '/';
   const inGroup = (g: NavGroup) => g.home === current || [...g.pages, ...g.more].some(([to]) => to === current);
   const group = groups.find(inGroup);
@@ -286,6 +290,7 @@ function PortalApp() {
     : current === '/path' ? <PathPage me={me} start={arg || undefined} />
     : current === '/iterate' ? <IteratePage me={me} />
     : current === '/council' ? <CouncilPage me={me} />
+    : current === '/finmeet' ? <FinMeetPage me={me} />
     : current === '/guide' ? <GuidePage />
     : current === '/members' ? <MembersPage me={me} />
     : current === '/courses' ? <CoursesPage me={me} />
