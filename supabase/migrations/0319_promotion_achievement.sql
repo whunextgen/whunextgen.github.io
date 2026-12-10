@@ -1,4 +1,4 @@
--- 0319 组内宣传关联到成果 + #225 六项修复
+-- 0319 组内宣传关联成果 + #225 六项修复
 --   一、组内宣传可以从成果发起，不强制关联（0303 成果迁移后的后续）
 --       promotion 加可空外键 achievement_id；提交、重提时可选带成果，旧调用不传则照旧。
 --       谁能从成果发起：与 register_paper_post（0303）同一句口径——能标里程碑的人，或成果作者之一。
@@ -260,7 +260,7 @@ begin
   tx := nullif(btrim(coalesce(s->>'text', '')), '');
   te := nullif(btrim(coalesce(s->>'title_en', '')), '');
   se := nullif(btrim(coalesce(s->>'summary_en', '')), '');
-  xe := nullif(btrim(coalesce(s->text_en', '')), '');
+  xe := nullif(btrim(coalesce(s->>'text_en', '')), '');
   select * into p from promotion where id = p_id;
   if ti is null then raise exception '选了网站，请填新闻标题'; end if;
   if length(ti) > 80 then raise exception '新闻标题不超过 80 字'; end if;
