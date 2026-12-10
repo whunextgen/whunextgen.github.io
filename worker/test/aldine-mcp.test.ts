@@ -126,7 +126,7 @@ const tool = async (token: string, name: string, args: unknown = {}) => {
   ok(!String(text).includes('SECRETSID'), `${name} 的结果里没有 Aldine 的会话`);
   return { isError: !!c?.isError, text, data };
 };
-const calls = async (uid: string) => asAdmin(() => q(`select action, ok, error from api_call where user_id = $1 order by at, id`, [uid]));
+const calls = async (uid: string) => asAdmin(() => q(`select action, ok, error from api_call where user_id = $1 and action not like 'read:%' order by at, id`, [uid]));
 
 // ---------- 工具清单 ----------
 for (const t of ['aldine_projects', 'aldine_snapshot', 'aldine_changes', 'upload_snapshot_pdf', 'upload_pitch_material', 'file_link'])
@@ -174,6 +174,9 @@ driveLog.length = 0;
   ok(sessions.size === 0 && seen.includes('POST /nas/aldine/api/auth/logout'), '交完退出 Aldine'); }
 { const c = await calls(A);
   ok(c.filter((x) => x.action === 'aldine_snapshot').map((x) => x.ok).join() === 'false,false,true', '经令牌交的成功失败都记下', JSON.stringify(c)); }
+// 代登录留痕（0412）：正则替令牌持有人登录 Aldine 记为 agent，带令牌编号
+{ const l = await asAdmin(() => q(`select origin, token_id, client from oidc_login where user_id = $1`, [A]));
+  ok(l.length > 0 && l.every((x: any) => x.origin === 'agent' && x.token_id && x.client === 'aldine'), '代登录记为智能体登录', JSON.stringify(l)); }
 
 // 手动给有改动的成员、再交一次（修改）：旧 PDF 挪到「已替换」
 driveLog.length = 0;
