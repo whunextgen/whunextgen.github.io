@@ -6,8 +6,8 @@
 //
 // 怎么办：调 Aldine 自己的 MCP 接口（/nas/aldine/mcp，JSON-RPC tools/call），用 create_project、add_comment、assign_comment、
 // list_comments、project_structure、read_file。身份与智能体交阶段稿同一条路：正则作为 OIDC 身份提供方替负责人登录 Aldine
-// （aldine-agent.ts 的 withAldine），MCP 请求带这次登录的 Cookie；Aldine 的 MCP 要 Bearer 令牌的（回 401），就用这次登录
-// 走一遍 Aldine 自己的 OAuth（自注册客户端、PKCE、同意），换一个不限项目的令牌，只在本轮内存里用，用完即弃。
+// （aldine-agent.ts 的 withAldine），MCP 请求只带这次登录的 Cookie。正则不替成员换令牌（令牌由成员自建）：
+// /mcp 不认会话（401、403）的记为终态失败「Aldine 接口不接受登录会话」，通知负责人带直达链接手动办，并留待办。
 // 共享：Aldine 没有共享的 MCP 工具，正则已用的 HTTP 接口里也没有。取一次 tools/list（缓存），有名字像共享、成员的工具就用；
 // 没有的记为终态失败，数据库通知负责人带直达链接手动办，并留待办。Aldine 一侧不改。
 import { AldineError, type AldineSession } from './aldine-agent.ts';
@@ -31,11 +31,8 @@ export class McpToolError extends AldineError {
 }
 
 // ---------- MCP 客户端 ----------
-const b64u = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-async function pkce() {
-  const v = b64u(crypto.getRandomValues(new Uint8Array(32)));
-  const c = b64u(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v))));
-  return { verifier: v, challenge: c };
+export class SessionRefused extends AldineError {
+  constructor() { super('Aldine 接口不接受登录会话', 403); this.name = 'SessionRefused'; }
 }
 // 回的是 JSON 还是 SSE（text/event-stream）都认；SSE 取 id 对得上的那条
 async function rpcBody(r: Response, id: number): Promise<any> {
@@ -58,25 +55,19 @@ export function toolValue(res: any): unknown {
 }
 
 export class AldineMcp {
-  private s: AldineSession; private sid: string | null = null; private bearer: string | null = null; private n = 0; private ready = false;
+  private s: AldineSession; private sid: string | null = null; private n = 0; private ready = false;
   constructor(s: AldineSession) { this.s = s; }
   private post(msg: Record<string, unknown>): Promise<Response> {
     const headers: Record<string, string> = { 'content-type': 'application/json', accept: 'application/json, text/event-stream' };
     if (this.sid) headers['mcp-session-id'] = this.sid;
-    if (this.bearer) headers.authorization = `Bearer ${this.bearer}`;
-    return this.s.raw(MCP_PATH, { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', ...msg }), cookie: !this.bearer });
+    return this.s.raw(MCP_PATH, { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', ...msg }) });
   }
   private async send(method: string, params: Record<string, unknown>, notify = false): Promise<any> {
     const id = notify ? 0 : ++this.n;
     const msg = notify ? { method, params } : { id, method, params };
-    let r = await this.post(msg);
-    if (r.status === 401 && !this.bearer) {
-      await r.text().catch(() => null);
-      this.bearer = await this.oauth(); this.sid = null;
-      if (method !== 'initialize') { this.ready = false; await this.init(); }
-      r = await this.post(msg);
-    }
-    if (r.status === 401) throw new AldineError('Aldine 的 MCP 接口不认这次登录', 401);
+    const r = await this.post(msg);
+    // 只用登录会话（Cookie）；不替成员换令牌（中心规矩：令牌由成员自建）。不认会话的记为终态失败，留给负责人手动办
+    if (r.status === 401 || r.status === 403) { await r.text().catch(() => null); throw new SessionRefused(); }
     if (!r.ok) throw new AldineError(`Aldine 的 MCP 接口返回 ${r.status}`, r.status);
     const sid = r.headers.get('mcp-session-id'); if (sid) this.sid = sid;
     if (notify) { await r.text().catch(() => null); return null; }
@@ -100,34 +91,6 @@ export class AldineMcp {
     if (!this.ready) await this.init();
     const res = await this.send('tools/list', {});
     return Array.isArray(res?.tools) ? res.tools : [];
-  }
-  // Aldine 的 MCP 要 Bearer 令牌时：用这次登录（Cookie）走 Aldine 自己的 OAuth，换一个不限项目的令牌，只放在内存里
-  private async oauth(): Promise<string> {
-    const meta = await this.s.raw('/.well-known/oauth-authorization-server').then((r) => r.ok ? r.json() as Promise<any> : null).catch(() => null);
-    const path = (u: unknown, d: string) => { if (typeof u !== 'string' || !u) return d; try { return new URL(u).pathname; } catch { return u; } };
-    const reg = path(meta?.registration_endpoint, '/oauth/register'), auth = path(meta?.authorization_endpoint, '/oauth/authorize'), tok = path(meta?.token_endpoint, '/oauth/token');
-    const redirect = `${this.s.origin}${aldineProjectPath('oauth-done')}`;
-    const rr = await this.s.raw(reg, { method: 'POST', cookie: false, headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ client_name: '正则同步', redirect_uris: [redirect], grant_types: ['authorization_code'], response_types: ['code'], token_endpoint_auth_method: 'none' }) });
-    const client = await rr.json().catch(() => null) as { client_id?: string } | null;
-    if (!rr.ok || !client?.client_id) throw new AldineError('Aldine 的 MCP 要令牌，自注册客户端没有成功', rr.status || 502);
-    const { verifier, challenge } = await pkce(), state = b64u(crypto.getRandomValues(new Uint8Array(12)));
-    const q = new URLSearchParams({ response_type: 'code', client_id: client.client_id, redirect_uri: redirect, code_challenge: challenge, code_challenge_method: 'S256', state });
-    const codeOf = (loc: unknown) => { if (typeof loc !== 'string' || !loc) return null; try { const u = new URL(loc, this.s.origin); return u.searchParams.get('state') === state ? u.searchParams.get('code') : null; } catch { return null; } };
-    let code = codeOf((await this.s.raw(`${auth}?${q}`)).headers.get('location'));
-    if (!code) {
-      // 要同意的：照同意页提交（本人即负责人，不限项目）
-      const cr = await this.s.raw('/api/oauth/consent', { method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ ...Object.fromEntries(q), approve: true }) });
-      const cb = await cr.json().catch(() => null) as Record<string, unknown> | null;
-      code = codeOf(cr.headers.get('location')) ?? codeOf(cb?.redirect) ?? codeOf(cb?.redirect_to) ?? codeOf(cb?.redirectUrl) ?? codeOf(cb?.location);
-    }
-    if (!code) throw new AldineError('Aldine 的 MCP 要令牌，授权没有拿到授权码', 401);
-    const tr = await this.s.raw(tok, { method: 'POST', cookie: false, headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: redirect, client_id: client.client_id, code_verifier: verifier }).toString() });
-    const t = await tr.json().catch(() => null) as { access_token?: string } | null;
-    if (!tr.ok || !t?.access_token) throw new AldineError('Aldine 的 MCP 要令牌，换令牌没有成功', tr.status || 502);
-    return t.access_token;
   }
 }
 
@@ -190,6 +153,14 @@ export function shareArgs(t: McpTool, project: string, email: string, add: boole
 }
 
 async function doOp(m: AldineMcp, o: Op, site: string): Promise<Record<string, unknown>> {
+  try { return await doOpInner(m, o, site); }
+  catch (e) {
+    if (!(e instanceof SessionRefused)) throw e;
+    const where = o.aldine ? `${site}${aldineProjectPath(o.aldine)}` : `${site}/nas/aldine/`;
+    throw new AldineError(`Aldine 接口不接受登录会话，请打开 ${where} 手动办${o.email ? `（${o.email}）` : ''}`, 403);
+  }
+}
+async function doOpInner(m: AldineMcp, o: Op, site: string): Promise<Record<string, unknown>> {
   if (o.kind === 'create_project') {
     const r = await m.call('create_project', { name: o.payload.name ?? o.unit_name, ...(o.payload.template ? { template: o.payload.template } : {}) }) as any;
     const id = pick(r, 'id', 'projectId', 'project_id') ?? pick(r?.project, 'id') ?? (typeof r === 'string' ? (/\b(?:id|project)\W+([a-z0-9]{4,20})\b/i.exec(r)?.[1] ?? null) : null);
@@ -201,7 +172,7 @@ async function doOp(m: AldineMcp, o: Op, site: string): Promise<Record<string, u
   if (o.kind === 'share_add' || o.kind === 'share_remove') {
     const add = o.kind === 'share_add';
     if (!o.email) throw new AldineError(`${o.user_name ?? '该成员'}在正则没有登记邮箱，请打开 ${link} 手动${add ? '分享' : '移出'}`, 404);
-    const tool = await (shareToolCache ??= m.tools().then(findShareTool).catch(() => { shareToolCache = null; return null; }));
+    const tool = await (shareToolCache ??= m.tools().then(findShareTool).catch((e) => { shareToolCache = null; if (e instanceof SessionRefused) throw e; return null; }));
     const args = tool ? shareArgs(tool, o.aldine, o.email, add) : null;
     if (!tool || !args) throw new AldineError(`Aldine 没有可自动${add ? '分享' : '移出'}的接口，请打开 ${link} 在分享设置里${add ? '加入' : '移出'} ${o.email}`, 404);
     await m.call(tool.name, args);

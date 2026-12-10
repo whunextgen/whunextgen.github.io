@@ -1,5 +1,5 @@
 // 正则 → Aldine 同步（0372）：经 Aldine 的 MCP 接口（JSON-RPC）以负责人身份建项目、写批注、读回批注；
-// 共享没有工具时记为终态失败并带直达链接；模板不认时把可用清单记下；MCP 要令牌时用这次登录走 OAuth
+// 只带登录会话：/mcp 不认会话的记为终态失败并带直达链接；共享没有工具时同样；模板不认时把可用清单记下
 import { aldineSync, anchorQuote, findShareTool, shareArgs, resetShareToolCache, parseComments, FALLBACK_QUOTE } from '../src/aldine-sync.ts';
 import { AldineError, AldineSession } from '../src/aldine-agent.ts';
 let bad = 0, n = 0; const ok = (c: unknown, name: string, more = '') => { n++; if (!c) { bad++; console.log('FAIL', name, more); } };
@@ -21,9 +21,8 @@ ok(parseComments({ comments: [{ id: 'c1', status: 'resolved', replies: [{ author
 
 // ---------- 假的 Aldine：MCP 走 JSON-RPC（有的回 SSE），可要求 Bearer 令牌 ----------
 type Call = { name: string; args: any };
-function fakeAldine(opt: { needToken?: boolean; tools?: any[]; templateBad?: boolean } = {}) {
+function fakeAldine(opt: { refuse?: number; tools?: any[]; templateBad?: boolean } = {}) {
   const calls: Call[] = []; const seen: string[] = [];
-  let issued = false;
   const reply = (id: number, result: unknown, sse = false) => sse
     ? new Response(`event: message\ndata: ${JSON.stringify({ jsonrpc: '2.0', id, result })}\n\n`, { headers: { 'content-type': 'text/event-stream', 'mcp-session-id': 'sess-1' } })
     : new Response(JSON.stringify({ jsonrpc: '2.0', id, result }), { headers: { 'content-type': 'application/json', 'mcp-session-id': 'sess-1' } });
@@ -31,16 +30,9 @@ function fakeAldine(opt: { needToken?: boolean; tools?: any[]; templateBad?: boo
   const svc = { fetch: async (req: Request) => {
     const u = new URL(req.url); const p = u.pathname.replace(/^\/nas\/aldine/, '');
     seen.push(`${req.method} ${p}`);
-    if (p === '/.well-known/oauth-authorization-server') return new Response('{}', { status: 404 });
-    if (p === '/oauth/register') return Response.json({ client_id: 'demo-client' });
-    if (p === '/oauth/authorize') {
-      ok(/aldine_session=/.test(req.headers.get('cookie') ?? ''), '授权带这次登录的 Cookie');
-      return new Response(null, { status: 302, headers: { location: '/nas/aldine/consent?x=1' } });
-    }
-    if (p === '/api/oauth/consent') { const b = await req.json() as any; return Response.json({ redirect: `${b.redirect_uri}?code=code-1&state=${b.state}` }); }
-    if (p === '/oauth/token') { const f = new URLSearchParams(await req.text()); ok(f.get('code') === 'code-1' && (f.get('code_verifier') ?? '').length >= 43, '换令牌带 PKCE'); issued = true; return Response.json({ access_token: 'tok-1' }); }
     if (p !== '/mcp') return new Response('{}', { status: 404 });
-    if (opt.needToken && req.headers.get('authorization') !== 'Bearer tok-1') return new Response('{}', { status: 401 });
+    if (opt.refuse) return new Response('{}', { status: opt.refuse });
+    ok(/aldine_session=sid-1/.test(req.headers.get('cookie') ?? '') && !req.headers.get('authorization'), 'MCP 只带登录会话');
     const m = await req.json() as any;
     if (m.method === 'initialize') return reply(m.id, { protocolVersion: '2025-03-26', capabilities: {} });
     if (m.method === 'notifications/initialized') return new Response(null, { status: 202 });
@@ -57,7 +49,7 @@ function fakeAldine(opt: { needToken?: boolean; tools?: any[]; templateBad?: boo
     if (name === 'share_project') return reply(m.id, text('ok'));
     return reply(m.id, text('no such tool', true));
   } };
-  return { svc, calls, seen, issued: () => issued };
+  return { svc, calls, seen };
 }
 const loginWith = (svc: any) => async <T,>(_uid: string, fn: (s: AldineSession) => Promise<T>) => fn(new AldineSession(svc, SITE, 'sid-1'));
 const mkOps = () => [
@@ -78,12 +70,11 @@ const fakeRun = (ops: any[]) => {
   return { run, done, synced };
 };
 
-// 一、MCP 要令牌：用这次登录走 OAuth；没有共享工具的记为终态失败，带直达链接
+// 一、MCP 认登录会话；没有共享工具的记为终态失败，带直达链接
 {
   resetShareToolCache();
-  const a = fakeAldine({ needToken: true }), f = fakeRun(mkOps());
+  const a = fakeAldine(), f = fakeRun(mkOps());
   const r = await aldineSync(f.run, loginWith(a.svc), SITE);
-  ok(a.issued(), '换到令牌');
   ok(r.done === 2 && r.failed === 2 && r.polled === 1, '建项目、写批注办成；两件共享失败；读回一条', JSON.stringify(r));
   ok(f.done.find((d) => d[0] === 1)?.[2] === '{"id":"newproj01","contentVersion":1}', '建成的项目编号交回（SSE 回复也认）', String(f.done.find((d) => d[0] === 1)?.[2]));
   ok(JSON.stringify(a.calls.find((c) => c.name === 'create_project')?.args) === '{"name":"DEMO-01","template":"clain-arxiv"}', 'create_project 的参数');
@@ -108,7 +99,16 @@ const fakeRun = (ops: any[]) => {
   const f1 = f.done.find((d) => d[0] === 1)!;
   ok(f1[1] === false && f1[4] === true && /Available: acl, neurips, clain-arxiv-2026/.test(String(f1[3])), '模板不认：终态失败并记下可用清单', String(f1[3]));
 }
-// 三、登录不上：都记为可重试的失败
+// 三、/mcp 不认登录会话（401、403）：终态失败「Aldine 接口不接受登录会话」，带直达链接；不去换令牌
+for (const code of [401, 403]) {
+  resetShareToolCache();
+  const a = fakeAldine({ refuse: code }), f = fakeRun(mkOps().slice(0, 3));
+  await aldineSync(f.run, loginWith(a.svc), SITE);
+  ok(f.done.length === 3 && f.done.every((d) => d[1] === false && d[4] === true && String(d[3]).startsWith('Aldine 接口不接受登录会话')), `${code}：都记为终态失败`, JSON.stringify(f.done));
+  ok(String(f.done.find((d) => d[0] === 3)?.[3]).includes(`${SITE}/nas/aldine/p/demoproj02`), `${code}：带直达链接`);
+  ok(!a.seen.some((x) => /oauth/.test(x)), `${code}：不自注册、不授权、不换令牌`);
+}
+// 四、登录不上：都记为可重试的失败
 {
   const f = fakeRun([mkOps()[0]]);
   await aldineSync(f.run, async () => { throw new AldineError('登录失败', 502); }, SITE);
