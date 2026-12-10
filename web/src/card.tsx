@@ -11,6 +11,7 @@ import type { ApplyOpen } from './iterate';
 import { t, tn, LOCALE } from './i18n';
 import { SnapshotOpen } from './pdfview';
 import { unitHref } from './unitBasics';
+import { bjTime } from './schedule';
 
 // 个人主页「我的待办」：按设计稿 ir-character-card。身份、本回合、当日、属性、任务列表、主线、份额、实际币、嘉许、各期记录；
 // 待办、本期登记、支出申请、备用金和资源申领由首页传进来，放在同一版式里。
@@ -94,10 +95,10 @@ export function MyCard({ me, todoCount, todo, register, requests, petty, initiat
       { name: 'amount', label: t('投入数'), type: 'number' }, { name: 'note', label: t('说明（选填）'), required: false }],
     run: (v) => rpc('invest_coins', { project: v.project, amount: v.amount, note: v.note || null }) });
 
-  // 日历：本回合十四天。回合的开始、半程、阶段稿，加上这一天排了的会（讲座、各研讨会、联席会议，来自排期），一天可以有几项
+  // 日历：本回合十四天（时刻按北京时间）。回合的开始、半程、阶段稿，加上这一天排了的会（讲座、各研讨会、联席会议，来自排期），一天可以有几项
   const cal = Array.from({ length: 14 }, (_, i) => { const d = addDays(per, i); const w = new Date(`${d}T00:00:00Z`).getUTCDay();
     const own = i === 0 ? t('开始') : i === 7 ? t('半程') : i === 13 ? t('阶段稿') : '';
-    const meets = [...new Set((data.marks ?? []).filter((x) => day(x.held_on) === d).sort((a, b) => (a.starts_at ?? '').localeCompare(b.starts_at ?? '')).map((x) => x.label))];
+    const meets = [...new Set((data.marks ?? []).filter((x) => day(x.held_on) === d).sort((a, b) => (a.starts_at ?? '').localeCompare(b.starts_at ?? '')).map((x) => x.starts_at ? `${x.label} ${bjTime(x.starts_at)}` : x.label))];
     const mark = [own, ...meets].filter(Boolean).join(' · ');
     return { d, w, mark, past: d < today(), me: d === today() }; });
 
@@ -109,12 +110,12 @@ export function MyCard({ me, todoCount, todo, register, requests, petty, initiat
       return { k: 'side' as const, kd: t('副本 · {0}', { 0: AX[q.axis] }), title: q.body, sub: t('{project_name} · {0}队伍 {length} 人：{team}', { project_name: q.project_name, 0: q.raised_by_name ? t('提出人 {raised_by_name} · ', { raised_by_name: q.raised_by_name }) : '', length: q.team.length, team }),
         right: mine && mine.from > per ? t('本期不分配') : t('名义币 16，队伍平分'), href: '#/iterate' }; }),
     ...(dm ? [
-      { k: 'turn' as const, kd: t('本期'), title: t('主题研讨会'), sub: dm.seminar_ok ? t('本期已签到') : t('本期还没有签到'), right: dm.seminar_ok ? t('已完成') : t('贞'), done: !!dm.seminar_ok },
-      { k: 'turn' as const, kd: t('本期'), title: t('周日讲座'), sub: dm.lecture_ok ? t('本期已签到') : t('本期还没有签到'), right: dm.lecture_ok ? t('已完成') : t('贞'), done: !!dm.lecture_ok },
+      { k: 'turn' as const, kd: t('本期'), title: t('主题研讨会'), sub: dm.seminar_ok ? t('本期已签到') : t('本期还没有签到'), right: dm.seminar_ok ? t('已完成') : t('贞'), done: !!dm.seminar_ok, href: '#/iterate' },
+      { k: 'turn' as const, kd: t('本期'), title: t('周日讲座'), sub: dm.lecture_ok ? t('本期已签到') : t('本期还没有签到'), right: dm.lecture_ok ? t('已完成') : t('贞'), done: !!dm.lecture_ok, href: '#/iterate' },
       { k: 'turn' as const, kd: t('本期'), title: t('阶段稿里有本人的改动'), sub: t('所在研究单元本期阶段稿勾选了本人'), right: dm.change_ok ? t('已完成') : t('贞'), done: dm.change_ok, href: '#/iterate' },
       ...(dm.biweekly_ok != null ? [{ k: 'turn' as const, kd: t('本期'), title: t('负责的研究单元登记双周表并展示阶段稿'), sub: t('每个负责的研究单元都要'), right: dm.biweekly_ok ? t('已完成') : t('贞'), done: dm.biweekly_ok, href: '#/unit/mine/biweekly' }] : []),
     ] : []),
-    ...data.ch.sort((a, b) => a.seq - b.seq).map((c) => ({ k: 'term' as const, kd: t('学期'), title: c.title, sub: t('已完成 {progress} / {need}{0}', { progress: c.progress, need: c.need, 0: c.detail ? ` · ${c.detail}` : '' }), right: c.reward, done: c.progress >= c.need })),
+    ...data.ch.sort((a, b) => a.seq - b.seq).map((c) => ({ k: 'term' as const, kd: t('学期'), title: c.title, sub: t('已完成 {progress} / {need}{0}', { progress: c.progress, need: c.need, 0: c.detail ? ` · ${c.detail}` : '' }), right: c.reward, done: c.progress >= c.need, href: '#/path' })),
   ];
   const shown = items.filter((x) => tab === 'all' || x.k === tab);
   const count = (k: string) => items.filter((x) => x.k === k).length;
@@ -147,7 +148,7 @@ export function MyCard({ me, todoCount, todo, register, requests, petty, initiat
           <div className="ir-acts" style={{ alignItems: 'center' }}><a className="btn sm" href="#/iterate/submit">{actName('submit', 'snapshot')}</a><a className="btn sm ghost" href="#/iterate">{t('{0}与{1} →', { 0: word('snapshot'), 1: wordLower('query') })}</a></div>
           {/* 开着征稿、本人还没提交报告申请的场次（0275）：一步直达 */}
           {data.applyOpen.filter((x) => x.eligible && !x.applied).map((x) => <div key={x.session_id} className="ir-acts" style={{ alignItems: 'center' }}>
-            <a className="btn sm" href={x.url}>{word('pitchSubmit')}</a><span>{t('{seminar_name}主题研讨会 · {starts_at} 开会 · {0}截止', { seminar_name: x.seminar_name, starts_at: x.starts_at, 0: word('pitch') })} {x.cfp_until}</span></div>)}</section>
+            <a className="btn sm" href={x.url}>{word('pitchSubmit')}</a><span>{t('{seminar_name}主题研讨会 · {starts_at} 开会 · {0}截止', { seminar_name: x.seminar_name, starts_at: x.starts_at, 0: word('pitch') })} {x.cfp_until}{t('（北京时间）')}</span></div>)}</section>
         <nav className="ir-nav">{[['ir-today', t('当日')], ['ir-attr', t('属性')], ['ir-todo', t('待办')], ['ir-reg', t('本期登记')], ['ir-tasks', t('任务列表')], ['ir-req', t('本人的支出申请')], ['ir-petty', t('本人的备用金和资源申领')], ['ir-share', t('份额')]]
           .map(([id, n]) => <a key={id} href={`#/`} onClick={(e) => { e.preventDefault(); const el = document.getElementById(id); if (!el) return; el.scrollIntoView({ behavior: 'smooth' }); if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1'); el.focus({ preventScroll: true }); }}>{n}</a>)}</nav>
 
@@ -175,7 +176,7 @@ export function MyCard({ me, todoCount, todo, register, requests, petty, initiat
         ] as [string, string, string | number, string][]).map(([no, g, v, cap]) => { const max = Math.max(1, ...[attr.a_li, attr.a_ju, attr.a_ti, attr.a_yong, attr.d_yuan, attr.d_heng, attr.d_li, attr.d_zhen].map(num));
           return <div key={g} className={`ir-g${num(v) === 0 ? ' zero' : ''}`}><i className="fill" style={{ height: `${Math.round((num(v) / max) * 100)}%` }} /><span className="no">{no}</span><span className="val">{n1(v)}</span><b>{g}</b><span className="cap">{cap}</span></div>; })}</section>
 
-        <section className="ir-t ir-half" id="ir-todo"><div className="ir-mono"><span>{t('待办 · 只列与本人有关的事项')}</span><span>{todoCount} {t('项')}</span></div>{todo}</section>
+        <section className="ir-t ir-half" id="ir-todo"><div className="ir-mono"><span>{t('待办 · 只列与本人有关的事项')}</span><span>{t('时间均为北京时间')} · {todoCount} {t('项')}</span></div>{todo}</section>
         <section className="ir-t ir-half" id="ir-reg"><div className="ir-mono"><span>{t('本期登记 · 双周表每两周登记一次')}</span><a href="#/unit/mine/biweekly">{t('双周表 →')}</a></div>{register}</section>
 
         <section className="ir-t ir-tlist" id="ir-tasks">

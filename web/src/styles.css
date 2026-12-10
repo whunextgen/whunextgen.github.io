@@ -449,6 +449,7 @@ h3.sec{display:flex;align-items:center;gap:10px;margin:22px 0 10px;font-size:14p
 .wb-sh .path{font-size:12px;color:var(--mute);margin-left:auto}.wb-sh .path b{color:var(--ink);font-weight:600}.wb-sh .btn{margin-left:auto}
 .wb .tabs{align-items:center}.wb .tabs .more{margin-left:auto;font-size:12px;color:var(--mute);text-decoration:none}.wb .tabs .more:hover{color:var(--brand)}
 .wb-table{width:100%;border-collapse:collapse}.wb-table th{border-bottom:1px solid var(--ink)}.wb-table td{vertical-align:middle}
+.wb-row{color:inherit;text-decoration:none}.wb-row:hover{text-decoration:underline}
 .wb-op{font-size:12px;border:1px solid var(--ink);border-radius:6px;padding:2px 12px;text-decoration:none;white-space:nowrap;transition:background .2s,color .2s}.wb-op:hover{background:var(--ink);color:#fff}
 .wb-key{display:flex;gap:6px 18px;flex-wrap:wrap;font-size:12px;color:var(--mute);margin:0 0 12px}
 .wb-key i{display:inline-block;width:14px;height:8px;border-radius:2px;margin-right:6px;vertical-align:middle}
