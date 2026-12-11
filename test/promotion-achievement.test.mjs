@@ -168,7 +168,6 @@ ok(JSON.stringify(await nav(D)) === '[true]', '中心负责人看得到群通知
 ok(JSON.stringify(await nav(M)) === '[false]', '普通成员看不到');
 ok((await as('', () => q('select * from api.promotion_navigation'))).length === 0, '没登录就没有导航行');
 
-// ---------- 十、#225-5 网站：同一天同 slug 拒绝；起始日是常量函数 ----------
 // ---------- 十、#225-5 网站：同一天同 slug 自动加 -2、-3；起始日是常量函数 ----------
 ok((await q('select promotion_site_since() as t'))[0].t.toISOString() === new Date('2026-09-12T16:00:00.000Z').toISOString(), '起始日收成常量函数');
 const site = { title: '虚构新闻', category: 'News', summary: '一句话摘要', slug: 'fake-news' };
@@ -180,18 +179,20 @@ const r2 = (await q('select site_slug, site_state from promotion where seq = $1'
 ok(r2.site_slug === 'fake-news-2', '同日同 slug 自动加 -2');
 ok(r2.site_state === 'queued', '加序号后照常排队');
 // 第三条同 slug 加 -3；除文件名外其余字段原样保存
-await call(Q, 'select queue_promotion_website($1,$2)', [s1, JSON.stringify(site)]);
-const r1 = (await q('select site_slug, site_title, site_state from promotion where seq = $1', [s1]))[0];
-ok(r1.site_slug === 'fake-news-3', '第三条同日同 slug 加 -3');
-ok(r1.site_title === '虚构新闻', '自动加序号不动标题');
+await call(Q, 'select queue_promotion_website($1,$2)', [s5, JSON.stringify(site)]);
+const r5 = (await q('select site_slug, site_title, site_state from promotion where seq = $1', [s5]))[0];
+ok(r5.site_slug === 'fake-news-3', '第三条同日同 slug 加 -3');
+ok(r5.site_title === '虚构新闻', '自动加序号不动标题');
 // 改到另一天就不算冲突，可以再用原来的文件名
 await q("update promotion set decided_at = decided_at - interval '1 day', site_state = null where seq = $1", [s2]);
 await call(Q, 'select queue_promotion_website($1,$2)', [s2, JSON.stringify(site)]);
 ok((await q('select site_slug from promotion where seq = $1', [s2]))[0].site_slug === 'fake-news', '另一天同名不加序号');
 // 加序号的临时变量不能占掉英文摘要（曾经误用 se，把 site_summary_en 写成 slug）
-await q("update promotion set site_state = null where seq = $1", [s1]);
-await call(Q, 'select queue_promotion_website($1,$2)', [s1, JSON.stringify({ ...site, slug: 'fake-news-2', summary_en: 'One-line summary' })]);
-const r1en = (await q('select site_slug, site_summary_en from promotion where seq = $1', [s1]))[0];
+await q("update promotion set site_state = null where seq = $1", [s5]);
+await call(Q, 'select queue_promotion_website($1,$2)', [s5, JSON.stringify({ ...site, slug: 'fake-news-2', summary_en: 'One-line summary' })]);
+const r5en = (await q('select site_slug, site_summary_en from promotion where seq = $1', [s5]))[0];
+ok(r5en.site_slug === 'fake-news-2' && r5en.site_summary_en === 'One-line summary', '加序号不占英文摘要');
+
 // ---------- 十一、#225-6 文案：本次新增的中文键都在英文词典里；页面不用请假、缺席、补看 ----------
 const dict = readFileSync('web/src/i18n-en.ts', 'utf8');
 for (const key of ['组内宣传', '发起组内宣传', '组内宣传：', '成果：', '作者：', '论文链接', '这项成果下还有 {n} 条宣传：',

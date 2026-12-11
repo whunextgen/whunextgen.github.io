@@ -9,6 +9,7 @@
 --     涉及 0273 paper_post_edit_card、0264 session_refresh_agenda、0259 session_refresh_cards。
 -- 三、手册与实现不一致：手册写「申请提交后不能改挂关联的成果」，0319 的 resubmit_promotion
 --     却接受新成果。按手册的口径收紧：重提沿用原来的关联；另传一项成果直接拒绝，要换请撤回后重新发起。
+-- 四、#225-5 网站渠道同日同 slug：不再拒绝，自动加 -2、-3（以 0319 的 promotion_site_apply 为底，只改这一段）。
 -- 指南：已同步（web/src/guide.tsx「组内宣传与发通知」写明从成果发起、申请提交后不能改挂关联成果；docs/manual/unit-owner.md 同步）
 
 -- ---------- 一、认领后没回音的不再自动重发 ----------
@@ -129,4 +130,64 @@ begin
     status = 'pending', draft = null, decided_by = null, decided_at = null, updated_at = now()
   where id = p.id returning * into p;
   perform promotion_tell_approver(p, format('组内宣传第 %s 号已按退回意见修改，重新提交（上次意见：%s）', p.seq, coalesce(p.note, '—')));
+end $$;
+
+-- ---------- 六、网站同日同 slug 自动加序号（以 0319 为底）----------
+create or replace function promotion_site_apply(p_id uuid, p_site jsonb) returns void language plpgsql security definer set search_path = public as $$
+declare s jsonb := coalesce(p_site, '{}'::jsonb); p promotion;
+        ti text; ca text; su text; co text; sl text; tx text; te text; se text; xe text; o int; dy date; nx text;
+begin
+  if jsonb_typeof(s) <> 'object' then raise exception '网站新闻的内容格式不对'; end if;
+  ti := nullif(btrim(coalesce(s->>'title', '')), '');
+  ca := promotion_site_category(s->>'category');
+  su := nullif(btrim(coalesce(s->>'summary', '')), '');
+  co := nullif(btrim(coalesce(s->>'cover', '')), '');
+  sl := lower(nullif(btrim(coalesce(s->>'slug', '')), ''));
+  tx := nullif(btrim(coalesce(s->>'text', '')), '');
+  te := nullif(btrim(coalesce(s->>'title_en', '')), '');
+  se := nullif(btrim(coalesce(s->>'summary_en', '')), '');
+  xe := nullif(btrim(coalesce(s->>'text_en', '')), '');
+  select * into p from promotion where id = p_id;
+  if ti is null then raise exception '选了网站，请填新闻标题'; end if;
+  if length(ti) > 80 then raise exception '新闻标题不超过 80 字'; end if;
+  if ca is null then
+    raise exception '选了网站，请选新闻分类：News（新闻）、Award（获奖）、Event（活动）、Talk（报告）、Paper（论文）、Recruitment（招生招聘）';
+  end if;
+  if su is null then raise exception '选了网站，请写一句话摘要'; end if;
+  if length(su) > 300 then raise exception '一句话摘要不超过 300 字'; end if;
+  if co is not null and (length(co) > 300 or not (co ~ '^/[A-Za-z0-9._/-]+$' or co ~ '^https://[^[:space:]]+$')) then
+    raise exception '封面图须是网站里的图片路径（/ 开头）或 https:// 开头的图片地址';
+  end if;
+  if sl is not null and (length(sl) > 60 or sl !~ '^[a-z0-9]+(-[a-z0-9]+)*$') then
+    raise exception '文件名只用小写英文字母、数字和短横线，不超过 60 个字符';
+  end if;
+  -- 同一天（按通过日期，北京时间）同一 slug：后面那条的文件名会盖掉前面那条。
+  -- 不直接拒绝，自动在原名后加 -2、-3……直到不冲突；标题、摘要都不动，只改文件名。临时变量用 nx，不占英文摘要 se。
+  if sl is not null then
+    dy := (coalesce(p.decided_at, p.created_at) at time zone 'Asia/Shanghai')::date;
+    nx := sl;
+    o := 1;
+    while exists (
+      select 1 from promotion x
+      where x.id <> p.id and x.site_slug = nx and x.site_state in ('queued', 'pr_open', 'merged')
+        and (coalesce(x.decided_at, x.created_at) at time zone 'Asia/Shanghai')::date = dy
+    ) loop
+      o := o + 1;
+      if o > 99 then raise exception '同一天同名文件名的网站新闻超过 99 条，请换一个不同的文件名'; end if;
+      nx := sl || '-' || o::text;
+      if length(nx) > 60 then raise exception '同一天同名文件名的网站新闻太多，文件名「%」加序号后超过 60 个字符，请换一个短一点的文件名', sl; end if;
+    end loop;
+    sl := nx;
+  end if;
+  if length(tx) > 16000 or length(xe) > 16000 then raise exception '网站正文不超过 16000 字'; end if;
+  if length(te) > 200 then raise exception '英文标题不超过 200 字'; end if;
+  if length(se) > 600 then raise exception '英文摘要不超过 600 字'; end if;
+  if coalesce(tx, p.final_text) is null then raise exception '还没有定稿，不能提网站新闻'; end if;
+  if promotion_has_contact(concat_ws(E'\n', ti, su, coalesce(tx, p.final_text), te, se, xe)) then
+    raise exception '网站新闻里不写手机号、邮箱等联系方式，请先删掉（可以单独给网站正文）';
+  end if;
+  update promotion set site_title = ti, site_category = ca, site_summary = su, site_cover = co, site_slug = sl, site_text = tx,
+    site_title_en = te, site_summary_en = se, site_text_en = xe,
+    site_state = 'queued', site_pr_url = null, site_pr_number = null, site_tries = 0, site_tried_at = null, site_error = null, updated_at = now()
+  where id = p_id;
 end $$;

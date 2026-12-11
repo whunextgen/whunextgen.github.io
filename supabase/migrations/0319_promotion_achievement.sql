@@ -14,8 +14,7 @@
 --   三、#225-2 群通知记录没有排序：api.group_notice_log 末尾加 order by o.id desc。
 --   四、#225-3 导航按 can_notice 控制（前端 main.tsx，本迁移不动）。
 --   五、#225-4 post_promotion_notice、edit_promotion_notice 补 audit_log。
---   六、#225-5 网站渠道：同日同 slug 在 promotion_site_apply 里自动加 -2、-3 序号避开（不再拒绝）；
---       2026-09-13 写死三处改为常量函数 promotion_site_since()。
+--   六、#225-5 网站渠道：同日同 slug 冲突在 promotion_site_apply 里拒绝；2026-09-13 写死三处改为常量函数 promotion_site_since()。
 --   七、#225-6 i18n-en.ts 补文案（前端，本迁移不动）。
 
 -- ---------- 零、队列补 updated_at ----------
@@ -252,10 +251,11 @@ end $$;
 -- 同日同 slug：worker 按「通过日期（北京时间）+ slug」拼文件名，同一天同一 slug 会互相覆盖，写库时就拒绝
 create or replace function promotion_site_apply(p_id uuid, p_site jsonb) returns void language plpgsql security definer set search_path = public as $$
 declare s jsonb := coalesce(p_site, '{}'::jsonb); p promotion;
-        ti text; ca text; su text; co text; sl text; tx text; te text; se text; xe text; o int; dy date; nx text;
+        ti text; ca text; su text; co text; sl text; tx text; te text; se text; xe text; o int; dy date;
 begin
   if jsonb_typeof(s) <> 'object' then raise exception '网站新闻的内容格式不对'; end if;
   ti := nullif(btrim(coalesce(s->>'title', '')), '');
+  ca := promotion_site_category(s->>'category');
   su := nullif(btrim(coalesce(s->>'summary', '')), '');
   co := nullif(btrim(coalesce(s->>'cover', '')), '');
   sl := lower(nullif(btrim(coalesce(s->>'slug', '')), ''));
@@ -277,25 +277,17 @@ begin
   if sl is not null and (length(sl) > 60 or sl !~ '^[a-z0-9]+(-[a-z0-9]+)*$') then
     raise exception '文件名只用小写英文字母、数字和短横线，不超过 60 个字符';
   end if;
-  -- 同一天（按通过日期，北京时间）同一 slug：后面那条的文件名会盖掉前面那条。
-  -- 不直接拒绝，自动在原名后加 -2、-3……直到不冲突；申请人填的标题、摘要都不动，只改文件名。
-  -- 注意用自己的临时变量 nx，不复用 se（se 是英文摘要，后面校验长度、写库都要用）。
+  -- 同一天（按通过日期，北京时间）同一 slug：后面那条的文件名会盖掉前面那条
   if sl is not null then
     dy := (coalesce(p.decided_at, p.created_at) at time zone 'Asia/Shanghai')::date;
-    nx := sl;
-    o := 1;
-    while exists (
-      select 1 from promotion x
-      where x.id <> p.id and x.site_slug = nx and x.site_state in ('queued', 'pr_open', 'merged')
-        and (coalesce(x.decided_at, x.created_at) at time zone 'Asia/Shanghai')::date = dy
-    ) loop
-      o := o + 1;
-      if o > 99 then raise exception '同一天同名文件名的网站新闻超过 99 条，请换一个不同的文件名'; end if;
-      nx := sl || '-' || o::text;
-      if length(nx) > 60 then raise exception '同一天同名文件名的网站新闻太多，文件名「%」加序号后超过 60 个字符，请换一个短一点的文件名', sl; end if;
-    end loop;
-    sl := nx;
+    select count(*) into o from promotion x
+    where x.id <> p.id and x.site_slug = sl and x.site_state in ('queued', 'pr_open', 'merged')
+      and (coalesce(x.decided_at, x.created_at) at time zone 'Asia/Shanghai')::date = dy;
+    if o > 0 then
+      raise exception '同一天已有同名文件名的网站新闻（slug「%」），换个文件名，或改在另一天发布', sl;
+    end if;
   end if;
+  if length(tx) > 16000 or length(xe) > 16000 then raise exception '网站正文不超过 16000 字'; end if;
   if length(te) > 200 then raise exception '英文标题不超过 200 字'; end if;
   if length(se) > 600 then raise exception '英文摘要不超过 600 字'; end if;
   if coalesce(tx, p.final_text) is null then raise exception '还没有定稿，不能提网站新闻'; end if;
