@@ -66,7 +66,7 @@ export const VIEWS = new Set(['hr_summary','hr_interview_opportunity','hr_replac
   'leave_action', 'owned_by', 'notice_undelivered',
   // 联动修补第二轮 j 线（0460–0461）：人员经费排布待核对、收款信息读取记录
   'payroll_check', 'hr_private_read',
-  'project_member', 'people_pick', 'person_pick', 'project_cap', 'cap_request', 'budget_shift', 'project_asset', 'topic_asset', 'line_item', 'project_allocation', 'year_check', 'rule_lookup', 'task', 'task_step', 'promotion', 'promotion_setting', 'group_notice_log', 'promotion_of_achievement', 'promotion_navigation', 'paper_post', 'paper_support', 'paper_post_setting', 'hf_account', 'parallel_report', 'parallel_report_option', 'milestone', 'achievement', 'motion_progress',
+  'project_member', 'people_pick', 'person_pick', 'project_cap', 'cap_request', 'budget_shift', 'project_asset', 'topic_asset', 'line_item', 'project_allocation', 'year_check', 'rule_lookup', 'reimb_ask', 'task', 'task_step', 'promotion', 'promotion_setting', 'group_notice_log', 'promotion_of_achievement', 'promotion_navigation', 'paper_post', 'paper_support', 'paper_post_setting', 'hf_account', 'parallel_report', 'parallel_report_option', 'milestone', 'achievement', 'motion_progress',
   'feedback_issue_failed', 'release', 'rule_param', 'task_type',
   // 联动修补 e 线（0390–0393）：同步程序心跳、集群账号停用单、库存不足时的支出草稿、入库后待分发
   'sync_heartbeat', 'cluster_close', 'expense_draft', 'resource_waiting',
@@ -188,8 +188,13 @@ export const RPC: Record<string, [string, string][]> = {
   procurement_advance: [['id', 'uuid']],
   procurement_fail: [['id', 'uuid'], ['kind', 'text'], ['reason', 'text'], ['delay_days', 'int']],
   create_change: [['card_id', 'uuid'], ['reason', 'text'], ['lines', 'jsonb']],
-  confirm_change: [['id', 'uuid']],
-  reject_change: [['id', 'uuid']],
+  confirm_change: [['id', 'uuid'], ['file_no', 'text']],
+  set_change_file_no: [['id', 'uuid'], ['file_no', 'text']],
+  reject_change: [['id', 'uuid'], ['note', 'text']],
+  // 报销咨询提问与答复（0582）：答复记入报销要求
+  ask_reimb: [['topic', 'text'], ['question', 'text']],
+  withdraw_reimb_ask: [['id', 'uuid']],
+  answer_reimb_ask: [['id', 'uuid'], ['verdict', 'text'], ['answer', 'text'], ['card_id', 'uuid'], ['expense_type_id', 'uuid'], ['ruled_on', 'date'], ['ruled_by', 'text']],
   approve_change: [['id', 'uuid'], ['approved_on', 'date']],
   reassign_staff: [['person_id', 'uuid'], ['pay_type_id', 'uuid'], ['from_month', 'date'], ['to_month', 'date'], ['card_id', 'uuid']],
   build_payroll: [['month', 'date']],
@@ -510,15 +515,13 @@ export const RPC: Record<string, [string, string][]> = {
   advance_budget_year: [['year', 'int'], ['action', 'text'], ['amount', 'numeric'], ['on_date', 'date']],
   adjust_budget_line: [['id', 'uuid'], ['amount', 'numeric'], ['note', 'text']],
   set_category_subjects: [['category_id', 'uuid'], ['subjects', 'jsonb']],
-  allocate_line: [['id', 'uuid'], ['parts', 'jsonb']],
-  auto_allocate: [['year', 'int']],
+  // 放法只留第 04 步核算表一条路（place_lines / place_api_rows）：allocate_line、auto_allocate、suggest_allocation 不再开放（v 线 0580）
   submit_project_request: [['line_id', 'uuid'], ['expense_type_id', 'uuid'], ['title', 'text'], ['amount', 'numeric'], ['eta_date', 'date'], ['emergency', 'boolean'], ['path', 'text'], ['unit_id', 'uuid'], ['item_id', 'uuid']],
   // 被拦时不报错：返回原因代码、办理人，并给办理人建任务（0351）
   submit_line_request: [['line_id', 'uuid'], ['expense_type_id', 'uuid'], ['title', 'text'], ['amount', 'numeric'], ['eta_date', 'date'], ['emergency', 'boolean'], ['path', 'text'], ['unit_id', 'uuid'], ['item_id', 'uuid']],
   set_request_line: [['id', 'uuid'], ['line_id', 'uuid']],
   review_project: [['year', 'int'], ['quarter', 'int'], ['project_id', 'uuid'], ['note', 'text']],
   adjust_fixed: [['id', 'uuid'], ['amount', 'numeric'], ['note', 'text']],
-  suggest_allocation: [['id', 'uuid']],
   // 第 04 步核算表（0309）：各行放到项目·科目上（不挂卡）、推荐、驳回
   place_lines: [['year', 'int'], ['parts', 'jsonb']],
   place_api_rows: [['year', 'int'], ['parts', 'jsonb']],
