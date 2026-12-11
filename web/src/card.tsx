@@ -46,8 +46,8 @@ export const cardViews = (uid: string) => ({
   trules: v('coin_task_rule'), tawards: v('coin_task_award'), marks: v('calendar_mark'), dpref: v('daily_card_pref'), applyOpen: v('apply_open'),
 });
 
-export function MyCard({ me, todoCount, todo, register, requests, petty, initiated }: {
-  me: Me; todoCount: number; todo: ReactNode; register: ReactNode; requests: ReactNode; petty: ReactNode; initiated: number }) {
+export function MyCard({ me, todoCount, todo, register, requests, petty, cluster, initiated }: {
+  me: Me; todoCount: number; todo: ReactNode; register: ReactNode; requests: ReactNode; petty: ReactNode; cluster: ReactNode; initiated: number }) {
   const { data, error, reload } = useViews<{ people: PathPerson[]; tasks: PathTask[]; attrs: PersonAttr[]; td: TodayMine[]; daily: DailyRow[]; rec: PeriodRec[]; queries: Query[];
     ch: Challenge[]; titles: TitleMine[]; praise: PraiseRow[]; coin: CoinMine[]; ledger: CoinRow[]; shares: UnitShare[]; pools: UnitPool[]; projects: Project[]; tags: ProjectTag[]; pick: PeoplePick[]; seminars: Seminar[]; tp: { key: string; value: unknown }[]; trules: TaskRule[]; tawards: TaskAward[]; marks: { held_on: string; kind: string; label: string; starts_at: string | null }[]; dpref: { on: boolean; running: boolean }[]; applyOpen: ApplyOpen[] }>({
     ...cardViews(me.id) });
@@ -149,7 +149,7 @@ export function MyCard({ me, todoCount, todo, register, requests, petty, initiat
           {/* 开着征稿、本人还没提交报告申请的场次（0275）：一步直达 */}
           {data.applyOpen.filter((x) => x.eligible && !x.applied).map((x) => <div key={x.session_id} className="ir-acts" style={{ alignItems: 'center' }}>
             <a className="btn sm" href={x.url}>{word('pitchSubmit')}</a><span>{t('{seminar_name}主题研讨会 · {starts_at} 开会 · {0}截止', { seminar_name: x.seminar_name, starts_at: x.starts_at, 0: word('pitch') })} {x.cfp_until}{t('（北京时间）')}</span></div>)}</section>
-        <nav className="ir-nav">{[['ir-today', t('当日')], ['ir-attr', t('属性')], ['ir-todo', t('待办')], ['ir-reg', t('本期登记')], ['ir-tasks', t('任务列表')], ['ir-req', t('本人的支出申请')], ['ir-petty', t('本人的备用金和资源申领')], ['ir-share', t('份额')]]
+        <nav className="ir-nav">{[['ir-today', t('当日')], ['ir-attr', t('属性')], ['ir-todo', t('待办')], ['ir-reg', t('本期登记')], ['ir-tasks', t('任务列表')], ['ir-req', t('本人的支出申请')], ['ir-petty', t('本人的备用金和资源申领')], ['ir-cluster', t('集群账号')], ['ir-share', t('份额')]]
           .map(([id, n]) => <a key={id} href={`#/`} onClick={(e) => { e.preventDefault(); const el = document.getElementById(id); if (!el) return; el.scrollIntoView({ behavior: 'smooth' }); if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1'); el.focus({ preventScroll: true }); }}>{n}</a>)}</nav>
 
         <section className="ir-t ir-full" id="ir-today">
@@ -205,6 +205,7 @@ export function MyCard({ me, todoCount, todo, register, requests, petty, initiat
 
         <section className="ir-t ir-half" id="ir-req"><div className="ir-mono"><span>{t('本人的支出申请')}</span><a href="#/requests">{t('全部申请 →')}</a></div>{requests}</section>
         <section className="ir-t ir-half" id="ir-petty"><div className="ir-mono"><span>{t('本人的备用金和资源申领')}</span><a href="#/resource">{t('资源申领 →')}</a></div>{petty}</section>
+        <section className="ir-t ir-full" id="ir-cluster"><div className="ir-mono"><span>{t('集群账号 · GPU 集群的登录用户名')}</span><span>{t('全中心只登记一次')}</span></div>{cluster}</section>
 
         <section className="ir-t ir-third" id="ir-share">
           <div className="ir-mono"><span>{t('我在各研究单元的份额')}</span><span>{rate != null ? t('铸造率 {rate}', { rate }) : t('铸造率未挂牌')}</span></div>

@@ -42,6 +42,17 @@
 | set_at、checked_at | 登记时间、核对时间 |
 | source | `self` 本人登记、`auto` 按用户清单自动对应、`request` 申请开通 |
 
+`read_view`，`view: "cluster_keep"`：集群上要保留的账号，供同步用户那一步比对。只有集群同步的使用人看得到。
+
+| 列 | 含义 |
+|---|---|
+| user_id、user_name | 中台成员 |
+| username | 要保留的集群用户名（已转小写） |
+| status | `pending` 待核对、`ok` 已核对 |
+| set_at、checked_at | 登记时间、核对时间 |
+
+`pending` 的只保留账号，不挂任何研究单元的 QOS；`bad`（核对未通过）和已停用的成员不在名单里。
+
 `read_view`，`view: "cluster_request"`：成员申请开通的集群账号。集群同步的使用人看得到全部，成员本人只看得到自己的。
 
 | 列 | 含义 |
@@ -100,7 +111,7 @@
 
 `call_action`，`action: "ack_cluster_quota"`，参数 `project`、`hours`（集群上这个 QOS 的总额度卡时，即 `GrpTRESMins` ÷ 60）、`ok`（true / false）、`note`（失败原因等，选填）。每次在 Slurm 上改了额度后报一次。
 
-成员本人登记用户名用的是 `set_cluster_account`（参数 `username`，留空即撤销），申请账号用的是 `request_cluster_account`（参数 `username`、`ssh_key`），撤回用 `cancel_cluster_request`，都在研究单元页「GPU 卡时」里办理，集群一侧不用调。用户清单上报过之后，本人登记集群上没有的用户名不收；集群上登记的邮箱属于另一位成员的不收；集群上有、有关联且邮箱就是本人的当即通过，其余待核对。
+成员本人登记用户名用的是 `set_cluster_account`（参数 `username`，留空即撤销），申请账号用的是 `request_cluster_account`（参数 `username`、`ssh_key`），撤回用 `cancel_cluster_request`，在「我的待办」的「集群账号」一栏和研究单元页「GPU 卡时」里都能办理，集群一侧不用调。还没有研究单元的成员也能登记，登记的账号按 `cluster_keep` 保留到研究单元成立。用户清单上报过之后，本人登记集群上没有的用户名不收；集群上登记的邮箱属于另一位成员的不收；集群上有、有关联且邮箱就是本人的当即通过，其余待核对。
 
 ## 集群一侧做什么
 
@@ -123,7 +134,8 @@
    - 建好调 `finish_cluster_request`（`ok: true`）；建不了（如用户名与系统用户冲突）报 `ok: false` 写明原因；
    - 要能重复执行：上一次建好了但没报回的，用户已存在且 `authorized_keys` 里就是这把公钥的，直接报 `ok: true`；用户已存在但不是这把公钥的，报 `ok: false`（用户名被占用），不要覆盖已有账号。
 3. 同步用户：读集群默认账户（`clain`）下有关联的用户（`sacctmgr -n -P show assoc where account=clain format=user`）及其登记的邮箱，整份调 `report_cluster_users`。读不到关联清单、读空、或比上次骤减一半以上时整步跳过，免得误判。这一步取代原来逐个调 `check_cluster_account` 的核对；没有邮箱可对的待核对登记，仍由集群管理员用 `check_cluster_account` 逐个人工核对（核对账号确属本人）。
-   - **以中台为准**：`clain` 账户下的每个用户，都必须对应中台里一位在用成员、且集群用户名已核对（`cluster_account` 的 `status` 为 `ok`）。其他账户下的用户不归中台管，不要动。
+   - **以中台为准**：`clain` 账户下要保留的用户，以中台 `cluster_keep` 为准（见上）。用 `read_view` 读 `cluster_keep`，`username` 在这个名单里的（在用成员登记了，待核对或已核对）都保留，其余从 `clain` 账户下移除关联。其他账户下的用户不归中台管，不要动。
+   - 待核对（`pending`）的只是账号还没核对，先保留账号、不挂任何研究单元的 QOS，也就不能提交 GPU 作业；集群管理员用 `check_cluster_account` 核对，没通过的（`bad`）下一次同步就移除。成员还没加入研究单元时登记的账号也在这个名单里。
    - 对不上的，从 `clain` 账户下移除关联（`sacctmgr remove user <name> account=clain`），Linux 账号和家目录数据先不动。第一次移除的名单已由中心负责人审阅；之后对不上的直接移除，不再逐个报名单。中台里停用的成员，下一次同步就移除。
    - 中台里已核对、还不在 `clain` 账户下的，加进来，再挂上所在研究单元的 QOS。
    - 新账号只走中台的「申请开通」，集群一侧不再单独开。
