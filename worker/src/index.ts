@@ -1769,12 +1769,12 @@ export async function verifyAldineCommitAt(run: Run, uid: string, form: { aldine
 }
 // 编译失败留一条（xa_ald_compile）：智能体经 MCP 交阶段稿、录用稿时编译没成，记下来给研究单元负责人查。
 // 只记事实（项目、版本号、哪一类、原因摘要），不改任何状态；记不下不影响给调用方的回话
-export async function recordAldineCompileFail(run: Run, uid: string, aldine: string, tokenId: string | null, o: CompileOutcome | { kind: 'error'; error: string }): Promise<void> {
+export async function recordAldineCompileFail(run: Run, uid: string, aldine: string, tokenId: string | null, unit: string | null, o: CompileOutcome): Promise<void> {
   if (o.kind === 'ok') return;
-  const errs = 'errors' in o ? o.errors.slice(0, 5) : [];
-  const error = 'error' in o && o.error ? String(o.error) : null;
-  await run(uid, 'select public.aldine_compile_fail($1::text, $2::text::uuid, $3::text, $4::text::jsonb, $5::text)',
-    [aldine, tokenId, o.kind, JSON.stringify(errs), error?.slice(0, 300) ?? null]).catch((e) => console.error('记编译失败', e));
+  const errs = o.errors.slice(0, 5);
+  const error = o.error ? String(o.error) : null;
+  await run(uid, 'select public.aldine_compile_fail($1::text, $2::text::uuid, $3::text, $4::text::uuid, $5::text::jsonb, $6::text)',
+    [aldine, tokenId, o.kind, unit, JSON.stringify(errs), error?.slice(0, 300) ?? null]).catch((e) => console.error('记编译失败', e));
 }
 
 // 阶段稿不是飞书文档的（例如 Overleaf），作者上传本期的 PDF（0296）：与导出的 PDF 放进同一期的文件夹、同样起名；
