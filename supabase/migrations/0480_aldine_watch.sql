@@ -9,7 +9,7 @@
 -- 正则不替任何人取、存 Aldine 令牌；只用登录会话
 
 insert into path_param (key, value) values
-  ('aldine_watch_on', 'true'),          -- 每天读一次绑定的 Aldine 项目
+  ('aldine_watch_on', 'false'),         -- 每天读一次绑定的 Aldine 项目（以负责人身份登录 Aldine，中心负责人同意后再开）
   ('aldine_watch_hours', '20'),         -- 同一个项目隔多少小时读一次
   ('aldine_watch_batch', '10'),         -- 每轮（5 分钟）最多读几个项目
   ('aldine_missing_days', '2'),         -- 连续几次读不到（404、403）才算项目已删除或移走
@@ -117,7 +117,7 @@ declare hrs int := coalesce((c_param('aldine_watch_hours', '20') #>> '{}')::int,
   lim int := coalesce((c_param('aldine_watch_batch', '10') #>> '{}')::int, 10);
 begin
   if app_uid() is not null then raise exception '当前角色不能执行此操作' using errcode = '42501'; end if;
-  if not coalesce((c_param('aldine_watch_on', 'true') #>> '{}')::boolean, true) then return; end if;
+  if not coalesce((c_param('aldine_watch_on', 'false') #>> '{}')::boolean, false) then return; end if;
   return query
     select p.id, p.aldine_project_id, p.owner_id,
            case when w.aldine = p.aldine_project_id then w.last_hash end,
