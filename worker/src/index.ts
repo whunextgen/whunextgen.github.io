@@ -157,7 +157,7 @@ export const RPC: Record<string, [string, string][]> = {
   hr_finish_invitation: [['id','uuid'],['ok','boolean'],['note','text']],
   hr_mail_checkpoint: [['mailbox','text']],
   hr_gmail_checkpoint: [['mailbox','text']],
-  hr_ingest_gmail_page: [['mailbox','text'],['expected','jsonb'],['page','jsonb']],
+  hr_ingest_gmail_page: [['mailbox','text'],['expected','jsonb'],['page','jsonb'],['advance','boolean']],
   hr_ingest_mail_batch: [['data','jsonb']],
   hr_reconcile_invitation: [['id','uuid'],['delivered','boolean']],
   hr_set_custodian: [['user','uuid']],
@@ -3502,9 +3502,9 @@ async function mcpTool(run: Run, who: TokenWho, name: string, a: Record<string, 
   if(name==='call_action'&&a.action==='hr_talent_action'&&['extract','ignore_mail'].includes(a.args?.action))throw new Error('人才抽取由后台API任务执行');
   const uid = who.user_id, kw = typeof a.keyword === 'string' ? a.keyword.toLowerCase() : '';
   const allowedViews=['mail_sync','mail_delivery'].includes(who.scope||'')?['me']:null;
-  const gmailActions=['hr_gmail_checkpoint','hr_ingest_gmail_page'];
-  if(name==='call_action'&&gmailActions.includes(a.action)&&who.scope!=='mail_sync')throw Error('请使用邮件同步专用令牌');
-  const allowedActions=who.scope==='mail_delivery'?['hr_take_invitation','hr_finish_invitation','hr_read_attachment']:who.scope==='mail_sync'?['hr_mail_checkpoint','hr_ingest_mail_batch',...gmailActions]:null;
+  const mailSyncActions=['hr_mail_checkpoint','hr_ingest_mail_batch','hr_gmail_checkpoint','hr_ingest_gmail_page'];
+  if(name==='call_action'&&mailSyncActions.includes(a.action)&&who.scope!=='mail_sync')throw Error('请使用邮件同步专用令牌');
+  const allowedActions=who.scope==='mail_delivery'?['hr_take_invitation','hr_finish_invitation','hr_read_attachment']:who.scope==='mail_sync'?mailSyncActions:null;
   if(['mail_sync','mail_delivery'].includes(who.scope||'')){
     if(name==='read_view'&&!allowedViews!.includes(a.view)||name==='call_action'&&!allowedActions!.includes(a.action))throw Error('邮件同步令牌不可执行此操作');
   }
@@ -3520,7 +3520,7 @@ async function mcpTool(run: Run, who: TokenWho, name: string, a: Record<string, 
     const { rows, truncated, limit } = await readViewPage(run, uid, a.view, filters, typeof a.limit === 'number' ? Math.min(VIEW_CAP, a.limit) : 200);
     return truncated ? { rows, count: rows.length, truncated: true, note: `只给了前 ${limit} 行，后面还有：加筛选条件${limit < VIEW_CAP ? `，或把 limit 调大（上限 ${VIEW_CAP}）` : ''}` } : { rows, count: rows.length };
   }
-  if (name === 'list_actions') return Object.entries(RPC).filter(([k]) => (!kw || k.includes(kw))&&(!allowedActions||allowedActions.includes(k))&&(!gmailActions.includes(k)||who.scope==='mail_sync')).sort(([x], [y]) => x.localeCompare(y)).map(([k, spec]) => ({ action: k, params: spec.map(([n, t]) => `${n}:${t}`) }));
+  if (name === 'list_actions') return Object.entries(RPC).filter(([k]) => (!kw || k.includes(kw))&&(!allowedActions||allowedActions.includes(k))&&(!mailSyncActions.includes(k)||who.scope==='mail_sync')).sort(([x], [y]) => x.localeCompare(y)).map(([k, spec]) => ({ action: k, params: spec.map(([n, t]) => `${n}:${t}`) }));
   if (name === 'call_action') {
     if (typeof a.action === 'string' && GONE_ACTIONS[a.action]) throw new Error(GONE_ACTIONS[a.action]);
     if (typeof a.action !== 'string' || !RPC[a.action]) throw new Error('没有这个操作，请先用 list_actions 查看');
