@@ -2,7 +2,7 @@ import { t } from './i18n';
 
 // 边栏六组（12-08 定）：我的、研究、财务、中心、人事、系统。每组标题进本组的纵览页（home）。
 // pages 是边栏上的项；more 只列在纵览页「本组的页」里（还没合并进主页面的页、不常用的页）。纵览页列出 pages 和 more 的全部入口。
-// 起名一项一个词，用平时说的词；名字里不出现「与」「管理」。人事一组的项原样沿用人事岗的定义。
+// 起名一项一个词，用平时说的词；名字里不出现「与」「管理」。人事一组也按这个办法收拢（招录、入职、考核、离职，见下面 HR_ITEMS）。
 export type Page = [string, string];
 export interface NavGroup { key: 'mine' | 'research' | 'finance' | 'center' | 'hr' | 'system'; label: string; home: string; title: string; note: string; pages: Page[]; more: Page[] }
 export interface NavMe { perms?: string[]; scoped?: string[]; has_salary?: boolean; can_notice?: boolean; finmeet?: boolean }
@@ -36,6 +36,8 @@ export function navGroups(me: NavMe, inTopic: boolean, hrNav: HrNav): NavGroup[]
   const s = navSees(me, inTopic);
   // 工资一页（#/staff）：人员经费、工资两栏，各按原来的权限出；本人的工资条在「我的」（#/salary）
   const wage: Page | false = (s.seesPeople || s.salaryRead) && ['/staff', t('工资')];
+  // 人事一项：本人看得到至少一栏才列在边栏
+  const hrItem = (key: HrItem): Page | false => hrTabs(key, me, hrNav).length ? [`/${key}`, HR_ITEMS[key]] : false;
   return [
     { key: 'mine', label: t('我的'), home: '/', title: t('我的待办'), note: '',
       pages: keep(['/path', t('成长主线')], !s.salaryRead && !!me.has_salary && ['/salary', t('工资')], ['/guide', t('使用指南')]), more: [] },
@@ -57,23 +59,23 @@ export function navGroups(me: NavMe, inTopic: boolean, hrNav: HrNav): NavGroup[]
       // 任务一页两栏：任务、群通知记录（第 5 步）。财务人事会议（0324）只给参会人（中心负责人、财务岗、秘书岗），按 api.finmeet_navigation
       pages: keep(['/council', t('联席会议')], !!me.finmeet && ['/finmeet', t('财务人事会议')], ['/members', t('考核')], ['/courses', t('课程')], ['/tasks', t('任务')]),
       more: [] },
-    // 人事：组内各项照人事岗的定义，不改
-    { key: 'hr', label: t('人事'), home: '/hr/summary', title: t('人事汇总'), note: hrNav.manage?t('招录、入职、人员记录、离职交接'):t('查看本人人事汇总及个人在办事项'),
-      pages: keep(['/hr/summary',t('人事汇总')], hrNav.manage&&['/hr/talent',t('人才库与邮件库')], hrNav.recruit&&['/hr/recruit',hrNav.manage?t('招录管理'):t('我的面试与审批')], hrNav.calendar&&['/hr/calendar',t('面试日历')], hrNav.onboarding&&['/hr/onboarding',hrNav.manage?t('入职办理'):t('我的入职事项')], hrNav.personnel&&['/hr/people',hrNav.manage?t('人员考核'):t('我的人员事项')], hrNav.exits&&['/hr/exit',hrNav.manage?t('离职登记'):t('我的离职事项')]),
+    // 人事（#253）：组内四项，一项一个词，同类的页并成项里的栏。名字不随角色变，本人的事在栏内按原来的页显示
+    { key: 'hr', label: t('人事'), home: '/hr/summary', title: t('人事汇总'), note: hrNav.manage?t('招录、入职、考核、离职'):t('查看本人人事汇总及个人在办事项'),
+      pages: keep(hrItem('hire'), hrItem('onboard'), hrItem('assess'), hrItem('exit')),
       more: [] },
     // 设置一页：权限、采购与报销要求、历史数据、投票结果几栏；反馈一页：反馈、分工两栏（第 5 步）。配色投票、中台征名已结束，
     // 不再有入口，结果只读放在设置「投票结果」一栏
     { key: 'system', label: t('系统'), home: '/s-system', title: t('系统纵览'), note: '',
       pages: keep(s.seesPeople && ['/people', t('人员档案')], (s.seesAdmin || s.seesCards || s.seesLegacy) && ['/admin', t('设置')], ['/agent', t('智能体接入')], ['/feedback', t('反馈')]),
-      more: keep(has(me, 'recruit.manage') && ['/recruit', t('招聘')]) },
+      more: [] },
   ];
 }
 
 // 不在边栏、也不在纵览页列表里，从别的页面点进去的页面
 export function navSide(me: NavMe, inTopic: boolean): Page[] {
   const s = navSees(me, inTopic);
-  // 设置：边栏上没有的人也能从旧链接（#/history、#/palette、#/naming）进「历史数据」「投票结果」两栏
-  return keep(['/hr/summary',t('人事汇总')],['/hr/talent',t('人才库与邮件库')],['/hr/recruit',t('人事办理')],['/hr/onboarding',t('入职事项')],['/hr/people',t('人员事项')],['/hr/exit',t('离职事项')],
+  // 人事四项的地址始终认（旧地址、任务里的链接跳到新栏后由栏按权限显示）；设置：边栏上没有的人也能从旧链接进「历史数据」「投票结果」两栏
+  return keep(['/hr/summary',t('人事汇总')],['/hire',HR_ITEMS.hire],['/onboard',HR_ITEMS.onboard],['/assess',HR_ITEMS.assess],['/exit',HR_ITEMS.exit],
     !(s.seesAdmin || s.seesCards || s.seesLegacy) && ['/admin', t('设置')]);
 }
 
@@ -169,10 +171,46 @@ export function itemRoute(route: string): { item: Item; tab: string; arg: string
 export function wageRoute(route: string, me: NavMe): string | null {
   return route.split('?')[0].replace(/\/$/, '') === '/salary' && navSees(me, false).salaryRead ? '/staff/salary' : null;
 }
+// ---------- 人事一组（#253；#/<项>[/<栏>]）----------
+// 四项：招录、入职、考核、离职，一项一个词；同类的页并成项里的栏（原来的页原样放栏里，流程、权限、数据不变）。
+// 名字不随角色变：经办和本人进来都是同一项，栏内由原来的页按权限显示本人或全部。看不到默认栏的，进第一个看得到的栏。
+// 旧地址（#/hr/*、#/recruit）用 location.replace 跳到对应的栏（main.tsx movedRoute）；反馈按 old 分给原来那一页的负责人（feedbackPage）。
+export const HR_ITEMS = { hire: t('招录'), onboard: t('入职'), assess: t('考核'), exit: t('离职') } as const;
+export type HrItem = keyof typeof HR_ITEMS;
+const HR_TABS: Record<HrItem, [key: string, label: string, old: string, sees: (me: NavMe, hr: HrNav) => boolean][]> = {
+  // 招录：人才库与邮件库、招录管理（面试）、面试日历、招聘（候选人库，只有人事岗和中心负责人）
+  hire: [['', t('人才库'), '/hr/talent', (_m, h) => h.manage], ['interview', t('面试'), '/hr/recruit', (_m, h) => h.recruit],
+    ['calendar', t('面试日历'), '/hr/calendar', (_m, h) => h.calendar], ['candidate', t('招聘'), '/recruit', (m) => has(m, 'recruit.manage')]],
+  onboard: [['', t('入职'), '/hr/onboarding', (_m, h) => h.onboarding]],
+  assess: [['', t('考核'), '/hr/people', (_m, h) => h.personnel]],
+  exit: [['', t('离职'), '/hr/exit', (_m, h) => h.exits]],
+};
+export const isHrItem = (x: string): x is HrItem => Object.hasOwn(HR_ITEMS, x);
+// 本人看得到的栏：[栏, 名字]
+export function hrTabs(item: HrItem, me: NavMe, hr: HrNav): [string, string][] {
+  return HR_TABS[item].filter(([, , , sees]) => sees(me, hr)).map(([k, l]) => [k, l]);
+}
+export const hrHref = (item: HrItem, tab = '', arg = '') => `#/${item}${tab ? `/${tab}` : ''}${arg ? `/${arg}` : ''}`;
+// #/<项>/<栏>/<参数>；第二段不是栏名的，是默认栏的参数
+export function hrRoute(route: string): { item: HrItem; tab: string; arg: string } | null {
+  const [, seg = '', a = '', b = ''] = route.split('?')[0].split('/');
+  if (!isHrItem(seg)) return null;
+  return HR_TABS[seg].some(([k]) => k && k === a) ? { item: seg, tab: a, arg: b } : { item: seg, tab: '', arg: a };
+}
+
 // 「遇到问题？」记下的页面：栏换回原来的地址，反馈照旧分给原来那一页的负责人（反馈分工按地址第一段分，表里是原来的页）
 export function feedbackPage(hash: string): string {
-  const r = itemRoute(hash.replace(/^#/, ''));
-  if (!r || !r.tab) return hash;
-  const old = ITEM_TABS[r.item].find(([k]) => k === r.tab)![2];
-  return `#/${old}${r.arg ? `/${r.arg}` : ''}`;
+  const route = hash.replace(/^#/, '');
+  const r = itemRoute(route);
+  if (r && r.tab) {
+    const old = ITEM_TABS[r.item].find(([k]) => k === r.tab)![2];
+    return `#/${old}${r.arg ? `/${r.arg}` : ''}`;
+  }
+  const h = hrRoute(route);
+  if (h) {
+    const tabs = HR_TABS[h.item];
+    const old = tabs.find(([k]) => k === h.tab)?.[2] ?? tabs[0][2];
+    return `#/${old.slice(1)}${h.arg ? `/${h.arg}` : ''}`;
+  }
+  return hash;
 }

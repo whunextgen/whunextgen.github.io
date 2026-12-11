@@ -72,7 +72,7 @@ export function Tasks({ me, only }: { me: Me; only?: string }) {
           {tv.session_id && <> · <a href="#/finmeet">{t('财务人事会议交办')}</a></>}
         </p>
         {tv.session_id && live && tv.progress && <p className="sub2">{t('进度：{0}（{1}）', { 0: tv.progress, 1: day(tv.progress_at ?? null) })}</p>}
-        {tv.detail && <p className="task-detail">{tv.detail.split(/(#[/](?:hr[/][a-z]+[?](?:case|mail)|selection[?]case)=[a-f0-9-]+(?:&tab=mail)?)/).map((part,i)=>part.startsWith('#/hr/')||part.startsWith('#/selection?')?<a className="hr-task-button" key={i} href={part}>{t('办理此事项 →')}</a>:part)}</p>}
+        {tv.detail && <p className="task-detail">{tv.detail.split(/(#[/]hr[/][a-z]+[?](?:case|mail)=[a-f0-9-]+(?:&tab=mail)?)/).map((part,i)=>part.startsWith('#/hr/')?<a className="hr-task-button" key={i} href={part}>{t('办理此事项 →')}</a>:part)}</p>}
         {steps.length > 0 && (
           <ul className="tsteps">{steps.map((s) => (
             <li key={s.id} className={s.done ? 'done' : ''}>
