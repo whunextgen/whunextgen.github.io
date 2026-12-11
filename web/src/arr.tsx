@@ -9,17 +9,24 @@ import { unitHref } from './unitBasics';
 export interface ArrCycle { name: string; opened_at: string; current: boolean }
 export interface ArrSponsor { user_id: string; user_name: string; user_active: boolean; qualified: boolean; quota: number; used: number; remaining: number; offline_used: number; note: string | null; updated_at: string }
 export interface ArrClaim { id: string; cycle: string; current: boolean; project_id: string; unit_code: string; unit_name: string; sponsor_id: string; sponsor_name: string;
-  status: 'pending' | 'agreed' | 'declined' | 'withdrawn' | 'expired'; asked_by_name: string | null; asked_at: string; decided_at: string | null; note: string | null; can_answer: boolean; can_withdraw: boolean }
+  status: 'pending' | 'agreed' | 'declined' | 'withdrawn' | 'expired'; asked_by_name: string | null; asked_at: string; decided_at: string | null; note: string | null; can_answer: boolean; can_withdraw: boolean;
+  submission_id: string | null; submission_title: string | null; can_link: boolean }
 interface Act { title: string; hint?: string; label: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
 const ST: Record<ArrClaim['status'], [string, string]> = { pending: ['warn', t('待担保人答复')], agreed: ['ok', t('已同意担保')], declined: ['bad', t('不同意')], withdrawn: ['', t('已撤回')], expired: ['', t('已结束')] };
 
 // ---------- 研究单元页：本轮的担保 ----------
 export function UnitArr({ me, unit }: { me: Me; unit: Project }) {
-  const { data, error, reload } = useViews<{ cycles: ArrCycle[]; sponsors: ArrSponsor[]; claims: ArrClaim[] }>({
-    cycles: ['arr_cycle'], sponsors: ['arr_sponsor'], claims: ['arr_claim'],
+  const { data, error, reload } = useViews<{ cycles: ArrCycle[]; sponsors: ArrSponsor[]; claims: ArrClaim[]; subs: { id: string; title: string; venue: string; relation: string }[] }>({
+    cycles: ['arr_cycle'], sponsors: ['arr_sponsor'], claims: ['arr_claim'], subs: ['submission', { project_id: unit.id }],
   }, unit.id);
   const [act, setAct] = useState<Act | null>(null);
   if (!data) return <Loading error={error} />;
+  const subs = data.subs.filter((x) => x.relation === 'self');
+  // 担保挂到具体投稿：登记 ARR 投稿时自动挂上；没认出来的由负责人在这里挂
+  const linkAct = (c: ArrClaim): Act => ({ title: t('担保用于哪篇投稿：{unit_name}', { unit_name: c.unit_name }), label: t('保存'),
+    hint: t('本研究单元登记 ARR 投稿时会自动挂上；没有认出来的，在这里选。挂上后告诉担保人。'),
+    fields: [{ name: 'sub', label: t('投稿'), required: false, value: c.submission_id ?? '', options: [['', t('（暂不挂）')], ...subs.map((x): [string, string] => [x.id, `${x.title}（${x.venue}）`])] }],
+    run: (v) => rpc('link_arr_submission', { claim: c.id, submission: v.sub || null }) });
   const cur = data.cycles.find((c) => c.current);
   const mine = data.claims.filter((c) => c.project_id === unit.id).sort((a, b) => b.asked_at.localeCompare(a.asked_at));
   const live = mine.find((c) => c.current && (c.status === 'pending' || c.status === 'agreed'));
@@ -46,10 +53,11 @@ export function UnitArr({ me, unit }: { me: Me; unit: Project }) {
           <thead><tr><th>{t('轮次')}</th><th>{t('担保人')}</th><th>{t('状态')}</th><th>{t('申请')}</th><th>{t('答复')}</th><th /></tr></thead>
           <tbody>{mine.map((c) => (
             <tr key={c.id}><td>{c.cycle}{!c.current && <span className="sub2">{t('往轮')}</span>}</td><td>{c.sponsor_name}</td>
-              <td><Badge tone={ST[c.status][0]}>{ST[c.status][1]}</Badge>{c.note && <span className="sub2">{c.note}</span>}</td>
+              <td><Badge tone={ST[c.status][0]}>{ST[c.status][1]}</Badge>{c.note && <span className="sub2">{c.note}</span>}{c.submission_title && <span className="sub2">{t('投稿：{title}', { title: c.submission_title })}</span>}</td>
               <td>{c.asked_by_name ?? '—'}<span className="sub2">{day(c.asked_at)}</span></td><td>{c.decided_at ? day(c.decided_at) : '—'}</td>
               <td className="r"><div className="acts">
                 {c.can_answer && <><button className="sm" onClick={() => setAct(answerAct(c, true))}>{t('同意')}</button><button className="ghost sm danger" onClick={() => setAct(answerAct(c, false))}>{t('不同意')}</button></>}
+                {c.can_link && subs.length > 0 && <button className="ghost sm" onClick={() => setAct(linkAct(c))}>{c.submission_id ? t('改挂投稿') : t('挂投稿')}</button>}
                 {c.can_withdraw && <button className="ghost sm danger" onClick={() => setAct(withdrawAct(c))}>{t('撤回')}</button>}
               </div></td></tr>
           ))}</tbody>

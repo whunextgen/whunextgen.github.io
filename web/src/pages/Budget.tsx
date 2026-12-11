@@ -182,10 +182,7 @@ export function BudgetPage({ me, start, part, only }: { me: Me; start: string; p
           <h3>{t('本阶段工作')}</h3>
           {y.stage === 'declare' && !flow.published && <p className="hint">{tn('预算方案尚未批准。请先在「{0}」中测算总预算、给中心公共开支这样的课题直接确定金额、编好档次，由中心负责人批准后公布；批准后各课题才能申请档次。明细可以先填。', { 0: <a href={planHref}>{planName}</a> })}</p>}
           {y.stage === 'declare' && flow.published && <p className="hint">{tn('方案已批准，申报截止日 {0}。各课题负责人在课题页的「预算」一栏选档次、填明细并提交；提交时按所选档次的金额和限制校验，填报有误的可退回重新填报。联席会议的评定结果由中心助理录入，中心负责人在「总预算与档次」中确认评定完成后，档次金额即课题的年度上限、提交的明细即核定的预算行，转入下达。已有 {length} 个课题申请，{undecided} 个待评定；{submitted} / {2} 个课题和研究单元已提交明细。', { 0: day(y.due_date), length: tpicks.length, undecided: flow.undecided, submitted, 2: projects.length })}</p>}
-          {y.stage === 'summary' && <p className="hint">{t('在下表中逐行调整申请数，形成报学校的年度总预算草案。')}{director ? t('确认无误后批准。') : t('调整完成后提请中心负责人批准。')}</p>}
-          {y.stage === 'approved' && <p className="hint">{tn('申请数已批准，合计 {0}。在学校系统报送后，在此登记报送日期。', { 0: money(tot(summed, 'applied')) })}</p>}
-          {y.stage === 'applied' && <p className="hint">{tn('已于 {0} 报学校，申请数合计 {1}。学校批复后录入批复数。', { 0: day(y.applied_on), 1: money(tot(summed, 'applied')) })}</p>}
-          {y.stage === 'granted' && <p className="hint">{tn('学校批复 {0}。按联席会议决定逐行填写核定数，合计不得超过年度总预算；', { 0: opt(y.granted_amount) })}{director ? t('填写完成后确定年度总预算。') : t('填写完成后提请中心负责人确定年度总预算。')}</p>}
+          {legacy && <p className="hint">{t('这一年度停在旧的报批步骤上，这些步骤已停用。')}{director ? t('请退回申报阶段，改按方案、档次和评定办理。') : t('请中心负责人退回申报阶段，改按方案、档次和评定办理。')}</p>}
           {y.stage === 'fixed' && <p className="hint">{tn('评定已完成，年度总预算 {0}。财务岗在第 04 步核算：把各行核定数放到项目·科目上，一个课题放完即点「核算完成」；学校下达后在第 06 步登记。', { 0: opt(y.fixed_total) })}</p>}
           {y.stage === 'issued' && <p className="hint">{tn('预算已于 {0} 下达，各研究单元按预算提交支出申请。每三个月复盘一次，年末办理年度决算。', { 0: day(y.issued_at) })}<a href={reviewHref}>{t('前往年度决算')}</a></p>}
           {y.stage === 'closed' && <p className="hint">{year} {tn('年度已于 {0} 决算，未使用的预算不结转。', { 0: day(y.closed_at) })}<a href={reviewHref}>{t('查看决算')}</a></p>}
@@ -193,18 +190,7 @@ export function BudgetPage({ me, start, part, only }: { me: Me; start: string; p
             {y.stage === 'declare' && <>
               <a className="btn" href={planHref}>{part ? t('前往第 01 步 · 方案') : t('前往总预算与档次')}</a>
               <button className="ghost" onClick={() => setAct(openAct(y))}>{t('修改截止日')}</button></>}
-            {y.stage === 'summary' && <>
-              {director && <button onClick={() => setAct({ title: t('批准 {year} 年度预算申请数', { year }), hint: t('申请数合计 {0}，申报数合计 {1}。批准后财务岗按此数报学校。', { 0: money(tot(summed, 'applied')), 1: money(tot(summed, 'declared')) }), fields: [], submitLabel: t('批准'), run: () => go('approve') })}>{t('批准申请数')}</button>}
-              <button className="ghost" onClick={() => setAct({ title: t('退回申报阶段'), hint: t('各研究单元可重新修改并提交；已调整的申请数将清空。'), fields: [], danger: true, submitLabel: t('退回'), run: () => go('reopen') })}>{t('退回申报阶段')}</button></>}
-            {y.stage === 'approved' && <>
-              <button onClick={() => setAct({ title: t('登记已报学校'), fields: [{ name: 'on', label: t('报送日期'), type: 'date', value: today() }], run: (v) => go('apply', { on_date: v.on }) })}>{t('登记已报学校')}</button>
-              {director && <button className="ghost" onClick={() => setAct({ title: t('撤回批准'), hint: t('退回汇总阶段，财务岗可继续调整申请数。'), fields: [], danger: true, submitLabel: t('撤回'), run: () => go('reopen') })}>{t('撤回批准')}</button>}</>}
-            {(y.stage === 'applied' || y.stage === 'granted') &&
-              <button className={y.stage === 'granted' ? 'ghost' : ''} onClick={() => setAct({ title: y.stage === 'granted' ? t('修改学校批复数') : t('录入学校批复数'), fields: [{ name: 'amount', label: t('批复数（元）'), type: 'number', value: y.granted_amount ? String(num(y.granted_amount)) : '' }, { name: 'on', label: t('批复日期'), type: 'date', value: day(y.granted_on) === '—' ? today() : day(y.granted_on) }],
-                run: (v) => go('grant', { amount: v.amount, on_date: v.on }) })}>{y.stage === 'granted' ? t('修改批复数') : t('录入学校批复数')}</button>}
-            {y.stage === 'granted' && director &&
-              <button onClick={() => setAct({ title: t('确定 {year} 年度总预算', { year }), hint: t('各研究单元核定数合计 {0}，学校批复 {1}。', { 0: money(tot(summed, 'fixed')), 1: opt(y.granted_amount) }), fields: [{ name: 'amount', label: t('年度总预算（元）'), type: 'number', value: String(num(y.granted_amount)) }], submitLabel: t('确定'),
-                run: (v) => go('fix', { amount: v.amount }) })}>{t('确定年度总预算')}</button>}
+            {legacy && director && <button className="ghost" onClick={() => setAct({ title: t('退回申报阶段'), hint: t('旧的报批步骤已停用。退回后各课题重新提交，按方案、档次和评定办理；已填的申请数和核定数清空。'), fields: [], danger: true, submitLabel: t('退回'), run: () => go('reopen') })}>{t('退回申报阶段')}</button>}
           </div>
         </section>
       )}

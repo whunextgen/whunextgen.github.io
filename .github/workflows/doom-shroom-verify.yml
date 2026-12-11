@@ -21,12 +21,40 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Install dependencies
+      - name: Install root dependencies
         id: install
         run: npm ci --no-audit --no-fund
+      - name: Install web dependencies
+        id: install_web
+        # test/budget-*.test.mjs 用 createRequire('../web/package.json') 取 typescript、react、react-dom/server，
+        # 这些只在 web/package.json 里；根目录不装 web 依赖就会 MODULE_NOT_FOUND。
+        working-directory: "web"
+        run: npm ci --no-audit --no-fund
       - name: test
-        if: ${{ always() && steps.install.outcome == 'success' }}
-        run: npm test
+        if: ${{ always() && steps.install.outcome == 'success' && steps.install_web.outcome == 'success' }}
+        timeout-minutes: 45
+        run: |
+          # 逐个跑，不因第一个失败就整链中断；失败文件与摘要写进 annotation 便于定位
+          fail=0
+          total=0
+          for f in test/*.test.mjs; do
+            total=$((total + 1))
+            echo "===== $f ====="
+            code=0
+            # 单文件限时：挂住的测试以 exit 124 记进注解，作业能收尾并指出是哪个文件
+            out=$(timeout 600 node "$f" 2>&1) || code=$?
+            printf '%s\n' "$out"
+            if [ "$code" -eq 0 ]; then
+              echo "passed: $f"
+            else
+              echo "::error title=root test failed::$f (exit $code)"
+              summary=$(printf '%s\n' "$out" | grep -v '^[[:space:]]*$' | tail -n 12 | tr '\n' '|' | tr -d '%' | cut -c1-1800)
+              echo "::error title=root test detail ($f)::${summary:-no output}"
+              fail=$((fail + 1))
+            fi
+          done
+          echo "root tests: ${total} files, ${fail} failed"
+          exit $fail
   verify_1:
     name: "web verification"
     runs-on: ubuntu-latest

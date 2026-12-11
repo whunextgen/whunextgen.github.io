@@ -21,7 +21,7 @@ export function navSees(me: NavMe, inTopic: boolean) {
     seesPeople: has(me, 'read.people'), seesRes: has(me, 'read.resource'),
     seesDesk: has(me, 'budget.setup', 'ledger.post'),
     seesToken: has(me, 'budget.issue', 'budget.approve'),
-    seesAdmin, seesCaps: has(me, 'budget.approve', 'budget.setup'), seesReview: has(me, 'budget.review'),
+    seesAdmin, seesAudit: has(me, 'audit.read'), seesCaps: has(me, 'budget.approve', 'budget.setup'), seesReview: has(me, 'budget.review'),
     // 中心助理录入联席会议的评定结果（budget.evaluate），不是财务岗：能进年度预算，但只看第 03 步评定
     seesEvaluate: has(me, 'budget.evaluate'),
     seesLegacy: has(me, 'read.legacy') || seesAdmin,
@@ -150,7 +150,7 @@ const ITEM_TABS: Record<Item, [key: string, label: string, old: string, sees: (s
   // 轮转（0323）：助理的议题计时与按期完成率。人人可进，本人只看到自己，中心负责人和有人员维护权限的人看到全部
   tasks: [['', t('任务'), 'tasks', () => true], ['notice', t('群通知记录'), 'group-notice', (s) => s.canNotice], ['rotation', t('轮转'), 'rotation', () => true]],
   // 规则参数（0403）：人人可看，有 rule.param 的人能改
-  admin: [['', t('权限'), 'admin', (s) => s.seesAdmin], ['rules', t('采购与报销要求'), 'rules', (s) => s.seesCards], ['history', t('历史数据'), 'history', () => true], ['polls', t('投票结果'), 'palette', () => true], ['params', t('规则参数'), 'params', () => true]],
+  admin: [['', t('权限'), 'admin', (s) => s.seesAdmin], ['rules', t('采购与报销要求'), 'rules', (s) => s.seesCards], ['history', t('历史数据'), 'history', () => true], ['polls', t('投票结果'), 'palette', () => true], ['params', t('规则参数'), 'params', () => true], ['audit', t('审计'), 'audit', (s) => s.seesAudit]],
   // 版本（0401）：正则每次上线的记录与更新说明
   feedback: [['', t('反馈'), 'feedback', () => true], ['routes', t('分工'), 'routes', () => true], ['releases', t('版本'), 'releases', () => true]],
 };

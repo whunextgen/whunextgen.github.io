@@ -36,7 +36,18 @@ export async function hrTokRouter(req: Request, uid: string, run: Run): Promise<
         : supplied?.truncated === true ? '附件文字已截断，请核对完整材料' : ''};
     });
     if (files.length > 5 && attachments.length) attachments[0].warning += ' 附件超过抽取数量上限，请人工核对';
-    const data = await extractTokRouter(mail, attachments, {apiKey, model, parse:async file => file});
+    // 用量和失败记到 TokRouter 对应的 API 资源；余额不足、限流由数据库当天提醒资源岗一次（0510）
+    const usage = (input: number, output: number, error: string | null, m = model) =>
+      run(null, 'select public.llm_usage_log(null, $1, $2, $3, $4::text::int, $5::text::int, $6::text::boolean, $7, $8::text::uuid)',
+        ['TokRouter', m, '人事抽取邮件', String(input), String(output), error ? 'false' : 'true', error, uid]).catch(() => null);
+    let data;
+    try {
+      data = await extractTokRouter(mail, attachments, {apiKey, model, parse:async file => file,
+        onUsage: (u: {model: string; input: number; output: number}) => usage(u.input, u.output, null, u.model)});
+    } catch (error) {
+      if (error instanceof ExtractionError && error.status) await usage(0, 0, `${error.status} ${error.message}`);
+      throw error;
+    }
     await query('select hr_commit_portal_mail_extraction($1::uuid,$2::text,$3::jsonb)', [id, mail.body, JSON.stringify(data)]);
     return reply({ok:true});
   } catch (error) {

@@ -243,9 +243,11 @@ export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards
   // 驳回行的调整（0311）：负责人在课题页提交，这里通过或退回
   const pendingOf = (id: string) => adjusts.find((a) => a.line_id === id && a.status === 'pending');
   const returnedOf = (id: string) => adjusts.filter((a) => a.line_id === id && a.status === 'returned').sort((a, b) => b.submitted_at.localeCompare(a.submitted_at))[0];
+  // 待重放（v 线 0580）：调整已通过、还没放够的行，标出来，放够了不再标
+  const replayOf = (l: LineExec) => adjusts.some((a) => a.line_id === l.id && a.status === 'approved') && num(l.fixed) > num(l.allocated) + 0.005;
   const adjText = (a: LineAdjust) => num(a.amount) > 0 ? t('{0} · {1} · 核定数 {2}', { 0: a.category_name, 1: a.purpose, 2: money(a.amount) }) : t('撤掉这一行（核定数 0）');
   const approveAct = (l: LineExec, a: LineAdjust) => setDlg({ title: t('通过调整：{0}', { 0: l.purpose }), submitLabel: t('通过'), fields: [{ name: 'note', label: t('审核说明（选填）'), required: false }],
-    hint: t('调整为：{0}。理由：{1}。通过后按调整改这一行、撤掉驳回，回到「还没放」，再放到项目·科目上；课题负责人会收到通知。', { 0: adjText(a), 1: a.note }),
+    hint: t('调整为：{0}。理由：{1}。通过后按调整改这一行、撤掉驳回，标为「待重放」，再放到项目·科目上；课题负责人会收到通知，放完后再通知一次。', { 0: adjText(a), 1: a.note }),
     run: (v) => rpc('decide_line_adjust', { id: a.id, ok: true, note: v.note || null }).then(reload) });
   const returnAct = (l: LineExec, a: LineAdjust) => setDlg({ title: t('退回调整：{0}', { 0: l.purpose }), submitLabel: t('退回'), danger: true,
     fields: [{ name: 'note', label: t('退回原因（课题负责人会看到）'), type: 'area', required: true }],
@@ -269,7 +271,7 @@ export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards
       <tr key={`${l.id}|${i}|${k}`} className={[k > 0 ? 'subrow' : '', d ? 'dirty' : ''].join(' ').trim() || undefined} data-line={l.id}>
         <td>{k === 0 && editable && !dis && <input type="checkbox" checked={sel.has(l.id)} aria-label={t('选中')} onChange={(e) => { const s = new Set(sel); if (e.target.checked) s.add(l.id); else s.delete(l.id); setSel(s); }} />}</td>
         <td>{k === 0 && showTopic && <>{tp?.name ?? '—'}<span className="sub2">{tp?.code}</span></>}</td>
-        <td className="wrap">{k === 0 && <>{l.purpose}{planOf(l)}{unmappedNote(l)}</>}</td>
+        <td className="wrap">{k === 0 && <>{l.purpose}{replayOf(l) && <> <Badge tone="warn">{t('待重放')}</Badge></>}{planOf(l)}{unmappedNote(l)}</>}</td>
         <td>{k === 0 && (cat.get(l.category_id) ?? '—')}</td>
         <td className="r">{k === 0 && <>{money(l.fixed)}{r > 0.005 && <span className="sub2 neg">{t('还差')} {money(r)}</span>}{r < -0.005 && <span className="sub2 neg">{t('超出')} {money(-r)}</span>}</>}</td>
         <td><select value={p.fp} disabled={dis} onChange={(e) => editPart(l, i, { fp: e.target.value })} aria-label={t('项目')}>

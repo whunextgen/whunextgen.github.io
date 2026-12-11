@@ -84,8 +84,10 @@ ok(JSON.stringify(ofAchMine.map((r) => r.seq)) === JSON.stringify([s2]), '作者
 ok((await call(A, 'select count(*)::int c from api.promotion_of_achievement where achievement_id = $1', [AC2]))[0].c === 0, '没关联的成果下没有宣传');
 ok((await call(X, 'select count(*)::int c from api.promotion where seq = $1', [s2]))[0].c === 0, '旁人看不到这条宣传');
 
-// ---------- 五、重提保留原关联（不传成果）----------
+// ---------- 五、重提沿用原关联；另传一项成果直接拒绝（0328，与手册一致）----------
 await call(Q, 'select decide_promotion($1,$2,$3,$4,$5)', [s2, '退回', null, null, '补上时间地点']);
+await fails(A, 'select resubmit_promotion($1,$2,$3,$4,$5,$6)', [s2, '改挂到别的成果', false, null, null, AC2], /不能改挂/); n++;
+ok((await call(A, 'select status, achievement_id from api.promotion where seq = $1', [s2]))[0].status === 'returned', '改挂被拒后仍是已退回');
 await call(A, 'select resubmit_promotion($1,$2,$3,$4,$5)', [s2, '补上时间地点后重提', false, null, null]);
 ok((await call(A, 'select achievement_id from api.promotion where seq = $1', [s2]))[0].achievement_id === AC, '重提不传成果时保留原来的关联');
 
@@ -110,18 +112,29 @@ ok((await q('select status from feishu_outbox where id = $1', [ob]))[0].status =
 await call(Q, 'select edit_promotion_notice($1,$2,$3,$4,$5)', [s2, '虚构成果宣传（再改）', '再改一次', null, null]);
 ok((await q("select count(*)::int c from feishu_outbox where payload->>'edit_of' = $1", [String(ob)]))[0].c === 1, '再改只留一条 edit_of');
 
-// 认领了却没回音：超过 30 分钟放回队列，不算一次失败
+// 认领了却没回音：超过 30 分钟不再自动重发，置 failed 等人工核对（0328）
+const s5 = (await call(M, 'select submit_promotion($1,$2,$3,$4) as s', ['虚构第五条', true, '虚构通知五', '发通知']))[0].s;
+await call(Q, 'select decide_promotion($1,$2,$3)', [s5, 'approve', '发通知']);
+const ob5 = (await q("select (published #>> '{feishu,outbox_id}')::bigint id from promotion where seq = $1", [s5]))[0].id;
+await anon(() => q('select * from outbox_take(50)'));
+ok((await q('select status from feishu_outbox where id = $1', [ob5]))[0].status === 'sending', '第五条被认领');
+await q("update feishu_outbox set updated_at = now() - interval '31 minutes' where id = $1", [ob5]);
+const retaken = await anon(() => q('select * from outbox_take(50)'));
+ok(!retaken.some((t) => String(t.msg_id) === String(ob5)), '超过 30 分钟不再放回队列重发');
+const stale = (await q('select status, attempts, last_error from feishu_outbox where id = $1', [ob5]))[0];
+ok(stale.status === 'failed', '发送中断的置 failed 等人工核对');
+ok(/不确定是否已发出/.test(stale.last_error) && /不自动重发/.test(stale.last_error), '原因写明不确定是否已发出');
+ok(stale.attempts === 1, '不再重新认领，attempts 不加一');
+// 停在 failed 的不会被自动再发；迟到的回执也不改它（status 不在 queued/sending）
+await anon(() => q('select outbox_done($1, true)', [ob5]));
+ok((await q('select status from feishu_outbox where id = $1', [ob5]))[0].status === 'failed', '迟到的成功回执不改已置 failed 的那条');
+
+// 发送端明确回报没发出：回到 queued，可以再发一次
 const s4 = (await call(M, 'select submit_promotion($1,$2,$3,$4) as s', ['虚构第四条', true, '虚构通知四', '发通知']))[0].s;
 await call(Q, 'select decide_promotion($1,$2,$3)', [s4, 'approve', '发通知']);
 const ob4 = (await q("select (published #>> '{feishu,outbox_id}')::bigint id from promotion where seq = $1", [s4]))[0].id;
 await anon(() => q('select * from outbox_take(50)'));
 ok((await q('select status from feishu_outbox where id = $1', [ob4]))[0].status === 'sending', '第四条被认领');
-await q("update feishu_outbox set updated_at = now() - interval '31 minutes' where id = $1", [ob4]);
-// 同一次 outbox_take 里先放回队列、随即重新认领，计一次尝试
-const retaken = await anon(() => q('select * from outbox_take(50)'));
-ok(retaken.some((t) => String(t.msg_id) === String(ob4)), '超过 30 分钟放回队列并重新认领');
-ok((await q('select status, attempts from feishu_outbox where id = $1', [ob4]))[0].attempts === 2, '重新认领计一次尝试');
-// 发送端回报没发出：回到 queued
 await anon(() => q('select outbox_done($1, false, $2)', [ob4, '虚构发送失败']));
 ok((await q('select status from feishu_outbox where id = $1', [ob4]))[0].status === 'queued', '没发出的回到排队');
 
@@ -155,19 +168,30 @@ ok(JSON.stringify(await nav(D)) === '[true]', '中心负责人看得到群通知
 ok(JSON.stringify(await nav(M)) === '[false]', '普通成员看不到');
 ok((await as('', () => q('select * from api.promotion_navigation'))).length === 0, '没登录就没有导航行');
 
-// ---------- 十、#225-5 网站：同一天同 slug 拒绝；起始日是常量函数 ----------
+// ---------- 十、#225-5 网站：同一天同 slug 自动加 -2、-3；起始日是常量函数 ----------
 ok((await q('select promotion_site_since() as t'))[0].t.toISOString() === new Date('2026-09-12T16:00:00.000Z').toISOString(), '起始日收成常量函数');
 const site = { title: '虚构新闻', category: 'News', summary: '一句话摘要', slug: 'fake-news' };
 await call(Q, 'select queue_promotion_website($1,$2)', [s4, JSON.stringify(site)]);
-ok((await q('select site_state, site_slug from promotion where seq = $1', [s4]))[0].site_slug === 'fake-news', '第一条网站新闻排队');
-await fails(Q, 'select queue_promotion_website($1,$2)', [s2, JSON.stringify(site)], /同一天已有同名文件名/); n++;
-// 换个文件名可以
-await call(Q, 'select queue_promotion_website($1,$2)', [s2, JSON.stringify({ ...site, slug: 'fake-news-2' })]);
-ok((await q('select site_state from promotion where seq = $1', [s2]))[0].site_state === 'queued', '换 slug 之后可以提');
+ok((await q('select site_slug from promotion where seq = $1', [s4]))[0].site_slug === 'fake-news', '第一条网站新闻排队，文件名不加序号');
+// 同一天同一个 slug：不报错，自动加 -2
+await call(Q, 'select queue_promotion_website($1,$2)', [s2, JSON.stringify(site)]);
+const r2 = (await q('select site_slug, site_state from promotion where seq = $1', [s2]))[0];
+ok(r2.site_slug === 'fake-news-2', '同日同 slug 自动加 -2');
+ok(r2.site_state === 'queued', '加序号后照常排队');
+// 第三条同 slug 加 -3；除文件名外其余字段原样保存
+await call(Q, 'select queue_promotion_website($1,$2)', [s5, JSON.stringify(site)]);
+const r5 = (await q('select site_slug, site_title, site_state from promotion where seq = $1', [s5]))[0];
+ok(r5.site_slug === 'fake-news-3', '第三条同日同 slug 加 -3');
+ok(r5.site_title === '虚构新闻', '自动加序号不动标题');
 // 改到另一天就不算冲突，可以再用原来的文件名
 await q("update promotion set decided_at = decided_at - interval '1 day', site_state = null where seq = $1", [s2]);
 await call(Q, 'select queue_promotion_website($1,$2)', [s2, JSON.stringify(site)]);
-ok((await q('select site_slug from promotion where seq = $1', [s2]))[0].site_slug === 'fake-news', '另一天同名不算冲突');
+ok((await q('select site_slug from promotion where seq = $1', [s2]))[0].site_slug === 'fake-news', '另一天同名不加序号');
+// 加序号的临时变量不能占掉英文摘要（曾经误用 se，把 site_summary_en 写成 slug）
+await q("update promotion set site_state = null where seq = $1", [s5]);
+await call(Q, 'select queue_promotion_website($1,$2)', [s5, JSON.stringify({ ...site, slug: 'fake-news-2', summary_en: 'One-line summary' })]);
+const r5en = (await q('select site_slug, site_summary_en from promotion where seq = $1', [s5]))[0];
+ok(r5en.site_slug === 'fake-news-2' && r5en.site_summary_en === 'One-line summary', '加序号不占英文摘要');
 
 // ---------- 十一、#225-6 文案：本次新增的中文键都在英文词典里；页面不用请假、缺席、补看 ----------
 const dict = readFileSync('web/src/i18n-en.ts', 'utf8');

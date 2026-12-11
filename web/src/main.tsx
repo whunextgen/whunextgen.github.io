@@ -28,7 +28,7 @@ import { PaletteTrialBar } from './pages/Palette';
 import { PromotionPage } from './pages/Promotion';
 import { PaperPostPage } from './pages/PaperPost';
 import { ParallelReportPage } from './pages/ParallelReport';
-import { restorePalette } from './palettes';
+import { applySitePalette, restorePalette } from './palettes';
 import { People } from './pages/People';
 import { PathPage } from './path';
 import { IteratePage } from './iterate';
@@ -162,6 +162,9 @@ function PortalApp() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);   // undefined 加载中，null 未登录
   const [error, setError] = useState('');
   const [open, setOpen] = useState(false);   // 窄屏上的导航抽屉
+  // 全站名称和配色（0542）：投票结果由中心负责人采用后写进设置，这里按设置显示
+  const [siteName, setSiteName] = useState<string | null>(null);
+  useEffect(() => { if (!me) return; view<{ name: string | null; palette: string | null }>('site_setting').then((r) => { setSiteName(r[0]?.name ?? null); applySitePalette(r[0]?.palette); }, () => {}); }, [me]);
   // 窄屏抽屉的键盘焦点（#123）：收起时导航不可聚焦；展开时背景不可聚焦、焦点进导航；收起后回到「菜单」按钮；Esc 收起
   const sbRef = useRef<HTMLElement>(null), bodyRef = useRef<HTMLDivElement>(null), menuRef = useRef<HTMLButtonElement>(null), wasOpen = useRef(false);
   const [narrow, setNarrow] = useState(() => typeof matchMedia === 'function' && matchMedia('(max-width:960px)').matches);
@@ -188,7 +191,8 @@ function PortalApp() {
   const [inTopic, setInTopic] = useState(false);
   const [hrNav,setHrNav]=useState({manage:false,recruit:false,calendar:false,onboarding:false,personnel:false,exits:false});
   const [scholar, setScholar] = useState(false);   // 填写本人的谷歌学术主页
-  // 群通知记录一栏按 can_notice 显示（#225-3）：照 hr_navigation 的做法，单独取一个小视图，并进导航用的 me
+  // 群通知记录一栏按 can_notice 显示（#225-3）：照 hr_navigation 的做法，单独取一个小视图。
+  // 0328：这两项只随登录身份变，登录后取一次即可，不再每次切换路由都重新取
   const [canNotice, setCanNotice] = useState(false);
   // 财务人事会议（0324）：只有参会人边栏上有这一项
   const [finmeet, setFinmeet] = useState(false);
@@ -197,7 +201,7 @@ function PortalApp() {
     if (!uid) return;
     view<{ can_notice: boolean }>('promotion_navigation').then((rows) => setCanNotice(!!rows[0]?.can_notice)).catch(() => setCanNotice(false));
     view<{ member: boolean }>('finmeet_navigation').then((rows) => setFinmeet(!!rows[0]?.member)).catch(() => setFinmeet(false));
-  }, [uid, route]);
+  }, [uid]);
   useEffect(() => {
     if (!uid) return;
     Promise.all([view<Project>('project'), view<ProjectTag>('project_tag')]).then(([ps, tags]) => {
@@ -312,7 +316,7 @@ function PortalApp() {
   return (
     <div className={`shell${open ? ' nav-open' : ''}`}>
       <aside className="sb" ref={sbRef}>
-        <a className="brand" href="#/"><i aria-hidden="true"><Mark /></i><span><b>{t('正则')}</b><span>{t('CLAIN 中台')}</span></span></a>
+        <a className="brand" href="#/"><i aria-hidden="true"><Mark /></i><span><b>{siteName && siteName !== '正则' ? siteName : t('正则')}</b><span>{t('CLAIN 中台')}</span></span></a>
         <nav aria-label={t('导航')}>
           {groups.map((g) => (
             <div className={`sg${inGroup(g) ? ' cur' : ''}`} key={g.key}>

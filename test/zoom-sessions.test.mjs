@@ -28,7 +28,8 @@ const cfp = (await q("select id, target, payload from feishu_outbox where payloa
 assert.equal(cfp.target, 'group'); assert.deepEqual(cfp.payload.ref, { session: s.id, kind: 'cfp' }); assert.match(cfp.payload.text, /会议链接：https:\/\/vc\.feishu\.cn\/j\/111222333/); n++;
 // 本迁移以前发的那一条没有 ref（线上的 1176）：去掉 ref 模拟，两条都标为已发
 const legacy = (await q("insert into feishu_outbox(target,payload,status,sent_at) select target, payload - 'ref', 'sent', now() from feishu_outbox where id=$1 returning id", [cfp.id]))[0].id;
-await q("update feishu_outbox set status='sent', sent_at=now() where id=$1", [cfp.id]);
+// 0328：征稿卡片停在发送中（worker 已认领、还没回执）时也要对上，另写 edit_of，不覆盖 worker 已读走的 payload
+await q("update feishu_outbox set status='sending' where id=$1", [cfp.id]);
 const before = (await q('select max(id)::int m from feishu_outbox'))[0].m;
 
 // 下一轮读日历：说明里写着 Zoom → 以 Zoom 为准（已有的场次也改）；只改链接，不发更改通知，把发出的征稿卡片原地改
@@ -38,6 +39,8 @@ assert.deepEqual([s.cal_url, s.zoom_id, s.zoom_pwd], ['https://zoom.us/j/8997182
 let rows = await q('select id, target, payload from feishu_outbox where id > $1 order by id', [before]);
 assert.equal(rows.filter((r) => /时间更改/.test(r.payload.text)).length, 0); n++;
 assert.deepEqual(rows.map((r) => Number(r.payload.edit_of)).sort(), [cfp.id, legacy].sort()); n++;          // 新旧两条都对上
+assert.match((await q('select payload from feishu_outbox where id = $1', [cfp.id]))[0].payload.text, /vc\.feishu\.cn/); n++;   // 发送中那条的原 payload 没被改掉
+await q("update feishu_outbox set status='sent', sent_at=now() where id=$1", [cfp.id]);
 const ed = rows[0].payload;
 assert.equal(rows[0].target, 'group'); n++;
 assert.ok(!JSON.stringify(ed).includes('vc.feishu.cn')); n++;                                                 // Zoom 会不给飞书链接

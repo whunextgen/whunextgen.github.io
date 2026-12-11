@@ -80,6 +80,15 @@ NOW = '2026-12-03T18:01:00+08:00'; await tick(); await tick();
 rows = (await fresh()).filter((r) => r.payload.edit_of);
 assert.deepEqual(rows.map((r) => Number(r.payload.edit_of)).sort(), [...sess.agenda_outbox].map(Number).sort()); n++;
 assert.deepEqual(rows[0].payload.card.list.items, ['1. 虚构单元一（口头报告 10 分钟）', '2. 虚构单元二（海报 5 分钟）']); n++;
+// 0328：议程卡片停在发送中（worker 已认领、还没回执）时也要另写 edit_of，不覆盖 worker 已读走的 payload
+await q("delete from feishu_outbox where payload->>'edit_of' = any($1::text[])", [sess.agenda_outbox.map(String)]);
+await q("update feishu_outbox set status = 'sending' where id = any($1)", [sess.agenda_outbox]);
+await q("update snapshot_pitch set minutes = 15 where id = $1", [P2]);
+NOW = '2026-12-03T18:02:00+08:00'; await tick();
+rows = (await fresh()).filter((r) => r.payload.edit_of);
+assert.deepEqual(rows.map((r) => Number(r.payload.edit_of)).sort(), [...sess.agenda_outbox].map(Number).sort()); n++;
+assert.match(JSON.stringify(rows[0].payload.card.list.items), /海报 15 分钟/); n++;
+assert.match((await q('select payload from feishu_outbox where id = $1', [sess.agenda_outbox[0]]))[0].payload.text, /口头报告 10 分钟/); n++;
 // 开会以后不再改
 await q("update snapshot_pitch set format = 'oral', minutes = 10 where id = $1", [P2]);
 NOW = '2026-12-03T19:00:00+08:00'; await tick();

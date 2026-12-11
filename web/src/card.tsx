@@ -21,7 +21,7 @@ interface TodayMine { day: string; period_start: string; day_no: number; rev_don
 interface Challenge { code: string; seq: number; title: string; detail: string | null; need: number; reward: string; progress: number; semester: string }
 interface TitleMine { code: string; seq: number; name: string; rule: string; earned: boolean }
 interface PraiseRow { id: string; from_user: string; from_name: string; to_user: string; to_name: string; virtue: 'yuan' | 'heng' | 'li' | 'zhen'; period_start: string; note: string | null; created_at: string }
-interface CoinMine { balance: string; expiring: string; next_expiry: string | null; price: string | null; rate: string | null; salary: string | null; nominal?: string; real?: string }
+interface CoinMine { balance: string; expiring: string; next_expiry: string | null; price: string | null; rate: string | null; salary: string | null; nominal?: string; real?: string; real_frozen?: string }
 interface TaskRule { code: string; label: string; amount: string; quarter_cap: number | null; streak: Record<string, number> | null; unit: string | null; sort: number; quarter_total_cap: string }
 interface TaskAward { id: string; user_id: string; code: string; label: string; amount: string; q_start: string; note: string | null; created_at: string; capped?: string | null }
 interface CoinRow { id: string; kind: 'salary' | 'mint' | 'invest' | 'expire' | 'adjust' | 'task'; amount: string; expires_on: string | null; project_name: string | null; note: string | null; created_at: string }
@@ -221,6 +221,7 @@ export function MyCard({ me, todoCount, todo, register, requests, petty, initiat
           <div className="ir-mono"><span>{t('名义币 · 实际币')}</span><span>{coin?.salary != null ? t('每期发放 {0} 名义币', { 0: n1(coin.salary) }) : t('本身份的发放额度未定')}</span></div>
           <div className="ir-num">{n1(coin?.nominal)}<i> {t('名义币')}</i></div>
           <div className="ir-num" style={{ fontSize: 30, marginTop: 2 }}>{n1(coin?.real)}<i> {t('实际币（不过期）')}</i></div>
+          {num(coin?.real_frozen) > 0 && <p className="ir-hint">{t('另有 {0} 实际币已冻结：离开中心期间不能投入或兑换，重新在岗后恢复。', { 0: n1(coin?.real_frozen) })}</p>}
           <div className="ir-kv"><span>{t('季末作废')}<b>{n1(coin?.nominal)}</b></span><span>{t('最近到期日')}<b>{coin?.next_expiry ? day(coin.next_expiry) : '—'}</b></span><span>{t('卡时标价')}<b>{price ? t('{0} / 卡时', { 0: n1(price) }) : t('未定')}</b></span></div>
           {num(coin?.balance) > 0 ? <div className="ir-acts"><button className="sm" onClick={() => setAct(investAct())}>{t('投给研究单元')}</button></div> : null}
           {data.ledger.length > 0 && <ul className="ir-sc">{[...data.ledger].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 5).map((l) =>
@@ -240,6 +241,11 @@ export function MyCard({ me, todoCount, todo, register, requests, petty, initiat
           <div className="ir-mono"><span>{t('嘉许 · 每期限两次')}</span><span>{tn('本期尚可给出 {0} 次', { 0: Math.max(0, 2 - gaveNow) })}</span></div>
           <div className="ir-pz">{VIRTUE.map(([k, g, w]) => <div key={k}><b>{g}</b><span>{gotPraise(k)}</span><small>{w}</small></div>)}</div>
           {gaveNow < 2 && <div className="ir-acts"><button className="sm ghost" onClick={() => setAct(praiseAct())}>{t('嘉许一位同伴')}</button></div>}
+          {gaveNow > 0 && <ul className="ir-sc">{data.praise.filter((x) => x.from_user === me.id && x.period_start === per).map((x) =>
+            <li key={x.id}><span>{t('本期给 {to_name}', { to_name: x.to_name })}</span>
+              <em><button className="sm ghost" onClick={() => setAct({ title: t('撤回嘉许'), label: t('撤回'), fields: [],
+                hint: t('撤回本期给 {to_name} 的这次嘉许（{0}），对方的这一项随之减去，本期可以再给一次。', { to_name: x.to_name, 0: VIRTUE.find(([k]) => k === x.virtue)?.[1] ?? '' }),
+                run: () => rpc('withdraw_praise', { id: x.id }) })}>{t('撤回')}</button></em></li>)}</ul>}
           {data.praise.filter((x) => x.to_user === me.id).length > 0 && <ul className="ir-sc">{data.praise.filter((x) => x.to_user === me.id).sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 4).map((x) =>
             <li key={x.id}><span>{x.from_name}{x.note ? t('：{note}', { note: x.note }) : ''}</span><em>{VIRTUE.find(([k]) => k === x.virtue)?.[1]}</em></li>)}</ul>}
         </section>
