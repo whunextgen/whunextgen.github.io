@@ -7,7 +7,9 @@ import { t, tn, LOCALE } from '../i18n';
 // 工资（0187）：只发基本工资。职级 × 序列定基本工资；每月一张工资表，名单由财务岗手动选定；
 // 金额默认取职级，改了要写原因；确认后锁定。财务岗、中心负责人看全部，本人只看自己已确认的工资条。
 interface Grade { id: string; track: string; grade: string; label: string; base: string; active: boolean; people: number; updated_by_name: string | null; updated_at: string }
-interface Month { month: string; status: 'draft' | 'confirmed'; legacy: boolean; note: string | null; people: number; total: string; labor_n?: number; labor_total?: string; labor_pending?: number; created_by_name: string | null; confirmed_by_name: string | null; confirmed_at: string | null }
+interface Month { month: string; status: 'draft' | 'submitted' | 'approved' | 'confirmed'; legacy: boolean; note: string | null; people: number; total: string; labor_n?: number; labor_total?: string; labor_pending?: number; created_by_name: string | null; confirmed_by_name: string | null; confirmed_at: string | null;
+  submitted_by_name: string | null; submitted_at: string | null; director_by_name: string | null; director_at: string | null; return_note: string | null;
+  can_submit: boolean; can_director_decide: boolean; can_confirm_pay: boolean }
 interface Line { id: string; month: string; person_id: string; person_name: string; grade_label: string | null; base: string; amount: string; adjust_note: string | null; campus: 'in' | 'out' | null; status: string; legacy: boolean; mine: boolean; charge_line_id?: string | null; charge_label?: string | null }
 interface P { id: string; name: string; kind: string | null; status: string; pay_grade_id: string | null; grade_label: string | null; base: string | null }
 type Act = { title: string; hint?: string; fields: Field[]; submit?: string; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> };
@@ -29,7 +31,7 @@ function Mine() {
   return (
     <div className="wb">
       <h2>{t('我的工资')}</h2>
-      <p className="hint">{t('财务岗确认后的各月工资条。工资只发基本工资，金额按职级定；与基本工资不同的，写有原因。有疑问请在本页点「遇到问题？」。')}</p>
+      <p className="hint">{t('中心负责人确认、财务岗支出确认后的各月工资条。工资只发基本工资，金额按职级定；与基本工资不同的，写有原因。有疑问请在本页点「遇到问题？」。')}</p>
       {rows.length === 0 ? <Empty>{t('你目前没有工资记录。')}</Empty> : <div className="scroll"><table>
         <thead><tr><th>{t('月份')}</th><th>{t('职级')}</th><th className="num">{t('基本工资')}</th><th className="num">{t('实发')}</th><th>{t('说明')}</th></tr></thead>
         <tbody>{rows.map((l) => <tr key={l.id}><td>{ym(l.month)}</td><td>{l.grade_label ?? '—'}</td><td className="num">{money(l.base)}</td><td className="num"><b>{money(l.amount)}</b></td>
@@ -109,9 +111,12 @@ function Manage({ me }: { me: Me }) {
         <div className="tabs" style={{ marginBottom: 12 }}>{months.map((m) => <button key={m.month} aria-pressed={m.month === cur?.month} onClick={() => setSel(m.month)}>
           {ym(m.month)} {m.status === 'draft' ? t('（草稿）') : ''}</button>)}</div>
         {cur && <>
-          <p>{ym(cur.month)}{tn('：{people} 人，合计 {0} 元。', { people: cur.people, 0: <b>{money(cur.total)}</b> })}{(cur.labor_n ?? 0) > 0 && tn('另有课题提报的劳务 {0} 笔，合计 {1} 元。', { 0: cur.labor_n ?? 0, 1: <b>{money(cur.labor_total ?? 0)}</b> })}{cur.status === 'confirmed'
-            ? <><Badge tone="ok">{t('已确认')}</Badge> {cur.legacy ? t('自飞书「工资绩效表」导入，金额为当时实发（含当时的补贴和津贴）。') : `${cur.confirmed_by_name ?? ''} ${bj(cur.confirmed_at)}`}</>
-            : <Badge tone="warn">{t('草稿')}</Badge>}{cur.note && <span className="sub2"> {cur.note}</span>}</p>
+          <p>{ym(cur.month)}{tn('：{people} 人，合计 {0} 元。', { people: cur.people, 0: <b>{money(cur.total)}</b> })}{(cur.labor_n ?? 0) > 0 && tn('另有课题提报的劳务 {0} 笔，合计 {1} 元。', { 0: cur.labor_n ?? 0, 1: <b>{money(cur.labor_total ?? 0)}</b> })}{
+            cur.status === 'confirmed' ? <><Badge tone="ok">{t('已确认')}</Badge> {cur.legacy ? t('自飞书「工资绩效表」导入，金额为当时实发（含当时的补贴和津贴）。') : `${cur.confirmed_by_name ?? ''} ${bj(cur.confirmed_at)}`}</>
+            : cur.status === 'approved' ? <><Badge tone="pri">{t('中心负责人已确认，待支出确认')}</Badge> {cur.director_by_name ?? ''} {bj(cur.director_at)}</>
+            : cur.status === 'submitted' ? <><Badge tone="warn">{t('待中心负责人确认')}</Badge> {cur.submitted_by_name ?? ''} {bj(cur.submitted_at)}</>
+            : <Badge tone="warn">{t('草稿')}</Badge>}{cur.note && <span className="sub2"> {cur.note}</span>}{cur.return_note && <span className="sub2"> {t('退回原因：{0}', { 0: cur.return_note })}</span>}</p>
+          {edit && cur.status === 'draft' && <p className="hint">{t('编好后点「提交确认」：工资表转为待中心负责人确认，此后不能再改；中心负责人确认后，财务岗再点「支出确认」才计入支出。')}</p>}
           {edit && <div className="acts">
             {draft && <button className="sm" disabled={addable.length === 0} onClick={() => setAct({ title: t('列入 {0} 工资表', { 0: ym(cur.month) }), hint: t('可一次勾选多人，金额取各人当前职级的基本工资。只列出已定职级、还没列入本月的人员。'), fields: [
               { name: 'people', label: t('人员'), type: 'multi', options: addable.map((p) => [p.id, t('{name}（{grade_label}）', { name: p.name, grade_label: p.grade_label })]) }, { name: 'campus', label: t('校内或校外'), options: [['in', t('校内')], ['out', t('校外')]], value: 'in' }],
@@ -120,11 +125,19 @@ function Manage({ me }: { me: Me }) {
             {draft && <button className="sm ghost" disabled={lines.length === 0 || lineOpts.length === 0} onClick={() => setAct({ title: t('全部计入劳务行'), submit: t('全部计入'),
               hint: t('本月还没计入劳务行的工资条，都计入所选的劳务行（如中心公共开支的固定工资行）。合计超出这一行剩余的整批计入不了。'),
               fields: [{ name: 'line', label: t('劳务行'), options: lineOpts }], run: (v) => rpc('charge_salary_month', { month: cur.month, line: v.line }) })}>{t('全部计入')}</button>}
-            {draft && <button className="sm" disabled={lines.length === 0} onClick={() => setAct({ title: t('确认 {0} 工资表', { 0: ym(cur.month) }), hint: t('{people} 人，合计 {0} 元。确认后锁定，本人即可看到自己的工资条。', { people: cur.people, 0: money(cur.total) }), fields: [], submit: t('确认工资表'),
-              run: () => rpc('confirm_salary_month', { month: cur.month }) })}>{t('确认工资表')}</button>}
+            {draft && <button className="sm" disabled={lines.length === 0} onClick={() => setAct({ title: t('提交确认 {0} 工资表', { 0: ym(cur.month) }), hint: t('{people} 人，合计 {0} 元。提交后不能再改，等中心负责人确认。', { people: cur.people, 0: money(cur.total) }), fields: [], submit: t('提交确认'),
+              run: () => rpc('submit_salary_month', { month: cur.month }) })}>{t('提交确认')}</button>}
+            {cur.status === 'submitted' && cur.can_director_decide && <>
+              <button className="sm" onClick={() => setAct({ title: t('确认 {0} 工资表', { 0: ym(cur.month) }), hint: t('{people} 人，合计 {0} 元。确认后等财务岗点「支出确认」，本人才看得到工资条。', { people: cur.people, 0: money(cur.total) }), fields: [], submit: t('确认'),
+                run: () => rpc('director_decide_salary_month', { month: cur.month, ok: true, note: null }) })}>{t('确认')}</button>
+              <button className="sm ghost danger" onClick={() => setAct({ title: t('退回 {0} 工资表', { 0: ym(cur.month) }), hint: t('退回后回到草稿，财务岗修改后可以再提交。退回原因会私信财务岗。'), fields: [{ name: 'note', label: t('退回原因'), type: 'area' }], submit: t('退回'), danger: true,
+                run: (v) => rpc('director_decide_salary_month', { month: cur.month, ok: false, note: v.note }) })}>{t('退回')}</button>
+            </>}
+            {cur.status === 'approved' && cur.can_confirm_pay && <button className="sm" onClick={() => setAct({ title: t('支出确认 {0} 工资表', { 0: ym(cur.month) }), hint: t('{people} 人，合计 {0} 元。支出确认后计入支出，并私信每人工资条，本人即可看到自己的工资条。', { people: cur.people, 0: money(cur.total) }), fields: [], submit: t('支出确认'),
+              run: () => rpc('confirm_salary_month', { month: cur.month }) })}>{t('支出确认')}</button>}
             {draft && <button className="sm ghost danger" onClick={() => setAct({ title: t('删除 {0} 工资表', { 0: ym(cur.month) }), hint: t('草稿连同名单一起删除。'), fields: [], danger: true, submit: t('删除'),
               run: async () => { await rpc('delete_salary_month', { month: cur.month }); setSel(null); } })}>{t('删除草稿')}</button>}
-            {cur.status === 'confirmed' && !cur.legacy && <button className="sm ghost" onClick={() => setAct({ title: t('撤回确认 {0} 工资表', { 0: ym(cur.month) }), hint: t('撤回后本人暂时看不到这个月的工资条，改完再确认。原因会记在工资表上。'),
+            {cur.status === 'confirmed' && !cur.legacy && <button className="sm ghost" onClick={() => setAct({ title: t('撤回确认 {0} 工资表', { 0: ym(cur.month) }), hint: t('撤回后本人暂时看不到这个月的工资条，改完要重新提交中心负责人确认。原因会记在工资表上。'),
               fields: [{ name: 'note', label: t('撤回原因'), type: 'area' }], run: (v) => rpc('unconfirm_salary_month', { month: cur.month, note: v.note }) })}>{t('撤回确认')}</button>}
           </div>}
           {draft && blocked && <p className="hint">{blocked}</p>}

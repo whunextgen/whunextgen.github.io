@@ -160,7 +160,7 @@ assert.equal((await ex(LC)).used, 8000, '不计入即撤掉'); n++;
 const sl = await as(F, () => one('select charge_line_id, charge_label from api.salary_line where id = $1', [SX]));
 assert.deepEqual(sl, { charge_line_id: LC, charge_label: 'ZP0 虚构中心固定工资' }, '工资条写计入的劳务行'); n++;
 const E3 = (await as(O, () => one(prop(LL, Y, '2026-12-01', 1000)))).v;
-await raises('有待确认的提报不能确认工资表', /本月还有 1 笔课题提报的劳务待确认，先确认或退回/, F, "select confirm_salary_month('2026-12-01')");
+await raises('有待确认的提报不能提交确认', /本月还有 1 笔课题提报的劳务待确认，先确认或退回/, F, "select submit_salary_month('2026-12-01')");
 await as(F, () => q('select decide_labor($1, true)', [E3]));
 const sm = await as(F, () => one("select labor_n, labor_total::float8 t, labor_pending from api.salary_month where month = '2026-12-01'"));
 assert.deepEqual(sm, { labor_n: 2, t: 3500, labor_pending: 0 }, '工资表带课题提报的劳务笔数、合计'); n++;
@@ -192,7 +192,9 @@ const h4 = page(await meOf(F), '04');
 assert.ok(new RegExp(`data-line="${LL}"[^>]*>[\\s\\S]*?经工资表发放`).test(h4) && !new RegExp(`data-line="${LM}"[^>]*>(?:(?!</tr>)[\\s\\S])*经工资表发放`).test(h4), '04：劳务行写经工资表发放'); n++;
 await as(O, () => q('select withdraw_labor($1)', [E4]));
 
-// ---------- 工资表确认：已入账 ----------
+// ---------- 工资表确认：已入账（0592：提交 → 中心负责人确认 → 支出确认） ----------
+await as(F, () => q("select submit_salary_month('2026-12-01')"));
+await as(D, () => q("select director_decide_salary_month('2026-12-01', true, null)"));
 await as(F, () => q("select confirm_salary_month('2026-12-01')"));
 assert.deepEqual(await ex(LL), { used: 3500, actual: 3500, pending: 0 }, '工资表确认后算已入账'); n++;
 await raises('工资表确认后不能再提报那个月', /2026-12 的工资表已确认，不能再提报/, O, prop(LL, X, '2026-12-01', 100));
