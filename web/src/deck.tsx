@@ -454,6 +454,9 @@ function Settings({ m, sync, tr, people, setAct, onClose }: { m: Meeting; sync?:
       hint: t('选出这个名字对应的成员，即为其签到；以后用这个名字的自动对上。'), fields: [{ name: 'user', label: t('成员'), options: ppl }], run: (v) => rpc('claim_name', { event: m.id, name: n, user: v.user }) })}>{n}</button>)}</p>}
     {!m.open && <p className="dk-hint">{t('录音补漏（选用）：')}{!tr ? t('散会约 1–2 小时后取飞书妙记或 Zoom 云录制的逐字稿，从中找出会上提的质疑，放进各份的「质疑」页待记入，讨论结束后 7 天内可记入。')
       : !tr.body ? t('还没取到逐字稿（已试 {tries} 次）。{0}', { tries: tr.tries, 0: tr.note ?? '' }) : !tr.extracted_at ? t('已取到逐字稿 {chars} 字，正在找会上提的质疑。', { chars: tr.chars }) : t('已从逐字稿里找到 {0} 条质疑，在各份的「质疑」页核对。{1}', { 0: tr.drafts ?? 0, 1: tr.extract_note ?? '' })}</p>}
+    {!m.open && tr?.extracted_at && (tr.confirmed_at
+      ? <p className="dk-hint">{t('录音整理已由 {0} 核对完毕，录音整理币按组织者平分。', { 0: tr.confirmed_by_name ?? '—' })}</p>
+      : <div className="dk-row"><button className="sm" onClick={() => setAct({ title: t('录音整理核对完毕'), label: t('核对完毕'), hint: t('各份的「质疑」页都核对过、该记入的已记入后再点。点了以后记录音整理币，按本场的组织者平分。'), fields: [], run: () => rpc('confirm_transcript', { event: m.id }) })}>{t('核对完毕')}</button></div>)}
   </aside>;
 }
 

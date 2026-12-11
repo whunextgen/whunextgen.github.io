@@ -9,7 +9,7 @@ import { t, tn } from '../i18n';
 // 文件只在浏览器里读；先列出与中台现有记录的差异，确认后才写入。重复导入不重复写入。
 
 interface Row { line: number; on: string; voucher: string; title: string; code: string; name: string; income: number; expense: number; balance: number | null }
-interface Ledger { project: string; opening: number; hasOpening: boolean; rows: Row[]; ending: number | null; skipped: { line: number; text: string; why: string }[]; noCtrl: boolean }
+interface Ledger { project: string; cardNo: string | null; opening: number; hasOpening: boolean; rows: Row[]; ending: number | null; skipped: { line: number; text: string; why: string }[]; noCtrl: boolean }
 
 const COL: [keyof typeof IDX, RegExp][] = [['ctrl', /额度控制/], ['on', /凭证日期|日期/], ['voucher', /凭证编号|凭证号/], ['title', /摘要/], ['code', /科目编号|科目代码/], ['name', /科目名称/], ['income', /收入/], ['expense', /支出/], ['balance', /余额/]];
 const IDX = { on: -1, voucher: -1, title: -1, code: -1, name: -1, income: -1, expense: -1, balance: -1, ctrl: -1 };
@@ -25,7 +25,9 @@ export function readLedger(tv: string[][]): Ledger {
   const head = tv.slice(0, h).flat().find((x) => /项目[：:]/.test(x)) ?? '';
   const project = (head.split(/项目[：:]/)[1] ?? '').trim();
   const at = (r: string[], k: keyof typeof IDX) => (idx[k] >= 0 ? (r[idx[k]] ?? '').trim() : '');
-  const out: Ledger = { project, opening: 0, hasOpening: false, rows: [], ending: null, skipped: [], noCtrl: true };
+  // 表头「项目：」后面打头的编号就是经费卡号（0354 起导入时和所选的卡对照）
+  const cardNo = (project.match(/^([A-Za-z0-9][A-Za-z0-9-]{3,})/) ?? [])[1] ?? null;
+  const out: Ledger = { project, cardNo, opening: 0, hasOpening: false, rows: [], ending: null, skipped: [], noCtrl: true };
   tv.slice(h + 1).forEach((r, i) => {
     const line = h + 2 + i, on = (at(r, 'on').match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/) ?? []).slice(1), title = at(r, 'title'), bal = amt(at(r, 'balance'));
     if (on.length < 3) { if (/年初余额/.test(title) && bal != null) { out.opening = bal; out.hasOpening = true; } return; }
@@ -76,7 +78,7 @@ export function LedgerImport({ card, reqs, onDone }: { card: Card; reqs: Req[]; 
       const r = await rpc('import_ledger', { card_id: card.card_id,
         rows: view.fresh.map((x) => ({ posted_on: x.on, voucher_no: x.voucher, title: x.title, amount: x.expense, school_code: x.code, school_name: x.name })),
         incomes: setIncome ? view.income.map((x) => ({ posted_on: x.on, voucher_no: x.voucher, title: x.title, amount: x.income, school_code: x.code, school_name: x.name })) : null,
-        opening: setIncome && led.hasOpening ? led.opening : null, balance: setBalance && led.ending != null ? led.ending : null, pooled }) as { added: number; matched?: number; skipped: number; amount: number; incomes: number };
+        opening: setIncome && led.hasOpening ? led.opening : null, balance: setBalance && led.ending != null ? led.ending : null, pooled, card_no: led.cardNo }) as { added: number; matched?: number; skipped: number; amount: number; incomes: number };
       setMsg(['ok', t('已导入：新增已入账支出 {added} 笔{0}，合计 {1}{2}{3}{4}。', { added: r.added, 0: r.matched ? t('，另有 {matched} 笔与在途的支出申请对应、已转为已入账', { matched: r.matched }) : '', 1: money(r.amount), 2: r.skipped ? t('；{skipped} 笔中台已有，未重复写入', { skipped: r.skipped }) : '', 3: setIncome ? t('；收入明细新增 {incomes} 笔，下达数和已到账按收入明细合计更新{0}', { incomes: r.incomes, 0: led.hasOpening ? t('，上年结转更新为 {0}', { 0: money(led.opening) }) : '' }) : '', 4: setBalance && led.ending != null ? t('；学校余额更新为 {0}', { 0: money(led.ending) }) : '' })]);
       setLed(null); setFile(''); onDone();
     } catch (e) { setMsg(['bad', (e as ApiError).message]); }
@@ -94,7 +96,9 @@ export function LedgerImport({ card, reqs, onDone }: { card: Card; reqs: Req[]; 
         <>
           <h4>{t('文件内容')} <span className="sub2">{file}</span></h4>
           <table><tbody>
-            <tr><th scope="row">{t('文件所属项目')}</th><td>{led.project || t('未注明')} <Badge tone="warn">{tn('请确认与本经费卡「{name} · {year} 年」一致', { name: card.name, year: card.year })}</Badge></td></tr>
+            <tr><th scope="row">{t('文件所属项目')}</th><td>{led.project || t('未注明')} {led.cardNo && led.cardNo !== (card.card_no ?? '').trim()
+              ? <Badge tone="bad">{t('文件里的卡号 {0} 和本经费卡 {1} 不一致，导入会被拒绝', { 0: led.cardNo, 1: card.card_no ?? '' })}</Badge>
+              : <Badge tone="warn">{tn('请确认与本经费卡「{name} · {year} 年」一致', { name: card.name, year: card.year })}</Badge>}</td></tr>
             <tr><th scope="row">{t('年初余额')}</th><td>{led.hasOpening ? money(led.opening) : t('未注明')}<span className="sub2"> {t('记为上年结转')}</span></td></tr>
             <tr><th scope="row">{t('收入')}</th><td>{view.income.length} {t('行，合计')} {money(view.incomeSum)}</td></tr>
             <tr><th scope="row">{t('支出')}</th><td>{view.spend.length} {tn('行，合计 {0}；其中 {1} 行中台已有，{2}，合计', { 0: money(view.spendSum), 1: view.spend.length - view.fresh.length, 2: <b>{view.fresh.length} {t('行将新增')}</b> })} {money(view.freshSum)}</td></tr>

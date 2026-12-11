@@ -44,6 +44,17 @@ export function parse(raw: string): string[][] {
 }
 export const amt = (s: string | undefined) => { const tv = (s ?? '').replace(/[,，¥￥\s]/g, ''); return /^-?\d+(\.\d+)?$/.test(tv) ? Number(tv) : null; };
 const date = (s: string | undefined) => { const m = (s ?? '').match(/^(\d{4})[-/.年]?(\d{1,2})[-/.月]?(\d{1,2})/); return m ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : null; };
+// 文件里的卡号对到中台的哪一张卡（0354）：卡号各年相同，不能按卡号文本直接对；按日期落在哪张卡的起止内取那一张，
+// 没给日期或落不进任何一张的，取唯一一张在用的卡；仍有几张的，返回 ambiguous，交人工处理
+export function pickCard<C extends { card_no: string; status: string; year: number; start_date: string; cutoff_date: string; settle_date?: string | null }>(cards: C[], no: string, on?: string | null): { card?: C; ambiguous?: number } {
+  const cs = cards.filter((c) => c.card_no.trim() === no.trim());
+  if (cs.length <= 1) return { card: cs[0] };
+  if (on) { const hit = cs.filter((c) => c.start_date <= on && on <= (c.settle_date ?? c.cutoff_date));
+    if (hit.length === 1) return { card: hit[0] }; }
+  const act = cs.filter((c) => c.status === 'active');
+  if (act.length === 1) return { card: act[0] };
+  return { ambiguous: cs.length };
+}
 const same = (a: number | null, b: string | null) => (a == null ? b == null : b != null && Math.abs(a - num(b)) < 0.005);
 
 export function SchoolImport({ finance }: { finance: boolean }) {
@@ -88,20 +99,21 @@ export function SchoolImport({ finance }: { finance: boolean }) {
     if (!data || !table) return null;
     const body = table.slice(head + 1), at = (r: string[], k: string) => (cols[k] >= 0 ? r[cols[k]] : undefined);
     if (kind === 'balance') {
-      // 卡号各年相同的项目：学校余额只与在用的、年度最新的那张卡核对
-      const byNo = new Map([...data.cards].sort((a, b) => Number(a.status === 'active') - Number(b.status === 'active') || a.year - b.year).map((c) => [c.card_no.trim(), c]));
-      return body.map((r, i) => { const no = (at(r, 'no') ?? '').trim(), card = byNo.get(no), balance = amt(at(r, 'balance')), frozen = amt(at(r, 'frozen')) ?? 0, available = amt(at(r, 'available'));
-        const why = !no ? t('缺少卡号') : /^(合计|小计|总计)/.test(no) ? t('合计行，非经费卡') : !card ? t('中台无该经费卡') : balance == null ? t('余额非数字') : '';
+      // 卡号各年相同的项目：学校余额只与在用的那张卡核对；同一卡号有几张在用的，不自动回写
+      return body.map((r, i) => { const no = (at(r, 'no') ?? '').trim(), pk = pickCard(data.cards, no), card = pk.card, balance = amt(at(r, 'balance')), frozen = amt(at(r, 'frozen')) ?? 0, available = amt(at(r, 'available'));
+        const why = !no ? t('缺少卡号') : /^(合计|小计|总计)/.test(no) ? t('合计行，非经费卡') : pk.ambiguous ? t('卡号 {no} 对应 {0} 张经费卡，请在经费卡页逐张回写', { no, 0: pk.ambiguous }) : !card ? t('中台无该经费卡') : balance == null ? t('余额非数字') : '';
         const changed = !!card && !why && !(same(balance, card.school_balance) && same(frozen, card.school_frozen ?? '0') && same(available ?? balance! - frozen, card.school_available));
         return { i, no, card, balance, frozen, available: available ?? (balance == null ? null : balance - frozen), why, changed, ok: !why && changed }; });
     }
-    const open = data.reqs.filter((r) => r.status === 'at_school'), cardNo = new Map(data.cards.map((c) => [c.card_id, c.card_no.trim()]));
+    const open = data.reqs.filter((r) => r.status === 'at_school');
     const posted = new Set(data.reqs.filter((r) => r.status === 'posted' && r.voucher_no).map((r) => r.voucher_no));
     const taken = new Set<string>();
     return body.map((r, i) => { const amount = amt(at(r, 'amount')), on = date(at(r, 'date')), voucher = (at(r, 'voucher') ?? '').trim(), no = (at(r, 'no') ?? '').trim(), memo = at(r, 'memo') ?? '';
       const rid = manual ? at(r, 'rid') : undefined;
-      const cand = amount == null ? [] : rid ? open.filter((q) => q.id === rid) : open.filter((q) => !taken.has(q.id) && Math.abs(num(q.amount) - amount) < 0.005 && (!no || cardNo.get(q.card_id ?? '') === no));
-      const why = amount == null || amount <= 0 ? t('金额非正数') : voucher && posted.has(voucher) ? t('该凭证号已入账') : cand.length === 0 ? t('未匹配到审核中的单据') : cand.length > 1 ? t('有 {length} 笔金额相同，请在入账跟踪中手工入账', { length: cand.length }) : !on ? t('缺少入账日期') : '';
+      // 有卡号的，先按卡号和日期对到一张卡，再按卡的 id 找单据（0354）
+      const pk = no ? pickCard(data.cards, no, on) : {}, cid = pk.card?.card_id;
+      const cand = amount == null || pk.ambiguous ? [] : rid ? open.filter((q) => q.id === rid) : open.filter((q) => !taken.has(q.id) && Math.abs(num(q.amount) - amount) < 0.005 && (!no || (!!cid && q.card_id === cid)));
+      const why = amount == null || amount <= 0 ? t('金额非正数') : voucher && posted.has(voucher) ? t('该凭证号已入账') : pk.ambiguous ? t('卡号 {no} 对应 {0} 张经费卡，请在入账跟踪中手工入账', { no, 0: pk.ambiguous }) : cand.length === 0 ? t('未匹配到审核中的单据') : cand.length > 1 ? t('有 {length} 笔金额相同，请在入账跟踪中手工入账', { length: cand.length }) : !on ? t('缺少入账日期') : '';
       const req = !why ? cand[0] : undefined; if (req) taken.add(req.id);
       return { i, amount, on, voucher, no, memo, req, why, ok: !why }; });
   }, [data, table, head, cols, kind, manual]);
@@ -256,9 +268,9 @@ export function Backfill() {
       if (/^(合计|小计|总计)/.test(no) || /^(合计|小计|总计)/.test(title)) return fail(t('合计行'));
       if (amount == null || amount <= 0) return fail(t('金额非正数'));
       if (!on) return fail(t('缺少入账日期'));
-      // 卡号各年相同的项目：取入账日期所在年度的那张卡，没有则取年度最新的
-      const cs = cards.filter((c) => c.card_no.trim() === no).sort((a, b) => b.year - a.year);
-      const c = cs.find((x) => x.year === Number(on.slice(0, 4))) ?? cs[0];
+      // 卡号各年相同的项目：取入账日期落在其起止内的那张卡
+      const pk = pickCard(cards, no, on), c = pk.card;
+      if (pk.ambiguous) return fail(t('卡号 {no} 对应 {0} 张经费卡，入账日期 {on} 落不进其中一张，请分开录入', { no, 0: pk.ambiguous, on }));
       if (!c) return fail(no ? t('中台无卡号为「{no}」的在用经费卡', { no }) : t('缺少经费卡号'));
       const subs = subjectsOf(data.subjects, c);
       const sb = subs.find((x) => x.name === sj || x.school_name === sj || x.code === sj) ?? (sj ? one(subs.filter((x) => x.name.includes(sj) || sj.includes(x.name))) : undefined);
