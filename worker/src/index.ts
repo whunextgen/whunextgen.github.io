@@ -74,6 +74,8 @@ export const VIEWS = new Set(['hr_summary','hr_interview_opportunity','hr_replac
   'aldine_op', 'aldine_people', 'aldine_manual', 'aldine_watch',
   // 会议线（0382–0383）
   'meeting_minutes', 'group_chat_setting', 'manual_node', 'transcript_setting', 'card_act_setting',
+  // 联动修补 m 线（0490）：GitHub 组织的邀请与移出
+  'gh_org_todo',
 ]);
 
 // 函数名 → 参数名与类型（按位置传给数据库函数）
@@ -310,6 +312,8 @@ export const RPC: Record<string, [string, string][]> = {
   // 助理轮转（0323）
   set_github_login: [['login', 'text']],
   confirm_github_login: [['user', 'uuid'], ['ok', 'boolean']],
+  // m 线（0490）：人事岗在 GitHub 组织里发了邀请或移出后登记已办
+  gh_org_done: [['id', 'uuid']],
   decide_assist_removal: [['id', 'uuid'], ['accept', 'boolean'], ['note', 'text']],
   assist_import: [['issues', 'jsonb'], ['prs', 'jsonb']],
   close_inquiry: [['id', 'uuid'], ['note', 'text']],
@@ -674,12 +678,25 @@ function githubBody(event: string, p: any): { text: string; url: string; btn: st
 }
 // GitHub 事件：校验签名后入队，由定时任务发到协助群；「反馈」议题的新评论和关闭另外私信提交人（0284）
 export async function githubWebhook(req: Request, env: Env, run: Run): Promise<Response> {
-  if (!env.GITHUB_WEBHOOK_SECRET) return json({ error: '未配置' }, 404);
+  // 没设密钥：照旧不收，但提醒中心负责人（一天一次，0490）
+  if (!env.GITHUB_WEBHOOK_SECRET) {
+    await run(null, 'select public.github_health_tick(false) as v', []).catch((e) => console.error('webhook 密钥提醒', e));
+    return json({ error: '未配置' }, 404);
+  }
   const raw = await req.text();
   if (raw.length > 2_000_000 || !(await githubSigned(env.GITHUB_WEBHOOK_SECRET, raw, req.headers.get('x-hub-signature-256')))) return json({ error: '签名不对' }, 401);
   const event = req.headers.get('x-github-event') ?? '', delivery = (req.headers.get('x-github-delivery') ?? '').slice(0, 80);
+  // 每类事件最近一次收到的时间（0490）：某类事件长期没来时提醒中心负责人去核对 webhook 的勾选
+  await run(null, 'select public.github_seen($1) as v', [event.slice(0, 60)]).catch((e) => console.error('记事件类型', e));
   if (event === 'ping') return json({ ok: true });
   let p: unknown; try { p = JSON.parse(raw); } catch { return json({ error: '格式不对' }, 400); }
+  // CI 结果（0490）：记在 PR 上，失败的经事件在协助群该 PR 的话题里通报
+  if (delivery) for (const c of ciEvents(event, p, env.GITHUB_ISSUE_REPO))
+    await run(null, 'select public.github_ci_event($1, $2::text::jsonb) as v', [delivery, JSON.stringify(c)]).catch((e) => console.error('CI 结果', e));
+  // 网站部署（0490）：main 上的部署工作流跑完，成功的把已合并的新闻标为已上线
+  const dep = siteDeploy(event, p, env.GITHUB_NEWS_REPO);
+  if (dep) await run(null, 'select public.site_deploy_hook($1, $2::boolean, $3, $4, $5::timestamptz, $6, $7) as v', [dep.key, dep.ok, dep.sha, dep.url, dep.started, dep.branch, dep.path])
+    .catch((e) => console.error('网站部署', e));
   // 同一条评论、同一次关闭只通知一次，由数据库记着；GitHub 重投的照样认得出
   const a = feedbackAnswer(event, p, env.GITHUB_ISSUE_REPO);
   let answered: boolean | undefined;
@@ -695,6 +712,45 @@ export async function githubWebhook(req: Request, env: Env, run: Run): Promise<R
   if (!n || !delivery) return json({ ok: true, skipped: true, ...(answered !== undefined ? { answered } : {}) });
   const [r] = await run(null, 'select public.github_notice($1, $2, $3, $4, $5) as queued', [delivery, n.text, n.url, n.btn, n.thread]);
   return json({ ok: true, queued: r.queued, ...(answered !== undefined ? { answered } : {}) });
+}
+// CI 结果（0490）：GitHub Actions 的 workflow_run，以及别的 CI 应用的 check_run（Actions 自己的 check_run 与 workflow_run 重复，不认）。
+// 只认提到中台分支的 PR：带 PR 编号的按编号，没带的（来自复刻仓库）按分支名由数据库找开着的 PR；推到 main 或中台分支本身的不算
+export type CiEvent = { number: number | null; branch: string | null; state: 'pending' | 'success' | 'failure'; name: string; url: string | null; sha: string | null };
+export function ciEvents(event: string, p: any, repo?: string): CiEvent[] {
+  if (event !== 'workflow_run' && event !== 'check_run') return [];
+  if (repo && typeof p?.repository?.full_name === 'string' && p.repository.full_name.toLowerCase() !== repo.toLowerCase()) return [];
+  const r = event === 'workflow_run' ? p?.workflow_run : p?.check_run;
+  if (!r || typeof r !== 'object') return [];
+  if (event === 'check_run' && String(r.app?.slug ?? '') === 'github-actions') return [];
+  const done = p.action === 'completed';
+  const c = String(r.conclusion ?? '');
+  const state: CiEvent['state'] | null = !done ? 'pending'
+    : ['success', 'neutral', 'skipped'].includes(c) ? 'success'
+    : ['failure', 'timed_out', 'action_required', 'startup_failure'].includes(c) ? 'failure' : null;
+  if (!state) return [];
+  const branch = String((event === 'workflow_run' ? r.head_branch : r.check_suite?.head_branch) ?? '').slice(0, 200) || null;
+  const base = { state, name: String(r.name ?? '').slice(0, 120), url: /^https:\/\/github\.com\/\S+$/.test(String(r.html_url ?? '')) ? String(r.html_url) : null,
+    sha: /^[0-9a-f]{40}$/.test(String(r.head_sha ?? '')) ? String(r.head_sha) : null };
+  const prs = (Array.isArray(r.pull_requests) ? r.pull_requests : []).filter((x: any) => x?.base?.ref === GITHUB_BASE && Number.isInteger(x?.number) && x.number > 0);
+  if (prs.length) return prs.slice(0, 5).map((x: any) => ({ number: x.number as number, branch, ...base }));
+  if (!branch || branch === 'main' || branch === GITHUB_BASE) return [];
+  return [{ number: null, branch, ...base }];
+}
+// 网站部署（0490）：网站仓库 main 上推送触发的工作流跑完。工作流是不是部署那一个由数据库按路径参数 site_deploy_workflow 判断
+export function siteDeploy(event: string, p: any, repo?: string): { key: string; ok: boolean; sha: string | null; url: string | null; started: string | null; branch: string; path: string } | null {
+  if (event !== 'workflow_run' || p?.action !== 'completed' || !repo) return null;
+  if (typeof p?.repository?.full_name !== 'string' || p.repository.full_name.toLowerCase() !== repo.toLowerCase()) return null;
+  const r = p.workflow_run;
+  if (!r || !Number.isSafeInteger(r.id) || r.id <= 0 || !['push', 'workflow_dispatch'].includes(String(r.event ?? ''))) return null;
+  const c = String(r.conclusion ?? '');
+  const ok = c === 'success' ? true : ['failure', 'timed_out', 'startup_failure'].includes(c) ? false : null;
+  if (ok === null) return null;
+  const at = String(r.run_started_at ?? r.created_at ?? '');
+  return { key: `run:${r.id}:${Number.isSafeInteger(r.run_attempt) ? r.run_attempt : 1}`, ok,
+    sha: /^[0-9a-f]{40}$/.test(String(r.head_sha ?? '')) ? String(r.head_sha) : null,
+    url: /^https:\/\/github\.com\/\S+$/.test(String(r.html_url ?? '')) ? String(r.html_url) : null,
+    started: /^\d{4}-\d{2}-\d{2}T/.test(at) && !Number.isNaN(Date.parse(at)) ? at : null,
+    branch: String(r.head_branch ?? '').slice(0, 200), path: String(r.path ?? '').slice(0, 200) };
 }
 // 网站新闻 PR（0400）：提到 main、分支是 news/promotion-<编号> 的 PR 关闭时（合并或不合并）。只认网站仓库
 export function sitePr(event: string, p: any, repo?: string): { number: number; branch: string; merged: boolean } | null {
@@ -2619,6 +2675,49 @@ async function siteChangeSync(env: Env, run: Run = pgRun(env), go: typeof fetch 
   }
 }
 export { siteChangeSync };
+// 合并后删掉正则开的网站分支（0490）：只删 news/promotion-N 和 site/…-N；分支已经没了（404、422）也算删过
+export const SITE_BRANCH = /^(news\/promotion-\d{1,7}|site\/[a-z]+(-[a-z]+)*-\d{1,7})$/;
+export async function siteBranchSync(env: Env, run: Run = pgRun(env), go: typeof fetch = fetch) {
+  const { repo, token } = siteRepo(env);
+  if (!token || !/^[\w.-]+\/[\w.-]+$/.test(repo)) return 0;
+  const gh = ghClient(repo, token, go);
+  let k = 0;
+  for (const b of await run(null, 'select kind, id, branch from public.site_branch_todo()', []) as { kind: string; id: string; branch: string }[]) {
+    if (!SITE_BRANCH.test(b.branch)) continue;
+    const r = await gh(`/git/refs/heads/${b.branch.split('/').map(encodeURIComponent).join('/')}`, 'DELETE');
+    if (!r.ok && r.status !== 404 && r.status !== 422) { console.error('删网站分支', b.branch, r.msg); continue; }
+    await run(null, 'select public.site_branch_done($1, $2::text::uuid)', [b.kind, b.id]);
+    k++;
+  }
+  return k;
+}
+// arXiv（0490）：按编号每周读一次 arXiv 的公开接口，记版本号和是否撤稿。不需要令牌
+export type ArxivEntry = { id: string; version: number; withdrawn: boolean; title: string };
+const xmlText = (x: string) => x.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&')
+  .replace(/\s+/g, ' ').trim();
+export function arxivParse(xml: string): ArxivEntry[] {
+  const out: ArxivEntry[] = [];
+  for (const m of String(xml).matchAll(/<entry>([\s\S]*?)<\/entry>/g)) {
+    const e = m[1];
+    const id = /<id>\s*https?:\/\/arxiv\.org\/abs\/([0-9]{4}\.[0-9]{4,5})v([0-9]{1,3})\s*<\/id>/.exec(e);
+    if (!id) continue;
+    const pick = (tag: string) => xmlText(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`).exec(e)?.[1] ?? '');
+    const said = /\b(this|the) (paper|article|manuscript|submission|work|preprint) (has been|is|was) withdrawn\b|^withdrawn\b/i;
+    out.push({ id: id[1], version: Number(id[2]), withdrawn: said.test(pick('arxiv:comment')) || said.test(pick('summary')), title: pick('title').slice(0, 300) });
+  }
+  return out;
+}
+export async function arxivSync(run: Run, go: typeof fetch = fetch) {
+  const due = await run(null, 'select arxiv_id from public.arxiv_watch_due()', []) as { arxiv_id: string }[];
+  const ids = due.map((d) => d.arxiv_id).filter((x) => /^[0-9]{4}\.[0-9]{4,5}$/.test(x));
+  if (!ids.length) return 0;
+  const r = await go(`https://export.arxiv.org/api/query?id_list=${ids.join(',')}&max_results=${ids.length}`, { headers: { 'user-agent': 'zhengze-arxiv' } });
+  if (!r.ok) throw new Error(`arXiv 返回 ${r.status}`);
+  const got = new Map(arxivParse(await r.text()).map((x) => [x.id, x]));
+  const rows = ids.map((id) => { const x = got.get(id); return x ? { ...x, found: true } : { id, found: false }; });
+  const [n] = await run(null, 'select public.arxiv_watch_save($1::text::jsonb) as n', [JSON.stringify(rows)]);
+  return Number(n?.n ?? 0);
+}
 async function websiteSync(env: Env) {
   const repo = env.GITHUB_NEWS_REPO ?? '';
   // 网站和正则同一个仓库，令牌沿用反馈转议题的那个；单独设了 GITHUB_NEWS_TOKEN 的以它为准
@@ -4505,6 +4604,11 @@ export default {
     await step('feedbackSync', () => feedbackSync(env));
     await step('websiteSync', () => websiteSync(env));
     await step('siteChangeSync', () => siteChangeSync(env));
+    // m 线（0490）：网站新闻等部署结果超时的告诉申请人已合并；合并后删分支；每小时看 webhook 是否健康、清投递记录、读 arXiv
+    await tick('site_live_tick');
+    await step('siteBranchSync', () => siteBranchSync(env));
+    if (hourly) await step('githubHealth', () => withUser(env, null, (sql) => sql`select public.github_health_tick(${!!env.GITHUB_WEBHOOK_SECRET}::boolean)`));
+    if (hourly) await step('arxivSync', () => arxivSync(pgRun(env)));
     await step('feedbackReplySync', () => feedbackReplySync(env));
     // f 线（0403）：访问令牌快到期、已到期告诉本人
     await tick('f_tick');
