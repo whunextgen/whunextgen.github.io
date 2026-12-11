@@ -17,6 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -24,8 +25,12 @@ jobs:
       - name: Install dependencies
         id: install
         run: npm ci --no-audit --no-fund
+      - name: Install web dependencies
+        id: install_web
+        working-directory: "web"
+        run: npm ci --no-audit --no-fund
       - name: test
-        if: ${{ always() && steps.install.outcome == 'success' }}
+        if: ${{ always() && steps.install.outcome == 'success' && steps.install_web.outcome == 'success' }}
         run: npm test
   verify_1:
     name: "web verification"
