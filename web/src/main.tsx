@@ -191,7 +191,8 @@ function PortalApp() {
   const [inTopic, setInTopic] = useState(false);
   const [hrNav,setHrNav]=useState({manage:false,recruit:false,calendar:false,onboarding:false,personnel:false,exits:false});
   const [scholar, setScholar] = useState(false);   // 填写本人的谷歌学术主页
-  // 群通知记录一栏按 can_notice 显示（#225-3）：照 hr_navigation 的做法，单独取一个小视图，并进导航用的 me
+  // 群通知记录一栏按 can_notice 显示（#225-3）：照 hr_navigation 的做法，单独取一个小视图。
+  // 0328：这两项只随登录身份变，登录后取一次即可，不再每次切换路由都重新取
   const [canNotice, setCanNotice] = useState(false);
   // 财务人事会议（0324）：只有参会人边栏上有这一项
   const [finmeet, setFinmeet] = useState(false);
@@ -200,7 +201,7 @@ function PortalApp() {
     if (!uid) return;
     view<{ can_notice: boolean }>('promotion_navigation').then((rows) => setCanNotice(!!rows[0]?.can_notice)).catch(() => setCanNotice(false));
     view<{ member: boolean }>('finmeet_navigation').then((rows) => setFinmeet(!!rows[0]?.member)).catch(() => setFinmeet(false));
-  }, [uid, route]);
+  }, [uid]);
   useEffect(() => {
     if (!uid) return;
     Promise.all([view<Project>('project'), view<ProjectTag>('project_tag')]).then(([ps, tags]) => {
