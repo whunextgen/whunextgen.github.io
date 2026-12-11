@@ -13,11 +13,16 @@ async function send(path: string, init?: RequestInit) {
   const body = await r.json().catch(() => ({}));
   if (!r.ok) throw new ApiError(r.status, body?.error ?? t('请求失败（{status}）', { status: r.status }));
   const cap = r.headers.get('x-truncated');
-  if (cap) noteTruncated(path.match(/^\/api\/v\/([a-z_]+)/)?.[1] ?? path, cap);
+  if (cap) {
+    // 汇总页读大表（0540）：被截断的视图带 _all=1 再取一次全量；仍超出上限的才在页面底部提示
+    const name = path.match(/^\/api\/v\/([a-z_]+)/)?.[1];
+    if (name && !/[?&]_all=1/.test(path)) return send(path + (path.includes('?') ? '&' : '?') + '_all=1', init);
+    noteTruncated(name ?? path, cap);
+  }
   return body;
 }
 
-// 视图一次最多给 2000 行，超出的接口会标出来（0-7）：页面底部提示哪些数据只显示了前 2000 行，不再悄悄少数据
+// 视图一次最多给 2000 行，超出的接口会标出来（0-7）；页面随即带 _all=1 取全量（上限 20000 行），仍超出的才在页面底部提示
 const truncatedViews = new Set<string>();
 function noteTruncated(view: string, cap: string | number = 2000) {
   if (typeof document === 'undefined') return;
@@ -55,7 +60,12 @@ function flush() {
     send(`/api/batch?q=${encodeURIComponent(JSON.stringify(part.map((p) => [p.name, p.filter])))}`)
       .then((res: ({ rows: unknown[] } | { error: string })[]) => part.forEach((p, k) => {
         const r = res[k];
-        if (r && 'rows' in r) { if ((r as { truncated?: boolean }).truncated) noteTruncated(p.name); p.ok(r.rows); }
+        if (r && 'rows' in r) {
+          if ((r as { truncated?: boolean }).truncated) {
+            const f = new URLSearchParams(p.filter); f.set('_all', '1');
+            send(`/api/v/${p.name}?${f}`).then(p.ok, p.fail);
+          } else p.ok(r.rows);
+        }
         else p.fail(new ApiError(500, (r as { error?: string })?.error ?? t('服务器错误')));
       }), (e) => part.forEach((p) => p.fail(e)));
   }
@@ -224,7 +234,9 @@ export interface Req {
   fund_project_id?: string | null; fund_project_name?: string | null;
 }
 export interface Change { id: string; card_id: string; reason: string; status: 'pending' | 'filed' | 'approved' | 'rejected';
-  approved_on: string | null; created_at: string; lines: { subject_id: string; delta: number }[] | null }
+  approved_on: string | null; created_at: string; lines: { subject_id: string; delta: number }[] | null;
+  /** 发规办报送单号；驳回原因与驳回方（center 中心负责人 / school 学校）（0581） */
+  file_no?: string | null; reject_note?: string | null; reject_kind?: 'center' | 'school' | null }
 export interface Rule { card_id: string; expense_type_id: string; ruled_on: string; ruled_by: string | null; note: string | null; verdict: string }
 export interface Ruling extends Rule { id: string; source: string | null }
 export interface FundEvent { id: string; card_id: string; kind: string; event_date: string; amount: string; todo: string | null; done: boolean; created_at: string }
@@ -405,6 +417,10 @@ export interface YearCheck { year: number; resource_id: string; kind: 'api' | 'a
   note: string | null; checked_by_name: string | null; checked_at: string | null;
   // 0391：差额挂到支出申请或记为报损
   expense_request_id?: string | null; expense_title?: string | null; writeoff?: boolean; settle_note?: string | null; settled_at?: string | null }
+/** 报销咨询的提问与答复（0582）：答复同时记入报销要求 */
+export interface ReimbAsk { id: string; asked_by: string; asker_name: string | null; topic: string; question: string; status: 'open' | 'answered' | 'withdrawn';
+  verdict: 'yes' | 'no' | 'conditional' | null; answer: string | null; card_id: string | null; card_no: string | null; expense_type_id: string | null; type_name: string | null;
+  ruling_id: string | null; answered_by_name: string | null; answered_at: string | null; created_at: string; mine: boolean; can_answer: boolean }
 export interface RuleLookup { expense_type_id: string; name: string; required_path: string | null; can_yes: boolean; has_cond: boolean; has_no: boolean; disputed: boolean; notes: string | null; ruled_on: string | null }
 export interface BudgetCategory { id: string; code: string; name: string; labor: boolean; sort: number; active: boolean; coin?: boolean; asset?: boolean }
 // 课题预算兑换实际币（0164）：财务岗每季度公布全中心可兑换总额和兑换比例；兑满即止

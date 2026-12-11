@@ -148,9 +148,13 @@ export function UnitRecruit({ unit, me, onChange }: { unit: Project; me: Me; onC
     <section className="card" id="sec-recruit">
       <h3>{t('招募')} {active && <Badge tone={unit.recruiting ? 'ok' : ''}>{unit.recruiting ? t('在招募') : t('不招募')}</Badge>}
         <span className="h3sub">{t('意向、试做与双选页同步')}</span></h3>
-      <p className="hint">{!active ? t('只有进行中的研究单元招募。') : unit.recruiting ? t('在招募打开：本研究单元出现在双选「可以参与的研究」里，成员可以表达意向。') : t('在招募关上：不收新的意向，已有的意向和试做照常处理。')}</p>
+      <p className="hint">{!active ? t('只有进行中的研究单元招募。') : unit.recruiting ? t('在招募打开：本研究单元出现在双选「可以参与的研究」里，成员可以表达意向。') : t('在招募关上：不收新的意向，关上时开着的意向随之关闭并告诉对方；试做照常处理。')}</p>
       <div className="ir-acts">
-        {unit.can_manage_unit && active && <button className="sm ghost" onClick={() => rpc('set_unit_recruiting', { unit: unit.id, on: !unit.recruiting }).then(onChange)}>{unit.recruiting ? t('关上在招募') : t('打开在招募')}</button>}
+        {unit.can_manage_unit && active && <button className="sm ghost" onClick={() => (unit.recruiting && ints.length > 0
+          ? setAct({ title: t('关上在招募：{name}', { name: unit.name }), label: t('关上'), danger: true, fields: [],
+              hint: t('还有 {n} 条意向没有处理。关上在招募后，这些意向随之关闭，正则会告诉对方；试做照常。', { n: ints.length }),
+              run: () => rpc('set_unit_recruiting', { unit: unit.id, on: false }).then(onChange) })
+          : rpc('set_unit_recruiting', { unit: unit.id, on: !unit.recruiting }).then(onChange))}>{unit.recruiting ? t('关上在招募') : t('打开在招募')}</button>}
         {manage && <button className="sm ghost" onClick={() => setAct(trialActOf(unit, persons, people, me))}>{t('加入并开始试做')}</button>}
         {r && !r.am_member && r.recruiting && (r.my_interest ? <span className="sub2" style={{ marginLeft: 0 }}>{t('已表达意向')}</span> : <button className="sm ghost" onClick={() => setAct(interestActOf(r))}>{t('表达意向')}</button>)}
         <a className="btn ghost sm" href="#/research/select">{t('双选')}</a>

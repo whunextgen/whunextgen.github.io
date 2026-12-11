@@ -22,7 +22,7 @@ const g9 = (await as(fin, () => q("select save_pay_grade(null,'research','九级
 const g8 = (await as(dir, () => q("select save_pay_grade(null,'admin','八级',3500,true) id")))[0].id;
 await raises(/已经有了/, () => as(fin, () => q("select save_pay_grade(null,'research','九级',200,true)")));
 await raises(/序列/, () => as(fin, () => q("select save_pay_grade(null,'sales','九级',200,true)")));
-// 0523：支出确认前要先由财务岗提交、中心负责人确认
+// 0592：支出确认前要先由财务岗提交、中心负责人确认
 const payConfirm = async (month) => {
   await as(fin, () => q('select submit_salary_month($1)', [month]));
   await as(dir, () => q('select director_decide_salary_month($1, true, null)', [month]));

@@ -46,7 +46,7 @@ export interface Env {
 export const DEFAULT_SITE = 'https://clain-finance.pages.dev';
 export let SITE = DEFAULT_SITE;
 
-export const VIEWS = new Set(['hr_summary','hr_interview_opportunity','hr_replacement_option','hr_interview_refusal_balance','hr_interview_trial_stats','hr_invitation_default','hr_interview_calendar','hr_mail_runner_state','hr_mail_job','query_join_ask','hr_pending_work','hr_talent','hr_mail_pending','hr_mail_attachment','hr_navigation','hr_pending_account','hr_interview_load','hr_onboarding','hr_personal_status','hr_recruit_settings','hr_interviewer_direction','hr_direction','hr_directory','hr_profile','hr_group','hr_group_choice','hr_person_unit','hr_timeline', 'hr_roster_source', 'hr_mail','hr_invitation','hr_application', 'hr_score', 'hr_approval', 'hr_people', 'hr_record', 'hr_exit', 'hr_handover', 'hr_inbox', 'hr_event', 'hr_reminder', 'hr_option', 'hr_template', 'name_option', 'name_poll', 'palette_option', 'me', 'users', 'my_todo', 'object_events', 'event_queue', 'object_owner', 'card_pick', 'fund_project', 'card_school_subject', 'card_subject_map', 'card_income', 'subject', 'expense_type', 'card', 'cell', 'node', 'cap', 'rule', 'ruling',
+export const VIEWS = new Set(['hr_summary','hr_mail_tpl','hr_interview_opportunity','hr_replacement_option','hr_interview_refusal_balance','hr_interview_trial_stats','hr_invitation_default','hr_interview_calendar','hr_mail_runner_state','hr_mail_job','query_join_ask','hr_pending_work','hr_talent','hr_mail_pending','hr_mail_attachment','hr_navigation','hr_pending_account','hr_interview_load','hr_onboarding','hr_personal_status','hr_recruit_settings','hr_interviewer_direction','hr_direction','hr_directory','hr_profile','hr_group','hr_group_choice','hr_person_unit','hr_timeline', 'hr_roster_source', 'hr_mail','hr_invitation','hr_application', 'hr_score', 'hr_approval', 'hr_people', 'hr_record', 'hr_exit', 'hr_handover', 'hr_inbox', 'hr_event', 'hr_reminder', 'hr_option', 'hr_template', 'name_option', 'name_poll', 'palette_option', 'me', 'users', 'my_todo', 'attend_summary', 'object_events', 'event_queue', 'object_owner', 'card_pick', 'fund_project', 'card_school_subject', 'card_subject_map', 'card_income', 'subject', 'expense_type', 'card', 'cell', 'node', 'cap', 'rule', 'ruling',
   'request', 'request_event', 'procurement_event', 'budget_change', 'fund_event', 'person', 'pay_type', 'staff',
   'payroll_sheet', 'settlement', 'emergency', 'year_actual', 'settle_check',
   'template', 'template_cap', 'user_admin', 'outbox', 'project_tag', 'resource', 'allocation',
@@ -64,9 +64,11 @@ export const VIEWS = new Set(['hr_summary','hr_interview_opportunity','hr_replac
   'perm', 'role', 'role_grant', 'rbac_log',
   'api_token', 'api_call', 'api_read_day', 'oidc_login', 'site_change', 'person_site', 'nas_binding', 'nas_outage', 'cron_step', 'cron_error', 'contact_change',
   'leave_action', 'owned_by', 'notice_undelivered',
+  // 联动修补第三轮 q 线（0540–0542）：本人发出的没送达的通知、全站名称与配色
+  'notice_return', 'site_setting',
   // 联动修补第二轮 j 线（0460–0461）：人员经费排布待核对、收款信息读取记录
   'payroll_check', 'hr_private_read',
-  'project_member', 'people_pick', 'person_pick', 'project_cap', 'cap_request', 'budget_shift', 'project_asset', 'topic_asset', 'line_item', 'project_allocation', 'year_check', 'rule_lookup', 'task', 'task_step', 'promotion', 'promotion_setting', 'group_notice_log', 'promotion_of_achievement', 'promotion_navigation', 'paper_post', 'paper_support', 'paper_post_setting', 'hf_account', 'parallel_report', 'parallel_report_option', 'milestone', 'achievement', 'motion_progress',
+  'project_member', 'people_pick', 'person_pick', 'project_cap', 'cap_request', 'budget_shift', 'project_asset', 'topic_asset', 'line_item', 'project_allocation', 'year_check', 'rule_lookup', 'reimb_ask', 'task', 'task_step', 'promotion', 'promotion_setting', 'group_notice_log', 'promotion_of_achievement', 'promotion_navigation', 'paper_post', 'paper_support', 'paper_post_setting', 'hf_account', 'parallel_report', 'parallel_report_option', 'milestone', 'achievement', 'motion_progress',
   'feedback_issue_failed', 'release', 'rule_param', 'task_type',
   // 联动修补 e 线（0390–0393）：同步程序心跳、集群账号停用单、库存不足时的支出草稿、入库后待分发
   'sync_heartbeat', 'cluster_close', 'expense_draft', 'resource_waiting',
@@ -188,8 +190,13 @@ export const RPC: Record<string, [string, string][]> = {
   procurement_advance: [['id', 'uuid']],
   procurement_fail: [['id', 'uuid'], ['kind', 'text'], ['reason', 'text'], ['delay_days', 'int']],
   create_change: [['card_id', 'uuid'], ['reason', 'text'], ['lines', 'jsonb']],
-  confirm_change: [['id', 'uuid']],
-  reject_change: [['id', 'uuid']],
+  confirm_change: [['id', 'uuid'], ['file_no', 'text']],
+  set_change_file_no: [['id', 'uuid'], ['file_no', 'text']],
+  reject_change: [['id', 'uuid'], ['note', 'text']],
+  // 报销咨询提问与答复（0582）：答复记入报销要求
+  ask_reimb: [['topic', 'text'], ['question', 'text']],
+  withdraw_reimb_ask: [['id', 'uuid']],
+  answer_reimb_ask: [['id', 'uuid'], ['verdict', 'text'], ['answer', 'text'], ['card_id', 'uuid'], ['expense_type_id', 'uuid'], ['ruled_on', 'date'], ['ruled_by', 'text']],
   approve_change: [['id', 'uuid'], ['approved_on', 'date']],
   reassign_staff: [['person_id', 'uuid'], ['pay_type_id', 'uuid'], ['from_month', 'date'], ['to_month', 'date'], ['card_id', 'uuid']],
   build_payroll: [['month', 'date']],
@@ -246,7 +253,7 @@ export const RPC: Record<string, [string, string][]> = {
   leave_action_done: [['id', 'uuid'], ['done', 'boolean'], ['note', 'text']],
   set_handover_receiver: [['person', 'uuid'], ['user', 'uuid']],
   save_person_record: [['id', 'uuid'], ['no', 'text'], ['name', 'text'], ['kind', 'text'], ['status', 'text'], ['joined', 'date'], ['left', 'date'],
-    ['edu', 'text'], ['school', 'text'], ['direction', 'text'], ['mentor', 'text'], ['note', 'text']],
+    ['edu', 'text'], ['school', 'text'], ['direction', 'text'], ['mentor', 'text'], ['note', 'text'], ['approver', 'uuid']],
   link_person: [['person', 'uuid'], ['user', 'uuid']],
   ignore_person: [['person', 'uuid'], ['note', 'text']],
   void_posted: [['id', 'uuid'], ['reason', 'text']],
@@ -260,6 +267,7 @@ export const RPC: Record<string, [string, string][]> = {
   open_arr_cycle: [['name', 'text']],
   save_arr_sponsor: [['user', 'uuid'], ['qualified', 'boolean'], ['quota', 'int'], ['note', 'text'], ['offline', 'int']],
   ask_arr: [['project', 'uuid'], ['sponsor', 'uuid']],
+  link_arr_submission: [['claim', 'uuid'], ['submission', 'uuid']],
   answer_arr: [['id', 'uuid'], ['ok', 'boolean'], ['note', 'text']],
   withdraw_arr: [['id', 'uuid']],
   set_rank: [['person', 'uuid'], ['rank', 'text'], ['basis', 'text']],
@@ -386,6 +394,8 @@ export const RPC: Record<string, [string, string][]> = {
   submit_review: [['snapshot', 'uuid'], ['body', 'text']],
   adopt_review: [['id', 'uuid']],
   give_praise: [['to', 'uuid'], ['virtue', 'text'], ['note', 'text']],
+  withdraw_praise: [['id', 'uuid']],
+  set_hr_mail_tpl: [['key', 'text'], ['subject', 'text'], ['body', 'text']],
   invest_coins: [['project', 'uuid'], ['amount', 'numeric'], ['note', 'text']],
   open_meeting: [['kind', 'text'], ['seminar', 'text'], ['title', 'text']],
   check_in: [['code', 'text']],
@@ -426,6 +436,9 @@ export const RPC: Record<string, [string, string][]> = {
   set_daily_card: [['on', 'boolean']],
   // 联动底座（0340、0341）：失败的通知重发；办理失败的异步事件重办
   outbox_resend: [['id', 'bigint']],
+  notice_return_ack: [['id', 'bigint']],
+  feedback_set_close_kind: [['feedback', 'uuid'], ['kind', 'text']],
+  adopt_poll: [['kind', 'text'], ['choice', 'text']],
   event_queue_retry: [['id', 'bigint']],
   set_daily_card_running: [['on', 'boolean']],
   preview_daily_card: [['user', 'uuid']],
@@ -495,7 +508,7 @@ export const RPC: Record<string, [string, string][]> = {
   save_candidate: [['id', 'uuid'], ['name', 'text'], ['email', 'text'], ['phone', 'text'], ['edu', 'text'], ['grad_time', 'text'], ['origin', 'text'], ['direction', 'text'], ['pubs', 'text'], ['apply_kind', 'text'], ['source', 'text'], ['track', 'text'], ['email_text', 'text'], ['resume_link', 'text'], ['entered_on', 'date']],
   set_candidate_status: [['id', 'uuid'], ['status', 'text'], ['note', 'text']],
   offer_candidate: [['id', 'uuid'], ['kind', 'text'], ['intro', 'text']],
-  submit_outcome: [['project', 'uuid'], ['level', 'int'], ['link', 'text'], ['venue', 'text'], ['note', 'text']],
+  submit_outcome: [['project', 'uuid'], ['level', 'int'], ['link', 'text'], ['venue', 'text'], ['note', 'text'], ['achievement', 'uuid']],
   check_outcome: [['id', 'uuid'], ['ok', 'boolean'], ['note', 'text']],
   set_token_param: [['key', 'text'], ['value', 'jsonb']],
   set_tier_token: [['tier', 'uuid'], ['amount', 'numeric']],
@@ -512,15 +525,13 @@ export const RPC: Record<string, [string, string][]> = {
   advance_budget_year: [['year', 'int'], ['action', 'text'], ['amount', 'numeric'], ['on_date', 'date']],
   adjust_budget_line: [['id', 'uuid'], ['amount', 'numeric'], ['note', 'text']],
   set_category_subjects: [['category_id', 'uuid'], ['subjects', 'jsonb']],
-  allocate_line: [['id', 'uuid'], ['parts', 'jsonb']],
-  auto_allocate: [['year', 'int']],
+  // 放法只留第 04 步核算表一条路（place_lines / place_api_rows）：allocate_line、auto_allocate、suggest_allocation 不再开放（v 线 0580）
   submit_project_request: [['line_id', 'uuid'], ['expense_type_id', 'uuid'], ['title', 'text'], ['amount', 'numeric'], ['eta_date', 'date'], ['emergency', 'boolean'], ['path', 'text'], ['unit_id', 'uuid'], ['item_id', 'uuid']],
   // 被拦时不报错：返回原因代码、办理人，并给办理人建任务（0351）
   submit_line_request: [['line_id', 'uuid'], ['expense_type_id', 'uuid'], ['title', 'text'], ['amount', 'numeric'], ['eta_date', 'date'], ['emergency', 'boolean'], ['path', 'text'], ['unit_id', 'uuid'], ['item_id', 'uuid']],
   set_request_line: [['id', 'uuid'], ['line_id', 'uuid']],
   review_project: [['year', 'int'], ['quarter', 'int'], ['project_id', 'uuid'], ['note', 'text']],
   adjust_fixed: [['id', 'uuid'], ['amount', 'numeric'], ['note', 'text']],
-  suggest_allocation: [['id', 'uuid']],
   // 第 04 步核算表（0309）：各行放到项目·科目上（不挂卡）、推荐、驳回
   place_lines: [['year', 'int'], ['parts', 'jsonb']],
   place_api_rows: [['year', 'int'], ['parts', 'jsonb']],
@@ -2413,7 +2424,7 @@ export function feedbackIssue(f: { seq: number; body: string; page: string | nul
   const first = f.body.trim().split('\n')[0].slice(0, 50);
   const at = new Date(new Date(f.created_at).getTime() + 8 * 3600e3).toISOString().slice(0, 16).replace('T', ' ');
   const page = f.page ? `${f.page_title ? `${f.page_title}（${origin}/${f.page.replace(/^\/+/, '')}）` : `${origin}/${f.page.replace(/^\/+/, '')}`}` : '未记录';
-  return { title: `[反馈 #${f.seq}] ${first}`, body: `**提交人**：${f.user_name}\n**时间**：${at}（北京时间）\n**页面**：${page}\n**负责**：${f.owner || '济民（中台程序）'}（按页面所属岗位自动分派）\n\n---\n\n${f.body.trim()}\n\n<sub>由正则的反馈按钮提交</sub>`, labels: ['反馈'] };
+  return { title: `[反馈 #${f.seq}] ${first}`, body: `**提交人**：${f.user_name}\n**时间**：${at}（北京时间）\n**页面**：${page}\n**负责**：${f.owner || '中心负责人'}（按页面所属岗位自动分派）\n\n---\n\n${f.body.trim()}\n\n<sub>由正则的反馈按钮提交</sub>`, labels: ['反馈'] };
 }
 // 飞书头像补齐：没登录过的成员，经通讯录接口按 union_id 取头像；取不到的（无权限、不在通讯录范围）记下时间，7 天后再试
 async function avatarSync(env: Env) {
@@ -3094,11 +3105,13 @@ const idTypeOf = (id: string) => (id.startsWith('on_') ? 'union_id' : 'open_id')
 export function taskCall(row: { act: string; target_id: string; summary: string; due: string; task_guid: string | null; project_id?: string | null; old_target_id?: string | null }, origin: string, appId?: string, now = Date.now()): TaskApi | null {
   if (row.act === 'create') {
     const [y, m, d] = String(row.due).slice(0, 10).split('-').map(Number);
+    // 单元链接放进描述（飞书任务详情里能直接点）和来源两处
+    const link = inFeishu(`${origin}/#/unit/${row.project_id && /^[0-9a-f-]{36}$/.test(row.project_id) ? row.project_id : 'mine'}/biweekly`, origin, appId);
     return { method: 'POST', path: `/task/v2/tasks?user_id_type=${row.target_id.startsWith('on_') ? 'union_id' : 'open_id'}`, body: {
-      summary: row.summary, description: '登记后这条任务会自动完成。',
+      summary: row.summary, description: `登记后这条任务会自动完成。去登记：${link}`,
       due: { timestamp: String(Date.UTC(y, m - 1, d)), is_all_day: true },
       members: [{ id: row.target_id, type: 'user', role: 'assignee' }],
-      origin: { platform_i18n_name: { zh_cn: '正则' }, href: { url: inFeishu(`${origin}/#/unit/${row.project_id && /^[0-9a-f-]{36}$/.test(row.project_id) ? row.project_id : 'mine'}/biweekly`, origin, appId), title: '去登记双周表' } } } };
+      origin: { platform_i18n_name: { zh_cn: '正则' }, href: { url: link, title: '去登记双周表' } } } };
   }
   if (!row.task_guid || !/^[\w-]{8,80}$/.test(row.task_guid)) return null;
   if (row.act === 'done') return { method: 'PATCH', path: `/task/v2/tasks/${row.task_guid}`, body: { task: { completed_at: String(now) }, update_fields: ['completed_at'] } };
@@ -3363,8 +3376,10 @@ export type Run = (uid: string | null, text: string, params: unknown[], via?: st
 const pgRun = (env: Env): Run => (uid, text, params, via) => withUser(env, uid, (sql) => sql.unsafe(text, params as any), via).then((r) => fixArrays(r as any));
 // 一次最多读 VIEW_CAP 行。多取一行看是否超出：超出的标 truncated，页面和 MCP 都会说明只给了前若干行，不再悄悄截断（0-7）
 export const VIEW_CAP = 2000;
+// 汇总页读大表：页面发现某张视图被截断时，带 _all=1 再取一次，上限放到 VIEW_CAP_ALL（0540 q 线）；仍超出的才提示
+export const VIEW_CAP_ALL = 20000;
 export async function readViewPage(run: Run, uid: string, view: string, filters: [string, string][], limit = VIEW_CAP) {
-  const n = Math.max(1, Math.min(VIEW_CAP, Math.floor(limit) || VIEW_CAP));
+  const n = Math.max(1, Math.min(VIEW_CAP_ALL, Math.floor(limit) || VIEW_CAP));
   const where = filters.map(([k], i) => `${k}::text = $${i + 1}`).join(' and ');
   const rows = await run(uid, `select * from api.${view}${where ? ' where ' + where : ''} limit ${n + 1}`, filters.map(([, v]) => v));
   return { rows: rows.slice(0, n), truncated: rows.length > n, limit: n };
@@ -3503,7 +3518,7 @@ async function mcpTool(run: Run, who: TokenWho, name: string, a: Record<string, 
   if (name === 'read_view') {
     if (typeof a.view !== 'string' || !VIEWS.has(a.view)) throw new Error('没有这个视图，请先用 list_views 查看');
     const filters = Object.entries(a.filters ?? {}).filter(([k]) => /^[a-z_]+$/.test(k)).map(([k, v]): [string, string] => [k, String(v)]);
-    const { rows, truncated, limit } = await readViewPage(run, uid, a.view, filters, typeof a.limit === 'number' ? a.limit : 200);
+    const { rows, truncated, limit } = await readViewPage(run, uid, a.view, filters, typeof a.limit === 'number' ? Math.min(VIEW_CAP, a.limit) : 200);
     return truncated ? { rows, count: rows.length, truncated: true, note: `只给了前 ${limit} 行，后面还有：加筛选条件${limit < VIEW_CAP ? `，或把 limit 调大（上限 ${VIEW_CAP}）` : ''}` } : { rows, count: rows.length };
   }
   if (name === 'list_actions') return Object.entries(RPC).filter(([k]) => (!kw || k.includes(kw))&&(!allowedActions||allowedActions.includes(k))&&(!gmailActions.includes(k)||who.scope==='mail_sync')).sort(([x], [y]) => x.localeCompare(y)).map(([k, spec]) => ({ action: k, params: spec.map(([n, t]) => `${n}:${t}`) }));
@@ -4449,11 +4464,13 @@ export default {
       const view = url.pathname.match(/^\/api\/v\/([a-z_]+)$/)?.[1];
       if (view && req.method === 'GET') {
         if (!VIEWS.has(view)) return json({ error: 'not found' }, 404, cors);
-        const filters = [...url.searchParams].filter(([k]) => /^[a-z_]+$/.test(k));
-        const { rows, truncated } = await readViewPage(pgRun(env), uid, view, filters);
+        // _all=1：汇总页要全量时（页面先读到 truncated 再来取），一次读到 VIEW_CAP_ALL 行
+        const all = url.searchParams.get('_all') === '1';
+        const filters = [...url.searchParams].filter(([k]) => /^[a-z_]+$/.test(k) && k !== '_all');
+        const { rows, truncated, limit } = await readViewPage(pgRun(env), uid, view, filters, all ? VIEW_CAP_ALL : VIEW_CAP);
         // 页面每次打开都先读本人信息：读到了就把会话顺延
         const renew = view === 'me' && Array.isArray(rows) && rows.length > 0;
-        const h: Record<string, string> = truncated ? { ...cors, 'x-truncated': String(VIEW_CAP) } : { ...cors };
+        const h: Record<string, string> = truncated ? { ...cors, 'x-truncated': String(limit) } : { ...cors };
         return json(rows, 200, renew ? { ...h, 'set-cookie': setCookie('fp_session', await sign(env.SESSION_SECRET, 'uid', sessionValue(uid, me?.ver), SESSION_TTL), SESSION_TTL) } : h);
       }
 
@@ -4674,6 +4691,8 @@ export default {
     // 待办卡片（0344）：事情在别处办完的，原卡片改成已办；发送失败的定时提醒告到协助群（0341）
     await tick('outbox_card_done_tick');
     await tick('outbox_alert_tick');
+    // 收件人没有飞书身份时留着的通知（0540）：留满期限仍送不到的作罢，放开定时提醒的防重记录
+    await tick('q_notice_tick');
     // 每小时：飞书头像补齐、正则所在的群（组织者选研讨会的群用）、通讯录比对（0413）
     if (hourly) await step('avatarSync', () => avatarSync(env));
     if (hourly) await step('chatSync', () => chatSync(env));
