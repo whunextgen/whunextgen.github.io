@@ -1,4 +1,7 @@
 import {googleFetch,gmailAccessToken,gmailSendAuthorized} from './hr-gmail-oauth.mjs';import {execFile} from 'node:child_process';import {fileURLToPath} from 'node:url';
+// 一页整体走一次 MCP 请求，/mcp 不限大小但 Cloudflare 约 100MB 封顶：按条数与累计体积拆分，留足 JSON 包装与附件余量。
+export const PAGE_MAX_MESSAGES=Number(process.env.HR_GMAIL_PAGE_MAX_MESSAGES)||20;
+export const PAGE_MAX_BYTES=Number(process.env.HR_GMAIL_PAGE_MAX_BYTES)||24000000;
 export async function parseRawGmail(raw){
  if(typeof raw!=='string'||raw.length>27000000)throw Error('邮件超过20MB，需人工核对');
  return new Promise((ok,fail)=>{const p=execFile(process.env.HR_PYTHON||'python3',['-c',"import sys,json,base64;from hr_mail_message import parse_message;s=json.load(sys.stdin);print(json.dumps(parse_message(base64.urlsafe_b64decode(s+'='*((-len(s))%4))),ensure_ascii=False))"],{cwd:fileURLToPath(new URL('.',import.meta.url)),timeout:20000,maxBuffer:30000000},(err,out)=>{if(err)return fail(Error('Gmail原邮件解析失败'));try{ok(JSON.parse(out));}catch{fail(Error('Gmail原邮件解析无效'));}});p.stdin.end(JSON.stringify(raw));});
@@ -14,9 +17,12 @@ export async function receiveGmailPage(cursor={}, {tokenPath=process.env.HR_GMAI
   const page=await get('history?'+params);ids=[...new Set((page.history||[]).flatMap(h=>(h.messagesAdded||[]).filter(x=>(x.message.labelIds||[]).includes('INBOX')).map(x=>x.message.id)))];
   next={history_id:page.nextPageToken?cursor.history_id:page.historyId||cursor.history_id,page_token:page.nextPageToken||null};
  }
- const messages=[];
- for(const id of ids){const value=await get('messages/'+encodeURIComponent(id)+'?format=raw',true);if(!value)continue;const mail=await parse(value.raw);messages.push({...mail,provider_id:id,thread_key:value.threadId?'gmail:'+value.threadId:mail.thread_key,received_at:value.internalDate?new Date(Number(value.internalDate)).toISOString():null});}
- return {messages,cursor:next,has_more:!!next.page_token};
+ // 一页整体走一次 MCP 请求，Cloudflare 约 100MB 封顶：按累计体积与条数拆分，未取完的把下一封的位置记进检查点，下次从这封继续。
+ const offset=Math.max(0,Number(cursor.offset)||0),messages=[];let bytes=0,index=offset;
+ for(;index<ids.length&&messages.length<PAGE_MAX_MESSAGES;index++){const id=ids[index];const value=await get('messages/'+encodeURIComponent(id)+'?format=raw',true);if(!value)continue;const size=typeof value.raw==='string'?value.raw.length:0;if(messages.length&&bytes+size>PAGE_MAX_BYTES)break;const mail=await parse(value.raw);bytes+=size;messages.push({...mail,provider_id:id,thread_key:value.threadId?'gmail:'+value.threadId:mail.thread_key,received_at:value.internalDate?new Date(Number(value.internalDate)).toISOString():null});}
+ const pending=ids.length-index;
+ if(pending>0)next={...next,offset:index};else delete next.offset;
+ return {messages,cursor:next,has_more:!!next.page_token||pending>0,remaining:pending};
 }
 export async function syncGmailApi(local,{receive=receiveGmailPage}={}){
  const uid=local.accounts.find(x=>x.key==='hr')?.id;if(!uid)throw Error('未配置人事经办');const mailbox=process.env.HR_MAILBOX_KEY||'gmail-api-inbox';const q=(s,p=[])=>local.run(uid,async tx=>(await tx.query(s,p)).rows);
