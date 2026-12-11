@@ -139,7 +139,7 @@ await q("update app_user set name='虚构重名' where id=$1", [own2]);
 await su(null, "select feedback_issue_save($1,101,'https://github.com/example/repo/issues/101',null)", [fid]);
 const post = await one("select payload from feishu_outbox where target='assist' order by id desc limit 1");
 ok(post.payload.mention_users?.[0]?.id === own2, '协助群 @ 按账号带编号，重名不影响');
-ok(readFileSync('worker/src/index.ts', 'utf8').match(/\*\*负责\*\*：\$\{f\.owner \|\| '([^']*)'\}/)?.[1] === '中心负责人', '议题正文没人可派时写中心负责人，不写人名');
+ok(readFileSync('worker/src/index.ts', 'utf8').match(/\*\*负责\*\*：\$\{f\.owner_label \|\| '([^']*)'\}/)?.[1] === '中心负责人', '议题正文没人可派时写中心负责人，不写人名');
 void same1;
 
 // ---------- 八、采纳币只在真采纳时发 ----------

@@ -2418,11 +2418,25 @@ async function extractQueries(env: Env) {
 }
 
 // ---------- 反馈转 GitHub issue ----------
-export function feedbackIssue(f: { seq: number; body: string; page: string | null; page_title: string | null; user_name: string; created_at: string | Date; owner?: string | null }, origin = SITE) {
-  const first = f.body.trim().split('\n')[0].slice(0, 50);
+// 议题是公开的：标题和正文里的成员姓名换成「某成员」，提交人只写身份类别，负责只写岗位；
+// 岗位负责人绑定了 GitHub 账号的，把议题指派给他，coding agent 按 assignee 认领，不再比对姓名。
+export function feedbackIssue(f: {
+  seq: number; body: string; page: string | null; page_title: string | null; created_at: string | Date;
+  submitter?: string | null; owner_label?: string | null; owner_login?: string | null; names?: string[] | null;
+}, origin = SITE) {
+  const names = (f.names ?? []).map((n) => String(n ?? '').trim()).filter((n) => n.length >= 2).sort((a, b) => b.length - a.length);
+  const hide = (s: string) => names.reduce((t, n) => t.split(n).join('某成员'), s);
+  const first = hide(f.body.trim().split('\n')[0]).slice(0, 50);
   const at = new Date(new Date(f.created_at).getTime() + 8 * 3600e3).toISOString().slice(0, 16).replace('T', ' ');
-  const page = f.page ? `${f.page_title ? `${f.page_title}（${origin}/${f.page.replace(/^\/+/, '')}）` : `${origin}/${f.page.replace(/^\/+/, '')}`}` : '未记录';
-  return { title: `[反馈 #${f.seq}] ${first}`, body: `**提交人**：${f.user_name}\n**时间**：${at}（北京时间）\n**页面**：${page}\n**负责**：${f.owner || '中心负责人'}（按页面所属岗位自动分派）\n\n---\n\n${f.body.trim()}\n\n<sub>由正则的反馈按钮提交</sub>`, labels: ['反馈'] };
+  const p = f.page ? `${f.page_title ? `${hide(f.page_title)}（${origin}/${f.page.replace(/^\/+/, '')}）` : `${origin}/${f.page.replace(/^\/+/, '')}`}` : '未记录';
+  const login = String(f.owner_login ?? '').trim();
+  const assignees = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/.test(login) ? [login] : [];
+  return {
+    title: `[反馈 #${f.seq}] ${first}`,
+    body: `**提交人**：${f.submitter || '成员'}\n**时间**：${at}（北京时间）\n**页面**：${p}\n**负责**：${f.owner_label || '中心负责人'}（按页面所属岗位自动分派）\n\n---\n\n${hide(f.body.trim())}\n\n<sub>由正则的反馈按钮提交</sub>`,
+    labels: ['反馈'],
+    ...(assignees.length ? { assignees } : {}),
+  };
 }
 // 飞书头像补齐：没登录过的成员，经通讯录接口按 union_id 取头像；取不到的（无权限、不在通讯录范围）记下时间，7 天后再试
 async function avatarSync(env: Env) {
@@ -2840,7 +2854,7 @@ export async function healthCheck(env: Env, run: Run = pgRun(env)): Promise<[Rec
 }
 
 async function feedbackSync(env: Env) {
-  const todo = await withUser(env, null, (sql) => sql`select id, seq, body, page, page_title, user_name, created_at, owner from public.feedback_todo()`).catch(() => []);
+  const todo = await withUser(env, null, (sql) => sql`select id, seq, body, page, page_title, created_at, owner_label, owner_login, submitter, names from public.feedback_todo()`).catch(() => []);
   if (!todo.length) return;
   for (const f of todo) {
     let num: number | null = null; let url: string | null = null; let err: string | null = null;
