@@ -11,6 +11,8 @@ import { unitHref } from './unitBasics';
 // 各对象自己的页面：阶段稿、质疑、考核、研讨会，以及训练课程。从列表点进来
 interface Act { title: string; hint?: ReactNode; label: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
 interface SnapX extends Snapshot { title: string | null }
+// 0450：质疑的入队申请（负责人看全部，申请人看自己的）
+interface QueryJoinAsk { query_id: string; user_id: string; user_name: string; note: string | null; asked_at: string }
 interface ReviewNote { id: string; snapshot_id: string; author_name: string; day: string; body: string; adopted_at: string | null }
 interface Course { code: string; name: string; audience: string; audience_label: string; seq: number; intro: boolean; is_new: boolean; sessions: number; last_on: string | null; mine_done: boolean }
 const PITCH: Record<Pitch['status'], [string, string]> = { pending: ['warn', t('待接收')], accepted: ['ok', t('接收讨论')], declined: ['', t('未接收')], closed: ['', t('讨论结束')] };
@@ -78,7 +80,7 @@ export function SnapshotPage({ id }: { id: string }) {
 
 // ---------- 质疑 ----------
 export function QueryPage({ id }: { id: string }) {
-  const { data, error, reload } = useViews<{ q: Query[]; again: Query[]; people: PeoplePick[] }>({ q: ['query', { id }], again: ['query', { parent_id: id }], people: ['people_pick'] }, id);
+  const { data, error, reload } = useViews<{ q: Query[]; again: Query[]; people: PeoplePick[]; asks: QueryJoinAsk[] }>({ q: ['query', { id }], again: ['query', { parent_id: id }], people: ['people_pick'], asks: ['query_join_ask', { query_id: id }] }, id);
   const [act, setAct] = useState<Act | null>(null);
   if (!data) return <Loading error={error} />;
   const q = data.q[0];
@@ -102,9 +104,13 @@ export function QueryPage({ id }: { id: string }) {
         <h3>{t('队伍')} <span className="h3sub">{q.team.length} {t('人')}</span></h3>
         {q.team.length === 0 ? <Empty>{t('尚无队员。')}</Empty> : <ul className="path-hist">{q.team.map((m) => <li key={m.id}>{m.name} {tn('· {from} 起参与分配', { from: m.from })}
           {q.can_team && q.status === 'open' && <> <button className="ghost sm danger" onClick={() => setAct({ title: t('移出队伍：{name}', { name: m.name }), label: t('移出'), danger: true, fields: [], run: () => rpc('remove_query_member', { query: q.id, user: m.id }) })}>{t('移出')}</button></>}</li>)}</ul>}
+        {q.status === 'open' && q.can_team && data.asks.length > 0 && <><p className="hint">{t('入队申请')}</p><ul className="path-hist">{data.asks.map((a) => <li key={a.user_id}>{a.user_name}{a.note ? ` · ${a.note}` : ''} <span className="sub2">{day(a.asked_at)}</span>
+          {' '}<button className="ghost sm" onClick={() => setAct({ title: t('加入队伍：{name}', { name: a.user_name }), label: t('加入'), hint: t('新入队的自下一期起参与分配。'), fields: [], run: () => rpc('add_query_member', { query: q.id, user: a.user_id }) })}>{t('加入')}</button>
+          {' '}<button className="ghost sm" onClick={() => setAct({ title: t('不加：{name}', { name: a.user_name }), label: t('不加'), fields: [{ name: 'note', label: t('说明（选填）'), type: 'area', required: false }], run: (v) => rpc('decline_query_join', { query: q.id, user: a.user_id, note: v.note || null }) })}>{t('不加')}</button></li>)}</ul></>}
+        {q.status === 'open' && !q.can_team && !q.in_team && data.asks.length > 0 && <p className="hint">{t('已申请入队，等负责人办理。')}</p>}
         {q.status === 'open' && <div className="actions" style={{ justifyContent: 'flex-start' }}>
           {q.can_team ? <button className="sm" onClick={() => setAct({ title: t('加入队伍'), label: t('加入'), hint: t('新入队的自下一期起参与分配。'), fields: [{ name: 'user', label: t('成员'), options: people }], run: (v) => rpc('add_query_member', { query: q.id, user: v.user }) })}>{t('加人')}</button>
-            : !q.in_team && <button className="sm ghost" onClick={() => setAct({ title: t('申请入队'), label: t('申请'), hint: t('由 {0} 加人。', { 0: q.owner_name ?? t('负责人') }), fields: [{ name: 'note', label: t('说明（选填）'), type: 'area', required: false }], run: (v) => rpc('ask_join_query', { query: q.id, note: v.note || null }) })}>{t('申请入队')}</button>}
+            : !q.in_team && data.asks.length === 0 && <button className="sm ghost" onClick={() => setAct({ title: t('申请入队'), label: t('申请'), hint: t('由 {0} 加人。', { 0: q.owner_name ?? t('负责人') }), fields: [{ name: 'note', label: t('说明（选填）'), type: 'area', required: false }], run: (v) => rpc('ask_join_query', { query: q.id, note: v.note || null }) })}>{t('申请入队')}</button>}
         </div>}
       </section>
       {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} danger={act.danger} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
