@@ -1,4 +1,4 @@
-import { sign, verify, seal, unseal, mask, safeTo, SESSION_TTL } from '../src/index.ts';
+import { sign, verify, seal, unseal, mask, safeTo, SESSION_TTL, sessionValue, parseSession, sessionUser, readViewPage, VIEW_CAP } from '../src/index.ts';
 let bad = 0; const ok = (c: boolean, n: string) => { if (!c) { bad++; console.log('FAIL', n); } };
 const t = await sign('s3', 'uid', 'abc-123', 60);
 ok(await verify('s3', 'uid', t) === 'abc-123', 'round trip');
@@ -17,4 +17,20 @@ ok(safeTo('/project/0b1c-2d') === '/project/0b1c-2d' && safeTo('/') === '/', '�
 ok(safeTo(null) === '/' && safeTo('') === '/' && safeTo('https://x.test/') === '/' && safeTo('project') === '/' && safeTo('/a?b=1') === '/' && safeTo('/a.b') === '/' && safeTo('/' + 'a'.repeat(200)) === '/', '其余一律回首页');
 ok(await verify('s3', 'to', await sign('s3', 'to', safeTo('/biweekly'), 600)) === '/biweekly', '回跳路径能过签名');
 ok(SESSION_TTL === 30 * 86400, '会话 30 天');
+// 登录版本号（0330）：会话签「账号编号:版本号」；只有账号编号的旧会话按版本 1；每次查库核对
+const U = '11111111-2222-3333-4444-555555555555';
+ok(sessionValue(U, 3) === `${U}:3` && sessionValue(U, null) === `${U}:1`, '会话值带版本号');
+ok(parseSession(`${U}:3`)?.ver === 3 && parseSession(U)?.ver === 1 && parseSession(`${U}:0`) === null && parseSession('abc:1') === null && parseSession(`${U}:1:2`) === null, '解析会话值');
+const calls: unknown[][] = [];
+const run = async (_u: string | null, _t: string, p: unknown[]) => { calls.push(p); return [{ ok: p[1] === 2 }]; };
+ok((await sessionUser('s3', run, await sign('s3', 'uid', `${U}:2`, 60)))?.uid === U, '版本号一致的会话有效');
+ok((await sessionUser('s3', run, await sign('s3', 'uid', U, 60))) === null, '版本号对不上的会话作废');
+ok((await sessionUser('s3', run, undefined)) === null && calls.length === 2, '没有会话不查库');
+// 视图上限（0-7）：多取一行看是否超出，超出的标 truncated
+const rowsOf = (k: number) => async (_u: string | null, t: string) => { const lim = Number(t.match(/limit (\d+)$/)?.[1]); return Array.from({ length: Math.min(k, lim) }, (_, i) => ({ i })); };
+const full = await readViewPage(rowsOf(VIEW_CAP + 5), 'u', 'x', []);
+ok(full.rows.length === VIEW_CAP && full.truncated === true, '超出上限的标 truncated');
+const fit = await readViewPage(rowsOf(VIEW_CAP), 'u', 'x', []);
+ok(fit.rows.length === VIEW_CAP && fit.truncated === false, '正好上限的不标');
+ok((await readViewPage(rowsOf(300), 'u', 'x', [], 200)).truncated === true, '按调用方给的 limit 判断');
 console.log(bad ? `${bad} failed` : 'session: all passed'); process.exit(bad ? 1 : 0);

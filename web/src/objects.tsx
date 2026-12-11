@@ -198,10 +198,20 @@ export function CoursesPage({ me }: { me: Me }) {
             <tbody>{rows.map((c) => <tr key={c.code}><td><span className="mono">{c.code}</span> {c.name}{c.intro && <> <Badge tone="warn">{t('入门训练')}</Badge></>}{c.is_new && <span className="sub2">{t('新设')}</span>}</td>
               <td className="r">{c.sessions} {t('次')}</td><td>{c.last_on ? day(c.last_on) : '—'}</td><td>{c.mine_done ? <Badge tone="ok">{t('已完成')}</Badge> : <span className="sub2">—</span>}</td>
               {hr && <td className="r"><button className="ghost sm" onClick={() => setAct({ title: t('登记出勤：{code} {name}', { code: c.code, name: c.name }), label: t('登记'),
-                fields: [{ name: 'on', label: t('日期'), type: 'date', value: today() }, { name: 'present', label: t('签到了的人'), type: 'multi', options: people, value: '' }],
-                run: (v) => rpc('record_training', { course: c.code, on: v.on, present: v.present.split(',').filter(Boolean), leave: null }) })}>{t('登记出勤')}</button></td>}</tr>)}</tbody>
+                hint: t('课没在正则开、事后补登的用这里。授课币记给讲者。'),
+                fields: [{ name: 'on', label: t('日期'), type: 'date', value: today() }, { name: 'speaker', label: t('讲者'), options: people, required: false, value: '' },
+                  { name: 'present', label: t('签到了的人'), type: 'multi', options: people, value: '' }],
+                run: (v) => rpc('record_training', { course: c.code, on: v.on, present: v.present.split(',').filter(Boolean), leave: null, speaker: v.speaker || null }) })}>{t('登记出勤')}</button>
+                <button className="ghost sm" onClick={() => setAct({ title: t('排课：{code} {name}', { code: c.code, name: c.name }), label: t('排期'),
+                  hint: t('排期后写到中心日历上；到点正则自动开课、发签到通知，签到即记课程出勤。讲者可以现在写，也可以开课前在下面的排期里写。'),
+                  fields: [{ name: 'on', label: t('日期（北京时间）'), type: 'date', value: '' }, { name: 'time', label: t('开始时间（北京时间）'), type: 'time', value: '' },
+                    { name: 'minutes', label: t('时长（分钟）'), type: 'number', value: '120' }, { name: 'theme', label: t('本次内容（选填，空着即课程名）'), required: false, value: '' },
+                    { name: 'speaker', label: t('讲者（选填）'), options: people, required: false, value: '' }, { name: 'note', label: t('说明（选填）'), type: 'area', required: false, value: '' }],
+                  run: async (v) => { const id = await rpc('schedule_session', { kind: 'training', seminar: c.code, on: v.on, time: v.time, minutes: v.minutes, cfp_on: null, cfp_time: null, theme: v.theme || null, note: v.note || null });
+                    if (v.speaker && typeof id === 'string') await rpc('set_session_speaker', { session: id, user: v.speaker, name: null }); } })}>{t('排课')}</button></td>}</tr>)}</tbody>
           </table></div>
         </section>); })}
+      <SessionList kind="training" canSchedule={false} title={t('课程排期')} />
       {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} danger={act.danger} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
     </div>
   );

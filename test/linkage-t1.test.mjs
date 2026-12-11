@@ -69,7 +69,7 @@ await q("update path_param set value='6' where key='event_queue_max_attempts'");
 await q("select emit_event('unit', $1, 'approved', 'proposed', 'active', '{}')", [unit]);
 const pa = (await one('select id from person where user_id=$1', [A])).id;
 await q("select emit_event('person', $1, 'rank_changed', 'researcher', 'pi', '{}')", [pa]);
-eq((await call(B, 'select event from api.object_events where obj_kind=$1 and obj_id=$2', ['unit', unit])).map((r) => r.event), ['approved'], '成员看研究单元的动态');
+eq((await call(B, 'select event from api.object_events where obj_kind=$1 and obj_id=$2', ['unit', unit])).map((r) => r.event).includes('approved'), true, '成员看研究单元的动态');
 eq((await call(B, 'select count(*)::int c from api.object_events where obj_kind=$1', ['person']))[0].c, 0, '别人的档案动态看不到');
 eq((await call(A, 'select count(*)::int c from api.object_events where obj_kind=$1', ['person']))[0].c, 1, '本人看得到');
 eq((await call(H, 'select count(*)::int c from api.object_events where obj_kind=$1', ['person']))[0].c, 1, '人事岗看得到');

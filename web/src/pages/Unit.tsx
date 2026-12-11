@@ -113,7 +113,7 @@ export function UnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab: strin
         <p className="hint">{t('双周表只在每期第一天（登记日）登记，当天 24:00 截止，不补登。')}{bw.open ? t('今天是登记日，交上一期的结果和这一期的计划。') : tn('下一个登记日是 {0}。', { 0: day(bw.register_day) })}{bw.last_stage ? t('最近写作进度：{0}。', { 0: bwStage(bw.last_stage) }) : ''}</p>
         {/* 登记：负责人和名单里的人，只在登记日（或经特批的那一期）出登记表；其余日子只看 */}
         {bw.can_fill && bw.open ? <ReportForm key={`${r.id}-${day(bw.period_start)}`} unit={bw} period={day(bw.period_start)} cur={bwCur} last={bwLast}
-            link={aldineLinkOf(data.snaps, data.spdf, data.members, bw, day(bw.period_start), me.id)} onSaved={reload} />
+            link={aldineLinkOf(data.snaps, data.spdf, data.members, bw, day(bw.period_start), me.id, r.aldine_main)} onSaved={reload} />
           : bw.can_fill && !bw.filled ? <p className="hint">{t('本期的登记日已过，不能补登。')}</p> : null}
         {reps.length > 0 && !(bw.can_fill && bw.open) && <BiweeklyHistory rows={reps.slice(0, 1)} />}
       </>}

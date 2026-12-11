@@ -113,7 +113,7 @@ await q('update meeting_session set remind_sent_at = now() where id = $1', [S2])
 await fresh();
 await q("update snapshot_pitch set status = 'declined' where status = 'pending'");
 NOW = '2026-12-10T17:00:00+08:00'; await tick();
-assert.equal((await fresh()).filter((r) => r.user_id).length, 0); n++;
+assert.equal((await fresh()).filter((r) => r.user_id && !/^会议未开：/.test(r.payload.text)).length, 0); n++;   // 前面没开的那一场另有「会议未开」私信（0381）
 NOW = '2026-12-10T18:00:00+08:00'; await tick();
 rows = await fresh();
 assert.equal(rows.filter((r) => r.user_id).length, 0); assert.equal(rows.filter((r) => r.payload.ref?.kind === 'agenda').length, 2); n++;

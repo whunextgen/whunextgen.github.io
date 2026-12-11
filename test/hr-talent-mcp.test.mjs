@@ -10,7 +10,8 @@ const dir=await mkdtemp(join(tmpdir(),'hr-agent-'));
 const local=await openLocal(dir);
 const hr=local.accounts.find(a=>a.key==='hr').id;
  const scoped='clain_'+randomBytes(32).toString('base64url');
- await local.run(hr,tx=>tx.query('select create_hr_ingest_token($1,$2,$3,1)',['抽取专用',createHash('sha256').update(scoped).digest('hex'),scoped.slice(-4)]));
+ // 旧的 talent_ingest 令牌：0403 起不再能建，这里直接改范围造一枚，核对它一律被拒
+ await local.run(hr,async tx=>{const [{create_hr_mail_token:id}]=(await tx.query('select create_hr_mail_token($1,$2,$3,1)',['抽取专用',createHash('sha256').update(scoped).digest('hex'),scoped.slice(-4)])).rows;await tx.exec('reset role');await tx.query("update api_token set scope='talent_ingest' where id=$1",[id]);});
  const sync='clain_'+randomBytes(32).toString('base64url');
  await local.run(hr,tx=>tx.query('select create_hr_mail_token($1,$2,$3,1)',['后台同步专用',createHash('sha256').update(sync).digest('hex'),sync.slice(-4)]));
  const delivery='clain_'+randomBytes(32).toString('base64url');

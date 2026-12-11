@@ -4,6 +4,9 @@ import { STAGE_TEXT } from './Budget';
 import { ActionDialog, Badge, Empty, Flow, Loading, can, REQ, reqBadge, day, money, num, today, type Field } from '../ui';
 import { t, tn } from '../i18n';
 
+// submit_line_request 的返回（0351）：被拦时不报错，说明原因和办理人
+interface LineSubmit { ok: boolean; id?: string; ids?: string[]; split?: boolean; code?: string; label?: string; reason?: string; holders: { id: string; name: string }[]; task_ids?: string[] }
+
 export const PATHS = ['直采', '集采', '分散采购'];
 const OPEN: ReqStatus[] = ['pending', 'committed', 'at_school', 'returned'];
 
@@ -30,13 +33,14 @@ export function actionsFor(me: Me, r: Req, targets: [string, string][], lines: [
       run: (v) => rpc('reject_request', { id: r.id, note: v.note }) });
   }
   if (can(me, 'request.process') && r.status === 'committed')
-    out.push({ label: t('提交学校'), title: t('单据已提交学校'), hint: what, fields: [], run: () => rpc('send_to_school', { id: r.id }) });
+    out.push({ label: t('提交学校'), title: t('单据已提交学校'), hint: what, fields: [{ name: 'reimb_no', label: t('学校报销单号（选填）'), required: false }],
+      run: (v) => rpc('send_to_school', { id: r.id, reimb_no: v.reimb_no || null }) });
   if (can(me, 'ledger.post', 'request.process') && r.status === 'at_school') {
     out.push({ label: t('入账'), title: t('回写学校入账'), hint: t('{what}。决算数以学校正式入账为准。', { what }),
       fields: [{ name: 'posted_on', label: t('入账日期'), type: 'date', value: today() }, { name: 'amount', label: t('入账金额'), type: 'number', value: String(num(r.amount)) },
         { name: 'voucher_no', label: t('凭证号（选填）'), required: false }],
       run: (v) => rpc('post_voucher', { id: r.id, ...v }) });
-    out.push({ label: t('退回'), title: t('学校退回单据'), hint: t('{what}。退回原因将记入采购与报销要求。', { what }), danger: true,
+    out.push({ label: t('退回'), title: t('学校退回单据'), hint: t('{what}。退回原因记在这笔申请上，申请人会收到通知；这类支出以后能不能报，由财务岗在「采购与报销要求」里另行答复。', { what }), danger: true,
       fields: [{ name: 'reason', label: t('退回原因') }], run: (v) => rpc('school_return', { id: r.id, reason: v.reason }) });
   }
   if (can(me, 'request.process') && r.status === 'committed' && r.path && r.stage != null && r.stages != null && r.stage < r.stages) {
@@ -118,6 +122,7 @@ function NewRequest({ cards, subjects, types, picks, units, canCard, onDone }: {
   const [parts, setParts] = useState<Part[]>([blank(), blank()]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [block, setBlock] = useState<LineSubmit | null>(null);
   const card = usable.find((c) => c.id === v.card_id);
   const subsOf = (cardId: string) => { const c = usable.find((x) => x.id === cardId); return subjectsOf(subjects, c); };
   // 系统内部用的类型不给申请人选：在途补登、学校明细账、旧门户导入由财务岗在各自的页面上记
@@ -132,12 +137,14 @@ function NewRequest({ cards, subjects, types, picks, units, canCard, onDone }: {
   // 预计入账日不能晚于所涉及的卡里最早的单据截止日
   const cutoff = (split ? parts.map((p) => usable.find((c) => c.id === p.card_id)) : [card]).filter(Boolean).map((c) => day(c!.cutoff_date)).sort()[0];
   const submit = async (e: FormEvent) => {
-    e.preventDefault(); setBusy(true); setError('');
+    e.preventDefault(); setBusy(true); setError(''); setBlock(null);
     const path = v.path || type?.required_path || null;
     try {
       if (byLine) {
-        await rpc('submit_project_request', { line_id: line.id, expense_type_id: v.expense_type_id, title: v.title, amount: v.amount, eta_date: v.eta_date, emergency: v.emergency, path, unit_id: unit || null, item_id: pickedLine?.asset ? item || null : null });
-        onDone(t('已提交：{title}，{0}，计入「{1}」预算。先由{2}确认，再由财务岗核对；超出预算行的另由中心负责人审批。当前环节可在下方列表查看。', { title: v.title, 0: money(v.amount), 1: picks.find((x) => x.id === line.id)?.project_name ?? '', 2: unit ? t('研究单元负责人') : t('课题负责人') }));
+        const res = (await rpc('submit_line_request', { line_id: line.id, expense_type_id: v.expense_type_id, title: v.title, amount: v.amount, eta_date: v.eta_date, emergency: v.emergency, path, unit_id: unit || null, item_id: pickedLine?.asset ? item || null : null })) as LineSubmit | null;
+        if (res && res.ok === false) { setBlock(res); setBusy(false); return; }
+        onDone(t('已提交：{title}，{0}，计入「{1}」预算。先由{2}确认，再由财务岗核对；超出预算行的另由中心负责人审批。当前环节可在下方列表查看。', { title: v.title, 0: money(v.amount), 1: picks.find((x) => x.id === line.id)?.project_name ?? '', 2: unit ? t('研究单元负责人') : t('课题负责人') })
+          + (res?.split ? t('这一行的预算分放在几张经费卡上，已按卡拆成 {0} 笔。', { 0: res.ids?.length ?? 2 }) : ''));
       } else if (split) {
         await rpc('submit_split', { expense_type_id: v.expense_type_id, title: v.title, eta_date: v.eta_date, path,
           parts: parts.map((p) => ({ card_id: p.card_id, subject_id: p.subject_id, amount: Math.round(num(p.amount) * 100) / 100 })) });
@@ -164,8 +171,8 @@ function NewRequest({ cards, subjects, types, picks, units, canCard, onDone }: {
             </select></label>
           <label className="field"><span>{t('预算行')}</span>
             <select required value={line.id} disabled={!line.project} onChange={(e) => { setLine({ ...line, id: e.target.value }); setItem(''); }}>
-              <option value="">{line.project ? t('请选择') : t('请先选择课题')}</option>{picks.filter((x) => x.project_id === line.project).map((x) => <option key={x.id} value={x.id}>{x.category_name} · {x.purpose}</option>)}
-            </select></label>
+              <option value="">{line.project ? t('请选择') : t('请先选择课题')}</option>{picks.filter((x) => x.project_id === line.project).map((x) => <option key={x.id} value={x.id}>{x.category_name} · {x.purpose}{x.remaining != null ? t('（剩余 {0}）', { 0: money(x.remaining) }) : ''}</option>)}
+            </select>{pickedLine && (pickedLine.block || pickedLine.issued_at) && <span className="sub2" data-block={pickedLine.block ? '1' : undefined}>{[pickedLine.issued_at && t('{0} 核算完成', { 0: day(pickedLine.issued_at) }), pickedLine.block].filter(Boolean).join(t('；'))}</span>}</label>
           {pickedLine?.asset && <label className="field"><span>{t('资源计划里的哪一项')}</span>
             <select required value={item} onChange={(e) => setItem(e.target.value)}>
               <option value="">{(pickedLine.items ?? []).length > 0 ? t('请选择') : t('资源计划还没有填，请课题负责人先在课题页填上')}</option>
@@ -224,6 +231,11 @@ function NewRequest({ cards, subjects, types, picks, units, canCard, onDone }: {
         </div>
       )}
       {error && <div className="msg bad" role="alert">{error}</div>}
+      {block && <div className="msg warn" role="alert" data-block-code={block.code}>
+        <b>{t('没有提交：{0}', { 0: block.label })}</b> {block.reason}
+        {block.holders.length > 0 && <div className="sub2">{(block.task_ids ?? []).length > 0
+          ? t('已转给 {0} 办理（建了任务）。办好后再提交。', { 0: block.holders.map((h) => h.name).join(t('、')) })
+          : t('办理人：{0}', { 0: block.holders.map((h) => h.name).join(t('、')) })}</div>}</div>}
       <div className="actions"><button type="submit" disabled={busy || blocked} title={blocked ? t('这类支出由财务岗统一办理；使用接口额度请到资源申领') : undefined}>{busy ? t('提交中…') : t('提交申请')}</button></div>
     </form>
   );
@@ -232,7 +244,7 @@ function NewRequest({ cards, subjects, types, picks, units, canCard, onDone }: {
 // 没有可选的预算行时说明原因：当年没有已下达的年度预算，或本人不在已下达预算的研究单元名单里
 function noLineReason(years: BudgetYear[]) {
   const now = Number(today().slice(0, 4));
-  if (years.some((y) => y.year === now && y.stage === 'issued')) return t('本人当前不在任何已下达预算研究单元的成员名单内，无法提交支出申请。请研究单元负责人在「课题管理」页加入名单；加入后即可选择该研究单元的预算行。');
+  if (years.some((y) => y.year === now && y.stage === 'issued')) return t('本人当前不在任何已下达预算的课题或研究单元的成员名单内，无法提交支出申请。请课题负责人或研究单元负责人在「研究目录」里对应的课题页、研究单元页把本人加入名单；加入后即可选择预算行。');
   const next = [...years].sort((a, b) => a.year - b.year).find((y) => y.year >= now && y.stage !== 'closed');
   return t('本人所在的课题还没有已下达的年度预算，或本人不在已下达课题的研究单元成员名单内，暂不能按课题预算提交支出申请。{0}课题的额度在下达之前只是核定数。急需支出的，请联系财务岗。', { 0: next ? t('{year} 年度预算目前为「{0}」，按课题下达：课题负责人提交预算明细，财务岗审核通过即下达，之后就能提交；', { year: next.year, 0: STAGE_TEXT[next.stage] }) : '' });
 }

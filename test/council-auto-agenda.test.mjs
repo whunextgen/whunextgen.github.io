@@ -106,7 +106,7 @@ assert.deepEqual(await agendaIds(C2), [tm1.id]); n++;                           
 // 临时开的联席会议（没有排期）也挂上议程
 at('2026-12-20T10:00:00+08:00');
 const E3 = (await call(D, "select open_meeting('council') v"))[0].v;
-assert.equal((await one('select count(*)::int c from meeting_session where event_id = $1', [E3])).c, 0); n++;
+assert.equal((await one("select count(*)::int c from meeting_session where event_id = $1 and source = 'adhoc'", [E3])).c, 1); n++;   // 补建一场临时场次（0381）
 assert.equal((await one('select meeting_id from motion where id = $1', [tm1.id])).meeting_id, E3); n++;
 // 开着的会不被别的会抢走：再开一次进同一场
 assert.equal((await call(D, "select open_meeting('council') v"))[0].v, E3); n++;

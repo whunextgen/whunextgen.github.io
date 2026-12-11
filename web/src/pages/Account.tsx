@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { rpc, type ApiRecharge, type BudgetAlloc, type BudgetCategory, type BudgetSource, type BudgetYear, type Card, type CategorySubject, type FundProject, type LineAdjust, type LineExec, type LineItem, type Project, type SchoolProject, type Subject } from '../api';
 import { ActionDialog, Badge, Empty, day, money, num, type Field } from '../ui';
 import { t, tn } from '../i18n';
+import { yearHref } from '../nav';
 
 // 年度预算第 04 步核算的一张表（0309，中心负责人 2026-12-09 定）：财务岗把每一行预算的核定数放到「项目 · 科目 · 金额」上，不用卡号；
 // 经费卡到第 06 步下达时再挂。放不下的行驳回给课题负责人（reject_line）。
@@ -53,6 +54,9 @@ export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards
     return <span className={`sub2 blk ${over ? 'neg' : ''}`} data-plan={over ? 'over' : 'ok'}>{t('资源计划 {0} 项，合计 {1}', { 0: its.length, 1: money(total) })}{over ? t('，超过核定数 {0}', { 0: money(total - num(l.fixed)) }) : ''}</span>;
   };
   const proj = new Map(projects.map((p) => [p.id, p]));
+  // 预算科目没有对应学校科目的（0355 起写明原因）：项目下的科目不会自动选上，要先到年度预算「设置」（原预算参数）里对应
+  const unmapped = (l: LineExec) => !map.some((m) => m.category_id === l.category_id);
+  const unmappedNote = (l: LineExec) => unmapped(l) && <span className="sub2 blk neg" data-unmapped="1">{t('预算科目「{0}」还没有对应的学校科目，项目下的科目要手选', { 0: cat.get(l.category_id) ?? '' })} <a href={yearHref(year, 'settings')}>{t('去预算参数设置对应')}</a></span>;
   const fund = new Map(funds.map((f) => [f.id, f]));
   const subName = new Map(subjects.map((s) => [s.id, s.name]));
   const subsOf = useMemo(() => { const m = new Map<string, Subject[]>(); for (const f of funds) m.set(f.id, projectSubjectsOf(subjects, cards, f)); return m; }, [funds, subjects, cards]);
@@ -169,7 +173,9 @@ export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards
     const l = lines.find((x) => x.id === id); if (!l) return [];
     const ps = partsOf(id), out: string[] = [];
     if (sumOf(ps) > num(l.fixed) + 0.005) out.push(t('「{0}」放的合计 {1} 超过核定数 {2}', { 0: l.purpose, 1: money(sumOf(ps)), 2: money(l.fixed) }));
-    if (ps.some((p) => num(p.amount) > 0 && (!p.fp || !p.sub))) out.push(t('「{0}」有一份没选项目或科目', { 0: l.purpose }));
+    if (ps.some((p) => num(p.amount) > 0 && (!p.fp || !p.sub))) out.push(unmapped(l) && ps.some((p) => p.fp && !p.sub)
+      ? t('「{0}」没选科目：预算科目「{1}」还没有对应的学校科目，先到预算参数设置对应，或手选科目', { 0: l.purpose, 1: cat.get(l.category_id) ?? '' })
+      : t('「{0}」有一份没选项目或科目', { 0: l.purpose }));
     if (ps.some((p) => num(p.amount) < 0)) out.push(t('「{0}」金额不得为负', { 0: l.purpose }));
     return out;
   }).concat(qDirty.flatMap((q) => {
@@ -181,6 +187,8 @@ export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards
     return out;
   }));
 
+  // 「保存」不能点时写明原因
+  const saveWhy = busy ? '' : dirty.length + qDirty.length === 0 ? t('没有未保存的修改') : errors.length > 0 ? t('有 {0} 处要先改（见下方红字），改好才能保存', { 0: errors.length }) : '';
   const save = async () => {
     const parts = dirty.flatMap((id) => { const ps = partsOf(id).filter((p) => num(p.amount) > 0);
       return ps.length ? ps.map((p) => ({ line_id: id, fund_project_id: p.fp, subject_id: p.sub, amount: r2(num(p.amount)) })) : [{ line_id: id }]; });
@@ -261,7 +269,7 @@ export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards
       <tr key={`${l.id}|${i}|${k}`} className={[k > 0 ? 'subrow' : '', d ? 'dirty' : ''].join(' ').trim() || undefined} data-line={l.id}>
         <td>{k === 0 && editable && !dis && <input type="checkbox" checked={sel.has(l.id)} aria-label={t('选中')} onChange={(e) => { const s = new Set(sel); if (e.target.checked) s.add(l.id); else s.delete(l.id); setSel(s); }} />}</td>
         <td>{k === 0 && showTopic && <>{tp?.name ?? '—'}<span className="sub2">{tp?.code}</span></>}</td>
-        <td className="wrap">{k === 0 && <>{l.purpose}{planOf(l)}</>}</td>
+        <td className="wrap">{k === 0 && <>{l.purpose}{planOf(l)}{unmappedNote(l)}</>}</td>
         <td>{k === 0 && (cat.get(l.category_id) ?? '—')}</td>
         <td className="r">{k === 0 && <>{money(l.fixed)}{r > 0.005 && <span className="sub2 neg">{t('还差')} {money(r)}</span>}{r < -0.005 && <span className="sub2 neg">{t('超出')} {money(-r)}</span>}</>}</td>
         <td><select value={p.fp} disabled={dis} onChange={(e) => editPart(l, i, { fp: e.target.value })} aria-label={t('项目')}>
@@ -394,6 +402,7 @@ export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards
           <button className="sm" disabled={busy || dirty.length + qDirty.length === 0 || errors.length > 0} onClick={save}>{dirty.length + qDirty.length ? t('保存（{0} 行）', { 0: dirty.length + qDirty.length }) : t('保存')}</button>
           {dirty.length + qDirty.length > 0 && <button className="ghost sm" disabled={busy} onClick={() => { setDraft({}); setQdraft({}); setMsg({}); }}>{t('放弃修改')}</button>}
           {dirty.length + qDirty.length > 0 && <Badge tone="warn">{tn('{0} 行未保存', { 0: dirty.length + qDirty.length })}</Badge>}
+          {saveWhy && <span className="sub2" data-save-why="1">{saveWhy}</span>}
         </>}
       </div>
       {editable && sel.size > 0 && <div className="actions" style={{ justifyContent: 'flex-start', flexWrap: 'wrap', gap: 8 }} id="acct-bulk">

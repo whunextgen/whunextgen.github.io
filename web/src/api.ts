@@ -12,7 +12,26 @@ async function send(path: string, init?: RequestInit) {
   catch { throw new ApiError(0, t('连接中断，请确认本地服务运行后刷新核对，再重新办理。')); }
   const body = await r.json().catch(() => ({}));
   if (!r.ok) throw new ApiError(r.status, body?.error ?? t('请求失败（{status}）', { status: r.status }));
+  const cap = r.headers.get('x-truncated');
+  if (cap) noteTruncated(path.match(/^\/api\/v\/([a-z_]+)/)?.[1] ?? path, cap);
   return body;
+}
+
+// 视图一次最多给 2000 行，超出的接口会标出来（0-7）：页面底部提示哪些数据只显示了前 2000 行，不再悄悄少数据
+const truncatedViews = new Set<string>();
+function noteTruncated(view: string, cap: string | number = 2000) {
+  if (typeof document === 'undefined') return;
+  truncatedViews.add(view);
+  let box = document.getElementById('zz-truncated');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'zz-truncated';
+    box.className = 'truncated-note';
+    box.setAttribute('role', 'status');
+    box.onclick = () => box?.remove();
+    document.body.appendChild(box);
+  }
+  box.textContent = t('数据较多，以下内容只显示了前 {cap} 行：{views}。请用页面上的筛选缩小范围（点此关闭）', { cap, views: [...truncatedViews].join('、') });
 }
 
 const LISTS: Record<string, string[]> = { me: ['perms', 'scoped'], role: ['perms'] };
@@ -36,7 +55,8 @@ function flush() {
     send(`/api/batch?q=${encodeURIComponent(JSON.stringify(part.map((p) => [p.name, p.filter])))}`)
       .then((res: ({ rows: unknown[] } | { error: string })[]) => part.forEach((p, k) => {
         const r = res[k];
-        if (r && 'rows' in r) p.ok(r.rows); else p.fail(new ApiError(500, (r as { error?: string })?.error ?? t('服务器错误')));
+        if (r && 'rows' in r) { if ((r as { truncated?: boolean }).truncated) noteTruncated(p.name); p.ok(r.rows); }
+        else p.fail(new ApiError(500, (r as { error?: string })?.error ?? t('服务器错误')));
       }), (e) => part.forEach((p) => p.fail(e)));
   }
 }
@@ -173,7 +193,8 @@ export interface BiweeklyStatus { project_id: string; unit_code: string; unit_na
 export interface FundProject { id: string; name: string; source: 'school' | 'national' | 'provincial' | 'enterprise' | 'other' | null; fund_kind: 'vertical' | 'fiscal' | 'horizontal' | null;
   owner_id: string | null; owner_name: string | null; quota: string | null; period_start: string | null; period_end: string | null; template_id: string; template_name: string;
   end_rule: 'recall' | 'carry'; note: string | null; status: 'active' | 'closed'; granted: string; recalled: string; cards: number;
-  auto: boolean; close_rule: 'none' | 'return'; returned: string | null }   // close_rule：项目结束处理；returned：结题时记下的上缴数；auto：由经费卡自动生成的占位，还不是正式的项目
+  auto: boolean; close_rule: 'none' | 'return'; returned: string | null;
+  school_no?: string | null; returned_on?: string | null }   // 0354 学校项目编号；0353 结余已上缴的日期   // close_rule：项目结束处理；returned：结题时记下的上缴数；auto：由经费卡自动生成的占位，还不是正式的项目
 export interface Cell { card_id: string; subject_id: string; subject_code: string; subject_name: string; sort: number;
   orig: string; adj: string; cur: string; commit: string; actual: string; avail: string }
 export interface Node { node_id: string; card_id: string; node_date: string; ratio: string; consequence: string; need: string; forecast: string }
@@ -255,9 +276,18 @@ export interface UnitApiKey { project_id: string; project_code: string; project_
   has_key: boolean; key_hint: string | null; key_set_at: string | null; rotate_since: string | null; rotate_who: string | null; can_get: boolean; paused: boolean }
 export interface UnitKeyAccess { id: string; project_id: string; at: string; user_name: string | null }
 // 资源岗直接操作（0298）：新建或删除研究单元 key 的请求，红皇后对账时执行
-export interface UnitKeyOp { id: string; project_id: string; project_code: string; project_name: string; op: 'create' | 'delete';
+// 0390：名义币换得额度后自动登记；op = 'quota' 是按 api_quota 调平台上 key 的额度上限；key_id 是平台上的 key 编号
+export interface UnitKeyOp { id: string; project_id: string; project_code: string; project_name: string; op: 'create' | 'delete' | 'quota';
   status: 'open' | 'done' | 'failed' | 'cancelled'; key_tail: string | null; note: string | null;
-  created_by_name: string | null; created_at: string; done_at: string | null; result: string | null; paused: boolean }
+  created_by_name: string | null; created_at: string; done_at: string | null; result: string | null; paused: boolean; key_id?: string | null; api_quota?: string }
+// 0390：集群同步程序、API 对账机器人的心跳
+export interface SyncHeartbeat { name: 'cluster' | 'apikey'; label: string; last_at: string; note: string | null; by_name: string | null; stale: boolean }
+// 0391：已批准、待分发的申领（入库后可一键分发）；库存不足时预填的支出草稿
+export interface ResourceWaiting { id: string; resource_id: string; resource_name: string; kind: 'api' | 'asset'; unit: string | null; requested_by: string; requester_name: string | null;
+  project_id: string | null; project_code: string | null; amount: string; purpose: string; decided_at: string | null; priority: boolean; free: string | null; purchasing: boolean }
+export interface ExpenseDraft { id: string; budget_line_id: string; line_purpose: string | null; project_id: string | null; project_code: string | null; project_name: string | null;
+  resource_id: string | null; resource_name: string | null; unit: string | null; qty: string; amount: string | null; title: string; request_id: string | null; task_id: string | null;
+  status: 'open' | 'used' | 'dropped'; expense_request_id: string | null; close_note: string | null; created_at: string; closed_at: string | null }
 // 实际币换 API 额度（0171）：一笔兑换。quota 按资源的计价单位，coins 是扣的名义币；kind = 'grant' 是直接加的
 export interface ApiGrant { id: string; project_id: string; project_code: string; project_name: string; quota: string; coins: string; rate: string; q_start: string;
   bought_by_name: string | null; bought_at: string; resource_id: string; resource_name: string; unit: string | null; fx_rate: string | null;
@@ -307,8 +337,10 @@ export interface Milestone { id: string; project_id: string; code: string; name:
   snapshot_id: string | null; snapshot_seq: number | null; note: string | null; source: 'manual' | 'auto' | 'backfill'; created_by_name: string | null; created_at: string; achievement_id: string | null; can_edit: boolean }
 export interface Achievement { id: string; project_id: string; code: string; name: string; topic_id: string | null; topic_code: string | null; topic_name: string | null;
   title: string; venue: string | null; year: number | null; link: string | null; doi: string | null; other_authors: string | null; author_ids: unknown; author_names: string | null;
-  accept_id: string | null; accept_on: string | null; publish_id: string | null; publish_on: string | null; status: 'accepted' | 'published'; submission_id: string | null;
-  created_by_name: string | null; created_at: string; updated_at: string; can_edit: boolean; can_post: boolean }
+  accept_id: string | null; accept_on: string | null; publish_id: string | null; publish_on: string | null; status: 'accepted' | 'published' | 'withdrawn'; submission_id: string | null;
+  created_by_name: string | null; created_at: string; updated_at: string; can_edit: boolean; can_post: boolean;
+  // 0373：撤销录用的成果标为已撤回（不删）；从 Aldine 交的录用稿；对应的成果等级
+  withdrawn_at?: string | null; withdrawn_note?: string | null; final_aldine_project?: string | null; final_commit?: string | null; final_at?: string | null; outcome_id?: string | null }
 // 名单挂在人员档案上（0305）：user_id 是档案对应的账号，没登录过的为空；user_name 即档案姓名
 export interface ProjectMember { id: string; project_id: string; user_id: string | null; user_name: string; joined_on: string; left_on: string | null; added_by_name: string | null; holding: number; scholar_url?: string | null; rank_label?: string | null;
   person_id: string; person_name: string; linked: boolean }
@@ -320,11 +352,24 @@ export const personLabel = (p: PersonPick) => p.linked ? p.name : `${p.name}${t(
 export interface MyTodo { kind: string; tag: string; tone: string; go: string; sort: number; obj_kind: string | null; obj_id: string | null; title: string; link: string; since: string | null; due: string | null }
 // 对象的动态（0340）：api.object_events
 export interface ObjectEvent { id: number; at: string; obj_kind: string; obj_id: string | null; event: string; from_state: string | null; to_state: string | null; actor_id: string | null; actor_name: string | null; data: Record<string, unknown> }
-export interface Task { id: string; title: string; detail: string | null; assignee_id: string; assignee_name: string | null; due_date: string | null; card_id: string | null; card_name: string | null;
-  status: 'open' | 'done' | 'cancelled'; created_by: string; creator_name: string | null; created_at: string; closed_by_name: string | null; closed_at: string | null; close_note: string | null;
+export interface Task { id: string; title: string; detail: string | null; assignee_id: string | null; assignee_name: string | null; due_date: string | null; card_id: string | null; card_name: string | null;
+  status: TaskStatus; created_by: string; creator_name: string | null; created_at: string; closed_by_name: string | null; closed_at: string | null; close_note: string | null;
   steps: number; steps_done: number; mine: boolean; can_manage: boolean;
   // 财务人事会议的交办事项（0324）：来源会议、负责人填的进度
-  session_id?: string | null; progress?: string | null; progress_at?: string | null }
+  session_id?: string | null; progress?: string | null; progress_at?: string | null;
+  // 任务对象（0402）：类型决定要不要领取、要不要验收；币数在参数打开前不发
+  type?: string; type_label?: string | null; coin?: string; claimed_at?: string | null; submitted_at?: string | null; accepted_at?: string | null;
+  return_note?: string | null; can_claim?: boolean; can_accept?: boolean }
+// 待领取、办理中、待验收、退回、已办结、已撤销
+export type TaskStatus = 'unclaimed' | 'open' | 'review' | 'returned' | 'done' | 'cancelled';
+export interface TaskType { code: string; label: string; need_claim: boolean; need_accept: boolean; coin: string; sort: number }
+export interface RuleParam { key: string; grp: string; label: string; kind: 'number' | 'time' | 'bool'; lo: string | null; hi: string | null; integer: boolean;
+  dflt: unknown; value: unknown; note: string | null; sort: number; can_edit: boolean }
+export interface Release { id: string; version: string; codename: string | null; commit_sha: string | null; prs: number[]; summary: string | null; deployed_at: string;
+  deployed_by_name: string | null; note_status: 'pending' | 'sent' | 'skipped'; note_target: 'assist' | 'group'; note_body: string | null; note_skip_reason: string | null;
+  note_at: string | null; pr_list: { number: number; title: string; url: string | null }[]; can_manage: boolean }
+export interface FeedbackIssueFailed { id: string; seq: number; body: string; page: string | null; page_title: string | null; user_name: string; owner_name: string | null;
+  tries: number; last_error: string | null; gave_up_at: string; can_retry: boolean }
 export interface TaskStep { id: string; task_id: string; sort: number; text: string; done: boolean; done_by_name: string | null; done_at: string | null; note: string | null }
 export interface ProjectCap { year: number; project_id: string; amount: string; used: string }
 export interface CapRequest { id: string; year: number; project_id: string; project_name: string; amount: string; reason: string; status: 'pending' | 'approved' | 'rejected';
@@ -357,7 +402,9 @@ export interface LineItem { id: string; line_id: string; year: number; line_proj
 export interface ProjectAllocation { id: string; project_id: string; resource_id: string; resource_name: string; unit: string | null; user_id: string; user_name: string;
   quota: string | null; used: string | null; used_on: string | null; from_date: string; to_date: string | null; returned_on: string | null; current: boolean }
 export interface YearCheck { year: number; resource_id: string; kind: 'api' | 'asset'; resource_name: string; unit: string | null; book_now: string; book: string | null; actual: string | null; diff: string | null;
-  note: string | null; checked_by_name: string | null; checked_at: string | null }
+  note: string | null; checked_by_name: string | null; checked_at: string | null;
+  // 0391：差额挂到支出申请或记为报损
+  expense_request_id?: string | null; expense_title?: string | null; writeoff?: boolean; settle_note?: string | null; settled_at?: string | null }
 export interface RuleLookup { expense_type_id: string; name: string; required_path: string | null; can_yes: boolean; has_cond: boolean; has_no: boolean; disputed: boolean; notes: string | null; ruled_on: string | null }
 export interface BudgetCategory { id: string; code: string; name: string; labor: boolean; sort: number; active: boolean; coin?: boolean; asset?: boolean }
 // 课题预算兑换实际币（0164）：财务岗每季度公布全中心可兑换总额和兑换比例；兑满即止
@@ -391,7 +438,9 @@ export interface LineAdjust { id: string; line_id: string; year: number; project
 export interface ApiPart { id: string; fund_project_id: string; fund_project_name: string; card_id: string | null; card_no: string | null; subject_id: string; subject_name: string; amount: string | number }
 export interface ApiRecharge { year: number; q: number; label: string; due: string; placed: string; coin_total: string | null; over: boolean; parts: ApiPart[] }
 export interface LinePick { id: string; project_id: string; project_code: string; project_name: string; category_id: string; category_name: string; purpose: string;
-  asset?: boolean; items?: { id: string; name: string; spec: string | null; qty: string; received: boolean }[] }
+  asset?: boolean; items?: { id: string; name: string; spec: string | null; qty: string; received: boolean }[];
+  // 0351：剩余（核定数 − 已用）、核算完成时间、当前的拦截原因、放在几张在用的卡上
+  remaining?: string; issued_at?: string | null; block?: string | null; cards?: number }
 export interface BudgetRevision { id: string; line_id: string; year: number; project_id: string; purpose: string; old_amount: string; new_amount: string; note: string | null; revised_by_name: string | null; revised_at: string }
 export interface BudgetReview { id: string; year: number; quarter: number; project_id: string; note: string | null; reviewed_by_name: string | null; reviewed_at: string }
 
