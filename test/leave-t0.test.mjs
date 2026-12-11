@@ -156,6 +156,7 @@ eq((await one('select status from feedback where id=$1', [fb])).status, 'closed'
 await sys(`select assist_issue_event('{"number":901,"action":"reopened","state":"open","title":"x"}'::jsonb)`);
 eq(await bal(), b0, '议题重开收回');
 eq((await one('select status, adopt_state from feedback where id=$1', [fb])), { status: 'open', adopt_state: 'revoked' }, '回到开着、已收回');
+await q("insert into gh_pr(number,title,state,merged_at,issues) values(9901,'虚构修复','closed',now(),'{901}')");   // 0541：重开后再关，有合并的 PR 才算已修复
 await sys(`select assist_issue_event('{"number":901,"action":"closed","state":"closed","state_reason":"completed","title":"x"}'::jsonb)`);
 eq(await bal(), b1, '再次以完成关闭重新发一次');
 await sys(`select assist_issue_event('{"number":901,"action":"closed","state":"closed","state_reason":"completed","title":"x"}'::jsonb)`);

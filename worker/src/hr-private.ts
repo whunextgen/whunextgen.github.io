@@ -34,7 +34,9 @@ export async function hrPrivate(req:Request,uid:string|null,run:Run,secret?:stri
    const clean=Object.fromEntries(['name','phone','email','identity','student_no','school','campus','english_level','english_score','age','birthday','bank','bank_branch','bank_number','hobbies','research_interests','allergies'].map(k=>[k,String(d[k]||'').trim()]));
    await q('select hr_private_submit($1::uuid,$2::text,$3::text,$4::text,$5::text,$6::jsonb) result',[pid,th,await seal(clean),await digest('identity',clean.identity),await digest('bank_number',clean.bank_number),JSON.stringify({school:clean.school,birthday:clean.birthday,hobbies:clean.hobbies,research_interests:clean.research_interests})]);return reply({ok:true});
   }
-  if(url.pathname==='/api/hr/personal-link'&&req.method==='POST'){const t=hex(crypto.getRandomValues(new Uint8Array(32)).buffer);await q('select hr_private_link($1::uuid,$2::text) result',[pid,await hash(t)]);return reply({token:t});}
+  if(url.pathname==='/api/hr/personal-link'&&req.method==='POST'){const t=hex(crypto.getRandomValues(new Uint8Array(32)).buffer);await q('select hr_private_link($1::uuid,$2::text) result',[pid,await hash(t)]);
+   // 生成后私信本人（有飞书账号的）；库里只存哈希，原文只在这一步经正则私信发出
+   const sent=await q('select hr_private_link_send($1::uuid,$2::text) result',[pid,t]);return reply({token:t,sent:!!sent});}
   // 劳务发放表的收款信息：只有 payroll.run 能读，库里每读一人记一行；full=1 给导出文件用，否则只给后四位
   if(url.pathname==='/api/hr/payout'&&req.method==='GET'){
    const full=url.searchParams.get('full')==='1';
