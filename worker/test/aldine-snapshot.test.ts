@@ -1,5 +1,5 @@
 // 从 Aldine 提交阶段稿（0293）：表单校验、PDF 文件头；提交记录里哪些算本期（版本号比较）、算谁的、对到名单上的谁；编译结果能不能用。只用虚构数据
-import { isPdfBytes, parseAldineSnapshotForm, tinyPdf, PERSONAL_GONE } from '../src/index.ts';
+import { aldineCommitKnown, isPdfBytes, parseAldineSnapshotForm, tinyPdf, PERSONAL_GONE } from '../src/index.ts';
 import { aldineProjectOfLink, authorsSince, commitPeople, commitsSince, compileOutcome, matchAuthors, normName, previousVersion, safeOutputUrl, type AldineCommit } from '../../web/src/aldine-core.ts';
 let bad = 0, n = 0; const ok = (c: unknown, name: string) => { n++; if (!c) { bad++; console.log('FAIL', name); } };
 const eq = (a: unknown, b: unknown, name: string) => ok(JSON.stringify(a) === JSON.stringify(b), `${name}：${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`);
@@ -101,6 +101,19 @@ eq(compileOutcome({ ok: false, quotaExceeded: true, error: 'Monthly typeset limi
 eq(compileOutcome({ ok: false, pdf: null, pdfUrl: null, error: 'Compiler unavailable' }, P), { kind: 'failed', error: 'Compiler unavailable', errors: [] }, '编译服务不可用');
 ok(safeOutputUrl('/nas/aldine/api/projects/demoproj01/output?branch=main', P) && !safeOutputUrl('https://evil.example/x.pdf', P) && !safeOutputUrl('/nas/aldine/api/projects/other0001/output?x', P), '只取本项目的输出');
 eq([aldineProjectOfLink('https://clain-finance.pages.dev/nas/aldine/p/demoproj01'), aldineProjectOfLink('https://demo.feishu.cn/docx/x'), aldineProjectOfLink(null)], ['demoproj01', null, null], '从链接认 Aldine 项目');
+
+// ---------- 交稿时回核对版本号（#275）----------
+ok(aldineCommitKnown([{ hash: h('c') }, { hash: h('d') }], h('d')), '记录里有这个版本号');
+ok(!aldineCommitKnown([{ hash: h('c') }, { hash: h('d') }], h('9')), '记录里没有这个版本号');
+ok(aldineCommitKnown([{ hash: h('c').toUpperCase() }], h('c')), '记录里写成大写也认');
+ok(aldineCommitKnown([{ hash: h('c') }], ` ${h('c').toUpperCase()} `), '交上来的带空白、大写也认');
+ok(aldineCommitKnown([{ hash: null }, { hash: h('c') }], h('c')), '记录里有空行不影响');
+ok(!aldineCommitKnown([], h('c')), '记录是空的');
+ok(!aldineCommitKnown(null, h('c')), '没拿到记录（不是数组）：不算有');
+ok(!aldineCommitKnown({ hash: h('c') }, h('c')), '记录不是数组：不算有');
+ok(!aldineCommitKnown([{ hash: h('c') }], 'abc123'), '交上来的不是 40 位：不算有');
+ok(!aldineCommitKnown([{ hash: h('c') }], ''), '交上来的是空的：不算有');
+ok(!aldineCommitKnown([{ hash: 40 }], h('c')), '记录里的不是字符串：不算有');
 
 console.log(bad ? `aldine-snapshot: ${bad}/${n} failed` : `aldine-snapshot: ${n} ok`);
 if (bad) process.exit(1);
