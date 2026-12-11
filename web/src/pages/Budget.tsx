@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { rpc, useViews, type BudgetCategory, type BudgetLine, type BudgetModule, type BudgetPlan, type BudgetSource, type BudgetStage, type BudgetTier, type BudgetYear, type Card, type Me, type ModuleTopic, type Project, type ProjectBudget, type ResourcePick, type TierPick } from '../api';
 import { ActionDialog, Badge, Empty, Loading, can, Tile, budgetYearStart, day, lineQN, money, num, today, type Field } from '../ui';
 import { IssuePanel } from './Issue';
@@ -7,7 +7,40 @@ import { amt, parse } from './Import';
 import { t, tn, LOCALE } from '../i18n';
 import { topicHref, yearHref } from '../nav';
 
-interface Act { title: string; hint?: string; fields: Field[]; submitLabel?: string; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
+interface Act { title: string; hint?: ReactNode; fields: Field[]; submitLabel?: string; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
+
+// 整表导入：一行一条预算行，列依次是 科目、用途、四期金额（和下载的模板同一个格式）。
+// 从 Excel 复制来的是制表符分隔、模板是逗号分隔，两种都读。表头行、四期金额都空（或都写 0）的行不导入。
+// 要求和报错的文字由 pasteRules / pasteRows 出，页面照它们显示，test/budget-paste.test.mjs 照它们核对。
+export interface PasteRow { line: number; cat: string; name: string; purpose: string; q: number[] }
+export interface PasteBad { line: number; why: string }
+export function pasteRows(text: string, cats: { id: string; name: string; active: boolean }[]): { rows: PasteRow[]; bad: PasteBad[] } {
+  const byName = new Map(cats.filter((c) => c.active).map((c) => [c.name.trim(), c.id]));
+  const head = t('科目');   // 模板第一列的表头，中文、英文界面的模板都认
+  const rows: PasteRow[] = [], bad: PasteBad[] = [];
+  parse(text).forEach((r, i) => {
+    const line = i + 1;     // 粘贴内容里的第几行，表头也算一行，和 Excel 里看到的行号对得上
+    const name = (r[0] ?? '').trim(), purpose = (r[1] ?? '').trim();
+    if (name === head || name === '科目') return;                 // 表头行
+    const q = [2, 3, 4, 5].map((k) => ((r[k] ?? '').trim() ? amt(r[k]) : 0));
+    if (q.every((x) => x === 0)) return;                          // 四期金额都没填：不导入
+    const cat = byName.get(name), notNum = q.findIndex((x) => x == null);
+    const why = !cat ? t('预算科目「{name}」不在预算科目中，须与中台的科目同名', { name })
+      : notNum >= 0 ? t('金额「{0}」不是数字', { 0: (r[notNum + 2] ?? '').trim() })
+      : q.some((x) => Number(x) < 0) ? t('金额不能为负')
+      : !purpose ? t('未填写用途') : '';
+    if (why) bad.push({ line, why }); else rows.push({ line, cat: cat!, name, purpose, q: q as number[] });
+  });
+  return { rows, bad };
+}
+export function pasteRules(qn: string[], cats: { name: string; active: boolean; sort: number }[]): string[] {
+  const names = cats.filter((c) => c.active).sort((a, b) => a.sort - b.sort).map((c) => c.name);
+  return [
+    t('一行一条预算行，每行依次填六格：科目、用途、{0}。例：{1}　买服务器　0　12000　0　0（不用的季度填 0 或留空）。', { 0: qn.join(t('、')), 1: names[0] ?? t('科目') }),
+    t('科目须与中台的预算科目一字不差：{0}。用途必填；金额按元填，可带千分位，不能为负。', { 0: names.join(t('、')) }),
+    t('在 Excel 里连表头一起选中复制；表头行、四期金额都空或都是 0 的行不导入。导入只往后追加，不改已填的行；导入的行没有资源计划，要买设备或接口额度的，导入后点这一行的「修改」补填。'),
+  ];
+}
 
 // 年度预算走到第几步：1 编方案、课题申请和评定，3 评定完成待下达，4 以后是执行和决算（2 是旧流程里报学校的几步，现已不用）
 export const STEP_OF: Record<BudgetStage, number> = { declare: 1, summary: 2, approved: 2, applied: 2, granted: 3, fixed: 3, issued: 4, closed: 7 };
@@ -111,22 +144,21 @@ export function BudgetPage({ me, start, part, only }: { me: Me; start: string; p
       try { await setPlan(l?.id ?? String(id), l, v); } finally { reload(); }
     },
   });
-  // 整表粘贴：一行一条预算，列依次是 科目、做什么用、四期金额；和下载的模板同一个格式
-  const TEMPLATE = `data:text/csv;charset=utf-8,${encodeURIComponent(t('﻿科目,用途,{0}\n{1}\n', { 0: QN.join(','), 1: data.cats.filter((c) => c.active).sort((a, b) => a.sort - b.sort).map((c) => `${c.name},,,,,`).join('\n') }))}`;
+  // 整表粘贴：一行一条预算，列依次是 科目、做什么用、四期金额；和下载的模板同一个格式。
+  // 模板的表头用 t('科目')、t('用途') 拼，导入时照同一套名字认表头，中英文界面的模板都对得上。
+  const TEMPLATE = `data:text/csv;charset=utf-8,${encodeURIComponent(`﻿${[t('科目'), t('用途'), ...QN].join(',')}\n${data.cats.filter((c) => c.active).sort((a, b) => a.sort - b.sort).map((c) => `${c.name},,,,,`).join('\n')}\n`)}`;
   const pasteAct = (p: Project): Act => ({
     title: t('整表导入：{name}', { name: p.name }), submitLabel: t('导入'),
-    hint: t('在 Excel 中按模板填写，选中数据复制后粘贴至此处。每行依次为：科目、用途、{0}。科目须与中台预算科目同名（{1}）；表头行和金额全空的行自动跳过。导入为追加方式，不覆盖已填报的行。', { 0: QN.join(t('、')), 1: data.cats.filter((c) => c.active).map((c) => c.name).join(t('、')) }),
+    hint: <>{pasteRules(QN, data.cats).map((s) => <div key={s}>{s}</div>)}
+      <div>{t('也可以先下载模板：')}<a href={TEMPLATE} download={t('年度预算模板-{year}.csv', { year })}>{t('年度预算模板-{year}.csv', { year })}</a></div></>,
     fields: [{ name: 'text', label: t('粘贴内容'), type: 'area' }],
     run: async (v) => {
-      const cat = new Map(data.cats.filter((c) => c.active).map((c) => [c.name.trim(), c.id]));
-      const rows = parse(v.text).filter((r) => r[0] !== '科目').map((r, i) => ({ i: i + 1, cat: cat.get(r[0] ?? ''), name: r[0], purpose: r[1] ?? '', q: [2, 3, 4, 5].map((k) => (r[k] ? amt(r[k]) : 0)) }))
-        .filter((r) => r.q.some((x) => x !== 0));
-      if (rows.length === 0) throw new Error(t('未读取到含金额的行。'));
-      const bad = rows.find((r) => !r.cat || !r.purpose || r.q.some((x) => x == null || x < 0));
-      if (bad) throw new Error(t('第 {i} 行：{0}。全部未导入，请修改后重新粘贴。', { i: bad.i, 0: !bad.cat ? t('预算科目「{name}」不存在', { name: bad.name }) : !bad.purpose ? t('未填写用途') : t('金额非数字') }));
+      const { rows, bad } = pasteRows(v.text, data.cats);
+      if (bad.length > 0) throw new Error(t('有 {n} 行不能导入，全部未导入：{0}', { n: bad.length, 0: bad.slice(0, 5).map((b) => t('粘贴内容第 {line} 行：{why}', { line: b.line, why: b.why })).join(t('；')) }));
+      if (rows.length === 0) throw new Error(t('未读取到含金额的行。一行填一条预算：科目、用途、四期金额；四期金额都空的行不导入。'));
       let n = 0;
       try { for (const r of rows) { await rpc('save_budget_line', { id: null, year, project_id: p.id, category_id: r.cat, purpose: r.purpose, q1: r.q[0], q2: r.q[1], q3: r.q[2], q4: r.q[3] }); n++; } }
-      catch (e) { reload(); throw new Error(t('第 {i} 行：{message}{0}', { i: rows[n].i, message: (e as Error).message, 0: n ? t('（前 {n} 行已导入）', { n }) : '' })); }
+      catch (e) { reload(); throw new Error(t('第 {line} 行：{message}{0}', { line: rows[n].line, message: (e as Error).message, 0: n ? t('（前 {n} 行已导入）', { n }) : '' })); }
       reload();
     },
   });
