@@ -28,6 +28,7 @@ import { FeedbackPage } from './feedback';
 import { FeedbackRoutePage } from './pages/FeedbackRoute';
 import { ReleasesPage } from './pages/Releases';
 import { RuleParamsPage } from './pages/RuleParams';
+import { AuditPage } from './pages/System';
 import { t } from './i18n';
 
 // 并成一项的页（第二轮整理第 5 步）：支出、资源、项目、入账、工资、任务、设置、反馈。
@@ -57,6 +58,7 @@ function body(item: Item, tab: string, arg: string, me: Me): ReactNode {
     case 'admin/': return <Admin me={me} />;
     case 'admin/rules': return <Rules me={me} />;
     case 'admin/params': return <RuleParamsPage me={me} />;
+    case 'admin/audit': return <AuditPage me={me} />;
     case 'admin/history': return <History staff={can(me, 'read.legacy')} />;
     // 配色投票、中台征名已结束：只读看结果，不出投票、提名按钮
     case 'admin/polls': return <><PalettePoll readOnly /><Naming readOnly /></>;

@@ -158,7 +158,9 @@ aldine.compile = 'fail';
   ok(r.isError && /编译失败/.test(r.text) && /main\.tex:12 Undefined control sequence/.test(r.text), '编译失败：说清原因和出错的行', r.text);
   ok(sessions.size === 0, '出错也退出 Aldine'); }
 aldine.compile = 'quota';
-{ const r = await tool(rwA, 'aldine_snapshot', { project: unit, aldine: 'demoproj01' }); ok(r.isError && /额度/.test(r.text), '编译额度用完', r.text); }
+{ const r = await tool(rwA, 'aldine_snapshot', { project: unit, aldine: 'demoproj01' }); ok(r.isError && /额度/.test(r.text), '编译额度用完', r.text);
+  const [h] = await run(A, `select quota_hits_this_month n from api.aldine_watch where unit_id = $1`, [unit]);
+  ok(h?.n === 1, '额度用完报给正则（0480），资源岗收到通知', JSON.stringify(h)); }
 aldine.compile = 'ok';
 driveLog.length = 0;
 { const r = await tool(rwA, 'aldine_snapshot', { project: unit, aldine: 'demoproj01', note: '虚构的本期改动' });

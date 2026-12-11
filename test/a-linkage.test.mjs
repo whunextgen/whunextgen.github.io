@@ -95,7 +95,8 @@ await q("select set_config('app.uid', $1, false)", [D]);   // 由中心负责人
 await q("update budget_year set stage = 'issued' where year = 2027");
 assert.equal(await ev('budget_year', null, 'stage_changed'), 1, '年度阶段变动写事件'); n++;
 assert.ok(await outbox(O, /2027 年度预算已进入执行/), '进入执行通知课题负责人'); n++;
-await as(D, () => q("select revise_fixed($1, 3000, '虚构：加一点')", [L3]));
+// 0430：执行期核定数只经调整申请；这里按决议执行时的路径调（execute_fixed_change 设 app.fixed_path）
+await as(D, async () => { await q("select set_config('app.fixed_path', 'fixed_change', false)"); await q("select revise_fixed($1, 3000, '虚构：加一点')", [L3]); await q("select set_config('app.fixed_path', '', false)"); });
 assert.equal(await ev('budget_line', L3, 'fixed_changed'), 1, '核定数改动写事件'); n++;
 assert.equal(await ev('budget_line', L3, 'topup_needed'), 1, '核定数大于已放：待补放'); n++;
 assert.ok((await one('select topup_since from project_budget_line where id = $1', [L3])).topup_since, '记下待补放的起点'); n++;

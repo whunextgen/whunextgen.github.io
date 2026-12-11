@@ -62,7 +62,7 @@ export function TokenMine({ me }: { me: Me }) {
 // ---------- 研究单元页：池子与成果 ----------
 export function UnitToken({ me, unit }: { me: Me; unit: Project }) {
   const { data, error, reload } = useViews<{ tp: { key: string; value: unknown }[]; pools: UnitPool[]; shares: UnitShare[]; outs: Outcome[]; grants: { id: string; project_id: string; hours: string; coins: string; bought_by_name: string | null; bought_at: string }[];
-    ucoin: { id: string; kind: 'invest' | 'compute' | 'budget' | 'api' | 'expire'; amount: string; user_name: string | null; note: string | null; created_at: string }[]; ubal: { project_id: string; balance: string; hours: string; can_buy: boolean; api_quota: string; api_unit: string | null }[]; cm: { balance: string; price: string | null }[];
+    ucoin: { id: string; kind: 'invest' | 'compute' | 'budget' | 'api' | 'expire'; amount: string; user_name: string | null; note: string | null; created_at: string }[]; ubal: { project_id: string; balance: string; hours: string; can_buy: boolean; api_quota: string; api_unit: string | null }[]; cm: { balance: string; price: string | null; real?: string; real_frozen?: string }[];
     aq: ApiQuarter[]; ukey: UnitApiKey[]; kacc: UnitKeyAccess[] }>({ tp: ['token_param'],
     pools: ['unit_pool'], shares: ['unit_share'], outs: ['outcome'], grants: ['compute_grant', { project_id: unit.id }],
     ucoin: ['unit_coin', { project_id: unit.id }], ubal: ['unit_coin_balance', { project_id: unit.id }], cm: ['coin_mine'],
@@ -106,7 +106,7 @@ export function UnitToken({ me, unit }: { me: Me; unit: Project }) {
           <thead><tr><th>{t('成员')}</th><th className="r">{t('份额')}</th><th className="r">{t('占比')}</th></tr></thead>
           <tbody>{shares.map((s) => <tr key={s.user_id}><td>{s.user_name}</td><td className="r">{coin(s.coins)}</td><td className="r">{pctOf(s.share)}</td></tr>)}</tbody>
         </table></div>)}
-      {(() => { const ub = data.ubal[0]; const price = data.cm[0]?.price != null ? num(data.cm[0].price) : null; const mine = num(data.cm[0]?.balance);
+      {(() => { const ub = data.ubal[0]; const price = data.cm[0]?.price != null ? num(data.cm[0].price) : null; const mine = num(data.cm[0]?.balance); const real = num(data.cm[0]?.real);
         // 研究单元的名义币兑换 API key（0171、0180）：按本季度公布的比例换 API 额度，折成 key 所在资源的计价单位（如美元），全中心本季度换满即止；额度计入研究单元的 key，名单内成员在这里取用
         const aq = data.aq[0], uk = data.ukey[0], room = aq ? Math.max(num(aq.room), 0) : 0;
         const fx = aq?.fx_rate != null ? num(aq.fx_rate) : 1, perCoin = aq ? num(aq.api_rate) / fx : 0;
@@ -121,7 +121,13 @@ export function UnitToken({ me, unit }: { me: Me; unit: Project }) {
             {ub?.can_buy && num(ub.balance) > 0 && <button className="sm" disabled={!aq || !aq.resource_id || room <= 0} title={!aq ? t('本季度的兑换比例尚未公布') : !aq.resource_id ? t('财务岗尚未指定研究单元的 key 开在哪个接口资源上') : room <= 0 ? t('本季度全中心可换的 API 额度已换满') : undefined} onClick={() => aq && setAct({ title: t('换 API 额度：{name}', { name: unit.name }), label: t('换'),
               hint: t('本季度 1 币兑 {0} 元 API 额度{1}，从研究单元的账上扣，计入本研究单元的 key（{resource_name}）。全中心本季度还可换 {2} {unit}，换满即止；账上 {3}，这次最多用 {4} 名义币。只能单向兑换。', { 0: num(aq.api_rate), 1: aq.fx_rate != null ? t('，按 1 {unit} = {0} 元折成 {1} {unit}', { unit: aq.unit, 0: num(aq.fx_rate), 1: Math.round(perCoin * 10000) / 10000 }) : '', resource_name: aq.resource_name, 2: money(room), unit: aq.unit, 3: coin(ub.balance), 4: coin(maxCoins) }),
               fields: [{ name: 'coins', label: t('换出的名义币'), type: 'number' }], run: (v) => rpc('buy_api_quota', { project: unit.id, coins: v.coins }) })}>{t('换 API 额度')}</button>}
+            {/* 实际币直接换（0520）：本人的实际币给本人所在的研究单元换卡时或 API 额度，价格读本季度公布的兑换数，与名义币同一上限 */}
+            {real > 0 && price && real >= price && <button className="sm ghost" onClick={() => setAct({ title: t('用实际币换 GPU 卡时：{name}', { name: unit.name }), label: t('换'), hint: t('按本季度标价每卡时 {0} 币，从本人的实际币扣（不经研究单元账）；本人实际币 {1}，最多可换 {2} 卡时。只能给本人所在的研究单元换，换后不能换回。', { 0: coin(price), 1: coin(real), 2: Math.floor(real / price) }), fields: [{ name: 'hours', label: t('卡时'), type: 'number' }], run: (v) => rpc('buy_compute_real', { project: unit.id, hours: v.hours }) })}>{t('用实际币换卡时')}</button>}
+            {real > 0 && aq && aq.resource_id && room > 0 && <button className="sm ghost" onClick={() => setAct({ title: t('用实际币换 API 额度：{name}', { name: unit.name }), label: t('换'),
+              hint: t('本季度 1 币兑 {0} 元 API 额度，与名义币同一比例、同一全中心上限（还可换 {1} {unit}），从本人的实际币扣，计入本研究单元的 key。本人实际币 {2}。只能给本人所在的研究单元换，换后不能换回。', { 0: num(aq.api_rate), 1: money(room), unit: aq.unit, 2: coin(real) }),
+              fields: [{ name: 'coins', label: t('换出的实际币'), type: 'number' }], run: (v) => rpc('buy_api_quota_real', { project: unit.id, coins: v.coins }) })}>{t('用实际币换 API 额度')}</button>}
           </div>
+          {num(data.cm[0]?.real_frozen) > 0 && <p className="hint">{t('本人另有 {0} 实际币已冻结：离开中心期间不能投入或兑换，重新在岗后恢复。', { 0: coin(data.cm[0]?.real_frozen) })}</p>}
           {uk && <>
             <h3 style={{ marginTop: 18 }}>API key <span className="h3sub">{t('本研究单元一个 key，名单内共用 · 已计入')} {money(uk.api_quota)}{uk.api_unit ? ` ${uk.api_unit}` : ''}</span></h3>
             {uk.rotate_since && <div className="msg warn" role="status">{uk.rotate_who} {t('已移出名单，财务岗或资源管理员将更换 key，旧 key 届时作废。')}</div>}

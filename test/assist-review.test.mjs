@@ -277,7 +277,15 @@ await call(O, 'select submit_feedback_reply($1, $2, true, $3)', [fbs[0].id, '已
 await call(O, 'select submit_feedback_reply($1, $2, true, $3)', [fbs[1].id, '不需要改', 'wontfix']);
 await call(O, 'select submit_feedback_reply($1, $2, true, $3)', [fbs[2].id, '重复了', 'duplicate']);
 await call(O, 'select submit_feedback_reply($1, $2, true)', [fbs[3].id, '修好了']);   // 不选的按已修复
+assert.deepEqual(await adopted(), { c: 0, s: 0 }); n++;   // 提交时不发，关闭发到 GitHub 之后才发（z 线）
+await raises(/正在关闭/, () => call(O, 'select submit_feedback_reply($1, $2, true)', [fbs[3].id, '再关一次']));
+for (const f of fbs.slice(0, 4)) {
+  const rid = (await q('select id from feedback_reply where feedback_id = $1 and close', [f.id]))[0].id;
+  await call(null, 'select feedback_reply_save($1, now(), null)', [rid]);
+}
 assert.deepEqual(await adopted(), { c: 2, s: 16 }); n++;
+await raises(/已经关闭/, () => call(O, 'select submit_feedback_reply($1, $2, true)', [fbs[3].id, '再关一次']));
+await call(O, 'select submit_feedback_reply($1, $2, false)', [fbs[3].id, '补一句']);   // 已关闭的照样能回复
 const reasons = await call(null, 'select feedback_close_reason(r.id) v, r.close_kind from (select id, close_kind from feedback_reply where feedback_id = any($1) and close) r order by close_kind', [[fbs[0].id, fbs[1].id, fbs[2].id, fbs[3].id]]).catch(() => null);
 assert.equal(reasons, null); n++;   // 登录用户调不到（下面以定时任务身份查）
 const rs = await q('select close_kind, feedback_close_reason(id) v from feedback_reply where close order by close_kind');

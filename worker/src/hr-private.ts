@@ -35,6 +35,20 @@ export async function hrPrivate(req:Request,uid:string|null,run:Run,secret?:stri
    await q('select hr_private_submit($1::uuid,$2::text,$3::text,$4::text,$5::text,$6::jsonb) result',[pid,th,await seal(clean),await digest('identity',clean.identity),await digest('bank_number',clean.bank_number),JSON.stringify({school:clean.school,birthday:clean.birthday,hobbies:clean.hobbies,research_interests:clean.research_interests})]);return reply({ok:true});
   }
   if(url.pathname==='/api/hr/personal-link'&&req.method==='POST'){const t=hex(crypto.getRandomValues(new Uint8Array(32)).buffer);await q('select hr_private_link($1::uuid,$2::text) result',[pid,await hash(t)]);return reply({token:t});}
+  // 劳务发放表的收款信息：只有 payroll.run 能读，库里每读一人记一行；full=1 给导出文件用，否则只给后四位
+  if(url.pathname==='/api/hr/payout'&&req.method==='GET'){
+   const full=url.searchParams.get('full')==='1';
+   const r=await q('select hr_private_payout($1::uuid,$2::boolean) result',[url.searchParams.get('sheet'),full]);
+   const tail=(s:string)=>s?'****'+s.slice(-4):'';
+   const rows:any[]=[];
+   for(const x of (r.rows||[]) as any[]){
+    if(!x.sealed){rows.push({name:x.name,amount:x.amount,missing:true});continue;}
+    const d=await unseal(x.sealed);
+    rows.push(full?{name:x.name,amount:x.amount,identity:d.identity||'',bank:d.bank||'',bank_branch:d.bank_branch||'',bank_number:d.bank_number||''}
+     :{name:x.name,amount:x.amount,identity:tail(d.identity||''),bank:d.bank||'',bank_number:tail(d.bank_number||'')});
+   }
+   return reply({month:r.month,pay_type:r.pay_type,card:r.card,rows});
+  }
   if(url.pathname==='/api/hr/contracts'&&req.method==='GET')return reply(await q("select hr_private_contract('list',$1::uuid,null,'{}') result",[pid]));
   if(url.pathname==='/api/hr/contract-download'&&req.method==='GET'){const r=await q("select hr_private_contract('download',null,$1::uuid,'{}') result",[url.searchParams.get('id')]);return reply({filename:r.filename,mime:r.mime,base64:(await unseal(r.sealed)).base64});}
   if(url.pathname==='/api/hr/onboarding-material'){

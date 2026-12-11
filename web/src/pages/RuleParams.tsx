@@ -2,10 +2,13 @@ import { useState } from 'react';
 import { rpc, useViews, type Me, type RuleParam, type TaskType } from '../api';
 import { ActionDialog, Loading, can, type Field } from '../ui';
 import { t } from '../i18n';
+import { DailyCardAdmin } from './System';
 
 // 设置 › 规则参数（0403）：助理轮转、财务人事会议、任务的规则写成参数，在这里看和改（有 rule.param 权限的人能改）；任务类型也在这里定
+// 0510：各类起始日期（日常任务、只看签到、阶段稿提醒、联席会议、排期通知、研讨会议程）也在这里；页尾是每日卡片的总开关和预览（中心负责人）
 const show = (p: RuleParam) => {
   if (p.kind === 'bool') return p.value === true ? t('开') : t('关');
+  if (p.kind === 'date') return typeof p.value === 'string' ? p.value.slice(0, 10) : t('未设');
   if (p.kind === 'time') return typeof p.value === 'string' ? new Date(p.value).toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai', hour12: false }).slice(0, 16) : t('未设');
   return String(p.value ?? '—');
 };
@@ -18,9 +21,10 @@ export function RuleParamsPage({ me }: { me: Me }) {
   const groups = [...new Set([...data.params].sort((a, b) => a.sort - b.sort).map((p) => p.grp))];
   const editParam = (p: RuleParam) => setAct({ title: t('修改：{0}', { 0: p.label }), hint: p.note ?? undefined,
     fields: [p.kind === 'bool' ? { name: 'v', label: p.label, type: 'check', value: String(p.value === true) }
+      : p.kind === 'date' ? { name: 'v', label: p.label, type: 'date', value: typeof p.value === 'string' ? p.value.slice(0, 10) : '' }
       : p.kind === 'time' ? { name: 'v', label: t('{0}（北京时间，留空表示未设）', { 0: p.label }), required: false, value: typeof p.value === 'string' ? show(p) : '' }
       : { name: 'v', label: p.lo != null && p.hi != null ? t('{0}（{1} 到 {2}）', { 0: p.label, 1: Number(p.lo), 2: Number(p.hi) }) : p.label, type: 'number', value: String(p.value ?? '') }],
-    run: (v) => rpc('set_rule_param', { key: p.key, value: p.kind === 'bool' ? v.v === 'true' : p.kind === 'time' ? (v.v ? new Date(`${v.v.replace(' ', 'T')}+08:00`).toISOString() : null) : Number(v.v) }) });
+    run: (v) => rpc('set_rule_param', { key: p.key, value: p.kind === 'bool' ? v.v === 'true' : p.kind === 'date' ? (v.v || null) : p.kind === 'time' ? (v.v ? new Date(`${v.v.replace(' ', 'T')}+08:00`).toISOString() : null) : Number(v.v) }) });
   const types = [...data.types].sort((a, b) => a.sort - b.sort);
   const editType = (x?: TaskType) => setAct({ title: x ? t('任务类型：{0}', { 0: x.label }) : t('新增任务类型'), hint: t('要领取的，建好后先待领取，可以不指定办理人；要验收的，办完先交指派人验收。'),
     fields: [...(x ? [] : [{ name: 'code', label: t('代码（小写字母、数字、下划线）') } as Field]), { name: 'label', label: t('名称'), value: x?.label ?? '' },
@@ -51,6 +55,7 @@ export function RuleParamsPage({ me }: { me: Me }) {
             {edit && <td className="r"><button className="sm ghost" onClick={() => editType(x)}>{t('修改')}</button></td>}</tr>)}</tbody>
         </table></div>
       </section>
+      <DailyCardAdmin me={me} />
       {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={t('保存')} onSubmit={async (v) => { await act.run(v); reload(); }} onClose={() => setAct(null)} />}
     </div>
   );
