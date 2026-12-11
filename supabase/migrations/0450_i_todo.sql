@@ -297,14 +297,7 @@ create or replace view todo_src_i_school_reject as
   from school_apply_reject r join fund_project f on f.id = r.fund_project_id cross join lateral budget_issue_holders() h
   where r.resolved_at is null;
 
--- ---------- 10. 研究单元账上的名义币快作废：单元负责人待办（与 e_coin_warn_tick 的私信同一口径） ----------
-create or replace view todo_src_i_coin_expiry as
-  select p.owner_id as user_id, 'i_coin_expiry'::text as kind, 'unit'::text as obj_kind, p.id as obj_id,
-         format('名义币快作废：研究单元「%s」有 %s 名义币 %s 作废，作废前可换 GPU 卡时或 API 额度', p.name, trim_scale(sum(c.remain)), to_char(c.expires_on, 'YYYY-MM-DD')) as title,
-         '#/unit/' || p.id as link, (c.expires_on - e_param('coin_expiry_warn_days', '7')::int)::timestamptz as since, c.expires_on as due
-  from unit_coin c join project p on p.id = c.project_id and p.active and p.owner_id is not null
-  where c.remain > 0 and c.expires_on >= app_today() and c.expires_on <= app_today() + e_param('coin_expiry_warn_days', '7')::int
-  group by p.id, p.name, p.owner_id, c.expires_on;
+-- 10. 研究单元名义币快作废的待办由 p 线 todo_src_p_coin_expiry 提供，这里不再重复
 
 -- ---------- 定时：任务、考核小任务、授权到期（只写事件，通知由事件规则发） ----------
 create or replace function i_tick() returns integer
@@ -429,8 +422,7 @@ insert into todo_kind (kind, tag, tone, go, sort, daily) values
   ('i_review_behind',      '执行落后',   'bad',  '查看', 30, '预算执行落后的课题 {n} 个'),
   ('i_grant_expiring',     '授权到期',   'warn', '查看', 90, '岗位授权快到期 {n} 项'),
   ('i_school_reject',      '学校驳回',   'bad',  '查看', 31, '学校驳回或少给的项目 {n} 个'),
-  ('i_school_reject_redo', '重报学校',   'bad',  '办理', 32, '学校驳回或少给待重报 {n} 个'),
-  ('i_coin_expiry',        '名义币作废', 'warn', '兑换', 50, '研究单元名义币快作废 {n} 笔')
+  ('i_school_reject_redo', '重报学校',   'bad',  '办理', 32, '学校驳回或少给待重报 {n} 个')
 on conflict (kind) do nothing;
 
 select rebuild_my_todo();

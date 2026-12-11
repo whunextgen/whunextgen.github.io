@@ -161,16 +161,6 @@ assert.equal((await todo(M, 'i_grant_expiring')).length, 0, '到期后待办消�
 await tick();
 assert.equal(Number((await one("select count(*) v from object_event where obj_kind = 'rbac_grant' and obj_id = $1 and event = 'expired'", [G])).v), 1, '只记一次'); n++;
 
-// ---------- 十、研究单元名义币快作废 ----------
-await db.exec('set session_replication_role = replica');
-await q("insert into unit_coin (project_id, kind, amount, user_id, remain, expires_on) values ($1, 'invest', 30, $2, 30, '2027-03-25')", [U, O]);
-await db.exec('set session_replication_role = origin');
-await q("select set_config('app.today','2027-03-01',false)");
-assert.equal((await todo(O, 'i_coin_expiry')).length, 0, '离作废还远：不列'); n++;
-TODAY = '2027-03-21';
-await q("select set_config('app.today',$1,false)", [TODAY]);
-assert.match((await todo(O, 'i_coin_expiry'))[0]?.title ?? '', /有 30 名义币 2027-03-25 作废/, '作废前 7 天进单元负责人待办'); n++;
-
 // ---------- 用语 ----------
 for (const f of ['supabase/migrations/0450_i_todo.sql']) { assert.ok(!/请假|缺席|补看/.test(readFileSync(f, 'utf8'))); n++; }
 console.log(`link-i: ${n} 项通过`);
