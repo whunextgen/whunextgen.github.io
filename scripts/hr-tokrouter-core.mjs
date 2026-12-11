@@ -18,29 +18,43 @@ export function validateExtraction(value,source,warnings=[]){
  if(value.email!=null&&(typeof value.email!=='string'||! /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(value.email)))throw new ExtractionError('模型邮箱格式无效');
  return {is_application:true,name:value.name||null,email:value.email||null,kind:value.kind||null,category:value.category,profile:{school,education,summary:String(value.profile.summary||'').slice(0,4000),extraction_warnings:warnings},recommendation:warnings.length?'uncertain':value.recommendation,reason:value.reason.slice(0,2000),evidence:value.evidence.map(e=>({field:e.field.slice(0,80),quote:e.quote.slice(0,2000)}))};
 }
-export const TOKROUTER_BASE_URL='https://tokrouter.ai/api/v1';
-export const tokRouterConfigured=env=>Boolean(env.TOKROUTER_API_KEY?.trim()&&env.TOKROUTER_MODEL?.trim());
+export const MAIL_AI_PROVIDERS = Object.freeze({
+ tokrouter: Object.freeze({label:'TokRouter',url:'https://tokrouter.ai/api/v1/chat/completions',defaultModel:''}),
+ deepseek: Object.freeze({label:'DeepSeek',url:'https://api.deepseek.com/chat/completions',defaultModel:'deepseek-flash'})
+});
+export const isMailAiProvider = provider => typeof provider === 'string' && Object.hasOwn(MAIL_AI_PROVIDERS,provider);
 
-export async function extractTokRouter(mail,attachments,{apiKey,model,fetcher=fetch,parse,onUsage}={}){
- apiKey=apiKey?.trim();
- model=model?.trim();
- if(!tokRouterConfigured({TOKROUTER_API_KEY:apiKey,TOKROUTER_MODEL:model}))throw new ExtractionError('请配置 TokRouter API 密钥和模型 ID');
+export function mailAiConfig(env) {
+ const provider = env.HR_MAIL_AI_PROVIDER || 'tokrouter';
+ if (!isMailAiProvider(provider)) return null;
+ const prefix = provider.toUpperCase();
+ const apiKey = env[prefix+'_API_KEY']?.trim();
+ const model = env[prefix+'_MODEL']?.trim() || MAIL_AI_PROVIDERS[provider].defaultModel;
+ return apiKey && model ? {provider,apiKey,model} : null;
+}
+
+export async function extractMailAi(mail,attachments,{provider,apiKey,model,fetcher=fetch,parse,onUsage}={}) {
+ if (!isMailAiProvider(provider)) throw new ExtractionError('请选择支持的抽取服务商');
+ const service = MAIL_AI_PROVIDERS[provider];
+ apiKey = apiKey?.trim();
+ model = model?.trim() || service.defaultModel;
+ if (!apiKey || !model) throw new ExtractionError('请配置 '+service.label+' API 密钥和模型 ID');
  const warnings=[],parts=[];for(const file of attachments.slice(0,5)){const parsed=await parse(file);if(parsed.warning)warnings.push(file.filename+'：'+parsed.warning);parts.push({filename:file.filename,text:parsed.text});}
  let body=String(mail.body||'');if(body.length>60000){body=body.slice(0,60000);warnings.push('邮件正文超长，需人工核对完整内容');}
  const budget=60000-body.length;let remaining=budget;for(const p of parts){if(p.text.length>remaining){p.text=p.text.slice(0,remaining);warnings.push('附件文字超长，需人工核对完整简历');}remaining-=p.text.length;}
  const payload={subject:mail.subject,sender:mail.sender,body,attachments:parts,warnings};const source=[String(mail.subject||''),body,...parts.map(x=>x.text)].join('\n');
  let r;
- try{r=await fetcher(TOKROUTER_BASE_URL+'/chat/completions',{method:'POST',redirect:'manual',headers:{authorization:'Bearer '+apiKey,'content-type':'application/json'},signal:AbortSignal.timeout(45000),body:JSON.stringify({model,temperature:0,max_tokens:3500,response_format:{type:'json_object'},messages:[{role:'system',content:SYSTEM_PROMPT},{role:'user',content:JSON.stringify(payload)}]})});}catch(e){throw new ExtractionError(['TimeoutError','AbortError'].includes(e?.name)?'中台请求 TokRouter 超时，请稍后重试':'中台未收到 TokRouter 响应，请稍后重试');}
- if(r.status>=300&&r.status<400)throw new ExtractionError('TokRouter 返回了重定向，请联系经办检查接口地址');
+ try{r=await fetcher(service.url,{method:'POST',redirect:'manual',headers:{authorization:'Bearer '+apiKey,'content-type':'application/json'},signal:AbortSignal.timeout(45000),body:JSON.stringify({model,...(provider==='deepseek'?{thinking:{type:'disabled'}}:{}),temperature:0,max_tokens:3500,response_format:{type:'json_object'},messages:[{role:'system',content:SYSTEM_PROMPT},{role:'user',content:JSON.stringify(payload)}]})});}catch(e){throw new ExtractionError(['TimeoutError','AbortError'].includes(e?.name)?'中台请求 '+service.label+' 超时，请稍后重试':'中台未收到 '+service.label+' 响应，请稍后重试');}
+ if(r.status>=300&&r.status<400)throw new ExtractionError(service.label+' 返回了重定向，请联系经办检查接口地址');
  if(!r.ok){
   const reason={401:'密钥无效',402:'余额不足',403:'无访问权限',404:'模型或服务不可用',429:'请求受限',503:'服务暂不可用'}[r.status];
-  const err=new ExtractionError(reason?'TokRouter '+reason:'TokRouter 请求失败'+(Number.isInteger(r.status)?'（HTTP '+r.status+'）':''));err.status=r.status;throw err;
+  const err=new ExtractionError(reason?service.label+' '+reason:service.label+' 请求失败'+(Number.isInteger(r.status)?'（HTTP '+r.status+'）':''));err.status=r.status;throw err;
  }
- let data;try{data=await r.json();}catch{throw new ExtractionError('TokRouter 返回了无法解析的响应');}
+ let data;try{data=await r.json();}catch{throw new ExtractionError(service.label+' 返回了无法解析的响应');}
  // 用量交给调用方记到 API 资源（0510）
  if(onUsage)try{await onUsage({model:data.model||model,input:Number(data.usage?.prompt_tokens)||0,output:Number(data.usage?.completion_tokens)||0});}catch{}
  if(data.choices?.[0]?.finish_reason==='length')throw new ExtractionError('模型输出超过长度上限，请缩短材料后再试');
  if(data.choices?.[0]?.finish_reason!=='stop')throw new ExtractionError('模型响应未完整结束');
  let result;try{result=JSON.parse(data.choices[0].message.content);}catch{throw new ExtractionError('模型未返回有效JSON');}
- return {...validateExtraction(result,source,warnings),model:model+'/'+EXTRACTION_RULES,provider:'tokrouter'};
+ return {...validateExtraction(result,source,warnings),model:model+'/'+EXTRACTION_RULES,provider};
 }

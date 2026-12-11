@@ -1,4 +1,4 @@
-import {extractPortalMail} from './portal-extract';
+import {extractPortalMail,testPortalMailAi,type MailAiConfig} from './portal-extract';
 import {InvitationDefaults, defaultInvitation, invitationEntry} from './InvitationDefaults';
 import {ScreenedInvitations} from './ScreenedInvitations';
 import {useState,useEffect,useRef,type ReactNode} from 'react';
@@ -21,6 +21,9 @@ export function Talent({me}:{me:Me}){
  const {data,error,reload}=useViews<{talents:Row[];mails:Row[];files:Row[];templates:Row[];defaults:Row[];invitations:Row[]}>({talents:['hr_talent'],mails:['hr_mail'],files:['hr_mail_attachment'],templates:['hr_template'],defaults:['hr_invitation_default'],invitations:['hr_invitation']});
  const params=new URLSearchParams(location.hash.split('?')[1]||'');
  const [tab,setTab]=useState(params.get('tab')||'talent'),[selected,setSelected]=useState(params.get('case')||''),[search,setSearch]=useState(''),[filter,setFilter]=useState(''),[category,setCategory]=useState(''),[source,setSource]=useState(''),[jobs,setJobs]=useState<Row|null>(null),[jobError,setJobError]=useState(''),[schema,setSchema]=useState(''),[editing,setEditing]=useState<Row|null|undefined>(),[link,setLink]=useState('');
+ const [provider,setProvider]=useState<MailAiConfig['provider']>('deepseek');
+ const [providerResult,setProviderResult]=useState('');
+ const providerName=provider==='deepseek'?'DeepSeek':'TokRouter';
  const [showGmailSetup,setShowGmailSetup]=useState(false);
  const [page,setPage]=useState(1),[completion,setCompletion]=useState('open');
  useEffect(()=>setPage(1),[tab,search,filter,category,source,completion]);
@@ -93,17 +96,30 @@ export function Talent({me}:{me:Me}){
  const linkedMails=tv?data.mails.filter(x=>x.related_talent_id===tv.id):[];
 
  const fileButtons=(files:Row[])=><div className="talent-files">{files.map(file=><button className="ghost sm" key={file.id} onClick={()=>a.run(()=>openAttachment(file.id))}>{file.mime==='application/pdf'?'PDF':t('附件')} · {file.filename} · {Math.ceil(file.bytes/1024)} KB ↓</button>)}</div>;
+ const providerFields=()=>[f('apiKey',providerName+' Key',{type:'password'}),
+  f('model',t('模型 ID'),{value:provider==='deepseek'?'deepseek-flash':''})];
+ const providerConfig=(values:Record<string,string>):MailAiConfig=>({provider,apiKey:values.apiKey.trim(),model:values.model.trim()});
+ const testProvider=()=>a.setAct({
+  title:t('测试 {name} 抽取',{name:providerName}),
+  hint:t('测试只发送一封系统生成的虚构邮件，用于验证连通性和抽取结果。'),
+  fields:providerFields(),
+  run:async values=>{
+   setProviderResult('');
+   const result=await testPortalMailAi(providerConfig(values));
+   setProviderResult(t('{name} · {model} 测试通过',{name:providerName,model:result.model}));
+  }
+ });
  const portalExtract=(mailIds:string[])=>a.setAct({
-  title:t('使用 TokRouter Key 抽取'),
-  hint:t('密钥仅用于本次抽取。邮件正文、可读取的 PDF 或 TXT 附件文字会发送给 TokRouter。'),
-  fields:[f('apiKey','TokRouter Key',{type:'password'}),f('model',t('TokRouter 模型 ID'))],
+  title:t('使用 {name} 抽取',{name:providerName}),
+  hint:t('密钥仅用于本次抽取。对应邮件正文和可读取的 PDF 或 TXT 附件文字会发送给 {name}。',{name:providerName}),
+  fields:providerFields(),
   run:async values=>{
    let processed=0;
    let failure='';
    for(const id of mailIds){
     try{
      await extractPortalMail(id,data.files.filter(file=>file.mail_id===id).map(file=>({id:file.id,mime:file.mime})),
-      {apiKey:values.apiKey.trim(),model:values.model.trim()});
+      providerConfig(values));
      processed++;
     }catch(error){failure=(error as Error).message;break;}
    }
@@ -146,16 +162,25 @@ export function Talent({me}:{me:Me}){
 
  }).finally(()=>setSyncing(false));}}>{t('手动补拉')}</button></>;})()}
  </article>
- <article><b>{t('TokRouter 资料抽取')}</b><p role="status">{extracting?t('正在抽取…'):batchResult||extractHint}</p>
+ <article><b>{t('邮件资料抽取')}</b>
+ {!jobs?.localActions&&<div className="acts">
+  <label>{t('抽取服务商')} <select value={provider} onChange={event=>{
+   setProvider(event.target.value==='tokrouter'?'tokrouter':'deepseek');
+   setProviderResult('');setBatchResult('');
+  }}><option value="deepseek">DeepSeek</option><option value="tokrouter">TokRouter</option></select></label>
+  <button type="button" className="ghost sm" onClick={testProvider}>{t('测试连接与抽取')}</button>
+ </div>}
+ {providerResult&&<p role="status">{providerResult}</p>}
+ <p role="status">{extracting?t('正在抽取…'):batchResult||extractHint}</p>
  {!jobs?.localActions&&<button className="sm" disabled={!pendingIds.length} onClick={()=>portalExtract(pendingIds)}>{t('填写 Key 并抽取待处理邮件')}</button>}
  {backgroundExtract&&<button className="ghost sm" disabled={extracting} onClick={()=>a.setAct({
-  title:t('确认批量抽取'),hint:t('本批最多处理 5 封待抽取邮件，未匹配的邮件正文与可读取附件将交给 TokRouter。'),fields:[],
+  title:t('确认批量抽取'),hint:t('本批最多处理 5 封待抽取邮件，未匹配的邮件正文与可读取附件将交给后台配置的服务商。'),fields:[],
   run:async()=>{setExtracting(true);try{
    if(jobs?.manualExtract){const result=await hrRequest('/api/hr/mail-extract-batch',{});setBatchResult(t('本批已处理 {processed} 封，失败 {failed} 封', { processed: result.processed, failed: result.failed }));}
    else{await rpc('hr_queue_mail_job',{kind:'extract'});setBatchResult(t('已加入抽取队列'));}
   }finally{setExtracting(false);}}
  })}>{t('使用后台配置批量抽取')}</button>}</article></div></section>
- <div className="talent-library-stack"><section className={'talent-library '+(tab==='talent'?'selected':'')}><button className="talent-library-open" onClick={()=>{setTab('talent');setSelected('');}}><span className="talent-symbol">{t('人')}</span><span><b>{t('人才库')}</b><small>{t('TokRouter API抽取与人工创建 · 人事确认筛选')}</small></span><strong>{data.talents.length}<small>{t('份档案')}</small></strong></button><div className="talent-library-foot"><span>{data.talents.filter(x=>x.state==='screening'&&!x.completed_at).length} {t('份等待筛选')}</span><button className="ghost sm" onClick={()=>setSchema(schema==='talent'?'':'talent')}>{t('查看字段')}</button><button className="ghost sm" onClick={()=>{setTab('talent');setSelected('');}}>{t('打开人才库 →')}</button></div></section>
+ <div className="talent-library-stack"><section className={'talent-library '+(tab==='talent'?'selected':'')}><button className="talent-library-open" onClick={()=>{setTab('talent');setSelected('');}}><span className="talent-symbol">{t('人')}</span><span><b>{t('人才库')}</b><small>{t('API 抽取与人工创建 · 人事确认筛选')}</small></span><strong>{data.talents.length}<small>{t('份档案')}</small></strong></button><div className="talent-library-foot"><span>{data.talents.filter(x=>x.state==='screening'&&!x.completed_at).length} {t('份等待筛选')}</span><button className="ghost sm" onClick={()=>setSchema(schema==='talent'?'':'talent')}>{t('查看字段')}</button><button className="ghost sm" onClick={()=>{setTab('talent');setSelected('');}}>{t('打开人才库 →')}</button></div></section>
  <section className={'talent-library '+(tab==='mail'?'selected':'')}><button className="talent-library-open" onClick={()=>{setTab('mail');setSelected('');}}><span className="talent-symbol">{t('邮')}</span><span><b>{t('邮件库')}</b><small>{t('Gmail 来源邮件 · 正文与简历原件')}</small></span><strong>{data.mails.length}<small>{t('封邮件')}</small></strong></button><div className="talent-library-foot"><span>{data.mails.filter(x=>x.analysis_state==='pending').length} {t('封等待API抽取')}</span><button className="ghost sm" onClick={()=>setSchema(schema==='mail'?'':'mail')}>{t('查看字段')}</button><button className="ghost sm" onClick={()=>{setTab('mail');setSelected('');}}>{t('打开邮件库 →')}</button></div></section></div>
  {schema&&<section className="card talent-schema"><div className="top"><h3>{schema==='mail'?t('邮件库'):t('人才库')}{t('字段')}</h3><button className="ghost sm" onClick={()=>setSchema('')}>{t('收起')}</button></div><dl>{(schema==='talent'?detailFields:[[t('邮件标识'),t('Message-ID，用于重复扫描去重')],[t('发件人与主题'),t('保留原始发件人与邮件主题')],[t('正文'),t('纯文本；HTML邮件转换为文本')],[t('附件'),t('简历原件、文件名、类型、大小')],[t('识别状态'),t('待识别 / 已生成资料 / 无关邮件')],[t('关联资料'),t('关联人才记录；补充材料保留来源')]]).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></section>}
  <div className="tabs">{[['talent',t('人才资料')],['screening',t('筛选名单')],['mail',t('来源邮件')],['templates',t('邀约模板')]].map(([key,title])=><button key={key} className={tab===key?'on':''} onClick={()=>{setTab(key);setSelected('');setSearch('');}}>{title}</button>)}</div>
@@ -196,9 +221,9 @@ export function Talent({me}:{me:Me}){
  {!jobs?.localActions&&m.analysis_state==='pending'&&!hasCorruptBody(m)&&<button className="ghost" onClick={()=>portalExtract([m.id])}>{t('填写 Key 并抽取这封邮件')}</button>}
  {m.analysis_note&&<p className="msg">{m.analysis_note}</p>}{jobs?.manualExtract&&m.analysis_state!=='extracted'&&<button onClick={()=>a.setAct({
  title:t('确认抽取这封邮件'),
- hint:t('《{0}》的正文与可读取附件将交给 TokRouter。申请邮件抽取成功后可查看关联人才资料。', { 0: m.subject||t('无主题') }),
+ hint:t('《{0}》的正文与可读取附件将交给后台配置的服务商。申请邮件抽取成功后可查看关联人才资料。', { 0: m.subject||t('无主题') }),
  fields:[],run:()=>hrRequest('/api/hr/mail-extract',{id:m.id})
-})}>{m.extraction_error||m.analysis_state==='ignored'?t('重新抽取这封邮件'):t('抽取这封邮件')}</button>}{(m.extraction_error||m.analysis_state==='ignored')&&<div className="msg bad"><p>{m.extraction_error||t('已归类为非申请邮件；如判断有误可重新抽取。')}</p>{!jobs?.manualExtract&&jobs?.configured?.extract&&<button onClick={()=>a.run(()=>rpc('hr_retry_mail_extraction',{id:m.id}))}>{t('重新排队抽取')}</button>}</div>}<p className="hint">{t('后台程序通过 TokRouter API 提取正文与简历信息，保留原文证据并给出参考建议；不会自行决定录用或发信。')}</p>{relatedTalent&&<button onClick={()=>{setTab('talent');setSelected(relatedTalent.id);}}>{t('查看关联人才资料')}</button>}</section></DetailDialog>}
+})}>{m.extraction_error||m.analysis_state==='ignored'?t('重新抽取这封邮件'):t('抽取这封邮件')}</button>}{(m.extraction_error||m.analysis_state==='ignored')&&<div className="msg bad"><p>{m.extraction_error||t('已归类为非申请邮件；如判断有误可重新抽取。')}</p>{!jobs?.manualExtract&&jobs?.configured?.extract&&<button onClick={()=>a.run(()=>rpc('hr_retry_mail_extraction',{id:m.id}))}>{t('重新排队抽取')}</button>}</div>}<p className="hint">{t('后台程序通过配置的服务商提取正文与简历信息，保留原文证据并给出参考建议；不会自行决定录用或发信。')}</p>{relatedTalent&&<button onClick={()=>{setTab('talent');setSelected(relatedTalent.id);}}>{t('查看关联人才资料')}</button>}</section></DetailDialog>}
  {a.dialog}{editing!==undefined&&<TemplateEditor template={editing} files={data.files} onClose={()=>setEditing(undefined)} onSaved={reload}/>} {link&&<CollectionLinkDialog link={link} onClose={()=>setLink('')}/>}</div>;
 }
 function TemplateEditor({template,files,onClose,onSaved}:{template:Row|null;files:Row[];onClose:()=>void;onSaved:()=>void}){

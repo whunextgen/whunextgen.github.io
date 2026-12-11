@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';import {extractTokRouter,validateExtraction} from '../scripts/hr-tokrouter.mjs';
+import assert from 'node:assert/strict';import {extractTokRouter,validateExtraction,mailAiConfig} from '../scripts/hr-tokrouter.mjs';
 const source='我叫虚构申请人，申请RA，本科在读（虚构学院，金融科技，2028预计毕业）。';
 const data={is_application:true,name:'虚构申请人',email:'fictional@example.invalid',kind:'ra',category:'ra',profile:{education:[{school:'虚构学院',degree:'本科在读',current:true}],summary:'虚构材料'},recommendation:'interview',reason:'具备材料明确陈述的研究基础',evidence:[{field:'kind',quote:'申请RA'}]};
 assert.equal(validateExtraction(data,source).profile.school,'虚构学院');assert.equal(validateExtraction(data,source,['扫描件']).recommendation,'uncertain');
@@ -13,3 +13,7 @@ await assert.rejects(extractTokRouter({body:source},[],{model:'fictional-model',
 await assert.rejects(extractTokRouter({body:source},[],{model:'fictional-model',apiKey:'fictional',fetcher:async()=>{throw new TypeError('fetch failed')}}),/未收到 TokRouter 响应/);
 assert(request.messages[0].content.includes('最新年度 QS'));
 console.log('PASS structured JSON, school fallback, evidence validation, incomplete attachments, provider errors and truncated response; no live API called');
+
+assert.deepEqual(mailAiConfig({HR_MAIL_AI_PROVIDER:'deepseek',DEEPSEEK_API_KEY:'fixture'}),{provider:'deepseek',apiKey:'fixture',model:'deepseek-flash'});
+assert.equal(mailAiConfig({HR_MAIL_AI_PROVIDER:'deepseek',TOKROUTER_API_KEY:'fixture',TOKROUTER_MODEL:'fixture'}),null);
+assert.deepEqual(mailAiConfig({TOKROUTER_API_KEY:'fixture',TOKROUTER_MODEL:'fixture'}),{provider:'tokrouter',apiKey:'fixture',model:'fixture'});

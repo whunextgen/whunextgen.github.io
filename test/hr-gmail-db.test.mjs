@@ -17,7 +17,7 @@ const dir=await mkdtemp(join(tmpdir(),'gmail-db-'));const l=await openLocal(dir)
  await assert.rejects(q('select hr_repair_mail_body($1,$2,$3)',[mailId,badBody,'仍有�']),/替换字符/);
  await q('select hr_repair_mail_body($1,$2,$3)',[mailId,badBody,cleanBody]);
  assert.equal((await q('select body from api.hr_mail where id=$1',[mailId]))[0].body,cleanBody);
- const extracted=JSON.stringify({is_application:true,kind:'ra',category:'ra',model:'fixture',recommendation:'uncertain',reason:'虚构材料',evidence:[{field:'kind',quote:'科研助理'}]});
+ const extracted=JSON.stringify({is_application:true,kind:'ra',category:'ra',provider:'deepseek',model:'fixture',recommendation:'uncertain',reason:'虚构材料',evidence:[{field:'kind',quote:'科研助理'}]});
  await assert.rejects(q('select hr_commit_portal_mail_extraction($1,$2,$3)',[mailId,badBody,extracted]),/邮件状态已变化/);
  await q('select hr_commit_portal_mail_extraction($1,$2,$3)',[mailId,cleanBody,extracted]);
  assert.equal((await q('select source from api.hr_talent where mail_id=$1',[mailId]))[0].source,'api');

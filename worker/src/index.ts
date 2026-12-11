@@ -2,7 +2,7 @@
 // 所有校验都在数据库函数里；这里只负责认出是谁，并把身份带进事务。
 import postgres from 'postgres';
 import { MARK_PNG, MARK_WHITE_PNG } from './mark.ts';
-import {hrTokRouter} from './hr-tokrouter.ts';
+import {hrMailAi} from './hr-tokrouter.ts';
 import {hrPrivate} from './hr-private.ts';
 import { withAldine, AldineError, type AldineSession, type Fetcher } from './aldine-agent.ts';
 import { aldineSync } from './aldine-sync.ts';
@@ -3503,7 +3503,7 @@ const GMAIL_POLL_ACTIONS = ['hr_claim_gmail_pull','hr_finish_gmail_pull','hr_gma
 
 async function mcpTool(run: Run, who: TokenWho, name: string, a: Record<string, any>, vault?: string, ext?: McpExt) {
   // 旧的 talent_ingest 令牌（0403 起不再能建）：一律拒绝
-  if(who.scope==='talent_ingest')throw new Error('人才抽取已改为后台TokRouter API，请停用旧令牌');
+  if(who.scope==='talent_ingest')throw new Error('人才抽取已改为后台抽取服务，请停用旧令牌');
   if(name==='call_action'&&a.action==='hr_talent_action'&&['extract','ignore_mail'].includes(a.args?.action))throw new Error('人才抽取由后台API任务执行');
   const uid = who.user_id, kw = typeof a.keyword === 'string' ? a.keyword.toLowerCase() : '';
   const allowedViews=['mail_sync','mail_delivery'].includes(who.scope||'')?['me']:null;
@@ -4458,9 +4458,9 @@ export default {
         const gmailPolling=(await withUser(env,uid,sql=>sql`select hr_gmail_poll_active() as active`))[0]?.active===true;
         return json({gmailPolling,configured:{sync:gmailPolling||!!(live&&runner.sync_enabled),extract:!!(live&&runner.extract_enabled)},schedule:'每天北京时间 09:00',jobs},200,cors);
       }
-      if(url.pathname==='/api/hr/tokrouter-extract' && req.method==='POST') {
+      if(['/api/hr/mail-ai','/api/hr/tokrouter-extract'].includes(url.pathname) && req.method==='POST') {
         if(req.headers.get('origin')!==appOrigin)return json({error:'来源不允许'},403,cors);
-        return hrTokRouter(req,uid,pgRun(env));
+        return hrMailAi(req,uid,pgRun(env));
       }
       if(url.pathname.startsWith('/api/hr/')) {
         if(req.method==='POST' && req.headers.get('origin')!==appOrigin)return json({error:'来源不允许'},403);

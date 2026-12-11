@@ -22,10 +22,10 @@ jobs:
         with:
           node-version: "22"
       - name: Install dependencies
-        id: install
         run: npm ci --no-audit --no-fund
+      - name: Install frontend dependencies for root integration tests
+        run: npm ci --prefix web --no-audit --no-fund
       - name: test
-        if: ${{ always() && steps.install.outcome == 'success' }}
         run: npm test
   verify_1:
     name: "web verification"
