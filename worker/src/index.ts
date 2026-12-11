@@ -3949,8 +3949,10 @@ export function isFileRoute(p: string) {
   return p === '/api/snapshot-aldine' || p === '/api/accepted-aldine' || p === '/api/snapshot-upload' || p === '/api/file' || /^\/api\/(material|snapshot-pdf)\/[0-9a-f-]{36}$/.test(p);
 }
 const fileRouteAction = (method: string, p: string) => method !== 'POST' ? null : p === '/api/snapshot-aldine' ? 'snapshot_aldine' : p === '/api/accepted-aldine' ? 'accepted_aldine' : p === '/api/snapshot-upload' ? 'snapshot_upload' : p.startsWith('/api/material/') ? 'upload_material' : null;
-export type FileDeps = { run: Run; drive: DriveOps; secret: string; serve: (token: string, kind: string, range: string | null, cors: Record<string, string>) => Promise<Response> };
+export type FileDeps = { run: Run; drive: DriveOps; secret: string; aldine?: AldineCheck; serve: (token: string, kind: string, range: string | null, cors: Record<string, string>) => Promise<Response> };
 export const fileDeps = (env: Env, ctx: Ctx, origin: string): FileDeps => ({ run: pgRun(env), drive: driveOps(env, ctx), secret: env.SESSION_SECRET,
+  // 交阶段稿要回 Aldine 核对版本号（#275）：没接上 Aldine 的不带，核对时按「读不到」处理，不收
+  ...(env.ALDINE ? { aldine: { aldine: env.ALDINE, secret: env.SESSION_SECRET } } : {}),
   serve: (token, kind, range, cors) => serveDriveFile(env, ctx, origin, token, kind, range, cors) });
 export async function fileRoutes(req: Request, url: URL, d: FileDeps, uid: string, cors: Record<string, string>, fromPage: boolean): Promise<Response | null> {
   // 从 Aldine 提交阶段稿（0293）：PDF 由浏览器用本人的 Aldine 登录编译取得，连同项目、版本号一起交上来
@@ -3962,6 +3964,14 @@ export async function fileRoutes(req: Request, url: URL, d: FileDeps, uid: strin
     const bytes = new Uint8Array(await form.file.arrayBuffer());
     if (!bytes.byteLength || bytes.byteLength > MATERIAL_MAX) return json({ error: '阶段稿的 PDF 不超过 50MB' }, 400, cors);
     if (!isPdfBytes(bytes)) return json({ error: '收到的不是 PDF，请在 Aldine 里重新编译后再交' }, 400, cors);
+    // 版本号回 Aldine 核对（#275）：不在绑定项目的提交记录里就不收；读不到 Aldine 也不收（理由见 verifyAldineCommitAt）
+    if (d.aldine) {
+      try { await verifyAldineCommitAt(d.run, uid, form, d.aldine); }
+      catch (e) {
+        if (e instanceof AldineCommitUnknown) return json({ error: e.message }, e.status, cors);
+        throw e;
+      }
+    }
     try { return json({ result: await saveAldineSnapshotWith(d.run, d.drive, uid, form, bytes) }, 200, cors); }
     catch (e) { if (e instanceof DriveError) return json({ error: e.message }, 502, cors); throw e; }
   }
