@@ -62,6 +62,7 @@ export function RecruitPage({me}: { me: Me }) {
           <td><Badge tone={ST[c.status][1]}>{ST[c.status][0]}</Badge></td></tr>)}</tbody>
       </table></div>}
       {cur && <Detail canIntake={can(me,'hr.manage')} c={cur} setAct={setAct} edit={() => setAct(candAct(cur))} />}
+      <MailTemplates canEdit={me.role === 'director' || can(me, 'recruit.manage')} setAct={setAct} />
       {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.submit}
         onSubmit={async (v) => { await act.run(v); reload(); }} onClose={() => setAct(null)} />}
     </div>
@@ -95,6 +96,25 @@ function Detail({ c, setAct, edit, canIntake }: { canIntake: boolean; c: Cand; s
       {c.pubs && <><h3>{t('发表与经历')}</h3><p style={{ whiteSpace: 'pre-wrap' }}>{c.pubs}</p></>}
       {c.email_text && <details><summary>{t('邮件原文')}</summary><p style={{ whiteSpace: 'pre-wrap' }}>{c.email_text}</p></details>}
       {c.legacy_note && <><h3>{t('飞书导入记录')}</h3><p style={{ whiteSpace: 'pre-wrap' }}>{c.legacy_note}</p></>}
+    </section>
+  );
+}
+
+// 结果信与时间信（0560）：正文由人事岗（招聘）或中心负责人确认，确认前不发
+interface MailTpl { key: string; label: string; sort: number; subject: string | null; body: string; draft: string; enabled: boolean }
+function MailTemplates({ canEdit, setAct }: { canEdit: boolean; setAct: (a: Act) => void }) {
+  const { data, reload } = useViews<{ tpl: MailTpl[] }>({ tpl: ['hr_mail_tpl'] });
+  if (!data || data.tpl.length === 0) return null;
+  return (
+    <section className="card" style={{ marginTop: 18 }}>
+      <h3>{t('给候选人的信')}</h3>
+      <p className="hint">{t('婉拒、面试未通过、面试时间确定后，正则经招聘邮箱给候选人发信。正文由人事岗或中心负责人确认后才发；没有确认的，这类信暂不发出。正文里可用 {{姓名}}，时间信还可用 {{轮次}}、{{时间}}、{{会议链接}}。')}</p>
+      <table><tbody>{[...data.tpl].sort((a, b) => a.sort - b.sort).map((x) => <tr key={x.key}>
+        <td>{t(x.label)}</td><td><Badge tone={x.enabled ? 'ok' : 'warn'}>{x.enabled ? t('已启用') : t('正文待确认')}</Badge></td>
+        <td>{canEdit && <button className="sm ghost" onClick={() => setAct({ title: t('确认正文：{label}', { label: t(x.label) }), submit: t('保存'),
+          hint: x.enabled ? t('清空正文即停发这类信。') : t('下面先填好了建议正文，改好后保存即启用。'),
+          fields: [{ name: 'subject', label: t('标题'), value: x.subject ?? '' }, { name: 'body', label: t('正文'), type: 'area', required: false, value: x.body || x.draft }],
+          run: (v) => rpc('set_hr_mail_tpl', { key: x.key, subject: v.subject, body: v.body }).then(reload) })}>{x.enabled ? t('修改正文') : t('确认正文')}</button>}</td></tr>)}</tbody></table>
     </section>
   );
 }
