@@ -1,12 +1,6 @@
-import {Talent} from './pages/hr/Talent';
 import {Profile} from './pages/hr/Profile';
 import {PersonalForm} from './pages/hr/PersonalForm';
-import {Onboarding} from './pages/hr/Onboarding';
 import { Collection } from './pages/hr/Collection';
-import { InterviewCalendar } from './pages/hr/InterviewCalendar';
-import { Recruit } from './pages/hr/Recruit';
-import { Personnel } from './pages/hr/Personnel';
-import { Exit } from './pages/hr/Exit';
 import { HrSummary } from './pages/hr/Summary';
 import { Component, StrictMode, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -18,7 +12,6 @@ import { ResourceOne } from './pages/ResourceOne';
 import { Home } from './pages/Home';
 import { CardPage } from './pages/Card';
 import { SalaryPage } from './pages/Salary';
-import { RecruitPage } from './pages/Recruit';
 import { PettyPage, TrackPage } from './pages/Petty';
 import { MilestonesPage, ResearchDir, ResearchSummary } from './pages/Research';
 import { ApplyPage } from './pages/Apply';
@@ -43,9 +36,9 @@ import { BudgetYearPage } from './pages/BudgetYear';
 import { TopicPage } from './pages/Project';
 import { UnitMine, UnitPage } from './pages/Unit';
 import { Tasks } from './pages/Tasks';
-import { ItemPage } from './merged';
+import { ItemPage, HrItemPage } from './merged';
 import { CenterOverview, GroupPages, SystemOverview } from './overview';
-import { budgetRoute, itemRoute, navGroups, navSees, navSide, researchRoute, topicRoute, wageRoute, type NavGroup } from './nav';
+import { budgetRoute, hrRoute, itemRoute, navGroups, navSees, navSide, researchRoute, topicRoute, wageRoute, type NavGroup } from './nav';
 import '@fontsource/instrument-serif/latin-400.css';
 import '@fontsource/instrument-serif/latin-400-italic.css';
 import '@fontsource/jetbrains-mono/latin-400.css';
@@ -130,6 +123,18 @@ export function movedRoute(route: string): string | null {
   // 第 5 步其余合并：原来单独的页成了一项里的栏（#/<项>/<栏>），参数照带。#/petty/<备用金>、#/tasks/<任务> 是对象页，不换；
   // #/salary 要看权限（有工资权限的到「工资」一页，其他人是本人的工资条），见 nav.ts wageRoute。配色投票、中台征名已结束，到设置「投票结果」一栏只读看结果
   const q = query ? `?${query}` : '';
+  // 人事一组（#253）：原来的 /hr/*、/recruit 换到新的一项里的栏（招录、入职、考核、离职），参数照带；
+  // 任务里「办理此事项」的旧地址也走这里。#/hr/summary 仍是人事纵览，不跳
+  const clean = path.replace(/\/$/, '');
+  switch (clean) {
+    case '/hr/talent': return `/hire${q}`;
+    case '/hr/recruit': return `/hire/interview${q}`;
+    case '/hr/calendar': return `/hire/calendar${q}`;
+    case '/recruit': return `/hire/candidate${q}`;
+    case '/hr/onboarding': return `/onboard${q}`;
+    case '/hr/people': return `/assess${q}`;
+    case '/hr/exit': return `/exit${q}`;
+  }
   const tab = new Map([['petty', '/requests/petty'], ['ask', '/requests/ask'], ['cluster', '/resource/cluster'], ['api', '/resource/api'], ['pool', '/resource/pool'], ['stock', '/resource/stock'],
     ['cards', '/funds/cards'], ['ledger', '/funds/ledger'], ['settle', '/funds/settle'], ['procure', '/school/procure'], ['group-notice', '/tasks/notice'],
     ['rules', '/admin/rules'], ['history', '/admin/history'], ['palette', '/admin/polls'], ['naming', '/admin/polls'], ['routes', '/feedback/routes']]);
@@ -184,7 +189,7 @@ function PortalApp() {
   useEffect(() => { const f = (e: Event) => setLiveKind(String((e as CustomEvent).detail ?? '')); window.addEventListener('live-kind', f); return () => window.removeEventListener('live-kind', f); }, []);
   useEffect(() => setOpen(false), [route]);
   useEffect(() => {
-    view<Me>('me').then((rows) => {const user=rows[0]??null;setMe(user);if(user&&(!location.hash||location.hash==='#/'||location.hash==='#'))view<Record<string,any>>('hr_onboarding').then(items=>{const own=items.find(o=>o.user_id===user.id&&o.stage==='profile');if(own)location.hash='/hr/onboarding?case='+own.id;}).catch(()=>{});})
+    view<Me>('me').then((rows) => {const user=rows[0]??null;setMe(user);if(user&&(!location.hash||location.hash==='#/'||location.hash==='#'))view<Record<string,any>>('hr_onboarding').then(items=>{const own=items.find(o=>o.user_id===user.id&&o.stage==='profile');if(own)location.hash='/onboard?case='+own.id;}).catch(()=>{});})
       .catch((e: ApiError) => { if (e.status !== 401) setError(e.message); setMe(null); });
   }, []);
   // 本人是否在已立项的课题或研究单元里（负责人或成员）：支出申请、备用金、资源申领的入口据此显示。待立项的不算
@@ -250,12 +255,14 @@ function PortalApp() {
   const [, seg0 = '', arg = ''] = route.split('/');
   // 并成一项的页（第 5 步）：#/<项>[/<栏>][/<参数>]；#/petty/<备用金>、#/tasks/<任务> 是对象页，不在栏里
   const itemR = itemRoute(route);
+  // 人事一组（#253）：#/<项>[/<栏>]（招录、入职、考核、离职），旧的 #/hr/*、#/recruit 由 movedRoute 换成这里
+  const hrR = hrRoute(route);
   const pettyId = seg0 === 'petty' && arg ? arg : undefined;
   const taskId = itemR?.item === 'tasks' && !itemR.tab && itemR.arg ? itemR.arg : undefined;
   const seg = seg0.startsWith('budget-year?') ? 'budget-year' : seg0;   // #/budget-year?from=… 不带年度时参数紧跟在后面
   const allowed = new Set([...groups.flatMap((g): Page[] => [[g.home, g.title], ...g.pages, ...g.more]), ...side].map(([to]) => to));
   const LIVE_NAV: Record<string, string> = { council: '/council', finance: '/finmeet', seminar: '/iterate', training: '/courses', lecture: '/', other: '/' };
-  const current = route.startsWith('/profile/') ? '/profile' : route.startsWith('/hr/') && allowed.has(route.split('?')[0]) ? route.split('?')[0] : motionId ? '/council' : liveId ? (LIVE_NAV[liveKind ?? ''] ?? '/iterate') : snapId || queryId || semCode ? '/iterate' : asmId ? '/path' : reqId || pettyId ? '/requests' : resId ? '/s-res' : cardId || fundId ? '/funds' : topicR || unitR ? '/research' : allowed.has(`/${seg}`) ? `/${seg}` : '/';
+  const current = route.startsWith('/profile/') ? '/profile' : hrR ? `/${hrR.item}` : route.startsWith('/hr/') && allowed.has(route.split('?')[0]) ? route.split('?')[0] : motionId ? '/council' : liveId ? (LIVE_NAV[liveKind ?? ''] ?? '/iterate') : snapId || queryId || semCode ? '/iterate' : asmId ? '/path' : reqId || pettyId ? '/requests' : resId ? '/s-res' : cardId || fundId ? '/funds' : topicR || unitR ? '/research' : allowed.has(`/${seg}`) ? `/${seg}` : '/';
   const inGroup = (g: NavGroup) => g.home === current || [...g.pages, ...g.more].some(([to]) => to === current);
   const group = groups.find(inGroup);
   const page = liveId ? <LivePage id={liveId} me={me} />
@@ -272,12 +279,7 @@ function PortalApp() {
     : unitR ? unitR[1] === 'mine' ? <UnitMine me={me} tab={unitR[2] ?? ''} /> : <UnitPage me={me} id={unitR[1]} tab={unitR[2] ?? 'now'} />
     : current === '/profile' ? <Profile key={route} me={me} id={arg.split('?')[0]} />
     : current === '/hr/summary' ? <HrSummary me={me} />
-    : current === '/hr/talent' ? <Talent me={me} />
-    : current === '/hr/onboarding' ? <Onboarding key={route} me={me} />
-    : current === '/hr/calendar' ? <InterviewCalendar />
-    : current === '/hr/recruit' ? <Recruit me={me} />
-    : current === '/hr/people' ? <Personnel key={route} me={me} />
-    : current === '/hr/exit' ? <Exit me={me} />
+    : hrR ? <HrItemPage me={me} hr={hrNav} {...hrR} />
     : current === '/budget-year' ? <BudgetYearPage me={me} year={byR?.[1] ?? ''} step={byR?.[2] ?? ''} query={byR?.[3] ?? ''} />
     : pettyId ? <PettyPage me={me} only={pettyId} />
     : taskId ? <Tasks me={me} only={taskId} />
@@ -305,7 +307,6 @@ function PortalApp() {
     : current === '/s-fund' ? <Home me={me} view="fund" />
     : current === '/s-res' ? <Home me={me} view="res" />
     : current === '/salary' ? <SalaryPage me={me} />
-    : current === '/recruit' ? <RecruitPage key={route} me={me} />
     : current === '/track' ? <TrackPage me={me} />
     : <Home me={me} canUse={canUse} />;
   const link = ([to, label]: Page) => <a key={to} href={`#${to}`} className={current === to ? 'on' : ''} aria-current={current === to ? 'page' : undefined}>{label}</a>;

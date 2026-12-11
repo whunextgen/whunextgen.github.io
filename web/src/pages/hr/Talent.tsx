@@ -166,7 +166,7 @@ export function Talent({me}:{me:Me}){
   fields:[f('note',t('关闭原因（选填）'),{type:'area',required:false})],
   run:v=>rpc('hr_close_interview',{id:tv.application_id,revision:tv.application_revision,note:v.note})
  })}>{t('关闭面试流程')}</button>}
- {tv.state==='recruiting'&&<a className="btn" href={'#/hr/recruit?case='+tv.application_id}>{t('查看招录流程 →')}</a>}
+ {tv.state==='recruiting'&&<a className="btn" href={'#/hire/interview?case='+tv.application_id}>{t('查看招录流程 →')}</a>}
  {data.invitations.filter(x=>(tv.application_id&&x.application_id===tv.application_id)||x.talent_id===tv.id).map(x=><details className="talent-outgoing" key={x.id}><summary>{tn((({result:'结果通知 · {0} ·',schedule:'面试时间通知 · {0} ·'} as Record<string,string>)[String(x.purpose)])||'邀约记录 · {0} ·', { 0: {queued:t('待发送'),sending:t('发送中'),sent:t('邮件服务已接受'),failed:t('失败，须核对'),cancelled:t('已取消')}[String(x.state)] })} {x.recipient}</summary><p className="talent-body">{x.body}</p><p>{x.note}</p>{(x.purpose??'invite')!=='invite'&&x.state==='failed'&&!data.invitations.some(i=>i.resend_of===x.id)&&<><button className="ghost" onClick={()=>a.setAct({
   title:t('确认重新发送'),
   hint:t('将向 {recipient} 再发送《{subject}》，沿用原正文。请先核对发件箱，避免重复通知。', { recipient: x.recipient, subject: x.subject }),
