@@ -118,11 +118,17 @@ at('2027-01-03T10:00:00+08:00');
 const fb = async (k) => (await q("insert into feedback (user_id, body, page, issue_number, issue_url) values ($1, $2, '#/budget', $3, $4) returning id", [M, `虚构反馈 ${k}`, 700 + k, `https://github.com/example/repo/issues/${700 + k}`]))[0].id;
 const F0 = await fb(0), F1 = await fb(1);
 await q("select feedback_set_status($1, 'closing', 'wontfix')", [F1]);   // 正则里选了不处理、还没发到 GitHub
+await q("insert into gh_pr (number, title, state, merged_at, issues) values (9700, '虚构修复', 'closed', now(), '{700}')");   // 0590：没在正则选关闭方式的，有合并的 PR 才记已修复
 await issue('closed', 700, null, { state: 'closed', state_reason: 'completed' });
 await issue('closed', 701, null, { state: 'closed', state_reason: 'completed' });
 const fs = async (id) => one('select status, close_kind, adopt_state from feedback where id = $1', [id]);
 assert.deepEqual(await fs(F0), { status: 'closed', close_kind: 'fixed', adopt_state: 'paid' }); n++;
 assert.equal((await fs(F1)).close_kind, 'wontfix'); assert.notEqual((await fs(F1)).adopt_state, 'paid'); n++;
+assert.equal((await q("select count(*)::int c from coin_task_award where user_id = $1 and code = 'feedback_adopted'", [M]))[0].c, 1); n++;
+// 0590：没选关闭方式、也没有合并 PR 的完成关闭：不记关闭方式、不发币
+const F2 = await fb(2);
+await issue('closed', 702, null, { state: 'closed', state_reason: 'completed' });
+assert.deepEqual(await fs(F2), { status: 'closed', close_kind: null, adopt_state: 'none' }); n++;
 assert.equal((await q("select count(*)::int c from coin_task_award where user_id = $1 and code = 'feedback_adopted'", [M]))[0].c, 1); n++;
 
 // ---------- 五、办结一条路 ----------

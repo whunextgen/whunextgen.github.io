@@ -64,6 +64,8 @@ export const VIEWS = new Set(['hr_summary','hr_interview_opportunity','hr_replac
   'perm', 'role', 'role_grant', 'rbac_log',
   'api_token', 'api_call', 'api_read_day', 'oidc_login', 'site_change', 'person_site', 'nas_binding', 'nas_outage', 'cron_step', 'cron_error', 'contact_change',
   'leave_action', 'owned_by', 'notice_undelivered',
+  // 联动修补第三轮 q 线（0540–0542）：本人发出的没送达的通知、全站名称与配色
+  'notice_return', 'site_setting',
   // 联动修补第二轮 j 线（0460–0461）：人员经费排布待核对、收款信息读取记录
   'payroll_check', 'hr_private_read',
   'project_member', 'people_pick', 'person_pick', 'project_cap', 'cap_request', 'budget_shift', 'project_asset', 'topic_asset', 'line_item', 'project_allocation', 'year_check', 'rule_lookup', 'reimb_ask', 'task', 'task_step', 'promotion', 'promotion_setting', 'group_notice_log', 'promotion_of_achievement', 'promotion_navigation', 'paper_post', 'paper_support', 'paper_post_setting', 'hf_account', 'parallel_report', 'parallel_report_option', 'milestone', 'achievement', 'motion_progress',
@@ -432,6 +434,9 @@ export const RPC: Record<string, [string, string][]> = {
   set_daily_card: [['on', 'boolean']],
   // 联动底座（0340、0341）：失败的通知重发；办理失败的异步事件重办
   outbox_resend: [['id', 'bigint']],
+  notice_return_ack: [['id', 'bigint']],
+  feedback_set_close_kind: [['feedback', 'uuid'], ['kind', 'text']],
+  adopt_poll: [['kind', 'text'], ['choice', 'text']],
   event_queue_retry: [['id', 'bigint']],
   set_daily_card_running: [['on', 'boolean']],
   preview_daily_card: [['user', 'uuid']],
@@ -2415,7 +2420,7 @@ export function feedbackIssue(f: { seq: number; body: string; page: string | nul
   const first = f.body.trim().split('\n')[0].slice(0, 50);
   const at = new Date(new Date(f.created_at).getTime() + 8 * 3600e3).toISOString().slice(0, 16).replace('T', ' ');
   const page = f.page ? `${f.page_title ? `${f.page_title}（${origin}/${f.page.replace(/^\/+/, '')}）` : `${origin}/${f.page.replace(/^\/+/, '')}`}` : '未记录';
-  return { title: `[反馈 #${f.seq}] ${first}`, body: `**提交人**：${f.user_name}\n**时间**：${at}（北京时间）\n**页面**：${page}\n**负责**：${f.owner || '济民（中台程序）'}（按页面所属岗位自动分派）\n\n---\n\n${f.body.trim()}\n\n<sub>由正则的反馈按钮提交</sub>`, labels: ['反馈'] };
+  return { title: `[反馈 #${f.seq}] ${first}`, body: `**提交人**：${f.user_name}\n**时间**：${at}（北京时间）\n**页面**：${page}\n**负责**：${f.owner || '中心负责人'}（按页面所属岗位自动分派）\n\n---\n\n${f.body.trim()}\n\n<sub>由正则的反馈按钮提交</sub>`, labels: ['反馈'] };
 }
 // 飞书头像补齐：没登录过的成员，经通讯录接口按 union_id 取头像；取不到的（无权限、不在通讯录范围）记下时间，7 天后再试
 async function avatarSync(env: Env) {
@@ -3367,8 +3372,10 @@ export type Run = (uid: string | null, text: string, params: unknown[], via?: st
 const pgRun = (env: Env): Run => (uid, text, params, via) => withUser(env, uid, (sql) => sql.unsafe(text, params as any), via).then((r) => fixArrays(r as any));
 // 一次最多读 VIEW_CAP 行。多取一行看是否超出：超出的标 truncated，页面和 MCP 都会说明只给了前若干行，不再悄悄截断（0-7）
 export const VIEW_CAP = 2000;
+// 汇总页读大表：页面发现某张视图被截断时，带 _all=1 再取一次，上限放到 VIEW_CAP_ALL（0540 q 线）；仍超出的才提示
+export const VIEW_CAP_ALL = 20000;
 export async function readViewPage(run: Run, uid: string, view: string, filters: [string, string][], limit = VIEW_CAP) {
-  const n = Math.max(1, Math.min(VIEW_CAP, Math.floor(limit) || VIEW_CAP));
+  const n = Math.max(1, Math.min(VIEW_CAP_ALL, Math.floor(limit) || VIEW_CAP));
   const where = filters.map(([k], i) => `${k}::text = $${i + 1}`).join(' and ');
   const rows = await run(uid, `select * from api.${view}${where ? ' where ' + where : ''} limit ${n + 1}`, filters.map(([, v]) => v));
   return { rows: rows.slice(0, n), truncated: rows.length > n, limit: n };
@@ -3507,7 +3514,7 @@ async function mcpTool(run: Run, who: TokenWho, name: string, a: Record<string, 
   if (name === 'read_view') {
     if (typeof a.view !== 'string' || !VIEWS.has(a.view)) throw new Error('没有这个视图，请先用 list_views 查看');
     const filters = Object.entries(a.filters ?? {}).filter(([k]) => /^[a-z_]+$/.test(k)).map(([k, v]): [string, string] => [k, String(v)]);
-    const { rows, truncated, limit } = await readViewPage(run, uid, a.view, filters, typeof a.limit === 'number' ? a.limit : 200);
+    const { rows, truncated, limit } = await readViewPage(run, uid, a.view, filters, typeof a.limit === 'number' ? Math.min(VIEW_CAP, a.limit) : 200);
     return truncated ? { rows, count: rows.length, truncated: true, note: `只给了前 ${limit} 行，后面还有：加筛选条件${limit < VIEW_CAP ? `，或把 limit 调大（上限 ${VIEW_CAP}）` : ''}` } : { rows, count: rows.length };
   }
   if (name === 'list_actions') return Object.entries(RPC).filter(([k]) => (!kw || k.includes(kw))&&(!allowedActions||allowedActions.includes(k))&&(!gmailActions.includes(k)||who.scope==='mail_sync')).sort(([x], [y]) => x.localeCompare(y)).map(([k, spec]) => ({ action: k, params: spec.map(([n, t]) => `${n}:${t}`) }));
@@ -4453,11 +4460,13 @@ export default {
       const view = url.pathname.match(/^\/api\/v\/([a-z_]+)$/)?.[1];
       if (view && req.method === 'GET') {
         if (!VIEWS.has(view)) return json({ error: 'not found' }, 404, cors);
-        const filters = [...url.searchParams].filter(([k]) => /^[a-z_]+$/.test(k));
-        const { rows, truncated } = await readViewPage(pgRun(env), uid, view, filters);
+        // _all=1：汇总页要全量时（页面先读到 truncated 再来取），一次读到 VIEW_CAP_ALL 行
+        const all = url.searchParams.get('_all') === '1';
+        const filters = [...url.searchParams].filter(([k]) => /^[a-z_]+$/.test(k) && k !== '_all');
+        const { rows, truncated, limit } = await readViewPage(pgRun(env), uid, view, filters, all ? VIEW_CAP_ALL : VIEW_CAP);
         // 页面每次打开都先读本人信息：读到了就把会话顺延
         const renew = view === 'me' && Array.isArray(rows) && rows.length > 0;
-        const h: Record<string, string> = truncated ? { ...cors, 'x-truncated': String(VIEW_CAP) } : { ...cors };
+        const h: Record<string, string> = truncated ? { ...cors, 'x-truncated': String(limit) } : { ...cors };
         return json(rows, 200, renew ? { ...h, 'set-cookie': setCookie('fp_session', await sign(env.SESSION_SECRET, 'uid', sessionValue(uid, me?.ver), SESSION_TTL), SESSION_TTL) } : h);
       }
 
@@ -4678,6 +4687,8 @@ export default {
     // 待办卡片（0344）：事情在别处办完的，原卡片改成已办；发送失败的定时提醒告到协助群（0341）
     await tick('outbox_card_done_tick');
     await tick('outbox_alert_tick');
+    // 收件人没有飞书身份时留着的通知（0540）：留满期限仍送不到的作罢，放开定时提醒的防重记录
+    await tick('q_notice_tick');
     // 每小时：飞书头像补齐、正则所在的群（组织者选研讨会的群用）、通讯录比对（0413）
     if (hourly) await step('avatarSync', () => avatarSync(env));
     if (hourly) await step('chatSync', () => chatSync(env));

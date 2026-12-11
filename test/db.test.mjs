@@ -2343,7 +2343,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   ok((await last()).startsWith(`登记日：今天（${nd.slice(5)}）是 ${span2} 一期的登记日`), '登记日当天的通知', await last());
   ok((await tick(15)) === 'final', '登记日次日发本期结果');
   const t3 = await last();
-  ok(t3.startsWith(`双周表本期结果：${span2} 一期的登记已于 ${nd.slice(5)} 24:00 截止，应登记 `) && /已登记 \d+ 个，未登记 \d+ 个。/.test(t3) && t3.includes('\n未登记\n· ') && t3.includes('\n连续两期及以上未登记\n· ') && t3.includes('转为停滞'), '本期结果列出未登记的，标出连续未登记的并说明转为停滞', t3);
+  ok(t3.startsWith(`双周表本期结果：${span2} 一期的登记已于 ${nd.slice(5)} 24:00 截止，应登记 `) && /已登记 \d+ 个，未登记 \d+ 个。/.test(t3) && t3.includes('\n未登记\n· ') && !t3.includes('连续两期及以上未登记'), '本期结果列出未登记的；停滞名单按 unit_stall（0540），不另算连续期数', t3);
   eq((await one(`select count(*)::int n from feishu_outbox where target = 'group' and payload ? 'all'`)).n, 1, '只有前一日的提醒 @所有人');
   await db.exec(`set role app_api`); await as(U.dir, await day(21));
   await raises('登录的人不能触发汇总', /当前角色不能执行此操作/, `select group_digest_tick()`);
@@ -4183,7 +4183,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await db.exec(`reset role`);
   ok((await one(`select feedback_owner('#/budget/2027') a, feedback_owner('#/resource') b, feedback_owner('#/select') c, feedback_owner('#/') d`)).a === '况紫嫣', '预算编制归况紫嫣');
   const fo = await one(`select feedback_owner('#/resource') b, feedback_owner('#/select') c, feedback_owner('#/') d`);
-  ok(fo.b === '张睿宇' && fo.c === '况紫嫣' && fo.d === null, '资源归张睿宇、双选归况紫嫣（0184 重新分工）、其他不分派', JSON.stringify(fo));
+  ok(fo.b === '张睿宇' && fo.c === '况紫嫣' && fo.d === fo.c, '资源归张睿宇、双选归况紫嫣（0184 重新分工）、其他归兜底人（0541）', JSON.stringify(fo));
   const FU = await id(`insert into app_user (name, role, feishu_open_id) values ('反馈戊', 'member', 'ou_fb_e')`);
   const FB = await one(`insert into feedback (user_id, body, page) values ($1, '资源申领按钮灰了', '#/resource') returning id, seq`, [FU]);
   await q(`select set_config('app.uid', '', false)`);
@@ -4572,7 +4572,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await db.exec(`reset role`);
   const ln = (await one(`select name from app_user where id = $1`, [U.lead])).name, dn = (await one(`select name from app_user where id = $1`, [U.dir])).name;
   eq((await one(`select (feedback_owner('#/budget/2027') = $1)::int v`, [ln])).v, 1, '按页面第一段找负责人');
-  ok((await one(`select feedback_owner('#/guide') v`)).v === null, '不在表里的页面不分给人');
+  ok((await one(`select (feedback_owner('#/guide') = $1)::int v`, [dn])).v === 1, '不在表里的页面按兜底人（0541）');
   await q(`update app_user set active = false where id = $1`, [U.lead]);
   eq((await one(`select (feedback_owner('#/budget') = $1)::int v`, [dn])).v, 1, '负责人停用的，改给兜底人');
   eq((await one(`select (feedback_fallback() = $1)::int v`, [dn])).v, 1, '兜底人随通报带上，不在群里时 @ 兜底人');

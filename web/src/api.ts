@@ -13,11 +13,16 @@ async function send(path: string, init?: RequestInit) {
   const body = await r.json().catch(() => ({}));
   if (!r.ok) throw new ApiError(r.status, body?.error ?? t('请求失败（{status}）', { status: r.status }));
   const cap = r.headers.get('x-truncated');
-  if (cap) noteTruncated(path.match(/^\/api\/v\/([a-z_]+)/)?.[1] ?? path, cap);
+  if (cap) {
+    // 汇总页读大表（0540）：被截断的视图带 _all=1 再取一次全量；仍超出上限的才在页面底部提示
+    const name = path.match(/^\/api\/v\/([a-z_]+)/)?.[1];
+    if (name && !/[?&]_all=1/.test(path)) return send(path + (path.includes('?') ? '&' : '?') + '_all=1', init);
+    noteTruncated(name ?? path, cap);
+  }
   return body;
 }
 
-// 视图一次最多给 2000 行，超出的接口会标出来（0-7）：页面底部提示哪些数据只显示了前 2000 行，不再悄悄少数据
+// 视图一次最多给 2000 行，超出的接口会标出来（0-7）；页面随即带 _all=1 取全量（上限 20000 行），仍超出的才在页面底部提示
 const truncatedViews = new Set<string>();
 function noteTruncated(view: string, cap: string | number = 2000) {
   if (typeof document === 'undefined') return;
@@ -55,7 +60,12 @@ function flush() {
     send(`/api/batch?q=${encodeURIComponent(JSON.stringify(part.map((p) => [p.name, p.filter])))}`)
       .then((res: ({ rows: unknown[] } | { error: string })[]) => part.forEach((p, k) => {
         const r = res[k];
-        if (r && 'rows' in r) { if ((r as { truncated?: boolean }).truncated) noteTruncated(p.name); p.ok(r.rows); }
+        if (r && 'rows' in r) {
+          if ((r as { truncated?: boolean }).truncated) {
+            const f = new URLSearchParams(p.filter); f.set('_all', '1');
+            send(`/api/v/${p.name}?${f}`).then(p.ok, p.fail);
+          } else p.ok(r.rows);
+        }
         else p.fail(new ApiError(500, (r as { error?: string })?.error ?? t('服务器错误')));
       }), (e) => part.forEach((p) => p.fail(e)));
   }

@@ -25,6 +25,36 @@ const when = (v: string | null | undefined) => {
 // 每页条数。api.group_notice_log 没有 limit/offset 参数，先全量取回再在前端切页，这样不用改视图签名
 const PAGE = 50;
 
+// 本人发出的、没送达的通知（0540）：发送失败的可以重发；收件人收不到飞书消息的，对方有了飞书身份或指定了接手人后自动补发
+interface Ret { id: number; kind: 'failed' | 'undelivered'; recipient: string; text: string; reason: string | null; created_at: string; outbox_id: number | null; can_resend: boolean }
+export function NoticeReturn() {
+  const { data, reload } = useViews<{ rows: Ret[] }>({ rows: ['notice_return'] });
+  const [err, setErr] = useState('');
+  if (!data || data.rows.length === 0) return null;
+  const act = async (f: () => Promise<unknown>) => { setErr(''); try { await f(); reload(); } catch (e) { setErr((e as Error).message); } };
+  return (
+    <section className="card">
+      <h3>{t('我发出的没送达的通知')} <span className="h3sub">{data.rows.length} {t('条')}</span></h3>
+      <p className="hint">{t('你办事时正则替你发出的通知，有的没送到：发送失败的可以重发；对方账号停用或没有飞书身份的，对方有了飞书身份或指定了消息接手人后自动补发。知道了的点「知道了」，待办里就不再列。')}</p>
+      {err && <p className="msg bad">{err}</p>}
+      <div className="tw"><table>
+        <thead><tr><th>{t('收件人')}</th><th>{t('内容')}</th><th>{t('原因')}</th><th>{t('时间')}</th><th /></tr></thead>
+        <tbody>{data.rows.map((r) => (
+          <tr key={r.id}>
+            <td>{r.recipient}</td>
+            <td className="wrap" style={{ maxWidth: 360 }}>{r.text}</td>
+            <td className="sub2">{r.kind === 'failed' ? t('发送失败') : t('对方收不到飞书消息')}{r.reason ? ` · ${r.reason}` : ''}</td>
+            <td className="sub2">{when(r.created_at)}</td>
+            <td className="r">
+              {r.can_resend && r.outbox_id != null && <button className="sm" onClick={() => act(() => rpc('outbox_resend', { id: r.outbox_id }))}>{t('重发')}</button>}{' '}
+              <button className="ghost sm" onClick={() => act(() => rpc('notice_return_ack', { id: r.id }))}>{t('知道了')}</button>
+            </td>
+          </tr>))}</tbody>
+      </table></div>
+    </section>
+  );
+}
+
 export function GroupNoticePage({ me }: { me: Me }) {
   const { data, error, reload } = useViews<{ rows: Log[] }>({ rows: ['group_notice_log'] });
   const [busy, setBusy] = useState<number | null>(null);
@@ -47,6 +77,7 @@ export function GroupNoticePage({ me }: { me: Me }) {
   return (
     <div className="wb">
       <h2>{t('群通知记录')}</h2>
+      <NoticeReturn />
       <p className="hint">
         {t('正则发到飞书群的通知：系统自动发的和组内宣传里「发通知」发的放在一起。人写的通知另列申请人和审批人；发出后改过的，看「修改」一列。发送失败的会自动重试，仍未发出的可点「重发」。')}
         {me.role === 'director' ? '' : t('只有审批人和中心负责人能看。')}
