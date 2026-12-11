@@ -97,14 +97,12 @@ await q("insert into project_budget_line(budget_id,category_id,purpose,fixed) se
 await call(fin, 'select publish_coin_quarter(1200,1,1,1,150,null)');
 ok(await said(owner, /本季度兑换数已更新.*可兑换总额 1200/), '公布兑换数通知持有算力预算行的课题负责人');
 
-// API 上限一处算：直接加额度缺省另加库存；参数 exchange 时与兑换同一上限
+// API 上限一处算：直接加额度与兑换同一上限，库存不另加（0520 起不看参数 resource_grant_cap）
 await q('update coin_quarter set api_stock=100');
 const used = Number((await one('select sum(quota) s from api_grant')).s);
-await call(staff, "select grant_api_quota($1,$2,'补')", [unit.id, 1200 - used + 50]);
-ok(true, '直接加额度缺省可用到充值额折算加库存'); n--;
-await param('resource_grant_cap', 'exchange');
+await raises(/可换 API 额度 1200/, () => call(staff, "select grant_api_quota($1,$2,'补')", [unit.id, 1200 - used + 50]));
+await call(staff, "select grant_api_quota($1,$2,'补')", [unit.id, 1200 - used]);
 await raises(/可换 API 额度 1200/, () => call(staff, "select grant_api_quota($1,1,'再补')", [unit.id]));
-await param('resource_grant_cap', 'current');
 
 // ---------- 心跳 ----------
 await raises(/cluster\.sync/, () => call(member, "select sync_heartbeat('cluster',null)"));
@@ -211,14 +209,14 @@ await call(member, 'select invest_coins($1,5,null)', [unit.id]);
 await param('pool_cap_enforce', 'on');
 await raises(/池子上限 20/, () => call(member, 'select invest_coins($1,1,null)', [unit.id]));
 await param('pool_cap_enforce', 'off');
-// 4-1 实际币直接换卡时：缺省不开放
-await raises(/尚未开放/, () => call(member, 'select buy_compute_real($1,1)', [unit.id]));
+// 4-1 实际币直接换卡时：0520 起缺省开放，参数 real_coin_compute 改 off 可暂停
+await param('real_coin_compute', 'off');
+await raises(/已暂停/, () => call(member, 'select buy_compute_real($1,1)', [unit.id]));
 await q("insert into coin_ledger(user_id,kind,amount,remain,project_id,level) values($1,'mint',10,10,$2,1)", [member, unit.id]);
 await param('real_coin_compute', 'on');
 await q('update coin_quarter set gpu_hours=null');
 await call(member, 'select buy_compute_real($1,4)', [unit.id]);
 ok(Number((await one("select sum(remain) s from coin_ledger where user_id=$1 and kind='mint'", [member])).s) === 6, '开放后用实际币换卡时，扣实际币');
-await param('real_coin_compute', 'off');
 
 // ---------- 离开：收回资源、撤回申领、停用集群账号 ----------
 await q("insert into cluster_account(user_id,username,status,source) values($1,'demo_member','ok','self')", [member]);
