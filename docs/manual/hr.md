@@ -393,3 +393,5 @@ HR_GMAIL_TOKEN_FILE=<本机 Gmail 授权文件的绝对路径>
 人事经办可在「人才与邮件」选择「填写 Key 并抽取」，输入 TokRouter Key 和模型 ID。Key 和模型 ID 都须填写，Key 仅用于本次抽取。已配置后台服务时，另有「使用后台配置批量抽取」入口。若待处理邮件全部乱码，先在详情页修复正文。页面会提取 PDF 和 UTF-8 TXT 的文字，缺少可读取文本的附件需人工查阅。确认抽取后，中台会把相关邮件正文和可读取的附件文字提交给 TokRouter。
 
 如果导入的正文出现多个替换字符，可在邮件详情点击「修复邮件正文」，从 Gmail 复制原文并保存，再抽取。使用 Apps Script 同步的邮箱可将项目中的脚本更新为 [Code.gs](../../scripts/hr-gmail-apps-script/Code.gs)，以尝试备用字符集和较完整的 HTML 正文。
+
+使用 Google Apps Script 的邮箱可更新现有项目的 [Code.gs](../../scripts/hr-gmail-apps-script/Code.gs)，运行一次 `installManualGmailPull`。脚本每 5 分钟领取中台的补拉任务，原有每日触发器照常运行。补拉会用 Gmail 原件检查最多 10 封尚未抽取的历史乱码邮件，只在正文通过校验后更新原记录。无法匹配原件或解码后仍乱码的邮件，可在详情页粘贴 Gmail 原文。

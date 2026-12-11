@@ -30,7 +30,8 @@ export async function extractTokRouter(mail,attachments,{apiKey,model,fetcher=fe
  const budget=60000-body.length;let remaining=budget;for(const p of parts){if(p.text.length>remaining){p.text=p.text.slice(0,remaining);warnings.push('附件文字超长，需人工核对完整简历');}remaining-=p.text.length;}
  const payload={subject:mail.subject,sender:mail.sender,body,attachments:parts,warnings};const source=[String(mail.subject||''),body,...parts.map(x=>x.text)].join('\n');
  let r;
- try{r=await fetcher(TOKROUTER_BASE_URL+'/chat/completions',{method:'POST',redirect:'error',headers:{authorization:'Bearer '+apiKey,'content-type':'application/json'},signal:AbortSignal.timeout(45000),body:JSON.stringify({model,temperature:0,max_tokens:3500,response_format:{type:'json_object'},messages:[{role:'system',content:SYSTEM_PROMPT},{role:'user',content:JSON.stringify(payload)}]})});}catch(e){throw new ExtractionError(['TimeoutError','AbortError'].includes(e?.name)?'TokRouter 请求超时':'无法连接 TokRouter');}
+ try{r=await fetcher(TOKROUTER_BASE_URL+'/chat/completions',{method:'POST',redirect:'manual',headers:{authorization:'Bearer '+apiKey,'content-type':'application/json'},signal:AbortSignal.timeout(45000),body:JSON.stringify({model,temperature:0,max_tokens:3500,response_format:{type:'json_object'},messages:[{role:'system',content:SYSTEM_PROMPT},{role:'user',content:JSON.stringify(payload)}]})});}catch(e){throw new ExtractionError(['TimeoutError','AbortError'].includes(e?.name)?'中台请求 TokRouter 超时，请稍后重试':'中台未收到 TokRouter 响应，请稍后重试');}
+ if(r.status>=300&&r.status<400)throw new ExtractionError('TokRouter 返回了重定向，请联系经办检查接口地址');
  if(!r.ok){
   const reason={401:'密钥无效',402:'余额不足',403:'无访问权限',404:'模型或服务不可用',429:'请求受限',503:'服务暂不可用'}[r.status];
   const err=new ExtractionError(reason?'TokRouter '+reason:'TokRouter 请求失败'+(Number.isInteger(r.status)?'（HTTP '+r.status+'）':''));err.status=r.status;throw err;

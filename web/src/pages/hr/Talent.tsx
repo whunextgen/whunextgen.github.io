@@ -41,9 +41,9 @@ export function Talent({me}:{me:Me}){
    }catch{if(active)setJobError(t('后台状态暂不可用，请刷新后重试'));}
   };
   void load();
-  const timer=setInterval(load,syncPending?1000:5000);
+  const timer=setInterval(load,5000);
   return()=>{active=false;clearInterval(timer);};
- },[me.id,!!syncPending]);
+ },[me.id]);
 
  const a=useActions(reload);if(!data)return <Loading error={error}/>;
  if(!can(me,'hr.manage'))return <section className="card"><h2>{t('人才与邮件资料')}</h2><p>{t('此页仅向有人事办理权限的经办开放。本人待办请从任务管理办理。')}</p></section>;
@@ -127,8 +127,8 @@ export function Talent({me}:{me:Me}){
  {!jobs?.gmailSetupAvailable&&<div id="hr-gmail-setup" hidden={!showGmailSetup}>
   <p>{t('后台邮件拉取状态 ·')} {jobError?t('暂不可用'):!jobs?t('正在读取'):jobs.configured?.sync?t('已启用'):t('未启用或后台离线')}</p>
   <ol>
-   <li>{t('在本机招聘测试环境打开 Gmail 授权设置，使用招聘邮箱完成 Google 授权。')}</li>
-   <li>{t('由部署人员通过私密渠道将授权文件配置到邮件后台，再启动后台服务。')}</li>
+   <li>{t('使用 Google Apps Script 同步的邮箱，请更新现有脚本并运行 installManualGmailPull，脚本每 5 分钟检查一次补拉请求。')}</li>
+   <li>{t('使用独立邮件后台的邮箱，请确认后台服务正在运行。')}</li>
    <li>{t('此处显示「已启用」后，点击「手动补拉」核对实际同步结果。')}</li>
   </ol>
  </div>}
@@ -136,7 +136,8 @@ export function Talent({me}:{me:Me}){
  <div className="talent-job-grid">
  <article><b>{t('邮件拉取 · 每天北京时间 09:00')}</b>
  {(()=>{const job=jobs?.jobs?.find((x:Row)=>x.id==='sync');return <>
- <p role="status">{syncing||syncPending?t('进行中…'):job?.state==='failed'?t('同步未完成'):job?.state==='succeeded'?t('已完成 · 新增 {0} 封', { 0: job.result?.processed??0 }):t('等待同步')}{job?.last_finished_at&&!syncing&&!syncPending?' · '+time(job.last_finished_at):''}</p>
+ <p role="status">{syncing?t('正在提交…'):job?.state==='running'?t('进行中…'):job?.requested_at?(jobs?.gmailPolling?t('已排队，Google 脚本每 5 分钟检查一次'):t('已排队，等待邮件同步服务领取')):job?.state==='failed'?t('同步未完成'):job?.state==='succeeded'?t('已完成 · 新增 {0} 封', { 0: job.result?.processed??0 }):t('等待同步')}{!syncing&&!syncPending&&job?.result?.repaired>0?' · '+t('修复正文 {0} 封',{0:job.result.repaired}):''}{job?.last_finished_at&&!syncing&&!syncPending?' · '+time(job.last_finished_at):''}</p>
+ {jobs&&!jobs.configured?.sync&&<p className="hint">{t('邮件同步服务尚未连接，请查看 Gmail 授权设置。')}</p>}
  {job?.result?.error&&!syncPending&&<p role="alert">{job.result.error}</p>}
  <button className="ghost sm" disabled={!jobs?.configured?.sync||syncing||syncPending} onClick={()=>{setSyncing(true);void a.run(async()=>{
   syncState.pending=true;

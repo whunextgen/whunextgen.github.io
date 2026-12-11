@@ -128,6 +128,10 @@ export const RPC: Record<string, [string, string][]> = {
   achievement_save: [['id', 'uuid'], ['title', 'text'], ['venue', 'text'], ['year', 'int'], ['link', 'text'], ['doi', 'text'], ['authors', 'uuid[]'], ['other_authors', 'text']],
   hr_start_person_onboarding: [['person','uuid']],
   hr_execute_person_exit: [['id','uuid'],['revision','int']],
+  hr_claim_gmail_pull: [],
+  hr_finish_gmail_pull: [['lease','uuid'],['ok','boolean'],['processed','int'],['repaired','int']],
+  hr_gmail_repair_candidates: [['lease','uuid']],
+  hr_gmail_repair_body: [['lease','uuid'],['key','text'],['body','text']],
   hr_queue_mail_job: [['kind','text']],
   hr_repair_mail_body: [['id','uuid'],['previous','text'],['body','text']],
   hr_retry_mail_extraction: [['id','uuid']],
@@ -3480,13 +3484,15 @@ const MCP_HINT = 'CLAIN 中台的后台接口。先用 whoami 确认身份；lis
 const rpcErr = (id: unknown, code: number, message: string) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
 const bizError = (e: any) => (e?.code === '42501' || e?.code === 'P0001' ? String(e.message) : typeof e?.code === 'string' && /^(22|23)/.test(e.code) ? '数据不合法' : null);
 
+const GMAIL_POLL_ACTIONS = ['hr_claim_gmail_pull','hr_finish_gmail_pull','hr_gmail_repair_candidates','hr_gmail_repair_body'];
+
 async function mcpTool(run: Run, who: TokenWho, name: string, a: Record<string, any>, vault?: string, ext?: McpExt) {
   // 旧的 talent_ingest 令牌（0403 起不再能建）：一律拒绝
   if(who.scope==='talent_ingest')throw new Error('人才抽取已改为后台TokRouter API，请停用旧令牌');
   if(name==='call_action'&&a.action==='hr_talent_action'&&['extract','ignore_mail'].includes(a.args?.action))throw new Error('人才抽取由后台API任务执行');
   const uid = who.user_id, kw = typeof a.keyword === 'string' ? a.keyword.toLowerCase() : '';
   const allowedViews=['mail_sync','mail_delivery'].includes(who.scope||'')?['me']:null;
-  const gmailActions=['hr_gmail_checkpoint','hr_ingest_gmail_page'];
+  const gmailActions=['hr_gmail_checkpoint','hr_ingest_gmail_page',...GMAIL_POLL_ACTIONS];
   if(name==='call_action'&&gmailActions.includes(a.action)&&who.scope!=='mail_sync')throw Error('请使用邮件同步专用令牌');
   const allowedActions=who.scope==='mail_delivery'?['hr_take_invitation','hr_finish_invitation','hr_read_attachment']:who.scope==='mail_sync'?['hr_mail_checkpoint','hr_ingest_mail_batch',...gmailActions]:null;
   if(['mail_sync','mail_delivery'].includes(who.scope||'')){
@@ -4434,7 +4440,8 @@ export default {
         const rows=await withUser(env,uid,sql=>sql`select has_perm('hr.manage') ok`);if(!rows[0]?.ok)return json({error:'仅人事经办可查看'},403,cors);
         const state=await readView(pgRun(env),uid,'hr_mail_runner_state',[]),jobs=await readView(pgRun(env),uid,'hr_mail_job',[]);
         const runner=state[0],live=runner&&Date.now()-new Date(runner.seen_at).getTime()<300000;
-        return json({configured:{sync:!!(live&&runner.sync_enabled),extract:!!(live&&runner.extract_enabled)},schedule:'每天北京时间 09:00',jobs},200,cors);
+        const gmailPolling=(await withUser(env,uid,sql=>sql`select hr_gmail_poll_active() as active`))[0]?.active===true;
+        return json({gmailPolling,configured:{sync:gmailPolling||!!(live&&runner.sync_enabled),extract:!!(live&&runner.extract_enabled)},schedule:'每天北京时间 09:00',jobs},200,cors);
       }
       if(url.pathname==='/api/hr/tokrouter-extract' && req.method==='POST') {
         if(req.headers.get('origin')!==appOrigin)return json({error:'来源不允许'},403,cors);
@@ -4500,6 +4507,7 @@ export default {
 
       const fn = url.pathname.match(/^\/api\/rpc\/([a-z_]+)$/)?.[1];
       if (fn && req.method === 'POST') {
+        if (GMAIL_POLL_ACTIONS.includes(fn)) return json({error:'请使用邮件同步专用令牌'},403,cors);
         const spec = RPC[fn];
         if (!spec && GONE_ACTIONS[fn]) return json({ error: GONE_ACTIONS[fn] }, 400, cors);
         if (!spec) return json({ error: 'not found' }, 404, cors);
