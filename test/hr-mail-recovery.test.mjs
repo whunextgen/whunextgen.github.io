@@ -45,6 +45,7 @@ try {
   assert.match((await call(agent,'read_view',{view:'hr_mail'})).error,/专用可写令牌/);
   assert.match((await call(agent,'call_action',{action:'hr_take_invitation'})).error,/专用可写令牌/);
   assert.equal(await claim(),null);
+  assert.equal((await query('select * from api.hr_mail_recovery_status')).length,0);
 
   const attachment=(await query('select hr_store_attachment($1) id',[{
     mail_id:id,mime:'text/plain',filename:'fixture.txt',base64:Buffer.from('虚构学院').toString('base64'),
@@ -55,7 +56,10 @@ try {
   const failed=await hrMailAi(request,hr,run,async()=>new Response('{}',{status:503}));
   assert.equal(failed.status,422);
   assert.match((await failed.json()).error,/待补抽/);
+  assert.deepEqual(await query('select * from api.hr_mail_recovery_status'),[{mail_id:id,status:'queued'}]);
+  assert.deepEqual(await run(newcomer,'select * from api.hr_mail_recovery_status'),[]);
   const task=await claim();
+  assert.equal((await query('select status from api.hr_mail_recovery_status where mail_id=$1',[id]))[0].status,'running');
   assert.deepEqual(await claim(),task);
   assert.equal(task.attachments[0].text,'虚构学院');
   assert.equal(task.attachments_omitted,false);
@@ -81,6 +85,7 @@ try {
   const returned=await claim();
   assert.deepEqual(await call(agent,'hr_return_mail_recovery',{lease:returned.lease}),{status:'returned'});
   assert.match((await query('select extraction_error from api.hr_mail_pending where id=$1',[id2]))[0].extraction_error,/人事重试/);
+  assert.equal((await query('select status from api.hr_mail_recovery_status where mail_id=$1',[id2]))[0].status,'review');
   assert.equal(await claim(),null);
   const id3=await importMail('fixture-recovery-stale');
   await query("select hr_queue_mail_recovery($1,$2,'虚构失败','[]')",[id3,source]);

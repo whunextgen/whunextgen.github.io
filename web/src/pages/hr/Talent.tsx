@@ -1,3 +1,4 @@
+import {mailAiDefaults,readMailAiSettings,writeMailAiSettings,type MailAiProvider,type MailAiSettings} from './mail-ai-settings';
 import {extractPortalMail,testPortalMailAi,type MailAiConfig} from './portal-extract';
 import {InvitationDefaults, defaultInvitation, invitationEntry} from './InvitationDefaults';
 import {ScreenedInvitations} from './ScreenedInvitations';
@@ -17,13 +18,21 @@ const recommendations:Record<string,string>={interview:t('建议进面'),decline
 const detailFields=[[t('姓名'),t('候选人明确提供的姓名，未知留空')],[t('人才分类'),t('硕士申请（含推免） / RA申请 / 博士申请 / RI实习生申请 / 国际人才 / 其他申请')],[t('申请岗位'),t('RA / RI / 硕士 / 博士，国际人才与其他申请可另行明确岗位')],[t('个人邮箱'),t('候选人邮箱；不直接以转发者邮箱代替')],[t('正文'),t('保留来源邮件正文与补充说明')],[t('简历附件'),t('PDF / DOCX 原件和来源关系')],[t('筛选建议'),t('模型建议、依据和原文证据；人事决定')]];
 async function upload(file:File,mail_id?:string){if(file.size>8*1024*1024)throw Error(t('附件限8MB以内'));const base64=await new Promise<string>((ok,fail)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=()=>fail(Error(t('附件读取失败')));r.readAsDataURL(file);});return rpc('hr_store_attachment',{data:{filename:file.name,mime:file.type||(/\.docx$/i.test(file.name)?'application/vnd.openxmlformats-officedocument.wordprocessingml.document':'application/pdf'),base64,mail_id}});}
 async function openAttachment(id:string){const a=await rpc('hr_read_attachment',{id});if(!a)throw Error(t('附件不存在'));const b=Uint8Array.from(atob(a.base64),c=>c.charCodeAt(0));const url=URL.createObjectURL(new Blob([b],{type:a.mime}));const link=document.createElement('a');link.href=url;link.download=a.filename;link.click();setTimeout(()=>URL.revokeObjectURL(url),30000);}
-export function Talent({me}:{me:Me}){
- const {data,error,reload}=useViews<{talents:Row[];mails:Row[];files:Row[];templates:Row[];defaults:Row[];invitations:Row[]}>({talents:['hr_talent'],mails:['hr_mail'],files:['hr_mail_attachment'],templates:['hr_template'],defaults:['hr_invitation_default'],invitations:['hr_invitation']});
+export function Talent({me}:{me:Me}){return <TalentForUser key={me.id} me={me}/>;}
+function TalentForUser({me}:{me:Me}){
+ const {data,error,reload}=useViews<{talents:Row[];mails:Row[];files:Row[];recovery:Row[];templates:Row[];defaults:Row[];invitations:Row[]}>({talents:['hr_talent'],mails:['hr_mail'],files:['hr_mail_attachment'],recovery:['hr_mail_recovery_status'],templates:['hr_template'],defaults:['hr_invitation_default'],invitations:['hr_invitation']});
  const params=new URLSearchParams(location.hash.split('?')[1]||'');
  const [tab,setTab]=useState(params.get('tab')||'talent'),[selected,setSelected]=useState(params.get('case')||''),[search,setSearch]=useState(''),[filter,setFilter]=useState(''),[category,setCategory]=useState(''),[source,setSource]=useState(''),[jobs,setJobs]=useState<Row|null>(null),[jobError,setJobError]=useState(''),[schema,setSchema]=useState(''),[editing,setEditing]=useState<Row|null|undefined>(),[link,setLink]=useState('');
- const [provider,setProvider]=useState<MailAiConfig['provider']>('deepseek');
- const [apiKey,setApiKey]=useState('');
- const [model,setModel]=useState('deepseek-flash');
+ const [settings,setSettings]=useState<MailAiSettings>(()=>{
+  try{return readMailAiSettings(window.localStorage,me.id);}
+  catch{return {active:'deepseek',providers:{}};}
+ });
+ const [settingsOpen,setSettingsOpen]=useState(false);
+ const [settingsError,setSettingsError]=useState('');
+ const [settingsProvider,setSettingsProvider]=useState<MailAiProvider>(settings.active);
+ const [settingsKey,setSettingsKey]=useState('');
+ const [settingsModel,setSettingsModel]=useState('');
+ const provider=settings.active;
  const [testing,setTesting]=useState(false);
  const [providerResult,setProviderResult]=useState('');
  const [providerError,setProviderError]=useState('');
@@ -37,7 +46,13 @@ export function Talent({me}:{me:Me}){
  useEffect(()=>setPage(1),[tab,search,filter,category,source,completion]);
  const [syncing,setSyncing]=useState(false),[extracting,setExtracting]=useState(false),[batchResult,setBatchResult]=useState('');
  const aiBusy=testing||extracting;
- const aiConfigured=!!(apiKey.trim()&&model.trim());
+ const aiConfigured=!!settings.providers[provider];
+ const hasActiveRecovery=!!data?.recovery?.some(item=>item.status!=='review');
+ useEffect(()=>{
+  if(!hasActiveRecovery)return;
+  const timer=setInterval(reload,15000);
+  return()=>clearInterval(timer);
+ },[hasActiveRecovery,reload]);
  const syncPending=jobs?.jobs?.some((job:Row)=>job.id==='sync'&&(job.requested_at||job.state==='running'));
  const {current:syncState}=useRef({pending:false});
  useEffect(()=>{
@@ -106,8 +121,23 @@ export function Talent({me}:{me:Me}){
  const linkedMails=tv?data.mails.filter(x=>x.related_talent_id===tv.id):[];
 
  const fileButtons=(files:Row[])=><div className="talent-files">{files.map(file=><button className="ghost sm" key={file.id} onClick={()=>a.run(()=>openAttachment(file.id))}>{file.mime==='application/pdf'?'PDF':t('附件')} · {file.filename} · {Math.ceil(file.bytes/1024)} KB ↓</button>)}</div>;
- const providerConfig=():MailAiConfig=>({provider,apiKey:apiKey.trim(),model:model.trim()});
- const resetProviderStatus=()=>{setProviderResult('');setProviderError('');setBatchResult('');setExtractFailures([]);setHasRunExtraction(false);};
+ const providerConfig=():MailAiConfig=>({provider,...settings.providers[provider]!});
+ const resetProviderStatus=()=>{setProviderResult('');setProviderError('');};
+ const editSettings=(nextProvider:MailAiProvider)=>{
+  resetProviderStatus();
+  setSettingsProvider(nextProvider);setSettingsKey('');
+  setSettingsModel(settings.providers[nextProvider]?.model||mailAiDefaults[nextProvider]);
+  setSettingsError('');setSettingsOpen(true);
+ };
+ const saveSettings=(next:MailAiSettings)=>{
+  try{
+   writeMailAiSettings(window.localStorage,me.id,next);
+   setSettings(next);setSettingsOpen(false);setSettingsError('');
+   resetProviderStatus();
+  }catch{
+   setSettingsError(t('浏览器禁止保存本机配置，请允许此站点保存数据后重试。'));
+  }
+ };
  const testProvider=async()=>{
   if(!aiConfigured||aiBusy)return;
   setTesting(true);resetProviderStatus();
@@ -120,7 +150,7 @@ export function Talent({me}:{me:Me}){
  const portalExtract=async(mailIds:string[])=>{
   if(aiBusy)return;
   if(!aiConfigured){
-   setSelected('');
+   setSelected('');editSettings(provider);
    requestAnimationFrame(()=>keyInput.current?.focus());
    return;
   }
@@ -146,16 +176,22 @@ export function Talent({me}:{me:Me}){
  const pendingMails=data.mails.filter(mail=>mail.analysis_state==='pending');
  const hasCorruptBody=(mail:Row)=>(String(mail.body).match(/\uFFFD/g)??[]).length>=2;
  const readableMails=pendingMails.filter(mail=>!hasCorruptBody(mail));
- const failedIds=new Set(extractFailures.map(failure=>failure.id));
- const pendingToExtract=readableMails.filter(mail=>!failedIds.has(mail.id));
+ const recoveryByMail=new Map((data.recovery||[]).map(item=>[item.mail_id,item.status]));
+ const recoveryLabel=(status:string)=>status==='running'?t('Codex 补抽中'):status==='queued'?t('待 Codex 补抽'):t('待人事处理');
+ const remainingFailures=extractFailures.filter(failure=>pendingMails.some(mail=>mail.id===failure.id));
+ const transientFailures=remainingFailures.filter(failure=>!recoveryByMail.has(failure.id));
+ const failedIds=new Set(remainingFailures.map(failure=>failure.id));
+ const pendingToExtract=readableMails.filter(mail=>!failedIds.has(mail.id)&&!recoveryByMail.has(mail.id));
  const pendingIds=pendingToExtract.slice(0,5).map(mail=>mail.id);
- const retryIds=readableMails.filter(mail=>failedIds.has(mail.id)).slice(0,5).map(mail=>mail.id);
+ const retryIds=readableMails.filter(mail=>recoveryByMail.get(mail.id)==='review'||(failedIds.has(mail.id)&&!recoveryByMail.has(mail.id))).slice(0,5).map(mail=>mail.id);
  const portalExtractAvailable=!jobs?.localActions||jobs.portalMailAiAvailable;
  const backgroundExtract=jobs?.manualExtract||jobs?.configured?.extract;
  const extractHint=pendingToExtract.length
   ? t('还有 {count} 封可抽取，每批最多 5 封。',{count:pendingToExtract.length})
   : retryIds.length
    ? t('失败邮件可单独重试。')
+  : recoveryByMail.size
+   ? t('可在下方查看补抽进度。')
   : pendingMails.length
    ? t('待处理邮件的正文有乱码。请打开邮件详情，先修复正文。')
    : t('当前没有待抽取的邮件。');
@@ -185,33 +221,60 @@ export function Talent({me}:{me:Me}){
 
  }).finally(()=>setSyncing(false));}}>{t('手动补拉')}</button></>;})()}
  </article>
- <article><b>{t('邮件资料抽取')}</b>
- {portalExtractAvailable&&<div className="mail-ai-controls">
-  <label className="field"><span>{t('抽取服务商')}</span><select value={provider} disabled={aiBusy} onChange={event=>{
-   const selectedProvider=event.target.value==='tokrouter'?'tokrouter':'deepseek';
-   setProvider(selectedProvider);setApiKey('');setModel(selectedProvider==='deepseek'?'deepseek-flash':'');
-   resetProviderStatus();
-  }}><option value="deepseek">DeepSeek</option><option value="tokrouter">TokRouter</option></select></label>
-  <label className="field"><span>{providerName} Key</span><input ref={keyInput} type="password" autoComplete="off" value={apiKey} disabled={aiBusy}
-   onChange={event=>{setApiKey(event.target.value);resetProviderStatus();}}/></label>
-  <label className="field"><span>{t('模型 ID')}</span><input value={model} disabled={aiBusy} onChange={event=>{setModel(event.target.value);resetProviderStatus();}}/></label>
-  <p className="hint">{t('Key 仅保留在当前页面，测试和抽取可共用。切换服务商、刷新或离开页面后需重新填写。')}</p>
+ <article className="mail-ai-card">
+ <div className="mail-ai-heading">
+  <div><b>{t('邮件资料抽取')}</b>
+   {portalExtractAvailable&&<p>{providerName} · {aiConfigured?t('已配置'):t('未配置')}</p>}
+  </div>
+  {portalExtractAvailable&&<button type="button" className="ghost sm" aria-expanded={settingsOpen} aria-controls="mail-ai-settings"
+   onClick={()=>settingsOpen?setSettingsOpen(false):editSettings(provider)}>{settingsOpen?t('收起设置'):t('抽取设置')}</button>}
+ </div>
+ {portalExtractAvailable&&settingsOpen&&<form id="mail-ai-settings" className="mail-ai-controls" onSubmit={event=>{
+  event.preventDefault();
+  const key=settingsKey.trim()||settings.providers[settingsProvider]?.apiKey;
+  if(!key||!settingsModel.trim())return setSettingsError(t('请填写所选平台的 Key 和模型 ID。'));
+  saveSettings({active:settingsProvider,providers:{...settings.providers,[settingsProvider]:{apiKey:key,model:settingsModel.trim()}}});
+ }}>
+  <label className="field"><span>{t('抽取服务商')}</span><select value={settingsProvider} disabled={aiBusy} onChange={event=>editSettings(event.target.value==='tokrouter'?'tokrouter':'deepseek')}>
+   <option value="deepseek">DeepSeek</option><option value="tokrouter">TokRouter</option>
+  </select></label>
+  <label className="field"><span>{settingsProvider==='deepseek'?'DeepSeek':'TokRouter'} Key</span>
+   <input ref={keyInput} type="password" autoComplete="off" maxLength={512} value={settingsKey} disabled={aiBusy}
+    placeholder={settings.providers[settingsProvider]?t('已保存，留空则保留'):undefined}
+    onChange={event=>{setSettingsKey(event.target.value);setSettingsError('');}}/></label>
+  <label className="field"><span>{t('模型 ID')}</span><input value={settingsModel} maxLength={160} disabled={aiBusy}
+   onChange={event=>{setSettingsModel(event.target.value);setSettingsError('');}}/></label>
+  <p className="hint">{t('Key 仅保存在当前浏览器的本站数据中。请在个人设备保存。')}</p>
+  {settingsError&&<p role="alert" className="msg bad">{settingsError}</p>}
   <div className="acts">
-   <button type="button" className="sm" disabled={!aiConfigured||aiBusy||!pendingIds.length} onClick={()=>void portalExtract(pendingIds)}>
-    {extractProgress?t('正在抽取…'):hasRunExtraction?t('继续抽取（{count}）',{count:pendingIds.length}):t('开始抽取（{count}）',{count:pendingIds.length})}
+   <button type="submit" className="sm" disabled={aiBusy}>{t('保存设置')}</button>
+   {settings.providers[settingsProvider]&&<button type="button" className="ghost sm" disabled={aiBusy}
+    onClick={()=>{const next={...settings.providers};delete next[settingsProvider];saveSettings({...settings,providers:next});}}>{t('删除本机 Key')}</button>}
+  </div>
+ </form>}
+ {portalExtractAvailable&&<div className="acts mail-ai-actions">
+   <button type="button" className="sm" disabled={aiBusy||!pendingIds.length} onClick={()=>void portalExtract(pendingIds)}>
+    {extractProgress?t('正在抽取…'):!aiConfigured?t('配置后抽取'):hasRunExtraction?t('继续抽取（{count}）',{count:pendingIds.length}):t('开始抽取（{count}）',{count:pendingIds.length})}
    </button>
    {retryIds.length>0&&<button type="button" className="ghost sm" disabled={!aiConfigured||aiBusy} onClick={()=>void portalExtract(retryIds)}>{t('重试失败邮件（{count}）',{count:retryIds.length})}</button>}
-   <button type="button" className="ghost sm" disabled={!aiConfigured||aiBusy} onClick={()=>void testProvider()}>{testing?t('正在测试…'):t('用样例测试')}</button>
-  </div>
-  <p className="hint">{t('点击抽取后立即处理，正文及可读取的附件文字将发送给 {name}。样例测试可跳过。',{name:providerName})}</p>
+   {settingsOpen&&<button type="button" className="ghost sm" disabled={!aiConfigured||aiBusy} onClick={()=>void testProvider()}>{testing?t('正在测试…'):t('测试已保存配置')}</button>}
  </div>}
+ {portalExtractAvailable&&aiConfigured&&<p className="hint">{t('抽取时，邮件正文和可读取的附件文字会发送给 {name}。',{name:providerName})}</p>}
  {providerResult&&<p role="status">{providerResult}</p>}
  {providerError&&<p className="msg bad" role="alert">{providerError}</p>}
  <p role="status">{extractProgress||(extracting?t('正在抽取…'):batchResult||extractHint)}</p>
  {batchResult&&!aiBusy&&<p className="hint">{extractHint}</p>}
- {extractFailures.length>0&&<>
-  <ul className="msg bad" aria-label={t('抽取失败的邮件')}>{extractFailures.map(failure=><li key={failure.id}>{failure.subject} · {failure.error}</li>)}</ul>
-  <p className="hint">{t('失败邮件可由 WorkBuddy 补抽。')} <a href="#/agent">{t('设置智能体接入')}</a></p>
+ {recoveryByMail.size>0&&<details className="mail-ai-recovery">
+  <summary>{t('补抽和人工处理（{count}）',{count:recoveryByMail.size})}</summary>
+  <ul>{pendingMails.filter(mail=>recoveryByMail.has(mail.id)).map(mail=><li key={mail.id}>
+   <button type="button" className="ghost sm" onClick={()=>{setTab('mail');setSelected(mail.id);}}>{mail.subject||t('无主题')}</button>
+   <span>{recoveryLabel(recoveryByMail.get(mail.id))}</span>
+  </li>)}</ul>
+  <a href="#/agent">{t('设置 Codex 补抽')}</a>
+ </details>}
+ {transientFailures.length>0&&<>
+  <ul className="msg bad" aria-label={t('抽取失败的邮件')}>{transientFailures.map(failure=><li key={failure.id}>{failure.subject} · {failure.error}</li>)}</ul>
+  <p className="hint">{t('失败邮件可由 Codex 补抽。')} <a href="#/agent">{t('设置智能体接入')}</a></p>
  </>}
  {backgroundExtract&&<button className="ghost sm" disabled={aiBusy} onClick={()=>a.setAct({
   title:t('确认批量抽取'),hint:t('本批最多处理 5 封待抽取邮件，未匹配的邮件正文与可读取附件将交给后台配置的服务商。'),fields:[],
@@ -258,6 +321,7 @@ export function Talent({me}:{me:Me}){
   title:t('修复邮件正文'),hint:t('请从 Gmail 原邮件复制完整正文。主题、附件和来源记录会保留。'),
   fields:[f('body',t('Gmail 原始正文'),{type:'area'})],run:v=>rpc('hr_repair_mail_body',{id:m.id,previous:m.body,body:v.body})
  })}>{t('修复邮件正文')}</button>}
+ {recoveryByMail.has(m.id)&&<p role="status">{recoveryLabel(recoveryByMail.get(m.id))}</p>}
  {portalExtractAvailable&&m.analysis_state==='pending'&&!hasCorruptBody(m)&&<>
   <button className="ghost" disabled={aiBusy} onClick={()=>void portalExtract([m.id])}>{aiConfigured?t('抽取这封邮件'):t('前往填写抽取 Key')}</button>
   {aiConfigured&&<p className="hint">{t('点击抽取后，正文及可读取的附件文字将发送给 {name}。',{name:providerName})}</p>}

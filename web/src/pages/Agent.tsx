@@ -45,7 +45,7 @@ export function Agent({ me }: { me: Me }) {
       <section className="card">
         <h3>{t('接入方法')}</h3>
         <p className="hint">{tn('接口地址：{0}。协议为 MCP（Streamable HTTP），请求头带 {1}。', { 0: <code>{url}</code>, 1: <code>{t('Authorization: Bearer 令牌')}</code> })}</p>
-        {can(me,'hr.manage')&&<p className="hint">{t('招聘邮件补抽请新建专用可写令牌，交给可信的 WorkBuddy。定时调用 hr_claim_failed_mail，有待办时提交或交回人事。')}</p>}
+        {can(me,'hr.manage')&&<p className="hint">{t('招聘邮件补抽请新建专用可写令牌，用于 Codex 的 MCP 连接。Codex 定时领取失败邮件，有待办时提交或交回人事。')}</p>}
         <p className="hint">{t('在 Claude Code 中接入：')}</p>
         <pre style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>{t('claude mcp add --transport http clain {url} --header "Authorization: Bearer 令牌"', { url })}</pre>
         <p className="hint">{meta ? t('接口提供 {n} 个工具：{0}。各工具的用途见下面的接口文档。其它密钥的保存和所有密钥的取用、访问令牌的管理不经此接口开放。', { n: meta.tools.length, 0: meta.tools.map((x) => x.name).join(t('、')) }) : t('工具清单读取中。')}</p>

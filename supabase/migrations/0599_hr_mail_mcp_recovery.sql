@@ -123,3 +123,15 @@ revoke all on function hr_drop_stale_mail_recovery() from public,app_api;
 
 select expose('create_hr_recovery_token(text,text,text,int)','hr_queue_mail_recovery(uuid,text,text,jsonb)',
   'hr_claim_mail_recovery(uuid)','hr_read_mail_recovery(uuid,uuid)','hr_finish_mail_recovery(uuid,uuid,jsonb)');
+
+create view api.hr_mail_recovery_status as
+select m.id as mail_id,
+  case
+    when j.queued_at > now()-interval '3 days' and j.lease_until > now() then 'running'
+    when j.queued_at > now()-interval '3 days' and j.attempts < 2 then 'queued'
+    else 'review'
+  end as status
+from hr_mail m left join hr_mail_recovery j on j.mail_id=m.id
+where has_perm('hr.manage') and m.analysis_state='pending'
+  and (m.extraction_error is not null or length(m.body)-length(replace(m.body,chr(65533),'')) >= 2);
+grant select on api.hr_mail_recovery_status to app_api;
