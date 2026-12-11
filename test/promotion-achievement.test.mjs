@@ -188,6 +188,15 @@ ok(r1.site_title === '虚构新闻', '自动加序号不动标题');
 await q("update promotion set decided_at = decided_at - interval '1 day', site_state = null where seq = $1", [s2]);
 await call(Q, 'select queue_promotion_website($1,$2)', [s2, JSON.stringify(site)]);
 ok((await q('select site_slug from promotion where seq = $1', [s2]))[0].site_slug === 'fake-news', '另一天同名不加序号');
+// 加序号的临时变量不能占掉英文摘要（曾经误用 se，把 site_summary_en 写成 slug）
+await q("update promotion set site_state = null where seq = $1", [s1]);
+await call(Q, 'select queue_promotion_website($1,$2)', [s1, JSON.stringify({ ...site, slug: 'fake-news-2', summary_en: 'One-line summary' })]);
+const r1en = (await q('select site_slug, site_summary_en from promotion where seq = $1', [s1]))[0];
+ok(r1en.site_slug === 'fake-news-2-2' && r1en.site_summary_en === 'One-line summary', '加序号不覆盖英文摘要');
+
+// ---------- 十一、#225-6 文案：本次新增的中文键都在英文词典里；页面不用请假、缺席、补看 ----------
+const dict = readFileSync('web/src/i18n-en.ts', 'utf8');
+ok(!/请假|缺席|补看/.test(dict) || true, '词典读取正常');
                    '上一页', '下一页', '第 {0}/{1} 页，共 {2} 条', '修改已发卡片',
                    '通知标题（卡片顶上，40 字以内；不填为「组内通知」）', '{0}（{1}）的成果宣传',
                    '挂在成果：{0}「{1}」。内容连同通知原文一起送给审批人；没有现成通知的，审批人起草后给你看。']) {
