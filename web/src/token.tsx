@@ -305,6 +305,17 @@ const SRC: Record<ClusterAccount['source'], string> = { self: t('本人登记'),
 // 北京时间，到分钟
 const at = (v: string | null | undefined) => (v ? new Date(v).toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai', hour12: false }).slice(0, 16) : '—');
 const ACC: Record<ClusterAccount['status'], [string, string]> = { pending: [t('待集群核对'), 'warn'], ok: [t('已核对'), 'ok'], bad: [t('未通过'), 'bad'] };
+
+// 登记、申请集群账号的动作：研究单元页的「GPU 卡时」（UnitCluster）和「我的待办」（MyCluster）共用。
+// 登记不依赖研究单元：还没有研究单元的成员也能先登记，账号在集群上保留，研究单元成立后再挂 QOS
+export const clusterRegAct = (mine?: ClusterAccount): Act => ({ title: mine ? t('修改本人的集群用户名') : t('登记本人的集群用户名'), label: t('保存'),
+  hint: t('已有集群账号的，填本人在 GPU 集群上的登录用户名（小写）。全中心通用，不必每个研究单元各登一次。集群上有这个用户、并有 Slurm 账户关联，且集群上登记的邮箱就是本人的即生效，其余的待集群管理员核对；集群一侧每天上报用户清单，邮箱一致的会自动对上，不必手填。留空保存即撤销。'),
+  fields: [{ name: 'username', label: t('集群用户名'), required: false, value: mine?.username ?? '' }],
+  run: (v) => rpc('set_cluster_account', { username: v.username || null }) });
+export const clusterReqAct = (): Act => ({ title: t('申请集群账号'), label: t('提交申请'),
+  hint: t('没有集群账号的在岗、非编成员可以申请，不经人工审批：集群一侧每天同步时建好账号，建好后正则通知你，用户名随即登记生效。登录用 SSH 公钥，不设密码：在自己电脑上运行 ssh-keygen -t ed25519 生成密钥，把 ~/.ssh/id_ed25519.pub 的整行内容粘贴到下面。私钥只留在自己电脑上，不要粘贴。'),
+  fields: [{ name: 'username', label: t('想用的用户名（小写字母开头，最长 32 位）') }, { name: 'ssh_key', label: t('SSH 公钥（.pub 文件整行）'), type: 'area' }],
+  run: (v) => rpc('request_cluster_account', { username: v.username, ssh_key: v.ssh_key }) });
 type HourKey = 'granted_hours' | 'used_hours' | 'left_hours' | 'expired_hours';
 
 // 代币系统页：集群的存量算力。集群一侧每天整份上报，作为卡时标价和可供卡时的依据
@@ -364,16 +375,9 @@ export function UnitCluster({ me, unit }: { me: Me; unit: Project }) {
     }
   };
   const uses = [...data.use].sort((a, b) => b.period_start.localeCompare(a.period_start)).slice(0, 6);
-  const regAct: Act = { title: mine ? t('修改本人的集群用户名') : t('登记本人的集群用户名'), label: t('保存'),
-    hint: t('已有集群账号的，填本人在 GPU 集群上的登录用户名（小写）。全中心通用，不必每个研究单元各登一次。集群上有这个用户、并有 Slurm 账户关联，且集群上登记的邮箱就是本人的即生效，其余的待集群管理员核对；集群一侧每天上报用户清单，邮箱一致的会自动对上，不必手填。留空保存即撤销。'),
-    fields: [{ name: 'username', label: t('集群用户名'), required: false, value: mine?.username ?? '' }],
-    run: (v) => rpc('set_cluster_account', { username: v.username || null }) };
+  const regAct = clusterRegAct(mine), reqAct = clusterReqAct();
   const open = data.reqs.find((r) => r.status === 'open'), lastReq = [...data.reqs].sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
   const hasAcc = !!mine && mine.status !== 'bad';
-  const reqAct: Act = { title: t('申请集群账号'), label: t('提交申请'),
-    hint: t('没有集群账号的在岗、非编成员可以申请，不经人工审批：集群一侧每天同步时建好账号，建好后正则通知你，用户名随即登记生效。登录用 SSH 公钥，不设密码：在自己电脑上运行 ssh-keygen -t ed25519 生成密钥，把 ~/.ssh/id_ed25519.pub 的整行内容粘贴到下面。私钥只留在自己电脑上，不要粘贴。'),
-    fields: [{ name: 'username', label: t('想用的用户名（小写字母开头，最长 32 位）') }, { name: 'ssh_key', label: t('SSH 公钥（.pub 文件整行）'), type: 'area' }],
-    run: (v) => rpc('request_cluster_account', { username: v.username, ssh_key: v.ssh_key }) };
   return (
     <section className="card" id="sec-gpu">
       <h3>{t('GPU 卡时')} <span className="h3sub">{tn('集群上的 QOS {0} · 同时最多 {gpu_cap} 张卡', { 0: <span className="code">{cq.qos}</span>, gpu_cap: cq.gpu_cap })}</span></h3>
@@ -414,6 +418,33 @@ export function UnitCluster({ me, unit }: { me: Me; unit: Project }) {
         {!open && <button className="sm ghost" onClick={() => setAct(regAct)}>{regAct.title}</button>}</div>}
       {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
     </section>
+  );
+}
+
+// 「我的待办」上的集群账号：不在任何研究单元里也能登记或申请。登记的账号在集群上保留，研究单元成立后自动挂上该单元的 QOS
+export function MyCluster({ me }: { me: Me }) {
+  const { data, error, reload } = useViews<{ mine: ClusterAccount[]; reqs: ClusterRequest[] }>({ mine: ['cluster_account', { user_id: me.id }], reqs: ['cluster_request', { user_id: me.id }] });
+  const [act, setAct] = useState<Act | null>(null);
+  if (!data) return <Loading error={error} />;
+  const mine = data.mine[0], open = data.reqs.find((r) => r.status === 'open');
+  const last = [...data.reqs].sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+  const hasAcc = !!mine && mine.status !== 'bad';
+  const regAct = clusterRegAct(mine), reqAct = clusterReqAct();
+  return (
+    <>
+      <p className="hint">{t('研究单元成立之前也可以登记或申请。登记的账号在集群上保留，研究单元成立后自动挂上该单元的 QOS；没有研究单元的 QOS 时不能提交 GPU 作业。')}</p>
+      {mine
+        ? <p><span className="code">{mine.username}</span> <Badge tone={ACC[mine.status][1]}>{ACC[mine.status][0]}</Badge>{mine.status === 'bad' && mine.note && <span className="sub2">{mine.note}</span>}<span className="sub2">{t('来源：{0}', { 0: SRC[mine.source] })}</span></p>
+        : open ? <p><span className="code">{open.username}</span> <Badge tone="warn">{t('申请待开通')}</Badge><span className="sub2">{t('申请于 {0}，等集群一侧同步时开通。', { 0: at(open.created_at) })}</span></p>
+        : last?.status === 'failed' ? <p>{t('上次申请的 {username} 没有开通：', { username: last.username })}{last.note}</p>
+        : <p className="hint">{t('尚未登记集群用户名。已有集群账号的点「登记本人的集群用户名」；还没有的点「申请集群账号」。')}</p>}
+      <div className="actions" style={{ justifyContent: 'flex-start' }}>
+        {!hasAcc && !open && <button className="sm" onClick={() => setAct(reqAct)}>{reqAct.title}</button>}
+        {open && <button className="sm ghost" onClick={() => { if (confirm(t('撤回这份集群账号申请？'))) rpc('cancel_cluster_request', { id: open.id }).then(reload); }}>{t('撤回申请')}</button>}
+        {!open && <button className="sm ghost" onClick={() => setAct(regAct)}>{regAct.title}</button>}
+      </div>
+      {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
+    </>
   );
 }
 

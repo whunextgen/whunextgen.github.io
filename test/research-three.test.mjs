@@ -188,6 +188,10 @@ s = await home('两单元成员');
 assert.ok(s.includes(`href="#/unit/${U2}/biweekly"`) && s.includes('今天是登记日：虚构单元二'), '待办：该登的单元一条，链到那个单元主页的双周表'); n++;
 assert.ok(!s.includes(`href="#/unit/${U1}/biweekly">登记`) && !s.includes('href="#/biweekly"'), '已登的不再列；不再链到双周表页'); n++;
 assert.ok(!/#\/unit\/[0-9a-f-]{36}\/biweekly/.test(await home('旁人')), '不在研究单元里的没有双周表待办'); n++;
+// 六、首页待办有「集群账号」一栏：不在研究单元里也能登记或申请（议题 #234）
+const outsider = await home('旁人');
+assert.ok(outsider.includes('集群账号 · GPU 集群的登录用户名') && outsider.includes('登记本人的集群用户名'), '我的待办有集群账号一栏，还没有研究单元也能登记'); n++;
+assert.ok(outsider.includes('申请集群账号'), '还没有集群账号的可以申请'); n++;
 const mine = async (who, tab = 'biweekly') => { FIX = await fixFor(ME[who].id); html(h(UnitMine, { me: ME[who], tab })); return replaced[0]; };
 assert.equal(await mine('单元负责人'), '#/research/mine', '负责两个研究单元：到研究目录「我参与的」'); n++;
 assert.equal(await mine('两单元成员'), '#/research/mine'); n++;
