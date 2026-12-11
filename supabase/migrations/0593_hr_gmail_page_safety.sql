@@ -1,5 +1,7 @@
+-- 指南：已同步（人事使用指南的「人才筛选、入职与信息收集」一步，人事手册的 Gmail 授权与本机同步两节）
 -- Gmail 同步分片：已有邮件不再被改写；大页可按体积拆成多次调用，最后一片才推进检查点。
 -- hr_store_attachment 继续按 hr.manage 检查（0231 已统一人事函数的口径），这里写明以免被误读为 people.manage。
+-- 邮件同步动作（Gmail 与本机 IMAP）统一只接受后台同步令牌，完整令牌一律拒绝；本文件重定义的函数仍是这一口径。
 create or replace function hr_store_attachment(p_data jsonb) returns uuid language plpgsql security definer set search_path=public as $$
 declare b bytea;rid uuid;nm text:=p_data->>'filename';mt text:=p_data->>'mime';mid uuid:=(p_data->>'mail_id')::uuid;begin
  perform need_perm('hr.manage');

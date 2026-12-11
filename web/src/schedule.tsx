@@ -19,7 +19,7 @@ const councilParts = (p: NonNullable<Session['agenda_parts']>) => ([[t('一、�
   return <span className="sub2" key={h}><b>{h}</b>
     {notice.length > 0 && <span style={{ display: 'block' }}>1. {p.notice_title ?? t('双周表与阶段稿缺交通报（不表决）')}{notice.map((x, i) => <span key={i} style={{ display: 'block', paddingLeft: '1.5em' }}>· {x.line}</span>)}</span>}
     {rows.length ? rows.map((x, i) => <span key={i} style={{ display: 'block' }}>{i + 1 + off}. {x.line}</span>) : notice.length ? null : <span style={{ display: 'block' }}>{empty}</span>}</span>; });
-export interface Series { id: string; kind: 'lecture' | 'council'; anchor: string; weekday: number; start_time: string | null; minutes: number; title: string | null; active: boolean; can_run: boolean; updated_by_name: string | null; next_on: string | null }
+export interface Series { id: string; kind: 'lecture' | 'council' | 'finance'; rule?: 'biweekly' | 'weekly'; anchor: string; weekday: number; start_time: string | null; minutes: number; title: string | null; active: boolean; can_run: boolean; updated_by_name: string | null; next_on: string | null }
 interface Act { title: string; hint?: ReactNode; label: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
 
 const WEEK = [t('周日'), t('周一'), t('周二'), t('周三'), t('周四'), t('周五'), t('周六')];
@@ -133,6 +133,25 @@ export function LectureSeries({ canRun, people, director, vcOwner }: { canRun: b
       {director && <button className="ghost sm" onClick={() => setAct({ title: t('日历上视频会议的主持人'), label: t('保存'), hint: t('正则在中心日历上建日程时附飞书视频会议并开自动录制，主持人用这里指定的人；不指定的用排期的人。'),
         fields: [{ name: 'user', label: t('主持人'), required: false, value: vcOwner.id ?? '', options: [['', t('不指定（用排期的人）')], ...people.map((p): [string, string] => [p.id, p.name])] }], run: (v) => rpc('set_calendar_vc_owner', { user: v.user || null }) })}>{t('视频会议主持人')}{vcOwner.name ? t('（{name}）', { name: vcOwner.name }) : ''}</button>}
     </div>
+    {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
+  </>;
+}
+
+// 财务人事会议的排期规则（u 线 0572）：每周一次，与第一次同一个星期几；秘书岗和中心负责人设。
+// 改日子后往后各场跟着改，不在新规则上的撤掉；日历上规则以外日子的旧重复日程不再读进来
+export function FinanceSeries({ canRun }: { canRun: boolean }) {
+  const { data, reload } = useViews<{ sr: Series[] }>({ sr: ['meeting_series'] }, 'finance-series');
+  const [act, setAct] = useState<Act | null>(null);
+  if (!data) return null;
+  const r = data.sr.find((x) => x.kind === 'finance');
+  return <>
+    <p className="sub2">{r ? t('排期规则：{0}每周一次，{1} {2}，{minutes} 分钟，自 {3} 起{4}', { 0: r.active ? '' : t('（已停用）'), 1: WEEK[r.weekday], 2: r.start_time ?? t('时间未定'), minutes: r.minutes, 3: r.anchor.slice(0, 10), 4: r.next_on ? t('，下一次 {0}', { 0: r.next_on.slice(0, 10) }) : '' })
+      : t('排期规则未设：以中心日历上标题含「财务人事会议」的日程为准。')}</p>
+    {canRun && <div className="actions" style={{ justifyContent: 'flex-start' }}><button className="ghost sm" onClick={() => setAct({ title: t('财务人事会议的排期规则'), label: t('保存'),
+      hint: t('按规则每周排一场，往后八周自动排出并写到中心日历。改了日子或时间的，往后没单独改过的各场跟着改，不在新规则上的撤掉并通知参会人；中心日历上规则以外日子的旧重复日程不再读进来，日历上别人建的日程请建的人自己删。节假日在排期表里单独取消或改期。'),
+      fields: [{ name: 'anchor', label: t('某一次开会的日期（定星期几）'), type: 'date', value: r?.anchor.slice(0, 10) ?? '' }, { name: 'time', label: t('开始时间（北京时间）'), type: 'time', required: false, value: r?.start_time ?? '18:00' },
+        { name: 'minutes', label: t('时长（分钟）'), type: 'number', value: String(r?.minutes ?? 60) }, { name: 'active', label: t('按规则排期'), type: 'check', value: String(r?.active ?? true) }],
+      run: (v) => rpc('save_meeting_series', { kind: 'finance', anchor: v.anchor, time: v.time || null, minutes: v.minutes, title: null, active: v.active === 'true' }) })}>{t('排期规则')}</button></div>}
     {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
   </>;
 }

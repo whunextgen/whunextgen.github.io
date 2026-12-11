@@ -5,6 +5,7 @@ import { t } from './i18n';
 import { aldineProjectPath } from './aldine-core';
 import { topicHref } from './nav';
 import { NasPath } from './nasPath';
+import { AldineManual } from './aldineManual';
 
 // 研究单元的基本项（0300）：状态、在招募、绑定的 Aldine 项目（0370：一个研究单元绑一个，负责人设定）、代码仓库、目标会议。在研究单元主页页首；在招募的开关在「名单与招募」。
 // 状态由待批、停用算出：申请中、进行中、已结束；投稿、录用不是状态。
@@ -57,6 +58,7 @@ export function UnitBasics({ unit: u, director, onChange, members }: { unit: Pro
         <NasPath project={u.id} />
         {members != null && <div><dt>{t('名单人数')}</dt><dd><a href={unitHref(u.id, 'roster')}>{t('{n} 人', { n: members })}</a></dd></div>}
       </dl>
+      <AldineManual unit={u.id} />
       <div className="ir-acts">
         {canEdit && <button className="sm ghost" onClick={() => setAct(editAct)}>{t('修改基本项')}</button>}
         {u.can_manage_unit && !ended && <button className="sm ghost" onClick={() => setAct(bindAct)}>{u.aldine_main ? t('改绑定') : t('绑定 Aldine 项目')}</button>}

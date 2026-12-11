@@ -187,7 +187,15 @@ const TR3 = (await call(L, "select start_trial($1,$2,$3,app_today()+30,'虚构�
 await raises(/结论只有/, () => call(Mentor, "select conclude_trial($1,'left','手工记离开')", [TR3]));   // 「本人离开」只由档案触发
 const rowsBefore = (await q('select count(*)::int c from project_member'))[0].c;
 const pA = (await q('select * from person where user_id = $1', [A]))[0];
-await call(Dir, 'select save_person_record($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)', [pA.id, pA.no, pA.name, pA.kind, 'left', pA.joined_on, '2026-12-08', null, null, null, null, null]);
+// 改为已离开须经老师审批（0591）：提交后由老师批准才离开
+const TCH = (await q("insert into app_user(name,role,active,feishu_open_id) values('虚构审批老师','member',true,'ou_testteacher0591') returning id"))[0].id;
+await q("insert into person(name,user_id,status,joined_on,kind) values('虚构审批老师',$1,'active','2026-01-01','teacher')", [TCH]);
+const approveLeave = async (pid) => {
+  const ap = (await q("select a.id, a.revision from hr_approval a join hr_exit x on x.id=a.object_id where a.object_kind='exit' and a.state='pending' and x.person_id=$1", [pid]))[0];
+  await call(TCH, `select hr_action('approval',$1,'decide','{"decision":"approved"}'::jsonb,$2)`, [ap.id, ap.revision]);
+};
+await call(Dir, 'select save_person_record($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)', [pA.id, pA.no, pA.name, pA.kind, 'left', pA.joined_on, '2026-12-08', null, null, null, null, null, TCH]);
+await approveLeave(pA.id);
 okn((await q('select count(*)::int c from project_member'))[0].c === rowsBefore, '离开不删名单行');
 okn((await q("select count(*)::int c from project_member where person_id = $1 and left_on is null", [pA.id]))[0].c === 0, '名单里的行都记了离开');
 okn((await q("select left_on::text d from project_member where person_id = $1 and project_id = $2 order by created_at desc limit 1", [pA.id, U]))[0].d === '2026-12-08', '离开日期按档案');
@@ -200,7 +208,8 @@ okn((await q("select count(*)::int c from feishu_outbox where user_id = $1 and p
 // 组织者离开
 const pM = (await q('select * from person where user_id = $1', [R2]))[0];
 await call(Dir, "select set_seminar_organizers('med', $1)", [[R2, Mentor]]);
-await call(Dir, 'select save_person_record($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)', [pM.id, pM.no, pM.name, pM.kind, 'left', null, null, null, null, null, null, null]);
+await call(Dir, 'select save_person_record($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)', [pM.id, pM.no, pM.name, pM.kind, 'left', null, null, null, null, null, null, null, TCH]);
+await approveLeave(pM.id);
 okn((await q("select count(*)::int c from seminar_organizer where person_id = $1", [pM.id]))[0].c === 0, '组织者离开后移除');
 // 改回在岗：不自动恢复名单
 await call(Dir, 'select save_person_record($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)', [pA.id, pA.no, pA.name, pA.kind, 'active', pA.joined_on, null, null, null, null, null, null]);

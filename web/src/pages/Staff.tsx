@@ -2,6 +2,12 @@ import { useMemo, useState } from 'react';
 import { rpc, useViews, type CardPick, type Me, type PayType, type Person, type Sheet, type Staff, type Subject } from '../api';
 import { ActionDialog, Badge, Empty, Loading, can, day, money, num, today, type Field } from '../ui';
 import { t, tn } from '../i18n';
+import { hrRequest } from './hr/PersonalForm';
+
+// 人员经费排布待核对（0461）：入职办理完成、在岗与非编互改、人员类别变动后开一条
+interface PayrollCheck { id: string; person_id: string; person_name: string; reason: string; detail: string | null; since: string; done_at: string | null }
+interface PayoutRow { name: string; amount: string | number; identity?: string; bank?: string; bank_branch?: string; bank_number?: string; missing?: boolean }
+const csvCell = (v: unknown) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 
 const SHEET: Record<Sheet['status'], [string, string]> = { draft: [t('待发放'), 'warn'], submitted: [t('已提交'), 'pri'], posted: [t('已入账'), 'ok'] };
 const ym = (d: string) => d.slice(0, 7);
@@ -20,10 +26,11 @@ function span(from: string, to: string) {
 interface Act { title: string; hint?: string; label: string; fields: Field[]; run: (v: Record<string, string>) => Promise<unknown> }
 
 export function StaffPage({ me }: { me: Me }) {
-  const { data, error, reload } = useViews<{ people: Person[]; types: PayType[]; staff: Staff[]; sheets: Sheet[]; cards: CardPick[]; subjects: Subject[] }>({
-    people: ['person'], types: ['pay_type'], staff: ['staff'], sheets: ['payroll_sheet'], cards: ['card_pick'], subjects: ['subject'],
+  const { data, error, reload } = useViews<{ people: Person[]; types: PayType[]; staff: Staff[]; sheets: Sheet[]; cards: CardPick[]; subjects: Subject[]; checks: PayrollCheck[] }>({
+    people: ['person'], types: ['pay_type'], staff: ['staff'], sheets: ['payroll_sheet'], cards: ['card_pick'], subjects: ['subject'], checks: ['payroll_check'],
   });
   const [act, setAct] = useState<Act | null>(null);
+  const [payout, setPayout] = useState<{ sheet: Sheet; rows?: PayoutRow[]; error?: string } | null>(null);
   const maps = useMemo(() => ({
     person: new Map((data?.people ?? []).map((p) => [p.id, p.name])),
     type: new Map((data?.types ?? []).map((tv) => [tv.id, tv])),
@@ -46,6 +53,25 @@ export function StaffPage({ me }: { me: Me }) {
   const gaps = data.staff.filter((s) => s.gap);
   const unsheeted = data.staff.filter((s) => ym(s.month) === now && !s.sheet_id && !s.gap);
   const sheets = [...data.sheets].sort((a, b) => b.month.localeCompare(a.month));
+  const openChecks = data.checks.filter((c) => !c.done_at);
+  const checkDone = (c: PayrollCheck): Act => ({ title: t('不需要排布'), label: t('办结'),
+    hint: t('{0}：{1}。核对后不需要排布劳务的，办结这条核对。排上劳务或列进工资表的会自动办结。', { 0: c.person_name, 1: c.detail ?? '' }),
+    fields: [{ name: 'note', label: t('说明'), required: false, value: '' }],
+    run: (v) => rpc('payroll_check_done', { id: c.id, note: v.note || null }) });
+  const showPayout = async (s: Sheet) => {
+    setPayout({ sheet: s });
+    try { const b = await hrRequest(`/api/hr/payout?sheet=${s.id}`); setPayout({ sheet: s, rows: b.rows }); }
+    catch (e) { setPayout({ sheet: s, error: (e as Error).message }); }
+  };
+  const exportPayout = async (s: Sheet) => {
+    const b = await hrRequest(`/api/hr/payout?sheet=${s.id}&full=1`);
+    const head = [t('姓名'), t('金额'), t('身份证号'), t('开户银行'), t('开户支行'), t('银行卡号')];
+    const lines = [head, ...(b.rows as PayoutRow[]).map((r) => [r.name, r.amount, r.identity ?? '', r.bank ?? '', r.bank_branch ?? '', r.bank_number ?? ''])];
+    const url = URL.createObjectURL(new Blob(['\ufeff' + lines.map((l) => l.map(csvCell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = `${t('发放表')}-${ym(s.month)}-${maps.type.get(s.pay_type_id)?.name ?? ''}.csv`; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
 
   const people: [string, string][] = data.people.map((p) => [p.id, p.name]);
   const types: [string, string][] = data.types.map((tv) => [tv.id, tv.name]);
@@ -122,11 +148,33 @@ export function StaffPage({ me }: { me: Me }) {
               <tr key={s.id}><td>{ym(s.month)}</td><td>{maps.type.get(s.pay_type_id)?.name ?? '—'}</td>
                 <td><a href={`#/card/${s.card_id}`}>{maps.card.get(s.card_id)?.name ?? '—'}</a></td><td className="r">{money(s.total)}</td>
                 <td><Badge tone={SHEET[s.status][1]}>{SHEET[s.status][0]}</Badge>{s.posted_on && <span className="sub2"> {day(s.posted_on)}</span>}</td>
-                <td><div className="acts">{can(me, 'payroll.run') && s.status === 'draft' && <button className="sm ghost" onClick={() => setAct(submitSheet(s))}>{t('送出')}</button>}{can(me, 'payroll.run') && s.status !== 'posted' && <button className="sm ghost" onClick={() => setAct(post(s))}>{t('入账')}</button>}</div></td></tr>
+                <td><div className="acts">{can(me, 'payroll.run') && s.status === 'draft' && <button className="sm ghost" onClick={() => setAct(submitSheet(s))}>{t('送出')}</button>}{can(me, 'payroll.run') && s.status !== 'posted' && <button className="sm ghost" onClick={() => setAct(post(s))}>{t('入账')}</button>}{can(me, 'payroll.run') && <button className="sm ghost" onClick={() => showPayout(s)}>{t('收款信息')}</button>}</div></td></tr>
             ))}</tbody>
           </table></div>
         )}
       </section>
+
+      {payout && <section className="card">
+        <h3>{t('收款信息')} <span className="h3sub">{ym(payout.sheet.month)} {maps.type.get(payout.sheet.pay_type_id)?.name ?? ''} · {t('页面只显示后四位，每次查看和导出都留记录')}</span></h3>
+        {payout.error ? <p className="msg bad">{payout.error}</p> : !payout.rows ? <Loading /> : (<>
+          <div className="scroll"><table>
+            <thead><tr><th>{t('姓名')}</th><th className="r">{t('金额')}</th><th>{t('身份证号')}</th><th>{t('开户银行')}</th><th>{t('银行卡号')}</th></tr></thead>
+            <tbody>{payout.rows.map((r, i) => <tr key={i}><td>{r.name}</td><td className="r">{money(r.amount)}</td>
+              {r.missing ? <td colSpan={3}><Badge tone="warn">{t('本人还没提交个人信息')}</Badge></td> : <><td>{r.identity}</td><td>{r.bank}</td><td>{r.bank_number}</td></>}</tr>)}</tbody>
+          </table></div>
+          <div className="acts"><button className="sm" onClick={() => exportPayout(payout.sheet).catch((e) => setPayout({ ...payout, error: (e as Error).message }))}>{t('导出发放表')}</button>
+            <button className="sm ghost" onClick={() => setPayout(null)}>{t('收起')}</button></div>
+        </>)}
+      </section>}
+
+      {can(me, 'payroll.run') && openChecks.length > 0 && <section className="card">
+        <h3>{t('待核对')} <span className="h3sub">{t('入职办理完成、在岗与非编互改、人员类别变动后，核对是否要排布')}</span></h3>
+        <div className="scroll"><table>
+          <thead><tr><th>{t('姓名')}</th><th>{t('变动')}</th><th>{t('日期')}</th><th /></tr></thead>
+          <tbody>{openChecks.map((c) => <tr key={c.id}><td>{c.person_name}</td><td>{c.detail ?? ''}</td><td>{day(c.since)}</td>
+            <td><div className="acts"><button className="sm ghost" onClick={() => setAct(checkDone(c))}>{t('不需要')}</button></div></td></tr>)}</tbody>
+        </table></div>
+      </section>}
 
       <section className="card">
         <h3>{t('人员')} <span className="h3sub">{data.people.length} {t('人，取自人员档案')}</span></h3>

@@ -243,10 +243,13 @@ for (const v of ['finmeet', 'finmeet_item', 'finmeet_topic', 'finmeet_roster', '
 }
 assert.match((await call(F, 'select line from api.finmeet_item where id = $1', [A]))[0].line, /^「虚构事项甲：核对备用金」（虚构财务）：已逾期 3 天/); n++;
 // 没有上一次的：最近 7 天
-// 日历上排着、到点没在正则开的（在飞书上照样开了）也算上一次
+// 到点没开的（missed）不算上一次，从上一次实开的会算起（u 线 0571）；参数 finmeet_prev_missed 打开才算
 const SX = (await one("insert into meeting_session (kind, held_on, starts_at, minutes, status) values ('finance', '2026-12-20', '2026-12-20T18:00:00+08', 60, 'missed') returning id")).id;
 at('2026-12-21T10:00:00+08:00');
+assert.equal((await parts(S2)).window, '上次财务人事会议（12月17日（周四）18:00）以来'); n++;
+await q("update path_param set value = 'true'::jsonb where key = 'finmeet_prev_missed'");
 assert.equal((await parts(S2)).window, '上次财务人事会议（12月20日（周日）18:00）以来'); n++;
+await q("update path_param set value = 'false'::jsonb where key = 'finmeet_prev_missed'");
 await q('delete from meeting_session where id = $1', [SX]);
 p = (await one('select finmeet_agenda_parts($1) p', [S0])).p;
 assert.equal(p.window, '最近 7 天（12月3日（周四）19:00 起）'); n++;

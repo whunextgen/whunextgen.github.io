@@ -65,6 +65,7 @@ export function PalettePoll({ readOnly }: { readOnly?: boolean } = {}) {
       <section className="card">
         <h3>{t('候选配色')} <span className="h3sub">{opts.length} {tn('套 · 已投 {total} 票 ·', { total })} {open ? <Badge tone="pri">{t('进行中')}</Badge> : <Badge>{t('已截止')}</Badge>}</span></h3>
         {!open && <p className="hint"><b>{t('投票已截止：「朱红 · 冷白」得票最多，已设为全站配色。其他几套仍可试用对照。')}</b></p>}
+        <AdoptPoll kind="palette" open={!!first?.open} label={(v) => opts.find((o) => o.code === v)?.name ?? v ?? '—'} />
         <p className="hint">{t('匿名：页面上不显示票是谁投的。系统只为保证每人一票记下账号，不对外展示。')}</p>
         <div className="palette-grid">
           {opts.map((o) => { const p = PALETTES.find((x) => x.code === o.code); return (
@@ -86,6 +87,25 @@ export function PalettePoll({ readOnly }: { readOnly?: boolean } = {}) {
         {msg && <p className="hint" style={{ marginTop: 10 }}>{msg}</p>}
       </section>
     </>
+  );
+}
+
+// 采用投票结果（0542）：中心负责人在投票截止后把结果写进全站设置（配色 site_palette、名称 site_name），页面按设置显示
+export function AdoptPoll({ kind, open, label }: { kind: 'palette' | 'name'; open: boolean; label: (v: string | null) => string }) {
+  const { data, reload } = useViews<{ s: { name: string | null; palette: string | null; can_adopt: boolean }[] }>({ s: ['site_setting'] });
+  const [msg, setMsg] = useState('');
+  const cur = data?.s[0];
+  if (!cur) return null;
+  const now = kind === 'palette' ? cur.palette : cur.name;
+  return (
+    <p className="hint">{tn('全站现行：{0}。', { 0: <b>{label(now)}</b> })}
+      {cur.can_adopt && !open && <button className="sm" style={{ marginLeft: 8 }} onClick={async () => {
+        setMsg('');
+        try { const r = String(await rpc('adopt_poll', { kind, choice: null })); setMsg(t('已采用：{v}', { v: label(r) })); reload(); if (kind === 'palette') location.reload(); }
+        catch (e) { setMsg((e as Error).message); }
+      }}>{t('采用得票最多的')}</button>}
+      {msg && <span style={{ marginLeft: 8 }}>{msg}</span>}
+    </p>
   );
 }
 
