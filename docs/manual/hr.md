@@ -335,7 +335,7 @@
 
 1. 在本机招聘测试环境打开「人才与邮件 → Gmail 授权设置」，用 Google 桌面应用 OAuth 客户端给招聘邮箱授予 Gmail 只读权限。已有有效授权时，可以复用本机生成的授权文件。默认文件位于本机运行目录的 `data/integrations/gmail-oauth.json`。
 2. 部署人员通过私密渠道将授权文件交给运行邮件后台的账号，文件权限设为 `0600`。Google 外部 OAuth 应用如果处于测试状态，刷新令牌通常七天后过期。长期运行需在 Google Auth Platform 配置适用的正式发布或组织内部应用。
-3. 在受控主机配置以下私密环境文件，再由进程管理器常驻运行 `node --env-file=/private/path/hr.env scripts/hr-mail-runner.mjs`。运行环境需要 Node.js、Python 3 和 PDF 提取依赖 `pypdf`。数据库账号需能切换到 `app_api`，经办账号需具备 `hr.manage`。新邮件、抽出的人才和相应待办不挂在这个运行账号上，而是挂给招聘岗：参数 `hr_mail_owner` 指定的人，没指定的取当前有 `recruit.manage` 的人。简历附件默认一直保留；设了参数 `hr_resume_retention_days`（天数）的，未录用、面试已关闭或人才已婉拒、收到满这么多天的邮件附件会被删除。
+3. 在受控主机配置以下私密环境文件，再由进程管理器常驻运行 `node --env-file=/private/path/hr.env scripts/hr-mail-runner.mjs`。运行环境需要 Node.js 20.12 及以上、Python 3 和 PDF 提取依赖 `pypdf`。数据库账号需能切换到 `app_api`，经办账号需具备 `hr.manage`。新邮件、抽出的人才和相应待办不挂在这个运行账号上，而是挂给招聘岗：参数 `hr_mail_owner` 指定的人，没指定的取当前有 `recruit.manage` 的人。简历附件默认一直保留；设了参数 `hr_resume_retention_days`（天数）的，未录用、面试已关闭或人才已婉拒、收到满这么多天的邮件附件会被删除。
 
 ```dotenv
 HR_JOB_DATABASE_URL=<受控数据库连接>
@@ -351,7 +351,7 @@ TOKROUTER_MODEL=<TokRouter 有权限调用且支持 JSON Object 输出的模型 
 
 #### 在本机直接同步到线上
 
-已有本机 Gmail 授权时，可在中台「智能体接入」创建「后台同步」可写令牌。用本机 Node.js 和 Python 3 运行同步脚本。授权文件和中台令牌由本机读取，线上接口接收邮件和同步进度。
+已有本机 Gmail 授权时，可在中台「智能体接入」创建「后台同步」可写令牌。用本机 Node.js 20.12 及以上和 Python 3 运行同步脚本。授权文件和中台令牌由本机读取，线上接口接收邮件和同步进度。同步令牌只能用于邮件拉取；完整令牌不能调用邮件拉取接口。带附件的邮件要求该经办账号具备 `hr.manage`，附件的读取同样只向有该权限的账号开放。
 
 在仓库外的 `~/.config/clain/hr-sync.env` 保存以下配置，文件权限设为 `0600`。
 
