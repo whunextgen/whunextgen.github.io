@@ -407,6 +407,9 @@ export interface SchoolProject { year: number; fund_project_id: string; fund_pro
   cards: { id: string; card_no: string; name: string; start_date: string; cutoff_date: string; subjects: SchoolSubject[] }[]; new_subjects: SchoolSubject[];
   year_start: string; year_end: string; can_undo: boolean }
 export interface SchoolApply { year: number; fund_project_id: string; fund_project_name: string; subject_id: string; subject_name: string; sort: number; placed: string; applied: string | null; issued: string | null }
+// 学校驳回或少给（0354，api.school_apply_reject）：05 报学校之后、06 登记下达之前登记；再报学校或登记下达时了结
+export interface SchoolReject { id: string; year: number; fund_project_id: string; project_name: string; kind: 'rejected' | 'reduced'; note: string; amount: string | null;
+  registered_by_name: string | null; registered_at: string; resolved_at: string | null; resolve_note: string | null; open: boolean }
 // 设备行的资源计划（0313，api.line_item）
 export interface LineItem { id: string; line_id: string; year: number; line_project_id: string; topic_id: string; line_purpose: string; sort: number; resource_id: string | null; resource_name: string | null;
   name: string; spec: string | null; qty: string; unit_price: string; amount: string; unit_id: string | null; unit_code: string | null; unit_name: string | null; note: string | null;
