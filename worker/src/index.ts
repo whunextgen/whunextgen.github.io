@@ -6,6 +6,7 @@ import {hrTokRouter} from './hr-tokrouter.ts';
 import {hrPrivate} from './hr-private.ts';
 import { withAldine, AldineError, type AldineSession, type Fetcher } from './aldine-agent.ts';
 import { aldineSync } from './aldine-sync.ts';
+import { aldineWatch } from './aldine-watch.ts';
 import { withAldineAliases, AldineTimeout, COMPILE_MAX_MS, PDF_FETCH_MS, aldineProjectPath, authorsSince, compileOutcome, periodChanges, periodStartAt, previousVersion, safeOutputUrl,
   type AldineCommit, type AldineCompile, type CompileOutcome } from '../../web/src/aldine-core.ts';
 
@@ -70,7 +71,7 @@ export const VIEWS = new Set(['hr_summary','hr_interview_opportunity','hr_replac
   // 联动修补 e 线（0390–0393）：同步程序心跳、集群账号停用单、库存不足时的支出草稿、入库后待分发
   'sync_heartbeat', 'cluster_close', 'expense_draft', 'resource_waiting',
   // 联动修补 c 线（0370–0375）
-  'aldine_op', 'aldine_people',
+  'aldine_op', 'aldine_people', 'aldine_manual', 'aldine_watch',
   // 会议线（0382–0383）
   'meeting_minutes', 'group_chat_setting', 'manual_node', 'transcript_setting', 'card_act_setting',
 ]);
@@ -330,6 +331,9 @@ export const RPC: Record<string, [string, string][]> = {
   decline_interest: [['id', 'uuid'], ['note', 'text']],
   set_trial_mentor: [['trial', 'uuid'], ['mentor', 'uuid']],
   set_unit_aldine: [['unit', 'uuid'], ['aldine', 'text']],
+  // l 线（0480）：Aldine 没有接口的事（归档、转所有者、作废 MCP 令牌）办完确认；编译额度用完报上来
+  aldine_manual_done: [['id', 'uuid'], ['done', 'boolean'], ['note', 'text']],
+  aldine_quota_report: [['aldine', 'text'], ['unit', 'uuid']],
   start_trial: [['project', 'uuid'], ['person|user', 'uuid'], ['mentor', 'uuid'], ['end', 'date'], ['task_title', 'text'], ['task_detail', 'text'], ['task_due', 'date'], ['no_conflict', 'boolean']],
   submit_trial: [['id', 'uuid'], ['stage', 'text'], ['note', 'text'], ['link', 'text']],
   trial_feedback: [['id', 'uuid'], ['note', 'text']],
@@ -3527,7 +3531,7 @@ async function unitRoster(run: Run, uid: string, unit: string): Promise<[string,
 type AldineProjectRow = { id: string; name: string; ownerName?: string | null; access?: string; lastEdit?: { at?: string } | null; createdAt?: string };
 
 // 编译 main、取编出的 PDF 和 main 的版本号（阶段稿、录用稿共用）。since：上一次没编完时的起始时刻；还在编的返回 pending
-async function compileFetch(s: AldineSession, id: string, since: number | null, wait: number, now: () => number):
+async function compileFetch(s: AldineSession, id: string, since: number | null, wait: number, now: () => number, onQuota?: () => Promise<unknown>):
   Promise<{ pending: number } | { pdf: Uint8Array; commit: string; o: { pages: number | null; problems: number } }> {
   const t0 = now();
   let res: AldineCompile | null = null;
@@ -3546,6 +3550,8 @@ async function compileFetch(s: AldineSession, id: string, since: number | null, 
     res = r;
   }
   const o = compileOutcome(res, id);
+  // 额度用完：报给正则，资源岗收到通知（0480）
+  if (o.kind === 'quota' && onQuota) await onQuota().catch(() => null);
   if (o.kind !== 'ok') throw refuseAgent(compileFailMessage(o));
   if (!safeOutputUrl(o.pdfUrl, id)) throw refuseAgent('Aldine 给的 PDF 地址不对');
   const [pdf, head] = await Promise.all([s.bytes(o.pdfUrl, MATERIAL_MAX, PDF_FETCH_MS), s.json<AldineCommit[]>(`/api/projects/${id}/log?branch=main&limit=1`)]);
@@ -3656,7 +3662,7 @@ async function agentTool(run: Run, who: TokenWho, name: string, a: Record<string
       if (bound?.a && bound.a !== f.aldine) throw refuseAgent(`本研究单元绑定的 Aldine 项目是 ${bound.a}，只能从这个项目交；要换项目，请负责人先在研究单元主页改绑定`);
       const id = f.aldine, wait = ext.compileWaitMs ?? ALDINE_MCP_WAIT_MS;
       const got = await aldine(async (s) => {
-        const c = await compileFetch(s, id, since, wait, now);
+        const c = await compileFetch(s, id, since, wait, now, () => run(uid, 'select public.aldine_quota_report($1::text, $2::text::uuid)', [id, f.project]));
         if ('pending' in c) return c;
         const { pdf, commit, o } = c;
         // 有改动的成员：给了的照用；没给的按自上一份阶段稿（本期以前、同一个项目）以来的提交人对到名单，没有新提交的沿用本期已交的，再没有的记本人
@@ -3697,7 +3703,7 @@ async function agentTool(run: Run, who: TokenWho, name: string, a: Record<string
       const [m] = await run(uid, 'select project_id, title, aldine from public.accepted_aldine_meta($1::text::uuid, $2::text)', [sub, a.aldine ? String(a.aldine) : null]);
       const id = String(m?.aldine ?? a.aldine ?? '');
       if (!ALDINE_PROJECT_RE.test(id)) throw refuseAgent('研究单元还没有绑定 Aldine 项目：请负责人先在研究单元主页绑定，或传 aldine');
-      const got = await aldine((s) => compileFetch(s, id, since, ext.compileWaitMs ?? ALDINE_MCP_WAIT_MS, now));
+      const got = await aldine((s) => compileFetch(s, id, since, ext.compileWaitMs ?? ALDINE_MCP_WAIT_MS, now, () => run(uid, 'select public.aldine_quota_report($1::text, null)', [id])));
       if ('pending' in got) { pending = got.pending; return { status: 'compiling', since: got.pending, note: 'Aldine 还在编译。过半分钟用同样的参数、带上 since 再调一次 aldine_accepted。' }; }
       let r: { achievement: string };
       try { r = await saveAcceptedAldineWith(run, ext.drive, uid, sub, id, got.commit, got.pdf); }
@@ -4493,6 +4499,8 @@ export default {
     await tick('trial_tick');
     // 正则 → Aldine（0372）：成立建项目、名单共享、质疑写批注，读回批注的回复和解决。以研究单元负责人的身份登录 Aldine，经它的 MCP 接口办
     if (env.ALDINE && env.SESSION_SECRET) await step('aldineSync', () => aldineSync(pgRun(env), (uid, fn) => withAldine(env.ALDINE!, SITE, aldineCallback(), oidcMint(env.SESSION_SECRET, pgRun(env), uid), fn), SITE));
+    // Aldine → 正则（0480）：每天读一次绑定的项目，提交计入活跃度、批注指派进待办、项目没了解除绑定
+    if (env.ALDINE && env.SESSION_SECRET) await step('aldineWatch', () => aldineWatch(pgRun(env), (uid, fn) => withAldine(env.ALDINE!, SITE, aldineCallback(), oidcMint(env.SESSION_SECRET, pgRun(env), uid), fn)));
     await tick('join_tick');
     await step('feedbackSync', () => feedbackSync(env));
     await step('websiteSync', () => websiteSync(env));
