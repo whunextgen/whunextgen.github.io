@@ -69,11 +69,6 @@ export function Review({ me, start, embed, only }: { me: Me; start: string; embe
     hint: t('截至本期末计划累计 {0}，已入账 {1}，在途 {2}。请写明偏差原因及下一期措施；需调整核定数的，另在预算行上调整。', { 0: money(plan(rows, q)), 1: money(sum(rows, 'actual')), 2: money(sum(rows, 'used') - sum(rows, 'actual')) }),
     fields: [{ name: 'quarter', label: t('预算期'), options: QN.map((n, i): [string, string] => [String(i + 1), t('第 {0} 期（{n}）', { 0: i + 1, n })]), value: String(q) }, { name: 'note', label: t('复盘结论'), value: old?.note ?? '' }],
     run: (v) => rpc('review_project', { year, quarter: Number(v.quarter), project_id: p.id, note: v.note }).then(reload) }; };
-  const reviseAct = (p: Project, l: LineExec): Act => ({
-    title: t('调整核定数：{name} · {purpose}', { name: p.name, purpose: l.purpose }), submitLabel: t('调整'),
-    hint: t('当前核定 {0}，已用 {1}（含在途）。调减不得低于已用，超额下达部分自动从经费卡收回；调增部分须补充下达到经费卡。各课题核定数合计不得超过年度总预算。', { 0: money(l.fixed), 1: money(l.used) }),
-    fields: [{ name: 'amount', label: t('新核定数（元）'), type: 'number', value: String(num(l.fixed)) }, { name: 'note', label: t('调整原因') }],
-    run: (v) => rpc('revise_fixed', { id: l.id, amount: v.amount, note: v.note }).then(reload) });
   // 课题负责人：预算期预算与复盘、追加或调减核定数，都提交联席会议表决
   const periodAct = (p: Project): Act => { const q = Math.max(quarter, 1); return {
     title: t('提交预算期预算：{name}', { name: p.name }), submitLabel: t('提交'),
@@ -144,8 +139,7 @@ export function Review({ me, start, embed, only }: { me: Me; start: string; embe
                       <td className="r">{money(l.fixed)}{num(l.fixed) > num(l.allocated) && <span className="sub2 neg">{money(num(l.fixed) - num(l.allocated))} {t('待下达')}</span>}</td>
                       <td className={`r ${left < 0 ? 'neg' : ''}`}>{money(left)}<div className="sub2">{t('已用')} {money(l.used)}</div></td>
                       {seesCards && <td className="wrap">{al.length === 0 ? '—' : al.map((a) => <div key={a.id}>{a.card_name ?? `${a.fund_project_name} · ${a.subject_name}`}<span className="sub2">{money(a.amount)}{t('，已用')} {money(a.used)}</span></div>)}</td>}
-                      <td className="r">{director && editable && <button className="ghost sm" onClick={() => setAct(reviseAct(p, l))}>{t('调整')}</button>}
-                        {editable && p.kind !== 'public' && p.owner_id === me.id && <button className="ghost sm" onClick={() => setAct(changeAct(p, l))}>{t('申请调整')}</button>}</td></tr>); })}</tbody>
+                      <td className="r">{editable && p.kind !== 'public' && p.owner_id === me.id && <button className="ghost sm" onClick={() => setAct(changeAct(p, l))}>{t('申请调整')}</button>}</td></tr>); })}</tbody>
                 </table></div>
                 <h4>{t('复盘记录')}</h4>
                 {notes.length === 0 ? <Empty>{t('暂无复盘记录。')}</Empty> : (

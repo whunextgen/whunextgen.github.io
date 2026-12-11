@@ -499,7 +499,6 @@ export const RPC: Record<string, [string, string][]> = {
   submit_line_request: [['line_id', 'uuid'], ['expense_type_id', 'uuid'], ['title', 'text'], ['amount', 'numeric'], ['eta_date', 'date'], ['emergency', 'boolean'], ['path', 'text'], ['unit_id', 'uuid'], ['item_id', 'uuid']],
   set_request_line: [['id', 'uuid'], ['line_id', 'uuid']],
   review_project: [['year', 'int'], ['quarter', 'int'], ['project_id', 'uuid'], ['note', 'text']],
-  revise_fixed: [['id', 'uuid'], ['amount', 'numeric'], ['note', 'text']],
   adjust_fixed: [['id', 'uuid'], ['amount', 'numeric'], ['note', 'text']],
   suggest_allocation: [['id', 'uuid']],
   // 第 04 步核算表（0309）：各行放到项目·科目上（不挂卡）、推荐、驳回
@@ -572,7 +571,6 @@ export const RPC: Record<string, [string, string][]> = {
   shift_budget: [['from_line', 'uuid'], ['to_line', 'uuid'], ['amount', 'numeric'], ['note', 'text']],
   set_shift_free_ratio: [['ratio', 'numeric']],
   decide_budget_shift: [['id', 'uuid'], ['ok', 'boolean'], ['note', 'text']],
-  move_budget: [['from_line', 'uuid'], ['to_line', 'uuid'], ['amount', 'numeric'], ['note', 'text']],
   create_task: [['title', 'text'], ['assignee', 'uuid'], ['due', 'date'], ['card_id', 'uuid'], ['detail', 'text'], ['steps', 'text']],
   edit_task: [['id', 'uuid'], ['title', 'text'], ['assignee', 'uuid'], ['due', 'date'], ['detail', 'text']],
   add_task_steps: [['id', 'uuid'], ['steps', 'text']],

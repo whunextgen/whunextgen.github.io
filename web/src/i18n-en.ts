@@ -7805,4 +7805,8 @@ export const EN: Record<string, string> = {
   "没有提交：{0}": "Not submitted: {0}",
   "已转给 {0} 办理（建了任务）。办好后再提交。": "Passed to {0} as a task. Submit again once it is done.",
   "本人当前不在任何已下达预算的课题或研究单元的成员名单内，无法提交支出申请。请课题负责人或研究单元负责人在「研究目录」里对应的课题页、研究单元页把本人加入名单；加入后即可选择预算行。": "You are not on the member list of any topic or research unit with an issued budget, so you cannot submit an expense request. Ask the topic lead or research unit lead to add you on the topic or unit page under Research directory; you can then pick a budget line.",
+  "旧的报批步骤已停用。退回后各课题重新提交，按方案、档次和评定办理；已填的申请数和核定数清空。": "The old approval steps are retired. After returning, topics resubmit under the plan, tiers and evaluation; filled-in requested and approved amounts are cleared.",
+  "这一年度停在旧的报批步骤上，这些步骤已停用。": "This year is stuck on the old approval steps, which are retired.",
+  "请退回申报阶段，改按方案、档次和评定办理。": "Return it to the declaration stage and proceed by plan, tiers and evaluation.",
+  "请中心负责人退回申报阶段，改按方案、档次和评定办理。": "Ask the centre head to return it to the declaration stage and proceed by plan, tiers and evaluation.",
 };
