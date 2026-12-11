@@ -28,8 +28,6 @@ jobs:
         if: ${{ always() && steps.install.outcome == 'success' }}
         timeout-minutes: 45
         run: |
-        timeout-minutes: 45
-        run: |
           # 逐个跑，不因第一个失败就整链中断；失败文件与摘要写进 annotation 便于定位
           fail=0
           total=0
