@@ -1,3 +1,4 @@
+-- 指南：不涉及（仅后台收信与待办来源，不改变前端入口和手工流程）
 -- #271: surface per-mail extraction errors as HR todos for hr_mail_owner().
 create or replace view todo_src_b_mail_extraction_error as
 select o.uid as user_id,
