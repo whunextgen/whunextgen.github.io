@@ -1994,6 +1994,11 @@ export function interviewEventBody(t: InterviewPush, origin: string, mode: 'crea
   if (mode === 'create') body.vchat = { vc_type: 'vc' };
   return body;
 }
+// 飞书日程创建或修改的返回里带的视频会议链接；没有或不是 https 的不要
+export function interviewMeetingUrl(r: any): string | null {
+  const u = r?.code === 0 ? r?.data?.event?.vchat?.meeting_url : null;
+  return typeof u === 'string' && /^https:\/\/\S+$/.test(u) && u.length <= 500 ? u : null;
+}
 async function interviewCalendarSync(env: Env) {
   const todo = (await withUser(env, null, (sql) => sql`select * from public.hr_calendar_todo()`).catch(() => [])) as unknown as InterviewPush[];
   if (!todo.length) return;
@@ -2033,6 +2038,9 @@ async function interviewCalendarSync(env: Env) {
     if (evId && r?.code === 0) {
       const note = await addAttendees(base, evId, json, (t.attendees ?? []).map(String)).catch(() => '');
       if (note && !/^参会人已加/.test(note)) console.log('面试日程参会人', t.application_id, note);
+      // 回写视频会议链接，由正则经招聘邮箱把时间和链接发给候选人（0470）
+      const url = interviewMeetingUrl(r);
+      await withUser(env, null, (sql) => sql`select public.hr_calendar_meeting(${Number(t.job_id)}::bigint, ${url}::text)`).catch((e) => console.error('面试会议链接回写', e));
     }
     await done(t, r?.code === 0, r?.code === 0 ? null : `飞书返回 ${r?.code}：${String(r?.msg ?? '').slice(0, 200)}`, evId);
   }

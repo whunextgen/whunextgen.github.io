@@ -80,7 +80,7 @@ function Detail({ c, setAct, edit, canIntake }: { canIntake: boolean; c: Cand; s
           <button className="sm" onClick={() => setAct({ title: t('推荐 {name} 加入', { name: c.name }), hint: t('以你的名义提交「加入」申请：博士研究生、博士后、研究助理须在年度名额内，自动列入联席会议议程表决；其余由人事确认建档。加入即为 RI，以后走成长主线的考核。'), fields: [
             { name: 'kind', label: t('加入类别'), options: ADM, value: admKind(c.apply_kind) }, { name: 'intro', label: t('推荐理由（研究兴趣、已有工作、拟参与的课题或研究单元）'), type: 'area' }],
             submit: t('提交加入申请'), run: (v) => rpc('offer_candidate', { id: c.id, kind: v.kind, intro: v.intro }) })}>{t('推荐加入')}</button>
-          <button className="sm ghost" onClick={() => setAct({ title: t('定结论：{name}', { name: c.name }), fields: [
+          <button className="sm ghost" onClick={() => setAct({ title: t('定结论：{name}', { name: c.name }), hint: t('不录用：人才库和面试流程同步关闭，经招聘邮箱给候选人发结果信。候选人放弃：同步关闭，不发信。待定：暂停发面试邀约。'), fields: [
             { name: 'status', label: t('结论'), options: [['hold', t('待定')], ['reject', t('不录用')], ['withdrawn', t('候选人放弃')], ['new', t('改回待处理')]], value: 'hold' },
             { name: 'note', label: t('原因（不录用、放弃须写）'), type: 'area', required: false }], run: (v) => rpc('set_candidate_status', { id: c.id, status: v.status, note: v.note || null }) })}>{t('其他结论')}</button>
         </div>}</div>
