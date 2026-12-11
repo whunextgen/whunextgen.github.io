@@ -1,5 +1,5 @@
-// 联动修补第三轮 s 线（0560）：人事与学期考核。新面孔登录记事件、姓名只作提示；确认在岗通知本人并发起入职；
-// 加入记身份变化；待定规则的两个参数默认维持现状；结果信正文由中心负责人确认；面试官、经费项目可交接；
+// 联动修补第三轮 s 线（0560）：人事与学期考核。新面孔登录记事件、同名唯一的原档案照旧对上；确认在岗通知本人并发起入职；
+// 加入记身份变化；待定规则的两个参数默认维持现状；结果信正文由人事岗或中心负责人确认；面试官、经费项目可交接；
 // 名单移出私信负责人；离开作废合同提醒；到期提醒派入职经办；出勤只记签到；嘉许可撤回；个人信息链接私信本人；
 // 改进目标未达成的后续。只用虚构人员和数据。
 import { PGlite } from '@electric-sql/pglite';
@@ -33,16 +33,17 @@ await person(D, '虚构主任'); await person(H, '虚构人事'); await person(H
   ok(!u1.active && p1.status === 'pending', '新面孔：待确认档案，账号停用');
   eq(await events('person', p1.id, 'pending'), 1, '新面孔登录记 person.pending 事件');
 
-  const old = await one("insert into person(name,status,joined_on,kind) values('虚构旧档案','active','2026-01-01','ri') returning id");
-  const u2 = await one("select * from login_feishu('ou_testsnew0002','虚构旧档案',null,'on_testsnew0002')");
-  ok(!u2.active, '同名档案不自动对上，账号不启用');
-  eq((await one('select user_id from person where id=$1', [old.id])).user_id, null, '原档案仍没有账号');
-  const pend = await one("select * from person where user_id=$1 and status='pending'", [u2.id]);
-  ok(!!pend, '留一条待确认档案');
-  const ev = await one("select data from object_event where obj_kind='person' and obj_id=$1 and event='pending'", [pend.id]);
-  eq(ev.data.hint_person, old.id, '事件里记下同名档案作提示');
-  ok(await sent(H, '人员档案待确认：虚构旧档案%同名%并入已有档案%') === 1, '私信人事岗：可能是同一人，核对后并入');
+  // 有同名、没有账号的原档案的，按姓名唯一对上，照旧启用，不建待确认档案
+  const old0 = await one("insert into person(name,status,joined_on,kind) values('虚构原档案','active','2026-01-01','ri') returning id");
+  const u0 = await one("select * from login_feishu('ou_testsnew0003','虚构原档案',null,'on_testsnew0003')");
+  ok(u0.active && (await one('select user_id from person where id=$1', [old0.id])).user_id === u0.id, '同名唯一的原档案照旧按姓名对上');
+  eq((await one("select count(*)::int c from object_event where obj_kind='person' and event='pending' and data->>'user_id'=$1", [u0.id])).c, 0, '对上原档案的不记 pending');
 
+  // 飞书名与档案不同：待确认，人事并入已有档案
+  const old = await one("insert into person(name,status,joined_on,kind) values('虚构旧档案','active','2026-01-01','ri') returning id");
+  const u2 = await one("select * from login_feishu('ou_testsnew0002','虚构旧档案飞书名',null,'on_testsnew0002')");
+  ok(!u2.active, '对不上的新登录账号不启用');
+  ok(!!(await one("select 1 x from person where user_id=$1 and status='pending'", [u2.id])), '留一条待确认档案');
   // 并入已有档案 → confirmed：私信本人，没有入职办理的发起一条
   await call(H, 'select link_person($1,$2)', [old.id, u2.id]);
   ok((await one('select active from app_user where id=$1', [u2.id])).active, '并入后账号启用');
@@ -93,14 +94,15 @@ await person(D, '虚构主任'); await person(H, '虚构人事'); await person(H
   await q("update path_param set value='false' where key='council_roster_follows_rank'");
 }
 
-// ---------- 三、结果信正文：中心负责人确认后才发 ----------
+// ---------- 三、结果信正文：人事岗或中心负责人确认后才发 ----------
 {
+  const A0 = await user('虚构普通成员');
   const queue = async (uid) => { await q("select set_config('app.uid',$1,false)", [uid]); try { return await q("select k_queue_mail('result','hr_mail_tpl_decline','cand.one@example.com','虚构候选人',null,null,null,'decline:s-test') id"); } finally { await q("select set_config('app.uid','',false)"); } };
   eq((await queue(H))[0].id, null, '正文没确认前不发');
   const rows = await call(H, 'select * from api.hr_mail_tpl order by sort');
   ok(rows.length === 3 && rows.every((r) => !r.enabled && r.draft), '人事岗看得到三种信未启用及建议正文');
-  await raises(/中心负责人确认/, () => call(H, "select set_hr_mail_tpl('hr_mail_tpl_decline','申请结果通知','虚构正文')"));
-  await call(D, "select set_hr_mail_tpl('hr_mail_tpl_decline','申请结果通知',$1)", [(rows[0].draft)]);
+  await raises(/人事岗（招聘）或中心负责人/, () => call(A0, "select set_hr_mail_tpl('hr_mail_tpl_decline','申请结果通知','虚构正文')"));
+  await call(H, "select set_hr_mail_tpl('hr_mail_tpl_decline','申请结果通知',$1)", [(rows[0].draft)]);
   ok((await call(H, "select enabled from api.hr_mail_tpl where key='hr_mail_tpl_decline'"))[0].enabled, '确认后启用');
   ok((await queue(H))[0].id, '确认后排得进结果信');
   ok((await one("select body from hr_invitation where ref='decline:s-test'")).body.includes('虚构候选人'), '正文换上候选人姓名');

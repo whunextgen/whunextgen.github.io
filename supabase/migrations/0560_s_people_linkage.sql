@@ -1,9 +1,9 @@
 -- 0560 联动修补第三轮 s 线：人事（hr_）与学期考核（ad_）
---   一、人员档案：新面孔登录记 person.pending 事件；姓名只作提示，不再按姓名自动对上档案、启用账号；
+--   一、人员档案：新面孔登录记 person.pending 事件（按姓名唯一对上原档案的照旧）；
 --       人事确认在岗或并入已有档案记 person.confirmed，通知本人，没有入职办理的发起一条（自动进「完善入职个人资料」）
 --   二、身份：加入时记一条身份变化 rank_change（起止都是加入时的身份，依据写「加入中心」）；加入时的身份按类别取参数 join_rank_by_kind（待定，默认一律 Intern）；
 --       身份变化是否随之改联席会议名单取参数 council_roster_follows_rank（待定，默认不改）
---   三、结果信与时间信：中心负责人在「招聘」页确认三种信的正文（set_hr_mail_tpl），确认前照旧不发
+--   三、结果信与时间信：人事岗（招聘）或中心负责人在「招聘」页确认三种信的正文（set_hr_mail_tpl），确认前照旧不发
 --   四、交接：面试官离开可指定接手人（须有该方向资格的在岗博士），未办事项和已排日程一并改；经费项目（连同在用经费卡）列进交接单并可改派
 --   五、名单移出：不是负责人自己移出的，私信研究单元或课题负责人
 --   六、离开：各条离开路都作废此人还没到期的合同提醒，已派的提醒事项办结；到期的提醒派给入职经办，其次招录经办，再次默认人事经办
@@ -26,7 +26,7 @@ CREATE OR REPLACE FUNCTION public.login_feishu_before_onboarding(p_open_id text,
  SET search_path TO 'public'
 AS $function$
 declare u app_user; pr person; e text := nullif(lower(trim(p_email)), ''); n text := nullif(trim(p_union_id), '');
-  nm text := coalesce(nullif(btrim(coalesce(p_name, '')), ''), '未填姓名'); hint uuid; pid uuid;
+  nm text := coalesce(nullif(btrim(coalesce(p_name, '')), ''), '未填姓名'); byname boolean := false; pid uuid;
 begin
   if coalesce(p_open_id, '') = '' then raise exception '缺少 open_id'; end if;
   if n is not null then
@@ -52,9 +52,11 @@ begin
     select * into pr from person where feishu_union_id = n and user_id is null;
   end if;
   if u.id is null then
-    -- 姓名只作提示（0560）：同名、还没有账号的在册档案只记作提示，不自动对上、不启用账号，由人事核对后「并入已有档案」
-    if pr.id is null and nm <> '未填姓名' and (select count(*) from person where name = nm) = 1 then
-      select id into hint from person where name = nm and user_id is null and status in ('active','offroll');
+    -- 按姓名对没有账号的档案
+    if pr.id is null and n is not null and nm <> '未填姓名' and not exists (select 1 from hr_onboarding ho join person hp on hp.id=ho.person_id where hp.name=nm and hp.user_id is null and ho.stage in ('notification','accounts')) and not exists (select 1 from app_user where name = nm)
+       and (select count(*) from person where name = nm) = 1 then
+      select * into pr from person where name = nm and user_id is null and feishu_union_id is null and status in ('active','offroll');
+      byname := pr.id is not null;
     end if;
     insert into app_user (feishu_open_id, feishu_union_id, name, email, active)
     values (p_open_id, n, nm, case when exists (select 1 from app_user where email = e) then null else e end,
@@ -62,14 +64,14 @@ begin
     returning * into u;
     if pr.id is not null then
       update person set user_id = u.id, feishu_union_id = coalesce(feishu_union_id, n), updated_at = now() where id = pr.id;
+      if byname then
+        perform notify_people_admin(format('人员档案自动对应：%s 首次登录中台，已按姓名对应到原有档案，账号已启用。如非同一人，请在「人员档案」中处理', nm));
+      end if;
     else
       insert into person (name, user_id, status, feishu_union_id) values (nm, u.id, 'pending', n) returning id into pid;
-      perform emit_event('person', pid, 'pending', null, 'pending', jsonb_strip_nulls(jsonb_build_object('user_id', u.id, 'name', nm, 'hint_person', hint)));
-      if hint is not null then
-        perform notify_people_admin(format('人员档案待确认：%s 首次登录中台，账号暂未启用。已有一条同名、还没有账号的档案，可能是同一人：核对后在「人员档案」中并入已有档案；不是同一人的，确认在岗', nm));
-      else
-        perform notify_people_admin(format('人员档案待确认：%s 首次登录中台，没有对应的人员档案，账号暂未启用。请在「人员档案」中确认在岗或并入已有档案', nm));
-      end if;
+      -- 新面孔建待确认档案记事件（0560）；按姓名唯一对上原档案的照旧（中心负责人定的规矩）
+      perform emit_event('person', pid, 'pending', null, 'pending', jsonb_build_object('user_id', u.id, 'name', nm));
+      perform notify_people_admin(format('人员档案待确认：%s 首次登录中台，没有对应的人员档案，账号暂未启用。请在「人员档案」中确认在岗或并入已有档案', nm));
     end if;
     select * into u from app_user where id = u.id;
   end if;
@@ -968,7 +970,7 @@ begin
 end $$;
 select expose('hr_private_link_send(uuid, text)');
 
--- ---------- 八、结果信与时间信的正文：中心负责人确认后才发 ----------
+-- ---------- 八、结果信与时间信的正文：人事岗（招聘）或中心负责人确认后才发 ----------
 create or replace view api.hr_mail_tpl as
   select k.key, k.label, k.sort, pp.value->>'subject' as subject, coalesce(pp.value->>'body', '') as body, coalesce(pp.value->>'draft', '') as draft,
          nullif(btrim(coalesce(pp.value->>'body', '')), '') is not null as enabled
@@ -982,7 +984,7 @@ create or replace function set_hr_mail_tpl(p_key text, p_subject text, p_body te
 language plpgsql security definer set search_path to 'public' as $$
 declare s text := btrim(coalesce(p_subject, '')); b text := btrim(coalesce(p_body, '')); old jsonb;
 begin
-  if app_role() is distinct from 'director' then raise exception '结果信和时间信的正文由中心负责人确认' using errcode = '42501'; end if;
+  if app_role() is distinct from 'director' and not has_perm('recruit.manage') then raise exception '结果信和时间信的正文由人事岗（招聘）或中心负责人确认' using errcode = '42501'; end if;
   if p_key not in ('hr_mail_tpl_decline','hr_mail_tpl_fail','hr_mail_tpl_schedule') then raise exception '没有这种信'; end if;
   if s = '' or length(s) > 100 then raise exception '请填写标题，不超过 100 字'; end if;
   if length(b) > 5000 then raise exception '正文不得超过 5000 字'; end if;
