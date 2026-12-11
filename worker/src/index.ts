@@ -1749,6 +1749,57 @@ export async function saveAldineSnapshotWith(run: Run, drive: DriveOps, uid: str
   return row.id;
 }
 
+// ---------- 交上来的版本号回 Aldine 核对（#275，xa_ald_commit）----------
+// 只用 Aldine 已有的接口：GET /api/projects/<id>/log?branch=main（与交阶段稿、双周表、每日巡检读提交同一处）。
+// 版本号在记录里就是「真在这个项目里」；不在就是伪造或抄错了。读不到 Aldine 时照常收下，记为「未核对」，
+// 留在 aldine_commit_unverified 里由负责人补核（交阶段稿有截止时间，不因 Aldine 一时读不到而拒收）。
+export const ALDINE_COMMIT_MISSING = 'Aldine 里没有这个版本号，请在 Aldine 里重新编译后再交（版本号以 Aldine 提交记录里的为准）';
+export const ALDINE_COMMIT_UNREACHABLE = '暂时读不到 Aldine 的提交记录，请稍后再交；版本号还没有核对过，这次没有收';
+export const ALDINE_COMMIT_UNVERIFIED = '已收下；暂时读不到 Aldine 的提交记录，版本号记为未核对，研究单元负责人可补核';
+// 提交记录里有没有这个版本号（纯函数，测试直接用）
+export function aldineCommitKnown(log: unknown, hash: string): boolean {
+  const want = String(hash ?? '').trim().toLowerCase();
+  if (!COMMIT_RE.test(want) || !Array.isArray(log)) return false;
+  return log.some((c: any) => String(c?.hash ?? '').trim().toLowerCase() === want);
+}
+// 读一页提交记录（250 条，够覆盖近几周的提交）；读不到抛出 AldineCommitUnknown，带状态码
+export class AldineCommitUnknown extends Error {
+  status: number;
+  constructor(message: string, status = 0) { super(message); this.name = 'AldineCommitUnknown'; this.status = status; }
+}
+export async function aldineCommitsOf(s: AldineSession, id: string): Promise<AldineCommit[]> {
+  if (!ALDINE_PROJECT_RE.test(id)) throw new AldineCommitUnknown(ALDINE_COMMIT_MISSING, 400);
+  try {
+    const page = await s.json<AldineCommit[]>(`/api/projects/${id}/log?branch=main&limit=250`);
+    if (!Array.isArray(page)) throw new AldineCommitUnknown(ALDINE_COMMIT_UNREACHABLE, 503);
+    return page;
+  } catch (e) {
+    if (e instanceof AldineCommitUnknown) throw e;
+    // 401 是不能看这个项目（登录身份不是成员），与 403 一样按「不在这个项目里」处理更贴近事实的一半；
+    // 但 401 也可能是登录没生效，宁可让人重试，不当成伪造
+    const st = e instanceof AldineError ? e.status : 0;
+    if (st === 403 || st === 404) throw new AldineCommitUnknown(ALDINE_COMMIT_MISSING, 400);
+    console.error('读 Aldine 提交记录', st || (e as Error)?.message);
+    throw new AldineCommitUnknown(ALDINE_COMMIT_UNREACHABLE, 503);
+  }
+}
+// 以提交人本人的身份登录 Aldine、核对版本号；核不上抛出 AldineCommitUnknown（数据库里没有、Aldine 读不到）
+export type AldineCheck = { aldine: Fetcher; secret: string };
+export async function verifyAldineCommitAt(run: Run, uid: string, form: { aldine: string; commit: string }, ext: AldineCheck): Promise<void> {
+  const log = await withAldine(ext.aldine, SITE, aldineCallback(), oidcMint(ext.secret, run, uid, Date.now()), (s) => aldineCommitsOf(s, form.aldine));
+  if (!aldineCommitKnown(log, form.commit)) throw new AldineCommitUnknown(ALDINE_COMMIT_MISSING, 400);
+}
+// 编译失败留一条（xa_ald_compile）：智能体经 MCP 交阶段稿、录用稿时编译没成，记下来给研究单元负责人查。
+// 只记事实（项目、版本号、哪一类、原因摘要），不改任何状态；记不下不影响给调用方的回话
+export async function recordAldineCompileFail(run: Run, uid: string, aldine: string, tokenId: string | null, unit: string | null, o: CompileOutcome): Promise<void> {
+  if (o.kind === 'ok') return;
+  // 只有 failed 带错误明细；quota、stale 只记事实
+  const errs = o.kind === 'failed' ? o.errors.slice(0, 5) : [];
+  const error = o.kind === 'failed' && o.error ? String(o.error) : null;
+  await run(uid, 'select public.aldine_compile_fail($1::text, $2::text, $3::text, $4::text::uuid, $5::text::jsonb, $6::text)',
+    [aldine, tokenId, o.kind, unit, JSON.stringify(errs), error?.slice(0, 300) ?? null]).catch((e) => console.error('记编译失败', e));
+}
+
 // 阶段稿不是飞书文档的（例如 Overleaf），作者上传本期的 PDF（0296）：与导出的 PDF 放进同一期的文件夹、同样起名；
 // 记成一条待用的上传，交阶段稿时带上。大小上限与报告材料一致
 export const UPLOAD_PDF_HINT = '不是飞书文档，请上传 PDF（Overleaf 的稿件：在 Overleaf 项目页点 Download PDF，下载后上传）';
@@ -3675,7 +3726,7 @@ async function unitRoster(run: Run, uid: string, unit: string): Promise<[string,
 type AldineProjectRow = { id: string; name: string; ownerName?: string | null; access?: string; lastEdit?: { at?: string } | null; createdAt?: string };
 
 // 编译 main、取编出的 PDF 和 main 的版本号（阶段稿、录用稿共用）。since：上一次没编完时的起始时刻；还在编的返回 pending
-async function compileFetch(s: AldineSession, id: string, since: number | null, wait: number, now: () => number, onQuota?: () => Promise<unknown>):
+async function compileFetch(s: AldineSession, id: string, since: number | null, wait: number, now: () => number, onQuota?: () => Promise<unknown>, onFail?: (o: CompileOutcome) => Promise<unknown>):
   Promise<{ pending: number } | { pdf: Uint8Array; commit: string; o: { pages: number | null; problems: number } }> {
   const t0 = now();
   let res: AldineCompile | null = null;
@@ -3696,6 +3747,8 @@ async function compileFetch(s: AldineSession, id: string, since: number | null, 
   const o = compileOutcome(res, id);
   // 额度用完：报给正则，资源岗收到通知（0480）
   if (o.kind === 'quota' && onQuota) await onQuota().catch(() => null);
+  // 编译没成：记一条（#275），研究单元负责人可查；记不下不影响给调用方的回话
+  if (o.kind !== 'ok' && onFail) await onFail(o).catch(() => null);
   if (o.kind !== 'ok') throw refuseAgent(compileFailMessage(o));
   if (!safeOutputUrl(o.pdfUrl, id)) throw refuseAgent('Aldine 给的 PDF 地址不对');
   const [pdf, head] = await Promise.all([s.bytes(o.pdfUrl, MATERIAL_MAX, PDF_FETCH_MS), s.json<AldineCommit[]>(`/api/projects/${id}/log?branch=main&limit=1`)]);
@@ -3806,7 +3859,8 @@ async function agentTool(run: Run, who: TokenWho, name: string, a: Record<string
       if (bound?.a && bound.a !== f.aldine) throw refuseAgent(`本研究单元绑定的 Aldine 项目是 ${bound.a}，只能从这个项目交；要换项目，请负责人先在研究单元主页改绑定`);
       const id = f.aldine, wait = ext.compileWaitMs ?? ALDINE_MCP_WAIT_MS;
       const got = await aldine(async (s) => {
-        const c = await compileFetch(s, id, since, wait, now, () => run(uid, 'select public.aldine_quota_report($1::text, $2::text::uuid)', [id, f.project]));
+        const c = await compileFetch(s, id, since, wait, now, () => run(uid, 'select public.aldine_quota_report($1::text, $2::text::uuid)', [id, f.project]),
+          (o) => recordAldineCompileFail(run, uid, id, who.token_id, f.project, o));
         if ('pending' in c) return c;
         const { pdf, commit, o } = c;
         // 有改动的成员：给了的照用；没给的按自上一份阶段稿（本期以前、同一个项目）以来的提交人对到名单，没有新提交的沿用本期已交的，再没有的记本人
@@ -3847,7 +3901,8 @@ async function agentTool(run: Run, who: TokenWho, name: string, a: Record<string
       const [m] = await run(uid, 'select project_id, title, aldine from public.accepted_aldine_meta($1::text::uuid, $2::text)', [sub, a.aldine ? String(a.aldine) : null]);
       const id = String(m?.aldine ?? a.aldine ?? '');
       if (!ALDINE_PROJECT_RE.test(id)) throw refuseAgent('研究单元还没有绑定 Aldine 项目：请负责人先在研究单元主页绑定，或传 aldine');
-      const got = await aldine((s) => compileFetch(s, id, since, ext.compileWaitMs ?? ALDINE_MCP_WAIT_MS, now, () => run(uid, 'select public.aldine_quota_report($1::text, null)', [id])));
+      const got = await aldine((s) => compileFetch(s, id, since, ext.compileWaitMs ?? ALDINE_MCP_WAIT_MS, now, () => run(uid, 'select public.aldine_quota_report($1::text, null)', [id]),
+        (o) => recordAldineCompileFail(run, uid, id, who.token_id, null, o)));
       if ('pending' in got) { pending = got.pending; return { status: 'compiling', since: got.pending, note: 'Aldine 还在编译。过半分钟用同样的参数、带上 since 再调一次 aldine_accepted。' }; }
       let r: { achievement: string };
       try { r = await saveAcceptedAldineWith(run, ext.drive, uid, sub, id, got.commit, got.pdf); }
@@ -3927,8 +3982,10 @@ export function isFileRoute(p: string) {
   return p === '/api/snapshot-aldine' || p === '/api/accepted-aldine' || p === '/api/snapshot-upload' || p === '/api/file' || /^\/api\/(material|snapshot-pdf)\/[0-9a-f-]{36}$/.test(p);
 }
 const fileRouteAction = (method: string, p: string) => method !== 'POST' ? null : p === '/api/snapshot-aldine' ? 'snapshot_aldine' : p === '/api/accepted-aldine' ? 'accepted_aldine' : p === '/api/snapshot-upload' ? 'snapshot_upload' : p.startsWith('/api/material/') ? 'upload_material' : null;
-export type FileDeps = { run: Run; drive: DriveOps; secret: string; serve: (token: string, kind: string, range: string | null, cors: Record<string, string>) => Promise<Response> };
+export type FileDeps = { run: Run; drive: DriveOps; secret: string; aldine?: AldineCheck; serve: (token: string, kind: string, range: string | null, cors: Record<string, string>) => Promise<Response> };
 export const fileDeps = (env: Env, ctx: Ctx, origin: string): FileDeps => ({ run: pgRun(env), drive: driveOps(env, ctx), secret: env.SESSION_SECRET,
+  // 交阶段稿要回 Aldine 核对版本号（#275）：没接上 Aldine 的不带，核对时按「读不到」处理，不收
+  ...(env.ALDINE ? { aldine: { aldine: env.ALDINE, secret: env.SESSION_SECRET } } : {}),
   serve: (token, kind, range, cors) => serveDriveFile(env, ctx, origin, token, kind, range, cors) });
 export async function fileRoutes(req: Request, url: URL, d: FileDeps, uid: string, cors: Record<string, string>, fromPage: boolean): Promise<Response | null> {
   // 从 Aldine 提交阶段稿（0293）：PDF 由浏览器用本人的 Aldine 登录编译取得，连同项目、版本号一起交上来
@@ -3940,8 +3997,25 @@ export async function fileRoutes(req: Request, url: URL, d: FileDeps, uid: strin
     const bytes = new Uint8Array(await form.file.arrayBuffer());
     if (!bytes.byteLength || bytes.byteLength > MATERIAL_MAX) return json({ error: '阶段稿的 PDF 不超过 50MB' }, 400, cors);
     if (!isPdfBytes(bytes)) return json({ error: '收到的不是 PDF，请在 Aldine 里重新编译后再交' }, 400, cors);
-    try { return json({ result: await saveAldineSnapshotWith(d.run, d.drive, uid, form, bytes) }, 200, cors); }
+    // 版本号回 Aldine 核对（#275）：不在绑定项目的提交记录里就不收；
+    // 读不到 Aldine（或没接上 Aldine）时照常收下，记一条「未核对」（aldine_commit_unverified），负责人可查可补核
+    let unverified: string | null = d.aldine ? null : 'Aldine 未接上';
+    if (d.aldine) {
+      try { await verifyAldineCommitAt(d.run, uid, form, d.aldine); }
+      catch (e) {
+        if (!(e instanceof AldineCommitUnknown)) throw e;
+        if (e.status !== 503) return json({ error: e.message }, e.status, cors);
+        unverified = '读不到 Aldine 的提交记录';
+      }
+    }
+    let result: Awaited<ReturnType<typeof saveAldineSnapshotWith>>;
+    try { result = await saveAldineSnapshotWith(d.run, d.drive, uid, form, bytes); }
     catch (e) { if (e instanceof DriveError) return json({ error: e.message }, 502, cors); throw e; }
+    if (unverified) {
+      await d.run(uid, 'select public.aldine_commit_unverified_note($1::text, $2::text, $3::text::uuid, $4::text)', [form.aldine, form.commit, form.project, unverified])
+        .catch((e) => console.error('记未核对', e));
+    }
+    return json({ result, ...(unverified ? { unverified: true, note: ALDINE_COMMIT_UNVERIFIED } : {}) }, 200, cors);
   }
   // 从 Aldine 交录用稿（0373）：浏览器用本人的 Aldine 登录编译取得 PDF，连同投稿登记、项目、版本号交上来
   if (url.pathname === '/api/accepted-aldine' && req.method === 'POST') {
