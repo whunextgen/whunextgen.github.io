@@ -46,7 +46,7 @@ export function Home({ me, view: asked = 'home', canUse = true }: { me: Me; view
   const want = Object.fromEntries(Object.entries(spec).filter(([k]) => !(mineOnly && (SUMMARY_ONLY as readonly string[]).includes(k)))) as typeof spec;
   // 支出申请也只取在办的和本人提交的，全部历史单据只有汇总页用
   if (mineOnly) want.reqs = ['request_live'];
-  // 待中心负责人确认的工资表（0329）：只有能确认的人才取
+  // 待中心负责人确认的工资表（0523）：只有能确认的人才取
   if (can(me, 'salary.confirm')) want.salaries = ['salary_month'];
   const { data: raw, error } = useViews<D>(want, mineOnly ? 'mine' : asked);
   // 「我的事项」：个人卡片和签到栏要的数据一并预取，与上面这批同时发出，不必等首页数据到了再取
@@ -89,7 +89,7 @@ export function Home({ me, view: asked = 'home', canUse = true }: { me: Me; view
       todo.push({ kind, tone: xs[0].tone, tag: xs[0].tag, go: xs[0].go, href: xs[0].link, text: t('{n} 项：{0} 等', { n: xs.length, 0: xs.slice(0, 2).map((x) => x.title).join(t('；')) }) });
     } else for (const x of xs) todo.push({ kind, tone: x.tone, tag: x.tag, go: x.go, href: x.link, text: x.title });
   }
-  // 待中心负责人确认的工资表（0421）：逐张列出，点进工资页确认或退回
+  // 待中心负责人确认的工资表（0523）：逐张列出，点进工资页确认或退回
   if (can(me, 'salary.confirm')) {
     for (const sm of data.salaries.filter((x) => x.status === 'submitted')) {
       todo.push({ kind: 'salary_confirm', tone: 'warn', tag: t('工资表待确认'), text: t('{0} 工资表 {people} 人，合计 {1} 元，待中心负责人确认', { 0: t('{0} 年 {1} 月', { 0: sm.month.slice(0, 4), 1: Number(sm.month.slice(5, 7)) }), people: sm.people, 1: money(sm.total) }), go: t('确认'), href: '#/salary' });

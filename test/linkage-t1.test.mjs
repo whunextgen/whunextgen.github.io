@@ -43,6 +43,7 @@ await db.exec(`
   insert into event_rule (obj_kind, event, handler, mode) values ('thing','opened','t_sync','sync'), ('thing','opened','t_async','async'), ('thing','opened','t_flaky','async'), ('thing','opened','worker:demo','async');
 `);
 const T1 = '00000000-0000-0000-0000-0000000000a1';
+await q("delete from event_queue where handler = 'h_on_path_done'");   // 上面建研究单元带出的主线认定通知（h 线 0441，异步），与这一段的计数无关
 await q("select emit_event('thing', $1, 'opened', null, 'open')", [T1]);
 eq((await q('select h, k, i from t_seen')).map((r) => [r.h, r.k, r.i]), [['sync', 'thing', T1]], '同步的立即办，办时记着当前对象');
 eq((await one("select current_setting('fp.obj_kind', true) k")).k, '', '办完复原');
@@ -70,9 +71,9 @@ await q("select emit_event('unit', $1, 'approved', 'proposed', 'active', '{}')",
 const pa = (await one('select id from person where user_id=$1', [A])).id;
 await q("select emit_event('person', $1, 'rank_changed', 'researcher', 'pi', '{}')", [pa]);
 eq((await call(B, 'select event from api.object_events where obj_kind=$1 and obj_id=$2', ['unit', unit])).map((r) => r.event).includes('approved'), true, '成员看研究单元的动态');
-eq((await call(B, 'select count(*)::int c from api.object_events where obj_kind=$1', ['person']))[0].c, 0, '别人的档案动态看不到');
-eq((await call(A, 'select count(*)::int c from api.object_events where obj_kind=$1', ['person']))[0].c, 1, '本人看得到');
-eq((await call(H, 'select count(*)::int c from api.object_events where obj_kind=$1', ['person']))[0].c, 1, '人事岗看得到');
+eq((await call(B, 'select count(*)::int c from api.object_events where obj_kind=$1 and event=$2', ['person', 'rank_changed']))[0].c, 0, '别人的档案动态看不到');
+eq((await call(A, 'select count(*)::int c from api.object_events where obj_kind=$1 and event=$2', ['person', 'rank_changed']))[0].c, 1, '本人看得到');
+eq((await call(H, 'select count(*)::int c from api.object_events where obj_kind=$1 and event=$2', ['person', 'rank_changed']))[0].c, 1, '人事岗看得到');
 
 // ---------- 二、统一待办 ----------
 await q("insert into task(title,assignee,created_by) values('虚构任务',$1,$2)", [B, A]);

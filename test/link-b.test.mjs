@@ -151,7 +151,7 @@ assert.deepEqual(await one('select status, amount::float8 a from labor_entry whe
 assert.ok((await q("select 1 from my_todo_all where user_id=$1 and kind='labor_confirm'", [F])).length === 1, '劳务待确认进财务待办'); n++;
 await as(F, () => q('select decide_labor($1,true)', [E1]));
 await as(F, () => q("select open_salary_month('2026-12-01',false)"));
-// 0421：支出确认前要有财务提交、中心负责人确认；工资表里先放一条编外的工资条（没有账号，不另发私信）
+// 0523：支出确认前要有财务提交、中心负责人确认；工资表里先放一条编外的工资条（没有账号，不另发私信）
 const P0 = await ins("insert into person(name, kind, status) values ('虚构编外甲','ra','active')");
 await as(F, () => q('select set_person_grade($1,$2)', [P0, g]));
 await as(F, () => q("select add_salary_line('2026-12-01',$1,'out')", [P0]));

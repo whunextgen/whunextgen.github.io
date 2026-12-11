@@ -363,7 +363,7 @@ export interface Task { id: string; title: string; detail: string | null; assign
 // 待领取、办理中、待验收、退回、已办结、已撤销
 export type TaskStatus = 'unclaimed' | 'open' | 'review' | 'returned' | 'done' | 'cancelled';
 export interface TaskType { code: string; label: string; need_claim: boolean; need_accept: boolean; coin: string; sort: number }
-export interface RuleParam { key: string; grp: string; label: string; kind: 'number' | 'time' | 'bool'; lo: string | null; hi: string | null; integer: boolean;
+export interface RuleParam { key: string; grp: string; label: string; kind: 'number' | 'time' | 'bool' | 'date'; lo: string | null; hi: string | null; integer: boolean;
   dflt: unknown; value: unknown; note: string | null; sort: number; can_edit: boolean }
 export interface Release { id: string; version: string; codename: string | null; commit_sha: string | null; prs: number[]; summary: string | null; deployed_at: string;
   deployed_by_name: string | null; note_status: 'pending' | 'sent' | 'skipped'; note_target: 'assist' | 'group'; note_body: string | null; note_skip_reason: string | null;

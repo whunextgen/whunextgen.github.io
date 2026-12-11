@@ -102,7 +102,10 @@ await srv('select promotion_website_pr($1,$2)', [id1, 'merged']);
 r = await row(s1);
 assert.deepEqual([r.site_state, r.published.website.url, r.published.website.pr, r.published.website.auto, r.manual_todo, r.site_can_queue],
   ['merged', 'https://github.com/example/site/pull/7', 7, true, [], false]); n++;
-assert.match((await dmsTo(M)).at(-1), new RegExp(`第 ${s1} 号）已合并到网站`)); n++;
+// 合并时先不私信申请人（0490），等网站部署成功才说已上线
+assert.doesNotMatch((await dmsTo(M)).at(-1), new RegExp(`第 ${s1} 号）已合并到网站`)); n++;
+await srv(`select site_deploy_hook('run:pw-1', true, null, null, now(), 'main', '.github/workflows/deploy.yml')`);
+assert.match((await dmsTo(M)).at(-1), new RegExp(`第 ${s1} 号）已在中心网站上线`)); n++;
 assert.equal((await srv('select * from promotion_website_open()')).length, 0); n++;
 await fails(Q, QUEUE, [s1, JSON.stringify(SITE)], /已在网站发布/); n++;
 

@@ -5,6 +5,7 @@ import { ActionDialog, Badge, Empty, Loading, Tile, can, day, num, type Field } 
 import { t, tn, LOCALE } from '../i18n';
 import { SecretDialog } from './Resource';
 import { unitHref } from '../unitBasics';
+import { LlmUsageCard } from './System';
 
 // API 管理（资源岗）：本季度能兑多少、各研究单元的额度和 key、谁在什么时候取过 key。
 // key 由红皇后按研究单元的兑换自动建好并保存；这里看对账、更换 key、处理兑换后还没 key 的单元。
@@ -182,6 +183,8 @@ export function ApiPage({ me }: { me: Me }) {
           </table></div>
         )}
       </section>
+
+      <LlmUsageCard me={me} apis={apis} />
 
       {view && <SecretDialog kind="unit" id={view.project_id} title={t('密钥：{name}', { name: view.project_name })} onClose={() => { setView(null); reload(); }} />}
       {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} danger={act.danger}

@@ -192,7 +192,7 @@ const h4 = page(await meOf(F), '04');
 assert.ok(new RegExp(`data-line="${LL}"[^>]*>[\\s\\S]*?经工资表发放`).test(h4) && !new RegExp(`data-line="${LM}"[^>]*>(?:(?!</tr>)[\\s\\S])*经工资表发放`).test(h4), '04：劳务行写经工资表发放'); n++;
 await as(O, () => q('select withdraw_labor($1)', [E4]));
 
-// ---------- 工资表确认：已入账（0329：提交 → 中心负责人确认 → 支出确认） ----------
+// ---------- 工资表确认：已入账（0523：提交 → 中心负责人确认 → 支出确认） ----------
 await as(F, () => q("select submit_salary_month('2026-12-01')"));
 await as(D, () => q("select director_decide_salary_month('2026-12-01', true, null)"));
 await as(F, () => q("select confirm_salary_month('2026-12-01')"));

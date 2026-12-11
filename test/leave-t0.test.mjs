@@ -147,11 +147,11 @@ const fb = (await one("insert into feedback(user_id,body,page,issue_number) valu
 const bal = async () => Number((await one('select coin_balance($1) b', [D])).b);
 const b0 = await bal();
 await call(F, "select submit_feedback_reply($1,'已修好',true,'fixed')", [fb]);
-const b1 = await bal();
-ok(b1 > b0, '回复并关闭发采纳币');
-eq((await one('select status, adopt_state from feedback where id=$1', [fb])), { status: 'closing', adopt_state: 'paid' }, '记为正在关闭、已发');
+eq(await bal(), b0, '回复并关闭时还不发采纳币（z 线：关闭发出后才发）');
+eq((await one('select status, adopt_state from feedback where id=$1', [fb])), { status: 'closing', adopt_state: 'none' }, '记为正在关闭、未发');
 await sys(`select assist_issue_event('{"number":901,"action":"closed","state":"closed","state_reason":"completed","title":"x"}'::jsonb)`);
-eq(await bal(), b1, 'GitHub 关闭不再发');
+const b1 = await bal();
+ok(b1 > b0, 'GitHub 上关闭后发采纳币');
 eq((await one('select status from feedback where id=$1', [fb])).status, 'closed', '记为已关闭');
 await sys(`select assist_issue_event('{"number":901,"action":"reopened","state":"open","title":"x"}'::jsonb)`);
 eq(await bal(), b0, '议题重开收回');
@@ -163,13 +163,12 @@ eq(await bal(), b1, '重复的关闭事件不再发');
 // 发送失败
 const fb2 = (await one("insert into feedback(user_id,body,page,issue_number) values($1,'虚构反馈二','#/y-page',902) returning id", [D])).id;
 await call(F, "select submit_feedback_reply($1,'已采纳',true,'adopted')", [fb2]);
-const b2 = await bal();
-ok(b2 > b1, '第二条反馈发采纳币');
+eq(await bal(), b1, '第二条反馈提交时不发');
 const rp = (await one('select id from feedback_reply where feedback_id=$1', [fb2])).id;
 for (let i = 0; i < 8; i++) await call(null, "select feedback_reply_save($1, null, '虚构错误')", [rp]);
-eq(await bal(), b1, '关闭没发出去收回');
-eq((await one('select status, adopt_state from feedback where id=$1', [fb2])), { status: 'open', adopt_state: 'revoked' }, '回到开着');
-ok((await one("select count(*)::int c from object_event where obj_kind='feedback' and obj_id=$1 and event='adopt_revoked'", [fb2])).c === 1, '写收回事件');
+eq(await bal(), b1, '关闭没发出去，不发采纳币');
+eq((await one('select status, adopt_state from feedback where id=$1', [fb2])), { status: 'open', adopt_state: 'none' }, '回到开着');
+ok((await one("select count(*)::int c from object_event where obj_kind='feedback' and obj_id=$1 and event='adopt_paid'", [fb2])).c === 0, '没有发币事件');
 
 // ---------- 九、劳务发放表跳过离开以后月份的排布 ----------
 const tpl = (await one("insert into card_template (code, name, locked) values ('XT','虚构模板',false) returning id")).id;

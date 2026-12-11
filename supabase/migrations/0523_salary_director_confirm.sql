@@ -84,7 +84,7 @@ end $$;
 -- 支出确认：只有中心负责人已确认的月份才能点；之后照 0187 / 0315 / 0362 的逻辑计入经费卡支出和劳务行、
 -- 生成人员经费排布、写事件，并私信每人工资条
 create or replace function confirm_salary_month(p_month date) returns void language plpgsql security definer set search_path = public as $$
-declare m salary_month; n int; nocard int; r record; ym text := to_char(p_month, 'YYYY-MM');
+declare m salary_month; n int; nocard int; r record; ym text := to_char(p_month, 'YYYY-MM'); gone text;
 begin
   perform need_perm('salary.manage');
   select * into m from salary_month where month = p_month for update;
@@ -95,6 +95,11 @@ begin
   if exists (select 1 from labor_entry where month = p_month and status = 'pending') then
     raise exception '本月还有 % 笔课题提报的劳务待确认，先确认或退回', (select count(*) from labor_entry where month = p_month and status = 'pending');
   end if;
+  -- 0461：先剔除这个月之前已离开的人（离开当月照发）
+  with x as (delete from salary_line l using person p
+             where p.id = l.person_id and l.month = p_month and p.status = 'left' and coalesce(p.left_on, '-infinity'::date) < p_month
+             returning p.name)
+  select string_agg(name, '、') into gone from x;
   update salary_month set status = 'confirmed', confirmed_by = app_uid(), confirmed_at = now() where month = p_month;
   n := salary_staff_sync(p_month);
   select count(*) into nocard from labor_entry where month = p_month and status = 'confirmed' and card_id is null;
@@ -110,7 +115,7 @@ begin
   if nocard > 0 then
     perform notify_user(app_uid(), format('%s 工资表已确认：有 %s 笔劳务还没挂上经费卡（学校未下达），登记下达挂卡后自动进人员经费排布', ym, nocard));
   end if;
-  perform emit_event('salary_month', null, 'confirmed', 'approved', 'confirmed', jsonb_build_object('month', p_month, 'staff_rows', n, 'no_card', nocard));
+  perform emit_event('salary_month', null, 'confirmed', 'approved', 'confirmed', jsonb_build_object('month', p_month, 'staff_rows', n, 'no_card', nocard, 'removed_left', gone));
 end $$;
 
 -- 撤回确认：回到草稿，要重新走中心负责人确认；这个月生成、还没进发放表的排布一并删掉

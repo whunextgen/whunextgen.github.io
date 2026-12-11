@@ -117,10 +117,18 @@ await st(s2, 'accepted');
 const a2 = (await one("select a.id from achievement a join milestone m on m.id = a.accept_id where m.submission_id = $1", [s2])).id;
 const o2 = await one('select * from outcome where achievement_id = $1', [a2]);
 ok(o2 && o2.level === 2 && o2.id !== o1.id, '同单元同级第二项成果另起一条');
+// z 线：录用（achievement.created）即排网站论文 PR，每项成果一条
+const paperQ = async (ach) => (await one("select count(*)::int c from site_change where kind = 'paper_add' and obj_id = $1", [ach])).c;
+eq(await paperQ(a1), 1, '录用即排网站论文 PR');
+eq(await paperQ(a2), 1, '第二项成果也排');
 await call(E, 'select check_outcome($1, true)', [o1.id]);
 await call(E, 'select check_outcome($1, true)', [o2.id]);
 eq((await sys('select coin_mint_tick() n'))[0].n, 2, '两项成果各铸一次');
 eq((await sys('select coin_mint_tick() n'))[0].n, 0, '不重复');
+// z 线：成果核对之后才投入的不铸
+await q("insert into unit_coin(project_id, kind, amount, user_id) values($1,'invest',10,$2)", [U, P]);
+eq((await sys('select coin_mint_tick() n'))[0].n, 0, '核对之后才投入的不铸');
+eq((await one("select count(*)::int c from coin_ledger where kind = 'mint' and user_id = $1", [P])).c, 0);
 ok(await outbox(A, /铸币到账/), '得币的人收到');
 // 撤销录用：成果标为已撤回，新论文通知和组内宣传的关联保留
 const post = (await one("insert into paper_post(user_id, hf_id, brief, status, achievement_id) values($1,'2612.00001','虚构','open',$2) returning id", [A, a2]).catch(() => null))?.id;
@@ -133,6 +141,13 @@ await raises(/录用已撤销，不再核对/, () => call(E, 'select check_outco
 // 再录用：接回原成果
 await st(s2, 'accepted');
 eq((await one('select withdrawn_at from achievement where id = $1', [a2])).withdrawn_at, null, '重新录用接回原成果');
+eq(await paperQ(a2), 1, '接回（achievement.restored）不重复排网站论文 PR');
+await q("update site_change set state = 'merged' where kind = 'paper_add' and obj_id = $1", [a2]);
+await sys("select emit_event('achievement', $1, 'restored', 'withdrawn', 'accepted')", [a2]);
+eq(await paperQ(a2), 1, 'PR 已合并的成果不再排');
+await q("delete from site_change where kind = 'paper_add' and obj_id = $1", [a2]);
+await sys("select emit_event('achievement', $1, 'restored', 'withdrawn', 'accepted')", [a2]);
+eq(await paperQ(a2), 1, '撤回后接回、还没排过的照样排');
 
 // ---------- 六、从 Aldine 交录用稿 ----------
 const s3 = await sub('虚构论文三');

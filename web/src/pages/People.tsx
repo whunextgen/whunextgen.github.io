@@ -4,6 +4,7 @@ import { ArrAdmin } from '../arr';
 import { ActionDialog, Badge, Empty, Loading, PERSON, Tile, can, day, type Field } from '../ui';
 import { t } from '../i18n';
 import { topicHref } from '../nav';
+import { AldineManual } from '../aldineManual';
 
 const KIND: Record<string, string> = { ...PERSON, external: t('外部人员') };
 const KINDS = Object.entries(KIND);
@@ -70,6 +71,7 @@ export function People({ me }: { me: Me }) {
       <div className="top"><h2>{t('人员档案')}</h2>{edit && <div className="acts"><button onClick={() => setAct(add)}>{t('登记人员')}</button></div>}</div>
       <p className="lede">{t('每人一条档案，独立于账号：可以先登记、后登录。类别和状态以档案为准，账号上的身份跟着档案变；档案登记为已离开，账号随即停用。没有档案的人用飞书登录后不能直接进入，须在这里确认。')}</p>
       <p className="hint">{t('研究单元和课题的名单、试做、双选意向、研讨会组织者都挂在档案上：没登录过的在岗人员也可以被加进名单、设为组织者，本人登录后自动对上。档案登记为已离开时，名单里记为离开（不删），进行中的试做终止，未处理的意向撤回，组织者移除。')}</p>
+      <AldineManual kind="token" />
       <div className="tiles">
         <Tile k={t('在岗')} v={on.filter((p) => p.status === 'active').length} f={t('另有非编 {length} 人', { length: on.filter((p) => p.status === 'offroll').length })} />
         <Tile k={t('待人事确认')} v={pending.length} tone={pending.length ? 'warn' : undefined} f={t('已登录、没有档案')} />

@@ -21,7 +21,7 @@ export function validateExtraction(value,source,warnings=[]){
 export const TOKROUTER_BASE_URL='https://tokrouter.ai/api/v1';
 export const tokRouterConfigured=env=>Boolean(env.TOKROUTER_API_KEY?.trim()&&env.TOKROUTER_MODEL?.trim());
 
-export async function extractTokRouter(mail,attachments,{apiKey,model,fetcher=fetch,parse}={}){
+export async function extractTokRouter(mail,attachments,{apiKey,model,fetcher=fetch,parse,onUsage}={}){
  apiKey=apiKey?.trim();
  model=model?.trim();
  if(!tokRouterConfigured({TOKROUTER_API_KEY:apiKey,TOKROUTER_MODEL:model}))throw new ExtractionError('请配置 TokRouter API 密钥和模型 ID');
@@ -33,9 +33,11 @@ export async function extractTokRouter(mail,attachments,{apiKey,model,fetcher=fe
  try{r=await fetcher(TOKROUTER_BASE_URL+'/chat/completions',{method:'POST',redirect:'error',headers:{authorization:'Bearer '+apiKey,'content-type':'application/json'},signal:AbortSignal.timeout(45000),body:JSON.stringify({model,temperature:0,max_tokens:3500,response_format:{type:'json_object'},messages:[{role:'system',content:SYSTEM_PROMPT},{role:'user',content:JSON.stringify(payload)}]})});}catch(e){throw new ExtractionError(['TimeoutError','AbortError'].includes(e?.name)?'TokRouter 请求超时':'无法连接 TokRouter');}
  if(!r.ok){
   const reason={401:'密钥无效',402:'余额不足',403:'无访问权限',404:'模型或服务不可用',429:'请求受限',503:'服务暂不可用'}[r.status];
-  throw new ExtractionError(reason?'TokRouter '+reason:'TokRouter 请求失败'+(Number.isInteger(r.status)?'（HTTP '+r.status+'）':''));
+  const err=new ExtractionError(reason?'TokRouter '+reason:'TokRouter 请求失败'+(Number.isInteger(r.status)?'（HTTP '+r.status+'）':''));err.status=r.status;throw err;
  }
  let data;try{data=await r.json();}catch{throw new ExtractionError('TokRouter 返回了无法解析的响应');}
+ // 用量交给调用方记到 API 资源（0510）
+ if(onUsage)try{await onUsage({model:data.model||model,input:Number(data.usage?.prompt_tokens)||0,output:Number(data.usage?.completion_tokens)||0});}catch{}
  if(data.choices?.[0]?.finish_reason==='length')throw new ExtractionError('模型输出超过长度上限，请缩短材料后再试');
  if(data.choices?.[0]?.finish_reason!=='stop')throw new ExtractionError('模型响应未完整结束');
  let result;try{result=JSON.parse(data.choices[0].message.content);}catch{throw new ExtractionError('模型未返回有效JSON');}

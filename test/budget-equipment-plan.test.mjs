@@ -244,4 +244,17 @@ assert.ok(proj.includes("assets: ['topic_asset']") && proj.includes('<EquipPlan 
 assert.ok(reqs.includes('item_id: pickedLine?.asset'), '支出申请页：设备行选资源计划里的一项'); n++;
 for (const f of ['web/src/pages/EquipPlan.tsx', 'web/src/pages/Account.tsx', 'web/src/pages/Project.tsx', 'web/src/pages/Requests.tsx', 'supabase/migrations/0313_equipment_plan.sql', 'docs/manual/resource.md']) { assert.ok(!/请假|缺席|补看/.test(readFileSync(f, 'utf8')), `${f} 不用请假、缺席、补看`); n++; }
 
+// ---------- z 线：支出申请没挂课题时，到货按资源计划所在预算行补上课题，课题负责人收到到货通知；填了在用研究单元也不报错 ----------
+{
+  const b3 = await ins("insert into budget_line_item (line_id, name, qty, unit_price, unit_id, sort) values ($1, '虚构服务器丙', 1, 900, $2, 9)", [L1, U1]);
+  await q('create temp table zr as select * from expense_request where id = $1', [R1]);
+  await q("update zr set id = gen_random_uuid(), line_item_id = $1, project_id = null, status = 'committed'", [b3]);
+  const R3 = (await one('insert into expense_request select * from zr returning id')).id;
+  await q("delete from feishu_outbox");
+  const SID3 = (await as(RA, () => one("select receive_line_item($1, 1, 900, null, '2027-02-02', null, $2) v", [b3, U1]))).v;
+  assert.deepEqual(await one('select project_id, unit_id, budget_line_id, line_item_id, expense_request_id from resource_stock where id = $1', [SID3]),
+    { project_id: P1, unit_id: U1, budget_line_id: L1, line_item_id: b3, expense_request_id: R3 }, '到货补上课题和预算行'); n++;
+  assert.equal((await one("select count(*)::int c from feishu_outbox where user_id = $1 and payload::text like '%虚构服务器丙%已到货%'", [O])).c, 1, '课题负责人收到到货通知'); n++;
+}
+
 console.log(`budget-equipment-plan：${n} 项断言全部通过`);
