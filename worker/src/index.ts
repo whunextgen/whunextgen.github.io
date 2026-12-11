@@ -3697,7 +3697,7 @@ async function unitRoster(run: Run, uid: string, unit: string): Promise<[string,
 type AldineProjectRow = { id: string; name: string; ownerName?: string | null; access?: string; lastEdit?: { at?: string } | null; createdAt?: string };
 
 // 编译 main、取编出的 PDF 和 main 的版本号（阶段稿、录用稿共用）。since：上一次没编完时的起始时刻；还在编的返回 pending
-async function compileFetch(s: AldineSession, id: string, since: number | null, wait: number, now: () => number, onQuota?: () => Promise<unknown>):
+async function compileFetch(s: AldineSession, id: string, since: number | null, wait: number, now: () => number, onQuota?: () => Promise<unknown>, onFail?: (o: CompileOutcome) => Promise<unknown>):
   Promise<{ pending: number } | { pdf: Uint8Array; commit: string; o: { pages: number | null; problems: number } }> {
   const t0 = now();
   let res: AldineCompile | null = null;
@@ -3718,6 +3718,8 @@ async function compileFetch(s: AldineSession, id: string, since: number | null, 
   const o = compileOutcome(res, id);
   // 额度用完：报给正则，资源岗收到通知（0480）
   if (o.kind === 'quota' && onQuota) await onQuota().catch(() => null);
+  // 编译没成：记一条（#275），研究单元负责人可查；记不下不影响给调用方的回话
+  if (o.kind !== 'ok' && onFail) await onFail(o).catch(() => null);
   if (o.kind !== 'ok') throw refuseAgent(compileFailMessage(o));
   if (!safeOutputUrl(o.pdfUrl, id)) throw refuseAgent('Aldine 给的 PDF 地址不对');
   const [pdf, head] = await Promise.all([s.bytes(o.pdfUrl, MATERIAL_MAX, PDF_FETCH_MS), s.json<AldineCommit[]>(`/api/projects/${id}/log?branch=main&limit=1`)]);
@@ -3828,7 +3830,8 @@ async function agentTool(run: Run, who: TokenWho, name: string, a: Record<string
       if (bound?.a && bound.a !== f.aldine) throw refuseAgent(`本研究单元绑定的 Aldine 项目是 ${bound.a}，只能从这个项目交；要换项目，请负责人先在研究单元主页改绑定`);
       const id = f.aldine, wait = ext.compileWaitMs ?? ALDINE_MCP_WAIT_MS;
       const got = await aldine(async (s) => {
-        const c = await compileFetch(s, id, since, wait, now, () => run(uid, 'select public.aldine_quota_report($1::text, $2::text::uuid)', [id, f.project]));
+        const c = await compileFetch(s, id, since, wait, now, () => run(uid, 'select public.aldine_quota_report($1::text, $2::text::uuid)', [id, f.project]),
+          (o) => recordAldineCompileFail(run, uid, id, who.token_id, f.project, o));
         if ('pending' in c) return c;
         const { pdf, commit, o } = c;
         // 有改动的成员：给了的照用；没给的按自上一份阶段稿（本期以前、同一个项目）以来的提交人对到名单，没有新提交的沿用本期已交的，再没有的记本人
@@ -3869,7 +3872,8 @@ async function agentTool(run: Run, who: TokenWho, name: string, a: Record<string
       const [m] = await run(uid, 'select project_id, title, aldine from public.accepted_aldine_meta($1::text::uuid, $2::text)', [sub, a.aldine ? String(a.aldine) : null]);
       const id = String(m?.aldine ?? a.aldine ?? '');
       if (!ALDINE_PROJECT_RE.test(id)) throw refuseAgent('研究单元还没有绑定 Aldine 项目：请负责人先在研究单元主页绑定，或传 aldine');
-      const got = await aldine((s) => compileFetch(s, id, since, ext.compileWaitMs ?? ALDINE_MCP_WAIT_MS, now, () => run(uid, 'select public.aldine_quota_report($1::text, null)', [id])));
+      const got = await aldine((s) => compileFetch(s, id, since, ext.compileWaitMs ?? ALDINE_MCP_WAIT_MS, now, () => run(uid, 'select public.aldine_quota_report($1::text, null)', [id]),
+        (o) => recordAldineCompileFail(run, uid, id, who.token_id, null, o)));
       if ('pending' in got) { pending = got.pending; return { status: 'compiling', since: got.pending, note: 'Aldine 还在编译。过半分钟用同样的参数、带上 since 再调一次 aldine_accepted。' }; }
       let r: { achievement: string };
       try { r = await saveAcceptedAldineWith(run, ext.drive, uid, sub, id, got.commit, got.pdf); }
