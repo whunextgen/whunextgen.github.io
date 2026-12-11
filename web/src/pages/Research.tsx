@@ -9,6 +9,7 @@ import { SelectPage } from '../select';
 import { UnitApplyCard } from './Apply';
 import { t, tn } from '../i18n';
 import { RESEARCH_TABS, researchHref, topicHref, type ResearchTab } from '../nav';
+import { SiteDrift } from '../siteDrift';
 
 // 「研究」一组：研究目录（#/research，三栏：目录、双选、研究单元申请）、研究纵览（#/s-research）、成果（#/outcome，原里程碑与成果 #/milestones）。
 // 课题管钱，研究单元管迭代：这几页只看迭代（状态、本期阶段稿和双周表、投稿），不列任何预算数字；钱在课题页和「经费使用」。
@@ -192,6 +193,7 @@ export function MilestonesPage({ me }: { me: Me }) {
     <>
       <div className="top"><h2>{t('成果')}</h2></div>
       <p className="lede">{t('投稿、评审结果、被拒、录用、发表都是研究单元迭代时间线上的点，可以重复。打点在研究单元主页「里程碑与成果」标签，负责人、名单里的人和中心负责人可以打；录用、发表自动生成成果。平行投稿报备挂在投稿点下，论文支持挂在成果下。')}</p>
+      <SiteDrift scope="achievement" />
       <section className="card" id="sec-outcome-links"><h3>{t('从这里办')} <span className="h3sub">{t('宣传、论文支持、平行投稿报备')}</span></h3>
         <ul className="ov-list">{OUTCOME_LINKS.map(([href, label, note]) => <li key={href}><a href={href}>{label}</a><span className="sub2">{note}</span></li>)}</ul></section>
       <section className="card"><h3>{t('最近的里程碑')}</h3><MilestoneFeed /></section>
