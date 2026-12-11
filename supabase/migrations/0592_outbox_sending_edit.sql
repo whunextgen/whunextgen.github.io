@@ -1,4 +1,4 @@
--- 0345 组内宣传 #254 后续：发送中断不重发、旧的就地改写函数认 sending
+-- 0592 组内宣传 #254 后续：发送中断不重发、旧的就地改写函数认 sending
 -- 一、outbox_take_lane（outbox_take 委托它）：worker 认领（queued -> sending）后、调 outbox_done 前中断的，30 分钟后原来放回队列，
 --     这一行会再发一次；重新认领也把 attempts 加一，与注释「不算一次失败」不符。
 --     改为置 failed 等人工核对：可能已经发出去，宁可让人在群通知记录里看一眼，不自动重发。
@@ -9,6 +9,7 @@
 --     涉及 0273 paper_post_edit_card、0264 session_refresh_agenda、0259 session_refresh_cards。
 -- 三、手册与实现不一致：手册写「申请提交后不能改挂关联的成果」，0319 的 resubmit_promotion
 --     却接受新成果。按手册的口径收紧：重提沿用原来的关联；另传一项成果直接拒绝，要换请撤回后重新发起。
+-- 指南：已同步（web/src/guide.tsx「组内宣传与发通知」写明从成果发起、申请提交后不能改挂关联成果；docs/manual/unit-owner.md 同步）
 
 -- ---------- 一、认领后没回音的不再自动重发 ----------
 -- outbox_take 委托 outbox_take_lane，这里只改 lane 里的「30 分钟没回音」那一段，其余（分道、退避、过期时间）照 0341。
@@ -129,4 +130,3 @@ begin
   where id = p.id returning * into p;
   perform promotion_tell_approver(p, format('组内宣传第 %s 号已按退回意见修改，重新提交（上次意见：%s）', p.seq, coalesce(p.note, '—')));
 end $$;
-
