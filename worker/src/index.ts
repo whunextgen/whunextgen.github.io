@@ -1733,10 +1733,11 @@ export async function saveAldineSnapshotWith(run: Run, drive: DriveOps, uid: str
 
 // ---------- 交上来的版本号回 Aldine 核对（#275，xa_ald_commit）----------
 // 只用 Aldine 已有的接口：GET /api/projects/<id>/log?branch=main（与交阶段稿、双周表、每日巡检读提交同一处）。
-// 版本号在记录里就是「真在这个项目里」；不在就是伪造或抄错了。读不到 Aldine 时**不放行**：
-// 放行的话，Aldine 一断，伪造的版本号就能混进来，这条核对等于没有。宁可让人稍后再交，也不收没核过的。
+// 版本号在记录里就是「真在这个项目里」；不在就是伪造或抄错了。读不到 Aldine 时照常收下，记为「未核对」，
+// 留在 aldine_commit_unverified 里由负责人补核（交阶段稿有截止时间，不因 Aldine 一时读不到而拒收）。
 export const ALDINE_COMMIT_MISSING = 'Aldine 里没有这个版本号，请在 Aldine 里重新编译后再交（版本号以 Aldine 提交记录里的为准）';
 export const ALDINE_COMMIT_UNREACHABLE = '暂时读不到 Aldine 的提交记录，请稍后再交；版本号还没有核对过，这次没有收';
+export const ALDINE_COMMIT_UNVERIFIED = '已收下；暂时读不到 Aldine 的提交记录，版本号记为未核对，研究单元负责人可补核';
 // 提交记录里有没有这个版本号（纯函数，测试直接用）
 export function aldineCommitKnown(log: unknown, hash: string): boolean {
   const want = String(hash ?? '').trim().toLowerCase();
@@ -1777,7 +1778,7 @@ export async function recordAldineCompileFail(run: Run, uid: string, aldine: str
   // 只有 failed 带错误明细；quota、stale 只记事实
   const errs = o.kind === 'failed' ? o.errors.slice(0, 5) : [];
   const error = o.kind === 'failed' && o.error ? String(o.error) : null;
-  await run(uid, 'select public.aldine_compile_fail($1::text, $2::text::uuid, $3::text, $4::text::uuid, $5::text::jsonb, $6::text)',
+  await run(uid, 'select public.aldine_compile_fail($1::text, $2::text, $3::text, $4::text::uuid, $5::text::jsonb, $6::text)',
     [aldine, tokenId, o.kind, unit, JSON.stringify(errs), error?.slice(0, 300) ?? null]).catch((e) => console.error('记编译失败', e));
 }
 
@@ -3972,16 +3973,25 @@ export async function fileRoutes(req: Request, url: URL, d: FileDeps, uid: strin
     const bytes = new Uint8Array(await form.file.arrayBuffer());
     if (!bytes.byteLength || bytes.byteLength > MATERIAL_MAX) return json({ error: '阶段稿的 PDF 不超过 50MB' }, 400, cors);
     if (!isPdfBytes(bytes)) return json({ error: '收到的不是 PDF，请在 Aldine 里重新编译后再交' }, 400, cors);
-    // 版本号回 Aldine 核对（#275）：不在绑定项目的提交记录里就不收；读不到 Aldine 也不收（理由见 verifyAldineCommitAt）
+    // 版本号回 Aldine 核对（#275）：不在绑定项目的提交记录里就不收；
+    // 读不到 Aldine（或没接上 Aldine）时照常收下，记一条「未核对」（aldine_commit_unverified），负责人可查可补核
+    let unverified: string | null = d.aldine ? null : 'Aldine 未接上';
     if (d.aldine) {
       try { await verifyAldineCommitAt(d.run, uid, form, d.aldine); }
       catch (e) {
-        if (e instanceof AldineCommitUnknown) return json({ error: e.message }, e.status, cors);
-        throw e;
+        if (!(e instanceof AldineCommitUnknown)) throw e;
+        if (e.status !== 503) return json({ error: e.message }, e.status, cors);
+        unverified = '读不到 Aldine 的提交记录';
       }
     }
-    try { return json({ result: await saveAldineSnapshotWith(d.run, d.drive, uid, form, bytes) }, 200, cors); }
+    let result: Awaited<ReturnType<typeof saveAldineSnapshotWith>>;
+    try { result = await saveAldineSnapshotWith(d.run, d.drive, uid, form, bytes); }
     catch (e) { if (e instanceof DriveError) return json({ error: e.message }, 502, cors); throw e; }
+    if (unverified) {
+      await d.run(uid, 'select public.aldine_commit_unverified_note($1::text, $2::text, $3::text::uuid, $4::text)', [form.aldine, form.commit, form.project, unverified])
+        .catch((e) => console.error('记未核对', e));
+    }
+    return json({ result, ...(unverified ? { unverified: true, note: ALDINE_COMMIT_UNVERIFIED } : {}) }, 200, cors);
   }
   // 从 Aldine 交录用稿（0373）：浏览器用本人的 Aldine 登录编译取得 PDF，连同投稿登记、项目、版本号交上来
   if (url.pathname === '/api/accepted-aldine' && req.method === 'POST') {

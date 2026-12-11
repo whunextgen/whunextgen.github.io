@@ -260,7 +260,8 @@ select f.unit_id,
    and (app_role() = 'director'
         or has_perm('resource.grant')
         or can_manage_unit(f.unit_id)
-        or is_on_project(f.unit_id))
+        or is_on_project(f.unit_id)
+        or f.user_id = app_uid())
  group by f.unit_id, u.name, f.aldine, f.kind, (f.at at time zone 'Asia/Shanghai')::date;
 
 create or replace view api.aldine_commit_unverified as
@@ -299,6 +300,9 @@ select t.id,
   from arxiv_template_version t
   left join person p on p.user_id = t.by_user
  where app_role() is not null;
+
+select seal('aldine_compile_fail', 'arxiv_template_version', 'aldine_commit_unverified');
+grant select on api.aldine_compile_fail, api.aldine_compile_fail_daily, api.aldine_commit_unverified, api.arxiv_template_version to app_api;
 
 select expose('aldine_compile_fail(text, text, text, uuid, jsonb, text)');
 select expose('aldine_commit_unverified_note(text, text, uuid, text)');

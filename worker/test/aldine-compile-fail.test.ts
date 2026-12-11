@@ -75,6 +75,12 @@ await db.exec(`select set_config('app.uid', '', false);`);
 { const r = (await db.query<any>('select count(*)::int as c from api.aldine_compile_fail')).rows[0];
   eq(Number(r.c), 0, '没登录看不到'); }
 
+// ---------- 读不到 Aldine 时照常收下，记一条「未核对」 ----------
+await db.exec(`select set_config('app.uid', 'aaaaaaaa-1111-4111-8111-111111111111', false);`);
+await db.exec(`select aldine_commit_unverified_note('demoproj01', '${'a'.repeat(40)}', null, '读不到 Aldine 的提交记录');`);
+{ const r = (await db.query<any>('select commit, checked, reason from aldine_commit_unverified order by id desc limit 1')).rows[0];
+  eq([r?.commit, r?.checked, r?.reason], ['a'.repeat(40), false, '读不到 Aldine 的提交记录'], '记了一条未核对'); }
+
 // ---------- 模板版本号登记 ----------
 await db.exec(`select set_config('app.uid', 'aaaaaaaa-1111-4111-8111-111111111111', false);`);
 
