@@ -7,8 +7,13 @@
 --   三、没设联席会议群时改为私信有表决权的成员和中心负责人，其中没有飞书编号的成员收不到，原来只写数据库日志；
 --       现在在 api.council_info 给出这些人的名字，联席会议页上提示：没选群，谁收不到。
 --   四、联席会议成员的私信卡片修改（session_refresh_cards）插入时没带 user_id，取件时不会按收件人现在的 union_id 重新定目标；补上。
+--       以 0592 的 session_refresh_cards（发送中也另写 edit_of）为底，只加 user_id。
+-- 指南：已同步（web/src/guide.tsx「联席会议名单」写明先录入再启用、空名单暂按身份、没选群时私信不到的人；docs/manual 同步）
 
-insert into path_param (key, value) values ('council_roster_on', 'false') on conflict (key) do nothing;
+-- 开关的初值：上线时名单里已有人在册的（现在就按名单），照旧启用，不让上线这一刻悄悄改回按身份；空名单的从关着开始
+insert into path_param (key, value)
+  values ('council_roster_on', to_jsonb(exists (select 1 from council_member where removed_at is null)))
+  on conflict (key) do nothing;
 
 -- 名单的开关：只有在这里打开、且名单里有人在册，才算按名单
 create function council_roster_switch() returns boolean language sql stable security definer set search_path = public as $$
@@ -60,7 +65,8 @@ begin
                   when o.payload->>'text' like '研讨会征稿提醒：' || session_name(m.kind, m.seminar) || '的报告 %会议 ' || bj_at(p_old_start) || '%' then 'remind'
                   when m.kind = 'lecture' and o.payload->>'text' like '讲座预告：周日讲座 ' || bj_at(p_old_start) || '%' then 'preview' end) as kind
            from feishu_outbox o
-           where o.status = 'sent' and not (o.payload ? 'edit_of') and o.payload ? 'card'
+           -- 发送中（sending）与已发出一样：worker 已读走原 payload，改的新内容另写一条 edit_of（0592）
+           where o.status in ('sent', 'sending') and not (o.payload ? 'edit_of') and o.payload ? 'card'
              and (o.payload->'ref'->>'session' = m.id::text or (o.payload->'ref' is null and o.created_at > now() - interval '30 days')) loop
     k := r.kind;
     if k is null or (r.payload->'ref'->>'session' is not null and r.payload->'ref'->>'session' <> m.id::text) then continue; end if;
