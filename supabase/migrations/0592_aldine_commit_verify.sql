@@ -1,9 +1,12 @@
--- 0521 Aldine 交稿版本号回核对（#275）
+-- 0592 Aldine 交稿版本号回核对（#275）
+-- 指南：已同步（交稿、编译失败留痕、模板版本登记都在后台做，成员可见流程不变）
 --
 -- 版本号回核对本身在 worker 里做：拿到交稿先问 Aldine 这个 commit 在不在，
--- 不在就当场拒收，不落快照。库里只留两样东西：
+-- 不在就当场拒收，不落快照；Aldine 读不到时照常收下并记一条「未核对」。
+-- 库里留三样东西：
 --   1. 编译失败的痕迹（谁、哪台机器、哪次令牌、什么错），供后续运维复盘；
---   2. 模板（仓库 / NAS 两处）的版本号登记，改版才记一行，同版本不重复记。
+--   2. 版本号没核上的交稿（Aldine 连不上时），等负责人补核；
+--   3. 模板（仓库 / NAS 两处）的版本号登记，改版才记一行，同版本不重复记。
 
 -- ---------------------------------------------------------------- 编译失败
 
@@ -40,7 +43,27 @@ create table if not exists arxiv_template_version (
 create index if not exists arxiv_template_version_where_at
   on arxiv_template_version (where_at, at desc);
 
-select seal('aldine_compile_fail', 'arxiv_template_version');
+-- ------------------------------------------------------- 版本号没核上的交稿
+-- Aldine 读不到时不再拒收阶段稿（这条待中心负责人定），先收下、记一条，负责人可查可补核。
+-- 有这一天这一条，就说明当天有交稿是没核过版本号进来的
+create table if not exists aldine_commit_unverified (
+  id bigint generated always as identity primary key,
+  at timestamptz not null default now(),
+  aldine text not null check (aldine ~ '^[a-z0-9]{4,20}$'),
+  unit_id uuid references project(id) on delete set null,
+  user_id uuid references app_user(id),
+  commit text not null,
+  reason text check (reason is null or length(reason) <= 300),
+  checked boolean not null default false,
+  checked_at timestamptz,
+  checked_by uuid references app_user(id)
+);
+
+create index if not exists aldine_commit_unverified_unit_at
+  on aldine_commit_unverified (unit_id, at desc);
+
+create index if not exists aldine_commit_unverified_waiting
+  on aldine_commit_unverified (checked, at desc);
 
 -- ------------------------------------------------------------ 记编译失败
 
@@ -54,7 +77,7 @@ create or replace function aldine_compile_fail(
 ) returns void
 language plpgsql
 security definer
-set search_path = public
+set search_path to public
 as $$
 declare
   v_kind text;
@@ -87,6 +110,61 @@ begin
 end;
 $$;
 
+-- -------------------------------------------------- 记一条「版本号没核上」
+
+create or replace function aldine_commit_unverified_note(
+  p_aldine text,
+  p_commit text,
+  p_unit uuid default null,
+  p_reason text default null
+) returns void
+language plpgsql
+security definer
+set search_path to public
+as $$
+declare
+  v_unit uuid;
+begin
+  if p_aldine is null or p_aldine !~ '^[a-z0-9]{4,20}$' then
+    return;
+  end if;
+  if p_commit is null or btrim(p_commit) = '' or length(p_commit) > 100 then
+    return;
+  end if;
+
+  v_unit := p_unit;
+  if v_unit is not null and not exists (select 1 from project where id = v_unit) then
+    v_unit := null;
+  end if;
+
+  insert into aldine_commit_unverified (aldine, unit_id, user_id, commit, reason)
+  values (p_aldine, v_unit, app_uid(), btrim(p_commit), left(p_reason, 300));
+end;
+$$;
+
+-- ----------------------------------------------- 补核通过（负责人手动标一条）
+
+create or replace function aldine_commit_unverified_pass(p_id bigint) returns boolean
+language plpgsql
+security definer
+set search_path to public
+as $$
+declare n int;
+begin
+  if app_uid() is null then
+    raise exception '需要登录' using errcode = '42501';
+  end if;
+  if not (app_role() = 'director' or has_perm('resource.grant')) then
+    raise exception '没有补核版本号的权限' using errcode = '42501';
+  end if;
+  update aldine_commit_unverified
+     set checked = true, checked_at = now(), checked_by = app_uid()
+   where id = p_id and not checked;
+  get diagnostics n = row_count;
+  return n > 0;
+end;
+$$;
+
 -- ---------------------------------------------------- 记模板版本号（改版才记）
 
 create or replace function arxiv_template_note(
@@ -96,7 +174,7 @@ create or replace function arxiv_template_note(
 ) returns boolean
 language plpgsql
 security definer
-set search_path = public
+set search_path to public
 as $$
 declare
   v_where text;
@@ -167,8 +245,6 @@ select f.id,
         or is_on_project(f.unit_id)
         or f.user_id = app_uid());
 
-grant select on api.aldine_compile_fail to app_api;
-
 create or replace view api.aldine_compile_fail_daily as
 select f.unit_id,
        u.name as unit_name,
@@ -187,7 +263,28 @@ select f.unit_id,
         or is_on_project(f.unit_id))
  group by f.unit_id, u.name, f.aldine, f.kind, (f.at at time zone 'Asia/Shanghai')::date;
 
-grant select on api.aldine_compile_fail_daily to app_api;
+create or replace view api.aldine_commit_unverified as
+select v.id,
+       v.at,
+       v.aldine,
+       v.unit_id,
+       u.name as unit_name,
+       v.user_id,
+       p.name as user_name,
+       v.commit,
+       v.reason,
+       v.checked,
+       v.checked_at,
+       c.name as checked_name
+  from aldine_commit_unverified v
+  left join project u on u.id = v.unit_id
+  left join person p on p.user_id = v.user_id
+  left join person c on c.user_id = v.checked_by
+ where app_role() is not null
+   and (app_role() = 'director'
+        or has_perm('resource.grant')
+        or can_manage_unit(v.unit_id)
+        or is_on_project(v.unit_id));
 
 create or replace view api.arxiv_template_version as
 select t.id,
@@ -203,9 +300,9 @@ select t.id,
   left join person p on p.user_id = t.by_user
  where app_role() is not null;
 
-grant select on api.arxiv_template_version to app_api;
-
-grant execute on function aldine_compile_fail(text, text, text, uuid, jsonb, text) to app_api;
-grant execute on function arxiv_template_note(text, text, text) to app_api;
+select expose('aldine_compile_fail(text, text, text, uuid, jsonb, text)');
+select expose('aldine_commit_unverified_note(text, text, uuid, text)');
+select expose('aldine_commit_unverified_pass(bigint)');
+select expose('arxiv_template_note(text, text, text)');
 
 select rebuild_my_todo();
