@@ -45,7 +45,7 @@ export interface Env {
 export const DEFAULT_SITE = 'https://clain-finance.pages.dev';
 export let SITE = DEFAULT_SITE;
 
-export const VIEWS = new Set(['hr_summary','hr_interview_opportunity','hr_replacement_option','hr_interview_refusal_balance','hr_interview_trial_stats','hr_invitation_default','hr_interview_calendar','hr_mail_runner_state','hr_mail_job','hr_pending_work','hr_talent','hr_mail_pending','hr_mail_attachment','hr_navigation','hr_pending_account','hr_interview_load','hr_onboarding','hr_personal_status','hr_recruit_settings','hr_interviewer_direction','hr_direction','hr_directory','hr_profile','hr_group','hr_group_choice','hr_person_unit','hr_timeline', 'hr_roster_source', 'hr_mail','hr_invitation','hr_application', 'hr_score', 'hr_approval', 'hr_people', 'hr_record', 'hr_exit', 'hr_handover', 'hr_inbox', 'hr_event', 'hr_reminder', 'hr_option', 'hr_template', 'name_option', 'name_poll', 'palette_option', 'me', 'users', 'my_todo', 'object_events', 'event_queue', 'object_owner', 'card_pick', 'fund_project', 'card_school_subject', 'card_subject_map', 'card_income', 'subject', 'expense_type', 'card', 'cell', 'node', 'cap', 'rule', 'ruling',
+export const VIEWS = new Set(['hr_summary','hr_interview_opportunity','hr_replacement_option','hr_interview_refusal_balance','hr_interview_trial_stats','hr_invitation_default','hr_interview_calendar','hr_mail_runner_state','hr_mail_job','query_join_ask','hr_pending_work','hr_talent','hr_mail_pending','hr_mail_attachment','hr_navigation','hr_pending_account','hr_interview_load','hr_onboarding','hr_personal_status','hr_recruit_settings','hr_interviewer_direction','hr_direction','hr_directory','hr_profile','hr_group','hr_group_choice','hr_person_unit','hr_timeline', 'hr_roster_source', 'hr_mail','hr_invitation','hr_application', 'hr_score', 'hr_approval', 'hr_people', 'hr_record', 'hr_exit', 'hr_handover', 'hr_inbox', 'hr_event', 'hr_reminder', 'hr_option', 'hr_template', 'name_option', 'name_poll', 'palette_option', 'me', 'users', 'my_todo', 'object_events', 'event_queue', 'object_owner', 'card_pick', 'fund_project', 'card_school_subject', 'card_subject_map', 'card_income', 'subject', 'expense_type', 'card', 'cell', 'node', 'cap', 'rule', 'ruling',
   'request', 'request_event', 'procurement_event', 'budget_change', 'fund_event', 'person', 'pay_type', 'staff',
   'payroll_sheet', 'settlement', 'emergency', 'year_actual', 'settle_check',
   'template', 'template_cap', 'user_admin', 'outbox', 'project_tag', 'resource', 'allocation',
@@ -356,6 +356,7 @@ export const RPC: Record<string, [string, string][]> = {
   add_query_member: [['query', 'uuid'], ['user', 'uuid']],
   remove_query_member: [['query', 'uuid'], ['user', 'uuid']],
   ask_join_query: [['query', 'uuid'], ['note', 'text']],
+  decline_query_join: [['query', 'uuid'], ['user', 'uuid'], ['note', 'text']],
   close_pitch: [['pitch', 'uuid']],
   pitch_to_meeting: [['pitch', 'uuid'], ['event', 'uuid'], ['format', 'text']],
   record_attendance: [['kind', 'text'], ['seminar', 'text'], ['on', 'date'], ['title', 'text'], ['present', 'uuid[]'], ['leave', 'uuid[]'], ['absent', 'uuid[]'], ['speaker', 'uuid']],
@@ -4410,6 +4411,8 @@ export default {
     await step('feedbackReplySync', () => feedbackReplySync(env));
     // f 线（0403）：访问令牌快到期、已到期告诉本人
     await tick('f_tick');
+    // i 线（0450）：任务到期前、逾期，RA 考核小任务到期，岗位授权到期，写事件由事件规则私信
+    await tick('i_tick');
     // 中心负责人的授权：访问令牌离到期不足 40 分钟就换新，免得用到一半过期；刷新令牌随之换新
     await step('directorAuth', () => directorAuth(env, 40 * 60e3));
     // 会议排期（0252）：先同步中心日历（先读后写），再按时开会、散会、发征稿与预告；读完飞书会议（挂上会议号、自动签到）后发签到通知、更新现场卡片
