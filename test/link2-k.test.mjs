@@ -6,6 +6,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 const db = new PGlite();
 for (const f of readdirSync('supabase/migrations').sort()) await db.exec(readFileSync('supabase/migrations/' + f, 'utf8'));
+await db.exec("update path_param set value = jsonb_set(value, '{body}', value->'draft') where key in ('hr_mail_tpl_decline','hr_mail_tpl_fail','hr_mail_tpl_schedule')");
 const q = async (sql, p = []) => (await db.query(sql, p)).rows;
 const one = async (sql, p = []) => (await q(sql, p))[0];
 let n = 0;

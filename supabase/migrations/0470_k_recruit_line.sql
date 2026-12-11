@@ -36,12 +36,13 @@ alter table hr_application add column if not exists second_meeting_url text;
 
 -- ---------- 二、参数 ----------
 insert into path_param (key, value) values
+  -- 正文空着就不发；draft 是建议正文，中心负责人同意后再填进 body
   ('hr_mail_tpl_decline', jsonb_build_object('subject', '申请结果通知',
-    'body', E'{{姓名}}您好：\n\n感谢你对中心的关注和申请。经综合评估，这次暂时没有合适的安排。你的资料会保留在中心人才库中，以后有合适的机会会再联系你。\n\n祝好！')),
+    'body', '', 'draft', E'{{姓名}}您好：\n\n感谢你对中心的关注和申请。经综合评估，这次暂时没有合适的安排。你的资料会保留在中心人才库中，以后有合适的机会会再联系你。\n\n祝好！')),
   ('hr_mail_tpl_fail', jsonb_build_object('subject', '面试结果通知',
-    'body', E'{{姓名}}您好：\n\n感谢你参加中心的面试。经综合评估，这次没有通过。你的资料会保留在中心人才库中，以后有合适的机会会再联系你。\n\n祝好！')),
+    'body', '', 'draft', E'{{姓名}}您好：\n\n感谢你参加中心的面试。经综合评估，这次没有通过。你的资料会保留在中心人才库中，以后有合适的机会会再联系你。\n\n祝好！')),
   ('hr_mail_tpl_schedule', jsonb_build_object('subject', '{{轮次}}时间确认',
-    'body', E'{{姓名}}您好：\n\n你的{{轮次}}时间已确定：{{时间}}（北京时间）。\n视频会议：{{会议链接}}\n\n如需调整，请直接回复本邮件。')),
+    'body', '', 'draft', E'{{姓名}}您好：\n\n你的{{轮次}}时间已确定：{{时间}}（北京时间）。\n视频会议：{{会议链接}}\n\n如需调整，请直接回复本邮件。')),
   ('hr_auto_admit_on_pass', 'true'::jsonb)
 on conflict (key) do nothing;
 
