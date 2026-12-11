@@ -1,10 +1,11 @@
 import {gmailSendAuthorized} from './hr-gmail-oauth.mjs';
-import {sendGmailInvitation} from './hr-gmail-api.mjs';
+import {sendGmailInvitation,resolveMailOwnerId} from './hr-gmail-api.mjs';
 
 // The local preview may contain real applicants. Process only the configured test recipient.
 export async function deliverLocalTestInvitation(local, tokenPath, recipient) {
  if (!recipient || !await gmailSendAuthorized(tokenPath)) return;
- const hr = local.accounts.find(account => account.key === 'hr').id;
+ const hr = await resolveMailOwnerId(local);
+ if (!hr) return;
  const item = await local.service(hr, async tx => {
   const {rows:[invitation]} = await tx.query(`
    select i.* from hr_invitation i join hr_application a on a.id=i.application_id

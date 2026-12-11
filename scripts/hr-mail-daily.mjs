@@ -1,10 +1,9 @@
 // Deterministic background runner. No agent or MCP client is involved.
 import {extractConfiguredMail,ExtractionError,mailAiConfig} from './hr-tokrouter.mjs';
-import {syncGmailApi} from './hr-gmail-api.mjs';
+import {syncGmailApi,resolveMailOwnerId} from './hr-gmail-api.mjs';
 import {syncConnectedMail} from './hr-mail-connected.mjs';
 export function createMailJobs(local,{env=process.env,extract=(mail,attachments)=>extractConfiguredMail(mail,attachments,mailAiConfig(env)),sync=syncConnectedMail}={}){
- const uid=local.accounts.find(a=>a.key==='hr')?.id;
- const q=(s,p=[])=>local.run(uid,async tx=>(await tx.query(s,p)).rows);
+ const q=async(s,p=[])=>{const uid=await resolveMailOwnerId(local);return local.run(uid,async tx=>(await tx.query(s,p)).rows);};
  let running=null;
  const syncEnabled=()=>env.HR_GMAIL_ENABLED==='on'&&!!env.HR_GMAIL_TOKEN_FILE||env.HR_IMAP_ENABLED==='on';
  const extractionMode=()=>env.HR_MAIL_AI_ENABLED ?? env.HR_TOKROUTER_ENABLED;
@@ -54,7 +53,7 @@ export function createMailJobs(local,{env=process.env,extract=(mail,attachments)
   return manualRun;
  };
  const work=async()=>{
- if(!uid)return;
+ if(!await resolveMailOwnerId(local))return;
  await q('select hr_mail_runner_heartbeat($1,$2)',[!!syncEnabled(),autoExtractEnabled()]);
  for(const kind of ['sync','extract']){
  if(kind==='sync'&&!syncEnabled()||kind==='extract'&&!autoExtractEnabled())continue;
