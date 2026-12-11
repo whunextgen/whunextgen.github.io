@@ -34,7 +34,7 @@ export function FeedbackButton({ me, title }: { me: Me; title: string }) {
 // 回复由正则发到 GitHub 议题下（署名只写角色），提交人收到私信；选「回复并关闭」的同时关闭议题
 interface Reply { id: string; body: string; close: boolean; status: 'queued' | 'sent' | 'failed'; tries: number; last_error: string | null; comment_url: string | null;
   created_at: string; sent_at: string | null; author_role: 'owner' | 'director'; author_name: string | null }
-interface Row extends Mine { page: string | null; page_title: string | null; user_name: string | null; owner_name: string | null; can_reply: boolean }
+interface Row extends Mine { page: string | null; page_title: string | null; user_name: string | null; owner_name: string | null; can_reply: boolean; needs_kind?: boolean }
 const replies = (v: unknown): Reply[] => { if (Array.isArray(v)) return v as Reply[]; if (typeof v === 'string') { try { const x = JSON.parse(v); return Array.isArray(x) ? x : []; } catch { return []; } } return []; };
 // 北京时间
 const bj = (v: string | null) => (v ? new Date(v).toLocaleString(LOCALE, { timeZone: 'Asia/Shanghai', hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—');
@@ -79,7 +79,7 @@ function FeedbackItem({ r, onDone }: { r: Row; me: Me; onDone: () => void }) {
   return (
     <section className="card" style={{ marginBottom: 12, padding: '12px 16px' }}>
       <p style={{ margin: 0 }}><b>{t('第 {seq} 号', { seq: r.seq })}</b>
-        <span className="sub2"> · {bj(r.created_at)} {t('北京时间')} · {r.page_title || r.page || '—'}{r.user_name && !r.mine ? ` · ${t('提交人 {name}', { name: r.user_name })}` : ''} · {t('负责：{name}', { name: r.owner_name ?? t('济民（中台程序）') })}</span>
+        <span className="sub2"> · {bj(r.created_at)} {t('北京时间')} · {r.page_title || r.page || '—'}{r.user_name && !r.mine ? ` · ${t('提交人 {name}', { name: r.user_name })}` : ''} · {t('负责：{name}', { name: r.owner_name ?? t('中心负责人') })}</span>
         {' · '}{r.issue_url ? <a href={r.issue_url} target="_blank" rel="noreferrer">{t('议题 #')}{r.issue_number}</a> : t('待转议题')}</p>
       <p style={{ whiteSpace: 'pre-wrap', margin: '8px 0' }}>{r.body}</p>
       {list.length > 0 && <div style={{ borderLeft: '3px solid var(--line, #ddd)', paddingLeft: 12 }}>
@@ -91,6 +91,17 @@ function FeedbackItem({ r, onDone }: { r: Row; me: Me; onDone: () => void }) {
           {x.status !== 'sent' && x.last_error && <p className="sub2" style={{ margin: 0 }}>{t('已试 {n} 次，最近一次：{err}', { n: x.tries, err: x.last_error })}</p>}
         </div>)}
       </div>}
+      {/* 在 GitHub 以完成关闭、没有关联的合并 PR 的（0541）：负责人选关闭方式，选已修复或已采纳的才记采纳币 */}
+      {r.can_reply && r.needs_kind && <p style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', margin: '8px 0 0' }}>
+        <span className="sub2">{t('已在 GitHub 以完成关闭，没有关联的合并 PR。请选关闭方式：')}</span>
+        <select value={kind} onChange={(e) => setKind(e.target.value)} aria-label={t('关闭方式')}>
+          {CLOSE_KIND.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+        </select>
+        <button type="button" className="sm" disabled={busy} onClick={async () => {
+          setErr(null); setBusy(true);
+          try { await rpc('feedback_set_close_kind', { feedback: r.id, kind }); onDone(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+        }}>{t('确定')}</button>
+      </p>}
       {r.can_reply && <div style={{ marginTop: 8 }}>
         {!r.issue_number && <p className="sub2">{t('这条反馈还没转成议题，回复先存在正则，转好后发出。')}</p>}
         <textarea value={text} maxLength={4000} rows={3} style={{ width: '100%' }} placeholder={t('写回复（提交人会收到私信；GitHub 上署名只写角色）')} onChange={(e) => setText(e.target.value)} />

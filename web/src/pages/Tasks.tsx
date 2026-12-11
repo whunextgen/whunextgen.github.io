@@ -49,7 +49,7 @@ export function Tasks({ me, only }: { me: Me; only?: string }) {
   const createAct = (): Act => ({ title: t('新建任务'), submitLabel: t('创建'),
     hint: assign ? t('选定办理人即指派给该人员，对方可在「任务」中查看。要领取的类型可以不选办理人，谁都能领。{STEPS_HINT}', { STEPS_HINT }) : t('为本人创建的任务仅本人和中心负责人可见。{STEPS_HINT}', { STEPS_HINT }),
     fields: [{ name: 'title', label: t('任务名称') },
-      ...(assign && types.length > 1 ? [{ name: 'type', label: t('类型'), options: types.map((x): [string, string] => [x.code, `${x.label}${x.need_claim ? t(' · 要领取') : ''}${x.need_accept ? t(' · 要验收') : ''}`]), value: 'general' }] : []),
+      ...(assign && types.length > 1 ? [{ name: 'type', label: t('类型'), options: types.filter((x) => x.code !== 'gh_issue').map((x): [string, string] => [x.code, `${x.label}${x.need_claim ? t(' · 要领取') : ''}${x.need_accept ? t(' · 要验收') : ''}`]), value: 'general' }] : []),
       ...(assign ? [{ name: 'assignee', label: t('办理人（要领取的类型可不选）'), options: people, value: me.id, required: false }] : []),
       ...(assign ? [{ name: 'coin', label: t('名义币（选填；办结发币的规矩定下来之前不发）'), type: 'number' as const, required: false }] : []),
       { name: 'due', label: t('期限（选填）'), type: 'date' as const, required: false },
@@ -68,7 +68,8 @@ export function Tasks({ me, only }: { me: Me; only?: string }) {
 
   const card = (tv: Task) => {
     const steps = stepsOf(tv.id), [dueText, dueTone] = taskDue(tv, now), live = TASK_LIVE.includes(tv.status);
-    const linkedHr = tv.title.startsWith('人事 · ') || tv.title.startsWith('课题双选 · ');
+    // GitHub 议题类任务随议题办结或撤销（u 线 0570），正则里不手动办
+    const linkedHr = tv.title.startsWith('人事 · ') || tv.title.startsWith('课题双选 · ') || tv.type === 'gh_issue';
     const working = tv.status === 'open' || tv.status === 'returned';
     const canDo = working && !linkedHr && (tv.mine || tv.can_manage);
     const ty = typeOf(tv);
@@ -84,6 +85,7 @@ export function Tasks({ me, only }: { me: Me; only?: string }) {
           {tv.card_id && <> · <a href={`#/card/${tv.card_id}`}>{tv.card_name}</a></>}
           {tv.session_id && <> · <a href="#/finmeet">{t('财务人事会议交办')}</a></>}
         </p>
+        {tv.type === 'gh_issue' && live && <p className="sub2">{t('在 GitHub 上合并 PR 或以完成关闭议题后自动办结；计时和名义币见')} <a href="#/tasks/rotation">{t('轮转')}</a></p>}
         {tv.status === 'returned' && tv.return_note && <p className="sub2">{t('退回：{0}', { 0: tv.return_note })}</p>}
         {tv.status === 'review' && <p className="sub2">{t('办理人已办完，等指派人验收{0}', { 0: tv.close_note ? t('：{0}', { 0: tv.close_note }) : '' })}</p>}
         {live && tv.progress && <p className="sub2">{t('进度：{0}（{1}）', { 0: tv.progress, 1: day(tv.progress_at ?? null) })}</p>}

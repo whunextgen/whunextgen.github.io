@@ -664,35 +664,22 @@ await q(`select save_budget_line($1, null, null, $2, '学生劳务', 20000, 2000
 await q(`select set_project_budget(2027, $1, 'submit')`, [P1]);
 await as(U.fin, D);
 await raises('汇总前不能调申请数', /当前阶段不可调整金额/, `select adjust_budget_line($1, 1, '试')`, [L1]);
-await raises('没批准不能报学校', /中心负责人批准后方可报送学校/, `select advance_budget_year(2027, 'apply')`);
-await q(`select advance_budget_year(2027, 'close')`);
+// 0430：旧的截止申报、批准、报学校、录批复、核定五步停用，年度预算只按档次评定；这里直接把 2027 年度摆到评定完成的样子，后面的核算、下达、执行照测
+for (const a of ['close', 'approve', 'apply', 'grant', 'fix']) await raises(`旧步骤 ${a} 停用`, /旧的报批步骤已停用/, `select advance_budget_year(2027, '${a}', 300000)`);
+await as(U.dir, D);
+for (const a of ['close', 'approve', 'apply', 'grant', 'fix']) await raises(`中心负责人也不能走旧步骤 ${a}`, /旧的报批步骤已停用/, `select advance_budget_year(2027, '${a}', 300000)`);
+await as(U.fin, D);
 const sums = async () => await one(`select coalesce(sum(declared),0) d, coalesce(sum(applied),0) a, coalesce(sum(fixed),0) f from api.budget_line where year = 2027`);
-eq((await sums()).a, 300000 + 80000 + 40000, '截止后申请数以已提交项目的申报数为起点');
-ok((await one(`select applied from api.budget_line where id = $1`, [L3])).applied === null, '没提交的项目不进汇总');
-await as(U.mem, D);
-await raises('截止后不能再填', /年度预算申报已截止/, `select save_budget_line(null, 2027, $1, $2, '迟到', 1, 0, 0, 0)`, [P2, cE]);
-await as(U.fin, D);
-await raises('申请数和申报数不同要写原因', /申请数与申报数不一致时，请填写原因/, `select adjust_budget_line($1, 250000, null)`, [L1]);
-await q(`select adjust_budget_line($1, 250000, '按询价结果下调')`, [L1]);
-eq((await sums()).a, 370000, '调整后申请数合计');
-eq((await sums()).d, 420000 + 30000, '申报数不随申请数变');
-await raises('财务岗不能批准', /./, `select advance_budget_year(2027, 'approve')`);
+{ const r0 = (await one(`select current_user u`)).u; await db.exec(`reset role`);
+  await q(`update project_budget_line l set applied = l.q1 + l.q2 + l.q3 + l.q4, fixed = l.q1 + l.q2 + l.q3 + l.q4 from project_budget b where b.id = l.budget_id and b.year = 2027 and b.status = 'submitted'`);
+  await q(`update project_budget_line set applied = 250000, fixed = 200000, adjust_note = '按询价结果下调' where id = $1`, [L1]);
+  await q(`update project_budget_line set fixed = 60000 where id = $1`, [L2]);
+  await q(`update budget_year set stage = 'fixed', granted_amount = 300000, granted_on = '2027-04-10', fixed_total = 300000, fixed_by = $1, fixed_at = now() where year = 2027`, [U.dir]);
+  await db.exec(`set role ${r0}`); }
+ok((await one(`select applied from api.budget_line where id = $1`, [L3])).applied === null, '没提交的项目不进核定');
+eq((await sums()).d, 420000 + 30000, '申报数不随核定数变');
+eq((await sums()).f, 300000, '核定数合计');
 await as(U.dir, D);
-await q(`select advance_budget_year(2027, 'approve')`);
-await as(U.fin, D);
-await raises('批准后不能再调申请数', /当前阶段不可调整金额/, `select adjust_budget_line($1, 1, '试')`, [L1]);
-await raises('财务岗不能把已批准的退回', /./, `select advance_budget_year(2027, 'reopen')`);
-await raises('没报学校不能录批复', /报送学校后方可录入批复数/, `select advance_budget_year(2027, 'grant', 300000, '2027-04-10')`);
-await q(`select advance_budget_year(2027, 'apply', null, '2026-12-20')`);
-await q(`select advance_budget_year(2027, 'grant', 300000, '2027-04-10')`);
-eq((await sums()).f, 370000, '批复后核定数以申请数为起点');
-await as(U.dir, D);
-await raises('核定数合计超过年度总预算不能确定', /超过年度总预算/, `select advance_budget_year(2027, 'fix', 300000)`);
-await as(U.fin, D);
-await q(`select adjust_budget_line($1, 200000)`, [L1]);
-await q(`select adjust_budget_line($1, 60000)`, [L2]);
-await as(U.dir, D);
-await q(`select advance_budget_year(2027, 'fix', 300000)`);
 const by = await one(`select * from api.budget_year where year = 2027`);
 ok(by.stage === 'fixed' && Number(by.fixed_total) === 300000 && Number(by.granted_amount) === 300000, '核定后年度总预算和批复数都记下');
 const l1 = await one(`select declared, applied, fixed from api.budget_line where id = $1`, [L1]);
@@ -757,7 +744,7 @@ eq((await q(`select * from api.line_pick`)).length, 0, '没下达之前提交支
 await raises('没下达不能按项目支出', /年度预算尚未下达/, `select submit_project_request($1, $2, 'GPU 节点', 1000, '2027-06-30')`, [L1, TY['服务器与 GPU']]);
 await raises('项目负责人不能下达', /./, `select advance_budget_year(2027, 'issue')`);
 await as(U.dir, D7);
-await raises('已经下达到卡的不能直接退回', /已有预算行放到项目·科目上，请先撤回核算、清空再退回/, `select advance_budget_year(2027, 'reopen')`);
+await raises('已经下达到卡的不能直接退回', /已有预算行放到项目·科目上，请先撤回核算、清空再撤回/, `select advance_budget_year(2027, 'reopen')`);
 await as(U.fin, D7);
 await q(`select advance_budget_year(2027, 'issue')`);
 ok((await one(`select stage, issued_at from api.budget_year where year = 2027`)).stage === 'issued', '全部对到卡之后财务岗下达');
@@ -1030,6 +1017,9 @@ await raises('财务岗不能调核定数', /./, `select revise_fixed($1, 180000
 await as(U.lead, '2027-07-05');
 ok((await q(`select * from api.budget_review`)).length === 1 && (await one(`select note from api.budget_review`)).note === '设备已到货，执行正常', '项目负责人看得到自己项目的复盘结论，同一期只留一条');
 await as(U.dir, '2027-07-05');
+await raises('执行期直接调核定数不行，只经调整申请', /须经联席会议表决/, `select revise_fixed($1, 180000, '直接改')`, [L1]);
+// 下面测核定数调整本身（联席决议生效后 execute_fixed_change 调 revise_fixed 时走的同一段），按决议执行的路径打开
+await q(`select set_config('app.fixed_path', 'fixed_change', false)`);
 await raises('调整核定数要写原因', /调整原因/, `select revise_fixed($1, 180000, '')`, [L1]);
 await raises('核定数不能低于已用', /已使用 168000/, `select revise_fixed($1, 150000, '压缩')`, [L1]);
 await raises('调增不能超过年度总预算', /超过年度总预算/, `select revise_fixed($1, 50000, '追加')`, [L0]);
@@ -1040,6 +1030,7 @@ await q(`select revise_fixed($1, 55000, '第二期复盘：少招一名学生')`
 al7 = await alloc(L2);
 ok(al7['4131-G'] === 50000 && al7['2121-C'] === 5000, '调减先收可结转的卡，回收卡最后动', JSON.stringify(al7));
 await q(`select revise_fixed($1, 65000, '第二期复盘：维保范围扩大')`, [L0]);
+await q(`select set_config('app.fixed_path', '', false)`);
 eq((await q(`select * from api.budget_revision where year = 2027`)).length, 3, '每次调整都留痕');
 le7 = await one(`select fixed, allocated from api.line_exec where id = $1`, [L0]);
 ok(Number(le7.fixed) === 65000 && Number(le7.allocated) === 40000, '调增的部分要再下达');
@@ -1073,7 +1064,9 @@ await q(`select advance_budget_year(2027, 'final')`);
 ok((await one(`select stage, closed_at from api.budget_year where year = 2027`)).stage === 'closed', '年度决算后年度关闭');
 le7 = await one(`select fixed, used, actual from api.line_exec where id = $1`, [L1]);
 ok(Number(le7.fixed) === 180000 && Number(le7.used) === 118000 && Number(le7.actual) === 118000, '决算后预算行留下核定数和决算数，未用的不结转');
+await q(`select set_config('app.fixed_path', 'fixed_change', false)`);
 await raises('决算后不能再调核定数', /预算下达后、年度决算前方可调整核定数/, `select revise_fixed($1, 100000, '试')`, [L1]);
+await q(`select set_config('app.fixed_path', '', false)`);
 await raises('决算后不能再下达', /年度总预算确定后方可下达/, `select allocate_line($1, $2)`, [L0, JSON.stringify([])]);
 await as(U.mem2, '2028-01-10');
 await raises('决算后不能再按这一年的预算支出', /年度已决算，不得再支出/, sp, [L1, TY['服务器与 GPU'], '迟到', 100, '2028-02-01']);
@@ -1236,14 +1229,12 @@ await q(`select set_project_budget(2029, $1, 'submit')`, [BX]);
 await as(U.dir, D8);
 await raises('上限不能低于已提交的预算合计', /该课题连同研究单元已提交的预算合计/, `select set_project_cap(2029, $1, 50000)`, [BX]);
 await as(U.fin, D8);
-await q(`select advance_budget_year(2029, 'close')`);
-await as(U.dir, D8); await q(`select advance_budget_year(2029, 'approve')`);
-await as(U.fin, D8);
-await q(`select advance_budget_year(2029, 'apply', null, '2028-12-20')`);
-await q(`select advance_budget_year(2029, 'grant', 200000, '2029-01-10')`);
+// 0430：旧的报批五步停用，直接把 2029 年度摆到评定完成（核定数取明细）
+{ const r0 = (await one(`select current_user u`)).u; await db.exec(`reset role`);
+  await q(`update project_budget_line l set applied = l.q1 + l.q2 + l.q3 + l.q4, fixed = l.q1 + l.q2 + l.q3 + l.q4 from project_budget b where b.id = l.budget_id and b.year = 2029 and b.status = 'submitted'`);
+  await q(`update budget_year set stage = 'fixed', granted_amount = 200000, granted_on = '2029-01-10', fixed_total = 200000, fixed_by = $1, fixed_at = now() where year = 2029`, [U.dir]);
+  await db.exec(`set role ${r0}`); }
 await as(U.dir, D8);
-await raises('年度总预算不能低于各大项目上限合计', /上限合计/, `select advance_budget_year(2029, 'fix', 100000)`);
-await q(`select advance_budget_year(2029, 'fix', 200000)`);
 await raises('各大项目上限合计不能超过年度总预算', /超过年度总预算/, `select set_project_cap(2029, $1, 500000)`, [BX]);
 await db.exec(`reset role`);
 const H = await id(`insert into fund_card (card_no, name, template_id, start_date, cutoff_date, end_rule) values ('2121-H', '海外人才项目二期', $1, '2029-01-01', '2029-12-31', 'carry')`, [T.P]);
@@ -1376,7 +1367,7 @@ await q(`select decide_budget_shift($1, true)`, [s2x]);
 ok(Number((await one(`select fixed from api.budget_line where id = $1`, [PL2])).fixed) === 16000, '中心负责人批了之后调剂生效');
 await as(U.lead, D9);
 eq((await q(`select * from api.budget_shift where project_id = $1`, [BX])).length, 3, '课题负责人看得到本课题的调剂记录');
-await raises('同一课题的两行不走课题之间的调剂', /两行属同一研究单元，请使用研究单元内调剂/, `select move_budget($1, $2, 1000, '试')`, [PL1, PL2]);
+ok((await one(`select count(*)::int n from pg_proc where proname = 'move_budget'`)).n === 0, '跨研究单元调剂已删除，调剂只走 shift_budget');
 await as(U.mem2, D9);
 eq((await q(`select * from api.budget_shift where id = $1`, [mv])).length, 1, '课题全公开：成员看得到课题的调剂');
 const ue = await q(`select project_id, n, used, actual from api.unit_exec where topic_id = $1 and year = 2029`, [BX]);
@@ -1799,7 +1790,7 @@ await as(U.dir, '2032-06-02');
 await q(`select publish_budget_plan(2033)`);
 await as(U.fin, '2032-06-02');
 await raises('方案批准后不能再改', /方案已批准/, `select save_budget_module(null, 2033, $1, 10000)`, [TB]);
-await raises('编了档次的年度不走旧的截止申报', /按档次评定/, `select advance_budget_year(2033, 'close')`);
+await raises('编了档次的年度不走旧的截止申报', /旧的报批步骤已停用/, `select advance_budget_year(2033, 'close')`);
 const ML = await val(`select save_budget_line(null, 2033, $1, $2, '会议注册', 30000, 0, 0, 0) v`, [MT, cE]);
 await raises('明细不能超过方案为课题确定的金额', /超过预算方案为本课题确定的金额 20000/, `select set_project_budget(2033, $1, 'submit')`, [MT]);
 await q(`select save_budget_line($1, null, null, $2, '会议注册', 15000, 0, 0, 0)`, [ML, cE]);
@@ -1997,6 +1988,7 @@ ok((await q(`select text from api.outbox where user_id = $1`, [U.lead])).some(o 
 await as(plain, '2032-06-23');
 await raises('不再登记时间', /不再登记时间/, `select save_time_log(token_period('2032-06-23'), $1::jsonb)`, [JSON.stringify([{ project_id: U1, percent: 60 }])]);
 await as(U.fin, '2032-06-23');
+await ensurePerson(plain);
 await q(`select set_user_kind($1, 'phd')`, [plain]); await q(`select set_user_kind($1, 'master')`, [U.mem2]);
 await as(plain, '2032-06-23');
 const tm = await one(`select kind, nominal, period_start::text ps, period_end::text pe from api.token_me`);
@@ -2199,6 +2191,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
 // 人员档案：档案独立于账号；账号的身份和启停跟着档案走；没有档案的新面孔登录后待人事确认
 { const D = '2026-11-23';
   const save = `select save_person_record($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) as v`;
+  const save13 = `select save_person_record($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) as v`;
   const rec = (id, name, kind, status, no = null) => [id, no, name, kind, status, null, null, null, null, null, null, null];
   const acct = async (uid) => { await db.exec(`reset role`); const r = await one(`select active, kind from app_user where id = $1`, [uid]); await db.exec(`set role app_api`); return r; };
   await as(U.fin, D);
@@ -2220,9 +2213,21 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   ok((await acct(U.mem)).kind === 'master', '改档案的类别，账号的身份跟着变');
   await q(`select set_user_kind($1, 'phd')`, [U.mem]);
   ok((await one(`select kind from api.person where id = $1`, [p1])).kind === 'phd' && (await acct(U.mem)).kind === 'phd', '在权限管理里登记身份，改的是档案');
-  await q(save, rec(p1, '档案甲', 'phd', 'left', r1.no));
+  // 改为已离开须经老师审批（0591）：提交后档案和账号先不变，老师批准后才离开
+  await db.exec(`reset role`);
+  const TCH = (await one(`insert into app_user (name, role, active, feishu_open_id) values ('档案审批老师', 'member', true, 'ou_testteacher0591') returning id`)).id;
+  await db.query(`insert into person (name, user_id, status, kind) values ('档案审批老师', $1, 'active', 'teacher')`, [TCH]);
+  await db.exec(`set role app_api`); await as(U.fin, D);
+  await raises('改为已离开要选审批老师', /须经老师审批/, save, rec(p1, '档案甲', 'phd', 'left', r1.no));
+  await q(save13, [...rec(p1, '档案甲', 'phd', 'left', r1.no), TCH]);
+  ok((await one(`select status from api.person where id = $1`, [p1])).status === 'active' && (await acct(U.mem)).active === true, '送审期间档案和账号不变');
+  await db.exec(`reset role`);
+  const apx = await one(`select id, revision from hr_approval where object_kind = 'exit' and state = 'pending' and approver_id = $1`, [TCH]);
+  await db.exec(`set role app_api`); await as(TCH, D);
+  await q(`select hr_action('approval', $1, 'decide', '{"decision":"approved"}'::jsonb, $2)`, [apx.id, apx.revision]);
+  await as(U.fin, D);
   const gone = await one(`select status, left_on, account_active from api.person where id = $1`, [p1]);
-  ok(gone.status === 'left' && gone.account_active === false && !!gone.left_on && (await acct(U.mem)).active === false, '档案登记为已离开，账号随即停用，离开日期默认当天');
+  ok(gone.status === 'left' && gone.account_active === false && !!gone.left_on && (await acct(U.mem)).active === false, '老师批准后档案登记为已离开，账号停用，离开日期默认当天');
   await as(U.mem, D);
   eq((await q(`select 1 from api.me`)).length, 0, '已离开的人进不来');
   await as(U.fin, D);
@@ -2351,7 +2356,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   ok((await last()).startsWith(`登记日：今天（${nd.slice(5)}）是 ${span2} 一期的登记日`), '登记日当天的通知', await last());
   ok((await tick(15)) === 'final', '登记日次日发本期结果');
   const t3 = await last();
-  ok(t3.startsWith(`双周表本期结果：${span2} 一期的登记已于 ${nd.slice(5)} 24:00 截止，应登记 `) && /已登记 \d+ 个，未登记 \d+ 个。/.test(t3) && t3.includes('\n未登记\n· ') && t3.includes('\n连续两期及以上未登记\n· ') && t3.includes('转为停滞'), '本期结果列出未登记的，标出连续未登记的并说明转为停滞', t3);
+  ok(t3.startsWith(`双周表本期结果：${span2} 一期的登记已于 ${nd.slice(5)} 24:00 截止，应登记 `) && /已登记 \d+ 个，未登记 \d+ 个。/.test(t3) && t3.includes('\n未登记\n· ') && !t3.includes('连续两期及以上未登记'), '本期结果列出未登记的；停滞名单按 unit_stall（0540），不另算连续期数', t3);
   eq((await one(`select count(*)::int n from feishu_outbox where target = 'group' and payload ? 'all'`)).n, 1, '只有前一日的提醒 @所有人');
   await db.exec(`set role app_api`); await as(U.dir, await day(21));
   await raises('登录的人不能触发汇总', /当前角色不能执行此操作/, `select group_digest_tick()`);
@@ -2987,6 +2992,9 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await q(`select set_token_param('price', '2'::jsonb)`);
   await q(`select set_token_param('rate', '0.5'::jsonb)`);
   await as(null, D);
+  eq(await val(`select coin_salary_tick() v`), 0, 'D1：按身份定期发的名义币缺省停发');
+  { const r0 = (await one(`select current_user u`)).u; await db.exec(`reset role`);
+    await q(`update path_param set value = '"on"' where key = 'coin_salary_on'`); await db.exec(`set role ${r0}`); }
   const n1 = await val(`select coin_salary_tick() v`);
   ok(n1 > 0 && (await val(`select coin_salary_tick() v`)) === 0, '每人每期只发一次', String(n1));
   await as(U.mem2, D);
@@ -3046,6 +3054,13 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   // 铸造：研究单元有经核对的一级成果
   await db.exec(`reset role`);
   const hasOut = (await q(`select 1 from outcome where project_id = $1 and level = 1 and checked_at is not null and not rejected`, [UU])).length > 0;
+  if (hasOut) {
+    // 成果在投入之前就核对过：核对之后的投入不铸（z 线）
+    await db.exec(`set role app_api`); await as(null, D);
+    eq(await val(`select coin_mint_tick() v`), 0, '成果核对之后才投入的不铸');
+    await db.exec(`reset role`);
+    await q(`update outcome set checked_at = now() where project_id = $1 and level = 1 and checked_at is not null and not rejected`, [UU]);
+  }
   if (!hasOut) await q(`insert into outcome (project_id, level, link, submitted_by, checked_by, checked_at) values ($1, 1, 'https://arxiv.org/abs/3506.00001', $2, $2, now())`, [UU, own]);
   await db.exec(`set role app_api`);
   await as(null, D);
@@ -4181,7 +4196,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await db.exec(`reset role`);
   ok((await one(`select feedback_owner('#/budget/2027') a, feedback_owner('#/resource') b, feedback_owner('#/select') c, feedback_owner('#/') d`)).a === '况紫嫣', '预算编制归况紫嫣');
   const fo = await one(`select feedback_owner('#/resource') b, feedback_owner('#/select') c, feedback_owner('#/') d`);
-  ok(fo.b === '张睿宇' && fo.c === '况紫嫣' && fo.d === null, '资源归张睿宇、双选归况紫嫣（0184 重新分工）、其他不分派', JSON.stringify(fo));
+  ok(fo.b === '张睿宇' && fo.c === '况紫嫣' && fo.d === fo.c, '资源归张睿宇、双选归况紫嫣（0184 重新分工）、其他归兜底人（0541）', JSON.stringify(fo));
   const FU = await id(`insert into app_user (name, role, feishu_open_id) values ('反馈戊', 'member', 'ou_fb_e')`);
   const FB = await one(`insert into feedback (user_id, body, page) values ($1, '资源申领按钮灰了', '#/resource') returning id, seq`, [FU]);
   await q(`select set_config('app.uid', '', false)`);
@@ -4570,7 +4585,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await db.exec(`reset role`);
   const ln = (await one(`select name from app_user where id = $1`, [U.lead])).name, dn = (await one(`select name from app_user where id = $1`, [U.dir])).name;
   eq((await one(`select (feedback_owner('#/budget/2027') = $1)::int v`, [ln])).v, 1, '按页面第一段找负责人');
-  ok((await one(`select feedback_owner('#/guide') v`)).v === null, '不在表里的页面不分给人');
+  ok((await one(`select (feedback_owner('#/guide') = $1)::int v`, [dn])).v === 1, '不在表里的页面按兜底人（0541）');
   await q(`update app_user set active = false where id = $1`, [U.lead]);
   eq((await one(`select (feedback_owner('#/budget') = $1)::int v`, [dn])).v, 1, '负责人停用的，改给兜底人');
   eq((await one(`select (feedback_fallback() = $1)::int v`, [dn])).v, 1, '兜底人随通报带上，不在群里时 @ 兜底人');
@@ -4664,8 +4679,14 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   ok((await one(`select rotate_who from api.unit_api_key where project_id = $1`, [UNIT])).rotate_who === null, '资源管理员换了 key 后不再标注待换');
   await q(`select set_secret('unit', $1, '')`, [UNIT]);
   ok(!(await q(`select 1 from api.unit_api_key where project_id = $1 and has_key`, [UNIT])).length, '资源管理员能清除密钥');
+  { const r0 = (await one(`select current_user u`)).u; await db.exec(`reset role`);
+    ok((await one(`select count(*)::int n from unit_key_off where project_id = $1`, [UNIT])).n === 1
+      && (await one(`select count(*)::int n from unit_key_op where project_id = $1 and op = 'delete' and status = 'open'`, [UNIT])).n === 1,
+      '0430：清空研究单元的 key 与「删除 key」同一条路：对账暂停、建删除操作单交对账机器人');
+    await db.exec(`set role ${r0}`); }
   // 财务岗照旧能办
   await as(U.fin, D);
+  await q(`select resume_unit_key($1)`, [UNIT]);
   await q(OPEN, [RS2, 300, D, '美元', 7, '平台后台余额，截至今日']);
   await q(`select set_resource_fx($1, 7.2)`, [RS2]);
   await q(`select set_secret('unit', $1, 'v1.aaaa.bbbb', 'sk-…f1')`, [UNIT]);

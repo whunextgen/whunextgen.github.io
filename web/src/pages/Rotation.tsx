@@ -67,7 +67,7 @@ export function AssistMine({ me }: { me: Me }) {
 }
 
 export function RotationPage({ me }: { me: Me }) {
-  const { data, error, reload } = useViews<{ board: Row[]; items: Row[]; acc: Row[] }>({ board: ['assist_board'], items: ['assist_item'], acc: ['github_account'] });
+  const { data, error, reload } = useViews<{ board: Row[]; items: Row[]; acc: Row[]; org: Row[] }>({ board: ['assist_board'], items: ['assist_item'], acc: ['github_account'], org: ['gh_org_todo'] });
   const [err, setErr] = useState<string | null>(null);
   if (!data) return <Loading error={error} />;
   const manager = me.role === 'director' || !!me.perms?.includes('people.manage');
@@ -82,6 +82,11 @@ export function RotationPage({ me }: { me: Me }) {
       {pending.map((a) => <p key={a.user_id}>{a.name} · <b>{a.login}</b> · {bj(a.updated_at)}{' '}
         <button className="sm" onClick={() => go(rpc('confirm_github_login', { user: a.user_id, ok: true }))}>{t('确认')}</button>{' '}
         <button className="sm ghost" onClick={() => go(rpc('confirm_github_login', { user: a.user_id, ok: false }))}>{t('退回')}</button></p>)}
+    </section>}
+    {manager && data.org.some((o) => !o.done_at) && <section className="wb-sec"><h3>{t('GitHub 组织')}</h3>
+      <p className="hint">{t('GitHub 账号确认后，请在 GitHub 组织里发邀请；账号停用（离开）后，请把他移出组织。办完点「已办」。')}</p>
+      {data.org.filter((o) => !o.done_at).map((o) => <p key={o.id}>{o.kind === 'invite' ? t('邀请') : t('移出')} · {o.name} · <b>{o.login}</b> · {bj(o.created_at)}{' '}
+        <button className="sm" onClick={() => go(rpc('gh_org_done', { id: o.id }))}>{t('已办')}</button></p>)}
     </section>}
     <AssistMine me={me} />
     {manager && (board.length === 0 ? <Empty>{t('还没有助理登记 GitHub 账号')}</Empty> : board.map((b) => {

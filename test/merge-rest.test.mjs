@@ -99,7 +99,7 @@ assert.deepEqual(Object.keys(nav.ITEMS), ['requests', 'resource', 'funds', 'scho
 assert.deepEqual(Object.values(nav.ITEMS), ['支出', '资源', '项目', '入账', '工资', '任务', '设置', '反馈']); n++;
 const ALL = {
   requests: ['支出申请', '备用金', '报销咨询'], resource: ['申领', '集群', 'API', '调配', '盘点'], funds: ['项目', '经费卡', '明细账校准', '结清'],
-  school: ['报销与入账', '采购'], staff: ['人员经费', '工资'], tasks: ['任务', '群通知记录', '轮转'], admin: ['权限', '采购与报销要求', '历史数据', '投票结果', '规则参数'], feedback: ['反馈', '分工', '版本'],
+  school: ['报销与入账', '采购'], staff: ['人员经费', '工资'], tasks: ['任务', '群通知记录', '轮转'], admin: ['权限', '采购与报销要求', '历史数据', '投票结果', '规则参数', '审计'], feedback: ['反馈', '分工', '版本'],
 };
 for (const [item, labels] of Object.entries(ALL)) { assert.deepEqual(tabs('中心负责人', item), labels, `中心负责人看得到「${nav.ITEMS[item]}」的全部栏`); n++; }
 for (const [route, want] of [['/requests', ['requests', '', '']], ['/requests/new', ['requests', '', 'new']], ['/requests/pending', ['requests', '', 'pending']], ['/requests/petty', ['requests', 'petty', '']], ['/requests/ask', ['requests', 'ask', '']],

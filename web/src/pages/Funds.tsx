@@ -104,6 +104,12 @@ export function Funds({ me, only }: { me: Me; only?: string }) {
     hint: t('结题后该项目不得再修改或开经费卡。各年的经费卡须已全部结清。'),
     run: () => rpc('close_fund_project', { id: p.id }),
   });
+  // 结题时记下的结余：上缴学校后登记（0450，待办「结余上缴」链到这里）
+  const returnAct = (p: FundProject): Act => ({
+    title: t('登记结余已上缴：{name}', { name: p.name }), label: t('登记'), fields: [{ name: 'on', label: t('上缴日期'), type: 'date', value: today() }],
+    hint: t('结题时记下的结余 {0}。上缴学校后在这里登记，财务岗的待办随之办结。', { 0: money(p.returned) }),
+    run: (v) => rpc('confirm_project_return', { id: p.id, on: v.on || null }),
+  });
   // 年度在项目期限之外的经费卡：不拦截，只作提示
   const outOf = (p: FundProject, c: Card) => (p.period_start != null && c.year < Number(day(p.period_start).slice(0, 4))) || (p.period_end != null && c.year > Number(day(p.period_end).slice(0, 4)));
   const fate = (c: Card) => c.status !== 'settled' ? <Badge tone="ok">{t('在用')}</Badge>
@@ -220,6 +226,11 @@ export function Funds({ me, only }: { me: Me; only?: string }) {
               <button className="sm ghost" onClick={() => setAct(projectAct(p))}>{t('修改')}</button>
               {cs.length === 0 && <button className="sm ghost" onClick={() => setAct({ ...delProjectAct(p), run: () => delProjectAct(p).run({}).then(() => { location.hash = '#/funds'; }) })}>{t('删除')}</button>}
               {cs.length > 0 && cs.every((c) => c.status === 'settled') && <button className="sm ghost" onClick={() => setAct(closeAct(p))}>{t('结题')}</button>}
+            </div>
+          )}
+          {staff && p.status === 'closed' && num(p.returned) > 0 && !p.returned_on && (
+            <div className="actions" style={{ justifyContent: 'flex-start' }}>
+              <button className="sm" onClick={() => setAct(returnAct(p))}>{t('登记结余已上缴')}</button>
             </div>
           )}
         </section>

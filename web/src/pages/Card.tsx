@@ -99,12 +99,21 @@ function SetBudget({ cardId, cells, first, onDone, onCancel }: { cardId: string;
 function changeActs(me: Me, ch: Change): Act[] {
   const out: Act[] = [];
   if (can(me, 'change.confirm') && ch.status === 'pending')
-    out.push({ label: t('确认'), title: t('确认预算变更'), hint: t('{reason}。确认后报发规办，批复录入前不改变现行预算。', { reason: ch.reason }), fields: [], run: () => rpc('confirm_change', { id: ch.id }) });
+    out.push({ label: t('确认'), title: t('确认预算变更'), hint: t('{reason}。确认后报发规办，批复录入前不改变现行预算。', { reason: ch.reason }),
+      fields: [{ name: 'file_no', label: t('发规办报送单号（报送后也可补记）'), required: false }], run: (v) => rpc('confirm_change', { id: ch.id, file_no: v.file_no || null }) });
+  if ((can(me, 'change.record') || can(me, 'change.confirm')) && ch.status === 'filed')
+    out.push({ label: ch.file_no ? t('改报送单号') : t('记报送单号'), title: t('发规办报送单号'), hint: ch.reason,
+      fields: [{ name: 'file_no', label: t('报送单号'), value: ch.file_no ?? '' }], run: (v) => rpc('set_change_file_no', { id: ch.id, file_no: v.file_no }) });
   if (can(me, 'change.record') && ch.status === 'filed')
     out.push({ label: t('录入批复'), title: t('发规办已批复'), hint: t('{reason}。录入后现行预算立即按该笔变更调整。', { reason: ch.reason }),
       fields: [{ name: 'approved_on', label: t('批复日期'), type: 'date', value: today() }], run: (v) => rpc('approve_change', { id: ch.id, approved_on: v.approved_on }) });
-  if (can(me, 'change.confirm') && (ch.status === 'pending' || ch.status === 'filed'))
-    out.push({ label: t('驳回'), title: t('驳回预算变更'), hint: ch.reason, danger: true, fields: [], run: () => rpc('reject_change', { id: ch.id }) });
+  // 待确认的由中心负责人驳回；已报发规办的，学校驳回由登记批复的人登记（0581）
+  if (can(me, 'change.confirm') && ch.status === 'pending')
+    out.push({ label: t('驳回'), title: t('驳回预算变更'), hint: ch.reason, danger: true, fields: [{ name: 'note', label: t('驳回原因（发起人会看到）'), type: 'area' }],
+      run: (v) => rpc('reject_change', { id: ch.id, note: v.note }) });
+  if ((can(me, 'change.record') || can(me, 'change.confirm')) && ch.status === 'filed')
+    out.push({ label: t('学校驳回'), title: t('登记学校驳回'), hint: t('{reason}。发规办没有批准这笔变更时登记，现行预算不变，发起人和中心负责人会收到通知。', { reason: ch.reason }), danger: true,
+      fields: [{ name: 'note', label: t('学校驳回的原因'), type: 'area' }], run: (v) => rpc('reject_change', { id: ch.id, note: v.note }) });
   return out;
 }
 
@@ -373,7 +382,8 @@ export function CardPage({ me, id }: { me: Me; id: string }) {
             <tbody>{[...data.changes].sort((a, b) => b.created_at.localeCompare(a.created_at)).map((ch) => (
               <tr key={ch.id}><td>{day(ch.created_at)}</td><td className="wrap">{ch.reason}</td>
                 <td className="wrap">{(ch.lines ?? []).map((l) => `${name.get(l.subject_id) ?? t('科目')} ${l.delta > 0 ? '+' : ''}${money(l.delta)}`).join(t('；'))}</td>
-                <td><Badge tone={CHANGE[ch.status][1]}>{CHANGE[ch.status][0]}</Badge></td><td>{day(ch.approved_on)}</td>
+                <td><Badge tone={CHANGE[ch.status][1]}>{ch.status === 'rejected' && ch.reject_kind === 'school' ? t('学校驳回') : CHANGE[ch.status][0]}</Badge>
+                  {ch.file_no && <span className="sub2">{t('报送单号 {0}', { 0: ch.file_no })}</span>}{ch.reject_note && <span className="sub2">{ch.reject_note}</span>}</td><td>{day(ch.approved_on)}</td>
                 <td><div className="acts">{changeActs(me, ch).map((a) => <button key={a.label} className={`sm ghost ${a.danger ? 'danger' : ''}`} onClick={() => setAct(a)}>{a.label}</button>)}</div></td></tr>
             ))}</tbody>
           </table></div>
