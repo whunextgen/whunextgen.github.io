@@ -6866,6 +6866,7 @@ export const EN: Record<string, string> = {
   " · 录用 {0}": " · accepted {0}",
   " · 发表 {0}": " · published {0}",
   "论文链接": "Paper link",
+  "文件名（可不填；小写英文、数字、短横线，不填按英文标题或编号生成；同一天同名会自动加 -2、-3）": "File name (optional; lowercase letters, digits and hyphens; auto-generated from the English title or the number if left blank; a same-day duplicate automatically gets -2, -3 appended)",
   "论文支持：": "Paper support: ",
   "发起论文支持": "Start paper support",
   "成果等级与铸造": "Outcome levels and minting",
