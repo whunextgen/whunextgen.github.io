@@ -62,15 +62,22 @@ export function mailAiConfig(env) {
  return apiKey && model ? {provider,apiKey,model} : null;
 }
 
-export async function extractMailAi(mail,attachments,{provider,apiKey,model,fetcher=fetch,parse,onUsage}={}) {
+export async function extractMailAi(mail,attachments,{provider,apiKey,model,fetcher=fetch,parse,onUsage,onMaterials}={}) {
  if (!isMailAiProvider(provider)) throw new ExtractionError('请选择支持的抽取服务商');
  const service = MAIL_AI_PROVIDERS[provider];
  apiKey = apiKey?.trim();
  model = model?.trim() || service.defaultModel;
  if (!apiKey || !model) throw new ExtractionError('请配置 '+service.label+' API 密钥和模型 ID');
- const warnings=[],parts=[];for(const file of attachments.slice(0,5)){const parsed=await parse(file);if(parsed.warning)warnings.push(file.filename+'：'+parsed.warning);parts.push({filename:file.filename,text:parsed.text});}
+ const warnings=[],parts=[],fileWarnings=[];
+ for(const file of attachments.slice(0,5)){
+  const parsed=await parse(file);
+  fileWarnings.push(parsed.warning);
+  if(parsed.warning)warnings.push(file.filename+'：'+parsed.warning);
+  parts.push({filename:file.filename,text:parsed.text});
+ }
  let body=String(mail.body||'');if(body.length>60000){body=body.slice(0,60000);warnings.push('邮件正文超长，需人工核对完整内容');}
- const budget=60000-body.length;let remaining=budget;for(const p of parts){if(p.text.length>remaining){p.text=p.text.slice(0,remaining);warnings.push('附件文字超长，需人工核对完整简历');}remaining-=p.text.length;}
+ const budget=60000-body.length;let remaining=budget;for(const [index,p] of parts.entries()){if(p.text.length>remaining){p.text=p.text.slice(0,remaining);fileWarnings[index]='附件文字超长，需人工核对完整简历';warnings.push('附件文字超长，需人工核对完整简历');}remaining-=p.text.length;}
+ onMaterials?.(parts.map((part,index)=>({...part,id:attachments[index].id,warning:fileWarnings[index]})));
  const payload={subject:mail.subject,sender:mail.sender,body,attachments:parts,warnings};const source=[String(mail.subject||''),body,...parts.map(x=>x.text)];
  const signal = AbortSignal.timeout(45000);
  async function completion(prompt) {

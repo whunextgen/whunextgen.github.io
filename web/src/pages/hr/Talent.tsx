@@ -209,7 +209,10 @@ export function Talent({me}:{me:Me}){
  {providerError&&<p className="msg bad" role="alert">{providerError}</p>}
  <p role="status">{extractProgress||(extracting?t('正在抽取…'):batchResult||extractHint)}</p>
  {batchResult&&!aiBusy&&<p className="hint">{extractHint}</p>}
- {extractFailures.length>0&&<ul className="msg bad" aria-label={t('抽取失败的邮件')}>{extractFailures.map(failure=><li key={failure.id}>{failure.subject} · {failure.error}</li>)}</ul>}
+ {extractFailures.length>0&&<>
+  <ul className="msg bad" aria-label={t('抽取失败的邮件')}>{extractFailures.map(failure=><li key={failure.id}>{failure.subject} · {failure.error}</li>)}</ul>
+  <p className="hint">{t('失败邮件可由 WorkBuddy 补抽。')} <a href="#/agent">{t('设置智能体接入')}</a></p>
+ </>}
  {backgroundExtract&&<button className="ghost sm" disabled={aiBusy} onClick={()=>a.setAct({
   title:t('确认批量抽取'),hint:t('本批最多处理 5 封待抽取邮件，未匹配的邮件正文与可读取附件将交给后台配置的服务商。'),fields:[],
   run:async()=>{setExtracting(true);try{

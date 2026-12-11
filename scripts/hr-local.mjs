@@ -105,9 +105,9 @@ export async function startLocal({port=5180,dataDir,simulateLogin=false,gmailSet
     if(!who)return send(res,401,{error:'请先选择本地演示身份'});
     if(url.pathname==='/api/token/create'&&req.method==='POST'){
      const b=await body(),token='clain_'+randomBytes(32).toString('base64url'),hash=createHash('sha256').update(token).digest('hex');
-     if(b.scope!==undefined&&!['full','mail_sync','mail_delivery'].includes(b.scope))return send(res,400,{error:'未知令牌范围'});
+     if(b.scope!==undefined&&!['full','mail_sync','mail_delivery','mail_recovery'].includes(b.scope))return send(res,400,{error:'未知令牌范围'});
      if(b.scope&&b.scope!=='full'&&b.write!==true)return send(res,400,{error:'邮件专用令牌需要选择可写；服务器仍只允许所选范围的操作'});
-     await local.run(who.id,tx=>b.scope==='mail_delivery'?tx.query('select create_hr_delivery_token($1,$2,$3,$4)',[b.name,hash,token.slice(-4),Number(b.days)]):b.scope==='mail_sync'?tx.query('select create_hr_mail_token($1,$2,$3,$4)',[b.name,hash,token.slice(-4),Number(b.days)]):b.scope==='talent_ingest'?tx.query('select create_hr_ingest_token($1,$2,$3,$4)',[b.name,hash,token.slice(-4),Number(b.days)]):tx.query('select create_api_token($1,$2,$3,$4,$5)',[b.name,hash,token.slice(-4),b.write===true,Number(b.days)]));
+     await local.run(who.id,tx=>b.scope==='mail_recovery'?tx.query('select create_hr_recovery_token($1,$2,$3,$4)',[b.name,hash,token.slice(-4),Number(b.days)]):b.scope==='mail_delivery'?tx.query('select create_hr_delivery_token($1,$2,$3,$4)',[b.name,hash,token.slice(-4),Number(b.days)]):b.scope==='mail_sync'?tx.query('select create_hr_mail_token($1,$2,$3,$4)',[b.name,hash,token.slice(-4),Number(b.days)]):b.scope==='talent_ingest'?tx.query('select create_hr_ingest_token($1,$2,$3,$4)',[b.name,hash,token.slice(-4),Number(b.days)]):tx.query('select create_api_token($1,$2,$3,$4,$5)',[b.name,hash,token.slice(-4),b.write===true,Number(b.days)]));
      return send(res,200,{result:token});
     }
     if(url.pathname==='/api/batch'&&req.method==='GET'){

@@ -46,7 +46,7 @@ export async function hrMailAi(req: Request, uid: string, run: Run, fetcher = fe
       const supplied = Array.isArray(body.attachments)
         ? body.attachments.find((item: {id?:string} | null) => item?.id === file.id) : null;
       const text = typeof supplied?.text === 'string' ? supplied.text.slice(0, 40000) : '';
-      return {filename:file.filename, text, warning:!text.trim() ? '附件无法读取文字，请人工查看原件'
+      return {id:file.id,filename:file.filename, text, warning:!text.trim() ? '附件无法读取文字，请人工查看原件'
         : supplied?.truncated === true ? '附件文字已截断，请核对完整材料' : ''};
     });
     if (files.length > 5 && attachments.length) attachments[0].warning += ' 附件超过抽取数量上限，请人工核对';
@@ -59,7 +59,12 @@ export async function hrMailAi(req: Request, uid: string, run: Run, fetcher = fe
       data = await extractMailAi(mail, attachments, {provider, apiKey, model, fetcher, parse:async file => file,
         onUsage: (u: {model: string; input: number; output: number}) => usage(u.input, u.output, null, u.model)});
     } catch (error) {
-      if (error instanceof ExtractionError && error.status) await usage(0, 0, `${error.status} ${error.message}`);
+      if (error instanceof ExtractionError) {
+        if (error.status) await usage(0, 0, `${error.status} ${error.message}`);
+        const [queued] = await query('select hr_queue_mail_recovery($1::uuid,$2::text,$3::text,$4::jsonb) as queued',
+          [id,mail.body,error.message,JSON.stringify(attachments)]).catch(()=>[]);
+        return reply({error:error.message+(queued?.queued?'。已保留待补抽。':'')},422);
+      }
       throw error;
     }
     await query('select hr_commit_portal_mail_extraction($1::uuid,$2::text,$3::jsonb)', [id, mail.body, JSON.stringify(data)]);

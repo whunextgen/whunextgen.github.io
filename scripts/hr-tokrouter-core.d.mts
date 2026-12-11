@@ -1,3 +1,6 @@
+export const EXTRACTION_RULES: string;
+export const SYSTEM_PROMPT: string;
+export function validateExtraction(value:unknown, source:string|string[], warnings?:string[]): {is_application:boolean;email?:string|null};
 export class ExtractionError extends Error { status?: number }
 export type MailAiProvider = 'deepseek' | 'tokrouter';
 export const MAIL_AI_PROVIDERS: Readonly<Record<MailAiProvider,{label:string;url:string;defaultModel:string}>>;
