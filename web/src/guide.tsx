@@ -9,7 +9,7 @@ import { t, tn } from './i18n';
 export const GUIDE_REVIEWED = '2026-12-11';
 // 指南核对到的迁移编号：比这个新的迁移文件，须在文件里写一行「-- 指南：已同步（…）」或「-- 指南：不涉及（原因）」，
 // 或把这里改成新的编号（test/guide-review.test.mjs 检查；第三轮各线的迁移块到 0589 为止已按约定写明）
-export const GUIDE_MIGRATION = '0594';
+export const GUIDE_MIGRATION = '0589';
 const WIKI = 'https://ucnbt9604qtb.feishu.cn/wiki/';
 // 按角色分册的完整手册：[书名, 适合谁、讲什么]。知识库节点编号在设置里（0383 的 manual_nodes，中心负责人在「设置 · 飞书」里改），这里不写
 export const MANUALS: Record<string, [string, string]> = {
