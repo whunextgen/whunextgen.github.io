@@ -373,6 +373,8 @@ export const RPC: Record<string, [string, string][]> = {
   give_praise: [['to', 'uuid'], ['virtue', 'text'], ['note', 'text']],
   invest_coins: [['project', 'uuid'], ['amount', 'numeric'], ['note', 'text']],
   open_meeting: [['kind', 'text'], ['seminar', 'text'], ['title', 'text']],
+  // 0421：误点「开会」可以撤销（还没签到、没纪要、没记入质疑的）
+  undo_meeting_open: [['event', 'uuid']],
   check_in: [['code', 'text']],
   // 中心不设请假（0253）：ask_leave、report_makeup、mark_made_up 不再开放
   set_minutes: [['event', 'uuid'], ['link', 'text']],
