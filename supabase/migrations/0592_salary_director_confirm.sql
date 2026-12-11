@@ -201,3 +201,23 @@ create or replace view api.salary_line as
          case when has_perm('salary.read') then (select t.code || ' ' || bl.purpose from project_budget_line bl join project_budget b on b.id = bl.budget_id join project t on t.id = b.project_id where bl.id = e.line_id) end as charge_label
   from salary_line l join salary_month m on m.month = l.month join person p on p.id = l.person_id left join labor_entry e on e.salary_line_id = l.id
   where has_perm('salary.read') or (p.user_id = app_uid() and app_uid() is not null and m.status = 'confirmed');
+
+-- ---------- 六、中心负责人首页待办：走统一待办，不在 Home.tsx 里拼 ----------
+insert into todo_kind (kind, tag, tone, go, sort, daily) values
+  ('salary_confirm', '工资表待确认', 'warn', '确认', 79, '工资表待中心负责人确认 {n} 张')
+on conflict (kind) do update set tag = excluded.tag, tone = excluded.tone, go = excluded.go, sort = excluded.sort, daily = excluded.daily;
+
+create or replace view todo_src_salary_confirm as
+  select u.id as user_id, 'salary_confirm'::text as kind, 'salary_month'::text as obj_kind, null::uuid as obj_id,
+         format('%s 年 %s 月 工资表 %s 人，合计 %s 元，待中心负责人确认',
+                to_char(m.month, 'YYYY'), to_char(m.month, 'FMMM'),
+                (select count(*)::int from salary_line l where l.month = m.month),
+                to_char(coalesce((select sum(l.amount) from salary_line l where l.month = m.month), 0), 'FM999,999,990.00')) as title,
+         '#/salary'::text as link,
+         m.submitted_at as since,
+         null::date as due
+  from salary_month m
+  cross join lateral f_perm_holders('salary.confirm') as u(id)
+  where m.status = 'submitted';
+
+select rebuild_my_todo();

@@ -31,23 +31,20 @@ export function Home({ me, view: asked = 'home', canUse = true }: { me: Me; view
   type D = { reqs: Req[]; picks: CardPick[]; cards: Card[]; nodes: Node[]; events: FundEvent[];
     years: BudgetYear[]; projects: Project[]; budgets: ProjectBudget[]; lines: BudgetLine[]; exec: LineExec[]; petty: PettyCash[]; res: ResourceRequest[]; caps: CapRequest[]; shifts: BudgetShift[]; tasks: Task[];
     funds: FundProject[]; cells: Cell[]; allocs: BudgetAlloc[]; pcaps: ProjectCap[]; school: CardSchoolSubject[]; resources: Resource[]; uapps: UnitApply[]; bws: BiweeklyStatus[]; arrs: ArrClaim[];
-    salaries: { month: string; status: string; people: number; total: string }[];
     pars: { seq: number; status: string; mine: boolean; can_accept: boolean }[]; todos: MyTodo[] };
   const spec: { [K in keyof D]: [string, Record<string, string>?] } = {
     todos: ['my_todo'], resources: ['resource'], uapps: ['unit_apply'], bws: ['biweekly_status'], arrs: ['arr_claim'], pars: ['parallel_report'],
     school: ['card_school_subject'],
     reqs: ['request'], picks: ['card_pick'], cards: ['card'], nodes: ['node'], events: ['fund_event', { done: 'false' }],
     years: ['budget_year'], projects: ['project'], budgets: ['project_budget'], lines: ['budget_line'], exec: ['line_exec'], petty: ['petty_cash'], res: ['resource_request'], caps: ['cap_request'], shifts: ['budget_shift'], tasks: ['task', { status: 'open' }],
-    funds: ['fund_project'], cells: ['cell'], allocs: ['budget_alloc'], pcaps: ['project_cap'], salaries: ['salary_month'],
+    funds: ['fund_project'], cells: ['cell'], allocs: ['budget_alloc'], pcaps: ['project_cap'],
   };
   // 「我的事项」只取用得到的：经费卡格子、学校科目汇总、预算执行、经费分配、项目、课题上限、资源只有各汇总页用，这里不取，给空数组
-  const SUMMARY_ONLY = ['cells', 'school', 'exec', 'allocs', 'funds', 'pcaps', 'resources', 'salaries'] as const;
+  const SUMMARY_ONLY = ['cells', 'school', 'exec', 'allocs', 'funds', 'pcaps', 'resources'] as const;
   const mineOnly = asked === 'home' || asked === 'mine';
   const want = Object.fromEntries(Object.entries(spec).filter(([k]) => !(mineOnly && (SUMMARY_ONLY as readonly string[]).includes(k)))) as typeof spec;
   // 支出申请也只取在办的和本人提交的，全部历史单据只有汇总页用
   if (mineOnly) want.reqs = ['request_live'];
-  // 待中心负责人确认的工资表（0592）：只有能确认的人才取
-  if (can(me, 'salary.confirm')) want.salaries = ['salary_month'];
   const { data: raw, error } = useViews<D>(want, mineOnly ? 'mine' : asked);
   // 「我的事项」：个人卡片和签到栏要的数据一并预取，与上面这批同时发出，不必等首页数据到了再取
   useEffect(() => { if (mineOnly) prefetch([...Object.values(cardViews(me.id)), ['meeting']] as [string, Record<string, string>?][]); }, [mineOnly, me.id]);
@@ -88,12 +85,6 @@ export function Home({ me, view: asked = 'home', canUse = true }: { me: Me; view
     if (xs.length > 3 && !xs[0].link.startsWith('#/card/') && !isBw(xs[0].link)) {
       todo.push({ kind, tone: xs[0].tone, tag: xs[0].tag, go: xs[0].go, href: xs[0].link, text: t('{n} 项：{0} 等', { n: xs.length, 0: xs.slice(0, 2).map((x) => x.title).join(t('；')) }) });
     } else for (const x of xs) todo.push({ kind, tone: x.tone, tag: x.tag, go: x.go, href: x.link, text: x.title });
-  }
-  // 待中心负责人确认的工资表（0592）：逐张列出，点进工资页确认或退回
-  if (can(me, 'salary.confirm')) {
-    for (const sm of data.salaries.filter((x) => x.status === 'submitted')) {
-      todo.push({ kind: 'salary_confirm', tone: 'warn', tag: t('工资表待确认'), text: t('{0} 工资表 {people} 人，合计 {1} 元，待中心负责人确认', { 0: t('{0} 年 {1} 月', { 0: sm.month.slice(0, 4), 1: Number(sm.month.slice(5, 7)) }), people: sm.people, 1: money(sm.total) }), go: t('确认'), href: '#/salary' });
-    }
   }
   const mine = data.reqs.filter((r) => r.requested_by === me.id);
   const mineOpen = mine.filter((r) => OPEN.includes(r.status)).sort((a, b) => b.created_at.localeCompare(a.created_at));
