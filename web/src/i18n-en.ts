@@ -5921,7 +5921,7 @@ export const EN: Record<string, string> = {
   "本人情况，对哪个方向感兴趣": "About you and which direction interests you",
   "研究兴趣、能力或作品的链接（选填）": "Link to research interests, skills, or work (optional)",
   "加入并开始试做：{name}": "Join and start trial: {name}",
-  "成员加入名单，同时开试做期（一个月，可延长一次）。适用于 Intern 和 Assistant；已在名单中的成员不重新试做。": "The member is added to the list and a trial period starts (one month, extendable once). Applies to Interns and Assistants; members already on the list do not start a trial again. ",
+  "成员加入名单，同时开试做期（一个月，可延长一次）。适用于 Intern 和 Assistant；已在名单中的成员，只要身份是 Intern 或 Assistant，同样可以开试做期。": "The member is added to the list and a trial period starts (one month, extendable once). Applies to Interns and Assistants; members already on the list who are Interns or Assistants can also start a trial. ",
   "指导人（Researcher 及以上）": "Mentor (Researcher or above)",
   "试做期至": "Trial ends on",
   "首个小任务：做什么（一句话，不超过 80 字）": "First small task: what to do (one sentence, at most 80 characters)",
