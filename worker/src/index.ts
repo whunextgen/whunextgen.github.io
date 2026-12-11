@@ -440,11 +440,13 @@ export const RPC: Record<string, [string, string][]> = {
   set_unit_key_id: [['project', 'uuid'], ['key_id', 'text']],
   sync_heartbeat: [['name', 'text'], ['note', 'text']],
   finish_cluster_close: [['id', 'uuid'], ['ok', 'boolean'], ['note', 'text']],
-  // 资源：入库后一键分发、支出草稿用上或不用、盘点差额挂支出或报损；实际币直接换卡时（规则待定，缺省不开放）
+  // 资源：入库后一键分发、支出草稿用上或不用、盘点差额挂支出或报损；实际币直接换卡时（0520 起缺省开放）
   fulfil_waiting: [['resource', 'uuid']],
   close_expense_draft: [['id', 'uuid'], ['request', 'uuid'], ['note', 'text']],
   link_year_check: [['year', 'int'], ['resource_id', 'uuid'], ['request', 'uuid'], ['writeoff', 'boolean'], ['note', 'text']],
   buy_compute_real: [['project', 'uuid'], ['hours', 'numeric']],
+  // 联动修补 p 线第二轮（0520）：本人的实际币直接换本单元的 API 额度
+  buy_api_quota_real: [['project', 'uuid'], ['coins', 'numeric']],
   rename_project: [['id', 'uuid'], ['name', 'text']],
   approve_unit: [['unit', 'uuid']],
   confirm_unit: [['unit', 'uuid']],

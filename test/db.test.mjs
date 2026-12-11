@@ -2987,6 +2987,9 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await q(`select set_token_param('price', '2'::jsonb)`);
   await q(`select set_token_param('rate', '0.5'::jsonb)`);
   await as(null, D);
+  eq(await val(`select coin_salary_tick() v`), 0, 'D1：按身份定期发的名义币缺省停发');
+  { const r0 = (await one(`select current_user u`)).u; await db.exec(`reset role`);
+    await q(`update path_param set value = '"on"' where key = 'coin_salary_on'`); await db.exec(`set role ${r0}`); }
   const n1 = await val(`select coin_salary_tick() v`);
   ok(n1 > 0 && (await val(`select coin_salary_tick() v`)) === 0, '每人每期只发一次', String(n1));
   await as(U.mem2, D);
@@ -3046,6 +3049,13 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   // 铸造：研究单元有经核对的一级成果
   await db.exec(`reset role`);
   const hasOut = (await q(`select 1 from outcome where project_id = $1 and level = 1 and checked_at is not null and not rejected`, [UU])).length > 0;
+  if (hasOut) {
+    // 成果在投入之前就核对过：核对之后的投入不铸（z 线）
+    await db.exec(`set role app_api`); await as(null, D);
+    eq(await val(`select coin_mint_tick() v`), 0, '成果核对之后才投入的不铸');
+    await db.exec(`reset role`);
+    await q(`update outcome set checked_at = now() where project_id = $1 and level = 1 and checked_at is not null and not rejected`, [UU]);
+  }
   if (!hasOut) await q(`insert into outcome (project_id, level, link, submitted_by, checked_by, checked_at) values ($1, 1, 'https://arxiv.org/abs/3506.00001', $2, $2, now())`, [UU, own]);
   await db.exec(`set role app_api`);
   await as(null, D);
