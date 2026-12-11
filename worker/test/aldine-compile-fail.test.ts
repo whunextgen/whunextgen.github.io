@@ -26,7 +26,7 @@ console.log(`迁移 ${files.length} 个已跑完`);
 
 // 造一位登录用户（函数里用 app_uid() / app_role()）
 await db.exec(`
-  insert into app_user (id, union_id, name) values
+  insert into app_user (id, feishu_union_id, name) values
     ('aaaaaaaa-1111-4111-8111-111111111111', 'u-1', '虚构甲')
   on conflict do nothing;
 `);
@@ -86,7 +86,7 @@ eq((await threw(() => note('repo', 'v1'), '没有权限登记模板版本'))?.me
 
 // 给主任权限
 await db.exec(`
-  insert into app_user (id, union_id, name) values
+  insert into app_user (id, feishu_union_id, name) values
     ('bbbbbbbb-2222-4222-8222-222222222222', 'u-2', '虚构主任')
   on conflict do nothing;
 `);
