@@ -4485,6 +4485,8 @@ export default {
     await tick('council_tick');
     // 经费（0355）：备用金超期提醒申请人、每期复盘提醒课题负责人
     await tick('finance_tick');
+    // h 线（0442）：投票截止在全员群公布结果；学期列席代表推选结果每天至多在联席群公布一次
+    await tick('h_tick');
     // 助理轮转（0323）：上线时补齐一次开着的议题；发币、按规则提出或撤回议题、9 点（北京时间）以后私信提醒
     await step('assistBackfill', () => assistBackfill(env));
     await tick('assist_tick');
