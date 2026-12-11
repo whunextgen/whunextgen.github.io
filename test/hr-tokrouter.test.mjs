@@ -12,8 +12,29 @@ await assert.rejects(extractTokRouter({body:source},[],{model:' ',apiKey:'fictio
 await assert.rejects(extractTokRouter({body:source},[],{model:'fictional-model',apiKey:'fictional',fetcher:async()=>({ok:false,status:302})}),/重定向/);
 await assert.rejects(extractTokRouter({body:source},[],{model:'fictional-model',apiKey:'fictional',fetcher:async()=>{throw new TypeError('fetch failed')}}),/未收到 TokRouter 响应/);
 assert(request.messages[0].content.includes('最新年度 QS'));
-console.log('PASS structured JSON, school fallback, evidence validation, incomplete attachments, provider errors and truncated response; no live API called');
 
 assert.deepEqual(mailAiConfig({HR_MAIL_AI_PROVIDER:'deepseek',DEEPSEEK_API_KEY:'fixture'}),{provider:'deepseek',apiKey:'fixture',model:'deepseek-flash'});
 assert.equal(mailAiConfig({HR_MAIL_AI_PROVIDER:'deepseek',TOKROUTER_API_KEY:'fixture',TOKROUTER_MODEL:'fixture'}),null);
 assert.deepEqual(mailAiConfig({TOKROUTER_API_KEY:'fixture',TOKROUTER_MODEL:'fixture'}),{provider:'tokrouter',apiKey:'fixture',model:'fixture'});
+
+const lineWrapped = '我叫虚构申请人，申请\r\nRA，就读于虚构学院。';
+const mixed = {...data,evidence:[{field:'kind',quote:'申请RA'},{field:'other',quote:'模型改写的句子'}]};
+const grounded = validateExtraction(mixed,['虚构主题',lineWrapped]);
+assert.deepEqual(grounded.evidence,[{field:'kind',quote:'申请\r\nRA'}]);
+assert.equal(grounded.recommendation,'uncertain');
+assert.throws(()=>validateExtraction({...data,evidence:[{field:'kind',quote:'申请RA'}]},['申请','RA']),/无法在邮件正文/);
+let retries = 0;
+const retried = await extractTokRouter({body:source},[],{model:'fictional-model',apiKey:'fictional',fetcher:async()=>{
+ const evidence = ++retries===1 ? [{field:'kind',quote:'模型改写的句子'}] : data.evidence;
+ return {ok:true,json:async()=>({choices:[{finish_reason:'stop',message:{content:JSON.stringify({...data,evidence})}}]})};
+}});
+assert.equal(retries,2);
+assert.deepEqual(retried.evidence,data.evidence);
+
+let badAttempts = 0;
+await assert.rejects(extractTokRouter({body:source},[],{model:'fictional-model',apiKey:'fictional',fetcher:async()=>{
+ badAttempts++;
+ return {ok:true,json:async()=>({choices:[{finish_reason:'stop',message:{content:JSON.stringify({...data,evidence:[{field:'kind',quote:'模型改写的句子'}]})}}]})};
+}}),/保留邮件/);
+assert.equal(badAttempts,2);
+console.log('PASS extraction structure, evidence grounding and retry limit, configured providers and HTTP errors');

@@ -2,3 +2,8 @@
 
 .talent-job-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}.talent-job-grid article{border:1px solid var(--line);border-radius:12px;padding:16px;min-width:0}@media(max-width:650px){.talent-job-grid{grid-template-columns:1fr}}
 .talent-pagination{display:flex;justify-content:flex-end;align-items:center;gap:12px;margin:16px 0;flex-wrap:wrap}.talent-detail-dialog{width:min(880px,96vw);max-width:96vw;max-height:90dvh;padding:0;border:1px solid var(--line);border-radius:16px;overflow:auto;box-shadow:0 20px 80px #0004}.talent-detail-dialog::backdrop{background:#18252088}.talent-detail-dialog .talent-detail{margin:0;border:0;min-width:0}.talent-detail-dialog .talent-detail>.top:first-child{position:sticky;top:-28px;z-index:1;background:var(--card,#fff);padding:16px 0;border-bottom:1px solid var(--line)}.talent-detail-dialog .talent-body{max-height:none;overflow:visible}.talent-detail-dialog h2{overflow-wrap:anywhere}.talent-detail-dialog .top{flex-wrap:wrap}.talent-record{overflow-wrap:anywhere}@media(max-width:640px){.talent-detail-dialog{max-height:94dvh}.talent-detail-dialog .talent-detail>.top:first-child{top:-18px}.talent-filter select{max-width:100%}}
+
+.mail-ai-controls { display: grid; gap: .5rem; }
+.mail-ai-controls .field { margin: 0; }
+.mail-ai-controls input, .mail-ai-controls select { width: 100%; min-width: 0; }
+.mail-ai-controls .hint { margin: .15rem 0; }

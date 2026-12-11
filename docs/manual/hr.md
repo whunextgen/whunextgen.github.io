@@ -358,7 +358,7 @@ TOKROUTER_API_KEY=<从 TokRouter 获取的密钥>
 TOKROUTER_MODEL=<TokRouter 有权限调用且支持 JSON Object 输出的模型 ID>
 ```
 
-4. 线上「Gmail 授权设置」会显示后台邮件拉取状态。显示「已启用」后，点击「手动补拉」核对最近一次拉取结果。在「邮件资料抽取」选择服务商，使用对应的密钥，先点击「测试连接与抽取」，再抽取实际待处理邮件。
+4. 线上「Gmail 授权设置」会显示后台邮件拉取状态。显示「已启用」后，点击「手动补拉」核对最近一次拉取结果。在「邮件资料抽取」选择服务商，使用对应的密钥，填写 Key 后即可抽取实际待处理邮件，也可以先点「用样例测试」。
 
 #### 在本机直接同步到线上
 
@@ -397,9 +397,9 @@ HR_GMAIL_TOKEN_FILE=<本机 Gmail 授权文件的绝对路径>
 
 ### 在线手动抽取和乱码修复
 
-人事经办在「人才与邮件」的「邮件资料抽取」选择 DeepSeek 或 TokRouter。页面默认选中 DeepSeek，模型预填 `deepseek-flash`。切换到 TokRouter 时需填写该平台的模型 ID。两家服务使用各自的 Key，Key 只随当次请求提交。
+人事经办在「人才与邮件」的「邮件资料抽取」选择 DeepSeek 或 TokRouter。页面默认选中 DeepSeek，模型预填 `deepseek-flash`。切换到 TokRouter 时需填写该平台的模型 ID。两家服务使用各自的 Key，在页面填一次 Key，测试和抽取共用。切换服务商、刷新或离开页面会清空 Key。
 
-「测试连接与抽取」会用所填 Key 发送一封虚构邮件并校验模型的结构化结果，无需先有待处理邮件。测试通过后，点「填写 Key 并抽取待处理邮件」处理实际邮件。实际抽取会把邮件正文和可读取的 PDF、UTF-8 TXT 附件文字交给选中的服务商。若正文乱码，先在详情页修复。
+点「开始抽取」，或在邮件详情点「抽取这封邮件」即可开始。页面显示当前处理的邮件和失败详情。首次运行之后可点「继续抽取」，失败邮件可单独重试。「用样例测试」是可选的，会发送一封虚构邮件并核对结果。实际抽取会把邮件正文和可读取的 PDF、UTF-8 TXT 附件文字交给选中的服务商。若正文乱码，先在详情页修复。可定位的引文会以原文保存，无法定位的引文会移除并标为需要人工复核。如果没有引文可以核对，系统会重试一次，仍失败时邮件保留在待处理列表。
 
 独立邮件后台可设 `HR_MAIL_AI_PROVIDER=deepseek`、`DEEPSEEK_API_KEY` 和可选的 `DEEPSEEK_MODEL`。切回 TokRouter 时设 `HR_MAIL_AI_PROVIDER=tokrouter`，并使用原有的 `TOKROUTER_API_KEY` 和 `TOKROUTER_MODEL`。后台启用模式可设 `HR_MAIL_AI_ENABLED=on` 或 `manual`，原有的 `HR_TOKROUTER_ENABLED` 仍可用。页面下拉框用于当次手动抽取，后台任务使用后台配置。 [DeepSeek API 文档](https://api-docs.deepseek.com/) [TokRouter 配置教程](https://tokrouter.ai/docs/getting-started/first-request/)
 
@@ -407,3 +407,5 @@ HR_GMAIL_TOKEN_FILE=<本机 Gmail 授权文件的绝对路径>
 如果导入的正文出现多个替换字符，可在邮件详情点击「修复邮件正文」，从 Gmail 复制原文并保存，再抽取。使用 Apps Script 同步的邮箱可将项目中的脚本更新为 [Code.gs](../../scripts/hr-gmail-apps-script/Code.gs)，以尝试备用字符集和较完整的 HTML 正文。
 
 使用 Google Apps Script 的邮箱可更新现有项目的 [Code.gs](../../scripts/hr-gmail-apps-script/Code.gs)，运行一次 `installManualGmailPull`。脚本每 5 分钟领取中台的补拉任务，原有每日触发器照常运行。补拉会用 Gmail 原件检查最多 10 封尚未抽取的历史乱码邮件，只在正文通过校验后更新原记录。无法匹配原件或解码后仍乱码的邮件，可在详情页粘贴 Gmail 原文。
+
+本机验证页面可在构建前端后运行 `node scripts/hr-intake-preview.mjs --mail-ai`，从输出的地址选「演示·人事经办」，进入人才库与邮件库即可抽取两封预置虚构邮件。这个模式使用独立测试库，Gmail 同步关闭。

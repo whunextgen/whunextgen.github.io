@@ -10,8 +10,9 @@ import { resolve,extname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { VIEWS,RPC,mcp } from '../worker/src/index.ts';
 import { openLocal,root } from './hr-local-db.mjs';
-const TYPES={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.woff2':'font/woff2','.svg':'image/svg+xml','.png':'image/png','.ico':'image/x-icon'};
-export async function startLocal({port=5180,dataDir,simulateLogin=false,gmailSetupEnabled=false}={}) {
+import {hrMailAi} from '../worker/src/hr-tokrouter.ts';
+const TYPES={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.woff2':'font/woff2','.svg':'image/svg+xml','.png':'image/png','.ico':'image/x-icon'};
+export async function startLocal({port=5180,dataDir,simulateLogin=false,gmailSetupEnabled=false,portalMailAiEnabled=false}={}) {
  const local=await openLocal(dataDir);
  const gmailSetup=createGmailSetup({directory:resolve(root,'data/integrations'),authorize:who=>local.run(who.id,async tx=>(await tx.query("select has_perm('hr.manage') ok")).rows[0].ok)});
  const savedGoogle=await gmailSetup.status();if(gmailSetupEnabled&&savedGoogle.connected){process.env.HR_GMAIL_TOKEN_FILE=gmailSetup.tokenPath;process.env.HR_GMAIL_ENABLED='on';process.env.HR_IMAP_ENABLED='off';}
@@ -35,7 +36,15 @@ export async function startLocal({port=5180,dataDir,simulateLogin=false,gmailSet
    const who=local.accounts.find(a=>a.key===cookie);
    const body=async()=>{let s='';for await(const chunk of req){s+=chunk;if(Buffer.byteLength(s)>(url.pathname==='/api/hr/contract'||url.pathname==='/api/hr/onboarding-material'||url.pathname==='/api/rpc/hr_store_attachment'||url.pathname==='/mcp'?12000000:150000))throw new Error('请求过大');}return JSON.parse(s||'{}');};
    if(gmailSetupEnabled&&await gmailSetup.handle(req,res,url,who,body))return;
-   if(url.pathname==='/api/hr/mail-jobs'&&req.method==='GET'){if(!who)return send(res,401,{error:'请登录'});const allowed=await local.run(who.id,async tx=>(await tx.query("select has_perm('hr.manage') ok")).rows[0].ok);if(!allowed)return send(res,403,{error:'仅人事经办可查看'});return send(res,200,{...await mailJobs.status(),gmailSetupAvailable:gmailSetupEnabled});}
+   if(url.pathname==='/api/hr/mail-jobs'&&req.method==='GET'){if(!who)return send(res,401,{error:'请登录'});const allowed=await local.run(who.id,async tx=>(await tx.query("select has_perm('hr.manage') ok")).rows[0].ok);if(!allowed)return send(res,403,{error:'仅人事经办可查看'});return send(res,200,{...await mailJobs.status(),gmailSetupAvailable:gmailSetupEnabled,portalMailAiAvailable:portalMailAiEnabled});}
+   if(portalMailAiEnabled&&url.pathname==='/api/hr/mail-ai'&&req.method==='POST'){
+    if(!who)return send(res,401,{error:'请登录'});
+    const request=new Request(url,{method:'POST',body:JSON.stringify(await body())});
+    const run=(uid,sql,params)=>local.run(uid,async tx=>(await tx.query(sql,params)).rows);
+    const response=await hrMailAi(request,who.id,run);
+    res.writeHead(response.status,Object.fromEntries(response.headers));
+    return res.end(await response.text());
+   }
    if(['/api/hr/mail-extract','/api/hr/mail-extract-batch'].includes(url.pathname)&&req.method==='POST'){
     if(!who)return send(res,401,{error:'请登录'});
     const {ok}=await local.run(who.id,async tx=>(await tx.query("select has_perm('hr.manage') ok")).rows[0]);
