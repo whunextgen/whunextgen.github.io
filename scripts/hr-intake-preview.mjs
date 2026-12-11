@@ -1,13 +1,29 @@
-// Stable fictional preview of the integrated latest portal, no external mail/model calls.
+// Fictional preview. --mail-ai enables manual calls to the selected model with fictional emails.
 import {existsSync} from 'node:fs';
+import {mkdtemp} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
 import {resolve} from 'node:path';import {openLocal,root} from './hr-local-db.mjs';import {startLocal} from './hr-local.mjs';
+const mailAiPreview=process.argv.includes('--mail-ai');
 process.env.HR_IMAP_ENABLED='off';process.env.HR_SMTP_ENABLED='off';const tokrouterConfig=resolve(root,'data/integrations/tokrouter.env');
-if(existsSync(tokrouterConfig))process.loadEnvFile(tokrouterConfig);
-process.env.HR_TOKROUTER_ENABLED='manual';delete process.env.HR_MAIL_DIR;
-const dir=resolve(root,'data/hr-intake-preview'),l=await openLocal(dir),hr=l.accounts.find(a=>a.key==='hr').id;
+if(!mailAiPreview&&existsSync(tokrouterConfig))process.loadEnvFile(tokrouterConfig);
+process.env.HR_MAIL_AI_ENABLED=mailAiPreview?'off':'manual';delete process.env.HR_MAIL_DIR;
+if(mailAiPreview)process.env.HR_GMAIL_ENABLED='off';
+const dir=mailAiPreview?await mkdtemp(resolve(tmpdir(),'hr-mail-ai-preview-')):resolve(root,'data/hr-intake-preview'),l=await openLocal(dir),hr=l.accounts.find(a=>a.key==='hr').id;
 await l.run(hr,async tx=>{
  const exists=(await tx.query("select id from api.hr_talent where name='虚构·硕士保研申请者'")).rows.length;
  if(!exists)for(const [category,kind,label] of [['master_recommendation','master','硕士保研'],['ra','ra','RA'],['phd','phd','博士'],['ri','ri','RI实习'],['international','ra','国际人才'],['other',null,'其他']])await tx.query("select hr_talent_action('create',null,$1,0)",[JSON.stringify({name:'虚构·'+label+'申请者',email:'fictional-'+category+'@example.invalid',kind,category,profile:{school:'虚构示例学院',summary:'纯虚构资料，仅用于验证分类、筛选和人员档案关联；未连接邮箱或TokRouter。'}})]);
-});await l.close();const app=await startLocal({port:5183,dataDir:dir,simulateLogin:true,gmailSetupEnabled:true});
-console.log('新版整合人事预览 http://127.0.0.1:5183/__local');
+ if(mailAiPreview){
+  const {rows:[mail]}=await tx.query('select hr_import_mail($1,$2,$3,$4) id',[
+   'fixture-ra','forwarder@example.invalid','Fw: 虚构科研助理申请',
+   '发件人：示例甲 <candidate-a@example.invalid>\r\n我叫示例甲，申请\r\n科研助理（RA），现就读于虚构学院。'
+  ]);
+  await tx.query('select hr_store_attachment($1)',[JSON.stringify({mail_id:mail.id,filename:'示例简历.txt',mime:'text/plain',
+   base64:Buffer.from('示例甲\n虚构学院\n计算机科学专业\n实习经历：整理虚构评测集。').toString('base64')})]);
+  await tx.query('select hr_import_mail($1,$2,$3,$4)',[
+   'fixture-ri','candidate-b@example.invalid','虚构实习申请','我叫示例乙，申请研究实习生（RI）。主要做虚构数据分析。'
+  ]);
+ }
+});await l.close();const app=await startLocal({port:mailAiPreview?0:5183,dataDir:dir,simulateLogin:true,
+ gmailSetupEnabled:!mailAiPreview,portalMailAiEnabled:mailAiPreview});
+console.log('新版整合人事预览 http://127.0.0.1:'+app.port+'/__local');
 for(const signal of ['SIGINT','SIGTERM'])process.on(signal,async()=>{await app.close();process.exit(0);});
