@@ -62,7 +62,7 @@ export const VIEWS = new Set(['hr_summary','hr_mail_tpl','hr_interview_opportuni
   'category_subject', 'budget_alloc', 'line_exec', 'line_adjust', 'api_recharge', 'school_apply', 'school_project', 'labor_line', 'labor_entry', 'line_pick', 'budget_revision', 'budget_review', 'finance_param', 'card_balance_check', 'school_apply_reject',
   'resource_pick', 'resource_plan', 'resource_request', 'resource_stock', 'secret_access', 'petty_cash',
   'perm', 'role', 'role_grant', 'rbac_log',
-  'api_token', 'api_call', 'api_read_day', 'oidc_login', 'site_change', 'person_site', 'nas_binding', 'nas_outage', 'cron_step', 'cron_error', 'contact_change',
+  'api_token', 'api_call', 'api_read_day', 'oidc_login', 'site_change', 'site_drift', 'person_site', 'nas_binding', 'nas_outage', 'cron_step', 'cron_error', 'contact_change',
   'leave_action', 'owned_by', 'notice_undelivered',
   // 联动修补第三轮 q 线（0540–0542）：本人发出的没送达的通知、全站名称与配色
   'notice_return', 'site_setting',
@@ -88,6 +88,8 @@ export const RPC: Record<string, [string, string][]> = {
   set_person_site: [['person', 'uuid'], ['slug', 'text'], ['name_en', 'text']],
   set_nas_path: [['project', 'uuid'], ['path', 'text']],
   contact_change_done: [['id', 'bigint']],
+  // x 线（0594）：网站回读的待核对点「已核对」，note 可不填
+  site_drift_done: [['id', 'uuid'], ['note', 'text']],
   // 联动修补第二轮 j 线（0461）：人员经费排布核对后不需要排布
   payroll_check_done: [['id', 'uuid'], ['note', 'text']],
   // 平行投稿报备（0277）：成员提交、受理前修改（已退回的改完即重新提交）、撤回；科研助理和中心负责人受理登记或退回
@@ -2723,6 +2725,70 @@ export async function siteBranchSync(env: Env, run: Run = pgRun(env), go: typeof
   }
   return k;
 }
+// 读回网站 main 上的人员、论文条目（0594，议题 269）：只取 content/people 与 content/publications 下变过的文件（按 sha），
+// 解析 yml 的顶层键交给 site_scan_save 与人员档案、成果对照；同时读最近的提交，认正则自己提的和机器人的，其余在协助群通报。
+// 没设仓库或令牌的什么都不做；到不到时间由库里的 site_scan_due 判断（site_scan_hours，默认 6 小时）
+export const SITE_CONTENT = /^content\/(people|publications)\/[a-z0-9][a-z0-9-]{0,99}\.ya?ml$/;
+// 网站条目的 yml 只取顶层键和「- 项」数组；引号去掉，嵌套的不管
+export function siteYamlFields(text: string): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  let key: string | null = null; let arr: string[] | null = null;
+  const unq = (v: string) => {
+    let s = String(v).trim();
+    if (s.length >= 2 && ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'")))) s = s.slice(1, -1);
+    return s.replace(/\\"/g, '"').replace(/\\'/g, "'").replace(/\\\\/g, '\\');
+  };
+  for (const raw of String(text).replace(/\r\n?/g, '\n').split('\n')) {
+    const line = raw.replace(/\s+$/, '');
+    if (!line.trim() || /^\s*#/.test(line)) continue;
+    const item = /^\s+-\s*(.*)$/.exec(line);
+    if (item && key) {
+      if (!arr) { arr = []; out[key] = arr; }
+      arr.push(unq(item[1]));
+      continue;
+    }
+    const kv = /^([A-Za-z_][\w-]*)\s*:\s*(.*)$/.exec(line);
+    if (!kv) continue;
+    key = kv[1]; arr = null;
+    const v = kv[2].trim();
+    if (v === '') { out[key] = null; continue; }
+    if (v === '[]') { out[key] = []; continue; }
+    if (v === '|' || v === '>' || v === '|-' || v === '>-') { out[key] = null; continue; }
+    out[key] = unq(v);
+  }
+  return out;
+}
+export type SiteFileRow = { path: string; sha: string; fields: Record<string, unknown> };
+export async function siteReadSync(env: Env, run: Run = pgRun(env), go: typeof fetch = fetch) {
+  const { repo, token } = siteRepo(env);
+  if (!token || !/^[\w.-]+\/[\w.-]+$/.test(repo)) return 0;
+  const gh = ghClient(repo, token, go);
+  const [st] = await run(null, 'select due, sha, known from public.site_scan_due()', []) as { due: boolean; sha: string | null; known: unknown }[];
+  if (!st?.due) return 0;
+  const tree = await gh('/git/trees/main?recursive=1');
+  if (!tree.ok) throw new Error(`读网站目录失败，${tree.msg}`);
+  const entries = (Array.isArray(tree.j?.tree) ? tree.j.tree : []).filter((x: any) => x?.type === 'blob' && SITE_CONTENT.test(String(x?.path ?? '')));
+  const paths = entries.map((x: any) => String(x.path));
+  const known = new Map<string, string>();
+  const k = typeof st.known === 'string' ? JSON.parse(st.known) : st.known;
+  for (const x of Array.isArray(k) ? k : []) known.set(String(x?.path ?? ''), String(x?.sha ?? ''));
+  const rows: SiteFileRow[] = [];
+  for (const x of entries as any[]) {
+    const path = String(x.path);
+    if (known.get(path) === String(x.sha)) continue;
+    const r = await gh(`/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=main`);
+    if (!r.ok || typeof r.j?.content !== 'string') { console.error('读网站文件', path, r.msg); continue; }
+    rows.push({ path, sha: String(x.sha), fields: siteYamlFields(b64utf8decode(r.j.content)) });
+  }
+  const cm = await gh('/commits?sha=main&per_page=50');
+  const commits = cm.ok && Array.isArray(cm.j) ? cm.j.map((x: any) => ({
+    sha: String(x?.sha ?? ''), message: String(x?.commit?.message ?? ''),
+    author: String(x?.author?.login ?? x?.commit?.author?.name ?? ''), date: String(x?.commit?.author?.date ?? ''), url: String(x?.html_url ?? ''),
+  })) : [];
+  const [r] = await run(null, 'select public.site_scan_save($1, $2::text::jsonb, $3::text::jsonb, $4::text::jsonb) as n',
+    [String(tree.j?.sha ?? ''), JSON.stringify(paths), JSON.stringify(rows), JSON.stringify(commits)]);
+  return Number(r?.n ?? 0);
+}
 // arXiv（0490）：按编号每周读一次 arXiv 的公开接口，记版本号和是否撤稿。不需要令牌
 export type ArxivEntry = { id: string; version: number; withdrawn: boolean; title: string };
 const xmlText = (x: string) => x.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&')
@@ -4646,6 +4712,8 @@ export default {
     await step('feedbackSync', () => feedbackSync(env));
     await step('websiteSync', () => websiteSync(env));
     await step('siteChangeSync', () => siteChangeSync(env));
+    // x 线（0594）：读回网站 main 上的人员、论文条目与档案、成果对照；不是正则提的改动在协助群通报
+    await step('siteReadSync', () => siteReadSync(env));
     // m 线（0490）：网站新闻等部署结果超时的告诉申请人已合并；合并后删分支；每小时看 webhook 是否健康、清投递记录、读 arXiv
     await tick('site_live_tick');
     await step('siteBranchSync', () => siteBranchSync(env));
