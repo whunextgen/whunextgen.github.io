@@ -93,10 +93,8 @@ await db.exec(`
 await db.exec(`select set_config('app.uid', 'bbbbbbbb-2222-4222-8222-222222222222', false);`);
 
 // 仍然没角色：还是拒
-eQ: {
-  const e = await threw(() => note('repo', 'v1'), '普通用户仍然没权限');
-  ok(!!e, '普通用户仍然没权限');
-}
+{ const e = await threw(() => note('repo', 'v1'), '普通用户仍然没权限');
+  ok(!!e, '普通用户仍然没权限'); }
 
 console.log(bad ? `aldine-compile-fail: ${bad}/${n} failed` : `aldine-compile-fail: ${n} ok`);
 if (bad) process.exit(1);
