@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { rpc, useViews, type Me, type PeoplePick } from './api';
-import { ActionDialog, Badge, Empty, Loading, day } from './ui';
+import { ActionDialog, Badge, Empty, Loading, can, day } from './ui';
 import type { Act } from './pages/Caps';
 import { OpenMeeting } from './live';
-import { bjAt } from './schedule';
+import { FinanceSeries, bjAt } from './schedule';
 import { t, tn } from './i18n';
 
 // 财务人事会议（0324）：中心负责人、财务岗、秘书岗每周一次。议程四部分由正则按数据生成：
@@ -48,7 +48,7 @@ export const itemUpdateAct = (x: { id: string; title: string; progress: string |
     { name: 'note', label: t('进度'), type: 'area', value: x.progress ?? '', required: false }],
   run: (v) => rpc('finmeet_item_update', { task: x.id, done: v.done === 'true', note: v.note || null }) });
 
-export function FinMeetPage(_: { me: Me }) {
+export function FinMeetPage({ me }: { me: Me }) {
   const { data, error, reload } = useViews<{ ss: FinSession[]; items: FinItem[]; topics: FinTopic[]; roster: { user_id: string; name: string; post: string }[]; people: PeoplePick[] }>(
     { ss: ['finmeet'], items: ['finmeet_item'], topics: ['finmeet_topic'], roster: ['finmeet_roster'], people: ['people_pick'] });
   const [act, setAct] = useState<Act | null>(null);
@@ -81,8 +81,9 @@ export function FinMeetPage(_: { me: Me }) {
       <div className="top"><h2>{t('财务人事会议')}</h2></div>
       <p className="lede">{tn('每周四 18:00–19:00（北京时间），在中心日历上，附飞书视频会议。参会：{names}。议程由正则按数据生成；数据为上次会议以来的。签到照其他会计名义币。', {
         names: data.roster.map((r) => t('{name}（{post}）', { name: r.name, post: r.post })).join(t('、')) })}</p>
+      <FinanceSeries canRun={me.role === 'director' || can(me, 'budget.evaluate')} />
       {err && <p className="err">{err}</p>}
-      {next ? one(next, true) : <Empty>{t('往后还没有排期。中心日历上标题含「财务人事会议」的日程，下次同步时自动排进来。')}</Empty>}
+      {next ? one(next, true) : <Empty>{t('往后还没有排期。设了排期规则的按规则排出；没设的，中心日历上标题含「财务人事会议」的日程下次同步时自动排进来。')}</Empty>}
       <section className="wb-sec">
         <h3>{t('交办事项')} <span className="h3sub">{tn('进行中 {0} 项', { 0: items.filter((x) => x.status === 'open').length })}</span></h3>
         {items.length === 0 ? <Empty>{t('还没有交办事项。')}</Empty> : <div className="scroll"><table className="wb-table">
