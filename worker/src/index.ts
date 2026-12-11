@@ -296,6 +296,7 @@ export const RPC: Record<string, [string, string][]> = {
   vote_council_rep: [['candidate', 'uuid']],
   council_member_add: [['user', 'uuid'], ['reason', 'text']],
   council_member_remove: [['user', 'uuid'], ['reason', 'text']],
+  council_roster_enable: [['on', 'boolean']],
   submit_motion: [['title', 'text'], ['category', 'text'], ['body', 'text'], ['link', 'text'], ['subjects', 'uuid[]'], ['urgent', 'boolean'], ['mtype', 'text'], ['parent', 'uuid'], ['ref_kind', 'text'], ['ref_id', 'uuid'], ['two_thirds', 'boolean']],
   second_motion: [['id', 'uuid']],
   withdraw_motion: [['id', 'uuid']],
