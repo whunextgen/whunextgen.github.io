@@ -2191,6 +2191,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
 // 人员档案：档案独立于账号；账号的身份和启停跟着档案走；没有档案的新面孔登录后待人事确认
 { const D = '2026-11-23';
   const save = `select save_person_record($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) as v`;
+  const save13 = `select save_person_record($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) as v`;
   const rec = (id, name, kind, status, no = null) => [id, no, name, kind, status, null, null, null, null, null, null, null];
   const acct = async (uid) => { await db.exec(`reset role`); const r = await one(`select active, kind from app_user where id = $1`, [uid]); await db.exec(`set role app_api`); return r; };
   await as(U.fin, D);
@@ -2212,9 +2213,21 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   ok((await acct(U.mem)).kind === 'master', '改档案的类别，账号的身份跟着变');
   await q(`select set_user_kind($1, 'phd')`, [U.mem]);
   ok((await one(`select kind from api.person where id = $1`, [p1])).kind === 'phd' && (await acct(U.mem)).kind === 'phd', '在权限管理里登记身份，改的是档案');
-  await q(save, rec(p1, '档案甲', 'phd', 'left', r1.no));
+  // 改为已离开须经老师审批（0591）：提交后档案和账号先不变，老师批准后才离开
+  await db.exec(`reset role`);
+  const TCH = (await one(`insert into app_user (name, role, active, feishu_open_id) values ('档案审批老师', 'member', true, 'ou_testteacher0591') returning id`)).id;
+  await db.query(`insert into person (name, user_id, status, kind) values ('档案审批老师', $1, 'active', 'teacher')`, [TCH]);
+  await db.exec(`set role app_api`); await as(U.fin, D);
+  await raises('改为已离开要选审批老师', /须经老师审批/, save, rec(p1, '档案甲', 'phd', 'left', r1.no));
+  await q(save13, [...rec(p1, '档案甲', 'phd', 'left', r1.no), TCH]);
+  ok((await one(`select status from api.person where id = $1`, [p1])).status === 'active' && (await acct(U.mem)).active === true, '送审期间档案和账号不变');
+  await db.exec(`reset role`);
+  const apx = await one(`select id, revision from hr_approval where object_kind = 'exit' and state = 'pending' and approver_id = $1`, [TCH]);
+  await db.exec(`set role app_api`); await as(TCH, D);
+  await q(`select hr_action('approval', $1, 'decide', '{"decision":"approved"}'::jsonb, $2)`, [apx.id, apx.revision]);
+  await as(U.fin, D);
   const gone = await one(`select status, left_on, account_active from api.person where id = $1`, [p1]);
-  ok(gone.status === 'left' && gone.account_active === false && !!gone.left_on && (await acct(U.mem)).active === false, '档案登记为已离开，账号随即停用，离开日期默认当天');
+  ok(gone.status === 'left' && gone.account_active === false && !!gone.left_on && (await acct(U.mem)).active === false, '老师批准后档案登记为已离开，账号停用，离开日期默认当天');
   await as(U.mem, D);
   eq((await q(`select 1 from api.me`)).length, 0, '已离开的人进不来');
   await as(U.fin, D);

@@ -44,6 +44,7 @@ begin
     -- 改为已离开（0591）：与离职登记同一道老师审批，批准后才离开、停账号；这里只提交审批，档案状态先不变
     if s = 'left' and old.status <> 'left' then
       d := coalesce(p_left, app_today());
+      if old.user_id is not null and old.user_id = app_uid() then raise exception '不得将本人登记为已离开'; end if;
       if d > app_today() then raise exception '离开日期在以后的，请在「人事 › 离职登记」登记'; end if;
       if exists (select 1 from hr_exit where person_id = p_id and state in ('draft','pending','approved')) then
         raise exception '此人已有办理中的离开登记，请在「人事 › 离职登记」办理';
