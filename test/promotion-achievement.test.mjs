@@ -169,22 +169,25 @@ ok(JSON.stringify(await nav(M)) === '[false]', '普通成员看不到');
 ok((await as('', () => q('select * from api.promotion_navigation'))).length === 0, '没登录就没有导航行');
 
 // ---------- 十、#225-5 网站：同一天同 slug 拒绝；起始日是常量函数 ----------
+// ---------- 十、#225-5 网站：同一天同 slug 自动加 -2、-3；起始日是常量函数 ----------
 ok((await q('select promotion_site_since() as t'))[0].t.toISOString() === new Date('2026-09-12T16:00:00.000Z').toISOString(), '起始日收成常量函数');
 const site = { title: '虚构新闻', category: 'News', summary: '一句话摘要', slug: 'fake-news' };
 await call(Q, 'select queue_promotion_website($1,$2)', [s4, JSON.stringify(site)]);
-ok((await q('select site_state, site_slug from promotion where seq = $1', [s4]))[0].site_slug === 'fake-news', '第一条网站新闻排队');
-await fails(Q, 'select queue_promotion_website($1,$2)', [s2, JSON.stringify(site)], /同一天已有同名文件名/); n++;
-// 换个文件名可以
-await call(Q, 'select queue_promotion_website($1,$2)', [s2, JSON.stringify({ ...site, slug: 'fake-news-2' })]);
-ok((await q('select site_state from promotion where seq = $1', [s2]))[0].site_state === 'queued', '换 slug 之后可以提');
+ok((await q('select site_slug from promotion where seq = $1', [s4]))[0].site_slug === 'fake-news', '第一条网站新闻排队，文件名不加序号');
+// 同一天同一个 slug：不报错，自动加 -2
+await call(Q, 'select queue_promotion_website($1,$2)', [s2, JSON.stringify(site)]);
+const r2 = (await q('select site_slug, site_state from promotion where seq = $1', [s2]))[0];
+ok(r2.site_slug === 'fake-news-2', '同日同 slug 自动加 -2');
+ok(r2.site_state === 'queued', '加序号后照常排队');
+// 第三条同 slug 加 -3；除文件名外其余字段原样保存
+await call(Q, 'select queue_promotion_website($1,$2)', [s1, JSON.stringify(site)]);
+const r1 = (await q('select site_slug, site_title, site_state from promotion where seq = $1', [s1]))[0];
+ok(r1.site_slug === 'fake-news-3', '第三条同日同 slug 加 -3');
+ok(r1.site_title === '虚构新闻', '自动加序号不动标题');
 // 改到另一天就不算冲突，可以再用原来的文件名
 await q("update promotion set decided_at = decided_at - interval '1 day', site_state = null where seq = $1", [s2]);
 await call(Q, 'select queue_promotion_website($1,$2)', [s2, JSON.stringify(site)]);
-ok((await q('select site_slug from promotion where seq = $1', [s2]))[0].site_slug === 'fake-news', '另一天同名不算冲突');
-
-// ---------- 十一、#225-6 文案：本次新增的中文键都在英文词典里；页面不用请假、缺席、补看 ----------
-const dict = readFileSync('web/src/i18n-en.ts', 'utf8');
-for (const key of ['组内宣传', '发起组内宣传', '组内宣传：', '成果：', '作者：', '论文链接', '这项成果下还有 {n} 条宣传：',
+ok((await q('select site_slug from promotion where seq = $1', [s2]))[0].site_slug === 'fake-news', '另一天同名不加序号');
                    '上一页', '下一页', '第 {0}/{1} 页，共 {2} 条', '修改已发卡片',
                    '通知标题（卡片顶上，40 字以内；不填为「组内通知」）', '{0}（{1}）的成果宣传',
                    '挂在成果：{0}「{1}」。内容连同通知原文一起送给审批人；没有现成通知的，审批人起草后给你看。']) {
