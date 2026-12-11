@@ -41,7 +41,8 @@ jobs:
             total=$((total + 1))
             echo "===== $f ====="
             code=0
-            out=$(node "$f" 2>&1) || code=$?
+            # 单文件限时：挂住的测试以 exit 124 记进注解，作业能收尾并指出是哪个文件
+            out=$(timeout 600 node "$f" 2>&1) || code=$?
             printf '%s\n' "$out"
             if [ "$code" -eq 0 ]; then
               echo "passed: $f"
