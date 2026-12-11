@@ -2,7 +2,13 @@ import {rpc} from '../../api';
 import {pdfjs} from '../../pdfview';
 import {hrRequest} from './PersonalForm';
 
-export async function extractPortalMail(id: string, files: {id:string;mime:string}[], config: {apiKey:string;model:string}) {
+export type MailAiConfig = {provider:'deepseek'|'tokrouter';apiKey:string;model:string};
+
+export function testPortalMailAi(config: MailAiConfig) {
+  return hrRequest('/api/hr/mail-ai',{...config,mode:'test'});
+}
+
+export async function extractPortalMail(id: string, files: {id:string;mime:string}[], config: MailAiConfig) {
   let budget = 40000;
   const attachments: {id:string;text:string;truncated:boolean}[] = [];
   for (const file of [...files].sort((a,b)=>a.id.localeCompare(b.id)).slice(0,5)) {
@@ -35,5 +41,5 @@ export async function extractPortalMail(id: string, files: {id:string;mime:strin
       // The Worker marks missing attachment text for manual review.
     }
   }
-  return hrRequest('/api/hr/tokrouter-extract',{id,...config,attachments});
+  return hrRequest('/api/hr/mail-ai',{id,...config,attachments});
 }

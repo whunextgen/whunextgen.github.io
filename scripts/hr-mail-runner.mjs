@@ -10,4 +10,4 @@ const jobs=createMailJobs(local);
 const run=()=>jobs.tick().catch(()=>console.error('人事后台任务失败，请核对后台运行状态；未输出邮件或凭证'));
 await run();const timer=setInterval(run,30000);
 for(const signal of ['SIGINT','SIGTERM'])process.on(signal,async()=>{clearInterval(timer);await jobs.drain().catch(()=>{});await sql.end();process.exit(0);});
-console.log('人事邮件后台已启动：每日北京时间09:00拉取，待处理资料通过TokRouter API抽取');
+console.log('人事邮件后台已启动：每日北京时间09:00拉取，待处理资料通过配置的服务商抽取');

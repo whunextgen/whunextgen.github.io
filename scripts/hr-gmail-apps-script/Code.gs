@@ -22,25 +22,76 @@ function syncRecruitmentMail() {
   try {
     checkConnection();
     const token = syncToken();
-    let cursor = callPortal(token, 'hr_gmail_checkpoint', {mailbox: MAILBOX});
-    const deadline = Date.now() + 4 * 60 * 1000;
-    let imported = 0;
-    do {
-      const pending = cursor.pending || nextMailBatch(cursor);
-      if (!cursor.pending && pending.ids.length) {
-        const staged = {...cursor, history_id: cursor.history_id || pending.next.history_id, pending};
-        ingest(token, cursor, staged, []);
-        cursor = staged;
-      }
-      const [id, ...remaining] = pending.ids;
-      const next = remaining.length ? {...cursor, pending: {...pending, ids: remaining}} : pending.next;
-      imported += ingest(token, cursor, next, id ? [readMail(id)] : []);
-      cursor = next;
-    } while ((cursor.pending || cursor.page_token) && Date.now() < deadline);
-    console.log('新增 ' + imported + ' 封，' + (cursor.pending || cursor.page_token ? '仍有待同步邮件' : '已追上 Gmail 进度'));
+    const {imported, remaining} = pullGmail(token);
+    console.log('新增 ' + imported + ' 封，' + (remaining ? '仍有待同步邮件' : '已追上 Gmail 进度'));
   } finally {
     lock.releaseLock();
   }
+}
+
+function pullGmail(token, deadline = Date.now() + 4 * 60 * 1000) {
+  let cursor = callPortal(token, 'hr_gmail_checkpoint', {mailbox: MAILBOX});
+  let imported = 0;
+  do {
+    const pending = cursor.pending || nextMailBatch(cursor);
+    if (!cursor.pending && pending.ids.length) {
+      const staged = {...cursor, history_id: cursor.history_id || pending.next.history_id, pending};
+      ingest(token, cursor, staged, []);
+      cursor = staged;
+    }
+    const [id, ...remaining] = pending.ids;
+    const next = remaining.length ? {...cursor, pending: {...pending, ids: remaining}} : pending.next;
+    imported += ingest(token, cursor, next, id ? [readMail(id)] : []);
+    cursor = next;
+  } while ((cursor.pending || cursor.page_token) && Date.now() < deadline);
+  return {imported, remaining: !!(cursor.pending || cursor.page_token)};
+}
+
+function pollManualGmailPull() {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(1000)) return;
+  try {
+    const token = syncToken();
+    const job = callPortal(token, 'hr_claim_gmail_pull', {});
+    if (!job) return;
+    const deadline = Date.now() + 4 * 60 * 1000;
+    let result;
+    let repaired = 0;
+    try {
+      checkConnection();
+      repaired = repairOldGmailBodies(token, job.lease, deadline - 60000);
+      result = pullGmail(token, deadline);
+    } catch (error) {
+      callPortal(token, 'hr_finish_gmail_pull', {lease: job.lease, ok: false, processed: 0, repaired});
+      throw error;
+    }
+    callPortal(token, 'hr_finish_gmail_pull', {lease: job.lease, ok: !result.remaining, processed: result.imported, repaired});
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function repairOldGmailBodies(token, lease, deadline) {
+  const keys = callPortal(token, 'hr_gmail_repair_candidates', {lease});
+  let repaired = 0;
+  for (const key of keys) {
+    if (Date.now() > deadline) break;
+    const messageId = /^<([A-Za-z0-9.!#$%&'*+_=`{|}~^/-]+@[A-Za-z0-9.-]+)>$/.exec(key)?.[1];
+    if (!messageId) continue;
+    const matches = Gmail.Users.Messages.list('me', {q: 'rfc822msgid:' + messageId, maxResults: 2}).messages || [];
+    if (matches.length !== 1) continue;
+    const mail = readMail(matches[0].id, false);
+    if (mail.key === key && callPortal(token, 'hr_gmail_repair_body', {lease, key, body: mail.body})) repaired++;
+  }
+  return repaired;
+}
+
+function installManualGmailPull() {
+  checkConnection();
+  if (!ScriptApp.getProjectTriggers().some(trigger => trigger.getHandlerFunction() === 'pollManualGmailPull')) {
+    ScriptApp.newTrigger('pollManualGmailPull').timeBased().everyMinutes(5).create();
+  }
+  pollManualGmailPull();
 }
 
 function installDailySync() {
@@ -73,7 +124,7 @@ function nextMailBatch(cursor) {
   };
 }
 
-function readMail(id) {
+function readMail(id, includeAttachments = true) {
   const message = Gmail.Users.Messages.get('me', id, {format: 'full'});
   const headers = new Map((message.payload.headers || []).map(item => [item.name.toLowerCase(), item.value]));
   const attachments = [];
@@ -84,6 +135,7 @@ function readMail(id) {
   function walk(part) {
     const mime = part.mimeType;
     if (part.filename) {
+      if (!includeAttachments) return;
       const filename = part.filename.replace(/[\\/\r\n]/g, '_').slice(0, 180);
       const pdf = mime === 'application/octet-stream' && /\.pdf$/i.test(filename);
       const size = part.body?.size;

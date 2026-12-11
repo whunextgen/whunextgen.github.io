@@ -34,10 +34,27 @@ const dir=await mkdtemp(join(tmpdir(),'gmail-db-'));const l=await openLocal(dir)
  await assert.rejects(q('select hr_repair_mail_body($1,$2,$3)',[mailId,badBody,'仍有�']),/替换字符/);
  await q('select hr_repair_mail_body($1,$2,$3)',[mailId,badBody,cleanBody]);
  assert.equal((await q('select body from api.hr_mail where id=$1',[mailId]))[0].body,cleanBody);
- const extracted=JSON.stringify({is_application:true,kind:'ra',category:'ra',model:'fixture',recommendation:'uncertain',reason:'虚构材料',evidence:[{field:'kind',quote:'科研助理'}]});
+ const extracted=JSON.stringify({is_application:true,kind:'ra',category:'ra',provider:'deepseek',model:'fixture',recommendation:'uncertain',reason:'虚构材料',evidence:[{field:'kind',quote:'科研助理'}]});
  await assert.rejects(q('select hr_commit_portal_mail_extraction($1,$2,$3)',[mailId,badBody,extracted]),/邮件状态已变化/);
  await q('select hr_commit_portal_mail_extraction($1,$2,$3)',[mailId,cleanBody,extracted]);
  assert.equal((await q('select source from api.hr_talent where mail_id=$1',[mailId]))[0].source,'api');
  await assert.rejects(q('select hr_commit_portal_mail_extraction($1,$2,$3)',[mailId,cleanBody,extracted]),/邮件状态已变化/);
+ assert.equal((await q('select hr_gmail_poll_active() active'))[0].active,false);
+ assert.equal((await q('select hr_claim_gmail_pull() job'))[0].job,null);
+ assert.equal((await q('select hr_gmail_poll_active() active'))[0].active,true);
+ const oldKey='<fixture-repair@example.invalid>';
+ const oldId=(await q('select hr_import_mail($1,$2,$3,$4) id',[oldKey,'repair@example.invalid','历史测试邮件',badBody]))[0].id;
+ await q("select hr_queue_mail_job('sync')");
+ const {lease}=(await q('select hr_claim_gmail_pull() job'))[0].job;
+ assert.equal((await q('select hr_claim_gmail_pull() job'))[0].job,null);
+ assert.deepEqual((await q('select hr_gmail_repair_candidates($1) keys',[lease]))[0].keys,[oldKey]);
+ assert.deepEqual((await q('select hr_gmail_repair_candidates($1) keys',[lease]))[0].keys,[]);
+ assert.equal((await q('select hr_gmail_repair_body($1,$2,$3) changed',[lease,oldKey,badBody]))[0].changed,false);
+ assert.equal((await q('select hr_gmail_repair_body($1,$2,$3) changed',[lease,oldKey,cleanBody]))[0].changed,true);
+ assert.equal((await q('select hr_gmail_repair_body($1,$2,$3) changed',[lease,oldKey,'不得覆盖正常正文']))[0].changed,false);
+ assert.equal((await q('select body from api.hr_mail where id=$1',[oldId]))[0].body,cleanBody);
+ await q('select hr_finish_gmail_pull($1,true,0,1)',[lease]);
+ assert.deepEqual((await q("select state,result from api.hr_mail_job where id='sync'"))[0],{state:'succeeded',result:{processed:0,repaired:1}});
+ await assert.rejects(q('select hr_gmail_repair_candidates($1)',[lease]),/租约/);
  console.log('PASS Gmail independent cursor, MIME attachment dedup, import atomic rollback, stale cursor rejection');
 }finally{await l.close();await rm(dir,{recursive:true,force:true})}

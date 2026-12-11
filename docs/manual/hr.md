@@ -332,7 +332,7 @@
 
 ## 本地整合中的人事流程
 
-人才库与邮件库按申请类别筛选。后台每天北京时间 09:00 从 Gmail 拉取邮件，通过 TokRouter 抽取正文和可读取的附件文字，并为新人才建立人事筛选待办。人事核对原文和证据后决定是否发邀约。
+人才库与邮件库按申请类别筛选。后台每天北京时间 09:00 从 Gmail 拉取邮件，通过所选服务商抽取正文和可读取的附件文字，并为新人才建立人事筛选待办。人事核对原文和证据后决定是否发邀约。
 
 #### 初面面试官配置与进组意向试行
 
@@ -358,7 +358,7 @@ TOKROUTER_API_KEY=<从 TokRouter 获取的密钥>
 TOKROUTER_MODEL=<TokRouter 有权限调用且支持 JSON Object 输出的模型 ID>
 ```
 
-4. 线上「Gmail 授权设置」会显示后台邮件拉取状态。显示「已启用」后，点击「手动补拉」核对最近一次拉取结果。密钥和模型 ID 配齐后，可以通过「批量抽取待处理邮件」核对人才入库。抽取会将对应邮件正文和可读取的附件文字交给 TokRouter。先用虚构邮件确认所选模型能正常返回结构化结果。[TokRouter 配置教程](https://tokrouter.ai/docs/getting-started/first-request/)
+4. 线上「Gmail 授权设置」会显示后台邮件拉取状态。显示「已启用」后，点击「手动补拉」核对最近一次拉取结果。在「邮件资料抽取」选择服务商，使用对应的密钥，先点击「测试连接与抽取」，再抽取实际待处理邮件。
 
 #### 在本机直接同步到线上
 
@@ -371,7 +371,7 @@ HR_MAIL_SYNC_TOKEN=<中台邮件同步令牌>
 HR_GMAIL_TOKEN_FILE=<本机 Gmail 授权文件的绝对路径>
 ```
 
-在仓库目录运行 `node scripts/hr-gmail-local-sync.mjs --check` 检查两端授权，再去掉 `--check` 执行同步。第一次读取最近 20 封，后续从 Gmail 历史进度补拉。刷新线上邮件库核对结果。可由本机计划任务定时执行，休眠期间的新邮件在下次执行时补拉。TokRouter 抽取仍由已配置的邮件后台办理。
+在仓库目录运行 `node scripts/hr-gmail-local-sync.mjs --check` 检查两端授权，再去掉 `--check` 执行同步。第一次读取最近 20 封，后续从 Gmail 历史进度补拉。刷新线上邮件库核对结果。可由本机计划任务定时执行，休眠期间的新邮件在下次执行时补拉。自动抽取由已配置的邮件后台办理。
 
 本机手动抽取可在 `data/integrations/tokrouter.env` 配置 `TOKROUTER_API_KEY` 和 `TOKROUTER_MODEL`，再用 `node scripts/hr-intake-preview.mjs` 启动招聘测试环境。
 
@@ -397,6 +397,13 @@ HR_GMAIL_TOKEN_FILE=<本机 Gmail 授权文件的绝对路径>
 
 ### 在线手动抽取和乱码修复
 
-人事经办可在「人才与邮件」选择「填写 Key 并抽取」，输入 TokRouter Key 和模型 ID。Key 仅用于当前请求。页面会提取 PDF 和 UTF-8 TXT 的文字，缺少可读取文本的附件需人工查阅。确认抽取后，中台会把相关邮件正文和可读取的附件文字提交给 TokRouter。
+人事经办在「人才与邮件」的「邮件资料抽取」选择 DeepSeek 或 TokRouter。页面默认选中 DeepSeek，模型预填 `deepseek-flash`。切换到 TokRouter 时需填写该平台的模型 ID。两家服务使用各自的 Key，Key 只随当次请求提交。
+
+「测试连接与抽取」会用所填 Key 发送一封虚构邮件并校验模型的结构化结果，无需先有待处理邮件。测试通过后，点「填写 Key 并抽取待处理邮件」处理实际邮件。实际抽取会把邮件正文和可读取的 PDF、UTF-8 TXT 附件文字交给选中的服务商。若正文乱码，先在详情页修复。
+
+独立邮件后台可设 `HR_MAIL_AI_PROVIDER=deepseek`、`DEEPSEEK_API_KEY` 和可选的 `DEEPSEEK_MODEL`。切回 TokRouter 时设 `HR_MAIL_AI_PROVIDER=tokrouter`，并使用原有的 `TOKROUTER_API_KEY` 和 `TOKROUTER_MODEL`。后台启用模式可设 `HR_MAIL_AI_ENABLED=on` 或 `manual`，原有的 `HR_TOKROUTER_ENABLED` 仍可用。页面下拉框用于当次手动抽取，后台任务使用后台配置。 [DeepSeek API 文档](https://api-docs.deepseek.com/) [TokRouter 配置教程](https://tokrouter.ai/docs/getting-started/first-request/)
+
 
 如果导入的正文出现多个替换字符，可在邮件详情点击「修复邮件正文」，从 Gmail 复制原文并保存，再抽取。使用 Apps Script 同步的邮箱可将项目中的脚本更新为 [Code.gs](../../scripts/hr-gmail-apps-script/Code.gs)，以尝试备用字符集和较完整的 HTML 正文。
+
+使用 Google Apps Script 的邮箱可更新现有项目的 [Code.gs](../../scripts/hr-gmail-apps-script/Code.gs)，运行一次 `installManualGmailPull`。脚本每 5 分钟领取中台的补拉任务，原有每日触发器照常运行。补拉会用 Gmail 原件检查最多 10 封尚未抽取的历史乱码邮件，只在正文通过校验后更新原记录。无法匹配原件或解码后仍乱码的邮件，可在详情页粘贴 Gmail 原文。
