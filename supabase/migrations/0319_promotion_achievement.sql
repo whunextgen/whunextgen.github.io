@@ -278,16 +278,24 @@ begin
     raise exception '文件名只用小写英文字母、数字和短横线，不超过 60 个字符';
   end if;
   -- 同一天（按通过日期，北京时间）同一 slug：后面那条的文件名会盖掉前面那条
+  -- 同一天（按通过日期，北京时间）同一 slug：后面那条的文件名会盖掉前面那条。
+  -- 不直接拒绝，自动在原名后加 -2、-3……直到不冲突；申请人填的标题、摘要都不动，只改文件名。
   if sl is not null then
     dy := (coalesce(p.decided_at, p.created_at) at time zone 'Asia/Shanghai')::date;
-    select count(*) into o from promotion x
-    where x.id <> p.id and x.site_slug = sl and x.site_state in ('queued', 'pr_open', 'merged')
-      and (coalesce(x.decided_at, x.created_at) at time zone 'Asia/Shanghai')::date = dy;
-    if o > 0 then
-      raise exception '同一天已有同名文件名的网站新闻（slug「%」），换个文件名，或改在另一天发布', sl;
-    end if;
+    se := sl;
+    o := 1;
+    while exists (
+      select 1 from promotion x
+      where x.id <> p.id and x.site_slug = se and x.site_state in ('queued', 'pr_open', 'merged')
+        and (coalesce(x.decided_at, x.created_at) at time zone 'Asia/Shanghai')::date = dy
+    ) loop
+      o := o + 1;
+      if o > 99 then raise exception '同一天同名文件名的网站新闻超过 99 条，请换一个不同的文件名'; end if;
+      se := sl || '-' || o::text;
+      if length(se) > 60 then raise exception '同一天同名文件名的网站新闻太多，文件名「%」加序号后超过 60 个字符，请换一个短一点的文件名', sl; end if;
+    end loop;
+    sl := se;
   end if;
-  if length(tx) > 16000 or length(xe) > 16000 then raise exception '网站正文不超过 16000 字'; end if;
   if length(te) > 200 then raise exception '英文标题不超过 200 字'; end if;
   if length(se) > 600 then raise exception '英文摘要不超过 600 字'; end if;
   if coalesce(tx, p.final_text) is null then raise exception '还没有定稿，不能提网站新闻'; end if;
