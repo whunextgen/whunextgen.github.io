@@ -67,6 +67,9 @@ export function LivePage({ id }: { id: string; me: Me }) {
           {m.can_run && <div className="ir-acts">
             <button className="sm ghost" onClick={() => setAct({ title: t('填飞书会议'), label: t('保存'), hint: t('粘贴飞书会议链接或 9 位会议号。会议请开录制。'), fields: [{ name: 'link', label: t('飞书会议链接或会议号'), required: false, value: data.sync[0]?.feishu_no ?? '' }], run: (v) => rpc('set_feishu_meeting', { event: m.id, link: v.link || null }) })}>{data.sync[0]?.feishu_no ? t('改飞书会议') : t('填飞书会议')}</button>
             <button className="sm ghost" onClick={() => setAct({ title: t('填 Zoom 会议'), label: t('保存'), hint: t('粘贴 Zoom 会议链接或会议号。会议请开云录制。'), fields: [{ name: 'link', label: t('Zoom 会议链接或会议号'), required: false, value: data.sync[0]?.zoom_id ?? '' }], run: (v) => rpc('set_zoom_meeting', { event: m.id, link: v.link || null }) })}>{data.sync[0]?.zoom_id ? t('改 Zoom 会议') : t('填 Zoom 会议')}</button>
+            {m.open && !m.present && !(m.roll ?? []).length && !m.minutes_link && <button className="sm ghost" onClick={() => setAct({ title: t('撤销开会：{0}', { 0: meetingName(m) }), label: t('撤销开会'),
+              hint: t('开会以后还没有人签到、没有纪要、没有记入质疑的，可以撤销，回到开会前：排期的那一场回到已排期，到点重新开会；误点补建的临时场次一并删掉。已经签到、写了纪要、记入质疑或已到开会时间的不能撤销。'),
+              fields: [], run: () => rpc('undo_meeting_open', { event: m.id }) })}>{t('撤销开会')}</button>}
             {m.open && <button className="sm" onClick={() => setAct({ title: t('散会：{0}', { 0: meetingName(m) }), label: t('散会'), danger: true,
               hint: t('签到码随即作废。'), fields: [], run: () => rpc('end_meeting', { event: m.id }) })}>{t('散会')}</button>}
           </div>}
