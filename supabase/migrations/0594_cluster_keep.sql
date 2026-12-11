@@ -3,6 +3,7 @@
 --         集群一侧按「已核对（ok）」清理，会在集群管理员核对之前就被移除，待核对也就没机会核对。
 --   改为：登记不依赖研究单元；集群一侧按 api.cluster_keep 决定保留哪些账号——在用成员登记的（待核对或已核对）都保留。
 --         待核对只说明账号还没核对，不挂任何研究单元的 QOS，不能提交 GPU 作业；核对未通过（bad）或成员停用后不再保留。
+-- 指南：已同步（web/src/guide.tsx「GPU 卡时」写明「我的待办」里的集群账号一栏、没有研究单元也能先登记；docs/manual 同步）
 
 create or replace view api.cluster_keep as
   select a.user_id, u.name as user_name, a.username, a.status, a.set_at, a.checked_at
