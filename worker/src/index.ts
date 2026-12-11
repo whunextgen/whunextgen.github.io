@@ -265,6 +265,7 @@ export const RPC: Record<string, [string, string][]> = {
   open_arr_cycle: [['name', 'text']],
   save_arr_sponsor: [['user', 'uuid'], ['qualified', 'boolean'], ['quota', 'int'], ['note', 'text'], ['offline', 'int']],
   ask_arr: [['project', 'uuid'], ['sponsor', 'uuid']],
+  link_arr_submission: [['claim', 'uuid'], ['submission', 'uuid']],
   answer_arr: [['id', 'uuid'], ['ok', 'boolean'], ['note', 'text']],
   withdraw_arr: [['id', 'uuid']],
   set_rank: [['person', 'uuid'], ['rank', 'text'], ['basis', 'text']],
@@ -498,7 +499,7 @@ export const RPC: Record<string, [string, string][]> = {
   save_candidate: [['id', 'uuid'], ['name', 'text'], ['email', 'text'], ['phone', 'text'], ['edu', 'text'], ['grad_time', 'text'], ['origin', 'text'], ['direction', 'text'], ['pubs', 'text'], ['apply_kind', 'text'], ['source', 'text'], ['track', 'text'], ['email_text', 'text'], ['resume_link', 'text'], ['entered_on', 'date']],
   set_candidate_status: [['id', 'uuid'], ['status', 'text'], ['note', 'text']],
   offer_candidate: [['id', 'uuid'], ['kind', 'text'], ['intro', 'text']],
-  submit_outcome: [['project', 'uuid'], ['level', 'int'], ['link', 'text'], ['venue', 'text'], ['note', 'text']],
+  submit_outcome: [['project', 'uuid'], ['level', 'int'], ['link', 'text'], ['venue', 'text'], ['note', 'text'], ['achievement', 'uuid']],
   check_outcome: [['id', 'uuid'], ['ok', 'boolean'], ['note', 'text']],
   set_token_param: [['key', 'text'], ['value', 'jsonb']],
   set_tier_token: [['tier', 'uuid'], ['amount', 'numeric']],
@@ -3095,11 +3096,13 @@ const idTypeOf = (id: string) => (id.startsWith('on_') ? 'union_id' : 'open_id')
 export function taskCall(row: { act: string; target_id: string; summary: string; due: string; task_guid: string | null; project_id?: string | null; old_target_id?: string | null }, origin: string, appId?: string, now = Date.now()): TaskApi | null {
   if (row.act === 'create') {
     const [y, m, d] = String(row.due).slice(0, 10).split('-').map(Number);
+    // 单元链接放进描述（飞书任务详情里能直接点）和来源两处
+    const link = inFeishu(`${origin}/#/unit/${row.project_id && /^[0-9a-f-]{36}$/.test(row.project_id) ? row.project_id : 'mine'}/biweekly`, origin, appId);
     return { method: 'POST', path: `/task/v2/tasks?user_id_type=${row.target_id.startsWith('on_') ? 'union_id' : 'open_id'}`, body: {
-      summary: row.summary, description: '登记后这条任务会自动完成。',
+      summary: row.summary, description: `登记后这条任务会自动完成。去登记：${link}`,
       due: { timestamp: String(Date.UTC(y, m - 1, d)), is_all_day: true },
       members: [{ id: row.target_id, type: 'user', role: 'assignee' }],
-      origin: { platform_i18n_name: { zh_cn: '正则' }, href: { url: inFeishu(`${origin}/#/unit/${row.project_id && /^[0-9a-f-]{36}$/.test(row.project_id) ? row.project_id : 'mine'}/biweekly`, origin, appId), title: '去登记双周表' } } } };
+      origin: { platform_i18n_name: { zh_cn: '正则' }, href: { url: link, title: '去登记双周表' } } } };
   }
   if (!row.task_guid || !/^[\w-]{8,80}$/.test(row.task_guid)) return null;
   if (row.act === 'done') return { method: 'PATCH', path: `/task/v2/tasks/${row.task_guid}`, body: { task: { completed_at: String(now) }, update_fields: ['completed_at'] } };

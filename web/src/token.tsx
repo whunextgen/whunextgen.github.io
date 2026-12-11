@@ -63,7 +63,7 @@ export function TokenMine({ me }: { me: Me }) {
 export function UnitToken({ me, unit }: { me: Me; unit: Project }) {
   const { data, error, reload } = useViews<{ tp: { key: string; value: unknown }[]; pools: UnitPool[]; shares: UnitShare[]; outs: Outcome[]; grants: { id: string; project_id: string; hours: string; coins: string; bought_by_name: string | null; bought_at: string }[];
     ucoin: { id: string; kind: 'invest' | 'compute' | 'budget' | 'api' | 'expire'; amount: string; user_name: string | null; note: string | null; created_at: string }[]; ubal: { project_id: string; balance: string; hours: string; can_buy: boolean; api_quota: string; api_unit: string | null }[]; cm: { balance: string; price: string | null; real?: string; real_frozen?: string }[];
-    aq: ApiQuarter[]; ukey: UnitApiKey[]; kacc: UnitKeyAccess[] }>({ tp: ['token_param'],
+    aq: ApiQuarter[]; ukey: UnitApiKey[]; kacc: UnitKeyAccess[]; achs: { id: string; title: string; venue: string | null; status: string }[] }>({ tp: ['token_param'], achs: ['achievement', { project_id: unit.id }],
     pools: ['unit_pool'], shares: ['unit_share'], outs: ['outcome'], grants: ['compute_grant', { project_id: unit.id }],
     ucoin: ['unit_coin', { project_id: unit.id }], ubal: ['unit_coin_balance', { project_id: unit.id }], cm: ['coin_mine'],
     aq: ['api_quarter'], ukey: ['unit_api_key', { project_id: unit.id }], kacc: ['unit_key_access', { project_id: unit.id }],
@@ -75,14 +75,17 @@ export function UnitToken({ me, unit }: { me: Me; unit: Project }) {
   if (!pool) return null;
   const lead = unit.mine, recorder = can(me, 'budget.evaluate'), setup = can(me, 'budget.setup');
   const outs = data.outs.filter((o) => o.project_id === unit.id).sort((a, b) => a.level - b.level);
+  const achs = data.achs.filter((a) => a.status !== 'withdrawn');
   const shares = data.shares.filter((s) => s.project_id === unit.id).sort((a, b) => num(b.coins) - num(a.coins));
   const outAct = (level: number): Act => { const o = outs.find((x) => x.level === level); return {
     title: t('提交成果：{0}', { 0: LEVEL[level] }), label: t('提交'),
     hint: t('{0}。只认外部可验收的成果：填写可公开访问的链接，由助理核对是否属实，不评价好坏。{1}', { 0: LEVEL_HINT[level], 1: o?.status === 'rejected' ? t('上次被退回：{0}', { 0: o.check_note ?? '' }) : '' }),
     fields: [{ name: 'link', label: level === 1 ? t('arXiv 或公开投稿页的链接') : t('链接'), value: o?.status === 'rejected' ? o.link : '' },
       ...(level === 4 ? [{ name: 'venue', label: t('录用的去向（会议或期刊）'), value: o?.venue ?? '' } as Field] : []),
-      { name: 'note', label: t('说明（选填）'), required: false, value: o?.note ?? '' }],
-    run: (v) => rpc('submit_outcome', { project: unit.id, level, link: v.link, venue: v.venue || null, note: v.note || null }) }; };
+      { name: 'note', label: t('说明（选填）'), required: false, value: o?.note ?? '' },
+      ...(achs.length > 0 ? [{ name: 'ach', label: t('对应的论文（选填，挂到具体成果）'), required: false, value: '',
+        options: [['', t('（不挂具体论文）')], ...achs.map((a): [string, string] => [a.id, a.venue ? `${a.title}（${a.venue}）` : a.title])] } as Field] : [])],
+    run: (v) => rpc('submit_outcome', { project: unit.id, level, link: v.link, venue: v.venue || null, note: v.note || null, achievement: v.ach || null }) }; };
   const next = [1, 2, 3, 4].filter((lv) => { const o = outs.find((x) => x.level === lv); return (!o || o.status === 'rejected') && (lv === 1 || outs.some((x) => x.level === 1 && x.status !== 'rejected')); });
   const cap = pool.pool_cap == null ? null : num(pool.pool_cap);
   return (
