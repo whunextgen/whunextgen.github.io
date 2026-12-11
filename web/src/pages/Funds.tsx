@@ -110,6 +110,12 @@ export function Funds({ me, only }: { me: Me; only?: string }) {
     hint: t('结题时记下的结余 {0}。上缴学校后在这里登记，财务岗的待办随之办结。', { 0: money(p.returned) }),
     run: (v) => rpc('confirm_project_return', { id: p.id, on: v.on || null }),
   });
+  // 学校项目号（0354）：学校财务系统里这个项目的编号，对账和明细账配对时用
+  const schoolAct = (p: FundProject): Act => ({
+    title: t('学校项目号：{name}', { name: p.name }), label: t('保存'), fields: [{ name: 'school_no', label: t('学校项目号（留空即清除）'), required: false, value: p.school_no ?? '' }],
+    hint: t('学校财务系统里这个项目对应的项目号。财务岗对账、核对学校下达和明细账时按它认项目；同一个项目号不得用在两个项目上。'),
+    run: (v) => rpc('set_fund_project_school_no', { id: p.id, school_no: v.school_no.trim() || null }),
+  });
   // 年度在项目期限之外的经费卡：不拦截，只作提示
   const outOf = (p: FundProject, c: Card) => (p.period_start != null && c.year < Number(day(p.period_start).slice(0, 4))) || (p.period_end != null && c.year > Number(day(p.period_end).slice(0, 4)));
   const fate = (c: Card) => c.status !== 'settled' ? <Badge tone="ok">{t('在用')}</Badge>
@@ -217,6 +223,8 @@ export function Funds({ me, only }: { me: Me; only?: string }) {
               <th scope="row">{t('科目模板')}</th><td>{p.template_name}</td></tr>
             <tr><th scope="row">{t('额度')}</th><td>{quota != null ? money(quota) : <span className="sub2">{t('尚未填写')}</span>}</td>
               <th scope="row">{t('期限')}</th><td>{p.period_start || p.period_end ? t('{0} 至 {1}', { 0: day(p.period_start), 1: day(p.period_end) }) : <span className="sub2">{t('尚未填写')}</span>}</td></tr>
+            <tr><th scope="row">{t('学校项目号')}</th><td colSpan={3}>{p.school_no ? <span className="mono">{p.school_no}</span> : <span className="sub2">{t('尚未填写')}</span>}
+              {staff && p.status === 'active' && <button className="sm ghost" style={{ marginLeft: 8 }} onClick={() => setAct(schoolAct(p))}>{p.school_no ? t('修改') : t('填写')}</button>}</td></tr>
             <tr><th scope="row">{t('经费卡到期处理')}</th><td>{END_RULE[p.end_rule]}<span className="sub2"> {p.end_rule === 'carry' ? t('结余带入更晚的同卡号经费卡') : t('结余回到额度剩余，可重新申请')}</span></td>
               <th scope="row">{t('项目结束处理')}</th><td>{CLOSE_RULE[p.close_rule] ?? CLOSE_RULE.none}</td></tr>
             {p.note && <tr><th scope="row">{t('备注')}</th><td colSpan={3} className="wrap">{p.note}</td></tr>}
@@ -272,7 +280,7 @@ export function Funds({ me, only }: { me: Me; only?: string }) {
         const cs = cardsOf(p); const rest = left(p); const cur = cs.find(live);
         // 已结清的卡：到期回收的结余回到额度剩余
         const back = cs.filter((c) => c.status === 'settled' && c.end_rule === 'recall').reduce((tv, c) => tv + num(c.recalled ?? 0), 0);
-        const facts = [p.source && FUND_SOURCE[p.source], p.fund_kind && FUND_KIND[p.fund_kind], p.owner_name && t('负责人 {owner_name}', { owner_name: p.owner_name }), p.template_name, t('经费卡到期处理：{0}', { 0: END_RULE[p.end_rule] }), p.close_rule === 'return' && t('项目结束时结余上缴')].filter(Boolean).join(' · ');
+        const facts = [p.source && FUND_SOURCE[p.source], p.fund_kind && FUND_KIND[p.fund_kind], p.owner_name && t('负责人 {owner_name}', { owner_name: p.owner_name }), p.template_name, p.school_no && t('学校项目号 {0}', { 0: p.school_no }), t('经费卡到期处理：{0}', { 0: END_RULE[p.end_rule] }), p.close_rule === 'return' && t('项目结束时结余上缴')].filter(Boolean).join(' · ');
         return (
           <section className="card" key={p.id}>
             <h3><a href={`#/fund/${p.id}`}>{p.name}</a> {p.status === 'closed' ? <Badge>{t('已结题')}</Badge> : p.period_end && day(p.period_end) < today() ? <Badge tone="warn">{t('已过期限')}</Badge> : null}
@@ -304,6 +312,7 @@ export function Funds({ me, only }: { me: Me; only?: string }) {
               <div className="actions" style={{ justifyContent: 'flex-start' }}>
                 <button className="sm" onClick={() => setAct(openAct(p))}>{t('开经费卡')}</button>
                 <button className="sm ghost" onClick={() => setAct(projectAct(p))}>{t('修改')}</button>
+                <button className="sm ghost" onClick={() => setAct(schoolAct(p))}>{p.school_no ? t('改学校项目号') : t('填学校项目号')}</button>
                 {cs.length === 0 && <button className="sm ghost" onClick={() => setAct(delProjectAct(p))}>{t('删除')}</button>}
                 {cs.length > 0 && cs.every((c) => c.status === 'settled') && <button className="sm ghost" onClick={() => setAct(closeAct(p))}>{t('结题')}</button>}
               </div>
