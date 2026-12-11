@@ -128,10 +128,11 @@ export function TrackPage({ me }: { me: Me }) {
   const staff = can(me, 'read.finance');
   // 资源管理员看得到全部资源申请，办理在资源调配页（#72）
   const resStaff = staff || can(me, 'read.resource');
-  const { data, error } = useViews<{ reqs: Req[]; petty: PettyCash[]; res: ResourceRequest[]; users: User[] }>({
-    reqs: ['request'], petty: ['petty_cash'], res: ['resource_request'], users: ['users'],
+  const { data, error } = useViews<{ reqs: Req[]; petty: PettyCash[]; res: ResourceRequest[]; users: User[]; open: TrackOpen[] }>({
+    reqs: ['request'], petty: ['petty_cash'], res: ['resource_request'], users: ['users'], open: ['track_open'],
   });
   const [type, setType] = useState('');
+  const [kind, setKind] = useState('');
   if (!data) return <Loading error={error} />;
 
   const name = new Map(data.users.map((u) => [u.id, u.name]));
@@ -148,6 +149,10 @@ export function TrackPage({ me }: { me: Me }) {
   const types = ['支出申请', '备用金', '资源申请'] as const;
   const shown = items.filter((i) => !type || i.type === type);
   const slow = items.filter((i) => days(i.at) > 7).length;
+  // 其余在办的事（0510）：各线待办汇成，支出、备用金、资源申请上面已列，这里不重复
+  const others = data.open.filter((o) => !['expense', 'petty_cash', 'resource_request'].includes(o.obj_kind));
+  const tags = [...new Set(others.map((o) => o.tag))].sort((a, b) => a.localeCompare(b, 'zh'));
+  const shownOthers = others.filter((o) => !kind || o.tag === kind);
 
   return (
     <>
@@ -176,6 +181,25 @@ export function TrackPage({ me }: { me: Me }) {
           </table></div>
         )}
       </section>
+      <section className="card wide">
+        <h3>{t('其他在办的事')} <span className="h3sub">{t('预算、人事、考核、议题、任务等，各线待办里还没办完的；每件列出在等谁')}</span></h3>
+        <p className="hint">{t('中心负责人看全部；其他人看自己在等的和自己经手过的。点「去看」进入办理页。')}</p>
+        {tags.length > 1 && <div className="tabs" style={{ marginBottom: 12 }}>
+          <button className="sm" aria-pressed={!kind} onClick={() => setKind('')}>{t('全部')} {others.length}</button>
+          {tags.map((g) => <button key={g} className="sm" aria-pressed={kind === g} onClick={() => setKind(g)}>{g} {others.filter((o) => o.tag === g).length}</button>)}
+        </div>}
+        {shownOthers.length === 0 ? <Empty>{t('暂无。')}</Empty> : (
+          <div className="scroll"><table>
+            <thead><tr><th>{t('类型')}</th><th>{t('事项')}</th><th>{t('在等')}</th><th>{t('起始')}</th><th className="r">{t('已等待')}</th><th>{t('期限')}</th><th /></tr></thead>
+            <tbody>{shownOthers.map((o) => (
+              <tr key={o.obj_kind + o.obj_id}><td>{o.tag}</td><td className="wrap">{o.title}</td><td className="wrap">{o.mine ? t('我') + (o.waiting_n > 1 ? t('等 {0} 人', { 0: o.waiting_n }) : '') : o.waiting_on}</td>
+                <td>{day(o.since)}</td><td className={`r ${o.since && days(o.since) > 7 ? 'neg' : ''}`}>{o.since ? `${days(o.since)} ${t('天')}` : '—'}</td><td>{day(o.due)}</td>
+                <td>{o.link && <a href={o.link.startsWith('#') ? o.link : `#${o.link}`}>{t('去看 →')}</a>}</td></tr>
+            ))}</tbody>
+          </table></div>
+        )}
+      </section>
     </>
   );
 }
+interface TrackOpen { obj_kind: string; obj_id: string; kind: string; tag: string; title: string; link: string | null; since: string | null; due: string | null; waiting_on: string | null; waiting_n: number; mine: boolean }
