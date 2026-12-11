@@ -1731,6 +1731,52 @@ export async function saveAldineSnapshotWith(run: Run, drive: DriveOps, uid: str
   return row.id;
 }
 
+// ---------- 交上来的版本号回 Aldine 核对（#275，xa_ald_commit）----------
+// 只用 Aldine 已有的接口：GET /api/projects/<id>/log?branch=main（与交阶段稿、双周表、每日巡检读提交同一处）。
+// 版本号在记录里就是「真在这个项目里」；不在就是伪造或抄错了。读不到 Aldine 时**不放行**：
+// 放行的话，Aldine 一断，伪造的版本号就能混进来，这条核对等于没有。宁可让人稍后再交，也不收没核过的。
+export const ALDINE_COMMIT_MISSING = 'Aldine 里没有这个版本号，请在 Aldine 里重新编译后再交（版本号以 Aldine 提交记录里的为准）';
+export const ALDINE_COMMIT_UNREACHABLE = '暂时读不到 Aldine 的提交记录，请稍后再交；版本号还没有核对过，这次没有收';
+// 提交记录里有没有这个版本号（纯函数，测试直接用）
+export function aldineCommitKnown(log: unknown, hash: string): boolean {
+  const want = String(hash ?? '').trim().toLowerCase();
+  if (!COMMIT_RE.test(want) || !Array.isArray(log)) return false;
+  return log.some((c: any) => String(c?.hash ?? '').trim().toLowerCase() === want);
+}
+// 读一页提交记录（250 条，够覆盖近几周的提交）；读不到抛出 AldineCommitUnknown，带状态码
+export class AldineCommitUnknown extends Error { status: number; }
+export async function aldineCommitsOf(s: AldineSession, id: string): Promise<AldineCommit[]> {
+  if (!ALDINE_PROJECT_RE.test(id)) throw new AldineCommitUnknown(ALDINE_COMMIT_MISSING, 400);
+  try {
+    const page = await s.json<AldineCommit[]>(`/api/projects/${id}/log?branch=main&limit=250`);
+    if (!Array.isArray(page)) throw new AldineCommitUnknown(ALDINE_COMMIT_UNREACHABLE, 503);
+    return page;
+  } catch (e) {
+    if (e instanceof AldineCommitUnknown) throw e;
+    // 401 是不能看这个项目（登录身份不是成员），与 403 一样按「不在这个项目里」处理更贴近事实的一半；
+    // 但 401 也可能是登录没生效，宁可让人重试，不当成伪造
+    const st = e instanceof AldineError ? e.status : 0;
+    if (st === 403 || st === 404) throw new AldineCommitUnknown(ALDINE_COMMIT_MISSING, 400);
+    console.error('读 Aldine 提交记录', st || (e as Error)?.message);
+    throw new AldineCommitUnknown(ALDINE_COMMIT_UNREACHABLE, 503);
+  }
+}
+// 以提交人本人的身份登录 Aldine、核对版本号；核不上抛出 AldineCommitUnknown（数据库里没有、Aldine 读不到）
+export type AldineCheck = { aldine: Fetcher; secret: string };
+export async function verifyAldineCommitAt(run: Run, uid: string, form: { aldine: string; commit: string }, ext: AldineCheck): Promise<void> {
+  const log = await withAldine(ext.aldine, SITE, aldineCallback(), oidcMint(ext.secret, run, uid, Date.now()), (s) => aldineCommitsOf(s, form.aldine));
+  if (!aldineCommitKnown(log, form.commit)) throw new AldineCommitUnknown(ALDINE_COMMIT_MISSING, 400);
+}
+// 编译失败留一条（xa_ald_compile）：智能体经 MCP 交阶段稿、录用稿时编译没成，记下来给研究单元负责人查。
+// 只记事实（项目、版本号、哪一类、原因摘要），不改任何状态；记不下不影响给调用方的回话
+export async function recordAldineCompileFail(run: Run, uid: string, aldine: string, tokenId: string | null, o: CompileOutcome | { kind: 'error'; error: string }): Promise<void> {
+  if (o.kind === 'ok') return;
+  const errs = 'errors' in o ? o.errors.slice(0, 5) : [];
+  const error = 'error' in o && o.error ? String(o.error) : null;
+  await run(uid, 'select public.aldine_compile_fail($1::text, $2::text::uuid, $3::text, $4::text::jsonb, $5::text)',
+    [aldine, tokenId, o.kind, JSON.stringify(errs), error?.slice(0, 300) ?? null]).catch((e) => console.error('记编译失败', e));
+}
+
 // 阶段稿不是飞书文档的（例如 Overleaf），作者上传本期的 PDF（0296）：与导出的 PDF 放进同一期的文件夹、同样起名；
 // 记成一条待用的上传，交阶段稿时带上。大小上限与报告材料一致
 export const UPLOAD_PDF_HINT = '不是飞书文档，请上传 PDF（Overleaf 的稿件：在 Overleaf 项目页点 Download PDF，下载后上传）';
