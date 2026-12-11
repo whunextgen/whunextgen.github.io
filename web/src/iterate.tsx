@@ -300,6 +300,7 @@ export function IteratePage({ me }: { me: Me }) {
             <tbody>{[...data.events].sort((a, b) => b.held_on.localeCompare(a.held_on)).slice(0, 12).map((e) => <tr key={e.id}><td>{day(e.held_on)}</td><td><a href={`#/live/${e.id}`}>{e.seminar_name ?? EVENT_KIND[e.kind] ?? t('会议')}</a>{e.title && <span className="sub2">{e.title}</span>}</td>
               <td className="r">{e.present}</td><td>{e.recorded_by_name}</td></tr>)}</tbody>
           </table></div>}
+          {canAttend.lecture && <AttendSummary />}
         </section>)}
 
       {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} danger={act.danger} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
@@ -307,6 +308,25 @@ export function IteratePage({ me }: { me: Me }) {
       {apply && <ApplyDialog seminar={apply.seminar} session={apply.session} me={me.id} period={per} onClose={(done) => { setApply(null); if (location.hash.startsWith('#/iterate/apply/')) history.replaceState(null, '', '#/iterate'); if (done) reload(); }} />}
     </div>
   );
+}
+
+// 按人按期的出勤（u 线 0571）：人事岗和中心负责人看，近 6 期每人各类会签到几次，补登的另计
+interface AttendRow { user_id: string; name: string; period_start: string; lecture: number; lecture_held: number; seminar: number; council: number; training: number; finance: number; total: number; backfilled: number }
+function AttendSummary() {
+  const { data } = useViews<{ rows: AttendRow[] }>({ rows: ['attend_summary'] }, 'attend-summary');
+  const [per, setPer] = useState('');
+  if (!data || data.rows.length === 0) return null;
+  const pers = [...new Set(data.rows.map((r) => r.period_start))].sort().reverse();
+  const cur = per || pers[0];
+  const rows = data.rows.filter((r) => r.period_start === cur).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, 'zh'));
+  return <details style={{ marginTop: 10 }}><summary>{t('按人按期的出勤')}</summary>
+    <p className="sub2">{t('每期两周。数字是签到次数；补登的另列。')}{' '}
+      <select value={cur} onChange={(e) => setPer(e.target.value)}>{pers.map((p) => <option key={p} value={p}>{t('{0} 起一期', { 0: day(p) })}</option>)}</select></p>
+    <div className="scroll"><table className="wb-table">
+      <thead><tr><th>{t('成员')}</th><th className="r">{t('周日讲座')}</th><th className="r">{t('研讨会')}</th><th className="r">{t('联席会议')}</th><th className="r">{t('训练课程')}</th><th className="r">{t('财务人事会议')}</th><th className="r">{t('合计')}</th><th className="r">{t('其中补登')}</th></tr></thead>
+      <tbody>{rows.map((r) => <tr key={r.user_id}><td>{r.name}</td><td className="r">{r.lecture}{r.lecture_held > 0 ? ` / ${r.lecture_held}` : ''}</td><td className="r">{r.seminar}</td><td className="r">{r.council}</td>
+        <td className="r">{r.training}</td><td className="r">{r.finance}</td><td className="r">{r.total}</td><td className="r">{r.backfilled || ''}</td></tr>)}</tbody>
+    </table></div></details>;
 }
 
 // 研究单元页：按设计稿 ir-unit-card。本回合、历次阶段稿、四问上的质疑、待回应质疑和队伍、审阅意见
