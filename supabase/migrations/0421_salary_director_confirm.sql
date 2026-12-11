@@ -1,9 +1,9 @@
--- 0329 工资表加中心负责人确认（反馈 #246 第二点，中心负责人 12-10 定；整体上传不做，见 #255）
+-- 0421 工资表加中心负责人确认（反馈 #246 第二点，中心负责人 12-10 定；整体上传不做，见 #255）
 --   财务岗编好当月工资表后点「提交确认」：工资表转为待中心负责人确认，此后不能再改；正则私信各位中心负责人，
 --   附当月人数、合计和链接。
 --   中心负责人（有 salary.confirm 权限）在工资页点「确认」或「退回」：任一位确认即可，编表和提交的人不能自己确认
 --   （参照 sod_self）。退回须写原因，回到草稿，私信提交的人；确认后私信提交的人，等财务岗点「支出确认」。
---   财务岗点「支出确认」（confirm_salary_month）：只有中心负责人已确认的月份才能点；之后照 0187 / 0315 的逻辑
+--   财务岗点「支出确认」（confirm_salary_month）：只有中心负责人已确认的月份才能点；之后照 0187 / 0315 / 0362 的逻辑
 --   计入经费卡支出和劳务行，并私信每人工资条，每人只看得到自己的。
 --   unconfirm_salary_month 撤回后回到草稿，要重新走中心负责人确认。
 --   状态：draft 草稿 / submitted 待中心负责人确认 / approved 中心负责人已确认（待支出确认）/ confirmed 已确认。
@@ -81,26 +81,39 @@ begin
   end if;
 end $$;
 
--- 支出确认：只有中心负责人已确认的月份才能点；之后计入经费卡支出和劳务行，私信每人工资条
+-- 支出确认：只有中心负责人已确认的月份才能点；之后照 0187 / 0315 / 0362 的逻辑计入经费卡支出和劳务行、
+-- 生成人员经费排布、写事件，并私信每人工资条
 create or replace function confirm_salary_month(p_month date) returns void language plpgsql security definer set search_path = public as $$
-declare m salary_month; s record;
+declare m salary_month; n int; nocard int; r record; ym text := to_char(p_month, 'YYYY-MM');
 begin
   perform need_perm('salary.manage');
   select * into m from salary_month where month = p_month for update;
   if not found then raise exception '没有这个月的工资表'; end if;
-  if m.status = 'draft' then raise exception '工资表已提交中心负责人确认后才能支出确认'; end if;
+  if m.status = 'draft' then raise exception '工资表要先提交中心负责人确认，确认后才能支出确认'; end if;
   if m.status = 'submitted' then raise exception '中心负责人还没有确认工资表，不能支出确认'; end if;
   if m.status = 'confirmed' then raise exception '工资表已确认，要改请先撤回确认'; end if;
   if exists (select 1 from labor_entry where month = p_month and status = 'pending') then
     raise exception '本月还有 % 笔课题提报的劳务待确认，先确认或退回', (select count(*) from labor_entry where month = p_month and status = 'pending');
   end if;
   update salary_month set status = 'confirmed', confirmed_by = app_uid(), confirmed_at = now() where month = p_month;
-  for s in select l.amount, p.user_id from salary_line l join person p on p.id = l.person_id where l.month = p_month and p.user_id is not null loop
-    perform notify_user_link(s.user_id, format('%s 的工资条已确认，实发 %s 元，可在「我的工资」查看', to_char(p_month, 'YYYY-MM'), to_char(s.amount, 'FM999,999,990.00')), '#/salary');
+  n := salary_staff_sync(p_month);
+  select count(*) into nocard from labor_entry where month = p_month and status = 'confirmed' and card_id is null;
+  for r in select p.user_id, (select sum(l.amount) from salary_line l where l.month = p_month and l.person_id = p.id) as amt
+           from person p
+           where p.user_id is not null
+             and (exists (select 1 from salary_line l where l.month = p_month and l.person_id = p.id)
+                  or exists (select 1 from labor_entry e where e.month = p_month and e.person_id = p.id and e.status = 'confirmed')) loop
+    perform notify_user_link(r.user_id, case when r.amt is not null
+      then format('%s 的工资条已确认，实发 %s 元，可在「我的工资」查看', ym, to_char(r.amt, 'FM999,999,990.00'))
+      else format('%s 工资表已确认，可查看本人的工资条', ym) end, '#/salary', '查看工资条');
   end loop;
+  if nocard > 0 then
+    perform notify_user(app_uid(), format('%s 工资表已确认：有 %s 笔劳务还没挂上经费卡（学校未下达），登记下达挂卡后自动进人员经费排布', ym, nocard));
+  end if;
+  perform emit_event('salary_month', null, 'confirmed', 'approved', 'confirmed', jsonb_build_object('month', p_month, 'staff_rows', n, 'no_card', nocard));
 end $$;
 
--- 撤回确认：回到草稿，要重新走中心负责人确认
+-- 撤回确认：回到草稿，要重新走中心负责人确认；这个月生成、还没进发放表的排布一并删掉
 create or replace function unconfirm_salary_month(p_month date, p_note text) returns void language plpgsql security definer set search_path = public as $$
 declare m salary_month;
 begin
@@ -110,10 +123,15 @@ begin
   if m.status <> 'confirmed' then raise exception '工资表还没有确认'; end if;
   if m.legacy then raise exception '自飞书导入的历史工资表不能撤回'; end if;
   if nullif(btrim(coalesce(p_note, '')), '') is null then raise exception '请写明撤回确认的原因'; end if;
+  if exists (select 1 from staff_assignment where salary_month = p_month and sheet_id is not null) then
+    raise exception '这个月生成的人员经费排布已进入发放表，不能撤回确认';
+  end if;
   update salary_month set status = 'draft', confirmed_by = null, confirmed_at = null,
     submitted_by = null, submitted_at = null, director_by = null, director_at = null, return_note = null,
     note = left(concat_ws('；', note, to_char(now() at time zone 'Asia/Shanghai', 'MM-DD HH24:MI') || ' 撤回确认：' || btrim(p_note)), 300)
   where month = p_month;
+  delete from staff_assignment where salary_month = p_month and sheet_id is null;
+  perform emit_event('salary_month', null, 'unconfirmed', 'confirmed', 'draft', jsonb_build_object('month', p_month, 'note', btrim(p_note)));
 end $$;
 
 select expose('submit_salary_month(date)', 'director_decide_salary_month(date, boolean, text)');
@@ -128,7 +146,7 @@ begin
   if exists (select 1 from salary_month where month = m and status in ('submitted', 'approved')) then
     raise exception '% 的工资表已提交中心负责人确认，不能再提报', to_char(m, 'YYYY-MM');
   end if;$a$);
-  if d = o then raise exception '0329: propose_labor 没改上'; end if;
+  if d = o then raise exception '0421: propose_labor 没改上'; end if;
   execute d;
   d := pg_get_functiondef('public.decide_labor(uuid, boolean, text)'::regprocedure); o := d;
   d := replace(d, $a$  if exists (select 1 from salary_month where month = e.month and status = 'confirmed') then raise exception '工资表已确认，要改请先撤回确认'; end if;$a$,
@@ -136,7 +154,7 @@ begin
   if exists (select 1 from salary_month where month = e.month and status in ('submitted', 'approved')) then
     raise exception '工资表已提交中心负责人确认，不能再改';
   end if;$a$);
-  if d = o then raise exception '0329: decide_labor 没改上'; end if;
+  if d = o then raise exception '0421: decide_labor 没改上'; end if;
   execute d;
 end $mig$;
 
@@ -148,7 +166,7 @@ begin
   d := replace(d, $a$    else '工资表草稿，待确认' end$a$, $a$    when sm.status = 'submitted' then '工资表待中心负责人确认'
     when sm.status = 'approved' then '工资表中心负责人已确认，待支出确认'
     else '工资表草稿，待确认' end$a$);
-  if d = o then raise exception '0329: finmeet_finance 没改上'; end if;
+  if d = o then raise exception '0421: finmeet_finance 没改上'; end if;
   execute d;
 end $mig$;
 

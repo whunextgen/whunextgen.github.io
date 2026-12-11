@@ -36,6 +36,8 @@ const ru = await val(B, 'select save_aldine_snapshot($1,$2,$3,$4,$5,$6,$7)', [un
 assert.deepEqual(await snap(ru.id), { seq: 1, person_id: null, title: null, link: 'https://clain-finance.pages.dev/nas/aldine/p/demoproj11', aldine_project: 'demoproj11', aldine_commit: H1 }); n++;
 assert.deepEqual(await pdf(ru.id), { status: 'done', file_token: 'DemoPdfTok11', link: 'https://clain-finance.pages.dev/nas/aldine/p/demoproj11' }); n++;
 await q('delete from snapshot where id = $1', [ru.id]);
+// 第一次交阶段稿即绑定该项目（0370）；下面换个项目交，先清掉绑定
+await q('update project set aldine_project_id = null where id = $1', [unit]);
 
 // ---------- 三、报告申请里当场从 Aldine 提交 ----------
 const sess = async (held, start, cfp) => (await q(`insert into meeting_session(kind,seminar,held_on,starts_at,minutes,cfp_until,cfp_sent_at) values('seminar','med',$1,$2,60,$3,'2026-12-01T10:00:00+08') returning id`, [held, start, cfp]))[0].id;

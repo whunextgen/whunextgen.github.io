@@ -161,8 +161,9 @@ assert.deepEqual(await q('select card_id from budget_allocation where line_id = 
 assert.deepEqual((await q('select id, card_id, amount::float8 a from budget_allocation where line_id = $1', [L2])), [{ id: A2K, card_id: KA, a: 5000 }], '同项目·科目已有挂了这张卡的一份：并进去'); n++;
 assert.equal((await one('select card_id from budget_api_place where fund_project_id = $1', [FA])).card_id, KA, 'API 充值行挂上'); n++;
 assert.equal((await one('select card_id from expense_request where id = $1', [R1])).card_id, KA, '等着的支出申请挂上'); n++;
-const msg = await one("select payload->>'text' t from feishu_outbox where user_id = $1 order by id desc limit 1", [O]);
-assert.ok(Number((await one('select count(*) v from feishu_outbox where user_id = $1', [O])).v) === before + 1 && /经费卡已由学校下达并登记（卡号 KA），支出申请「虚构采购」可以继续审批/.test(msg.t), '私信申请人'); n++;
+// 0355 起 06 下达登记另有一条私信给课题负责人（本课题的预算已挂上卡），这里只核对申请人那条
+const msgs = await q("select payload->>'text' t from feishu_outbox where user_id = $1 order by id desc limit $2", [O, Number((await one('select count(*) v from feishu_outbox where user_id = $1', [O])).v) - before]);
+assert.ok(msgs.filter((m) => /经费卡已由学校下达并登记（卡号 KA），支出申请「虚构采购」可以继续审批/.test(m.t)).length === 1, '私信申请人'); n++;
 const sa = await sp(FA);
 assert.deepEqual([sa.card_no, sa.issued, sa.cardless, sa.unattached], ['KA', 15000, 0, []], '06：卡号、下达合计，全部挂上'); n++;
 assert.deepEqual(sa.over.map((o) => [o.subject_name, Number(o.placed), Number(o.issued)]), [['虚构材料费', 5000, 4500]], '已放多于下达的科目：超出学校下达'); n++;

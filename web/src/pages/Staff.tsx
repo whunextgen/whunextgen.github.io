@@ -75,6 +75,9 @@ export function StaffPage({ me }: { me: Me }) {
     hint: t('{0} {1} · {2}，合计 {3}。入账后计入决算数。', { 0: ym(s.month), 1: maps.type.get(s.pay_type_id)?.name ?? '', 2: maps.card.get(s.card_id)?.name ?? '', 3: money(s.total) }),
     fields: [{ name: 'posted_on', label: t('学校入账日期'), type: 'date', value: today() }],
     run: (v) => rpc('post_payroll', { id: s.id, posted_on: v.posted_on }) });
+  const submitSheet = (s: Sheet): Act => ({ title: t('送出发放表'), label: t('送出'),
+    hint: t('{0} {1} · {2}，合计 {3}。送出后等学校入账。', { 0: ym(s.month), 1: maps.type.get(s.pay_type_id)?.name ?? '', 2: maps.card.get(s.card_id)?.name ?? '', 3: money(s.total) }),
+    fields: [], run: () => rpc('submit_payroll', { id: s.id }) });
   const ready = data.people.length > 0 && data.types.length > 0;
 
   return (
@@ -119,7 +122,7 @@ export function StaffPage({ me }: { me: Me }) {
               <tr key={s.id}><td>{ym(s.month)}</td><td>{maps.type.get(s.pay_type_id)?.name ?? '—'}</td>
                 <td><a href={`#/card/${s.card_id}`}>{maps.card.get(s.card_id)?.name ?? '—'}</a></td><td className="r">{money(s.total)}</td>
                 <td><Badge tone={SHEET[s.status][1]}>{SHEET[s.status][0]}</Badge>{s.posted_on && <span className="sub2"> {day(s.posted_on)}</span>}</td>
-                <td><div className="acts">{can(me, 'payroll.run') && s.status !== 'posted' && <button className="sm ghost" onClick={() => setAct(post(s))}>{t('入账')}</button>}</div></td></tr>
+                <td><div className="acts">{can(me, 'payroll.run') && s.status === 'draft' && <button className="sm ghost" onClick={() => setAct(submitSheet(s))}>{t('送出')}</button>}{can(me, 'payroll.run') && s.status !== 'posted' && <button className="sm ghost" onClick={() => setAct(post(s))}>{t('入账')}</button>}</div></td></tr>
             ))}</tbody>
           </table></div>
         )}

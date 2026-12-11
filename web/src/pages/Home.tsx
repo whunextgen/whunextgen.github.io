@@ -1,11 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import type { ArrClaim } from '../arr';
-import { prefetch, useViews, type Resource, type CardSchoolSubject, type BudgetAlloc, type BudgetLine, type BudgetShift, type BudgetYear, type CapRequest, type Card, type CardPick, type Cell, type FundProject, type Project, type ProjectBudget, type ProjectCap, type FundEvent, type LineExec, type Me, type Node, type PettyCash, type Req, type ReqStatus, type ResourceRequest, type Task, type UnitApply, type BiweeklyStatus } from '../api';
+import { prefetch, useViews, type Resource, type CardSchoolSubject, type BudgetAlloc, type BudgetLine, type BudgetShift, type BudgetYear, type CapRequest, type Card, type CardPick, type Cell, type FundProject, type Project, type ProjectBudget, type ProjectCap, type FundEvent, type LineExec, type Me, type Node, type PettyCash, type Req, type ReqStatus, type ResourceRequest, type Task, type UnitApply, type BiweeklyStatus, type MyTodo } from '../api';
 import { Badge, Empty, END_RULE, Flow, FUND_SOURCE, Loading, can, cardGap, cardGranted, cardTotal, reqBadge, ROLE, day, money, num, pct, today } from '../ui';
 import { Track, TreeNode, execSegs, type Seg } from '../tree';
-import { cardRisk, nodeState } from './Overview';
+import { cardRisk } from './Overview';
 import { KIND, STAGE_TEXT, STEP_OF } from './Budget';
-import { taskDue } from './Tasks';
 import { addDays } from '../token';
 import { MyCard, cardViews } from '../card';
 import { t, tn, LOCALE } from '../i18n';
@@ -33,9 +32,9 @@ export function Home({ me, view: asked = 'home', canUse = true }: { me: Me; view
     years: BudgetYear[]; projects: Project[]; budgets: ProjectBudget[]; lines: BudgetLine[]; exec: LineExec[]; petty: PettyCash[]; res: ResourceRequest[]; caps: CapRequest[]; shifts: BudgetShift[]; tasks: Task[];
     funds: FundProject[]; cells: Cell[]; allocs: BudgetAlloc[]; pcaps: ProjectCap[]; school: CardSchoolSubject[]; resources: Resource[]; uapps: UnitApply[]; bws: BiweeklyStatus[]; arrs: ArrClaim[];
     salaries: { month: string; status: string; people: number; total: string }[];
-    pars: { seq: number; status: string; mine: boolean; can_accept: boolean }[] };
+    pars: { seq: number; status: string; mine: boolean; can_accept: boolean }[]; todos: MyTodo[] };
   const spec: { [K in keyof D]: [string, Record<string, string>?] } = {
-    resources: ['resource'], uapps: ['unit_apply'], bws: ['biweekly_status'], arrs: ['arr_claim'], pars: ['parallel_report'],
+    todos: ['my_todo'], resources: ['resource'], uapps: ['unit_apply'], bws: ['biweekly_status'], arrs: ['arr_claim'], pars: ['parallel_report'],
     school: ['card_school_subject'],
     reqs: ['request'], picks: ['card_pick'], cards: ['card'], nodes: ['node'], events: ['fund_event', { done: 'false' }],
     years: ['budget_year'], projects: ['project'], budgets: ['project_budget'], lines: ['budget_line'], exec: ['line_exec'], petty: ['petty_cash'], res: ['resource_request'], caps: ['cap_request'], shifts: ['budget_shift'], tasks: ['task', { status: 'open' }],
@@ -80,117 +79,23 @@ export function Home({ me, view: asked = 'home', canUse = true }: { me: Me; view
     return { year, at, span, text, href: budgeting ? budgetHref(year, '') : year === thisYear ? '#/requests' : seesCards ? '#/funds/settle' : budgetHref(year, '') };
   });
 
-  // 轮到当前这个人做的事
-  const byId = new Map(data.cards.map((c) => [c.card_id, c]));
-  const todo: { tone: string; tag: string; text: string; go: string; href: string }[] = [];
-  // 派给自己的任务排在最前，先到期的在上
-  for (const tv of data.tasks.filter((x) => x.mine).sort((a, b) => (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999'))) {
-    const [dueText, dueTone] = taskDue(tv, now);
-    todo.push({ tone: dueTone || 'pri', tag: t('任务'), text: t('{title}{0}，{dueText}{1}', { title: tv.title, 0: tv.steps > 0 ? t('，{steps_done} / {steps} 步', { steps_done: tv.steps_done, steps: tv.steps }) : '', dueText, 1: tv.created_by !== me.id && tv.creator_name ? t(' · {creator_name} 指派', { creator_name: tv.creator_name }) : '' }), go: t('办理'), href: `#/tasks/${tv.id}` });
+  // 轮到当前这个人做的事：统一待办（0342，api.my_todo），首页、每日卡片、MCP 同一来源。原来在这里现算的各类都搬进了库里。
+  // 同一类超过 3 条的并成一行，点进去看全部
+  const todo: { tone: string; tag: string; text: string; go: string; href: string; kind: string }[] = [];
+  const byKind = new Map<string, MyTodo[]>();
+  for (const x of data.todos) byKind.set(x.kind, [...(byKind.get(x.kind) ?? []), x]);
+  for (const [kind, xs] of byKind) {
+    if (xs.length > 3 && !xs[0].link.startsWith('#/card/') && !isBw(xs[0].link)) {
+      todo.push({ kind, tone: xs[0].tone, tag: xs[0].tag, go: xs[0].go, href: xs[0].link, text: t('{n} 项：{0} 等', { n: xs.length, 0: xs.slice(0, 2).map((x) => x.title).join(t('；')) }) });
+    } else for (const x of xs) todo.push({ kind, tone: x.tone, tag: x.tag, go: x.go, href: x.link, text: x.title });
   }
-  // 待中心负责人确认的工资表（0329）：逐张列出，点进工资页确认或退回
+  // 待中心负责人确认的工资表（0421）：逐张列出，点进工资页确认或退回
   if (can(me, 'salary.confirm')) {
     for (const sm of data.salaries.filter((x) => x.status === 'submitted')) {
-      todo.push({ tone: 'warn', tag: t('工资表待确认'), text: t('{0} 工资表 {people} 人，合计 {1} 元，待中心负责人确认', { 0: t('{0} 年 {1} 月', { 0: sm.month.slice(0, 4), 1: Number(sm.month.slice(5, 7)) }), people: sm.people, 1: money(sm.total) }), go: t('确认'), href: '#/salary' });
+      todo.push({ kind: 'salary_confirm', tone: 'warn', tag: t('工资表待确认'), text: t('{0} 工资表 {people} 人，合计 {1} 元，待中心负责人确认', { 0: t('{0} 年 {1} 月', { 0: sm.month.slice(0, 4), 1: Number(sm.month.slice(5, 7)) }), people: sm.people, 1: money(sm.total) }), go: t('确认'), href: '#/salary' });
     }
-  }
-  for (const y of data.years) {
-    const b = new Map(data.budgets.filter((x) => x.year === y.year).map((x) => [x.project_id, x]));
-    const staffHref = budgetHref(y.year, '02');
-    if (y.stage === 'declare') {
-      // 年度预算只编在课题上，研究单元不设预算行：只提醒课题负责人，链到课题页「预算」一栏
-      for (const p of data.projects.filter((x) => x.active && x.layer !== 'paper' && x.owner_id === me.id)) {
-        const st = b.get(p.id)?.status, href = topicHref(p.id, 'budget', y.year);
-        if (st === 'returned') todo.push({ tone: 'bad', tag: t('预算已退回'), text: t('{name} 的 {year} 年度预算被财务岗退回：{0}', { name: p.name, year: y.year, 0: b.get(p.id)!.return_note ?? '' }), go: t('修改'), href });
-        else if (st !== 'submitted') todo.push({ tone: 'warn', tag: t('待申报'), text: t('{name} 的 {year} 年度预算尚未提交，{0} 截止', { name: p.name, year: y.year, 0: day(y.due_date) }), go: t('填报'), href });
-      }
-      if (can(me, 'budget.compile') && !can(me, 'budget.approve')) {
-        const all = data.projects.filter((x) => x.active && x.layer !== 'paper'), done = all.filter((x) => b.get(x.id)?.status === 'submitted').length;
-        todo.push({ tone: day(y.due_date) <= now ? 'warn' : 'pri', tag: t('年度预算'), text: t('{year} 年度预算申报 {0} 截止，{done} / {length} 个课题（含公共开支）已提交', { year: y.year, 0: day(y.due_date), done, length: all.length }), go: day(y.due_date) <= now ? t('截止申报') : t('查看进度'), href: staffHref });
-      }
-    }
-    // 按课题核算（0129、0183，12-09 改叫核算）：年度评定完成后，已提交、尚未核算完成的课题列给财务岗
-    if ((y.stage === 'fixed' || y.stage === 'issued') && can(me, 'budget.issue')) {
-      const wait = data.budgets.filter((x) => x.year === y.year && x.status === 'submitted' && !x.issued_at);
-      if (wait.length > 0) todo.push({ tone: 'warn', tag: t('待核算'), text: t('{year} 年度 {length} 个课题的预算已提交，待核算：{0}', { year: y.year, length: wait.length, 0: wait.map((x) => data.projects.find((p) => p.id === x.project_id)?.name ?? t('课题')).join(t('、')) }), go: t('核算'), href: budgetHref(y.year, '04') });
-    }
-    const total = (k: 'applied' | 'fixed') => money(data.lines.filter((l) => l.year === y.year).reduce((s, l) => s + num(l[k]), 0));
-    if (y.stage === 'summary') todo.push(can(me, 'budget.approve') ? { tone: 'warn', tag: t('待审批'), text: t('{year} 年度预算申请数合计 {0}，待审批后报学校', { year: y.year, 0: total('applied') }), go: t('审批'), href: staffHref }
-      : can(me, 'budget.compile') ? { tone: 'pri', tag: t('年度预算'), text: t('{year} 年度预算汇总中，申请数合计 {0}，调整后提请中心负责人批准', { year: y.year, 0: total('applied') }), go: t('汇总'), href: staffHref } : null!);
-    if (y.stage === 'approved' && can(me, 'budget.compile') && !can(me, 'budget.approve')) todo.push({ tone: 'warn', tag: t('待报学校'), text: t('{year} 年度预算申请数已批准，报学校后登记报送日期', { year: y.year }), go: t('登记'), href: staffHref });
-    if (y.stage === 'applied' && can(me, 'budget.compile') && !can(me, 'budget.approve')) todo.push({ tone: 'pri', tag: t('待学校批复'), text: t('{year} 年度预算已于 {0} 报学校，批复后录入批复数', { year: y.year, 0: day(y.applied_on) }), go: t('录入'), href: staffHref });
-    if (y.stage === 'granted') todo.push(can(me, 'budget.approve') ? { tone: 'warn', tag: t('待确认'), text: t('{year} 年度学校已批复，各研究单元核定数合计 {0}，待确认年度总预算', { year: y.year, 0: total('fixed') }), go: t('确认'), href: staffHref }
-      : can(me, 'budget.compile') ? { tone: 'warn', tag: t('待核定'), text: t('{year} 年度学校已批复，按联席会议决定填写各研究单元核定数', { year: y.year }), go: t('核定'), href: staffHref } : null!);
-  }
-  for (let i = todo.length - 1; i >= 0; i--) if (!todo[i]) todo.splice(i, 1);
-  const add = (rows: Req[], tone: string, tag: string, what: string, go: string, href: string) => {
-    if (rows.length > 0) todo.push({ tone, tag, text: t('{length} 笔{what}，合计 {0}', { length: rows.length, what, 0: money(amt(rows)) }), go, href });
-  };
-  add(pending.filter((r) => r.can_confirm), 'warn', t('待确认'), t('支出申请属本人负责的研究单元，待确认'), t('确认'), '#/requests/mine');
-  if (can(me, 'request.approve')) {
-    add(pending.filter((r) => r.step === 'director' && num(r.over_amount) > 0), 'bad', t('超预算待批'), t('支出超出预算行，待审批'), t('审批'), '#/requests/mine');
-    add(pending.filter((r) => !r.step || (r.step === 'director' && !(num(r.over_amount) > 0))), 'warn', t('待审批'), t('支出申请待审批'), t('审批'), '#/requests/mine');
-  }
-  if (can(me, 'budget.approve')) {
-    for (const c of data.caps.filter((x) => x.status === 'pending')) todo.push({ tone: 'warn', tag: t('上限调整'), text: t('{project_name} 申请将 {year} 年上限由 {0} 调整为 {1}', { project_name: c.project_name, year: c.year, 0: money(c.cap), 1: money(c.amount) }), go: t('审批'), href: yearHref(c.year, '07') });
-    for (const s of data.shifts.filter((x) => x.status === 'pending')) todo.push({ tone: 'warn', tag: t('预算调剂'), text: t('{project_name} 申请由「{from_purpose}」调剂 {0} 至「{to_purpose}」，全年累计超过年度预算的 10%', { project_name: s.project_name, from_purpose: s.from_purpose, 0: money(s.amount), to_purpose: s.to_purpose }), go: t('审批'), href: yearHref(s.year, '07') });
-  }
-  if (can(me, 'request.process')) {
-    add(pending.filter((r) => r.step === 'check'), 'warn', t('待核对'), t('支出申请研究单元负责人已确认，待核对'), t('核对'), '#/requests/mine');
-    add(ready, 'warn', t('待提交学校'), t('已核对的申请待提交单据至学校'), t('提交'), '#/requests/committed');
-    add(buying, 'pri', t('采购中'), t('采购尚未进入验收'), t('推进'), '#/school/procure');
-    add(atSchool, 'pri', t('待回写'), t('单据在学校审核，入账后回写'), t('回写'), '#/school');
-  }
-  if (can(me, 'request.process', 'request.adjust')) add(returned, 'bad', t('已退回'), t('单据学校退回，变更经费卡或释放'), t('处理'), '#/requests/returned');
-  if (can(me, 'card.fund') && data.events.length > 0) todo.push({ tone: 'warn', tag: t('待办'), text: t('{length} 笔到账认领或借票核销未办理', { length: data.events.length }), go: t('处理'), href: '#/school' });
-  // 备用金和资源申请里轮到自己的
-  const count = (n: number, tone: string, tag: string, text: string, go: string, href: string) => { if (n > 0) todo.push({ tone, tag, text: t('{n} 笔{text}', { n, text }), go, href }); };
-  const pettyOf = (st: PettyCash['status']) => data.petty.filter((r) => r.status === st);
-  const resOf = (st: ResourceRequest['status']) => data.res.filter((r) => r.status === st);
-  if (can(me, 'petty.approve')) count(pettyOf('pending').length, 'warn', t('待审批'), t('备用金申请待审批，合计 {0}', { 0: money(pettyOf('pending').reduce((tv, r) => tv + num(r.amount), 0)) }), t('审批'), '#/requests/petty');
-  if (can(me, 'petty.settle')) {
-    count(pettyOf('approved').length, 'pri', t('待核销'), t('备用金已领用尚未核销，合计 {0}', { 0: money(pettyOf('approved').reduce((tv, r) => tv + num(r.amount), 0)) }), t('核销'), '#/requests/petty');
-    count(resOf('reviewed').length, 'warn', t('资源待批准'), t('资源申请研究单元负责人已批示，待批准'), t('审批'), '#/resource/pool');
-    count(resOf('approved').length, 'warn', t('资源待分发'), t('资源申请已批准，待分发'), t('分发'), '#/resource/pool');
-  }
-  // 研究单元申请的待办直达那一笔（#131 #136）
-  const ua = (xs: UnitApply[]) => (xs.length ? `#/research/apply/${xs[0].id}` : '#/research/apply');
-  const uOk = data.uapps.filter((u) => u.can_ok && u.proposed && !u.return_note && !u.parent_ok_at);
-  count(uOk.length, 'warn', t('待课题负责人同意'), t('研究单元申请挂在本人负责的课题之下，待课题负责人同意'), t('办理'), ua(uOk));
-  const uChk = data.uapps.filter((u) => u.proposed && !u.return_note && !!u.parent_ok_at);
-  if (can(me, 'budget.evaluate')) count(uChk.length, 'warn', t('待核对'), t('研究单元申请，待按联席会议纪要核对'), t('核对'), ua(uChk));
-  for (const c of data.arrs.filter((x) => x.can_answer)) todo.push({ tone: 'warn', tag: t('ARR 担保'), text: t('{0} 请本人为研究单元「{unit_name}」在「{cycle}」一轮担保，待答复', { 0: c.asked_by_name ?? '', unit_name: c.unit_name, cycle: c.cycle }), go: t('答复'), href: unitHref(c.project_id) });
-  const uBack = data.uapps.filter((u) => u.mine && u.proposed && !!u.return_note);
-  count(uBack.length, 'bad', t('已退回'), t('研究单元申请已退回，待修改后重新提交'), t('查看'), ua(uBack));
-  count(resOf('pending').filter((r) => r.my_project && r.requested_by !== me.id).length, 'warn', t('待批示'), t('资源申请属本人负责的研究单元，待批示'), t('批示'), '#/resource');
-  // 平行投稿报备（0277）：受理人有待受理的列一条；提交人有被退回的列一条
-  const parWait = data.pars.filter((r) => r.can_accept).length, parBack = data.pars.filter((r) => r.mine && r.status === 'returned').length;
-  if (parWait > 0) todo.push({ tone: 'warn', tag: t('平行投稿报备'), text: t('{parWait} 条平行投稿报备待受理', { parWait }), go: t('受理'), href: '#/parallel-report' });
-  if (parBack > 0) todo.push({ tone: 'bad', tag: t('报备已退回'), text: t('{parBack} 条平行投稿报备被退回，按退回原因补充后重新提交', { parBack }), go: t('修改'), href: '#/parallel-report' });
-  // 双周表：只在登记日（每期第一天）登记。当天未登记的列为待办；过了当天未登记的提示逾期和下一个登记日。
-  // 登记在研究单元主页「本期」的双周表一节（第二轮整理第 4 步），链接直达那个单元的那一节
-  for (const s of data.bws.filter((x) => x.can_fill && !x.filled)) {
-    todo.push(s.open
-      ? { tone: 'warn', tag: t('双周表'), go: t('登记'), href: unitHref(s.project_id, 'biweekly'), text: t('今天是登记日：{unit_name} 的双周表请在今天 24:00（北京时间）前登记，过期不补登', { unit_name: s.unit_name }) }
-      : { tone: 'bad', tag: t('双周表'), go: t('查看'), href: unitHref(s.project_id, 'biweekly'), text: t('{unit_name} 本期（{0} 至 {1}）的双周表没有在登记日 {4} 24:00（北京时间）前登记，已逾期{2}；下一个登记日 {3}', { unit_name: s.unit_name, 0: day(s.period_start), 1: day(s.period_end), 4: day(s.period_start).slice(5), 2: s.missed >= 2 ? t('，已连续 {missed} 期，转为停滞，负责人须到联席会议说明', { missed: s.missed }) : t('，由联席会议优先过问'), 3: day(s.register_day) }) });
-  }
-  if (seesCards) {
-    for (const c of active.filter((x) => num(x.avail) < 0))
-      todo.push({ tone: 'bad', tag: t('超支'), text: t('{name} {year} 年经费卡可用为 {0}', { name: c.name, year: c.year, 0: money(c.avail) }), go: t('查看'), href: `#/card/${c.card_id}` });
-    for (const n of data.nodes.filter((x) => byId.get(x.card_id)?.status === 'active').sort((a, b) => a.node_date.localeCompare(b.node_date))) {
-      const s = nodeState(n, now); if (s.gap <= 0) continue;
-      todo.push({ tone: s.tone, tag: s.text, text: t('{name}：{0} 节点要求 {1}，预测 {2}，差额 {3}', { name: byId.get(n.card_id)!.name, 0: day(n.node_date), 1: money(n.need), 2: money(n.forecast), 3: money(s.gap) }), go: t('查看'), href: `#/card/${n.card_id}` });
-    }
-    for (const c of active) {
-      const k = cardRisk(c, now); if (k.level !== 'bad') continue;
-      todo.push({ tone: 'bad', tag: t('执行预警'), text: t('{name} {year} 年经费卡：时间进度 {timePct}，执行 {execPct}，预计至截止日结余 {0}（{1}）', { name: c.name, year: c.year, timePct: k.timePct, execPct: k.execPct, 0: money(k.left), 1: END_RULE[c.end_rule] }), go: t('查看'), href: `#/card/${c.card_id}` });
-    }
-    for (const c of active.filter((x) => day(x.cutoff_date) >= now && (Date.parse(day(x.cutoff_date)) - Date.parse(now)) / 864e5 <= 30))
-      todo.push({ tone: 'warn', tag: t('临近截止'), text: t('{name} {year} 年经费卡单据截止 {0}，尚有可用 {1}', { name: c.name, year: c.year, 0: day(c.cutoff_date), 1: money(c.avail) }), go: t('查看'), href: `#/card/${c.card_id}` });
   }
   const mine = data.reqs.filter((r) => r.requested_by === me.id);
-  const mineBack = mine.filter((r) => r.status === 'returned');
-  if (!can(me, 'request.process', 'request.adjust')) add(mineBack, 'bad', t('已退回'), t('本人申请学校退回，财务岗处理中'), t('查看'), '#/requests/returned');
   const mineOpen = mine.filter((r) => OPEN.includes(r.status)).sort((a, b) => b.created_at.localeCompare(a.created_at));
   const cardName = new Map(data.picks.map((c) => [c.id, c.name]));
 
@@ -364,7 +269,7 @@ export function Home({ me, view: asked = 'home', canUse = true }: { me: Me; view
   if (view === 'fund') {
     const canApply = funds.filter((p) => p.quota != null && num(p.quota) - num(p.granted) > 0);
     const noGrant = active.filter((c) => cardTotal(c) <= 0);
-    const list = todo.filter((tv) => secOf(tv) === 'fund' || [t('待提交学校'), t('已退回'), t('待回写')].includes(tv.tag));
+    const list = todo.filter((tv) => secOf(tv) === 'fund' || ['req_submit', 'req_returned', 'req_writeback'].includes(tv.kind));
     return (
       <div className="wb">
         {hero(t('项目 · 汇总 · {length} 个在执行的项目 · {0} 张经费卡', { length: funds.length, 0: active.length }), t('有效期内经费卡可用额度'), avail, t('元'), <>{execTrack(cur, actual, commit, t('下达数')) ?? <Empty>{t('当前没有在有效期内的经费卡。')}</Empty>}{fundFacts}</>, avail < 0)}

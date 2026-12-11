@@ -271,9 +271,18 @@ for (const [text, to] of [
   ['虚构课题甲的预算已退回', '/topic/mine/budget'],
 ]) { assert.equal(linkOf(text), to, `通知「${text}」→ ${to}`); n++; }
 assert.ok(!/'\/(plan|budget|review|caps|desk)(\/\{year\})?'\]/.test(rulesSrc), '通知卡片不再指向 #/plan、#/budget、#/review'); n++;
-// 待办：课题负责人的待申报、已退回进课题页预算一栏
+// 待办：课题负责人的待申报、已退回进课题页预算一栏。待办在库里算（0342 todo_t1_home → api.my_todo），按库里的数据查
+{
+  const [{ id: P1 }] = await q("select id from project where code = 'DEMO-P1'");
+  await q("insert into budget_year(year, due_date, stage) values (2031, '2031-01-15', 'declare')");
+  const todo = async (who) => (await as(ME[who].id, () => q("select kind, obj_id, link from api.my_todo where kind in ('budget_declare', 'budget_returned')")));
+  assert.deepEqual((await todo('课题负责人')).map((r) => [r.kind, r.obj_id, r.link]), [['budget_declare', P1, `#/topic/${P1}/budget/2031`]], '待办进课题页预算一栏：待申报'); n++;
+  await q("insert into project_budget(year, project_id, status, return_note) values (2031, $1, 'returned', '虚构退回原因')", [P1]);
+  assert.deepEqual((await todo('课题负责人')).map((r) => [r.kind, r.link]), [['budget_returned', `#/topic/${P1}/budget/2031`]], '待办进课题页预算一栏：已退回'); n++;
+  for (const k of ['成员', '财务岗']) { assert.deepEqual(await todo(k), [], `${k}不是课题负责人，没有待申报`); n++; }
+  await q('delete from project_budget where year = 2031'); await q('delete from budget_year where year = 2031');
+}
 const home = readFileSync('web/src/pages/Home.tsx', 'utf8');
-assert.ok(home.includes("href = topicHref(p.id, 'budget', y.year)"), '待办进课题页预算一栏'); n++;
 
 // ---------- 四、没有页丢入口 ----------
 // 课题页从研究目录、研究单元主页、首页的课题树、立项页进；年度预算的事从财务纵览（成员）进本人课题

@@ -4,6 +4,7 @@ import { ObjHead, Stages, Track, type Seg } from '../tree';
 import { RequestTable } from './Requests';
 import { t, tn } from '../i18n';
 import { topicHref } from '../nav';
+import { ObjectEvents } from '../objectEvents';
 
 // 办理记录里各类动作的叫法
 const EVENT: Record<string, string> = {
@@ -83,6 +84,7 @@ export function RequestPage({ me, id }: { me: Me; id: string }) {
             <tbody>{evs.map((e) => <tr key={e.id}><td>{day(e.at)}</td><td>{EVENT[e.kind] ?? e.kind}</td><td className="wrap">{e.note ?? '—'}</td></tr>)}</tbody></table>
         )}
       </section>
+      <ObjectEvents kind="expense" id={id} />
     </div>
   );
 }

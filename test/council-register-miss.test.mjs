@@ -35,8 +35,9 @@ const user = async (name, role = 'member', rank = 'intern') => {
 const D = await user('虚构主任', 'director');
 const TO = await user('虚构课题负责人', 'member', 'pi'), V1 = await user('虚构研究员甲', 'member', 'researcher'), V2 = await user('虚构研究员乙', 'member', 'researcher');
 const T1 = (await one("insert into project(code,name,owner_id,layer,active,proposed,kind) values('DEMO-T1','虚构课题甲',$1,'big',true,false,'project') returning id", [TO])).id;
+// 停滞从成立算起（0371）：这些研究单元都在 11-16 一期以前成立
 const unit = async (code, name, owner, proposed = false) =>
-  (await one("insert into project(code,name,owner_id,layer,active,proposed,kind,parent_id) values($1,$2,$3,'paper',true,$4,'project',$5) returning id", [code, name, owner, proposed, T1])).id;
+  (await one("insert into project(code,name,owner_id,layer,active,proposed,kind,parent_id,created_at) values($1,$2,$3,'paper',true,$4,'project',$5,'2026-11-01') returning id", [code, name, owner, proposed, T1])).id;
 const report = (u, period) => q(`insert into biweekly_report (project_id, period_start, stage, question, done, changed_judgment, division, next_plan, submitted_by)
   values ($1, $2, 'idea', '虚构问题', '虚构进展', '虚构判断', '虚构分工', '虚构计划', $3)`, [u, period, V1]);
 let snapSeq = 0;

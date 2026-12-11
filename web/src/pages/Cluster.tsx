@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { list, rpc, useViews, type ClusterAccount, type ClusterNode, type ClusterQuota, type ClusterRequest, type ClusterTopic, type ClusterUsage, type Me } from '../api';
+import { list, rpc, useViews, type ClusterAccount, type ClusterNode, type ClusterQuota, type ClusterRequest, type ClusterTopic, type ClusterUsage, type Me, type SyncHeartbeat } from '../api';
 import { ActionDialog, Badge, Empty, Loading, Tile, can, day, num, type Field } from '../ui';
 import { t, tn, LOCALE } from '../i18n';
 import { unitHref } from '../unitBasics';
@@ -19,8 +19,8 @@ type HourKey = 'granted_hours' | 'used_hours' | 'left_hours' | 'expired_hours';
 export function ClusterPage({ me }: { me: Me }) {
   const sync = can(me, 'cluster.sync');
   const grant = can(me, 'resource.grant');
-  const { data, error, reload } = useViews<{ cq: ClusterQuota[]; topics: ClusterTopic[]; nodes: ClusterNode[]; accs: ClusterAccount[]; reqs: ClusterRequest[]; use: ClusterUsage[] }>({
-    cq: ['cluster_quota'], topics: ['cluster_topic'], nodes: ['cluster_node'], accs: ['cluster_account'], reqs: ['cluster_request'], use: ['cluster_usage'],
+  const { data, error, reload } = useViews<{ cq: ClusterQuota[]; topics: ClusterTopic[]; nodes: ClusterNode[]; accs: ClusterAccount[]; reqs: ClusterRequest[]; use: ClusterUsage[]; beat: SyncHeartbeat[] }>({
+    cq: ['cluster_quota'], topics: ['cluster_topic'], nodes: ['cluster_node'], accs: ['cluster_account'], reqs: ['cluster_request'], use: ['cluster_usage'], beat: ['sync_heartbeat'],
   });
   const [act, setAct] = useState<Act | null>(null);
   const [copied, setCopied] = useState('');
@@ -80,7 +80,8 @@ export function ClusterPage({ me }: { me: Me }) {
 
       <section className="card wide">
         <h3>{t('研究单元的卡时与 QOS')} <span className="h3sub">{t('{length} 个研究单元', { length: quotas.length })}</span></h3>
-        <p className="hint">{t('每笔兑换买后有效期内可用，先买的先扣。回执是集群按该研究单元的 QOS 设定额度后报回的确认；「已执行」且总额度与累计换得减已过期一致才算对得上。')}</p>
+        <p className="hint">{t('每笔兑换买后有效期内可用，先买的先扣。回执是集群按该研究单元的 QOS 设定额度后报回的确认；「已执行」且总额度与累计换得减已过期一致才算对得上。回执「未执行」会提醒资源岗和研究单元负责人。QOS 名在研究单元成立时定下，改编号不变。')}</p>
+        {data.beat.filter((b) => b.name === 'cluster').map((b) => <p key={b.name} className={`hint ${b.stale ? 'neg' : ''}`}>{t('集群同步程序最近一次回音：{0}{1}', { 0: at(b.last_at), 1: b.stale ? t('（已失联，请检查同步程序）') : '' })}</p>)}
         {quotas.length === 0 ? <Empty>{t('还没有研究单元换得 GPU 卡时。')}</Empty> : (
           <div className="scroll"><table>
             <thead><tr><th>{t('研究单元')}</th><th>QOS</th><th className="r">{t('换得')}</th><th className="r">{t('已用')}</th><th className="r">{t('剩余')}</th><th className="r">{t('已过期')}</th><th>{t('最近到期')}</th><th>{t('集群回执')}</th><th className="r">{t('集群账号')}</th>{grant && <th />}</tr></thead>

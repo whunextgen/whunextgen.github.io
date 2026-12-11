@@ -1,5 +1,5 @@
 // 通知卡片：句式 → 标题、分项、跳转页面
-import { noticeCard, inFeishu, taskCall } from '../src/index.ts';
+import { noticeCard, inFeishu, taskCall, pickMentions, pickCalendar } from '../src/index.ts';
 let bad = 0, n = 0; const ok = (c: unknown, name: string, extra = '') => { n++; if (!c) { bad++; console.log('FAIL', name, extra); } };
 const O = 'https://example.test';
 const parts = (text: string, by?: string, more: object = {}) => {
@@ -115,6 +115,10 @@ ok(parts('一句话', undefined, { kind: 'pass' }).kind === 'pass' && parts('一
   ok(!JSON.stringify(main({ ...body, group: true }, 'tok-1')).includes('callback') && !JSON.stringify(main({ ...body, act: { kind: 'other' } }, 'tok-1')).includes('callback'), '发到群里的、动作不认识的，都不放同意按钮');
   const d = noticeCard({ ...body, done: '你已同意 · 11-24 02:00' }, O), dm = (d.card.body.elements as any[])[1].columns[0].elements as any[];
   ok(d.view.kind === 'pass' && d.title === '研究单元申请已同意' && !JSON.stringify(dm).includes('callback') && dm.some((x) => x.tag === 'interactive_container' && x.background_style === 'zz-ok-bg' && x.elements[0].text.content === '你已同意 · 11-24 02:00') && dm.find((x) => x.tag === 'button')?.text.content === '查看', '办完后的卡片：标题改为已同意，绿框写明，按钮只剩查看', JSON.stringify(dm).slice(0, 300)); }
+  // 在别处办完后原地改的（0344）：标「已办」，不标「已通过」，标题不改成已同意，没有按钮可点
+{ const body = { text: '研究单元申请待同意：甲 申请在课题「课题一」之下成立「单元一」', at: '11-24 01:00', act: { kind: 'unit_consent', unit: '00000000-0000-0000-0000-000000000001' } };
+  const d2 = noticeCard({ ...body, done: '已在正则办理 · 12-10 09:00', done_tag: '已办' }, O);
+  ok(d2.view.kind === 'fyi' && d2.view.tag === '已办' && d2.title === '研究单元申请待同意' && !JSON.stringify(d2.card).includes('callback'), '在别处办完的卡片改成已办', JSON.stringify(d2.view)); }
 { const m = (b: any) => els(b).main, J = (x: unknown) => JSON.stringify(x);
   const d1 = m({ text: '双周表登记情况：本期 11-23 至 12-06，应登记 4 个研究单元，已登记 1 个，未登记 3 个。\n已登记\n· 单元一（甲）\n未登记\n· 单元二（乙）\n· 单元三（丙）\n· **单元四**（丁）', group: true });
   const nums = d1.find((x) => x.tag === 'column_set' && x.columns.length === 3), bar = d1.find((x) => x.tag === 'markdown'), folds = d1.filter((x) => x.tag === 'collapsible_panel');
@@ -167,4 +171,25 @@ c = parts('质疑已回应：研究单元「单元一」的质疑（理：为什
 ok(c.btn.url.endsWith('/#/iterate'), '质疑已回应：去快照与质疑页', JSON.stringify(c));
 c = parts('RA 考核未通过：结果不能核对。可在下一期重新申请', '甲');
 ok(c.btn.url.endsWith('/#/path') && c.kind === 'back', 'RA 考核未通过：去成长主线页，归为退回', JSON.stringify(c));
+// 双周表任务改派（0383）：先加新负责人，再去掉原负责人
+{ const r = taskCall({ act: 'reassign', target_id: 'on_new0000001', old_target_id: 'ou_old0000001', summary: 'x', due: '2026-12-21', task_guid: 'guid-0001' }, O) as any;
+  ok(r.method === 'POST' && r.path === '/task/v2/tasks/guid-0001/add_members?user_id_type=union_id' && r.body.members[0].id === 'on_new0000001', '改派：加新负责人', JSON.stringify(r));
+  ok(r.next.path === '/task/v2/tasks/guid-0001/remove_members?user_id_type=open_id' && r.next.body.members[0].id === 'ou_old0000001', '改派：去掉原负责人', JSON.stringify(r.next));
+  ok(taskCall({ act: 'reassign', target_id: 'on_new0000001', summary: 'x', due: '2026-12-21', task_guid: null }, O) === null, '改派：没有任务编号不调用'); }
+// 群里 @ 人按编号（0383）：同名的两个人，按编号对上群里的那一个；编号不在群里的不按名字硬对；离群的改 @ 兜底人
+{ const members = new Map([['ou_testxxxxxx01', '虚构同名'], ['ou_testxxxxxx02', '虚构同名'], ['ou_testxxxxxx03', '虚构兜底']]);
+  const r = pickMentions([{ name: '虚构同名', open_id: 'ou_testxxxxxx02' }], members);
+  ok(r.ids.length === 1 && r.ids[0].id === 'ou_testxxxxxx02', '按编号对，不按显示名', JSON.stringify(r));
+  const r2 = pickMentions([{ name: '虚构同名' }], members);
+  ok(r2.ids.length === 0 && r2.miss[0] === '虚构同名', '没编号又重名的不 @', JSON.stringify(r2));
+  const r3 = pickMentions([{ name: '虚构离群', open_id: 'ou_testxxxxxx09' }], members, { name: '虚构兜底', open_id: 'ou_testxxxxxx03' });
+  ok(r3.ids[0]?.id === 'ou_testxxxxxx03' && r3.replaced[0] === '虚构离群', '离群改 @ 兜底人', JSON.stringify(r3));
+  const r4 = pickMentions([{ name: '虚构某人', open_id: 'ou_testxxxxxx05' }], new Map());
+  ok(r4.ids[0]?.id === 'ou_testxxxxxx05', '读不到群成员时用编号', JSON.stringify(r4)); }
+// 中心日历按名称（0383）：唯一同名的存回编号；同名不止一个的照旧用第一个（并提醒）；没有同名的这一轮跳过
+{ const one = pickCalendar([{ calendar_id: 'a@x', summary: '别的日历' }, { calendar_id: 'b@x', summary: '虚构中心日历' }], '虚构中心日历');
+  ok(one.id === 'b@x' && !one.many, '日历：唯一同名的那一个', JSON.stringify(one));
+  ok(pickCalendar([{ calendar_id: 'a@x', summary: '别的日历' }], '虚构中心日历').id === null, '日历：没有同名的不取第一条');
+  const many = pickCalendar([{ calendar_id: 'a@x', summary: '虚构中心日历' }, { calendar_id: 'b@x', summary: '虚构中心日历' }], '虚构中心日历');
+  ok(many.id === 'a@x' && many.many, '日历：同名不止一个的用第一个并标出', JSON.stringify(many)); }
 console.log(bad ? `${bad} failed` : `notice: all passed (${n})`); process.exit(bad ? 1 : 0);
