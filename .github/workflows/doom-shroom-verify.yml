@@ -21,6 +21,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Install root dependencies
+        id: install
+        run: npm ci --no-audit --no-fund
       - name: Install web dependencies
         id: install_web
         # test/budget-*.test.mjs 用 createRequire('../web/package.json') 取 typescript、react、react-dom/server，
