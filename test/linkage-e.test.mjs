@@ -199,7 +199,7 @@ await q("update person set rank='researcher' where user_id=$1", [member]);
 await param('coin_salary_on', 'off');
 ok((await tick('coin_salary_tick'))[0].v === 0, '按期发放关掉后不发');
 await param('coin_salary_on', 'on');
-ok((await tick('coin_salary_tick'))[0].v >= 1, '按期发放缺省照旧');
+ok((await tick('coin_salary_tick'))[0].v >= 1, '按期发放打开后照旧');
 
 await q("update unit_coin set expires_on='2026-12-12' where project_id=$1 and remain > 0", [unit.id]);
 await tick('resource_tick');
