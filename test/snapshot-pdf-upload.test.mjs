@@ -67,6 +67,21 @@ const snapF = (await call(R, 'select save_snapshot($1,$2) id', [unit2, DOC]))[0]
 assert.deepEqual(await pdfRow(snapF), { status: 'queued', source: 'export', file_token: null, link: DOC }); n++;
 assert.ok((await call(null, 'select snapshot_id from snapshot_pdf_todo()')).some((t) => t.snapshot_id === snapF)); n++;
 
+// ---------- 自动导出 PDF 只是存档：不新建、不改动阶段稿（#206） ----------
+// 作者在飞书云空间看到导出的一份 PDF，不是系统替他交了一份阶段稿
+const snapBefore = (await q('select submitted_by, submitted_at, seq, link, period_start from snapshot where id=$1', [snapF]))[0];
+const authorsBefore = (await q('select count(*)::int c from snapshot_author where snapshot_id=$1', [snapF]))[0].c;
+const snapsBefore = (await q('select count(*)::int c from snapshot'))[0].c;
+await call(null, "select snapshot_pdf_save($1,'done',null,null,null,'DemoPdfFile0001',null,false)", [snapF]);
+assert.deepEqual((await q('select submitted_by, submitted_at, seq, link, period_start from snapshot where id=$1', [snapF]))[0], snapBefore); n++;
+assert.equal((await q('select count(*)::int c from snapshot_author where snapshot_id=$1', [snapF]))[0].c, authorsBefore); n++;
+assert.equal((await q('select count(*)::int c from snapshot'))[0].c, snapsBefore); n++;
+assert.deepEqual(Object.values((await call(X, 'select ready, source from api.snapshot_pdf where snapshot_id=$1', [snapF]))[0]), [true, 'export']); n++;
+// 换一份导出（同一份阶段稿重新导出）：仍是存档，阶段稿不变的还是那一份
+await call(null, "select snapshot_pdf_save($1,'done',null,null,null,'DemoPdfFile0002',null,false)", [snapF]);
+assert.equal((await q('select submitted_at from snapshot where id=$1', [snapF]))[0].submitted_at.toISOString(), snapBefore.submitted_at.toISOString()); n++;
+assert.equal((await q('select count(*)::int c from snapshot'))[0].c, snapsBefore); n++;
+
 // ---------- 原来交本人稿件的人：在自己的研究单元里交；当场提交并申请 ----------
 await raises(GONE, () => call(Q, "select save_personal_snapshot($1,'综述',$2)", [topic, OVL]));
 const unitQ = await mkUnit('DEMO-T-Q', '虚构本人单元', Q);
@@ -136,4 +151,9 @@ const before2 = (await q('select coalesce(max(id),0) m from feishu_outbox'))[0].
 await call(null, 'select snapshot_pdf_remind_tick()');
 const sent2 = await q("select user_id from feishu_outbox where id > $1 and payload->>'text' like '阶段稿 PDF 提醒%'", [before2]);
 assert.deepEqual(sent2.map((r) => r.user_id), [Q]); n++;
+
+// ---------- 指南和手册写明：自动存档的 PDF 不代表又交了一份阶段稿（#206） ----------
+for (const f of ['web/src/guide.tsx', 'docs/manual/member.md', 'docs/manual/unit-owner.md']) {
+  assert.ok(readFileSync(f, 'utf8').includes('不代表又交了一份阶段稿'), `${f} 写明自动存档不是新的提交`); n++;
+}
 console.log(`snapshot-pdf-upload: ${n} assertions passed`);
