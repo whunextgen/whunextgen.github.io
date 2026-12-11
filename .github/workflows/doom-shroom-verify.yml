@@ -21,10 +21,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Install dependencies
-        id: install
+      - name: Install web dependencies
+        id: install_web
+        # test/budget-*.test.mjs 用 createRequire('../web/package.json') 取 typescript、react、react-dom/server，
+        # 这些只在 web/package.json 里；根目录不装 web 依赖就会 MODULE_NOT_FOUND。
+        working-directory: "web"
         run: npm ci --no-audit --no-fund
       - name: test
+        if: ${{ always() && steps.install.outcome == 'success' && steps.install_web.outcome == 'success' }}
         if: ${{ always() && steps.install.outcome == 'success' }}
         timeout-minutes: 45
         run: |
