@@ -2291,7 +2291,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await as(U.dir, D);
   await q(`select merge_user($1, $2)`, [m1.id, U.mem2]);
   eq((await q(`select 1 from api.person where name = '重复账号'`)).length, 0, '合并账号时并掉待确认的档案');
-  // 首次登录不按姓名对原有账号（0413）：新建待确认账号，由人事确认；只有档案没有账号的仍按姓名对到档案
+  // 首次登录不按姓名对原有账号（0413）：新建待确认账号，由人事确认；只有档案没有账号的也只作提示（0560）
   await db.exec(`reset role`);
   const oldA = (await one(`insert into app_user (feishu_open_id, name, active) values ('ou_old_a', '旧账号甲', true) returning id`)).id;
   await db.query(`insert into app_user (feishu_open_id, name, active) values ('ou_old_b1', '同名乙', true), ('ou_old_b2', '同名乙', true)`);
@@ -2310,12 +2310,13 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await as(null, D);
   const cd = await one(`select id, active, kind from login_feishu('ou_new_d', '只有档案丁', null, 'on_new_d')`);
   await as(U.fin, D);
+  // 姓名只作提示（0560）：同名、没有账号的档案不自动对上，账号不启用，留待确认档案，私信人事核对并入
   const pdn = await one(`select user_id, has_feishu from api.person where id = $1`, [pd]);
-  ok(cd.active === true && cd.kind === 'ri' && pdn.user_id === cd.id && pdn.has_feishu === true, '只有档案没有账号的，首次登录按姓名对到档案，账号启用', JSON.stringify([cd, pdn]));
-  eq((await q(`select 1 from api.person where name = '只有档案丁' and status = 'pending'`)).length, 0, '按姓名对到档案的不留待确认档案');
+  ok(cd.active === false && pdn.user_id === null, '只有档案没有账号的，首次登录不按姓名对上，账号不启用', JSON.stringify([cd, pdn]));
+  eq((await q(`select 1 from api.person where name = '只有档案丁' and status = 'pending'`)).length, 1, '按姓名只作提示，留一条待确认档案');
   eq((await q(`select 1 from api.person where name = '旧账号甲' and status = 'pending'`)).length, 1, '同名原有账号的新登录留待确认档案');
   await db.exec(`reset role`);
-  eq((await one(`select count(*)::int n from feishu_outbox where payload->>'text' like '人员档案自动对应：%'`)).n - nq0 > 0 ? 1 : 0, 1, '自动对上的通知人事核对');
+  eq((await one(`select count(*)::int n from feishu_outbox where payload->>'text' like '人员档案待确认：只有档案丁%同名%并入已有档案%'`)).n > 0 ? 1 : 0, 1, '同名的提示人事核对后并入');
   await db.exec(`set role app_api`);
 }
 
@@ -2777,6 +2778,10 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await q(`select add_pending_organizer('hum', $1)`, [PP]);
   await db.exec(`reset role`);
   const NU = (await one(`select (login_feishu('ou_pending_org', '待登录研究者', null, 'on_pending_org')).id as id`)).id;
+  // 姓名只作提示（0560）：人事核对后并入已有档案
+  await db.exec(`set role app_api`); await as(U.dir, A1);
+  await q(`select link_person($1, $2)`, [PP, NU]);
+  await db.exec(`reset role`);
   ok((await one(`select count(*)::int n from seminar_organizer where seminar = 'hum' and user_id = $1`, [NU])).n === 1, '首次登录对上档案后自动成为组织者');
   ok((await one(`select to_regclass('public.seminar_organizer_pending') is null as gone`)).gone, '组织者待对应表已撤掉');
   await db.exec(`set role app_api`);
