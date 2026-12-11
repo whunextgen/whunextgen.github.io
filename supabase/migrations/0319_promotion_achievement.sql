@@ -14,7 +14,8 @@
 --   三、#225-2 群通知记录没有排序：api.group_notice_log 末尾加 order by o.id desc。
 --   四、#225-3 导航按 can_notice 控制（前端 main.tsx，本迁移不动）。
 --   五、#225-4 post_promotion_notice、edit_promotion_notice 补 audit_log。
---   六、#225-5 网站渠道：同日同 slug 冲突在 promotion_site_apply 里拒绝；2026-09-13 写死三处改为常量函数 promotion_site_since()。
+--   六、#225-5 网站渠道：同日同 slug 在 promotion_site_apply 里自动加 -2、-3 序号避开（不再拒绝）；
+--       2026-09-13 写死三处改为常量函数 promotion_site_since()。
 --   七、#225-6 i18n-en.ts 补文案（前端，本迁移不动）。
 
 -- ---------- 零、队列补 updated_at ----------
