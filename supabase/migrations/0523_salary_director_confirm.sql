@@ -1,4 +1,4 @@
--- 0421 工资表加中心负责人确认（反馈 #246 第二点，中心负责人 12-10 定；整体上传不做，见 #255）
+-- 0523 工资表加中心负责人确认（反馈 #246 第二点，中心负责人 12-10 定；整体上传不做，见 #255）
 --   财务岗编好当月工资表后点「提交确认」：工资表转为待中心负责人确认，此后不能再改；正则私信各位中心负责人，
 --   附当月人数、合计和链接。
 --   中心负责人（有 salary.confirm 权限）在工资页点「确认」或「退回」：任一位确认即可，编表和提交的人不能自己确认
@@ -146,7 +146,7 @@ begin
   if exists (select 1 from salary_month where month = m and status in ('submitted', 'approved')) then
     raise exception '% 的工资表已提交中心负责人确认，不能再提报', to_char(m, 'YYYY-MM');
   end if;$a$);
-  if d = o then raise exception '0421: propose_labor 没改上'; end if;
+  if d = o then raise exception '0523: propose_labor 没改上'; end if;
   execute d;
   d := pg_get_functiondef('public.decide_labor(uuid, boolean, text)'::regprocedure); o := d;
   d := replace(d, $a$  if exists (select 1 from salary_month where month = e.month and status = 'confirmed') then raise exception '工资表已确认，要改请先撤回确认'; end if;$a$,
@@ -154,7 +154,7 @@ begin
   if exists (select 1 from salary_month where month = e.month and status in ('submitted', 'approved')) then
     raise exception '工资表已提交中心负责人确认，不能再改';
   end if;$a$);
-  if d = o then raise exception '0421: decide_labor 没改上'; end if;
+  if d = o then raise exception '0523: decide_labor 没改上'; end if;
   execute d;
 end $mig$;
 
@@ -166,7 +166,7 @@ begin
   d := replace(d, $a$    else '工资表草稿，待确认' end$a$, $a$    when sm.status = 'submitted' then '工资表待中心负责人确认'
     when sm.status = 'approved' then '工资表中心负责人已确认，待支出确认'
     else '工资表草稿，待确认' end$a$);
-  if d = o then raise exception '0421: finmeet_finance 没改上'; end if;
+  if d = o then raise exception '0523: finmeet_finance 没改上'; end if;
   execute d;
 end $mig$;
 
