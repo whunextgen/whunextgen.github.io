@@ -253,7 +253,7 @@ export const RPC: Record<string, [string, string][]> = {
   leave_action_done: [['id', 'uuid'], ['done', 'boolean'], ['note', 'text']],
   set_handover_receiver: [['person', 'uuid'], ['user', 'uuid']],
   save_person_record: [['id', 'uuid'], ['no', 'text'], ['name', 'text'], ['kind', 'text'], ['status', 'text'], ['joined', 'date'], ['left', 'date'],
-    ['edu', 'text'], ['school', 'text'], ['direction', 'text'], ['mentor', 'text'], ['note', 'text']],
+    ['edu', 'text'], ['school', 'text'], ['direction', 'text'], ['mentor', 'text'], ['note', 'text'], ['approver', 'uuid']],
   link_person: [['person', 'uuid'], ['user', 'uuid']],
   ignore_person: [['person', 'uuid'], ['note', 'text']],
   void_posted: [['id', 'uuid'], ['reason', 'text']],

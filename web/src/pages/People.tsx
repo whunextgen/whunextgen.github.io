@@ -34,7 +34,7 @@ export function People({ me }: { me: Me }) {
     .sort((a, b) => (a.no ? 0 : 1) - (b.no ? 0 : 1) || (a.no ?? '').localeCompare(b.no ?? '', 'en', { numeric: true }) || a.name.localeCompare(b.name, 'zh'));
 
   const body = (id: string | null, v: Record<string, string>) => ({ id, no: v.no || null, name: v.name, kind: v.kind || null, status: v.status || 'active',
-    joined: v.joined || null, left: v.left || null, edu: v.edu || null, school: v.school || null, direction: v.direction || null, mentor: v.mentor || null, note: v.note || null });
+    joined: v.joined || null, left: v.left || null, edu: v.edu || null, school: v.school || null, direction: v.direction || null, mentor: v.mentor || null, note: v.note || null, approver: v.approver || null });
   const fields = (p?: Partial<Person>, status = 'active'): Field[] => [
     { name: 'name', label: t('姓名'), value: p?.name ?? '' },
     { name: 'no', label: t('编号（研究助理、研究实习生、硕士留空则自动顺延）'), value: p?.no ?? '', required: false },
@@ -45,9 +45,12 @@ export function People({ me }: { me: Me }) {
     { name: 'edu', label: t('学历'), value: p?.edu ?? '', required: false }, { name: 'school', label: t('学校'), value: p?.school ?? '', required: false },
     { name: 'direction', label: t('研究方向'), value: p?.direction ?? '', required: false }, { name: 'mentor', label: t('导师'), value: p?.mentor ?? '', required: false },
     { name: 'note', label: t('备注'), type: 'area', value: p?.note ?? '', required: false }];
-  const LEAVE = t('登记为已离开后，对应的账号随即停用；改回在岗或非编，账号恢复启用。');
-  const add: Act = { title: t('登记人员'), label: t('保存'), hint: t('先建档案，本人可以还没有登录过中台。{LEAVE}', { LEAVE }), fields: fields(), run: (v) => rpc('save_person_record', body(null, v)) };
-  const editAct = (p: Person): Act => ({ title: t('修改档案：{name}', { name: p.name }), label: t('保存'), hint: LEAVE, fields: fields(p), run: (v) => rpc('save_person_record', body(p.id, v)) });
+  const LEAVE = t('改为已离开须经老师审批：选好审批老师后保存，老师批准后才登记为离开、停用账号，不批准的档案保持原样；离开日期不能在以后，以后离开的请在「人事 › 离职登记」登记。改回在岗或非编，账号恢复启用。');
+  const teachers = all.filter((p) => p.kind === 'teacher' && p.user_id && (p.status === 'active' || p.status === 'offroll')).map((p): [string, string] => [p.user_id as string, p.name]);
+  const add: Act = { title: t('登记人员'), label: t('保存'), hint: t('先建档案，本人可以还没有登录过中台。补录早已离开的人，状态直接选「已离开」，不经审批。'), fields: fields(), run: (v) => rpc('save_person_record', body(null, v)) };
+  const editAct = (p: Person): Act => ({ title: t('修改档案：{name}', { name: p.name }), label: t('保存'), hint: LEAVE,
+    fields: p.status === 'left' ? fields(p) : [...fields(p), { name: 'approver', label: t('审批老师（改为已离开时选）'), options: teachers, value: '', required: false }],
+    run: (v) => rpc('save_person_record', body(p.id, v)) });
   const confirmAct = (p: Person): Act => ({ title: t('确认在岗：{name}', { name: p.name }), label: t('确认'),
     hint: t('此人已用飞书登录，但没有对应的人员档案，账号尚未启用。核实是本中心人员后补全档案并确认，账号即可使用。姓名取自飞书，可以改为本名。'),
     fields: fields(p), run: (v) => rpc('save_person_record', body(p.id, v)) });
