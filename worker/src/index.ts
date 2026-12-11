@@ -71,6 +71,8 @@ export const VIEWS = new Set(['hr_summary','hr_interview_opportunity','hr_replac
   'aldine_op', 'aldine_people',
   // 会议线（0382–0383）
   'meeting_minutes', 'group_chat_setting', 'manual_node', 'transcript_setting',
+  // 联动修补第二轮 o 线（0510）：审计日志、在途事项、模型用量、指南里的数字
+  'audit_log', 'track_open', 'llm_usage', 'transcript_llm_setting', 'guide_param',
 ]);
 
 // 函数名 → 参数名与类型（按位置传给数据库函数）
@@ -591,6 +593,7 @@ export const RPC: Record<string, [string, string][]> = {
   claim_task: [['id', 'uuid']],
   accept_task: [['id', 'uuid'], ['ok', 'boolean'], ['note', 'text']],
   set_rule_param: [['key', 'text'], ['value', 'jsonb']],
+  set_transcript_llm: [['resource', 'uuid']],
   set_task_type: [['code', 'text'], ['label', 'text'], ['need_claim', 'boolean'], ['need_accept', 'boolean'], ['coin', 'numeric']],
 };
 
@@ -1867,13 +1870,14 @@ async function suggestAxes(env: Env) {
   const rows = await withUser(env, null, (sql) => sql`select id, body, label from public.drafts_to_suggest()`).catch(() => []);
   if (!rows.length) return;
   const cfg = await llmConfig(env);
-  if (!cfg) return;
+  if (!cfg) { await llmMissing(env, '质疑归类'); return; }
   const { default: Anthropic } = await import('@anthropic-ai/sdk');
   const client = new Anthropic({ apiKey: cfg.apiKey, ...(cfg.baseURL ? { baseURL: cfg.baseURL } : {}) });
   const list = (rows as { id: string; body: string; label: string }[]).map((r) => `${r.id}｜${r.label}｜${r.body}`).join('\n');
   const res: any = await client.messages.create({ model: cfg.model, max_tokens: 4000,
     system: `你在给研讨会上的质疑归类。四问：${AXIS_GUIDE}。每条只归一问。只输出一个 JSON 对象：{"items":[{"id":"编号","axis":"li|ju|ti|yong"}]}，不要别的文字。`,
-    messages: [{ role: 'user', content: `每行是「编号｜稿子｜质疑」：\n${list}` }] } as any).catch((e: any) => { console.error('建议归类', e); return null; });
+    messages: [{ role: 'user', content: `每行是「编号｜稿子｜质疑」：\n${list}` }] } as any).catch((e: any) => { console.error('建议归类', e); return { error: `${e?.status ?? ''} ${String(e?.message ?? e)}`.trim() }; });
+  await llmUsage(env, cfg, '质疑归类', res, res?.error);
   const text = (res?.content ?? []).filter((b: any) => b.type === 'text').map((b: any) => b.text).join('');
   for (const s of parseAxisSuggestions(text, (rows as { id: string }[]).map((r) => r.id)))
     await withUser(env, null, (sql) => sql`select public.draft_suggest(${s.id}::uuid, ${s.axis})`).catch(() => null);
@@ -2172,14 +2176,25 @@ export function llmBase(note: string | null, ref: string | null) {
   const u = `${note ?? ''} ${ref ?? ''}`.match(/https?:\/\/[^\s，。；、）)]+/)?.[0];
   return u ? u.replace(/\/+$/, '').replace(/\/v1(\/messages)?$/, '') : null;
 }
-async function llmConfig(env: Env): Promise<{ apiKey: string; baseURL?: string; model: string; direct: boolean; via: string } | null> {
-  if (env.ANTHROPIC_API_KEY) return { apiKey: env.ANTHROPIC_API_KEY, model: 'claude-opus-5-5', direct: true, via: 'Anthropic' };
+type LlmConfig = { apiKey: string; baseURL?: string; model: string; direct: boolean; via: string; resource: string | null };
+async function llmConfig(env: Env): Promise<LlmConfig | null> {
+  if (env.ANTHROPIC_API_KEY) return { apiKey: env.ANTHROPIC_API_KEY, model: 'claude-opus-5-5', direct: true, via: 'Anthropic', resource: null };
   if (!env.VAULT_KEY) return null;
   const [r] = await withUser(env, null, (sql) => sql`select id, provider, model, ref, note, cipher from public.transcript_llm()`).catch(() => []);
   if (!r) return null;
   const apiKey = await unseal(env.VAULT_KEY, `resource:${r.id}`, String(r.cipher));
   const baseURL = llmBase(r.note, r.ref) ?? undefined;
-  return { apiKey, baseURL, model: String(r.model || 'claude-opus-5-5'), direct: !baseURL || /api\.anthropic\.com/.test(baseURL), via: String(r.provider || baseURL || 'Anthropic') };
+  return { apiKey, baseURL, model: String(r.model || 'claude-opus-5-5'), direct: !baseURL || /api\.anthropic\.com/.test(baseURL), via: String(r.provider || baseURL || 'Anthropic'), resource: r.id ? String(r.id) : null };
+}
+// 有活要模型做却没有模型（0510）：每天提醒中心负责人一次
+async function llmMissing(env: Env, purpose: string) {
+  await withUser(env, null, (sql) => sql`select public.llm_missing_alert(${purpose})`).catch((e) => console.error('提醒没有模型', e));
+}
+// 模型用量记到对应的 API 资源（0510）
+async function llmUsage(env: Env, cfg: LlmConfig, purpose: string, res: any, error?: string) {
+  const u = res?.usage ?? {};
+  await withUser(env, null, (sql) => sql`select public.llm_usage_log(${cfg.resource}::uuid, ${cfg.via}, ${String(res?.model ?? cfg.model)}, ${purpose},
+    ${Number(u.input_tokens ?? 0) || 0}::int, ${Number(u.output_tokens ?? 0) || 0}::int, ${!error}, ${error ?? null}, null)`).catch((e) => console.error('记模型用量', e));
 }
 // Zoom 的逐字稿是 WebVTT，转成「[分:秒] 姓名：话」一行一句
 export function vttToText(vtt: string) {
@@ -2246,7 +2261,7 @@ async function extractQueries(env: Env) {
   const pitches = row.pitches as { id: string; label: string; format: string | null; authors: string[] }[];
   if (!pitches.length) { await withUser(env, null, (sql) => sql`select public.transcript_drafts_save(${row.event_id}::uuid, '[]'::jsonb, '这场会没有可对应的阶段稿')`); return; }
   const cfg = await llmConfig(env);
-  if (!cfg) return;   // 没有可用的模型：等济民按需提取
+  if (!cfg) { await llmMissing(env, '录音稿提取质疑'); return; }   // 没有可用的模型：提醒中心负责人，等按需提取
   const { default: Anthropic } = await import('@anthropic-ai/sdk');
   const client = new Anthropic({ apiKey: cfg.apiKey, ...(cfg.baseURL ? { baseURL: cfg.baseURL } : {}) });
   const list = pitches.map((p, i) => `${i + 1}. ${p.label}（${p.format === 'poster' ? '海报' : '口头报告'}；汇报人：${p.authors.join('、') || '未登记'}）`).join('\n');
@@ -2265,14 +2280,20 @@ async function extractQueries(env: Env) {
   };
   // 直连 Anthropic：结构化输出，开服务端 refusal fallback；经中转的：先试结构化输出，不支持的退回到按提示输出 JSON
   let res: any;
-  if (cfg.direct) res = await client.beta.messages.create({ ...base, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default', output_config: { effort: 'high', format: { type: 'json_schema', schema } } } as any);
-  else {
-    try { res = await client.messages.create({ ...base, output_config: { format: { type: 'json_schema', schema } } } as any); }
-    catch (e) {
-      if (!(e instanceof Anthropic.BadRequestError)) throw e;
-      res = await client.messages.create({ ...base, system: `${base.system}\n只输出一个 JSON 对象，不要任何其他文字，格式为 {"items":[{"pitch":报告序号,"speaker":"姓名","axis":"li|ju|ti|yong","body":"质疑","quote":"原话"}]}。` } as any);
+  try {
+    if (cfg.direct) res = await client.beta.messages.create({ ...base, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default', output_config: { effort: 'high', format: { type: 'json_schema', schema } } } as any);
+    else {
+      try { res = await client.messages.create({ ...base, output_config: { format: { type: 'json_schema', schema } } } as any); }
+      catch (e) {
+        if (!(e instanceof Anthropic.BadRequestError)) throw e;
+        res = await client.messages.create({ ...base, system: `${base.system}\n只输出一个 JSON 对象，不要任何其他文字，格式为 {"items":[{"pitch":报告序号,"speaker":"姓名","axis":"li|ju|ti|yong","body":"质疑","quote":"原话"}]}。` } as any);
+      }
     }
+  } catch (e: any) {
+    await llmUsage(env, cfg, '录音稿提取质疑', null, `${e?.status ?? ''} ${String(e?.message ?? e)}`.trim());
+    throw e;
   }
+  await llmUsage(env, cfg, '录音稿提取质疑', res);
   if (res.stop_reason === 'refusal') { await withUser(env, null, (sql) => sql`select public.transcript_drafts_save(${row.event_id}::uuid, '[]'::jsonb, '模型没有处理这份逐字稿')`); return; }
   const text = (res.content as { type: string; text?: string }[]).filter((b) => b.type === 'text').map((b) => b.text ?? '').join('');
   let items: { pitch: number; speaker: string; axis: string; body: string; quote: string }[] = [];
@@ -4117,8 +4138,12 @@ export default {
         return new Response(null, { status: 302, headers });
       }
 
-      if (url.pathname === '/auth/logout' && req.method === 'POST')
+      // 退出登录（0510）：登录版本号加一，本人所有浏览器会话（包括复制出去的 cookie）随即失效；访问令牌不受影响
+      if (url.pathname === '/auth/logout' && req.method === 'POST') {
+        const s = await session().catch(() => null);
+        if (s) await pgRun(env)(s.uid, 'select public.session_logout()', []).catch((e) => console.error('退出登录', e));
         return json({ ok: true }, 200, { ...cors, 'set-cookie': setCookie('fp_session', '', 0) });
+      }
 
       // ---------- GitHub 事件：校验签名后入队，由定时任务发到协助群 ----------
       if (url.pathname === '/github/webhook' && req.method === 'POST') return githubWebhook(req, env, pgRun(env));
