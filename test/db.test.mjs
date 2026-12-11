@@ -2191,6 +2191,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
 // 人员档案：档案独立于账号；账号的身份和启停跟着档案走；没有档案的新面孔登录后待人事确认
 { const D = '2026-11-23';
   const save = `select save_person_record($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) as v`;
+  const save13 = `select save_person_record($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) as v`;
   const rec = (id, name, kind, status, no = null) => [id, no, name, kind, status, null, null, null, null, null, null, null];
   const acct = async (uid) => { await db.exec(`reset role`); const r = await one(`select active, kind from app_user where id = $1`, [uid]); await db.exec(`set role app_api`); return r; };
   await as(U.fin, D);
@@ -2212,9 +2213,21 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   ok((await acct(U.mem)).kind === 'master', '改档案的类别，账号的身份跟着变');
   await q(`select set_user_kind($1, 'phd')`, [U.mem]);
   ok((await one(`select kind from api.person where id = $1`, [p1])).kind === 'phd' && (await acct(U.mem)).kind === 'phd', '在权限管理里登记身份，改的是档案');
-  await q(save, rec(p1, '档案甲', 'phd', 'left', r1.no));
+  // 改为已离开须经老师审批（0591）：提交后档案和账号先不变，老师批准后才离开
+  await db.exec(`reset role`);
+  const TCH = (await one(`insert into app_user (name, role, active, feishu_open_id) values ('档案审批老师', 'member', true, 'ou_testteacher0591') returning id`)).id;
+  await db.query(`insert into person (name, user_id, status, kind) values ('档案审批老师', $1, 'active', 'teacher')`, [TCH]);
+  await db.exec(`set role app_api`); await as(U.fin, D);
+  await raises('改为已离开要选审批老师', /须经老师审批/, save, rec(p1, '档案甲', 'phd', 'left', r1.no));
+  await q(save13, [...rec(p1, '档案甲', 'phd', 'left', r1.no), TCH]);
+  ok((await one(`select status from api.person where id = $1`, [p1])).status === 'active' && (await acct(U.mem)).active === true, '送审期间档案和账号不变');
+  await db.exec(`reset role`);
+  const apx = await one(`select id, revision from hr_approval where object_kind = 'exit' and state = 'pending' and approver_id = $1`, [TCH]);
+  await db.exec(`set role app_api`); await as(TCH, D);
+  await q(`select hr_action('approval', $1, 'decide', '{"decision":"approved"}'::jsonb, $2)`, [apx.id, apx.revision]);
+  await as(U.fin, D);
   const gone = await one(`select status, left_on, account_active from api.person where id = $1`, [p1]);
-  ok(gone.status === 'left' && gone.account_active === false && !!gone.left_on && (await acct(U.mem)).active === false, '档案登记为已离开，账号随即停用，离开日期默认当天');
+  ok(gone.status === 'left' && gone.account_active === false && !!gone.left_on && (await acct(U.mem)).active === false, '老师批准后档案登记为已离开，账号停用，离开日期默认当天');
   await as(U.mem, D);
   eq((await q(`select 1 from api.me`)).length, 0, '已离开的人进不来');
   await as(U.fin, D);
@@ -2343,7 +2356,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   ok((await last()).startsWith(`登记日：今天（${nd.slice(5)}）是 ${span2} 一期的登记日`), '登记日当天的通知', await last());
   ok((await tick(15)) === 'final', '登记日次日发本期结果');
   const t3 = await last();
-  ok(t3.startsWith(`双周表本期结果：${span2} 一期的登记已于 ${nd.slice(5)} 24:00 截止，应登记 `) && /已登记 \d+ 个，未登记 \d+ 个。/.test(t3) && t3.includes('\n未登记\n· ') && t3.includes('\n连续两期及以上未登记\n· ') && t3.includes('转为停滞'), '本期结果列出未登记的，标出连续未登记的并说明转为停滞', t3);
+  ok(t3.startsWith(`双周表本期结果：${span2} 一期的登记已于 ${nd.slice(5)} 24:00 截止，应登记 `) && /已登记 \d+ 个，未登记 \d+ 个。/.test(t3) && t3.includes('\n未登记\n· ') && !t3.includes('连续两期及以上未登记'), '本期结果列出未登记的；停滞名单按 unit_stall（0540），不另算连续期数', t3);
   eq((await one(`select count(*)::int n from feishu_outbox where target = 'group' and payload ? 'all'`)).n, 1, '只有前一日的提醒 @所有人');
   await db.exec(`set role app_api`); await as(U.dir, await day(21));
   await raises('登录的人不能触发汇总', /当前角色不能执行此操作/, `select group_digest_tick()`);
@@ -4183,7 +4196,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await db.exec(`reset role`);
   ok((await one(`select feedback_owner('#/budget/2027') a, feedback_owner('#/resource') b, feedback_owner('#/select') c, feedback_owner('#/') d`)).a === '况紫嫣', '预算编制归况紫嫣');
   const fo = await one(`select feedback_owner('#/resource') b, feedback_owner('#/select') c, feedback_owner('#/') d`);
-  ok(fo.b === '张睿宇' && fo.c === '况紫嫣' && fo.d === null, '资源归张睿宇、双选归况紫嫣（0184 重新分工）、其他不分派', JSON.stringify(fo));
+  ok(fo.b === '张睿宇' && fo.c === '况紫嫣' && fo.d === fo.c, '资源归张睿宇、双选归况紫嫣（0184 重新分工）、其他归兜底人（0541）', JSON.stringify(fo));
   const FU = await id(`insert into app_user (name, role, feishu_open_id) values ('反馈戊', 'member', 'ou_fb_e')`);
   const FB = await one(`insert into feedback (user_id, body, page) values ($1, '资源申领按钮灰了', '#/resource') returning id, seq`, [FU]);
   await q(`select set_config('app.uid', '', false)`);
@@ -4572,7 +4585,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await db.exec(`reset role`);
   const ln = (await one(`select name from app_user where id = $1`, [U.lead])).name, dn = (await one(`select name from app_user where id = $1`, [U.dir])).name;
   eq((await one(`select (feedback_owner('#/budget/2027') = $1)::int v`, [ln])).v, 1, '按页面第一段找负责人');
-  ok((await one(`select feedback_owner('#/guide') v`)).v === null, '不在表里的页面不分给人');
+  ok((await one(`select (feedback_owner('#/guide') = $1)::int v`, [dn])).v === 1, '不在表里的页面按兜底人（0541）');
   await q(`update app_user set active = false where id = $1`, [U.lead]);
   eq((await one(`select (feedback_owner('#/budget') = $1)::int v`, [dn])).v, 1, '负责人停用的，改给兜底人');
   eq((await one(`select (feedback_fallback() = $1)::int v`, [dn])).v, 1, '兜底人随通报带上，不在群里时 @ 兜底人');

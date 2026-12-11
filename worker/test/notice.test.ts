@@ -140,6 +140,8 @@ ok(parts('一句话', undefined, { kind: 'pass' }).kind === 'pass' && parts('一
   const U = '11111111-2222-3333-4444-555555555555';
   ok(decodeURIComponent((taskCall({ ...base, act: 'create', project_id: U }, O, 'app_demo') as any).body.origin.href.url).endsWith(`${O}/#/unit/${U}/biweekly`), '任务链接直达那个研究单元主页的双周表一节');
   ok((taskCall({ ...base, act: 'create' }, O) as any).body.origin.href.url === `${O}/#/unit/mine/biweekly`, '没有研究单元编号的去本人研究单元的双周表');
+  { const c3 = taskCall({ ...base, act: 'create', project_id: U }, O) as any;
+    ok(c3.body.description.includes(`${O}/#/unit/${U}/biweekly`) && c3.body.description === `登记后这条任务会自动完成。去登记：${c3.body.origin.href.url}`, '任务描述里也带研究单元链接，与来源链接一致', c3.body.description); }
   ok((taskCall({ ...base, act: 'create', target_id: 'ou_abc' }, O) as any).path.endsWith('user_id_type=open_id'), '没有跨应用标识的按本应用标识建');
   const c2 = taskCall({ ...base, act: 'done', task_guid: 'guid-0001' }, O, undefined, 1234) as any;
   ok(c2.method === 'PATCH' && c2.path === '/task/v2/tasks/guid-0001' && c2.body.task.completed_at === '1234' && c2.body.update_fields[0] === 'completed_at', '登记后把任务标为完成');

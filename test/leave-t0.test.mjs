@@ -47,7 +47,15 @@ eq((await q("select count(*)::int c from api_token_login('aaaaaaaaaaaaaaaaaaaaaa
 eq((await one('select session_ok($1, 1) ok', [A])).ok, true, '离开前会话有效');
 
 // ---------- 二、人员档案改为已离开：经 person_leave，写一条 person.left ----------
-await call(H, "select save_person_record($1,null,'虚构甲',null,'left','2026-01-01','2026-12-01',null,null,null,null,null)", [pA]);
+// 改为已离开须经老师审批（0591）：人事提交，老师批准后才离开
+const TCH = (await one("insert into app_user(name,role,active,feishu_open_id) values('虚构审批老师','member',true,'ou_testteacher0591') returning id")).id;
+await q("insert into person(name,user_id,status,joined_on,kind) values('虚构审批老师',$1,'active','2026-01-01','teacher')", [TCH]);
+const leaveByRecord = async (by, pid, name, date) => {
+  await call(by, "select save_person_record($1,null,$2,null,'left','2026-01-01',$3,null,null,null,null,null,$4)", [pid, name, date, TCH]);
+  const ap = await one("select a.id, a.revision from hr_approval a join hr_exit x on x.id=a.object_id where a.object_kind='exit' and a.state='pending' and x.person_id=$1", [pid]);
+  await call(TCH, `select hr_action('approval',$1,'decide','{"decision":"approved"}'::jsonb,$2)`, [ap.id, ap.revision]);
+};
+await leaveByRecord(H, pA, '虚构甲', '2026-12-01');
 const evA = await left(pA);
 eq(evA.length, 1, '一条 person.left');
 eq([evA[0].data.via, evA[0].data.date], ['record', '2026-12-01'], '事件记途径和日期');
@@ -156,6 +164,7 @@ eq((await one('select status from feedback where id=$1', [fb])).status, 'closed'
 await sys(`select assist_issue_event('{"number":901,"action":"reopened","state":"open","title":"x"}'::jsonb)`);
 eq(await bal(), b0, '议题重开收回');
 eq((await one('select status, adopt_state from feedback where id=$1', [fb])), { status: 'open', adopt_state: 'revoked' }, '回到开着、已收回');
+await q("insert into gh_pr(number,title,state,merged_at,issues) values(9901,'虚构修复','closed',now(),'{901}')");   // 0541：重开后再关，有合并的 PR 才算已修复
 await sys(`select assist_issue_event('{"number":901,"action":"closed","state":"closed","state_reason":"completed","title":"x"}'::jsonb)`);
 eq(await bal(), b1, '再次以完成关闭重新发一次');
 await sys(`select assist_issue_event('{"number":901,"action":"closed","state":"closed","state_reason":"completed","title":"x"}'::jsonb)`);

@@ -241,6 +241,11 @@ export function MyCard({ me, todoCount, todo, register, requests, petty, initiat
           <div className="ir-mono"><span>{t('嘉许 · 每期限两次')}</span><span>{tn('本期尚可给出 {0} 次', { 0: Math.max(0, 2 - gaveNow) })}</span></div>
           <div className="ir-pz">{VIRTUE.map(([k, g, w]) => <div key={k}><b>{g}</b><span>{gotPraise(k)}</span><small>{w}</small></div>)}</div>
           {gaveNow < 2 && <div className="ir-acts"><button className="sm ghost" onClick={() => setAct(praiseAct())}>{t('嘉许一位同伴')}</button></div>}
+          {gaveNow > 0 && <ul className="ir-sc">{data.praise.filter((x) => x.from_user === me.id && x.period_start === per).map((x) =>
+            <li key={x.id}><span>{t('本期给 {to_name}', { to_name: x.to_name })}</span>
+              <em><button className="sm ghost" onClick={() => setAct({ title: t('撤回嘉许'), label: t('撤回'), fields: [],
+                hint: t('撤回本期给 {to_name} 的这次嘉许（{0}），对方的这一项随之减去，本期可以再给一次。', { to_name: x.to_name, 0: VIRTUE.find(([k]) => k === x.virtue)?.[1] ?? '' }),
+                run: () => rpc('withdraw_praise', { id: x.id }) })}>{t('撤回')}</button></em></li>)}</ul>}
           {data.praise.filter((x) => x.to_user === me.id).length > 0 && <ul className="ir-sc">{data.praise.filter((x) => x.to_user === me.id).sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 4).map((x) =>
             <li key={x.id}><span>{x.from_name}{x.note ? t('：{note}', { note: x.note }) : ''}</span><em>{VIRTUE.find(([k]) => k === x.virtue)?.[1]}</em></li>)}</ul>}
         </section>

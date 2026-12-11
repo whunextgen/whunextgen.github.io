@@ -291,6 +291,7 @@ assert.equal(reasons, null); n++;   // 登录用户调不到（下面以定时�
 const rs = await q('select close_kind, feedback_close_reason(id) v from feedback_reply where close order by close_kind');
 assert.deepEqual(rs.map((r) => [r.close_kind, r.v]), [['adopted', 'completed'], ['duplicate', 'duplicate'], ['fixed', 'completed'], ['wontfix', 'not_planned']]); n++;
 // GitHub 上以「完成」关闭的反馈议题记为已修复；重投不重复；不处理的不发
+await q("insert into gh_pr(number, title, state, merged_at, issues) values (9604, '虚构修复', 'closed', now(), '{604}')");   // 0541：有关联且已合并的 PR 才记已修复
 await issue('closed', 604, null, { state: 'closed', state_reason: 'completed' });
 await issue('closed', 604, null, { state: 'closed', state_reason: 'completed' });
 await issue('closed', 605, null, { state: 'closed', state_reason: 'not_planned' });
