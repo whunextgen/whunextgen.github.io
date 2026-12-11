@@ -256,7 +256,7 @@ declare s jsonb := coalesce(p_site, '{}'::jsonb); p promotion;
 begin
   if jsonb_typeof(s) <> 'object' then raise exception '网站新闻的内容格式不对'; end if;
   ti := nullif(btrim(coalesce(s->>'title', '')), '');
-  ca := promotion_site_category(s->>'category');
+        ti text; ca text; su text; co text; sl text; tx text; te text; se text; xe text; o int; dy date; nx text;
   su := nullif(btrim(coalesce(s->>'summary', '')), '');
   co := nullif(btrim(coalesce(s->>'cover', '')), '');
   sl := lower(nullif(btrim(coalesce(s->>'slug', '')), ''));
@@ -281,8 +281,25 @@ begin
   -- 同一天（按通过日期，北京时间）同一 slug：后面那条的文件名会盖掉前面那条
   -- 同一天（按通过日期，北京时间）同一 slug：后面那条的文件名会盖掉前面那条。
   -- 不直接拒绝，自动在原名后加 -2、-3……直到不冲突；申请人填的标题、摘要都不动，只改文件名。
+  -- 同一天（按通过日期，北京时间）同一 slug：后面那条的文件名会盖掉前面那条。
+  -- 不直接拒绝，自动在原名后加 -2、-3……直到不冲突；申请人填的标题、摘要都不动，只改文件名。
+  -- 注意用自己的临时变量 nx，不复用 se（se 是英文摘要，后面校验长度、写库都要用）。
   if sl is not null then
     dy := (coalesce(p.decided_at, p.created_at) at time zone 'Asia/Shanghai')::date;
+    nx := sl;
+    o := 1;
+    while exists (
+      select 1 from promotion x
+      where x.id <> p.id and x.site_slug = nx and x.site_state in ('queued', 'pr_open', 'merged')
+        and (coalesce(x.decided_at, x.created_at) at time zone 'Asia/Shanghai')::date = dy
+    ) loop
+      o := o + 1;
+      if o > 99 then raise exception '同一天同名文件名的网站新闻超过 99 条，请换一个不同的文件名'; end if;
+      nx := sl || '-' || o::text;
+      if length(nx) > 60 then raise exception '同一天同名文件名的网站新闻太多，文件名「%」加序号后超过 60 个字符，请换一个短一点的文件名', sl; end if;
+    end loop;
+    sl := nx;
+  end if;
     se := sl;
     o := 1;
     while exists (
