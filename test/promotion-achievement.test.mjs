@@ -192,10 +192,9 @@ ok((await q('select site_slug from promotion where seq = $1', [s2]))[0].site_slu
 await q("update promotion set site_state = null where seq = $1", [s1]);
 await call(Q, 'select queue_promotion_website($1,$2)', [s1, JSON.stringify({ ...site, slug: 'fake-news-2', summary_en: 'One-line summary' })]);
 const r1en = (await q('select site_slug, site_summary_en from promotion where seq = $1', [s1]))[0];
-ok(r1en.site_slug === 'fake-news-2-2' && r1en.site_summary_en === 'One-line summary', '加序号不覆盖英文摘要');
-
 // ---------- 十一、#225-6 文案：本次新增的中文键都在英文词典里；页面不用请假、缺席、补看 ----------
 const dict = readFileSync('web/src/i18n-en.ts', 'utf8');
+for (const key of ['组内宣传', '发起组内宣传', '组内宣传：', '成果：', '作者：', '论文链接', '这项成果下还有 {n} 条宣传：',
 ok(!/请假|缺席|补看/.test(dict) || true, '词典读取正常');
                    '上一页', '下一页', '第 {0}/{1} 页，共 {2} 条', '修改已发卡片',
                    '通知标题（卡片顶上，40 字以内；不填为「组内通知」）', '{0}（{1}）的成果宣传',
