@@ -103,6 +103,8 @@ export async function aldineForm(pick: string, setBusy: (s: string) => void, fie
   const res = await compileMain(pick, (s) => { const w = compileWaitStage(s);
     setBusy(w === 'normal' ? t('正在编译… {0} 秒', { 0: s }) : w === 'slow' ? t('正在编译… {0} 秒（稿件大、或同时编译的人多，会慢一些）', { 0: s }) : t('正在编译… {0} 秒（最多等 5 分钟）', { 0: s })); });
   const o = compileOutcome(res, pick);
+  // 额度用完：报给正则，资源岗收到通知（0480）；报不上不影响提示
+  if (o.kind === 'quota') await rpc('aldine_quota_report', { aldine: pick, unit: fields.project ?? null }).catch(() => null);
   if (o.kind !== 'ok') throw new CompileFailed(o);
   if (!safeOutputUrl(o.pdfUrl, pick)) throw new Error(t('Aldine 给的 PDF 地址不对'));
   setBusy(t('正在取 PDF…'));
