@@ -341,7 +341,19 @@
 - **Issues**（新勾选；指派、取消指派、关闭、重新打开都靠它）
 - Issue comments、Pull requests、Pull request reviews（原有，保留）
 
+- **Workflow runs**（新勾选；PR 的 CI 结果和网站部署结果靠它）
+
 保存后 GitHub 会补发一次 ping，「Recent Deliveries」里显示 200 即可。没勾 Issues 的，指派和关闭收不到，轮转无从计时。
+
+正则替你看着 webhook：没设 `GITHUB_WEBHOOK_SECRET` 的，每天私信中心负责人一次；上面几类事件（清单在路径参数 `github_expected_events`）有哪一类连续 30 天（`github_event_quiet_days`）没收到的，每周私信一次，提醒去核对勾选。投递记录保留 90 天（`github_delivery_keep_days`）。
+
+### 11.1.1 CI、网站部署与 arXiv
+
+- 提到 `finance-portal` 的 PR，CI 没通过时正则在协助群该 PR 的话题里通报一次（同一次提交只报一次），之后通过了再报一句恢复。
+- 网站仓库 main 上的部署工作流（路径参数 `site_deploy_workflow`，默认 `deploy.yml`）跑完：成功的，已合并的组内宣传新闻标为已上线并私信申请人；失败的，在协助群通报，并告诉审批人哪几条新闻还没上线。
+- 正则开的网站分支（`news/promotion-N`、`site/…-N`）合并后自动删除。
+- 成果、成果等级、新论文登记里有 arXiv 编号的，正则每周（`arxiv_poll_days`）读一次 arXiv：出了新版本的私信研究单元负责人和作者；显示撤稿的另私信中心负责人。
+- 已有网站论文条目的成果登了发表，或出处、年份、链接有变，正则提 PR 更新网站论文条目。
 
 ### 11.2 上线时补齐
 
