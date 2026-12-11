@@ -70,7 +70,7 @@ export const VIEWS = new Set(['hr_summary','hr_interview_opportunity','hr_replac
   // 联动修补 c 线（0370–0375）
   'aldine_op', 'aldine_people',
   // 会议线（0382–0383）
-  'meeting_minutes', 'group_chat_setting', 'manual_node', 'transcript_setting',
+  'meeting_minutes', 'group_chat_setting', 'manual_node', 'transcript_setting', 'card_act_setting',
 ]);
 
 // 函数名 → 参数名与类型（按位置传给数据库函数）
@@ -384,6 +384,7 @@ export const RPC: Record<string, [string, string][]> = {
   // 0383：全员群、协助群、录音稿整理范围、手册节点（中心负责人在设置里改）；没发出去的群消息重发
   set_group_chat: [['which', 'text'], ['chat', 'text']],
   set_transcript_kinds: [['kinds', 'text[]']],
+  set_card_act_kinds: [['kinds', 'text[]']],   // 0500：能在私信卡片上直接办的几类
   set_manual_node: [['key', 'text'], ['node', 'text']],
   end_meeting: [['event', 'uuid']],
   set_feishu_meeting: [['event', 'uuid'], ['link', 'text']],
@@ -1781,6 +1782,35 @@ async function snapshotPdfRetire(env: Env) {
   for (const r of rows as { file_token: string }[]) console.log('换下的阶段稿 PDF', await driveRetire(env, auth, r.file_token));
 }
 
+// 「已替换」到期清理（0502）：列出文件夹里的文件，没记过的记下首次看到的时间；到期、仍在文件夹里、没被用着的删掉。
+// 列不全（飞书报错、超过 20 页）的这一轮不删，免得把不在文件夹里的文件当成在
+export type DriveApi = (path: string, init?: RequestInit) => Promise<any>;
+export async function driveReplacedCleanup(run: Run, api: DriveApi, folder: string | null): Promise<{ seen: number; deleted: number; failed: number }> {
+  const out = { seen: 0, deleted: 0, failed: 0 };
+  if (!folder || !/^[\w-]{8,100}$/.test(folder)) return out;
+  const tokens: string[] = [];
+  let page = '', whole = false;
+  for (let i = 0; i < 20; i++) {
+    const r = await api(`/drive/v1/files?folder_token=${uenc(folder)}&page_size=200${page ? `&page_token=${uenc(page)}` : ''}`);
+    if (r?.code !== 0) return out;
+    for (const f of (r.data?.files ?? []) as { token?: string; type?: string }[]) if (f.type === 'file' && typeof f.token === 'string') tokens.push(f.token);
+    if (!r.data?.has_more) { whole = true; break; }
+    page = String(r.data?.next_page_token ?? '');
+    if (!page) break;
+  }
+  out.seen = tokens.length;
+  await run(null, 'select public.drive_retired_note($1::text[])', [tokens]);
+  if (!whole) return out;
+  const here = new Set(tokens);
+  for (const { file_token: t } of (await run(null, 'select file_token from public.drive_retired_take()', [])) as { file_token: string }[]) {
+    if (!here.has(t)) { await run(null, 'select public.drive_retired_done($1::text, true, $2::text)', [t, '已不在「已替换」里，不再管']); continue; }
+    const r = await api(`/drive/v1/files/${uenc(t)}?type=file`, { method: 'DELETE' });
+    if (r?.code === 0) { out.deleted++; await run(null, 'select public.drive_retired_done($1::text, true, null)', [t]); }
+    else { out.failed++; await run(null, 'select public.drive_retired_done($1::text, false, $2::text)', [t, feishuErrText(r)]); }
+  }
+  return out;
+}
+
 // 自检（中心负责人）：不碰任何投稿。建根文件夹、在「正则自检」里传一份小 PDF（可选一份超过 20MB 的走分片）、经本站链接取回两次（看缓存）、
 // 挪到「已替换」、（可选）导出一份飞书文档放进「正则自检」。逐步返回结果
 export function tinyPdf(text: string, pad = 0): Uint8Array {
@@ -2942,13 +2972,31 @@ export function taskCall(row: { act: string; target_id: string; summary: string;
   }
   return null;
 }
+// 双周表任务用发消息的应用建，读也用它
+const taskToken = (env: Env) => feishu('/auth/v3/tenant_access_token/internal', { method: 'POST', headers: { 'content-type': 'application/json; charset=utf-8' },
+  body: JSON.stringify({ app_id: env.FEISHU_BOT_APP_ID || env.FEISHU_APP_ID, app_secret: env.FEISHU_BOT_APP_SECRET || env.FEISHU_APP_SECRET }) }).catch(() => null);
+// 双周表飞书任务回读（0501）：登记日当天读还开着的任务；成员在飞书里勾了完成、正则没登记的，由数据库发事件、私信负责人去登记。
+// 读不到的也记一次「查过」（按没完成算），隔够了再读，不每轮都打飞书
+export const TASK_GUID_RE = /^[\w-]{8,80}$/;
+export async function biweeklyTaskCheck(run: Run, getTask: (guid: string) => Promise<any>): Promise<number> {
+  const rows = await run(null, 'select project_id, period_start::text as period_start, task_guid from public.biweekly_task_check_list()', []);
+  let ticked = 0;
+  for (const r of rows as { project_id: string; period_start: string; task_guid: string }[]) {
+    if (!TASK_GUID_RE.test(String(r.task_guid))) continue;
+    const res = await getTask(r.task_guid).catch(() => null);
+    const t = res?.code === 0 ? res.data?.task : null;
+    const done = !!t && ((t.completed_at != null && String(t.completed_at) !== '0' && String(t.completed_at) !== '') || t.status === 'done');
+    await run(null, 'select public.biweekly_task_checked($1::uuid, $2::date, $3::boolean)', [r.project_id, r.period_start, done]);
+    if (done) ticked++;
+  }
+  return ticked;
+}
 async function biweeklyTasks(env: Env) {
   // 新任务不在后半夜建（北京时间 0 点到 7 点），完成和撤掉随时办
   const hour = (new Date().getUTCHours() + 8) % 24;
   const rows = await withUser(env, null, (sql) => sql`select act, project_id, period_start::text as period_start, target_id, summary, due::text as due, task_guid, old_target_id from public.biweekly_task_plan(${hour >= 7}::boolean)`);
   if (!rows.length) return;
-  const tok = await feishu('/auth/v3/tenant_access_token/internal', { method: 'POST', headers: { 'content-type': 'application/json; charset=utf-8' },
-    body: JSON.stringify({ app_id: env.FEISHU_BOT_APP_ID || env.FEISHU_APP_ID, app_secret: env.FEISHU_BOT_APP_SECRET || env.FEISHU_APP_SECRET }) }).catch(() => null);
+  const tok = await taskToken(env);
   const out: [string, string, string, boolean, string | null, string | null][] = [];
   for (const r of rows as any[]) {
     const call = tok?.tenant_access_token ? taskCall(r, env.NOTICE_ORIGIN || SITE, env.FEISHU_APP_ID) : null;
@@ -2985,8 +3033,20 @@ const KIND: Record<NoticeKind, { bar: string; title: string; sub: string; tagCol
   fyi: { bar: 'zz-raise', title: 'zz-ink', sub: 'zz-mute', tagColor: 'zz-mute', tag: '知会', btn: 'text' },
   post: { bar: 'zz-ink-bar', title: 'zz-on-dark', sub: 'zz-on-ink-2', tagColor: 'zz-gold-tag', tag: '通报', btn: 'default' },
 };
+// 能在私信卡片上直接办的几类（0500）：按钮、点之前的确认、办不了时去哪一页。动作由数据库在入队时认出，点了以收件人身份调 card_act_do
+export type CardAct = { buttons: { text: string; choice: string; type: string }[]; confirm: [string, string]; other?: string; href?: (id: string) => string };
+export const CARD_ACTS: Record<string, CardAct> = {
+  unit_consent: { buttons: [{ text: '同意', choice: 'yes', type: 'default' }], confirm: ['同意这份申请？', '同意后转给助理对照联席会议纪要核对。'], other: '退回',
+    href: (id) => `/research/apply/${id}` },
+  req_confirm: { buttons: [{ text: '确认', choice: 'yes', type: 'default' }], confirm: ['确认这笔支出申请？', '确认后转财务岗核对；超出预算的转中心负责人审批。'], other: '不同意' },
+  req_approve: { buttons: [{ text: '批准', choice: 'yes', type: 'default' }], confirm: ['批准这笔支出申请？', '批准后按申请办理。'], other: '退回' },
+  motion_vote: { buttons: [{ text: '同意', choice: 'yes', type: 'default' }, { text: '反对', choice: 'no', type: 'default' }, { text: '弃权', choice: 'abstain', type: 'text' }],
+    confirm: ['投出这一票？', '表决截止前可以在正则里改票。'] },
+  term_sign: { buttons: [{ text: '签署', choice: 'yes', type: 'default' }], confirm: ['签署这份考核意见？', '签署即同意起草的意见；要修改的请到正则「加入与考核」页。'], other: '修改' },
+};
+const actId = (a: NoticeBody['act']) => { const x = a?.id ?? a?.unit; return typeof x === 'string' && /^[0-9a-f-]{36}$/.test(x) ? x : null; };
 export type NoticeBody = { text?: string; by?: string | null; at?: string | null; url?: string | null; btn?: string | null; all?: boolean | null; group?: boolean | null; kind?: string | null; tag?: string | null;
-  act?: { kind?: string; unit?: string } | null;   // 能在卡片上直接办的动作
+  act?: { kind?: string; unit?: string; id?: string } | null;   // 能在卡片上直接办的动作（kind 见 CARD_ACTS）
   done?: string | null;                            // 已在卡片上办完：这句话替换掉按钮
   done_tag?: string | null;                        // 在别处办完后原地改的（0344）：标签用这个字（如「已办」），不标「已通过」
   img?: string | null; img_key?: string | null; img_note?: string | null;
@@ -3018,7 +3078,8 @@ export function noticeView(body: NoticeBody, origin: string, appId?: string) {
   }
   if (fields.length) rest = rest.replace(/^[，。、\s]+/, '').replace(/[，、\s]*(课题负责人已同意)?[，、\s]*$/, (_, a) => (a ? a : '')).replace(/^，/, '');
   // 归类先看标题，标题看不出的再看正文里有没有要办的字样
-  const given = done ? (doneTag ? 'fyi' : 'pass') : body.kind && body.kind in KIND ? (body.kind as NoticeKind) : null;
+  const cardAct = !done && body.group !== true && body.act?.kind && Object.hasOwn(CARD_ACTS, body.act.kind) && actId(body.act) ? body.act.kind : null;
+  const given = done ? (doneTag ? 'fyi' : 'pass') : cardAct ? 'todo' : body.kind && body.kind in KIND ? (body.kind as NoticeKind) : null;
   const kind: NoticeKind = given ?? (body.group === true ? (/提醒/.test(title) ? 'remind' : 'post')
     : /退回|不同意|未通过/.test(title) ? 'back' : /^待|待(同意|核对|审|确认|办|答复|接收|决定)/.test(title) ? 'todo' : /提醒|截止|逾期/.test(title) ? 'remind'
     : /已成立|已同意|已通过|已批准|已认定/.test(title) ? 'pass' : /待同意|待核对|待审|待确认|待办|待答复|派了任务/.test(bare) ? 'todo' : 'fyi');
@@ -3027,10 +3088,11 @@ export function noticeView(body: NoticeBody, origin: string, appId?: string) {
   // 时间按北京时间记，标明时区：飞书会话按各人客户端的时区显示，两处可能对不上（#128）
   const sub = [rule && rule[1] !== title ? rule[1] : '', body.at ? `${body.at} 北京时间` : ''].filter(Boolean).join(' · ') || '正则';
   return { kind, title, tag, sub, fields, text: rest || undefined, all: body.all === true, done,
-    act: !done && kind === 'todo' && body.act?.kind === 'unit_consent' ? 'unit_consent' : null,
+    act: cardAct,
     // 能在卡片上办的研究单元申请：按钮直达研究目录「研究单元申请」一栏里那一笔（#136）
     btn: { text: own && body.btn ? String(body.btn).slice(0, 12) : act ? '前往办理' : '前往查看', type: KIND[kind].btn,
-      url: inFeishu(own ?? (body.act?.unit && /^[0-9a-f-]{36}$/.test(body.act.unit) ? `${origin}/#/research/apply/${body.act.unit}` : `${origin}/#${rule ? ruleHref(rule[2], text) : '/'}`), origin, appId) },
+      url: inFeishu(own ?? (cardAct && CARD_ACTS[cardAct].href ? `${origin}/#${CARD_ACTS[cardAct].href!(actId(body.act)!)}`
+        : body.act?.unit && /^[0-9a-f-]{36}$/.test(body.act.unit) ? `${origin}/#/research/apply/${body.act.unit}` : `${origin}/#${rule ? ruleHref(rule[2], text) : '/'}`), origin, appId) },
     note: ['正则', body.by ? `经办：${body.by}` : ''].filter(Boolean).join(' · ') };
 }
 // 会议排期的通知（0252）：征稿、讲座预告、联席会议通知、签到通知。payload.card = {title, tone, tag, fields, list, buttons}。
@@ -3136,10 +3198,11 @@ export function noticeCard(body: NoticeBody, origin: string, appId?: string, mar
   const button = (text: string, type: string, behaviors: unknown[], extra: object = {}) => ({ tag: 'button', text: { tag: 'plain_text', content: text }, type, size: 'medium', width: 'fill', behaviors, ...extra });
   const open = [{ type: 'open_url', default_url: v.btn.url }];
   if (v.done) main.push({ tag: 'interactive_container', width: 'fill', height: 'auto', corner_radius: '10px', padding: '9px 14px 9px 14px', background_style: 'zz-ok-bg', has_border: true, border_color: 'zz-ok', behaviors: [], elements: [plain(v.done, 'zz-ok')] });
-  if (v.act && actToken) main.push(row([
-    col([button('同意', 'default', [{ type: 'callback', value: { t: actToken, r: marks?.red ?? '', w: marks?.white ?? '' } }],
-      { confirm: { title: { tag: 'plain_text', content: '同意这份申请？' }, text: { tag: 'plain_text', content: '同意后转给助理对照联席会议纪要核对。' } } })]),
-    col([button('退回', 'danger_text', open)]) ]));
+  const ca = v.act ? CARD_ACTS[v.act] : null;
+  if (ca && actToken) main.push(row([
+    ...ca.buttons.map((b) => col([button(b.text, b.type, [{ type: 'callback', value: { t: actToken, c: b.choice, r: marks?.red ?? '', w: marks?.white ?? '' } }],
+      { confirm: { title: { tag: 'plain_text', content: ca.confirm[0] }, text: { tag: 'plain_text', content: ca.confirm[1] } } })])),
+    col([button(ca.other ?? '前往查看', ca.other ? 'danger_text' : 'text', open)]) ]));
   else if (!v.done && 'more' in v && v.more.length) main.push(row([col([button(v.btn.text, v.btn.type, open)]),
     ...v.more.map((b) => col([button(b.text, b.type, [{ type: 'open_url', default_url: b.url }])]))]));
   else main.push(button(v.done ? '查看' : v.btn.text, v.done ? 'text' : v.btn.type, open));
@@ -4148,17 +4211,20 @@ export default {
         const body = o ? (typeof o.body === 'string' ? JSON.parse(o.body) : o.body) : null;
         if (!o || !body?.act) return toast('error', '找不到这条通知，请到正则里办理');
         if (![ev.operator?.union_id, ev.operator?.open_id].filter(Boolean).includes(String(o.target_id))) return toast('error', '这张卡片不是发给你的，不能代办');
-        if (body.act.kind !== 'unit_consent' || !/^[0-9a-f-]{36}$/.test(String(body.act.unit ?? ''))) return toast('error', '这张卡片上的事项不能在这里办，请到正则里办理');
+        // 能办的几类（0500）：选项按类核对；办理以收件人身份调 card_act_do，由原来的办事函数核对权限和状态，办完记下不再改第二次
+        const ca = CARD_ACTS[String(body.act.kind)];
+        const choice = typeof val.c === 'string' ? val.c : 'yes';
+        if (!ca || !actId(body.act) || !ca.buttons.some((x) => x.choice === choice)) return toast('error', '这张卡片上的事项不能在这里办，请到正则里办理');
+        let said = '';
         try {
-          await withUser(env, String(o.user_id), (sql) => sql`select public.approve_unit(${String(body.act.unit)}::uuid)`);
+          const [r] = await withUser(env, String(o.user_id), (sql) => sql`select public.card_act_do(${msg}::bigint, ${choice}::text) as done`);
+          said = String(r?.done ?? '已办理');
         } catch (e: any) {
           return toast('info', String(e?.message ?? '没有办成，请到正则里办理').slice(0, 80));
         }
-        // 在卡片上办完的记下，定时任务不再改第二次（0344）
-        await withUser(env, null, (sql) => sql`select public.outbox_card_closed(${msg}::bigint)`).catch(() => null);
         const at = new Date(Date.now() + 8 * 3600e3).toISOString().slice(5, 16).replace('T', ' ');
         const key = (x: unknown) => (typeof x === 'string' && /^[\w-]{8,80}$/.test(x) ? x : undefined);
-        return toast('success', '已同意', noticeCard({ ...body, done: `你已同意 · ${at}` }, env.NOTICE_ORIGIN || SITE, env.FEISHU_APP_ID, { red: key(val.r), white: key(val.w) }).card);
+        return toast('success', said.replace(/^你/, ''), noticeCard({ ...body, done: `${said} · ${at}`, done_tag: body.act.kind === 'unit_consent' ? null : '已办' }, env.NOTICE_ORIGIN || SITE, env.FEISHU_APP_ID, { red: key(val.r), white: key(val.w) }).card);
       }
 
       // ---------- OIDC：Aldine 等凭正则登录（发现文档、公钥、授权、换令牌、用户信息） ----------
@@ -4389,6 +4455,15 @@ export default {
     await step('eventQueueExt', () => eventQueueExt(env));
     if ((new Date().getUTCHours() + 8) % 24 >= 10) await tick('group_digest_tick');
     if (notify) await step('biweeklyTasks', () => biweeklyTasks(env));
+    // 双周表飞书任务回读（0501）：有要读的才取凭证
+    if (notify) await step('biweeklyTaskCheck', async () => {
+      let tok: string | null | undefined;
+      await biweeklyTaskCheck(pgRun(env), async (g) => {
+        if (tok === undefined) tok = (await taskToken(env))?.tenant_access_token ?? null;
+        if (!tok) return null;
+        return feishu(`/task/v2/tasks/${encodeURIComponent(g)}`, { headers: { authorization: `Bearer ${tok}` } });
+      });
+    });
     await tick('path_latch_tick');
     await tick('coin_tick');
     // 资源与代币的提醒（0390–0392）：卡时、分配、研究单元账到期前提醒，分配到期收回，同步程序失联提醒
@@ -4426,6 +4501,14 @@ export default {
     await step('snapshotPdfSync', () => snapshotPdfSync(env));
     // 阶段稿不是飞书文档的（0296）：换下的上传文件挪走；截止前提醒还没上传本期 PDF 的作者
     await step('snapshotPdfRetire', () => snapshotPdfRetire(env));
+    // 「已替换」到期清理（0502）：每天北京时间 4 点那一轮
+    if (hourly && (new Date().getUTCHours() + 8) % 24 === 4) await step('driveReplacedCleanup', async () => {
+      const folder = await folderGet(env, 'drive_replaced');
+      if (!folder) return;
+      const auth = await tenantAuth(env);
+      if (!auth) throw new Error('取不到正则的应用凭证');
+      console.log('「已替换」清理', await driveReplacedCleanup(pgRun(env), (path, init = {}) => fj(path, { ...init, headers: { ...auth, ...(init.headers as Record<string, string> ?? {}) } }), folder));
+    });
     await tick('snapshot_pdf_remind_tick');
     await step('suggestAxes', () => suggestAxes(env));
     // 新论文通知（0270）：新登记的查论文页、等论文页的每小时查一次、到截止时间就截止
