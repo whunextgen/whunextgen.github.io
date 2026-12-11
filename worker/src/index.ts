@@ -63,6 +63,8 @@ export const VIEWS = new Set(['hr_summary','hr_interview_opportunity','hr_replac
   'perm', 'role', 'role_grant', 'rbac_log',
   'api_token', 'api_call', 'api_read_day', 'oidc_login', 'site_change', 'person_site', 'nas_binding', 'nas_outage', 'cron_step', 'cron_error', 'contact_change',
   'leave_action', 'owned_by', 'notice_undelivered',
+  // 联动修补第二轮 j 线（0460–0461）：人员经费排布待核对、收款信息读取记录
+  'payroll_check', 'hr_private_read',
   'project_member', 'people_pick', 'person_pick', 'project_cap', 'cap_request', 'budget_shift', 'project_asset', 'topic_asset', 'line_item', 'project_allocation', 'year_check', 'rule_lookup', 'task', 'task_step', 'promotion', 'promotion_setting', 'group_notice_log', 'promotion_of_achievement', 'promotion_navigation', 'paper_post', 'paper_support', 'paper_post_setting', 'hf_account', 'parallel_report', 'parallel_report_option', 'milestone', 'achievement', 'motion_progress',
   'feedback_issue_failed', 'release', 'rule_param', 'task_type',
   // 联动修补 e 线（0390–0393）：同步程序心跳、集群账号停用单、库存不足时的支出草稿、入库后待分发
@@ -79,6 +81,8 @@ export const RPC: Record<string, [string, string][]> = {
   set_person_site: [['person', 'uuid'], ['slug', 'text'], ['name_en', 'text']],
   set_nas_path: [['project', 'uuid'], ['path', 'text']],
   contact_change_done: [['id', 'bigint']],
+  // 联动修补第二轮 j 线（0461）：人员经费排布核对后不需要排布
+  payroll_check_done: [['id', 'uuid'], ['note', 'text']],
   // 平行投稿报备（0277）：成员提交、受理前修改（已退回的改完即重新提交）、撤回；科研助理和中心负责人受理登记或退回
   // 0303 起可从投稿点发起：milestone（投稿点的编号）选填，不给与原来一样
   submit_parallel_report: [['project', 'text'], ['partner', 'text'], ['uses_center', 'boolean'], ['corr', 'text'], ['authors', 'text'], ['doc_url', 'text'], ['file_urls', 'text'], ['milestone', 'uuid']],
