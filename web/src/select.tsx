@@ -23,7 +23,7 @@ const STANDARD = t('考察标准按身份：Intern 和硕士研究生看研究�
 // 加入并开始试做：双选页和研究单元主页「名单与招募」共用
 // 成员从人员档案里选（还没登录过的也可以，标「未登录」）；指导人须是已登录的 Researcher 及以上，从账号里选
 const trialActOf = (r: { id: string; name: string }, persons: [string, string][], people: [string, string][], me: Me, who?: string): Act => ({ title: t('加入并开始试做：{name}', { name: r.name }), label: t('开始'),
-  hint: <>{t('成员加入名单，同时开试做期（一个月，可延长一次）。适用于 Intern 和 Assistant；已在名单中的成员不重新试做。')}{STANDARD}</>,
+  hint: <>{t('成员加入名单，同时开试做期（一个月，可延长一次）。适用于 Intern 和 Assistant；已在名单中的成员，只要身份是 Intern 或 Assistant，同样可以开试做期。')}{STANDARD}</>,
   fields: [{ name: 'person', label: t('成员'), options: persons, value: who ?? '' }, { name: 'mentor', label: t('指导人（Researcher 及以上）'), options: people, value: me.id },
     { name: 'end', label: t('试做期至'), type: 'date', value: plus(30) }, { name: 'title', label: t('首个小任务：做什么（一句话，不超过 80 字）') }, { name: 'detail', label: t('交付什么（不超过 1000 字）'), type: 'area' },
     { name: 'due', label: t('何时提交'), type: 'date', value: plus(10) }, { name: 'ok', label: t('指导人与该成员没有私人关系'), type: 'check', value: 'false' }],

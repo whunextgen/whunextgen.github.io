@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { rpc, useViews, type BudgetAlloc, type BudgetCategory, type BudgetSource, type BudgetYear, type Card, type CategorySubject, type ApiRecharge, type FundProject, type LineAdjust, type LineExec, type LineItem, type Me, type SchoolApply, type SchoolProject, type Project, type Subject } from '../api';
+import { rpc, useViews, type BudgetAlloc, type BudgetCategory, type BudgetSource, type BudgetYear, type Card, type CategorySubject, type ApiRecharge, type FundProject, type LineAdjust, type LineExec, type LineItem, type Me, type SchoolApply, type SchoolProject, type SchoolReject, type Project, type Subject } from '../api';
 import { ActionDialog, Badge, Empty, Loading, can, day, money, num, type Field } from '../ui';
 import { t, tn } from '../i18n';
 import { yearHref } from '../nav';
@@ -18,11 +18,11 @@ const BST: Record<string, string> = { draft: t('草稿'), submitted: t('已提�
 
 export function IssuePanel({ me, y, projects, cats, onStage, part }: { me: Me; y: BudgetYear; projects: Project[]; cats: BudgetCategory[]; onStage: () => void; part?: 'account' | 'school' }) {
   const year = y.year, director = can(me, 'budget.approve');
-  const { data, error, reload } = useViews<{ exec: LineExec[]; allocs: BudgetAlloc[]; map: CategorySubject[]; subjects: Subject[]; cards: Card[]; topics: TopicIssue[]; funds: FundProject[]; sources: BudgetSource[]; adjusts: LineAdjust[]; api: ApiRecharge[]; items: LineItem[]; school: SchoolProject[]; sapply: SchoolApply[] }>({
+  const { data, error, reload } = useViews<{ exec: LineExec[]; allocs: BudgetAlloc[]; map: CategorySubject[]; subjects: Subject[]; cards: Card[]; topics: TopicIssue[]; funds: FundProject[]; sources: BudgetSource[]; adjusts: LineAdjust[]; api: ApiRecharge[]; items: LineItem[]; school: SchoolProject[]; sapply: SchoolApply[]; rejects: SchoolReject[] }>({
     exec: ['line_exec', { year: String(year) }], allocs: ['budget_alloc', { year: String(year) }], map: ['category_subject'], subjects: ['subject'], cards: ['card'], topics: ['topic_issue', { year: String(year) }],
     funds: ['fund_project'], sources: ['budget_source', { year: String(year) }], adjusts: ['line_adjust', { year: String(year) }], api: ['api_recharge', { year: String(year) }],
     items: ['line_item', { year: String(year) }],
-    school: ['school_project', { year: String(year) }], sapply: ['school_apply', { year: String(year) }],
+    school: ['school_project', { year: String(year) }], sapply: ['school_apply', { year: String(year) }], rejects: ['school_apply_reject', { year: String(year) }],
   }, String(year));
   const [act, setAct] = useState<Act | null>(null);
   const [note, setNote] = useState('');
@@ -70,7 +70,7 @@ export function IssuePanel({ me, y, projects, cats, onStage, part }: { me: Me; y
         <div className="tile"><div className="k">{t('已放到项目·科目')}</div><div className="v">{money(allocSum)}</div><div className="f">{lines.length - open.length} {t('行放完')}</div></div>
         <div className="tile"><div className="k">{t('尚未放到项目·科目')}</div><div className={`v ${gap > 0 ? 'bad' : ''}`}>{money(gap)}</div><div className="f">{open.length} {t('行')}</div></div>
       </div>
-      <SchoolIssueTable me={me} y={y} rows={schools} applies={data.sapply} setAct={setAct} reload={reload} />
+      <SchoolIssueTable me={me} y={y} rows={schools} applies={data.sapply} rejects={data.rejects ?? []} setAct={setAct} reload={reload} />
       {y.stage === 'fixed' && <div className="actions" style={{ justifyContent: 'flex-start' }}>
         <button className={blocked || unregistered.length > 0 ? 'ghost' : ''} disabled={blocked || unregistered.length > 0} title={blocked ? t('尚有预算行未放到项目·科目上，先在第 04 步核算') : unregistered.length > 0 ? t('尚有项目没登记学校下达') : undefined}
           onClick={() => setAct({ title: t('登记 {year} 年度学校已下达', { year }), submitLabel: t('登记'), fields: [],

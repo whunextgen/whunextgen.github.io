@@ -189,4 +189,25 @@ assert.deepEqual(await importBindings(sync, bindings, true), { checked: 2, chang
 await raises(/冲突/, () => importBindings(sync, [{ user_id: bindA, username: 'demo_other' }], true));
 await raises(/冲突/, () => importBindings(sync, [{ user_id: bindB, username: 'demo_bind_a' }], true));
 
+// ---------- 集群账号保留名单（0421）：还没有研究单元的成员登记了也在名单里，待核对不挂任何 QOS ----------
+// 成员本人不在任何研究单元里，也能登记集群用户名；集群一侧按 api.cluster_keep 保留账号
+const keeper = await user('虚构待单元', 'keeper@example.com');
+await q("insert into person(name,user_id,status) select name,id,'active' from app_user where id=$1", [keeper]);
+await q("insert into cluster_user_seen(username, has_assoc) values('demo_keeper', true)");
+const keep = (uid, name) => as(uid, () => q('select username, status from api.cluster_keep where username = $1', [name])).then((rows) => rows[0]);
+await call(keeper, "select set_cluster_account('demo_keeper')");
+assert.equal((await acc(keeper)).status, 'pending'); n++;                                  // 没有研究单元也能登记
+assert.deepEqual(await keep(sync, 'demo_keeper'), { username: 'demo_keeper', status: 'pending' }); n++;   // 待核对的保留
+assert.equal(await keep(keeper, 'demo_keeper'), undefined); n++;                           // 保留名单只给集群同步的使用人看
+assert.deepEqual(await keep(sync, 'demo_mail'), { username: 'demo_mail', status: 'ok' }); n++;            // 已核对的保留
+// 核对未通过：不再保留
+await call(sync, "select check_cluster_account($1,'demo_keeper',false,'虚构：不是本人')", [keeper]);
+assert.equal(await keep(sync, 'demo_keeper'), undefined); n++;
+assert.deepEqual(await keep(sync, 'demo_wrong'), { username: 'demo_wrong', status: 'ok' }); n++;            // 别人的未通过不影响
+// 成员停用：不再保留
+await call(keeper, "select set_cluster_account('demo_keeper')");
+assert.deepEqual(await keep(sync, 'demo_keeper'), { username: 'demo_keeper', status: 'pending' }); n++;
+await q('update app_user set active = false where id = $1', [keeper]);
+assert.equal(await keep(sync, 'demo_keeper'), undefined); n++;
+
 console.log(`cluster account: ${n} assertions passed`); await db.close();

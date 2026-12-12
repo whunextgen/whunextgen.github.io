@@ -7,7 +7,7 @@
 // 五、配色投票、中台征名：边栏、纵览、使用指南都没有入口，旧地址落到设置「投票结果」只读，没有投票、提名按钮；
 // 六、纵览「本组的页」与边栏一致，名字一个词；没有页丢入口（对照上一版 nav.ts）；
 // 七、站内链接、通知卡片不再指向旧地址；反馈照旧分给原来那一页的负责人；
-// 八、不动的：集群、人事、宣传的代码，数据库迁移；英文词典有新名字。
+// 八、不动的：集群、宣传的代码，数据库迁移；英文词典有新名字。人事一组在 #253 另行收拢（test/hr-merge.test.mjs）。
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -50,6 +50,7 @@ function load(file, src) {
     const base = path.resolve(path.dirname(file), m);
     const hit = [base, `${base}.ts`, `${base}.tsx`].find((p) => existsSync(p) && !p.endsWith('/'));
     if (!hit || /\.css$/.test(hit)) return {};
+    if (/\.json$/.test(hit)) return JSON.parse(readFileSync(hit, 'utf8'));
     return load(hit);
   };
   new Function('require', 'module', 'exports', js)(req, module, module.exports);
@@ -243,13 +244,15 @@ assert.ok(palette.includes('href="#/admin/polls"') && !palette.includes('去投�
 
 // ---------- 六、纵览「本组的页」与边栏一致；没有页丢入口 ----------
 // 经费卡 #256 起在财务纵览另列一项（#/funds/cards），不算旧名字
-const OLD_NAMES = ['采购与报销要求', '人员经费', '群通知记录', '反馈分工', '备用金', '报销咨询', '明细账校准', '经费结清', '采购', '集群', 'API', '资源调配', '资产盘点', '历史数据', '工资表', '配色投票', '中台征名'];
+const OLD_NAMES = ['采购与报销要求', '人员经费', '群通知记录', '反馈分工', '备用金', '报销咨询', '明细账校准', '经费结清', '采购', '集群', 'API', '资源调配', '资产盘点', '历史数据', '工资表', '配色投票', '中台征名',
+  // 人事一组（#253）收拢前的名字
+  '人才库与邮件库', '招录管理', '我的面试与审批', '面试日历', '入职办理', '我的入职事项', '人员考核', '我的人员事项', '离职登记', '我的离职事项'];
 for (const k of Object.keys(ME)) {
   for (const g of groups(k)) {
     const labels = [...g.pages, ...g.more];
     // 边栏上的项一个词；纵览里另列的页（研究组的宣传、论文支持、平行投稿报备等）照第 4 步，不用「与」「管理」
-    if (g.key !== 'hr') for (const [to, l] of g.pages) { assert.ok(!/与|管理/.test(l) && (!nav.isItem(to.slice(1)) || l.length <= 2), `${k}：边栏「${l}」（${to}）一个词`); n++; }
-    if (g.key !== 'hr') for (const [to, l] of g.more) { assert.ok(!/与|管理/.test(l), `${k}：纵览「${l}」（${to}）不用「与」「管理」`); n++; }
+    for (const [to, l] of g.pages) { assert.ok(!/与|管理/.test(l) && (!nav.isItem(to.slice(1)) || l.length <= 2), `${k}：边栏「${l}」（${to}）一个词`); n++; }
+    for (const [to, l] of g.more) { assert.ok(!/与|管理/.test(l), `${k}：纵览「${l}」（${to}）不用「与」「管理」`); n++; }
     for (const [to, l] of labels) { assert.ok(!OLD_NAMES.includes(l), `${k}：「${g.label}」一组还有旧名字「${l}」（${to}）`); n++; }
     // 纵览页页尾列的就是边栏上的项和只在纵览里列的页，名字一样
     const ov = html(h(GroupPages, { group: g }));
@@ -262,6 +265,9 @@ for (const k of Object.keys(ME)) {
   const before = [...groupsOld(k).flatMap((g) => [g.home, ...g.pages.map(([to]) => to), ...g.more.map(([to]) => to)]), ...navOld.navSide(ME[k], IN[k]).map(([to]) => to)];
   for (const to of new Set(before)) {
     const target = movedRoute(to) ?? nav.wageRoute(to, ME[k]) ?? to;
+    // 人事一组（#253）：旧页跳到新的一项，看那一项有没有入口（test/hr-merge.test.mjs 核对栏的可见性）
+    const h = nav.hrRoute(target);
+    if (h) { assert.ok(reach.has(`/${h.item}`), `${k}：${to} 跳到 #${target}，但「${nav.HR_ITEMS[h.item]}」没有入口`); n++; continue; }
     const r = nav.itemRoute(target);
     if (!r) { assert.ok(reach.has(target), `${k}：${to} 丢了入口`); n++; continue; }
     assert.ok(reach.has(`/${r.item}`), `${k}：${to} 跳到 #${target}，但「${nav.ITEMS[r.item]}」没有入口`); n++;
@@ -276,8 +282,8 @@ const code = (f) => readFileSync(f, 'utf8').split('\n').filter((l) => !/^\s*\/\/
 // 组内宣传的代码不动（第 4 步约定），那里的「群通知记录」链接靠旧地址跳转
 const FROZEN = ['web/src/pages/Promotion.tsx'];
 // 链接是引号里的地址（使用指南正文里说明旧地址会跳转的文字不算）
-const OLD_LINK = /["'`]#\/(petty(?!\/)|ask|cluster|api|pool|stock|cards|ledger|settle|procure|group-notice|rules|history|routes|palette|naming)\b/;
-for (const f of [...walk('web/src'), 'worker/src/index.ts'].filter((f) => !FROZEN.includes(f) && !f.includes('/pages/hr/'))) {
+const OLD_LINK = /["'`]#\/(petty(?!\/)|ask|cluster|api|pool|stock|cards|ledger|settle|procure|group-notice|rules|history|routes|palette|naming|hr\/(?:talent|recruit|calendar|onboarding|people|exit)|recruit)\b/;
+for (const f of [...walk('web/src'), 'worker/src/index.ts'].filter((f) => !FROZEN.includes(f))) {
   assert.ok(!OLD_LINK.test(code(f)), `${f} 还有指向旧地址的链接：${code(f).match(OLD_LINK)?.[0]}`); n++;
 }
 assert.ok(!/\['\/(petty|ask|cluster|api|pool|stock|cards|ledger|settle|procure|group-notice|rules|history|routes|palette|naming)'/.test(guide), '使用指南的入口不再指向旧地址'); n++;
@@ -291,14 +297,16 @@ assert.ok(/'\/requests'\]/.test(rules) && /'\/resource'\]/.test(rules) && /'\/ta
 // 反馈分工按地址第一段分；栏里提的反馈记原来那一页的地址，照旧分给原来的负责人
 for (const [hash, want] of [['#/requests/petty', '#/petty'], ['#/resource/cluster', '#/cluster'], ['#/resource/stock', '#/stock'], ['#/funds/cards', '#/cards'], ['#/school/procure', '#/procure'], ['#/staff/salary', '#/salary'],
   ['#/tasks/notice', '#/group-notice'], ['#/admin/rules', '#/rules'], ['#/admin/history', '#/history'], ['#/admin/polls', '#/palette'], ['#/feedback/routes', '#/routes'],
-  ['#/requests', '#/requests'], ['#/requests/new', '#/requests/new'], [`#/tasks/${ID}`, `#/tasks/${ID}`], ['#/research/select', '#/research/select'], ['#/', '#/']]) {
+  ['#/requests', '#/requests'], ['#/requests/new', '#/requests/new'], [`#/tasks/${ID}`, `#/tasks/${ID}`], ['#/research/select', '#/research/select'], ['#/', '#/'],
+  // 人事一组（#253）：栏里提的反馈记回原来那一页的地址
+  ['#/hire', '#/hr/talent'], ['#/hire/interview', '#/hr/recruit'], ['#/hire/calendar', '#/hr/calendar'], ['#/hire/candidate', '#/recruit'], ['#/onboard', '#/hr/onboarding'], ['#/assess', '#/hr/people'], ['#/exit', '#/hr/exit']]) {
   assert.equal(nav.feedbackPage(hash), want, `反馈记的页面 ${hash} → ${want}`); n++;
 }
 assert.ok(readFileSync('web/src/feedback.tsx', 'utf8').includes("const page = feedbackPage(location.hash || '#/');"), '「遇到问题？」用 feedbackPage 记页面'); n++;
 
 // ---------- 八、不动的；英文 ----------
-const untouched = execFileSync('git', ['diff', '--name-only', 'HEAD', '--', 'web/src/pages/Cluster.tsx', 'web/src/pages/hr', 'web/src/pages/Promotion.tsx', 'worker/src/promotion.ts', 'internal', 'docs/manual/seminar-host.md', 'docs/finance-reference.md'], { encoding: 'utf8' }).trim();
-assert.equal(untouched, '', '集群、人事、宣传的代码，seminar-host 手册不动'); n++;
+const untouched = execFileSync('git', ['diff', '--name-only', 'HEAD', '--', 'web/src/pages/Cluster.tsx', 'web/src/pages/Promotion.tsx', 'worker/src/promotion.ts', 'internal', 'docs/manual/seminar-host.md', 'docs/finance-reference.md'], { encoding: 'utf8' }).trim();
+assert.equal(untouched, '', '集群、宣传的代码，seminar-host 手册不动（人事一组在 #253 收拢）'); n++;
 const en = readFileSync('web/src/i18n-en.ts', 'utf8');
 for (const l of [...Object.values(nav.ITEMS), ...Object.values(ALL).flat(), '没有可看的栏。', '看各套配色']) { assert.ok(en.includes(`\n  ${JSON.stringify(l)}:`), `英文词典里少了「${l}」`); n++; }
 // 用词：手册和使用指南不用「请假」「缺席」「补看」

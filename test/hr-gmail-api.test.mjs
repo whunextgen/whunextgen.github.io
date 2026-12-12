@@ -9,6 +9,7 @@ const dir=await mkdtemp(join(tmpdir(),'gmail-api-'));try{
  let urls=[];const f=async u=>{urls.push(u);if(u.endsWith('/profile'))return reply({historyId:'100'});if(u.includes('messages?'))return reply({messages:[{id:'abc'}]});if(u.includes('history?'))return reply({historyId:'101',history:[{messagesAdded:[{message:{id:'abc',labelIds:['INBOX']}},{message:{id:'abc',labelIds:['INBOX']}}]}]});return reply({raw:Buffer.from('From: fictional@example.invalid\r\nMessage-ID: <gmail-fixture>\r\nSubject: fictional\r\n\r\nfictional body').toString('base64url'),internalDate:'1795680000000'});};
  const opts={fetcher:f,access:async()=> 'fictional',parse:parseRawGmail};const page=await receiveGmailPage({},opts);assert.equal(page.messages[0].key,'<gmail-fixture>');assert.equal(page.cursor.history_id,'100');assert(urls.some(u=>u.includes('maxResults=20')));
  urls=[];const incremental=await receiveGmailPage({history_id:'100'},opts);assert.equal(incremental.messages.length,1);assert.equal(incremental.cursor.history_id,'101');
- await assert.rejects(receiveGmailPage({history_id:'1'},{...opts,fetcher:async()=>reply({},404)}),/进度过期/);
- console.log('PASS Google readonly scope, PKCE/state, secure token file, refresh, raw MIME, initial20, history dedup and expired history guard; no live Google request');
+ urls=[];const recovered=await receiveGmailPage({history_id:'1'},{...opts,fetcher:async u=>{urls.push(u);if(u.includes('history?'))return reply({},404);return f(u);}});
+ assert.equal(recovered.messages.length,1);assert.equal(recovered.messages[0].key,'<gmail-fixture>');assert.equal(recovered.cursor.history_id,'100');assert(urls.some(u=>u.includes('messages?labelIds=INBOX&maxResults=20')));
+ console.log('PASS Google readonly scope, PKCE/state, secure token file, refresh, raw MIME, initial20, history dedup and expired history auto-recovery; no live Google request');
 }finally{await rm(dir,{recursive:true,force:true})}
