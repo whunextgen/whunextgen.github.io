@@ -90,6 +90,7 @@ export function SeminarDeck({ id, data, reload }: { id: string; data: DeckData; 
   const [pos, setPos] = useState<Pos>({ key: 'signin' });            // 自己看的这一页
   const [remote, setRemote] = useState<Pos | null>(null);              // 开会的人翻到的那一页
   const [follow, setFollow] = useState(true);
+  const [free, setFree] = useState(false);                              // 自己切到自由浏览：不再被远程翻页带走
   const wrote = useRef(0);
   const [act, setAct] = useState<Act | null>(null);
   const [sheet, setSheet] = useState<'' | 'write' | 'mine'>('');
@@ -134,7 +135,7 @@ export function SeminarDeck({ id, data, reload }: { id: string; data: DeckData; 
     s.push('end');
     return s;
   }, [data]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const shown: Pos = follow && remote ? remote : pos;
+  const shown: Pos = !free && follow && remote ? remote : pos;
   const [kind, pid, did] = shown.key.split(':');
   const idx = (() => { const i = slides.indexOf(shown.key); return i >= 0 ? i : kind === 'pick' ? slides.indexOf(`queries:${pid}`) : 0; })();
   const pitch = pid ? agenda.find((x) => x.id === pid) : undefined;
@@ -151,7 +152,8 @@ export function SeminarDeck({ id, data, reload }: { id: string; data: DeckData; 
   // 开会的人翻页：写位置；进入某份的标题页即开始计时
   const go = useCallback((next: Pos) => {
     setPos(next);
-    if (organizer && m.open) {
+    // 自由浏览时只改自己这一页；组织者也要显式切回「跟随讲者」才会继续控场
+    if (organizer && m.open && !free) {
       const [k, p] = next.key.split(':');
       const base = remote ?? pos;
       const timer = k === 'title' && base.timer?.pitch !== p ? { pitch: p, at: Date.now() } : base.timer ?? null;
@@ -159,8 +161,8 @@ export function SeminarDeck({ id, data, reload }: { id: string; data: DeckData; 
       const full: Pos = { ...next, timer, call: next.call !== undefined ? next.call : call };
       setPos(full); setRemote(full); setFollow(true); wrote.current = Date.now();
       rpc('deck_set', { event: id, pos: full }).catch((e) => setMsg((e as Error).message));
-    } else setFollow(false);
-  }, [organizer, m.open, remote, pos, id]);
+    } else { setFollow(false); setFree(true); }
+  }, [organizer, m.open, remote, pos, id, free]);
   const goIdx = (i: number) => { const k = slides[Math.max(0, Math.min(slides.length - 1, i))]; go({ key: k, page: k.startsWith('pages:') ? lastPage.current[k.split(':')[1]] ?? 1 : undefined }); };
 
   const settle = async (p: P) => {
@@ -255,7 +257,8 @@ export function SeminarDeck({ id, data, reload }: { id: string; data: DeckData; 
         {elapsed != null && pitch?.status === 'accepted' && <span className={`dk-timer${pitch.minutes && elapsed > pitch.minutes * 60000 ? ' over' : ''}`}>{mmss(elapsed)}{pitch.minutes ? ` / ${pitch.minutes}:00` : ''}</span>}
         {pitch && pitch.status === 'accepted' && !['queries', 'pick', 'settle'].includes(kind) && <span className="dk-got">{tn('已收到 {0} 条质疑', { 0: cardCount(pitch.id) })}</span>}
         <span className="dk-sp" />
-        {!follow && remote && <button className="sm" onClick={() => setFollow(true)}>{t('回到当前页')}</button>}
+        {(free || !follow) && remote ? <button className="sm" onClick={() => { setFree(false); setFollow(true); setPos(remote); }}>{t('跟随讲者')}</button>
+          : <button className="sm ghost" onClick={() => { setFree(true); setFollow(false); if (remote) setPos(remote); }}>{t('自由浏览')}</button>}
         <button className="sm ghost" onClick={() => step(-1, curSrc)} aria-label={t('上一页')}>←</button>
         <button className="sm ghost" onClick={() => step(1, curSrc)} aria-label={t('下一页')}>→</button>
         <button className="sm ghost" onClick={() => setSheet(sheet === 'mine' ? '' : 'mine')}>{t('我提的')}</button>
@@ -263,11 +266,11 @@ export function SeminarDeck({ id, data, reload }: { id: string; data: DeckData; 
         <button className="sm ghost" onClick={project}>{t('投屏')}</button>
       </header>
       <LiveSignBar m={m} reload={reload} show={!organizer} />
+      {silent.length > 0 && <aside className="dk-side"><small>{t('还没提质疑的人')}</small>{silent.map((o) => <button key={o.user_id} className={`sm ghost${shown.call === o.user_name ? ' on' : ''}`}
+        onClick={() => go({ ...shown, call: shown.call === o.user_name ? null : o.user_name })}>{shown.call === o.user_name ? t('请 {user_name} 说说 ✓', { user_name: o.user_name }) : o.user_name}</button>)}</aside>}
       <div className="dk-stage" onClick={stageClick}>
         {body}
         {shown.call && pitch && shown.call && ['queries', 'pick'].includes(kind) && <div className="dk-call">{tn('请 {call} 说说', { call: shown.call })}</div>}
-        {silent.length > 0 && <aside className="dk-side"><small>{t('还没提质疑的人')}</small>{silent.map((o) => <button key={o.user_id} className={`sm ghost${shown.call === o.user_name ? ' on' : ''}`}
-          onClick={() => go({ ...shown, call: shown.call === o.user_name ? null : o.user_name })}>{shown.call === o.user_name ? t('请 {user_name} 说说 ✓', { user_name: o.user_name }) : o.user_name}</button>)}</aside>}
       </div>
       {msg && <p className="dk-msg" onClick={() => setMsg('')}>{msg}</p>}
       {m.open && <button className="dk-fab" disabled={!target2} title={target2 ? '' : t('还没有正在讨论的报告')} onClick={() => setSheet(sheet === 'write' ? '' : 'write')}>{t('写质疑')}</button>}
