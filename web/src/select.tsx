@@ -23,7 +23,7 @@ const STANDARD = t('考察标准按身份：Intern 和硕士研究生看研究�
 // 加入并开始试做：双选页和研究单元主页「名单与招募」共用
 // 成员从人员档案里选（还没登录过的也可以，标「未登录」）；指导人须是已登录的 Researcher 及以上，从账号里选
 const trialActOf = (r: { id: string; name: string }, persons: [string, string][], people: [string, string][], me: Me, who?: string): Act => ({ title: t('加入并开始试做：{name}', { name: r.name }), label: t('开始'),
-  hint: <>{t('成员加入名单，同时开试做期（一个月，可延长一次）。适用于 Intern 和 Assistant；已在名单中的成员不重新试做。')}{STANDARD}</>,
+  hint: <>{t('成员加入名单，同时开试做期（一个月，可延长一次）。适用于 Intern 和 Assistant；已在名单中的成员，只要身份是 Intern 或 Assistant，同样可以开试做期。')}{STANDARD}</>,
   fields: [{ name: 'person', label: t('成员'), options: persons, value: who ?? '' }, { name: 'mentor', label: t('指导人（Researcher 及以上）'), options: people, value: me.id },
     { name: 'end', label: t('试做期至'), type: 'date', value: plus(30) }, { name: 'title', label: t('首个小任务：做什么（一句话，不超过 80 字）') }, { name: 'detail', label: t('交付什么（不超过 1000 字）'), type: 'area' },
     { name: 'due', label: t('何时提交'), type: 'date', value: plus(10) }, { name: 'ok', label: t('指导人与该成员没有私人关系'), type: 'check', value: 'false' }],
@@ -34,7 +34,8 @@ const interestActOf = (r: { id: string; name: string; owner_name: string | null 
   run: (v) => rpc('express_interest', { project: r.id, note: v.note, link: v.link || null }) });
 
 // 一条试做：本人、指导人、负责人各自的按钮
-function TrialItem({ tv, setAct }: { tv: Trial; setAct: (a: Act) => void }) {
+// mentors：研究单元的负责人看试做时可另指定指导人（0371：原指导人不在岗时待办会提醒）
+function TrialItem({ tv, setAct, mentors }: { tv: Trial; setAct: (a: Act) => void; mentors?: [string, string][] }) {
   return (
     <li style={{ marginBottom: 12 }}><b>{tv.mine ? tv.project_name : t('{user_name}（{rank_label}）· {project_name}', { user_name: tv.user_name, rank_label: tv.rank_label, project_name: tv.project_name })}</b> {tn('· 指导人 {mentor_name} · {0} 至 {1}{2} ·', { mentor_name: tv.mentor_name, 0: day(tv.start_on), 1: day(tv.end_on), 2: tv.extended ? t('（已延长）') : '' })} <Badge tone={tv.stage === 'done' ? '' : 'warn'}>{STAGE[tv.stage]}</Badge>
       <div className="sub2" style={{ marginLeft: 0 }}>{tn('首个小任务：{task_title}，{0} 前提交。', { task_title: tv.task_title, 0: day(tv.task_due) })}{tv.task_detail}</div>
@@ -50,6 +51,9 @@ function TrialItem({ tv, setAct }: { tv: Trial; setAct: (a: Act) => void }) {
         {tv.can_appeal && <button className="sm ghost" onClick={() => setAct({ title: t('申诉：{project_name}', { project_name: tv.project_name }), label: t('提交'), hint: t('申诉由正则列入联席会议议程（免附议、不记名），你可以到会陈述；表决通过的恢复成员资格。须在结论作出后七日内提出。'),
           fields: [{ name: 'r', label: t('申诉理由'), type: 'area' }], run: (v) => rpc('appeal_trial', { id: tv.id, reason: v.r }).then((id) => { location.hash = `#/motion/${id}`; }) })}>{t('向联席会议申诉')}</button>}
         {tv.appeal_motion_id && <a className="sm" href={`#/motion/${tv.appeal_motion_id}`}>{t('申诉议题 →')}</a>}
+        {mentors && tv.status === 'running' && <button className="sm ghost" onClick={() => setAct({ title: t('另指定指导人：{user_name}', { user_name: tv.user_name }), label: t('保存'),
+          hint: t('原指导人离开或不再指导时，由负责人另指定；新指导人须在岗，会收到通知。'),
+          fields: [{ name: 'm', label: t('指导人（Researcher 及以上）'), options: mentors, value: '' }], run: (v) => rpc('set_trial_mentor', { trial: tv.id, mentor: v.m }) })}>{t('另指定指导人')}</button>}
         {tv.am_mentor && tv.status === 'running' && <><button className="sm ghost" onClick={() => setAct({ title: t('反馈：{user_name}', { user_name: tv.user_name }), label: t('反馈'), fields: [{ name: 'n', label: t('已完成什么、遇到什么困难、下一阶段继续或调整什么'), type: 'area', value: tv.mid_feedback ?? '' }],
           run: (v) => rpc('trial_feedback', { id: tv.id, note: v.n }) })}>{t('阶段反馈')}</button>
           <button className="sm" onClick={() => setAct({ title: t('期满结论：{user_name} · {project_name}', { user_name: tv.user_name, project_name: tv.project_name }), label: t('给出结论'), hint: <>{STANDARD} {t('结论只影响这里的成员资格，不影响身份；报联席会议备案。结束参与的，本人可以在七日内向联席会议申诉。')}</>,
@@ -144,9 +148,13 @@ export function UnitRecruit({ unit, me, onChange }: { unit: Project; me: Me; onC
     <section className="card" id="sec-recruit">
       <h3>{t('招募')} {active && <Badge tone={unit.recruiting ? 'ok' : ''}>{unit.recruiting ? t('在招募') : t('不招募')}</Badge>}
         <span className="h3sub">{t('意向、试做与双选页同步')}</span></h3>
-      <p className="hint">{!active ? t('只有进行中的研究单元招募。') : unit.recruiting ? t('在招募打开：本研究单元出现在双选「可以参与的研究」里，成员可以表达意向。') : t('在招募关上：不收新的意向，已有的意向和试做照常处理。')}</p>
+      <p className="hint">{!active ? t('只有进行中的研究单元招募。') : unit.recruiting ? t('在招募打开：本研究单元出现在双选「可以参与的研究」里，成员可以表达意向。') : t('在招募关上：不收新的意向，关上时开着的意向随之关闭并告诉对方；试做照常处理。')}</p>
       <div className="ir-acts">
-        {unit.can_manage_unit && active && <button className="sm ghost" onClick={() => rpc('set_unit_recruiting', { unit: unit.id, on: !unit.recruiting }).then(onChange)}>{unit.recruiting ? t('关上在招募') : t('打开在招募')}</button>}
+        {unit.can_manage_unit && active && <button className="sm ghost" onClick={() => (unit.recruiting && ints.length > 0
+          ? setAct({ title: t('关上在招募：{name}', { name: unit.name }), label: t('关上'), danger: true, fields: [],
+              hint: t('还有 {n} 条意向没有处理。关上在招募后，这些意向随之关闭，正则会告诉对方；试做照常。', { n: ints.length }),
+              run: () => rpc('set_unit_recruiting', { unit: unit.id, on: false }).then(onChange) })
+          : rpc('set_unit_recruiting', { unit: unit.id, on: !unit.recruiting }).then(onChange))}>{unit.recruiting ? t('关上在招募') : t('打开在招募')}</button>}
         {manage && <button className="sm ghost" onClick={() => setAct(trialActOf(unit, persons, people, me))}>{t('加入并开始试做')}</button>}
         {r && !r.am_member && r.recruiting && (r.my_interest ? <span className="sub2" style={{ marginLeft: 0 }}>{t('已表达意向')}</span> : <button className="sm ghost" onClick={() => setAct(interestActOf(r))}>{t('表达意向')}</button>)}
         <a className="btn ghost sm" href="#/research/select">{t('双选')}</a>
@@ -154,11 +162,13 @@ export function UnitRecruit({ unit, me, onChange }: { unit: Project; me: Me; onC
       {manage && <>
         <h4>{t('收到的意向')} <span className="sub2">{ints.length} {t('条')}</span></h4>
         {ints.length === 0 ? <Empty>{t('暂无待处理的意向。')}</Empty> : <ul className="path-hist">{ints.map((i) => <li key={i.id}>{i.user_name}{tn('（{rank_label}）：{note}{0}', { rank_label: i.rank_label, note: i.note, 0: i.link && <> <a href={i.link} target="_blank" rel="noreferrer">{t('资料')}</a></> })} <span className="sub2">{day(i.created_at)}</span>
-          <button className="sm ghost" style={{ marginLeft: 8 }} onClick={() => setAct(trialActOf(unit, persons, people, me, i.person_id))}>{t('加入并开始试做')}</button></li>)}</ul>}
+          <button className="sm ghost" style={{ marginLeft: 8 }} onClick={() => setAct(trialActOf(unit, persons, people, me, i.person_id))}>{t('加入并开始试做')}</button>
+          <button className="sm ghost" onClick={() => setAct({ title: t('不接收：{user_name}', { user_name: i.user_name }), label: t('不接收'), hint: t('对方会收到通知，意向随之关闭。'),
+            fields: [{ name: 'n', label: t('说明（选填，会告诉对方）'), required: false }], run: (v) => rpc('decline_interest', { id: i.id, note: v.n || null }) })}>{t('不接收')}</button></li>)}</ul>}
       </>}
       {!manage && ints.some((i) => i.mine) && <ul className="path-hist">{ints.filter((i) => i.mine).map((i) => <li key={i.id}>{t('我的意向：')}{i.note} <button className="sm ghost" onClick={() => rpc('withdraw_interest', { id: i.id }).then(reload)}>{t('撤回')}</button></li>)}</ul>}
       <h4>{t('试做')} <span className="sub2">{trials.length} {t('条')}</span></h4>
-      {trials.length === 0 ? <Empty>{t('暂无本研究单元的试做记录。')}</Empty> : <ul className="path-hist">{trials.map((tv) => <TrialItem key={tv.id} tv={tv} setAct={setAct} />)}</ul>}
+      {trials.length === 0 ? <Empty>{t('暂无本研究单元的试做记录。')}</Empty> : <ul className="path-hist">{trials.map((tv) => <TrialItem key={tv.id} tv={tv} setAct={setAct} mentors={manage ? people : undefined} />)}</ul>}
       {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} danger={act.danger} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
     </section>
   );

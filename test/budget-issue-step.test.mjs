@@ -230,8 +230,6 @@ assert.deepEqual(hrefs, [
   "BudgetYear.tsx: year, '05'",                                   // 04 核算的说明指向 05 申请、06 下达
   "BudgetYear.tsx: year, '06'",
   "Caps.tsx: n.year, '04'",                                       // 定上限在 04
-  "Home.tsx: c.year, '07'",                                       // 提高上限审批在 07 执行
-  "Home.tsx: s.year, '07'",                                       // 调剂审批在 07 执行
   "Issue.tsx: year, '04'",                                        // 06 下达：还有行没放到经费卡的，先回 04 核算
   "Plan.tsx: n.year, '01'",
   "Plan.tsx: year, '04'",
@@ -240,8 +238,35 @@ assert.deepEqual(hrefs, [
   "Review.tsx: n.year, '08'",                                     // 复盘的年度切换在 08
   "nav.ts: year, '03'",                                           // 中心助理的旧 #/plan 到 03 评定
 ], 'web/src 里带步号的年度预算链接都用新编号'); n++;
+// 首页待办在库里算（0342 todo_t1_home 等 todo_src_* → my_todo_all → api.my_todo），首页不再拼年度预算链接。
+// 用库里的虚构数据把会出年度预算待办的情形都摆出来，看各人待办里带步号的链接：提高上限、调剂审批在 07 执行，待核算、驳回行调整在 04 核算，申报进度在 02 申档
+{
+  const TO = await user('虚构课题负责人');
+  const [{ id: P1 }] = await q("insert into project(code,name,owner_id,layer,active,proposed,kind) values('DEMO-S1','虚构课题甲',$1,'big',true,false,'project') returning id", [TO]);
+  const [{ id: P2 }] = await q("insert into project(code,name,owner_id,layer,active,proposed,kind) values('DEMO-S2','虚构课题乙',$1,'big',true,false,'project') returning id", [TO]);
+  const [{ id: cat }] = await q('select id from budget_category order by id limit 1');
+  const line = async (b, purpose, extra = {}) => (await q(`insert into project_budget_line(budget_id, category_id, purpose, applied, fixed${extra.rejected ? ', rejected_at, reject_note' : ''}) values ($1, $2, $3, 100000, 100000${extra.rejected ? ", now(), '虚构驳回'" : ''}) returning id`, [b, cat, purpose]))[0].id;
+  // 2031 执行中：提高上限、调剂待审批
+  await q("insert into budget_year(year, due_date, stage, issued_at) values (2031, '2031-01-15', 'issued', '2031-03-01')");
+  const [{ id: b31 }] = await q("insert into project_budget(year, project_id, status, submitted_at, issued_at) values (2031, $1, 'submitted', '2031-01-10', '2031-02-01') returning id", [P1]);
+  const l1 = await line(b31, '虚构用途一'), l2 = await line(b31, '虚构用途二');
+  await q("insert into cap_request(year, project_id, amount, reason, status, requested_by) values (2031, $1, 300000, '虚构理由', 'pending', $2)", [P1, TO]);
+  await q("insert into budget_shift(year, project_id, from_line, to_line, amount, note, status, requested_by) values (2031, $1, $2, $3, 50000, '虚构说明', 'pending', $4)", [P1, l1, l2, TO]);
+  // 2032 评定完成：一个课题已提交未核算，一个课题有被驳回的行、调整待审
+  await q("insert into budget_year(year, due_date, stage) values (2032, '2032-01-15', 'fixed')");
+  await q("insert into project_budget(year, project_id, status, submitted_at) values (2032, $1, 'submitted', '2032-01-10')", [P1]);
+  const [{ id: b32 }] = await q("insert into project_budget(year, project_id, status, submitted_at, issued_at) values (2032, $1, 'submitted', '2032-01-10', '2032-01-20') returning id", [P2]);
+  const lr = await line(b32, '虚构被驳回的行', { rejected: true });
+  await q("insert into budget_line_adjust(line_id, category_id, purpose, note, status, submitted_by) values ($1, $2, '虚构调整', '虚构理由', 'pending', $3)", [lr, cat, TO]);
+  // 2033 申报中
+  await q("insert into budget_year(year, due_date, stage) values (2033, '2033-01-15', 'declare')");
+  const steps = async (who) => (await as(who, () => q("select kind, substring(link from '^#/budget-year/\\d{4}/(\\d\\d)') step from api.my_todo where link ~ '^#/budget-year/\\d{4}/\\d\\d' order by kind, link"))).map((r) => `${r.kind}: ${r.step}`);
+  assert.deepEqual(await steps(F), ['budget_issue_wait: 04', 'budget_progress: 02', 'line_adjust: 04'], '财务岗的待办：待核算、驳回行调整进 04 核算，申报进度进 02 申档'); n++;
+  assert.deepEqual(await steps(D), ['budget_issue_wait: 04', 'budget_shift: 07', 'cap_request: 07', 'line_adjust: 04'], '中心负责人的待办：提高上限、调剂审批进 07 执行，待核算、驳回行调整进 04 核算'); n++;
+  assert.deepEqual(await steps(TO), [], '课题负责人的待办不进年度预算（进课题页「预算」一栏）'); n++;
+}
 const home = readFileSync('web/src/pages/Home.tsx', 'utf8');
-assert.ok(home.includes("go: t('核算'), href: budgetHref(y.year, '04')") && home.includes("href: budgetHref(y?.year, '04'), on: at === 3") && home.includes("href: budgetHref(y?.year, '08'), on: at === 5"), '待办、财务纵览：待核算到 04，年度决算到 08'); n++;
+assert.ok(home.includes("href: budgetHref(y?.year, '04'), on: at === 3") && home.includes("href: budgetHref(y?.year, '08'), on: at === 5"), '财务纵览：核定下达到 04，年度决算到 08'); n++;
 assert.ok(!/budgetHref\([^)]*'0[567]'\)/.test(home), '财务纵览不再把 05、06 当复盘'); n++;
 assert.ok(readFileSync('web/src/nav.ts', 'utf8').includes("review: '08'"), '旧 #/review 到 08'); n++;
 // 通知卡片

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useViews, type Me } from '../api';
+import { rpc, useViews, type Me } from '../api';
 import { Badge, Empty, Loading } from '../ui';
 import { t, tn } from '../i18n';
 
@@ -11,6 +11,7 @@ interface Log {
   created_at: string; sent_at: string | null; status: State; last_error: string | null; attempts: number | null;
   manual: boolean; promotion_seq: number | null; direct: boolean; user_name: string | null; decided_by_name: string | null;
   edit_state: State | null; edit_error: string | null; edited_at: string | null;
+  can_resend?: boolean; edit_id?: number | null; can_resend_edit?: boolean;   // 发送失败的可以重发（0341）
 }
 
 const ST: Record<State, [string, string]> = { queued: [t('排队中'), 'warn'], sending: [t('发送中'), 'warn'], sent: [t('已发出'), 'ok'], failed: [t('发送失败'), 'bad'] };
@@ -24,8 +25,45 @@ const when = (v: string | null | undefined) => {
 // 每页条数。api.group_notice_log 没有 limit/offset 参数，先全量取回再在前端切页，这样不用改视图签名
 const PAGE = 50;
 
+// 本人发出的、没送达的通知（0540）：发送失败的可以重发；收件人收不到飞书消息的，对方有了飞书身份或指定了接手人后自动补发
+interface Ret { id: number; kind: 'failed' | 'undelivered'; recipient: string; text: string; reason: string | null; created_at: string; outbox_id: number | null; can_resend: boolean }
+export function NoticeReturn() {
+  const { data, reload } = useViews<{ rows: Ret[] }>({ rows: ['notice_return'] });
+  const [err, setErr] = useState('');
+  if (!data || data.rows.length === 0) return null;
+  const act = async (f: () => Promise<unknown>) => { setErr(''); try { await f(); reload(); } catch (e) { setErr((e as Error).message); } };
+  return (
+    <section className="card">
+      <h3>{t('我发出的没送达的通知')} <span className="h3sub">{data.rows.length} {t('条')}</span></h3>
+      <p className="hint">{t('你办事时正则替你发出的通知，有的没送到：发送失败的可以重发；对方账号停用或没有飞书身份的，对方有了飞书身份或指定了消息接手人后自动补发。知道了的点「知道了」，待办里就不再列。')}</p>
+      {err && <p className="msg bad">{err}</p>}
+      <div className="tw"><table>
+        <thead><tr><th>{t('收件人')}</th><th>{t('内容')}</th><th>{t('原因')}</th><th>{t('时间')}</th><th /></tr></thead>
+        <tbody>{data.rows.map((r) => (
+          <tr key={r.id}>
+            <td>{r.recipient}</td>
+            <td className="wrap" style={{ maxWidth: 360 }}>{r.text}</td>
+            <td className="sub2">{r.kind === 'failed' ? t('发送失败') : t('对方收不到飞书消息')}{r.reason ? ` · ${r.reason}` : ''}</td>
+            <td className="sub2">{when(r.created_at)}</td>
+            <td className="r">
+              {r.can_resend && r.outbox_id != null && <button className="sm" onClick={() => act(() => rpc('outbox_resend', { id: r.outbox_id }))}>{t('重发')}</button>}{' '}
+              <button className="ghost sm" onClick={() => act(() => rpc('notice_return_ack', { id: r.id }))}>{t('知道了')}</button>
+            </td>
+          </tr>))}</tbody>
+      </table></div>
+    </section>
+  );
+}
+
 export function GroupNoticePage({ me }: { me: Me }) {
-  const { data, error } = useViews<{ rows: Log[] }>({ rows: ['group_notice_log'] });
+  const { data, error, reload } = useViews<{ rows: Log[] }>({ rows: ['group_notice_log'] });
+  const [busy, setBusy] = useState<number | null>(null);
+  const [err, setErr] = useState('');
+  // 重发：失败的那一条重新排队，下一轮（约 5 分钟内）发出
+  const resend = async (id: number) => {
+    setBusy(id); setErr('');
+    try { await rpc('outbox_resend', { id }); reload(); } catch (e) { setErr((e as Error).message); } finally { setBusy(null); }
+  };
   const [only, setOnly] = useState<'' | 'manual' | 'system' | 'failed'>('');
   const [page, setPage] = useState(0);
   if (!data) return <Loading error={error} />;
@@ -39,8 +77,9 @@ export function GroupNoticePage({ me }: { me: Me }) {
   return (
     <div className="wb">
       <h2>{t('群通知记录')}</h2>
+      <NoticeReturn />
       <p className="hint">
-        {t('正则发到飞书群的通知：系统自动发的和组内宣传里「发通知」发的放在一起。人写的通知另列申请人和审批人；发出后改过的，看「修改」一列。')}
+        {t('正则发到飞书群的通知：系统自动发的和组内宣传里「发通知」发的放在一起。人写的通知另列申请人和审批人；发出后改过的，看「修改」一列。发送失败的会自动重试，仍未发出的可点「重发」。')}
         {me.role === 'director' ? '' : t('只有审批人和中心负责人能看。')}
       </p>
       <div className="actions" style={{ margin: '0 0 12px', justifyContent: 'flex-start', flexWrap: 'wrap' }}>
@@ -50,6 +89,7 @@ export function GroupNoticePage({ me }: { me: Me }) {
           </button>
         ))}
       </div>
+      {err && <p className="msg bad">{err}</p>}
       {rows.length === 0 ? <Empty>{all.length === 0 ? t('还没有记录，或者你没有查看权限：只有审批人和中心负责人能看。') : t('没有符合条件的记录。')}</Empty> : (
         <div className="tw">
           <table>
@@ -75,6 +115,7 @@ export function GroupNoticePage({ me }: { me: Me }) {
                     <Badge tone={ST[r.status]?.[1] ?? ''}>{ST[r.status]?.[0] ?? r.status}</Badge>
                     {r.last_error && <div className="msg bad" style={{ marginTop: 4 }}>{r.last_error}</div>}
                     {(r.attempts ?? 0) > 1 && <div className="sub2">{t('已试 {n} 次', { n: r.attempts })}</div>}
+                    {r.can_resend && <button className="ghost sm" style={{ marginTop: 4 }} disabled={busy === r.id} onClick={() => resend(r.id)}>{t('重发')}</button>}
                   </td>
                   <td className="sub2">
                     {r.manual ? (r.promotion_seq != null ? t('组内宣传第 {seq} 号', { seq: r.promotion_seq }) : t('人写的')) : t('系统自动')}
@@ -85,6 +126,7 @@ export function GroupNoticePage({ me }: { me: Me }) {
                   <td className="sub2">
                     {r.edit_state ? <>{EDIT[r.edit_state] ?? r.edit_state} · {when(r.edited_at)}</> : '—'}
                     {r.edit_error && <div className="msg bad" style={{ marginTop: 4 }}>{r.edit_error}</div>}
+                    {r.can_resend_edit && r.edit_id != null && <button className="ghost sm" style={{ marginTop: 4 }} disabled={busy === r.edit_id} onClick={() => resend(r.edit_id!)}>{t('重新修改')}</button>}
                   </td>
                 </tr>
               ))}

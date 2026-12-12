@@ -71,6 +71,8 @@ ok(res.answered === false, '不是由反馈转成的议题不通知');
 
 // ---------- 定时任务：发评论、关闭议题，失败的记下原因 ----------
 await db.query(`update feishu_outbox set status = 'sent' where user_id = $1`, [M]);
+// 上面 GitHub 已关闭；已关闭的不能再关（z 线），这里当作议题又打开了
+await db.query(`update feedback set status = 'open', closed_at = null, close_kind = null where id = $1`, [F.id]);
 await run(O, `select submit_feedback_reply($1, '这次真的修好了', true)`, [F.id]);
 const calls: { url: string; method: string; body: any }[] = [];
 const fake = (fail = false) => (async (url: string, init: any) => {

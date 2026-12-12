@@ -84,7 +84,7 @@ await as(M, () => q("select express_interest($1,'虚构意向',null)", [U1])).ca
 
 // 以某人的身份读页面要用的视图，日期换成文本，与接口返回的一样
 const VIEWS = ['me', 'project', 'project_tag', 'research_unit', 'unit_apply', 'users', 'recruit', 'recruit_interest', 'trial', 'people_pick', 'person_pick',
-  'biweekly_status', 'biweekly_report', 'snapshot', 'snapshot_pdf', 'snapshot_pitch', 'query', 'project_member', 'milestone', 'achievement', 'submission', 'submission_review'];
+  'my_todo', 'biweekly_status', 'biweekly_report', 'snapshot', 'snapshot_pdf', 'snapshot_pitch', 'query', 'project_member', 'milestone', 'achievement', 'submission', 'submission_review'];
 const fixFor = async (uid) => {
   const out = {};
   for (const v of VIEWS) { try { out[v] = JSON.parse(JSON.stringify(await as(uid, () => q(`select * from api.${v}`)), (k, x) => (typeof x === 'string' && /^\d{4}-\d{2}-\d{2}T00:00:00\.000Z$/.test(x) ? x.slice(0, 10) : x))); } catch { out[v] = []; } }
@@ -179,11 +179,19 @@ assert.ok(bwSec(s).includes('本期已登记') && bwSec(s).includes('更新登�
 assert.ok(readFileSync('web/src/pages/Biweekly.tsx', 'utf8').includes("rpc('save_biweekly_report'"), '登记用原来的接口'); n++;
 
 // ---------- 五、待办链接、#/unit/mine ----------
+// 待办在库里算（0342 todo_t1_home → my_todo_all → api.my_todo），首页照 api.my_todo 显示：先查库，再看首页
+const todoOf = async (who) => (await as(ME[who].id, () => q("select kind, obj_id, link from api.my_todo where kind like 'biweekly%' order by link")));
+assert.deepEqual((await todoOf('两单元成员')).map((r) => [r.kind, r.obj_id, r.link]), [['biweekly_open', U2, `#/unit/${U2}/biweekly`]], '库里的待办：该登的单元一条（已登的单元一不列），链到那个单元主页的双周表'); n++;
+assert.deepEqual(await todoOf('旁人'), [], '库里的待办：不在研究单元里的没有双周表'); n++;
 const home = async (who) => { FIX = await fixFor(ME[who].id); return html(h(Home, { me: ME[who], view: 'mine' })); };
 s = await home('两单元成员');
 assert.ok(s.includes(`href="#/unit/${U2}/biweekly"`) && s.includes('今天是登记日：虚构单元二'), '待办：该登的单元一条，链到那个单元主页的双周表'); n++;
 assert.ok(!s.includes(`href="#/unit/${U1}/biweekly">登记`) && !s.includes('href="#/biweekly"'), '已登的不再列；不再链到双周表页'); n++;
 assert.ok(!/#\/unit\/[0-9a-f-]{36}\/biweekly/.test(await home('旁人')), '不在研究单元里的没有双周表待办'); n++;
+// 六、首页待办有「集群账号」一栏：不在研究单元里也能登记或申请（议题 #234）
+const outsider = await home('旁人');
+assert.ok(outsider.includes('集群账号 · GPU 集群的登录用户名') && outsider.includes('登记本人的集群用户名'), '我的待办有集群账号一栏，还没有研究单元也能登记'); n++;
+assert.ok(outsider.includes('申请集群账号'), '还没有集群账号的可以申请'); n++;
 const mine = async (who, tab = 'biweekly') => { FIX = await fixFor(ME[who].id); html(h(UnitMine, { me: ME[who], tab })); return replaced[0]; };
 assert.equal(await mine('单元负责人'), '#/research/mine', '负责两个研究单元：到研究目录「我参与的」'); n++;
 assert.equal(await mine('两单元成员'), '#/research/mine'); n++;

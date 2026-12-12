@@ -62,6 +62,7 @@ export function RecruitPage({me}: { me: Me }) {
           <td><Badge tone={ST[c.status][1]}>{ST[c.status][0]}</Badge></td></tr>)}</tbody>
       </table></div>}
       {cur && <Detail canIntake={can(me,'hr.manage')} c={cur} setAct={setAct} edit={() => setAct(candAct(cur))} />}
+      <MailTemplates canEdit={me.role === 'director' || can(me, 'recruit.manage')} setAct={setAct} />
       {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.submit}
         onSubmit={async (v) => { await act.run(v); reload(); }} onClose={() => setAct(null)} />}
     </div>
@@ -80,7 +81,7 @@ function Detail({ c, setAct, edit, canIntake }: { canIntake: boolean; c: Cand; s
           <button className="sm" onClick={() => setAct({ title: t('推荐 {name} 加入', { name: c.name }), hint: t('以你的名义提交「加入」申请：博士研究生、博士后、研究助理须在年度名额内，自动列入联席会议议程表决；其余由人事确认建档。加入即为 RI，以后走成长主线的考核。'), fields: [
             { name: 'kind', label: t('加入类别'), options: ADM, value: admKind(c.apply_kind) }, { name: 'intro', label: t('推荐理由（研究兴趣、已有工作、拟参与的课题或研究单元）'), type: 'area' }],
             submit: t('提交加入申请'), run: (v) => rpc('offer_candidate', { id: c.id, kind: v.kind, intro: v.intro }) })}>{t('推荐加入')}</button>
-          <button className="sm ghost" onClick={() => setAct({ title: t('定结论：{name}', { name: c.name }), fields: [
+          <button className="sm ghost" onClick={() => setAct({ title: t('定结论：{name}', { name: c.name }), hint: t('不录用：人才库和面试流程同步关闭，经招聘邮箱给候选人发结果信。候选人放弃：同步关闭，不发信。待定：暂停发面试邀约。'), fields: [
             { name: 'status', label: t('结论'), options: [['hold', t('待定')], ['reject', t('不录用')], ['withdrawn', t('候选人放弃')], ['new', t('改回待处理')]], value: 'hold' },
             { name: 'note', label: t('原因（不录用、放弃须写）'), type: 'area', required: false }], run: (v) => rpc('set_candidate_status', { id: c.id, status: v.status, note: v.note || null }) })}>{t('其他结论')}</button>
         </div>}</div>
@@ -95,6 +96,25 @@ function Detail({ c, setAct, edit, canIntake }: { canIntake: boolean; c: Cand; s
       {c.pubs && <><h3>{t('发表与经历')}</h3><p style={{ whiteSpace: 'pre-wrap' }}>{c.pubs}</p></>}
       {c.email_text && <details><summary>{t('邮件原文')}</summary><p style={{ whiteSpace: 'pre-wrap' }}>{c.email_text}</p></details>}
       {c.legacy_note && <><h3>{t('飞书导入记录')}</h3><p style={{ whiteSpace: 'pre-wrap' }}>{c.legacy_note}</p></>}
+    </section>
+  );
+}
+
+// 结果信与时间信（0560）：正文由人事岗（招聘）或中心负责人确认，确认前不发
+interface MailTpl { key: string; label: string; sort: number; subject: string | null; body: string; draft: string; enabled: boolean }
+function MailTemplates({ canEdit, setAct }: { canEdit: boolean; setAct: (a: Act) => void }) {
+  const { data, reload } = useViews<{ tpl: MailTpl[] }>({ tpl: ['hr_mail_tpl'] });
+  if (!data || data.tpl.length === 0) return null;
+  return (
+    <section className="card" style={{ marginTop: 18 }}>
+      <h3>{t('给候选人的信')}</h3>
+      <p className="hint">{t('婉拒、面试未通过、面试时间确定后，正则经招聘邮箱给候选人发信。正文由人事岗或中心负责人确认后才发；没有确认的，这类信暂不发出。正文里可用 {{姓名}}，时间信还可用 {{轮次}}、{{时间}}、{{会议链接}}。')}</p>
+      <table><tbody>{[...data.tpl].sort((a, b) => a.sort - b.sort).map((x) => <tr key={x.key}>
+        <td>{t(x.label)}</td><td><Badge tone={x.enabled ? 'ok' : 'warn'}>{x.enabled ? t('已启用') : t('正文待确认')}</Badge></td>
+        <td>{canEdit && <button className="sm ghost" onClick={() => setAct({ title: t('确认正文：{label}', { label: t(x.label) }), submit: t('保存'),
+          hint: x.enabled ? t('清空正文即停发这类信。') : t('下面先填好了建议正文，改好后保存即启用。'),
+          fields: [{ name: 'subject', label: t('标题'), value: x.subject ?? '' }, { name: 'body', label: t('正文'), type: 'area', required: false, value: x.body || x.draft }],
+          run: (v) => rpc('set_hr_mail_tpl', { key: x.key, subject: v.subject, body: v.body }).then(reload) })}>{x.enabled ? t('修改正文') : t('确认正文')}</button>}</td></tr>)}</tbody></table>
     </section>
   );
 }

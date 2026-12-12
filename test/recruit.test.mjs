@@ -10,7 +10,8 @@ const user = async (name, role = 'member') => (await q('insert into app_user(nam
 const as = async (uid, fn) => { await q("select set_config('app.uid',$1,false), set_config('app.today','2026-11-29',false)", [uid || '']); await db.exec('set role app_api'); try { return await fn(); } finally { await db.exec('reset role'); } };
 const raises = async (re, fn) => { try { await fn(); assert.fail('no error'); } catch (e) { assert.match(e.message, re); n++; } };
 const view = (uid, v) => as(uid, () => q(`select * from api.${v}`));
-const save = (uid, name, kind = '学硕', link = null) => as(uid, () => q("select save_candidate(null,$1,'x@example.com',null,'本科',null,'虚构大学',null,null,$2,'本人投递','认知','虚构邮件',$3,null) id", [name, kind, link]));
+let mailSeq = 0;   // 0470 起候选人按邮箱查重：每位用不同的虚构邮箱
+const save = (uid, name, kind = '学硕', link = null) => as(uid, () => q("select save_candidate(null,$1,$4,null,'本科',null,'虚构大学',null,null,$2,'本人投递','认知','虚构邮件',$3,null) id", [name, kind, link, `x${++mailSeq}@example.com`]));
 
 const hr = await user('虚构人事'), dir = await user('虚构负责人', 'director'), other = await user('虚构旁人');
 await q("insert into rbac_grant(user_id,role_id,from_date) select $1,id,'2026-01-01' from rbac_role where code='hr'", [hr]);

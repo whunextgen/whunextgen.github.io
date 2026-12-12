@@ -10,7 +10,8 @@ const dir=await mkdtemp(join(tmpdir(),'hr-agent-'));
 const local=await openLocal(dir);
 const hr=local.accounts.find(a=>a.key==='hr').id;
  const scoped='clain_'+randomBytes(32).toString('base64url');
- await local.run(hr,tx=>tx.query('select create_hr_ingest_token($1,$2,$3,1)',['抽取专用',createHash('sha256').update(scoped).digest('hex'),scoped.slice(-4)]));
+ // 旧的 talent_ingest 令牌：0403 起不再能建，这里直接改范围造一枚，核对它一律被拒
+ await local.run(hr,async tx=>{const [{create_hr_mail_token:id}]=(await tx.query('select create_hr_mail_token($1,$2,$3,1)',['抽取专用',createHash('sha256').update(scoped).digest('hex'),scoped.slice(-4)])).rows;await tx.exec('reset role');await tx.query("update api_token set scope='talent_ingest' where id=$1",[id]);});
  const sync='clain_'+randomBytes(32).toString('base64url');
  await local.run(hr,tx=>tx.query('select create_hr_mail_token($1,$2,$3,1)',['后台同步专用',createHash('sha256').update(sync).digest('hex'),sync.slice(-4)]));
  const delivery='clain_'+randomBytes(32).toString('base64url');
@@ -35,6 +36,9 @@ try {
  assert.deepEqual((await call(sync,'call_action',gmailCheckpoint)).data?.result,{});
  assert.equal((await call(delivery,'call_action',gmailCheckpoint)).error,true);
  assert.equal((await call(rw,'call_action',gmailCheckpoint)).error,true);
+ const imapCheckpoint={action:'hr_mail_checkpoint',args:{mailbox:'fictional-gmail'}};
+ assert.equal((await call(rw,'call_action',imapCheckpoint)).error,true);
+ assert.equal((await call(delivery,'call_action',imapCheckpoint)).error,true);
  const config={url:url+'/mcp',headers:{authorization:'Bearer '+sync}};
  const gmailMail={key:'<fictional-gmail>',sender:'gmail@example.invalid',subject:'虚构 Gmail 同步',body:'申请RA',attachments:[]};
  assert.deepEqual(await syncRemoteGmail(config,{mailbox:'fictional-gmail',receive:async cursor=>{
@@ -45,6 +49,14 @@ try {
   assert.deepEqual(cursor,{history_id:'500'});
   return {messages:[gmailMail],cursor:{history_id:'501'},has_more:false};
  }})).processed,0);
+ const chunkCalls=[];
+ const chunked=await syncRemoteGmail({}, {mailbox:'fictional-chunk',chunkBytes:1,receive:async()=>({messages:[{key:'<chunk-a>',body:'虚构一'},{key:'<chunk-b>',body:'虚构二'}],cursor:{history_id:'700'},has_more:false}),call:async(action,args)=>{if(action==='hr_gmail_checkpoint')return {};chunkCalls.push(args);return 1;}});
+ assert.deepEqual(chunked,{processed:2,has_more:false});
+ assert.equal(chunkCalls.length,2);
+ assert.equal(chunkCalls[0].advance,false);
+ assert.equal(chunkCalls[1].advance,true);
+ assert.equal(chunkCalls[0].page.messages.length,1);
+ assert.deepEqual(chunkCalls[0].page.cursor,{history_id:'700'});
  assert.equal((await call(sync,'read_view',{view:'hr_mail'})).error,true);
  assert.equal((await call(rw,'read_view',{view:'hr_mail',filters:{message_key:gmailMail.key}})).data.count,1);
  assert.equal((await call(delivery,'read_view',{view:'hr_mail'})).error,true);

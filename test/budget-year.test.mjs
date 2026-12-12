@@ -255,10 +255,31 @@ for (const f of walk('web/src')) {
   const s = readFileSync(f, 'utf8');
   assert.ok(!/#\/(caps|desk)\b/.test(s.replace(/\/\/.*$/gm, '')), `${f} 不再有指向 #/caps、#/desk 的链接`); n++;
 }
+// 待办在库里算（0342 todo_t1_home → my_todo_all → api.my_todo），首页照 api.my_todo 显示：用库里的虚构数据查各人的待办
+{
+  const todo = async (who, kinds) => (await as(ME[who].id, () => q('select kind, obj_id, link from api.my_todo where kind = any($1) order by kind, link', [kinds]))).map((r) => [r.kind, r.obj_id, r.link]);
+  const [{ id: cat }] = await q('select id from budget_category order by id limit 1');
+  // 2031 执行中：一条提高上限、一条调剂待审批
+  await q("insert into budget_year(year, due_date, stage, issued_at) values (2031, '2031-01-15', 'issued', '2031-03-01')");
+  const [{ id: b31 }] = await q("insert into project_budget(year, project_id, status, submitted_at, issued_at) values (2031, $1, 'submitted', '2031-01-10', '2031-02-01') returning id", [P1]);
+  const [{ id: l1 }] = await q("insert into project_budget_line(budget_id, category_id, purpose, applied, fixed) values ($1, $2, '虚构用途一', 100000, 100000) returning id", [b31, cat]);
+  const [{ id: l2 }] = await q("insert into project_budget_line(budget_id, category_id, purpose, applied, fixed) values ($1, $2, '虚构用途二', 100000, 100000) returning id", [b31, cat]);
+  const [{ id: cr }] = await q("insert into cap_request(year, project_id, amount, reason, status, requested_by) values (2031, $1, 300000, '虚构理由', 'pending', $2) returning id", [P1, TO]);
+  const [{ id: sh }] = await q("insert into budget_shift(year, project_id, from_line, to_line, amount, note, status, requested_by) values (2031, $1, $2, $3, 50000, '虚构说明', 'pending', $4) returning id", [P1, l1, l2, TO]);
+  assert.deepEqual(await todo('中心负责人', ['cap_request', 'budget_shift']), [['budget_shift', sh, '#/budget-year/2031/07'], ['cap_request', cr, '#/budget-year/2031/07']], '待办：提高上限、调剂的审批进第 07 步执行'); n++;
+  for (const k of ['财务岗', '课题负责人']) { assert.deepEqual(await todo(k, ['cap_request', 'budget_shift']), [], `待办：${k}没有提高上限、调剂的审批`); n++; }
+  // 2032 评定完成：课题已提交、未核算
+  await q("insert into budget_year(year, due_date, stage) values (2032, '2032-01-15', 'fixed')");
+  const [{ id: b32 }] = await q("insert into project_budget(year, project_id, status, submitted_at) values (2032, $1, 'submitted', '2032-01-10') returning id", [P1]);
+  assert.deepEqual(await todo('财务岗', ['budget_issue_wait']), [['budget_issue_wait', b32, '#/budget-year/2032/04']], '待办：待核算进第 04 步核算'); n++;
+  assert.deepEqual(await todo('课题负责人', ['budget_issue_wait']), [], '待办：课题负责人没有待核算'); n++;
+  // 2033 申报中：课题负责人的待申报；退回后是已退回，都进课题页「预算」一栏
+  await q("insert into budget_year(year, due_date, stage) values (2033, '2033-01-15', 'declare')");
+  assert.deepEqual(await todo('课题负责人', ['budget_declare', 'budget_returned']), [['budget_declare', P1, `#/topic/${P1}/budget/2033`]], '待办：课题负责人的待申报进课题页「预算」一栏'); n++;
+  await q("insert into project_budget(year, project_id, status, return_note) values (2033, $1, 'returned', '虚构退回原因')", [P1]);
+  assert.deepEqual(await todo('课题负责人', ['budget_declare', 'budget_returned']), [['budget_returned', P1, `#/topic/${P1}/budget/2033`]], '待办：已退回进课题页「预算」一栏'); n++;
+}
 const home = readFileSync('web/src/pages/Home.tsx', 'utf8');
-assert.ok(home.includes("href: yearHref(c.year, '07')") && home.includes("href: yearHref(s.year, '07')"), '待办：提高上限、调剂的审批进第 07 步执行'); n++;
-assert.ok(home.includes("go: t('核算'), href: budgetHref(y.year, '04')"), '待办：待核算进第 04 步核算'); n++;
-assert.ok(home.includes("href = topicHref(p.id, 'budget', y.year)") && /tag: t\('待申报'\)[^\n]*href \}\);/.test(home), '待办：课题负责人的待申报、已退回进课题页「预算」一栏'); n++;
 assert.ok(home.includes("const budgetHref = (year: number | undefined, step: '' | '01' | '02' | '03' | '04' | '05' | '06' | '07' | '08') => (seesStaff ? yearHref(year, step) : topicHref('mine', 'budget', year));"), '财务纵览：财务岗进年度预算，成员进本人课题的预算一栏'); n++;
 const pj = readFileSync('web/src/pages/Project.tsx', 'utf8');
 assert.ok(pj.includes("href={yearHref(year, run ? '07' : y.stage === 'declare' ? '02' : '04', `p=${r.id}`)}>{t('到年度预算')}"), '课题页：财务岗、中心负责人有「到年度预算」，定位到本课题'); n++;

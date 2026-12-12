@@ -26,6 +26,10 @@ export function LaborPanel({ topic, year, units, persons, setAct, reload }: {
       { name: 'note', label: t('说明（选填）'), required: false },
     ],
     run: (v) => rpc('propose_labor', { line: l.id, person: v.person, month: `${v.month}-01`, amount: v.amount, note: v.note || null }).then(done) });
+  const resubmitAct = (e: LaborEntry): Act => ({ title: t('改后重交：{0}', { 0: e.person_name }), submitLabel: t('重交'),
+    hint: t('退回的劳务改金额或说明后重新提报，由财务岗再确认。'),
+    fields: [{ name: 'amount', label: t('金额（元）'), type: 'number', value: String(e.amount) }, { name: 'note', label: t('说明（选填）'), required: false, value: e.note ?? '' }],
+    run: (v) => rpc('resubmit_labor', { id: e.id, amount: v.amount, note: v.note || null }).then(done) });
   const withdrawAct = (e: LaborEntry): Act => ({ title: t('撤回提报：{0}', { 0: e.person_name }), submitLabel: t('撤回'), danger: true, fields: [],
     run: () => rpc('withdraw_labor', { id: e.id }).then(done) });
   return (
@@ -45,7 +49,7 @@ export function LaborPanel({ topic, year, units, persons, setAct, reload }: {
                 <tr key={e.id} data-entry={e.id}><td>{ymOf(e.month)}</td><td>{e.person_name}</td><td className="r">{money(e.amount)}</td>
                   <td><Badge tone={LABOR_STATUS[e.status][1]}>{LABOR_STATUS[e.status][0]}</Badge>{e.source === 'salary' && <span className="sub2">{t('工资条计入')}</span>}</td>
                   <td className="wrap">{e.note ?? ''}{e.status === 'returned' && e.decide_note && <span className="sub2 neg">{t('退回原因：')}{e.decide_note}</span>}</td>
-                  <td className="r">{e.can_withdraw && <button className="ghost sm" onClick={() => setAct(withdrawAct(e))}>{t('撤回')}</button>}</td></tr>))}</tbody>
+                  <td className="r">{e.can_withdraw && e.status === 'returned' && e.source === 'topic' && <button className="sm" onClick={() => setAct(resubmitAct(e))}>{t('改后重交')}</button>}{e.can_withdraw && <button className="ghost sm" onClick={() => setAct(withdrawAct(e))}>{t('撤回')}</button>}</td></tr>))}</tbody>
             </table></div>}
           </div>);
       })}

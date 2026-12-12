@@ -450,10 +450,16 @@ function Settings({ m, sync, tr, people, setAct, onClose }: { m: Meeting; sync?:
       <button className="sm ghost" onClick={() => setAct({ title: t('挂纪要链接'), label: t('保存'), fields: [{ name: 'link', label: t('飞书妙记或录屏的链接'), required: false, value: m.minutes_link ?? '' }], run: (v) => rpc('set_minutes', { event: m.id, link: v.link || null }) })}>{t('挂纪要链接')}</button>
     </div>
     {m.minutes_link && <p><a href={m.minutes_link} target="_blank" rel="noreferrer">{t('飞书妙记或录屏 →')}</a></p>}
+    {m.open && !m.present && !(m.roll ?? []).length && !m.minutes_link && <p className="dk-row"><button className="sm ghost" onClick={() => setAct({ title: t('撤销开会：{0}', { 0: meetingName(m) }), label: t('撤销开会'),
+      hint: t('开会以后还没有人签到、没有纪要、没有记入质疑的，可以撤销，回到开会前：排期的那一场回到已排期，到点重新开会；误点补建的临时场次一并删掉。已经签到、写了纪要、记入质疑或已到开会时间的不能撤销。'),
+      fields: [], run: () => rpc('undo_meeting_open', { event: m.id }) })}>{t('撤销开会')}</button></p>}
     {(sync?.sync_unmatched ?? []).length > 0 && <p className="dk-hint">{t('参会名单里对不上账号的：')}{(sync?.sync_unmatched ?? []).map((n) => <button key={n} className="ghost sm" style={{ margin: '2px 4px' }} onClick={() => setAct({ title: t('认领：{n}', { n }), label: t('认领'),
       hint: t('选出这个名字对应的成员，即为其签到；以后用这个名字的自动对上。'), fields: [{ name: 'user', label: t('成员'), options: ppl }], run: (v) => rpc('claim_name', { event: m.id, name: n, user: v.user }) })}>{n}</button>)}</p>}
     {!m.open && <p className="dk-hint">{t('录音补漏（选用）：')}{!tr ? t('散会约 1–2 小时后取飞书妙记或 Zoom 云录制的逐字稿，从中找出会上提的质疑，放进各份的「质疑」页待记入，讨论结束后 7 天内可记入。')
       : !tr.body ? t('还没取到逐字稿（已试 {tries} 次）。{0}', { tries: tr.tries, 0: tr.note ?? '' }) : !tr.extracted_at ? t('已取到逐字稿 {chars} 字，正在找会上提的质疑。', { chars: tr.chars }) : t('已从逐字稿里找到 {0} 条质疑，在各份的「质疑」页核对。{1}', { 0: tr.drafts ?? 0, 1: tr.extract_note ?? '' })}</p>}
+    {!m.open && tr?.extracted_at && (tr.confirmed_at
+      ? <p className="dk-hint">{t('录音整理已由 {0} 核对完毕，录音整理币按组织者平分。', { 0: tr.confirmed_by_name ?? '—' })}</p>
+      : <div className="dk-row"><button className="sm" onClick={() => setAct({ title: t('录音整理核对完毕'), label: t('核对完毕'), hint: t('各份的「质疑」页都核对过、该记入的已记入后再点。点了以后记录音整理币，按本场的组织者平分。'), fields: [], run: () => rpc('confirm_transcript', { event: m.id }) })}>{t('核对完毕')}</button></div>)}
   </aside>;
 }
 

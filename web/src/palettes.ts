@@ -45,3 +45,16 @@ export function triedPalette(): Palette | null {
 }
 // 页面加载时恢复试用中的配色
 export function restorePalette() { const p = triedPalette(); if (p) tryPalette(p.code); }
+
+// 全站配色（0542）：中心负责人在「设置 › 投票结果」采用配色投票的结果后，所有人按这一套显示；本人试用的仍优先
+export function applySitePalette(code: string | null | undefined) {
+  const p = PALETTES.find((x) => x.code === code);
+  let el = document.getElementById('palette-site') as HTMLStyleElement | null;
+  if (!p || p.code === CURRENT) { el?.remove(); return; }
+  if (!el) {
+    el = document.createElement('style'); el.id = 'palette-site';
+    const tried = document.getElementById('palette-try');
+    if (tried) document.head.insertBefore(el, tried); else document.head.appendChild(el);
+  }
+  el.textContent = css(p);
+}

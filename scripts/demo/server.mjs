@@ -14,7 +14,8 @@ import { RPC, VIEWS } from '../../worker/src/index.ts';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const [file, portArg] = process.argv.slice(2);
 if (!file || !existsSync(file)) { console.log('用法：node scripts/demo/server.mjs <演示数据库.tgz> [端口]'); process.exit(1); }
-const db = new PGlite({ loadDataDir: new Blob([readFileSync(file)]) });
+// date 列与 Worker 一致按 'YYYY-MM-DD' 字符串返回（PGlite 默认解析成 Date，序列化后带 T00:00:00Z，前端按日期比较就对不上）
+const db = new PGlite({ loadDataDir: new Blob([readFileSync(file)]), parsers: { 1082: (x) => x } });
 await db.exec(readFileSync(path.join(root, 'scripts/demo/polish.sql'), 'utf8'));
 // 演示环境里登记日、登记时段都按真实规则
 const dist = path.join(root, 'web/dist');
@@ -30,7 +31,8 @@ async function asUser(uid, fn) {
 }
 function rpcArgs(spec, body) {
   return spec.map(([, type], i) => {
-    const v = body[spec[i][0]];
+    // 与 Worker 一致：参数名可写「新名|旧名」，取先给了值的那个
+    const v = spec[i][0].split('|').map((k) => body[k]).find((x) => x !== undefined && x !== null && x !== '');
     if (v === undefined || v === null || v === '') return null;
     if (type === 'jsonb') return JSON.stringify(v);
     if (type.endsWith('[]')) return `{${(Array.isArray(v) ? v : String(v).split(',').filter(Boolean)).map((x) => `"${String(x).replace(/["\\]/g, '\\$&')}"`).join(',')}}`;

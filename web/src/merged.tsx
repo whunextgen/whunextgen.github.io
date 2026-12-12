@@ -26,6 +26,9 @@ import { PalettePoll } from './pages/Palette';
 import { Naming } from './pages/Naming';
 import { FeedbackPage } from './feedback';
 import { FeedbackRoutePage } from './pages/FeedbackRoute';
+import { ReleasesPage } from './pages/Releases';
+import { RuleParamsPage } from './pages/RuleParams';
+import { AuditPage } from './pages/System';
 import { Talent } from './pages/hr/Talent';
 import { Onboarding } from './pages/hr/Onboarding';
 import { InterviewCalendar } from './pages/hr/InterviewCalendar';
@@ -61,11 +64,14 @@ function body(item: Item, tab: string, arg: string, me: Me): ReactNode {
     case 'tasks/rotation': return <RotationPage me={me} />;
     case 'admin/': return <Admin me={me} />;
     case 'admin/rules': return <Rules me={me} />;
+    case 'admin/params': return <RuleParamsPage me={me} />;
+    case 'admin/audit': return <AuditPage me={me} />;
     case 'admin/history': return <History staff={can(me, 'read.legacy')} />;
     // 配色投票、中台征名已结束：只读看结果，不出投票、提名按钮
     case 'admin/polls': return <><PalettePoll readOnly /><Naming readOnly /></>;
     case 'feedback/': return <FeedbackPage me={me} />;
     case 'feedback/routes': return <FeedbackRoutePage me={me} />;
+    case 'feedback/releases': return <ReleasesPage me={me} />;
   }
   return null;
 }

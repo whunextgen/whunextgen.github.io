@@ -7,7 +7,7 @@ import { t, tn } from './i18n';
 interface Quota { year: number; kind: string; kind_label: string; quota: number | null; used: number }
 interface Admission { id: string; seq: number; year: number; name: string; kind: string; kind_label: string; needs_vote: boolean; school: string | null; direction: string | null; intro: string; link: string | null;
   recommender: string; recommender_name: string; status: 'pending' | 'voting' | 'recommended' | 'admitted' | 'declined' | 'withdrawn'; decided_by_name: string | null; decided_at: string | null; decision_note: string | null;
-  created_at: string; motion_id: string | null; motion_seq: number | null; can_withdraw: boolean; can_confirm: boolean; can_decide: boolean }
+  created_at: string; motion_id: string | null; motion_seq: number | null; can_withdraw: boolean; can_confirm: boolean; can_decide: boolean; unit_id: string | null; unit_name: string | null }
 interface Newcomer { person_id: string; name: string; kind_label: string | null; joined_on: string; days: number; units: string | null; flagged: boolean }
 interface Review { id: string; term: string; user_id: string; user_name: string; rank_label: string; track: 'group' | 'collab'; status: 'open' | 'voting' | 'leave_pending' | 'done';
   conclusion: string | null; conclusion_label: string | null; opinion: string | null; goals: string | null; goals_due: string | null; goals_met: boolean | null; goals_note: string | null;
@@ -25,11 +25,13 @@ const plus = (n: number) => new Date(Date.now() + n * 864e5 + 8 * 3600e3).toISOS
 const LAB = { normal: t('正常'), improve: t('需改进'), leave: t('建议退组') } as Record<string, string>;
 
 export function MembersPage({ me }: { me: Me }) {
-  const { data, error, reload } = useViews<{ quota: Quota[]; adm: Admission[]; newc: Newcomer[]; rev: Review[]; rec: Record_[]; people: PeoplePick[] }>(
-    { quota: ['admission_quota'], adm: ['admission'], newc: ['newcomer'], rev: ['term_review'], rec: ['term_record'], people: ['people_pick'] });
+  const { data, error, reload } = useViews<{ quota: Quota[]; adm: Admission[]; newc: Newcomer[]; rev: Review[]; rec: Record_[]; people: PeoplePick[]; proj: { id: string; name: string; layer: string; active: boolean }[] }>(
+    { quota: ['admission_quota'], adm: ['admission'], newc: ['newcomer'], rev: ['term_review'], rec: ['term_record'], people: ['people_pick'], proj: ['project'] });
   const [act, setAct] = useState<Act | null>(null);
   const [tab, setTab] = useState<'join' | 'term'>('join');
   if (!data) return <Loading error={error} />;
+  // 拟加入的研究单元：在办的研究单元
+  const units = data.proj.filter((p) => p.layer === 'paper' && p.active).sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((p): [string, string] => [p.id, p.name]);
   const people = [...data.people].sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((p): [string, string] => [p.id, p.name]);
   // 考核人须为 Researcher 及以上，且不是被考核人本人（#76）
   const reviewerPick = (self: string) => [...data.people].filter((p) => p.id !== self && ['researcher', 'rising_star', 'pi', 'director'].includes(p.rank ?? '')).sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((p): [string, string] => [p.id, p.name]);
@@ -41,17 +43,24 @@ export function MembersPage({ me }: { me: Me }) {
 
   const submitAct = (): Act => ({ title: t('推荐加入'), label: t('提交'), hint: <>{t('加入中心即为 Intern（RI），不做小任务。博士研究生、博士后、研究助理在中心负责人确定的年度名额内推荐，由正则列入联席会议议程表决，决议生效后由中心负责人决定； 硕士研究生、研究实习生、访问学生由人事确认建档。建档后本人用飞书登录即可使用，加入后第一期内写出开题稿。与申请人有私人关系的，在联席会议表决时申报回避。')}</>,
     fields: [{ name: 'name', label: t('姓名') }, { name: 'kind', label: t('类别'), options: KINDS }, { name: 'school', label: t('学校或单位（选填）'), required: false }, { name: 'dir', label: t('研究方向（选填）'), required: false },
-      { name: 'intro', label: t('推荐理由：研究兴趣、已有工作、拟参与的课题或研究单元'), type: 'area' }, { name: 'link', label: t('主页、简历或作品链接（选填）'), required: false }],
-    run: (v) => rpc('submit_admission', { name: v.name, kind: v.kind, school: v.school || null, direction: v.dir || null, intro: v.intro, link: v.link || null }) });
+      { name: 'intro', label: t('推荐理由：研究兴趣、已有工作、拟参与的课题或研究单元'), type: 'area' }, { name: 'link', label: t('主页、简历或作品链接（选填）'), required: false },
+      { name: 'unit', label: t('拟加入的研究单元（选填）'), required: false, options: units }],
+    run: async (v) => {
+      const id = await rpc('submit_admission', { name: v.name, kind: v.kind, school: v.school || null, direction: v.dir || null, intro: v.intro, link: v.link || null });
+      if (v.unit) await rpc('set_admission_unit', { id, unit: v.unit });
+    } });
 
   const AdmRow = ({ a }: { a: Admission }) => (
     <li style={{ marginBottom: 10 }}><b>{a.name}</b> · {a.kind_label}{a.school ? ` · ${a.school}` : ''}{a.direction ? ` · ${a.direction}` : ''} <Badge tone={ADM[a.status][0]}>{ADM[a.status][1]}</Badge>
       <div className="sub2" style={{ marginLeft: 0 }}>{tn('第 {seq} 号 · 推荐人 {recommender_name} ·', { seq: a.seq, recommender_name: a.recommender_name })} {day(a.created_at)}{a.motion_seq ? <> · <a href={`#/motion/${a.motion_id}`}>{tn('联席会议第 {motion_seq} 号', { motion_seq: a.motion_seq })}</a></> : null}</div>
       <div className="sub2" style={{ marginLeft: 0 }}>{a.intro}{a.link && <> <a href={a.link} target="_blank" rel="noreferrer">{t('材料')}</a></>}</div>
+      {a.unit_name && <div className="sub2" style={{ marginLeft: 0 }}>{t('拟加入的研究单元：')}{a.unit_id ? <a href={`#/unit/${a.unit_id}`}>{a.unit_name}</a> : a.unit_name}</div>}
       {a.decision_note && <div className="sub2" style={{ marginLeft: 0 }}>{t('说明：')}{a.decision_note}</div>}
       <div className="ir-acts">
+        {['pending', 'voting', 'recommended'].includes(a.status) && (a.recommender === me.id || me.perms.includes('people.manage')) && <button className="sm ghost" onClick={() => setAct({ title: t('拟加入的研究单元：{name}', { name: a.name }), label: t('保存'),
+          fields: [{ name: 'unit', label: t('研究单元（留空为不定）'), required: false, value: a.unit_id ?? '', options: units }], run: (v) => rpc('set_admission_unit', { id: a.id, unit: v.unit || null }) })}>{t('拟加入的研究单元')}</button>}
         {a.can_withdraw && <button className="sm ghost" onClick={() => setAct({ title: t('撤回：{name}', { name: a.name }), label: t('撤回'), danger: true, fields: [], run: () => rpc('withdraw_admission', { id: a.id }) })}>{t('撤回')}</button>}
-        {a.can_confirm && <><button className="sm" onClick={() => setAct({ title: t('确认建档：{name}', { name: a.name }), label: t('建档'), hint: t('建一条在岗档案，身份为 Intern（RI），加入日期为今天。本人首次飞书登录时，请在人员档案里并入这一条。'), fields: [{ name: 'n', label: t('说明（选填）'), required: false }],
+        {a.can_confirm && <><button className="sm" onClick={() => setAct({ title: t('确认建档：{name}', { name: a.name }), label: t('建档'), hint: t('建一条在岗档案，身份为 Intern（RI），加入日期为今天，并自动发起入职办理；填了拟加入的研究单元的，单元负责人会收到「开始试做或加入名单」的任务。本人首次飞书登录时，请在人员档案里并入这一条。'), fields: [{ name: 'n', label: t('说明（选填）'), required: false }],
           run: (v) => rpc('confirm_admission', { id: a.id, accept: true, note: v.n || null }) })}>{t('确认建档')}</button>
           <button className="sm ghost" onClick={() => setAct({ title: t('不予建档：{name}', { name: a.name }), label: t('不予建档'), danger: true, fields: [{ name: 'n', label: t('原因'), type: 'area' }], run: (v) => rpc('confirm_admission', { id: a.id, accept: false, note: v.n }) })}>{t('不予建档')}</button></>}
         {a.can_decide && <><button className="sm" onClick={() => setAct({ title: t('决定接收：{name}', { name: a.name }), label: t('接收'), hint: t('接收的，建档为 Intern（RI），以后按成长路径认定身份；并通知人事在本人首次登录时并入档案。'), fields: [{ name: 'n', label: t('说明（选填）'), required: false }],

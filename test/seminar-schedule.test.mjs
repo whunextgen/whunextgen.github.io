@@ -280,7 +280,8 @@ assert.equal((await q("select count(*)::int c from attend_event where kind='semi
 await call(O1, 'select end_meeting($1)', [man]);                                                       // 组织者可以提前散会
 assert.equal((await q('select status from meeting_session where id=$1', [S4]))[0].status, 'done'); n++;
 const unsched = (await call(D, "select open_meeting('seminar','fin',null) id"))[0].id;
-assert.equal((await q('select count(*)::int c from meeting_session where event_id=$1', [unsched]))[0].c, 0); n++;
+// 没有排期的（0381）：补建一场临时场次，签到通知、现场卡片照常
+assert.deepEqual((await q('select source, status from meeting_session where event_id=$1', [unsched])).map((r) => [r.source, r.status]), [['adhoc', 'open']]); n++;
 await call(D, 'select end_meeting($1)', [unsched]);
 
 // ---------- 中心日历：正则排的写到日历（队列），日历上的读进正则 ----------
@@ -375,10 +376,11 @@ at('2026-12-15T20:32:00+08:00'); await tick();
 rows = await fresh();
 assert.equal(texts(rows, /^研讨会取消：.*「金融」/).length, 1); n++;                   // 金融那一场发过征稿，取消要通知
 assert.equal(texts(rows, /^研讨会取消：.*「医疗」/).length, 0); n++;                   // 12-24 那次还没征稿，不通知
-// 正则取消的：日历上删掉那一次（日历上原有的例会，删的是那一次）
+// 正则取消的：日历上原有的例会（别人建的）不删，只取消正则这边（0381，与改期只动正则这边一致）
 await call(O1, 'select cancel_session($1,null)', [S7]);
 const d7 = (await call(null, 'select * from calendar_push_todo()')).find((x) => x.session_id === S7);
-assert.deepEqual([d7.act, d7.cal_event_id, d7.own_event], ['delete', 'demo_rec_cog_2', false]); n++;
+assert.equal(d7, undefined); n++;
+assert.equal((await q('select status from meeting_session where id=$1', [S7]))[0].status, 'cancelled'); n++;
 // 对照表由中心负责人维护
 await raises(/中心负责人/, () => call(O1, "select save_calendar_title('虚构例会','seminar','cog')"));
 await call(D, "select save_calendar_title('虚构例会','seminar','cog')");

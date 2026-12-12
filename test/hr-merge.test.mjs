@@ -158,7 +158,7 @@ for (const f of [...walk('web/src'), 'worker/src/index.ts']) {
   assert.ok(!OLD_HR_LINK.test(readFileSync(f, 'utf8').split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n')), `${f} 还有指向旧地址的链接`); n++;
 }
 const tasks = readFileSync('web/src/pages/Tasks.tsx', 'utf8');
-assert.ok(!tasks.includes('selection?case') && !tasks.includes('selection[?]'), '任务里没有 #/selection 的死链'); n++;
+assert.ok(tasks.includes("type === 'gh_issue'") && tasks.includes('#/motion/') && tasks.includes('selection[?]case'), '任务保留 gh_issue、决议链接和历史 selection 匹配'); n++;
 assert.ok(tasks.includes('#/hr/') && tasks.includes('办理此事项'), '任务里人事的旧办理链接照旧认，跳到新栏'); n++;
 const guide = readFileSync('web/src/guide.tsx', 'utf8');
 for (const to of ['/hire', '/hire/interview', '/hire/candidate', '/hr/summary']) { assert.ok(guide.includes(`['${to}'`), `使用指南的入口 ${to}`); n++; }

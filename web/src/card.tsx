@@ -21,9 +21,9 @@ interface TodayMine { day: string; period_start: string; day_no: number; rev_don
 interface Challenge { code: string; seq: number; title: string; detail: string | null; need: number; reward: string; progress: number; semester: string }
 interface TitleMine { code: string; seq: number; name: string; rule: string; earned: boolean }
 interface PraiseRow { id: string; from_user: string; from_name: string; to_user: string; to_name: string; virtue: 'yuan' | 'heng' | 'li' | 'zhen'; period_start: string; note: string | null; created_at: string }
-interface CoinMine { balance: string; expiring: string; next_expiry: string | null; price: string | null; rate: string | null; salary: string | null; nominal?: string; real?: string }
+interface CoinMine { balance: string; expiring: string; next_expiry: string | null; price: string | null; rate: string | null; salary: string | null; nominal?: string; real?: string; real_frozen?: string }
 interface TaskRule { code: string; label: string; amount: string; quarter_cap: number | null; streak: Record<string, number> | null; unit: string | null; sort: number; quarter_total_cap: string }
-interface TaskAward { id: string; user_id: string; code: string; label: string; amount: string; q_start: string; note: string | null; created_at: string }
+interface TaskAward { id: string; user_id: string; code: string; label: string; amount: string; q_start: string; note: string | null; created_at: string; capped?: string | null }
 interface CoinRow { id: string; kind: 'salary' | 'mint' | 'invest' | 'expire' | 'adjust' | 'task'; amount: string; expires_on: string | null; project_name: string | null; note: string | null; created_at: string }
 interface PeriodRec { period_start: string; lecture: number | null; seminar: number | null; biweekly: number | null; snapshot: number }
 interface Act { title: string; hint?: ReactNode; label: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
@@ -46,8 +46,8 @@ export const cardViews = (uid: string) => ({
   trules: v('coin_task_rule'), tawards: v('coin_task_award'), marks: v('calendar_mark'), dpref: v('daily_card_pref'), applyOpen: v('apply_open'),
 });
 
-export function MyCard({ me, todoCount, todo, register, requests, petty, initiated }: {
-  me: Me; todoCount: number; todo: ReactNode; register: ReactNode; requests: ReactNode; petty: ReactNode; initiated: number }) {
+export function MyCard({ me, todoCount, todo, register, requests, petty, cluster, initiated }: {
+  me: Me; todoCount: number; todo: ReactNode; register: ReactNode; requests: ReactNode; petty: ReactNode; cluster: ReactNode; initiated: number }) {
   const { data, error, reload } = useViews<{ people: PathPerson[]; tasks: PathTask[]; attrs: PersonAttr[]; td: TodayMine[]; daily: DailyRow[]; rec: PeriodRec[]; queries: Query[];
     ch: Challenge[]; titles: TitleMine[]; praise: PraiseRow[]; coin: CoinMine[]; ledger: CoinRow[]; shares: UnitShare[]; pools: UnitPool[]; projects: Project[]; tags: ProjectTag[]; pick: PeoplePick[]; seminars: Seminar[]; tp: { key: string; value: unknown }[]; trules: TaskRule[]; tawards: TaskAward[]; marks: { held_on: string; kind: string; label: string; starts_at: string | null }[]; dpref: { on: boolean; running: boolean }[]; applyOpen: ApplyOpen[] }>({
     ...cardViews(me.id) });
@@ -149,7 +149,7 @@ export function MyCard({ me, todoCount, todo, register, requests, petty, initiat
           {/* 开着征稿、本人还没提交报告申请的场次（0275）：一步直达 */}
           {data.applyOpen.filter((x) => x.eligible && !x.applied).map((x) => <div key={x.session_id} className="ir-acts" style={{ alignItems: 'center' }}>
             <a className="btn sm" href={x.url}>{word('pitchSubmit')}</a><span>{t('{seminar_name}主题研讨会 · {starts_at} 开会 · {0}截止', { seminar_name: x.seminar_name, starts_at: x.starts_at, 0: word('pitch') })} {x.cfp_until}{t('（北京时间）')}</span></div>)}</section>
-        <nav className="ir-nav">{[['ir-today', t('当日')], ['ir-attr', t('属性')], ['ir-todo', t('待办')], ['ir-reg', t('本期登记')], ['ir-tasks', t('任务列表')], ['ir-req', t('本人的支出申请')], ['ir-petty', t('本人的备用金和资源申领')], ['ir-share', t('份额')]]
+        <nav className="ir-nav">{[['ir-today', t('当日')], ['ir-attr', t('属性')], ['ir-todo', t('待办')], ['ir-reg', t('本期登记')], ['ir-tasks', t('任务列表')], ['ir-req', t('本人的支出申请')], ['ir-petty', t('本人的备用金和资源申领')], ['ir-cluster', t('集群账号')], ['ir-share', t('份额')]]
           .map(([id, n]) => <a key={id} href={`#/`} onClick={(e) => { e.preventDefault(); const el = document.getElementById(id); if (!el) return; el.scrollIntoView({ behavior: 'smooth' }); if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1'); el.focus({ preventScroll: true }); }}>{n}</a>)}</nav>
 
         <section className="ir-t ir-full" id="ir-today">
@@ -205,6 +205,7 @@ export function MyCard({ me, todoCount, todo, register, requests, petty, initiat
 
         <section className="ir-t ir-half" id="ir-req"><div className="ir-mono"><span>{t('本人的支出申请')}</span><a href="#/requests">{t('全部申请 →')}</a></div>{requests}</section>
         <section className="ir-t ir-half" id="ir-petty"><div className="ir-mono"><span>{t('本人的备用金和资源申领')}</span><a href="#/resource">{t('资源申领 →')}</a></div>{petty}</section>
+        <section className="ir-t ir-full" id="ir-cluster"><div className="ir-mono"><span>{t('集群账号 · GPU 集群的登录用户名')}</span><span>{t('全中心只登记一次')}</span></div>{cluster}</section>
 
         <section className="ir-t ir-third" id="ir-share">
           <div className="ir-mono"><span>{t('我在各研究单元的份额')}</span><span>{rate != null ? t('铸造率 {rate}', { rate }) : t('铸造率未挂牌')}</span></div>
@@ -221,6 +222,7 @@ export function MyCard({ me, todoCount, todo, register, requests, petty, initiat
           <div className="ir-mono"><span>{t('名义币 · 实际币')}</span><span>{coin?.salary != null ? t('每期发放 {0} 名义币', { 0: n1(coin.salary) }) : t('本身份的发放额度未定')}</span></div>
           <div className="ir-num">{n1(coin?.nominal)}<i> {t('名义币')}</i></div>
           <div className="ir-num" style={{ fontSize: 30, marginTop: 2 }}>{n1(coin?.real)}<i> {t('实际币（不过期）')}</i></div>
+          {num(coin?.real_frozen) > 0 && <p className="ir-hint">{t('另有 {0} 实际币已冻结：离开中心期间不能投入或兑换，重新在岗后恢复。', { 0: n1(coin?.real_frozen) })}</p>}
           <div className="ir-kv"><span>{t('季末作废')}<b>{n1(coin?.nominal)}</b></span><span>{t('最近到期日')}<b>{coin?.next_expiry ? day(coin.next_expiry) : '—'}</b></span><span>{t('卡时标价')}<b>{price ? t('{0} / 卡时', { 0: n1(price) }) : t('未定')}</b></span></div>
           {num(coin?.balance) > 0 ? <div className="ir-acts"><button className="sm" onClick={() => setAct(investAct())}>{t('投给研究单元')}</button></div> : null}
           {data.ledger.length > 0 && <ul className="ir-sc">{[...data.ledger].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 5).map((l) =>
@@ -232,13 +234,19 @@ export function MyCard({ me, todoCount, todo, register, requests, petty, initiat
             const rules = [...(data.trules ?? [])].sort((a, b) => a.sort - b.sort);
             return rules.length > 0 && <details className="ir-hint" style={{ marginTop: 8 }}><summary>{tn('做任务换币：本季度已得 {0} / 上限', { 0: <b>{n1(got)}</b> })} {n1(cap)}</summary>
               <ul className="ir-sc">{rules.filter((r) => !r.streak).map((r) => <li key={r.code}><span>{r.label}{r.quarter_cap ? t('（每季度最多 {quarter_cap} 次）', { quarter_cap: r.quarter_cap }) : ''}</span><em>+{n1(r.amount)}</em></li>)}
-                {rules.filter((r) => r.streak).map((r) => <li key={r.code}><span>{r.label}{t('：')}{Object.entries(r.streak ?? {}).map(([k, v]) => `${k}${r.unit === 'workday' ? t(' 天') : t(' 期')} +${v}`).join(t('，'))}</span><em /></li>)}</ul></details>; })()}
+                {rules.filter((r) => r.streak).map((r) => <li key={r.code}><span>{r.label}{t('：')}{Object.entries(r.streak ?? {}).map(([k, v]) => `${k}${r.unit === 'workday' ? t(' 天') : t(' 期')} +${v}`).join(t('，'))}</span><em /></li>)}</ul>
+              {mine.filter((a) => a.capped).slice(-3).map((a) => <p key={a.id} className="ir-hint">{a.capped}</p>)}</details>; })()}
           <p className="ir-hint">{tn('代币不是经费。在正则上做事（组织研讨会、提质疑、签到、写点评、登记双周表和日常、回应质疑等）就发名义币，连续做还有奖励；名义币当季有效，季末（1、4、7、10 月最后一天）作废。实际币由研究单元的成果按池子份额铸造，不过期，以后可开放兑换绩效。换资源要投给研究单元，投入后都成为研究单元的名义币，由负责人换 GPU 卡时（买后 {0}内有效）或 API 额度；投出时先扣快过期的名义币。', { 0: hoursValid(data.tp) })}</p>
         </section>
         <section className="ir-t ir-third">
           <div className="ir-mono"><span>{t('嘉许 · 每期限两次')}</span><span>{tn('本期尚可给出 {0} 次', { 0: Math.max(0, 2 - gaveNow) })}</span></div>
           <div className="ir-pz">{VIRTUE.map(([k, g, w]) => <div key={k}><b>{g}</b><span>{gotPraise(k)}</span><small>{w}</small></div>)}</div>
           {gaveNow < 2 && <div className="ir-acts"><button className="sm ghost" onClick={() => setAct(praiseAct())}>{t('嘉许一位同伴')}</button></div>}
+          {gaveNow > 0 && <ul className="ir-sc">{data.praise.filter((x) => x.from_user === me.id && x.period_start === per).map((x) =>
+            <li key={x.id}><span>{t('本期给 {to_name}', { to_name: x.to_name })}</span>
+              <em><button className="sm ghost" onClick={() => setAct({ title: t('撤回嘉许'), label: t('撤回'), fields: [],
+                hint: t('撤回本期给 {to_name} 的这次嘉许（{0}），对方的这一项随之减去，本期可以再给一次。', { to_name: x.to_name, 0: VIRTUE.find(([k]) => k === x.virtue)?.[1] ?? '' }),
+                run: () => rpc('withdraw_praise', { id: x.id }) })}>{t('撤回')}</button></em></li>)}</ul>}
           {data.praise.filter((x) => x.to_user === me.id).length > 0 && <ul className="ir-sc">{data.praise.filter((x) => x.to_user === me.id).sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 4).map((x) =>
             <li key={x.id}><span>{x.from_name}{x.note ? t('：{note}', { note: x.note }) : ''}</span><em>{VIRTUE.find(([k]) => k === x.virtue)?.[1]}</em></li>)}</ul>}
         </section>

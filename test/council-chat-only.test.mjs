@@ -53,12 +53,20 @@ let rows = await fresh();
 assert.deepEqual(targets(rows, /^联席会议通知：/), DM); n++;                                 // 72 小时通知（附议程）
 assert.ok(texts(rows, /^联席会议通知：/).every((r) => [D, V1, V2].includes(r.user_id))); n++;   // 记下收件人，取件时按收件人重新定目标
 assert.ok(!rows.some((r) => r.target === 'group')); n++;
+// 没有飞书编号的成员私信收不到：页面上列出这些人的名字，不只在数据库日志里
+assert.deepEqual((await call(D, 'select unreachable_names from api.council_info'))[0].unreachable_names, ['虚构没登录的研究员']); n++;
 assert.ok(!(await openOf([M, O, H])).some((o) => rows.some((r) => r.target === o))); n++;   // 没有表决权的不发
 assert.equal(texts(rows, /^联席会议通知：/)[0].payload.card.title, '联席会议 · 通知'); n++;
+// 这几张卡片当作已经发出（原地改只改已发出的）
+await q("update feishu_outbox set status = 'sent', sent_at = now() where id = any($1) and payload ? 'card'", [rows.map((r) => Number(r.id))]);
 await edit(C1, '2026-12-01', '16:00');
 rows = await fresh();
 assert.deepEqual(targets(rows, /^联席会议时间更改：/), DM); n++;                             // 改期通知
 assert.ok(!rows.some((r) => r.target === 'group')); n++;
+// 改期时已发的私信卡片原地改：插入的改写条带 user_id，取件时按收件人现在的 union_id 重新定目标
+const cardEdits = rows.filter((r) => r.payload.edit_of != null);
+assert.equal(cardEdits.length, DM.length); n++;
+assert.ok(cardEdits.every((r) => [D, V1, V2].includes(r.user_id))); n++;
 const C2 = await council('2026-12-02', '15:00');
 await tick(); await fresh();
 await call(D, "select cancel_session($1,'虚构原因')", [C2]);

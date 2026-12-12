@@ -62,6 +62,17 @@ export class AldineSession {
       return body as T;
     }, init.timeout ?? ALDINE_TIMEOUT_MS);
   }
+  // 原样发一个请求（带本次登录的 Cookie，可加别的头）：给 Aldine 的 MCP 接口（JSON-RPC、可能回 SSE）、OAuth 授权用。到时报 AldineTimeout
+  async raw(path: string, init: { method?: string; headers?: Record<string, string>; body?: string; timeout?: number; cookie?: boolean } = {}): Promise<Response> {
+    if (this.closed) throw new AldineError('Aldine 会话已结束');
+    return withTimeout(async (signal) => {
+      try {
+        return await this.svc.fetch(AldineSession.request(this.site, path, { method: init.method, signal, body: init.body,
+          headers: { ...(init.cookie === false ? {} : { cookie: `${SESSION_COOKIE}=${this.cookie}` }), ...(init.headers ?? {}) } }));
+      } catch { if (signal.aborted) throw new AldineTimeout(); throw new AldineError('连不上 Aldine，可能隧道或服务没有在运行'); }
+    }, init.timeout ?? ALDINE_TIMEOUT_MS);
+  }
+  get origin() { return this.site; }
   // 取文件（编译出的 PDF）：超过 max 的不读完
   async bytes(path: string, max: number, timeout: number): Promise<Uint8Array> {
     return withTimeout(async (signal) => {

@@ -187,17 +187,19 @@ await st(A, s3, 'accepted');
 assert.equal(await cnt("select count(*) n from achievement a join milestone m on m.id = a.accept_id where m.submission_id = $1", [s3]), 1); n++;
 await st(A, s3, 'review');
 assert.equal(await cnt("select count(*) n from milestone where submission_id = $1 and kind = 'accept'", [s3]), 0); n++;
-assert.equal(await cnt('select count(*) n from achievement where project_id = $1', [U]), 3); n++;
+// 撤销录用不删成果（0373）：标为已撤回，没撤回的仍是 3 条
+assert.equal(await cnt('select count(*) n from achievement where project_id = $1 and withdrawn_at is null', [U]), 3); n++;
+assert.equal(await cnt('select count(*) n from achievement where project_id = $1 and withdrawn_at is not null', [U]), 1); n++;
 // 前作的录用只记点，不生成成果
 const sp = (await call(A, "select submission_save(null,$1,'prior','COLING','2026-09',null,'虚构前作','review',null,5,null,null,null) as id", [U]))[0].id;
 await st(A, sp, 'accepted');
 assert.equal(await cnt("select count(*) n from milestone where submission_id = $1 and kind = 'accept'", [sp]), 1); n++;
-assert.equal(await cnt('select count(*) n from achievement where project_id = $1', [U]), 3); n++;
+assert.equal(await cnt('select count(*) n from achievement where project_id = $1 and withdrawn_at is null', [U]), 3); n++;
 // 删录用点：那一轮改回在审；成果已有发表点的留下（录用链接置空），只靠录用点的去掉
 const s4 = (await call(A, "select submission_save(null,$1,'self','ICLR','2026-09',null,'虚构稿件四','review',null,10,null,null,null) as id", [U]))[0].id;
 const ma4 = await mark(A, { kind: 'accept', on: '2026-12-02', submission: s4 });
 await call(A, 'select milestone_delete($1)', [ma4]);
-assert.deepEqual([(await q('select status from submission where id = $1', [s4]))[0].status, await cnt("select count(*) n from achievement where title = '虚构稿件四'")], ['review', 0]); n++;
+assert.deepEqual([(await q('select status from submission where id = $1', [s4]))[0].status, await cnt("select count(*) n from achievement where title = '虚构稿件四' and withdrawn_at is null")], ['review', 0]); n++;
 await call(D, 'select milestone_delete($1)', [ma]);
 assert.deepEqual((await q("select accept_id, publish_id from achievement where title = '虚构稿件'"))[0], { accept_id: null, publish_id: mp }); n++;
 

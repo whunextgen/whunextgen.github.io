@@ -3,7 +3,7 @@
 import { createHmac } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync } from 'node:fs';
-import { assistEvent, assistBackfill, githubWebhook, feedbackReplySync, MCP_TOOLS, type Run, type Env } from '../src/index.ts';
+import { assistEvent, assistBackfill, githubWebhook, feedbackReplySync, sitePr, MCP_TOOLS, RPC, VIEWS, type Run, type Env } from '../src/index.ts';
 let bad = 0, n = 0; const ok = (c: unknown, name: string, extra = '') => { n++; if (!c) { bad++; console.log('FAIL', name, extra); } };
 
 // ---------- 认事件 ----------
@@ -79,6 +79,30 @@ const go2 = (async (url: string, init: any) => { sent.push({ url, body: JSON.par
   return new Response(JSON.stringify(url.endsWith('/comments') ? { id: 7001, html_url: 'https://github.com/example/repo/issues/90#issuecomment-7001' } : { closed_at: '2026-12-20T01:00:00Z' }), { status: 200 }); }) as unknown as typeof fetch;
 await feedbackReplySync(env, run, go2);
 ok(sent.length === 2 && sent[1].body.state === 'closed' && sent[1].body.state_reason === 'not_planned', '不需要改的记为 not_planned', JSON.stringify(sent));
+
+// ---------- 0400：按数字编号认人；议题删除或转移；网站新闻 PR 经 webhook 回来 ----------
+e = assistEvent('issues', { action: 'assigned', issue: is({ assignee: { login: 'Fake-Alpha', id: 9001 } }) }) as any;
+ok(e?.assignee === 'fake-alpha' && e.assignee_id === '9001', '指派带数字编号', JSON.stringify(e));
+ok((assistEvent('pull_request', { action: 'opened', pull_request: pr({ user: { login: 'fake-alpha', id: 9001 } }) }) as any)?.author_id === '9001', 'PR 作者带数字编号');
+e = assistEvent('issues', { action: 'transferred', issue: is(), changes: { new_issue: { html_url: 'https://github.com/other/repo/issues/3' } } }) as any;
+ok(e?.action === 'transferred' && e.new_url === 'https://github.com/other/repo/issues/3', '转移带新地址', JSON.stringify(e));
+ok((assistEvent('issues', { action: 'deleted', issue: is() }) as any)?.action === 'deleted', '删除');
+// 改了登录名：按编号认出是同一个人，计时不断
+await hook('issues', { action: 'assigned', issue: is({ number: 43, assignee: { login: 'fake-alpha', id: 9001 } }) }, 'as-10');
+ok((await one(`select gh_id::text v from github_account where user_id = $1`, [A])).v === '9001', '第一次见到编号就绑上');
+await hook('issues', { action: 'edited', issue: is({ number: 43, assignee: { login: 'fake-renamed', id: 9001 } }) }, 'as-11');
+ok((await one(`select login from github_account where user_id = $1`, [A])).login === 'fake-renamed', '改名后登记跟着改');
+ok((await one(`select count(*)::int c from assist_item where issue = 43 and ended is null`)).c === 1 && (await one(`select login from assist_item where issue = 43`)).login === 'fake-renamed', '改名不断计时');
+await hook('issues', { action: 'deleted', issue: is({ number: 43 }) }, 'as-12');
+ok((await one(`select ended from assist_item where issue = 43`)).ended === 'excluded' && (await one(`select state_reason from gh_issue where number = 43`)).state_reason === 'deleted', '删除的议题结束计时');
+// 网站新闻 PR
+const sp = (x: object = {}) => ({ action: 'closed', repository: { full_name: 'example/site' }, pull_request: { number: 12, merged: true, base: { ref: 'main' }, head: { ref: 'news/promotion-3' }, ...x } });
+ok(JSON.stringify(sitePr('pull_request', sp(), 'example/site')) === JSON.stringify({ number: 12, branch: 'news/promotion-3', merged: true }), '认出网站新闻 PR');
+ok(sitePr('pull_request', sp({ head: { ref: 'fix/x' } }), 'example/site') === null && sitePr('pull_request', sp(), undefined) === null
+  && sitePr('pull_request', { ...sp(), action: 'opened' }, 'example/site') === null, '别的 PR 不管');
+// MCP 能调到新登记的
+for (const k of ['retry_feedback_issue', 'release_record', 'release_note_send', 'release_note_skip', 'create_typed_task', 'claim_task', 'accept_task', 'set_rule_param', 'set_task_type']) ok(!!RPC[k], `RPC 登记 ${k}`);
+for (const v of ['feedback_issue_failed', 'release', 'rule_param', 'task_type']) ok(VIEWS.has(v), `视图登记 ${v}`);
 
 // ---------- MCP ----------
 const tool = MCP_TOOLS.find((x) => x.name === 'assist_review');

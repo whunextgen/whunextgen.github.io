@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { rpc, useViews } from '../api';
 import { ActionDialog, Badge, Empty, Loading } from '../ui';
 import { t, tn, LOCALE } from '../i18n';
+import { AdoptPoll } from './Palette';
 
 interface NameOption { id: string; name: string; note: string | null; created_at: string; votes: number; mine: boolean; closes_at: string; open: boolean; total_votes: number }
 
@@ -28,6 +29,7 @@ export function Naming({ readOnly }: { readOnly?: boolean } = {}) {
       <section className="card">
         <h3>{t('候选名字')} <span className="h3sub">{names.length} {tn('个 · 已投 {total} 票 ·', { total })} {open ? <Badge tone="pri">{t('进行中')}</Badge> : <Badge>{t('已截止')}</Badge>}</span></h3>
         <p className="hint">{t('匿名：页面上不显示名字是谁提的、票是谁投的。系统只为保证每人一票记下账号，不对外展示。')}</p>
+        <AdoptPoll kind="name" open={!!first?.open} label={(v) => v ?? '—'} />
         {names.length === 0 ? <Empty>{t('还没有人提名，点右上角「提一个新名字」提第一个。')}</Empty> : (
           <div className="scroll"><table>
             <thead><tr><th style={{ width: '14%' }}>{t('名字')}</th><th>{t('出处与寓意')}</th><th style={{ width: '24%' }}>{t('票数')}</th><th /></tr></thead>

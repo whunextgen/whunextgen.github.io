@@ -11,6 +11,8 @@ import { unitHref } from './unitBasics';
 // 各对象自己的页面：阶段稿、质疑、考核、研讨会，以及训练课程。从列表点进来
 interface Act { title: string; hint?: ReactNode; label: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
 interface SnapX extends Snapshot { title: string | null }
+// 0450：质疑的入队申请（负责人看全部，申请人看自己的）
+interface QueryJoinAsk { query_id: string; user_id: string; user_name: string; note: string | null; asked_at: string }
 interface ReviewNote { id: string; snapshot_id: string; author_name: string; day: string; body: string; adopted_at: string | null }
 interface Course { code: string; name: string; audience: string; audience_label: string; seq: number; intro: boolean; is_new: boolean; sessions: number; last_on: string | null; mine_done: boolean }
 const PITCH: Record<Pitch['status'], [string, string]> = { pending: ['warn', t('待接收')], accepted: ['ok', t('接收讨论')], declined: ['', t('未接收')], closed: ['', t('讨论结束')] };
@@ -51,6 +53,7 @@ export function SnapshotPage({ id }: { id: string }) {
         {data.pdf[0]?.perm_denied && <p className="hint" style={{ color: 'var(--bad)' }}>{t('正则读不到这份文档，请把分享设为组织内获得链接的人可阅读。开放以后，作者重新保存一次阶段稿即可。')}</p>}
         <p className="hint">{t('稿件是作者自己的飞书文档，打不开说明作者还没把分享设为「组织内获得链接的人可阅读」，点上面的按钮提醒作者。')}{asked && typeof asked === 'string' ? t('（{asked}）', { asked }) : ''}
           {data.pdf[0] ? t(' 会上翻页用的 PDF：{0}。', { 0: data.pdf[0].ready ? (data.pdf[0].source === 'upload' ? t('作者上传') : t('已导出')) : data.pdf[0].perm_denied ? t('读不到') : data.pdf[0].status === 'failed' ? t('没能导出（{0}）', { 0: data.pdf[0].error ?? '' }) : t('正在导出') }) : ''}</p>
+        {data.pdf[0]?.ready && <p className="hint">{t('这份 PDF 由正则自动存档到飞书云空间的「正则会议材料」，按期分文件夹，会上翻页用。在飞书云空间看到它不代表又交了一份阶段稿，原链接和提交记录都不动。')}</p>}
         {/* 贴的链接不是飞书文档、作者上传了本期 PDF 的：在这里直接看（0296） */}
         {data.pdf[0]?.ready && data.pdf[0].source === 'upload' && <div className="pv-inline"><SnapshotViewer id={s.id} title={whose(s)} link={s.link} inline /></div>}
         {viewing && <ViewerDialog onClose={() => setViewing(false)}><SnapshotViewer id={s.id} title={whose(s)} link={s.link} /></ViewerDialog>}
@@ -78,7 +81,7 @@ export function SnapshotPage({ id }: { id: string }) {
 
 // ---------- 质疑 ----------
 export function QueryPage({ id }: { id: string }) {
-  const { data, error, reload } = useViews<{ q: Query[]; again: Query[]; people: PeoplePick[] }>({ q: ['query', { id }], again: ['query', { parent_id: id }], people: ['people_pick'] }, id);
+  const { data, error, reload } = useViews<{ q: Query[]; again: Query[]; people: PeoplePick[]; asks: QueryJoinAsk[] }>({ q: ['query', { id }], again: ['query', { parent_id: id }], people: ['people_pick'], asks: ['query_join_ask', { query_id: id }] }, id);
   const [act, setAct] = useState<Act | null>(null);
   if (!data) return <Loading error={error} />;
   const q = data.q[0];
@@ -102,9 +105,13 @@ export function QueryPage({ id }: { id: string }) {
         <h3>{t('队伍')} <span className="h3sub">{q.team.length} {t('人')}</span></h3>
         {q.team.length === 0 ? <Empty>{t('尚无队员。')}</Empty> : <ul className="path-hist">{q.team.map((m) => <li key={m.id}>{m.name} {tn('· {from} 起参与分配', { from: m.from })}
           {q.can_team && q.status === 'open' && <> <button className="ghost sm danger" onClick={() => setAct({ title: t('移出队伍：{name}', { name: m.name }), label: t('移出'), danger: true, fields: [], run: () => rpc('remove_query_member', { query: q.id, user: m.id }) })}>{t('移出')}</button></>}</li>)}</ul>}
+        {q.status === 'open' && q.can_team && data.asks.length > 0 && <><p className="hint">{t('入队申请')}</p><ul className="path-hist">{data.asks.map((a) => <li key={a.user_id}>{a.user_name}{a.note ? ` · ${a.note}` : ''} <span className="sub2">{day(a.asked_at)}</span>
+          {' '}<button className="ghost sm" onClick={() => setAct({ title: t('加入队伍：{name}', { name: a.user_name }), label: t('加入'), hint: t('新入队的自下一期起参与分配。'), fields: [], run: () => rpc('add_query_member', { query: q.id, user: a.user_id }) })}>{t('加入')}</button>
+          {' '}<button className="ghost sm" onClick={() => setAct({ title: t('不加：{name}', { name: a.user_name }), label: t('不加'), fields: [{ name: 'note', label: t('说明（选填）'), type: 'area', required: false }], run: (v) => rpc('decline_query_join', { query: q.id, user: a.user_id, note: v.note || null }) })}>{t('不加')}</button></li>)}</ul></>}
+        {q.status === 'open' && !q.can_team && !q.in_team && data.asks.length > 0 && <p className="hint">{t('已申请入队，等负责人办理。')}</p>}
         {q.status === 'open' && <div className="actions" style={{ justifyContent: 'flex-start' }}>
           {q.can_team ? <button className="sm" onClick={() => setAct({ title: t('加入队伍'), label: t('加入'), hint: t('新入队的自下一期起参与分配。'), fields: [{ name: 'user', label: t('成员'), options: people }], run: (v) => rpc('add_query_member', { query: q.id, user: v.user }) })}>{t('加人')}</button>
-            : !q.in_team && <button className="sm ghost" onClick={() => setAct({ title: t('申请入队'), label: t('申请'), hint: t('由 {0} 加人。', { 0: q.owner_name ?? t('负责人') }), fields: [{ name: 'note', label: t('说明（选填）'), type: 'area', required: false }], run: (v) => rpc('ask_join_query', { query: q.id, note: v.note || null }) })}>{t('申请入队')}</button>}
+            : !q.in_team && data.asks.length === 0 && <button className="sm ghost" onClick={() => setAct({ title: t('申请入队'), label: t('申请'), hint: t('由 {0} 加人。', { 0: q.owner_name ?? t('负责人') }), fields: [{ name: 'note', label: t('说明（选填）'), type: 'area', required: false }], run: (v) => rpc('ask_join_query', { query: q.id, note: v.note || null }) })}>{t('申请入队')}</button>}
         </div>}
       </section>
       {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} danger={act.danger} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
@@ -198,10 +205,20 @@ export function CoursesPage({ me }: { me: Me }) {
             <tbody>{rows.map((c) => <tr key={c.code}><td><span className="mono">{c.code}</span> {c.name}{c.intro && <> <Badge tone="warn">{t('入门训练')}</Badge></>}{c.is_new && <span className="sub2">{t('新设')}</span>}</td>
               <td className="r">{c.sessions} {t('次')}</td><td>{c.last_on ? day(c.last_on) : '—'}</td><td>{c.mine_done ? <Badge tone="ok">{t('已完成')}</Badge> : <span className="sub2">—</span>}</td>
               {hr && <td className="r"><button className="ghost sm" onClick={() => setAct({ title: t('登记出勤：{code} {name}', { code: c.code, name: c.name }), label: t('登记'),
-                fields: [{ name: 'on', label: t('日期'), type: 'date', value: today() }, { name: 'present', label: t('签到了的人'), type: 'multi', options: people, value: '' }],
-                run: (v) => rpc('record_training', { course: c.code, on: v.on, present: v.present.split(',').filter(Boolean), leave: null }) })}>{t('登记出勤')}</button></td>}</tr>)}</tbody>
+                hint: t('课没在正则开、事后补登的用这里。授课币记给讲者。'),
+                fields: [{ name: 'on', label: t('日期'), type: 'date', value: today() }, { name: 'speaker', label: t('讲者'), options: people, required: false, value: '' },
+                  { name: 'present', label: t('签到了的人'), type: 'multi', options: people, value: '' }],
+                run: (v) => rpc('record_training', { course: c.code, on: v.on, present: v.present.split(',').filter(Boolean), leave: null, speaker: v.speaker || null }) })}>{t('登记出勤')}</button>
+                <button className="ghost sm" onClick={() => setAct({ title: t('排课：{code} {name}', { code: c.code, name: c.name }), label: t('排期'),
+                  hint: t('排期后写到中心日历上；到点正则自动开课、发签到通知，签到即记课程出勤。讲者可以现在写，也可以开课前在下面的排期里写。'),
+                  fields: [{ name: 'on', label: t('日期（北京时间）'), type: 'date', value: '' }, { name: 'time', label: t('开始时间（北京时间）'), type: 'time', value: '' },
+                    { name: 'minutes', label: t('时长（分钟）'), type: 'number', value: '120' }, { name: 'theme', label: t('本次内容（选填，空着即课程名）'), required: false, value: '' },
+                    { name: 'speaker', label: t('讲者（选填）'), options: people, required: false, value: '' }, { name: 'note', label: t('说明（选填）'), type: 'area', required: false, value: '' }],
+                  run: async (v) => { const id = await rpc('schedule_session', { kind: 'training', seminar: c.code, on: v.on, time: v.time, minutes: v.minutes, cfp_on: null, cfp_time: null, theme: v.theme || null, note: v.note || null });
+                    if (v.speaker && typeof id === 'string') await rpc('set_session_speaker', { session: id, user: v.speaker, name: null }); } })}>{t('排课')}</button></td>}</tr>)}</tbody>
           </table></div>
         </section>); })}
+      <SessionList kind="training" canSchedule={false} title={t('课程排期')} />
       {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} danger={act.danger} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
     </div>
   );

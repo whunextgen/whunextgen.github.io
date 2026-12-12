@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { rpc, secretGet, secretSet, useViews, type Allocation, type Me, type Project, type ProjectTag, type Req, type Resource, type ResourcePick, type ResourcePlan, type ResourceRequest, type ResourceStock, type YearCheck, type ResReqStatus,
-  type SecretAccess, type SecretKind, type PeoplePick, type LinePick, type ApiQuarter, type UnitApiKey } from '../api';
+  type SecretAccess, type SecretKind, type PeoplePick, type LinePick, type ApiQuarter, type UnitApiKey, type ResourceWaiting, type ExpenseDraft } from '../api';
 import { ActionDialog, Badge, Empty, Loading, can, PERSON, Tile, canPublic, day, money, num, today, type Field } from '../ui';
 import { t, tn, LOCALE } from '../i18n';
 
@@ -217,7 +217,8 @@ export function ResourcePage({ me }: { me: Me }) {
 
 // ---------- 需求池与分发：财务岗、中心负责人 ----------
 export function PoolPage({ me }: { me: Me }) {
-  const { data, error, reload } = useViews<{ resources: Resource[]; reqs: ResourceRequest[]; plans: ResourcePlan[] }>({ resources: ['resource'], reqs: ['resource_request'], plans: ['resource_plan'] });
+  const { data, error, reload } = useViews<{ resources: Resource[]; reqs: ResourceRequest[]; plans: ResourcePlan[]; waiting: ResourceWaiting[]; drafts: ExpenseDraft[] }>({
+    resources: ['resource'], reqs: ['resource_request'], plans: ['resource_plan'], waiting: ['resource_waiting'], drafts: ['expense_draft'] });
   const [act, setAct] = useState<Act | null>(null);
   const [all, setAll] = useState(false);
   if (!data) return <Loading error={error} />;
@@ -226,6 +227,9 @@ export function PoolPage({ me }: { me: Me }) {
   // 出钱买这台设备的研究单元的成员排在前面
   const shown = [...(all ? data.reqs : open)].sort((a, b) => Number(b.urgent) - Number(a.urgent) || Number(b.priority) - Number(a.priority) || a.created_at.localeCompare(b.created_at));
   const n = (s: ResReqStatus) => data.reqs.filter((r) => r.status === s).length;
+  // 入库后待分发：按资源归在一起；库存不足时预填的支出草稿
+  const waitRes = [...data.waiting.reduce((m, w) => m.set(w.resource_id, [...(m.get(w.resource_id) ?? []), w]), new Map<string, ResourceWaiting[]>())];
+  const drafts = data.drafts.filter((d) => d.status === 'open');
   const active = data.resources.filter((r) => r.active);
   // 需求池：在途需求合计，对着剩余量看缺口；采购量按需求 ×120% 提示，留两成余量
   const yearNow = Number(today().slice(0, 4));
@@ -282,6 +286,34 @@ export function PoolPage({ me }: { me: Me }) {
         )}
       </section>
 
+      {(waitRes.length > 0 || drafts.length > 0) && <section className="card wide">
+        <h3>{t('待分发与待采购')}</h3>
+        <p className="hint">{t('批准时库存不足的，中台已给财务岗派采购任务，并在同一预算行预填支出草稿。到货入库或充值后，等待的申请人会收到通知；这里可按资源一键分发：出资研究单元的成员优先，其余按批准先后，库存发完即止。')}</p>
+        {waitRes.length > 0 && <div className="scroll"><table>
+          <thead><tr><th>{t('资源')}</th><th className="r">{t('等待分发')}</th><th className="r">{t('现有可发')}</th><th>{t('申请人')}</th><th /></tr></thead>
+          <tbody>{waitRes.map(([rid, ws]) => (
+            <tr key={rid}><td>{ws[0].resource_name}<div className="sub2">{KIND[ws[0].kind]}</div></td>
+              <td className="r">{qty(ws.reduce((x, w) => x + num(w.amount), 0), ws[0].unit)}</td>
+              <td className="r">{ws[0].free == null ? t('不限量') : qty(ws[0].free, ws[0].unit)}</td>
+              <td className="wrap">{ws.map((w) => w.requester_name ?? '—').join('、')}{ws.some((w) => w.purchasing) && <div className="sub2">{t('部分在采购')}</div>}</td>
+              <td>{(ws[0].free == null || num(ws[0].free) > 0) && <button className="sm" onClick={() => setAct({ label: t('分发'), title: t('一键分发：{0}', { 0: ws[0].resource_name }),
+                hint: t('按顺序分发给等待的 {0} 笔申领，库存发完即止，没发到的留着等下一批。', { 0: ws.length }), fields: [],
+                run: () => rpc('fulfil_waiting', { resource: rid }) })}>{t('一键分发')}</button>}</td></tr>
+          ))}</tbody>
+        </table></div>}
+        {drafts.length > 0 && <div className="scroll"><table>
+          <thead><tr><th>{t('支出草稿')}</th><th>{t('课题 · 预算行')}</th><th className="r">{t('数量')}</th><th className="r">{t('估算金额')}</th><th>{t('生成于')}</th><th /></tr></thead>
+          <tbody>{drafts.map((d) => (
+            <tr key={d.id}><td className="wrap">{d.title}</td><td>{d.project_code ?? '—'}<div className="sub2">{d.line_purpose ?? ''}</div></td>
+              <td className="r">{qty(d.qty, d.unit)}</td><td className="r">{d.amount != null ? money(d.amount) : '—'}</td><td>{day(d.created_at)}</td>
+              <td><button className="sm ghost" onClick={() => setAct({ label: t('保存'), title: t('支出草稿：{0}', { 0: d.title }),
+                hint: t('按草稿在同一预算行提交支出申请后，在这里填上那笔申请的编号，采购任务随之办结；不再采购的，写明原因后关掉。'),
+                fields: [{ name: 'request', label: t('已提交的支出申请编号（不再采购的留空）'), required: false }, { name: 'note', label: t('说明（不再采购时必填）'), required: false }],
+                run: (v) => rpc('close_expense_draft', { id: d.id, request: v.request || null, note: v.note || null }) })}>{t('办结')}</button></td></tr>
+          ))}</tbody>
+        </table></div>}
+      </section>}
+
       <section className="card wide">
         <h3>{t('资源申请')}</h3>
         <div className="tabs" style={{ marginBottom: 12 }}>
@@ -333,6 +365,13 @@ export function StockPage({ me }: { me: Me }) {
     hint: t('当前账面为 {0}。{1}实盘与账面不一致的须注明原因。', { 0: qty(k.book_now, k.unit), 1: k.kind === 'api' ? t('实盘填写服务商账户的实际余额。') : t('实盘填写实际清点数量。') }),
     fields: [{ name: 'actual', label: t('实盘{0}', { 0: k.unit ? t('（{unit}）', { unit: k.unit }) : '' }), type: 'number', value: k.actual != null ? String(num(k.actual)) : String(num(k.book_now)) }, { name: 'note', label: t('说明（有差异时必填）'), required: false, value: k.note ?? '' }],
     run: (v) => rpc('save_year_check', { year: k.year, resource_id: k.resource_id, actual: v.actual, note: v.note || null }),
+  });
+  // 盘点差额挂到一笔支出申请（买了补上、或费用已列支），或记为报损
+  const settleAct = (k: YearCheck): Act => ({
+    label: t('保存'), title: t('差额去向：{resource_name}', { resource_name: k.resource_name }),
+    hint: t('账面 {0}，实盘 {1}。差额须挂到一笔支出申请，或记为报损并写明原因。', { 0: qty(k.book, k.unit), 1: qty(k.actual, k.unit) }),
+    fields: [{ name: 'request', label: t('对应支出申请'), options: [['', t('（记为报损）')], ...bought], required: false }, { name: 'note', label: t('说明（报损时必填）'), required: false }],
+    run: (v) => rpc('link_year_check', { year: k.year, resource_id: k.resource_id, request: v.request || null, writeoff: v.request ? 'false' : 'true', note: v.note || null }),
   });
   // 选使用人用全中心的在职名单（people_pick），资源管理员看不到人员档案也能分配
   const users = data.users.map((u): [string, string] => [u.id, u.name]);
@@ -532,7 +571,9 @@ export function StockPage({ me }: { me: Me }) {
                 <tr key={k.resource_id}><td>{k.resource_name}</td><td className="r">{qty(k.book ?? k.book_now, k.unit)}</td><td className="r">{k.actual != null ? qty(k.actual, k.unit) : '—'}</td>
                   <td className={`r ${num(k.diff) !== 0 ? 'neg' : ''}`}>{k.actual == null ? '—' : num(k.diff) === 0 ? t('一致') : qty(k.diff, k.unit)}</td>
                   <td className="wrap">{k.note ?? '—'}</td><td>{k.checked_at ? <>{k.checked_by_name ?? ''}<span className="sub2">{day(k.checked_at)}</span></> : <Badge tone="warn">{t('尚未盘点')}</Badge>}</td>
-                  <td className="r"><button className="sm ghost" onClick={() => setAct(checkAct(k))}>{k.checked_at ? t('重新盘点') : t('盘点')}</button></td></tr>
+                  <td className="r"><div className="acts"><button className="sm ghost" onClick={() => setAct(checkAct(k))}>{k.checked_at ? t('重新盘点') : t('盘点')}</button>
+                    {resMgr && k.diff != null && num(k.diff) !== 0 && (k.writeoff || k.expense_request_id ? <span className="sub2">{k.writeoff ? t('已报损') : t('已挂支出')}</span>
+                      : <button className="sm ghost" onClick={() => setAct(settleAct(k))}>{t('差额去向')}</button>)}</div></td></tr>
               ))}</tbody>
             </table></div>
           )}

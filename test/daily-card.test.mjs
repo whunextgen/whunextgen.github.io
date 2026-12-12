@@ -41,7 +41,7 @@ assert.deepEqual(sec['今天的会（签到在会上）'], ['15:00 · 联席会�
 assert.ok(sec['48 小时内截止'].includes('「认知基础」主题研讨会的报告申请 12月5日（周六）17:00 截止（北京时间）') && sec['48 小时内截止'].includes('「医疗」主题研讨会的报告申请 12月6日（周日）19:30 截止（北京时间）')); n++;
 assert.ok(sec['48 小时内截止'].some((x) => /^本回合阶段稿 12月6日（周日）截止/.test(x))); n++;
 assert.ok(sec['48 小时内截止'].includes('研究单元申请 12月7日（周一）：只在这一天办理')); n++;   // 明天是登记日
-assert.deepEqual(sec['待我办理'], ['待表决（会外）1 项', '派给本人的任务 1 项']); n++;
+assert.deepEqual(sec['待我办理'], ['派给本人的任务 1 项', '待表决（会外）1 项']); n++;   // 与首页同一来源、同一排序（0342）
 // 48 小时内截止、还没提交报告申请的：第二个按钮直达最早截止的那一场（0275）
 const cogS = (await q("select id from meeting_session where seminar = 'cog'"))[0].id;
 assert.deepEqual(card.buttons, [{ text: '打开我的待办', url: '#/', primary: true }, { text: '提交报告申请', url: `#/iterate/apply/cog/${cogS}` }]); n++;

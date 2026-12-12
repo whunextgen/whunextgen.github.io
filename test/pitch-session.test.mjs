@@ -152,7 +152,8 @@ const C3 = await sess('cog', '2026-12-05', '2026-12-05T20:00:00+08', '2026-12-05
 const C4 = await sess('cog', '2026-12-05', '2026-12-05T22:30:00+08', '2026-12-05T21:00:00+08');
 const PZ = await applyTo(C, C3);
 await call(O, 'select cancel_session($1,null)', [C3]);
-assert.deepEqual([(await pit(PZ)).session_id, await val(null, 'select pitch_session($1)', [PZ])], [null, C4]); n++;
+// 0551 起取消时当即改挂（session_id 直接记下一场），不再留空等下次推算
+assert.deepEqual([(await pit(PZ)).session_id, await val(null, 'select pitch_session($1)', [PZ])], [C4, C4]); n++;
 
 // ---------- 三、截止时只看挂在本场的：12-05 医疗那一场没有报告申请，取消（同一期别的场次的报告不算） ----------
 at('2026-12-05', '18:01:00');

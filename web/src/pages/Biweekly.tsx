@@ -26,11 +26,11 @@ const FIELDS: { k: 'question' | 'done' | 'changed' | 'issues' | 'division' | 'ne
   { k: 'next', label: t('下一轮安排与预期'), max: 1000, rows: 3 },
 ];
 
-// 与 Aldine 联动：研究单元最近一份从 Aldine 交的阶段稿记着哪个 Aldine 项目，就读哪个；没有的不显示（不另设绑定）
+// 与 Aldine 联动：读研究单元绑定的 Aldine 项目（0370）；还没绑定的退回最近一份从 Aldine 交的阶段稿记着的项目；都没有的不显示
 export type AldineLink = { project: string; roster: [string, string][]; me: string; snap: Snapshot | null; snapIsCurrent: boolean };
-export function aldineLinkOf(snaps: Snapshot[], pdfs: SnapPdf[], members: ProjectMember[], unit: BiweeklyStatus, period: string, me: string): AldineLink | null {
+export function aldineLinkOf(snaps: Snapshot[], pdfs: SnapPdf[], members: ProjectMember[], unit: BiweeklyStatus, period: string, me: string, bound?: string | null): AldineLink | null {
   const mine = snaps.filter((x) => x.project_id === unit.project_id).sort((a, b) => b.period_start.localeCompare(a.period_start) || b.seq - a.seq);
-  const project = mine.find((x) => x.aldine_project)?.aldine_project;
+  const project = bound || mine.find((x) => x.aldine_project)?.aldine_project;
   if (!project) return null;
   // 名单：上一期在名单上的都算（期中离开的也算），负责人在前
   const from = addDays(period, -14);

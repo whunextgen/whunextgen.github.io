@@ -89,7 +89,14 @@ ok((await tool(rw, 'call_action', { action: 'no_such', args: {} })).isError, '�
 const okCall = await tool(rw, 'call_action', { action: 'revoke_api_token', args: { id: '00000000-0000-0000-0000-000000000000' } });
 ok(okCall.isError && /令牌不存在/.test(okCall.text), '参数按类型传到函数', okCall.text);
 const logs = await tool(rw, 'read_view', { view: 'api_call' });
-ok(logs.data.rows.length === 2 && logs.data.rows.every((r: any) => r.ok === false && r.token_name === '可写'), '写操作留了记录', logs.text?.slice(0, 300));
+const writes = logs.data.rows.filter((r: any) => !String(r.action).startsWith('read:'));
+ok(writes.length === 2 && writes.every((r: any) => r.ok === false && r.token_name === '可写' && r.via === 'mcp'), '写操作留了记录', logs.text?.slice(0, 300));
+// 读取也留痕（0412）：api_call 同一操作 10 分钟内只记一条，api_read_day 逐次累计
+await tool(rw, 'read_view', { view: 'api_call' });
+const reads = (await tool(rw, 'read_view', { view: 'api_call' })).data.rows.filter((r: any) => r.action === 'read:api_call');
+ok(reads.length === 1 && reads[0].ok === true, '读取抽样记进 api_call', JSON.stringify(reads));
+const day = (await tool(rw, 'read_view', { view: 'api_read_day' })).data.rows.find((r: any) => r.action === 'read:api_call');
+ok(day && day.calls >= 3, '读取按日累计', JSON.stringify(day));
 // 课题的钱（0302）：执行按研究单元分列、兑给研究单元的币、设备在用的研究单元，智能体读得到；支出申请的研究单元选填
 ok(/topic_unit_exec/.test(init.body.result.instructions) && /unit_id（哪个研究单元在用）选填/.test(init.body.result.instructions), '使用说明写了课题的钱怎么读、研究单元选填');
 for (const view of ['topic_unit_exec', 'budget_coin_exchange', 'project_asset', 'line_exec']) {

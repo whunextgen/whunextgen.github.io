@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { list, rpc, useViews, type Achievement, type Me, type Milestone, type MilestoneKind, type Project, type ProjectMember } from './api';
+import { useState, type ReactNode } from 'react';
+import { aldineForm, aldineErrText } from './aldine';
+import { list, postForm, rpc, useViews, type Achievement, type Me, type Milestone, type MilestoneKind, type Project, type ProjectMember } from './api';
 import { ActionDialog, Badge, Empty, day, today, type Field } from './ui';
 import { SUB_STATUS } from './review';
 import { unitHref } from './unitBasics';
@@ -143,6 +144,7 @@ export function UnitMilestones({ unit, me, snaps }: { unit: Project; me: Me; sna
                 {!rows.some((x) => x.submission_id === m.submission_id && ['reject', 'accept', 'withdraw'].includes(x.kind)) && <>
                   <button className="ghost sm" onClick={() => setDlg({ kind: 'reject', sub: m.submission_id! })}>{t('登被拒')}</button>
                   <button className="ghost sm" onClick={() => setDlg({ kind: 'accept', sub: m.submission_id! })}>{t('登录用')}</button></>}
+                {m.relation === 'self' && unit.aldine_main && !rows.some((x) => x.submission_id === m.submission_id && ['reject', 'withdraw'].includes(x.kind)) && <AcceptedFromAldine submission={m.submission_id} aldine={unit.aldine_main} onDone={reload} />}
                 {m.relation === 'self' && !ended && <a className="btn ghost sm" href={`#/parallel-report/from/${m.id}`}>{t('报备平行投稿')}</a>}
               </div>}
             </div>}
@@ -159,7 +161,9 @@ export function UnitMilestones({ unit, me, snaps }: { unit: Project; me: Me; sna
         const promos = data.promos.filter((p) => p.achievement_id === a.id).sort((x, y) => y.seq - x.seq);
         const href = linkOf(a);
         return <div key={a.id} id={`sec-ach-${a.id}`} className="ms-ach">
-          <div><b>{a.title}</b> <Badge tone="ok">{a.status === 'published' ? t('已发表') : t('已录用')}</Badge></div>
+          <div><b>{a.title}</b> {a.status === 'withdrawn' ? <Badge tone="bad">{t('录用已撤销')}</Badge> : <Badge tone="ok">{a.status === 'published' ? t('已发表') : t('已录用')}</Badge>}</div>
+          {a.status === 'withdrawn' && <div className="sub2" style={{ marginLeft: 0 }}>{t('录用点已撤销，成果和对应的成果等级标为已撤回；论文支持、组内宣传的记录保留。')}{a.withdrawn_note ?? ''}</div>}
+          {a.final_aldine_project && <div className="sub2" style={{ marginLeft: 0 }}>{t('录用稿：Aldine {0} · 版本 {1}', { 0: a.final_aldine_project, 1: (a.final_commit ?? '').slice(0, 7) })}{a.final_at ? ` · ${day(a.final_at)}` : ''}</div>}
           <div className="sub2" style={{ marginLeft: 0 }}>{[a.venue, a.year].filter(Boolean).join(' · ') || '—'}{a.accept_on ? t(' · 录用 {0}', { 0: day(a.accept_on) }) : ''}{a.publish_on ? t(' · 发表 {0}', { 0: day(a.publish_on) }) : ''}</div>
           <div className="sub2" style={{ marginLeft: 0 }}>{t('作者：')}{[a.author_names, a.other_authors].filter(Boolean).join(t('、')) || t('未填')}
             {href && <> · <a href={href} target="_blank" rel="noreferrer">{a.doi ? `DOI ${a.doi}` : t('论文链接')}</a></>}</div>
@@ -223,4 +227,20 @@ export function AchievementList() {
       <td><Badge tone="ok">{a.status === 'published' ? t('已发表') : t('已录用')}</Badge></td>
     </tr>; })}</tbody>
   </table></div>;
+}
+
+// 从 Aldine 交录用稿（0373）：用本人的 Aldine 登录编译研究单元绑定的项目，PDF 和版本号交给正则；这一轮投稿随之记为录用，生成成果和待核对的成果等级
+function AcceptedFromAldine({ submission, aldine, onDone }: { submission: string; aldine: string; onDone: () => void }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [err, setErr] = useState<ReactNode>(null);
+  const go = async () => {
+    if (!window.confirm(t('编译 Aldine 项目 {0} 的 main 分支，作为这一轮投稿的录用稿交上，并记为录用。继续吗？', { 0: aldine }))) return;
+    setErr(null);
+    try {
+      const fd = await aldineForm(aldine, setBusy, { submission });
+      await postForm('/api/accepted-aldine', fd);
+      setBusy(null); onDone();
+    } catch (e) { setErr(aldineErrText(e, aldine)); setBusy(null); }
+  };
+  return <>{busy ? <span className="sub2">{busy}</span> : <button className="ghost sm" onClick={go}>{t('从 Aldine 交录用稿')}</button>}{err && <span className="sub2 bad">{err}</span>}</>;
 }
