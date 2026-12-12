@@ -222,7 +222,7 @@ export function FinMeetDeck({ id, data, reload }: { id: string; data: DeckData; 
     return <section className={'dk-slide'}>
       <div className={'dk-eyebrow'}>{meetingName(m)}</div><h1>{t('散会')}</h1>
       <p className={'dk-who'}>{t('议程已投屏完毕。')}</p>
-      {organizer && m.open && <div className={'dk-row'}><button onClick={() => setAct({ title: t('散会：{0}', { 0: meetingName(m) }), label: t('散会'), danger: true, hint: t('签到码随即作废。'), fields: [], run: () => rpc('end_meeting', { event: m.id }) })}>{t('散会')}</button></div>}
+      {organizer && m.open && <div className={'dk-row'}><button onClick={() => setAct({ title: t('散会：{0}', { 0: meetingName(m) }), submitLabel: t('散会'), danger: true, hint: t('签到码随即作废。'), fields: [], run: () => rpc('end_meeting', { event: m.id }) })}>{t('散会')}</button></div>}
     </section>;
   })();
   return <div ref={root} className={'dk' + (organizer ? ' run' : '')}>
@@ -238,6 +238,6 @@ export function FinMeetDeck({ id, data, reload }: { id: string; data: DeckData; 
     <LiveSignBar m={m} reload={reload} show={!organizer} />
     <div className={'dk-stage'} onClick={stageClick}>{body}</div>
     {msg && <p className={'dk-msg'} onClick={() => setMsg('')}>{msg}</p>}
-    {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} danger={act.danger} onSubmit={(v) => act.run(v).then(freload)} onClose={() => setAct(null)} />}
+    {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.submitLabel} danger={act.danger} onSubmit={(v) => act.run(v).then(freload)} onClose={() => setAct(null)} />}
   </div>;
 }
