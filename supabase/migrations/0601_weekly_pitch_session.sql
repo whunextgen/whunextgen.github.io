@@ -1,3 +1,4 @@
+-- 指南：不涉及（仅调整报告申请按具体场次判定，不涉及指南入口或规则参数）
 -- issue #300：双周阶段稿用于 weekly 研讨会时，同一份稿件系列允许申请同一期不同场次；重复拦截只按具体场次。
 -- 旧口径把 x.seminar + coalesce(target_period, period_start) 当成“同一场”，会把另一 weekly 场次的申请误判为重复。
 -- 这里统一改走 0291 的 pitch_session(x.id)：同一场次仍拦截，不同场次放行；提前申请和前端显示也按场次判断。
@@ -63,9 +64,8 @@ begin
       from project p where p.layer = 'paper' and p.active and not p.proposed
         and (p.owner_id = u or exists (select 1 from project_member pm where pm.project_id = p.id and pm.user_id = u and pm.left_on is null))
         and not exists (select 1 from snapshot s where s.project_id = p.id and s.person_id is null and s.period_start = per)), '[]'),
-    -- 本人稿件可以挂的课题（当场提交用）
-    'topics', coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'label', p.code || ' ' || p.name) order by p.code)
-      from project p where p.layer <> 'paper' and p.kind <> 'public' and p.active and not p.proposed), '[]'));
+    -- 本人稿件已并入研究单元（0304）：不再列可挂的课题，键留给旧页面
+    'topics', '[]'::jsonb);
 end $function$;
 
 CREATE OR REPLACE FUNCTION public.apply_submit(p_session uuid, p_snapshot uuid)
