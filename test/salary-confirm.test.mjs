@@ -1,4 +1,4 @@
-// 0592 工资表加中心负责人确认（议题 #258，反馈 #246 第二点）：财务提交、中心负责人确认后才能支出确认。
+// 0604 工资表加中心负责人确认（议题 #258，反馈 #246 第二点）：财务提交、中心负责人确认后才能支出确认。
 // 只用虚构人员和金额。核对：
 // 一、提交：草稿 → 待中心负责人确认，此后不能改，私信各位中心负责人（人数、合计、链接）；
 // 二、中心负责人确认或退回：任一位确认即可，退回须写原因并回到草稿，各自私信财务岗；
@@ -53,6 +53,9 @@ await raises('提交后不能删除', /已提交中心负责人确认/, F, "sele
 assert.equal(await outbox(D1), 1); assert.equal(await outbox(D2), 1); assert.equal(await outbox(F), 0); n += 3;
 let msg = await lastMsg(D1);
 assert.match(msg.text, /2026-11 工资表 2 人，合计 200\.00 元/); assert.equal(msg.url, '#/salary'); n += 2;
+// 中心负责人首页待办：走统一待办（todo_src_salary_confirm），财务岗不列
+assert.ok((await view(D1, 'my_todo')).some((x) => x.kind === 'salary_confirm' && /待中心负责人确认/.test(x.title)), '中心负责人待办出现待确认的工资表'); n++;
+assert.ok(!(await view(F, 'my_todo')).some((x) => x.kind === 'salary_confirm'), '财务岗不列这条待办'); n++;
 
 // 中心负责人未确认不能支出确认
 await raises('未确认不能支出确认', /中心负责人还没有确认工资表/, F, "select confirm_salary_month('2026-11-01')");
@@ -125,7 +128,7 @@ const page = readFileSync('web/src/pages/Salary.tsx', 'utf8');
 assert.ok(page.includes("rpc('submit_salary_month'") && page.includes("rpc('director_decide_salary_month'") && page.includes("t('支出确认')"), '工资页：提交确认、中心负责人确认或退回、支出确认'); n++;
 assert.ok(page.includes("t('待中心负责人确认')") && page.includes("t('中心负责人已确认，待支出确认')") && page.includes('submitted_by_name') && page.includes('director_by_name'), '工资页写明状态和每一步谁、何时办的'); n++;
 const home = readFileSync('web/src/pages/Home.tsx', 'utf8');
-assert.ok(home.includes("can(me, 'salary.confirm')") && home.includes('工资表待确认') && home.includes('salary_month'), '中心负责人首页待办出现待确认的工资表'); n++;
+assert.ok(!home.includes('data.salaries') && !home.includes("'salary_month'"), '工资表待办走统一待办，不在 Home.tsx 里手拼'); n++;
 const guide = readFileSync('web/src/guide.tsx', 'utf8');
 assert.ok(guide.includes('「提交确认」') && guide.includes('「支出确认」') && guide.includes('编表和提交的人不能自己确认'), '指南写明提交、确认、支出确认'); n++;
 const finance = readFileSync('docs/manual/finance.md', 'utf8');
