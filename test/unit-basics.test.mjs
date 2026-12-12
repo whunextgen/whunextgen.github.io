@@ -62,6 +62,13 @@ await basic(Q, 'target_venue', 'EMNLP 2027', applying);                         
 const pv = async (uid, id) => (await call(uid, 'select unit_status, recruiting, aldine_main, repo_url, target_venue, can_edit_basics, can_manage_unit from api.project where id = $1', [id]))[0];
 assert.deepEqual(await pv(A, unit), { unit_status: 'active', recruiting: true, aldine_main: 'demomain02', repo_url: 'https://github.com/demo/repo', target_venue: null, can_edit_basics: true, can_manage_unit: false }); n++;
 assert.deepEqual([(await pv(P, unit)).can_manage_unit, (await pv(D, unit)).can_manage_unit, (await pv(X, unit)).can_edit_basics], [true, true, false]); n++;
+// 绑定 Aldine 项目（0603）：填编号或直接贴项目地址，都取 /p/ 后面那一段；不是项目地址的给出去哪新建、编号在哪的提示
+await basic(P, 'aldine_main', ' https://clain-finance.pages.dev/nas/aldine/p/DemoMain05/ ');
+assert.equal((await row(unit)).aldine_main, 'demomain05'); n++;
+await basic(P, 'aldine_main', 'https://clain-finance.pages.dev/nas/aldine/p/demomain06');
+assert.equal((await row(unit)).aldine_main, 'demomain06'); n++;
+await raises(/在 Aldine 里新建项目/, () => basic(P, 'aldine_main', 'https://example.com/project/demo01'));
+await basic(P, 'aldine_main', 'DemoMain02');
 
 // ---------- 四、在招募：负责人或中心负责人开关；关上的不收新的意向，旁人在双选里看不到 ----------
 await raises(/负责人或中心负责人/, () => call(A, 'select set_unit_recruiting($1,false)', [unit]));
