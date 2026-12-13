@@ -475,6 +475,8 @@ export const RPC: Record<string, [string, string][]> = {
   set_unit_qos: [['unit', 'uuid'], ['qos', 'text']],
   set_unit_key_id: [['project', 'uuid'], ['key_id', 'text']],
   sync_heartbeat: [['name', 'text'], ['note', 'text']],
+  // 对账机器人回写平台余额（0592）：接口资源的服务商账户余额和日期，不再手工填
+  report_resource_balance: [['resource', 'uuid'], ['balance', 'numeric'], ['on', 'date']],
   finish_cluster_close: [['id', 'uuid'], ['ok', 'boolean'], ['note', 'text']],
   // 资源：入库后一键分发、支出草稿用上或不用、盘点差额挂支出或报损；实际币直接换卡时（0520 起缺省开放）
   fulfil_waiting: [['resource', 'uuid']],
