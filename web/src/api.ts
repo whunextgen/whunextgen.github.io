@@ -289,9 +289,11 @@ export interface UnitApiKey { project_id: string; project_code: string; project_
 export interface UnitKeyAccess { id: string; project_id: string; at: string; user_name: string | null }
 // 资源岗直接操作（0298）：新建或删除研究单元 key 的请求，红皇后对账时执行
 // 0390：名义币换得额度后自动登记；op = 'quota' 是按 api_quota 调平台上 key 的额度上限；key_id 是平台上的 key 编号
+// 0592：机器人按编号办理；current_key_id 是中台现在登记的那把 key，api_unit、resource_* 是额度的计价单位和所在平台资源
 export interface UnitKeyOp { id: string; project_id: string; project_code: string; project_name: string; op: 'create' | 'delete' | 'quota';
   status: 'open' | 'done' | 'failed' | 'cancelled'; key_tail: string | null; note: string | null;
-  created_by_name: string | null; created_at: string; done_at: string | null; result: string | null; paused: boolean; key_id?: string | null; api_quota?: string }
+  created_by_name: string | null; created_at: string; done_at: string | null; result: string | null; paused: boolean; key_id?: string | null; api_quota?: string;
+  current_key_id?: string | null; api_unit?: string | null; resource_id?: string | null; resource_name?: string | null }
 // 0390：集群同步程序、API 对账机器人的心跳
 export interface SyncHeartbeat { name: 'cluster' | 'apikey'; label: string; last_at: string; note: string | null; by_name: string | null; stale: boolean }
 // 0391：已批准、待分发的申领（入库后可一键分发）；库存不足时预填的支出草稿
