@@ -82,6 +82,8 @@ export const VIEWS = new Set(['hr_summary','hr_mail_tpl','hr_interview_opportuni
   'audit_log', 'track_open', 'llm_usage', 'transcript_llm_setting', 'guide_param',
   // 首页任务面板（0619）：本期属性涨幅、本人所在课题的经费合计
   'attr_gain_mine', 'topic_money_mine',
+  // 首页任务面板第二轮（0620）：本人所在研究单元的任务
+  'unit_task',
 ]);
 
 // 函数名 → 参数名与类型（按位置传给数据库函数）

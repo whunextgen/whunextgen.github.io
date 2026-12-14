@@ -11,6 +11,7 @@ import { Funds } from './pages/Funds';
 import { RequestPage } from './pages/Request';
 import { ResourceOne } from './pages/ResourceOne';
 import { Home } from './pages/Home';
+import { AccountPage } from './pages/MyAccount';
 import { CardPage } from './pages/Card';
 import { SalaryPage } from './pages/Salary';
 import { PettyPage, TrackPage } from './pages/Petty';
@@ -128,6 +129,8 @@ export function movedRoute(route: string): string | null {
   // 任务里「办理此事项」的旧地址也走这里。#/hr/summary 仍是人事纵览，不跳
   const clean = path.replace(/\/$/, '');
   switch (clean) {
+    // 原来的个人卡片（#/me）撤下（0620）：当日三项、本回合日历、代币都在首页任务面板，集群账号、每日卡片在「我的 › 账号」
+    case '/me': return '/';
     case '/hr/talent': return `/hire${q}`;
     case '/hr/recruit': return `/hire/interview${q}`;
     case '/hr/calendar': return `/hire/calendar${q}`;
@@ -314,12 +317,12 @@ function PortalApp() {
     : current === '/s-res' ? <Home me={me} view="res" />
     : current === '/salary' ? <SalaryPage me={me} />
     : current === '/track' ? <TrackPage me={me} />
-    : current === '/me' ? <Home me={me} view="mine" canUse={canUse} />
+    : current === '/account' ? <AccountPage me={me} />
     : <MyHome me={me} canUse={canUse} />;
   const link = ([to, label]: Page) => <a key={to} href={`#${to}`} className={current === to ? 'on' : ''} aria-current={current === to ? 'page' : undefined}>{label}</a>;
   const title = current === '/profile' ? t('信息收集') : [...groups.flatMap((g): Page[] => [...g.pages, ...g.more, [g.home, g.title]]), ...side].find(([to]) => to === current)?.[1] ?? t('首页');
   // 纵览页（组标题进的页）在页尾列出本组全部页的入口，按权限显示
-  // 首页（任务面板）不另列「我的」一组的页：边栏和「我的 › 卡片」都有
+  // 首页（任务面板）不另列「我的」一组的页：边栏上都有
   const home = current === '/' ? undefined : groups.find((g) => g.home === current);
   return (
     <div className={`shell${open ? ' nav-open' : ''}`}>

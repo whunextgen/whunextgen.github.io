@@ -39,9 +39,9 @@ export function navGroups(me: NavMe, inTopic: boolean, hrNav: HrNav): NavGroup[]
   // 人事一项：本人看得到至少一栏才列在边栏
   const hrItem = (key: HrItem): Page | false => hrTabs(key, me, hrNav).length ? [`/${key}`, HR_ITEMS[key]] : false;
   return [
-    // 首页是任务面板（0619）；原来的个人卡片（当日三项、份额、集群账号、各期记录等）在「卡片」（#/me）
+    // 首页是任务面板（0619）。原来的个人卡片（#/me）撤下（0620）：当日三项、本回合日历、代币在首页，各期记录在成长主线，集群账号、每日卡片在「账号」
     { key: 'mine', label: t('我的'), home: '/', title: t('任务面板'), note: '',
-      pages: keep(['/me', t('卡片')], ['/path', t('成长主线')], !s.salaryRead && !!me.has_salary && ['/salary', t('工资')], ['/guide', t('使用指南')]), more: [] },
+      pages: keep(['/path', t('成长主线')], ['/account', t('账号')], !s.salaryRead && !!me.has_salary && ['/salary', t('工资')], ['/guide', t('使用指南')]), more: [] },
     { key: 'research', label: t('研究'), home: '/s-research', title: t('研究纵览'), note: '',
       // 研究三项（第二轮整理第 4 步）：研究目录分三栏（目录、双选、研究单元申请）；双周表在研究单元主页登，不单列；
       // 成果 = 投稿、录用、发表，宣传、论文支持、平行投稿报备从成果页进（这里也照列，纵览页「本组的页」不丢入口）
