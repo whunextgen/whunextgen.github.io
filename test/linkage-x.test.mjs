@@ -84,7 +84,7 @@ assert.ok(await outbox('连不上') >= before); n++;
 await q(`select cron_beat('[{"step":"hr_process_due","ok":false,"error":"boom"},{"step":"coin_tick","ok":true}]'::jsonb, 100)`);
 await q(`select cron_beat('[{"step":"hr_process_due","ok":false,"error":"boom"}]'::jsonb, 100)`);
 assert.equal((await one(`select count(*)::int c from cron_error where step = 'hr_process_due'`)).c, 2); n++;
-assert.equal(await outbox('定时任务「hr_process_due」出错'), 1, '6 小时内只告警一次'); n++;
+assert.equal(await outbox('这一轮有 1 项没跑成'), 1, '6 小时内只告警一次'); n++;
 const hs = await one(`select health_status() h`);
 assert.equal(hs.h.cron_fresh, true); assert.deepEqual(hs.h.cron_failing, ['hr_process_due']); n++;
 await q(`select cron_beat('[{"step":"hr_process_due","ok":true}]'::jsonb)`);

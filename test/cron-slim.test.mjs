@@ -96,7 +96,7 @@ assert.equal(r.failed, 1); n++;
 assert.equal((await one("select fails from cron_step where step = 'f_tick'")).fails, 1); n++;
 assert.ok((await one("select public.health_status() h")).h.cron_failing.includes('f_tick'), '/health 报出错的步骤'); n++;
 assert.equal((await pending('f_tick')).length, 1, '出错的不算办过，下一轮再跑'); n++;
-assert.ok((await one("select count(*)::int c from feishu_outbox where user_id = $1", [D])).c >= 1, '告警中心负责人'); n++;
+assert.ok((await one("select count(*)::int c from feishu_outbox where target = 'assist' and payload->>'text' like '%f_tick%'")).c === 1, '告警发协助群一条（0688）'); n++;
 await db.exec(fdef);
 r = await run();
 assert.equal(r.failed, 0); n++;
