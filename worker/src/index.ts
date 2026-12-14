@@ -3462,6 +3462,42 @@ export async function readViewPage(run: Run, uid: string, view: string, filters:
 async function readView(run: Run, uid: string, view: string, filters: [string, string][], limit = VIEW_CAP) {
   return (await readViewPage(run, uid, view, filters, limit)).rows;
 }
+// ---------- 参考数据包（12-14，减轻数据库负担） ----------
+// 选人名单、报销类型、科目、规则参数这类变得慢、登录的人看到的都一样的视图（视图条件只有 app_role() is not null），
+// 合成一包：本实例内存里留 REF_TTL_MS，同一机房另存一份在 Cache API；版本号是内容的哈希。
+// 页面（refdata.ts）带着手上的版本号来问，没变的只回 same；页面写过数据后带 fresh=1，到库里重读。
+// /api/v 和 /api/batch 读这几张（不带筛选）时，内存里有包的直接用，不到库里读。与 web/src/refdata.ts 的 REF_VIEWS 一致
+export const REF_VIEWS = ['people_pick', 'person_pick', 'expense_type', 'subject', 'token_param', 'guide_param', 'task_type', 'coin_task_rule', 'perm', 'tier_token'] as const;
+export const REF_TTL_MS = 60_000;
+export type RefPack = { ver: string; at: number; data: Record<string, unknown[]> };
+let refMemo: RefPack | null = null;
+let refLoading: Promise<RefPack> | null = null;
+export const refPeek = (now = Date.now()) => (refMemo && now - refMemo.at < REF_TTL_MS ? refMemo : null);
+export const refForget = () => { refMemo = null; };
+export async function refPack(read: () => Promise<Record<string, unknown[]>>, opts: { fresh?: boolean; cache?: Cache; key?: Request; ctx?: Ctx; now?: number } = {}): Promise<RefPack> {
+  const now = opts.now ?? Date.now();
+  if (!opts.fresh) {
+    const hit = refPeek(now);
+    if (hit) return hit;
+    if (opts.cache && opts.key) {
+      const r = await opts.cache.match(opts.key).catch(() => undefined);
+      const got = r ? ((await r.json().catch(() => null)) as RefPack | null) : null;
+      if (got?.ver && got.data && now - got.at < REF_TTL_MS) { refMemo = got; return got; }
+    }
+  }
+  refLoading ??= (async () => {
+    const data = await read();
+    const pack: RefPack = { ver: (await sha256hex(JSON.stringify(data))).slice(0, 16), at: Date.now(), data };
+    refMemo = pack;
+    if (opts.cache && opts.key) {
+      const put = opts.cache.put(opts.key, new Response(JSON.stringify(pack), { headers: { 'content-type': 'application/json', 'cache-control': `public, max-age=${REF_TTL_MS / 1000}` } })).catch(() => null);
+      if (opts.ctx) opts.ctx.waitUntil(put); else await put;
+    }
+    return pack;
+  })().finally(() => { refLoading = null; });
+  return refLoading;
+}
+const isRefView = (v: string, filters: unknown[]) => filters.length === 0 && (REF_VIEWS as readonly string[]).includes(v);
 async function callRpc(run: Run, uid: string, fn: string, body: Record<string, unknown>) {
   const spec = RPC[fn];
   const args = spec.map(([name, type]) => {
@@ -4598,11 +4634,27 @@ export default {
         // _all=1：汇总页要全量时（页面先读到 truncated 再来取），一次读到 VIEW_CAP_ALL 行
         const all = url.searchParams.get('_all') === '1';
         const filters = [...url.searchParams].filter(([k]) => /^[a-z_]+$/.test(k) && k !== '_all');
+        // 参考数据：本实例内存里有这一包的直接用（12-14）
+        const memo = isRefView(view, filters) ? refPeek() : null;
+        if (memo) return json(memo.data[view] ?? [], 200, cors);
         const { rows, truncated, limit } = await readViewPage(pgRun(env), uid, view, filters, all ? VIEW_CAP_ALL : VIEW_CAP);
         // 页面每次打开都先读本人信息：读到了就把会话顺延
         const renew = view === 'me' && Array.isArray(rows) && rows.length > 0;
         const h: Record<string, string> = truncated ? { ...cors, 'x-truncated': String(limit) } : { ...cors };
         return json(rows, 200, renew ? { ...h, 'set-cookie': setCookie('fp_session', await sign(env.SESSION_SECRET, 'uid', sessionValue(uid, me?.ver), SESSION_TTL), SESSION_TTL) } : h);
+      }
+
+      // 参考数据包（12-14）：GET /api/ref?have=<版本号>[&fresh=1]。版本没变的只回 { version, same: true }
+      if (url.pathname === '/api/ref' && req.method === 'GET') {
+        const cache = (globalThis as { caches?: { default?: Cache } }).caches?.default;
+        const key = cache ? new Request(`${url.origin}/api/__ref_cache/${(await sha256hex(`${env.SESSION_SECRET}:ref`)).slice(0, 32)}`) : undefined;
+        const pack = await refPack(() => withUser(env, uid, async (tx) => {
+          const rows = await Promise.all(REF_VIEWS.map((v) => tx.unsafe(`select * from api.${v} limit ${VIEW_CAP_ALL}`)));
+          return Object.fromEntries(REF_VIEWS.map((v, i) => [v, fixArrays(rows[i] as any) as unknown[]]));
+        }), { fresh: url.searchParams.get('fresh') === '1', cache, key, ctx });
+        const h = { ...cors, 'cache-control': 'no-store' };
+        if (url.searchParams.get('have') === pack.ver) return json({ version: pack.ver, same: true }, 200, h);
+        return json({ version: pack.ver, data: pack.data }, 200, h);
       }
 
       // 一次读多张视图（只读）：页面一屏要的十几张合成一次请求、一个事务，每张单独隔离，一张出错不影响别的
@@ -4624,9 +4676,13 @@ export default {
         };
         // 超出上限的只给前 VIEW_CAP 行，并标 truncated
         const page = (rows: unknown) => { const r = fixArrays(rows as any); return r.length > VIEW_CAP ? { rows: r.slice(0, VIEW_CAP), truncated: true } : { rows: r }; };
+        // 参考数据：本实例内存里有这一包的，这几张不到库里读（12-14）；整批都是的不开事务
+        const memo = refPeek();
+        const fromMemo = (v: string, f: [string, string][]) => (memo && isRefView(v, f) ? memo.data[v] ?? [] : null);
+        if (memo && list.every(([v, f]) => fromMemo(v, f))) return json(list.map(([v, f]) => page(fromMemo(v, f))), 200, cors);
         // 快路径：一批查询不逐个等待、连发出去（驱动按流水线发送），整批只需几次往返
         try {
-          const out = await withUser(env, uid, (tx) => Promise.all(list.map(([v, f]) => tx.unsafe(text(v, f), f.map(([, val]) => val) as any))));
+          const out = await withUser(env, uid, (tx) => Promise.all(list.map(([v, f]) => fromMemo(v, f) ?? tx.unsafe(text(v, f), f.map(([, val]) => val) as any))));
           return json(out.map(page), 200, cors);
         } catch (e: any) {
           console.error('batch 快路径失败，改逐张隔离', e?.message);
@@ -4659,6 +4715,7 @@ export default {
         const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
         const result = await callRpc(pgRun(env), uid, fn, body);
         if (fn === 'revoke_api_token') tokenCacheClear();
+        refForget();   // 本实例的参考数据包作废，下次读时重取（12-14）
         return json({ result }, 200, cors);
       }
       // 接口目录：全部视图及其列、全部操作及其参数，供「智能体接入」页的接口文档使用。只有名称和类型，不含数据
