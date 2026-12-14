@@ -125,9 +125,11 @@ export function UnitApplyCard({ me, onChange, focus }: { me: Me; onChange?: () =
       { name: 'meeting_on', label: t('联席会议通过的日期（只填在正则开过、会上已表决通过的那次会议；不填，提交后自动列入议程）'), type: 'date', required: false, value: u?.meeting_on ? day(u.meeting_on) : '' },
       { name: 'minutes_on', label: t('会议纪要发出的日期（同上）'), type: 'date', required: false, value: u?.minutes_on ? day(u.minutes_on) : '' },
       { name: 'note', label: t('说明（研究内容，拟使用的经费和资源）'), type: 'area', value: u?.apply_note ?? '' },
+      { name: 'thesis', label: t('毕业论文（只在读硕士、博士研究生的学位论文标；每人只能有一个）'), required: false, value: u?.thesis ?? '',
+        options: [['', t('不标：普通研究单元')], ['master', t('硕士学位论文')], ['phd', t('博士学位论文')]] },
       { name: 'members', label: t('拟加入的成员（选填，成立后可再调整）'), type: 'multi', required: false, value: u?.member_ids ?? '',
         options: data.users.filter((x) => x.active && x.id !== me.id).sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((x): [string, string] => [x.id, x.name]) }],
-    run: (v) => rpc('propose_unit', { id: u?.id ?? null, parent: u?.parent_id ?? v.parent, name: v.name, meeting_on: v.meeting_on || null, minutes_on: v.minutes_on || null, note: v.note, members: v.members || null }) });
+    run: (v) => rpc('propose_unit', { id: u?.id ?? null, parent: u?.parent_id ?? v.parent, name: v.name, meeting_on: v.meeting_on || null, minutes_on: v.minutes_on || null, note: v.note, members: v.members || null, thesis: v.thesis || null }) });
   const btn = (label: string, a: Act, cls = 'sm ghost') => <button className={a.danger ? `${cls} danger` : cls} onClick={() => setAct(a)}>{label}</button>;
   const shown = act ?? (fresh ? unitAct() : null);
   return (

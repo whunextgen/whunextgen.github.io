@@ -14,6 +14,7 @@ import { CardPage } from './pages/Card';
 import { SalaryPage } from './pages/Salary';
 import { PettyPage, TrackPage } from './pages/Petty';
 import { MilestonesPage, ResearchDir, ResearchSummary } from './pages/Research';
+import { ThesisPage } from './pages/Thesis';
 import { ApplyPage } from './pages/Apply';
 import { Agent } from './pages/Agent';
 import { TokenSystem } from './token';
@@ -290,6 +291,7 @@ function PortalApp() {
     : current === '/parallel-report' ? <ParallelReportPage me={me} />
     : current === '/research' ? <ResearchDir me={me} {...(researchRoute(route) ?? { tab: 'dir', arg: '' })} />
     : current === '/s-research' ? <ResearchSummary me={me} />
+    : current === '/thesis' ? <ThesisPage />
     : current === '/outcome' ? <MilestonesPage me={me} />
     : current === '/apply' ? <ApplyPage me={me} />
     : current === '/people' ? <People me={me} />

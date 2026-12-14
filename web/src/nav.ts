@@ -45,7 +45,7 @@ export function navGroups(me: NavMe, inTopic: boolean, hrNav: HrNav): NavGroup[]
       // 研究三项（第二轮整理第 4 步）：研究目录分三栏（目录、双选、研究单元申请）；双周表在研究单元主页登，不单列；
       // 成果 = 投稿、录用、发表，宣传、论文支持、平行投稿报备从成果页进（这里也照列，纵览页「本组的页」不丢入口）
       pages: keep(['/research', t('研究目录')], ['/iterate', t('迭代')], ['/outcome', t('成果')]),
-      more: keep(['/apply', t('立项')], ['/promotion', t('组内宣传')], ['/paper-post', t('论文支持')], ['/parallel-report', t('平行投稿报备')]) },
+      more: keep(['/apply', t('立项')], ['/promotion', t('组内宣传')], ['/paper-post', t('论文支持')], ['/parallel-report', t('平行投稿报备')], has(me, 'people.manage') && ['/thesis', t('毕业论文总览')]) },
     { key: 'finance', label: t('财务'), home: '/s-finance', title: t('财务纵览'), note: '',
       // 第 5 步其余合并：支出（支出申请、备用金、报销咨询）、资源（申领、集群、API、调配、盘点）、项目（项目、经费卡、明细账校准、结清）、
       // 入账（报销与入账、采购）、工资（人员经费、工资）各是一页，原来的页是页里的栏，见下面 ITEM_TABS

@@ -192,7 +192,7 @@ export interface TopicUnitExec { year: number; topic_id: string; unit_id: string
 export interface UnitApply { id: string; code: string; name: string; parent_id: string; parent_code: string; parent_name: string; owner_id: string | null; owner_name: string | null;
   apply_note: string | null; meeting_on: string | null; minutes_on: string | null; applied_at: string; return_note: string | null; checked_by_name: string | null; checked_at: string | null;
   proposed: boolean; veto_until: string | null; member_names: string | null; member_ids: string | null; mine: boolean;
-  parent_ok_at: string | null; parent_ok_by_name: string | null; parent_owner_name: string | null; can_ok: boolean }
+  parent_ok_at: string | null; parent_ok_by_name: string | null; parent_owner_name: string | null; can_ok: boolean; thesis: ThesisKind | null }
 // 双周表：每个研究单元每两周一份。missed 为从上一期往前连续未登记的期数，大于 0 即超过两周未登记
 export type BwStage = 'idea' | 'abstract' | 'first_figure' | 'results_table' | 'full_draft' | 'submitted';
 export interface BiweeklyReport { id: string; project_id: string; unit_code: string; unit_name: string; topic_id: string | null; topic_code: string | null; topic_name: string | null; leader_name: string | null;
@@ -336,13 +336,21 @@ export interface Project { id: string; code: string; name: string; kind: 'projec
   layer: 'big' | 'paper'; parent_id: string | null; parent_code: string | null; parent_name: string | null; parent_owner_id: string | null; seen: boolean;
   member: boolean; can_roster: boolean; members: number; direct_members: number; owner_scholar_url?: string | null;
   // 研究单元的基本项（0300）；课题的这几项为空
-  unit_status: UnitStatus | null; recruiting: boolean | null; aldine_main: string | null; repo_url: string | null; target_venue: string | null; can_edit_basics: boolean; can_manage_unit: boolean }
+  unit_status: UnitStatus | null; recruiting: boolean | null; aldine_main: string | null; repo_url: string | null; target_venue: string | null; can_edit_basics: boolean; can_manage_unit: boolean;
+  // 毕业论文（0613）：硕士学位论文、博士学位论文，空为普通研究单元
+  thesis: ThesisKind | null; can_set_thesis: boolean }
+export type ThesisKind = 'master' | 'phd';
 export type UnitStatus = 'applying' | 'active' | 'ended';
 // 研究目录（0301 api.research_unit）：一行一个研究单元，不带预算数字。本期双周表、连续未登记只算进行中的；最近里程碑目前是最近一轮投稿
 export interface ResearchUnit { id: string; code: string; name: string; topic_id: string | null; topic_code: string | null; topic_name: string | null; owner_id: string | null; owner_name: string | null;
   unit_status: UnitStatus; recruiting: boolean; aldine_main: string | null; period_start: string; snapshot_id: string | null; snapshot_in: boolean; biweekly_in: boolean; biweekly_missed: number | null;
   milestone_venue: string | null; milestone_cycle: string | null; milestone_status: string | null; milestone_relation: string | null; mine: boolean;
   milestone_kind: MilestoneKind | null; milestone_on: string | null }
+// 毕业论文总览（0613 api.thesis_overview）：在读硕士、博士每人一行；state 按未建、已建未绑 Aldine、已绑未交阶段稿、已交算
+export type ThesisState = 'none' | 'unbound' | 'bound' | 'draft';
+export interface ThesisRow { person_id: string; name: string; kind: ThesisKind; user_id: string | null; kind_label: string; topics: string | null;
+  unit_id: string | null; unit_code: string | null; unit_name: string | null; unit_status: UnitStatus | null; aldine_project: string | null;
+  last_snapshot_on: string | null; state: ThesisState }
 // 里程碑与成果（0303）：研究单元迭代时间线上的点；成果由录用、发表生成，一篇一条
 export type MilestoneKind = 'kickoff' | 'draft' | 'submit' | 'review' | 'reject' | 'withdraw' | 'accept' | 'publish';
 export interface Milestone { id: string; project_id: string; code: string; name: string; unit_status: UnitStatus; topic_id: string | null; topic_code: string | null; topic_name: string | null;

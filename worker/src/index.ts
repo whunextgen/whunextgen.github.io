@@ -80,6 +80,8 @@ export const VIEWS = new Set(['hr_summary','hr_mail_tpl','hr_interview_opportuni
   'gh_org_todo',
   // 联动修补第二轮 o 线（0510）：审计日志、在途事项、模型用量、指南里的数字
   'audit_log', 'track_open', 'llm_usage', 'transcript_llm_setting', 'guide_param',
+  // 毕业论文（0613）：在读硕士、博士每人一行，中心负责人和人事岗可见
+  'thesis_overview',
 ]);
 
 // 函数名 → 参数名与类型（按位置传给数据库函数）
@@ -247,7 +249,9 @@ export const RPC: Record<string, [string, string][]> = {
   decide_tier: [['year', 'int'], ['project', 'uuid'], ['tier', 'uuid'], ['note', 'text'], ['on', 'date']],
   propose_project: [['year', 'int'], ['name', 'text'], ['tier', 'uuid'], ['reason', 'text'], ['units', 'text']],
   withdraw_proposal: [['year', 'int'], ['project', 'uuid']],
-  propose_unit: [['id', 'uuid'], ['parent', 'uuid'], ['name', 'text'], ['meeting_on', 'date'], ['minutes_on', 'date'], ['note', 'text'], ['members', 'text']],
+  propose_unit: [['id', 'uuid'], ['parent', 'uuid'], ['name', 'text'], ['meeting_on', 'date'], ['minutes_on', 'date'], ['note', 'text'], ['members', 'text'], ['thesis', 'text']],
+  // 研究单元标为毕业论文（0613）：负责人、中心负责人、人事岗改硕士学位论文 / 博士学位论文，留空即普通研究单元
+  set_unit_thesis: [['unit', 'uuid'], ['thesis', 'text']],
   propose_name: [['name', 'text'], ['note', 'text']],
   vote_name: [['option', 'uuid']],
   vote_palette: [['code', 'text']],

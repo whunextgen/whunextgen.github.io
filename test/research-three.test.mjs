@@ -102,7 +102,7 @@ for (const [k, me] of Object.entries(ME)) {
   for (const [, l] of g.pages) { assert.ok(l.length <= 4 && !/与|管理/.test(l), `${k}：「${l}」一个词`); n++; }
   const all = [...g.pages, ...g.more].map(([to]) => to);
   for (const old of ['/biweekly', '/select', '/milestones']) { assert.ok(!all.includes(old), `${k}：研究组不再单列 ${old}`); n++; }
-  assert.deepEqual(g.more.map(([to]) => to), ['/apply', '/promotion', '/paper-post', '/parallel-report'], `${k}：研究纵览「本组的页」另列立项和成果页进的三页`); n++;
+  assert.deepEqual(g.more.map(([to]) => to), ['/apply', '/promotion', '/paper-post', '/parallel-report', ...(me.perms.includes('people.manage') ? ['/thesis'] : [])], `${k}：研究纵览「本组的页」另列立项和成果页进的三页；中心负责人和人事岗另列毕业论文总览`); n++;
   const every = nav.navGroups(me, false, hrNav).flatMap((x) => [...x.pages, ...x.more]).map(([, l]) => l);
   assert.ok(!every.includes('双周表') && !every.includes('双选'), `${k}：边栏和各纵览页都没有双周表、双选的单独入口`); n++;
 }
