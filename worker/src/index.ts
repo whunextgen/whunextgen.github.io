@@ -930,6 +930,20 @@ export async function sessionUser(secret: string, run: Run, token: string | unde
   const [r] = await run(null, 'select public.session_ok($1::uuid, $2::int) as ok', [s.uid, s.ver]);
   return r?.ok === true ? s : null;
 }
+// 会话核对结果在本实例缓存 SESSION_OK_TTL_MS（0612）：页面一屏的几次请求、一分钟内的连续操作不必每次都到库里核对一遍。
+// 只缓存「有效」的结果；本实例退出登录时去掉。账号停用、改角色、离开后其他实例最多晚 SESSION_OK_TTL_MS 失效
+export const SESSION_OK_TTL_MS = 60_000;
+const sessionOk = new Map<string, number>();
+export async function sessionUserCached(secret: string, run: Run, token: string | undefined, now = Date.now()): Promise<{ uid: string; ver: number } | null> {
+  const s = parseSession(await verify(secret, 'uid', token, now));
+  if (!s) return null;
+  const key = `${s.uid}:${s.ver}`, at = sessionOk.get(key);
+  if (at !== undefined && now - at < SESSION_OK_TTL_MS) return s;
+  const r = await sessionUser(secret, run, token, now);
+  if (r) { if (sessionOk.size > 2000) sessionOk.clear(); sessionOk.set(key, now); } else sessionOk.delete(key);
+  return r;
+}
+export const sessionForget = (uid: string) => { for (const k of [...sessionOk.keys()]) if (k.startsWith(uid + ':')) sessionOk.delete(k); };
 // 登录后要回到的页面：只认站内路径，其余一律回首页
 export const safeTo = (s: string | null | undefined) => (s && /^\/[A-Za-z0-9_\-\/]{0,120}$/.test(s) ? s : '/');
 
@@ -3587,7 +3601,7 @@ async function mcpTool(run: Run, who: TokenWho, name: string, a: Record<string, 
     if (typeof a.action !== 'string' || !RPC[a.action]) throw new Error('没有这个操作，请先用 list_actions 查看');
     if (!who.can_write) throw new Error('这个令牌是只读的，不能调用操作。需要办理业务请在中台另建一个可写的令牌');
     const log = (ok: boolean, error: string | null) => run(uid, `select public.log_api_call($1::text::uuid, $2::text, $3::text::boolean, $4::text)`, [who.token_id, a.action, String(ok), error]).catch(() => null);
-    try { const result = await callRpc(run, uid, a.action, (a.args ?? {}) as Record<string, unknown>); await log(true, null); return { result }; }
+    try { const result = await callRpc(run, uid, a.action, (a.args ?? {}) as Record<string, unknown>); if (a.action === 'revoke_api_token') tokenCacheClear(); await log(true, null); return { result }; }
     catch (e: any) { await log(false, bizError(e) ?? '服务器错误'); throw e; }
   }
   if (name === 'set_unit_key') {
@@ -3922,11 +3936,25 @@ async function agentTool(run: Run, who: TokenWho, name: string, a: Record<string
 
 // 访问令牌认人：Authorization: Bearer clain_…；令牌无效、停用、过期或持有人已停用的返回 null。MCP 和接受令牌的几个 REST 接口共用
 export const bearerOf = (req: Request) => (req.headers.get('authorization') ?? '').match(/^Bearer\s+(\S+)$/i)?.[1] ?? null;
-export async function tokenLogin(run: Run, req: Request): Promise<TokenWho | null> {
+// 认出的令牌在本实例缓存 TOKEN_TTL_MS（0612）：轮询的同步程序、智能体每次调用不必都到库里认一次人。
+// 缓存期间的调用次数攒着，下次到库里认人时一并加到 calls 上；本实例停用令牌（revoke_api_token）时清空缓存，其他实例最多晚 TOKEN_TTL_MS 失效
+export const TOKEN_TTL_MS = 120_000;
+const tokenCache = new Map<string, { who: TokenWho; at: number; calls: number }>();
+export const tokenCacheClear = () => tokenCache.clear();
+export async function tokenLogin(run: Run, req: Request, now = Date.now()): Promise<TokenWho | null> {
   const bearer = bearerOf(req) ?? '';
   if (!TOKEN_RE.test(bearer)) return null;
-  const [who] = await run(null, `select l.token_id, l.user_id, l.can_write, public.hr_token_scope(l.token_id) scope from public.api_token_login($1::text) l`, [await sha256hex(bearer)]);
-  return (who as TokenWho | undefined) ?? null;
+  const hash = await sha256hex(bearer);
+  const hit = tokenCache.get(hash);
+  if (hit && now - hit.at < TOKEN_TTL_MS) { hit.calls++; return hit.who; }
+  tokenCache.delete(hash);
+  // 库里还没有 api_token_login_n（0612 之前的库）时用原来的认法
+  const [who] = await run(null, `select l.token_id, l.user_id, l.can_write, l.scope from public.api_token_login_n($1::text, $2::text::int) l`, [hash, String((hit?.calls ?? 0) + 1)])
+    .catch((e: any) => e?.code === '42883' ? run(null, `select l.token_id, l.user_id, l.can_write, public.hr_token_scope(l.token_id) scope from public.api_token_login($1::text) l`, [hash]) : Promise.reject(e));
+  if (!who) return null;
+  if (tokenCache.size > 500) tokenCache.clear();
+  tokenCache.set(hash, { who: who as TokenWho, at: now, calls: 0 });
+  return who as TokenWho;
 }
 
 // 令牌认出人以后的语句都带上来源，审计和 api_call 能分出是智能体经令牌做的（0412）
@@ -4329,7 +4357,7 @@ export default {
     const jar = cookies(req);
     // 会话：验签后查一次在岗和登录版本号（0330），一个请求里只查一次
     let sess: Promise<{ uid: string; ver: number } | null> | undefined;
-    const session = () => (sess ??= sessionUser(env.SESSION_SECRET, pgRun(env), jar.fp_session));
+    const session = () => (sess ??= sessionUserCached(env.SESSION_SECRET, pgRun(env), jar.fp_session));
 
     try {
       // ---------- 飞书登录 ----------
@@ -4422,7 +4450,7 @@ export default {
       // 退出登录（0510）：登录版本号加一，本人所有浏览器会话（包括复制出去的 cookie）随即失效；访问令牌不受影响
       if (url.pathname === '/auth/logout' && req.method === 'POST') {
         const s = await session().catch(() => null);
-        if (s) await pgRun(env)(s.uid, 'select public.session_logout()', []).catch((e) => console.error('退出登录', e));
+        if (s) { sessionForget(s.uid); await pgRun(env)(s.uid, 'select public.session_logout()', []).catch((e) => console.error('退出登录', e)); }
         return json({ ok: true }, 200, { ...cors, 'set-cookie': setCookie('fp_session', '', 0) });
       }
 
@@ -4531,10 +4559,13 @@ export default {
       if (!uid) return json({ error: '未登录' }, 401, cors);
 
       if(url.pathname==='/api/hr/mail-jobs'&&req.method==='GET') {
-        const rows=await withUser(env,uid,sql=>sql`select has_perm('hr.manage') ok`);if(!rows[0]?.ok)return json({error:'仅人事经办可查看'},403,cors);
-        const state=await readView(pgRun(env),uid,'hr_mail_runner_state',[]),jobs=await readView(pgRun(env),uid,'hr_mail_job',[]);
+        // 一个事务里查完（0612）：原来权限、两张视图、Gmail 状态各开一个事务
+        const got=await withUser(env,uid,async sql=>{const [ok]=await sql`select has_perm('hr.manage') ok`;if(!ok?.ok)return null;
+          const [state,jobs,[poll]]=await Promise.all([sql.unsafe(`select * from api.hr_mail_runner_state limit ${VIEW_CAP}`),sql.unsafe(`select * from api.hr_mail_job limit ${VIEW_CAP}`),sql`select hr_gmail_poll_active() as active`]);
+          return {state:fixArrays(state as any) as any[],jobs:fixArrays(jobs as any) as any[],gmailPolling:poll?.active===true};});
+        if(!got)return json({error:'仅人事经办可查看'},403,cors);
+        const {state,jobs,gmailPolling}=got;
         const runner=state[0],live=runner&&Date.now()-new Date(runner.seen_at).getTime()<300000;
-        const gmailPolling=(await withUser(env,uid,sql=>sql`select hr_gmail_poll_active() as active`))[0]?.active===true;
         return json({gmailPolling,configured:{sync:gmailPolling||!!(live&&runner.sync_enabled),extract:!!(live&&runner.extract_enabled)},schedule:'每天北京时间 09:00',jobs},200,cors);
       }
       if(['/api/hr/mail-ai','/api/hr/tokrouter-extract'].includes(url.pathname) && req.method==='POST') {
@@ -4610,7 +4641,9 @@ export default {
         // 写操作只接受来自前端页面的请求
         if (req.headers.get('origin') !== appOrigin) return json({ error: '来源不允许' }, 403, cors);
         const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
-        return json({ result: await callRpc(pgRun(env), uid, fn, body) }, 200, cors);
+        const result = await callRpc(pgRun(env), uid, fn, body);
+        if (fn === 'revoke_api_token') tokenCacheClear();
+        return json({ result }, 200, cors);
       }
       // 接口目录：全部视图及其列、全部操作及其参数，供「智能体接入」页的接口文档使用。只有名称和类型，不含数据
       if (url.pathname === '/api/meta' && req.method === 'GET') {
@@ -4683,7 +4716,7 @@ export default {
 
   // 定时把通知队列里的消息以应用身份发出：发给本人，或发到全员群（对象为 group）。每天十点以后顺带看当天有没有该发的双周表汇总。
   // 原说明：定时把通知队列里的消息以应用身份发给本人。开关 FEISHU_NOTIFY 不是 on 时什么都不做，也不连数据库。
-  async scheduled(_event: unknown, env: Env): Promise<void> {
+  async scheduled(event: unknown, env: Env): Promise<void> {
     setSite(env.SITE_ORIGIN);
     // 每一步单独兜住：一步出错不影响本轮其余步骤；结果在本轮末尾一次写进 cron_beat（出错的记 cron_error 并告警中心负责人）。
     // FEISHU_NOTIFY 只管发飞书消息（通知队列、双周表飞书任务）；币、表决、会议、日历、网站 PR 等照常跑（0411）
@@ -4696,11 +4729,17 @@ export default {
     const tick = (fn: string) => step(fn, () => withUser(env, null, (sql) => sql.unsafe(`select public.${fn}()`)));
     const notify = env.FEISHU_NOTIFY === 'on';
     const hourly = new Date().getUTCMinutes() < 5;
+    // 定时任务分三档（0612，减轻数据库负担）：会议、异步事件、面试提醒、联席会议表决等要及时的每轮（5 分钟）都跑；
+    // 提醒、发币、卡片收尾等按天或按小时计的改为每 15 分钟、每 30 分钟跑一次。按触发时刻算，不受本轮前面步骤耗时影响
+    const at = new Date(typeof (event as { scheduledTime?: number } | null)?.scheduledTime === 'number' ? (event as { scheduledTime: number }).scheduledTime : Date.now());
+    const every = (m: number) => at.getUTCMinutes() % m < 5;
+    const bjHour = (at.getUTCHours() + 8) % 24;
+    const tickEvery = (m: number, fn: string) => every(m) ? tick(fn) : Promise.resolve();
     await tick('hr_process_due');
     // 异步事件（0340）：库内的处理函数逐条办，失败按退避重试；worker: 开头的在这里办（调外部系统）
     await tick('event_queue_tick');
     await step('eventQueueExt', () => eventQueueExt(env));
-    if ((new Date().getUTCHours() + 8) % 24 >= 10) await tick('group_digest_tick');
+    if ((new Date().getUTCHours() + 8) % 24 >= 10) await tickEvery(15, 'group_digest_tick');
     if (notify) await step('biweeklyTasks', () => biweeklyTasks(env));
     // 双周表飞书任务回读（0501）：有要读的才取凭证
     if (notify) await step('biweeklyTaskCheck', async () => {
@@ -4711,38 +4750,38 @@ export default {
         return feishu(`/task/v2/tasks/${encodeURIComponent(g)}`, { headers: { authorization: `Bearer ${tok}` } });
       });
     });
-    await tick('path_latch_tick');
-    await tick('coin_tick');
+    await tickEvery(15, 'path_latch_tick');
+    await tickEvery(15, 'coin_tick');
     // 资源与代币的提醒（0390–0392）：卡时、分配、研究单元账到期前提醒，分配到期收回，同步程序失联提醒
-    await tick('resource_tick');
-    await tick('unit_stall_tick');
+    await tickEvery(15, 'resource_tick');
+    await tickEvery(30, 'unit_stall_tick');
     await tick('council_tick');
     // 经费（0355）：备用金超期提醒申请人、每期复盘提醒课题负责人
-    await tick('finance_tick');
+    await tickEvery(30, 'finance_tick');
     // h 线（0442）：投票截止在全员群公布结果；学期列席代表推选结果每天至多在联席群公布一次
-    await tick('h_tick');
+    await tickEvery(15, 'h_tick');
     // 助理轮转（0323）：上线时补齐一次开着的议题；发币、按规则提出或撤回议题、9 点（北京时间）以后私信提醒
     await step('assistBackfill', () => assistBackfill(env));
-    await tick('assist_tick');
-    await tick('trial_tick');
+    await tickEvery(15, 'assist_tick');
+    await tickEvery(30, 'trial_tick');
     // 正则 → Aldine（0372）：成立建项目、名单共享、质疑写批注，读回批注的回复和解决。以研究单元负责人的身份登录 Aldine，经它的 MCP 接口办
     if (env.ALDINE && env.SESSION_SECRET) await step('aldineSync', () => aldineSync(pgRun(env), (uid, fn) => withAldine(env.ALDINE!, SITE, aldineCallback(), oidcMint(env.SESSION_SECRET, pgRun(env), uid), fn), SITE));
     // Aldine → 正则（0480）：每天读一次绑定的项目，提交计入活跃度、批注指派进待办、项目没了解除绑定
     if (env.ALDINE && env.SESSION_SECRET) await step('aldineWatch', () => aldineWatch(pgRun(env), (uid, fn) => withAldine(env.ALDINE!, SITE, aldineCallback(), oidcMint(env.SESSION_SECRET, pgRun(env), uid), fn)));
-    await tick('join_tick');
+    await tickEvery(30, 'join_tick');
     await step('feedbackSync', () => feedbackSync(env));
     await step('websiteSync', () => websiteSync(env));
     await step('siteChangeSync', () => siteChangeSync(env));
     // m 线（0490）：网站新闻等部署结果超时的告诉申请人已合并；合并后删分支；每小时看 webhook 是否健康、清投递记录、读 arXiv
-    await tick('site_live_tick');
+    await tickEvery(30, 'site_live_tick');
     await step('siteBranchSync', () => siteBranchSync(env));
     if (hourly) await step('githubHealth', () => withUser(env, null, (sql) => sql`select public.github_health_tick(${!!env.GITHUB_WEBHOOK_SECRET}::boolean)`));
     if (hourly) await step('arxivSync', () => arxivSync(pgRun(env)));
     await step('feedbackReplySync', () => feedbackReplySync(env));
     // f 线（0403）：访问令牌快到期、已到期告诉本人
-    await tick('f_tick');
+    await tickEvery(30, 'f_tick');
     // i 线（0450）：任务到期前、逾期，RA 考核小任务到期，岗位授权到期，写事件由事件规则私信
-    await tick('i_tick');
+    await tickEvery(30, 'i_tick');
     // 中心负责人的授权：访问令牌离到期不足 40 分钟就换新，免得用到一半过期；刷新令牌随之换新
     await step('directorAuth', () => directorAuth(env, 40 * 60e3));
     // 会议排期（0252）：先同步中心日历（先读后写），再按时开会、散会、发征稿与预告；读完飞书会议（挂上会议号、自动签到）后发签到通知、更新现场卡片
@@ -4767,17 +4806,18 @@ export default {
       if (!auth) throw new Error('取不到正则的应用凭证');
       console.log('「已替换」清理', await driveReplacedCleanup(pgRun(env), (path, init = {}) => fj(path, { ...init, headers: { ...auth, ...(init.headers as Record<string, string> ?? {}) } }), folder));
     });
-    await tick('snapshot_pdf_remind_tick');
+    await tickEvery(30, 'snapshot_pdf_remind_tick');
     await step('suggestAxes', () => suggestAxes(env));
     // 新论文通知（0270）：新登记的查论文页、等论文页的每小时查一次、到截止时间就截止
     await step('paperPostSync', () => paperPostSync(env));
     // 每日卡片（0262）：总开关打开、北京时间 9 点以后，每人每天一张
-    await tick('daily_card_tick');
+    // 北京时间 9 点以前库里不发，不必去问
+    if (bjHour >= 9) await tickEvery(15, 'daily_card_tick');
     // 待办卡片（0344）：事情在别处办完的，原卡片改成已办；发送失败的定时提醒告到协助群（0341）
-    await tick('outbox_card_done_tick');
-    await tick('outbox_alert_tick');
+    await tickEvery(15, 'outbox_card_done_tick');
+    await tickEvery(15, 'outbox_alert_tick');
     // 收件人没有飞书身份时留着的通知（0540）：留满期限仍送不到的作罢，放开定时提醒的防重记录
-    await tick('q_notice_tick');
+    await tickEvery(30, 'q_notice_tick');
     // 每小时：飞书头像补齐、正则所在的群（组织者选研讨会的群用）、通讯录比对（0413）
     if (hourly) await step('avatarSync', () => avatarSync(env));
     if (hourly) await step('chatSync', () => chatSync(env));
