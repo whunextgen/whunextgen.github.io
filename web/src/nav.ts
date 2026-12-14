@@ -149,8 +149,9 @@ const ITEM_TABS: Record<Item, [key: string, label: string, old: string, sees: (s
   funds: [['', t('项目'), 'funds', (s) => s.seesCards], ['cards', t('经费卡'), 'cards', (s) => s.seesCards], ['ledger', t('明细账校准'), 'ledger', (s) => s.seesCards], ['settle', t('结清'), 'settle', (s) => s.seesCards]],
   school: [['', t('报销与入账'), 'school', (s) => s.seesCards], ['procure', t('采购'), 'procure', (s) => s.seesCards]],
   staff: [['', t('人员经费'), 'staff', (s) => s.seesPeople], ['salary', t('工资'), 'salary', (s) => s.salaryRead]],
+  // 主线（0614）：中心负责人布置的主线任务，成员看本人的，中心负责人看全部、布置
   // 轮转（0323）：助理的议题计时与按期完成率。人人可进，本人只看到自己，中心负责人和有人员维护权限的人看到全部
-  tasks: [['', t('任务'), 'tasks', () => true], ['notice', t('群通知记录'), 'group-notice', (s) => s.canNotice], ['rotation', t('轮转'), 'rotation', () => true]],
+  tasks: [['', t('任务'), 'tasks', () => true], ['notice', t('群通知记录'), 'group-notice', (s) => s.canNotice], ['rotation', t('轮转'), 'rotation', () => true], ['main', t('主线'), 'main', () => true]],
   // 规则参数（0403）：人人可看，有 rule.param 的人能改
   admin: [['', t('权限'), 'admin', (s) => s.seesAdmin], ['rules', t('采购与报销要求'), 'rules', (s) => s.seesCards], ['history', t('历史数据'), 'history', () => true], ['polls', t('投票结果'), 'palette', () => true], ['params', t('规则参数'), 'params', () => true], ['audit', t('审计'), 'audit', (s) => s.seesAudit]],
   // 版本（0401）：正则每次上线的记录与更新说明
