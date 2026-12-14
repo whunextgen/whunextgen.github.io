@@ -52,6 +52,11 @@ assert.equal((await one('select calls from api_token where id = $1', [tok.id])).
 await q('select * from api_token_login($1)', ['a'.repeat(64)]);
 assert.equal((await one('select calls from api_token where id = $1', [tok.id])).calls, 8, '原来的认法照用'); n++;
 assert.equal(await audits('api_token', tok.id), tb, '用令牌不记审计'); n++;
+await q("select set_config('app.uid', $1, false)", [U]);
+await q("select log_api_read_n($1, 'read:project', 12, 4)", [tok.id]);
+const rd = await one("select calls, rows from api_read_day where token_id = $1 and action = 'read:project'", [tok.id]);
+assert.deepEqual([rd.calls, rd.rows], [4, 12], '攒的读取一次记上'); n++;
+await q("select set_config('app.uid', '', false)");
 await q("update api_token set revoked_at = now() where id = $1", [tok.id]);
 assert.equal(await audits('api_token', tok.id), tb + 1, '停用照记'); n++;
 assert.equal((await q('select * from api_token_login_n($1, 1)', ['a'.repeat(64)])).length, 0, '停用后认不出'); n++;

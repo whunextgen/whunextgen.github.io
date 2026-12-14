@@ -10,6 +10,8 @@
 --   二、令牌认人：接口层把认出的令牌缓存几分钟，缓存期间的调用次数攒着，下次到库里认人时一并记上（api_token_login_n）。
 --   三、定时任务查飞书通知队列不再整表扫描：发送失败提醒、待办卡片改「已办」各加一个部分索引。
 --       outbox_card_done_tick 第二段补上 obj_id is not null（todo_seen 只在有 obj_id 的行上写，结果不变），才能用上索引。
+--   四、本人待办 my_todo_mine 改 plpgsql，复用执行计划。
+--   五、智能体读取留痕（api_read_day）由接口层一分钟内攒着一次记（log_api_read_n）。磁盘 IO 额度是眼下的瓶颈，以上都以少写为先。
 
 -- ---------- 一、审计 ----------
 create or replace function trg_audit() returns trigger
@@ -116,4 +118,19 @@ language plpgsql stable security definer set search_path = public as $$
 begin
   if app_uid() is null then return; end if;
   return query select * from my_todo_all where user_id = app_uid();
+end $$;
+
+-- ---------- 五、智能体读取留痕 ----------
+-- 接口层把一分钟内同一令牌、同一读取攒起来一次记（p_calls 次、共 p_rows 行），api_read_day 少写；api_call 照旧 10 分钟内只记一条
+create or replace function log_api_read_n(p_token uuid, p_action text, p_rows integer default null, p_calls integer default 1)
+returns void language plpgsql security definer set search_path = public as $$
+declare a text := left(coalesce(p_action, '?'), 80); c int := greatest(1, least(coalesce(p_calls, 1), 100000));
+begin
+  if not exists (select 1 from api_token where id = p_token and user_id = app_uid()) then raise exception '令牌与身份不符' using errcode = '42501'; end if;
+  insert into api_read_day (token_id, user_id, day, action, calls, rows) values (p_token, app_uid(), app_today(), a, c, coalesce(p_rows, 0))
+  on conflict (token_id, day, action) do update set calls = api_read_day.calls + c, rows = api_read_day.rows + coalesce(p_rows, 0), last_at = now();
+  if not exists (select 1 from api_call where token_id = p_token and action = a and at > now() - interval '10 minutes') then
+    insert into api_call (token_id, user_id, action, ok, error, via)
+    values (p_token, app_uid(), a, true, null, coalesce(nullif(current_setting('app.channel', true), ''), 'mcp'));
+  end if;
 end $$;

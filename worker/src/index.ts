@@ -3958,6 +3958,20 @@ export async function tokenLogin(run: Run, req: Request, now = Date.now()): Prom
 }
 
 // 令牌认出人以后的语句都带上来源，审计和 api_call 能分出是智能体经令牌做的（0412）
+// 读取留痕攒着记（0612）：同一令牌、同一读取，本实例第一次即记，之后 READ_LOG_MS 内的攒起来，过了这段时间的下一次读取一并记上。
+// 同步程序每 30 秒轮询一次，原来每次都写一遍 api_read_day
+let READ_LOG_MS = 60_000;
+export const setReadLogWindow = (ms: number) => { READ_LOG_MS = ms; };
+const readPending = new Map<string, { at: number; calls: number; rows: number }>();
+async function logRead(run: Run, who: TokenWho, action: string, rows: number | null, now = Date.now()) {
+  const key = `${who.token_id}|${action}`, p = readPending.get(key);
+  if (p && now - p.at < READ_LOG_MS) { p.calls++; p.rows += rows ?? 0; return; }
+  const calls = (p?.calls ?? 0) + 1, sum = (p?.rows ?? 0) + (rows ?? 0);
+  if (readPending.size > 2000) readPending.clear();
+  readPending.set(key, { at: now, calls: 0, rows: 0 });
+  await run(who.user_id, 'select public.log_api_read_n($1::text::uuid, $2::text, $3::text::int, $4::text::int)', [who.token_id, action, String(sum), String(calls)])
+    .catch((e: any) => e?.code === '42883' ? run(who.user_id, 'select public.log_api_read($1::text::uuid, $2::text, $3::text::int)', [who.token_id, action, String(sum)]) : Promise.reject(e));
+}
 export const viaToken = (run: Run, who: TokenWho, channel: 'mcp' | 'rest'): Run => (uid, text, params, via) => run(uid, text, params, via ?? `${channel}:token:${who.token_id}`);
 export async function mcp(req: Request, run0: Run, vault?: string, ext?: McpExt): Promise<Response> {
   if (req.method !== 'POST') return json({ error: '只接受 POST' }, 405, { allow: 'POST' });
@@ -3979,8 +3993,7 @@ export async function mcp(req: Request, run0: Run, vault?: string, ext?: McpExt)
     try {
       const out = await mcpTool(run, who, name, args, vault, ext);
       // 读取也留痕（0412）：按令牌、操作、日累计；同一操作 10 分钟内只在 api_call 记一条
-      if (MCP_READ_TOOLS.has(name)) await run(who.user_id, 'select public.log_api_read($1::text::uuid, $2::text, $3::text::int)',
-        [who.token_id, name === 'read_view' ? `read:${String(args.view ?? '').slice(0, 60)}` : `read:${name}`, readCount(out)]).catch((e) => console.error('记读取', e));
+      if (MCP_READ_TOOLS.has(name)) await logRead(run, who, name === 'read_view' ? `read:${String(args.view ?? '').slice(0, 60)}` : `read:${name}`, readCount(out)).catch((e) => console.error('记读取', e));
       return text(out);
     }
     catch (e: any) { const b = bizError(e); if (!b && e?.code) console.error(e); return text(b ?? (e?.code ? '服务器错误' : String(e?.message ?? e)), true); }
