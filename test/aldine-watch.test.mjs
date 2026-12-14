@@ -45,7 +45,7 @@ eq((await sys("select aldine_watch_save($1,'demowatch1',$2::jsonb,null) r", [U, 
 eq((await sys('select * from aldine_watch_list()')).length, 0, '读过的当天不再读');
 eq((await sys("select aldine_watch_save($1,'otherproj',$2::jsonb,null) r", [U, '[]']))[0].r.skipped, true, '绑定已变的不记');
 
-// ---------- 二、停滞：一期里有提交的算有动静 ----------
+// ---------- 二、停滞：0621 前一期里有提交的算有动静；0621 起提交只是三项之一 ----------
 const V = (await one("insert into project(code,name,owner_id,layer,parent_id,active,proposed,kind,checked_at,created_at,aldine_project_id) values('DEMO-W-02','DEMO-W-02',$1,'paper',$2,true,false,'project','2026-08-01','2026-08-01','demowatch2') returning id", [P, topic])).id;
 await q("update path_param set value = '\"2026-08-01\"' where key = 'daily_from'").catch(() => null);
 await q("select set_config('app.today','2027-01-20',false)");
@@ -56,10 +56,7 @@ const sysOn = async (d, sql, p = []) => { await q("select set_config('app.uid','
 await sysOn('2027-01-20', "select aldine_watch_save($1,'demowatch2',$2::jsonb,null)", [V, JSON.stringify([{ hash: H('c'), date: `${prev}T04:00:00Z`, author: '虚构负责人' }])]);
 await q("select set_config('app.today','2027-01-20',false)");
 const stall1 = (await one('select unit_stall($1) s', [V])).s;
-ok(stall0 !== 'active' && stall1 === 'active', `上一期有提交即不算停滞（${stall0} → ${stall1}）`);
-await q("insert into path_param(key,value) values('stall_counts_aldine','false') on conflict (key) do update set value = excluded.value");
-eq((await one('select unit_stall($1) s', [V])).s, stall0, '参数关掉照旧只看双周表');
-await q("update path_param set value = 'true' where key = 'stall_counts_aldine'");
+ok(stall0 !== 'active' && stall1 === stall0, `0621 起只有提交不能免停滞：还要双周表、专题会讨论（${stall0} → ${stall1}；三项推进见 unit-progress.test.mjs）`);
 await q("select set_config('app.today',$1,false)", [today]);
 
 // ---------- 三、批注：指派、@ 进待办；正则写的质疑批注不算；解决或改派关掉 ----------

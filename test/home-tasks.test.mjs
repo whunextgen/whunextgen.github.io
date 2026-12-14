@@ -6,6 +6,8 @@ import assert from 'node:assert/strict';
 const db = new PGlite();
 for (const f of readdirSync('supabase/migrations').sort()) await db.exec(readFileSync('supabase/migrations/' + f, 'utf8'));
 const q = async (sql, p = []) => (await db.query(sql, p)).rows;
+// 本文件核对 0620 的原口径（本期有推进看阶段稿）；0621 的三项推进见 test/unit-progress.test.mjs，这里把起算日挪到很晚
+await db.query("update path_param set value = to_jsonb('2099-01-04'::date) where key = 'progress_dual_from'");
 const one = async (sql, p = []) => (await q(sql, p))[0];
 let n = 0;
 let clock = { today: '2026-12-21', now: '2026-12-21T10:00:00+08:00' };
