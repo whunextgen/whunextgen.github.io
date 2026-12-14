@@ -1,4 +1,3 @@
-import { MyHome } from './pages/MyHome';
 import {Profile} from './pages/hr/Profile';
 import {PersonalForm} from './pages/hr/PersonalForm';
 import { Collection } from './pages/hr/Collection';
@@ -312,8 +311,7 @@ function PortalApp() {
     : current === '/s-res' ? <Home me={me} view="res" />
     : current === '/salary' ? <SalaryPage me={me} />
     : current === '/track' ? <TrackPage me={me} />
-    : current === '/me' ? <Home me={me} view="mine" canUse={canUse} />
-    : <MyHome me={me} canUse={canUse} />;
+    : <Home me={me} canUse={canUse} />;
   const link = ([to, label]: Page) => <a key={to} href={`#${to}`} className={current === to ? 'on' : ''} aria-current={current === to ? 'page' : undefined}>{label}</a>;
   const title = current === '/profile' ? t('信息收集') : [...groups.flatMap((g): Page[] => [...g.pages, ...g.more, [g.home, g.title]]), ...side].find(([to]) => to === current)?.[1] ?? t('首页');
   // 纵览页（组标题进的页）在页尾列出本组全部页的入口，按权限显示
