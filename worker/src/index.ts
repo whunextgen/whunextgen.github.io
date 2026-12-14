@@ -2512,8 +2512,9 @@ async function extractQueries(env: Env) {
 }
 
 // ---------- 反馈转 GitHub issue ----------
-// 议题是公开的：标题和正文里的成员姓名换成「某成员」，提交人只写身份类别，负责只写岗位；
+// 议题是公开的：标题、正文和页面路径里的成员姓名换成「某成员」，提交人只写身份类别，负责只写岗位；
 // 岗位负责人绑定了 GitHub 账号的，把议题指派给他，coding agent 按 assignee 认领，不再比对姓名。
+// 姓名清单由 feedback_todo 只给实际出现在正文、页面标题和页面路径里的姓名，不再整份通讯录下发。
 export function feedbackIssue(f: {
   seq: number; body: string; page: string | null; page_title: string | null; created_at: string | Date;
   submitter?: string | null; owner_label?: string | null; owner_login?: string | null; names?: string[] | null;
@@ -2522,7 +2523,8 @@ export function feedbackIssue(f: {
   const hide = (s: string) => names.reduce((t, n) => t.split(n).join('某成员'), s);
   const first = hide(f.body.trim().split('\n')[0]).slice(0, 50);
   const at = new Date(new Date(f.created_at).getTime() + 8 * 3600e3).toISOString().slice(0, 16).replace('T', ' ');
-  const p = f.page ? `${f.page_title ? `${hide(f.page_title)}（${origin}/${f.page.replace(/^\/+/, '')}）` : `${origin}/${f.page.replace(/^\/+/, '')}`}` : '未记录';
+  const pageUrl = f.page ? hide(`${origin}/${f.page.replace(/^\/+/, '')}`) : '';
+  const p = f.page ? (f.page_title ? `${hide(f.page_title)}（${pageUrl}）` : pageUrl) : '未记录';
   const login = String(f.owner_login ?? '').trim();
   const assignees = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/.test(login) ? [login] : [];
   return {
@@ -2531,6 +2533,27 @@ export function feedbackIssue(f: {
     labels: ['反馈'],
     ...(assignees.length ? { assignees } : {}),
   };
+}
+
+// 建议题：POST /repos/{owner}/{repo}/issues，请求体就是 feedbackIssue 的返回值（含 assignees）。
+// GitHub 对不可指派或对仓库没有写权限的账号返回 422；这时去掉 assignees 重建一次，反馈照常转出去，
+// 不会因为指派失败让整条反馈按 tries 重试到 10 次、最后彻底转不出去。
+export async function feedbackPostIssue(env: Env, f: Parameters<typeof feedbackIssue>[0], go: typeof fetch = fetch) {
+  const repo = env.GITHUB_ISSUE_REPO ?? '';
+  const headers = { authorization: `Bearer ${env.GITHUB_ISSUE_TOKEN}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'zhengze-feedback', 'content-type': 'application/json' };
+  const post = async (body: unknown) => {
+    const r = await go(`https://api.github.com/repos/${repo}/issues`, { method: 'POST', body: JSON.stringify(body), headers })
+      .catch((e) => ({ ok: false, status: 0, json: async () => ({ message: String(e) }) }) as unknown as Response);
+    return { r, j: (await r.json().catch(() => ({}))) as any };
+  };
+  const issue = feedbackIssue(f);
+  let { r, j } = await post(issue);
+  if (!r.ok && r.status === 422 && 'assignees' in issue) {
+    const { assignees: _drop, ...rest } = issue;
+    ({ r, j } = await post(rest));
+  }
+  if (r.ok && j.number) return { num: Number(j.number), url: String(j.html_url ?? ''), err: null as string | null };
+  return { num: null as number | null, url: null as string | null, err: `GitHub 返回 ${r.status}：${String(j.message ?? '').slice(0, 120)}` };
 }
 // 飞书头像补齐：没登录过的成员，经通讯录接口按 union_id 取头像；取不到的（无权限、不在通讯录范围）记下时间，7 天后再试
 async function avatarSync(env: Env) {
@@ -2954,12 +2977,8 @@ async function feedbackSync(env: Env) {
     let num: number | null = null; let url: string | null = null; let err: string | null = null;
     if (!env.GITHUB_ISSUE_TOKEN || !env.GITHUB_ISSUE_REPO || !/^[\w.-]+\/[\w.-]+$/.test(env.GITHUB_ISSUE_REPO)) err = '未配置反馈转议题的仓库或令牌';
     else {
-      const r = await fetch(`https://api.github.com/repos/${env.GITHUB_ISSUE_REPO}/issues`, {
-        method: 'POST', body: JSON.stringify(feedbackIssue(f as any)),
-        headers: { authorization: `Bearer ${env.GITHUB_ISSUE_TOKEN}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'zhengze-feedback', 'content-type': 'application/json' },
-      }).catch((e) => ({ ok: false, status: 0, json: async () => ({ message: String(e) }) }) as any);
-      const j = await r.json().catch(() => ({})) as any;
-      if (r.ok && j.number) { num = Number(j.number); url = String(j.html_url ?? ''); } else err = `GitHub 返回 ${r.status}：${String(j.message ?? '').slice(0, 120)}`;
+      const r = await feedbackPostIssue(env, f as any);
+      num = r.num; url = r.url; err = r.err;
     }
     await withUser(env, null, (sql) => sql`select public.feedback_issue_save(${f.id}::uuid, ${num}, ${url}, ${err})`).catch((e) => console.error('存反馈结果', e));
   }

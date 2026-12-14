@@ -4198,7 +4198,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   const fo = await one(`select feedback_owner('#/resource') b, feedback_owner('#/select') c, feedback_owner('#/') d`);
   ok(fo.b === '张睿宇' && fo.c === '况紫嫣' && fo.d === fo.c, '资源归张睿宇、双选归况紫嫣（0184 重新分工）、其他归兜底人（0541）', JSON.stringify(fo));
   const FU = await id(`insert into app_user (name, role, feishu_open_id) values ('反馈戊', 'member', 'ou_fb_e')`);
-  const FB = await one(`insert into feedback (user_id, body, page) values ($1, '资源申领按钮灰了', '#/resource') returning id, seq`, [FU]);
+  const FB = await one(`insert into feedback (user_id, body, page) values ($1, '成员甲说资源申领按钮灰了', '#/resource') returning id, seq`, [FU]);
   await q(`select set_config('app.uid', '', false)`);
   const OWNER = await one(`select owner_id as id from feedback_route where page = 'resource'`);
   const OWN = await one(`select name from app_user where id = $1`, [OWNER.id]);
@@ -4207,7 +4207,11 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   const TF = await one(`select owner_label, owner_login, submitter, names from feedback_todo() where id = $1`, [FB.id]);
   ok(TF && TF.owner_label === '资源申领' && TF.owner_login === 'octo-resource' && TF.submitter === '成员',
     '转议题的待办写岗位和负责人绑定的 GitHub 账号，不写姓名', JSON.stringify(TF));
-  ok(Array.isArray(TF?.names) && TF.names.includes('成员甲') && TF.names.includes(OWN.name), '待办带上成员名单，供转议题前替换姓名', JSON.stringify(TF?.names));
+  ok(Array.isArray(TF?.names) && TF.names.includes('成员甲'), '待办只带正文里出现的成员姓名，供转议题前替换', JSON.stringify(TF?.names));
+  ok(!TF.names.includes(OWN.name) && !TF.names.includes('成员乙'), '待办不下发全中心名单', JSON.stringify(TF?.names));
+  const acl = await val(`select coalesce(array_to_string(proacl, ','), '') v from pg_proc where oid = 'feedback_todo()'::regprocedure`);
+  ok(!/(^|,)=X\//.test(acl), '反馈待办不对 PUBLIC 开放', acl);
+  ok((await val(`select has_function_privilege('app_api', 'feedback_todo()', 'execute') v`)) === true, '反馈待办只给 worker 的 app_api 调');
   await q(`select feedback_issue_save($1, 301, 'https://github.com/x/y/issues/301', null)`, [FB.id]);
   const nt = await one(`select payload from feishu_outbox where target = 'assist' and payload->>'thread' = 'issue:301'`);
   ok(nt && nt.payload.plain === true && JSON.stringify(nt.payload.mention) === '["张睿宇"]' && nt.payload.text.includes('负责：张睿宇'), '协助群通报纯文字并 @ 负责人', JSON.stringify(nt?.payload));
