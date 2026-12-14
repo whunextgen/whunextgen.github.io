@@ -1017,7 +1017,7 @@ a.unit-iter:hover{border-color:var(--ink)}
 .hp button.ok{background:var(--ok);border-color:var(--ok);color:#fff}
 .hp-post{border-left:3px solid var(--ink)}.hp-post .ph{display:flex;align-items:center;gap:6px;font-size:12px;margin-bottom:2px}.hp-post .ph b{font-size:14px}.hp-post .ph span{margin-left:auto;color:var(--mute)}
 /* 课题与研究单元：窄屏横向滑动的卡片，宽屏两列 */
-.hp-camp{display:flex;gap:8px;overflow-x:auto;padding:0 0 4px;scroll-snap-type:x mandatory}.hp-camp::-webkit-scrollbar{height:0}
+.hp-camp{display:flex;gap:8px;overflow-x:auto;padding:0 0 4px;scroll-snap-type:x mandatory;align-items:flex-start}/* 手机上横排：每张卡片按内容高，不被最高的研究单元卡片撑高 */.hp-camp::-webkit-scrollbar{height:0}
 .hp-uc{flex:none;width:236px;scroll-snap-align:start;background:var(--paper);border:1px solid var(--line);border-top:3px solid var(--blue);border-radius:14px;padding:10px;color:var(--ink);display:flex;flex-direction:column}
 .hp-uc.topic{border-top-color:#9aa1ab}.hp-uc.apply{border-top-style:dashed}
 .hp-uc .k{font-size:11px;color:var(--mute)}.hp-uc b{display:block;font-size:13.5px;margin:2px 0 6px;line-height:1.35;color:var(--ink)}
@@ -1083,7 +1083,7 @@ dialog.hp-sheet.wide{width:min(720px,calc(100vw - 32px))}
   .hp-xp-list{display:inline}
   .hp-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;align-items:start}
   .hp-col{display:block}
-  .hp-camp{flex-wrap:wrap;overflow:visible}.hp-uc{width:calc(50% - 4px)}
+  .hp-camp{flex-wrap:wrap;overflow:visible;align-items:stretch}.hp-uc{width:calc(50% - 4px)}
 }
 @media (prefers-reduced-motion:reduce){.hp-bar>span{transition:none}}
 .hp-more{display:block;margin:8px auto 0;font-size:12px}

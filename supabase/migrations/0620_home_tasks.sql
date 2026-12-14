@@ -7,8 +7,9 @@
 --       绑定 Aldine 项目      unit_aldine 10   研究单元绑定了 Aldine 项目；每个研究单元一次（键：研究单元编号）
 --       设定投稿目标          unit_target 6    目标会议和投稿截止日都填了；每个研究单元一次，改目标不再发（键：研究单元编号）
 --       本期有推进            沿用 snapshot 10 本期交了阶段稿，且与上一份不是同一次 Aldine 提交；只显示，不另发
---       按期投稿              unit_ontime 30   设定目标之后、截止日当天（北京时间）之前登记了一轮本稿投稿；另发，原「投稿登记」6 照旧
---                                              （键：研究单元编号:截止日；同一个截止日只发一次）。截止日过了没投的只记一次未按期（unit_task_miss），不扣币
+--       按期投稿              unit_ontime 30   登记本稿投稿（relation = self）时已设了截止日、且登记日（北京时间）不晚于当时的截止日；另发，原「投稿登记」6 照旧
+--                                              （键：投稿编号；每份投稿一次，只在登记那一刻按当时的截止日判，之后改截止日不会给已有投稿再发）。
+--                                              截止日过了没投的只记一次未按期（unit_task_miss），不扣币
 --       停滞提醒              沿用 unit_stall（连续两期未登记双周表即停滞）和现有待办 unit_stalled；首页研究单元卡片标红。不扣币
 --       判定在写入时（绑定、改目标、登记投稿的触发器）做一次，每天的 unit_stall_tick 末尾再整体补一遍（漏的、上线前已满足的）。不加定时任务。
 --       没完成的进负责人的待办（todo_src_u_unit_task），首页「任务 · 本期」里直接去办。
@@ -79,7 +80,7 @@ create trigger unit_target_set before update of target_due, layer on project for
 insert into coin_task_rule (code, label, amount, quarter_cap, sort) values
   ('unit_aldine', '研究单元绑定 Aldine 项目（负责人，每个研究单元一次）', 10, null, 34),
   ('unit_target', '研究单元设定投稿目标：目标会议和投稿截止日（负责人，每个研究单元一次，改目标不再发）', 6, null, 35),
-  ('unit_ontime', '研究单元按期投稿：截止日之前登记投稿（负责人，每个截止日一次；「投稿登记」另计）', 30, null, 36)
+  ('unit_ontime', '研究单元按期投稿：截止日之前登记本稿投稿（负责人，每份投稿一次；「投稿登记」另计）', 30, null, 36)
 on conflict (code) do nothing;
 
 -- 截止日过了没投的：只记一次，不扣币
@@ -104,15 +105,31 @@ language sql stable security definer set search_path = public as $$
           and o.period_start = (select max(z.period_start) from snapshot z where z.project_id = p_unit and z.person_id is null and z.period_start < p_per)))
 $$;
 
--- 按期投稿：设定截止日之后、截止日当天（北京时间）之前登记的第一轮本稿投稿
+-- 按期投稿（显示用）：当前目标设定之后登记、登记时已按期得过币的第一份本稿投稿
 create or replace function unit_ontime_sub(p_unit uuid) returns uuid
 language sql stable security definer set search_path = public as $$
   select s.id from submission s join project p on p.id = s.project_id
   where p.id = p_unit and p.target_due is not null and s.relation = 'self'
-    and (s.imported_at at time zone 'Asia/Shanghai')::date <= p.target_due
     and s.imported_at >= coalesce(p.target_set_at, '-infinity'::timestamptz)
+    and exists (select 1 from coin_task_award a where a.code = 'unit_ontime' and a.source_key = s.id::text)
   order by s.imported_at limit 1
 $$;
+
+-- 按期投稿发币：只在登记投稿那一刻，按当时生效的截止日判；键是投稿编号，之后改截止日不会再发
+create or replace function unit_ontime_give(p_sub uuid) returns int
+language plpgsql security definer set search_path = public as $$
+declare s submission; p project;
+begin
+  select * into s from submission where id = p_sub;
+  if not found or s.relation is distinct from 'self' then return 0; end if;
+  select * into p from project where id = s.project_id;
+  if not found or p.layer <> 'paper' or not p.active or p.proposed or p.owner_id is null
+     or coalesce(p.unit_status, 'active') <> 'active' or p.target_due is null then return 0; end if;
+  if (coalesce(s.imported_at, now()) at time zone 'Asia/Shanghai')::date > p.target_due then return 0; end if;
+  return (coin_task_give(p.owner_id, 'unit_ontime', s.id::text, coin_rule_amt('unit_ontime', 30),
+                         format('按期投稿：%s（%s 截止）', p.name, to_char(p.target_due, 'MM-DD'))) > 0)::int;
+end $$;
+revoke execute on function unit_ontime_give(uuid) from public;
 
 -- 判定并发币（幂等：coin_task_give 按 code + 键只发一次）。p_unit 为空时整体扫一遍进行中的研究单元
 create or replace function unit_task_sweep(p_unit uuid default null) returns int
@@ -129,10 +146,8 @@ begin
       n := n + (coin_task_give(r.owner_id, 'unit_target', r.id::text, coin_rule_amt('unit_target', 6), format('设定投稿目标：%s', r.name)) > 0)::int;
     end if;
     if r.target_due is not null then
-      if unit_ontime_sub(r.id) is not null then
-        n := n + (coin_task_give(r.owner_id, 'unit_ontime', r.id || ':' || r.target_due, coin_rule_amt('unit_ontime', 30),
-                                 format('按期投稿：%s（%s 截止）', r.name, to_char(r.target_due, 'MM-DD'))) > 0)::int;
-      elsif r.target_due < app_today() then
+      -- 发币只在登记投稿时（unit_ontime_give）；这里只记未按期
+      if unit_ontime_sub(r.id) is null and r.target_due < app_today() then
         insert into unit_task_miss (project_id, code, ref) values (r.id, 'ontime', r.target_due::text) on conflict do nothing;
       end if;
     end if;
@@ -144,7 +159,9 @@ revoke execute on function unit_task_sweep(uuid) from public;
 -- 写入时判定：绑定、改目标、登记投稿
 create or replace function trg_unit_task() returns trigger language plpgsql security definer set search_path = public as $$
 begin
-  if tg_table_name = 'submission' then perform unit_task_sweep((to_jsonb(new) ->> 'project_id')::uuid);
+  if tg_table_name = 'submission' then
+    perform unit_ontime_give(new.id);
+    perform unit_task_sweep((to_jsonb(new) ->> 'project_id')::uuid);
   else perform unit_task_sweep((to_jsonb(new) ->> 'id')::uuid); end if;
   return null;
 end $$;

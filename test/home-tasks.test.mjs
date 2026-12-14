@@ -115,10 +115,19 @@ assert.equal((await q("select count(*)::int c from coin_task_rule where code lik
 // 按期投稿：设定之后、截止日当天之前登记的本稿投稿，另发 30；「投稿登记」6 照旧（由 coin_task_tick 发）
 await q("insert into submission(project_id, relation, venue, cycle, forum, title, created_by) values ($1, 'prior', 'ACL', '2026-12-01', 'demo-forum-prior', '虚构前作', $2)", [unit, A]);
 assert.equal((await awards(A, 'unit_ontime')).length, 0, '前作不算'); n++;
-await q("insert into submission(project_id, relation, venue, cycle, forum, title, created_by) values ($1, 'self', 'EMNLP', '2026-12-01', 'demo-forum-1', '虚构论文', $2)", [unit, A]);
-assert.deepEqual((await awards(A, 'unit_ontime')).map((x) => [x.source_key, Number(x.a)]), [[`${unit}:2027-03-01`, 30]], '键：研究单元编号:截止日'); n++;
-await q("insert into submission(project_id, relation, venue, cycle, forum, title, created_by) values ($1, 'self', 'EMNLP', '2026-12-01', 'demo-forum-2', '虚构论文二稿', $2)", [unit, A]);
-assert.equal((await awards(A, 'unit_ontime')).length, 1, '同一个截止日只发一次'); n++;
+const sub1 = (await one("insert into submission(project_id, relation, venue, cycle, forum, title, created_by) values ($1, 'self', 'EMNLP', '2026-12-01', 'demo-forum-1', '虚构论文', $2) returning id", [unit, A])).id;
+assert.deepEqual((await awards(A, 'unit_ontime')).map((x) => [x.source_key, Number(x.a)]), [[sub1, 30]], '键：投稿编号'); n++;
+// 改截止日（往后、往前、清掉再设）都不会给已有的投稿再发
+for (const d of ['2027-04-01', '2027-01-10']) await call(A, "select set_unit_basic($1, 'target_due', $2)", [unit, d]);
+await call(A, "select set_unit_basic($1, 'target_due', '')", [unit]);
+await call(A, "select set_unit_basic($1, 'target_due', '2027-03-01')", [unit]);
+await ctx(null); await q('select unit_stall_tick()');
+assert.deepEqual((await awards(A, 'unit_ontime')).map((x) => x.source_key), [sub1], '改截止日不重发：仍只有这一份投稿的一笔'); n++;
+// 每份真实投稿一次：截止日前再登记一份本稿投稿，按这一份另发
+const sub2 = (await one("insert into submission(project_id, relation, venue, cycle, forum, title, created_by) values ($1, 'self', 'EMNLP', '2026-12-01', 'demo-forum-2', '虚构论文二稿', $2) returning id", [unit, A])).id;
+assert.deepEqual((await awards(A, 'unit_ontime')).map((x) => x.source_key).sort(), [sub1, sub2].sort(), '每份本稿投稿一次'); n++;
+await q('update submission set title = $2 where id = $1', [sub2, '虚构论文二稿（改题）']);
+assert.equal((await awards(A, 'unit_ontime')).length, 2, '改投稿记录不再发'); n++;
 tk = await tasks(A, unit);
 assert.equal(tk.find((x) => x.code === 'ontime').done, true); n++;
 assert.ok(!(await todo(A)).some((x) => x.kind === 'unit_task_ontime' && x.obj_id === unit)); n++;
@@ -137,7 +146,12 @@ assert.equal(late.find((x) => x.code === 'ontime').missed, true); n++;
 assert.ok(!(await at('2026-12-30', () => todo(A))).some((x) => x.kind === 'unit_task_ontime' && x.obj_id === unit2), '过了截止日不再催'); n++;
 // 过了截止日才投的不发
 await at('2026-12-30', () => q("insert into submission(project_id, relation, venue, cycle, forum, title, created_by, imported_at) values ($1, 'self', 'ICLR', '2026-12-01', 'demo-forum-3', '虚构论文乙', $2, '2026-12-30T10:00:00+08:00')", [unit2, A]));
-assert.ok(!(await awards(A, 'unit_ontime')).some((x) => x.source_key.startsWith(unit2)), '截止日之后登记的不算按期'); n++;
+const late3 = (await one("select id from submission where forum = 'demo-forum-3'")).id;
+assert.ok(!(await awards(A, 'unit_ontime')).some((x) => x.source_key === late3), '截止日之后登记的不算按期'); n++;
+// 登记之后再把截止日往后改，也不会补发（按登记时生效的截止日判）
+await at('2026-12-30', () => call(A, "select set_unit_basic($1, 'target_due', '2027-01-15')", [unit2]));
+await at('2026-12-30', async () => { await q('select unit_stall_tick()'); });
+assert.ok(!(await awards(A, 'unit_ontime')).some((x) => x.source_key === late3), '事后把截止日改晚也不补发'); n++;
 
 // 写入之前已满足的：每天的停滞检查末尾补一遍
 const unit3 = (await one("insert into project(code,name,owner_id,layer,parent_id,active,proposed,kind,aldine_project_id) values('DEMO-T-03','虚构研究单元丙',$1,'paper',$2,true,false,'project','demoijkl') returning id", [B, topic])).id;
