@@ -211,6 +211,7 @@ export const EN: Record<string, string> = {
   "开始": "Start",
   "半程": "Halfway",
   "主线": "Growth path",
+  "卡片": "Card",
   "面谈": "Follow-up meetings",
   "{0} · 第 {seq} 步：{title}": "{0} · step {seq}: {title}",
   "认定：{verify_label}": "Verified by: {verify_label}",
