@@ -23,24 +23,32 @@ const R1 = await user('虚构研究员甲', 'researcher'), R2 = await user('虚�
 const P1 = await user('虚构博士甲', 'intern'), P2 = await user('虚构博士乙', 'assistant'), P3 = await user('虚构博士后', 'intern');
 const Z = await user('虚构停用', 'researcher', { active: false });
 const info = (uid) => call(uid, 'select electorate, am_voter, by_roster from api.council_info').then((r) => r[0]);
-const ADD = 'select council_member_add($1, $2)', DEL = 'select council_member_remove($1, $2)';
+const enabled = (uid) => call(uid, 'select roster_enabled from api.council_info').then((r) => r[0].roster_enabled);
+const ADD = 'select council_member_add($1, $2)', DEL = 'select council_member_remove($1, $2)', ON = 'select council_roster_enable($1)';
 const SUBMIT = "select submit_motion($1, 'other', '虚构提案正文', null, '{}', $2) v";
 
-// 名单为空：沿用身份规则（Researcher、Rising Star、PI）
+// 名单为空：沿用身份规则（Researcher、Rising Star、PI）；名单先录入、再启用
 assert.deepEqual(await info(R1), { electorate: 3, am_voter: true, by_roster: false }); n++;
 assert.equal((await info(P1)).am_voter, false); n++;
+assert.equal(await enabled(R1), false); n++;
 const M0 = await val(X, SUBMIT, ['虚构议题零', false]);
 assert.ok(M0); n++;
 
-// 非助理不能改名单；原因必填；停用账号、重复加入不行
+// 非助理不能改名单、不能启用；原因必填；停用账号、重复加入不行；名单空着不能启用
 for (const u of [R1, P1, X]) { await fails(u, ADD, [P1, '虚构原因'], (e) => e.code === '42501'); n++; }
+for (const u of [R1, P1]) { await fails(u, ON, [true], (e) => e.code === '42501'); n++; }
+await fails(A, ON, [true], /名单里还没有人/); n++;
 await fails(A, ADD, [P1, ' '], /写明加入的原因/); n++;
 await fails(A, ADD, [Z, '虚构原因'], /在用的中台账号/); n++;
 for (const u of [P1, P2, P3]) await call(A, ADD, [u, '虚构：博士研究生、博士后']);
 await call(D, ADD, [R1, '虚构：中心负责人补录']);
 await fails(A, ADD, [P1, '虚构原因'], /已在联席会议名单里/); n++;
 
-// 名单一旦有人，只按名单：名单外的 Researcher 不再计入
+// 逐个录入期间不生效，仍按身份；启用后才只按名单
+assert.equal(await enabled(P1), false); n++;
+assert.deepEqual(await info(P1), { electorate: 3, am_voter: false, by_roster: false }); n++;
+await call(A, ON, [true]);
+assert.equal(await enabled(P1), true); n++;
 assert.deepEqual(await info(P1), { electorate: 4, am_voter: true, by_roster: true }); n++;
 assert.equal((await info(X)).am_voter, false); n++;
 assert.equal((await info(R2)).am_voter, false); n++;
@@ -83,6 +91,8 @@ await fails(D, 'select open_vote($1, $2)', [M1, C], /不足半数.*出席 1 人�
 await present(P2);
 assert.equal((await call(P1, 'select present_voters from api.council_meeting where id = $1', [C]))[0].present_voters, 2); n++;
 await call(D, 'select open_vote($1, $2)', [M1, C]);
+await fails(A, ON, [false], /有议题正在表决/); n++;   // 表决中途不能停用或启用名单，免得换 electorate
+assert.equal(await enabled(A), true); n++;
 await fails(X, "select cast_vote($1, 'yes')", [M1], /有表决权的成员投票/); n++;
 assert.equal((await call(X, 'select can_vote from api.council_motion where id = $1', [M1]))[0].can_vote, false); n++;
 await call(P1, "select cast_vote($1, 'yes')", [M1]);
@@ -104,9 +114,18 @@ await q("select set_config('app.uid','',false)"); await q('select council_tick()
 const m2 = (await q('select status, note from motion where id = $1', [M2]))[0];
 assert.equal(m2.status, 'failed'); assert.match(m2.note, /投票 1 人，不足有表决权成员（3 人）的半数/); n++;
 
-// 名单移空：回到身份规则
+// 名单移空：开关还开着，但一个人都没有，暂按身份判断；页面上要提示，不能静默退回
 for (const u of [P1, P2, P3]) await call(D, DEL, [u, '虚构：测试移空']);
 assert.deepEqual(await info(X), { electorate: 3, am_voter: true, by_roster: false }); n++;
 assert.equal((await info(P1)).am_voter, false); n++;
+assert.equal(await enabled(X), true); n++;   // 启用状态保留，页面据此提示「已启用但名单里没有人」
+assert.match(readFileSync('web/src/council.tsx', 'utf8'), /名单已启用，但名单里没有人/); n++;
+// 启用着再加人，不必再点启用，立刻按名单
+await call(A, ADD, [P1, '虚构：重新加入']);
+assert.deepEqual(await info(P1), { electorate: 1, am_voter: true, by_roster: true }); n++;
+// 停用后回到身份规则，名单和记录保留
+await call(A, ON, [false]);
+assert.deepEqual(await info(X), { electorate: 3, am_voter: true, by_roster: false }); n++;
+assert.equal(await enabled(X), false); n++;
 
 console.log(`council-roster: ${n} passed`);

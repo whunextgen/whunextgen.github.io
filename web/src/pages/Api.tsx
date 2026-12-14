@@ -100,7 +100,7 @@ export function ApiPage({ me }: { me: Me }) {
 
       <section className="card wide">
         <h3>{t('额度台账')} <span className="h3sub">{t('按服务商账户')}</span></h3>
-        <p className="hint">{t('总配额是可以分配给研究单元的量，余额是服务商账户里剩下的钱，对账时更新。入库、改配额和盘点在「资产盘点」。')}</p>
+        <p className="hint">{t('总配额是可以分配给研究单元的量，余额是服务商账户里剩下的钱，由红皇后每天从平台上回写，下面的日期是回写那天；还没接上时可在「资产盘点」里手工填。入库、改配额和盘点在「资产盘点」。')}</p>
         {apis.length === 0 ? <Empty>{t('还没有登记接口额度。')}</Empty> : (
           <div className="scroll"><table>
             <thead><tr><th>{t('资源')}</th><th>{t('服务商 · 模型')}</th><th>{t('计价单位')}</th><th className="r">{t('总配额')}</th><th className="r">{t('已分发')}</th><th className="r">{t('余额')}</th><th>{t('状态')}</th></tr></thead>
@@ -108,7 +108,8 @@ export function ApiPage({ me }: { me: Me }) {
               <tr key={r.id} style={r.active ? undefined : { opacity: .55 }}><td><a href={`#/res/${r.id}`}>{r.name}</a>{r.unit_granted != null && <span className="sub2">{t('研究单元 key 用')}</span>}</td>
                 <td className="wrap">{[r.provider, r.model].filter(Boolean).join(' · ') || '—'}</td><td>{r.unit ?? '—'}</td>
                 <td className="r">{qty(r.total, r.unit)}{r.fx_rate && <div className="sub2">{t('汇率 {0}', { 0: r.fx_rate })}</div>}</td>
-                <td className="r">{qty(r.allocated, r.unit)}</td><td className="r">{qty(r.balance, r.unit)}</td>
+                <td className="r">{qty(r.allocated, r.unit)}</td>
+                <td className="r">{r.balance != null ? <>{qty(r.balance, r.unit)}{r.balance_on && <div className="sub2">{day(r.balance_on)}</div>}</> : '—'}</td>
                 <td>{r.active ? <Badge tone="ok">{t('在用')}</Badge> : <Badge>{t('已停用')}</Badge>}</td></tr>
             ))}</tbody>
           </table></div>
@@ -144,14 +145,15 @@ export function ApiPage({ me }: { me: Me }) {
 
       <section className="card wide">
         <h3>{t('最近的 key 操作')} <span className="h3sub">{t('{0} 条', { 0: data.ops.length })}</span></h3>
-        <p className="hint">{t('新建和删除 key 由红皇后在对账时执行，这里看进度和结果。研究单元用名义币换得额度后，中台自动登记「新建 key」或「调额度上限」；没办成的会提醒资源岗。删除后这个单元的对账暂停，不会自动重建；恢复要在上面的表里点「恢复对账」。')}</p>
+        <p className="hint">{t('新建、调额度上限和删除 key 都由红皇后在对账时按平台上的 key 编号办理，这里看进度和结果。研究单元用名义币或实际币换得额度后，中台自动登记「新建 key」或「调额度上限」；没办成的会提醒资源岗。删除后这个单元的对账暂停，不会自动重建；恢复要在上面的表里点「恢复对账」。')}</p>
         {bot && <p className={`hint ${bot.stale ? 'neg' : ''}`}>{t('红皇后最近一次回音：{0}{1}', { 0: at(bot.last_at), 1: bot.stale ? t('（已失联，请检查对账机器人）') : '' })}</p>}
         {data.ops.length === 0 ? <Empty>{t('还没有新建或删除 key 的操作。')}</Empty> : (
           <div className="scroll"><table>
             <thead><tr><th>{t('提交于')}</th><th>{t('研究单元')}</th><th>{t('操作')}</th><th>{t('状态')}</th><th>{t('经办')}</th><th>{t('结果')}</th><th></th></tr></thead>
             <tbody>{[...data.ops].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 12).map((o) => (
               <tr key={o.id}><td>{at(o.created_at)}</td><td>{o.project_name}<span className="sub2">{o.project_code}</span></td>
-                <td>{OP[o.op] ?? o.op}{o.key_id && <span className="sub2">{o.key_id}</span>}</td>
+                <td>{OP[o.op] ?? o.op}{(o.key_id ?? o.current_key_id) && <span className="sub2">{o.key_id ?? o.current_key_id}</span>}
+                  {o.op === 'quota' && o.api_quota != null && <span className="sub2">{t('调到 {0}', { 0: qty(o.api_quota ?? null, o.api_unit ?? null) })}</span>}</td>
                 <td>{o.status === 'done' ? <Badge tone="ok">{t('已办结')}</Badge> : o.status === 'open' ? <Badge tone="warn">{t('待执行')}</Badge>
                   : o.status === 'failed' ? <Badge tone="bad">{t('失败')}</Badge> : <Badge>{t('已撤回')}</Badge>}</td>
                 <td>{o.created_by_name ?? '—'}</td><td className="wrap">{o.result ?? o.note ?? '—'}</td>

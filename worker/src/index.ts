@@ -2,7 +2,7 @@
 // 所有校验都在数据库函数里；这里只负责认出是谁，并把身份带进事务。
 import postgres from 'postgres';
 import { MARK_PNG, MARK_WHITE_PNG } from './mark.ts';
-import {hrTokRouter} from './hr-tokrouter.ts';
+import {hrMailAi} from './hr-tokrouter.ts';
 import {hrPrivate} from './hr-private.ts';
 import { withAldine, AldineError, type AldineSession, type Fetcher } from './aldine-agent.ts';
 import { aldineSync } from './aldine-sync.ts';
@@ -57,8 +57,8 @@ export const VIEWS = new Set(['hr_summary','hr_mail_tpl','hr_interview_opportuni
   'biweekly_report', 'biweekly_status', 'submission', 'submission_review', 'review_point', 'review_thread', 'review_summary',
   'arr_cycle', 'arr_sponsor', 'arr_claim', 'path_tracker', 'path_person', 'rank_change',
   'seminar', 'snapshot', 'snapshot_pitch', 'query', 'person_attr', 'daily_mine', 'attend_event', 'assessment', 'merit', 'path_alert',
-  'today_mine', 'review_note', 'praise_mine', 'challenge_mine', 'title_mine', 'coin_mine', 'coin_ledger', 'compute_grant', 'period_record', 'unit_coin', 'unit_coin_balance', 'cluster_quota', 'cluster_usage', 'cluster_node', 'cluster_account', 'cluster_binding_member', 'cluster_request', 'cluster_topic', 'course', 'unit_status', 'meeting', 'meeting_sync', 'center_calendar', 'meeting_session', 'meeting_series', 'feishu_chat', 'calendar_mark', 'calendar_title', 'director_grant', 'calendar_rename', 'calendar_record', 'daily_card_pref', 'apply_open', 'pitch_card_count', 'meeting_deck', 'pitch_material', 'meeting_pitch', 'snapshot_pdf', 'feishu_id_health', 'grant_test_meeting', 'query_draft', 'speak_order', 'meeting_transcript', 'council_motion', 'council_ballot', 'council_speech', 'council_info', 'council_rep', 'council_rep_pick', 'council_meeting', 'fixed_change', 'period_report', 'path_council', 'council_targets', 'council_people', 'selection_roster', 'recruit', 'recruit_interest', 'trial', 'trial_filing', 'feedback', 'admission_quota', 'admission', 'newcomer', 'term_review', 'term_record', 'special_approval', 'special_targets', 'special_budget_open', 'topic_issue', 'request_live', 'coin_quarter', 'budget_coin_exchange', 'coin_flow', 'coin_now', 'coin_task_rule', 'coin_task_award', 'feedback_route', 'api_grant', 'api_quarter', 'unit_api_key', 'unit_key_access', 'unit_key_op', 'pay_grade', 'salary_people', 'salary_month', 'salary_line', 'candidate',
-  'today_mine', 'review_note', 'praise_mine', 'challenge_mine', 'title_mine', 'coin_mine', 'coin_ledger', 'compute_grant', 'period_record', 'unit_coin', 'unit_coin_balance', 'cluster_quota', 'cluster_usage', 'cluster_node', 'cluster_account', 'cluster_binding_member', 'cluster_request', 'cluster_topic', 'course', 'unit_status', 'meeting', 'meeting_sync', 'center_calendar', 'meeting_session', 'meeting_series', 'feishu_chat', 'calendar_mark', 'calendar_title', 'director_grant', 'calendar_rename', 'calendar_record', 'daily_card_pref', 'apply_open', 'pitch_card_count', 'meeting_deck', 'pitch_material', 'snapshot_pdf', 'feishu_id_health', 'grant_test_meeting', 'query_draft', 'speak_order', 'meeting_transcript', 'council_motion', 'council_ballot', 'council_speech', 'council_info', 'council_rep', 'council_rep_pick', 'council_meeting', 'council_roster', 'fixed_change', 'period_report', 'path_council', 'council_targets', 'council_people', 'selection_roster', 'recruit', 'recruit_interest', 'trial', 'trial_filing', 'feedback', 'admission_quota', 'admission', 'newcomer', 'term_review', 'term_record', 'special_approval', 'special_targets', 'special_budget_open', 'topic_issue', 'request_live', 'coin_quarter', 'budget_coin_exchange', 'coin_flow', 'coin_now', 'coin_task_rule', 'coin_task_award', 'feedback_route', 'api_grant', 'api_quarter', 'unit_api_key', 'unit_key_access', 'unit_key_op', 'pay_grade', 'salary_people', 'salary_month', 'salary_line', 'candidate',
+  'today_mine', 'review_note', 'praise_mine', 'challenge_mine', 'title_mine', 'coin_mine', 'coin_ledger', 'compute_grant', 'period_record', 'unit_coin', 'unit_coin_balance', 'cluster_quota', 'cluster_usage', 'cluster_node', 'cluster_account', 'cluster_binding_member', 'cluster_request', 'cluster_keep', 'cluster_topic', 'cluster_wakeup', 'course', 'unit_status', 'meeting', 'meeting_sync', 'center_calendar', 'meeting_session', 'meeting_series', 'feishu_chat', 'calendar_mark', 'calendar_title', 'director_grant', 'calendar_rename', 'calendar_record', 'daily_card_pref', 'apply_open', 'pitch_card_count', 'meeting_deck', 'pitch_material', 'meeting_pitch', 'snapshot_pdf', 'feishu_id_health', 'grant_test_meeting', 'query_draft', 'speak_order', 'meeting_transcript', 'council_motion', 'council_ballot', 'council_speech', 'council_info', 'council_rep', 'council_rep_pick', 'council_meeting', 'fixed_change', 'period_report', 'path_council', 'council_targets', 'council_people', 'selection_roster', 'recruit', 'recruit_interest', 'trial', 'trial_filing', 'feedback', 'admission_quota', 'admission', 'newcomer', 'term_review', 'term_record', 'special_approval', 'special_targets', 'special_budget_open', 'topic_issue', 'request_live', 'coin_quarter', 'budget_coin_exchange', 'coin_flow', 'coin_now', 'coin_task_rule', 'coin_task_award', 'feedback_route', 'api_grant', 'api_quarter', 'unit_api_key', 'unit_key_access', 'unit_key_op', 'pay_grade', 'salary_people', 'salary_month', 'salary_line', 'candidate',
+  'today_mine', 'review_note', 'praise_mine', 'challenge_mine', 'title_mine', 'coin_mine', 'coin_ledger', 'compute_grant', 'period_record', 'unit_coin', 'unit_coin_balance', 'cluster_quota', 'cluster_usage', 'cluster_node', 'cluster_account', 'cluster_binding_member', 'cluster_request', 'cluster_keep', 'cluster_topic', 'cluster_wakeup', 'course', 'unit_status', 'meeting', 'meeting_sync', 'center_calendar', 'meeting_session', 'meeting_series', 'feishu_chat', 'calendar_mark', 'calendar_title', 'director_grant', 'calendar_rename', 'calendar_record', 'daily_card_pref', 'apply_open', 'pitch_card_count', 'meeting_deck', 'pitch_material', 'snapshot_pdf', 'feishu_id_health', 'grant_test_meeting', 'query_draft', 'speak_order', 'meeting_transcript', 'council_motion', 'council_ballot', 'council_speech', 'council_info', 'council_rep', 'council_rep_pick', 'council_meeting', 'council_roster', 'fixed_change', 'period_report', 'path_council', 'council_targets', 'council_people', 'selection_roster', 'recruit', 'recruit_interest', 'trial', 'trial_filing', 'feedback', 'admission_quota', 'admission', 'newcomer', 'term_review', 'term_record', 'special_approval', 'special_targets', 'special_budget_open', 'topic_issue', 'request_live', 'coin_quarter', 'budget_coin_exchange', 'coin_flow', 'coin_now', 'coin_task_rule', 'coin_task_award', 'feedback_route', 'api_grant', 'api_quarter', 'unit_api_key', 'unit_key_access', 'unit_key_op', 'pay_grade', 'salary_people', 'salary_month', 'salary_line', 'candidate',
   'category_subject', 'budget_alloc', 'line_exec', 'line_adjust', 'api_recharge', 'school_apply', 'school_project', 'labor_line', 'labor_entry', 'line_pick', 'budget_revision', 'budget_review', 'finance_param', 'card_balance_check', 'school_apply_reject',
   'resource_pick', 'resource_plan', 'resource_request', 'resource_stock', 'secret_access', 'petty_cash',
   'perm', 'role', 'role_grant', 'rbac_log',
@@ -130,6 +130,10 @@ export const RPC: Record<string, [string, string][]> = {
   achievement_save: [['id', 'uuid'], ['title', 'text'], ['venue', 'text'], ['year', 'int'], ['link', 'text'], ['doi', 'text'], ['authors', 'uuid[]'], ['other_authors', 'text']],
   hr_start_person_onboarding: [['person','uuid']],
   hr_execute_person_exit: [['id','uuid'],['revision','int']],
+  hr_claim_gmail_pull: [],
+  hr_finish_gmail_pull: [['lease','uuid'],['ok','boolean'],['processed','int'],['repaired','int']],
+  hr_gmail_repair_candidates: [['lease','uuid']],
+  hr_gmail_repair_body: [['lease','uuid'],['key','text'],['body','text']],
   hr_queue_mail_job: [['kind','text']],
   hr_repair_mail_body: [['id','uuid'],['previous','text'],['body','text']],
   hr_retry_mail_extraction: [['id','uuid']],
@@ -157,7 +161,7 @@ export const RPC: Record<string, [string, string][]> = {
   hr_finish_invitation: [['id','uuid'],['ok','boolean'],['note','text']],
   hr_mail_checkpoint: [['mailbox','text']],
   hr_gmail_checkpoint: [['mailbox','text']],
-  hr_ingest_gmail_page: [['mailbox','text'],['expected','jsonb'],['page','jsonb']],
+  hr_ingest_gmail_page: [['mailbox','text'],['expected','jsonb'],['page','jsonb'],['advance','boolean']],
   hr_ingest_mail_batch: [['data','jsonb']],
   hr_reconcile_invitation: [['id','uuid'],['delivered','boolean']],
   hr_set_custodian: [['user','uuid']],
@@ -253,7 +257,7 @@ export const RPC: Record<string, [string, string][]> = {
   leave_action_done: [['id', 'uuid'], ['done', 'boolean'], ['note', 'text']],
   set_handover_receiver: [['person', 'uuid'], ['user', 'uuid']],
   save_person_record: [['id', 'uuid'], ['no', 'text'], ['name', 'text'], ['kind', 'text'], ['status', 'text'], ['joined', 'date'], ['left', 'date'],
-    ['edu', 'text'], ['school', 'text'], ['direction', 'text'], ['mentor', 'text'], ['note', 'text']],
+    ['edu', 'text'], ['school', 'text'], ['direction', 'text'], ['mentor', 'text'], ['note', 'text'], ['approver', 'uuid']],
   link_person: [['person', 'uuid'], ['user', 'uuid']],
   ignore_person: [['person', 'uuid'], ['note', 'text']],
   void_posted: [['id', 'uuid'], ['reason', 'text']],
@@ -296,6 +300,7 @@ export const RPC: Record<string, [string, string][]> = {
   vote_council_rep: [['candidate', 'uuid']],
   council_member_add: [['user', 'uuid'], ['reason', 'text']],
   council_member_remove: [['user', 'uuid'], ['reason', 'text']],
+  council_roster_enable: [['on', 'boolean']],
   submit_motion: [['title', 'text'], ['category', 'text'], ['body', 'text'], ['link', 'text'], ['subjects', 'uuid[]'], ['urgent', 'boolean'], ['mtype', 'text'], ['parent', 'uuid'], ['ref_kind', 'text'], ['ref_id', 'uuid'], ['two_thirds', 'boolean']],
   second_motion: [['id', 'uuid']],
   withdraw_motion: [['id', 'uuid']],
@@ -398,6 +403,8 @@ export const RPC: Record<string, [string, string][]> = {
   set_hr_mail_tpl: [['key', 'text'], ['subject', 'text'], ['body', 'text']],
   invest_coins: [['project', 'uuid'], ['amount', 'numeric'], ['note', 'text']],
   open_meeting: [['kind', 'text'], ['seminar', 'text'], ['title', 'text']],
+  // 0421：误点「开会」可以撤销（还没签到、没纪要、没记入质疑的）
+  undo_meeting_open: [['event', 'uuid']],
   check_in: [['code', 'text']],
   // 中心不设请假（0253）：ask_leave、report_makeup、mark_made_up 不再开放
   set_minutes: [['event', 'uuid'], ['link', 'text']],
@@ -468,6 +475,8 @@ export const RPC: Record<string, [string, string][]> = {
   set_unit_qos: [['unit', 'uuid'], ['qos', 'text']],
   set_unit_key_id: [['project', 'uuid'], ['key_id', 'text']],
   sync_heartbeat: [['name', 'text'], ['note', 'text']],
+  // 对账机器人回写平台余额（0592）：接口资源的服务商账户余额和日期，不再手工填
+  report_resource_balance: [['resource', 'uuid'], ['balance', 'numeric'], ['on', 'date']],
   finish_cluster_close: [['id', 'uuid'], ['ok', 'boolean'], ['note', 'text']],
   // 资源：入库后一键分发、支出草稿用上或不用、盘点差额挂支出或报损；实际币直接换卡时（0520 起缺省开放）
   fulfil_waiting: [['resource', 'uuid']],
@@ -1740,6 +1749,57 @@ export async function saveAldineSnapshotWith(run: Run, drive: DriveOps, uid: str
   }
   await drive.later((async () => { await drive.share(token); if (row?.old) console.log('换下的阶段稿 PDF', await drive.retire(String(row.old))); })());
   return row.id;
+}
+
+// ---------- 交上来的版本号回 Aldine 核对（#275，xa_ald_commit）----------
+// 只用 Aldine 已有的接口：GET /api/projects/<id>/log?branch=main（与交阶段稿、双周表、每日巡检读提交同一处）。
+// 版本号在记录里就是「真在这个项目里」；不在就是伪造或抄错了。读不到 Aldine 时照常收下，记为「未核对」，
+// 留在 aldine_commit_unverified 里由负责人补核（交阶段稿有截止时间，不因 Aldine 一时读不到而拒收）。
+export const ALDINE_COMMIT_MISSING = 'Aldine 里没有这个版本号，请在 Aldine 里重新编译后再交（版本号以 Aldine 提交记录里的为准）';
+export const ALDINE_COMMIT_UNREACHABLE = '暂时读不到 Aldine 的提交记录，请稍后再交；版本号还没有核对过，这次没有收';
+export const ALDINE_COMMIT_UNVERIFIED = '已收下；暂时读不到 Aldine 的提交记录，版本号记为未核对，研究单元负责人可补核';
+// 提交记录里有没有这个版本号（纯函数，测试直接用）
+export function aldineCommitKnown(log: unknown, hash: string): boolean {
+  const want = String(hash ?? '').trim().toLowerCase();
+  if (!COMMIT_RE.test(want) || !Array.isArray(log)) return false;
+  return log.some((c: any) => String(c?.hash ?? '').trim().toLowerCase() === want);
+}
+// 读一页提交记录（250 条，够覆盖近几周的提交）；读不到抛出 AldineCommitUnknown，带状态码
+export class AldineCommitUnknown extends Error {
+  status: number;
+  constructor(message: string, status = 0) { super(message); this.name = 'AldineCommitUnknown'; this.status = status; }
+}
+export async function aldineCommitsOf(s: AldineSession, id: string): Promise<AldineCommit[]> {
+  if (!ALDINE_PROJECT_RE.test(id)) throw new AldineCommitUnknown(ALDINE_COMMIT_MISSING, 400);
+  try {
+    const page = await s.json<AldineCommit[]>(`/api/projects/${id}/log?branch=main&limit=250`);
+    if (!Array.isArray(page)) throw new AldineCommitUnknown(ALDINE_COMMIT_UNREACHABLE, 503);
+    return page;
+  } catch (e) {
+    if (e instanceof AldineCommitUnknown) throw e;
+    // 401 是不能看这个项目（登录身份不是成员），与 403 一样按「不在这个项目里」处理更贴近事实的一半；
+    // 但 401 也可能是登录没生效，宁可让人重试，不当成伪造
+    const st = e instanceof AldineError ? e.status : 0;
+    if (st === 403 || st === 404) throw new AldineCommitUnknown(ALDINE_COMMIT_MISSING, 400);
+    console.error('读 Aldine 提交记录', st || (e as Error)?.message);
+    throw new AldineCommitUnknown(ALDINE_COMMIT_UNREACHABLE, 503);
+  }
+}
+// 以提交人本人的身份登录 Aldine、核对版本号；核不上抛出 AldineCommitUnknown（数据库里没有、Aldine 读不到）
+export type AldineCheck = { aldine: Fetcher; secret: string };
+export async function verifyAldineCommitAt(run: Run, uid: string, form: { aldine: string; commit: string }, ext: AldineCheck): Promise<void> {
+  const log = await withAldine(ext.aldine, SITE, aldineCallback(), oidcMint(ext.secret, run, uid, Date.now()), (s) => aldineCommitsOf(s, form.aldine));
+  if (!aldineCommitKnown(log, form.commit)) throw new AldineCommitUnknown(ALDINE_COMMIT_MISSING, 400);
+}
+// 编译失败留一条（xa_ald_compile）：智能体经 MCP 交阶段稿、录用稿时编译没成，记下来给研究单元负责人查。
+// 只记事实（项目、版本号、哪一类、原因摘要），不改任何状态；记不下不影响给调用方的回话
+export async function recordAldineCompileFail(run: Run, uid: string, aldine: string, tokenId: string | null, unit: string | null, o: CompileOutcome): Promise<void> {
+  if (o.kind === 'ok') return;
+  // 只有 failed 带错误明细；quota、stale 只记事实
+  const errs = o.kind === 'failed' ? o.errors.slice(0, 5) : [];
+  const error = o.kind === 'failed' && o.error ? String(o.error) : null;
+  await run(uid, 'select public.aldine_compile_fail($1::text, $2::text, $3::text, $4::text::uuid, $5::text::jsonb, $6::text)',
+    [aldine, tokenId, o.kind, unit, JSON.stringify(errs), error?.slice(0, 300) ?? null]).catch((e) => console.error('记编译失败', e));
 }
 
 // 阶段稿不是飞书文档的（例如 Overleaf），作者上传本期的 PDF（0296）：与导出的 PDF 放进同一期的文件夹、同样起名；
@@ -3509,15 +3569,17 @@ const MCP_HINT = 'CLAIN 中台的后台接口。先用 whoami 确认身份；lis
 const rpcErr = (id: unknown, code: number, message: string) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
 const bizError = (e: any) => (e?.code === '42501' || e?.code === 'P0001' ? String(e.message) : typeof e?.code === 'string' && /^(22|23)/.test(e.code) ? '数据不合法' : null);
 
+const GMAIL_POLL_ACTIONS = ['hr_claim_gmail_pull','hr_finish_gmail_pull','hr_gmail_repair_candidates','hr_gmail_repair_body'];
+
 async function mcpTool(run: Run, who: TokenWho, name: string, a: Record<string, any>, vault?: string, ext?: McpExt) {
   // 旧的 talent_ingest 令牌（0403 起不再能建）：一律拒绝
-  if(who.scope==='talent_ingest')throw new Error('人才抽取已改为后台TokRouter API，请停用旧令牌');
+  if(who.scope==='talent_ingest')throw new Error('人才抽取已改为后台抽取服务，请停用旧令牌');
   if(name==='call_action'&&a.action==='hr_talent_action'&&['extract','ignore_mail'].includes(a.args?.action))throw new Error('人才抽取由后台API任务执行');
   const uid = who.user_id, kw = typeof a.keyword === 'string' ? a.keyword.toLowerCase() : '';
   const allowedViews=['mail_sync','mail_delivery'].includes(who.scope||'')?['me']:null;
-  const gmailActions=['hr_gmail_checkpoint','hr_ingest_gmail_page'];
-  if(name==='call_action'&&gmailActions.includes(a.action)&&who.scope!=='mail_sync')throw Error('请使用邮件同步专用令牌');
-  const allowedActions=who.scope==='mail_delivery'?['hr_take_invitation','hr_finish_invitation','hr_read_attachment']:who.scope==='mail_sync'?['hr_mail_checkpoint','hr_ingest_mail_batch',...gmailActions]:null;
+  const mailSyncActions=['hr_mail_checkpoint','hr_ingest_mail_batch','hr_gmail_checkpoint','hr_ingest_gmail_page',...GMAIL_POLL_ACTIONS];
+  if(name==='call_action'&&mailSyncActions.includes(a.action)&&who.scope!=='mail_sync')throw Error('请使用邮件同步专用令牌');
+  const allowedActions=who.scope==='mail_delivery'?['hr_take_invitation','hr_finish_invitation','hr_read_attachment']:who.scope==='mail_sync'?mailSyncActions:null;
   if(['mail_sync','mail_delivery'].includes(who.scope||'')){
     if(name==='read_view'&&!allowedViews!.includes(a.view)||name==='call_action'&&!allowedActions!.includes(a.action))throw Error('邮件同步令牌不可执行此操作');
   }
@@ -3533,7 +3595,7 @@ async function mcpTool(run: Run, who: TokenWho, name: string, a: Record<string, 
     const { rows, truncated, limit } = await readViewPage(run, uid, a.view, filters, typeof a.limit === 'number' ? Math.min(VIEW_CAP, a.limit) : 200);
     return truncated ? { rows, count: rows.length, truncated: true, note: `只给了前 ${limit} 行，后面还有：加筛选条件${limit < VIEW_CAP ? `，或把 limit 调大（上限 ${VIEW_CAP}）` : ''}` } : { rows, count: rows.length };
   }
-  if (name === 'list_actions') return Object.entries(RPC).filter(([k]) => (!kw || k.includes(kw))&&(!allowedActions||allowedActions.includes(k))&&(!gmailActions.includes(k)||who.scope==='mail_sync')).sort(([x], [y]) => x.localeCompare(y)).map(([k, spec]) => ({ action: k, params: spec.map(([n, t]) => `${n}:${t}`) }));
+  if (name === 'list_actions') return Object.entries(RPC).filter(([k]) => (!kw || k.includes(kw))&&(!allowedActions||allowedActions.includes(k))&&(!mailSyncActions.includes(k)||who.scope==='mail_sync')).sort(([x], [y]) => x.localeCompare(y)).map(([k, spec]) => ({ action: k, params: spec.map(([n, t]) => `${n}:${t}`) }));
   if (name === 'call_action') {
     if (typeof a.action === 'string' && GONE_ACTIONS[a.action]) throw new Error(GONE_ACTIONS[a.action]);
     if (typeof a.action !== 'string' || !RPC[a.action]) throw new Error('没有这个操作，请先用 list_actions 查看');
@@ -3680,7 +3742,7 @@ async function unitRoster(run: Run, uid: string, unit: string): Promise<[string,
 type AldineProjectRow = { id: string; name: string; ownerName?: string | null; access?: string; lastEdit?: { at?: string } | null; createdAt?: string };
 
 // 编译 main、取编出的 PDF 和 main 的版本号（阶段稿、录用稿共用）。since：上一次没编完时的起始时刻；还在编的返回 pending
-async function compileFetch(s: AldineSession, id: string, since: number | null, wait: number, now: () => number, onQuota?: () => Promise<unknown>):
+async function compileFetch(s: AldineSession, id: string, since: number | null, wait: number, now: () => number, onQuota?: () => Promise<unknown>, onFail?: (o: CompileOutcome) => Promise<unknown>):
   Promise<{ pending: number } | { pdf: Uint8Array; commit: string; o: { pages: number | null; problems: number } }> {
   const t0 = now();
   let res: AldineCompile | null = null;
@@ -3701,6 +3763,8 @@ async function compileFetch(s: AldineSession, id: string, since: number | null, 
   const o = compileOutcome(res, id);
   // 额度用完：报给正则，资源岗收到通知（0480）
   if (o.kind === 'quota' && onQuota) await onQuota().catch(() => null);
+  // 编译没成：记一条（#275），研究单元负责人可查；记不下不影响给调用方的回话
+  if (o.kind !== 'ok' && onFail) await onFail(o).catch(() => null);
   if (o.kind !== 'ok') throw refuseAgent(compileFailMessage(o));
   if (!safeOutputUrl(o.pdfUrl, id)) throw refuseAgent('Aldine 给的 PDF 地址不对');
   const [pdf, head] = await Promise.all([s.bytes(o.pdfUrl, MATERIAL_MAX, PDF_FETCH_MS), s.json<AldineCommit[]>(`/api/projects/${id}/log?branch=main&limit=1`)]);
@@ -3811,7 +3875,8 @@ async function agentTool(run: Run, who: TokenWho, name: string, a: Record<string
       if (bound?.a && bound.a !== f.aldine) throw refuseAgent(`本研究单元绑定的 Aldine 项目是 ${bound.a}，只能从这个项目交；要换项目，请负责人先在研究单元主页改绑定`);
       const id = f.aldine, wait = ext.compileWaitMs ?? ALDINE_MCP_WAIT_MS;
       const got = await aldine(async (s) => {
-        const c = await compileFetch(s, id, since, wait, now, () => run(uid, 'select public.aldine_quota_report($1::text, $2::text::uuid)', [id, f.project]));
+        const c = await compileFetch(s, id, since, wait, now, () => run(uid, 'select public.aldine_quota_report($1::text, $2::text::uuid)', [id, f.project]),
+          (o) => recordAldineCompileFail(run, uid, id, who.token_id, f.project, o));
         if ('pending' in c) return c;
         const { pdf, commit, o } = c;
         // 有改动的成员：给了的照用；没给的按自上一份阶段稿（本期以前、同一个项目）以来的提交人对到名单，没有新提交的沿用本期已交的，再没有的记本人
@@ -3852,7 +3917,8 @@ async function agentTool(run: Run, who: TokenWho, name: string, a: Record<string
       const [m] = await run(uid, 'select project_id, title, aldine from public.accepted_aldine_meta($1::text::uuid, $2::text)', [sub, a.aldine ? String(a.aldine) : null]);
       const id = String(m?.aldine ?? a.aldine ?? '');
       if (!ALDINE_PROJECT_RE.test(id)) throw refuseAgent('研究单元还没有绑定 Aldine 项目：请负责人先在研究单元主页绑定，或传 aldine');
-      const got = await aldine((s) => compileFetch(s, id, since, ext.compileWaitMs ?? ALDINE_MCP_WAIT_MS, now, () => run(uid, 'select public.aldine_quota_report($1::text, null)', [id])));
+      const got = await aldine((s) => compileFetch(s, id, since, ext.compileWaitMs ?? ALDINE_MCP_WAIT_MS, now, () => run(uid, 'select public.aldine_quota_report($1::text, null)', [id]),
+        (o) => recordAldineCompileFail(run, uid, id, who.token_id, null, o)));
       if ('pending' in got) { pending = got.pending; return { status: 'compiling', since: got.pending, note: 'Aldine 还在编译。过半分钟用同样的参数、带上 since 再调一次 aldine_accepted。' }; }
       let r: { achievement: string };
       try { r = await saveAcceptedAldineWith(run, ext.drive, uid, sub, id, got.commit, got.pdf); }
@@ -3932,8 +3998,10 @@ export function isFileRoute(p: string) {
   return p === '/api/snapshot-aldine' || p === '/api/accepted-aldine' || p === '/api/snapshot-upload' || p === '/api/file' || /^\/api\/(material|snapshot-pdf)\/[0-9a-f-]{36}$/.test(p);
 }
 const fileRouteAction = (method: string, p: string) => method !== 'POST' ? null : p === '/api/snapshot-aldine' ? 'snapshot_aldine' : p === '/api/accepted-aldine' ? 'accepted_aldine' : p === '/api/snapshot-upload' ? 'snapshot_upload' : p.startsWith('/api/material/') ? 'upload_material' : null;
-export type FileDeps = { run: Run; drive: DriveOps; secret: string; serve: (token: string, kind: string, range: string | null, cors: Record<string, string>) => Promise<Response> };
+export type FileDeps = { run: Run; drive: DriveOps; secret: string; aldine?: AldineCheck; serve: (token: string, kind: string, range: string | null, cors: Record<string, string>) => Promise<Response> };
 export const fileDeps = (env: Env, ctx: Ctx, origin: string): FileDeps => ({ run: pgRun(env), drive: driveOps(env, ctx), secret: env.SESSION_SECRET,
+  // 交阶段稿要回 Aldine 核对版本号（#275）：没接上 Aldine 的不带，核对时按「读不到」处理，不收
+  ...(env.ALDINE ? { aldine: { aldine: env.ALDINE, secret: env.SESSION_SECRET } } : {}),
   serve: (token, kind, range, cors) => serveDriveFile(env, ctx, origin, token, kind, range, cors) });
 export async function fileRoutes(req: Request, url: URL, d: FileDeps, uid: string, cors: Record<string, string>, fromPage: boolean): Promise<Response | null> {
   // 从 Aldine 提交阶段稿（0293）：PDF 由浏览器用本人的 Aldine 登录编译取得，连同项目、版本号一起交上来
@@ -3945,8 +4013,25 @@ export async function fileRoutes(req: Request, url: URL, d: FileDeps, uid: strin
     const bytes = new Uint8Array(await form.file.arrayBuffer());
     if (!bytes.byteLength || bytes.byteLength > MATERIAL_MAX) return json({ error: '阶段稿的 PDF 不超过 50MB' }, 400, cors);
     if (!isPdfBytes(bytes)) return json({ error: '收到的不是 PDF，请在 Aldine 里重新编译后再交' }, 400, cors);
-    try { return json({ result: await saveAldineSnapshotWith(d.run, d.drive, uid, form, bytes) }, 200, cors); }
+    // 版本号回 Aldine 核对（#275）：不在绑定项目的提交记录里就不收；
+    // 读不到 Aldine（或没接上 Aldine）时照常收下，记一条「未核对」（aldine_commit_unverified），负责人可查可补核
+    let unverified: string | null = d.aldine ? null : 'Aldine 未接上';
+    if (d.aldine) {
+      try { await verifyAldineCommitAt(d.run, uid, form, d.aldine); }
+      catch (e) {
+        if (!(e instanceof AldineCommitUnknown)) throw e;
+        if (e.status !== 503) return json({ error: e.message }, e.status, cors);
+        unverified = '读不到 Aldine 的提交记录';
+      }
+    }
+    let result: Awaited<ReturnType<typeof saveAldineSnapshotWith>>;
+    try { result = await saveAldineSnapshotWith(d.run, d.drive, uid, form, bytes); }
     catch (e) { if (e instanceof DriveError) return json({ error: e.message }, 502, cors); throw e; }
+    if (unverified) {
+      await d.run(uid, 'select public.aldine_commit_unverified_note($1::text, $2::text, $3::text::uuid, $4::text)', [form.aldine, form.commit, form.project, unverified])
+        .catch((e) => console.error('记未核对', e));
+    }
+    return json({ result, ...(unverified ? { unverified: true, note: ALDINE_COMMIT_UNVERIFIED } : {}) }, 200, cors);
   }
   // 从 Aldine 交录用稿（0373）：浏览器用本人的 Aldine 登录编译取得 PDF，连同投稿登记、项目、版本号交上来
   if (url.pathname === '/api/accepted-aldine' && req.method === 'POST') {
@@ -4463,11 +4548,12 @@ export default {
         const rows=await withUser(env,uid,sql=>sql`select has_perm('hr.manage') ok`);if(!rows[0]?.ok)return json({error:'仅人事经办可查看'},403,cors);
         const state=await readView(pgRun(env),uid,'hr_mail_runner_state',[]),jobs=await readView(pgRun(env),uid,'hr_mail_job',[]);
         const runner=state[0],live=runner&&Date.now()-new Date(runner.seen_at).getTime()<300000;
-        return json({configured:{sync:!!(live&&runner.sync_enabled),extract:!!(live&&runner.extract_enabled)},schedule:'每天北京时间 09:00',jobs},200,cors);
+        const gmailPolling=(await withUser(env,uid,sql=>sql`select hr_gmail_poll_active() as active`))[0]?.active===true;
+        return json({gmailPolling,configured:{sync:gmailPolling||!!(live&&runner.sync_enabled),extract:!!(live&&runner.extract_enabled)},schedule:'每天北京时间 09:00',jobs},200,cors);
       }
-      if(url.pathname==='/api/hr/tokrouter-extract' && req.method==='POST') {
+      if(['/api/hr/mail-ai','/api/hr/tokrouter-extract'].includes(url.pathname) && req.method==='POST') {
         if(req.headers.get('origin')!==appOrigin)return json({error:'来源不允许'},403,cors);
-        return hrTokRouter(req,uid,pgRun(env));
+        return hrMailAi(req,uid,pgRun(env));
       }
       if(url.pathname.startsWith('/api/hr/')) {
         if(req.method==='POST' && req.headers.get('origin')!==appOrigin)return json({error:'来源不允许'},403);
@@ -4531,6 +4617,7 @@ export default {
 
       const fn = url.pathname.match(/^\/api\/rpc\/([a-z_]+)$/)?.[1];
       if (fn && req.method === 'POST') {
+        if (GMAIL_POLL_ACTIONS.includes(fn)) return json({error:'请使用邮件同步专用令牌'},403,cors);
         const spec = RPC[fn];
         if (!spec && GONE_ACTIONS[fn]) return json({ error: GONE_ACTIONS[fn] }, 400, cors);
         if (!spec) return json({ error: 'not found' }, 404, cors);

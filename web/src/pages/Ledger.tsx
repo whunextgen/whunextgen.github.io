@@ -8,11 +8,12 @@ import { t, tn } from '../i18n';
 // 在经费卡上导入学校财务系统导出的「项目收支明细账」：收入行更新下达数和已到账，支出行记为已入账，期末余额更新学校余额。
 // 文件只在浏览器里读；先列出与中台现有记录的差异，确认后才写入。重复导入不重复写入。
 
-interface Row { line: number; on: string; voucher: string; title: string; code: string; name: string; income: number; expense: number; balance: number | null }
+interface Row { line: number; on: string; voucher: string; reimb: string; title: string; code: string; name: string; income: number; expense: number; balance: number | null }
 interface Ledger { project: string; cardNo: string | null; opening: number; hasOpening: boolean; rows: Row[]; ending: number | null; skipped: { line: number; text: string; why: string }[]; noCtrl: boolean }
 
-const COL: [keyof typeof IDX, RegExp][] = [['ctrl', /额度控制/], ['on', /凭证日期|日期/], ['voucher', /凭证编号|凭证号/], ['title', /摘要/], ['code', /科目编号|科目代码/], ['name', /科目名称/], ['income', /收入/], ['expense', /支出/], ['balance', /余额/]];
-const IDX = { on: -1, voucher: -1, title: -1, code: -1, name: -1, income: -1, expense: -1, balance: -1, ctrl: -1 };
+// 学校报销单号（0354）：有这一列的，导入时按单号先对学校审核中的申请
+const COL: [keyof typeof IDX, RegExp][] = [['ctrl', /额度控制/], ['on', /凭证日期|日期/], ['voucher', /凭证编号|凭证号/], ['reimb', /报销单号|报销单编号|报销单据号/], ['title', /摘要/], ['code', /科目编号|科目代码/], ['name', /科目名称/], ['income', /收入/], ['expense', /支出/], ['balance', /余额/]];
+const IDX = { on: -1, voucher: -1, reimb: -1, title: -1, code: -1, name: -1, income: -1, expense: -1, balance: -1, ctrl: -1 };
 const decode = (buf: ArrayBuffer) => { const u = new TextDecoder('utf-8').decode(buf); return u.includes('�') ? new TextDecoder('gb18030').decode(buf) : u; };
 const key = (voucher: string, amount: number, on: string, title: string) => `${voucher}|${amount.toFixed(2)}|${on}|${title}`;
 
@@ -32,7 +33,7 @@ export function readLedger(tv: string[][]): Ledger {
     const line = h + 2 + i, on = (at(r, 'on').match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/) ?? []).slice(1), title = at(r, 'title'), bal = amt(at(r, 'balance'));
     if (on.length < 3) { if (/年初余额/.test(title) && bal != null) { out.opening = bal; out.hasOpening = true; } return; }
     const income = amt(at(r, 'income')) ?? 0, expense = amt(at(r, 'expense')) ?? 0;
-    const row: Row = { line, on: `${on[0]}-${on[1].padStart(2, '0')}-${on[2].padStart(2, '0')}`, voucher: at(r, 'voucher'), title, code: at(r, 'code'), name: at(r, 'name'), income, expense, balance: bal };
+    const row: Row = { line, on: `${on[0]}-${on[1].padStart(2, '0')}-${on[2].padStart(2, '0')}`, voucher: at(r, 'voucher'), reimb: at(r, 'reimb'), title, code: at(r, 'code'), name: at(r, 'name'), income, expense, balance: bal };
     if (bal != null) out.ending = bal;
     if (at(r, 'ctrl')) out.noCtrl = false;
     if (expense < 0 || income < 0) out.skipped.push({ line, text: `${row.on} ${row.voucher} ${title} ${money(income || expense)}`, why: t('红字（负数）行，未导入，请在中台手工处理') });
@@ -76,7 +77,7 @@ export function LedgerImport({ card, reqs, onDone }: { card: Card; reqs: Req[]; 
     setBusy(true); setMsg(null);
     try {
       const r = await rpc('import_ledger', { card_id: card.card_id,
-        rows: view.fresh.map((x) => ({ posted_on: x.on, voucher_no: x.voucher, title: x.title, amount: x.expense, school_code: x.code, school_name: x.name })),
+        rows: view.fresh.map((x) => ({ posted_on: x.on, voucher_no: x.voucher, reimb_no: x.reimb || null, title: x.title, amount: x.expense, school_code: x.code, school_name: x.name })),
         incomes: setIncome ? view.income.map((x) => ({ posted_on: x.on, voucher_no: x.voucher, title: x.title, amount: x.income, school_code: x.code, school_name: x.name })) : null,
         opening: setIncome && led.hasOpening ? led.opening : null, balance: setBalance && led.ending != null ? led.ending : null, pooled, card_no: led.cardNo }) as { added: number; matched?: number; skipped: number; amount: number; incomes: number };
       setMsg(['ok', t('已导入：新增已入账支出 {added} 笔{0}，合计 {1}{2}{3}{4}。', { added: r.added, 0: r.matched ? t('，另有 {matched} 笔与在途的支出申请对应、已转为已入账', { matched: r.matched }) : '', 1: money(r.amount), 2: r.skipped ? t('；{skipped} 笔中台已有，未重复写入', { skipped: r.skipped }) : '', 3: setIncome ? t('；收入明细新增 {incomes} 笔，下达数和已到账按收入明细合计更新{0}', { incomes: r.incomes, 0: led.hasOpening ? t('，上年结转更新为 {0}', { 0: money(led.opening) }) : '' }) : '', 4: setBalance && led.ending != null ? t('；学校余额更新为 {0}', { 0: money(led.ending) }) : '' })]);
@@ -113,8 +114,8 @@ export function LedgerImport({ card, reqs, onDone }: { card: Card; reqs: Req[]; 
             <>
               <h4>{tn('将新增的 {length} 笔已入账支出', { length: view.fresh.length })}</h4>
               <div className="scroll"><table className="tight">
-                <thead><tr><th>{t('凭证日期')}</th><th>{t('凭证编号')}</th><th>{t('摘要')}</th><th>{t('学校科目')}</th><th className="r">{t('金额')}</th></tr></thead>
-                <tbody>{view.fresh.slice(0, 100).map((r) => <tr key={r.line}><td>{r.on}</td><td className="code">{r.voucher || '—'}</td><td className="wrap">{r.title}</td><td>{r.name}<span className="sub2">{r.code}</span></td><td className="r">{money(r.expense)}</td></tr>)}</tbody>
+                <thead><tr><th>{t('凭证日期')}</th><th>{t('凭证编号')}</th>{view.fresh.some((r) => r.reimb) && <th>{t('学校报销单号')}</th>}<th>{t('摘要')}</th><th>{t('学校科目')}</th><th className="r">{t('金额')}</th></tr></thead>
+                <tbody>{view.fresh.slice(0, 100).map((r) => <tr key={r.line}><td>{r.on}</td><td className="code">{r.voucher || '—'}</td>{view.fresh.some((x) => x.reimb) && <td className="code">{r.reimb || '—'}</td>}<td className="wrap">{r.title}</td><td>{r.name}<span className="sub2">{r.code}</span></td><td className="r">{money(r.expense)}</td></tr>)}</tbody>
               </table></div>
               {view.fresh.length > 100 && <p className="sub2">{t('仅列出前 100 笔，确认后全部写入。')}</p>}
             </>
