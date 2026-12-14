@@ -81,7 +81,7 @@ for (const [k, w] of Object.entries(who)) {
 
 // ---------- 二、各角色边栏上的项 ----------
 const bar = (k) => Object.fromEntries(navGroups(who[k].me, who[k].inTopic, who[k].hr).map((g) => [g.label, g.pages.map(([, l]) => l)]));
-const SAME = { 我的: ['卡片', '成长主线', '使用指南'], 研究: ['研究目录', '迭代', '成果'], 中心: ['联席会议', '考核', '课程', '任务'] };
+const SAME = { 我的: ['成长主线', '账号', '使用指南'], 研究: ['研究目录', '迭代', '成果'], 中心: ['联席会议', '考核', '课程', '任务'] };
 assert.deepEqual(bar('成员'), { ...SAME, 财务: [], 人事: [], 系统: ['智能体接入', '反馈'] }); n++;
 assert.deepEqual(bar('课题负责人'), { ...SAME, 财务: ['支出', '资源'], 人事: [], 系统: ['智能体接入', '反馈'] }); n++;
 const staffFin = (k) => bar(k).财务;
@@ -160,7 +160,7 @@ const ID = '11111111-2222-3333-4444-555555555555';
 for (const [from, to] of [['/center', '/s-finance'], ['/s-spend', '/s-finance'], ['/s-spend?year=2026', '/s-finance?year=2026'], ['/s-topic', '/s-finance'], ['/s-topic?a=1', '/s-finance?a=1'], ['/projects', '/research'], [`/projects/${ID}`, `/research/apply/${ID}`],
   ['/select', '/research/select'], ['/biweekly', '/unit/mine/biweekly'], ['/milestones', '/outcome'], ['/apply/unit', '/research/apply'], [`/apply/${ID}`, `/research/apply/${ID}`],
   ['/hr/talent', '/hire'], ['/hr/talent?case=1', '/hire?case=1'], ['/hr/recruit', '/hire/interview'], ['/hr/calendar', '/hire/calendar'], ['/recruit', '/hire/candidate'], ['/recruit?case=1', '/hire/candidate?case=1'],
-  ['/hr/onboarding', '/onboard'], ['/hr/onboarding?case=1', '/onboard?case=1'], ['/hr/people', '/assess'], ['/hr/exit', '/exit']]) {
+  ['/me', '/'], ['/hr/onboarding', '/onboard'], ['/hr/onboarding?case=1', '/onboard?case=1'], ['/hr/people', '/assess'], ['/hr/exit', '/exit']]) {
   assert.equal(movedRoute(from), to, `${from} → ${to}`); n++;
 }
 for (const r of ['/', '/s-finance', '/s-center', '/s-system', '/s-research', '/s-fund', '/s-res', '/plan', '/hr/summary', '/hire', '/hire/interview', '/onboard', '/assess', '/exit', '/research', '/research/select', '/outcome', '/apply', '/iterate', '/members']) { assert.equal(movedRoute(r), null, `${r} 不跳`); n++; }

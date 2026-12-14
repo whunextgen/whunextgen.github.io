@@ -12,11 +12,14 @@ import { centerQ } from '../token';
 import { unitHref, UNIT_STATUS } from '../unitBasics';
 import { researchHref, topicHref } from '../nav';
 import { t, LOCALE } from '../i18n';
+import type { ApplyOpen } from '../iterate';
+import { RoundStrip, TodayTab, TokenSheet, UnitTasks, targetAct, type CalMark, type TodayMine, type UnitTask } from './HomeMore';
 
 // 首页：任务面板（0619，中心负责人 2026-12-14 审定第四版概念稿）。自上而下：
 //   一、身份与三种币（头像角标是当前身份，进度条取培养路径的条件）；二、声望（八项属性雷达、本期涨幅、称号、连续全勤）；
 //   三、主线任务（中心负责人布置的，分步、奖励、倒计时、逾期后果）；四、岗位（只给财务岗、人事岗、秘书岗、助理岗：本岗轮到本人的事）；
-//   五、我的课题与研究单元（课题看钱，研究单元看迭代）；六、任务（本期、副本、学期、悬赏）；七、评价；八、结算（在办的钱，不含工资）；九、今天已完成。
+//   五、我的课题与研究单元（课题看钱，研究单元看迭代和研究单元任务）；六、任务（今日、本期、副本、学期、悬赏）；七、评价；八、结算（在办的钱，不含工资；代币）；九、今天已完成。
+// 第二轮（0620）：原「我的 › 卡片」撤下，当日三项进「任务 · 今日」，本回合日历在身份一栏下面，份额与投入在「代币」（点三种币打开），见 HomeMore.tsx。
 // 只用现有视图（另加 0619 的本期属性涨幅、课题经费合计两张小视图）；分组、排序、格式都在页面里做。不加定时任务、不轮询。
 // 能当场办的（表决、附议、确认、核对、审批、领取）在卡片上直接办；要填表的从底部弹出原来的表单，办完还在首页。时间一律按北京时间。
 
@@ -68,27 +71,30 @@ const POST_KINDS: Record<Post, RegExp> = {
   assist: /^(f_gh_issue|f_assist_overdue$|assist_overdue)/,
 };
 // 待办做完能得的名义币：按任务发币规则
-const KIND_COIN: Record<string, string> = { motion_vote: 'vote', motion_second: 'second', biweekly_open: 'biweekly', transcript_confirm: 'transcript', i_query_open: 'respond', query_draft: 'record_query', f_gh_issue: 'issue_ontime' };
+const KIND_COIN: Record<string, string> = { motion_vote: 'vote', motion_second: 'second', biweekly_open: 'biweekly', transcript_confirm: 'transcript', i_query_open: 'respond', query_draft: 'record_query', f_gh_issue: 'issue_ontime',
+  unit_task_aldine: 'unit_aldine', unit_task_target: 'unit_target', unit_task_progress: 'snapshot', unit_task_ontime: 'unit_ontime' };
 
-export function MyHome({ me, canUse = true }: { me: Me; canUse?: boolean }) {
+type HomeTab = 'today' | 'turn' | 'side' | 'term' | 'bounty';
+export function MyHome({ me, canUse = true, tab: tab0 = 'today' }: { me: Me; canUse?: boolean; tab?: HomeTab }) {
   const { data, error, reload } = useViews<{
     todos: MyTodo[]; people: PathPerson[]; ptasks: PathTask[]; coin: CoinMine[]; awards: Award[]; attrs: PersonAttr[]; gain: Gain[]; titles: TitleMine[]; ch: Challenge[];
     praise: Praise[]; pick: PeoplePick[]; ditems: Row[]; projects: Project[]; units: ResearchUnit[]; th: ThesisUnit[]; uapps: UnitApply[]; money: Money[];
     motions: Motion[]; queries: Query[]; bounty: Bounty[]; reqs: Req[]; petty: PettyCash[]; res: ResourceRequest[]; assist: AssistItem[]; aper: AssistPeriod[];
-    bws: BiweeklyStatus[]; bwr: BiweeklyReport[]; ms: Milestone[]; rules: TaskRule[] }>({
+    bws: BiweeklyStatus[]; bwr: BiweeklyReport[]; ms: Milestone[]; rules: TaskRule[]; td: TodayMine[]; marks: CalMark[]; applyOpen: ApplyOpen[]; utask: UnitTask[] }>({
     todos: ['my_todo'], people: ['path_person', { mine: 'true' }], ptasks: ['path_tracker', { mine: 'true' }], coin: ['coin_mine'], awards: ['coin_task_award', { user_id: me.id }],
     attrs: ['person_attr', { user_id: me.id }], gain: ['attr_gain_mine'], titles: ['title_mine'], ch: ['challenge_mine'], praise: ['praise_mine'], pick: ['people_pick'],
     ditems: ['director_task_item', { user_id: me.id }], projects: ['project'], units: ['research_unit', { mine: 'true' }], th: ['thesis_unit'],
     uapps: ['unit_apply'], money: ['topic_money_mine'], motions: ['council_motion', { ref_kind: 'unit' }], queries: ['query'], bounty: ['task', { status: 'unclaimed' }],
     reqs: ['request_live'], petty: ['petty_cash'], res: ['resource_request'], assist: ['assist_item', { user_id: me.id }], aper: ['assist_period', { user_id: me.id }],
-    bws: ['biweekly_status'], bwr: ['biweekly_report'], ms: ['milestone'], rules: ['coin_task_rule'] }, 'home-panel');
+    bws: ['biweekly_status'], bwr: ['biweekly_report'], ms: ['milestone'], rules: ['coin_task_rule'], td: ['today_mine'], marks: ['calendar_mark'], applyOpen: ['apply_open'], utask: ['unit_task'] }, 'home-panel');
   const [presence, setPresence] = useState<Presence | null>(() => readPresence(me.id));
   const [toast, setToast] = useState<Presence | null>(null);
   useEffect(() => {
     const on = (e: Event) => { const p = (e as CustomEvent<Presence>).detail; setPresence(p); setToast(p); setTimeout(() => setToast(null), 4500); if (p.meeting || num(p.coins) > 0) reload(); };
     window.addEventListener('fp-presence', on); return () => window.removeEventListener('fp-presence', on);
   }, [reload]);
-  const [tab, setTab] = useState<'turn' | 'side' | 'term' | 'bounty'>('turn');
+  const [tab, setTab] = useState<HomeTab>(tab0);
+  const [token, setToken] = useState(false);
   const [act, setAct] = useState<Act | null>(null);
   const [sheet, setSheet] = useState<{ title: string; body: ReactNode } | null>(null);
   const [busy, setBusy] = useState('');
@@ -197,6 +203,8 @@ export function MyHome({ me, canUse = true }: { me: Me; canUse?: boolean }) {
             { name: 'note', label: t('说明（选填）'), required: false }],
           run: (v) => rpc('settle_petty_cash', { id, spent: v.spent, settled_on: v.settled_on, note: v.note || null, request_id: v.request_id || null }) }]; }
       case 'f_task_claim': return [{ label: t('领取'), title: t('领取任务'), fields: [], run: () => rpc('claim_task', { id }) }];
+      case 'unit_task_target': { const u = data.utask.find((y) => y.project_id === id && y.code === 'target'); const pj = data.projects.find((y) => y.id === id);
+        return [{ ...targetAct(id, pj?.name ?? '', u?.target_venue ?? null, u?.target_due ?? null), label: t('设定') }]; }
       case 'req_confirm': case 'req_check': case 'req_approve': case 'req_over': { const r = reqOf(id); if (!r) return [];
         const keep = [t('确认'), t('不同意'), t('核对通过'), t('退回'), t('批准'), t('驳回')];
         return actionsFor(me, r, []).filter((a) => keep.includes(a.label)).map((a, i): Act => ({ ...a, label: a.label === t('核对通过') ? t('通过') : a.label, ok: i === 0, ghost: i > 0 })); }
@@ -279,10 +287,13 @@ export function MyHome({ me, canUse = true }: { me: Me; canUse?: boolean }) {
   const termDone = term.filter((c) => c.progress >= c.need).length;
   const bounty = data.bounty.filter((x) => x.can_claim);
   const lateN = turn.filter(late).length;
+  const td = data.td[0];
+  const todayDone = td ? [td.rev_done, td.push_done, td.review_done].filter(Boolean).length : 0;
 
   // ---------- 七、评价 ----------
   const got = data.praise.filter((x) => x.to_user === me.id).sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 4);
-  const gaveNow = data.praise.filter((x) => x.from_user === me.id && x.period_start === per).length;
+  const gaveList = data.praise.filter((x) => x.from_user === me.id && x.period_start === per);
+  const gaveNow = gaveList.length;
   const people = data.pick.filter((x) => x.id !== me.id).sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((x): [string, string] => [x.id, x.name]);
   const praiseAct: Act = { label: t('嘉许'), title: t('嘉许同伴'), hint: t('每期至多给出两次，本期尚可给出 {0} 次。记入对方的元、亨、利、贞中的一项。', { 0: Math.max(0, 2 - gaveNow) }),
     fields: [{ name: 'to', label: t('嘉许谁'), options: people }, { name: 'virtue', label: t('记入'), options: VIRTUES.map(([k, g, w]): [string, string] => [k, `${g} · ${w}`]) }, { name: 'note', label: t('为什么（选填）'), required: false }],
@@ -345,7 +356,7 @@ export function MyHome({ me, canUse = true }: { me: Me; canUse?: boolean }) {
         </div>, <span className="hp-rank">{gainSum > 0 ? t('本期 +{0}', { 0: n1(gainSum) }) : t('本期还没有涨')}</span>);
 
   return <div className="hp">
-    {toast && <div className="hp-toast" role="status">✓ {t('已签到 · 连续 {0} 天', { 0: toast.streak })}{num(toast.coins) > 0 ? t(' · +{0} 名义币', { 0: n1(toast.coins) }) : ''}{toast.meeting ? t(' · 已在「{0}」签到', { 0: toast.meeting }) : ''}</div>}
+    {toast && <div className="hp-toast" role="status">✓ {t('已签到 · 连续 {0} 天', { 0: toast.streak })}{num(toast.coins) > 0 ? t(' · +{0} 名义币（本期第 {1}/{2} 天）', { 0: n1(toast.coins), 1: toast.login_days ?? 1, 2: toast.login_cap ?? 5 }) : ''}{toast.meeting ? t(' · 已在「{0}」签到', { 0: toast.meeting }) : ''}</div>}
     {msg && <div className={`hp-msg ${msg.ok ? 'ok' : 'bad'}`} role={msg.ok ? 'status' : 'alert'} onClick={() => setMsg(null)}>{msg.text}</div>}
 
     <header className="hp-hero">
@@ -359,13 +370,14 @@ export function MyHome({ me, canUse = true }: { me: Me; canUse?: boolean }) {
           <div className="hp-bar"><span style={{ width: `${steps.length ? Math.round((stepsDone / steps.length) * 100) : 0}%` }} /></div></a>)}
       </div>
       <div className="hp-wallet">
-        <a className="coin n" href="#/me"><small>{t('本期名义币')}</small><b>{n1(perSum)}<em>{t('/ 季 {0}', { 0: n1(qSum) })}</em></b></a>
-        <a className="coin r" href="#/me"><small>{t('实际币')}</small><b>{n1(coin?.real)}</b></a>
-        <a className="coin g" href="#/me"><small>{t('可换卡时')}</small><b>{price > 0 ? n1(num(coin?.real) / price) : '—'}<em>h</em></b></a>
+        <button className="coin n" onClick={() => setToken(true)}><small>{t('本期名义币')}</small><b>{n1(perSum)}<em>{t('/ 季 {0}', { 0: n1(qSum) })}</em></b></button>
+        <button className="coin r" onClick={() => setToken(true)}><small>{t('实际币')}</small><b>{n1(coin?.real)}</b></button>
+        <button className="coin g" onClick={() => setToken(true)}><small>{t('可换卡时')}</small><b>{price > 0 ? n1(num(coin?.real) / price) : '—'}<em>h</em></b></button>
       </div>
       <div className="hp-signin"><SignIn onDone={reload} /></div>
       <div className="hp-hero-rep">{repSec}</div>
     </header>
+    <RoundStrip per={td?.period_start ?? per} marks={data.marks} />
 
     <div className="hp-grid">
       <div className="hp-col hp-col-a">
@@ -382,12 +394,14 @@ export function MyHome({ me, canUse = true }: { me: Me; canUse?: boolean }) {
                 <div className="ft"><span>{mineN ? t('我在办 {0} 笔支出', { 0: mineN }) : t('我没有在办的支出')}</span><span>{t('名下 {0} 个单元', { 0: kids })}</span></div></a>; })}
             {unitCards.map((u) => { const role = u.owner_id === me.id ? t('负责人') : t('合作者'); const start = unitStart(u.id); const ms = nextMs(u.id);
               const bw = data.bws.find((b) => b.project_id === u.id); const earned = awards.filter((a) => a.project_id === u.id && bjDay(a.created_at) >= per).reduce((s, a) => s + num(a.amount), 0);
-              return <div className="hp-uc" key={u.id}><span className="k">{t('研究单元')} · {role}{thesisIds.has(u.id) ? t(' · 毕业论文') : ''}</span><a href={unitHref(u.id)}><b>{u.name}</b></a>
+              const stalled = data.utask.some((x) => x.project_id === u.id && x.code === 'stall' && x.missed);
+              return <div className={`hp-uc${stalled ? ' stall' : ''}`} key={u.id}><span className="k">{t('研究单元')} · {role}{thesisIds.has(u.id) ? t(' · 毕业论文') : ''}</span><a href={unitHref(u.id)}><b>{u.name}</b></a>
                 <div className="st"><span>{UNIT_STATUS[u.unit_status] ?? ''}</span>{start && <span>{t('第 {0} 期', { 0: periodNo(start, now) })}</span>}
                   {u.biweekly_in ? <span className="ok">{t('双周表 ✓')}</span> : bw?.can_fill && bw.open ? <button className="due" onClick={() => openBiweekly(bw)}>{t('双周表待填')}</button> : <span>{t('双周表 本期未登')}</span>}
                   {u.snapshot_in ? <span className="ok">{t('阶段稿 ✓')}</span> : <span>{t('阶段稿 本期未交')}</span>}</div>
                 {ms ? <div className="ms">{t('里程碑 · {0}{1}', { 0: ms.kind_label, 1: ms.venue ? ` ${ms.venue}` : '' })}<em>{daysTo(ms.on_date!) === 0 ? t('今天') : t('{0} 天', { 0: daysTo(ms.on_date!) })}</em></div>
                   : <div className="ms dim">{u.milestone_venue ? t('最近：{0} {1}', { 0: u.milestone_venue, 1: u.milestone_cycle ?? '' }) : t('还没有排下一个里程碑')}</div>}
+                <UnitTasks unit={u.id} name={u.name} tasks={data.utask} run={run} />
                 <div className="ft"><span>{t('本期在此得')}</span><b>+{n1(earned)}</b></div></div>; })}
             {pending.map((a) => { const m = data.motions.find((x) => x.ref_id === a.id && x.status === 'voting');
               return <a className="hp-uc apply" key={a.id} href={researchHref('apply', a.id)}><span className="k">{t('研究单元')} · {a.owner_id === me.id ? t('负责人') : t('合作者')}</span><b>{a.name}</b>
@@ -396,9 +410,10 @@ export function MyHome({ me, canUse = true }: { me: Me; canUse?: boolean }) {
                 <div className="ft"><span>{t('本期在此得')}</span><b>+0</b></div></a>; })}
           </div>, <a href={researchHref()}>{t('全部 ›')}</a>)}
         {sec('o6', t('任务'), lateN ? t('{0} 项 · {1} 项逾期', { 0: turn.length, 1: lateN }) : t('{0} 项', { 0: turn.length }), <>
-          <div className="hp-tabs" role="tablist">{([['turn', t('本期'), String(turn.length)], ['side', t('副本'), String(side.length)], ['term', t('学期'), `${termDone}/${term.length}`], ['bounty', t('悬赏'), String(bounty.length)]] as const).map(([k, n, c]) =>
+          <div className="hp-tabs" role="tablist">{([['today', t('今日'), `${todayDone}/3`], ['turn', t('本期'), String(turn.length)], ['side', t('副本'), String(side.length)], ['term', t('学期'), `${termDone}/${term.length}`], ['bounty', t('悬赏'), String(bounty.length)]] as const).map(([k, n, c]) =>
             <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{n}<em>{c}</em></button>)}</div>
           <div className="hp-card" role="tabpanel">
+            {tab === 'today' && <TodayTab td={td} units={myUnits.filter((u) => u.unit_status === 'active')} queries={data.queries} applyOpen={data.applyOpen} daily={rule('daily')} review={rule('review_note')} run={run} />}
             {tab === 'turn' && (turn.length ? fold('turn', turn, 5, todoRow) : <p className="hp-none">{t('本期没有等本人办的事。')}</p>)}
             {tab === 'side' && (side.length ? side.map((x) => <div className="hp-dq" key={x.id}><div className="tx"><a href="#/iterate"><b>{x.body}</b></a>
               <small>{t('{0} · {1} · 队伍 {2} 人', { 0: x.project_name, 1: x.axis_label, 2: x.team.length })}<span className="rw"> · {t('+{0} 队伍平分', { 0: n1(rule('respond')) })}</span></small></div></div>)
@@ -418,18 +433,24 @@ export function MyHome({ me, canUse = true }: { me: Me; canUse?: boolean }) {
           <div className="hp-card hp-praise">
             {got.length ? got.map((x) => <div className="pi" key={x.id}><b>{x.from_name}</b><span>{x.note ?? t('（没写理由）')}</span><span className="k">{VIRTUES.find(([k]) => k === x.virtue)?.[1]} +4</span></div>)
               : <p className="hp-none">{t('还没有收到嘉许。')}</p>}
+            {gaveList.map((x) => <div className="pi gave" key={x.id}><b>{t('本期给 {0}', { 0: x.to_name })}</b><span>{x.note ?? ''}</span>
+              <span className="k">{VIRTUES.find(([k]) => k === x.virtue)?.[1]}<button className="sm ghost" onClick={() => setAct({ label: t('撤回'), title: t('撤回嘉许'), danger: true,
+                hint: t('撤回本期给 {0} 的这次嘉许（{1}），对方的这一项随之减去，本期可以再给一次。', { 0: x.to_name, 1: VIRTUES.find(([k]) => k === x.virtue)?.[1] ?? '' }),
+                fields: [], run: () => rpc('withdraw_praise', { id: x.id }) })}>{t('撤回')}</button></span></div>)}
           </div>
           {reviews.map((r) => <div className="hp-card hp-review" key={r.u.id}><b>{t('阶段稿评审 · {0} 第 {1} 次阶段稿', { 0: r.u.name, 1: r.seq })}</b>
             <div className="sc">{r.axes.map((a) => <span key={a.k}>{a.g}<b>{a.n}</b><small>{a.n ? t('已回应 {0}', { 0: a.done }) : t('无')}</small></span>)}</div>
             {r.last && <q>{r.last.body}</q>}<small className="hp-cap">{t('研讨会上按理据体用记入的质疑条数')}</small></div>)}
         </>, gaveNow < 2 && people.length > 0 ? <button className="sm ghost hp-link" onClick={() => setAct(praiseAct)}>{t('嘉许同伴（剩 {0} 次）', { 0: 2 - gaveNow })}</button> : <span className="hp-link">{t('本期嘉许已用完')}</span>)}
-        {sec('o8', t('结算'), t('在办的钱 · 不含工资'), myReqs.length + myPetty.length + myRes.length === 0
+        {sec('o8', t('结算'), t('在办的钱 · 不含工资'), <>{myReqs.length + myPetty.length + myRes.length === 0
           ? <div className="hp-card"><p className="hp-none">{t('没有在办的支出、备用金和资源申领。')}{canUse && <> <a href="#/requests/new">{t('提交支出申请')}</a></>}</p></div>
           : <div className="hp-card hp-money">
             {(() => { let left = open.has('money') ? Infinity : 5; return moneyGroups.map((g) => { const items = g.items.slice(0, Math.max(0, left)); left -= items.length;
               return <div key={g.step} className="grp"><div className="gh"><span>{g.step}</span><span>{t('{0} 笔', { 0: g.items.length })}{g.sum > 0 ? ` · ¥${money(g.sum)}` : ''}</span></div>{items.map((x) => x.el)}</div>; }); })()}
             {moneyN > 5 && <button className="sm ghost hp-more" onClick={() => setOpen((o) => { const m = new Set(o); if (m.has('money')) m.delete('money'); else m.add('money'); return m; })}>{open.has('money') ? t('收起') : t('展开其余 {0} 项', { 0: moneyN - 5 })}</button>}
-          </div>)}
+          </div>}
+          <div className="hp-card hp-money"><div className="grp"><div className="gh"><span>{t('代币')}</span><span>{t('名义币 {0} · 实际币 {1}', { 0: n1(coin?.nominal), 1: n1(coin?.real) })}</span></div>
+            <button className="row hp-tk-open" onClick={() => setToken(true)}><div>{t('份额与投入、铸造率、做任务换币的规则')}</div><b>{t('打开')}</b></button></div></div></>)}
         {sec('o9', t('今天已完成'), doneToday.length ? t('{0} 项 · +{1}', { 0: doneToday.length, 1: n1(todaySum) }) : '', <div className="hp-card hp-done">
           {presence?.day === now && !doneToday.some((a) => a.code === 'login') && <div>{t('打开正则，已签到')}</div>}
           {fold('done', doneGroups, 5, (g) => <div key={g.label}>{g.label}{g.n > 1 ? <em className="x">×{g.n}</em> : null}{g.sum > 0 ? <span className="rw"> +{n1(g.sum)}</span> : null}</div>)}
@@ -440,6 +461,7 @@ export function MyHome({ me, canUse = true }: { me: Me; canUse?: boolean }) {
     {act && <ActionDialog className="hp-sheet" title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} danger={act.danger}
       onSubmit={(v) => act.run(v).then(() => { setMsg({ ok: true, text: t('已办：{0}', { 0: act.title }) }); reload(); })} onClose={() => setAct(null)} />}
     {sheet && <Sheet title={sheet.title} onClose={() => setSheet(null)}>{sheet.body}</Sheet>}
+    {token && <TokenSheet me={me} q={qNow} onClose={() => setToken(false)} onDone={reload} />}
   </div>;
 }
 
@@ -467,7 +489,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
   </dialog>;
 }
 
-// 窄屏底部五个入口：面板、任务、提交、单元、我的。「提交」从底部弹出几种常用的提交入口
+// 窄屏底部五个入口：面板、任务、提交、单元、我的（成长主线；账号、使用指南在边栏「我的」一组）。「提交」从底部弹出几种常用的提交入口
 export function TabBar({ current, route, canUse }: { current: string; route: string; canUse: boolean }) {
   const [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [route]);
@@ -478,7 +500,7 @@ export function TabBar({ current, route, canUse }: { current: string; route: str
       {item('#/tasks', '/tasks', '☰', t('任务'))}
       <button className="fab" onClick={() => setOpen(true)} aria-haspopup="dialog"><i aria-hidden>+</i>{t('提交')}</button>
       {item('#/unit/mine', '/research', '◫', t('单元'))}
-      {item('#/me', '/me', '☺', t('我的'))}
+      {item('#/path', '/path', '☺', t('我的'))}
     </nav>
     {open && <Sheet title={t('提交')} onClose={() => setOpen(false)}>
       <div className="hp-submit">

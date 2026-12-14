@@ -1,4 +1,4 @@
-// 首页任务面板（0619）：登录即签到（每人每天一条、连续天数、两项规则参数默认关）、本期属性涨幅、本人所在课题的经费合计。只用虚构数据
+// 首页任务面板（0619）：登录即签到（每人每天一条、连续天数；0620 起每日登录默认发 1 个名义币，开会签到一项默认关）、本期属性涨幅、本人所在课题的经费合计。只用虚构数据
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
@@ -25,7 +25,7 @@ const mark = async (uid, day) => { clock = { today: day, now: `${day}T09:00:00+0
 // ---------- 一、登录即签到 ----------
 await raises(/请先登录/, () => call(null, 'select mark_presence()'));
 let r = await mark(A, '2026-12-14');
-assert.equal(r.first, true); assert.equal(r.streak, 1); assert.equal(r.coins, 0); assert.equal(r.meeting_on, false); n++;
+assert.equal(r.first, true); assert.equal(r.streak, 1); assert.equal(Number(r.coins), 1, '0620：每天 1 个'); assert.equal(r.meeting_on, false); n++;
 r = await mark(A, '2026-12-14');
 assert.equal(r.first, false, '同一天再打开不再写'); assert.equal(r.streak, 1); n++;
 assert.equal((await one('select count(*)::int c from presence_day where user_id = $1', [A])).c, 1); n++;
@@ -34,22 +34,22 @@ r = await mark(A, '2026-12-16');
 assert.equal(r.streak, 3, '连着三天'); n++;
 r = await mark(A, '2026-12-18');
 assert.equal(r.streak, 1, '断了一天从 1 算起'); n++;
-assert.equal((await one("select count(*)::int c from coin_task_award where code = 'login'")).c, 0, '默认不发币'); n++;
+assert.equal((await one("select count(*)::int c from coin_task_award where code = 'login'")).c, 4, '0620：打开的四天各发一次'); n++;
 // 别人看不到这张表
 await raises(/permission denied/, () => call(B, 'select * from presence_day'));
 
-// 两项参数在规则参数里，默认关
-const params = await call(D, "select key, value, can_edit from api.rule_param where key in ('login_coin','login_meeting_signin') order by key");
-assert.deepEqual(params.map((p) => [p.key, p.value]), [['login_coin', 0], ['login_meeting_signin', false]]); n++;
+// 三项参数在规则参数里：每日登录 1 个、每期至多 5 天（0620），开会签到默认关
+const params = await call(D, "select key, value, can_edit from api.rule_param where key in ('login_coin','login_coin_cap','login_meeting_signin') order by key");
+assert.deepEqual(params.map((p) => [p.key, p.value]), [['login_coin', 1], ['login_coin_cap', 5], ['login_meeting_signin', false]]); n++;
 assert.ok(params.every((p) => p.can_edit), '中心负责人在「设置 › 规则参数」可改'); n++;
 
-// 发币：打开后当天第一次打开才发，计入做任务名义币
+// 发币：当天第一次打开才发，计入做任务名义币；改了数额按新的发（本期第 5 天，还在上限内）
 await call(D, "select set_rule_param('login_coin', '2'::jsonb)");
 r = await mark(A, '2026-12-19');
 assert.equal(Number(r.coins), 2); n++;
 r = await mark(A, '2026-12-19');
 assert.equal(Number(r.coins), 0, '同一天不重复发'); n++;
-assert.equal((await one("select count(*)::int c, sum(amount)::int s from coin_task_award where code = 'login' and user_id = $1", [A])).s, 2); n++;
+assert.equal((await one("select count(*)::int c, sum(amount)::int s from coin_task_award where code = 'login' and user_id = $1", [A])).s, 6); n++;
 await call(D, "select set_rule_param('login_coin', '0'::jsonb)");
 
 // 开会时打开正则：关着不签到；打开后签到最近开始的那场；财务人事会议只算参会人
