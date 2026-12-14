@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { readPresence, rpc, useViews, type BiweeklyReport, type BiweeklyStatus, type Me, type Milestone, type MyTodo, type PeoplePick, type PettyCash, type Presence, type Project, type Req, type ResearchUnit, type ResourceRequest, type UnitApply } from '../api';
-import { ActionDialog, Flow, Loading, can, day, money, num, today, type Field } from '../ui';
+import { ActionDialog, Loading, can, day, money, num, today, type Field } from '../ui';
 import type { PathPerson, PathTask } from '../path';
 import type { PersonAttr } from '../growth';
 import type { Query } from '../iterate';
@@ -208,12 +208,23 @@ export function MyHome({ me, canUse = true }: { me: Me; canUse?: boolean }) {
     return <a className="btn sm ghost" href={x.link}>{x.go}</a>;
   };
   const late = (x: MyTodo) => x.tone === 'bad' || (!!x.due && day(x.due) < now);
+  // 待办标题一行写完：双周表逾期的只写「双周表 · 单元名」和逾期天数，原来的整段说明放进「详情」
+  const shortOf = (x: MyTodo): { title: string; lateDays: number | null } => {
+    if (/^biweekly_(late|open)$/.test(x.kind)) {
+      const name = data.projects.find((u) => u.id === x.obj_id)?.name ?? x.title.split(/\s|本期/)[0];
+      const d = x.kind === 'biweekly_late' ? Math.max(1, -daysTo(periodStart(now))) : null;
+      return { title: t('双周表 · {0}', { 0: name }), lateDays: d };
+    }
+    return { title: x.title, lateDays: x.due && day(x.due) < now ? -daysTo(x.due) : null };
+  };
   const todoRow = (x: MyTodo, i: number) => {
     const key = `${x.kind}:${x.obj_id ?? i}`, acts = actsOf(x), coinRule = KIND_COIN[x.kind];
     const rw = coinRule ? rule(coinRule) : 0;
-    const sub = [x.tag, x.due ? (day(x.due) < now ? t('逾期 {0} 天', { 0: -daysTo(x.due) }) : t('{0} 截止', { 0: day(x.due).slice(5) })) : ''].filter(Boolean).join(' · ');
-    return <div key={key} className={`hp-dq${late(x) ? ' late' : ''}${acts.length >= 3 ? ' wrap' : ''}`}>
-      <div className="tx"><a href={x.link}><b>{x.title}</b></a><small>{sub}{rw > 0 && <span className="rw"> · +{n1(rw)}</span>}</small></div>
+    const sh = shortOf(x), long = sh.title !== x.title || x.title.length > 36;
+    const sub = [sh.title !== x.title ? '' : x.tag, x.due && sh.lateDays == null ? t('{0} 截止', { 0: day(x.due).slice(5) }) : ''].filter(Boolean).join(' · ');
+    return <div key={key} className={`hp-dq${late(x) || sh.lateDays ? ' late' : ''}${acts.length >= 3 ? ' wrap' : ''}`}>
+      <div className="tx"><a href={x.link} title={x.title}><b>{sh.title}</b></a><small>{sh.lateDays ? <span className="od">{t('逾期 {0} 天', { 0: sh.lateDays })}</span> : null}{sh.lateDays && sub ? ' · ' : ''}{sub}{rw > 0 && <span className="rw"> · +{n1(rw)}</span>}
+        {long && <> · <button className="hp-detail" onClick={() => setSheet({ title: sh.title, body: <div className="hp-detail-body"><p>{x.title}</p><a className="btn" href={x.link}>{x.go}</a></div> })}>{t('详情')}</button></>}</small></div>
       <div className="op">{acts.length ? btns(key, acts) : goBtn(x)}</div>
     </div>;
   };
@@ -232,16 +243,16 @@ export function MyHome({ me, canUse = true }: { me: Me; canUse?: boolean }) {
     const head = k === 'assist' ? (aNow?.rate != null ? t('按期率 {0}% · 本期', { 0: Math.round(num(aNow.rate) * 100) }) : t('本期还没有到期的议题'))
       : k === 'finance' ? [cnt(/^req_check/) && t('{0} 笔待核对', { 0: cnt(/^req_check/) }), cnt(/^petty_settle/) && t('{0} 笔待核销', { 0: cnt(/^petty_settle/) }), t('共 {0} 项', { 0: xs.length })].filter(Boolean).join(' · ')
       : t('{0} 项', { 0: xs.length });
-    // 能当场办的排在前面，其次逾期的
+    // 逾期的排在前面，其余按截止日
     const rows = xs.filter((x) => !(k === 'assist' && x.kind === 'f_gh_issue' && aOpen.length))
-      .map((x, i) => ({ x, i, w: (actsOf(x).length ? 0 : 2) + (late(x) ? 0 : 1) })).sort((a, b) => a.w - b.w || a.i - b.i).map((r) => r.x);
+      .map((x, i) => ({ x, i })).sort((a, b) => Number(late(b.x)) - Number(late(a.x)) || (a.x.due ?? '9').localeCompare(b.x.due ?? '9') || a.i - b.i).map((r) => r.x);
     return <div className="hp-card hp-post" key={k}>
       <div className="ph"><b>{POST_NAME[k]}</b><span>{head}</span></div>
       {k === 'assist' && aOpen.map((a) => { const hl = num(a.hours_left), od = num(a.overdue_days);
         return <div className={`hp-dq${od > 0 ? ' late' : ''}`} key={a.id}><div className="tx"><b>{t('议题 #{0}：{1}', { 0: a.issue, 1: a.title })}</b>
           <small>{a.paused ? t('等待审查，计时暂停') : od > 0 ? t('已逾期 {0} 天', { 0: Math.ceil(od) }) : t('剩 {0} 小时', { 0: Math.max(1, Math.round(hl)) })}<span className="rw"> · {t('按期 +{0}', { 0: n1(rule('issue_ontime')) })}</span></small></div>
           <div className="op"><a className="btn sm" href={a.url ?? '#/tasks/rotation'} target={a.url ? '_blank' : undefined} rel="noreferrer">{t('去处理')}</a></div></div>; })}
-      {fold(`post:${k}`, rows, 6, (x, i) => {
+      {fold(`post:${k}`, rows, 5, (x, i) => {
         const r = x.obj_kind === 'request' ? reqOf(x.obj_id) : undefined;
         if (!r) return todoRow(x, i);
         const a = actsOf(x);
@@ -287,10 +298,28 @@ export function MyHome({ me, canUse = true }: { me: Me; canUse?: boolean }) {
   // ---------- 八、结算：在办的钱（不含工资） ----------
   const myPetty = data.petty.filter((r) => r.requested_by === me.id && (r.status === 'pending' || r.status === 'approved'));
   const myRes = data.res.filter((r) => r.requested_by === me.id && ['pending', 'reviewed', 'approved'].includes(r.status));
+  // 按走到哪一步分组：每组一行写步名、笔数、合计，下面列各笔
+  const REQ_STEP: Record<string, string> = { confirm: t('待负责人确认'), check: t('待财务核对'), director: t('待中心负责人批准') };
+  const reqStep = (r: Req) => r.status === 'pending' ? (REQ_STEP[r.step ?? ''] ?? t('待审批')) : r.status === 'committed' ? t('已核对，待提交学校') : r.status === 'at_school' ? t('学校审核中') : t('被退回，待修改');
+  type MItem = { el: ReactNode; amt: number };
+  const mg = new Map<string, MItem[]>();
+  const put = (step: string, it: MItem) => mg.set(step, [...(mg.get(step) ?? []), it]);
+  for (const r of myReqs) put(reqStep(r), { amt: num(r.amount), el: <a className="row" key={r.id} href={`#/req/${r.id}`}><div>{r.title}</div><b>¥{money(r.amount)}</b></a> });
+  for (const r of myPetty) put(r.status === 'pending' ? t('备用金待批准') : t('备用金待核销'), { amt: num(r.amount), el: <a className="row" key={r.id} href={`#/petty/${r.id}`}><div>{t('备用金：{0}', { 0: r.purpose })}</div><b>¥{money(r.amount)}</b></a> });
+  for (const r of myRes) put(r.status === 'pending' ? t('资源申领待批示') : r.status === 'reviewed' ? t('资源申领待批准') : t('资源申领待分发'), { amt: 0, el: <a className="row" key={r.id} href="#/resource"><div>{t('资源申领：{0}', { 0: r.resource_name ?? t('资源') })}</div><b>{n1(r.amount)}{r.unit ?? ''}</b></a> });
+  const moneyGroups = [...mg].map(([step, items]) => ({ step, items, sum: items.reduce((s, x) => s + x.amt, 0) }));
+  const moneyN = myReqs.length + myPetty.length + myRes.length;
 
   // ---------- 九、今天已完成 ----------
   const doneToday = awards.filter((a) => bjDay(a.created_at) === now).sort((a, b) => a.created_at.localeCompare(b.created_at));
   const todaySum = doneToday.reduce((s, a) => s + num(a.amount), 0);
+  // 同一件事做了几次的并成一行：联席会议表决 ×5 +20
+  const doneGroups: { label: string; n: number; sum: number }[] = [];
+  for (const a of [...doneToday].reverse()) {
+    const label = (a.note && a.note !== a.label ? a.note : a.label).replace(/\s+\d{2}-\d{2}$/, '');
+    const g = doneGroups.find((y) => y.label === label);
+    if (g) { g.n++; g.sum += num(a.amount); } else doneGroups.push({ label, n: 1, sum: num(a.amount) });
+  }
 
   // ---------- 二、声望 ----------
   const attr = data.attrs.find((a) => a.user_id === me.id);
@@ -302,6 +331,18 @@ export function MyHome({ me, canUse = true }: { me: Me; canUse?: boolean }) {
 
   const sec = (cls: string, title: string, small: ReactNode, body: ReactNode, link?: ReactNode) =>
     <section className={`hp-sec ${cls}`}><div className="hp-sh"><h2>{title}</h2>{small && <small>{small}</small>}{link}</div>{body}</section>;
+
+  // 声望：窄屏在身份下面；宽屏放进身份一栏的右边（概念稿）
+  const repSec = sec('o2', t('声望'), t('八项属性 · 全中心可见 · 只增不减'), <div className="hp-card hp-rep">
+          {attr ? <div className="rb"><Radar vals={vals} />
+            <div className="attrs">{([[t('文章 · 回应质疑所得'), 0], [t('德行 · 嘉许与守时'), 4]] as const).map(([cap, o]) => <div className="ag" key={o}><small>{cap}</small>
+              {[0, 1, 2, 3].map((i) => { const k = o + i; return <span key={k}><i>{k < 4 ? AXES[k][1] : VIRTUES[k - 4][1]}</i><b>{n1(vals[k])}</b><em>{gains[k] > 0 ? `+${n1(gains[k])}` : ''}</em></span>; })}</div>)}</div></div>
+            : <p className="hp-none">{t('属性在本人有在岗档案后显示。')}</p>}
+          <div className="hp-titles"><span className="tt">{t('称号')}</span>
+            {[...data.titles].sort((a, b) => Number(b.earned) - Number(a.earned) || a.seq - b.seq).map((x) => { const c = data.ch.find((y) => y.code === x.code);
+              return <span key={x.code} className={`hp-badge${x.earned ? ' g' : ' dim'}`} title={x.rule}>{x.name}{!x.earned && c ? t('（{0}/{1}）', { 0: c.progress, 1: c.need }) : ''}</span>; })}
+            <span className="full">{t('连续全勤')} <b>{streak}</b> {t('期')}{streak > 0 ? t(' · 贞 +{0}%', { 0: streak * 10 }) : ''}</span></div>
+        </div>, <span className="hp-rank">{gainSum > 0 ? t('本期 +{0}', { 0: n1(gainSum) }) : t('本期还没有涨')}</span>);
 
   return <div className="hp">
     {toast && <div className="hp-toast" role="status">✓ {t('已签到 · 连续 {0} 天', { 0: toast.streak })}{num(toast.coins) > 0 ? t(' · +{0} 名义币', { 0: n1(toast.coins) }) : ''}{toast.meeting ? t(' · 已在「{0}」签到', { 0: toast.meeting }) : ''}</div>}
@@ -323,10 +364,11 @@ export function MyHome({ me, canUse = true }: { me: Me; canUse?: boolean }) {
         <a className="coin g" href="#/me"><small>{t('可换卡时')}</small><b>{price > 0 ? n1(num(coin?.real) / price) : '—'}<em>h</em></b></a>
       </div>
       <div className="hp-signin"><SignIn onDone={reload} /></div>
+      <div className="hp-hero-rep">{repSec}</div>
     </header>
 
     <div className="hp-grid">
-      <div className="hp-col a">
+      <div className="hp-col hp-col-a">
         {dOpen.length > 0 && sec('o3', t('主线任务'), t('中心负责人布置'), dOpen.map(quest), <a href="#/tasks/main">{t('全部 ›')}</a>)}
         {posts.length > 0 && sec('o4', t('岗位'), t('{0} · 在这里直接办', { 0: posts.map((k) => POST_NAME[k]).join(' · ') }), posts.map(postCard))}
         {(unitCards.length + topicCards.length + pending.length) > 0 && sec('o5', t('我的课题与研究单元'), t('{0} 个课题 · {1} 个研究单元', { 0: topicCards.length, 1: unitCards.length + pending.length }),
@@ -357,7 +399,7 @@ export function MyHome({ me, canUse = true }: { me: Me; canUse?: boolean }) {
           <div className="hp-tabs" role="tablist">{([['turn', t('本期'), String(turn.length)], ['side', t('副本'), String(side.length)], ['term', t('学期'), `${termDone}/${term.length}`], ['bounty', t('悬赏'), String(bounty.length)]] as const).map(([k, n, c]) =>
             <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{n}<em>{c}</em></button>)}</div>
           <div className="hp-card" role="tabpanel">
-            {tab === 'turn' && (turn.length ? fold('turn', turn, 8, todoRow) : <p className="hp-none">{t('本期没有等本人办的事。')}</p>)}
+            {tab === 'turn' && (turn.length ? fold('turn', turn, 5, todoRow) : <p className="hp-none">{t('本期没有等本人办的事。')}</p>)}
             {tab === 'side' && (side.length ? side.map((x) => <div className="hp-dq" key={x.id}><div className="tx"><a href="#/iterate"><b>{x.body}</b></a>
               <small>{t('{0} · {1} · 队伍 {2} 人', { 0: x.project_name, 1: x.axis_label, 2: x.team.length })}<span className="rw"> · {t('+{0} 队伍平分', { 0: n1(rule('respond')) })}</span></small></div></div>)
               : <p className="hp-none">{t('本人所在队伍没有未回应的质疑。')}</p>)}
@@ -370,17 +412,8 @@ export function MyHome({ me, canUse = true }: { me: Me; canUse?: boolean }) {
           </div></>)}
       </div>
 
-      <div className="hp-col b">
-        {sec('o2', t('声望'), t('八项属性 · 全中心可见 · 只增不减'), <div className="hp-card hp-rep">
-          {attr ? <div className="rb"><Radar vals={vals} />
-            <div className="attrs">{([[t('文章 · 回应质疑所得'), 0], [t('德行 · 嘉许与守时'), 4]] as const).map(([cap, o]) => <div className="ag" key={o}><small>{cap}</small>
-              {[0, 1, 2, 3].map((i) => { const k = o + i; return <span key={k}><i>{k < 4 ? AXES[k][1] : VIRTUES[k - 4][1]}</i><b>{n1(vals[k])}</b><em>{gains[k] > 0 ? `+${n1(gains[k])}` : ''}</em></span>; })}</div>)}</div></div>
-            : <p className="hp-none">{t('属性在本人有在岗档案后显示。')}</p>}
-          <div className="hp-titles"><span className="tt">{t('称号')}</span>
-            {[...data.titles].sort((a, b) => Number(b.earned) - Number(a.earned) || a.seq - b.seq).map((x) => { const c = data.ch.find((y) => y.code === x.code);
-              return <span key={x.code} className={`hp-badge${x.earned ? ' g' : ' dim'}`} title={x.rule}>{x.name}{!x.earned && c ? t('（{0}/{1}）', { 0: c.progress, 1: c.need }) : ''}</span>; })}
-            <span className="full">{t('连续全勤')} <b>{streak}</b> {t('期')}{streak > 0 ? t(' · 贞 +{0}%', { 0: streak * 10 }) : ''}</span></div>
-        </div>, <span className="hp-rank">{gainSum > 0 ? t('本期 +{0}', { 0: n1(gainSum) }) : t('本期还没有涨')}</span>)}
+      <div className="hp-col hp-col-b">
+        {repSec}
         {sec('o7', t('评价'), t('同伴嘉许与阶段稿评审'), <>
           <div className="hp-card hp-praise">
             {got.length ? got.map((x) => <div className="pi" key={x.id}><b>{x.from_name}</b><span>{x.note ?? t('（没写理由）')}</span><span className="k">{VIRTUES.find(([k]) => k === x.virtue)?.[1]} +4</span></div>)
@@ -393,13 +426,13 @@ export function MyHome({ me, canUse = true }: { me: Me; canUse?: boolean }) {
         {sec('o8', t('结算'), t('在办的钱 · 不含工资'), myReqs.length + myPetty.length + myRes.length === 0
           ? <div className="hp-card"><p className="hp-none">{t('没有在办的支出、备用金和资源申领。')}{canUse && <> <a href="#/requests/new">{t('提交支出申请')}</a></>}</p></div>
           : <div className="hp-card hp-money">
-            {myReqs.map((r) => <a className="row" key={r.id} href={`#/req/${r.id}`}><div>{r.title}<Flow status={r.status} /></div><b>¥{money(r.amount)}</b></a>)}
-            {myPetty.map((r) => <a className="row" key={r.id} href={`#/petty/${r.id}`}><div>{t('备用金：{0}', { 0: r.purpose })}<Pipe at={r.status === 'pending' ? 1 : 2} n={3} /></div><b>¥{money(r.amount)}</b></a>)}
-            {myRes.map((r) => <a className="row" key={r.id} href="#/resource"><div>{t('资源申领：{0}', { 0: r.resource_name ?? t('资源') })}<Pipe at={r.status === 'pending' ? 1 : r.status === 'reviewed' ? 2 : 3} n={4} /></div><b>{n1(r.amount)}{r.unit ?? ''}</b></a>)}
+            {(() => { let left = open.has('money') ? Infinity : 5; return moneyGroups.map((g) => { const items = g.items.slice(0, Math.max(0, left)); left -= items.length;
+              return <div key={g.step} className="grp"><div className="gh"><span>{g.step}</span><span>{t('{0} 笔', { 0: g.items.length })}{g.sum > 0 ? ` · ¥${money(g.sum)}` : ''}</span></div>{items.map((x) => x.el)}</div>; }); })()}
+            {moneyN > 5 && <button className="sm ghost hp-more" onClick={() => setOpen((o) => { const m = new Set(o); if (m.has('money')) m.delete('money'); else m.add('money'); return m; })}>{open.has('money') ? t('收起') : t('展开其余 {0} 项', { 0: moneyN - 5 })}</button>}
           </div>)}
         {sec('o9', t('今天已完成'), doneToday.length ? t('{0} 项 · +{1}', { 0: doneToday.length, 1: n1(todaySum) }) : '', <div className="hp-card hp-done">
           {presence?.day === now && !doneToday.some((a) => a.code === 'login') && <div>{t('打开正则，已签到')}</div>}
-          {fold('done', [...doneToday].reverse(), 6, (a) => <div key={a.id}>{a.note && a.note !== a.label ? a.note : a.label}{num(a.amount) > 0 ? ` +${n1(a.amount)}` : ''}</div>)}
+          {fold('done', doneGroups, 5, (g) => <div key={g.label}>{g.label}{g.n > 1 ? <em className="x">×{g.n}</em> : null}{g.sum > 0 ? <span className="rw"> +{n1(g.sum)}</span> : null}</div>)}
           {!doneToday.length && presence?.day !== now && <p className="hp-none">{t('今天还没有完成的事。')}</p>}
         </div>)}
       </div>
@@ -423,9 +456,6 @@ function Radar({ vals }: { vals: number[] }) {
     {labels.map((l, i) => { const [x, y] = xy(i, R + 13); return <text key={i} x={x} y={y} fontSize="11" textAnchor="middle" dominantBaseline="middle" fill={i < 4 ? 'var(--ink)' : 'var(--mute)'}>{l}</text>; })}
   </svg>;
 }
-
-// 走到第几步的进度条（备用金：申请 → 批准 → 核销；资源申领：申请 → 批示 → 批准 → 分发）
-const Pipe = ({ at, n }: { at: number; n: number }) => <span className="hp-pipe" role="img" aria-label={t('第 {0} 步，共 {1} 步', { 0: at, 1: n })}>{Array.from({ length: n }, (_, i) => <i key={i} className={i < at ? 'on' : ''} />)}</span>;
 
 // 从底部弹出的面板：窄屏贴底，宽屏居中。用来放原来的表单（如双周表），办完还在首页
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {

@@ -319,7 +319,8 @@ function PortalApp() {
   const link = ([to, label]: Page) => <a key={to} href={`#${to}`} className={current === to ? 'on' : ''} aria-current={current === to ? 'page' : undefined}>{label}</a>;
   const title = current === '/profile' ? t('信息收集') : [...groups.flatMap((g): Page[] => [...g.pages, ...g.more, [g.home, g.title]]), ...side].find(([to]) => to === current)?.[1] ?? t('首页');
   // 纵览页（组标题进的页）在页尾列出本组全部页的入口，按权限显示
-  const home = groups.find((g) => g.home === current);
+  // 首页（任务面板）不另列「我的」一组的页：边栏和「我的 › 卡片」都有
+  const home = current === '/' ? undefined : groups.find((g) => g.home === current);
   return (
     <div className={`shell${open ? ' nav-open' : ''}`}>
       <aside className="sb" ref={sbRef}>

@@ -1053,8 +1053,6 @@ a.unit-iter:hover{border-color:var(--ink)}
 /* 结算 */
 .hp-money .row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:13px;color:var(--ink)}.hp-money .row:first-child{border-top:0}
 .hp-money .row>div{min-width:0;overflow-wrap:anywhere}.hp-money .row b{white-space:nowrap;font-variant-numeric:tabular-nums}
-.hp-money .flow{margin-top:4px}
-.hp-pipe{display:flex;gap:3px;margin-top:4px}.hp-pipe i{height:4px;width:22px;border-radius:2px;background:var(--track)}.hp-pipe i.on{background:var(--brand)}
 .hp-done{font-size:13px;color:var(--mute)}.hp-done>div{padding:3px 0;display:flex;gap:6px}.hp-done>div::before{content:"✓";color:var(--ok);font-weight:700}
 /* 底部弹出的面板 */
 dialog.hp-sheet.wide{width:min(720px,calc(100vw - 32px))}
@@ -1078,8 +1076,10 @@ dialog.hp-sheet.wide{width:min(720px,calc(100vw - 32px))}
 @keyframes hp-up{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
 /* 宽屏：身份一行左右排，下面两栏 */
 @media (min-width:1000px){
-  .hp-hero{grid-template-columns:1.2fr 1fr;align-items:center;padding:18px 22px}
-  .hp-hero .hp-signin{grid-column:1/-1}
+  .hp-hero{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);grid-template-areas:"me rep" "wallet rep" "signin rep";column-gap:22px;align-items:start;padding:18px 22px}
+  .hp-hero>.hp-me{grid-area:me}.hp-hero>.hp-wallet{grid-area:wallet}.hp-hero>.hp-signin{grid-area:signin}
+  .hp-hero>.hp-hero-rep{display:block;grid-area:rep}.hp-hero-rep .hp-sec{margin-top:0}.hp-hero-rep .hp-card{margin-bottom:0;box-shadow:none}
+  .hp-col-b>.hp-sec.o2{display:none}
   .hp-xp-list{display:inline}
   .hp-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;align-items:start}
   .hp-col{display:block}
@@ -1087,3 +1087,16 @@ dialog.hp-sheet.wide{width:min(720px,calc(100vw - 32px))}
 }
 @media (prefers-reduced-motion:reduce){.hp-bar>span{transition:none}}
 .hp-more{display:block;margin:8px auto 0;font-size:12px}
+/* 首页细节：待办标题一行、详情、今天已完成合并、结算分组、声望在宽屏放进身份一栏 */
+.hp-hero-rep{display:none}
+.hp-dq .tx b{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+@media (max-width:760px){.hp-dq .tx b{-webkit-line-clamp:2}}
+.hp-dq .tx .od{color:var(--bad);font-weight:700}
+.hp-detail{background:none;border:0;padding:0;color:var(--brand);font-size:12px;font-weight:400;cursor:pointer}
+.hp-detail:hover:not(:disabled){background:none;color:var(--brand);text-decoration:underline}
+.hp-detail-body p{margin:0 0 12px;line-height:1.6;font-size:14px}
+.hp-done .x{font-style:normal;color:var(--mute);margin-left:2px}
+.hp-done .rw{font-weight:600}
+.hp-money .grp+.grp{margin-top:8px}
+.hp-money .gh{display:flex;justify-content:space-between;gap:8px;font-size:12px;font-weight:600;color:var(--mute);background:var(--raise);border-radius:8px;padding:4px 8px;margin-bottom:2px}
+.hp-money .gh+.row{border-top:0}
