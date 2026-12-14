@@ -386,7 +386,7 @@ export function StockPage({ me }: { me: Me }) {
     : { category: v.category, spec: v.spec, unit_price: v.unit_price, bundle: v.bundle, location: v.location };
   const resAct = (r?: Resource): Act => { const kind = r?.kind ?? tab; return {
     label: r ? t('保存') : t('登记'), title: r ? t('修改：{name}', { name: r.name }) : t('登记{0}', { 0: KIND[kind] }),
-    hint: kind === 'api' ? t('总配额填写该账号可分配的总量（例如 元/月）；余额为服务商账户的剩余金额，对账时更新。密钥请勿填写于此，登记后在列表中单独保存。')
+    hint: kind === 'api' ? t('总配额填写该账号可分配的总量（例如 元/月）；余额为服务商账户的剩余金额，由红皇后每天回写，只有还没接上时才在这里填。密钥请勿填写于此，登记后在列表中单独保存。')
       : t('单件资产（一台设备）不填库存，同一时间仅可登记在一人名下；成批资产（同一型号多件、耗材）填写库存数量，按件申领。'),
     fields: [{ name: 'name', label: t('名称'), value: r?.name },
       ...(kind === 'api' ? [{ name: 'provider', label: t('服务商（选填）'), required: false, value: r?.provider ?? '' }, { name: 'model', label: t('模型或套餐（选填）'), required: false, value: r?.model ?? '' },

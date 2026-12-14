@@ -57,7 +57,7 @@ export function RecruitPage({me}: { me: Me }) {
       {rows.length === 0 ? <Empty>{t('没有符合条件的候选人。')}</Empty> : <div className="scroll"><table>
         <thead><tr><th>{t('姓名')}</th><th>{t('类别')}</th><th>{t('生源')}</th><th>{t('方向')}</th><th>{t('录入')}</th><th>{t('状态')}</th></tr></thead>
         <tbody>{rows.map((c) => <tr key={c.id} onClick={() => setSel(c.id)} style={{ cursor: 'pointer', background: c.id === sel ? 'var(--brand-soft, #fbefeb)' : undefined }}>
-          <td><a href="#/recruit" onClick={(e) => { e.preventDefault(); setSel(c.id); }}>{c.name}</a></td><td>{c.apply_kind}</td><td className="sub2">{c.origin ?? '—'}</td>
+          <td><a href="#/hire/candidate" onClick={(e) => { e.preventDefault(); setSel(c.id); }}>{c.name}</a></td><td>{c.apply_kind}</td><td className="sub2">{c.origin ?? '—'}</td>
           <td className="sub2">{c.direction ? (c.direction.length > 24 ? c.direction.slice(0, 24) + '…' : c.direction) : '—'}</td><td className="sub2">{day(c.entered_on)}</td>
           <td><Badge tone={ST[c.status][1]}>{ST[c.status][0]}</Badge></td></tr>)}</tbody>
       </table></div>}
@@ -88,7 +88,7 @@ function Detail({ c, setAct, edit, canIntake }: { canIntake: boolean; c: Cand; s
       {c.decision_note && <p className="hint">{t('结论说明：')}{c.decision_note}{c.decided_by_name ? t('（{decided_by_name}）', { decided_by_name: c.decided_by_name }) : ''}</p>}
       {canIntake&&!done&&<button className="ghost" onClick={()=>setAct({
         title:t('打开人事筛选与面试'),fields:[],submit:t('打开人才资料'),
-        run:async()=>{const id=await rpc('hr_open_candidate_intake',{candidate:c.id});location.hash='/hr/talent?case='+id;}
+        run:async()=>{const id=await rpc('hr_open_candidate_intake',{candidate:c.id});location.hash='/hire?case='+id;}
       })}>{t('进入人事招录')}</button>}
       {c.status === 'offer' && <p className="hint">{tn('已转为加入申请{0}，到「考核」查看。', { 0: c.admission_status ? t('，当前状态：{0}', { 0: ADM_ST[c.admission_status] ?? c.admission_status }) : '' })}</p>}
       <dl className="kv">{info.filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
