@@ -84,7 +84,17 @@ function TalentForUser({me}:{me:Me}){
  if(!can(me,'hr.manage'))return <section className="card"><h2>{t('人才与邮件资料')}</h2><p>{t('此页仅向有人事办理权限的经办开放。本人待办请从任务管理办理。')}</p></section>;
  const action=(name:string,tv:Row|null,values:Row={})=>rpc('hr_talent_action',{action:name,id:tv?.id||null,data:values,revision:tv?.revision||0});
  const fields=(tv?:Row)=>[f('name',t('候选人姓名'),{value:tv?.name||'',required:false}),f('email',t('候选人邮箱'),{value:tv?.email||'',required:false}),f('category',t('人才分类'),{options:categories,value:tv?.category||'other'}),f('kind',t('申请岗位'),{options:kinds,value:tv?.kind||'',required:false}),f('school',t('院校 / 专业'),{value:tv?.profile?.school||'',required:false}),f('summary',t('资料摘要 / 线下来源说明'),{type:'area',required:false,value:tv?.profile?.summary||''})];
- const editTalent=(tv?:Row)=>a.setAct({title:tv?t('核对并补充人才资料'):t('新建人才'),hint:t('人才资料与在职人员档案分开。可以先保存不完整资料，筛选通过前须补全姓名、邮箱和申请类别。'),fields:fields(tv),run:v=>action(tv?'save':'create',tv||null,{name:v.name,email:v.email,kind:v.kind,category:v.category,profile:{...(tv?.profile||{}),school:v.school,summary:v.summary}})});
+ const editTalent=(tv?:Row,mail?:Row)=>a.setAct({
+  title:mail?t('从邮件人工登记'):tv?t('核对并补充人才资料'):t('新建人才'),
+  hint:mail?t('从原文核对后填入已知信息。保存会关联这封邮件，并结束该邮件的待抽取状态。'):t('人才资料与在职人员档案分开。可以先保存不完整资料，筛选通过前须补全姓名、邮箱和申请类别。'),
+  fields:fields(tv),
+  run:async v=>{
+   const details={name:v.name,email:v.email,kind:v.kind,category:v.category,profile:{...(tv?.profile||{}),school:v.school,summary:v.summary}};
+   if(!mail)return action(tv?'save':'create',tv||null,details);
+   const id=await rpc('hr_register_candidate_from_mail',{id:mail.id,data:details});
+   setTab('talent');setSelected(id);
+  }
+ });
  const decide=(tv:Row,send:boolean)=>{
   const template=defaultInvitation(data.templates,data.defaults,tv.kind);
   if(send&&!template){
@@ -196,6 +206,13 @@ function TalentForUser({me}:{me:Me}){
  const retryIds=readableMails.filter(mail=>recoveryByMail.get(mail.id)==='review'||(failedIds.has(mail.id)&&!recoveryByMail.has(mail.id))).slice(0,5).map(mail=>mail.id);
  const portalExtractAvailable=!jobs?.localActions||jobs.portalMailAiAvailable;
  const backgroundExtract=jobs?.manualExtract||jobs?.configured?.extract;
+ const deliveryIssues=data.invitations.filter(item=>item.state==='failed'||item.state==='sending');
+ const openMail=(id:string)=>{setTab('mail');setSelected(id);};
+ const deliveryTalent=(item:Row)=>data.talents.find(x=>x.id===item.talent_id||(item.application_id&&x.application_id===item.application_id));
+ const openDelivery=(item:Row)=>{
+  const talent=deliveryTalent(item);
+  if(talent){setTab('talent');setSelected(talent.id);}
+ };
  const extractHint=pendingToExtract.length
   ? t('还有 {count} 封可抽取，每批最多 5 封。',{count:pendingToExtract.length})
   : retryIds.length
@@ -277,14 +294,6 @@ function TalentForUser({me}:{me:Me}){
  {providerError&&<p className="msg bad" role="alert">{providerError}</p>}
  <p role="status">{extractProgress||(extracting?t('正在抽取…'):batchResult||extractHint)}</p>
  {batchResult&&!aiBusy&&<p className="hint">{extractHint}</p>}
- {recoveryByMail.size>0&&<details className="mail-ai-recovery">
-  <summary>{t('补抽和人工处理（{count}）',{count:recoveryByMail.size})}</summary>
-  <ul>{pendingMails.filter(mail=>recoveryByMail.has(mail.id)).map(mail=><li key={mail.id}>
-   <button type="button" className="ghost sm" onClick={()=>{setTab('mail');setSelected(mail.id);}}>{mail.subject||t('无主题')}</button>
-   <span>{recoveryLabel(recoveryByMail.get(mail.id))}</span>
-  </li>)}</ul>
-  <a href="#/agent">{t('设置 Codex 补抽')}</a>
- </details>}
  {transientFailures.length>0&&<>
   <ul className="msg bad" aria-label={t('抽取失败的邮件')}>{transientFailures.map(failure=><li key={failure.id}>{failure.subject} · {failure.error}</li>)}</ul>
   <p className="hint">{t('失败邮件可由 Codex 补抽。')} <a href="#/agent">{t('设置智能体接入')}</a></p>
@@ -296,6 +305,28 @@ function TalentForUser({me}:{me:Me}){
    else{await rpc('hr_queue_mail_job',{kind:'extract'});setBatchResult(t('已加入抽取队列'));}
   }finally{setExtracting(false);}}
  })}>{t('使用后台配置批量抽取')}</button>}</article></div></section>
+ <details className="card" id="hr-fallback">
+  <summary>{t('异常处理与备用入口')}</summary>
+  <p role="status">{jobError||(!jobs?t('正在读取同步状态'):jobs.configured?.sync?t('邮件同步已连接'):t('邮件同步未连接，可先人工登记。'))}</p>
+  <div className="acts">
+   <button type="button" className="ghost sm" onClick={()=>editTalent()}>{t('人工登记人才')}</button>
+   <a className="btn ghost sm" href="#/agent">{t('智能体接入')}</a>
+   <a className="btn ghost sm" href="#/hire/interview">{t('面试办理')}</a>
+   <a className="btn ghost sm" href="#/onboard">{t('入职办理')}</a>
+  </div>
+  <h3>{t('补抽和人工处理（{count}）',{count:recoveryByMail.size})}</h3>
+  {recoveryByMail.size===0?<p className="hint">{t('当前没有邮件抽取异常。')}</p>:<ul>{pendingMails.filter(mail=>recoveryByMail.has(mail.id)).map(mail=><li key={mail.id}>
+   <button type="button" className="ghost sm" onClick={()=>openMail(mail.id)}>{mail.subject||t('无主题')}</button>
+   <span> · {recoveryLabel(recoveryByMail.get(mail.id))}</span>
+  </li>)}</ul>}
+  <h3>{t('投递待核对（{count}）',{count:deliveryIssues.length})}</h3>
+  {deliveryIssues.length===0?<p className="hint">{t('当前没有待核对的投递。')}</p>:<ul>{deliveryIssues.map(item=><li key={item.id}>
+   {deliveryTalent(item)
+    ?<button type="button" className="ghost sm" onClick={()=>openDelivery(item)}>{item.subject||t('打开投递记录')}</button>
+    :item.application_id?<a href={'#/hire/interview?case='+item.application_id}>{item.subject||t('打开面试办理')}</a>:<span>{item.subject||t('无主题')}</span>}
+   <span> · {item.state==='failed'?t('失败，先核对发件箱'):t('发送中，超时后才可核对')}</span>
+  </li>)}</ul>}
+ </details>
  <div className="talent-library-stack"><section className={'talent-library '+(tab==='talent'?'selected':'')}><button className="talent-library-open" onClick={()=>{setTab('talent');setSelected('');}}><span className="talent-symbol">{t('人')}</span><span><b>{t('人才库')}</b><small>{t('API 抽取与人工创建 · 人事确认筛选')}</small></span><strong>{data.talents.length}<small>{t('份档案')}</small></strong></button><div className="talent-library-foot"><span>{data.talents.filter(x=>x.state==='screening'&&!x.completed_at).length} {t('份等待筛选')}</span><button className="ghost sm" onClick={()=>setSchema(schema==='talent'?'':'talent')}>{t('查看字段')}</button><button className="ghost sm" onClick={()=>{setTab('talent');setSelected('');}}>{t('打开人才库 →')}</button></div></section>
  <section className={'talent-library '+(tab==='mail'?'selected':'')}><button className="talent-library-open" onClick={()=>{setTab('mail');setSelected('');}}><span className="talent-symbol">{t('邮')}</span><span><b>{t('邮件库')}</b><small>{t('Gmail 来源邮件 · 正文与简历原件')}</small></span><strong>{data.mails.length}<small>{t('封邮件')}</small></strong></button><div className="talent-library-foot"><span>{data.mails.filter(x=>x.analysis_state==='pending').length} {t('封等待API抽取')}</span><button className="ghost sm" onClick={()=>setSchema(schema==='mail'?'':'mail')}>{t('查看字段')}</button><button className="ghost sm" onClick={()=>{setTab('mail');setSelected('');}}>{t('打开邮件库 →')}</button></div></section></div>
  {schema&&<section className="card talent-schema"><div className="top"><h3>{schema==='mail'?t('邮件库'):t('人才库')}{t('字段')}</h3><button className="ghost sm" onClick={()=>setSchema('')}>{t('收起')}</button></div><dl>{(schema==='talent'?detailFields:[[t('邮件标识'),t('Message-ID，用于重复扫描去重')],[t('发件人与主题'),t('保留原始发件人与邮件主题')],[t('正文'),t('纯文本；HTML邮件转换为文本')],[t('附件'),t('简历原件、文件名、类型、大小')],[t('识别状态'),t('待识别 / 已生成资料 / 无关邮件')],[t('关联资料'),t('关联人才记录；补充材料保留来源')]]).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></section>}
@@ -334,6 +365,7 @@ function TalentForUser({me}:{me:Me}){
   title:t('修复邮件正文'),hint:t('请从 Gmail 原邮件复制完整正文。主题、附件和来源记录会保留。'),
   fields:[f('body',t('Gmail 原始正文'),{type:'area'})],run:v=>rpc('hr_repair_mail_body',{id:m.id,previous:m.body,body:v.body})
  })}>{t('修复邮件正文')}</button>}
+ {m.analysis_state==='pending'&&!relatedTalent&&<button type="button" className="ghost" onClick={()=>editTalent(undefined,m)}>{t('从邮件人工登记')}</button>}
  {recoveryByMail.has(m.id)&&<p role="status">{recoveryLabel(recoveryByMail.get(m.id))}</p>}
  {portalExtractAvailable&&m.analysis_state==='pending'&&!hasCorruptBody(m)&&<>
   <button className="ghost" disabled={aiBusy} onClick={()=>void portalExtract([m.id])}>{aiConfigured?t('抽取这封邮件'):t('前往填写抽取 Key')}</button>

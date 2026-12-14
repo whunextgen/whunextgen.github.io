@@ -45,7 +45,20 @@ export function Agent({ me }: { me: Me }) {
       <section className="card">
         <h3>{t('接入方法')}</h3>
         <p className="hint">{tn('接口地址：{0}。协议为 MCP（Streamable HTTP），请求头带 {1}。', { 0: <code>{url}</code>, 1: <code>{t('Authorization: Bearer 令牌')}</code> })}</p>
-        {can(me,'hr.manage')&&<p className="hint">{t('招聘邮件补抽请新建专用可写令牌，用于 Codex 的 MCP 连接。Codex 定时领取失败邮件，有待办时提交或交回人事。')}</p>}
+        {can(me,'hr.manage')&&<details>
+          <summary>{t('招聘操作与备用接口')}</summary>
+          <p className="hint">{t('给自己的智能体接入上面的 MCP 地址。补抽、收信和投递可各用专用令牌。')}</p>
+          <ul>
+            <li>{t('招聘邮件补抽')} · <code>hr_claim_failed_mail</code> → <code>hr_submit_mail_recovery</code> / <code>hr_return_mail_recovery</code></li>
+            <li>{t('邮件同步')} · <code>hr_gmail_checkpoint</code> → <code>hr_ingest_gmail_page</code></li>
+            <li>{t('已确认邀约投递')} · <code>hr_take_invitation</code> → <code>hr_finish_invitation</code></li>
+            <li>{t('经办人本人权限')} · <code>hr_register_candidate_from_mail</code>、<code>hr_repair_mail_body</code>、<code>hr_queue_mail_job</code></li>
+          </ul>
+          <button className="ghost sm" onClick={()=>setAct({
+            ...createAct,
+            fields:createAct.fields.map(field=>field.name==='scope'?{...field,value:'mail_recovery'}:field.name==='write'?{...field,value:'true'}:field)
+          })}>{t('新建招聘补抽令牌')}</button>
+        </details>}
         <p className="hint">{t('在 Claude Code 中接入：')}</p>
         <pre style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>{t('claude mcp add --transport http clain {url} --header "Authorization: Bearer 令牌"', { url })}</pre>
         <p className="hint">{meta ? t('接口提供 {n} 个工具：{0}。各工具的用途见下面的接口文档。其它密钥的保存和所有密钥的取用、访问令牌的管理不经此接口开放。', { n: meta.tools.length, 0: meta.tools.map((x) => x.name).join(t('、')) }) : t('工具清单读取中。')}</p>

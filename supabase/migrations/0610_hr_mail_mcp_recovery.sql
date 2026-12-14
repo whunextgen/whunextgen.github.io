@@ -156,3 +156,28 @@ from hr_mail m left join hr_mail_recovery j on j.mail_id=m.id
 where has_perm('hr.manage') and m.analysis_state='pending'
   and (m.extraction_error is not null or length(m.body)-length(replace(m.body,chr(65533),'')) >= 2);
 grant select on api.hr_mail_recovery_status to app_api;
+
+-- 人工接管与补抽共用邮件状态，重复提交返回原档案。
+create function hr_register_candidate_from_mail(p_id uuid,p_data jsonb) returns uuid
+language plpgsql security definer set search_path=public as $$
+declare m hr_mail; candidate uuid;
+begin
+  perform need_perm('hr.manage');
+  select * into m from hr_mail where id=p_id for update;
+  if not found then raise exception '邮件不存在'; end if;
+  select id into candidate from hr_talent where mail_id=m.id;
+  candidate := coalesce(candidate,m.related_talent_id);
+  if candidate is not null then return candidate; end if;
+  if m.analysis_state <> 'pending' then raise exception '邮件已处理，请刷新'; end if;
+  if jsonb_typeof(p_data) is distinct from 'object' then raise exception '人才资料无效'; end if;
+  candidate := hr_talent_action('create',null,jsonb_build_object(
+    'name',left(p_data->>'name',80),'email',left(p_data->>'email',320),
+    'kind',p_data->>'kind','category',p_data->>'category',
+    'profile',jsonb_build_object('school',left(p_data->'profile'->>'school',300),'summary',left(p_data->'profile'->>'summary',4000))
+  ),0);
+  update hr_talent set mail_id=m.id where id=candidate;
+  update hr_mail set analysis_state='extracted',extraction_error=null where id=m.id;
+  update hr_work_item set state='done' where object_kind='mail' and object_id=m.id and state='open';
+  return candidate;
+end $$;
+select expose('hr_register_candidate_from_mail(uuid,jsonb)');

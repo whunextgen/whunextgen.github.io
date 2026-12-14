@@ -136,6 +136,7 @@ export const RPC: Record<string, [string, string][]> = {
   hr_gmail_repair_candidates: [['lease','uuid']],
   hr_gmail_repair_body: [['lease','uuid'],['key','text'],['body','text']],
   hr_queue_mail_job: [['kind','text']],
+  hr_register_candidate_from_mail: [['id','uuid'],['data','jsonb']],
   hr_repair_mail_body: [['id','uuid'],['previous','text'],['body','text']],
   hr_retry_mail_extraction: [['id','uuid']],
   hr_onboarding_action: [['id','uuid'],['action','text'],['data','jsonb'],['revision','int']],

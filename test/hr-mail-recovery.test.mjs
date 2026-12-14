@@ -111,6 +111,13 @@ try {
   assert.match((await call(agent,'hr_return_mail_recovery',{lease:initial.lease})).error,/任务已过期/);
   await expire();
   assert.equal(await claim(),null);
+  const manualMail=await importMail('fixture-manual-fallback');
+  await query("select hr_queue_mail_recovery($1,$2,'虚构失败','[]')",[manualMail,source]);
+  await assert.rejects(run(newcomer,'select hr_register_candidate_from_mail($1,$2)',[manualMail,{}]));
+  const manual=(await query('select hr_register_candidate_from_mail($1,$2) id',[manualMail,{name:'示例甲',category:'ra',kind:'ra'}]))[0].id;
+  assert.equal((await query('select hr_register_candidate_from_mail($1,$2) id',[manualMail,{}]))[0].id,manual);
+  assert.equal((await query('select source,mail_id from api.hr_talent where id=$1',[manual]))[0].source,'manual');
+  assert.deepEqual(await query('select mail_id from api.hr_mail_recovery_status where mail_id=$1',[manualMail]),[]);
   console.log('PASS failure queue, MCP token isolation, leases, original evidence, idempotent candidate intake and manual return');
 } finally {
   await local.close();
