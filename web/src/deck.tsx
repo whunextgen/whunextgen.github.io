@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { getResult, rpc, uploadFile, view, type PeoplePick } from './api';
+import { usePoll } from './poll';
 import { ActionDialog, day, type Field } from './ui';
 import { AXES, type Pitch, type Query, type Seminar } from './iterate';
 import { LiveSignBar, meetingName, type Meeting, type Transcript } from './live';
@@ -140,14 +141,16 @@ export function SeminarDeck({ id, data, reload }: { id: string; data: DeckData; 
   const pitch = pid ? agenda.find((x) => x.id === pid) : undefined;
 
   // 与会者跟着开会的人翻：每 2 秒读一次位置（只有几十个字节）
-  useEffect(() => {
-    let off = false;
-    const tick = () => view<{ pos: Pos; updated_at: string }>('meeting_deck', { event_id: id }).then((r) => {
-      if (off || Date.now() - wrote.current < 3000) return;
-      if (r[0]?.pos) setRemote(r[0].pos);
-    }).catch(() => null);
-    tick(); const tv = setInterval(tick, 2000); return () => { off = true; clearInterval(tv); };
-  }, [id]);
+  // 页面在后台不读；位置一直没变的，间隔逐渐放长到 5 秒，一有变化回到 2 秒（12-14）
+  const seen = useRef('');
+  useEffect(() => { seen.current = ''; }, [id]);
+  usePoll(() => view<{ pos: Pos; updated_at: string }>('meeting_deck', { event_id: id }, { fresh: true }).then((r) => {
+    const at = String(r[0]?.updated_at ?? ''), changed = at !== seen.current;
+    seen.current = at;
+    if (Date.now() - wrote.current < 3000) return true;
+    if (r[0]?.pos) setRemote(r[0].pos);
+    return changed;
+  }), 2000, { max: 5000, now: true });
   // 开会的人翻页：写位置；进入某份的标题页即开始计时
   const go = useCallback((next: Pos) => {
     setPos(next);

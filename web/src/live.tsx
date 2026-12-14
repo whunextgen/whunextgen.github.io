@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { rpc, useViews, type Me } from './api';
+import { usePoll } from './poll';
 import { ActionDialog, Empty, Loading, day, type Field } from './ui';
 import { CouncilLive } from './council';
 import { FinMeetLive } from './finmeet';
@@ -20,7 +21,8 @@ export function LivePage({ id }: { id: string; me: Me }) {
     order: ['speak_order'], tr: ['meeting_transcript', { id }], cards: ['pitch_card_count'], mats: ['pitch_material'], spdf: ['snapshot_pdf'], mp: ['meeting_pitch', { event_id: id }] }, id);
   const [act, setAct] = useState<Act | null>(null);
   // 现场每 15 秒刷新一次，签到人数和质疑条数跟着更新（研讨会的翻页另外每 2 秒读一次位置）
-  useEffect(() => { const tv = setInterval(reload, 15000); return () => clearInterval(tv); }, [reload]);
+  // 页面在后台不刷新，回到页面立即刷新；选人名单、研讨会列表不随现场变化，不在轮询里重取（12-14）
+  usePoll(() => reload(['m', 'pitches', 'queries', 'sync', 'drafts', 'order', 'tr', 'cards', 'mats', 'spdf', 'mp']), 15000);
   // 告诉外层这是哪类会，侧栏按类别高亮（#78）
   const liveKind = data?.m[0]?.kind;
   useEffect(() => { if (liveKind) window.dispatchEvent(new CustomEvent('live-kind', { detail: liveKind })); }, [liveKind]);

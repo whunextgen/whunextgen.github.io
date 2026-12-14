@@ -18,6 +18,7 @@ import type { Act } from './Caps';
 import { t, tn } from '../i18n';
 import { researchHref, topicHref } from '../nav';
 import { ObjectEvents } from '../objectEvents';
+import { UnitThesis } from '../mainTask';
 
 // 研究单元主页（#/unit/<编号>/<标签>）。课题管钱（预算行只在课题上），研究单元管迭代：稿子、币、资源。
 // 本页不显示课题的预算、上限、调剂，只留一栏只读的「用了课题多少元」；设备是课题出资的，列出注明在本单元用的（0302）。各节都取现有视图，数据可见性照各视图的规则。
@@ -77,7 +78,7 @@ export function UnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab: strin
     </div>
     <p className="lede">{t('研究单元')} · {r.code}{r.owner_name ? t(' · 负责人 {owner_name}', { owner_name: r.owner_name }) : ''}{r.parent_name ? t(' · 课题 {0}', { 0: r.parent_name }) : ''}</p>
     {r.unit_status && <ol className="unit-steps" aria-label={t('研究单元状态')}>{STEPS.map(([k, d]) => <li key={k} aria-current={k === r.unit_status ? 'step' : undefined}><b>{UNIT_STATUS[k]}</b><small>{d}</small></li>)}</ol>}
-    <UnitBasics unit={r} director={me.role === 'director'} onChange={reload} members={memberCount} />
+    <UnitBasics unit={r} director={me.role === 'director'} onChange={reload} members={memberCount} extra={<UnitThesis unit={r} me={me} onChange={reload} />} />
     <ProjectStaffActs me={me} r={r} onChange={reload} />
     {(canSubmit || cur || bw?.can_fill) && <div className="actions" style={{ justifyContent: 'flex-start', margin: '0 0 16px' }}>
       {canSubmit && !cur && <button className="primary" onClick={() => setSnapFor({})}>{t('交本期阶段稿')}</button>}

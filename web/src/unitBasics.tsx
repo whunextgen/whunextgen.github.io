@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { rpc, type Project, type UnitStatus } from './api';
 import { ActionDialog, Badge, type Field } from './ui';
 import { t } from './i18n';
@@ -21,7 +21,8 @@ export const UnitStatusBadge = ({ s }: { s: UnitStatus | null | undefined }) => 
 
 type Act = { title: string; hint?: string; label: string; danger?: boolean; fields: Field[]; run: (v: Record<string, string>) => Promise<unknown> };
 
-export function UnitBasics({ unit: u, director, onChange, members }: { unit: Project; director: boolean; onChange: () => void; members?: number }) {
+// extra：基本项里另加的行（毕业论文研究单元的标记，0614，在 mainTask.tsx）
+export function UnitBasics({ unit: u, director, onChange, members, extra }: { unit: Project; director: boolean; onChange: () => void; members?: number; extra?: ReactNode }) {
   const [act, setAct] = useState<Act | null>(null);
   if (u.layer !== 'paper' || !u.unit_status) return null;
   const ended = u.unit_status === 'ended';
@@ -55,6 +56,7 @@ export function UnitBasics({ unit: u, director, onChange, members }: { unit: Pro
         <div><dt>{t('Aldine 项目')}</dt><dd>{u.aldine_main ? <a href={aldineProjectPath(u.aldine_main)} target="_blank" rel="noreferrer">{u.aldine_main}</a> : <span className="sub2" style={{ marginLeft: 0 }}>{t('未绑定')}</span>}</dd></div>
         <div><dt>{t('代码仓库')}</dt><dd>{u.repo_url ? <a href={u.repo_url} target="_blank" rel="noreferrer">{u.repo_url}</a> : dash}</dd></div>
         <div><dt>{t('目标会议')}</dt><dd>{u.target_venue ?? dash}</dd></div>
+        {extra}
         <NasPath project={u.id} />
         {members != null && <div><dt>{t('名单人数')}</dt><dd><a href={unitHref(u.id, 'roster')}>{t('{n} 人', { n: members })}</a></dd></div>}
       </dl>
