@@ -735,6 +735,8 @@ export async function githubWebhook(req: Request, env: Env, run: Run): Promise<R
   // 网站新闻 PR（0400）：合并或关闭经 webhook 回来，定时查询只作兜底
   const site = sitePr(event, p, env.GITHUB_NEWS_REPO);
   if (site) await run(null, 'select public.promotion_website_hook($1::int, $2, $3::boolean) as v', [site.number, site.branch, site.merged]).catch((e) => console.error('网站新闻 PR', e));
+  // 网站人员、论文 PR（site/…，0530）：关闭或合并时叫醒网站改动同步去读 PR 状态（0616），不再每 5 分钟轮询
+  if (siteChangeClosed(event, p, env.GITHUB_NEWS_REPO)) await run(null, 'select public.cron_wake($1)', ['siteChangeSync']).catch((e) => console.error('网站改动 PR', e));
   // 助理轮转（0323）：议题与 PR 的状态记进库里，按投递编号去重；出错不影响协助群通报
   const ev = assistEvent(event, p, env.GITHUB_ISSUE_REPO);
   if (ev && delivery) await run(null, 'select public.assist_github_event($1, $2, $3::text::jsonb) as v', [delivery, event, JSON.stringify(ev)]).catch((e) => console.error('助理轮转', e));
@@ -791,6 +793,12 @@ export function sitePr(event: string, p: any, repo?: string): { number: number; 
   const branch = String(pr.head?.ref ?? '');
   if (!/^news\/promotion-\d{1,7}$/.test(branch)) return null;
   return { number: pr.number, branch, merged: pr.merged === true };
+}
+// 网站仓库里正则开的人员、论文 PR（分支 site/…）关闭了：合并与否由网站改动同步去读
+export function siteChangeClosed(event: string, p: any, repo?: string): boolean {
+  if (event !== 'pull_request' || p?.action !== 'closed' || !repo) return false;
+  if (typeof p?.repository?.full_name !== 'string' || p.repository.full_name.toLowerCase() !== repo.toLowerCase()) return false;
+  return /^site\/[\w-]{1,80}$/.test(String(p.pull_request?.head?.ref ?? ''));
 }
 // 助理轮转（0323）：议题的指派、关闭、重新打开，PR 的开出、草稿、推送、合并，审查要求修改。整理成数据库要的几个字段；
 // 设了反馈仓库的只认这个仓库；PR 只认提到中台分支的。正文只用来找关联的议题（#N），截到 20000 字
@@ -1959,7 +1967,8 @@ export async function driveReplacedCleanup(run: Run, api: DriveApi, folder: stri
     if (!page) break;
   }
   out.seen = tokens.length;
-  await run(null, 'select public.drive_retired_note($1::text[])', [tokens]);
+  // 数组按 JSON 传（连接不取类型、不预备语句时 JS 数组会拼成「a,b」，库里报 malformed array literal）
+  await run(null, 'select public.drive_retired_note(array(select jsonb_array_elements_text($1::text::jsonb)))', [JSON.stringify(tokens)]);
   if (!whole) return out;
   const here = new Set(tokens);
   for (const { file_token: t } of (await run(null, 'select file_token from public.drive_retired_take()', [])) as { file_token: string }[]) {
@@ -4805,118 +4814,89 @@ export default {
     }
   },
 
-  // 定时把通知队列里的消息以应用身份发出：发给本人，或发到全员群（对象为 group）。每天十点以后顺带看当天有没有该发的双周表汇总。
-  // 原说明：定时把通知队列里的消息以应用身份发给本人。开关 FEISHU_NOTIFY 不是 on 时什么都不做，也不连数据库。
+  // 定时任务（0616 瘦身）：每 5 分钟一轮，先探 NAS 与 Aldine（不连库），再一次往返调 cron_run：库里到期的、本小时兜底的、每天固定时刻的、
+  // 开会前后的处理函数都在这一次里办完，并告诉这一轮要办的外部步骤（有活才叫醒的同步、每小时兜底、会议时段）、要不要发通知、要不要办 worker: 事件。
+  // 外部步骤办完调一次 cron_done（只记出错、由错转好；出错的 15 分钟后再叫醒）。什么都没有的一轮只有一次往返。
+  // FEISHU_NOTIFY 只管发飞书消息（通知队列、双周表飞书任务）；其余照常
   async scheduled(event: unknown, env: Env): Promise<void> {
     setSite(env.SITE_ORIGIN);
-    // 每一步单独兜住：一步出错不影响本轮其余步骤；结果在本轮末尾一次写进 cron_beat（出错的记 cron_error 并告警中心负责人）。
-    // FEISHU_NOTIFY 只管发飞书消息（通知队列、双周表飞书任务）；币、表决、会议、日历、网站 PR 等照常跑（0411）
     const t0 = Date.now();
+    const notify = env.FEISHU_NOTIFY === 'on';
     const steps: { step: string; ok: boolean; error?: string }[] = [];
     const step = async (name: string, fn: () => Promise<unknown>) => {
       try { await fn(); steps.push({ step: name, ok: true }); }
       catch (e: any) { console.error(name, e); steps.push({ step: name, ok: false, error: String(e?.message ?? e).slice(0, 500) }); }
     };
-    const tick = (fn: string) => step(fn, () => withUser(env, null, (sql) => sql.unsafe(`select public.${fn}()`)));
-    const notify = env.FEISHU_NOTIFY === 'on';
-    const hourly = new Date().getUTCMinutes() < 5;
-    // 定时任务分三档（0612，减轻数据库负担）：会议、异步事件、面试提醒、联席会议表决等要及时的每轮（5 分钟）都跑；
-    // 提醒、发币、卡片收尾等按天或按小时计的改为每 15 分钟、每 30 分钟跑一次。按触发时刻算，不受本轮前面步骤耗时影响
-    const at = new Date(typeof (event as { scheduledTime?: number } | null)?.scheduledTime === 'number' ? (event as { scheduledTime: number }).scheduledTime : Date.now());
-    const every = (m: number) => at.getUTCMinutes() % m < 5;
-    const bjHour = (at.getUTCHours() + 8) % 24;
-    const tickEvery = (m: number, fn: string) => every(m) ? tick(fn) : Promise.resolve();
-    await tick('hr_process_due');
-    // 异步事件（0340）：库内的处理函数逐条办，失败按退避重试；worker: 开头的在这里办（调外部系统）
-    await tick('event_queue_tick');
-    await step('eventQueueExt', () => eventQueueExt(env));
-    if ((new Date().getUTCHours() + 8) % 24 >= 10) await tickEvery(15, 'group_digest_tick');
-    if (notify) await step('biweeklyTasks', () => biweeklyTasks(env));
-    // 双周表飞书任务回读（0501）：有要读的才取凭证
-    if (notify) await step('biweeklyTaskCheck', async () => {
-      let tok: string | null | undefined;
-      await biweeklyTaskCheck(pgRun(env), async (g) => {
-        if (tok === undefined) tok = (await taskToken(env))?.tenant_access_token ?? null;
-        if (!tok) return null;
-        return feishu(`/task/v2/tasks/${encodeURIComponent(g)}`, { headers: { authorization: `Bearer ${tok}` } });
-      });
-    });
-    await tickEvery(15, 'path_latch_tick');
-    await tickEvery(15, 'coin_tick');
-    // 资源与代币的提醒（0390–0392）：卡时、分配、研究单元账到期前提醒，分配到期收回，同步程序失联提醒
-    await tickEvery(15, 'resource_tick');
-    await tickEvery(30, 'unit_stall_tick');
-    await tick('council_tick');
-    // 经费（0355）：备用金超期提醒申请人、每期复盘提醒课题负责人
-    await tickEvery(30, 'finance_tick');
-    // h 线（0442）：投票截止在全员群公布结果；学期列席代表推选结果每天至多在联席群公布一次
-    await tickEvery(15, 'h_tick');
-    // 助理轮转（0323）：上线时补齐一次开着的议题；发币、按规则提出或撤回议题、9 点（北京时间）以后私信提醒
-    await step('assistBackfill', () => assistBackfill(env));
-    await tickEvery(15, 'assist_tick');
-    await tickEvery(30, 'trial_tick');
-    // 正则 → Aldine（0372）：成立建项目、名单共享、质疑写批注，读回批注的回复和解决。以研究单元负责人的身份登录 Aldine，经它的 MCP 接口办
-    if (env.ALDINE && env.SESSION_SECRET) await step('aldineSync', () => aldineSync(pgRun(env), (uid, fn) => withAldine(env.ALDINE!, SITE, aldineCallback(), oidcMint(env.SESSION_SECRET, pgRun(env), uid), fn), SITE));
-    // Aldine → 正则（0480）：每天读一次绑定的项目，提交计入活跃度、批注指派进待办、项目没了解除绑定
-    if (env.ALDINE && env.SESSION_SECRET) await step('aldineWatch', () => aldineWatch(pgRun(env), (uid, fn) => withAldine(env.ALDINE!, SITE, aldineCallback(), oidcMint(env.SESSION_SECRET, pgRun(env), uid), fn)));
-    await tickEvery(30, 'join_tick');
-    await step('feedbackSync', () => feedbackSync(env));
-    await step('websiteSync', () => websiteSync(env));
-    await step('siteChangeSync', () => siteChangeSync(env));
-    // m 线（0490）：网站新闻等部署结果超时的告诉申请人已合并；合并后删分支；每小时看 webhook 是否健康、清投递记录、读 arXiv
-    await tickEvery(30, 'site_live_tick');
-    await step('siteBranchSync', () => siteBranchSync(env));
-    if (hourly) await step('githubHealth', () => withUser(env, null, (sql) => sql`select public.github_health_tick(${!!env.GITHUB_WEBHOOK_SECRET}::boolean)`));
-    if (hourly) await step('arxivSync', () => arxivSync(pgRun(env)));
-    await step('feedbackReplySync', () => feedbackReplySync(env));
-    // f 线（0403）：访问令牌快到期、已到期告诉本人
-    await tickEvery(30, 'f_tick');
-    // i 线（0450）：任务到期前、逾期，RA 考核小任务到期，岗位授权到期，写事件由事件规则私信
-    await tickEvery(30, 'i_tick');
-    // 中心负责人的授权：访问令牌离到期不足 40 分钟就换新，免得用到一半过期；刷新令牌随之换新
-    await step('directorAuth', () => directorAuth(env, 40 * 60e3));
-    // 会议排期（0252）：先同步中心日历（先读后写），再按时开会、散会、发征稿与预告；读完飞书会议（挂上会议号、自动签到）后发签到通知、更新现场卡片
-    await step('calendarSync', () => calendarSync(env));
-    await step('interviewCalendarSync', () => interviewCalendarSync(env));
-    await tick('meeting_schedule_tick');
-    await step('meetingSync', () => meetingSync(env));
-    await tick('meeting_live_tick');
-    // 录音整理每轮（5 分钟）都查：会议结束满 1 小时后取逐字稿、提取质疑草稿；没取到的 20 小时后重试，最多 3 次。
-    await step('transcriptSync', () => transcriptSync(env));
-    // 测试会（0256）：会后查录制、妙记和逐字稿
-    await step('grantTestSync', () => grantTestSync(env));
-    // 会议幻灯（0266）：快照导出 PDF、质疑卡建议归类
-    await step('snapshotPdfSync', () => snapshotPdfSync(env));
-    // 阶段稿不是飞书文档的（0296）：换下的上传文件挪走；截止前提醒还没上传本期 PDF 的作者
-    await step('snapshotPdfRetire', () => snapshotPdfRetire(env));
-    // 「已替换」到期清理（0502）：每天北京时间 4 点那一轮
-    if (hourly && (new Date().getUTCHours() + 8) % 24 === 4) await step('driveReplacedCleanup', async () => {
-      const folder = await folderGet(env, 'drive_replaced');
-      if (!folder) return;
-      const auth = await tenantAuth(env);
-      if (!auth) throw new Error('取不到正则的应用凭证');
-      console.log('「已替换」清理', await driveReplacedCleanup(pgRun(env), (path, init = {}) => fj(path, { ...init, headers: { ...auth, ...(init.headers as Record<string, string> ?? {}) } }), folder));
-    });
-    await tickEvery(30, 'snapshot_pdf_remind_tick');
-    await step('suggestAxes', () => suggestAxes(env));
-    // 新论文通知（0270）：新登记的查论文页、等论文页的每小时查一次、到截止时间就截止
-    await step('paperPostSync', () => paperPostSync(env));
-    // 每日卡片（0262）：总开关打开、北京时间 9 点以后，每人每天一张
-    // 北京时间 9 点以前库里不发，不必去问
-    if (bjHour >= 9) await tickEvery(15, 'daily_card_tick');
-    // 待办卡片（0344）：事情在别处办完的，原卡片改成已办；发送失败的定时提醒告到协助群（0341）
-    await tickEvery(15, 'outbox_card_done_tick');
-    await tickEvery(15, 'outbox_alert_tick');
-    // 收件人没有飞书身份时留着的通知（0540）：留满期限仍送不到的作罢，放开定时提醒的防重记录
-    await tickEvery(30, 'q_notice_tick');
-    // 每小时：飞书头像补齐、正则所在的群（组织者选研讨会的群用）、通讯录比对（0413）
-    if (hourly) await step('avatarSync', () => avatarSync(env));
-    if (hourly) await step('chatSync', () => chatSync(env));
-    if (hourly && env.CONTACT_SYNC !== 'off') await step('contactSync', () => contactSync(env));
-    // NAS 与 Aldine 每轮探一次：不通记中断，恢复时关掉（0411）
-    await step('nasProbe', () => nasProbeAll(env));
-    if (notify) await step('outbox', () => sendOutbox());
-    await withUser(env, null, (sql) => sql`select public.cron_beat(${JSON.stringify(steps)}::text::jsonb, ${Date.now() - t0}::int)`).catch((e) => console.error('定时任务记录', e));
+    // NAS 与 Aldine 每轮探一次（不通记中断，恢复时关掉，0411）；结果随 cron_run 一起交给库，状态没变的不写
+    const nas = (await Promise.all([
+      env.NAS ? probeSvc(env.NAS, '/').then((r) => ({ svc: 'nas', ...r })) : null,
+      env.ALDINE ? probeSvc(env.ALDINE, '/nas/aldine/').then((r) => ({ svc: 'aldine', ...r })) : null,
+    ])).filter(Boolean);
+    let plan: { wake?: string[]; solo?: string[]; outbox?: boolean; ext?: boolean; ran?: string[] } = {};
+    try {
+      const [row] = await withUser(env, null, (sql) => sql`select public.cron_run(${JSON.stringify(nas)}::text::jsonb, ${!!env.GITHUB_WEBHOOK_SECRET}::boolean) as r`);
+      plan = typeof row?.r === 'string' ? JSON.parse(row.r) : row?.r ?? {};
+    } catch (e) { console.error('cron_run', e); return; }
+    // 外部步骤：名字与 cron_run 里的一致（cron_step 按这个名字记）
+    const ext: Record<string, (() => Promise<unknown>) | null> = {
+      // 中心负责人的授权：访问令牌约 2 小时，每小时看一次，离到期不足 70 分钟就换新，刷新令牌随之换新
+      directorAuth: () => directorAuth(env, 70 * 60e3),
+      biweeklyTasks: notify ? () => biweeklyTasks(env) : null,
+      // 双周表飞书任务回读（0501）：有要读的才取凭证
+      biweeklyTaskCheck: notify ? async () => {
+        let tok: string | null | undefined;
+        await biweeklyTaskCheck(pgRun(env), async (g) => {
+          if (tok === undefined) tok = (await taskToken(env))?.tenant_access_token ?? null;
+          if (!tok) return null;
+          return feishu(`/task/v2/tasks/${encodeURIComponent(g)}`, { headers: { authorization: `Bearer ${tok}` } });
+        });
+      } : null,
+      // 正则 → Aldine（0372）；Aldine → 正则（0480，读绑定的项目，每个项目 20 小时读一次）
+      aldineSync: env.ALDINE && env.SESSION_SECRET ? () => aldineSync(pgRun(env), (uid, fn) => withAldine(env.ALDINE!, SITE, aldineCallback(), oidcMint(env.SESSION_SECRET, pgRun(env), uid), fn), SITE) : null,
+      aldineWatch: env.ALDINE && env.SESSION_SECRET ? () => aldineWatch(pgRun(env), (uid, fn) => withAldine(env.ALDINE!, SITE, aldineCallback(), oidcMint(env.SESSION_SECRET, pgRun(env), uid), fn)) : null,
+      feedbackSync: () => feedbackSync(env),
+      websiteSync: () => websiteSync(env),
+      siteChangeSync: () => siteChangeSync(env),
+      siteBranchSync: () => siteBranchSync(env),
+      feedbackReplySync: () => feedbackReplySync(env),
+      // 会议排期（0252）：中心日历先读后写；飞书会议挂会议号、自动签到；录音整理；测试会；阶段稿导出；质疑归类建议
+      calendarSync: () => calendarSync(env),
+      interviewCalendarSync: () => interviewCalendarSync(env),
+      meetingSync: () => meetingSync(env),
+      transcriptSync: () => transcriptSync(env),
+      grantTestSync: () => grantTestSync(env),
+      snapshotPdfSync: () => snapshotPdfSync(env),
+      snapshotPdfRetire: () => snapshotPdfRetire(env),
+      suggestAxes: () => suggestAxes(env),
+      // 新论文通知（0270）
+      paperPostSync: () => paperPostSync(env),
+      arxivSync: () => arxivSync(pgRun(env)),
+      // 飞书：正则所在的群（组织者选研讨会的群用）、头像补齐、通讯录比对（0413）
+      chatSync: () => chatSync(env),
+      avatarSync: () => avatarSync(env),
+      contactSync: env.CONTACT_SYNC !== 'off' ? () => contactSync(env) : null,
+      // 「已替换」到期清理（0502）
+      driveReplacedCleanup: async () => {
+        const folder = await folderGet(env, 'drive_replaced');
+        if (!folder) return;
+        const auth = await tenantAuth(env);
+        if (!auth) throw new Error('取不到正则的应用凭证');
+        console.log('「已替换」清理', await driveReplacedCleanup(pgRun(env), (path, init = {}) => fj(path, { ...init, headers: { ...auth, ...(init.headers as Record<string, string> ?? {}) } }), folder));
+      },
+    };
+    // 库里耗时长、不急的步骤（发币、成长主线核对、待办卡片改已办、每日卡片等）：各自一个事务，不压着别处的写
+    for (const fn of plan.solo ?? []) {
+      const r = await withUser(env, null, (sql) => sql`select public.cron_tick_one(${fn}, ${!!env.GITHUB_WEBHOOK_SECRET}::boolean) as r`)
+        .then(([x]) => (typeof x?.r === 'string' ? JSON.parse(x.r) : x?.r) as { step: string; ok: boolean; error?: string })
+        .catch((e: any) => ({ step: fn, ok: false, error: String(e?.message ?? e).slice(0, 500) }));
+      steps.push(r);
+    }
+    // 异步事件里要调外部系统的（0340）
+    if (plan.ext) await step('eventQueueExt', () => eventQueueExt(env));
+    for (const name of plan.wake ?? []) { const fn = ext[name]; if (fn) await step(name, fn); }
+    if (notify && plan.outbox) await step('outbox', () => sendOutbox());
+    if (steps.length) await withUser(env, null, (sql) => sql`select public.cron_done(${JSON.stringify(steps)}::text::jsonb, ${Date.now() - t0}::int)`).catch((e) => console.error('定时任务记录', e));
+    console.log('定时任务', JSON.stringify({ ran: plan.ran ?? [], more: steps.map((x) => x.step), ms: Date.now() - t0 }));
 
     async function sendOutbox() {
     // 普通通知每轮 20 条；每日卡片单走一道（0341），不和其他通知挤
