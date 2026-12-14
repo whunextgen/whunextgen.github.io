@@ -132,6 +132,24 @@ export const rpc = (fn: string, args: Record<string, unknown>) =>
 
 // 密钥单独走这两个接口：保存时由服务端加密，取用时记一条取用记录；页面不缓存明文
 const post = (path: string, body: unknown) => send(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).finally(() => invalidate(null)).then((b) => b.result);
+// 登录即签到（0619）：当天（北京时间）第一次打开正则调一次，记一条在线标记、取连续天数。结果按人记在浏览器里，当天不再调；
+// 「开会时打开正则算签到」打开着的（meeting_on），每次打开都调。不清页面缓存（只写在线标记）；算了会议签到的清会议一类，发了币的清其余
+export interface Presence { day: string; first: boolean; streak: number; coins: number | string; meeting_on: boolean; meeting: string | null }
+const presenceKey = (uid: string) => `fp_presence_${uid}`;
+export function readPresence(uid: string): Presence | null {
+  try { const v = JSON.parse(localStorage.getItem(presenceKey(uid)) ?? 'null') as Presence | null; return v && typeof v.streak === 'number' ? v : null; } catch { return null; }
+}
+export async function markPresence(uid: string, bjToday: string): Promise<Presence> {
+  const had = readPresence(uid);
+  if (had && had.day === bjToday && !had.meeting_on) return { ...had, first: false, meeting: null };
+  const b = await send('/api/rpc/mark_presence', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+  const p = b.result as Presence;
+  if (p.meeting) invalidate(['meeting']);
+  if (Number(p.coins ?? 0) > 0) invalidate(['other']);
+  try { localStorage.setItem(presenceKey(uid), JSON.stringify({ ...p, meeting: null })); } catch { /* 存不了就算了，下次打开再调 */ }
+  return p;
+}
+
 // 密钥归属：账号共用、发给个人、研究单元（研究单元的 API key，名单内共用）
 export type SecretKind = 'resource' | 'allocation' | 'unit';
 export const secretSet = (kind: SecretKind, id: string, secret: string): Promise<string | null> => post('/api/secret/set', { kind, id, secret });

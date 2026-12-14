@@ -80,6 +80,8 @@ export const VIEWS = new Set(['hr_summary','hr_mail_tpl','hr_interview_opportuni
   'gh_org_todo',
   // 联动修补第二轮 o 线（0510）：审计日志、在途事项、模型用量、指南里的数字
   'audit_log', 'track_open', 'llm_usage', 'transcript_llm_setting', 'guide_param',
+  // 首页任务面板（0619）：本期属性涨幅、本人所在课题的经费合计
+  'attr_gain_mine', 'topic_money_mine',
 ]);
 
 // 函数名 → 参数名与类型（按位置传给数据库函数）
@@ -634,6 +636,8 @@ export const RPC: Record<string, [string, string][]> = {
   claim_task: [['id', 'uuid']],
   accept_task: [['id', 'uuid'], ['ok', 'boolean'], ['note', 'text']],
   set_rule_param: [['key', 'text'], ['value', 'jsonb']],
+  // 登录即签到（0619）：当天第一次打开正则记一条在线标记，返回连续天数；规则参数打开时发名义币、算正在开的会签到
+  mark_presence: [],
   set_transcript_llm: [['resource', 'uuid']],
   set_task_type: [['code', 'text'], ['label', 'text'], ['need_claim', 'boolean'], ['need_accept', 'boolean'], ['coin', 'numeric']],
 };
@@ -2813,7 +2817,7 @@ export async function siteBranchSync(env: Env, run: Run = pgRun(env), go: typeof
   }
   return k;
 }
-// 读回网站 main 上的人员、论文条目（0620，议题 269）：只取 content/people 与 content/publications 下变过的文件（按 sha），
+// 读回网站 main 上的人员、论文条目（0622，议题 269）：只取 content/people 与 content/publications 下变过的文件（按 sha），
 // 解析 yml 的顶层键交给 site_scan_save 与人员档案、成果对照；同时读最近的提交，认正则自己提的和机器人的，其余在协助群通报。
 // 没设仓库或令牌的什么都不做；到不到时间由库里的 site_scan_due 判断（site_scan_hours，默认 6 小时）
 export const SITE_CONTENT = /^content\/(people|publications)\/[a-z0-9][a-z0-9-]{0,99}\.ya?ml$/;
