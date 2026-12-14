@@ -43,12 +43,14 @@ export function Talent({me}:{me:Me}){
     setJobs(next);setJobError('');
    }catch{if(active)setJobError(t('后台状态暂不可用，请刷新后重试'));}
   };
-  // 同步进行中每 5 秒看一次；平时每分钟看一次，页面在后台不看（0612，减轻数据库负担）
-  let last=0;
-  const tick=()=>{if(document.hidden)return;if(!syncState.pending&&Date.now()-last<60000)return;last=Date.now();void load();};
+  // 同步进行中先每 5 秒看一次，一直没结束的逐次放长到 1 分钟；平时每分钟看一次，页面在后台不看（0612、12-14，减轻数据库负担）
+  let last=0,gap=5000;
+  const tick=()=>{if(document.hidden)return;const wait=syncState.pending?gap:60000;if(Date.now()-last<wait)return;last=Date.now();if(syncState.pending)gap=Math.min(60000,Math.round(gap*1.5));else gap=5000;void load();};
   last=Date.now();void load();
   const timer=setInterval(tick,5000);
-  return()=>{active=false;clearInterval(timer);};
+  const back=()=>{if(!document.hidden&&Date.now()-last>5000){gap=5000;last=Date.now();void load();}};
+  document.addEventListener('visibilitychange',back);
+  return()=>{active=false;clearInterval(timer);document.removeEventListener('visibilitychange',back);};
  },[me.id]);
 
  const a=useActions(reload);if(!data)return <Loading error={error}/>;
