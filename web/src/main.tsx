@@ -1,10 +1,11 @@
+import { MyHome, TabBar } from './pages/MyHome';
 import {Profile} from './pages/hr/Profile';
 import {PersonalForm} from './pages/hr/PersonalForm';
 import { Collection } from './pages/hr/Collection';
 import { HrSummary } from './pages/hr/Summary';
 import { Component, StrictMode, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ApiError, logout, rpc, view, type Me, type Project, type ProjectTag } from './api';
+import { ApiError, logout, markPresence, rpc, view, type Me, type Project, type ProjectTag } from './api';
 import { ActionDialog, ROLE, can, today } from './ui';
 import { Funds } from './pages/Funds';
 import { RequestPage } from './pages/Request';
@@ -202,6 +203,8 @@ function PortalApp() {
   // 财务人事会议（0324）：只有参会人边栏上有这一项
   const [finmeet, setFinmeet] = useState(false);
   const uid = me?.id;
+  // 登录即签到（0619）：当天第一次打开正则记一条在线标记，结果给首页顶上的提示；当天再打开不再调（见 api.ts markPresence）
+  useEffect(() => { if (uid) markPresence(uid, today()).then((p) => window.dispatchEvent(new CustomEvent('fp-presence', { detail: p })), () => {}); }, [uid]);
   useEffect(() => {
     if (!uid) return;
     view<{ can_notice: boolean }>('promotion_navigation').then((rows) => setCanNotice(!!rows[0]?.can_notice)).catch(() => setCanNotice(false));
@@ -311,11 +314,13 @@ function PortalApp() {
     : current === '/s-res' ? <Home me={me} view="res" />
     : current === '/salary' ? <SalaryPage me={me} />
     : current === '/track' ? <TrackPage me={me} />
-    : <Home me={me} canUse={canUse} />;
+    : current === '/me' ? <Home me={me} view="mine" canUse={canUse} />
+    : <MyHome me={me} canUse={canUse} />;
   const link = ([to, label]: Page) => <a key={to} href={`#${to}`} className={current === to ? 'on' : ''} aria-current={current === to ? 'page' : undefined}>{label}</a>;
   const title = current === '/profile' ? t('信息收集') : [...groups.flatMap((g): Page[] => [...g.pages, ...g.more, [g.home, g.title]]), ...side].find(([to]) => to === current)?.[1] ?? t('首页');
   // 纵览页（组标题进的页）在页尾列出本组全部页的入口，按权限显示
-  const home = groups.find((g) => g.home === current);
+  // 首页（任务面板）不另列「我的」一组的页：边栏和「我的 › 卡片」都有
+  const home = current === '/' ? undefined : groups.find((g) => g.home === current);
   return (
     <div className={`shell${open ? ' nav-open' : ''}`}>
       <aside className="sb" ref={sbRef}>
@@ -353,6 +358,8 @@ function PortalApp() {
         </header>
         <main key={route}><PageGuard key={route}>{page}{home && <GroupPages group={home} />}</PageGuard></main>
         <FeedbackButton me={me} title={title} />
+        {/* 窄屏底部五个入口（0619 任务面板）：面板、任务、提交、单元、我的 */}
+        <TabBar current={current} route={route} canUse={canUse} />
         <footer className="ft"><span>{t('项目 · 经费卡 · 课题 · 研究单元')}</span><span>{t('决算数以学校正式入账为准')}</span></footer>
       </div>
     </div>
