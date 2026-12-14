@@ -2817,6 +2817,70 @@ export async function siteBranchSync(env: Env, run: Run = pgRun(env), go: typeof
   }
   return k;
 }
+// 读回网站 main 上的人员、论文条目（0622，议题 269）：只取 content/people 与 content/publications 下变过的文件（按 sha），
+// 解析 yml 的顶层键交给 site_scan_save 与人员档案、成果对照；同时读最近的提交，认正则自己提的和机器人的，其余在协助群通报。
+// 没设仓库或令牌的什么都不做；到不到时间由库里的 site_scan_due 判断（site_scan_hours，默认 6 小时）
+export const SITE_CONTENT = /^content\/(people|publications)\/[a-z0-9][a-z0-9-]{0,99}\.ya?ml$/;
+// 网站条目的 yml 只取顶层键和「- 项」数组；引号去掉，嵌套的不管
+export function siteYamlFields(text: string): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  let key: string | null = null; let arr: string[] | null = null;
+  const unq = (v: string) => {
+    let s = String(v).trim();
+    if (s.length >= 2 && ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'")))) s = s.slice(1, -1);
+    return s.replace(/\\"/g, '"').replace(/\\'/g, "'").replace(/\\\\/g, '\\');
+  };
+  for (const raw of String(text).replace(/\r\n?/g, '\n').split('\n')) {
+    const line = raw.replace(/\s+$/, '');
+    if (!line.trim() || /^\s*#/.test(line)) continue;
+    const item = /^\s+-\s*(.*)$/.exec(line);
+    if (item && key) {
+      if (!arr) { arr = []; out[key] = arr; }
+      arr.push(unq(item[1]));
+      continue;
+    }
+    const kv = /^([A-Za-z_][\w-]*)\s*:\s*(.*)$/.exec(line);
+    if (!kv) continue;
+    key = kv[1]; arr = null;
+    const v = kv[2].trim();
+    if (v === '') { out[key] = null; continue; }
+    if (v === '[]') { out[key] = []; continue; }
+    if (v === '|' || v === '>' || v === '|-' || v === '>-') { out[key] = null; continue; }
+    out[key] = unq(v);
+  }
+  return out;
+}
+export type SiteFileRow = { path: string; sha: string; fields: Record<string, unknown> };
+export async function siteReadSync(env: Env, run: Run = pgRun(env), go: typeof fetch = fetch) {
+  const { repo, token } = siteRepo(env);
+  if (!token || !/^[\w.-]+\/[\w.-]+$/.test(repo)) return 0;
+  const gh = ghClient(repo, token, go);
+  const [st] = await run(null, 'select due, sha, known from public.site_scan_due()', []) as { due: boolean; sha: string | null; known: unknown }[];
+  if (!st?.due) return 0;
+  const tree = await gh('/git/trees/main?recursive=1');
+  if (!tree.ok) throw new Error(`读网站目录失败，${tree.msg}`);
+  const entries = (Array.isArray(tree.j?.tree) ? tree.j.tree : []).filter((x: any) => x?.type === 'blob' && SITE_CONTENT.test(String(x?.path ?? '')));
+  const paths = entries.map((x: any) => String(x.path));
+  const known = new Map<string, string>();
+  const k = typeof st.known === 'string' ? JSON.parse(st.known) : st.known;
+  for (const x of Array.isArray(k) ? k : []) known.set(String(x?.path ?? ''), String(x?.sha ?? ''));
+  const rows: SiteFileRow[] = [];
+  for (const x of entries as any[]) {
+    const path = String(x.path);
+    if (known.get(path) === String(x.sha)) continue;
+    const r = await gh(`/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=main`);
+    if (!r.ok || typeof r.j?.content !== 'string') { console.error('读网站文件', path, r.msg); continue; }
+    rows.push({ path, sha: String(x.sha), fields: siteYamlFields(b64utf8decode(r.j.content)) });
+  }
+  const cm = await gh('/commits?sha=main&per_page=50');
+  const commits = cm.ok && Array.isArray(cm.j) ? cm.j.map((x: any) => ({
+    sha: String(x?.sha ?? ''), message: String(x?.commit?.message ?? ''),
+    author: String(x?.author?.login ?? x?.commit?.author?.name ?? ''), date: String(x?.commit?.author?.date ?? ''), url: String(x?.html_url ?? ''),
+  })) : [];
+  const [r] = await run(null, 'select public.site_scan_save($1, $2::text::jsonb, $3::text::jsonb, $4::text::jsonb) as n',
+    [String(tree.j?.sha ?? ''), JSON.stringify(paths), JSON.stringify(rows), JSON.stringify(commits)]);
+  return Number(r?.n ?? 0);
+}
 // arXiv（0490）：按编号每周读一次 arXiv 的公开接口，记版本号和是否撤稿。不需要令牌
 export type ArxivEntry = { id: string; version: number; withdrawn: boolean; title: string };
 const xmlText = (x: string) => x.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&')
@@ -4848,6 +4912,8 @@ export default {
       websiteSync: () => websiteSync(env),
       siteChangeSync: () => siteChangeSync(env),
       siteBranchSync: () => siteBranchSync(env),
+      // x 线（0594）：读回网站 main 上的人员、论文条目与档案、成果对照（按 site_scan_hours 到点才真读）
+      siteReadSync: () => siteReadSync(env),
       feedbackReplySync: () => feedbackReplySync(env),
       // 会议排期（0252）：中心日历先读后写；飞书会议挂会议号、自动签到；录音整理；测试会；阶段稿导出；质疑归类建议
       calendarSync: () => calendarSync(env),
