@@ -399,4 +399,12 @@ grant select on api.site_drift to app_api;
 revoke all on function site_person_diffs(person, jsonb), site_paper_diffs(achievement, jsonb), site_drift_refresh() from public;
 select expose('site_scan_due()', 'site_scan_save(text, jsonb, jsonb, jsonb)', 'site_commits_save(jsonb, boolean)', 'site_drift_done(uuid, text)');
 
+-- 定时任务（0616 瘦身）：worker 步骤要登记在每小时的 worker 步骤里才会被叫醒。上面 site_scan_due 按 site_scan_hours 到点才真读，
+-- 所以每小时叫醒一次即可，没到点的那一轮只多一次往返查 site_scan
+create or replace function cron_hourly_worker() returns text[] language sql immutable as $$
+  select array['directorAuth', 'biweeklyTasks', 'biweeklyTaskCheck', 'aldineSync', 'aldineWatch', 'feedbackSync', 'websiteSync', 'siteChangeSync',
+               'siteBranchSync', 'siteReadSync', 'feedbackReplySync', 'calendarSync', 'interviewCalendarSync', 'meetingSync', 'transcriptSync', 'grantTestSync',
+               'snapshotPdfSync', 'suggestAxes', 'paperPostSync', 'chatSync']
+$$;
+
 select rebuild_my_todo();
