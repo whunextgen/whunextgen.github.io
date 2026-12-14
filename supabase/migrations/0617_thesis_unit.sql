@@ -5,6 +5,8 @@
 -- 三、每人最多一个标为毕业论文的研究单元（按负责人算，含已结束的；同一个研究单元重复保存不算）。
 -- 四、立项申请时可以选（propose_unit 加一个参数）；成立后由负责人、中心负责人、有人事维护权限的人改（set_unit_thesis）。
 --     研究单元已结束的，标记不再改（中心负责人除外），与基本项一致。
+--     标为毕业论文的，申请人本人是在读硕士、博士研究生的，立项申请不受成长路径身份限制（Intern / RI 也可以提），
+--     也不计入负责研究单元的数量上限（RA 已负责两个研究单元，仍可再申请一个毕业论文研究单元）；每人仍只能有一个。
 -- 五、毕业论文总览 api.thesis_overview：中心负责人和有人员维护权限（people.manage）的人可见。每人一行：姓名、身份、
 --     所在课题（取自成员名单：本人所在课题，以及本人所在研究单元所挂的课题）、毕业论文研究单元、是否已绑定 Aldine 项目、
 --     最近一次阶段稿日期。状态按顺序算：未建（没有标记的研究单元）、已交（有阶段稿）、已建未绑（已绑定为空）、已绑未交。
@@ -68,9 +70,11 @@ as $function$
 declare n text := btrim(coalesce(p_name, '')); r text := nullif(btrim(coalesce(p_note, '')), ''); th text := nullif(btrim(coalesce(p_thesis, '')), '');
   par project; old project; c text; i int; uid uuid; ids uuid[] := '{}'; other text;
 begin
+  -- 标为毕业论文的研究单元：负责人本人是在读硕士、博士研究生的，立项申请不受成长路径身份限制，
+  -- 也不计入负责研究单元的数量上限；每人仍只能有一个（下面的单号检查照旧）。
   if app_role() is distinct from 'director' and exists (select 1 from person where user_id = app_uid() and status in ('active','offroll')) then
-    if p_id is null and not user_rank_at_least(app_uid(), coalesce(c_param('unit_apply_min_rank', '"assistant"') #>> '{}', 'assistant')) then raise exception '研究单元由 % 及以上身份提出和负责；Intern 先完成本级主线任务并通过 RA 考核', initcap(coalesce(c_param('unit_apply_min_rank', '"assistant"') #>> '{}', 'assistant')); end if;
-    if p_id is null and user_rank(app_uid()) = 'assistant' and (select count(*) from project where owner_id = app_uid() and layer = 'paper' and active) >= 2 then raise exception 'Assistant 同时负责的研究单元不超过两个'; end if;
+    if p_id is null and th is null and not user_rank_at_least(app_uid(), coalesce(c_param('unit_apply_min_rank', '"assistant"') #>> '{}', 'assistant')) then raise exception '研究单元由 % 及以上身份提出和负责；Intern 先完成本级主线任务并通过 RA 考核', initcap(coalesce(c_param('unit_apply_min_rank', '"assistant"') #>> '{}', 'assistant')); end if;
+    if p_id is null and th is null and user_rank(app_uid()) = 'assistant' and (select count(*) from project where owner_id = app_uid() and layer = 'paper' and active and thesis is null) >= 2 then raise exception 'Assistant 同时负责的研究单元不超过两个（标为毕业论文的不计入）'; end if;
   end if;
   if app_role() is null then raise exception '请先登录' using errcode = '42501'; end if;
   if n = '' then raise exception '请填写研究单元名称'; end if;

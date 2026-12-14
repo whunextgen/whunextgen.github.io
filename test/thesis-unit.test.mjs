@@ -160,4 +160,32 @@ assert.deepEqual(await pv(M, uS1), { thesis: 'master', can_set_thesis: false });
 const ua = (await call(S2, 'select thesis from api.unit_apply where id = $1', [newUnit2]))[0];
 assert.equal(ua.thesis, 'phd'); n++;
 
+// ---------- 六、毕业论文研究单元的立项申请不受成长路径身份和数量限制 ----------
+// 在读硕士、身份是 Intern（RI）：普通研究单元仍按身份拦，标为毕业论文的可以提
+const S4 = await user('虚构硕士实习生', 'member', 'master', 'active', 'intern');
+await raises(/Assistant 及以上/, () => pu(S4, topic, '虚构硕士实习生的普通单元', null));
+const riThesis = (await pu(S4, topic, '虚构硕士实习生的学位论文单元', 'master'))[0].v;
+assert.equal(await th(riThesis), 'master'); n++;
+// 每人仍只能有一个毕业论文研究单元
+await raises(/每人只能有一个/, () => pu(S4, topic, '虚构硕士实习生的第二个学位论文单元', 'phd'));
+
+// 已负责两个研究单元的 Assistant（RA），仍能再申请一个毕业论文研究单元
+const S5 = await user('虚构硕士助研', 'member', 'master', 'active', 'assistant');
+await mk('DEMO-S5-01', S5); await mk('DEMO-S5-02', S5);
+await raises(/不超过两个/, () => pu(S5, topic, '虚构硕士助研的第三个普通单元', null));
+const raThesis = (await pu(S5, topic, '虚构硕士助研的学位论文单元', 'master'))[0].v;
+assert.equal(await th(raThesis), 'master'); n++;
+
+// 毕业论文不计入数量上限：一个普通单元加一个毕业论文，再申请一个普通单元仍可以，第三个普通单元不行
+const S6 = await user('虚构博士助研', 'member', 'phd', 'active', 'assistant');
+await mk('DEMO-S6-01', S6);
+await q("update project set thesis = 'phd' where id = $1", [await mk('DEMO-S6-02', S6)]);
+const s6b = (await pu(S6, topic, '虚构博士助研的第二个普通单元', null))[0].v;
+assert.equal((await q('select proposed from project where id = $1', [s6b]))[0].proposed, true); n++;
+await raises(/不超过两个/, () => pu(S6, topic, '虚构博士助研的第三个普通单元', null));
+
+// 不是学生：即便身份够、也填了毕业论文，仍拦下
+const R = await user('虚构研究助理', 'member', 'ra', 'active', 'intern');
+await raises(/只有负责人本人是在读硕士或博士研究生/, () => pu(R, topic, '虚构研究助理的学位论文单元', 'phd'));
+
 process.stdout.write(`thesis-unit: ${n} 项通过\n`);
