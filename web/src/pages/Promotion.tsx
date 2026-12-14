@@ -87,7 +87,7 @@ const siteFields = (r?: Partial<Row>, req = false) => {
     { name: 'site_category', label: p + t('新闻分类'), options: CATS, required: req, value: r?.site_category ?? '' },
     { name: 'site_summary', label: p + t('一句话摘要（300 字以内）'), required: req, value: r?.site_summary ?? '' },
     { name: 'site_cover', label: p + t('封面图（可不填；网站里 / 开头的图片路径，或 https:// 地址）'), required: false, value: r?.site_cover ?? '' },
-    { name: 'site_slug', label: p + t('文件名（可不填；小写英文、数字、短横线，不填按英文标题或编号生成）'), required: false, value: r?.site_slug ?? '' },
+    { name: 'site_slug', label: p + t('文件名（可不填；小写英文、数字、短横线，不填按英文标题或编号生成；同一天同名会自动加 -2、-3）'), required: false, value: r?.site_slug ?? '' },
     { name: 'site_text', label: p + t('网站正文（可不填，不填用定稿；不写手机号、邮箱）'), type: 'area' as const, required: false, value: r?.site_text ?? '' },
     { name: 'site_title_en', label: p + t('英文标题（可不填）'), required: false, value: r?.site_title_en ?? '' },
     { name: 'site_summary_en', label: p + t('英文摘要（可不填）'), required: false, value: r?.site_summary_en ?? '' },

@@ -5,7 +5,7 @@ import { Badge, Empty, END_RULE, Flow, FUND_SOURCE, Loading, can, cardGap, cardG
 import { Track, TreeNode, execSegs, type Seg } from '../tree';
 import { cardRisk } from './Overview';
 import { KIND, STAGE_TEXT, STEP_OF } from './Budget';
-import { addDays } from '../token';
+import { MyCluster, addDays } from '../token';
 import { MyCard, cardViews } from '../card';
 import { t, tn, LOCALE } from '../i18n';
 import { unitHref } from '../unitBasics';
@@ -455,7 +455,7 @@ export function Home({ me, view: asked = 'home', canUse = true }: { me: Me; view
   }
 
   return (
-    <MyCard me={me} todoCount={todo.length} initiated={mineOpen.length + myPetty.length + myRes.length}
+    <MyCard me={me} todoCount={todo.length} initiated={mineOpen.length + myPetty.length + myRes.length} cluster={<MyCluster me={me} />}
       todo={todoTable(todo, t('暂无待办事项。'))} register={myBw.length > 0 ? todoTable(myBw, '') : <Empty>{t('本期的双周表都已登记，或本人不负责研究单元。')}</Empty>}
       requests={reqBlock} petty={pettyBlock} />
   );

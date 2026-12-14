@@ -53,6 +53,7 @@ export function SnapshotPage({ id }: { id: string }) {
         {data.pdf[0]?.perm_denied && <p className="hint" style={{ color: 'var(--bad)' }}>{t('正则读不到这份文档，请把分享设为组织内获得链接的人可阅读。开放以后，作者重新保存一次阶段稿即可。')}</p>}
         <p className="hint">{t('稿件是作者自己的飞书文档，打不开说明作者还没把分享设为「组织内获得链接的人可阅读」，点上面的按钮提醒作者。')}{asked && typeof asked === 'string' ? t('（{asked}）', { asked }) : ''}
           {data.pdf[0] ? t(' 会上翻页用的 PDF：{0}。', { 0: data.pdf[0].ready ? (data.pdf[0].source === 'upload' ? t('作者上传') : t('已导出')) : data.pdf[0].perm_denied ? t('读不到') : data.pdf[0].status === 'failed' ? t('没能导出（{0}）', { 0: data.pdf[0].error ?? '' }) : t('正在导出') }) : ''}</p>
+        {data.pdf[0]?.ready && <p className="hint">{t('这份 PDF 由正则自动存档到飞书云空间的「正则会议材料」，按期分文件夹，会上翻页用。在飞书云空间看到它不代表又交了一份阶段稿，原链接和提交记录都不动。')}</p>}
         {/* 贴的链接不是飞书文档、作者上传了本期 PDF 的：在这里直接看（0296） */}
         {data.pdf[0]?.ready && data.pdf[0].source === 'upload' && <div className="pv-inline"><SnapshotViewer id={s.id} title={whose(s)} link={s.link} inline /></div>}
         {viewing && <ViewerDialog onClose={() => setViewing(false)}><SnapshotViewer id={s.id} title={whose(s)} link={s.link} /></ViewerDialog>}

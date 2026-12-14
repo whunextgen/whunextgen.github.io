@@ -30,7 +30,7 @@ export function InterviewCalendar(){
   return {name,date,start,events:events.filter(event=>Date.parse(event.starts_at)<start+day&&Date.parse(event.ends_at)>start)};
  });
  return <section className="card interview-calendar">
-  <div className="top"><h2>{t('面试日历')}</h2><a className="btn ghost sm" href="#/hr/recruit">{t('招录管理')}</a></div>
+  <div className="top"><h2>{t('面试日历')}</h2><a className="btn ghost sm" href="#/hire/interview">{t('招录管理')}</a></div>
   <div className="interview-calendar-toolbar">
    <strong>{days[0].date} {tn('至 {date} · 北京时间', { date: days[6].date })}</strong>
    <div className="acts">
@@ -54,7 +54,7 @@ export function InterviewCalendar(){
       return <article className={'interview-calendar-event '+event.round} key={event.application_id+event.round}>
        <div><b>{event.round==='first'?t('初面'):t('二面')}</b>{overlaps&&<span className="interview-calendar-overlap">{t('时间重叠')}</span>}</div>
        <time dateTime={event.starts_at}>{start<d.start?'00:00':timeFormat.format(start)}–{end>=d.start+day?'24:00':timeFormat.format(end)}</time>
-       <a href={'#/hr/recruit?case='+event.application_id}>{event.candidate_name}</a>
+       <a href={'#/hire/interview?case='+event.application_id}>{event.candidate_name}</a>
        {event.direction&&<small>{event.direction}</small>}
        <small>{[event.interviewer,event.coordinator].filter(Boolean).join(t('、'))}</small>
       </article>;

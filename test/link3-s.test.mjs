@@ -88,6 +88,7 @@ const leaveByRecord = async (pid, name) => {
   // 身份变化与联席会议名单：参数默认关，不动名单
   const X = await user('虚构研究者'); const pX = await person(X, '虚构研究者');
   await q("insert into council_member(user_id,add_reason) values($1,'虚构原因')", [D]);
+  await q("update path_param set value='true' where key='council_roster_on'"); // 0593：名单先录入再启用，启用后才按名单
   await call(D, "select set_rank($1,'researcher','虚构依据')", [pX]);
   eq((await one('select count(*)::int c from council_member where user_id=$1', [X])).c, 0, '参数关着：身份变化不改联席会议名单');
   await q("update path_param set value='true' where key='council_roster_follows_rank'");
@@ -100,6 +101,7 @@ const leaveByRecord = async (pid, name) => {
   await call(D, "select set_rank($1,'assistant','虚构依据五')", [pX]);
   eq((await one('select count(*)::int c from council_member where user_id=$1 and removed_at is null', [X])).c, 0, '降为没有表决权的身份即移出名单');
   await q("update path_param set value='false' where key='council_roster_follows_rank'");
+  await q("update path_param set value='false' where key='council_roster_on'");
 }
 
 // ---------- 三、结果信正文：人事岗或中心负责人确认后才发 ----------

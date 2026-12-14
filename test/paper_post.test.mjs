@@ -94,6 +94,14 @@ assert.deepEqual([Number(r.amount), r.days, Date.parse(r.deadline) - Date.parse(
 g = await out('group');
 assert.equal(g.length, 1); assert.match(g[0].payload.text, /记 3 名义币/); n++;
 
+// 0328：正在发送（worker 已认领、还没回执）时再改币额，不覆盖 worker 已读走的 payload，另写一条 edit_of
+await q("update feishu_outbox set status = 'sending' where id = $1", [g[0].id]);
+await call(D, 'select set_paper_post_terms($1,$2,$3)', [s1, 4, 10]);
+const sendingEdit = await q("select id, status, payload from feishu_outbox where payload->>'edit_of' = $1", [String(g[0].id)]);
+assert.equal(sendingEdit.length, 1); n++;
+assert.equal(sendingEdit[0].status, 'queued'); assert.match(sendingEdit[0].payload.text, /记 4 名义币/); n++;
+assert.match(g[0].payload.text, /记 3 名义币/); n++;   // 原 payload 没被改掉
+
 // 到期截止：已过截止点不能再支持；原卡片原地改成「已截止，共 N 人支持」，只留「去支持」
 await q("update feishu_outbox set status = 'sent' where id = $1", [g[0].id]);
 NOW = '2026-12-20T10:00:00+08:00';
