@@ -94,7 +94,7 @@ await q('update project set thesis = null where id = $1', [newUnit]);
 await q("update project set thesis = null where id = $1", [newUnit2]);
 
 // ---------- 三、总览：只有中心负责人和人员维护权限可见，状态正确 ----------
-const overview = async (uid) => call(uid, 'select person_id, name, kind, kind_label, topics, unit_id, unit_name, aldine_project, last_snapshot_on, state from api.thesis_overview order by name');
+const overview = async (uid) => call(uid, 'select person_id, name, kind, kind_label, topics, unit_id, unit_name, aldine_project, last_snapshot_on::text as last_snapshot_on, state from api.thesis_overview order by name');
 assert.equal((await overview(M)).length, 0, '普通成员看不到总览'); n++;
 assert.equal((await overview(S1)).length, 0, '学生本人也看不到总览'); n++;
 assert.equal((await overview(null)).length, 0, '未登录看不到总览'); n++;
