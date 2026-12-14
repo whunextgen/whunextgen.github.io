@@ -1,4 +1,4 @@
-// 定时任务瘦身（0615）：到期队列、写入时叫醒、每轮一次往返的 cron_run、只记出错与转好的心跳、会议时段。只用虚构数据。
+// 定时任务瘦身（0616）：到期队列、写入时叫醒、每轮一次往返的 cron_run、只记出错与转好的心跳、会议时段。只用虚构数据。
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync } from 'node:fs';
 import assert from 'node:assert/strict';

@@ -735,7 +735,7 @@ export async function githubWebhook(req: Request, env: Env, run: Run): Promise<R
   // 网站新闻 PR（0400）：合并或关闭经 webhook 回来，定时查询只作兜底
   const site = sitePr(event, p, env.GITHUB_NEWS_REPO);
   if (site) await run(null, 'select public.promotion_website_hook($1::int, $2, $3::boolean) as v', [site.number, site.branch, site.merged]).catch((e) => console.error('网站新闻 PR', e));
-  // 网站人员、论文 PR（site/…，0530）：关闭或合并时叫醒网站改动同步去读 PR 状态（0615），不再每 5 分钟轮询
+  // 网站人员、论文 PR（site/…，0530）：关闭或合并时叫醒网站改动同步去读 PR 状态（0616），不再每 5 分钟轮询
   if (siteChangeClosed(event, p, env.GITHUB_NEWS_REPO)) await run(null, 'select public.cron_wake($1)', ['siteChangeSync']).catch((e) => console.error('网站改动 PR', e));
   // 助理轮转（0323）：议题与 PR 的状态记进库里，按投递编号去重；出错不影响协助群通报
   const ev = assistEvent(event, p, env.GITHUB_ISSUE_REPO);
@@ -4800,7 +4800,7 @@ export default {
     }
   },
 
-  // 定时任务（0615 瘦身）：每 5 分钟一轮，先探 NAS 与 Aldine（不连库），再一次往返调 cron_run：库里到期的、本小时兜底的、每天固定时刻的、
+  // 定时任务（0616 瘦身）：每 5 分钟一轮，先探 NAS 与 Aldine（不连库），再一次往返调 cron_run：库里到期的、本小时兜底的、每天固定时刻的、
   // 开会前后的处理函数都在这一次里办完，并告诉这一轮要办的外部步骤（有活才叫醒的同步、每小时兜底、会议时段）、要不要发通知、要不要办 worker: 事件。
   // 外部步骤办完调一次 cron_done（只记出错、由错转好；出错的 15 分钟后再叫醒）。什么都没有的一轮只有一次往返。
   // FEISHU_NOTIFY 只管发飞书消息（通知队列、双周表飞书任务）；其余照常
