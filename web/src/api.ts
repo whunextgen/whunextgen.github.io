@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { t } from './i18n';
 import { freshMs, rpcScope, viewDomain } from './tags';
+import { isRef, refClear, refRows, refStale } from './refdata';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -74,11 +75,13 @@ function flush() {
 const queued = (name: string, filter: Record<string, string>) =>
   new Promise((ok, fail) => { queue.push({ name, filter, ok, fail }); if (!timer) timer = setTimeout(flush, 0); });
 const fetchRows = (name: string, filter: Record<string, string>): Promise<unknown> =>
-  name === 'me' ? send(`/api/v/me${Object.keys(filter).length ? '?' + new URLSearchParams(filter) : ''}`) : queued(name, filter);
+  isRef(name) && Object.keys(filter).length === 0 ? refRows(name, () => queued(name, filter))
+    : name === 'me' ? send(`/api/v/me${Object.keys(filter).length ? '?' + new URLSearchParams(filter) : ''}`) : queued(name, filter);
 
 // ---------- 页面数据缓存（12-14，减轻数据库负担） ----------
 // 按「视图 + 筛选条件」记一份。新鲜期内再读直接用，不再到库里取；过了新鲜期的先显示旧的，同时在后台重取（stale-while-revalidate）。
 // 同一份正在取的不重复发。写操作只清掉相关的几类（见 tags.ts），认不出的写操作照旧全部清掉；别的窗口里的写操作经 BroadcastChannel 同样清掉。
+// 参考数据（选人名单、科目、规则参数等）另由 refdata.ts 按数据版本整包取、存在浏览器里，见 isRef
 type Entry = { at: number; has: boolean; data?: unknown; p?: Promise<unknown> };
 const cache = new Map<string, Entry>();
 const keyOf = (name: string, filter: Record<string, string>) => `${name}?${new URLSearchParams(filter)}`;
@@ -105,14 +108,15 @@ try { channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastCh
 function invalidateLocal(scope: string[] | null) {
   if (!scope) dropWhere(() => true);
   else dropWhere((v) => { const d = viewDomain(v); return d === 'other' || scope.includes(d); });
+  if (!scope || scope.some((d) => d !== 'meeting')) refStale();   // 会议现场的写操作不碰参考数据
 }
 export function invalidate(scope: string[] | null) {
   invalidateLocal(scope);
   try { channel?.postMessage({ scope }); } catch { /* 别的窗口收不到就算了 */ }
 }
 if (channel) channel.onmessage = (ev: MessageEvent) => invalidateLocal((ev.data as { scope: string[] | null })?.scope ?? null);
-// 退出时清掉
-export function clearAll() { cache.clear(); queue = []; }
+// 退出时：内存里的、浏览器里存的参考数据都清掉
+export function clearAll() { cache.clear(); queue = []; refClear(); }
 
 // 预取：页面一开始取数时，把稍后才渲染的组件要的数据一并放进同一批，读取时直接用（导航栏和卡片可以共用）
 export function prefetch(specs: [string, Record<string, string>?][]) {
@@ -157,11 +161,11 @@ export const apiMeta = (): Promise<ApiMeta> => send('/api/meta');
 // 访问令牌：明文由服务端生成，只在这一次返回
 export const createToken = (name: string, write: boolean, days: number, scope='full'): Promise<string> => post('/api/token/create', { name, write, days, scope });
 
-// 本人点了退出的，这个窗口里不再自动登录；页面数据缓存一并清掉
+// 本人点了退出的，这个窗口里不再自动登录；缓存和浏览器里存的参考数据一并清掉
 export const logout = () => { try { sessionStorage.setItem('fp_out', '1'); } catch { /* 存不了就算了 */ } clearAll(); return send('/auth/logout', { method: 'POST' }); };
 
 // 一次取多张视图。缓存里都有的先显示，过了新鲜期的在后台重取。
-// reload 用于写操作之后刷新：到服务器重取；reload(['a','b']) 只重取这几项（轮询只取会变的）
+// reload 用于写操作之后刷新：到服务器重取（参考数据除外，按数据版本核对）；reload(['a','b']) 只重取这几项（轮询只取会变的）
 export function useViews<T extends Record<string, unknown[]>>(spec: { [K in keyof T]: [string, Record<string, string>?] }, key = '') {
   const [state, set] = useState<{ data?: T; error?: ApiError }>({});
   const [tick, setTick] = useState<{ n: number; only?: string[] }>({ n: 0 });

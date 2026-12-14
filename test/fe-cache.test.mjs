@@ -1,10 +1,63 @@
 // 前端能做的前端做（12-14）：页面数据缓存的归类、参考数据包。只用虚构数据。
+//   一、参考数据包里的视图，登录的人看到的都一样（中心负责人、普通成员读出来逐行相同），没登录的读不到；
+//   二、页面和接口层的参考视图名单一致；
+//   三、接口层的参考数据包：内存里有的不重读，fresh 重读，版本号随内容变；
 //   四、写操作的归类：认不出的清掉全部，人事、经费、会议现场各清各的。
-import { readFileSync } from 'node:fs';
+import { PGlite } from '@electric-sql/pglite';
+import { readFileSync, readdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 
 let n = 0;
+const W = await import('../worker/src/index.ts');
 const tags = await import('../web/src/tags.ts');
+
+// ---------- 二、名单一致 ----------
+const webRef = readFileSync('web/src/refdata.ts', 'utf8').match(/export const REF_VIEWS = \[([^\]]+)\]/)[1].match(/'([a-z_]+)'/g).map((x) => x.slice(1, -1));
+assert.deepEqual(webRef, [...W.REF_VIEWS], '页面和接口层的参考视图名单一致'); n++;
+for (const v of W.REF_VIEWS) assert.ok(W.VIEWS.has(v), `参考视图 ${v} 在接口目录里`);
+n++;
+
+// ---------- 一、参考视图人人一样 ----------
+const db = new PGlite();
+for (const f of readdirSync('supabase/migrations').sort()) await db.exec(readFileSync('supabase/migrations/' + f, 'utf8'));
+const q = async (sql, p = []) => (await db.query(sql, p)).rows;
+const one = async (sql, p = []) => (await q(sql, p))[0];
+const D = (await one("insert into app_user(name,role,feishu_open_id) values('虚构主任','director','demo-open-ref-d') returning id")).id;
+const M = (await one("insert into app_user(name,role,feishu_open_id) values('虚构成员','member','demo-open-ref-m') returning id")).id;
+await q("insert into person(name, status, user_id) values ('虚构主任','active',$1), ('虚构成员','active',$2), ('虚构未登录','active',null)", [D, M]);
+const readAs = async (uid) => {
+  await q("select set_config('app.uid', $1, false), set_config('app.role_cache', '', false), set_config('app.perm_cache', '', false)", [uid]);
+  const out = {};
+  for (const v of W.REF_VIEWS) out[v] = await q(`select * from api.${v} order by 1`);
+  return out;
+};
+const asD = await readAs(D), asM = await readAs(M), asNone = await readAs('');
+for (const v of W.REF_VIEWS) {
+  assert.deepEqual(asM[v], asD[v], `api.${v}：中心负责人和普通成员读出来一样`);
+  assert.equal(asNone[v].length, 0, `api.${v}：没登录的读不到`);
+}
+assert.ok(asM.people_pick.length >= 2 && asM.person_pick.length >= 3, '夹具里的人读得到'); n++;
+// 视图定义里不按读的人区分（只有 app_role() is not null）
+for (const v of W.REF_VIEWS) {
+  const d = (await one('select pg_get_viewdef($1::regclass, true) d', [`api.${v}`])).d.replace(/app_role\(\) IS NOT NULL/g, '');
+  assert.ok(!/app_uid\(\)|has_perm|app_role\(\)|can_[a-z_]+\(|is_on_|is_organizer|current_setting/.test(d), `api.${v} 不按读的人区分`);
+}
+n++;
+
+// ---------- 三、接口层的参考数据包 ----------
+W.refForget();
+let reads = 0, data = { people_pick: [{ id: 'a', name: '虚构甲' }] };
+const read = async () => { reads++; return structuredClone(data); };
+const p1 = await W.refPack(read, { now: 1000 });
+const p2 = await W.refPack(read, { now: 2000 });
+assert.equal(reads, 1, '内存里有的不重读'); assert.equal(p2.ver, p1.ver); n++;
+const [c1, c2] = await Promise.all([W.refPack(read, { fresh: true }), W.refPack(read, { fresh: true })]);
+assert.equal(reads, 2, '同时来的只读一次'); assert.equal(c1.ver, c2.ver); assert.equal(c1.ver, p1.ver, '内容没变，版本号不变'); n++;
+data = { people_pick: [{ id: 'a', name: '虚构甲' }, { id: 'b', name: '虚构乙' }] };
+const p3 = await W.refPack(read, { fresh: true });
+assert.notEqual(p3.ver, p1.ver, '内容变了，版本号变'); n++;
+assert.ok(W.refPeek(), '刚读过的在内存里'); W.refForget(); assert.equal(W.refPeek(), null, '写操作之后作废'); n++;
+assert.equal(W.refPeek(Date.now() + W.REF_TTL_MS + 1), null, '过了留存期不用'); n++;
 
 // ---------- 四、写操作的归类 ----------
 assert.equal(tags.viewDomain('hr_talent'), 'hr');
@@ -25,8 +78,8 @@ assert.ok(tags.freshMs('project') > 0);
 n++;
 
 // 页面：退出时清掉浏览器里存的参考数据；写操作清缓存；轮询页面在后台不取
-const api = readFileSync('web/src/api.ts', 'utf8'), poll = readFileSync('web/src/poll.ts', 'utf8');
-assert.ok(/export const logout = [^\n]*clearAll\(\)/.test(api), '退出时清掉缓存'); n++;
+const api = readFileSync('web/src/api.ts', 'utf8'), refsrc = readFileSync('web/src/refdata.ts', 'utf8'), poll = readFileSync('web/src/poll.ts', 'utf8');
+assert.ok(/export const logout = [^\n]*clearAll\(\)/.test(api) && /deleteDatabase/.test(refsrc), '退出时清掉缓存和 IndexedDB'); n++;
 assert.ok(/export const rpc = [\s\S]{0,200}invalidate\(rpcScope\(fn\)\)/.test(api), '写操作按归类清缓存'); n++;
 assert.ok(/document\.hidden/.test(poll) && /visibilitychange/.test(poll), '轮询在后台暂停、回到页面即取'); n++;
 for (const f of ['web/src/deck.tsx', 'web/src/live.tsx', 'web/src/council.tsx', 'web/src/finmeet.tsx'])
@@ -81,6 +134,15 @@ n++;
   await A.rpc('set_unit_basics', {});
   await A.view('card');
   assert.equal(calls.filter((c) => c.startsWith('GET')).length, 1, '认不出的写操作清掉全部'); n++;
+  calls.length = 0;
+  const r1 = await A.view('people_pick');
+  assert.deepEqual(r1, people); assert.ok(calls.some((c) => c.startsWith('GET /api/ref')), '参考数据走数据包'); n++;
+  calls.length = 0;
+  people = [...people, { id: 'b', name: '虚构乙' }];
+  await A.rpc('hr_talent_action', {});
+  const r2 = await A.view('people_pick');
+  assert.equal(r2.length, 2, '写过之后核对版本，拿到新的');
+  assert.ok(calls.some((c) => /\/api\/ref\?have=1&fresh=1/.test(c)), '写过之后带 fresh=1、带手上的版本号'); n++;
   A.clearAll(); calls.length = 0;
   await A.view('card');
   assert.equal(calls.length, 1, '退出清掉缓存'); n++;
