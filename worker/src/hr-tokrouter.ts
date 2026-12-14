@@ -1,4 +1,4 @@
-import {extractMailAi, ExtractionError, isMailAiProvider, MAIL_AI_PROVIDERS} from '../../scripts/hr-tokrouter-core.mjs';
+import {extractMailAi, ExtractionError, isMailAiConfigurationError, isMailAiProvider, MAIL_AI_PROVIDERS} from '../../scripts/hr-tokrouter-core.mjs';
 import type {Run} from './index.ts';
 
 export async function hrMailAi(req: Request, uid: string, run: Run, fetcher = fetch): Promise<Response> {
@@ -61,8 +61,9 @@ export async function hrMailAi(req: Request, uid: string, run: Run, fetcher = fe
     } catch (error) {
       if (error instanceof ExtractionError) {
         if (error.status) await usage(0, 0, `${error.status} ${error.message}`);
-        const [queued] = await query('select hr_queue_mail_recovery($1::uuid,$2::text,$3::text,$4::jsonb) as queued',
+        const [queued] = isMailAiConfigurationError(error) ? [] : await query('select hr_queue_mail_recovery($1::uuid,$2::text,$3::text,$4::jsonb) as queued',
           [id,mail.body,error.message,JSON.stringify(attachments)]).catch(()=>[]);
+        if (!queued?.queued) await query('select hr_record_pending_mail_error($1::uuid,$2::text,$3::text)',[id,mail.body,error.message]);
         return reply({error:error.message+(queued?.queued?'。已保留待补抽。':'')},422);
       }
       throw error;

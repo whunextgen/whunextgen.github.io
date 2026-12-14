@@ -7,25 +7,37 @@ export type MailAiSettings = {
 };
 
 export const mailAiDefaults: Record<MailAiProvider, string> = {deepseek:'deepseek-flash',tokrouter:''};
-const storageKey = (uid:string)=>'clain.hr.mail-ai.v1.'+uid;
+export const mailAiStorageKey = (uid:string)=>'clain.hr.mail-ai.v1.'+uid;
+
+export function validateMailAiEntry(entry: unknown): Omit<MailAiConfig, 'provider'> | undefined {
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return;
+  const {apiKey,model} = entry as Record<string, unknown>;
+  if (typeof apiKey !== 'string' || typeof model !== 'string') return;
+  const credential = apiKey.trim(), modelId = model.trim();
+  if (!/^[!-~]{1,512}$/.test(credential) || !/^[\w.:/@-]{1,160}$/.test(modelId)) return;
+  return {apiKey:credential,model:modelId};
+}
+
+export function resolveMailAiSettings(settings: unknown): MailAiSettings {
+  const raw = (settings ?? {}) as Partial<MailAiSettings>;
+  const providers: MailAiSettings['providers'] = {};
+  for (const name of ['deepseek','tokrouter'] as const) {
+    const entry = validateMailAiEntry(raw.providers?.[name]);
+    if (entry) providers[name] = entry;
+  }
+  const active = raw.active === 'tokrouter' && providers.tokrouter ? 'tokrouter'
+    : providers.deepseek || !providers.tokrouter ? 'deepseek' : 'tokrouter';
+  return {active,providers};
+}
 
 export function readMailAiSettings(storage: Storage, uid:string): MailAiSettings {
-  const settings:MailAiSettings={active:'deepseek',providers:{}};
   try {
-    const stored=JSON.parse(storage.getItem(storageKey(uid))??'null');
-    if(stored?.active==='tokrouter')settings.active='tokrouter';
-    for(const provider of ['deepseek','tokrouter'] as const) {
-      const entry=stored?.providers?.[provider];
-      if(typeof entry?.apiKey==='string'&&typeof entry?.model==='string'&&entry.apiKey.trim()&&entry.model.trim()){
-        settings.providers[provider]={apiKey:entry.apiKey,model:entry.model};
-      }
-    }
+    return resolveMailAiSettings(JSON.parse(storage.getItem(mailAiStorageKey(uid)) ?? 'null'));
   } catch {
-    return settings;
+    return resolveMailAiSettings(null);
   }
-  return settings;
 }
 
 export function writeMailAiSettings(storage: Storage, uid:string, settings:MailAiSettings) {
-  storage.setItem(storageKey(uid),JSON.stringify(settings));
+  storage.setItem(mailAiStorageKey(uid), JSON.stringify(resolveMailAiSettings(settings)));
 }

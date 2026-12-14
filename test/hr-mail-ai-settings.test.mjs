@@ -18,3 +18,10 @@ writeMailAiSettings(storage,'fixture-a',{active:'deepseek',providers:{tokrouter:
 assert.deepEqual(readMailAiSettings(storage,'fixture-a').providers,{tokrouter:replaced.providers.tokrouter});
 assert.deepEqual(readMailAiSettings({getItem:()=>'{invalid'},'fixture-a'),{active:'deepseek',providers:{}});
 console.log('PASS local settings persist across reads and keep providers and accounts independent');
+for (const invalid of ['', [], {apiKey:' ',model:'valid'}, {apiKey:'x'.repeat(513),model:'valid'},
+  {apiKey:'fixture',model:'x'.repeat(161)}, {apiKey:'fixture',model:'invalid model'}]) {
+  const raw = {active:'tokrouter',providers:{tokrouter:invalid,deepseek:first.providers.deepseek}};
+  assert.deepEqual(readMailAiSettings({getItem:()=>JSON.stringify(raw)},'fixture-a'),first);
+}
+assert.deepEqual(readMailAiSettings({getItem:()=>'{"active":"tokrouter","providers":{}}'},'missing'),
+  {active:'deepseek',providers:{}});

@@ -1,4 +1,4 @@
-import {mailAiDefaults,readMailAiSettings,writeMailAiSettings,type MailAiProvider,type MailAiSettings} from './mail-ai-settings';
+import {mailAiDefaults,mailAiStorageKey,readMailAiSettings,resolveMailAiSettings,validateMailAiEntry,writeMailAiSettings,type MailAiProvider,type MailAiSettings} from './mail-ai-settings';
 import {extractPortalMail,testPortalMailAi,type MailAiConfig} from './portal-extract';
 import {InvitationDefaults, defaultInvitation, invitationEntry} from './InvitationDefaults';
 import {ScreenedInvitations} from './ScreenedInvitations';
@@ -23,8 +23,13 @@ function TalentForUser({me}:{me:Me}){
  const {data,error,reload}=useViews<{talents:Row[];mails:Row[];files:Row[];recovery:Row[];templates:Row[];defaults:Row[];invitations:Row[]}>({talents:['hr_talent'],mails:['hr_mail'],files:['hr_mail_attachment'],recovery:['hr_mail_recovery_status'],templates:['hr_template'],defaults:['hr_invitation_default'],invitations:['hr_invitation']});
  const params=new URLSearchParams(location.hash.split('?')[1]||'');
  const [tab,setTab]=useState(params.get('tab')||'talent'),[selected,setSelected]=useState(params.get('case')||''),[search,setSearch]=useState(''),[filter,setFilter]=useState(''),[category,setCategory]=useState(''),[source,setSource]=useState(''),[jobs,setJobs]=useState<Row|null>(null),[jobError,setJobError]=useState(''),[schema,setSchema]=useState(''),[editing,setEditing]=useState<Row|null|undefined>(),[link,setLink]=useState('');
+ const [sessionOnly,setSessionOnly]=useState(()=>{
+  try{return window.sessionStorage.getItem(mailAiStorageKey(me.id))!==null;}
+  catch{return false;}
+ });
+ const [draftSessionOnly,setDraftSessionOnly]=useState(sessionOnly);
  const [settings,setSettings]=useState<MailAiSettings>(()=>{
-  try{return readMailAiSettings(window.localStorage,me.id);}
+  try{return readMailAiSettings(sessionOnly?window.sessionStorage:window.localStorage,me.id);}
   catch{return {active:'deepseek',providers:{}};}
  });
  const [settingsOpen,setSettingsOpen]=useState(false);
@@ -46,7 +51,9 @@ function TalentForUser({me}:{me:Me}){
  useEffect(()=>setPage(1),[tab,search,filter,category,source,completion]);
  const [syncing,setSyncing]=useState(false),[extracting,setExtracting]=useState(false),[batchResult,setBatchResult]=useState('');
  const aiBusy=testing||extracting;
- const aiConfigured=!!settings.providers[provider];
+ const entry=settings.providers[provider];
+ const config:MailAiConfig|undefined=entry?{provider,...entry}:undefined;
+ const aiConfigured=!!config;
  const hasActiveRecovery=!!data?.recovery?.some(item=>item.status!=='review');
  useEffect(()=>{
   if(!hasActiveRecovery)return;
@@ -121,40 +128,43 @@ function TalentForUser({me}:{me:Me}){
  const linkedMails=tv?data.mails.filter(x=>x.related_talent_id===tv.id):[];
 
  const fileButtons=(files:Row[])=><div className="talent-files">{files.map(file=><button className="ghost sm" key={file.id} onClick={()=>a.run(()=>openAttachment(file.id))}>{file.mime==='application/pdf'?'PDF':t('附件')} · {file.filename} · {Math.ceil(file.bytes/1024)} KB ↓</button>)}</div>;
- const providerConfig=():MailAiConfig=>({provider,...settings.providers[provider]!});
  const resetProviderStatus=()=>{setProviderResult('');setProviderError('');};
  const editSettings=(nextProvider:MailAiProvider)=>{
   resetProviderStatus();
   setSettingsProvider(nextProvider);setSettingsKey('');
   setSettingsModel(settings.providers[nextProvider]?.model||mailAiDefaults[nextProvider]);
-  setSettingsError('');setSettingsOpen(true);
+  setDraftSessionOnly(sessionOnly);setSettingsError('');setSettingsOpen(true);
  };
  const saveSettings=(next:MailAiSettings)=>{
   try{
-   writeMailAiSettings(window.localStorage,me.id,next);
-   setSettings(next);setSettingsOpen(false);setSettingsError('');
+   const target=draftSessionOnly?window.sessionStorage:window.localStorage;
+   const other=draftSessionOnly?window.localStorage:window.sessionStorage;
+   writeMailAiSettings(target,me.id,next);
+   other.removeItem(mailAiStorageKey(me.id));
+   setSessionOnly(draftSessionOnly);
+   setSettings(resolveMailAiSettings(next));setSettingsOpen(false);setSettingsError('');
    resetProviderStatus();
   }catch{
    setSettingsError(t('浏览器禁止保存本机配置，请允许此站点保存数据后重试。'));
   }
  };
  const testProvider=async()=>{
-  if(!aiConfigured||aiBusy)return;
+  if(aiBusy)return;
+  if(!config){editSettings(provider);return;}
   setTesting(true);resetProviderStatus();
   try{
-   const result=await testPortalMailAi(providerConfig());
+   const result=await testPortalMailAi(config);
    setProviderResult(t('{name} · {model} 测试通过，可以开始抽取',{name:providerName,model:result.model}));
   }catch(error){setProviderError((error as Error).message);}
   finally{setTesting(false);}
  };
  const portalExtract=async(mailIds:string[])=>{
   if(aiBusy)return;
-  if(!aiConfigured){
+  if(!config){
    setSelected('');editSettings(provider);
    requestAnimationFrame(()=>keyInput.current?.focus());
    return;
   }
-  const config=providerConfig();
   setExtracting(true);setBatchResult('');
   let processed=0;
   const failures:{id:string;subject:string;error:string}[]=[];
@@ -231,9 +241,10 @@ function TalentForUser({me}:{me:Me}){
  </div>
  {portalExtractAvailable&&settingsOpen&&<form id="mail-ai-settings" className="mail-ai-controls" onSubmit={event=>{
   event.preventDefault();
-  const key=settingsKey.trim()||settings.providers[settingsProvider]?.apiKey;
-  if(!key||!settingsModel.trim())return setSettingsError(t('请填写所选平台的 Key 和模型 ID。'));
-  saveSettings({active:settingsProvider,providers:{...settings.providers,[settingsProvider]:{apiKey:key,model:settingsModel.trim()}}});
+  const previous = settings.providers[settingsProvider];
+  const replacement = validateMailAiEntry({apiKey:settingsKey.trim()||previous?.apiKey,model:settingsModel});
+  if(!replacement)return setSettingsError(t('请核对所选平台的 Key 和模型 ID 格式。'));
+  saveSettings({active:settingsProvider,providers:{...settings.providers,[settingsProvider]:replacement}});
  }}>
   <label className="field"><span>{t('抽取服务商')}</span><select value={settingsProvider} disabled={aiBusy} onChange={event=>editSettings(event.target.value==='tokrouter'?'tokrouter':'deepseek')}>
    <option value="deepseek">DeepSeek</option><option value="tokrouter">TokRouter</option>
@@ -244,7 +255,9 @@ function TalentForUser({me}:{me:Me}){
     onChange={event=>{setSettingsKey(event.target.value);setSettingsError('');}}/></label>
   <label className="field"><span>{t('模型 ID')}</span><input value={settingsModel} maxLength={160} disabled={aiBusy}
    onChange={event=>{setSettingsModel(event.target.value);setSettingsError('');}}/></label>
-  <p className="hint">{t('Key 仅保存在当前浏览器的本站数据中。请在个人设备保存。')}</p>
+  <label className="field check"><input type="checkbox" checked={draftSessionOnly} disabled={aiBusy}
+   onChange={event=>setDraftSessionOnly(event.target.checked)}/><span>{t('全部配置仅保留在当前标签页会话')}</span></label>
+  <p className="hint">{t('浏览器保存的 Key 未加密。共用设备可选择仅本次会话保存，离开时关闭标签页。')}</p>
   {settingsError&&<p role="alert" className="msg bad">{settingsError}</p>}
   <div className="acts">
    <button type="submit" className="sm" disabled={aiBusy}>{t('保存设置')}</button>

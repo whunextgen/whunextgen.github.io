@@ -14,3 +14,5 @@ export function extractMailAi(
   onUsage?:(usage:{model:string;input:number;output:number})=>unknown;
  }
 ):Promise<{is_application:boolean;email?:string|null}>;
+
+export function isMailAiConfigurationError(error:unknown):boolean;

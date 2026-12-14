@@ -17,9 +17,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
-          persist-credentials: false
           fetch-depth: 0 # merge-rest 需要读取指定提交的父版本
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: "22"

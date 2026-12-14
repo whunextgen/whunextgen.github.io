@@ -24,12 +24,25 @@ assert.deepEqual(grounded.evidence,[{field:'kind',quote:'申请\r\nRA'}]);
 assert.equal(grounded.recommendation,'uncertain');
 assert.throws(()=>validateExtraction({...data,evidence:[{field:'kind',quote:'申请RA'}]},['申请','RA']),/无法在邮件正文/);
 let retries = 0;
-const retried = await extractTokRouter({body:source},[],{model:'fictional-model',apiKey:'fictional',fetcher:async()=>{
+const attempts = [];
+const originalTimeout = AbortSignal.timeout;
+AbortSignal.timeout = ms => {
+ assert.equal(ms,45000);
+ const timer = new AbortController();
+ attempts.push(timer);
+ return timer.signal;
+};
+try {
+const retried = await extractTokRouter({body:source},[],{model:'fictional-model',apiKey:'fictional',fetcher:async(_url,{signal})=>{
+ assert.equal(signal.aborted,false);
+ if(retries===0) attempts[0].abort(); // first request consumed its entire budget just after producing output
  const evidence = ++retries===1 ? [{field:'kind',quote:'模型改写的句子'}] : data.evidence;
  return {ok:true,json:async()=>({choices:[{finish_reason:'stop',message:{content:JSON.stringify({...data,evidence})}}]})};
 }});
 assert.equal(retries,2);
 assert.deepEqual(retried.evidence,data.evidence);
+assert.equal(attempts.length,2);
+} finally {AbortSignal.timeout=originalTimeout;}
 
 let badAttempts = 0;
 await assert.rejects(extractTokRouter({body:source},[],{model:'fictional-model',apiKey:'fictional',fetcher:async()=>{

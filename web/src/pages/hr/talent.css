@@ -16,3 +16,5 @@
 .mail-ai-controls .field { margin: 0; }
 .mail-ai-controls input, .mail-ai-controls select { width: 100%; min-width: 0; }
 .mail-ai-controls .hint { margin: .15rem 0; }
+
+.mail-ai-controls input[type="checkbox"] { width: auto; }

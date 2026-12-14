@@ -1,5 +1,5 @@
 // Deterministic background runner. No agent or MCP client is involved.
-import {extractConfiguredMail,ExtractionError,mailAiConfig} from './hr-tokrouter.mjs';
+import {extractConfiguredMail,ExtractionError,isMailAiConfigurationError,mailAiConfig} from './hr-tokrouter.mjs';
 import {syncGmailApi,resolveMailOwnerId} from './hr-gmail-api.mjs';
 import {syncConnectedMail} from './hr-mail-connected.mjs';
 export function createMailJobs(local,{env=process.env,extract=(mail,attachments,onMaterials)=>extractConfiguredMail(mail,attachments,{...mailAiConfig(env),onMaterials}),sync=syncConnectedMail}={}){
@@ -26,8 +26,10 @@ export function createMailJobs(local,{env=process.env,extract=(mail,attachments,
  await q('select hr_mail_extraction_result($1,null)',[mail.id]);
   } catch(error) {
    const message=error instanceof ExtractionError?error.message:'抽取失败于「'+phase+'」，请核对后台状态后重试';
-   if (phase==='调用抽取服务') await q('select hr_queue_mail_recovery($1,$2,$3,$4)',[mail.id,mail.body,message,JSON.stringify(recoveredMaterials)]);
-   else await q('select hr_mail_extraction_result($1,$2)',[mail.id,message]);
+   const [result]=phase==='调用抽取服务'&&!isMailAiConfigurationError(error)
+    ? await q('select hr_queue_mail_recovery($1,$2,$3,$4) as queued',[mail.id,mail.body,message,JSON.stringify(recoveredMaterials)]).catch(()=>[])
+    : [];
+   if(!result?.queued)await q('select hr_record_pending_mail_error($1,$2,$3)',[mail.id,mail.body,message]);
    throw Error(message);
   }
  };

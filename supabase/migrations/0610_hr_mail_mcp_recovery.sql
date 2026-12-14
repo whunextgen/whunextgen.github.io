@@ -41,6 +41,15 @@ begin
   return true;
 end $$;
 
+create function hr_record_pending_mail_error(p_id uuid,p_body text,p_error text) returns void
+language plpgsql security definer set search_path=public as $$
+begin
+  perform need_perm('hr.manage');
+  perform 1 from hr_mail where id=p_id and analysis_state='pending' and body=p_body for update;
+  if found then perform hr_mail_extraction_result(p_id,p_error); end if;
+end $$;
+select expose('hr_record_pending_mail_error(uuid,text,text)');
+
 create function hr_need_recovery_token(p_token uuid) returns void
 language plpgsql security definer set search_path=public as $$
 begin
@@ -104,6 +113,18 @@ begin
     return;
   end if;
   if p_result->'is_application' is distinct from 'true'::jsonb then raise exception '智能体只能补录有原文依据的申请邮件'; end if;
+  if jsonb_typeof(p_result->'evidence') is distinct from 'array'
+     or coalesce(p_result->>'category','') not in ('master_recommendation','ra','phd','ri','international','other')
+     or coalesce(p_result->>'kind','') not in ('','ra','ri','intern','phd','master')
+     or length(p_result::text)>64000 then raise exception '补抽结果结构无效'; end if;
+  if jsonb_array_length(p_result->'evidence') not between 1 and 20 or exists(
+    select 1 from jsonb_array_elements(p_result->'evidence') e
+    where coalesce(length(btrim(e->>'field')),0) not between 1 and 80
+      or coalesce(length(btrim(e->>'quote')),0) not between 1 and 2000
+      or (position(e->>'quote' in m.body)=0 and position(e->>'quote' in coalesce(m.subject,''))=0 and not exists(
+        select 1 from jsonb_array_elements(j.attachments) a where position(e->>'quote' in a->>'text')>0
+      ))
+  ) then raise exception '补抽证据必须对应原文'; end if;
   if hr_mail_link_candidate(m.id,p_result->>'email') is null then
     perform hr_talent_action('extract',null,p_result||jsonb_build_object('mail_id',m.id,'provider','agent','recommendation','uncertain'),0);
   end if;

@@ -53,6 +53,10 @@ try {
   const request=new Request('https://fixture.example.invalid/api/hr/mail-ai',{method:'POST',body:JSON.stringify({
     id,provider:'deepseek',apiKey:'fictional-key',attachments:[{id:attachment,text:'虚构学院'}],
   })});
+  const denied=await hrMailAi(request.clone(),hr,run,async()=>new Response('{}',{status:401}));
+  assert.equal(denied.status,422);
+  assert.equal(await claim(),null);
+  assert.deepEqual(await query('select * from api.hr_mail_recovery_status'),[{mail_id:id,status:'review'}]);
   const failed=await hrMailAi(request,hr,run,async()=>new Response('{}',{status:503}));
   assert.equal(failed.status,422);
   assert.match((await failed.json()).error,/待补抽/);
@@ -69,6 +73,8 @@ try {
     is_application:true,name:'示例甲',kind:'ra',category:'ra',profile:{school:'虚构学院'},
     recommendation:'interview',reason:'虚构联调',evidence:[{field:'school',quote:'虚构学院'}],
   };
+  await assert.rejects(query('select hr_finish_mail_recovery($1,$2,$3)',
+    [agent.id,task.lease,{...extracted,evidence:[{field:'school',quote:'无中生有'}]}]),/证据必须对应原文/);
   const submit=(token, result)=>call(token,'hr_submit_mail_recovery',{lease:task.lease,result});
   assert.match((await submit(secondAgent,extracted)).error,/任务已过期/);
   assert.match((await submit(agent,{...extracted,email:'another@example.invalid'})).error,/邮箱没有对应原文/);

@@ -1,5 +1,6 @@
 import rules from '../web/src/pages/hr/screening-rules.json' with {type:'json'};
 export class ExtractionError extends Error {}
+export const isMailAiConfigurationError = error => error instanceof ExtractionError && [401,402,403,404].includes(error.status);
 class EvidenceError extends ExtractionError {}
 
 const whitespace = /[\s\u00ad\u200b\u2060]/gu;
@@ -79,8 +80,8 @@ export async function extractMailAi(mail,attachments,{provider,apiKey,model,fetc
  const budget=60000-body.length;let remaining=budget;for(const [index,p] of parts.entries()){if(p.text.length>remaining){p.text=p.text.slice(0,remaining);fileWarnings[index]='附件文字超长，需人工核对完整简历';warnings.push('附件文字超长，需人工核对完整简历');}remaining-=p.text.length;}
  onMaterials?.(parts.map((part,index)=>({...part,id:attachments[index].id,warning:fileWarnings[index]})));
  const payload={subject:mail.subject,sender:mail.sender,body,attachments:parts,warnings};const source=[String(mail.subject||''),body,...parts.map(x=>x.text)];
- const signal = AbortSignal.timeout(45000);
  async function completion(prompt) {
+  const signal = AbortSignal.timeout(45000);
   let r;
   try{r=await fetcher(service.url,{method:'POST',redirect:'manual',headers:{authorization:'Bearer '+apiKey,'content-type':'application/json'},signal,body:JSON.stringify({model,...(provider==='deepseek'?{thinking:{type:'disabled'}}:{}),temperature:0,max_tokens:3500,response_format:{type:'json_object'},messages:[{role:'system',content:prompt},{role:'user',content:JSON.stringify(payload)}]})});}catch(e){throw new ExtractionError(['TimeoutError','AbortError'].includes(e?.name)?'中台请求 '+service.label+' 超时，请稍后重试':'中台未收到 '+service.label+' 响应，请稍后重试');}
   if(r.status>=300&&r.status<400)throw new ExtractionError(service.label+' 返回了重定向，请联系经办检查接口地址');
