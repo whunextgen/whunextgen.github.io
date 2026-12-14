@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {openLocal} from '../scripts/hr-local-db.mjs';
 import {hrMailAi} from '../worker/src/hr-tokrouter.ts';
-import {mcp} from '../worker/src/index.ts';
+import worker,{mcp} from '../worker/src/index.ts';
 
 const dir = await mkdtemp(join(tmpdir(),'hr-mail-recovery-test-'));
 const local = await openLocal(dir);
@@ -39,6 +39,15 @@ try {
   const source='我叫示例甲，申请科研助理。';
   const importMail=async (key,body=source)=>(await query('select hr_import_mail($1,$2,$3,$4) id',
     [key,'fictional@example.invalid','虚构科研助理申请',body]))[0].id;
+  const origin='https://fixture.example.invalid';
+  for (const action of ['hr_register_candidate_from_mail','hr_queue_mail_job','hr_finish_mail_recovery']) {
+    const response=await worker.fetch(new Request(origin+'/api/rpc/'+action,{
+      method:'POST',headers:{origin,authorization:'Bearer '+agent.secret,'content-type':'application/json'},
+      body:'{}',
+    }),{SITE_ORIGIN:origin,APP_ORIGIN:origin,SESSION_SECRET:'fixture-session-secret'});
+    assert.equal(response.status,403);
+    assert.match((await response.json()).error,/访问令牌请经 \/mcp 调用/);
+  }
   const id=await importMail('fixture-recovery-1');
   assert.deepEqual(await rpc(agent,'tools/list'),['hr_claim_failed_mail','hr_submit_mail_recovery','hr_return_mail_recovery']);
   assert.match((await call(full,'hr_claim_failed_mail')).error,/专用可写令牌/);
