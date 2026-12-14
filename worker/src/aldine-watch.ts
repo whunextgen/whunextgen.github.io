@@ -3,8 +3,10 @@
 //   GET /api/projects/<id>                清单里没有时再问一次：404、403 算读不到
 //   GET /api/projects/<id>/log?branch=main 上次以来 main 上的提交（与交阶段稿、双周表读提交同一个接口）
 //   MCP list_comments                     开着的批注（谁被指派、正文里 @ 了谁）
+//   MCP project_structure、read_file      项目记忆文件（TASKS.md、FINDINGS.md、RESULTS.md、DECISIONS.md），双周表预填用（0621）
 // 以研究单元负责人的身份登录（与 aldine-sync 同一条单点登录），每人登录一次读完他的几个项目；读到的交给数据库：
-//   aldine_watch_save 记提交（停滞判断用）、批注待办、所有者；aldine_watch_miss 记读不到（连续几次即解除绑定）。
+//   aldine_watch_save 记提交（推进与停滞判断用）、批注待办、所有者；aldine_watch_extra 记提交说明和记忆文件（0621）；
+//   aldine_watch_miss 记读不到（连续几次即解除绑定）。
 // 登录不上的这一轮跳过，不算读不到。
 import { AldineError, type AldineSession } from './aldine-agent.ts';
 import { AldineMcp, type SyncRun, type Login } from './aldine-sync.ts';
@@ -33,14 +35,34 @@ export function parseWatchComments(v: unknown): WatchComment[] {
 }
 
 // 上次以来的新提交：碰到上次读到的那一条就停；没有记号的按时间
-export function newCommits(log: AldineCommit[], lastHash: string | null, since: string): { hash: string; date: string; author: string }[] {
+export function newCommits(log: AldineCommit[], lastHash: string | null, since: string): { hash: string; date: string; author: string; message: string | null }[] {
   const from = Date.parse(since);
-  const out: { hash: string; date: string; author: string }[] = [];
+  const out: { hash: string; date: string; author: string; message: string | null }[] = [];
   for (const c of Array.isArray(log) ? log : []) {
     if (!c?.hash) continue;
     if (lastHash && c.hash === lastHash) break;
     if (!lastHash && Number.isFinite(from) && Date.parse(c.date) < from) break;
-    out.push({ hash: c.hash, date: c.date, author: c.onBehalfOf || c.author });
+    out.push({ hash: c.hash, date: c.date, author: c.onBehalfOf || c.author, message: str(c.message)?.split('\n')[0].slice(0, 300) ?? null });
+  }
+  return out;
+}
+
+// 项目记忆文件：project_structure 的 memory 一栏列着有哪几个，逐个 read_file；读不到 project_structure 的返回 null（不动已记的）
+export const MEMORY_FILES = ['TASKS.md', 'FINDINGS.md', 'RESULTS.md', 'DECISIONS.md'];
+const textOf = (v: unknown): string => typeof v === 'string' ? v : str((v as any)?.content) ?? str((v as any)?.text) ?? str((v as any)?.body) ?? '';
+export function memoryList(st: unknown): string[] {
+  const m = (st as any)?.memory;
+  const names: string[] = Array.isArray(m) ? m.map((x: any) => typeof x === 'string' ? x : x?.path ?? x?.name).filter(Boolean)
+    : m && typeof m === 'object' ? Object.keys(m).filter((k) => m[k]) : [];
+  return MEMORY_FILES.filter((f) => names.some((x) => x.replace(/^\/+/, '') === f));
+}
+async function readMemory(m: AldineMcp, project: string): Promise<{ file: string; body: string }[] | null> {
+  let files: string[];
+  try { files = memoryList(await m.call('project_structure', { project })); } catch { return null; }
+  const out: { file: string; body: string }[] = [];
+  for (const f of files) {
+    try { const body = textOf(await m.call('read_file', { project, path: f })); if (body.trim()) out.push({ file: f, body: body.slice(0, 20000) }); }
+    catch { return null; /* 读一半的不记，免得删掉已记的 */ }
   }
   return out;
 }
@@ -66,6 +88,10 @@ async function watchOne(run: SyncRun, s: AldineSession, m: AldineMcp, w: Watch, 
   catch { /* 读不到批注的不动待办 */ }
   await run(null, 'select public.aldine_watch_save($1::uuid, $2::text, $3::text::jsonb, $4::text::jsonb, $5::text, $6::text)',
     [w.unit_id, w.aldine, JSON.stringify(commits), comments ? JSON.stringify(comments) : null, p?.access ?? null, p?.ownerName ?? null]);
+  // 提交说明、记忆文件（双周表预填用）；读不到的不影响上面
+  const memory = await readMemory(m, w.aldine).catch(() => null);
+  await run(null, 'select public.aldine_watch_extra($1::uuid, $2::text, $3::text::jsonb, $4::text::jsonb)',
+    [w.unit_id, w.aldine, JSON.stringify(commits.map((c) => ({ hash: c.hash, message: c.message }))), memory ? JSON.stringify(memory) : null]).catch(() => null);
   return 'ok';
 }
 

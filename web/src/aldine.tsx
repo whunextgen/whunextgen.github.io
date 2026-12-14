@@ -74,7 +74,7 @@ export async function readLog(id: string, since: { hash?: string | null; at: str
   return out;
 }
 
-export type Authors = { commits: number; basis: 'hash' | 'time'; since: string; ids: string[]; unmatched: string[]; ambiguous: string[] };
+export type Authors = { commits: number; basis: 'hash' | 'time'; since: string; ids: string[]; unmatched: string[]; ambiguous: string[]; head?: AldineCommit | null };
 type Hist = { period_start: string; seq: number; aldine_project?: string | null; aldine_commit?: string | null };
 
 // 编译出错、额度用完、没编出新的：说明给人看
@@ -98,7 +98,7 @@ export function aldineErrText(e: unknown, pick: string): ReactNode {
 }
 
 // 编译 main、取编出的 PDF 和 main 当前的版本号，装进交给正则的表单（研究单元、当场提交共用）
-export async function aldineForm(pick: string, setBusy: (s: string) => void, fields: Record<string, string | null | undefined>): Promise<FormData> {
+export async function aldineForm(pick: string, setBusy: (s: string) => void, fields: Record<string, string | null | undefined>, expect?: string | null): Promise<FormData> {
   setBusy(t('正在编译…'));
   const res = await compileMain(pick, (s) => { const w = compileWaitStage(s);
     setBusy(w === 'normal' ? t('正在编译… {0} 秒', { 0: s }) : w === 'slow' ? t('正在编译… {0} 秒（稿件大、或同时编译的人多，会慢一些）', { 0: s }) : t('正在编译… {0} 秒（最多等 5 分钟）', { 0: s })); });
@@ -114,6 +114,8 @@ export async function aldineForm(pick: string, setBusy: (s: string) => void, fie
   ]);
   const commit = head[0]?.hash;
   if (!commit || !COMMIT_RE.test(commit)) throw new Error(t('读不到 main 的版本号：项目里还没有提交'));
+  // 负责人确认的是哪一次提交：编译期间 main 上又有新提交的，请重新确认（0621）
+  if (expect && commit !== expect) throw new Error(t('编译时 main 上又有新提交（{0}），阶段稿没有提交。请关掉重新打开，确认最新的一次再交。', { 0: commit.slice(0, 7) }));
   if (pdf.size > 50 * 1024 * 1024) throw new Error(t('编译出的 PDF 超过 50MB，正则存不下'));
   setBusy(t('正在存进正则…'));
   const fd = new FormData();
@@ -155,7 +157,7 @@ export function AldinePicker({ pick, setPick, history, period, roster, me, onAut
     readLog(pick, since).then((log) => {
       if (off) return;
       const r = authorsSince(log, since, withAldineAliases(roster, aliases), selfName ? { name: selfName, id: me } : null);
-      const a: Authors = { commits: r.commits, basis: r.basis, since: r.basis === 'hash' ? prev!.aldine_commit!.slice(0, 7) : day(period), ids: r.ids, unmatched: r.unmatched, ambiguous: r.ambiguous };
+      const a: Authors = { commits: r.commits, basis: r.basis, since: r.basis === 'hash' ? prev!.aldine_commit!.slice(0, 7) : day(period), ids: r.ids, unmatched: r.unmatched, ambiguous: r.ambiguous, head: log[0] ?? null };
       setInfo(a); onAuthors?.(a);
     }).catch((e) => { if (!off) { setInfo(e instanceof NeedLogin ? { error: t('Aldine 登录已过期，请重新打开 Aldine 登录') } : e instanceof AldineTimeout ? 'timeout' : { error: (e as Error).message }); onAuthors?.(null); } });
     return () => { off = true; };
@@ -228,7 +230,10 @@ export function SnapshotDialog({ unit, cur, uploaded = false, history, roster, m
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<ReactNode>(null);
 
-  const onAuthors = (a: Authors | null) => { setFromAldine(new Set(a?.ids ?? [])); if (a && a.commits > 0) setAuthors(a.ids); };
+  // 从 Aldine 交：默认 main 上最新的一次提交（本期的），负责人勾选确认后才编译提交（0621）
+  const [head, setHead] = useState<AldineCommit | null>(null);
+  const [headOk, setHeadOk] = useState(false);
+  const onAuthors = (a: Authors | null) => { setFromAldine(new Set(a?.ids ?? [])); if (a && a.commits > 0) setAuthors(a.ids); setHead(a?.head ?? null); setHeadOk(false); };
   const toggle = (id: string) => setAuthors((a) => a.includes(id) ? a.filter((x) => x !== id) : [...a, id]);
   const dirty = note !== (cur?.note ?? '') || link !== (cur && !cur.aldine_project ? cur.link : '');
   const close = () => { if (busy) return; if (dirty && !window.confirm(t('填写的内容还没有提交，确定放弃吗？'))) return; ref.current?.close(); };
@@ -248,9 +253,10 @@ export function SnapshotDialog({ unit, cur, uploaded = false, history, roster, m
       return;
     }
     if (!pick) { setErr(t('请先选一个 Aldine 项目')); return; }
+    if (head && !headOk) { setErr(t('请先勾选确认交的是哪一次提交')); return; }
     if (unit.aldine_main && pick !== unit.aldine_main) { setErr(t('本研究单元绑定的 Aldine 项目是 {0}，只能从这个项目交；要换项目，请负责人先在研究单元主页改绑定', { 0: unit.aldine_main })); return; }
     try {
-      const fd = await aldineForm(pick, setBusy, { kind: 'unit', project: unit.id, note: note.trim(), authors: authors.join(',') });
+      const fd = await aldineForm(pick, setBusy, { kind: 'unit', project: unit.id, note: note.trim(), authors: authors.join(',') }, head?.hash ?? null);
       await postForm('/api/snapshot-aldine', fd);
       onDone(); setBusy(null); ref.current?.close();
     } catch (e) { setErr(aldineErrText(e, pick)); setBusy(null); }
@@ -263,7 +269,8 @@ export function SnapshotDialog({ unit, cur, uploaded = false, history, roster, m
         <h3>{title}</h3>
         <div className="hint">{t('{0}。整篇都在，理、据、体、用四问都有回答。勾选本期在稿件里有改动的成员（日常任务按此判定）。{1}不打分。', { 0: explain('snapshot'), 1: word('snapshot') })}</div>
         <SourceTabs mode={mode} setMode={(m) => { setMode(m); setErr(null); }} />
-        {mode === 'aldine' ? <AldinePicker pick={pick} setPick={setPick} history={history} period={period} roster={roster} me={me.id} onAuthors={onAuthors} />
+        {mode === 'aldine' ? <><AldinePicker pick={pick} setPick={setPick} history={history} period={period} roster={roster} me={me.id} onAuthors={onAuthors} />
+            {pick && head && <HeadConfirm head={head} period={period} ok={headOk} setOk={setHeadOk} />}</>
           : <><label className="field"><span>{t('{0}的链接', { 0: word('draft') })}</span><input value={link} onChange={(e) => setLink(e.target.value)} required /></label>
             {needsPdf(link) && <PdfUpload uploaded={uploaded} setPdf={setPdf} />}</>}
         <label className="field"><span>{t('本期改了什么（选填）')}</span><textarea rows={4} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} /></label>
@@ -280,6 +287,17 @@ export function SnapshotDialog({ unit, cur, uploaded = false, history, roster, m
       </form>
     </dialog>
   );
+}
+
+// 交哪一次提交：默认 main 上最新的一次；不在本期的写明（交了也不算本期的 Aldine 提交）
+function HeadConfirm({ head, period, ok, setOk }: { head: AldineCommit; period: string; ok: boolean; setOk: (b: boolean) => void }) {
+  const at = Date.parse(head.date), inPeriod = Number.isFinite(at) && at >= Date.parse(periodStartAt(period));
+  const when = Number.isFinite(at) ? new Date(at + 8 * 3600e3).toISOString().slice(5, 16).replace('T', ' ') : '';
+  return <div className="aldine-head">
+    <p className="hint">{inPeriod ? t('默认交本期 main 上最新的一次提交：') : t('本期 main 上还没有提交，最新的一次是上一期的（交了也不算本期的 Aldine 提交）：')}
+      <code>{head.hash.slice(0, 7)}</code> {when}{t('（北京时间）')} {head.onBehalfOf || head.author}{head.message ? `：${head.message.split('\n')[0].slice(0, 80)}` : ''}</p>
+    <label className="field check"><input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} /><span>{t('确认按这一次提交编译、交阶段稿')}</span></label>
+  </div>;
 }
 
 // ---------- 双周表：上一期的 Aldine 改动 ----------

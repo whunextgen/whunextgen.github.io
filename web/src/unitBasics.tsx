@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { rpc, type Project, type UnitStatus } from './api';
-import { ActionDialog, Badge, type Field } from './ui';
+import { ActionDialog, Badge, day, type Field } from './ui';
 import { t } from './i18n';
 import { aldineProjectPath } from './aldine-core';
 import { topicHref } from './nav';
@@ -29,13 +29,15 @@ export function UnitBasics({ unit: u, director, onChange, members, extra }: { un
   const canEdit = u.can_edit_basics && (!ended || director);
   // 一次改一项：只提交改动了的，空的即清掉
   const editAct: Act = { title: t('基本项：{name}', { name: u.name }), label: t('保存'),
-    hint: t('负责人、名单里的人和中心负责人可以改。代码仓库只收 https:// 开头的链接；目标会议写简称和年份，如 ACL 2027。留空即清掉。'),
+    hint: t('负责人、名单里的人和中心负责人可以改。代码仓库只收 https:// 开头的链接；目标会议写简称和年份，如 ACL 2027；投稿截止日按北京时间，不能早于今天。目标会议和投稿截止日都填了即算设定投稿目标。留空即清掉。'),
     fields: [{ name: 'repo_url', label: t('代码仓库链接'), required: false, value: u.repo_url ?? '' },
-      { name: 'target_venue', label: t('目标会议'), required: false, value: u.target_venue ?? '' }],
+      { name: 'target_venue', label: t('目标会议'), required: false, value: u.target_venue ?? '' },
+      { name: 'target_due', label: t('投稿截止日'), type: 'date', required: false, value: u.target_due ? day(u.target_due) : '' }],
     run: async (v) => {
       for (const f of ['repo_url', 'target_venue'] as const) {
         if ((v[f] ?? '').trim() !== (u[f] ?? '')) await rpc('set_unit_basic', { unit: u.id, field: f, value: (v[f] ?? '').trim() || null });
       }
+      if ((v.target_due ?? '') !== (u.target_due ? day(u.target_due) : '')) await rpc('set_unit_basic', { unit: u.id, field: 'target_due', value: v.target_due || null });
     } };
   const bindAct: Act = { title: t('绑定 Aldine 项目：{name}', { name: u.name }), label: t('保存'),
     hint: t('一个研究单元绑定一个 Aldine 项目：阶段稿、录用稿只从这个项目交，双周表按它读提交记录，研讨会质疑写成它上面的批注，名单里的人自动共享。填 Aldine 项目地址 /p/ 后面的编号；留空即解除绑定。只有负责人和中心负责人可以改。'),
@@ -55,7 +57,7 @@ export function UnitBasics({ unit: u, director, onChange, members, extra }: { un
         {u.unit_status === 'active' && <div><dt>{t('在招募')}</dt><dd><a href={unitHref(u.id, 'roster')}>{u.recruiting ? t('打开：出现在双选里，可以表达意向') : t('关上：不收新的意向')}</a></dd></div>}
         <div><dt>{t('Aldine 项目')}</dt><dd>{u.aldine_main ? <a href={aldineProjectPath(u.aldine_main)} target="_blank" rel="noreferrer">{u.aldine_main}</a> : <span className="sub2" style={{ marginLeft: 0 }}>{t('未绑定')}</span>}</dd></div>
         <div><dt>{t('代码仓库')}</dt><dd>{u.repo_url ? <a href={u.repo_url} target="_blank" rel="noreferrer">{u.repo_url}</a> : dash}</dd></div>
-        <div><dt>{t('目标会议')}</dt><dd>{u.target_venue ?? dash}</dd></div>
+        <div><dt>{t('目标会议')}</dt><dd>{u.target_venue ?? dash}{u.target_due && <span className="sub2">{t('投稿截止 {0}（北京时间）', { 0: day(u.target_due) })}</span>}</dd></div>
         {extra}
         <NasPath project={u.id} />
         {members != null && <div><dt>{t('名单人数')}</dt><dd><a href={unitHref(u.id, 'roster')}>{t('{n} 人', { n: members })}</a></dd></div>}

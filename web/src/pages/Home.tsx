@@ -1,12 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import type { ArrClaim } from '../arr';
-import { prefetch, useViews, type Resource, type CardSchoolSubject, type BudgetAlloc, type BudgetLine, type BudgetShift, type BudgetYear, type CapRequest, type Card, type CardPick, type Cell, type FundProject, type Project, type ProjectBudget, type ProjectCap, type FundEvent, type LineExec, type Me, type Node, type PettyCash, type Req, type ReqStatus, type ResourceRequest, type Task, type UnitApply, type BiweeklyStatus, type MyTodo } from '../api';
+import { useViews, type Resource, type CardSchoolSubject, type BudgetAlloc, type BudgetLine, type BudgetShift, type BudgetYear, type CapRequest, type Card, type CardPick, type Cell, type FundProject, type Project, type ProjectBudget, type ProjectCap, type FundEvent, type LineExec, type Me, type Node, type PettyCash, type Req, type ReqStatus, type ResourceRequest, type Task, type UnitApply, type BiweeklyStatus, type MyTodo } from '../api';
 import { Badge, Empty, END_RULE, Flow, FUND_SOURCE, Loading, can, cardGap, cardGranted, cardTotal, reqBadge, ROLE, day, money, num, pct, today } from '../ui';
 import { Track, TreeNode, execSegs, type Seg } from '../tree';
 import { cardRisk } from './Overview';
 import { KIND, STAGE_TEXT, STEP_OF } from './Budget';
-import { MyCluster, addDays } from '../token';
-import { MyCard, cardViews } from '../card';
+import { addDays } from '../token';
 import { t, tn, LOCALE } from '../i18n';
 import { unitHref } from '../unitBasics';
 import { topicHref, yearHref } from '../nav';
@@ -20,9 +19,10 @@ const OPEN: ReqStatus[] = ['pending', 'committed', 'at_school', 'returned'];
 // 首页「我的事项」和财务一组的纵览、汇总页。财务纵览（#/s-finance）：中心负责人、财务岗看全中心经费（原中心总览）和年度预算流程（原经费使用汇总）；
 // 其余成员看本人名下的支出、备用金、资源申领，以及年度预算流程。各部分的待办列在该部分的页里，不另设待办页。
 const STEPS = [t('申报'), t('汇总报批'), t('核定下达'), t('申请'), t('承诺'), t('入账'), t('复盘结清')];
-export type HomeView = 'home' | 'mine' | 'finance' | 'fund' | 'res';
+// 原来的「我的事项」（'home'、'mine'，个人卡片）已撤下（0620）：首页是任务面板（MyHome），这里只剩财务一组的纵览和两张汇总页
+export type HomeView = 'finance' | 'fund' | 'res';
 // canUse：本人在已立项的课题或研究单元里，能用支出申请、备用金和资源申领
-export function Home({ me, view: asked = 'home', canUse = true }: { me: Me; view?: HomeView; canUse?: boolean }) {
+export function Home({ me, view: asked = 'finance', canUse = true }: { me: Me; view?: HomeView; canUse?: boolean }) {
   const seesCards = can(me, 'read.finance') || me.scoped?.includes('card.read');
   // 财务岗、中心负责人的年度预算链接直接进「财务 › 年度预算」的对应一步；其他人进本人负责的课题页「预算」一栏（第二轮整理第 3 步，#/topic/mine 由课题页再定是哪个课题）
   const seesStaff = can(me, 'read.finance');
@@ -41,13 +41,12 @@ export function Home({ me, view: asked = 'home', canUse = true }: { me: Me; view
   };
   // 「我的事项」只取用得到的：经费卡格子、学校科目汇总、预算执行、经费分配、项目、课题上限、资源只有各汇总页用，这里不取，给空数组
   const SUMMARY_ONLY = ['cells', 'school', 'exec', 'allocs', 'funds', 'pcaps', 'resources'] as const;
-  const mineOnly = asked === 'home' || asked === 'mine';
+  const mineOnly = false;
   const want = Object.fromEntries(Object.entries(spec).filter(([k]) => !(mineOnly && (SUMMARY_ONLY as readonly string[]).includes(k)))) as typeof spec;
   // 支出申请也只取在办的和本人提交的，全部历史单据只有汇总页用
   if (mineOnly) want.reqs = ['request_live'];
   const { data: raw, error } = useViews<D>(want, mineOnly ? 'mine' : asked);
   // 「我的事项」：个人卡片和签到栏要的数据一并预取，与上面这批同时发出，不必等首页数据到了再取
-  useEffect(() => { if (mineOnly) prefetch([...Object.values(cardViews(me.id)), ['meeting']] as [string, Record<string, string>?][]); }, [mineOnly, me.id]);
   const data: D | undefined = raw && { ...(Object.fromEntries(SUMMARY_ONLY.map((k) => [k, []])) as unknown as Pick<D, typeof SUMMARY_ONLY[number]>), ...raw };
   if (!data) return <Loading error={error} />;
   const now = today();
@@ -203,10 +202,8 @@ export function Home({ me, view: asked = 'home', canUse = true }: { me: Me; view
   const big = (x: number) => { const [i, d] = money(x).split('.'); return <>{i}<small>.{d}</small></>; };
 
   // ---------- 各页共用的几块 ----------
-  // 首页按角色分流
-  const landing = asked === 'home';
-  // 首页是每个人的「我的事项」；财务纵览、项目汇总、资源汇总在财务一组
-  const view: HomeView = landing ? 'mine' : asked;
+  // 财务纵览、项目汇总、资源汇总在财务一组
+  const view: HomeView = asked;
   type Todo = (typeof todo)[number];
   // 待办按去处归到各部分：课题（预算、上限、决算）、支出（申请、报销、备用金）、资源、项目（经费卡）
   const secOf = (tv: Todo): string => /^#\/(budget|budget-year|caps|review|requests|petty|plan|topic)/.test(tv.href) || isBw(tv.href) ? 'topic' : /^#\/(school|procure)/.test(tv.href) ? 'fund' : /^#\/(pool|resource)/.test(tv.href) ? 'res' : /^#\/(card|funds|settle|cards)/.test(tv.href) ? 'fund' : 'mine';
@@ -328,7 +325,6 @@ export function Home({ me, view: asked = 'home', canUse = true }: { me: Me; view
   // ---------- 成员的首页「我的事项」和全部待办 ----------
   const myPetty = data.petty.filter((r) => r.requested_by === me.id && (r.status === 'pending' || r.status === 'approved'));
   const myRes = data.res.filter((r) => r.requested_by === me.id && ['pending', 'reviewed', 'approved'].includes(r.status));
-  const myBw = todo.filter((tv) => isBw(tv.href));
   const mineTable = mineOpen.length === 0 ? <Empty>{t('暂无进行中的支出申请。')}{mine.length > 0 && <> <a href="#/requests/posted">{t('查看已入账申请')}</a></>}</Empty> : (
     <div className="scroll"><table className="wb-table">
       <thead><tr><th>{t('单据')}</th><th>{t('所属')}</th><th className="r">{t('金额')}</th><th>{t('状态')}</th><th /></tr></thead>
@@ -454,9 +450,5 @@ export function Home({ me, view: asked = 'home', canUse = true }: { me: Me; view
     );
   }
 
-  return (
-    <MyCard me={me} todoCount={todo.length} initiated={mineOpen.length + myPetty.length + myRes.length} cluster={<MyCluster me={me} />}
-      todo={todoTable(todo, t('暂无待办事项。'))} register={myBw.length > 0 ? todoTable(myBw, '') : <Empty>{t('本期的双周表都已登记，或本人不负责研究单元。')}</Empty>}
-      requests={reqBlock} petty={pettyBlock} />
-  );
+  return null;
 }
