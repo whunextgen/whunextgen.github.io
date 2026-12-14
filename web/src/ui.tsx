@@ -129,8 +129,9 @@ export function Loading({ error }: { error?: Error }) {
 
 // 一个带若干输入项的确认框，用于批准以外需要补充信息的操作
 export interface Field { name: string; label: string; type?: 'text' | 'password' | 'date' | 'time' | 'number' | 'month' | 'check' | 'multi' | 'area'; value?: string; required?: boolean; options?: [string, string][] }
-export function ActionDialog({ title, hint, fields, submitLabel = t('确认'), danger, onSubmit, onClose }: {
-  title: string; hint?: ReactNode; fields: Field[]; submitLabel?: string; danger?: boolean;
+// className：首页任务面板在窄屏上把它显示成从底部弹出的面板（sheet）
+export function ActionDialog({ title, hint, fields, submitLabel = t('确认'), danger, onSubmit, onClose, className }: {
+  title: string; hint?: ReactNode; fields: Field[]; submitLabel?: string; danger?: boolean; className?: string;
   onSubmit: (values: Record<string, string>) => Promise<unknown>; onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -143,7 +144,7 @@ export function ActionDialog({ title, hint, fields, submitLabel = t('确认'), d
   const dirty = fields.some((f) => (values[f.name] ?? '') !== (f.value ?? ''));
   const keep = () => dirty && !busy && !window.confirm(t('填写的内容还没有提交，确定放弃吗？'));
   return (
-    <dialog ref={ref} onClose={onClose} onCancel={(e) => { if (keep()) e.preventDefault(); }}>
+    <dialog ref={ref} className={className} onClose={onClose} onCancel={(e) => { if (keep()) e.preventDefault(); }}>
       <form onSubmit={async (e) => {
         e.preventDefault(); setBusy(true); setError('');
         try { await onSubmit(values); onClose(); } catch (err) { setError((err as Error).message); setBusy(false); }

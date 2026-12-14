@@ -80,6 +80,8 @@ export const VIEWS = new Set(['hr_summary','hr_mail_tpl','hr_interview_opportuni
   'gh_org_todo',
   // 联动修补第二轮 o 线（0510）：审计日志、在途事项、模型用量、指南里的数字
   'audit_log', 'track_open', 'llm_usage', 'transcript_llm_setting', 'guide_param',
+  // 首页任务面板（0619）：本期属性涨幅、本人所在课题的经费合计
+  'attr_gain_mine', 'topic_money_mine',
 ]);
 
 // 函数名 → 参数名与类型（按位置传给数据库函数）
@@ -634,6 +636,8 @@ export const RPC: Record<string, [string, string][]> = {
   claim_task: [['id', 'uuid']],
   accept_task: [['id', 'uuid'], ['ok', 'boolean'], ['note', 'text']],
   set_rule_param: [['key', 'text'], ['value', 'jsonb']],
+  // 登录即签到（0619）：当天第一次打开正则记一条在线标记，返回连续天数；规则参数打开时发名义币、算正在开的会签到
+  mark_presence: [],
   set_transcript_llm: [['resource', 'uuid']],
   set_task_type: [['code', 'text'], ['label', 'text'], ['need_claim', 'boolean'], ['need_accept', 'boolean'], ['coin', 'numeric']],
 };

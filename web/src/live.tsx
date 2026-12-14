@@ -46,7 +46,7 @@ export function LivePage({ id }: { id: string; me: Me }) {
           <div className="ir-mono"><span>{m.open ? t('签到码') : t('已散会')}</span><span>{m.open && m.code_until ? t('{0} 前有效', { 0: new Date(m.code_until).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Shanghai' }) }) : m.ended_at ? new Date(m.ended_at).toLocaleString(LOCALE, { timeZone: 'Asia/Shanghai', hour12: false }) : ''}</span></div>
           <div className="ir-big">{m.open ? (m.code ?? '····') : '—'}</div>
           <dl><div><dt>{t('已签到')}</dt><dd>{m.present} {t('人')}</dd></div></dl>
-          <p style={{ margin: '10px 0 0', fontSize: 12, opacity: .85 }}>{t('在正则「我的待办」点「签到」输入签到码，线上线下同等计入。')}</p>
+          <p style={{ margin: '10px 0 0', fontSize: 12, opacity: .85 }}>{t('在正则「任务面板」点「签到」输入签到码，线上线下同等计入。')}</p>
         </section>
 
         {m.kind === 'council' && <CouncilLive meetingId={m.id} open={m.open} canRun={m.can_run} />}
@@ -130,7 +130,7 @@ export function LiveSignBar({ m, reload, show }: { m: Meeting; reload: () => voi
   </div>;
 }
 
-// 签到、自建会议：放在「我的待办」。出勤只记签到（0253）
+// 签到、自建会议：放在「任务面板」。出勤只记签到（0253）
 export function SignIn({ onDone }: { onDone?: () => void }) {
   const { data, reload } = useViews<{ ms: Meeting[] }>({ ms: ['meeting'] });
   const [act, setAct] = useState<Act | null>(null);
