@@ -214,8 +214,10 @@ function PortalApp() {
       setInTopic(ps.some((p) => p.active && !waiting.has(p.id) && (p.mine || p.member)));
     }).catch(() => setInTopic(false));
   }, [uid, route.startsWith('/topic/')]);
+  // 本人信息和人事入口：切换页面、回到窗口时刷新，但一分钟内刷过的不再取（0612，减轻数据库负担：原来每切一次页面都取一遍）
+  const meAt=useRef(0);
   useEffect(()=>{if(!uid)return;let active=true,version=0;
-    const refresh=()=>{const request=++version;Promise.all([view<Me>('me'),view<typeof hrNav>('hr_navigation')]).then(([users,nav])=>{if(active&&request===version){setMe(users[0]??null);setHrNav(nav[0]??{manage:false,recruit:false,calendar:false,onboarding:false,personnel:false,exits:false});}}).catch((e:ApiError)=>{if(active&&request===version&&e.status===401)setMe(null);});};
+    const refresh=()=>{if(Date.now()-meAt.current<60000)return;meAt.current=Date.now();const request=++version;Promise.all([view<Me>('me'),view<typeof hrNav>('hr_navigation')]).then(([users,nav])=>{if(active&&request===version){setMe(users[0]??null);setHrNav(nav[0]??{manage:false,recruit:false,calendar:false,onboarding:false,personnel:false,exits:false});}}).catch((e:ApiError)=>{meAt.current=0;if(active&&request===version&&e.status===401)setMe(null);});};
     refresh();window.addEventListener('focus',refresh);return()=>{active=false;window.removeEventListener('focus',refresh);};
   },[uid,route]);
   // 旧地址（群通知、私信卡片、收藏里的）换成新地址，不留历史记录：课题管理 → 研究目录，其中 #/projects/<申请> 是研究单元申请定位，到研究目录「研究单元申请」一栏；双选、双周表、里程碑与成果见 movedRoute（第 4 步）；

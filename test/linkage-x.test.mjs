@@ -98,7 +98,8 @@ for (let i = 0; i < 3; i++) await q(`select log_api_read($1, 'read:project', 5)`
 assert.equal((await one(`select count(*)::int c from api_call where token_id = $1 and action = 'read:project'`, [tk.id])).c, 1); n++;
 const rd = await one(`select calls, rows from api_read_day where token_id = $1`, [tk.id]);
 assert.equal(rd.calls, 3); assert.equal(Number(rd.rows), 15); n++;
-await q(`select set_unit_recruiting($1, true)`, [unit]);
+// 0612 起改了等于没改的不记审计：换成与现在相反的值，确保真有改动
+await q(`select set_unit_recruiting($1, not (select recruiting from project where id = $1))`, [unit]);
 assert.equal((await one(`select via from audit_log where entity = 'project' and entity_id = $1 order by id desc limit 1`, [unit])).via, 'token:' + tk.id); n++;
 await q(`select set_config('app.channel', '', false), set_config('app.via', '', false)`);
 await q(`select oidc_login_log('aldine', $1)`, [tk.id]);

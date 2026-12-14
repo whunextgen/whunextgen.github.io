@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { rpc, useViews, type Me, type PeoplePick } from './api';
+import { usePoll } from './poll';
 import { ActionDialog, Badge, Empty, Loading, day, type Field } from './ui';
 import { CouncilChat, SessionList } from './schedule';
 import { t, tn, LOCALE } from './i18n';
@@ -223,7 +224,7 @@ export function CouncilLive({ meetingId, open, canRun }: { meetingId: string; op
     { ms: ['council_motion'], sp: ['council_speech'], cm: ['council_meeting', { id: meetingId }], info: ['council_info'] }, meetingId);
   const [cur, setCur] = useState('');
   const [err, setErr] = useState('');
-  useEffect(() => { const x = setInterval(reload, 10000); return () => clearInterval(x); }, [reload]);
+  usePoll(() => reload(), 10000);   // 页面在后台不刷新，回到页面立即刷新（12-14）
   if (!data) return null;
   const info = data.info[0];
   const cm = data.cm[0];
