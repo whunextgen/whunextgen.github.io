@@ -289,7 +289,7 @@ function SignInSlide({ m, reload }: { m: Meeting; reload: () => void }) {
     {m.open ? <>
       <div className="dk-code">{m.code ?? '····'}</div>
       <p className="dk-who">{tn('签到码{0} · 已签到 {1} 人', { 0: m.code_until ? t('，{0} 前有效', { 0: new Date(m.code_until).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Shanghai' }) }) : '', 1: <b>{m.present}</b> })}</p>
-      <p className="dk-hint">{t('在正则「我的待办」点「签到」，或在这一页输入签到码；线上线下同等计入，线上参会的也会按会议名单自动签到。')}</p>
+      <p className="dk-hint">{t('在正则「任务面板」点「签到」，或在这一页输入签到码；线上线下同等计入，线上参会的也会按会议名单自动签到。')}</p>
       {!m.can_run && (m.my_status === 'present' ? <p className="dk-ok">{t('你已签到。')}</p>
         : <div className="dk-row"><input value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" maxLength={4} placeholder={t('四位签到码')} aria-label={t('签到码')} />
           <button onClick={() => rpc('check_in', { code }).then(() => { setMsg(t('已签到')); reload(); }).catch((e) => setMsg((e as Error).message))}>{t('签到')}</button>{msg && <span>{msg}</span>}</div>)}
