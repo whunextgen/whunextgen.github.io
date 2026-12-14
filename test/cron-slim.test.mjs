@@ -74,6 +74,10 @@ const S = (await one("insert into meeting_session (kind, seminar, held_on, start
   assert.deepEqual(refs, ['cfp', 'notice', 'remind'], '会议排期：征稿、截止前提醒、截止'); n++;
 }
 
+await q("delete from due_job where kind = 'i_tick'");
+await q("insert into dmeet_slot (host_id, dow, start_min, end_min) values ($1, 1, 600, 660)", [U]);
+assert.equal((await pending('i_tick')).length, 1, '加了面谈时段，立即叫醒排面谈'); n++;
+
 // ---------- 五、会议时段：开会前 3 小时起每轮跑会议步骤 ----------
 await q("insert into meeting_session (kind, held_on, starts_at, minutes, status) values ('lecture', (now() + interval '2 hours')::date, now() + interval '2 hours', 60, 'scheduled')");
 r = await run();

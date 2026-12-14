@@ -198,6 +198,10 @@ end $$;
 drop trigger if exists due_director_task_item on director_task_item;
 create trigger due_director_task_item after insert or update of due_at, status on director_task_item for each row execute function trg_due_director_task_item();
 
+-- 逾期面谈（0615）：逾期那一刻上面已叫醒 i_tick 排面谈；中心负责人添加或改了可预约时段时也立即叫醒，给还没排上的逾期条目补排
+drop trigger if exists due_dmeet_slot on dmeet_slot;
+create trigger due_dmeet_slot after insert or update or delete on dmeet_slot for each statement execute function trg_due_wake('i_tick');
+
 -- 会议排期：征稿（开会前 session_notice_hours）、征稿截止前 24 小时提醒、征稿截止（没人申请的取消、私信组织者）、日历上删掉的 30 分钟后收尾。
 -- 开会前 3 小时到散会收尾由 cron_run 的会议时段判断每轮跑，不必登记
 create or replace function trg_due_session() returns trigger
