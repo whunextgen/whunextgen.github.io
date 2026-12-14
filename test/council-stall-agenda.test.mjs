@@ -13,6 +13,8 @@ const db = new PGlite();
 for (const f of readdirSync('supabase/migrations').sort()) await db.exec(readFileSync('supabase/migrations/' + f, 'utf8'));
 await db.exec("update path_param set value = to_jsonb('2026-11-01T00:00:00+08'::timestamptz) where key = 'schedule_live_from'");
 await db.exec("update path_param set value = to_jsonb('2026-11-23'::date) where key = 'daily_from'");
+// 本文件核对原口径（只看阶段稿 / 连续两期未登记双周表）；0621 的三项推进见 test/unit-progress.test.mjs，这里把起算日挪到很晚
+await db.exec("update path_param set value = to_jsonb('2099-01-04'::date) where key = 'progress_dual_from'");
 
 const q = async (sql, p = []) => (await db.query(sql, p)).rows;
 const one = async (sql, p = []) => (await q(sql, p))[0];

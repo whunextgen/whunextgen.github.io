@@ -1142,3 +1142,15 @@ dialog.hp-sheet.wide{width:min(720px,calc(100vw - 32px))}
 .path-rec th{font-size:10.5px;color:var(--mute);font-weight:500}.path-rec td:first-child{color:var(--mute);font-size:12px;white-space:nowrap;padding-right:6px}
 .path-rec i{display:block;width:26px;height:20px;border:1px solid var(--line);border-radius:4px}.path-rec i.c2{background:var(--ink)}
 .path-rec i.c1{background:repeating-linear-gradient(45deg,var(--ink) 0 2px,transparent 2px 5px)}.path-rec i.na{border-style:dashed;opacity:.5}
+
+/* 研究单元本期有推进的三项（0621） */
+.up-box{font-size:12px;margin:2px 0 6px}
+.up-unbound{margin:0 0 4px;padding:4px 7px;border-radius:7px;background:color-mix(in srgb,var(--bad) 12%,transparent);color:var(--bad);font-weight:700}
+.up-parts{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.up-parts li{padding-left:16px;position:relative;color:var(--ink)}
+.up-parts li::before{content:'✗';position:absolute;left:0;color:var(--bad);font-weight:800}
+.up-parts li.ok::before{content:'✓';color:var(--ok)}.up-parts li.ok{color:var(--mute)}
+.up-parts li.na::before{content:'–';color:var(--mute)}.up-parts li.na{color:var(--mute)}
+.up-verdict{margin:4px 0 0;font-weight:600;color:var(--mute)}.up-verdict.ok{color:var(--ok)}.up-verdict.risk{color:var(--bad)}
+.up-claim-link{font-size:11.5px;color:var(--brand);margin-bottom:6px}
+.up-claim p{margin:4px 0}.up-claim button{margin:0 6px 4px 0}

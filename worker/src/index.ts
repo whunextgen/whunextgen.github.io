@@ -84,6 +84,8 @@ export const VIEWS = new Set(['hr_summary','hr_mail_tpl','hr_interview_opportuni
   'attr_gain_mine', 'topic_money_mine',
   // 首页任务面板第二轮（0620）：本人所在研究单元的任务
   'unit_task',
+  // 研究单元三项推进（0621）：本期双周表、Aldine 提交、专题会讨论；双周表按 Aldine 预填
+  'unit_progress', 'unit_aldine_prefill',
 ]);
 
 // 函数名 → 参数名与类型（按位置传给数据库函数）
@@ -400,6 +402,7 @@ export const RPC: Record<string, [string, string][]> = {
   decide_assessment: [['id', 'uuid'], ['pass', 'boolean'], ['note', 'text'], ['mentor', 'uuid']],
   add_merit: [['user', 'uuid'], ['virtue', 'text'], ['what', 'text'], ['on', 'date']],
   log_revision: [['project', 'uuid'], ['query', 'uuid'], ['note', 'text']],
+  claim_aldine_name: [['unit', 'uuid'], ['author', 'text']],   // 0621 认领对不上人的 Aldine 署名
   submit_review: [['snapshot', 'uuid'], ['body', 'text']],
   adopt_review: [['id', 'uuid']],
   give_praise: [['to', 'uuid'], ['virtue', 'text'], ['note', 'text']],

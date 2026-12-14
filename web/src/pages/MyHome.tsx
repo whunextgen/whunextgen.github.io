@@ -14,6 +14,7 @@ import { researchHref, topicHref } from '../nav';
 import { t, LOCALE } from '../i18n';
 import type { ApplyOpen } from '../iterate';
 import { RoundStrip, TodayTab, TokenSheet, UnitTasks, targetAct, type CalMark, type TodayMine, type UnitTask } from './HomeMore';
+import { ProgressParts, type UnitProgress } from '../unitProgress';
 
 // 首页：任务面板（0619，中心负责人 2026-12-14 审定第四版概念稿）。自上而下：
 //   一、身份与三种币（头像角标是当前身份，进度条取培养路径的条件）；二、声望（八项属性雷达、本期涨幅、称号、连续全勤）；
@@ -80,13 +81,13 @@ export function MyHome({ me, canUse = true, tab: tab0 = 'today' }: { me: Me; can
     todos: MyTodo[]; people: PathPerson[]; ptasks: PathTask[]; coin: CoinMine[]; awards: Award[]; attrs: PersonAttr[]; gain: Gain[]; titles: TitleMine[]; ch: Challenge[];
     praise: Praise[]; pick: PeoplePick[]; ditems: Row[]; projects: Project[]; units: ResearchUnit[]; th: ThesisUnit[]; uapps: UnitApply[]; money: Money[];
     motions: Motion[]; queries: Query[]; bounty: Bounty[]; reqs: Req[]; petty: PettyCash[]; res: ResourceRequest[]; assist: AssistItem[]; aper: AssistPeriod[];
-    bws: BiweeklyStatus[]; bwr: BiweeklyReport[]; ms: Milestone[]; rules: TaskRule[]; td: TodayMine[]; marks: CalMark[]; applyOpen: ApplyOpen[]; utask: UnitTask[] }>({
+    bws: BiweeklyStatus[]; bwr: BiweeklyReport[]; ms: Milestone[]; rules: TaskRule[]; td: TodayMine[]; marks: CalMark[]; applyOpen: ApplyOpen[]; utask: UnitTask[]; uprog: UnitProgress[] }>({
     todos: ['my_todo'], people: ['path_person', { mine: 'true' }], ptasks: ['path_tracker', { mine: 'true' }], coin: ['coin_mine'], awards: ['coin_task_award', { user_id: me.id }],
     attrs: ['person_attr', { user_id: me.id }], gain: ['attr_gain_mine'], titles: ['title_mine'], ch: ['challenge_mine'], praise: ['praise_mine'], pick: ['people_pick'],
     ditems: ['director_task_item', { user_id: me.id }], projects: ['project'], units: ['research_unit', { mine: 'true' }], th: ['thesis_unit'],
     uapps: ['unit_apply'], money: ['topic_money_mine'], motions: ['council_motion', { ref_kind: 'unit' }], queries: ['query'], bounty: ['task', { status: 'unclaimed' }],
     reqs: ['request_live'], petty: ['petty_cash'], res: ['resource_request'], assist: ['assist_item', { user_id: me.id }], aper: ['assist_period', { user_id: me.id }],
-    bws: ['biweekly_status'], bwr: ['biweekly_report'], ms: ['milestone'], rules: ['coin_task_rule'], td: ['today_mine'], marks: ['calendar_mark'], applyOpen: ['apply_open'], utask: ['unit_task'] }, 'home-panel');
+    bws: ['biweekly_status'], bwr: ['biweekly_report'], ms: ['milestone'], rules: ['coin_task_rule'], td: ['today_mine'], marks: ['calendar_mark'], applyOpen: ['apply_open'], utask: ['unit_task'], uprog: ['unit_progress'] }, 'home-panel');
   const [presence, setPresence] = useState<Presence | null>(() => readPresence(me.id));
   const [toast, setToast] = useState<Presence | null>(null);
   useEffect(() => {
@@ -394,11 +395,14 @@ export function MyHome({ me, canUse = true, tab: tab0 = 'today' }: { me: Me; can
                 <div className="ft"><span>{mineN ? t('我在办 {0} 笔支出', { 0: mineN }) : t('我没有在办的支出')}</span><span>{t('名下 {0} 个单元', { 0: kids })}</span></div></a>; })}
             {unitCards.map((u) => { const role = u.owner_id === me.id ? t('负责人') : t('合作者'); const start = unitStart(u.id); const ms = nextMs(u.id);
               const bw = data.bws.find((b) => b.project_id === u.id); const earned = awards.filter((a) => a.project_id === u.id && bjDay(a.created_at) >= per).reduce((s, a) => s + num(a.amount), 0);
-              const stalled = data.utask.some((x) => x.project_id === u.id && x.code === 'stall' && x.missed);
+              const up = data.uprog.find((x) => x.project_id === u.id);
+              const stalled = data.utask.some((x) => x.project_id === u.id && x.code === 'stall' && x.missed) || (!!up && up.stall !== 'active');
               return <div className={`hp-uc${stalled ? ' stall' : ''}`} key={u.id}><span className="k">{t('研究单元')} · {role}{thesisIds.has(u.id) ? t(' · 毕业论文') : ''}</span><a href={unitHref(u.id)}><b>{u.name}</b></a>
                 <div className="st"><span>{UNIT_STATUS[u.unit_status] ?? ''}</span>{start && <span>{t('第 {0} 期', { 0: periodNo(start, now) })}</span>}
                   {u.biweekly_in ? <span className="ok">{t('双周表 ✓')}</span> : bw?.can_fill && bw.open ? <button className="due" onClick={() => openBiweekly(bw)}>{t('双周表待填')}</button> : <span>{t('双周表 本期未登')}</span>}
                   {u.snapshot_in ? <span className="ok">{t('阶段稿 ✓')}</span> : <span>{t('阶段稿 本期未交')}</span>}</div>
+                {up && <ProgressParts p={up} compact />}
+                {up && up.unclaimed.length > 0 && <a className="up-claim-link" href={unitHref(u.id)}>{t('有 {0} 个 Aldine 署名对不上人 · 去认领', { 0: up.unclaimed.length })}</a>}
                 {ms ? <div className="ms">{t('里程碑 · {0}{1}', { 0: ms.kind_label, 1: ms.venue ? ` ${ms.venue}` : '' })}<em>{daysTo(ms.on_date!) === 0 ? t('今天') : t('{0} 天', { 0: daysTo(ms.on_date!) })}</em></div>
                   : <div className="ms dim">{u.milestone_venue ? t('最近：{0} {1}', { 0: u.milestone_venue, 1: u.milestone_cycle ?? '' }) : t('还没有排下一个里程碑')}</div>}
                 <UnitTasks unit={u.id} name={u.name} tasks={data.utask} run={run} />
