@@ -159,4 +159,26 @@ assert.deepEqual([(await pit(PZ)).session_id, await val(null, 'select pitch_sess
 at('2026-12-05', '18:01:00');
 assert.equal(await val(null, 'select session_auto_cancel_empty()'), 1); n++;
 assert.deepEqual([(await eventOf(SX)).status, (await eventOf(C4)).status], ['cancelled', 'scheduled']); n++;
+
+// ---------- issue #300：两周一期、每周一场时，按具体场次判定有没有申请过 ----------
+// 2026-12-07 起的一期里，12-10、12-12 各有一场；上一期（11-23）的阶段稿申请 W1，本期（12-07）的阶段稿申请 W2，互不拦
+at('2026-12-07', '09:00:00');
+const W1 = await sess('med', '2026-12-10', '2026-12-10T20:00:00+08', '2026-12-10T18:00:00+08');
+const W2 = await sess('med', '2026-12-12', '2026-12-12T20:00:00+08', '2026-12-12T18:00:00+08');
+const RU300 = await unit(A), prevP = await snap(RU300, A, '2026-11-23', 1), curP = await snap(RU300, A, '2026-12-07', 2);
+await call(A, 'select apply_submit($1,$2)', [W1, prevP]);
+await raises(/另一期阶段稿/, () => call(A, 'select apply_submit($1,$2)', [W1, curP]));          // 同一场仍只收一份
+const P_W2 = await val(A, 'select apply_submit($1,$2)', [W2, curP]);                             // 同一期的另一场放行
+assert.equal((await pit(P_W2)).session_id, W2); n++;
+await raises(/这份阶段稿已经提交过/, () => call(A, 'select apply_submit($1,$2)', [W2, curP]));
+assert.deepEqual([await val(A, 'select apply_done($1,$2)', [A, W1]), await val(A, 'select apply_done($1,$2)', [A, W2])], [true, true]); n++;
+const infoW1 = await val(A, "select apply_info('med',$1)", [W1]);
+const infoW2 = await val(A, "select apply_info('med',$1)", [W2]);
+assert.deepEqual([infoW1.snapshots.find((s) => s.id === curP).early, infoW1.snapshots.find((s) => s.id === curP).applied], [true, null]); n++;
+assert.deepEqual([infoW2.snapshots.find((s) => s.id === curP).early, infoW2.snapshots.find((s) => s.id === curP).applied], [false, 'pending']); n++;
+// 只在 W1 申请过的研究单元，W2 不算已提交
+const RU300B = await unit(B), snapB = await snap(RU300B, B, '2026-12-07', 1);
+await call(B, 'select apply_submit($1,$2)', [W1, snapB]);
+assert.deepEqual([await val(B, 'select apply_done($1,$2)', [B, W1]), await val(B, 'select apply_done($1,$2)', [B, W2])], [true, false]); n++;
+assert.equal((await val(B, "select apply_info('med',$1)", [W2])).snapshots.find((s) => s.id === snapB).applied, null); n++;
 console.log(`pitch-session: ${n} assertions passed`);
