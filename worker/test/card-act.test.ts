@@ -60,7 +60,8 @@ const btnRow = (els: any[]) => els.find((x) => x.tag === 'column_set' && x.colum
   const run: Run = async (_u, text, params) => { calls.push([text, params]); return /drive_retired_take/.test(text) ? [{ file_token: 'fileAAAA0001' }, { file_token: 'fileCCCC0003' }, { file_token: 'fileGONE0004' }] : []; };
   const r = await driveReplacedCleanup(run, fake, 'fldReplaced01');
   ok(r.seen === 2 && r.deleted === 1 && r.failed === 1, '记下两份文件，删掉一份，一份删不掉', JSON.stringify(r));
-  ok(JSON.stringify(calls[0][1]) === JSON.stringify([['fileAAAA0001', 'fileCCCC0003']]), '只记文件，不记文件夹', JSON.stringify(calls[0]));
+  // 数组按 JSON 传（0615 修：不取类型的连接会把 JS 数组拼成「a,b」）
+  ok(JSON.stringify(calls[0][1]) === JSON.stringify([JSON.stringify(['fileAAAA0001', 'fileCCCC0003'])]) && /jsonb_array_elements_text/.test(String(calls[0][0])), '只记文件，不记文件夹', JSON.stringify(calls[0]));
   ok(api.filter((x) => x.startsWith('DELETE')).join(';') === 'DELETE /drive/v1/files/fileAAAA0001?type=file;DELETE /drive/v1/files/fileCCCC0003?type=file', '只删到期且仍在「已替换」里的', api.join(';'));
   const done = calls.filter(([t]) => /drive_retired_done/.test(t)).map(([t, p]) => `${p[0]}:${/true/.test(t) ? 'ok' : 'fail'}`);
   ok(done.join(',') === 'fileAAAA0001:ok,fileCCCC0003:fail,fileGONE0004:ok', '不在文件夹里的不删、不再管；删不掉的记原因', done.join(','));

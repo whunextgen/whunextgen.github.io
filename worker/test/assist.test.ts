@@ -3,7 +3,7 @@
 import { createHmac } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync } from 'node:fs';
-import { assistEvent, assistBackfill, githubWebhook, feedbackReplySync, sitePr, MCP_TOOLS, RPC, VIEWS, type Run, type Env } from '../src/index.ts';
+import { assistEvent, assistBackfill, githubWebhook, feedbackReplySync, sitePr, siteChangeClosed, MCP_TOOLS, RPC, VIEWS, type Run, type Env } from '../src/index.ts';
 let bad = 0, n = 0; const ok = (c: unknown, name: string, extra = '') => { n++; if (!c) { bad++; console.log('FAIL', name, extra); } };
 
 // ---------- 认事件 ----------
@@ -100,6 +100,10 @@ const sp = (x: object = {}) => ({ action: 'closed', repository: { full_name: 'ex
 ok(JSON.stringify(sitePr('pull_request', sp(), 'example/site')) === JSON.stringify({ number: 12, branch: 'news/promotion-3', merged: true }), '认出网站新闻 PR');
 ok(sitePr('pull_request', sp({ head: { ref: 'fix/x' } }), 'example/site') === null && sitePr('pull_request', sp(), undefined) === null
   && sitePr('pull_request', { ...sp(), action: 'opened' }, 'example/site') === null, '别的 PR 不管');
+// 网站人员、论文 PR（site/…）关闭：叫醒网站改动同步（0615）
+ok(siteChangeClosed('pull_request', sp({ head: { ref: 'site/person-join-7' } }), 'example/site') && !siteChangeClosed('pull_request', sp(), 'example/site')
+  && !siteChangeClosed('pull_request', { ...sp({ head: { ref: 'site/person-join-7' } }), action: 'opened' }, 'example/site')
+  && !siteChangeClosed('pull_request', sp({ head: { ref: 'site/person-join-7' } }), 'example/other'), '认出网站改动 PR 关闭');
 // MCP 能调到新登记的
 for (const k of ['retry_feedback_issue', 'release_record', 'release_note_send', 'release_note_skip', 'create_typed_task', 'claim_task', 'accept_task', 'set_rule_param', 'set_task_type']) ok(!!RPC[k], `RPC 登记 ${k}`);
 for (const v of ['feedback_issue_failed', 'release', 'rule_param', 'task_type']) ok(VIEWS.has(v), `视图登记 ${v}`);
