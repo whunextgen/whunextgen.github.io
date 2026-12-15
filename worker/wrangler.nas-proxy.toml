@@ -11,6 +11,6 @@ compatibility_date = "2026-10-01"
 # NAS 上的正则服务（NAS 本机 8787 端口）。service_id 由中心负责人在 Cloudflare 控制台建好 VPC 服务后填上
 [[vpc_services]]
 binding = "ZHENGZE"
-service_id = "<在控制台建好的 VPC 服务编号>"
+service_id = "01a27b70-7796-70c2-9551-92ba291bfb15"
 
 # PROXY_SECRET 用 wrangler secret put PROXY_SECRET -c wrangler.nas-proxy.toml 设置，不写在这里
