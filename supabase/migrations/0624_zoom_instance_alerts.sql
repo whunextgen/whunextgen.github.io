@@ -1,4 +1,5 @@
 -- issue #273：Zoom 凭证失败要提醒，参会人和逐字稿按会议实例编号存
+-- 指南：不涉及（凭证告警与会议实例存储不改变指南操作入口或参数）
 -- 新增实例级表：同一个 Zoom 会议号反复使用时不再混在一起
 
 create table if not exists zoom_instance_attend (
