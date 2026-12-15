@@ -302,7 +302,8 @@ for (const [hash, want] of [['#/requests/petty', '#/petty'], ['#/resource/cluste
   ['#/hire', '#/hr/talent'], ['#/hire/interview', '#/hr/recruit'], ['#/hire/calendar', '#/hr/calendar'], ['#/hire/candidate', '#/recruit'], ['#/onboard', '#/hr/onboarding'], ['#/assess', '#/hr/people'], ['#/exit', '#/hr/exit']]) {
   assert.equal(nav.feedbackPage(hash), want, `反馈记的页面 ${hash} → ${want}`); n++;
 }
-assert.ok(readFileSync('web/src/feedback.tsx', 'utf8').includes("const page = feedbackPage(location.hash || '#/');"), '「遇到问题？」用 feedbackPage 记页面'); n++;
+// NAS 版前端地址在路径上，旧写法的 location.hash 换成 bridge.ts 的 routeHash()（有 #/ 的照旧取 #/）
+assert.ok(/const page = feedbackPage\((location\.hash|routeHash\(\)) \|\| '#\/'\);/.test(readFileSync('web/src/feedback.tsx', 'utf8')), '「遇到问题？」用 feedbackPage 记页面'); n++;
 
 // ---------- 八、不动的；英文 ----------
 const untouched = execFileSync('git', ['diff', '--name-only', 'HEAD', '--', 'web/src/pages/Cluster.tsx', 'web/src/pages/Promotion.tsx', 'worker/src/promotion.ts', 'internal', 'docs/manual/seminar-host.md', 'docs/finance-reference.md'], { encoding: 'utf8' }).trim();

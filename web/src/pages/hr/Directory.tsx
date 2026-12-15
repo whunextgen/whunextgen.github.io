@@ -1,3 +1,4 @@
+import { routeHash } from '../../bridge';
 import {useState,useEffect,useRef} from 'react';
 import {useViews,rpc,type Me} from '../../api';
 import {can,Loading,Empty} from '../../ui';
@@ -6,9 +7,9 @@ import { t, tn } from '../../i18n';
 const statuses:Record<string,string>={active:t('在岗'),offroll:t('非编'),left:t('已离开'),pending:t('待确认')};
 export function Directory({me}:{me:Me}){
  const {data,error,reload}=useViews<{directory:Row[];private:Row[];people:Row[];groups:Row[];choices:Row[];units:Row[];sources:Row[]}>({directory:['hr_directory'],private:['hr_profile'],people:['hr_people'],groups:['hr_group'],choices:['hr_group_choice'],units:['hr_person_unit'],sources:['hr_roster_source']});
- const [selected,setSelected]=useState(''),[tab,setTab]=useState('人员主页'),[query,setQuery]=useState(''),[status,setStatus]=useState('active');const a=useActions(reload);const taskOpened=useRef(false);useEffect(()=>{if(!data||taskOpened.current)return;taskOpened.current=true;const params=new URLSearchParams(location.hash.split('?')[1]||'');if(params.has('self'))setSelected(data.people.find(p=>p.user_id===me.id)?.id||'');const id=params.get('case');const c=data.choices.find(c=>c.id===id);if(c){setSelected(c.person_id);setTab(t('博士课题组与双选'));}},[data]);
+ const [selected,setSelected]=useState(''),[tab,setTab]=useState('人员主页'),[query,setQuery]=useState(''),[status,setStatus]=useState('active');const a=useActions(reload);const taskOpened=useRef(false);useEffect(()=>{if(!data||taskOpened.current)return;taskOpened.current=true;const params=new URLSearchParams(routeHash().split('?')[1]||'');if(params.has('self'))setSelected(data.people.find(p=>p.user_id===me.id)?.id||'');const id=params.get('case');const c=data.choices.find(c=>c.id===id);if(c){setSelected(c.person_id);setTab(t('博士课题组与双选'));}},[data]);
  if(!data)return <Loading error={error}/>;
- const self=new URLSearchParams(location.hash.split('?')[1]||'').has('self');
+ const self=new URLSearchParams(routeHash().split('?')[1]||'').has('self');
  const mgr=can(me,'hr.manage'),p=data.directory.find(p=>p.id===selected),priv=data.private.find(x=>x.person_id===selected),owner=data.people.find(x=>x.id===selected)?.user_id===me.id,editable=mgr||owner;
  const choices=data.choices.filter(c=>c.person_id===selected),units=data.units.filter(u=>u.person_id===selected);
  const profile=()=>a.setAct({title:t('编辑个人主页'),fields:[f('birthday',t('生日（仅本人及人事可见）'),{type:'date',required:false,value:date(priv?.birthday)==='—'?'':date(priv?.birthday)}),f('birthday_month_day',t('只知道月日的生日（MM-DD，可不填年份）'),{required:false,value:priv?.birthday_month_day||''}),f('hobbies',t('兴趣爱好'),{required:false,value:p?.hobbies||''}),f('research_interests',t('感兴趣的研究方向'),{type:'area',required:false,value:p?.research_interests||''}),f('bio',t('个人介绍'),{type:'area',required:false,value:p?.bio||''})],run:v=>rpc('hr_save_profile',{person:selected,data:v})});

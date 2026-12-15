@@ -1,3 +1,4 @@
+import { routeHash } from './bridge';
 import { useEffect, useState } from 'react';
 import { useViews } from './api';
 import { GLOSSARY } from './terms-ui';
@@ -354,7 +355,7 @@ export function GuidePage() {
   const terms = GLOSSARY.filter(([w, d]) => words.every((x) => `${w} ${d}`.toLowerCase().includes(x)));
   // #/guide/<锚点>：glossary 滚到术语表，指南条目的编号（如 seminar-deck）展开并滚到那一条；首次打开和站内跳转都管用
   useEffect(() => {
-    const go = () => { const a = location.hash.match(/^#\/guide\/([\w-]+)/)?.[1]; if (a) scrollToAnchor(`guide-${a}`); };
+    const go = () => { const a = routeHash().match(/^#\/guide\/([\w-]+)/)?.[1]; if (a) scrollToAnchor(`guide-${a}`); };
     go();
     addEventListener('hashchange', go);   // 已经在指南页时换锚点（路由切换会先回到顶部，这里随后再滚）
     return () => removeEventListener('hashchange', go);

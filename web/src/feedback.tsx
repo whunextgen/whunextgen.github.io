@@ -1,3 +1,4 @@
+import { routeHash } from './bridge';
 import { useEffect, useState } from 'react';
 import { rpc, view, useViews, type Me } from './api';
 import { ActionDialog, Badge, Empty, Loading } from './ui';
@@ -14,7 +15,7 @@ export function FeedbackButton({ me, title }: { me: Me; title: string }) {
   useEffect(() => { if (open) view('feedback').then((r) => setMine((r as Mine[]).filter((x) => x.mine).sort((a, b) => b.seq - a.seq))).catch(() => setMine([])); }, [open]);
   useEffect(() => { if (!done) return; const tv = setTimeout(() => setDone(''), 6000); return () => clearTimeout(tv); }, [done]);
   // 并成一项的页里的栏记原来那一页的地址，反馈照旧分给那一页的负责人（第 5 步，见 nav.ts feedbackPage）
-  const page = feedbackPage(location.hash || '#/');
+  const page = feedbackPage(routeHash() || '#/');
   const now = new Date().toLocaleString(LOCALE, { timeZone: 'Asia/Shanghai', hour12: false, month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
   return <>
     <button className="feedback-fab" onClick={() => setOpen(true)} aria-label={t('遇到问题？点这里反馈')} title={t('有问题点这里反馈')}>{t('遇到问题？')}</button>

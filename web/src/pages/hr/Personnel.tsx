@@ -1,3 +1,4 @@
+import { routeHash } from '../../bridge';
 import {SearchSelect} from '../../SearchSelect';
 
 import { useState,useEffect,useRef } from 'react';
@@ -8,7 +9,7 @@ import { t } from '../../i18n';
 import { SiteContact } from './SiteContact';
 export function Personnel({me}:{me:Me}){
  const {data,error,reload}=useViews<{people:Row[];records:Row[];reminders:Row[];users:Row[];approvals:Row[];projects:Row[]}>({people:['hr_people'],records:['hr_record'],reminders:['hr_reminder'],users:['hr_option'],approvals:['hr_approval'],projects:['project']});
- const [tab,setTab]=useState('名册'),[person,setPerson]=useState('');const a=useActions(reload);const taskOpened=useRef(false);useEffect(()=>{if(!data||taskOpened.current)return;taskOpened.current=true;const id=new URLSearchParams(location.hash.split('?')[1]||'').get('case');const record=data.records.find(r=>r.id===id);if(record){setPerson(record.person_id);setTab(['contract','assessment'].includes(record.kind)?record.kind:t('名册'));}},[data]);if(!data)return <Loading error={error}/>;
+ const [tab,setTab]=useState('名册'),[person,setPerson]=useState('');const a=useActions(reload);const taskOpened=useRef(false);useEffect(()=>{if(!data||taskOpened.current)return;taskOpened.current=true;const id=new URLSearchParams(routeHash().split('?')[1]||'').get('case');const record=data.records.find(r=>r.id===id);if(record){setPerson(record.person_id);setTab(['contract','assessment'].includes(record.kind)?record.kind:t('名册'));}},[data]);if(!data)return <Loading error={error}/>;
  const mgr=can(me,'hr.manage'),personOptions=options(data.people),teachers=options(data.users.filter(u=>u.teacher));
  const recordFields:Record<string,ReturnType<typeof f>[]>={
  contract:[f('type',t('合同类型'),{options:[['RA','RA'],['RI','RI']]}),f('start_on',t('合同起始日'),{type:'date'}),f('end_on',t('合同到期日'),{type:'date'}),f('signed',t('签署状态'),{options:[['false',t('待签署')],['true',t('已签署')]]}),f('reference',t('合同归档引用（入职流程支持PDF上传）'),{required:false})],
