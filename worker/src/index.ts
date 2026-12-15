@@ -15,7 +15,11 @@ export interface Env {
   GITHUB_ISSUE_TOKEN?: string; GITHUB_ISSUE_REPO?: string;   // 反馈转 GitHub issue：只需 issues 写权限的令牌，仓库写成 owner/name；没设的反馈先存在中台
   GITHUB_NEWS_TOKEN?: string; GITHUB_NEWS_REPO?: string;     // 组内宣传发到网站（0283）：仓库写成 owner/name；令牌不设时沿用 GITHUB_ISSUE_TOKEN（须有该仓库 contents 与 pull requests 写权限）；仓库没设的转人工发布
   ANTHROPIC_API_KEY?: string;   // 录音补漏：从逐字稿里自动找出质疑。没有设的，用「资源」里登记的「录音补漏」API 资源；都没有的，由济民按需提取
-  HYPERDRIVE: { connectionString: string };   // 以 app_api 角色连接 Supabase Postgres
+  HYPERDRIVE?: { connectionString: string };  // Cloudflare 上：以 app_api 角色连接 Supabase Postgres
+  // 自建（NAS 上的 Node 服务，server/）：同一进程内共用一个连接池，不走 Hyperdrive；连接账号须能切到 app_api
+  PG_POOL_URL?: string;
+  PG_POOL_MAX?: string;                       // 连接池上限，默认 10
+  LAN_ORIGINS?: string;                       // 中心内网直接访问的地址（逗号分隔，如 http://<NAS 内网 IP>:8787）；Aldine 的 OIDC 回调也认这些地址
   DATABASE_URL?: string;   // 直连 Supabase 连接池（事务模式，端口 6543）；设了就不走 Hyperdrive。由负责人用 wrangler secret 设置
   FEISHU_APP_ID: string;
   FEISHU_APP_SECRET: string;
@@ -3100,14 +3104,22 @@ function fixArrays<R extends Record<string, unknown>>(rows: R[] & { columns?: { 
   return rows.map((r) => { const o: Record<string, unknown> = { ...r }; for (const c of cols) o[c] = pgArray(o[c]); return o as R; });
 }
 
+const PG_TYPES = { date: { to: 1082, from: [1082], serialize: (x: unknown) => (x instanceof Date ? x.toISOString().slice(0, 10) : String(x)), parse: (x: string) => x } };
+// 自建时的共用连接池（PG_POOL_URL）：进程内只建一个，请求和定时任务都从这里取连接，用完不关
+let sharedPool: { url: string; sql: postgres.Sql } | null = null;
 function pgClient(env: Env) {
   // 日期列（date）按数据库里的原文返回 YYYY-MM-DD。交给驱动会变成 JS 时间，序列化后带上时分秒，页面拼日期时出错
+  if (env.PG_POOL_URL) {
+    if (!sharedPool || sharedPool.url !== env.PG_POOL_URL)
+      sharedPool = { url: env.PG_POOL_URL, sql: postgres(env.PG_POOL_URL, { max: Number(env.PG_POOL_MAX) || 10, fetch_types: false, prepare: false, idle_timeout: 60, connect_timeout: 10, types: PG_TYPES }) };
+    return { sql: sharedPool.sql, direct: true, shared: true };
+  }
   // 2026-11-26 Hyperdrive 免费用量当天用完、全站报错：设了 DATABASE_URL 的直连 Supabase 连接池，不受 Hyperdrive 用量限制
   const direct = !!env.DATABASE_URL;
-  const sql = postgres(direct ? env.DATABASE_URL! : env.HYPERDRIVE.connectionString, { max: 1, fetch_types: false, prepare: false,
+  const sql = postgres(direct ? env.DATABASE_URL! : env.HYPERDRIVE!.connectionString, { max: 1, fetch_types: false, prepare: false,
     ...(direct ? { ssl: 'require' as const, connect_timeout: 10 } : {}),
-    types: { date: { to: 1082, from: [1082], serialize: (x: unknown) => (x instanceof Date ? x.toISOString().slice(0, 10) : String(x)), parse: (x: string) => x } } });
-  return { sql, direct };
+    types: PG_TYPES });
+  return { sql, direct, shared: false };
 }
 // via：经令牌来的请求写「通道:token:<令牌编号>」，如 mcp:token:…、rest:token:…；事务里设 app.channel 与 app.via，审计与 api_call 据此区分本人和智能体（0412）
 async function inTx<T>(c: ReturnType<typeof pgClient>, uid: string | null, via: string | undefined, fn: (sql: postgres.TransactionSql) => Promise<T>): Promise<T> {
@@ -3123,14 +3135,14 @@ async function inTx<T>(c: ReturnType<typeof pgClient>, uid: string | null, via: 
 async function withUser<T>(env: Env, uid: string | null, fn: (sql: postgres.TransactionSql) => Promise<T>, via?: string): Promise<T> {
   const c = pgClient(env);
   try { return await inTx(c, uid, via, fn); }
-  finally { await c.sql.end({ timeout: 1 }); }
+  finally { if (!c.shared) await c.sql.end({ timeout: 1 }); }
 }
 // 一次 MCP 调用（或一次令牌请求）共用一条连接：认令牌、读视图、记录都在这条连接上，各自一个事务；用完 end()
 export function pgSession(env: Env): { run: Run; end: () => Promise<void> } {
   let c: ReturnType<typeof pgClient> | null = null;
   return {
     run: (uid, text, params, via) => inTx(c ??= pgClient(env), uid, via, (sql) => sql.unsafe(text, params as any)).then((r) => fixArrays(r as any)),
-    end: async () => { if (c) await c.sql.end({ timeout: 1 }); c = null; },
+    end: async () => { if (c && !c.shared) await c.sql.end({ timeout: 1 }); c = null; },
   };
 }
 
@@ -4288,11 +4300,15 @@ export const OIDC_DISCOVERY = {
   authorization_response_iss_parameter_supported: true,   // 回调都带 iss（RFC 9207）
 };
 // 按环境变量换对外地址：OIDC 的 issuer、端点和 Aldine 回调随之改
-export function setSite(origin?: string) {
+// lan：中心内网直接访问的地址（自建时的 LAN_ORIGINS）。issuer 仍是对外地址；Aldine 回调另认这些地址
+export function setSite(origin?: string, lan?: string) {
   const o = origin && /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(origin) ? origin.replace(/\/$/, '') : DEFAULT_SITE;
+  const extra = (lan ?? '').split(',').map((x) => x.trim().replace(/\/$/, '')).filter((x) => /^https?:\/\/[a-z0-9.-]+(:\d+)?$/i.test(x) && x !== o);
+  const uris = [o, ...extra].map((x) => `${x}/nas/aldine/api/auth/oauth/oidc/callback`);
+  if (o === SITE && uris.join() === OIDC_CLIENTS.aldine.redirectUris.join()) return;
+  OIDC_CLIENTS.aldine.redirectUris = uris;
   if (o === SITE) return;
   SITE = o; OIDC_ISSUER = `${SITE}/oidc`;
-  OIDC_CLIENTS.aldine.redirectUris = [`${SITE}/nas/aldine/api/auth/oauth/oidc/callback`];
   Object.assign(OIDC_DISCOVERY, { issuer: OIDC_ISSUER, authorization_endpoint: `${OIDC_ISSUER}/authorize`, token_endpoint: `${OIDC_ISSUER}/token`,
     userinfo_endpoint: `${OIDC_ISSUER}/userinfo`, jwks_uri: `${OIDC_ISSUER}/jwks` });
 }
@@ -4418,7 +4434,7 @@ export async function oidc(req: Request, secret: string, run: Run, session: stri
 export default {
   async fetch(req: Request, env: Env, ctx?: { waitUntil(p: Promise<unknown>): void }): Promise<Response> {
     const url = new URL(req.url);
-    setSite(env.SITE_ORIGIN);
+    setSite(env.SITE_ORIGIN, env.LAN_ORIGINS);
     // 经 workers.dev 打开页面的转到对外地址（OIDC 的 issuer 和回调都按对外地址算）；接口、回调、webhook 照常处理
     if (url.hostname.endsWith('.workers.dev') && req.method === 'GET' && !/^\/(api|auth|mcp|feishu|github|health|oidc|nas|public|\.well-known)(\/|$)/.test(url.pathname))
       return new Response(null, { status: 302, headers: { location: `${SITE}${url.pathname}${url.search}` } });
@@ -4625,7 +4641,8 @@ export default {
         const rest = (req.headers.get('cookie') ?? '').split(';').map((c) => c.trim()).filter((c) => c && !c.startsWith('fp_'));
         if (rest.length) h.set('cookie', rest.join('; ')); else h.delete('cookie');
         try {
-          const res = await svc.fetch(new Request(to.toString(), { method: req.method, headers: h, body: req.body, redirect: 'manual' }));
+          // duplex：Node 里带流式请求体的 Request 必须写明（Workers 不需要，写了也无妨）
+          const res = await svc.fetch(new Request(to.toString(), { method: req.method, headers: h, body: req.body, redirect: 'manual', duplex: 'half' } as RequestInit));
           if (aldine && req.method === 'GET' && res.ok && isAldineAsMeta(url.pathname)) {
             const meta = await res.json().catch(() => null) as Record<string, unknown> | null;
             if (meta && typeof meta === 'object') {
@@ -4847,7 +4864,7 @@ export default {
   // 外部步骤办完调一次 cron_done（只记出错、由错转好；出错的 15 分钟后再叫醒）。什么都没有的一轮只有一次往返。
   // FEISHU_NOTIFY 只管发飞书消息（通知队列、双周表飞书任务）；其余照常
   async scheduled(event: unknown, env: Env): Promise<void> {
-    setSite(env.SITE_ORIGIN);
+    setSite(env.SITE_ORIGIN, env.LAN_ORIGINS);
     const t0 = Date.now();
     const notify = env.FEISHU_NOTIFY === 'on';
     const steps: { step: string; ok: boolean; error?: string }[] = [];
