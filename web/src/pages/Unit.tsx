@@ -4,6 +4,7 @@ import { ActionDialog, Badge, Empty, Loading, day, money, num, scrollToAnchor, t
 import { UnitBasics, UNIT_STATUS, unitHref, type UnitTab } from '../unitBasics';
 import { PITCH, UnitIterate, periodOf, type Pitch, type Query, type SnapPdf, type Snapshot } from '../iterate';
 import { SnapshotDialog } from '../aldine';
+import { ClaimNames, ProgressParts, type UnitProgress } from '../unitProgress';
 import { SnapshotOpen } from '../pdfview';
 import { UnitReviews } from '../review';
 import { UnitArr } from '../arr';
@@ -18,6 +19,7 @@ import type { Act } from './Caps';
 import { t, tn } from '../i18n';
 import { researchHref, topicHref } from '../nav';
 import { ObjectEvents } from '../objectEvents';
+import { UnitThesis } from '../mainTask';
 
 // 研究单元主页（#/unit/<编号>/<标签>）。课题管钱（预算行只在课题上），研究单元管迭代：稿子、币、资源。
 // 本页不显示课题的预算、上限、调剂，只留一栏只读的「用了课题多少元」；设备是课题出资的，列出注明在本单元用的（0302）。各节都取现有视图，数据可见性照各视图的规则。
@@ -31,10 +33,10 @@ export function UnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab: strin
   const f = { project_id: id };
   const { data, error, reload } = useViews<{ units: Project[]; members: ProjectMember[]; people: PeoplePick[]; persons: PersonPick[]; shares: UnitShare[]; snaps: Snapshot[]; pitches: Pitch[]; queries: Query[]; spdf: SnapPdf[];
     bw: BiweeklyStatus[]; reps: BiweeklyReport[]; assets: ProjectAsset[]; allocs: ProjectAllocation[]; resreqs: ResourceRequest[]; uexec: UnitExec[]; reqs: Req[]; agrants: ApiGrant[];
-    cgrants: { id: string; project_id: string; hours: string; coins: string; bought_by_name: string | null; bought_at: string; expires_on: string | null }[] }>({
+    cgrants: { id: string; project_id: string; hours: string; coins: string; bought_by_name: string | null; bought_at: string; expires_on: string | null }[]; uprog: UnitProgress[] }>({
     units: ['project', { id }], members: ['project_member', f], people: ['people_pick'], persons: ['person_pick'], shares: ['unit_share', f], snaps: ['snapshot', f], pitches: ['snapshot_pitch', f], queries: ['query', f], spdf: ['snapshot_pdf'],
     bw: ['biweekly_status', f], reps: ['biweekly_report', f], assets: ['topic_asset', { unit_id: id }], allocs: ['project_allocation', f], resreqs: ['resource_request', f],
-    uexec: ['unit_exec', f], reqs: ['request', f], cgrants: ['compute_grant', f], agrants: ['api_grant', f],
+    uexec: ['unit_exec', f], reqs: ['request', f], cgrants: ['compute_grant', f], agrants: ['api_grant', f], uprog: ['unit_progress', f],
   }, id);
   const [tab, setTab] = useState<UnitTab>(() => (TABS.some(([k]) => k === tab0) ? tab0 as UnitTab : 'now'));
   const toBw = tab0 === 'biweekly';
@@ -77,7 +79,7 @@ export function UnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab: strin
     </div>
     <p className="lede">{t('研究单元')} · {r.code}{r.owner_name ? t(' · 负责人 {owner_name}', { owner_name: r.owner_name }) : ''}{r.parent_name ? t(' · 课题 {0}', { 0: r.parent_name }) : ''}</p>
     {r.unit_status && <ol className="unit-steps" aria-label={t('研究单元状态')}>{STEPS.map(([k, d]) => <li key={k} aria-current={k === r.unit_status ? 'step' : undefined}><b>{UNIT_STATUS[k]}</b><small>{d}</small></li>)}</ol>}
-    <UnitBasics unit={r} director={me.role === 'director'} onChange={reload} members={memberCount} />
+    <UnitBasics unit={r} director={me.role === 'director'} onChange={reload} members={memberCount} extra={<UnitThesis unit={r} me={me} onChange={reload} />} />
     <ProjectStaffActs me={me} r={r} onChange={reload} />
     {(canSubmit || cur || bw?.can_fill) && <div className="actions" style={{ justifyContent: 'flex-start', margin: '0 0 16px' }}>
       {canSubmit && !cur && <button className="primary" onClick={() => setSnapFor({})}>{t('交本期阶段稿')}</button>}
@@ -109,8 +111,10 @@ export function UnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab: strin
     </section>
     <section className="card" id="sec-biweekly">
       <h3>{t('双周表')} {bw ? bw.filled ? <Badge tone="ok">{t('本期已登记')}</Badge> : bw.open ? <Badge tone="warn">{t('今天是登记日，尚未登记')}</Badge> : <Badge tone="bad">{t('本期逾期未登记')}</Badge> : null} {bw && bwMissed(bw)}</h3>
+      {data.uprog[0] && <div className="up-unit"><h4>{t('本期有推进')}</h4><ProgressParts p={data.uprog[0]} />
+        <ClaimNames unit={r.id} names={data.uprog[0].unclaimed} onDone={reload} /></div>}
       {!bw ? <Empty>{t('只有进行中的研究单元登记双周表。')}</Empty> : <>
-        <p className="hint">{t('双周表只在每期第一天（登记日）登记，当天 24:00 截止，不补登。')}{bw.open ? t('今天是登记日，交上一期的结果和这一期的计划。') : tn('下一个登记日是 {0}。', { 0: day(bw.register_day) })}{bw.last_stage ? t('最近写作进度：{0}。', { 0: bwStage(bw.last_stage) }) : ''}</p>
+        <p className="hint">{t('双周表只在每期第一天（登记日）登记，当天 24:00 截止，不补登。一期算有推进须双周表、Aldine 提交、专题会讨论三项都满足，已结束的一期不满足即停滞。')}{bw.open ? t('今天是登记日，交上一期的结果和这一期的计划。') : tn('下一个登记日是 {0}。', { 0: day(bw.register_day) })}{bw.last_stage ? t('最近写作进度：{0}。', { 0: bwStage(bw.last_stage) }) : ''}</p>
         {/* 登记：负责人和名单里的人，只在登记日（或经特批的那一期）出登记表；其余日子只看 */}
         {bw.can_fill && bw.open ? <ReportForm key={`${r.id}-${day(bw.period_start)}`} unit={bw} period={day(bw.period_start)} cur={bwCur} last={bwLast}
             link={aldineLinkOf(data.snaps, data.spdf, data.members, bw, day(bw.period_start), me.id, r.aldine_main)} onSaved={reload} />

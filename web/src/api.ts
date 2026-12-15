@@ -1,6 +1,8 @@
 // 所有请求都走这里。接口与页面同源，登录态在 HttpOnly Cookie 里，页面拿不到也不需要拿。
 import { useCallback, useEffect, useState } from 'react';
 import { t } from './i18n';
+import { freshMs, rpcScope, viewDomain } from './tags';
+import { isRef, refClear, refRows, refStale } from './refdata';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -70,34 +72,84 @@ function flush() {
       }), (e) => part.forEach((p) => p.fail(e)));
   }
 }
-// 预取：页面一开始取数时，把稍后才渲染的组件要的数据一并放进同一批；15 秒内读取直接用（导航栏和卡片可以共用），有任何写操作即清空
-const prefetched = new Map<string, { at: number; p: Promise<unknown> }>();
-const keyOf = (name: string, filter: Record<string, string>) => `${name}?${new URLSearchParams(filter)}`;
 const queued = (name: string, filter: Record<string, string>) =>
   new Promise((ok, fail) => { queue.push({ name, filter, ok, fail }); if (!timer) timer = setTimeout(flush, 0); });
-export function prefetch(specs: [string, Record<string, string>?][]) {
-  for (const [name, filter = {}] of specs) {
-    const k = keyOf(name, filter);
-    if (!prefetched.has(k)) { const p = queued(name, filter); p.catch(() => {}); prefetched.set(k, { at: Date.now(), p }); }
-  }
+const fetchRows = (name: string, filter: Record<string, string>): Promise<unknown> =>
+  isRef(name) && Object.keys(filter).length === 0 ? refRows(name, () => queued(name, filter))
+    : name === 'me' ? send(`/api/v/me${Object.keys(filter).length ? '?' + new URLSearchParams(filter) : ''}`) : queued(name, filter);
+
+// ---------- 页面数据缓存（12-14，减轻数据库负担） ----------
+// 按「视图 + 筛选条件」记一份。新鲜期内再读直接用，不再到库里取；过了新鲜期的先显示旧的，同时在后台重取（stale-while-revalidate）。
+// 同一份正在取的不重复发。写操作只清掉相关的几类（见 tags.ts），认不出的写操作照旧全部清掉；别的窗口里的写操作经 BroadcastChannel 同样清掉。
+// 参考数据（选人名单、科目、规则参数等）另由 refdata.ts 按数据版本整包取、存在浏览器里，见 isRef
+type Entry = { at: number; has: boolean; data?: unknown; p?: Promise<unknown> };
+const cache = new Map<string, Entry>();
+const keyOf = (name: string, filter: Record<string, string>) => `${name}?${new URLSearchParams(filter)}`;
+const nameOf = (k: string) => k.slice(0, k.indexOf('?'));
+function load(name: string, filter: Record<string, string>, force = false): Promise<unknown> {
+  const k = keyOf(name, filter), e = cache.get(k), now = Date.now();
+  if (e?.p) return e.p;
+  if (!force && e?.has && now - e.at < freshMs(name)) return Promise.resolve(e.data);
+  const ent: Entry = { at: now, has: e?.has ?? false, data: e?.data };
+  const p = fetchRows(name, filter);
+  ent.p = p;
+  cache.set(k, ent);
+  // 取的过程中被清掉的（期间有写操作），结果不再记进缓存
+  p.then((rows) => { if (cache.get(k) === ent) { ent.data = rows; ent.has = true; ent.at = Date.now(); ent.p = undefined; } },
+    () => { if (cache.get(k) === ent) cache.delete(k); });
+  return p;
 }
-export const view = <T,>(name: string, filter: Record<string, string> = {}): Promise<T[]> => {
-  const k = keyOf(name, filter), hit = prefetched.get(k);
-  if (hit) { if (Date.now() - hit.at < 15000) return hit.p.then((rows) => shape(name, rows) as T[]); prefetched.delete(k); }
-  return viewNow<T>(name, filter);
-};
-const viewNow = <T,>(name: string, filter: Record<string, string> = {}): Promise<T[]> =>
-  (name === 'me'
-    ? send(`/api/v/me${Object.keys(filter).length ? '?' + new URLSearchParams(filter) : ''}`)
-    : new Promise((ok, fail) => { queue.push({ name, filter, ok, fail }); if (!timer) timer = setTimeout(flush, 0); }))
-    .then((rows) => shape(name, rows) as T[]);
+// 缓存里有的（不论新旧）先拿来显示
+const peek = (name: string, filter: Record<string, string>) => { const e = cache.get(keyOf(name, filter)); return e?.has ? e.data : undefined; };
+function dropWhere(test: (name: string) => boolean) { for (const k of [...cache.keys()]) if (test(nameOf(k))) cache.delete(k); }
+// 写操作之后：scope 为空的清掉全部；否则清掉这几类和没有归类的视图。参考数据另按数据版本核对
+let channel: BroadcastChannel | null = null;
+try { channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('fp-cache'); } catch { channel = null; }
+function invalidateLocal(scope: string[] | null) {
+  if (!scope) dropWhere(() => true);
+  else dropWhere((v) => { const d = viewDomain(v); return d === 'other' || scope.includes(d); });
+  if (!scope || scope.some((d) => d !== 'meeting')) refStale();   // 会议现场的写操作不碰参考数据
+}
+export function invalidate(scope: string[] | null) {
+  invalidateLocal(scope);
+  try { channel?.postMessage({ scope }); } catch { /* 别的窗口收不到就算了 */ }
+}
+if (channel) channel.onmessage = (ev: MessageEvent) => invalidateLocal((ev.data as { scope: string[] | null })?.scope ?? null);
+// 退出时：内存里的、浏览器里存的参考数据都清掉
+export function clearAll() { cache.clear(); queue = []; refClear(); }
+
+// 预取：页面一开始取数时，把稍后才渲染的组件要的数据一并放进同一批，读取时直接用（导航栏和卡片可以共用）
+export function prefetch(specs: [string, Record<string, string>?][]) {
+  for (const [name, filter = {}] of specs) load(name, filter).catch(() => {});
+}
+// fresh：不用缓存，到服务器取（轮询用）
+export const view = <T,>(name: string, filter: Record<string, string> = {}, opts?: { fresh?: boolean }): Promise<T[]> =>
+  load(name, filter, !!opts?.fresh).then((rows) => shape(name, rows) as T[]);
 
 export const rpc = (fn: string, args: Record<string, unknown>) =>
-  (prefetched.clear(), send(`/api/rpc/${fn}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(args) })
-    .then((b) => b.result));
+  send(`/api/rpc/${fn}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(args) })
+    .finally(() => invalidate(rpcScope(fn))).then((b) => b.result);
 
 // 密钥单独走这两个接口：保存时由服务端加密，取用时记一条取用记录；页面不缓存明文
-const post = (path: string, body: unknown) => send(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((b) => b.result);
+const post = (path: string, body: unknown) => send(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).finally(() => invalidate(null)).then((b) => b.result);
+// 登录即签到（0619）：当天（北京时间）第一次打开正则调一次，记一条在线标记、取连续天数。结果按人记在浏览器里，当天不再调；
+// 「开会时打开正则算签到」打开着的（meeting_on），每次打开都调。不清页面缓存（只写在线标记）；算了会议签到的清会议一类，发了币的清其余
+export interface Presence { day: string; first: boolean; streak: number; coins: number | string; meeting_on: boolean; meeting: string | null; login_days?: number; login_cap?: number }
+const presenceKey = (uid: string) => `fp_presence_${uid}`;
+export function readPresence(uid: string): Presence | null {
+  try { const v = JSON.parse(localStorage.getItem(presenceKey(uid)) ?? 'null') as Presence | null; return v && typeof v.streak === 'number' ? v : null; } catch { return null; }
+}
+export async function markPresence(uid: string, bjToday: string): Promise<Presence> {
+  const had = readPresence(uid);
+  if (had && had.day === bjToday && !had.meeting_on) return { ...had, first: false, meeting: null };
+  const b = await send('/api/rpc/mark_presence', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+  const p = b.result as Presence;
+  if (p.meeting) invalidate(['meeting']);
+  if (Number(p.coins ?? 0) > 0) invalidate(['other']);
+  try { localStorage.setItem(presenceKey(uid), JSON.stringify({ ...p, meeting: null })); } catch { /* 存不了就算了，下次打开再调 */ }
+  return p;
+}
+
 // 密钥归属：账号共用、发给个人、研究单元（研究单元的 API key，名单内共用）
 export type SecretKind = 'resource' | 'allocation' | 'unit';
 export const secretSet = (kind: SecretKind, id: string, secret: string): Promise<string | null> => post('/api/secret/set', { kind, id, secret });
@@ -109,17 +161,17 @@ export const grantTestDelete = (id: string): Promise<string | null> => post('/ap
 // 会议幻灯（0266）：报告材料、快照 PDF 的短时下载链接；上传报告材料（原样传文件）
 export const getResult = <T,>(path: string): Promise<T> => send(path, { cache: 'no-store' }).then((b) => b.result as T);
 export const uploadFile = (path: string, file: Blob): Promise<{ kind: string; convert_later: boolean }> =>
-  (prefetched.clear(), send(path, { method: 'POST', headers: { 'content-type': file.type || 'application/octet-stream' }, body: file }).then((b) => b.result));
+  send(path, { method: 'POST', headers: { 'content-type': file.type || 'application/octet-stream' }, body: file }).finally(() => invalidate(null)).then((b) => b.result);
 
 // 表单上传（文件连同几个字段，如从 Aldine 提交阶段稿）
-export const postForm = (path: string, form: FormData): Promise<unknown> => (prefetched.clear(), send(path, { method: 'POST', body: form }).then((b) => b.result));
+export const postForm = (path: string, form: FormData): Promise<unknown> => send(path, { method: 'POST', body: form }).finally(() => invalidate(null)).then((b) => b.result);
 // 阶段稿不是飞书文档的（例如 Overleaf），交阶段稿时先上传本期的 PDF（0296），拿到编号随阶段稿一起交。
 // 可导出的飞书文档：新版文档、旧版文档、知识库页面（与接口层 parseFeishuDoc、数据库 feishu_exportable 同一判断）
 export const UPLOAD_PDF_HINT = t('不是飞书文档，请上传 PDF（Overleaf 的稿件：在 Overleaf 项目页点 Download PDF，下载后上传）');
 export const feishuExportable =(link: string) => ['docx', 'docs', 'doc', 'wiki'].includes(String(link).match(/\/(docx|docs|doc|wiki|sheets|base|mindnotes|file|slides)\/[A-Za-z0-9]{8,}/)?.[1] ?? '');
 export const uploadSnapshotPdf = (project: string, file: File): Promise<string> =>
-  (prefetched.clear(), send(`/api/snapshot-upload?${new URLSearchParams({ project, name: file.name })}`, { method: 'POST', headers: { 'content-type': 'application/pdf' }, body: file })
-    .then((b) => (b.result as { id: string }).id));
+  send(`/api/snapshot-upload?${new URLSearchParams({ project, name: file.name })}`, { method: 'POST', headers: { 'content-type': 'application/pdf' }, body: file })
+    .finally(() => invalidate(null)).then((b) => (b.result as { id: string }).id);
 
 // 接口目录：全部视图和操作的名称、列和参数，只有结构，不含数据
 export interface ApiMeta { tools: { name: string; description: string }[]; views: { view: string; columns: string[] }[]; actions: { action: string; params: string[] }[] }
@@ -127,23 +179,29 @@ export const apiMeta = (): Promise<ApiMeta> => send('/api/meta');
 // 访问令牌：明文由服务端生成，只在这一次返回
 export const createToken = (name: string, write: boolean, days: number, scope='full'): Promise<string> => post('/api/token/create', { name, write, days, scope });
 
-// 本人点了退出的，这个窗口里不再自动登录
-export const logout = () => { try { sessionStorage.setItem('fp_out', '1'); } catch { /* 存不了就算了 */ } return send('/auth/logout', { method: 'POST' }); };
+// 本人点了退出的，这个窗口里不再自动登录；缓存和浏览器里存的参考数据一并清掉
+export const logout = () => { try { sessionStorage.setItem('fp_out', '1'); } catch { /* 存不了就算了 */ } clearAll(); return send('/auth/logout', { method: 'POST' }); };
 
-// 一次取多张视图；reload 用于写操作之后刷新
+// 一次取多张视图。缓存里都有的先显示，过了新鲜期的在后台重取。
+// reload 用于写操作之后刷新：到服务器重取（参考数据除外，按数据版本核对）；reload(['a','b']) 只重取这几项（轮询只取会变的）
 export function useViews<T extends Record<string, unknown[]>>(spec: { [K in keyof T]: [string, Record<string, string>?] }, key = '') {
   const [state, set] = useState<{ data?: T; error?: ApiError }>({});
-  const [tick, setTick] = useState(0);
+  const [tick, setTick] = useState<{ n: number; only?: string[] }>({ n: 0 });
   useEffect(() => {
     let live = true;
     const names = Object.keys(spec) as (keyof T)[];
-    Promise.all(names.map((k) => view(spec[k][0], spec[k][1])))
-      .then((rows) => live && set({ data: Object.fromEntries(names.map((k, i) => [k, rows[i]])) as T }))
-      .catch((error) => live && set({ error }));
+    const all = (rows: unknown[]) => Object.fromEntries(names.map((k, i) => [k, shape(spec[k][0], rows[i])])) as T;
+    if (tick.n === 0) {
+      const old = names.map((k) => peek(spec[k][0], spec[k][1] ?? {}));
+      if (old.every((x) => x !== undefined)) set({ data: all(old) });
+    }
+    Promise.all(names.map((k) => load(spec[k][0], spec[k][1] ?? {}, tick.n > 0 && (!tick.only || tick.only.includes(String(k))))))
+      .then((rows) => live && set({ data: all(rows) }))
+      .catch((error) => live && set((s) => (s.data ? s : { error })));
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, tick]);
-  return { ...state, reload: useCallback(() => setTick((tv) => tv + 1), []) };
+  return { ...state, reload: useCallback((only?: unknown) => setTick((tv) => ({ n: tv.n + 1, only: Array.isArray(only) ? only.map(String) : undefined })), []) };
 }
 
 // ---------- 视图的行 ----------
@@ -289,9 +347,11 @@ export interface UnitApiKey { project_id: string; project_code: string; project_
 export interface UnitKeyAccess { id: string; project_id: string; at: string; user_name: string | null }
 // 资源岗直接操作（0298）：新建或删除研究单元 key 的请求，红皇后对账时执行
 // 0390：名义币换得额度后自动登记；op = 'quota' 是按 api_quota 调平台上 key 的额度上限；key_id 是平台上的 key 编号
+// 0592：机器人按编号办理；current_key_id 是中台现在登记的那把 key，api_unit、resource_* 是额度的计价单位和所在平台资源
 export interface UnitKeyOp { id: string; project_id: string; project_code: string; project_name: string; op: 'create' | 'delete' | 'quota';
   status: 'open' | 'done' | 'failed' | 'cancelled'; key_tail: string | null; note: string | null;
-  created_by_name: string | null; created_at: string; done_at: string | null; result: string | null; paused: boolean; key_id?: string | null; api_quota?: string }
+  created_by_name: string | null; created_at: string; done_at: string | null; result: string | null; paused: boolean; key_id?: string | null; api_quota?: string;
+  current_key_id?: string | null; api_unit?: string | null; resource_id?: string | null; resource_name?: string | null }
 // 0390：集群同步程序、API 对账机器人的心跳
 export interface SyncHeartbeat { name: 'cluster' | 'apikey'; label: string; last_at: string; note: string | null; by_name: string | null; stale: boolean }
 // 0391：已批准、待分发的申领（入库后可一键分发）；库存不足时预填的支出草稿
@@ -334,7 +394,8 @@ export interface Project { id: string; code: string; name: string; kind: 'projec
   layer: 'big' | 'paper'; parent_id: string | null; parent_code: string | null; parent_name: string | null; parent_owner_id: string | null; seen: boolean;
   member: boolean; can_roster: boolean; members: number; direct_members: number; owner_scholar_url?: string | null;
   // 研究单元的基本项（0300）；课题的这几项为空
-  unit_status: UnitStatus | null; recruiting: boolean | null; aldine_main: string | null; repo_url: string | null; target_venue: string | null; can_edit_basics: boolean; can_manage_unit: boolean }
+  unit_status: UnitStatus | null; recruiting: boolean | null; aldine_main: string | null; repo_url: string | null; target_venue: string | null; can_edit_basics: boolean; can_manage_unit: boolean;
+  target_due: string | null }
 export type UnitStatus = 'applying' | 'active' | 'ended';
 // 研究目录（0301 api.research_unit）：一行一个研究单元，不带预算数字。本期双周表、连续未登记只算进行中的；最近里程碑目前是最近一轮投稿
 export interface ResearchUnit { id: string; code: string; name: string; topic_id: string | null; topic_code: string | null; topic_name: string | null; owner_id: string | null; owner_name: string | null;

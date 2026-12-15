@@ -39,8 +39,9 @@ export function navGroups(me: NavMe, inTopic: boolean, hrNav: HrNav): NavGroup[]
   // 人事一项：本人看得到至少一栏才列在边栏
   const hrItem = (key: HrItem): Page | false => hrTabs(key, me, hrNav).length ? [`/${key}`, HR_ITEMS[key]] : false;
   return [
-    { key: 'mine', label: t('我的'), home: '/', title: t('我的待办'), note: '',
-      pages: keep(['/path', t('成长主线')], !s.salaryRead && !!me.has_salary && ['/salary', t('工资')], ['/guide', t('使用指南')]), more: [] },
+    // 首页是任务面板（0619）。原来的个人卡片（#/me）撤下（0620）：当日三项、本回合日历、代币在首页，各期记录在成长主线，集群账号、每日卡片在「账号」
+    { key: 'mine', label: t('我的'), home: '/', title: t('任务面板'), note: '',
+      pages: keep(['/path', t('成长主线')], ['/account', t('账号')], !s.salaryRead && !!me.has_salary && ['/salary', t('工资')], ['/guide', t('使用指南')]), more: [] },
     { key: 'research', label: t('研究'), home: '/s-research', title: t('研究纵览'), note: '',
       // 研究三项（第二轮整理第 4 步）：研究目录分三栏（目录、双选、研究单元申请）；双周表在研究单元主页登，不单列；
       // 成果 = 投稿、录用、发表，宣传、论文支持、平行投稿报备从成果页进（这里也照列，纵览页「本组的页」不丢入口）
@@ -149,8 +150,9 @@ const ITEM_TABS: Record<Item, [key: string, label: string, old: string, sees: (s
   funds: [['', t('项目'), 'funds', (s) => s.seesCards], ['cards', t('经费卡'), 'cards', (s) => s.seesCards], ['ledger', t('明细账校准'), 'ledger', (s) => s.seesCards], ['settle', t('结清'), 'settle', (s) => s.seesCards]],
   school: [['', t('报销与入账'), 'school', (s) => s.seesCards], ['procure', t('采购'), 'procure', (s) => s.seesCards]],
   staff: [['', t('人员经费'), 'staff', (s) => s.seesPeople], ['salary', t('工资'), 'salary', (s) => s.salaryRead]],
+  // 主线（0614）：中心负责人布置的主线任务，成员看本人的，中心负责人看全部、布置
   // 轮转（0323）：助理的议题计时与按期完成率。人人可进，本人只看到自己，中心负责人和有人员维护权限的人看到全部
-  tasks: [['', t('任务'), 'tasks', () => true], ['notice', t('群通知记录'), 'group-notice', (s) => s.canNotice], ['rotation', t('轮转'), 'rotation', () => true]],
+  tasks: [['', t('任务'), 'tasks', () => true], ['notice', t('群通知记录'), 'group-notice', (s) => s.canNotice], ['rotation', t('轮转'), 'rotation', () => true], ['main', t('主线'), 'main', () => true], ['meet', t('面谈'), 'meet', () => true]],
   // 规则参数（0403）：人人可看，有 rule.param 的人能改
   admin: [['', t('权限'), 'admin', (s) => s.seesAdmin], ['rules', t('采购与报销要求'), 'rules', (s) => s.seesCards], ['history', t('历史数据'), 'history', () => true], ['polls', t('投票结果'), 'palette', () => true], ['params', t('规则参数'), 'params', () => true], ['audit', t('审计'), 'audit', (s) => s.seesAudit]],
   // 版本（0401）：正则每次上线的记录与更新说明
