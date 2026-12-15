@@ -3112,8 +3112,8 @@ function pgClient(env: Env) {
 // via：经令牌来的请求写「通道:token:<令牌编号>」，如 mcp:token:…、rest:token:…；事务里设 app.channel 与 app.via，审计与 api_call 据此区分本人和智能体（0412）
 async function inTx<T>(c: ReturnType<typeof pgClient>, uid: string | null, via: string | undefined, fn: (sql: postgres.TransactionSql) => Promise<T>): Promise<T> {
   return (await c.sql.begin(async (tx) => {
-    // 直连时切到接口角色 app_api，权限与走 Hyperdrive 时相同；连接账号本身就是 app_api 或无权切换的，不切
-    if (c.direct) await tx`select set_config('role', 'app_api', true) where current_user <> 'app_api' and pg_has_role(current_user, 'app_api', 'SET')`;
+    // 一律切到接口角色 app_api：直连 Supabase 和 NAS 上的库（2026-12-15 起 Hyperdrive 连 NAS 用的是 postgres 账号）都要切；连接账号本身就是 app_api 或无权切换的，不切
+    await tx`select set_config('role', 'app_api', true) where current_user <> 'app_api' and pg_has_role(current_user, 'app_api', 'SET')`;
     const i = via ? via.indexOf(':') : -1;
     // app.sys：没有登录身份的事务（定时任务、回调）。库里借经办人身份办事时，私信仍以「正则」发（0332）
     await tx`select set_config('app.uid', ${uid ?? ''}, true), set_config('app.channel', ${i > 0 ? via!.slice(0, i) : ''}, true), set_config('app.via', ${i > 0 ? via!.slice(i + 1) : ''}, true), set_config('app.sys', ${uid ? '' : 'on'}, true)`;
