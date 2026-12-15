@@ -126,3 +126,64 @@ jobs:
       - name: typecheck
         if: ${{ always() && steps.install.outcome == 'success' }}
         run: npm run typecheck
+  verify_3:
+    name: "server verification"
+    runs-on: ubuntu-latest
+    env:
+      CI: "true"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install dependencies
+        id: install
+        # server/test 引用 worker/src/index.ts，它的 postgres 依赖从 worker/node_modules 找
+        run: |
+          (cd worker && npm ci --no-audit --no-fund)
+          (cd server && npm ci --no-audit --no-fund)
+      - name: typecheck
+        if: ${{ always() && steps.install.outcome == 'success' }}
+        working-directory: "server"
+        run: npx --no-install tsc --noEmit -p .
+      - name: test
+        if: ${{ always() && steps.install.outcome == 'success' }}
+        working-directory: "server"
+        run: npm test
+      - name: build
+        if: ${{ always() && steps.install.outcome == 'success' }}
+        working-directory: "server"
+        run: npm run build
+  verify_4:
+    name: "postgres 17 verification"
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ci-only
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      CI: "true"
+      TEST_PG_URL: postgres://postgres:ci-only@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install dependencies
+        id: install
+        run: |
+          npm ci --no-audit --no-fund
+          (cd web && npm ci --no-audit --no-fund)
+      - name: migrations on plain postgres 17
+        run: DATABASE_URL=$TEST_PG_URL node scripts/migrate.mjs | tail -3
+      - name: test on plain postgres 17
+        timeout-minutes: 60
+        run: node test/pg17/run.mjs 4

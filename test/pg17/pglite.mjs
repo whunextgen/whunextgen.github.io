@@ -42,7 +42,8 @@ export class PGlite {
       const admin = postgres(BASE, { max: 1, onnotice: () => {} });
       try { await admin.unsafe(`create database "${this.name}" template template0 encoding 'UTF8'`); } finally { await admin.end(); }
       const u = new URL(BASE); u.pathname = `/${this.name}`;
-      this.pg = postgres(u.toString(), { max: 1, onnotice: () => {}, types, connection: { TimeZone: 'UTC', DateStyle: 'ISO, MDY', IntervalStyle: 'postgres' } });
+      // unref_sockets：连接只在有查询时挂住进程（PGlite 在进程内，测试跑完不 close 也会退出；真连接要这样才能退出）
+      this.pg = postgres(u.toString(), { max: 1, onnotice: () => {}, types, unref_sockets: true, connection: { TimeZone: 'UTC', DateStyle: 'ISO, MDY', IntervalStyle: 'postgres' } });
       this.tx = new Tx(this.pg);
     })();
   }

@@ -1,0 +1,125 @@
+// 自建服务的平台层：对外地址、Cookie、页面兜底、本机转发、公网转发 Worker 到服务的整条路、定时任务不叠跑。不连数据库。
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { mkdtempSync, writeFileSync, mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { resolveOrigin, rewriteRequest, fixCookies } from '../src/origin.ts';
+import { staticSite } from '../src/static.ts';
+import { httpFetcher, loadConfig } from '../src/platform.ts';
+import { startCron } from '../src/cron.ts';
+import { createApp } from '../src/main.ts';
+import proxy from '../../worker/src/nas-proxy.ts';
+
+let n = 0;
+const t = async (name: string, fn: () => Promise<void> | void) => { await fn(); n++; console.log('ok', name); };
+const SECRET = 'test-proxy-secret-not-real';
+
+await t('公网：口令对上才信 X-Forwarded-Host', () => {
+  const h = { 'x-zhengze-proxy': SECRET, 'x-forwarded-host': 'clain-finance.pages.dev', 'x-forwarded-proto': 'https', host: '127.0.0.1:8787' };
+  assert.deepEqual(resolveOrigin(new Request('http://127.0.0.1:8787/x', { headers: h }), { proxySecret: SECRET, lanOrigins: ['http://10.0.0.5:8787'] }),
+    { origin: 'https://clain-finance.pages.dev', secure: true, via: 'proxy' });
+  // 口令不对：按 Host 算，本机放行
+  const bad = resolveOrigin(new Request('http://127.0.0.1:8787/x', { headers: { ...h, 'x-zhengze-proxy': 'wrong' } }), { proxySecret: SECRET, lanOrigins: ['http://10.0.0.5:8787'] });
+  assert.equal(bad?.origin, 'http://127.0.0.1:8787');
+  assert.equal(bad?.via, 'lan');
+});
+await t('内网：按名单', () => {
+  const o = { proxySecret: SECRET, lanOrigins: ['http://10.0.0.5:8787'] };
+  assert.equal(resolveOrigin(new Request('http://10.0.0.5:8787/', { headers: { host: '10.0.0.5:8787' } }), o)?.origin, 'http://10.0.0.5:8787');
+  assert.equal(resolveOrigin(new Request('http://10.0.0.5:8787/', { headers: { host: 'evil.example:8787' } }), o), null);
+  assert.equal(resolveOrigin(new Request('http://x/', { headers: { host: 'evil.example' } }), { lanOrigins: [] })?.origin, 'http://evil.example');
+});
+await t('改写请求：换成对外地址，去掉口令', () => {
+  const r = rewriteRequest(new Request('http://127.0.0.1:8787/api/v/me?a=1', { headers: { 'x-zhengze-proxy': SECRET } }), { origin: 'https://clain-finance.pages.dev', secure: true, via: 'proxy' });
+  assert.equal(r.url, 'https://clain-finance.pages.dev/api/v/me?a=1');
+  assert.equal(r.headers.get('x-zhengze-proxy'), null);
+});
+await t('内网 http 下 Cookie 去掉 Secure，公网照原样', () => {
+  const h = new Headers(); h.append('set-cookie', 'fp_session=a; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=10'); h.append('set-cookie', 'fp_to=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0');
+  const lan = fixCookies(new Response(null, { headers: h }), { origin: 'http://10.0.0.5:8787', secure: false, via: 'lan' });
+  assert.deepEqual(lan.headers.getSetCookie(), ['fp_session=a; Path=/; HttpOnly; SameSite=Lax; Max-Age=10', 'fp_to=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0']);
+  const pub = fixCookies(new Response(null, { headers: h }), { origin: 'https://clain-finance.pages.dev', secure: true, via: 'proxy' });
+  assert.equal(pub.headers.getSetCookie()[0].includes('Secure'), true);
+});
+
+const dist = mkdtempSync(path.join(tmpdir(), 'zz-dist-'));
+writeFileSync(path.join(dist, 'index.html'), '<!doctype html><title>正则</title>');
+mkdirSync(path.join(dist, 'assets')); writeFileSync(path.join(dist, 'assets', 'a-123.js'), 'console.log(1)');
+writeFileSync(path.join(dist, 'manifest.webmanifest'), '{}');
+await t('页面：文件原样给，前端路由回 index.html，缺的分包 404', async () => {
+  const site = staticSite(dist);
+  const a = await site('/assets/a-123.js', 'GET');
+  assert.equal(a.status, 200); assert.match(a.headers.get('cache-control')!, /immutable/);
+  const r = await site('/unit/mine/biweekly', 'GET');
+  assert.equal(r.status, 200); assert.match(await r.text(), /正则/); assert.equal(r.headers.get('cache-control'), 'no-cache');
+  assert.equal((await site('/assets/old-999.js', 'GET')).status, 404);
+  assert.doesNotMatch(await (await site('/../../../../etc/passwd', 'GET')).text(), /root:/);
+  assert.equal((await site('/manifest.webmanifest', 'GET')).headers.get('content-type'), 'application/manifest+json; charset=utf-8');
+});
+
+// 假的 Aldine：回显 Host、方法、请求体，发两个 Cookie
+const seen: { host?: string; body?: string; cookie?: string }[] = [];
+const aldine = http.createServer((req, res) => {
+  let b = ''; req.on('data', (c) => { b += c; }); req.on('end', () => {
+    seen.push({ host: req.headers.host, body: b, cookie: req.headers.cookie });
+    res.setHeader('set-cookie', ['aldine_session=x; Path=/', 'aldine_oauth_state=y; Path=/']);
+    res.setHeader('content-type', 'application/json');
+    res.end(JSON.stringify({ path: req.url, method: req.method }));
+  });
+});
+await new Promise<void>((ok) => aldine.listen(0, '127.0.0.1', ok));
+const aport = (aldine.address() as any).port;
+await t('本机转发：保留 Host、路径、请求体，多个 Set-Cookie 原样', async () => {
+  const f = httpFetcher(`http://127.0.0.1:${aport}`);
+  const res = await f.fetch(new Request('http://clain-finance.pages.dev/nas/aldine/api/x?y=1', { method: 'POST', body: 'hello', headers: { connection: 'keep-alive' } }));
+  assert.deepEqual(await res.json(), { path: '/nas/aldine/api/x?y=1', method: 'POST' });
+  assert.equal(res.headers.getSetCookie().length, 2);
+  assert.equal(seen.at(-1)!.host, 'clain-finance.pages.dev');
+  assert.equal(seen.at(-1)!.body, 'hello');
+});
+
+// 整条路：转发 Worker → 服务（Hono）→ 业务代码。不连库的几个接口：OIDC 发现文档、飞书登录入口
+const cfg = loadConfig({ ZHENGZE_DB_URL: 'postgres://nobody@127.0.0.1:1/none', SESSION_SECRET: 'test-session-secret-not-real', PROXY_SECRET: SECRET,
+  LAN_ORIGINS: 'http://10.0.0.5:8787', SITE_ORIGIN: 'https://clain-finance.pages.dev', FEISHU_APP_ID: 'test_app', ALDINE_URL: `http://127.0.0.1:${aport}`, NAS_TEST_URL: 'off', WEB_DIST: dist } as any);
+const app = createApp(cfg);
+const vpc = { fetch: async (r: Request) => app.fetch(new Request(r.url.replace(/^http:\/\/[^/]+/, 'http://127.0.0.1:8787'), r)) };
+await t('公网经转发 Worker：登录回调地址按对外地址算', async () => {
+  const res = await proxy.fetch(new Request('https://clain-finance.pages.dev/auth/feishu/login?to=/unit/mine'), { ZHENGZE: vpc, PROXY_SECRET: SECRET });
+  assert.equal(res.status, 302);
+  assert.match(decodeURIComponent(res.headers.get('location')!), /redirect_uri=https:\/\/clain-finance\.pages\.dev\/auth\/feishu\/callback/);
+  assert.ok(res.headers.getSetCookie().every((c) => /Secure/.test(c)));
+});
+await t('内网直连：登录回调用内网地址，Cookie 不带 Secure', async () => {
+  const res = await app.fetch(new Request('http://10.0.0.5:8787/auth/feishu/login', { headers: { host: '10.0.0.5:8787' } }));
+  assert.equal(res.status, 302);
+  assert.match(decodeURIComponent(res.headers.get('location')!), /redirect_uri=http:\/\/10\.0\.0\.5:8787\/auth\/feishu\/callback/);
+  assert.ok(res.headers.getSetCookie().length > 0 && res.headers.getSetCookie().every((c) => !/Secure/.test(c)));
+});
+await t('OIDC：issuer 是对外地址，Aldine 回调也认内网地址', async () => {
+  const res = await app.fetch(new Request('http://10.0.0.5:8787/oidc/.well-known/openid-configuration', { headers: { host: '10.0.0.5:8787' } }));
+  const d = await res.json() as any;
+  assert.equal(d.issuer, 'https://clain-finance.pages.dev/oidc');
+  const { OIDC_CLIENTS } = await import('../../worker/src/index.ts');
+  assert.deepEqual(OIDC_CLIENTS.aldine.redirectUris, ['https://clain-finance.pages.dev/nas/aldine/api/auth/oauth/oidc/callback', 'http://10.0.0.5:8787/nas/aldine/api/auth/oauth/oidc/callback']);
+});
+await t('名单外的 Host 拒绝；页面路径回 index.html', async () => {
+  assert.equal((await app.fetch(new Request('http://x/', { headers: { host: 'evil.example' } }))).status, 421);
+  const r = await app.fetch(new Request('http://10.0.0.5:8787/account', { headers: { host: '10.0.0.5:8787' } }));
+  assert.match(await r.text(), /正则/);
+});
+await t('转发 Worker：服务连不上时给提示页', async () => {
+  const res = await proxy.fetch(new Request('https://clain-finance.pages.dev/', { headers: { accept: 'text/html' } }), { ZHENGZE: { fetch: () => Promise.reject(new Error('down')) }, PROXY_SECRET: SECRET });
+  assert.equal(res.status, 503); assert.match(await res.text(), /正则暂时打不开/);
+});
+await t('定时任务：上一轮没跑完不叠着跑', async () => {
+  let runs = 0, release!: () => void;
+  const quiet = { log() {}, warn() {}, error() {} } as any;
+  const c = startCron(() => { runs++; return new Promise<void>((ok) => { release = ok; }); }, 60_000, quiet);
+  const first = c.runNow(); await c.runNow();
+  assert.equal(runs, 1);
+  release(); await first; c.stop();
+});
+aldine.close();
+console.log(`server: ${n} 项通过`);
+process.exit(0);

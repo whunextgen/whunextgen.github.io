@@ -36,6 +36,7 @@ services:
     volumes:
       - ${ZZ_DATA:-/volume1/docker/zhengze}/pgdata:/var/lib/postgresql/data
       - ./postgres/init:/docker-entrypoint-initdb.d:ro
+      - ./import-supabase.sh:/import/import-supabase.sh:ro     # 首次导入 Supabase 数据用，见 docs/nas-deploy.md
     # 只给本机：app 容器用 host 网络从 127.0.0.1 连；内网其他机器连不到数据库
     ports:
       - "127.0.0.1:${ZZ_PG_PORT:-55432}:5432"
@@ -97,6 +98,18 @@ services:
       - ./backup/backup.sh:/backup.sh:ro
       - ${ZZ_BACKUP:-/volume1/zhengze-backup}:/backup
     networks: [db]
+
+  # 可选：正则自己的隧道（profile own-tunnel）。默认不用：公网入口走 clain-nas 那条现有隧道上新建的 VPC 服务。
+  # 只有中心负责人决定给正则单独开一条隧道时才启用：控制台新建隧道，令牌写进 tunnel.env 的 TUNNEL_TOKEN
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    profiles: [own-tunnel]
+    restart: unless-stopped
+    network_mode: host
+    env_file:
+      - path: ./tunnel.env
+        required: false
+    command: ["tunnel", "--no-autoupdate", "run"]
 
 networks:
   db: {}
