@@ -1,5 +1,5 @@
 // 本机演示登录（DEMO_LOGIN=1）：列出库里的启用账号，点一个就以他的身份登录（签发真正的 fp_session）。
-// 只为截图和本地核对：只在本机地址（127.0.0.1 / localhost）上响应，NAS 上不要开
+// 只为截图和本地核对：只在本机地址（127.0.0.1 / localhost）上响应，NAS 上不要开。连接用 DEMO_DB_URL（能读 app_user 的账号）
 import postgres from 'postgres';
 import { sign, sessionValue, SESSION_TTL } from '../../worker/src/index.ts';
 

@@ -18,7 +18,8 @@ export const API_PATH = /^\/(api|auth|oidc|mcp|feishu|github|nas|public|health|\
 export function createApp(cfg = loadConfig()) {
   const app = new Hono();
   const site = staticSite(cfg.dist);
-  const demo = cfg.demo ? demoLogin((cfg.env as any).PG_POOL_URL, cfg.env.SESSION_SECRET) : null;
+  // 演示登录要读账号表（app_api 读不到），用单独的连接 DEMO_DB_URL（本机演示库的超级用户）
+  const demo = cfg.demo && process.env.DEMO_DB_URL ? demoLogin(process.env.DEMO_DB_URL, cfg.env.SESSION_SECRET) : null;
 
   // 存活探针：不连库（容器健康检查用；连库的检查是 /health）
   app.get('/_live', (c) => c.text('ok'));
