@@ -2448,12 +2448,11 @@ export function vttToText(vtt: string) {
 }
 async function transcriptSync(env: Env) {
   const todo = await withUser(env, null, (sql) => sql`select event_id, zoom_id, minutes_link from public.transcript_todo()`).catch(() => []);
-  let tok: string | null | undefined; let ztok: string | null | undefined; let uAuth: { authorization: string } | null | undefined;
+  let tok: string | null | undefined; let ztok: string | null | undefined; let zdiag: ZoomTokenDiag | undefined; let uAuth: { authorization: string } | null | undefined;
   for (const t of todo) {
     let body: string | null = null; let note = ''; let source: 'feishu' | 'zoom' | null = null;
     if (t.zoom_id) {
       source = 'zoom';
-      let zdiag: ZoomTokenDiag | undefined;
       if (ztok === undefined) { zdiag = await zoomTokenDiag(env); ztok = zdiag.token; }
       if (!ztok) {
         note = zdiag?.message ?? zoomCredentialText(zdiag?.kind ?? null);

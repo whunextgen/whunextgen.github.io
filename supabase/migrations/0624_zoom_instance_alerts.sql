@@ -48,7 +48,8 @@ begin
 end $$;
 
 drop function if exists zoom_instance_attend_save(uuid, uuid, text[], text[]);
-create or replace function zoom_instance_attend_save(p_event uuid, p_instance uuid, p_emails text[], p_names text[]) returns void
+drop function if exists zoom_instance_attend_save(uuid, text, text[], text[]);
+create or replace function zoom_instance_attend_save(p_event uuid, p_instance text, p_emails text[], p_names text[]) returns void
 language plpgsql security definer set search_path = public as $$
 begin
   if app_uid() is not null then raise exception '当前角色不能执行此操作' using errcode = '42501'; end if;
@@ -59,7 +60,8 @@ begin
 end $$;
 
 drop function if exists zoom_instance_transcript_save(uuid, uuid, text, text, text);
-create or replace function zoom_instance_transcript_save(p_event uuid, p_instance uuid, p_source text, p_body text, p_note text) returns void
+drop function if exists zoom_instance_transcript_save(uuid, text, text, text, text);
+create or replace function zoom_instance_transcript_save(p_event uuid, p_instance text, p_source text, p_body text, p_note text) returns void
 language plpgsql security definer set search_path = public as $$
 begin
   if app_uid() is not null then raise exception '当前角色不能执行此操作' using errcode = '42501'; end if;
@@ -69,4 +71,4 @@ begin
   on conflict (event_id, instance_uuid, source) do update set body = excluded.body, note = excluded.note, fetched_at = now();
 end $$;
 
-revoke all on function zoom_credential_alert(uuid, text), zoom_instance_attend_save(uuid, uuid, text[], text[]), zoom_instance_transcript_save(uuid, uuid, text, text, text) from public;
+revoke all on function zoom_credential_alert(uuid, text), zoom_instance_attend_save(uuid, text, text[], text[]), zoom_instance_transcript_save(uuid, text, text, text, text) from public;

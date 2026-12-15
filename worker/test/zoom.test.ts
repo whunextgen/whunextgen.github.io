@@ -35,5 +35,6 @@ ok(zoomCredentialText('missing').includes('未配置'), 'Zoom 凭证未配的提
 ok(zoomCredentialText('expired').includes('过期'), 'Zoom 凭证过期的提示');
 ok(zoomCredentialText('forbidden').includes('权限'), 'Zoom 凭证权限不足的提示');
 eq(zoomInstanceUuid({ uuid: 'uuid-instance-1', id: 'meeting-id-1' }), 'uuid-instance-1', '会议实例编号优先取 uuid');
+eq(zoomInstanceUuid({ uuid: '5wT5Z0B2+A==/abc', id: 'meeting-id-1' }), '5wT5Z0B2+A==/abc', '会议实例编号保留 base64 样式字符');
 ok(zoomInstanceUuid(null) === null, '没有会议实例编号时不写实例表');
 console.log(bad ? `${bad} failed` : `zoom: all passed (${n})`); process.exit(bad ? 1 : 0);
