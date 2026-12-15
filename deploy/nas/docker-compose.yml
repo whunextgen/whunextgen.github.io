@@ -1,0 +1,102 @@
+# 正则自建（中心 NAS，Container Manager 新建项目「zhengze」，与现有的 clain-nas、aldine 两个项目互不相干）。
+# 步骤见 docs/nas-deploy.md。目录约定（可按 NAS 实际卷改，改了同步改 .env 里的路径）：
+#   ${ZZ_DATA}    /volume1/docker/zhengze        —— 本项目：数据库数据、配置
+#   ${ZZ_BACKUP}  /volume1/zhengze-backup        —— 单独的共享文件夹：每晚的数据库备份，留 14 天
+# 密钥只写在本目录的 secrets.env、db.env 里（都不进仓库，见 *.example）。
+name: zhengze
+
+services:
+  postgres:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    env_file: ./db.env                       # POSTGRES_PASSWORD、ZHENGZE_APP_PASSWORD
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: zhengze
+      TZ: UTC                                # 与 Supabase 一致：库里时区 UTC，北京时间由业务函数自己换算
+      PGTZ: UTC
+    command:
+      - postgres
+      - -c
+      - timezone=UTC
+      - -c
+      - shared_buffers=512MB
+      - -c
+      - effective_cache_size=2GB
+      - -c
+      - work_mem=16MB
+      - -c
+      - maintenance_work_mem=128MB
+      - -c
+      - max_connections=60
+      - -c
+      - idle_in_transaction_session_timeout=300000
+      - -c
+      - log_min_duration_statement=2000
+    volumes:
+      - ${ZZ_DATA:-/volume1/docker/zhengze}/pgdata:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    # 只给本机：app 容器用 host 网络从 127.0.0.1 连；内网其他机器连不到数据库
+    ports:
+      - "127.0.0.1:${ZZ_PG_PORT:-55432}:5432"
+    networks: [db]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d zhengze"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    shm_size: 256mb
+
+  app:
+    image: zhengze-app:${ZZ_VERSION:-latest}
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+    # host 网络：一、/nas/aldine 直接转给本机 127.0.0.1:8090（Aldine）、/nas/ 转给 8088（测试页），不经隧道；
+    #            二、中心内网直接开 http://<NAS 内网 IP>:${ZZ_PORT}；
+    #            三、公网入口经隧道（cloudflared，clain-nas 项目里的那条）到本机 ${ZZ_PORT}
+    network_mode: host
+    env_file: ./secrets.env
+    environment:
+      PORT: ${ZZ_PORT:-8787}
+      HOST: 0.0.0.0
+      ALDINE_URL: http://127.0.0.1:8090
+      NAS_TEST_URL: http://127.0.0.1:8088
+    read_only: true
+    tmpfs: [/tmp]
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
+
+  # 迁移：手动跑（docker compose run --rm migrate），以 postgres 超级用户建表、建函数、授权，与 Supabase 上一样
+  migrate:
+    image: zhengze-app:${ZZ_VERSION:-latest}
+    profiles: [tools]
+    depends_on:
+      postgres: { condition: service_healthy }
+    network_mode: host
+    env_file: ./db.env
+    entrypoint: ["/bin/sh", "-c", "DATABASE_URL=postgres://postgres:$${POSTGRES_PASSWORD}@127.0.0.1:${ZZ_PG_PORT:-55432}/zhengze exec node migrate.mjs"]
+
+  # 每晚备份：北京时间 03:30 pg_dump（自定义格式，可单表恢复）到单独的共享文件夹，留 14 天
+  backup:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+    env_file: ./db.env
+    environment:
+      TZ: Asia/Shanghai
+      PGHOST: postgres
+      PGUSER: postgres
+      PGDATABASE: zhengze
+      BACKUP_AT: "03:30"
+      KEEP_DAYS: "14"
+    entrypoint: ["/bin/bash", "/backup.sh"]
+    volumes:
+      - ./backup/backup.sh:/backup.sh:ro
+      - ${ZZ_BACKUP:-/volume1/zhengze-backup}:/backup
+    networks: [db]
+
+networks:
+  db: {}
