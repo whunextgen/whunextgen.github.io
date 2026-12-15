@@ -11,7 +11,10 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
 const files = [...pkg.scripts.test.matchAll(/node (test\/[\w.-]+\.test\.mjs)/g)].map((m) => m[1]);
 const [par = '1', only = ''] = process.argv.slice(2);
+// 自己建角色的测试（如 lock-anon 建 anon、app_api）要在别的测试的迁移建出 app_api 之前、单独先跑
+const makesRoles = (f) => /create role app_api nologin;/.test(readFileSync(path.join(root, f), 'utf8'));
 const list = files.filter((f) => f.includes(only));
+const first = list.filter(makesRoles), rest = list.filter((f) => !makesRoles(f));
 if (!process.env.TEST_PG_URL) { console.error('请设置 TEST_PG_URL'); process.exit(2); }
 
 const run = (f) => new Promise((ok) => {
@@ -24,15 +27,15 @@ const run = (f) => new Promise((ok) => {
 });
 
 const results = [];
+const report = (r) => {
+  results.push(r);
+  console.log(`${r.code === 0 ? 'PASS' : 'FAIL'} ${r.f} (${(r.ms / 1000).toFixed(1)}s)`);
+  if (r.code !== 0) console.log(r.out.split('\n').filter(Boolean).slice(-15).map((l) => '   | ' + l).join('\n'));
+};
+for (const f of first) report(await run(f));
 let next = 0;
 await Promise.all(Array.from({ length: Math.max(1, Number(par)) }, async () => {
-  while (next < list.length) {
-    const f = list[next++];
-    const r = await run(f);
-    results.push(r);
-    console.log(`${r.code === 0 ? 'PASS' : 'FAIL'} ${f} (${(r.ms / 1000).toFixed(1)}s)`);
-    if (r.code !== 0) console.log(r.out.split('\n').filter(Boolean).slice(-15).map((l) => '   | ' + l).join('\n'));
-  }
+  while (next < rest.length) report(await run(rest[next++]));
 }));
 // 收拾没 close 的测试库
 const admin = postgres(process.env.TEST_PG_URL, { max: 1, onnotice: () => {} });

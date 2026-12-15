@@ -182,8 +182,7 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           (cd web && npm ci --no-audit --no-fund)
-      - name: migrations on plain postgres 17
-        run: DATABASE_URL=$TEST_PG_URL node scripts/migrate.mjs | tail -3
-      - name: test on plain postgres 17
+      - name: migrations and tests on plain postgres 17
+        # 每个测试文件在自己的新库里应用全部迁移（scripts/migrate.mjs 的做法见 docs/nas-deploy.md）
         timeout-minutes: 60
         run: node test/pg17/run.mjs 4
