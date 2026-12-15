@@ -1090,6 +1090,16 @@ async function chatSync(env: Env) {
   }
   await withUser(env, null, (sql) => sql`select public.feishu_chat_save(${JSON.stringify(items)}::text::jsonb)`);
 }
+export function calendarFailureTodo(job: any): boolean {
+  return !!job && String(job.status ?? '') === 'failed' && Number(job.attempts ?? 0) >= 5;
+}
+export function minutesShareAlertText(v: any): string | null {
+  const code = String(v?.code ?? v ?? '');
+  return code === '2091005' || code.includes('2091005') ? '妙记没有共享给正则（2091005）：请把妙记共享给正则后重试' : null;
+}
+export function regularCredentialAlertText(): string {
+  return '取不到正则的应用凭证：请在正则飞书设置中检查应用编号和密钥';
+}
 // 中心日历（0383）：设置里存的是编号的直接用。早先填的是名称的，按名称搜：正好一个同名的，用它并把编号存回设置；
 // 同名不止一个的，照旧用第一个同名的、同时通知中心负责人（一天一次）；一个同名的也没有的，这一轮跳过并通知
 export function pickCalendar(items: { calendar_id?: string; summary?: string }[], name: string): { id: string | null; many: boolean } {
@@ -1298,7 +1308,10 @@ async function grantTestSync(env: Env) {
     if (!tok && !mid) {
       const no = meetingNoOf(t.meeting_url);
       if (!no) steps.list = '日程上没有飞书会议号';
-      else if (!tenant) steps.list = '取不到正则的应用凭证';
+      else if (!tenant) {
+        steps.list = '取不到正则的应用凭证';
+        await withUser(env, null, (sql) => sql`select public.regular_credential_alert(${String(t.id)}, 'grant_test')`).catch((e) => console.error('正则凭证告警', e));
+      }
       else {
         const from = Math.floor(new Date(t.starts_at).getTime() / 1000) - 3600, to = Math.floor(Date.now() / 1000);
         const l = await feishu(`/vc/v1/meetings/list_by_no?meeting_no=${no}&start_time=${from}&end_time=${to}&page_size=20`, { headers: tenant }).catch((e) => ({ code: -1, msg: String(e) }));
@@ -2449,14 +2462,17 @@ async function transcriptSync(env: Env) {
       }
       if (uAuth === undefined) uAuth = await directorAuth(env);
       if (!mt) note = '纪要链接不是飞书妙记';
-      else if (!tok && !uAuth) note = '取不到正则的应用凭证';
+      else if (!tok && !uAuth) {
+        note = '取不到正则的应用凭证';
+        await withUser(env, null, (sql) => sql`select public.regular_credential_alert(${t.event_id}::uuid, 'transcript')`).catch((e) => console.error('正则凭证告警', e));
+      }
       else {
         for (const [who, a] of [['中心负责人', uAuth?.authorization], ['正则', tok ? `Bearer ${tok}` : null]] as [string, string | null | undefined][]) {
           if (!a || body) continue;
           const r = await fetch(`https://open.feishu.cn/open-apis/minutes/v1/minutes/${mt}/transcript?need_speaker=true&need_timestamp=true&file_format=txt`, { headers: { authorization: a } }).catch(() => null);
           const ct = r?.headers.get('content-type') ?? '';
           if (r?.ok && !ct.includes('json')) body = await r.text();
-          else { const j = r ? await r.json().catch(() => null) as any : null; note = (note ? note + '；' : '') + `以${who}的身份读，飞书返回 ${j?.code ?? r?.status ?? '无'}：${String(j?.msg ?? '').slice(0, 80)}`; }
+          else { const j = r ? await r.json().catch(() => null) as any : null; const code = j?.code ?? r?.status ?? '无'; note = (note ? note + '；' : '') + `以${who}的身份读，飞书返回 ${code}：${String(j?.msg ?? '').slice(0, 80)}`; if (minutesShareAlertText(code)) await withUser(env, null, (sql) => sql`select public.minutes_share_alert(${t.event_id}::uuid)`).catch((e) => console.error('妙记共享提醒', e)); }
         }
         if (!body) note += '（妙记可能还在生成，或没有这份妙记的读取权限）';
       }
