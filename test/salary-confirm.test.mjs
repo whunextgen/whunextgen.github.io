@@ -1,11 +1,13 @@
-// 0606 工资表加中心负责人确认（议题 #258，反馈 #246 第二点）：财务提交、中心负责人确认后才能支出确认。
+// 0633 工资表加中心负责人确认（议题 #258，反馈 #246 第二点）：财务提交、中心负责人确认后才能支出确认。
 // 只用虚构人员和金额。核对：
 // 一、提交：草稿 → 待中心负责人确认，此后不能改，私信各位中心负责人（人数、合计、链接）；
 // 二、中心负责人确认或退回：任一位确认即可，退回须写原因并回到草稿，各自私信财务岗；
-// 三、编表和提交的人不能自己确认（有另一位中心负责人时）；
+// 三、编表和提交的人不能自己确认（有另一位中心负责人时）；待办和按钮也不给他，全中心只有一位时放行并记一笔；
 // 四、中心负责人未确认不能支出确认；确认后支出确认才计入，本人才能看到工资条；
 // 五、撤回确认后回到草稿，要重新提交、重新确认；
-// 六、视图里的状态、每一步谁何时办的、能否提交/确认/支出确认；MCP 登记；页面、指南、手册、英文词条。
+// 六、视图里的状态、每一步谁何时办的、能否提交/确认/支出确认；MCP 登记；页面、指南、手册、英文词条；
+// 七、提交后劳务也不能改（提报、确认、撤回、重交），approved 不是无出口状态；
+// 八、退回原因不超过 300 字；没有能确认的人时提交就报错；私信和待办按权限点找人。
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
@@ -15,9 +17,10 @@ const q = async (sql, p = []) => (await db.query(sql, p)).rows;
 const one = async (sql, p = []) => (await q(sql, p))[0];
 let n = 0;
 let seq = 0;
+let TODAY = '2026-12-10';   // 后几节要编更晚的月份，验完前面再往后拨
 const user = async (name, role = 'member') => (await one('insert into app_user(name,role,feishu_open_id) values($1,$2,$3) returning id', [name, role, `demo_${++seq}`])).id;
 const person = async (name, uid, status = 'active') => (await one("insert into person(name,user_id,kind,status) values($1,$2,'ra',$3) returning id", [name, uid, status])).id;
-const as = async (uid, fn) => { await q("select set_config('app.uid',$1,false), set_config('app.today','2026-12-10',false)", [uid || '']); await db.exec('set role app_api'); try { return await fn(); } finally { await db.exec('reset role'); } };
+const as = async (uid, fn) => { await q("select set_config('app.uid',$1,false), set_config('app.today',$2,false)", [uid || '', TODAY]); await db.exec('set role app_api'); try { return await fn(); } finally { await db.exec('reset role'); } };
 const raises = async (what, re, uid, sql, p = []) => {
   let err = null;
   try { await as(uid, () => q(sql, p)); } catch (e) { err = e; }
@@ -104,7 +107,14 @@ assert.equal((await view(F, 'salary_month'))[0].status, 'confirmed'); n++;
 // ---------- 六、编表和提交的人不能自己确认 ----------
 await as(D1, () => q("select open_salary_month('2026-12-01', false)"));
 await as(D1, () => q("select add_salary_line('2026-12-01', $1, 'in')", [pm]));
+const d1Before = await outbox(D1), d2Before = await outbox(D2);
 await as(D1, () => q("select submit_salary_month('2026-12-01')"));
+assert.equal(await outbox(D1), d1Before, '编表提交的人自己收不到待确认私信'); assert.equal(await outbox(D2), d2Before + 1, '另一位中心负责人收到私信'); n += 2;
+// 待办和按钮跟 sod_self 同一口径：还有另一位中心负责人时，编表提交的人不列待办、不给确认按钮
+assert.ok((await view(D2, 'my_todo')).some((x) => x.kind === 'salary_confirm' && /2026 年 12 月/.test(x.title)), '另一位中心负责人看到待办'); n++;
+assert.ok(!(await view(D1, 'my_todo')).some((x) => x.kind === 'salary_confirm' && /2026 年 12 月/.test(x.title)), '编表提交的人不列自己这条待办'); n++;
+assert.equal((await view(D1, 'salary_month')).find((x) => mon(x) === '2026-12-01').can_director_decide, false, '提交的人不给确认按钮'); n++;
+assert.equal((await view(D2, 'salary_month')).find((x) => mon(x) === '2026-12-01').can_director_decide, true, '另一位中心负责人有确认按钮'); n++;
 await raises('提交的人不能自己确认', /职责分离/, D1, "select director_decide_salary_month('2026-12-01', true, null)");
 await as(D2, () => q("select director_decide_salary_month('2026-12-01', true, null)"));
 assert.equal((await view(F, 'salary_month')).find((x) => mon(x) === '2026-12-01').status, 'approved'); n++;
@@ -139,5 +149,77 @@ const en = readFileSync('web/src/i18n-en.ts', 'utf8');
 for (const s of ['提交确认', '支出确认', '待中心负责人确认', '中心负责人已确认，待支出确认', '退回原因：{0}']) {
   assert.ok(new RegExp(`"${s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`).test(en), `英文词条：${s}`); n++;
 }
+
+// ---------- 九、提交后劳务也不能改；approved 不是无出口状态 ----------
+TODAY = '2027-07-10';   // 后面几节要编 2027 年的月份
+// 建一行最小的劳务行、两笔虚构劳务（待确认、已退回），用来试打款期间各入口都被挡住
+await db.exec('set session_replication_role = replica');
+const ins = async (sql, p = []) => (await one(sql + ' returning id', p)).id;
+const TM = await ins("insert into card_template (code, name) values ('ZT9', '虚构模板')");
+const LB = await ins("insert into template_subject (template_id, code, name, sort) values ($1,'L','劳务费',1)", [TM]);
+const FP = await ins("insert into fund_project (name, template_id, status) values ('虚构项目甲', $1, 'active')", [TM]);
+const CAT = (await one("select id from budget_category where code = 'LABOR'")).id;
+const PJ = await ins("insert into project (code, name, owner_id, layer) values ('ZP9', '虚构课题九', $1, 'big')", [F]);
+const PB = await ins("insert into project_budget (year, project_id, status) values (2027, $1, 'submitted')", [PJ]);
+const PL = await ins("insert into project_budget_line (budget_id, category_id, purpose, q1, q2, q3, q4, fixed) values ($1,$2,'虚构劳务',3000,0,0,0,3000)", [PB, CAT]);
+const labor = async (status) => ins("insert into labor_entry (month, person_id, line_id, amount, source, status, fund_project_id, subject_id, proposed_by) values ('2027-02-01', $1, $2, 800, 'topic', $3, $4, $5, $6)", [pm, PL, status, FP, LB, F]);
+await db.exec('set session_replication_role = origin');
+await as(F, () => q("select open_salary_month('2027-02-01', false)"));
+await as(F, () => q("select add_salary_line('2027-02-01', $1, 'in')", [pm]));
+const lp = await labor('pending'), lr = await labor('returned');
+await raises('有待确认的劳务不能提交', /本月还有 1 笔课题提报的劳务待确认/, F, "select submit_salary_month('2027-02-01')");
+await as(F, () => q("select decide_labor($1, false, '虚构：换人')", [lp]));
+await as(F, () => q("select submit_salary_month('2027-02-01')"));
+await raises('提交后不能撤回劳务', /已提交中心负责人确认/, F, "select withdraw_labor($1)", [lp]);
+await raises('提交后不能重交劳务', /已提交中心负责人确认/, F, "select resubmit_labor($1, 900, '虚构')", [lr]);
+// 提交后仍留着待确认的劳务（早先的数据）：确认这个入口也挡住，不能让合计在中心负责人看过之后变
+const lq = await labor('pending');
+await raises('提交后不能确认劳务', /已提交中心负责人确认，不能再改/, F, "select decide_labor($1, true, null)", [lq]);
+await q('delete from labor_entry where id = $1', [lq]);
+await raises('待中心负责人确认时不能再提交', /不在草稿状态/, F, "select submit_salary_month('2027-02-01')");
+await as(D2, () => q("select director_decide_salary_month('2027-02-01', true, null)"));
+// 中心负责人已确认、还没支出确认：劳务仍然锁着，支出确认照常走得通（不会因为没有待确认的劳务卡住）
+await raises('中心负责人确认后不能撤回劳务', /已提交中心负责人确认/, F, "select withdraw_labor($1)", [lp]);
+await raises('已确认待支出时不能再提交', /不在草稿状态/, F, "select submit_salary_month('2027-02-01')");
+await raises('已确认待支出时不能再确认一次', /不在待中心负责人确认状态/, D2, "select director_decide_salary_month('2027-02-01', true, null)");
+await as(F, () => q("select confirm_salary_month('2027-02-01')"));
+assert.equal((await view(F, 'salary_month')).find((x) => mon(x) === '2027-02-01').status, 'confirmed', 'approved 状态有支出确认这条路'); n++;
+
+// ---------- 十、退回原因不超过 300 字（与撤回确认同一口径） ----------
+await as(F, () => q("select open_salary_month('2027-03-01', false)"));
+await as(F, () => q("select add_salary_line('2027-03-01', $1, 'in')", [pm]));
+await as(F, () => q("select submit_salary_month('2027-03-01')"));
+await raises('退回原因不超过 300 字', /退回原因不超过 300 个字/, D2, "select director_decide_salary_month('2027-03-01', false, repeat('虚构', 151))");
+await raises('退回原因不超过 300 字时仍然要写', /退回须写明原因/, D2, "select director_decide_salary_month('2027-03-01', false, ' ')");
+
+// ---------- 十一、全中心只有一位中心负责人：放行并记一笔 ----------
+await q('update app_user set active = false where id = $1', [D2]);
+await as(D1, () => q("select open_salary_month('2027-05-01', false)"));
+await as(D1, () => q("select add_salary_line('2027-05-01', $1, 'in')", [pm]));
+await as(D1, () => q("select submit_salary_month('2027-05-01')"));
+assert.ok((await view(D1, 'my_todo')).some((x) => x.kind === 'salary_confirm' && /2027 年 5 月/.test(x.title)), '只有一位中心负责人时，自己提交的也列待办'); n++;
+assert.equal((await view(D1, 'salary_month')).find((x) => mon(x) === '2027-05-01').can_director_decide, true, '只有一位时给确认按钮'); n++;
+await as(D1, () => q("select director_decide_salary_month('2027-05-01', true, null)"));
+assert.equal((await view(D1, 'salary_month')).find((x) => mon(x) === '2027-05-01').status, 'approved', '唯一中心负责人可以确认自己提的'); n++;
+assert.ok(Number((await one("select count(*) v from rbac_log where action = 'self_approve' and summary like '%工资表%'")).v) >= 1, '自己确认自己提交的工资表记了一笔'); n++;
+await q('update app_user set active = true where id = $1', [D2]);
+
+// ---------- 十二、中心没有能确认的人：提交就报错，不会停在没人能确认的状态 ----------
+await q('update app_user set active = false where id = any($1)', [[D1, D2]]);
+await as(F, () => q("select open_salary_month('2027-06-01', false)"));
+await as(F, () => q("select add_salary_line('2027-06-01', $1, 'in')", [pm]));
+await raises('没有能确认的人时不能提交', /还没有能确认工资表的人/, F, "select submit_salary_month('2027-06-01')");
+assert.equal((await view(F, 'salary_month')).find((x) => mon(x) === '2027-06-01').status, 'draft', '提交不了，停在草稿'); n++;
+await q('update app_user set active = true where id = any($1)', [[D1, D2]]);
+
+// ---------- 十三、私信和待办按权限点「确认每月工资表」找人，不只看角色 ----------
+const E = await user('虚构代确认');
+await q("insert into rbac_grant (user_id, role_id, from_date, granted_by) select $1, id, '2026-01-01', $2 from rbac_role where code = 'director'", [E, F]);
+await as(F, () => q("select open_salary_month('2027-07-01', false)"));
+await as(F, () => q("select add_salary_line('2027-07-01', $1, 'in')", [pm]));
+await as(F, () => q("select submit_salary_month('2027-07-01')"));
+assert.equal(await outbox(E), 1, '授权得到确认权的人也收到私信'); n++;
+assert.ok((await view(E, 'my_todo')).some((x) => x.kind === 'salary_confirm' && /2027 年 7 月/.test(x.title)), '授权得到确认权的人也有待办'); n++;
+assert.equal((await view(E, 'salary_month')).find((x) => mon(x) === '2027-07-01').can_director_decide, true, '授权得到确认权的人有确认按钮'); n++;
 
 console.log(`salary-confirm: ${n} assertions passed`); await db.close();

@@ -1,9 +1,11 @@
--- 0606 工资表加中心负责人确认（反馈 #246 第二点，中心负责人 12-10 定；整体上传不做，见 #255）
+-- 0633 工资表加中心负责人确认（反馈 #246 第二点，中心负责人 12-10 定；整体上传不做，见 #255）
 -- 指南：已同步（web/src/guide.tsx「工资：职级、每月工资表与本人工资条」、docs/manual/finance.md、docs/manual/director.md）
 --   财务岗编好当月工资表后点「提交确认」：工资表转为待中心负责人确认，此后不能再改；正则私信各位中心负责人，
---   附当月人数、合计和链接。
+--   附当月人数、合计和链接。确认权看权限点 salary.confirm，私信、待办、按钮都按同一份名单找人；
+--   一个人都没有的时候提交就报错，不会停在没人能确认的状态。
 --   中心负责人（有 salary.confirm 权限）在工资页点「确认」或「退回」：任一位确认即可，编表和提交的人不能自己确认
---   （参照 sod_self）。退回须写原因，回到草稿，私信提交的人；确认后私信提交的人，等财务岗点「支出确认」。
+--   （参照 sod_self）。待办和按钮与 sod_self 同一口径：编表或提交的人不列这条待办、不给按钮，只有全中心就这一位
+--   时放行并记一笔。退回须写原因（不超过 300 字），回到草稿，私信提交的人；确认后私信提交的人，等财务岗点「支出确认」。
 --   财务岗点「支出确认」（confirm_salary_month）：只有中心负责人已确认的月份才能点；之后照 0187 / 0315 / 0362 的逻辑
 --   计入经费卡支出和劳务行，并私信每人工资条，每人只看得到自己的。
 --   unconfirm_salary_month 撤回后回到草稿，要重新走中心负责人确认。
@@ -24,6 +26,13 @@ insert into rbac_role_perm (role_id, perm)
 select r.id, 'salary.confirm' from rbac_role r where r.code = 'director'
 on conflict do nothing;
 
+-- 除本人之外还有没有能确认工资表的人：与 sod_self 同一个判断，待办和按钮据此不给必然被拒绝的那一条
+create function salary_other_confirmer(p_user uuid) returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from app_user u where u.active and u.id <> p_user and user_perm(u.id, 'salary.confirm'))
+$$;
+revoke all on function salary_other_confirmer(uuid) from public;
+grant execute on function salary_other_confirmer(uuid) to app_api;
+
 -- 草稿才能改：待中心负责人确认、中心负责人已确认、已确认都说清楚卡在哪一步
 create or replace function salary_draft(p_month date) returns salary_month language plpgsql stable security definer set search_path = public as $$
 declare m salary_month;
@@ -39,7 +48,7 @@ end $$;
 -- ---------- 二、提交、确认或退回、支出确认 ----------
 -- 财务岗提交：草稿 → 待中心负责人确认，此后不能再改
 create function submit_salary_month(p_month date) returns void language plpgsql security definer set search_path = public as $$
-declare m salary_month; ppl int; tot numeric; d uuid;
+declare m salary_month; ppl int; tot numeric; d uuid; nm int;
 begin
   perform need_perm('salary.manage');
   select * into m from salary_month where month = p_month for update;
@@ -51,10 +60,15 @@ begin
   if exists (select 1 from labor_entry where month = p_month and status = 'pending') then
     raise exception '本月还有 % 笔课题提报的劳务待确认，先确认或退回', (select count(*) from labor_entry where month = p_month and status = 'pending');
   end if;
+  -- 确认权来自 salary.confirm：一个人都没有就提交不了，免得停在没人能确认的状态
+  select count(*)::int into nm from f_perm_holders('salary.confirm');
+  if nm = 0 then raise exception '中心还没有能确认工资表的人：先在「权限」里给中心负责人授予「确认每月工资表」，再提交'; end if;
   update salary_month set status = 'submitted', submitted_by = app_uid(), submitted_at = now(),
     director_by = null, director_at = null, return_note = null
   where month = p_month;
-  for d in select id from app_user where active and role = 'director' loop
+  -- 私信与待办、按钮同一份名单；编表或提交的人自己收不到（全中心只有他一位时照收，sod_self 放行）
+  for d in select x from f_perm_holders('salary.confirm') x
+           where (x <> app_uid() and x is distinct from m.created_by) or not salary_other_confirmer(x) loop
     perform notify_user_link(d, format('待确认：%s 工资表 %s 人，合计 %s 元。请在工资页确认或退回',
       to_char(p_month, 'YYYY-MM'), ppl, to_char(tot, 'FM999,999,990.00')), '#/salary');
   end loop;
@@ -70,6 +84,7 @@ begin
   if not found then raise exception '没有这个月的工资表'; end if;
   if m.status <> 'submitted' then raise exception '工资表不在待中心负责人确认状态'; end if;
   if not p_ok and n is null then raise exception '退回须写明原因'; end if;
+  if length(n) > 300 then raise exception '退回原因不超过 300 个字'; end if;
   -- 编表和提交的人不能自己确认：自己提的不能自己批，全中心只有一位时放行并记一笔
   perform sod_self('salary.confirm', m.submitted_by, '工资表');
   if m.created_by is distinct from m.submitted_by then perform sod_self('salary.confirm', m.created_by, '工资表'); end if;
@@ -143,6 +158,9 @@ end $$;
 select expose('submit_salary_month(date)', 'director_decide_salary_month(date, boolean, text)');
 
 -- ---------- 三、提交后劳务也不能再改 ----------
+-- 改动 labor_entry 的入口都要卡住，不然结余会被事后改掉，或者留下没人能处理的待确认劳务，工资表卡在无出口的状态：
+--   提报 propose_labor、确认或退回 decide_labor、撤回 withdraw_labor、退回后重交 resubmit_labor。
+-- 挂卡只改经费卡、不动金额和状态（学校下达后补），照旧放行；工资条的金额经 salary_draft 卡住。
 do $mig$
 declare d text; o text;
 begin
@@ -152,15 +170,34 @@ begin
   if exists (select 1 from salary_month where month = m and status in ('submitted', 'approved')) then
     raise exception '% 的工资表已提交中心负责人确认，不能再提报', to_char(m, 'YYYY-MM');
   end if;$a$);
-  if d = o then raise exception '0606: propose_labor 没改上'; end if;
+  if d = o then raise exception '0633: propose_labor 没改上'; end if;
   execute d;
+
   d := pg_get_functiondef('public.decide_labor(uuid, boolean, text)'::regprocedure); o := d;
   d := replace(d, $a$  if exists (select 1 from salary_month where month = e.month and status = 'confirmed') then raise exception '工资表已确认，要改请先撤回确认'; end if;$a$,
     $a$  if exists (select 1 from salary_month where month = e.month and status = 'confirmed') then raise exception '工资表已确认，要改请先撤回确认'; end if;
   if exists (select 1 from salary_month where month = e.month and status in ('submitted', 'approved')) then
     raise exception '工资表已提交中心负责人确认，不能再改';
   end if;$a$);
-  if d = o then raise exception '0606: decide_labor 没改上'; end if;
+  if d = o then raise exception '0633: decide_labor 没改上'; end if;
+  execute d;
+
+  d := pg_get_functiondef('public.withdraw_labor(uuid)'::regprocedure); o := d;
+  d := replace(d, $a$  if e.source <> 'topic' or e.status = 'confirmed' then raise exception '已确认的劳务不能撤回'; end if;$a$,
+    $a$  if e.source <> 'topic' or e.status = 'confirmed' then raise exception '已确认的劳务不能撤回'; end if;
+  if exists (select 1 from salary_month where month = e.month and status in ('submitted', 'approved')) then
+    raise exception '% 的工资表已提交中心负责人确认，要改请等确认或退回', to_char(e.month, 'YYYY-MM');
+  end if;$a$);
+  if d = o then raise exception '0633: withdraw_labor 没改上'; end if;
+  execute d;
+
+  d := pg_get_functiondef('public.resubmit_labor(uuid, numeric, text)'::regprocedure); o := d;
+  d := replace(d, $a$  if exists (select 1 from salary_month where month = e.month and status = 'confirmed') then raise exception '% 的工资表已确认，不能再提报', to_char(e.month, 'YYYY-MM'); end if;$a$,
+    $a$  if exists (select 1 from salary_month where month = e.month and status = 'confirmed') then raise exception '% 的工资表已确认，不能再提报', to_char(e.month, 'YYYY-MM'); end if;
+  if exists (select 1 from salary_month where month = e.month and status in ('submitted', 'approved')) then
+    raise exception '% 的工资表已提交中心负责人确认，不能再提报', to_char(e.month, 'YYYY-MM');
+  end if;$a$);
+  if d = o then raise exception '0633: resubmit_labor 没改上'; end if;
   execute d;
 end $mig$;
 
@@ -172,7 +209,7 @@ begin
   d := replace(d, $a$    else '工资表草稿，待确认' end$a$, $a$    when sm.status = 'submitted' then '工资表待中心负责人确认'
     when sm.status = 'approved' then '工资表中心负责人已确认，待支出确认'
     else '工资表草稿，待确认' end$a$);
-  if d = o then raise exception '0606: finmeet_finance 没改上'; end if;
+  if d = o then raise exception '0633: finmeet_finance 没改上'; end if;
   execute d;
 end $mig$;
 
@@ -186,7 +223,9 @@ create or replace view api.salary_month as
          (select count(*)::int from labor_entry e where e.month = m.month and e.status = 'pending') as labor_pending,
          s.name as submitted_by_name, m.submitted_at, d.name as director_by_name, m.director_at, m.return_note,
          (m.status = 'draft' and has_perm('salary.manage') and not m.legacy) as can_submit,
-         (m.status = 'submitted' and has_perm('salary.confirm')) as can_director_decide,
+         (m.status = 'submitted' and has_perm('salary.confirm')
+           and ((m.created_by is distinct from app_uid() and m.submitted_by is distinct from app_uid())
+                or not salary_other_confirmer(app_uid()))) as can_director_decide,
          (m.status = 'approved' and has_perm('salary.manage')) as can_confirm_pay
   from salary_month m left join app_user c on c.id = m.created_by left join app_user f on f.id = m.confirmed_by
   left join app_user s on s.id = m.submitted_by left join app_user d on d.id = m.director_by
@@ -207,6 +246,7 @@ insert into todo_kind (kind, tag, tone, go, sort, daily) values
   ('salary_confirm', '工资表待确认', 'warn', '确认', 79, '工资表待中心负责人确认 {n} 张')
 on conflict (kind) do update set tag = excluded.tag, tone = excluded.tone, go = excluded.go, sort = excluded.sort, daily = excluded.daily;
 
+-- 不列编表或提交的人那条必然被 sod_self 拒绝的待办；全中心就他一位时照列（与 can_director_decide 同一口径）
 create or replace view todo_src_salary_confirm as
   select u.id as user_id, 'salary_confirm'::text as kind, 'salary_month'::text as obj_kind, null::uuid as obj_id,
          format('%s 年 %s 月 工资表 %s 人，合计 %s 元，待中心负责人确认',
@@ -218,6 +258,8 @@ create or replace view todo_src_salary_confirm as
          null::date as due
   from salary_month m
   cross join lateral f_perm_holders('salary.confirm') as u(id)
-  where m.status = 'submitted';
+  where m.status = 'submitted'
+    and ((u.id is distinct from m.created_by and u.id is distinct from m.submitted_by)
+         or not salary_other_confirmer(u.id));
 
 select rebuild_my_todo();
