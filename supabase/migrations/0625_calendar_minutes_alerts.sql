@@ -1,4 +1,5 @@
 -- issue #274：日历写入失败满 5 次进排期人待办；妙记没共享给正则时提醒组织者；取不到正则凭证时协助群告警
+-- 指南：不涉及（同步告警与待办接入不改变指南操作入口或参数）
 -- 新增待办来源按 todo_src_* + rebuild_my_todo() 既有做法接入
 
 create or replace view todo_src_z_calendar_failed as
