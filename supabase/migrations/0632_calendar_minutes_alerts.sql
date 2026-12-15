@@ -37,7 +37,7 @@ begin
   insert into feishu_outbox(target, payload) values ('assist', jsonb_build_object('text', v_text, 'kind', 'alert'));
 end $$;
 
--- 一天一次：妙记没共享给正则时提醒本场组织者共享
+-- 一天一次：妙记没共享给正则时提醒组织者共享
 create or replace function minutes_share_alert(p_event uuid) returns void
 language plpgsql security definer set search_path = public as $$
 declare
