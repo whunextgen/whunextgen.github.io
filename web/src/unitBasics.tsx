@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { rpc, type Project, type UnitStatus } from './api';
 import { ActionDialog, Badge, day, type Field } from './ui';
 import { t } from './i18n';
-import { aldineProjectPath } from './aldine-core';
+import { ALDINE_BASE, aldineProjectPath } from './aldine-core';
 import { topicHref } from './nav';
 import { NasPath } from './nasPath';
 import { AldineManual } from './aldineManual';
@@ -19,7 +19,18 @@ export const unitHref = (id: string, tab?: UnitTab | 'biweekly') => `#/unit/${id
 export const projectHref = (p: { id: string; layer?: string | null }) => p.layer === 'paper' ? unitHref(p.id) : topicHref(p.id);
 export const UnitStatusBadge = ({ s }: { s: UnitStatus | null | undefined }) => s ? <Badge tone={TONE[s]}>{UNIT_STATUS[s]}</Badge> : null;
 
-type Act = { title: string; hint?: string; label: string; danger?: boolean; fields: Field[]; run: (v: Record<string, string>) => Promise<unknown> };
+type Act = { title: string; hint?: ReactNode; label: string; danger?: boolean; fields: Field[]; run: (v: Record<string, string>) => Promise<unknown> };
+
+// 「绑定 Aldine 项目」对话框的说明（0370）：编号从哪里来、稿子在哪里写、怎么交、留空是什么意思。
+// 用户仍找不到怎么把稿子放到 Aldine 上（#336），所以除了本句规则，还写明打开 Aldine、新建项目、地址 /p/ 取编号的步骤，并给出 Aldine 和使用指南的入口。
+// 改这段时同步 guide.tsx 的 aldine 一条和 docs/manual 的研究单元负责人手册、成员通用手册。
+export const bindAldineHint = () => <>
+  {t('一个研究单元绑定一个 Aldine 项目：阶段稿、录用稿只从这个项目交，双周表按它读提交记录，研讨会质疑写成它上面的批注，名单里的人自动共享。')}{' '}
+  {t('编号从哪里来：打开 Aldine 用正则登录，还没有项目的点「新建项目」，模板选「CLAIN arXiv preprint」，稿件写在 main 分支上；项目地址 {0}/p/ 后面那一段就是编号。', { 0: ALDINE_BASE })}{' '}
+  {t('填好编号后，在「本期」点「交本期阶段稿」，选「从 Aldine 选项目」提交。留空即解除绑定。只有负责人和中心负责人可以改。')}{' '}
+  <a href={`${ALDINE_BASE}/`} target="_blank" rel="noreferrer">{t('打开 Aldine')}</a>{' · '}
+  <a href="#/guide/aldine">{t('怎么写稿、交阶段稿')}</a>
+</>;
 
 // extra：基本项里另加的行（毕业论文研究单元的标记，0614，在 mainTask.tsx）
 export function UnitBasics({ unit: u, director, onChange, members, extra }: { unit: Project; director: boolean; onChange: () => void; members?: number; extra?: ReactNode }) {
@@ -40,7 +51,7 @@ export function UnitBasics({ unit: u, director, onChange, members, extra }: { un
       if ((v.target_due ?? '') !== (u.target_due ? day(u.target_due) : '')) await rpc('set_unit_basic', { unit: u.id, field: 'target_due', value: v.target_due || null });
     } };
   const bindAct: Act = { title: t('绑定 Aldine 项目：{name}', { name: u.name }), label: t('保存'),
-    hint: t('一个研究单元绑定一个 Aldine 项目：阶段稿、录用稿只从这个项目交，双周表按它读提交记录，研讨会质疑写成它上面的批注，名单里的人自动共享。填 Aldine 项目地址 /p/ 后面的编号；留空即解除绑定。只有负责人和中心负责人可以改。'),
+    hint: bindAldineHint(),
     fields: [{ name: 'aldine', label: t('Aldine 项目（编号）'), required: false, value: u.aldine_main ?? '' }],
     run: (v) => rpc('set_unit_aldine', { unit: u.id, aldine: (v.aldine ?? '').trim() || null }) };
   const endAct: Act = { title: t('结束研究单元：{name}', { name: u.name }), label: t('结束'), danger: true,
@@ -55,7 +66,8 @@ export function UnitBasics({ unit: u, director, onChange, members, extra }: { un
       <dl className="kv">
         <div><dt>{t('状态')}</dt><dd>{UNIT_STATUS[u.unit_status]}{u.unit_status === 'applying' && <span className="sub2">{t('成立后自动转为进行中')}</span>}</dd></div>
         {u.unit_status === 'active' && <div><dt>{t('在招募')}</dt><dd><a href={unitHref(u.id, 'roster')}>{u.recruiting ? t('打开：出现在双选里，可以表达意向') : t('关上：不收新的意向')}</a></dd></div>}
-        <div><dt>{t('Aldine 项目')}</dt><dd>{u.aldine_main ? <a href={aldineProjectPath(u.aldine_main)} target="_blank" rel="noreferrer">{u.aldine_main}</a> : <span className="sub2" style={{ marginLeft: 0 }}>{t('未绑定')}</span>}</dd></div>
+        <div><dt>{t('Aldine 项目')}</dt><dd>{u.aldine_main ? <a href={aldineProjectPath(u.aldine_main)} target="_blank" rel="noreferrer">{u.aldine_main}</a> : <span className="sub2" style={{ marginLeft: 0 }}>{t('未绑定')}</span>}
+          <span className="sub2"> <a href={`${ALDINE_BASE}/`} target="_blank" rel="noreferrer">{t('打开 Aldine')}</a>{' · '}<a href="#/guide/aldine">{t('怎么写稿、交阶段稿')}</a></span></dd></div>
         <div><dt>{t('代码仓库')}</dt><dd>{u.repo_url ? <a href={u.repo_url} target="_blank" rel="noreferrer">{u.repo_url}</a> : dash}</dd></div>
         <div><dt>{t('目标会议')}</dt><dd>{u.target_venue ?? dash}{u.target_due && <span className="sub2">{t('投稿截止 {0}（北京时间）', { 0: day(u.target_due) })}</span>}</dd></div>
         {extra}
