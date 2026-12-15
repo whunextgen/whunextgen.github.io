@@ -1,5 +1,5 @@
 // 日程里写的 Zoom（0259）、原地改时在群里找原来那条卡片、Zoom 会的卡片
-import { zoomInfo, pickOwnCard, sessionCard, renameTargets, normTitle, rootEventId, feishuErrText } from '../src/index.ts';
+import { zoomInfo, pickOwnCard, sessionCard, renameTargets, normTitle, rootEventId, feishuErrText, zoomCredentialText, zoomInstanceUuid } from '../src/index.ts';
 let bad = 0, n = 0; const ok = (c: unknown, name: string, extra = '') => { n++; if (!c) { bad++; console.log('FAIL', name, extra); } };
 const eq = (a: unknown, b: unknown, name: string) => ok(JSON.stringify(a) === JSON.stringify(b), name, JSON.stringify(a));
 // 线上「AI+人文会议」说明的写法
@@ -31,4 +31,9 @@ ok(feishuErrText({ code: 190014, msg: 'invalid request parameters', error: { fie
 const c = JSON.stringify(sessionCard({ title: '人文社会主题研讨会 · 已开会，请签到', tone: 'todo', fields: [['Zoom 会议号 / 密码', '89971825322 / 123456']],
   buttons: [{ text: '去签到', url: '#/live/x' }, { text: '加入会议', url: 'https://zoom.us/j/89971825322' }] }, {}, 'https://example.test'));
 ok(c.includes('Zoom 会议号 / 密码') && c.includes('89971825322 / 123456') && c.includes('"default_url":"https://zoom.us/j/89971825322"') && !c.includes('vc.feishu.cn'), 'Zoom 会的卡片');
+ok(zoomCredentialText('missing').includes('未配置'), 'Zoom 凭证未配的提示');
+ok(zoomCredentialText('expired').includes('过期'), 'Zoom 凭证过期的提示');
+ok(zoomCredentialText('forbidden').includes('权限'), 'Zoom 凭证权限不足的提示');
+eq(zoomInstanceUuid({ uuid: 'uuid-instance-1', id: 'meeting-id-1' }), 'uuid-instance-1', '会议实例编号优先取 uuid');
+ok(zoomInstanceUuid(null) === null, '没有会议实例编号时不写实例表');
 console.log(bad ? `${bad} failed` : `zoom: all passed (${n})`); process.exit(bad ? 1 : 0);
