@@ -22,6 +22,7 @@ function nativeBody(item: Item, tab: string, arg: string, me: Me): ReactNode | n
   }
   return null;
 }
+const DEFAULT = '__default';   // 默认栏（地址里不写）；不能用 main，任务一项里有「主线」栏叫 main
 export const NATIVE_TABS = new Set(['requests/', 'requests/petty', 'requests/ask', 'tasks/']);
 
 export function NativeItemPage({ me, inTopic, item, tab: tab0, arg }: { me: Me; inTopic: boolean; item: Item; tab: string; arg: string }) {
@@ -36,9 +37,9 @@ export function NativeItemPage({ me, inTopic, item, tab: tab0, arg }: { me: Me; 
     <>
       <PageHeader title={ITEMS[item]} />
       {tabs.length > 1 && (
-        <Tabs value={tab || 'main'} onValueChange={(v) => go(v === 'main' ? '' : v)} className="mb-4">
+        <Tabs value={tab || DEFAULT} onValueChange={(v) => go(v === DEFAULT ? '' : v)} className="mb-4">
           <div className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
-            <TabsList>{tabs.map(([k, label]) => <TabsTrigger key={k || 'main'} value={k || 'main'}>{label}</TabsTrigger>)}</TabsList>
+            <TabsList>{tabs.map(([k, label]) => <TabsTrigger key={k || DEFAULT} value={k || DEFAULT}>{label}</TabsTrigger>)}</TabsList>
           </div>
         </Tabs>
       )}

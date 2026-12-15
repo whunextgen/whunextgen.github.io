@@ -12,11 +12,14 @@ const version = JSON.parse(readFileSync(new URL('../package.json', import.meta.u
 
 // 旧页面的样式只在 [data-legacy] 里生效，放进 @layer legacy（见 scripts/legacy-css.mjs）。新界面的入口 index.css 和 styles/ 下的不处理
 function legacyStyles(): Plugin {
+  const src = fileURLToPath(new URL('./src/', import.meta.url));
   return {
     name: 'legacy-css', enforce: 'pre',
     transform(code, id) {
       const file = id.split('?')[0];
-      if (!/\/web\/src\/.+\.css$/.test(file) || /\/src\/(index\.css|styles\/)/.test(file)) return null;
+      if (!file.startsWith(src) || !file.endsWith('.css')) return null;
+      const rel = file.slice(src.length);
+      if (rel === 'index.css' || rel.startsWith('styles/')) return null;
       return { code: legacyCss(code, file), map: null };
     },
   };

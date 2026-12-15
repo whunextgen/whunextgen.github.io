@@ -80,6 +80,9 @@ jobs:
       - name: build
         if: ${{ always() && steps.install.outcome == 'success' }}
         run: npm run build
+      - name: legacy css scoping tests
+        if: ${{ always() && steps.install.outcome == 'success' }}
+        run: npm test
   verify_2:
     name: "worker verification"
     runs-on: ubuntu-latest
