@@ -1,0 +1,134 @@
+/* 新界面（shadcn/ui + Tailwind CSS v4）的样式入口。
+   层的顺序：theme < base（Tailwind 重置，不进旧页面）< legacy（旧页面的样式，只在 [data-legacy] 里）< components < utilities。
+   旧样式怎么隔开见 scripts/legacy-css.mjs。 */
+@layer theme, base, legacy, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "./styles/preflight.css" layer(base);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+/* 只扫新界面的代码生成工具类：旧页面里与工具类同名的类名（如 hidden、sticky）不会因此多出样式 */
+@source "./app";
+@source "./components";
+@source "./native";
+@source "./routes";
+@source "./lib";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* 主题：配色「朱红 · 冷白」。shadcn 的变量都指向旧样式里的配色变量（--brand、--bg、--paper……），
+   这样配色投票的试用、全站配色设置对新旧页面一起生效 */
+@theme inline {
+  --font-sans: var(--sans);
+  --font-heading: var(--sans);
+  --font-serif: "Instrument Serif", "Songti SC", "Noto Serif SC", serif;
+  --font-mono: var(--mono);
+  --color-brand: var(--brand);
+  --color-brand-soft: var(--brand-soft);
+  --color-gold: var(--gold);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/* 浅色（默认）。--bg、--paper、--ink 等的取值在 styles.css 的 :root */
+:root {
+  --background: var(--bg);
+  --foreground: var(--ink);
+  --card: var(--paper);
+  --card-foreground: var(--ink);
+  --popover: var(--paper);
+  --popover-foreground: var(--ink);
+  --primary: var(--brand);
+  --primary-foreground: #fff;
+  --secondary: var(--track);
+  --secondary-foreground: var(--ink);
+  --muted: var(--raise);
+  --muted-foreground: var(--mute);
+  --accent: color-mix(in srgb, var(--track) 70%, var(--paper));
+  --accent-foreground: var(--ink);
+  --destructive: var(--bad);
+  --border: var(--line);
+  --input: color-mix(in srgb, var(--line) 80%, var(--mute));
+  --ring: var(--brand);
+  --chart-1: var(--brand);
+  --chart-2: var(--gold);
+  --chart-3: var(--blue);
+  --chart-4: var(--ok);
+  --chart-5: var(--mute);
+  --radius: 0.625rem;
+  --sidebar: var(--paper);
+  --sidebar-foreground: var(--ink);
+  --sidebar-primary: var(--brand);
+  --sidebar-primary-foreground: #fff;
+  --sidebar-accent: var(--brand-soft);
+  --sidebar-accent-foreground: var(--brand);
+  --sidebar-border: var(--line);
+  --sidebar-ring: var(--brand);
+}
+
+/* 深色：改的是底层配色变量，旧页面也跟着变（与配色投票里的「朱红 · 深色」同一套取值） */
+.dark {
+  color-scheme: dark;
+  --brand: #ff6b5b; --brand-soft: #3a1f1c;
+  --bg: #111317; --paper: #181a1f; --raise: #1e2127; --track: #262930;
+  --ink: #eceef2; --mute: #a3a9b3; --faint: #a3a9b3; --line: #2a2d34;
+  --btn: #c8372d; --btn-hover: #d9483d; --nav-ink: #cfd3da;
+  --ok: #4cc38a; --warn: #e0b04a; --bad: #ff7b72;
+  --shadow: 0 1px 2px rgba(0,0,0,.3); --lift: 0 10px 28px rgba(0,0,0,.45);
+  --primary-foreground: #1a0d0b;
+  --input: #3a3e47;
+}
+
+@layer base {
+  *:where(:not([data-legacy], [data-legacy] *)) {
+    @apply border-border outline-ring/50;
+  }
+  html { @apply font-sans; }
+  body { @apply bg-background text-foreground; font-size: 14px; line-height: 1.6; -webkit-font-smoothing: antialiased; }
+  button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
+}
+
+/* 窄屏：旧的「遇到问题？」按钮挪到底部五个入口上面 */
+@media (max-width: 767px) {
+  [data-legacy] .feedback-fab { bottom: calc(70px + env(safe-area-inset-bottom)); }
+  [data-legacy] .feedback-toast { bottom: calc(118px + env(safe-area-inset-bottom)); }
+}

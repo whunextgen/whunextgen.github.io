@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { legacyPortalRoot } from './components/legacy';
 import { getResult } from './api';
 import { ALDINE_BASE, aldineProjectOfLink, aldineProjectPath } from './aldine-core';
 import { t, tn } from './i18n';
@@ -381,7 +382,7 @@ export function ViewerDialog({ onClose, children }: { onClose: () => void; child
     onClick={(e) => e.stopPropagation()} onSubmit={(e) => e.stopPropagation()}>
     <button type="button" className="sm ghost pv-close" onClick={() => ref.current?.close()} aria-label={t('关闭')}>{t('关闭')}</button>
     {children}
-  </dialog>, document.body);
+  </dialog>, legacyPortalRoot());
 }
 
 // 「看稿」：从 Aldine 交的阶段稿在正则里看，贴链接的照旧打开链接
