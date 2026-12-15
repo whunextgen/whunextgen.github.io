@@ -1,6 +1,6 @@
 // 在一台真的 Postgres 17 上跑全部数据库测试（与 npm test 同一张清单，只是 PGlite 换成真库）：
 //   TEST_PG_URL=postgres://postgres@127.0.0.1:5432/postgres node test/pg17/run.mjs [并行数，默认 1] [只跑名字含此串的]
-// 每个测试文件各建各的库，跑完删掉。用来确认迁移和业务函数在 NAS 上的普通 Postgres 17 上行为与 PGlite 一致。
+// 每个测试文件各建各的库，跑完删掉。用一台专门的、新初始化的服务器：有的测试自己建 anon 等角色（角色是整台服务器共用的）。用来确认迁移和业务函数在 NAS 上的普通 Postgres 17 上行为与 PGlite 一致。
 import { readFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
