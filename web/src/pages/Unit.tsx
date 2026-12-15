@@ -20,6 +20,7 @@ import { t, tn } from '../i18n';
 import { researchHref, topicHref } from '../nav';
 import { ObjectEvents } from '../objectEvents';
 import { UnitThesis } from '../mainTask';
+import { go as navTo } from '../bridge';
 
 // 研究单元主页（#/unit/<编号>/<标签>）。课题管钱（预算行只在课题上），研究单元管迭代：稿子、币、资源。
 // 本页不显示课题的预算、上限、调剂，只留一栏只读的「用了课题多少元」；设备是课题出资的，列出注明在本单元用的（0302）。各节都取现有视图，数据可见性照各视图的规则。
@@ -48,7 +49,7 @@ export function UnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab: strin
   if (!r) return <><div className="top"><h2>{t('研究单元')}</h2></div><Empty>{t('研究单元不存在或无权查看。')}<a href="#/research">{t('返回研究目录')}</a></Empty></>;
   if (r.layer !== 'paper') { location.replace(topicHref(r.id)); return <Loading />; }
   // 切换标签只换地址不重载整页，复制下来的链接直接到这一栏
-  const go = (k: UnitTab) => { setTab(k); history.replaceState(null, '', unitHref(r.id, k)); };
+  const go = (k: UnitTab) => { setTab(k); navTo(unitHref(r.id, k), true); };
 
   const per = periodOf(today());
   const live = r.unit_status === 'active';
@@ -230,6 +231,6 @@ export function UnitMine({ me: _me, tab }: { me: Me; tab: string }) {
   const mine = data ? data.bw.filter((s) => s.can_fill) : null;
   const to = !mine ? null : mine.length === 1 ? unitHref(mine[0].project_id, tab === 'biweekly' || TABS.some(([k]) => k === tab) ? tab as UnitTab : undefined)
     : mine.length > 1 ? researchHref('dir', 'mine') : '#/s-research';
-  useEffect(() => { if (to) location.replace(to); }, [to]);
+  useEffect(() => { if (to) navTo(to, true); }, [to]);
   return <Loading error={error} />;
 }

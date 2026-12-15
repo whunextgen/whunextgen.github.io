@@ -1,3 +1,4 @@
+import { routeHash, go } from './bridge';
 import { useEffect, useRef, useState } from 'react';
 import { personLabel, rpc, useViews, type Me, type PeoplePick, type PersonPick, type Project, type ProjectMember, type ProjectTag } from './api';
 import { ActionDialog, Badge, Empty, Loading, can, day, num, scrollToAnchor, today, type Field } from './ui';
@@ -50,15 +51,15 @@ export function IteratePage({ me }: { me: Me }) {
   // 提交、修改阶段稿：从 Aldine 选项目或贴链接（0293）
   const [snapFor, setSnapFor] = useState<{ u: Project; s?: Snapshot } | null>(null);
   // 提交报告申请一步办（0275）：#/iterate/apply/<研讨会>/<场次>
-  const [apply, setApply] = useState(() => applyRoute(location.hash));
-  useEffect(() => { const on = () => { const r = applyRoute(location.hash); if (r) setApply(r); }; addEventListener('hashchange', on); return () => removeEventListener('hashchange', on); }, []);
+  const [apply, setApply] = useState(() => applyRoute(routeHash()));
+  useEffect(() => { const on = () => { const r = applyRoute(routeHash()); if (r) setApply(r); }; addEventListener('hashchange', on); return () => removeEventListener('hashchange', on); }, []);
   const [axis, setAxis] = useState('');
   const [unit, setUnit] = useState('');
-  const [deep, setDeep] = useState(() => location.hash === '#/iterate/submit');
+  const [deep, setDeep] = useState(() => routeHash() === '#/iterate/submit');
   const deepRun = useRef<() => void>(undefined);
   useEffect(() => { if (data && deep) { setDeep(false); deepRun.current?.(); } }, [data, deep]);
   // 已经在本页时再点「提交阶段稿」（hash 换成 #/iterate/submit）也要办
-  useEffect(() => { const on = () => { if (location.hash === '#/iterate/submit') setDeep(true); }; addEventListener('hashchange', on); return () => removeEventListener('hashchange', on); }, []);
+  useEffect(() => { const on = () => { if (routeHash() === '#/iterate/submit') setDeep(true); }; addEventListener('hashchange', on); return () => removeEventListener('hashchange', on); }, []);
   if (!data) return <Loading error={error} />;
   const per = periodOf(today());
   const waiting = new Set(data.tags.filter((tv) => tv.proposed).map((tv) => tv.id));
@@ -91,7 +92,7 @@ export function IteratePage({ me }: { me: Me }) {
     const todo = myUnits.filter((u) => !data.snaps.some((x) => x.project_id === u.id && x.period_start === per));
     if (todo.length === 1) setSnapFor({ u: todo[0] });
     else scrollToAnchor('snap-units');
-    history.replaceState(null, '', '#/iterate');
+    go('#/iterate', true);
   };
   const queryAct = (x: Pitch, parent?: Query): Act => ({ title: parent ? t('再次提出：{0}', { 0: parent.body.slice(0, 20) }) : t('记入质疑：{project_name}', { project_name: x.project_name }), label: t('记入'),
     hint: parent ? t('与会者再次提出了相同或类似的质疑，挂在原来那一条下面，这一条继续留着，本期不结算。') : t('与会者当场提出的问题和质疑逐条记入，每条指明针对理、据、体、用中的哪一问。'),
@@ -305,7 +306,7 @@ export function IteratePage({ me }: { me: Me }) {
 
       {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} danger={act.danger} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
       {snapFor && <SnapshotDialog unit={snapFor.u} cur={snapFor.s} uploaded={uploaded(snapFor.s)} history={data.snaps.filter((x) => x.project_id === snapFor.u.id)} roster={roster(snapFor.u)} me={me} period={per} onClose={() => setSnapFor(null)} onDone={reload} />}
-      {apply && <ApplyDialog seminar={apply.seminar} session={apply.session} me={me.id} period={per} onClose={(done) => { setApply(null); if (location.hash.startsWith('#/iterate/apply/')) history.replaceState(null, '', '#/iterate'); if (done) reload(); }} />}
+      {apply && <ApplyDialog seminar={apply.seminar} session={apply.session} me={me.id} period={per} onClose={(done) => { setApply(null); if (routeHash().startsWith('#/iterate/apply/')) go('#/iterate', true); if (done) reload(); }} />}
     </div>
   );
 }

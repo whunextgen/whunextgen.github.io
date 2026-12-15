@@ -1,3 +1,4 @@
+import { routeHash } from '../bridge';
 import { useEffect, useState } from 'react';
 import { rpc, useViews, type Achievement, type Me } from '../api';
 import { ActionDialog, Badge, Empty, Loading } from '../ui';
@@ -45,7 +46,7 @@ const feishuText = (state: string | null, err: string | null) =>
 export function PaperPostPage({ me, seq }: { me: Me; seq?: string }) {
   const director = me.role === 'director';
   // 从成果发起：#/paper-post/from/<成果编号>
-  const fromId = window.location.hash.match(/\/paper-post\/from\/([0-9a-f-]{36})/)?.[1] ?? '';
+  const fromId = routeHash().match(/\/paper-post\/from\/([0-9a-f-]{36})/)?.[1] ?? '';
   const { data, error, reload } = useViews<{ rows: Row[]; setting: Setting[]; supports: Support[]; hf: Hf[]; achs: Achievement[] }>({
     rows: ['paper_post'], setting: ['paper_post_setting'], supports: ['paper_support'], hf: ['hf_account'], achs: ['achievement'],
   });
@@ -60,7 +61,7 @@ export function PaperPostPage({ me, seq }: { me: Me; seq?: string }) {
   const [paperUrl, setPaperUrl] = useState('');
   const target = seq && /^\d+$/.test(seq) ? Number(seq) : null;
   // 卡片上的「我已支持」是 #/paper-post/<号>/support，路由只认前两段，这里看结尾自己判断
-  const wantSupport = /\/support$/.test(window.location.hash);
+  const wantSupport = /\/support$/.test(routeHash());
 
   // 点「我已支持」：一下即完成，不用写内容。作者本人、重复、已截止都由后端报错
   const support = (r: Row) => {

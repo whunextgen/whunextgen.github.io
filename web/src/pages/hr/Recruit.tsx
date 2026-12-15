@@ -1,3 +1,4 @@
+import { routeHash } from '../../bridge';
 import {AppointmentDialog} from './AppointmentDialog';
 import {DirectionRouting} from './DirectionRouting';
 import { CollectionLinkDialog } from './CollectionLinkDialog';
@@ -13,7 +14,7 @@ export function Recruit({me}:{me:Me}){
  const {data,error,reload}=useViews<{apps:Row[];users:Row[];scores:Row[];approvals:Row[];people:Row[];templates:Row[];inbox:Row[];timeline:Row[];invitations:Row[];settings:Row[];replacement:Row[];refusals:Row[];opportunities:Row[];projects:Row[]}>({projects:['project'],opportunities:['hr_interview_opportunity'],replacement:['hr_replacement_option'],refusals:['hr_interview_refusal_balance'],settings:['hr_recruit_settings'],apps:['hr_application'],users:['hr_option'],scores:['hr_score'],approvals:['hr_approval'],people:['hr_people'],templates:['hr_template'],inbox:['hr_inbox'],timeline:['hr_timeline'],invitations:['hr_invitation']});
  const [appointment,setAppointment]=useState<'first'|'second'|null>(null);
  const [schedule,setSchedule]=useState<'collect'|'first_slots'|'second_slots'|null>(null),[formLink,setFormLink]=useState(''),[linkOpen,setLinkOpen]=useState(false);
- const [selected,setSelected]=useState(new URLSearchParams(location.hash.split('?')[1]||'').get('case')||''),[query,setQuery]=useState(''),[tab,setTab]=useState('申请');const a=useActions(reload);if(!data)return <Loading error={error}/>;
+ const [selected,setSelected]=useState(new URLSearchParams(routeHash().split('?')[1]||'').get('case')||''),[query,setQuery]=useState(''),[tab,setTab]=useState('申请');const a=useActions(reload);if(!data)return <Loading error={error}/>;
  const units:[string,string][]=data.projects.filter(x=>x.layer==='paper'&&x.active).sort((x,y)=>String(x.name).localeCompare(String(y.name),'zh')).map(x=>[String(x.id),String(x.name)]);
  const mgr=can(me,'hr.manage'),users=data.users,app=data.apps.find(x=>x.id===selected),teacher=options(users.filter(x=>x.teacher)),userOptions=options(users);
 
