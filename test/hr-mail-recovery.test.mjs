@@ -4,6 +4,8 @@ import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {openLocal} from '../scripts/hr-local-db.mjs';
+import {createMailJobs} from '../scripts/hr-mail-daily.mjs';
+import {extractMailAi} from '../scripts/hr-tokrouter-core.mjs';
 import {hrMailAi} from '../worker/src/hr-tokrouter.ts';
 import worker,{mcp} from '../worker/src/index.ts';
 
@@ -70,6 +72,8 @@ try {
   assert.equal(failed.status,422);
   assert.match((await failed.json()).error,/待补抽/);
   assert.deepEqual(await query('select * from api.hr_mail_recovery_status'),[{mail_id:id,status:'queued'}]);
+  assert.deepEqual(await call(full,'read_view',{view:'hr_mail_recovery_status',filters:{mail_id:id}}),
+    {count:1,rows:[{mail_id:id,status:'queued'}]});
   assert.deepEqual(await run(newcomer,'select * from api.hr_mail_recovery_status'),[]);
   const task=await claim();
   assert.equal((await query('select status from api.hr_mail_recovery_status where mail_id=$1',[id]))[0].status,'running');
@@ -127,6 +131,25 @@ try {
   assert.equal((await query('select hr_register_candidate_from_mail($1,$2) id',[manualMail,{}]))[0].id,manual);
   assert.equal((await query('select source,mail_id from api.hr_talent where id=$1',[manual]))[0].source,'manual');
   assert.deepEqual(await query('select mail_id from api.hr_mail_recovery_status where mail_id=$1',[manualMail]),[]);
+  const backgroundMail=await importMail('fixture-background');
+  const backgroundAttachment=(await query('select hr_store_attachment($1) id',[{
+    mail_id:backgroundMail,mime:'text/plain',filename:'background.txt',base64:Buffer.from('后台虚构附件').toString('base64'),
+  }]))[0].id;
+  const env={HR_MAIL_AI_ENABLED:'manual',HR_MAIL_AI_PROVIDER:'deepseek',DEEPSEEK_API_KEY:'fictional-key'};
+  let status=401;
+  const jobs=createMailJobs(local,{env,extract:(mail,files,onMaterials)=>extractMailAi(mail,files,{
+    provider:'deepseek',apiKey:'fictional-key',fetcher:async()=>new Response('{}',{status}),onMaterials,
+    parse:async file=>({text:Buffer.from(file.base64,'base64').toString('utf8')}),
+  })});
+  await assert.rejects(jobs.extractOne(backgroundMail),/密钥无效/);
+  assert.equal(await claim(),null);
+  assert.match((await query('select extraction_error from api.hr_mail_pending where id=$1',[backgroundMail]))[0].extraction_error,/密钥无效/);
+  status=503;
+  await assert.rejects(jobs.extractOne(backgroundMail),/服务暂不可用/);
+  const backgroundTask=await claim();
+  assert.equal(backgroundTask.attachments[0].id,backgroundAttachment);
+  assert.equal(backgroundTask.attachments[0].text,'后台虚构附件');
+  assert.equal(backgroundTask.attachments_omitted,false);
   console.log('PASS failure queue, MCP token isolation, leases, original evidence, idempotent candidate intake and manual return');
 } finally {
   await local.close();

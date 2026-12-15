@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';import {extractTokRouter,validateExtraction,mailAiConfig} from '../scripts/hr-tokrouter.mjs';
+import assert from 'node:assert/strict';import {extractConfiguredMail,extractTokRouter,isMailAiConfigurationError,validateExtraction,mailAiConfig} from '../scripts/hr-tokrouter.mjs';
 const source='我叫虚构申请人，申请RA，本科在读（虚构学院，金融科技，2028预计毕业）。';
 const data={is_application:true,name:'虚构申请人',email:'fictional@example.invalid',kind:'ra',category:'ra',profile:{education:[{school:'虚构学院',degree:'本科在读',current:true}],summary:'虚构材料'},recommendation:'interview',reason:'具备材料明确陈述的研究基础',evidence:[{field:'kind',quote:'申请RA'}]};
 assert.equal(validateExtraction(data,source).profile.school,'虚构学院');assert.equal(validateExtraction(data,source,['扫描件']).recommendation,'uncertain');
@@ -9,6 +9,8 @@ await assert.rejects(extractTokRouter({body:source},[],{model:'fictional-model',
 await assert.rejects(extractTokRouter({body:source},[],{model:'fictional-model',apiKey:'fictional',fetcher:async()=>({ok:true,json:async()=>({choices:[{finish_reason:'length'}]})})}));
 await assert.rejects(extractTokRouter({body:source},[],{model:'fictional-model',apiKey:'fictional',fetcher:async()=>({ok:false,status:429})}),/请求受限/);
 await assert.rejects(extractTokRouter({body:source},[],{model:' ',apiKey:'fictional',fetcher:async()=>assert.fail('Missing model must fail before calling API')}),/模型 ID/);
+await assert.rejects(extractConfiguredMail({body:source},[],{}),isMailAiConfigurationError);
+await assert.rejects(extractConfiguredMail({body:source},[],{provider:'deepseek'}),isMailAiConfigurationError);
 await assert.rejects(extractTokRouter({body:source},[],{model:'fictional-model',apiKey:'fictional',fetcher:async()=>({ok:false,status:302})}),/重定向/);
 await assert.rejects(extractTokRouter({body:source},[],{model:'fictional-model',apiKey:'fictional',fetcher:async()=>{throw new TypeError('fetch failed')}}),/未收到 TokRouter 响应/);
 assert(request.messages[0].content.includes('最新年度 QS'));
@@ -22,6 +24,17 @@ const mixed = {...data,evidence:[{field:'kind',quote:'申请RA'},{field:'other',
 const grounded = validateExtraction(mixed,['虚构主题',lineWrapped]);
 assert.deepEqual(grounded.evidence,[{field:'kind',quote:'申请\r\nRA'}]);
 assert.equal(grounded.recommendation,'uncertain');
+const unicodeSource = '📎 我叫𠮷\u200b同学，就读于虚构学院。申请\r\nRA，签名𠮷。';
+const unicodeData = {...data,name:'𠮷同学',evidence:[
+ {field:'kind',quote:'申请RA'},
+ {field:'name',quote:'𠮷同学'},
+ {field:'signature',quote:'签 名𠮷'},
+]};
+assert.deepEqual(validateExtraction(unicodeData,unicodeSource).evidence,[
+ {field:'kind',quote:'申请\r\nRA'},
+ {field:'name',quote:'𠮷\u200b同学'},
+ {field:'signature',quote:'签名𠮷'},
+]);
 assert.throws(()=>validateExtraction({...data,evidence:[{field:'kind',quote:'申请RA'}]},['申请','RA']),/无法在邮件正文/);
 let retries = 0;
 const attempts = [];

@@ -34,7 +34,7 @@ const match = (r, f) => !f || Object.entries(f).every(([k, v]) => String(r[k]) =
 const apiMock = {
   useViews: (spec) => ({ data: Object.fromEntries(Object.entries(spec).map(([k, [v, f]]) => [k, (FIX[v] ?? []).filter((r) => match(r, f))])), error: undefined, reload: () => {} }),
   rpc: () => Promise.resolve(null),
-  subjectsOf: () => [], prefetch: () => {}, view: () => Promise.resolve([]), list: (v) => (Array.isArray(v) ? v : []),
+  subjectsOf: () => [], prefetch: () => {}, view: () => Promise.resolve([]), list: (v) => (Array.isArray(v) ? v : []), readPresence: () => null,
   ApiError: class extends Error {}, personLabel: (x) => String(x?.name ?? x ?? ''),
 };
 const cache = new Map();
@@ -59,7 +59,8 @@ const nav = load(path.join(SRC, 'nav.ts'));
 const { ResearchDir, MilestonesPage, RESEARCH_TAB_NAMES, OUTCOME_LINKS } = load(path.join(SRC, 'pages/Research.tsx'));
 const { UnitPage, UnitMine } = load(path.join(SRC, 'pages/Unit.tsx'));
 const { ApplyPage } = load(path.join(SRC, 'pages/Apply.tsx'));
-const { Home } = load(path.join(SRC, 'pages/Home.tsx'));
+const { MyHome } = load(path.join(SRC, 'pages/MyHome.tsx'));
+const { AccountPage } = load(path.join(SRC, 'pages/MyAccount.tsx'));   // 0620 起首页就是任务面板（原「我的 › 卡片」撤下）
 const html = (el) => { replaced.length = 0; return renderToStaticMarkup(el); };
 const h = React0.createElement;
 const tabsOf = (s) => [...s.matchAll(/<button role="tab" aria-selected="(true|false)"[^>]*>([^<]+)<\/button>/g)].map((m) => [m[2], m[1] === 'true']);
@@ -183,14 +184,16 @@ assert.ok(readFileSync('web/src/pages/Biweekly.tsx', 'utf8').includes("rpc('save
 const todoOf = async (who) => (await as(ME[who].id, () => q("select kind, obj_id, link from api.my_todo where kind like 'biweekly%' order by link")));
 assert.deepEqual((await todoOf('两单元成员')).map((r) => [r.kind, r.obj_id, r.link]), [['biweekly_open', U2, `#/unit/${U2}/biweekly`]], '库里的待办：该登的单元一条（已登的单元一不列），链到那个单元主页的双周表'); n++;
 assert.deepEqual(await todoOf('旁人'), [], '库里的待办：不在研究单元里的没有双周表'); n++;
-const home = async (who) => { FIX = await fixFor(ME[who].id); return html(h(Home, { me: ME[who], view: 'mine' })); };
+const home = async (who) => { FIX = await fixFor(ME[who].id); // 首页任务面板在 effect 里挂事件；只在渲染时给个 window 空壳（常驻会让 PGlite 当成浏览器）
+  globalThis.window = { addEventListener() {}, removeEventListener() {}, setTimeout, clearTimeout, location: { hash: '' } };
+  try { return html(h(MyHome, { me: ME[who], tab: 'turn' })); } finally { delete globalThis.window; } };
 s = await home('两单元成员');
-assert.ok(s.includes(`href="#/unit/${U2}/biweekly"`) && s.includes('今天是登记日：虚构单元二'), '待办：该登的单元一条，链到那个单元主页的双周表'); n++;
+assert.ok(s.includes(`href="#/unit/${U2}/biweekly"`) && s.includes('双周表 · 虚构单元二'), '待办（任务 · 本期）：该登的单元一条，链到那个单元主页的双周表'); n++;
 assert.ok(!s.includes(`href="#/unit/${U1}/biweekly">登记`) && !s.includes('href="#/biweekly"'), '已登的不再列；不再链到双周表页'); n++;
 assert.ok(!/#\/unit\/[0-9a-f-]{36}\/biweekly/.test(await home('旁人')), '不在研究单元里的没有双周表待办'); n++;
-// 六、首页待办有「集群账号」一栏：不在研究单元里也能登记或申请（议题 #234）
-const outsider = await home('旁人');
-assert.ok(outsider.includes('集群账号 · GPU 集群的登录用户名') && outsider.includes('登记本人的集群用户名'), '我的待办有集群账号一栏，还没有研究单元也能登记'); n++;
+// 六、「集群账号」一栏：不在研究单元里也能登记或申请（议题 #234）；0620 起在「我的 › 账号」
+FIX = await fixFor(X); const outsider = html(h(AccountPage, { me: ME.旁人 }));
+assert.ok(outsider.includes('集群账号') && outsider.includes('GPU 集群的登录用户名') && outsider.includes('登记本人的集群用户名'), '我的 › 账号有集群账号一栏，还没有研究单元也能登记'); n++;
 assert.ok(outsider.includes('申请集群账号'), '还没有集群账号的可以申请'); n++;
 const mine = async (who, tab = 'biweekly') => { FIX = await fixFor(ME[who].id); html(h(UnitMine, { me: ME[who], tab })); return replaced[0]; };
 assert.equal(await mine('单元负责人'), '#/research/mine', '负责两个研究单元：到研究目录「我参与的」'); n++;
@@ -201,8 +204,8 @@ assert.equal(await mine('两单元成员', 'roster'), `#/unit/${U1}/roster`, '�
 assert.equal(await mine('旁人'), '#/s-research', '不在研究单元里：到研究纵览（全中心的双周表汇总）'); n++;
 assert.equal(await mine('财务岗'), '#/s-research', '财务岗看汇总在研究纵览'); n++;
 assert.ok(/const unitR = route\.match\(\/\^\\\/unit\\\/\(\[0-9a-f-\]\{36\}\|mine\)/.test(main) && main.includes("unitR[1] === 'mine' ? <UnitMine"), '#/unit/mine 有路由'); n++;
-const card = readFileSync('web/src/card.tsx', 'utf8');
-assert.ok(card.includes('href="#/unit/mine/biweekly"'), '首页卡片的「双周表 →」到本人研究单元的双周表'); n++;
+const panel = readFileSync('web/src/pages/MyHome.tsx', 'utf8');   // 0620：原个人卡片（card.tsx）撤下，入口在首页任务面板
+assert.ok(panel.includes('href="#/unit/mine/biweekly"'), '首页任务面板的「双周表」到本人研究单元的双周表'); n++;
 
 // ---------- 六、旧地址 ----------
 const src = main.slice(main.indexOf('export function movedRoute'), main.indexOf('\n}\n', main.indexOf('export function movedRoute')) + 2)

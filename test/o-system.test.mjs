@@ -59,7 +59,7 @@ await call(null, 'select session_logout()');                                    
 
 // ---------- 三、起始日期参数 ----------
 const sp = await call(M, "select key, kind, value from api.rule_param where grp = '起始日期' order by sort");
-assert.deepEqual(sp.map((r) => r.key), ['daily_from', 'signin_only_from', 'snapshot_notice_from', 'council_live_from', 'schedule_live_from', 'agenda_from']); n++;
+assert.deepEqual(sp.map((r) => r.key), ['daily_from', 'signin_only_from', 'snapshot_notice_from', 'council_live_from', 'schedule_live_from', 'agenda_from', 'progress_dual_from']); n++;
 assert.ok(sp.every((r) => r.value !== null)); n++;                                                     // 迁移里写的数都看得到
 await call(D, "select set_rule_param('daily_from', '\"2026-12-14\"'::jsonb)");
 assert.equal((await one("select value #>> '{}' v from path_param where key = 'daily_from'")).v, '2026-12-14'); n++;

@@ -1,6 +1,6 @@
 // Fictional preview. --mail-ai enables manual calls to the selected model with fictional emails.
 import {existsSync} from 'node:fs';
-import {mkdtemp} from 'node:fs/promises';
+import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {resolve} from 'node:path';import {openLocal,root} from './hr-local-db.mjs';import {startLocal} from './hr-local.mjs';
 const mailAiPreview=process.argv.includes('--mail-ai');
@@ -26,4 +26,15 @@ await l.run(hr,async tx=>{
 });await l.close();const app=await startLocal({port:mailAiPreview?0:5183,dataDir:dir,simulateLogin:true,
  gmailSetupEnabled:!mailAiPreview,portalMailAiEnabled:mailAiPreview});
 console.log('新版整合人事预览 http://127.0.0.1:'+app.port+'/__local');
-for(const signal of ['SIGINT','SIGTERM'])process.on(signal,async()=>{await app.close();process.exit(0);});
+let closing=false;
+for(const signal of ['SIGINT','SIGTERM'])process.on(signal,async()=>{
+ if(closing)return;
+ closing=true;
+ try {
+  await app.close();
+  if(mailAiPreview)await rm(dir,{recursive:true,force:true});
+ } catch(error) {
+  console.error('预览清理失败：',error.message);
+  process.exitCode=1;
+ }
+});

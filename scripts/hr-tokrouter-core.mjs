@@ -1,6 +1,8 @@
 import rules from '../web/src/pages/hr/screening-rules.json' with {type:'json'};
 export class ExtractionError extends Error {}
-export const isMailAiConfigurationError = error => error instanceof ExtractionError && [401,402,403,404].includes(error.status);
+class MailAiConfigurationError extends ExtractionError {}
+export const isMailAiConfigurationError = error => error instanceof MailAiConfigurationError ||
+ (error instanceof ExtractionError && [401,402,403,404].includes(error.status));
 class EvidenceError extends ExtractionError {}
 
 const whitespace = /[\s\u00ad\u200b\u2060]/gu;
@@ -14,6 +16,7 @@ function originalExcerpt(sources, quote) {
  for (const text of sources) {
   const start = withoutWhitespace(text).indexOf(target);
   if (start < 0) continue;
+  // Deliberately match UTF-16 code units to align with indexOf and slice.
   const characters = [...text.matchAll(/[^\s\u00ad\u200b\u2060]/g)];
   const excerpt = text.slice(characters[start].index, characters[start + target.length - 1].index + 1);
   if (excerpt.length <= 2000) return excerpt;
@@ -64,11 +67,11 @@ export function mailAiConfig(env) {
 }
 
 export async function extractMailAi(mail,attachments,{provider,apiKey,model,fetcher=fetch,parse,onUsage,onMaterials}={}) {
- if (!isMailAiProvider(provider)) throw new ExtractionError('请选择支持的抽取服务商');
+ if (!isMailAiProvider(provider)) throw new MailAiConfigurationError('请选择支持的抽取服务商');
  const service = MAIL_AI_PROVIDERS[provider];
  apiKey = apiKey?.trim();
  model = model?.trim() || service.defaultModel;
- if (!apiKey || !model) throw new ExtractionError('请配置 '+service.label+' API 密钥和模型 ID');
+ if (!apiKey || !model) throw new MailAiConfigurationError('请配置 '+service.label+' API 密钥和模型 ID');
  const warnings=[],parts=[],fileWarnings=[];
  for(const file of attachments.slice(0,5)){
   const parsed=await parse(file);

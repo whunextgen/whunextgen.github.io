@@ -1,5 +1,5 @@
 -- 指南：已同步（人事智能体补抽令牌与失败邮件办理）
-alter table api_token drop constraint api_token_scope_check;
+alter table api_token drop constraint if exists api_token_scope_check;
 alter table api_token add constraint api_token_scope_check
   check (scope in ('full','talent_ingest','mail_sync','mail_delivery','mail_recovery'));
 
