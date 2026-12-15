@@ -117,7 +117,8 @@ function Manage({ me }: { me: Me }) {
             : cur.status === 'submitted' ? <><Badge tone="warn">{t('待中心负责人确认')}</Badge> {cur.submitted_by_name ?? ''} {bj(cur.submitted_at)}</>
             : <Badge tone="warn">{t('草稿')}</Badge>}{cur.note && <span className="sub2"> {cur.note}</span>}{cur.return_note && <span className="sub2"> {t('退回原因：{0}', { 0: cur.return_note })}</span>}</p>
           {edit && cur.status === 'draft' && <p className="hint">{t('编好后点「提交确认」：工资表转为待中心负责人确认，此后不能再改；中心负责人确认后，财务岗再点「支出确认」才计入支出。')}</p>}
-          {edit && <div className="acts">
+          {/* 中心负责人的「确认」「退回」只看 can_director_decide（salary.confirm，服务端算），不挂在编表权限 salary.manage 上 */}
+          {(edit || cur.can_director_decide) && <div className="acts">
             {draft && <button className="sm" disabled={addable.length === 0} onClick={() => setAct({ title: t('列入 {0} 工资表', { 0: ym(cur.month) }), hint: t('可一次勾选多人，金额取各人当前职级的基本工资。只列出已定职级、还没列入本月的人员。'), fields: [
               { name: 'people', label: t('人员'), type: 'multi', options: addable.map((p) => [p.id, t('{name}（{grade_label}）', { name: p.name, grade_label: p.grade_label })]) }, { name: 'campus', label: t('校内或校外'), options: [['in', t('校内')], ['out', t('校外')]], value: 'in' }],
               run: async (v) => { const ids = v.people.split(',').filter(Boolean); if (ids.length === 0) throw new Error(t('请至少勾选一人'));
@@ -137,7 +138,9 @@ function Manage({ me }: { me: Me }) {
               run: () => rpc('confirm_salary_month', { month: cur.month }) })}>{t('支出确认')}</button>}
             {draft && <button className="sm ghost danger" onClick={() => setAct({ title: t('删除 {0} 工资表', { 0: ym(cur.month) }), hint: t('草稿连同名单一起删除。'), fields: [], danger: true, submit: t('删除'),
               run: async () => { await rpc('delete_salary_month', { month: cur.month }); setSel(null); } })}>{t('删除草稿')}</button>}
-            {cur.status === 'confirmed' && !cur.legacy && <button className="sm ghost" onClick={() => setAct({ title: t('撤回确认 {0} 工资表', { 0: ym(cur.month) }), hint: t('撤回后本人暂时看不到这个月的工资条，改完要重新提交中心负责人确认。原因会记在工资表上。'),
+            {edit && (cur.status === 'confirmed' || cur.status === 'approved') && !cur.legacy && <button className="sm ghost" onClick={() => setAct({ title: t('撤回确认 {0} 工资表', { 0: ym(cur.month) }),
+              hint: cur.status === 'approved' ? t('中心负责人已确认、还没支出确认：撤回后回到草稿，还没计入支出，不用先支出确认再冲回；改完要重新提交中心负责人确认。原因会记在工资表上，并私信确认的中心负责人。')
+                : t('撤回后本人暂时看不到这个月的工资条，改完要重新提交中心负责人确认。原因会记在工资表上。'),
               fields: [{ name: 'note', label: t('撤回原因'), type: 'area' }], run: (v) => rpc('unconfirm_salary_month', { month: cur.month, note: v.note }) })}>{t('撤回确认')}</button>}
           </div>}
           {draft && blocked && <p className="hint">{blocked}</p>}
