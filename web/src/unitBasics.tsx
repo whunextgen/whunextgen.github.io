@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { rpc, type Project, type UnitStatus } from './api';
 import { ActionDialog, Badge, day, type Field } from './ui';
 import { t } from './i18n';
-import { aldineProjectPath } from './aldine-core';
+import { ALDINE_BASE, aldineProjectPath } from './aldine-core';
 import { topicHref } from './nav';
 import { NasPath } from './nasPath';
 import { AldineManual } from './aldineManual';
@@ -19,7 +19,7 @@ export const unitHref = (id: string, tab?: UnitTab | 'biweekly') => `#/unit/${id
 export const projectHref = (p: { id: string; layer?: string | null }) => p.layer === 'paper' ? unitHref(p.id) : topicHref(p.id);
 export const UnitStatusBadge = ({ s }: { s: UnitStatus | null | undefined }) => s ? <Badge tone={TONE[s]}>{UNIT_STATUS[s]}</Badge> : null;
 
-type Act = { title: string; hint?: string; label: string; danger?: boolean; fields: Field[]; run: (v: Record<string, string>) => Promise<unknown> };
+type Act = { title: string; hint?: ReactNode; label: string; danger?: boolean; fields: Field[]; run: (v: Record<string, string>) => Promise<unknown> };
 
 // extra：基本项里另加的行（毕业论文研究单元的标记，0614，在 mainTask.tsx）
 export function UnitBasics({ unit: u, director, onChange, members, extra }: { unit: Project; director: boolean; onChange: () => void; members?: number; extra?: ReactNode }) {
@@ -40,7 +40,10 @@ export function UnitBasics({ unit: u, director, onChange, members, extra }: { un
       if ((v.target_due ?? '') !== (u.target_due ? day(u.target_due) : '')) await rpc('set_unit_basic', { unit: u.id, field: 'target_due', value: v.target_due || null });
     } };
   const bindAct: Act = { title: t('绑定 Aldine 项目：{name}', { name: u.name }), label: t('保存'),
-    hint: t('一个研究单元绑定一个 Aldine 项目：阶段稿、录用稿只从这个项目交，双周表按它读提交记录，研讨会质疑写成它上面的批注，名单里的人自动共享。填 Aldine 项目地址 /p/ 后面的编号；留空即解除绑定。只有负责人和中心负责人可以改。'),
+    hint: <>
+      <div>{t('一个研究单元绑定一个 Aldine 项目：阶段稿、录用稿只从这个项目交，双周表按它读提交记录，研讨会质疑写成它上面的批注，名单里的人自动共享。填 Aldine 项目地址 /p/ 后面的编号；留空即解除绑定。只有负责人和中心负责人可以改。')}</div>
+      <div>{t('研究单元成立时，正则已按中心模板「CLAIN arXiv preprint」在 Aldine 里建好项目并绑定，页首显示的就是它的编号。还没有的，')}<a href={`${ALDINE_BASE}/`} target="_blank" rel="noreferrer">{t('打开 Aldine')}</a>{t('用正则登录，新建项目时模板选「CLAIN arXiv preprint」，把稿子放进 main 分支（已有稿件写进 main.tex，图片和参考文献放在同一个项目里），再把项目地址 /p/ 后面那一段填在这里。')}</div>
+    </>,
     fields: [{ name: 'aldine', label: t('Aldine 项目（编号）'), required: false, value: u.aldine_main ?? '' }],
     run: (v) => rpc('set_unit_aldine', { unit: u.id, aldine: (v.aldine ?? '').trim() || null }) };
   const endAct: Act = { title: t('结束研究单元：{name}', { name: u.name }), label: t('结束'), danger: true,
@@ -62,6 +65,12 @@ export function UnitBasics({ unit: u, director, onChange, members, extra }: { un
         <NasPath project={u.id} />
         {members != null && <div><dt>{t('名单人数')}</dt><dd><a href={unitHref(u.id, 'roster')}>{t('{n} 人', { n: members })}</a></dd></div>}
       </dl>
+      <p className="hint" style={{ margin: '0 0 8px' }}>
+        {u.aldine_main
+          ? <>{t('稿子写在 Aldine 的这个项目里：')}<a href={aldineProjectPath(u.aldine_main)} target="_blank" rel="noreferrer">{t('在 Aldine 里打开写稿')}</a>{t('，把稿子放在 main 分支；交阶段稿时选「从 Aldine 选项目」，选这个项目。')}</>
+          : <>{t('还没有绑定 Aldine 项目，稿子还没有地方写：')}<a href={`${ALDINE_BASE}/`} target="_blank" rel="noreferrer">{t('打开 Aldine')}</a>{t('用正则登录，按「CLAIN arXiv preprint」模板新建项目，把稿子放进 main 分支；建好后由负责人点「绑定 Aldine 项目」填项目地址 /p/ 后面的编号。')}</>}
+        {' '}<a href="#/guide/aldine">{t('怎么在 Aldine 里写稿、交阶段稿')}</a>
+      </p>
       <AldineManual unit={u.id} />
       <div className="ir-acts">
         {canEdit && <button className="sm ghost" onClick={() => setAct(editAct)}>{t('修改基本项')}</button>}

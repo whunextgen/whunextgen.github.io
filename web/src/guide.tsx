@@ -6,10 +6,10 @@ import { t, tn } from './i18n';
 
 // 使用指南：常用事项的简要步骤。带截图的完整手册在飞书 CLAIN 知识库「七、正则使用手册」，正文源文件在 docs/manual/。
 // 改动成员可见的流程时，同一个 PR 里更新这里的条目和 docs/manual 对应手册，见 docs/user-guide-maintenance.md。
-export const GUIDE_REVIEWED = '2026-12-14';
+export const GUIDE_REVIEWED = '2026-12-15';
 // 指南核对到的迁移编号：比这个新的迁移文件，须在文件里写一行「-- 指南：已同步（…）」或「-- 指南：不涉及（原因）」，
 // 或把这里改成新的编号（test/guide-review.test.mjs 检查；第三轮各线的迁移块到 0589 为止已按约定写明）
-export const GUIDE_MIGRATION = '0589';
+export const GUIDE_MIGRATION = '0623';
 const WIKI = 'https://ucnbt9604qtb.feishu.cn/wiki/';
 // 按角色分册的完整手册：[书名, 适合谁、讲什么]。知识库节点编号在设置里（0383 的 manual_nodes，中心负责人在「设置 · 飞书」里改），这里不写
 export const MANUALS: Record<string, [string, string]> = {
@@ -115,7 +115,8 @@ export const GUIDE_TOPICS: Topic[] = [
     note: t('个人试做的两周阶段检查，不等同于研究单元双周表，不会开放额外的双周表补登日期。清单只作提示，不改变原有提交时限和办结规则。') },
   { id: 'aldine', more: ['member', 'unit'], title: t('Aldine 写稿与交阶段稿：登录、新建、分享、接 Claude、提交、放映'), who: t('研究单元名单内成员和研究单元负责人'), entry: ['/iterate', t('迭代')],
     steps: [t('登录：打开 https://clain-finance.pages.dev/nas/aldine/ ，选用正则登录，一键登录，不另设密码。Aldine 里的名字取自正则，提交阶段稿时按这个名字对应研究单元名单，请不要改成别的。'),
-      t('新建项目：在 Aldine 新建项目，模板选「CLAIN arXiv preprint」，起好名字。一个研究单元的稿件放在一个项目里，主稿在 main 分支。'),
+      t('项目：一个研究单元的稿件放在一个项目里，主稿在 main 分支。研究单元成立时，正则已按中心模板「CLAIN arXiv preprint」在 Aldine 里建好项目并绑定，研究单元主页「研究单元基本项」的「Aldine 项目」一行就是它，点编号直接打开；还没有的，在 Aldine 新建项目，模板选「CLAIN arXiv preprint」，建好后请负责人在研究单元主页点「绑定 Aldine 项目」，填项目地址 /p/ 后面的编号。'),
+      t('把稿子放进 Aldine：打开这个项目，用正则登录后即可编辑；已有的稿件写进 main 分支（主稿 main.tex，图片和参考文献放在同一个项目里），编得出 PDF 就能交阶段稿。研究单元主页「Aldine 项目」一行下面写着进哪里写稿。'),
       t('分享给研究单元成员：在项目的分享设置里邀请研究单元名单里的成员；对方在正则里没有登记邮箱的，发共享链接给他打开一次。分享后大家在 Aldine 里一起改，提交阶段稿时也都能选到这个项目。'),
       t('接 Claude：在终端运行 claude mcp add --transport http aldine https://clain-finance.pages.dev/nas/aldine/mcp ，再在 Claude Code 里输入 /mcp，选 aldine 授权（用正则登录）。之后 Claude 以「Assistant」身份提交，记在发起的人名下。'),
       t('从 Aldine 交阶段稿：在「研究 › 迭代」本研究单元那一行点「提交阶段稿」（报告申请对话框里也可以当场交），选「从 Aldine 选项目」，选项目；对话框写明默认交本期 main 上最新的一次提交（版本号、时间、提交人和说明，本期还没有提交的写明是上一期的），勾选确认后点「编译并提交」，编译期间 main 上又有新提交的不交、请重新确认。正则编译 main 分支，把编出的 PDF 存进正则，记下 main 当前的版本号；交之前先回 Aldine 核对这个版本号在不在提交记录里，不在的不收（提示重新编译后再交），Aldine 一时读不到的也不收（请稍后再交）；自上一份阶段稿（本期第一份则自本期开始）以来在 main 上有提交的成员预先勾上，Claude 的提交算在发起的人名下，对不上名单的提交人会列出来。编译出错的，对话框里列出报错的文件和行号，改好再交。每回的报错另记一条「编译失败」。'),
