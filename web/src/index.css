@@ -19,14 +19,39 @@
 /* 主题：配色「朱红 · 冷白」。shadcn 的变量都指向旧样式里的配色变量（--brand、--bg、--paper……），
    这样配色投票的试用、全站配色设置对新旧页面一起生效 */
 @theme inline {
-  --font-sans: var(--sans);
-  --font-heading: var(--sans);
+  --font-sans: var(--zz-font);
+  --font-heading: var(--zz-font);
   --font-serif: "Instrument Serif", "Songti SC", "Noto Serif SC", serif;
-  --font-mono: var(--mono);
+  /* 改版（12-16）：数字不再用 JetBrains Mono，font-mono 也是系统字体，配等宽数字（见下面 base）；真正的代码用 font-code */
+  --font-mono: var(--zz-font);
+  --font-code: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --color-brand: var(--brand);
   --color-brand-soft: var(--brand-soft);
+  /* 金色只表示实际币 */
   --color-gold: var(--gold);
-  --color-ok: var(--ok);
+  /* 完成用朱红，不用绿色 */
+  --color-ok: var(--brand);
+  /* 系统灰阶（标签三级、分隔线两级、填充两级）、选中底色 */
+  --color-label: var(--zz-label);
+  --color-label-2: var(--zz-label-2);
+  --color-label-3: var(--zz-label-3);
+  --color-sep: var(--zz-sep);
+  --color-sep-2: var(--zz-sep-2);
+  --color-fill: var(--zz-fill);
+  --color-fill-2: var(--zz-fill-2);
+  --color-sel: var(--zz-sel);
+  --color-surface: var(--zz-surface);
+  /* 字号四档：小字、副文、正文、标题；页面大标题另记。以 rem 计，跟着「文字大小」一起缩放 */
+  --text-small: var(--zz-small);
+  --text-small--line-height: 1.35;
+  --text-sub: var(--zz-sub);
+  --text-sub--line-height: 1.4;
+  --text-body: var(--zz-body);
+  --text-body--line-height: 1.45;
+  --text-title: var(--zz-title);
+  --text-title--line-height: 1.25;
+  --text-large: var(--zz-large);
+  --text-large--line-height: 1.15;
   --color-warn: var(--warn);
   --color-bad: var(--bad);
   --color-sidebar-ring: var(--sidebar-ring);
@@ -69,41 +94,88 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-/* 浅色（默认）。--bg、--paper、--ink 等的取值在 styles.css 的 :root */
+/* 改版（12-16 定稿）：银白底，朱红是主题色。朱红只用于主操作、选中、完成和进度；金色只表示实际币；其余是系统灰阶。
+   新界面的颜色取下面的 --zz-*，不再借旧页面的 --bg、--paper、--ink（旧页面仍按 styles.css 的取值显示，按页迁移时再换）。
+   朱红沿用 --brand（浅色 #c8372d，深色 #ff6b5b），全站配色设置照旧改得到它。
+   玻璃材质（--gbg、--ghi，取自第九版概念稿）只给控件和导航层：工具栏里的按钮、侧栏、标签栏、分组按钮；内容层用平实的 --zz-surface。 */
 :root {
-  --background: var(--bg);
-  --foreground: var(--ink);
-  --card: var(--paper);
-  --card-foreground: var(--ink);
-  --popover: var(--paper);
-  --popover-foreground: var(--ink);
+  --zz-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", "Segoe UI", "Helvetica Neue", sans-serif;
+  --zz-bg: #f5f5f7;
+  --zz-surface: #ffffff;
+  --zz-label: #1d1d1f;
+  --zz-label-2: #636366;
+  --zz-label-3: #aeaeb2;
+  --zz-sep: rgba(0, 0, 0, .09);
+  --zz-sep-2: rgba(0, 0, 0, .16);
+  --zz-fill: rgba(0, 0, 0, .055);
+  --zz-fill-2: rgba(0, 0, 0, .09);
+  --zz-sel: color-mix(in srgb, var(--brand) 13%, transparent);
+  /* 玻璃：侧栏（大块）和控件（小块）两种 */
+  --glass: rgba(244, 244, 247, .72);
+  --glass-edge: rgba(255, 255, 255, .75);
+  --gbg: rgba(255, 255, 255, .5);
+  --ghi: inset 0 1px 1px rgba(255, 255, 255, .95), inset 0 -1px 1px rgba(255, 255, 255, .35), inset 0 0 0 .5px rgba(255, 255, 255, .6), 0 0 0 .5px rgba(0, 0, 0, .07), 0 6px 18px rgba(0, 0, 0, .08);
+  --glass-blur: blur(24px) saturate(1.8);
+  --ctl: #ffffff;
+  --ctl-sh: 0 0 0 .5px rgba(0, 0, 0, .14), 0 .5px 1.5px rgba(0, 0, 0, .12);
+  /* 字号四档（网页）：小字 12、副文 13、正文 14、标题 16；页面大标题 22。手机见下面的媒体查询 */
+  --zz-small: .75rem;
+  --zz-sub: .8125rem;
+  --zz-body: .875rem;
+  --zz-title: 1rem;
+  --zz-large: 1.375rem;
+  --zz-tap: 2rem;
+
+  --background: var(--zz-bg);
+  --foreground: var(--zz-label);
+  --card: var(--zz-surface);
+  --card-foreground: var(--zz-label);
+  --popover: var(--zz-surface);
+  --popover-foreground: var(--zz-label);
   --primary: var(--brand);
   --primary-foreground: #fff;
-  --secondary: var(--track);
-  --secondary-foreground: var(--ink);
-  --muted: var(--raise);
-  --muted-foreground: var(--mute);
-  --accent: color-mix(in srgb, var(--track) 70%, var(--paper));
-  --accent-foreground: var(--ink);
+  --secondary: color-mix(in srgb, var(--zz-label) 6%, var(--zz-surface));
+  --secondary-foreground: var(--zz-label);
+  --muted: color-mix(in srgb, var(--zz-label) 4%, var(--zz-surface));
+  --muted-foreground: var(--zz-label-2);
+  --accent: var(--zz-fill);
+  --accent-foreground: var(--zz-label);
   --destructive: var(--bad);
-  --border: var(--line);
-  --input: color-mix(in srgb, var(--line) 80%, var(--mute));
+  --border: var(--zz-sep-2);
+  --input: var(--zz-sep-2);
   --ring: var(--brand);
+  /* 图表：朱红是本项，其余灰阶；金色只给实际币，不进图表默认色 */
   --chart-1: var(--brand);
-  --chart-2: var(--gold);
-  --chart-3: var(--blue);
-  --chart-4: var(--ok);
-  --chart-5: var(--mute);
+  --chart-2: color-mix(in srgb, var(--zz-label) 55%, transparent);
+  --chart-3: color-mix(in srgb, var(--zz-label) 35%, transparent);
+  --chart-4: color-mix(in srgb, var(--zz-label) 20%, transparent);
+  --chart-5: color-mix(in srgb, var(--zz-label) 10%, transparent);
   --radius: 0.625rem;
-  --sidebar: var(--paper);
-  --sidebar-foreground: var(--ink);
+  /* 侧栏的玻璃由外壳加（glass-bar），这里给不透明的后备色，窄屏抽屉里也用它 */
+  --sidebar: color-mix(in srgb, var(--zz-bg) 70%, var(--zz-surface));
+  --sidebar-foreground: var(--zz-label);
   --sidebar-primary: var(--brand);
   --sidebar-primary-foreground: #fff;
-  --sidebar-accent: var(--brand-soft);
-  --sidebar-accent-foreground: var(--brand);
-  --sidebar-border: var(--line);
+  --sidebar-accent: var(--zz-fill-2);
+  --sidebar-accent-foreground: var(--zz-label);
+  --sidebar-border: var(--zz-sep);
   --sidebar-ring: var(--brand);
 }
+/* 手机：正文 17、大标题 34、点按区域不小于 44 */
+@media (max-width: 767px) {
+  :root {
+    --zz-small: .8125rem;
+    --zz-sub: .9375rem;
+    --zz-body: 1.0625rem;
+    --zz-title: 1.0625rem;
+    --zz-large: 2.125rem;
+    --zz-tap: 2.75rem;
+  }
+}
+/* 文字大小四档（头像菜单里调，存在本机，见 lib/textSize.ts）：缩放根字号，以 rem 计的新界面跟着变；旧页面按 px 写，不变 */
+html[data-text="1"] { font-size: 15px; }
+html[data-text="3"] { font-size: 17.5px; }
+html[data-text="4"] { font-size: 19px; }
 
 /* 深色：改的是底层配色变量，旧页面也跟着变（与配色投票里的「朱红 · 深色」同一套取值） */
 .dark {
@@ -115,7 +187,47 @@
   --ok: #4cc38a; --warn: #e0b04a; --bad: #ff7b72;
   --shadow: 0 1px 2px rgba(0,0,0,.3); --lift: 0 10px 28px rgba(0,0,0,.45);
   --primary-foreground: #1a0d0b;
-  --input: #3a3e47;
+  /* 新界面（改版）的深色取值 */
+  --zz-bg: #161618;
+  --zz-surface: #1e1e20;
+  --zz-label: #f5f5f7;
+  --zz-label-2: #a1a1a6;
+  --zz-label-3: #636366;
+  --zz-sep: rgba(255, 255, 255, .08);
+  --zz-sep-2: rgba(255, 255, 255, .16);
+  --zz-fill: rgba(255, 255, 255, .07);
+  --zz-fill-2: rgba(255, 255, 255, .12);
+  --zz-sel: color-mix(in srgb, var(--brand) 26%, transparent);
+  --glass: rgba(40, 40, 44, .72);
+  --glass-edge: rgba(255, 255, 255, .08);
+  --gbg: rgba(70, 70, 76, .45);
+  --ghi: inset 0 1px 1px rgba(255, 255, 255, .25), inset 0 0 0 .5px rgba(255, 255, 255, .12), 0 6px 18px rgba(0, 0, 0, .4);
+  --ctl: rgba(255, 255, 255, .1);
+  --ctl-sh: 0 0 0 .5px rgba(255, 255, 255, .12);
+  --input: var(--zz-sep-2);
+}
+
+/* 玻璃材质：只用于控件和导航层 */
+@utility glass {
+  background: var(--gbg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--ghi);
+}
+@utility glass-bar {
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: inset 0 0 0 .5px var(--glass-edge), 0 0 0 .5px var(--zz-sep);
+}
+/* 数字：系统字体的等宽数字 */
+@utility num {
+  font-family: var(--zz-font);
+  font-variant-numeric: tabular-nums;
+}
+/* 滚动边缘虚化：工具栏下沿、标签栏上沿 */
+@utility fade-b {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent);
 }
 
 @layer base {
@@ -123,7 +235,10 @@
     @apply border-border outline-ring/50;
   }
   html { @apply font-sans; }
-  body { @apply bg-background text-foreground; font-size: 14px; line-height: 1.6; -webkit-font-smoothing: antialiased; }
+  body { @apply bg-background text-foreground; font-size: var(--zz-body); line-height: 1.6; -webkit-font-smoothing: antialiased; }
+  /* 数字一律等宽：表格、font-mono（原来用 JetBrains Mono 显示数字的地方）、kbd */
+  :where(table, .font-mono, kbd):where(:not([data-legacy], [data-legacy] *)) { font-variant-numeric: tabular-nums; }
+  :where(code, pre):where(:not([data-legacy], [data-legacy] *)) { font-family: var(--font-code); }
   button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
 }
 

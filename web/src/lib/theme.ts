@@ -12,7 +12,7 @@ export const resolved = (th: Theme) => (th === 'system' ? (dark() ? 'dark' : 'li
 export function applyTheme(th: Theme = getTheme()) {
   const d = resolved(th) === 'dark';
   document.documentElement.classList.toggle('dark', d);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', d ? '#111317' : '#c8372d');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', d ? '#161618' : '#f5f5f7');
 }
 export function setTheme(th: Theme) {
   try { if (th === 'light') localStorage.removeItem(KEY); else localStorage.setItem(KEY, th); } catch { /* 无痕模式 */ }
