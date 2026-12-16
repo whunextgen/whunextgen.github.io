@@ -23,6 +23,7 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { AppSidebar, type MineItem } from './Sidebar';
 import { SearchProvider, ToolsProvider, Toolbar } from './Toolbar';
 import { TabBar } from './TabBar';
+import { KeyNoticeSheet, UnitAlertBar } from '../keyNotice';
 
 // 标志：甲骨文「正」，上为囗（城邑），下为止（脚）
 export const Mark = ({ size = 26 }: { size?: number }) => (
@@ -214,6 +215,8 @@ function Frame({ shell, route, pageKey, siteName, projects, tags, children }: { 
           <SidebarProvider defaultOpen={defaultOpen} className="zz-shell">
             <AppSidebar items={items} owner={owner} mine={mine} mineOn={mineHit?.href ?? null} siteName={siteName} pageKey={pageKey} financeOpen={financeOpen} mark={<Mark size={18} />} />
             <SidebarInset className="min-w-0 bg-transparent">
+              {/* 关键通知（0644）：本人研究单元的状态条挂在每页最上面，办完自动消失；没知晓的关键通知先弹出全文 */}
+              <UnitAlertBar />
               <Legacy><PaletteTrialBar /></Legacy>
               <Toolbar me={me} title={title} menu={menu} mobile={mobile} />
               <main data-shell-title="" className="mx-auto w-full min-w-0 max-w-[1480px] flex-1 px-4 pb-[calc(96px+env(safe-area-inset-bottom))] md:px-8 md:pb-12">
@@ -224,6 +227,7 @@ function Frame({ shell, route, pageKey, siteName, projects, tags, children }: { 
             </SidebarInset>
           </SidebarProvider>
           <Toaster position="top-center" richColors closeButton />
+          <KeyNoticeSheet />
         </ToolsProvider>
       </SearchProvider>
     </TooltipProvider>

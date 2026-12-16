@@ -21,6 +21,7 @@ import { GroupNoticePage } from './pages/GroupNotice';
 import { RotationPage } from './pages/Rotation';
 import { MainTaskPage } from './mainTask';
 import { MeetPage } from './meet';
+import { KeyNoticePage } from './keyNotice';
 import { Admin } from './pages/Admin';
 import { Rules } from './pages/Rules';
 import { History } from './pages/Legacy';
@@ -66,6 +67,7 @@ export function body(item: Item, tab: string, arg: string, me: Me): ReactNode {
     case 'tasks/rotation': return <RotationPage me={me} />;
     case 'tasks/main': return <MainTaskPage me={me} />;
     case 'tasks/meet': return <MeetPage me={me} />;
+    case 'tasks/key': return <KeyNoticePage me={me} />;
     case 'admin/': return <Admin me={me} />;
     case 'admin/rules': return <Rules me={me} />;
     case 'admin/params': return <RuleParamsPage me={me} />;

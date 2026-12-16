@@ -5,7 +5,7 @@ import { t } from './i18n';
 // 起名一项一个词，用平时说的词；名字里不出现「与」「管理」。人事一组也按这个办法收拢（招录、入职、考核、离职，见下面 HR_ITEMS）。
 export type Page = [string, string];
 export interface NavGroup { key: 'mine' | 'research' | 'finance' | 'center' | 'hr' | 'system'; label: string; home: string; title: string; note: string; pages: Page[]; more: Page[] }
-export interface NavMe { perms?: string[]; scoped?: string[]; has_salary?: boolean; can_notice?: boolean; finmeet?: boolean }
+export interface NavMe { role?: string; perms?: string[]; scoped?: string[]; has_salary?: boolean; can_notice?: boolean; finmeet?: boolean }
 export interface HrNav { manage: boolean; recruit: boolean; calendar: boolean; onboarding: boolean; personnel: boolean; exits: boolean }
 
 const has = (me: NavMe, ...codes: string[]) => codes.some((c) => me.perms?.includes(c));
@@ -29,6 +29,8 @@ export function navSees(me: NavMe, inTopic: boolean) {
     // 群通知记录（#225-3）：按 0282 的 promotion_can_notice（宣传审批人 + 中心负责人）控制，由 0320 的 api.promotion_navigation 取
     canNotice: !!me.can_notice,
     canUse: seesStaff || has(me, 'request.process') || inTopic,   // 能用支出申请、备用金、资源申领
+    // 关键通知（0644）：只有中心负责人发、看谁还没知晓
+    isDirector: me.role === 'director',
   };
 }
 
@@ -155,8 +157,9 @@ const ITEM_TABS: Record<Item, [key: string, label: string, old: string, sees: (s
   // 工资表在前（侧栏「工资」进 /staff/salary），人员经费在后；地址不变
   staff: [['salary', t('工资表'), 'salary', (s) => s.salaryRead], ['', t('人员经费'), 'staff', (s) => s.seesPeople]],
   // 主线（0614）：中心负责人布置的主线任务，成员看本人的，中心负责人看全部、布置
+  // 关键通知（0644）：中心负责人发关键通知、看谁还没知晓
   // 轮转（0323）：助理的议题计时与按期完成率。人人可进，本人只看到自己，中心负责人和有人员维护权限的人看到全部
-  tasks: [['', t('任务'), 'tasks', () => true], ['notice', t('群通知记录'), 'group-notice', (s) => s.canNotice], ['rotation', t('轮转'), 'rotation', () => true], ['main', t('主线'), 'main', () => true], ['meet', t('面谈'), 'meet', () => true]],
+  tasks: [['', t('任务'), 'tasks', () => true], ['notice', t('群通知记录'), 'group-notice', (s) => s.canNotice], ['rotation', t('轮转'), 'rotation', () => true], ['main', t('主线'), 'main', () => true], ['meet', t('面谈'), 'meet', () => true], ['key', t('关键通知'), 'key-notice', (s) => s.isDirector]],
   // 规则参数（0403）：人人可看，有 rule.param 的人能改
   admin: [['', t('权限'), 'admin', (s) => s.seesAdmin], ['rules', t('采购与报销要求'), 'rules', (s) => s.seesCards], ['history', t('历史数据'), 'history', () => true], ['polls', t('投票结果'), 'palette', () => true], ['params', t('规则参数'), 'params', () => true], ['audit', t('审计'), 'audit', (s) => s.seesAudit]],
   // 版本（0401）：正则每次上线的记录与更新说明
