@@ -9,7 +9,7 @@ import { topicHref } from './nav';
 
 // 里程碑与成果（0303）。研究单元只有三个状态；投稿、评审、录用、发表都是迭代时间线上可重复的点。
 // 投稿点就是投稿登记（submission）的那一轮：登记投稿、登记评审、改投稿状态都会自动打点，打点也会改投稿登记，两边是同一份数据。
-// 平行投稿报备挂在投稿点下，论文支持挂在成果下，组内宣传只放入口链接（第 6 步另做）。录用后铸造实际币不在这里，见「资源与代币」里的成果等级。
+// 平行投稿报备挂在投稿点下，论文支持挂在成果下，组内宣传只放入口链接（第 6 步另做）。录用后铸造实际币不在这里，见研究单元页「资源」里的成果等级。
 
 export const KIND: Record<MilestoneKind, string> = { kickoff: t('开题'), draft: t('完整稿'), submit: t('投稿'), review: t('评审结果'), reject: t('被拒'), withdraw: t('撤稿'), accept: t('录用'), publish: t('发表') };
 const TONE: Partial<Record<MilestoneKind, string>> = { submit: 'warn', reject: 'bad', accept: 'ok', publish: 'ok' };
@@ -154,7 +154,7 @@ export function UnitMilestones({ unit, me, snaps }: { unit: Project; me: Me; sna
     </section>
     <section className="card" id="sec-achievements">
       <h3>{t('成果')} <span className="h3sub">{t('由录用、发表生成，一篇一条')}</span></h3>
-      <p className="hint">{tn('录用时生成，发表时补全，同一篇不重复。论文支持和组内宣传都从成果发起（能从成果发起的：能标里程碑的人、成果作者）；不属于任何研究单元的，也可以在「{0}」直接申请。成果等级和按池子份额铸造实际币在「{1}」，由助理核对，不在这里。', { 0: <a href="#/promotion">{t('组内宣传')}</a>, 1: <a href={unitHref(unit.id, 'resource')}>{t('资源与代币')}</a> })}</p>
+      <p className="hint">{tn('录用时生成，发表时补全，同一篇不重复。论文支持和组内宣传都从成果发起（能从成果发起的：能标里程碑的人、成果作者）；不属于任何研究单元的，也可以在「{0}」直接申请。成果等级和按池子份额铸造实际币在「{1}」，由助理核对，不在这里。', { 0: <a href="#/promotion">{t('组内宣传')}</a>, 1: <a href={unitHref(unit.id, 'resource')}>{t('资源')}</a> })}</p>
       {achs.length === 0 ? <Empty>{t('还没有成果。登「录用」或「发表」点后自动生成。')}</Empty> : achs.map((a) => {
         const posts = data.posts.filter((p) => p.achievement_id === a.id);
         // 0319：这项成果名下已经申请过的组内宣传（反向显示）

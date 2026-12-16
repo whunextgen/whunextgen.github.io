@@ -93,7 +93,7 @@ function Manage({ me }: { me: Me }) {
         fields: [{ name: 'month', label: t('月份'), type: 'month', value: thisMonth() }, { name: 'copy', label: t('沿用上一张工资表的名单'), type: 'check', value: 'false', required: false }],
         run: async (v) => { await rpc('open_salary_month', { month: `${v.month}-01`, copy: v.copy === 'true' }); setSel(`${v.month}-01`); },
       })}>{t('新建工资表')}</button>}</div>
-      <p className="hint">{t('工资只发基本工资：职级 × 序列定一个基本工资，项目津贴、补贴、全勤奖、加班费和成果奖励都已取消（成果改为铸造实际币）。每月一张工资表，名单由财务岗手动选定；金额默认取职级，改了须写原因；确认后锁定，本人在「我的工资」看到自己的工资条。只有财务岗和中心负责人能看本页。')}</p>
+      <p className="hint">{t('工资只发基本工资：职级 × 序列定一个基本工资，项目津贴、补贴、全勤奖、加班费和成果奖励都已取消（成果改为铸造实际币）。每月一张工资表，名单由财务岗手动选定；金额默认取职级，改了须写原因。确认分三步：财务岗编好后提交，中心负责人确认，财务岗再点支出确认；支出确认后锁定，本人在头像菜单「工资条」查看自己的工资条。只有财务岗和中心负责人能看本页。')}</p>
       {err && <div className="msg bad" role="alert">{err}</div>}
 
       <div className="wb-sh"><span className="no">01</span><h2>{t('职级')}</h2>{edit && <span className="path"><button className="sm ghost" onClick={() => setAct(gradeAct())}>{t('新增职级')}</button></span>}</div>

@@ -10,7 +10,6 @@ import { t } from './i18n';
 function lz<M extends Record<string, unknown>, K extends keyof M & string>(f: () => Promise<M>, k: K) {
   return lazy(() => f().then((m) => ({ default: m[k] as ComponentType<any> }))) as unknown as M[K];
 }
-const MyHome = lz(() => import('./pages/MyHome'), 'MyHome');
 const Profile = lz(() => import('./pages/hr/Profile'), 'Profile');
 const HrSummary = lz(() => import('./pages/hr/Summary'), 'HrSummary');
 const Funds = lz(() => import('./pages/Funds'), 'Funds');
@@ -162,6 +161,11 @@ export function useMoved(route: string, me: Me | null | undefined) {
   return moved;
 }
 
+// 没有权限（或不存在）的地址：不再回落到改版前的旧首页，只说一句并给回首页的链接（验收 12-16 A5）
+function NoAccess() {
+  return <div className="card"><p>{t('没有权限查看此页。')}</p><p><a href="/">{t('回首页')}</a></p></div>;
+}
+
 // 兜底：原生页面以外的地址都到这里，按原来的规则选页
 export function LegacyPage({ route, shell }: { route: string; shell: ShellState }) {
   const { me, inTopic, hrNav } = shell;
@@ -211,6 +215,6 @@ export function LegacyPage({ route, shell }: { route: string; shell: ShellState 
     : current === '/salary' ? <SalaryPage me={me} />
     : current === '/track' ? <TrackPage me={me} />
     : current === '/account' ? <AccountPage me={me} />
-    : <MyHome me={me} canUse={canUse} />;
+    : <NoAccess />;
   return <>{page}{home && <GroupPages group={home} />}</>;
 }

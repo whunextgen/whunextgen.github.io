@@ -66,6 +66,8 @@ export function Home({ me, view: asked = 'finance', canUse = true }: { me: Me; v
 
   // 每个预算年度走到哪一步。今年没有走过预算编制的，按执行中算
   const thisYear = Number(now.slice(0, 4));
+  // 页首的年度按中心年度（11 月起算，按结束那年命名，12-16 定）：2026-11 起是 2027 年度
+  const centerYear = Number(now.slice(5, 7)) >= 11 ? thisYear + 1 : thisYear;
   const yearRows = [...new Set([thisYear, ...data.years.map((y) => y.year)])].sort((a, b) => b - a).map((year) => {
     const y = data.years.find((x) => x.year === year);
     const budgeting = y && STEP_OF[y.stage] <= 3;
@@ -373,7 +375,7 @@ export function Home({ me, view: asked = 'finance', canUse = true }: { me: Me; v
       const out = [...give.values()].reduce((tv, v) => tv + v, 0);
       const dst: Seg[] = [...give.entries()].sort((a, b) => b[1] - a[1]).map(([id, v], i) => ({ cls: `u${i % 3} big`, value: v, text: data.projects.find((p) => p.id === id)?.name ?? t('课题'), tip: t('下达到「{0}」{1}', { 0: data.projects.find((p) => p.id === id)?.name ?? '', 1: money(v) }) }));
       if (cur > out) dst.push({ cls: 'hatch big', value: cur - out, text: t('尚未下达到课题 {0}', { 0: wan(cur - out) }), tip: t('有效期内经费卡中尚未下达到课题的部分 {0}', { 0: money(cur - out) }) });
-      centerHero = hero(t('财务纵览 · {thisYear} 年度', { thisYear }), t('全中心有效期内可用经费'), avail, t('元'), <>
+      centerHero = hero(t('财务纵览 · {thisYear} 年度', { thisYear: centerYear }), t('全中心有效期内可用经费'), avail, t('元'), <>
         {src.length > 0 ? <Track cap={t('经费来源 · 各项目占用额度与额度剩余')} segs={src} /> : <Empty>{t('暂无项目。')}</Empty>}
         {dst.length > 0 && <div style={{ marginTop: 10 }}><Track cap={t('经费去向 · 已下达到各课题与尚未下达')} segs={dst} /></div>}
         {fundFacts}

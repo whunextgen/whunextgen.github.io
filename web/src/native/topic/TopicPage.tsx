@@ -185,9 +185,10 @@ export function NativeTopic({ me, id: idArg, tab: tabArg, start }: { me: Me; id:
   // 研究单元：本期进度、最近里程碑（取研究目录同一张视图，不带预算数字）
   const runits = data.runits.filter((u) => u.topic_id === r.id);
   const live = runits.filter((u) => u.unit_status === 'active');
-  const stalled = live.filter((u) => (u.biweekly_missed ?? 0) >= 2 || data.ustatus.some((x) => x.project_id === u.id && x.status !== 'active'));
-  const stalledIds = new Set(stalled.map((u) => u.id));
   const progMap = new Map(data.uprog.map((p) => [p.project_id, p]));
+  // 停滞与研究单元页、0637 同一口径：看 unit_progress.stall，读不到（无权看推进）时看 unit_status
+  const stalled = live.filter((u) => (progMap.get(u.id)?.stall ?? data.ustatus.find((x) => x.project_id === u.id)?.status ?? 'active') !== 'active');
+  const stalledIds = new Set(stalled.map((u) => u.id));
   const order = { active: 0, applying: 1, ended: 2 } as Record<string, number>;
 
   const yearTabs = (k: TopicTab) => years.length > 1 && (
@@ -234,7 +235,7 @@ export function NativeTopic({ me, id: idArg, tab: tabArg, start }: { me: Me; id:
       <p className="mt-1.5 px-1 text-small text-muted-foreground">{runits[0] ? t('本期 {0} 起。小环是本期推进（双周表、Aldine 提交、专题会讨论），单元名单里的人、课题负责人和中心负责人看得到。', { 0: day(runits[0].period_start) }) : ''}</p>
     </section>}
     {!isPublic && <section id="sec-milestones" className="scroll-mt-28">
-      <GroupHead right={r.mine && run ? <Button size="xs" variant="ghost" className="h-6 text-sub text-brand" onClick={() => toBudget('sec-labor')}>{t('发奖金和津贴')}</Button> : undefined}>{t('里程碑')}</GroupHead>
+      <GroupHead right={tbOwner && run ? <Button size="xs" variant="ghost" className="h-6 text-sub text-brand" onClick={() => toBudget('sec-labor')}>{t('发奖金和津贴')}</Button> : undefined}>{t('里程碑')}</GroupHead>
       <MilestoneTimeline topicId={r.id} />
       <p className="mt-1.5 px-1 text-small text-muted-foreground">{t('投稿、评审、录用、发表是研究单元迭代时间线上的点，不是状态。奖金和津贴从本课题的劳务行出，在「预算 › 劳务」提报，随当月工资表发放。')}</p>
     </section>}
