@@ -8,6 +8,7 @@ import { queryClient } from '../api';
 import { restorePalette } from '../palettes';
 import { installLinks } from './links';
 import { applyTheme } from '../lib/theme';
+import { applyTextSize } from '../lib/textSize';
 import '@fontsource/instrument-serif/latin-400.css';
 import '@fontsource/instrument-serif/latin-400-italic.css';
 import '@fontsource/jetbrains-mono/latin-400.css';
@@ -26,6 +27,7 @@ declare module '@tanstack/react-router' { interface Register { router: typeof ro
 // 试用中的配色（配色投票）在渲染前恢复，避免先闪一下现行配色
 restorePalette();
 applyTheme();
+applyTextSize();
 installLinks(router);
 createRoot(document.getElementById('root')!).render(
   <StrictMode><QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider></StrictMode>,
