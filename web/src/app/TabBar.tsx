@@ -1,14 +1,14 @@
 // 手机标签栏（改版 12-16，iOS 26 HIG）：浮动的玻璃条，按角色给 4 个入口，搜索是末端单独的圆钮。去掉了原来中间的「提交」。
-// 长按标签栏（或头像菜单「标签栏」）自选入口：从侧栏六项和「我的」里挑，最多 4 个，存在这台手机上（localStorage）。
+// 长按标签栏（或头像菜单「标签栏」）自选入口：从侧栏六项和「我的」里挑，最多 4 个，存在这台手机上（localStorage）。自选用 kit 的 FormSheet 和 CheckCircle。
 // 原来「提交」里的几项回到对象页：支出申请在「财务 › 单据」页首、双周表和阶段稿在研究单元主页、阶段稿也在「研究 › 迭代」，
 // 首页「本期」里要填的双周表直接从卡片打开；反馈在头像菜单和右下角「遇到问题？」。
 import { useEffect, useRef, useState } from 'react';
-import { Check, Layers, Search, Target } from 'lucide-react';
+import { Layers, Search, Target } from 'lucide-react';
 import { cn } from 'cn';
 import { t } from '../i18n';
 import type { SideItem, SideKey } from '../nav';
 import { Button } from '@/components/ui/button';
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { CheckCircle, FormSheet } from '@/native/kit';
 import { SIDE_ICON, type MineItem } from './Sidebar';
 import { TABS_EDIT, useSearch } from './Toolbar';
 
@@ -70,46 +70,31 @@ export function TabBar({ items, mine, active, role }: { items: SideItem[]; mine:
   </>;
 }
 
-// 自选标签：放在标签栏的（最多 4 个，按点选的先后）和其他的两组；左上取消、右上完成
+// 自选标签：放在标签栏的（最多 4 个，按点选的先后）和其他的两组；带抓手的表单，左取消、右完成
 function TabsEditor({ open, onClose, all, ids, onSave }: { open: boolean; onClose: () => void; all: Tab[]; ids: string[]; onSave: (ids: string[]) => void }) {
   const [pick, setPick] = useState(ids);
   useEffect(() => { if (open) setPick(ids); }, [open]);   // eslint-disable-line react-hooks/exhaustive-deps
   const toggle = (id: string) => setPick((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length >= TABS_MAX ? p : [...p, id]));
   const row = (tb: Tab) => {
     const on = pick.includes(tb.id);
-    const full = !on && pick.length >= TABS_MAX;
     return (
-      <li key={tb.id}>
-        <button type="button" role="checkbox" aria-checked={on} disabled={full} onClick={() => toggle(tb.id)}
-          className="flex min-h-11 w-full items-center gap-3 px-4 text-left text-body disabled:opacity-40">
-          <span className={cn('flex size-[22px] shrink-0 items-center justify-center rounded-full border-[1.5px] border-[var(--zz-label-3)]', on && 'border-brand bg-brand text-white')}>{on && <Check className="size-3.5" strokeWidth={3} />}</span>
-          <span className="min-w-0 flex-1 truncate">{tb.label}</span>
-        </button>
+      <li key={tb.id} className="flex min-h-11 items-center gap-3 px-3">
+        <CheckCircle checked={on} label={tb.label} disabled={!on && pick.length >= TABS_MAX} onChange={() => toggle(tb.id)} />
+        <span className={cn('min-w-0 flex-1 truncate', !on && pick.length >= TABS_MAX && 'text-muted-foreground')}>{tb.label}</span>
       </li>
     );
   };
   const picked = pick.map((id) => all.find((a) => a.id === id)!).filter(Boolean);
   const rest = all.filter((a) => !pick.includes(a.id));
   return (
-    <Sheet open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
-      <SheetContent side="bottom" className="max-h-[92dvh] gap-0 rounded-t-[28px] bg-background p-0 [&>button]:hidden">
-        <div aria-hidden className="mx-auto mt-2 h-[5px] w-9 rounded-full bg-[var(--zz-label-3)]" />
-        <SheetHeader className="grid grid-cols-[auto_1fr_auto] items-center gap-2 px-4 py-2">
-          <Button variant="ghost" className="glass h-11 rounded-full px-4" onClick={onClose}>{t('取消')}</Button>
-          <SheetTitle className="text-center text-title">{t('标签栏')}</SheetTitle>
-          <Button className="h-11 rounded-full px-4" disabled={pick.length === 0} onClick={() => { onSave(pick); onClose(); }}>{t('完成')}</Button>
-          <SheetDescription className="sr-only">{t('选出放在标签栏上的入口，最多 4 个')}</SheetDescription>
-        </SheetHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-[max(16px,env(safe-area-inset-bottom))]">
-          <h3 className="mx-4 mt-3 mb-1.5 text-sub text-muted-foreground">{t('放在标签栏 · 最多 {n} 个', { n: TABS_MAX })}</h3>
-          <ul className="divide-y divide-[var(--zz-sep)] overflow-hidden rounded-xl bg-card">{picked.map(row)}</ul>
-          {rest.length > 0 && <>
-            <h3 className="mx-4 mt-5 mb-1.5 text-sub text-muted-foreground">{t('其他')}</h3>
-            <ul className="divide-y divide-[var(--zz-sep)] overflow-hidden rounded-xl bg-card">{rest.map(row)}</ul>
-          </>}
-          <p className="mx-4 mt-2 text-small text-muted-foreground">{t('没放进来的，从搜索或首页进。默认按岗位给 4 个。')}</p>
-        </div>
-      </SheetContent>
-    </Sheet>
+    <FormSheet open={open} onClose={onClose} title={t('标签栏')} detent="full" onDone={() => { onSave(pick); onClose(); }} doneDisabled={pick.length === 0}>
+      <h3 className="mx-4 mt-2 mb-1.5 text-sub text-muted-foreground">{t('放在标签栏 · 最多 {n} 个', { n: TABS_MAX })}</h3>
+      <ul className="divide-y divide-[var(--zz-sep)] overflow-hidden rounded-xl bg-card">{picked.map(row)}</ul>
+      {rest.length > 0 && <>
+        <h3 className="mx-4 mt-5 mb-1.5 text-sub text-muted-foreground">{t('其他')}</h3>
+        <ul className="divide-y divide-[var(--zz-sep)] overflow-hidden rounded-xl bg-card">{rest.map(row)}</ul>
+      </>}
+      <p className="mx-4 mt-2 text-small text-muted-foreground">{t('没放进来的，从搜索或首页进。默认按岗位给 4 个。')}</p>
+    </FormSheet>
   );
 }
