@@ -83,7 +83,7 @@ export function Medal({ code, tier, progress = 0, size = 72, label, dark = false
   let s = defs(p);
   if (lock) {
     // 未得：空心灰章，中心图案描灰
-    const b = '#eceef1', ln = '#b9bec6';
+    const b = 'rgba(140,146,155,.14)', ln = '#9aa0a8';   // 半透明，浅色、深色底上都是淡灰章
     s += `<circle cx="60" cy="60" r="56" fill="${b}" stroke="${ln}" stroke-width="1.2"/><circle cx="60" cy="60" r="44" fill="none" stroke="${ln}" stroke-width="1" stroke-dasharray="2 3"/>`;
     s += `<g opacity=".55" transform="translate(60 60) scale(.92) translate(-60 -60)">${(EM[code] ?? EM.draft)(ln, ln)}</g>`;
     if (progress > 0) s += ring(58.6, progress, 2.2);
