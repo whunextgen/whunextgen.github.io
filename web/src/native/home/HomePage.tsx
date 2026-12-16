@@ -284,7 +284,8 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
       <div className="min-w-0"><b className="block text-body font-semibold">{todayDone === 3 ? t('三项都做完了') : t('还差 {0} 项', { 0: 3 - todayDone })}</b>
         <small className="text-small text-muted-foreground">{t('连续全勤 {0} 期', { 0: streak })}</small></div>
     </div>
-    {todayRow('rev', !!td?.rev_done, t('修订'), td?.rev_done ? t('已登记') : rule('daily') > 0 ? `+${n1(rule('daily'))}` : '', () => run('today:rev', rev))}
+    {/* 连续修订天数取 api.today_mine.rev_streak（今天已登记时含今天） */}
+    {todayRow('rev', !!td?.rev_done, t('修订'), td?.rev_done ? (td.rev_streak > 1 ? t('连续 {0} 天', { 0: td.rev_streak }) : t('已登记')) : rule('daily') > 0 ? `+${n1(rule('daily'))}` : '', () => run('today:rev', rev))}
     {todayRow('push', !!td?.push_done, pushLabel, '', td?.pick_query ? () => run('today:push', revPush) : () => { location.hash = '#/iterate'; })}
     {todayRow('review', !!td?.review_done, reviewLabel, rule('review_note') > 0 && !td?.review_done ? `+${n1(rule('review_note'))}` : '', review ? () => run('today:review', review) : null)}
   </Sec>;

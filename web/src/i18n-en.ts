@@ -8218,4 +8218,5 @@ export const EN: Record<string, string> = {
   "为什么": "Why",
   "本学期还没有挑战。": "No challenges this semester yet.",
   "研究单元 · {0}": "Research unit · {0}",
+  "连续 {0} 天": "{0} days in a row",
 };
