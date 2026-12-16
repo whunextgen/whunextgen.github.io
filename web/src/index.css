@@ -110,6 +110,8 @@
   --zz-fill: rgba(0, 0, 0, .055);
   --zz-fill-2: rgba(0, 0, 0, .09);
   --zz-sel: color-mix(in srgb, var(--brand) 13%, transparent);
+  /* 银白：已得称号的底（平涂，不用高光） */
+  --zz-silver: #eceef1;
   /* 玻璃：侧栏（大块）和控件（小块）两种 */
   --glass: rgba(244, 244, 247, .72);
   --glass-edge: rgba(255, 255, 255, .75);
@@ -198,6 +200,7 @@ html[data-text="4"] { font-size: 19px; }
   --zz-fill: rgba(255, 255, 255, .07);
   --zz-fill-2: rgba(255, 255, 255, .12);
   --zz-sel: color-mix(in srgb, var(--brand) 26%, transparent);
+  --zz-silver: #3a3d42;
   --glass: rgba(40, 40, 44, .72);
   --glass-edge: rgba(255, 255, 255, .08);
   --gbg: rgba(70, 70, 76, .45);
