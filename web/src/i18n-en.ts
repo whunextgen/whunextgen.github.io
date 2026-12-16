@@ -8147,4 +8147,5 @@ export const EN: Record<string, string> = {
   "请先勾选确认交的是哪一次提交": "Tick to confirm which commit you are submitting",
   "这是我": "This is me",
   "默认交本期 main 上最新的一次提交：": "Submits the latest commit on main this period by default:",
+  "毕业论文研究单元的申请随时可以办理：课题负责人的同意、助理的核对和退回不受「只在每期第一天办理」的限制；普通研究单元照旧只在登记日办。": "Applications for a thesis research unit can be handled on any day: the topic lead's agreement and the assistant's check or return are not limited to the first day of each period. Ordinary research units are still handled only on the registration day.",
 };
