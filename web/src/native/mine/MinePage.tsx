@@ -130,7 +130,7 @@ function Praises({ data, me, run }: { data: MineData; me: Me; run: (a: Act) => v
   return <>
     <Head right={left > 0 && people.length > 0 ? <button type="button" className="font-medium text-brand hover:underline" onClick={() => run(give)}>{t('嘉许同伴（剩 {0} 次）', { 0: left })}</button> : t('本期嘉许已用完')}>{t('嘉许')}</Head>
     <Box>
-      {got.length ? got.map((x) => <Row key={x.id} className="text-sub"><b className="shrink-0 font-semibold">{x.from_name}</b><span className="min-w-0 flex-1 truncate text-muted-foreground">{x.note ?? t('（没写理由）')}</span><span className="shrink-0 font-medium text-brand">{vname(x.virtue)} +4</span></Row>)
+      {got.length ? got.map((x) => <Row key={x.id} className="text-sub"><b className="shrink-0 font-semibold">{x.from_name}</b><span className="min-w-0 flex-1 truncate text-muted-foreground">{x.note ?? t('（没写理由）')}</span><span className="shrink-0 font-medium tabular-nums">{vname(x.virtue)} +4</span></Row>)
         : <None>{t('还没有收到嘉许。')}</None>}
       {gave.map((x) => <Row key={x.id} className="text-sub"><span className="shrink-0 text-muted-foreground">{t('本期给 {0}', { 0: x.to_name })}</span><span className="min-w-0 flex-1 truncate text-muted-foreground">{x.note ?? ''}</span>
         <span className="shrink-0">{vname(x.virtue)}</span>
