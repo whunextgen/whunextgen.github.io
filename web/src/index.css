@@ -247,3 +247,29 @@ html[data-text="4"] { font-size: 19px; }
   [data-legacy] .feedback-fab { bottom: calc(70px + env(safe-area-inset-bottom)); }
   [data-legacy] .feedback-toast { bottom: calc(118px + env(safe-area-inset-bottom)); }
 }
+
+/* 外壳（改版 12-16）：侧栏是浮在窗口里的玻璃层，背后一抹朱红；选中行是灰色填充、图标朱红 */
+@layer components {
+  .zz-side[data-slot=sidebar-container] {
+    background: linear-gradient(160deg, color-mix(in srgb, var(--brand) 10%, transparent), color-mix(in srgb, var(--zz-label) 4%, transparent) 40%, transparent 70%);
+  }
+  .zz-side > [data-slot=sidebar-inner] {
+    border-radius: 11px;
+    background: var(--glass);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+    box-shadow: inset 0 0 0 .5px var(--glass-edge), 0 0 0 .5px var(--zz-sep);
+  }
+  .zz-side-btn { height: 2rem; font-size: var(--zz-body); border-radius: 6px; }
+  .zz-side-btn[data-active=true] { background: var(--zz-fill-2); font-weight: 500; color: var(--zz-label); }
+}
+
+/* 页名只在工具栏显示一次（12-16）：外壳给 main 打 data-shell-title，页面自带的页名标题在这里统一隐藏，不逐页改。
+   - 新页面：PageHeader 没有 crumb 时的 h1 是页名（有 crumb 的是课题、单据、任务等对象名，照常显示）；只有页名的整块收起
+   - 旧页面：页首 .top 里的 h2（直接的，或第一个 div 里的）是页名；.top 里或前面有 .crumb 的（对象页、带年份的预算页）、卡片和弹窗里的 .top 是小节或对象，照常显示
+   - 小节标题（h2、h3、.wb-sh、section.card 里的标题）不动 */
+main[data-shell-title] [data-page-head] [data-page-title],
+main[data-shell-title] [data-page-head="bare"],
+main[data-shell-title] [data-legacy] .top:not(:has(.crumb)):not(.crumb + .top):not(.card .top):not([role="dialog"] .top) > h2,
+main[data-shell-title] [data-legacy] .top:not(:has(.crumb)):not(.crumb + .top):not(.card .top):not([role="dialog"] .top) > div:first-child > h2,
+main[data-shell-title] [data-legacy] .top:not(:has(.crumb)):not(.crumb + .top):not(.card .top):not([role="dialog"] .top):has(> h2:only-child) { display: none; }
