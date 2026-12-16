@@ -8152,4 +8152,9 @@ export const EN: Record<string, string> = {
   "主操作（工具栏末端的按钮）": "Primary action (the button at the end of the toolbar)",
   "快捷键一览": "Show shortcuts",
   "Windows 上 ⌘ 换成 Ctrl。在输入框里时 J、K 照常打字。": "On Windows use Ctrl for ⌘. J and K type normally inside text fields.",
+  // 手机标签栏（12-16）
+  "标签栏": "Tab bar",
+  "放在标签栏 · 最多 {n} 个": "In the tab bar · up to {n}",
+  "没放进来的，从搜索或首页进。默认按岗位给 4 个。": "Anything not here is reachable from Search or Home. The default 4 depend on your role.",
+  "选出放在标签栏上的入口，最多 4 个": "Choose up to 4 entries for the tab bar",
 };

@@ -242,10 +242,10 @@ html[data-text="4"] { font-size: 19px; }
   button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
 }
 
-/* 窄屏：旧的「遇到问题？」按钮挪到底部五个入口上面 */
+/* 窄屏：旧的「遇到问题？」按钮挪到浮动标签栏（62 高，离底 12 或安全区）上面 */
 @media (max-width: 767px) {
-  [data-legacy] .feedback-fab { bottom: calc(70px + env(safe-area-inset-bottom)); }
-  [data-legacy] .feedback-toast { bottom: calc(118px + env(safe-area-inset-bottom)); }
+  [data-legacy] .feedback-fab { bottom: calc(86px + env(safe-area-inset-bottom)); }
+  [data-legacy] .feedback-toast { bottom: calc(134px + env(safe-area-inset-bottom)); }
 }
 
 /* 外壳（改版 12-16）：侧栏是浮在窗口里的玻璃层，背后一抹朱红；选中行是灰色填充、图标朱红 */

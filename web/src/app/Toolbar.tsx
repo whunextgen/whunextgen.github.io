@@ -4,7 +4,7 @@
 // 头像菜单：本人的页、外观（浅色 / 深色 / 跟随系统）、文字大小四档、键盘快捷键、使用指南、语言、退出。
 // 快捷键：⌘K 搜索、J/K 在列表里上下、↩ 打开、⌘↩ 主操作、⌘[ 返回、⌘/ 快捷键一览。
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { BookOpen, Bot, ChevronRight, CircleUser, GraduationCap, Keyboard, Languages, LogOut, MessageSquare, Route, Search, UserRound, Wallet } from 'lucide-react';
+import { BookOpen, Bot, PanelBottom, ChevronRight, CircleUser, GraduationCap, Keyboard, Languages, LogOut, MessageSquare, Route, Search, UserRound, Wallet } from 'lucide-react';
 import { cn } from 'cn';
 import { logout, queryClient, rpc, viewKey, type Me } from '../api';
 import { ROLE } from '../ui';
@@ -21,14 +21,19 @@ import { useTheme, type Theme } from '@/lib/theme';
 import { TEXT_SIZES, useTextSize, type TextSize } from '@/lib/textSize';
 import type { Page } from '../nav';
 
+// 手机：头像菜单「标签栏」发这个事件，打开标签栏的自选（app/TabBar.tsx）
+export const TABS_EDIT = 'zz-tabs-edit';
+
 declare const __APP_VERSION__: string;
 
 // ---------- 页面放进工具栏的东西 ----------
 export interface Tools { status?: ReactNode; group?: ReactNode; primary?: ReactNode }
-const ToolsCtx = createContext<{ tools: Tools; setTools: (t: Tools) => void } | null>(null);
+// 搜索开没开也放在这里：工具栏的搜索框、手机标签栏末端的搜索钮、⌘K 开的是同一个
+const ToolsCtx = createContext<{ tools: Tools; setTools: (t: Tools) => void; search: boolean; setSearch: (o: boolean) => void } | null>(null);
 export function ToolsProvider({ children }: { children: ReactNode }) {
   const [tools, setTools] = useState<Tools>({});
-  const v = useMemo(() => ({ tools, setTools }), [tools]);
+  const [search, setSearch] = useState(false);
+  const v = useMemo(() => ({ tools, setTools, search, setSearch }), [tools, search]);
   return <ToolsCtx.Provider value={v}>{children}</ToolsCtx.Provider>;
 }
 // 页面调用：useToolbar({ status: '4 件事等你', primary: <Button data-primary-action …/> })。离开页面时清掉。主操作的按钮加 data-primary-action，⌘↩ 就点它
@@ -40,6 +45,7 @@ export function useToolbar(tools: Tools, deps: unknown[] = []) {
   }, deps);   // eslint-disable-line react-hooks/exhaustive-deps
 }
 const useTools = () => useContext(ToolsCtx)?.tools ?? {};
+export const useSearch = () => { const c = useContext(ToolsCtx); return [c?.search ?? false, c?.setSearch ?? (() => {})] as const; };
 
 // 默认的状态行：北京时间的今天
 const todayLine = () => new Intl.DateTimeFormat(lang === 'en' ? 'en-US' : 'zh-CN', { timeZone: 'Asia/Shanghai', month: 'long', day: 'numeric', weekday: 'short' }).format(new Date());
@@ -50,18 +56,17 @@ const glassBtn = 'glass rounded-full text-foreground hover:bg-[var(--zz-fill-2)]
 
 export function Toolbar({ me, title, menu, mobile }: { me: Me; title: string; menu: Page[]; mobile: boolean }) {
   const tools = useTools();
-  const [search, setSearch] = useState(false);
+  const [search, setSearch] = useSearch();
   const [keys, setKeys] = useState(false);
-  useShortcuts(() => setSearch(true), () => setKeys(true));
+  useShortcuts(setSearch, setKeys);
   const status = tools.status ?? todayLine();
   const right = (
     <div className="flex shrink-0 items-center gap-2">
       {tools.group && <div className="glass flex h-8 items-center gap-0.5 rounded-full px-0.5">{tools.group}</div>}
-      {mobile
-        ? <Button variant="ghost" size="icon" className={cn(glassBtn, 'size-11')} aria-label={t('搜索')} onClick={() => setSearch(true)}><Search className="size-5" /></Button>
-        : <button type="button" onClick={() => setSearch(true)} className="glass flex h-8 w-44 items-center gap-1.5 rounded-full px-3 text-sub text-[var(--zz-label-2)] lg:w-52" aria-label={t('搜索')} aria-keyshortcuts="Meta+K">
+      {/* 手机上搜索在标签栏末端的圆钮 */}
+      {!mobile && <button type="button" onClick={() => setSearch(true)} className="glass flex h-8 w-44 items-center gap-1.5 rounded-full px-3 text-sub text-[var(--zz-label-2)] lg:w-52" aria-label={t('搜索')} aria-keyshortcuts="Meta+K">
             <Search className="size-3.5" /><span className="flex-1 text-left">{t('搜索')}</span><kbd className="text-small text-[var(--zz-label-3)]">⌘K</kbd>
-          </button>}
+        </button>}
       {tools.primary}
       <UserMenu me={me} menu={menu} onKeys={() => setKeys(true)} mobile={mobile} />
     </div>
@@ -132,7 +137,8 @@ const rows = () => {
   if (marked.length) return marked;
   return [...document.querySelectorAll<HTMLElement>('main li, main tr')].map((r) => r.querySelector<HTMLElement>('a[href]')).filter((a): a is HTMLElement => !!a && a.offsetParent !== null);
 };
-function useShortcuts(onSearch: () => void, onKeys: () => void) {
+function useShortcuts(setSearch: (o: boolean) => void, setKeys: (o: boolean) => void) {
+  const onSearch = () => setSearch(true), onKeys = () => setKeys(true);
   useEffect(() => {
     const f = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
@@ -158,7 +164,7 @@ function useShortcuts(onSearch: () => void, onKeys: () => void) {
     };
     addEventListener('keydown', f);
     return () => removeEventListener('keydown', f);
-  }, [onSearch, onKeys]);
+  }, [setSearch, setKeys]);   // eslint-disable-line react-hooks/exhaustive-deps
 }
 function KeysDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   return (
@@ -222,7 +228,8 @@ function UserMenu({ me, menu, onKeys, mobile }: { me: Me; menu: Page[]; onKeys: 
             </div>
           </div>
           <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={onKeys}><Keyboard />{t('键盘快捷键')}<kbd className="ml-auto text-small text-muted-foreground">⌘/</kbd></DropdownMenuItem>
+          {mobile && <DropdownMenuItem onSelect={() => dispatchEvent(new Event(TABS_EDIT))}><PanelBottom />{t('标签栏')}</DropdownMenuItem>}
+          {!mobile && <DropdownMenuItem onSelect={onKeys}><Keyboard />{t('键盘快捷键')}<kbd className="ml-auto text-small text-muted-foreground">⌘/</kbd></DropdownMenuItem>}
           <DropdownMenuItem onSelect={() => setLang(lang === 'en' ? 'zh' : 'en')}><Languages />{lang === 'en' ? '中文' : 'English'}</DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => logout().finally(() => location.reload())}><LogOut />{t('退出')}</DropdownMenuItem>

@@ -99,6 +99,13 @@ const bar = readFileSync('web/src/app/Toolbar.tsx', 'utf8');
 for (const k of ['⌘K', 'J / K', '↩', '⌘↩', '⌘[', '⌘/']) { assert.ok(bar.includes(`'${k}'`), `快捷键一览有 ${k}`); n++; }
 for (const k of ['外观', '文字大小', '键盘快捷键']) { assert.ok(bar.includes(`t('${k}')`), `头像菜单有「${k}」`); n++; }
 
+// 手机标签栏：去掉「提交」，按岗位四项加搜索圆钮，长按自选、存在本机
+const tab = readFileSync('web/src/app/TabBar.tsx', 'utf8');
+assert.ok(!/t\('提交'\)/.test(tab) && !/t\('提交'\)/.test(shell), '标签栏和外壳里没有「提交」'); n++;
+assert.ok(!shell.includes('/iterate/submit') && !shell.includes('/requests/new'), '外壳里不再有「提交」弹层的入口'); n++;
+assert.ok(/TABS_MAX = 4/.test(tab) && tab.includes("['home', 'research', 'outcome', 'meet']") && tab.includes("['home', 'research', 'meet', 'finance']") && tab.includes("['home', 'research', 'meet', 'people']"), '按岗位给 4 个入口'); n++;
+assert.ok(tab.includes('localStorage') && tab.includes('onPointerDown') && tab.includes("aria-label={t('搜索')}"), '长按自选、存在本机、末端搜索圆钮'); n++;
+
 // 英文词典里有侧栏上的名字
 const en = readFileSync('web/src/i18n-en.ts', 'utf8');
 const names = new Set(WHO.flatMap(([, me, inTopic, hr]) => sideNav(me, inTopic, hr).flatMap((i) => [i.label, ...i.children.map((c) => c.label)])));
