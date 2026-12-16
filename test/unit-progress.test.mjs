@@ -81,6 +81,12 @@ const row = (await call(P, 'select * from api.unit_progress where project_id = $
 ok(!!row, '负责人看得到本单元三项');
 eq([row.biweekly, row.commits, row.seminars, row.ok, row.stall, row.at_risk, row.bound], [false, 0, 0, false, 'stalled', true, true], '本期还什么都没有：本期不满足即停滞');
 eq((await call(X, 'select * from api.unit_progress where project_id = $1', [U2])).length, 0, '旁人看不到');
+// 0626：所属课题的负责人不在名单内也能读（课题页的小环、单元页的本期推进）
+{ const T = await user('虚构课题负责人');
+  await q('update project set owner_id = $1 where id = $2', [T, topic]);
+  eq((await call(T, 'select project_id from api.unit_progress where project_id = $1', [U2])).length, 1, '所属课题的负责人看得到');
+  eq((await call(X, 'select project_id from api.unit_progress where project_id = $1', [U2])).length, 0, '换了课题负责人，旁人照样看不到');
+  await q('update project set owner_id = $1 where id = $2', [D, topic]); }
 const todo = (await q("select title, link from my_todo_all where user_id = $1 and kind = 'unit_task_progress' and obj_id = $2", [P, U2]))[0];
 ok(/还差双周表、Aldine 提交/.test(todo.title) && todo.link.endsWith('/biweekly'), `待办写明还差什么：${todo.title}`);
 await bw(U2, '2027-01-18'); await commit(U2, '2027-01-19T10:00:00+08:00', '虚构成员甲');
