@@ -2,9 +2,10 @@
 // 视图、rpc（publish_coin_quarter、set_token_param）、计算与文字同 token.tsx 的 TokenSystem、ClusterCard、CoinQuarterCard、TokenParams
 import { useState, type ReactNode } from 'react';
 import { list, rpc, useViews, type BudgetCoinExchange, type ClusterNode, type CoinFlow, type CoinNow, type CoinQuarter, type Me } from '../../api';
-import { can, day, money, num } from '../../ui';
+import { can, day, money, num, today } from '../../ui';
 import { t, tn, LOCALE } from '../../i18n';
-import { qLabel, type TokenParam } from '../../token';
+import { qFY, qLabel, type TokenParam } from '../../token';
+import { yearHref } from '../../nav';
 import { cn } from 'cn';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -149,16 +150,10 @@ function CoinQuarterSection({ me }: { me: Me }) {
   const fin = can(me, 'budget.issue');
   const cur = data.qs.find((q) => q.current);
   const xs = cur ? data.xs.filter((x) => x.q_start === cur.q_start).sort((a, b) => b.at.localeCompare(a.at)) : [];
-  const nf = (name: string, label: string, v?: string): Field => ({ name, label, type: 'number', value: v ?? '' });
-  const pub: Act = { title: cur ? t('修改本季度的兑换总额和比例') : t('公布本季度的兑换总额和比例'), label: t('公布'),
-    hint: t('总额是本季度全中心可换 API 额度（按 key 所在资源的汇率折算，从现有库存出），也是课题预算本季度可兑换名义币的上限，换满、兑满即止。课题兑进来的预算作为购买下一季度 API 的预算，兑不满的部分由谢倩倩老师从自己项目的预算补足；学校执行后能报销多少，决定下一期的总额。本季度已有兑换的，比例不能再改，总额只能追加。卡时标价随之更新'),
-    fields: [nf('total', t('本季度全中心可兑换总额（元）'), cur?.total), nf('rate', t('1 元预算兑多少名义币'), cur?.rate ?? '1'), nf('api_rate', t('1 币兑多少元 API 额度'), cur?.api_rate ?? '1'), nf('gpu_price', t('1 卡时多少实际币'), cur?.gpu_price ?? '1'), { ...nf('gpu_hours', t('本季度集群可供 GPU 卡时（用于通胀监控，可不填）'), cur?.gpu_hours ?? ''), required: false },
-      { name: 'note', label: t('说明（选填）'), required: false, value: cur?.note ?? '' }],
-    run: (v) => rpc('publish_coin_quarter', { total: v.total, rate: v.rate, api_rate: v.api_rate, gpu_price: v.gpu_price, gpu_hours: v.gpu_hours || null, note: v.note || null }) };
   return (
     <Section title={t('预算兑换名义币')} sub={cur ? qLabel(cur.q_start) : t('本季度尚未公布')}
       hint={t('课题把「算力与模型接口」科目的预算兑换成名义币，记入研究单元的账上（当季作废），再换 API 额度或 GPU 卡时。只能单向兑换；兑换比例每季度公布一次，全中心兑满即止。')}
-      action={fin && <Button size="sm" onClick={() => setAct(pub)}>{cur ? t('修改本季度') : t('公布本季度')}</Button>}>
+      action={fin && <a className="text-sub text-brand hover:underline" href={yearHref(qFY(today()), '07')}>{t('在预算第 07 步公布')}</a>}>
       {cur ? <KV rows={[
         [t('可兑换总额'), <>{money(cur.total)}{tn('，已兑 {0}，剩余', { 0: money(cur.exchanged) })} <b>{money(num(cur.total) - num(cur.exchanged))}</b></>],
         [t('兑换比例'), tn('1 元预算 = {0} 名义币；1 币 = {1} 元 API 额度；1 卡时 = {2} 币', { 0: num(cur.rate), 1: num(cur.api_rate), 2: num(cur.gpu_price) })],

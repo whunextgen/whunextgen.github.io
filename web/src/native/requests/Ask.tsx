@@ -4,13 +4,15 @@ import { useState } from 'react';
 import { rpc, useViews, type Me, type ReimbAsk, type RuleLookup } from '../../api';
 import { can, day } from '../../ui';
 import { t } from '../../i18n';
+import { go } from '../../bridge';
+import { Search } from 'lucide-react';
+import { cn } from 'cn';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
-import { Field, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Empty, Loading, StatusBadge } from '../kit';
-import { ActHost, Section, type Act } from './shared';
+import { Loading } from '../kit';
+import { Group, GroupHead, GroupNone, GroupRow } from '../group';
+import { MoreMenu, PrimaryBtn, useFinBar } from '../finance/kit';
+import { ActHost, type Act } from './shared';
 
 const ALIAS: [string[], string[]][] = [
   [['接口', '模型调用', '大模型', 'model', 'llm', 'token', 'openai', 'claude', 'gpt'], ['api']],
@@ -28,7 +30,6 @@ const answer = (r: RuleLookup): [string, string, string] =>
     : r.has_no ? [t('不可报销'), 'bad', t('学校已答复不可报销，请勿先行垫付。')]
     : [t('尚未咨询'), '', t('学校尚未答复该类支出，提交前请先在下面向财务岗提问。')];
 const VERDICT: Record<string, [string, string]> = { yes: [t('可报销'), 'ok'], no: [t('不可报销'), 'bad'], conditional: [t('有条件报销'), 'warn'] };
-const sub = 'text-xs text-muted-foreground';
 
 export function NativeAsk({ me }: { me: Me }) {
   const { data, error, reload } = useViews<{ rows: RuleLookup[]; asks: ReimbAsk[]; types: { id: string; name: string }[]; cards: { id: string; card_no: string; name: string; status: string }[] }>({
@@ -55,60 +56,50 @@ export function NativeAsk({ me }: { me: Me }) {
   const q = kw.trim().toLowerCase();
   const alias = (ALIAS.find(([words]) => words.some((w) => q && (w.includes(q) || q.includes(w))))?.[1] ?? []);
   const rows = data.rows.filter((r) => { const n = r.name.toLowerCase(); return n.includes(q) || alias.some((a) => n.includes(a)); }).sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
-  const verdict = (a: ReimbAsk) => a.status === 'open' ? <StatusBadge tone="pri">{t('待答复')}</StatusBadge>
-    : <><StatusBadge tone={VERDICT[a.verdict ?? '']?.[1] ?? ''}>{VERDICT[a.verdict ?? '']?.[0] ?? ''}</StatusBadge> {a.answer}
-      <div className={sub}>{[a.type_name, a.card_no, a.answered_by_name, day(a.answered_at)].filter(Boolean).join(' · ')}</div></>;
   const askBtns = (a: ReimbAsk) => <>{a.can_answer && <Button size="sm" onClick={() => setAct(answerAct(a))}>{t('答复')}</Button>}
-    {a.mine && a.status === 'open' && <Button size="sm" variant="outline" onClick={() => setAct(withdrawAct(a))}>{t('撤回')}</Button>}</>;
+    {a.mine && a.status === 'open' && <Button size="sm" variant="secondary" onClick={() => setAct(withdrawAct(a))}>{t('撤回')}</Button>}</>;
+  // 改版第三块（12-16）：一个搜索框、一组支出类型，结论一律是行尾灰字，只有「不可报销」加粗，提醒别先垫付（C7）；没有彩色描边标签。主操作「提问」在工具栏
+  const conclusion = (r: RuleLookup) => { const [text, tone] = answer(r); return <span className={cn('text-sub', tone === 'bad' ? 'font-semibold text-foreground' : 'text-muted-foreground')}>{text}</span>; };
   return (
     <div className="pb-6">
-      <div className="mb-3 flex flex-wrap items-start gap-3">
-        <p className="max-w-[80ch] flex-1 text-[13px] text-muted-foreground">{t('支出前请先在此查询该类支出可否报销。结论来自学校财务的答复，由财务岗登记；未查到或有争议的，先咨询财务岗再支出。')}</p>
-        {can(me, 'read.finance') && <Button variant="outline" asChild><a href="#/admin/rules">{t('采购与报销要求')}</a></Button>}
+      <AskBar onAsk={() => setAct(askAct())} rules={can(me, 'read.finance')} />
+      <div className="relative mb-1">
+        <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Input id="ask-kw" type="search" aria-label={t('支出类型')} value={kw} onChange={(e) => setKw(e.target.value)} placeholder={t('差旅、接口、注册费')} className="h-10 rounded-xl border-0 bg-[var(--zz-fill)] pl-9" />
       </div>
-      <Section title={t('按支出类型查询')} hint={null}>
-        <Field className="max-w-80"><FieldLabel htmlFor="ask-kw">{t('支出类型')}</FieldLabel><Input id="ask-kw" type="search" value={kw} onChange={(e) => setKw(e.target.value)} placeholder={t('输入关键词，例如：差旅、接口')} /></Field>
-        {rows.length === 0 ? <Empty>{data.rows.length === 0 ? t('暂无已登记的支出类型。') : t('未找到相符的支出类型，请更换关键词，或在下面向财务岗提问。')}</Empty> : <>
-          <div className="hidden md:block"><Table>
-            <TableHeader><TableRow><TableHead>{t('支出类型')}</TableHead><TableHead>{t('结论')}</TableHead><TableHead>{t('说明')}</TableHead><TableHead>{t('最近答复')}</TableHead></TableRow></TableHeader>
-            <TableBody>{rows.map((r) => { const [text, tone, tip] = answer(r); return (
-              <TableRow key={r.expense_type_id} className="align-top">
-                <TableCell className="font-medium">{r.name}{r.required_path && <div className={sub}>{t('采用{0}', { 0: t(r.required_path) })}</div>}</TableCell>
-                <TableCell><StatusBadge tone={tone}>{text}</StatusBadge></TableCell>
-                <TableCell className="whitespace-normal">{tip}{r.notes && <div className={sub}>{t('条件：')}{r.notes}</div>}</TableCell>
-                <TableCell>{r.ruled_on ? day(r.ruled_on) : '—'}</TableCell></TableRow>); })}</TableBody>
-          </Table></div>
-          <ul className="space-y-2 md:hidden">{rows.map((r) => { const [text, tone, tip] = answer(r); return (
-            <li key={r.expense_type_id}><Card size="sm"><CardContent className="space-y-1.5">
-              <div className="flex items-start justify-between gap-2"><div className="font-medium">{r.name}{r.required_path && <div className={sub}>{t('采用{0}', { 0: t(r.required_path) })}</div>}</div><StatusBadge tone={tone}>{text}</StatusBadge></div>
-              <div className="text-[13px]">{tip}{r.notes && <div className={sub}>{t('条件：')}{r.notes}</div>}</div>
-              <div className={sub}>{t('最近答复')} {r.ruled_on ? day(r.ruled_on) : '—'}</div>
-            </CardContent></Card></li>); })}</ul>
-        </>}
-        <p className="text-[13px] text-muted-foreground">{t('可报销的，在「支出申请」中从研究单元预算行提交。最终列支的经费类别由财务岗核对时安排，申请人无需选择。')}</p>
-        <Button onClick={() => setAct(askAct())}>{t('查不到，向财务岗提问')}</Button>
-      </Section>
-      <Section title={t('提问与答复')}>
-        {asks.length === 0 ? <Empty>{t('还没有提问。查不到或有争议的支出，点上面的「向财务岗提问」。')}</Empty> : <>
-          <div className="hidden md:block"><Table>
-            <TableHeader><TableRow><TableHead>{t('支出类型')}</TableHead><TableHead>{t('问题')}</TableHead><TableHead>{t('答复')}</TableHead><TableHead /></TableRow></TableHeader>
-            <TableBody>{asks.map((a) => (
-              <TableRow key={a.id} className="align-top">
-                <TableCell className="font-medium">{a.topic}<div className={sub}>{a.mine ? t('本人') : a.asker_name ?? ''} {day(a.created_at)}</div></TableCell>
-                <TableCell className="max-w-80 whitespace-normal">{a.question}</TableCell>
-                <TableCell className="max-w-96 whitespace-normal">{verdict(a)}</TableCell>
-                <TableCell><div className="flex justify-end gap-1.5">{askBtns(a)}</div></TableCell></TableRow>))}</TableBody>
-          </Table></div>
-          <ul className="space-y-2 md:hidden">{asks.map((a) => (
-            <li key={a.id}><Card size="sm"><CardContent className="space-y-1.5">
-              <div className="font-medium">{a.topic}<div className={sub}>{a.mine ? t('本人') : a.asker_name ?? ''} {day(a.created_at)}</div></div>
-              <div className="text-[13px]">{a.question}</div>
-              <div className="text-[13px]">{verdict(a)}</div>
-              {(a.can_answer || (a.mine && a.status === 'open')) && <div className="flex gap-1.5 border-t pt-2">{askBtns(a)}</div>}
-            </CardContent></Card></li>))}</ul>
-        </>}
-      </Section>
+      <GroupHead>{t('支出类型')}</GroupHead>
+      <Group>
+        {rows.length === 0 ? <GroupNone>{data.rows.length === 0 ? t('暂无已登记的支出类型。') : t('未找到相符的支出类型，请更换关键词，或点「提问」问财务岗。')}</GroupNone>
+          : rows.map((r) => { const [, , tip] = answer(r); return (
+            <GroupRow key={r.expense_type_id}>
+              <span className="min-w-0 flex-1"><span className="block">{r.name}</span>
+                <span className="block text-small text-muted-foreground">{r.required_path ? t('采用{0}', { 0: t(r.required_path) }) + t('，') : ''}{tip}{r.notes ? ` ${t('条件：')}${r.notes}` : ''}</span></span>
+              {conclusion(r)}
+            </GroupRow>); })}
+      </Group>
+      <p className="mt-1.5 px-1 text-small text-muted-foreground">{t('结论来自学校财务的答复，由财务岗登记。可报销的，在「申请」栏从研究单元预算行提交；最终列支的经费由财务岗核对时安排。')}</p>
+      <GroupHead right={asks.length || undefined}>{t('提问与答复')}</GroupHead>
+      <Group>
+        {asks.length === 0 ? <GroupNone>{t('还没有提问。查不到或有争议的支出，点「提问」。')}</GroupNone> : asks.map((a) => (
+          <GroupRow key={a.id} className="flex-wrap items-start py-2.5">
+            <span className="min-w-0 flex-1">
+              <span className="block font-medium">{a.topic}<span className="ml-2 text-small font-normal text-muted-foreground">{a.mine ? t('本人') : a.asker_name ?? ''} {day(a.created_at)}</span></span>
+              <span className="block text-sub">{a.question}</span>
+              {a.status === 'open' ? <span className="block text-small text-muted-foreground">{t('待答复')}</span>
+                : <span className="mt-0.5 block text-sub"><span className={cn(a.verdict === 'no' ? 'font-semibold' : 'text-muted-foreground')}>{VERDICT[a.verdict ?? '']?.[0] ?? ''}</span> {a.answer}
+                  <span className="block text-small text-muted-foreground">{[a.type_name, a.card_no, a.answered_by_name, day(a.answered_at)].filter(Boolean).join(' · ')}</span></span>}
+            </span>
+            {(a.can_answer || (a.mine && a.status === 'open')) && <span className="flex shrink-0 gap-1.5">{askBtns(a)}</span>}
+          </GroupRow>))}
+      </Group>
       <ActHost act={act} onClose={() => setAct(null)} onDone={reload} />
     </div>
   );
+}
+
+// 工具栏：主操作「提问」；财务岗的「采购与报销要求」放进「…」
+function AskBar({ onAsk, rules }: { onAsk: () => void; rules: boolean }) {
+  useFinBar({ status: t('支出前先查能不能报'), actions: rules ? <MoreMenu items={[{ label: t('采购与报销要求'), onClick: () => go('/admin/rules') }]} /> : undefined,
+    primary: <PrimaryBtn onClick={onAsk}>{t('提问')}</PrimaryBtn> }, [rules]);
+  return null;
 }

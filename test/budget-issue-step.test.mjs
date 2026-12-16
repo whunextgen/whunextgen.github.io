@@ -219,6 +219,7 @@ const hrefs = walk('web/src').flatMap((f) => [...readFileSync(f, 'utf8').matchAl
   .filter(([, a]) => /'0[1-8]'/.test(a)).map(([f, a]) => `${f}: ${a}`).sort();
 assert.deepEqual(hrefs, [
   "Apply.tsx: year, '01'",
+  "Budget.tsx: e.target.value, step === 'settings' ? 'settings' : evalOnly ? '03' : ''",   // 改版后的预算页（native/finance）切年度：中心助理只到 03
   "Budget.tsx: n, '02'",
   "Budget.tsx: year, '01'",
   "Budget.tsx: year, '04'",                                       // 已核算完成的撤回核算在 04
@@ -231,6 +232,7 @@ assert.deepEqual(hrefs, [
   "BudgetYear.tsx: year, '06'",
   "Caps.tsx: n.year, '04'",                                       // 定上限在 04
   "Issue.tsx: year, '04'",                                        // 06 下达：还有行没放到经费卡的，先回 04 核算
+  "Overview.tsx: fy, '07'",                                       // 总览「年度核定 · 已用」进 07 执行
   "Plan.tsx: n.year, '01'",
   "Plan.tsx: year, '04'",
   "Plan.tsx: year, '04'",

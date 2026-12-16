@@ -3,7 +3,7 @@
 // 本文件不再挂载页面（原来的 createRoot 在 app/entry.tsx）。地址从 # 后面挪到了路径上：route 是「路径 + 参数」，写法与原来 # 后面那一段相同。
 import { lazy, useEffect, type ComponentType, type ReactNode } from 'react';
 import type { Me } from './api';
-import { budgetRoute, hrRoute, itemRoute, navGroups, navSees, navSide, researchRoute, topicRoute, wageRoute, type HrNav, type NavGroup } from './nav';
+import { budgetRoute, financeRoute, hrRoute, itemRoute, navGroups, navSees, navSide, researchRoute, topicRoute, wageRoute, type HrNav, type NavGroup } from './nav';
 import { t } from './i18n';
 
 // 页面按需载入：lz(() => import('./pages/X'), 'X')
@@ -77,9 +77,14 @@ export function movedRoute(route: string): string | null {
     case '/hr/onboarding': return `/onboard${q}`;
     case '/hr/people': return `/assess${q}`;
     case '/hr/exit': return `/exit${q}`;
+    // 改版第三块（12-16）：项目汇总、资源汇总撤掉，到项目页、库页；入账（报销与入账、采购）并进单据的「入账」栏
+    case '/s-fund': return `/funds${q}`;
+    case '/s-res': return `/resource${q}`;
+    case '/school': return `/requests/school${q}`;
+    case '/school/procure': return `/requests/school/procure${q}`;
   }
   const tab = new Map([['petty', '/requests/petty'], ['ask', '/requests/ask'], ['cluster', '/resource/cluster'], ['api', '/resource/api'], ['pool', '/resource/pool'], ['stock', '/resource/stock'],
-    ['cards', '/funds/cards'], ['ledger', '/funds/ledger'], ['settle', '/funds/settle'], ['procure', '/school/procure'], ['group-notice', '/tasks/notice'],
+    ['cards', '/funds/cards'], ['ledger', '/funds/ledger'], ['settle', '/funds/settle'], ['procure', '/requests/school/procure'], ['group-notice', '/tasks/notice'],
     ['rules', '/admin/rules'], ['history', '/admin/history'], ['palette', '/admin/polls'], ['naming', '/admin/polls'], ['routes', '/feedback/routes']]);
   if (tab.has(seg) && !(seg === 'petty' && arg)) return `${tab.get(seg)}${q}`;
   const pm = path.match(/^\/project\/([^/#]+)(?:\/(\d{4}))?\/?(?:#(?:sec-)?([a-z]+))?$/);
@@ -139,7 +144,7 @@ export function routeInfo(route: string, s: ShellState) {
   const seg = seg0.startsWith('budget-year?') ? 'budget-year' : seg0;   // /budget-year?from=… 不带年度时参数紧跟在后面
   const allowed = new Set([...groups.flatMap((g): Page[] => [[g.home, g.title], ...g.pages, ...g.more]), ...side].map(([to]) => to));
   const LIVE_NAV: Record<string, string> = { council: '/council', finance: '/finmeet', seminar: '/iterate', training: '/courses', lecture: '/', other: '/' };
-  const current = route.startsWith('/profile/') ? '/profile' : hrR ? `/${hrR.item}` : route.startsWith('/hr/') && allowed.has(route.split('?')[0]) ? route.split('?')[0] : motionId ? '/council' : liveId ? (LIVE_NAV[liveKind ?? ''] ?? '/iterate') : snapId || queryId || semCode ? '/iterate' : asmId ? '/path' : reqId || pettyId ? '/requests' : resId ? '/s-res' : cardId || fundId ? '/funds' : topicR || unitR ? '/research' : allowed.has(`/${seg}`) ? `/${seg}` : '/';
+  const current = route.startsWith('/profile/') ? '/profile' : hrR ? `/${hrR.item}` : route.startsWith('/hr/') && allowed.has(route.split('?')[0]) ? route.split('?')[0] : motionId ? '/council' : liveId ? (LIVE_NAV[liveKind ?? ''] ?? '/iterate') : snapId || queryId || semCode ? '/iterate' : asmId ? '/path' : reqId || pettyId ? '/requests' : resId ? '/resource' : cardId || fundId ? '/funds' : topicR || unitR ? '/research' : allowed.has(`/${seg}`) ? `/${seg}` : '/';
   const inGroup = (g: NavGroup) => g.home === current || [...g.pages, ...g.more].some(([to]) => to === current);
   const group = groups.find(inGroup);
   const title = current === '/profile' ? t('信息收集') : [...groups.flatMap((g): Page[] => [...g.pages, ...g.more, [g.home, g.title]]), ...side].find(([to]) => to === current)?.[1] ?? t('首页');
@@ -155,8 +160,8 @@ export function routeInfo(route: string, s: ShellState) {
 // 第 3 步收掉成员视图：其他人打开 #/plan、#/budget、#/review、#/caps 换到本人负责的课题页「预算」一栏，中心助理的 #/plan 换到年度预算第 03 步（见 nav.ts budgetRoute）；
 // 第 5 步其余合并：原来单独的页换到所在一项的栏（movedRoute），有工资权限的人打开 #/salary 换到「工资」一页的工资栏（nav.ts wageRoute）
 // location.replace('#/…') 由 app/links.ts 的 hashchange 换成路径，不留历史
-export function useMoved(route: string, me: Me | null | undefined) {
-  const moved = movedRoute(route) ?? (me ? budgetRoute(route, me) ?? wageRoute(route, me) : null);
+export function useMoved(route: string, me: Me | null | undefined, inTopic = false) {
+  const moved = movedRoute(route) ?? (me ? budgetRoute(route, me) ?? wageRoute(route, me) ?? financeRoute(route, me, inTopic) : null);
   useEffect(() => { if (moved) location.replace(`#${moved}`); }, [moved]);
   return moved;
 }
@@ -210,8 +215,6 @@ export function LegacyPage({ route, shell }: { route: string; shell: ShellState 
     : current === '/s-finance' ? <Home me={me} view="finance" canUse={canUse} />
     : current === '/s-center' ? <CenterOverview me={me} />
     : current === '/s-system' ? <SystemOverview me={me} />
-    : current === '/s-fund' ? <Home me={me} view="fund" />
-    : current === '/s-res' ? <Home me={me} view="res" />
     : current === '/salary' ? <SalaryPage me={me} />
     : current === '/track' ? <TrackPage me={me} />
     : current === '/account' ? <AccountPage me={me} />

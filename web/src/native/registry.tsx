@@ -12,10 +12,15 @@ import { NativeResearch } from './research/ResearchPage';
 import { NativeTopic } from './topic/TopicPage';
 import { NativePetty, NativeRequest } from './requests/RequestsPage';
 import { NativeToken } from './token/TokenPage';
+import { FIN_ITEMS, FinItemPage } from './finance/ItemPage';
+import { FinOverview } from './finance/Overview';
+import { FinBudget } from './finance/Budget';
+import { FinPayslip } from './finance/Salary';
 
 // 已改写成原生页面的地址（列在这里，供测试和说明）
 export const NATIVE_PAGES = ['/', '/unit/<编号>', '/account', '/tasks', '/tasks/<任务>', '/requests', '/requests/petty', '/requests/ask', '/req/<申请>', '/petty/<备用金>',
-  '/research', '/topic/<课题>', '/token', '/council', '/seminar/<组>'] as const;
+  '/research', '/topic/<课题>', '/token', '/council', '/seminar/<组>',
+  '/s-finance', '/budget-year', '/requests/school', '/funds', '/funds/<项目>', '/resource', '/staff/salary', '/salary'] as const;
 
 export function nativePage(route: string, shell: ShellState): ReactNode | null {
   const { me, inTopic } = shell;
@@ -24,13 +29,17 @@ export function nativePage(route: string, shell: ShellState): ReactNode | null {
   if (r.semCode) return <NativeSeminar code={r.semCode} />;
   if (r.reqId) return <NativeRequest me={me} id={r.reqId} />;
   if (r.resId || r.cardId || r.fundId) return null;
+  if (r.current === '/budget-year') return <FinBudget me={me} year={r.byR?.[1] ?? ''} step={r.byR?.[2] ?? ''} query={r.byR?.[3] ?? ''} />;
   if (r.topicR) return <NativeTopic me={me} id={r.topicR.id} tab={r.topicR.tab} start={r.topicR.year} />;
-  if (r.unitR || r.current === '/profile' || r.current === '/hr/summary' || r.hrR || r.current === '/budget-year') return null;
+  if (r.unitR || r.current === '/profile' || r.current === '/hr/summary' || r.hrR) return null;
   if (r.pettyId) return <NativePetty me={me} only={r.pettyId} />;
   if (r.taskId) return <NativeTasks me={me} only={r.taskId} />;
+  if (r.itemR && r.current === `/${r.itemR.item}` && FIN_ITEMS.includes(r.itemR.item)) return <FinItemPage me={me} inTopic={inTopic} {...r.itemR} />;
   if (r.itemR && r.current === `/${r.itemR.item}`) return <NativeItemPage me={me} inTopic={inTopic} {...r.itemR} />;
   if (r.current === '/research') return <NativeResearch me={me} {...(researchRoute(route) ?? { tab: 'dir', arg: '' })} />;
   if (r.current === '/council') return <NativeCouncil me={me} />;
   if (r.current === '/token') return <NativeToken me={me} />;
+  if (r.current === '/s-finance') return <FinOverview me={me} />;
+  if (r.current === '/salary') return <FinPayslip />;
   return null;
 }

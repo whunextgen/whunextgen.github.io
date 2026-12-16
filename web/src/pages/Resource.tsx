@@ -60,58 +60,7 @@ export function ResourcePage({ me }: { me: Me }) {
   const mine = data.allocs.filter((a) => a.user_id === me.id && a.current).sort((a, b) => a.kind.localeCompare(b.kind) || a.resource_name.localeCompare(b.resource_name, 'zh'));
   const myReqs = data.reqs.filter((r) => r.requested_by === me.id).sort((a, b) => b.created_at.localeCompare(a.created_at));
   const toReview = data.reqs.filter((r) => r.status === 'pending' && r.my_project && r.requested_by !== me.id && !staff);
-  // 资源申请只能挂在做了资源计划的预算行上：选预算行，研究单元和资源跟着预算行走
-  const plans = data.plans.filter((p) => p.open).sort((a, b) => a.project_code.localeCompare(b.project_code) || a.purpose.localeCompare(b.purpose, 'zh'));
-  const rest = (p: ResourcePlan) => num(p.plan_qty) - num(p.asked) - num(p.granted);
-  // 公共资源只有一种：中心公共开支里给博士后、博士、硕士、研究助理个人申领的设备。其余资源都在各研究单元自己的预算里，跟研究单元负责人走
-  const pub = plans.filter((p) => p.project_kind === 'public'), own = plans.filter((p) => p.project_kind !== 'public');
-  const eligible = canPublic(me.kind);
-  // 接口额度还可以挂在本人课题已下达、尚未编资源计划的预算行上，财务岗批准时追加资源计划（#158）；中心公共开支不列支接口额度
-  const planned = new Set(data.plans.map((p) => p.id));
-  const pubIds = new Set(data.projects.filter((p) => p.kind === 'public').map((p) => p.id));
-  const bare = data.lines.filter((l) => !planned.has(l.id) && !pubIds.has(l.project_id))
-    .sort((a, b) => a.project_code.localeCompare(b.project_code) || a.purpose.localeCompare(b.purpose, 'zh'));
-  const apis = data.picks.filter((r) => r.kind === 'api');
-  const lineOpts = (kind: 'api' | 'asset') => [
-    ...plans.filter((p) => p.kind === kind && (p.project_kind !== 'public' || eligible)).map((p): [string, string] =>
-      [p.id, t('{project_code} {purpose} · {resource_name}，计划 {0}，剩余 {1}{2}', { project_code: p.project_code, purpose: p.purpose, resource_name: p.resource_name, 0: qty(p.plan_qty, p.unit), 1: qty(rest(p), p.unit), 2: kind === 'api' ? t('（超出部分批准时追加）') : '' })]),
-    ...(kind === 'api' && apis.length ? bare.map((l): [string, string] => [l.id, t('{project_code} {purpose}（{category_name}）· 未编资源计划，批准时追加', { project_code: l.project_code, purpose: l.purpose, category_name: l.category_name })]) : []),
-  ];
-  const none = (kind: 'api' | 'asset') => (lineOpts(kind).length ? '' : kind === 'api'
-    ? t('本人所在课题还没有已下达的预算行，暂不能申请接口额度。课题预算下达后即可申请。')
-    : t('本年度预算中暂无{0}的资源计划，暂不能提交申请。如需使用，请研究单元负责人在年度预算中补充；年中追加的，由财务岗在复盘时调整。', { 0: KIND[kind] }));
-  // 研究单元都用课题的钱：选课题的预算行，申请记在本人所在的研究单元名下，由该研究单元的负责人批示
-  // 只列挂在可选预算行所属课题下的研究单元，名称后注明课题，方便与所选预算行对上（#63）
-  const lineTopics = new Set([...plans.map((x) => x.project_id), ...bare.map((x) => x.project_id)]);
-  const myUnits = data.projects.filter((p) => p.layer === 'paper' && p.active && (p.member || p.mine) && !!p.parent_id && lineTopics.has(p.parent_id) && !data.tags.some((tv) => tv.id === p.id && tv.proposed))
-    .map((p): [string, string] => [p.id, t('{code} {name}（课题：{0}）', { code: p.code, name: p.name, 0: p.parent_name ?? '—' })]);
-  const unitField: Field[] = myUnits.length > 0 ? [{ name: 'unit_id', label: t('所属研究单元（选填；须与所选预算行属同一课题；本人在该课题下多个研究单元名单内时须选）'), required: false, options: myUnits }] : [];
-  const reqAct = (kind: 'api' | 'asset'): Act => kind === 'api' ? {
-    label: t('提交申请'), title: t('申请接口额度'),
-    hint: t('接口额度从中心已充值的额度里分配，不动经费卡，计入所选预算行：本行支出加额度申请不得超过核定数。预算行没有资源计划或计划不够的也可以申请，财务岗批准时追加资源计划。先由研究单元负责人批示，再由财务岗批准并分发；本人负责的研究单元直接提交财务岗。申请中不得填写任何密钥。{0}', { 0: none(kind) }),
-    fields: [{ name: 'line_id', label: t('计入的预算行'), options: lineOpts(kind) }, ...unitField,
-      ...(apis.length ? [{ name: 'resource_id', label: t('接口资源（所选预算行已有资源计划的，按计划，不必选）'), options: apis.map((r): [string, string] => [r.id, r.name]), required: false }] : []),
-      { name: 'amount', label: t('额度'), type: 'number' }, { name: 'period', label: t('使用月份'), type: 'month', value: today().slice(0, 7) },
-      { name: 'purpose', label: t('用途') }, { name: 'usage_note', label: t('用量估算（模型、调用量；加急申请必填）'), required: false },
-      { name: 'urgent', label: t('加急'), type: 'check', value: 'false' }],
-    run: (v) => rpc('save_resource_request', { id: null, kind, resource_id: planned.has(v.line_id) ? null : (v.resource_id || (apis.length === 1 ? apis[0].id : null)), line_id: v.line_id, amount: v.amount, period: `${v.period}-01`,
-      purpose: v.purpose, usage_note: v.usage_note, urgent: v.urgent === 'true', unit_id: v.unit_id || null }),
-  } : {
-    label: t('提交申请'), title: t('申领资产'),
-    hint: t('设备和耗材同样由年度预算列支：选择一条已编制资源计划的预算行，累计申领不得超过计划数量。研究单元内设备由研究单元负责人批示；公共设备仅面向博士后、博士、硕士和研究助理，且须已在某个已立项的课题或研究单元的名单内，直接提交财务岗。库存不足时也可先行提交，财务岗按预算办理采购，到货入库后分发。{0}', { 0: none(kind) }),
-    fields: [{ name: 'line_id', label: t('支出预算行'), options: lineOpts(kind) }, ...unitField, { name: 'amount', label: t('数量'), type: 'number', value: '1' },
-      { name: 'purpose', label: t('用途') }, { name: 'usage_note', label: t('补充说明（加急申请必填）'), required: false },
-      { name: 'urgent', label: t('加急'), type: 'check', value: 'false' }],
-    run: (v) => rpc('save_resource_request', { id: null, kind, resource_id: null, line_id: v.line_id, amount: v.amount, period: null,
-      purpose: v.purpose, usage_note: v.usage_note, urgent: v.urgent === 'true', unit_id: v.unit_id || null }),
-  };
-  const decide = (r: ResourceRequest, action: 'review' | 'reject' | 'withdraw'): Act => ({
-    label: { review: t('同意'), reject: t('驳回'), withdraw: t('撤回') }[action], danger: action !== 'review',
-    title: t('{0}：{requester_name} 申请 {1} {2}', { 0: { review: t('同意'), reject: t('驳回'), withdraw: t('撤回') }[action], requester_name: r.requester_name, 1: r.resource_name ?? KIND[r.kind], 2: qty(r.amount, r.unit) }),
-    hint: action === 'review' ? t('同意后转财务岗批准并分发。') : action === 'withdraw' ? t('撤回后该申请作废，如有需要可重新提交。') : undefined,
-    fields: action === 'withdraw' ? [] : [{ name: 'note', label: action === 'reject' ? t('驳回原因') : t('意见（选填）'), required: action === 'reject' }],
-    run: (v) => rpc('decide_resource_request', { id: r.id, action, amount: null, note: v.note ?? null }),
-  });
+  const { plans, rest, pub, own, eligible, lineOpts, none, reqAct, decide } = resourceReqActs(me, data);
 
   return (
     <>
@@ -242,23 +191,7 @@ export function PoolPage({ me }: { me: Me }) {
   const price = (r: Resource) => (r.unit_price != null ? num(r.unit_price) : null);
   const cost = pool.reduce((s, p) => s + p.buy * (price(p.r) ?? 0), 0);
   const options = (kind: string) => active.filter((r) => r.kind === kind).map((r): [string, string] => [r.id, `${r.name}${r.total != null ? t('，余 {0}', { 0: qty(num(r.total) - num(r.allocated), r.unit) }) : ''}`]);
-  const approve = (r: ResourceRequest): Act => ({
-    label: t('批准'), title: t('批准：{requester_name} 申请 {0} {1}', { requester_name: r.requester_name, 0: r.resource_name ?? KIND[r.kind], 1: qty(r.amount, r.unit) }),
-    hint: t('{purpose}{0}。批准数量可少于申请数量，核减的须注明原因。{1}', { purpose: r.purpose, 0: r.usage_note ? t('。{usage_note}', { usage_note: r.usage_note }) : '', 1: r.status === 'pending' ? t('该申请尚未经研究单元负责人批示，由中心负责人直接批准。') : '' }),
-    fields: [{ name: 'amount', label: t('批准数量{0}', { 0: r.unit ? t('（{unit}）', { unit: r.unit }) : '' }), type: 'number', value: String(num(r.amount)) }, { name: 'note', label: t('意见（选填）'), required: false }],
-    run: (v) => rpc('decide_resource_request', { id: r.id, action: 'approve', amount: v.amount, note: v.note }),
-  });
-  const reject = (r: ResourceRequest): Act => ({
-    label: t('驳回'), danger: true, title: t('驳回：{requester_name} 申请 {0} {1}', { requester_name: r.requester_name, 0: r.resource_name ?? KIND[r.kind], 1: qty(r.amount, r.unit) }),
-    fields: [{ name: 'note', label: t('驳回原因') }], run: (v) => rpc('decide_resource_request', { id: r.id, action: 'reject', amount: null, note: v.note }),
-  });
-  const fulfil = (r: ResourceRequest): Act => ({
-    label: t('分发'), title: t('分发：{requester_name}，{0}', { requester_name: r.requester_name, 0: qty(r.approved_amount ?? r.amount, r.unit) }),
-    hint: t('分发后生成一条分配记录，记入申请人名下。发放给个人的密钥在「资产盘点」的额度台账中保存。'),
-    fields: [...(r.resource_id ? [] : [{ name: 'resource_id', label: t('分发资源'), options: options(r.kind) } as Field]),
-      { name: 'to_date', label: r.kind === 'api' ? t('到期日（默认为申请月份的月底）') : t('归还日（长期使用的留空）'), type: 'date', required: false, value: r.period ? monthEnd(r.period) : '' }, { name: 'note', label: t('备注（选填）'), required: false }],
-    run: (v) => rpc('fulfil_resource_request', { id: r.id, resource_id: r.resource_id ?? v.resource_id, to_date: v.to_date, note: v.note }),
-  });
+  const { approve, reject, fulfil } = poolActs(active);
 
   return (
     <>
@@ -598,4 +531,86 @@ export function StockPage({ me }: { me: Me }) {
         onSubmit={async (v) => { await act.run(v); reload(); }} onClose={() => setAct(null)} />}
     </>
   );
+}
+
+// 资源申领的办理（申请接口额度、申领资产、同意、驳回、撤回）：申领页和改版后的库页（native/finance/Library.tsx）共用
+export function resourceReqActs(me: Me, data: { plans: ResourcePlan[]; projects: Project[]; tags: ProjectTag[]; lines: LinePick[]; picks: ResourcePick[] }) {
+  // 资源申请只能挂在做了资源计划的预算行上：选预算行，研究单元和资源跟着预算行走
+  const plans = data.plans.filter((p) => p.open).sort((a, b) => a.project_code.localeCompare(b.project_code) || a.purpose.localeCompare(b.purpose, 'zh'));
+  const rest = (p: ResourcePlan) => num(p.plan_qty) - num(p.asked) - num(p.granted);
+  // 公共资源只有一种：中心公共开支里给博士后、博士、硕士、研究助理个人申领的设备。其余资源都在各研究单元自己的预算里，跟研究单元负责人走
+  const pub = plans.filter((p) => p.project_kind === 'public'), own = plans.filter((p) => p.project_kind !== 'public');
+  const eligible = canPublic(me.kind);
+  // 接口额度还可以挂在本人课题已下达、尚未编资源计划的预算行上，财务岗批准时追加资源计划（#158）；中心公共开支不列支接口额度
+  const planned = new Set(data.plans.map((p) => p.id));
+  const pubIds = new Set(data.projects.filter((p) => p.kind === 'public').map((p) => p.id));
+  const bare = data.lines.filter((l) => !planned.has(l.id) && !pubIds.has(l.project_id))
+    .sort((a, b) => a.project_code.localeCompare(b.project_code) || a.purpose.localeCompare(b.purpose, 'zh'));
+  const apis = data.picks.filter((r) => r.kind === 'api');
+  const lineOpts = (kind: 'api' | 'asset') => [
+    ...plans.filter((p) => p.kind === kind && (p.project_kind !== 'public' || eligible)).map((p): [string, string] =>
+      [p.id, t('{project_code} {purpose} · {resource_name}，计划 {0}，剩余 {1}{2}', { project_code: p.project_code, purpose: p.purpose, resource_name: p.resource_name, 0: qty(p.plan_qty, p.unit), 1: qty(rest(p), p.unit), 2: kind === 'api' ? t('（超出部分批准时追加）') : '' })]),
+    ...(kind === 'api' && apis.length ? bare.map((l): [string, string] => [l.id, t('{project_code} {purpose}（{category_name}）· 未编资源计划，批准时追加', { project_code: l.project_code, purpose: l.purpose, category_name: l.category_name })]) : []),
+  ];
+  const none = (kind: 'api' | 'asset') => (lineOpts(kind).length ? '' : kind === 'api'
+    ? t('本人所在课题还没有已下达的预算行，暂不能申请接口额度。课题预算下达后即可申请。')
+    : t('本年度预算中暂无{0}的资源计划，暂不能提交申请。如需使用，请研究单元负责人在年度预算中补充；年中追加的，由财务岗在复盘时调整。', { 0: KIND[kind] }));
+  // 研究单元都用课题的钱：选课题的预算行，申请记在本人所在的研究单元名下，由该研究单元的负责人批示
+  // 只列挂在可选预算行所属课题下的研究单元，名称后注明课题，方便与所选预算行对上（#63）
+  const lineTopics = new Set([...plans.map((x) => x.project_id), ...bare.map((x) => x.project_id)]);
+  const myUnits = data.projects.filter((p) => p.layer === 'paper' && p.active && (p.member || p.mine) && !!p.parent_id && lineTopics.has(p.parent_id) && !data.tags.some((tv) => tv.id === p.id && tv.proposed))
+    .map((p): [string, string] => [p.id, t('{code} {name}（课题：{0}）', { code: p.code, name: p.name, 0: p.parent_name ?? '—' })]);
+  const unitField: Field[] = myUnits.length > 0 ? [{ name: 'unit_id', label: t('所属研究单元（选填；须与所选预算行属同一课题；本人在该课题下多个研究单元名单内时须选）'), required: false, options: myUnits }] : [];
+  const reqAct = (kind: 'api' | 'asset'): Act => kind === 'api' ? {
+    label: t('提交申请'), title: t('申请接口额度'),
+    hint: t('接口额度从中心已充值的额度里分配，不动经费卡，计入所选预算行：本行支出加额度申请不得超过核定数。预算行没有资源计划或计划不够的也可以申请，财务岗批准时追加资源计划。先由研究单元负责人批示，再由财务岗批准并分发；本人负责的研究单元直接提交财务岗。申请中不得填写任何密钥。{0}', { 0: none(kind) }),
+    fields: [{ name: 'line_id', label: t('计入的预算行'), options: lineOpts(kind) }, ...unitField,
+      ...(apis.length ? [{ name: 'resource_id', label: t('接口资源（所选预算行已有资源计划的，按计划，不必选）'), options: apis.map((r): [string, string] => [r.id, r.name]), required: false }] : []),
+      { name: 'amount', label: t('额度'), type: 'number' }, { name: 'period', label: t('使用月份'), type: 'month', value: today().slice(0, 7) },
+      { name: 'purpose', label: t('用途') }, { name: 'usage_note', label: t('用量估算（模型、调用量；加急申请必填）'), required: false },
+      { name: 'urgent', label: t('加急'), type: 'check', value: 'false' }],
+    run: (v) => rpc('save_resource_request', { id: null, kind, resource_id: planned.has(v.line_id) ? null : (v.resource_id || (apis.length === 1 ? apis[0].id : null)), line_id: v.line_id, amount: v.amount, period: `${v.period}-01`,
+      purpose: v.purpose, usage_note: v.usage_note, urgent: v.urgent === 'true', unit_id: v.unit_id || null }),
+  } : {
+    label: t('提交申请'), title: t('申领资产'),
+    hint: t('设备和耗材同样由年度预算列支：选择一条已编制资源计划的预算行，累计申领不得超过计划数量。研究单元内设备由研究单元负责人批示；公共设备仅面向博士后、博士、硕士和研究助理，且须已在某个已立项的课题或研究单元的名单内，直接提交财务岗。库存不足时也可先行提交，财务岗按预算办理采购，到货入库后分发。{0}', { 0: none(kind) }),
+    fields: [{ name: 'line_id', label: t('支出预算行'), options: lineOpts(kind) }, ...unitField, { name: 'amount', label: t('数量'), type: 'number', value: '1' },
+      { name: 'purpose', label: t('用途') }, { name: 'usage_note', label: t('补充说明（加急申请必填）'), required: false },
+      { name: 'urgent', label: t('加急'), type: 'check', value: 'false' }],
+    run: (v) => rpc('save_resource_request', { id: null, kind, resource_id: null, line_id: v.line_id, amount: v.amount, period: null,
+      purpose: v.purpose, usage_note: v.usage_note, urgent: v.urgent === 'true', unit_id: v.unit_id || null }),
+  };
+  const decide = (r: ResourceRequest, action: 'review' | 'reject' | 'withdraw'): Act => ({
+    label: { review: t('同意'), reject: t('驳回'), withdraw: t('撤回') }[action], danger: action !== 'review',
+    title: t('{0}：{requester_name} 申请 {1} {2}', { 0: { review: t('同意'), reject: t('驳回'), withdraw: t('撤回') }[action], requester_name: r.requester_name, 1: r.resource_name ?? KIND[r.kind], 2: qty(r.amount, r.unit) }),
+    hint: action === 'review' ? t('同意后转财务岗批准并分发。') : action === 'withdraw' ? t('撤回后该申请作废，如有需要可重新提交。') : undefined,
+    fields: action === 'withdraw' ? [] : [{ name: 'note', label: action === 'reject' ? t('驳回原因') : t('意见（选填）'), required: action === 'reject' }],
+    run: (v) => rpc('decide_resource_request', { id: r.id, action, amount: null, note: v.note ?? null }),
+  });
+
+  return { plans, rest, pub, own, eligible, lineOpts, none, reqAct, decide };
+}
+
+// 批准、驳回、分发（财务岗、中心负责人）：调配页和改版后的库页共用。active 是在用的资源（分发时选哪一项）
+export function poolActs(active: Resource[]) {
+  const options = (kind: string) => active.filter((r) => r.kind === kind).map((r): [string, string] => [r.id, `${r.name}${r.total != null ? t('，余 {0}', { 0: qty(num(r.total) - num(r.allocated), r.unit) }) : ''}`]);
+  const approve = (r: ResourceRequest): Act => ({
+    label: t('批准'), title: t('批准：{requester_name} 申请 {0} {1}', { requester_name: r.requester_name, 0: r.resource_name ?? KIND[r.kind], 1: qty(r.amount, r.unit) }),
+    hint: t('{purpose}{0}。批准数量可少于申请数量，核减的须注明原因。{1}', { purpose: r.purpose, 0: r.usage_note ? t('。{usage_note}', { usage_note: r.usage_note }) : '', 1: r.status === 'pending' ? t('该申请尚未经研究单元负责人批示，由中心负责人直接批准。') : '' }),
+    fields: [{ name: 'amount', label: t('批准数量{0}', { 0: r.unit ? t('（{unit}）', { unit: r.unit }) : '' }), type: 'number', value: String(num(r.amount)) }, { name: 'note', label: t('意见（选填）'), required: false }],
+    run: (v) => rpc('decide_resource_request', { id: r.id, action: 'approve', amount: v.amount, note: v.note }),
+  });
+  const reject = (r: ResourceRequest): Act => ({
+    label: t('驳回'), danger: true, title: t('驳回：{requester_name} 申请 {0} {1}', { requester_name: r.requester_name, 0: r.resource_name ?? KIND[r.kind], 1: qty(r.amount, r.unit) }),
+    fields: [{ name: 'note', label: t('驳回原因') }], run: (v) => rpc('decide_resource_request', { id: r.id, action: 'reject', amount: null, note: v.note }),
+  });
+  const fulfil = (r: ResourceRequest): Act => ({
+    label: t('分发'), title: t('分发：{requester_name}，{0}', { requester_name: r.requester_name, 0: qty(r.approved_amount ?? r.amount, r.unit) }),
+    hint: t('分发后生成一条分配记录，记入申请人名下。发放给个人的密钥在「资产盘点」的额度台账中保存。'),
+    fields: [...(r.resource_id ? [] : [{ name: 'resource_id', label: t('分发资源'), options: options(r.kind) } as Field]),
+      { name: 'to_date', label: r.kind === 'api' ? t('到期日（默认为申请月份的月底）') : t('归还日（长期使用的留空）'), type: 'date', required: false, value: r.period ? monthEnd(r.period) : '' }, { name: 'note', label: t('备注（选填）'), required: false }],
+    run: (v) => rpc('fulfil_resource_request', { id: r.id, resource_id: r.resource_id ?? v.resource_id, to_date: v.to_date, note: v.note }),
+  });
+
+  return { approve, reject, fulfil };
 }

@@ -159,7 +159,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const pageKey = route.replace(/^(\/unit\/[^/?]+)\/[a-z]+$/, '$1');
   useEffect(() => { window.scrollTo(0, 0); }, [pageKey]);
 
-  const moved = useMoved(route, me);
+  const moved = useMoved(route, me, inTopic);
   if (me === undefined || moved) return <Wait />;
   const waiting = new URLSearchParams(location.search).has('wait');
   if (me === null) {
@@ -181,6 +181,8 @@ function mineItems(uid: string, projects: Project[] | undefined, tags: ProjectTa
   return [...topics, ...units];
 }
 
+const FIN_TITLE: Record<string, string> = { '/s-finance': t('总览'), '/budget-year': t('预算'), '/requests': t('单据'), '/funds': t('项目'), '/resource': t('库'), '/staff': t('工资') };
+
 function Frame({ shell, route, pageKey, siteName, projects, tags, children }: { shell: ShellState; route: string; pageKey: string; siteName: string | null; projects?: Project[]; tags?: ProjectTag[]; children: ReactNode }) {
   const { me, inTopic, hrNav } = shell;
   const mobile = useIsMobile();
@@ -197,7 +199,9 @@ function Frame({ shell, route, pageKey, siteName, projects, tags, children }: { 
   // 课题页、研究单元主页：本人的那一项在「我的」里高亮，标题用它的名字
   const mineHit = topicR ? mine.find((m) => m.kind === 'topic' && m.ids.includes(topicR.id)) : unitR ? mine.find((m) => m.kind === 'unit' && m.ids.includes(unitR[1])) : undefined;
   // 课题、研究单元页的工具栏只写「课题」「研究单元」，对象名由页面自己的标题显示，不重复
-  const title = current === '/' ? t('首页') : topicR ? t('课题') : unitR ? t('研究单元') : mineHit?.label ?? pageTitle;
+  // 财务一组（改版第三块）：工具栏的页名跟侧栏走（单据、库、预算、工资）；本人的工资条叫「工资条」
+  const finTitle = FIN_TITLE[current] ?? (current === '/salary' ? t('工资条') : undefined);
+  const title = current === '/' ? t('首页') : topicR ? t('课题') : unitR ? t('研究单元') : mineHit?.label ?? finTitle ?? pageTitle;
   const financeOpen = items.find((i) => i.key === 'finance')!.children.some((c) => c.href === '/funds');
   // 手机标签栏的默认四项按岗位给（见 app/TabBar.tsx）
   const sees = navSees(navMe, inTopic);
