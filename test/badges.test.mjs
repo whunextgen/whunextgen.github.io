@@ -124,8 +124,19 @@ pt = Object.fromEntries((await call(B, 'select user_id, name, tier from api.pers
 assert.equal(pt[A].name, '引路', '佩戴后别人看到佩戴的'); n++;
 assert.deepEqual((await call(A, 'select code from api.badge_mine where worn')).map((r) => r.code), ['guide'], '本人的徽章册标出佩戴的一枚'); n++;
 assert.deepEqual(Object.keys((await call(B, 'select * from api.person_title limit 1'))[0]).sort(), ['code', 'name', 'tier', 'user_id'], '别人只读得到称号，读不到计数和日期'); n++;
+assert.deepEqual((await call(B, 'select user_id from api.person_attr')).map((r) => r.user_id), [B], '声望只给本人：乙读不到别人的声望和称号'); n++;
+assert.equal((await call(null, 'select count(*)::int c from api.person_attr'))[0].c, 0, '未登录读不到声望'); n++;
+assert.ok((await call(D, 'select user_id from api.person_attr')).length >= 4, '中心负责人照惯例看全部'); n++;
 await call(A, 'select set_worn_badge(null)');
 assert.equal((await call(A, 'select count(*)::int c from api.badge_mine where worn'))[0].c, 0, '取消佩戴'); n++;
+
+// ---------- 五之二、待办去重：办理中的任务只列一条 ----------
+const tk = (await one("insert into task(title,assignee,due_date,created_by) values('执行虚构决议',$1,'2026-12-30',$2) returning id", [B, D])).id;
+let tds = (await call(B, 'select kind, title from api.my_todo where obj_id = $1', [tk]));
+assert.deepEqual(tds.map((r) => r.kind), ['task'], '办理中的任务在待办里只有一行（原来 task、f_task 各一行）'); n++;
+await q("update task set status = 'returned' where id = $1", [tk]);
+tds = (await call(B, 'select kind from api.my_todo where obj_id = $1', [tk]));
+assert.deepEqual(tds.map((r) => r.kind), ['f_task_returned'], '退回重办的照旧列'); n++;
 
 // ---------- 六、研究单元 ----------
 await q("insert into project_member(project_id,user_id,joined_on) values($1,$2,'2026-09-01')", [unit, B]);

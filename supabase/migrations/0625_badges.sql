@@ -7,7 +7,9 @@
 --   四、课题：api.topic_badge，徽章墙按中心年度汇总名下研究单元的章，年度结束、有成果的发年章。
 --   五、新存两样：本人佩戴的称号 app_user.worn_badge（set_worn_badge，只能设本人已得的，空即默认最近取得的）；场次题字 meeting_session.glyph
 --       （set_session_glyph，排期的岗位可改，空时取题目里的一个字）。别人只能读到佩戴的称号：api.person_title。
--- 指南：不涉及（本迁移只加只读视图、门槛表和两个设置用的操作，页面入口和使用方式在「我的 › 徽章」那一个 PR 里写进指南）
+--   六、声望只给本人：api.person_attr 原来全中心可读，改为本人（中心负责人照惯例可看全部）。
+--   七、待办去重：办理中的任务原来在 my_todo 里有 task、f_task 两行，f_task 改为只列退回重办、待领取。
+-- 指南：不涉及（本迁移只加只读视图、门槛表和两个设置用的操作，api.person_attr 收为本人可读而界面本来只读本人那一行，待办去重只是少了重复的一行，页面入口和使用方式在「我的 › 徽章」那一个 PR 里写进指南）
 
 -- ---------- 一、阶的门槛 ----------
 create table badge_tier (
@@ -177,6 +179,41 @@ begin
 end $$;
 select expose('set_session_glyph(uuid, text)');
 
+-- ---------- 四之二、声望只给本人 ----------
+-- 定稿第七条：声望（文章四项、德行四项、连续期数）和称号，本人看全部，别人只看佩戴的称号（api.person_title）。
+-- api.person_attr 原来全中心可读，改为只给本人；中心负责人照惯例仍可看全部。列不变，界面本来就只读本人那一行。
+-- api.attr_gain_mine、api.title_mine、api.challenge_mine 本来就只给本人，不动。
+create or replace view api.person_attr as
+  select u.id as user_id, u.name as user_name,
+         coalesce((select sum(coins) from nominal_entry where user_id = u.id and axis = 'li'), 0) as a_li,
+         coalesce((select sum(coins) from nominal_entry where user_id = u.id and axis = 'ju'), 0) as a_ju,
+         coalesce((select sum(coins) from nominal_entry where user_id = u.id and axis = 'ti'), 0) as a_ti,
+         coalesce((select sum(coins) from nominal_entry where user_id = u.id and axis = 'yong'), 0) as a_yong,
+         -- 元：所带的人每回应一条记 16，通过考核记 40；收到的嘉许每次 4
+         ((select count(*) from nominal_entry e where first_mentor(e.user_id) = u.id) * 16
+          + (select count(*) from assessment a where a.mentor_id = u.id and a.status = 'passed') * 40
+          + (select count(*) from praise where to_user = u.id and virtue = 'yuan') * 4
+          + (select count(*) from hr_interview_volunteer v where v.user_id=u.id and v.awarded_at is not null))::int as d_yuan,
+         -- 亨：本人负责的研究单元展示快照、主持讨论、中心负责人确认的组织主持，每次 16；嘉许每次 4
+         (((select count(*) from snapshot_pitch x join snapshot s on s.id = x.snapshot_id join project p on p.id = s.project_id where x.status = 'closed' and p.owner_id = u.id)
+          + (select count(*) from snapshot_pitch x where x.status = 'closed' and x.closed_by = u.id)
+          + (select count(*) from merit m where m.user_id = u.id and m.virtue = 'heng')) * 16
+          + (select count(*) from praise where to_user = u.id and virtue = 'heng') * 4)::int as d_heng,
+         -- 利：给别人的快照提出质疑每条 4；回应别的研究单元的质疑按所得名义币；审阅意见被采纳每次 4；公共事务每项 16；嘉许每次 4
+         ((select count(*) from query q join project p on p.id = q.project_id where q.raised_by = u.id and p.owner_id is distinct from u.id and not is_on_project(p.id, u.id)) * 4
+          + coalesce((select sum(e.coins) from nominal_entry e join project p on p.id = e.project_id where e.user_id = u.id and p.owner_id is distinct from u.id and not is_on_project(p.id, u.id)), 0)
+          + (select count(*) from review_note where author_id = u.id and adopted_at is not null) * 4
+          + (select count(*) from merit m where m.user_id = u.id and m.virtue = 'li') * 16
+          + (select count(*) from praise where to_user = u.id and virtue = 'li') * 4)::numeric as d_li,
+         -- 贞：每完成一期记 10，连续每多一期多计一成；当日修订每日 1；嘉许每次 4
+         (coalesce((select sum(zhen) from daily_streak(u.id)), 0) * 10
+          + (select count(*) from daily_rev where user_id = u.id)
+          + (select count(*) from praise where to_user = u.id and virtue = 'zhen') * 4) as d_zhen,
+         coalesce((select streak from daily_streak(u.id) order by period_start desc limit 1), 0) as streak,
+         (select t.name from title_rule t where title_earned(u.id, t.code) order by t.seq desc limit 1) as title
+  from app_user u where u.active and app_role() is not null
+    and (u.id = app_uid() or app_role() = 'director') and exists (select 1 from person pr where pr.user_id = u.id and pr.status in ('active','offroll'));
+
 -- ---------- 五、研究单元 ----------
 -- 推进：从立项那一期到上一期，推进三项（新口径；12-21 以前按旧口径）都做到的最长连续期数，及达到各档的那一期的末日
 create function unit_push_run(p_unit uuid) returns table (n int, cur int, reach date[])
@@ -288,6 +325,44 @@ create view api.topic_badge as
   from api.project v join project t on t.id = v.id join ev on ev.topic_id = t.id
   where t.layer = 'big'
   group by t.id, t.name, ev.y;
+
+-- ---------- 七、待办去重：派给本人、办理中的任务只列一条 ----------
+-- 同一项办理中的任务原来在 my_todo 里出现两行：todo_src_t1_daily 的 task（「执行联席会议第 15 号决议…」，带步骤和指派人，标签「任务」）
+-- 和 todo_src_f_task 的 f_task（「任务：执行联席会议第 15 号决议…」）。my_todo_all 只按同一种待办去重，两种 kind 都留下了。
+-- 办理中的留 task 一条（每日卡片也按它数），f_task 只列退回重办、待领取；待验收照旧。
+create or replace view todo_src_f_task as
+ SELECT t.assignee AS user_id,
+        CASE t.status
+            WHEN 'returned'::text THEN 'f_task_returned'::text
+            WHEN 'unclaimed'::text THEN 'f_task_claim'::text
+            ELSE 'f_task'::text   -- 不再出现：办理中的由 todo_src_t1_daily 的 task 列
+        END AS kind,
+    'task'::text AS obj_kind,
+    t.id AS obj_id,
+    (
+        CASE t.status
+            WHEN 'returned'::text THEN '退回重办：'::text
+            WHEN 'unclaimed'::text THEN '待领取：'::text
+            ELSE '任务：'::text
+        END || t.title) AS title,
+    ('#/tasks/'::text || t.id) AS link,
+    COALESCE(t.claimed_at, t.created_at) AS since,
+    t.due_date AS due
+   FROM task t
+  WHERE ((t.assignee IS NOT NULL) AND (t.status = ANY (ARRAY['returned'::text, 'unclaimed'::text])) AND t.type <> 'gh_issue' AND (NOT (EXISTS ( SELECT 1
+           FROM hr_work_item w
+          WHERE (w.task_id = t.id)))))
+UNION ALL
+ SELECT t.created_by AS user_id,
+    'f_task_review'::text AS kind,
+    'task'::text AS obj_kind,
+    t.id AS obj_id,
+    ('待验收：'::text || t.title) AS title,
+    ('#/tasks/'::text || t.id) AS link,
+    t.submitted_at AS since,
+    t.due_date AS due
+   FROM task t
+  WHERE (t.status = 'review'::text);
 
 grant select on api.badge_mine, api.event_badge_mine, api.person_title, api.unit_badge, api.unit_badge_mine, api.topic_badge to app_api;
 -- 视图里调用的函数按查询者检查执行权限（见 0624），这些函数只读、只算本人或可见范围内的
