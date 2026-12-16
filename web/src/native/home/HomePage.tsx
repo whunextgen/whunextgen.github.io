@@ -20,7 +20,7 @@ import { ReportForm } from '../../pages/Biweekly';
 import { centerQ } from '../../token';
 import { unitHref } from '../../unitBasics';
 import { researchHref } from '../../nav';
-import type { TodayMine, UnitTask } from '../../pages/HomeMore';
+import { UNIT_TASK_HINT, UNIT_TASK_LABEL, type TodayMine, type UnitTask } from '../../pages/HomeMore';
 import type { UnitProgress } from '../../unitProgress';
 import { meetingName, type Meeting } from '../../live';
 import { t } from '../../i18n';
@@ -169,7 +169,8 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
       out.push({ key: `assist:${a.id}`, icon: CircleDot, title: t('议题 #{0}：{1}', { 0: a.issue, 1: a.title }), href: a.url ?? '#/tasks/rotation', late: od > 0, due: a.due_at,
         sub: [POST_NAME.assist, a.paused ? t('等待审查，计时暂停') : od > 0 ? t('已逾期 {0} 天', { 0: Math.ceil(od) }) : t('剩 {0} 小时', { 0: Math.max(1, Math.round(hl)) }), t('按期 +{0}', { 0: n1(rule('issue_ontime')) })].join(' · ') });
     }
-    for (const x of d.todos.filter((y) => !y.kind.startsWith('w_dtask'))) {
+    // 研究单元任务（unit_task_*）不在这里列：下面按研究单元分组，做完的打勾
+    for (const x of d.todos.filter((y) => !y.kind.startsWith('w_dtask') && !y.kind.startsWith('unit_task_'))) {
       const k = postOf(x);
       if (k === 'assist' && x.kind === 'f_gh_issue' && aOpen.length) continue;
       const short = /^biweekly_(late|open)$/.test(x.kind) ? t('双周表 · {0}', { 0: d.projects.find((u) => u.id === x.obj_id)?.name ?? x.title.split(/\s|本期/)[0] }) : x.title;
@@ -245,6 +246,24 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
       : <div key={w.key} data-row="" className={line}>{inner}</div>;
   };
 
+  // 研究单元任务：每个研究单元一组（原来研究单元卡片上的任务行），做完的朱红实心勾，没做的可以点进去办
+  const unitGroups = [...new Set(data.utask.map((x) => x.project_id))].map((id) => ({ id, name: data.projects.find((p) => p.id === id)?.name ?? t('研究单元'),
+    xs: data.utask.filter((x) => x.project_id === id).sort((a, b) => a.sort - b.sort) }));
+  const unitTaskRow = (u: { id: string; name: string }, x: UnitTask) => {
+    const bad = x.missed, done = x.done && !bad;
+    const label = x.code === 'stall' ? (bad ? t('已停滞：有一期没有达到「有推进」') : t('没有停滞')) : x.code === 'ontime' && x.due ? t('按期投稿（{0} 截止）', { 0: day(x.due).slice(5) }) : UNIT_TASK_LABEL[x.code] ?? x.label;
+    const goCls = 'shrink-0 text-sub font-medium text-brand hover:underline';
+    const go = !x.is_owner || done ? null : x.code === 'target'
+      ? <button type="button" className={goCls} onClick={() => setAct({ ...targetAct(u.id, u.name, x.target_venue, x.target_due), label: t('设定') })}>{t('设定')}</button>
+      : <a className={goCls} href={x.code === 'aldine' ? unitHref(u.id) : x.link}>{x.code === 'aldine' ? t('绑定') : x.code === 'progress' ? (x.link.endsWith('/biweekly') ? t('去办') : t('交阶段稿')) : x.code === 'stall' ? t('去办') : t('登记投稿')}</a>;
+    return <div key={`${u.id}:${x.code}`} title={UNIT_TASK_HINT[x.code]} className={cn('flex min-h-11 items-center gap-3 px-3.5 py-2 text-body', line)}>
+      <CheckCircle checked={done} label={label} size={20} />
+      <span className={cn('min-w-0 flex-1 truncate', done && 'text-muted-foreground', bad && 'text-bad')}>{label}{x.code === 'ontime' && bad ? t(' · 已过截止日，记一次未按期') : ''}</span>
+      {x.code !== 'stall' && !done && !bad && num(x.coins) > 0 && <span className="shrink-0 text-sub text-muted-foreground tabular-nums">+{n1(x.coins)}</span>}
+      {go}
+    </div>;
+  };
+
   // ---------- 今天 ----------
   const attr = data.attrs.find((a) => a.user_id === me.id);
   const streak = attr?.streak ?? 0;
@@ -281,8 +300,11 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
 
   return <div className="mx-auto flex max-w-[720px] flex-col gap-5 pt-2 pb-6">
     <Sec title={t('等你')}>
-      {waits.length ? shown.map(waitRow) : <p className="px-3.5 py-3 text-sub text-muted-foreground">{t('现在没有等你办的事。')}{canUse && <> <a className="text-brand hover:underline" href={researchHref()}>{t('去研究目录')}</a></>}</p>}
+      {waits.length || unitGroups.length ? shown.map(waitRow) : <p className="px-3.5 py-3 text-sub text-muted-foreground">{t('现在没有等你办的事。')}{canUse && <> <a className="text-brand hover:underline" href={researchHref()}>{t('去研究目录')}</a></>}</p>}
       {waits.length > 8 && <button type="button" className="w-full px-3.5 py-2.5 text-sub text-muted-foreground hover:bg-[var(--zz-fill)]" onClick={() => setMore(!more)}>{more ? t('收起') : t('展开其余 {0} 项', { 0: waits.length - 8 })}</button>}
+      {unitGroups.map((u) => <div key={u.id} className={line}>
+        <a href={unitHref(u.id)} className="block truncate px-3.5 pt-2.5 pb-0.5 text-small text-muted-foreground hover:text-foreground">{t('研究单元 · {0}', { 0: u.name })}</a>
+        {u.xs.map((x) => unitTaskRow(u, x))}</div>)}
     </Sec>
     {todaySec}
     <Sec title={t('币')}>

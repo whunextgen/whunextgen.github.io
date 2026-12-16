@@ -8276,4 +8276,5 @@ export const EN: Record<string, string> = {
   "佩戴的称号显示在姓名旁；别人只看得到这一枚。": "The title you wear shows by your name; others see only this one.",
   "称号 {0} / {1}": "Titles {0} / {1}",
   "{0} / {1}{2}": "{0} / {1}{2}",
+  "研究单元 · {0}": "Research unit · {0}",
 };
