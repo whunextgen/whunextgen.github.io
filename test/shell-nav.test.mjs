@@ -86,9 +86,9 @@ for (const [to, top, child] of [['/school', 'finance', '/requests'], ['/token', 
   ['/s-system', 'finance', '/admin'], ['/s-center', 'meet', null], ['/profile', 'people', null], ['/tasks', 'home', '/tasks'], ['/', 'home', null]]) {
   assert.deepEqual(sideOwner(to, items), { top, child }, `${to} 高亮在 ${top}${child ? ' › ' + child : ''}`); n++;
 }
-for (const to of ['/path', '/account', '/agent', '/feedback', '/guide']) { assert.deepEqual(sideOwner(to, items), { top: null, child: null }, `${to} 在头像菜单，侧栏不高亮`); n++; }
+for (const to of ['/mine', '/path', '/account', '/agent', '/feedback', '/guide']) { assert.deepEqual(sideOwner(to, items), { top: null, child: null }, `${to} 在头像菜单，侧栏不高亮`); n++; }
 // 头像菜单
-assert.deepEqual(menuPages({ perms: [], has_salary: true }).map(([, l]) => l), ['成长主线', '账号', '工资条', '智能体接入', '反馈', '使用指南'], '头像菜单：本人的页'); n++;
+assert.deepEqual(menuPages({ perms: [], has_salary: true }).map(([, l]) => l), ['我的', '成长主线', '账号', '工资条', '智能体接入', '反馈', '使用指南'], '头像菜单：本人的页（「我的」在最前）'); n++;
 assert.ok(!menuPages({ perms: ['salary.read'], has_salary: true }).some(([to]) => to === '/salary'), '有工资权限的人工资在财务总览，不在头像菜单'); n++;
 
 // 外壳：去掉面包屑、侧栏和工具栏用新组件

@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as SplatRouteImport } from './routes/$'
 import { Route as AccountRouteImport } from './routes/account'
+import { Route as MineRouteImport } from './routes/mine'
 import { Route as UnitIdChar123TabChar125RouteImport } from './routes/unit.$id.{-$tab}'
 
 const IndexRoute = IndexRouteImport.update({
@@ -29,6 +30,11 @@ const AccountRoute = AccountRouteImport.update({
   path: '/account',
   getParentRoute: () => rootRouteImport,
 } as any)
+const MineRoute = MineRouteImport.update({
+  id: '/mine',
+  path: '/mine',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const UnitIdChar123TabChar125Route = UnitIdChar123TabChar125RouteImport.update({
   id: '/unit/$id/{-$tab}',
   path: '/unit/$id/{-$tab}',
@@ -39,12 +45,14 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/$': typeof SplatRoute
   '/account': typeof AccountRoute
+  '/mine': typeof MineRoute
   '/unit/$id/{-$tab}': typeof UnitIdChar123TabChar125Route
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/$': typeof SplatRoute
   '/account': typeof AccountRoute
+  '/mine': typeof MineRoute
   '/unit/$id/{-$tab}': typeof UnitIdChar123TabChar125Route
 }
 export interface FileRoutesById {
@@ -52,20 +60,22 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/$': typeof SplatRoute
   '/account': typeof AccountRoute
+  '/mine': typeof MineRoute
   '/unit/$id/{-$tab}': typeof UnitIdChar123TabChar125Route
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/$' | '/account' | '/unit/$id/{-$tab}'
+  fullPaths: '/' | '/$' | '/account' | '/mine' | '/unit/$id/{-$tab}'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/$' | '/account' | '/unit/$id/{-$tab}'
-  id: '__root__' | '/' | '/$' | '/account' | '/unit/$id/{-$tab}'
+  to: '/' | '/$' | '/account' | '/mine' | '/unit/$id/{-$tab}'
+  id: '__root__' | '/' | '/$' | '/account' | '/mine' | '/unit/$id/{-$tab}'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   SplatRoute: typeof SplatRoute
   AccountRoute: typeof AccountRoute
+  MineRoute: typeof MineRoute
   UnitIdChar123TabChar125Route: typeof UnitIdChar123TabChar125Route
 }
 
@@ -92,6 +102,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AccountRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/mine': {
+      id: '/mine'
+      path: '/mine'
+      fullPath: '/mine'
+      preLoaderRoute: typeof MineRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/unit/$id/{-$tab}': {
       id: '/unit/$id/{-$tab}'
       path: '/unit/$id/{-$tab}'
@@ -106,6 +123,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   SplatRoute: SplatRoute,
   AccountRoute: AccountRoute,
+  MineRoute: MineRoute,
   UnitIdChar123TabChar125Route: UnitIdChar123TabChar125Route,
 }
 export const routeTree = rootRouteImport
