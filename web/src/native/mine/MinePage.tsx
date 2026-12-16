@@ -2,8 +2,8 @@
 //   顶部：姓名、身份、培养路径进度。
 //   本期：五项日常（周日讲座、主题研讨会、修订、双周表、联席会议，口径同 api.daily_mine），进度环加勾选，连续全勤 N 期、贞 +X%；下面是本回合日历。
 //   声望：文章（理据体用）、德行（元亨利贞）两组列表，每行写当前值和「本期 +n」（api.person_attr、api.attr_gain_mine）；嘉许同伴、阶段稿评审也在这里。
-//   称号：先照改版前首页的做法列出（api.title_mine），点开看取得条件；奖章格等徽章和称号体系定了再做。学期挑战（api.challenge_mine）是进度条列表。
-// 手机上「声望」「称号」「培养路径」三行点进去看详情。时间一律按北京时间。
+//   徽章：分称号、场次、随单元三栏（BadgeBook.tsx，按 docs/zhengze-badge-system.md 定稿），称号栏下接学期挑战；已得的称号可以佩戴。
+// 手机上「声望」「徽章」「培养路径」三行点进去看详情。时间一律按北京时间。
 import { useState, type HTMLAttributes, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from 'cn';
@@ -18,10 +18,10 @@ import { useToolbar } from '../../app/Toolbar';
 import { Button } from '@/components/ui/button';
 import { ActDialog, CheckCircle, FormSheet, Loading, ProgressRing, notify } from '../kit';
 import { RoundStrip, n1, type Act } from '../home/parts';
+import { BadgeBook } from './BadgeBook';
+import type { BadgeMine } from '../badges';
 
 interface Gain { period_start: string; a_li: string; a_ju: string; a_ti: string; a_yong: string; d_yuan: string; d_heng: string; d_li: string; d_zhen: string }
-interface TitleMine { code: string; seq: number; name: string; rule: string; earned: boolean }
-interface Challenge { code: string; seq: number; title: string; detail: string | null; need: number; reward: string; progress: number; semester: string }
 interface Praise { id: string; from_user: string; from_name: string; to_user: string; to_name: string; virtue: 'yuan' | 'heng' | 'li' | 'zhen'; period_start: string; note: string | null; created_at: string }
 
 const RANKS: [string, string][] = [['intern', 'Intern'], ['assistant', 'Assistant'], ['researcher', 'Researcher'], ['rising_star', 'Rising Star'], ['pi', 'PI'], ['director', 'Director']];
@@ -29,13 +29,12 @@ const ARTS: [keyof Gain & keyof PersonAttr, string][] = [['a_li', t('理')], ['a
 const VIRTUE_KEYS: [keyof Gain & keyof PersonAttr, Praise['virtue'], string, string][] = [['d_yuan', 'yuan', t('元'), t('指导')], ['d_heng', 'heng', t('亨'), t('展示')], ['d_li', 'li', t('利'), t('协助')], ['d_zhen', 'zhen', t('贞'), t('守时')]];
 const AXES: [string, string][] = [['li', t('理')], ['ju', t('据')], ['ti', t('体')], ['yong', t('用')]];
 const md = (d: string) => day(d).slice(5);
-const semesterName = (s: string | undefined) => !s ? t('学期挑战') : Number(s.slice(5, 7)) >= 8 ? t('{0} 秋学期挑战', { 0: s.slice(0, 4) }) : t('{0} 春学期挑战', { 0: s.slice(0, 4) });
 
-type MineData = { people: PathPerson[]; ptasks: PathTask[]; attrs: PersonAttr[]; gain: Gain[]; titles: TitleMine[]; ch: Challenge[]; daily: DailyRow[]; praise: Praise[];
+type MineData = { people: PathPerson[]; ptasks: PathTask[]; attrs: PersonAttr[]; gain: Gain[]; medals: BadgeMine[]; daily: DailyRow[]; praise: Praise[];
   pick: PeoplePick[]; units: ResearchUnit[]; queries: Query[]; marks: CalMark[]; td: TodayMine[] };
 function useMine(me: Me) {
   return useViews<MineData>({
-    people: ['path_person', { mine: 'true' }], ptasks: ['path_tracker', { mine: 'true' }], attrs: ['person_attr', { user_id: me.id }], gain: ['attr_gain_mine'], titles: ['title_mine'], ch: ['challenge_mine'],
+    people: ['path_person', { mine: 'true' }], ptasks: ['path_tracker', { mine: 'true' }], attrs: ['person_attr', { user_id: me.id }], gain: ['attr_gain_mine'], medals: ['badge_mine'],
     daily: ['daily_mine'], praise: ['praise_mine'], pick: ['people_pick'], units: ['research_unit', { mine: 'true' }], queries: ['query'], marks: ['calendar_mark'], td: ['today_mine'] }, 'mine');
 }
 
@@ -140,33 +139,6 @@ function Praises({ data, me, run }: { data: MineData; me: Me; run: (a: Act) => v
   </>;
 }
 
-// ---------- 称号与学期挑战 ----------
-// 称号的新画法（奖章格、进度细环、取得日期）等徽章和称号体系定了再做；这里照改版前首页的做法列出称号（api.title_mine 原有的列），点一个看取得条件
-function Titles({ data }: { data: MineData }) {
-  const [sel, setSel] = useState<string | null>(null);
-  const titles = [...data.titles].sort((a, b) => Number(b.earned) - Number(a.earned) || a.seq - b.seq);
-  const ch = [...data.ch].sort((a, b) => a.seq - b.seq);
-  const cur = titles.find((x) => x.code === sel);
-  return <>
-    <Head right={t('{0} / {1} · 取得后不收回', { 0: titles.filter((x) => x.earned).length, 1: titles.length })}>{t('称号')}</Head>
-    <Box>
-      <div className="flex flex-wrap gap-1.5 px-3.5 py-3">{titles.map((x) => { const c = data.ch.find((y) => y.code === x.code);
-        return <button key={x.code} type="button" aria-pressed={sel === x.code} onClick={() => setSel(sel === x.code ? null : x.code)}
-          className={cn('min-h-8 rounded-full px-3 text-sub ring-1 ring-[var(--zz-sep)]', x.earned ? 'font-semibold text-brand' : 'text-muted-foreground', sel === x.code && 'bg-[var(--zz-fill)]')}>
-          {x.name}{!x.earned && c ? t('（{0}/{1}）', { 0: c.progress, 1: c.need }) : ''}</button>; })}</div>
-      {cur && <p className="border-t border-[var(--zz-sep)] px-3.5 py-2.5 text-sub">{cur.name}{cur.earned ? t('（已取得）') : ''}{t('：')}{cur.rule}</p>}
-    </Box>
-    {!cur && <p className="mt-1.5 px-1 text-small text-muted-foreground">{t('点一个看取得条件。')}</p>}
-    <Head>{semesterName(ch[0]?.semester)}</Head>
-    <Box>{ch.length ? ch.map((c) => { const done = c.progress >= c.need; return <Row key={c.code} className="py-2.5">
-      <div className="min-w-0 flex-1"><div className="flex items-baseline gap-2"><span className="min-w-0 flex-1">{c.title}</span>
-        <span className="shrink-0 text-sub text-muted-foreground tabular-nums">{done ? t('得 {0}', { 0: c.reward.replace(/^称号 · /, '') }) : `${c.progress} / ${c.need}`}</span></div>
-        {!done && <small className="text-small text-muted-foreground">{t('奖励：{0}', { 0: c.reward })}</small>}
-        <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-[var(--zz-fill-2)]"><i className="block h-full rounded-full bg-brand" style={{ width: `${Math.round((Math.min(c.progress, c.need) / Math.max(1, c.need)) * 100)}%` }} /></div></div>
-    </Row>; }) : <None>{t('本学期还没有挑战。')}</None>}</Box>
-  </>;
-}
-
 // 办一件要确认或填表的事（嘉许、撤回）
 function useAct(reload: () => void) {
   const [act, setAct] = useState<Act | null>(null);
@@ -190,7 +162,7 @@ export function MinePage({ me }: { me: Me }) {
     <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
       <section><Head>{t('本期')}</Head><PeriodBox data={data} attr={attr} /></section>
       <section><Reputation data={data} me={me} attr={attr} run={run} first={[t('声望'), gainSum > 0 ? t('只增不减 · 本期 +{0}', { 0: n1(gainSum) }) : t('只增不减 · 本期 —')]} /></section>
-      <section className="md:col-span-2 xl:col-span-1"><Titles data={data} /></section>
+      <section className="md:col-span-2 xl:col-span-1"><Head>{t('徽章')}</Head><BadgeBook /></section>
     </div>
     <RoundStrip per={data.td[0]?.period_start ?? data.daily.find((d) => d.current)?.period_start ?? ''} marks={data.marks} />
     {dialog}
@@ -211,14 +183,14 @@ function Top({ me, path, compact }: { me: Me; path: ReturnType<typeof pathOf>; c
 
 // ---------- 手机：带抓手的表单，只有关闭键；声望、称号点进去看详情 ----------
 export function MineSheet({ me, open, onClose }: { me: Me; open: boolean; onClose: () => void }) {
-  const [view, setView] = useState<'main' | 'rep' | 'titles'>('main');
+  const [view, setView] = useState<'main' | 'rep' | 'badges'>('main');
   const close = () => { setView('main'); onClose(); };
-  return <FormSheet open={open} onClose={close} detent="full" title={view === 'rep' ? t('声望') : view === 'titles' ? t('称号') : t('我的')}
+  return <FormSheet open={open} onClose={close} detent="full" title={view === 'rep' ? t('声望') : view === 'badges' ? t('徽章') : t('我的')}
     leading={view !== 'main' ? <Button type="button" variant="ghost" size="icon" aria-label={t('返回')} className="glass size-11 rounded-full" onClick={() => setView('main')}><ChevronLeft className="size-5" /></Button> : undefined}>
     {open && <MineSheetBody me={me} view={view} setView={setView} onLeave={close} />}
   </FormSheet>;
 }
-function MineSheetBody({ me, view, setView, onLeave }: { me: Me; view: 'main' | 'rep' | 'titles'; setView: (v: 'main' | 'rep' | 'titles') => void; onLeave: () => void }) {
+function MineSheetBody({ me, view, setView, onLeave }: { me: Me; view: 'main' | 'rep' | 'badges'; setView: (v: 'main' | 'rep' | 'badges') => void; onLeave: () => void }) {
   const { data, error, reload } = useMine(me);
   const [run, dialog] = useAct(reload);
   if (!data) return <Loading error={error} rows={4} />;
@@ -227,8 +199,8 @@ function MineSheetBody({ me, view, setView, onLeave }: { me: Me; view: 'main' | 
   const g = gainOf(data);
   const gainSum = [...ARTS, ...VIRTUE_KEYS].reduce((s, [k]) => s + g(k), 0);
   if (view === 'rep') return <div className="pb-4"><p className="px-1 pb-1 text-small text-muted-foreground">{gainSum > 0 ? t('只增不减 · 本期 +{0}', { 0: n1(gainSum) }) : t('只增不减 · 本期 —')}</p><Reputation data={data} me={me} attr={attr} run={run} />{dialog}</div>;
-  if (view === 'titles') return <div className="pb-4"><Titles data={data} /></div>;
-  const earned = data.titles.filter((x) => x.earned).length;
+  if (view === 'badges') return <div className="pb-4"><BadgeBook size={72} /></div>;
+  const earned = data.medals.filter((x) => x.tier > 0).length;
   const nav = (label: string, right: string, on: () => void) => <Row className="cursor-pointer" role="button" tabIndex={0} onClick={on} onKeyDown={(e) => { if (e.key === 'Enter') on(); }}>
     <span className="min-w-0 flex-1">{label}</span><span className="shrink-0 text-sub text-muted-foreground tabular-nums">{right}</span><ChevronRight className="size-4 shrink-0 text-[var(--zz-label-3)]" /></Row>;
   return <div className="space-y-4 pb-4">
@@ -236,7 +208,7 @@ function MineSheetBody({ me, view, setView, onLeave }: { me: Me; view: 'main' | 
     <section><Head>{t('本期')}</Head><PeriodBox data={data} attr={attr} /></section>
     <Box>
       {nav(t('声望'), gainSum > 0 ? t('本期 +{0}', { 0: n1(gainSum) }) : t('本期 —'), () => setView('rep'))}
-      {nav(t('称号'), `${earned} / ${data.titles.length}`, () => setView('titles'))}
+      {nav(t('徽章'), t('称号 {0} / {1}', { 0: earned, 1: data.medals.length }), () => setView('badges'))}
       {nav(t('培养路径'), path.total ? `${path.done} / ${path.total}` : '', () => { onLeave(); location.hash = '#/path'; })}
     </Box>
     <RoundStrip per={data.td[0]?.period_start ?? data.daily.find((d) => d.current)?.period_start ?? ''} marks={data.marks} />

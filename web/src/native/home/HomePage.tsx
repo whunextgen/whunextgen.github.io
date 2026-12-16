@@ -3,6 +3,7 @@
 //         能当场办的（表决、附议、确认、核对、审批、领取……）在行上：电脑上鼠标移上去出按钮，手机上往左滑。
 //   今天：进度环 x/3，修订、推进、审阅三项勾选（勾一项就是去办这一项），连续全勤 N 期。
 //   币：名义币（数量和作废日）、实际币（数量和可换几卡时）两行，点开是代币面板。
+// 成果核对通过、铸了实际币的，下次打开首页弹一次铸币提示（对应等级的成果章加实际币数，badgePanels.tsx）。
 // 签到是工具栏的主操作（有会正在开、本人还没签到的写上会名），自建会议在分组按钮里。
 // 原来首页上的其余区块搬到了别处（声望、称号、本期五项、本回合日历、嘉许在「我的」；课题和研究单元在侧栏「我的」下面各自的页；
 // 副本在「研究 › 迭代」，悬赏在「首页 › 任务」，结算在「财务 › 单据」，今天已得的名义币在代币面板）。时间一律按北京时间。
@@ -28,6 +29,7 @@ import { Legacy } from '@/components/legacy';
 import { Button } from '@/components/ui/button';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { ActDialog, CheckCircle, Loading, Panel, ProgressRing, SwipeRow, notify } from '../kit';
+import { MintPrompt } from '../badgePanels';
 import { TokenPanel, n1, reviewActOf, revisionAct, selfMeetAct, signInAct, targetAct, type Act } from './parts';
 
 type Row = Record<string, any>;
@@ -291,5 +293,6 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
       onSubmit={(v) => act.run(v).then(() => { notify.ok(t('已办：{0}', { 0: act.title })); reload(); })} onClose={() => setAct(null)} />}
     <Panel title={sheet?.title ?? ''} open={!!sheet} onClose={() => setSheet(null)}>{sheet?.body}</Panel>
     <TokenPanel me={me} q={centerQ()} open={token} onClose={() => setToken(false)} onDone={reload} />
+    <MintPrompt me={me} />
   </div>;
 }

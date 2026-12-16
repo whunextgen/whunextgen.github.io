@@ -2,6 +2,7 @@
 // 与旧组件（unitBasics.tsx、unitProgress.tsx、pages/Project.tsx ProjectMembers、pages/Unit.tsx UnitSpend）同样的数据、权限和调用，界面换成 shadcn。
 // 基本项里另加的几行（毕业论文标记、NAS 目录、要在 Aldine 上办的事）和逐笔的支出申请表沿用旧组件，放在 Legacy 容器里。
 import { useState, type ReactNode } from 'react';
+import { NameTitle } from '../personTitle';
 import { Check, Circle, Minus, ExternalLink } from 'lucide-react';
 import { cn } from 'cn';
 import { personLabel, rpc, type Me, type PersonPick, type Project, type ProjectMember, type Req, type UnitExec } from '../../api';
@@ -189,7 +190,7 @@ export function Members({ r, me, all, persons, shares, setAct }: { r: Project; m
                 <li key={m.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <b className="font-semibold">{m.user_name}</b>
+                      <b className="font-semibold">{m.user_name}<NameTitle userId={m.user_id} /></b>
                       {m.user_id === me.id && <StatusBadge tone="pri">{t('本人')}</StatusBadge>}
                       {!m.linked && <StatusBadge>{t('未登录')}</StatusBadge>}
                       {meta && <span className="text-xs text-muted-foreground">{meta}</span>}
