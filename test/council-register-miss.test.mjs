@@ -73,7 +73,7 @@ assert.deepEqual(await miss(), [[UC, L('DEMO-T1-03', '虚构两期未登', '虚�
 at('2026-12-10T10:00:00+08:00');
 let m = await miss();
 assert.deepEqual(m.map((x) => x[0]), [UB, UC, UH]); n++;               // UA/UE/UF 登了 12-07；UP 申请中
-assert.equal(m[0][1], L('DEMO-T1-02', '虚构漏登一期', '虚构研究员乙', '12-07 一期未登双周表；12-21 登记日仍未登记的，01-04 起转为停滞并列入过问')); n++;
+assert.equal(m[0][1], L('DEMO-T1-02', '虚构漏登一期', '虚构研究员乙', '12-07 一期未登双周表；12-21 登记日仍未登记的，12-22 起转为停滞并列入过问')); n++;
 assert.equal(m[1][1], L('DEMO-T1-03', '虚构两期未登', '虚构研究员甲', '12-07 一期未登双周表；12-21 起转为停滞并列入过问')); n++;   // 11-23 也没登：停滞已成定局
 assert.equal((await one('select unit_stall($1) s', [UC])).s, 'active'); n++;                                                       // 此时 unit_stall 还是 active
 assert.ok(m.every((x) => !x[1].includes('阶段稿'))); n++;                                                                           // 11-23 一期的阶段稿不算
@@ -89,47 +89,47 @@ m = await miss();
 assert.deepEqual(m.map((x) => x[0]), [UA, UB, UH]); n++;               // UC 已停滞，由过问办理
 assert.equal((await one('select unit_stall($1) s', [UC])).s, 'stalled'); n++;
 assert.equal(m[0][1], L('DEMO-T1-01', '虚构只缺阶段稿', '虚构研究员甲', '12-07 一期未交阶段稿')); n++;                    // 只缺阶段稿：不提停滞
-assert.equal(m[1][1], L('DEMO-T1-02', '虚构漏登一期', '虚构研究员乙', '12-07 一期未登双周表、未交阶段稿；今天（12-21）登记日仍未登记的，01-04 起转为停滞并列入过问')); n++;
+assert.equal(m[1][1], L('DEMO-T1-02', '虚构漏登一期', '虚构研究员乙', '12-07 一期未登双周表、未交阶段稿；今天（12-21）登记日仍未登记的，12-22 起转为停滞并列入过问')); n++;
 assert.equal(m[2][1], L('DEMO-T1-08', '虚构下期补上', '虚构研究员乙', '12-07 一期未登双周表')); n++;                      // 本期已登：不会停滞，不写
 
 // ---------- 12-22：双周表看 12-21，阶段稿看 12-07；两样期次不同，各写各的 ----------
 at('2026-12-22T10:00:00+08:00');
 m = await miss();
-assert.deepEqual(m.map((x) => x[0]), [UA, UB]); n++;                   // UE/UF 都交了（研讨会上报没报告不看）；UH 12-21 登了、阶段稿交了
-assert.equal(m[1][1], L('DEMO-T1-02', '虚构漏登一期', '虚构研究员乙', '12-21 一期未登双周表；01-04 起转为停滞并列入过问；12-07 一期未交阶段稿')); n++;
-assert.equal((await one('select unit_stall($1) s', [UB])).s, 'active'); n++;
+assert.deepEqual(m.map((x) => x[0]), [UA]); n++;                       // UB 12-21 登记日没登，已停滞（0643），由过问办理；UE/UF 都交了（研讨会上报没报告不看）；UH 12-21 登了、阶段稿交了
+assert.equal((await one('select unit_stall($1) s', [UB])).s, 'stalled'); n++;
 
 // ---------- 各处都带上 ----------
 const C1 = (await call(D, "select schedule_session('council',null,'2026-12-28','15:00',60,null,null,null,null) id"))[0].id;
 const p = (await one('select council_agenda_parts($1) p', [C1])).p;
 assert.equal(p.notice_title, '双周表与阶段稿缺交通报（不表决）'); n++;
-assert.deepEqual(p.notice.map((x) => [x.project_id, x.report_period, x.snapshot_period]), [[UA, null, '2026-12-07'], [UB, '2026-12-21', '2026-12-07']]); n++;
+assert.deepEqual(p.notice.map((x) => [x.project_id, x.report_period, x.snapshot_period]), [[UA, null, '2026-12-07']]); n++;
 assert.deepEqual((await q('select motion_id from council_agenda($1)', [C1])).map((x) => x.motion_id), [I1.id]); n++;   // 会上表决的议程不变
 await fresh();
 at('2026-12-25T15:01:00+08:00'); await tick();
 let rows = await fresh();
 const cfp = rows.find((r) => /^联席会议通知：/.test(r.payload.text ?? ''));
 const s3 = cfp.payload.card.sections[2];
-assert.deepEqual([s3.title, s3.items[0], s3.items[3], s3.muted], ['三、其他议程', '1. 双周表与阶段稿缺交通报（不表决）', `2. 第 ${I1.seq} 号议题「虚构会上议题」（过半数 · 记名）`, false]); n++;
-assert.match(s3.items[4], /^3\. 第 \d+ 号议题「过问：研究单元「虚构两期未登」停滞」（过问，不表决）$/, s3.items[4]); n++;   // 停滞的研究单元每一场会都进议程（0601）
+assert.deepEqual([s3.title, s3.items[0], s3.items[2], s3.muted], ['三、其他议程', '1. 双周表与阶段稿缺交通报（不表决）', `2. 第 ${I1.seq} 号议题「虚构会上议题」（过半数 · 记名）`, false]); n++;
+assert.ok(s3.items.some((x) => /^\d+\. 第 \d+ 号议题「过问：研究单元「虚构两期未登」停滞」（过问，不表决）$/.test(x)), s3.items.join('|')); n++;   // 停滞的研究单元每一场会都进议程（0601）
+assert.ok(s3.items.some((x) => /过问：研究单元「虚构漏登一期」停滞/.test(x)), '本期漏登即停滞的也进过问（0643）'); n++;
 assert.ok(cfp.payload.text.includes('三、其他议程\n1. 双周表与阶段稿缺交通报（不表决）\n   · DEMO-T1-01')); n++;
 assert.ok(!rows.some((r) => r.user_id && /缺交|未登双周表|未交阶段稿/.test(r.payload.text ?? ''))); n++;   // 不发私信
-assert.equal((await call(V1, 'select agenda_parts from api.meeting_session where id = $1', [C1]))[0].agenda_parts.notice.length, 2); n++;
+assert.equal((await call(V1, 'select agenda_parts from api.meeting_session where id = $1', [C1]))[0].agenda_parts.notice.length, 1); n++;
 at('2026-12-28T15:00:30+08:00'); await tick(); await liveTick();
 rows = await fresh();
 const E1 = (await one('select event_id from meeting_session where id = $1', [C1])).event_id;
 assert.ok(rows.find((r) => /^签到通知：/.test(r.payload.text ?? '')).payload.text.includes('1. 双周表与阶段稿缺交通报（不表决）')); n++;
 const live = rows.find((r) => r.payload.live).payload.live;
-assert.deepEqual([live.notice_title, live.notice.length, live.items.length], ['双周表与阶段稿缺交通报（不表决）', 2, 2]); n++;
+assert.deepEqual([live.notice_title, live.notice.length, live.items.length], ['双周表与阶段稿缺交通报（不表决）', 1, 3]); n++;
 assert.ok(live.items.some((x) => /过问：研究单元「虚构两期未登」停滞/.test(x.label) && x.fmt === '过问，不表决'), '停滞研究单元的过问挂在这场会上'); n++;
-const quitInq = (await one("select id from motion where ref_kind = 'unit_stall'")).id;
+const quitInq = (await one("select id from motion where ref_kind = 'unit_stall' and ref_id = $1", [UC])).id;
 await call(D, "select close_inquiry($1, '虚构结果：已恢复登记计划')", [quitInq]); n++;   // 主持人记下过问结果
-assert.equal((await call(V1, 'select agenda_parts from api.council_meeting where id = $1', [E1]))[0].agenda_parts.notice.length, 2); n++;
+assert.equal((await call(V1, 'select agenda_parts from api.council_meeting where id = $1', [E1]))[0].agenda_parts.notice.length, 1); n++;
 at('2026-12-28T15:40:00+08:00');
 await call(D, 'select end_meeting($1)', [E1]);
 await tick(); await liveTick();
 const bye = (await fresh()).find((r) => /^联席会议散会：/.test(r.payload.text ?? ''));
-assert.match(bye.payload.text, /其他议程 2 项，另通报缺交 2 个研究单元，已表决或办结 1 项。/); n++;
+assert.match(bye.payload.text, /其他议程 3 项，另通报缺交 1 个研究单元，已表决或办结 1 项。/); n++;
 
 // ---------- 没有要通报的，这一项不出现 ----------
 await report(UB, '2026-12-21'); await snap(UB, '2026-12-07'); await snap(UA, '2026-12-07');
