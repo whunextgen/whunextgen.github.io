@@ -1,3 +1,4 @@
+import { routeHash } from '../bridge';
 import { useState } from 'react';
 import { rpc, useViews, type Me } from '../api';
 import { ActionDialog, Badge, can, Empty, Loading, day, type Field } from '../ui';
@@ -22,7 +23,7 @@ const opt = (v: string | null | undefined) => v ?? '';
 
 export function RecruitPage({me}: { me: Me }) {
   const { data, error, reload } = useViews<{ cands: Cand[] }>({ cands: ['candidate'] });
-  const [sel, setSel] = useState<string | null>(new URLSearchParams(location.hash.split('?')[1]).get('case'));
+  const [sel, setSel] = useState<string | null>(new URLSearchParams(routeHash().split('?')[1]).get('case'));
   const [status, setStatus] = useState('open');
   const [kind, setKind] = useState('');
   const [text, setText] = useState('');

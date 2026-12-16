@@ -31,7 +31,7 @@ function Mine() {
   return (
     <div className="wb">
       <h2>{t('我的工资')}</h2>
-      <p className="hint">{t('中心负责人确认、财务岗支出确认后的各月工资条。工资只发基本工资，金额按职级定；与基本工资不同的，写有原因。有疑问请在本页点「遇到问题？」。')}</p>
+      <p className="hint">{t('中心负责人确认、财务岗支出确认后的各月工资条。工资只发基本工资，金额按职级定；与基本工资不同的，写有原因。有疑问请在本页点头像菜单「反馈」。')}</p>
       {rows.length === 0 ? <Empty>{t('你目前没有工资记录。')}</Empty> : <div className="scroll"><table>
         <thead><tr><th>{t('月份')}</th><th>{t('职级')}</th><th className="num">{t('基本工资')}</th><th className="num">{t('实发')}</th><th>{t('说明')}</th></tr></thead>
         <tbody>{rows.map((l) => <tr key={l.id}><td>{ym(l.month)}</td><td>{l.grade_label ?? '—'}</td><td className="num">{money(l.base)}</td><td className="num"><b>{money(l.amount)}</b></td>

@@ -1,0 +1,13 @@
+// 姓名旁的佩戴称号（小字）：读 api.person_title（别人只读得到这一枚，读不到计数和日期）。同一页多处用时共用一次读取（useViews 的缓存）
+import { useViews } from '../api';
+import { WornTitle, type PersonTitle } from './badges';
+
+export function usePersonTitles() {
+  const { data } = useViews<{ pt: PersonTitle[] }>({ pt: ['person_title'] }, 'person-title');
+  return new Map((data?.pt ?? []).map((x) => [x.user_id, x]));
+}
+/** 名单、评论里接在姓名后面 */
+export function NameTitle({ userId, className }: { userId: string | null | undefined; className?: string }) {
+  const m = usePersonTitles();
+  return userId ? <WornTitle title={m.get(userId)} className={className} /> : null;
+}

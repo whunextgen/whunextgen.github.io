@@ -1,0 +1,16 @@
+# 切换到 NAS 后用这份配置部署同名 Worker（finance-portal-api），替换掉原来的接口 Worker：
+#   npx wrangler deploy -c wrangler.nas-proxy.toml
+# pages/ 那边（clain-finance.pages.dev）不用改：它的服务绑定仍指向 finance-portal-api。
+# 回退：npx wrangler deploy（用原来的 wrangler.toml，接口与定时任务回到 Cloudflare + Supabase）。见 docs/nas-deploy.md
+name = "finance-portal-api"
+main = "src/nas-proxy.ts"
+compatibility_date = "2026-10-01"
+
+# 没有 assets、没有 Hyperdrive、没有定时任务：页面、接口、定时任务都在 NAS 上
+
+# NAS 上的正则服务（NAS 本机 8787 端口）。service_id 由中心负责人在 Cloudflare 控制台建好 VPC 服务后填上
+[[vpc_services]]
+binding = "ZHENGZE"
+service_id = "01a27b70-7796-70c2-9551-92ba291bfb15"
+
+# PROXY_SECRET 用 wrangler secret put PROXY_SECRET -c wrangler.nas-proxy.toml 设置，不写在这里

@@ -110,7 +110,7 @@ export function SelectPage({ me, inDir }: { me: Me; inDir?: boolean }) {
       {mine.length > 0 && <section className="wb-sec"><h3>{t('我负责的招募与成员')} <span className="h3sub">{mine.length} {t('个课题或研究单元')}{t(' · 研究单元的在招募由负责人在研究单元页开关')}</span></h3>
         {mine.map((r) => { const ints = data.ints.filter((i) => i.project_id === r.id && i.status === 'open'); const trs = data.trials.filter((tv) => tv.project_id === r.id && !tv.mine && !tv.am_mentor); return (
           <div key={r.id} style={{ padding: '10px 0', borderTop: '1px solid var(--line)' }}>
-            <div><b>{r.name}</b> {r.layer === 'paper' && <Badge tone={r.recruiting ? 'ok' : ''}>{r.recruiting ? t('在招募') : t('不招募')}</Badge>} <span className="sub2">{r.code} {tn('· 成员 {members} 人', { members: r.members })}{r.layer === 'big' && t('（含下属研究单元，已去重；直属 {direct_members} 人）', { direct_members: r.direct_members })}</span>
+            <div><b>{r.name}</b> {r.layer === 'paper' && <Badge>{r.recruiting ? t('在招募') : t('不招募')}</Badge>} <span className="sub2">{r.code} {tn('· 成员 {members} 人', { members: r.members })}{r.layer === 'big' && t('（含下属研究单元，已去重；直属 {direct_members} 人）', { direct_members: r.direct_members })}</span>
               <span className="ir-acts" style={{ display: 'inline-flex', marginLeft: 8 }}><button className="sm ghost" onClick={() => setAct(trialAct(r))}>{t('加入并开始试做')}</button></span></div>
             {ints.length > 0 && <ul className="path-hist">{ints.map((i) => <li key={i.id}>{i.user_name}{tn('（{rank_label}）：{note}{0}', { rank_label: i.rank_label, note: i.note, 0: i.link && <> <a href={i.link} target="_blank" rel="noreferrer">{t('资料')}</a></> })} <span className="sub2">{day(i.created_at)}</span>
               <button className="sm ghost" style={{ marginLeft: 8 }} onClick={() => setAct(trialAct(r, i.person_id))}>{t('加入并开始试做')}</button></li>)}</ul>}
@@ -146,7 +146,7 @@ export function UnitRecruit({ unit, me, onChange }: { unit: Project; me: Me; onC
   const active = unit.unit_status === 'active';
   return (
     <section className="card" id="sec-recruit">
-      <h3>{t('招募')} {active && <Badge tone={unit.recruiting ? 'ok' : ''}>{unit.recruiting ? t('在招募') : t('不招募')}</Badge>}
+      <h3>{t('招募')} {active && <Badge>{unit.recruiting ? t('在招募') : t('不招募')}</Badge>}
         <span className="h3sub">{t('意向、试做与双选页同步')}</span></h3>
       <p className="hint">{!active ? t('只有进行中的研究单元招募。') : unit.recruiting ? t('在招募打开：本研究单元出现在双选「可以参与的研究」里，成员可以表达意向。') : t('在招募关上：不收新的意向，关上时开着的意向随之关闭并告诉对方；试做照常处理。')}</p>
       <div className="ir-acts">

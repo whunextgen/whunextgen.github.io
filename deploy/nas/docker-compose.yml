@@ -1,0 +1,72 @@
+# 正则自建（中心 NAS，Container Manager 新建项目「zhengze」）。步骤见 docs/nas-deploy.md。
+# 数据库不在本项目里：用 NAS 上现有的项目 clain-db（Postgres 17，本机 127.0.0.1:${CLAIN_DB_PORT}，TLS），线上数据已经在那里。
+# 本项目只有正则服务（app）、手动跑的迁移（migrate）、每晚备份（backup），以及可选的单独隧道。
+#   ${CLAIN_DB_DIR}  clain-db 项目目录：迁移和备份只读挂载其中的 secrets/pg_pw（超级用户口令文件），口令不另外抄写
+#   ${ZZ_BACKUP}     单独的共享文件夹：每晚的数据库备份，留 14 天
+# 密钥只写在本目录的 secrets.env 里（不进仓库，见 secrets.env.example）。
+name: zhengze
+
+services:
+  app:
+    image: zhengze-app:${ZZ_VERSION:-latest}
+    restart: unless-stopped
+    # host 网络：一、从 127.0.0.1:${CLAIN_DB_PORT} 连 clain-db；二、/nas/aldine 直接转给本机 127.0.0.1:8090（Aldine）、/nas/ 转给 8088（测试页）；
+    #            三、中心内网直接开 http://<NAS 内网 IP>:${ZZ_PORT}；四、公网入口经隧道（clain-nas 项目里的那条）到本机 ${ZZ_PORT}
+    network_mode: host
+    env_file: ./secrets.env                  # ZHENGZE_DB_URL：zhengze_app@127.0.0.1:5433，sslmode=require
+    environment:
+      PORT: ${ZZ_PORT:-8787}
+      HOST: 0.0.0.0
+      ALDINE_URL: http://127.0.0.1:8090
+      NAS_TEST_URL: http://127.0.0.1:8088
+    read_only: true
+    tmpfs: [/tmp]
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
+
+  # 迁移：手动跑（docker compose --profile tools run --rm migrate），以 clain-db 的超级用户 postgres 建表、建函数、授权，与 Supabase 上一样。
+  # clain-db 是线上正在用的库：新迁移只在切换或发版窗口里跑（见 docs/nas-deploy.md 第六、十节），平时不要跑。
+  # 口令从 clain-db 的 secrets/pg_pw 只读读取（该文件只有 root 可读，所以这个一次性容器以 root 跑）
+  migrate:
+    image: zhengze-app:${ZZ_VERSION:-latest}
+    profiles: [tools]
+    network_mode: host
+    user: "0:0"
+    volumes:
+      - ${CLAIN_DB_DIR:-/volume1/homes/clain/docker/clain-db}/secrets/pg_pw:/run/secrets/pg_pw:ro
+    entrypoint: ["/bin/sh", "-c", "DATABASE_URL=\"postgres://postgres:$$(cat /run/secrets/pg_pw)@127.0.0.1:${CLAIN_DB_PORT:-5433}/${CLAIN_DB_NAME:-postgres}?sslmode=require\" exec node migrate.mjs"]
+
+  # 每晚备份：北京时间 03:30 从 clain-db pg_dump（自定义格式，可单表恢复）到单独的共享文件夹，留 14 天。
+  # clain-db 项目本身没有定时备份，由这里做
+  backup:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      TZ: Asia/Shanghai
+      PGHOST: 127.0.0.1
+      PGPORT: ${CLAIN_DB_PORT:-5433}
+      PGUSER: postgres
+      PGDATABASE: ${CLAIN_DB_NAME:-postgres}
+      PGSSLMODE: require
+      PGPASSWORD_FILE: /run/secrets/pg_pw
+      BACKUP_AT: "03:30"
+      KEEP_DAYS: "14"
+    entrypoint: ["/bin/bash", "/backup.sh"]
+    volumes:
+      - ./backup/backup.sh:/backup.sh:ro
+      - ${CLAIN_DB_DIR:-/volume1/homes/clain/docker/clain-db}/secrets/pg_pw:/run/secrets/pg_pw:ro
+      - ${ZZ_BACKUP:-/volume1/zhengze-backup}:/backup
+
+  # 可选：正则自己的隧道（profile own-tunnel）。默认不用：公网入口走 clain-nas 那条现有隧道上新建的 VPC 服务。
+  # 只有中心负责人决定给正则单独开一条隧道时才启用：控制台新建隧道，令牌写进 tunnel.env 的 TUNNEL_TOKEN
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    profiles: [own-tunnel]
+    restart: unless-stopped
+    network_mode: host
+    env_file:
+      - path: ./tunnel.env
+        required: false
+    command: ["tunnel", "--no-autoupdate", "run"]

@@ -1,3 +1,4 @@
+import { routeHash } from '../bridge';
 import { useEffect, useState } from 'react';
 import { rpc, useViews, view, type Achievement, type Me } from '../api';
 import { ActionDialog, Badge, Empty, Loading } from '../ui';
@@ -117,7 +118,7 @@ const when = (v: string | null | undefined) => {
 export function PromotionPage({ me }: { me: Me }) {
   const director = me.role === 'director';
   // 从成果发起：#/promotion/from/<成果编号>（0303 成果后的后续，与 #/paper-post/from/<编号> 同一做法）
-  const fromId = window.location.hash.match(/\/promotion\/from\/([0-9a-f-]{36})/)?.[1] ?? '';
+  const fromId = routeHash().match(/\/promotion\/from\/([0-9a-f-]{36})/)?.[1] ?? '';
   const { data, error, reload } = useViews<{ rows: RawRow[]; setting: Setting[]; achs: Achievement[]; promo: PromoOfAch[] }>({
     rows: ['promotion'], setting: ['promotion_setting'], achs: ['achievement'], promo: ['promotion_of_achievement'],
   });

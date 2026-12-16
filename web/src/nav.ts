@@ -41,7 +41,8 @@ export function navGroups(me: NavMe, inTopic: boolean, hrNav: HrNav): NavGroup[]
   return [
     // 首页是任务面板（0619）。原来的个人卡片（#/me）撤下（0620）：当日三项、本回合日历、代币在首页，各期记录在成长主线，集群账号、每日卡片在「账号」
     { key: 'mine', label: t('我的'), home: '/', title: t('任务面板'), note: '',
-      pages: keep(['/path', t('成长主线')], ['/account', t('账号')], !s.salaryRead && !!me.has_salary && ['/salary', t('工资')], ['/guide', t('使用指南')]), more: [] },
+      // 「我的」（改版 12-16）：本期五项、声望、称号、培养路径。从头像菜单进，不上边栏
+      pages: keep(['/path', t('成长主线')], ['/account', t('账号')], !s.salaryRead && !!me.has_salary && ['/salary', t('工资')], ['/guide', t('使用指南')]), more: [['/mine', t('我的')]] },
     { key: 'research', label: t('研究'), home: '/s-research', title: t('研究纵览'), note: '',
       // 研究三项（第二轮整理第 4 步）：研究目录分三栏（目录、双选、研究单元申请）；双周表在研究单元主页登，不单列；
       // 成果 = 投稿、录用、发表，宣传、论文支持、平行投稿报备从成果页进（这里也照列，纵览页「本组的页」不丢入口）
@@ -202,7 +203,7 @@ export function hrRoute(route: string): { item: HrItem; tab: string; arg: string
   return HR_TABS[seg].some(([k]) => k && k === a) ? { item: seg, tab: a, arg: b } : { item: seg, tab: '', arg: a };
 }
 
-// 「遇到问题？」记下的页面：栏换回原来的地址，反馈照旧分给原来那一页的负责人（反馈分工按地址第一段分，表里是原来的页）
+// 反馈（头像菜单「反馈」，原来的「遇到问题？」）记下的页面：栏换回原来的地址，反馈照旧分给原来那一页的负责人（反馈分工按地址第一段分，表里是原来的页）
 export function feedbackPage(hash: string): string {
   const route = hash.replace(/^#/, '');
   const r = itemRoute(route);
@@ -217,4 +218,79 @@ export function feedbackPage(hash: string): string {
     return `#/${old.slice(1)}${h.arg ? `/${h.arg}` : ''}`;
   }
   return hash;
+}
+
+// ---------- 改版外壳的侧栏（12-16 定稿；app/Sidebar.tsx）----------
+// 一级只留六项：首页、研究、成果、会议、人员、财务；二级是各项下的页，最多两级，按权限显示。下面另有「我的」（本人的课题和研究单元，外壳按数据补上）。
+// 起名一项一个词，不用「X与Y」「管理」。上面的 navGroups（六组、纵览页、路由许可）不变：侧栏只是换了摆法，地址和权限照旧。
+// own：除 href 以外，打开时也算在这一项上的页（放不进侧栏的页挂在最接近的一项下）；这些页从所在的纵览页「本组的页」、搜索（⌘K）或头像菜单进。
+export type SideKey = 'home' | 'research' | 'outcome' | 'meet' | 'people' | 'finance';
+export interface SideChild { href: string; label: string; own: string[] }
+export interface SideItem { key: SideKey; label: string; href: string; own: string[]; children: SideChild[] }
+
+export function sideNav(me: NavMe, inTopic: boolean, hrNav: HrNav): SideItem[] {
+  const s = navSees(me, inTopic);
+  const groups = navGroups(me, inTopic, hrNav);
+  const listed = new Set(groups.flatMap((g) => [g.home, ...g.pages.map(([to]) => to), ...g.more.map(([to]) => to)]));
+  const kid = (ok: unknown, href: string, label: string, ...own: string[]): SideChild | false => !!ok && { href, label, own };
+  const kids = (...k: (SideChild | false)[]) => k.filter(Boolean) as SideChild[];
+  const hr = (key: HrItem) => hrTabs(key, me, hrNav).length > 0;
+  const admin = groups.find((g) => g.key === 'system')!.pages.some(([to]) => to === '/admin');
+  return [
+    { key: 'home', label: t('首页'), href: '/', own: [], children: kids(kid(true, '/tasks', t('任务'))) },
+    { key: 'research', label: t('研究'), href: '/research', own: ['/research'],
+      children: kids(kid(true, '/research', t('目录')), kid(true, '/iterate', t('迭代')), kid(true, '/apply', t('立项')), kid(true, '/s-research', t('纵览'))) },
+    { key: 'outcome', label: t('成果'), href: '/outcome', own: [],
+      children: kids(kid(true, '/outcome', t('全部')), kid(true, '/promotion', t('宣传')), kid(true, '/paper-post', t('论文')), kid(true, '/parallel-report', t('报备'))) },
+    { key: 'meet', label: t('会议'), href: '/council', own: ['/s-center'],
+      children: kids(kid(true, '/council', t('联席')), kid(!!me.finmeet, '/finmeet', t('财务人事')), kid(true, '/courses', t('课程'))) },
+    { key: 'people', label: t('人员'), href: s.seesPeople ? '/people' : '/hr/summary', own: ['/profile'],
+      children: kids(kid(s.seesPeople, '/people', t('档案')), kid(true, '/hr/summary', t('汇总')), kid(true, '/members', t('加入')),
+        kid(hr('hire'), '/hire', HR_ITEMS.hire), kid(hr('onboard'), '/onboard', HR_ITEMS.onboard), kid(hr('assess'), '/assess', HR_ITEMS.assess), kid(hr('exit'), '/exit', HR_ITEMS.exit)) },
+    { key: 'finance', label: t('财务'), href: '/s-finance', own: [],
+      children: kids(
+        kid(true, '/s-finance', t('总览'), '/token', '/staff', ...(s.salaryRead ? ['/salary'] : [])),
+        kid(listed.has('/budget-year'), '/budget-year', t('预算')),
+        kid(listed.has('/requests'), '/requests', t('单据'), '/school', '/track'),
+        kid(listed.has('/funds'), '/funds', t('项目'), '/s-fund'),
+        kid(listed.has('/resource'), '/resource', t('库'), '/s-res'),
+        kid(admin, '/admin', t('设置'), '/s-system')) },
+  ];
+}
+
+// 当前页（routeInfo 的 current）落在侧栏哪一项、哪一个二级项上；都不在的（头像菜单里的页、首页）返回空
+export function sideOwner(current: string, items: SideItem[]): { top: SideKey | null; child: string | null } {
+  for (const it of items) {
+    const c = it.children.find((k) => k.href === current || k.own.includes(current));
+    if (c) return { top: it.key, child: c.href };
+  }
+  for (const it of items) if (it.href === current || it.own.includes(current)) return { top: it.key, child: null };
+  return { top: null, child: null };
+}
+
+// 头像菜单里的页（本人的事）：我的、成长主线、账号、工资条、智能体接入、反馈、使用指南。「我的」在手机上是表单，不跳页
+export function menuPages(me: NavMe): Page[] {
+  const s = navSees(me, false);
+  return keep(['/mine', t('我的')], ['/path', t('成长主线')], ['/account', t('账号')], !s.salaryRead && !!me.has_salary && ['/salary', t('工资条')], ['/agent', t('智能体接入')], ['/feedback', t('反馈')], ['/guide', t('使用指南')]);
+}
+
+// 搜索（⌘K）里列的页：侧栏、头像菜单和各组纵览页「本组的页」里本人看得到的全部页，按所在的侧栏项分组。旧的六组里每一页都在这里找得到
+export function searchPages(me: NavMe, inTopic: boolean, hrNav: HrNav): { section: string; pages: Page[] }[] {
+  const items = sideNav(me, inTopic, hrNav);
+  const seen = new Set<string>();
+  const out = items.map((it) => ({ section: it.label, pages: [] as Page[] }));
+  const mine = { section: t('本人'), pages: [] as Page[] };
+  const other = { section: t('其他'), pages: [] as Page[] };
+  const add = (sec: { pages: Page[] }, p: Page) => { if (!seen.has(p[0])) { seen.add(p[0]); sec.pages.push(p); } };
+  items.forEach((it, i) => { add(out[i], [it.href, it.label]); it.children.forEach((c) => add(out[i], [c.href, c.label])); });
+  for (const p of menuPages(me)) add(mine, p);
+  const groups = navGroups(me, inTopic, hrNav);
+  const all: Page[] = [...groups.flatMap((g): Page[] => [[g.home, g.title], ...g.pages, ...g.more]), ...navSide(me, inTopic)];
+  for (const p of all) {
+    if (seen.has(p[0])) continue;
+    const { top } = sideOwner(p[0], items);
+    const i = top ? items.findIndex((it) => it.key === top) : -1;
+    add(i >= 0 ? out[i] : other, p);
+  }
+  return [...out, mine, other].filter((g) => g.pages.length > 0);
 }

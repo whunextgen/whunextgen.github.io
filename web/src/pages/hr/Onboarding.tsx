@@ -1,3 +1,4 @@
+import { routeHash } from '../../bridge';
 import {useState} from 'react';
 import {useViews,rpc,type Me} from '../../api';
 import {Loading,can} from '../../ui';
@@ -34,7 +35,7 @@ function MaterialFile({item,kind,label,run}:{item:Row;kind:string;label:string;r
 }
 export function Onboarding({me}:{me:Me}){
  const {data,error,reload}=useViews<{items:Row[];status:Row[];pending:Row[];people:Row[]}>({people:['person'],items:['hr_onboarding'],status:['hr_personal_status'],pending:['hr_pending_account']});
- const [selected,setSelected]=useState(new URLSearchParams(location.hash.split('?')[1]||'').get('case')||''),[link,setLink]=useState(''),[sent,setSent]=useState(false),[form,setForm]=useState(false),[file,setFile]=useState<File|null>(null),[start,setStart]=useState(''),[end,setEnd]=useState(''),[busy,setBusy]=useState(false);
+ const [selected,setSelected]=useState(new URLSearchParams(routeHash().split('?')[1]||'').get('case')||''),[link,setLink]=useState(''),[sent,setSent]=useState(false),[form,setForm]=useState(false),[file,setFile]=useState<File|null>(null),[start,setStart]=useState(''),[end,setEnd]=useState(''),[busy,setBusy]=useState(false);
  const a=useActions(reload);if(!data)return <Loading error={error}/>;const o=data.items.find(x=>x.id===selected)||(data.items.length===1?data.items[0]:undefined),own=o?.owner_id===me.id&&can(me,'hr.manage');
  const materialsReady=o?.agreement_status==='signed'&&o?.confidentiality_status==='signed'&&o?.personnel_confirmed;
  const action=(name:string,values:Row={})=>rpc('hr_onboarding_action',{id:o?.id,action:name,data:values,revision:o?.revision});

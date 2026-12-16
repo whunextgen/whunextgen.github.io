@@ -15,3 +15,9 @@ __pycache__/
 
 # Dependency directories may be symlinked in an isolated checkout.
 **/node_modules
+
+# NAS 部署（deploy/nas）：密钥和本机路径只在 NAS 上，不进仓库；*.example 是模板
+deploy/nas/.env
+deploy/nas/*.env
+!deploy/nas/*.env.example
+!deploy/nas/.env.example

@@ -1,0 +1,274 @@
+/* 新界面（shadcn/ui + Tailwind CSS v4）的样式入口。
+   层的顺序：theme < base（Tailwind 重置，不进旧页面）< legacy（旧页面的样式，只在 [data-legacy] 里）< components < utilities。
+   旧样式怎么隔开见 scripts/legacy-css.mjs。 */
+@layer theme, base, legacy, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "./styles/preflight.css" layer(base);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+/* 只扫新界面的代码生成工具类：旧页面里与工具类同名的类名（如 hidden、sticky）不会因此多出样式 */
+@source "./app";
+@source "./components";
+@source "./native";
+@source "./routes";
+@source "./lib";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* 主题：配色「朱红 · 冷白」。shadcn 的变量都指向旧样式里的配色变量（--brand、--bg、--paper……），
+   这样配色投票的试用、全站配色设置对新旧页面一起生效 */
+@theme inline {
+  --font-sans: var(--zz-font);
+  --font-heading: var(--zz-font);
+  --font-serif: "Instrument Serif", "Songti SC", "Noto Serif SC", serif;
+  /* 改版（12-16）：数字不再用 JetBrains Mono，font-mono 也是系统字体，配等宽数字（见下面 base）；真正的代码用 font-code */
+  --font-mono: var(--zz-font);
+  --font-code: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --color-brand: var(--brand);
+  --color-brand-soft: var(--brand-soft);
+  /* 金色只表示实际币 */
+  --color-gold: var(--gold);
+  /* 完成用朱红，不用绿色 */
+  --color-ok: var(--brand);
+  /* 系统灰阶（标签三级、分隔线两级、填充两级）、选中底色 */
+  --color-label: var(--zz-label);
+  --color-label-2: var(--zz-label-2);
+  --color-label-3: var(--zz-label-3);
+  --color-sep: var(--zz-sep);
+  --color-sep-2: var(--zz-sep-2);
+  --color-fill: var(--zz-fill);
+  --color-fill-2: var(--zz-fill-2);
+  --color-sel: var(--zz-sel);
+  --color-surface: var(--zz-surface);
+  /* 字号四档：小字、副文、正文、标题；页面大标题另记。以 rem 计，跟着「文字大小」一起缩放 */
+  --text-small: var(--zz-small);
+  --text-small--line-height: 1.35;
+  --text-sub: var(--zz-sub);
+  --text-sub--line-height: 1.4;
+  --text-body: var(--zz-body);
+  --text-body--line-height: 1.45;
+  --text-title: var(--zz-title);
+  --text-title--line-height: 1.25;
+  --text-large: var(--zz-large);
+  --text-large--line-height: 1.15;
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/* 改版（12-16 定稿）：银白底，朱红是主题色。朱红只用于主操作、选中、完成和进度；金色只表示实际币；其余是系统灰阶。
+   新界面的颜色取下面的 --zz-*，不再借旧页面的 --bg、--paper、--ink（旧页面仍按 styles.css 的取值显示，按页迁移时再换）。
+   朱红沿用 --brand（浅色 #c8372d，深色 #ff6b5b），全站配色设置照旧改得到它。
+   玻璃材质（--gbg、--ghi，取自第九版概念稿）只给控件和导航层：工具栏里的按钮、侧栏、标签栏、分组按钮；内容层用平实的 --zz-surface。 */
+:root {
+  --zz-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", "Segoe UI", "Helvetica Neue", sans-serif;
+  --zz-bg: #f5f5f7;
+  --zz-surface: #ffffff;
+  --zz-label: #1d1d1f;
+  --zz-label-2: #636366;
+  --zz-label-3: #aeaeb2;
+  --zz-sep: rgba(0, 0, 0, .09);
+  --zz-sep-2: rgba(0, 0, 0, .16);
+  --zz-fill: rgba(0, 0, 0, .055);
+  --zz-fill-2: rgba(0, 0, 0, .09);
+  --zz-sel: color-mix(in srgb, var(--brand) 13%, transparent);
+  /* 玻璃：侧栏（大块）和控件（小块）两种 */
+  --glass: rgba(244, 244, 247, .72);
+  --glass-edge: rgba(255, 255, 255, .75);
+  --gbg: rgba(255, 255, 255, .5);
+  --ghi: inset 0 1px 1px rgba(255, 255, 255, .95), inset 0 -1px 1px rgba(255, 255, 255, .35), inset 0 0 0 .5px rgba(255, 255, 255, .6), 0 0 0 .5px rgba(0, 0, 0, .07), 0 6px 18px rgba(0, 0, 0, .08);
+  --glass-blur: blur(24px) saturate(1.8);
+  --ctl: #ffffff;
+  --ctl-sh: 0 0 0 .5px rgba(0, 0, 0, .14), 0 .5px 1.5px rgba(0, 0, 0, .12);
+  /* 字号四档（网页）：小字 12、副文 13、正文 14、标题 16；页面大标题 22。手机见下面的媒体查询 */
+  --zz-small: .75rem;
+  --zz-sub: .8125rem;
+  --zz-body: .875rem;
+  --zz-title: 1rem;
+  --zz-large: 1.375rem;
+  --zz-tap: 2rem;
+
+  --background: var(--zz-bg);
+  --foreground: var(--zz-label);
+  --card: var(--zz-surface);
+  --card-foreground: var(--zz-label);
+  --popover: var(--zz-surface);
+  --popover-foreground: var(--zz-label);
+  --primary: var(--brand);
+  --primary-foreground: #fff;
+  --secondary: color-mix(in srgb, var(--zz-label) 6%, var(--zz-surface));
+  --secondary-foreground: var(--zz-label);
+  --muted: color-mix(in srgb, var(--zz-label) 4%, var(--zz-surface));
+  --muted-foreground: var(--zz-label-2);
+  --accent: var(--zz-fill);
+  --accent-foreground: var(--zz-label);
+  --destructive: var(--bad);
+  --border: var(--zz-sep-2);
+  --input: var(--zz-sep-2);
+  --ring: var(--brand);
+  /* 图表：朱红是本项，其余灰阶；金色只给实际币，不进图表默认色 */
+  --chart-1: var(--brand);
+  --chart-2: color-mix(in srgb, var(--zz-label) 55%, transparent);
+  --chart-3: color-mix(in srgb, var(--zz-label) 35%, transparent);
+  --chart-4: color-mix(in srgb, var(--zz-label) 20%, transparent);
+  --chart-5: color-mix(in srgb, var(--zz-label) 10%, transparent);
+  --radius: 0.625rem;
+  /* 侧栏的玻璃由外壳加（glass-bar），这里给不透明的后备色，窄屏抽屉里也用它 */
+  --sidebar: color-mix(in srgb, var(--zz-bg) 70%, var(--zz-surface));
+  --sidebar-foreground: var(--zz-label);
+  --sidebar-primary: var(--brand);
+  --sidebar-primary-foreground: #fff;
+  --sidebar-accent: var(--zz-fill-2);
+  --sidebar-accent-foreground: var(--zz-label);
+  --sidebar-border: var(--zz-sep);
+  --sidebar-ring: var(--brand);
+}
+/* 手机：正文 17、大标题 34、点按区域不小于 44 */
+@media (max-width: 767px) {
+  :root {
+    --zz-small: .8125rem;
+    --zz-sub: .9375rem;
+    --zz-body: 1.0625rem;
+    --zz-title: 1.0625rem;
+    --zz-large: 2.125rem;
+    --zz-tap: 2.75rem;
+  }
+}
+/* 文字大小四档（头像菜单里调，存在本机，见 lib/textSize.ts）：缩放根字号，以 rem 计的新界面跟着变；旧页面按 px 写，不变 */
+html[data-text="1"] { font-size: 15px; }
+html[data-text="3"] { font-size: 17.5px; }
+html[data-text="4"] { font-size: 19px; }
+
+/* 深色：改的是底层配色变量，旧页面也跟着变（与配色投票里的「朱红 · 深色」同一套取值） */
+.dark {
+  color-scheme: dark;
+  --brand: #ff6b5b; --brand-soft: #3a1f1c;
+  --bg: #111317; --paper: #181a1f; --raise: #1e2127; --track: #262930;
+  --ink: #eceef2; --mute: #a3a9b3; --faint: #a3a9b3; --line: #2a2d34;
+  --btn: #c8372d; --btn-hover: #d9483d; --nav-ink: #cfd3da;
+  --ok: #4cc38a; --warn: #e0b04a; --bad: #ff7b72;
+  --shadow: 0 1px 2px rgba(0,0,0,.3); --lift: 0 10px 28px rgba(0,0,0,.45);
+  --primary-foreground: #1a0d0b;
+  /* 新界面（改版）的深色取值 */
+  --zz-bg: #161618;
+  --zz-surface: #1e1e20;
+  --zz-label: #f5f5f7;
+  --zz-label-2: #a1a1a6;
+  --zz-label-3: #636366;
+  --zz-sep: rgba(255, 255, 255, .08);
+  --zz-sep-2: rgba(255, 255, 255, .16);
+  --zz-fill: rgba(255, 255, 255, .07);
+  --zz-fill-2: rgba(255, 255, 255, .12);
+  --zz-sel: color-mix(in srgb, var(--brand) 26%, transparent);
+  --glass: rgba(40, 40, 44, .72);
+  --glass-edge: rgba(255, 255, 255, .08);
+  --gbg: rgba(70, 70, 76, .45);
+  --ghi: inset 0 1px 1px rgba(255, 255, 255, .25), inset 0 0 0 .5px rgba(255, 255, 255, .12), 0 6px 18px rgba(0, 0, 0, .4);
+  --ctl: rgba(255, 255, 255, .1);
+  --ctl-sh: 0 0 0 .5px rgba(255, 255, 255, .12);
+  --input: var(--zz-sep-2);
+}
+
+/* 玻璃材质：只用于控件和导航层 */
+@utility glass {
+  background: var(--gbg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--ghi);
+}
+@utility glass-bar {
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: inset 0 0 0 .5px var(--glass-edge), 0 0 0 .5px var(--zz-sep);
+}
+/* 数字：系统字体的等宽数字 */
+@utility num {
+  font-family: var(--zz-font);
+  font-variant-numeric: tabular-nums;
+}
+/* 滚动边缘虚化：工具栏下沿、标签栏上沿 */
+@utility fade-b {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent);
+}
+
+@layer base {
+  *:where(:not([data-legacy], [data-legacy] *)) {
+    @apply border-border outline-ring/50;
+  }
+  html { @apply font-sans; }
+  body { @apply bg-background text-foreground; font-size: var(--zz-body); line-height: 1.6; -webkit-font-smoothing: antialiased; }
+  /* 数字一律等宽：表格、font-mono（原来用 JetBrains Mono 显示数字的地方）、kbd */
+  :where(table, .font-mono, kbd):where(:not([data-legacy], [data-legacy] *)) { font-variant-numeric: tabular-nums; }
+  :where(code, pre):where(:not([data-legacy], [data-legacy] *)) { font-family: var(--font-code); }
+  button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
+}
+
+/* 窄屏：反馈提交后的提示挪到浮动标签栏（62 高，离底 12 或安全区）上面；右下角的「遇到问题？」按钮已去掉 */
+@media (max-width: 767px) {
+  [data-legacy] .feedback-toast { bottom: calc(86px + env(safe-area-inset-bottom)); }
+}
+
+/* 外壳（改版 12-16）：侧栏是浮在窗口里的玻璃层，背后一抹朱红；选中行是灰色填充、图标朱红 */
+@layer components {
+  .zz-side[data-slot=sidebar-container] {
+    background: linear-gradient(160deg, color-mix(in srgb, var(--brand) 10%, transparent), color-mix(in srgb, var(--zz-label) 4%, transparent) 40%, transparent 70%);
+  }
+  .zz-side > [data-slot=sidebar-inner] {
+    border-radius: 11px;
+    background: var(--glass);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+    box-shadow: inset 0 0 0 .5px var(--glass-edge), 0 0 0 .5px var(--zz-sep);
+  }
+  .zz-side-btn { height: 2rem; font-size: var(--zz-body); border-radius: 6px; }
+  .zz-side-btn[data-active=true] { background: var(--zz-fill-2); font-weight: 500; color: var(--zz-label); }
+}
+
+/* 页名只在工具栏显示一次（12-16）：外壳给 main 打 data-shell-title，页面自带的页名标题在这里统一隐藏，不逐页改。
+   - 新页面：PageHeader 没有 crumb 时的 h1 是页名（有 crumb 的是课题、单据、任务等对象名，照常显示）；只有页名的整块收起
+   - 旧页面：页首 .top 里的 h2（直接的，或第一个 div 里的）是页名；.top 里或前面有 .crumb 的（对象页、带年份的预算页）、卡片和弹窗里的 .top 是小节或对象，照常显示
+   - 小节标题（h2、h3、.wb-sh、section.card 里的标题）不动 */
+main[data-shell-title] [data-page-head] [data-page-title],
+main[data-shell-title] [data-page-head="bare"],
+main[data-shell-title] [data-legacy] .top:not(:has(.crumb)):not(.crumb + .top):not(.card .top):not([role="dialog"] .top) > h2,
+main[data-shell-title] [data-legacy] .top:not(:has(.crumb)):not(.crumb + .top):not(.card .top):not([role="dialog"] .top) > div:first-child > h2,
+main[data-shell-title] [data-legacy] .top:not(:has(.crumb)):not(.crumb + .top):not(.card .top):not([role="dialog"] .top):has(> h2:only-child) { display: none; }
