@@ -28,6 +28,13 @@
 | gpu_cap | 这个 QOS 同时最多占用的 GPU 卡数（名单内各人合计），代币参数 `gpu_cap`，默认 16 |
 | cluster_users | 名单内已核对的集群用户名（数组），就是应当挂上这个 QOS 的账号 |
 | topic_id | 所属课题 |
+| paused | 研究单元停滞，GPU 暂停：这时 `cluster_users` 为空数组（见下「停滞暂停」） |
+
+### 停滞暂停
+
+研究单元停滞（已结束的一期没有达到「有推进」：双周表、Aldine 提交、专题会讨论三项）的，中台每小时判定一次，`paused` 为 `true`，`cluster_users` 返回空数组 `{}`；其余列不变，已换得的卡时不扣，`granted_hours`、`expired_hours` 照旧。
+
+集群一侧不用改程序：照第 5 步「名单」的做法，下一次读 `cluster_quota` 发现名单变了，就把这个 QOS 从原来各账号上撤下（`QOS-=`）。账号没有别的可用研究单元 QOS 的，落到 `no_gpu`，交不了作业。名单变了照常报 `ack_cluster_quota`。研究单元恢复有推进后，`paused` 回到 `false`、`cluster_users` 还原，下一轮重新挂上（`QOS+=`）。
 
 `read_view`，`view: "cluster_usage"`：已报回的各期用量明细。期次两周一期，自 2026-11-23 起：2026-11-23、2026-12-07、……
 
