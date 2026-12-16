@@ -1,4 +1,4 @@
-// 本期双周表漏登且上一期也没推进的，即刻停滞（0642）；只漏本期的到本期结束才停；登记日当天不算；研究目录带 stall。
+// 本期登记日已过、双周表没登的，即刻停滞（0642、0643）；登记日当天不算；研究目录带 stall。
 // 只用虚构人员。
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -26,14 +26,14 @@ const B = await unit('DEMO-B'); await bw(B, '2026-11-23'); // 上一期登了，
 const C = await unit('DEMO-C'); await bw(C, '2026-11-23'); await bw(C, '2026-12-07');
 
 eq(await st(A), 'stalled', '上一期没推进、本期登记日已过没登：即刻停滞');
-eq(await st(B), 'active', '只漏本期：本期结束前不停');
+eq(await st(B), 'stalled', '只漏本期也即刻停滞（0643）');
 eq(await st(C), 'active', '本期登了：不停');
 today = '2026-12-07'; await ctx(null);
 eq(await st(A), 'active', '登记日当天还能登，不算');
 today = '2026-12-22'; await ctx(null);
-eq(await st(B), 'stalled', '只漏本期的，本期结束后停滞');
+eq(await st(B), 'stalled', '下一期没恢复前仍停滞');
 today = '2026-12-17'; await ctx(D); await db.exec('set role app_api');
 const rows = await q("select code, stall from api.research_unit where code like 'DEMO-%' order by code");
 await db.exec('reset role');
-eq(rows.map((r) => [r.code, r.stall]), [['DEMO-A', 'stalled'], ['DEMO-B', 'active'], ['DEMO-C', 'active']], '研究目录 stall 与 unit_stall 一致');
+eq(rows.map((r) => [r.code, r.stall]), [['DEMO-A', 'stalled'], ['DEMO-B', 'stalled'], ['DEMO-C', 'active']], '研究目录 stall 与 unit_stall 一致');
 console.log(`stall-missed-biweekly: ${n} 项通过`);
