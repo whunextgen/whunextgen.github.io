@@ -27,8 +27,16 @@
 | key_tail、note、created_by_name、created_at | 尾号、发起说明、发起人、时间 |
 | done_at、result | 办结时间和结果 |
 | paused | 这个研究单元的对账已暂停：不再登记新的 key 操作，`create`、`quota` 都不办 |
+| paused_stalled | 研究单元停滞，API 暂停：这时 `api_quota` 为 0.01（见下「停滞暂停」） |
+| quota_total | 这个研究单元真实的累计额度（不受停滞暂停影响），只供核对和显示 |
 
 `read_view`，`view: "unit_api_key"`：每个研究单元的累计额度、有没有 key、是否暂停对账。
+
+### 停滞暂停
+
+研究单元停滞（已结束的一期没有达到「有推进」：双周表、Aldine 提交、专题会讨论三项）的，中台每小时判定一次：`unit_key_op` 里这个研究单元的 `api_quota` 返回 0.01，并登记一张 `quota` 单（已有未办的不重复登记，单子上读到的 `api_quota` 是实时值）。机器人照常办 `quota`，把 key 上限改成 0.01，低于已用，key 就用不了。研究单元恢复有推进后，中台再登记一张 `quota` 单，`api_quota` 回到真实累计额度，照常改回即可。机器人不用改程序。
+
+这不同于 `paused`（资源岗的「暂停对账」，`unit_key_off`）：停滞暂停不删 key，也不停对账。`unit_api_key` 也有 `paused_stalled`、`quota_total` 两列，其 `api_quota` 仍是真实累计额度。
 
 `read_view`，`view: "resource"`：接口资源。`kind = "api"` 的是接口额度，`unit_key` 那项就是研究单元 key 所在的平台账户；`unit`、`currency` 是计价单位和币种，`balance`、`balance_on` 是上一次回写的余额和日期。
 
