@@ -163,6 +163,13 @@ export const getResult = <T,>(path: string): Promise<T> => send(path, { cache: '
 export const uploadFile = (path: string, file: Blob): Promise<{ kind: string; convert_later: boolean }> =>
   send(path, { method: 'POST', headers: { 'content-type': file.type || 'application/octet-stream' }, body: file }).finally(() => invalidate(null)).then((b) => b.result);
 
+// 组内宣传的附件（0638）：写作材料、宣传材料；按申请编号传，按附件编号删
+export const uploadPromotionFile = (seq: number, kind: 'writing' | 'publicity', file: File): Promise<{ id: string }> =>
+  send(`/api/promotion-file?${new URLSearchParams({ seq: String(seq), kind, name: file.name })}`, { method: 'POST', headers: { 'content-type': file.type || 'application/octet-stream' }, body: file })
+    .finally(() => invalidate(null)).then((b) => b.result);
+export const removePromotionFile = (id: string): Promise<unknown> =>
+  send(`/api/promotion-file/${id}/remove`, { method: 'POST' }).finally(() => invalidate(null)).then((b) => b.result);
+
 // 表单上传（文件连同几个字段，如从 Aldine 提交阶段稿）
 export const postForm = (path: string, form: FormData): Promise<unknown> => send(path, { method: 'POST', body: form }).finally(() => invalidate(null)).then((b) => b.result);
 // 阶段稿不是飞书文档的（例如 Overleaf），交阶段稿时先上传本期的 PDF（0296），拿到编号随阶段稿一起交。

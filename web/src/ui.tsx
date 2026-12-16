@@ -130,8 +130,10 @@ export function Loading({ error }: { error?: Error }) {
 // 一个带若干输入项的确认框，用于批准以外需要补充信息的操作
 export interface Field { name: string; label: string; type?: 'text' | 'password' | 'date' | 'time' | 'number' | 'month' | 'check' | 'multi' | 'area'; value?: string; required?: boolean; options?: [string, string][] }
 // className：首页任务面板在窄屏上把它显示成从底部弹出的面板（sheet）
-export function ActionDialog({ title, hint, fields, submitLabel = t('确认'), danger, onSubmit, onClose, className }: {
+export function ActionDialog({ title, hint, fields, submitLabel = t('确认'), danger, onSubmit, onClose, className, extra }: {
   title: string; hint?: ReactNode; fields: Field[]; submitLabel?: string; danger?: boolean; className?: string;
+  extra?: ReactNode;   // 字段下面另放的东西（如组内宣传的附件选择），由调用方自己管状态
+
   onSubmit: (values: Record<string, string>) => Promise<unknown>; onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -174,6 +176,7 @@ export function ActionDialog({ title, hint, fields, submitLabel = t('确认'), d
             )}
           </label>
         ))}
+        {extra}
         {error && <div className="msg bad" role="alert">{error}</div>}
         <div className="actions">
           <button type="button" className="ghost" onClick={() => { if (!keep()) onClose(); }}>{t('取消')}</button>
