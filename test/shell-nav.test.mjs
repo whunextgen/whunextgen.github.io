@@ -106,6 +106,22 @@ assert.ok(!shell.includes('/iterate/submit') && !shell.includes('/requests/new')
 assert.ok(/TABS_MAX = 4/.test(tab) && tab.includes("['home', 'research', 'outcome', 'meet']") && tab.includes("['home', 'research', 'meet', 'finance']") && tab.includes("['home', 'research', 'meet', 'people']"), '按岗位给 4 个入口'); n++;
 assert.ok(tab.includes('localStorage') && tab.includes('onPointerDown') && tab.includes("aria-label={t('搜索')}"), '长按自选、存在本机、末端搜索圆钮'); n++;
 
+// 改版控件：kit 一并导出；ActDialog、Panel 用 FormSheet / ConfirmDialog，接口不变；确认框默认按钮是取消，危险不用红色
+const ctl = readFileSync('web/src/native/controls.tsx', 'utf8');
+const kit = readFileSync('web/src/native/kit.tsx', 'utf8');
+for (const name of ['Segmented', 'FormSheet', 'ConfirmDialog', 'SwipeRow', 'ProgressRing', 'CheckCircle']) {
+  assert.ok(new RegExp(`export function ${name}\\b`).test(ctl), `controls 有 ${name}`); n++;
+  assert.ok(kit.includes(name), `kit 导出 ${name}`); n++;
+}
+assert.ok(/SEGMENTS_MAX_PHONE = 5/.test(ctl), '手机分段最多 5 段'); n++;
+assert.ok(ctl.includes('cancelRef') && /ref=\{cancelRef\}/.test(ctl), '确认框打开时焦点在取消上'); n++;
+const confirmSrc = ctl.slice(ctl.indexOf('export function ConfirmDialog'), ctl.indexOf('export interface SwipeAction'));
+assert.ok(!/destructive/.test(confirmSrc.replace(/text-destructive/g, '')), '确认框不用红色按钮表示危险'); n++;
+assert.ok(/export function ActDialog\(\{ title, hint, fields, submitLabel = t\('确认'\), danger, onSubmit, onClose, wide \}/.test(kit), 'ActDialog 参数不变'); n++;
+assert.ok(/export function Panel\(\{ title, description, open, onClose, children, side \}/.test(kit), 'Panel 参数不变'); n++;
+assert.ok(kit.includes('<FormSheet') && kit.includes('<ConfirmDialog') && !kit.includes("variant={danger ? 'destructive'"), 'ActDialog 用新控件'); n++;
+assert.ok(tab.includes('<FormSheet') && tab.includes('<CheckCircle'), '自选标签用 FormSheet 和勾选圈'); n++;
+
 // 页名只在工具栏显示一次：外壳给 main 打标记，页面自带的页名标题统一隐藏（有 crumb 的对象名、卡片里的小节照常显示）
 {
   const css = readFileSync('web/src/index.css', 'utf8');

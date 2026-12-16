@@ -8157,4 +8157,11 @@ export const EN: Record<string, string> = {
   "放在标签栏 · 最多 {n} 个": "In the tab bar · up to {n}",
   "没放进来的，从搜索或首页进。默认按岗位给 4 个。": "Anything not here is reachable from Search or Home. The default 4 depend on your role.",
   "选出放在标签栏上的入口，最多 4 个": "Choose up to 4 entries for the tab bar",
+  // 改版控件（12-16）：表单、确认框、勾选圈
+  "展开到全屏": "Expand to full screen",
+  "收回半屏": "Back to half height",
+  "放弃填写的内容？": "Discard what you entered?",
+  "还没有提交，关掉后这次填写的内容不保留。": "Nothing has been submitted; closing discards what you entered.",
+  "放弃填写": "Discard",
+  "{label}（必填）": "{label} (required)",
 };

@@ -1,5 +1,6 @@
 // 新页面（shadcn/ui）共用的小部件：页头、加载与出错、空状态、状态徽标、金额、带输入项的操作框（ActDialog，与旧的 ActionDialog 同一套参数）。
-// 窄屏（< 768px）上操作框从底部弹出（Sheet），宽屏是居中的对话框（Dialog）。
+// 改版（12-16）的控件在 controls.tsx，从这里一并导出：分段控件、带抓手的表单、确认框、左滑操作、进度环、勾选圈。
+// 窄屏（< 768px）上操作框是带抓手的底部表单，宽屏是居中的对话框。
 import { useMemo, useState, type ReactNode } from 'react';
 import { Check, ChevronsUpDown, AlertCircle } from 'lucide-react';
 import { cn } from 'cn';
@@ -8,8 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Badge as UiBadge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -19,6 +19,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { useIsMobile } from '@/hooks/use-mobile';
+import { ConfirmDialog, FormSheet } from './controls';
+export { CheckCircle, ConfirmDialog, FormSheet, ProgressRing, Segmented, SEGMENTS_MAX_PHONE, SwipeRow, type Detent, type SwipeAction } from './controls';
 import type { Field } from '../ui';
 import { money as fmtMoney } from '../ui';
 import { t } from '../i18n';
@@ -185,65 +187,54 @@ function MultiPick({ f, value, set }: { f: Field; value: string; set: (v: string
 }
 
 // ---------- 带输入项的操作框：参数与旧的 ActionDialog 相同 ----------
+// 改版（12-16）：用 FormSheet（手机上带抓手、半屏、下滑关闭；宽屏居中，右下取消、完成）。
+// danger 不再显示成红色按钮（红色不表示危险）；没有输入项的（如「撤回」）就是一次确认，用 ConfirmDialog，默认按钮是取消。
+// 填了内容还没提交时关掉，先问「放弃填写的内容？」（#122）
 export function ActDialog({ title, hint, fields, submitLabel = t('确认'), danger, onSubmit, onClose, wide }: {
   title: string; hint?: ReactNode; fields: Field[]; submitLabel?: string; danger?: boolean; wide?: boolean;
   onSubmit: (values: Record<string, string>) => Promise<unknown>; onClose: () => void;
 }) {
-  const mobile = useIsMobile();
+  void danger;   // 调用方的接口不变；危险操作靠确认，不靠颜色
   const init = useMemo(() => Object.fromEntries(fields.map((f) => [f.name, f.value ?? ''])), []);   // eslint-disable-line react-hooks/exhaustive-deps
   const [values, setValues] = useState<Record<string, string>>(init);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  // 填了内容还没提交时，关掉前先确认是否放弃（#122）
+  const [leaving, setLeaving] = useState(false);
   const dirty = fields.some((f) => (values[f.name] ?? '') !== (f.value ?? ''));
-  const close = (open: boolean) => { if (open) return; if (dirty && !busy && !window.confirm(t('填写的内容还没有提交，确定放弃吗？'))) return; onClose(); };
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const close = () => { if (busy) return; if (dirty) { setLeaving(true); return; } onClose(); };
+  const run = async () => {
     const miss = fields.find((f) => (f.required ?? true) && f.type !== 'check' && f.type !== 'multi' && f.options && !values[f.name]);
     if (miss) { setError(t('请选择{0}', { 0: miss.label })); return; }
     setBusy(true); setError('');
     try { await onSubmit(values); onClose(); } catch (err) { setError((err as Error).message); setBusy(false); }
   };
-  const body = (
-    <form id="act-form" onSubmit={submit} className="min-h-0 flex-1 overflow-y-auto px-4 md:px-0">
-      <FieldGroup className="gap-4">
-        {fields.map((f) => <FieldInput key={f.name} f={f} value={values[f.name] ?? ''} set={(v) => setValues((o) => ({ ...o, [f.name]: v }))} />)}
-      </FieldGroup>
-      {error && <Alert variant="destructive" className="mt-4" role="alert"><AlertCircle /><AlertDescription>{error}</AlertDescription></Alert>}
-    </form>
-  );
-  const buttons = <>
-    <Button type="button" variant="outline" onClick={() => close(false)}>{t('取消')}</Button>
-    <Button type="submit" form="act-form" variant={danger ? 'destructive' : 'default'} disabled={busy}>{busy ? t('处理中…') : submitLabel}</Button>
-  </>;
-  if (mobile) {
-    return (
-      <Sheet open onOpenChange={close}>
-        <SheetContent side="bottom" className="max-h-[88dvh] rounded-t-2xl">
-          <SheetHeader><SheetTitle>{title}</SheetTitle>{hint ? <SheetDescription asChild><div>{hint}</div></SheetDescription> : <SheetDescription className="sr-only">{title}</SheetDescription>}</SheetHeader>
-          {body}
-          <SheetFooter className="flex-row justify-end gap-2 pb-[max(1rem,env(safe-area-inset-bottom))]">{buttons}</SheetFooter>
-        </SheetContent>
-      </Sheet>
-    );
+  if (fields.length === 0) {
+    return <ConfirmDialog open title={title} body={hint} action={submitLabel} onConfirm={run} onClose={onClose} busy={busy} error={error} />;
   }
   return (
-    <Dialog open onOpenChange={close}>
-      <DialogContent className={cn('flex max-h-[85dvh] flex-col', wide ? 'sm:max-w-2xl' : 'sm:max-w-md')}>
-        <DialogHeader><DialogTitle>{title}</DialogTitle>{hint ? <DialogDescription asChild><div>{hint}</div></DialogDescription> : <DialogDescription className="sr-only">{title}</DialogDescription>}</DialogHeader>
-        {body}
-        <DialogFooter>{buttons}</DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <>
+      <FormSheet open onClose={close} title={title} description={hint} form="act-form" doneLabel={submitLabel} busy={busy} wide={wide}>
+        <form id="act-form" onSubmit={(e) => { e.preventDefault(); run(); }} className="pt-1">
+          <FieldGroup className="gap-4">
+            {fields.map((f) => <FieldInput key={f.name} f={f} value={values[f.name] ?? ''} set={(v) => setValues((o) => ({ ...o, [f.name]: v }))} />)}
+          </FieldGroup>
+          {error && <Alert variant="destructive" className="mt-4" role="alert"><AlertCircle /><AlertDescription>{error}</AlertDescription></Alert>}
+        </form>
+      </FormSheet>
+      <ConfirmDialog open={leaving} title={t('放弃填写的内容？')} body={t('还没有提交，关掉后这次填写的内容不保留。')} action={t('放弃填写')}
+        onConfirm={() => { setLeaving(false); onClose(); }} onClose={() => setLeaving(false)} />
+    </>
   );
 }
 
-// 底部弹出（窄屏）/ 右侧滑出（宽屏）的面板，放较长的表单或说明
+// 较长的表单或说明（只读的外框：只有关闭键，表单自己的提交在内容里）。
+// 手机上用 FormSheet（带抓手、半屏，可拖到全屏、下滑关闭）；宽屏从右侧滑出
 export function Panel({ title, description, open, onClose, children, side }: { title: ReactNode; description?: ReactNode; open: boolean; onClose: () => void; children: ReactNode; side?: 'right' | 'bottom' }) {
   const mobile = useIsMobile();
+  if (mobile || side === 'bottom') return <FormSheet open={open} onClose={onClose} title={title} description={description}>{children}</FormSheet>;
   return (
     <Sheet open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
-      <SheetContent side={side ?? (mobile ? 'bottom' : 'right')} className={cn(mobile ? 'max-h-[90dvh] rounded-t-2xl' : 'w-full sm:max-w-xl')}>
+      <SheetContent side="right" className="w-full sm:max-w-xl">
         <SheetHeader><SheetTitle>{title}</SheetTitle><SheetDescription className={description ? undefined : 'sr-only'}>{description ?? title}</SheetDescription></SheetHeader>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">{children}</div>
       </SheetContent>

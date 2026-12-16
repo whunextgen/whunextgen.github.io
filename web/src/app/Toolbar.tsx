@@ -17,7 +17,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { SidebarTrigger } from '@/components/ui/sidebar';
 import { openFeedback } from '../feedback';
-import { ActDialog } from '@/native/kit';
+import { ActDialog, Segmented } from '@/native/kit';
 import { useTheme, type Theme } from '@/lib/theme';
 import { TEXT_SIZES, useTextSize, type TextSize } from '@/lib/textSize';
 import type { Page } from '../nav';
@@ -215,13 +215,8 @@ function UserMenu({ me, menu, onKeys, mobile }: { me: Me; menu: Page[]; onKeys: 
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <div className="px-2 pt-1 pb-2" onKeyDown={(e) => e.stopPropagation()}>
-            <div className="mb-1.5 text-small text-muted-foreground" id="zz-theme-l">{t('外观')}</div>
-            <div role="radiogroup" aria-labelledby="zz-theme-l" className="flex h-7 rounded-lg bg-[var(--zz-fill)] p-0.5">
-              {THEMES.map(([v, l]) => (
-                <button key={v} type="button" role="radio" aria-checked={theme === v} onClick={() => setTheme(v)}
-                  className={cn('flex-1 rounded-md text-small', theme === v ? 'bg-[var(--ctl)] font-medium shadow-[var(--ctl-sh)]' : 'text-muted-foreground')}>{l}</button>
-              ))}
-            </div>
+            <div className="mb-1.5 text-small text-muted-foreground" aria-hidden>{t('外观')}</div>
+            <Segmented label={t('外观')} value={theme} onChange={setTheme} options={THEMES} className="w-full" />
             <label className="mt-3 mb-1 block text-small text-muted-foreground" htmlFor="zz-text-size">{t('文字大小')} · {SIZE_NAME[textSize]}</label>
             <div className="flex items-center gap-2">
               <span aria-hidden className="text-[11px]">A</span>
