@@ -8147,4 +8147,6 @@ export const EN: Record<string, string> = {
   "请先勾选确认交的是哪一次提交": "Tick to confirm which commit you are submitting",
   "这是我": "This is me",
   "默认交本期 main 上最新的一次提交：": "Submits the latest commit on main this period by default:",
+  "作为本人的毕业论文研究单元（在读硕士、博士研究生每人一个，不受成长路径身份和两个研究单元上限的限制；硕士研究生标记的，所挂课题的负责人自动加入名单）": "My own thesis research unit (one per current master's or doctoral student, not subject to the Growth Path rank requirement or the two-unit limit; for a master's student, the topic lead is added to the roster automatically)",
+  "在读硕士、博士研究生申请本人的毕业论文研究单元，不受成长路径身份和负责研究单元数量的限制（培养路径第八条）：Intern 也可以申请；Assistant 已负责两个研究单元的，仍可再申请一个毕业论文研究单元，它也不计入两个的上限。每人仍只有一个毕业论文研究单元，申请照旧经课题负责人同意、联席会议成立。": "A current master's or doctoral student applying for their own thesis research unit is not subject to the Growth Path rank requirement or the limit on units led (Growth Path Article 8): an Intern may apply, and an Assistant who already leads two units may still apply for one thesis unit, which does not count toward the two-unit limit. Each person still has only one thesis research unit, and the application still needs the topic lead's agreement and council approval.",
 };
