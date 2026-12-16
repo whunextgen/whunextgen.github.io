@@ -27,7 +27,7 @@ for (const c of ['id', 'project_id', 'title', 'venue', 'year', 'link', 'doi', 'a
 // 改过的视图只在末尾加列
 const ru = await cols('research_unit');
 assert.deepEqual(ru.slice(0, 20), ['id', 'code', 'name', 'topic_id', 'topic_code', 'topic_name', 'owner_id', 'owner_name', 'unit_status', 'recruiting', 'aldine_main', 'period_start', 'snapshot_id', 'snapshot_in', 'biweekly_in', 'biweekly_missed', 'milestone_venue', 'milestone_cycle', 'milestone_status', 'milestone_relation']); n++;
-assert.deepEqual(ru.slice(20), ['mine', 'milestone_kind', 'milestone_on']); n++;
+assert.deepEqual(ru.slice(20), ['mine', 'milestone_kind', 'milestone_on', 'stall']); n++;
 assert.deepEqual((await cols('parallel_report')).slice(-6), ['milestone_id', 'unit_id', 'unit_code', 'unit_name', 'milestone_venue', 'milestone_cycle']); n++;
 assert.equal((await cols('paper_post')).at(-1), 'achievement_id'); n++;
 const worker = readFileSync('worker/src/index.ts', 'utf8');

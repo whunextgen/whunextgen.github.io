@@ -157,7 +157,7 @@ export function TopicPage({ me, id: idArg, tab: tabArg, start }: { me: Me; id: s
   // 研究单元：本期进度、最近里程碑（取研究目录同一张视图，不带预算数字）
   const runits = data.runits.filter((u) => u.topic_id === r.id);
   const live = runits.filter((u) => u.unit_status === 'active');
-  const stalled = live.filter((u) => (u.biweekly_missed ?? 0) >= 2 || data.ustatus.some((x) => x.project_id === u.id && x.status !== 'active'));
+  const stalled = live.filter((u) => (u.stall ?? 'active') !== 'active' || data.ustatus.some((x) => x.project_id === u.id && x.status !== 'active'));
   const recent = runits.filter((u) => u.milestone_kind).sort((a, b) => (b.milestone_on ?? '').localeCompare(a.milestone_on ?? '')).slice(0, 5);
 
   const yearTabs = (k: TopicTab) => years.length > 1 && <div className="tabs" style={{ marginBottom: 12 }}>{years.map((n) => <a key={n.year} className="btn sm" aria-current={n.year === year ? 'page' : undefined} href={topicHref(r.id, k, n.year)}>{n.year}</a>)}</div>;

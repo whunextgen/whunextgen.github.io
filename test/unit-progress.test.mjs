@@ -116,7 +116,9 @@ await commit(O1, '2026-12-08T10:00:00+08:00');   // 12-07 一期只有提交：�
 await bw(O3, '2026-11-23');                       // 12-07 一期什么都没有，11-23 登了：旧口径只差一期，不停滞
 await day('2026-12-22');
 eq((await parts(O1, '2026-12-07')).dual, false, '12-07 一期按旧口径');
-eq([await stall(O1), await stall(O2), await stall(O3)], ['active', 'stalled', 'active'], '旧口径：有提交即算有动静；连续两期没有才停滞（一期的不倒算）');
+eq([await stall(O1), await stall(O2)], ['active', 'stalled'], '旧口径：有提交即算有动静；连续两期没有才停滞');
+// O3：12-07 一期（旧口径）没动静，12-21 一期登记日已过又没登双周表，本期已确定不满足，即刻停滞（0642）
+eq(await stall(O3), 'stalled', '上一期没推进、本期漏登双周表：即刻停滞');
 eq((await call(P, "select link from api.unit_task where project_id = $1 and code = 'progress'", [O1]))[0].link, '#/unit/' + O1 + '/biweekly', '12-21 一期起本期有推进按三项');
 await day('2026-12-14');
 eq((await call(P, "select link, coins from api.unit_task where project_id = $1 and code = 'progress'", [O1])).map((r) => [r.link, Number(r.coins)])[0], ['#/iterate/submit', 10], '起算前的一期照旧：交阶段稿');
@@ -126,8 +128,10 @@ await call(D, "select set_rule_param('progress_dual_from', to_jsonb('2027-01-04'
 eq((await parts(U3, '2026-12-21')).dual, false, '12-21 一期改按旧口径');
 await call(D, "select set_rule_param('progress_dual_from', to_jsonb('2026-12-21'::date))");
 // 门槛是规则参数：改成 2 期，只差一期的不算停滞
+await day('2027-01-18');   // 登记日当天：本期还没确定不满足（过了登记日没登的，0642 起本期也算一期）
 await call(D, "select set_rule_param('stall_periods', '2'::jsonb)");
 eq(await stall(U4), 'active', 'stall_periods = 2：只差一期不停滞');
+await day('2027-01-20');
 await call(D, "select set_rule_param('stall_periods', '1'::jsonb)");
 eq(await stall(U4), 'stalled');
 
