@@ -197,7 +197,8 @@ function Frame({ shell, route, pageKey, siteName, projects, tags, children }: { 
   }, [navMe.perms, navMe.scoped, navMe.has_salary, navMe.can_notice, navMe.finmeet, inTopic, hrNav, mine]);   // eslint-disable-line react-hooks/exhaustive-deps
   // 课题页、研究单元主页：本人的那一项在「我的」里高亮，标题用它的名字
   const mineHit = topicR ? mine.find((m) => m.kind === 'topic' && m.ids.includes(topicR.id)) : unitR ? mine.find((m) => m.kind === 'unit' && m.ids.includes(unitR[1])) : undefined;
-  const title = mineHit?.label ?? (current === '/' ? t('首页') : topicR ? t('课题') : unitR ? t('研究单元') : pageTitle);
+  // 课题、研究单元页的工具栏只写「课题」「研究单元」，对象名由页面自己的标题显示，不重复
+  const title = current === '/' ? t('首页') : topicR ? t('课题') : unitR ? t('研究单元') : mineHit?.label ?? pageTitle;
   const financeOpen = items.find((i) => i.key === 'finance')!.children.some((c) => c.href === '/funds');
   const [defaultOpen] = useState(() => typeof window === 'undefined' || window.innerWidth >= SIDE_OPEN_AT);
   return (
@@ -209,7 +210,7 @@ function Frame({ shell, route, pageKey, siteName, projects, tags, children }: { 
             <SidebarInset className="min-w-0 bg-transparent">
               <Legacy><PaletteTrialBar /></Legacy>
               <Toolbar me={me} title={title} menu={menu} mobile={mobile} />
-              <main className="mx-auto w-full min-w-0 max-w-[1480px] flex-1 px-4 pb-24 md:px-8 md:pb-12">
+              <main data-shell-title="" className="mx-auto w-full min-w-0 max-w-[1480px] flex-1 px-4 pb-24 md:px-8 md:pb-12">
                 <PageGuard key={pageKey}><Suspense fallback={<Wait />}>{children}</Suspense></PageGuard>
               </main>
               <Legacy><FeedbackButton me={me} title={pageTitle} /></Legacy>
