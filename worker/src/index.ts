@@ -72,7 +72,7 @@ export const VIEWS = new Set(['hr_summary','hr_mail_tpl','hr_interview_opportuni
   'notice_return', 'site_setting',
   // 联动修补第二轮 j 线（0460–0461）：人员经费排布待核对、收款信息读取记录
   'payroll_check', 'hr_private_read',
-  'project_member', 'topic_direct_legacy', 'people_pick', 'person_pick', 'project_cap', 'cap_request', 'budget_shift', 'project_asset', 'topic_asset', 'line_item', 'project_allocation', 'year_check', 'rule_lookup', 'reimb_ask', 'task', 'task_step', 'promotion', 'promotion_setting', 'group_notice_log', 'promotion_of_achievement', 'promotion_navigation', 'paper_post', 'paper_support', 'paper_post_setting', 'hf_account', 'parallel_report', 'parallel_report_option', 'milestone', 'achievement', 'motion_progress',
+  'project_member', 'topic_direct_legacy', 'people_pick', 'person_pick', 'project_cap', 'cap_request', 'budget_shift', 'project_asset', 'topic_asset', 'line_item', 'project_allocation', 'year_check', 'rule_lookup', 'reimb_ask', 'task', 'task_step', 'promotion', 'promotion_setting', 'group_notice_log', 'promotion_of_achievement', 'promotion_navigation', 'promotion_file', 'paper_post', 'paper_support', 'paper_post_setting', 'hf_account', 'parallel_report', 'parallel_report_option', 'milestone', 'achievement', 'motion_progress',
   'feedback_issue_failed', 'release', 'rule_param', 'task_type',
   // 反馈轮转分派（0651）：轮转池、助理岗名单、改派
   'feedback_rotation', 'assist_post', 'assist_reassign',
@@ -1490,7 +1490,12 @@ export function materialKind(name: string): 'pdf' | 'ppt' | 'pptx' | null {
   const m = String(name).toLowerCase().match(/\.(pdf|pptx?|key)$/);
   return m && m[1] !== 'key' ? (m[1] as 'pdf' | 'ppt' | 'pptx') : null;
 }
-export const CONTENT_TYPE: Record<string, string> = { pdf: 'application/pdf', ppt: 'application/vnd.ms-powerpoint', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' };
+export const CONTENT_TYPE: Record<string, string> = { pdf: 'application/pdf', ppt: 'application/vnd.ms-powerpoint', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  // 组内宣传的附件（0687）：写作材料、宣传材料
+  doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  txt: 'text/plain; charset=utf-8', md: 'text/markdown; charset=utf-8', zip: 'application/zip',
+  jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', mp4: 'video/mp4', mov: 'video/quicktime' };
 // PPT/PPTX 转 PDF 的接口留给以后（服务端转换），现在只存、只给下载
 export const convertToPdfLater = (kind: string) => kind === 'ppt' || kind === 'pptx';
 // 下载链接：本站 /api/file?t=…，五分钟有效，签的是「文件 token.类型」
@@ -1500,7 +1505,7 @@ export const fileSign = (secret: string, ref: string, now = Date.now()) => sign(
 export const fileVerify = async (secret: string, token: string | undefined, now = Date.now()) => (await verify(secret, 'file', token, now))?.replace(/%2E/g, '.') ?? null;
 export const fileRef = (token: string, kind: string) => `${token}.${kind}`;
 export function parseFileRef(ref: string | null): { token: string; kind: string } | null {
-  const m = String(ref ?? '').match(/^([A-Za-z0-9_-]{8,100})\.(pdf|ppt|pptx)$/);
+  const m = String(ref ?? '').match(/^([A-Za-z0-9_-]{8,100})\.(pdf|pptx?|docx?|xlsx?|txt|md|zip|jpe?g|png|gif|webp|mp4|mov)$/);
   return m ? { token: m[1], kind: m[2] } : null;
 }
 
@@ -1743,6 +1748,64 @@ export async function uploadMaterialWith(run: Run, drive: DriveOps, uid: string,
   const [row] = await run(uid, 'select public.material_save($1::text::uuid, $2::text, $3::text, $4::text, $5::text::bigint) as old', [pitch, token, name, kind, String(bytes.byteLength)]);
   await drive.later((async () => { await drive.share(token); if (row?.old) console.log('换下的报告材料', await drive.retire(String(row.old))); })());
   return token;
+}
+
+// ---------- 组内宣传的附件（0687，#359）：写作材料、宣传材料 ----------
+// 能不能传、哪一类、什么类型、多大，都由数据库核对（promotion_file_check）；这里只存进云空间「组内宣传」文件夹
+export const PROMO_FOLDER_KEY = 'drive_promotion';
+export const PROMO_FOLDER_NAME = '组内宣传';
+export const promoKindLabel = (k: string) => k === 'publicity' ? '宣传材料' : '写作材料';
+// 云空间里的文件名：「组内宣传第N号-宣传材料-原名.png」
+export function promoDriveName(seq: number, kind: string, name: string, ext: string) {
+  return `组内宣传第${seq}号-${promoKindLabel(kind)}-${safeName(String(name).replace(/\.[A-Za-z0-9]{1,5}$/, ''), 80) || '未命名'}.${ext}`;
+}
+export async function uploadPromotionFileWith(run: Run, drive: DriveOps, uid: string, seq: number, kind: string, name: string, bytes: Uint8Array): Promise<string> {
+  const [c] = await run(uid, 'select seq, kind, ext from public.promotion_file_check($1::text::int, $2::text, $3::text, $4::text::bigint)', [String(seq), kind, name, String(bytes.byteLength)]);
+  if (!c) throw new DriveError('没有这个宣传申请');
+  const token = await drive.put(PROMO_FOLDER_KEY, PROMO_FOLDER_NAME, promoDriveName(Number(c.seq), String(c.kind), name, String(c.ext)), bytes, CONTENT_TYPE[String(c.ext)] ?? 'application/octet-stream');
+  let id: string;
+  try {
+    const [r] = await run(uid, 'select public.promotion_file_save($1::text::int, $2::text, $3::text, $4::text::bigint, $5::text) as id', [String(seq), String(c.kind), name, String(bytes.byteLength), token]);
+    id = String(r?.id);
+  } catch (e) {
+    await drive.later(drive.retire(token).then((x) => console.log('没记下的宣传附件', x)));
+    throw e;
+  }
+  await drive.later(drive.share(token));
+  return id;
+}
+
+// 宣传材料发到群里（随通知卡片之后）：图片传成消息图片发 image；MP4 传成视频发 media，飞书不收 media 的改发 file。
+// upload、send 由发送端给（用正则发消息的应用身份），返回 null 表示发出去了，否则是原因
+export type PromoFile = { token: string; ext: string; name: string };
+export const PROMO_IMAGE_EXT = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
+export function promoFilePlan(ext: string): { upload: 'image' } | { upload: 'file'; fileType: 'mp4' | 'stream'; msgTypes: string[] } {
+  const x = String(ext).toLowerCase();
+  if (PROMO_IMAGE_EXT.includes(x)) return { upload: 'image' };
+  if (x === 'mp4') return { upload: 'file', fileType: 'mp4', msgTypes: ['media', 'file'] };
+  return { upload: 'file', fileType: 'stream', msgTypes: ['file'] };
+}
+export async function sendPromoFile(f: PromoFile, bytes: ArrayBuffer, upload: (path: string, form: FormData) => Promise<any>, send: (msgType: string, content: unknown) => Promise<any>): Promise<string | null> {
+  const plan = promoFilePlan(f.ext);
+  const type = CONTENT_TYPE[String(f.ext).toLowerCase()] ?? 'application/octet-stream';
+  const fname = safeName(f.name, 100) || `file.${f.ext}`;
+  const why = (what: string, x: any) => `宣传材料「${fname}」${what}。飞书返回 ${x?.code}：${String(x?.msg ?? '').slice(0, 160)}`;
+  const fd = new FormData();
+  if (plan.upload === 'image') {
+    fd.append('image_type', 'message');
+    fd.append('image', new Blob([bytes], { type }), fname);
+    const up = await upload('/im/v1/images', fd).catch((e) => ({ code: -1, msg: String(e?.message ?? e) }));
+    if (up?.code !== 0 || !up.data?.image_key) return why('没传上去', up);
+    const r = await send('image', { image_key: String(up.data.image_key) });
+    return r?.code === 0 ? null : why('没发出去', r);
+  }
+  fd.append('file_type', plan.fileType); fd.append('file_name', fname);
+  fd.append('file', new Blob([bytes], { type }), fname);
+  const up = await upload('/im/v1/files', fd).catch((e) => ({ code: -1, msg: String(e?.message ?? e) }));
+  if (up?.code !== 0 || !up.data?.file_key) return why('没传上去', up);
+  let r: any = null;
+  for (const t of plan.msgTypes) { r = await send(t, { file_key: String(up.data.file_key) }); if (r?.code === 0) return null; }
+  return why('没发出去', r);
 }
 
 // ---------- 从 Aldine 提交阶段稿（0293）----------
@@ -4254,9 +4317,11 @@ export async function saveAcceptedAldineWith(run: Run, drive: DriveOps, uid: str
   return { achievement: row.achievement };
 }
 export function isFileRoute(p: string) {
-  return p === '/api/snapshot-aldine' || p === '/api/accepted-aldine' || p === '/api/snapshot-upload' || p === '/api/file' || /^\/api\/(material|snapshot-pdf)\/[0-9a-f-]{36}$/.test(p);
+  return p === '/api/snapshot-aldine' || p === '/api/accepted-aldine' || p === '/api/snapshot-upload' || p === '/api/file' || p === '/api/promotion-file'
+    || /^\/api\/(material|snapshot-pdf|promotion-file)\/[0-9a-f-]{36}$/.test(p) || /^\/api\/promotion-file\/[0-9a-f-]{36}\/remove$/.test(p);
 }
-const fileRouteAction = (method: string, p: string) => method !== 'POST' ? null : p === '/api/snapshot-aldine' ? 'snapshot_aldine' : p === '/api/accepted-aldine' ? 'accepted_aldine' : p === '/api/snapshot-upload' ? 'snapshot_upload' : p.startsWith('/api/material/') ? 'upload_material' : null;
+export const fileRouteAction = (method: string, p: string) => method !== 'POST' ? null : p === '/api/snapshot-aldine' ? 'snapshot_aldine' : p === '/api/accepted-aldine' ? 'accepted_aldine' : p === '/api/snapshot-upload' ? 'snapshot_upload'
+  : p.startsWith('/api/material/') ? 'upload_material' : p === '/api/promotion-file' ? 'upload_promotion_file' : /^\/api\/promotion-file\/[0-9a-f-]{36}\/remove$/.test(p) ? 'remove_promotion_file' : null;
 export type FileDeps = { run: Run; drive: DriveOps; secret: string; aldine?: AldineCheck; serve: (token: string, kind: string, range: string | null, cors: Record<string, string>) => Promise<Response> };
 export const fileDeps = (env: Env, ctx: Ctx, origin: string): FileDeps => ({ run: pgRun(env), drive: driveOps(env, ctx), secret: env.SESSION_SECRET,
   // 交阶段稿要回 Aldine 核对版本号（#275）：没接上 Aldine 的不带，核对时按「读不到」处理，不收
@@ -4353,6 +4418,34 @@ export async function fileRoutes(req: Request, url: URL, d: FileDeps, uid: strin
       if (e instanceof DriveError) return json({ error: driveSaveFail(e) }, 502, cors);
       throw e;   // 数据库的报错交给下面统一处理
     }
+  }
+  // 组内宣传的附件（0687）：传（?seq=&kind=writing|publicity&name=，原样传文件）、取短时下载链接、删
+  if (url.pathname === '/api/promotion-file' && req.method === 'POST') {
+    if (!fromPage) return json({ error: '来源不允许' }, 403, cors);
+    const seq = Number(url.searchParams.get('seq') ?? '');
+    if (!Number.isInteger(seq) || seq <= 0) return json({ error: '参数有误' }, 400, cors);
+    const kind = String(url.searchParams.get('kind') ?? ''), name = String(url.searchParams.get('name') ?? '').slice(0, 200);
+    if (Number(req.headers.get('content-length') ?? 0) > MATERIAL_MAX) return json({ error: '附件每个不超过 50MB' }, 400, cors);
+    // 先按声明的大小核对一次（能不能传、类别、类型、大小），不合格的不读文件；数据库的报错交给下面统一处理
+    await d.run(uid, 'select 1 from public.promotion_file_check($1::text::int, $2::text, $3::text, $4::text::bigint)',
+      [String(seq), kind, name, String(Math.max(1, Number(req.headers.get('content-length') ?? 1) || 1))]);
+    const bytes = new Uint8Array(await req.arrayBuffer());
+    try { return json({ result: { id: await uploadPromotionFileWith(d.run, d.drive, uid, seq, kind, name, bytes) } }, 200, cors); }
+    catch (e) { if (e instanceof DriveError) return json({ error: driveSaveFail(e) }, 502, cors); throw e; }
+  }
+  const pr = url.pathname.match(/^\/api\/promotion-file\/([0-9a-f-]{36})\/remove$/)?.[1];
+  if (pr && req.method === 'POST') {
+    if (!fromPage) return json({ error: '来源不允许' }, 403, cors);
+    const [row] = await d.run(uid, 'select public.promotion_file_remove($1::text::uuid) as t', [pr]);
+    if (row?.t) await d.drive.later(d.drive.retire(String(row.t)).then((x) => console.log('删掉的宣传附件', x)));
+    return json({ result: true }, 200, cors);
+  }
+  const pf = url.pathname.match(/^\/api\/promotion-file\/([0-9a-f-]{36})$/)?.[1];
+  if (pf && req.method === 'GET') {
+    const [row] = await d.run(uid, 'select file_token, name, ext from public.promotion_file_get($1::text::uuid)', [pf]);
+    if (!row) return json({ result: null }, 200, { ...cors, 'cache-control': 'no-store' });
+    const link = `/api/file?t=${encodeURIComponent(await fileSign(d.secret, fileRef(String(row.file_token), String(row.ext))))}`;
+    return json({ result: { url: link, name: row.name, ext: row.ext } }, 200, { ...cors, 'cache-control': 'no-store' });
   }
   return null;
 }
@@ -5123,6 +5216,18 @@ export default {
         const rr: any = mid ? await feishu(`/im/v1/messages/${encodeURIComponent(mid)}`, { method: 'DELETE', headers: { authorization: `Bearer ${tok.tenant_access_token}` } })
           .catch((e) => ({ code: -1, msg: String(e?.message ?? e) })) : null;
         const err = !mid ? '找不到要撤回的那一条（没发出或没记下消息编号）' : rr?.code === 0 ? null : `未撤回。飞书返回 ${rr?.code}：${String(rr?.msg ?? '').slice(0, 200)}`;
+        results.push([String(m.msg_id), !err, err]);
+        continue;
+      }
+      // 组内宣传的宣传材料（0687）：跟在通知卡片后面，从云空间取出文件、传给飞书，发图片或视频
+      if (group && body.promo_file && typeof body.promo_file === 'object') {
+        const pfile = body.promo_file as PromoFile;
+        const err = await driveDownload(env, String(pfile.token))
+          .then((bytes) => sendPromoFile(pfile, bytes,
+            (path, form) => feishu(path, { method: 'POST', headers: { authorization: `Bearer ${tok.tenant_access_token}` }, body: form }),
+            // 记下消息编号，要撤回时用得上
+            async (type, content) => { const r: any = await direct(type, content); if (r?.code === 0 && r.data?.message_id) sentIds.push([String(m.msg_id), String(r.data.message_id)]); return r; }))
+          .catch((e) => `宣传材料「${pfile.name}」取不出来：${e?.message ?? e}`.slice(0, 300));
         results.push([String(m.msg_id), !err, err]);
         continue;
       }
