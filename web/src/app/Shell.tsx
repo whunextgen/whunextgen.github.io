@@ -23,7 +23,7 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { AppSidebar, type MineItem } from './Sidebar';
 import { SearchProvider, ToolsProvider, Toolbar } from './Toolbar';
 import { TabBar } from './TabBar';
-import { KeyNoticeSheet, UnitAlertBar } from '../keyNotice';
+import { KeyNoticeSheet, UnitAlertBar } from '../native/keyNotice';
 
 // 标志：甲骨文「正」，上为囗（城邑），下为止（脚）
 export const Mark = ({ size = 26 }: { size?: number }) => (

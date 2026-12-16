@@ -61,11 +61,12 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 -- ---------- 发 ----------
--- p_users 为空：发给全中心在职成员（账号在用、人员档案在职）；否则只发给这几个人
-create or replace function create_key_notice(p_title text, p_body text, p_users uuid[] default null) returns uuid
+-- p_users 为空：发给全中心在职成员（账号在用、人员档案在职）；否则只发给这几个人。p_by 是署名（如「联席会议」），空的写「正则」
+create or replace function create_key_notice(p_title text, p_body text, p_users uuid[] default null, p_by text default null) returns uuid
 language plpgsql security definer set search_path = public as $$
 declare v_id uuid; v_at timestamptz := key_notice_slot(app_now()); tt text := btrim(coalesce(p_title, '')); bb text := btrim(coalesce(p_body, ''));
   aud text := case when coalesce(cardinality(p_users), 0) = 0 then 'all' else 'users' end; r record; n int; oid text; at_txt text; ob bigint;
+  who text := coalesce(nullif(btrim(coalesce(p_by, '')), ''), '正则');
 begin
   if app_uid() is null then raise exception '请先登录' using errcode = '42501'; end if;
   if app_role() is distinct from 'director' then raise exception '关键通知由中心负责人发' using errcode = '42501'; end if;
@@ -92,7 +93,7 @@ begin
     insert into feishu_outbox (target, lane, next_at, obj_kind, obj_id, payload)
     values ('group', 'normal', v_at, 'key_notice', v_id, jsonb_build_object(
       'text', format(E'【关键通知】%s\n%s\n\n打开正则看全文，点「我已知晓」。', tt, bb),
-      'kind', 'post', 'by', '正则', 'all', true, 'btn', '前往正则', 'url', '#/', 'at', at_txt));
+      'kind', 'post', 'by', who, 'all', true, 'btn', '前往正则', 'url', '#/', 'at', at_txt));
   end if;
   -- 每人一条私信
   for r in select t.user_id from key_notice_to t where t.notice_id = v_id loop
@@ -100,14 +101,14 @@ begin
     if oid is null then continue; end if;
     insert into feishu_outbox (target, user_id, lane, next_at, obj_kind, obj_id, payload)
     values (oid, r.user_id, 'normal', v_at, 'key_notice', v_id, jsonb_build_object(
-      'text', format(E'【关键通知】%s\n%s\n\n打开正则看全文，点「我已知晓」。本消息不接收回复。', tt, bb),
-      'kind', 'post', 'by', '正则', 'btn', '前往正则', 'url', '#/', 'at', at_txt))
+      'text', format(E'【关键通知】%s\n%s\n\n打开正则看全文，点「我已知晓」。', tt, bb),
+      'kind', 'post', 'by', who, 'btn', '前往正则', 'url', '#/', 'at', at_txt))
     returning id into ob;
     if ob is not null then update key_notice_to set dms = 1, last_dm_at = v_at where notice_id = v_id and user_id = r.user_id; end if;
   end loop;
   return v_id;
 end $$;
-select expose('create_key_notice(text, text, uuid[])');
+select expose('create_key_notice(text, text, uuid[], text)');
 
 -- ---------- 我已知晓 ----------
 create or replace function ack_key_notice(p_id uuid) returns void
@@ -139,7 +140,7 @@ begin
     if oid is null then continue; end if;
     insert into feishu_outbox (target, user_id, lane, next_at, obj_kind, obj_id, payload)
     values (oid, r.user_id, 'normal', slot, 'key_notice', r.notice_id, jsonb_build_object(
-      'text', format('【关键通知】「%s」你还没点「我已知晓」。打开正则看全文，点了就不再提醒。本消息不接收回复。', r.title),
+      'text', format('【关键通知】「%s」你还没点「我已知晓」。打开正则看全文，点了就不再提醒。', r.title),
       'kind', 'post', 'by', '正则', 'btn', '前往正则', 'url', '#/', 'at', to_char(slot at time zone 'Asia/Shanghai', 'MM-DD HH24:MI')))
     returning id into v;
     if v is null then continue; end if;   -- 发件箱去重挡下的不算

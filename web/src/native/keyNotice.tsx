@@ -6,11 +6,11 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { cn } from 'cn';
-import { rpc, useViews, viewQuery, type Me, type PeoplePick } from './api';
-import { t } from './i18n';
+import { rpc, useViews, viewQuery, type Me, type PeoplePick } from '../api';
+import { t } from '../i18n';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { ActDialog, Empty, Loading, PageHeader, notify } from './native/kit';
+import { ActDialog, Empty, Loading, PageHeader, notify } from './kit';
 
 interface MyNotice { id: string; title: string; body: string; audience: 'all' | 'users'; publish_at: string; created_at: string; created_by_name: string | null }
 interface UnitAlert { project_id: string; code: string; name: string; kind: 'stalled' | 'register' | 'missing'; title: string; hint: string; missing: string[]; days_left: number; btn: string; href: string }
@@ -36,7 +36,7 @@ export function KeyNoticeSheet() {
   return (
     <Dialog open onOpenChange={() => {}}>
       <DialogContent showCloseButton={false} onEscapeKeyDown={(e) => e.preventDefault()} onPointerDownOutside={(e) => e.preventDefault()} onInteractOutside={(e) => e.preventDefault()}
-        className="max-h-[calc(100dvh-2rem)] gap-3 overflow-y-auto rounded-2xl p-6 sm:max-w-lg">
+        style={{ maxWidth: 'min(560px, calc(100vw - 2rem))' }} className="max-h-[calc(100dvh-2rem)] gap-3 overflow-y-auto rounded-2xl p-6">
         <p className="text-xs font-bold tracking-wider text-brand">{t('关键通知')} · {bjDay(n.publish_at)}</p>
         <DialogTitle className="text-xl leading-snug font-semibold">{n.title}</DialogTitle>
         <DialogDescription className="text-[13px]">
@@ -127,8 +127,9 @@ export function KeyNoticePage({ me }: { me: Me }) {
           { name: 'title', label: t('标题（60 字以内）') },
           { name: 'body', label: t('正文'), type: 'area' },
           { name: 'users', label: t('只发给这些人（不选即发给全中心）'), type: 'multi', required: false, options: data.people.map((p) => [p.id, p.name]) },
+          { name: 'by', label: t('署名'), required: false, value: t('联席会议') },
         ]}
-        onSubmit={async (v) => { await rpc('create_key_notice', { title: v.title, body: v.body, users: v.users || null }); notify.ok(t('已登记，北京时间 9 点发出')); reload(); }}
+        onSubmit={async (v) => { await rpc('create_key_notice', { title: v.title, body: v.body, users: v.users || null, by: v.by || null }); notify.ok(t('已登记，北京时间 9 点发出')); reload(); }}
         onClose={() => setOpen(false)} />}
     </div>
   );

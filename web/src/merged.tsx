@@ -21,7 +21,7 @@ import { GroupNoticePage } from './pages/GroupNotice';
 import { RotationPage } from './pages/Rotation';
 import { MainTaskPage } from './mainTask';
 import { MeetPage } from './meet';
-import { KeyNoticePage } from './keyNotice';
+import { KeyNoticePage } from './native/keyNotice';
 import { Admin } from './pages/Admin';
 import { Rules } from './pages/Rules';
 import { History } from './pages/Legacy';

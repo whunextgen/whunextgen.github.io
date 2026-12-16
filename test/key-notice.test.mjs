@@ -52,12 +52,15 @@ ok(/^【关键通知】研究单元推进：三项缺一即停滞\n一期算推�
 const dms = ob.filter((o) => o.target !== 'group');
 eq(dms.map((o) => o.user_id).sort(), [D, A, B].sort(), '每人一条私信（没有飞书身份的不发）');
 ok(dms.every((o) => at(o.next_at) === at('2026-12-18T09:00:00+08:00')), '私信也是 9 点发');
-ok(dms.every((o) => /本消息不接收回复。$/.test(o.payload.text)), '私信末尾注明不接收回复');
+ok(dms.every((o) => /点「我已知晓」。$/.test(o.payload.text)), '私信末尾请点我已知晓（不接收回复由卡片统一加）');
 
 // 9 点前发的：当天 9 点；正好 9 点的：第二天
 NOW = '2026-12-17T08:59:00+08:00';
 eq(at((await one('select key_notice_slot($1::timestamptz) s', [NOW])).s), at('2026-12-17T09:00:00+08:00'), '9 点前：当天 9 点');
 eq(at((await one("select key_notice_slot('2026-12-17T09:00:00+08:00'::timestamptz) s")).s), at('2026-12-18T09:00:00+08:00'), '9 点整：第二天 9 点');
+const k3 = (await call(D, 'select create_key_notice($1,$2,null,$3) id', ['署名', '以联席会议名义', '联席会议']))[0].id;
+eq((await one("select payload->>'by' b from feishu_outbox where obj_id = $1 and target = 'group'", [k3])).b, '联席会议', '署名写进群消息');
+await q('delete from feishu_outbox where obj_id = $1', [k3]); await q('delete from key_notice where id = $1', [k3]);
 const k2 = (await call(D, 'select create_key_notice($1,$2,$3) id', ['只发两人', '指定的人', `{${A},${B}}`]))[0].id;
 ob = await outbox(k2);
 eq([ob.length, ob.some((o) => o.target === 'group'), at(ob[0].next_at)], [2, false, at('2026-12-17T09:00:00+08:00')], '指定的人：只发私信、不发群，当天 9 点');
@@ -88,7 +91,7 @@ eq(await tick(), 0, '同一天再跑不重复');
 let rm = await reminders();
 eq(rm.map((r) => r.user_id).sort(), [B, D, B, B].sort(), '提醒发给没知晓的（甲已知晓，没飞书身份的不发）');
 eq(rm.map((r) => at(r.next_at)), [at('2026-12-18T09:00:00+08:00'), ...Array(3).fill(at('2026-12-19T09:00:00+08:00'))], '提醒定在当天 9 点');
-ok(rm.every((r) => /「.+」你还没点「我已知晓」.*本消息不接收回复。$/.test(r.payload.text)), '提醒的写法');
+ok(rm.every((r) => /「.+」你还没点「我已知晓」/.test(r.payload.text)), '提醒的写法');
 eq(await tick(), 0, '同一天不重复');
 NOW = '2026-12-19T13:00:00+08:00';
 eq(await tick(), 0, '9 点那一轮以外不发');
