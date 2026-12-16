@@ -10,7 +10,7 @@ import { routeInfo, useMoved, type ShellState } from '../main';
 import { menuPages, navSees, searchPages, sideNav, sideOwner, type HrNav } from '../nav';
 import { applySitePalette } from '../palettes';
 import { PaletteTrialBar } from '../pages/Palette';
-import { FeedbackButton } from '../feedback';
+import { FeedbackHost } from '../feedback';
 import { lang, setLang, t, tn } from '../i18n';
 import { go } from '../bridge';
 import { Legacy } from '@/components/legacy';
@@ -215,7 +215,7 @@ function Frame({ shell, route, pageKey, siteName, projects, tags, children }: { 
               <main data-shell-title="" className="mx-auto w-full min-w-0 max-w-[1480px] flex-1 px-4 pb-[calc(96px+env(safe-area-inset-bottom))] md:px-8 md:pb-12">
                 <PageGuard key={pageKey}><Suspense fallback={<Wait />}>{children}</Suspense></PageGuard>
               </main>
-              <Legacy><FeedbackButton me={me} title={pageTitle} /></Legacy>
+              <Legacy><FeedbackHost me={me} title={pageTitle} /></Legacy>
               <TabBar items={items} mine={mine} active={mineHit?.href ?? owner.top} role={tabRole} />
             </SidebarInset>
           </SidebarProvider>

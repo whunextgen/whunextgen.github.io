@@ -202,7 +202,7 @@ export function hrRoute(route: string): { item: HrItem; tab: string; arg: string
   return HR_TABS[seg].some(([k]) => k && k === a) ? { item: seg, tab: a, arg: b } : { item: seg, tab: '', arg: a };
 }
 
-// 「遇到问题？」记下的页面：栏换回原来的地址，反馈照旧分给原来那一页的负责人（反馈分工按地址第一段分，表里是原来的页）
+// 反馈（头像菜单「反馈」，原来的「遇到问题？」）记下的页面：栏换回原来的地址，反馈照旧分给原来那一页的负责人（反馈分工按地址第一段分，表里是原来的页）
 export function feedbackPage(hash: string): string {
   const route = hash.replace(/^#/, '');
   const r = itemRoute(route);

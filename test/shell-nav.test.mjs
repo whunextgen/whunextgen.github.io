@@ -116,6 +116,19 @@ assert.ok(tab.includes('localStorage') && tab.includes('onPointerDown') && tab.i
   assert.ok(/main\[data-shell-title\] \[data-legacy\] \.top:not\(:has\(\.crumb\)\):not\(\.crumb \+ \.top\):not\(\.card \.top\)/.test(css), '旧页面只隐藏页首的页名，不碰对象页和卡片里的标题'); n++;
 }
 
+// 反馈：去掉右下角浮动按钮「遇到问题？」，入口只在头像菜单「反馈」；仍记下所在页面（feedbackPage）和页名
+{
+  const fb = readFileSync('web/src/feedback.tsx', 'utf8');
+  assert.ok(!fb.includes('feedback-fab') && !fb.includes("t('遇到问题？')"), '没有浮动的「遇到问题？」按钮'); n++;
+  assert.ok(/export function openFeedback/.test(fb) && /export function FeedbackHost/.test(fb), '反馈表单由外壳托管，菜单打开'); n++;
+  assert.ok(fb.includes("rpc('submit_feedback', { body: v.body, page, title })"), '提交时照旧带上页面和页名'); n++;
+  assert.ok(bar.includes("href === '/feedback'") && bar.includes('openFeedback()'), '头像菜单「反馈」打开反馈表单'); n++;
+  assert.ok(shell.includes('<FeedbackHost me={me} title={pageTitle} />'), '外壳挂着反馈表单'); n++;
+  for (const f of ['web/src/guide.tsx', 'docs/manual/member.md', 'docs/manual/index.md', 'docs/manual/director.md']) {
+    assert.ok(!readFileSync(f, 'utf8').includes('右下角「遇到问题？」') || /已去掉/.test(readFileSync(f, 'utf8')), `${f} 不再让人点右下角「遇到问题？」`); n++;
+  }
+}
+
 // 英文词典里有侧栏上的名字
 const en = readFileSync('web/src/i18n-en.ts', 'utf8');
 const names = new Set(WHO.flatMap(([, me, inTopic, hr]) => sideNav(me, inTopic, hr).flatMap((i) => [i.label, ...i.children.map((c) => c.label)])));

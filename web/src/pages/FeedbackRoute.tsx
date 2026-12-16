@@ -3,7 +3,7 @@ import { rpc, useViews, type FeedbackIssueFailed, type Me } from '../api';
 import { can, Loading } from '../ui';
 import { t, tn } from '../i18n';
 
-// 系统 › 反馈分工（0184）：「遇到问题？」提交的反馈按页面分给岗位负责人，转成议题时在协助群 @ 他。
+// 系统 › 反馈分工（0184）：头像菜单「反馈」（原来的「遇到问题？」）提交的反馈按页面分给岗位负责人，转成议题时在协助群 @ 他。
 // 中心负责人可以改；分到的人停用或已不在协助群的，改 @ 兜底人。不在表里的页面由济民（中台程序）处理。
 interface Route { page: string; label: string; owner_id: string | null; owner_name: string | null; sort: number; updated_by_name: string | null; updated_at: string }
 interface U { id: string; name: string; active: boolean; role: string }
@@ -25,7 +25,7 @@ export function FeedbackRoutePage({ me }: { me: Me }) {
   return (
     <div className="wb">
       <h2>{t('反馈分工')}</h2>
-      <p className="hint">{t('每个页面右下角「遇到问题？」提交的反馈，按提交时所在的页面分给岗位负责人：转成 GitHub 议题时写明负责人，并在协助群 @ 他认领。分到的人账号停用、或已不在协助群的，改 @ 兜底人。表里没有的页面（我的事项、使用指南、智能体接入等）由济民（中台程序）处理，不 @ 人。')}{edit ? t('中心负责人可以在下表直接改，改完即生效。') : t('由中心负责人调整。')}</p>
+      <p className="hint">{t('从头像菜单「反馈」提交的反馈，按提交时所在的页面分给岗位负责人：转成 GitHub 议题时写明负责人，并在协助群 @ 他认领。分到的人账号停用、或已不在协助群的，改 @ 兜底人。表里没有的页面（我的事项、使用指南、智能体接入等）由济民（中台程序）处理，不 @ 人。')}{edit ? t('中心负责人可以在下表直接改，改完即生效。') : t('由中心负责人调整。')}</p>
       <p className="hint">{tn('现在的分工：{0}。', { 0: [...byOwner].map(([k, n]) => t('{k} {n} 个页面', { k, n })).join(t('，')) })}</p>
       {err && <p className="err">{err}</p>}
       {failed.length > 0 && <section className="card">
