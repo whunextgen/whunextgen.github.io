@@ -232,6 +232,8 @@ export interface Card {
 export interface CardIncome { id: string; card_id: string; posted_on: string; voucher_no: string | null; title: string; amount: string; school_code: string | null; school_name: string | null }
 export interface CardSchoolSubject { card_id: string; subject_id: string; school_name: string; school_code: string | null; n: number; amount: string }
 // 项目：额度和期限在这里；每年下来的经费是它下面当年的一张经费卡
+// 第 04 步整年核算（0640）：还差几个课题、几行没放好，API 充值哪几个季度不对，待核算、已核算几个课题，有没有支出
+export interface BudgetAccountYear { year: number; stage: string; topics: number; lines: number; api: string[]; todo: number; done: number; used: boolean; can_complete: boolean; can_reopen: boolean }
 export interface BudgetPlan { year: number; published: boolean; plan_at: string | null; plan_by_name: string | null; total: string | null; modules: string | null; tiers: string }
 export interface BudgetSource { year: number; fund_project_id: string; amount: string; note: string | null }
 // 预算方案直接给某课题确定的金额（如中心公共开支）：name、code 是课题的名称和编号

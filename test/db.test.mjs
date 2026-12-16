@@ -4126,7 +4126,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
     await q(`update project_budget set issued_at = now() where id = $1`, [TK.budget_id]);
     await db.exec(`set role app_api`);
     await as(U.fin);
-    await raises('已核算完成的课题先撤回核算再调整', /先在「按课题核算」中撤回核算/, `select adjust_fixed($1, 1, '减一点')`, [TK.line_id]);
+    await raises('已核算完成的课题先撤回核算再调整', /工具栏「…」里撤回核算/, `select adjust_fixed($1, 1, '减一点')`, [TK.line_id]);
     await db.exec(`reset role`);
     await q(`delete from project_budget_line where id = $1`, [made]);
     await q(`update project_budget set status = $2, issued_at = $3 where id = $1`, [TK.budget_id, TK.prev.status, TK.prev.issued_at]);
@@ -4591,9 +4591,9 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await q(`update project_budget set status = 'submitted' where id = $1`, [B.id]);
   ok(fr !== 'finance' || (await cnt('%年度预算明细已提交，可以核算%')) === n0 + 1, '年度核定后课题提交明细，私信财务岗去核算', fr);
   await q(`update budget_year set stage = 'granted' where year = $1`, [Y.year]);
-  const m0 = await cnt('%个课题的明细已提交，可以逐个核算%');
+  const m0 = await cnt('%个课题的明细已提交，全部放到项目·科目上后整年核算完成%');
   await q(`update budget_year set stage = 'fixed' where year = $1`, [Y.year]);
-  ok(fr !== 'finance' || (await cnt('%个课题的明细已提交，可以逐个核算%')) === m0 + 1, '年度核定时，已提交未下达的课题合并提醒财务岗');
+  ok(fr !== 'finance' || (await cnt('%个课题的明细已提交，全部放到项目·科目上后整年核算完成%')) === m0 + 1, '年度核定时，已提交未下达的课题合并提醒财务岗');
   await q(`select set_config('app.uid', '', false)`);
   await db.exec(`set role app_api`); await as(U.dir);
 }

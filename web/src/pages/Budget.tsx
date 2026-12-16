@@ -215,7 +215,7 @@ export function BudgetPage({ me, start, part, only }: { me: Me; start: string; p
           {y.stage === 'declare' && !flow.published && <p className="hint">{tn('预算方案尚未批准。请先在「{0}」中测算总预算、给中心公共开支这样的课题直接确定金额、编好档次，由中心负责人批准后公布；批准后各课题才能申请档次。明细可以先填。', { 0: <a href={planHref}>{planName}</a> })}</p>}
           {y.stage === 'declare' && flow.published && <p className="hint">{tn('方案已批准，申报截止日 {0}。各课题负责人在课题页的「预算」一栏选档次、填明细并提交；提交时按所选档次的金额和限制校验，填报有误的可退回重新填报。联席会议的评定结果由中心助理录入，中心负责人在「总预算与档次」中确认评定完成后，档次金额即课题的年度上限、提交的明细即核定的预算行，转入下达。已有 {length} 个课题申请，{undecided} 个待评定；{submitted} / {2} 个课题和研究单元已提交明细。', { 0: day(y.due_date), length: tpicks.length, undecided: flow.undecided, submitted, 2: projects.length })}</p>}
           {legacy && <p className="hint">{t('这一年度停在旧的报批步骤上，这些步骤已停用。')}{director ? t('请退回申报阶段，改按方案、档次和评定办理。') : t('请中心负责人退回申报阶段，改按方案、档次和评定办理。')}</p>}
-          {y.stage === 'fixed' && <p className="hint">{tn('评定已完成，年度总预算 {0}。财务岗在第 04 步核算：把各行核定数放到项目·科目上，一个课题放完即点「核算完成」；学校下达后在第 06 步登记。', { 0: opt(y.fixed_total) })}</p>}
+          {y.stage === 'fixed' && <p className="hint">{tn('评定已完成，年度总预算 {0}。财务岗在第 04 步核算：把当年各课题的核定数放到项目·科目上，全部放好后整年点「核算完成」；学校下达后在第 06 步登记。', { 0: opt(y.fixed_total) })}</p>}
           {y.stage === 'issued' && <p className="hint">{tn('预算已于 {0} 下达，各研究单元按预算提交支出申请。每三个月复盘一次，年末办理年度决算。', { 0: day(y.issued_at) })}<a href={reviewHref}>{t('前往年度决算')}</a></p>}
           {y.stage === 'closed' && <p className="hint">{year} {tn('年度已于 {0} 决算，未使用的预算不结转。', { 0: day(y.closed_at) })}<a href={reviewHref}>{t('查看决算')}</a></p>}
           <div className="actions" style={{ justifyContent: 'flex-start' }}>
@@ -318,7 +318,7 @@ export function BudgetPage({ me, start, part, only }: { me: Me; start: string; p
             {special && (isPublic
               ? <div className="msg warn" role="status">{t('公共课题不评档次，申报截止后由财务岗补填明细；提交即按明细核定，下达前可以撤回修改。')}</div>
               : <div className="msg warn" role="status">{t('本课题的档次已评定（或由中心负责人特批），年度预算下达前可以补填明细；提交时按档次的金额和限制校验，通过即核定，再由财务岗放到项目·科目上。')}</div>)}
-            {staff && y.stage === 'fixed' && b?.issued_at && <p className="hint">{part ? tn('本课题已核算完成。如需调整核定数，请先在「{0}」的「按课题核算」中撤回核算（尚无支出时可以撤回），调整后再点「核算完成」。', { 0: <a href={yearHref(year, '04')}>{t('第 04 步 · 核算')}</a> }) : t('本课题已核算完成。如需调整核定数，请先在下方「按课题核算」中撤回核算（尚无支出时可以撤回），调整后再点「核算完成」。')}</p>}
+            {staff && y.stage === 'fixed' && b?.issued_at && <p className="hint">{part ? tn('本课题已核算完成。如需调整核定数，请先在「{0}」工具栏「…」里撤回核算（整年撤回，当年尚无支出时可以撤回），调整后再点「核算完成」。', { 0: <a href={yearHref(year, '04')}>{t('第 04 步 · 核算')}</a> }) : t('本课题已核算完成。如需调整核定数，请先在年度预算第 04 步工具栏「…」里撤回核算（整年撤回，当年尚无支出时可以撤回），调整后再点「核算完成」。')}</p>}
             {rows.length === 0 ? <Empty>{y.stage === 'declare' ? t('尚未填报明细。') : t('未填报明细。')}</Empty> : (
               <div className="scroll"><table className="tight">
                 <thead><tr><th>{t('科目')}</th><th>{t('用途')}</th>{QN.map((n) => <th key={n} className="r">{n}</th>)}<th className="r">{t('明细')}</th>{legacy && <th className="r">{t('申请数')}</th>}<th className="r">{t('核定数')}</th><th /></tr></thead>
