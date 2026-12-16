@@ -16,6 +16,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { SidebarTrigger } from '@/components/ui/sidebar';
+import { openFeedback } from '../feedback';
 import { ActDialog, Segmented } from '@/native/kit';
 import { useTheme, type Theme } from '@/lib/theme';
 import { TEXT_SIZES, useTextSize, type TextSize } from '@/lib/textSize';
@@ -205,7 +206,10 @@ function UserMenu({ me, menu, onKeys, mobile }: { me: Me; menu: Page[]; onKeys: 
           <DropdownMenuLabel className="font-normal"><b className="block text-body">{me.name}</b><span className="text-small text-muted-foreground">{role}</span></DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
-            {menu.map(([href, label]) => { const I = MENU_ICON[href] ?? ChevronRight; return <DropdownMenuItem key={href} asChild><a href={href}><I />{label}</a></DropdownMenuItem>; })}
+            {/* 「反馈」不跳页：弹出反馈表单，记下当前所在的页面（原来右下角「遇到问题？」的功能）；表单里有到「反馈」页的链接 */}
+            {menu.map(([href, label]) => { const I = MENU_ICON[href] ?? ChevronRight; return href === '/feedback'
+              ? <DropdownMenuItem key={href} onSelect={() => openFeedback()}><I />{label}</DropdownMenuItem>
+              : <DropdownMenuItem key={href} asChild><a href={href}><I />{label}</a></DropdownMenuItem>; })}
             <DropdownMenuItem onSelect={() => setScholar(true)} title={me.scholar_url ?? t('填写本人的谷歌学术主页')}><GraduationCap />{t('学术主页')}</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => go('/profile/self')} title={t('补充本人资料并同步人员档案')}><UserRound />{t('信息收集')}</DropdownMenuItem>
           </DropdownMenuGroup>

@@ -1,7 +1,7 @@
 // 手机标签栏（改版 12-16，iOS 26 HIG）：浮动的玻璃条，按角色给 4 个入口，搜索是末端单独的圆钮。去掉了原来中间的「提交」。
 // 长按标签栏（或头像菜单「标签栏」）自选入口：从侧栏六项和「我的」里挑，最多 4 个，存在这台手机上（localStorage）。自选用 kit 的 FormSheet 和 CheckCircle。
 // 原来「提交」里的几项回到对象页：支出申请在「财务 › 单据」页首、双周表和阶段稿在研究单元主页、阶段稿也在「研究 › 迭代」，
-// 首页「本期」里要填的双周表直接从卡片打开；反馈在头像菜单和右下角「遇到问题？」。
+// 首页「本期」里要填的双周表直接从卡片打开；反馈在头像菜单「反馈」（右下角的「遇到问题？」已去掉）。
 import { useEffect, useRef, useState } from 'react';
 import { Layers, Search, Target } from 'lucide-react';
 import { cn } from 'cn';

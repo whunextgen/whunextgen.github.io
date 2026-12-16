@@ -10,7 +10,7 @@ import { routeInfo, useMoved, type ShellState } from '../main';
 import { menuPages, navSees, searchPages, sideNav, sideOwner, type HrNav } from '../nav';
 import { applySitePalette } from '../palettes';
 import { PaletteTrialBar } from '../pages/Palette';
-import { FeedbackButton } from '../feedback';
+import { FeedbackHost } from '../feedback';
 import { lang, setLang, t, tn } from '../i18n';
 import { go } from '../bridge';
 import { Legacy } from '@/components/legacy';
@@ -196,7 +196,8 @@ function Frame({ shell, route, pageKey, siteName, projects, tags, children }: { 
   }, [navMe.perms, navMe.scoped, navMe.has_salary, navMe.can_notice, navMe.finmeet, inTopic, hrNav, mine]);   // eslint-disable-line react-hooks/exhaustive-deps
   // 课题页、研究单元主页：本人的那一项在「我的」里高亮，标题用它的名字
   const mineHit = topicR ? mine.find((m) => m.kind === 'topic' && m.ids.includes(topicR.id)) : unitR ? mine.find((m) => m.kind === 'unit' && m.ids.includes(unitR[1])) : undefined;
-  const title = mineHit?.label ?? (current === '/' ? t('首页') : topicR ? t('课题') : unitR ? t('研究单元') : pageTitle);
+  // 课题、研究单元页的工具栏只写「课题」「研究单元」，对象名由页面自己的标题显示，不重复
+  const title = current === '/' ? t('首页') : topicR ? t('课题') : unitR ? t('研究单元') : mineHit?.label ?? pageTitle;
   const financeOpen = items.find((i) => i.key === 'finance')!.children.some((c) => c.href === '/funds');
   // 手机标签栏的默认四项按岗位给（见 app/TabBar.tsx）
   const sees = navSees(navMe, inTopic);
@@ -211,10 +212,10 @@ function Frame({ shell, route, pageKey, siteName, projects, tags, children }: { 
             <SidebarInset className="min-w-0 bg-transparent">
               <Legacy><PaletteTrialBar /></Legacy>
               <Toolbar me={me} title={title} menu={menu} mobile={mobile} />
-              <main className="mx-auto w-full min-w-0 max-w-[1480px] flex-1 px-4 pb-[calc(96px+env(safe-area-inset-bottom))] md:px-8 md:pb-12">
+              <main data-shell-title="" className="mx-auto w-full min-w-0 max-w-[1480px] flex-1 px-4 pb-[calc(96px+env(safe-area-inset-bottom))] md:px-8 md:pb-12">
                 <PageGuard key={pageKey}><Suspense fallback={<Wait />}>{children}</Suspense></PageGuard>
               </main>
-              <Legacy><FeedbackButton me={me} title={pageTitle} /></Legacy>
+              <Legacy><FeedbackHost me={me} title={pageTitle} /></Legacy>
               <TabBar items={items} mine={mine} active={mineHit?.href ?? owner.top} role={tabRole} />
             </SidebarInset>
           </SidebarProvider>
