@@ -47,16 +47,27 @@ export function SchoolIssueTable({ me, y, rows, applies, rejects, setAct, reload
     hint: t('摘下这次挂到经费卡 {0} 上的放法和支出申请，科目下达数减回去；卡是这次新开、别处没用过的一并删掉。挂上的预算已有承诺的支出时不能撤销。', { 0: r.card_no ?? '' }),
     run: () => rpc('undo_school_issue', { year, project: r.fund_project_id }).then(reload) });
   // 学校驳回或少给（0354）：登记后通知课题负责人和财务岗；重新报学校或登记下达时了结
+  // 重新核算的范围由财务岗当场选（0641）：只重放这个项目（默认），或整年重新核算（再确认一次后果）
+  const rejectRun = (r: SchoolProject, v: Record<string, string>) => rpc('register_school_reject', { year, fund_project_id: r.fund_project_id, kind: v.kind, note: v.note,
+    amount: v.kind === 'reduced' ? num(v.amount || null) || 0 : null, scope: v.scope || 'project' }).then(reload);
+  const yearConfirm = (r: SchoolProject, v: Record<string, string>): Act => ({ title: t('整年重新核算？'), submitLabel: t('整年重新核算'), danger: true, fields: [],
+    hint: t('{year} 年度各课题的核算一起撤回，回到第 04 步重新放；项目「{0}」上的预算行退回待重放。已经发生的支出和在办的申请不受影响，但重新核算完成之前，当年所有课题都不能提新的支出申请。课题负责人和成员会收到通知。', { year, 0: r.fund_project_name }),
+    run: () => rejectRun(r, v) });
   const rejectAct = (r: SchoolProject): Act => {
     const fields: Field[] = [
       { name: 'kind', label: t('学校怎么处理的'), options: [['rejected', t('驳回，整个项目不批')], ['reduced', t('少给，只批一部分')]] },
       { name: 'amount', label: t('学校同意的数（元，少给时填）'), type: 'number', required: false },
       { name: 'note', label: t('学校说的原因（照批复或退回的话写）'), type: 'area' },
+      { name: 'scope', label: t('重新核算的范围'), type: 'radio', value: 'project', options: [
+        ['project', t('只重放这个项目：放在这个项目上的预算行退回待重放，只这几行暂停提新支出，其余照常，年度不回退')],
+        ['year', t('整年重新核算：撤回整年的核算（有支出也可以），重新核算完成前当年所有课题都不能提新的支出申请')]] },
     ];
     return { title: t('登记学校驳回或少给：{0}', { 0: r.fund_project_name }), submitLabel: t('登记'), fields,
-      hint: t('学校把报的预算驳回或只批一部分时登记在这里，课题负责人和财务岗会收到通知。重新报学校、或登记学校下达后自动了结；已登记下达的项目要先撤销登记。'),
-      run: (v) => rpc('register_school_reject', { year, fund_project_id: r.fund_project_id, kind: v.kind, note: v.note,
-        amount: v.kind === 'reduced' ? num(v.amount || null) || 0 : null }).then(reload) };
+      hint: t('学校把报的预算驳回或只批一部分时登记在这里，课题负责人和财务岗会收到通知。重新放好后在第 04 步点「核算完成」，记为核算第 N 版，再到第 05 步重新报学校；这个项目上已经不放预算的，核算完成时自动了结。已登记下达的项目要先撤销登记。'),
+      run: (v) => {
+        if (v.scope === 'year') { setTimeout(() => setAct(yearConfirm(r, v)), 0); return Promise.resolve(); }
+        return rejectRun(r, v);
+      } };
   };
   return (
     <div className="scroll" id="school-projects"><table className="tight">
@@ -66,7 +77,7 @@ export function SchoolIssueTable({ me, y, rows, applies, rejects, setAct, reload
           <td className="wrap">{r.fund_project_name}
             {(r.unattached ?? []).length > 0 && <div className="sub2 neg" data-mismatch="1">{t('科目对不上，没挂卡（回 04 重放）：')}{(r.unattached ?? []).map((u) => `${u.label} · ${u.subject_name} ${money(u.amount)}`).join(t('；'))}</div>}
             {(r.over ?? []).length > 0 && <div className="sub2 neg" data-over="1">{t('超出学校下达：')}{(r.over ?? []).map((o) => t('{0} 已放 {1}，下达 {2}', { 0: o.subject_name, 1: money(o.placed), 2: money(o.issued) })).join(t('；'))}</div>}
-            {or && <div className="sub2 neg" data-reject-note="1">{or.kind === 'reduced' ? t('学校少给，同意 {0}：', { 0: money(or.amount) }) : t('学校驳回：')}{or.note}<span className="sub2"> {or.registered_by_name ? t(' · {name} ', { name: or.registered_by_name }) : ''}{day(or.registered_at)}</span></div>}</td>
+            {or && <div className="sub2 neg" data-reject-note="1">{or.kind === 'reduced' ? t('学校少给，同意 {0}：', { 0: money(or.amount) }) : t('学校驳回：')}{or.note}<span className="sub2"> {or.registered_by_name ? t(' · {name} ', { name: or.registered_by_name }) : ''}{day(or.registered_at)}</span>{or.scope && <span className="sub2" data-reject-scope={or.scope}>{or.scope === 'year' ? t('整年重新核算') : t('只重放这个项目')}{or.reaccount_n ? t(' · 第 {0} 版核算已完成，待重新报学校', { 0: or.reaccount_n }) : t(' · 重放中')}</span>}</div>}</td>
           <td className="r">{money(r.placed)}</td>
           <td>{r.applied_on ? <>{day(r.applied_on)} · {money(r.applied ?? 0)}{r.changed && <> <Badge tone="warn">{t('有变动')}</Badge></>}</> : <span className="sub2">{t('还没报')}</span>}</td>
           <td>{r.issue_id ? <><Badge tone="ok">{r.card_no}</Badge> {money(r.issued ?? 0)}<span className="sub2">{day(r.issued_on)}{r.card_created ? t(' · 新开的卡') : ''}</span></>

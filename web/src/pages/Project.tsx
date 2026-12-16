@@ -215,6 +215,8 @@ export function TopicPage({ me, id: idArg, tab: tabArg, start }: { me: Me; id: s
   // ---------- 预算 ----------
   const lineCards = (l: LineExec) => data.allocs.filter((a) => a.line_id === l.id);
   const rejectedLines = data.lines.filter((l) => l.year === year && l.rejected_at && (l.project_id === r.id || data.projects.some((u) => u.id === l.project_id && u.parent_id === r.id)));
+  // 学校驳回或少给后待重放的行（0641）：暂停提新支出，写明原因
+  const heldLines = data.lines.filter((l) => l.year === year && l.school_hold && (l.project_id === r.id || data.projects.some((u) => u.id === l.project_id && u.parent_id === r.id)));
   // 驳回的行由课题负责人（研究单元的行还有所属课题的负责人）调整，财务岗审核（0311）
   const canAdjust = (l: BudgetLine) => { const lp = data.projects.find((p) => p.id === l.project_id); return !!lp && (lp.owner_id === me.id || data.projects.find((p) => p.id === lp.parent_id)?.owner_id === me.id); };
   const pendingAdj = (l: BudgetLine) => data.adjusts.find((a) => a.line_id === l.id && a.status === 'pending');
@@ -256,6 +258,11 @@ export function TopicPage({ me, id: idArg, tab: tabArg, start }: { me: Me; id: s
       <section className="card" id="sec-budget">
         <h3>{t('预算行')} <span className="h3sub">{t('{year} 年度 · {0}', { year, 0: STAGE_TEXT[y.stage] })}</span></h3>
         {/* 第 04 步核算时放不下、驳回的行（0309）：写清理由；放好或调整核定数之前课题不能核算完成（0311） */}
+        {heldLines.length > 0 && <div className="msg bad" id="sec-held">
+          <b>{t('暂停提新支出的预算行')}</b>
+          <ul>{heldLines.map((l) => <li key={l.id} data-hold="1">{l.purpose}<span className="sub2">{cat.get(l.category_id) ?? '—'} · {t('核定数')} {money(l.fixed)}</span>{t('：')}{l.hold_note}</li>)}</ul>
+          <div className="sub2">{t('只这几行暂停，其余预算行照常；已经发生的支出不受影响。需要减额的，财务岗会驳回给你调整。')}</div>
+        </div>}
         {rejectedLines.length > 0 && <div className="msg bad" id="sec-rejected">
           <b>{t('核算时驳回的预算行')}</b>
           <ul>{rejectedLines.map((l) => { const pa = pendingAdj(l), ra = returnedAdj(l); return <li key={l.id}>{l.purpose}<span className="sub2">{cat.get(l.category_id) ?? '—'} · {t('核定数')} {money(l.fixed)}</span>{t('：')}{l.reject_note}<span className="sub2">{l.rejected_by_name ?? ''} {day(l.rejected_at)}</span>

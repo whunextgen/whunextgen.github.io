@@ -38,6 +38,7 @@ export function NewRequest({ cards, subjects, types, picks, units, canCard, onDo
   const type = types.find((tv) => tv.id === v.expense_type_id);
   const financeOnly = !!type?.finance_only;
   const blocked = financeOnly && !canCard;
+  const held = byLine && !!pickedLine?.hold_note;   // 学校驳回后待重放的行暂停提新支出（0641），原因写在预算行下面
   const set = (patch: Partial<typeof v>) => setV({ ...v, ...patch });
   const setPart = (i: number, patch: Partial<Part>) => setParts(parts.map((p, j) => (j === i ? { ...p, ...patch } : p)));
   const total = parts.reduce((s, p) => s + num(p.amount), 0);
@@ -82,7 +83,7 @@ export function NewRequest({ cards, subjects, types, picks, units, canCard, onDo
               <Sel id="nr-project" required value={line.project} onChange={(x) => { setLine({ project: x, id: '' }); setUnit(''); }} options={projects.map((x) => [x.project_id, `${x.project_code} ${x.project_name}`])} /></Field>
             <Field><FieldLabel htmlFor="nr-line">{t('预算行')}</FieldLabel>
               <Sel id="nr-line" required disabled={!line.project} placeholder={line.project ? t('请选择') : t('请先选择课题')} value={line.id} onChange={(x) => { setLine({ ...line, id: x }); setItem(''); }}
-                options={picks.filter((x) => x.project_id === line.project).map((x) => [x.id, `${x.category_name} · ${x.purpose}${x.remaining != null ? t('（剩余 {0}）', { 0: money(x.remaining) }) : ''}`])} />
+                options={picks.filter((x) => x.project_id === line.project).map((x) => [x.id, `${x.category_name} · ${x.purpose}${x.remaining != null ? t('（剩余 {0}）', { 0: money(x.remaining) }) : ''}${x.hold_note ? t('（暂停）') : ''}`])} />
               {pickedLine && (pickedLine.block || pickedLine.issued_at) && <FieldDescription data-block={pickedLine.block ? '1' : undefined}>{[pickedLine.issued_at && t('{0} 核算完成', { 0: day(pickedLine.issued_at) }), pickedLine.block].filter(Boolean).join(t('；'))}</FieldDescription>}</Field>
             {pickedLine?.asset && <Field><FieldLabel htmlFor="nr-item">{t('资源计划里的哪一项')}</FieldLabel>
               <Sel id="nr-item" required value={item} onChange={setItem} placeholder={(pickedLine.items ?? []).length > 0 ? t('请选择') : t('资源计划还没有填，请课题负责人先在课题页填上')}
@@ -133,7 +134,7 @@ export function NewRequest({ cards, subjects, types, picks, units, canCard, onDo
           {block.holders.length > 0 && <div className="mt-1 text-xs text-muted-foreground">{(block.task_ids ?? []).length > 0
             ? t('已转给 {0} 办理（建了任务）。办好后再提交。', { 0: block.holders.map((h) => h.name).join(t('、')) })
             : t('办理人：{0}', { 0: block.holders.map((h) => h.name).join(t('、')) })}</div>}</Note>}
-        <div className="flex justify-end"><Button type="submit" disabled={busy || blocked} title={blocked ? t('这类支出由财务岗统一办理；使用接口额度请到资源申领') : undefined} className="w-full md:w-auto">{busy ? t('提交中…') : t('提交申请')}</Button></div>
+        <div className="flex justify-end"><Button type="submit" disabled={busy || blocked || held} title={blocked ? t('这类支出由财务岗统一办理；使用接口额度请到资源申领') : held ? t('这一行暂停提新支出：学校驳回，等财务岗重放') : undefined} className="w-full md:w-auto">{busy ? t('提交中…') : t('提交申请')}</Button></div>
       </form>
     </Section>
   );

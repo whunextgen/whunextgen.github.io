@@ -1,7 +1,7 @@
 // 预算（/budget-year，改版第三块，12-16）：一个年度的预算走八步，这一页办当前这一步。
 // 外框是原生的：工具栏里选年度、「…」（截止日、预算科目与学校科目、导入学校系统文件、年度决算），主操作随当前这一步变：
 //   01 批准方案 · 03 评定完成 · 04 核算完成（整年一轮，0640；撤回在「…」）· 05 登记已报学校 · 06 登记学校下达 · 07 公布第 N 季价目（12-16 决定 7：价目只在这里公布）
-// 下面是八步条（做完的朱红勾，当前一步朱红圈）和一行「这一步 · 谁办 · 还差」。中心助理只开第 03 步，其余步灰显。
+// 下面是八步条（做完的朱红勾，当前一步朱红圈）和一行「这一步 · 谁办 · 还差」；学校驳回后重新核算的，04 这一行先写「第 N 版核算 · 还差 M 行待重放」（0641）。中心助理只开第 03 步，其余步灰显。
 // 各步的正文仍是原来几页的组件（pages/BudgetYear.tsx 的 body，放在 Legacy 容器里），业务逻辑不动。年度按中心年度、按结束那年命名。
 import { useRef, useState } from 'react';
 import { rpc, useViews, type BudgetAccountYear, type CoinQuarter, type Me, type Project, type SchoolApply, type SchoolProject } from '../../api';
@@ -45,6 +45,10 @@ function Chrome({ me, y, years, step, at, evalOnly, plan, picks, items, pending,
   const gap = !acct ? '' : acct.lines > 0 ? [t('还差 {0} 个课题、{1} 行没放好', { 0: acct.topics, 1: acct.lines }), ...acct.api].join(t('；'))
     : acct.api.length > 0 ? acct.api.join(t('；')) : '';
   const acctWhy = !acct ? t('正在读取核算情况') : gap || (acct.can_complete ? undefined : acct.done > 0 ? t('各课题已核算完成') : t('没有核定了预算的课题'));
+  // 学校驳回或少给后重新核算（0641）：核算按版次记；有待重放的行时写「第 N 版核算 · 还差 M 行待重放」，N 是正在办的这一版
+  const held = acct?.held ?? 0, ver = acct?.version ?? 0;
+  const verText = !acct ? '' : held > 0 ? ((acct.held_open ?? 0) > 0 ? t('第 {0} 版核算 · 还差 {1} 行待重放', { 0: ver + 1, 1: acct.held_open ?? 0 }) : t('第 {0} 版核算 · 待重放的 {1} 行都已放好', { 0: ver + 1, 1: held }))
+    : ver > 0 ? t('第 {0} 版核算', { 0: ver }) : '';
   const school = (data?.school ?? []).filter((r) => r.year === year);
   const toApply = school.filter((r) => num(r.placed) > 0 && (!r.applied_on || r.changed));
   const toIssue = school.filter((r) => num(r.placed) > 0 && !r.issue_id);
@@ -66,7 +70,8 @@ function Chrome({ me, y, years, step, at, evalOnly, plan, picks, items, pending,
   } else if (!evalOnly && step === '04' && issuer && later) {
     primary = { label: t('核算完成'), why: acctWhy,
       act: { title: t('{year} 年度核算完成', { year }), label: t('核算完成'), fields: [{ name: 'n', label: t('说明'), required: false }],
-        hint: t('当年 {0} 个课题的预算行和四个季度的 API 充值都已放好。确认后这 {0} 个课题一起核算完成，课题及其研究单元即可提交支出申请，批不批由财务岗定；课题负责人和成员会收到通知。', { 0: acct?.todo ?? 0 }),
+        hint: held > 0 && !(acct?.todo) ? t('第 {0} 版核算：学校驳回或少给后待重放的 {1} 行都已放好（{2}）。确认后记为第 {0} 版，这几行恢复可以提交支出申请，课题负责人收到通知；再到第 05 步重新报学校。', { 0: ver + 1, 1: held, 2: acct?.held_reason ?? '' })
+          : t('当年 {0} 个课题的预算行和四个季度的 API 充值都已放好。确认后这 {0} 个课题一起核算完成，课题及其研究单元即可提交支出申请，批不批由财务岗定；课题负责人和成员会收到通知。', { 0: acct?.todo ?? 0 }) + (ver > 0 ? t('记为第 {0} 版核算。', { 0: ver + 1 }) : ''),
         run: (v) => rpc('account_year_complete', { year, note: v.n || null }) } };
   } else if (!evalOnly && step === '05' && issuer && later) {
     primary = { label: t('登记已报学校'), why: toApply.length === 0 ? t('各项目都已报学校，没有变动') : undefined,
@@ -112,7 +117,7 @@ function Chrome({ me, y, years, step, at, evalOnly, plan, picks, items, pending,
   const it = sel ? items[sel - 1] : null;
   const need = !sel ? t('截止日、预算科目和对应的学校科目，以及学校系统导出文件的导入')
     : step === '03' && y.stage === 'declare' ? (undecided > 0 ? t('还差 {0} 个课题的评定结果', { 0: undecided }) : t('评定结果已全部录入'))
-    : step === '04' && later && acct ? (gap || (acct.can_complete ? t('全部放好，可以核算完成') : acct.done > 0 ? t('{0} 个课题已核算完成', { 0: acct.done }) : it?.v))
+    : step === '04' && later && acct ? [verText, gap || (acct.can_complete ? t('全部放好，可以核算完成') : acct.done > 0 ? t('{0} 个课题已核算完成', { 0: acct.done }) : it?.v)].filter(Boolean).join(' · ')
     : step === '05' && later ? (toApply.length ? t('还差 {0} 个项目报学校', { 0: toApply.length }) : t('各项目都已报学校'))
     : step === '06' && later ? (toIssue.length ? t('还差 {0} 个项目登记学校下达', { 0: toIssue.length }) : t('各项目都已登记学校下达'))
     : step === '07' && pending > 0 ? t('{0} 条调剂、提高上限待批', { 0: pending })
