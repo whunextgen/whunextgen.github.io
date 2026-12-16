@@ -94,4 +94,8 @@ assert.equal((await one('select status from dmeet where id = $1', [m1])).status,
 // 没有扣币、没有出勤记录
 assert.equal((await one("select count(*)::int c from coin_ledger where user_id in ($1,$2) and amount < 0", [A1, A2])).c, 0); n++;
 
+// 0638：以 app_api 身份能读 api.dmeet_setting（on 列调 d_param_bool）
+const st = await call(A1, 'select * from api.dmeet_setting');
+assert.equal(st.length, 1); assert.equal(typeof st[0].on, 'boolean'); n++;
+
 console.log(`director-meet: ${n} 项通过`);

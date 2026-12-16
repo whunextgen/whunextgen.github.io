@@ -310,7 +310,8 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
     {todaySec}
     <Sec title={t('币')}>
       {coinRow(t('名义币'), exp ? t('{0}，{1} 月 {2} 日作废', { 0: n1(coin?.nominal), 1: Number(exp.slice(5, 7)), 2: Number(exp.slice(8, 10)) }) : n1(coin?.nominal))}
-      {coinRow(t('实际币'), price > 0 ? t('{0}，可换 {1} 卡时', { 0: n1(coin?.real), 1: n1(num(coin?.real) / price) }) : n1(coin?.real))}
+      {/* 金只给实际币（与代币面板一致）：数字用金色，名义币和可换卡时用中性色 */}
+      {coinRow(t('实际币'), <><span className="font-semibold text-gold">{n1(coin?.real)}</span>{price > 0 && t('，可换 {0} 卡时', { 0: n1(num(coin?.real) / price) })}</>)}
     </Sec>
     {act && <ActDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} danger={act.danger}
       onSubmit={(v) => act.run(v).then(() => { notify.ok(t('已办：{0}', { 0: act.title })); reload(); })} onClose={() => setAct(null)} />}
