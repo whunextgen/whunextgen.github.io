@@ -43,7 +43,7 @@ export function UnitWeek({ u, stalled }: { u: ResearchUnit; stalled?: boolean })
   return <>
     {u.snapshot_in ? <a href={`/snapshot/${u.snapshot_id}`}><StatusBadge tone="ok">{t('阶段稿已交')}</StatusBadge></a> : <StatusBadge>{t('阶段稿未交')}</StatusBadge>}
     {u.biweekly_in ? <StatusBadge tone="ok">{t('双周表已登')}</StatusBadge> : <StatusBadge>{t('双周表未登')}</StatusBadge>}
-    {(stalled ?? (u.biweekly_missed ?? 0) >= 2) && <StatusBadge tone="bad">{t('停滞')}</StatusBadge>}
+    {(stalled ?? (u.stall ?? 'active') !== 'active') && <StatusBadge tone="bad">{t('停滞')}</StatusBadge>}
   </>;
 }
 
@@ -155,9 +155,9 @@ function DirList({ me, arg = '' }: { me: Me; arg?: string }) {
   );
 }
 
-// 一组研究单元：窄屏一行一张卡片，宽屏表格（与课题页「研究单元」一栏共用）。stalledIds 给了的按它标「停滞」，否则按连续两期没登双周表
+// 一组研究单元：窄屏一行一张卡片，宽屏表格（与课题页「研究单元」一栏共用）。stalledIds 给了的按它标「停滞」，否则按研究目录的 stall（与兑换拦截同一判断，0642）
 export function UnitRows({ rows, focus, stalledIds, extra }: { rows: ResearchUnit[]; focus?: string; stalledIds?: Set<string>; extra?: (u: ResearchUnit) => ReactNode }) {
-  const isStalled = (u: ResearchUnit) => (stalledIds ? stalledIds.has(u.id) : (u.biweekly_missed ?? 0) >= 2);
+  const isStalled = (u: ResearchUnit) => (stalledIds ? stalledIds.has(u.id) : (u.stall ?? 'active') !== 'active');
   return <>
     <ul className="divide-y md:hidden">
       {rows.map((u) => (

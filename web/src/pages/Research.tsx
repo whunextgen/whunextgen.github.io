@@ -111,7 +111,7 @@ function DirList({ me, arg = '' }: { me: Me; arg?: string }) {
                     <td><UnitStatusBadge s={u.unit_status} />{u.unit_status === 'active' && u.recruiting && <span className="sub2">{t('招募')}</span>}</td>
                     <td>{u.unit_status !== 'active' ? <span className="sub2" style={{ marginLeft: 0 }}>—</span> : u.snapshot_in ? <a href={`#/snapshot/${u.snapshot_id}`}><Badge tone="ok">{t('已交')}</Badge></a> : <span className="sub2" style={{ marginLeft: 0 }}>{t('未交')}</span>}</td>
                     <td>{u.unit_status !== 'active' ? <span className="sub2" style={{ marginLeft: 0 }}>—</span> : u.biweekly_in ? <Badge tone="ok">{t('已登')}</Badge> : <span className="sub2" style={{ marginLeft: 0 }}>{t('未登')}</span>}
-                      {u.unit_status === 'active' && (u.biweekly_missed ?? 0) >= 2 && <> <Badge tone="bad">{t('停滞')}</Badge></>}</td>
+                      {u.unit_status === 'active' && (u.stall ?? 'active') !== 'active' && <> <Badge tone="bad">{t('停滞')}</Badge></>}</td>
                     <td className="wrap">{milestone(u) || <span className="sub2" style={{ marginLeft: 0 }}>—</span>}</td>
                   </tr>))}
               </tbody>; })}
@@ -135,7 +135,7 @@ export function ResearchSummary({ me }: { me: Me }) {
   if (!data) return <Loading error={error} />;
   const live = data.units.filter((u) => u.unit_status === 'active');
   const byTopic = [...new Map(live.map((u) => [u.topic_id ?? '', u])).values()].sort((a, b) => (a.topic_code ?? '').localeCompare(b.topic_code ?? ''))
-    .map((x) => { const us = live.filter((u) => (u.topic_id ?? '') === (x.topic_id ?? '')); return { x, n: us.length, snap: us.filter((u) => u.snapshot_in).length, bw: us.filter((u) => u.biweekly_in).length, stall: us.filter((u) => (u.biweekly_missed ?? 0) >= 2).length }; });
+    .map((x) => { const us = live.filter((u) => (u.topic_id ?? '') === (x.topic_id ?? '')); return { x, n: us.length, snap: us.filter((u) => u.snapshot_in).length, bw: us.filter((u) => u.biweekly_in).length, stall: us.filter((u) => (u.stall ?? 'active') !== 'active').length }; });
   const sum = (k: 'snap' | 'bw') => byTopic.reduce((s, r) => s + r[k], 0);
   const applying = data.units.filter((u) => u.unit_status === 'applying').length;
   const head = (no: string, title: string, path?: ReactNode) => <div className="wb-sh"><span className="no">{no}</span><h2>{title}</h2>{path && <span className="path">{path}</span>}</div>;
