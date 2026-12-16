@@ -28,10 +28,11 @@ export type { Field };
 // ---------- 页头 ----------
 export function PageHeader({ title, description, actions, crumb, className }: { title: ReactNode; description?: ReactNode; actions?: ReactNode; crumb?: ReactNode; className?: string }) {
   return (
-    <div className={cn('flex flex-wrap items-end gap-x-3 gap-y-2 pt-5 pb-4', className)}>
+    <div data-page-head={crumb ? undefined : (description || actions ? '' : 'bare')} className={cn('flex flex-wrap items-end gap-x-3 gap-y-2 pt-5 pb-4', className)}>
       <div className="min-w-0 flex-1">
         {crumb && <div className="mb-1 text-xs text-muted-foreground">{crumb}</div>}
-        <h1 className="text-xl font-semibold leading-tight tracking-tight md:text-2xl">{title}</h1>
+        {/* 没有 crumb 的是页名，新外壳的工具栏已经显示，在外壳里隐藏（index.css）；有 crumb 的是对象名（课题、单据、任务），照常显示 */}
+        <h1 data-page-title={crumb ? undefined : ''} className="text-xl font-semibold leading-tight tracking-tight md:text-2xl">{title}</h1>
         {description && <p className="mt-1 max-w-[72ch] text-[13px] text-muted-foreground">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}

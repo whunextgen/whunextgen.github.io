@@ -106,6 +106,16 @@ assert.ok(!shell.includes('/iterate/submit') && !shell.includes('/requests/new')
 assert.ok(/TABS_MAX = 4/.test(tab) && tab.includes("['home', 'research', 'outcome', 'meet']") && tab.includes("['home', 'research', 'meet', 'finance']") && tab.includes("['home', 'research', 'meet', 'people']"), '按岗位给 4 个入口'); n++;
 assert.ok(tab.includes('localStorage') && tab.includes('onPointerDown') && tab.includes("aria-label={t('搜索')}"), '长按自选、存在本机、末端搜索圆钮'); n++;
 
+// 页名只在工具栏显示一次：外壳给 main 打标记，页面自带的页名标题统一隐藏（有 crumb 的对象名、卡片里的小节照常显示）
+{
+  const css = readFileSync('web/src/index.css', 'utf8');
+  const kitSrc = readFileSync('web/src/native/kit.tsx', 'utf8');
+  assert.ok(shell.includes('<main data-shell-title=""'), 'main 打了 data-shell-title'); n++;
+  assert.ok(kitSrc.includes("data-page-title={crumb ? undefined : ''}"), 'PageHeader 只把没有 crumb 的标题标成页名'); n++;
+  assert.ok(css.includes('main[data-shell-title] [data-page-head] [data-page-title]'), '新页面的页名标题在外壳里隐藏'); n++;
+  assert.ok(/main\[data-shell-title\] \[data-legacy\] \.top:not\(:has\(\.crumb\)\):not\(\.crumb \+ \.top\):not\(\.card \.top\)/.test(css), '旧页面只隐藏页首的页名，不碰对象页和卡片里的标题'); n++;
+}
+
 // 英文词典里有侧栏上的名字
 const en = readFileSync('web/src/i18n-en.ts', 'utf8');
 const names = new Set(WHO.flatMap(([, me, inTopic, hr]) => sideNav(me, inTopic, hr).flatMap((i) => [i.label, ...i.children.map((c) => c.label)])));
