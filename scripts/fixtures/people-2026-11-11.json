@@ -1,5 +1,5 @@
 {
-  "asOf": "2026-11-23",
+  "asOf": "2026-12-16",
   "active": [
     {
       "name": "彭敏",
@@ -384,6 +384,18 @@
     {
       "name": "朱义健",
       "category": "Intern"
+    },
+    {
+      "name": "彭颖",
+      "category": "Intern"
+    },
+    {
+      "name": "林家伟",
+      "category": "Intern"
+    },
+    {
+      "name": "王瑞钰",
+      "category": "Intern"
     }
   ],
   "alumni": [
@@ -444,21 +456,6 @@
     {
       "name": "肖天博",
       "category": "Intern"
-    },
-    {
-      "name": "彭颖",
-      "category": "Intern",
-      "leftAt": "2026-11"
-    },
-    {
-      "name": "林家伟",
-      "category": "Intern",
-      "leftAt": "2026-11"
-    },
-    {
-      "name": "王瑞钰",
-      "category": "Intern",
-      "leftAt": "2026-11"
     }
   ]
 }

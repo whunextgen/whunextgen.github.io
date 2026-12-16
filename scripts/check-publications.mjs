@@ -46,7 +46,7 @@ for (const member of fixture.members) {
 const forSlug = slug => publicationsForPerson(people.find(p => p.slug === slug), all);
 assert.ok(forSlug('baojie-qu').some(p => p.id === '2026-raar' && p.authors.indexOf('Baojie Qu') === 2));
 assert.ok(forSlug('zuchen-han').some(p => p.id === '2026-words-caught-in-the-heart' && p.authors.indexOf('Zuchen Han') === 5));
-assert.ok(forSlug('xiyang-huang').some(p => p.id === '2024-water-conservancy-knowledge-graph'), 'Chinese coauthor name links to the same profile');
+assert.ok(!all.some(p => p.id === '2024-water-conservancy-knowledge-graph'), 'Remove the member-rejected water conservancy paper');
 assert.ok(!forSlug('xiyang-huang').some(p => p.title.startsWith('CDEMapper')), 'Do not misattribute the unrelated Huang author');
 assert.ok(!forSlug('zhentao-li').some(p => p.title.startsWith('From Scores')), 'Only credit the authors of the linked version');
 const meta = forSlug('ziyan-kuang').find(p => p.id === '2024-metaaligner-v1');

@@ -1192,25 +1192,6 @@
       "added": true
     },
     {
-      "id": "2024-water-conservancy-knowledge-graph",
-      "file": "2024-water-conservancy-knowledge-graph.yml",
-      "title": "面向数字孪生工程的水利知识图谱构建及应用",
-      "authors": [
-        "张军珲",
-        "黄希扬",
-        "桂明宇",
-        "昝红英",
-        "张坤丽"
-      ],
-      "year": 2024,
-      "venue": "人民黄河",
-      "link": "https://rmhh.cbpt.cnki.net/portal/journal/portal/client/paper/5798084745df772aaab15efcdd12cfb1",
-      "source": "https://rmhh.cbpt.cnki.net/portal/journal/portal/client/paper/5798084745df772aaab15efcdd12cfb1",
-      "verifiedAt": "2026-11-11",
-      "verification": "Journal primary article page; Chinese name plus Zhengzhou University / Kunli Zhang coauthor continuity with CmEAA and CaDRL.",
-      "added": true
-    },
-    {
       "id": "2026-survey-simulation-finance",
       "file": "2026-survey-simulation-finance.yml",
       "title": "A Survey of Simulation in Finance: Data, Methods, Applications, and Evaluation",
@@ -1390,7 +1371,6 @@
       "category": "PhD",
       "papers": [
         "2022-graph-diagnosis-assistant",
-        "2024-water-conservancy-knowledge-graph",
         "2025-cadrl",
         "2026-clinicalskillqa",
         "2026-words-caught-in-the-heart",
