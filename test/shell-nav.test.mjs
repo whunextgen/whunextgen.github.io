@@ -99,6 +99,13 @@ const bar = readFileSync('web/src/app/Toolbar.tsx', 'utf8');
 for (const k of ['⌘K', 'J / K', '↩', '⌘↩', '⌘[', '⌘/']) { assert.ok(bar.includes(`'${k}'`), `快捷键一览有 ${k}`); n++; }
 for (const k of ['外观', '文字大小', '键盘快捷键']) { assert.ok(bar.includes(`t('${k}')`), `头像菜单有「${k}」`); n++; }
 
+// 手机标签栏：去掉「提交」，按岗位四项加搜索圆钮，长按自选、存在本机
+const tab = readFileSync('web/src/app/TabBar.tsx', 'utf8');
+assert.ok(!/t\('提交'\)/.test(tab) && !/t\('提交'\)/.test(shell), '标签栏和外壳里没有「提交」'); n++;
+assert.ok(!shell.includes('/iterate/submit') && !shell.includes('/requests/new'), '外壳里不再有「提交」弹层的入口'); n++;
+assert.ok(/TABS_MAX = 4/.test(tab) && tab.includes("['home', 'research', 'outcome', 'meet']") && tab.includes("['home', 'research', 'meet', 'finance']") && tab.includes("['home', 'research', 'meet', 'people']"), '按岗位给 4 个入口'); n++;
+assert.ok(tab.includes('localStorage') && tab.includes('onPointerDown') && tab.includes("aria-label={t('搜索')}"), '长按自选、存在本机、末端搜索圆钮'); n++;
+
 // 页名只在工具栏显示一次：外壳给 main 打标记，页面自带的页名标题统一隐藏（有 crumb 的对象名、卡片里的小节照常显示）
 {
   const css = readFileSync('web/src/index.css', 'utf8');
@@ -107,6 +114,19 @@ for (const k of ['外观', '文字大小', '键盘快捷键']) { assert.ok(bar.i
   assert.ok(kitSrc.includes("data-page-title={crumb ? undefined : ''}"), 'PageHeader 只把没有 crumb 的标题标成页名'); n++;
   assert.ok(css.includes('main[data-shell-title] [data-page-head] [data-page-title]'), '新页面的页名标题在外壳里隐藏'); n++;
   assert.ok(/main\[data-shell-title\] \[data-legacy\] \.top:not\(:has\(\.crumb\)\):not\(\.crumb \+ \.top\):not\(\.card \.top\)/.test(css), '旧页面只隐藏页首的页名，不碰对象页和卡片里的标题'); n++;
+}
+
+// 反馈：去掉右下角浮动按钮「遇到问题？」，入口只在头像菜单「反馈」；仍记下所在页面（feedbackPage）和页名
+{
+  const fb = readFileSync('web/src/feedback.tsx', 'utf8');
+  assert.ok(!fb.includes('feedback-fab') && !fb.includes("t('遇到问题？')"), '没有浮动的「遇到问题？」按钮'); n++;
+  assert.ok(/export function openFeedback/.test(fb) && /export function FeedbackHost/.test(fb), '反馈表单由外壳托管，菜单打开'); n++;
+  assert.ok(fb.includes("rpc('submit_feedback', { body: v.body, page, title })"), '提交时照旧带上页面和页名'); n++;
+  assert.ok(bar.includes("href === '/feedback'") && bar.includes('openFeedback()'), '头像菜单「反馈」打开反馈表单'); n++;
+  assert.ok(shell.includes('<FeedbackHost me={me} title={pageTitle} />'), '外壳挂着反馈表单'); n++;
+  for (const f of ['web/src/guide.tsx', 'docs/manual/member.md', 'docs/manual/index.md', 'docs/manual/director.md']) {
+    assert.ok(!readFileSync(f, 'utf8').includes('右下角「遇到问题？」') || /已去掉/.test(readFileSync(f, 'utf8')), `${f} 不再让人点右下角「遇到问题？」`); n++;
+  }
 }
 
 // 英文词典里有侧栏上的名字

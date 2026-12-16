@@ -1,17 +1,16 @@
-// 外壳（shadcn/ui）：登录、侧栏（app/Sidebar.tsx）、工具栏和头像菜单、搜索与快捷键（app/Toolbar.tsx）、窄屏底部入口、反馈按钮、全站名称与配色、登录即签到、新人信息收集的跳转。
+// 外壳（shadcn/ui）：登录、侧栏（app/Sidebar.tsx）、工具栏和头像菜单、搜索与快捷键（app/Toolbar.tsx）、手机标签栏（app/TabBar.tsx）、反馈按钮、全站名称与配色、登录即签到、新人信息收集的跳转。
 // 改版（12-16）：侧栏一级六项加「我的」，去掉面包屑；工具栏左边标题加一行状态，右边分组按钮、搜索、主操作、头像。路由和权限照旧（nav.ts navGroups），侧栏只是换了摆法（nav.ts sideNav）。
 import { Component, Suspense, createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useRouterState } from '@tanstack/react-router';
-import { Home, LayoutGrid, ListTodo, Plus, UserRound } from 'lucide-react';
 import { cn } from 'cn';
 import { ApiError, markPresence, queryClient, viewKey, viewQuery, type Me, type Project, type ProjectTag } from '../api';
 import { today } from '../ui';
 import { routeInfo, useMoved, type ShellState } from '../main';
-import { menuPages, searchPages, sideNav, sideOwner, type HrNav } from '../nav';
+import { menuPages, navSees, searchPages, sideNav, sideOwner, type HrNav } from '../nav';
 import { applySitePalette } from '../palettes';
 import { PaletteTrialBar } from '../pages/Palette';
-import { FeedbackButton } from '../feedback';
+import { FeedbackHost } from '../feedback';
 import { lang, setLang, t, tn } from '../i18n';
 import { go } from '../bridge';
 import { Legacy } from '@/components/legacy';
@@ -20,10 +19,10 @@ import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Panel } from '@/native/kit';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { AppSidebar, type MineItem } from './Sidebar';
 import { SearchProvider, ToolsProvider, Toolbar } from './Toolbar';
+import { TabBar } from './TabBar';
 
 // 标志：甲骨文「正」，上为囗（城邑），下为止（脚）
 export const Mark = ({ size = 26 }: { size?: number }) => (
@@ -186,7 +185,7 @@ function Frame({ shell, route, pageKey, siteName, projects, tags, children }: { 
   const { me, inTopic, hrNav } = shell;
   const mobile = useIsMobile();
   const info = routeInfo(route, shell);
-  const { title: pageTitle, canUse, current, navMe, topicR, unitR } = info;
+  const { title: pageTitle, current, navMe, topicR, unitR } = info;
   const items = useMemo(() => sideNav(navMe, inTopic, hrNav), [navMe.perms, navMe.scoped, navMe.has_salary, navMe.can_notice, navMe.finmeet, inTopic, hrNav]);   // eslint-disable-line react-hooks/exhaustive-deps
   const owner = sideOwner(current, items);
   const mine = useMemo(() => mineItems(me.id, projects, tags), [me.id, projects, tags]);
@@ -200,6 +199,9 @@ function Frame({ shell, route, pageKey, siteName, projects, tags, children }: { 
   // 课题、研究单元页的工具栏只写「课题」「研究单元」，对象名由页面自己的标题显示，不重复
   const title = current === '/' ? t('首页') : topicR ? t('课题') : unitR ? t('研究单元') : mineHit?.label ?? pageTitle;
   const financeOpen = items.find((i) => i.key === 'finance')!.children.some((c) => c.href === '/funds');
+  // 手机标签栏的默认四项按岗位给（见 app/TabBar.tsx）
+  const sees = navSees(navMe, inTopic);
+  const tabRole = { finance: sees.seesStaff, people: sees.seesPeople || hrNav.manage };
   const [defaultOpen] = useState(() => typeof window === 'undefined' || window.innerWidth >= SIDE_OPEN_AT);
   return (
     <TooltipProvider delayDuration={300}>
@@ -210,11 +212,11 @@ function Frame({ shell, route, pageKey, siteName, projects, tags, children }: { 
             <SidebarInset className="min-w-0 bg-transparent">
               <Legacy><PaletteTrialBar /></Legacy>
               <Toolbar me={me} title={title} menu={menu} mobile={mobile} />
-              <main data-shell-title="" className="mx-auto w-full min-w-0 max-w-[1480px] flex-1 px-4 pb-24 md:px-8 md:pb-12">
+              <main data-shell-title="" className="mx-auto w-full min-w-0 max-w-[1480px] flex-1 px-4 pb-[calc(96px+env(safe-area-inset-bottom))] md:px-8 md:pb-12">
                 <PageGuard key={pageKey}><Suspense fallback={<Wait />}>{children}</Suspense></PageGuard>
               </main>
-              <Legacy><FeedbackButton me={me} title={pageTitle} /></Legacy>
-              <TabBar current={current} route={route} canUse={canUse} />
+              <Legacy><FeedbackHost me={me} title={pageTitle} /></Legacy>
+              <TabBar items={items} mine={mine} active={mineHit?.href ?? owner.top} role={tabRole} />
             </SidebarInset>
           </SidebarProvider>
           <Toaster position="top-center" richColors closeButton />
@@ -222,35 +224,4 @@ function Frame({ shell, route, pageKey, siteName, projects, tags, children }: { 
       </SearchProvider>
     </TooltipProvider>
   );
-}
-
-// 窄屏底部五个入口（0619 任务面板）：面板、任务、提交、单元、我的。「提交」从底部弹出几种常用的提交入口
-function TabBar({ current, route, canUse }: { current: string; route: string; canUse: boolean }) {
-  const [open, setOpen] = useState(false);
-  useEffect(() => setOpen(false), [route]);
-  const item = (href: string, k: string, Icon: typeof Home, label: string) => (
-    <a href={href} aria-current={current === k ? 'page' : undefined}
-      className={cn('flex flex-1 flex-col items-center justify-center gap-0.5 text-[11px] text-muted-foreground', current === k && 'font-semibold text-brand')}>
-      <Icon className="size-5" aria-hidden />{label}
-    </a>
-  );
-  return <>
-    <nav aria-label={t('常用入口')} className="fixed inset-x-0 bottom-0 z-30 flex h-[calc(58px+env(safe-area-inset-bottom))] items-stretch border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden">
-      {item('/', '/', Home, t('面板'))}
-      {item('/tasks', '/tasks', ListTodo, t('任务'))}
-      <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog" className="flex flex-1 flex-col items-center justify-center gap-0.5 text-[11px] text-muted-foreground">
-        <span className="-mt-5 flex size-11 items-center justify-center rounded-full bg-brand text-white shadow-lg ring-4 ring-background"><Plus className="size-5" /></span>{t('提交')}
-      </button>
-      {item('/unit/mine', '/research', LayoutGrid, t('单元'))}
-      {item('/path', '/path', UserRound, t('我的'))}
-    </nav>
-    <Panel title={t('提交')} open={open} onClose={() => setOpen(false)} side="bottom">
-      <div className="grid grid-cols-2 gap-2 pt-1">
-        {canUse && <a className={buttonVariants({ size: 'lg' })} href="/requests/new">{t('支出申请')}</a>}
-        <a className={buttonVariants({ variant: 'outline', size: 'lg' })} href="/unit/mine/biweekly">{t('双周表')}</a>
-        <a className={buttonVariants({ variant: 'outline', size: 'lg' })} href="/iterate/submit">{t('阶段稿')}</a>
-        <a className={buttonVariants({ variant: 'outline', size: 'lg' })} href="/feedback">{t('反馈')}</a>
-      </div>
-    </Panel>
-  </>;
 }
