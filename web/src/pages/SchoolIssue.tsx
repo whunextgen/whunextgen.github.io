@@ -2,6 +2,7 @@ import { rpc, type BudgetYear, type Me, type SchoolApply, type SchoolProject, ty
 import { Badge, Empty, can, day, money, num, type Field } from '../ui';
 import { t } from '../i18n';
 import type { Act } from './Caps';
+import { usePrimaryInToolbar } from './budgetChrome';
 
 // 05 报学校、06 学校下达按项目登记卡号（0314）。
 // 05：财务岗按项目点「已报学校」，按当前已放（预算行的放法 + API 充值行）存一份快照；之后已放有变动的标「有变动」，再报一次。
@@ -16,6 +17,8 @@ export function SchoolApplyTable({ me, y, rows, setAct, reload }: { me: Me; y: B
   const year = y.year, edit = schoolEditable(me, y);
   const list = rows.filter((r) => r.year === year && num(r.placed) > 0).sort((a, b) => a.fund_project_name.localeCompare(b.fund_project_name));
   const applyAct = (r: SchoolProject) => schoolApplyAct(year, r, reload);
+  // 改版后的预算页：还没报、有变动的由工具栏「登记已报学校」办，这里只留已报且没变动的「再报一次」（学校退回后重报用）
+  const inToolbar = usePrimaryInToolbar();
   return (
     <section className="card" id="apply-status">
       <h3>{t('报学校')} <span className="h3sub">{t('{year} 年度 · 按项目', { year })}</span></h3>
@@ -27,7 +30,7 @@ export function SchoolApplyTable({ me, y, rows, setAct, reload }: { me: Me; y: B
             <tr key={r.fund_project_id} data-apply={r.fund_project_id}><td>{r.fund_project_name}</td><td className="r">{money(r.placed)}</td>
               <td>{r.applied_on ? <>{day(r.applied_on)} · {money(r.applied ?? 0)}{r.applied_by_name && <span className="sub2">{r.applied_by_name}</span>}
                 {r.changed && <> <Badge tone="warn">{t('有变动')}</Badge></>}</> : <span className="sub2">{t('还没报')}</span>}</td>
-              <td className="r">{edit && <button className={r.applied_on && !r.changed ? 'ghost sm' : 'sm'} onClick={() => setAct(applyAct(r))}>{r.applied_on ? t('再报一次') : t('已报学校')}</button>}</td></tr>))}</tbody>
+              <td className="r">{edit && (!inToolbar || (r.applied_on && !r.changed)) && <button className={r.applied_on && !r.changed ? 'ghost sm' : 'sm'} onClick={() => setAct(applyAct(r))}>{r.applied_on ? t('再报一次') : t('已报学校')}</button>}</td></tr>))}</tbody>
         </table></div>)}
     </section>
   );
@@ -39,6 +42,7 @@ export function SchoolIssueTable({ me, y, rows, applies, rejects, setAct, reload
   const list = rows.filter((r) => r.year === year && (num(r.placed) > 0 || r.issue_id)).sort((a, b) => a.fund_project_name.localeCompare(b.fund_project_name));
   const openOf = (r: SchoolProject) => rejects.find((x) => x.open && x.year === year && x.fund_project_id === r.fund_project_id);
   const registerAct = (r: SchoolProject) => schoolRegisterAct(year, r, applies, reload);
+  const inToolbar = usePrimaryInToolbar();   // 改版后的预算页：「登记学校下达」在工具栏上（选项目），这里只留驳回、撤销登记
   const undoAct = (r: SchoolProject): Act => ({ title: t('撤销登记：{0}', { 0: r.fund_project_name }), submitLabel: t('撤销登记'), danger: true, fields: [],
     hint: t('摘下这次挂到经费卡 {0} 上的放法和支出申请，科目下达数减回去；卡是这次新开、别处没用过的一并删掉。挂上的预算已有承诺的支出时不能撤销。', { 0: r.card_no ?? '' }),
     run: () => rpc('undo_school_issue', { year, project: r.fund_project_id }).then(reload) });
@@ -68,7 +72,7 @@ export function SchoolIssueTable({ me, y, rows, applies, rejects, setAct, reload
           <td>{r.issue_id ? <><Badge tone="ok">{r.card_no}</Badge> {money(r.issued ?? 0)}<span className="sub2">{day(r.issued_on)}{r.card_created ? t(' · 新开的卡') : ''}</span></>
             : num(r.cardless) > 0 ? <Badge tone="warn">{t('未登记')}</Badge> : <span className="sub2">{t('已全部挂卡')}</span>}</td>
           <td className="r"><div className="acts">
-            {edit && !r.issue_id && <button className="sm" onClick={() => setAct(registerAct(r))}>{t('登记学校下达')}</button>}
+            {edit && !r.issue_id && !inToolbar && <button className="sm" onClick={() => setAct(registerAct(r))}>{t('登记学校下达')}</button>}
             {edit && !r.issue_id && r.applied_on && !or && <button className="ghost sm" onClick={() => setAct(rejectAct(r))}>{t('登记学校驳回或少给')}</button>}
             {edit && r.can_undo && <button className="ghost sm" onClick={() => setAct(undoAct(r))}>{t('撤销登记')}</button>}
           </div></td></tr>); })}</tbody>

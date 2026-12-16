@@ -28,7 +28,7 @@ const key = (ps: Part[]) => ps.filter((p) => num(p.amount) > 0).map((p) => `${p.
 
 export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards, map, cats, projects, topics, adjusts = [], api = [], items = [], school = [], editable, reload, topicActs }: {
   y: BudgetYear; lines: LineExec[]; allocs: BudgetAlloc[]; funds: FundProject[]; sources: BudgetSource[]; subjects: Subject[]; cards: Card[]; map: CategorySubject[];
-  cats: BudgetCategory[]; projects: Project[]; topics: PlaceTopic[]; adjusts?: LineAdjust[]; api?: ApiRecharge[]; items?: LineItem[]; school?: SchoolProject[]; editable: boolean; reload: () => void; topicActs: (tv: PlaceTopic) => ReactNode;
+  cats: BudgetCategory[]; projects: Project[]; topics: PlaceTopic[]; adjusts?: LineAdjust[]; api?: ApiRecharge[]; items?: LineItem[]; school?: SchoolProject[]; editable: boolean; reload: () => void; topicActs?: (tv: PlaceTopic) => ReactNode;
 }) {
   const year = y.year;
   const [draft, setDraft] = useState<Record<string, Part[]>>({});
@@ -369,7 +369,7 @@ export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards
       const ls = live.filter((l) => (topicOf(l)?.id ?? l.project_id) === id), cs = coinLines.filter((l) => (topicOf(l)?.id ?? l.project_id) === id);
       const fx = ls.reduce((s, l) => s + num(l.fixed), 0) + cs.reduce((s, l) => s + num(l.fixed), 0), pl = ls.reduce((s, l) => s + sumOf(partsOf(l.id)), 0);
       return <tbody key={id} data-topic={id}>
-        {head(<>{p?.name ?? '—'}<span className="sub2">{p?.code}</span></>, <>{t('核定数')} {money(fx)} · {t('已放')} {money(pl)} · {tv?.issued_at ? <Badge tone="ok">{t('核算完成')}</Badge> : <Badge tone="warn">{t('未完成')}</Badge>} {tv && topicActs(tv)}</>)}
+        {head(<>{p?.name ?? '—'}<span className="sub2">{p?.code}</span></>, <>{t('核定数')} {money(fx)} · {t('已放')} {money(pl)} · {tv?.issued_at ? <Badge tone="ok">{t('核算完成')}</Badge> : <Badge tone="warn">{t('未完成')}</Badge>} {tv && topicActs?.(tv)}</>)}
         {ls.length + cs.length === 0 ? <tr><td colSpan={COLS} className="sub2">{t('各行都已驳回。')}</td></tr> : ls.flatMap((l) => rowsOf(l, undefined, false))}
         {cs.map((l) => coinRow(l, false))}
       </tbody>;
