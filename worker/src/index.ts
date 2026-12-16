@@ -502,6 +502,7 @@ export const RPC: Record<string, [string, string][]> = {
   set_unit_recruiting: [['unit', 'uuid'], ['on', 'boolean']],
   // 主线任务（0614）：毕业论文研究单元的标记；中心负责人布置、修改主线任务
   set_unit_thesis: [['unit', 'uuid'], ['on', 'boolean']],
+  propose_thesis_unit: [['parent', 'uuid'], ['name', 'text'], ['meeting_on', 'date'], ['minutes_on', 'date'], ['note', 'text'], ['members', 'text']],
   // 主线任务逾期面谈（0615）：中心负责人设每周可预约时段；本人改约一次；布置人办结或取消
   dmeet_set_slots: [['slots', 'jsonb']],
   dmeet_rebook: [['meet', 'uuid'], ['start', 'text']],
