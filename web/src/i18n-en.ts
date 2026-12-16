@@ -8164,4 +8164,7 @@ export const EN: Record<string, string> = {
   "还没有提交，关掉后这次填写的内容不保留。": "Nothing has been submitted; closing discards what you entered.",
   "放弃填写": "Discard",
   "{label}（必填）": "{label} (required)",
+  "停滞期间暂停兑换、GPU 和 API：研究单元不能用名义币或实际币换 GPU 卡时和 API 额度，集群上这个研究单元的 QOS 撤下（作业交不了），key 的上限压到已用之下（key 用不了）；已换得的卡时和额度不扣。负责人收到私信；本期三项做齐即自动恢复，一小时内重新挂上 QOS、改回 key 的上限，并再私信一次。": "While stalled, exchanges, GPU and API are paused: the unit cannot exchange nominal or real coins for GPU hours or API quota, the unit's QOS is removed on the cluster (jobs cannot be submitted), and the key's limit is pushed below what has been used (the key stops working); hours and quota already obtained are kept. The lead gets a direct message; once this period's three parts are done everything resumes automatically within an hour (QOS re-attached, key limit restored) with another message.",
+  "研究单元「{0}」已停滞，暂停兑换 GPU 卡时和 API 额度；本期三项推进（双周表、Aldine 提交、专题会讨论）做齐即恢复": "Research unit “{0}” is stalled: exchanging for GPU hours and API quota is paused until this period's three parts (biweekly report, Aldine commits, seminar discussion) are done",
+  "停滞期间暂停兑换、GPU 和 API；本期三项推进做齐即恢复。": "While stalled, exchanges, GPU and API are paused; they resume once this period's three parts are done.",
 };
