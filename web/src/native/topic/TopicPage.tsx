@@ -11,7 +11,7 @@ import { useToolbar } from '../../app/Toolbar';
 import { cn } from 'cn';
 import { ChevronRight, Gift, Pencil, Repeat, UserPlus } from 'lucide-react';
 import { personLabel, rpc, useViews, type BudgetAlloc, type BudgetCoinExchange, type LineAdjust, type BudgetTier, type CoinQuarter, type ModuleTopic, type ProjectTag, type ResearchUnit, type TierPick, type TopicUnitExec, type Req, type ResourceRequest, type BudgetCategory, type BudgetLine, type BudgetShift, type BudgetYear, type CapRequest, type LineExec, type Me, type PeoplePick, type PersonPick, type Project, type ProjectAllocation, type ProjectAsset, type ProjectCap, type ProjectMember, type ProjectBudget, type UnitApply } from '../../api';
-import { Badge as LBadge, Empty as LEmpty, can, day, money, num, pct, scrollToAnchor } from '../../ui';
+import { Badge as LBadge, Empty as LEmpty, can, day, money, num, pct, scrollToAnchor, today } from '../../ui';
 import { Track, execSegs } from '../../tree';
 import { unitStage, TopicApply } from '../../pages/Apply';
 import { BudgetPage, STAGE_TEXT } from '../../pages/Budget';
@@ -78,10 +78,11 @@ export function NativeTopic({ me, id: idArg, tab: tabArg, start }: { me: Me; id:
   const [tab, setTab] = useState<TopicTab>(tabArg);
   const found = data?.projects.find((x) => x.id === idArg || x.code === idArg);
   const mineList = data && idArg === 'mine' ? myTopics(me, data.projects) : null;
-  // 工具栏：状态行写编号和负责人；负责人另有「兑币」「发奖金」两个分组按钮，到「预算」里对应的一节（兑换在算力行上，奖金和津贴照现有的劳务提报）
+  // 工具栏：状态行写编号和负责人；课题负责人和中心负责人另有「兑币」「发奖金」两个分组按钮，到「预算」里对应的一节（兑换在算力行上，奖金和津贴照现有的劳务提报）
   const toBudget = (sec: string) => { setTab('budget'); if (found) history.replaceState(null, '', path(topicHref(found.id, 'budget', start))); setTimeout(() => scrollToAnchor(sec), 60); };
   const tbStatus = found && found.layer !== 'paper' ? [found.code, found.kind === 'public' ? t('公共课题') : '', found.owner_name ? t('负责人 {0}', { 0: found.owner_name }) : ''].filter(Boolean).join(' · ') : undefined;
-  const tbOwner = !!found && found.layer !== 'paper' && found.seen && found.mine && found.active && found.kind !== 'public';
+  // 只给课题负责人和中心负责人；财务岗能看能改预算，但不在工具栏上出这两个按钮
+  const tbOwner = !!found && found.layer !== 'paper' && found.seen && (found.owner_id === me.id || me.role === 'director') && found.active && found.kind !== 'public';
   useToolbar({ status: tbStatus, group: tbOwner ? <>
     <Button variant="ghost" size="sm" className="h-7 rounded-full px-2.5 text-sub" onClick={() => toBudget('sec-budget')}><Repeat className="size-3.5" />{t('兑币')}</Button>
     <i aria-hidden className="h-4 w-px bg-[var(--zz-sep-2)]" />
@@ -110,7 +111,10 @@ export function NativeTopic({ me, id: idArg, tab: tabArg, start }: { me: Me; id:
   const cat = new Map(data.cats.map((c) => [c.id, c.name]));
   const kids = data.projects.filter((x) => x.parent_id === r.id).sort((a, c) => Number(c.active) - Number(a.active) || a.code.localeCompare(c.code));
   const has = (pid: string, yr: number) => data.lines.some((l) => l.project_id === pid && l.year === yr) || data.exec.some((l) => l.project_id === pid && l.year === yr);
-  const y = years.find((x) => x.year === Number(start)) ?? years.find((x) => x.stage !== 'closed' && (has(r.id, x.year) || kids.some((k) => has(k.id, x.year)))) ?? years.find((x) => x.stage !== 'closed') ?? years[0];
+  // 地址没带年度时取本中心年度（按结束那年命名，11 月起算下一年）：原来取「最晚一个有数的年度」，库里有往后几年的年度时页首就跳到很远的年份
+  const fy = qFY(today()), near = years.filter((x) => x.year <= fy + 1), hasAny = (yr: number) => has(r.id, yr) || kids.some((k) => has(k.id, yr));
+  const y = years.find((x) => x.year === Number(start)) ?? near.find((x) => x.year === fy && x.stage !== 'closed' && hasAny(x.year))
+    ?? near.find((x) => x.stage !== 'closed' && hasAny(x.year)) ?? near.find((x) => x.year === fy) ?? near.find((x) => x.stage !== 'closed') ?? near[0] ?? years[years.length - 1];
   // 分课题下达（0129）：年度还在「已核定」时，本课题已由财务岗审核下达的，也按执行中显示（预算执行、支出、兑换名义币）
   const topicIssued = !!y && y.stage === 'fixed' && data.budgets.some((b) => b.project_id === r.id && b.year === y.year && !!b.issued_at);
   const year = y?.year ?? 0, run = y?.stage === 'issued' || y?.stage === 'closed' || topicIssued;
@@ -227,7 +231,7 @@ export function NativeTopic({ me, id: idArg, tab: tabArg, start }: { me: Me; id:
     {!isPublic && <section id="sec-progress" className="scroll-mt-28">
       <GroupHead right={live.length ? t('进行中 {0} · 停滞 {1}', { 0: live.length, 1: stalled.length }) : undefined}>{t('研究单元')}</GroupHead>
       <TopicUnitList rows={[...runits].sort((a, b) => order[a.unit_status] - order[b.unit_status] || a.code.localeCompare(b.code))} prog={progMap} stalled={stalledIds} empty={t('本课题下还没有研究单元。')} />
-      <p className="mt-1.5 px-1 text-small text-muted-foreground">{runits[0] ? t('本期 {0} 起。小环是本期推进（双周表、Aldine 提交、专题会讨论），只有单元名单里的人和中心负责人看得到。', { 0: day(runits[0].period_start) }) : ''}</p>
+      <p className="mt-1.5 px-1 text-small text-muted-foreground">{runits[0] ? t('本期 {0} 起。小环是本期推进（双周表、Aldine 提交、专题会讨论），单元名单里的人、课题负责人和中心负责人看得到。', { 0: day(runits[0].period_start) }) : ''}</p>
     </section>}
     {!isPublic && <section id="sec-milestones" className="scroll-mt-28">
       <GroupHead right={r.mine && run ? <Button size="xs" variant="ghost" className="h-6 text-sub text-brand" onClick={() => toBudget('sec-labor')}>{t('发奖金和津贴')}</Button> : undefined}>{t('里程碑')}</GroupHead>

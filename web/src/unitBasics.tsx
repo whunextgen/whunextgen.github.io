@@ -52,7 +52,7 @@ export function UnitBasics({ unit: u, director, onChange, members, extra }: { un
   const dash = <span className="sub2" style={{ marginLeft: 0 }}>{t('未填')}</span>;
   return (
     <div className="card unit-basics">
-      <h3>{t('研究单元基本项')} <UnitStatusBadge s={u.unit_status} />{u.unit_status === 'active' && <> <Badge tone={u.recruiting ? 'ok' : ''}>{u.recruiting ? t('在招募') : t('不招募')}</Badge></>}</h3>
+      <h3>{t('研究单元基本项')} <UnitStatusBadge s={u.unit_status} />{u.unit_status === 'active' && <> <Badge>{u.recruiting ? t('在招募') : t('不招募')}</Badge></>}</h3>
       <dl className="kv">
         <div><dt>{t('状态')}</dt><dd>{UNIT_STATUS[u.unit_status]}{u.unit_status === 'applying' && <span className="sub2">{t('成立后自动转为进行中')}</span>}</dd></div>
         {u.unit_status === 'active' && <div><dt>{t('在招募')}</dt><dd><a href={unitHref(u.id, 'roster')}>{u.recruiting ? t('打开：出现在双选里，可以表达意向') : t('关上：不收新的意向')}</a></dd></div>}

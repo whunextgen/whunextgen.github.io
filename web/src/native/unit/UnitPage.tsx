@@ -103,7 +103,7 @@ export function NativeUnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab:
       <StallNote stall={stall} bound={!!r.aldine_main} />
       {live && prog && <PeriodProgress p={prog} period={[prog.period_start, addDays(day(prog.period_start), 13)]} periodNo={periodNo(prog.period_start)} bw={bw}
         seminar={curPitches.map((x) => x.seminar_name).join(t('、')) || undefined} onOpen={openItem}>
-        <ClaimNames unit={r.id} names={prog.unclaimed} onDone={reload} />
+        {onRoster && <ClaimNames unit={r.id} names={prog.unclaimed} onDone={reload} />}
       </PeriodProgress>}
     </div>
     <div className="mt-5 mb-4 flex justify-center">
