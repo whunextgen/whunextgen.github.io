@@ -4,6 +4,7 @@
 // 和逐笔的支出申请表沿用旧组件，放在 Legacy 容器里。
 import { useState, type ReactNode } from 'react';
 import { ChevronRight, ExternalLink, PauseCircle } from 'lucide-react';
+import { NameTitle } from '../personTitle';
 import { cn } from 'cn';
 import { personLabel, rpc, type BiweeklyStatus, type Me, type PersonPick, type Project, type ProjectMember, type Req, type UnitExec } from '../../api';
 import { day, money, num, Scholar } from '../../ui';
@@ -226,7 +227,7 @@ export function Members({ r, me, all, persons, shares, setAct }: { r: Project; m
               <GroupRow key={m.id} className="flex-wrap gap-y-1">
                 <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--zz-fill)] text-small font-medium">{m.user_name.slice(-1)}</span>
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-baseline gap-x-2"><b className="font-medium">{m.user_name}</b>{meta && <span className="text-small text-muted-foreground">{meta}</span>}<Legacy><Scholar url={m.scholar_url} /></Legacy></div>
+                  <div className="flex flex-wrap items-baseline gap-x-2"><b className="font-medium">{m.user_name}<NameTitle userId={m.user_id} /></b>{meta && <span className="text-small text-muted-foreground">{meta}</span>}<Legacy><Scholar url={m.scholar_url} /></Legacy></div>
                   <div className="text-small text-muted-foreground">{t('{0} 加入', { 0: day(m.joined_on) })}{m.added_by_name ? ` · ${m.added_by_name}` : ''}{m.holding > 0 ? ` · ${t('名下接口额度 {holding} 条', { holding: m.holding })}` : ''}</div>
                 </div>
                 <div className="text-right text-small text-muted-foreground tabular-nums">
