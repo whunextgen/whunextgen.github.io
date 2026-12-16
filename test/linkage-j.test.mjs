@@ -170,6 +170,8 @@ ok(await sent(C, '2026-12 的虚构劳务已由学校入账发放') === 1, '入�
   await q("update person set status='left', left_on='2027-01-20' where id=$1", [pB]);
   ok((await one("select count(*)::int c from salary_line where person_id=$1 and month='2027-02-01'", [pB])).c === 0, '离开时已移出以后月份的草稿');
   await q("insert into salary_line (month, person_id, grade_id, grade_label, base, amount, created_by) select '2027-02-01', $1, $2, 'x', 1000, 1000, $3", [pB, grade, F]);
+  await call(F, "select submit_salary_month('2027-02-01')");
+  await call(D, "select director_decide_salary_month('2027-02-01', true, null)");
   await call(F, "select confirm_salary_month('2027-02-01')");
   eq((await one("select count(*)::int c from salary_line where person_id=$1 and month='2027-02-01'", [pB])).c, 0, '确认时剔除已离开的人');
   eq((await one("select data->>'removed_left' r from object_event where obj_kind='salary_month' and event='confirmed' order by id desc limit 1")).r, '虚构乙', '事件里写明剔除了谁');
