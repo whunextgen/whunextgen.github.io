@@ -360,4 +360,5 @@ begin
 end $$;
 
 -- ---------- 上线即按当前判定暂停一次 ----------
-select unit_pause_sync();
+-- 以登录身份跑迁移的（如测试里按人回放）跳过，由每小时的定时任务补上
+do $$ begin if app_uid() is null then perform unit_pause_sync(); end if; end $$;
