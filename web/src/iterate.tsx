@@ -1,4 +1,5 @@
 import { routeHash, go } from './bridge';
+import { NameTitle } from './native/personTitle';
 import { useEffect, useRef, useState } from 'react';
 import { personLabel, rpc, useViews, type Me, type PeoplePick, type PersonPick, type Project, type ProjectMember, type ProjectTag } from './api';
 import { ActionDialog, Badge, Empty, Loading, can, day, num, scrollToAnchor, today, type Field } from './ui';
@@ -385,7 +386,7 @@ export function UnitIterate({ unit, me }: { unit: Project; me: Me }) {
           </table></div>)}
         {data.reviews.length > 0 && <>
           <h3 style={{ marginTop: 18 }}>{t('审阅意见')} <span className="h3sub">{tn('其他研究单元的人当日审阅本单元阶段稿提的意见 · {length} 条待采纳', { length: pending.length })}</span></h3>
-          <ul className="path-hist">{[...data.reviews].sort((a, b) => b.day.localeCompare(a.day)).slice(0, 8).map((r) => <li key={r.id}>{day(r.day)} {tn('{author_name} · 第 {seq} 次阶段稿：', { author_name: r.author_name, seq: r.seq })}{r.body}
+          <ul className="path-hist">{[...data.reviews].sort((a, b) => b.day.localeCompare(a.day)).slice(0, 8).map((r) => <li key={r.id}>{day(r.day)} {r.author_name}<NameTitle userId={r.author_id} />{tn(' · 第 {seq} 次阶段稿：', { seq: r.seq })}{r.body}
             {r.adopted_at ? t('（已采纳）') : r.can_adopt && <> <button className="ghost sm" onClick={() => setAct({ title: t('采纳审阅意见'), label: t('采纳'), hint: t('采纳后记入审阅人的「利」；可在下一次研讨会上作为质疑提出。'), fields: [], run: () => rpc('adopt_review', { id: r.id }) })}>{t('采纳')}</button></>}</li>)}</ul></>}
         {lead && <p className="hint">{t('质疑由研讨会组织者在会上记入；负责人为质疑组队、把各人写的收成一篇。')}</p>}
       </section>
