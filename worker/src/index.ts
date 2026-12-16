@@ -4994,6 +4994,16 @@ export default {
         headers: { 'content-type': 'application/json; charset=utf-8', authorization: `Bearer ${tok.tenant_access_token}` },
         body: JSON.stringify({ receive_id: to, msg_type, content: JSON.stringify(content) }),
       }).catch((e) => ({ code: -1, msg: String(e?.message ?? e) }));
+      // 撤回：recall_of 是正则自己发过的那一条（队列编号），按记下的消息编号撤回；撤不成记为失败
+      if (body.recall_of != null && /^\d{1,18}$/.test(String(body.recall_of))) {
+        const [o] = await withUser(env, null, (sql) => sql`select message_id from public.outbox_edit_target(${Number(body.recall_of)}::bigint)`).catch(() => []);
+        const mid = o?.message_id ? String(o.message_id) : null;
+        const rr: any = mid ? await feishu(`/im/v1/messages/${encodeURIComponent(mid)}`, { method: 'DELETE', headers: { authorization: `Bearer ${tok.tenant_access_token}` } })
+          .catch((e) => ({ code: -1, msg: String(e?.message ?? e) })) : null;
+        const err = !mid ? '找不到要撤回的那一条（没发出或没记下消息编号）' : rr?.code === 0 ? null : `未撤回。飞书返回 ${rr?.code}：${String(rr?.msg ?? '').slice(0, 200)}`;
+        results.push([String(m.msg_id), !err, err]);
+        continue;
+      }
       // 原地改（0259）：只改原来那条，改不成记为失败，不另发新消息
       if (body.edit_of != null && /^\d{1,18}$/.test(String(body.edit_of))) {
         const err = await editInPlace(env, { authorization: `Bearer ${tok.tenant_access_token}` }, Number(body.edit_of),
