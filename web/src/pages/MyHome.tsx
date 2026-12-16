@@ -345,7 +345,7 @@ export function MyHome({ me, canUse = true, tab: tab0 = 'today' }: { me: Me; can
     <section className={`hp-sec ${cls}`}><div className="hp-sh"><h2>{title}</h2>{small && <small>{small}</small>}{link}</div>{body}</section>;
 
   // 声望：窄屏在身份下面；宽屏放进身份一栏的右边（概念稿）
-  const repSec = sec('o2', t('声望'), t('八项属性 · 全中心可见 · 只增不减'), <div className="hp-card hp-rep">
+  const repSec = sec('o2', t('声望'), t('八项属性 · 只给本人 · 只增不减'), <div className="hp-card hp-rep">
           {attr ? <div className="rb"><Radar vals={vals} />
             <div className="attrs">{([[t('文章 · 回应质疑所得'), 0], [t('德行 · 嘉许与守时'), 4]] as const).map(([cap, o]) => <div className="ag" key={o}><small>{cap}</small>
               {[0, 1, 2, 3].map((i) => { const k = o + i; return <span key={k}><i>{k < 4 ? AXES[k][1] : VIRTUES[k - 4][1]}</i><b>{n1(vals[k])}</b><em>{gains[k] > 0 ? `+${n1(gains[k])}` : ''}</em></span>; })}</div>)}</div></div>

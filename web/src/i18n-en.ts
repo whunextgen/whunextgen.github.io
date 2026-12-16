@@ -7965,7 +7965,7 @@ export const EN: Record<string, string> = {
   "领取：{0}": "Claim: {0}",
   "现在没有可领的任务。": "No tasks to claim right now.",
   "声望": "Reputation",
-  "八项属性 · 全中心可见 · 只增不减": "Eight attributes · visible centre-wide · never decrease",
+  "八项属性 · 只给本人 · 只增不减": "Eight attributes · visible only to you · never decrease",
   "文章 · 回应质疑所得": "Writing · from answering queries",
   "德行 · 嘉许与守时": "Conduct · commendations and punctuality",
   "属性在本人有在岗档案后显示。": "Attributes show once you have an active personnel record.",
