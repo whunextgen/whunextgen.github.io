@@ -1,0 +1,107 @@
+// 改版外壳的侧栏（web/src/nav.ts sideNav、sideOwner、searchPages、menuPages）。只用虚构的权限组合，不连数据库。核对：
+// 一、一级只有六项：首页、研究、成果、会议、人员、财务，顺序固定；财务的二级按权限是总览、预算、单据、项目、库、设置里的几项；
+// 二、名字一项一个词：不出现「与」「管理」，二级项不超过四个字；最多两级；
+// 三、没有页丢入口：navGroups（六组、纵览页）和 navSide 里本人看得到的每一页，都在侧栏、头像菜单或搜索里，路由许可照旧；
+// 四、侧栏上的每一项打开时高亮在自己身上（sideOwner）；挂在别的项下的页高亮在那一项上。
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import assert from 'node:assert/strict';
+let n = 0;
+
+const ts = createRequire(new URL('../web/package.json', import.meta.url))('typescript');
+const load = (file, mods) => {
+  const js = ts.transpileModule(readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+  const module = { exports: {} };
+  new Function('require', 'module', 'exports', js)((m) => mods[m], module, module.exports);
+  return module.exports;
+};
+const t = (s, v = {}) => s.replace(/\{(\w+)\}/g, (_, k) => String(v[k] ?? ''));
+const { navGroups, navSide, sideNav, sideOwner, searchPages, menuPages } = load('web/src/nav.ts', { './i18n': { t } });
+
+const HR0 = { manage: false, recruit: false, calendar: false, onboarding: false, personnel: false, exits: false };
+const HR1 = { manage: true, recruit: true, calendar: true, onboarding: true, personnel: true, exits: true };
+const ALL = ['audit.read', 'budget.approve', 'budget.evaluate', 'budget.issue', 'budget.review', 'budget.setup', 'card.manage', 'ledger.post', 'rbac.manage', 'read.admin', 'read.finance',
+  'read.legacy', 'read.people', 'read.resource', 'recruit.manage', 'request.process', 'rule.manage', 'salary.read', 'user.manage'];
+// 虚构的几种人：[名字, me, inTopic, hrNav]
+const WHO = [
+  ['成员（不在课题里）', { perms: [], scoped: [], has_salary: false }, false, HR0],
+  ['成员（在课题里，有工资条）', { perms: [], scoped: [], has_salary: true }, true, HR0],
+  ['课题负责人', { perms: ['request.process'], scoped: [], has_salary: true, finmeet: false }, true, HR0],
+  ['单张卡授权', { perms: [], scoped: ['card.read'] }, true, HR0],
+  ['中心助理', { perms: ['budget.evaluate'], scoped: [] }, false, { ...HR0, personnel: true }],
+  ['人事岗', { perms: ['read.people', 'recruit.manage'], scoped: [] }, false, HR1],
+  ['资源岗', { perms: ['read.resource'], scoped: [] }, false, HR0],
+  ['财务岗', { perms: ['read.finance', 'budget.setup', 'ledger.post', 'card.manage', 'salary.read', 'request.process'], scoped: [], finmeet: true }, false, HR0],
+  ['中心负责人', { perms: ALL, scoped: [], finmeet: true, can_notice: true }, true, HR1],
+];
+const TOP = ['首页', '研究', '成果', '会议', '人员', '财务'];
+const FIN = ['总览', '预算', '单据', '项目', '库', '设置'];
+
+for (const [k, me, inTopic, hr] of WHO) {
+  const items = sideNav(me, inTopic, hr);
+  // 一、六项
+  assert.deepEqual(items.map((i) => i.label), TOP, `${k}：一级六项`); n++;
+  const fin = items.find((i) => i.key === 'finance').children.map((c) => c.label);
+  assert.deepEqual(fin, FIN.filter((x) => fin.includes(x)), `${k}：财务二级按「总览、预算、单据、项目、库、设置」的顺序`); n++;
+  assert.ok(fin.every((x) => FIN.includes(x)), `${k}：财务二级只有这六种（${fin.join('、')}）`); n++;
+  // 二、起名
+  for (const it of items) {
+    for (const c of it.children) {
+      assert.ok(!/与|管理/.test(c.label), `${k}：「${c.label}」不用「与」「管理」`); n++;
+      assert.ok(c.label.length <= 4, `${k}：「${c.label}」一项一个词`); n++;
+      assert.ok(!('children' in c), `${k}：最多两级`); n++;
+    }
+    const hrefs = it.children.map((c) => c.href);
+    assert.equal(new Set(hrefs).size, hrefs.length, `${k}：「${it.label}」下没有重复的项`); n++;
+  }
+  // 三、没有页丢入口
+  const allowed = [...navGroups(me, inTopic, hr).flatMap((g) => [[g.home, g.title], ...g.pages, ...g.more]), ...navSide(me, inTopic)].map(([to]) => to);
+  const reach = new Set([...items.flatMap((i) => [i.href, ...i.children.map((c) => c.href)]), ...menuPages(me).map(([to]) => to), ...searchPages(me, inTopic, hr).flatMap((g) => g.pages.map(([to]) => to))]);
+  for (const to of allowed) { assert.ok(reach.has(to), `${k}：${to} 在侧栏、头像菜单或搜索里`); n++; }
+  // 侧栏、搜索里的页都是许可的地址（不多出看不到的页）
+  for (const to of reach) { assert.ok(allowed.includes(to), `${k}：${to} 是本人看得到的页`); n++; }
+  // 四、高亮
+  for (const it of items) for (const c of it.children) {
+    const o = sideOwner(c.href, items);
+    assert.equal(o.top, it.key, `${k}：打开「${it.label} › ${c.label}」高亮在${it.label}`); n++;
+    assert.equal(o.child, c.href, `${k}：打开「${it.label} › ${c.label}」高亮在${c.label}`); n++;
+  }
+}
+
+// 权限：财务二级
+const fin = (k) => sideNav(...WHO.find(([x]) => x === k).slice(1)).find((i) => i.key === 'finance').children.map((c) => c.label);
+assert.deepEqual(fin('财务岗'), FIN, '财务岗：财务下六项全有'); n++;
+assert.deepEqual(fin('成员（不在课题里）'), ['总览', '单据'], '不在课题里的成员：总览和单据（只有报销咨询一栏）'); n++;
+assert.deepEqual(fin('成员（在课题里，有工资条）'), ['总览', '单据', '库'], '课题里的成员：总览、单据、库'); n++;
+assert.deepEqual(fin('中心助理'), ['总览', '预算', '单据'], '中心助理：预算只看第 03 步评定'); n++;
+// 人员：看得到档案的进档案，其他人进本人的人事汇总
+const ppl = (k) => sideNav(...WHO.find(([x]) => x === k).slice(1)).find((i) => i.key === 'people');
+assert.equal(ppl('人事岗').href, '/people', '人事岗：人员进人员档案'); n++;
+assert.equal(ppl('成员（不在课题里）').href, '/hr/summary', '成员：人员进本人的人事汇总'); n++;
+assert.deepEqual(ppl('人事岗').children.map((c) => c.label), ['档案', '汇总', '加入', '招录', '入职', '考核', '离职'], '人事岗：人员下的项'); n++;
+// 挂在别的项下的页
+const dir = WHO.find(([x]) => x === '中心负责人');
+const items = sideNav(...dir.slice(1));
+for (const [to, top, child] of [['/school', 'finance', '/requests'], ['/token', 'finance', '/s-finance'], ['/staff', 'finance', '/s-finance'], ['/s-fund', 'finance', '/funds'], ['/s-res', 'finance', '/resource'],
+  ['/s-system', 'finance', '/admin'], ['/s-center', 'meet', null], ['/profile', 'people', null], ['/tasks', 'home', '/tasks'], ['/', 'home', null]]) {
+  assert.deepEqual(sideOwner(to, items), { top, child }, `${to} 高亮在 ${top}${child ? ' › ' + child : ''}`); n++;
+}
+for (const to of ['/path', '/account', '/agent', '/feedback', '/guide']) { assert.deepEqual(sideOwner(to, items), { top: null, child: null }, `${to} 在头像菜单，侧栏不高亮`); n++; }
+// 头像菜单
+assert.deepEqual(menuPages({ perms: [], has_salary: true }).map(([, l]) => l), ['成长主线', '账号', '工资条', '智能体接入', '反馈', '使用指南'], '头像菜单：本人的页'); n++;
+assert.ok(!menuPages({ perms: ['salary.read'], has_salary: true }).some(([to]) => to === '/salary'), '有工资权限的人工资在财务总览，不在头像菜单'); n++;
+
+// 外壳：去掉面包屑、侧栏和工具栏用新组件
+const shell = readFileSync('web/src/app/Shell.tsx', 'utf8');
+assert.ok(!/Breadcrumb/.test(shell), '外壳不再有面包屑'); n++;
+assert.ok(shell.includes('<AppSidebar') && shell.includes('<Toolbar'), '外壳用新的侧栏和工具栏'); n++;
+const bar = readFileSync('web/src/app/Toolbar.tsx', 'utf8');
+for (const k of ['⌘K', 'J / K', '↩', '⌘↩', '⌘[', '⌘/']) { assert.ok(bar.includes(`'${k}'`), `快捷键一览有 ${k}`); n++; }
+for (const k of ['外观', '文字大小', '键盘快捷键']) { assert.ok(bar.includes(`t('${k}')`), `头像菜单有「${k}」`); n++; }
+
+// 英文词典里有侧栏上的名字
+const en = readFileSync('web/src/i18n-en.ts', 'utf8');
+const names = new Set(WHO.flatMap(([, me, inTopic, hr]) => sideNav(me, inTopic, hr).flatMap((i) => [i.label, ...i.children.map((c) => c.label)])));
+for (const l of [...names, '我的', '外观', '文字大小', '键盘快捷键', '搜索']) { assert.ok(en.includes(`\n  ${JSON.stringify(l)}:`), `英文词典里少了「${l}」`); n++; }
+
+console.log(`shell-nav：${n} 项断言全部通过`);

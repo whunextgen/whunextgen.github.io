@@ -1,14 +1,14 @@
-// 外壳（shadcn/ui）：登录、边栏六组、顶栏、窄屏抽屉与底部五个入口、反馈按钮、全站名称与配色、登录即签到、新人信息收集的跳转。
-// 数据和行为与改版前相同（登录信息经 TanStack Query 取，导航按 nav.ts），只是界面换成 shadcn 的 Sidebar、Sheet、DropdownMenu、Dialog、Sonner。
-import { Component, Suspense, createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+// 外壳（shadcn/ui）：登录、侧栏（app/Sidebar.tsx）、工具栏和头像菜单、搜索与快捷键（app/Toolbar.tsx）、窄屏底部入口、反馈按钮、全站名称与配色、登录即签到、新人信息收集的跳转。
+// 改版（12-16）：侧栏一级六项加「我的」，去掉面包屑；工具栏左边标题加一行状态，右边分组按钮、搜索、主操作、头像。路由和权限照旧（nav.ts navGroups），侧栏只是换了摆法（nav.ts sideNav）。
+import { Component, Suspense, createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useRouterState } from '@tanstack/react-router';
-import { BookOpen, ChevronsUpDown, CircleUser, Languages, GraduationCap, Home, LayoutGrid, ListTodo, LogOut, Monitor, Moon, Plus, Sun, UserRound } from 'lucide-react';
+import { Home, LayoutGrid, ListTodo, Plus, UserRound } from 'lucide-react';
 import { cn } from 'cn';
-import { ApiError, logout, markPresence, queryClient, rpc, viewKey, viewQuery, type Me, type Project, type ProjectTag } from '../api';
-import { ROLE, today } from '../ui';
+import { ApiError, markPresence, queryClient, viewKey, viewQuery, type Me, type Project, type ProjectTag } from '../api';
+import { today } from '../ui';
 import { routeInfo, useMoved, type ShellState } from '../main';
-import type { HrNav } from '../nav';
+import { menuPages, searchPages, sideNav, sideOwner, type HrNav } from '../nav';
 import { applySitePalette } from '../palettes';
 import { PaletteTrialBar } from '../pages/Palette';
 import { FeedbackButton } from '../feedback';
@@ -16,17 +16,14 @@ import { lang, setLang, t, tn } from '../i18n';
 import { go } from '../bridge';
 import { Legacy } from '@/components/legacy';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Breadcrumb, BreadcrumbItem, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger, useSidebar } from '@/components/ui/sidebar';
+import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { ActDialog, Panel } from '@/native/kit';
-import { useTheme, type Theme } from '@/lib/theme';
-
-declare const __APP_VERSION__: string;
+import { Panel } from '@/native/kit';
+import { useIsMobile } from '@/hooks/use-mobile';
+import { AppSidebar, type MineItem } from './Sidebar';
+import { SearchProvider, ToolsProvider, Toolbar } from './Toolbar';
 
 // 标志：甲骨文「正」，上为囗（城邑），下为止（脚）
 export const Mark = ({ size = 26 }: { size?: number }) => (
@@ -107,7 +104,8 @@ export const useShell = () => { const s = useContext(ShellCtx); if (!s) throw ne
 
 const NO_HR: HrNav = { manage: false, recruit: false, calendar: false, onboarding: false, personnel: false, exits: false };
 const ME_FRESH = 60_000;   // 本人信息和人事入口：切换页面、回到窗口时刷新，但一分钟内刷过的不再取（0612，减轻数据库负担）
-const initial = (name: string) => name.trim().slice(-2);
+// iPad 宽度（768–1099）侧栏默认收起
+const SIDE_OPEN_AT = 1100;
 
 export function Shell({ children }: { children: ReactNode }) {
   const route = useRoute();
@@ -171,148 +169,57 @@ export function Shell({ children }: { children: ReactNode }) {
   }
 
   const shell: ShellState = { me, inTopic, hrNav: hrQ.data?.[0] ?? NO_HR, canNotice: !!noticeQ.data?.[0]?.can_notice, finmeet: !!finmeetQ.data?.[0]?.member, liveKind };
+  return <ShellCtx.Provider value={shell}><Frame shell={shell} route={route} pageKey={pageKey} siteName={siteName} projects={projQ.data} tags={tagQ.data}>{children}</Frame></ShellCtx.Provider>;
+}
+
+// 本人的课题（本人负责的；project.mine 是「能改」，财务岗全都能改，不用它）和研究单元（负责或在名单里、没结束的），列在侧栏「我的」和搜索里
+function mineItems(uid: string, projects: Project[] | undefined, tags: ProjectTag[] | undefined): (MineItem & { ids: string[] })[] {
+  if (!projects || !tags) return [];
+  const waiting = new Set(tags.filter((tv) => tv.proposed).map((tv) => tv.id));
+  const ok = projects.filter((p) => p.active && !waiting.has(p.id));
+  const topics = ok.filter((p) => p.layer === 'big' && p.owner_id === uid).map((p) => ({ href: `/topic/${encodeURIComponent(p.code || p.id)}`, label: p.name, kind: 'topic' as const, ids: [p.id, p.code].filter(Boolean) }));
+  const units = ok.filter((p) => p.layer === 'paper' && (p.owner_id === uid || p.member) && p.unit_status !== 'ended').map((p) => ({ href: `/unit/${p.id}`, label: p.name, kind: 'unit' as const, ids: [p.id] }));
+  return [...topics, ...units];
+}
+
+function Frame({ shell, route, pageKey, siteName, projects, tags, children }: { shell: ShellState; route: string; pageKey: string; siteName: string | null; projects?: Project[]; tags?: ProjectTag[]; children: ReactNode }) {
+  const { me, inTopic, hrNav } = shell;
+  const mobile = useIsMobile();
   const info = routeInfo(route, shell);
-  const { group, title, canUse, current } = info;
+  const { title: pageTitle, canUse, current, navMe, topicR, unitR } = info;
+  const items = useMemo(() => sideNav(navMe, inTopic, hrNav), [navMe.perms, navMe.scoped, navMe.has_salary, navMe.can_notice, navMe.finmeet, inTopic, hrNav]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const owner = sideOwner(current, items);
+  const mine = useMemo(() => mineItems(me.id, projects, tags), [me.id, projects, tags]);
+  const menu = menuPages(navMe);
+  const search = useMemo(() => {
+    const groups = searchPages(navMe, inTopic, hrNav);
+    return { groups: mine.length ? [{ section: t('我的'), pages: mine.map((m): [string, string] => [m.href, m.label]) }, ...groups] : groups };
+  }, [navMe.perms, navMe.scoped, navMe.has_salary, navMe.can_notice, navMe.finmeet, inTopic, hrNav, mine]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // 课题页、研究单元主页：本人的那一项在「我的」里高亮，标题用它的名字
+  const mineHit = topicR ? mine.find((m) => m.kind === 'topic' && m.ids.includes(topicR.id)) : unitR ? mine.find((m) => m.kind === 'unit' && m.ids.includes(unitR[1])) : undefined;
+  const title = mineHit?.label ?? (current === '/' ? t('首页') : topicR ? t('课题') : unitR ? t('研究单元') : pageTitle);
+  const financeOpen = items.find((i) => i.key === 'finance')!.children.some((c) => c.href === '/funds');
+  const [defaultOpen] = useState(() => typeof window === 'undefined' || window.innerWidth >= SIDE_OPEN_AT);
   return (
-    <ShellCtx.Provider value={shell}>
-      <TooltipProvider delayDuration={300}>
-        <SidebarProvider>
-          <AppSidebar info={info} me={me} siteName={siteName} pageKey={pageKey} />
-          <SidebarInset className="min-w-0">
-            <Legacy><PaletteTrialBar /></Legacy>
-            <header className="sticky top-0 z-20 flex h-13 shrink-0 items-center gap-2 border-b bg-background/85 px-3 backdrop-blur-md md:px-6">
-              <SidebarTrigger className="-ml-1" />
-              <span aria-hidden className="mr-1 h-4 w-px bg-border" />
-              <Breadcrumb className="min-w-0 flex-1">
-                <BreadcrumbList className="flex-nowrap">
-                  {group && <><BreadcrumbItem className="hidden shrink-0 sm:inline-flex"><a href={group.home} className="hover:text-foreground">{group.label}</a></BreadcrumbItem><BreadcrumbSeparator className="hidden sm:block" /></>}
-                  <BreadcrumbItem className="min-w-0"><BreadcrumbPage className="truncate font-semibold">{title}</BreadcrumbPage></BreadcrumbItem>
-                </BreadcrumbList>
-              </Breadcrumb>
-              <time className="hidden font-mono text-xs text-muted-foreground tabular-nums sm:inline" title={t('北京时间')}>{today()}</time>
-              <LangButton className="hidden md:inline-flex" />
-              <UserMenu me={me} compact />
-            </header>
-            <div className="mx-auto w-full min-w-0 max-w-[1480px] flex-1 px-4 pb-24 md:px-8 md:pb-12">
-              <PageGuard key={pageKey}><Suspense fallback={<Wait />}>{children}</Suspense></PageGuard>
-            </div>
-            <Legacy><FeedbackButton me={me} title={title} /></Legacy>
-            <TabBar current={current} route={route} canUse={canUse} />
-            <footer className="hidden flex-wrap justify-between gap-3 border-t px-8 py-3.5 text-xs text-muted-foreground md:flex">
-              <span>{t('项目 · 经费卡 · 课题 · 研究单元')}</span><span>{t('决算数以学校正式入账为准')}</span>
-            </footer>
-          </SidebarInset>
-        </SidebarProvider>
-        <Toaster position="top-center" richColors closeButton />
-      </TooltipProvider>
-    </ShellCtx.Provider>
-  );
-}
-
-type Info = ReturnType<typeof routeInfo>;
-
-function AppSidebar({ info, me, siteName, pageKey }: { info: Info; me: Me; siteName: string | null; pageKey: string }) {
-  const { groups, current, inGroup } = info;
-  const { setOpenMobile, isMobile } = useSidebar();
-  useEffect(() => { setOpenMobile(false); }, [pageKey, setOpenMobile]);
-  return (
-    <Sidebar>
-      <SidebarHeader>
-        <a href="/" className="flex items-center gap-2.5 rounded-lg px-2 py-2 hover:bg-sidebar-accent/60">
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-[9px] bg-brand text-white"><Mark size={22} /></span>
-          <span className="min-w-0 leading-tight"><b className="block text-sm font-semibold">{siteName && siteName !== '正则' ? siteName : t('正则')}</b><span className="block text-[11px] text-muted-foreground">{t('CLAIN 中台')}</span></span>
-        </a>
-      </SidebarHeader>
-      <SidebarContent className="gap-0">
-        <nav aria-label={t('导航')}>
-          {groups.map((g) => (
-            <SidebarGroup key={g.key} className="py-1.5">
-              <SidebarGroupLabel asChild className="h-7 justify-between text-[12.5px] text-sidebar-foreground">
-                <a href={g.home} aria-current={g.home === current ? 'page' : undefined} className={cn('hover:bg-sidebar-accent/60', g.home === current && 'bg-sidebar-accent text-sidebar-accent-foreground')}>
-                  <b className="font-semibold tracking-wide">{g.label}</b><i className={cn('font-mono text-[11px] not-italic text-muted-foreground', inGroup(g) && 'text-brand')}>{t('纵览')}</i>
-                </a>
-              </SidebarGroupLabel>
-              {g.note && <p className="px-2 pb-1 text-xs leading-snug text-muted-foreground">{g.note}</p>}
-              <SidebarMenu>
-                {g.pages.map(([to, label]) => (
-                  <SidebarMenuItem key={to}>
-                    <SidebarMenuButton asChild isActive={current === to} className="h-8 data-[active=true]:bg-sidebar-accent data-[active=true]:font-semibold data-[active=true]:text-sidebar-accent-foreground">
-                      <a href={to} aria-current={current === to ? 'page' : undefined}>{label}</a>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                ))}
-              </SidebarMenu>
-            </SidebarGroup>
-          ))}
-        </nav>
-      </SidebarContent>
-      <SidebarFooter className="border-t">
-        <UserMenu me={me} />
-        <div className="flex items-center justify-between px-2 text-[11px] text-muted-foreground tabular-nums">
-          <span>{t('正则 v')}{__APP_VERSION__}</span>
-          {isMobile && <LangButton className="h-6" />}
-        </div>
-      </SidebarFooter>
-    </Sidebar>
-  );
-}
-
-// 本人：头像、身份；菜单里有账号、学术主页、信息收集、使用指南、显示（浅色 / 深色 / 跟随系统）、语言、退出
-function UserMenu({ me, compact }: { me: Me; compact?: boolean }) {
-  const [scholar, setScholar] = useState(false);
-  const { theme, setTheme } = useTheme();
-  const setMe = (m: Me) => queryClient.setQueryData(viewKey('me'), [m]);
-  const avatar = (
-    <Avatar className="size-8 rounded-lg">
-      {me.avatar_url && <AvatarImage src={me.avatar_url} alt="" referrerPolicy="no-referrer" />}
-      <AvatarFallback className="rounded-lg bg-brand-soft text-xs text-brand">{initial(me.name)}</AvatarFallback>
-    </Avatar>
-  );
-  return (
-    <>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          {compact ? (
-            <Button variant="ghost" size="icon" className="size-9 rounded-lg md:hidden" aria-label={t('本人')}>{avatar}</Button>
-          ) : (
-            <SidebarMenuButton size="lg" className="data-[state=open]:bg-sidebar-accent">
-              {avatar}
-              <span className="grid min-w-0 flex-1 text-left leading-tight"><b className="truncate text-sm font-semibold">{me.name}</b><span className="truncate text-[11px] text-muted-foreground">{me.rank_label ?? ROLE[me.role]}</span></span>
-              <ChevronsUpDown className="ml-auto size-4 opacity-60" />
-            </SidebarMenuButton>
-          )}
-        </DropdownMenuTrigger>
-        <DropdownMenuContent className="min-w-56 rounded-lg" side={compact ? 'bottom' : 'top'} align="end">
-          <DropdownMenuLabel className="font-normal"><b className="block text-sm">{me.name}</b><span className="text-xs text-muted-foreground">{me.rank_label ?? ROLE[me.role]}</span></DropdownMenuLabel>
-          <DropdownMenuSeparator />
-          <DropdownMenuGroup>
-            <DropdownMenuItem asChild><a href="/account"><CircleUser />{t('账号')}</a></DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => setScholar(true)} title={me.scholar_url ?? t('填写本人的谷歌学术主页')}><GraduationCap />{t('学术主页')}</DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => go('/profile/self')} title={t('补充本人资料并同步人员档案')}><UserRound />{t('信息收集')}</DropdownMenuItem>
-            <DropdownMenuItem asChild><a href="/guide"><BookOpen />{t('使用指南')}</a></DropdownMenuItem>
-          </DropdownMenuGroup>
-          <DropdownMenuSeparator />
-          <DropdownMenuSub>
-            <DropdownMenuSubTrigger>{theme === 'dark' ? <Moon /> : theme === 'system' ? <Monitor /> : <Sun />}{t('显示')}</DropdownMenuSubTrigger>
-            <DropdownMenuSubContent>
-              <DropdownMenuRadioGroup value={theme} onValueChange={(v) => setTheme(v as Theme)}>
-                <DropdownMenuRadioItem value="light">{t('浅色')}</DropdownMenuRadioItem>
-                <DropdownMenuRadioItem value="dark">{t('深色')}</DropdownMenuRadioItem>
-                <DropdownMenuRadioItem value="system">{t('跟随系统')}</DropdownMenuRadioItem>
-              </DropdownMenuRadioGroup>
-            </DropdownMenuSubContent>
-          </DropdownMenuSub>
-          <DropdownMenuItem onSelect={() => setLang(lang === 'en' ? 'zh' : 'en')}><Languages />{lang === 'en' ? '中文' : 'English'}</DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem variant="destructive" onSelect={() => logout().finally(() => location.reload())}><LogOut />{t('退出')}</DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      {scholar && <ActDialog title={t('谷歌学术主页')} submitLabel={t('保存')}
-        hint={t('填写本人谷歌学术个人主页的链接，课题列表和成员名单里随姓名显示。参与双选的博士须填写。留空即清除。')}
-        fields={[{ name: 'url', label: t('链接，形如 https://scholar.google.com/citations?user=…'), value: me.scholar_url ?? '', required: false }]}
-        onSubmit={(v) => rpc('set_scholar_url', { url: v.url }).then(() => setMe({ ...me, scholar_url: v.url.trim() || null }))}
-        onClose={() => setScholar(false)} />}
-    </>
+    <TooltipProvider delayDuration={300}>
+      <SearchProvider value={search}>
+        <ToolsProvider>
+          <SidebarProvider defaultOpen={defaultOpen} className="zz-shell">
+            <AppSidebar items={items} owner={owner} mine={mine} mineOn={mineHit?.href ?? null} siteName={siteName} pageKey={pageKey} financeOpen={financeOpen} mark={<Mark size={18} />} />
+            <SidebarInset className="min-w-0 bg-transparent">
+              <Legacy><PaletteTrialBar /></Legacy>
+              <Toolbar me={me} title={title} menu={menu} mobile={mobile} />
+              <main className="mx-auto w-full min-w-0 max-w-[1480px] flex-1 px-4 pb-24 md:px-8 md:pb-12">
+                <PageGuard key={pageKey}><Suspense fallback={<Wait />}>{children}</Suspense></PageGuard>
+              </main>
+              <Legacy><FeedbackButton me={me} title={pageTitle} /></Legacy>
+              <TabBar current={current} route={route} canUse={canUse} />
+            </SidebarInset>
+          </SidebarProvider>
+          <Toaster position="top-center" richColors closeButton />
+        </ToolsProvider>
+      </SearchProvider>
+    </TooltipProvider>
   );
 }
 

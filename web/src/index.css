@@ -247,3 +247,19 @@ html[data-text="4"] { font-size: 19px; }
   [data-legacy] .feedback-fab { bottom: calc(70px + env(safe-area-inset-bottom)); }
   [data-legacy] .feedback-toast { bottom: calc(118px + env(safe-area-inset-bottom)); }
 }
+
+/* 外壳（改版 12-16）：侧栏是浮在窗口里的玻璃层，背后一抹朱红；选中行是灰色填充、图标朱红 */
+@layer components {
+  .zz-side[data-slot=sidebar-container] {
+    background: linear-gradient(160deg, color-mix(in srgb, var(--brand) 10%, transparent), color-mix(in srgb, var(--zz-label) 4%, transparent) 40%, transparent 70%);
+  }
+  .zz-side > [data-slot=sidebar-inner] {
+    border-radius: 11px;
+    background: var(--glass);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+    box-shadow: inset 0 0 0 .5px var(--glass-edge), 0 0 0 .5px var(--zz-sep);
+  }
+  .zz-side-btn { height: 2rem; font-size: var(--zz-body); border-radius: 6px; }
+  .zz-side-btn[data-active=true] { background: var(--zz-fill-2); font-weight: 500; color: var(--zz-label); }
+}
