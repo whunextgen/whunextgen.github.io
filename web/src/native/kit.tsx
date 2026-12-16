@@ -144,6 +144,15 @@ function FieldInput({ f, value, set }: { f: Field; value: string; set: (v: strin
     );
   }
   if (f.type === 'multi') return <MultiPick f={f} value={value} set={set} />;
+  if (f.type === 'radio') {
+    return (
+      <fieldset className="grid gap-2" role="radiogroup" data-radio={f.name}>
+        <legend className="mb-1 text-sm font-medium">{f.label}</legend>
+        {(f.options ?? []).map(([v, label]) => (
+          <label key={v} className="flex items-start gap-2 text-sm"><input type="radio" className="mt-1" name={id} value={v} checked={value === v} onChange={() => set(v)} /><span>{label}</span></label>))}
+      </fieldset>
+    );
+  }
   return (
     <UiField>
       <FieldLabel htmlFor={id}>{f.label}{!required && <span className="font-normal text-muted-foreground">{t('（选填）')}</span>}</FieldLabel>

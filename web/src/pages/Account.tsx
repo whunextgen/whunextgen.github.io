@@ -63,7 +63,8 @@ export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards
   const topicOf = (l: LineExec) => { const p = proj.get(l.project_id); return p?.parent_id && p.layer === 'paper' ? proj.get(p.parent_id) ?? p : p; };
   const issuedOf = new Map(topics.map((tv) => [tv.project_id, tv]));
   // 评定完成后（fixed）已核算完成的课题先撤回核算再改；登记学校下达后（issued）复盘调增的行照常补放
-  const locked = (l: LineExec) => !editable || !!l.rejected_at || (y.stage === 'fixed' && !!issuedOf.get(topicOf(l)?.id ?? '')?.issued_at);
+  // 学校驳回后待重放的行（0641）：所在课题已核算完成也可以放、驳回
+  const locked = (l: LineExec) => !editable || !!l.rejected_at || (y.stage === 'fixed' && !l.school_hold && !!issuedOf.get(topicOf(l)?.id ?? '')?.issued_at);
 
   // 已保存的放法：同一项目·科目合成一份（挂了卡的写卡号）
   const saved = useMemo(() => {
@@ -271,7 +272,7 @@ export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards
       <tr key={`${l.id}|${i}|${k}`} className={[k > 0 ? 'subrow' : '', d ? 'dirty' : ''].join(' ').trim() || undefined} data-line={l.id}>
         <td>{k === 0 && editable && !dis && <input type="checkbox" checked={sel.has(l.id)} aria-label={t('选中')} onChange={(e) => { const s = new Set(sel); if (e.target.checked) s.add(l.id); else s.delete(l.id); setSel(s); }} />}</td>
         <td>{k === 0 && showTopic && <>{tp?.name ?? '—'}<span className="sub2">{tp?.code}</span></>}</td>
-        <td className="wrap">{k === 0 && <>{l.purpose}{replayOf(l) && <> <Badge tone="warn">{t('待重放')}</Badge></>}{planOf(l)}{unmappedNote(l)}</>}</td>
+        <td className="wrap">{k === 0 && <>{l.purpose}{replayOf(l) && <> <Badge tone="warn">{t('待重放')}</Badge></>}{l.school_hold && <> <Badge tone="bad">{t('学校驳回 · 待重放')}</Badge><span className="sub2 blk" data-hold="1">{l.hold_note}</span></>}{planOf(l)}{unmappedNote(l)}</>}</td>
         <td>{k === 0 && (cat.get(l.category_id) ?? '—')}</td>
         <td className="r">{k === 0 && <>{money(l.fixed)}{r > 0.005 && <span className="sub2 neg">{t('还差')} {money(r)}</span>}{r < -0.005 && <span className="sub2 neg">{t('超出')} {money(-r)}</span>}</>}</td>
         <td><select value={p.fp} disabled={dis} onChange={(e) => editPart(l, i, { fp: e.target.value })} aria-label={t('项目')}>
@@ -381,7 +382,7 @@ export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards
   }
   if (rejected.length > 0) body.push(<tbody key="rejected" id="acct-rejected">
     {head(t('已驳回'), t('{0} 行，挡着核算完成：等课题负责人调整、审核通过后再放', { 0: rejected.length }))}
-    {rejected.map((l) => { const tp = topicOf(l), pa = pendingOf(l.id), ra = returnedOf(l.id), open = editable && y.stage === 'fixed' && !(issuedOf.get(tp?.id ?? '')?.issued_at); return (
+    {rejected.map((l) => { const tp = topicOf(l), pa = pendingOf(l.id), ra = returnedOf(l.id), open = editable && y.stage === 'fixed' && (!!l.school_hold || !(issuedOf.get(tp?.id ?? '')?.issued_at)); return (
       <tr key={l.id} data-line={l.id} data-rejected="1"><td /><td>{tp?.name ?? '—'}<span className="sub2">{tp?.code}</span></td><td className="wrap">{l.purpose}</td><td>{cat.get(l.category_id) ?? '—'}</td>
         <td className="r">{money(l.fixed)}</td>
         <td colSpan={3} className="wrap"><Badge tone="bad">{t('已驳回')}</Badge> {l.reject_note}<span className="sub2">{l.rejected_by_name ?? ''} {day(l.rejected_at)}</span>

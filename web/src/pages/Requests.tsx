@@ -131,6 +131,7 @@ function NewRequest({ cards, subjects, types, picks, units, canCard, onDone }: {
   // 仅财务岗办理的支出类型（如 API 充值）：中心统一充值，课题不提交；使用接口额度走资源申领，计入课题预算、不动经费卡
   const financeOnly = !!type?.finance_only;
   const blocked = financeOnly && !canCard;
+  const held = byLine && !!pickedLine?.hold_note;   // 学校驳回后待重放的行暂停提新支出（0641）
   const set = (patch: Partial<typeof v>) => setV({ ...v, ...patch });
   const setPart = (i: number, patch: Partial<Part>) => setParts(parts.map((p, j) => (j === i ? { ...p, ...patch } : p)));
   const total = parts.reduce((s, p) => s + num(p.amount), 0);
@@ -171,7 +172,7 @@ function NewRequest({ cards, subjects, types, picks, units, canCard, onDone }: {
             </select></label>
           <label className="field"><span>{t('预算行')}</span>
             <select required value={line.id} disabled={!line.project} onChange={(e) => { setLine({ ...line, id: e.target.value }); setItem(''); }}>
-              <option value="">{line.project ? t('请选择') : t('请先选择课题')}</option>{picks.filter((x) => x.project_id === line.project).map((x) => <option key={x.id} value={x.id}>{x.category_name} · {x.purpose}{x.remaining != null ? t('（剩余 {0}）', { 0: money(x.remaining) }) : ''}</option>)}
+              <option value="">{line.project ? t('请选择') : t('请先选择课题')}</option>{picks.filter((x) => x.project_id === line.project).map((x) => <option key={x.id} value={x.id}>{x.category_name} · {x.purpose}{x.remaining != null ? t('（剩余 {0}）', { 0: money(x.remaining) }) : ''}{x.hold_note ? t('（暂停）') : ''}</option>)}
             </select>{pickedLine && (pickedLine.block || pickedLine.issued_at) && <span className="sub2" data-block={pickedLine.block ? '1' : undefined}>{[pickedLine.issued_at && t('{0} 核算完成', { 0: day(pickedLine.issued_at) }), pickedLine.block].filter(Boolean).join(t('；'))}</span>}</label>
           {pickedLine?.asset && <label className="field"><span>{t('资源计划里的哪一项')}</span>
             <select required value={item} onChange={(e) => setItem(e.target.value)}>
@@ -236,7 +237,7 @@ function NewRequest({ cards, subjects, types, picks, units, canCard, onDone }: {
         {block.holders.length > 0 && <div className="sub2">{(block.task_ids ?? []).length > 0
           ? t('已转给 {0} 办理（建了任务）。办好后再提交。', { 0: block.holders.map((h) => h.name).join(t('、')) })
           : t('办理人：{0}', { 0: block.holders.map((h) => h.name).join(t('、')) })}</div>}</div>}
-      <div className="actions"><button type="submit" disabled={busy || blocked} title={blocked ? t('这类支出由财务岗统一办理；使用接口额度请到资源申领') : undefined}>{busy ? t('提交中…') : t('提交申请')}</button></div>
+      <div className="actions"><button type="submit" disabled={busy || blocked || held} title={blocked ? t('这类支出由财务岗统一办理；使用接口额度请到资源申领') : held ? t('这一行暂停提新支出：学校驳回，等财务岗重放') : undefined}>{busy ? t('提交中…') : t('提交申请')}</button></div>
     </form>
   );
 }

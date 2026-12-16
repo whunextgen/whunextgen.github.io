@@ -233,7 +233,8 @@ export interface CardIncome { id: string; card_id: string; posted_on: string; vo
 export interface CardSchoolSubject { card_id: string; subject_id: string; school_name: string; school_code: string | null; n: number; amount: string }
 // 项目：额度和期限在这里；每年下来的经费是它下面当年的一张经费卡
 // 第 04 步整年核算（0640）：还差几个课题、几行没放好，API 充值哪几个季度不对，待核算、已核算几个课题，有没有支出
-export interface BudgetAccountYear { year: number; stage: string; topics: number; lines: number; api: string[]; todo: number; done: number; used: boolean; can_complete: boolean; can_reopen: boolean }
+export interface BudgetAccountYear { year: number; stage: string; topics: number; lines: number; api: string[]; todo: number; done: number; used: boolean; can_complete: boolean; can_reopen: boolean;
+  version?: number; held?: number; held_open?: number; held_reason?: string | null }   // 第几版、学校驳回待重放几行、其中没放好的、原因（0641）
 export interface BudgetPlan { year: number; published: boolean; plan_at: string | null; plan_by_name: string | null; total: string | null; modules: string | null; tiers: string }
 export interface BudgetSource { year: number; fund_project_id: string; amount: string; note: string | null }
 // 预算方案直接给某课题确定的金额（如中心公共开支）：name、code 是课题的名称和编号
@@ -471,7 +472,8 @@ export interface SchoolProject { year: number; fund_project_id: string; fund_pro
 export interface SchoolApply { year: number; fund_project_id: string; fund_project_name: string; subject_id: string; subject_name: string; sort: number; placed: string; applied: string | null; issued: string | null }
 // 学校驳回或少给（0354，api.school_apply_reject）：05 报学校之后、06 登记下达之前登记；再报学校或登记下达时了结
 export interface SchoolReject { id: string; year: number; fund_project_id: string; project_name: string; kind: 'rejected' | 'reduced'; note: string; amount: string | null;
-  registered_by_name: string | null; registered_at: string; resolved_at: string | null; resolve_note: string | null; open: boolean }
+  registered_by_name: string | null; registered_at: string; resolved_at: string | null; resolve_note: string | null; open: boolean;
+  scope?: 'project' | 'year' | null; reaccount_n?: number | null }   // 重新核算的范围、第几版核算完成（0641）
 // 设备行的资源计划（0313，api.line_item）
 export interface LineItem { id: string; line_id: string; year: number; line_project_id: string; topic_id: string; line_purpose: string; sort: number; resource_id: string | null; resource_name: string | null;
   name: string; spec: string | null; qty: string; unit_price: string; amount: string; unit_id: string | null; unit_code: string | null; unit_name: string | null; note: string | null;
@@ -500,7 +502,8 @@ export interface ProjectBudget { id: string; year: number; project_id: string; s
 export interface BudgetLine { id: string; budget_id: string; year: number; project_id: string; category_id: string; purpose: string; q1: string; q2: string; q3: string; q4: string;
   declared: string; applied: string | null; adjust_note: string | null; fixed: string | null;
   resource_id: string | null; resource_name: string | null; resource_kind: 'api' | 'asset' | null; resource_unit: string | null; plan_qty: string | null;
-  rejected_at?: string | null; reject_note?: string | null; rejected_by_name?: string | null }   // 第 04 步核算时驳回（0309）
+  rejected_at?: string | null; reject_note?: string | null; rejected_by_name?: string | null;   // 第 04 步核算时驳回（0309）
+  school_hold?: boolean; hold_note?: string | null }   // 学校驳回后待重放、暂停提新支出（0641）
 export interface ResourcePlan { id: string; year: number; project_id: string; project_code: string; project_name: string; category_name: string; purpose: string;
   resource_id: string; resource_name: string; kind: 'api' | 'asset'; unit: string | null; plan_qty: string; asked: string; granted: string; open: boolean; project_kind: 'project' | 'public' }
 export interface CategorySubject { category_id: string; subject_id: string }
@@ -509,7 +512,7 @@ export interface BudgetAlloc { id: string; line_id: string; year: number; projec
   subject_id: string; subject_name: string; amount: string; used: string; actual: string; fund_project_id: string; fund_project_name: string }
 export interface LineExec { id: string; year: number; project_id: string; category_id: string; purpose: string; q1: string; q2: string; q3: string; q4: string;
   fixed: string | null; allocated: string; used: string; actual: string; pending: string; a1: string; a2: string; a3: string; a4: string;
-  rejected_at?: string | null; reject_note?: string | null; rejected_by_name?: string | null }
+  rejected_at?: string | null; reject_note?: string | null; rejected_by_name?: string | null; school_hold?: boolean; hold_note?: string | null }
 /** 驳回行的调整（0311）：课题负责人提交，财务岗或中心负责人审核 */
 export interface LineAdjust { id: string; line_id: string; year: number; project_id: string; category_id: string; category_name: string; purpose: string;
   q1: string; q2: string; q3: string; q4: string; amount: string; old_fixed: string | null; note: string; reject_note: string | null;
@@ -521,7 +524,8 @@ export interface ApiRecharge { year: number; q: number; label: string; due: stri
 export interface LinePick { id: string; project_id: string; project_code: string; project_name: string; category_id: string; category_name: string; purpose: string;
   asset?: boolean; items?: { id: string; name: string; spec: string | null; qty: string; received: boolean }[];
   // 0351：剩余（核定数 − 已用）、核算完成时间、当前的拦截原因、放在几张在用的卡上
-  remaining?: string; issued_at?: string | null; block?: string | null; cards?: number }
+  remaining?: string; issued_at?: string | null; block?: string | null; cards?: number;
+  hold_note?: string | null }   // 0641：学校驳回后待重放，暂停提新支出
 export interface BudgetRevision { id: string; line_id: string; year: number; project_id: string; purpose: string; old_amount: string; new_amount: string; note: string | null; revised_by_name: string | null; revised_at: string }
 export interface BudgetReview { id: string; year: number; quarter: number; project_id: string; note: string | null; reviewed_by_name: string | null; reviewed_at: string }
 
