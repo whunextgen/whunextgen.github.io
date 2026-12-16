@@ -23,7 +23,7 @@ const WEEK = [t('周日'), t('周一'), t('周二'), t('周三'), t('周四'), t
 export const n1 = (v: string | number | null | undefined) => num(v).toLocaleString(LOCALE, { maximumFractionDigits: 1 });
 const addDays = (d: string, k: number) => new Date(Date.parse(`${day(d)}T00:00:00Z`) + k * 864e5).toISOString().slice(0, 10);
 
-export const Reward = ({ v }: { v: ReactNode }) => <span className="font-medium text-brand tabular-nums">{v}</span>;
+export const Reward = ({ v }: { v: ReactNode }) => <span className="font-medium tabular-nums">{v}</span>;   // 名义币数，中性色
 export const None = ({ children }: { children: ReactNode }) => <p className="py-2 text-sm text-muted-foreground">{children}</p>;
 
 // ---------- 签到、自建会议（首页工具栏的主操作和分组按钮；与 live.tsx 的 SignIn 相同） ----------
@@ -126,11 +126,12 @@ function TokenBody({ me, q, onDone }: { me: Me; q: string; onDone: () => void })
     run: (v) => rpc('invest_coins', { project: v.project, amount: v.amount, note: v.note || null }) };
   const hint = 'text-xs leading-relaxed text-muted-foreground';
   const h4 = 'mt-5 mb-2 flex items-baseline gap-2 text-sm font-semibold';
-  const num3 = (k: string, v: ReactNode, e: ReactNode) => <div className="rounded-xl bg-muted px-3 py-2.5"><small className="block text-xs text-muted-foreground">{k}</small><b className="block text-2xl font-semibold text-brand tabular-nums">{v}</b><em className="text-[11px] not-italic text-muted-foreground">{e}</em></div>;
+  // 朱红只给主操作、选中、完成和进度；金只给实际币，名义币和标价用中性色
+  const num3 = (k: string, v: ReactNode, e: ReactNode, tone = 'text-foreground') => <div className="rounded-xl bg-muted px-3 py-2.5"><small className="block text-xs text-muted-foreground">{k}</small><b className={cn('block text-2xl font-semibold tabular-nums', tone)}>{v}</b><em className="text-[11px] not-italic text-muted-foreground">{e}</em></div>;
   return <div className="space-y-3 text-sm">
     <div className="grid grid-cols-3 gap-2">
       {num3(t('名义币'), n1(coin?.nominal), <>{t('季末作废')}{coin?.next_expiry ? ` · ${day(coin.next_expiry)}` : ''}</>)}
-      {num3(t('实际币'), n1(coin?.real), t('不过期'))}
+      {num3(t('实际币'), n1(coin?.real), t('不过期'), 'text-gold')}
       {num3(t('卡时标价'), price ? n1(price) : '—', t('每卡时'))}
     </div>
     {num(coin?.real_frozen) > 0 && <p className={hint}>{t('另有 {0} 实际币已冻结：离开中心期间不能投入或兑换，重新在岗后恢复。', { 0: n1(coin?.real_frozen) })}</p>}
@@ -152,7 +153,7 @@ function TokenBody({ me, q, onDone }: { me: Me; q: string; onDone: () => void })
       <li key={l.id} className="flex justify-between gap-2 py-1.5"><span className="min-w-0 truncate">{KIND[l.kind]}{l.kind === 'task' && l.note ? ` · ${l.note}` : l.project_name ? ` · ${l.project_name}` : ''}</span><em className="not-italic tabular-nums">{num(l.amount) > 0 ? '+' : ''}{n1(l.amount)}</em></li>)}</ul></>}
     {rules.length > 0 && <Collapsible className="rounded-xl border px-3 py-2">
       <CollapsibleTrigger className="group flex w-full items-center justify-between gap-2 text-left text-[13px]">
-        <span>{tn('做任务换币：本季度已得 {0} / 上限 {1}', { 0: <b key="g" className="text-brand">{n1(got)}</b>, 1: n1(cap) })}</span><ChevronDown className="size-4 transition-transform group-data-[state=open]:rotate-180" />
+        <span>{tn('做任务换币：本季度已得 {0} / 上限 {1}', { 0: <b key="g" className="font-semibold">{n1(got)}</b>, 1: n1(cap) })}</span><ChevronDown className="size-4 transition-transform group-data-[state=open]:rotate-180" />
       </CollapsibleTrigger>
       <CollapsibleContent>
         <ul className="mt-2 divide-y text-[13px]">{rules.filter((r) => !r.streak).map((r) => <li key={r.code} className="flex justify-between gap-2 py-1.5"><span>{r.label}{r.quarter_cap ? t('（每季度最多 {0} 次）', { 0: r.quarter_cap }) : ''}</span><Reward v={`+${n1(r.amount)}`} /></li>)}

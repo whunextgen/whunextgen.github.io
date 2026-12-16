@@ -8217,4 +8217,5 @@ export const EN: Record<string, string> = {
   "今天已得": "Earned today",
   "为什么": "Why",
   "本学期还没有挑战。": "No challenges this semester yet.",
+  "研究单元 · {0}": "Research unit · {0}",
 };

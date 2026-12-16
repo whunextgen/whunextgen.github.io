@@ -138,7 +138,7 @@ export function TokenSheet({ me, q, onClose, onDone }: { me: Me; q: string; onCl
 }
 
 // ---------- 四、研究单元任务：卡片上一行一项 ----------
-const UNIT_TASK_LABEL: Record<UnitTask['code'], string> = { aldine: t('绑定 Aldine 项目'), target: t('设定投稿目标'), progress: t('本期有推进'), ontime: t('按期投稿'), stall: t('停滞提醒') };
+export const UNIT_TASK_LABEL: Record<UnitTask['code'], string> = { aldine: t('绑定 Aldine 项目'), target: t('设定投稿目标'), progress: t('本期有推进'), ontime: t('按期投稿'), stall: t('停滞提醒') };
 export const UNIT_TASK_HINT: Record<UnitTask['code'], string> = {
   aldine: t('绑定后阶段稿、录用稿从这个项目交'), target: t('目标会议和投稿截止日'), progress: t('本期双周表已交、Aldine 上有提交、阶段稿在主题研讨会上讨论结束（本期没有研讨会的不看这一项），三项都满足'),
   ontime: t('截止日之前登记投稿'), stall: t('已结束的一期没有达到「有推进」即停滞，进联席会议过问'),
