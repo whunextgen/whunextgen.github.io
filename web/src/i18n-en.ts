@@ -8277,4 +8277,5 @@ export const EN: Record<string, string> = {
   "称号 {0} / {1}": "Titles {0} / {1}",
   "{0} / {1}{2}": "{0} / {1}{2}",
   "研究单元 · {0}": "Research unit · {0}",
+  "连续 {0} 天": "{0} days in a row",
 };
