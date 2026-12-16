@@ -5,6 +5,9 @@ import { Stages } from '../tree';
 import { BUDGET_STEPS, navSees, topicHref, yearHref, type BudgetStep } from '../nav';
 import { useShiftRatio, pctText } from '../finparam';
 import { t, tn } from '../i18n';
+
+// 中心年度：11 月起算，按结束那年命名（与 token.tsx 的 qFY 同一算法；这里不引 token.tsx，免得年度预算页多载一份代币页）
+const centerFY = (d: string) => { const y = Number(d.slice(0, 4)), m = Number(d.slice(5, 7)); return m >= 11 ? y + 1 : y; };
 import { PlanPage } from './Plan';
 import { BudgetPage, STAGE_TEXT } from './Budget';
 import { CapsPage, capTotals, type Act } from './Caps';
@@ -38,7 +41,10 @@ export function yearAt(y: BudgetYear, plan: BudgetPlan | undefined, picks: TierP
   return picks.some((k) => k.decided_tier_id || k.rejected) || now > day(y.due_date) ? 3 : 2;
 }
 
-export function BudgetYearPage({ me, year: yearArg, step: stepArg, query }: { me: Me; year: string; step: string; query: string }) {
+// 改版后的外框（native/finance/Budget.tsx）：页头、步骤条和工具栏由它画，各步正文照旧
+export interface BudgetChromeProps { me: Me; y: BudgetYear; years: BudgetYear[]; step: BudgetStep; at: number; evalOnly: boolean; plan?: BudgetPlan; picks: TierPick[]; budgets: ProjectBudget[];
+  issues: TopicIssue[]; items: { nm: string; ds: string; v: string; f: string; href: string }[]; pending: number; reload: () => void; children: React.ReactNode }
+export function BudgetYearPage({ me, year: yearArg, step: stepArg, query, Chrome }: { me: Me; year: string; step: string; query: string; Chrome?: React.ComponentType<BudgetChromeProps> }) {
   const { data, error, reload } = useViews<{ years: BudgetYear[]; plans: BudgetPlan[]; tiers: BudgetTier[]; picks: TierPick[]; budgets: ProjectBudget[]; modules: BudgetModule[];
     projects: Project[]; caps: ProjectCap[]; capreqs: CapRequest[]; shifts: BudgetShift[]; exec: LineExec[]; issues: TopicIssue[] }>({
     years: ['budget_year'], plans: ['budget_plan'], tiers: ['budget_tier'], picks: ['tier_pick'], budgets: ['project_budget'], modules: ['budget_module'],
@@ -71,7 +77,8 @@ export function BudgetYearPage({ me, year: yearArg, step: stepArg, query }: { me
       {sees.seesDesk && <Desk me={me} embed />}
     </>
   );
-  const y = years.find((x) => x.year === Number(yearArg)) ?? years[0];
+  // 改版后的预算页没写年度时落在当年度（中心年度，11 月起算），没有再取最新的
+  const y = years.find((x) => x.year === Number(yearArg)) ?? (Chrome ? years.find((x) => x.year === centerFY(today())) : undefined) ?? years[0];
   const year = y.year, plan = data.plans.find((p) => p.year === year);
   const picks = data.picks.filter((k) => k.year === year), tiers = data.tiers.filter((tv) => tv.year === year);
   const budgets = data.budgets.filter((b) => b.year === year);
@@ -128,6 +135,15 @@ export function BudgetYearPage({ me, year: yearArg, step: stepArg, query }: { me
     : step === '08' ? (y.stage === 'issued' || y.stage === 'closed' ? <Review me={me} start={start} embed />
       : <section className="card"><Empty>{t('{year} 年度预算学校尚未下达。登记学校下达后在这里按课题复盘，年末办理决算。', { year })}</Empty></section>)
     : sees.seesDesk ? <Desk me={me} embed /> : <Empty>{t('设置由财务岗办理。')}</Empty>;
+  const dialog = act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.submitLabel} danger={act.danger} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />;
+  if (Chrome) return (
+    <Chrome me={me} y={y} years={years} step={step} at={at} evalOnly={evalOnly} plan={plan} picks={picks} budgets={budgets} issues={issues} items={items}
+      pending={pendShifts.length + pendCaps.length} reload={reload}>
+      {step === '04' && !evalOnly && <p className="hint">{t('财务岗把各课题的预算行逐行放到项目·科目上，不用卡号，经费卡到第 06 步下达时再挂；一个课题放完即点「核算完成」。放不到任何项目·科目上的预算行，驳回给课题负责人。')}</p>}
+      {body}
+      {dialog}
+    </Chrome>
+  );
   return (
     <>
       {head(t('{year} 年度预算', { year }), <Badge tone={y.stage === 'closed' ? 'ok' : y.stage === 'declare' ? 'warn' : 'pri'}>{STAGE_TEXT[y.stage]}</Badge>, tabs)}

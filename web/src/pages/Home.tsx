@@ -8,7 +8,8 @@ import { KIND, STAGE_TEXT, STEP_OF } from './Budget';
 import { addDays } from '../token';
 import { t, tn, LOCALE } from '../i18n';
 import { unitHref } from '../unitBasics';
-import { topicHref, yearHref } from '../nav';
+import { BUDGET_STEPS, topicHref, yearHref } from '../nav';
+import { STEP_NAMES } from './BudgetYear';
 
 // 双周表的待办链到研究单元主页的双周表一节（#/unit/<编号>/biweekly）
 const isBw = (href: string) => /^#\/unit\/[^/]+\/biweekly$/.test(href);
@@ -18,7 +19,10 @@ const OPEN: ReqStatus[] = ['pending', 'committed', 'at_school', 'returned'];
 
 // 首页「我的事项」和财务一组的纵览、汇总页。财务纵览（#/s-finance）：中心负责人、财务岗看全中心经费（原中心总览）和年度预算流程（原经费使用汇总）；
 // 其余成员看本人名下的支出、备用金、资源申领，以及年度预算流程。各部分的待办列在该部分的页里，不另设待办页。
-const STEPS = [t('申报'), t('汇总报批'), t('核定下达'), t('申请'), t('承诺'), t('入账'), t('复盘结清')];
+// 年度进度用年度预算的八步（与预算页同名，12-16）
+const STEPS = BUDGET_STEPS.map((k) => STEP_NAMES[k]);
+// 预算年度的状态落在八步的哪一段：评定中 01–03，评定完成到登记学校下达 04–06，执行 07，决算后全部做完
+const AT_OF: Record<string, [number, number]> = { declare: [1, 3], summary: [4, 3], approved: [4, 3], applied: [4, 3], granted: [4, 3], fixed: [4, 3], issued: [7, 1], closed: [9, 0] };
 // 原来的「我的事项」（'home'、'mine'，个人卡片）已撤下（0620）：首页是任务面板（MyHome），这里只剩财务一组的纵览和两张汇总页
 export type HomeView = 'finance' | 'fund' | 'res';
 // canUse：本人在已立项的课题或研究单元里，能用支出申请、备用金和资源申领
@@ -68,13 +72,11 @@ export function Home({ me, view: asked = 'finance', canUse = true }: { me: Me; v
   const thisYear = Number(now.slice(0, 4));
   // 页首的年度按中心年度（11 月起算，按结束那年命名，12-16 定）：2026-11 起是 2027 年度
   const centerYear = Number(now.slice(5, 7)) >= 11 ? thisYear + 1 : thisYear;
-  const yearRows = [...new Set([thisYear, ...data.years.map((y) => y.year)])].sort((a, b) => b - a).map((year) => {
+  const yearRows = [...new Set([centerYear, ...data.years.map((y) => y.year)])].sort((a, b) => b - a).map((year) => {
     const y = data.years.find((x) => x.year === year);
-    const budgeting = y && STEP_OF[y.stage] <= 3;
-    const at = budgeting ? STEP_OF[y.stage] : year > thisYear ? 3 : year < thisYear ? 7 : 4;
-    const span = budgeting ? 1 : year === thisYear ? 3 : 1;   // 执行的三步同时在走
-    const text = budgeting ? `${STAGE_TEXT[y.stage]}${y.stage === 'declare' ? t('，{0} 截止', { 0: day(y.due_date) }) : ''}` : year === thisYear ? t('执行中') : year < thisYear ? t('已结束') : STAGE_TEXT[y!.stage];
-    return { year, at, span, text, href: budgeting ? budgetHref(year, '') : year === thisYear ? '#/requests' : seesCards ? '#/funds/settle' : budgetHref(year, '') };
+    const [at, span] = y ? AT_OF[y.stage] : year < centerYear ? [9, 0] : [7, 1];
+    const text = y ? `${STAGE_TEXT[y.stage]}${y.stage === 'declare' ? t('，{0} 截止', { 0: day(y.due_date) }) : ''}` : year < centerYear ? t('已结束') : t('执行中');
+    return { year, at, span, text, href: budgetHref(year, '') };
   });
 
   // 轮到当前这个人做的事：统一待办（0342，api.my_todo），首页、每日卡片、MCP 同一来源。原来在这里现算的各类都搬进了库里。

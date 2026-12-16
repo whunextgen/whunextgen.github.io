@@ -51,12 +51,14 @@ export function navGroups(me: NavMe, inTopic: boolean, hrNav: HrNav): NavGroup[]
     { key: 'finance', label: t('财务'), home: '/s-finance', title: t('财务纵览'), note: '',
       // 第 5 步其余合并：支出（支出申请、备用金、报销咨询）、资源（申领、集群、API、调配、盘点）、项目（项目、经费卡、明细账校准、结清）、
       // 入账（报销与入账、采购）、工资（人员经费、工资）各是一页，原来的页是页里的栏，见下面 ITEM_TABS
-      pages: keep((s.seesStaff || s.seesEvaluate) && ['/budget-year', t('年度预算')], s.canUse && ['/requests', t('支出')], (s.canUse || s.seesRes) && ['/resource', t('资源')], s.seesCards && ['/funds', t('项目')], s.seesCards && ['/school', t('入账')], wage, s.seesToken && ['/token', t('代币')]),
+      // 改版第三块（12-16）：支出、资源改叫单据、库（与侧栏、页名一致）；入账并进单据的「入账」栏，/school 跳过去，不再单列
+      pages: keep((s.seesStaff || s.seesEvaluate) && ['/budget-year', t('年度预算')], s.canUse && ['/requests', t('单据')], (s.canUse || s.seesRes) && ['/resource', t('库')], s.seesCards && ['/funds', t('项目')], wage, s.seesToken && ['/token', t('代币')]),
       // 年度预算一页（第二轮整理第 2 步）：原预算编制、预算控制、年度决算、预算参数都在页内。
       // 课题负责人的年度预算动作（申请延续、明细、预算期预算、调剂、提高上限）在课题页「预算」一栏办（第 3 步），原来成员看的年度档次、预算编制不再单独列。
       // 不在课题里的人边栏上没有「支出」，从这里进（只有「报销咨询」一栏）
       // 经费卡是「项目」页的第二栏，纵览里另列一项直达（#256：财务岗找不到经费卡）
-      more: keep(!s.canUse && ['/requests', t('支出')], s.seesCards && ['/funds/cards', t('经费卡')], s.seesCards && ['/s-fund', t('项目汇总')], ['/track', t('在途事项')], ['/s-res', t('资源汇总')]) },
+      // 改版第三块（12-16）：项目汇总（/s-fund）、资源汇总（/s-res）撤掉，旧地址跳到项目页、库页（movedRoute）
+      more: keep(!s.canUse && ['/requests', t('单据')], s.seesCards && ['/funds/cards', t('经费卡')], ['/track', t('在途事项')]) },
     { key: 'center', label: t('中心'), home: '/s-center', title: t('中心纵览'), note: '',
       // 任务一页两栏：任务、群通知记录（第 5 步）。财务人事会议（0324）只给参会人（中心负责人、财务岗、秘书岗），按 api.finmeet_navigation
       pages: keep(['/council', t('联席会议')], !!me.finmeet && ['/finmeet', t('财务人事会议')], ['/members', t('考核')], ['/courses', t('课程')], ['/tasks', t('任务')]),
@@ -142,15 +144,16 @@ export const researchRoute = (route: string): { tab: ResearchTab; arg: string } 
 // ---------- 并成一项的页（第二轮整理第 5 步；#/<项>[/<栏>][/<参数>]）----------
 // 原来的页成了这一项里的栏；第一栏是默认栏，地址里不写。各栏的可见性照原来那一页的；看不到默认栏的，打开时进第一个看得到的栏。
 // old：这一栏原来的地址（第一段）。旧地址用 location.replace 跳到对应的栏（main.tsx movedRoute）；反馈按 old 分给原来的负责人（feedbackPage）
-export const ITEMS = { requests: t('支出'), resource: t('资源'), funds: t('项目'), school: t('入账'), staff: t('工资'), tasks: t('任务'), admin: t('设置'), feedback: t('反馈') } as const;
+// 改版第三块（12-16）：页名跟侧栏走，支出叫「单据」、资源叫「库」；栏名一项一个词。入账（原 /school 一页）并进单据当第四栏，只给财务岗和中心负责人
+export const ITEMS = { requests: t('单据'), resource: t('库'), funds: t('项目'), staff: t('工资'), tasks: t('任务'), admin: t('设置'), feedback: t('反馈') } as const;
 export type Item = keyof typeof ITEMS;
 type S = ReturnType<typeof navSees>;
 const ITEM_TABS: Record<Item, [key: string, label: string, old: string, sees: (s: S) => boolean][]> = {
-  requests: [['', t('支出申请'), 'requests', (s) => s.canUse], ['petty', t('备用金'), 'petty', (s) => s.canUse], ['ask', t('报销咨询'), 'ask', () => true]],
+  requests: [['', t('申请'), 'requests', (s) => s.canUse], ['petty', t('备用金'), 'petty', (s) => s.canUse], ['school', t('入账'), 'school', (s) => s.seesStaff], ['ask', t('咨询'), 'ask', () => true]],
   resource: [['', t('申领'), 'resource', (s) => s.canUse], ['cluster', t('集群'), 'cluster', (s) => s.seesRes], ['api', t('API'), 'api', (s) => s.seesRes], ['pool', t('调配'), 'pool', (s) => s.seesRes], ['stock', t('盘点'), 'stock', (s) => s.seesRes]],
-  funds: [['', t('项目'), 'funds', (s) => s.seesCards], ['cards', t('经费卡'), 'cards', (s) => s.seesCards], ['ledger', t('明细账校准'), 'ledger', (s) => s.seesCards], ['settle', t('结清'), 'settle', (s) => s.seesCards]],
-  school: [['', t('报销与入账'), 'school', (s) => s.seesCards], ['procure', t('采购'), 'procure', (s) => s.seesCards]],
-  staff: [['', t('人员经费'), 'staff', (s) => s.seesPeople], ['salary', t('工资'), 'salary', (s) => s.salaryRead]],
+  funds: [['', t('项目'), 'funds', (s) => s.seesCards], ['cards', t('经费卡'), 'cards', (s) => s.seesCards], ['ledger', t('校准'), 'ledger', (s) => s.seesCards], ['settle', t('结清'), 'settle', (s) => s.seesCards]],
+  // 工资表在前（侧栏「工资」进 /staff/salary），人员经费在后；地址不变
+  staff: [['salary', t('工资表'), 'salary', (s) => s.salaryRead], ['', t('人员经费'), 'staff', (s) => s.seesPeople]],
   // 主线（0614）：中心负责人布置的主线任务，成员看本人的，中心负责人看全部、布置
   // 轮转（0323）：助理的议题计时与按期完成率。人人可进，本人只看到自己，中心负责人和有人员维护权限的人看到全部
   tasks: [['', t('任务'), 'tasks', () => true], ['notice', t('群通知记录'), 'group-notice', (s) => s.canNotice], ['rotation', t('轮转'), 'rotation', () => true], ['main', t('主线'), 'main', () => true], ['meet', t('面谈'), 'meet', () => true]],
@@ -204,10 +207,13 @@ export function hrRoute(route: string): { item: HrItem; tab: string; arg: string
 }
 
 // 反馈（头像菜单「反馈」，原来的「遇到问题？」）记下的页面：栏换回原来的地址，反馈照旧分给原来那一页的负责人（反馈分工按地址第一段分，表里是原来的页）
+const OLD_PROCURE = 'procure';
 export function feedbackPage(hash: string): string {
   const route = hash.replace(/^#/, '');
   const r = itemRoute(route);
   if (r && r.tab) {
+    // 入账栏里的采购（/requests/school/procure）：记原来采购页的地址，反馈照旧分给原来的负责人。这是分工用的页面名，不是站内链接
+    if (r.item === 'requests' && r.tab === 'school' && r.arg === 'procure') return `#/${OLD_PROCURE}`;
     const old = ITEM_TABS[r.item].find(([k]) => k === r.tab)![2];
     return `#/${old}${r.arg ? `/${r.arg}` : ''}`;
   }
@@ -247,15 +253,32 @@ export function sideNav(me: NavMe, inTopic: boolean, hrNav: HrNav): SideItem[] {
     { key: 'people', label: t('人员'), href: s.seesPeople ? '/people' : '/hr/summary', own: ['/profile'],
       children: kids(kid(s.seesPeople, '/people', t('档案')), kid(true, '/hr/summary', t('汇总')), kid(true, '/members', t('加入')),
         kid(hr('hire'), '/hire', HR_ITEMS.hire), kid(hr('onboard'), '/onboard', HR_ITEMS.onboard), kid(hr('assess'), '/assess', HR_ITEMS.assess), kid(hr('exit'), '/exit', HR_ITEMS.exit)) },
-    { key: 'finance', label: t('财务'), href: '/s-finance', own: [],
+    { key: 'finance', label: t('财务'), href: financeHome(me, inTopic, listed), own: [],
+      // 改版第三块（12-16）：总览只给中心负责人和财务岗；工资单列一项，只给能看工资的人（财务岗、中心负责人）；代币仍挂在总览下。
+      // 没有工资权限、看得到人员经费的人（人事岗）打开 /staff 挂在财务一项上（own）
       children: kids(
-        kid(true, '/s-finance', t('总览'), '/token', '/staff', ...(s.salaryRead ? ['/salary'] : [])),
+        kid(s.seesStaff, '/s-finance', t('总览'), '/token'),
         kid(listed.has('/budget-year'), '/budget-year', t('预算')),
-        kid(listed.has('/requests'), '/requests', t('单据'), '/school', '/track'),
-        kid(listed.has('/funds'), '/funds', t('项目'), '/s-fund'),
-        kid(listed.has('/resource'), '/resource', t('库'), '/s-res'),
+        kid(listed.has('/requests'), '/requests', t('单据'), '/track'),
+        kid(listed.has('/funds'), '/funds', t('项目')),
+        kid(listed.has('/resource'), '/resource', t('库')),
+        kid(s.salaryRead, '/staff/salary', t('工资'), '/staff', '/salary'),
         kid(admin, '/admin', t('设置'), '/s-system')) },
   ];
+}
+
+// 财务一项点进去的页：中心负责人、财务岗进总览，其他人进第一个看得到的页（单据、预算、项目、库）
+function financeHome(me: NavMe, inTopic: boolean, listed: Set<string>): string {
+  const s = navSees(me, inTopic);
+  if (s.seesStaff) return '/s-finance';
+  return ['/requests', '/budget-year', '/funds', '/resource'].find((x) => listed.has(x)) ?? '/requests';
+}
+// 总览（/s-finance）只给中心负责人和财务岗（改版第三块）：其他人打开旧地址换到财务一项的首页
+export function financeRoute(route: string, me: NavMe, inTopic: boolean): string | null {
+  if (route.split('?')[0].replace(/\/$/, '') !== '/s-finance' || navSees(me, inTopic).seesStaff) return null;
+  const groups = navGroups(me, inTopic, { manage: false, recruit: false, calendar: false, onboarding: false, personnel: false, exits: false });
+  const listed = new Set(groups.flatMap((g) => [...g.pages.map(([to]) => to), ...g.more.map(([to]) => to)]));
+  return financeHome(me, inTopic, listed);
 }
 
 // 当前页（routeInfo 的 current）落在侧栏哪一项、哪一个二级项上；都不在的（头像菜单里的页、首页）返回空

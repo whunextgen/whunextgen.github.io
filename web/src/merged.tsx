@@ -57,8 +57,8 @@ export function body(item: Item, tab: string, arg: string, me: Me): ReactNode {
     case 'funds/cards': return <Overview me={me} />;
     case 'funds/ledger': return <SyncPage />;
     case 'funds/settle': return <Settle me={me} />;
-    case 'school/': return <School me={me} />;
-    case 'school/procure': return <Procure me={me} />;
+    // 改版第三块（12-16）：入账（原 /school 一页的报销与入账、采购）并进单据的「入账」栏，采购在栏里切换（参数 procure）
+    case 'requests/school': return arg === 'procure' ? <Procure me={me} /> : <School me={me} />;
     case 'staff/': return <StaffPage me={me} />;
     case 'staff/salary': return <SalaryPage me={me} />;
     case 'tasks/': return <Tasks me={me} />;
