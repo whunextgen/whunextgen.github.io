@@ -7364,6 +7364,7 @@ export const EN: Record<string, string> = {
   "只能在还没有任何支出或在办申请时撤回；撤回后收回放到经费卡的数额。": "Only possible while there is no spending or pending request; withdrawing releases the amounts placed on fund cards.",
   "已撤回核算：{name}": "Accounting withdrawn: {name}",
   "撤回核算": "Withdraw accounting",
+  "已核算完成，改项目·科目或拆分先撤回核算": "Accounted. Withdraw the accounting first to change the project, subject or split",
   "到期回收经费卡的资金到期未使用完毕将由学校收回。核算时优先将预算放到此类经费卡；放完后仍未被预算覆盖的可用额即为将被收回的缺口，应追加预算安排支出，或提前向学校申请调整。": "Funds on recall fund cards not used by the deadline are reclaimed by the school. Accounting places budget on these cards first; available amounts still not covered by budget are the gap that will be reclaimed, so add budgeted spending or apply to the school for an adjustment in advance.",
   "已放到该经费卡（未用）": "Placed on this fund card (unused)",
   "{year} 年度到 {0} 结束，结束后方可办理年度决算。": "The {year} budget year ends on {0}; the year can be closed after that.",
