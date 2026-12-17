@@ -1,20 +1,25 @@
--- 0645 主线任务逾期下调身份一级（中心负责人 2026-12-17 定；培养路径第二十四条）
---   一、成员的主线任务（0614 director_task_item）记为逾期（status = 'overdue'）的那一刻，本人身份下调一级，不经联席会议表决：
---       Director > PI > Rising Star > Researcher > Assistant > Intern。已登记的成果、名义币、实际币和属性一律不动。
---   二、Intern 不再下调，改为办理离开：走 0591 的离开登记（via = record，送老师审批），批准后由 person_leave 办理，
---       与人员档案改为已离开同一道审批、同一个函数；此人已有办理中的离开登记的不另建。审批人为布置人（中心负责人），
---       布置人不是老师时找一位是老师的中心负责人；都没有的，私信维护人员的人和中心负责人，请其在「人员档案」办理离开。
---   三、身份变动与 set_rank / promote 同一处记：rank_change 一条（依据写「主线任务「X」逾期，按培养路径第二十四条下调一级」，
---       认定人为空即正则按规则办理），改 person.rank，写 person.rank_changed 事件（核对工资职级、网站人员条目等照旧联动）。
---   四、每条逾期条目至多办一次（dtask_down 以条目为主键），记下由哪一条引起、从哪一级到哪一级或办理离开。
+-- 0645 主线任务逾期的后果按学期计（中心负责人 2026-12-17 定；培养路径第二十四条）
+--   一、学期沿用学期考核的口径（0116 council_term：9 月至次年 1 月为秋季学期，2 月至 8 月为春季学期，按北京时间的日期），
+--       新学期从零计。逾期按人按学期合计，中心负责人布置的主线任务和正则下达的职责（0646）都算，逾期（overdue）和
+--       逾期未完成（missed）都算；岗位职责（助理岗、秘书岗）不算身份，只走免去岗位的议题。
+--   二、本学期第一次逾期：与中心负责人面谈一次（0615 的预约，在中心负责人每周可预约时段里排最早的空闲时段），不下调。
+--       第二次逾期：身份下调一级，不经联席会议表决；Intern 不再下调，改为办理离开（离开登记送中心负责人审批）。
+--       同一学期已下调或已转办理离开的，此后再逾期只面谈，不再下调。
+--   三、下调与 set_rank / promote 同一处记：rank_change 一条，依据写「本学期第二次逾期（「A」「B」），按培养路径第二十四条下调一级」，
+--       认定人为空即正则按规则办理；改 person.rank，写 person.rank_changed 事件（核对工资职级、网站人员条目照旧联动）。
+--       已登记的成果、名义币、实际币和属性一律不动。
+--   四、Intern 的离开：走 0591 的离开登记（via = record，送老师审批），批准后由 person_leave 办理；此人已有办理中的离开登记的不另建。
+--       审批人为布置人（中心负责人），不是老师时找一位是老师的中心负责人；都没有的，私信维护人员的人在「人员档案」办理。
 --   五、总开关 dtask_down_on 默认关。挂在条目记为逾期时写的事件（director_task_item.overdue）上，只看那一刻开关是否打开：
---       打开之前已经逾期的条目不追溯；逾期未完成（missed，不补登的按期任务）不在此列。0615 的逾期面谈照旧另排。
---   六、私信本人和布置人（notify_user_link），时间按北京时间。办理出错不影响逾期的登记，私信中心负责人手工办理。
---   七、长期不在岗标记（person.away_since，中心负责人在人员档案上设、撤）：标着的人不下达新的主线任务条目，
---       已有条目逾期时不下调身份、不排 0615 的面谈。撤掉标记后照常（撤之前已逾期的不追溯）。
+--       打开之前已经逾期的条目不追溯，也不计入次数。每条逾期至多计一次（dtask_late 以条目为主键），记下第几次、怎么办的。
+--       计入的逾期不再另由 0615 按条目排面谈（第一次和第三次起由本规则排；第二次办下调）。
+--   六、不计：长期不在岗标记的成员、Director、布置人本人。
+--   七、长期不在岗标记（person.away_since，中心负责人在人员档案上设、撤，页面标「长期请假」）：标着的人不下达新的条目，
+--       已有条目逾期时不计次数、不排面谈。
 --   八、研究单元对 Intern 开放（中心负责人 2026-12-17 定，「所有 Intern 都开放」；培养路径第八条：本人的主线稿件不受此限）：
 --       unit_apply_min_rank（0374）改为 intern，Intern 与 Assistant 一样可以提出、负责研究单元，同时负责的不超过两个；
---       每日卡片「研究单元申请」一行按同一参数给。毕业论文研究单元的两项照常下给 Intern。
+--       每日卡片「研究单元申请」一行按同一参数给。
+--   九、私信本人和中心负责人（notify_user_link），时间按北京时间。办理出错不影响逾期的登记，私信中心负责人手工办理。
 -- 指南：已同步（web/src/guide.tsx「主线任务」一条；docs/manual 的 member、director 两册）
 
 -- ---------- 七、长期不在岗标记 ----------
@@ -35,63 +40,132 @@ begin
 end $$;
 select expose('set_person_away(uuid, boolean)');
 
+-- ---------- 一、学期 ----------
+create or replace function dtask_term(p_at timestamptz) returns text language sql stable as
+$$ select council_term((coalesce(p_at, app_now()) at time zone 'Asia/Shanghai')::date) $$;
+create or replace function dtask_term_label(p_term text) returns text language sql immutable as
+$$ select left(p_term, 4) || ' 年' || case right(p_term, 1) when '秋' then '秋季学期' else '春季学期' end $$;
+create or replace function cn_ord(p_n int) returns text language sql immutable as
+$$ select case when p_n between 1 and 10 then (array['一','二','三','四','五','六','七','八','九','十'])[p_n] else p_n::text end $$;
+
+-- 岗位职责（0646 的秘书岗等）不算身份
+alter table director_task add column if not exists post text check (post in ('assist', 'secretary'));
+
 insert into path_param (key, value) values ('dtask_down_on', 'false') on conflict (key) do nothing;
 insert into rule_param_def (key, grp, label, kind, lo, hi, integer, dflt, note, sort) values
-  ('dtask_down_on', '任务', '主线任务逾期下调身份（总开关）', 'bool', null, null, false, 'false',
-   '打开后，主线任务记为逾期的，本人身份下调一级（Intern 改为办理离开，离开登记送审批），记入身份变化并私信本人和布置人；只对打开之后逾期的条目办理，不追溯', 35)
+  ('dtask_down_on', '任务', '主线任务逾期按学期计（总开关）', 'bool', null, null, false, 'false',
+   '打开后，主线任务和职责记为逾期的按人按学期计：第一次与中心负责人面谈，第二次身份下调一级（Intern 改为办理离开），同一学期已下调的此后只面谈；只对打开之后逾期的条目办理，不追溯', 35)
 on conflict (key) do nothing;
+update rule_param_def set label = '主线任务逾期按学期计（总开关）',
+  note = '打开后，主线任务和职责记为逾期的按人按学期计：第一次与中心负责人面谈，第二次身份下调一级（Intern 改为办理离开），同一学期已下调的此后只面谈；只对打开之后逾期的条目办理，不追溯'
+where key = 'dtask_down_on';
 
-create table if not exists dtask_down (
+-- ---------- 五、每条逾期的计数和办理 ----------
+create table if not exists dtask_late (
   item_id        uuid primary key references director_task_item(id),
-  person_id      uuid not null references person(id),
   user_id        uuid not null references app_user(id),
-  action         text not null check (action in ('down', 'leave')),
-  from_rank      text not null,
+  person_id      uuid not null references person(id),
+  term           text not null,
+  seq            int,                       -- 本学期第几次（岗位职责另计）
+  action         text not null check (action in ('meet', 'down', 'leave', 'post')),
+  from_rank      text,
   to_rank        text,
   rank_change_id uuid references rank_change(id),
   hr_exit_id     uuid references hr_exit(id),
+  motion_id      uuid references motion(id),
   created_at     timestamptz not null default now()
 );
-create index if not exists dtask_down_person on dtask_down (person_id, created_at desc);
-select seal('dtask_down');
-drop trigger if exists audit on dtask_down;
-create trigger audit after insert or update or delete on dtask_down for each row execute function trg_audit();
+create index if not exists dtask_late_user_term on dtask_late (user_id, term);
+select seal('dtask_late');
+drop trigger if exists audit on dtask_late;
+create trigger audit after insert or update or delete on dtask_late for each row execute function trg_audit();
+
+-- 岗位职责逾期满几次提出免去岗位的议题（每学期至多一次）
+insert into path_param (key, value) values ('duty_post_removal_count', '2') on conflict (key) do nothing;
+insert into rule_param_def (key, grp, label, kind, lo, hi, integer, dflt, note, sort) values
+  ('duty_post_removal_count', '任务', '岗位职责逾期几次提出免去岗位', 'number', 1, 10, true, '2', '秘书岗的职责同一学期逾期满这么多次，正则向联席会议提出免去岗位的议题（不改身份）', 36)
+on conflict (key) do nothing;
+do $$ declare d text;
+begin
+  select pg_get_constraintdef(oid) into d from pg_constraint where conname = 'motion_ref_kind_check';
+  if d is not null and d not like '%post_removal%' then
+    execute 'alter table motion drop constraint motion_ref_kind_check';
+    execute 'alter table motion add constraint motion_ref_kind_check ' || replace(d, '''assist_removal''::text', '''assist_removal''::text, ''post_removal''::text');
+  end if;
+end $$;
 
 -- 低一级；Intern 返回空
 create or replace function rank_below(p_rank text) returns text language sql immutable as $$
   select (array['intern','assistant','researcher','rising_star','pi','director'])[rank_ord(p_rank) - 1]
 $$;
 
--- 办理一条逾期条目。返回 down / leave，未办理返回空
-create or replace function dtask_downgrade(p_item uuid) returns text language plpgsql security definer set search_path = public as $$
-declare it director_task_item; tk director_task; pr person; nr text; rid uuid; xid uuid; ap uuid; own uuid; basis text; at_ text; heads uuid[]; h uuid; nm text;
+-- 一条逾期：计次数、按次数办理。返回 meet / down / leave / post，不计的返回空
+create or replace function dtask_late_take(p_item uuid) returns text language plpgsql security definer set search_path = public as $$
+declare it director_task_item; tk director_task; pr person; tm text; k int; titles text; done_down boolean; nr text; rid uuid; xid uuid; ap uuid; own uuid;
+  basis text; at_ text; heads uuid[]; h uuid; nm text; act text; mid uuid; boss uuid; lim int := greatest(1, d_param_num('duty_post_removal_count', 2)::int);
 begin
   if not d_param_bool('dtask_down_on', false) then return null; end if;
   select * into it from director_task_item where id = p_item;
-  if not found or it.status <> 'overdue' then return null; end if;
-  if exists (select 1 from dtask_down where item_id = p_item) then return null; end if;
+  if not found or it.status not in ('overdue', 'missed') then return null; end if;
+  if exists (select 1 from dtask_late where item_id = p_item) then return null; end if;
   select * into tk from director_task where id = it.task_id;
   if tk.assigner_id is not null and tk.assigner_id = it.user_id then return null; end if;
   select * into pr from person where user_id = it.user_id and status in ('active', 'offroll') order by updated_at desc nulls last limit 1 for update;
   if not found or pr.rank = 'director' or pr.away_since is not null then return null; end if;
+  tm := dtask_term(it.overdue_at);
   nm := coalesce(pr.name, (select name from app_user where id = it.user_id));
   at_ := to_char(coalesce(it.overdue_at, app_now()) at time zone 'Asia/Shanghai', 'YYYY-MM-DD HH24:MI');
-  heads := case when tk.assigner_id is not null then array[tk.assigner_id]
-                else array(select id from app_user where active and role = 'director' and id <> it.user_id order by created_at) end;
+  select id into boss from app_user where active and role = 'director' and id <> it.user_id order by created_at limit 1;
+  heads := case when tk.assigner_id is not null then array[tk.assigner_id] when boss is not null then array[boss] else '{}'::uuid[] end;
 
+  -- 岗位职责：不算身份；同一学期满 duty_post_removal_count 次，提出免去岗位的议题
+  if tk.post is not null then
+    k := 1 + (select count(*) from dtask_late l join director_task_item i on i.id = l.item_id join director_task t on t.id = i.task_id
+              where l.user_id = it.user_id and l.term = tm and l.action = 'post' and t.post = tk.post);
+    if k >= lim and boss is not null and not exists (select 1 from motion where ref_kind = 'post_removal' and ref_id = it.user_id and ref_code = tm || ':' || tk.post) then
+      select string_agg('「' || t.title || '」' || to_char(i.overdue_at at time zone 'Asia/Shanghai', 'MM-DD'), '、' order by i.overdue_at) into titles
+      from director_task_item i join director_task t on t.id = i.task_id
+      where t.post = tk.post and (i.id = p_item or i.id in (select l.item_id from dtask_late l where l.user_id = it.user_id and l.term = tm and l.action = 'post'));
+      mid := motion_auto('post_removal', it.user_id, null, 'personnel', format('建议免去 %s 的%s', nm, case tk.post when 'secretary' then '秘书岗' else '助理岗' end),
+        format(E'%s 担任%s，%s本学期（%s）岗位职责逾期 %s 次：%s。\n依据联席会议第 16 号决议，岗位职责逾期由正则提出免去岗位的议题，不改变身份。不记名表决，过半数同意通过；本人回避表决，可以到会申辩。表决通过、否决期满后，由中心负责人决定。',
+          nm, case tk.post when 'secretary' then '秘书岗' else '助理岗' end, '', dtask_term_label(tm), k, titles),
+        boss, array[it.user_id], tm || ':' || tk.post);
+    end if;
+    insert into dtask_late (item_id, user_id, person_id, term, seq, action, motion_id) values (p_item, it.user_id, pr.id, tm, k, 'post', mid);
+    perform notify_user_link(it.user_id, format('岗位职责逾期通知：您的岗位职责「%s」已于 %s（北京时间）逾期，为本学期第%s次。岗位职责不计入身份；同一学期逾期满 %s 次的，正则向联席会议提出免去岗位的议题%s。',
+      tk.title, at_, cn_ord(k), lim, case when mid is not null then '，本次已提出' else '' end), '#/tasks/main', '查看');
+    return 'post';
+  end if;
+
+  k := 1 + (select count(*) from dtask_late where user_id = it.user_id and term = tm and action <> 'post');
+  done_down := exists (select 1 from dtask_late where user_id = it.user_id and term = tm and action in ('down', 'leave'));
+  if k < 2 or done_down then
+    -- 第一次；或本学期已下调、已转办理离开：只面谈
+    insert into dtask_late (item_id, user_id, person_id, term, seq, action) values (p_item, it.user_id, pr.id, tm, k, 'meet');
+    if tk.assigner_id is null and boss is not null then update director_task set assigner_id = boss where id = tk.id; end if;
+    perform dmeet_book(p_item);
+    perform notify_user_link(it.user_id, format('主线任务逾期通知：您的%s「%s」已于 %s（北京时间）逾期，为本学期（%s）第%s次逾期。按培养路径第二十四条，安排与中心负责人面谈一次，时间另行通知。%s',
+      case when tk.code like 'duty\_%' then '职责' else '主线任务' end, tk.title, at_, dtask_term_label(tm), cn_ord(k),
+      case when done_down then '本学期已下调过一次，此后逾期只安排面谈。' else '本学期再逾期一次，身份将下调一级。' end), '#/tasks/main', '查看主线任务');
+    return 'meet';
+  end if;
+
+  -- 第二次：下调一级或办理离开
+  select string_agg('「' || t.title || '」', '、' order by i.overdue_at) into titles
+  from director_task_item i join director_task t on t.id = i.task_id
+  where i.id = p_item or i.id in (select l.item_id from dtask_late l where l.user_id = it.user_id and l.term = tm and l.action <> 'post');
   if pr.rank <> 'intern' then
-    -- 下调一级：与 set_rank / promote 同样记 rank_change、改档案、写事件
     nr := rank_below(pr.rank);
-    basis := left(format('主线任务「%s」逾期，按培养路径第二十四条下调一级', tk.title), 300);
+    basis := left(format('本学期第%s次逾期（%s），按培养路径第二十四条下调一级', cn_ord(k), titles), 300);
     insert into rank_change (person_id, from_rank, to_rank, basis, decided_by) values (pr.id, pr.rank, nr, basis, null) returning id into rid;
     update person set rank = nr, updated_at = now() where id = pr.id;
     perform emit_event('person', pr.id, 'rank_changed', pr.rank, nr, jsonb_build_object('rank_change_id', rid, 'basis', basis, 'dtask_item', p_item));
-    insert into dtask_down (item_id, person_id, user_id, action, from_rank, to_rank, rank_change_id) values (p_item, pr.id, it.user_id, 'down', pr.rank, nr, rid);
-    perform notify_user_link(it.user_id, format('身份调整通知：您的主线任务「%s」已于 %s（北京时间）逾期。按培养路径第二十四条，您的身份由 %s 下调一级为 %s，即日生效。已登记的成果、名义币、实际币和属性均不受影响。',
-      tk.title, at_, rank_label(pr.rank), rank_label(nr)), '#/tasks/main', '查看主线任务');
+    insert into dtask_late (item_id, user_id, person_id, term, seq, action, from_rank, to_rank, rank_change_id) values (p_item, it.user_id, pr.id, tm, k, 'down', pr.rank, nr, rid);
+    perform notify_user_link(it.user_id, format('身份调整通知：您的「%s」已于 %s（北京时间）逾期，为本学期（%s）第%s次逾期（%s）。按培养路径第二十四条，您的身份由 %s 下调一级为 %s，即日生效。已登记的成果、名义币、实际币和属性均不受影响。本学期此后再逾期只安排面谈。',
+      tk.title, at_, dtask_term_label(tm), cn_ord(k), titles, rank_label(pr.rank), rank_label(nr)), '#/tasks/main', '查看主线任务');
     foreach h in array heads loop
-      perform notify_user_link(h, format('身份调整通知：%s 的主线任务「%s」已于 %s（北京时间）逾期。按培养路径第二十四条，其身份已由 %s 下调一级为 %s，已记入身份变化。',
-        nm, tk.title, at_, rank_label(pr.rank), rank_label(nr)), '#/tasks/main', '查看主线任务');
+      perform notify_user_link(h, format('身份调整通知：%s 本学期（%s）第%s次逾期（%s）。按培养路径第二十四条，其身份已由 %s 下调一级为 %s，已记入身份变化。',
+        nm, dtask_term_label(tm), cn_ord(k), titles, rank_label(pr.rank), rank_label(nr)), '#/tasks/main', '查看主线任务');
     end loop;
     return 'down';
   end if;
@@ -108,75 +182,68 @@ begin
         order by (u.id = hr_default_handler('people.manage')) desc, u.created_at, u.id limit 1;
       own := coalesce(own, ap);
       insert into hr_exit (person_id, owner_id, approver_id, kind, effective_on, public_note, state, via)
-      values (pr.id, own, ap, 'other', app_today(), left(format('主线任务「%s」逾期，按培养路径第二十四条办理离开', tk.title), 300), 'pending', 'record')
+      values (pr.id, own, ap, 'other', app_today(), left(format('本学期第%s次逾期（%s），按培养路径第二十四条办理离开', cn_ord(k), titles), 300), 'pending', 'record')
       returning id into xid;
       insert into hr_approval (object_kind, object_id, stage, approver_id, requested_by, snapshot)
       select 'exit', xid, 'exit', ap, own, to_jsonb(x) from hr_exit x where x.id = xid;
       perform hr_task(ap, 'exit', xid, '老师审批离职登记');
       perform emit_event('hr_exit', xid, 'submitted', null, 'pending', jsonb_build_object('person_id', pr.id, 'via', 'record', 'dtask_item', p_item));
-      perform notify_user_link(own, format('离开登记通知：%s（Intern）的主线任务「%s」已于 %s（北京时间）逾期。按培养路径第二十四条，Intern 不再下调身份，改为办理离开；离开登记已由正则送审批，批准后办理离开、指定交接事项的接手人。',
-        nm, tk.title, at_), '#/hr/exit?case=' || xid, '查看离开登记');
+      perform notify_user_link(own, format('离开登记通知：%s（Intern）本学期（%s）第%s次逾期（%s）。按培养路径第二十四条，Intern 不再下调身份，改为办理离开；离开登记已由正则送审批，批准后办理离开、指定交接事项的接手人。',
+        nm, dtask_term_label(tm), cn_ord(k), titles), '#/hr/exit?case=' || xid, '查看离开登记');
     else
-      perform notify_perm('people.manage', format('离开办理通知：%s（Intern）的主线任务「%s」已于 %s（北京时间）逾期。按培养路径第二十四条，Intern 不再下调身份，改为办理离开。正则未找到可审批的老师，请在「人员档案」办理离开。',
-        nm, tk.title, at_));
+      perform notify_perm('people.manage', format('离开办理通知：%s（Intern）本学期（%s）第%s次逾期（%s）。按培养路径第二十四条，Intern 不再下调身份，改为办理离开。正则未找到可审批的老师，请在「人员档案」办理离开。',
+        nm, dtask_term_label(tm), cn_ord(k), titles));
     end if;
   end if;
-  insert into dtask_down (item_id, person_id, user_id, action, from_rank, to_rank, hr_exit_id) values (p_item, pr.id, it.user_id, 'leave', 'intern', null, xid);
-  perform notify_user_link(it.user_id, format('离开办理通知：您的主线任务「%s」已于 %s（北京时间）逾期。您的身份为 Intern（RI），按培养路径第二十四条不再下调，改为办理离开。离开登记经审批后办理；已登记的成果、属性照旧保留。',
-    tk.title, at_), '#/tasks/main', '查看主线任务');
+  insert into dtask_late (item_id, user_id, person_id, term, seq, action, from_rank, hr_exit_id) values (p_item, it.user_id, pr.id, tm, k, 'leave', 'intern', xid);
+  perform notify_user_link(it.user_id, format('离开办理通知：您的「%s」已于 %s（北京时间）逾期，为本学期（%s）第%s次逾期（%s）。您的身份为 Intern（RI），按培养路径第二十四条不再下调，改为办理离开。离开登记经审批后办理；已登记的成果、属性照旧保留。',
+    tk.title, at_, dtask_term_label(tm), cn_ord(k), titles), '#/tasks/main', '查看主线任务');
   foreach h in array heads loop
-    perform notify_user_link(h, format('离开办理通知：%s（Intern）的主线任务「%s」已于 %s（北京时间）逾期。按培养路径第二十四条，Intern 不再下调身份，改为办理离开%s。',
-      nm, tk.title, at_, case when xid is null then '，正则未找到可审批的老师，已请维护人员的人在「人员档案」办理'
+    perform notify_user_link(h, format('离开办理通知：%s（Intern）本学期（%s）第%s次逾期（%s）。按培养路径第二十四条，Intern 不再下调身份，改为办理离开%s。',
+      nm, dtask_term_label(tm), cn_ord(k), titles, case when xid is null then '，正则未找到可审批的老师，已请维护人员的人在「人员档案」办理'
                               when exists (select 1 from hr_exit where id = xid and approver_id = h and state = 'pending') then '，离开登记已送您审批（「人事 › 离职登记」）'
                               else '，离开登记已在办理' end),
       case when xid is null then '#/tasks/main' else '#/hr/exit?case=' || xid end, '查看');
   end loop;
   return 'leave';
 end $$;
-revoke execute on function dtask_downgrade(uuid) from public;
+revoke execute on function dtask_late_take(uuid) from public;
 
--- 条目记为逾期时（0614 director_task_tick 写的 director_task_item.overdue 事件）办理。出错不影响逾期的登记，私信中心负责人手工办理
-create or replace function dtask_down_on_overdue(e object_event) returns void language plpgsql security definer set search_path = public as $$
+-- 条目记为逾期时（director_task_tick 写的 director_task_item.overdue 事件）办理。出错不影响逾期的登记，私信中心负责人手工办理
+create or replace function dtask_late_on_overdue(e object_event) returns void language plpgsql security definer set search_path = public as $$
 declare tl text; who uuid; msg text;
 begin
-  if e.to_state is distinct from 'overdue' or e.obj_id is null or not d_param_bool('dtask_down_on', false) then return; end if;
+  if e.to_state not in ('overdue', 'missed') or e.obj_id is null or not d_param_bool('dtask_down_on', false) then return; end if;
   begin
-    perform dtask_downgrade(e.obj_id);
+    perform dtask_late_take(e.obj_id);
   exception when others then
     msg := sqlerrm;
     select t.title into tl from director_task_item i join director_task t on t.id = i.task_id where i.id = e.obj_id;
     for who in select id from app_user where active and role = 'director' loop
-      perform notify_user_link(who, format('主线任务「%s」有条目逾期，按培养路径第二十四条下调身份未能自动办理（%s）。请在「成长主线」手工办理。', coalesce(tl, '—'), left(msg, 200)), '#/tasks/main', '查看主线任务');
+      perform notify_user_link(who, format('「%s」有条目逾期，按培养路径第二十四条的办理未能自动完成（%s）。请在「成长主线」手工办理。', coalesce(tl, '—'), left(msg, 200)), '#/tasks/main', '查看主线任务');
     end loop;
   end;
 end $$;
-revoke execute on function dtask_down_on_overdue(object_event) from public;
+revoke execute on function dtask_late_on_overdue(object_event) from public;
 insert into event_rule (obj_kind, event, handler, note) values
-  ('director_task_item', 'overdue', 'dtask_down_on_overdue', '主线任务逾期：身份下调一级，Intern 办理离开（0645，开关 dtask_down_on）')
+  ('director_task_item', 'overdue', 'dtask_late_on_overdue', '主线任务、职责逾期：按学期计次，第一次面谈、第二次下调一级（Intern 办理离开）；岗位职责满次数提出免去岗位（0645，开关 dtask_down_on）')
 on conflict (obj_kind, event, handler) do nothing;
 
--- 页面：任务加开关一列，条目加办理结果三列（只在末尾加）
-create or replace view api.director_task as
-  select t.id, t.code, t.title, t.detail, t.assigner_id, a.name as assigner_name, t.kinds, t.cond, dtask_recur(t.cond) as recur, dtask_cond_label(t.cond) as cond_label,
-         t.starts_on, t.due_at, t.coin_code, coin_rule_amt(t.coin_code, 0) as coins, t.overdue, t.active, d_param_bool('director_task_on', false) as switch_on,
-         (select count(*)::int from director_task_item i where i.task_id = t.id) as n_items,
-         (select count(*)::int from director_task_item i where i.task_id = t.id and i.status = 'done') as n_done,
-         (select count(*)::int from director_task_item i where i.task_id = t.id and i.status in ('overdue', 'missed')) as n_late,
-         d_param_bool('dtask_down_on', false) as down_on
-  from director_task t left join app_user a on a.id = t.assigner_id
-  where app_uid() is not null and (t.active or app_role() = 'director');
-create or replace view api.director_task_item as
-  select i.id, i.task_id, t.title, t.cond, i.user_id, u.name as user_name, u.kind as user_kind, i.project_id, p.name as project_name, i.period_start, i.due_at,
-         case when i.status in ('open', 'overdue') and dtask_done_at(t.cond, i.user_id, i.project_id, i.period_start) is not null then 'done' else i.status end as status,
-         coalesce(i.done_at, case when i.status in ('open', 'overdue') then dtask_done_at(t.cond, i.user_id, i.project_id, i.period_start) end) as done_at,
-         i.overdue_at, i.coins, i.issued_at,
-         dd.action as down_action, dd.from_rank as down_from, dd.to_rank as down_to
-  from director_task_item i join director_task t on t.id = i.task_id join app_user u on u.id = i.user_id left join project p on p.id = i.project_id
-  left join dtask_down dd on dd.item_id = i.id
-  where app_uid() is not null and (i.user_id = app_uid() or app_role() = 'director');
-grant select on api.director_task, api.director_task_item to app_api;
+-- 本学期计入的次数（不含岗位职责）
+create or replace function dtask_term_count(p_user uuid) returns int language sql stable security definer set search_path = public as
+$$ select count(*)::int from dtask_late where user_id = p_user and term = dtask_term(app_now()) and action <> 'post' $$;
+revoke execute on function dtask_term_count(uuid) from public;
+grant execute on function dtask_term_count(uuid) to app_api;
 
--- 人员档案页：末尾加 away_since
+-- 页面：本人本学期的次数（本人、中心负责人看得到）
+create or replace view api.dtask_term as
+  select u.id as user_id, dtask_term(app_now()) as term, dtask_term_label(dtask_term(app_now())) as term_label,
+         dtask_term_count(u.id) as n,
+         exists (select 1 from dtask_late l where l.user_id = u.id and l.term = dtask_term(app_now()) and l.action in ('down', 'leave')) as downed,
+         d_param_bool('dtask_down_on', false) as on
+  from app_user u
+  where app_uid() is not null and u.active and (u.id = app_uid() or app_role() = 'director');
+grant select on api.dtask_term to app_api;
 create or replace view api.person as
   select p.id, p.name, p.no, p.kind, p.status, p.joined_on, p.left_on, p.edu, p.school, p.direction, p.mentor, p.note,
          p.user_id, u.name as account_name, u.active as account_active, (p.feishu_union_id is not null) as has_feishu,
@@ -188,19 +255,19 @@ create or replace view api.person as
             from trial t join project pj on pj.id = t.project_id where t.person_id = p.id and t.status = 'running') as trials,
          (select coalesce(jsonb_agg(jsonb_build_object('code', s.code, 'name', s.name) order by s.seq), '[]'::jsonb)
             from seminar_organizer o join seminar s on s.code = o.seminar where o.person_id = p.id) as organizes,
-         p.away_since
+         p.away_since, case when p.user_id is not null then dtask_term_count(p.user_id) end as term_late
   from person p left join app_user u on u.id = p.user_id
   where has_perm('read.people');
 grant select on api.person to app_api;
 
--- 0615 的排面谈：标着长期不在岗的不排
+-- 0615 的排面谈：标着长期不在岗的不排；已按学期计入的（dtask_late）由本规则办，不再另排
 create or replace function dmeet_pending() returns int language plpgsql security definer set search_path = public as $$
 declare n int := 0; r record;
 begin
   if not d_param_bool('dmeet_on', false) then return 0; end if;
   for r in select i.id from director_task_item i join director_task t on t.id = i.task_id
            where i.status in ('overdue', 'missed') and t.overdue = 'meet' and i.overdue_at >= app_now() - make_interval(days => dmeet_window_days())
-             and not dtask_away(i.user_id)
+             and not dtask_away(i.user_id) and not exists (select 1 from dtask_late l where l.item_id = i.id)
              and not exists (select 1 from dmeet m where m.item_id = i.id and m.status <> 'cancelled') order by i.overdue_at loop
     if dmeet_book(r.id) is not null then n := n + 1; end if;
   end loop;
@@ -223,64 +290,10 @@ create or replace view todo_src_w_dmeet as
   from director_task_item i join director_task t on t.id = i.task_id
   where d_param_bool('dmeet_on', false) and i.status in ('overdue', 'missed') and t.overdue = 'meet' and t.assigner_id is not null
     and i.overdue_at >= now() - make_interval(days => dmeet_window_days())
-    and not dtask_away(i.user_id)
+    and not dtask_away(i.user_id) and not exists (select 1 from dtask_late l where l.item_id = i.id)
     and not exists (select 1 from dmeet m where m.item_id = i.id and m.status <> 'cancelled')
   group by t.assigner_id, t.id, t.title;
 select rebuild_my_todo();
-
--- 0615 的 director_task_tick：下达时跳过标着长期不在岗的（其余不变）
-create or replace function director_task_tick() returns int language plpgsql security definer set search_path = public as $$
-declare n int := 0; k int; tk director_task; it record; cur date := token_period(app_today()); due timestamptz; done timestamptz; amt numeric;
-begin
-  if app_uid() is not null then raise exception '当前角色不能执行此操作' using errcode = '42501'; end if;
-  if not d_param_bool('director_task_on', false) then return 0; end if;
-  -- 一、下达
-  for tk in select * from director_task where active and (starts_on is null or starts_on <= app_today()) loop
-    if dtask_recur(tk.cond) = 'once' then
-      if tk.due_at is not null and tk.due_at > app_now() then
-        insert into director_task_item (task_id, key, user_id, due_at)
-        select tk.id, u.id::text, u.id, tk.due_at from app_user u
-        where u.active and u.kind = any(tk.kinds) and exists (select 1 from person pr where pr.user_id = u.id and pr.status = 'active') and not dtask_away(u.id)
-        on conflict (task_id, key) do nothing;
-        get diagnostics k = row_count; n := n + k;
-      end if;
-    elsif dtask_recur(tk.cond) = 'period' and app_today() = cur then
-      due := (cur + 1)::timestamp at time zone 'Asia/Shanghai';
-      if app_now() < due then
-        insert into director_task_item (task_id, key, user_id, project_id, period_start, due_at)
-        select tk.id, p.id || ':' || cur, p.owner_id, p.id, cur, due from project p join app_user u on u.id = p.owner_id
-        where p.layer = 'paper' and p.thesis and p.active and not p.proposed and biweekly_from(p.id) <= cur
-          and u.active and u.kind = any(tk.kinds) and exists (select 1 from person pr where pr.user_id = u.id and pr.status = 'active') and not dtask_away(u.id)
-        on conflict (task_id, key) do nothing;
-        get diagnostics k = row_count; n := n + k;
-      end if;
-    end if;
-  end loop;
-  -- 二、判定完成；不再成立的撤销；到期没做完的记逾期（记逾期的事件上挂着 0645 的下调身份）
-  for it in select i.*, t.cond, t.coin_code, t.title from director_task_item i join director_task t on t.id = i.task_id where i.status in ('open', 'overdue') loop
-    done := dtask_done_at(it.cond, it.user_id, it.project_id, it.period_start);
-    if done is not null then
-      amt := 0;
-      if it.status = 'open' and done <= it.due_at and it.coin_code is not null then
-        amt := coin_task_give(it.user_id, it.coin_code, 'dtask:' || it.id, coin_rule_amt(it.coin_code, 0), '主线任务：' || it.title);
-      end if;
-      update director_task_item set status = 'done', done_at = done, coins = amt where id = it.id;
-      n := n + 1;
-    elsif not dtask_valid(it.cond, it.user_id, it.project_id) then
-      update director_task_item set status = 'cancelled' where id = it.id;
-      n := n + 1;
-    elsif it.status = 'open' and app_now() > it.due_at then
-      update director_task_item set status = case when dtask_keep_late(it.cond) then 'overdue' else 'missed' end, overdue_at = app_now() where id = it.id;
-      perform emit_event('director_task_item', it.id, 'overdue', 'open', case when dtask_keep_late(it.cond) then 'overdue' else 'missed' end,
-        jsonb_build_object('task', it.task_id, 'user_id', it.user_id, 'due', it.due_at));
-      n := n + 1;
-    end if;
-  end loop;
-  -- 三、逾期的排面谈（0615，开关 dmeet_on）
-  n := n + dmeet_pending();
-  return n;
-end $$;
-revoke execute on function director_task_tick() from public;
 
 -- ---------- 八、研究单元对 Intern 开放 ----------
 insert into path_param (key, value) values ('unit_apply_min_rank', '"intern"') on conflict (key) do update set value = excluded.value;

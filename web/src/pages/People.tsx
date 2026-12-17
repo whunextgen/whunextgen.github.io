@@ -123,7 +123,8 @@ export function People({ me }: { me: Me }) {
                 <td>{p.kind ? KIND[p.kind] : <Badge tone="warn">{t('未登记')}</Badge>}</td>
                 <td><Badge tone={STATUS[p.status][1]}>{STATUS[p.status][0]}</Badge>{p.status === 'left' && p.left_on && <div className="sub2" style={{ marginLeft: 0 }}>{day(p.left_on)} {t('离开')}</div>}
                   {p.status !== 'left' && p.joined_on && <div className="sub2" style={{ marginLeft: 0 }}>{day(p.joined_on)} {t('加入')}</div>}
-                  {p.status !== 'left' && p.away_since && <div><Badge tone="warn">{AWAY}</Badge><span className="sub2">{day(p.away_since)} {t('起')}</span></div>}</td>
+                  {p.status !== 'left' && p.away_since && <div><Badge>{AWAY}</Badge><span className="sub2">{day(p.away_since)} {t('起')}</span></div>}
+                  {director && p.status !== 'left' && (p.term_late ?? 0) > 0 && <div className="sub2" style={{ marginLeft: 0 }}>{t('本学期逾期 {0} 次', { 0: p.term_late })}</div>}</td>
                 <td className="wrap">{[p.edu, p.school].filter(Boolean).join(' · ') || '—'}</td>
                 <td className="wrap">{p.direction ?? '—'}{p.note && <div className="sub2" style={{ marginLeft: 0 }}>{p.note}</div>}</td>
                 <td className="wrap"><Involved p={p} /></td>

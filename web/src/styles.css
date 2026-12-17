@@ -1154,3 +1154,5 @@ dialog.hp-sheet.wide{width:min(720px,calc(100vw - 32px))}
 .up-verdict{margin:4px 0 0;font-weight:600;color:var(--mute)}.up-verdict.ok{color:var(--ok)}.up-verdict.risk{color:var(--bad)}
 .up-claim-link{font-size:11.5px;color:var(--brand);margin-bottom:6px}
 .up-claim p{margin:4px 0}.up-claim button{margin:0 6px 4px 0}
+/* 0645 本学期逾期次数：平实的一行，黑白灰；不用警示色 */
+.term-late{margin:0 0 14px;padding:10px 14px;border-radius:12px;background:var(--paper);border:1px solid var(--line);font-size:14px;color:var(--ink);font-variant-numeric:tabular-nums}

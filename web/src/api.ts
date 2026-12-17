@@ -307,7 +307,7 @@ export interface Person { id: string; name: string; no: string | null; kind: Kin
   joined_on: string | null; left_on: string | null; edu: string | null; school: string | null; direction: string | null; mentor: string | null; note: string | null;
   user_id: string | null; account_name: string | null; account_active: boolean | null; has_feishu: boolean; has_pay: boolean; updated_at: string;
   units?: { id: string; code: string; name: string; layer: string; joined_on: string }[]; trials?: { id: string; project_id: string; code: string; name: string; end_on: string }[];
-  organizes?: { code: string; name: string }[]; away_since?: string | null }
+  organizes?: { code: string; name: string }[]; away_since?: string | null; term_late?: number | null }
 export interface PayType { id: string; name: string; subject_code: string; monthly_cap: string | null }
 export interface Staff { id: string; person_id: string; pay_type_id: string; month: string; card_id: string; amount: string; sheet_id: string | null; gap: string | null }
 export interface Sheet { id: string; month: string; pay_type_id: string; card_id: string; status: 'draft' | 'submitted' | 'posted'; posted_on: string | null; total: string }

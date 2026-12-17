@@ -13,8 +13,20 @@ export const bjAt = (v?: string | null) => (v ? new Date(v).toLocaleString('zh-C
 const KIND: Record<string, string> = { phd: t('博士研究生'), master: t('硕士研究生'), postdoc: t('博士后'), ra: t('RA'), ri: t('RI'), teacher: t('教师') };
 const COND: [string, string][] = [['thesis_unit', t('建立毕业论文研究单元（一次性）')], ['thesis_biweekly', t('毕业论文研究单元按期登记双周表（每期一条）')]];
 const RANK_NAME: Record<string, string> = { intern: 'Intern', assistant: 'Assistant', researcher: 'Researcher', rising_star: 'Rising Star', pi: 'PI', director: 'Director' };
-// 0645：逾期后办理的结果（身份下调一级，Intern 改为办理离开）
-const downNote = (r: Row) => r.down_action === 'down' ? t('身份已下调为 {0}', { 0: RANK_NAME[r.down_to] ?? r.down_to }) : r.down_action === 'leave' ? t('已转办理离开') : null;
+// 0645：逾期按学期计，第几次、怎么办的
+const downNote = (r: Row) => !r.late_action ? null
+  : r.late_action === 'post' ? t('岗位职责 · 本学期第 {0} 次', { 0: r.late_seq })
+  : t('本学期第 {0} 次 · {1}', { 0: r.late_seq, 1: r.late_action === 'down' ? t('身份已下调为 {0}', { 0: RANK_NAME[r.late_to] ?? r.late_to }) : r.late_action === 'leave' ? t('已转办理离开') : t('与中心负责人面谈') });
+const isDuty = (r: Row) => String(r.task_code ?? '').startsWith('duty_');
+const DUTY_WHO: Record<string, string> = { intern: t('全体成员'), assistant: t('Assistant 起'), researcher: t('Researcher 起'), rising_star: t('Rising Star 起'), pi: t('PI 起') };
+// 本学期逾期的次数（0645）：一行正式说明
+export function TermLate({ n, downed, termLabel, on }: { n: number; downed: boolean; termLabel: string; on: boolean }) {
+  if (!on) return null;
+  const text = downed ? t('{0}已逾期 {1} 次，身份已下调一级；本学期此后逾期只安排面谈。', { 0: termLabel, 1: n })
+    : n >= 1 ? t('{0}已逾期 {1} 次，再逾期一次将下调一级。', { 0: termLabel, 1: n })
+    : t('{0}尚无逾期。同一学期第一次逾期与中心负责人面谈，第二次身份下调一级。', { 0: termLabel });
+  return <p className="term-late" data-n={n} role="status">{text}</p>;
+}
 export const ITEM_STATUS: Record<string, [string, string]> = {
   open: [t('待完成'), 'warn'], done: [t('已完成'), 'ok'], overdue: [t('已逾期'), 'bad'], missed: [t('逾期未完成'), 'bad'], cancelled: [t('已撤销'), ''],
 };
@@ -41,8 +53,8 @@ export function UnitThesis({ unit, me, onChange }: { unit: Project; me: Me; onCh
 // 「中心 › 任务 › 主线」
 export function MainTaskPage({ me }: { me: Me }) {
   const director = me.role === 'director';
-  const { data, error, reload } = useViews<{ tasks: Row[]; items: Row[]; units: Project[]; th: ThesisUnit[] }>({
-    tasks: ['director_task'], items: ['director_task_item'], units: ['project', { owner_id: me.id }], th: ['thesis_unit', { owner_id: me.id }] });
+  const { data, error, reload } = useViews<{ tasks: Row[]; items: Row[]; units: Project[]; th: ThesisUnit[]; term: Row[] }>({
+    tasks: ['director_task'], items: ['director_task_item'], units: ['project', { owner_id: me.id }], th: ['thesis_unit', { owner_id: me.id }], term: ['dtask_term', { user_id: me.id }] });
   const [edit, setEdit] = useState<Row | null>(null);
   const [who, setWho] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
@@ -54,7 +66,11 @@ export function MainTaskPage({ me }: { me: Me }) {
   const mark = (u: Project) => rpc('set_unit_thesis', { unit: u.id, on: true }).then((m) => { setMsg(String(m ?? '')); reload(); }, (e) => setMsg((e as Error).message));
   const switchOn = data.tasks.some((x) => x.switch_on);
   const downOn = data.tasks.some((x) => x.down_on);
-  const DOWN = t('按培养路径第二十四条，主线任务逾期的，本人身份下调一级，不经联席会议表决；Intern 不再下调，改为办理离开。已登记的成果、名义币、实际币和属性不受影响。');
+  const myTerm = data.term.find((x) => x.user_id === me.id);
+  const DOWN = t('按培养路径第二十四条，主线任务和职责的逾期按人按学期合计：第一次与中心负责人面谈，第二次身份下调一级，不经联席会议表决；Intern 不再下调，改为办理离开。同一学期已下调的，此后逾期只安排面谈。岗位职责不计入身份。已登记的成果、名义币、实际币和属性不受影响。');
+  const plain = data.tasks.filter((x) => !String(x.code ?? '').startsWith('duty_'));
+  const duties = data.tasks.filter((x) => String(x.code ?? '').startsWith('duty_'));
+  const confirm = (r: Row, v: boolean) => rpc('dtask_confirm', { item: r.id, done: v }).then(reload, (e) => setMsg((e as Error).message));
 
   const editFields = (x?: Row): Field[] => [
     { name: 'title', label: t('任务标题'), value: x?.title ?? '' },
@@ -76,12 +92,13 @@ export function MainTaskPage({ me }: { me: Me }) {
 
   return <>
     <section className="card">
-      <h3>{t('本人的主线任务')}</h3>
-      <p className="hint">{t('主线任务由中心负责人布置，依据培养路径第八、九条：毕业要求对应主线，本人的主线稿件挂在一个课题之下，由该课题的负责人指导，每两周一次快照。完成与否由正则自动判定，按期完成的计名义币；逾期的，由布置人约一次面谈跟进，不计入考勤，不扣名义币。')}</p>
-      {downOn && <p className="msg warn">{DOWN}</p>}
+      <h3>{t('本人的主线任务与职责')}</h3>
+      <p className="hint">{t('主线任务由中心负责人布置，依据培养路径第八、九条：毕业要求对应主线，本人的主线稿件挂在一个课题之下，由该课题的负责人指导，每两周一次快照。完成与否由正则自动判定，按期完成的计名义币。')}</p>
+      {myTerm && <TermLate n={Number(myTerm.n)} downed={!!myTerm.downed} termLabel={myTerm.term_label} on={!!myTerm.on} />}
+      <p className="hint">{downOn ? DOWN : t('逾期的，由布置人约一次面谈跟进，不计入考勤，不扣名义币。')}</p>
       {mine.length === 0 ? <Empty>{switchOn ? t('本人目前没有主线任务。') : t('主线任务尚未开始下达。')}</Empty> : <div className="scroll"><table>
         <thead><tr><th>{t('任务')}</th><th>{t('研究单元')}</th><th>{t('截止')}</th><th>{t('状态')}</th><th className="r">{t('名义币')}</th></tr></thead>
-        <tbody>{mine.map((r) => <tr key={r.id}><td>{r.title}{r.period_start ? <span className="sub2">{String(r.period_start).slice(5, 10)} {t('一期')}</span> : null}</td>
+        <tbody>{mine.map((r) => <tr key={r.id}><td>{isDuty(r) && <Badge>{r.post ? t('岗位职责') : t('职责')}</Badge>} {r.title}{r.manual ? <span className="sub2">{t('由中心负责人确认完成')}</span> : null}{r.period_start ? <span className="sub2">{String(r.period_start).slice(5, 10)} {t('一期')}</span> : null}</td>
           <td>{r.project_id ? <a href={unitHref(r.project_id, 'biweekly')}>{r.project_name}</a> : '—'}</td><td>{bjAt(r.due_at)}</td>
           <td><Badge tone={ITEM_STATUS[r.status]?.[1]}>{ITEM_STATUS[r.status]?.[0] ?? r.status}</Badge>{r.done_at ? <span className="sub2">{bjAt(r.done_at)}</span> : null}{downNote(r) && <span className="sub2">{downNote(r)}</span>}</td>
           <td className="r">{r.coins != null ? Number(r.coins) : '—'}</td></tr>)}</tbody></table></div>}
@@ -98,20 +115,28 @@ export function MainTaskPage({ me }: { me: Me }) {
     </section>
     {director && <section className="card">
       <h3>{t('布置的主线任务')} <span className="h3sub">{switchOn ? t('下达已打开') : t('下达尚未打开：在「设置 › 规则参数」打开「主线任务下达（总开关）」后才下达、判定')}</span></h3>
-      {data.tasks.length === 0 ? <Empty>{t('还没有布置主线任务。')}</Empty> : <div className="scroll"><table>
+      {plain.length === 0 ? <Empty>{t('还没有布置主线任务。')}</Empty> : <div className="scroll"><table>
         <thead><tr><th>{t('任务')}</th><th>{t('对象')}</th><th>{t('截止')}</th><th>{t('完成条件')}</th><th className="r">{t('名义币')}</th><th>{t('下达 · 完成 · 逾期')}</th><th /></tr></thead>
-        <tbody>{data.tasks.map((x) => <tr key={x.id}><td>{x.title} {!x.active && <Badge>{t('未启用')}</Badge>}</td><td>{(x.kinds ?? []).map((k: string) => KIND[k] ?? k).join(t('、'))}</td>
+        <tbody>{plain.map((x) => <tr key={x.id}><td>{x.title} {!x.active && <Badge>{t('未启用')}</Badge>}</td><td>{(x.kinds ?? []).map((k: string) => KIND[k] ?? k).join(t('、'))}</td>
           <td>{x.recur === 'period' ? t('每期登记日 24:00') + (x.starts_on ? t('（{0} 起）', { 0: String(x.starts_on).slice(5, 10) }) : '') : bjAt(x.due_at)}</td><td className="wrap">{x.cond_label}</td><td className="r">{Number(x.coins)}</td>
           <td>{x.n_items} · {x.n_done} · {x.n_late}</td><td className="r"><button className="sm ghost" onClick={() => setEdit(x)}>{t('修改')}</button></td></tr>)}</tbody></table></div>}
       <div className="ir-acts"><button className="sm" onClick={() => setEdit({})}>{t('布置主线任务')}</button></div>
-      <p className="hint">{downOn ? DOWN : t('「设置 › 规则参数」的「主线任务逾期下调身份（总开关）」打开后，此后逾期的条目按培养路径第二十四条下调本人身份一级（Intern 改为办理离开）；打开之前已逾期的不追溯。人员档案上标了长期不在岗的成员，不下达、不下调、不排面谈。')}</p>
+      <p className="hint">{downOn ? DOWN : t('「设置 › 规则参数」的「主线任务逾期按学期计（总开关）」打开后，此后逾期的条目按人按学期合计：第一次与中心负责人面谈，第二次下调本人身份一级（Intern 改为办理离开）；打开之前已逾期的不追溯。人员档案上标了长期不在岗的成员，不下达、不计次数、不排面谈。')}</p>
+      <h4 style={{ marginTop: 16 }}>{t('职责（联席会议第 16 号决议）')}</h4>
+      <p className="hint">{t('每种职责在「设置 › 规则参数」的「职责」一组各有开关，默认关，逐项打开后由正则下达。能按正则的记录判定的自动判定；其余由中心负责人在下方条目里确认完成。秘书岗的职责不计入身份，同一学期逾期满规定次数的，正则提出免去岗位的议题。')}</p>
+      <div className="scroll"><table>
+        <thead><tr><th>{t('职责')}</th><th>{t('对象')}</th><th>{t('完成的判定')}</th><th>{t('开关')}</th><th>{t('下达 · 完成 · 逾期')}</th></tr></thead>
+        <tbody>{duties.map((x) => <tr key={x.id}><td className="wrap">{x.title}</td><td>{x.post === 'secretary' ? t('秘书岗') : DUTY_WHO[x.min_rank] ?? x.min_rank}</td>
+          <td className="wrap">{x.manual ? t('中心负责人确认') : x.auto_src}</td><td><Badge tone={x.duty_on ? 'pri' : undefined}>{x.duty_on ? t('已打开') : t('关')}</Badge></td>
+          <td>{x.n_items} · {x.n_done} · {x.n_late}</td></tr>)}</tbody></table></div>
       <h4 style={{ marginTop: 16 }}>{t('各人的条目')}</h4>
       <label>{t('只看')} <select value={who} onChange={(e) => setWho(e.target.value)}><option value="">{t('全部')}</option>{people.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select></label>
       {shown.length === 0 ? <Empty>{t('还没有下达的条目。')}</Empty> : <div className="scroll"><table>
-        <thead><tr><th>{t('成员')}</th><th>{t('任务')}</th><th>{t('研究单元')}</th><th>{t('截止')}</th><th>{t('状态')}</th></tr></thead>
+        <thead><tr><th>{t('成员')}</th><th>{t('任务')}</th><th>{t('研究单元')}</th><th>{t('截止')}</th><th>{t('状态')}</th><th /></tr></thead>
         <tbody>{shown.map((r) => <tr key={r.id}><td>{r.user_name}<span className="sub2">{KIND[r.user_kind] ?? ''}</span></td><td>{r.title}{r.period_start ? <span className="sub2">{String(r.period_start).slice(5, 10)}</span> : null}</td>
           <td>{r.project_id ? <a href={unitHref(r.project_id)}>{r.project_name}</a> : '—'}</td><td>{bjAt(r.due_at)}</td>
-          <td><Badge tone={ITEM_STATUS[r.status]?.[1]}>{ITEM_STATUS[r.status]?.[0] ?? r.status}</Badge>{downNote(r) && <span className="sub2">{downNote(r)}</span>}</td></tr>)}</tbody></table></div>}
+          <td><Badge tone={ITEM_STATUS[r.status]?.[1]}>{ITEM_STATUS[r.status]?.[0] ?? r.status}</Badge>{downNote(r) && <span className="sub2">{downNote(r)}</span>}</td>
+          <td className="r">{r.manual && (r.status === 'open' || r.status === 'overdue') && <button className="sm" onClick={() => confirm(r, true)}>{t('确认完成')}</button>}</td></tr>)}</tbody></table></div>}
     </section>}
     {edit && <ActionDialog title={edit.id ? t('修改主线任务：{title}', { title: edit.title }) : t('布置主线任务')} submitLabel={t('保存')}
       hint={t('完成条件只能从正则能自动判定的几种里选；一次性的任务填截止时间，按期的任务在每期登记日下达、当天 24:00 截止。名义币按任务发币规则里这一条的数额，按期完成时发。逾期处理为与布置人面谈：只是跟进，不计入考勤，不扣名义币。')}
