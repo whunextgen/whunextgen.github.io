@@ -117,23 +117,31 @@ for (const k of ['card_over', 'card_node_due', 'card_node', 'card_risk', 'card_c
 // ---------- 六、群汇总用 unit_stall ----------
 ok(/unit_stall\(p\.id\)/.test((await one("select prosrc from pg_proc where proname='group_digest_tick'")).prosrc), '登记日群汇总的停滞名单与 unit_stall_tick 同一判定');
 
-// ---------- 七、反馈分工 ----------
+// ---------- 七、反馈负责人（0651 起按轮转分派，不再按页面分工） ----------
 const own1 = await user('虚构负责人甲');
 const own2 = await user('虚构负责人乙');
 const same1 = await user('虚构重名');
 const fb = await user('虚构兜底人');
-await q("update feedback_route set owner_id=$1 where page='budget'", [own1]);
-await q("update feedback_route set owner_id=$1 where page='*'", [fb]);
+for (const [u, l] of [[own1, 'octo-q1'], [own2, 'octo-q2']]) {
+  await q('insert into github_account(user_id,login,confirmed_at) values($1,$2,now())', [u, l]);
+  await call(dir, 'select assist_post_add($1, null)', [u]);
+}
+await q("insert into gh_issue(number,title,state,assignee) values(900,'虚构在手议题','open','octo-q1')");
+await q("insert into assist_item(issue,login,started_at) values(900,'octo-q1',now())");
+await q("update feedback_route set owner_id=$1 where page='budget'", [fb]);
 const fid = (await one("insert into feedback(user_id,body,page,page_title) values($1,'虚构反馈一','#/budget/2027','预算编制') returning id", [peer])).id;
-ok((await one('select owner_id from feedback where id=$1', [fid])).owner_id === own1, '提交时定下负责人');
-await call(dir, "select set_feedback_route('budget',$1)", [own2]);
-ok((await one('select feedback_owner_of($1) o', [fid])).o === own1, '改分工后历史反馈的负责人不变');
-ok(await todo(own1, 'feedback_reply') === 1 && await todo(own2, 'feedback_reply') === 0, '待回复仍在原负责人名下');
+ok((await one('select owner_id from feedback where id=$1', [fid])).owner_id === null, '提交时不再按页面分工定负责人');
+await su(null, 'select * from feedback_todo()');
+ok((await one('select owner_id, owner_via from feedback where id=$1', [fid])).owner_id === own2, '转议题时按轮转定下手上议题少的人，不看分工表');
+await call(dir, "select set_feedback_route('budget',$1)", [own1]);
+ok((await one('select feedback_owner_of($1) o', [fid])).o === own2, '改分工表不影响负责人');
+ok(await todo(own2, 'feedback_reply') === 1 && await todo(fb, 'feedback_reply') === 0, '待回复在轮转定下的负责人名下');
 const fid2 = (await one("insert into feedback(user_id,body,page,page_title) values($1,'虚构反馈二','#/brandnew/x','新页面') returning id", [peer])).id;
-ok((await one('select owner_id from feedback where id=$1', [fid2])).owner_id === fb, '新页面按兜底人');
-ok((await one("select count(*)::int c from feedback_route where page='brandnew'")).c === 1, '新页面自动补进分工表');
+await su(null, 'select * from feedback_todo()');
+ok((await one('select owner_id from feedback where id=$1', [fid2])).owner_id === own1, '一样多时最近一次指派早的先');
+ok((await one("select count(*)::int c from feedback_route where page='brandnew'")).c === 0, '新页面不再补进分工表');
 await q('update app_user set active=false where id=$1', [own1]);
-ok((await one('select feedback_owner_of($1) o', [fid])).o === own2, '原负责人停用后按现在的分工');
+ok((await one('select feedback_owner_of($1) o', [fid2])).o === null, '负责人停用后由中心负责人兜底');
 // 按账号 @：负责人和别人重名也能 @ 到
 await q("update app_user set name='虚构重名' where id=$1", [own2]);
 await su(null, "select feedback_issue_save($1,101,'https://github.com/example/repo/issues/101',null)", [fid]);

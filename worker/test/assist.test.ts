@@ -73,6 +73,7 @@ const M = (await one(`insert into app_user (name, role, feishu_open_id) values (
 const O = (await one(`insert into app_user (name, role, feishu_open_id) values ('虚构负责人', 'member', 'demo-open-as-o') returning id`)).id;
 await db.query(`update feedback_route set owner_id = $1 where page = 'resource'`, [O]);
 const F = await one(`insert into feedback (user_id, body, page, issue_number, issue_url) values ($1, '虚构反馈', '#/resource', 90, 'https://github.com/example/repo/issues/90') returning id`, [M]);
+await db.query(`update feedback set owner_id = $1, owner_via = 'rotation', owner_at = now() where id = $2`, [O, F.id]);   // 0651：负责人按轮转定下
 await run(O, `select submit_feedback_reply($1, '不需要改', true, 'wontfix')`, [F.id]);
 const sent: { url: string; body: any }[] = [];
 const go2 = (async (url: string, init: any) => { sent.push({ url, body: JSON.parse(init.body) });

@@ -152,6 +152,7 @@ eq((await call(D, 'select email_verified from oidc_profile()'))[0].email_verifie
 await q("update coin_task_setting set since = '2026-01-01'");
 await q("insert into feedback_route(page,label,owner_id) values('y-page','虚构页面二',$1) on conflict (page) do update set owner_id=excluded.owner_id", [F]);
 const fb = (await one("insert into feedback(user_id,body,page,issue_number) values($1,'虚构反馈','#/y-page',901) returning id", [D])).id;
+await q("update feedback set owner_id=$1, owner_via='rotation', owner_at=now() where id=$2", [F, fb]);   // 0651：负责人按轮转定下
 const bal = async () => Number((await one('select coin_balance($1) b', [D])).b);
 const b0 = await bal();
 await call(F, "select submit_feedback_reply($1,'已修好',true,'fixed')", [fb]);
@@ -171,6 +172,7 @@ await sys(`select assist_issue_event('{"number":901,"action":"closed","state":"c
 eq(await bal(), b1, '重复的关闭事件不再发');
 // 发送失败
 const fb2 = (await one("insert into feedback(user_id,body,page,issue_number) values($1,'虚构反馈二','#/y-page',902) returning id", [D])).id;
+await q("update feedback set owner_id=$1, owner_via='rotation', owner_at=now() where id=$2", [F, fb2]);   // 0651：负责人按轮转定下
 await call(F, "select submit_feedback_reply($1,'已采纳',true,'adopted')", [fb2]);
 eq(await bal(), b1, '第二条反馈提交时不发');
 const rp = (await one('select id from feedback_reply where feedback_id=$1', [fb2])).id;

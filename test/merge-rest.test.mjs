@@ -101,7 +101,7 @@ assert.deepEqual(Object.keys(nav.ITEMS), ['requests', 'resource', 'funds', 'staf
 assert.deepEqual(Object.values(nav.ITEMS), ['单据', '库', '项目', '工资', '任务', '设置', '反馈']); n++;
 const ALL = {
   requests: ['申请', '备用金', '入账', '咨询'], resource: ['申领', '集群', 'API', '调配', '盘点'], funds: ['项目', '经费卡', '校准', '结清'],
-  staff: ['工资表', '人员经费'], tasks: ['任务', '群通知记录', '轮转', '主线', '面谈'], admin: ['权限', '采购与报销要求', '历史数据', '投票结果', '规则参数', '审计'], feedback: ['反馈', '分工', '版本'],
+  staff: ['工资表', '人员经费'], tasks: ['任务', '群通知记录', '轮转', '主线', '面谈'], admin: ['权限', '采购与报销要求', '历史数据', '投票结果', '规则参数', '审计'], feedback: ['反馈', '轮转', '版本'],
 };
 for (const [item, labels] of Object.entries(ALL)) { assert.deepEqual(tabs('中心负责人', item), labels, `中心负责人看得到「${nav.ITEMS[item]}」的全部栏`); n++; }
 for (const [route, want] of [['/requests', ['requests', '', '']], ['/requests/new', ['requests', '', 'new']], ['/requests/pending', ['requests', '', 'pending']], ['/requests/petty', ['requests', 'petty', '']], ['/requests/ask', ['requests', 'ask', '']],
@@ -129,12 +129,12 @@ for (const [k, want] of Object.entries(EXPECT)) for (const [g, labels] of Object
   assert.deepEqual(got, labels, `${k}：「${g}」一组边栏`); n++;
 }
 const TABS = {
-  成员:     { requests: ['咨询'], resource: [], funds: [], staff: [], tasks: ['任务', '轮转', '主线', '面谈'], admin: ['历史数据', '投票结果', '规则参数'], feedback: ['反馈', '分工', '版本'] },
-  课题负责人: { requests: ['申请', '备用金', '咨询'], resource: ['申领'], funds: [], staff: [], tasks: ['任务', '轮转', '主线', '面谈'], admin: ['历史数据', '投票结果', '规则参数'], feedback: ['反馈', '分工', '版本'] },
+  成员:     { requests: ['咨询'], resource: [], funds: [], staff: [], tasks: ['任务', '轮转', '主线', '面谈'], admin: ['历史数据', '投票结果', '规则参数'], feedback: ['反馈', '轮转', '版本'] },
+  课题负责人: { requests: ['申请', '备用金', '咨询'], resource: ['申领'], funds: [], staff: [], tasks: ['任务', '轮转', '主线', '面谈'], admin: ['历史数据', '投票结果', '规则参数'], feedback: ['反馈', '轮转', '版本'] },
   财务岗:   { ...ALL, tasks: ['任务', '轮转', '主线', '面谈'] }, 中心负责人: ALL,
-  助理:     { requests: ['咨询'], resource: [], funds: [], staff: [], tasks: ['任务', '轮转', '主线', '面谈'], admin: ['历史数据', '投票结果', '规则参数'], feedback: ['反馈', '分工', '版本'] },
-  资源管理员: { requests: ['咨询'], resource: ['集群', 'API', '调配', '盘点'], funds: [], staff: [], tasks: ['任务', '轮转', '主线', '面谈'], admin: ['历史数据', '投票结果', '规则参数'], feedback: ['反馈', '分工', '版本'] },
-  人事岗:   { requests: ['咨询'], resource: [], funds: [], staff: ['人员经费'], tasks: ['任务', '轮转', '主线', '面谈'], admin: ['历史数据', '投票结果', '规则参数'], feedback: ['反馈', '分工', '版本'] },
+  助理:     { requests: ['咨询'], resource: [], funds: [], staff: [], tasks: ['任务', '轮转', '主线', '面谈'], admin: ['历史数据', '投票结果', '规则参数'], feedback: ['反馈', '轮转', '版本'] },
+  资源管理员: { requests: ['咨询'], resource: ['集群', 'API', '调配', '盘点'], funds: [], staff: [], tasks: ['任务', '轮转', '主线', '面谈'], admin: ['历史数据', '投票结果', '规则参数'], feedback: ['反馈', '轮转', '版本'] },
+  人事岗:   { requests: ['咨询'], resource: [], funds: [], staff: ['人员经费'], tasks: ['任务', '轮转', '主线', '面谈'], admin: ['历史数据', '投票结果', '规则参数'], feedback: ['反馈', '轮转', '版本'] },
 };
 for (const [k, want] of Object.entries(TABS)) for (const [item, labels] of Object.entries(want)) {
   let got = tabs(k, item);
@@ -167,7 +167,7 @@ assert.deepEqual(tabsOf(page('中心负责人', 'requests', 'school', 'procure')
 assert.deepEqual(tabsOf(page('中心负责人', 'funds', 'settle')).find(([, on]) => on), ['结清', true]); n++;
 assert.deepEqual(tabsOf(page('中心负责人', 'staff', 'salary')).find(([, on]) => on), ['工资表', true]); n++;
 assert.deepEqual(tabsOf(page('中心负责人', 'tasks', 'notice')).find(([, on]) => on), ['群通知记录', true]); n++;
-assert.deepEqual(tabsOf(page('中心负责人', 'feedback', 'routes')).find(([, on]) => on), ['分工', true]); n++;
+assert.deepEqual(tabsOf(page('中心负责人', 'feedback', 'routes')).find(([, on]) => on), ['轮转', true]); n++;
 // 看不到默认栏的进第一个看得到的栏；只剩一栏的不出栏名
 s = page('成员', 'requests');
 assert.ok(s.includes('<h2>单据</h2>') && tabsOf(s).length === 0 && s.includes('报销咨询'), '成员（不在课题里）进单据只有咨询一栏，不出栏名'); n++;
@@ -216,7 +216,7 @@ assert.ok(main.includes('const moved = movedRoute(route) ?? (me ? budgetRoute(ro
 // 每个旧地址跳过去后，各角色只要原来看得到那一页，就看得到对应的栏
 const OLD_TAB = { '/petty': ['requests', '备用金'], '/ask': ['requests', '咨询'], '/cluster': ['resource', '集群'], '/api': ['resource', 'API'], '/pool': ['resource', '调配'], '/stock': ['resource', '盘点'],
   '/cards': ['funds', '经费卡'], '/ledger': ['funds', '校准'], '/settle': ['funds', '结清'], '/procure': ['requests', '入账'], '/group-notice': ['tasks', '群通知记录'], '/rules': ['admin', '采购与报销要求'],
-  '/history': ['admin', '历史数据'], '/routes': ['feedback', '分工'], '/palette': ['admin', '投票结果'], '/naming': ['admin', '投票结果'], '/requests': ['requests', '申请'], '/resource': ['resource', '申领'],
+  '/history': ['admin', '历史数据'], '/routes': ['feedback', '轮转'], '/palette': ['admin', '投票结果'], '/naming': ['admin', '投票结果'], '/requests': ['requests', '申请'], '/resource': ['resource', '申领'],
   '/funds': ['funds', '项目'], '/school': ['requests', '入账'], '/staff': ['staff', '人员经费'], '/tasks': ['tasks', '任务'], '/admin': ['admin', '权限'], '/feedback': ['feedback', '反馈'], '/salary': ['staff', '工资表'] };
 
 // ---------- 五、配色投票、中台征名 ----------

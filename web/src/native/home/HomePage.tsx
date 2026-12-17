@@ -154,7 +154,8 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
         if (bw?.can_fill && bw.open) acts.push({ label: t('登记'), ok: true, title: t('登记双周表'), fields: [], run: async () => openBiweekly(bw) });
       }
       const coins = num(r.coins);
-      out.push({ key: `main:${r.id}`, icon: Flag, title: r.title, href: '#/tasks/main', acts, late: !!due?.late || r.status === 'overdue', due: r.due_at, sort: -1,
+      // 助理岗的「登记 GitHub 账号」（0651）到轮转一栏去填
+      out.push({ key: `main:${r.id}`, icon: Flag, title: r.title, href: r.cond === 'assist_github' ? '#/tasks/rotation' : '#/tasks/main', acts, late: !!due?.late || r.status === 'overdue', due: r.due_at, sort: -1,
         sub: [t('主线'), due?.text, coins > 0 ? `+${n1(coins)}` : ''].filter(Boolean).join(' · ') });
     }
     // 待办（岗位上的事和本期的事）

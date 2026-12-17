@@ -24,6 +24,7 @@ const D = await user('虚构中心负责人', 'director'), F = await user('虚�
 const A1 = await user('虚构助理甲'), A2 = await user('虚构助理乙'), A3 = await user('虚构助理丙'), A4 = await user('虚构助理丁');
 const O = await user('虚构反馈负责人');
 await q("update feedback_route set owner_id = $1 where page in ('resource', 'plan')", [A2]);
+await q("insert into assist_post (user_id, from_on, added_by) values ($1, '2026-12-01', $2)", [A2, D]);   // 助理岗名单（0651）
 await q("update feedback_route set owner_id = $1 where page = 'budget'", [O]);
 
 // ---------- 一、GitHub 账号：本人填、中心负责人或有人员维护权限的人确认；只有本人和他们看得到 ----------
@@ -244,12 +245,13 @@ assert.equal((await call(F, 'select can_decide_assist from api.council_motion wh
 await raises(/由中心负责人决定/, () => call(F, 'select decide_assist_removal($1, true, null)', [m2.id]));
 await raises(/已生效、尚未决定/, () => call(D, 'select decide_assist_removal($1, true, null)', [m1[1].id]));
 await call(D, "select decide_assist_removal($1, true, '按决议执行')", [m2.id]);
-assert.equal((await q("select count(*)::int c from feedback_route where owner_id = $1", [A2]))[0].c, 0); n++;
+assert.equal((await q("select count(*)::int c from assist_post where user_id = $1 and ended_at is null", [A2]))[0].c, 0); n++;   // 0651：移出助理岗名单
+assert.equal((await q("select count(*)::int c from feedback_route where owner_id = $1", [A2]))[0].c, 2); n++;   // 反馈分工表不再动
 // 在手的议题移交：计时结束，中心负责人收到一项移交任务（0402）
 assert.equal((await q("select count(*)::int c from assist_item where lower(login) = 'fake-beta' and finished_at is null and ended is null"))[0].c, 0); n++;
 assert.match((await q("select title from task where assignee = $1 and title like '移交 GitHub 议题：%'", [D]))[0].title, /虚构助理乙 的 \d+ 个议题/); n++;
 const rv = (await q('select pages, by_id, note from assist_revoke where motion_id = $1', [m2.id]))[0];
-assert.deepEqual([rv.pages, rv.by_id, rv.note], [['plan', 'resource'], D, '按决议执行']); n++;
+assert.deepEqual([rv.pages, rv.by_id, rv.note], [[], D, '按决议执行']); n++;
 assert.equal((await q('select director_decision from motion where id = $1', [m2.id]))[0].director_decision, 'accepted'); n++;
 await raises(/已生效、尚未决定/, () => call(D, 'select decide_assist_removal($1, false, null)', [m2.id]));
 assert.equal((await q("select count(*)::int c from feedback_route where owner_id = $1", [O]))[0].c, 1); n++;   // 别人的分工不动
@@ -268,6 +270,7 @@ assert.ok(await item(131, 'fake-beta')); n++;
 await at('2027-01-20 10:00');
 const fb = async (k) => (await q("insert into feedback (user_id, body, page, issue_number, issue_url) values ($1, $2, '#/budget', $3, $4) returning id, seq", [M, `虚构反馈 ${k}`, 600 + k, `https://github.com/example/repo/issues/${600 + k}`]))[0];
 const fbs = []; for (let k = 0; k < 24; k++) fbs.push(await fb(k));
+await q("update feedback set owner_id = $1, owner_via = 'rotation', owner_at = now() where id = any($2)", [O, fbs.map((f) => f.id)]);   // 0651：负责人按轮转定下
 const adopted = async () => (await q("select count(*) filter (where amount > 0)::int c, coalesce(sum(amount), 0)::int s from coin_task_award where user_id = $1 and code = 'feedback_adopted'", [M]))[0];
 await raises(/关闭方式只能是/, () => call(O, 'select submit_feedback_reply($1, $2, true, $3)', [fbs[0].id, '好', 'later']));
 await raises(/只有回复并关闭时/, () => call(O, 'select submit_feedback_reply($1, $2, false, $3)', [fbs[0].id, '好', 'adopted']));
