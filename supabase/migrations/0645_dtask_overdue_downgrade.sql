@@ -12,8 +12,9 @@
 --   六、私信本人和布置人（notify_user_link），时间按北京时间。办理出错不影响逾期的登记，私信中心负责人手工办理。
 --   七、长期不在岗标记（person.away_since，中心负责人在人员档案上设、撤）：标着的人不下达新的主线任务条目，
 --       已有条目逾期时不下调身份、不排 0615 的面谈。撤掉标记后照常（撤之前已逾期的不追溯）。
---   八、毕业论文研究单元的两项（thesis_unit、thesis_biweekly）不下给 Intern（提出研究单元须 Assistant 及以上）；
---       在办的条目本人是 Intern 的视为不再成立、撤销；成为 Assistant 后任务仍在截止之前的另下一条。
+--   八、研究单元对 Intern 开放（中心负责人 2026-12-17 定，「所有 Intern 都开放」；培养路径第八条：本人的主线稿件不受此限）：
+--       unit_apply_min_rank（0374）改为 intern，Intern 与 Assistant 一样可以提出、负责研究单元，同时负责的不超过两个；
+--       每日卡片「研究单元申请」一行按同一参数给。毕业论文研究单元的两项照常下给 Intern。
 -- 指南：已同步（web/src/guide.tsx「主线任务」一条；docs/manual 的 member、director 两册）
 
 -- ---------- 七、长期不在岗标记 ----------
@@ -227,21 +228,7 @@ create or replace view todo_src_w_dmeet as
   group by t.assigner_id, t.id, t.title;
 select rebuild_my_todo();
 
--- ---------- 八、Intern 不下毕业论文研究单元的两项 ----------
--- 提出研究单元须 Assistant 及以上（propose_unit），Intern 做不了「建立毕业论文研究单元」，按期的双周表也随之不下。
--- 下达时跳过 Intern；在办（含已逾期）的条目，本人是 Intern 的视为不再成立，下一轮撤销（不算逾期，不排面谈、不下调）。
--- 此后成为 Assistant、任务仍在截止之前的，另下一条。本迁移不改任何已有条目
-create or replace function dtask_rank_ok(p_cond text, p_user uuid) returns boolean language sql stable security definer set search_path = public as
-$$ select p_cond not in ('thesis_unit', 'thesis_biweekly') or user_rank(p_user) <> 'intern' $$;
-revoke execute on function dtask_rank_ok(text, uuid) from public;
-create or replace function dtask_valid(p_cond text, p_user uuid, p_project uuid) returns boolean language sql stable security definer set search_path = public as $$
-  select exists (select 1 from app_user u where u.id = p_user and u.active)
-     and (p_cond <> 'thesis_biweekly' or exists (select 1 from project p where p.id = p_project and p.thesis and p.active and p.owner_id = p_user))
-     and dtask_rank_ok(p_cond, p_user)
-$$;
-revoke execute on function dtask_valid(text, uuid, uuid) from public;
-
--- 0615 的 director_task_tick：下达时跳过标着长期不在岗的和 Intern（毕业论文两项）；一次性任务以前的条目都撤销了的另下一条（其余不变）
+-- 0615 的 director_task_tick：下达时跳过标着长期不在岗的（其余不变）
 create or replace function director_task_tick() returns int language plpgsql security definer set search_path = public as $$
 declare n int := 0; k int; tk director_task; it record; cur date := token_period(app_today()); due timestamptz; done timestamptz; amt numeric;
 begin
@@ -251,13 +238,9 @@ begin
   for tk in select * from director_task where active and (starts_on is null or starts_on <= app_today()) loop
     if dtask_recur(tk.cond) = 'once' then
       if tk.due_at is not null and tk.due_at > app_now() then
-        -- 以前的条目都已撤销（如当时还是 Intern）、现在条件成立的，另下一条（键加序号），撤销的那条不动
         insert into director_task_item (task_id, key, user_id, due_at)
-        select tk.id, case when x.k = 0 then u.id::text else u.id::text || ':' || (x.k + 1) end, u.id, tk.due_at
-        from app_user u cross join lateral (select count(*)::int as k, count(*) filter (where i.status <> 'cancelled')::int as live
-                                            from director_task_item i where i.task_id = tk.id and i.user_id = u.id) x
+        select tk.id, u.id::text, u.id, tk.due_at from app_user u
         where u.active and u.kind = any(tk.kinds) and exists (select 1 from person pr where pr.user_id = u.id and pr.status = 'active') and not dtask_away(u.id)
-          and x.live = 0 and dtask_rank_ok(tk.cond, u.id)
         on conflict (task_id, key) do nothing;
         get diagnostics k = row_count; n := n + k;
       end if;
@@ -268,7 +251,6 @@ begin
         select tk.id, p.id || ':' || cur, p.owner_id, p.id, cur, due from project p join app_user u on u.id = p.owner_id
         where p.layer = 'paper' and p.thesis and p.active and not p.proposed and biweekly_from(p.id) <= cur
           and u.active and u.kind = any(tk.kinds) and exists (select 1 from person pr where pr.user_id = u.id and pr.status = 'active') and not dtask_away(u.id)
-          and dtask_rank_ok(tk.cond, u.id)
         on conflict (task_id, key) do nothing;
         get diagnostics k = row_count; n := n + k;
       end if;
@@ -299,3 +281,158 @@ begin
   return n;
 end $$;
 revoke execute on function director_task_tick() from public;
+
+-- ---------- 八、研究单元对 Intern 开放 ----------
+insert into path_param (key, value) values ('unit_apply_min_rank', '"intern"') on conflict (key) do update set value = excluded.value;
+
+-- 0374 的 propose_unit：同时负责不超过两个的上限 Intern 与 Assistant 同样适用（其余不变）
+create or replace function public.propose_unit(p_id uuid, p_parent uuid, p_name text, p_meeting_on date, p_minutes_on date, p_note text, p_members text DEFAULT NULL::text)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare n text := btrim(coalesce(p_name, '')); r text := nullif(btrim(coalesce(p_note, '')), ''); par project; old project; c text; i int; uid uuid; ids uuid[] := '{}';
+begin
+  if app_role() is distinct from 'director' and exists (select 1 from person where user_id = app_uid() and status in ('active','offroll')) then
+    if p_id is null and not user_rank_at_least(app_uid(), coalesce(c_param('unit_apply_min_rank', '"assistant"') #>> '{}', 'assistant')) then raise exception '研究单元由 % 及以上身份提出和负责', initcap(coalesce(c_param('unit_apply_min_rank', '"assistant"') #>> '{}', 'assistant')); end if;
+    if p_id is null and user_rank(app_uid()) in ('intern', 'assistant') and (select count(*) from project where owner_id = app_uid() and layer = 'paper' and active) >= 2 then raise exception '% 同时负责的研究单元不超过两个', rank_label(user_rank(app_uid())); end if;
+  end if;
+  if app_role() is null then raise exception '请先登录' using errcode = '42501'; end if;
+  if n = '' then raise exception '请填写研究单元名称'; end if;
+  if length(n) > 60 then raise exception '研究单元名称不得超过 60 个字'; end if;
+  if r is null then raise exception '请填写说明：研究内容，以及拟使用的经费和资源'; end if;
+  if length(r) > 1000 then raise exception '说明不得超过 1000 个字'; end if;
+  if (p_meeting_on is null) <> (p_minutes_on is null) then raise exception '联席会议通过的日期和纪要发出的日期须一起填写；都不填的，提交后由正则列入联席会议议程'; end if;
+  
+  if p_minutes_on < p_meeting_on then raise exception '纪要发出日期不得早于会议日期'; end if;
+  select * into par from project where id = p_parent;
+  if not found or par.layer <> 'big' then raise exception '所挂课题不存在'; end if;
+  if par.kind = 'public' then raise exception '中心公共开支之下不设研究单元'; end if;
+  if not par.active or par.proposed then raise exception '所挂课题尚未立项或已停用，研究单元须挂在已立项的课题之下'; end if;
+  if nullif(btrim(coalesce(p_members, '')), '') is not null then
+    begin
+      ids := string_to_array(replace(p_members, ' ', ''), ',')::uuid[];
+    exception when others then raise exception '成员名单格式有误';
+    end;
+  end if;
+  if exists (select 1 from unnest(ids) x where not exists (select 1 from app_user u where u.id = x and u.active)) then raise exception '拟加入的成员中有人不存在或已停用'; end if;
+  if exists (select 1 from project where parent_id = p_parent and name = n and active and id is distinct from p_id) then raise exception '该课题下已有同名研究单元「%」', n; end if;
+  if p_meeting_on is not null and not council_held_on(p_meeting_on)
+     and not (p_meeting_on < council_live_from() and exists (select 1 from project x where x.id = p_id and x.created_at < council_live_from() and x.meeting_on = p_meeting_on)) then
+    raise exception '% 没有在正则开过联席会议。已在会上表决通过的，填那次会议的日期；还没上会的，会议和纪要日期都不填，提交后由正则列入联席会议议程', p_meeting_on;
+  end if;
+  if p_id is null then
+    perform pg_advisory_xact_lock(hashtext('project_code:' || par.code));
+    select coalesce(max(substring(code from '-(\d+)$')::int), 0) + 1 into i from project where parent_id = p_parent and code ~ ('^' || regexp_replace(par.code, '([^A-Za-z0-9])', '\\\1', 'g') || '-\d+$');
+    loop
+      c := par.code || '-' || lpad(i::text, 2, '0');
+      exit when not exists (select 1 from project where code = c);
+      i := i + 1;
+    end loop;
+    insert into project (code, name, kind, owner_id, active, layer, parent_id, proposed, apply_note, meeting_on, minutes_on, applied_at)
+    values (c, n, par.kind, app_uid(), true, 'paper', p_parent, true, r, p_meeting_on, p_minutes_on, now()) returning id into uid;
+  else
+    select * into old from project where id = p_id for update;
+    if not found or old.layer <> 'paper' or not old.proposed or old.applied_at is null then raise exception '该研究单元不是待核对的申请'; end if;
+    if old.owner_id is distinct from app_uid() then raise exception '仅申请人可修改申请' using errcode = '42501'; end if;
+    if old.parent_id <> p_parent then raise exception '所挂课题不得修改，请撤回后重新申请'; end if;
+    update project set name = n, apply_note = r, meeting_on = p_meeting_on, minutes_on = p_minutes_on, applied_at = now(), return_note = null, checked_by = null, checked_at = null, parent_ok_by = null, parent_ok_at = null where id = p_id;
+    delete from project_member where project_id = p_id;
+    uid := p_id;
+  end if;
+  insert into project_member (project_id, user_id, joined_on, added_by)
+  select uid, s.x, app_today(), app_uid() from (select distinct x from unnest(ids) x) s where s.x <> app_uid();
+  if has_perm('budget.project', p_parent) then
+    update project set parent_ok_by = app_uid(), parent_ok_at = now() where id = uid;
+    perform notify_user(u.id, format('研究单元申请待核对：%s 申请成立「%s」，挂在课题「%s」之下，联席会议 %s 通过', (select name from app_user where id = app_uid()), n, par.name, case when p_meeting_on is null then '待联席会议表决' else '联席会议 ' || p_meeting_on || ' 通过' end))
+  from app_user u where u.active and u.id <> app_uid() and user_perm(u.id, 'budget.evaluate');
+  else
+    perform notify_user_act(jsonb_build_object('kind', 'unit_consent', 'unit', uid), par.owner_id, format('研究单元申请待同意：%s 申请在课题「%s」之下成立「%s」，使用该课题的预算。请在研究目录「研究单元申请」一栏同意或退回', (select name from app_user where id = app_uid()), par.name, n));
+  end if;
+  perform emit_event('unit', uid, case when p_id is null then 'applied' else 'reapplied' end, null, 'applying', jsonb_build_object('topic', p_parent));
+  perform unit_motion_sync(uid);
+  return uid;
+end $function$
+;
+
+-- 0342 的 daily_card_json：「研究单元申请」一行按 unit_apply_min_rank 给（其余不变）
+create or replace function daily_card_json(p_user uuid, p_day date)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare u app_user; per date := token_period(p_day); units uuid[]; sections jsonb := '[]'; items text[]; q query; qp project; s snapshot; sp project;
+  daily_amt text := (select trim_scale(amount)::text from coin_task_rule where code = 'daily'); review_amt text := (select trim_scale(amount)::text from coin_task_rule where code = 'review_note');
+  r record; n int; reg date; earned numeric; left_days int;
+begin
+  select * into u from app_user where id = p_user;
+  if not found then return null; end if;
+  select coalesce(array_agg(p.id), '{}') into units from project p where p.layer = 'paper' and p.active and not p.proposed
+    and (p.owner_id = p_user or exists (select 1 from project_member m where m.project_id = p.id and m.user_id = p_user and m.left_on is null));
+  -- 一、当日三项
+  items := '{}';
+  if cardinality(units) > 0 then
+    items := items || format('修订稿件：%s（日常登记，记 %s 名义币）', case when exists (select 1 from daily_rev where user_id = p_user and day = p_day) then '已登记' else '还没登记' end, daily_amt);
+  end if;
+  select * into q from query where id = today_pick_query(p_user, p_day);
+  if found then
+    select * into qp from project where id = q.project_id;
+    items := items || format('推进质疑：%s · %s「%s」：%s（回应后按队伍分 16 名义币）', qp.name, axis_label(q.axis), left(q.body, 30),
+      case when exists (select 1 from daily_rev where user_id = p_user and day = p_day and query_id = q.id) then '今天已推进' else '今天还没推进' end);
+  end if;
+  select * into s from snapshot where id = today_pick_snapshot(p_user, p_day);
+  if found then
+    select * into sp from project where id = s.project_id;
+    items := items || format('审阅阶段稿：%s 第 %s 次阶段稿：%s（写点评，记 %s 名义币）', sp.name, s.seq,
+      case when exists (select 1 from review_note where author_id = p_user and day = p_day) then '已提交意见' else '还没提交意见' end, review_amt);
+  end if;
+  if cardinality(items) > 0 then sections := sections || jsonb_build_array(jsonb_build_object('title', '当日三项', 'items', to_jsonb(items))); end if;
+  -- 二、今天的会：讲座、研讨会人人可去；联席会议给有表决权的、中心负责人和中心助理
+  items := '{}';
+  for r in select m.* from meeting_session m where m.held_on = p_day and m.status in ('scheduled','open')
+             and (m.kind <> 'council' or council_voter(p_user) or u.role = 'director' or user_perm(p_user, 'budget.evaluate'))
+             and (m.kind <> 'finance' or finmeet_member(p_user))
+           order by m.starts_at nulls last loop
+    items := items || concat_ws(' · ', coalesce(to_char(r.starts_at at time zone 'Asia/Shanghai', 'HH24:MI'), '时间未定'), session_short(r.kind, r.seminar) || coalesce('：' || r.theme, ''),
+      case when session_meet_url(r.id) is not null then '会议链接 ' || session_meet_url(r.id) end,
+      case when r.zoom_id is not null then 'Zoom 会议号 ' || r.zoom_id || coalesce('，密码 ' || r.zoom_pwd, '') end);
+  end loop;
+  if cardinality(items) > 0 then sections := sections || jsonb_build_array(jsonb_build_object('title', '今天的会（签到在会上）', 'items', to_jsonb(items))); end if;
+  -- 三、48 小时内截止的
+  items := '{}';
+  for r in select m.* from meeting_session m where m.kind = 'seminar' and m.status = 'scheduled' and m.cfp_sent_at is not null
+             and m.cfp_until > app_now() and m.cfp_until <= app_now() + interval '48 hours' order by m.cfp_until loop
+    items := items || format('%s的报告申请 %s 截止（北京时间）%s', session_name(r.kind, r.seminar), bj_at(r.cfp_until), case when apply_done(p_user, r.id) then '，本人已提交' else '' end);
+  end loop;
+  if cardinality(units) > 0 and per + 13 <= p_day + 1
+     and exists (select 1 from unnest(units) x where not exists (select 1 from snapshot sn where sn.project_id = x and sn.period_start = per)) then
+    items := items || format('本回合阶段稿 %s截止：所在研究单元还有没交的', bj_day(per + 13));
+  end if;
+  -- 登记日：每期第一天；今天起两天内（48 小时内开始）的
+  reg := (select min(x) from generate_series(p_day, p_day + 2, interval '1 day') g(t), lateral (select g.t::date as x) y where token_period(x) = x);
+  if reg is not null then
+    if exists (select 1 from project p where p.owner_id = p_user and p.layer = 'paper' and p.active and not p.proposed
+               and not exists (select 1 from biweekly_report b where b.project_id = p.id and b.period_start = reg)) then
+      items := items || format('双周表登记日 %s：只在这一天登记，不补登', bj_day(reg));
+    end if;
+    if user_rank_at_least(p_user, coalesce(c_param('unit_apply_min_rank', '"assistant"') #>> '{}', 'assistant')) then items := items || format('研究单元申请 %s：只在这一天办理', bj_day(reg)); end if;
+  end if;
+  if cardinality(items) > 0 then sections := sections || jsonb_build_array(jsonb_build_object('title', '48 小时内截止', 'items', to_jsonb(items))); end if;
+  -- 四、待我办理：与首页同一来源（my_todo_all），按类计数（0342）
+  items := todo_daily_items(p_user);
+  if cardinality(items) > 0 then sections := sections || jsonb_build_array(jsonb_build_object('title', '待我办理', 'items', to_jsonb(items))); end if;
+  -- 五、一行账
+  select coalesce(sum(a.amount), 0) into earned from coin_task_award a where a.user_id = p_user and (a.created_at at time zone 'Asia/Shanghai')::date = p_day - 1;
+  left_days := per + 13 - p_day + 1;
+  return jsonb_build_object('title', '今日 · ' || bj_day(p_day), 'tone', 'fyi', 'tag', '每日',
+    'fields', jsonb_build_array(jsonb_build_array('昨天得名义币', trim_scale(earned)::text), jsonb_build_array('本回合还剩', left_days || ' 天')),
+    'sections', sections,
+    'buttons', jsonb_build_array(jsonb_build_object('text', '打开我的待办', 'url', '#/', 'primary', true))
+      -- 48 小时内截止、本人还没提交报告申请的那一场：直达提交（0275）
+      || coalesce((select jsonb_agg(jsonb_build_object('text', '提交报告申请', 'url', apply_url(m.id))) from (
+           select m.id from meeting_session m where m.kind = 'seminar' and m.status = 'scheduled' and m.cfp_sent_at is not null
+             and m.cfp_until > app_now() and m.cfp_until <= app_now() + interval '48 hours' and apply_eligible(p_user) and not apply_done(p_user, m.id)
+           order by m.cfp_until limit 1) m), '[]'::jsonb));
+end $function$;

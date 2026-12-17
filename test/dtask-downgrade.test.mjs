@@ -1,5 +1,5 @@
 // 主线任务逾期下调身份一级（0645）：开关默认关、不追溯；下调记身份变化、私信本人和布置人；Intern 改为离开登记送审批、批准后离开；
-// 每条至多一次；长期不在岗标记：不下达、不下调、不排面谈。只用虚构数据
+// 每条至多一次；长期不在岗标记：不下达、不下调、不排面谈；研究单元对 Intern 开放（同时负责不超过两个）。只用虚构数据
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
@@ -32,7 +32,6 @@ const RS = await user('虚构博士甲', 'phd', 'researcher');
 const RI = await user('虚构硕士乙', 'master', 'intern');
 const AW = await user('虚构博士丙', 'phd', 'assistant');      // 长期不在岗标记
 const LATE = await user('虚构博士丁', 'phd', 'assistant');    // 标记前已下达
-const UP = await user('虚构博士戊', 'phd', 'assistant');      // 一度是 Intern
 
 await q("update director_task set assigner_id = $1", [D]);
 await q("update path_param set value = 'true' where key = 'director_task_on'");
@@ -51,18 +50,7 @@ await sys('select director_task_tick()');
 const items = async (u) => (await one('select count(*)::int c from director_task_item where user_id = $1', [u])).c;
 assert.equal(await items(AW), 0, '标着的不下达'); n++;
 assert.equal(await items(RS), 1); n++;
-assert.equal(await items(RI), 0, 'Intern 不下「建立毕业论文研究单元」'); n++;
-// 在办条目的本人成了 Intern：撤销（不算逾期）；再成为 Assistant、仍在截止之前：另下一条，撤销的那条不动
-await q("update person set rank = 'intern' where user_id = $1", [UP]);
-await sys('select director_task_tick()');
-assert.equal((await one('select status from director_task_item where user_id = $1', [UP])).status, 'cancelled'); n++;
-await sys('select director_task_tick()');
-assert.equal(await items(UP), 1, 'Intern 期间不再下'); n++;
-await q("update person set rank = 'assistant' where user_id = $1", [UP]);
-await sys('select director_task_tick()');
-assert.deepEqual((await q('select key, status from director_task_item where user_id = $1 order by issued_at, key', [UP])).map((r) => r.status).sort(), ['cancelled', 'open']); n++;
-assert.equal((await one("select key from director_task_item where user_id = $1 and status = 'open'", [UP])).key, UP + ':2'); n++;
-await q("update person set away_since = current_date where user_id = $1", [UP]);   // 后面不再关心此人
+assert.equal(await items(RI), 1, 'Intern 照常下（研究单元对 Intern 开放）'); n++;
 
 // ---------- 一、开关关着时逾期：不下调，打开后也不追溯 ----------
 // OLD 的条目先单独逾期：别人的截止往后挪
@@ -104,9 +92,6 @@ assert.deepEqual(vi, { down_action: 'down', down_from: 'researcher', down_to: 'a
 assert.equal((await call(RS, 'select down_on from api.director_task limit 1'))[0].down_on, true); n++;
 
 // ---------- 三、Intern：不下调，离开登记送审批 ----------
-// 毕业论文两项不下给 Intern；这里直接造一条已逾期的条目，验证 Intern 的办理
-const itRI = (await one("insert into director_task_item (task_id, key, user_id, due_at, status, overdue_at) values ($1, 'demo-ri', $2, $3, 'overdue', now()) returning id", [A, RI, due1])).id;
-assert.equal((await sys('select dtask_downgrade($1) r', [itRI]))[0].r, 'leave'); n++;
 assert.equal(await rank(RI), 'intern'); n++;
 const x = await one("select id, state, via, approver_id, owner_id, public_note from hr_exit where person_id = $1", [await pid(RI)]);
 assert.equal(x.state, 'pending'); assert.equal(x.via, 'record'); assert.equal(x.approver_id, D); assert.equal(x.owner_id, HR); n++;
@@ -137,6 +122,14 @@ const ap = await one("select id, revision from hr_approval where object_kind = '
 await q("update hr_exit set state = 'approved' where id = $1", [x.id]);
 await q("update hr_approval set state = 'approved', decided_at = now() where id = $1", [ap.id]);
 assert.equal((await one("select status from person where user_id = $1", [RI])).status, 'left', '批准后离开'); n++;
+
+// ---------- 七、研究单元对 Intern 开放：Intern 可以提出，同时负责不超过两个 ----------
+const IN = await user('虚构硕士己', 'master', 'intern');
+const topic = (await one("insert into project(code,name,owner_id,layer,active,proposed,kind) values('DEMO-T','虚构课题',$1,'big',true,false,'project') returning id", [HR])).id;
+await call(IN, "select propose_unit(null,$1,'虚构单元一',null,null,'虚构说明',null)", [topic]);
+await call(IN, "select propose_unit(null,$1,'虚构单元二',null,null,'虚构说明',null)", [topic]);
+assert.equal((await one("select count(*)::int c from project where owner_id = $1 and layer = 'paper'", [IN])).c, 2, 'Intern 提出研究单元'); n++;
+await raises(/Intern（RI） 同时负责的研究单元不超过两个/, () => call(IN, "select propose_unit(null,$1,'虚构单元三',null,null,'虚构说明',null)", [topic]));
 
 // 用语
 for (const s of [...await texts(RS), ...await texts(RI), ...await texts(D), readFileSync('supabase/migrations/0645_dtask_overdue_downgrade.sql', 'utf8')]) assert.doesNotMatch(s, /请假|缺席|补看/);
