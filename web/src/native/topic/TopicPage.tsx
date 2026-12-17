@@ -10,7 +10,7 @@ import type { UnitProgress } from '../../unitProgress';
 import { useToolbar } from '../../app/Toolbar';
 import { cn } from 'cn';
 import { ChevronRight, Gift, Pencil, Repeat, UserPlus } from 'lucide-react';
-import { personLabel, rpc, useViews, type BudgetAlloc, type BudgetCoinExchange, type LineAdjust, type BudgetTier, type CoinQuarter, type ModuleTopic, type ProjectTag, type ResearchUnit, type TierPick, type TopicUnitExec, type Req, type ResourceRequest, type BudgetCategory, type BudgetLine, type BudgetShift, type BudgetYear, type CapRequest, type LineExec, type Me, type PeoplePick, type PersonPick, type Project, type ProjectAllocation, type ProjectAsset, type ProjectCap, type ProjectMember, type ProjectBudget, type UnitApply } from '../../api';
+import { personLabel, rpc, useViews, type BudgetAlloc, type BudgetCoinExchange, type LineAdjust, type BudgetTier, type CoinQuarter, type ModuleTopic, type ProjectTag, type ResearchUnit, type TierPick, type TopicUnitExec, type Req, type ResourceRequest, type BudgetCategory, type BudgetLine, type BudgetShift, type BudgetYear, type CapRequest, type LineExec, type Me, type PeoplePick, type PersonPick, type Project, type ProjectAllocation, type ProjectAsset, type ProjectCap, type ProjectMember, type TopicMemberEffective, type ProjectBudget, type UnitApply } from '../../api';
 import { Badge as LBadge, Empty as LEmpty, can, day, money, num, pct, scrollToAnchor, today } from '../../ui';
 import { Track, execSegs } from '../../tree';
 import { unitStage, TopicApply } from '../../pages/Apply';
@@ -65,12 +65,12 @@ export function NativeTopic({ me, id: idArg, tab: tabArg, start }: { me: Me; id:
   const director = can(me, 'budget.approve'), staff = can(me, 'read.finance');
   const ratio = useShiftRatio();
   const { data, error, reload } = useViews<{ projects: Project[]; years: BudgetYear[]; lines: BudgetLine[]; exec: LineExec[]; cats: BudgetCategory[]; shifts: BudgetShift[];
-    members: ProjectMember[]; people: PeoplePick[]; persons: PersonPick[]; shares: UnitShare[]; ustatus: { project_id: string; status: 'active' | 'stalled' | 'terminate' }[]; caps: ProjectCap[]; capreqs: CapRequest[]; assets: ProjectAsset[]; pallocs: ProjectAllocation[]; tags: ProjectTag[]; ue: TopicUnitExec[]; budgets: ProjectBudget[]; reqs: Req[]; resreqs: ResourceRequest[]; uapps: UnitApply[]; cqs: CoinQuarter[]; cxs: BudgetCoinExchange[];
+    members: ProjectMember[]; eff: TopicMemberEffective[]; people: PeoplePick[]; persons: PersonPick[]; shares: UnitShare[]; ustatus: { project_id: string; status: 'active' | 'stalled' | 'terminate' }[]; caps: ProjectCap[]; capreqs: CapRequest[]; assets: ProjectAsset[]; pallocs: ProjectAllocation[]; tags: ProjectTag[]; ue: TopicUnitExec[]; budgets: ProjectBudget[]; reqs: Req[]; resreqs: ResourceRequest[]; uapps: UnitApply[]; cqs: CoinQuarter[]; cxs: BudgetCoinExchange[];
     runits: ResearchUnit[]; uprog: UnitProgress[]; picks: TierPick[]; tiers: BudgetTier[]; mods: ModuleTopic[]; allocs: BudgetAlloc[]; adjusts: LineAdjust[] }>({
     reqs: ['request'], resreqs: ['resource_request'], uapps: ['unit_apply'], cqs: ['coin_quarter'], cxs: ['budget_coin_exchange'],
     tags: ['project_tag'], ue: ['topic_unit_exec'], budgets: ['project_budget'],
     projects: ['project'], years: ['budget_year'], lines: ['budget_line'], exec: ['line_exec'], cats: ['budget_category'], shifts: ['budget_shift'],
-    members: ['project_member'], people: ['people_pick'], persons: ['person_pick'], shares: ['unit_share'], ustatus: ['unit_status'], caps: ['project_cap'], capreqs: ['cap_request'], assets: ['topic_asset'], pallocs: ['project_allocation'],
+    members: ['project_member'], eff: ['topic_member_effective'], people: ['people_pick'], persons: ['person_pick'], shares: ['unit_share'], ustatus: ['unit_status'], caps: ['project_cap'], capreqs: ['cap_request'], assets: ['topic_asset'], pallocs: ['project_allocation'],
     runits: ['research_unit'], uprog: ['unit_progress'], picks: ['tier_pick'], tiers: ['budget_tier'], mods: ['module_topic'], allocs: ['budget_alloc'], adjusts: ['line_adjust'],
   });
   const [act, setAct] = useState<Act | null>(null);
@@ -472,7 +472,7 @@ export function NativeTopic({ me, id: idArg, tab: tabArg, start }: { me: Me; id:
 
   // ---------- 成员 ----------
   const peopleTab = <div className="space-y-4">
-    <NativeMembers r={r} me={me} all={data.members} persons={data.persons} shares={data.shares} setAct={setAct} />
+    <NativeMembers r={r} me={me} all={data.members} via={data.eff} persons={data.persons} shares={data.shares} setAct={setAct} />
     <Legacy>
       <ProjectAssets r={r} rows={assets} units={kids.filter((k) => k.active && !waiting.has(k.id))} setAct={setAct} />
       <ProjectAllocs r={r} rows={allocs} setAct={setAct} />
@@ -508,10 +508,13 @@ function MineTopics({ rows, tab, year }: { rows: Project[]; tab: TopicTab; year:
 }
 
 // 成员名单（与 pages/Project.tsx 的 ProjectMembers 同一套数据和操作）：负责人和副手可加人、移人；研究单元另列池子份额
-export function NativeMembers({ r, me, all, persons, shares, setAct }: { r: Project; me: Me; all: ProjectMember[]; persons: PersonPick[]; shares: UnitShare[]; setAct: (a: Act) => void }) {
+export function NativeMembers({ r, me, all, via = [], persons, shares, setAct }: { r: Project; me: Me; all: ProjectMember[]; via?: TopicMemberEffective[]; persons: PersonPick[]; shares: UnitShare[]; setAct: (a: Act) => void }) {
   const un = typeText(r), isUnit = r.layer === 'paper';
   const members = all.filter((m) => m.project_id === r.id && !m.left_on).sort((a, b) => a.joined_on.localeCompare(b.joined_on));
   const gone = all.filter((m) => m.project_id === r.id && m.left_on);
+  // 课题：下属有效研究单元的成员和负责人自动算作本课题成员（0652），不在直属名单里的另列
+  const viaUnits = isUnit ? [] : via.filter((v) => v.topic_id === r.id && !v.direct).sort((a, b) => (a.units[0]?.code ?? '').localeCompare(b.units[0]?.code ?? '') || a.person_name.localeCompare(b.person_name));
+  const unitsOf = (v: TopicMemberEffective) => v.units.map((u) => u.owner ? t('{code} 负责人', { code: u.code }) : u.code).join(t('、'));
   const inList = new Set(members.map((m) => m.person_id));
   const addAct: Act = { title: t('新增成员：{name}', { name: r.name }), submitLabel: t('加入名单'),
     hint: t('从人员档案里选，还没登录过正则的在岗人员也可以加（标「未登录」），本人登录后即在名单里。加入名单的人员即可从本{un}的预算行提交支出申请、申领本{un}的接口额度，无需本人确认。', { un }),
@@ -534,7 +537,7 @@ export function NativeMembers({ r, me, all, persons, shares, setAct }: { r: Proj
       <CardHeader className="pb-3"><CardTitle>{isUnit ? t('成员') : t('直属成员')}</CardTitle><CardDescription>{members.length} {t('人')}</CardDescription>
         {r.can_roster && <CardAction><Button size="sm" onClick={() => setAct(addAct)}><UserPlus />{t('新增成员')}</Button></CardAction>}</CardHeader>
       <CardContent className="space-y-1.5 px-0">
-        {!isUnit && <Hint className="px-4">{t('此处维护课题直属名单；双选页和课题列表的总人数另包含下属有效研究单元成员，并按人员档案去重。研究单元成员不会因此自动进入本课题的直属名单。')}</Hint>}
+        {!isUnit && <Hint className="px-4">{t('此处维护课题直属名单。下属有效研究单元的成员和负责人自动算作本课题成员，列在下方「经研究单元」，随研究单元名单变化，不进直属名单；总人数按人员档案去重。')}</Hint>}
         <Hint className="px-4 pb-2">{tn('仅名单内人员可从本{un}的预算行提交支出申请、申领本{un}的接口额度。负责人可直接新增和移出成员，无需本人确认；负责人和副手默认在名单内。', { un })}</Hint>
         {members.length === 0 ? <Empty className="border-t px-4 py-3">{t('名单暂无成员。')}{r.can_roster ? t('请先将参与本{un}的人员加入名单，加入后方可提交支出申请。', { un }) : ''}</Empty> : <>
           <ul className="divide-y border-t md:hidden">{members.map((m) => (
@@ -553,6 +556,17 @@ export function NativeMembers({ r, me, all, persons, shares, setAct }: { r: Proj
                 <TableCell className="text-right tabular-nums">{m.holding > 0 ? t('{holding} 条', { holding: m.holding }) : <Dash />}</TableCell>
                 <TableCell className="pr-4 text-right">{remove(m)}</TableCell></TableRow>); })}</TableBody>
           </Table>
+        </>}
+        {viaUnits.length > 0 && <>
+          <div className="flex items-baseline justify-between border-t px-4 pt-3 pb-1.5"><span className="text-sm font-medium">{t('经研究单元')}</span><span className="text-xs text-muted-foreground">{viaUnits.length} {t('人')}</span></div>
+          <ul className="divide-y border-t">{viaUnits.map((v) => (
+            <li key={v.key} className="flex flex-wrap items-center gap-x-1.5 px-4 py-2.5">
+              <b className="font-medium">{v.person_name}</b>
+              {v.user_id === me.id && <StatusBadge>{t('本人')}</StatusBadge>}
+              {!v.linked && <StatusBadge>{t('未登录')}</StatusBadge>}
+              {v.rank_label && <span className="text-xs text-muted-foreground">{v.rank_label}</span>}
+              <span className="ml-auto text-xs text-muted-foreground">{unitsOf(v)}</span>
+            </li>))}</ul>
         </>}
         {gone.length > 0 && <p className="border-t px-4 py-3 text-xs text-muted-foreground">{t('已移出：')}{gone.map((m) => t('{user_name}（{0}）', { user_name: m.user_name, 0: day(m.left_on) })).join(t('、'))}</p>}
       </CardContent>

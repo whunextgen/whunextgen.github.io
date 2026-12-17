@@ -419,6 +419,9 @@ export interface Achievement { id: string; project_id: string; code: string; nam
 // 名单挂在人员档案上（0305）：user_id 是档案对应的账号，没登录过的为空；user_name 即档案姓名
 export interface ProjectMember { id: string; project_id: string; user_id: string | null; user_name: string; joined_on: string; left_on: string | null; added_by_name: string | null; holding: number; scholar_url?: string | null; rank_label?: string | null;
   person_id: string; person_name: string; linked: boolean }
+// 课题成员连同下属有效研究单元（0652）：每个课题每人一行；direct 为在直属名单里，units 为来自哪些研究单元
+export interface TopicMemberEffective { topic_id: string; key: string; person_id: string | null; user_id: string | null; person_name: string; rank_label: string | null; linked: boolean;
+  direct: boolean; joined_on: string | null; units: { id: string; code: string; name: string; owner: boolean }[] }
 export interface PeoplePick { id: string; name: string; rank?: string | null }
 // 选人（名单、试做、组织者）：在岗、非编的人员档案，含还没登录过的（linked 为 false）
 export interface PersonPick { id: string; name: string; rank: string | null; rank_label: string | null; kind: string | null; user_id: string | null; linked: boolean }
