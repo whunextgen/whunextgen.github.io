@@ -92,6 +92,8 @@ export const VIEWS = new Set(['hr_summary','hr_mail_tpl','hr_interview_opportuni
   'unit_task',
   // 研究单元三项推进（0621）：本期双周表、Aldine 提交、专题会讨论；双周表按 Aldine 预填
   'unit_progress', 'unit_aldine_prefill',
+  // 研究单元命名规矩（0654）：名字不合规的研究单元
+  'unit_name_check',
 ]);
 
 // 函数名 → 参数名与类型（按位置传给数据库函数）
@@ -501,6 +503,8 @@ export const RPC: Record<string, [string, string][]> = {
   // 联动修补 p 线第二轮（0520）：本人的实际币直接换本单元的 API 额度
   buy_api_quota_real: [['project', 'uuid'], ['coins', 'numeric']],
   rename_project: [['id', 'uuid'], ['name', 'text']],
+  // 研究单元命名规矩（0654）：页面提交前查名字，只读
+  unit_name_check: [['name', 'text'], ['thesis', 'boolean']],
   approve_unit: [['unit', 'uuid']],
   confirm_unit: [['unit', 'uuid']],
   return_unit: [['unit', 'uuid'], ['note', 'text']],

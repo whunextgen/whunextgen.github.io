@@ -128,6 +128,12 @@ export const view = <T,>(name: string, filter: Record<string, string> = {}, opts
 export const rpc = (fn: string, args: Record<string, unknown>) =>
   send(`/api/rpc/${fn}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(args) })
     .finally(() => invalidate(rpcScope(fn))).then((b) => b.result);
+// 只读的函数（如填写时查名字）：不清页面缓存
+export const rpcRead = (fn: string, args: Record<string, unknown>) =>
+  send(`/api/rpc/${fn}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(args) }).then((b) => b.result);
+// 研究单元命名规矩（0654）：名字不合规的研究单元（中心负责人看全部，负责人看本人的）
+export interface UnitNameIssue { unit_id: string; code: string; name: string; unit_status: string; thesis: boolean; owner_id: string | null; owner_name: string | null;
+  topic_id: string | null; topic_name: string | null; problems: string[]; warnings: string[]; due: string; renamed_at: string | null }
 
 // 密钥单独走这两个接口：保存时由服务端加密，取用时记一条取用记录；页面不缓存明文
 const post = (path: string, body: unknown) => send(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).finally(() => invalidate(null)).then((b) => b.result);

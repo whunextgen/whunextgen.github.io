@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { rpc, useViews, type BudgetCategory, type BudgetPlan, type BudgetTier, type BudgetYear, type Me, type ModuleTopic, type Project, type ProjectTag, type TierPick, type UnitApply, type User } from '../api';
 import { ActionDialog, Badge, Empty, Loading, can, day, money, num, pct, today, type Field } from '../ui';
 import { t, tn } from '../i18n';
 import { unitHref } from '../unitBasics';
+import { UnitNameHint } from '../unitName';
 import { topicHref, yearHref } from '../nav';
 
-interface Act { title: string; hint?: string; label: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
+interface Act { title: string; hint?: string; label: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown>; extra?: (v: Record<string, string>) => ReactNode }
 
 // 「研究 › 立项」一页：新课题的立项申请（已有课题的延续申请在课题页「预算」一栏，第二轮整理第 3 步）。
 // 研究单元申请（UnitApplyCard）在研究目录「研究单元申请」一栏（第二轮整理第 4 步）。
@@ -121,7 +122,7 @@ export function UnitApplyCard({ me, onChange, focus }: { me: Me; onChange?: () =
     title: u ? t('修改研究单元申请：{name}', { name: u.name }) : t('申请成立研究单元'), label: u ? t('重新提交') : t('提交申请'),
     hint: t('研究单元一律独立申请，挂在一个已立项的课题下面，中心公共开支之下不设。全年随时可以申请，不必等年度预算。提交后先由所挂课题的负责人在登记日（每期第一天）同意，本人即该课题负责人的免；同意后正则即在联席会议发起在线表决，赞成人数超过可以投票的有表决权成员一半的，研究单元即刻成立，不经否决期，申请人即为负责人；赞成已不可能过半的，即为未通过，退回申请人。已在联席会议上表决通过的，可以填写会议和纪要日期，改由助理在登记日对照纪要核对成立。研究单元不参加评定，使用所挂课题的预算，不单独编预算。{0}', { 0: !u && hosts.length === 0 ? t('目前没有可挂靠的已立项课题。') : '' }),
     fields: [...(u ? [] : [{ name: 'parent', label: t('所挂课题'), options: hosts.map((p): [string, string] => [p.id, `${p.code} ${p.name}${p.owner_name ? t('（负责人 {owner_name}）', { owner_name: p.owner_name }) : ''}`]) } as Field]),
-      { name: 'name', label: t('研究单元名称'), value: u?.name },
+      { name: 'name', label: t('研究单元名称（写研究的问题或贡献；不只写体裁，不写人名，不中英混写）'), value: u?.name },
       { name: 'meeting_on', label: t('联席会议通过的日期（只填在正则开过、会上已表决通过的那次会议；不填，提交后自动列入议程）'), type: 'date', required: false, value: u?.meeting_on ? day(u.meeting_on) : '' },
       { name: 'minutes_on', label: t('会议纪要发出的日期（同上）'), type: 'date', required: false, value: u?.minutes_on ? day(u.minutes_on) : '' },
       { name: 'note', label: t('说明（研究内容，拟使用的经费和资源）'), type: 'area', value: u?.apply_note ?? '' },
@@ -132,7 +133,8 @@ export function UnitApplyCard({ me, onChange, focus }: { me: Me; onChange?: () =
     run: async (v) => {
       const id = await rpc('propose_unit', { id: u?.id ?? null, parent: u?.parent_id ?? v.parent, name: v.name, meeting_on: v.meeting_on || null, minutes_on: v.minutes_on || null, note: v.note, members: v.members || null });
       if (!u && v.thesis === 'true' && id) await rpc('set_unit_thesis', { unit: id, on: true });
-    } });
+    },
+    extra: (v) => <UnitNameHint name={v.name ?? ''} thesis={v.thesis === 'true'} /> });
   const btn = (label: string, a: Act, cls = 'sm ghost') => <button className={a.danger ? `${cls} danger` : cls} onClick={() => setAct(a)}>{label}</button>;
   const shown = act ?? (fresh ? unitAct() : null);
   return (
@@ -165,7 +167,7 @@ export function UnitApplyCard({ me, onChange, focus }: { me: Me; onChange?: () =
         </table></div>
       )}
       <div className="actions" style={{ justifyContent: 'flex-start' }}>{btn(t('申请成立研究单元'), unitAct(), 'sm')}</div>
-      {shown && <ActionDialog title={shown.title} hint={shown.hint} fields={shown.fields} danger={shown.danger} submitLabel={shown.label}
+      {shown && <ActionDialog title={shown.title} hint={shown.hint} fields={shown.fields} danger={shown.danger} submitLabel={shown.label} extra={shown.extra}
         onSubmit={(v) => shown.run(v).then(() => { reload(); onChange?.(); })} onClose={() => { setAct(null); setFresh(false); }} />}
     </section>
   );
