@@ -534,12 +534,12 @@ export function NativeMembers({ r, me, all, via = [], persons, shares, setAct }:
   const remove = (m: ProjectMember) => r.can_roster && <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => setAct(removeAct(m))}>{t('移出')}</Button>;
   return (
     <Card id="sec-members" className="gap-0 pb-0">
-      <CardHeader className="pb-3"><CardTitle>{isUnit ? t('成员') : t('直属成员')}</CardTitle><CardDescription>{members.length} {t('人')}</CardDescription>
-        {r.can_roster && <CardAction><Button size="sm" onClick={() => setAct(addAct)}><UserPlus />{t('新增成员')}</Button></CardAction>}</CardHeader>
+      <CardHeader className="pb-3"><CardTitle>{isUnit ? t('成员') : t('直属成员（过渡）')}</CardTitle><CardDescription>{members.length} {t('人')}</CardDescription>
+        {r.can_roster && isUnit && <CardAction><Button size="sm" onClick={() => setAct(addAct)}><UserPlus />{t('新增成员')}</Button></CardAction>}</CardHeader>
       <CardContent className="space-y-1.5 px-0">
-        {!isUnit && <Hint className="px-4">{t('此处维护课题直属名单。下属有效研究单元的成员和负责人自动算作本课题成员，列在下方「经研究单元」，随研究单元名单变化，不进直属名单；总人数按人员档案去重。')}</Hint>}
-        <Hint className="px-4 pb-2">{tn('仅名单内人员可从本{un}的预算行提交支出申请、申领本{un}的接口额度。负责人可直接新增和移出成员，无需本人确认；负责人和副手默认在名单内。', { un })}</Hint>
-        {members.length === 0 ? <Empty className="border-t px-4 py-3">{t('名单暂无成员。')}{r.can_roster ? t('请先将参与本{un}的人员加入名单，加入后方可提交支出申请。', { un }) : ''}</Empty> : <>
+        {!isUnit && <Hint className="px-4">{t('课题不直接加人，人经研究单元进入课题。这里是原有的直属名单，保留待清理，不再新增；新成员请加进下属研究单元。下属有效研究单元的成员和负责人列在下方「经研究单元」；总人数按人员档案去重。')}</Hint>}
+        {isUnit && <Hint className="px-4 pb-2">{tn('仅名单内人员可从本{un}的预算行提交支出申请、申领本{un}的接口额度。负责人可直接新增和移出成员，无需本人确认；负责人和副手默认在名单内。', { un })}</Hint>}
+        {members.length === 0 ? <Empty className="border-t px-4 py-3">{t('名单暂无成员。')}{r.can_roster && isUnit ? t('请先将参与本{un}的人员加入名单，加入后方可提交支出申请。', { un }) : ''}</Empty> : <>
           <ul className="divide-y border-t md:hidden">{members.map((m) => (
             <li key={m.id} className="flex items-start gap-3 px-4 py-3">
               <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center">{who(m)}</div>

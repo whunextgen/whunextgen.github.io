@@ -481,10 +481,10 @@ export function ProjectMembers({ r, me, all, persons, shares, setAct }: { r: Pro
     fields: [], run: () => rpc('remove_project_member', { project_id: r.id, person_id: m.person_id }) });
   return (
   <section className="card" id="sec-members">
-    <h3>{isUnit ? t('成员') : t('直属成员')} <span className="h3sub">{members.length} {t('人')}</span></h3>
-    {!isUnit && <p className="hint">{t('此处维护课题直属名单；双选页和课题列表的总人数另包含下属有效研究单元成员，并按人员档案去重。研究单元成员不会因此自动进入本课题的直属名单。')}</p>}
-    <p className="hint">{tn('仅名单内人员可从本{un}的预算行提交支出申请、申领本{un}的接口额度。负责人可直接新增和移出成员，无需本人确认；负责人和副手默认在名单内。', { un })}</p>
-    {members.length === 0 ? <Empty>{t('名单暂无成员。')}{r.can_roster ? t('请先将参与本{un}的人员加入名单，加入后方可提交支出申请。', { un }) : ''}</Empty> : (
+    <h3>{isUnit ? t('成员') : t('直属成员（过渡）')} <span className="h3sub">{members.length} {t('人')}</span></h3>
+    {!isUnit && <p className="hint">{t('课题不直接加人，人经研究单元进入课题。这里是原有的直属名单，保留待清理，不再新增；新成员请加进下属研究单元。')}</p>}
+    {isUnit && <p className="hint">{tn('仅名单内人员可从本{un}的预算行提交支出申请、申领本{un}的接口额度。负责人可直接新增和移出成员，无需本人确认；负责人和副手默认在名单内。', { un })}</p>}
+    {members.length === 0 ? <Empty>{t('名单暂无成员。')}{r.can_roster && isUnit ? t('请先将参与本{un}的人员加入名单，加入后方可提交支出申请。', { un }) : ''}</Empty> : (
       <div className="scroll"><table>
         <thead><tr><th>{t('成员')}</th><th>{t('加入日期')}</th><th>{t('加入人')}</th>{isUnit && <><th className="r">{t('池子份额')}</th><th className="r">{t('占比')}</th></>}<th className="r">{t('名下接口额度')}</th><th /></tr></thead>
         <tbody>{members.map((m) => (
@@ -496,7 +496,7 @@ export function ProjectMembers({ r, me, all, persons, shares, setAct }: { r: Pro
       </table></div>
     )}
     {gone.length > 0 && <p className="sub2">{t('已移出：')}{gone.map((m) => t('{user_name}（{0}）', { user_name: m.user_name, 0: day(m.left_on) })).join(t('、'))}</p>}
-    {r.can_roster && <div className="actions" style={{ justifyContent: 'flex-start' }}><button className="sm" onClick={() => setAct(addAct)}>{t('新增成员')}</button></div>}
+    {r.can_roster && isUnit && <div className="actions" style={{ justifyContent: 'flex-start' }}><button className="sm" onClick={() => setAct(addAct)}>{t('新增成员')}</button></div>}
   </section>
   );
 }

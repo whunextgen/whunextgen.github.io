@@ -766,8 +766,11 @@ await raises('不在名单里不能从这个项目提支出', /拦截：本人�
 await raises('成员不能自己把自己加进名单', /仅研究单元负责人、副手和财务岗可修改成员名单/, `select add_project_member($1, $2)`, [P1, U.mem2]);
 await as(U.lead, D7);
 await ensurePerson(U.mem2);
-await q(`select add_project_member($1, $2)`, [P1, U.mem2]);
-await raises('名单里不能重复加', /该用户已在名单内/, `select add_project_member($1, $2)`, [P1, U.mem2]);
+await raises('课题不直接加人（0653）', /课题不直接加人/, `select add_project_member($1, $2)`, [P1, U.mem2]);
+// 0653 之前加进课题直属名单的（过渡数据照旧保留）：直接写表
+{ const r0 = (await one(`select current_user u`)).u; await db.exec(`reset role`);
+  await db.query(`insert into project_member (project_id, user_id, joined_on, added_by) values ($1, $2, app_today(), $3)`, [P1, U.mem2, U.lead]);
+  if (r0 === 'app_api') await db.exec(`set role app_api`); }
 await as(U.fin, D7);
 await raises('公共开支不设名单', /不设成员名单/, `select add_project_member($1, $2)`, [P0, U.mem2]);
 await as(U.mem2, D7);

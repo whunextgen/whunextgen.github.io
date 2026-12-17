@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { personLabel, rpc, useViews, type Me, type PeoplePick, type PersonPick, type Project } from './api';
+import { personLabel, rpc, useViews, type Me, type PeoplePick, type PersonPick, type Project, type ResearchUnit } from './api';
 import { ActionDialog, Badge, Empty, Loading, day, type Field } from './ui';
 import { SelectionRoster } from './SelectionRoster';
 import { ResearchIntro } from './ResearchIntro';
@@ -11,7 +11,7 @@ interface Recruit { id: string; code: string; name: string; layer: 'big' | 'pape
   intro: string | null; snapshot: { id: string; seq: number; link: string; period_start: string } | null; open_queries: number; queries: { id: string; axis: string; body: string }[];
   members: number; direct_members: number; can_manage: boolean; am_member: boolean; my_interest: boolean; recruiting: boolean }
 interface Interest { id: string; project_id: string; project_name: string; user_id: string | null; person_id: string; user_name: string; rank_label: string; note: string; link: string | null; status: string; created_at: string; mine: boolean }
-interface Trial { id: string; project_id: string; project_name: string; user_id: string | null; person_id: string; linked: boolean; user_name: string; rank_label: string; mentor_id: string; mentor_name: string; start_on: string; end_on: string; extended: boolean;
+interface Trial { id: string; project_id: string; project_name: string; layer: 'big' | 'paper'; user_id: string | null; person_id: string; linked: boolean; user_name: string; rank_label: string; mentor_id: string; mentor_name: string; start_on: string; end_on: string; extended: boolean;
   task_title: string; task_detail: string; task_due: string; status: 'running' | 'done'; mid_note: string | null; mid_link: string | null; mid_at: string | null; mid_feedback: string | null;
   final_note: string | null; final_link: string | null; final_at: string | null; conclusion: string | null; conclusion_label: string | null; conclusion_note: string | null; concluded_at: string | null;
   stage: 'running' | 'mid' | 'feedback' | 'final' | 'done'; mine: boolean; am_mentor: boolean; can_manage: boolean; can_appeal: boolean; appeal_motion_id: string | null }
@@ -35,7 +35,9 @@ const interestActOf = (r: { id: string; name: string; owner_name: string | null 
 
 // 一条试做：本人、指导人、负责人各自的按钮
 // mentors：研究单元的负责人看试做时可另指定指导人（0371：原指导人不在岗时待办会提醒）
-function TrialItem({ tv, setAct, mentors }: { tv: Trial; setAct: (a: Act) => void; mentors?: [string, string][] }) {
+// units：课题上的试做（0653 之前开的）继续参与时须选定的下属研究单元
+function TrialItem({ tv, setAct, mentors, units = [] }: { tv: Trial; setAct: (a: Act) => void; mentors?: [string, string][]; units?: [string, string][] }) {
+  const onTopic = tv.layer === 'big';
   return (
     <li style={{ marginBottom: 12 }}><b>{tv.mine ? tv.project_name : t('{user_name}（{rank_label}）· {project_name}', { user_name: tv.user_name, rank_label: tv.rank_label, project_name: tv.project_name })}</b> {tn('· 指导人 {mentor_name} · {0} 至 {1}{2} ·', { mentor_name: tv.mentor_name, 0: day(tv.start_on), 1: day(tv.end_on), 2: tv.extended ? t('（已延长）') : '' })} <Badge tone={tv.stage === 'done' ? '' : 'warn'}>{STAGE[tv.stage]}</Badge>
       <div className="sub2" style={{ marginLeft: 0 }}>{tn('首个小任务：{task_title}，{0} 前提交。', { task_title: tv.task_title, 0: day(tv.task_due) })}{tv.task_detail}</div>
@@ -56,17 +58,18 @@ function TrialItem({ tv, setAct, mentors }: { tv: Trial; setAct: (a: Act) => voi
           fields: [{ name: 'm', label: t('指导人（Researcher 及以上）'), options: mentors, value: '' }], run: (v) => rpc('set_trial_mentor', { trial: tv.id, mentor: v.m }) })}>{t('另指定指导人')}</button>}
         {tv.am_mentor && tv.status === 'running' && <><button className="sm ghost" onClick={() => setAct({ title: t('反馈：{user_name}', { user_name: tv.user_name }), label: t('反馈'), fields: [{ name: 'n', label: t('已完成什么、遇到什么困难、下一阶段继续或调整什么'), type: 'area', value: tv.mid_feedback ?? '' }],
           run: (v) => rpc('trial_feedback', { id: tv.id, note: v.n }) })}>{t('阶段反馈')}</button>
-          <button className="sm" onClick={() => setAct({ title: t('期满结论：{user_name} · {project_name}', { user_name: tv.user_name, project_name: tv.project_name }), label: t('给出结论'), hint: <>{STANDARD} {t('结论只影响这里的成员资格，不影响身份；报联席会议备案。结束参与的，本人可以在七日内向联席会议申诉。')}</>,
-            fields: [{ name: 'c', label: t('结论'), options: [['continue', t('继续参与')], ['extend', t('延长试做（只能一次，不超过一个月）')], ['adjust', t('调整课题或指导安排（由科研助理协调）')], ['end', t('结束本课题参与')]] },
+          <button className="sm" onClick={() => setAct({ title: t('期满结论：{user_name} · {project_name}', { user_name: tv.user_name, project_name: tv.project_name }), label: t('给出结论'), hint: <>{STANDARD} {t('结论只影响这里的成员资格，不影响身份；报联席会议备案。结束参与的，本人可以在七日内向联席会议申诉。')}{onTopic && <> {t('这是课题上的试做：课题不直接加人，继续参与须选定课题下的一个研究单元，本人加入该研究单元名单。')}</>}</>,
+            fields: [{ name: 'c', label: t('结论'), options: [['continue', t('继续参与')], ['extend', t('延长试做（只能一次，不超过一个月）')], ['adjust', t('调整研究单元或指导安排（由科研助理协调）')], ['end', t('结束参与')]] },
+              ...(onTopic ? [{ name: 'u', label: t('转入的研究单元（继续参与时选）'), options: units, required: false }] : []),
               { name: 'n', label: t('对照考察标准写明理由'), type: 'area' }, { name: 'e', label: t('延长至（只在延长时填）'), type: 'date', required: false }, { name: 'k', label: t('延长期间的任务（只在延长时填）'), required: false }],
-            run: (v) => rpc('conclude_trial', { id: tv.id, conclusion: v.c, note: v.n, new_end: v.e || null, new_task: v.k || null }) })}>{t('期满结论')}</button></>}
+            run: (v) => rpc('conclude_trial', { id: tv.id, conclusion: v.c, note: v.n, new_end: v.e || null, new_task: v.k || null, unit: v.u || null }) })}>{t('期满结论')}</button></>}
       </div></li>);
 }
 
 // inDir：放在研究目录「双选」一栏里（第二轮整理第 4 步，原 #/select），大标题由研究目录给，这里不再出
 export function SelectPage({ me, inDir }: { me: Me; inDir?: boolean }) {
-  const { data, error, reload } = useViews<{ rec: Recruit[]; ints: Interest[]; trials: Trial[]; people: PeoplePick[]; persons: PersonPick[] }>(
-    { rec: ['recruit'], ints: ['recruit_interest'], trials: ['trial'], people: ['people_pick'], persons: ['person_pick'] });
+  const { data, error, reload } = useViews<{ rec: Recruit[]; ints: Interest[]; trials: Trial[]; people: PeoplePick[]; persons: PersonPick[]; units: ResearchUnit[] }>(
+    { rec: ['recruit'], ints: ['recruit_interest'], trials: ['trial'], people: ['people_pick'], persons: ['person_pick'], units: ['research_unit'] });
   const [act, setAct] = useState<Act | null>(null);
   const [only, setOnly] = useState(false);
   if (!data) return <Loading error={error} />;
@@ -80,8 +83,12 @@ export function SelectPage({ me, inDir }: { me: Me; inDir?: boolean }) {
   const myTrials = data.trials.filter((tv) => tv.mine);
   const mentoring = data.trials.filter((tv) => tv.am_mentor && tv.status === 'running');
   const interestAct = interestActOf;
+  // 课题上原有的意向：课题不直接加人，只能不接收，请对方改选下属研究单元
+  const declineAct = (i: Interest): Act => ({ title: t('不接收：{user_name}', { user_name: i.user_name }), label: t('不接收'), hint: t('课题不直接加人。对方会收到通知，意向随之关闭；可以在说明里推荐课题下的研究单元。'),
+    fields: [{ name: 'n', label: t('说明（选填，会告诉对方）'), required: false }], run: (v) => rpc('decline_interest', { id: i.id, note: v.n || null }) });
   const trialAct = (r: Recruit, who?: string) => trialActOf(r, persons, people, me, who);
-  const TrialCard = ({ tv }: { tv: Trial }) => <TrialItem tv={tv} setAct={setAct} />;
+  const unitOpts = (topic: string) => data.units.filter((u) => u.topic_id === topic && u.unit_status === 'active').sort((a, b) => a.code.localeCompare(b.code)).map((u): [string, string] => [u.id, `${u.code} ${u.name}`]);
+  const TrialCard = ({ tv }: { tv: Trial }) => <TrialItem tv={tv} setAct={setAct} units={tv.layer === 'big' ? unitOpts(tv.project_id) : undefined} />;
   const Card = ({ r }: { r: Recruit }) => (
     <div style={{ padding: '10px 0', borderTop: '1px solid var(--line)' }}>
       <div><b>{t('{0}「{name}」', { 0: r.layer === 'big' ? t('课题') : t('研究单元'), name: r.name })}</b> <span className="sub2">{r.code} {tn('· 负责人 {0}{1} · 成员 {members} 人', { 0: r.owner_name ?? '—', 1: r.owner_scholar_url && <> <a href={r.owner_scholar_url} target="_blank" rel="noreferrer">{t('学术主页')}</a></>, members: r.members })}{r.layer === 'big' && t('（含下属研究单元，已去重；直属 {direct_members} 人）', { direct_members: r.direct_members })}</span></div>
@@ -90,35 +97,37 @@ export function SelectPage({ me, inDir }: { me: Me; inDir?: boolean }) {
       {r.queries.length > 0 && <div style={{ marginTop: 4 }}>{tn('还没回应的质疑 {open_queries} 条，回应它们可以加入质疑小队：', { open_queries: r.open_queries })}
         <ul className="path-hist" style={{ margin: '2px 0' }}>{r.queries.map((x) => <li key={x.id}><a href={`#/query/${x.id}`}>{x.axis}{t('：')}{x.body}</a></li>)}</ul></div>}
       <div className="ir-acts" style={{ alignItems: 'center' }}>
-        {r.am_member ? <span className="sub2" style={{ marginLeft: 0 }}>{t('已在名单里')}</span> : r.my_interest ? <span className="sub2" style={{ marginLeft: 0 }}>{t('已表达意向')}</span> : <button className="sm ghost" onClick={() => setAct(interestAct(r))}>{t('表达意向')}</button>}</div>
+        {r.layer === 'paper' && (r.am_member ? <span className="sub2" style={{ marginLeft: 0 }}>{t('已在名单里')}</span> : r.my_interest ? <span className="sub2" style={{ marginLeft: 0 }}>{t('已表达意向')}</span> : <button className="sm ghost" onClick={() => setAct(interestAct(r))}>{t('表达意向')}</button>)}
+        {r.layer === 'big' && <span className="sub2" style={{ marginLeft: 0 }}>{t('课题不直接加人，请在下面的研究单元表达意向；没有合适的，')}<a href="#/research/apply/new">{t('申请研究单元')}</a></span>}</div>
     </div>);
   return (
     <div className="wb">
       {inDir ? <p className="hint" style={{ margin: '0 0 8px' }}><a href="#/guide">{t('查看使用指南')}</a></p> : <div className="top"><h2>{t('双选')}</h2><a href="#/guide">{t('查看使用指南')}</a></div>}
-      <p className="lede">{t('中心已有的 Intern、Assistant 和硕士研究生选择参与的课题和研究单元。看课题和研究单元的介绍、阶段稿和还没回应的质疑，表达意向或直接私聊负责人，谈妥后由负责人加入成员名单；新加入的可以开一个月的试做期，期满结论报联席会议备案。规则见联席会议议题《项目双选与试做期规则（草案）》。')}</p>
+      <p className="lede">{t('中心已有的 Intern、Assistant 和硕士研究生选择参与的研究单元。课题不直接加人，人经研究单元进入课题。看研究单元的介绍、阶段稿和还没回应的质疑，表达意向或直接私聊负责人，谈妥后由负责人加入研究单元名单；新加入的可以开一个月的试做期，期满结论报联席会议备案。规则见联席会议议题《项目双选与试做期规则（草案）》。')}</p>
       <section className="wb-sec"><h3>{t('我的试做')}</h3>
         {myTrials.length > 0 || mentoring.length > 0
           ? <ul className="path-hist">{myTrials.map((tv) => <TrialCard key={tv.id} tv={tv} />)}{mentoring.filter((tv) => !tv.mine).map((tv) => <TrialCard key={tv.id} tv={tv} />)}</ul>
           : <div className="sub2" style={{ marginLeft: 0 }}>
             {data.rec.some((r) => r.am_member)
-              ? <>{t('你已在研究单元名单中，当前没有正在进行的试做。试做由课题或研究单元负责人在「我负责的招募与成员」里开，适用于 Intern 和 Assistant；需要试做或调整安排，直接私聊负责人即可。')}</>
-              : <>{t('你还没有试做记录。试做由课题或研究单元负责人在双方谈妥后开启，开启后这一栏会显示课题或研究单元、指导人、试做期限和首个小任务，以及「提交阶段进展」「提交期满交付」两个按钮。')}</>}
-            <div style={{ marginTop: 4 }}>{t('想先参与：在下方「可以参与的研究」点「表达意向」，或直接私聊负责人；谈妥后由负责人把你加入成员名单并开试做期。没有试做期不影响加入中心，也不影响申请其他事项。')}</div>
+              ? <>{t('你已在研究单元名单中，当前没有正在进行的试做。试做由研究单元负责人在「我负责的招募与成员」里开，适用于 Intern 和 Assistant；需要试做或调整安排，直接私聊负责人即可。')}</>
+              : <>{t('你还没有试做记录。试做由研究单元负责人在双方谈妥后开启，开启后这一栏会显示研究单元、指导人、试做期限和首个小任务，以及「提交阶段进展」「提交期满交付」两个按钮。')}</>}
+            <div style={{ marginTop: 4 }}>{t('想先参与：在下方「可以参与的研究」选一个研究单元点「表达意向」，或直接私聊负责人；谈妥后由负责人把你加入研究单元名单并开试做期。没有试做期不影响加入中心，也不影响申请其他事项。')}</div>
             <div style={{ marginTop: 4 }}><a href="#/guide">{t('使用指南 · 双选与试做怎么走')}</a></div>
           </div>}
       </section>
-      {mine.length > 0 && <section className="wb-sec"><h3>{t('我负责的招募与成员')} <span className="h3sub">{mine.length} {t('个课题或研究单元')}{t(' · 研究单元的在招募由负责人在研究单元页开关')}</span></h3>
+      {mine.length > 0 && <section className="wb-sec"><h3>{t('我负责的招募与成员')} <span className="h3sub">{mine.length} {t('个课题或研究单元')}{t(' · 研究单元的在招募由负责人在研究单元页开关')}{t(' · 课题不直接加人')}</span></h3>
         {mine.map((r) => { const ints = data.ints.filter((i) => i.project_id === r.id && i.status === 'open'); const trs = data.trials.filter((tv) => tv.project_id === r.id && !tv.mine && !tv.am_mentor); return (
           <div key={r.id} style={{ padding: '10px 0', borderTop: '1px solid var(--line)' }}>
             <div><b>{r.name}</b> {r.layer === 'paper' && <Badge>{r.recruiting ? t('在招募') : t('不招募')}</Badge>} <span className="sub2">{r.code} {tn('· 成员 {members} 人', { members: r.members })}{r.layer === 'big' && t('（含下属研究单元，已去重；直属 {direct_members} 人）', { direct_members: r.direct_members })}</span>
-              <span className="ir-acts" style={{ display: 'inline-flex', marginLeft: 8 }}><button className="sm ghost" onClick={() => setAct(trialAct(r))}>{t('加入并开始试做')}</button></span></div>
+              {r.layer === 'paper' && <span className="ir-acts" style={{ display: 'inline-flex', marginLeft: 8 }}><button className="sm ghost" onClick={() => setAct(trialAct(r))}>{t('加入并开始试做')}</button></span>}</div>
             {ints.length > 0 && <ul className="path-hist">{ints.map((i) => <li key={i.id}>{i.user_name}{tn('（{rank_label}）：{note}{0}', { rank_label: i.rank_label, note: i.note, 0: i.link && <> <a href={i.link} target="_blank" rel="noreferrer">{t('资料')}</a></> })} <span className="sub2">{day(i.created_at)}</span>
-              <button className="sm ghost" style={{ marginLeft: 8 }} onClick={() => setAct(trialAct(r, i.person_id))}>{t('加入并开始试做')}</button></li>)}</ul>}
+              {r.layer === 'paper' ? <button className="sm ghost" style={{ marginLeft: 8 }} onClick={() => setAct(trialAct(r, i.person_id))}>{t('加入并开始试做')}</button>
+                : <button className="sm ghost" style={{ marginLeft: 8 }} onClick={() => setAct(declineAct(i))}>{t('不接收')}</button>}</li>)}</ul>}
             {trs.length > 0 && <ul className="path-hist">{trs.map((tv) => <TrialCard key={tv.id} tv={tv} />)}</ul>}
           </div>); })}
       </section>}
-      <section className="wb-sec"><h3>{t('可以参与的研究')} <span className="h3sub">{t('课题和研究单元的介绍取自立项时的说明，负责人不另填；')}{t('只列进行中、在招募的研究单元；')}<label><input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} /> {t('只看有待回应质疑的')}</label></span></h3>
-        {topics.filter(shown).length === 0 ? <Empty>{t('没有符合条件的课题或研究单元。')}</Empty> : topics.filter(shown).map((tp) => (
+      <section className="wb-sec"><h3>{t('可以参与的研究')} <span className="h3sub">{t('课题和研究单元的介绍取自立项时的说明，负责人不另填；')}{t('在研究单元表达意向；')}{t('只列进行中、在招募的研究单元；')}<label><input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} /> {t('只看有待回应质疑的')}</label></span></h3>
+        {topics.filter(shown).length === 0 ? <Empty>{t('没有符合条件的研究单元。')}</Empty> : topics.filter(shown).map((tp) => (
           <div key={tp.id} style={{ marginBottom: 18 }}><Card r={tp} />
             <div style={{ marginLeft: 20 }}>{unitsOf(tp.id).filter((u) => !only || hasQ(u)).map((u) => <Card key={u.id} r={u} />)}</div></div>))}
       </section>
