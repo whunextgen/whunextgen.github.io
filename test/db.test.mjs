@@ -2340,6 +2340,30 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await db.exec(`set role app_api`);
 }
 
+// 人员档案「工作方式」（#305 / 反馈 #83）：线上/线下，与在岗/非编等状态分开，人事岗填写，只作记录和筛选，改动留痕
+{
+  const D = '2026-12-01';
+  const save14 = `select save_person_record($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) as v`;
+  const rec = (id, name, kind, status, no = null) => [id, no, name, kind, status, null, null, null, null, null, null, null];
+  await as(U.fin, D);
+  const pw = await val(save14, [...rec(null, '线上甲', 'ra', 'active'), null, 'online']);
+  ok((await one(`select work_mode from api.person where id = $1`, [pw])).work_mode === 'online', '新建档案可登记工作方式为线上');
+  await raises('工作方式只能是线上或线下', /工作方式仅限线上或线下/, save14, [...rec(null, '线上乙', 'ri', 'active'), null, '混合']);
+  await q(save14, [...rec(pw, '线上甲', 'ra', 'active'), null, 'offline']);
+  ok((await one(`select work_mode from api.person where id = $1`, [pw])).work_mode === 'offline', '工作方式可改为线下');
+  await q(save14, [...rec(pw, '线上甲', 'ra', 'active'), null, null]);
+  ok((await one(`select work_mode from api.person where id = $1`, [pw])).work_mode === null, '工作方式可留空（未填）');
+  await as(U.mem, D);
+  await raises('成员不能维护档案（含工作方式）', /需要权限/, save14, [...rec(pw, '线上甲', 'ra', 'active'), null, 'online']);
+  await as(U.fin, D);
+  // 改动留痕：与其他档案字段同一道审计，记下从什么改成什么
+  await q(save14, [...rec(pw, '线上甲', 'ra', 'active'), null, 'online']);
+  await db.exec(`reset role`);
+  const wmAudit = await one(`select count(*)::int n from audit_log where entity = 'person' and entity_id = $1 and action = 'UPDATE' and detail->'new'->>'work_mode' is distinct from detail->'old'->>'work_mode'`, [pw]);
+  await db.exec(`set role app_api`);
+  ok(wmAudit.n > 0, '工作方式的改动记入审计留痕');
+}
+
 // ---------- 通知发到全员群：研究单元成立公告、双周表三次汇总 ----------
 {
   await db.exec(`reset role`);

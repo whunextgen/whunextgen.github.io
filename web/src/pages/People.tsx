@@ -10,6 +10,8 @@ const KIND: Record<string, string> = { ...PERSON, external: t('外部人员') };
 const KINDS = Object.entries(KIND);
 const STATUS: Record<Person['status'], [string, string]> = { active: [t('在岗'), 'ok'], offroll: [t('非编'), ''], left: [t('已离开'), ''], pending: [t('待确认'), 'warn'], ignored: [t('已忽略'), ''] };
 const SETTABLE: [string, string][] = [['active', t('在岗')], ['offroll', t('非编')], ['left', t('已离开')]];
+const WORK_MODE: Record<string, string> = { online: t('线上'), offline: t('线下') };
+const WORK_MODES: [string, string][] = [['online', t('线上')], ['offline', t('线下')]];
 interface Act { title: string; hint?: string; label: string; fields: Field[]; run: (v: Record<string, string>) => Promise<unknown> }
 
 // 人员档案：一人一条，独立于账号。类别和状态以档案为准，账号的身份和启停跟着档案走。
@@ -18,6 +20,7 @@ export function People({ me }: { me: Me }) {
   const [act, setAct] = useState<Act | null>(null);
   const [show, setShow] = useState<'on' | 'left' | 'all'>('on');
   const [kind, setKind] = useState('');
+  const [workMode, setWorkMode] = useState('');
   if (!data) return <Loading error={error} />;
   const edit = can(me, 'people.manage');
   const all = data.people;
@@ -31,10 +34,11 @@ export function People({ me }: { me: Me }) {
   const rows = all.filter((p) => p.status !== 'pending' && p.status !== 'ignored')
     .filter((p) => (show === 'all' ? true : show === 'left' ? p.status === 'left' : p.status !== 'left'))
     .filter((p) => !kind || (kind === 'none' ? !p.kind : p.kind === kind))
+    .filter((p) => !workMode || (workMode === 'none' ? !p.work_mode : p.work_mode === workMode))
     .sort((a, b) => (a.no ? 0 : 1) - (b.no ? 0 : 1) || (a.no ?? '').localeCompare(b.no ?? '', 'en', { numeric: true }) || a.name.localeCompare(b.name, 'zh'));
 
   const body = (id: string | null, v: Record<string, string>) => ({ id, no: v.no || null, name: v.name, kind: v.kind || null, status: v.status || 'active',
-    joined: v.joined || null, left: v.left || null, edu: v.edu || null, school: v.school || null, direction: v.direction || null, mentor: v.mentor || null, note: v.note || null, approver: v.approver || null });
+    joined: v.joined || null, left: v.left || null, edu: v.edu || null, school: v.school || null, direction: v.direction || null, mentor: v.mentor || null, note: v.note || null, work_mode: v.work_mode || null, approver: v.approver || null });
   const fields = (p?: Partial<Person>, status = 'active'): Field[] => [
     { name: 'name', label: t('姓名'), value: p?.name ?? '' },
     { name: 'no', label: t('编号（研究助理、研究实习生、硕士留空则自动顺延）'), value: p?.no ?? '', required: false },
@@ -44,7 +48,8 @@ export function People({ me }: { me: Me }) {
     { name: 'left', label: t('离开日期（登记为已离开时填，留空按当天）'), type: 'date', value: p?.left_on ? day(p.left_on) : '', required: false },
     { name: 'edu', label: t('学历'), value: p?.edu ?? '', required: false }, { name: 'school', label: t('学校'), value: p?.school ?? '', required: false },
     { name: 'direction', label: t('研究方向'), value: p?.direction ?? '', required: false }, { name: 'mentor', label: t('导师'), value: p?.mentor ?? '', required: false },
-    { name: 'note', label: t('备注'), type: 'area', value: p?.note ?? '', required: false }];
+    { name: 'note', label: t('备注'), type: 'area', value: p?.note ?? '', required: false },
+    { name: 'work_mode', label: t('工作方式'), options: WORK_MODES, value: p?.work_mode ?? '', required: false }];
   const LEAVE = t('改为已离开须经老师审批：选好审批老师后保存，老师批准后才登记为离开、停用账号，不批准的档案保持原样；离开日期不能在以后，以后离开的请在「人事 › 离职登记」登记。改回在岗或非编，账号恢复启用。');
   const teachers = all.filter((p) => p.kind === 'teacher' && p.user_id && (p.status === 'active' || p.status === 'offroll')).map((p): [string, string] => [p.user_id as string, p.name]);
   const add: Act = { title: t('登记人员'), label: t('保存'), hint: t('先建档案，本人可以还没有登录过中台。补录早已离开的人，状态直接选「已离开」，不经审批。'), fields: fields(), run: (v) => rpc('save_person_record', body(null, v)) };
@@ -107,10 +112,13 @@ export function People({ me }: { me: Me }) {
           <select value={kind} onChange={(e) => setKind(e.target.value)} style={{ marginLeft: 12 }} aria-label={t('按类别筛选')}>
             <option value="">{t('全部类别')}</option>{KINDS.map(([k, tv]) => <option key={k} value={k}>{tv}</option>)}<option value="none">{t('未登记类别')}</option>
           </select>
+          <select value={workMode} onChange={(e) => setWorkMode(e.target.value)} style={{ marginLeft: 12 }} aria-label={t('按工作方式筛选')}>
+            <option value="">{t('全部工作方式')}</option>{WORK_MODES.map(([k, tv]) => <option key={k} value={k}>{tv}</option>)}<option value="none">{t('未填')}</option>
+          </select>
         </div>
         {rows.length === 0 ? <Empty>{t('没有符合条件的档案。')}</Empty> : (
           <div className="scroll"><table>
-            <thead><tr><th>{t('编号')}</th><th>{t('姓名')}</th><th>{t('类别')}</th><th>{t('状态')}</th><th>{t('学历 · 学校')}</th><th>{t('研究方向')}</th><th>{t('研究单元 · 试做 · 组织')}</th><th>{t('账号')}</th><th /></tr></thead>
+            <thead><tr><th>{t('编号')}</th><th>{t('姓名')}</th><th>{t('类别')}</th><th>{t('状态')}</th><th>{t('工作方式')}</th><th>{t('学历 · 学校')}</th><th>{t('研究方向')}</th><th>{t('研究单元 · 试做 · 组织')}</th><th>{t('账号')}</th><th /></tr></thead>
             <tbody>{rows.map((p) => (
               <tr key={p.id}>
                 <td className="mono">{p.no ?? '—'}</td>
@@ -118,6 +126,7 @@ export function People({ me }: { me: Me }) {
                 <td>{p.kind ? KIND[p.kind] : <Badge tone="warn">{t('未登记')}</Badge>}</td>
                 <td><Badge tone={STATUS[p.status][1]}>{STATUS[p.status][0]}</Badge>{p.status === 'left' && p.left_on && <div className="sub2" style={{ marginLeft: 0 }}>{day(p.left_on)} {t('离开')}</div>}
                   {p.status !== 'left' && p.joined_on && <div className="sub2" style={{ marginLeft: 0 }}>{day(p.joined_on)} {t('加入')}</div>}</td>
+                <td>{p.work_mode ? WORK_MODE[p.work_mode] : '—'}</td>
                 <td className="wrap">{[p.edu, p.school].filter(Boolean).join(' · ') || '—'}</td>
                 <td className="wrap">{p.direction ?? '—'}{p.note && <div className="sub2" style={{ marginLeft: 0 }}>{p.note}</div>}</td>
                 <td className="wrap"><Involved p={p} /></td>
