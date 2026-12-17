@@ -67,6 +67,11 @@ export function People({ me }: { me: Me }) {
     hint: t('这个账号在用，但没有人员档案。可以新建一条，也可以在下面选一条已有的档案对上（选了已有档案，其余各项不用填）。'),
     fields: [{ name: 'person', label: t('对到已有档案（可不选）'), options: free.map((x): [string, string] => [x.id, `${x.no ? x.no + ' ' : ''}${x.name}`]), required: false }, ...fields({ name: u.name, kind: u.kind ?? undefined })],
     run: async (v) => { const pid = v.person || (await rpc('save_person_record', body(null, v))) as string; await rpc('link_person', { person: pid, user: u.id }); } });
+  // 长期不在岗标记（0645）：中心负责人设、撤；标着的不下达主线任务、逾期不下调身份、不排面谈
+  const director = me.role === 'director';
+  const AWAY = t('长期请假');
+  const away = (p: Person, on: boolean) => { if (confirm(on ? t('将 {name} 标记为{0}？标记期间不下达主线任务，已有的主线任务逾期时不下调身份、不排面谈。', { name: p.name, 0: AWAY }) : t('撤销 {name} 的{0}标记？', { name: p.name, 0: AWAY })))
+    rpc('set_person_away', { person: p.id, on }).then(reload).catch((e) => alert(e?.message ?? String(e))); };
   const btn = (a: Act, cls = 'sm') => <button className={cls} onClick={() => setAct(a)}>{a.label === t('保存') ? a.title.split(t('：'))[0] : a.label}</button>;
 
   return (
@@ -117,12 +122,15 @@ export function People({ me }: { me: Me }) {
                 <td><b>{p.name}</b>{p.mentor && <div className="sub2" style={{ marginLeft: 0 }}>{t('导师')} {p.mentor}</div>}</td>
                 <td>{p.kind ? KIND[p.kind] : <Badge tone="warn">{t('未登记')}</Badge>}</td>
                 <td><Badge tone={STATUS[p.status][1]}>{STATUS[p.status][0]}</Badge>{p.status === 'left' && p.left_on && <div className="sub2" style={{ marginLeft: 0 }}>{day(p.left_on)} {t('离开')}</div>}
-                  {p.status !== 'left' && p.joined_on && <div className="sub2" style={{ marginLeft: 0 }}>{day(p.joined_on)} {t('加入')}</div>}</td>
+                  {p.status !== 'left' && p.joined_on && <div className="sub2" style={{ marginLeft: 0 }}>{day(p.joined_on)} {t('加入')}</div>}
+                  {p.status !== 'left' && p.away_since && <div><Badge>{AWAY}</Badge><span className="sub2">{day(p.away_since)} {t('起')}</span></div>}
+                  {director && p.status !== 'left' && (p.term_late ?? 0) > 0 && <div className="sub2" style={{ marginLeft: 0 }}>{t('本学期逾期 {0} 次', { 0: p.term_late })}</div>}</td>
                 <td className="wrap">{[p.edu, p.school].filter(Boolean).join(' · ') || '—'}</td>
                 <td className="wrap">{p.direction ?? '—'}{p.note && <div className="sub2" style={{ marginLeft: 0 }}>{p.note}</div>}</td>
                 <td className="wrap"><Involved p={p} /></td>
                 <td>{p.user_id ? (p.account_active ? <Badge tone="ok">{t('已启用')}</Badge> : <Badge>{t('已停用')}</Badge>) : p.has_feishu ? <span className="sub2" style={{ marginLeft: 0 }}>{t('未登录，已记飞书身份')}</span> : <span className="sub2" style={{ marginLeft: 0 }}>{t('未登录')}</span>}</td>
-                <td className="r">{edit && <div className="acts">{btn(editAct(p), 'sm ghost')}</div>}</td>
+                <td className="r"><div className="acts">{edit && btn(editAct(p), 'sm ghost')}
+                  {director && p.user_id && (p.status === 'active' || p.status === 'offroll') && <button className="sm ghost" onClick={() => away(p, !p.away_since)}>{p.away_since ? t('撤销{0}', { 0: AWAY }) : AWAY}</button>}</div></td>
               </tr>))}</tbody>
           </table></div>
         )}

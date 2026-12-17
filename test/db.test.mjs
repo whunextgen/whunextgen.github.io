@@ -3097,7 +3097,16 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   const D = (await one(`select (token_period(date '2036-03-01') + 1)::text d`)).d;
   // 身份权限
   await as(U.mem, D);
-  await raises('Intern 不能提出研究单元', /Assistant 及以上/, `select propose_unit(null, $1, 'Intern 提的单元', $2::date - 3, $2::date - 1, '说明', null)`, [TB2, D]);
+  // 0645 起研究单元对 Intern 开放（unit_apply_min_rank = intern）；参数调高时照样拦
+  await db.exec(`reset role`);
+  await q(`update path_param set value = '"assistant"' where key = 'unit_apply_min_rank'`);
+  await db.exec(`set role app_api`);
+  await as(U.mem, D);
+  await raises('参数为 Assistant 时 Intern 不能提出研究单元', /Assistant 及以上/, `select propose_unit(null, $1, 'Intern 提的单元', $2::date - 3, $2::date - 1, '说明', null)`, [TB2, D]);
+  await db.exec(`reset role`);
+  await q(`update path_param set value = '"intern"' where key = 'unit_apply_min_rank'`);
+  await db.exec(`set role app_api`);
+  await as(U.mem, D);
   await raises('Intern 不能申请课题', /Researcher 及以上/, `select propose_project(2036, 'Intern 申请的课题', null, '理由')`);
   // 训练课程：入门三项按出勤自动认定
   await as(U.dir, D);
