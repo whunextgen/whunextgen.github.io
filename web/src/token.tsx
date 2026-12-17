@@ -118,10 +118,10 @@ export function UnitToken({ me, unit }: { me: Me; unit: Project }) {
         const maxCoins = aq ? Math.min(num(ub?.balance ?? 0), Math.floor(room / perCoin * 100) / 100) : 0;
         // 兑换入口常驻：缺什么条件就置灰、在下方写明原因，而不是把按钮藏起来（#292 投入代币后找不到兑换 GPU/API 的入口）
         const bal = num(ub?.balance ?? 0);
-        const gpuMax = price != null ? Math.floor(bal / price) : 0, realGpuMax = price != null ? Math.floor(real / price) : 0;
-        const gpuWhy = !price ? t('卡时标价未公布，暂不能换 GPU 卡时') : bal < price ? t('研究单元账上的名义币不足一个卡时（每卡时 {0} 币）', { 0: coin(price) }) : '';
+        const gpuMax = price != null && price > 0 ? Math.floor(bal / price) : 0, realGpuMax = price != null && price > 0 ? Math.floor(real / price) : 0;
+        const gpuWhy = price == null || price <= 0 ? t('卡时标价未公布，暂不能换 GPU 卡时') : bal < price ? t('研究单元账上的名义币不足一个卡时（每卡时 {0} 币）', { 0: coin(price) }) : '';
         const apiWhy = bal <= 0 ? t('研究单元账上没有名义币：投入代币或课题预算兑入后即可换') : !aq ? t('本季度的兑换比例尚未公布') : !aq.resource_id ? t('财务岗尚未指定研究单元的 key 开在哪个接口资源上') : room <= 0 ? t('本季度全中心可换的 API 额度已换满') : '';
-        const realGpuWhy = !price ? t('卡时标价未公布，暂不能换 GPU 卡时') : real < price ? t('本人的实际币不足一个卡时（每卡时 {0} 币）', { 0: coin(price) }) : '';
+        const realGpuWhy = price == null || price <= 0 ? t('卡时标价未公布，暂不能换 GPU 卡时') : real < price ? t('本人的实际币不足一个卡时（每卡时 {0} 币）', { 0: coin(price) }) : '';
         const realApiWhy = !aq ? t('本季度的兑换比例尚未公布') : !aq.resource_id ? t('财务岗尚未指定研究单元的 key 开在哪个接口资源上') : room <= 0 ? t('本季度全中心可换的 API 额度已换满') : '';
         return <>
           <h3 style={{ marginTop: 18 }}>{t('名义币')} <span className="h3sub">{tn('账上 {0}（当季作废） · 已换 GPU 卡时 {1}{2} · 已换 API 额度', { 0: coin(ub?.balance ?? 0), 1: coin(ub?.hours ?? 0), 2: price ? t(' · 标价每卡时 {0}', { 0: coin(price) }) : t(' · 卡时标价未定') })} {money(ub?.api_quota ?? 0)}{ub?.api_unit ? ` ${ub.api_unit}` : ''}</span></h3>
