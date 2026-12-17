@@ -10,6 +10,8 @@ import { httpFetcher, loadConfig } from '../src/platform.ts';
 import { startCron } from '../src/cron.ts';
 import { createApp } from '../src/main.ts';
 import proxy from '../../worker/src/nas-proxy.ts';
+import net from 'node:net';
+import { wsUpgrade } from '../src/ws.ts';
 
 let n = 0;
 const t = async (name: string, fn: () => Promise<void> | void) => { await fn(); n++; console.log('ok', name); };
@@ -119,6 +121,43 @@ await t('定时任务：上一轮没跑完不叠着跑', async () => {
   const first = c.runNow(); await c.runNow();
   assert.equal(runs, 1);
   release(); await first; c.stop();
+});
+
+await t('WebSocket：/nas/aldine 下登录了才接到 Aldine，正则 Cookie 和转发口令不带过去', async () => {
+  // 假 Aldine：收到升级请求回 101，记下请求头，之后原样回显
+  let seen = '';
+  const fake = net.createServer((s) => {
+    let buf = '';
+    const onData = (d: Buffer) => {
+      buf += d.toString('latin1');
+      const i = buf.indexOf('\r\n\r\n'); if (i < 0) return;
+      seen = buf.slice(0, i); s.off('data', onData);
+      s.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n');
+      const rest = buf.slice(i + 4); if (rest) s.write(rest);
+      s.on('data', (x) => s.write(x));
+    };
+    s.on('data', onData);
+  });
+  await new Promise<void>((ok) => fake.listen(0, '127.0.0.1', ok));
+  const fport = (fake.address() as net.AddressInfo).port;
+  const srv = http.createServer((_q, r) => r.end());
+  srv.on('upgrade', wsUpgrade({ aldine: `http://127.0.0.1:${fport}`, proxySecret: SECRET, lanOrigins: [], allowed: async (r) => (r.headers.get('cookie') ?? '').includes('fp_session=good') }));
+  await new Promise<void>((ok) => srv.listen(0, '127.0.0.1', ok));
+  const port = (srv.address() as net.AddressInfo).port;
+  const talk = (p: string, cookie: string, extra = '') => new Promise<string>((ok) => {
+    const c = net.connect(port, '127.0.0.1', () => c.write(`GET ${p} HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nX-Zhengze-Proxy: ${SECRET}\r\nX-Forwarded-Host: clain-finance.pages.dev\r\nCookie: ${cookie}\r\n\r\n${extra}`));
+    let got = ''; c.on('data', (d) => { got += d; if (got.includes('ping') || /^HTTP\/1.1 [45]/.test(got)) { c.destroy(); ok(got); } });
+    c.on('close', () => ok(got)); setTimeout(() => { c.destroy(); ok(got); }, 2000);
+  });
+  assert.match(await talk('/nas/aldine/ws', 'fp_session=bad'), /^HTTP\/1.1 401/);
+  assert.match(await talk('/api/x', 'fp_session=good'), /^HTTP\/1.1 404/);
+  const ok = await talk('/nas/aldine/ws/p1', 'fp_session=good; aldine_sid=abc', 'ping');
+  assert.match(ok, /^HTTP\/1.1 101/); assert.match(ok, /ping/);
+  assert.match(seen, /^GET \/nas\/aldine\/ws\/p1 HTTP\/1.1/);
+  assert.match(seen, /Host: clain-finance\.pages\.dev/);
+  assert.match(seen, /Cookie: aldine_sid=abc/);
+  assert.doesNotMatch(seen, /fp_session|x-zhengze-proxy|X-Zhengze-Proxy/i);
+  srv.close(); fake.close();
 });
 aldine.close();
 console.log(`server: ${n} 项通过`);

@@ -986,6 +986,10 @@ const cookies = (req: Request) =>
     const i = c.indexOf('=');
     return [c.slice(0, i), c.slice(i + 1)];
   }));
+// NAS 上的服务进程收到 WebSocket 升级（Aldine 编辑器的实时连接）时用：只有登录了正则的人能连 /nas/aldine/
+export async function nasWsUser(req: Request, env: Env): Promise<boolean> {
+  return !!(await sessionUserCached(env.SESSION_SECRET, pgRun(env), cookies(req).fp_session));
+}
 const setCookie = (name: string, value: string, maxAge: number) =>
   `${name}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
 
