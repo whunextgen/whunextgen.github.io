@@ -5,6 +5,7 @@
 --       长期不在岗标记的不下。职责的条目进本人「等你」、到期未完成的记逾期，按 0645 的学期计次办理；岗位职责（秘书岗）不算身份，
 --       同一学期满 duty_post_removal_count 次提出免去岗位的议题。助理岗照旧按 12-10 的轮转规则，不另下条目。
 --   三、完成：能从正则已有记录判定的自动判定（见每条的 auto）；没有记录可判的，由中心负责人确认完成（manual），进中心负责人的待办。
+--       人工确认的，到期中心负责人还没确认的不算本人逾期，条目留着、继续在「职责待确认」提醒；中心负责人标「未完成」后才记逾期。
 --   四、数值都是规则参数，取第 16 号决议草案的数：按时投票 2 名义币（任务发币规则 duty_vote），PI 每学年新带学生 1 名、新项目 1 项等。
 -- 学期按 0645（council_term）；学年为 9 月 1 日至次年 8 月 31 日；预算期为中心季度（center_quarter）；期为双周（token_period）。
 -- 指南：已同步（web/src/guide.tsx「主线任务」一条；docs/manual 的 member、director 两册）
@@ -16,6 +17,7 @@ alter table director_task add column if not exists auto_src text;
 alter table director_task_item add column if not exists obj_id uuid;
 alter table director_task_item add column if not exists confirmed_by uuid references app_user(id);
 alter table director_task_item add column if not exists confirmed_at timestamptz;
+alter table director_task_item add column if not exists not_done_at timestamptz;
 
 create or replace function dtask_recur(p_cond text) returns text language sql immutable as $$
   select case when p_cond = 'thesis_unit' then 'once' when p_cond = 'thesis_biweekly' then 'period' when p_cond like 'duty\_%' then 'duty' end
@@ -292,7 +294,7 @@ begin
 end $$;
 revoke execute on function dtask_item_valid(uuid) from public;
 
--- 人工确认：中心负责人确认完成或撤回确认
+-- 人工确认：中心负责人确认完成（p_done = true），或在截止之后标为未完成（p_done = false，下一次判定时记逾期、按学期计次）。确认或标未完成之前，条目一直留在待确认
 create or replace function dtask_confirm(p_item uuid, p_done boolean) returns void language plpgsql security definer set search_path = public as $$
 declare i director_task_item; t director_task;
 begin
@@ -301,8 +303,13 @@ begin
   if not found then raise exception '条目不存在'; end if;
   select * into t from director_task where id = i.task_id;
   if not t.manual then raise exception '这一项由正则按记录判定，不需确认'; end if;
-  if i.status in ('done', 'cancelled') and coalesce(p_done, false) then raise exception '这一条已办结'; end if;
-  update director_task_item set confirmed_at = case when coalesce(p_done, false) then app_now() end, confirmed_by = case when coalesce(p_done, false) then app_uid() end where id = p_item;
+  if i.status not in ('open', 'overdue') then raise exception '这一条已办结'; end if;
+  if coalesce(p_done, false) then
+    update director_task_item set confirmed_at = app_now(), confirmed_by = app_uid(), not_done_at = null where id = p_item;
+  else
+    if app_now() <= i.due_at then raise exception '截止之后才能标为未完成'; end if;
+    update director_task_item set not_done_at = app_now(), confirmed_by = app_uid(), confirmed_at = null where id = p_item;
+  end if;
 end $$;
 select expose('dtask_confirm(uuid, boolean)');
 -- ---------- 四、director_task_tick（0615）：下达跳过长期不在岗的；加下达职责；完成和是否成立按条目判定（职责、人工确认）
@@ -335,7 +342,7 @@ begin
   end loop;
   n := n + duty_issue();
   -- 二、判定完成；不再成立的撤销；到期没做完的记逾期（记逾期的事件上挂着 0645 的按学期计次）
-  for it in select i.*, t.cond, t.coin_code, t.title, t.code from director_task_item i join director_task t on t.id = i.task_id where i.status in ('open', 'overdue') loop
+  for it in select i.*, t.cond, t.coin_code, t.title, t.code, t.manual from director_task_item i join director_task t on t.id = i.task_id where i.status in ('open', 'overdue') loop
     done := dtask_item_done(it.id);
     if done is not null then
       amt := 0;
@@ -347,9 +354,10 @@ begin
     elsif not dtask_item_valid(it.id) then
       update director_task_item set status = 'cancelled' where id = it.id;
       n := n + 1;
-    elsif it.status = 'open' and app_now() > it.due_at then
-      update director_task_item set status = case when dtask_keep_late(it.cond) then 'overdue' else 'missed' end, overdue_at = app_now() where id = it.id;
-      perform emit_event('director_task_item', it.id, 'overdue', 'open', case when dtask_keep_late(it.cond) then 'overdue' else 'missed' end,
+    -- 人工确认的：到期没确认的留着等确认，不记逾期；中心负责人标了未完成才记（记为 missed）
+    elsif it.status = 'open' and app_now() > it.due_at and (not coalesce(it.manual, false) or it.not_done_at is not null) then
+      update director_task_item set status = case when not coalesce(it.manual, false) and dtask_keep_late(it.cond) then 'overdue' else 'missed' end, overdue_at = app_now() where id = it.id;
+      perform emit_event('director_task_item', it.id, 'overdue', 'open', case when not coalesce(it.manual, false) and dtask_keep_late(it.cond) then 'overdue' else 'missed' end,
         jsonb_build_object('task', it.task_id, 'user_id', it.user_id, 'due', it.due_at));
       n := n + 1;
     end if;
@@ -380,7 +388,7 @@ create or replace view api.director_task_item as
          coalesce(i.done_at, case when i.status in ('open', 'overdue') then dtask_item_done(i.id) end) as done_at,
          i.overdue_at, i.coins, i.issued_at,
          l.seq as late_seq, l.action as late_action, l.to_rank as late_to, l.term as late_term,
-         t.code as task_code, t.manual, t.post, i.confirmed_at
+         t.code as task_code, t.manual, t.post, i.confirmed_at, i.not_done_at
   from director_task_item i join director_task t on t.id = i.task_id join app_user u on u.id = i.user_id left join project p on p.id = i.project_id
   left join dtask_late l on l.item_id = i.id
   where app_uid() is not null and (i.user_id = app_uid() or app_role() = 'director');
@@ -402,7 +410,7 @@ create or replace view todo_src_w_dtask_confirm as
          '#/tasks/main'::text as link, min(i.issued_at) as since, (min(i.due_at) at time zone 'Asia/Shanghai')::date as due
   from director_task_item i join director_task t on t.id = i.task_id and t.manual
   cross join app_user d
-  where d.active and d.role = 'director' and i.status in ('open', 'overdue') and i.confirmed_at is null
+  where d.active and d.role = 'director' and i.status in ('open', 'overdue') and i.confirmed_at is null and i.not_done_at is null
   group by d.id, t.id, t.title;
 insert into todo_kind (kind, tag, tone, go, sort, daily) values
   ('w_dtask_confirm', '职责待确认', 'warn', '确认', 13, '待确认完成的职责 {n} 项')

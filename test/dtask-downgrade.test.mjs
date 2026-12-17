@@ -162,7 +162,23 @@ assert.deepEqual((await late(SEC)).map((r) => r.action), ['post']); n++;
 assert.equal((await one("select count(*)::int c from motion where ref_kind = 'post_removal' and ref_id = $1", [SEC])).c, 1, '提出免去岗位的议题'); n++;
 assert.equal((await call(SEC, 'select n from api.dtask_term where user_id = $1', [SEC]))[0].n, 0, '岗位职责不计入身份的次数'); n++;
 
-// ---------- 六、新学期从零计 ----------
+// 人工确认的：到期没确认不算本人逾期，留在待确认；中心负责人标「未完成」后才计
+const pp = (await one("select id from director_task where code = 'duty_pi_project'")).id;
+const m1 = (await one("insert into director_task_item (task_id, key, user_id, due_at) values ($1, 'demo-m1', $2, '2026-12-26T00:00:00+08:00') returning id", [pp, HR])).id;
+const m2 = (await one("insert into director_task_item (task_id, key, user_id, due_at) values ($1, 'demo-m2', $2, '2027-01-05T00:00:00+08:00') returning id", [pp, HR])).id;
+await tick();
+assert.equal((await one('select status from director_task_item where id = $1', [m1])).status, 'open', '到期未确认：不记逾期'); n++;
+assert.equal((await late(HR)).filter((r) => r.title === '本学年新增项目').length, 0, '到期未确认：不计次数'); n++;
+assert.ok((await call(D, "select title from api.my_todo where kind = 'w_dtask_confirm'")).some((r) => /本学年新增项目/.test(r.title)), '继续在职责待确认提醒'); n++;
+await raises(/截止之后才能标为未完成/, () => call(D, 'select dtask_confirm($1,false)', [m2]));
+await raises(/中心负责人确认/, () => call(HR, 'select dtask_confirm($1,false)', [m1]));
+await call(D, 'select dtask_confirm($1,false)', [m1]);
+assert.ok((await call(D, 'select not_done_at from api.director_task_item where id = $1', [m1]))[0].not_done_at); n++;
+await tick();
+assert.equal((await one('select status from director_task_item where id = $1', [m1])).status, 'missed', '标未完成后记逾期'); n++;
+assert.deepEqual((await late(HR)).filter((r) => r.title === '本学年新增项目').map((r) => [r.seq, r.action]), [[2, 'down']], '标未完成后计入本学期次数（第二次，下调）'); n++;
+await raises(/已办结/, () => call(D, 'select dtask_confirm($1,true)', [m1]));
+
 await mkTask('虚构任务戊', '2027-02-03T10:00:00+08:00');
 at('2027-02-02');
 await tick();

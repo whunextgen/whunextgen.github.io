@@ -17,6 +17,7 @@ const RANK_NAME: Record<string, string> = { intern: 'Intern', assistant: 'Assist
 const downNote = (r: Row) => !r.late_action ? null
   : r.late_action === 'post' ? t('岗位职责 · 本学期第 {0} 次', { 0: r.late_seq })
   : t('本学期第 {0} 次 · {1}', { 0: r.late_seq, 1: r.late_action === 'down' ? t('身份已下调为 {0}', { 0: RANK_NAME[r.late_to] ?? r.late_to }) : r.late_action === 'leave' ? t('已转办理离开') : t('与中心负责人面谈') });
+const bjDay = (x: string) => new Date(x).toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' }).slice(5);
 const isDuty = (r: Row) => String(r.task_code ?? '').startsWith('duty_');
 const DUTY_WHO: Record<string, string> = { intern: t('全体成员'), assistant: t('Assistant 起'), researcher: t('Researcher 起'), rising_star: t('Rising Star 起'), pi: t('PI 起') };
 // 本学期逾期的次数（0645）：一行正式说明
@@ -96,12 +97,19 @@ export function MainTaskPage({ me }: { me: Me }) {
       <p className="hint">{t('主线任务由中心负责人布置，依据培养路径第八、九条：毕业要求对应主线，本人的主线稿件挂在一个课题之下，由该课题的负责人指导，每两周一次快照。完成与否由正则自动判定，按期完成的计名义币。')}</p>
       {myTerm && <TermLate n={Number(myTerm.n)} downed={!!myTerm.downed} termLabel={myTerm.term_label} on={!!myTerm.on} />}
       <p className="hint">{downOn ? DOWN : t('逾期的，由布置人约一次面谈跟进，不计入考勤，不扣名义币。')}</p>
-      {mine.length === 0 ? <Empty>{switchOn ? t('本人目前没有主线任务。') : t('主线任务尚未开始下达。')}</Empty> : <div className="scroll"><table>
+      {mine.length === 0 ? <Empty>{switchOn ? t('本人目前没有主线任务。') : t('主线任务尚未开始下达。')}</Empty> : <>
+      <ul className="mt-rows">{mine.map((r) => <li key={r.id}>
+        <div className="mt-row1"><span className="mt-title">{isDuty(r) && <Badge>{r.post ? t('岗位职责') : t('职责')}</Badge>} {r.title}</span>
+          <Badge tone={ITEM_STATUS[r.status]?.[1]}>{ITEM_STATUS[r.status]?.[0] ?? r.status}</Badge></div>
+        <div className="mt-row2">{r.project_id ? <a href={unitHref(r.project_id, 'biweekly')}>{r.project_name}</a> : null}{r.project_id ? ' · ' : ''}{t('{0} 截止', { 0: bjDay(r.due_at) })}{r.coins != null ? ' · ' + t('{0} 名义币', { 0: Number(r.coins) }) : ''}</div>
+        {(r.manual || downNote(r)) && <div className="mt-row2">{[r.manual ? t('由中心负责人确认完成') : null, downNote(r)].filter(Boolean).join(' · ')}</div>}
+      </li>)}</ul>
+      <div className="scroll mt-desk"><table>
         <thead><tr><th>{t('任务')}</th><th>{t('研究单元')}</th><th>{t('截止')}</th><th>{t('状态')}</th><th className="r">{t('名义币')}</th></tr></thead>
         <tbody>{mine.map((r) => <tr key={r.id}><td>{isDuty(r) && <Badge>{r.post ? t('岗位职责') : t('职责')}</Badge>} {r.title}{r.manual ? <span className="sub2">{t('由中心负责人确认完成')}</span> : null}{r.period_start ? <span className="sub2">{String(r.period_start).slice(5, 10)} {t('一期')}</span> : null}</td>
           <td>{r.project_id ? <a href={unitHref(r.project_id, 'biweekly')}>{r.project_name}</a> : '—'}</td><td>{bjAt(r.due_at)}</td>
           <td><Badge tone={ITEM_STATUS[r.status]?.[1]}>{ITEM_STATUS[r.status]?.[0] ?? r.status}</Badge>{r.done_at ? <span className="sub2">{bjAt(r.done_at)}</span> : null}{downNote(r) && <span className="sub2">{downNote(r)}</span>}</td>
-          <td className="r">{r.coins != null ? Number(r.coins) : '—'}</td></tr>)}</tbody></table></div>}
+          <td className="r">{r.coins != null ? Number(r.coins) : '—'}</td></tr>)}</tbody></table></div></>}
       {needA && <div style={{ marginTop: 12 }}>
         <h4>{t('毕业论文研究单元')}</h4>
         {myThesis ? <p>{t('已标记：')}<a href={unitHref(myThesis.id)}>{myThesis.code} {myThesis.name}</a> <Badge tone="ok">{UNIT_STATUS[myThesis.unit_status as 'active'] ?? myThesis.unit_status}</Badge></p> : <>
@@ -123,7 +131,7 @@ export function MainTaskPage({ me }: { me: Me }) {
       <div className="ir-acts"><button className="sm" onClick={() => setEdit({})}>{t('布置主线任务')}</button></div>
       <p className="hint">{downOn ? DOWN : t('「设置 › 规则参数」的「主线任务逾期按学期计（总开关）」打开后，此后逾期的条目按人按学期合计：第一次与中心负责人面谈，第二次下调本人身份一级（Intern 改为办理离开）；打开之前已逾期的不追溯。人员档案上标了长期不在岗的成员，不下达、不计次数、不排面谈。')}</p>
       <h4 style={{ marginTop: 16 }}>{t('职责（联席会议第 16 号决议）')}</h4>
-      <p className="hint">{t('每种职责在「设置 › 规则参数」的「职责」一组各有开关，默认关，逐项打开后由正则下达。能按正则的记录判定的自动判定；其余由中心负责人在下方条目里确认完成。秘书岗的职责不计入身份，同一学期逾期满规定次数的，正则提出免去岗位的议题。')}</p>
+      <p className="hint">{t('每种职责在「设置 › 规则参数」的「职责」一组各有开关，默认关，逐项打开后由正则下达。能按正则的记录判定的自动判定；其余由中心负责人在下方条目里确认完成；到期还没确认的不算本人逾期，条目留在「职责待确认」，标「未完成」后才记逾期。秘书岗的职责不计入身份，同一学期逾期满规定次数的，正则提出免去岗位的议题。')}</p>
       <div className="scroll"><table>
         <thead><tr><th>{t('职责')}</th><th>{t('对象')}</th><th>{t('完成的判定')}</th><th>{t('开关')}</th><th>{t('下达 · 完成 · 逾期')}</th></tr></thead>
         <tbody>{duties.map((x) => <tr key={x.id}><td className="wrap">{x.title}</td><td>{x.post === 'secretary' ? t('秘书岗') : DUTY_WHO[x.min_rank] ?? x.min_rank}</td>
@@ -136,7 +144,9 @@ export function MainTaskPage({ me }: { me: Me }) {
         <tbody>{shown.map((r) => <tr key={r.id}><td>{r.user_name}<span className="sub2">{KIND[r.user_kind] ?? ''}</span></td><td>{r.title}{r.period_start ? <span className="sub2">{String(r.period_start).slice(5, 10)}</span> : null}</td>
           <td>{r.project_id ? <a href={unitHref(r.project_id)}>{r.project_name}</a> : '—'}</td><td>{bjAt(r.due_at)}</td>
           <td><Badge tone={ITEM_STATUS[r.status]?.[1]}>{ITEM_STATUS[r.status]?.[0] ?? r.status}</Badge>{downNote(r) && <span className="sub2">{downNote(r)}</span>}</td>
-          <td className="r">{r.manual && (r.status === 'open' || r.status === 'overdue') && <button className="sm" onClick={() => confirm(r, true)}>{t('确认完成')}</button>}</td></tr>)}</tbody></table></div>}
+          <td className="r nowrap">{r.manual && (r.status === 'open' || r.status === 'overdue') && (r.not_done_at ? <span className="sub2">{t('已标未完成，下次判定时记逾期')}</span> : <>
+            <button className="sm" onClick={() => confirm(r, true)}>{t('确认完成')}</button>{' '}
+            {new Date(r.due_at) < new Date() && <button className="sm ghost" onClick={() => confirm(r, false)}>{t('未完成')}</button>}</>)}</td></tr>)}</tbody></table></div>}
     </section>}
     {edit && <ActionDialog title={edit.id ? t('修改主线任务：{title}', { title: edit.title }) : t('布置主线任务')} submitLabel={t('保存')}
       hint={t('完成条件只能从正则能自动判定的几种里选；一次性的任务填截止时间，按期的任务在每期登记日下达、当天 24:00 截止。名义币按任务发币规则里这一条的数额，按期完成时发。逾期处理为与布置人面谈：只是跟进，不计入考勤，不扣名义币。')}

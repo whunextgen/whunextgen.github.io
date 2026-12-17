@@ -1156,3 +1156,12 @@ dialog.hp-sheet.wide{width:min(720px,calc(100vw - 32px))}
 .up-claim p{margin:4px 0}.up-claim button{margin:0 6px 4px 0}
 /* 0645 本学期逾期次数：平实的一行，黑白灰；不用警示色 */
 .term-late{margin:0 0 14px;padding:10px 14px;border-radius:12px;background:var(--paper);border:1px solid var(--line);font-size:14px;color:var(--ink);font-variant-numeric:tabular-nums}
+/* 「主线」本人条目：手机上用列表行（标题一行，研究单元与截止一行），桌面用表格 */
+.mt-rows{display:none;list-style:none;margin:0;padding:0}
+.mt-rows li{padding:12px 0;border-bottom:1px solid var(--line)}
+.mt-rows li:last-child{border-bottom:0}
+.mt-row1{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;font-size:15px;color:var(--ink)}
+.mt-title{min-width:0}
+.mt-row1 > .b{flex-shrink:0}
+.mt-row2{margin-top:4px;font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}
+@media (max-width:600px){.mt-rows{display:block}.mt-desk{display:none}}
