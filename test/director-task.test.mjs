@@ -16,7 +16,8 @@ const sys = async (sql, p = []) => { await ctx(null); return q(sql, p); };
 const raises = async (re, fn) => { try { await fn(); assert.fail('no error'); } catch (e) { assert.match(e.message, re); n++; } };
 const user = async (name, kind, role = 'member') => {
   const id = (await one('insert into app_user(name,role,kind,feishu_open_id) values($1,$2,$3,$4) returning id', [name, role, kind, 'demo-' + name])).id;
-  await q("insert into person(name,user_id,status,kind) values($1,$2,'active',$3)", [name, id, kind]);
+  // 0645：毕业论文两项不下给 Intern，虚构人员按 Assistant 建
+  await q("insert into person(name,user_id,status,kind,rank) values($1,$2,'active',$3,'assistant')", [name, id, kind]);
   return id;
 };
 const D = await user('虚构中心负责人', 'teacher', 'director');

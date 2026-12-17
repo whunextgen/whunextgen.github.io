@@ -514,6 +514,7 @@ export const RPC: Record<string, [string, string][]> = {
   dmeet_set_slots: [['slots', 'jsonb']],
   dmeet_rebook: [['meet', 'uuid'], ['start', 'text']],
   dmeet_close: [['meet', 'uuid'], ['status', 'text'], ['note', 'text']],
+  set_person_away: [['person', 'uuid'], ['on', 'boolean']],
   director_task_save: [['id', 'uuid'], ['title', 'text'], ['detail', 'text'], ['kinds', 'text'], ['cond', 'text'], ['due', 'text'], ['starts', 'date'], ['coin', 'text'], ['overdue', 'text'], ['active', 'boolean']],
   // 课题出资购置的设备注明在用的研究单元（0302）：unit 省略即清掉；只能选本课题下的研究单元，课题负责人或财务岗办
   set_asset_unit: [['stock', 'uuid'], ['unit', 'uuid']],
