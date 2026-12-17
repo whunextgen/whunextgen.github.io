@@ -338,6 +338,46 @@ await q("delete from assist_remind_sent where user_id = $1", [A3]);
 await call(null, 'select assist_remind_tick()');
 assert.ok((await card(A3)).at(-1).card.sections[0].items.includes('#140 示例议题 140 · 剩 48 小时')); n++;
 
+// ---------- 大小写：登记的账号带大写，GitHub 推来的（worker 已转小写）或导入的写法不同，照样认到同一个人 ----------
+{
+  const X = await user('虚构助理戊'), Y = await user('虚构成员己');
+  await call(X, 'select set_github_login($1)', ['Octo-Example']);
+  await raises(/已经有人登记/, () => call(Y, 'select set_github_login($1)', ['octo-EXAMPLE']));   // 只差大小写的算同一个账号
+  await raises(/duplicate key|unique/i, () => q("insert into github_account (user_id, login) values ($1, 'OCTO-example')", [Y]));
+  await call(D, 'select confirm_github_login($1, true)', [X]);
+  await call(X, 'select set_github_login($1)', ['octo-example']);   // 本人换个大小写重填，不算换账号，确认还在
+  assert.ok((await q('select confirmed_at from github_account where user_id = $1', [X]))[0].confirmed_at); n++;
+  assert.equal((await q('select login from github_account where user_id = $1', [X]))[0].login, 'Octo-Example'); n++;
+  await at('2027-01-22 10:00');
+  await issue('assigned', 150, 'octo-example');
+  await issue('assigned', 151, 'Octo-Example');
+  await call(D, "select assist_import($1::jsonb, '[]'::jsonb)", [JSON.stringify([{ number: 152, title: '导入的议题', assignee: 'OCTO-EXAMPLE' }])]);
+  assert.deepEqual((await q("select issue, login from assist_item where issue in (150, 151, 152) order by issue")).map((r) => [r.issue, r.login]),
+    [[150, 'octo-example'], [151, 'octo-example'], [152, 'octo-example']]); n++;
+  assert.equal((await q('select assist_uid($1) v', ['OCTO-Example']))[0].v, X); n++;
+  // 轮转页：本人和中心负责人都看到这三条属于他，总览里是已确认、3 条未完成
+  assert.deepEqual((await view(X, 'select issue from api.assist_item where finished_at is null order by issue')).map((r) => r.issue), [150, 151, 152]); n++;
+  const b = (await view(D, 'select login, confirmed_at, open_n from api.assist_board where user_id = $1', [X]))[0];
+  assert.ok(b.confirmed_at); assert.equal(b.open_n, 3); n++;
+  // 议题任务也建给他
+  assert.equal((await q("select count(*)::int c from task t join assist_item i on i.id = t.assist_item_id where t.assignee = $1 and i.issue in (150, 151, 152)", [X]))[0].c, 3); n++;
+  // PR 作者写法不同也停表；要求修改的 PR 进提醒卡片
+  await pr('opened', 250, 'OCTO-example', { body: 'Closes #150' });
+  assert.ok((await item(150, 'octo-example')).paused_since); n++;
+  await changes(250, 'Octo-Example', { body: 'Closes #150' });
+  assert.equal((await view(D, 'select changes_prs from api.assist_board where user_id = $1', [X]))[0].changes_prs.length, 1); n++;
+  assert.equal((await q('select assist_remind_card($1) v', [X]))[0].v.sections[1].items.length, 1); n++;
+  // 合并后完成，计入按期完成率
+  await pr('closed', 250, 'octo-example', { body: 'Closes #150', state: 'closed', merged: true });
+  assert.equal((await item(150, 'octo-example')).finish_kind, 'merged'); n++;
+  const p = await view(D, 'select ontime_n from api.assist_period where user_id = $1', [X]);
+  assert.equal(p.reduce((s, r) => s + r.ontime_n, 0), 1); n++;
+  // 反馈转议题：负责人的账号按登记的写法给出
+  await q("update feedback_route set owner_id = $1 where page = 'seminar'", [X]);
+  await q("insert into feedback (user_id, body, page) values ($1, '大小写示例反馈', '#/seminar')", [Y]);
+  assert.equal((await call(null, "select owner_login from feedback_todo() where body = '大小写示例反馈'"))[0].owner_login, 'Octo-Example'); n++;
+}
+
 // ---------- 用语 ----------
 const texts = [readFileSync('supabase/migrations/0323_assist_review.sql', 'utf8'), readFileSync('web/src/pages/Rotation.tsx', 'utf8'),
   ...(await q('select payload::text t from feishu_outbox')).map((r) => r.t), ...(await q("select body t from motion where ref_kind = 'assist_removal'")).map((r) => r.t)];
