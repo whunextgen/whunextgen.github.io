@@ -74,6 +74,8 @@ export const VIEWS = new Set(['hr_summary','hr_mail_tpl','hr_interview_opportuni
   'payroll_check', 'hr_private_read',
   'project_member', 'people_pick', 'person_pick', 'project_cap', 'cap_request', 'budget_shift', 'project_asset', 'topic_asset', 'line_item', 'project_allocation', 'year_check', 'rule_lookup', 'reimb_ask', 'task', 'task_step', 'promotion', 'promotion_setting', 'group_notice_log', 'promotion_of_achievement', 'promotion_navigation', 'paper_post', 'paper_support', 'paper_post_setting', 'hf_account', 'parallel_report', 'parallel_report_option', 'milestone', 'achievement', 'motion_progress',
   'feedback_issue_failed', 'release', 'rule_param', 'task_type',
+  // 反馈轮转分派（0651）：轮转池、助理岗名单、改派
+  'feedback_rotation', 'assist_post', 'assist_reassign',
   // 联动修补 e 线（0390–0393）：同步程序心跳、集群账号停用单、库存不足时的支出草稿、入库后待分发
   'sync_heartbeat', 'cluster_close', 'expense_draft', 'resource_waiting',
   // 联动修补 c 线（0370–0375）
@@ -526,6 +528,9 @@ export const RPC: Record<string, [string, string][]> = {
   save_biweekly_report: [['project', 'uuid'], ['period', 'date'], ['stage', 'text'], ['question', 'text'], ['done', 'text'], ['changed', 'text'], ['issues', 'text'], ['division', 'text'], ['next', 'text']],
   set_pool_cap: [['project', 'uuid'], ['cap', 'numeric']],
   set_feedback_route: [['page', 'text'], ['owner', 'uuid']],
+  assist_post_add: [['user', 'uuid'], ['from', 'date']],
+  assist_post_remove: [['user', 'uuid'], ['note', 'text']],
+  assist_reassign: [['issue', 'int'], ['user', 'uuid']],
   save_pay_grade: [['id', 'uuid'], ['track', 'text'], ['grade', 'text'], ['base', 'numeric'], ['active', 'boolean']],
   set_person_grade: [['person', 'uuid'], ['grade', 'uuid']],
   ack_rank_pay: [['id', 'uuid']],
@@ -2533,8 +2538,8 @@ async function extractQueries(env: Env) {
 }
 
 // ---------- 反馈转 GitHub issue ----------
-// 议题是公开的：标题、正文和页面路径里的成员姓名换成「某成员」，提交人只写身份类别，负责只写岗位；
-// 岗位负责人绑定了 GitHub 账号的，把议题指派给他，coding agent 按 assignee 认领，不再比对姓名。
+// 议题是公开的：标题、正文和页面路径里的成员姓名换成「某成员」，提交人只写身份类别，负责只写「轮转分派」（0651，不写姓名）；
+// 轮到的人由 feedback_todo 给出他确认过、在用的 GitHub 账号，议题指派给他，coding agent 按 assignee 认领。池里没人时写「中心负责人」、不指派。
 // 姓名清单由 feedback_todo 只给实际出现在正文、页面标题和页面路径里的姓名，不再整份通讯录下发。
 export function feedbackIssue(f: {
   seq: number; body: string; page: string | null; page_title: string | null; created_at: string | Date;
@@ -2550,7 +2555,7 @@ export function feedbackIssue(f: {
   const assignees = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/.test(login) ? [login] : [];
   return {
     title: `[反馈 #${f.seq}] ${first}`,
-    body: `**提交人**：${f.submitter || '成员'}\n**时间**：${at}（北京时间）\n**页面**：${p}\n**负责**：${f.owner_label || '中心负责人'}（按页面所属岗位自动分派）\n\n---\n\n${hide(f.body.trim())}\n\n<sub>由正则的反馈按钮提交</sub>`,
+    body: `**提交人**：${f.submitter || '成员'}\n**时间**：${at}（北京时间）\n**页面**：${p}\n**负责**：${f.owner_label || '中心负责人'}\n\n---\n\n${hide(f.body.trim())}\n\n<sub>由正则的反馈按钮提交</sub>`,
     labels: ['反馈'],
     ...(assignees.length ? { assignees } : {}),
   };
@@ -2558,7 +2563,8 @@ export function feedbackIssue(f: {
 
 // 建议题：POST /repos/{owner}/{repo}/issues，请求体就是 feedbackIssue 的返回值（含 assignees）。
 // GitHub 对不可指派或对仓库没有写权限的账号返回 422；这时去掉 assignees 重建一次，反馈照常转出去，
-// 不会因为指派失败让整条反馈按 tries 重试到 10 次、最后彻底转不出去。
+// 不会因为指派失败让整条反馈按 tries 重试到 10 次、最后彻底转不出去。指派没成的在 err 里写明（议题照常建成），
+// feedback_issue_save 记进反馈的 last_error，协助群通报里提示手动指派，不再悄无声息。
 export async function feedbackPostIssue(env: Env, f: Parameters<typeof feedbackIssue>[0], go: typeof fetch = fetch) {
   const repo = env.GITHUB_ISSUE_REPO ?? '';
   const headers = { authorization: `Bearer ${env.GITHUB_ISSUE_TOKEN}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'zhengze-feedback', 'content-type': 'application/json' };
@@ -2569,11 +2575,13 @@ export async function feedbackPostIssue(env: Env, f: Parameters<typeof feedbackI
   };
   const issue = feedbackIssue(f);
   let { r, j } = await post(issue);
+  let note: string | null = null;
   if (!r.ok && r.status === 422 && 'assignees' in issue) {
+    note = `GitHub 拒绝指派 ${issue.assignees?.[0] ?? ''}（422：${String(j.message ?? '').slice(0, 80)}），议题已建成但没有指派`;
     const { assignees: _drop, ...rest } = issue;
     ({ r, j } = await post(rest));
   }
-  if (r.ok && j.number) return { num: Number(j.number), url: String(j.html_url ?? ''), err: null as string | null };
+  if (r.ok && j.number) return { num: Number(j.number), url: String(j.html_url ?? ''), err: note };
   return { num: null as number | null, url: null as string | null, err: `GitHub 返回 ${r.status}：${String(j.message ?? '').slice(0, 120)}` };
 }
 // 飞书头像补齐：没登录过的成员，经通讯录接口按 union_id 取头像；取不到的（无权限、不在通讯录范围）记下时间，7 天后再试
@@ -3002,6 +3010,30 @@ async function feedbackSync(env: Env) {
       num = r.num; url = r.url; err = r.err;
     }
     await withUser(env, null, (sql) => sql`select public.feedback_issue_save(${f.id}::uuid, ${num}, ${url}, ${err})`).catch((e) => console.error('存反馈结果', e));
+  }
+}
+
+// 改派（0651）：中心负责人在轮转页把议题改派给轮转池里的人，这里在 GitHub 上把指派换成他（PATCH 的 assignees 是整体替换）。
+// webhook 推回后，原来的人结束计时、新的人起算。随反馈转议题这一步一起跑
+export async function assistReassignSync(env: Env, run: Run = pgRun(env), go: typeof fetch = fetch) {
+  const todo = await run(null, 'select id, issue, login from public.assist_reassign_todo()', []).catch((e) => { console.error('改派待办', e); return [] as any[]; });
+  if (!todo.length) return;
+  const repo = env.GITHUB_ISSUE_REPO ?? '';
+  const ready = !!env.GITHUB_ISSUE_TOKEN && /^[\w.-]+\/[\w.-]+$/.test(repo);
+  for (const t of todo as { id: string; issue: number; login: string }[]) {
+    let err: string | null = null;
+    if (!ready) err = '未配置议题仓库或令牌';
+    else if (!/^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/.test(t.login)) err = 'GitHub 账号格式不对';
+    else {
+      const r = await go(`https://api.github.com/repos/${repo}/issues/${t.issue}`, { method: 'PATCH', body: JSON.stringify({ assignees: [t.login] }),
+        headers: { authorization: `Bearer ${env.GITHUB_ISSUE_TOKEN}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'zhengze-feedback', 'content-type': 'application/json' },
+      }).catch((e) => ({ ok: false, status: 0, json: async () => ({ message: String(e) }) }) as unknown as Response);
+      const j = (await r.json().catch(() => ({}))) as any;
+      const got = Array.isArray(j?.assignees) && j.assignees.some((a: any) => String(a?.login ?? '').toLowerCase() === t.login.toLowerCase());
+      if (!r.ok) err = `GitHub 返回 ${r.status}：${String(j?.message ?? '').slice(0, 120)}`;
+      else if (!got) err = 'GitHub 没有接受这个指派（账号不可指派或对仓库没有权限）';
+    }
+    await run(null, 'select public.assist_reassign_save($1::uuid, $2)', [t.id, err]).catch((e) => console.error('存改派结果', e));
   }
 }
 
@@ -4911,7 +4943,7 @@ export default {
       // 正则 → Aldine（0372）；Aldine → 正则（0480，读绑定的项目，每个项目 20 小时读一次）
       aldineSync: env.ALDINE && env.SESSION_SECRET ? () => aldineSync(pgRun(env), (uid, fn) => withAldine(env.ALDINE!, SITE, aldineCallback(), oidcMint(env.SESSION_SECRET, pgRun(env), uid), fn), SITE) : null,
       aldineWatch: env.ALDINE && env.SESSION_SECRET ? () => aldineWatch(pgRun(env), (uid, fn) => withAldine(env.ALDINE!, SITE, aldineCallback(), oidcMint(env.SESSION_SECRET, pgRun(env), uid), fn)) : null,
-      feedbackSync: () => feedbackSync(env),
+      feedbackSync: async () => { await feedbackSync(env); await assistReassignSync(env); },
       websiteSync: () => websiteSync(env),
       siteChangeSync: () => siteChangeSync(env),
       siteBranchSync: () => siteBranchSync(env),

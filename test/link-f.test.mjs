@@ -19,6 +19,7 @@ await q("update feedback_route set owner_id = $1 where page = 'resource'", [O]);
 
 // ---------- 1. 反馈转议题：试满 10 次放弃，通知负责人和有权限的人；挂着的回复不再永远排队；可以重提 ----------
 const F = (await q("insert into feedback (user_id, body, page) values ($1, '虚构：按钮点不动', '#/resource') returning id, seq", [M]))[0];
+await q("update feedback set owner_id = $1, owner_via = 'rotation', owner_at = now() where id = $2", [O, F.id]);   // 0651：负责人按轮转定下
 assert.equal(await ev('feedback', 'created'), 1); n++;
 const R = (await call(O, 'select submit_feedback_reply($1, $2, false) id', [F.id, '先回一句']))[0].id;
 for (let i = 0; i < 10; i++) await call(null, "select feedback_issue_save($1, null, null, '虚构：仓库没权限')", [F.id]);

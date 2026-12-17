@@ -18,7 +18,9 @@ const downNote = (r: Row) => !r.late_action ? null
   : r.late_action === 'post' ? t('岗位职责 · 本学期第 {0} 次', { 0: r.late_seq })
   : t('本学期第 {0} 次 · {1}', { 0: r.late_seq, 1: r.late_action === 'down' ? t('身份已下调为 {0}', { 0: RANK_NAME[r.late_to] ?? r.late_to }) : r.late_action === 'leave' ? t('已转办理离开') : t('与中心负责人面谈') });
 const bjDay = (x: string) => new Date(x).toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' }).slice(5);
-const isDuty = (r: Row) => String(r.task_code ?? '').startsWith('duty_');
+// 助理岗的「登记 GitHub 账号，进入议题轮转」（0651，code assist_github，post = assist）同样是岗位职责
+const isDuty = (r: Row) => String(r.task_code ?? '').startsWith('duty_') || r.task_code === 'assist_github';
+const ghTitle = (r: Row) => (r.task_code === 'assist_github' ? <a href="#/tasks/rotation">{r.title}</a> : r.title);
 const DUTY_WHO: Record<string, string> = { intern: t('全体成员'), assistant: t('Assistant 起'), researcher: t('Researcher 起'), rising_star: t('Rising Star 起'), pi: t('PI 起') };
 // 本学期逾期的次数（0645）：一行正式说明
 export function TermLate({ n, downed, termLabel, on }: { n: number; downed: boolean; termLabel: string; on: boolean }) {
@@ -97,16 +99,17 @@ export function MainTaskPage({ me }: { me: Me }) {
       <p className="hint">{t('主线任务由中心负责人布置，依据培养路径第八、九条：毕业要求对应主线，本人的主线稿件挂在一个课题之下，由该课题的负责人指导，每两周一次快照。完成与否由正则自动判定，按期完成的计名义币。')}</p>
       {myTerm && <TermLate n={Number(myTerm.n)} downed={!!myTerm.downed} termLabel={myTerm.term_label} on={!!myTerm.on} />}
       <p className="hint">{downOn ? DOWN : t('逾期的，由布置人约一次面谈跟进，不计入考勤，不扣名义币。')}</p>
+      {mine.some((r) => r.task_code === 'assist_github') && <p className="hint">{t('助理岗的「登记 GitHub 账号，进入议题轮转」是岗位职责：在「轮转」一栏填写账号，确认即完成；逾期不计入身份，由正则向联席会议提出免去助理岗位。')}</p>}
       {mine.length === 0 ? <Empty>{switchOn ? t('本人目前没有主线任务。') : t('主线任务尚未开始下达。')}</Empty> : <>
       <ul className="mt-rows">{mine.map((r) => <li key={r.id}>
-        <div className="mt-row1"><span className="mt-title">{isDuty(r) && <Badge>{r.post ? t('岗位职责') : t('职责')}</Badge>} {r.title}</span>
+        <div className="mt-row1"><span className="mt-title">{isDuty(r) && <Badge>{r.post ? t('岗位职责') : t('职责')}</Badge>} {ghTitle(r)}</span>
           <Badge tone={ITEM_STATUS[r.status]?.[1]}>{ITEM_STATUS[r.status]?.[0] ?? r.status}</Badge></div>
         <div className="mt-row2">{r.project_id ? <a href={unitHref(r.project_id, 'biweekly')}>{r.project_name}</a> : null}{r.project_id ? ' · ' : ''}{t('{0} 截止', { 0: bjDay(r.due_at) })}{r.coins != null ? ' · ' + t('{0} 名义币', { 0: Number(r.coins) }) : ''}</div>
         {(r.manual || downNote(r)) && <div className="mt-row2">{[r.manual ? t('由中心负责人确认完成') : null, downNote(r)].filter(Boolean).join(' · ')}</div>}
       </li>)}</ul>
       <div className="scroll mt-desk"><table>
         <thead><tr><th>{t('任务')}</th><th>{t('研究单元')}</th><th>{t('截止')}</th><th>{t('状态')}</th><th className="r">{t('名义币')}</th></tr></thead>
-        <tbody>{mine.map((r) => <tr key={r.id}><td>{isDuty(r) && <Badge>{r.post ? t('岗位职责') : t('职责')}</Badge>} {r.title}{r.manual ? <span className="sub2">{t('由中心负责人确认完成')}</span> : null}{r.period_start ? <span className="sub2">{String(r.period_start).slice(5, 10)} {t('一期')}</span> : null}</td>
+        <tbody>{mine.map((r) => <tr key={r.id}><td>{isDuty(r) && <Badge>{r.post ? t('岗位职责') : t('职责')}</Badge>} {ghTitle(r)}{r.manual ? <span className="sub2">{t('由中心负责人确认完成')}</span> : null}{r.period_start ? <span className="sub2">{String(r.period_start).slice(5, 10)} {t('一期')}</span> : null}</td>
           <td>{r.project_id ? <a href={unitHref(r.project_id, 'biweekly')}>{r.project_name}</a> : '—'}</td><td>{bjAt(r.due_at)}</td>
           <td><Badge tone={ITEM_STATUS[r.status]?.[1]}>{ITEM_STATUS[r.status]?.[0] ?? r.status}</Badge>{r.done_at ? <span className="sub2">{bjAt(r.done_at)}</span> : null}{downNote(r) && <span className="sub2">{downNote(r)}</span>}</td>
           <td className="r">{r.coins != null ? Number(r.coins) : '—'}</td></tr>)}</tbody></table></div></>}
@@ -126,8 +129,8 @@ export function MainTaskPage({ me }: { me: Me }) {
       {plain.length === 0 ? <Empty>{t('还没有布置主线任务。')}</Empty> : <div className="scroll"><table>
         <thead><tr><th>{t('任务')}</th><th>{t('对象')}</th><th>{t('截止')}</th><th>{t('完成条件')}</th><th className="r">{t('名义币')}</th><th>{t('下达 · 完成 · 逾期')}</th><th /></tr></thead>
         <tbody>{plain.map((x) => <tr key={x.id}><td>{x.title} {!x.active && <Badge>{t('未启用')}</Badge>}</td><td>{(x.kinds ?? []).map((k: string) => KIND[k] ?? k).join(t('、'))}</td>
-          <td>{x.recur === 'period' ? t('每期登记日 24:00') + (x.starts_on ? t('（{0} 起）', { 0: String(x.starts_on).slice(5, 10) }) : '') : bjAt(x.due_at)}</td><td className="wrap">{x.cond_label}</td><td className="r">{Number(x.coins)}</td>
-          <td>{x.n_items} · {x.n_done} · {x.n_late}</td><td className="r"><button className="sm ghost" onClick={() => setEdit(x)}>{t('修改')}</button></td></tr>)}</tbody></table></div>}
+          <td>{x.recur === 'post' ? t('加入助理岗名单起计时') : x.recur === 'period' ? t('每期登记日 24:00') + (x.starts_on ? t('（{0} 起）', { 0: String(x.starts_on).slice(5, 10) }) : '') : bjAt(x.due_at)}</td><td className="wrap">{x.cond_label}</td><td className="r">{Number(x.coins)}</td>
+          <td>{x.n_items} · {x.n_done} · {x.n_late}</td><td className="r">{x.recur !== 'post' && <button className="sm ghost" onClick={() => setEdit(x)}>{t('修改')}</button>}</td></tr>)}</tbody></table></div>}
       <div className="ir-acts"><button className="sm" onClick={() => setEdit({})}>{t('布置主线任务')}</button></div>
       <p className="hint">{downOn ? DOWN : t('「设置 › 规则参数」的「主线任务逾期按学期计（总开关）」打开后，此后逾期的条目按人按学期合计：第一次与中心负责人面谈，第二次下调本人身份一级（Intern 改为办理离开）；打开之前已逾期的不追溯。人员档案上标了长期不在岗的成员，不下达、不计次数、不排面谈。')}</p>
       <h4 style={{ marginTop: 16 }}>{t('职责（联席会议第 16 号决议）')}</h4>

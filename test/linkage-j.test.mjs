@@ -115,20 +115,20 @@ ok(await sent(ex.owner_id, '交接完成：%已全部完成，可以办结离开
 await q('update app_user set active=false where id=$1', [B]);
 const gaps = (await q("select title from my_todo_all where user_id=$1 and kind='owner_gap'", [D])).map((r) => r.title);
 ok(gaps.some((t) => t.startsWith('组内宣传没有在岗的审批人')), '审批人停用进待办');
-ok(gaps.some((t) => t.includes('「虚构页面」页面没有在岗的负责人')), '反馈分工负责人停用进待办');
+ok(!gaps.some((t) => t.includes('「虚构页面」页面没有在岗的负责人')), '反馈分工不再用于定负责人，负责人停用不再进待办（0651）');
 ok(gaps.some((t) => t.startsWith('中心日历视频会议的主持人账号已停用')), '视频会议主持人停用进待办');
 await q('update app_user set active=true where id=$1', [B]);
 eq((await one("select count(*)::int c from my_todo_all where user_id=$1 and kind='owner_gap'", [D])).c, 0, '恢复后待办消失');
 
-// 免去助理岗位：反馈分工不置空，归作决定的人并进待办
+// 免去助理岗位（0651）：移出助理岗名单，不再动反馈分工表，也不进待办
 await q("insert into feedback_route(page,label,owner_id) values('j-page2','虚构页面二',$1) on conflict (page) do update set owner_id=excluded.owner_id", [C]);
+await q("insert into assist_post(user_id,from_on,added_by) values($1,'2026-12-01',$2)", [C, D]);
 const rm = (await one(`insert into motion(mtype,category,title,body,threshold,ballot,ref_kind,ref_id,status,proposer_id)
   values('main','removal','虚构免岗','x','majority','open','assist_removal',$1,'effective',$2) returning id`, [C, D])).id;
 await call(D, 'select decide_assist_removal($1, true, null)', [rm]);
-eq((await one("select owner_id from feedback_route where page='j-page2'")).owner_id, D, '免岗后反馈分工归作决定的人，不置空');
-ok((await one("select count(*)::int c from my_todo_all where user_id=$1 and kind='owner_gap' and title like '免去助理岗位后收回的反馈分工「虚构页面二」%'", [D])).c === 1, '进作决定的人的待办');
-await call(D, "select set_feedback_route('j-page2',$1)", [B]);
-eq((await one("select count(*)::int c from my_todo_all where user_id=$1 and kind='owner_gap'", [D])).c, 0, '改派后待办消失');
+eq((await one("select owner_id from feedback_route where page='j-page2'")).owner_id, C, '免岗不再动反馈分工表');
+eq((await one("select count(*)::int c from assist_post where user_id=$1 and ended_at is null", [C])).c, 0, '免岗后移出助理岗名单');
+eq((await one("select count(*)::int c from my_todo_all where user_id=$1 and kind='owner_gap'", [D])).c, 0, '不进待办');
 
 // ---------- 六、人员经费排布待办 ----------
 await call(H, "select save_person_record($1,null,'虚构丙',null,'offroll','2026-01-01',null,null,null,null,null,null)", [pC]);

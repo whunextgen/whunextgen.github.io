@@ -4223,9 +4223,11 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   const OWN = await one(`select name from app_user where id = $1`, [OWNER.id]);
   await q(`insert into github_account (user_id, login, confirmed_at) values ($1, 'octo-resource', now())
            on conflict (user_id) do update set login = excluded.login, confirmed_at = excluded.confirmed_at`, [OWNER.id]);
+  // 0651 起不按页面分工，按轮转：轮转池里只有这一位（助理岗名单上、账号已确认）
+  await q(`insert into assist_post (user_id, from_on) values ($1, '2026-12-01')`, [OWNER.id]);
   const TF = await one(`select owner_label, owner_login, submitter, names from feedback_todo() where id = $1`, [FB.id]);
-  ok(TF && TF.owner_label === '资源申领' && TF.owner_login === 'octo-resource' && TF.submitter === '成员',
-    '转议题的待办写岗位和负责人绑定的 GitHub 账号，不写姓名', JSON.stringify(TF));
+  ok(TF && TF.owner_label === '轮转分派' && TF.owner_login === 'octo-resource' && TF.submitter === '成员',
+    '转议题的待办写「轮转分派」和轮到的人确认过的 GitHub 账号，不写姓名', JSON.stringify(TF));
   ok(Array.isArray(TF?.names) && TF.names.includes('成员甲'), '待办只带正文里出现的成员姓名，供转议题前替换', JSON.stringify(TF?.names));
   ok(!TF.names.includes(OWN.name) && !TF.names.includes('成员乙'), '待办不下发全中心名单', JSON.stringify(TF?.names));
   const acl = await val(`select coalesce(array_to_string(proacl, ','), '') v from pg_proc where oid = 'feedback_todo()'::regprocedure`);
