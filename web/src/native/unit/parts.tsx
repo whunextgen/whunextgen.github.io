@@ -24,7 +24,7 @@ import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, Table
 import { ActDialog, CheckCircle, ProgressRing, type Field } from '../kit';
 import { Group, GroupHead, GroupNone, GroupRow, Note } from '../group';
 
-export type Act = { title: string; hint?: ReactNode; submitLabel?: string; danger?: boolean; fields: Field[]; run: (v: Record<string, string>) => Promise<unknown> };
+export type Act = { title: string; hint?: ReactNode; submitLabel?: string; danger?: boolean; fields: Field[]; run: (v: Record<string, string>) => Promise<unknown>; extra?: (v: Record<string, string>) => ReactNode };
 type UnitStatus = NonNullable<Project['unit_status']>;
 export type Stall = 'active' | 'stalled' | 'terminate';
 const md = (d: string) => day(d).slice(5);

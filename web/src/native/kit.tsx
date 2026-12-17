@@ -199,8 +199,9 @@ function MultiPick({ f, value, set }: { f: Field; value: string; set: (v: string
 // 改版（12-16）：用 FormSheet（手机上带抓手、半屏、下滑关闭；宽屏居中，右下取消、完成）。
 // danger 不再显示成红色按钮（红色不表示危险）；没有输入项的（如「撤回」）就是一次确认，用 ConfirmDialog，默认按钮是取消。
 // 填了内容还没提交时关掉，先问「放弃填写的内容？」（#122）
-export function ActDialog({ title, hint, fields, submitLabel = t('确认'), danger, onSubmit, onClose, wide }: {
-  title: string; hint?: ReactNode; fields: Field[]; submitLabel?: string; danger?: boolean; wide?: boolean;
+// extra：跟着填写内容变化的提示（如研究单元名字的命名规矩），放在输入项下面
+export function ActDialog({ title, hint, fields, submitLabel = t('确认'), danger, onSubmit, onClose, wide, extra }: {
+  title: string; hint?: ReactNode; fields: Field[]; submitLabel?: string; danger?: boolean; wide?: boolean; extra?: (values: Record<string, string>) => ReactNode;
   onSubmit: (values: Record<string, string>) => Promise<unknown>; onClose: () => void;
 }) {
   void danger;   // 调用方的接口不变；危险操作靠确认，不靠颜色
@@ -227,6 +228,7 @@ export function ActDialog({ title, hint, fields, submitLabel = t('确认'), dang
           <FieldGroup className="gap-4">
             {fields.map((f) => <FieldInput key={f.name} f={f} value={values[f.name] ?? ''} set={(v) => setValues((o) => ({ ...o, [f.name]: v }))} />)}
           </FieldGroup>
+          {extra?.(values)}
           {error && <Alert variant="destructive" className="mt-4" role="alert"><AlertCircle /><AlertDescription>{error}</AlertDescription></Alert>}
         </form>
       </FormSheet>

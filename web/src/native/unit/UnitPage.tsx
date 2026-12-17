@@ -7,7 +7,8 @@
 import { useEffect, useState } from 'react';
 import { PenLine } from 'lucide-react';
 import { cn } from 'cn';
-import { useViews, rpc, type ApiGrant, type BiweeklyReport, type BiweeklyStatus, type Me, type PeoplePick, type PersonPick, type Project, type ProjectAllocation, type ProjectAsset, type ProjectMember, type Req, type ResourceRequest, type UnitExec } from '../../api';
+import { useViews, rpc, type ApiGrant, type BiweeklyReport, type BiweeklyStatus, type Me, type PeoplePick, type PersonPick, type Project, type ProjectAllocation, type ProjectAsset, type ProjectMember, type Req, type ResourceRequest, type UnitExec, type UnitNameIssue } from '../../api';
+import { UnitNameBanner, UnitNameHint } from '../../unitName';
 import { day, num, scrollToAnchor, today } from '../../ui';
 import { unitHref, type UnitTab } from '../../unitBasics';
 import { PITCH, UnitIterate, periodOf, type Pitch, type Query, type SnapPdf, type Snapshot } from '../../iterate';
@@ -47,10 +48,12 @@ export function NativeUnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab:
   const f = { project_id: id };
   const { data, error, reload } = useViews<{ units: Project[]; members: ProjectMember[]; people: PeoplePick[]; persons: PersonPick[]; shares: UnitShare[]; snaps: Snapshot[]; pitches: Pitch[]; queries: Query[]; spdf: SnapPdf[];
     bw: BiweeklyStatus[]; reps: BiweeklyReport[]; assets: ProjectAsset[]; allocs: ProjectAllocation[]; resreqs: ResourceRequest[]; uexec: UnitExec[]; reqs: Req[]; agrants: ApiGrant[];
-    cgrants: { id: string; project_id: string; hours: string; coins: string; bought_by_name: string | null; bought_at: string; expires_on: string | null }[]; uprog: UnitProgress[]; ustatus: { project_id: string; status: Stall }[] }>({
+    cgrants: { id: string; project_id: string; hours: string; coins: string; bought_by_name: string | null; bought_at: string; expires_on: string | null }[]; uprog: UnitProgress[]; ustatus: { project_id: string; status: Stall }[];
+    names: UnitNameIssue[]; th: { id: string }[] }>({
     units: ['project', { id }], members: ['project_member', f], people: ['people_pick'], persons: ['person_pick'], shares: ['unit_share', f], snaps: ['snapshot', f], pitches: ['snapshot_pitch', f], queries: ['query', f], spdf: ['snapshot_pdf'],
     bw: ['biweekly_status', f], reps: ['biweekly_report', f], assets: ['topic_asset', { unit_id: id }], allocs: ['project_allocation', f], resreqs: ['resource_request', f],
     uexec: ['unit_exec', f], reqs: ['request', f], cgrants: ['compute_grant', f], agrants: ['api_grant', f], uprog: ['unit_progress', f], ustatus: ['unit_status', f],
+    names: ['unit_name_check', { unit_id: id }], th: ['thesis_unit', { id }],
   }, id);
   const [seg, setSeg] = useState<Seg>(() => FROM[tab0]?.[0] ?? 'now');
   const [anchor, setAnchor] = useState<string | undefined>(() => FROM[tab0]?.[1]);
@@ -88,9 +91,14 @@ export function NativeUnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab:
     return r.owner_id && !m.some(([uid]) => uid === r.owner_id) ? [[r.owner_id, r.owner_name ?? t('负责人')], ...m] : m;
   };
   const uploaded = (s?: Snapshot) => !!s && data.spdf.some((x) => x.snapshot_id === s.id && x.source === 'upload' && x.ready);
+  // 改名（0654）：负责人、所挂课题的负责人、中心负责人都能改；名字按命名规矩查，填写时就提示
+  const canRename = live && (r.mine || r.owner_id === me.id || r.parent_owner_id === me.id || me.role === 'director');
+  const thesis = data.th.some((x) => x.id === r.id);
+  const nameIssue = data.names.find((x) => x.unit_id === r.id);
   const renameAct: Act = { title: t('修改名称：{name}', { name: r.name }), submitLabel: t('保存'),
-    hint: t('只改名称，编号 {code}、负责人和{0}不变。{1}', { code: r.code, 0: t('所挂课题'), 1: t('改名后通知所挂课题的负责人。') }),
-    fields: [{ name: 'name', label: t('名称'), value: r.name }], run: (v) => rpc('rename_project', { id: r.id, name: v.name }) };
+    hint: t('只改名称，编号 {code}、负责人和{0}不变。{1}', { code: r.code, 0: t('所挂课题'), 1: t('名字写研究的问题或贡献，不写体裁、人名，不中英混写；毕业论文研究单元用论文题目。改名记入动态，并通知负责人和所挂课题的负责人。') }),
+    fields: [{ name: 'name', label: t('名称'), value: r.name }], run: (v) => rpc('rename_project', { id: r.id, name: v.name }),
+    extra: (v) => <UnitNameHint name={v.name ?? ''} thesis={thesis} /> };
   const prog = data.uprog[0];
   const stall: Stall = live ? prog?.stall ?? data.ustatus[0]?.status ?? 'active' : 'active';
   const openItem = (k: ProgressItem) => k === 'biweekly' ? open('history', 'sec-biweekly') : open('history', 'sec-snap');
@@ -98,8 +106,9 @@ export function NativeUnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab:
   // ---------- 页头、停滞、本期推进、分段 ----------
   const head = <>
     <UnitHead r={r} members={data.members} me={me} onRoster={() => open('now', 'sec-members')}
-      actions={r.mine && live ? <Button size="sm" variant="ghost" className="text-muted-foreground" onClick={() => setAct(renameAct)}><PenLine />{t('修改名称')}</Button> : undefined} />
+      actions={canRename ? <Button size="sm" variant="ghost" className="text-muted-foreground" onClick={() => setAct(renameAct)}><PenLine />{t('修改名称')}</Button> : undefined} />
     <div className="mt-4 space-y-3">
+      {nameIssue && nameIssue.owner_id === me.id && <UnitNameBanner problems={nameIssue.problems} due={nameIssue.due} />}
       <StallNote stall={stall} bound={!!r.aldine_main} />
       {live && prog && <PeriodProgress p={prog} period={[prog.period_start, addDays(day(prog.period_start), 13)]} periodNo={periodNo(prog.period_start)} bw={bw}
         seminar={curPitches.map((x) => x.seminar_name).join(t('、')) || undefined} onOpen={openItem}>
@@ -230,7 +239,7 @@ export function NativeUnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab:
         {seg === 'now' ? overview : seg === 'history' ? iterate : seg === 'outcome' ? outcome : seg === 'resource' ? resource : <UnitBadgesSlot unitId={r.id} />}
       </div>
       {snapFor && <Legacy><SnapshotDialog unit={r} cur={snapFor.s} uploaded={uploaded(snapFor.s)} history={snaps} roster={roster()} me={me} period={per} onClose={() => setSnapFor(null)} onDone={reload} /></Legacy>}
-      {act && <ActDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.submitLabel} danger={act.danger} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
+      {act && <ActDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.submitLabel} danger={act.danger} extra={act.extra} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
     </div>
   );
 }
