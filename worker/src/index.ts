@@ -72,7 +72,7 @@ export const VIEWS = new Set(['hr_summary','hr_mail_tpl','hr_interview_opportuni
   'notice_return', 'site_setting',
   // 联动修补第二轮 j 线（0460–0461）：人员经费排布待核对、收款信息读取记录
   'payroll_check', 'hr_private_read',
-  'project_member', 'people_pick', 'person_pick', 'project_cap', 'cap_request', 'budget_shift', 'project_asset', 'topic_asset', 'line_item', 'project_allocation', 'year_check', 'rule_lookup', 'reimb_ask', 'task', 'task_step', 'promotion', 'promotion_setting', 'group_notice_log', 'promotion_of_achievement', 'promotion_navigation', 'paper_post', 'paper_support', 'paper_post_setting', 'hf_account', 'parallel_report', 'parallel_report_option', 'milestone', 'achievement', 'motion_progress',
+  'project_member', 'topic_direct_legacy', 'people_pick', 'person_pick', 'project_cap', 'cap_request', 'budget_shift', 'project_asset', 'topic_asset', 'line_item', 'project_allocation', 'year_check', 'rule_lookup', 'reimb_ask', 'task', 'task_step', 'promotion', 'promotion_setting', 'group_notice_log', 'promotion_of_achievement', 'promotion_navigation', 'paper_post', 'paper_support', 'paper_post_setting', 'hf_account', 'parallel_report', 'parallel_report_option', 'milestone', 'achievement', 'motion_progress',
   'feedback_issue_failed', 'release', 'rule_param', 'task_type',
   // 反馈轮转分派（0651）：轮转池、助理岗名单、改派
   'feedback_rotation', 'assist_post', 'assist_reassign',
@@ -368,7 +368,7 @@ export const RPC: Record<string, [string, string][]> = {
   start_trial: [['project', 'uuid'], ['person|user', 'uuid'], ['mentor', 'uuid'], ['end', 'date'], ['task_title', 'text'], ['task_detail', 'text'], ['task_due', 'date'], ['no_conflict', 'boolean']],
   submit_trial: [['id', 'uuid'], ['stage', 'text'], ['note', 'text'], ['link', 'text']],
   trial_feedback: [['id', 'uuid'], ['note', 'text']],
-  conclude_trial: [['id', 'uuid'], ['conclusion', 'text'], ['note', 'text'], ['new_end', 'date'], ['new_task', 'text']],
+  conclude_trial: [['id', 'uuid'], ['conclusion', 'text'], ['note', 'text'], ['new_end', 'date'], ['new_task', 'text'], ['unit', 'uuid']],
   appeal_trial: [['id', 'uuid'], ['reason', 'text']],
   set_admission_quota: [['year', 'int'], ['kind', 'text'], ['quota', 'int']],
   submit_admission: [['name', 'text'], ['kind', 'text'], ['school', 'text'], ['direction', 'text'], ['intro', 'text'], ['link', 'text']],
