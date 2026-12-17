@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { rpc, useViews, view, type Achievement, type Me } from '../api';
+import { useEffect, useRef, useState } from 'react';
+import { getResult, removePromotionFile, rpc, uploadPromotionFile, useViews, view, type Achievement, type Me } from '../api';
 import { ActionDialog, Badge, Empty, Loading } from '../ui';
 import { t, tn } from '../i18n';
 
@@ -30,7 +30,39 @@ interface Row {
   achievement_id: string | null; achievement_project_id: string | null; achievement_title: string | null;
   achievement_venue: string | null; achievement_year: string | null; achievement_link: string | null; achievement_doi: string | null;
   achievement_code: string | null; achievement_unit: string | null; achievement_authors: string | null; achievement_can_post: boolean;
+  // 0638：现在能不能往这条申请上传附件（申请人待审批或被退回时，审批人待审批时）
+  file_can_add: boolean;
 }
+// 附件（0638）：写作材料帮审批人写稿，不发到群里；宣传材料是随通知直接发出去的图片、视频
+type FileKind = 'writing' | 'publicity';
+interface PFile {
+  id: string; promotion_id: string; seq: number; kind: FileKind; name: string; ext: string; size: number;
+  uploaded_by_name: string | null; uploaded_at: string; send_state: string | null; send_error: string | null; can_remove: boolean;
+}
+const KINDS: FileKind[] = ['writing', 'publicity'];
+const FK: Record<FileKind, [string, string]> = {
+  writing: [t('写作材料'), t('帮审批人写宣传稿用的材料，不发到群里')],
+  publicity: [t('宣传材料'), t('随通知直接发出去的图片、视频；通过时选了「发通知」的，正则把它们跟在卡片后面发到中心全员群')],
+};
+const ACCEPT: Record<FileKind, string> = {
+  writing: '.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.md,.jpg,.jpeg,.png,.gif,.webp,.mp4,.mov,.zip',
+  publicity: '.jpg,.jpeg,.png,.gif,.webp,.mp4',
+};
+const LIMIT: Record<FileKind, string> = {
+  writing: t('PDF、Word、PPT、Excel、TXT、MD、图片、MP4、MOV、ZIP，每个不超过 50MB'),
+  publicity: t('图片（JPG、PNG、GIF、WEBP）每张不超过 10MB，MP4 视频每个不超过 30MB'),
+};
+// 选文件时先提示一遍；真正的核对在数据库里（promotion_file_check）
+const precheck = (k: FileKind, f: File) => {
+  const ext = f.name.toLowerCase().match(/\.([a-z0-9]{1,5})$/)?.[1] ?? '';
+  if (!ACCEPT[k].split(',').includes('.' + ext)) return t('「{name}」不能作为{0}：{1}', { name: f.name, 0: FK[k][0], 1: LIMIT[k] });
+  const max = k === 'writing' ? 50 : ext === 'mp4' ? 30 : 10;
+  if (f.size > max * 1048576) return t('「{name}」太大了：{0}', { name: f.name, 0: LIMIT[k] });
+  return '';
+};
+const sizeText = (b: number) => b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`;
+const fileSendText = (s: string | null, err: string | null) =>
+  s === 'sent' ? t('已发到中心全员群') : s === 'failed' ? t('发送失败{0}', { 0: err ? t('：{err}', { err }) : '' }) : s ? t('已进发送队列') : '';
 interface Setting { approver_id: string | null; approver_name: string | null; approver_active: boolean; updated_by_name: string | null; updated_at: string }
 
 // 视图回来的数组列可能是数组，也可能是 {a,b} 这样的字符串；读入时先按 unknown 收，还原成数组以后再当 Row 用
@@ -118,9 +150,14 @@ export function PromotionPage({ me }: { me: Me }) {
   const director = me.role === 'director';
   // 从成果发起：#/promotion/from/<成果编号>（0303 成果后的后续，与 #/paper-post/from/<编号> 同一做法）
   const fromId = window.location.hash.match(/\/promotion\/from\/([0-9a-f-]{36})/)?.[1] ?? '';
-  const { data, error, reload } = useViews<{ rows: RawRow[]; setting: Setting[]; achs: Achievement[]; promo: PromoOfAch[] }>({
-    rows: ['promotion'], setting: ['promotion_setting'], achs: ['achievement'], promo: ['promotion_of_achievement'],
+  const { data, error, reload } = useViews<{ rows: RawRow[]; setting: Setting[]; achs: Achievement[]; promo: PromoOfAch[]; files: PFile[] }>({
+    rows: ['promotion'], setting: ['promotion_setting'], achs: ['achievement'], promo: ['promotion_of_achievement'], files: ['promotion_file'],
   });
+  // 附件：提交对话框里选的文件（提交成功后逐个上传）；申请下面「传写作材料」「传宣传材料」共用一个隐藏的选文件框
+  const [pick, setPick] = useState<Record<FileKind, File[]>>({ writing: [], publicity: [] });
+  const [fileNote, setFileNote] = useState('');
+  const fileInput = useRef<HTMLInputElement>(null);
+  const fileTarget = useRef<{ seq: number; kind: FileKind } | null>(null);
   const [people, setPeople] = useState<{ id: string; name: string }[]>([]);
   const [err, setErr] = useState('');
   const [form, setForm] = useState<'' | 'new' | number>('');
@@ -157,6 +194,44 @@ export function PromotionPage({ me }: { me: Me }) {
   const editing = typeof form === 'number' ? rows.find((r) => r.seq === form) : undefined;
   // 写操作成功后重新取数；出错交给弹窗显示，不关窗
   const ok = (p: Promise<unknown>) => p.then(() => { setErr(''); reload(); });
+  // 逐个上传；传不上去的记下原因，不挡别的文件，也不让已提交的申请重提一遍
+  const uploadAll = async (seq: number, files: Record<FileKind, File[]>) => {
+    const bad: string[] = [];
+    const all = KINDS.flatMap((k) => files[k].map((f) => [k, f] as const));
+    for (const [i, [k, f]] of all.entries()) {
+      setFileNote(t('正在上传附件（{i}/{n}）：{name}', { i: i + 1, n: all.length, name: f.name }));
+      try { await uploadPromotionFile(seq, k, f); } catch (e) { bad.push(t('「{name}」：{err}', { name: f.name, err: (e as Error).message })); }
+    }
+    setFileNote('');
+    if (bad.length) setErr(t('第 {seq} 号的附件有 {n} 个没传上去，可以在申请下面再传。{0}', { seq, n: bad.length, 0: bad.join(t('；')) }));
+    reload();
+  };
+  const pickFiles = (seq: number, kind: FileKind) => {
+    fileTarget.current = { seq, kind };
+    if (fileInput.current) { fileInput.current.accept = ACCEPT[kind]; fileInput.current.value = ''; fileInput.current.click(); }
+  };
+  const onPicked = (list: FileList | null) => {
+    const tg = fileTarget.current;
+    if (!tg || !list?.length) return;
+    const files = Array.from(list);
+    const bad = files.map((f) => precheck(tg.kind, f)).filter(Boolean);
+    if (bad.length) { setErr(bad.join(t('；'))); return; }
+    setErr('');
+    uploadAll(tg.seq, { writing: [], publicity: [], [tg.kind]: files });
+  };
+  const download = (f: PFile) => {
+    getResult<{ url: string; name: string } | null>(`/api/promotion-file/${f.id}`).then((r) => {
+      if (!r) return;
+      // 同源链接带 download，存下来的文件用原名
+      const a = document.createElement('a');
+      a.href = r.url; a.download = r.name; document.body.appendChild(a); a.click(); a.remove();
+    }).catch((e: Error) => setErr(e.message));
+  };
+  const removeFile = (f: PFile) => {
+    if (!window.confirm(t('确定删掉{0}「{name}」吗？', { 0: FK[f.kind][0], name: f.name }))) return;
+    setErr('');
+    removePromotionFile(f.id).then(reload).catch((e: Error) => setErr(e.message));
+  };
   const withdraw = (r: Row) => {
     if (!window.confirm(t('确定撤回第 {seq} 号宣传申请吗？撤回后审批人那边就不用处理了。', { seq: r.seq }))) return;
     setErr('');
@@ -210,6 +285,31 @@ export function PromotionPage({ me }: { me: Me }) {
             <p style={{ whiteSpace: 'pre-wrap', marginTop: 6 }}>{text}</p>
           </details>
         )}
+        {!r.direct && KINDS.map((k) => {
+          const list = data.files.filter((f) => f.promotion_id === r.id && f.kind === k);
+          if (!list.length && !r.file_can_add) return null;
+          return (
+            <div key={k} style={{ margin: '6px 0 0' }}>
+              <div className="actions" style={{ justifyContent: 'flex-start', flexWrap: 'wrap' }}>
+                <Badge tone={k === 'publicity' ? 'pri' : ''}>{FK[k][0]}</Badge>
+                <span className="sub2">{FK[k][1]}</span>
+                {r.file_can_add && <button className="ghost sm" onClick={() => pickFiles(r.seq, k)}>{k === 'writing' ? t('传写作材料') : t('传宣传材料')}</button>}
+              </div>
+              {list.length > 0 && (
+                <ul style={{ margin: '4px 0 0', paddingLeft: 20 }}>
+                  {list.map((f) => (
+                    <li key={f.id} className="sub2">
+                      <a href="#" onClick={(e) => { e.preventDefault(); download(f); }}>{f.name}</a>
+                      {' · '}{sizeText(Number(f.size))}{f.uploaded_by_name ? ` · ${f.uploaded_by_name}` : ''}
+                      {k === 'publicity' && fileSendText(f.send_state, f.send_error) && <> · {fileSendText(f.send_state, f.send_error)}</>}
+                      {f.can_remove && <>{' '}<button className="ghost sm" onClick={() => removeFile(f)}>{t('删除')}</button></>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          );
+        })}
         {Object.entries(r.published).map(([c, p]) => (
           <p key={c} className="sub2" style={{ margin: '6px 0 0' }}>
             {CH[c] ?? c}{tn('：{0} ·', { 0: !p.auto ? t('已人工发布') : c === 'website' ? t('已合并到网站') : feishuText(r.feishu_state, r.feishu_error) })} {when(p.at)}
@@ -264,6 +364,8 @@ export function PromotionPage({ me }: { me: Me }) {
         {canNotice && <button role="tab" aria-selected={tab === 'notice'} className={tab === 'notice' ? 'sm' : 'ghost sm'} onClick={() => setTab('notice')}>{tn('发通知（{n}）', { n: notices.length })}</button>}
       </div>
       {err && <p className="err">{err}</p>}
+      {fileNote && <p className="hint" role="status">{fileNote}</p>}
+      <input ref={fileInput} type="file" multiple hidden onChange={(e) => onPicked(e.target.files)} />
       {director && (
         <p className="hint">
           {t('审批人：')}{setting?.approver_name
@@ -320,13 +422,32 @@ export function PromotionPage({ me }: { me: Me }) {
           { name: 'notice', label: t('通知原文（写好了才填）'), type: 'area', required: false, value: editing?.notice ?? '' },
           { name: 'channels', label: t('期望的发布渠道（可不选，由审批人定）'), type: 'multi', options: CH_OPTIONS, required: false, value: arr(editing?.want_channels).join(',') },
         ]}
+        extra={
+          <fieldset className="multi">
+            <legend>{t('附件（可不传，提交后也可以在申请下面补传）')}</legend>
+            {KINDS.map((k) => (
+              <label key={k} className="field">
+                <span><b>{FK[k][0]}</b>{t('：')}{FK[k][1]}{t('（{0}）', { 0: LIMIT[k] })}</span>
+                <input type="file" multiple accept={ACCEPT[k]} onChange={(e) => setPick((p) => ({ ...p, [k]: Array.from(e.target.files ?? []) }))} />
+              </label>
+            ))}
+          </fieldset>
+        }
         onSubmit={(v) => {
           const has = v.has_notice === 'true';
           if (has && !v.notice.trim()) return Promise.reject(new Error(t('勾了「通知已经写好了」，请附上通知原文')));
+          const bad = KINDS.flatMap((k) => pick[k].map((f) => precheck(k, f))).filter(Boolean);
+          if (bad.length) return Promise.reject(new Error(bad.join(t('；'))));
           const args = { content: v.content, has_notice: has, notice: has ? v.notice : null, channels: v.channels || null, achievement: fromA?.id ?? null };
-          return form === 'new' ? ok(rpc('submit_promotion', args)) : ok(rpc('resubmit_promotion', { seq: form, ...args }));
+          const files = pick;
+          // 申请先提交；附件随后逐个上传，传不上去的在页面上说明，申请照样算提交了
+          const done = form === 'new' ? rpc('submit_promotion', args).then((s) => Number(s)) : rpc('resubmit_promotion', { seq: form, ...args }).then(() => Number(form));
+          return done.then((seq) => {
+            setErr(''); reload();
+            if (KINDS.some((k) => files[k].length)) void uploadAll(seq, files);
+          });
         }}
-        onClose={() => { setForm(''); if (fromA) { setFromA(null); history.replaceState(null, '', '#/promotion'); } }} />}
+        onClose={() => { setForm(''); setPick({ writing: [], publicity: [] }); if (fromA) { setFromA(null); history.replaceState(null, '', '#/promotion'); } }} />}
 
       {act?.kind === 'draft' && <ActionDialog
         title={t('给第 {seq} 号写稿', { seq: act.row.seq })}
@@ -340,7 +461,9 @@ export function PromotionPage({ me }: { me: Me }) {
         title={t('通过第 {seq} 号', { seq: act.row.seq })}
         submitLabel={t('通过并发布')}
         hint={<>{tn('选发布渠道，可多选。{0}；微信群和小红书人工发布后回本页登记。通知标题、按钮和 @所有人只在选了「发通知」时用到。', { 0: <b>{t('发通知：正则以卡片发到中心全员群')}</b> })}
-          {t('选了「网站」的，要填「网站：」开头的新闻标题、分类和一句话摘要，正则向网站提交 PR，合并后发布；网站新闻里不写手机号、邮箱。')}</>}
+          {t('选了「网站」的，要填「网站：」开头的新闻标题、分类和一句话摘要，正则向网站提交 PR，合并后发布；网站新闻里不写手机号、邮箱。')}
+          {(() => { const c = data.files.filter((f) => f.promotion_id === act.row.id && f.kind === 'publicity').length;
+            return c > 0 ? <b>{tn('这条申请有 {n} 份宣传材料，选了「发通知」的，正则在卡片后面把它们逐个发到中心全员群；写作材料不发。', { n: c })}</b> : null; })()}</>}
         fields={[
           { name: 'channels', label: t('发布渠道'), type: 'multi', options: CH_OPTIONS, value: (act.row.want_channels.length ? act.row.want_channels : ['feishu']).join(',') },
           { name: 'text', label: t('定稿（可改；留空就用现有通知或草稿）'), type: 'area', required: false, value: act.row.final_text ?? (act.row.has_notice ? act.row.notice ?? '' : act.row.draft ?? '') },
