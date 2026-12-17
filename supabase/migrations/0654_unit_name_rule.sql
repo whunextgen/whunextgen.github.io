@@ -124,7 +124,8 @@ begin
 
   -- 只有体裁或活动：去掉括号、版本号、词表里的词，看还剩什么
   core := ' ' || lower(outer_) || ' ';
-  core := regexp_replace(core, '\m[v]?[0-9]+(\.[0-9]+)*\M', ' ', 'g');
+  -- 版本号和编号：前面不是英文字母的数字都去掉（「毕业论文1」里的 1 紧贴汉字，没有词边界）
+  core := regexp_replace(core, '(^|[^a-z])v?[0-9]+(\.[0-9]+)*', '\1 ', 'g');
   for w in select word from unit_name_word order by length(word) desc, word loop
     if w.word ~ '^[a-z][a-z ]*$' then core := regexp_replace(core, '\m' || w.word || '\M', ' ', 'g');
     else core := replace(core, w.word, ' '); end if;
@@ -168,8 +169,9 @@ begin
     if han + latin < 4 then
       block := true; code := 'short'; reason := '名字太短（不到 4 个字），看不出研究的问题'; return next;
     end if;
-  elsif words < 2 then
-    block := true; code := 'short'; reason := '只有一个词，看不出研究的问题；代号后面用冒号接一句说明'; return next;
+  elsif words - cardinality(bad) < 2 then
+    -- 英文名字：体裁词、活动词不算数（「Trans survey」去掉 survey 只剩一个词）
+    block := true; code := 'short'; reason := '除去体裁词只剩一个词，看不出研究的问题；代号后面用冒号接一句说明'; return next;
   end if;
 
   -- 毕业论文研究单元

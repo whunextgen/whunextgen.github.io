@@ -52,6 +52,9 @@ await fail('虚构墨凌霄的长程推理研究', 'person');
 await fail('数量语义绑定 Benchmark', 'mixed');
 await fail('Scaling 推理 laws for agents', 'mixed');
 await fail('Xyzzy', 'short');                                   // 单个代号：看不出问题
+await fail('毕业论文1', 'genre');                                 // 汉字后紧跟编号
+await fail('Xyzzy survey', 'short');                              // 代号加体裁词：去掉体裁词只剩一个词
+await pass('多模态推理评测：面向长程任务的失败归因');          // 正常中文题目
 await fail('Qiuniu 1.0', 'short');
 await fail('知识蒸馏'.slice(0, 3), 'short');
 await fail('学位论文：大模型推理中的数量语义', 'thesis', true);
