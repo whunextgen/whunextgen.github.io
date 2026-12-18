@@ -23,5 +23,6 @@ begin
   -- 布置人收到的「本人可在何时前改约」用同一个时钟
   d := pg_get_functiondef('public.dmeet_book(uuid)'::regprocedure);
   n := replace(d, 'to_char((now() + make_interval(days => dmeet_rebook_days()))', 'to_char((app_now() + make_interval(days => dmeet_rebook_days()))');
-  if n <> d then execute n; end if;
+  if n = d then raise exception 'dmeet_book：没有找到改约期限的提示'; end if;
+  execute n;
 end $$;
