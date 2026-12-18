@@ -1,3 +1,4 @@
+-- 指南：已同步（系统指南及助理手册的反馈分工说明）
 -- 人事导航收拢后，新页面沿用对应旧页面的反馈分工（#306）。
 -- 既有人工分工（包括留空）由管理员决定；历史反馈保留提交时的负责人。
 insert into feedback_route as current_route (page, label, owner_id, sort)
