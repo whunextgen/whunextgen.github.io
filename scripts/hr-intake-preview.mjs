@@ -33,8 +33,9 @@ for(const signal of ['SIGINT','SIGTERM'])process.on(signal,async()=>{
  try {
   await app.close();
   if(mailAiPreview)await rm(dir,{recursive:true,force:true});
+  process.exit(0);
  } catch(error) {
   console.error('预览清理失败：',error.message);
-  process.exitCode=1;
+  process.exit(1);
  }
 });

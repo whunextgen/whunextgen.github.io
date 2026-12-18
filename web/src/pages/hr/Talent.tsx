@@ -205,7 +205,6 @@ function TalentForUser({me}:{me:Me}){
  const recoveryActive=(id:string)=>{const status=recoveryByMail.get(id);return status==='queued'||status==='running';};
  const recoveryLabel=(status:string)=>status==='running'?t('Codex 补抽中'):status==='queued'?t('待 Codex 补抽'):t('待人事处理');
  const remainingFailures=extractFailures.filter(failure=>pendingMails.some(mail=>mail.id===failure.id));
- const transientFailures=remainingFailures.filter(failure=>!recoveryByMail.has(failure.id));
  const failedIds=new Set(remainingFailures.map(failure=>failure.id));
  const pendingToExtract=readableMails.filter(mail=>!failedIds.has(mail.id)&&!recoveryByMail.has(mail.id));
  const pendingIds=pendingToExtract.slice(0,5).map(mail=>mail.id);
@@ -300,8 +299,8 @@ function TalentForUser({me}:{me:Me}){
  {providerError&&<p className="msg bad" role="alert">{providerError}</p>}
  <p role="status">{extractProgress||(extracting?t('正在抽取…'):batchResult||extractHint)}</p>
  {batchResult&&!aiBusy&&<p className="hint">{extractHint}</p>}
- {transientFailures.length>0&&<>
-  <ul className="msg bad" aria-label={t('抽取失败的邮件')}>{transientFailures.map(failure=><li key={failure.id}>{failure.subject} · {failure.error}</li>)}</ul>
+ {remainingFailures.length>0&&<>
+  <ul className="msg bad" aria-label={t('抽取失败的邮件')}>{remainingFailures.map(failure=><li key={failure.id}>{failure.subject} · {failure.error}</li>)}</ul>
   <p className="hint">{t('失败邮件可由 Codex 补抽。')} <a href="#/agent">{t('设置智能体接入')}</a></p>
  </>}
  {backgroundExtract&&<button className="ghost sm" disabled={aiBusy} onClick={()=>a.setAct({
