@@ -33,12 +33,12 @@ export async function hrMailRecoveryTool(run:Run, uid:string, token:string, name
     if(item.attachments_omitted)warnings.push('部分附件未包含可校验文字，请人事查看原件');
     const original=[item.body??'',...attachments.map(file=>file.text)];
     const validated=validateExtraction(args.result,[item.subject??'',...original],warnings);
+    if(!validated.is_application)throw Error('智能体只能补录有原文依据的申请邮件，请交回人事');
     const originalEmail = [...original, ...(/^(?:fwd?|转发)[\s:：]/i.test(item.subject??'')?[]:[item.sender??''])]
       .flatMap(text=>text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi)??[]);
     if(validated.email&&!originalEmail.some(email=>email.toLowerCase()===validated.email?.toLowerCase())){
       throw Error('申请者邮箱没有对应原文，请核对或留空');
     }
-    if(!validated.is_application)throw Error('智能体只能补录有原文依据的申请邮件，请交回人事');
     result={...validated,model:'mcp-recovery/'+EXTRACTION_RULES};
   }
   await query('select hr_finish_mail_recovery($1::text::uuid,$2::text::uuid,$3::text::jsonb)',
