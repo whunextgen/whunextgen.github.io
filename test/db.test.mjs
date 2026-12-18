@@ -28,6 +28,14 @@ const raises = async (name, re, sql, p = []) => {
 const as = async (uid, today) => {
   await db.query(`select set_config('app.uid', $1, false), set_config('app.today', $2, false)`, [uid ?? '', today ?? '']);
 };
+// 0637 起停滞的研究单元不能兑换。只测兑换本身的段落：先把停滞的起算日挪远，示例研究单元不算停滞；段落结束放回
+let keepDailyFrom = null;
+const noStall = async (on) => { const r0 = (await one(`select current_user u`)).u; await db.exec(`reset role`);
+  if (on) { keepDailyFrom = (await one(`select value from path_param where key = 'daily_from'`))?.value ?? null;
+    await q(`insert into path_param (key, value) values ('daily_from', to_jsonb('2999-01-01'::date)) on conflict (key) do update set value = excluded.value`); }
+  else if (keepDailyFrom === null) await q(`delete from path_param where key = 'daily_from'`);
+  else await q(`update path_param set value = $1::jsonb where key = 'daily_from'`, [JSON.stringify(keepDailyFrom)]);
+  await db.exec(`set role ${r0}`); };
 
 // 虚构几场已在正则开过的联席会议（0316：研究单元申请自填的会议日期须是这样的会）
 const councilHeld = async (...days) => { const r0 = (await one(`select current_user u`)).u; await db.exec(`reset role`);
@@ -2332,6 +2340,30 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await db.exec(`set role app_api`);
 }
 
+// 人员档案「工作方式」（#305 / 反馈 #83）：线上/线下，与在岗/非编等状态分开，人事岗填写，只作记录和筛选，改动留痕
+{
+  const D = '2026-12-01';
+  const save14 = `select save_person_record($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) as v`;
+  const rec = (id, name, kind, status, no = null) => [id, no, name, kind, status, null, null, null, null, null, null, null];
+  await as(U.fin, D);
+  const pw = await val(save14, [...rec(null, '线上甲', 'ra', 'active'), null, 'online']);
+  ok((await one(`select work_mode from api.person where id = $1`, [pw])).work_mode === 'online', '新建档案可登记工作方式为线上');
+  await raises('工作方式只能是线上或线下', /工作方式仅限线上或线下/, save14, [...rec(null, '线上乙', 'ri', 'active'), null, '混合']);
+  await q(save14, [...rec(pw, '线上甲', 'ra', 'active'), null, 'offline']);
+  ok((await one(`select work_mode from api.person where id = $1`, [pw])).work_mode === 'offline', '工作方式可改为线下');
+  await q(save14, [...rec(pw, '线上甲', 'ra', 'active'), null, null]);
+  ok((await one(`select work_mode from api.person where id = $1`, [pw])).work_mode === null, '工作方式可留空（未填）');
+  await as(U.mem, D);
+  await raises('成员不能维护档案（含工作方式）', /需要权限/, save14, [...rec(pw, '线上甲', 'ra', 'active'), null, 'online']);
+  await as(U.fin, D);
+  // 改动留痕：与其他档案字段同一道审计，记下从什么改成什么
+  await q(save14, [...rec(pw, '线上甲', 'ra', 'active'), null, 'online']);
+  await db.exec(`reset role`);
+  const wmAudit = await one(`select count(*)::int n from audit_log where entity = 'person' and entity_id = $1 and action = 'UPDATE' and detail->'new'->>'work_mode' is distinct from detail->'old'->>'work_mode'`, [pw]);
+  await db.exec(`set role app_api`);
+  ok(wmAudit.n > 0, '工作方式的改动记入审计留痕');
+}
+
 // ---------- 通知发到全员群：研究单元成立公告、双周表三次汇总 ----------
 {
   await db.exec(`reset role`);
@@ -3004,6 +3036,12 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await raises('余额不足', /代币不足/, `select invest_coins($1, 100000)`, [UU]);
   await q(`select invest_coins($1, 30, '补实验')`, [UU]);
   ok((await one(`select balance::float b from api.coin_mine`)).b === cm.b - 30, '投给研究单元，从个人账上扣');
+  // #292 投入代币后找不到兑换 GPU/API 的入口：兑换入口按 can_buy 显示，成员投入后看不到，负责人才看得到
+  ok((await one(`select can_buy from api.unit_coin_balance where project_id = $1`, [UU])).can_buy === false, '成员投入代币后 can_buy 为假，研究单元页不显示「换」入口');
+  await as(own, D);
+  ok((await one(`select can_buy from api.unit_coin_balance where project_id = $1`, [UU])).can_buy === true && Number((await one(`select balance::float b from api.unit_coin_balance where project_id = $1`, [UU])).b) >= 30, '负责人 can_buy 为真，账上有成员投入的名义币即可换');
+  await as(U.mem2, D);
+  await noStall(true);
   await raises('成员不能换卡时', /负责人办理/, `select buy_compute($1, 10)`, [UU]);
   await as(own, D);
   await raises('卡时须为整数', /卡时须为正整数/, `select buy_compute($1, 1.5)`, [UU]);
@@ -3011,6 +3049,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await q(`select buy_compute($1, 10)`, [UU]);
   const ub = await one(`select balance::float b, hours::float h from api.unit_coin_balance where project_id = $1`, [UU]);
   ok(ub.b === 10 && ub.h >= 10, '负责人用研究单元的实际币按标价换卡时，集群一侧可读', JSON.stringify(ub));
+  await noStall(false);
   // 个人投给研究单元的实际币保留原有效期（0173）
   { await db.exec(`reset role`);
     const ex = await one(`select expires_on::text e, remain::float r from unit_coin where project_id = $1 and kind = 'invest' order by created_at limit 1`, [UU]);
@@ -4416,6 +4455,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   const outbox = async (like) => { await db.exec(`reset role`); const r = Number((await one(`select count(*)::int n from feishu_outbox where payload->>'text' like $1`, [like])).n); await db.exec(`set role app_api`); return r; };
   await db.exec(`set role app_api`);
   const BUY = `select buy_api_quota($1, $2) v`;
+  await noStall(true);
   const STOCK = `select set_api_stock($1, $2)`;
   const ub = async () => one(`select balance, api_quota, api_unit from api.unit_coin_balance where project_id = $1`, [UNIT]);
   const aq = async () => one(`select total, total_fx, cap, api_stock, bought, room, unit, fx_rate, resource_id from api.api_quarter`);
@@ -4459,6 +4499,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await raises('总额对应的额度换满即止', /剩余 8\.00/, BUY, [UNIT, 30]);
   await q(BUY, [UNIT, 20]);
   eq((await aq()).room, 0, '总额折美元减去已换');
+  await noStall(false);
   await as(U.fin, DQ);
   // 研究单元的 key：财务岗加密保存，名单内成员取用，每次取用留记录
   await as(U.mem, DQ);

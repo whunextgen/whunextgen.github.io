@@ -35,7 +35,8 @@ begin
     and length(body)-length(replace(body,chr(65533),'')) < 2 for update;
   if not found then return false; end if;
   perform hr_mail_extraction_result(p_id,left(p_error,260));
-  delete from hr_mail_recovery where queued_at <= now()-interval '3 days';
+  delete from hr_mail_recovery where queued_at <= now()-interval '3 days'
+    and (lease_until is null or lease_until <= now());
   insert into hr_mail_recovery(mail_id,body_hash,attachments) values(p_id,md5(p_body),p_attachments)
   on conflict (mail_id) do nothing;
   return true;
@@ -82,7 +83,8 @@ declare lease_ uuid;
 begin
   perform hr_need_recovery_token(p_token);
   perform 1 from api_token where id=p_token for update;
-  delete from hr_mail_recovery where queued_at <= now()-interval '3 days';
+  delete from hr_mail_recovery where queued_at <= now()-interval '3 days'
+    and (lease_until is null or lease_until <= now());
   select lease into lease_ from hr_mail_recovery where token_id=p_token and lease_until>now();
   if found then return hr_read_mail_recovery(p_token,lease_); end if;
 
@@ -148,7 +150,7 @@ select expose('create_hr_recovery_token(text,text,text,int)','hr_queue_mail_reco
 create view api.hr_mail_recovery_status as
 select m.id as mail_id,
   case
-    when j.queued_at > now()-interval '3 days' and j.lease_until > now() then 'running'
+    when j.lease_until > now() then 'running'
     when j.queued_at > now()-interval '3 days' and j.attempts < 2 then 'queued'
     else 'review'
   end as status

@@ -124,6 +124,17 @@ try {
   assert.match((await call(agent,'hr_return_mail_recovery',{lease:initial.lease})).error,/任务已过期/);
   await expire();
   assert.equal(await claim(),null);
+  const boundaryMail=await importMail('fixture-recovery-retention');
+  await query("select hr_queue_mail_recovery($1,$2,'虚构失败','[]')",[boundaryMail,source]);
+  const boundaryTask=await claim();
+  await local.service(null,tx=>tx.query("update hr_mail_recovery set queued_at=now()-interval '3 days 1 minute' where mail_id=$1",[boundaryMail]));
+  assert.equal((await query('select status from api.hr_mail_recovery_status where mail_id=$1',[boundaryMail]))[0].status,'running');
+  const nextMail=await importMail('fixture-recovery-next');
+  await query("select hr_queue_mail_recovery($1,$2,'虚构失败','[]')",[nextMail,source]);
+  const nextTask=await call(secondAgent,'hr_claim_failed_mail');
+  assert.deepEqual(await claim(),boundaryTask);
+  assert.deepEqual(await call(agent,'hr_return_mail_recovery',{lease:boundaryTask.lease}),{status:'returned'});
+  assert.deepEqual(await call(secondAgent,'hr_return_mail_recovery',{lease:nextTask.lease}),{status:'returned'});
   const manualMail=await importMail('fixture-manual-fallback');
   await query("select hr_queue_mail_recovery($1,$2,'虚构失败','[]')",[manualMail,source]);
   await assert.rejects(run(newcomer,'select hr_register_candidate_from_mail($1,$2)',[manualMail,{}]));

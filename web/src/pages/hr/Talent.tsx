@@ -202,6 +202,7 @@ function TalentForUser({me}:{me:Me}){
  const hasCorruptBody=(mail:Row)=>(String(mail.body).match(/\uFFFD/g)??[]).length>=2;
  const readableMails=pendingMails.filter(mail=>!hasCorruptBody(mail));
  const recoveryByMail=new Map((data.recovery||[]).map(item=>[item.mail_id,item.status]));
+ const recoveryActive=(id:string)=>{const status=recoveryByMail.get(id);return status==='queued'||status==='running';};
  const recoveryLabel=(status:string)=>status==='running'?t('Codex 补抽中'):status==='queued'?t('待 Codex 补抽'):t('待人事处理');
  const remainingFailures=extractFailures.filter(failure=>pendingMails.some(mail=>mail.id===failure.id));
  const transientFailures=remainingFailures.filter(failure=>!recoveryByMail.has(failure.id));
@@ -372,17 +373,17 @@ function TalentForUser({me}:{me:Me}){
  })}>{t('修复邮件正文')}</button>}
  {m.analysis_state==='pending'&&!relatedTalent&&<button type="button" className="ghost" onClick={()=>editTalent(undefined,m)}>{t('从邮件人工登记')}</button>}
  {recoveryByMail.has(m.id)&&<p role="status">{recoveryLabel(recoveryByMail.get(m.id))}</p>}
- {portalExtractAvailable&&m.analysis_state==='pending'&&!hasCorruptBody(m)&&<>
+ {portalExtractAvailable&&m.analysis_state==='pending'&&!hasCorruptBody(m)&&!recoveryActive(m.id)&&<>
   <button className="ghost" disabled={aiBusy} onClick={()=>void portalExtract([m.id])}>{aiConfigured?t('抽取这封邮件'):t('前往填写抽取 Key')}</button>
   {aiConfigured&&<p className="hint">{t('点击抽取后，正文及可读取的附件文字将发送给 {name}。',{name:providerName})}</p>}
   {extractProgress&&<p role="status">{extractProgress}</p>}
   {extractFailures.filter(failure=>failure.id===m.id).map(failure=><p key={failure.id} className="msg bad" role="alert">{failure.error}</p>)}
  </>}
- {m.analysis_note&&<p className="msg">{m.analysis_note}</p>}{jobs?.manualExtract&&m.analysis_state!=='extracted'&&<button onClick={()=>a.setAct({
+ {m.analysis_note&&<p className="msg">{m.analysis_note}</p>}{jobs?.manualExtract&&m.analysis_state!=='extracted'&&!recoveryActive(m.id)&&<button onClick={()=>a.setAct({
  title:t('确认抽取这封邮件'),
  hint:t('《{0}》的正文与可读取附件将交给后台配置的服务商。申请邮件抽取成功后可查看关联人才资料。', { 0: m.subject||t('无主题') }),
  fields:[],run:()=>hrRequest('/api/hr/mail-extract',{id:m.id})
-})}>{m.extraction_error||m.analysis_state==='ignored'?t('重新抽取这封邮件'):t('抽取这封邮件')}</button>}{(m.extraction_error||m.analysis_state==='ignored')&&<div className="msg bad"><p>{m.extraction_error||t('已归类为非申请邮件；如判断有误可重新抽取。')}</p>{!jobs?.manualExtract&&jobs?.configured?.extract&&<button onClick={()=>a.run(()=>rpc('hr_retry_mail_extraction',{id:m.id}))}>{t('重新排队抽取')}</button>}</div>}<p className="hint">{t('后台程序通过配置的服务商提取正文与简历信息，保留原文证据并给出参考建议；不会自行决定录用或发信。')}</p>{relatedTalent&&<button onClick={()=>{setTab('talent');setSelected(relatedTalent.id);}}>{t('查看关联人才资料')}</button>}</section></DetailDialog>}
+})}>{m.extraction_error||m.analysis_state==='ignored'?t('重新抽取这封邮件'):t('抽取这封邮件')}</button>}{(m.extraction_error||m.analysis_state==='ignored')&&<div className="msg bad"><p>{m.extraction_error||t('已归类为非申请邮件；如判断有误可重新抽取。')}</p>{!jobs?.manualExtract&&jobs?.configured?.extract&&!recoveryActive(m.id)&&<button onClick={()=>a.run(()=>rpc('hr_retry_mail_extraction',{id:m.id}))}>{t('重新排队抽取')}</button>}</div>}<p className="hint">{t('后台程序通过配置的服务商提取正文与简历信息，保留原文证据并给出参考建议；不会自行决定录用或发信。')}</p>{relatedTalent&&<button onClick={()=>{setTab('talent');setSelected(relatedTalent.id);}}>{t('查看关联人才资料')}</button>}</section></DetailDialog>}
  {a.dialog}{editing!==undefined&&<TemplateEditor template={editing} files={data.files} onClose={()=>setEditing(undefined)} onSaved={reload}/>} {link&&<CollectionLinkDialog link={link} onClose={()=>setLink('')}/>}</div>;
 }
 function TemplateEditor({template,files,onClose,onSaved}:{template:Row|null;files:Row[];onClose:()=>void;onSaved:()=>void}){
