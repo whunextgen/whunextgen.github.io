@@ -121,7 +121,7 @@ const head = ['科目', '用途', ...QN].join('\t');
 {
   const src = readFileSync('web/src/pages/Budget.tsx', 'utf8');
   assert.ok(src.includes('pasteRules(QN, data.cats).map((s) => <div key={s}>{s}</div>)'), '整表导入对话框显示 pasteRules 的三条'); n++;
-  assert.ok(src.includes('href={TEMPLATE}'), '对话框里能直接下载模板'); n++;
+  assert.ok(src.includes('onClick={downloadTemplate}') && src.includes('URL.createObjectURL') && !src.includes('data:text/csv'), '对话框里能直接下载模板（Blob 下载，不用 data: 链接）'); n++;
   assert.ok(src.includes('t(\'有 {n} 行不能导入，全部未导入：{0}\''), '有错时整批不导入并说明'); n++;
   const en = readFileSync('web/src/i18n-en.ts', 'utf8');
   for (const l of ['一行一条预算行，每行依次填六格：科目、用途、{0}。例：{1}　买服务器　0　12000　0　0（不用的季度填 0 或留空）。', '金额不能为负', '粘贴内容第 {line} 行：{why}', '也可以先下载模板：']) {
