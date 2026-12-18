@@ -136,3 +136,17 @@ console.log(`feedback-reply: all passed (${n})`);
   if (r.t !== '你提的反馈 #60（代币管理）已处理，回复：谢谢。 1. 不需要预估。 用 --time 估 第二点') { console.error('FAIL 去掉 Markdown', r.t); process.exit(1); }
   console.log('feedback-answer-plain: passed');
 }
+
+const hrRouteMigration = 'supabase/migrations/0651_hr_feedback_routes.sql';
+await q("update feedback_route set owner_id = $1 where page in ('people', 'members', 'recruit')", [O]);
+await q("insert into feedback_route (page, label, owner_id, updated_by) values ('hr', '人事汇总', null, null), ('exit', '现有离职分工', $1, $1), ('assess', '考核', null, $1) on conflict (page) do update set owner_id = excluded.owner_id, updated_by = excluded.updated_by", [D]);
+await db.exec(readFileSync(hrRouteMigration, 'utf8'));
+for (const path of ['#/hr/summary', '#/hire/interview', '#/onboard']) {
+  const { id } = await fb('虚构人事反馈', path, null);
+  assert.equal((await q('select owner_id from feedback where id = $1', [id]))[0].owner_id, O, path);
+}
+assert.deepEqual(await q("select page, owner_id from feedback_route where page in ('assess', 'exit') order by page"), [
+  { page: 'assess', owner_id: null },
+  { page: 'exit', owner_id: D },
+]);
+console.log('人事反馈分工：现有岗位映射及手动分工检查通过');
