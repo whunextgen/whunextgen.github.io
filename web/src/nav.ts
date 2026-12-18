@@ -18,7 +18,7 @@ export function navSees(me: NavMe, inTopic: boolean) {
   return {
     seesStaff,
     seesCards: seesStaff || !!me.scoped?.includes('card.read'),   // 经费卡：中心负责人、财务岗，以及单独授权了某张卡的人
-    seesPeople: has(me, 'read.people'), seesRes: has(me, 'read.resource'),
+    seesPeople: has(me, 'read.people'), seesRes: has(me, 'read.resource'), seesThesis: has(me, 'people.manage'),
     seesDesk: has(me, 'budget.setup', 'ledger.post'),
     seesToken: has(me, 'budget.issue', 'budget.approve'),
     seesAdmin, seesAudit: has(me, 'audit.read'), seesCaps: has(me, 'budget.approve', 'budget.setup'), seesReview: has(me, 'budget.review'),
@@ -45,7 +45,7 @@ export function navGroups(me: NavMe, inTopic: boolean, hrNav: HrNav): NavGroup[]
     { key: 'research', label: t('研究'), home: '/s-research', title: t('研究纵览'), note: '',
       // 研究三项（第二轮整理第 4 步）：研究目录分三栏（目录、双选、研究单元申请）；双周表在研究单元主页登，不单列；
       // 成果 = 投稿、录用、发表，宣传、论文支持、平行投稿报备从成果页进（这里也照列，纵览页「本组的页」不丢入口）
-      pages: keep(['/research', t('研究目录')], ['/iterate', t('迭代')], ['/outcome', t('成果')]),
+      pages: keep(['/research', t('研究目录')], ['/iterate', t('迭代')], ['/outcome', t('成果')], s.seesThesis && ['/thesis-overview', t('毕业论文总览')]),
       more: keep(['/apply', t('立项')], ['/promotion', t('组内宣传')], ['/paper-post', t('论文支持')], ['/parallel-report', t('平行投稿报备')]) },
     { key: 'finance', label: t('财务'), home: '/s-finance', title: t('财务纵览'), note: '',
       // 第 5 步其余合并：支出（支出申请、备用金、报销咨询）、资源（申领、集群、API、调配、盘点）、项目（项目、经费卡、明细账校准、结清）、

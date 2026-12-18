@@ -23,6 +23,7 @@ import { PaletteTrialBar } from './pages/Palette';
 import { PromotionPage } from './pages/Promotion';
 import { PaperPostPage } from './pages/PaperPost';
 import { ParallelReportPage } from './pages/ParallelReport';
+import { ThesisOverviewPage } from './thesisOverview';
 import { applySitePalette, restorePalette } from './palettes';
 import { People } from './pages/People';
 import { PathPage } from './path';
@@ -296,6 +297,7 @@ function PortalApp() {
     : current === '/promotion' ? <PromotionPage me={me} />
     : current === '/paper-post' ? <PaperPostPage me={me} seq={arg || undefined} />
     : current === '/parallel-report' ? <ParallelReportPage me={me} />
+    : current === '/thesis-overview' ? <ThesisOverviewPage />
     : current === '/research' ? <ResearchDir me={me} {...(researchRoute(route) ?? { tab: 'dir', arg: '' })} />
     : current === '/s-research' ? <ResearchSummary me={me} />
     : current === '/outcome' ? <MilestonesPage me={me} />
