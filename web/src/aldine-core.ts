@@ -206,3 +206,60 @@ export function divisionDraft(people: PersonChange[], line: (p: PersonChange) =>
   }
   return cut(more(people.length));
 }
+
+// ---------- 双周表预填（0621）：正则每天读 Aldine 时记下的提交（带说明）和项目记忆文件 ----------
+export type PrefillCommit = { hash: string; at: string; author: string; message: string | null };
+export type MemoryFile = { file: string; body: string; read_at: string };
+const chars = (s: string) => [...s].length;
+const clip = (s: string, max: number) => chars(s) <= max ? s : [...s].slice(0, Math.max(0, max - 1)).join('') + '…';
+const bjDate = (iso: string) => { const x = Date.parse(iso); return Number.isFinite(x) ? new Date(x + 8 * 3600e3).toISOString().slice(0, 10) : ''; };
+// 记忆文件按条切开：标题行不要；列表项一条一段（续行并进上一条），其余按空行分段
+export function memoryBlocks(md: string): string[] {
+  const out: string[] = []; let cur: string[] = [];
+  const flush = () => { const x = cur.join('\n').trim(); if (x) out.push(x); cur = []; };
+  for (const line of String(md ?? '').replace(/\r/g, '').split('\n')) {
+    if (/^\s*#/.test(line)) { flush(); continue; }
+    if (!line.trim()) { flush(); continue; }
+    if (/^\s{0,3}([-*+]|\d+[.)])\s/.test(line)) flush();
+    cur.push(line.replace(/\s+$/, ''));
+  }
+  flush();
+  return out;
+}
+// 取这一轮相关的几条：TASKS.md 有勾选框的只取没勾的（不论日期）；其余带日期（YYYY-MM-DD）的只取 since 以后的；
+// 都没有日期的取末尾几条（新的在后）。总长不超过 max，放不下时留后面的
+export function memoryExcerpt(md: string, since: string, max: number, openTasks = false): string {
+  let xs = memoryBlocks(md);
+  if (openTasks && xs.some((x) => /^\s*[-*+]\s*\[[ xX]\]/.test(x))) xs = xs.filter((x) => /^\s*[-*+]\s*\[ \]/.test(x));
+  const dated = xs.filter((x) => /\b20\d\d-\d\d-\d\d\b/.test(x));
+  if (dated.length && !openTasks) xs = dated.filter((x) => (/\b(20\d\d-\d\d-\d\d)\b/.exec(x)?.[1] ?? '') >= since.slice(0, 10));
+  const keep: string[] = [];
+  for (let i = xs.length - 1; i >= 0; i--) {
+    const next = [xs[i], ...keep].join('\n');
+    if (chars(next) > max) { if (!keep.length) keep.push(clip(xs[i], max)); break; }
+    keep.unshift(xs[i]);
+  }
+  return keep.join('\n');
+}
+export type PrefillLabels = { commits: (from: string, n: number) => string; more: (n: number) => string; file: (f: string) => string };
+// 三栏的初稿：已完成的工作与阶段结果 ← 提交清单 + FINDINGS.md、RESULTS.md；本轮改变的判断 ← DECISIONS.md；下一轮安排与预期 ← TASKS.md
+export function biweeklyPrefill(commits: PrefillCommit[], memory: MemoryFile[], since: string, max: { done: number; changed: number; next: number }, L: PrefillLabels):
+  { done: string; changed: string; next: string; files: string[] } {
+  const mem = (f: string) => memory.find((m) => m.file === f)?.body ?? '';
+  const parts: string[] = [];
+  const findings = ['FINDINGS.md', 'RESULTS.md'].map((f) => [f, memoryExcerpt(mem(f), since, Math.floor(max.done / 3))] as const).filter(([, x]) => x);
+  const memLen = findings.reduce((s, [f, x]) => s + chars(L.file(f)) + chars(x) + 2, 0);
+  if (commits.length) {
+    const room = Math.max(200, max.done - memLen - 4);
+    const lines = commits.map((c) => `- ${bjDate(c.at).slice(5)} ${c.author}${c.message ? `：${c.message}` : ''}`);
+    const head = L.commits(since.slice(5, 10), commits.length);
+    let k = lines.length, text = '';
+    for (; k >= 0; k--) { text = [head, ...lines.slice(0, k), ...(k < lines.length ? [L.more(lines.length - k)] : [])].join('\n'); if (chars(text) <= room) break; }
+    parts.push(clip(text, room));
+  }
+  for (const [f, x] of findings) parts.push(`${L.file(f)}\n${x}`);
+  const done = clip(parts.join('\n\n'), max.done);
+  const changed = memoryExcerpt(mem('DECISIONS.md'), since, max.changed);
+  const next = memoryExcerpt(mem('TASKS.md'), since, max.next, true);
+  return { done, changed, next, files: memory.map((m) => m.file) };
+}

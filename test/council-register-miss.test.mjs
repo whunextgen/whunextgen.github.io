@@ -111,6 +111,7 @@ let rows = await fresh();
 const cfp = rows.find((r) => /^联席会议通知：/.test(r.payload.text ?? ''));
 const s3 = cfp.payload.card.sections[2];
 assert.deepEqual([s3.title, s3.items[0], s3.items[3], s3.muted], ['三、其他议程', '1. 双周表与阶段稿缺交通报（不表决）', `2. 第 ${I1.seq} 号议题「虚构会上议题」（过半数 · 记名）`, false]); n++;
+assert.match(s3.items[4], /^3\. 第 \d+ 号议题「过问：研究单元「虚构两期未登」停滞」（过问，不表决）$/, s3.items[4]); n++;   // 停滞的研究单元每一场会都进议程（0601）
 assert.ok(cfp.payload.text.includes('三、其他议程\n1. 双周表与阶段稿缺交通报（不表决）\n   · DEMO-T1-01')); n++;
 assert.ok(!rows.some((r) => r.user_id && /缺交|未登双周表|未交阶段稿/.test(r.payload.text ?? ''))); n++;   // 不发私信
 assert.equal((await call(V1, 'select agenda_parts from api.meeting_session where id = $1', [C1]))[0].agenda_parts.notice.length, 2); n++;
@@ -119,13 +120,16 @@ rows = await fresh();
 const E1 = (await one('select event_id from meeting_session where id = $1', [C1])).event_id;
 assert.ok(rows.find((r) => /^签到通知：/.test(r.payload.text ?? '')).payload.text.includes('1. 双周表与阶段稿缺交通报（不表决）')); n++;
 const live = rows.find((r) => r.payload.live).payload.live;
-assert.deepEqual([live.notice_title, live.notice.length, live.items.length], ['双周表与阶段稿缺交通报（不表决）', 2, 1]); n++;
+assert.deepEqual([live.notice_title, live.notice.length, live.items.length], ['双周表与阶段稿缺交通报（不表决）', 2, 2]); n++;
+assert.ok(live.items.some((x) => /过问：研究单元「虚构两期未登」停滞/.test(x.label) && x.fmt === '过问，不表决'), '停滞研究单元的过问挂在这场会上'); n++;
+const quitInq = (await one("select id from motion where ref_kind = 'unit_stall'")).id;
+await call(D, "select close_inquiry($1, '虚构结果：已恢复登记计划')", [quitInq]); n++;   // 主持人记下过问结果
 assert.equal((await call(V1, 'select agenda_parts from api.council_meeting where id = $1', [E1]))[0].agenda_parts.notice.length, 2); n++;
 at('2026-12-28T15:40:00+08:00');
 await call(D, 'select end_meeting($1)', [E1]);
 await tick(); await liveTick();
 const bye = (await fresh()).find((r) => /^联席会议散会：/.test(r.payload.text ?? ''));
-assert.match(bye.payload.text, /其他议程 1 项，另通报缺交 2 个研究单元，已表决或办结 0 项。/); n++;
+assert.match(bye.payload.text, /其他议程 2 项，另通报缺交 2 个研究单元，已表决或办结 1 项。/); n++;
 
 // ---------- 没有要通报的，这一项不出现 ----------
 await report(UB, '2026-12-21'); await snap(UB, '2026-12-07'); await snap(UA, '2026-12-07');

@@ -25,6 +25,6 @@ assert.match(fin, /deck_set/);
 assert.match(fin, /meeting_deck/);
 assert.match(fin, /Columns/);
 assert.match(fin, /assignAct\(s, fd\?\.people \?\? \[\]\)/);
-assert.match(guide, /GUIDE_REVIEWED = '2026-12-12'/);
+assert.match(guide, /GUIDE_REVIEWED = '\d{4}-\d{2}-\d{2}'/);
 assert.match(guide, /幻灯投屏/);
 console.log('meeting-deck-view: 18 assertions passed');

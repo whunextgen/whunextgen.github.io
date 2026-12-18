@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { rpc, useViews, type Me, type PeoplePick } from './api';
+import { usePoll } from './poll';
 import { ActionDialog, Badge, Empty, Loading, day, type Field } from './ui';
 import { CouncilChat, SessionList } from './schedule';
 import { t, tn, LOCALE } from './i18n';
@@ -89,7 +90,7 @@ export function CouncilPage(_: { me: Me }) {
         <div className="scroll"><table className="wb-table"><thead><tr><th>{t('议题')}</th><th>{t('类别')}</th><th>{t('提案人')}</th><th>{t('规则')}</th><th>{t('状态')}</th></tr></thead>
           <tbody>{rows.map((m) => <tr key={m.id}><td><a href={`#/motion/${m.id}`}>{label(m)} {m.title}</a>{m.open_amendments > 0 && <span className="sub2">{tn('修正案 {open_amendments} 份待表决', { open_amendments: m.open_amendments })}</span>}</td>
             <td>{catLabel(m)}</td><td>{m.proposer_name}{m.seconder_name ? <span className="sub2">{t('附议')} {m.seconder_name}</span> : m.auto ? <span className="sub2">{t('申请自动列入')}</span> : null}</td><td className="sub2">{rule(m)}</td>
-            <td><Badge tone={ST[m.status][0]}>{stLabel(m)}</Badge>{m.status === 'voting' && m.online && <span className="sub2">{tn('会外表决，{0} 截止', { 0: tv(m.vote_until) })}</span>}
+            <td><Badge tone={ST[m.status][0]}>{stLabel(m)}</Badge>{m.status === 'voting' && m.online && <span className="sub2">{m.threshold === 'abs_majority' ? tn('在线表决，{0} 截止', { 0: tv(m.vote_until) }) : tn('会外表决，{0} 截止', { 0: tv(m.vote_until) })}</span>}
               {m.status === 'passed' && <span className="sub2">{tv(m.veto_until)} {t('前未否决即生效')}</span>}
               {m.status === 'effective' && m.mtype === 'main' && seeProg && (() => { const p = data.prog.find((x) => x.motion_id === m.id && x.latest);
                 return <span className="sub2">{p ? t('执行：{0}（{1} 汇报）', { 0: p.state_label, 1: day(p.at) }) : t('执行：未汇报')}</span>; })()}</td></tr>)}</tbody></table></div>
@@ -129,7 +130,7 @@ export function MotionPage({ id }: { id: string; me: Me }) {
       <p className="lede">{TYPE[m.mtype]}{m.parent_id && <> {t('· 针对')} <a href={`#/motion/${m.parent_id}`}>{tn('第 {parent_seq} 号「{parent_title}」', { parent_seq: m.parent_seq, parent_title: m.parent_title })}</a></>} {tn('· {0} · {1} · 提案人 {proposer_name}，{2} 提交', { 0: catLabel(m), 1: rule(m), proposer_name: m.proposer_name, 2: tv(m.created_at) })}
         {m.seconder_name ? t(' · {seconder_name} 附议', { seconder_name: m.seconder_name }) : ''}{m.subject_names.length ? t(' · 涉及 {0}（不参加投票）', { 0: m.subject_names.join(t('、')) }) : ''}{m.recused_names.length ? t(' · 回避 {0}', { 0: m.recused_names.join(t('、')) }) : ''}</p>
       <section className="wb-sec"><h3>{t('状态')} <Badge tone={ST[m.status][0]}>{stLabel(m)}</Badge>
-        <span className="h3sub">{m.status === 'voting' ? (m.threshold === 'abs_majority' ? t('在线表决中，可以投票的 {0} 人，已投 {cast_count} 人；赞成过半即立项，赞成已不可能过半即未通过', { 0: m.total ?? '—', cast_count: m.cast_count }) : m.online ? t('会外表决，{0} 截止；已投 {cast_count} 人{1}', { 0: tv(m.vote_until), cast_count: m.cast_count, 1: m.meeting_requests ? t('；{meeting_requests} 人要求当面讨论（两人即转到会上）', { meeting_requests: m.meeting_requests }) : '' }) : t('会上表决中，已投 {cast_count} 人', { cast_count: m.cast_count }))
+        <span className="h3sub">{m.status === 'voting' ? (m.threshold === 'abs_majority' ? t('在线表决中，可以投票的 {0} 人，已投 {cast_count} 人；赞成过半即立项，赞成已不可能过半即未通过；{1} 截止（北京时间），到截止时间仍未过半即未通过', { 0: m.total ?? '—', cast_count: m.cast_count, 1: tv(m.vote_until) }) : m.online ? t('会外表决，{0} 截止；已投 {cast_count} 人{1}', { 0: tv(m.vote_until), cast_count: m.cast_count, 1: m.meeting_requests ? t('；{meeting_requests} 人要求当面讨论（两人即转到会上）', { meeting_requests: m.meeting_requests }) : '' }) : t('会上表决中，已投 {cast_count} 人', { cast_count: m.cast_count }))
           : m.status === 'passed' ? t('{0} 前未否决即生效', { 0: tv(m.veto_until) }) : m.status === 'effective' ? t('{0} 生效', { 0: tv(m.effective_at) }) : ''}</span></h3>
         {m.decided_note && <p>{m.mtype === 'inquiry' ? t('过问结果') : t('中心负责人说明')}{t('：')}{m.decided_note}</p>}
         {m.status === 'effective' && m.executor_name && <p>{t('执行人：{0}，{1} 前办完', { 0: m.executor_name, 1: m.exec_due ? day(m.exec_due) : '—' })}
@@ -223,7 +224,7 @@ export function CouncilLive({ meetingId, open, canRun }: { meetingId: string; op
     { ms: ['council_motion'], sp: ['council_speech'], cm: ['council_meeting', { id: meetingId }], info: ['council_info'] }, meetingId);
   const [cur, setCur] = useState('');
   const [err, setErr] = useState('');
-  useEffect(() => { const x = setInterval(reload, 10000); return () => clearInterval(x); }, [reload]);
+  usePoll(() => reload(), 10000);   // 页面在后台不刷新，回到页面立即刷新（12-14）
   if (!data) return null;
   const info = data.info[0];
   const cm = data.cm[0];

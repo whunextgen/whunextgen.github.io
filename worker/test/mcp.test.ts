@@ -1,7 +1,8 @@
 // MCP 接口的端到端测试：内存数据库里应用全部迁移，真的走一遍 JSON-RPC。
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync } from 'node:fs';
-import { mcp, sha256hex, newToken, MCP_TOOLS, type Run } from '../src/index.ts';
+import { mcp, sha256hex, newToken, MCP_TOOLS, setReadLogWindow, type Run } from '../src/index.ts';
+setReadLogWindow(0);   // 逐次记，攒着记的另见下文（0612）
 let bad = 0, n = 0; const ok = (c: unknown, name: string, extra = '') => { n++; if (!c) { bad++; console.log('FAIL', name, extra); } };
 const db = new PGlite(); const mig = new URL('../../supabase/migrations/', import.meta.url);
 for (const f of readdirSync(mig).sort()) await db.exec(readFileSync(new URL(f, mig), 'utf8'));
@@ -97,6 +98,14 @@ const reads = (await tool(rw, 'read_view', { view: 'api_call' })).data.rows.filt
 ok(reads.length === 1 && reads[0].ok === true, '读取抽样记进 api_call', JSON.stringify(reads));
 const day = (await tool(rw, 'read_view', { view: 'api_read_day' })).data.rows.find((r: any) => r.action === 'read:api_call');
 ok(day && day.calls >= 3, '读取按日累计', JSON.stringify(day));
+// 攒着记（0612）：一分钟内同一读取只在第一次写库，其余攒到下一次（上面刚记过一次，这几次都攒着）
+setReadLogWindow(60_000);
+const dayOf = async () => (await tool(rw, 'read_view', { view: 'api_read_day' })).data.rows.find((r: any) => r.action === 'read:api_read_day')?.calls ?? 0;
+const d0 = await dayOf(); await dayOf(); await dayOf();
+ok(await dayOf() === d0, '一分钟内的读取攒着，不再写库');
+setReadLogWindow(0);
+await dayOf();
+ok(await dayOf() === d0 + 5, '过了窗口一并记上攒的次数');
 // 课题的钱（0302）：执行按研究单元分列、兑给研究单元的币、设备在用的研究单元，智能体读得到；支出申请的研究单元选填
 ok(/topic_unit_exec/.test(init.body.result.instructions) && /unit_id（哪个研究单元在用）选填/.test(init.body.result.instructions), '使用说明写了课题的钱怎么读、研究单元选填');
 for (const view of ['topic_unit_exec', 'budget_coin_exchange', 'project_asset', 'line_exec']) {

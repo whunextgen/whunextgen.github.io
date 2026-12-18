@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { getResult, rpc, uploadFile, view, type PeoplePick } from './api';
+import { usePoll } from './poll';
 import { ActionDialog, day, type Field } from './ui';
 import { AXES, type Pitch, type Query, type Seminar } from './iterate';
 import { LiveSignBar, meetingName, type Meeting, type Transcript } from './live';
@@ -141,14 +142,16 @@ export function SeminarDeck({ id, data, reload }: { id: string; data: DeckData; 
   const pitch = pid ? agenda.find((x) => x.id === pid) : undefined;
 
   // 与会者跟着开会的人翻：每 2 秒读一次位置（只有几十个字节）
-  useEffect(() => {
-    let off = false;
-    const tick = () => view<{ pos: Pos; updated_at: string }>('meeting_deck', { event_id: id }).then((r) => {
-      if (off || Date.now() - wrote.current < 3000) return;
-      if (r[0]?.pos) setRemote(r[0].pos);
-    }).catch(() => null);
-    tick(); const tv = setInterval(tick, 2000); return () => { off = true; clearInterval(tv); };
-  }, [id]);
+  // 页面在后台不读；位置一直没变的，间隔逐渐放长到 5 秒，一有变化回到 2 秒（12-14）
+  const seen = useRef('');
+  useEffect(() => { seen.current = ''; }, [id]);
+  usePoll(() => view<{ pos: Pos; updated_at: string }>('meeting_deck', { event_id: id }, { fresh: true }).then((r) => {
+    const at = String(r[0]?.updated_at ?? ''), changed = at !== seen.current;
+    seen.current = at;
+    if (Date.now() - wrote.current < 3000) return true;
+    if (r[0]?.pos) setRemote(r[0].pos);
+    return changed;
+  }), 2000, { max: 5000, now: true });
   // 开会的人翻页：写位置；进入某份的标题页即开始计时
   const go = useCallback((next: Pos) => {
     setPos(next);
@@ -289,7 +292,7 @@ function SignInSlide({ m, reload }: { m: Meeting; reload: () => void }) {
     {m.open ? <>
       <div className="dk-code">{m.code ?? '····'}</div>
       <p className="dk-who">{tn('签到码{0} · 已签到 {1} 人', { 0: m.code_until ? t('，{0} 前有效', { 0: new Date(m.code_until).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Shanghai' }) }) : '', 1: <b>{m.present}</b> })}</p>
-      <p className="dk-hint">{t('在正则「我的待办」点「签到」，或在这一页输入签到码；线上线下同等计入，线上参会的也会按会议名单自动签到。')}</p>
+      <p className="dk-hint">{t('在正则「任务面板」点「签到」，或在这一页输入签到码；线上线下同等计入，线上参会的也会按会议名单自动签到。')}</p>
       {!m.can_run && (m.my_status === 'present' ? <p className="dk-ok">{t('你已签到。')}</p>
         : <div className="dk-row"><input value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" maxLength={4} placeholder={t('四位签到码')} aria-label={t('签到码')} />
           <button onClick={() => rpc('check_in', { code }).then(() => { setMsg(t('已签到')); reload(); }).catch((e) => setMsg((e as Error).message))}>{t('签到')}</button>{msg && <span>{msg}</span>}</div>)}

@@ -1,15 +1,17 @@
+import { MyHome, TabBar } from './pages/MyHome';
 import {Profile} from './pages/hr/Profile';
 import {PersonalForm} from './pages/hr/PersonalForm';
 import { Collection } from './pages/hr/Collection';
 import { HrSummary } from './pages/hr/Summary';
 import { Component, StrictMode, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ApiError, logout, rpc, view, type Me, type Project, type ProjectTag } from './api';
+import { ApiError, logout, markPresence, rpc, view, type Me, type Project, type ProjectTag } from './api';
 import { ActionDialog, ROLE, can, today } from './ui';
 import { Funds } from './pages/Funds';
 import { RequestPage } from './pages/Request';
 import { ResourceOne } from './pages/ResourceOne';
 import { Home } from './pages/Home';
+import { AccountPage } from './pages/MyAccount';
 import { CardPage } from './pages/Card';
 import { SalaryPage } from './pages/Salary';
 import { PettyPage, TrackPage } from './pages/Petty';
@@ -21,6 +23,7 @@ import { PaletteTrialBar } from './pages/Palette';
 import { PromotionPage } from './pages/Promotion';
 import { PaperPostPage } from './pages/PaperPost';
 import { ParallelReportPage } from './pages/ParallelReport';
+import { ThesisOverviewPage } from './thesisOverview';
 import { applySitePalette, restorePalette } from './palettes';
 import { People } from './pages/People';
 import { PathPage } from './path';
@@ -127,6 +130,8 @@ export function movedRoute(route: string): string | null {
   // 任务里「办理此事项」的旧地址也走这里。#/hr/summary 仍是人事纵览，不跳
   const clean = path.replace(/\/$/, '');
   switch (clean) {
+    // 原来的个人卡片（#/me）撤下（0620）：当日三项、本回合日历、代币都在首页任务面板，集群账号、每日卡片在「我的 › 账号」
+    case '/me': return '/';
     case '/hr/talent': return `/hire${q}`;
     case '/hr/recruit': return `/hire/interview${q}`;
     case '/hr/calendar': return `/hire/calendar${q}`;
@@ -202,6 +207,8 @@ function PortalApp() {
   // 财务人事会议（0324）：只有参会人边栏上有这一项
   const [finmeet, setFinmeet] = useState(false);
   const uid = me?.id;
+  // 登录即签到（0619）：当天第一次打开正则记一条在线标记，结果给首页顶上的提示；当天再打开不再调（见 api.ts markPresence）
+  useEffect(() => { if (uid) markPresence(uid, today()).then((p) => window.dispatchEvent(new CustomEvent('fp-presence', { detail: p })), () => {}); }, [uid]);
   useEffect(() => {
     if (!uid) return;
     view<{ can_notice: boolean }>('promotion_navigation').then((rows) => setCanNotice(!!rows[0]?.can_notice)).catch(() => setCanNotice(false));
@@ -214,8 +221,10 @@ function PortalApp() {
       setInTopic(ps.some((p) => p.active && !waiting.has(p.id) && (p.mine || p.member)));
     }).catch(() => setInTopic(false));
   }, [uid, route.startsWith('/topic/')]);
+  // 本人信息和人事入口：切换页面、回到窗口时刷新，但一分钟内刷过的不再取（0612，减轻数据库负担：原来每切一次页面都取一遍）
+  const meAt=useRef(0);
   useEffect(()=>{if(!uid)return;let active=true,version=0;
-    const refresh=()=>{const request=++version;Promise.all([view<Me>('me'),view<typeof hrNav>('hr_navigation')]).then(([users,nav])=>{if(active&&request===version){setMe(users[0]??null);setHrNav(nav[0]??{manage:false,recruit:false,calendar:false,onboarding:false,personnel:false,exits:false});}}).catch((e:ApiError)=>{if(active&&request===version&&e.status===401)setMe(null);});};
+    const refresh=()=>{if(Date.now()-meAt.current<60000)return;meAt.current=Date.now();const request=++version;Promise.all([view<Me>('me'),view<typeof hrNav>('hr_navigation')]).then(([users,nav])=>{if(active&&request===version){setMe(users[0]??null);setHrNav(nav[0]??{manage:false,recruit:false,calendar:false,onboarding:false,personnel:false,exits:false});}}).catch((e:ApiError)=>{meAt.current=0;if(active&&request===version&&e.status===401)setMe(null);});};
     refresh();window.addEventListener('focus',refresh);return()=>{active=false;window.removeEventListener('focus',refresh);};
   },[uid,route]);
   // 旧地址（群通知、私信卡片、收藏里的）换成新地址，不留历史记录：课题管理 → 研究目录，其中 #/projects/<申请> 是研究单元申请定位，到研究目录「研究单元申请」一栏；双选、双周表、里程碑与成果见 movedRoute（第 4 步）；
@@ -288,6 +297,7 @@ function PortalApp() {
     : current === '/promotion' ? <PromotionPage me={me} />
     : current === '/paper-post' ? <PaperPostPage me={me} seq={arg || undefined} />
     : current === '/parallel-report' ? <ParallelReportPage me={me} />
+    : current === '/thesis-overview' ? <ThesisOverviewPage />
     : current === '/research' ? <ResearchDir me={me} {...(researchRoute(route) ?? { tab: 'dir', arg: '' })} />
     : current === '/s-research' ? <ResearchSummary me={me} />
     : current === '/outcome' ? <MilestonesPage me={me} />
@@ -309,11 +319,13 @@ function PortalApp() {
     : current === '/s-res' ? <Home me={me} view="res" />
     : current === '/salary' ? <SalaryPage me={me} />
     : current === '/track' ? <TrackPage me={me} />
-    : <Home me={me} canUse={canUse} />;
+    : current === '/account' ? <AccountPage me={me} />
+    : <MyHome me={me} canUse={canUse} />;
   const link = ([to, label]: Page) => <a key={to} href={`#${to}`} className={current === to ? 'on' : ''} aria-current={current === to ? 'page' : undefined}>{label}</a>;
   const title = current === '/profile' ? t('信息收集') : [...groups.flatMap((g): Page[] => [...g.pages, ...g.more, [g.home, g.title]]), ...side].find(([to]) => to === current)?.[1] ?? t('首页');
   // 纵览页（组标题进的页）在页尾列出本组全部页的入口，按权限显示
-  const home = groups.find((g) => g.home === current);
+  // 首页（任务面板）不另列「我的」一组的页：边栏上都有
+  const home = current === '/' ? undefined : groups.find((g) => g.home === current);
   return (
     <div className={`shell${open ? ' nav-open' : ''}`}>
       <aside className="sb" ref={sbRef}>
@@ -351,6 +363,8 @@ function PortalApp() {
         </header>
         <main key={route}><PageGuard key={route}>{page}{home && <GroupPages group={home} />}</PageGuard></main>
         <FeedbackButton me={me} title={title} />
+        {/* 窄屏底部五个入口（0619 任务面板）：面板、任务、提交、单元、我的 */}
+        <TabBar current={current} route={route} canUse={canUse} />
         <footer className="ft"><span>{t('项目 · 经费卡 · 课题 · 研究单元')}</span><span>{t('决算数以学校正式入账为准')}</span></footer>
       </div>
     </div>

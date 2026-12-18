@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { rpc, useViews, type Me } from './api';
+import { usePoll } from './poll';
 import { ActionDialog, Empty, Loading, day, type Field } from './ui';
 import { CouncilLive } from './council';
 import { FinMeetDeck } from './finmeet';
@@ -20,7 +21,8 @@ export function LivePage({ id }: { id: string; me: Me }) {
     order: ['speak_order'], tr: ['meeting_transcript', { id }], cards: ['pitch_card_count'], mats: ['pitch_material'], spdf: ['snapshot_pdf'], mp: ['meeting_pitch', { event_id: id }] }, id);
   const [act, setAct] = useState<Act | null>(null);
   // 现场每 15 秒刷新一次，签到人数和质疑条数跟着更新（研讨会的翻页另外每 2 秒读一次位置）
-  useEffect(() => { const tv = setInterval(reload, 15000); return () => clearInterval(tv); }, [reload]);
+  // 页面在后台不刷新，回到页面立即刷新；选人名单、研讨会列表不随现场变化，不在轮询里重取（12-14）
+  usePoll(() => reload(['m', 'pitches', 'queries', 'sync', 'drafts', 'order', 'tr', 'cards', 'mats', 'spdf', 'mp']), 15000);
   // 告诉外层这是哪类会，侧栏按类别高亮（#78）
   const liveKind = data?.m[0]?.kind;
   useEffect(() => { if (liveKind) window.dispatchEvent(new CustomEvent('live-kind', { detail: liveKind })); }, [liveKind]);
@@ -46,7 +48,7 @@ export function LivePage({ id }: { id: string; me: Me }) {
           <div className="ir-mono"><span>{m.open ? t('签到码') : t('已散会')}</span><span>{m.open && m.code_until ? t('{0} 前有效', { 0: new Date(m.code_until).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Shanghai' }) }) : m.ended_at ? new Date(m.ended_at).toLocaleString(LOCALE, { timeZone: 'Asia/Shanghai', hour12: false }) : ''}</span></div>
           <div className="ir-big">{m.open ? (m.code ?? '····') : '—'}</div>
           <dl><div><dt>{t('已签到')}</dt><dd>{m.present} {t('人')}</dd></div></dl>
-          <p style={{ margin: '10px 0 0', fontSize: 12, opacity: .85 }}>{t('在正则「我的待办」点「签到」输入签到码，线上线下同等计入。')}</p>
+          <p style={{ margin: '10px 0 0', fontSize: 12, opacity: .85 }}>{t('在正则「任务面板」点「签到」输入签到码，线上线下同等计入。')}</p>
         </section>
 
         {m.kind === 'council' && <CouncilLive meetingId={m.id} open={m.open} canRun={m.can_run} />}
@@ -129,7 +131,7 @@ export function LiveSignBar({ m, reload, show }: { m: Meeting; reload: () => voi
   </div>;
 }
 
-// 签到、自建会议：放在「我的待办」。出勤只记签到（0253）
+// 签到、自建会议：放在「任务面板」。出勤只记签到（0253）
 export function SignIn({ onDone }: { onDone?: () => void }) {
   const { data, reload } = useViews<{ ms: Meeting[] }>({ ms: ['meeting'] });
   const [act, setAct] = useState<Act | null>(null);

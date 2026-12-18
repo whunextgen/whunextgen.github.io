@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { rpc, useViews, view, type Me, type PeoplePick } from './api';
+import { usePoll } from './poll';
 import { ActionDialog, Badge, Empty, Loading, can, day } from './ui';
 import type { Act } from './pages/Caps';
 import { LiveSignBar, OpenMeeting, meetingName } from './live';
@@ -127,7 +128,7 @@ export function FinMeetPage({ me }: { me: Me }) {
 export function FinMeetLive({ eventId }: { eventId: string }) {
   const { data, reload } = useViews<{ ss: FinSession[]; people: PeoplePick[] }>({ ss: ['finmeet', { event_id: eventId }], people: ['people_pick'] }, eventId);
   const [act, setAct] = useState<Act | null>(null);
-  useEffect(() => { const x = setInterval(reload, 30000); return () => clearInterval(x); }, [reload]);
+  usePoll(() => reload(['ss']), 30000);   // 页面在后台不刷新，回到页面立即刷新（12-14）
   const s = data?.ss[0];
   if (!s || !s.agenda_parts) return null;
   return <section className="wb-sec">
