@@ -3,7 +3,7 @@ import { rpc, useViews, type Me } from './api';
 import { usePoll } from './poll';
 import { ActionDialog, Empty, Loading, day, type Field } from './ui';
 import { CouncilLive } from './council';
-import { FinMeetLive } from './finmeet';
+import { FinMeetDeck } from './finmeet';
 import { SeminarDeck, type DeckData } from './deck';
 import { t, tn, LOCALE } from './i18n';
 
@@ -31,6 +31,8 @@ export function LivePage({ id }: { id: string; me: Me }) {
   if (!m) return <Empty>{t('会议不存在。')}</Empty>;
   // 研讨会：会议幻灯（0266）
   if (m.kind === 'seminar') return <SeminarDeck id={id} data={data} reload={reload} />;
+  // 财务人事会议：四部分议程也按会议幻灯全屏投屏（#285）
+  if (m.kind === 'finance') return <FinMeetDeck id={id} data={data} reload={reload} />;
   const people = [...data.people].sort((a, b) => a.name.localeCompare(b.name, 'zh'));
   return (
     <div className="ir live">
@@ -50,7 +52,6 @@ export function LivePage({ id }: { id: string; me: Me }) {
         </section>
 
         {m.kind === 'council' && <CouncilLive meetingId={m.id} open={m.open} canRun={m.can_run} />}
-        {m.kind === 'finance' && <FinMeetLive eventId={m.id} />}
 
         <section className="ir-t ir-half">
           <div className="ir-mono"><span>{t('签到名单')}</span><span>{m.present} {t('人')}</span></div>

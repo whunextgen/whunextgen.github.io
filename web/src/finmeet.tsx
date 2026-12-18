@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react';
-import { rpc, useViews, type Me, type PeoplePick } from './api';
+import { useEffect, useRef, useState } from 'react';
+import { rpc, useViews, view, type Me, type PeoplePick } from './api';
 import { usePoll } from './poll';
 import { ActionDialog, Badge, Empty, Loading, can, day } from './ui';
 import type { Act } from './pages/Caps';
-import { OpenMeeting } from './live';
+import { LiveSignBar, OpenMeeting, meetingName } from './live';
+import type { DeckData } from './deck';
+import { C, Columns } from './charts';
 import { FinanceSeries, bjAt } from './schedule';
 import { t, tn } from './i18n';
 
@@ -21,6 +23,28 @@ interface FinTopic { id: string; session_id: string; title: string; body: string
 
 const ST: Record<FinSession['status'], [string, string]> = { scheduled: ['', t('待开')], open: ['ok', t('开会中')], done: ['', t('已开')], cancelled: ['', t('已取消')], missed: ['warn', t('未开')] };
 const ITEM_ST: Record<FinItem['state'], [string, string]> = { open: ['', t('进行中')], overdue: ['bad', t('已逾期')], done: ['ok', t('已办结')], cancelled: ['', t('已撤销')] };
+
+type FinPartKey = 'review' | 'finance' | 'hr' | 'decide';
+type FinDeckPos = { key: string };
+const DECK_PARTS: [FinPartKey, string, string][] = [
+  ['review', t('一、上次分工的执行情况'), t('上次没有分工')],
+  ['finance', t('二、财务'), t('无')],
+  ['hr', t('三、人事'), t('无')],
+  ['decide', t('四、决策与分工'), t('暂无待决定的事项；参会人可在开会前 24 小时以前提交')],
+];
+
+// 只从议程文字里读带货币标记的数值，不把天数、百分比、日期当金额
+const amountIn = (line: string) => {
+  let sum = 0, m: RegExpExecArray | null;
+  const re = /(?:¥|￥)\s*([\d,]+(?:\.\d+)?)\s*(万|亿)?|([\d,]+(?:\.\d+)?)\s*(万|亿)元|([\d,]+(?:\.\d+)?)元/g;
+  while ((m = re.exec(line))) {
+    const v = Number((m[1] ?? m[3] ?? m[5] ?? '0').replace(/,/g, ''));
+    const unit = m[2] ?? m[4] ?? '';
+    if (Number.isFinite(v)) sum += v * (unit === '万' ? 1e4 : unit === '亿' ? 1e8 : 1);
+  }
+  return sum;
+};
+const shortLine = (line: string) => line.length > 24 ? `${line.slice(0, 24)}…` : line;
 
 // 议程四部分：每部分一个小标题，逐条编号；空的写一行占位
 export function FinAgenda({ p }: { p: FinParts }) {
@@ -112,4 +136,109 @@ export function FinMeetLive({ eventId }: { eventId: string }) {
     <FinAgenda p={s.agenda_parts} />
     {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.submitLabel} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
   </section>;
+}
+
+function FinAmountChart({ lines }: { lines: Line[] }) {
+  const rows = lines.map((x, i) => ({ key: `${i}-${x.line}`, name: `${i + 1}. ${shortLine(x.line)}`, value: amountIn(x.line) }))
+    .filter((x) => x.value > 0).slice(0, 6);
+  if (rows.length === 0) return <p className={'dk-hint'}>{t('这一部分没有可图表化的金额。')}</p>;
+  return <Columns labels={rows.map((x) => x.name)} series={[{ name: t('金额'), color: C.actual, values: rows.map((x) => x.value) }]} />;
+}
+
+// 财务人事会议现场幻灯（#285）：与其他会议一样共享全屏投屏页，按四部分议程翻页，金额从议程文字安全解析
+export function FinMeetDeck({ id, data, reload }: { id: string; data: DeckData; reload: () => void }) {
+  const m = data.m[0];
+  const organizer = !!m?.can_run;
+  const { data: fd, error: ferr, reload: freload } = useViews<{ ss: FinSession[]; people: PeoplePick[] }>({ ss: ['finmeet', { event_id: id }], people: ['people_pick'] }, `fin-deck-${id}`);
+  const [pos, setPos] = useState<FinDeckPos>({ key: 'signin' });
+  const [remote, setRemote] = useState<FinDeckPos | null>(null);
+  const [follow, setFollow] = useState(true);
+  const [free, setFree] = useState(false);
+  const wrote = useRef(0);
+  const root = useRef<HTMLDivElement>(null);
+  const [act, setAct] = useState<Act | null>(null);
+  const [msg, setMsg] = useState('');
+  useEffect(() => { const x = setInterval(freload, 30000); return () => clearInterval(x); }, [freload]);
+  const s = fd?.ss[0];
+  const p = s?.agenda_parts;
+  const slides = ['signin', 'agenda', ...DECK_PARTS.map(([k]) => k), 'end'];
+  const shown = !free && follow && remote ? remote : pos;
+  const idx = Math.max(0, slides.indexOf(shown.key));
+  const go = (next: FinDeckPos) => {
+    setPos(next);
+    if (organizer && m?.open && !free) {
+      setRemote(next); setFollow(true); wrote.current = Date.now();
+      rpc('deck_set', { event: id, pos: next }).catch((e) => setMsg((e as Error).message));
+    } else { setFollow(false); setFree(true); }
+  };
+  const step = (d: 1 | -1) => go({ key: slides[Math.max(0, Math.min(slides.length - 1, idx + d))] });
+  useEffect(() => {
+    let off = false;
+    const tick = () => view<{ pos: FinDeckPos; updated_at: string }>('meeting_deck', { event_id: id }).then((r) => {
+      if (off || Date.now() - wrote.current < 3000) return;
+      if (r[0]?.pos) setRemote(r[0].pos);
+    }).catch(() => null);
+    tick(); const tv = setInterval(tick, 2000); return () => { off = true; clearInterval(tv); };
+  }, [id]);
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      const tv = e.target as HTMLElement;
+      if (tv.closest('input,textarea,select,dialog') || act) return;
+      if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); step(1); }
+      else if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); step(-1); }
+    };
+    window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h);
+  });
+  const stageClick = (e: React.MouseEvent) => {
+    if (!organizer || (e.target as HTMLElement).closest('button,a,input,textarea,select,label,dialog')) return;
+    step(e.clientX < window.innerWidth / 4 ? -1 : 1);
+  };
+  const project = () => { const el = root.current; if (!el) return; document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen?.().catch(() => null); };
+  if (!m || !s || !p) return <Loading error={ferr} />;
+  const one = DECK_PARTS.find(([k]) => k === shown.key);
+  const body = (() => {
+    if (shown.key === 'signin') return <section className={'dk-slide dk-signin'}>
+      <div className={'dk-eyebrow'}>{meetingName(m)} · {day(m.held_on)}{m.host_name ? t(' · 开会 {host_name}', { host_name: m.host_name }) : ''}</div>
+      <div className={'dk-code'}>{m.code ?? '····'}</div>
+      <p className={'dk-who'}>{tn('已签到 {0} 人', { 0: <b>{m.present}</b> })}</p>
+      <p className={'dk-hint'}>{t('在正则「我的待办」点「签到」，或在这一页上方输入签到码；线上线下同等计入。')}</p>
+    </section>;
+    if (shown.key === 'agenda') return <section className={'dk-slide'}>
+      <div className={'dk-eyebrow'}>{t('财务人事会议议程 ·')} {day(m.held_on)}</div>
+      <h2>{t('议程')}</h2>
+      <ol className={'dk-agenda'}>{DECK_PARTS.map(([k, h, empty]) => { const lines = p[k]; return <li key={k}><b>{h}</b><span>{lines.length ? tn('{0} 条', { 0: lines.length }) : empty}</span></li>; })}</ol>
+      <p className={'dk-hint'}>{t('开会的人用 ← → 翻页；与会者默认跟随，也可以切到自由浏览。')}</p>
+    </section>;
+    if (one) {
+      const [, title, empty] = one;
+      const lines = p[one[0]];
+      return <section className={'dk-slide'}>
+        <div className={'dk-eyebrow'}>{t('财务人事会议议程 ·')} {day(m.held_on)}</div>
+        <h2>{title}</h2>
+        {lines.length === 0 ? <p className={'dk-hint'}>{empty}</p>
+          : <><ol className={'dk-list'}>{lines.map((x, i) => <li key={i}><span>{x.line}</span></li>)}</ol>
+            <FinAmountChart lines={lines} /></>}
+      </section>;
+    }
+    return <section className={'dk-slide'}>
+      <div className={'dk-eyebrow'}>{meetingName(m)}</div><h1>{t('散会')}</h1>
+      <p className={'dk-who'}>{t('议程已投屏完毕。')}</p>
+      {organizer && m.open && <div className={'dk-row'}><button onClick={() => setAct({ title: t('散会：{0}', { 0: meetingName(m) }), submitLabel: t('散会'), danger: true, hint: t('签到码随即作废。'), fields: [], run: () => rpc('end_meeting', { event: m.id }) })}>{t('散会')}</button></div>}
+    </section>;
+  })();
+  return <div ref={root} className={'dk' + (organizer ? ' run' : '')}>
+    <header className={'dk-bar'}>
+      <b>{meetingName(m)}</b><span className={'dk-n'}>{idx + 1} / {slides.length}</span><span className={'dk-sp'} />
+      {(free || !follow) && remote ? <button className={'sm'} onClick={() => { setFree(false); setFollow(true); setPos(remote); }}>{t('跟随讲者')}</button>
+        : <button className={'sm ghost'} onClick={() => { setFree(true); setFollow(false); if (remote) setPos(remote); }}>{t('自由浏览')}</button>}
+      <button className={'sm ghost'} onClick={() => step(-1)} aria-label={t('上一页')}>←</button>
+      <button className={'sm ghost'} onClick={() => step(1)} aria-label={t('下一页')}>→</button>
+      {s.can_record && <button className={'sm'} onClick={() => setAct(assignAct(s, fd?.people ?? []))}>{t('记交办事项')}</button>}
+      <button className={'sm ghost'} onClick={project}>{t('投屏')}</button>
+    </header>
+    <LiveSignBar m={m} reload={reload} show={!organizer} />
+    <div className={'dk-stage'} onClick={stageClick}>{body}</div>
+    {msg && <p className={'dk-msg'} onClick={() => setMsg('')}>{msg}</p>}
+    {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.submitLabel} danger={act.danger} onSubmit={(v) => act.run(v).then(freload)} onClose={() => setAct(null)} />}
+  </div>;
 }
