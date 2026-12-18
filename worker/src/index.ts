@@ -988,12 +988,32 @@ const json = (data: unknown, status = 200, headers: Record<string, string> = {})
 // 标志图在飞书里的图片标识，本进程内上传一次后记住
 const markKeys: { red?: string; white?: string } = {};
 // 飞书会议自动签到：按会议号查飞书会议，读参会的飞书用户和录制，交给数据库对上中台账号签到
-async function zoomToken(env: Env) {
-  if (!env.ZOOM_ACCOUNT_ID || !env.ZOOM_CLIENT_ID || !env.ZOOM_CLIENT_SECRET) return null;
-  const r = await fetch(`https://zoom.us/oauth/token?grant_type=account_credentials&account_id=${encodeURIComponent(env.ZOOM_ACCOUNT_ID)}`, {
-    method: 'POST', headers: { authorization: `Basic ${btoa(`${env.ZOOM_CLIENT_ID}:${env.ZOOM_CLIENT_SECRET}`)}` } }).then((x) => x.json() as Promise<any>).catch(() => null);
-  return r?.access_token ? String(r.access_token) : null;
+export type ZoomTokenDiag = { token: string | null; kind: 'missing' | 'expired' | 'forbidden' | 'other' | null; message: string | null };
+export function zoomCredentialText(kind: ZoomTokenDiag['kind']) {
+  if (kind === 'missing') return '未配置 Zoom 的服务端应用凭证';
+  if (kind === 'expired') return 'Zoom 的服务端应用凭证已过期或无效';
+  if (kind === 'forbidden') return 'Zoom 的服务端应用没有足够权限';
+  return 'Zoom 凭证校验失败，请检查服务端应用设置';
 }
+export function zoomInstanceUuid(v: any): string | null {
+  const s = v?.uuid ?? v?.id ?? null;
+  return s ? String(s).slice(0, 200) : null;
+}
+async function zoomTokenDiag(env: Env): Promise<ZoomTokenDiag> {
+  if (!env.ZOOM_ACCOUNT_ID || !env.ZOOM_CLIENT_ID || !env.ZOOM_CLIENT_SECRET) return { token: null, kind: 'missing', message: zoomCredentialText('missing') };
+  const res = await fetch(`https://zoom.us/oauth/token?grant_type=account_credentials&account_id=${encodeURIComponent(env.ZOOM_ACCOUNT_ID)}`, {
+    method: 'POST', headers: { authorization: `Basic ${btoa(`${env.ZOOM_CLIENT_ID}:${env.ZOOM_CLIENT_SECRET}`)}` } }).catch(() => null);
+  const r = res ? await res.json().catch(() => null) as any : null;
+  if (!res?.ok) {
+    const kind = res?.status === 401 ? 'expired' : res?.status === 403 ? 'forbidden' : 'other';
+    return { token: null, kind, message: `${zoomCredentialText(kind)}（Zoom 返回 ${res?.status ?? '无'}）` };
+  }
+  if (r?.access_token) return { token: String(r.access_token), kind: null, message: null };
+  const e = String(r?.error ?? r?.reason ?? '').toLowerCase();
+  const kind = /expire|invalid|unauthorized/i.test(e) ? 'expired' : 'other';
+  return { token: null, kind, message: zoomCredentialText(kind) };
+}
+async function zoomToken(env: Env) { return (await zoomTokenDiag(env)).token; }
 // 日程里写的 Zoom 会议（0259）：日程上自动附的是飞书会议，实际在 Zoom 上开的，会在标题、说明或地点里写 Zoom 链接或会议号（如「zoom ID: 89971825322」
 // 「Zoom 会议号 123 4567 8901」），可另有一行密码。认出来的以 Zoom 为准：链接用写着的 Zoom 链接（去掉参数，密码不进链接），没写链接的用会议号拼
 export type ZoomInfo = { id: string; url: string; passcode: string | null };
@@ -2332,14 +2352,16 @@ async function meetingSync(env: Env) {
   const todo = await withUser(env, null, (sql) => sql`select event_id, feishu_no, zoom_id, from_ts, to_ts, has_minutes, ended from public.meeting_sync_todo()`);
   if (!todo.length) return;
   const why = (x: any, hint: string) => `飞书返回 ${x?.code ?? '无'}：${String(x?.msg ?? '').slice(0, 80)}${hint}`;
-  let ztok: string | null | undefined; let dAuth: { authorization: string } | null | undefined;
+  let ztok: string | null | undefined; let zdiag: ZoomTokenDiag | undefined; let dAuth: { authorization: string } | null | undefined;
   for (const t of todo) {
     if (t.zoom_id) {
       // Zoom：散会后读参会报告；按邮箱、姓名对上
-      let note = ''; let minutes: string | null = null; const names: string[] = []; const emails: string[] = [];
-      if (ztok === undefined) ztok = await zoomToken(env);
-      if (!ztok) note = '未配置 Zoom 的服务端应用凭证，或凭证不对';
-      else if (!t.ended) note = '散会后读 Zoom 的参会报告';
+      let note = ''; let minutes: string | null = null; let instanceUuid: string | null = null; const names: string[] = []; const emails: string[] = [];
+      if (ztok === undefined) { zdiag = await zoomTokenDiag(env); ztok = zdiag.token; }
+      if (!ztok) {
+        note = zdiag?.message ?? zoomCredentialText(zdiag?.kind ?? null);
+        if (zdiag?.kind) await withUser(env, null, (sql) => sql`select public.zoom_credential_alert(${t.event_id}::uuid, ${zdiag!.kind})`).catch((e) => console.error('Zoom 凭证提醒', e));
+      } else if (!t.ended) note = '散会后读 Zoom 的参会报告';
       else {
         let next = '';
         for (let i = 0; i < 10; i++) {
@@ -2350,12 +2372,15 @@ async function meetingSync(env: Env) {
         }
         if (!t.has_minutes) {
           const rec = await fetch(`https://api.zoom.us/v2/meetings/${t.zoom_id}/recordings`, { headers: { authorization: `Bearer ${ztok}` } }).then((x) => x.json() as Promise<any>).catch(() => null);
+          instanceUuid = zoomInstanceUuid(rec);
           if (rec?.share_url) minutes = String(rec.share_url);
         }
         if (!note) note = `Zoom 参会 ${new Set(names).size} 人${minutes ? '，已挂上云录制' : ''}`;
       }
       await withUser(env, null, (sql) => sql`select public.meeting_sync_save(${t.event_id}::uuid, null, ${minutes}, ${note},
         array(select jsonb_array_elements_text(${JSON.stringify(emails)}::text::jsonb)), array(select jsonb_array_elements_text(${JSON.stringify(names)}::text::jsonb)))`).catch((e) => console.error('Zoom 同步', e));
+      if (instanceUuid) await withUser(env, null, (sql) => sql`select public.zoom_instance_attend_save(${t.event_id}::uuid, ${instanceUuid},
+        array(select jsonb_array_elements_text(${JSON.stringify(emails)}::text::jsonb)), array(select jsonb_array_elements_text(${JSON.stringify(names)}::text::jsonb)))`).catch((e) => console.error('Zoom 会议实例参会人', e));
       continue;
     }
     let note = ''; let minutes: string | null = null; const ids = new Set<string>();
@@ -2426,20 +2451,26 @@ export function vttToText(vtt: string) {
 }
 async function transcriptSync(env: Env) {
   const todo = await withUser(env, null, (sql) => sql`select event_id, zoom_id, minutes_link from public.transcript_todo()`).catch(() => []);
-  let tok: string | null | undefined; let ztok: string | null | undefined; let uAuth: { authorization: string } | null | undefined;
+  let tok: string | null | undefined; let ztok: string | null | undefined; let zdiag: ZoomTokenDiag | undefined; let uAuth: { authorization: string } | null | undefined;
   for (const t of todo) {
     let body: string | null = null; let note = ''; let source: 'feishu' | 'zoom' | null = null;
     if (t.zoom_id) {
       source = 'zoom';
-      if (ztok === undefined) ztok = await zoomToken(env);
-      if (!ztok) note = '未配置 Zoom 的服务端应用凭证';
-      else {
+      if (ztok === undefined) { zdiag = await zoomTokenDiag(env); ztok = zdiag.token; }
+      if (!ztok) {
+        note = zdiag?.message ?? zoomCredentialText(zdiag?.kind ?? null);
+        if (zdiag?.kind) await withUser(env, null, (sql) => sql`select public.zoom_credential_alert(${t.event_id}::uuid, ${zdiag!.kind})`).catch((e) => console.error('Zoom 凭证提醒', e));
+      } else {
         const rec = await fetch(`https://api.zoom.us/v2/meetings/${t.zoom_id}/recordings`, { headers: { authorization: `Bearer ${ztok}` } }).then((x) => x.json() as Promise<any>).catch(() => null);
+        const instanceUuid = zoomInstanceUuid(rec);
         const f = ((rec?.recording_files ?? []) as { file_type?: string; download_url?: string; status?: string }[]).find((x) => x.file_type === 'TRANSCRIPT' && x.download_url);
         if (!f) note = rec?.recording_files ? 'Zoom 云录制还没有生成逐字稿（须在 Zoom 设置里开启音频转写）' : `Zoom 返回 ${rec?.code ?? '无'}：${String(rec?.message ?? '').slice(0, 80)}`;
         else {
           const r = await fetch(f.download_url!, { headers: { authorization: `Bearer ${ztok}` } }).catch(() => null);
-          if (r?.ok) body = vttToText(await r.text()); else note = `下载 Zoom 逐字稿失败 ${r?.status ?? ''}`;
+          if (r?.ok) {
+            body = vttToText(await r.text());
+            if (instanceUuid && body) await withUser(env, null, (sql) => sql`select public.zoom_instance_transcript_save(${t.event_id}::uuid, ${instanceUuid}, 'zoom', ${body}, ${note})`).catch((e) => console.error('Zoom 会议实例逐字稿', e));
+          } else note = `下载 Zoom 逐字稿失败 ${r?.status ?? ''}`;
         }
       }
     } else {
