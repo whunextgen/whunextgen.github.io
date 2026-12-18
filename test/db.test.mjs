@@ -3036,6 +3036,11 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await raises('余额不足', /代币不足/, `select invest_coins($1, 100000)`, [UU]);
   await q(`select invest_coins($1, 30, '补实验')`, [UU]);
   ok((await one(`select balance::float b from api.coin_mine`)).b === cm.b - 30, '投给研究单元，从个人账上扣');
+  // #292 投入代币后找不到兑换 GPU/API 的入口：兑换入口按 can_buy 显示，成员投入后看不到，负责人才看得到
+  ok((await one(`select can_buy from api.unit_coin_balance where project_id = $1`, [UU])).can_buy === false, '成员投入代币后 can_buy 为假，研究单元页不显示「换」入口');
+  await as(own, D);
+  ok((await one(`select can_buy from api.unit_coin_balance where project_id = $1`, [UU])).can_buy === true && Number((await one(`select balance::float b from api.unit_coin_balance where project_id = $1`, [UU])).b) >= 30, '负责人 can_buy 为真，账上有成员投入的名义币即可换');
+  await as(U.mem2, D);
   await noStall(true);
   await raises('成员不能换卡时', /负责人办理/, `select buy_compute($1, 10)`, [UU]);
   await as(own, D);
