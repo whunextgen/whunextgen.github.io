@@ -6,7 +6,7 @@ const leaseProperty = {type:'string', description:'领取时返回的租约编�
 export const HR_RECOVERY_TOOLS = [
   {name:'hr_claim_failed_mail', description:'领取一封抽取失败的申请邮件。同一令牌持有未到期租约时返回原任务。没有待办时返回 null。',
     inputSchema:{type:'object',properties:{}}},
-  {name:'hr_submit_mail_recovery', description:'提交补抽 JSON。不得擅自忽略邮件或决定录用。原文校验失败后，可在当前租约内修正一次。',
+  {name:'hr_submit_mail_recovery', description:'提交补抽 JSON。不得擅自忽略邮件或决定录用。原文校验失败后，可在当前租约有效期内修正并重新提交。',
     inputSchema:{type:'object',properties:{lease:leaseProperty,result:{type:'object',description:'领取说明中的抽取 JSON'}},required:['lease','result']}},
   {name:'hr_return_mail_recovery', description:'无法核实材料时退回人事，邮件继续留在待处理列表。',
     inputSchema:{type:'object',properties:{lease:leaseProperty},required:['lease']}},
@@ -18,6 +18,7 @@ export async function hrMailRecoveryTool(run:Run, uid:string, token:string, name
     const [row] = await query('select hr_claim_mail_recovery($1::text::uuid) as item',[token]);
     return row?.item ? {...row.item,instructions:SYSTEM_PROMPT+'\n只补录有依据的申请邮件。无法确定或疑似非申请邮件时，交回人事。'} : null;
   }
+  if(name!=='hr_submit_mail_recovery'&&name!=='hr_return_mail_recovery')throw Error('未知的邮件补抽工具');
   const lease=args.lease;
   if(typeof lease!=='string'||!leasePattern.test(lease))throw Error('请提供有效的邮件补抽租约');
   let result:null|object=null;

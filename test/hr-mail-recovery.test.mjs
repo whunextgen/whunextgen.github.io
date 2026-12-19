@@ -88,6 +88,16 @@ try {
   };
   await assert.rejects(query('select hr_finish_mail_recovery($1,$2,$3)',
     [agent.id,task.lease,{...extracted,evidence:[{field:'school',quote:'无中生有'}]}]),/证据必须对应原文/);
+  for (const [overrides, error] of [
+    [{name:'虚构未出现姓名'}, /姓名或院校必须对应原文/],
+    [{profile:{school:'虚构未出现院校'}}, /姓名或院校必须对应原文/],
+    [{email:'other@example.invalid'}, /申请者邮箱必须对应原文/],
+    [{reason:'   '}, /补抽结果结构无效/],
+  ]) {
+    await assert.rejects(query('select hr_finish_mail_recovery($1,$2,$3)',
+      [agent.id,task.lease,{...extracted,...overrides}]),error);
+  }
+  assert.deepEqual(await query('select name from api.hr_talent where mail_id=$1',[id]),[]);
   const submit=(token, result)=>call(token,'hr_submit_mail_recovery',{lease:task.lease,result});
   assert.match((await call(agent,'hr_submit_mail_recovery',{lease:'invalid',result:extracted})).error,/有效的邮件补抽租约/);
   assert.match((await submit(agent,[])).error,/补抽结果格式有误/);

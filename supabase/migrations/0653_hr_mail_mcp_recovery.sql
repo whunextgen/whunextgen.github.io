@@ -101,7 +101,17 @@ end $$;
 
 create function hr_finish_mail_recovery(p_token uuid,p_lease uuid,p_result jsonb) returns void
 language plpgsql security definer set search_path=public as $$
-declare m hr_mail; j hr_mail_recovery;
+declare
+  m hr_mail;
+  j hr_mail_recovery;
+  sources text[];
+  identity_value text;
+  applicant_email text;
+  -- ECMAScript whitespace plus discretionary marks ignored by the extraction engine.
+  ignored constant text := chr(9)||chr(10)||chr(11)||chr(12)||chr(13)||chr(32)||chr(160)||chr(173)
+    ||chr(5760)||chr(8192)||chr(8193)||chr(8194)||chr(8195)||chr(8196)||chr(8197)||chr(8198)
+    ||chr(8199)||chr(8200)||chr(8201)||chr(8202)||chr(8203)||chr(8232)||chr(8233)||chr(8239)
+    ||chr(8287)||chr(8288)||chr(12288)||chr(65279);
 begin
   perform hr_need_recovery_token(p_token);
   select mail.* into m from hr_mail mail join hr_mail_recovery job on mail.id=job.mail_id
@@ -127,7 +137,37 @@ begin
         select 1 from jsonb_array_elements(j.attachments) a where position(e->>'quote' in a->>'text')>0
       ))
   ) then raise exception '补抽证据必须对应原文'; end if;
-  if hr_mail_link_candidate(m.id,p_result->>'email') is null then
+  if jsonb_typeof(p_result->'profile') is distinct from 'object'
+     or jsonb_typeof(p_result->'reason') is distinct from 'string'
+     or length(p_result->>'reason')>2000
+     or translate(p_result->>'reason',ignored,'')=''
+     or coalesce(jsonb_typeof(p_result->'name'),'null') not in ('string','null')
+     or coalesce(jsonb_typeof(p_result->'email'),'null') not in ('string','null')
+     or coalesce(jsonb_typeof(p_result#>'{profile,school}'),'null') not in ('string','null')
+     or length(p_result->>'name')>80
+     or length(p_result#>>'{profile,school}')>300 then raise exception '补抽结果结构无效'; end if;
+
+  select array[m.body] || array(select a->>'text' from jsonb_array_elements(j.attachments) a) into sources;
+  foreach identity_value in array array[p_result->>'name',p_result#>>'{profile,school}'] loop
+    if coalesce(identity_value,'')<>'' and (
+      translate(identity_value,ignored,'')='' or not exists(
+        select 1 from unnest(array[coalesce(m.subject,'')] || sources) source
+        where position(translate(identity_value,ignored,'') in translate(source,ignored,''))>0
+      )
+    ) then raise exception '补抽姓名或院校必须对应原文'; end if;
+  end loop;
+
+  applicant_email := p_result->>'email';
+  -- Forwarded mail must use a contact found in the message or its attachments.
+  if applicant_email is not null and not exists(
+    select 1
+    from unnest(sources || case when coalesce(m.subject,'') !~* '^(fwd?|转发)[[:space:]:：]'
+      then array[m.sender] else array[]::text[] end) source
+    cross join lateral regexp_matches(source,'[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}','g') addr
+    where lower(addr[1])=lower(applicant_email)
+  ) then raise exception '补抽申请者邮箱必须对应原文'; end if;
+
+  if hr_mail_link_candidate(m.id,applicant_email) is null then
     perform hr_talent_action('extract',null,p_result||jsonb_build_object('mail_id',m.id,'provider','agent','recommendation','uncertain'),0);
   end if;
   perform hr_mail_extraction_result(m.id,null);
