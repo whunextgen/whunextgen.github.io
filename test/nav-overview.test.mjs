@@ -110,6 +110,16 @@ for (const k of Object.keys(who)) {
 }
 assert.ok(navGroups(who['财务岗'].me, false, who['财务岗'].hr).find((x) => x.key === 'finance').more.some(([to]) => to === '/funds/cards'), '财务岗的财务纵览列出经费卡'); n++;
 
+// #388：结清在财务纵览「本组的页」另列一项，直达项目页的结清一栏；看不到项目页的人不列
+for (const k of Object.keys(who)) {
+  const fin = navGroups(who[k].me, who[k].inTopic, who[k].hr).find((x) => x.key === 'finance');
+  const settle = fin.more.find(([to]) => to === '/funds/settle');
+  const sees = fin.pages.some(([to]) => to === '/funds');
+  assert.equal(!!settle, sees, `${k}：财务纵览列不列结清，跟看不看得到项目页一致`); n++;
+  if (settle) { assert.equal(settle[1], '结清'); n++; }
+}
+assert.ok(navGroups(who['财务岗'].me, false, who['财务岗'].hr).find((x) => x.key === 'finance').more.some(([to]) => to === '/funds/settle'), '财务岗的财务纵览列出结清'); n++;
+
 // ---------- 三、没有页丢入口 ----------
 // 第 4 步研究三项：双选并进研究目录（#/research/select）；双周表在研究单元主页登（从研究目录进，旧地址跳 #/unit/mine/biweekly）；里程碑与成果改为成果（#/outcome）。
 // 详细核对在 test/research-three.test.mjs
