@@ -9,7 +9,7 @@ let bad = 0, n = 0; const ok = (c: unknown, name: string, extra = '') => { n++; 
 // ---------- 认事件 ----------
 const sha = 'd'.repeat(40);
 const wr = (x: object = {}) => ({ id: 901, name: 'verify', head_branch: 'fix-ci', head_sha: sha, html_url: 'https://github.com/demo/repo/actions/runs/901', event: 'pull_request',
-  conclusion: 'failure', pull_requests: [{ number: 61, base: { ref: 'finance-portal' } }], path: '.github/workflows/verify.yml', run_started_at: '2026-12-01T01:00:00Z', ...x });
+  conclusion: 'failure', pull_requests: [{ number: 61, base: { ref: 'nas-rewrite' } }], path: '.github/workflows/verify.yml', run_started_at: '2026-12-01T01:00:00Z', ...x });
 let c = ciEvents('workflow_run', { action: 'completed', workflow_run: wr() });
 ok(c.length === 1 && c[0].number === 61 && c[0].state === 'failure' && c[0].sha === sha, 'workflow_run 失败', JSON.stringify(c));
 ok(ciEvents('workflow_run', { action: 'in_progress', workflow_run: wr() })[0]?.state === 'pending', '进行中');
@@ -22,7 +22,7 @@ ok(ciEvents('workflow_run', { action: 'completed', workflow_run: wr(), repositor
 const dep = siteDeploy('workflow_run', { action: 'completed', workflow_run: wr({ event: 'push', head_branch: 'main', conclusion: 'success', path: '.github/workflows/deploy.yml', run_attempt: 2 }), repository: { full_name: 'demo/repo' } }, 'demo/repo');
 ok(dep?.ok === true && dep.key === 'run:901:2' && dep.branch === 'main' && dep.started === '2026-12-01T01:00:00Z', '网站部署成功', JSON.stringify(dep));
 ok(siteDeploy('workflow_run', { action: 'completed', workflow_run: wr(), repository: { full_name: 'demo/repo' } }, 'demo/repo') === null, 'PR 触发的不是部署');
-ok(SITE_BRANCH.test('news/promotion-12') && SITE_BRANCH.test('site/person-profile-3') && !SITE_BRANCH.test('finance-portal') && !SITE_BRANCH.test('main'), '只删正则开的分支');
+ok(SITE_BRANCH.test('news/promotion-12') && SITE_BRANCH.test('site/person-profile-3') && !SITE_BRANCH.test('nas-rewrite') && !SITE_BRANCH.test('main'), '只删正则开的分支');
 ok(RPC.gh_org_done?.[0]?.[0] === 'id' && VIEWS.has('gh_org_todo'), '组织待办：接口与 MCP 可用');
 
 // ---------- arXiv ----------

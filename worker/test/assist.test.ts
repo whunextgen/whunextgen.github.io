@@ -9,7 +9,7 @@ let bad = 0, n = 0; const ok = (c: unknown, name: string, extra = '') => { n++; 
 // ---------- 认事件 ----------
 const is = (x: object = {}) => ({ number: 41, title: '示例议题', html_url: 'https://github.com/example/repo/issues/41', state: 'open', assignee: { login: 'Fake-Alpha' }, ...x });
 const pr = (x: object = {}) => ({ number: 52, title: '示例 PR', body: 'Closes #41', html_url: 'https://github.com/example/repo/pull/52', draft: false, state: 'open', merged: false,
-  user: { login: 'fake-alpha' }, head: { ref: 'fix/41-x' }, base: { ref: 'finance-portal' }, ...x });
+  user: { login: 'fake-alpha' }, head: { ref: 'fix/41-x' }, base: { ref: 'nas-rewrite' }, ...x });
 let e = assistEvent('issues', { action: 'assigned', issue: is() }) as any;
 ok(e?.kind === 'issue' && e.assignee === 'fake-alpha' && e.number === 41 && e.state === 'open', '指派：账号转小写', JSON.stringify(e));
 e = assistEvent('issues', { action: 'closed', issue: is({ state: 'closed', state_reason: 'not_planned' }) }) as any;
@@ -59,7 +59,7 @@ const go = (async (url: string, init: any) => {
   calls.push(`${init?.method ?? 'GET'} ${url}`);
   const body = url.includes('/issues?') ? [{ number: 70, title: '开着的议题', html_url: 'https://github.com/example/repo/issues/70', state: 'open', assignee: { login: 'fake-alpha' } },
     { number: 71, title: '没人领', state: 'open', assignee: null, assignees: [] }, { number: 72, title: 'PR', state: 'open', pull_request: {}, assignee: { login: 'fake-alpha' } }]
-    : [{ number: 80, title: '等审查', body: 'Fixes #70', state: 'open', draft: false, user: { login: 'fake-alpha' }, head: { ref: 'x' }, base: { ref: 'finance-portal' } }];
+    : [{ number: 80, title: '等审查', body: 'Fixes #70', state: 'open', draft: false, user: { login: 'fake-alpha' }, head: { ref: 'x' }, base: { ref: 'nas-rewrite' } }];
   return new Response(JSON.stringify(body), { status: 200 });
 }) as unknown as typeof fetch;
 ok(await assistBackfill(env, run, go) === 1, '补齐一个有指派的议题');
