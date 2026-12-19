@@ -206,6 +206,7 @@ function TalentForUser({me}:{me:Me}){
  const recoveryLabel=(status:string)=>status==='running'?t('Codex 补抽中'):status==='queued'?t('待 Codex 补抽'):t('待人事处理');
  const remainingFailures=extractFailures.filter(failure=>pendingMails.some(mail=>mail.id===failure.id));
  const failedIds=new Set(remainingFailures.map(failure=>failure.id));
+ const hasQueuedFailures=remainingFailures.some(failure=>recoveryActive(failure.id));
  const pendingToExtract=readableMails.filter(mail=>!failedIds.has(mail.id)&&!recoveryByMail.has(mail.id));
  const pendingIds=pendingToExtract.slice(0,5).map(mail=>mail.id);
  const retryIds=readableMails.filter(mail=>recoveryByMail.get(mail.id)==='review'||(failedIds.has(mail.id)&&!recoveryByMail.has(mail.id))).slice(0,5).map(mail=>mail.id);
@@ -301,7 +302,7 @@ function TalentForUser({me}:{me:Me}){
  {batchResult&&!aiBusy&&<p className="hint">{extractHint}</p>}
  {remainingFailures.length>0&&<>
   <ul className="msg bad" aria-label={t('抽取失败的邮件')}>{remainingFailures.map(failure=><li key={failure.id}>{failure.subject} · {failure.error}</li>)}</ul>
-  <p className="hint">{t('失败邮件可由 Codex 补抽。')} <a href="#/agent">{t('设置智能体接入')}</a></p>
+  {hasQueuedFailures&&<p className="hint">{t('失败邮件可由 Codex 补抽。')} <a href="#/agent">{t('设置智能体接入')}</a></p>}
  </>}
  {backgroundExtract&&<button className="ghost sm" disabled={aiBusy} onClick={()=>a.setAct({
   title:t('确认批量抽取'),hint:t('本批最多处理 5 封待抽取邮件，未匹配的邮件正文与可读取附件将交给后台配置的服务商。'),fields:[],
@@ -372,11 +373,11 @@ function TalentForUser({me}:{me:Me}){
  })}>{t('修复邮件正文')}</button>}
  {m.analysis_state==='pending'&&!relatedTalent&&<button type="button" className="ghost" onClick={()=>editTalent(undefined,m)}>{t('从邮件人工登记')}</button>}
  {recoveryByMail.has(m.id)&&<p role="status">{recoveryLabel(recoveryByMail.get(m.id))}</p>}
+ {m.analysis_state==='pending'&&remainingFailures.filter(failure=>failure.id===m.id&&failure.error!==m.extraction_error).map(failure=><p key={failure.id} className="msg bad" role="alert">{failure.error}</p>)}
  {portalExtractAvailable&&m.analysis_state==='pending'&&!hasCorruptBody(m)&&!recoveryActive(m.id)&&<>
   <button className="ghost" disabled={aiBusy} onClick={()=>void portalExtract([m.id])}>{aiConfigured?t('抽取这封邮件'):t('前往填写抽取 Key')}</button>
   {aiConfigured&&<p className="hint">{t('点击抽取后，正文及可读取的附件文字将发送给 {name}。',{name:providerName})}</p>}
   {extractProgress&&<p role="status">{extractProgress}</p>}
-  {extractFailures.filter(failure=>failure.id===m.id).map(failure=><p key={failure.id} className="msg bad" role="alert">{failure.error}</p>)}
  </>}
  {m.analysis_note&&<p className="msg">{m.analysis_note}</p>}{jobs?.manualExtract&&m.analysis_state!=='extracted'&&!recoveryActive(m.id)&&<button onClick={()=>a.setAct({
  title:t('确认抽取这封邮件'),
