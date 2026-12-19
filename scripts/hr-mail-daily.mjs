@@ -1,8 +1,8 @@
 // Deterministic background runner. No agent or MCP client is involved.
-import {extractConfiguredMail,ExtractionError,mailAiConfig} from './hr-tokrouter.mjs';
+import {extractConfiguredMail,ExtractionError,isMailAiConfigurationError,mailAiConfig} from './hr-tokrouter.mjs';
 import {syncGmailApi,resolveMailOwnerId} from './hr-gmail-api.mjs';
 import {syncConnectedMail} from './hr-mail-connected.mjs';
-export function createMailJobs(local,{env=process.env,extract=(mail,attachments)=>extractConfiguredMail(mail,attachments,mailAiConfig(env)),sync=syncConnectedMail}={}){
+export function createMailJobs(local,{env=process.env,extract=(mail,attachments,onMaterials)=>extractConfiguredMail(mail,attachments,{...mailAiConfig(env),onMaterials}),sync=syncConnectedMail}={}){
  const q=async(s,p=[])=>{const uid=await resolveMailOwnerId(local);return local.run(uid,async tx=>(await tx.query(s,p)).rows);};
  let running=null;
  const syncEnabled=()=>env.HR_GMAIL_ENABLED==='on'&&!!env.HR_GMAIL_TOKEN_FILE||env.HR_IMAP_ENABLED==='on';
@@ -12,20 +12,24 @@ export function createMailJobs(local,{env=process.env,extract=(mail,attachments)
  const manualEnabled=()=>extractionMode()==='manual'&&!!mailAiConfig(env);
  const processMail=async mail=>{
   let phase='核对候选人关联';
+  let recoveredMaterials=[];
   try {
  if((await q('select hr_mail_link_candidate($1,null) id',[mail.id]))[0].id)return;
  phase='读取简历附件';
  const files=await q('select id from api.hr_mail_attachment where mail_id=$1',[mail.id]),attachments=[];
  for(const file of files)attachments.push((await q('select hr_read_attachment($1) file',[file.id]))[0].file);
  phase='调用抽取服务';
- const data=await extract(mail,attachments);
+ const data=await extract(mail,attachments,materials=>{recoveredMaterials=materials;});
  phase='写入人才库';
  if(data.is_application===false)await q("select hr_talent_action('ignore_mail',$1,$2,0)",[mail.id,JSON.stringify({note:'抽取服务判定为非申请邮件；原邮件保留，可由人事核对'})]);
  else if(!(await q('select hr_mail_link_candidate($1,$2) id',[mail.id,data.email||null]))[0].id)await q("select hr_talent_action('extract',null,$1,0)",[JSON.stringify({...data,mail_id:mail.id})]);
  await q('select hr_mail_extraction_result($1,null)',[mail.id]);
   } catch(error) {
    const message=error instanceof ExtractionError?error.message:'抽取失败于「'+phase+'」，请核对后台状态后重试';
-   await q('select hr_mail_extraction_result($1,$2)',[mail.id,message]);
+   const [result]=phase==='调用抽取服务'&&!isMailAiConfigurationError(error)
+    ? await q('select hr_queue_mail_recovery($1,$2,$3,$4) as queued',[mail.id,mail.body,message,JSON.stringify(recoveredMaterials)]).catch(()=>[])
+    : [];
+   if(!result?.queued)await q('select hr_record_pending_mail_error($1,$2,$3)',[mail.id,mail.body,message]);
    throw Error(message);
   }
  };
