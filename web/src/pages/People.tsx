@@ -95,7 +95,7 @@ export function People({ me }: { me: Me }) {
             <thead><tr><th>{t('姓名')}</th><th>{t('情况')}</th><th /></tr></thead>
             <tbody>
               {pending.map((p) => (
-                <tr key={p.id}><td><b>{p.name}</b></td><td><Badge tone="warn">{t('待确认')}</Badge><span className="sub2">{t('已用飞书登录，没有对应的档案，账号未启用')}</span></td>
+                <tr key={p.id}><td><b><a href={`#/profile/${p.id}`}>{p.name}</a></b></td><td><Badge tone="warn">{t('待确认')}</Badge><span className="sub2">{t('已用飞书登录，没有对应的档案，账号未启用')}</span></td>
                   <td className="r">{edit && <div className="acts">{btn(confirmAct(p))}{free.length > 0 && btn(mergeAct(p), 'sm ghost')}{btn(ignoreAct(p), 'sm ghost')}</div>}</td></tr>))}
               {orphans.map((u) => (
                 <tr key={u.id}><td><b>{u.name}</b></td><td><Badge>{t('无档案')}</Badge><span className="sub2">{t('账号在用，尚未建档')}{u.kind ? t('；账号上登记的身份是{0}', { 0: PERSON[u.kind] ?? u.kind }) : ''}</span></td>
@@ -119,7 +119,7 @@ export function People({ me }: { me: Me }) {
             <tbody>{rows.map((p) => (
               <tr key={p.id}>
                 <td className="mono">{p.no ?? '—'}</td>
-                <td><b>{p.name}</b>{p.mentor && <div className="sub2" style={{ marginLeft: 0 }}>{t('导师')} {p.mentor}</div>}</td>
+                <td><b><a href={`#/profile/${p.id}`}>{p.name}</a></b>{p.mentor && <div className="sub2" style={{ marginLeft: 0 }}>{t('导师')} {p.mentor}</div>}</td>
                 <td>{p.kind ? KIND[p.kind] : <Badge tone="warn">{t('未登记')}</Badge>}</td>
                 <td><Badge tone={STATUS[p.status][1]}>{STATUS[p.status][0]}</Badge>{p.status === 'left' && p.left_on && <div className="sub2" style={{ marginLeft: 0 }}>{day(p.left_on)} {t('离开')}</div>}
                   {p.status !== 'left' && p.joined_on && <div className="sub2" style={{ marginLeft: 0 }}>{day(p.joined_on)} {t('加入')}</div>}
@@ -142,7 +142,7 @@ export function People({ me }: { me: Me }) {
           <div className="scroll"><table>
             <thead><tr><th>{t('姓名')}</th><th>{t('理由')}</th><th>{t('忽略')}</th><th /></tr></thead>
             <tbody>{ignored.map((p) => (
-              <tr key={p.id}><td><b>{p.name}</b></td><td className="wrap">{p.ignore_note ?? '—'}</td>
+              <tr key={p.id}><td><b><a href={`#/profile/${p.id}`}>{p.name}</a></b></td><td className="wrap">{p.ignore_note ?? '—'}</td>
                 <td>{p.ignored_by_name ?? '—'}{p.ignored_at && <div className="sub2" style={{ marginLeft: 0 }}>{day(p.ignored_at)}</div>}</td>
                 <td className="r">{edit && <button className="sm ghost" onClick={() => unignore(p)}>{t('恢复')}</button>}</td></tr>))}</tbody>
           </table></div>
