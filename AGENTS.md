@@ -6,8 +6,8 @@
 
 - **议题**：<https://github.com/whunextgen/whunextgen.github.io/issues>。成员在正则右下角「遇到问题？」提的反馈会自动转成议题，正文里写着「负责：某某」（按页面所属岗位自动分派），协助群里也会 @ 负责人。
 - **认领**：动手前在议题下回复一条以「认领」开头的评论，写上谁来修、预计什么时候提 PR。这条评论会同步到协助群。
-- **分支**：从 `finance-portal` 分支拉新分支，PR 提到 `finance-portal`。**不要提到 `main`**（`main` 是中心网站）。
-- **合并与上线**：PR 由况紫嫣的 coding agent 审查并合并，济民（中心负责人的 coding agent）也可以审、合并。合并条件：CI 全部通过，和 `finance-portal` 没有冲突，新增迁移的编号不和主干或更早开的 PR 撞号，AI 审查没有阻塞问题，在最新 `finance-portal` 上合并后重跑全部测试和类型检查通过。不满足的会在 PR 里写明原因，推新提交后自动重新审查。发布修订版和部署仍由济民做：PR 里不要改版本号、`CHANGELOG.md`，也不要自己部署。
+- **分支**：从 `nas-rewrite` 分支拉新分支，PR 提到 `nas-rewrite`。**不要提到 `main`**（`main` 是中心网站）。
+- **合并与上线**：PR 由况紫嫣的 coding agent 审查并合并，济民（中心负责人的 coding agent）也可以审、合并。合并条件：CI 全部通过，和 `nas-rewrite` 没有冲突，新增迁移的编号不和主干或更早开的 PR 撞号，AI 审查没有阻塞问题，在最新 `nas-rewrite` 上合并后重跑全部测试和类型检查通过。不满足的会在 PR 里写明原因，推新提交后自动重新审查。线上从 `nas-rewrite` 构建，合进 `finance-portal` 的改动不会上线。发布修订版和部署仍由济民做：PR 里不要改版本号、`CHANGELOG.md`，也不要自己部署。
 
 ## 2. 本地跑起来
 
@@ -42,7 +42,7 @@ node scripts/demo/server.mjs /tmp/demo.tgz 8788
 ## 4. 迁移编号（最容易撞）
 
 - 一个 PR 一个迁移文件，命名 `NNNN_英文短名.sql`。
-- 编号取 `origin/finance-portal` 上**当前最大编号加一**。提 PR 前和合并前各核对一次：`git fetch origin finance-portal && git ls-tree --name-only origin/finance-portal supabase/migrations/ | tail -3`。撞号时改自己的编号，内容不变。
+- 编号取 `origin/nas-rewrite` 上**当前最大编号加一**。提 PR 前和合并前各核对一次：`git fetch origin nas-rewrite && git ls-tree --name-only origin/nas-rewrite supabase/migrations/ | tail -3`。撞号时改自己的编号，内容不变。
 - 迁移只追加，不改已经合并的迁移。改已有函数或视图用 `create or replace`；改视图只能在末尾加列。
 - 迁移在线上按文件名执行一次，必须可重复在空库上从头跑通（测试就是这么跑的）。
 
@@ -58,4 +58,4 @@ node scripts/demo/server.mjs /tmp/demo.tgz 8788
 
 按 `.github/PULL_REQUEST_TEMPLATE.md` 填：问题、修改后的行为、实际做了哪些验证（`npm test` 的通过数、类型检查、演示环境核对）、是否改了指南和手册、需要的迁移。正文写 `Closes #议题号`。PR 小而专一：一个议题一个 PR，别顺手改不相关的东西。
 
-审 PR 时会在最新的 `finance-portal` 上合并后重跑全部测试；有冲突或撞号的，会在 PR 里说明怎么改。
+审 PR 时会在最新的 `nas-rewrite` 上合并后重跑全部测试；有冲突或撞号的，会在 PR 里说明怎么改。
