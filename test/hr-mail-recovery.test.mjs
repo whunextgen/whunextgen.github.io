@@ -89,6 +89,9 @@ try {
   await assert.rejects(query('select hr_finish_mail_recovery($1,$2,$3)',
     [agent.id,task.lease,{...extracted,evidence:[{field:'school',quote:'无中生有'}]}]),/证据必须对应原文/);
   const submit=(token, result)=>call(token,'hr_submit_mail_recovery',{lease:task.lease,result});
+  assert.match((await call(agent,'hr_submit_mail_recovery',{lease:'invalid',result:extracted})).error,/有效的邮件补抽租约/);
+  assert.match((await submit(agent,[])).error,/补抽结果格式有误/);
+  assert.match((await submit(agent,{...extracted,reason:'a'.repeat(18001)})).error,/补抽结果格式有误/);
   assert.match((await submit(secondAgent,extracted)).error,/任务已过期/);
   assert.match((await submit(agent,{...extracted,email:'another@example.invalid'})).error,/邮箱没有对应原文/);
   assert.match((await submit(agent,{...extracted,evidence:[{field:'kind',quote:'无中生有'}]})).error,/模型证据/);

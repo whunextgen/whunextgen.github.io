@@ -22,7 +22,7 @@ export async function hrMailRecoveryTool(run:Run, uid:string, token:string, name
   if(typeof lease!=='string'||!leasePattern.test(lease))throw Error('请提供有效的邮件补抽租约');
   let result:null|object=null;
   if(name==='hr_submit_mail_recovery') {
-    if (!args.result || typeof args.result!=='object' || JSON.stringify(args.result).length>18000) {
+    if (!args.result || typeof args.result!=='object' || Array.isArray(args.result) || JSON.stringify(args.result).length>18000) {
       throw Error('邮件补抽结果格式有误或内容过长');
     }
     const [row] = await query('select hr_read_mail_recovery($1::text::uuid,$2::text::uuid) as item',[token,lease]);
