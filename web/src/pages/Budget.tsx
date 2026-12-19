@@ -146,11 +146,21 @@ export function BudgetPage({ me, start, part, only }: { me: Me; start: string; p
   });
   // 整表粘贴：一行一条预算，列依次是 科目、做什么用、四期金额；和下载的模板同一个格式。
   // 模板的表头用 t('科目')、t('用途') 拼，导入时照同一套名字认表头，中英文界面的模板都对得上。
-  const TEMPLATE = `data:text/csv;charset=utf-8,${encodeURIComponent(`﻿${[t('科目'), t('用途'), ...QN].join(',')}\n${data.cats.filter((c) => c.active).sort((a, b) => a.sort - b.sort).map((c) => `${c.name},,,,,`).join('\n')}\n`)}`;
+  // 用 Blob 下载：data: 链接在部分浏览器（含飞书内置浏览器）里会被拦截而下不来
+  const csvCell = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
+  const downloadTemplate = (e: { preventDefault: () => void }) => {
+    e.preventDefault();
+    const text = `\uFEFF${[t('科目'), t('用途'), ...QN].join(',')}\n${[...data.cats].filter((c) => c.active).sort((a, b) => a.sort - b.sort).map((c) => `${csvCell(c.name)},,,,,`).join('\n')}\n`;
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = t('年度预算模板-{year}.csv', { year });
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
   const pasteAct = (p: Project): Act => ({
     title: t('整表导入：{name}', { name: p.name }), submitLabel: t('导入'),
     hint: <>{pasteRules(QN, data.cats).map((s) => <div key={s}>{s}</div>)}
-      <div>{t('也可以先下载模板：')}<a href={TEMPLATE} download={t('年度预算模板-{year}.csv', { year })}>{t('年度预算模板-{year}.csv', { year })}</a></div></>,
+      <div>{t('也可以先下载模板：')}<a href="#" onClick={downloadTemplate}>{t('年度预算模板-{year}.csv', { year })}</a></div></>,
     fields: [{ name: 'text', label: t('粘贴内容'), type: 'area' }],
     run: async (v) => {
       const { rows, bad } = pasteRows(v.text, data.cats);
@@ -344,7 +354,7 @@ export function BudgetPage({ me, start, part, only }: { me: Me; start: string; p
             )}
             <div className="actions" style={{ justifyContent: 'flex-start' }}>
               {editable && <button className="ghost" onClick={() => setAct(lineAct(p))}>{t('新增预算行')}</button>}
-              {editable && <><button className="ghost" onClick={() => setAct(pasteAct(p))}>{t('整表导入')}</button><a className="btn ghost" href={TEMPLATE} download={t('年度预算模板-{year}.csv', { year })}>{t('下载模板')}</a></>}
+              {editable && <><button className="ghost" onClick={() => setAct(pasteAct(p))}>{t('整表导入')}</button><a className="btn ghost" href="#" onClick={downloadTemplate}>{t('下载模板')}</a></>}
               {editable && rows.length > 0 && <button onClick={() => setAct({ title: t('提交 {name} 的 {year} 年度预算', { name: p.name, year }), hint: t('明细合计 {0}。提交时按所申请档次的金额和限制校验；提交后不可修改，评定完成前可撤回。', { 0: money(tot(rows, 'declared')) }), fields: [], submitLabel: t('提交'), run: () => setBudget(p, 'submit') })}>{t('提交')}</button>}
               {(y.stage === 'declare' || !!so?.can_withdraw) && b?.status === 'submitted' && <button className="ghost" onClick={() => setAct({ title: t('撤回修改'), hint: t('撤回后可修改，修改后须重新提交。'), fields: [], submitLabel: t('撤回'), run: () => setBudget(p, 'withdraw') })}>{t('撤回修改')}</button>}
               {staff && y.stage === 'declare' && b?.status === 'submitted' &&

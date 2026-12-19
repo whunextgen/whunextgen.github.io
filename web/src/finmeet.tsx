@@ -131,8 +131,8 @@ export function FinMeetLive({ eventId }: { eventId: string }) {
   usePoll(() => reload(['ss']), 30000);   // 页面在后台不刷新，回到页面立即刷新（12-14）
   const s = data?.ss[0];
   if (!s || !s.agenda_parts) return null;
-  return <section className="wb-sec">
-    <h3>{t('议程')} {s.can_record && <button className="sm" style={{ marginLeft: 8 }} onClick={() => setAct(assignAct(s, data.people))}>{t('记交办事项')}</button>}</h3>
+  return <section className="ir-t ir-full">
+    <div className="ir-mono"><span>{t('议程')}</span>{s.can_record && <button className="sm" onClick={() => setAct(assignAct(s, data.people))}>{t('记交办事项')}</button>}</div>
     <FinAgenda p={s.agenda_parts} />
     {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.submitLabel} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
   </section>;
