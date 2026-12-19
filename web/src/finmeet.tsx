@@ -158,7 +158,7 @@ export function FinMeetDeck({ id, data, reload }: { id: string; data: DeckData; 
   const root = useRef<HTMLDivElement>(null);
   const [act, setAct] = useState<Act | null>(null);
   const [msg, setMsg] = useState('');
-  useEffect(() => { const x = setInterval(freload, 30000); return () => clearInterval(x); }, [freload]);
+  usePoll(() => freload(['ss']), 30000);
   const s = fd?.ss[0];
   const p = s?.agenda_parts;
   const slides = ['signin', 'agenda', ...DECK_PARTS.map(([k]) => k), 'end'];
@@ -172,14 +172,10 @@ export function FinMeetDeck({ id, data, reload }: { id: string; data: DeckData; 
     } else { setFollow(false); setFree(true); }
   };
   const step = (d: 1 | -1) => go({ key: slides[Math.max(0, Math.min(slides.length - 1, idx + d))] });
-  useEffect(() => {
-    let off = false;
-    const tick = () => view<{ pos: FinDeckPos; updated_at: string }>('meeting_deck', { event_id: id }).then((r) => {
-      if (off || Date.now() - wrote.current < 3000) return;
-      if (r[0]?.pos) setRemote(r[0].pos);
-    }).catch(() => null);
-    tick(); const tv = setInterval(tick, 2000); return () => { off = true; clearInterval(tv); };
-  }, [id]);
+  usePoll(async () => {
+    const rows = await view<{ pos: FinDeckPos; updated_at: string }>('meeting_deck', { event_id: id });
+    if (Date.now() - wrote.current >= 3000 && rows[0]?.pos) setRemote(rows[0].pos);
+  }, 2000, { now: true });
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       const tv = e.target as HTMLElement;
