@@ -1,7 +1,7 @@
 name: Doom-Shroom verify
 on:
   pull_request:
-    branches: ["finance-portal"]
+    branches: ["finance-portal", "nas-rewrite"]
   workflow_dispatch:
 permissions:
   contents: read
