@@ -101,7 +101,7 @@ const BASE = {
   budget_category: [{ id: CAT, code: 'C1', name: '虚构科目', labor: false, sort: 1, active: true, coin: false }],
   budget_alloc: [{ id: 'al1', line_id: L1, card_id: 'card1', card_name: '虚构经费卡一号', card_no: 'K-001', amount: '190000' }],
   topic_unit_exec: [{ topic_id: T1, year: 2026, unit_id: U1, n: 2, used: '60000', actual: '60000', committed: '0', coin: '0' }, { topic_id: T1, year: 2026, unit_id: null, n: 3, used: '150000', actual: '100000', committed: '50000', coin: '0' }],
-  research_unit: [runit(U1, '虚构研究单元', { snapshot_in: true, biweekly_in: true, milestone_kind: 'submit', milestone_on: '2026-11-01', milestone_venue: 'DEMO-VENUE' }), runit('u2', '虚构停滞单元', { biweekly_missed: 2 })],
+  research_unit: [runit(U1, '虚构研究单元', { snapshot_in: true, biweekly_in: true, milestone_kind: 'submit', milestone_on: '2026-11-01', milestone_venue: 'DEMO-VENUE' }), runit('u2', '虚构停滞单元', { biweekly_missed: 2, stall: 'stalled' })],
   project_tag: [], unit_status: [], request: [], resource_request: [], unit_apply: [], coin_quarter: [], budget_coin_exchange: [], project_member: [], people_pick: [], person_pick: [], unit_share: [], project_asset: [], project_allocation: [],
   topic_issue: [{ year: 2026, project_id: T1, code: 'DEMO-T1', name: '虚构课题甲', status: 'submitted', issued_at: '2026-03-01', issued_by_name: '虚构财务', issue_note: null, fixed: '380000', allocated: '380000', can_issue: false, can_unissue: false }],
 };
