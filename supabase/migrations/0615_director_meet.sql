@@ -255,7 +255,7 @@ create or replace view todo_src_w_dmeet as
   select u.uid as user_id, 'w_dmeet'::text as kind, 'dmeet'::text as obj_kind, m.id as obj_id,
          format('面谈：%s（北京时间）%s，主线任务「%s」逾期跟进', to_char(m.starts_at at time zone 'Asia/Shanghai', 'MM-DD HH24:MI'),
                 case when u.uid = m.host_id then '与' || g.name else '与' || h.name end, coalesce(t.title, '—')) as title,
-         '#/tasks/meet'::text as link, m.created_at as since, (m.starts_at at time zone 'Asia/Shanghai')::date as due
+         '#/tasks/meet'::text as link, app_now() as since, (m.starts_at at time zone 'Asia/Shanghai')::date as due
   from dmeet m join app_user h on h.id = m.host_id join app_user g on g.id = m.guest_id
   left join director_task_item i on i.id = m.item_id left join director_task t on t.id = i.task_id
   cross join lateral (values (m.host_id), (m.guest_id)) u(uid)
