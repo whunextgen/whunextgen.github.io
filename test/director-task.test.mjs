@@ -93,6 +93,7 @@ assert.deepEqual(td, [{ kind: 'w_dtask', link: '#/tasks/main' }]); n++;
 // 标记了即从待办消失（不等下一轮检查），条目页显示已完成
 await call(M, 'select set_unit_thesis($1,true)', [uM]);
 assert.equal((await call(M, "select count(*)::int c from api.my_todo where kind like 'w_dtask%'"))[0].c, 0); n++;
+assert.equal((await call(M, 'select switch_on from api.director_task where id = $1', [A.id]))[0].switch_on, true); n++;
 assert.equal((await call(M, 'select status from api.director_task_item where task_id = $1', [A.id]))[0].status, 'done'); n++;
 // 成员只看到本人的条目，中心负责人看全部
 assert.equal((await call(M, 'select count(*)::int c from api.director_task_item'))[0].c, 1); n++;
