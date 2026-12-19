@@ -18,7 +18,7 @@ export function navSees(me: NavMe, inTopic: boolean) {
   return {
     seesStaff,
     seesCards: seesStaff || !!me.scoped?.includes('card.read'),   // 经费卡：中心负责人、财务岗，以及单独授权了某张卡的人
-    seesPeople: has(me, 'read.people'), seesRes: has(me, 'read.resource'),
+    seesPeople: has(me, 'read.people'), seesRes: has(me, 'read.resource'), seesThesis: has(me, 'people.manage'),
     seesDesk: has(me, 'budget.setup', 'ledger.post'),
     seesToken: has(me, 'budget.issue', 'budget.approve'),
     seesAdmin, seesAudit: has(me, 'audit.read'), seesCaps: has(me, 'budget.approve', 'budget.setup'), seesReview: has(me, 'budget.review'),
@@ -46,7 +46,7 @@ export function navGroups(me: NavMe, inTopic: boolean, hrNav: HrNav): NavGroup[]
     { key: 'research', label: t('研究'), home: '/s-research', title: t('研究纵览'), note: '',
       // 研究三项（第二轮整理第 4 步）：研究目录分三栏（目录、双选、研究单元申请）；双周表在研究单元主页登，不单列；
       // 成果 = 投稿、录用、发表，宣传、论文支持、平行投稿报备从成果页进（这里也照列，纵览页「本组的页」不丢入口）
-      pages: keep(['/research', t('研究目录')], ['/iterate', t('迭代')], ['/outcome', t('成果')]),
+      pages: keep(['/research', t('研究目录')], ['/iterate', t('迭代')], ['/outcome', t('成果')], s.seesThesis && ['/thesis-overview', t('毕业论文总览')]),
       more: keep(['/apply', t('立项')], ['/promotion', t('组内宣传')], ['/paper-post', t('论文支持')], ['/parallel-report', t('平行投稿报备')]) },
     { key: 'finance', label: t('财务'), home: '/s-finance', title: t('财务纵览'), note: '',
       // 第 5 步其余合并：支出（支出申请、备用金、报销咨询）、资源（申领、集群、API、调配、盘点）、项目（项目、经费卡、明细账校准、结清）、
@@ -56,9 +56,9 @@ export function navGroups(me: NavMe, inTopic: boolean, hrNav: HrNav): NavGroup[]
       // 年度预算一页（第二轮整理第 2 步）：原预算编制、预算控制、年度决算、预算参数都在页内。
       // 课题负责人的年度预算动作（申请延续、明细、预算期预算、调剂、提高上限）在课题页「预算」一栏办（第 3 步），原来成员看的年度档次、预算编制不再单独列。
       // 不在课题里的人边栏上没有「支出」，从这里进（只有「报销咨询」一栏）
-      // 经费卡是「项目」页的第二栏，纵览里另列一项直达（#256：财务岗找不到经费卡）
+      // 经费卡和结清都在「项目」页内，纵览里另列直达（#256：财务岗找不到经费卡；#388：结清通道不好找）
       // 改版第三块（12-16）：项目汇总（/s-fund）、资源汇总（/s-res）撤掉，旧地址跳到项目页、库页（movedRoute）
-      more: keep(!s.canUse && ['/requests', t('单据')], s.seesCards && ['/funds/cards', t('经费卡')], ['/track', t('在途事项')]) },
+      more: keep(!s.canUse && ['/requests', t('单据')], s.seesCards && ['/funds/cards', t('经费卡')], s.seesCards && ['/funds/settle', t('结清')], ['/track', t('在途事项')]) },
     { key: 'center', label: t('中心'), home: '/s-center', title: t('中心纵览'), note: '',
       // 任务一页两栏：任务、群通知记录（第 5 步）。财务人事会议（0324）只给参会人（中心负责人、财务岗、秘书岗），按 api.finmeet_navigation
       pages: keep(['/council', t('联席会议')], !!me.finmeet && ['/finmeet', t('财务人事会议')], ['/members', t('考核')], ['/courses', t('课程')], ['/tasks', t('任务')]),
@@ -245,7 +245,7 @@ export function sideNav(me: NavMe, inTopic: boolean, hrNav: HrNav): SideItem[] {
   return [
     { key: 'home', label: t('首页'), href: '/', own: [], children: kids(kid(true, '/tasks', t('任务'))) },
     { key: 'research', label: t('研究'), href: '/research', own: ['/research'],
-      children: kids(kid(true, '/research', t('目录')), kid(true, '/iterate', t('迭代')), kid(true, '/apply', t('立项')), kid(true, '/s-research', t('纵览'))) },
+      children: kids(kid(true, '/research', t('目录')), kid(true, '/iterate', t('迭代')), kid(true, '/apply', t('立项')), kid(s.seesThesis, '/thesis-overview', t('毕业论文')), kid(true, '/s-research', t('纵览'))) },
     { key: 'outcome', label: t('成果'), href: '/outcome', own: [],
       children: kids(kid(true, '/outcome', t('全部')), kid(true, '/promotion', t('宣传')), kid(true, '/paper-post', t('论文')), kid(true, '/parallel-report', t('报备'))) },
     { key: 'meet', label: t('会议'), href: '/council', own: ['/s-center'],

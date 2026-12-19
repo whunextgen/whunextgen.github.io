@@ -30,6 +30,7 @@ const TokenSystem = lz(() => import('./token'), 'TokenSystem');
 const PromotionPage = lz(() => import('./pages/Promotion'), 'PromotionPage');
 const PaperPostPage = lz(() => import('./pages/PaperPost'), 'PaperPostPage');
 const ParallelReportPage = lz(() => import('./pages/ParallelReport'), 'ParallelReportPage');
+const ThesisOverviewPage = lz(() => import('./thesisOverview'), 'ThesisOverviewPage');
 const People = lz(() => import('./pages/People'), 'People');
 const PathPage = lz(() => import('./path'), 'PathPage');
 const IteratePage = lz(() => import('./iterate'), 'IteratePage');
@@ -198,6 +199,7 @@ export function LegacyPage({ route, shell }: { route: string; shell: ShellState 
     : current === '/promotion' ? <PromotionPage me={me} />
     : current === '/paper-post' ? <PaperPostPage me={me} seq={arg || undefined} />
     : current === '/parallel-report' ? <ParallelReportPage me={me} />
+    : current === '/thesis-overview' ? <ThesisOverviewPage />
     : current === '/research' ? <ResearchDir me={me} {...(researchRoute(route) ?? { tab: 'dir', arg: '' })} />
     : current === '/s-research' ? <ResearchSummary me={me} />
     : current === '/outcome' ? <MilestonesPage me={me} />

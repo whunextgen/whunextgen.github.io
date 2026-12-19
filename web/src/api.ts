@@ -311,6 +311,7 @@ export interface ReqEvent { id: string; request_id: string; at: string; kind: st
 export interface Person { id: string; name: string; no: string | null; kind: Kind | 'external' | null; status: 'active' | 'offroll' | 'left' | 'pending' | 'ignored';
   ignore_note?: string | null; ignored_at?: string | null; ignored_by_name?: string | null;
   joined_on: string | null; left_on: string | null; edu: string | null; school: string | null; direction: string | null; mentor: string | null; note: string | null;
+  work_mode: 'online' | 'offline' | null;
   user_id: string | null; account_name: string | null; account_active: boolean | null; has_feishu: boolean; has_pay: boolean; updated_at: string;
   units?: { id: string; code: string; name: string; layer: string; joined_on: string }[]; trials?: { id: string; project_id: string; code: string; name: string; end_on: string }[];
   organizes?: { code: string; name: string }[]; away_since?: string | null; term_late?: number | null }
