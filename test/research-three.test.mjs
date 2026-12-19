@@ -99,8 +99,12 @@ assert.ok(ME.中心助理.perms.includes('budget.evaluate') && !ME.成员.perms.
 const hrNav = { manage: false, recruit: false, calendar: false, onboarding: false, personnel: false, exits: false };
 for (const [k, me] of Object.entries(ME)) {
   const g = nav.navGroups(me, k === '课题负责人' || k === '单元负责人', hrNav).find((x) => x.key === 'research');
-  assert.deepEqual(g.pages, [['/research', '研究目录'], ['/iterate', '迭代'], ['/outcome', '成果']], `${k}：研究组边栏三项`); n++;
-  for (const [, l] of g.pages) { assert.ok(l.length <= 4 && !/与|管理/.test(l), `${k}：「${l}」一个词`); n++; }
+  const seesThesis = me.perms.includes('people.manage');
+  const pages = seesThesis
+    ? [['/research', '研究目录'], ['/iterate', '迭代'], ['/outcome', '成果'], ['/thesis-overview', '毕业论文总览']]
+    : [['/research', '研究目录'], ['/iterate', '迭代'], ['/outcome', '成果']];
+  assert.deepEqual(g.pages, pages, `${k}：研究组边栏${seesThesis ? '四项（毕业论文总览只给中心负责人和有人员维护权限的人）' : '三项'}`); n++;
+  for (const [to, l] of g.pages) { if (to !== '/thesis-overview') { assert.ok(l.length <= 4 && !/与|管理/.test(l), `${k}：「${l}」一个词`); n++; } }
   const all = [...g.pages, ...g.more].map(([to]) => to);
   for (const old of ['/biweekly', '/select', '/milestones']) { assert.ok(!all.includes(old), `${k}：研究组不再单列 ${old}`); n++; }
   assert.deepEqual(g.more.map(([to]) => to), ['/apply', '/promotion', '/paper-post', '/parallel-report'], `${k}：研究纵览「本组的页」另列立项和成果页进的三页`); n++;

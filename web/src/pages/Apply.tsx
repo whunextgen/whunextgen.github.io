@@ -129,10 +129,14 @@ export function UnitApplyCard({ me, onChange, focus }: { me: Me; onChange?: () =
       { name: 'members', label: t('拟加入的成员（选填，成立后可再调整）'), type: 'multi', required: false, value: u?.member_ids ?? '',
         options: data.users.filter((x) => x.active && x.id !== me.id).sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((x): [string, string] => [x.id, x.name]) },
       // 毕业论文研究单元（0614）：新申请可直接标记，每人一个；已有标记的在研究单元主页基本项里改
-      ...(u ? [] : [{ name: 'thesis', label: t('作为本人的毕业论文研究单元（每人一个；硕士研究生标记的，所挂课题的负责人自动加入名单）'), type: 'check', required: false, value: 'false' } as Field])],
+      ...(u ? [] : [{ name: 'thesis', label: t('作为本人的毕业论文研究单元（在读硕士、博士研究生每人一个，不受成长路径身份和两个研究单元上限的限制；硕士研究生标记的，所挂课题的负责人自动加入名单）'), type: 'check', required: false, value: 'false' } as Field])],
     run: async (v) => {
-      const id = await rpc('propose_unit', { id: u?.id ?? null, parent: u?.parent_id ?? v.parent, name: v.name, meeting_on: v.meeting_on || null, minutes_on: v.minutes_on || null, note: v.note, members: v.members || null });
-      if (!u && v.thesis === 'true' && id) await rpc('set_unit_thesis', { unit: id, on: true });
+      // 毕业论文研究单元（0656）：新申请走 propose_thesis_unit，不受成长路径身份和两个研究单元上限的限制，提交后即标记
+      if (!u && v.thesis === 'true') {
+        await rpc('propose_thesis_unit', { parent: v.parent, name: v.name, meeting_on: v.meeting_on || null, minutes_on: v.minutes_on || null, note: v.note, members: v.members || null });
+        return;
+      }
+      await rpc('propose_unit', { id: u?.id ?? null, parent: u?.parent_id ?? v.parent, name: v.name, meeting_on: v.meeting_on || null, minutes_on: v.minutes_on || null, note: v.note, members: v.members || null });
     },
     extra: (v) => <UnitNameHint name={v.name ?? ''} thesis={v.thesis === 'true'} /> });
   const btn = (label: string, a: Act, cls = 'sm ghost') => <button className={a.danger ? `${cls} danger` : cls} onClick={() => setAct(a)}>{label}</button>;

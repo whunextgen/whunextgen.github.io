@@ -307,6 +307,14 @@ const D = await user('虚构中心负责人', 'director', 'ou_dir');
 const ET = (await one("insert into expense_type (name) values ('虚构耗材类') returning id")).id;
 assert.equal((await ti(P1)).can_issue, true, '课题一各行放完'); n++;
 await as(F, () => q('select issue_topic(2027, $1)', [P1]));
+// 议题 #344：核算完成的课题，核算表里各行灰着、没有「拆分」，行尾写明先在工具栏「…」里撤回核算（核算按整年，0640，行上不另给按钮）
+FIX = await views(F);
+const h4i = page(me, '04');
+const lineRows = (id) => [...h4i.matchAll(new RegExp(`<tr[^>]*data-line="${id}"[^>]*>([\\s\\S]*?)</tr>`, 'g'))].map((m) => m[1]);
+assert.ok(lineRows(L1).length > 0 && lineRows(L1).every((r) => !r.includes('>拆分<')), '#344：核算完成的行不能拆分'); n++;
+assert.ok(lineRows(L1).some((r) => r.includes('data-issued-lock="1"') && r.includes('已核算完成，改项目·科目或拆分先在工具栏「…」里撤回核算（整年）')), '#344：核算完成的行写明先撤回核算'); n++;
+assert.ok(lineRows(L4).every((r) => !r.includes('data-issued-lock')), '#344：没核算完成的课题不提示'); n++;
+assert.ok(!page(ro, '04').includes('data-issued-lock'), '#344：没有核算权限的不给撤回核算'); n++;
 const avKA = async () => Number((await one('select avail($1, $2) v', [KA, S.equip])).v);
 const spKA = async () => Number((await one('select card_spent($1) v', [KA])).v);
 const [av0, sp0] = [await avKA(), await spKA()];

@@ -64,7 +64,11 @@ export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards
   const issuedOf = new Map(topics.map((tv) => [tv.project_id, tv]));
   // 评定完成后（fixed）已核算完成的课题先撤回核算再改；登记学校下达后（issued）复盘调增的行照常补放
   // 学校驳回后待重放的行（0641）：所在课题已核算完成也可以放、驳回
-  const locked = (l: LineExec) => !editable || !!l.rejected_at || (y.stage === 'fixed' && !l.school_hold && !!issuedOf.get(topicOf(l)?.id ?? '')?.issued_at);
+  const issuedLock = (l: LineExec) => y.stage === 'fixed' && !l.rejected_at && !l.school_hold && !!issuedOf.get(topicOf(l)?.id ?? '')?.issued_at;
+  const locked = (l: LineExec) => !editable || !!l.rejected_at || issuedLock(l);
+  // 议题 #344：核算完成后行是灰的，「拆分」也没了；在行上写明要先撤回核算。核算按整年（0640），撤回在工具栏「…」里，行上不另给按钮
+  const lockedNote = (l: LineExec) => editable && issuedLock(l) && <span className="blk" data-issued-lock="1">
+    <span className="sub2">{t('已核算完成，改项目·科目或拆分先在工具栏「…」里撤回核算（整年）')}</span></span>;
 
   // 已保存的放法：同一项目·科目合成一份（挂了卡的写卡号）
   const saved = useMemo(() => {
@@ -287,6 +291,7 @@ export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards
           {!dis && all.length > 1 && <button className="ghost sm" onClick={() => dropPart(l, i)} title={t('去掉这一份')}>{t('去掉')}</button>}
           {k === 0 && !dis && <button className="ghost sm" onClick={() => split(l)}>{t('拆分')}</button>}
           {k === 0 && editable && y.stage === 'fixed' && !dis && <button className="ghost sm" onClick={() => rejectAct(l)}>{t('驳回')}</button>}
+          {k === 0 && lockedNote(l)}
         </div></td>
       </tr>));
   };
