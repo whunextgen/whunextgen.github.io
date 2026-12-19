@@ -30,6 +30,10 @@ const apiMock = {
   rpc: () => Promise.resolve(null),
   subjectsOf: () => [], prefetch: () => {}, view: () => Promise.resolve([]), list: (v) => (Array.isArray(v) ? v : []),
   ApiError: class extends Error {}, personLabel: (x) => String(x?.name ?? x ?? ''),
+  queryClient: {
+    getQueryCache: () => ({ subscribe: () => () => {} }),
+    refetchQueries: () => Promise.resolve(),
+  },
 };
 const cache = new Map();
 function load(file) {
