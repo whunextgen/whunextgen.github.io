@@ -200,13 +200,13 @@ begin
   if not found or m.guest_id is distinct from app_uid() then raise exception '面谈由本人改约' using errcode = '42501'; end if;
   if m.status <> 'booked' then raise exception '这次面谈已办结或已取消'; end if;
   if m.rebooked_at is not null then raise exception '面谈只能改约一次'; end if;
-  if now() > m.created_at + make_interval(days => dmeet_rebook_days()) then raise exception '已过改约期限（排定后 % 天内）', dmeet_rebook_days(); end if;
-  if now() >= m.starts_at then raise exception '面谈已开始，不能改约'; end if;
+  if app_now() > m.created_at + make_interval(days => dmeet_rebook_days()) then raise exception '已过改约期限（排定后 % 天内）', dmeet_rebook_days(); end if;
+  if app_now() >= m.starts_at then raise exception '面谈已开始，不能改约'; end if;
   begin st := p_start::timestamptz; exception when others then raise exception '时间格式有误'; end;
   if not exists (select 1 from dmeet_free(m.host_id, m.guest_id, fr, fr + make_interval(days => dmeet_window_days()), m.minutes, m.id) x where x = st) then
     raise exception '所选时间不是空闲的可预约时段，请重新选择';
   end if;
-  update dmeet set starts_at = st, rebooked_at = now() where id = p_meet;
+  update dmeet set starts_at = st, rebooked_at = app_now() where id = p_meet;
   select t.title into tl from director_task_item i join director_task t on t.id = i.task_id where i.id = m.item_id;
   perform notify_user_link(m.host_id, format('%s 已将面谈（主线任务「%s」）改约至 %s（北京时间）。', (select name from app_user where id = m.guest_id), coalesce(tl, '—'),
     to_char(st at time zone 'Asia/Shanghai', 'MM-DD HH24:MI')), '#/tasks/meet', '查看面谈');
@@ -239,11 +239,11 @@ create or replace view api.dmeet_setting as
 create or replace view api.dmeet_slot as
   select s.id, s.host_id, s.dow, s.start_min, s.end_min from dmeet_slot s where app_uid() is not null;
 create or replace view api.dmeet_busy as
-  select m.host_id, m.starts_at, m.minutes from dmeet m where m.status = 'booked' and m.starts_at > now() - interval '1 day' and app_uid() is not null;
+  select m.host_id, m.starts_at, m.minutes from dmeet m where m.status = 'booked' and m.starts_at > app_now() - interval '1 day' and app_uid() is not null;
 create or replace view api.dmeet as
   select m.id, m.item_id, t.title, i.due_at as task_due_at, m.host_id, h.name as host_name, m.guest_id, g.name as guest_name, m.starts_at, m.minutes, m.status,
          m.rebooked_at, m.created_at, m.created_at + make_interval(days => dmeet_rebook_days()) as rebook_until,
-         (m.guest_id = app_uid() and m.status = 'booked' and m.rebooked_at is null and now() <= m.created_at + make_interval(days => dmeet_rebook_days()) and now() < m.starts_at) as can_rebook,
+         (m.guest_id = app_uid() and m.status = 'booked' and m.rebooked_at is null and app_now() <= m.created_at + make_interval(days => dmeet_rebook_days()) and app_now() < m.starts_at) as can_rebook,
          m.close_note, m.closed_at
   from dmeet m join app_user h on h.id = m.host_id join app_user g on g.id = m.guest_id
   left join director_task_item i on i.id = m.item_id left join director_task t on t.id = i.task_id
@@ -255,17 +255,17 @@ create or replace view todo_src_w_dmeet as
   select u.uid as user_id, 'w_dmeet'::text as kind, 'dmeet'::text as obj_kind, m.id as obj_id,
          format('面谈：%s（北京时间）%s，主线任务「%s」逾期跟进', to_char(m.starts_at at time zone 'Asia/Shanghai', 'MM-DD HH24:MI'),
                 case when u.uid = m.host_id then '与' || g.name else '与' || h.name end, coalesce(t.title, '—')) as title,
-         '#/tasks/meet'::text as link, m.created_at as since, (m.starts_at at time zone 'Asia/Shanghai')::date as due
+         '#/tasks/meet'::text as link, app_now() as since, (m.starts_at at time zone 'Asia/Shanghai')::date as due
   from dmeet m join app_user h on h.id = m.host_id join app_user g on g.id = m.guest_id
   left join director_task_item i on i.id = m.item_id left join director_task t on t.id = i.task_id
   cross join lateral (values (m.host_id), (m.guest_id)) u(uid)
-  where m.status = 'booked' and m.starts_at + make_interval(mins => m.minutes) > now()
+  where m.status = 'booked' and m.starts_at + make_interval(mins => m.minutes) > app_now()
   union all
   select t.assigner_id, 'w_dmeet_slot', 'director_task', t.id,
          format('主线任务「%s」有 %s 人逾期待安排面谈，没有空闲的可预约时段：请添加时段', t.title, count(*)), '#/tasks/meet', min(i.overdue_at), null::date
   from director_task_item i join director_task t on t.id = i.task_id
   where d_param_bool('dmeet_on', false) and i.status in ('overdue', 'missed') and t.overdue = 'meet' and t.assigner_id is not null
-    and i.overdue_at >= now() - make_interval(days => dmeet_window_days())
+    and i.overdue_at >= app_now() - make_interval(days => dmeet_window_days())
     and not exists (select 1 from dmeet m where m.item_id = i.id and m.status <> 'cancelled')
   group by t.assigner_id, t.id, t.title;
 insert into todo_kind (kind, tag, tone, go, sort, daily) values

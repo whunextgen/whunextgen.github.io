@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { personLabel, rpc, useViews, type Me, type PeoplePick, type PersonPick, type Project, type ResearchUnit } from './api';
+import { personLabel, rpc, useViews, type Me, type PeoplePick, type PersonPick, type Project, type ProjectMember, type ResearchUnit } from './api';
 import { ActionDialog, Badge, Empty, Loading, day, type Field } from './ui';
 import { SelectionRoster } from './SelectionRoster';
 import { ResearchIntro } from './ResearchIntro';
@@ -68,10 +68,12 @@ function TrialItem({ tv, setAct, mentors, units = [] }: { tv: Trial; setAct: (a:
 
 // inDir：放在研究目录「双选」一栏里（第二轮整理第 4 步，原 #/select），大标题由研究目录给，这里不再出
 export function SelectPage({ me, inDir }: { me: Me; inDir?: boolean }) {
-  const { data, error, reload } = useViews<{ rec: Recruit[]; ints: Interest[]; trials: Trial[]; people: PeoplePick[]; persons: PersonPick[]; units: ResearchUnit[] }>(
-    { rec: ['recruit'], ints: ['recruit_interest'], trials: ['trial'], people: ['people_pick'], persons: ['person_pick'], units: ['research_unit'] });
+  const { data, error, reload } = useViews<{ rec: Recruit[]; ints: Interest[]; trials: Trial[]; people: PeoplePick[]; persons: PersonPick[]; units: ResearchUnit[]; members: ProjectMember[] }>(
+    { rec: ['recruit'], ints: ['recruit_interest'], trials: ['trial'], people: ['people_pick'], persons: ['person_pick'], units: ['research_unit'], members: ['project_member'] });
   const [act, setAct] = useState<Act | null>(null);
   const [only, setOnly] = useState(false);
+  const [openIntro, setOpenIntro] = useState<Record<string, boolean>>({});
+  const [openMembers, setOpenMembers] = useState<Record<string, boolean>>({});
   if (!data) return <Loading error={error} />;
   const people = [...data.people].sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((p): [string, string] => [p.id, p.name]);
   const persons = [...data.persons].filter((p) => ['intern', 'assistant'].includes(p.rank ?? 'intern')).sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((p): [string, string] => [p.id, personLabel(p)]);
@@ -92,7 +94,14 @@ export function SelectPage({ me, inDir }: { me: Me; inDir?: boolean }) {
   const Card = ({ r }: { r: Recruit }) => (
     <div style={{ padding: '10px 0', borderTop: '1px solid var(--line)' }}>
       <div><b>{t('{0}「{name}」', { 0: r.layer === 'big' ? t('课题') : t('研究单元'), name: r.name })}</b> <span className="sub2">{r.code} {tn('· 负责人 {0}{1} · 成员 {members} 人', { 0: r.owner_name ?? '—', 1: r.owner_scholar_url && <> <a href={r.owner_scholar_url} target="_blank" rel="noreferrer">{t('学术主页')}</a></>, members: r.members })}{r.layer === 'big' && t('（含下属研究单元，已去重；直属 {direct_members} 人）', { direct_members: r.direct_members })}</span></div>
-      {r.intro && <ResearchIntro text={r.intro} />}
+      <div className='ir-acts' style={{ alignItems: 'center', marginTop: 4 }}>
+        {r.intro && <button className='sm ghost' onClick={() => setOpenIntro((s) => ({ ...s, [r.id]: !s[r.id] }))}>{openIntro[r.id] ? t('收起介绍') : t('展开介绍')}</button>}
+        {r.layer === 'paper' && <button className='sm ghost' onClick={() => setOpenMembers((s) => ({ ...s, [r.id]: !s[r.id] }))}>{t('成员（{n} 人）', { n: r.members })}</button>}
+      </div>
+      {r.intro && openIntro[r.id] && <ResearchIntro text={r.intro} />}
+      {r.layer === 'paper' && openMembers[r.id] && (data.members.filter((m) => m.project_id === r.id && !m.left_on).length > 0
+        ? <ul className='path-hist' style={{ margin: '2px 0' }}>{data.members.filter((m) => m.project_id === r.id && !m.left_on).map((m) => <li key={m.id}><a href={`#/profile/${m.person_id}`}>{m.person_name || m.user_name}</a>{!m.linked && <span className='sub2'>{t('（未登录）')}</span>}</li>)}</ul>
+        : <div className='sub2' style={{ marginLeft: 0 }}>{t('名单暂无成员。')}</div>)}
       {r.snapshot && <div className="sub2" style={{ marginLeft: 0 }}>{t('最新阶段稿：')}<SnapshotOpen snap={{ id: r.snapshot.id, link: r.snapshot.link, title: r.name, seq: r.snapshot.seq }} label={tn('第 {seq} 次（{0} 起一期）', { seq: r.snapshot.seq, 0: day(r.snapshot.period_start) })} /></div>}
       {r.queries.length > 0 && <div style={{ marginTop: 4 }}>{tn('还没回应的质疑 {open_queries} 条，回应它们可以加入质疑小队：', { open_queries: r.open_queries })}
         <ul className="path-hist" style={{ margin: '2px 0' }}>{r.queries.map((x) => <li key={x.id}><a href={`#/query/${x.id}`}>{x.axis}{t('：')}{x.body}</a></li>)}</ul></div>}

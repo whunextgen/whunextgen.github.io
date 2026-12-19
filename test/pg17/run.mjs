@@ -27,10 +27,15 @@ const run = (f) => new Promise((ok) => {
 });
 
 const results = [];
+const esc = (s) => String(s).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
 const report = (r) => {
   results.push(r);
   console.log(`${r.code === 0 ? 'PASS' : 'FAIL'} ${r.f} (${(r.ms / 1000).toFixed(1)}s)`);
-  if (r.code !== 0) console.log(r.out.split('\n').filter(Boolean).slice(-15).map((l) => '   | ' + l).join('\n'));
+  if (r.code !== 0) {
+    const tail = r.out.split('\n').filter(Boolean).slice(-15).join('\n');
+    console.log(tail.split('\n').map((l) => '   | ' + l).join('\n'));
+    console.log(`::error file=${r.f},title=pg17 failure::${esc(`FAIL ${r.f}\n${tail}`)}`);
+  }
 };
 for (const f of first) report(await run(f));
 let next = 0;
