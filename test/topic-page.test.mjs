@@ -133,7 +133,8 @@ assert.ok(sp.includes('id="sec-spend"') && sp.includes('提交支出申请') && 
 const un = topic(ME.课题负责人, T1, 'units');
 assert.ok(un.includes('id="sec-units"') && un.includes(`href="#/unit/${U1}"`) && un.includes('在招募') && un.includes('href="#/research/apply/new"') && un.includes('>申请研究单元<'), '研究单元：列表、主页链接、在招募、申请研究单元'); n++;
 const pe = topic(ME.课题负责人, T1, 'people');
-for (const s of ['id="sec-members"', 'id="sec-assets"', '直属成员', '设备', '>新增成员<']) { assert.ok(pe.includes(s), `成员有「${s}」`); n++; }
+for (const s of ['id="sec-members"', 'id="sec-assets"', '直属成员', '设备']) { assert.ok(pe.includes(s), `成员有「${s}」`); n++; }
+assert.ok(!pe.includes('>新增成员<'), '课题成员页不再直接新增成员'); n++;
 // 课题链接都由 topicHref 生成
 assert.equal(nav.topicHref(T1), `#/topic/${T1}`); n++;
 assert.equal(nav.topicHref(T1, 'overview', 2026), `#/topic/${T1}/2026`); n++;
