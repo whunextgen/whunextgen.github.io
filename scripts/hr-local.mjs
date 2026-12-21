@@ -139,8 +139,12 @@ export async function startLocal({port=5180,dataDir,simulateLogin=false,gmailSet
     return send(res,404,{error:'未知接口'});
    }
    if(req.method!=='GET')return send(res,405,{error:'不支持此方法'});
-   const dist=resolve(root,'web/dist');const pathname=decodeURIComponent(url.pathname);const file=pathname==='/'?resolve(dist,'index.html'):resolve(dist,'.'+pathname);
-   if(file!==dist&&!file.startsWith(dist+'/'))return send(res,403,{error:'非法路径'});
+   const dist=resolve(root,'web/dist');
+   const pathname=decodeURIComponent(url.pathname);
+   const requested=resolve(dist,'.'+pathname);
+   if(requested!==dist&&!requested.startsWith(dist+'/'))return send(res,403,{error:'非法路径'});
+   // NAS 前端使用真实路径。页面直达和刷新需要返回入口，静态资源仍按文件路径读取。
+   const file=extname(pathname)?requested:resolve(dist,'index.html');
    try {let data=await readFile(file);if(extname(file)==='.html')data=Buffer.from(data.toString().replace('<body>',`<body><div style="background:#f3e7bb;padding:7px 16px;font:13px system-ui;text-align:center">本地测试 · ${gmailSetupEnabled?'Gmail连接测试，可能包含真实邮件':simulateLogin?'纯虚构隔离数据':'含本机人员数据'} · 请核对连接配置　<a href="/__local">切换办理身份</a></div>`));res.writeHead(200,{'content-type':TYPES[extname(file)]||'application/octet-stream'});res.end(data);}
    catch{return send(res,404,{error:'请先在 web 目录执行 npm run build'});}
   }catch(e){send(res,e.code==='42501'?403:400,{error:e.message});}
