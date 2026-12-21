@@ -1,8 +1,15 @@
 import { routeHash } from '../../bridge';
 import {extractPortalMail,testPortalMailAi,type MailAiConfig} from './portal-extract';
+import {
+  clearDeepSeekSettings,
+  DEEPSEEK_DEFAULT_MODEL,
+  readDeepSeekSettings,
+  validateDeepSeekSettings,
+  writeDeepSeekSettings,
+} from './mail-ai-settings';
 import {InvitationDefaults, defaultInvitation, invitationEntry} from './InvitationDefaults';
 import {ScreenedInvitations} from './ScreenedInvitations';
-import {useState,useEffect,useRef,type ReactNode} from 'react';
+import {useState,useEffect,useRef,type FormEvent,type ReactNode} from 'react';
 import {useViews,rpc,type Me} from '../../api';
 import {Loading,can} from '../../ui';
 import {type Row,f,KIND,time,useActions} from './shared';
@@ -22,12 +29,35 @@ export function Talent({me}:{me:Me}){
  const {data,error,reload}=useViews<{talents:Row[];mails:Row[];files:Row[];templates:Row[];defaults:Row[];invitations:Row[]}>({talents:['hr_talent'],mails:['hr_mail'],files:['hr_mail_attachment'],templates:['hr_template'],defaults:['hr_invitation_default'],invitations:['hr_invitation']});
  const params=new URLSearchParams(routeHash().split('?')[1]||'');
  const [tab,setTab]=useState(params.get('tab')||'talent'),[selected,setSelected]=useState(params.get('case')||''),[search,setSearch]=useState(''),[filter,setFilter]=useState(''),[category,setCategory]=useState(''),[source,setSource]=useState(''),[jobs,setJobs]=useState<Row|null>(null),[jobError,setJobError]=useState(''),[schema,setSchema]=useState(''),[editing,setEditing]=useState<Row|null|undefined>(),[link,setLink]=useState('');
- const [provider,setProvider]=useState<MailAiConfig['provider']>('deepseek');
+ const [deepSeekSettings,setDeepSeekSettings]=useState(()=>{
+  try{return readDeepSeekSettings(window.localStorage,me.id);}
+  catch{return null;}
+ });
+ const [settingsOpen,setSettingsOpen]=useState(false);
+ const [settingsKey,setSettingsKey]=useState('');
+ const [settingsModel,setSettingsModel]=useState(()=>deepSeekSettings?.model||DEEPSEEK_DEFAULT_MODEL);
+ const [aiError,setAiError]=useState('');
  const [providerResult,setProviderResult]=useState('');
- const providerName=provider==='deepseek'?'DeepSeek':'TokRouter';
+ const [extractProgress,setExtractProgress]=useState('');
+ const [extractFailures,setExtractFailures]=useState<{id:string;subject:string;error:string}[]>([]);
+ const [testing,setTesting]=useState(false);
+ const keyInput=useRef<HTMLInputElement>(null);
+ const providerName='DeepSeek';
  const [showGmailSetup,setShowGmailSetup]=useState(false);
  const [page,setPage]=useState(1),[completion,setCompletion]=useState('open');
  useEffect(()=>setPage(1),[tab,search,filter,category,source,completion]);
+ useEffect(()=>{
+  try{
+   const next=readDeepSeekSettings(window.localStorage,me.id);
+   setDeepSeekSettings(next);
+   setSettingsModel(next?.model||DEEPSEEK_DEFAULT_MODEL);
+   setSettingsKey('');
+  }catch{
+   setDeepSeekSettings(null);
+   setSettingsModel(DEEPSEEK_DEFAULT_MODEL);
+   setSettingsKey('');
+  }
+ },[me.id]);
  const [syncing,setSyncing]=useState(false),[extracting,setExtracting]=useState(false),[batchResult,setBatchResult]=useState('');
  const syncPending=jobs?.jobs?.some((job:Row)=>job.id==='sync'&&(job.requested_at||job.state==='running'));
  const {current:syncState}=useRef({pending:false});
@@ -102,37 +132,111 @@ export function Talent({me}:{me:Me}){
  const linkedMails=tv?data.mails.filter(x=>x.related_talent_id===tv.id):[];
 
  const fileButtons=(files:Row[])=><div className="talent-files">{files.map(file=><button className="ghost sm" key={file.id} onClick={()=>a.run(()=>openAttachment(file.id))}>{file.mime==='application/pdf'?'PDF':t('附件')} · {file.filename} · {Math.ceil(file.bytes/1024)} KB ↓</button>)}</div>;
- const providerFields=()=>[f('apiKey',providerName+' Key',{type:'password'}),
-  f('model',t('模型 ID'),{value:provider==='deepseek'?'deepseek-flash':''})];
- const providerConfig=(values:Record<string,string>):MailAiConfig=>({provider,apiKey:values.apiKey.trim(),model:values.model.trim()});
- const testProvider=()=>a.setAct({
-  title:t('测试 {name} 抽取',{name:providerName}),
-  hint:t('测试只发送一封系统生成的虚构邮件，用于验证连通性和抽取结果。'),
-  fields:providerFields(),
-  run:async values=>{
-   setProviderResult('');
-   const result=await testPortalMailAi(providerConfig(values));
-   setProviderResult(t('{name} · {model} 测试通过',{name:providerName,model:result.model}));
+ const deepSeekConfig:MailAiConfig|undefined=deepSeekSettings
+  ? {provider:'deepseek',apiKey:deepSeekSettings.apiKey,model:deepSeekSettings.model}
+  : undefined;
+ const saveDeepSeekSettings=(event:FormEvent<HTMLFormElement>)=>{
+  event.preventDefault();
+  const next=validateDeepSeekSettings({
+   apiKey:settingsKey.trim()||deepSeekSettings?.apiKey||'',
+   model:settingsModel,
+  });
+  if(!next){
+   setAiError(t('请检查 DeepSeek Key 和模型 ID。'));
+   return;
   }
- });
- const portalExtract=(mailIds:string[])=>a.setAct({
-  title:t('使用 {name} 抽取',{name:providerName}),
-  hint:t('密钥仅用于本次抽取。对应邮件正文和可读取的 PDF 或 TXT 附件文字会发送给 {name}。',{name:providerName}),
-  fields:providerFields(),
-  run:async values=>{
-   let processed=0;
-   let failure='';
-   for(const id of mailIds){
+  try{
+   writeDeepSeekSettings(window.localStorage,me.id,next);
+   setDeepSeekSettings(next);
+   setSettingsKey('');
+   setSettingsModel(next.model);
+   setAiError('');
+   setProviderResult(t('DeepSeek 配置已保存在本机。'));
+  }catch{
+   setAiError(t('浏览器没有保存权限。请允许此站点保存本机设置后再试。'));
+  }
+ };
+ const removeDeepSeekSettings=()=>{
+  try{
+   clearDeepSeekSettings(window.localStorage,me.id);
+   setDeepSeekSettings(null);
+   setSettingsKey('');
+   setSettingsModel(DEEPSEEK_DEFAULT_MODEL);
+   setAiError('');
+   setProviderResult(t('已删除本机 DeepSeek Key。'));
+  }catch{
+   setAiError(t('删除本机 Key 失败，请检查浏览器存储权限。'));
+  }
+ };
+ const focusDeepSeekSettings=()=>{
+  setSettingsOpen(true);
+  requestAnimationFrame(()=>keyInput.current?.focus());
+ };
+ const testProvider=async()=>{
+  setAiError('');
+  setProviderResult('');
+  if(!deepSeekConfig){
+   focusDeepSeekSettings();
+   setAiError(t('先保存 DeepSeek Key，再测试连接。'));
+   return;
+  }
+  setTesting(true);
+  try{
+   const result=await testPortalMailAi(deepSeekConfig);
+   setProviderResult(t('DeepSeek · {model} 测试通过，可以开始抽取。',{model:result.model}));
+  }catch(error){
+   setAiError((error as Error).message);
+  }finally{
+   setTesting(false);
+  }
+ };
+ const portalExtract=async(mailIds:string[])=>{
+  if(extracting)return;
+  const uniqueIds=[...new Set(mailIds)].slice(0,5);
+  if(!uniqueIds.length){
+   setBatchResult(t('当前没有可以抽取的邮件。已完成或正文乱码的邮件请先处理。'));
+   setAiError('');
+   return;
+  }
+  if(!deepSeekConfig){
+   focusDeepSeekSettings();
+   setAiError(t('先保存 DeepSeek Key，再开始抽取。'));
+   setBatchResult('');
+   return;
+  }
+  setAiError('');
+  setProviderResult('');
+  setBatchResult('');
+  setExtracting(true);
+  let processed=0;
+  const failures:{id:string;subject:string;error:string}[]=[];
+  try{
+   for(const [index,id] of uniqueIds.entries()){
+    const subject=data.mails.find(mail=>mail.id===id)?.subject||t('无主题');
+    setExtractProgress(t('正在抽取第 {current}/{total} 封 · {subject}',{
+     current:index+1,total:uniqueIds.length,subject,
+    }));
     try{
-     await extractPortalMail(id,data.files.filter(file=>file.mail_id===id).map(file=>({id:file.id,mime:file.mime})),
-      providerConfig(values));
+     await extractPortalMail(
+      id,
+      data.files.filter(file=>file.mail_id===id).map(file=>({id:file.id,mime:file.mime})),
+      deepSeekConfig,
+     );
      processed++;
-    }catch(error){failure=(error as Error).message;break;}
+    }catch(error){
+     failures.push({id,subject,error:(error as Error).message});
+    }
    }
-   setBatchResult(failure?t('已处理 {0} 封。{1}',{0:processed,1:failure}):t('本批已处理 {0} 封',{0:processed}));
-   if(failure&&mailIds.length===1)throw Error(failure);
+   setExtractFailures(previous=>[...previous.filter(failure=>!uniqueIds.includes(failure.id)),...failures]);
+   setBatchResult(t('抽取结束，已处理 {done} 封，失败 {failed} 封。',{
+    done:processed,failed:failures.length,
+   }));
+   reload();
+  }finally{
+   setExtracting(false);
+   setExtractProgress('');
   }
- });
+ };
  const pendingMails=data.mails.filter(mail=>mail.analysis_state==='pending');
  const hasCorruptBody=(mail:Row)=>(String(mail.body).match(/\uFFFD/g)??[]).length>=2;
  const pendingIds=pendingMails.filter(mail=>!hasCorruptBody(mail)).slice(0,5).map(mail=>mail.id);
@@ -168,31 +272,86 @@ export function Talent({me}:{me:Me}){
 
  }).finally(()=>setSyncing(false));}}>{t('手动补拉')}</button></>;})()}
  </article>
- <article><b>{t('邮件资料抽取')}</b>
- {!jobs?.localActions&&<div className="acts">
-  <label>{t('抽取服务商')} <select value={provider} onChange={event=>{
-   setProvider(event.target.value==='tokrouter'?'tokrouter':'deepseek');
-   setProviderResult('');setBatchResult('');
-  }}><option value="deepseek">DeepSeek</option><option value="tokrouter">TokRouter</option></select></label>
-  <button type="button" className="ghost sm" onClick={testProvider}>{t('测试连接与抽取')}</button>
- </div>}
- {providerResult&&<p role="status">{providerResult}</p>}
- <p role="status">{extracting?t('正在抽取…'):batchResult||extractHint}</p>
- {!jobs?.localActions&&<button className="sm" disabled={!pendingIds.length} onClick={()=>portalExtract(pendingIds)}>{t('填写 Key 并抽取待处理邮件')}</button>}
- {backgroundExtract&&<button className="ghost sm" disabled={extracting} onClick={()=>a.setAct({
-  title:t('确认批量抽取'),hint:t('本批最多处理 5 封待抽取邮件，未匹配的邮件正文与可读取附件将交给后台配置的服务商。'),fields:[],
-  run:async()=>{setExtracting(true);try{
-   if(jobs?.manualExtract){const result=await hrRequest('/api/hr/mail-extract-batch',{});setBatchResult(t('本批已处理 {processed} 封，失败 {failed} 封', { processed: result.processed, failed: result.failed }));}
-   else{await rpc('hr_queue_mail_job',{kind:'extract'});setBatchResult(t('已加入抽取队列'));}
-  }finally{setExtracting(false);}}
- })}>{t('使用后台配置批量抽取')}</button>}</article></div></section>
+ <article className="talent-extraction-card">
+  <div className="top"><b>{t('邮件资料抽取 · DeepSeek')}</b>
+   <span className={deepSeekSettings?'talent-ai-state ready':'talent-ai-state'}>
+    {deepSeekSettings?t('Key 已保存在本机'):t('尚未配置')}
+   </span>
+  </div>
+  <p className="hint">{t('使用官方 DeepSeek API。正文和可读取的简历文字会发送给 DeepSeek，抽取结果供人事核对。模型不会自动决定筛选或发送邀约。')}</p>
+  <p className="hint"><a href="https://platform.deepseek.com/api_keys" target="_blank" rel="noreferrer">{t('获取官方 API Key')}</a> · <a href="https://api-docs.deepseek.com/quick_start/pricing" target="_blank" rel="noreferrer">{t('查看官方价格')}</a> · <a href="https://aicodelink.top/pricing" target="_blank" rel="noreferrer">{t('AICodeLink 价格')}</a></p>
+  <details open={settingsOpen} onToggle={event=>setSettingsOpen(event.currentTarget.open)}>
+   <summary>{deepSeekSettings?t('修改 DeepSeek 配置'):t('配置 DeepSeek')}</summary>
+   <form className="talent-ai-settings" onSubmit={saveDeepSeekSettings}>
+    <label className="field"><span>{t('DeepSeek API Key')}</span>
+     <input ref={keyInput} type="password" autoComplete="off" maxLength={512}
+      placeholder={deepSeekSettings?t('已保存，留空则保持当前 Key'):t('粘贴 DeepSeek API Key')}
+      value={settingsKey} onChange={event=>{setSettingsKey(event.target.value);setAiError('');}}/>
+    </label>
+    <label className="field"><span>{t('模型 ID')}</span>
+     <input value={settingsModel} maxLength={160} onChange={event=>{setSettingsModel(event.target.value);setAiError('');}}/>
+    </label>
+    <p className="hint">{t('默认使用 deepseek-flash。Key 只保存在当前浏览器，不发送到正则服务器保存。')}</p>
+    <div className="acts">
+     <button type="submit">{t('保存配置')}</button>
+     <button type="button" className="ghost" disabled={testing||extracting} onClick={()=>void testProvider()}>
+      {testing?t('正在测试…'):t('测试连接')}
+     </button>
+     {deepSeekSettings&&<button type="button" className="ghost" onClick={removeDeepSeekSettings}>{t('删除本机 Key')}</button>}
+    </div>
+   </form>
+  </details>
+  {aiError&&<p className="msg bad" role="alert">{aiError}</p>}
+  {providerResult&&<p className="msg" role="status">{providerResult}</p>}
+  <p role="status">{extractProgress||(extracting?t('正在抽取…'):batchResult||extractHint)}</p>
+  <div className="acts">
+   <button type="button" disabled={extracting} onClick={()=>void portalExtract(pendingIds)}>
+    {extracting?t('正在抽取…'):deepSeekSettings?t('抽取待处理邮件（{count}）',{count:pendingIds.length}):t('配置 DeepSeek 并抽取')}
+   </button>
+   {backgroundExtract&&<button type="button" className="ghost" disabled={extracting} onClick={()=>a.setAct({
+    title:t('确认后台批量抽取'),
+    hint:t('本批最多处理 5 封待抽取邮件，使用后台已配置的抽取服务。'),
+    fields:[],
+    run:async()=>{
+     setExtracting(true);
+     setBatchResult('');
+     try{
+      if(jobs?.manualExtract){
+       const result=await hrRequest('/api/hr/mail-extract-batch',{});
+       setBatchResult(t('本批已处理 {processed} 封，失败 {failed} 封。',{
+        processed:result.processed,failed:result.failed,
+       }));
+      }else{
+       await rpc('hr_queue_mail_job',{kind:'extract'});
+       setBatchResult(t('已加入后台抽取队列。'));
+      }
+      reload();
+     }finally{
+      setExtracting(false);
+     }
+    },
+   })}>{t('使用后台配置抽取')}</button>}
+  </div>
+  {extractFailures.length>0&&<section className="talent-extraction-errors" aria-label={t('抽取失败的邮件')}>
+   <h4>{t('有 {count} 封邮件抽取失败',{count:extractFailures.length})}</h4>
+   <ul>{extractFailures.map(failure=><li key={failure.id}>
+    <button type="button" className="ghost sm" onClick={()=>{setTab('mail');setSelected(failure.id);}}>
+     {failure.subject}
+    </button>
+    <span>{failure.error}</span>
+    <button type="button" className="ghost sm" disabled={extracting} onClick={()=>void portalExtract([failure.id])}>
+     {t('重试')}
+    </button>
+   </li>)}</ul>
+  </section>}
+ </article></div></section>
  <div className="talent-library-stack"><section className={'talent-library '+(tab==='talent'?'selected':'')}><button className="talent-library-open" onClick={()=>{setTab('talent');setSelected('');}}><span className="talent-symbol">{t('人')}</span><span><b>{t('人才库')}</b><small>{t('API 抽取与人工创建 · 人事确认筛选')}</small></span><strong>{data.talents.length}<small>{t('份档案')}</small></strong></button><div className="talent-library-foot"><span>{data.talents.filter(x=>x.state==='screening'&&!x.completed_at).length} {t('份等待筛选')}</span><button className="ghost sm" onClick={()=>setSchema(schema==='talent'?'':'talent')}>{t('查看字段')}</button><button className="ghost sm" onClick={()=>{setTab('talent');setSelected('');}}>{t('打开人才库 →')}</button></div></section>
  <section className={'talent-library '+(tab==='mail'?'selected':'')}><button className="talent-library-open" onClick={()=>{setTab('mail');setSelected('');}}><span className="talent-symbol">{t('邮')}</span><span><b>{t('邮件库')}</b><small>{t('Gmail 来源邮件 · 正文与简历原件')}</small></span><strong>{data.mails.length}<small>{t('封邮件')}</small></strong></button><div className="talent-library-foot"><span>{data.mails.filter(x=>x.analysis_state==='pending').length} {t('封等待API抽取')}</span><button className="ghost sm" onClick={()=>setSchema(schema==='mail'?'':'mail')}>{t('查看字段')}</button><button className="ghost sm" onClick={()=>{setTab('mail');setSelected('');}}>{t('打开邮件库 →')}</button></div></section></div>
  {schema&&<section className="card talent-schema"><div className="top"><h3>{schema==='mail'?t('邮件库'):t('人才库')}{t('字段')}</h3><button className="ghost sm" onClick={()=>setSchema('')}>{t('收起')}</button></div><dl>{(schema==='talent'?detailFields:[[t('邮件标识'),t('Message-ID，用于重复扫描去重')],[t('发件人与主题'),t('保留原始发件人与邮件主题')],[t('正文'),t('纯文本；HTML邮件转换为文本')],[t('附件'),t('简历原件、文件名、类型、大小')],[t('识别状态'),t('待识别 / 已生成资料 / 无关邮件')],[t('关联资料'),t('关联人才记录；补充材料保留来源')]]).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></section>}
  <div className="tabs">{[['talent',t('人才资料')],['screening',t('筛选名单')],['mail',t('来源邮件')],['templates',t('邀约模板')]].map(([key,title])=><button key={key} className={tab===key?'on':''} onClick={()=>{setTab(key);setSelected('');setSearch('');}}>{title}</button>)}</div>
  {tab==='screening'?<ScreenedInvitations talents={data.talents} templates={data.templates} defaults={data.defaults} onOpen={setSelected} onUpdated={reload} onConfigure={()=>setTab('templates')}/>:tab==='templates'?<section><InvitationDefaults kinds={kinds} templates={data.templates} defaults={data.defaults} onSaved={reload}/><div className="top"><h3>{t('邀约模板')}</h3><button onClick={()=>setEditing(null)}>{t('＋ 新建模板')}</button></div><p className="hint">{t('模板支持姓名、专用选时链接和二维码图片附件。发送时保留快照，修改模板不会改变已排队邮件。')}</p><div className="talent-grid">{data.templates.map(x=><article className="card" key={x.id}><div className="top"><span className="talent-tag">{KIND[x.kind]} · V{x.revision+1}</span><button className="ghost sm" onClick={()=>setEditing(x)}>{t('编辑模板')}</button></div><h3>{x.name}</h3><p className="talent-body">{x.body}</p>{fileButtons(data.files.filter(f=>(x.attachment_ids||[]).includes(f.id)))}</article>)}</div></section>:<>
  <div className="talent-filter">{tab==='talent'&&<select aria-label={t('完成状态')} value={completion} onChange={e=>setCompletion(e.target.value)}><option value="open">{t('未完成')}</option><option value="done">{t('已完成')}</option><option value="all">{t('全部记录')}</option></select>}<input aria-label={t('搜索人才或邮件')} placeholder={tab==='talent'?t('搜索姓名、邮箱、院校…'):t('搜索主题、发件人、正文…')} value={search} onChange={e=>setSearch(e.target.value)}/>{tab==='talent'&&<select aria-label={t('筛选人才状态')} value={filter} onChange={e=>setFilter(e.target.value)}><option value="">{t('全部状态')}</option>{Object.entries(states).map(([v,n])=><option key={v} value={v}>{n}</option>)}</select>}{tab==='talent'&&<select aria-label={t('筛选资料来源')} value={source} onChange={e=>setSource(e.target.value)}><option value="">{t('全部来源')}</option><option value="api">{t('API 入库')}</option><option value="manual">{t('人工创建')}</option><option value="import">{t('历史导入')}</option></select>}{tab==='talent'&&<select aria-label={t('筛选人才分类')} value={category} onChange={e=>setCategory(e.target.value)}><option value="">{t('全部申请分类')}</option>{categories.map(([v,n])=><option key={v} value={v}>{n}</option>)}</select>}<button className="ghost" onClick={reload}>{t('刷新')}</button></div>
- {pager}{tab==='talent'?<div className="talent-grid">{visible.map(x=><article key={x.id} className={'card talent-record '+(selected===x.id?'selected':'')}><div className="top"><span className="talent-tag">{CATEGORY[x.category]||t('其他申请')} · {KIND[x.kind]||t('岗位待补充')}</span><span>{states[x.state]}</span></div><h3>{x.name||t('姓名待核对')}{x.completed_at&&<small> {t('· 已完成')}</small>}</h3><p>{x.profile.school||t('院校待补充')}</p><p className="hint">{x.email||t('邮箱待核对')} · {['agent','api'].includes(x.source)?t('API抽取'):t('人工创建')}</p><p className="talent-summary">{x.profile.summary||x.reason||t('待核对正文和简历材料')}</p>{x.recommendation&&<span className="talent-suggestion">{recommendations[x.recommendation]} {t('· 仅供人事参考')}</span>}<button className="ghost" onClick={()=>setSelected(x.id)}>{t('查看资料与筛选 →')}</button></article>)}</div>:<div className="talent-grid">{visible.map(x=><article key={x.id} className="card talent-record"><div className="top"><span className="talent-tag">{{pending:t('待API抽取'),extracted:t('已生成人才资料'),ignored:t('已归类无关')}[String(x.analysis_state)]}</span><small>{time(x.received_at)}</small></div><h3>{x.subject||t('无主题')}</h3><p className="hint">{x.sender}</p><p className="talent-summary">{x.body}</p><p>{data.files.filter(f=>f.mail_id===x.id).length} {t('个附件')}</p><button className="ghost" onClick={()=>setSelected(x.id)}>{t('打开邮件原文 →')}</button>{x.conversation.length>1&&<details><summary>{x.conversation.length} {t('封往来邮件')}</summary>{x.conversation.map((mail:Row)=><p key={mail.id}><button className="ghost sm" onClick={()=>setSelected(mail.id)}>{mail.subject||t('无主题')} · {time(mail.received_at)}</button></p>)}</details>}</article>)}</div>}
+ {pager}{tab==='talent'?<div className="talent-grid">{visible.map(x=><article key={x.id} className={'card talent-record '+(selected===x.id?'selected':'')}><div className="top"><span className="talent-tag">{CATEGORY[x.category]||t('其他申请')} · {KIND[x.kind]||t('岗位待补充')}</span><span>{states[x.state]}</span></div><h3>{x.name||t('姓名待核对')}{x.completed_at&&<small> {t('· 已完成')}</small>}</h3><p>{x.profile.school||t('院校待补充')}</p><p className="hint">{x.email||t('邮箱待核对')} · {['agent','api'].includes(x.source)?t('API 抽取'):t('人工创建')}</p><p className="talent-summary">{x.profile.summary||x.reason||t('待核对正文和简历材料')}</p>{x.recommendation&&<span className="talent-suggestion">{recommendations[x.recommendation]} {t('· 仅供人事参考')}</span>}<button className="ghost" onClick={()=>setSelected(x.id)}>{t('查看资料与筛选 →')}</button></article>)}</div>:<div className="talent-grid">{visible.map(x=><article key={x.id} className="card talent-record"><div className="top"><span className="talent-tag">{{pending:t('待API抽取'),extracted:t('已生成人才资料'),ignored:t('已归类无关')}[String(x.analysis_state)]}</span><small>{time(x.received_at)}</small></div><h3>{x.subject||t('无主题')}</h3><p className="hint">{x.sender}</p><p className="talent-summary">{x.body}</p><p>{data.files.filter(f=>f.mail_id===x.id).length} {t('个附件')}</p><button className="ghost" onClick={()=>setSelected(x.id)}>{t('打开邮件原文 →')}</button>{x.conversation.length>1&&<details><summary>{x.conversation.length} {t('封往来邮件')}</summary>{x.conversation.map((mail:Row)=><p key={mail.id}><button className="ghost sm" onClick={()=>setSelected(mail.id)}>{mail.subject||t('无主题')} · {time(mail.received_at)}</button></p>)}</details>}</article>)}</div>}
  {pager}{!matching.length&&<section className="card talent-empty"><h3>{tab==='talent'?t('还没有人才资料'):t('还没有邮件')}</h3><p>{tab==='talent'?t('可以创建线下人才；邮件经后台API抽取后，也会在这里生成资料与筛选待办。'):t('连接Gmail扫描范围后，来源邮件将保存在这里。每天09:00拉取新邮件，后台API抽取失败的可人工核对后重试。')}</p></section>}
  </>}
  {(tab==='talent'||tab==='screening')&&tv&&<DetailDialog onClose={()=>setSelected('')}><section className="card talent-detail"><div className="top"><div><p className="eyebrow">CANDIDATE RECORD</p><h2>{tv.name||t('姓名待核对')}</h2></div><button className="ghost sm" onClick={()=>setSelected('')}>{t('关闭资料')}</button></div><p>{CATEGORY[tv.category]} · {KIND[tv.kind]} · {tv.email} · {tv.application_closed_at?t('面试已关闭'):states[tv.state]}</p><div className="acts"><button className="ghost" onClick={()=>a.setAct({title:tv.completed_at?t('恢复人才记录'):t('标记已完成'),hint:t('此标记仅归档人才资料；不代表录用，也不会结束正在办理的邀约、招录或入职。可在已完成列表恢复。'),fields:[],run:async()=>{await rpc('hr_complete_talent',{id:tv.id,completed:!tv.completed_at,revision:tv.revision});if(!tv.completed_at)setSelected('');}})}>{tv.completed_at?t('恢复为未完成'):t('标记已完成')}</button></div>{!tv.completed_at&&tv.state==='screening'&&<div className="acts"><button onClick={()=>decide(tv,true)}>{t('通过筛选并发送邀约')}</button><button className="ghost" onClick={()=>decide(tv,false)}>{t('通过筛选，不发邀约')}</button><button className="ghost" onClick={()=>editTalent(tv)}>{t('核对 / 补充资料')}</button><button className="ghost" onClick={()=>a.setAct({title:t('确认筛选不通过'),hint:t('这是人事决定，不会由模型建议自动执行，也不会自动向候选人发拒绝信。'),fields:[],run:()=>action('decline',tv)})}>{t('筛选不通过')}</button></div>}
@@ -224,7 +383,7 @@ export function Talent({me}:{me:Me}){
   title:t('修复邮件正文'),hint:t('请从 Gmail 原邮件复制完整正文。主题、附件和来源记录会保留。'),
   fields:[f('body',t('Gmail 原始正文'),{type:'area'})],run:v=>rpc('hr_repair_mail_body',{id:m.id,previous:m.body,body:v.body})
  })}>{t('修复邮件正文')}</button>}
- {!jobs?.localActions&&m.analysis_state==='pending'&&!hasCorruptBody(m)&&<button className="ghost" onClick={()=>portalExtract([m.id])}>{t('填写 Key 并抽取这封邮件')}</button>}
+ {m.analysis_state==='pending'&&!hasCorruptBody(m)&&<button type="button" className="ghost" disabled={extracting} onClick={()=>void portalExtract([m.id])}>{deepSeekSettings?t('用 DeepSeek 抽取这封邮件'):t('配置 DeepSeek 并抽取这封邮件')}</button>}
  {m.analysis_note&&<p className="msg">{m.analysis_note}</p>}{jobs?.manualExtract&&m.analysis_state!=='extracted'&&<button onClick={()=>a.setAct({
  title:t('确认抽取这封邮件'),
  hint:t('《{0}》的正文与可读取附件将交给后台配置的服务商。申请邮件抽取成功后可查看关联人才资料。', { 0: m.subject||t('无主题') }),

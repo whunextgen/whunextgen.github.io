@@ -51,12 +51,26 @@ export function ScreenedInvitations({talents, templates, defaults, onOpen, onUpd
   awaiting_slots:t('等待选时'),recruiting:t('已进入招录'),
  };
  const review = (type: 'send' | 'complete') => {
+  setError('');
+  if(!chosen.length){
+   setError(t('先勾选需要处理的人才。'));
+   return;
+  }
+  if(chosen.length>50){
+   setError(t('每次最多处理 50 人，请减少勾选后重试。'));
+   return;
+  }
+  if(type==='send'&&recipients.length!==chosen.length){
+   setError(t('已选人员中有资料不完整或缺少默认模板。请补齐资料或取消对应勾选。'));
+   return;
+  }
   setReviewed((type==='send'?recipients:chosen).map(talent=>({talent,template:templateFor(talent)})));
   setDialog(type);
  };
 
 
  async function generate() {
+  if(generating)return;
   setGenerating(true);
   setError('');
   try {
@@ -72,7 +86,7 @@ export function ScreenedInvitations({talents, templates, defaults, onOpen, onUpd
  }
 
  return <section className="card screening-lists">
-  <div className="top"><h3>{t('筛选名单')}</h3><button disabled={generating} onClick={()=>void generate()}>{generating?t('生成中…'):t('一键生成筛选名单')}</button></div>
+  <div className="top"><h3>{t('筛选名单')}</h3><button aria-busy={generating} onClick={()=>void generate()}>{generating?t('生成中…'):t('一键生成筛选名单')}</button></div>
   <p className="hint">{t('根据现有人才的筛选建议生成名单，缺少明确建议的人进入待筛查。发邀约和登记未通过均由人事确认。每次最多处理 50 人。')}</p>
   <details><summary>{t('查看筛选标准和提示词 ·')} {rules.version}</summary>
    <ul>{rules.criteria.map(rule=><li key={rule}>{rule}</li>)}</ul>
@@ -92,7 +106,7 @@ export function ScreenedInvitations({talents, templates, defaults, onOpen, onUpd
   {open.length===0?<p>{t('本名单暂无未完成人才。')}</p>:<>
    <div className="acts">
     <button className="ghost sm" onClick={()=>setSelected((list==='passed'?open.filter(talent=>eligibleToSend(talent)&&talent.kind!=='phd'):open).slice(0,50).map(talent=>talent.id))}>{list==='passed'?t('全选可发送人员（博士及直博单独勾选）'):t('全选（最多 50 人）')}</button>
-    <button className="ghost sm" disabled={!chosen.length} onClick={()=>setSelected([])}>{t('清空选择')}</button>
+    <button className="ghost sm" onClick={()=>setSelected([])}>{t('清空选择')}</button>
    </div>
    <div className="scroll"><table>
     <thead><tr><th>{t('选择')}</th><th>{t('人才')}</th><th>{t('岗位')}</th><th>{t('筛选依据')}</th><th>{t('办理状态')}</th>{list==='passed'&&<th>{t('邀约模板')}</th>}<th>{t('资料')}</th></tr></thead>
@@ -110,8 +124,8 @@ export function ScreenedInvitations({talents, templates, defaults, onOpen, onUpd
     </tr>)}</tbody>
    </table></div>
    <div className="acts">
-    <button disabled={!chosen.length||chosen.length>50||(list==='passed'&&recipients.length!==chosen.length)} onClick={()=>review(list==='passed'?'send':'complete')}>{list==='passed'?t('批量发送邀约'):t('统一处理')}{tn('（{0}）', { 0: list==='passed'?recipients.length:chosen.length })}</button>
-    {list==='passed'&&<button className="ghost" disabled={!chosen.length||chosen.length>50} onClick={()=>review('complete')}>{t('批量标记已完成')}</button>}
+    <button onClick={()=>review(list==='passed'?'send':'complete')}>{list==='passed'?t('批量发送邀约'):t('统一处理')}{tn('（{0}）', { 0: list==='passed'?recipients.length:chosen.length })}</button>
+    {list==='passed'&&<button className="ghost" onClick={()=>review('complete')}>{t('批量标记已完成')}</button>}
    </div>
    {list==='passed'&&chosen.length>recipients.length&&<p className="hint">{tn('有 {0} 人缺少姓名、邮箱或默认模板，或已进入后续流程。请取消这些行或先补齐资料。', { 0: chosen.length-recipients.length })}</p>}
    {list==='passed'&&<button className="ghost sm" onClick={onConfigure}>{t('配置岗位默认模板')}</button>}
