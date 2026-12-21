@@ -46,7 +46,7 @@ const stall = async (u) => (await one('select unit_stall($1) s', [u])).s;
 // 本期 01-18；最近结束的一期 01-04。S 在 01-04 一期什么都没有（停滞），A 两期都满足（有推进）
 const S = await unit('DEMO-SP-S'), A = await unit('DEMO-SP-A');
 for (const u of [S, A]) { await bw(u, '2026-12-21'); await commit(u, '2026-12-22T10:00:00+08:00'); }
-await bw(A, '2027-01-04'); await commit(A, '2027-01-05T10:00:00+08:00');
+await bw(A, '2027-01-04'); await commit(A, '2027-01-05T10:00:00+08:00'); await bw(A, '2027-01-18');   // 本期也登了（0643：漏登本期即停滞）
 eq([await stall(S), await stall(A)], ['stalled', 'active'], '前提：S 停滞，A 有推进');
 
 // 兑换的前提：本季度兑换数、标价、名义币、实际币、key 所在接口资源、已核对的集群账号

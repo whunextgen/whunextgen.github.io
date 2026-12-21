@@ -157,7 +157,7 @@ export function TopicPage({ me, id: idArg, tab: tabArg, start }: { me: Me; id: s
   // 研究单元：本期进度、最近里程碑（取研究目录同一张视图，不带预算数字）
   const runits = data.runits.filter((u) => u.topic_id === r.id);
   const live = runits.filter((u) => u.unit_status === 'active');
-  const stalled = live.filter((u) => (u.biweekly_missed ?? 0) >= 2 || data.ustatus.some((x) => x.project_id === u.id && x.status !== 'active'));
+  const stalled = live.filter((u) => (u.stall ?? 'active') !== 'active' || data.ustatus.some((x) => x.project_id === u.id && x.status !== 'active'));
   const recent = runits.filter((u) => u.milestone_kind).sort((a, b) => (b.milestone_on ?? '').localeCompare(a.milestone_on ?? '')).slice(0, 5);
 
   const yearTabs = (k: TopicTab) => years.length > 1 && <div className="tabs" style={{ marginBottom: 12 }}>{years.map((n) => <a key={n.year} className="btn sm" aria-current={n.year === year ? 'page' : undefined} href={topicHref(r.id, k, n.year)}>{n.year}</a>)}</div>;
@@ -215,6 +215,8 @@ export function TopicPage({ me, id: idArg, tab: tabArg, start }: { me: Me; id: s
   // ---------- 预算 ----------
   const lineCards = (l: LineExec) => data.allocs.filter((a) => a.line_id === l.id);
   const rejectedLines = data.lines.filter((l) => l.year === year && l.rejected_at && (l.project_id === r.id || data.projects.some((u) => u.id === l.project_id && u.parent_id === r.id)));
+  // 学校驳回或少给后待重放的行（0641）：暂停提新支出，写明原因
+  const heldLines = data.lines.filter((l) => l.year === year && l.school_hold && (l.project_id === r.id || data.projects.some((u) => u.id === l.project_id && u.parent_id === r.id)));
   // 驳回的行由课题负责人（研究单元的行还有所属课题的负责人）调整，财务岗审核（0311）
   const canAdjust = (l: BudgetLine) => { const lp = data.projects.find((p) => p.id === l.project_id); return !!lp && (lp.owner_id === me.id || data.projects.find((p) => p.id === lp.parent_id)?.owner_id === me.id); };
   const pendingAdj = (l: BudgetLine) => data.adjusts.find((a) => a.line_id === l.id && a.status === 'pending');
@@ -256,6 +258,11 @@ export function TopicPage({ me, id: idArg, tab: tabArg, start }: { me: Me; id: s
       <section className="card" id="sec-budget">
         <h3>{t('预算行')} <span className="h3sub">{t('{year} 年度 · {0}', { year, 0: STAGE_TEXT[y.stage] })}</span></h3>
         {/* 第 04 步核算时放不下、驳回的行（0309）：写清理由；放好或调整核定数之前课题不能核算完成（0311） */}
+        {heldLines.length > 0 && <div className="msg bad" id="sec-held">
+          <b>{t('暂停提新支出的预算行')}</b>
+          <ul>{heldLines.map((l) => <li key={l.id} data-hold="1">{l.purpose}<span className="sub2">{cat.get(l.category_id) ?? '—'} · {t('核定数')} {money(l.fixed)}</span>{t('：')}{l.hold_note}</li>)}</ul>
+          <div className="sub2">{t('只这几行暂停，其余预算行照常；已经发生的支出不受影响。需要减额的，财务岗会驳回给你调整。')}</div>
+        </div>}
         {rejectedLines.length > 0 && <div className="msg bad" id="sec-rejected">
           <b>{t('核算时驳回的预算行')}</b>
           <ul>{rejectedLines.map((l) => { const pa = pendingAdj(l), ra = returnedAdj(l); return <li key={l.id}>{l.purpose}<span className="sub2">{cat.get(l.category_id) ?? '—'} · {t('核定数')} {money(l.fixed)}</span>{t('：')}{l.reject_note}<span className="sub2">{l.rejected_by_name ?? ''} {day(l.rejected_at)}</span>
@@ -474,10 +481,10 @@ export function ProjectMembers({ r, me, all, persons, shares, setAct }: { r: Pro
     fields: [], run: () => rpc('remove_project_member', { project_id: r.id, person_id: m.person_id }) });
   return (
   <section className="card" id="sec-members">
-    <h3>{isUnit ? t('成员') : t('直属成员')} <span className="h3sub">{members.length} {t('人')}</span></h3>
-    {!isUnit && <p className="hint">{t('此处维护课题直属名单；双选页和课题列表的总人数另包含下属有效研究单元成员，并按人员档案去重。研究单元成员不会因此自动进入本课题的直属名单。')}</p>}
-    <p className="hint">{tn('仅名单内人员可从本{un}的预算行提交支出申请、申领本{un}的接口额度。负责人可直接新增和移出成员，无需本人确认；负责人和副手默认在名单内。', { un })}</p>
-    {members.length === 0 ? <Empty>{t('名单暂无成员。')}{r.can_roster ? t('请先将参与本{un}的人员加入名单，加入后方可提交支出申请。', { un }) : ''}</Empty> : (
+    <h3>{isUnit ? t('成员') : t('直属成员（过渡）')} <span className="h3sub">{members.length} {t('人')}</span></h3>
+    {!isUnit && <p className="hint">{t('课题不直接加人，人经研究单元进入课题。这里是原有的直属名单，保留待清理，不再新增；新成员请加进下属研究单元。')}</p>}
+    {isUnit && <p className="hint">{tn('仅名单内人员可从本{un}的预算行提交支出申请、申领本{un}的接口额度。负责人可直接新增和移出成员，无需本人确认；负责人和副手默认在名单内。', { un })}</p>}
+    {members.length === 0 ? <Empty>{t('名单暂无成员。')}{r.can_roster && isUnit ? t('请先将参与本{un}的人员加入名单，加入后方可提交支出申请。', { un }) : ''}</Empty> : (
       <div className="scroll"><table>
         <thead><tr><th>{t('成员')}</th><th>{t('加入日期')}</th><th>{t('加入人')}</th>{isUnit && <><th className="r">{t('池子份额')}</th><th className="r">{t('占比')}</th></>}<th className="r">{t('名下接口额度')}</th><th /></tr></thead>
         <tbody>{members.map((m) => (
@@ -489,7 +496,7 @@ export function ProjectMembers({ r, me, all, persons, shares, setAct }: { r: Pro
       </table></div>
     )}
     {gone.length > 0 && <p className="sub2">{t('已移出：')}{gone.map((m) => t('{user_name}（{0}）', { user_name: m.user_name, 0: day(m.left_on) })).join(t('、'))}</p>}
-    {r.can_roster && <div className="actions" style={{ justifyContent: 'flex-start' }}><button className="sm" onClick={() => setAct(addAct)}>{t('新增成员')}</button></div>}
+    {r.can_roster && isUnit && <div className="actions" style={{ justifyContent: 'flex-start' }}><button className="sm" onClick={() => setAct(addAct)}>{t('新增成员')}</button></div>}
   </section>
   );
 }

@@ -1,5 +1,6 @@
 // 所有请求都走这里。接口与页面同源，登录态在 HttpOnly Cookie 里，页面拿不到也不需要拿。
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useRef } from 'react';
+import { QueryClient, queryOptions, useQueries } from '@tanstack/react-query';
 import { t } from './i18n';
 import { freshMs, rpcScope, viewDomain } from './tags';
 import { isRef, refClear, refRows, refStale } from './refdata';
@@ -78,36 +79,34 @@ const fetchRows = (name: string, filter: Record<string, string>): Promise<unknow
   isRef(name) && Object.keys(filter).length === 0 ? refRows(name, () => queued(name, filter))
     : name === 'me' ? send(`/api/v/me${Object.keys(filter).length ? '?' + new URLSearchParams(filter) : ''}`) : queued(name, filter);
 
-// ---------- 页面数据缓存（12-14，减轻数据库负担） ----------
-// 按「视图 + 筛选条件」记一份。新鲜期内再读直接用，不再到库里取；过了新鲜期的先显示旧的，同时在后台重取（stale-while-revalidate）。
-// 同一份正在取的不重复发。写操作只清掉相关的几类（见 tags.ts），认不出的写操作照旧全部清掉；别的窗口里的写操作经 BroadcastChannel 同样清掉。
+// ---------- 页面数据缓存（12-14 起；NAS 版改由 TanStack Query 管） ----------
+// 按「视图 + 筛选条件」记一份（查询键 ['view', 视图, 筛选]）。新鲜期内再读直接用，不再到库里取；过了新鲜期的先显示旧的，同时在后台重取。
+// 同一份正在取的不重复发；同一时刻发出的照旧合成一次 /api/batch（见上面 queued）。
+// 写操作只清掉相关的几类（见 tags.ts），认不出的写操作照旧全部清掉；别的窗口里的写操作经 BroadcastChannel 同样清掉。
+// 清掉的意思：没有页面在用的直接丢掉（正在取的结果也不再记）；页面上正在显示的标为过期，由页面自己 reload 重取（不替页面多取一遍，减轻数据库负担）。
 // 参考数据（选人名单、科目、规则参数等）另由 refdata.ts 按数据版本整包取、存在浏览器里，见 isRef
-type Entry = { at: number; has: boolean; data?: unknown; p?: Promise<unknown> };
-const cache = new Map<string, Entry>();
-const keyOf = (name: string, filter: Record<string, string>) => `${name}?${new URLSearchParams(filter)}`;
-const nameOf = (k: string) => k.slice(0, k.indexOf('?'));
-function load(name: string, filter: Record<string, string>, force = false): Promise<unknown> {
-  const k = keyOf(name, filter), e = cache.get(k), now = Date.now();
-  if (e?.p) return e.p;
-  if (!force && e?.has && now - e.at < freshMs(name)) return Promise.resolve(e.data);
-  const ent: Entry = { at: now, has: e?.has ?? false, data: e?.data };
-  const p = fetchRows(name, filter);
-  ent.p = p;
-  cache.set(k, ent);
-  // 取的过程中被清掉的（期间有写操作），结果不再记进缓存
-  p.then((rows) => { if (cache.get(k) === ent) { ent.data = rows; ent.has = true; ent.at = Date.now(); ent.p = undefined; } },
-    () => { if (cache.get(k) === ent) cache.delete(k); });
-  return p;
+export const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false, gcTime: 10 * 60_000 } } });
+type Filter = Record<string, string>;
+export const viewKey = (name: string, filter: Filter = {}) => ['view', name, filter] as const;
+// 页面里直接用 useQuery(viewQuery(...)) 的，与 useViews、view() 共用同一份缓存
+export const viewQuery = <T,>(name: string, filter: Filter = {}) => queryOptions({
+  queryKey: viewKey(name, filter),
+  queryFn: () => fetchRows(name, filter).then((rows) => shape(name, rows) as T[]),
+  staleTime: freshMs(name),
+});
+function load(name: string, filter: Filter, force = false): Promise<unknown> {
+  return queryClient.fetchQuery({ ...viewQuery(name, filter), staleTime: force ? 0 : freshMs(name) });
 }
-// 缓存里有的（不论新旧）先拿来显示
-const peek = (name: string, filter: Record<string, string>) => { const e = cache.get(keyOf(name, filter)); return e?.has ? e.data : undefined; };
-function dropWhere(test: (name: string) => boolean) { for (const k of [...cache.keys()]) if (test(nameOf(k))) cache.delete(k); }
 // 写操作之后：scope 为空的清掉全部；否则清掉这几类和没有归类的视图。参考数据另按数据版本核对
 let channel: BroadcastChannel | null = null;
 try { channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('fp-cache'); } catch { channel = null; }
 function invalidateLocal(scope: string[] | null) {
-  if (!scope) dropWhere(() => true);
-  else dropWhere((v) => { const d = viewDomain(v); return d === 'other' || scope.includes(d); });
+  const hit = (v: unknown) => { if (!scope) return true; const d = viewDomain(String(v)); return d === 'other' || scope.includes(d); };
+  for (const q of queryClient.getQueryCache().findAll({ queryKey: ['view'] })) {
+    if (!hit(q.queryKey[1])) continue;
+    if (q.getObserversCount() === 0) queryClient.getQueryCache().remove(q);
+    else q.invalidate();
+  }
   if (!scope || scope.some((d) => d !== 'meeting')) refStale();   // 会议现场的写操作不碰参考数据
 }
 export function invalidate(scope: string[] | null) {
@@ -116,7 +115,7 @@ export function invalidate(scope: string[] | null) {
 }
 if (channel) channel.onmessage = (ev: MessageEvent) => invalidateLocal((ev.data as { scope: string[] | null })?.scope ?? null);
 // 退出时：内存里的、浏览器里存的参考数据都清掉
-export function clearAll() { cache.clear(); queue = []; refClear(); }
+export function clearAll() { queryClient.clear(); queue = []; refClear(); }
 
 // 预取：页面一开始取数时，把稍后才渲染的组件要的数据一并放进同一批，读取时直接用（导航栏和卡片可以共用）
 export function prefetch(specs: [string, Record<string, string>?][]) {
@@ -124,11 +123,17 @@ export function prefetch(specs: [string, Record<string, string>?][]) {
 }
 // fresh：不用缓存，到服务器取（轮询用）
 export const view = <T,>(name: string, filter: Record<string, string> = {}, opts?: { fresh?: boolean }): Promise<T[]> =>
-  load(name, filter, !!opts?.fresh).then((rows) => shape(name, rows) as T[]);
+  load(name, filter, !!opts?.fresh) as Promise<T[]>;
 
 export const rpc = (fn: string, args: Record<string, unknown>) =>
   send(`/api/rpc/${fn}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(args) })
     .finally(() => invalidate(rpcScope(fn))).then((b) => b.result);
+// 只读的函数（如填写时查名字）：不清页面缓存
+export const rpcRead = (fn: string, args: Record<string, unknown>) =>
+  send(`/api/rpc/${fn}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(args) }).then((b) => b.result);
+// 研究单元命名规矩（0654）：名字不合规的研究单元（中心负责人看全部，负责人看本人的）
+export interface UnitNameIssue { unit_id: string; code: string; name: string; unit_status: string; thesis: boolean; owner_id: string | null; owner_name: string | null;
+  topic_id: string | null; topic_name: string | null; problems: string[]; warnings: string[]; due: string; renamed_at: string | null }
 
 // 密钥单独走这两个接口：保存时由服务端加密，取用时记一条取用记录；页面不缓存明文
 const post = (path: string, body: unknown) => send(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).finally(() => invalidate(null)).then((b) => b.result);
@@ -182,26 +187,26 @@ export const createToken = (name: string, write: boolean, days: number, scope='f
 // 本人点了退出的，这个窗口里不再自动登录；缓存和浏览器里存的参考数据一并清掉
 export const logout = () => { try { sessionStorage.setItem('fp_out', '1'); } catch { /* 存不了就算了 */ } clearAll(); return send('/auth/logout', { method: 'POST' }); };
 
-// 一次取多张视图。缓存里都有的先显示，过了新鲜期的在后台重取。
-// reload 用于写操作之后刷新：到服务器重取（参考数据除外，按数据版本核对）；reload(['a','b']) 只重取这几项（轮询只取会变的）
-export function useViews<T extends Record<string, unknown[]>>(spec: { [K in keyof T]: [string, Record<string, string>?] }, key = '') {
-  const [state, set] = useState<{ data?: T; error?: ApiError }>({});
-  const [tick, setTick] = useState<{ n: number; only?: string[] }>({ n: 0 });
-  useEffect(() => {
-    let live = true;
-    const names = Object.keys(spec) as (keyof T)[];
-    const all = (rows: unknown[]) => Object.fromEntries(names.map((k, i) => [k, shape(spec[k][0], rows[i])])) as T;
-    if (tick.n === 0) {
-      const old = names.map((k) => peek(spec[k][0], spec[k][1] ?? {}));
-      if (old.every((x) => x !== undefined)) set({ data: all(old) });
-    }
-    Promise.all(names.map((k) => load(spec[k][0], spec[k][1] ?? {}, tick.n > 0 && (!tick.only || tick.only.includes(String(k))))))
-      .then((rows) => live && set({ data: all(rows) }))
-      .catch((error) => live && set((s) => (s.data ? s : { error })));
-    return () => { live = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, tick]);
-  return { ...state, reload: useCallback((only?: unknown) => setTick((tv) => ({ n: tv.n + 1, only: Array.isArray(only) ? only.map(String) : undefined })), []) };
+// 一次取多张视图（各页的取数都经这里，背后是 TanStack Query）。缓存里都有的先显示，过了新鲜期的在后台重取。
+// reload 用于写操作之后刷新：到服务器重取（参考数据除外，按数据版本核对）；reload(['a','b']) 只重取这几项（轮询只取会变的）。
+// 第二个参数 key 是旧写法留下的，查询键已含视图和筛选条件，不再需要
+export function useViews<T extends Record<string, unknown[]>>(spec: { [K in keyof T]: [string, Record<string, string>?] }, _key = '') {
+  const names = Object.keys(spec) as (keyof T & string)[];
+  const res = useQueries({ queries: names.map((k) => viewQuery(spec[k][0], spec[k][1] ?? {})) });
+  const rows = res.map((r) => r.data);
+  const memo = useRef<{ rows: unknown[]; data?: T }>({ rows: [] });
+  if (rows.length !== memo.current.rows.length || rows.some((x, i) => x !== memo.current.rows[i])) {
+    memo.current = { rows, data: rows.every((x) => x !== undefined) ? Object.fromEntries(names.map((k, i) => [k, rows[i]])) as T : undefined };
+  }
+  const data = memo.current.data;
+  const error = data ? undefined : (res.find((r) => r.error)?.error as ApiError | undefined);
+  const live = useRef(res); live.current = res;
+  const reload = useCallback((only?: unknown) => {
+    const pick = Array.isArray(only) ? only.map(String) : null;
+    names.forEach((k, i) => { if (!pick || pick.includes(k)) live.current[i]?.refetch({ cancelRefetch: false }); });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [names.join()]);
+  return { data, error, reload };
 }
 
 // ---------- 视图的行 ----------
@@ -233,6 +238,9 @@ export interface Card {
 export interface CardIncome { id: string; card_id: string; posted_on: string; voucher_no: string | null; title: string; amount: string; school_code: string | null; school_name: string | null }
 export interface CardSchoolSubject { card_id: string; subject_id: string; school_name: string; school_code: string | null; n: number; amount: string }
 // 项目：额度和期限在这里；每年下来的经费是它下面当年的一张经费卡
+// 第 04 步整年核算（0640）：还差几个课题、几行没放好，API 充值哪几个季度不对，待核算、已核算几个课题，有没有支出
+export interface BudgetAccountYear { year: number; stage: string; topics: number; lines: number; api: string[]; todo: number; done: number; used: boolean; can_complete: boolean; can_reopen: boolean;
+  version?: number; held?: number; held_open?: number; held_reason?: string | null }   // 第几版、学校驳回待重放几行、其中没放好的、原因（0641）
 export interface BudgetPlan { year: number; published: boolean; plan_at: string | null; plan_by_name: string | null; total: string | null; modules: string | null; tiers: string }
 export interface BudgetSource { year: number; fund_project_id: string; amount: string; note: string | null }
 // 预算方案直接给某课题确定的金额（如中心公共开支）：name、code 是课题的名称和编号
@@ -306,7 +314,7 @@ export interface Person { id: string; name: string; no: string | null; kind: Kin
   work_mode: 'online' | 'offline' | null;
   user_id: string | null; account_name: string | null; account_active: boolean | null; has_feishu: boolean; has_pay: boolean; updated_at: string;
   units?: { id: string; code: string; name: string; layer: string; joined_on: string }[]; trials?: { id: string; project_id: string; code: string; name: string; end_on: string }[];
-  organizes?: { code: string; name: string }[] }
+  organizes?: { code: string; name: string }[]; away_since?: string | null; term_late?: number | null }
 export interface PayType { id: string; name: string; subject_code: string; monthly_cap: string | null }
 export interface Staff { id: string; person_id: string; pay_type_id: string; month: string; card_id: string; amount: string; sheet_id: string | null; gap: string | null }
 export interface Sheet { id: string; month: string; pay_type_id: string; card_id: string; status: 'draft' | 'submitted' | 'posted'; posted_on: string | null; total: string }
@@ -400,7 +408,7 @@ export interface Project { id: string; code: string; name: string; kind: 'projec
 export type UnitStatus = 'applying' | 'active' | 'ended';
 // 研究目录（0301 api.research_unit）：一行一个研究单元，不带预算数字。本期双周表、连续未登记只算进行中的；最近里程碑目前是最近一轮投稿
 export interface ResearchUnit { id: string; code: string; name: string; topic_id: string | null; topic_code: string | null; topic_name: string | null; owner_id: string | null; owner_name: string | null;
-  unit_status: UnitStatus; recruiting: boolean; aldine_main: string | null; period_start: string; snapshot_id: string | null; snapshot_in: boolean; biweekly_in: boolean; biweekly_missed: number | null;
+  unit_status: UnitStatus; recruiting: boolean; aldine_main: string | null; period_start: string; snapshot_id: string | null; snapshot_in: boolean; biweekly_in: boolean; biweekly_missed: number | null; stall?: 'active' | 'stalled' | 'terminate';
   milestone_venue: string | null; milestone_cycle: string | null; milestone_status: string | null; milestone_relation: string | null; mine: boolean;
   milestone_kind: MilestoneKind | null; milestone_on: string | null }
 // 里程碑与成果（0303）：研究单元迭代时间线上的点；成果由录用、发表生成，一篇一条
@@ -418,6 +426,9 @@ export interface Achievement { id: string; project_id: string; code: string; nam
 // 名单挂在人员档案上（0305）：user_id 是档案对应的账号，没登录过的为空；user_name 即档案姓名
 export interface ProjectMember { id: string; project_id: string; user_id: string | null; user_name: string; joined_on: string; left_on: string | null; added_by_name: string | null; holding: number; scholar_url?: string | null; rank_label?: string | null;
   person_id: string; person_name: string; linked: boolean }
+// 课题成员连同下属有效研究单元（0652）：每个课题每人一行；direct 为在直属名单里，units 为来自哪些研究单元
+export interface TopicMemberEffective { topic_id: string; key: string; person_id: string | null; user_id: string | null; person_name: string; rank_label: string | null; linked: boolean;
+  direct: boolean; joined_on: string | null; units: { id: string; code: string; name: string; owner: boolean }[] }
 export interface PeoplePick { id: string; name: string; rank?: string | null }
 // 选人（名单、试做、组织者）：在岗、非编的人员档案，含还没登录过的（linked 为 false）
 export interface PersonPick { id: string; name: string; rank: string | null; rank_label: string | null; kind: string | null; user_id: string | null; linked: boolean }
@@ -471,7 +482,8 @@ export interface SchoolProject { year: number; fund_project_id: string; fund_pro
 export interface SchoolApply { year: number; fund_project_id: string; fund_project_name: string; subject_id: string; subject_name: string; sort: number; placed: string; applied: string | null; issued: string | null }
 // 学校驳回或少给（0354，api.school_apply_reject）：05 报学校之后、06 登记下达之前登记；再报学校或登记下达时了结
 export interface SchoolReject { id: string; year: number; fund_project_id: string; project_name: string; kind: 'rejected' | 'reduced'; note: string; amount: string | null;
-  registered_by_name: string | null; registered_at: string; resolved_at: string | null; resolve_note: string | null; open: boolean }
+  registered_by_name: string | null; registered_at: string; resolved_at: string | null; resolve_note: string | null; open: boolean;
+  scope?: 'project' | 'year' | null; reaccount_n?: number | null }   // 重新核算的范围、第几版核算完成（0641）
 // 设备行的资源计划（0313，api.line_item）
 export interface LineItem { id: string; line_id: string; year: number; line_project_id: string; topic_id: string; line_purpose: string; sort: number; resource_id: string | null; resource_name: string | null;
   name: string; spec: string | null; qty: string; unit_price: string; amount: string; unit_id: string | null; unit_code: string | null; unit_name: string | null; note: string | null;
@@ -500,7 +512,8 @@ export interface ProjectBudget { id: string; year: number; project_id: string; s
 export interface BudgetLine { id: string; budget_id: string; year: number; project_id: string; category_id: string; purpose: string; q1: string; q2: string; q3: string; q4: string;
   declared: string; applied: string | null; adjust_note: string | null; fixed: string | null;
   resource_id: string | null; resource_name: string | null; resource_kind: 'api' | 'asset' | null; resource_unit: string | null; plan_qty: string | null;
-  rejected_at?: string | null; reject_note?: string | null; rejected_by_name?: string | null }   // 第 04 步核算时驳回（0309）
+  rejected_at?: string | null; reject_note?: string | null; rejected_by_name?: string | null;   // 第 04 步核算时驳回（0309）
+  school_hold?: boolean; hold_note?: string | null }   // 学校驳回后待重放、暂停提新支出（0641）
 export interface ResourcePlan { id: string; year: number; project_id: string; project_code: string; project_name: string; category_name: string; purpose: string;
   resource_id: string; resource_name: string; kind: 'api' | 'asset'; unit: string | null; plan_qty: string; asked: string; granted: string; open: boolean; project_kind: 'project' | 'public' }
 export interface CategorySubject { category_id: string; subject_id: string }
@@ -509,7 +522,7 @@ export interface BudgetAlloc { id: string; line_id: string; year: number; projec
   subject_id: string; subject_name: string; amount: string; used: string; actual: string; fund_project_id: string; fund_project_name: string }
 export interface LineExec { id: string; year: number; project_id: string; category_id: string; purpose: string; q1: string; q2: string; q3: string; q4: string;
   fixed: string | null; allocated: string; used: string; actual: string; pending: string; a1: string; a2: string; a3: string; a4: string;
-  rejected_at?: string | null; reject_note?: string | null; rejected_by_name?: string | null }
+  rejected_at?: string | null; reject_note?: string | null; rejected_by_name?: string | null; school_hold?: boolean; hold_note?: string | null }
 /** 驳回行的调整（0311）：课题负责人提交，财务岗或中心负责人审核 */
 export interface LineAdjust { id: string; line_id: string; year: number; project_id: string; category_id: string; category_name: string; purpose: string;
   q1: string; q2: string; q3: string; q4: string; amount: string; old_fixed: string | null; note: string; reject_note: string | null;
@@ -521,7 +534,8 @@ export interface ApiRecharge { year: number; q: number; label: string; due: stri
 export interface LinePick { id: string; project_id: string; project_code: string; project_name: string; category_id: string; category_name: string; purpose: string;
   asset?: boolean; items?: { id: string; name: string; spec: string | null; qty: string; received: boolean }[];
   // 0351：剩余（核定数 − 已用）、核算完成时间、当前的拦截原因、放在几张在用的卡上
-  remaining?: string; issued_at?: string | null; block?: string | null; cards?: number }
+  remaining?: string; issued_at?: string | null; block?: string | null; cards?: number;
+  hold_note?: string | null }   // 0641：学校驳回后待重放，暂停提新支出
 export interface BudgetRevision { id: string; line_id: string; year: number; project_id: string; purpose: string; old_amount: string; new_amount: string; note: string | null; revised_by_name: string | null; revised_at: string }
 export interface BudgetReview { id: string; year: number; quarter: number; project_id: string; note: string | null; reviewed_by_name: string | null; reviewed_at: string }
 

@@ -1,4 +1,4 @@
-// 毕业论文研究单元不受成长路径身份和数量限制（0635，议题 #327）。只用虚构数据。核对：
+// 毕业论文研究单元不受成长路径身份和数量限制（0656，原 0635，议题 #327）。只用虚构数据。核对：
 //   一、Intern 身份的在读硕士：普通研究单元照旧提不了，毕业论文研究单元可以提，提交后即标记为毕业论文研究单元；
 //       修改申请中的毕业论文研究单元照旧走 propose_unit，不被身份挡，标记和默认合作者都保留；
 //   二、已负责两个研究单元的 Assistant（在读博士）：普通的第三个照旧被挡，毕业论文研究单元可以再提一个；
@@ -7,6 +7,8 @@
 //   四、入口用过之后，同一会话里的普通申请照旧受身份限制（事务内标志不外溢）；
 //   五、取消标记时补查：经本入口建立的，身份不够不能取消；Assistant 取消后普通研究单元超过两个的不能取消；
 //       0614 原有的取消、改标（身份不够、单元不是经本入口建立的）照旧可以；换负责人后本人名下不留下这个单元。
+//   六、命名规矩（0654）照旧：毕业论文研究单元用论文题目命名，名字里有「毕业论文」字样的提不了。
+// 0645 起 unit_apply_min_rank 默认是 intern（Intern 也可以提普通研究单元）；这里把参数设回 assistant，核对身份豁免本身。
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
@@ -15,6 +17,7 @@ for (const f of readdirSync('supabase/migrations').sort()) await db.exec(readFil
 const q = async (sql, p = []) => (await db.query(sql, p)).rows;
 const one = async (sql, p = []) => (await q(sql, p))[0];
 let n = 0;
+await q(`insert into path_param (key, value) values ('unit_apply_min_rank', '"assistant"') on conflict (key) do update set value = excluded.value`);
 const ctx = (uid) => q("select set_config('app.uid',$1,false), set_config('app.today','2026-12-16',false), set_config('app.now','2026-12-16T10:00:00+08:00',false), set_config('app.role_cache','',false)", [uid || '']);
 const as = async (uid, fn) => { await ctx(uid); await db.exec('set role app_api'); try { return await fn(); } finally { await db.exec('reset role'); await ctx(null); } };
 const call = (uid, sql, p = []) => as(uid, () => q(sql, p));
@@ -41,18 +44,18 @@ const hasMember = async (unit, uid) => (await q('select 1 from project_member m 
 
 // ---------- 一、Intern 身份的在读硕士 ----------
 await raises(/及以上身份提出和负责/, () => pu(MI, '虚构普通研究单元'));
-const u1 = (await pt(MI, '虚构硕士毕业论文'))[0].v;
+const u1 = (await pt(MI, '虚构多模态检索的鲁棒性分析'))[0].v;
 const r1 = await one('select thesis, thesis_applied, proposed, owner_id, layer from project where id = $1', [u1]);
 assert.equal(r1.thesis, true, '提交后即标记为毕业论文研究单元'); n++;
 assert.equal(r1.thesis_applied, true, '记下是经毕业论文入口建立的'); n++;
 assert.equal(r1.proposed, true, '照旧是申请，待课题负责人同意、联席会议成立'); n++;
 assert.equal(r1.owner_id, MI); n++;
 assert.ok(await hasMember(u1, T), '硕士的默认合作者照 0614 补上'); n++;
-await raises(/每人只能有一个/, () => pt(MI, '虚构硕士第二个毕业论文'));
+await raises(/每人只能有一个/, () => pt(MI, '虚构跨语言知识迁移的评测方法'));
 // 修改申请中的毕业论文研究单元：走 propose_unit(id=...)，修改不查身份；标记保留，名单重排后默认合作者照旧补上
-await call(MI, 'select propose_unit($1,$2,$3,null,null,$4,null) v', [u1, topic, '虚构硕士毕业论文（改）', NOTE]);
+await call(MI, 'select propose_unit($1,$2,$3,null,null,$4,null) v', [u1, topic, '虚构多模态检索的鲁棒性分析与改进', NOTE]);
 const r1b = await one('select name, thesis from project where id = $1', [u1]);
-assert.equal(r1b.name, '虚构硕士毕业论文（改）', 'Intern 可以修改自己申请中的毕业论文研究单元'); n++;
+assert.equal(r1b.name, '虚构多模态检索的鲁棒性分析与改进', 'Intern 可以修改自己申请中的毕业论文研究单元'); n++;
 assert.equal(r1b.thesis, true, '修改后仍是毕业论文研究单元'); n++;
 assert.ok(await hasMember(u1, T), '修改后默认合作者照旧补上'); n++;
 
@@ -69,7 +72,7 @@ await q("update person set rank = 'intern' where user_id = $1", [MI]);
 
 // ---------- 二、已负责两个研究单元的 Assistant ----------
 await raises(/不超过两个/, () => pu(PA, '虚构第三个普通研究单元'));
-const u2 = (await pt(PA, '虚构博士毕业论文'))[0].v;
+const u2 = (await pt(PA, '虚构长文本推理的错误传播机制'))[0].v;
 assert.equal((await one('select thesis from project where id = $1', [u2])).thesis, true); n++;
 // 毕业论文研究单元不占两个上限：两个普通的仍满，第三个普通的照旧被挡
 await raises(/不超过两个/, () => pu(PA, '虚构第三个普通研究单元乙'));
@@ -100,15 +103,18 @@ await call(MJ, 'select set_unit_thesis($1,true)', [mj2]);
 assert.equal((await one('select thesis from project where id = $1', [mj2])).thesis, true, '改标另一个'); n++;
 
 // ---------- 五（四）、换负责人：标记随之取消，单元离开本人名下，本人不留下普通研究单元 ----------
-const u4 = (await pt(MI, '虚构硕士毕业论文丁'))[0].v;
+const u4 = (await pt(MI, '虚构低资源方言语音识别的数据增强'))[0].v;
 await q('update project set owner_id = $1 where id = $2', [T, u4]);
 const r4 = await one('select thesis, owner_id from project where id = $1', [u4]);
 assert.equal(r4.thesis, false); assert.equal(r4.owner_id, T); n++;
 assert.equal((await q("select 1 from project where owner_id = $1 and id = $2", [MI, u4])).length, 0, '本人名下不再有这个单元，也就不占本人的身份和上限'); n++;
 
 // ---------- 三、非在读硕士、博士不能走这个入口；内部判断不对外开放 ----------
-await raises(/在读硕士、博士研究生本人申请/, () => pt(RA, '虚构非学生毕业论文'));
-await raises(/在读硕士、博士研究生本人申请/, () => pt(T, '虚构教师毕业论文'));
+await raises(/在读硕士、博士研究生本人申请/, () => pt(RA, '虚构图神经网络的可解释性度量'));
+await raises(/在读硕士、博士研究生本人申请/, () => pt(T, '虚构强化学习奖励塑形的稳定性'));
 await raises(/permission denied/, () => call(MI, 'select is_thesis_student($1) v', [RA]));
+
+// ---------- 六、命名规矩照旧 ----------
+await raises(/论文题目|命名规矩/, () => pt(PB, '虚构博士毕业论文'));
 
 console.log(`thesis-unit-exempt: ${n} 项通过`);

@@ -12,7 +12,8 @@ import { AldineManual } from './aldineManual';
 export const UNIT_STATUS: Record<UnitStatus, string> = { applying: t('申请中'), active: t('进行中'), ended: t('已结束') };
 const TONE: Record<UnitStatus, string> = { applying: 'warn', active: 'ok', ended: '' };
 // 研究单元主页的地址（Unit.tsx）；tab 为本期、迭代历史、里程碑与成果、名单与招募、资源与代币之一
-export type UnitTab = 'now' | 'history' | 'outcome' | 'roster' | 'resource';
+// badges：改版（12-16）研究单元页的「徽章」一段；roster 在改版后的页面里落到「概况」的名单一节
+export type UnitTab = 'now' | 'history' | 'outcome' | 'roster' | 'resource' | 'badges';
 // tab 写 biweekly 的打开「本期」并滚到双周表一节（第二轮整理第 4 步，双周表在研究单元主页登）
 export const unitHref = (id: string, tab?: UnitTab | 'biweekly') => `#/unit/${id}${tab && tab !== 'now' ? `/${tab}` : ''}`;
 // 指向课题或研究单元的链接：研究单元进主页，课题进课题页
@@ -54,7 +55,7 @@ export function UnitBasics({ unit: u, director, onChange, members, extra }: { un
   const dash = <span className="sub2" style={{ marginLeft: 0 }}>{t('未填')}</span>;
   return (
     <div className="card unit-basics">
-      <h3>{t('研究单元基本项')} <UnitStatusBadge s={u.unit_status} />{u.unit_status === 'active' && <> <Badge tone={u.recruiting ? 'ok' : ''}>{u.recruiting ? t('在招募') : t('不招募')}</Badge></>}</h3>
+      <h3>{t('研究单元基本项')} <UnitStatusBadge s={u.unit_status} />{u.unit_status === 'active' && <> <Badge>{u.recruiting ? t('在招募') : t('不招募')}</Badge></>}</h3>
       <dl className="kv">
         <div><dt>{t('状态')}</dt><dd>{UNIT_STATUS[u.unit_status]}{u.unit_status === 'applying' && <span className="sub2">{t('成立后自动转为进行中')}</span>}</dd></div>
         {u.unit_status === 'active' && <div><dt>{t('在招募')}</dt><dd><a href={unitHref(u.id, 'roster')}>{u.recruiting ? t('打开：出现在双选里，可以表达意向') : t('关上：不收新的意向')}</a></dd></div>}

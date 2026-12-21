@@ -28,7 +28,7 @@ const key = (ps: Part[]) => ps.filter((p) => num(p.amount) > 0).map((p) => `${p.
 
 export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards, map, cats, projects, topics, adjusts = [], api = [], items = [], school = [], editable, reload, topicActs }: {
   y: BudgetYear; lines: LineExec[]; allocs: BudgetAlloc[]; funds: FundProject[]; sources: BudgetSource[]; subjects: Subject[]; cards: Card[]; map: CategorySubject[];
-  cats: BudgetCategory[]; projects: Project[]; topics: PlaceTopic[]; adjusts?: LineAdjust[]; api?: ApiRecharge[]; items?: LineItem[]; school?: SchoolProject[]; editable: boolean; reload: () => void; topicActs: (tv: PlaceTopic) => ReactNode;
+  cats: BudgetCategory[]; projects: Project[]; topics: PlaceTopic[]; adjusts?: LineAdjust[]; api?: ApiRecharge[]; items?: LineItem[]; school?: SchoolProject[]; editable: boolean; reload: () => void; topicActs?: (tv: PlaceTopic) => ReactNode;
 }) {
   const year = y.year;
   const [draft, setDraft] = useState<Record<string, Part[]>>({});
@@ -63,11 +63,12 @@ export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards
   const topicOf = (l: LineExec) => { const p = proj.get(l.project_id); return p?.parent_id && p.layer === 'paper' ? proj.get(p.parent_id) ?? p : p; };
   const issuedOf = new Map(topics.map((tv) => [tv.project_id, tv]));
   // 评定完成后（fixed）已核算完成的课题先撤回核算再改；登记学校下达后（issued）复盘调增的行照常补放
-  const issuedLock = (l: LineExec) => y.stage === 'fixed' && !l.rejected_at && !!issuedOf.get(topicOf(l)?.id ?? '')?.issued_at;
+  // 学校驳回后待重放的行（0641）：所在课题已核算完成也可以放、驳回
+  const issuedLock = (l: LineExec) => y.stage === 'fixed' && !l.rejected_at && !l.school_hold && !!issuedOf.get(topicOf(l)?.id ?? '')?.issued_at;
   const locked = (l: LineExec) => !editable || !!l.rejected_at || issuedLock(l);
-  // 议题 #344：核算完成后行是灰的，「拆分」也没了；在行上写明要先撤回核算，按项目·科目分组时就地给「撤回核算」（按课题分组时在组头上）
-  const lockedNote = (l: LineExec, btn: boolean) => { const tv = issuedOf.get(topicOf(l)?.id ?? ''); return editable && issuedLock(l) && tv && <span className="blk" data-issued-lock="1">
-    <span className="sub2">{t('已核算完成，改项目·科目或拆分先撤回核算')}</span>{btn && topicActs(tv)}</span>; };
+  // 议题 #344：核算完成后行是灰的，「拆分」也没了；在行上写明要先撤回核算。核算按整年（0640），撤回在工具栏「…」里，行上不另给按钮
+  const lockedNote = (l: LineExec) => editable && issuedLock(l) && <span className="blk" data-issued-lock="1">
+    <span className="sub2">{t('已核算完成，改项目·科目或拆分先在工具栏「…」里撤回核算（整年）')}</span></span>;
 
   // 已保存的放法：同一项目·科目合成一份（挂了卡的写卡号）
   const saved = useMemo(() => {
@@ -275,7 +276,7 @@ export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards
       <tr key={`${l.id}|${i}|${k}`} className={[k > 0 ? 'subrow' : '', d ? 'dirty' : ''].join(' ').trim() || undefined} data-line={l.id}>
         <td>{k === 0 && editable && !dis && <input type="checkbox" checked={sel.has(l.id)} aria-label={t('选中')} onChange={(e) => { const s = new Set(sel); if (e.target.checked) s.add(l.id); else s.delete(l.id); setSel(s); }} />}</td>
         <td>{k === 0 && showTopic && <>{tp?.name ?? '—'}<span className="sub2">{tp?.code}</span></>}</td>
-        <td className="wrap">{k === 0 && <>{l.purpose}{replayOf(l) && <> <Badge tone="warn">{t('待重放')}</Badge></>}{planOf(l)}{unmappedNote(l)}</>}</td>
+        <td className="wrap">{k === 0 && <>{l.purpose}{replayOf(l) && <> <Badge tone="warn">{t('待重放')}</Badge></>}{l.school_hold && <> <Badge tone="bad">{t('学校驳回 · 待重放')}</Badge><span className="sub2 blk" data-hold="1">{l.hold_note}</span></>}{planOf(l)}{unmappedNote(l)}</>}</td>
         <td>{k === 0 && (cat.get(l.category_id) ?? '—')}</td>
         <td className="r">{k === 0 && <>{money(l.fixed)}{r > 0.005 && <span className="sub2 neg">{t('还差')} {money(r)}</span>}{r < -0.005 && <span className="sub2 neg">{t('超出')} {money(-r)}</span>}</>}</td>
         <td><select value={p.fp} disabled={dis} onChange={(e) => editPart(l, i, { fp: e.target.value })} aria-label={t('项目')}>
@@ -290,7 +291,7 @@ export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards
           {!dis && all.length > 1 && <button className="ghost sm" onClick={() => dropPart(l, i)} title={t('去掉这一份')}>{t('去掉')}</button>}
           {k === 0 && !dis && <button className="ghost sm" onClick={() => split(l)}>{t('拆分')}</button>}
           {k === 0 && editable && y.stage === 'fixed' && !dis && <button className="ghost sm" onClick={() => rejectAct(l)}>{t('驳回')}</button>}
-          {k === 0 && lockedNote(l, showTopic)}
+          {k === 0 && lockedNote(l)}
         </div></td>
       </tr>));
   };
@@ -374,7 +375,7 @@ export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards
       const ls = live.filter((l) => (topicOf(l)?.id ?? l.project_id) === id), cs = coinLines.filter((l) => (topicOf(l)?.id ?? l.project_id) === id);
       const fx = ls.reduce((s, l) => s + num(l.fixed), 0) + cs.reduce((s, l) => s + num(l.fixed), 0), pl = ls.reduce((s, l) => s + sumOf(partsOf(l.id)), 0);
       return <tbody key={id} data-topic={id}>
-        {head(<>{p?.name ?? '—'}<span className="sub2">{p?.code}</span></>, <>{t('核定数')} {money(fx)} · {t('已放')} {money(pl)} · {tv?.issued_at ? <Badge tone="ok">{t('核算完成')}</Badge> : <Badge tone="warn">{t('未完成')}</Badge>} {tv && topicActs(tv)}</>)}
+        {head(<>{p?.name ?? '—'}<span className="sub2">{p?.code}</span></>, <>{t('核定数')} {money(fx)} · {t('已放')} {money(pl)} · {tv?.issued_at ? <Badge tone="ok">{t('核算完成')}</Badge> : <Badge tone="warn">{t('未完成')}</Badge>} {tv && topicActs?.(tv)}</>)}
         {ls.length + cs.length === 0 ? <tr><td colSpan={COLS} className="sub2">{t('各行都已驳回。')}</td></tr> : ls.flatMap((l) => rowsOf(l, undefined, false))}
         {cs.map((l) => coinRow(l, false))}
       </tbody>;
@@ -386,7 +387,7 @@ export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards
   }
   if (rejected.length > 0) body.push(<tbody key="rejected" id="acct-rejected">
     {head(t('已驳回'), t('{0} 行，挡着核算完成：等课题负责人调整、审核通过后再放', { 0: rejected.length }))}
-    {rejected.map((l) => { const tp = topicOf(l), pa = pendingOf(l.id), ra = returnedOf(l.id), open = editable && y.stage === 'fixed' && !(issuedOf.get(tp?.id ?? '')?.issued_at); return (
+    {rejected.map((l) => { const tp = topicOf(l), pa = pendingOf(l.id), ra = returnedOf(l.id), open = editable && y.stage === 'fixed' && (!!l.school_hold || !(issuedOf.get(tp?.id ?? '')?.issued_at)); return (
       <tr key={l.id} data-line={l.id} data-rejected="1"><td /><td>{tp?.name ?? '—'}<span className="sub2">{tp?.code}</span></td><td className="wrap">{l.purpose}</td><td>{cat.get(l.category_id) ?? '—'}</td>
         <td className="r">{money(l.fixed)}</td>
         <td colSpan={3} className="wrap"><Badge tone="bad">{t('已驳回')}</Badge> {l.reject_note}<span className="sub2">{l.rejected_by_name ?? ''} {day(l.rejected_at)}</span>

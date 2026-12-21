@@ -1,8 +1,9 @@
-// 毕业论文总览（0650）：只读视图，中心负责人和有人员维护权限的人看全体在读硕士、博士的毕业论文进度。只用虚构数据。核对：
+// 毕业论文总览（0660，原 0650）：只读视图，中心负责人和有人员维护权限的人看全体在读硕士、博士的毕业论文进度。只用虚构数据。核对：
 //   一、权限：普通成员看不到任何行；有 people.manage 权限的成员和中心负责人看得到；
 //   二、对象口径：app_user.kind 为 phd 或 master、账号在用、人员档案在岗；教师、RA 不在列表；
 //   三、五种状态各一例：未建、申请中、已建未绑 Aldine、已绑未交阶段稿、已交阶段稿；
-//   四、课题去重：既是课题成员、又有研究单元挂在同一课题下的，课题只列一次。
+//   四、课题去重：所在课题按 topic_member_effective（0652）推导，人只经研究单元进课题（0653）；
+//       负责一个研究单元、又在同一课题下另一个研究单元名单里的，课题只列一次。
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
@@ -33,12 +34,12 @@ const mk = async (code, owner, { proposed = false, thesis = false, aldine = null
      values($1,$1,$2,'paper',$3,true,$4,'project','2026-11-20',now(),$5,case when $5 then now() end,$6) returning id`,
      [code, owner, topic, proposed, thesis, aldine])).id;
 
-// M0 未建：没有毕业论文研究单元；另有一个普通研究单元挂在课题下，且本人是课题成员，用于「课题去重」
+// M0 未建：没有毕业论文研究单元；负责一个普通研究单元，又在同一课题下另一个研究单元（P1 的）名单里，用于「课题去重」
 await mk('DEMO-T-00', M0);
-await q("insert into project_member(project_id,user_id,joined_on) values($1,$2,'2026-12-01')", [topic, M0]);
 // M1 申请中（proposed 即申请中）；P1 已建未绑；P2 已绑未交；P3 已交
 await mk('DEMO-T-01', M1, { proposed: true, thesis: true });
-await mk('DEMO-T-02', P1, { thesis: true });
+const u2 = await mk('DEMO-T-02', P1, { thesis: true });
+await q("insert into project_member(project_id,user_id,joined_on) values($1,$2,'2026-12-01')", [u2, M0]);
 await mk('DEMO-T-03', P2, { thesis: true, aldine: 'abcd1234' });
 const u4 = await mk('DEMO-T-04', P3, { thesis: true, aldine: 'wxyz5678' });
 await q("insert into snapshot(project_id,period_start,seq,link,submitted_by,submitted_at) values($1,'2026-12-07',1,'https://example.com/demo',$2,'2026-12-16T09:00:00+08:00')", [u4, P3]);
@@ -63,5 +64,8 @@ assert.equal(byId[P1].aldine_bound, false, '未绑 Aldine'); n++;
 
 // ---------- 四、课题去重 ----------
 assert.deepEqual(rows.find((r) => r.user_id === M0).topics, ['虚构课题'], '所在课题去重'); n++;
+// 申请中的研究单元不带人进课题（0652：有效研究单元不含申请中的）
+assert.deepEqual(rows.find((r) => r.user_id === M1).topics, [], '申请中的研究单元不算进课题'); n++;
+assert.deepEqual(rows.find((r) => r.user_id === P1).topics, ['虚构课题'], '研究单元负责人算进所挂课题'); n++;
 
 console.log(`thesis-overview: ${n} 项通过`);

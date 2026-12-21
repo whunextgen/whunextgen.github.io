@@ -83,11 +83,12 @@ for (const [k, w] of Object.entries(who)) {
 const bar = (k) => Object.fromEntries(navGroups(who[k].me, who[k].inTopic, who[k].hr).map((g) => [g.label, g.pages.map(([, l]) => l)]));
 const SAME = { 我的: ['成长主线', '账号', '使用指南'], 研究: ['研究目录', '迭代', '成果'], 中心: ['联席会议', '考核', '课程', '任务'] };
 assert.deepEqual(bar('成员'), { ...SAME, 财务: [], 人事: [], 系统: ['智能体接入', '反馈'] }); n++;
-assert.deepEqual(bar('课题负责人'), { ...SAME, 财务: ['支出', '资源'], 人事: [], 系统: ['智能体接入', '反馈'] }); n++;
+assert.deepEqual(bar('课题负责人'), { ...SAME, 财务: ['单据', '库'], 人事: [], 系统: ['智能体接入', '反馈'] }); n++;
 const staffFin = (k) => bar(k).财务;
-assert.deepEqual(staffFin('财务岗').slice(0, 6), ['年度预算', '支出', '资源', '项目', '入账', '工资'], '财务岗：年度预算排第一'); n++;
-assert.deepEqual(staffFin('中心负责人').slice(0, 6), ['年度预算', '支出', '资源', '项目', '入账', '工资'], '中心负责人：年度预算排第一'); n++;
-assert.deepEqual(staffFin('中心负责人'), ['年度预算', '支出', '资源', '项目', '入账', '工资', '代币']); n++;
+// 改版第三块（12-16）：支出、资源改叫单据、库；入账并进单据的一栏，不再单列
+assert.deepEqual(staffFin('财务岗').slice(0, 5), ['年度预算', '单据', '库', '项目', '工资'], '财务岗：年度预算排第一'); n++;
+assert.deepEqual(staffFin('中心负责人').slice(0, 5), ['年度预算', '单据', '库', '项目', '工资'], '中心负责人：年度预算排第一'); n++;
+assert.deepEqual(staffFin('中心负责人'), ['年度预算', '单据', '库', '项目', '工资', '代币']); n++;
 for (const k of ['成员', '课题负责人', '人事岗']) { assert.ok(!staffFin(k).includes('年度预算'), `${k}看不到年度预算`); n++; }
 for (const k of ['财务岗', '中心负责人']) { const g = navGroups(who[k].me, false, who[k].hr).find((x) => x.key === 'finance'); assert.deepEqual(g.pages.find(([, l]) => l === '年度预算'), ['/budget-year', '年度预算'], '年度预算进年度预算一页（第 2 步）'); n++; assert.deepEqual(g.pages.find(([, l]) => l === '工资'), ['/staff', '工资'], '工资先进人员经费页'); n++; }
 assert.ok(bar('中心负责人').系统.includes('设置') && !bar('成员').系统.includes('设置'), '设置只给原来看得到权限管理的人'); n++;
@@ -130,17 +131,20 @@ const BUDGET_YEAR = { '/plan': '/budget-year', '/budget': '/budget-year', '/caps
 const TOPIC_PAGE = { '/plan': '/research', '/budget': '/research', '/review': '/research', '/caps': '/research' };
 // 第 5 步其余合并：原来的页成了支出、资源、项目、入账、任务、设置、反馈里的栏；有工资权限的 #/salary 到「工资」一页（详细核对在 test/merge-rest.test.mjs）
 const MERGED = { '/petty': '/requests', '/ask': '/requests', '/cluster': '/resource', '/api': '/resource', '/pool': '/resource', '/stock': '/resource',
-  '/cards': '/funds', '/ledger': '/funds', '/settle': '/funds', '/procure': '/school', '/group-notice': '/tasks', '/rules': '/admin', '/history': '/admin', '/routes': '/feedback' };
+  '/cards': '/funds', '/ledger': '/funds', '/settle': '/funds', '/procure': '/requests', '/group-notice': '/tasks', '/rules': '/admin', '/history': '/admin', '/routes': '/feedback' };
 // 人事一组（#253）：原来的 /hr/*、/recruit 换到招录、入职、考核、离职四项（详细核对在 test/hr-merge.test.mjs）
+// 改版第三块（12-16）：入账并进单据；项目汇总、资源汇总撤掉，到项目页、库页（不在课题里、也不管资源的人本来就没有库）
+const FIN3 = { '/school': '/requests', '/s-fund': '/funds', '/s-res': '/resource' };
 const HRM = { '/hr/talent': '/hire', '/hr/recruit': '/hire', '/hr/calendar': '/hire', '/hr/onboarding': '/onboard', '/hr/people': '/assess', '/hr/exit': '/exit', '/recruit': '/hire' };
 const GONE = ['/palette', '/naming'];
 for (const [k, w] of Object.entries(who)) {
-  const REDIRECT_K = { ...(w.me.perms.includes('read.finance') ? { ...REDIRECT, ...BUDGET_YEAR } : { ...REDIRECT, ...TOPIC_PAGE }), ...MERGED, ...HRM, ...(w.me.perms.includes('salary.read') ? { '/salary': '/staff' } : {}) };
+  const REDIRECT_K = { ...(w.me.perms.includes('read.finance') ? { ...REDIRECT, ...BUDGET_YEAR } : { ...REDIRECT, ...TOPIC_PAGE }), ...MERGED, ...FIN3, ...HRM, ...(w.me.perms.includes('salary.read') ? { '/salary': '/staff' } : {}) };
   const now = navGroups(w.me, w.inTopic, w.hr), byKey = Object.fromEntries(now.map((g) => [g.key, g]));
   const reach = (g) => new Set([g.home, ...g.pages.map(([to]) => to), ...g.more.map(([to]) => to)]);
   for (const og of OLD(w.me, w.inTopic, w.hr)) {
     for (const [to, label] of [...(og.home ? [[og.home, `${og.label}汇总`]] : []), ...og.pages]) {
       if (GONE.includes(to)) continue;   // 第 5 步下线，旧地址到设置「投票结果」只读看结果
+      if (to === '/s-res' && !now.some((x) => reach(x).has('/resource'))) continue;   // 资源汇总撤掉；没有库的人不再有这一页
       const key = groupOf(og.label, to), g = byKey[key];
       assert.ok(g, `${k}：${label}（${to}）找不到改版后的组`);
       const target = REDIRECT_K[to] ?? to;
@@ -150,7 +154,7 @@ for (const [k, w] of Object.entries(who)) {
     }
   }
   // 改版后纵览页「本组的页」+ 边栏 + 组标题，合起来不少于改版前边栏的全部页
-  const before = new Set(OLD(w.me, w.inTopic, w.hr).flatMap((g) => [g.home, ...g.pages.map(([to]) => to)]).filter((to) => to && !GONE.includes(to)).map((to) => REDIRECT_K[to] ?? to));
+  const before = new Set(OLD(w.me, w.inTopic, w.hr).flatMap((g) => [g.home, ...g.pages.map(([to]) => to)]).filter((to) => to && !GONE.includes(to) && !(to === '/s-res' && !now.some((x) => reach(x).has('/resource')))).map((to) => REDIRECT_K[to] ?? to));
   const after = new Set(now.flatMap((g) => [...reach(g)]));
   for (const to of before) { assert.ok(after.has(to), `${k}：${to} 丢了入口`); n++; }
   assert.ok(after.size >= before.size, `${k}：改版后入口不少于改版前`); n++;
@@ -170,10 +174,11 @@ const ID = '11111111-2222-3333-4444-555555555555';
 for (const [from, to] of [['/center', '/s-finance'], ['/s-spend', '/s-finance'], ['/s-spend?year=2026', '/s-finance?year=2026'], ['/s-topic', '/s-finance'], ['/s-topic?a=1', '/s-finance?a=1'], ['/projects', '/research'], [`/projects/${ID}`, `/research/apply/${ID}`],
   ['/select', '/research/select'], ['/biweekly', '/unit/mine/biweekly'], ['/milestones', '/outcome'], ['/apply/unit', '/research/apply'], [`/apply/${ID}`, `/research/apply/${ID}`],
   ['/hr/talent', '/hire'], ['/hr/talent?case=1', '/hire?case=1'], ['/hr/recruit', '/hire/interview'], ['/hr/calendar', '/hire/calendar'], ['/recruit', '/hire/candidate'], ['/recruit?case=1', '/hire/candidate?case=1'],
+  ['/s-fund', '/funds'], ['/s-res', '/resource'], ['/school', '/requests/school'], ['/school/procure', '/requests/school/procure'], ['/procure', '/requests/school/procure'],
   ['/me', '/'], ['/hr/onboarding', '/onboard'], ['/hr/onboarding?case=1', '/onboard?case=1'], ['/hr/people', '/assess'], ['/hr/exit', '/exit']]) {
   assert.equal(movedRoute(from), to, `${from} → ${to}`); n++;
 }
-for (const r of ['/', '/s-finance', '/s-center', '/s-system', '/s-research', '/s-fund', '/s-res', '/plan', '/hr/summary', '/hire', '/hire/interview', '/onboard', '/assess', '/exit', '/research', '/research/select', '/outcome', '/apply', '/iterate', '/members']) { assert.equal(movedRoute(r), null, `${r} 不跳`); n++; }
+for (const r of ['/', '/s-finance', '/s-center', '/s-system', '/s-research', '/plan', '/hr/summary', '/hire', '/hire/interview', '/onboard', '/assess', '/exit', '/research', '/research/select', '/outcome', '/apply', '/iterate', '/members']) { assert.equal(movedRoute(r), null, `${r} 不跳`); n++; }
 assert.ok(/location\.replace\(`#\$\{moved\}`\)/.test(main), '旧地址用 location.replace 换，不留历史'); n++;
 // 站内链接、通知卡片不再指向旧地址
 const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(`${d}/${e.name}`) : /\.tsx?$/.test(e.name) ? [`${d}/${e.name}`] : []);

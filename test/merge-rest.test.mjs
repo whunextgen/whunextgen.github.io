@@ -96,15 +96,16 @@ const groupsOld = (k) => navOld.navGroups(ME[k], IN[k], hrNav);
 const tabs = (k, item) => nav.itemTabs(item, ME[k], IN[k]).map(([, l]) => l);
 
 // ---------- 一、各项的栏 ----------
-assert.deepEqual(Object.keys(nav.ITEMS), ['requests', 'resource', 'funds', 'school', 'staff', 'tasks', 'admin', 'feedback']); n++;
-assert.deepEqual(Object.values(nav.ITEMS), ['支出', '资源', '项目', '入账', '工资', '任务', '设置', '反馈']); n++;
+// 改版第三块（12-16）：支出、资源改叫单据、库，栏名一项一个词；入账并进单据当第四栏（只给财务岗、中心负责人）；工资表排在人员经费前
+assert.deepEqual(Object.keys(nav.ITEMS), ['requests', 'resource', 'funds', 'staff', 'tasks', 'admin', 'feedback']); n++;
+assert.deepEqual(Object.values(nav.ITEMS), ['单据', '库', '项目', '工资', '任务', '设置', '反馈']); n++;
 const ALL = {
-  requests: ['支出申请', '备用金', '报销咨询'], resource: ['申领', '集群', 'API', '调配', '盘点'], funds: ['项目', '经费卡', '明细账校准', '结清'],
-  school: ['报销与入账', '采购'], staff: ['人员经费', '工资'], tasks: ['任务', '群通知记录', '轮转', '主线', '面谈'], admin: ['权限', '采购与报销要求', '历史数据', '投票结果', '规则参数', '审计'], feedback: ['反馈', '分工', '版本'],
+  requests: ['申请', '备用金', '入账', '咨询'], resource: ['申领', '集群', 'API', '调配', '盘点'], funds: ['项目', '经费卡', '校准', '结清'],
+  staff: ['工资表', '人员经费'], tasks: ['任务', '群通知记录', '轮转', '主线', '面谈'], admin: ['权限', '采购与报销要求', '历史数据', '投票结果', '规则参数', '审计'], feedback: ['反馈', '轮转', '版本'],
 };
 for (const [item, labels] of Object.entries(ALL)) { assert.deepEqual(tabs('中心负责人', item), labels, `中心负责人看得到「${nav.ITEMS[item]}」的全部栏`); n++; }
 for (const [route, want] of [['/requests', ['requests', '', '']], ['/requests/new', ['requests', '', 'new']], ['/requests/pending', ['requests', '', 'pending']], ['/requests/petty', ['requests', 'petty', '']], ['/requests/ask', ['requests', 'ask', '']],
-  ['/resource/cluster', ['resource', 'cluster', '']], ['/funds/cards', ['funds', 'cards', '']], ['/school/procure', ['school', 'procure', '']], ['/staff/salary', ['staff', 'salary', '']],
+  ['/resource/cluster', ['resource', 'cluster', '']], ['/funds/cards', ['funds', 'cards', '']], ['/requests/school/procure', ['requests', 'school', 'procure']], ['/staff/salary', ['staff', 'salary', '']],
   ['/tasks/notice', ['tasks', 'notice', '']], ['/tasks/abc', ['tasks', '', 'abc']], ['/admin/polls', ['admin', 'polls', '']], ['/feedback/routes', ['feedback', 'routes', '']], ['/admin/rules?x=1', ['admin', 'rules', '']]]) {
   const r = nav.itemRoute(route); assert.deepEqual([r.item, r.tab, r.arg], want, `${route} 的项、栏、参数`); n++;
 }
@@ -115,11 +116,11 @@ for (const [args, href] of [[['requests'], '#/requests'], [['requests', 'petty']
 const bar = (k) => Object.fromEntries(groups(k).map((g) => [g.key, g.pages.map(([, l]) => l)]));
 const EXPECT = {
   成员:     { finance: [], center: ['联席会议', '考核', '课程', '任务'], system: ['智能体接入', '反馈'] },
-  课题负责人: { finance: ['支出', '资源'], center: ['联席会议', '考核', '课程', '任务'], system: ['智能体接入', '反馈'] },
-  财务岗:   { finance: ['年度预算', '支出', '资源', '项目', '入账', '工资', '代币'], system: ['人员档案', '设置', '智能体接入', '反馈'] },
-  中心负责人: { finance: ['年度预算', '支出', '资源', '项目', '入账', '工资', '代币'], system: ['人员档案', '设置', '智能体接入', '反馈'] },
+  课题负责人: { finance: ['单据', '库'], center: ['联席会议', '考核', '课程', '任务'], system: ['智能体接入', '反馈'] },
+  财务岗:   { finance: ['年度预算', '单据', '库', '项目', '工资', '代币'], system: ['人员档案', '设置', '智能体接入', '反馈'] },
+  中心负责人: { finance: ['年度预算', '单据', '库', '项目', '工资', '代币'], system: ['人员档案', '设置', '智能体接入', '反馈'] },
   助理:     { finance: ['年度预算'], system: ['智能体接入', '反馈'] },
-  资源管理员: { finance: ['资源'], system: ['智能体接入', '反馈'] },
+  资源管理员: { finance: ['库'], system: ['智能体接入', '反馈'] },
   人事岗:   { finance: ['工资'], system: ['人员档案', '智能体接入', '反馈'] },
 };
 for (const [k, want] of Object.entries(EXPECT)) for (const [g, labels] of Object.entries(want)) {
@@ -128,12 +129,12 @@ for (const [k, want] of Object.entries(EXPECT)) for (const [g, labels] of Object
   assert.deepEqual(got, labels, `${k}：「${g}」一组边栏`); n++;
 }
 const TABS = {
-  成员:     { requests: ['报销咨询'], resource: [], funds: [], school: [], staff: [], tasks: ['任务', '轮转', '主线', '面谈'], admin: ['历史数据', '投票结果', '规则参数'], feedback: ['反馈', '分工', '版本'] },
-  课题负责人: { requests: ['支出申请', '备用金', '报销咨询'], resource: ['申领'], funds: [], school: [], staff: [], tasks: ['任务', '轮转', '主线', '面谈'], admin: ['历史数据', '投票结果', '规则参数'], feedback: ['反馈', '分工', '版本'] },
+  成员:     { requests: ['咨询'], resource: [], funds: [], staff: [], tasks: ['任务', '轮转', '主线', '面谈'], admin: ['历史数据', '投票结果', '规则参数'], feedback: ['反馈', '轮转', '版本'] },
+  课题负责人: { requests: ['申请', '备用金', '咨询'], resource: ['申领'], funds: [], staff: [], tasks: ['任务', '轮转', '主线', '面谈'], admin: ['历史数据', '投票结果', '规则参数'], feedback: ['反馈', '轮转', '版本'] },
   财务岗:   { ...ALL, tasks: ['任务', '轮转', '主线', '面谈'] }, 中心负责人: ALL,
-  助理:     { requests: ['报销咨询'], resource: [], funds: [], school: [], staff: [], tasks: ['任务', '轮转', '主线', '面谈'], admin: ['历史数据', '投票结果', '规则参数'], feedback: ['反馈', '分工', '版本'] },
-  资源管理员: { requests: ['报销咨询'], resource: ['集群', 'API', '调配', '盘点'], funds: [], school: [], staff: [], tasks: ['任务', '轮转', '主线', '面谈'], admin: ['历史数据', '投票结果', '规则参数'], feedback: ['反馈', '分工', '版本'] },
-  人事岗:   { requests: ['报销咨询'], resource: [], funds: [], school: [], staff: ['人员经费'], tasks: ['任务', '轮转', '主线', '面谈'], admin: ['历史数据', '投票结果', '规则参数'], feedback: ['反馈', '分工', '版本'] },
+  助理:     { requests: ['咨询'], resource: [], funds: [], staff: [], tasks: ['任务', '轮转', '主线', '面谈'], admin: ['历史数据', '投票结果', '规则参数'], feedback: ['反馈', '轮转', '版本'] },
+  资源管理员: { requests: ['咨询'], resource: ['集群', 'API', '调配', '盘点'], funds: [], staff: [], tasks: ['任务', '轮转', '主线', '面谈'], admin: ['历史数据', '投票结果', '规则参数'], feedback: ['反馈', '轮转', '版本'] },
+  人事岗:   { requests: ['咨询'], resource: [], funds: [], staff: ['人员经费'], tasks: ['任务', '轮转', '主线', '面谈'], admin: ['历史数据', '投票结果', '规则参数'], feedback: ['反馈', '轮转', '版本'] },
 };
 for (const [k, want] of Object.entries(TABS)) for (const [item, labels] of Object.entries(want)) {
   let got = tabs(k, item);
@@ -141,13 +142,14 @@ for (const [k, want] of Object.entries(TABS)) for (const [item, labels] of Objec
   assert.deepEqual(got, k === '财务岗' && item === 'admin' ? ALL.admin.filter((l) => got.includes(l)) : labels, `${k}：「${nav.ITEMS[item]}」的栏`); n++;
 }
 // 原来那一页的可见性：支出申请、备用金、申领给能用经费的人（财务岗、在课题里的人）；集群、API、调配、盘点给 read.resource；
-// 项目各栏、入账两栏给看得到经费卡的人；人员经费给 read.people，工资给 salary.read；权限给设置权限的人，采购与报销要求给看得到经费卡的人
+// 项目各栏给看得到经费卡的人，入账一栏给 read.finance；人员经费给 read.people，工资表给 salary.read；权限给设置权限的人，采购与报销要求给看得到经费卡的人
 for (const k of Object.keys(ME)) {
   const s = nav.navSees(ME[k], IN[k]);
   assert.equal(tabs(k, 'resource').includes('集群'), s.seesRes, `${k}：集群一栏跟 read.resource`); n++;
   assert.equal(tabs(k, 'requests').includes('备用金'), s.canUse, `${k}：备用金一栏跟能用经费`); n++;
   assert.equal(tabs(k, 'funds').length > 0, s.seesCards, `${k}：项目各栏跟看得到经费卡`); n++;
-  assert.equal(tabs(k, 'staff').includes('工资'), s.salaryRead, `${k}：工资一栏跟 salary.read`); n++;
+  assert.equal(tabs(k, 'staff').includes('工资表'), s.salaryRead, `${k}：工资表一栏跟 salary.read`); n++;
+  assert.equal(tabs(k, 'requests').includes('入账'), s.seesStaff, `${k}：入账一栏跟 read.finance`); n++;
   assert.equal(tabs(k, 'admin').includes('权限'), s.seesAdmin, `${k}：权限一栏跟原来的权限管理`); n++;
   assert.equal(tabs(k, 'admin').includes('采购与报销要求'), s.seesCards, `${k}：采购与报销要求跟看得到经费卡`); n++;
 }
@@ -155,23 +157,23 @@ for (const k of Object.keys(ME)) {
 // ---------- 三、页面 ----------
 const page = (k, item, tab = '', arg = '') => html(h(ItemPage, { me: ME[k], inTopic: IN[k], item, tab, arg }));
 let s = page('中心负责人', 'requests');
-assert.ok(s.includes('<h2>支出</h2>') && s.includes('role="tabpanel" class="in-tab"'), '页头是项的名字，栏里收起原来的大标题'); n++;
-assert.deepEqual(tabsOf(s), [['支出申请', true], ['备用金', false], ['报销咨询', false]], '默认在第一栏'); n++;
+assert.ok(s.includes('<h2>单据</h2>') && s.includes('role="tabpanel" class="in-tab"'), '页头是项的名字，栏里收起原来的大标题'); n++;
+assert.deepEqual(tabsOf(s), [['申请', true], ['备用金', false], ['入账', false], ['咨询', false]], '默认在第一栏'); n++;
 assert.ok(s.includes('支出申请'), '支出申请一栏是原来的支出申请页'); n++;
 assert.deepEqual(tabsOf(page('中心负责人', 'requests', 'petty')).find(([, on]) => on), ['备用金', true]); n++;
 assert.ok(page('中心负责人', 'requests', 'petty').includes('申请备用金'), '备用金一栏是原来的备用金页，按钮照旧'); n++;
 assert.deepEqual(tabsOf(page('中心负责人', 'resource', 'cluster')).find(([, on]) => on), ['集群', true]); n++;
-assert.deepEqual(tabsOf(page('中心负责人', 'school', 'procure')).find(([, on]) => on), ['采购', true]); n++;
+assert.deepEqual(tabsOf(page('中心负责人', 'requests', 'school', 'procure')).find(([, on]) => on), ['入账', true]); n++;
 assert.deepEqual(tabsOf(page('中心负责人', 'funds', 'settle')).find(([, on]) => on), ['结清', true]); n++;
-assert.deepEqual(tabsOf(page('中心负责人', 'staff', 'salary')).find(([, on]) => on), ['工资', true]); n++;
+assert.deepEqual(tabsOf(page('中心负责人', 'staff', 'salary')).find(([, on]) => on), ['工资表', true]); n++;
 assert.deepEqual(tabsOf(page('中心负责人', 'tasks', 'notice')).find(([, on]) => on), ['群通知记录', true]); n++;
-assert.deepEqual(tabsOf(page('中心负责人', 'feedback', 'routes')).find(([, on]) => on), ['分工', true]); n++;
+assert.deepEqual(tabsOf(page('中心负责人', 'feedback', 'routes')).find(([, on]) => on), ['轮转', true]); n++;
 // 看不到默认栏的进第一个看得到的栏；只剩一栏的不出栏名
 s = page('成员', 'requests');
-assert.ok(s.includes('<h2>支出</h2>') && tabsOf(s).length === 0 && s.includes('报销咨询'), '成员（不在课题里）进支出只有报销咨询一栏，不出栏名'); n++;
+assert.ok(s.includes('<h2>单据</h2>') && tabsOf(s).length === 0 && s.includes('报销咨询'), '成员（不在课题里）进单据只有咨询一栏，不出栏名'); n++;
 s = page('资源管理员', 'resource');
 assert.deepEqual(tabsOf(s), [['集群', true], ['API', false], ['调配', false], ['盘点', false]], '资源管理员：没有申领，进第一个看得到的集群一栏'); n++;
-assert.ok(tabsOf(page('课题负责人', 'resource')).length === 0 && page('课题负责人', 'resource').includes('<h2>资源</h2>'), '课题负责人：资源只有申领一栏'); n++;
+assert.ok(tabsOf(page('课题负责人', 'resource')).length === 0 && page('课题负责人', 'resource').includes('<h2>库</h2>'), '课题负责人：库只有申领一栏'); n++;
 s = page('人事岗', 'staff', 'salary');
 assert.ok(tabsOf(s).length === 0 && s.includes('人员经费'), '人事岗打开工资栏的地址：没有工资权限，落到人员经费'); n++;
 s = page('成员', 'admin');
@@ -181,7 +183,7 @@ assert.ok(page('成员', 'funds').includes('没有可看的栏'), '一栏都看�
 const merged = readFileSync('web/src/merged.tsx', 'utf8');
 for (const [c, el] of [['requests/', '<Requests me={me} start={arg} />'], ['requests/petty', '<PettyPage me={me} />'], ['requests/ask', '<Ask me={me} />'], ['resource/', '<ResourcePage me={me} />'], ['resource/cluster', '<ClusterPage me={me} />'],
   ['resource/api', '<ApiPage me={me} />'], ['resource/pool', '<PoolPage me={me} />'], ['resource/stock', '<StockPage me={me} />'], ['funds/', '<Funds me={me} />'], ['funds/cards', '<Overview me={me} />'], ['funds/ledger', '<SyncPage />'],
-  ['funds/settle', '<Settle me={me} />'], ['school/', '<School me={me} />'], ['school/procure', '<Procure me={me} />'], ['staff/', '<StaffPage me={me} />'], ['staff/salary', '<SalaryPage me={me} />'], ['tasks/', '<Tasks me={me} />'],
+  ['funds/settle', '<Settle me={me} />'], ['requests/school', "arg === 'procure' ? <Procure me={me} /> : <School me={me} />"], ['staff/', '<StaffPage me={me} />'], ['staff/salary', '<SalaryPage me={me} />'], ['tasks/', '<Tasks me={me} />'],
   ['tasks/notice', '<GroupNoticePage me={me} />'], ['admin/', '<Admin me={me} />'], ['admin/rules', '<Rules me={me} />'], ['admin/history', "<History staff={can(me, 'read.legacy')} />"], ['admin/polls', '<><PalettePoll readOnly /><Naming readOnly /></>'],
   ['feedback/', '<FeedbackPage me={me} />'], ['feedback/routes', '<FeedbackRoutePage me={me} />']]) {
   assert.ok(merged.includes(`case '${c}': return ${el};`), `${c} 放原来的组件`); n++;
@@ -202,20 +204,20 @@ const src = main.slice(main.indexOf('export function movedRoute'), main.indexOf(
 const movedRoute = new Function(src)();
 const ID = '11111111-2222-3333-4444-555555555555';
 const MOVES = [['/petty', '/requests/petty'], ['/petty?x=1', '/requests/petty?x=1'], ['/ask', '/requests/ask'], ['/cluster', '/resource/cluster'], ['/api', '/resource/api'], ['/pool', '/resource/pool'], ['/stock', '/resource/stock'],
-  ['/cards', '/funds/cards'], ['/ledger', '/funds/ledger'], ['/settle', '/funds/settle'], ['/procure', '/school/procure'], ['/group-notice', '/tasks/notice'],
+  ['/cards', '/funds/cards'], ['/ledger', '/funds/ledger'], ['/settle', '/funds/settle'], ['/procure', '/requests/school/procure'], ['/school', '/requests/school'], ['/school/procure', '/requests/school/procure'], ['/s-fund', '/funds'], ['/s-res', '/resource'], ['/group-notice', '/tasks/notice'],
   ['/rules', '/admin/rules'], ['/history', '/admin/history'], ['/routes', '/feedback/routes'], ['/palette', '/admin/polls'], ['/naming', '/admin/polls']];
 for (const [from, to] of MOVES) { assert.equal(movedRoute(from), to, `${from} → ${to}`); n++; }
-for (const r of [`/petty/${ID}`, `/tasks/${ID}`, '/requests', '/requests/new', '/requests/petty', '/resource', '/resource/cluster', '/funds', '/funds/cards', '/school', '/school/procure', '/staff', '/staff/salary', '/tasks', '/tasks/notice',
-  '/admin', '/admin/polls', '/feedback', '/feedback/routes', '/salary', '/token', '/s-res', '/s-fund', '/track', `/card/${ID}`, `/fund/${ID}`, `/req/${ID}`, `/res/${ID}`]) { assert.equal(movedRoute(r), null, `${r} 不跳`); n++; }
+for (const r of [`/petty/${ID}`, `/tasks/${ID}`, '/requests', '/requests/new', '/requests/petty', '/resource', '/resource/cluster', '/funds', '/funds/cards', '/requests/school', '/requests/school/procure', '/staff', '/staff/salary', '/tasks', '/tasks/notice',
+  '/admin', '/admin/polls', '/feedback', '/feedback/routes', '/salary', '/token', '/track', `/card/${ID}`, `/fund/${ID}`, `/req/${ID}`, `/res/${ID}`]) { assert.equal(movedRoute(r), null, `${r} 不跳`); n++; }
 // #/salary：有工资权限的到工资一页的工资栏；其他人是本人的工资条（我的 › 工资）
 for (const k of Object.keys(ME)) { assert.equal(nav.wageRoute('/salary', ME[k]), has(k, 'salary.read') ? '/staff/salary' : null, `${k}：#/salary`); n++; }
 assert.equal(nav.wageRoute('/staff', ME.财务岗), null); n++;
-assert.ok(main.includes('const moved = movedRoute(route) ?? (me ? budgetRoute(route, me) ?? wageRoute(route, me) : null);') && /location\.replace\(`#\$\{moved\}`\)/.test(main), '旧地址用 location.replace 换，不留历史'); n++;
+assert.ok(main.includes('const moved = movedRoute(route) ?? (me ? budgetRoute(route, me) ?? wageRoute(route, me) ?? financeRoute(route, me, inTopic) : null);') && /location\.replace\(`#\$\{moved\}`\)/.test(main), '旧地址用 location.replace 换，不留历史'); n++;
 // 每个旧地址跳过去后，各角色只要原来看得到那一页，就看得到对应的栏
-const OLD_TAB = { '/petty': ['requests', '备用金'], '/ask': ['requests', '报销咨询'], '/cluster': ['resource', '集群'], '/api': ['resource', 'API'], '/pool': ['resource', '调配'], '/stock': ['resource', '盘点'],
-  '/cards': ['funds', '经费卡'], '/ledger': ['funds', '明细账校准'], '/settle': ['funds', '结清'], '/procure': ['school', '采购'], '/group-notice': ['tasks', '群通知记录'], '/rules': ['admin', '采购与报销要求'],
-  '/history': ['admin', '历史数据'], '/routes': ['feedback', '分工'], '/palette': ['admin', '投票结果'], '/naming': ['admin', '投票结果'], '/requests': ['requests', '支出申请'], '/resource': ['resource', '申领'],
-  '/funds': ['funds', '项目'], '/school': ['school', '报销与入账'], '/staff': ['staff', '人员经费'], '/tasks': ['tasks', '任务'], '/admin': ['admin', '权限'], '/feedback': ['feedback', '反馈'], '/salary': ['staff', '工资'] };
+const OLD_TAB = { '/petty': ['requests', '备用金'], '/ask': ['requests', '咨询'], '/cluster': ['resource', '集群'], '/api': ['resource', 'API'], '/pool': ['resource', '调配'], '/stock': ['resource', '盘点'],
+  '/cards': ['funds', '经费卡'], '/ledger': ['funds', '校准'], '/settle': ['funds', '结清'], '/procure': ['requests', '入账'], '/group-notice': ['tasks', '群通知记录'], '/rules': ['admin', '采购与报销要求'],
+  '/history': ['admin', '历史数据'], '/routes': ['feedback', '轮转'], '/palette': ['admin', '投票结果'], '/naming': ['admin', '投票结果'], '/requests': ['requests', '申请'], '/resource': ['resource', '申领'],
+  '/funds': ['funds', '项目'], '/school': ['requests', '入账'], '/staff': ['staff', '人员经费'], '/tasks': ['tasks', '任务'], '/admin': ['admin', '权限'], '/feedback': ['feedback', '反馈'], '/salary': ['staff', '工资表'] };
 
 // ---------- 五、配色投票、中台征名 ----------
 for (const k of Object.keys(ME)) {
@@ -264,6 +266,8 @@ for (const k of Object.keys(ME)) {
   const reach = new Set([...groups(k).flatMap((g) => [g.home, ...g.pages.map(([to]) => to), ...g.more.map(([to]) => to)]), ...nav.navSide(ME[k], IN[k]).map(([to]) => to)]);
   const before = [...groupsOld(k).flatMap((g) => [g.home, ...g.pages.map(([to]) => to), ...g.more.map(([to]) => to)]), ...navOld.navSide(ME[k], IN[k]).map(([to]) => to)];
   for (const to of new Set(before)) {
+    // 资源汇总撤掉（改版第三块，12-16），跳到库页；不在课题里、也不管资源的人本来就没有库
+    if (to === '/s-res' && !reach.has('/resource')) continue;
     const target = movedRoute(to) ?? nav.wageRoute(to, ME[k]) ?? to;
     // 人事一组（#253）：旧页跳到新的一项，看那一项有没有入口（test/hr-merge.test.mjs 核对栏的可见性）
     const h = nav.hrRoute(target);
@@ -295,14 +299,15 @@ assert.ok(!/'\/(petty|ask|cluster|api|pool|stock|cards|ledger|settle|procure|gro
 assert.ok(rules.includes("[/备用金/, '备用金', '/requests/petty']"), '备用金的卡片去支出「备用金」一栏'); n++;
 assert.ok(/'\/requests'\]/.test(rules) && /'\/resource'\]/.test(rules) && /'\/tasks'\]/.test(rules), '支出申请、资源申领、任务的卡片照旧'); n++;
 // 反馈分工按地址第一段分；栏里提的反馈记原来那一页的地址，照旧分给原来的负责人
-for (const [hash, want] of [['#/requests/petty', '#/petty'], ['#/resource/cluster', '#/cluster'], ['#/resource/stock', '#/stock'], ['#/funds/cards', '#/cards'], ['#/school/procure', '#/procure'], ['#/staff/salary', '#/salary'],
+for (const [hash, want] of [['#/requests/petty', '#/petty'], ['#/resource/cluster', '#/cluster'], ['#/resource/stock', '#/stock'], ['#/funds/cards', '#/cards'], ['#/requests/school/procure', '#/procure'], ['#/requests/school', '#/school'], ['#/staff/salary', '#/salary'],
   ['#/tasks/notice', '#/group-notice'], ['#/admin/rules', '#/rules'], ['#/admin/history', '#/history'], ['#/admin/polls', '#/palette'], ['#/feedback/routes', '#/routes'],
   ['#/requests', '#/requests'], ['#/requests/new', '#/requests/new'], [`#/tasks/${ID}`, `#/tasks/${ID}`], ['#/research/select', '#/research/select'], ['#/', '#/'],
   // 人事一组（#253）：栏里提的反馈记回原来那一页的地址
   ['#/hire', '#/hr/talent'], ['#/hire/interview', '#/hr/recruit'], ['#/hire/calendar', '#/hr/calendar'], ['#/hire/candidate', '#/recruit'], ['#/onboard', '#/hr/onboarding'], ['#/assess', '#/hr/people'], ['#/exit', '#/hr/exit']]) {
   assert.equal(nav.feedbackPage(hash), want, `反馈记的页面 ${hash} → ${want}`); n++;
 }
-assert.ok(readFileSync('web/src/feedback.tsx', 'utf8').includes("const page = feedbackPage(location.hash || '#/');"), '「遇到问题？」用 feedbackPage 记页面'); n++;
+// NAS 版前端地址在路径上，旧写法的 location.hash 换成 bridge.ts 的 routeHash()（有 #/ 的照旧取 #/）
+assert.ok(/const page = feedbackPage\((location\.hash|routeHash\(\)) \|\| '#\/'\);/.test(readFileSync('web/src/feedback.tsx', 'utf8')), '「遇到问题？」用 feedbackPage 记页面'); n++;
 
 // ---------- 八、不动的；英文 ----------
 const untouched = execFileSync('git', ['diff', '--name-only', 'HEAD', '--', 'web/src/pages/Cluster.tsx', 'web/src/pages/Promotion.tsx', 'worker/src/promotion.ts', 'internal', 'docs/manual/seminar-host.md', 'docs/finance-reference.md'], { encoding: 'utf8' }).trim();

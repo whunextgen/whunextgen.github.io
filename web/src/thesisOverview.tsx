@@ -4,7 +4,7 @@ import { Badge, day, Empty, Loading } from './ui';
 import { t } from './i18n';
 import { unitHref, UNIT_STATUS } from './unitBasics';
 
-// 毕业论文总览（0650）：「研究 › 毕业论文总览」。只读，中心负责人和有人员维护权限的人看全体在读硕士、博士的毕业论文进度。
+// 毕业论文总览（0660）：「研究 › 毕业论文总览」。只读，中心负责人和有人员维护权限的人看全体在读硕士、博士的毕业论文进度。
 // 每人一行：姓名、身份、所在课题、毕业论文研究单元（申请中/进行中，链接到研究单元主页）、是否已绑定 Aldine、最近一次阶段稿，按状态筛选。
 type Row = Record<string, any>;
 const KIND: Record<string, string> = { phd: t('博士研究生'), master: t('硕士研究生') };

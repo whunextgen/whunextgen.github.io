@@ -1,0 +1,45 @@
+// 原生页面（shadcn/ui）的选页：地址对上已改写的页面就用原生页面，否则返回 null，由兜底路由按原来的规则放旧页面（main.tsx LegacyPage，在 Legacy 容器里）。
+// 地址规则、权限与改版前相同（main.tsx routeInfo、nav.ts）
+import type { ReactNode } from 'react';
+import type { ShellState } from '../main';
+import { routeInfo } from '../main';
+import { researchRoute } from '../nav';
+import { NativeItemPage } from './ItemPage';
+import { NativeTasks } from './tasks/TasksPage';
+import { NativeCouncil } from './council/CouncilPage';
+import { NativeSeminar } from './seminar/SeminarPage';
+import { NativeResearch } from './research/ResearchPage';
+import { NativeTopic } from './topic/TopicPage';
+import { NativePetty, NativeRequest } from './requests/RequestsPage';
+import { NativeToken } from './token/TokenPage';
+import { FIN_ITEMS, FinItemPage } from './finance/ItemPage';
+import { FinOverview } from './finance/Overview';
+import { FinBudget } from './finance/Budget';
+import { FinPayslip } from './finance/Salary';
+
+// 已改写成原生页面的地址（列在这里，供测试和说明）
+export const NATIVE_PAGES = ['/', '/unit/<编号>', '/account', '/tasks', '/tasks/<任务>', '/requests', '/requests/petty', '/requests/ask', '/req/<申请>', '/petty/<备用金>',
+  '/research', '/topic/<课题>', '/token', '/council', '/seminar/<组>',
+  '/s-finance', '/budget-year', '/requests/school', '/funds', '/funds/<项目>', '/resource', '/staff/salary', '/salary'] as const;
+
+export function nativePage(route: string, shell: ShellState): ReactNode | null {
+  const { me, inTopic } = shell;
+  const r = routeInfo(route, shell);
+  if (r.liveId || r.motionId || r.snapId || r.queryId || r.asmId) return null;
+  if (r.semCode) return <NativeSeminar code={r.semCode} />;
+  if (r.reqId) return <NativeRequest me={me} id={r.reqId} />;
+  if (r.resId || r.cardId || r.fundId) return null;
+  if (r.current === '/budget-year') return <FinBudget me={me} year={r.byR?.[1] ?? ''} step={r.byR?.[2] ?? ''} query={r.byR?.[3] ?? ''} />;
+  if (r.topicR) return <NativeTopic me={me} id={r.topicR.id} tab={r.topicR.tab} start={r.topicR.year} />;
+  if (r.unitR || r.current === '/profile' || r.current === '/hr/summary' || r.hrR) return null;
+  if (r.pettyId) return <NativePetty me={me} only={r.pettyId} />;
+  if (r.taskId) return <NativeTasks me={me} only={r.taskId} />;
+  if (r.itemR && r.current === `/${r.itemR.item}` && FIN_ITEMS.includes(r.itemR.item)) return <FinItemPage me={me} inTopic={inTopic} {...r.itemR} />;
+  if (r.itemR && r.current === `/${r.itemR.item}`) return <NativeItemPage me={me} inTopic={inTopic} {...r.itemR} />;
+  if (r.current === '/research') return <NativeResearch me={me} {...(researchRoute(route) ?? { tab: 'dir', arg: '' })} />;
+  if (r.current === '/council') return <NativeCouncil me={me} />;
+  if (r.current === '/token') return <NativeToken me={me} />;
+  if (r.current === '/s-finance') return <FinOverview me={me} />;
+  if (r.current === '/salary') return <FinPayslip />;
+  return null;
+}

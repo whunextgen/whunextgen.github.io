@@ -155,4 +155,8 @@ await raises(/不能改完成条件/, () => call(D, "select director_task_save($
 await call(D, "select director_task_save($1,'建立毕业论文研究单元',null,'phd,master','thesis_unit','2027-02-01T10:00:00+08:00',null,'dtask_thesis_unit','meet',true)", [A.id]);
 assert.equal((await one("select count(*)::int c from director_task_item where task_id = $1 and status = 'open'", [A.id])).c, 0); n++;
 
+// 0638：以 app_api 身份能读整张 api.director_task（switch_on 列调 d_param_bool）
+assert.equal(typeof (await call(M, 'select switch_on from api.director_task limit 1'))[0]?.switch_on, 'boolean', '成员读得到主线任务总开关'); n++;
+assert.ok((await call(D, 'select * from api.director_task')).length > 0, '中心负责人读得到整张主线任务'); n++;
+
 console.log(`director-task: ${n} 项通过`);

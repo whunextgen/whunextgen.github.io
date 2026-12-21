@@ -43,7 +43,7 @@ import { t } from './i18n';
 // 并成一项的页（第二轮整理第 5 步）：支出、资源、项目、入账、工资、任务、设置、反馈。
 // 页头是这一项的名字和各栏；栏里原样放原来那一页的组件（流程、权限、数据不变），组件自己的大标题由样式 .in-tab 收起，按钮照旧。
 // 集群一栏原样嵌入 ClusterPage，不改它的代码。切栏只换地址（history.replaceState），不重载整页
-function body(item: Item, tab: string, arg: string, me: Me): ReactNode {
+export function body(item: Item, tab: string, arg: string, me: Me): ReactNode {
   switch (`${item}/${tab}`) {
     case 'requests/': return <Requests me={me} start={arg} />;
     case 'requests/petty': return <PettyPage me={me} />;
@@ -57,8 +57,8 @@ function body(item: Item, tab: string, arg: string, me: Me): ReactNode {
     case 'funds/cards': return <Overview me={me} />;
     case 'funds/ledger': return <SyncPage />;
     case 'funds/settle': return <Settle me={me} />;
-    case 'school/': return <School me={me} />;
-    case 'school/procure': return <Procure me={me} />;
+    // 改版第三块（12-16）：入账（原 /school 一页的报销与入账、采购）并进单据的「入账」栏，采购在栏里切换（参数 procure）
+    case 'requests/school': return arg === 'procure' ? <Procure me={me} /> : <School me={me} />;
     case 'staff/': return <StaffPage me={me} />;
     case 'staff/salary': return <SalaryPage me={me} />;
     case 'tasks/': return <Tasks me={me} />;

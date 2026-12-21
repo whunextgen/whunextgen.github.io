@@ -128,10 +128,11 @@ export function Loading({ error }: { error?: Error }) {
 }
 
 // 一个带若干输入项的确认框，用于批准以外需要补充信息的操作
-export interface Field { name: string; label: string; type?: 'text' | 'password' | 'date' | 'time' | 'number' | 'month' | 'check' | 'multi' | 'area'; value?: string; required?: boolean; options?: [string, string][] }
+export interface Field { name: string; label: string; type?: 'text' | 'password' | 'date' | 'time' | 'number' | 'month' | 'check' | 'multi' | 'area' | 'radio'; value?: string; required?: boolean; options?: [string, string][] }
 // className：首页任务面板在窄屏上把它显示成从底部弹出的面板（sheet）
-export function ActionDialog({ title, hint, fields, submitLabel = t('确认'), danger, onSubmit, onClose, className }: {
-  title: string; hint?: ReactNode; fields: Field[]; submitLabel?: string; danger?: boolean; className?: string;
+// extra：跟着填写内容变化的提示（如研究单元名字的命名规矩），放在输入项下面
+export function ActionDialog({ title, hint, fields, submitLabel = t('确认'), danger, onSubmit, onClose, className, extra }: {
+  title: string; hint?: ReactNode; fields: Field[]; submitLabel?: string; danger?: boolean; className?: string; extra?: (values: Record<string, string>) => ReactNode;
   onSubmit: (values: Record<string, string>) => Promise<unknown>; onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -155,6 +156,13 @@ export function ActionDialog({ title, hint, fields, submitLabel = t('确认'), d
           <label key={f.name} className="field check">
             <input type="checkbox" checked={values[f.name] === 'true'} onChange={(e) => setValues({ ...values, [f.name]: String(e.target.checked) })} /><span>{f.label}</span>
           </label>
+        ) : f.type === 'radio' ? (
+          <fieldset key={f.name} className="multi" role="radiogroup" data-radio={f.name}>
+            <legend>{f.label}</legend>
+            {(f.options ?? []).map(([v, label]) => (
+              <label key={v} style={{ display: 'flex', alignItems: 'flex-start', gap: 8, margin: '6px 0', fontWeight: 'normal' }}><input type="radio" style={{ width: 'auto', margin: '3px 0 0', flex: 'none' }} name={`act-${f.name}`} value={v} checked={values[f.name] === v}
+                onChange={() => setValues({ ...values, [f.name]: v })} /><span>{label}</span></label>))}
+          </fieldset>
         ) : f.type === 'multi' ? (
           <fieldset key={f.name} className="multi">
             <legend>{f.label}</legend>
@@ -174,6 +182,7 @@ export function ActionDialog({ title, hint, fields, submitLabel = t('确认'), d
             )}
           </label>
         ))}
+        {extra?.(values)}
         {error && <div className="msg bad" role="alert">{error}</div>}
         <div className="actions">
           <button type="button" className="ghost" onClick={() => { if (!keep()) onClose(); }}>{t('取消')}</button>

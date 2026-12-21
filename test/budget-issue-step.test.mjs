@@ -166,7 +166,7 @@ for (const [r, st, nm] of cases) { assert.equal(issueState(r), st, `判定：${n
 assert.equal(issueNext('unalloc', 'fixed', false), '财务岗把核定数逐行放到项目·科目上，放不下的驳回'); n++;
 assert.equal(issueNext('partial', 'fixed', false), '财务岗把余下的核定数放到项目·科目上，放不下的驳回'); n++;
 assert.equal(issueNext('blocked', 'fixed', false), '课题负责人调整驳回的行，财务岗审核通过后再放'); n++;
-assert.equal(issueNext('ready', 'fixed', false), '财务岗点「核算完成」'); n++;
+assert.equal(issueNext('ready', 'fixed', false), '各课题都放好后财务岗整年点「核算完成」'); n++;
 assert.equal(issueNext('nodetail', 'fixed', false), '课题负责人在课题页「预算」一栏补填明细并提交，提交即核定', '没有明细（已定档）：负责人补交（special_budget_open）'); n++;
 assert.equal(issueNext('nodetail', 'fixed', true), '财务岗补填明细并提交，提交即核定', '没有明细（公共课题）：财务岗补填'); n++;
 assert.equal(issueNext('nodetail', 'issued', false), '学校已下达，不能再补交明细', '登记学校下达后不能再补交'); n++;
@@ -179,7 +179,7 @@ for (const who of ['财务岗', '中心负责人']) {
   for (const th of ['<th>档次</th>', '<th class="r">上限</th>', '<th class="r">核定数</th>', '<th class="r">已放</th>', '<th>状态</th>', '<th>下一步谁办</th>']) { assert.ok(h.includes(th), `${who}：表头有 ${th}`); n++; }
   for (const [k, st, must] of [
     [1, 'issued', ['已核算', '虚构财务 2026-11-25', '甲档']], [2, 'unalloc', ['还没放', '财务岗把核定数逐行放到项目·科目上，放不下的驳回', '30,000.00']],
-    [3, 'partial', ['放了一部分', '4,000.00', '乙档', '财务岗把余下的核定数放到项目·科目上，放不下的驳回']], [4, 'ready', ['已放完待核算完成', '财务岗点「核算完成」']],
+    [3, 'partial', ['放了一部分', '4,000.00', '乙档', '财务岗把余下的核定数放到项目·科目上，放不下的驳回']], [4, 'ready', ['已放完待核算完成', '各课题都放好后财务岗整年点「核算完成」']],
     [5, 'nodetail', ['没有明细', '明细已填、未提交', '课题负责人在课题页「预算」一栏补填明细并提交']], [6, 'nodetail', ['没有明细', '方案直接确定', '50,000.00', '财务岗补填明细并提交']],
     [7, 'rejected', ['不予通过', '本年度没有预算']], [8, 'none', ['本年度无预算']],
   ]) {
@@ -189,9 +189,9 @@ for (const who of ['财务岗', '中心负责人']) {
     for (const s of must) { assert.ok(m[2].includes(s), `${who}：课题 ${k} 一行有「${s}」`); n++; }
   }
   assert.ok(!h.includes(`id="p-${id(9)}"`), `${who}：研究单元不单列`); n++;
-  assert.ok(h.includes('核算的先后：财务岗把一个课题的核定数逐行放到项目·科目上') && h.includes('学校下达后在「') && h.includes('年度进入第 07 步执行'), `${who}：说明核算、报学校、学校下达的先后`); n++;
+  assert.ok(h.includes('核算的先后：财务岗把当年所有课题的核定数逐行放到项目·科目上') && h.includes('学校下达后在「') && h.includes('年度进入第 07 步执行'), `${who}：说明核算、报学校、学校下达的先后`); n++;
   assert.ok(h.indexOf('id="issue-status"') < h.indexOf('各课题上限合计') && h.indexOf('各课题上限合计') < h.indexOf('id="issue"'), `${who}：04 依次是核算情况、定上限、核算到经费卡`); n++;
-  assert.ok(h.includes('按课题核算') && h.includes('>核算完成<'), `${who}：按课题核算、核算完成在 04`); n++;
+  assert.ok(h.includes('各课题核算') && !/<button[^>]*>核算完成</.test(h), `${who}：各课题核算情况在 04，核算完成整年办（在工具栏）`); n++;
   assert.ok(!h.includes('>登记学校已下达<') && !h.includes('>年度整体下达<') && !h.includes('id="school-issue"'), `${who}：年度一级的下达不在 04（在 06）`); n++;
   assert.equal(h.includes('>设定上限<') || h.includes('>修改上限<'), who === '中心负责人', `${who}：定上限只有中心负责人能办`); n++;
 }
@@ -219,6 +219,7 @@ const hrefs = walk('web/src').flatMap((f) => [...readFileSync(f, 'utf8').matchAl
   .filter(([, a]) => /'0[1-8]'/.test(a)).map(([f, a]) => `${f}: ${a}`).sort();
 assert.deepEqual(hrefs, [
   "Apply.tsx: year, '01'",
+  "Budget.tsx: e.target.value, step === 'settings' ? 'settings' : evalOnly ? '03' : ''",   // 改版后的预算页（native/finance）切年度：中心助理只到 03
   "Budget.tsx: n, '02'",
   "Budget.tsx: year, '01'",
   "Budget.tsx: year, '04'",                                       // 已核算完成的撤回核算在 04
@@ -231,11 +232,13 @@ assert.deepEqual(hrefs, [
   "BudgetYear.tsx: year, '06'",
   "Caps.tsx: n.year, '04'",                                       // 定上限在 04
   "Issue.tsx: year, '04'",                                        // 06 下达：还有行没放到经费卡的，先回 04 核算
+  "Overview.tsx: fy, '07'",                                       // 总览「年度核定 · 已用」进 07 执行
   "Plan.tsx: n.year, '01'",
   "Plan.tsx: year, '04'",
   "Plan.tsx: year, '04'",
   "Project.tsx: year, run ? '07' : y.stage === 'declare' ? '02' : '04', `p=${r.id}`",
   "Review.tsx: n.year, '08'",                                     // 复盘的年度切换在 08
+  "TopicPage.tsx: year, run ? '07' : y.stage === 'declare' ? '02' : '04', `p=${r.id}`",   // 课题页的原生版（native/topic）与 Project.tsx 同一条
   "nav.ts: year, '03'",                                           // 中心助理的旧 #/plan 到 03 评定
 ], 'web/src 里带步号的年度预算链接都用新编号'); n++;
 // 首页待办在库里算（0342 todo_t1_home 等 todo_src_* → my_todo_all → api.my_todo），首页不再拼年度预算链接。

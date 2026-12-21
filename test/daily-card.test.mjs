@@ -79,4 +79,13 @@ await call(D, 'select set_daily_card_running(false)');
 assert.equal((await call(null, 'select daily_card_tick() k'))[0].k, 0); n++;
 await call(D, 'select set_daily_card_running(true)');
 assert.equal((await call(null, 'select daily_card_tick() k'))[0].k, 3); n++;
+// 0639：中午 12 点以后不补发当天的；每轮最多 daily_card_batch 人，下一轮接着做
+NOW = '2026-12-07T12:05:00+08:00';
+assert.equal((await call(null, 'select daily_card_tick() k'))[0].k, 0); n++;
+await q("delete from path_param where key = 'daily_card_batch'");
+await q("insert into path_param(key, value) values ('daily_card_batch', '2'::jsonb)");
+NOW = '2026-12-07T09:10:00+08:00';
+assert.equal((await call(null, 'select daily_card_tick() k'))[0].k, 2); n++;
+assert.equal((await call(null, 'select daily_card_tick() k'))[0].k, 1); n++;
+assert.equal((await call(null, 'select daily_card_tick() k'))[0].k, 0); n++;
 console.log(`daily-card: ${n} assertions passed`);

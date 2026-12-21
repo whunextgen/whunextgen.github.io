@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { list, rpc, useViews, type ApiQuarter, type BudgetCoinExchange, type ClusterAccount, type ClusterNode, type ClusterQuota, type ClusterRequest, type CoinFlow, type CoinNow, type CoinQuarter, type Me, type Project, type UnitApiKey, type UnitKeyAccess } from './api';
-import { ActionDialog, Badge, Empty, Loading, Tile, can, day, money, num, type Field } from './ui';
+import { ActionDialog, Badge, Empty, Loading, Tile, can, day, money, num, today, type Field } from './ui';
+import { yearHref } from './nav';
 import { SecretDialog } from './pages/Resource';
 import { t, tn, LOCALE } from './i18n';
 import { unitHref } from './unitBasics';
@@ -114,7 +115,7 @@ export function UnitToken({ me, unit }: { me: Me; unit: Project }) {
         const aq = data.aq[0], uk = data.ukey[0], room = aq ? Math.max(num(aq.room), 0) : 0;
         const fx = aq?.fx_rate != null ? num(aq.fx_rate) : 1, perCoin = aq ? num(aq.api_rate) / fx : 0;
         // 停滞的研究单元暂停兑换（0637），服务端同样拦
-        const stalled = data.uprog.some((x) => x.stall !== 'active');
+        const stalled = data.uprog.some((x) => x.stall !== 'active'), stallWhy = t('研究单元「{0}」已停滞，暂停兑换 GPU 卡时和 API 额度；本期三项推进（双周表、Aldine 提交、专题会讨论）做齐即恢复', { 0: unit.name });
         const maxCoins = aq ? Math.min(num(ub?.balance ?? 0), Math.floor(room / perCoin * 100) / 100) : 0;
         // 兑换入口常驻：缺什么条件就置灰、在下方写明原因，而不是把按钮藏起来（#292 投入代币后找不到兑换 GPU/API 的入口）
         const bal = num(ub?.balance ?? 0);
@@ -129,13 +130,13 @@ export function UnitToken({ me, unit }: { me: Me; unit: Project }) {
           {data.ucoin.length > 0 && <ul className="path-hist">{[...data.ucoin].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 8).map((c) => <li key={c.id}>{day(c.created_at)} {c.kind === 'invest' ? t('{0} 投入 {1}', { 0: c.user_name ?? '', 1: coin(c.amount) }) : c.kind === 'budget' ? t('课题预算兑入 {0}', { 0: coin(c.amount) }) : c.kind === 'expire' ? t('到期作废 {0}', { 0: coin(-num(c.amount)) }) : t('{0} {1}，用去 {2}', { 0: c.user_name ?? '', 1: c.note ?? t('换卡时'), 2: coin(-num(c.amount)) })}{c.kind === 'invest' && c.note ? t('：{note}', { note: c.note }) : ''}</li>)}</ul>}
           <div className="actions" style={{ justifyContent: 'flex-start' }}>
             {mine > 0 && <button className="sm ghost" onClick={() => setAct({ title: t('投给研究单元：{name}', { name: unit.name }), label: t('投入'), hint: t('本人余额 {0}（名义币和实际币），先扣快过期的名义币；投入后都成为研究单元的名义币，当季作废。', { 0: coin(mine) }), fields: [{ name: 'amount', label: t('投入数'),  type: 'number' }, { name: 'note', label: t('说明（选填）'), required: false }], run: (v) => rpc('invest_coins', { project: unit.id, amount: v.amount, note: v.note || null }) })}>{t('投入代币')}</button>}
-            {ub?.can_buy && <button className="sm" disabled={stalled || !!gpuWhy} onClick={() => setAct({ title: t('换 GPU 卡时：{name}', { name: unit.name }), label: t('换'), hint: t('按标价每卡时 {0} 币，从研究单元的名义币账上扣；账上 {1}，最多可换 {2} 卡时。兑换后到本页「GPU 卡时」查看集群执行回执。确认额度已同步后，已核对的成员可复制本单元的 QOS 参数来提交作业。', { 0: coin(price), 1: coin(ub.balance), 2: gpuMax }), fields: [{ name: 'hours', label: t('卡时'), type: 'number' }], run: (v) => rpc('buy_compute', { project: unit.id, hours: v.hours }) })}>{t('换 GPU 卡时')}</button>}
-            {ub?.can_buy && <button className="sm" disabled={stalled || !!apiWhy} onClick={() => aq && setAct({ title: t('换 API 额度：{name}', { name: unit.name }), label: t('换'),
+            {ub?.can_buy && <button className="sm" disabled={stalled || !!gpuWhy} title={stalled ? stallWhy : gpuWhy || undefined} onClick={() => setAct({ title: t('换 GPU 卡时：{name}', { name: unit.name }), label: t('换'), hint: t('按标价每卡时 {0} 币，从研究单元的名义币账上扣；账上 {1}，最多可换 {2} 卡时。兑换后到本页「GPU 卡时」查看集群执行回执。确认额度已同步后，已核对的成员可复制本单元的 QOS 参数来提交作业。', { 0: coin(price), 1: coin(ub.balance), 2: gpuMax }), fields: [{ name: 'hours', label: t('卡时'), type: 'number' }], run: (v) => rpc('buy_compute', { project: unit.id, hours: v.hours }) })}>{t('换 GPU 卡时')}</button>}
+            {ub?.can_buy && <button className="sm" disabled={stalled || !!apiWhy} title={stalled ? stallWhy : apiWhy || undefined} onClick={() => aq && setAct({ title: t('换 API 额度：{name}', { name: unit.name }), label: t('换'),
               hint: t('本季度 1 币兑 {0} 元 API 额度{1}，从研究单元的账上扣，计入本研究单元的 key（{resource_name}）。全中心本季度还可换 {2} {unit}，换满即止；账上 {3}，这次最多用 {4} 名义币。只能单向兑换。', { 0: num(aq.api_rate), 1: aq.fx_rate != null ? t('，按 1 {unit} = {0} 元折成 {1} {unit}', { unit: aq.unit, 0: num(aq.fx_rate), 1: Math.round(perCoin * 10000) / 10000 }) : '', resource_name: aq.resource_name, 2: money(room), unit: aq.unit, 3: coin(ub.balance), 4: coin(maxCoins) }),
               fields: [{ name: 'coins', label: t('换出的名义币'), type: 'number' }], run: (v) => rpc('buy_api_quota', { project: unit.id, coins: v.coins }) })}>{t('换 API 额度')}</button>}
             {/* 实际币直接换（0520）：本人的实际币给本人所在的研究单元换卡时或 API 额度，价格读本季度公布的兑换数，与名义币同一上限 */}
-            {real > 0 && <button className="sm ghost" disabled={stalled || !!realGpuWhy} onClick={() => setAct({ title: t('用实际币换 GPU 卡时：{name}', { name: unit.name }), label: t('换'), hint: t('按本季度标价每卡时 {0} 币，从本人的实际币扣（不经研究单元账）；本人实际币 {1}，最多可换 {2} 卡时。只能给本人所在的研究单元换，换后不能换回。', { 0: coin(price), 1: coin(real), 2: realGpuMax }), fields: [{ name: 'hours', label: t('卡时'), type: 'number' }], run: (v) => rpc('buy_compute_real', { project: unit.id, hours: v.hours }) })}>{t('用实际币换卡时')}</button>}
-            {real > 0 && <button className="sm ghost" disabled={stalled || !!realApiWhy} onClick={() => aq && setAct({ title: t('用实际币换 API 额度：{name}', { name: unit.name }), label: t('换'),
+            {real > 0 && <button className="sm ghost" disabled={stalled || !!realGpuWhy} title={stalled ? stallWhy : realGpuWhy || undefined} onClick={() => setAct({ title: t('用实际币换 GPU 卡时：{name}', { name: unit.name }), label: t('换'), hint: t('按本季度标价每卡时 {0} 币，从本人的实际币扣（不经研究单元账）；本人实际币 {1}，最多可换 {2} 卡时。只能给本人所在的研究单元换，换后不能换回。', { 0: coin(price), 1: coin(real), 2: realGpuMax }), fields: [{ name: 'hours', label: t('卡时'), type: 'number' }], run: (v) => rpc('buy_compute_real', { project: unit.id, hours: v.hours }) })}>{t('用实际币换卡时')}</button>}
+            {real > 0 && <button className="sm ghost" disabled={stalled || !!realApiWhy} title={stalled ? stallWhy : realApiWhy || undefined} onClick={() => aq && setAct({ title: t('用实际币换 API 额度：{name}', { name: unit.name }), label: t('换'),
               hint: t('本季度 1 币兑 {0} 元 API 额度，与名义币同一比例、同一全中心上限（还可换 {1} {unit}），从本人的实际币扣，计入本研究单元的 key。本人实际币 {2}。只能给本人所在的研究单元换，换后不能换回。', { 0: num(aq.api_rate), 1: money(room), unit: aq.unit, 2: coin(real) }),
               fields: [{ name: 'coins', label: t('换出的实际币'), type: 'number' }], run: (v) => rpc('buy_api_quota_real', { project: unit.id, coins: v.coins }) })}>{t('用实际币换 API 额度')}</button>}
           </div>
@@ -178,12 +179,6 @@ export function CoinQuarterCard({ me }: { me: Me }) {
   const cur = data.qs.find((q) => q.current);
   const qname = qLabel;
   const xs = cur ? data.xs.filter((x) => x.q_start === cur.q_start).sort((a, b) => b.at.localeCompare(a.at)) : [];
-  const nf = (name: string, label: string, v?: string): Field => ({ name, label, type: 'number', value: v ?? '' });
-  const pub: Act = { title: cur ? t('修改本季度的兑换总额和比例') : t('公布本季度的兑换总额和比例'), label: t('公布'),
-    hint: t('总额是本季度全中心可换 API 额度（按 key 所在资源的汇率折算，从现有库存出），也是课题预算本季度可兑换名义币的上限，换满、兑满即止。课题兑进来的预算作为购买下一季度 API 的预算，兑不满的部分由谢倩倩老师从自己项目的预算补足；学校执行后能报销多少，决定下一期的总额。本季度已有兑换的，比例不能再改，总额只能追加。卡时标价随之更新'),
-    fields: [nf('total', t('本季度全中心可兑换总额（元）'), cur?.total), nf('rate', t('1 元预算兑多少名义币'), cur?.rate ?? '1'), nf('api_rate', t('1 币兑多少元 API 额度'), cur?.api_rate ?? '1'), nf('gpu_price', t('1 卡时多少实际币'), cur?.gpu_price ?? '1'), { ...nf('gpu_hours', t('本季度集群可供 GPU 卡时（用于通胀监控，可不填）'), cur?.gpu_hours ?? ''), required: false },
-      { name: 'note', label: t('说明（选填）'), required: false, value: cur?.note ?? '' }],
-    run: (v) => rpc('publish_coin_quarter', { total: v.total, rate: v.rate, api_rate: v.api_rate, gpu_price: v.gpu_price, gpu_hours: v.gpu_hours || null, note: v.note || null }) };
   return (
     <section className="card">
       <h3>{t('预算兑换名义币')} <span className="h3sub">{cur ? qname(cur.q_start) : t('本季度尚未公布')}</span></h3>
@@ -198,7 +193,7 @@ export function CoinQuarterCard({ me }: { me: Me }) {
         <thead><tr><th>{t('日期')}</th><th>{t('课题')}</th><th>{t('记入研究单元')}</th><th className="r">{t('兑掉的预算')}</th><th className="r">{t('名义币')}</th><th>{t('经办')}</th></tr></thead>
         <tbody>{xs.map((x) => <tr key={x.id}><td>{day(x.at)}</td><td>{x.topic_code} {x.topic_name}</td><td>{x.unit_code} {x.unit_name}</td><td className="r">{money(x.amount)}</td><td className="r">{num(x.coins)}</td><td>{x.by_name ?? '—'}</td></tr>)}</tbody>
       </table></div>}
-      {fin && <div className="actions" style={{ justifyContent: 'flex-start' }}><button className="sm" onClick={() => setAct(pub)}>{cur ? t('修改本季度') : t('公布本季度')}</button></div>}
+      {fin && <p className="hint">{tn('价目在年度预算第 07 步公布（{0}），这里只显示。', { 0: <a href={yearHref(qFY(today()), '07')}>{t('去公布')}</a> })}</p>}
       {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
     </section>
   );
@@ -492,4 +487,14 @@ export function TopicHours({ topic }: { topic: Project }) {
       </table></div>
     </section>
   );
+}
+
+// 公布本季度价目（兑换总额和比例、实际币换卡时）：12-16 起只在年度预算第 07 步办（native/finance/Budget.tsx 的主操作「公布第 N 季价目」），代币页只显示
+export function coinQuarterAct(cur: CoinQuarter | undefined): Act {
+  const nf = (name: string, label: string, v?: string): Field => ({ name, label, type: 'number', value: v ?? '' });
+  return { title: cur ? t('修改本季度的兑换总额和比例') : t('公布本季度的兑换总额和比例'), label: t('公布'),
+    hint: t('总额是本季度全中心可换 API 额度（按 key 所在资源的汇率折算，从现有库存出），也是课题预算本季度可兑换名义币的上限，换满、兑满即止。课题兑进来的预算作为购买下一季度 API 的预算，兑不满的部分由谢倩倩老师从自己项目的预算补足；学校执行后能报销多少，决定下一期的总额。本季度已有兑换的，比例不能再改，总额只能追加。卡时标价随之更新'),
+    fields: [nf('total', t('本季度全中心可兑换总额（元）'), cur?.total), nf('rate', t('1 元预算兑多少名义币'), cur?.rate ?? '1'), nf('api_rate', t('1 币兑多少元 API 额度'), cur?.api_rate ?? '1'), nf('gpu_price', t('1 卡时多少实际币'), cur?.gpu_price ?? '1'), { ...nf('gpu_hours', t('本季度集群可供 GPU 卡时（用于通胀监控，可不填）'), cur?.gpu_hours ?? ''), required: false },
+      { name: 'note', label: t('说明（选填）'), required: false, value: cur?.note ?? '' }],
+    run: (v) => rpc('publish_coin_quarter', { total: v.total, rate: v.rate, api_rate: v.api_rate, gpu_price: v.gpu_price, gpu_hours: v.gpu_hours || null, note: v.note || null }) };
 }

@@ -99,7 +99,7 @@ assert.equal((await one('select status from expense_request where id = $1', [WAI
 // ---------- 四、页面入口与 worker ----------
 const worker = readFileSync('worker/src/index.ts', 'utf8');
 assert.ok(/set_fund_project_school_no: \[\['id', 'uuid'\], \['school_no', 'text'\]\]/.test(worker), 'worker 开放 set_fund_project_school_no'); n++;
-assert.ok(/register_school_reject: \[\['year', 'int'\], \['fund_project_id', 'uuid'\], \['kind', 'text'\], \['note', 'text'\], \['amount', 'numeric'\]\]/.test(worker), 'worker 开放 register_school_reject'); n++;
+assert.ok(/register_school_reject: \[\['year', 'int'\], \['fund_project_id', 'uuid'\], \['kind', 'text'\], \['note', 'text'\], \['amount', 'numeric'\], \['scope', 'text'\]\]/.test(worker), 'worker 开放 register_school_reject'); n++;
 assert.ok(worker.includes("'school_apply_reject'"), 'api.school_apply_reject 在 VIEWS 里'); n++;
 const funds = readFileSync('web/src/pages/Funds.tsx', 'utf8');
 assert.ok(funds.includes("rpc('set_fund_project_school_no'") && funds.includes("t('学校项目号')"), '经费项目页：填学校项目号的入口'); n++;

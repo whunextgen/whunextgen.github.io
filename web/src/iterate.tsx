@@ -1,3 +1,5 @@
+import { routeHash, go } from './bridge';
+import { NameTitle } from './native/personTitle';
 import { useEffect, useRef, useState } from 'react';
 import { personLabel, rpc, useViews, type Me, type PeoplePick, type PersonPick, type Project, type ProjectMember, type ProjectTag } from './api';
 import { ActionDialog, Badge, Empty, Loading, can, day, num, scrollToAnchor, today, type Field } from './ui';
@@ -50,15 +52,15 @@ export function IteratePage({ me }: { me: Me }) {
   // 提交、修改阶段稿：从 Aldine 选项目或贴链接（0293）
   const [snapFor, setSnapFor] = useState<{ u: Project; s?: Snapshot } | null>(null);
   // 提交报告申请一步办（0275）：#/iterate/apply/<研讨会>/<场次>
-  const [apply, setApply] = useState(() => applyRoute(location.hash));
-  useEffect(() => { const on = () => { const r = applyRoute(location.hash); if (r) setApply(r); }; addEventListener('hashchange', on); return () => removeEventListener('hashchange', on); }, []);
+  const [apply, setApply] = useState(() => applyRoute(routeHash()));
+  useEffect(() => { const on = () => { const r = applyRoute(routeHash()); if (r) setApply(r); }; addEventListener('hashchange', on); return () => removeEventListener('hashchange', on); }, []);
   const [axis, setAxis] = useState('');
   const [unit, setUnit] = useState('');
-  const [deep, setDeep] = useState(() => location.hash === '#/iterate/submit');
+  const [deep, setDeep] = useState(() => routeHash() === '#/iterate/submit');
   const deepRun = useRef<() => void>(undefined);
   useEffect(() => { if (data && deep) { setDeep(false); deepRun.current?.(); } }, [data, deep]);
   // 已经在本页时再点「提交阶段稿」（hash 换成 #/iterate/submit）也要办
-  useEffect(() => { const on = () => { if (location.hash === '#/iterate/submit') setDeep(true); }; addEventListener('hashchange', on); return () => removeEventListener('hashchange', on); }, []);
+  useEffect(() => { const on = () => { if (routeHash() === '#/iterate/submit') setDeep(true); }; addEventListener('hashchange', on); return () => removeEventListener('hashchange', on); }, []);
   if (!data) return <Loading error={error} />;
   const per = periodOf(today());
   const waiting = new Set(data.tags.filter((tv) => tv.proposed).map((tv) => tv.id));
@@ -91,7 +93,7 @@ export function IteratePage({ me }: { me: Me }) {
     const todo = myUnits.filter((u) => !data.snaps.some((x) => x.project_id === u.id && x.period_start === per));
     if (todo.length === 1) setSnapFor({ u: todo[0] });
     else scrollToAnchor('snap-units');
-    history.replaceState(null, '', '#/iterate');
+    go('#/iterate', true);
   };
   const queryAct = (x: Pitch, parent?: Query): Act => ({ title: parent ? t('再次提出：{0}', { 0: parent.body.slice(0, 20) }) : t('记入质疑：{project_name}', { project_name: x.project_name }), label: t('记入'),
     hint: parent ? t('与会者再次提出了相同或类似的质疑，挂在原来那一条下面，这一条继续留着，本期不结算。') : t('与会者当场提出的问题和质疑逐条记入，每条指明针对理、据、体、用中的哪一问。'),
@@ -305,7 +307,7 @@ export function IteratePage({ me }: { me: Me }) {
 
       {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} danger={act.danger} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
       {snapFor && <SnapshotDialog unit={snapFor.u} cur={snapFor.s} uploaded={uploaded(snapFor.s)} history={data.snaps.filter((x) => x.project_id === snapFor.u.id)} roster={roster(snapFor.u)} me={me} period={per} onClose={() => setSnapFor(null)} onDone={reload} />}
-      {apply && <ApplyDialog seminar={apply.seminar} session={apply.session} me={me.id} period={per} onClose={(done) => { setApply(null); if (location.hash.startsWith('#/iterate/apply/')) history.replaceState(null, '', '#/iterate'); if (done) reload(); }} />}
+      {apply && <ApplyDialog seminar={apply.seminar} session={apply.session} me={me.id} period={per} onClose={(done) => { setApply(null); if (routeHash().startsWith('#/iterate/apply/')) go('#/iterate', true); if (done) reload(); }} />}
     </div>
   );
 }
@@ -384,7 +386,7 @@ export function UnitIterate({ unit, me }: { unit: Project; me: Me }) {
           </table></div>)}
         {data.reviews.length > 0 && <>
           <h3 style={{ marginTop: 18 }}>{t('审阅意见')} <span className="h3sub">{tn('其他研究单元的人当日审阅本单元阶段稿提的意见 · {length} 条待采纳', { length: pending.length })}</span></h3>
-          <ul className="path-hist">{[...data.reviews].sort((a, b) => b.day.localeCompare(a.day)).slice(0, 8).map((r) => <li key={r.id}>{day(r.day)} {tn('{author_name} · 第 {seq} 次阶段稿：', { author_name: r.author_name, seq: r.seq })}{r.body}
+          <ul className="path-hist">{[...data.reviews].sort((a, b) => b.day.localeCompare(a.day)).slice(0, 8).map((r) => <li key={r.id}>{day(r.day)} {r.author_name}<NameTitle userId={r.author_id} />{tn(' · 第 {seq} 次阶段稿：', { seq: r.seq })}{r.body}
             {r.adopted_at ? t('（已采纳）') : r.can_adopt && <> <button className="ghost sm" onClick={() => setAct({ title: t('采纳审阅意见'), label: t('采纳'), hint: t('采纳后记入审阅人的「利」；可在下一次研讨会上作为质疑提出。'), fields: [], run: () => rpc('adopt_review', { id: r.id }) })}>{t('采纳')}</button></>}</li>)}</ul></>}
         {lead && <p className="hint">{t('质疑由研讨会组织者在会上记入；负责人为质疑组队、把各人写的收成一篇。')}</p>}
       </section>

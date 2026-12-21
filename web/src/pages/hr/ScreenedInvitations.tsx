@@ -1,3 +1,4 @@
+import { routeHash } from '../../bridge';
 import {useState} from 'react';
 import {rpc} from '../../api';
 import {ActionDialog} from '../../ui';
@@ -27,7 +28,7 @@ export function ScreenedInvitations({talents, templates, defaults, onOpen, onUpd
  onOpen: (id: string) => void;
  onUpdated: () => void;
 }) {
- const [testOnly, setTestOnly] = useState(new URLSearchParams(location.hash.split('?')[1]||'').get('demo')==='1');
+ const [testOnly, setTestOnly] = useState(new URLSearchParams(routeHash().split('?')[1]||'').get('demo')==='1');
  const [list, setList] = useState<ScreeningList>('passed');
  const [selected, setSelected] = useState<string[]>([]);
  const [dialog, setDialog] = useState<'send' | 'complete' | null>(null);

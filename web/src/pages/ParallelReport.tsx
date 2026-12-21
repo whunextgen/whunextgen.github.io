@@ -1,3 +1,4 @@
+import { routeHash } from '../bridge';
 import { useEffect, useState } from 'react';
 import { list, rpc, useViews, type Me, type Milestone } from '../api';
 import { ActionDialog, Badge, Empty, Loading, can, day } from '../ui';
@@ -33,7 +34,7 @@ const when = (v: string | null | undefined) => {
 export function ParallelReportPage({ me }: { me: Me }) {
   const acceptor = can(me, 'budget.evaluate') || me.role === 'director';
   // 从投稿点发起：#/parallel-report/from/<投稿点编号>
-  const fromId = window.location.hash.match(/\/parallel-report\/from\/([0-9a-f-]{36})/)?.[1] ?? '';
+  const fromId = routeHash().match(/\/parallel-report\/from\/([0-9a-f-]{36})/)?.[1] ?? '';
   const { data, error, reload } = useViews<{ rows: RawRow[]; opts: { label: string; sort: number }[]; from: Milestone[] }>({ rows: ['parallel_report'], opts: ['parallel_report_option'],
     from: ['milestone', { id: fromId || '00000000-0000-0000-0000-000000000000' }] }, fromId);
   const [form, setForm] = useState<'' | 'new' | number>('');

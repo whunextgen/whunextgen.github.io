@@ -1,23 +1,28 @@
+import { routeHash } from './bridge';
 import { useEffect, useState } from 'react';
 import { rpc, view, useViews, type Me } from './api';
 import { ActionDialog, Badge, Empty, Loading } from './ui';
 import { t, tn, LOCALE } from './i18n';
 import { feedbackPage } from './nav';
 
-// 每个页面右下角的「反馈」按钮：写下问题或建议，自动记下提交人、时间和页面；中台转成 GitHub 议题，转好后通知本人
+// 反馈：写下问题或建议，自动记下提交人、时间和所在页面；中台转成 GitHub 议题，转好后通知本人。
+// 改版（12-16）去掉右下角的浮动按钮「遇到问题？」，入口只在头像菜单「反馈」：菜单调 openFeedback()，外壳里的 FeedbackHost 弹出同一个表单，
+// 原来的功能都在：记下当时所在的页面和页名（并成一项的栏记原来的地址）、列出本人最近的反馈和回复、提交后提示议题编号
+const OPEN = 'zz-feedback';
+export function openFeedback() { window.dispatchEvent(new Event(OPEN)); }
 interface Mine { id: string; seq: number; body: string; created_at: string; issue_number: number | null; issue_url: string | null; mine: boolean; replies?: Reply[] | string | null }
-export function FeedbackButton({ me, title }: { me: Me; title: string }) {
+export function FeedbackHost({ me, title }: { me: Me; title: string }) {
   const [open, setOpen] = useState(false);
+  useEffect(() => { const on = () => setOpen(true); window.addEventListener(OPEN, on); return () => window.removeEventListener(OPEN, on); }, []);
   const [mine, setMine] = useState<Mine[]>([]);
   const [done, setDone] = useState('');
   const [all, setAll] = useState(false);
   useEffect(() => { if (open) view('feedback').then((r) => setMine((r as Mine[]).filter((x) => x.mine).sort((a, b) => b.seq - a.seq))).catch(() => setMine([])); }, [open]);
   useEffect(() => { if (!done) return; const tv = setTimeout(() => setDone(''), 6000); return () => clearTimeout(tv); }, [done]);
   // 并成一项的页里的栏记原来那一页的地址，反馈照旧分给那一页的负责人（第 5 步，见 nav.ts feedbackPage）
-  const page = feedbackPage(location.hash || '#/');
+  const page = feedbackPage(routeHash() || '#/');
   const now = new Date().toLocaleString(LOCALE, { timeZone: 'Asia/Shanghai', hour12: false, month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
   return <>
-    <button className="feedback-fab" onClick={() => setOpen(true)} aria-label={t('遇到问题？点这里反馈')} title={t('有问题点这里反馈')}>{t('遇到问题？')}</button>
     {done && <div className="feedback-toast" role="status">{done}</div>}
     {open && <ActionDialog title={t('反馈问题或建议')} submitLabel={t('提交')}
       hint={<>{tn('自动记下：提交人 {name} · {now} · 页面「{title}」（{page}）。提交后转成 GitHub 议题，转好后正则通知你。', { name: me.name, now, title, page })}
@@ -57,7 +62,7 @@ export function FeedbackPage({ me }: { me: Me }) {
         {([['all', t('全部')], ['mine', t('我提的')], ['reply', t('待我回复')]] as const).map(([k, label]) =>
           <button key={k} type="button" className={`sm ${only === k ? '' : 'ghost'}`} onClick={() => setOnly(k)}>{label}</button>)}
       </p>}
-      {rows.length === 0 ? <Empty>{only === 'reply' ? t('没有待回复的反馈') : t('还没有反馈。在任何页面点右下角「遇到问题？」即可提交。')}</Empty>
+      {rows.length === 0 ? <Empty>{only === 'reply' ? t('没有待回复的反馈') : t('还没有反馈。在出问题的页面点右上角头像，选「反馈」即可提交。')}</Empty>
         : rows.map((r) => <FeedbackItem key={r.id} r={r} me={me} onDone={reload} />)}
     </div>
   );

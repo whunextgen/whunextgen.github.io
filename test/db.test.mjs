@@ -766,8 +766,11 @@ await raises('不在名单里不能从这个项目提支出', /拦截：本人�
 await raises('成员不能自己把自己加进名单', /仅研究单元负责人、副手和财务岗可修改成员名单/, `select add_project_member($1, $2)`, [P1, U.mem2]);
 await as(U.lead, D7);
 await ensurePerson(U.mem2);
-await q(`select add_project_member($1, $2)`, [P1, U.mem2]);
-await raises('名单里不能重复加', /该用户已在名单内/, `select add_project_member($1, $2)`, [P1, U.mem2]);
+await raises('课题不直接加人（0653）', /课题不直接加人/, `select add_project_member($1, $2)`, [P1, U.mem2]);
+// 0653 之前加进课题直属名单的（过渡数据照旧保留）：直接写表
+{ const r0 = (await one(`select current_user u`)).u; await db.exec(`reset role`);
+  await db.query(`insert into project_member (project_id, user_id, joined_on, added_by) values ($1, $2, app_today(), $3)`, [P1, U.mem2, U.lead]);
+  if (r0 === 'app_api') await db.exec(`set role app_api`); }
 await as(U.fin, D7);
 await raises('公共开支不设名单', /不设成员名单/, `select add_project_member($1, $2)`, [P0, U.mem2]);
 await as(U.mem2, D7);
@@ -3126,7 +3129,16 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   const D = (await one(`select (token_period(date '2036-03-01') + 1)::text d`)).d;
   // 身份权限
   await as(U.mem, D);
-  await raises('Intern 不能提出研究单元', /Assistant 及以上/, `select propose_unit(null, $1, 'Intern 提的单元', $2::date - 3, $2::date - 1, '说明', null)`, [TB2, D]);
+  // 0645 起研究单元对 Intern 开放（unit_apply_min_rank = intern）；参数调高时照样拦
+  await db.exec(`reset role`);
+  await q(`update path_param set value = '"assistant"' where key = 'unit_apply_min_rank'`);
+  await db.exec(`set role app_api`);
+  await as(U.mem, D);
+  await raises('参数为 Assistant 时 Intern 不能提出研究单元', /Assistant 及以上/, `select propose_unit(null, $1, 'Intern 提的单元', $2::date - 3, $2::date - 1, '说明', null)`, [TB2, D]);
+  await db.exec(`reset role`);
+  await q(`update path_param set value = '"intern"' where key = 'unit_apply_min_rank'`);
+  await db.exec(`set role app_api`);
+  await as(U.mem, D);
   await raises('Intern 不能申请课题', /Researcher 及以上/, `select propose_project(2036, 'Intern 申请的课题', null, '理由')`);
   // 训练课程：入门三项按出勤自动认定
   await as(U.dir, D);
@@ -4155,7 +4167,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
     await q(`update project_budget set issued_at = now() where id = $1`, [TK.budget_id]);
     await db.exec(`set role app_api`);
     await as(U.fin);
-    await raises('已核算完成的课题先撤回核算再调整', /先在「按课题核算」中撤回核算/, `select adjust_fixed($1, 1, '减一点')`, [TK.line_id]);
+    await raises('已核算完成的课题先撤回核算再调整', /工具栏「…」里撤回核算/, `select adjust_fixed($1, 1, '减一点')`, [TK.line_id]);
     await db.exec(`reset role`);
     await q(`delete from project_budget_line where id = $1`, [made]);
     await q(`update project_budget set status = $2, issued_at = $3 where id = $1`, [TK.budget_id, TK.prev.status, TK.prev.issued_at]);
@@ -4243,9 +4255,11 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   const OWN = await one(`select name from app_user where id = $1`, [OWNER.id]);
   await q(`insert into github_account (user_id, login, confirmed_at) values ($1, 'octo-resource', now())
            on conflict (user_id) do update set login = excluded.login, confirmed_at = excluded.confirmed_at`, [OWNER.id]);
+  // 0651 起不按页面分工，按轮转：轮转池里只有这一位（助理岗名单上、账号已确认）
+  await q(`insert into assist_post (user_id, from_on) values ($1, '2026-12-01')`, [OWNER.id]);
   const TF = await one(`select owner_label, owner_login, submitter, names from feedback_todo() where id = $1`, [FB.id]);
-  ok(TF && TF.owner_label === '资源申领' && TF.owner_login === 'octo-resource' && TF.submitter === '成员',
-    '转议题的待办写岗位和负责人绑定的 GitHub 账号，不写姓名', JSON.stringify(TF));
+  ok(TF && TF.owner_label === '轮转分派' && TF.owner_login === 'octo-resource' && TF.submitter === '成员',
+    '转议题的待办写「轮转分派」和轮到的人确认过的 GitHub 账号，不写姓名', JSON.stringify(TF));
   ok(Array.isArray(TF?.names) && TF.names.includes('成员甲'), '待办只带正文里出现的成员姓名，供转议题前替换', JSON.stringify(TF?.names));
   ok(!TF.names.includes(OWN.name) && !TF.names.includes('成员乙'), '待办不下发全中心名单', JSON.stringify(TF?.names));
   const acl = await val(`select coalesce(array_to_string(proacl, ','), '') v from pg_proc where oid = 'feedback_todo()'::regprocedure`);
@@ -4620,9 +4634,9 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await q(`update project_budget set status = 'submitted' where id = $1`, [B.id]);
   ok(fr !== 'finance' || (await cnt('%年度预算明细已提交，可以核算%')) === n0 + 1, '年度核定后课题提交明细，私信财务岗去核算', fr);
   await q(`update budget_year set stage = 'granted' where year = $1`, [Y.year]);
-  const m0 = await cnt('%个课题的明细已提交，可以逐个核算%');
+  const m0 = await cnt('%个课题的明细已提交，全部放到项目·科目上后整年核算完成%');
   await q(`update budget_year set stage = 'fixed' where year = $1`, [Y.year]);
-  ok(fr !== 'finance' || (await cnt('%个课题的明细已提交，可以逐个核算%')) === m0 + 1, '年度核定时，已提交未下达的课题合并提醒财务岗');
+  ok(fr !== 'finance' || (await cnt('%个课题的明细已提交，全部放到项目·科目上后整年核算完成%')) === m0 + 1, '年度核定时，已提交未下达的课题合并提醒财务岗');
   await q(`select set_config('app.uid', '', false)`);
   await db.exec(`set role app_api`); await as(U.dir);
 }

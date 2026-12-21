@@ -11,11 +11,12 @@ const call = (uid, sql, p = []) => as(uid, () => q(sql, p));
 const raises = async (re, fn) => { try { await fn(); assert.fail('no error'); } catch (e) { assert.match(e.message, re); n++; } };
 const user = async (name, role = 'member') => (await q("insert into app_user(name, role, feishu_open_id) values($1, $2, 'demo-open-' || md5($1)) returning id", [name, role]))[0].id;
 const D = await user('虚构中心负责人', 'director'), O = await user('虚构资源岗'), M = await user('虚构成员'), X = await user('虚构旁人');
-await q("update feedback_route set owner_id = $1 where page = 'resource'", [O]);
 const fb = async (body, page, issue) => (await q('insert into feedback (user_id, body, page, issue_number, issue_url) values ($1, $2, $3, $4, $5) returning id, seq', [M, body, page, issue, issue ? `https://github.com/example/repo/issues/${issue}` : null]))[0];
 const F1 = await fb('资源申领按钮灰了，点不动\n第二行细节', '#/resource', 501);
 const F2 = await fb('使用指南里有错字', '#/guide', 502);
 const F3 = await fb('还没转成议题的一条', '#/resource', null);
+// 0651 起负责人按轮转在转议题时定下；这里直接记成已轮到虚构资源岗
+await q("update feedback set owner_id = $1, owner_via = 'rotation', owner_at = now() where id = any($2)", [O, [F1.id, F3.id]]);
 const dms = () => q("select id, payload from feishu_outbox where user_id = $1 and payload->>'merge' = 'feedback-answer' order by id", [M]);
 const clearDm = () => q("update feishu_outbox set status = 'sent' where user_id = $1 and status = 'queued'", [M]);
 

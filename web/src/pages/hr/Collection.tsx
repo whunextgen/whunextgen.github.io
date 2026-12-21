@@ -1,3 +1,4 @@
+import { routeHash } from '../../bridge';
 import { useEffect,useState } from 'react';
 import { SlotGrid,type Slot } from './SlotGrid';
 import {DirectionCards} from './DirectionCards';
@@ -5,7 +6,7 @@ import{DIRECTIONS}from'./directions';
 import './collection.css';
 import { t, tn } from '../../i18n';
 export function Collection(){
- const token=location.hash.split('/')[2]??'';
+ const token=routeHash().split('/')[2]??'';
  const [form,setForm]=useState<{start_on:string;duration:number;intent_required?:boolean}|null>(null),[slots,setSlots]=useState<Slot[]>([]),[direction,setDirection]=useState(''),[intent,setIntent]=useState(''),[note,setNote]=useState(''),[error,setError]=useState(''),[done,setDone]=useState(false),[busy,setBusy]=useState(false);
  useEffect(()=>{fetch(`/public/hr/collection?token=${encodeURIComponent(token)}`,{credentials:'omit',referrerPolicy:'no-referrer'}).then(async r=>{const b=await r.json();if(!r.ok)throw Error(b.error);setForm(b);}).catch(e=>setError(e.message));},[token]);
  const submit=async()=>{setBusy(true);setError('');try{const r=await fetch('/public/hr/collection',{method:'POST',credentials:'omit',referrerPolicy:'no-referrer',headers:{'content-type':'application/json'},body:JSON.stringify({token,slots,note,direction,intent})});const b=await r.json();if(!r.ok)throw Error(b.error);setDone(true);}catch(e){setError((e as Error).message);}finally{setBusy(false);}};

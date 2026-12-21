@@ -46,7 +46,7 @@ const parts = async (u, per) => one('select * from unit_period_parts($1,$2)', [u
 // 2027-01-20：本期 01-18，最近结束的一期 01-04（新口径），再往前 12-21（新口径）、12-07（旧口径）
 const U1 = await unit('DEMO-PG-1'), U2 = await unit('DEMO-PG-2'), U3 = await unit('DEMO-PG-3'), U4 = await unit('DEMO-PG-4');
 for (const u of [U1, U2, U3, U4]) { await bw(u, '2026-12-21'); await commit(u, '2026-12-22T10:00:00+08:00'); }   // 12-21 一期都满足
-await bw(U1, '2027-01-04'); await commit(U1, '2027-01-05T09:00:00+08:00');
+await bw(U1, '2027-01-04'); await commit(U1, '2027-01-05T09:00:00+08:00'); await bw(U1, '2027-01-18');   // 本期也登了（0643）
 await bw(U2, '2027-01-04');
 await commit(U3, '2027-01-17T23:59:00+08:00');   // 01-04 一期的最后一分钟（北京时间）
 await commit(U4, '2027-01-18T00:00:00+08:00');   // 已是 01-18 一期，不算 01-04
@@ -81,6 +81,12 @@ const row = (await call(P, 'select * from api.unit_progress where project_id = $
 ok(!!row, '负责人看得到本单元三项');
 eq([row.biweekly, row.commits, row.seminars, row.ok, row.stall, row.at_risk, row.bound], [false, 0, 0, false, 'stalled', true, true], '本期还什么都没有：本期不满足即停滞');
 eq((await call(X, 'select * from api.unit_progress where project_id = $1', [U2])).length, 0, '旁人看不到');
+// 0626：所属课题的负责人不在名单内也能读（课题页的小环、单元页的本期推进）
+{ const T = await user('虚构课题负责人');
+  await q('update project set owner_id = $1 where id = $2', [T, topic]);
+  eq((await call(T, 'select project_id from api.unit_progress where project_id = $1', [U2])).length, 1, '所属课题的负责人看得到');
+  eq((await call(X, 'select project_id from api.unit_progress where project_id = $1', [U2])).length, 0, '换了课题负责人，旁人照样看不到');
+  await q('update project set owner_id = $1 where id = $2', [D, topic]); }
 const todo = (await q("select title, link from my_todo_all where user_id = $1 and kind = 'unit_task_progress' and obj_id = $2", [P, U2]))[0];
 ok(/还差双周表、Aldine 提交/.test(todo.title) && todo.link.endsWith('/biweekly'), `待办写明还差什么：${todo.title}`);
 await bw(U2, '2027-01-18'); await commit(U2, '2027-01-19T10:00:00+08:00', '虚构成员甲');
@@ -107,10 +113,13 @@ ok(/有一期没有达到「有推进」/.test((await one("select title from my_
 // ---------- 五、起算日：progress_dual_from 以前的各期照旧，不倒算 ----------
 const O1 = await unit('DEMO-PG-O1'), O2 = await unit('DEMO-PG-O2'), O3 = await unit('DEMO-PG-O3');
 await commit(O1, '2026-12-08T10:00:00+08:00');   // 12-07 一期只有提交：旧口径算有动静
+await bw(O1, '2026-12-21');   // 本期登了（0643：本期漏登即停滞）
 await bw(O3, '2026-11-23');                       // 12-07 一期什么都没有，11-23 登了：旧口径只差一期，不停滞
 await day('2026-12-22');
 eq((await parts(O1, '2026-12-07')).dual, false, '12-07 一期按旧口径');
-eq([await stall(O1), await stall(O2), await stall(O3)], ['active', 'stalled', 'active'], '旧口径：有提交即算有动静；连续两期没有才停滞（一期的不倒算）');
+eq([await stall(O1), await stall(O2)], ['active', 'stalled'], '旧口径：有提交即算有动静；连续两期没有才停滞');
+// O3：12-07 一期（旧口径）没动静，12-21 一期登记日已过又没登双周表，本期已确定不满足，即刻停滞（0642）
+eq(await stall(O3), 'stalled', '上一期没推进、本期漏登双周表：即刻停滞');
 eq((await call(P, "select link from api.unit_task where project_id = $1 and code = 'progress'", [O1]))[0].link, '#/unit/' + O1 + '/biweekly', '12-21 一期起本期有推进按三项');
 await day('2026-12-14');
 eq((await call(P, "select link, coins from api.unit_task where project_id = $1 and code = 'progress'", [O1])).map((r) => [r.link, Number(r.coins)])[0], ['#/iterate/submit', 10], '起算前的一期照旧：交阶段稿');
@@ -120,17 +129,20 @@ await call(D, "select set_rule_param('progress_dual_from', to_jsonb('2027-01-04'
 eq((await parts(U3, '2026-12-21')).dual, false, '12-21 一期改按旧口径');
 await call(D, "select set_rule_param('progress_dual_from', to_jsonb('2026-12-21'::date))");
 // 门槛是规则参数：改成 2 期，只差一期的不算停滞
+await day('2027-01-18');   // 登记日当天：本期还没确定不满足（过了登记日没登的，0642 起本期也算一期）
 await call(D, "select set_rule_param('stall_periods', '2'::jsonb)");
 eq(await stall(U4), 'active', 'stall_periods = 2：只差一期不停滞');
+await day('2027-01-20');
 await call(D, "select set_rule_param('stall_periods', '1'::jsonb)");
 eq(await stall(U4), 'stalled');
 
-// ---------- 六、缺交通报：新口径的期没登双周表，写这一期结束即转为停滞 ----------
+// ---------- 六、新口径的期没登双周表：登记日一过即停滞，不进缺交通报（0643） ----------
 await day('2027-01-05');
 const U6 = await unit('DEMO-PG-6');
 await bw(U6, '2026-12-21'); await commit(U6, '2026-12-22T10:00:00+08:00');
 const line = (await q('select line from council_register_miss() where project_id = $1', [U6]))[0]?.line ?? '';
-ok(/01-04 一期未登双周表/.test(line) && /01-18 起转为停滞并列入过问/.test(line) && !/登记日仍未登记/.test(line), `缺交通报：${line}`);
+eq(await stall(U6), 'stalled', '新口径的期漏登双周表：登记日一过即停滞（0643）');
+eq(line, '', '已停滞的不进缺交通报，由过问办理');
 
 // ---------- 七、日常 01：有对得上人的提交那天自动登记，幂等，每期至多 10 天 ----------
 await day('2027-01-31');   // 01-18 一期的最后一天

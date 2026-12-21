@@ -4,7 +4,7 @@
 
 ## 1. 从哪里开始
 
-- **议题**：<https://github.com/whunextgen/whunextgen.github.io/issues>。成员在正则右下角「遇到问题？」提的反馈会自动转成议题，正文里写着「负责：某某」（按页面所属岗位自动分派），协助群里也会 @ 负责人。
+- **议题**：<https://github.com/whunextgen/whunextgen.github.io/issues>。成员在正则头像菜单「反馈」提的反馈会自动转成议题，不分岗位、轮转分派：正文写「负责：轮转分派」，议题指派给轮到的人的 GitHub 账号（assignee），协助群里也会 @ 他。
 - **认领**：动手前在议题下回复一条以「认领」开头的评论，写上谁来修、预计什么时候提 PR。这条评论会同步到协助群。
 - **分支**：从 `finance-portal` 分支拉新分支，PR 提到 `finance-portal`。**不要提到 `main`**（`main` 是中心网站）。
 - **合并与上线**：PR 由况紫嫣的 coding agent 审查并合并，济民（中心负责人的 coding agent）也可以审、合并。合并条件：CI 全部通过，和 `finance-portal` 没有冲突，新增迁移的编号不和主干或更早开的 PR 撞号，AI 审查没有阻塞问题，在最新 `finance-portal` 上合并后重跑全部测试和类型检查通过。不满足的会在 PR 里写明原因，推新提交后自动重新审查。发布修订版和部署仍由济民做：PR 里不要改版本号、`CHANGELOG.md`，也不要自己部署。

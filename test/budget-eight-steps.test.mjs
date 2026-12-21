@@ -132,16 +132,16 @@ assert.equal(sel(page(ME.财务岗, 2027, '', 'from=budget')), 4, '#/budget（�
 assert.equal(ISSUE_STATE.issued[0], '已核算'); n++;
 assert.equal(ISSUE_STATE.ready[0], '已放完待核算完成'); n++;
 assert.equal(ISSUE_STATE.unalloc[0], '还没放', '0309：核算放到项目·科目上，不再叫待分经费卡'); n++;
-assert.equal(issueNext('ready', 'fixed', false), '财务岗点「核算完成」'); n++;
+assert.equal(issueNext('ready', 'fixed', false), '各课题都放好后财务岗整年点「核算完成」'); n++;
 for (const who of ['财务岗', '中心负责人']) {
   const h = page(ME[who], 2027, '04');
-  assert.ok(h.includes('核算完成的课题即可提支出申请，批不批由财务岗定。') && h.includes('放不到任何项目·科目上的预算行，驳回给课题负责人。'), `${who}：04 的说明写清核算完成即可提支出申请、放不下的驳回`); n++;
+  assert.ok(h.includes('整年一轮定完，各课题一起即可提支出申请，批不批由财务岗定。') && h.includes('放不到任何项目·科目上的预算行，驳回给课题负责人。'), `${who}：04 的说明写清核算完成即可提支出申请、放不下的驳回`); n++;
   assert.ok(h.includes('各课题核算情况') && h.includes('1 个已核算') && h.includes('1 个已放完待核算完成'), `${who}：04 页首各课题核算情况`); n++;
-  assert.ok(h.includes('按课题核算') && h.includes('>核算完成<') && h.includes('>撤回核算<'), `${who}：按课题「核算完成」「撤回核算」`); n++;
+  assert.ok(h.includes('各课题核算') && !/<button[^>]*>(核算完成|撤回核算)</.test(h), `${who}：0640 整年核算，正文不再有按课题的「核算完成」「撤回核算」按钮`); n++;
   for (const s of ['审核下达', '审核通过并下达', '撤销下达', '年度整体下达', '>登记学校已下达<', 'id="school-issue"', '按项目报学校']) { assert.ok(!h.includes(s), `${who}：04 没有「${s}」`); n++; }
 }
 const issueSrc = readFileSync('web/src/pages/Issue.tsx', 'utf8');
-assert.ok(/t\('核算完成'\)[\s\S]{0,40}fields[\s\S]{0,600}rpc\('issue_topic'/.test(issueSrc) && /t\('撤回核算：\{name\}'[\s\S]{0,400}rpc\('unissue_topic'/.test(issueSrc), '核算完成、撤回核算照旧调 issue_topic、unissue_topic'); n++;
+assert.ok(!issueSrc.includes("rpc('issue_topic'") && !issueSrc.includes("rpc('unissue_topic'"), '0640：正文不再按课题调 issue_topic、unissue_topic（整年核算在工具栏）'); n++;
 
 // ---------- 四、05 申请：按项目报学校 ----------
 for (const who of ['财务岗', '中心负责人']) {
@@ -261,7 +261,7 @@ const left = await q("select p.proname from pg_proc p join pg_namespace s on s.o
 assert.deepEqual(left.map((r) => r.proname), [], '数据库函数里不再有审核下达、整体下达、撤销下达、转入下达'); n++;
 assert.ok((await def('public.issue_topic(int, uuid, text)')).includes('年度预算已由财务岗核算完成，课题及其研究单元现在可以提交支出申请'), '核算完成通知课题负责人和成员'); n++;
 assert.ok((await def('public.trg_notify_year()')).includes("'%s 年度评定完成，转入核算'"), '评定完成通知财务岗转入核算'); n++;
-assert.ok((await def('public.notify_topic_review()')).includes("'去核算'") && (await def('public.notify_year_fixed_review()')).includes('可以逐个核算'), '财务岗的核算提醒'); n++;
+assert.ok((await def('public.notify_topic_review()')).includes("'去核算'") && (await def('public.notify_year_fixed_review()')).includes('全部放到项目·科目上后整年核算完成'), '财务岗的核算提醒'); n++;
 assert.ok((await def('public.unissue_topic(int, uuid)')).includes('不能撤回核算'), '撤回核算的提示'); n++;
 
 console.log(`budget-eight-steps：${n} 项断言全部通过`);

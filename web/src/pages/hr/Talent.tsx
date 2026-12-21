@@ -1,4 +1,5 @@
 import {mailAiDefaults,mailAiStorageKey,readMailAiSettings,resolveMailAiSettings,validateMailAiEntry,writeMailAiSettings,type MailAiProvider,type MailAiSettings} from './mail-ai-settings';
+import { routeHash } from '../../bridge';
 import {extractPortalMail,testPortalMailAi,type MailAiConfig} from './portal-extract';
 import {InvitationDefaults, defaultInvitation, invitationEntry} from './InvitationDefaults';
 import {ScreenedInvitations} from './ScreenedInvitations';
@@ -21,7 +22,7 @@ async function openAttachment(id:string){const a=await rpc('hr_read_attachment',
 export function Talent({me}:{me:Me}){return <TalentForUser key={me.id} me={me}/>;}
 function TalentForUser({me}:{me:Me}){
  const {data,error,reload}=useViews<{talents:Row[];mails:Row[];files:Row[];recovery:Row[];templates:Row[];defaults:Row[];invitations:Row[]}>({talents:['hr_talent'],mails:['hr_mail'],files:['hr_mail_attachment'],recovery:['hr_mail_recovery_status'],templates:['hr_template'],defaults:['hr_invitation_default'],invitations:['hr_invitation']});
- const params=new URLSearchParams(location.hash.split('?')[1]||'');
+ const params=new URLSearchParams(routeHash().split('?')[1]||'');
  const [tab,setTab]=useState(params.get('tab')||'talent'),[selected,setSelected]=useState(params.get('case')||''),[search,setSearch]=useState(''),[filter,setFilter]=useState(''),[category,setCategory]=useState(''),[source,setSource]=useState(''),[jobs,setJobs]=useState<Row|null>(null),[jobError,setJobError]=useState(''),[schema,setSchema]=useState(''),[editing,setEditing]=useState<Row|null|undefined>(),[link,setLink]=useState('');
  const [sessionOnly,setSessionOnly]=useState(()=>{
   try{return window.sessionStorage.getItem(mailAiStorageKey(me.id))!==null;}

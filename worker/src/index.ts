@@ -16,7 +16,11 @@ export interface Env {
   GITHUB_ISSUE_TOKEN?: string; GITHUB_ISSUE_REPO?: string;   // 反馈转 GitHub issue：只需 issues 写权限的令牌，仓库写成 owner/name；没设的反馈先存在中台
   GITHUB_NEWS_TOKEN?: string; GITHUB_NEWS_REPO?: string;     // 组内宣传发到网站（0283）：仓库写成 owner/name；令牌不设时沿用 GITHUB_ISSUE_TOKEN（须有该仓库 contents 与 pull requests 写权限）；仓库没设的转人工发布
   ANTHROPIC_API_KEY?: string;   // 录音补漏：从逐字稿里自动找出质疑。没有设的，用「资源」里登记的「录音补漏」API 资源；都没有的，由济民按需提取
-  HYPERDRIVE: { connectionString: string };   // 以 app_api 角色连接 Supabase Postgres
+  HYPERDRIVE?: { connectionString: string };  // Cloudflare 上：以 app_api 角色连接 Supabase Postgres
+  // 自建（NAS 上的 Node 服务，server/）：同一进程内共用一个连接池，不走 Hyperdrive；连接账号须能切到 app_api
+  PG_POOL_URL?: string;
+  PG_POOL_MAX?: string;                       // 连接池上限，默认 10
+  LAN_ORIGINS?: string;                       // 中心内网直接访问的地址（逗号分隔，如 http://<NAS 内网 IP>:8787）；Aldine 的 OIDC 回调也认这些地址
   DATABASE_URL?: string;   // 直连 Supabase 连接池（事务模式，端口 6543）；设了就不走 Hyperdrive。由负责人用 wrangler secret 设置
   FEISHU_APP_ID: string;
   FEISHU_APP_SECRET: string;
@@ -53,14 +57,14 @@ export const VIEWS = new Set(['hr_summary','hr_mail_tpl','hr_interview_opportuni
   'template', 'template_cap', 'user_admin', 'outbox', 'project_tag', 'resource', 'allocation',
   'legacy_ms_submission', 'legacy_ms_item', 'legacy_budget_adjust', 'legacy_resource_request', 'legacy_quota_ledger', 'legacy_source', 'legacy_record', 'legacy_recon',
   'project', 'research_unit', 'github_account', 'assist_item', 'assist_period', 'assist_board', 'finmeet', 'finmeet_item', 'finmeet_topic', 'finmeet_roster', 'finmeet_navigation', 'budget_category', 'budget_year', 'project_budget', 'budget_line',
-  'budget_plan', 'budget_source', 'budget_module', 'budget_tier', 'tier_pick', 'module_topic', 'unit_apply', 'thesis_unit', 'thesis_overview', 'director_task', 'director_task_item', 'dmeet_setting', 'dmeet_slot', 'dmeet_busy', 'dmeet', 'unit_exec', 'topic_unit_exec',
+  'budget_plan', 'budget_source', 'budget_module', 'budget_tier', 'tier_pick', 'module_topic', 'unit_apply', 'thesis_unit', 'thesis_overview', 'director_task', 'director_task_item', 'dtask_term', 'dmeet_setting', 'dmeet_slot', 'dmeet_busy', 'dmeet', 'unit_exec', 'topic_unit_exec', 'topic_member_effective',
   'token_param', 'tier_token', 'token_me', 'time_log', 'unit_pool', 'unit_share', 'outcome',
   'biweekly_report', 'biweekly_status', 'submission', 'submission_review', 'review_point', 'review_thread', 'review_summary',
   'arr_cycle', 'arr_sponsor', 'arr_claim', 'path_tracker', 'path_person', 'rank_change',
   'seminar', 'snapshot', 'snapshot_pitch', 'query', 'person_attr', 'daily_mine', 'attend_event', 'assessment', 'merit', 'path_alert',
-  'today_mine', 'review_note', 'praise_mine', 'challenge_mine', 'title_mine', 'coin_mine', 'coin_ledger', 'compute_grant', 'period_record', 'unit_coin', 'unit_coin_balance', 'cluster_quota', 'cluster_usage', 'cluster_node', 'cluster_account', 'cluster_binding_member', 'cluster_request', 'cluster_keep', 'cluster_topic', 'cluster_wakeup', 'course', 'unit_status', 'meeting', 'meeting_sync', 'center_calendar', 'meeting_session', 'meeting_series', 'feishu_chat', 'calendar_mark', 'calendar_title', 'director_grant', 'calendar_rename', 'calendar_record', 'daily_card_pref', 'apply_open', 'pitch_card_count', 'meeting_deck', 'pitch_material', 'meeting_pitch', 'snapshot_pdf', 'feishu_id_health', 'grant_test_meeting', 'query_draft', 'speak_order', 'meeting_transcript', 'council_motion', 'council_ballot', 'council_speech', 'council_info', 'council_rep', 'council_rep_pick', 'council_meeting', 'fixed_change', 'period_report', 'path_council', 'council_targets', 'council_people', 'selection_roster', 'recruit', 'recruit_interest', 'trial', 'trial_filing', 'feedback', 'admission_quota', 'admission', 'newcomer', 'term_review', 'term_record', 'special_approval', 'special_targets', 'special_budget_open', 'topic_issue', 'request_live', 'coin_quarter', 'budget_coin_exchange', 'coin_flow', 'coin_now', 'coin_task_rule', 'coin_task_award', 'feedback_route', 'api_grant', 'api_quarter', 'unit_api_key', 'unit_key_access', 'unit_key_op', 'pay_grade', 'salary_people', 'salary_month', 'salary_line', 'candidate',
+  'today_mine', 'review_note', 'praise_mine', 'challenge_mine', 'title_mine', 'badge_mine', 'event_badge_mine', 'person_title', 'unit_badge', 'unit_badge_mine', 'topic_badge', 'coin_mine', 'coin_ledger', 'compute_grant', 'period_record', 'unit_coin', 'unit_coin_balance', 'cluster_quota', 'cluster_usage', 'cluster_node', 'cluster_account', 'cluster_binding_member', 'cluster_request', 'cluster_keep', 'cluster_topic', 'cluster_wakeup', 'course', 'unit_status', 'meeting', 'meeting_sync', 'center_calendar', 'meeting_session', 'meeting_series', 'feishu_chat', 'calendar_mark', 'calendar_title', 'director_grant', 'calendar_rename', 'calendar_record', 'daily_card_pref', 'apply_open', 'pitch_card_count', 'meeting_deck', 'pitch_material', 'meeting_pitch', 'snapshot_pdf', 'feishu_id_health', 'grant_test_meeting', 'query_draft', 'speak_order', 'meeting_transcript', 'council_motion', 'council_ballot', 'council_speech', 'council_info', 'council_rep', 'council_rep_pick', 'council_meeting', 'fixed_change', 'period_report', 'path_council', 'council_targets', 'council_people', 'selection_roster', 'recruit', 'recruit_interest', 'trial', 'trial_filing', 'feedback', 'admission_quota', 'admission', 'newcomer', 'term_review', 'term_record', 'special_approval', 'special_targets', 'special_budget_open', 'topic_issue', 'request_live', 'coin_quarter', 'budget_coin_exchange', 'coin_flow', 'coin_now', 'coin_task_rule', 'coin_task_award', 'feedback_route', 'api_grant', 'api_quarter', 'unit_api_key', 'unit_key_access', 'unit_key_op', 'pay_grade', 'salary_people', 'salary_month', 'salary_line', 'candidate',
   'today_mine', 'review_note', 'praise_mine', 'challenge_mine', 'title_mine', 'coin_mine', 'coin_ledger', 'compute_grant', 'period_record', 'unit_coin', 'unit_coin_balance', 'cluster_quota', 'cluster_usage', 'cluster_node', 'cluster_account', 'cluster_binding_member', 'cluster_request', 'cluster_keep', 'cluster_topic', 'cluster_wakeup', 'course', 'unit_status', 'meeting', 'meeting_sync', 'center_calendar', 'meeting_session', 'meeting_series', 'feishu_chat', 'calendar_mark', 'calendar_title', 'director_grant', 'calendar_rename', 'calendar_record', 'daily_card_pref', 'apply_open', 'pitch_card_count', 'meeting_deck', 'pitch_material', 'snapshot_pdf', 'feishu_id_health', 'grant_test_meeting', 'query_draft', 'speak_order', 'meeting_transcript', 'council_motion', 'council_ballot', 'council_speech', 'council_info', 'council_rep', 'council_rep_pick', 'council_meeting', 'council_roster', 'fixed_change', 'period_report', 'path_council', 'council_targets', 'council_people', 'selection_roster', 'recruit', 'recruit_interest', 'trial', 'trial_filing', 'feedback', 'admission_quota', 'admission', 'newcomer', 'term_review', 'term_record', 'special_approval', 'special_targets', 'special_budget_open', 'topic_issue', 'request_live', 'coin_quarter', 'budget_coin_exchange', 'coin_flow', 'coin_now', 'coin_task_rule', 'coin_task_award', 'feedback_route', 'api_grant', 'api_quarter', 'unit_api_key', 'unit_key_access', 'unit_key_op', 'pay_grade', 'salary_people', 'salary_month', 'salary_line', 'candidate',
-  'category_subject', 'budget_alloc', 'line_exec', 'line_adjust', 'api_recharge', 'school_apply', 'school_project', 'labor_line', 'labor_entry', 'line_pick', 'budget_revision', 'budget_review', 'finance_param', 'card_balance_check', 'school_apply_reject',
+  'category_subject', 'budget_alloc', 'line_exec', 'line_adjust', 'api_recharge', 'budget_account_year', 'budget_account_version', 'school_apply', 'school_project', 'labor_line', 'labor_entry', 'line_pick', 'budget_revision', 'budget_review', 'finance_param', 'card_balance_check', 'school_apply_reject',
   'resource_pick', 'resource_plan', 'resource_request', 'resource_stock', 'secret_access', 'petty_cash',
   'perm', 'role', 'role_grant', 'rbac_log',
   'api_token', 'api_call', 'api_read_day', 'oidc_login', 'site_change', 'person_site', 'nas_binding', 'nas_outage', 'cron_step', 'cron_error', 'contact_change',
@@ -69,8 +73,10 @@ export const VIEWS = new Set(['hr_summary','hr_mail_tpl','hr_interview_opportuni
   'notice_return', 'site_setting',
   // 联动修补第二轮 j 线（0460–0461）：人员经费排布待核对、收款信息读取记录
   'payroll_check', 'hr_private_read',
-  'project_member', 'people_pick', 'person_pick', 'project_cap', 'cap_request', 'budget_shift', 'project_asset', 'topic_asset', 'line_item', 'project_allocation', 'year_check', 'rule_lookup', 'reimb_ask', 'task', 'task_step', 'promotion', 'promotion_setting', 'group_notice_log', 'promotion_of_achievement', 'promotion_navigation', 'paper_post', 'paper_support', 'paper_post_setting', 'hf_account', 'parallel_report', 'parallel_report_option', 'milestone', 'achievement', 'motion_progress',
+  'project_member', 'topic_direct_legacy', 'people_pick', 'person_pick', 'project_cap', 'cap_request', 'budget_shift', 'project_asset', 'topic_asset', 'line_item', 'project_allocation', 'year_check', 'rule_lookup', 'reimb_ask', 'task', 'task_step', 'promotion', 'promotion_setting', 'group_notice_log', 'promotion_of_achievement', 'promotion_navigation', 'paper_post', 'paper_support', 'paper_post_setting', 'hf_account', 'parallel_report', 'parallel_report_option', 'milestone', 'achievement', 'motion_progress',
   'feedback_issue_failed', 'release', 'rule_param', 'task_type',
+  // 反馈轮转分派（0651）：轮转池、助理岗名单、改派
+  'feedback_rotation', 'assist_post', 'assist_reassign',
   // 联动修补 e 线（0390–0393）：同步程序心跳、集群账号停用单、库存不足时的支出草稿、入库后待分发
   'sync_heartbeat', 'cluster_close', 'expense_draft', 'resource_waiting',
   // 联动修补 c 线（0370–0375）
@@ -87,6 +93,8 @@ export const VIEWS = new Set(['hr_summary','hr_mail_tpl','hr_interview_opportuni
   'unit_task',
   // 研究单元三项推进（0621）：本期双周表、Aldine 提交、专题会讨论；双周表按 Aldine 预填
   'unit_progress', 'unit_aldine_prefill',
+  // 研究单元命名规矩（0654）：名字不合规的研究单元
+  'unit_name_check',
 ]);
 
 // 函数名 → 参数名与类型（按位置传给数据库函数）
@@ -364,7 +372,7 @@ export const RPC: Record<string, [string, string][]> = {
   start_trial: [['project', 'uuid'], ['person|user', 'uuid'], ['mentor', 'uuid'], ['end', 'date'], ['task_title', 'text'], ['task_detail', 'text'], ['task_due', 'date'], ['no_conflict', 'boolean']],
   submit_trial: [['id', 'uuid'], ['stage', 'text'], ['note', 'text'], ['link', 'text']],
   trial_feedback: [['id', 'uuid'], ['note', 'text']],
-  conclude_trial: [['id', 'uuid'], ['conclusion', 'text'], ['note', 'text'], ['new_end', 'date'], ['new_task', 'text']],
+  conclude_trial: [['id', 'uuid'], ['conclusion', 'text'], ['note', 'text'], ['new_end', 'date'], ['new_task', 'text'], ['unit', 'uuid']],
   appeal_trial: [['id', 'uuid'], ['reason', 'text']],
   set_admission_quota: [['year', 'int'], ['kind', 'text'], ['quota', 'int']],
   submit_admission: [['name', 'text'], ['kind', 'text'], ['school', 'text'], ['direction', 'text'], ['intro', 'text'], ['link', 'text']],
@@ -385,6 +393,8 @@ export const RPC: Record<string, [string, string][]> = {
   special_biweekly: [['unit', 'uuid'], ['reason', 'text']],
   issue_topic: [['year', 'int'], ['project', 'uuid'], ['note', 'text']],
   unissue_topic: [['year', 'int'], ['project', 'uuid']],
+  account_year_complete: [['year', 'int'], ['note', 'text']],
+  account_year_reopen: [['year', 'int']],
   record_turn: [['pitch', 'uuid'], ['user', 'uuid'], ['result', 'text']],
   add_query: [['pitch', 'uuid'], ['axis', 'text'], ['body', 'text'], ['raised_by', 'uuid'], ['parent', 'uuid']],
   remove_query: [['query', 'uuid']],
@@ -495,6 +505,8 @@ export const RPC: Record<string, [string, string][]> = {
   // 联动修补 p 线第二轮（0520）：本人的实际币直接换本单元的 API 额度
   buy_api_quota_real: [['project', 'uuid'], ['coins', 'numeric']],
   rename_project: [['id', 'uuid'], ['name', 'text']],
+  // 研究单元命名规矩（0654）：页面提交前查名字，只读
+  unit_name_check: [['name', 'text'], ['thesis', 'boolean']],
   approve_unit: [['unit', 'uuid']],
   confirm_unit: [['unit', 'uuid']],
   return_unit: [['unit', 'uuid'], ['note', 'text']],
@@ -504,11 +516,15 @@ export const RPC: Record<string, [string, string][]> = {
   set_unit_recruiting: [['unit', 'uuid'], ['on', 'boolean']],
   // 主线任务（0614）：毕业论文研究单元的标记；中心负责人布置、修改主线任务
   set_unit_thesis: [['unit', 'uuid'], ['on', 'boolean']],
+  set_worn_badge: [['code', 'text']],
+  set_session_glyph: [['session', 'uuid'], ['glyph', 'text']],
   propose_thesis_unit: [['parent', 'uuid'], ['name', 'text'], ['meeting_on', 'date'], ['minutes_on', 'date'], ['note', 'text'], ['members', 'text']],
   // 主线任务逾期面谈（0615）：中心负责人设每周可预约时段；本人改约一次；布置人办结或取消
   dmeet_set_slots: [['slots', 'jsonb']],
   dmeet_rebook: [['meet', 'uuid'], ['start', 'text']],
   dmeet_close: [['meet', 'uuid'], ['status', 'text'], ['note', 'text']],
+  set_person_away: [['person', 'uuid'], ['on', 'boolean']],
+  dtask_confirm: [['item', 'uuid'], ['done', 'boolean']],
   director_task_save: [['id', 'uuid'], ['title', 'text'], ['detail', 'text'], ['kinds', 'text'], ['cond', 'text'], ['due', 'text'], ['starts', 'date'], ['coin', 'text'], ['overdue', 'text'], ['active', 'boolean']],
   // 课题出资购置的设备注明在用的研究单元（0302）：unit 省略即清掉；只能选本课题下的研究单元，课题负责人或财务岗办
   set_asset_unit: [['stock', 'uuid'], ['unit', 'uuid']],
@@ -519,6 +535,9 @@ export const RPC: Record<string, [string, string][]> = {
   save_biweekly_report: [['project', 'uuid'], ['period', 'date'], ['stage', 'text'], ['question', 'text'], ['done', 'text'], ['changed', 'text'], ['issues', 'text'], ['division', 'text'], ['next', 'text']],
   set_pool_cap: [['project', 'uuid'], ['cap', 'numeric']],
   set_feedback_route: [['page', 'text'], ['owner', 'uuid']],
+  assist_post_add: [['user', 'uuid'], ['from', 'date']],
+  assist_post_remove: [['user', 'uuid'], ['note', 'text']],
+  assist_reassign: [['issue', 'int'], ['user', 'uuid']],
   save_pay_grade: [['id', 'uuid'], ['track', 'text'], ['grade', 'text'], ['base', 'numeric'], ['active', 'boolean']],
   set_person_grade: [['person', 'uuid'], ['grade', 'uuid']],
   ack_rank_pay: [['id', 'uuid']],
@@ -608,7 +627,7 @@ export const RPC: Record<string, [string, string][]> = {
   import_ledger: [['card_id', 'uuid'], ['rows', 'jsonb'], ['incomes', 'jsonb'], ['opening', 'numeric'], ['balance', 'numeric'], ['pooled', 'boolean'], ['card_no', 'text']],
   set_fund_project_school_no: [['id', 'uuid'], ['school_no', 'text']],
   confirm_project_return: [['id', 'uuid'], ['on', 'date']],
-  register_school_reject: [['year', 'int'], ['fund_project_id', 'uuid'], ['kind', 'text'], ['note', 'text'], ['amount', 'numeric']],
+  register_school_reject: [['year', 'int'], ['fund_project_id', 'uuid'], ['kind', 'text'], ['note', 'text'], ['amount', 'numeric'], ['scope', 'text']],
   register_inflight: [['card_id', 'uuid'], ['title', 'text'], ['amount', 'numeric'], ['spent_on', 'date'], ['state', 'text'], ['subject_id', 'uuid'], ['user_id', 'uuid'], ['note', 'text']],
   void_stray_posted: [['card_id', 'uuid']],
   set_card_pooled: [['card_id', 'uuid'], ['pooled', 'boolean']],
@@ -981,6 +1000,10 @@ const cookies = (req: Request) =>
     const i = c.indexOf('=');
     return [c.slice(0, i), c.slice(i + 1)];
   }));
+// NAS 上的服务进程收到 WebSocket 升级（Aldine 编辑器的实时连接）时用：只有登录了正则的人能连 /nas/aldine/
+export async function nasWsUser(req: Request, env: Env): Promise<boolean> {
+  return !!(await sessionUserCached(env.SESSION_SECRET, pgRun(env), cookies(req).fp_session));
+}
 const setCookie = (name: string, value: string, maxAge: number) =>
   `${name}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
 
@@ -2522,8 +2545,8 @@ async function extractQueries(env: Env) {
 }
 
 // ---------- 反馈转 GitHub issue ----------
-// 议题是公开的：标题、正文和页面路径里的成员姓名换成「某成员」，提交人只写身份类别，负责只写岗位；
-// 岗位负责人绑定了 GitHub 账号的，把议题指派给他，coding agent 按 assignee 认领，不再比对姓名。
+// 议题是公开的：标题、正文和页面路径里的成员姓名换成「某成员」，提交人只写身份类别，负责只写「轮转分派」（0651，不写姓名）；
+// 轮到的人由 feedback_todo 给出他确认过、在用的 GitHub 账号，议题指派给他，coding agent 按 assignee 认领。池里没人时写「中心负责人」、不指派。
 // 姓名清单由 feedback_todo 只给实际出现在正文、页面标题和页面路径里的姓名，不再整份通讯录下发。
 export function feedbackIssue(f: {
   seq: number; body: string; page: string | null; page_title: string | null; created_at: string | Date;
@@ -2539,7 +2562,7 @@ export function feedbackIssue(f: {
   const assignees = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/.test(login) ? [login] : [];
   return {
     title: `[反馈 #${f.seq}] ${first}`,
-    body: `**提交人**：${f.submitter || '成员'}\n**时间**：${at}（北京时间）\n**页面**：${p}\n**负责**：${f.owner_label || '中心负责人'}（按页面所属岗位自动分派）\n\n---\n\n${hide(f.body.trim())}\n\n<sub>由正则的反馈按钮提交</sub>`,
+    body: `**提交人**：${f.submitter || '成员'}\n**时间**：${at}（北京时间）\n**页面**：${p}\n**负责**：${f.owner_label || '中心负责人'}\n\n---\n\n${hide(f.body.trim())}\n\n<sub>由正则的反馈按钮提交</sub>`,
     labels: ['反馈'],
     ...(assignees.length ? { assignees } : {}),
   };
@@ -2547,7 +2570,8 @@ export function feedbackIssue(f: {
 
 // 建议题：POST /repos/{owner}/{repo}/issues，请求体就是 feedbackIssue 的返回值（含 assignees）。
 // GitHub 对不可指派或对仓库没有写权限的账号返回 422；这时去掉 assignees 重建一次，反馈照常转出去，
-// 不会因为指派失败让整条反馈按 tries 重试到 10 次、最后彻底转不出去。
+// 不会因为指派失败让整条反馈按 tries 重试到 10 次、最后彻底转不出去。指派没成的在 err 里写明（议题照常建成），
+// feedback_issue_save 记进反馈的 last_error，协助群通报里提示手动指派，不再悄无声息。
 export async function feedbackPostIssue(env: Env, f: Parameters<typeof feedbackIssue>[0], go: typeof fetch = fetch) {
   const repo = env.GITHUB_ISSUE_REPO ?? '';
   const headers = { authorization: `Bearer ${env.GITHUB_ISSUE_TOKEN}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'zhengze-feedback', 'content-type': 'application/json' };
@@ -2558,11 +2582,13 @@ export async function feedbackPostIssue(env: Env, f: Parameters<typeof feedbackI
   };
   const issue = feedbackIssue(f);
   let { r, j } = await post(issue);
+  let note: string | null = null;
   if (!r.ok && r.status === 422 && 'assignees' in issue) {
+    note = `GitHub 拒绝指派 ${issue.assignees?.[0] ?? ''}（422：${String(j.message ?? '').slice(0, 80)}），议题已建成但没有指派`;
     const { assignees: _drop, ...rest } = issue;
     ({ r, j } = await post(rest));
   }
-  if (r.ok && j.number) return { num: Number(j.number), url: String(j.html_url ?? ''), err: null as string | null };
+  if (r.ok && j.number) return { num: Number(j.number), url: String(j.html_url ?? ''), err: note };
   return { num: null as number | null, url: null as string | null, err: `GitHub 返回 ${r.status}：${String(j.message ?? '').slice(0, 120)}` };
 }
 // 飞书头像补齐：没登录过的成员，经通讯录接口按 union_id 取头像；取不到的（无权限、不在通讯录范围）记下时间，7 天后再试
@@ -2994,6 +3020,30 @@ async function feedbackSync(env: Env) {
   }
 }
 
+// 改派（0651）：中心负责人在轮转页把议题改派给轮转池里的人，这里在 GitHub 上把指派换成他（PATCH 的 assignees 是整体替换）。
+// webhook 推回后，原来的人结束计时、新的人起算。随反馈转议题这一步一起跑
+export async function assistReassignSync(env: Env, run: Run = pgRun(env), go: typeof fetch = fetch) {
+  const todo = await run(null, 'select id, issue, login from public.assist_reassign_todo()', []).catch((e) => { console.error('改派待办', e); return [] as any[]; });
+  if (!todo.length) return;
+  const repo = env.GITHUB_ISSUE_REPO ?? '';
+  const ready = !!env.GITHUB_ISSUE_TOKEN && /^[\w.-]+\/[\w.-]+$/.test(repo);
+  for (const t of todo as { id: string; issue: number; login: string }[]) {
+    let err: string | null = null;
+    if (!ready) err = '未配置议题仓库或令牌';
+    else if (!/^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/.test(t.login)) err = 'GitHub 账号格式不对';
+    else {
+      const r = await go(`https://api.github.com/repos/${repo}/issues/${t.issue}`, { method: 'PATCH', body: JSON.stringify({ assignees: [t.login] }),
+        headers: { authorization: `Bearer ${env.GITHUB_ISSUE_TOKEN}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'zhengze-feedback', 'content-type': 'application/json' },
+      }).catch((e) => ({ ok: false, status: 0, json: async () => ({ message: String(e) }) }) as unknown as Response);
+      const j = (await r.json().catch(() => ({}))) as any;
+      const got = Array.isArray(j?.assignees) && j.assignees.some((a: any) => String(a?.login ?? '').toLowerCase() === t.login.toLowerCase());
+      if (!r.ok) err = `GitHub 返回 ${r.status}：${String(j?.message ?? '').slice(0, 120)}`;
+      else if (!got) err = 'GitHub 没有接受这个指派（账号不可指派或对仓库没有权限）';
+    }
+    await run(null, 'select public.assist_reassign_save($1::uuid, $2)', [t.id, err]).catch((e) => console.error('存改派结果', e));
+  }
+}
+
 // ---------- 在正则里回复反馈（0284） ----------
 // 评论以正则的身份发，末尾只写回复人的角色，不写姓名
 export const feedbackReplyComment = (body: string, role: string) => `${body.trim()}\n\n—— 由正则回复（${role === 'director' ? '中心负责人' : '反馈负责人'}）`;
@@ -3105,14 +3155,22 @@ function fixArrays<R extends Record<string, unknown>>(rows: R[] & { columns?: { 
   return rows.map((r) => { const o: Record<string, unknown> = { ...r }; for (const c of cols) o[c] = pgArray(o[c]); return o as R; });
 }
 
+const PG_TYPES = { date: { to: 1082, from: [1082], serialize: (x: unknown) => (x instanceof Date ? x.toISOString().slice(0, 10) : String(x)), parse: (x: string) => x } };
+// 自建时的共用连接池（PG_POOL_URL）：进程内只建一个，请求和定时任务都从这里取连接，用完不关
+let sharedPool: { url: string; sql: postgres.Sql } | null = null;
 function pgClient(env: Env) {
   // 日期列（date）按数据库里的原文返回 YYYY-MM-DD。交给驱动会变成 JS 时间，序列化后带上时分秒，页面拼日期时出错
+  if (env.PG_POOL_URL) {
+    if (!sharedPool || sharedPool.url !== env.PG_POOL_URL)
+      sharedPool = { url: env.PG_POOL_URL, sql: postgres(env.PG_POOL_URL, { max: Number(env.PG_POOL_MAX) || 10, fetch_types: false, prepare: false, idle_timeout: 60, connect_timeout: 10, types: PG_TYPES }) };
+    return { sql: sharedPool.sql, direct: true, shared: true };
+  }
   // 2026-11-26 Hyperdrive 免费用量当天用完、全站报错：设了 DATABASE_URL 的直连 Supabase 连接池，不受 Hyperdrive 用量限制
   const direct = !!env.DATABASE_URL;
-  const sql = postgres(direct ? env.DATABASE_URL! : env.HYPERDRIVE.connectionString, { max: 1, fetch_types: false, prepare: false,
+  const sql = postgres(direct ? env.DATABASE_URL! : env.HYPERDRIVE!.connectionString, { max: 1, fetch_types: false, prepare: false,
     ...(direct ? { ssl: 'require' as const, connect_timeout: 10 } : {}),
-    types: { date: { to: 1082, from: [1082], serialize: (x: unknown) => (x instanceof Date ? x.toISOString().slice(0, 10) : String(x)), parse: (x: string) => x } } });
-  return { sql, direct };
+    types: PG_TYPES });
+  return { sql, direct, shared: false };
 }
 // via：经令牌来的请求写「通道:token:<令牌编号>」，如 mcp:token:…、rest:token:…；事务里设 app.channel 与 app.via，审计与 api_call 据此区分本人和智能体（0412）
 async function inTx<T>(c: ReturnType<typeof pgClient>, uid: string | null, via: string | undefined, fn: (sql: postgres.TransactionSql) => Promise<T>): Promise<T> {
@@ -3128,14 +3186,14 @@ async function inTx<T>(c: ReturnType<typeof pgClient>, uid: string | null, via: 
 async function withUser<T>(env: Env, uid: string | null, fn: (sql: postgres.TransactionSql) => Promise<T>, via?: string): Promise<T> {
   const c = pgClient(env);
   try { return await inTx(c, uid, via, fn); }
-  finally { await c.sql.end({ timeout: 1 }); }
+  finally { if (!c.shared) await c.sql.end({ timeout: 1 }); }
 }
 // 一次 MCP 调用（或一次令牌请求）共用一条连接：认令牌、读视图、记录都在这条连接上，各自一个事务；用完 end()
 export function pgSession(env: Env): { run: Run; end: () => Promise<void> } {
   let c: ReturnType<typeof pgClient> | null = null;
   return {
     run: (uid, text, params, via) => inTx(c ??= pgClient(env), uid, via, (sql) => sql.unsafe(text, params as any)).then((r) => fixArrays(r as any)),
-    end: async () => { if (c) await c.sql.end({ timeout: 1 }); c = null; },
+    end: async () => { if (c && !c.shared) await c.sql.end({ timeout: 1 }); c = null; },
   };
 }
 
@@ -4305,11 +4363,15 @@ export const OIDC_DISCOVERY = {
   authorization_response_iss_parameter_supported: true,   // 回调都带 iss（RFC 9207）
 };
 // 按环境变量换对外地址：OIDC 的 issuer、端点和 Aldine 回调随之改
-export function setSite(origin?: string) {
+// lan：中心内网直接访问的地址（自建时的 LAN_ORIGINS）。issuer 仍是对外地址；Aldine 回调另认这些地址
+export function setSite(origin?: string, lan?: string) {
   const o = origin && /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(origin) ? origin.replace(/\/$/, '') : DEFAULT_SITE;
+  const extra = (lan ?? '').split(',').map((x) => x.trim().replace(/\/$/, '')).filter((x) => /^https?:\/\/[a-z0-9.-]+(:\d+)?$/i.test(x) && x !== o);
+  const uris = [o, ...extra].map((x) => `${x}/nas/aldine/api/auth/oauth/oidc/callback`);
+  if (o === SITE && uris.join() === OIDC_CLIENTS.aldine.redirectUris.join()) return;
+  OIDC_CLIENTS.aldine.redirectUris = uris;
   if (o === SITE) return;
   SITE = o; OIDC_ISSUER = `${SITE}/oidc`;
-  OIDC_CLIENTS.aldine.redirectUris = [`${SITE}/nas/aldine/api/auth/oauth/oidc/callback`];
   Object.assign(OIDC_DISCOVERY, { issuer: OIDC_ISSUER, authorization_endpoint: `${OIDC_ISSUER}/authorize`, token_endpoint: `${OIDC_ISSUER}/token`,
     userinfo_endpoint: `${OIDC_ISSUER}/userinfo`, jwks_uri: `${OIDC_ISSUER}/jwks` });
 }
@@ -4435,7 +4497,7 @@ export async function oidc(req: Request, secret: string, run: Run, session: stri
 export default {
   async fetch(req: Request, env: Env, ctx?: { waitUntil(p: Promise<unknown>): void }): Promise<Response> {
     const url = new URL(req.url);
-    setSite(env.SITE_ORIGIN);
+    setSite(env.SITE_ORIGIN, env.LAN_ORIGINS);
     // 经 workers.dev 打开页面的转到对外地址（OIDC 的 issuer 和回调都按对外地址算）；接口、回调、webhook 照常处理
     if (url.hostname.endsWith('.workers.dev') && req.method === 'GET' && !/^\/(api|auth|mcp|feishu|github|health|oidc|nas|public|\.well-known)(\/|$)/.test(url.pathname))
       return new Response(null, { status: 302, headers: { location: `${SITE}${url.pathname}${url.search}` } });
@@ -4642,7 +4704,8 @@ export default {
         const rest = (req.headers.get('cookie') ?? '').split(';').map((c) => c.trim()).filter((c) => c && !c.startsWith('fp_'));
         if (rest.length) h.set('cookie', rest.join('; ')); else h.delete('cookie');
         try {
-          const res = await svc.fetch(new Request(to.toString(), { method: req.method, headers: h, body: req.body, redirect: 'manual' }));
+          // duplex：Node 里带流式请求体的 Request 必须写明（Workers 不需要，写了也无妨）
+          const res = await svc.fetch(new Request(to.toString(), { method: req.method, headers: h, body: req.body, redirect: 'manual', duplex: 'half' } as RequestInit));
           if (aldine && req.method === 'GET' && res.ok && isAldineAsMeta(url.pathname)) {
             const meta = await res.json().catch(() => null) as Record<string, unknown> | null;
             if (meta && typeof meta === 'object') {
@@ -4865,7 +4928,7 @@ export default {
   // 外部步骤办完调一次 cron_done（只记出错、由错转好；出错的 15 分钟后再叫醒）。什么都没有的一轮只有一次往返。
   // FEISHU_NOTIFY 只管发飞书消息（通知队列、双周表飞书任务）；其余照常
   async scheduled(event: unknown, env: Env): Promise<void> {
-    setSite(env.SITE_ORIGIN);
+    setSite(env.SITE_ORIGIN, env.LAN_ORIGINS);
     const t0 = Date.now();
     const notify = env.FEISHU_NOTIFY === 'on';
     const steps: { step: string; ok: boolean; error?: string }[] = [];
@@ -4900,7 +4963,7 @@ export default {
       // 正则 → Aldine（0372）；Aldine → 正则（0480，读绑定的项目，每个项目 20 小时读一次）
       aldineSync: env.ALDINE && env.SESSION_SECRET ? () => aldineSync(pgRun(env), (uid, fn) => withAldine(env.ALDINE!, SITE, aldineCallback(), oidcMint(env.SESSION_SECRET, pgRun(env), uid), fn), SITE) : null,
       aldineWatch: env.ALDINE && env.SESSION_SECRET ? () => aldineWatch(pgRun(env), (uid, fn) => withAldine(env.ALDINE!, SITE, aldineCallback(), oidcMint(env.SESSION_SECRET, pgRun(env), uid), fn)) : null,
-      feedbackSync: () => feedbackSync(env),
+      feedbackSync: async () => { await feedbackSync(env); await assistReassignSync(env); },
       websiteSync: () => websiteSync(env),
       siteChangeSync: () => siteChangeSync(env),
       siteBranchSync: () => siteBranchSync(env),
@@ -4989,6 +5052,16 @@ export default {
         headers: { 'content-type': 'application/json; charset=utf-8', authorization: `Bearer ${tok.tenant_access_token}` },
         body: JSON.stringify({ receive_id: to, msg_type, content: JSON.stringify(content) }),
       }).catch((e) => ({ code: -1, msg: String(e?.message ?? e) }));
+      // 撤回：recall_of 是正则自己发过的那一条（队列编号），按记下的消息编号撤回；撤不成记为失败
+      if (body.recall_of != null && /^\d{1,18}$/.test(String(body.recall_of))) {
+        const [o] = await withUser(env, null, (sql) => sql`select message_id from public.outbox_edit_target(${Number(body.recall_of)}::bigint)`).catch(() => []);
+        const mid = o?.message_id ? String(o.message_id) : null;
+        const rr: any = mid ? await feishu(`/im/v1/messages/${encodeURIComponent(mid)}`, { method: 'DELETE', headers: { authorization: `Bearer ${tok.tenant_access_token}` } })
+          .catch((e) => ({ code: -1, msg: String(e?.message ?? e) })) : null;
+        const err = !mid ? '找不到要撤回的那一条（没发出或没记下消息编号）' : rr?.code === 0 ? null : `未撤回。飞书返回 ${rr?.code}：${String(rr?.msg ?? '').slice(0, 200)}`;
+        results.push([String(m.msg_id), !err, err]);
+        continue;
+      }
       // 原地改（0259）：只改原来那条，改不成记为失败，不另发新消息
       if (body.edit_of != null && /^\d{1,18}$/.test(String(body.edit_of))) {
         const err = await editInPlace(env, { authorization: `Bearer ${tok.tenant_access_token}` }, Number(body.edit_of),

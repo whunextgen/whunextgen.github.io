@@ -16,12 +16,13 @@ for(const [pid,uid,start,end] of [[root,a,0,null],[u1,a,0,null],[u1,b,0,null],[u
 await q("select set_config('app.uid',$1,false)",[b]);await db.exec('set role app_api');
 const recruit=await q('select id,members,direct_members from api.recruit');
 const projects=await q('select id,members,direct_members from api.project');
-assert.equal(recruit.find(x=>x.id===root).members,3);
+// 0652 起课题总人数连同下属研究单元的负责人（这里三个单元的负责人都是虚构负责人）
+assert.equal(recruit.find(x=>x.id===root).members,4);
 assert.equal(recruit.find(x=>x.id===root).direct_members,1);
 assert.equal(recruit.find(x=>x.id===u1).members,2);
 assert.equal(recruit.find(x=>x.id===u2).members,2);
 assert.equal(recruit.find(x=>x.id===u3).members,1);
-assert.equal(projects.find(x=>x.id===root).members,3);
+assert.equal(projects.find(x=>x.id===root).members,4);
 assert.equal(projects.find(x=>x.id===root).direct_members,1);
 assert.equal(projects.find(x=>x.id===u1).members,2);
 assert.equal((await q('select is_on_project($1) member',[root]))[0].member,false);
@@ -30,7 +31,7 @@ await db.exec('reset role');
 assert.equal((await q('select count(*)::int n from project_member where project_id=$1',[root]))[0].n,1);
 await q('update project_member set left_on=app_today() where project_id=$1 and user_id=$2',[u2,c]);
 await q('update project_member set left_on=app_today() where project_id=$1 and user_id=$2',[u3,c]);
-await db.exec('set role app_api');assert.equal((await q('select members from api.recruit where id=$1',[root]))[0].members,2);
+await db.exec('set role app_api');assert.equal((await q('select members from api.recruit where id=$1',[root]))[0].members,3);
 await db.exec('reset role');await q("select set_config('app.uid','',false)");await db.exec('set role app_api');assert.equal((await q('select * from api.recruit')).length,0);
 await db.exec('reset role');
 if(process.env.TOPIC_DEMO_OUT){const blob=await db.dumpDataDir('gzip');writeFileSync(process.env.TOPIC_DEMO_OUT,Buffer.from(await blob.arrayBuffer()));}

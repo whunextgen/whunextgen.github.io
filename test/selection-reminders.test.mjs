@@ -51,7 +51,7 @@ const messages=await q("select * from feishu_outbox where payload ? 'selection_r
 eq(messages.length,expected);eq(messages.every(m=>m.user_id&&m.target.startsWith('on_test_')&&m.payload.url==='#/select'),true);
 eq(messages.some(m=>m.user_id===assistant||m.user_id===joined||m.user_id===disabled),false);
 eq(messages.find(m=>m.user_id===contact).payload.text.includes('需要完成的小任务'),true);
-eq(messages.find(m=>m.user_id===owner).payload.text.includes('将对方加入对应成员名单'),true);
+eq(messages.find(m=>m.user_id===owner).payload.text.includes('将对方加入名单'),true);
 eq((await q('select count(*)::int n from selection_reminder_log where outbox_id is not null'))[0].n,expected);
 eq((await q('select count(*)::int n from feishu_outbox'))[0].n,prior+expected);
 // 预览后成员已加入，发送必须重新核对；模拟清空日志仅操作虚构内存库。

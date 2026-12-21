@@ -1,4 +1,4 @@
-// 毕业论文研究单元的申请随时可以办理（0636）。只用虚构数据。核对：
+// 毕业论文研究单元的申请随时可以办理（0657，原 0636）。只用虚构数据。核对：
 //   一、不是登记日：普通研究单元的同意、退回照旧被挡；
 //   二、标记为毕业论文的研究单元：不是登记日也可以同意、退回。
 import { PGlite } from '@electric-sql/pglite';
@@ -34,10 +34,10 @@ await raises(gate, () => call(T, 'select approve_unit($1)', [plain]));
 await raises(gate, () => call(T, "select return_unit($1, '虚构原因')", [plain]));
 
 // ---------- 二、毕业论文研究单元：随时可以 ----------
-const th = await apply(P, '虚构毕业论文');
+const th = await apply(P, '虚构长文本推理的错误传播机制');
 await call(P, 'select set_unit_thesis($1,true)', [th]);
 await call(T, 'select approve_unit($1)', [th]);
 assert.ok((await one('select parent_ok_at from project where id = $1', [th])).parent_ok_at, '不是登记日也可以同意'); n++;
-const th2 = await apply(R, '虚构RA毕业论文不算');   // RA 不是学生：不能标记毕业论文，照旧受登记日限制
+const th2 = await apply(R, '虚构低资源方言语音识别的数据增强');   // RA 不是学生：不能标记毕业论文，照旧受登记日限制
 await raises(gate, () => call(T, 'select approve_unit($1)', [th2]));
 console.log(`thesis-unit-any-day: ${n} 项通过`);

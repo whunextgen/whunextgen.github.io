@@ -6,6 +6,7 @@ import { BudgetFlow } from './BudgetFlow';
 import type { TierToken } from '../token';
 import { t, tn, LOCALE } from '../i18n';
 import { topicHref, yearHref } from '../nav';
+import { usePrimaryInToolbar } from './budgetChrome';
 
 interface Act { title: string; hint?: string; label: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
 
@@ -23,6 +24,7 @@ export function PlanPage({ me, start, part }: { me: Me; start: string; part?: 'p
     years: ['budget_year'], plans: ['budget_plan'], sources: ['budget_source'], modules: ['budget_module'], tiers: ['budget_tier'], picks: ['tier_pick'],
     funds: ['fund_project'], cards: ['card'], projects: ['project'], cats: ['budget_category'], users: ['users'],
   });
+  const inToolbar = usePrimaryInToolbar();   // 改版后的预算页：「批准方案」「评定完成」在工具栏上，这里不再画
   const [act, setAct] = useState<Act | null>(null);
   if (!data) return <Loading error={error} />;
   const finance = can(me, 'budget.setup'), director = can(me, 'budget.approve'), staff = finance || director || can(me, 'read.finance');
@@ -154,8 +156,8 @@ export function PlanPage({ me, start, part }: { me: Me; start: string; part?: 'p
             </table></div>
           )}
           {director && y.stage === 'declare' && picks.length > 0 && <div className="actions" style={{ justifyContent: 'flex-start' }}>
-            <button className="sm" disabled={undecided > 0} title={undecided > 0 ? t('全部课题的评定结果录入后方可办理') : undefined} onClick={() => setAct({ title: t('{year} 年度评定完成，转入核算', { year }), label: t('确认'),
-              hint: t('{length} 个课题的评定结果已全部录入。确认后：定档的课题档次金额成为年度上限，已提交的明细成为核定的预算行；立项通过的课题正式成立，立项未通过的不成立；延续未通过的课题保留，本年度没有预算；财务岗随后在第 04 步逐个课题核算到经费卡。尚未提交的预算不带入。', { length: picks.length }), fields: [], run: () => rpc('settle_tiers', { year }) })}>{t('评定完成，转入核算')}</button>
+            {!inToolbar && <button className="sm" disabled={undecided > 0} title={undecided > 0 ? t('全部课题的评定结果录入后方可办理') : undefined} onClick={() => setAct({ title: t('{year} 年度评定完成，转入核算', { year }), label: t('确认'),
+              hint: t('{length} 个课题的评定结果已全部录入。确认后：定档的课题档次金额成为年度上限，已提交的明细成为核定的预算行；立项通过的课题正式成立，立项未通过的不成立；延续未通过的课题保留，本年度没有预算；财务岗随后在第 04 步逐个课题核算到经费卡。尚未提交的预算不带入。', { length: picks.length }), fields: [], run: () => rpc('settle_tiers', { year }) })}>{t('评定完成，转入核算')}</button>}
             {undecided > 0 && <span className="sub2">{tn('尚有 {undecided} 个课题的评定结果未录入。', { undecided })}</span>}</div>}
           {director && y.stage === 'fixed' && <div className="actions" style={{ justifyContent: 'flex-start' }}>
             <button className="sm ghost" onClick={() => setAct({ title: t('撤回评定完成'), label: t('撤回'), danger: true, fields: [], hint: t('回到评定阶段，各课题的上限和核定数一并撤销。已有预算行下达到经费卡的不得撤回。'), run: () => rpc('unsettle_tiers', { year }) })}>{t('撤回评定完成')}</button>
@@ -175,7 +177,7 @@ export function PlanPage({ me, start, part }: { me: Me; start: string; part?: 'p
           : [[t('档次'), t('{length} 档', { length: tiers.length })], [t('名额'), t('{0} 个', { 0: tiers.reduce((tv, x) => tv + x.slots, 0) })], [t('申报截止'), day(y.due_date)]]}
         actions={director && y.stage === 'declare' ? (published
           ? <button className="sm ghost" onClick={() => setAct({ title: t('撤回批准'), label: t('撤回'), danger: true, fields: [], hint: t('撤回后财务岗可继续修改总预算、直接确定金额的课题和档次。已有课题申请档次的不得撤回。'), run: () => rpc('publish_budget_plan', { year, on: false }) })}>{t('撤回批准')}</button>
-          : <button className="sm" onClick={() => setAct({ title: t('批准 {year} 年度预算方案', { year }), label: t('批准'), fields: [], hint: t('总预算 {0}，直接确定金额的课题合计 {1}，档次合计 {2}，未分配 {3}。批准后向各课题公布档次，课题即可申请。', { 0: money(total), 1: money(modSum), 2: money(tierSum), 3: money(room) }), run: () => rpc('publish_budget_plan', { year, on: true }) })}>{t('批准方案')}</button>) : undefined} />
+          : inToolbar ? undefined : <button className="sm" onClick={() => setAct({ title: t('批准 {year} 年度预算方案', { year }), label: t('批准'), fields: [], hint: t('总预算 {0}，直接确定金额的课题合计 {1}，档次合计 {2}，未分配 {3}。批准后向各课题公布档次，课题即可申请。', { 0: money(total), 1: money(modSum), 2: money(tierSum), 3: money(room) }), run: () => rpc('publish_budget_plan', { year, on: true }) })}>{t('批准方案')}</button>) : undefined} />
       {!part && <BudgetFlow y={y} staff={staff} plan={plan} sources={sources} modules={modules} tiers={tiers} picks={picks} />}
 
       {staff && (

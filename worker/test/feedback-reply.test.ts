@@ -43,6 +43,7 @@ const M = (await one(`insert into app_user (name, role, feishu_open_id) values (
 const O = (await one(`insert into app_user (name, role, feishu_open_id) values ('虚构负责人', 'member', 'demo-open-fb-o') returning id`)).id;
 await db.query(`update feedback_route set owner_id = $1 where page = 'resource'`, [O]);
 const F = await one(`insert into feedback (user_id, body, page, issue_number, issue_url) values ($1, '资源申领按钮灰了', '#/resource', 501, 'https://github.com/example/repo/issues/501') returning id, seq`, [M]);
+await db.query(`update feedback set owner_id = $1, owner_via = 'rotation', owner_at = now() where id = $2`, [O, F.id]);   // 0651：负责人按轮转定下
 const run: Run = async (u, text, params) => { await db.query(`select set_config('app.uid', $1, false)`, [u ?? '']); await db.exec(`set role app_api`);
   try { return (await db.query(text, params as any[])).rows as any[]; } finally { await db.exec(`reset role`); } };
 const env = { GITHUB_WEBHOOK_SECRET: 'k-test', GITHUB_ISSUE_REPO: 'example/repo', GITHUB_ISSUE_TOKEN: 't-test' } as unknown as Env;
