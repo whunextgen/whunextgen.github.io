@@ -435,7 +435,10 @@ ok(took.length > 0 && took.every(t => /^ou_/.test(t.target_id) && t.body.text), 
 await q(`select outbox_done($1, true)`, [took[0].msg_id]);
 await q(`select outbox_done($1, false, '网络错误')`, [took[1].msg_id]);
 await as(U.fin, D);
+eq((await q(`select 1 from api.outbox`)).length, 0, '发送队列只有中心负责人能看（0671）');
+await as(U.dir, D);
 const ob2 = await q(`select * from api.outbox`);
+await as(U.fin, D);
 ok(ob2.find(o => String(o.id) === String(took[0].msg_id)).status === 'sent' && ob2.find(o => String(o.id) === String(took[1].msg_id)).status === 'queued', '发送成功标记已发，失败留在队列重试');
 
 // ---------- 资源使用权 ----------
@@ -1342,7 +1345,9 @@ ok(e9.step === 'check' && e9.self_confirmed === true && e9.confirmed_by_name ===
 await as(U.fin, D9);
 eq((await q(`select * from api.request where self_confirmed and project_id = $1`, [PX1])).length, 1, '本人确认的可以筛出来');
 await q(`select check_request($1, true)`, [e5]);
+await as(U.dir, D9);
 const ob9 = await q(`select user_id, text from api.outbox`);
+await as(U.fin, D9);
 ok(ob9.some(o => o.user_id === U.mem && /^待确认：「试剂一批」/.test(o.text)), '成员提交后通知项目负责人确认');
 ok(ob9.some(o => o.user_id === U.dir && /^超出预算，待审批：「试剂三批」/.test(o.text)), '超预算的通知中心负责人');
 ok(ob9.some(o => o.user_id === U.mem2 && /^已退回：「试剂一批」.*报价单没附/.test(o.text)), '退回通知申请人并带原因');
@@ -1489,7 +1494,9 @@ for (const x of await q(`select id from api.task_step where task_id = $1 and not
 await q(`select finish_task($1, '都办完了')`, [tk]);
 const doneT = await one(`select status, closed_by_name, close_note, steps, steps_done from api.task where id = $1`, [tk]);
 ok(doneT.status === 'done' && doneT.closed_by_name === '财务岗' && doneT.close_note === '都办完了' && doneT.steps_done === 4, '全部勾完后办结', JSON.stringify(doneT));
+await as(U.dir, D9);
 ok((await q(`select text from api.outbox where user_id = $1 and text like '%已办结任务「结算基金」%'`, [U.dir])).length === 1, '办结通知派任务的人');
+await as(U.fin, D9);
 await raises('办结之后不能再勾', /已办结或已撤销的任务不得修改步骤/, `select tick_task_step($1, false, null)`, [st[0].id]);
 await raises('办理人不能自己退回重办', /仅指派人可退回重办/, `select reopen_task($1, '试')`, [tk]);
 
@@ -1993,7 +2000,7 @@ ok(nb.by === '负责人' && /^\d\d-\d\d \d\d:\d\d$/.test(nb.at), '通知记下�
 await db.exec(`set role app_api`);
 await as(plain, '2032-06-15');
 ok((await q(`select 1 from api.unit_apply where id = $1`, [U2])).length === 0, '成立之前申请人可以撤回');
-await as(U.fin, '2032-06-22');
+await as(U.dir, '2032-06-22');
 ok((await q(`select text from api.outbox where user_id = $1`, [U.lead])).some(o => /之下新成立研究单元「成员申请的研究单元」/.test(o.text)), '成立后通知所挂课题的负责人');
 // 代币：名义币改为回应质疑记入，原来按身份发、登记时间的办法停止；成果按四级登记、助理核对
 await as(plain, '2032-06-23');

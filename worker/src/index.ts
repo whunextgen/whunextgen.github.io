@@ -53,7 +53,7 @@ export let SITE = DEFAULT_SITE;
 export const VIEWS = new Set(['hr_summary','hr_mail_tpl','hr_interview_opportunity','hr_replacement_option','hr_interview_refusal_balance','hr_interview_trial_stats','hr_invitation_default','hr_interview_calendar','hr_mail_runner_state','hr_mail_job','query_join_ask','hr_pending_work','hr_talent','hr_mail_pending','hr_mail_attachment','hr_navigation','hr_pending_account','hr_interview_load','hr_onboarding','hr_personal_status','hr_recruit_settings','hr_interviewer_direction','hr_direction','hr_directory','hr_profile','hr_group','hr_group_choice','hr_person_unit','hr_timeline', 'hr_roster_source', 'hr_mail','hr_invitation','hr_application', 'hr_score', 'hr_approval', 'hr_people', 'hr_record', 'hr_exit', 'hr_handover', 'hr_inbox', 'hr_event', 'hr_reminder', 'hr_option', 'hr_template', 'name_option', 'name_poll', 'palette_option', 'me', 'users', 'my_todo', 'attend_summary', 'object_events', 'event_queue', 'object_owner', 'card_pick', 'fund_project', 'card_school_subject', 'card_subject_map', 'card_income', 'subject', 'expense_type', 'card', 'cell', 'node', 'cap', 'rule', 'ruling',
   'request', 'request_event', 'procurement_event', 'budget_change', 'fund_event', 'person', 'pay_type', 'staff',
   'payroll_sheet', 'settlement', 'emergency', 'year_actual', 'settle_check',
-  'template', 'template_cap', 'user_admin', 'outbox', 'project_tag', 'resource', 'allocation',
+  'template', 'template_cap', 'user_admin', 'outbox', 'notice_draft', 'project_tag', 'resource', 'allocation',
   'legacy_ms_submission', 'legacy_ms_item', 'legacy_budget_adjust', 'legacy_resource_request', 'legacy_quota_ledger', 'legacy_source', 'legacy_record', 'legacy_recon',
   'project', 'research_unit', 'github_account', 'assist_item', 'assist_period', 'assist_board', 'finmeet', 'finmeet_item', 'finmeet_topic', 'finmeet_roster', 'finmeet_navigation', 'budget_category', 'budget_year', 'project_budget', 'budget_line',
   'budget_plan', 'budget_source', 'budget_module', 'budget_tier', 'tier_pick', 'module_topic', 'unit_apply', 'thesis_unit', 'thesis_overview', 'director_task', 'director_task_item', 'dtask_term', 'dmeet_setting', 'dmeet_slot', 'dmeet_busy', 'dmeet', 'unit_exec', 'topic_unit_exec', 'topic_member_effective',
@@ -322,6 +322,7 @@ export const RPC: Record<string, [string, string][]> = {
   submit_motion: [['title', 'text'], ['category', 'text'], ['body', 'text'], ['link', 'text'], ['subjects', 'uuid[]'], ['urgent', 'boolean'], ['mtype', 'text'], ['parent', 'uuid'], ['ref_kind', 'text'], ['ref_id', 'uuid'], ['two_thirds', 'boolean']],
   second_motion: [['id', 'uuid']],
   withdraw_motion: [['id', 'uuid']],
+  motion_director_pass: [['id', 'uuid'], ['note', 'text']],
   // 0380：决议执行人（中心助理、中心负责人指定或改派）；任务负责人报进度（决议执行进度从任务回填）
   assign_motion_executor: [['motion', 'uuid'], ['user', 'uuid'], ['due', 'date'], ['note', 'text']],
   task_progress: [['task', 'uuid'], ['note', 'text']],
@@ -436,6 +437,13 @@ export const RPC: Record<string, [string, string][]> = {
   set_meeting_speaker: [['event', 'uuid'], ['user', 'uuid']],
   // 0383：全员群、协助群、录音稿整理范围、手册节点（中心负责人在设置里改）；没发出去的群消息重发
   set_group_chat: [['which', 'text'], ['chat', 'text']],
+  set_council_chat: [['chat', 'text']],
+  // 中心负责人经正则发群通知、私信、撤回（0671）：全员群缺省先存草稿；at 不写取下一个早 9 点，写的按北京时间
+  notice_post: [['group', 'text'], ['text', 'text'], ['mention', 'jsonb'], ['at', 'text'], ['url', 'text'], ['btn', 'text'], ['title', 'text'], ['draft', 'boolean']],
+  notice_draft_send: [['id', 'uuid'], ['at', 'text']],
+  notice_draft_drop: [['id', 'uuid']],
+  notify_person: [['person', 'uuid'], ['text', 'text'], ['at', 'text'], ['url', 'text'], ['btn', 'text'], ['title', 'text']],
+  notice_recall: [['outbox_id', 'bigint']],
   set_transcript_kinds: [['kinds', 'text[]']],
   set_card_act_kinds: [['kinds', 'text[]']],   // 0500：能在私信卡片上直接办的几类
   set_manual_node: [['key', 'text'], ['node', 'text']],
@@ -529,6 +537,10 @@ export const RPC: Record<string, [string, string][]> = {
   dmeet_close: [['meet', 'uuid'], ['status', 'text'], ['note', 'text']],
   set_person_away: [['person', 'uuid'], ['on', 'boolean']],
   dtask_confirm: [['item', 'uuid'], ['done', 'boolean']],
+  // 单独下达主线任务（0672）
+  director_task_create: [['code', 'text'], ['title', 'text'], ['detail', 'text'], ['manual', 'boolean'], ['overdue', 'text'], ['cond', 'text']],
+  director_task_assign: [['task', 'text'], ['person', 'uuid'], ['user', 'uuid'], ['project', 'uuid'], ['due_at', 'text'], ['note', 'text']],
+  director_task_unassign: [['item', 'uuid']],
   director_task_save: [['id', 'uuid'], ['title', 'text'], ['detail', 'text'], ['kinds', 'text'], ['cond', 'text'], ['due', 'text'], ['starts', 'date'], ['coin', 'text'], ['overdue', 'text'], ['active', 'boolean']],
   // 课题出资购置的设备注明在用的研究单元（0302）：unit 省略即清掉；只能选本课题下的研究单元，课题负责人或财务岗办
   set_asset_unit: [['stock', 'uuid'], ['unit', 'uuid']],
@@ -2729,9 +2741,12 @@ async function extractQueries(env: Env) {
 // 姓名清单由 feedback_todo 只给实际出现在正文、页面标题和页面路径里的姓名，不再整份通讯录下发。
 export function feedbackIssue(f: {
   seq: number; body: string; page: string | null; page_title: string | null; created_at: string | Date;
-  submitter?: string | null; owner_label?: string | null; owner_login?: string | null; names?: string[] | null;
+  submitter?: string | null; owner_label?: string | null; owner_login?: string | null; names?: string[] | string | null;
 }, origin = SITE) {
-  const names = (f.names ?? []).map((n) => String(n ?? '').trim()).filter((n) => n.length >= 2).sort((a, b) => b.length - a.length);
+  // null 是查过、没有要隐去的姓名；缺这一列或还原不成姓名数组的，一律不生成议题（议题是公开的，宁可不发也不带姓名发出去）
+  const list = f.names === null ? [] : pgArray(f.names);
+  if (!Array.isArray(list) || list.some((n) => n !== null && typeof n !== 'string')) throw new Error('姓名清单读不出来，未转议题');
+  const names = (list as (string | null)[]).map((n) => String(n ?? '').trim()).filter((n) => n.length >= 2).sort((a, b) => b.length - a.length);
   const hide = (s: string) => names.reduce((t, n) => t.split(n).join('某成员'), s);
   const first = hide(f.body.trim().split('\n')[0]).slice(0, 50);
   const at = new Date(new Date(f.created_at).getTime() + 8 * 3600e3).toISOString().slice(0, 16).replace('T', ' ');
@@ -3262,17 +3277,19 @@ export async function healthCheck(env: Env, run: Run = pgRun(env)): Promise<[Rec
   return [out, out.ok ? 200 : 503];
 }
 
-async function feedbackSync(env: Env) {
-  const todo = await withUser(env, null, (sql) => sql`select id, seq, body, page, page_title, created_at, owner_label, owner_login, submitter, names from public.feedback_todo()`).catch(() => []);
+export async function feedbackSync(env: Env, run: Run = pgRun(env), go: typeof fetch = fetch) {
+  const todo = await run(null, 'select id, seq, body, page, page_title, created_at, owner_label, owner_login, submitter, names from public.feedback_todo()', [])
+    .catch((e) => { console.error('反馈待转议题', e); return [] as any[]; });
   if (!todo.length) return;
   for (const f of todo) {
     let num: number | null = null; let url: string | null = null; let err: string | null = null;
     if (!env.GITHUB_ISSUE_TOKEN || !env.GITHUB_ISSUE_REPO || !/^[\w.-]+\/[\w.-]+$/.test(env.GITHUB_ISSUE_REPO)) err = '未配置反馈转议题的仓库或令牌';
     else {
-      const r = await feedbackPostIssue(env, f as any);
+      // 一条出错只记在这一条上（last_error，10 分钟后重试），不影响后面的
+      const r = await feedbackPostIssue(env, f as any, go).catch((e) => ({ num: null, url: null, err: String(e?.message ?? e).slice(0, 200) }));
       num = r.num; url = r.url; err = r.err;
     }
-    await withUser(env, null, (sql) => sql`select public.feedback_issue_save(${f.id}::uuid, ${num}, ${url}, ${err})`).catch((e) => console.error('存反馈结果', e));
+    await run(null, 'select public.feedback_issue_save($1::uuid, $2::text::int, $3::text, $4::text)', [f.id, num === null ? null : String(num), url, err]).catch((e) => console.error('存反馈结果', e));
   }
 }
 
@@ -3385,7 +3402,7 @@ async function feishu(path: string, init: RequestInit) {
 }
 
 // 连接不取类型表，数组列回来是 {a,b} 这样的字符串，这里还原成数组
-const ARRAY_OIDS = new Set([1000, 1005, 1007, 1009, 1015, 1016, 1182, 1231, 2951]);
+const ARRAY_OIDS = new Set([1000, 1003, 1005, 1007, 1009, 1015, 1016, 1021, 1022, 1115, 1182, 1185, 1231, 2951]);
 export function pgArray(v: unknown): unknown {
   if (typeof v !== 'string' || v[0] !== '{' || v[v.length - 1] !== '}') return v;
   const out: (string | null)[] = [];
@@ -3411,7 +3428,14 @@ function fixArrays<R extends Record<string, unknown>>(rows: R[] & { columns?: { 
   return rows.map((r) => { const o: Record<string, unknown> = { ...r }; for (const c of cols) o[c] = pgArray(o[c]); return o as R; });
 }
 
-const PG_TYPES = { date: { to: 1082, from: [1082], serialize: (x: unknown) => (x instanceof Date ? x.toISOString().slice(0, 10) : String(x)), parse: (x: string) => x } };
+// 数组列在驱动这一层就还原，withUser 里直接写 sql`…` 的查询也拿到数组（此前只有 run 和读视图的路径经 fixArrays 还原，
+// feedbackSync 拿到的是字符串 {甲,乙}，每一轮都报错，反馈转不成议题）。写入时已是文本的原样交给数据库
+const pgArrayText = (x: unknown) => Array.isArray(x)
+  ? `{${x.map((v) => v == null ? 'NULL' : `"${String(v).replace(/["\\]/g, '\\$&')}"`).join(',')}}` : String(x);
+export const PG_TYPES = {
+  array: { to: 1009, from: [...ARRAY_OIDS], serialize: pgArrayText, parse: (x: string) => pgArray(x) as any },
+  date: { to: 1082, from: [1082], serialize: (x: unknown) => (x instanceof Date ? x.toISOString().slice(0, 10) : String(x)), parse: (x: string) => x },
+};
 // 自建时的共用连接池（PG_POOL_URL）：进程内只建一个，请求和定时任务都从这里取连接，用完不关
 let sharedPool: { url: string; sql: postgres.Sql } | null = null;
 function pgClient(env: Env) {
@@ -3978,7 +4002,7 @@ export const MCP_TOOLS = [
     inputSchema: { type: 'object', required: ['kind', 'id'], properties: { kind: { ...str, enum: ['snapshot_pdf', 'material', 'unit_file'], description: 'snapshot_pdf：阶段稿（id 是阶段稿编号）；material：报告材料（id 是报告申请编号）；unit_file：研究单元申请的附件（id 是附件编号，read_view unit_apply_file 可查）' },
       id: { ...str, description: '编号' } } } },
 ];
-const MCP_HINT = 'CLAIN 中台的后台接口。先用 whoami 确认身份；list_views / read_view 查数据，研究目录（各研究单元的状态、本期阶段稿和双周表、最近里程碑）用 research_units，里程碑与成果用 milestones（打点经 call_action 调 milestone_save）；list_actions / call_action 办理业务。四个基本对象：项目（学校一侧的经费）、经费卡、课题、研究单元。课题管钱（元，预算行只在课题上），研究单元管迭代（币）。支出一律先申请：submit_line_request（被拦时返回原因和办理人，不报错；旧的 submit_project_request 照收）的 line_id（课题的预算行）必填，unit_id（哪个研究单元在用）选填，省略即课题自身的开销。课题的执行按研究单元分列读 topic_unit_exec（unit_id 为空的是课题自身），兑给各研究单元的币读 budget_coin_exchange，设备与在用的研究单元读 project_asset。名单、试做、双选意向、研讨会组织者挂在人员档案上：project_member、trial、recruit_interest、selection_roster 带 person_id 和档案姓名（没登录过的人 user_id 为空），选人读 person_pick；add_project_member、remove_project_member、start_trial、set_seminar_organizer(s) 的人员参数传 person_id（旧的账号 user_id 照收）。call_action 会改动生产数据，调用前先向使用者确认。set_unit_key 只用来登记研究单元的 API key。集群同步程序和 API 对账机器人每一轮都调 sync_heartbeat（name 为 cluster 或 apikey），没有待办的轮次也调；key 操作单 unit_key_op 的 op 为 create、delete、quota（按 api_quota 调平台上的额度上限），办完调 finish_unit_key_op；成员离开时的集群账号停用单读 cluster_close，办完调 finish_cluster_close。从 Aldine 交阶段稿用 aldine_projects 选项目、aldine_snapshot 提交；文件上传用 upload_snapshot_pdf、upload_pitch_material。';
+const MCP_HINT = 'CLAIN 中台的后台接口。先用 whoami 确认身份；list_views / read_view 查数据，研究目录（各研究单元的状态、本期阶段稿和双周表、最近里程碑）用 research_units，里程碑与成果用 milestones（打点经 call_action 调 milestone_save）；list_actions / call_action 办理业务。四个基本对象：项目（学校一侧的经费）、经费卡、课题、研究单元。课题管钱（元，预算行只在课题上），研究单元管迭代（币）。支出一律先申请：submit_line_request（被拦时返回原因和办理人，不报错；旧的 submit_project_request 照收）的 line_id（课题的预算行）必填，unit_id（哪个研究单元在用）选填，省略即课题自身的开销。课题的执行按研究单元分列读 topic_unit_exec（unit_id 为空的是课题自身），兑给各研究单元的币读 budget_coin_exchange，设备与在用的研究单元读 project_asset。名单、试做、双选意向、研讨会组织者挂在人员档案上：project_member、trial、recruit_interest、selection_roster 带 person_id 和档案姓名（没登录过的人 user_id 为空），选人读 person_pick；add_project_member、remove_project_member、start_trial、set_seminar_organizer(s) 的人员参数传 person_id（旧的账号 user_id 照收）。call_action 会改动生产数据，调用前先向使用者确认。发通知（只有中心负责人）：群通知用 notice_post（group 为 group 全员群、assist 协助群、council 联席会议群；mention 写 "all" 或 person_pick 的 id 数组；at 按北京时间，不写取下一个早 9 点；全员群缺省存成草稿，读 notice_draft 给使用者看过，再调 notice_draft_send），私信用 notify_person，撤回用 notice_recall，去向和发送状态读 outbox。给一个人单独下达主线任务用 director_task_assign（task 写任务代码，读 director_task 的 can_assign），新建任务用 director_task_create。set_unit_key 只用来登记研究单元的 API key。集群同步程序和 API 对账机器人每一轮都调 sync_heartbeat（name 为 cluster 或 apikey），没有待办的轮次也调；key 操作单 unit_key_op 的 op 为 create、delete、quota（按 api_quota 调平台上的额度上限），办完调 finish_unit_key_op；成员离开时的集群账号停用单读 cluster_close，办完调 finish_cluster_close。从 Aldine 交阶段稿用 aldine_projects 选项目、aldine_snapshot 提交；文件上传用 upload_snapshot_pdf、upload_pitch_material。';
 const rpcErr = (id: unknown, code: number, message: string) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
 const bizError = (e: any) => (e?.code === '42501' || e?.code === 'P0001' ? String(e.message) : typeof e?.code === 'string' && /^(22|23)/.test(e.code) ? '数据不合法' : null);
 
@@ -5492,6 +5516,9 @@ export default {
       }
       // 协助群里分派给人的消息（带 @ 的）发纯文字：各家的 agent 读不了卡片
       const plain = group && (body.plain === true || (m.target_id === 'assist' && ((body.mention ?? []).length > 0 || (body.mention_ids ?? []).length > 0)));
+      // 站内链接（#/…）：中心负责人发的通知发纯文字时没有按钮，补成完整网址；标题也写进正文
+      if (plain && body.dn && typeof body.url === 'string' && body.url.startsWith('#/')) body.url = `${env.NOTICE_ORIGIN || SITE}/${body.url}`;
+      if (plain && body.dn && body.title) body.text = `${body.title}\n${body.text}`;
       let r = plain
         ? await send('text', { text: `${(body.mention_ids ?? []).filter((x: { id: string }) => /^ou_[0-9a-z]{10,64}$/.test(x.id)).map((x: { id: string; name: string }) => `<at user_id="${x.id}">${x.name}</at> `).join('')}${body.text}${typeof body.url === 'string' && /^https:\/\/\S+$/.test(body.url) ? `\n${body.url}` : ''}` })
         : await send('interactive', noticeCard({ ...body, group }, env.NOTICE_ORIGIN || SITE, env.FEISHU_APP_ID, markKeys, actToken).card);

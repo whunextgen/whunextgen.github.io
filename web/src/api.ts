@@ -332,8 +332,11 @@ export interface User { id: string; name: string; role: Role; active: boolean; k
 export interface Template { id: string; code: string; name: string; locked: boolean; cards: number }
 export interface TemplateCap { id: string; template_id: string; name: string; max_ratio: string; subject_ids: string[] }
 export interface UserAdmin { id: string; name: string; email: string | null; role: Role; active: boolean; linked: boolean; migrated: boolean; created_at: string; cards: number; requests: number }
-export interface Outbox { id: number; created_at: string; user_id: string | null; user_name: string | null; text: string; status: 'queued' | 'sent' | 'failed' | 'expired'; attempts: number; last_error: string | null; sent_at: string | null;
-  obj_kind?: string | null; obj_id?: string | null; can_resend?: boolean }
+export interface Outbox { id: number; created_at: string; user_id: string | null; user_name: string | null; text: string; status: 'queued' | 'sending' | 'sent' | 'failed' | 'expired' | 'cancelled'; attempts: number; last_error: string | null; sent_at: string | null;
+  obj_kind?: string | null; obj_id?: string | null; can_resend?: boolean; next_at?: string | null;
+  // 0671：发给谁（群名或档案姓名）、@ 了谁、撤回的是哪一条、这一条撤回了没有、是不是中心负责人发的
+  target?: string | null; mention?: string | null; recall_of?: number | null; recall_state?: 'recalling' | 'recalled' | 'failed' | null; by_director?: boolean }
+export interface NoticeDraft { id: string; grp: string; group_name: string; title: string | null; body: string; at_all: boolean; mention: string[]; send_at: string | null; url: string | null; btn: string | null; status: 'draft' | 'sent' | 'dropped'; created_at: string }
 export interface Quota { id: string; leader_id: string; leader_name: string; year: number; amount: string; labor_cap_ratio: string; used: string; actual: string; labor_used: string;
   requests: number; labor_cap: string; quarter: number; due: string; behind: boolean; project_id: string | null }
 export interface QuotaPick { id: string; leader_name: string; year: number }

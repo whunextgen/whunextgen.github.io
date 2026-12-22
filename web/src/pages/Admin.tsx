@@ -34,7 +34,8 @@ export const saveCard = async (c: Card, { applied, granted, received, priority, 
 const GRANT: Record<string, [string, string]> = { active: [t('生效中'), 'ok'], upcoming: [t('未到开始日'), 'warn'], expired: [t('已过期'), ''], revoked: [t('已收回'), ''] };
 const LOG: Record<string, string> = { grant: t('授权'), revoke: t('收回'), role_new: t('新建角色'), role_edit: t('修改角色'), role_delete: t('删除角色'), base_role: t('变更基础角色'), self_approve: t('本人审批本人事项') };
 const SCOPE: Record<string, string> = { global: t('全中心'), project: t('可按课题/研究单元'), card: t('可按经费卡') };
-const OUT: Record<string, [string, string]> = { queued: [t('排队中'), 'warn'], sent: [t('已发送'), 'ok'], failed: [t('发送失败'), 'bad'], expired: [t('已过期'), ''] };
+const OUT: Record<string, [string, string]> = { queued: [t('排队中'), 'warn'], sent: [t('已发送'), 'ok'], failed: [t('发送失败'), 'bad'], expired: [t('已过期'), ''], sending: [t('发送中'), 'warn'], cancelled: [t('已撤回，未发出'), ''] };
+const bjWhen = (v: string) => new Date(v).toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai' }).slice(0, 16);
 
 export function Admin({ me }: { me: Me }) {
   const director = can(me, 'user.manage'), canLimit = can(me, 'limit.manage'), rbac = can(me, 'rbac.manage'), seesRbac = rbac || can(me, 'read.admin');
@@ -137,7 +138,7 @@ export function Admin({ me }: { me: Me }) {
   const tabs: [typeof tab, string][] = [['cards', t('经费卡 {length}', { length: cards.length })], ['templates', t('科目模板 {length}', { length: data.templates.length })],
     ...(director ? [['users', t('用户 {length}', { length: data.admin.length })] as [typeof tab, string]] : []),
     ...(seesRbac ? [['roles', t('角色 {length}', { length: roles.length })], ['grants', t('授权 {length}', { length: live.length })], ['rbaclog', t('授权记录')]] as [typeof tab, string][] : []),
-    ['kinds', t('人员身份')], ['limits', t('紧急通道限额')], ['outbox', t('飞书通知')], ...(me.role === 'director' ? [['feishu', t('飞书')] as [typeof tab, string]] : [])];
+    ['kinds', t('人员身份')], ['limits', t('紧急通道限额')], ...(me.role === 'director' ? [['outbox', t('飞书通知')] as [typeof tab, string], ['feishu', t('飞书')] as [typeof tab, string]] : [])];
   const kindAct = (u: User): Act => ({
     label: u.kind ? t('修改') : t('登记'), title: t('登记身份：{name}', { name: u.name }),
     hint: t('身份仅用于一项判断：公共设备面向博士后、博士、硕士和研究助理个人申领。研究单元内的预算、资源和审批均按研究单元负责人确定，与身份无关。'),
@@ -347,16 +348,16 @@ export function Admin({ me }: { me: Me }) {
 
       {tab === 'feishu' && me.role === 'director' && <FeishuSettings />}
 
-      {tab === 'outbox' && (
+      {tab === 'outbox' && me.role === 'director' && (
         <section className="card">
           <h3>{t('飞书通知')}</h3>
-          <p className="hint">{t('申请提交、批准、驳回、学校退回、入账和预算变更的每个环节，均向相关人员生成一条飞书消息。此处为近 30 天的队列。 发送开关设在接口层，默认关闭；关闭期间消息仅排队，超过 24 小时作废，开启后不补发。')}</p>
+          <p className="hint">{t('申请提交、批准、驳回、学校退回、入账和预算变更的每个环节，均向相关人员生成一条飞书消息。此处为近 30 天的队列，正文和收件人只有中心负责人能看。发群通知、私信和撤回在「任务 › 群通知记录」。')}</p>
           {data.outbox.length === 0 ? <Empty>{t('近 30 天暂无通知。')}</Empty> : (
             <div className="scroll"><table>
-              <thead><tr><th>{t('时间')}</th><th>{t('接收人')}</th><th>{t('内容')}</th><th>{t('状态')}</th></tr></thead>
+              <thead><tr><th>{t('时间')}</th><th>{t('发给')}</th><th>{t('内容')}</th><th>{t('状态')}</th></tr></thead>
               <tbody>{[...data.outbox].sort((a, b) => b.id - a.id).slice(0, 200).map((o) => (
-                <tr key={o.id}><td>{o.created_at.slice(0, 16).replace('T', ' ')}</td><td>{o.user_name ?? '—'}</td><td className="wrap">{o.text}</td>
-                  <td><Badge tone={OUT[o.status]?.[1]}>{OUT[o.status]?.[0] ?? o.status}</Badge>{o.last_error && <div className="sub2">{o.last_error}</div>}
+                <tr key={o.id}><td>{bjWhen(o.created_at)}</td><td>{o.target ?? o.user_name ?? '—'}{o.mention && <div className="sub2">@{o.mention}</div>}</td><td className="wrap">{o.text}</td>
+                  <td><Badge tone={OUT[o.status]?.[1]}>{OUT[o.status]?.[0] ?? o.status}</Badge>{o.recall_state === 'recalled' && <div className="sub2">{t('已撤回')}</div>}{o.last_error && <div className="sub2">{o.last_error}</div>}
                     {o.can_resend && <button className="ghost sm" onClick={async () => { await rpc('outbox_resend', { id: o.id }); reload(); }}>{t('重发')}</button>}</td></tr>
               ))}</tbody>
             </table></div>
