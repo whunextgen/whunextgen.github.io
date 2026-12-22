@@ -3,11 +3,11 @@ import { rpc, useViews, type Me } from './api';
 import { usePoll } from './poll';
 import { ActionDialog, Empty, Loading, day, type Field } from './ui';
 import { CouncilLive } from './council';
-import { FinMeetLive } from './finmeet';
+import { FinMeetDeck, FinMeetLive } from './finmeet';
 import { SeminarDeck, type DeckData } from './deck';
 import { t, tn, LOCALE } from './i18n';
 
-// 会议现场：组织者开会时共享这一页。研讨会是一套会议幻灯（deck.tsx）；讲座和联席会议在这一页签到。散会出纪要。
+// 会议现场：组织者开会时共享这一页。研讨会是一套会议幻灯（deck.tsx），财务人事会议是幻灯加下面的议程全文、名单和纪要（finmeet.tsx）；讲座和联席会议在这一页签到。散会出纪要。
 export interface Meeting { id: string; kind: 'lecture' | 'seminar' | 'council' | 'training' | 'other' | 'finance'; seminar: string | null; seminar_name: string | null; held_on: string; title: string | null;
   host_name: string | null; started_at: string | null; ended_at: string | null; open: boolean; code: string | null; code_until: string | null; minutes_link: string | null; can_run: boolean;
   present: number; leave: number; absent: number; my_status: 'present' | 'leave' | 'absent' | null; my_made_up: boolean | null; roll: { name: string; status: string; made_up: boolean }[] | null }
@@ -34,9 +34,10 @@ export function LivePage({ id }: { id: string; me: Me }) {
   const people = [...data.people].sort((a, b) => a.name.localeCompare(b.name, 'zh'));
   return (
     <div className="ir live">
-      <LiveSignBar m={m} reload={reload} show={!m.can_run} />
+      {/* 财务人事会议：上面是会议幻灯（#285），签到码、签到条都在幻灯里；下面照旧是议程全文、签到名单和纪要 */}
+      {m.kind === 'finance' ? <FinMeetDeck id={m.id} m={m} reload={reload} /> : <LiveSignBar m={m} reload={reload} show={!m.can_run} />}
       <div className="ir-bento">
-        <section className="ir-t ir-hero">
+        {m.kind !== 'finance' && <><section className="ir-t ir-hero">
           <div>
             <div className="ir-eyebrow">{KIND[m.kind]} · {day(m.held_on)}{m.host_name ? t(' · 开会 {host_name}', { host_name: m.host_name }) : ''}</div>
             <h1 style={{ fontSize: 'clamp(40px,6vw,88px)' }}>{meetingName(m)}</h1>
@@ -47,7 +48,7 @@ export function LivePage({ id }: { id: string; me: Me }) {
           <div className="ir-big">{m.open ? (m.code ?? '····') : '—'}</div>
           <dl><div><dt>{t('已签到')}</dt><dd>{m.present} {t('人')}</dd></div></dl>
           <p style={{ margin: '10px 0 0', fontSize: 12, opacity: .85 }}>{t('在正则「任务面板」点「签到」输入签到码，线上线下同等计入。')}</p>
-        </section>
+        </section></>}
 
         {m.kind === 'council' && <CouncilLive meetingId={m.id} open={m.open} canRun={m.can_run} />}
         {m.kind === 'finance' && <FinMeetLive eventId={m.id} />}
