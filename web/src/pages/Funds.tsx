@@ -183,7 +183,7 @@ export function Funds({ me, only }: { me: Me; only?: string }) {
         </div>
 
         <section className="wb-sec">
-          <div className="wb-sh"><span className="no">01</span><h2>{t('流程')}</h2><span className="path">{t('立项 › 下达 › 执行 › 到期处理 › 结题')}</span></div>
+          <div className="wb-sh"><span className="no">01</span><h2>{t('流程')}</h2><span className="path"><a href="#/funds/settle">{t('经费结清')}</a> · {t('立项 › 下达 › 执行 › 到期处理 › 结题')}</span></div>
           <div className="flowline" aria-label={t('项目流程')}>
             {stages.map((g, i) => (
               <div key={g.nm} className={`stage still${i + 1 === at ? ' on' : i + 1 < at ? ' done' : ''}`} aria-current={i + 1 === at ? 'step' : undefined}>
