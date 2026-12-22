@@ -2,7 +2,7 @@
 --   规则参数 notice_paused（会议与卡片一组）：打开后，飞书私信、群消息、每日卡片一律不发（都经 outbox_take_lane 取走才发）。
 --   通知照常进队列，满 outbox_expire_hours（24 小时）没发的按原规则作废；暂停期间作废的不报「发送失败」，恢复后只补发最近 24 小时的。
 --   默认不暂停，线上由参数打开。待办、页面内的提示不受影响。
--- 指南：已同步（通知总开关）
+-- 指南：已同步（中心负责人手册「通知总开关」）
 insert into path_param (key, value) values ('notice_paused', 'false'::jsonb) on conflict (key) do nothing;
 insert into rule_param_def (key, grp, label, kind, lo, hi, integer, dflt, note, sort) values
   ('notice_paused', '会议与卡片', '暂停所有飞书通知', 'bool', null, null, false, 'false',
