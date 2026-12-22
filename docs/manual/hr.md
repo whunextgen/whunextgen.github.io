@@ -353,12 +353,12 @@ HR_JOB_DATABASE_URL=<受控数据库连接>
 HR_JOB_USER_ID=<人事经办账号 UUID>
 HR_GMAIL_ENABLED=on
 HR_GMAIL_TOKEN_FILE=/private/path/gmail-oauth.json
-HR_TOKROUTER_ENABLED=on
-TOKROUTER_API_KEY=<从 TokRouter 获取的密钥>
-TOKROUTER_MODEL=<TokRouter 有权限调用且支持 JSON Object 输出的模型 ID>
+HR_MAIL_AI_ENABLED=on
+HR_MAIL_AI_PROVIDER=deepseek
+DEEPSEEK_API_KEY=<从 DeepSeek 获取的密钥>
 ```
 
-4. 线上「Gmail 授权设置」会显示后台邮件拉取状态。显示「已启用」后，点击「手动补拉」核对最近一次拉取结果。在「邮件资料抽取」选择服务商，使用对应的密钥，先点击「测试连接与抽取」，再抽取实际待处理邮件。
+4. 线上「Gmail 授权设置」会显示后台邮件拉取状态。显示「已启用」后，点击「手动补拉」核对最近一次拉取结果。在「邮件资料抽取」保存官方 DeepSeek Key，再点「测试连接」，然后抽取待处理邮件。Key 保存在当前浏览器，模型默认为 `deepseek-flash`。
 
 #### 在本机直接同步到线上
 
@@ -373,7 +373,7 @@ HR_GMAIL_TOKEN_FILE=<本机 Gmail 授权文件的绝对路径>
 
 在仓库目录运行 `node scripts/hr-gmail-local-sync.mjs --check` 检查两端授权，再去掉 `--check` 执行同步。第一次读取最近 20 封，后续从 Gmail 历史进度补拉。刷新线上邮件库核对结果。可由本机计划任务定时执行，休眠期间的新邮件在下次执行时补拉。自动抽取由已配置的邮件后台办理。
 
-本机手动抽取可在 `data/integrations/tokrouter.env` 配置 `TOKROUTER_API_KEY` 和 `TOKROUTER_MODEL`，再用 `node scripts/hr-intake-preview.mjs` 启动招聘测试环境。
+本机查看招聘页面可运行 `node scripts/hr-intake-preview.mjs`。仅用虚构邮件验证 DeepSeek 抽取时运行 `node scripts/hr-intake-preview.mjs --mail-ai`，该模式关闭 Gmail，并用独立临时数据库。页面里可用保存到本机的官方 DeepSeek Key 测试连接和抽取虚构邮件，退出时临时数据自动删除。
 
 入职办理可从已有人员档案发起，或者承接通过二面的招聘申请，不重复建人。本人从“信息收集”完善资料，学校和研究方向进入人员档案，私密信息加密保存。合同限PDF。离职按老师审批、交接、生效日依次办理，最后点击“办理离职并更新档案”；有未回收接口额度时不能办结。
 
@@ -397,11 +397,11 @@ HR_GMAIL_TOKEN_FILE=<本机 Gmail 授权文件的绝对路径>
 
 ### 在线手动抽取和乱码修复
 
-人事经办在「人才与邮件」的「邮件资料抽取」选择 DeepSeek 或 TokRouter。页面默认选中 DeepSeek，模型预填 `deepseek-flash`。切换到 TokRouter 时需填写该平台的模型 ID。两家服务使用各自的 Key，Key 只随当次请求提交。
+人事经办在「人才与邮件」的「邮件资料抽取」使用官方 DeepSeek API，模型默认为 `deepseek-flash`。先保存 API Key，之后刷新页面仍可直接抽取。新 Key 覆盖本机保存的 Key，点「删除本机 Key」可移除。Key 存在当前浏览器的本机存储中，不会写入中台服务器；共用设备办理完后请删除。
 
-「测试连接与抽取」会用所填 Key 发送一封虚构邮件并校验模型的结构化结果，无需先有待处理邮件。测试通过后，点「填写 Key 并抽取待处理邮件」处理实际邮件。实际抽取会把邮件正文和可读取的 PDF、UTF-8 TXT 附件文字交给选中的服务商。若正文乱码，先在详情页修复。
+「测试连接」会发送一封虚构邮件并校验结构化结果，无需先有待处理邮件。测试通过后点「抽取待处理邮件」开始实际抽取。按钮始终提供操作入口，没有待处理邮件或未配置 Key 时会显示下一步提示。每批最多处理 5 封，优先处理本页尚未失败的邮件。失败邮件逐封显示错误，可在该行重试。抽取成功后可直接打开筛选名单。姓名、邮箱、院校或模型引文缺少原文支持时，抽取结果留待人事核对。实际抽取会把邮件正文和可读取的 PDF、UTF-8 TXT 附件文字发送到 DeepSeek API。若正文乱码，先在详情页修复。筛选名单的批量操作在未选中记录或资料不完整时显示可处理提示。
 
-独立邮件后台可设 `HR_MAIL_AI_PROVIDER=deepseek`、`DEEPSEEK_API_KEY` 和可选的 `DEEPSEEK_MODEL`。切回 TokRouter 时设 `HR_MAIL_AI_PROVIDER=tokrouter`，并使用原有的 `TOKROUTER_API_KEY` 和 `TOKROUTER_MODEL`。后台启用模式可设 `HR_MAIL_AI_ENABLED=on` 或 `manual`，原有的 `HR_TOKROUTER_ENABLED` 仍可用。页面下拉框用于当次手动抽取，后台任务使用后台配置。 [DeepSeek API 文档](https://api-docs.deepseek.com/) [TokRouter 配置教程](https://tokrouter.ai/docs/getting-started/first-request/)
+独立邮件后台可设 `HR_MAIL_AI_PROVIDER=deepseek`、`DEEPSEEK_API_KEY` 和可选的 `DEEPSEEK_MODEL`。切回 TokRouter 时设 `HR_MAIL_AI_PROVIDER=tokrouter`，并使用原有的 `TOKROUTER_API_KEY` 和 `TOKROUTER_MODEL`。后台启用模式可设 `HR_MAIL_AI_ENABLED=on` 或 `manual`，原有的 `HR_TOKROUTER_ENABLED` 仍可用。后台任务使用受控主机的配置，页面保存的 Key 用于手动抽取。 [DeepSeek API 文档](https://api-docs.deepseek.com/quick_start/your_first_api_call) [官方 API Key](https://platform.deepseek.com/api_keys) [官方价格](https://api-docs.deepseek.com/quick_start/pricing) [AICodeLink 价格](https://aicodelink.top/pricing)
 
 
 如果导入的正文出现多个替换字符，可在邮件详情点击「修复邮件正文」，从 Gmail 复制原文并保存，再抽取。使用 Apps Script 同步的邮箱可将项目中的脚本更新为 [Code.gs](../../scripts/hr-gmail-apps-script/Code.gs)，以尝试备用字符集和较完整的 HTML 正文。
