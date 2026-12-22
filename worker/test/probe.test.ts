@@ -16,6 +16,11 @@ ok(!judgeHealth(200, { ok: false, db: true }).healthy, 'ok=false 不算通');
   ok(line === 'db：不通 · 定时任务：不新鲜 · NAS：通 · Aldine：不通', '列出各项检查', line); }
 ok(!judgeHealth(200, '不是对象' as unknown).healthy && judgeHealth(200, 'x').detail.includes('不是 JSON'), '正文不是 JSON 算失败');
 ok(!judgeHealth(200, [1, 2] as unknown).healthy, '正文是数组算失败');
+ok(!judgeHealth(200, { ok: true, db: true, feishu: false }).healthy, 'feishu=false：正则发不出消息，算失败');
+ok(judgeHealth(200, { ok: true, db: true, feishu: true }).healthy && judgeHealth(200, { ok: true, db: true, feishu: null }).healthy, '飞书正常或没有这一项的算通');
+{ const st: ProbeState = { fails: 2, since: 0, alertedAt: 0 };
+  const t = alertText('down', { healthy: false, status: 503, body: { ok: false, db: true, nas: true, aldine: false, cron: { fresh: true } }, detail: '返回 503' }, 'https://demo.test/health', 0, st);
+  ok(t.startsWith('【正则外部探测】中台能打开，但Aldine 不通') && !t.includes('NAS 断电'), '库通时写明是哪一项', t); }
 ok(checksLine(null) === '', '没有正文时不出检查行');
 
 // ---------- 两次才提醒 ----------
@@ -101,6 +106,10 @@ const res200 = () => new Response(JSON.stringify({ ok: true, db: true, nas: true
   const st = JSON.parse(kv.map.get(PROBE_STATE_KEY)!);
   ok(st.fails === 0 && st.alertedAt === null && st.lastHealthy === true && kv.puts.every((p) => p.options?.expirationTtl && p.options.expirationTtl > 0), '正常时清零，状态带过期时间', JSON.stringify(st)); }
 
+// 一直正常：一小时只存一次，不耗 KV 的写入额度
+{ const kv = fakeKv();
+  for (let i = 0; i < 31; i++) await probeTick({ FEISHU_WEBHOOK: HOOK, STATE: kv }, { fetch: fakeFetch(res200), now: T0 + i * 120e3 });
+  ok(kv.puts.length === 2, '一小时 31 次探测只写两次', String(kv.puts.length)); }
 // db=false 但回 200：也算失败
 { const kv = fakeKv(), hooks: any[] = [];
   const env = { PROBE_URL: 'https://demo.test/health', FEISHU_WEBHOOK: HOOK, STATE: kv };

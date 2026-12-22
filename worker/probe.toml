@@ -1,8 +1,8 @@
-# 外部探测（议题 #272）：正则（finance-portal-api）之外的小 worker。
-# 正则自己连不上库时，定时任务写不进 cron_beat，也就发不出告警；这个 worker 由 Cloudflare 按计划运行，
-# 看 /health，连续两次失败就给协助群发飞书消息。逻辑在 src/probe.ts。
+# 外部探测（议题 #272）：正则在中心 NAS 上运行；这个小 worker 跑在 Cloudflare 上，不在 NAS 上，也不经隧道以外的任何内部通道。
+# NAS 断电断网、隧道断开或库连不上时，正则自己发不出告警；这个 worker 按计划从外网看 /health，连续两次失败就给协助群发飞书消息。逻辑在 src/probe.ts。
 #
-# 单独部署，和正则不是一个 worker，改它不影响正则：
+# 单独部署，和正则、和网关 finance-portal-api 都不是一个 worker，改它不影响它们。正则在 NAS 上发版时不会带上它，
+# 改了要另外部署一次。一次性配置见 docs/nas-deploy.md「十之二」：
 #   cd worker && npm run deploy:probe      # 即 wrangler deploy --config probe.toml
 name = "finance-portal-probe"
 main = "src/probe.ts"

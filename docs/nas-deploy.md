@@ -185,6 +185,19 @@ cd worker && npx wrangler deploy          # 用原来的 wrangler.toml：接口�
   单表恢复用 `pg_restore -t <表名> --data-only`。恢复前先 `pg_restore --list` 看一眼备份内容。
 - **数据库只在本机**：clain-db 只绑 127.0.0.1，内网其他机器连不到。要查库请 SSH 到 NAS，`sudo docker exec -it clain-db psql -U postgres`。
 
+## 十之二、外部探测（NAS 断了谁来报）
+
+正则和数据库都在 NAS 上，NAS 断电断网、隧道断开或库连不上时，正则自己发不出告警。另有一个小 worker `finance-portal-probe`（`worker/src/probe.ts`、`worker/probe.toml`）跑在 Cloudflare 上，每 2 分钟从外网访问 `https://clain-finance.pages.dev/health`：连续两次失败就在协助群发一条，一直不通时 6 小时提醒一次，恢复后再发一条。正则取不到自己的飞书应用凭证时（`/health` 的 `feishu` 为 false）也由它通知。
+
+它不随正则发版，由中心负责人配置一次：
+
+1. 在协助群「设置 → 群机器人」加一个自定义机器人，记下 webhook 地址（建议打开「签名校验」，记下密钥）。
+2. `cd worker && npx wrangler kv namespace create PROBE_STATE`，把返回的 id 填进 `worker/probe.toml`（现在是全 0 的占位，填之前部署不了）。
+3. `npm run deploy:probe`。
+4. `npx wrangler secret put FEISHU_WEBHOOK --config probe.toml`，粘贴 webhook 地址；开了签名校验的再设 `FEISHU_WEBHOOK_SECRET`。
+
+核对：打开 `finance-portal-probe` 的地址能看到最近一次探测的结果（`state.lastHealthy`）。要试告警，在控制台给它加变量 `PROBE_URL`，填一个会返回 503 的地址，约 4 分钟后协助群应收到一条；试完删掉变量，收到「已恢复」。
+
 ## 十一、中心负责人本人要做的事（汇总）
 
 1. NAS 上建 `/volume1/docker/zhengze` 目录和 `zhengze-backup` 共享文件夹，给 NAS 固定内网 IP。
@@ -194,6 +207,7 @@ cd worker && npx wrangler deploy          # 用原来的 wrangler.toml：接口�
 5. 切换窗口里跑迁移、打开 `CRON`（第六节）。
 6. 飞书开放平台加内网回调地址（第七节）。
 7. 决定是否退回、是否从备份恢复（第八、十节）。
+8. 配置外部探测（十之二）。
 
 ## 十二、已知限制（第一阶段）
 
