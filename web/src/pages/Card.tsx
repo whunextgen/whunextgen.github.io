@@ -210,7 +210,7 @@ export function CardPage({ me, id }: { me: Me; id: string }) {
           danger: true, fields: [], run: () => rpc('settle_card', { card_id: c.card_id }) })}>{t('结清')}</button>}
         {editable && <button className="ghost" onClick={() => setAct({ label: t('保存'), title: t('修改经费卡'), hint: t('负责人、经费性质和科目模板以所属项目为准，请在「项目管理」中修改。'),
           fields: cardFields(c), run: (v) => saveCard(c, v) })}>{t('修改')}</button>}
-        </>
+        </>}
         chart={total > 0 ? <Track cap={t('执行 · 已入账、已承诺、可用')} segs={execSegs(total, num(c.actual), num(c.commit), t('下达数')).map((g) => ({ ...g, cls: `${g.cls} big` }))} mark={mark} /> : <Empty>{t('尚未填写下达数。')}</Empty>}
         facts={[[t('下达数'), money(cardGranted(c))], ...(num(c.carried_in) > 0 ? [[t('结转转入'), money(c.carried_in)] as [string, string]] : []), [t('已入账'), money(c.actual)], [t('已承诺'), money(c.commit)],
           [t('有效期'), t('{0} 至 {1}', { 0: day(c.start_date), 1: day(c.cutoff_date) })], ...(c.school_balance != null ? [[t('学校余额'), money(c.school_balance)] as [string, string]] : [])]} />
