@@ -120,6 +120,12 @@ for (const k of Object.keys(who)) {
 }
 assert.ok(navGroups(who['财务岗'].me, false, who['财务岗'].hr).find((x) => x.key === 'finance').more.some(([to]) => to === '/funds/settle'), '财务岗的财务纵览列出结清'); n++;
 
+// #388 验收失败补回归：入口不能只在财务纵览页尾，用户从经费卡页和项目详情页也要能看到
+const cardEntrySrc = readFileSync('web/src/pages/Card.tsx', 'utf8');
+assert.ok(cardEntrySrc.includes('href="#/funds/settle"') && cardEntrySrc.includes("t('经费结清')"), '经费卡页提供经费结清直达入口'); n++;
+const fundEntrySrc = readFileSync('web/src/pages/Funds.tsx', 'utf8');
+assert.ok(fundEntrySrc.includes('href="#/funds/settle"') && fundEntrySrc.includes("t('经费结清')"), '项目详情页提供经费结清直达入口'); n++;
+
 // ---------- 三、没有页丢入口 ----------
 // 第 4 步研究三项：双选并进研究目录（#/research/select）；双周表在研究单元主页登（从研究目录进，旧地址跳 #/unit/mine/biweekly）；里程碑与成果改为成果（#/outcome）。
 // 详细核对在 test/research-three.test.mjs

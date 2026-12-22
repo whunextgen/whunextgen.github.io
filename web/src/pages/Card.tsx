@@ -203,13 +203,14 @@ export function CardPage({ me, id }: { me: Me; id: string }) {
         eyebrow={t('经费卡 · {card_no} · {year} 年下达', { card_no: c.card_no, year: c.year })} title={c.name}
         badge={c.status === 'settled' ? <Badge>{t('已结清')}</Badge> : <Badge tone={expired ? 'bad' : 'ok'}>{expired ? t('已过单据截止') : t('在用')}</Badge>}
         label={c.status === 'settled' ? (num(c.carried_out) > 0 ? t('结清时结转') : t('结清时回收')) : t('可用')} value={c.status === 'settled' ? num(num(c.carried_out) > 0 ? c.carried_out : c.recalled ?? 0) : num(c.avail)} neg={c.status !== 'settled' && num(c.avail) < 0}
-        actions={(canSettle || editable) ? <>
+        actions={<>
+        <a className="ghost" href="#/funds/settle">{t('经费结清')}</a>
         {canSettle && <button className="ghost" onClick={() => setAct({ label: t('结清'), title: t('结清经费卡'),
           hint: t('{name}。结清后按科目固定预算、决算和结余，该经费卡不得再提交支出。结清后学校仍有出账的，可在「经费结清」页改回未结清（须写明原因；结余已结转到后续经费卡或所属项目已结题的，不能改回）。存在在途支出、在途变更或未入账人员费时不得结清。', { name: c.name }),
           danger: true, fields: [], run: () => rpc('settle_card', { card_id: c.card_id }) })}>{t('结清')}</button>}
         {editable && <button className="ghost" onClick={() => setAct({ label: t('保存'), title: t('修改经费卡'), hint: t('负责人、经费性质和科目模板以所属项目为准，请在「项目管理」中修改。'),
           fields: cardFields(c), run: (v) => saveCard(c, v) })}>{t('修改')}</button>}
-        </> : undefined}
+        </>
         chart={total > 0 ? <Track cap={t('执行 · 已入账、已承诺、可用')} segs={execSegs(total, num(c.actual), num(c.commit), t('下达数')).map((g) => ({ ...g, cls: `${g.cls} big` }))} mark={mark} /> : <Empty>{t('尚未填写下达数。')}</Empty>}
         facts={[[t('下达数'), money(cardGranted(c))], ...(num(c.carried_in) > 0 ? [[t('结转转入'), money(c.carried_in)] as [string, string]] : []), [t('已入账'), money(c.actual)], [t('已承诺'), money(c.commit)],
           [t('有效期'), t('{0} 至 {1}', { 0: day(c.start_date), 1: day(c.cutoff_date) })], ...(c.school_balance != null ? [[t('学校余额'), money(c.school_balance)] as [string, string]] : [])]} />
