@@ -3,6 +3,7 @@ import { useViews, type Me } from '../../api';
 import { can, Empty, Loading } from '../../ui';
 import { date, time, type Row } from './shared';
 import { t, tn } from '../../i18n';
+import { personHref } from '../../nav';
 
 const RANK_OPTIONS: [string, string][] = [
   ['', t('全部身份')],
@@ -161,7 +162,7 @@ export function HrSummary({ me }: { me: Me }) {
                   {filteredRoster.map((r) => (
                     <tr key={r.person_id}>
                       <td>
-                        <b>{r.name}</b>
+                        <b><a href={personHref(r.person_id)}>{r.name}</a></b>
                         <div className="sub2">{STATUS_LABEL[r.status] ?? r.status}</div>
                       </td>
                       <td>{r.rank_label ?? r.rank}</td>

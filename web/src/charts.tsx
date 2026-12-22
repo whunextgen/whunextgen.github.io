@@ -102,3 +102,15 @@ export function Bullets({ rows, legend }: { rows: BulletRow[]; legend: { name: s
     </div>
   );
 }
+
+// 横条：名字长、条数少的比较（件数或金额），一行一条，值直接写在行末，手机上也看得清
+export function HBars({ rows, label }: { rows: { name: string; value: number; text: string; sub?: string }[]; label: string }) {
+  const top = Math.max(1, ...rows.map((r) => r.value));
+  return (
+    <figure className="hbars" role="img" aria-label={`${label}${t('：')}${rows.map((r) => `${r.name} ${r.text}`).join(t('，'))}`}>
+      <figcaption>{label}</figcaption>
+      {rows.map((r) => <div key={r.name}><span>{r.name}{r.sub && <small>{r.sub}</small>}</span>
+        <i><b style={{ width: `${(Math.max(0, r.value) / top) * 100}%`, minWidth: r.value > 0 ? 2 : 0, background: C.actual }} /></i><em>{r.text}</em></div>)}
+    </figure>
+  );
+}

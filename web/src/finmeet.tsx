@@ -1,16 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { rpc, useViews, type Me, type PeoplePick } from './api';
 import { usePoll } from './poll';
-import { ActionDialog, Badge, Empty, Loading, can, day } from './ui';
+import { ActionDialog, Badge, Empty, Loading, PERSON, can, day } from './ui';
 import type { Act } from './pages/Caps';
-import { OpenMeeting } from './live';
+import { LiveSignBar, OpenMeeting, meetingName, type Meeting } from './live';
+import { ModeSwitch, toggleFullscreen, useDeckKeys, useDeckSync } from './deckSync';
+import { HBars } from './charts';
 import { FinanceSeries, bjAt } from './schedule';
-import { t, tn } from './i18n';
+import { t, tn, LOCALE } from './i18n';
 
 // 财务人事会议（0324）：中心负责人、财务岗、秘书岗每周一次。议程四部分由正则按数据生成：
 // 一、上次分工的执行情况；二、财务；三、人事；四、决策与分工（自动列入的、会前提交的、本次分工）。
 // 交办事项会上或会后由秘书岗或中心负责人记录，负责人在「任务」里看到并更新进度。时间一律按北京时间。
-interface Line { line: string; kind?: string; task_id?: string; state?: string }
+interface Line { line: string; key?: string; kind?: string; ref?: string; task_id?: string; state?: string }
 export interface FinParts { window: string; review: Line[]; finance: Line[]; hr: Line[]; decide: Line[] }
 interface FinSession { id: string; held_on: string; starts_at: string | null; minutes: number; status: 'scheduled' | 'open' | 'done' | 'cancelled' | 'missed'; event_id: string | null;
   meet_url: string | null; note: string | null; submit_until: string | null; can_submit: boolean; can_record: boolean; can_run: boolean; notice_sent: boolean; agenda_parts: FinParts | null }
@@ -113,3 +115,119 @@ export function FinMeetLive({ eventId }: { eventId: string }) {
     {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.submitLabel} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
   </section>;
 }
+
+// ---------- 会议现场的幻灯（#285）----------
+// 与研讨会同一套：全屏一页一屏，开会的人翻页、大家跟着翻，也可以切「自由浏览」（deckSync.tsx）。
+// 四部分议程按内容分页，每页左边是议程条目、右边是图；图的数取 api.finmeet_chart（0680），与议程同一口径，不从文字里抠数字。
+interface ChartData {
+  requests: { key: string; n: number; amount: number | string; oldest: number | null }[]; flow: { income: number | string; spend: number | string };
+  cards: { name: string; balance: number | string; cutoff: string | null }[]; petty: { n: number; amount: number | string };
+  budget: { year: number; submitted: number; issued: number }[]; budget_wait: { label: string; n: number }[]; compute: { recharge: number | string; exchange: number | string };
+  people: { kind: string; n: number }[]; hr_open: { label: string; n: number }[]; assist: { period: string; due: number; ontime: number }[] }
+type Bar = { name: string; value: number; text: string; sub?: string };
+interface Slide { key: string; head: string; title: string; rows: Line[]; empty: string; stats?: ReactNode; chart?: ReactNode }
+
+const yuan = (v: number | string) => t('{0} 元', { 0: Math.round(Number(v)).toLocaleString(LOCALE) });
+const REQ: Record<string, string> = { pending: t('待审批'), committed: t('待付款'), at_school: t('待报销'), returned: t('异常（退回）') };
+// 财务、人事两部分按条目的 key 分页；没列到的 key 放进该部分最后一页，不会漏
+const FIN_PAGES: [string, string, string[]][] = [['budget', t('预算'), ['budget', 'issue', 'budget_wait']], ['flow', t('收支与经费卡'), ['account', 'cards', 'expiry', 'settle', 'sync']],
+  ['request', t('支出与申领'), ['pending', 'committed', 'at_school', 'returned', 'petty', 'resource']], ['pay', t('工资与算力'), ['salary', 'api']]];
+const HR_PAGES: [string, string, string[]][] = [['move', t('人员进出'), ['join', 'exit', 'labor', 'recruit']], ['work', t('在办事项'), ['assist', 'hr_approval', 'hr_reminder', 'review', 'parallel']]];
+const DECIDE: [string, string][] = [['request', t('支出申请')], ['issue', t('待核算')], ['card', t('经费卡截止')], ['settle', t('经费卡结清')], ['topic', t('会前提交')], ['assign', t('本次分工')], ['other', t('其他')]];
+const PER = 6;   // 决策一部分每页最多几条
+
+const bars = (label: string, rows: Bar[]) => rows.some((r) => r.value > 0) ? <HBars key={label} label={label} rows={rows} /> : null;
+const counts = (label: string, xs: { label: string; n: number }[]) => bars(label, xs.filter((x) => x.n > 0).map((x) => ({ name: x.label, value: x.n, text: String(x.n) })));
+
+function chartOf(key: string, c: ChartData | undefined): ReactNode {
+  if (!c) return null;
+  switch (key) {
+    case 'finance:budget': return <>{c.budget.map((b) => bars(t('{year} 年度核算（课题数）', { year: b.year }), [{ name: t('核算完成'), value: b.issued, text: String(b.issued) }, { name: t('待核算'), value: b.submitted - b.issued, text: String(b.submitted - b.issued) }]))}
+      {counts(t('预算待批（条）'), c.budget_wait)}</>;
+    case 'finance:flow': return <>{bars(t('上次会议以来的收支'), [{ name: t('到账'), value: Number(c.flow.income), text: yuan(c.flow.income) }, { name: t('入账支出'), value: Number(c.flow.spend), text: yuan(c.flow.spend) }])}
+      {bars(t('在用经费卡余额（最多列 8 张）'), c.cards.map((x) => ({ name: x.name, sub: x.cutoff ? t('{0} 截止', { 0: day(x.cutoff) }) : undefined, value: Number(x.balance), text: yuan(x.balance) })))}</>;
+    case 'finance:request': return bars(t('支出申请金额'), [...c.requests.map((x) => ({ name: REQ[x.key] ?? x.key, sub: x.n ? t('{n} 笔，最久 {d} 天', { n: x.n, d: x.oldest ?? 0 }) : undefined, value: Number(x.amount), text: yuan(x.amount) })),
+      { name: t('备用金未结清'), sub: c.petty.n ? t('{n} 笔', { n: c.petty.n }) : undefined, value: Number(c.petty.amount), text: yuan(c.petty.amount) }]);
+    case 'finance:pay': return bars(t('本季度算力支出'), [{ name: t('API 充值'), value: Number(c.compute.recharge), text: yuan(c.compute.recharge) }, { name: t('代币兑换'), value: Number(c.compute.exchange), text: yuan(c.compute.exchange) }]);
+    case 'hr:move': return counts(t('在册人员（人）'), c.people.map((x) => ({ label: PERSON[x.kind] ?? t('外部人员'), n: x.n })));
+    case 'hr:work': return <>{counts(t('在办（件）'), c.hr_open)}
+      {bars(t('助理各期按期完成率'), c.assist.filter((x) => x.due > 0).map((x) => ({ name: x.period.slice(5), sub: `${x.ontime} / ${x.due}`, value: Math.round(100 * x.ontime / x.due), text: `${Math.round(100 * x.ontime / x.due)}%` })))}</>;
+    default: return null;
+  }
+}
+
+function buildSlides(p: FinParts, c: ChartData | undefined): Slide[] {
+  const grouped = (part: 'finance' | 'hr', head: string, pages: [string, string, string[]][]) => {
+    const known = new Set(pages.flatMap(([, , ks]) => ks));
+    return pages.map(([k, title, ks], i): Slide => ({ key: `${part}:${k}`, head, title, empty: t('无'), chart: chartOf(`${part}:${k}`, c),
+      rows: p[part].filter((x) => ks.includes(x.key ?? '') || (i === pages.length - 1 && !known.has(x.key ?? ''))) })).filter((s) => s.rows.length > 0);
+  };
+  const st = (k: string) => p.review.filter((x) => x.state === k).length;
+  const review: Slide = { key: 'review', head: t('一、上次分工的执行情况'), title: t('上次分工'), rows: p.review, empty: t('上次没有分工'),
+    stats: p.review.length > 0 && <div className="dk-stats"><div><b>{st('done')}</b><span>{t('已办结')}</span></div><div><b>{st('open')}</b><span>{t('进行中')}</span></div><div className={st('overdue') ? 'short' : ''}><b>{st('overdue')}</b><span>{t('已逾期')}</span></div></div> };
+  const kindOf = (x: Line) => x.kind === 'topic' || x.kind === 'assign' ? x.kind : DECIDE.some(([k]) => k === x.ref) ? x.ref! : 'other';
+  const decided = counts(t('按类别（项）'), DECIDE.map(([k, label]) => ({ label, n: p.decide.filter((x) => kindOf(x) === k).length })));
+  const pages = Math.max(1, Math.ceil(p.decide.length / PER));
+  const decide = Array.from({ length: pages }, (_, i): Slide => ({ key: `decide:${i}`, head: t('四、决策与分工'), title: pages > 1 ? t('待决定的事项（{0} / {1}）', { 0: i + 1, 1: pages }) : t('待决定的事项'),
+    rows: p.decide.slice(i * PER, (i + 1) * PER), empty: t('暂无待决定的事项；参会人可在开会前 24 小时以前提交'), chart: i === 0 ? decided : undefined }));
+  return [review, ...grouped('finance', t('二、财务'), FIN_PAGES), ...grouped('hr', t('三、人事'), HR_PAGES), ...decide];
+}
+const PARTS: [keyof Omit<FinParts, 'window'>, string][] = [['review', t('上次分工的执行情况')], ['finance', t('财务')], ['hr', t('人事')], ['decide', t('决策与分工')]];
+
+export function FinMeetDeck({ id, m, reload }: { id: string; m: Meeting; reload: () => void }) {
+  const { data, error, reload: refetch } = useViews<{ ss: FinSession[]; ch: { data: ChartData | null }[]; people: PeoplePick[] }>({ ss: ['finmeet', { event_id: id }], ch: ['finmeet_chart', { event_id: id }], people: ['people_pick'] }, `fin-deck-${id}`);
+  const [act, setAct] = useState<Act | null>(null);
+  const [msg, setMsg] = useState('');
+  const root = useRef<HTMLDivElement>(null);
+  usePoll(() => refetch(['ss', 'ch']), 30000);   // 页面在后台不刷新，回到页面立即刷新（12-14）
+  const organizer = m.can_run;
+  const { shown, free, setFree, go } = useDeckSync<{ key: string }>({ id, open: m.open, organizer, start: START, onError: setMsg });
+  const s = data?.ss[0], p = s?.agenda_parts;
+  const pages = p ? buildSlides(p, data?.ch[0]?.data ?? undefined) : [];
+  const keys = ['signin', 'agenda', ...pages.map((x) => x.key), 'end'];
+  // 会上记了事项、页数变了：原来那一页没了的，留在同一部分
+  const idx = (() => { const i = keys.indexOf(shown.key); if (i >= 0) return i; const part = shown.key.split(':')[0]; const same = keys.map((k) => k.split(':')[0]).lastIndexOf(part); return Math.max(0, same); })();
+  const step = (d: 1 | -1) => { const k = keys[Math.max(0, Math.min(keys.length - 1, idx + d))]; if (k !== shown.key) go({ key: k }); };
+  useDeckKeys(step, !!act || !p);
+  if (!data) return <Loading error={error} />;
+  if (!s || !p) return null;   // 超过 60 天的会不再生成议程，只看下面的名单和纪要
+  const key = keys[idx], page = pages.find((x) => x.key === key);
+  const eyebrow = `${meetingName(m)} · ${day(m.held_on)}`;
+  const body = key === 'signin' ? <section className="dk-slide dk-signin">
+      <div className="dk-eyebrow">{eyebrow}{m.host_name ? t(' · 开会 {host_name}', { host_name: m.host_name }) : ''}</div>
+      {m.open ? <>{m.code ? <div className="dk-code">{m.code}</div> : <h1>{t('签到')}</h1>}
+        <p className="dk-who">{tn('签到码{0} · 已签到 {1} 人', { 0: m.code_until ? t('，{0} 前有效', { 0: new Date(m.code_until).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Shanghai' }) }) : '', 1: <b>{m.present}</b> })}</p>
+        <p className="dk-hint">{t('在正则「任务面板」点「签到」输入签到码，线上线下同等计入。')}</p></>
+        : <><h1>{t('已散会')}</h1><p className="dk-who">{tn('签到 {present} 人', { present: m.present })}</p></>}
+    </section>
+    : key === 'agenda' ? <section className="dk-slide"><div className="dk-eyebrow">{eyebrow} · {t('数据：')}{p.window}</div><h2>{t('议程')}</h2>
+      <ol className="dk-agenda">{PARTS.map(([k, h]) => <li key={k}><b>{h}</b><span>{p[k].length > 0 ? t('{n} 项', { n: p[k].length }) : t('无')}</span></li>)}</ol></section>
+    : key === 'end' ? <section className="dk-slide"><div className="dk-eyebrow">{eyebrow}</div><h1>{m.open ? t('散会') : t('已散会')}</h1>
+      <div className="dk-stats"><div><b>{m.present}</b><span>{t('签到')}</span></div><div><b>{p.decide.filter((x) => x.kind === 'assign').length}</b><span>{t('本次分工')}</span></div></div>
+      {organizer && m.open && <p><button className="danger" onClick={() => setAct({ title: t('散会：{0}', { 0: meetingName(m) }), submitLabel: t('散会'), danger: true, hint: t('签到码随即作废。'), fields: [], run: () => rpc('end_meeting', { event: m.id }) })}>{t('散会')}</button></p>}</section>
+    : page ? <section className="dk-slide dk-fin"><div className="dk-eyebrow">{page.head}</div><h2>{page.title}</h2>
+      <div className={page.chart ? 'dk-fin-in' : ''}>
+        <div>{page.stats}{page.rows.length === 0 ? <p className="dk-hint">{page.empty}</p> : <ol className="dk-list">{page.rows.map((x, i) => <li key={i} className={x.state === 'overdue' ? 'bad' : ''}><span>{x.line}</span></li>)}</ol>}</div>
+        {page.chart && <div className="dk-charts">{page.chart}</div>}
+      </div></section> : null;
+  const stageClick = (e: React.MouseEvent) => {
+    if (!organizer || (e.target as HTMLElement).closest('button,a,input,textarea,select,label,dialog')) return;
+    const box = e.currentTarget.getBoundingClientRect();
+    step(e.clientX - box.left < box.width / 4 ? -1 : 1);
+  };
+  return <div ref={root} className={`dk${organizer ? ' run' : ''}`}>
+    <header className="dk-bar">
+      <b>{meetingName(m)}</b><span className="dk-n">{idx + 1} / {keys.length}</span><span className="dk-sp" />
+      {m.open && <ModeSwitch free={free} setFree={setFree} organizer={organizer} />}
+      <button className="sm ghost" onClick={() => step(-1)} aria-label={t('上一页')}>←</button>
+      <button className="sm ghost" onClick={() => step(1)} aria-label={t('下一页')}>→</button>
+      {s.can_record && <button className="sm ghost" onClick={() => setAct(assignAct(s, data.people))}>{t('记交办事项')}</button>}
+      <button className="sm ghost" onClick={() => toggleFullscreen(root.current)}>{t('投屏')}</button>
+    </header>
+    <LiveSignBar m={m} reload={reload} show={!organizer} />
+    <div className="dk-stage" onClick={stageClick}>{body}</div>
+    {msg && <p className="dk-msg" onClick={() => setMsg('')}>{msg}</p>}
+    {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.submitLabel} danger={act.danger} onSubmit={(v) => act.run(v).then(() => { void refetch(); reload(); })} onClose={() => setAct(null)} />}
+  </div>;
+}
+const START = { key: 'signin' };

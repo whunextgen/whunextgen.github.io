@@ -30,7 +30,6 @@ const TokenSystem = lz(() => import('./token'), 'TokenSystem');
 const PromotionPage = lz(() => import('./pages/Promotion'), 'PromotionPage');
 const PaperPostPage = lz(() => import('./pages/PaperPost'), 'PaperPostPage');
 const ParallelReportPage = lz(() => import('./pages/ParallelReport'), 'ParallelReportPage');
-const ThesisOverviewPage = lz(() => import('./thesisOverview'), 'ThesisOverviewPage');
 const People = lz(() => import('./pages/People'), 'People');
 const PathPage = lz(() => import('./path'), 'PathPage');
 const IteratePage = lz(() => import('./iterate'), 'IteratePage');
@@ -98,6 +97,8 @@ export function movedRoute(route: string): string | null {
   // 第 4 步研究三项：双选、研究单元申请换到研究目录的栏（#/apply 本身留给立项）；双周表换到本人研究单元主页的双周表
   // （#/unit/mine/biweekly，由页面按本人的研究单元再定）；里程碑与成果换到成果（#/outcome）
   if (seg === 'select') return '/research/select';
+  // 毕业论文总览撤掉（#397）：到研究目录的「毕业论文」筛选；每人的进度在人员档案「毕业论文」一列
+  if (seg === 'thesis-overview') return '/research/thesis';
   if (seg === 'biweekly') return '/unit/mine/biweekly';
   if (seg === 'milestones') return `/outcome${query ? `?${query}` : ''}`;
   if (seg === 'apply' && arg) return arg === 'unit' ? '/research/apply' : `/research/apply/${arg}`;
@@ -148,7 +149,7 @@ export function routeInfo(route: string, s: ShellState) {
   const current = route.startsWith('/profile/') ? '/profile' : hrR ? `/${hrR.item}` : route.startsWith('/hr/') && allowed.has(route.split('?')[0]) ? route.split('?')[0] : motionId ? '/council' : liveId ? (LIVE_NAV[liveKind ?? ''] ?? '/iterate') : snapId || queryId || semCode ? '/iterate' : asmId ? '/path' : reqId || pettyId ? '/requests' : resId ? '/resource' : cardId || fundId ? '/funds' : topicR || unitR ? '/research' : allowed.has(`/${seg}`) ? `/${seg}` : '/';
   const inGroup = (g: NavGroup) => g.home === current || [...g.pages, ...g.more].some(([to]) => to === current);
   const group = groups.find(inGroup);
-  const title = current === '/profile' ? t('信息收集') : [...groups.flatMap((g): Page[] => [...g.pages, ...g.more, [g.home, g.title]]), ...side].find(([to]) => to === current)?.[1] ?? t('首页');
+  const title = current === '/profile' ? (/^\/profile\/self\b/.test(route) ? t('信息收集') : t('个人页')) : [...groups.flatMap((g): Page[] => [...g.pages, ...g.more, [g.home, g.title]]), ...side].find(([to]) => to === current)?.[1] ?? t('首页');
   // 纵览页（组标题进的页）在页尾列出本组全部页的入口，按权限显示
   // 首页（任务面板）不另列「我的」一组的页：边栏上都有
   const home = current === '/' ? undefined : groups.find((g) => g.home === current);
@@ -199,7 +200,6 @@ export function LegacyPage({ route, shell }: { route: string; shell: ShellState 
     : current === '/promotion' ? <PromotionPage me={me} />
     : current === '/paper-post' ? <PaperPostPage me={me} seq={arg || undefined} />
     : current === '/parallel-report' ? <ParallelReportPage me={me} />
-    : current === '/thesis-overview' ? <ThesisOverviewPage />
     : current === '/research' ? <ResearchDir me={me} {...(researchRoute(route) ?? { tab: 'dir', arg: '' })} />
     : current === '/s-research' ? <ResearchSummary me={me} />
     : current === '/outcome' ? <MilestonesPage me={me} />

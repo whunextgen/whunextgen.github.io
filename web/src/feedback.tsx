@@ -62,7 +62,7 @@ export function FeedbackPage({ me }: { me: Me }) {
         {([['all', t('全部')], ['mine', t('我提的')], ['reply', t('待我回复')]] as const).map(([k, label]) =>
           <button key={k} type="button" className={`sm ${only === k ? '' : 'ghost'}`} onClick={() => setOnly(k)}>{label}</button>)}
       </p>}
-      {rows.length === 0 ? <Empty>{only === 'reply' ? t('没有待回复的反馈') : t('还没有反馈。在出问题的页面点右上角头像，选「反馈」即可提交。')}</Empty>
+      {rows.length === 0 ? <Empty>{only === 'reply' ? t('没有待回复的反馈') : t('还没有反馈。在出问题的页面点右上角的「反馈」即可提交。')}</Empty>
         : rows.map((r) => <FeedbackItem key={r.id} r={r} me={me} onDone={reload} />)}
     </div>
   );
