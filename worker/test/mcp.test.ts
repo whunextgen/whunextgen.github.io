@@ -82,6 +82,8 @@ ok((await tool(ro, 'research_units', { missing: true, recruiting: true })).data.
 ok((await tool(ro, 'research_units', { status: 'bogus' })).isError, 'status 只认三种');
 const la = await tool(ro, 'list_actions', { keyword: 'time_log' });
 ok(la.data.some((x: any) => x.action === 'save_time_log' && x.params.includes('items:jsonb')), '列出操作和参数', la.text);
+const dp = await tool(ro, 'list_actions', { keyword: 'director_pass' });
+ok(dp.data.some((x: any) => x.action === 'motion_director_pass' && x.params.includes('id:uuid') && x.params.includes('note:text')), 'MCP 列出中心负责人直接通过及参数', dp.text);
 const deniedW = await tool(ro, 'call_action', { action: 'save_time_log', args: { period: '2026-11-16', items: [] } });
 ok(deniedW.isError && /只读/.test(deniedW.text), '只读令牌不能办理业务', deniedW.text);
 const biz = await tool(rw, 'call_action', { action: 'save_time_log', args: { period: '2026-11-16', items: [] } });
