@@ -17,7 +17,7 @@ export function viewDomain(v: string): Domain {
 
 // 写操作的类别：按名字里的词认
 const HR_RPC = /^hr_|_hr_|(^|_)(talent|interview|invitation|onboard|recruit_mail)(_|$)/;
-const MEETING_RPC = /^(live_|sign_|cast_|second_|vote_|speak_|deck_)|(^|_)(query|query_draft|pitch_card|challenge|praise|speech|ballot|motion_vote|motion_director_pass)(_|$)/;
+const MEETING_RPC = /^(live_|sign_|cast_|second_|vote_|speak_|deck_)|(^|_)(query|query_draft|pitch_card|challenge|praise|speech|ballot|motion_vote)(_|$)/;
 const FINANCE_RPC = /(^|_)(card|cards|cell|ledger|expense|request|requests|reimb|petty|salary|payroll|labor|school|fund|budget|subject|settle|settlement|tier|cap|emergency|procurement|ruling|rule|voucher|finmeet)(_|$)/;
 export function rpcScope(fn: string): Domain[] | null {
   if (HR_RPC.test(fn)) return ['hr'];
