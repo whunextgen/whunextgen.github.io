@@ -1,6 +1,7 @@
 -- 0670 中心负责人不经表决直接通过议题（#406）；网页、MCP、REST 共用 RPC 白名单
 -- 与此前手工改库的口径一致：threshold = 'majority'、status = 'effective'、decided_at / effective_at = now()、清空 meeting_id / vote_until，写说明，
 -- 再调 motion_apply。研究单元因此进入「待助理确认成立」，不当即成立（「通过即成立」只属于在线表决过半的）。
+-- 指南：已同步（web/src/guide.tsx 联席会议相关条目；docs/manual/director.md 二）
 alter table motion add column if not exists direct_pass boolean not null default false;
 
 create or replace function motion_director_pass(p_id uuid, p_note text default null) returns void language plpgsql security definer set search_path = public as $$
