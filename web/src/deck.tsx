@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { getResult, rpc, uploadFile, view, type PeoplePick } from './api';
-import { usePoll } from './poll';
+import { getResult, rpc, uploadFile, type PeoplePick } from './api';
+import { ModeSwitch, toggleFullscreen, useDeckKeys, useDeckSync } from './deckSync';
 import { ActionDialog, day, type Field } from './ui';
 import { AXES, type Pitch, type Query, type Seminar } from './iterate';
 import { LiveSignBar, meetingName, type Meeting, type Transcript } from './live';
 import { t, tn, LOCALE } from './i18n';
 import { SnapshotOpen, SnapshotViewer, ViewerDialog, openPdf, type PdfDoc } from './pdfview';
 
-// 研讨会现场：一套全屏的会议幻灯（#193、#194）。开会的人翻页、投屏；与会者在自己的设备上默认跟着翻，也可以自己往回翻。
+// 研讨会现场：一套全屏的会议幻灯（#193、#194）。开会的人翻页、投屏；与会者在自己的设备上默认跟着翻；谁都可以切到「自由浏览」自己翻，不影响别人（#280，deckSync.tsx）。
 // 讲的时候随时写质疑；讲完翻到「质疑」页按理、据、体、用分组整理，挑几条请汇报人回应；翻过「办结」页即结束这份的讨论，剩下的卡默认记入。
 export interface Draft { id: string; pitch_id: string; axis: string | null; axis_label: string | null; body: string; parent_id: string | null; author_id: string | null; author_name: string | null;
   status: 'pending' | 'accepted' | 'dropped' | 'merged'; mine: boolean; can_accept: boolean; source: 'card' | 'transcript'; speaker: string | null; quote: string | null; created_at: string;
@@ -22,6 +22,7 @@ type P = Pitch & { title?: string | null };
 // 位置：开会的人翻到哪一页（存在服务端，与会者每 2 秒读一次）
 interface Pos { key: string; page?: number; timer?: { pitch: string; at: number } | null; call?: string | null;
   pick?: { pitch: string; body: string; axis: string | null; page: number | null; asker: string | null } | null }
+const START: Pos = { key: 'signin' };
 interface Act { title: string; hint?: ReactNode; label: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
 
 const AXIS_HELP: Record<string, string> = { li: t('这个问题值不值得做'), ju: t('为什么别人没解决'), ti: t('方法和证据站不站得住'), yong: t('结果对别人有什么用') };
@@ -88,10 +89,6 @@ function useNow(ms = 1000) {
 export function SeminarDeck({ id, data, reload }: { id: string; data: DeckData; reload: () => void }) {
   const m = data.m[0];
   const organizer = m.can_run;
-  const [pos, setPos] = useState<Pos>({ key: 'signin' });            // 自己看的这一页
-  const [remote, setRemote] = useState<Pos | null>(null);              // 开会的人翻到的那一页
-  const [follow, setFollow] = useState(true);
-  const wrote = useRef(0);
   const [act, setAct] = useState<Act | null>(null);
   const [sheet, setSheet] = useState<'' | 'write' | 'mine'>('');
   const [drawer, setDrawer] = useState(false);
@@ -100,6 +97,14 @@ export function SeminarDeck({ id, data, reload }: { id: string; data: DeckData; 
   const lastPage = useRef<Record<string, number>>({});
   const root = useRef<HTMLDivElement>(null);
   const now = useNow();
+  // 带着大家翻页时：进入某份的标题页即开始计时；同一份里翻页，「请某人说说」保留
+  const compose = useCallback((next: Pos, base: Pos): Pos => {
+    const [k, p] = next.key.split(':');
+    const timer = k === 'title' && base.timer?.pitch !== p ? { pitch: p, at: Date.now() } : base.timer ?? null;
+    const call = base.call && p === base.key.split(':')[1] ? base.call : null;
+    return { ...next, timer, call: next.call !== undefined ? next.call : call };
+  }, []);
+  const { shown, free, setFree, leading, go } = useDeckSync<Pos>({ id, open: m.open, organizer, start: START, compose, onError: setMsg });
 
   // 议程：挂在本场的报告（0291），已接收的先口头报告再海报；同一期别的场次的不列
   const here = new Set(data.mp.map((x) => x.pitch_id));
@@ -135,37 +140,13 @@ export function SeminarDeck({ id, data, reload }: { id: string; data: DeckData; 
     s.push('end');
     return s;
   }, [data]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const shown: Pos = follow && remote ? remote : pos;
   const [kind, pid, did] = shown.key.split(':');
   const idx = (() => { const i = slides.indexOf(shown.key); return i >= 0 ? i : kind === 'pick' ? slides.indexOf(`queries:${pid}`) : 0; })();
   const pitch = pid ? agenda.find((x) => x.id === pid) : undefined;
 
-  // 与会者跟着开会的人翻：每 2 秒读一次位置（只有几十个字节）
-  // 页面在后台不读；位置一直没变的，间隔逐渐放长到 5 秒，一有变化回到 2 秒（12-14）
-  const seen = useRef('');
-  useEffect(() => { seen.current = ''; }, [id]);
-  usePoll(() => view<{ pos: Pos; updated_at: string }>('meeting_deck', { event_id: id }, { fresh: true }).then((r) => {
-    const at = String(r[0]?.updated_at ?? ''), changed = at !== seen.current;
-    seen.current = at;
-    if (Date.now() - wrote.current < 3000) return true;
-    if (r[0]?.pos) setRemote(r[0].pos);
-    return changed;
-  }), 2000, { max: 5000, now: true });
-  // 开会的人翻页：写位置；进入某份的标题页即开始计时
-  const go = useCallback((next: Pos) => {
-    setPos(next);
-    if (organizer && m.open) {
-      const [k, p] = next.key.split(':');
-      const base = remote ?? pos;
-      const timer = k === 'title' && base.timer?.pitch !== p ? { pitch: p, at: Date.now() } : base.timer ?? null;
-      const call = base.call && next.key.split(':')[1] === base.key.split(':')[1] ? base.call : null;
-      const full: Pos = { ...next, timer, call: next.call !== undefined ? next.call : call };
-      setPos(full); setRemote(full); setFollow(true); wrote.current = Date.now();
-      rpc('deck_set', { event: id, pos: full }).catch((e) => setMsg((e as Error).message));
-    } else setFollow(false);
-  }, [organizer, m.open, remote, pos, id]);
   const goIdx = (i: number) => { const k = slides[Math.max(0, Math.min(slides.length - 1, i))]; go({ key: k, page: k.startsWith('pages:') ? lastPage.current[k.split(':')[1]] ?? 1 : undefined }); };
 
+  const settles = leading || (organizer && !m.open);
   const settle = async (p: P) => {
     if (!organizer || p.status !== 'accepted') return true;
     if (!window.confirm(t('办结这份报告：「{0}」？还没处理的质疑按归类记入；没有归类的留着，七天内归类后仍可记入。', { 0: who(p) }))) return false;
@@ -176,27 +157,19 @@ export function SeminarDeck({ id, data, reload }: { id: string; data: DeckData; 
       const pg = shown.page ?? 1, np = pg + d;
       if (np >= 1 && np <= src.doc.numPages) { lastPage.current[pid] = np; go({ ...shown, key: shown.key, page: np }); return; }
     }
-    if (d === 1 && kind === 'settle' && pitch && !(await settle(pitch))) return;
+    // 自由浏览时翻过「办结」页只是看，不办结；散会后没有同步翻页，开会的人照旧在这里办结
+    if (d === 1 && kind === 'settle' && pitch && settles && !(await settle(pitch))) return;
     goIdx(idx + d);
   };
 
   const curSrc = useSource(kind === 'pages' ? pitch : undefined, data.mats.find((x) => x.pitch_id === pid)?.uploaded_at ?? '-');
   const srcRef = useRef<Source | null>(null); srcRef.current = curSrc;
-  // 翻页键：← → 空格 PageUp PageDown；在输入框里不翻
-  useEffect(() => {
-    const h = (e: KeyboardEvent) => {
-      const tv = e.target as HTMLElement;
-      if (tv.closest('input,textarea,select,dialog') || sheet || act) return;
-      if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); step(1, srcRef.current); }
-      else if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); step(-1, srcRef.current); }
-    };
-    window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h);
-  });
+  useDeckKeys((d) => { void step(d, srcRef.current); }, !!sheet || !!act);
   const stageClick = (e: React.MouseEvent) => {
-    if (!organizer || (e.target as HTMLElement).closest('button,a,input,textarea,select,label,dialog,.dk-card,.dk-side')) return;
+    if (!organizer || (e.target as HTMLElement).closest('button,a,input,textarea,select,label,dialog,.dk-card')) return;
     step(e.clientX < window.innerWidth / 4 ? -1 : 1, curSrc);
   };
-  const project = () => { const el = root.current; if (!el) return; document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen?.().catch(() => null); };
+  const project = () => toggleFullscreen(root.current);
 
   // 写质疑的对象：当前这一页所在的那份；不在某份的页上时，取正在计时的那份
   const target2 = (pitch?.status === 'accepted' ? pitch : undefined) ?? agenda.find((x) => x.id === shown.timer?.pitch && x.status === 'accepted') ?? agenda.find((x) => x.status === 'accepted');
@@ -242,13 +215,13 @@ export function SeminarDeck({ id, data, reload }: { id: string; data: DeckData; 
       setMsg={setMsg} />;
     if (kind === 'pick') { const d = data.drafts.find((x) => x.id === did); const pk = d ? { body: d.body, axis: d.axis ?? d.suggested_axis, page: d.page, asker: d.author_name } : shown.pick;
       return <PickSlide p={pitch} head={head} pick={pk ?? null} draft={organizer ? d : undefined} ver={data.mats.find((x) => x.pitch_id === pitch.id)?.uploaded_at ?? '-'} reload={reload} setMsg={setMsg} />; }
-    if (kind === 'settle') return <SettleSlide p={pitch} head={head} target={target(pitch)} queries={data.queries} prior={priorOf(pitch)} drafts={draftsOf(pitch.id)} organizer={organizer} cards={cardCount(pitch.id)} />;
+    if (kind === 'settle') return <SettleSlide p={pitch} head={head} target={target(pitch)} queries={data.queries} prior={priorOf(pitch)} drafts={draftsOf(pitch.id)} organizer={organizer} settles={settles} cards={cardCount(pitch.id)} />;
     return null;
   })();
 
-  // 还没提质疑的人（到场、不是汇报人、还没写卡），只给组织者看
+  // 还没提质疑的人（到场、不是汇报人、还没写卡），只给组织者看；在幻灯上方单独一条，不压在质疑上（#283）。自由浏览时不列：点名要大家看得到
   const asked = new Set(pitch ? draftsOf(pitch.id).flatMap((d) => [d.author_name ?? '', ...(d.merged_names ?? [])]) : []);
-  const silent = pitch && organizer && pitch.status === 'accepted' && ['queries', 'pick'].includes(kind) ? data.order.filter((o) => o.pitch_id === pitch.id && !asked.has(o.user_name)) : [];
+  const silent = pitch && settles && pitch.status === 'accepted' && ['queries', 'pick'].includes(kind) ? data.order.filter((o) => o.pitch_id === pitch.id && !asked.has(o.user_name)) : [];
   const syncBad = SYNC_BAD.test(data.sync[0]?.sync_note ?? '');
 
   return (
@@ -258,7 +231,7 @@ export function SeminarDeck({ id, data, reload }: { id: string; data: DeckData; 
         {elapsed != null && pitch?.status === 'accepted' && <span className={`dk-timer${pitch.minutes && elapsed > pitch.minutes * 60000 ? ' over' : ''}`}>{mmss(elapsed)}{pitch.minutes ? ` / ${pitch.minutes}:00` : ''}</span>}
         {pitch && pitch.status === 'accepted' && !['queries', 'pick', 'settle'].includes(kind) && <span className="dk-got">{tn('已收到 {0} 条质疑', { 0: cardCount(pitch.id) })}</span>}
         <span className="dk-sp" />
-        {!follow && remote && <button className="sm" onClick={() => setFollow(true)}>{t('回到当前页')}</button>}
+        {m.open && <ModeSwitch free={free} setFree={setFree} organizer={organizer} />}
         <button className="sm ghost" onClick={() => step(-1, curSrc)} aria-label={t('上一页')}>←</button>
         <button className="sm ghost" onClick={() => step(1, curSrc)} aria-label={t('下一页')}>→</button>
         <button className="sm ghost" onClick={() => setSheet(sheet === 'mine' ? '' : 'mine')}>{t('我提的')}</button>
@@ -266,12 +239,10 @@ export function SeminarDeck({ id, data, reload }: { id: string; data: DeckData; 
         <button className="sm ghost" onClick={project}>{t('投屏')}</button>
       </header>
       <LiveSignBar m={m} reload={reload} show={!organizer} />
-      <div className="dk-stage" onClick={stageClick}>
-        {body}
-        {shown.call && pitch && shown.call && ['queries', 'pick'].includes(kind) && <div className="dk-call">{tn('请 {call} 说说', { call: shown.call })}</div>}
-        {silent.length > 0 && <aside className="dk-side"><small>{t('还没提质疑的人')}</small>{silent.map((o) => <button key={o.user_id} className={`sm ghost${shown.call === o.user_name ? ' on' : ''}`}
-          onClick={() => go({ ...shown, call: shown.call === o.user_name ? null : o.user_name })}>{shown.call === o.user_name ? t('请 {user_name} 说说 ✓', { user_name: o.user_name }) : o.user_name}</button>)}</aside>}
-      </div>
+      {shown.call && pitch && ['queries', 'pick'].includes(kind) && <div className="dk-call">{tn('请 {call} 说说', { call: shown.call })}</div>}
+      {silent.length > 0 && <aside className="dk-side"><small>{t('还没提质疑的人')} {silent.length}</small><div>{silent.map((o) => <button key={o.user_id} className={`sm ghost${shown.call === o.user_name ? ' on' : ''}`}
+        onClick={() => go({ ...shown, call: shown.call === o.user_name ? null : o.user_name })}>{shown.call === o.user_name ? t('请 {user_name} 说说 ✓', { user_name: o.user_name }) : o.user_name}</button>)}</div></aside>}
+      <div className="dk-stage" onClick={stageClick}>{body}</div>
       {msg && <p className="dk-msg" onClick={() => setMsg('')}>{msg}</p>}
       {m.open && <button className="dk-fab" disabled={!target2} title={target2 ? '' : t('还没有正在讨论的报告')} onClick={() => setSheet(sheet === 'write' ? '' : 'write')}>{t('写质疑')}</button>}
       {sheet === 'write' && target2 && <WriteSheet p={target2} page={lastPage.current[target2.id] ?? (kind === 'pages' && pitch?.id === target2.id ? shown.page ?? null : null)} onClose={() => setSheet('')} onDone={() => { reload(); }} />}
@@ -382,7 +353,7 @@ function PickSlide({ p, head, pick, draft, ver, reload, setMsg }: { p: P; head: 
   </section>;
 }
 
-function SettleSlide({ p, head, target, queries, prior, drafts, organizer, cards }: { p: P; head: ReactNode; target: number; queries: Query[]; prior: Query[]; drafts: Draft[]; organizer: boolean; cards: number }) {
+function SettleSlide({ p, head, target, queries, prior, drafts, organizer, settles, cards }: { p: P; head: ReactNode; target: number; queries: Query[]; prior: Query[]; drafts: Draft[]; organizer: boolean; settles: boolean; cards: number }) {
   const here = queries.filter((q) => q.pitch_id === p.id && q.status !== 'again');
   const again = new Set(queries.filter((q) => q.pitch_id === p.id && q.status === 'again').map((q) => q.parent_id));
   if (p.status === 'closed') return <section className="dk-slide">{head}<h2>{t('办结')}</h2>
@@ -399,7 +370,7 @@ function SettleSlide({ p, head, target, queries, prior, drafts, organizer, cards
     {resolve.length > 0 && <ul className="dk-list">{resolve.map((q) => { const k = q.team.filter((tv) => tv.from <= p.period_start).length; return <li key={q.id}><span><b className="dk-ax">{q.axis_label}</b>{q.body}</span>
       <em>{tn('16 ÷ {k} 人 = 每人', { k })} {(Math.round(1600 / k) / 100).toFixed(2)}</em></li>; })}</ul>}
     {organizer && loose > 0 && <p className="dk-hint">{tn('还有 {loose} 条没有归类，结束时不记入；归类后七天内仍可记入。', { loose })}</p>}
-    <p className="dk-hint">{organizer ? t('往下翻即办结这份报告。') : t('组织者往下翻即结束这份的讨论。')}</p>
+    <p className="dk-hint">{settles ? t('往下翻即办结这份报告。') : organizer ? t('自由浏览时往下翻不会办结；切回「同步翻页」再翻过这一页才办结。') : t('组织者往下翻即结束这份的讨论。')}</p>
   </section>;
 }
 

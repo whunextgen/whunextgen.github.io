@@ -68,4 +68,16 @@ assert.deepEqual(rows.find((r) => r.user_id === M0).topics, ['虚构课题'], '�
 assert.deepEqual(rows.find((r) => r.user_id === M1).topics, [], '申请中的研究单元不算进课题'); n++;
 assert.deepEqual(rows.find((r) => r.user_id === P1).topics, ['虚构课题'], '研究单元负责人算进所挂课题'); n++;
 
+// ---------- 六、研究目录和人员档案（#397，0681） ----------
+const tu = Object.fromEntries((await call(M0, 'select code, aldine_bound, last_snapshot_at from api.thesis_unit')).map((r) => [r.code, r]));
+assert.deepEqual(Object.keys(tu).sort(), ['DEMO-T-01', 'DEMO-T-02', 'DEMO-T-03', 'DEMO-T-04'], '研究目录「毕业论文」筛选：成员都看得到毕业论文研究单元，普通研究单元不列'); n++;
+assert.deepEqual([tu['DEMO-T-02'].aldine_bound, tu['DEMO-T-03'].aldine_bound, tu['DEMO-T-03'].last_snapshot_at], [false, true, null], '是否绑定 Aldine、还没交稿'); n++;
+assert.ok(tu['DEMO-T-04'].last_snapshot_at, '最近一次阶段稿'); n++;
+assert.equal((await call(null, 'select count(*)::int c from api.thesis_unit'))[0].c, 0, '未登录看不到'); n++;
+const web = (f) => readFileSync('web/src/' + f, 'utf8');
+assert.ok(web('main.tsx').includes("if (seg === 'thesis-overview') return '/research/thesis'"), '旧地址跳到研究目录的筛选'); n++;
+assert.ok(!web('nav.ts').includes('thesis-overview'), '边栏不再有毕业论文总览'); n++;
+assert.ok(web('native/research/ResearchPage.tsx').includes("['thesis', t('毕业论文')]"), '研究目录有「毕业论文」筛选'); n++;
+assert.ok(/me\.role === 'director' \|\| can\(me, 'people\.manage'\)/.test(web('pages/People.tsx')) && web('pages/People.tsx').includes("thesis: ['thesis_overview']"), '人员档案的「毕业论文」列只给中心负责人和管人员的人取数'); n++;
+
 console.log(`thesis-overview: ${n} 项通过`);

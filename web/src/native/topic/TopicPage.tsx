@@ -20,7 +20,7 @@ import { RequestTable } from '../../pages/Requests';
 import { Review } from '../../pages/Review';
 import { myTopics, typeText, topicTabs, ProjectAssets, ProjectAllocs, ResReqList } from '../../pages/Project';
 import { useShiftRatio, pctText } from '../../finparam';
-import { topicHref, yearHref, type TopicTab } from '../../nav';
+import { personHref, topicHref, yearHref, type TopicTab } from '../../nav';
 import { TopicHours, qFY, qLabel, type UnitShare } from '../../token';
 import { t, tn, LOCALE } from '../../i18n';
 import { unitHref, type UnitTab } from '../../unitBasics';
@@ -525,7 +525,7 @@ export function NativeMembers({ r, me, all, via = [], persons, shares, setAct }:
     fields: [], run: () => rpc('remove_project_member', { project_id: r.id, person_id: m.person_id }) });
   const share = (m: ProjectMember) => shares.find((x) => x.project_id === r.id && x.user_id === m.user_id);
   const who = (m: ProjectMember): ReactNode => <>
-    <b className="font-medium">{m.user_name}</b>
+    <b className="font-medium"><a className="hover:text-brand" href={personHref(m.person_id)}>{m.user_name}</a></b>
     {m.user_id === me.id && <StatusBadge className="ml-1.5">{t('本人')}</StatusBadge>}
     {!m.linked && <StatusBadge className="ml-1.5">{t('未登录')}</StatusBadge>}
     <span className="ml-1.5 text-xs text-muted-foreground">{[m.user_id === r.owner_id ? t('负责人') : '', m.rank_label ?? ''].filter(Boolean).join(' · ')}</span>
@@ -561,7 +561,7 @@ export function NativeMembers({ r, me, all, via = [], persons, shares, setAct }:
           <div className="flex items-baseline justify-between border-t px-4 pt-3 pb-1.5"><span className="text-sm font-medium">{t('经研究单元')}</span><span className="text-xs text-muted-foreground">{viaUnits.length} {t('人')}</span></div>
           <ul className="divide-y border-t">{viaUnits.map((v) => (
             <li key={v.key} className="flex flex-wrap items-center gap-x-1.5 px-4 py-2.5">
-              <b className="font-medium">{v.person_name}</b>
+              <b className="font-medium">{v.person_id ? <a className="hover:text-brand" href={personHref(v.person_id)}>{v.person_name}</a> : v.person_name}</b>
               {v.user_id === me.id && <StatusBadge>{t('本人')}</StatusBadge>}
               {!v.linked && <StatusBadge>{t('未登录')}</StatusBadge>}
               {v.rank_label && <span className="text-xs text-muted-foreground">{v.rank_label}</span>}

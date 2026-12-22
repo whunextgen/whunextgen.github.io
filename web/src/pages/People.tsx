@@ -3,7 +3,8 @@ import { rpc, useViews, type Me, type Person, type User } from '../api';
 import { ArrAdmin } from '../arr';
 import { ActionDialog, Badge, Empty, Loading, PERSON, Tile, can, day, type Field } from '../ui';
 import { t } from '../i18n';
-import { topicHref } from '../nav';
+import { personHref, topicHref } from '../nav';
+import { unitHref } from '../unitBasics';
 import { AldineManual } from '../aldineManual';
 import { SiteDrift } from '../siteDrift';
 
@@ -13,18 +14,26 @@ const STATUS: Record<Person['status'], [string, string]> = { active: [t('在岗'
 const SETTABLE: [string, string][] = [['active', t('在岗')], ['offroll', t('非编')], ['left', t('已离开')]];
 const WORK_MODE: Record<string, string> = { online: t('线上'), offline: t('线下') };
 const WORK_MODES: [string, string][] = [['online', t('线上')], ['offline', t('线下')]];
+// 毕业论文进度（#397，api.thesis_overview 0660）：在读硕士、博士一人一条，只有中心负责人和有人员维护权限的人看得到
+interface Thesis { user_id: string; unit_id: string | null; unit_code: string | null; last_snapshot_at: string | null; status: keyof typeof THESIS }
+const THESIS = { none: [t('未建'), ''], applying: [t('申请中'), 'warn'], built: [t('已建未绑 Aldine'), 'bad'], bound: [t('已绑未交阶段稿'), 'warn'], draft: [t('已交阶段稿'), 'ok'] } as const;
 interface Act { title: string; hint?: string; label: string; fields: Field[]; run: (v: Record<string, string>) => Promise<unknown> }
 
 // 人员档案：一人一条，独立于账号。类别和状态以档案为准，账号的身份和启停跟着档案走。
 export function People({ me }: { me: Me }) {
-  const { data, error, reload } = useViews<{ people: Person[]; users: User[] }>({ people: ['person'], users: ['users'] });
+  const { data, error, reload } = useViews<{ people: Person[]; users: User[]; thesis?: Thesis[] }>(
+    { people: ['person'], users: ['users'], ...(me.role === 'director' || can(me, 'people.manage') ? { thesis: ['thesis_overview'] } : {}) });
   const [act, setAct] = useState<Act | null>(null);
   const [show, setShow] = useState<'on' | 'left' | 'all'>('on');
   const [kind, setKind] = useState('');
   const [workMode, setWorkMode] = useState('');
+  const [paper, setPaper] = useState('');
   if (!data) return <Loading error={error} />;
   const edit = can(me, 'people.manage');
   const all = data.people;
+  const seesThesis = !!data.thesis;
+  const thesis = new Map((data.thesis ?? []).map((x) => [x.user_id, x]));
+  const thesisOf = (p: Person) => (p.user_id ? thesis.get(p.user_id) : undefined);
   const linked = new Set(all.filter((p) => p.user_id).map((p) => p.user_id));
   const pending = all.filter((p) => p.status === 'pending');
   const ignored = all.filter((p) => p.status === 'ignored');
@@ -36,6 +45,7 @@ export function People({ me }: { me: Me }) {
     .filter((p) => (show === 'all' ? true : show === 'left' ? p.status === 'left' : p.status !== 'left'))
     .filter((p) => !kind || (kind === 'none' ? !p.kind : p.kind === kind))
     .filter((p) => !workMode || (workMode === 'none' ? !p.work_mode : p.work_mode === workMode))
+    .filter((p) => !paper || thesisOf(p)?.status === paper)
     .sort((a, b) => (a.no ? 0 : 1) - (b.no ? 0 : 1) || (a.no ?? '').localeCompare(b.no ?? '', 'en', { numeric: true }) || a.name.localeCompare(b.name, 'zh'));
 
   const body = (id: string | null, v: Record<string, string>) => ({ id, no: v.no || null, name: v.name, kind: v.kind || null, status: v.status || 'active',
@@ -122,14 +132,17 @@ export function People({ me }: { me: Me }) {
           <select value={workMode} onChange={(e) => setWorkMode(e.target.value)} style={{ marginLeft: 12 }} aria-label={t('按工作方式筛选')}>
             <option value="">{t('全部工作方式')}</option>{WORK_MODES.map(([k, tv]) => <option key={k} value={k}>{tv}</option>)}<option value="none">{t('未填')}</option>
           </select>
+          {seesThesis && <select value={paper} onChange={(e) => setPaper(e.target.value)} style={{ marginLeft: 12 }} aria-label={t('按毕业论文筛选')}>
+            <option value="">{t('毕业论文：全部')}</option>{Object.entries(THESIS).map(([k, [tv]]) => <option key={k} value={k}>{tv}</option>)}
+          </select>}
         </div>
         {rows.length === 0 ? <Empty>{t('没有符合条件的档案。')}</Empty> : (
           <div className="scroll"><table>
-            <thead><tr><th>{t('编号')}</th><th>{t('姓名')}</th><th>{t('类别')}</th><th>{t('状态')}</th><th>{t('工作方式')}</th><th>{t('学历 · 学校')}</th><th>{t('研究方向')}</th><th>{t('研究单元 · 试做 · 组织')}</th><th>{t('账号')}</th><th /></tr></thead>
+            <thead><tr><th>{t('编号')}</th><th>{t('姓名')}</th><th>{t('类别')}</th><th>{t('状态')}</th><th>{t('工作方式')}</th><th>{t('学历 · 学校')}</th><th>{t('研究方向')}</th><th>{t('研究单元 · 试做 · 组织')}</th>{seesThesis && <th>{t('毕业论文')}</th>}<th>{t('账号')}</th><th /></tr></thead>
             <tbody>{rows.map((p) => (
               <tr key={p.id}>
                 <td className="mono">{p.no ?? '—'}</td>
-                <td><b>{p.name}</b>{p.mentor && <div className="sub2" style={{ marginLeft: 0 }}>{t('导师')} {p.mentor}</div>}</td>
+                <td><b><a href={personHref(p.id)}>{p.name}</a></b>{p.mentor && <div className="sub2" style={{ marginLeft: 0 }}>{t('导师')} {p.mentor}</div>}</td>
                 <td>{p.kind ? KIND[p.kind] : <Badge tone="warn">{t('未登记')}</Badge>}</td>
                 <td><Badge tone={STATUS[p.status][1]}>{STATUS[p.status][0]}</Badge>{p.status === 'left' && p.left_on && <div className="sub2" style={{ marginLeft: 0 }}>{day(p.left_on)} {t('离开')}</div>}
                   {p.status !== 'left' && p.joined_on && <div className="sub2" style={{ marginLeft: 0 }}>{day(p.joined_on)} {t('加入')}</div>}
@@ -139,6 +152,7 @@ export function People({ me }: { me: Me }) {
                 <td className="wrap">{[p.edu, p.school].filter(Boolean).join(' · ') || '—'}</td>
                 <td className="wrap">{p.direction ?? '—'}{p.note && <div className="sub2" style={{ marginLeft: 0 }}>{p.note}</div>}</td>
                 <td className="wrap"><Involved p={p} /></td>
+                {seesThesis && <td><ThesisCell x={thesisOf(p)} /></td>}
                 <td>{p.user_id ? (p.account_active ? <Badge tone="ok">{t('已启用')}</Badge> : <Badge>{t('已停用')}</Badge>) : p.has_feishu ? <span className="sub2" style={{ marginLeft: 0 }}>{t('未登录，已记飞书身份')}</span> : <span className="sub2" style={{ marginLeft: 0 }}>{t('未登录')}</span>}</td>
                 <td className="r"><div className="acts">{edit && btn(editAct(p), 'sm ghost')}
                   {director && p.user_id && (p.status === 'active' || p.status === 'offroll') && <button className="sm ghost" onClick={() => away(p, !p.away_since)}>{p.away_since ? t('撤销{0}', { 0: AWAY }) : AWAY}</button>}</div></td>
@@ -163,6 +177,14 @@ export function People({ me }: { me: Me }) {
       {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
     </>
   );
+}
+
+// 毕业论文一列：状态点进对应研究单元；不是在读硕士、博士的空着
+function ThesisCell({ x }: { x?: Thesis }) {
+  if (!x) return <>—</>;
+  const badge = <Badge tone={THESIS[x.status][1]}>{THESIS[x.status][0]}</Badge>;
+  return <>{x.unit_id ? <a href={unitHref(x.unit_id)} title={x.unit_code ?? undefined}>{badge}</a> : badge}
+    {x.last_snapshot_at && <div className="sub2" style={{ marginLeft: 0 }}>{day(x.last_snapshot_at)}</div>}</>;
 }
 
 // 此人所在的名单（课题直属或研究单元）、进行中的试做、组织的研讨会

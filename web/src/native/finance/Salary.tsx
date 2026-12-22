@@ -304,7 +304,7 @@ export function FinPayslip() {
             {open === l.id && <div className="px-3 pb-3">{slip(l)}</div>}
           </div>))}</Group>
       </>}
-      <p className="mt-2 px-1 text-small text-muted-foreground">{t('有疑问，点右上角头像选「反馈」。')}</p>
+      <p className="mt-2 px-1 text-small text-muted-foreground">{t('有疑问，点右上角的「反馈」。')}</p>
     </div>
   );
 }
