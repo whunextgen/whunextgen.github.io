@@ -197,10 +197,11 @@ create or replace view api.promotion as
 grant select on api.promotion, api.promotion_file to app_api;
 
 -- ---------- 云空间的文件夹：加「组内宣传」（drive_promotion） ----------
+-- apply：研究单元申请的附件（0679）；folder:accepted：录用稿存档，原来的名单漏了它，存不进去
 create or replace function drive_folder_claim(p_key text, p_token text) returns text language plpgsql security definer set search_path = public as $$
 begin
   if app_uid() is not null then raise exception '当前角色不能执行此操作' using errcode = '42501'; end if;
-  if p_key !~ '^drive_(root|replaced|check|promotion|folder:\d{4}-\d{2}-\d{2})$' or p_token !~ '^[A-Za-z0-9_-]{8,100}$' then raise exception '文件夹不对'; end if;
+  if p_key !~ '^drive_(root|apply|replaced|check|promotion|folder:(accepted|\d{4}-\d{2}-\d{2}))$' or p_token !~ '^[A-Za-z0-9_-]{8,100}$' then raise exception '文件夹不对'; end if;
   insert into path_param (key, value) values (p_key, jsonb_build_object('token', p_token, 'at', now())) on conflict (key) do nothing;
   return (select value ->> 'token' from path_param where key = p_key);
 end $$;

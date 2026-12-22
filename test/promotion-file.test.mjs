@@ -106,6 +106,7 @@ await fails(M, CHECK, [s4, 'writing', '虚构材料21.txt', 10], /最多 20 个/
 // 云空间的「组内宣传」文件夹可以记下（接口层以系统身份记，不带登录的人）
 await q("select set_config('app.uid','',false)");
 assert.equal((await q("select drive_folder_claim('drive_promotion', 'DemoFolderTok01') as t"))[0].t, 'DemoFolderTok01'); n++;
+for (const k of ['drive_apply', 'drive_folder:accepted']) { assert.equal((await q('select drive_folder_claim($1, $2) as t', [k, 'DemoFolderTok02']))[0].t, 'DemoFolderTok02'); n++; }
 
 // 接口层和页面接上了
 const worker = readFileSync('worker/src/index.ts', 'utf8');
