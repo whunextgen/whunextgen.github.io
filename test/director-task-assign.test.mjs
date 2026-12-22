@@ -93,4 +93,10 @@ const i6 = await assign(D.u, { person: A.p, project: U, note: '虚构：再下�
 await q('update project set active=false where id=$1', [U]); await tick(); eq((await item(i6)).status, 'cancelled');
 // 新任务不会批量下达
 eq(Number((await one("select count(*) c from director_task_item where task_id=$1 and assigned_by is null", [TK])).c), 0);
+// 五、改名任务（0663）：须挂本人负责的研究单元，改到合规自动完成
+const U2 = (await one("insert into project(code,name,owner_id,layer,parent_id,active,proposed,kind,checked_at) values('DEMO-T-02','虚构甲的论文',$1,'paper',$2,true,false,'project',now()) returning id", [A.u, T])).id;
+await assert.rejects(assign(D.u, { task: 'duty_unit_rename', person: A.p }), /不适用/); n++;
+const i7 = await assign(D.u, { task: 'duty_unit_rename', person: A.p, project: U2 });
+await q("update project set name='论文' where id=$1", [U2]); await tick(); eq((await item(i7)).status, 'open');
+await q("update project set name='多智能体协作中的错误传播机制研究' where id=$1", [U2]); await tick(); eq((await item(i7)).status, 'done');
 console.log(`director-task-assign: ${n} 项通过`);

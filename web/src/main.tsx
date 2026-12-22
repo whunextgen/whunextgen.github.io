@@ -176,7 +176,7 @@ function NoAccess() {
 export function LegacyPage({ route, shell }: { route: string; shell: ShellState }) {
   const { me, inTopic, hrNav } = shell;
   // 旧地址的换算在外壳里（useMoved），到这里的都是现行地址
-  const { navMe, canUse, current, home, reqId, resId, cardId, fundId, topicR, unitR, snapId, queryId, asmId, semCode, liveId, byR, motionId, arg, itemR, hrR, pettyId, taskId } = routeInfo(route, shell);
+  const { canUse, current, home, reqId, resId, cardId, fundId, topicR, unitR, snapId, queryId, asmId, semCode, liveId, byR, motionId, arg, itemR, hrR, pettyId, taskId } = routeInfo(route, shell);
   const page: ReactNode = liveId ? <LivePage id={liveId} me={me} />
     : motionId ? <MotionPage id={motionId} me={me} />
     : snapId ? <SnapshotPage id={snapId} />
@@ -195,7 +195,7 @@ export function LegacyPage({ route, shell }: { route: string; shell: ShellState 
     : current === '/budget-year' ? <BudgetYearPage me={me} year={byR?.[1] ?? ''} step={byR?.[2] ?? ''} query={byR?.[3] ?? ''} />
     : pettyId ? <PettyPage me={me} only={pettyId} />
     : taskId ? <Tasks me={me} only={taskId} />
-    : itemR && current === `/${itemR.item}` ? <ItemPage me={navMe} inTopic={inTopic} {...itemR} />
+    : itemR && current === `/${itemR.item}` ? <ItemPage me={me} inTopic={inTopic} {...itemR} />
     : current === '/promotion' ? <PromotionPage me={me} />
     : current === '/paper-post' ? <PaperPostPage me={me} seq={arg || undefined} />
     : current === '/parallel-report' ? <ParallelReportPage me={me} />

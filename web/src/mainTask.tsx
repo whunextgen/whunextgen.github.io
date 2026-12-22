@@ -100,7 +100,7 @@ export function MainTaskPage({ me }: { me: Me }) {
       { name: 'due', label: t('截止时间（北京时间，如 2026-12-28 18:00）') }, { name: 'note', label: t('说明（选填，写进私信）'), type: 'area', required: false }],
     run: (v) => rpc('director_task_assign', { task: v.task, person: v.person, user: null, project: v.project || null, due_at: v.due, note: v.note || null }) });
   const create = () => setAct({ title: t('新建单独下达的任务'), label: t('保存'), hint: t('这种任务不按身份类别批量下达，建好后点「下达给一个人」逐个下；完成与否由中心负责人在「各人的条目」里确认。'),
-    fields: [{ name: 'code', label: t('代码（小写字母、数字、下划线，如 unit_rename）') }, { name: 'title', label: t('任务标题') }, { name: 'detail', label: t('说明（成员在任务页看到）'), type: 'area', required: false },
+    fields: [{ name: 'code', label: t('代码（小写字母、数字、下划线，如 year_summary）') }, { name: 'title', label: t('任务标题') }, { name: 'detail', label: t('说明（成员在任务页看到）'), type: 'area', required: false },
       { name: 'overdue', label: t('逾期处理'), value: 'meet', options: [['meet', t('与布置人面谈（计入本学期逾期次数）')], ['none', t('不处理')]] }],
     run: (v) => rpc('director_task_create', { code: v.code, title: v.title, detail: v.detail || null, manual: true, overdue: v.overdue, cond: null }) });
   const people = director ? [...new Map(data.items.map((r) => [r.user_id, r.user_name])).entries()].sort((a, b) => String(a[1]).localeCompare(String(b[1]), 'zh')) : [];

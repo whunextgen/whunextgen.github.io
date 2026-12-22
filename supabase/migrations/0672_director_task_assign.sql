@@ -110,6 +110,8 @@ begin
     raise exception '% 已有一条没办完的「%」', nm, tk.title; end if;
   v := gen_random_uuid();
   insert into director_task_item (id, task_id, key, user_id, project_id, obj_id, due_at, note, assigned_by) values (v, tk.id, 'assign:' || v, uid, p_project, p_project, due, nt, app_uid());
+  -- 对这个人不成立的（如改名任务没挂本人负责的研究单元），下一轮就会撤销，当场拦下
+  if not dtask_item_valid(v) then raise exception '「%」对%不适用：研究单元按命名规矩改名的，须选本人负责的研究单元', tk.title, nm; end if;
   if not dtask_item_valid(v) then raise exception '「%」下达不成：须指明本人负责、在办的研究单元', tk.title; end if;
   if dtask_item_done(v) is not null then raise exception '% 已经完成「%」，不用下达', nm, tk.title; end if;
   insert into audit_log (actor, action, entity, entity_id, detail, via)

@@ -8644,7 +8644,7 @@ export const EN: Record<string, string> = {
   "说明（选填，写进私信）": "Note (optional, included in the message)",
   "新建单独下达的任务": "New individual task",
   "这种任务不按身份类别批量下达，建好后点「下达给一个人」逐个下；完成与否由中心负责人在「各人的条目」里确认。": "These tasks are never sent out by category. After creating one, use “Assign to one person”. The Director marks completion under each person’s items.",
-  "代码（小写字母、数字、下划线，如 unit_rename）": "Code (lowercase letters, digits, underscores, e.g. unit_rename)",
+  "代码（小写字母、数字、下划线，如 year_summary）": "Code (lowercase letters, digits, underscores, e.g. year_summary)",
   "与布置人面谈（计入本学期逾期次数）": "Meet the assigner (counts towards this semester’s overdue total)",
   "单独下达": "Individual",
   "下达时定": "Set on assignment",
