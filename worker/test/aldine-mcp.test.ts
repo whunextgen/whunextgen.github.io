@@ -35,6 +35,7 @@ let tokN = 0;
 const drive: DriveOps = {
   put: async (key, folder, name, b) => { const t = `DemoTok${String(++tokN).padStart(4, '0')}`; driveLog.push(`put ${folder} ${name} ${b.byteLength} ${t}`); return t; },
   retire: async (t) => { driveLog.push(`retire ${t}`); return 'ok'; },
+  drop: async (t) => { driveLog.push(`drop ${t}`); return true; },
   share: async (t) => { driveLog.push(`share ${t}`); return 'ok'; },
   later: async (p) => { await p.catch(() => null); },
 };
@@ -276,6 +277,8 @@ const post = (path: string, body: FormData | Uint8Array) => new Request(`${SITE}
   ok(link.startsWith('/api/file?t='), '只读令牌也能取下载链接');
   const f = await tokenFileRoutes(new Request(`${SITE}${link}`), new URL(`${SITE}${link}`), deps, await who(roA), {});
   ok(f.status === 200 && (await f.text()).startsWith('file DemoTok'), '凭令牌下载'); }
+// 交稿时读到的提交当场记下（0676）：不等每日巡检，「本期推进」就不再是 0
+{ const rows = await run(A, 'select commits from api.unit_progress where project_id = $1', [unit]); ok(Number(rows[0]?.commits) > 0, '交稿当场记下 Aldine 提交', JSON.stringify(rows)); }
 // 浏览器那条路照旧：不是本站页面来的写请求拒绝
 { const r = await fileRoutes(post('/api/snapshot-aldine', form()), new URL(`${SITE}/api/snapshot-aldine`), deps, A, {}, false);
   ok(r?.status === 403, '浏览器的写请求仍须来自本站页面'); }
