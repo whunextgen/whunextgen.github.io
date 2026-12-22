@@ -2548,9 +2548,12 @@ async function extractQueries(env: Env) {
 // 姓名清单由 feedback_todo 只给实际出现在正文、页面标题和页面路径里的姓名，不再整份通讯录下发。
 export function feedbackIssue(f: {
   seq: number; body: string; page: string | null; page_title: string | null; created_at: string | Date;
-  submitter?: string | null; owner_label?: string | null; owner_login?: string | null; names?: string[] | null;
+  submitter?: string | null; owner_label?: string | null; owner_login?: string | null; names?: string[] | string | null;
 }, origin = SITE) {
-  const names = (f.names ?? []).map((n) => String(n ?? '').trim()).filter((n) => n.length >= 2).sort((a, b) => b.length - a.length);
+  // null 是查过、没有要隐去的姓名；缺这一列或还原不成姓名数组的，一律不生成议题（议题是公开的，宁可不发也不带姓名发出去）
+  const list = f.names === null ? [] : pgArray(f.names);
+  if (!Array.isArray(list) || list.some((n) => n !== null && typeof n !== 'string')) throw new Error('姓名清单读不出来，未转议题');
+  const names = (list as (string | null)[]).map((n) => String(n ?? '').trim()).filter((n) => n.length >= 2).sort((a, b) => b.length - a.length);
   const hide = (s: string) => names.reduce((t, n) => t.split(n).join('某成员'), s);
   const first = hide(f.body.trim().split('\n')[0]).slice(0, 50);
   const at = new Date(new Date(f.created_at).getTime() + 8 * 3600e3).toISOString().slice(0, 16).replace('T', ' ');
@@ -3004,17 +3007,19 @@ export async function healthCheck(env: Env, run: Run = pgRun(env)): Promise<[Rec
   return [out, out.ok ? 200 : 503];
 }
 
-async function feedbackSync(env: Env) {
-  const todo = await withUser(env, null, (sql) => sql`select id, seq, body, page, page_title, created_at, owner_label, owner_login, submitter, names from public.feedback_todo()`).catch(() => []);
+export async function feedbackSync(env: Env, run: Run = pgRun(env), go: typeof fetch = fetch) {
+  const todo = await run(null, 'select id, seq, body, page, page_title, created_at, owner_label, owner_login, submitter, names from public.feedback_todo()', [])
+    .catch((e) => { console.error('反馈待转议题', e); return [] as any[]; });
   if (!todo.length) return;
   for (const f of todo) {
     let num: number | null = null; let url: string | null = null; let err: string | null = null;
     if (!env.GITHUB_ISSUE_TOKEN || !env.GITHUB_ISSUE_REPO || !/^[\w.-]+\/[\w.-]+$/.test(env.GITHUB_ISSUE_REPO)) err = '未配置反馈转议题的仓库或令牌';
     else {
-      const r = await feedbackPostIssue(env, f as any);
+      // 一条出错只记在这一条上（last_error，10 分钟后重试），不影响后面的
+      const r = await feedbackPostIssue(env, f as any, go).catch((e) => ({ num: null, url: null, err: String(e?.message ?? e).slice(0, 200) }));
       num = r.num; url = r.url; err = r.err;
     }
-    await withUser(env, null, (sql) => sql`select public.feedback_issue_save(${f.id}::uuid, ${num}, ${url}, ${err})`).catch((e) => console.error('存反馈结果', e));
+    await run(null, 'select public.feedback_issue_save($1::uuid, $2::text::int, $3::text, $4::text)', [f.id, num === null ? null : String(num), url, err]).catch((e) => console.error('存反馈结果', e));
   }
 }
 
@@ -3127,7 +3132,7 @@ async function feishu(path: string, init: RequestInit) {
 }
 
 // 连接不取类型表，数组列回来是 {a,b} 这样的字符串，这里还原成数组
-const ARRAY_OIDS = new Set([1000, 1005, 1007, 1009, 1015, 1016, 1182, 1231, 2951]);
+const ARRAY_OIDS = new Set([1000, 1003, 1005, 1007, 1009, 1015, 1016, 1021, 1022, 1115, 1182, 1185, 1231, 2951]);
 export function pgArray(v: unknown): unknown {
   if (typeof v !== 'string' || v[0] !== '{' || v[v.length - 1] !== '}') return v;
   const out: (string | null)[] = [];
@@ -3153,7 +3158,14 @@ function fixArrays<R extends Record<string, unknown>>(rows: R[] & { columns?: { 
   return rows.map((r) => { const o: Record<string, unknown> = { ...r }; for (const c of cols) o[c] = pgArray(o[c]); return o as R; });
 }
 
-const PG_TYPES = { date: { to: 1082, from: [1082], serialize: (x: unknown) => (x instanceof Date ? x.toISOString().slice(0, 10) : String(x)), parse: (x: string) => x } };
+// 数组列在驱动这一层就还原，withUser 里直接写 sql`…` 的查询也拿到数组（此前只有 run 和读视图的路径经 fixArrays 还原，
+// feedbackSync 拿到的是字符串 {甲,乙}，每一轮都报错，反馈转不成议题）。写入时已是文本的原样交给数据库
+const pgArrayText = (x: unknown) => Array.isArray(x)
+  ? `{${x.map((v) => v == null ? 'NULL' : `"${String(v).replace(/["\\]/g, '\\$&')}"`).join(',')}}` : String(x);
+export const PG_TYPES = {
+  array: { to: 1009, from: [...ARRAY_OIDS], serialize: pgArrayText, parse: (x: string) => pgArray(x) as any },
+  date: { to: 1082, from: [1082], serialize: (x: unknown) => (x instanceof Date ? x.toISOString().slice(0, 10) : String(x)), parse: (x: string) => x },
+};
 // 自建时的共用连接池（PG_POOL_URL）：进程内只建一个，请求和定时任务都从这里取连接，用完不关
 let sharedPool: { url: string; sql: postgres.Sql } | null = null;
 function pgClient(env: Env) {

@@ -1,7 +1,8 @@
 // 反馈转 GitHub issue：标题带编号和第一行，正文写身份类别、「轮转分派」和页面，不写姓名（0651）
-import { feedbackIssue, feedbackPostIssue } from '../src/index.ts';
+import postgres from 'postgres';
+import { feedbackIssue, feedbackPostIssue, feedbackSync, PG_TYPES } from '../src/index.ts';
 let bad = 0, n = 0; const ok = (c: unknown, name: string, extra = '') => { n++; if (!c) { bad++; console.log('FAIL', name, extra); } };
-const base = { seq: 7, body: '双选页的筛选点了没反应\n第二行细节', page: '#/select', page_title: '双选', created_at: '2026-11-26T02:30:00Z' };
+const base = { seq: 7, body: '双选页的筛选点了没反应\n第二行细节', page: '#/select', page_title: '双选', created_at: '2026-11-26T02:30:00Z', names: null };
 const i = feedbackIssue({ ...base, submitter: '成员', owner_label: '轮转分派', names: ['成员甲', '示例甲'] });
 ok(i.title === '[反馈 #7] 双选页的筛选点了没反应', '标题', i.title);
 ok(i.body.includes('**提交人**：成员') && !i.body.includes('成员甲'), '提交人只写身份类别，不写姓名', i.body);
@@ -66,6 +67,28 @@ ok(!('assignees' in feedbackIssue({ ...base, owner_label: '资源申领', owner_
   await assistReassignSync(env, run as any, go as any);
   ok(reqs.length === 2 && reqs[0].method === 'PATCH' && reqs[0].url === 'https://api.github.com/repos/example/repo/issues/51' && JSON.stringify(reqs[0].body) === '{"assignees":["octo-a"]}', '改派用 PATCH 整体替换指派', JSON.stringify(reqs));
   ok(saved[0][0] === 'r1' && saved[0][1] === null && saved[1][0] === 'r2' && /没有接受/.test(String(saved[1][1])), 'GitHub 接受的记成功，没接受的记原因', JSON.stringify(saved));
+}
+// 库里的 text[] 在驱动层还原成数组；还原不了的不转议题，不带姓名发出去
+{
+  const c = postgres('postgres://demo@127.0.0.1:1/demo', { fetch_types: false, prepare: false, types: PG_TYPES });
+  const parse = c.options.parsers[1009] as any, ser = c.options.serializers[1009] as any;
+  ok(JSON.stringify(parse('{成员甲,"成员 乙",NULL}')) === '["成员甲","成员 乙",null]' && JSON.stringify(parse('{}')) === '[]', '驱动把 text[] 还原成数组', JSON.stringify(parse('{成员甲}')));
+  ok(ser('{a,b}') === '{a,b}' && ser(['a', 'x"y']) === '{"a","x\\"y"}', '写入数组：文本原样，数组转成数组文本', ser(['a', 'x"y']));
+  const s = feedbackIssue({ ...base, body: '成员甲 和 成员乙', names: '{成员甲,成员乙}' });
+  ok(!/成员[甲乙]/.test(s.title + s.body), '姓名清单是数组文本时照样隐去', s.body);
+  const throws = (names: any) => { try { feedbackIssue({ ...base, body: '成员甲', names }); return false; } catch (e) { return !/成员甲/.test(String(e)); } };
+  ok(throws('成员甲') && throws('{成员甲') && throws(undefined) && throws({ a: 1 }) && throws([{ name: '成员甲' }]), '姓名清单读不出来时不生成议题，报错里不带姓名');
+
+  const env = { GITHUB_ISSUE_TOKEN: 't', GITHUB_ISSUE_REPO: 'example/repo' } as any;
+  const saved: any[][] = [], sent: string[] = [];
+  const run = async (_u: string | null, sql: string, params: unknown[]) => {
+    if (sql.includes('feedback_todo')) return [{ ...base, id: 'f1', body: '成员甲 提的', names: '成员甲' }, { ...base, id: 'f2', body: '成员乙 提的', names: '{成员乙}' }];
+    saved.push(params); return [];
+  };
+  const go = async (_url: string, init: any) => { sent.push(init.body); return { ok: true, status: 201, json: async () => ({ number: 44, html_url: 'https://github.com/example/repo/issues/44' }) } as any; };
+  await feedbackSync(env, run as any, go as any);
+  ok(sent.length === 1 && !/成员[甲乙]/.test(sent[0]), '读不出姓名清单的一条不发，后面的照常发', sent.join('|'));
+  ok(saved[0][0] === 'f1' && saved[0][1] === null && /姓名清单/.test(saved[0][3]) && saved[1][0] === 'f2' && saved[1][1] === '44' && saved[1][3] === null, '没发的记原因，发了的记编号', JSON.stringify(saved));
 }
 console.log(bad ? `feedback: ${bad}/${n} failed` : `feedback: all passed (${n})`);
 if (bad) process.exit(1);
