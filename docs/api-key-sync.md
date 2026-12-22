@@ -34,7 +34,16 @@
 
 ### 停滞暂停
 
-研究单元停滞（已结束的一期没有达到「有推进」：双周表、Aldine 提交、专题会讨论三项）的，中台每小时判定一次：`unit_key_op` 里这个研究单元的 `api_quota` 返回 0.01，并登记一张 `quota` 单（已有未办的不重复登记，单子上读到的 `api_quota` 是实时值）。机器人照常办 `quota`，把 key 上限改成 0.01，低于已用，key 就用不了。研究单元恢复有推进后，中台再登记一张 `quota` 单，`api_quota` 回到真实累计额度，照常改回即可。机器人不用改程序。
+研究单元停滞（已结束的一期没有达到「有推进」：双周表、Aldine 提交、专题会讨论三项）的，中台每小时判定一次：`unit_key_op` 里这个研究单元的 `api_quota` 返回 0.01，并登记一张 `quota` 单（已有未办的不重复登记，单子上读到的 `api_quota` 是实时值）。机器人照常办 `quota`，把 key 上限改成 0.01，低于已用，key 就用不了。研究单元恢复有推进后，中台再登记一张 `quota` 单，`api_quota` 回到真实累计额度，照常改回即可。
+
+**办成的标准是平台上的上限真的改了（0675）。** 机器人须做到：
+
+1. 先在平台上改 `current_key_id`（没有就用 `key_id`）这把 key 的上限，再从平台读回这把 key 现在的上限；读回的数等于 `api_quota` 才报 `ok: true`，并把读回的数填进 `applied`。
+2. 找不到这把 key、没有 key 编号、对账被跳过、平台报错的，一律报 `ok: false` 写明原因。中台登记着 key（`key_tail` 或 `current_key_id` 不为空，或 `unit_api_key` 的 `has_key` 为真）而机器人自己的记录里没有的，按没办成报，不能报「没有 key，已办结」。
+3. 没有 `current_key_id` 的，用 `key_tail` 在平台上找到这把 key，确认后调 `set_unit_key_id` 补登编号，再办这张单。尾号对上不止一把的，报 `ok: false`，由资源岗补登。
+4. 同一个研究单元失败后，中台下一个整点会重新登记一张新单（至多 `stop_retry_max` 次，默认 3），照常办即可。
+
+中台一侧的核对：报 `ok: true` 但 `note` 是「没有 key」而中台登记着 key 的，或停滞期间 `applied` 高于 0.01 的，按没办成记，并重试；重试用完，或单子超过 `stop_key_hours` 小时（默认 6）没人办的，提醒资源岗并进待办。
 
 这不同于 `paused`（资源岗的「暂停对账」，`unit_key_off`）：停滞暂停不删 key，也不停对账。`unit_api_key` 也有 `paused_stalled`、`quota_total` 两列，其 `api_quota` 仍是真实累计额度。
 
@@ -56,7 +65,7 @@
 
 `call_action`，`action: "set_unit_key_id"`，参数 `project`、`key_id`：只登记平台上的 key 编号（换 key 时用）。
 
-`call_action`，`action: "finish_unit_key_op"`，参数 `id`、`ok`（true / false）、`note`（没办成时写明原因）。
+`call_action`，`action: "finish_unit_key_op"`，参数 `id`、`ok`（true / false）、`note`（没办成时写明原因）、`applied`（调额度单填：从平台读回的这把 key 现在的上限，数字，按 `api_unit` 计价；选填，旧程序不填照收）。
 
 - 办成就报 `ok: true`；办不成的报 `ok: false` 写原因，中台回告发起人和负责人，并提醒资源岗、进资源岗待办。
 
@@ -76,6 +85,6 @@
 2. 读 `resource` 里 `kind = "api"` 的资源，逐个读平台上的账户余额，调 `report_resource_balance` 回写。
 3. 报一次心跳 `sync_heartbeat("apikey", …)`。
 
-办不成的都要报 `ok: false` 并写清原因，不要留着重试；研究单元负责人改了再换，中台会重新登记。同一个研究单元同时只有一项未办完的新建或删除，调额度上限另算，所以一轮里这两类各至多一条。
+办不成的都要报 `ok: false` 并写清原因，不要留着重试；停滞暂停、恢复的调额度单由中台每小时重新登记，其余的研究单元负责人改了再换，中台会重新登记。同一个研究单元同时只有一项未办完的新建或删除，调额度上限另算，所以一轮里这两类各至多一条。
 
 每一轮都要能重复执行：上一次已经办好、只是没来得及报回的，再读一次操作单会发现它仍是 `open`（`set_unit_key` 已经存过的 key 会办结 `create`），按上面的办法报一次即可，不要重复建 key。

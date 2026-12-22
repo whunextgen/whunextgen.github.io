@@ -89,7 +89,7 @@ export function PeriodProgress({ p, period, periodNo, bw, seminar, onOpen, child
 }) {
   const items: { k: ProgressItem; label: string; on: boolean | null; sub?: string; right: string }[] = [
     { k: 'biweekly', label: t('双周表'), on: p.biweekly, right: p.biweekly ? t('已登记') : bw?.open ? t('今天登记') : t('未登记') },
-    { k: 'aldine', label: t('Aldine 提交'), on: p.bound ? p.commits > 0 : false, sub: p.commits > 0 ? who(p.authors) : !p.bound ? t('未绑定 Aldine 项目，本期无法算有推进') : undefined,
+    { k: 'aldine', label: t('Aldine 提交'), on: p.bound ? p.commits > 0 : false, sub: p.commits > 0 ? who(p.authors) : !p.bound ? t('未绑定 Aldine 项目，本期无法算有推进') : t('从 Aldine 交阶段稿时当场记下，其余每天读一次'),
       right: p.bound ? t('{n} 次', { n: p.commits }) : t('未绑定') },
     { k: 'seminar', label: t('专题会讨论'), on: p.seminars === 0 ? null : p.discussed, sub: p.seminars === 0 ? t('本期没有研讨会，不计') : seminar,
       right: p.seminars === 0 ? '' : p.discussed ? t('已讨论') : t('未讨论') },

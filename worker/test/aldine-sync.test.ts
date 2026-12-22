@@ -21,7 +21,7 @@ ok(parseComments({ comments: [{ id: 'c1', status: 'resolved', replies: [{ author
 
 // ---------- 假的 Aldine：MCP 走 JSON-RPC（有的回 SSE），可要求 Bearer 令牌 ----------
 type Call = { name: string; args: any };
-function fakeAldine(opt: { refuse?: number; tools?: any[]; templateBad?: boolean } = {}) {
+function fakeAldine(opt: { refuse?: number; tools?: any[]; templateBad?: boolean; owner?: string } = {}) {
   const calls: Call[] = []; const seen: string[] = [];
   const reply = (id: number, result: unknown, sse = false) => sse
     ? new Response(`event: message\ndata: ${JSON.stringify({ jsonrpc: '2.0', id, result })}\n\n`, { headers: { 'content-type': 'text/event-stream', 'mcp-session-id': 'sess-1' } })
@@ -30,6 +30,7 @@ function fakeAldine(opt: { refuse?: number; tools?: any[]; templateBad?: boolean
   const svc = { fetch: async (req: Request) => {
     const u = new URL(req.url); const p = u.pathname.replace(/^\/nas\/aldine/, '');
     seen.push(`${req.method} ${p}`);
+    if (opt.owner && /^\/api\/projects\/[a-z0-9]+$/.test(p)) return new Response(JSON.stringify({ ownerName: opt.owner }), { headers: { 'content-type': 'application/json' } });
     if (p !== '/mcp') return new Response('{}', { status: 404 });
     if (opt.refuse) return new Response('{}', { status: opt.refuse });
     ok(/aldine_session=sid-1/.test(req.headers.get('cookie') ?? '') && !req.headers.get('authorization'), 'MCP 只带登录会话');
@@ -87,7 +88,14 @@ const fakeRun = (ops: any[]) => {
   const f4 = f.done.find((d) => d[0] === 4)!;
   ok(f4[1] === false && /没有登记邮箱/.test(String(f4[3])) && f4[4] === true, '没有邮箱：终态失败');
   ok(a.calls.some((c) => c.name === 'list_comments') && f.synced[0]?.[0] === 'q0' && f.synced[0]?.[1] === true && f.synced[0]?.[3] === '已改', '经 list_comments 读回解决和回复');
-  ok(a.seen.includes('POST /mcp') && !a.seen.some((x) => /\/api\/projects/.test(x)), '只走 MCP，不调猜的 REST 路径');
+  ok(a.seen.includes('POST /mcp') && !a.seen.some((x) => /\/api\//.test(x) && !/^GET \/api\/projects\/[a-z0-9]+$/.test(x)), '写入只走 MCP；REST 只读一次项目（看所有者），不调猜的路径');
+}
+// 一之二、要加的人就是项目在 Aldine 上的所有者：本来就能打开，算办成，不报失败（0676）
+{
+  resetShareToolCache();
+  const a = fakeAldine({ owner: '虚构甲' }), f = fakeRun(mkOps().slice(1, 2));
+  await aldineSync(f.run, loginWith(a.svc), SITE);
+  ok(f.done[0]?.[1] === true && JSON.parse(String(f.done[0]?.[2])).via === 'owner' && !a.calls.some((c) => c.name === 'share_project'), '所有者不用加', JSON.stringify(f.done));
 }
 // 二、有共享工具的用它；模板不认的把可用清单记下
 {
