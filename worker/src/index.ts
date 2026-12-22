@@ -102,7 +102,7 @@ export const RPC: Record<string, [string, string][]> = {
   set_person_site: [['person', 'uuid'], ['slug', 'text'], ['name_en', 'text']],
   set_nas_path: [['project', 'uuid'], ['path', 'text']],
   contact_change_done: [['id', 'bigint']],
-  // x 线（0594）：网站回读的待核对点「已核对」，note 可不填
+  // 网站回读（0686）的待核对点「已核对」，note 可不填
   site_drift_done: [['id', 'uuid'], ['note', 'text']], site_drift_link: [['id', 'uuid']], retry_calendar: [['session', 'uuid']],
   // 联动修补第二轮 j 线（0461）：人员经费排布核对后不需要排布
   payroll_check_done: [['id', 'uuid'], ['note', 'text']],
