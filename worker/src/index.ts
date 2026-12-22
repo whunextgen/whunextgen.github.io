@@ -318,6 +318,7 @@ export const RPC: Record<string, [string, string][]> = {
   submit_motion: [['title', 'text'], ['category', 'text'], ['body', 'text'], ['link', 'text'], ['subjects', 'uuid[]'], ['urgent', 'boolean'], ['mtype', 'text'], ['parent', 'uuid'], ['ref_kind', 'text'], ['ref_id', 'uuid'], ['two_thirds', 'boolean']],
   second_motion: [['id', 'uuid']],
   withdraw_motion: [['id', 'uuid']],
+  motion_director_pass: [['id', 'uuid'], ['note', 'text']],
   // 0380：决议执行人（中心助理、中心负责人指定或改派）；任务负责人报进度（决议执行进度从任务回填）
   assign_motion_executor: [['motion', 'uuid'], ['user', 'uuid'], ['due', 'date'], ['note', 'text']],
   task_progress: [['task', 'uuid'], ['note', 'text']],
