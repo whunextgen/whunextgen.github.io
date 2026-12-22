@@ -72,7 +72,7 @@ export const VIEWS = new Set(['hr_summary','hr_mail_tpl','hr_interview_opportuni
   'notice_return', 'site_setting',
   // 联动修补第二轮 j 线（0460–0461）：人员经费排布待核对、收款信息读取记录
   'payroll_check', 'hr_private_read',
-  'project_member', 'topic_direct_legacy', 'people_pick', 'person_pick', 'project_cap', 'cap_request', 'budget_shift', 'project_asset', 'topic_asset', 'line_item', 'project_allocation', 'year_check', 'rule_lookup', 'reimb_ask', 'task', 'task_step', 'promotion', 'promotion_setting', 'group_notice_log', 'promotion_of_achievement', 'promotion_navigation', 'promotion_file', 'paper_post', 'paper_support', 'paper_post_setting', 'hf_account', 'parallel_report', 'parallel_report_option', 'milestone', 'achievement', 'motion_progress',
+  'project_member', 'topic_direct_legacy', 'people_pick', 'person_pick', 'project_cap', 'cap_request', 'budget_shift', 'project_asset', 'topic_asset', 'line_item', 'project_allocation', 'year_check', 'rule_lookup', 'reimb_ask', 'task', 'task_step', 'promotion', 'promotion_setting', 'group_notice_log', 'promotion_of_achievement', 'promotion_navigation', 'promotion_file', 'calendar_failed', 'paper_post', 'paper_support', 'paper_post_setting', 'hf_account', 'parallel_report', 'parallel_report_option', 'milestone', 'achievement', 'motion_progress',
   'feedback_issue_failed', 'release', 'rule_param', 'task_type',
   // 反馈轮转分派（0651）：轮转池、助理岗名单、改派
   'feedback_rotation', 'assist_post', 'assist_reassign',
@@ -103,7 +103,7 @@ export const RPC: Record<string, [string, string][]> = {
   set_nas_path: [['project', 'uuid'], ['path', 'text']],
   contact_change_done: [['id', 'bigint']],
   // x 线（0594）：网站回读的待核对点「已核对」，note 可不填
-  site_drift_done: [['id', 'uuid'], ['note', 'text']], site_drift_link: [['id', 'uuid']],
+  site_drift_done: [['id', 'uuid'], ['note', 'text']], site_drift_link: [['id', 'uuid']], retry_calendar: [['session', 'uuid']],
   // 联动修补第二轮 j 线（0461）：人员经费排布核对后不需要排布
   payroll_check_done: [['id', 'uuid'], ['note', 'text']],
   // 平行投稿报备（0277）：成员提交、受理前修改（已退回的改完即重新提交）、撤回；科研助理和中心负责人受理登记或退回
@@ -1012,13 +1012,118 @@ const json = (data: unknown, status = 200, headers: Record<string, string> = {})
 
 // 标志图在飞书里的图片标识，本进程内上传一次后记住
 const markKeys: { red?: string; white?: string } = {};
-// 飞书会议自动签到：按会议号查飞书会议，读参会的飞书用户和录制，交给数据库对上中台账号签到
-async function zoomToken(env: Env) {
-  if (!env.ZOOM_ACCOUNT_ID || !env.ZOOM_CLIENT_ID || !env.ZOOM_CLIENT_SECRET) return null;
-  const r = await fetch(`https://zoom.us/oauth/token?grant_type=account_credentials&account_id=${encodeURIComponent(env.ZOOM_ACCOUNT_ID)}`, {
-    method: 'POST', headers: { authorization: `Basic ${btoa(`${env.ZOOM_CLIENT_ID}:${env.ZOOM_CLIENT_SECRET}`)}` } }).then((x) => x.json() as Promise<any>).catch(() => null);
-  return r?.access_token ? String(r.access_token) : null;
+// Zoom 的服务端应用凭证（0685）：取不到时说清是没配、无效还是权限不够；网络不通、Zoom 自己出错的 kind 为空，不告警
+export type ZoomFail = { kind: 'missing' | 'expired' | 'forbidden' | null; detail: string };
+export async function zoomToken(env: Pick<Env, 'ZOOM_ACCOUNT_ID' | 'ZOOM_CLIENT_ID' | 'ZOOM_CLIENT_SECRET'>, go: typeof fetch = fetch): Promise<{ token: string } | ZoomFail> {
+  if (!env.ZOOM_ACCOUNT_ID || !env.ZOOM_CLIENT_ID || !env.ZOOM_CLIENT_SECRET) return { kind: 'missing', detail: '未配置 Zoom 的服务端应用凭证' };
+  const res = await go(`https://zoom.us/oauth/token?grant_type=account_credentials&account_id=${encodeURIComponent(env.ZOOM_ACCOUNT_ID)}`, {
+    method: 'POST', headers: { authorization: `Basic ${btoa(`${env.ZOOM_CLIENT_ID}:${env.ZOOM_CLIENT_SECRET}`)}` } }).catch(() => null);
+  if (!res) return { kind: null, detail: '连不上 Zoom' };
+  const j = await res.json().catch(() => null) as any;
+  if (j?.access_token) return { token: String(j.access_token) };
+  const detail = `取 Zoom 凭证时返回 ${res.status}：${String(j?.reason ?? j?.error ?? '').slice(0, 80)}`;
+  return { kind: res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429 ? 'expired' : null, detail };
 }
+// Zoom 接口的报错归类：124 是令牌无效；4700、4711 和提到 scope、permission 的是权限不够；其余（会议不存在、限流、出错）不算凭证的问题
+export function zoomFail(status: number | null, j: any): ZoomFail {
+  const code = Number(j?.code ?? 0), msg = String(j?.message ?? '');
+  const detail = status === null ? '连不上 Zoom' : `Zoom 返回 ${j?.code ?? status}：${msg.slice(0, 120)}`;
+  if (status === null || status === 429 || status >= 500) return { kind: null, detail };
+  if (code === 4700 || code === 4711 || /scope|permission/i.test(msg)) return { kind: 'forbidden', detail };
+  if (code === 124 || status === 401) return { kind: 'expired', detail };
+  return { kind: status === 403 ? 'forbidden' : null, detail };
+}
+// 会议实例编号放进地址里：以 / 开头或含 // 的要编码两次（Zoom 的规定）
+export const zoomUuidPath = (uuid: string) => /^\/|\/\//.test(uuid) ? encodeURIComponent(encodeURIComponent(uuid)) : encodeURIComponent(uuid);
+export type ZoomEvent = { event_id: string; zoom_id: string; from_ts: number | string; to_ts: number | string };
+// 一场会在 Zoom 上的数据（0685）：先列出这个会议号历次开会的实例编号，由数据库认出属于这一场的（zoom_instance_claim），只读这几次；
+// 应用没有列实例的权限时退回按会议号读，但只认这场会时段以内的，别场的不混进来
+export function zoomReader(token: string, run: Run, go: typeof fetch = fetch) {
+  const get = async (path: string) => {
+    const r = await go(`https://api.zoom.us/v2${path}`, { headers: { authorization: `Bearer ${token}` } }).catch(() => null);
+    return { status: r ? r.status : null, ok: !!r?.ok, j: r ? await r.json().catch(() => null) as any : null };
+  };
+  const inWindow = (t: ZoomEvent, at: unknown) => { const s = Date.parse(String(at ?? '')) / 1000; return Number.isFinite(s) && s >= Number(t.from_ts) && s <= Number(t.to_ts); };
+  // uuids 为 null：列不出实例，按会议号读
+  const instances = async (t: ZoomEvent): Promise<{ uuids: string[] | null; fail: ZoomFail | null }> => {
+    const r = await get(`/past_meetings/${encodeURIComponent(t.zoom_id)}/instances`);
+    const list = r.ok && Array.isArray(r.j?.meetings) ? r.j.meetings.map((x: any) => ({ uuid: String(x?.uuid ?? ''), start_time: String(x?.start_time ?? '') })) : [];
+    const [row] = await run(null, 'select public.zoom_instance_claim($1::uuid, $2::text::jsonb) as uuids', [t.event_id, JSON.stringify(list)]);
+    const uuids = ((typeof row?.uuids === 'string' ? pgArray(row.uuids) : row?.uuids) ?? []) as string[];
+    if (r.ok || uuids.length) return { uuids, fail: null };
+    return { uuids: null, fail: zoomFail(r.status, r.j) };
+  };
+  const save = (t: ZoomEvent, uuid: string, people: { name: string; email: string }[] | null, text: string | null) =>
+    run(null, 'select public.zoom_instance_save($1::uuid, $2, $3::text::jsonb, $4)', [t.event_id, uuid, people ? JSON.stringify(people) : null, text]);
+  const participants = async (t: ZoomEvent, key: string, windowed: boolean) => {
+    const out: { name: string; email: string }[] = []; let next = '';
+    for (let i = 0; i < 10; i++) {
+      const r = await get(`/report/meetings/${key}/participants?page_size=300${next ? `&next_page_token=${encodeURIComponent(next)}` : ''}`);
+      if (!r.ok || !Array.isArray(r.j?.participants)) return { out: null, fail: zoomFail(r.status, r.j) };
+      for (const p of r.j.participants) if (!windowed || inWindow(t, p?.join_time)) out.push({ name: String(p?.name ?? ''), email: String(p?.user_email ?? '') });
+      next = String(r.j.next_page_token ?? ''); if (!next) break;
+    }
+    return { out, fail: null };
+  };
+  // 散会后：参会人（名字、邮箱）和云录制链接
+  const attendance = async (t: ZoomEvent, wantRecording: boolean) => {
+    const inst = await instances(t);
+    const names: string[] = [], emails: string[] = []; let link: string | null = null; let fail: ZoomFail | null = null;
+    if (inst.uuids && !inst.uuids.length) return { names, emails, link, fail, note: 'Zoom 上还没有找到这场会的开会记录' };
+    for (const uuid of inst.uuids ?? [null]) {
+      const key = uuid === null ? encodeURIComponent(t.zoom_id) : zoomUuidPath(uuid);
+      const p = await participants(t, key, uuid === null);
+      if (p.fail) { fail ??= p.fail; continue; }
+      if (uuid !== null) await save(t, uuid, p.out, null);
+      for (const x of p.out!) { names.push(x.name); emails.push(x.email); }
+      if (wantRecording && !link) {
+        const rec = await get(`/meetings/${key}/recordings`);
+        if (rec.ok && rec.j?.share_url && (uuid !== null || inWindow(t, rec.j.start_time))) link = String(rec.j.share_url);
+      }
+    }
+    const note = fail ? `${fail.detail}${fail.kind === 'forbidden' ? '（确认应用有读会议报告的权限、账号为付费版）' : ''}`
+      : `Zoom 参会 ${new Set(names).size} 人${link ? '，已挂上云录制' : ''}${inst.uuids ? '' : '（应用列不出历次开会，按会议号和时段读的）'}`;
+    return { names, emails, link, fail, note };
+  };
+  // 逐字稿：这场会名下每一次的都要，按开会先后接起来
+  const transcript = async (t: ZoomEvent): Promise<{ body: string | null; note: string; fail: ZoomFail | null }> => {
+    const inst = await instances(t);
+    if (inst.uuids && !inst.uuids.length) return { body: null, note: 'Zoom 上还没有找到这场会的开会记录', fail: null };
+    const parts: string[] = []; let note = ''; let fail: ZoomFail | null = null; let broken = false;
+    for (const uuid of inst.uuids ?? [null]) {
+      const rec = await get(`/meetings/${uuid === null ? encodeURIComponent(t.zoom_id) : zoomUuidPath(uuid)}/recordings`);
+      if (!rec.ok) { const f = zoomFail(rec.status, rec.j); note = f.detail; if (f.kind) fail ??= f; if (rec.status !== 404) broken = true; continue; }
+      if (uuid === null && !inWindow(t, rec.j?.start_time)) { note = '这个会议号最近一次云录制不是这一场的'; continue; }
+      const f = ((rec.j?.recording_files ?? []) as { file_type?: string; download_url?: string }[]).find((x) => x.file_type === 'TRANSCRIPT' && x.download_url);
+      if (!f) { note = 'Zoom 云录制还没有生成逐字稿（须在 Zoom 设置里开启音频转写）'; broken = true; continue; }
+      const d = await go(f.download_url!, { headers: { authorization: `Bearer ${token}` } }).catch(() => null);
+      if (!d?.ok) { note = `下载 Zoom 逐字稿失败 ${d?.status ?? ''}`; broken = true; continue; }
+      const text = vttToText(await d.text());
+      if (uuid !== null) await save(t, uuid, null, text);
+      if (text) parts.push(text);
+    }
+    // 有一次没取到的先不交，下次再试，免得只整理了半场
+    return broken || !parts.length ? { body: null, note: note || '逐字稿是空的', fail } : { body: parts.join('\n'), note: '', fail: null };
+  };
+  return { attendance, transcript };
+}
+async function zoomAlert(run: Run, eventId: string, f: ZoomFail | null) {
+  if (f?.kind) await run(null, 'select public.zoom_credential_alert($1::uuid, $2, $3)', [eventId, f.kind, f.detail]).catch((e) => console.error('提醒 Zoom 凭证', e));
+}
+// 正则的飞书应用凭证（0685）：取到、取不到都报给数据库，取不到超过 4 分钟的由数据库告警。一直正常时不重复报
+let feishuCredOk: boolean | null = null;
+export async function feishuToken(env: Env, run: Run = pgRun(env), go: typeof fetch = fetch): Promise<string | null> {
+  const r = await go('https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal', { method: 'POST', headers: { 'content-type': 'application/json; charset=utf-8' },
+    body: JSON.stringify({ app_id: env.FEISHU_BOT_APP_ID || env.FEISHU_APP_ID, app_secret: env.FEISHU_BOT_APP_SECRET || env.FEISHU_APP_SECRET }) })
+    .then((x) => x.json() as Promise<any>).catch(() => null);
+  const token = r?.tenant_access_token ? String(r.tenant_access_token) : null;
+  if (!token || feishuCredOk !== true) {
+    const err = token ? null : r ? `飞书返回 ${r.code ?? '无'}：${String(r.msg ?? '').slice(0, 120)}` : '连不上飞书';
+    await run(null, 'select public.feishu_cred_report($1::boolean, $2)', [!!token, err]).then(() => { feishuCredOk = !!token; }).catch((e) => console.error('记飞书凭证状态', e));
+  }
+  return token;
+}
+// 飞书会议自动签到：按会议号查飞书会议，读参会的飞书用户和录制，交给数据库对上中台账号签到
 // 日程里写的 Zoom 会议（0259）：日程上自动附的是飞书会议，实际在 Zoom 上开的，会在标题、说明或地点里写 Zoom 链接或会议号（如「zoom ID: 89971825322」
 // 「Zoom 会议号 123 4567 8901」），可另有一行密码。认出来的以 Zoom 为准：链接用写着的 Zoom 链接（去掉参数，密码不进链接），没写链接的用会议号拼
 export type ZoomInfo = { id: string; url: string; passcode: string | null };
@@ -1099,9 +1204,8 @@ async function editInPlace(env: Env, auth: { authorization: string }, editOf: nu
 
 // ---------- 会议排期（0252）：正则所在的群、中心日历、研讨会现场卡片 ----------
 async function tenantAuth(env: Env): Promise<{ authorization: string } | null> {
-  const tok = await feishu('/auth/v3/tenant_access_token/internal', { method: 'POST', headers: { 'content-type': 'application/json; charset=utf-8' },
-    body: JSON.stringify({ app_id: env.FEISHU_BOT_APP_ID || env.FEISHU_APP_ID, app_secret: env.FEISHU_BOT_APP_SECRET || env.FEISHU_APP_SECRET }) }).catch(() => null);
-  return tok?.tenant_access_token ? { authorization: `Bearer ${tok.tenant_access_token}` } : null;
+  const tok = await feishuToken(env);
+  return tok ? { authorization: `Bearer ${tok}` } : null;
 }
 // 正则所在的群：每小时读一次，组织者在研讨会页从中选本研讨会的群
 async function chatSync(env: Env) {
@@ -2388,12 +2492,11 @@ export function liveCard(st: LiveState, origin: string, appId?: string, now = Da
 }
 
 async function meetingSync(env: Env) {
-  const tok = await feishu('/auth/v3/tenant_access_token/internal', { method: 'POST', headers: { 'content-type': 'application/json; charset=utf-8' },
-    body: JSON.stringify({ app_id: env.FEISHU_BOT_APP_ID || env.FEISHU_APP_ID, app_secret: env.FEISHU_BOT_APP_SECRET || env.FEISHU_APP_SECRET }) }).catch(() => null);
-  const auth = { authorization: `Bearer ${tok?.tenant_access_token ?? ''}` };
+  const tok = await feishuToken(env);
+  const auth = { authorization: `Bearer ${tok ?? ''}` };
   // 中心日历：开着、没挂会议号的会，到日历里找同一时段、标题对得上的飞书会议
   const cal = await withUser(env, null, (sql) => sql`select event_id, kind, seminar_name, title, from_ts, to_ts, calendar_id from public.calendar_todo()`).catch(() => []);
-  if (cal.length && tok?.tenant_access_token) {
+  if (cal.length && tok) {
     const c0 = cal[0];
     let calId = String(c0.calendar_id);
     // 填的是日历名称的，按名称搜公开日历取编号
@@ -2420,34 +2523,26 @@ async function meetingSync(env: Env) {
   const todo = await withUser(env, null, (sql) => sql`select event_id, feishu_no, zoom_id, from_ts, to_ts, has_minutes, ended from public.meeting_sync_todo()`);
   if (!todo.length) return;
   const why = (x: any, hint: string) => `飞书返回 ${x?.code ?? '无'}：${String(x?.msg ?? '').slice(0, 80)}${hint}`;
-  let ztok: string | null | undefined; let dAuth: { authorization: string } | null | undefined;
+  const run = pgRun(env); let ztok: Awaited<ReturnType<typeof zoomToken>> | undefined; let dAuth: { authorization: string } | null | undefined;
   for (const t of todo) {
     if (t.zoom_id) {
       // Zoom：散会后读参会报告；按邮箱、姓名对上
       let note = ''; let minutes: string | null = null; const names: string[] = []; const emails: string[] = [];
       if (ztok === undefined) ztok = await zoomToken(env);
-      if (!ztok) note = '未配置 Zoom 的服务端应用凭证，或凭证不对';
+      if (!('token' in ztok)) { note = ztok.detail; await zoomAlert(run, t.event_id, ztok); }
       else if (!t.ended) note = '散会后读 Zoom 的参会报告';
       else {
-        let next = '';
-        for (let i = 0; i < 10; i++) {
-          const r = await fetch(`https://api.zoom.us/v2/report/meetings/${t.zoom_id}/participants?page_size=300${next ? `&next_page_token=${encodeURIComponent(next)}` : ''}`, { headers: { authorization: `Bearer ${ztok}` } }).then((x) => x.json() as Promise<any>).catch(() => null);
-          if (!r || !Array.isArray(r.participants)) { note = `Zoom 返回 ${r?.code ?? '无'}：${String(r?.message ?? '').slice(0, 80)}（确认应用有 report:read:admin 权限、账号为付费版）`; break; }
-          for (const pt of r.participants as { name?: string; user_email?: string }[]) { names.push(String(pt.name ?? '')); emails.push(String(pt.user_email ?? '')); }
-          next = String(r.next_page_token ?? ''); if (!next) break;
-        }
-        if (!t.has_minutes) {
-          const rec = await fetch(`https://api.zoom.us/v2/meetings/${t.zoom_id}/recordings`, { headers: { authorization: `Bearer ${ztok}` } }).then((x) => x.json() as Promise<any>).catch(() => null);
-          if (rec?.share_url) minutes = String(rec.share_url);
-        }
-        if (!note) note = `Zoom 参会 ${new Set(names).size} 人${minutes ? '，已挂上云录制' : ''}`;
+        const got = await zoomReader(ztok.token, run).attendance(t as unknown as ZoomEvent, !t.has_minutes)
+          .catch((e) => ({ names: [], emails: [], link: null, fail: null, note: `读 Zoom 没成：${String(e?.message ?? e).slice(0, 120)}` }));
+        names.push(...got.names); emails.push(...got.emails); minutes = got.link; note = got.note;
+        await zoomAlert(run, t.event_id, got.fail);
       }
       await withUser(env, null, (sql) => sql`select public.meeting_sync_save(${t.event_id}::uuid, null, ${minutes}, ${note},
         array(select jsonb_array_elements_text(${JSON.stringify(emails)}::text::jsonb)), array(select jsonb_array_elements_text(${JSON.stringify(names)}::text::jsonb)))`).catch((e) => console.error('Zoom 同步', e));
       continue;
     }
     let note = ''; let minutes: string | null = null; const ids = new Set<string>();
-    if (!tok?.tenant_access_token) note = '取不到正则的应用凭证';
+    if (!tok) note = '取不到正则的应用凭证';
     else {
       const list = await feishu(`/vc/v1/meetings/list_by_no?meeting_no=${t.feishu_no}&start_time=${t.from_ts}&end_time=${t.to_ts}&page_size=20`, { headers: auth }).catch((e) => ({ code: -1, msg: String(e) }));
       if (list?.code !== 0) note = why(list, '（正则可能尚未开通视频会议的读取权限 vc:meeting:readonly）');
@@ -2513,31 +2608,24 @@ export function vttToText(vtt: string) {
   return out.join('\n');
 }
 async function transcriptSync(env: Env) {
-  const todo = await withUser(env, null, (sql) => sql`select event_id, zoom_id, minutes_link from public.transcript_todo()`).catch(() => []);
-  let tok: string | null | undefined; let ztok: string | null | undefined; let uAuth: { authorization: string } | null | undefined;
+  const todo = await withUser(env, null, (sql) => sql`select t.event_id, t.zoom_id, t.minutes_link, w.from_ts, w.to_ts from public.transcript_todo() t cross join lateral public.zoom_event_window(t.event_id) w`).catch(() => []);
+  let tok: string | null | undefined; const run = pgRun(env); let ztok: Awaited<ReturnType<typeof zoomToken>> | undefined; let uAuth: { authorization: string } | null | undefined;
   for (const t of todo) {
     let body: string | null = null; let note = ''; let source: 'feishu' | 'zoom' | null = null;
     if (t.zoom_id) {
       source = 'zoom';
       if (ztok === undefined) ztok = await zoomToken(env);
-      if (!ztok) note = '未配置 Zoom 的服务端应用凭证';
+      if (!('token' in ztok)) { note = ztok.detail; await zoomAlert(run, t.event_id, ztok); }
       else {
-        const rec = await fetch(`https://api.zoom.us/v2/meetings/${t.zoom_id}/recordings`, { headers: { authorization: `Bearer ${ztok}` } }).then((x) => x.json() as Promise<any>).catch(() => null);
-        const f = ((rec?.recording_files ?? []) as { file_type?: string; download_url?: string; status?: string }[]).find((x) => x.file_type === 'TRANSCRIPT' && x.download_url);
-        if (!f) note = rec?.recording_files ? 'Zoom 云录制还没有生成逐字稿（须在 Zoom 设置里开启音频转写）' : `Zoom 返回 ${rec?.code ?? '无'}：${String(rec?.message ?? '').slice(0, 80)}`;
-        else {
-          const r = await fetch(f.download_url!, { headers: { authorization: `Bearer ${ztok}` } }).catch(() => null);
-          if (r?.ok) body = vttToText(await r.text()); else note = `下载 Zoom 逐字稿失败 ${r?.status ?? ''}`;
-        }
+        const got = await zoomReader(ztok.token, run).transcript(t as unknown as ZoomEvent)
+          .catch((e) => ({ body: null, fail: null, note: `读 Zoom 没成：${String(e?.message ?? e).slice(0, 120)}` }));
+        body = got.body; note = got.note;
+        await zoomAlert(run, t.event_id, got.fail);
       }
     } else {
       source = 'feishu';
       const mt = String(t.minutes_link ?? '').match(/\/minutes\/([0-9a-zA-Z]+)/)?.[1];
-      if (tok === undefined) {
-        const r = await feishu('/auth/v3/tenant_access_token/internal', { method: 'POST', headers: { 'content-type': 'application/json; charset=utf-8' },
-          body: JSON.stringify({ app_id: env.FEISHU_BOT_APP_ID || env.FEISHU_APP_ID, app_secret: env.FEISHU_BOT_APP_SECRET || env.FEISHU_APP_SECRET }) }).catch(() => null);
-        tok = r?.tenant_access_token ? String(r.tenant_access_token) : null;
-      }
+      if (tok === undefined) tok = await feishuToken(env);
       if (uAuth === undefined) uAuth = await directorAuth(env);
       if (!mt) note = '纪要链接不是飞书妙记';
       else if (!tok && !uAuth) note = '取不到正则的应用凭证';
@@ -3140,7 +3228,9 @@ export async function healthCheck(env: Env, run: Run = pgRun(env)): Promise<[Rec
   const db = !!dbr && dbr.role === 'app_api' && dbr.me === 0;
   const cron = { last_tick: h.cron_last_at ?? null, fresh: !!h.cron_fresh, failing: h.cron_failing ?? [] };
   const out = { ok: db && cron.fresh && nas?.ok !== false && aldine?.ok !== false, db,
-    nas: nas ? nas.ok : null, aldine: aldine ? aldine.ok : null, cron };
+    nas: nas ? nas.ok : null, aldine: aldine ? aldine.ok : null, cron,
+    // 取不到飞书应用凭证时正则自己发不出告警，写在这里由外部探测通知（0685）；网站照常可用，不算进 ok
+    feishu: dbr ? !h.feishu_down : null };
   return [out, out.ok ? 200 : 503];
 }
 
@@ -5165,13 +5255,14 @@ export default {
     console.log('定时任务', JSON.stringify({ ran: plan.ran ?? [], more: steps.map((x) => x.step), ms: Date.now() - t0 }));
 
     async function sendOutbox() {
+    // 先取应用凭证再领消息：取不到时消息留在队列里，不耗重试次数，凭证恢复后补发（0685）
+    const access = await feishuToken(env);
+    if (!access) { console.error('取不到正则的飞书应用凭证，通知留在队列里'); return; }
+    const tok = { tenant_access_token: access };
     // 普通通知每轮 20 条；每日卡片单走一道（0341），不和其他通知挤
     const batch = [...await withUser(env, null, (sql) => sql`select msg_id, target_id, body from public.outbox_take(20)`),
       ...await withUser(env, null, (sql) => sql`select msg_id, target_id, body from public.outbox_take_lane('daily', 30)`).catch(() => [])];
     if (!batch.length) return;
-    const tok = await feishu('/auth/v3/tenant_access_token/internal', {
-      method: 'POST', headers: { 'content-type': 'application/json; charset=utf-8' },
-      body: JSON.stringify({ app_id: env.FEISHU_BOT_APP_ID || env.FEISHU_APP_ID, app_secret: env.FEISHU_BOT_APP_SECRET || env.FEISHU_APP_SECRET }) }).catch(() => null);
     const results: [string, boolean, string | null][] = [];
     const sentIds: [string, string][] = [];   // 发出的消息编号，以后原地改用
     let markNote: string | null = null;
