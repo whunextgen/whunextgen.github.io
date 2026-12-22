@@ -27,8 +27,9 @@ export const NATIVE_TABS = new Set(['requests/', 'requests/petty', 'requests/ask
 
 export function NativeItemPage({ me, inTopic, item, tab: tab0, arg }: { me: Me; inTopic: boolean; item: Item; tab: string; arg: string }) {
   const tabs = itemTabs(item, me, inTopic);
-  // 看不到地址上的栏（或默认栏）的，进第一个看得到的栏
-  const [tab, setTab] = useState(() => (tabs.some(([k]) => k === tab0) ? tab0 : tabs[0]?.[0] ?? ''));
+  // 看不到地址上的栏（或默认栏）的，进第一个看得到的栏。每次按当前看得到的栏算：群通知记录要等 can_notice 取回来才出现
+  const [want, setTab] = useState(tab0);
+  const tab = tabs.some(([k]) => k === want) ? want : tabs[0]?.[0] ?? '';
   const [sub, setSub] = useState(arg);
   const go = (k: string) => { setTab(k); setSub(''); history.replaceState(null, '', itemHref(item, k).replace(/^#/, '')); };
   if (tabs.length === 0) return <><PageHeader title={ITEMS[item]} /><Empty>{t('没有可看的栏。')}</Empty></>;

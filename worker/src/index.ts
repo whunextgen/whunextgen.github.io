@@ -53,7 +53,7 @@ export let SITE = DEFAULT_SITE;
 export const VIEWS = new Set(['hr_summary','hr_mail_tpl','hr_interview_opportunity','hr_replacement_option','hr_interview_refusal_balance','hr_interview_trial_stats','hr_invitation_default','hr_interview_calendar','hr_mail_runner_state','hr_mail_job','query_join_ask','hr_pending_work','hr_talent','hr_mail_pending','hr_mail_attachment','hr_navigation','hr_pending_account','hr_interview_load','hr_onboarding','hr_personal_status','hr_recruit_settings','hr_interviewer_direction','hr_direction','hr_directory','hr_profile','hr_group','hr_group_choice','hr_person_unit','hr_timeline', 'hr_roster_source', 'hr_mail','hr_invitation','hr_application', 'hr_score', 'hr_approval', 'hr_people', 'hr_record', 'hr_exit', 'hr_handover', 'hr_inbox', 'hr_event', 'hr_reminder', 'hr_option', 'hr_template', 'name_option', 'name_poll', 'palette_option', 'me', 'users', 'my_todo', 'attend_summary', 'object_events', 'event_queue', 'object_owner', 'card_pick', 'fund_project', 'card_school_subject', 'card_subject_map', 'card_income', 'subject', 'expense_type', 'card', 'cell', 'node', 'cap', 'rule', 'ruling',
   'request', 'request_event', 'procurement_event', 'budget_change', 'fund_event', 'person', 'pay_type', 'staff',
   'payroll_sheet', 'settlement', 'emergency', 'year_actual', 'settle_check',
-  'template', 'template_cap', 'user_admin', 'outbox', 'project_tag', 'resource', 'allocation',
+  'template', 'template_cap', 'user_admin', 'outbox', 'notice_draft', 'project_tag', 'resource', 'allocation',
   'legacy_ms_submission', 'legacy_ms_item', 'legacy_budget_adjust', 'legacy_resource_request', 'legacy_quota_ledger', 'legacy_source', 'legacy_record', 'legacy_recon',
   'project', 'research_unit', 'github_account', 'assist_item', 'assist_period', 'assist_board', 'finmeet', 'finmeet_item', 'finmeet_topic', 'finmeet_roster', 'finmeet_navigation', 'budget_category', 'budget_year', 'project_budget', 'budget_line',
   'budget_plan', 'budget_source', 'budget_module', 'budget_tier', 'tier_pick', 'module_topic', 'unit_apply', 'thesis_unit', 'thesis_overview', 'director_task', 'director_task_item', 'dtask_term', 'dmeet_setting', 'dmeet_slot', 'dmeet_busy', 'dmeet', 'unit_exec', 'topic_unit_exec', 'topic_member_effective',
@@ -433,6 +433,13 @@ export const RPC: Record<string, [string, string][]> = {
   set_meeting_speaker: [['event', 'uuid'], ['user', 'uuid']],
   // 0383：全员群、协助群、录音稿整理范围、手册节点（中心负责人在设置里改）；没发出去的群消息重发
   set_group_chat: [['which', 'text'], ['chat', 'text']],
+  set_council_chat: [['chat', 'text']],
+  // 中心负责人经正则发群通知、私信、撤回（0671）：全员群缺省先存草稿；at 不写取下一个早 9 点，写的按北京时间
+  notice_post: [['group', 'text'], ['text', 'text'], ['mention', 'jsonb'], ['at', 'text'], ['url', 'text'], ['btn', 'text'], ['title', 'text'], ['draft', 'boolean']],
+  notice_draft_send: [['id', 'uuid'], ['at', 'text']],
+  notice_draft_drop: [['id', 'uuid']],
+  notify_person: [['person', 'uuid'], ['text', 'text'], ['at', 'text'], ['url', 'text'], ['btn', 'text'], ['title', 'text']],
+  notice_recall: [['outbox_id', 'bigint']],
   set_transcript_kinds: [['kinds', 'text[]']],
   set_card_act_kinds: [['kinds', 'text[]']],   // 0500：能在私信卡片上直接办的几类
   set_manual_node: [['key', 'text'], ['node', 'text']],
@@ -524,6 +531,10 @@ export const RPC: Record<string, [string, string][]> = {
   dmeet_close: [['meet', 'uuid'], ['status', 'text'], ['note', 'text']],
   set_person_away: [['person', 'uuid'], ['on', 'boolean']],
   dtask_confirm: [['item', 'uuid'], ['done', 'boolean']],
+  // 单独下达主线任务（0672）
+  director_task_create: [['code', 'text'], ['title', 'text'], ['detail', 'text'], ['manual', 'boolean'], ['overdue', 'text'], ['cond', 'text']],
+  director_task_assign: [['task', 'text'], ['person', 'uuid'], ['user', 'uuid'], ['project', 'uuid'], ['due_at', 'text'], ['note', 'text']],
+  director_task_unassign: [['item', 'uuid']],
   director_task_save: [['id', 'uuid'], ['title', 'text'], ['detail', 'text'], ['kinds', 'text'], ['cond', 'text'], ['due', 'text'], ['starts', 'date'], ['coin', 'text'], ['overdue', 'text'], ['active', 'boolean']],
   // 课题出资购置的设备注明在用的研究单元（0302）：unit 省略即清掉；只能选本课题下的研究单元，课题负责人或财务岗办
   set_asset_unit: [['stock', 'uuid'], ['unit', 'uuid']],
@@ -3733,7 +3744,7 @@ export const MCP_TOOLS = [
     inputSchema: { type: 'object', required: ['kind', 'id'], properties: { kind: { ...str, enum: ['snapshot_pdf', 'material'], description: 'snapshot_pdf：阶段稿（id 是阶段稿编号）；material：报告材料（id 是报告申请编号）' },
       id: { ...str, description: '编号' } } } },
 ];
-const MCP_HINT = 'CLAIN 中台的后台接口。先用 whoami 确认身份；list_views / read_view 查数据，研究目录（各研究单元的状态、本期阶段稿和双周表、最近里程碑）用 research_units，里程碑与成果用 milestones（打点经 call_action 调 milestone_save）；list_actions / call_action 办理业务。四个基本对象：项目（学校一侧的经费）、经费卡、课题、研究单元。课题管钱（元，预算行只在课题上），研究单元管迭代（币）。支出一律先申请：submit_line_request（被拦时返回原因和办理人，不报错；旧的 submit_project_request 照收）的 line_id（课题的预算行）必填，unit_id（哪个研究单元在用）选填，省略即课题自身的开销。课题的执行按研究单元分列读 topic_unit_exec（unit_id 为空的是课题自身），兑给各研究单元的币读 budget_coin_exchange，设备与在用的研究单元读 project_asset。名单、试做、双选意向、研讨会组织者挂在人员档案上：project_member、trial、recruit_interest、selection_roster 带 person_id 和档案姓名（没登录过的人 user_id 为空），选人读 person_pick；add_project_member、remove_project_member、start_trial、set_seminar_organizer(s) 的人员参数传 person_id（旧的账号 user_id 照收）。call_action 会改动生产数据，调用前先向使用者确认。set_unit_key 只用来登记研究单元的 API key。集群同步程序和 API 对账机器人每一轮都调 sync_heartbeat（name 为 cluster 或 apikey），没有待办的轮次也调；key 操作单 unit_key_op 的 op 为 create、delete、quota（按 api_quota 调平台上的额度上限），办完调 finish_unit_key_op；成员离开时的集群账号停用单读 cluster_close，办完调 finish_cluster_close。从 Aldine 交阶段稿用 aldine_projects 选项目、aldine_snapshot 提交；文件上传用 upload_snapshot_pdf、upload_pitch_material。';
+const MCP_HINT = 'CLAIN 中台的后台接口。先用 whoami 确认身份；list_views / read_view 查数据，研究目录（各研究单元的状态、本期阶段稿和双周表、最近里程碑）用 research_units，里程碑与成果用 milestones（打点经 call_action 调 milestone_save）；list_actions / call_action 办理业务。四个基本对象：项目（学校一侧的经费）、经费卡、课题、研究单元。课题管钱（元，预算行只在课题上），研究单元管迭代（币）。支出一律先申请：submit_line_request（被拦时返回原因和办理人，不报错；旧的 submit_project_request 照收）的 line_id（课题的预算行）必填，unit_id（哪个研究单元在用）选填，省略即课题自身的开销。课题的执行按研究单元分列读 topic_unit_exec（unit_id 为空的是课题自身），兑给各研究单元的币读 budget_coin_exchange，设备与在用的研究单元读 project_asset。名单、试做、双选意向、研讨会组织者挂在人员档案上：project_member、trial、recruit_interest、selection_roster 带 person_id 和档案姓名（没登录过的人 user_id 为空），选人读 person_pick；add_project_member、remove_project_member、start_trial、set_seminar_organizer(s) 的人员参数传 person_id（旧的账号 user_id 照收）。call_action 会改动生产数据，调用前先向使用者确认。发通知（只有中心负责人）：群通知用 notice_post（group 为 group 全员群、assist 协助群、council 联席会议群；mention 写 "all" 或 person_pick 的 id 数组；at 按北京时间，不写取下一个早 9 点；全员群缺省存成草稿，读 notice_draft 给使用者看过，再调 notice_draft_send），私信用 notify_person，撤回用 notice_recall，去向和发送状态读 outbox。给一个人单独下达主线任务用 director_task_assign（task 写任务代码，读 director_task 的 can_assign），新建任务用 director_task_create。set_unit_key 只用来登记研究单元的 API key。集群同步程序和 API 对账机器人每一轮都调 sync_heartbeat（name 为 cluster 或 apikey），没有待办的轮次也调；key 操作单 unit_key_op 的 op 为 create、delete、quota（按 api_quota 调平台上的额度上限），办完调 finish_unit_key_op；成员离开时的集群账号停用单读 cluster_close，办完调 finish_cluster_close。从 Aldine 交阶段稿用 aldine_projects 选项目、aldine_snapshot 提交；文件上传用 upload_snapshot_pdf、upload_pitch_material。';
 const rpcErr = (id: unknown, code: number, message: string) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
 const bizError = (e: any) => (e?.code === '42501' || e?.code === 'P0001' ? String(e.message) : typeof e?.code === 'string' && /^(22|23)/.test(e.code) ? '数据不合法' : null);
 
@@ -5152,6 +5163,9 @@ export default {
       }
       // 协助群里分派给人的消息（带 @ 的）发纯文字：各家的 agent 读不了卡片
       const plain = group && (body.plain === true || (m.target_id === 'assist' && ((body.mention ?? []).length > 0 || (body.mention_ids ?? []).length > 0)));
+      // 站内链接（#/…）：中心负责人发的通知发纯文字时没有按钮，补成完整网址；标题也写进正文
+      if (plain && body.dn && typeof body.url === 'string' && body.url.startsWith('#/')) body.url = `${env.NOTICE_ORIGIN || SITE}/${body.url}`;
+      if (plain && body.dn && body.title) body.text = `${body.title}\n${body.text}`;
       let r = plain
         ? await send('text', { text: `${(body.mention_ids ?? []).filter((x: { id: string }) => /^ou_[0-9a-z]{10,64}$/.test(x.id)).map((x: { id: string; name: string }) => `<at user_id="${x.id}">${x.name}</at> `).join('')}${body.text}${typeof body.url === 'string' && /^https:\/\/\S+$/.test(body.url) ? `\n${body.url}` : ''}` })
         : await send('interactive', noticeCard({ ...body, group }, env.NOTICE_ORIGIN || SITE, env.FEISHU_APP_ID, markKeys, actToken).card);
