@@ -399,7 +399,7 @@ HR_GMAIL_TOKEN_FILE=<本机 Gmail 授权文件的绝对路径>
 
 人事经办在「人才与邮件」的「邮件资料抽取」使用官方 DeepSeek API，模型默认为 `deepseek-flash`。先保存 API Key，之后刷新页面仍可直接抽取。新 Key 覆盖本机保存的 Key，点「删除本机 Key」可移除。Key 存在当前浏览器的本机存储中，不会写入中台服务器；共用设备办理完后请删除。
 
-「测试连接」会发送一封虚构邮件并校验结构化结果，无需先有待处理邮件。测试通过后点「抽取待处理邮件」开始实际抽取。按钮始终提供操作入口，没有待处理邮件或未配置 Key 时会显示下一步提示。每批最多处理 5 封，失败邮件逐封显示错误，可在该行重试。实际抽取会把邮件正文和可读取的 PDF、UTF-8 TXT 附件文字发送到 DeepSeek API。若正文乱码，先在详情页修复。筛选名单的批量操作在未选中记录或资料不完整时显示可处理提示。
+「测试连接」会发送一封虚构邮件并校验结构化结果，无需先有待处理邮件。测试通过后点「抽取待处理邮件」开始实际抽取。按钮始终提供操作入口，没有待处理邮件或未配置 Key 时会显示下一步提示。每批最多处理 5 封，优先处理本页尚未失败的邮件。失败邮件逐封显示错误，可在该行重试。抽取成功后可直接打开筛选名单。姓名、邮箱、院校或模型引文缺少原文支持时，抽取结果留待人事核对。实际抽取会把邮件正文和可读取的 PDF、UTF-8 TXT 附件文字发送到 DeepSeek API。若正文乱码，先在详情页修复。筛选名单的批量操作在未选中记录或资料不完整时显示可处理提示。
 
 独立邮件后台可设 `HR_MAIL_AI_PROVIDER=deepseek`、`DEEPSEEK_API_KEY` 和可选的 `DEEPSEEK_MODEL`。切回 TokRouter 时设 `HR_MAIL_AI_PROVIDER=tokrouter`，并使用原有的 `TOKROUTER_API_KEY` 和 `TOKROUTER_MODEL`。后台启用模式可设 `HR_MAIL_AI_ENABLED=on` 或 `manual`，原有的 `HR_TOKROUTER_ENABLED` 仍可用。后台任务使用受控主机的配置，页面保存的 Key 用于手动抽取。 [DeepSeek API 文档](https://api-docs.deepseek.com/quick_start/your_first_api_call) [官方 API Key](https://platform.deepseek.com/api_keys) [官方价格](https://api-docs.deepseek.com/quick_start/pricing) [AICodeLink 价格](https://aicodelink.top/pricing)
 

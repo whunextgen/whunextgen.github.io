@@ -39,7 +39,7 @@ export async function hrMailAi(req: Request, uid: string, run: Run, fetcher = fe
       return reply({error:'邮件正文有乱码，请先从 Gmail 核对并修复正文'}, 422);
     }
     if ((await query('select hr_mail_link_candidate($1::uuid,null) id', [id]))[0]?.id) {
-      return reply({linked:true});
+      return reply({ok:true,outcome:'linked'});
     }
     const files = await query('select id, filename from api.hr_mail_attachment where mail_id=$1::uuid order by id limit 6', [id]);
     const attachments = files.slice(0, 5).map(file => {
@@ -63,7 +63,7 @@ export async function hrMailAi(req: Request, uid: string, run: Run, fetcher = fe
       throw error;
     }
     await query('select hr_commit_portal_mail_extraction($1::uuid,$2::text,$3::jsonb)', [id, mail.body, JSON.stringify(data)]);
-    return reply({ok:true});
+    return reply({ok:true,outcome:data.is_application?'application':'ignored'});
   } catch (error) {
     if (error instanceof ExtractionError) return reply({error:error.message}, 422);
     if (error instanceof SyntaxError) return reply({error:'抽取请求格式有误'}, 400);

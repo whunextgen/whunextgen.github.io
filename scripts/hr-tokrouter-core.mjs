@@ -18,6 +18,46 @@ export function validateExtraction(value,source,warnings=[]){
  if(value.email!=null&&(typeof value.email!=='string'||! /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(value.email)))throw new ExtractionError('模型邮箱格式无效');
  return {is_application:true,name:value.name||null,email:value.email||null,kind:value.kind||null,category:value.category,profile:{school,education,summary:String(value.profile.summary||'').slice(0,4000),extraction_warnings:warnings},recommendation:warnings.length?'uncertain':value.recommendation,reason:value.reason.slice(0,2000),evidence:value.evidence.map(e=>({field:e.field.slice(0,80),quote:e.quote.slice(0,2000)}))};
 }
+
+function groundDeepSeekResult(value, sources, warnings, forwardingAddress) {
+ if (value?.is_application !== true) return validateExtraction(value, sources.join('\n'), warnings);
+
+ const notes = [...warnings];
+ const grounded = text => typeof text === 'string' && !!text.trim()
+  && sources.some(source => source.includes(text));
+ const materialEmails = sources.flatMap(source => source.match(/[\w.!#$%&'*+/=?^\x60{|}~-]+@[\w-]+(?:\.[\w-]+)+/g) ?? []);
+ const groundedEmail = typeof value.email === 'string'
+  && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(value.email)
+  && value.email.toLowerCase() !== forwardingAddress
+  && materialEmails.some(email => email.toLowerCase() === value.email.toLowerCase());
+ const name = grounded(value.name) && value.name.length <= 80 ? value.name : null;
+ const profile = value.profile && typeof value.profile === 'object' && !Array.isArray(value.profile)
+  ? value.profile : {};
+ const school = grounded(profile.school) ? profile.school : null;
+ const education = Array.isArray(profile.education)
+  ? profile.education.filter(entry => grounded(entry?.school)) : [];
+ if ((value.name && !name) || (value.email && !groundedEmail) || (profile.school && !school)) {
+  notes.push('部分姓名、邮箱或院校无法在材料中核对，已留空供人事补充');
+ }
+
+ const quotes = Array.isArray(value.evidence) ? value.evidence : [];
+ const evidence = quotes.filter(entry => typeof entry?.field === 'string' && grounded(entry.quote));
+ if (!evidence.length || evidence.length !== quotes.length) {
+  notes.push('部分模型引文无法核对，请查看原件后确认筛选');
+ }
+ if (!evidence.length) {
+  // An excerpt supplied by the server provides navigation context, never a model justification.
+  const excerpt = sources.find(source => source.trim())?.trim().slice(0, 240);
+  if (!excerpt) throw new ExtractionError('材料没有可引用的文字，请人工核对原件');
+  evidence.push({field:'材料原文节选',quote:excerpt});
+ }
+
+ return validateExtraction({
+  ...value, name, email:groundedEmail ? value.email : null,
+  profile:{...profile, school, education},
+  evidence:evidence.slice(0,20),
+ }, sources.join('\n'), notes);
+}
 export const MAIL_AI_PROVIDERS = Object.freeze({
  tokrouter: Object.freeze({label:'TokRouter',url:'https://tokrouter.ai/api/v1/chat/completions',defaultModel:''}),
  deepseek: Object.freeze({label:'DeepSeek',url:'https://api.deepseek.com/chat/completions',defaultModel:'deepseek-flash'})
@@ -42,7 +82,8 @@ export async function extractMailAi(mail,attachments,{provider,apiKey,model,fetc
  const warnings=[],parts=[];for(const file of attachments.slice(0,5)){const parsed=await parse(file);if(parsed.warning)warnings.push(file.filename+'：'+parsed.warning);parts.push({filename:file.filename,text:parsed.text});}
  let body=String(mail.body||'');if(body.length>60000){body=body.slice(0,60000);warnings.push('邮件正文超长，需人工核对完整内容');}
  const budget=60000-body.length;let remaining=budget;for(const p of parts){if(p.text.length>remaining){p.text=p.text.slice(0,remaining);warnings.push('附件文字超长，需人工核对完整简历');}remaining-=p.text.length;}
- const payload={subject:mail.subject,sender:mail.sender,body,attachments:parts,warnings};const source=[String(mail.subject||''),body,...parts.map(x=>x.text)].join('\n');
+ const payload={subject:mail.subject,sender:mail.sender,body,attachments:parts,warnings};
+ const sources=[body,...parts.map(part=>part.text),String(mail.subject||'')];
  let r;
  try{r=await fetcher(service.url,{method:'POST',redirect:'manual',headers:{authorization:'Bearer '+apiKey,'content-type':'application/json'},signal:AbortSignal.timeout(45000),body:JSON.stringify({model,...(provider==='deepseek'?{thinking:{type:'disabled'}}:{}),temperature:0,max_tokens:3500,response_format:{type:'json_object'},messages:[{role:'system',content:SYSTEM_PROMPT},{role:'user',content:JSON.stringify(payload)}]})});}catch(e){throw new ExtractionError(['TimeoutError','AbortError'].includes(e?.name)?'中台请求 '+service.label+' 超时，请稍后重试':'中台未收到 '+service.label+' 响应，请稍后重试');}
  if(r.status>=300&&r.status<400)throw new ExtractionError(service.label+' 返回了重定向，请联系经办检查接口地址');
@@ -56,5 +97,10 @@ export async function extractMailAi(mail,attachments,{provider,apiKey,model,fetc
  if(data.choices?.[0]?.finish_reason==='length')throw new ExtractionError('模型输出超过长度上限，请缩短材料后再试');
  if(data.choices?.[0]?.finish_reason!=='stop')throw new ExtractionError('模型响应未完整结束');
  let result;try{result=JSON.parse(data.choices[0].message.content);}catch{throw new ExtractionError('模型未返回有效JSON');}
- return {...validateExtraction(result,source,warnings),model:model+'/'+EXTRACTION_RULES,provider};
+ const forwardingAddress = /^(fwd?|转发)\s*[:：]/i.test(mail.subject)
+  ? mail.sender?.match(/[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+/)?.[0].toLowerCase() : undefined;
+ const extraction = provider === 'deepseek'
+  ? groundDeepSeekResult(result, sources, warnings, forwardingAddress)
+  : validateExtraction(result, sources.join('\n'), warnings);
+ return {...extraction,model:model+'/'+EXTRACTION_RULES,provider};
 }

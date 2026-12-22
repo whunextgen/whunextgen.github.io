@@ -40,6 +40,7 @@ export function Talent({me}:{me:Me}){
  const [providerResult,setProviderResult]=useState('');
  const [extractProgress,setExtractProgress]=useState('');
  const [extractFailures,setExtractFailures]=useState<{id:string;subject:string;error:string}[]>([]);
+ const [showScreeningLink,setShowScreeningLink]=useState(false);
  const [testing,setTesting]=useState(false);
  const keyInput=useRef<HTMLInputElement>(null);
  const providerName='DeepSeek';
@@ -207,8 +208,10 @@ export function Talent({me}:{me:Me}){
   setAiError('');
   setProviderResult('');
   setBatchResult('');
+  setShowScreeningLink(false);
   setExtracting(true);
   let processed=0;
+  let ignored=0;
   const failures:{id:string;subject:string;error:string}[]=[];
   try{
    for(const [index,id] of uniqueIds.entries()){
@@ -217,20 +220,22 @@ export function Talent({me}:{me:Me}){
      current:index+1,total:uniqueIds.length,subject,
     }));
     try{
-     await extractPortalMail(
+     const outcome=await extractPortalMail(
       id,
       data.files.filter(file=>file.mail_id===id).map(file=>({id:file.id,mime:file.mime})),
       deepSeekConfig,
      );
      processed++;
+     if(outcome==='ignored')ignored++;
     }catch(error){
      failures.push({id,subject,error:(error as Error).message});
     }
    }
    setExtractFailures(previous=>[...previous.filter(failure=>!uniqueIds.includes(failure.id)),...failures]);
-   setBatchResult(t('抽取结束，已处理 {done} 封，失败 {failed} 封。',{
-    done:processed,failed:failures.length,
+   setBatchResult(t('抽取结束，已处理 {done} 封，归为非申请 {ignored} 封，失败 {failed} 封。',{
+    done:processed,ignored,failed:failures.length,
    }));
+   setShowScreeningLink(processed>ignored);
    reload();
   }finally{
    setExtracting(false);
@@ -239,7 +244,10 @@ export function Talent({me}:{me:Me}){
  };
  const pendingMails=data.mails.filter(mail=>mail.analysis_state==='pending');
  const hasCorruptBody=(mail:Row)=>(String(mail.body).match(/\uFFFD/g)??[]).length>=2;
- const pendingIds=pendingMails.filter(mail=>!hasCorruptBody(mail)).slice(0,5).map(mail=>mail.id);
+ const readableMails=pendingMails.filter(mail=>!hasCorruptBody(mail));
+ const failedIds=new Set(extractFailures.map(failure=>failure.id));
+ const pendingIds=[...readableMails.filter(mail=>!failedIds.has(mail.id)),
+  ...readableMails.filter(mail=>failedIds.has(mail.id))].slice(0,5).map(mail=>mail.id);
  const backgroundExtract=jobs?.manualExtract||jobs?.configured?.extract;
  const extractHint=jobs?.localActions||pendingIds.length
   ? t('每批最多抽取 5 封邮件。')
@@ -304,6 +312,9 @@ export function Talent({me}:{me:Me}){
   {aiError&&<p className="msg bad" role="alert">{aiError}</p>}
   {providerResult&&<p className="msg" role="status">{providerResult}</p>}
   <p role="status">{extractProgress||(extracting?t('正在抽取…'):batchResult||extractHint)}</p>
+  {showScreeningLink&&<button type="button" className="ghost sm" onClick={()=>{setTab('screening');setSelected('');}}>
+   {t('打开筛选名单')}
+  </button>}
   <div className="acts">
    <button type="button" disabled={extracting} onClick={()=>void portalExtract(pendingIds)}>
     {extracting?t('正在抽取…'):deepSeekSettings?t('抽取待处理邮件（{count}）',{count:pendingIds.length}):t('配置 DeepSeek 并抽取')}

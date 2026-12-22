@@ -19,6 +19,7 @@ try {
    profile:{school:'虚构学院'},recommendation:'interview',reason:'虚构检查',
    evidence:[{field:'kind',quote:'应聘科研助理'}],
   };
+  if(deepSeekCalls===3)output.evidence=[{field:'kind',quote:'不存在的引文'}];
   return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(output)}}]});
  };
  app=await startLocal({port:0,dataDir:dir,mailAiFetch});const origin=`http://127.0.0.1:${app.port}`;
@@ -41,7 +42,7 @@ try {
  const post=(path,body)=>get(path,{method:'POST',headers,body:JSON.stringify(body)});
  const imported=await post('/api/rpc/hr_import_mail',{
   key:'fixture-deepseek-route',sender:'candidate@example.invalid',subject:'虚构来信',
-  body:'我叫虚构乙，就读于虚构学院，应聘科研助理。',
+  body:'我叫虚构乙，就读于虚构学院，应聘科研助理。本人邮箱：candidate@example.invalid',
  });
  assert.equal(imported.status,200);
  const {result:mailId}=await imported.json();
@@ -61,6 +62,19 @@ try {
  assert.equal(candidates.length,1);
  assert.equal(candidates[0].screening_list,'passed');
  assert.equal(candidates[0].state,'screening');
+ const secondImport=await post('/api/rpc/hr_import_mail',{
+  key:'fixture-deepseek-review',sender:'another@example.invalid',subject:'第二封虚构来信',
+  body:'我叫虚构乙，就读于虚构学院，应聘科研助理。',
+ });
+ assert.equal(secondImport.status,200);
+ const {result:secondId}=await secondImport.json();
+ const secondExtraction=await post('/api/hr/mail-ai',{id:secondId,provider:'deepseek',apiKey:'fixture-key'});
+ assert.deepEqual(await secondExtraction.json(),{ok:true,outcome:'application'});
+ assert.equal((await post('/api/rpc/hr_generate_screening_lists',{})).status,200);
+ const reviewRows=await (await get('/api/v/hr_talent?mail_id='+secondId,{headers})).json();
+ assert.equal(reviewRows.length,1);
+ assert.equal(reviewRows[0].screening_list,'review');
+ assert.equal(reviewRows[0].evidence[0].field,'材料原文节选');
  res=await get('/api/rpc/hr_action',{method:'POST',headers,body:JSON.stringify({kind:'template',id:null,action:'save',payload:{name:'Persistence test',kind:'ra',body:'fictional'},revision:0})});assert.equal(res.status,200);
  assert.equal((await get('/api/rpc/hr_action',{method:'POST',headers:{...headers,origin:'https://outside.invalid'},body:'{}'})).status,403);
  assert.equal((await get('/api/rpc/no_such_action',{method:'POST',headers,body:'{}'})).status,404);

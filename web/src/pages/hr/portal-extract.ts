@@ -41,5 +41,7 @@ export async function extractPortalMail(id: string, files: {id:string;mime:strin
       // The Worker marks missing attachment text for manual review.
     }
   }
-  return hrRequest('/api/hr/mail-ai',{id,...config,attachments});
+  const response = await hrRequest('/api/hr/mail-ai',{id,...config,attachments});
+  if (response?.ok !== true) throw Error('中台未确认抽取结果，请刷新核对邮件状态');
+  return response.outcome as 'application' | 'linked' | 'ignored' | undefined;
 }
