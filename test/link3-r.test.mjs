@@ -102,7 +102,7 @@ await q("insert into secret(owner_kind,owner_id,cipher,hint) values('unit',$1,'x
 eq((await todos(RES, 'unit_key_setup')).filter((r) => r.obj_id === U1).length, 0, '建了 key 就消失');
 
 t = (await todos(P, 'unit_stalled')).filter((r) => r.obj_id === U1);
-ok(t.length === 1 && /有一期没有达到「有推进」，已转为停滞/.test(t[0].title) && t[0].link === `#/unit/${U1}/biweekly`, '停滞的负责人有待办');
+ok(t.length === 1 && /有一期没有达到「有推进」，本期停滞/.test(t[0].title) && t[0].link === `#/unit/${U1}/biweekly`, '停滞的负责人有待办');
 const U2 = await mkUnit('DEMO-R-2');
 await q("insert into biweekly_report(project_id,period_start,question,done,changed_judgment,next_plan,submitted_by) values($1,'2026-12-21','虚构','虚构','虚构','虚构',$2)", [U2, P]);
 eq((await todos(P, 'unit_stalled')).filter((r) => r.obj_id === U2).length, 0, '按期登记的不列');
