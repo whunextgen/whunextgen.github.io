@@ -8,6 +8,7 @@ import {createMailJobs} from '../scripts/hr-mail-daily.mjs';
 import {extractMailAi} from '../scripts/hr-tokrouter-core.mjs';
 import {hrMailAi} from '../worker/src/hr-tokrouter.ts';
 import worker,{mcp} from '../worker/src/index.ts';
+import {hrMailRecoveryTool} from '../worker/src/hr-mail-recovery.ts';
 
 const dir = await mkdtemp(join(tmpdir(),'hr-mail-recovery-test-'));
 const local = await openLocal(dir);
@@ -146,8 +147,19 @@ try {
   await query("select hr_queue_mail_recovery($1,$2,'虚构失败','[]')",[nextMail,source]);
   const nextTask=await call(secondAgent,'hr_claim_failed_mail');
   assert.deepEqual(await claim(),boundaryTask);
+  // 退回前先确认租约属于本令牌：用别的令牌退回同一租约，不会改动邮件状态。
+  assert.match((await call(secondAgent,'hr_return_mail_recovery',{lease:boundaryTask.lease})).error,/任务已过期/);
+  assert.equal((await query('select status from api.hr_mail_recovery_status where mail_id=$1',[boundaryMail]))[0].status,'running');
   assert.deepEqual(await call(agent,'hr_return_mail_recovery',{lease:boundaryTask.lease}),{status:'returned'});
-  assert.deepEqual(await call(secondAgent,'hr_return_mail_recovery',{lease:nextTask.lease}),{status:'returned'});
+  assert.equal((await query('select hr_finish_mail_recovery($1,$2,null) status',[secondAgent.id,nextTask.lease]))[0].status,'returned');
+  // 数据库没有确认写入时，Worker 不返回成功。
+  const silent=async (_uid,sql)=>sql.includes('hr_read_mail_recovery')
+    ?[{item:{body:source,subject:'虚构科研助理申请',sender:'fictional@example.invalid',attachments:[]}}]:[{status:null}];
+  await assert.rejects(hrMailRecoveryTool(silent,hr,agent.id,'hr_return_mail_recovery',{lease:nextTask.lease}),/未能写入/);
+  await assert.rejects(hrMailRecoveryTool(silent,hr,agent.id,'hr_submit_mail_recovery',{lease:nextTask.lease,
+    result:{...extracted,profile:{},evidence:[{field:'kind',quote:'申请科研助理'}]}}),/未能写入/);
+  const expiredLease=async (_uid,sql)=>sql.includes('hr_read_mail_recovery')?[{item:null}]:assert.fail('不应写入');
+  await assert.rejects(hrMailRecoveryTool(expiredLease,hr,agent.id,'hr_return_mail_recovery',{lease:nextTask.lease}),/任务已过期/);
   const manualMail=await importMail('fixture-manual-fallback');
   await query("select hr_queue_mail_recovery($1,$2,'虚构失败','[]')",[manualMail,source]);
   await assert.rejects(run(newcomer,'select hr_register_candidate_from_mail($1,$2)',[manualMail,{}]));

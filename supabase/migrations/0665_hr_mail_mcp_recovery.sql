@@ -99,7 +99,7 @@ begin
   return hr_read_mail_recovery(p_token,lease_);
 end $$;
 
-create function hr_finish_mail_recovery(p_token uuid,p_lease uuid,p_result jsonb) returns void
+create function hr_finish_mail_recovery(p_token uuid,p_lease uuid,p_result jsonb) returns text
 language plpgsql security definer set search_path=public as $$
 declare
   m hr_mail;
@@ -122,7 +122,7 @@ begin
   if p_result is null then
     delete from hr_mail_recovery where mail_id=m.id;
     perform hr_mail_extraction_result(m.id,'智能体补抽未能核实，请人事重试或手工登记');
-    return;
+    return 'returned';
   end if;
   if p_result->'is_application' is distinct from 'true'::jsonb then raise exception '智能体只能补录有原文依据的申请邮件'; end if;
   if jsonb_typeof(p_result->'evidence') is distinct from 'array'
@@ -172,6 +172,7 @@ begin
   end if;
   perform hr_mail_extraction_result(m.id,null);
   delete from hr_mail_recovery where mail_id=m.id;
+  return 'submitted';
 end $$;
 
 create function hr_drop_stale_mail_recovery() returns trigger language plpgsql security definer set search_path=public as $$

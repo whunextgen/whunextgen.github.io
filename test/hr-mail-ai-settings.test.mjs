@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import {readMailAiSettings,writeMailAiSettings} from '../web/src/pages/hr/mail-ai-settings.ts';
+import {readFileSync} from 'node:fs';
+import {mailRecoveryActive,readMailAiSettings,writeMailAiSettings} from '../web/src/pages/hr/mail-ai-settings.ts';
 
 const values=new Map();
 const storage={getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value)};
@@ -25,3 +26,12 @@ for (const invalid of ['', [], {apiKey:' ',model:'valid'}, {apiKey:'x'.repeat(51
 }
 assert.deepEqual(readMailAiSettings({getItem:()=>'{"active":"tokrouter","providers":{}}'},'missing'),
   {active:'deepseek',providers:{}});
+
+// 邮件详情的直接抽取入口与顶部批量入口一致：已交给 Codex 补抽的邮件不再显示。
+assert.equal(mailRecoveryActive('queued'),true);
+assert.equal(mailRecoveryActive('running'),true);
+assert.equal(mailRecoveryActive('review'),false);
+assert.equal(mailRecoveryActive(undefined),false);
+const talentSource=readFileSync(new URL('../web/src/pages/hr/Talent.tsx',import.meta.url),'utf8');
+assert.match(talentSource,/\{portalExtractAvailable&&m\.analysis_state==='pending'&&!hasCorruptBody\(m\)&&!recoveryActive\(m\.id\)&&<>/);
+console.log('PASS detail extraction is hidden while Codex recovery is queued or running');

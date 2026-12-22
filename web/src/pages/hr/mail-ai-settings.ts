@@ -9,6 +9,9 @@ export type MailAiSettings = {
 export const mailAiDefaults: Record<MailAiProvider, string> = {deepseek:'deepseek-flash',tokrouter:''};
 export const mailAiStorageKey = (uid:string)=>'clain.hr.mail-ai.v1.'+uid;
 
+// 已交给 Codex 补抽（待补抽或补抽中）的邮件不能再由页面直接抽取，避免同一封邮件被处理两次。
+export const mailRecoveryActive = (status?: string) => status === 'queued' || status === 'running';
+
 export function validateMailAiEntry(entry: unknown): Omit<MailAiConfig, 'provider'> | undefined {
   if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return;
   const {apiKey,model} = entry as Record<string, unknown>;

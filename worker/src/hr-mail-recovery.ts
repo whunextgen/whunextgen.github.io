@@ -22,13 +22,15 @@ export async function hrMailRecoveryTool(run:Run, uid:string, token:string, name
   const lease=args.lease;
   if(typeof lease!=='string'||!leasePattern.test(lease))throw Error('请提供有效的邮件补抽租约');
   let result:null|object=null;
-  if(name==='hr_submit_mail_recovery') {
-    if (!args.result || typeof args.result!=='object' || Array.isArray(args.result) || JSON.stringify(args.result).length>18000) {
-      throw Error('邮件补抽结果格式有误或内容过长');
-    }
-    const [row] = await query('select hr_read_mail_recovery($1::text::uuid,$2::text::uuid) as item',[token,lease]);
-    const item=row?.item;
-    if(!item)throw Error('补抽任务已过期或邮件已处理');
+  const submitting=name==='hr_submit_mail_recovery';
+  if (submitting && (!args.result || typeof args.result!=='object' || Array.isArray(args.result) || JSON.stringify(args.result).length>18000)) {
+    throw Error('邮件补抽结果格式有误或内容过长');
+  }
+  // 提交和退回都先确认本令牌的租约仍有效，过期或跨令牌的租约不会落到数据库写入。
+  const [row] = await query('select hr_read_mail_recovery($1::text::uuid,$2::text::uuid) as item',[token,lease]);
+  const item=row?.item;
+  if(!item)throw Error('补抽任务已过期或邮件已处理');
+  if(submitting) {
     const attachments: {text:string;warning?:string}[] = item.attachments;
     const warnings=attachments.flatMap(file=>file.warning?[file.warning]:[]);
     if(item.attachments_omitted)warnings.push('部分附件未包含可校验文字，请人事查看原件');
@@ -42,7 +44,9 @@ export async function hrMailRecoveryTool(run:Run, uid:string, token:string, name
     }
     result={...validated,model:'mcp-recovery/'+EXTRACTION_RULES};
   }
-  await query('select hr_finish_mail_recovery($1::text::uuid,$2::text::uuid,$3::text::jsonb)',
+  const expected=result===null?'returned':'submitted';
+  const [finished] = await query('select hr_finish_mail_recovery($1::text::uuid,$2::text::uuid,$3::text::jsonb) as status',
     [token,lease,result===null?null:JSON.stringify(result)]);
-  return {status:result===null?'returned':'submitted'};
+  if(finished?.status!==expected)throw Error('补抽结果未能写入，请重新领取后再试');
+  return {status:expected};
 }

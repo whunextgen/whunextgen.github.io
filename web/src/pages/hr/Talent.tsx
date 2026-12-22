@@ -1,4 +1,4 @@
-import {mailAiDefaults,mailAiStorageKey,readMailAiSettings,resolveMailAiSettings,validateMailAiEntry,writeMailAiSettings,type MailAiProvider,type MailAiSettings} from './mail-ai-settings';
+import {mailAiDefaults,mailAiStorageKey,mailRecoveryActive,readMailAiSettings,resolveMailAiSettings,validateMailAiEntry,writeMailAiSettings,type MailAiProvider,type MailAiSettings} from './mail-ai-settings';
 import { routeHash } from '../../bridge';
 import {extractPortalMail,testPortalMailAi,type MailAiConfig} from './portal-extract';
 import {InvitationDefaults, defaultInvitation, invitationEntry} from './InvitationDefaults';
@@ -203,7 +203,7 @@ function TalentForUser({me}:{me:Me}){
  const hasCorruptBody=(mail:Row)=>(String(mail.body).match(/\uFFFD/g)??[]).length>=2;
  const readableMails=pendingMails.filter(mail=>!hasCorruptBody(mail));
  const recoveryByMail=new Map((data.recovery||[]).map(item=>[item.mail_id,item.status]));
- const recoveryActive=(id:string)=>{const status=recoveryByMail.get(id);return status==='queued'||status==='running';};
+ const recoveryActive=(id:string)=>mailRecoveryActive(recoveryByMail.get(id));
  const recoveryLabel=(status:string)=>status==='running'?t('Codex 补抽中'):status==='queued'?t('待 Codex 补抽'):t('待人事处理');
  const remainingFailures=extractFailures.filter(failure=>pendingMails.some(mail=>mail.id===failure.id));
  const failedIds=new Set(remainingFailures.map(failure=>failure.id));
