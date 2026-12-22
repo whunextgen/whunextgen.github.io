@@ -49,7 +49,7 @@ const sessionArgs = (v: Record<string, string>) => ({ on: v.on, time: v.time || 
 export function SessionList({ kind, seminar, canSchedule, title = t('排期') }: { kind: Session['kind']; seminar?: string; canSchedule: boolean; title?: string }) {
   const talk = kind === 'lecture' || kind === 'training';
   // 讲座、课程要选讲者，带上人员名单；其他会只读一条不会有结果的名单
-  const { data, error, reload } = useViews<{ ss: Session[]; people: { id: string; name: string }[] }>({ ss: ['meeting_session', seminar ? (kind === 'training' ? { kind, course: seminar } : { kind, seminar }) : { kind }],
+  const { data, error, reload } = useViews<{ ss: Session[]; people: { id: string; name: string }[]; failed: { session_id: string; last_error: string | null }[] }>({ failed: ['calendar_failed'], ss: ['meeting_session', seminar ? (kind === 'training' ? { kind, course: seminar } : { kind, seminar }) : { kind }],
     people: talk ? ['people_pick'] : ['people_pick', { id: '00000000-0000-0000-0000-000000000000' }] }, `${kind}-${seminar ?? ''}`);
   const [act, setAct] = useState<Act | null>(null);
   if (!data) return <Loading error={error} />;
@@ -58,6 +58,7 @@ export function SessionList({ kind, seminar, canSchedule, title = t('排期') }:
   const past = data.ss.filter((s) => !up.includes(s) && s.status !== 'cancelled' && (s.starts_at ?? s.held_on) < now).sort((a, b) => (b.starts_at ?? b.held_on).localeCompare(a.starts_at ?? a.held_on)).slice(0, 4);
   const name = kind === 'seminar' ? t('这一场研讨会') : kind === 'lecture' ? t('这一场讲座') : kind === 'training' ? t('这一次课') : t('这一场会');
   const ppl = [...(data.people ?? [])].sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((p): [string, string] => [p.id, p.name]);
+  const retryAct = (s: Session): Act => ({ title: t('重试写日历：{label}', { label: s.label }), label: t('重试'), hint: t('几分钟内再写一次中心日历；仍写不进的，这里会写明原因。'), fields: [], run: () => rpc('retry_calendar', { session: s.id }) });
   const speakerAct = (s: Session): Act => ({ title: t('讲者：{label} · {0}', { label: s.label, 0: bjAt(s.starts_at, s.held_on) }), label: t('保存'),
     hint: kind === 'training' ? t('课程的授课币开完课后记给讲者；没写讲者的等写了再记。讲者收到私信。') : t('讲者收到私信。校外讲者在下面写名字。'),
     fields: [{ name: 'user', label: t('中心成员'), required: false, options: [['', t('不是中心成员')], ...ppl], value: s.speaker_id ?? '' },
@@ -84,12 +85,17 @@ export function SessionList({ kind, seminar, canSchedule, title = t('排期') }:
               {s.can_run && s.calendar_note && <span className="sub2" style={{ color: 'var(--bad)' }}>{t('中心日历：')}{s.calendar_note}</span>}</td>
             <td>{s.status === 'open' && s.event_id ? <a className="btn sm" href={`#/live/${s.event_id}`}>{t('进入现场')}</a> : <Badge tone={STATUS[s.status][0]}>{STATUS[s.status][1]}</Badge>}</td>
             {up.some((x) => x.can_run) && <td className="r">{s.can_run && s.status === 'scheduled' && <div className="acts">
+              {data.failed.some((x) => x.session_id === s.id) && <button className="ghost sm" onClick={() => setAct(retryAct(s))}>{t('重试写日历')}</button>}
               {talk && <button className="ghost sm" onClick={() => setAct(speakerAct(s))}>{t('讲者')}</button>}
               <button className="ghost sm" onClick={() => setAct({ title: t('改期：{label}', { label: s.label }), label: t('保存'), hint: t('开会前 72 小时内改时间或报告截止的，向同样的群发更改通知；更远的不发，到时的通知写的就是新的时间。中心日历上的日程一并改。'), fields: sessionFields(kind, s), run: (v) => rpc('edit_session', { id: s.id, ...sessionArgs(v) }) })}>{t('改')}</button>
               <button className="ghost sm danger" onClick={() => setAct({ title: t('取消：{label} · {0}', { label: s.label, 0: bjAt(s.starts_at, s.held_on) }), label: t('取消这一场'), danger: true, hint: t('取消{name}；开会前 72 小时内、已发过通知的，向同样的群发取消通知。中心日历上的那一次一并删掉。', { name }),
                 fields: [{ name: 'reason', label: t('原因（选填，写进通知）'), required: false }], run: (v) => rpc('cancel_session', { id: s.id, reason: v.reason || null }) })}>{t('取消')}</button></div>}</td>}
           </tr>)}</tbody>
         </table></div>)}
+      {/* 取消了、但中心日历上那一次没删掉的：排期表里已经不列，单独写一行 */}
+      {data.ss.filter((s) => s.status === 'cancelled').map((s) => { const f = data.failed.find((x) => x.session_id === s.id); return f && <p key={s.id} className="err">
+        {t('已取消的 {0} 没能从中心日历删掉：{1}', { 0: bjAt(s.starts_at, s.held_on), 1: f.last_error ?? '—' })}{' '}
+        <button className="ghost sm" onClick={() => setAct(retryAct(s))}>{t('重试写日历')}</button></p>; })}
       {past.length > 0 && <ul className="path-hist">{past.map((s) => <li key={s.id}>{bjAt(s.starts_at, s.held_on)} · <Badge tone={STATUS[s.status][0]}>{STATUS[s.status][1]}</Badge>{s.event_id && <> · <a href={`#/live/${s.event_id}`}>{t('会议现场')}</a></>}</li>)}</ul>}
       {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} danger={act.danger} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
     </section>
