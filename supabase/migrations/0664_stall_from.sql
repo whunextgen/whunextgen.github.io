@@ -1,6 +1,7 @@
 -- 0664 停滞起算期（中心负责人 2026-12-22 定：12-07 那期放过，本期重新来过）
 --   新增规则参数 stall_from：这一期以前的各期不再计入停滞，只从这一期（含）起看。
 --   空值 = 不限制，行为与原来相同。unit_stall、unit_stall_risk 的起算日 from_d 取 daily_from、biweekly_from、stall_from 三者最晚的。
+-- 指南：不涉及（起算期是规则参数，在「设置 › 规则参数」里有说明）
 
 insert into path_param (key, value) values ('stall_from', 'null') on conflict (key) do nothing;
 insert into rule_param_def (key, grp, label, kind, lo, hi, integer, dflt, note, sort) values
