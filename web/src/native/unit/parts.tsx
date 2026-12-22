@@ -70,8 +70,8 @@ export function UnitHead({ r, members, me, onRoster, actions }: { r: Project; me
 export function StallNote({ stall, bound }: { stall: Stall; bound: boolean }) {
   if (stall === 'active') return null;
   return (
-    <Note icon={<PauseCircle className="size-5" />} title={stall === 'terminate' ? t('本研究单元已停滞多期，已列入联席会议的终止议题') : t('本研究单元已停滞：最近一期没有算作有推进，已列入联席会议议程')}>
-      <p>{t('恢复须在一期之内同时做到三项：')}</p>
+    <Note icon={<PauseCircle className="size-5" />} title={stall === 'terminate' ? t('本研究单元已停滞多期，已列入联席会议的终止议题') : t('本研究单元本期停滞：登记日没登双周表，已列入联席会议议程')}>
+      <p>{stall === 'terminate' ? t('恢复须在一期之内同时做到三项：') : t('停滞不带到下一期。下一期算有推进须做到三项：')}</p>
       <ol className="mt-1 list-decimal space-y-0.5 pl-5">
         <li>{t('登记日登记双周表（当天 24:00 截止，不补登）')}</li>
         <li>{bound ? t('绑定的 Aldine 项目本期有提交') : t('绑定 Aldine 项目，并在本期有提交')}</li>

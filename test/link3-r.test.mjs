@@ -6,7 +6,12 @@ import { readFileSync, readdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 
 const db = new PGlite();
-for (const f of readdirSync('supabase/migrations').sort()) await db.exec(readFileSync('supabase/migrations/' + f, 'utf8'));
+for (const f of readdirSync('supabase/migrations').sort()) {
+  const rest = async () => (await db.query("select pg_get_viewdef('todo_src_r_unit'::regclass, true) as def")).rows[0].def.split('UNION ALL').slice(1);
+  const before = f.endsWith('_funded_key_todos.sql') ? await rest() : null;
+  await db.exec(readFileSync('supabase/migrations/' + f, 'utf8'));
+  if (before) assert.deepEqual(await rest(), before, 'Keep existing stall and biweekly policies intact');
+}
 const q = async (sql, p = []) => (await db.query(sql, p)).rows;
 const one = async (sql, p = []) => (await q(sql, p))[0];
 // 停滞按原口径（只看双周表）核对待办；0621 的三项推进见 test/unit-progress.test.mjs，这里把起算日挪到很晚
@@ -75,13 +80,29 @@ eq((await one('select proposed, active from project where id=$1', [NU])), { prop
 // ---------- 二、研究单元：待建 key、停滞、飞书任务没建成 ----------
 const U1 = await mkUnit('DEMO-R-1');
 t = (await todos(RES, 'unit_key_setup')).filter((r) => r.obj_id === U1);
-ok(t.length === 1 && /已成立，还没有 API key：先加 API 额度/.test(t[0].title), '资源岗有「待建 key」');
+eq(t.length, 0, 'No provisioning reminder before funding');
+await q("insert into coin_quarter(q_start,total,rate,api_rate,gpu_price) values(center_quarter($1::date),1000,1,1,1)", [TODAY]);
+const apiResource = (await one("insert into resource(kind,name,unit,active) values('api','Demo API','元',true) returning id")).id;
+const keyTodos = async () => (await todos(RES, 'unit_key_setup')).filter(r => r.obj_id === U1);
+await q("insert into api_grant(project_id,quota,coins,rate,q_start,bought_by,resource_id) select $1,10,10,1,center_quarter($2::date),$3,$4 from generate_series(1,2)", [U1,TODAY,P,apiResource]);
+t = await keyTodos();
+ok(t.length === 1 && /已有 API 额度/.test(t[0].title), 'Multiple grants produce one follow-up');
+await q("insert into unit_key_op(project_id,op,created_by) values($1,'create',$2)", [U1,RES]);
+eq((await keyTodos()).length, 0, 'Provisioning in progress suppresses manual action');
+await q("update unit_key_op set status='failed',done_at=now() where project_id=$1", [U1]);
+eq((await keyTodos()).length, 0, 'No duplicate setup task for a failed creation');
+eq((await todos(RES, 'unit_key_failed')).length, 1, 'Keep the dedicated failure notice');
+await q("insert into unit_key_op(project_id,op,created_by,created_at) values($1,'create',$2,now()+interval '1 second')", [U1,RES]);
+eq((await todos(RES, 'unit_key_failed')).length, 0, 'Retry supersedes the failed attempt');
+eq((await keyTodos()).length, 0, 'Retry in progress needs no manual setup');
+await q("update unit_key_op set status='done',done_at=now() where project_id=$1 and status='open'", [U1]);
+eq((await keyTodos()).length, 1, 'A claimed success without a stored key needs follow-up');
 eq((await todos(P, 'unit_key_setup')).length, 0, '负责人没有');
 await q("insert into secret(owner_kind,owner_id,cipher,hint) values('unit',$1,'x','abcd')", [U1]);
 eq((await todos(RES, 'unit_key_setup')).filter((r) => r.obj_id === U1).length, 0, '建了 key 就消失');
 
 t = (await todos(P, 'unit_stalled')).filter((r) => r.obj_id === U1);
-ok(t.length === 1 && /有一期没有达到「有推进」，已转为停滞/.test(t[0].title) && t[0].link === `#/unit/${U1}/biweekly`, '停滞的负责人有待办');
+ok(t.length === 1 && /有一期没有达到「有推进」，本期停滞/.test(t[0].title) && t[0].link === `#/unit/${U1}/biweekly`, '停滞的负责人有待办');
 const U2 = await mkUnit('DEMO-R-2');
 await q("insert into biweekly_report(project_id,period_start,question,done,changed_judgment,next_plan,submitted_by) values($1,'2026-12-21','虚构','虚构','虚构','虚构',$2)", [U2, P]);
 eq((await todos(P, 'unit_stalled')).filter((r) => r.obj_id === U2).length, 0, '按期登记的不列');
