@@ -86,7 +86,7 @@ const sample = txt;
 for (const u of [UA, UE, UF, UH]) await report(u, '2026-12-21');
 at('2026-12-21T10:00:00+08:00');
 m = await miss();
-assert.deepEqual(m.map((x) => x[0]), [UA, UB, UC, UH]); n++;           // 登记日当天本期重新判断（0665），UC 还没停滞
+assert.deepEqual(m.map((x) => x[0]), [UA, UB, UC, UH]); n++;           // 登记日当天本期重新判断（0666），UC 还没停滞
 assert.equal((await one('select unit_stall($1) s', [UC])).s, 'active'); n++;
 assert.equal(m[0][1], L('DEMO-T1-01', '虚构只缺阶段稿', '虚构研究员甲', '12-07 一期未交阶段稿')); n++;                    // 只缺阶段稿：不提停滞
 assert.equal(m[1][1], L('DEMO-T1-02', '虚构漏登一期', '虚构研究员乙', '12-07 一期未登双周表、未交阶段稿；今天（12-21）登记日仍未登记的，12-22 起转为停滞并列入过问')); n++;

@@ -1,4 +1,4 @@
-// 每一期独立判断停滞（0665）：停滞不带到下一期；期末三项没做齐的那一期过问一次；连续停滞照旧累计到终止。只用虚构人员。
+// 每一期独立判断停滞（0666）：停滞不带到下一期；期末三项没做齐的那一期过问一次；连续停滞照旧累计到终止。只用虚构人员。
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync } from 'node:fs';
 import assert from 'node:assert/strict';

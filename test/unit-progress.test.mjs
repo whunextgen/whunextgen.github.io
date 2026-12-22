@@ -62,7 +62,7 @@ eq([await stall(U1), await stall(U2), await stall(U3), await stall(U4)], ['activ
 // ---------- 二、专题会讨论：这一期有研讨会的，阶段稿要在会上讨论结束 ----------
 await q("insert into meeting_session(kind,seminar,held_on,starts_at,cfp_until,status) values('seminar','med','2027-01-07','2027-01-07T14:00:00+08','2027-01-06T14:00:00+08','done')");
 eq((await parts(U1, '2027-01-04')).seminars, 1, '01-04 一期有一场研讨会');
-eq([(await parts(U1, '2027-01-04')).ok, await stall(U1)], [false, 'active'], '上一期缺专题会讨论：那一期不算有推进，不带进本期（0665）');
+eq([(await parts(U1, '2027-01-04')).ok, await stall(U1)], [false, 'active'], '上一期缺专题会讨论：那一期不算有推进，不带进本期（0666）');
 const snap = (await one("insert into snapshot(project_id,period_start,seq,link,submitted_by) values($1,'2027-01-04',1,'https://example.com/d',$2) returning id", [U1, P])).id;
 const pitch = (await one("insert into snapshot_pitch(snapshot_id,seminar,status,format) values($1,'med','accepted','oral') returning id", [snap])).id;
 eq((await parts(U1, '2027-01-04')).discussed, false, '接收了还没讨论结束的不算');
@@ -130,7 +130,7 @@ eq((await parts(U3, '2026-12-21')).dual, false, '12-21 一期改按旧口径');
 await call(D, "select set_rule_param('progress_dual_from', to_jsonb('2026-12-21'::date))");
 // 门槛是规则参数：改成 2 期，只差一期的不算停滞
 await day('2027-01-18');   // 登记日当天：本期还没确定
-eq(await stall(U4), 'active', '登记日当天：上一期没登也不带进本期（0665）');
+eq(await stall(U4), 'active', '登记日当天：上一期没登也不带进本期（0666）');
 await call(D, "select set_rule_param('stall_periods', '2'::jsonb)");
 await day('2027-01-20');
 await call(D, "select set_rule_param('stall_periods', '1'::jsonb)");
