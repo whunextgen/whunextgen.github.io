@@ -25,7 +25,7 @@ await user('虚构研究员甲', 'teacher', 'researcher'); await user('虚构研
 const topic = (await one("insert into project(code,name,owner_id,layer,active,proposed,kind) values('DEMO-T','虚构课题',$1,'big',true,false,'project') returning id", [T])).id;
 const NOTE = '虚构说明：研究内容和拟使用的经费、资源';
 const apply = async (uid, name) => (await call(uid, 'select propose_unit(null,$1,$2,null,null,$3,null) v', [topic, name, NOTE]))[0].v;
-assert.equal((await one("select is_register_day() v")).v, false, '12-16 不是登记日'); n++;
+assert.equal((await call(T, "select is_register_day() v"))[0].v, false, '12-16 不是登记日'); n++;
 const gate = /研究单元申请只在每期第一天办理/;
 
 // ---------- 一、普通研究单元：照旧只在登记日 ----------

@@ -123,7 +123,7 @@ assert.ok(/SEGMENTS_MAX_PHONE = 5/.test(ctl), '手机分段最多 5 段'); n++;
 assert.ok(ctl.includes('cancelRef') && /ref=\{cancelRef\}/.test(ctl), '确认框打开时焦点在取消上'); n++;
 const confirmSrc = ctl.slice(ctl.indexOf('export function ConfirmDialog'), ctl.indexOf('export interface SwipeAction'));
 assert.ok(!/destructive/.test(confirmSrc.replace(/text-destructive/g, '')), '确认框不用红色按钮表示危险'); n++;
-assert.ok(/export function ActDialog\(\{ title, hint, fields, submitLabel = t\('确认'\), danger, onSubmit, onClose, wide \}/.test(kit), 'ActDialog 参数不变'); n++;
+assert.ok(/export function ActDialog\(\{ title, hint, fields, submitLabel = t\('确认'\), danger, onSubmit, onClose, wide, extra \}/.test(kit), 'ActDialog 保留原参数并支持额外提示'); n++;
 assert.ok(/export function Panel\(\{ title, description, open, onClose, children, side \}/.test(kit), 'Panel 参数不变'); n++;
 assert.ok(kit.includes('<FormSheet') && kit.includes('<ConfirmDialog') && !kit.includes("variant={danger ? 'destructive'"), 'ActDialog 用新控件'); n++;
 assert.ok(tab.includes('<FormSheet') && tab.includes('<CheckCircle'), '自选标签用 FormSheet 和勾选圈'); n++;
