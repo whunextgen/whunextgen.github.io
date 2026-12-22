@@ -6,7 +6,12 @@ import { readFileSync, readdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 
 const db = new PGlite();
-for (const f of readdirSync('supabase/migrations').sort()) await db.exec(readFileSync('supabase/migrations/' + f, 'utf8'));
+for (const f of readdirSync('supabase/migrations').sort()) {
+  const rest = async () => (await db.query("select pg_get_viewdef('todo_src_r_unit'::regclass, true) as def")).rows[0].def.split('UNION ALL').slice(1);
+  const before = f.endsWith('_funded_key_todos.sql') ? await rest() : null;
+  await db.exec(readFileSync('supabase/migrations/' + f, 'utf8'));
+  if (before) assert.deepEqual(await rest(), before, 'Keep existing stall and biweekly policies intact');
+}
 const q = async (sql, p = []) => (await db.query(sql, p)).rows;
 const one = async (sql, p = []) => (await q(sql, p))[0];
 // 停滞按原口径（只看双周表）核对待办；0621 的三项推进见 test/unit-progress.test.mjs，这里把起算日挪到很晚
