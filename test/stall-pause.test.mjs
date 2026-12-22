@@ -87,7 +87,7 @@ eq([cq.cluster_users, cq.paused, Number(cq.granted_hours)], [[], true, 20], '停
 const cqa = (await call(bot, 'select * from api.cluster_quota where project_id=$1', [A]))[0];
 eq([cqa.cluster_users, cqa.paused], [['demo_member', 'demo_owner'], false], '有推进的名单照旧');
 const cols = (await q("select column_name from information_schema.columns where table_schema='api' and table_name='cluster_quota' order by ordinal_position")).map((r) => r.column_name);
-eq(cols.slice(-2), ['topic_id', 'paused'], 'paused 加在末尾');
+eq(cols.slice(-3), ['topic_id', 'paused', 'ack_due'], 'paused、ack_due（0675）加在末尾');
 
 let ops = await call(staff, "select * from api.unit_key_op where project_id=$1 and status='open'", [S]);
 eq(ops.map((o) => o.op), ['quota'], '登记了一张调额度单');

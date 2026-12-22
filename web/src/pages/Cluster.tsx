@@ -4,6 +4,7 @@ import { ActionDialog, Badge, Empty, Loading, Tile, can, day, num, type Field } 
 import { t, tn, LOCALE } from '../i18n';
 import { unitHref } from '../unitBasics';
 import { topicHref } from '../nav';
+import { UnitStopCard } from '../unitStop';
 
 // 集群管理（资源岗）：把散在「资源调配」「资产盘点」「课题管理」里的卡时集中到一页。
 // 集群一侧每天整份上报节点、用量和执行回执，这里只读；资源岗做的是核对接账号、办结开户申请、确认各研究单元的额度对得上。
@@ -101,6 +102,8 @@ export function ClusterPage({ me }: { me: Me }) {
         )}
         {short.length > 0 && <p className="sub2">{t('剩余为 0 的研究单元：')}{short.map((q) => q.project_name).join(t('、'))}。{t('作业会一直排队，需要负责人在研究单元页再换卡时。')}</p>}
       </section>
+
+      <UnitStopCard me={me} what="cluster" onChange={reload} />
 
       <section className="card wide">
         <h3>{t('按课题汇总')}</h3>

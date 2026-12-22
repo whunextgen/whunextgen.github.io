@@ -4,6 +4,7 @@ import { usePoll } from './poll';
 import { ActionDialog, Badge, Empty, Loading, day, type Field } from './ui';
 import { CouncilChat, SessionList } from './schedule';
 import { t, tn, LOCALE } from './i18n';
+import { UnitFiles } from './unitFiles';
 
 // 联席会议：议题从提案、附议、讨论、表决到否决期和生效，全在中台办。会上表决在会议现场页，紧急议题可以会外表决
 export interface Motion { id: string; seq: number; executor_id?: string | null; executor_name?: string | null; exec_due?: string | null; exec_task?: string | null; exec_status?: string | null; exec_progress?: string | null; can_assign_executor?: boolean; mtype: 'main' | 'amend' | 'reconsider' | 'procedural' | 'inquiry'; decided_note?: string | null; director_decision?: string | null; can_decide?: boolean; can_decide_assist?: boolean; can_execute?: boolean; auto?: boolean; category: string; title: string; body: string; link: string | null;
@@ -176,6 +177,7 @@ export function MotionPage({ id }: { id: string; me: Me }) {
       <section className="wb-sec"><h3>{t('提案')}</h3>
         <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.8 }}>{m.body}</div>
         {m.link && <p><a href={m.link} target="_blank" rel="noreferrer">{t('附件 →')}</a></p>}
+        {m.ref_kind === 'unit' && m.ref_id && <UnitFiles unit={m.ref_id} />}
         {m.body_prev && <details><summary className="sub2">{t('修正前的文本')}</summary><div style={{ whiteSpace: 'pre-wrap' }}>{m.body_prev}</div></details>}</section>
       {kids.length > 0 && <section className="wb-sec"><h3>{t('修正案与复议')} <span className="h3sub">{kids.length} {t('份')}</span></h3>
         <ul className="path-hist">{kids.map((k) => <li key={k.id}><a href={`#/motion/${k.id}`}>{label(k)} {k.title}</a> · {k.proposer_name} · <Badge tone={ST[k.status][0]}>{stLabel(k)}</Badge></li>)}</ul></section>}
@@ -256,7 +258,7 @@ export function CouncilLive({ meetingId, open, canRun }: { meetingId: string; op
         <div className="ir-mono"><span>{label(m)} · {catLabel(m)} · {rule(m)}</span><a href={`#/motion/${m.id}`}>{t('议题页 →')}</a></div>
         <h2 style={{ font: '700 28px/1.3 var(--i-serif)', margin: '0 0 6px' }}>{m.title}</h2>
         <p className="ir-hint">{t('提案人')} {m.proposer_name}{m.seconder_name ? t(' · {seconder_name} 附议', { seconder_name: m.seconder_name }) : ''}{m.subject_names.length ? t(' · 涉及 {0}，不参加投票', { 0: m.subject_names.join(t('、')) }) : ''}{m.open_amendments ? t(' · 修正案 {open_amendments} 份待表决，先表决修正案', { open_amendments: m.open_amendments }) : ''}</p>
-        <details><summary className="ir-hint">{t('提案全文')}</summary><div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.8 }}>{m.body}</div></details>
+        <details><summary className="ir-hint">{t('提案全文')}</summary><div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.8 }}>{m.body}</div>{m.ref_kind === 'unit' && m.ref_id && <UnitFiles unit={m.ref_id} />}</details>
         {['seconded', 'voting'].includes(m.status) && <>
           <h3 style={{ margin: '14px 0 6px', fontSize: 14 }}>{t('讨论')} <span className="h3sub">{t('提案人先陈述；没发过言的在前，支持和反对轮流；每人最多两次')}</span></h3>
           {queue.length ? <div className="ir-acts" style={{ alignItems: 'center' }}><b style={{ font: '700 20px/1.3 var(--i-serif)' }}>{tn('请 {user_name}（{0}）发言', { user_name: queue[0].user_name, 0: SIDE[queue[0].side] })}</b>
