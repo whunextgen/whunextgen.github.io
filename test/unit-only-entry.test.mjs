@@ -100,7 +100,9 @@ ok((await q("select trial_label('adjust') a, trial_label('end') e"))[0].a === '�
 const mig = readFileSync('supabase/migrations/' + readdirSync('supabase/migrations').find((f) => f.startsWith('0653_')), 'utf8');
 ok(!/加入课题/.test(mig.split('\n').filter((l) => !l.startsWith('--')).join('\n')), '迁移的提示文字不说加入课题');
 const sel = readFileSync('web/src/select.tsx', 'utf8');
-ok(/r\.layer === 'paper' && \(r\.am_member/.test(sel), '双选页只在研究单元给表达意向');
+const tree = readFileSync('web/src/selectTree.tsx', 'utf8');
+const [unitCard, topicCard] = [tree.slice(tree.indexOf('function UnitCard'), tree.indexOf('function TopicCard')), tree.slice(tree.indexOf('function TopicCard'), tree.indexOf('export function SelectTree'))];
+ok(unitCard.includes("t('表达意向')") && !topicCard.includes('表达意向'), '双选页只在研究单元给表达意向');
 ok(/r\.layer === 'paper' && <span className="ir-acts"/.test(sel), '双选页只在研究单元给加入并开始试做');
 ok(/name: 'u'/.test(sel) && /unit: v\.u/.test(sel), '课题上的试做结论可选研究单元');
 for (const f of ['web/src/native/topic/TopicPage.tsx', 'web/src/pages/Project.tsx'])

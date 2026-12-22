@@ -9,6 +9,7 @@ import { PenLine } from 'lucide-react';
 import { cn } from 'cn';
 import { useViews, rpc, type ApiGrant, type BiweeklyReport, type BiweeklyStatus, type Me, type PeoplePick, type PersonPick, type Project, type ProjectAllocation, type ProjectAsset, type ProjectMember, type Req, type ResourceRequest, type UnitExec, type UnitNameIssue } from '../../api';
 import { UnitNameBanner, UnitNameHint } from '../../unitName';
+import { UnitFiles } from '../../unitFiles';
 import { day, num, scrollToAnchor, today } from '../../ui';
 import { unitHref, type UnitTab } from '../../unitBasics';
 import { PITCH, UnitIterate, periodOf, type Pitch, type Query, type SnapPdf, type Snapshot } from '../../iterate';
@@ -92,11 +93,13 @@ export function NativeUnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab:
   };
   const uploaded = (s?: Snapshot) => !!s && data.spdf.some((x) => x.snapshot_id === s.id && x.source === 'upload' && x.ready);
   // 改名（0654）：负责人、所挂课题的负责人、中心负责人都能改；名字按命名规矩查，填写时就提示
-  const canRename = live && (r.mine || r.owner_id === me.id || r.parent_owner_id === me.id || me.role === 'director');
+  // 申请中的由申请人改（0677），不必退回重交
+  const applying = r.unit_status === 'applying';
+  const canRename = applying ? r.owner_id === me.id : live && (r.mine || r.owner_id === me.id || r.parent_owner_id === me.id || me.role === 'director');
   const thesis = data.th.some((x) => x.id === r.id);
   const nameIssue = data.names.find((x) => x.unit_id === r.id);
   const renameAct: Act = { title: t('修改名称：{name}', { name: r.name }), submitLabel: t('保存'),
-    hint: t('只改名称，编号 {code}、负责人和{0}不变。{1}', { code: r.code, 0: t('所挂课题'), 1: t('名字写研究的问题或贡献，不写体裁、人名，不中英混写；毕业论文研究单元用论文题目。改名记入动态，并通知负责人和所挂课题的负责人。') }),
+    hint: t('只改名称，编号 {code}、负责人和{0}不变。{1}', { code: r.code, 0: t('所挂课题'), 1: t('名字写研究的问题或贡献，不写体裁、人名，不中英混写；毕业论文研究单元用论文题目。改名记入动态，并通知负责人和所挂课题的负责人。') }) + (applying ? t('申请还在办理：已有的同意和投票不受影响，联席会议议题的标题跟着改。') : ''),
     fields: [{ name: 'name', label: t('名称'), value: r.name }], run: (v) => rpc('rename_project', { id: r.id, name: v.name }),
     extra: (v) => <UnitNameHint name={v.name ?? ''} thesis={thesis} /> };
   const prog = data.uprog[0];
@@ -106,9 +109,10 @@ export function NativeUnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab:
   // ---------- 页头、停滞、本期推进、分段 ----------
   const head = <>
     <UnitHead r={r} members={data.members} me={me} onRoster={() => open('now', 'sec-members')}
-      actions={canRename ? <Button size="sm" variant="ghost" className="text-muted-foreground" onClick={() => setAct(renameAct)}><PenLine />{t('修改名称')}</Button> : undefined} />
+      actions={canRename ? <Button size="sm" variant="secondary" onClick={() => setAct(renameAct)}><PenLine />{t('修改名称')}</Button> : undefined} />
     <div className="mt-4 space-y-3">
-      {nameIssue && nameIssue.owner_id === me.id && <UnitNameBanner problems={nameIssue.problems} due={nameIssue.due} />}
+      {nameIssue && nameIssue.owner_id === me.id && <UnitNameBanner problems={nameIssue.problems} due={nameIssue.due} action={canRename && <Button size="sm" onClick={() => setAct(renameAct)}>{t('修改名称')}</Button>} />}
+      <UnitFiles unit={r.id} canUpload={applying && r.owner_id === me.id} />
       <StallNote stall={stall} bound={!!r.aldine_main} />
       {live && prog && <PeriodProgress p={prog} period={[prog.period_start, addDays(day(prog.period_start), 13)]} periodNo={periodNo(prog.period_start)} bw={bw}
         seminar={curPitches.map((x) => x.seminar_name).join(t('、')) || undefined} onOpen={openItem}>

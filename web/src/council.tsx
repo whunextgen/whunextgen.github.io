@@ -4,9 +4,10 @@ import { usePoll } from './poll';
 import { ActionDialog, Badge, Empty, Loading, day, type Field } from './ui';
 import { CouncilChat, SessionList } from './schedule';
 import { t, tn, LOCALE } from './i18n';
+import { UnitFiles } from './unitFiles';
 
 // 联席会议：议题从提案、附议、讨论、表决到否决期和生效，全在中台办。会上表决在会议现场页，紧急议题可以会外表决
-export interface Motion { id: string; seq: number; executor_id?: string | null; executor_name?: string | null; exec_due?: string | null; exec_task?: string | null; exec_status?: string | null; exec_progress?: string | null; can_assign_executor?: boolean; mtype: 'main' | 'amend' | 'reconsider' | 'procedural' | 'inquiry'; decided_note?: string | null; director_decision?: string | null; can_decide?: boolean; can_decide_assist?: boolean; can_execute?: boolean; auto?: boolean; category: string; title: string; body: string; link: string | null;
+export interface Motion { id: string; seq: number; executor_id?: string | null; executor_name?: string | null; exec_due?: string | null; exec_task?: string | null; exec_status?: string | null; exec_progress?: string | null; can_assign_executor?: boolean; can_director_pass?: boolean; direct_pass?: boolean; mtype: 'main' | 'amend' | 'reconsider' | 'procedural' | 'inquiry'; decided_note?: string | null; director_decision?: string | null; can_decide?: boolean; can_decide_assist?: boolean; can_execute?: boolean; auto?: boolean; category: string; title: string; body: string; link: string | null;
   parent_id: string | null; parent_seq: number | null; parent_title: string | null; proposer_id: string; proposer_name: string; seconder_name: string | null; subject_names: string[];
   threshold: 'majority' | 'two_thirds' | 'abs_majority'; total?: number | null; ballot: 'open' | 'secret'; urgent: boolean; ref_kind: string | null; ref_id: string | null;
   status: 'proposed' | 'seconded' | 'voting' | 'passed' | 'failed' | 'vetoed' | 'effective' | 'withdrawn'; round: number; meeting_id: string | null; online: boolean;
@@ -131,7 +132,7 @@ export function MotionPage({ id }: { id: string; me: Me }) {
         {m.seconder_name ? t(' · {seconder_name} 附议', { seconder_name: m.seconder_name }) : ''}{m.subject_names.length ? t(' · 涉及 {0}（不参加投票）', { 0: m.subject_names.join(t('、')) }) : ''}{m.recused_names.length ? t(' · 回避 {0}', { 0: m.recused_names.join(t('、')) }) : ''}</p>
       <section className="wb-sec"><h3>{t('状态')} <Badge tone={ST[m.status][0]}>{stLabel(m)}</Badge>
         <span className="h3sub">{m.status === 'voting' ? (m.threshold === 'abs_majority' ? t('在线表决中，可以投票的 {0} 人，已投 {cast_count} 人；赞成过半即立项，赞成已不可能过半即未通过；{1} 截止（北京时间），到截止时间仍未过半即未通过', { 0: m.total ?? '—', cast_count: m.cast_count, 1: tv(m.vote_until) }) : m.online ? t('会外表决，{0} 截止；已投 {cast_count} 人{1}', { 0: tv(m.vote_until), cast_count: m.cast_count, 1: m.meeting_requests ? t('；{meeting_requests} 人要求当面讨论（两人即转到会上）', { meeting_requests: m.meeting_requests }) : '' }) : t('会上表决中，已投 {cast_count} 人', { cast_count: m.cast_count }))
-          : m.status === 'passed' ? t('{0} 前未否决即生效', { 0: tv(m.veto_until) }) : m.status === 'effective' ? t('{0} 生效', { 0: tv(m.effective_at) }) : ''}</span></h3>
+          : m.status === 'passed' ? t('{0} 前未否决即生效', { 0: tv(m.veto_until) }) : m.status === 'effective' ? t('{0} 生效', { 0: tv(m.effective_at) }) + (m.direct_pass ? t(' · 中心负责人直接通过') : '') : ''}</span></h3>
         {m.decided_note && <p>{m.mtype === 'inquiry' ? t('过问结果') : t('中心负责人说明')}{t('：')}{m.decided_note}</p>}
         {m.status === 'effective' && m.executor_name && <p>{t('执行人：{0}，{1} 前办完', { 0: m.executor_name, 1: m.exec_due ? day(m.exec_due) : '—' })}
           {m.exec_task && <> · <a href={`#/tasks/${m.exec_task}`}>{m.exec_status === 'done' ? t('执行任务已办结') : m.exec_status === 'cancelled' ? t('执行任务已撤销') : t('执行任务')}</a></>}
@@ -147,6 +148,7 @@ export function MotionPage({ id }: { id: string; me: Me }) {
           {m.can_chair && m.status === 'seconded' && m.urgent && m.mtype === 'main' && <button className="sm ghost" onClick={() => setAct({ title: t('会外表决：{title}', { title: m.title }), label: t('开始表决'),
             hint: t('正则通知每一名有表决权的成员。有表决权的成员过半数投票方为有效；两名成员要求当面讨论的，转到下次会议。'), fields: [{ name: 'h', label: t('开放时长（小时）'), type: 'number', value: '48' }], run: (v) => rpc('open_online_vote', { id: m.id, hours: Number(v.h) }) })}>{t('召集会外表决')}</button>}
           {m.can_chair && m.status === 'seconded' && council && <a className="btn sm ghost" href={`#/live/${council.id}`}>{t('到会议现场表决 →')}</a>}
+          {m.can_director_pass && <button className="sm ghost" onClick={() => setAct({ title: t('直接通过：{title}', { title: m.title }), label: t('直接通过'), hint: t('不经表决直接通过，即时生效，不设否决期；提案人收到通知，执行进度里记一条。研究单元申请通过后，由助理确认成立。'), fields: [{ name: 'n', label: t('说明（选填）'), required: false, type: 'area' }], run: (v) => rpc('motion_director_pass', { id: m.id, note: v.n || null }) })}>{t('直接通过')}</button>}
           {info?.am_voter && !m.recused && ['proposed', 'seconded', 'voting'].includes(m.status) && <button className="sm ghost" onClick={() => setAct({ title: t('申报回避'), label: t('回避'),
             hint: t('与表决事项有私人关系等情形的，申报后不参加这一份的投票，可以陈述。'), fields: [{ name: 'note', label: t('说明（选填）'), required: false }], run: (v) => rpc('recuse_motion', { id: m.id, note: v.note || null }) })}>{t('申报回避')}</button>}
           {m.mtype === 'main' && ['proposed', 'seconded'].includes(m.status) && (info?.am_voter || info?.am_director || info?.am_rep) && <button className="sm ghost" onClick={() => setAct({ title: t('修正案：{title}', { title: m.title }), label: t('提交'),
@@ -176,6 +178,7 @@ export function MotionPage({ id }: { id: string; me: Me }) {
       <section className="wb-sec"><h3>{t('提案')}</h3>
         <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.8 }}>{m.body}</div>
         {m.link && <p><a href={m.link} target="_blank" rel="noreferrer">{t('附件 →')}</a></p>}
+        {m.ref_kind === 'unit' && m.ref_id && <UnitFiles unit={m.ref_id} />}
         {m.body_prev && <details><summary className="sub2">{t('修正前的文本')}</summary><div style={{ whiteSpace: 'pre-wrap' }}>{m.body_prev}</div></details>}</section>
       {kids.length > 0 && <section className="wb-sec"><h3>{t('修正案与复议')} <span className="h3sub">{kids.length} {t('份')}</span></h3>
         <ul className="path-hist">{kids.map((k) => <li key={k.id}><a href={`#/motion/${k.id}`}>{label(k)} {k.title}</a> · {k.proposer_name} · <Badge tone={ST[k.status][0]}>{stLabel(k)}</Badge></li>)}</ul></section>}
@@ -256,7 +259,7 @@ export function CouncilLive({ meetingId, open, canRun }: { meetingId: string; op
         <div className="ir-mono"><span>{label(m)} · {catLabel(m)} · {rule(m)}</span><a href={`#/motion/${m.id}`}>{t('议题页 →')}</a></div>
         <h2 style={{ font: '700 28px/1.3 var(--i-serif)', margin: '0 0 6px' }}>{m.title}</h2>
         <p className="ir-hint">{t('提案人')} {m.proposer_name}{m.seconder_name ? t(' · {seconder_name} 附议', { seconder_name: m.seconder_name }) : ''}{m.subject_names.length ? t(' · 涉及 {0}，不参加投票', { 0: m.subject_names.join(t('、')) }) : ''}{m.open_amendments ? t(' · 修正案 {open_amendments} 份待表决，先表决修正案', { open_amendments: m.open_amendments }) : ''}</p>
-        <details><summary className="ir-hint">{t('提案全文')}</summary><div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.8 }}>{m.body}</div></details>
+        <details><summary className="ir-hint">{t('提案全文')}</summary><div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.8 }}>{m.body}</div>{m.ref_kind === 'unit' && m.ref_id && <UnitFiles unit={m.ref_id} />}</details>
         {['seconded', 'voting'].includes(m.status) && <>
           <h3 style={{ margin: '14px 0 6px', fontSize: 14 }}>{t('讨论')} <span className="h3sub">{t('提案人先陈述；没发过言的在前，支持和反对轮流；每人最多两次')}</span></h3>
           {queue.length ? <div className="ir-acts" style={{ alignItems: 'center' }}><b style={{ font: '700 20px/1.3 var(--i-serif)' }}>{tn('请 {user_name}（{0}）发言', { user_name: queue[0].user_name, 0: SIDE[queue[0].side] })}</b>

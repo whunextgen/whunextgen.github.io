@@ -25,8 +25,10 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Empty, Loading, PageHeader, StatusBadge } from '../kit';
 
-type DirFilter = 'active' | 'recruiting' | 'mine' | 'missing';
-const FILTERS: [DirFilter, string][] = [['active', t('进行中')], ['recruiting', t('在招募')], ['mine', t('我参与的')], ['missing', t('本期未交')]];
+type DirFilter = 'active' | 'recruiting' | 'mine' | 'missing' | 'thesis';
+const FILTERS: [DirFilter, string][] = [['active', t('进行中')], ['recruiting', t('在招募')], ['mine', t('我参与的')], ['missing', t('本期未交')], ['thesis', t('毕业论文')]];
+// 毕业论文研究单元（api.thesis_unit，0681）：是否绑定 Aldine、最近一次阶段稿
+interface Thesis { id: string; aldine_bound: boolean; last_snapshot_at: string | null }
 const UUID = /^[0-9a-f-]{36}$/;
 const ORDER: Record<string, number> = { active: 0, applying: 1, ended: 2 };
 const TONE: Record<string, string> = { applying: 'warn', active: 'ok', ended: '' };
@@ -65,8 +67,8 @@ export function NativeResearch({ me, tab: tab0 = 'dir', arg = '' }: { me: Me; ta
 }
 
 function DirList({ me, arg = '' }: { me: Me; arg?: string }) {
-  const { data, error, reload } = useViews<{ units: ResearchUnit[]; projects: Project[]; tags: ProjectTag[]; uapps: UnitApply[] }>({
-    units: ['research_unit'], projects: ['project'], tags: ['project_tag'], uapps: ['unit_apply'] });
+  const { data, error, reload } = useViews<{ units: ResearchUnit[]; projects: Project[]; tags: ProjectTag[]; uapps: UnitApply[]; thesis: Thesis[] }>({
+    units: ['research_unit'], projects: ['project'], tags: ['project_tag'], uapps: ['unit_apply'], thesis: ['thesis_unit'] });
   const focus = UUID.test(arg) ? arg : '';
   const [f, setF] = useState<DirFilter>(() => (FILTERS.some(([k]) => k === arg) ? arg as DirFilter : 'active'));
   const [showEnded, setShowEnded] = useState(false);
@@ -83,10 +85,12 @@ function DirList({ me, arg = '' }: { me: Me; arg?: string }) {
   const staff = can(me, 'budget.setup'), recorder = can(me, 'budget.evaluate');
   const pick = (k: DirFilter) => { setF(k); history.replaceState(null, '', path(researchHref('dir', k === 'active' ? '' : k))); };
   const ended = data.units.filter((u) => u.unit_status === 'ended').length;
+  const thesis = new Map(data.thesis.map((x) => [x.id, x]));
   const match = (u: ResearchUnit) => (u.unit_status !== 'ended' || showEnded) && (
     f === 'recruiting' ? u.unit_status === 'active' && u.recruiting
     : f === 'mine' ? u.mine
     : f === 'missing' ? u.unit_status === 'active' && !u.snapshot_in
+    : f === 'thesis' ? thesis.has(u.id)
     : true);
   const waiting = new Set(data.tags.filter((tv) => tv.proposed).map((tv) => tv.id));
   const star = new Set(data.tags.filter((tv) => tv.morningstar).map((tv) => tv.id));
@@ -103,7 +107,7 @@ function DirList({ me, arg = '' }: { me: Me; arg?: string }) {
   const todo = data.uapps.filter((u) => u.proposed && !u.return_note && ((u.can_ok && !u.parent_ok_at) || (recorder && !!u.parent_ok_at && !!u.meeting_on))).length;
   const shown = groups.map((g) => ({ g, all: unitsOf(g.id), rows: unitsOf(g.id).filter(match).sort((a, b) => ORDER[a.unit_status] - ORDER[b.unit_status] || a.code.localeCompare(b.code)) }))
     .filter(({ g, rows }) => rows.length > 0 || (f === 'active' && (g.p?.active ?? false)) || (f === 'mine' && g.p?.owner_id === me.id));
-  const none = f === 'mine' ? t('本人不在任何研究单元里。可以在「双选」里找研究，或申请成立研究单元。') : f === 'missing' ? t('进行中的研究单元本期都交了阶段稿。') : t('暂无研究单元。');
+  const none = f === 'mine' ? t('本人不在任何研究单元里。可以在「双选」里找研究，或申请成立研究单元。') : f === 'missing' ? t('进行中的研究单元本期都交了阶段稿。') : f === 'thesis' ? t('还没有标记为毕业论文的研究单元。') : t('暂无研究单元。');
   return (
     <>
       <p className="mb-4 max-w-[80ch] text-[13px] text-muted-foreground">{tn('课题管钱，研究单元管迭代。这里按课题列出全部研究单元：状态、本期阶段稿交了没有、本期双周表登了没有、最近里程碑。阶段稿、质疑和投稿全中心公开，这一页不列预算；预算和支出在课题页和「{0}」。点一行进入研究单元主页，点课题名称进入课题页。', { 0: <a className="text-foreground underline underline-offset-2" href="/s-finance">{t('财务')}</a> })}</p>
@@ -117,7 +121,7 @@ function DirList({ me, arg = '' }: { me: Me; arg?: string }) {
         {ended > 0 && <Label className="gap-2 text-xs font-normal text-muted-foreground"><Checkbox checked={showEnded} onCheckedChange={(c) => setShowEnded(c === true)} />{t('显示已结束（{n} 个）', { n: ended })}</Label>}
         {staff && <Button variant="outline" size="sm" className="ml-auto" onClick={() => setNewTopic(true)}>{t('新立课题')}</Button>}
       </div>
-      {shown.length === 0 && publics.length === 0 ? <Empty>{none}</Empty> : (
+      {shown.length === 0 && (publics.length === 0 || f === 'thesis') ? <Empty>{none}</Empty> : (
         <div className="space-y-4">
           {shown.length === 0 && <Empty>{f === 'active' ? t('没有符合的研究单元。') : none}</Empty>}
           {shown.map(({ g, all, rows }) => {
@@ -133,11 +137,11 @@ function DirList({ me, arg = '' }: { me: Me; arg?: string }) {
                   <CardDescription className="text-xs">{tn('{n} 个单元 · 本期已交 {x}/{n}', { n: live.length, x: inN })}{g.p?.owner_name ? t(' · 课题负责人 {0}', { 0: g.p.owner_name }) : ''}{g.p ? t(' · 成员 {n} 人', { n: g.p.members }) : ''}</CardDescription>
                 </CardHeader>
                 <CardContent className="px-0">
-                  {rows.length === 0 ? <Empty className="px-4 py-3">{t('暂无研究单元')}</Empty> : <UnitRows rows={rows} focus={focus} />}
+                  {rows.length === 0 ? <Empty className="px-4 py-3">{t('暂无研究单元')}</Empty> : <UnitRows rows={rows} focus={focus} thesis={f === 'thesis' ? thesis : undefined} />}
                 </CardContent>
               </Card>);
           })}
-          {publics.length > 0 && (
+          {publics.length > 0 && f !== 'thesis' && (
             <Card className="gap-0 py-0">
               <CardHeader className="border-b py-3"><CardTitle className="text-[15px]">{t('公共课题')}</CardTitle></CardHeader>
               <CardContent className="px-0">
@@ -156,7 +160,9 @@ function DirList({ me, arg = '' }: { me: Me; arg?: string }) {
 }
 
 // 一组研究单元：窄屏一行一张卡片，宽屏表格（与课题页「研究单元」一栏共用）。stalledIds 给了的按它标「停滞」，否则按研究目录的 stall（与兑换拦截同一判断，0642）
-export function UnitRows({ rows, focus, stalledIds, extra }: { rows: ResearchUnit[]; focus?: string; stalledIds?: Set<string>; extra?: (u: ResearchUnit) => ReactNode }) {
+// thesis 给了的（「毕业论文」筛选）：最后一列换成毕业论文的两项——Aldine 是否已绑、最近一次阶段稿
+const ThesisState = ({ x }: { x?: Thesis }) => <span className="inline-flex flex-wrap items-center gap-1.5"><StatusBadge tone={x?.aldine_bound ? 'ok' : ''}>{x?.aldine_bound ? t('已绑 Aldine') : t('未绑 Aldine')}</StatusBadge><span className="text-xs text-muted-foreground">{x?.last_snapshot_at ? t('最近阶段稿 {0}', { 0: day(x.last_snapshot_at) }) : t('还没交过阶段稿')}</span></span>;
+export function UnitRows({ rows, focus, stalledIds, extra, thesis }: { rows: ResearchUnit[]; thesis?: Map<string, Thesis>; focus?: string; stalledIds?: Set<string>; extra?: (u: ResearchUnit) => ReactNode }) {
   const isStalled = (u: ResearchUnit) => (stalledIds ? stalledIds.has(u.id) : (u.stall ?? 'active') !== 'active');
   return <>
     <ul className="divide-y md:hidden">
@@ -167,7 +173,7 @@ export function UnitRows({ rows, focus, stalledIds, extra }: { rows: ResearchUni
               <a href={path(unitHref(u.id))} className="flex items-baseline gap-2"><span className="shrink-0 font-mono text-[11px] text-muted-foreground">{u.code}</span><b className="min-w-0 font-medium">{u.name}</b></a>
               <div className="text-xs text-muted-foreground">{u.owner_name ?? '—'}{u.mine ? t(' · 本人参与') : ''}</div>
               <div className="flex flex-wrap items-center gap-1.5"><UnitStatus s={u.unit_status} />{u.unit_status === 'active' && u.recruiting && <StatusBadge tone="pri">{t('招募')}</StatusBadge>}<UnitWeek u={u} stalled={isStalled(u)} />{extra?.(u)}</div>
-              {milestone(u) && <div className="text-xs text-muted-foreground">{milestone(u)}</div>}
+              {thesis ? <ThesisState x={thesis.get(u.id)} /> : milestone(u) && <div className="text-xs text-muted-foreground">{milestone(u)}</div>}
             </div>
             <a href={path(unitHref(u.id))} aria-label={u.name}><ChevronRight className="mt-1 size-4 shrink-0 text-muted-foreground" /></a>
           </div>
@@ -176,7 +182,7 @@ export function UnitRows({ rows, focus, stalledIds, extra }: { rows: ResearchUni
     <Table className="hidden md:table">
       <TableHeader><TableRow>
         <TableHead className="w-24 pl-4">{t('编号')}</TableHead><TableHead>{t('研究单元 · 负责人')}</TableHead><TableHead>{t('状态')}</TableHead>
-        <TableHead>{t('本期阶段稿')}</TableHead><TableHead>{t('本期双周表')}</TableHead><TableHead className="pr-4">{t('最近里程碑')}</TableHead>
+        <TableHead>{t('本期阶段稿')}</TableHead><TableHead>{t('本期双周表')}</TableHead><TableHead className="pr-4">{thesis ? t('毕业论文') : t('最近里程碑')}</TableHead>
       </TableRow></TableHeader>
       <TableBody>
         {rows.map((u) => (
@@ -189,7 +195,7 @@ export function UnitRows({ rows, focus, stalledIds, extra }: { rows: ResearchUni
             <TableCell>{u.unit_status !== 'active' ? <Dash /> : u.snapshot_in ? <a href={`/snapshot/${u.snapshot_id}`}><StatusBadge tone="ok">{t('已交')}</StatusBadge></a> : <span className="text-xs text-muted-foreground">{t('未交')}</span>}</TableCell>
             <TableCell><div className="flex items-center gap-1.5">{u.unit_status !== 'active' ? <Dash /> : u.biweekly_in ? <StatusBadge tone="ok">{t('已登')}</StatusBadge> : <span className="text-xs text-muted-foreground">{t('未登')}</span>}
               {u.unit_status === 'active' && isStalled(u) && <StatusBadge tone="bad">{t('停滞')}</StatusBadge>}</div></TableCell>
-            <TableCell className="whitespace-normal pr-4 text-xs">{milestone(u) || <Dash />}</TableCell>
+            <TableCell className="whitespace-normal pr-4 text-xs">{thesis ? <ThesisState x={thesis.get(u.id)} /> : milestone(u) || <Dash />}</TableCell>
           </TableRow>))}
       </TableBody>
     </Table>

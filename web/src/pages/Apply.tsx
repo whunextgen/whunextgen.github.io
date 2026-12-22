@@ -4,6 +4,7 @@ import { ActionDialog, Badge, Empty, Loading, can, day, money, num, pct, today, 
 import { t, tn } from '../i18n';
 import { unitHref } from '../unitBasics';
 import { UnitNameHint } from '../unitName';
+import { UnitFilePick, UnitFiles, uploadUnitFiles } from '../unitFiles';
 import { topicHref, yearHref } from '../nav';
 
 interface Act { title: string; hint?: string; label: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown>; extra?: (v: Record<string, string>) => ReactNode }
@@ -109,6 +110,8 @@ export function unitStage(u: UnitApply, today0 = today()): [string, 'ok' | 'bad'
 export function UnitApplyCard({ me, onChange, focus }: { me: Me; onChange?: () => void; focus?: string }) {
   const { data, error, reload } = useViews<{ units: UnitApply[]; tags: ProjectTag[]; projects: Project[]; users: User[] }>({ units: ['unit_apply'], tags: ['project_tag'], projects: ['project'], users: ['users'] });
   const [act, setAct] = useState<Act | null>(null);
+  const [files, setFiles] = useState<File[]>([]);   // 申请表里选的附件，提交申请以后逐个传（0679）
+  const [fileMsg, setFileMsg] = useState('');
   const [fresh, setFresh] = useState(focus === 'new');   // 研究目录「申请研究单元」进来的，直接打开申请表
   // 从待办或飞书卡片点进来（#/research/apply/<申请>，旧的 #/apply/<申请>、#/projects/<申请> 也转到这里）：滚到这一行并高亮；new 滚到这一栏并打开申请表
   useEffect(() => { if (!data || !focus) return; const el = document.getElementById(focus === 'unit' || focus === 'new' ? 'unit-apply' : `unit-apply-${focus}`); if (el) el.scrollIntoView({ block: focus === 'unit' || focus === 'new' ? 'start' : 'center', behavior: 'smooth' }); }, [data, focus]);
@@ -118,6 +121,12 @@ export function UnitApplyCard({ me, onChange, focus }: { me: Me; onChange?: () =
   const hosts = data.projects.filter((p) => p.layer !== 'paper' && p.kind !== 'public' && p.active && !waiting.has(p.id)).sort((a, b) => a.code.localeCompare(b.code));
   const unitRows = data.units.filter((u) => u.proposed || u.mine).sort((a, b) => Number(b.proposed) - Number(a.proposed) || b.applied_at.localeCompare(a.applied_at));
   const vetoOver = (u: UnitApply) => !!u.veto_until && today() > day(u.veto_until);
+  // 申请已经提交，附件没传上的不算提交失败：写明是哪几个，在下面的列表里再传
+  const attach = async (id: unknown) => {
+    if (!files.length) return;
+    const bad = await uploadUnitFiles(String(id), files);
+    setFiles([]); setFileMsg(bad.length ? t('申请已提交，这些附件没有传上，请在下面这份申请的「加附件」再传：{0}', { 0: bad.join('；') }) : '');
+  };
   const unitAct = (u?: UnitApply): Act => ({
     title: u ? t('修改研究单元申请：{name}', { name: u.name }) : t('申请成立研究单元'), label: u ? t('重新提交') : t('提交申请'),
     hint: t('研究单元一律独立申请，挂在一个已立项的课题下面，中心公共开支之下不设。全年随时可以申请，不必等年度预算。提交后先由所挂课题的负责人在登记日（每期第一天）同意，本人即该课题负责人的免；同意后正则即在联席会议发起在线表决，赞成人数超过可以投票的有表决权成员一半的，研究单元即刻成立，不经否决期，申请人即为负责人；赞成已不可能过半的，即为未通过，退回申请人。已在联席会议上表决通过的，可以填写会议和纪要日期，改由助理在登记日对照纪要核对成立。研究单元不参加评定，使用所挂课题的预算，不单独编预算。{0}', { 0: !u && hosts.length === 0 ? t('目前没有可挂靠的已立项课题。') : '' }),
@@ -133,12 +142,16 @@ export function UnitApplyCard({ me, onChange, focus }: { me: Me; onChange?: () =
     run: async (v) => {
       // 毕业论文研究单元（0656）：新申请走 propose_thesis_unit，不受成长路径身份和两个研究单元上限的限制，提交后即标记
       if (!u && v.thesis === 'true') {
-        await rpc('propose_thesis_unit', { parent: v.parent, name: v.name, meeting_on: v.meeting_on || null, minutes_on: v.minutes_on || null, note: v.note, members: v.members || null });
+        await attach(await rpc('propose_thesis_unit', { parent: v.parent, name: v.name, meeting_on: v.meeting_on || null, minutes_on: v.minutes_on || null, note: v.note, members: v.members || null }));
         return;
       }
-      await rpc('propose_unit', { id: u?.id ?? null, parent: u?.parent_id ?? v.parent, name: v.name, meeting_on: v.meeting_on || null, minutes_on: v.minutes_on || null, note: v.note, members: v.members || null });
+      const id = await rpc('propose_unit', { id: u?.id ?? null, parent: u?.parent_id ?? v.parent, name: v.name, meeting_on: v.meeting_on || null, minutes_on: v.minutes_on || null, note: v.note, members: v.members || null });
+      if (!u) await attach(id);
     },
-    extra: (v) => <UnitNameHint name={v.name ?? ''} thesis={v.thesis === 'true'} /> });
+    extra: (v) => <><UnitNameHint name={v.name ?? ''} thesis={v.thesis === 'true'} />{!u && <UnitFilePick files={files} onChange={setFiles} />}</> });
+  const renameAct = (u: UnitApply): Act => ({
+    title: t('修改名称：{name}', { name: u.name }), label: t('保存'), hint: t('只改名称。已有的同意和投票不受影响，联席会议议题的标题跟着改。'),
+    fields: [{ name: 'name', label: t('名称'), value: u.name }], run: (v) => rpc('rename_project', { id: u.id, name: v.name }), extra: (v) => <UnitNameHint name={v.name ?? ''} /> });
   const btn = (label: string, a: Act, cls = 'sm ghost') => <button className={a.danger ? `${cls} danger` : cls} onClick={() => setAct(a)}>{label}</button>;
   const shown = act ?? (fresh ? unitAct() : null);
   return (
@@ -149,10 +162,11 @@ export function UnitApplyCard({ me, onChange, focus }: { me: Me; onChange?: () =
         <div className="scroll"><table className="unit-apply">
           <thead><tr><th>{t('研究单元')}</th><th>{t('所挂课题')}</th><th>{t('申请人')}</th><th>{t('联席会议 · 纪要')}</th><th>{t('情况与办理')}</th></tr></thead>
           <tbody>{unitRows.map((u) => (
-            <tr key={u.id} id={`unit-apply-${u.id}`} className={focus === u.id ? 'hl' : undefined}><td className="wrap">{u.proposed ? u.name : <a href={unitHref(u.id)}>{u.name}</a>}<span className="sub2">{u.code}</span>{u.apply_note && (u.apply_note.length > 60
+            <tr key={u.id} id={`unit-apply-${u.id}`} className={focus === u.id ? 'hl' : undefined}><td className="wrap">{u.proposed && !u.mine ? u.name : <a href={unitHref(u.id)}>{u.name}</a>}<span className="sub2">{u.code}</span>{u.apply_note && (u.apply_note.length > 60
                   ? <details className="sub2 fold" style={{ marginLeft: 0 }}><summary>{u.apply_note.slice(0, 60)}{t('…（展开）')}</summary>{u.apply_note}</details>
                   : <div className="sub2" style={{ marginLeft: 0 }}>{u.apply_note}</div>)}
-                {u.member_names && <div className="sub2" style={{ marginLeft: 0 }}>{t('成员：')}{u.member_names}</div>}</td>
+                {u.member_names && <div className="sub2" style={{ marginLeft: 0 }}>{t('成员：')}{u.member_names}</div>}
+                <UnitFiles unit={u.id} canUpload={u.mine && u.proposed} /></td>
               <td><a href={topicHref(u.parent_id, 'units')}>{u.parent_name}</a></td><td>{u.owner_name ?? '—'}</td>
               <td>{u.meeting_on ? <>{day(u.meeting_on)} {t('通过')}<div className="sub2" style={{ marginLeft: 0 }}>{day(u.minutes_on)} {t('发出纪要')}</div></> : <a href="#/council">{t('在线表决')}</a>}</td>
               <td className="wrap">{!u.proposed ? <><Badge tone="ok">{t('已成立')}</Badge>{u.checked_by_name && <div className="sub2" style={{ marginLeft: 0 }}>{u.checked_by_name} {t('核对')}</div>}</>
@@ -166,13 +180,15 @@ export function UnitApplyCard({ me, onChange, focus }: { me: Me; onChange?: () =
                 {recorder && u.proposed && !u.return_note && <button className="sm" disabled={!u.meeting_on || !(vetoOver(u) || director) || !u.parent_ok_at} title={!u.meeting_on ? t('联席会议决议生效后方可确认成立') : !u.parent_ok_at ? t('所挂课题的负责人同意后方可确认成立') : vetoOver(u) || director ? undefined : t('否决期届满后方可确认成立')} onClick={() => setAct({ title: t('确认成立：{name}', { name: u.name }), label: t('确认成立'), fields: [],
                   hint: t('请对照联席会议纪要核对：{0} 的会议确已通过该研究单元，纪要于 {1} 发出{2}。确认后研究单元成立，挂在「{parent_name}」之下，{3}为负责人。', { 0: day(u.meeting_on), 1: day(u.minutes_on), 2: vetoOver(u) ? t('，否决期已满且中心负责人未否决') : t('。否决期至 ') + day(u.veto_until) + t(' 届满，中心负责人本人确认即表示不否决'), parent_name: u.parent_name, 3: u.owner_name ?? t('申请人') }), run: () => rpc('confirm_unit', { unit: u.id }) })}>{t('确认成立')}</button>}
                 {(recorder || u.can_ok) && u.proposed && !u.return_note && btn(t('退回'), { title: t('退回申请：{name}', { name: u.name }), label: t('退回'), danger: true, hint: t('会议没有这一项、内容与纪要不符、已被中心负责人否决，或所挂课题的负责人不同意的，退回并写明原因。申请人可修改后重新提交。'), fields: [{ name: 'note', label: t('退回原因'), type: 'area' }], run: (v) => rpc('return_unit', { unit: u.id, note: v.note }) })}
+                {u.mine && u.proposed && btn(t('修改名称'), renameAct(u))}
                 {u.mine && u.proposed && btn(t('修改'), unitAct(u))}
                 {(u.mine || finance) && u.proposed && btn(t('撤回'), { title: t('撤回申请：{name}', { name: u.name }), label: t('撤回'), danger: true, fields: [], hint: t('撤回后该申请删除。'), run: () => rpc('withdraw_unit', { unit: u.id }) })}</div></td></tr>))}</tbody>
         </table></div>
       )}
       <div className="actions" style={{ justifyContent: 'flex-start' }}>{btn(t('申请成立研究单元'), unitAct(), 'sm')}</div>
+      {fileMsg && <div className="msg warn" role="status">{fileMsg}</div>}
       {shown && <ActionDialog title={shown.title} hint={shown.hint} fields={shown.fields} danger={shown.danger} submitLabel={shown.label} extra={shown.extra}
-        onSubmit={(v) => shown.run(v).then(() => { reload(); onChange?.(); })} onClose={() => { setAct(null); setFresh(false); }} />}
+        onSubmit={(v) => shown.run(v).then(() => { reload(); onChange?.(); })} onClose={() => { setAct(null); setFresh(false); setFiles([]); }} />}
     </section>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { rpcRead } from './api';
 import { t } from './i18n';
 
@@ -24,10 +24,11 @@ export function UnitNameHint({ name, thesis = false }: { name: string; thesis?: 
 }
 
 // 研究单元主页上给负责人的提示条
-export function UnitNameBanner({ problems, due }: { problems: string[]; due: string }) {
+export function UnitNameBanner({ problems, due, action }: { problems: string[]; due: string; action?: ReactNode }) {
   return (
-    <div className="rounded-xl bg-[var(--zz-fill)] px-4 py-3 text-small text-foreground" role="note">
-      {t('名字不符合命名规矩：{0}，请在 {1} 前改', { 0: problems.join(t('；')), 1: due.slice(5, 10) })}
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl bg-[var(--zz-fill)] px-4 py-3 text-small text-foreground" role="note">
+      <span className="min-w-0 flex-1">{t('名字不符合命名规矩：{0}，请在 {1} 前改', { 0: problems.join(t('；')), 1: due.slice(5, 10) })}</span>
+      {action}
     </div>
   );
 }

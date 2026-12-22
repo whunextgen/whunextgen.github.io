@@ -6,6 +6,7 @@ import { t, tn, LOCALE } from '../i18n';
 import { SecretDialog } from './Resource';
 import { unitHref } from '../unitBasics';
 import { LlmUsageCard } from './System';
+import { UnitStopCard } from '../unitStop';
 
 // API 管理（资源岗）：本季度能兑多少、各研究单元的额度和 key、谁在什么时候取过 key。
 // key 由红皇后按研究单元的兑换自动建好并保存；这里看对账、更换 key、处理兑换后还没 key 的单元。
@@ -142,6 +143,8 @@ export function ApiPage({ me }: { me: Me }) {
           </table></div>
         )}
       </section>
+
+      <UnitStopCard me={me} what="key" onChange={reload} />
 
       <section className="card wide">
         <h3>{t('最近的 key 操作')} <span className="h3sub">{t('{0} 条', { 0: data.ops.length })}</span></h3>

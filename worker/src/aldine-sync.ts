@@ -152,15 +152,15 @@ export function shareArgs(t: McpTool, project: string, email: string, add: boole
   return a;
 }
 
-async function doOp(m: AldineMcp, o: Op, site: string): Promise<Record<string, unknown>> {
-  try { return await doOpInner(m, o, site); }
+async function doOp(m: AldineMcp, o: Op, site: string, s: AldineSession): Promise<Record<string, unknown>> {
+  try { return await doOpInner(m, o, site, s); }
   catch (e) {
     if (!(e instanceof SessionRefused)) throw e;
     const where = o.aldine ? `${site}${aldineProjectPath(o.aldine)}` : `${site}/nas/aldine/`;
     throw new AldineError(`Aldine 接口不接受登录会话，请打开 ${where} 手动办${o.email ? `（${o.email}）` : ''}`, 403);
   }
 }
-async function doOpInner(m: AldineMcp, o: Op, site: string): Promise<Record<string, unknown>> {
+async function doOpInner(m: AldineMcp, o: Op, site: string, s: AldineSession): Promise<Record<string, unknown>> {
   if (o.kind === 'create_project') {
     const r = await m.call('create_project', { name: o.payload.name ?? o.unit_name, ...(o.payload.template ? { template: o.payload.template } : {}) }) as any;
     const id = pick(r, 'id', 'projectId', 'project_id') ?? pick(r?.project, 'id') ?? (typeof r === 'string' ? (/\b(?:id|project)\W+([a-z0-9]{4,20})\b/i.exec(r)?.[1] ?? null) : null);
@@ -171,6 +171,11 @@ async function doOpInner(m: AldineMcp, o: Op, site: string): Promise<Record<stri
   const link = `${site}${aldineProjectPath(o.aldine)}`;
   if (o.kind === 'share_add' || o.kind === 'share_remove') {
     const add = o.kind === 'share_add';
+    // 项目就是他建的：本来就能打开，不必加，也不要让负责人去手动加（0676）
+    if (add && o.user_name) {
+      const own = await s.json<{ ownerName?: string | null }>(`/api/projects/${o.aldine}`).then((p) => p?.ownerName ?? null).catch(() => null);
+      if (own && own.trim().toLowerCase() === o.user_name.trim().toLowerCase()) return { via: 'owner' };
+    }
     if (!o.email) throw new AldineError(`${o.user_name ?? '该成员'}在正则没有登记邮箱，请打开 ${link} 手动${add ? '分享' : '移出'}`, 404);
     const tool = await (shareToolCache ??= m.tools().then(findShareTool).catch((e) => { shareToolCache = null; if (e instanceof SessionRefused) throw e; return null; }));
     const args = tool ? shareArgs(tool, o.aldine, o.email, add) : null;
@@ -210,7 +215,7 @@ export async function aldineSync(run: SyncRun, login: Login, site: string, limit
       await login(uid, async (s) => {
         const m = new AldineMcp(s);
         for (const o of list) {
-          try { await report(o, true, await doOp(m, o, site), null); done++; }
+          try { await report(o, true, await doOp(m, o, site, s), null); done++; }
           catch (e) { await report(o, false, null, errOf(e)); failed++; }
         }
       });

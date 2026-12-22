@@ -1,4 +1,4 @@
-// 工具栏（改版 12-16）：左边是标题加一行状态，右边依次是分组按钮、搜索、主操作、头像。不再有面包屑。
+// 工具栏（改版 12-16）：左边是标题加一行状态，右边依次是分组按钮、搜索、主操作、反馈、头像。不再有面包屑。
 // 分组按钮和主操作由页面经 useToolbar 放进来（每个屏幕只有一个主操作，放在末端）；页面没给的不显示。
 // 窄屏（手机）：上面一排玻璃圆钮，下面是大标题和状态，随内容滚动。
 // 头像菜单：本人的页、外观（浅色 / 深色 / 跟随系统）、文字大小四档、键盘快捷键、使用指南、语言、退出。
@@ -63,13 +63,18 @@ export function Toolbar({ me, title, menu, mobile }: { me: Me; title: string; me
   useShortcuts(setSearch, setKeys);
   const status = tools.status ?? todayLine();
   const right = (
-    <div className="flex shrink-0 items-center gap-2">
+    <div className={cn('flex items-center gap-2', mobile ? 'min-w-0' : 'shrink-0')}>
       {tools.group && <div className="glass flex h-8 items-center gap-0.5 rounded-full px-0.5">{tools.group}</div>}
       {/* 手机上搜索在标签栏末端的圆钮 */}
       {!mobile && <button type="button" onClick={() => setSearch(true)} className="glass flex h-8 w-44 items-center gap-1.5 rounded-full px-3 text-sub text-[var(--zz-label-2)] lg:w-52" aria-label={t('搜索')} aria-keyshortcuts="Meta+K">
             <Search className="size-3.5" /><span className="flex-1 text-left">{t('搜索')}</span><kbd className="text-small text-[var(--zz-label-3)]">⌘K</kbd>
         </button>}
-      {tools.primary}
+      {/* 手机上一排放不下时，主操作的文字截断，不把按钮挤出屏幕 */}
+      {mobile && tools.primary ? <div className="flex min-w-0 [&>[data-primary-action]]:min-w-0 [&>[data-primary-action]]:shrink">{tools.primary}</div> : tools.primary}
+      {/* 反馈（#390）：每一页的工具栏都有，弹出反馈表单并记下当前页面；头像菜单里那一项照旧 */}
+      <button type="button" onClick={() => openFeedback()} title={t('遇到问题或有建议，在这里提')} aria-label={t('反馈')}
+        className={cn(glassBtn, 'inline-flex shrink-0 items-center justify-center gap-1.5 text-sub', mobile ? 'size-11' : 'h-8 px-3')}>
+        <MessageSquare className={mobile ? 'size-5' : 'size-3.5'} />{!mobile && t('反馈')}</button>
       <UserMenu me={me} menu={menu} onKeys={() => setKeys(true)} mobile={mobile} />
     </div>
   );
@@ -199,7 +204,7 @@ function UserMenu({ me, menu, onKeys, mobile }: { me: Me; menu: Page[]; onKeys: 
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" className={cn(glassBtn, mobile ? 'size-11' : 'size-8')} aria-label={t('本人：{name}', { name: me.name })}>
+          <Button variant="ghost" size="icon" className={cn(glassBtn, 'shrink-0', mobile ? 'size-11' : 'size-8')} aria-label={t('本人：{name}', { name: me.name })}>
             <Avatar className={mobile ? 'size-10' : 'size-7'}>
               {me.avatar_url && <AvatarImage src={me.avatar_url} alt="" referrerPolicy="no-referrer" />}
               <AvatarFallback className="bg-transparent text-small font-semibold text-foreground">{initial(me.name)}</AvatarFallback>

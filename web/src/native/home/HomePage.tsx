@@ -116,7 +116,7 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
   useToolbar({
     status,
     group: <Button type="button" variant="ghost" size="sm" className="h-7 rounded-full px-3" onClick={() => setAct(selfMeetAct())}>{t('自建会议')}</Button>,
-    primary: <Button type="button" size="sm" data-primary-action="" className={cn('rounded-full', mobile && 'h-11 px-4')} onClick={() => setAct(signInAct(openMs, toSign))}>{signLabel}</Button>,
+    primary: <Button type="button" size="sm" data-primary-action="" className={cn('rounded-full', mobile && 'h-11 px-4')} onClick={() => setAct(signInAct(openMs, toSign))}><span className="truncate">{signLabel}</span></Button>,
   }, [status, signLabel, openMs.map((m) => m.id).join()]);
   if (!data) return <Loading error={error} rows={5} />;
 

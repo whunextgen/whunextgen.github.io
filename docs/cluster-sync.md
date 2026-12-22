@@ -29,12 +29,22 @@
 | cluster_users | 名单内已核对的集群用户名（数组），就是应当挂上这个 QOS 的账号 |
 | topic_id | 所属课题 |
 | paused | 研究单元停滞，GPU 暂停：这时 `cluster_users` 为空数组（见下「停滞暂停」） |
+| ack_due | 中台在等这个研究单元的回执（停滞暂停或恢复以后还没收到）：为 `true` 的，不管名单和额度变没变，本轮都要核对并报一次 `ack_cluster_quota` |
 
 ### 停滞暂停
 
 研究单元停滞（已结束的一期没有达到「有推进」：双周表、Aldine 提交、专题会讨论三项）的，中台每小时判定一次，`paused` 为 `true`，`cluster_users` 返回空数组 `{}`；其余列不变，已换得的卡时不扣，`granted_hours`、`expired_hours` 照旧。
 
-集群一侧不用改程序：照第 5 步「名单」的做法，下一次读 `cluster_quota` 发现名单变了，就把这个 QOS 从原来各账号上撤下（`QOS-=`）。账号没有别的可用研究单元 QOS 的，落到 `no_gpu`，交不了作业。名单变了照常报 `ack_cluster_quota`。研究单元恢复有推进后，`paused` 回到 `false`、`cluster_users` 还原，下一轮重新挂上（`QOS+=`）。
+集群一侧照第 5 步「名单」的做法，下一次读 `cluster_quota` 发现名单变了，就把这个 QOS 从原来各账号上撤下（`QOS-=`）。账号没有别的可用研究单元 QOS 的，落到 `no_gpu`，交不了作业。研究单元恢复有推进后，`paused` 回到 `false`、`cluster_users` 还原，下一轮重新挂上（`QOS+=`）。
+
+**撤下和重新挂上都要报回执（0675）。** 同步程序须做到：
+
+1. 名单变了（包括变成空的、从空的变回来）就报一次 `ack_cluster_quota`，不能只在总额度变了时才报。
+2. 每轮对 `ack_due = true` 的研究单元都核对并报回执，即使自己记得上次已经撤下。
+3. 报之前从 Slurm 读回还有几个账号的允许 QOS 里有这个 QOS，填进 `attached`：停滞的要是 0，恢复的要大于 0。读回的数对不上，或 `sacctmgr` 报错的，报 `ok: false` 写明原因。
+4. 停滞时这个 QOS 已在跑和排队的作业怎么办（等它跑完还是取消）由集群管理员定，写进 `note`。中台不发取消作业的指令。
+
+超过 `stop_cluster_hours` 小时（默认 2）没有回执的，中台提醒资源岗并进待办，每小时再动一次 `cluster_wakeup`。
 
 `read_view`，`view: "cluster_usage"`：已报回的各期用量明细。期次两周一期，自 2026-11-23 起：2026-11-23、2026-12-07、……
 
@@ -116,7 +126,7 @@
 
 `call_action`，`action: "report_cluster_usage"`，参数 `project`（UUID）、`period`（该期第一天，如 2026-11-23）、`hours`（该期已用卡时）。同一研究单元同一期再报即覆盖；集群一侧每 5 分钟报一次本期累计。
 
-`call_action`，`action: "ack_cluster_quota"`，参数 `project`、`hours`（集群上这个 QOS 的总额度卡时，即 `GrpTRESMins` ÷ 60）、`ok`（true / false）、`note`（失败原因等，选填）。每次在 Slurm 上改了额度后报一次。
+`call_action`，`action: "ack_cluster_quota"`，参数 `project`、`hours`（集群上这个 QOS 的总额度卡时，即 `GrpTRESMins` ÷ 60）、`ok`（true / false）、`note`（失败原因等，选填）、`attached`（从 Slurm 读回的、还挂着这个 QOS 的账号数，选填，旧程序不填照收）。每次在 Slurm 上改了额度或名单后报一次，`ack_due` 为 `true` 的也报。
 
 成员本人登记用户名用的是 `set_cluster_account`（参数 `username`，留空即撤销），申请账号用的是 `request_cluster_account`（参数 `username`、`ssh_key`），撤回用 `cancel_cluster_request`，在「我的待办」的「集群账号」一栏和研究单元页「GPU 卡时」里都能办理，集群一侧不用调。还没有研究单元的成员也能登记，登记的账号按 `cluster_keep` 保留到研究单元成立。用户清单上报过之后，本人登记集群上没有的用户名不收；集群上登记的邮箱属于另一位成员的不收；集群上有、有关联且邮箱就是本人的当即通过，其余待核对。
 
@@ -161,7 +171,7 @@
      - 不在名单里的撤下（`QOS-=`）；
      - 默认 QOS：只属于一个研究单元的账号，把这个 QOS 设为它在 `clain` 账户下的默认 QOS（`DefaultQOS`）；属于多个研究单元的账号默认 QOS 留空，提交时必须用 `--qos=<qos>` 指定。
      - 没有可用研究单元 QOS 的账号不能提交作业：`clain` 账户自己的 QOS 列表和默认 QOS 都设为 `no_gpu`（每用户可提交作业数为 0、`Flags=DenyOnLimit` 的占位 QOS），账号自己的 QOS 列表为空时继承它，所以提交会被拒；账号一旦有了研究单元 QOS，就以自己的列表为准。账户的 QOS 列表里不再放 `normal`。
-   - 改完调 `ack_cluster_quota` 报回总额度和成败。总额度没变、名单没变的研究单元不用改，也不用报回执。
+   - 改完调 `ack_cluster_quota` 报回总额度和成败。总额度没变、名单没变、`ack_due` 也不为 `true` 的研究单元不用改，也不用报回执。
 
 ### 用量和剩余怎么对上
 

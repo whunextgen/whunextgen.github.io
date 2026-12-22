@@ -16,7 +16,7 @@ import { NasPath } from '../../nasPath';
 import { AldineManual } from '../../aldineManual';
 import { UnitThesis } from '../../mainTask';
 import { RequestTable } from '../../pages/Requests';
-import { topicHref } from '../../nav';
+import { personHref, topicHref } from '../../nav';
 import { t, LOCALE } from '../../i18n';
 import { Legacy } from '@/components/legacy';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -55,7 +55,7 @@ export function UnitHead({ r, members, me, onRoster, actions }: { r: Project; me
           <dt className="text-muted-foreground">{t('名单')}</dt>
           <dd className="flex min-w-0 flex-wrap items-center gap-1">
             {list.length === 0 ? <span className="text-muted-foreground">{t('暂无')}</span> : <>
-              {shown.map((m) => <span key={m.id} className={cn('inline-flex h-6 items-center rounded-full bg-[var(--zz-fill)] px-2 text-small', m.user_id === me.id && 'font-semibold')}>{m.user_name}</span>)}
+              {shown.map((m) => <span key={m.id} className={cn('inline-flex h-6 items-center rounded-full bg-[var(--zz-fill)] px-2 text-small', m.user_id === me.id && 'font-semibold')}><a href={personHref(m.person_id)}>{m.user_name}</a></span>)}
               <button type="button" onClick={onRoster} className="inline-flex h-6 items-center gap-0.5 rounded-full px-1.5 text-small text-muted-foreground hover:text-foreground">
                 {list.length > shown.length ? t('共 {n} 人', { n: list.length }) : t('{n} 人', { n: list.length })}<ChevronRight className="size-3.5" /></button>
             </>}
@@ -89,7 +89,7 @@ export function PeriodProgress({ p, period, periodNo, bw, seminar, onOpen, child
 }) {
   const items: { k: ProgressItem; label: string; on: boolean | null; sub?: string; right: string }[] = [
     { k: 'biweekly', label: t('双周表'), on: p.biweekly, right: p.biweekly ? t('已登记') : bw?.open ? t('今天登记') : t('未登记') },
-    { k: 'aldine', label: t('Aldine 提交'), on: p.bound ? p.commits > 0 : false, sub: p.commits > 0 ? who(p.authors) : !p.bound ? t('未绑定 Aldine 项目，本期无法算有推进') : undefined,
+    { k: 'aldine', label: t('Aldine 提交'), on: p.bound ? p.commits > 0 : false, sub: p.commits > 0 ? who(p.authors) : !p.bound ? t('未绑定 Aldine 项目，本期无法算有推进') : t('从 Aldine 交阶段稿时当场记下，其余每天读一次'),
       right: p.bound ? t('{n} 次', { n: p.commits }) : t('未绑定') },
     { k: 'seminar', label: t('专题会讨论'), on: p.seminars === 0 ? null : p.discussed, sub: p.seminars === 0 ? t('本期没有研讨会，不计') : seminar,
       right: p.seminars === 0 ? '' : p.discussed ? t('已讨论') : t('未讨论') },
@@ -227,7 +227,7 @@ export function Members({ r, me, all, persons, shares, setAct }: { r: Project; m
               <GroupRow key={m.id} className="flex-wrap gap-y-1">
                 <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--zz-fill)] text-small font-medium">{m.user_name.slice(-1)}</span>
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-baseline gap-x-2"><b className="font-medium">{m.user_name}<NameTitle userId={m.user_id} /></b>{meta && <span className="text-small text-muted-foreground">{meta}</span>}<Legacy><Scholar url={m.scholar_url} /></Legacy></div>
+                  <div className="flex flex-wrap items-baseline gap-x-2"><b className="font-medium"><a className="hover:text-brand" href={personHref(m.person_id)}>{m.user_name}</a><NameTitle userId={m.user_id} /></b>{meta && <span className="text-small text-muted-foreground">{meta}</span>}<Legacy><Scholar url={m.scholar_url} /></Legacy></div>
                   <div className="text-small text-muted-foreground">{t('{0} 加入', { 0: day(m.joined_on) })}{m.added_by_name ? ` · ${m.added_by_name}` : ''}{m.holding > 0 ? ` · ${t('名下接口额度 {holding} 条', { holding: m.holding })}` : ''}</div>
                 </div>
                 <div className="text-right text-small text-muted-foreground tabular-nums">
