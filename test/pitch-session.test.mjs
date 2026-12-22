@@ -217,4 +217,23 @@ const RU300E = await unit(X), prevE = await snap(RU300E, X, '2026-11-23', 1), cu
 await q("insert into snapshot_pitch(snapshot_id,seminar,target_period,session_id) values($1,'cog','2026-12-07',$2)", [prevE, W5]);
 await q("update meeting_session set status = 'open' where id = $1", [W5]);
 await raises(/提前申请过/, () => call(X, "select pitch_snapshot($1, array['cog'])", [curE]));
+
+// ---------- 六、同一双周期内每周一场（议题 #300 的申请入口）：按场次判重复，交过一场不挡下一场 ----------
+{
+  at('2026-12-21', '09:00:00');
+  const A1 = await sess('med', '2026-12-24', '2026-12-24T20:00:00+08', '2026-12-24T18:00:00+08');
+  const A2 = await sess('med', '2026-12-26', '2026-12-26T20:00:00+08', '2026-12-26T18:00:00+08');
+  const U1 = await unit(A), prev = await snap(U1, A, '2026-12-07', 1), cur = await snap(U1, A, '2026-12-21', 2);
+  await call(A, 'select apply_submit($1,$2)', [A1, prev]);
+  await raises(/另一期阶段稿/, () => call(A, 'select apply_submit($1,$2)', [A1, cur]));
+  const p2 = await val(A, 'select apply_submit($1,$2)', [A2, cur]);
+  assert.equal((await pit(p2)).session_id, A2); n++;
+  await raises(/这份阶段稿已经提交过/, () => call(A, 'select apply_submit($1,$2)', [A2, cur]));
+  const applied = async (s) => (await val(A, "select apply_info('med',$1)", [s])).snapshots.find((x) => x.id === cur).applied;
+  // 一份阶段稿在同一个研讨会只提交一次，所以两场的清单里都标「已提交」
+  assert.deepEqual([await applied(A1), await applied(A2)], ['pending', 'pending']); n++;
+  const U2 = await unit(B), sb = await snap(U2, B, '2026-12-21', 1);
+  await call(B, 'select apply_submit($1,$2)', [A1, sb]);
+  assert.deepEqual([await val(B, 'select apply_done($1,$2)', [B, A1]), await val(B, 'select apply_done($1,$2)', [B, A2])], [true, false]); n++;
+}
 console.log(`pitch-session: ${n} assertions passed`);
