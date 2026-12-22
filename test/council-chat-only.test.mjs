@@ -127,4 +127,10 @@ await call(H, "select schedule_session('lecture',null,'2026-12-05','20:00',60,nu
 at('2026-12-05T20:00:00+08:00'); await tick(); await live();
 assert.deepEqual(targets(await fresh(), /^签到通知：周日讲座/), ['group']); n++;
 
+// 选回「不选」：不报错，读出来是空（0673）；不是中心负责人的不能选
+await assert.rejects(call(null, 'select set_council_chat(null)'), /由中心负责人选定/); n++;
+await call(D, 'select set_council_chat($1)', [null]);
+assert.equal((await q('select council_chat() c'))[0].c, null); n++;
+await call(D, 'select set_council_chat($1)', [COUNCIL]);
+assert.equal((await q('select council_chat() c'))[0].c, COUNCIL); n++;
 console.log(`council-chat-only: ${n} assertions passed`);

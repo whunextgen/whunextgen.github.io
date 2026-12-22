@@ -35,7 +35,7 @@ export function nativePage(route: string, shell: ShellState): ReactNode | null {
   if (r.pettyId) return <NativePetty me={me} only={r.pettyId} />;
   if (r.taskId) return <NativeTasks me={me} only={r.taskId} />;
   if (r.itemR && r.current === `/${r.itemR.item}` && FIN_ITEMS.includes(r.itemR.item)) return <FinItemPage me={me} inTopic={inTopic} {...r.itemR} />;
-  if (r.itemR && r.current === `/${r.itemR.item}`) return <NativeItemPage me={me} inTopic={inTopic} {...r.itemR} />;
+  if (r.itemR && r.current === `/${r.itemR.item}`) return <NativeItemPage me={r.navMe} inTopic={inTopic} {...r.itemR} />;
   if (r.current === '/research') return <NativeResearch me={me} {...(researchRoute(route) ?? { tab: 'dir', arg: '' })} />;
   if (r.current === '/council') return <NativeCouncil me={me} />;
   if (r.current === '/token') return <NativeToken me={me} />;

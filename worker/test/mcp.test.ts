@@ -82,6 +82,32 @@ ok((await tool(ro, 'research_units', { missing: true, recruiting: true })).data.
 ok((await tool(ro, 'research_units', { status: 'bogus' })).isError, 'status 只认三种');
 const la = await tool(ro, 'list_actions', { keyword: 'time_log' });
 ok(la.data.some((x: any) => x.action === 'save_time_log' && x.params.includes('items:jsonb')), '列出操作和参数', la.text);
+const dp = await tool(ro, 'list_actions', { keyword: 'director_pass' });
+ok(dp.data.some((x: any) => x.action === 'motion_director_pass' && x.params.includes('id:uuid') && x.params.includes('note:text')), 'MCP 列出中心负责人直接通过及参数', dp.text);
+// 群通知、私信、单独下达（0671、0672）经 MCP 走得通：参数顺序和类型对得上，只有中心负责人能办
+await run(null, 'select 1', []); await db.exec('reset role');
+const dnUid = ((await db.query(`insert into app_user (name, role, feishu_open_id) values ('虚构收件人', 'member', 'ou_mcp_demo') returning id`)).rows[0] as any).id as string;
+const personId = ((await db.query(`insert into person (name, user_id, status, rank) values ('虚构收件人', $1, 'active', 'intern') returning id`, [dnUid])).rows[0] as any).id as string;
+await db.exec('set role app_api');
+const dnAct = (token: string, action: string, args: unknown) => tool(token, 'call_action', { action, args });
+ok((await dnAct(rw, 'notice_post', { group: 'assist', text: '虚构' })).text?.includes('只有中心负责人'), '群通知只有中心负责人能发');
+const dnNp = await dnAct(dw, 'notice_post', { group: 'assist', text: '虚构通知', mention: [personId], url: '#/tasks', btn: '去看' });
+ok(dnNp.data?.result?.status === 'queued' && dnNp.data.result.group === '协助群', 'MCP 发协助群通知', dnNp.text);
+const dnGd = await dnAct(dw, 'notice_post', { group: 'group', text: '虚构全员通知', mention: 'all' });
+ok(dnGd.data?.result?.status === 'draft' && (await tool(dw, 'read_view', { view: 'notice_draft' })).data.rows.length === 1, 'MCP 发全员群先存草稿', dnGd.text);
+ok(!(await dnAct(dw, 'notice_draft_drop', { id: dnGd.data?.result?.draft_id })).isError, 'MCP 作废草稿');
+const dnPm = await dnAct(dw, 'notify_person', { person: personId, text: '虚构私信', at: null });
+const dnOb = await tool(dw, 'read_view', { view: 'outbox' });
+ok(dnOb.data.rows.some((r: any) => r.target === '虚构收件人' && r.status === 'queued') && dnOb.data.rows.some((r: any) => r.target === '协助群' && r.mention === '虚构收件人'), '队列视图写明发给谁、@ 了谁', dnOb.text?.slice(0, 300));
+ok((await tool(rw, 'read_view', { view: 'outbox' })).data.rows.length === 0, '成员读不到队列');
+ok((await dnAct(dw, 'notice_recall', { outbox_id: dnPm.data?.result?.outbox_id })).data?.result?.status === 'cancelled', 'MCP 撤回没发出的私信', dnPm.text);
+const dnDt = await dnAct(dw, 'director_task_create', { code: 'demo_task', title: '虚构任务', manual: true });
+ok(!dnDt.isError, 'MCP 新建单独下达的任务', dnDt.text);
+await db.exec('reset role'); await db.query(`update path_param set value = 'true' where key = 'director_task_on'`); await db.exec('set role app_api');
+const dnDa = await dnAct(dw, 'director_task_assign', { task: 'demo_task', person: personId, due_at: new Date(Date.now() + 5 * 86400e3).toISOString(), note: '虚构说明' });
+ok(!dnDa.isError && (await tool(dw, 'read_view', { view: 'director_task_item' })).data.rows.some((r: any) => r.title === '虚构任务' && r.note === '虚构说明' && r.assigned), 'MCP 单独下达', dnDa.text);
+ok(!(await dnAct(dw, 'director_task_unassign', { item: dnDa.data?.result })).isError, 'MCP 撤销单独下达');
+ok((await tool(ro, 'list_actions', { keyword: 'set_council_chat' })).data.some((x: any) => x.action === 'set_council_chat'), '选联席会议的群已登记');
 const deniedW = await tool(ro, 'call_action', { action: 'save_time_log', args: { period: '2026-11-16', items: [] } });
 ok(deniedW.isError && /只读/.test(deniedW.text), '只读令牌不能办理业务', deniedW.text);
 const biz = await tool(rw, 'call_action', { action: 'save_time_log', args: { period: '2026-11-16', items: [] } });
@@ -90,7 +116,7 @@ ok((await tool(rw, 'call_action', { action: 'no_such', args: {} })).isError, '�
 const okCall = await tool(rw, 'call_action', { action: 'revoke_api_token', args: { id: '00000000-0000-0000-0000-000000000000' } });
 ok(okCall.isError && /令牌不存在/.test(okCall.text), '参数按类型传到函数', okCall.text);
 const logs = await tool(rw, 'read_view', { view: 'api_call' });
-const writes = logs.data.rows.filter((r: any) => !String(r.action).startsWith('read:'));
+const writes = logs.data.rows.filter((r: any) => !String(r.action).startsWith('read:') && r.action !== 'notice_post');
 ok(writes.length === 2 && writes.every((r: any) => r.ok === false && r.token_name === '可写' && r.via === 'mcp'), '写操作留了记录', logs.text?.slice(0, 300));
 // 读取也留痕（0412）：api_call 同一操作 10 分钟内只记一条，api_read_day 逐次累计
 await tool(rw, 'read_view', { view: 'api_call' });
