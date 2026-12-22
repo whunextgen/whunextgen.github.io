@@ -10,8 +10,9 @@ import { resolve,extname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { VIEWS,RPC,mcp } from '../worker/src/index.ts';
 import { openLocal,root } from './hr-local-db.mjs';
-const TYPES={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.woff2':'font/woff2','.svg':'image/svg+xml','.png':'image/png','.ico':'image/x-icon'};
-export async function startLocal({port=5180,dataDir,simulateLogin=false,gmailSetupEnabled=false}={}) {
+import {hrMailAi} from '../worker/src/hr-tokrouter.ts';
+const TYPES={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.woff2':'font/woff2','.svg':'image/svg+xml','.png':'image/png','.ico':'image/x-icon'};
+export async function startLocal({port=5180,dataDir,simulateLogin=false,gmailSetupEnabled=false,portalMailAiEnabled=false}={}) {
  const local=await openLocal(dataDir);
  const gmailSetup=createGmailSetup({directory:resolve(root,'data/integrations'),authorize:who=>local.run(who.id,async tx=>(await tx.query("select has_perm('hr.manage') ok")).rows[0].ok)});
  const savedGoogle=await gmailSetup.status();if(gmailSetupEnabled&&savedGoogle.connected){process.env.HR_GMAIL_TOKEN_FILE=gmailSetup.tokenPath;process.env.HR_GMAIL_ENABLED='on';process.env.HR_IMAP_ENABLED='off';}
@@ -35,7 +36,15 @@ export async function startLocal({port=5180,dataDir,simulateLogin=false,gmailSet
    const who=local.accounts.find(a=>a.key===cookie);
    const body=async()=>{let s='';for await(const chunk of req){s+=chunk;if(Buffer.byteLength(s)>(url.pathname==='/api/hr/contract'||url.pathname==='/api/hr/onboarding-material'||url.pathname==='/api/rpc/hr_store_attachment'||url.pathname==='/mcp'?12000000:150000))throw new Error('请求过大');}return JSON.parse(s||'{}');};
    if(gmailSetupEnabled&&await gmailSetup.handle(req,res,url,who,body))return;
-   if(url.pathname==='/api/hr/mail-jobs'&&req.method==='GET'){if(!who)return send(res,401,{error:'请登录'});const allowed=await local.run(who.id,async tx=>(await tx.query("select has_perm('hr.manage') ok")).rows[0].ok);if(!allowed)return send(res,403,{error:'仅人事经办可查看'});return send(res,200,{...await mailJobs.status(),gmailSetupAvailable:gmailSetupEnabled});}
+   if(url.pathname==='/api/hr/mail-jobs'&&req.method==='GET'){if(!who)return send(res,401,{error:'请登录'});const allowed=await local.run(who.id,async tx=>(await tx.query("select has_perm('hr.manage') ok")).rows[0].ok);if(!allowed)return send(res,403,{error:'仅人事经办可查看'});return send(res,200,{...await mailJobs.status(),gmailSetupAvailable:gmailSetupEnabled,portalMailAiAvailable:portalMailAiEnabled});}
+   if(portalMailAiEnabled&&url.pathname==='/api/hr/mail-ai'&&req.method==='POST'){
+    if(!who)return send(res,401,{error:'请登录'});
+    const request=new Request(url,{method:'POST',body:JSON.stringify(await body())});
+    const run=(uid,sql,params)=>local.run(uid,async tx=>(await tx.query(sql,params)).rows);
+    const response=await hrMailAi(request,who.id,run);
+    res.writeHead(response.status,Object.fromEntries(response.headers));
+    return res.end(await response.text());
+   }
    if(['/api/hr/mail-extract','/api/hr/mail-extract-batch'].includes(url.pathname)&&req.method==='POST'){
     if(!who)return send(res,401,{error:'请登录'});
     const {ok}=await local.run(who.id,async tx=>(await tx.query("select has_perm('hr.manage') ok")).rows[0]);
@@ -96,9 +105,9 @@ export async function startLocal({port=5180,dataDir,simulateLogin=false,gmailSet
     if(!who)return send(res,401,{error:'请先选择本地演示身份'});
     if(url.pathname==='/api/token/create'&&req.method==='POST'){
      const b=await body(),token='clain_'+randomBytes(32).toString('base64url'),hash=createHash('sha256').update(token).digest('hex');
-     if(b.scope!==undefined&&!['full','mail_sync','mail_delivery'].includes(b.scope))return send(res,400,{error:'未知令牌范围'});
+     if(b.scope!==undefined&&!['full','mail_sync','mail_delivery','mail_recovery'].includes(b.scope))return send(res,400,{error:'未知令牌范围'});
      if(b.scope&&b.scope!=='full'&&b.write!==true)return send(res,400,{error:'邮件专用令牌需要选择可写；服务器仍只允许所选范围的操作'});
-     await local.run(who.id,tx=>b.scope==='mail_delivery'?tx.query('select create_hr_delivery_token($1,$2,$3,$4)',[b.name,hash,token.slice(-4),Number(b.days)]):b.scope==='mail_sync'?tx.query('select create_hr_mail_token($1,$2,$3,$4)',[b.name,hash,token.slice(-4),Number(b.days)]):b.scope==='talent_ingest'?tx.query('select create_hr_ingest_token($1,$2,$3,$4)',[b.name,hash,token.slice(-4),Number(b.days)]):tx.query('select create_api_token($1,$2,$3,$4,$5)',[b.name,hash,token.slice(-4),b.write===true,Number(b.days)]));
+     await local.run(who.id,tx=>b.scope==='mail_recovery'?tx.query('select create_hr_recovery_token($1,$2,$3,$4)',[b.name,hash,token.slice(-4),Number(b.days)]):b.scope==='mail_delivery'?tx.query('select create_hr_delivery_token($1,$2,$3,$4)',[b.name,hash,token.slice(-4),Number(b.days)]):b.scope==='mail_sync'?tx.query('select create_hr_mail_token($1,$2,$3,$4)',[b.name,hash,token.slice(-4),Number(b.days)]):b.scope==='talent_ingest'?tx.query('select create_hr_ingest_token($1,$2,$3,$4)',[b.name,hash,token.slice(-4),Number(b.days)]):tx.query('select create_api_token($1,$2,$3,$4,$5)',[b.name,hash,token.slice(-4),b.write===true,Number(b.days)]));
      return send(res,200,{result:token});
     }
     if(url.pathname==='/api/batch'&&req.method==='GET'){
@@ -130,8 +139,12 @@ export async function startLocal({port=5180,dataDir,simulateLogin=false,gmailSet
     return send(res,404,{error:'未知接口'});
    }
    if(req.method!=='GET')return send(res,405,{error:'不支持此方法'});
-   const dist=resolve(root,'web/dist');const pathname=decodeURIComponent(url.pathname);const file=pathname==='/'?resolve(dist,'index.html'):resolve(dist,'.'+pathname);
-   if(file!==dist&&!file.startsWith(dist+'/'))return send(res,403,{error:'非法路径'});
+   const dist=resolve(root,'web/dist');
+   const pathname=decodeURIComponent(url.pathname);
+   const requested=resolve(dist,'.'+pathname);
+   if(requested!==dist&&!requested.startsWith(dist+'/'))return send(res,403,{error:'非法路径'});
+   // NAS 前端使用真实路径。页面直达和刷新需要返回入口，静态资源仍按文件路径读取。
+   const file=extname(pathname)?requested:resolve(dist,'index.html');
    try {let data=await readFile(file);if(extname(file)==='.html')data=Buffer.from(data.toString().replace('<body>',`<body><div style="background:#f3e7bb;padding:7px 16px;font:13px system-ui;text-align:center">本地测试 · ${gmailSetupEnabled?'Gmail连接测试，可能包含真实邮件':simulateLogin?'纯虚构隔离数据':'含本机人员数据'} · 请核对连接配置　<a href="/__local">切换办理身份</a></div>`));res.writeHead(200,{'content-type':TYPES[extname(file)]||'application/octet-stream'});res.end(data);}
    catch{return send(res,404,{error:'请先在 web 目录执行 npm run build'});}
   }catch(e){send(res,e.code==='42501'?403:400,{error:e.message});}

@@ -23,7 +23,7 @@ export function Agent({ me }: { me: Me }) {
   const createAct: Act = {
     title: t('新建访问令牌'), label: t('生成'),
     hint: t('令牌交给本人的智能体使用，智能体凭它以本人的身份访问中台，权限不超过本人；选择邮件专用范围可限制智能体的操作。只读的令牌只能查数据；可写的令牌可以提交申请、登记等，会改动数据，请只交给可信的智能体。令牌只在生成后显示一次，请当场保存；丢了就停用重建。每人最多同时持有 5 个有效令牌。'),
-    fields: [{name:'scope',label:t('访问范围'),options:[['full',t('本人现有权限')],['mail_sync',t('后台同步：仅导入邮件和附件、推进同步进度')],['mail_delivery',t('后台投递：仅发送人事已确认的邀约队列')]],value:'full'}, { name: 'name', label: t('用途（例如：本人的 Claude）') },
+    fields: [{name:'scope',label:t('访问范围'),options:[['full',t('本人现有权限')],['mail_sync',t('后台同步：仅导入邮件和附件、推进同步进度')],['mail_delivery',t('后台投递：仅发送人事已确认的邀约队列')],...(can(me,'hr.manage')?[['mail_recovery',t('招聘邮件补抽：仅办理抽取失败的邮件')] as [string,string]]:[])],value:'full'}, { name: 'name', label: t('用途（例如：本人的 Claude）') },
       { name: 'write', label: t('权限'), options: [['false', t('只读：只能查数据')], ['true', t('可写：可以办理业务')]], value: 'false' },
       { name: 'days', label: t('有效期'), options: [['30', t('30 天')], ['90', t('90 天')], ['365', t('一年')]], value: '90' }],
     run: async (v) => { setFresh(await createToken(v.name, v.write === 'true', Number(v.days),v.scope)); } };
@@ -45,6 +45,20 @@ export function Agent({ me }: { me: Me }) {
       <section className="card">
         <h3>{t('接入方法')}</h3>
         <p className="hint">{tn('接口地址：{0}。协议为 MCP（Streamable HTTP），请求头带 {1}。', { 0: <code>{url}</code>, 1: <code>{t('Authorization: Bearer 令牌')}</code> })}</p>
+        {can(me,'hr.manage')&&<details>
+          <summary>{t('招聘操作与备用接口')}</summary>
+          <p className="hint">{t('给自己的智能体接入上面的 MCP 地址。补抽、收信和投递可各用专用令牌。')}</p>
+          <ul>
+            <li>{t('招聘邮件补抽')} · <code>hr_claim_failed_mail</code> → <code>hr_submit_mail_recovery</code> / <code>hr_return_mail_recovery</code></li>
+            <li>{t('邮件同步')} · <code>hr_gmail_checkpoint</code> → <code>hr_ingest_gmail_page</code></li>
+            <li>{t('已确认邀约投递')} · <code>hr_take_invitation</code> → <code>hr_finish_invitation</code></li>
+            <li>{t('经办人本人权限')} · <code>hr_register_candidate_from_mail</code>、<code>hr_repair_mail_body</code>、<code>hr_queue_mail_job</code></li>
+          </ul>
+          <button className="ghost sm" onClick={()=>setAct({
+            ...createAct,
+            fields:createAct.fields.map(field=>field.name==='scope'?{...field,value:'mail_recovery'}:field.name==='write'?{...field,value:'true'}:field)
+          })}>{t('新建招聘补抽令牌')}</button>
+        </details>}
         <p className="hint">{t('在 Claude Code 中接入：')}</p>
         <pre style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>{t('claude mcp add --transport http clain {url} --header "Authorization: Bearer 令牌"', { url })}</pre>
         <p className="hint">{meta ? t('接口提供 {n} 个工具：{0}。各工具的用途见下面的接口文档。其它密钥的保存和所有密钥的取用、访问令牌的管理不经此接口开放。', { n: meta.tools.length, 0: meta.tools.map((x) => x.name).join(t('、')) }) : t('工具清单读取中。')}</p>
@@ -59,7 +73,7 @@ export function Agent({ me }: { me: Me }) {
             <thead><tr><th>{t('用途')}</th>{admin && <th>{t('持有人')}</th>}<th>{t('权限')}</th><th>{t('末四位')}</th><th>{t('建立')}</th><th>{t('到期')}</th><th>{t('最近使用')}</th><th className="r">{t('调用次数')}</th><th>{t('状态')}</th><th /></tr></thead>
             <tbody>{tokens.map((tv) => (
               <tr key={tv.id} style={tv.live ? undefined : { opacity: .55 }}><td className="wrap">{tv.name}</td>{admin && <td>{tv.user_name}{tv.mine && <span className="sub2">{t('本人')}</span>}</td>}
-                <td>{tv.scope&&tv.scope!=='full'&&<span className="sub2">{tv.scope==='mail_sync'?t('邮件后台同步'):tv.scope==='mail_delivery'?t('邮件后台投递'):t('邮件智能抽取')}</span>}{tv.can_write ? <Badge tone="warn">{t('可写')}</Badge> : <Badge>{t('只读')}</Badge>}</td><td><code>…{tv.tail}</code></td><td>{day(tv.created_at)}</td><td>{day(tv.expires_at)}</td><td>{time(tv.last_used_at)}</td><td className="r">{tv.calls}</td>
+                <td>{tv.scope&&tv.scope!=='full'&&<span className="sub2">{tv.scope==='mail_sync'?t('邮件后台同步'):tv.scope==='mail_delivery'?t('邮件后台投递'):tv.scope==='mail_recovery'?t('招聘邮件补抽'):t('邮件智能抽取')}</span>}{tv.can_write ? <Badge tone="warn">{t('可写')}</Badge> : <Badge>{t('只读')}</Badge>}</td><td><code>…{tv.tail}</code></td><td>{day(tv.created_at)}</td><td>{day(tv.expires_at)}</td><td>{time(tv.last_used_at)}</td><td className="r">{tv.calls}</td>
                 <td>{tv.revoked_at ? <Badge tone="bad">{t('已停用')}</Badge> : tv.live ? <Badge tone="ok">{t('有效')}</Badge> : <Badge>{t('已过期')}</Badge>}</td>
                 <td className="r">{tv.live && <button className="sm ghost danger" onClick={() => setAct({ title: t('停用令牌：{name}', { name: tv.name }), label: t('停用'), danger: true, fields: [], hint: t('停用后使用这个令牌的智能体立即不能再访问，不可恢复。'), run: () => rpc('revoke_api_token', { id: tv.id }) })}>{t('停用')}</button>}</td></tr>))}</tbody>
           </table></div>
