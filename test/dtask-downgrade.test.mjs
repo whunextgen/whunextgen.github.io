@@ -137,7 +137,8 @@ const dutyItems = async (code) => q('select i.user_id, i.status, i.coins, i.id f
 assert.deepEqual((await dutyItems('duty_vote')).map((r) => r.user_id).sort(), [HR, VR].sort(), '投票下给有表决权的 Researcher 起'); n++;
 assert.equal((await dutyItems('duty_topic_budget')).length, 1, '课题预算下给负责课题的'); n++;
 assert.deepEqual((await dutyItems('duty_sec_outcome')).map((r) => r.user_id), [SEC], '成果核对下给秘书岗'); n++;
-await q("insert into motion_vote (motion_id, round, user_id, choice) values ($1, 1, $2, 'abstain')", [mo, HR]);
+// 投票时刻按测试时钟写（表的默认值是数据库真实时间，过了测试里的截止日就会被算成逾期）
+await q("insert into motion_vote (motion_id, round, user_id, choice, at) values ($1, 1, $2, 'abstain', $3)", [mo, HR, clock.now]);
 await tick();
 const hv = (await dutyItems('duty_vote')).find((r) => r.user_id === HR);
 assert.equal(hv.status, 'done'); assert.equal(Number(hv.coins), 2, '弃权也算，按时计 2 名义币'); n++;
