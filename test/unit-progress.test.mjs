@@ -122,7 +122,7 @@ eq([await stall(O1), await stall(O2)], ['active', 'stalled'], '旧口径：有�
 eq(await stall(O3), 'stalled', '上一期没推进、本期漏登双周表：即刻停滞');
 eq((await call(P, "select link from api.unit_task where project_id = $1 and code = 'progress'", [O1]))[0].link, '#/unit/' + O1 + '/biweekly', '12-21 一期起本期有推进按三项');
 await day('2026-12-14');
-eq((await call(P, "select link, coins from api.unit_task where project_id = $1 and code = 'progress'", [O1])).map((r) => [r.link, Number(r.coins)])[0], ['#/iterate/submit', 10], '起算前的一期照旧：交阶段稿');
+eq((await call(P, "select link, coins from api.unit_task where project_id = $1 and code = 'progress'", [O1])).map((r) => [r.link, Number(r.coins)])[0], ['#/iterate/submit', 50], '起算前的一期照旧：交阶段稿');
 // 起算日是规则参数：挪到 01-04，12-21 一期改按旧口径
 await day('2027-01-20');
 await call(D, "select set_rule_param('progress_dual_from', to_jsonb('2027-01-04'::date))");

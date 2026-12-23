@@ -69,7 +69,7 @@ let tk = await tasks(A, unit);
 assert.deepEqual(tk.map((x) => x.code), ['aldine', 'target', 'progress', 'stall'], '没设截止日的不列按期投稿'); n++;
 assert.deepEqual(tk.slice(0, 3).map((x) => x.done), [false, false, false]); n++;
 assert.ok(tk.every((x) => x.is_owner)); n++;
-assert.deepEqual(tk.slice(0, 3).map((x) => Number(x.c)), [10, 6, 10], '绑定 10、设定目标 6、推进沿用阶段稿 10'); n++;
+assert.deepEqual(tk.slice(0, 3).map((x) => Number(x.c)), [10, 6, 50], '绑定 10、设定目标 6、推进沿用阶段稿 50'); n++;
 assert.ok((await tasks(B, unit)).every((x) => !x.is_owner), '名单里的人看得到，不是负责人'); n++;
 assert.equal((await tasks(C, unit)).length, 0, '不在名单里的看不到'); n++;
 const todo = async (uid) => (await call(uid, "select kind, obj_id, link, due from api.my_todo where kind like 'unit_task_%' order by kind, obj_id"));
@@ -112,13 +112,13 @@ assert.equal((await tasks(A, unit)).find((x) => x.code === 'progress').done, fal
 await q("update snapshot set aldine_commit = $2 where project_id = $1 and seq = 2", [unit, 'b'.repeat(40)]);
 assert.equal((await tasks(A, unit)).find((x) => x.code === 'progress').done, true, '有新提交才算'); n++;
 assert.ok(!(await todo(A)).some((x) => x.kind === 'unit_task_progress' && x.obj_id === unit)); n++;
-assert.equal((await q("select count(*)::int c from coin_task_rule where code like 'unit_progress%'"))[0].c, 0, '推进不另设发币规则'); n++;
+assert.equal((await q("select count(*)::int c from coin_task_award where code = 'unit_progress'"))[0].c, 0, '推进一期结束后才结算（0697），当期不发'); n++;
 
-// 按期投稿：设定之后、截止日当天之前登记的本稿投稿，另发 30；「投稿登记」6 照旧（由 coin_task_tick 发）
+// 按期投稿：设定之后、截止日当天之前登记的本稿投稿，另发 200；「投稿登记」50 照旧（由 coin_task_tick 发）
 await q("insert into submission(project_id, relation, venue, cycle, forum, title, created_by) values ($1, 'prior', 'ACL', '2026-12-01', 'demo-forum-prior', '虚构前作', $2)", [unit, A]);
 assert.equal((await awards(A, 'unit_ontime')).length, 0, '前作不算'); n++;
 const sub1 = (await one("insert into submission(project_id, relation, venue, cycle, forum, title, created_by) values ($1, 'self', 'EMNLP', '2026-12-01', 'demo-forum-1', '虚构论文', $2) returning id", [unit, A])).id;
-assert.deepEqual((await awards(A, 'unit_ontime')).map((x) => [x.source_key, Number(x.a)]), [[sub1, 30]], '键：投稿编号'); n++;
+assert.deepEqual((await awards(A, 'unit_ontime')).map((x) => [x.source_key, Number(x.a)]), [[sub1, 200]], '键：投稿编号'); n++;
 // 改截止日（往后、往前、清掉再设）都不会给已有的投稿再发
 for (const d of ['2027-04-01', '2027-01-10']) await call(A, "select set_unit_basic($1, 'target_due', $2)", [unit, d]);
 await call(A, "select set_unit_basic($1, 'target_due', '')", [unit]);
@@ -175,7 +175,7 @@ assert.ok(!(await q("select 1 from coin_ledger where amount < 0")).length, '全�
 
 // 规则表里的三条
 assert.deepEqual((await q("select code, amount::int a from coin_task_rule where code in ('unit_aldine','unit_target','unit_ontime','submission','snapshot') order by code")).map((r) => [r.code, r.a]),
-  [['snapshot', 10], ['submission', 6], ['unit_aldine', 10], ['unit_ontime', 30], ['unit_target', 6]]); n++;
+  [['snapshot', 50], ['submission', 50], ['unit_aldine', 10], ['unit_ontime', 200], ['unit_target', 6]]); n++;
 await raises(/permission denied/, () => call(A, 'select unit_task_sweep(null)'));
 await raises(/permission denied/, () => call(A, 'select * from unit_task_miss'));
 

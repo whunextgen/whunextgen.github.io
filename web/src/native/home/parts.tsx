@@ -95,7 +95,7 @@ export const targetAct = (unit: string, name: string, venue: string | null, due:
 // ---------- 代币：名义币、实际币、份额与投入（点三种币或「结算 · 代币」打开） ----------
 interface CoinMineFull { balance: string; expiring: string; next_expiry: string | null; price: string | null; rate: string | null; salary: string | null; nominal?: string; real?: string; real_frozen?: string }
 interface TaskRule { code: string; label: string; amount: string; quarter_cap: number | null; streak: Record<string, number> | null; unit: string | null; sort: number; quarter_total_cap: string }
-interface TaskAward { id: string; user_id: string; code: string; label?: string; amount: string; q_start: string; note?: string | null; created_at?: string; capped?: string | null }
+interface TaskAward { id: string; user_id: string; code: string; label?: string; amount: string; q_start: string; note?: string | null; created_at?: string; capped?: string | null; uncapped?: boolean }
 interface CoinRow { id: string; kind: 'salary' | 'mint' | 'invest' | 'expire' | 'adjust' | 'task'; amount: string; project_name: string | null; note: string | null; created_at: string }
 const KIND: Record<CoinRow['kind'], string> = { salary: t('按期发放'), mint: t('成果铸造（实际币）'), invest: t('投给研究单元'), expire: t('到期作废'), adjust: t('调整'), task: t('做任务') };
 
@@ -110,7 +110,7 @@ function TokenBody({ me, q, onDone }: { me: Me; q: string; onDone: () => void })
   const inPool = shares.reduce((x, s) => x + num(s.coins), 0);
   const waiting = new Set(data.tags.filter((x) => x.proposed).map((x) => x.id));
   const mine = data.awards.filter((a) => a.user_id === me.id && a.q_start.slice(0, 10) === q);
-  const got = mine.reduce((s, a) => s + num(a.amount), 0), cap = num(data.rules[0]?.quarter_total_cap ?? 3000);
+  const got = mine.reduce((s, a) => s + (a.uncapped ? 0 : num(a.amount)), 0), cap = num(data.rules[0]?.quarter_total_cap ?? 3000);
   const rules = [...data.rules].sort((a, b) => a.sort - b.sort);
   // 今天已得（原首页「今天已完成」）：今天（北京时间）做任务得的名义币，同一件事做了几次的并成一行
   const bj = (v: string) => new Date(v).toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai' }).slice(0, 10);

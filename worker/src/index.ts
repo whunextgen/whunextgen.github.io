@@ -55,7 +55,7 @@ export const VIEWS = new Set(['hr_summary','hr_mail_tpl','hr_interview_opportuni
   'payroll_sheet', 'settlement', 'emergency', 'year_actual', 'settle_check',
   'template', 'template_cap', 'user_admin', 'outbox', 'project_tag', 'resource', 'allocation',
   'legacy_ms_submission', 'legacy_ms_item', 'legacy_budget_adjust', 'legacy_resource_request', 'legacy_quota_ledger', 'legacy_source', 'legacy_record', 'legacy_recon',
-  'project', 'research_unit', 'github_account', 'assist_item', 'assist_period', 'assist_board', 'finmeet', 'finmeet_item', 'finmeet_topic', 'finmeet_roster', 'finmeet_navigation', 'budget_category', 'budget_year', 'project_budget', 'budget_line',
+  'project', 'research_unit', 'github_account', 'assist_item', 'assist_period', 'assist_board', 'pr_bounty', 'finmeet', 'finmeet_item', 'finmeet_topic', 'finmeet_roster', 'finmeet_navigation', 'budget_category', 'budget_year', 'project_budget', 'budget_line',
   'budget_plan', 'budget_source', 'budget_module', 'budget_tier', 'tier_pick', 'module_topic', 'unit_apply', 'thesis_unit', 'thesis_overview', 'director_task', 'director_task_item', 'dtask_term', 'dmeet_setting', 'dmeet_slot', 'dmeet_busy', 'dmeet', 'unit_exec', 'topic_unit_exec', 'topic_member_effective',
   'token_param', 'tier_token', 'token_me', 'time_log', 'unit_pool', 'unit_share', 'outcome',
   'biweekly_report', 'biweekly_status', 'submission', 'submission_review', 'review_point', 'review_thread', 'review_summary',
@@ -534,6 +534,7 @@ export const RPC: Record<string, [string, string][]> = {
   set_pool_cap: [['project', 'uuid'], ['cap', 'numeric']],
   set_feedback_route: [['page', 'text'], ['owner', 'uuid']],
   assist_post_add: [['user', 'uuid'], ['from', 'date']],
+  pr_tier_set: [['pr', 'int'], ['tier', 'text'], ['note', 'text']],
   assist_post_remove: [['user', 'uuid'], ['note', 'text']],
   assist_reassign: [['issue', 'int'], ['user', 'uuid']],
   save_pay_grade: [['id', 'uuid'], ['track', 'text'], ['grade', 'text'], ['base', 'numeric'], ['active', 'boolean']],
@@ -683,6 +684,8 @@ async function hmac(secret: string, msg: string) {
 // ---------- GitHub 事件 ----------
 // 只发中台分支上的 PR：开出（草稿转为待审也算）、重新打开、提交审查、合并或关闭；以及 issue 的新建、关闭、重新打开和认领留言。其余事件不发
 export const GITHUB_BASE = 'finance-portal';
+// 计时与 PR 悬赏（0697）认的分支：日常 PR 现在提到 nas-rewrite。只影响记账，群里通报哪些仍看 GITHUB_BASE
+export const PR_BASES: readonly string[] = ['finance-portal', 'nas-rewrite'];
 // 一个 PR 一个话题：thread 是话题的键，同一个 PR 的通报都回复在它第一条通报的话题里
 export function githubText(event: string, p: any): { text: string; url: string; btn: string; thread: string } | null {
   if (event === 'issues' || event === 'issue_comment') return issueBody(event, p);
@@ -856,9 +859,11 @@ export function assistEvent(event: string, p: any, repo?: string): Record<string
       created_at: typeof is.created_at === 'string' && !Number.isNaN(Date.parse(is.created_at)) ? is.created_at : null };
   }
   const pr = p?.pull_request;
-  if (!pr || pr.base?.ref !== GITHUB_BASE || !Number.isInteger(pr.number) || pr.number <= 0) return null;
+  if (!pr || !PR_BASES.includes(pr.base?.ref) || !Number.isInteger(pr.number) || pr.number <= 0) return null;
   const base = { number: pr.number, title: String(pr.title ?? '').slice(0, 300), body: String(pr.body ?? '').slice(0, 20000), url: gh(pr.html_url),
-    branch: String(pr.head?.ref ?? '').slice(0, 200), author: login(pr.user), author_id: uid(pr.user), draft: pr.draft === true, state: pr.state === 'closed' ? 'closed' : 'open', merged: pr.merged === true };
+    branch: String(pr.head?.ref ?? '').slice(0, 200), author: login(pr.user), author_id: uid(pr.user), draft: pr.draft === true, state: pr.state === 'closed' ? 'closed' : 'open', merged: pr.merged === true,
+    // 合并时刻和合并人（0697）：PR 悬赏按合并时刻起算，由合并人定档
+    merged_at: typeof pr.merged_at === 'string' && !Number.isNaN(Date.parse(pr.merged_at)) ? pr.merged_at : null, merged_by: login(pr.merged_by), merged_by_id: uid(pr.merged_by) };
   if (event === 'pull_request') {
     if (!['opened', 'reopened', 'ready_for_review', 'converted_to_draft', 'synchronize', 'closed', 'edited'].includes(p.action)) return null;
     return { kind: 'pr', action: p.action, ...base };

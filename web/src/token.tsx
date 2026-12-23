@@ -203,7 +203,7 @@ export function CoinQuarterCard({ me }: { me: Me }) {
 // 流通量 = 个人账 + 研究单元账（名义币加实际币）。可兑资源折合币数 = 总额 ÷ 每币 API 额度 + 可供卡时 × 卡时标价（总额对应的 API 从库存出）。
 // 流通量超过可兑资源，就是币多于货：有通胀压力
 export function TokenSystem({ me }: { me: Me }) {
-  const { data, error } = useViews<{ flow: CoinFlow[]; now: CoinNow[]; qs: CoinQuarter[]; trules: { code: string; label: string; amount: string; quarter_cap: number | null; streak: Record<string, number> | null; unit: string | null; sort: number; quarter_total_cap: string }[]; tawards: { user_id: string; code: string; amount: string; q_start: string }[] }>({ flow: ['coin_flow'], now: ['coin_now'], qs: ['coin_quarter'], trules: ['coin_task_rule'], tawards: ['coin_task_award'] });
+  const { data, error } = useViews<{ flow: CoinFlow[]; now: CoinNow[]; qs: CoinQuarter[]; trules: { code: string; label: string; amount: string; quarter_cap: number | null; streak: Record<string, number> | null; unit: string | null; sort: number; quarter_total_cap: string; uncapped?: boolean }[]; tawards: { user_id: string; code: string; amount: string; q_start: string }[] }>({ flow: ['coin_flow'], now: ['coin_now'], qs: ['coin_quarter'], trules: ['coin_task_rule'], tawards: ['coin_task_award'] });
   if (!data) return <Loading error={error} />;
   const n = data.now[0];
   const out = n ? num(n.out_person) + num(n.out_unit) : 0;
@@ -259,7 +259,7 @@ export function TokenSystem({ me }: { me: Me }) {
             <thead><tr><th>{t('行为')}</th><th className="r">{t('每次')}</th><th>{t('上限')}</th><th className="r">{t('本季度次数')}</th><th className="r">{t('本季度发出')}</th></tr></thead>
             <tbody>{rules.map((r) => { const b = by.get(r.code); return <tr key={r.code}><td>{r.label}</td>
               <td className="r">{r.streak ? Object.entries(r.streak).map(([k, v]) => `${k}${r.unit === 'workday' ? t('天') : t('期')} +${v}`).join(t('，')) : num(r.amount).toFixed(0)}</td>
-              <td>{r.quarter_cap ? t('每季度 {quarter_cap} 次', { quarter_cap: r.quarter_cap }) : '—'}</td><td className="r">{b?.n ?? 0}</td><td className="r">{(b?.s ?? 0).toFixed(0)}</td></tr>; })}</tbody>
+              <td>{r.quarter_cap ? t('每季度 {quarter_cap} 次', { quarter_cap: r.quarter_cap }) : r.uncapped ? t('不占每季上限') : '—'}</td><td className="r">{b?.n ?? 0}</td><td className="r">{(b?.s ?? 0).toFixed(0)}</td></tr>; })}</tbody>
           </table></div>
         </section>; })()}
       <ClusterCard />
