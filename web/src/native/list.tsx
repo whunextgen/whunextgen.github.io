@@ -4,6 +4,7 @@ import { ChevronRight } from 'lucide-react';
 import { cn } from 'cn';
 import { Button } from '@/components/ui/button';
 import { FormSheet, Segmented } from './controls';
+import { ActDialog, type Field } from './kit';
 import { Group, GroupRow } from './group';
 
 export const ListPage = ({ children }: { children: ReactNode }) => <div className="mx-auto max-w-[880px] pt-4 pb-8">{children}</div>;
@@ -31,14 +32,21 @@ export function NavRow({ title, sub, value, href, onClick, strong }: { title: Re
 
 export interface SheetAct { label: string; onClick?: () => void; href?: string }
 // 点一行打开的详情：上面几行事实，下面是能办的事，一行一件；没有能办的就只看
-export function DetailSheet({ title, facts, acts, onClose }: { title: ReactNode; facts: [string, ReactNode][]; acts: SheetAct[]; onClose: () => void }) {
-  const shown = facts.filter(([, v]) => v != null && v !== '');
+// children 放在事实和能办的事之间（如一轮投稿里的各位审稿人）
+export function DetailSheet({ title, facts, acts, onClose, children }: { title: ReactNode; facts: [string, ReactNode][]; acts: SheetAct[]; onClose: () => void; children?: ReactNode }) {
+  const shown = facts.filter(([, v]) => v != null && v !== false && v !== '');
   return (
     <FormSheet open onClose={onClose} title={title}>
       <div className="space-y-4 pt-1">
         {shown.length > 0 && <Group>{shown.map(([k, v]) => <GroupRow key={k}><span className="w-24 shrink-0 self-start text-muted-foreground">{k}</span><span className="min-w-0 flex-1 break-words whitespace-pre-wrap">{v}</span></GroupRow>)}</Group>}
+        {children}
         {acts.length > 0 && <Group>{acts.map((a) => <NavRow key={a.label} title={a.label} href={a.href} onClick={a.onClick ? () => { onClose(); a.onClick!(); } : undefined} />)}</Group>}
       </div>
     </FormSheet>
   );
 }
+
+// 办一件事的对话框：旧组件给的动作写 label，原生页写 submitLabel，两种都收；办成后 onDone 重读
+export interface ListAct { title: string; hint?: ReactNode; label?: string; submitLabel?: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown>; extra?: (v: Record<string, string>) => ReactNode }
+export const ActHost = ({ act, onClose, onDone }: { act: ListAct | null; onClose: () => void; onDone: () => void }) => (act
+  ? <ActDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.submitLabel ?? act.label} danger={act.danger} extra={act.extra} onSubmit={(v) => act.run(v).then(onDone)} onClose={onClose} /> : null);

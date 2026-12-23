@@ -20,11 +20,14 @@ import { NativeIterate } from './iterate/IteratePage';
 import { NativeOutcome } from './outcome/OutcomePage';
 import { NativeAgent } from './agent/AgentPage';
 import { NativePath } from './path/PathPage';
+import { NativeApply } from './apply/ApplyPage';
+import { NativePaper } from './paper/PaperPage';
+import { NativePromotion } from './promotion/PromotionPage';
 
 // 已改写成原生页面的地址（列在这里，供测试和说明）
 export const NATIVE_PAGES = ['/', '/unit/<编号>', '/account', '/tasks', '/tasks/<任务>', '/requests', '/requests/petty', '/requests/ask', '/req/<申请>', '/petty/<备用金>',
   '/research', '/topic/<课题>', '/token', '/council', '/seminar/<组>',
-  '/s-finance', '/budget-year', '/requests/school', '/funds', '/funds/<项目>', '/resource', '/staff/salary', '/salary', '/iterate', '/outcome', '/agent', '/path'] as const;
+  '/s-finance', '/budget-year', '/requests/school', '/funds', '/funds/<项目>', '/resource', '/staff/salary', '/salary', '/iterate', '/outcome', '/agent', '/path', '/apply', '/paper-post', '/promotion'] as const;
 
 export function nativePage(route: string, shell: ShellState): ReactNode | null {
   const { me, inTopic } = shell;
@@ -49,5 +52,8 @@ export function nativePage(route: string, shell: ShellState): ReactNode | null {
   if (r.current === '/agent') return <NativeAgent me={me} />;
   if (r.current === '/path') return <NativePath me={me} start={r.arg || undefined} />;
   if (r.current === '/salary') return <FinPayslip />;
+  if (r.current === '/apply') return <NativeApply me={me} />;
+  if (r.current === '/paper-post') return <NativePaper me={me} seq={r.arg || undefined} />;
+  if (r.current === '/promotion') return <NativePromotion me={me} />;
   return null;
 }

@@ -18,17 +18,17 @@ export const KindBadge = ({ m }: { m: { kind: MilestoneKind; desk: boolean } }) 
 // 期次两周一期，自 2026-11-23 起为第 1 期（与迭代历史同一口径）；更早的不编期次
 const periodNo = (p: string) => Math.round((Date.parse(`${day(p)}T00:00:00Z`) - Date.parse('2026-11-23T00:00:00Z')) / (14 * 864e5)) + 1;
 const when = (m: Milestone) => m.on_date ? day(m.on_date) : t('日期未登');
-const periodText = (m: Milestone) => (m.period_start && day(m.period_start) >= '2026-11-23' ? tn('第 {n} 期', { n: periodNo(m.period_start) }) : '');
-const cycleText = (m: { venue: string | null; cycle: string | null }) => [m.venue, m.cycle ? day(m.cycle).slice(0, 7) : null].filter(Boolean).join(' ');
-const sortDesc = (a: Milestone, b: Milestone) => day(b.sort_on).localeCompare(day(a.sort_on)) || b.kind_ord - a.kind_ord || b.created_at.localeCompare(a.created_at);
-const linkOf = (a: Achievement) => a.link ?? (a.doi ? `https://doi.org/${a.doi}` : null);
+export const periodText = (m: Milestone) => (m.period_start && day(m.period_start) >= '2026-11-23' ? tn('第 {n} 期', { n: periodNo(m.period_start) }) : '');
+export const cycleText = (m: { venue: string | null; cycle: string | null }) => [m.venue, m.cycle ? day(m.cycle).slice(0, 7) : null].filter(Boolean).join(' ');
+export const sortDesc = (a: Milestone, b: Milestone) => day(b.sort_on).localeCompare(day(a.sort_on)) || b.kind_ord - a.kind_ord || b.created_at.localeCompare(a.created_at);
+export const linkOf = (a: Achievement) => a.link ?? (a.doi ? `https://doi.org/${a.doi}` : null);
 
-type Act = { title: string; hint?: string; fields: Field[]; submitLabel?: string; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> };
-interface Report { id: string; seq: number; status: string; status_label: string; project_name: string; partner: string; milestone_id: string | null; mine: boolean }
-interface PaperPostRow { id: string; seq: number; title: string | null; hf_id: string; status: string; status_label: string; achievement_id: string | null; support_count: number }
+export type Act = { title: string; hint?: string; fields: Field[]; submitLabel?: string; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> };
+export interface Report { id: string; seq: number; status: string; status_label: string; project_name: string; partner: string; milestone_id: string | null; mine: boolean }
+export interface PaperPostRow { id: string; seq: number; title: string | null; hf_id: string; status: string; status_label: string; achievement_id: string | null; support_count: number }
 // 0319：按成果查已关联的组内宣传（api.promotion_of_achievement）
-interface PromoRow { id: string; seq: number; achievement_id: string; status: string; status_label: string; channels_label: string }
-interface Snap { id: string; seq: number; period_start: string }
+export interface PromoRow { id: string; seq: number; achievement_id: string; status: string; status_label: string; channels_label: string }
+export interface Snap { id: string; seq: number; period_start: string }
 
 // 打点用的表单：按类型给不同的几项
 const NEW_HINT: Record<MilestoneKind, string> = {
@@ -42,9 +42,8 @@ const NEW_HINT: Record<MilestoneKind, string> = {
   publish: t('发表（正式出版、上线）。已经有录用生成的成果的，选它补全；没有的另起一条成果。'),
 };
 
-export function MilestoneDialog({ unit, kind, subs, snaps, achievements, cur, sub, onClose, onDone }: {
-  unit: Project; kind: MilestoneKind; subs: Milestone[]; snaps: Snap[]; achievements: Achievement[]; cur?: Milestone; sub?: string; onClose: () => void; onDone: () => void;
-}) {
+// 打点、修改的表单和接口调用：研究单元页（原生）和旧页共用
+export function milestoneAct({ unit, kind, subs, snaps, achievements, cur, sub }: { unit: Project; kind: MilestoneKind; subs: Milestone[]; snaps: Snap[]; achievements: Achievement[]; cur?: Milestone; sub?: string }): Act {
   const snapOpts: [string, string][] = [['', t('不挂')], ...[...snaps].sort((a, b) => b.seq - a.seq).map((s): [string, string] => [s.id, t('第 {seq} 次阶段稿 · {0}', { seq: s.seq, 0: day(s.period_start) })])];
   const subOpts: [string, string][] = subs.filter((m) => m.kind === 'submit' && m.submission_id).sort(sortDesc)
     .map((m): [string, string] => [m.submission_id!, `${cycleText(m)} · ${m.submission_title ?? ''}${m.relation === 'prior' ? t('（前作）') : ''}`]);
@@ -75,13 +74,39 @@ export function MilestoneDialog({ unit, kind, subs, snaps, achievements, cur, su
     fields = [...base, ...tail];
   }
   const title = cur ? t('修改：{0} · {1}', { 0: kindText(cur), 1: cur.on_date ? day(cur.on_date) : t('日期未登') }) : t('打点：{0}', { 0: KIND[kind] });
-  return <ActionDialog title={title} hint={cur ? t('只改日期、挂的阶段稿和备注；会议、轮次、题目跟着投稿登记，在下面「投稿与评审」里改。类型不能改，登错了删掉重打。') : NEW_HINT[kind]}
-    fields={fields} submitLabel={cur ? t('保存') : t('打点')} onClose={onClose}
-    onSubmit={(v) => rpc('milestone_save', {
+  return { title, hint: cur ? t('只改日期、挂的阶段稿和备注；会议、轮次、题目跟着投稿登记，在下面「投稿与评审」里改。类型不能改，登错了删掉重打。') : NEW_HINT[kind],
+    fields, submitLabel: cur ? t('保存') : t('打点'),
+    run: (v) => rpc('milestone_save', {
       id: cur?.id ?? null, project_id: unit.id, kind: cur ? null : kind, on: v.on || null, venue: v.venue || null, cycle: v.cycle || null,
       submission_id: v.submission || null, snapshot_id: v.snapshot || null, note: v.note || null, title: v.title || null,
       number: v.number || null, link: v.link || null, scale: v.scale || null, desk: v.desk === 'true' ? true : v.desk === 'false' ? false : null, achievement_id: v.achievement || null,
-    }).then(onDone)} />;
+    }) };
+}
+
+export function MilestoneDialog({ onClose, onDone, ...p }: Parameters<typeof milestoneAct>[0] & { onClose: () => void; onDone: () => void }) {
+  const a = milestoneAct(p);
+  return <ActionDialog title={a.title} hint={a.hint} fields={a.fields} submitLabel={a.submitLabel} onClose={onClose} onSubmit={(v) => a.run(v).then(onDone)} />;
+}
+
+export const milestoneDelAct = (m: Milestone): Act => ({ title: t('删除：{0}', { 0: kindText(m) }), danger: true, submitLabel: t('删除'), fields: [],
+    hint: m.submission_id && ['reject', 'accept', 'withdraw'].includes(m.kind) ? t('那一轮投稿的状态随之改回在审。录用点删掉后，只靠它的成果一并删掉；已经登了发表的成果留下。') : m.kind === 'publish' ? t('只靠这个发表点的成果一并删掉；有录用点的成果留下。') : t('删掉这个点，不能恢复。'),
+    run: () => rpc('milestone_delete', { id: m.id }) });
+
+// 修改成果：作者从负责人和名单里选
+export function achievementAct(a: Achievement, unit: Project, members: ProjectMember[]): Act {
+  const people = (): [string, string][] => {
+    const m = new Map<string, string>(); if (unit.owner_id) m.set(unit.owner_id, unit.owner_name ?? t('负责人'));
+    for (const x of members) if (x.user_id) m.set(x.user_id, x.user_name + (x.left_on ? t('（已离开）') : ''));
+    return [...m.entries()];
+  };
+  return { title: t('修改成果'), submitLabel: t('保存'),
+    hint: t('作者从负责人和名单里选，按点选的先后排署名顺序；中心以外的作者照署名另写。链接和 DOI 选填。'),
+    fields: [{ name: 'title', label: t('题目'), value: a.title }, { name: 'venue', label: t('会议或期刊'), value: a.venue ?? '', required: false },
+      { name: 'year', label: t('年份'), type: 'number', value: a.year != null ? String(a.year) : '', required: false },
+      { name: 'authors', label: t('中心的作者（按署名顺序点选）'), type: 'multi', options: people(), value: list(a.author_ids).join(','), required: false },
+      { name: 'other_authors', label: t('中心以外的作者（选填）'), value: a.other_authors ?? '', required: false },
+      { name: 'link', label: t('论文链接（选填）'), value: a.link ?? '', required: false }, { name: 'doi', label: t('DOI（选填，10. 开头）'), value: a.doi ?? '', required: false }],
+    run: (v) => rpc('achievement_save', { id: a.id, title: v.title, venue: v.venue || null, year: v.year || null, link: v.link || null, doi: v.doi || null, authors: v.authors ? v.authors.split(',').filter(Boolean) : [], other_authors: v.other_authors || null }) };
 }
 
 // 研究单元主页「里程碑与成果」：迭代时间线、打点、成果
@@ -98,22 +123,8 @@ export function UnitMilestones({ unit, me, snaps }: { unit: Project; me: Me; sna
   const achs = [...data.achs].sort((a, b) => (b.publish_on ?? b.accept_on ?? b.created_at).localeCompare(a.publish_on ?? a.accept_on ?? a.created_at));
   const kinds: MilestoneKind[] = ended ? ['review', 'reject', 'withdraw', 'accept', 'publish'] : ['submit', 'review', 'reject', 'accept', 'publish', 'withdraw', 'kickoff', 'draft'];
   const hasSub = rows.some((m) => m.kind === 'submit' && m.submission_id);
-  const del = (m: Milestone) => setAct({ title: t('删除：{0}', { 0: kindText(m) }), danger: true, submitLabel: t('删除'), fields: [],
-    hint: m.submission_id && ['reject', 'accept', 'withdraw'].includes(m.kind) ? t('那一轮投稿的状态随之改回在审。录用点删掉后，只靠它的成果一并删掉；已经登了发表的成果留下。') : m.kind === 'publish' ? t('只靠这个发表点的成果一并删掉；有录用点的成果留下。') : t('删掉这个点，不能恢复。'),
-    run: () => rpc('milestone_delete', { id: m.id }) });
-  const people = (): [string, string][] => {
-    const m = new Map<string, string>(); if (unit.owner_id) m.set(unit.owner_id, unit.owner_name ?? t('负责人'));
-    for (const x of data.members) if (x.user_id) m.set(x.user_id, x.user_name + (x.left_on ? t('（已离开）') : ''));
-    return [...m.entries()];
-  };
-  const editAch = (a: Achievement) => setAct({ title: t('修改成果'), submitLabel: t('保存'),
-    hint: t('作者从负责人和名单里选，按点选的先后排署名顺序；中心以外的作者照署名另写。链接和 DOI 选填。'),
-    fields: [{ name: 'title', label: t('题目'), value: a.title }, { name: 'venue', label: t('会议或期刊'), value: a.venue ?? '', required: false },
-      { name: 'year', label: t('年份'), type: 'number', value: a.year != null ? String(a.year) : '', required: false },
-      { name: 'authors', label: t('中心的作者（按署名顺序点选）'), type: 'multi', options: people(), value: list(a.author_ids).join(','), required: false },
-      { name: 'other_authors', label: t('中心以外的作者（选填）'), value: a.other_authors ?? '', required: false },
-      { name: 'link', label: t('论文链接（选填）'), value: a.link ?? '', required: false }, { name: 'doi', label: t('DOI（选填，10. 开头）'), value: a.doi ?? '', required: false }],
-    run: (v) => rpc('achievement_save', { id: a.id, title: v.title, venue: v.venue || null, year: v.year || null, link: v.link || null, doi: v.doi || null, authors: v.authors ? v.authors.split(',').filter(Boolean) : [], other_authors: v.other_authors || null }) });
+  const del = (m: Milestone) => setAct(milestoneDelAct(m));
+  const editAch = (a: Achievement) => setAct(achievementAct(a, unit, data.members));
   return <>
     <section className="card" id="sec-milestones">
       <h3>{t('迭代时间线')} <span className="h3sub">{tn('{n} 个点 · 从近到远', { n: rows.length })}</span></h3>
@@ -230,7 +241,7 @@ export function AchievementList() {
 }
 
 // 从 Aldine 交录用稿（0373）：用本人的 Aldine 登录编译研究单元绑定的项目，PDF 和版本号交给正则；这一轮投稿随之记为录用，生成成果和待核对的成果等级
-function AcceptedFromAldine({ submission, aldine, onDone }: { submission: string; aldine: string; onDone: () => void }) {
+export function AcceptedFromAldine({ submission, aldine, onDone }: { submission: string; aldine: string; onDone: () => void }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<ReactNode>(null);
   const go = async () => {

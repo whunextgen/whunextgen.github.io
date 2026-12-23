@@ -6,8 +6,8 @@ import { useState, type ReactNode } from 'react';
 import { ChevronRight, ExternalLink, PauseCircle } from 'lucide-react';
 import { NameTitle } from '../personTitle';
 import { cn } from 'cn';
-import { personLabel, rpc, type BiweeklyStatus, type Me, type PersonPick, type Project, type ProjectMember, type Req, type UnitExec } from '../../api';
-import { day, money, num, Scholar } from '../../ui';
+import { personLabel, rpc, type BiweeklyStatus, type Me, type PersonPick, type Project, type ProjectMember } from '../../api';
+import { day, num, Scholar } from '../../ui';
 import { UNIT_STATUS } from '../../unitBasics';
 import type { UnitProgress } from '../../unitProgress';
 import type { UnitShare } from '../../token';
@@ -15,12 +15,10 @@ import { aldineProjectPath } from '../../aldine-core';
 import { NasPath } from '../../nasPath';
 import { AldineManual } from '../../aldineManual';
 import { UnitThesis } from '../../mainTask';
-import { RequestTable } from '../../pages/Requests';
 import { topicHref } from '../../nav';
 import { t, LOCALE } from '../../i18n';
 import { Legacy } from '@/components/legacy';
-import { Button, buttonVariants } from '@/components/ui/button';
-import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Button } from '@/components/ui/button';
 import { ActDialog, CheckCircle, ProgressRing, type Field } from '../kit';
 import { Group, GroupHead, GroupNone, GroupRow, Note } from '../group';
 
@@ -241,33 +239,6 @@ export function Members({ r, me, all, persons, shares, setAct }: { r: Project; m
       </Group>
       <p className="mt-1.5 px-1 text-small text-muted-foreground">{t('仅名单内人员可从本{un}的预算行提交支出申请、申领本{un}的接口额度。负责人可直接新增和移出成员，无需本人确认；负责人和副手默认在名单内。', { un })}</p>
       {gone.length > 0 && <p className="mt-1 px-1 text-small text-muted-foreground">{t('已移出：')}{gone.map((m) => t('{user_name}（{0}）', { user_name: m.user_name, 0: day(m.left_on) })).join(t('、'))}</p>}
-    </section>
-  );
-}
-
-// ---------- 用了课题多少元（只读，预算在课题上；金额用中性色） ----------
-export function Spend({ r, me, exec, reqs, onChange }: { r: Project; me: Me; exec: UnitExec[]; reqs: Req[]; onChange: () => void }) {
-  const years = [...exec].sort((a, b) => b.year - a.year);
-  const sum = exec.reduce((tv, x) => ({ n: tv.n + x.n, used: tv.used + num(x.used), actual: tv.actual + num(x.actual) }), { n: 0, used: 0, actual: 0 });
-  const rows = [...reqs].sort((a, b) => b.created_at.localeCompare(a.created_at));
-  return (
-    <section id="sec-spend" className="scroll-mt-28">
-      <GroupHead right={t('只读 · 预算在课题上')}>{t('用了课题多少元')}</GroupHead>
-      <Group>
-        {years.length === 0 ? <GroupNone>{t('本研究单元名下还没有支出申请。')}</GroupNone> : (
-          <Table>
-            <TableHeader><TableRow><TableHead className="pl-3.5">{t('年度')}</TableHead><TableHead className="text-right">{t('支出申请')}</TableHead><TableHead className="text-right">{t('已用（含在途）')}</TableHead><TableHead className="pr-3.5 text-right">{t('已入账')}</TableHead></TableRow></TableHeader>
-            <TableBody>{years.map((x) => <TableRow key={`${x.year}-${x.topic_id}`}><TableCell className="pl-3.5">{x.year}</TableCell><TableCell className="text-right">{t('{n} 笔', { n: x.n })}</TableCell><TableCell className="text-right tabular-nums">{money(x.used)}</TableCell><TableCell className="pr-3.5 text-right tabular-nums">{money(x.actual)}</TableCell></TableRow>)}</TableBody>
-            {years.length > 1 && <TableFooter><TableRow><TableHead scope="row" className="pl-3.5">{t('合计')}</TableHead><TableCell className="text-right">{t('{n} 笔', { n: sum.n })}</TableCell><TableCell className="text-right tabular-nums">{money(sum.used)}</TableCell><TableCell className="pr-3.5 text-right tabular-nums">{money(sum.actual)}</TableCell></TableRow></TableFooter>}
-          </Table>
-        )}
-      </Group>
-      <p className="mt-1.5 px-1 text-small text-muted-foreground">{t('研究单元不单独编预算，钱都从所属课题的预算行出。这里是提交时写明本研究单元在用的支出申请。合计全中心可见；逐笔明细只有申请人、本研究单元负责人和财务岗看得到。预算、上限、调剂和兑给本单元的名义币在课题页。')}</p>
-      {rows.length > 0 && <div className="mt-3"><Legacy><RequestTable me={me} rows={rows} onChange={onChange} /></Legacy></div>}
-      <div className="mt-3 flex flex-wrap gap-2">
-        {r.parent_id && <a className={buttonVariants({ size: 'sm', variant: 'secondary' })} href={topicHref(r.parent_id, 'budget')}>{t('到课题页看预算')}</a>}
-        {(r.member || r.owner_id === me.id) && r.unit_status === 'active' && <a className={buttonVariants({ size: 'sm', variant: 'secondary' })} href="#/requests/new">{t('提交支出申请')}</a>}
-      </div>
     </section>
   );
 }

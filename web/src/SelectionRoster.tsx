@@ -3,12 +3,12 @@ import { rpc, useViews, type Me } from './api';
 import { ActionDialog, Badge, Empty, Loading, can, day } from './ui';
 import { t, tn } from './i18n';
 
-type Status = 'joined' | 'interested' | 'unselected' | 'unlinked' | 'inactive';
-interface Project { id: string; code: string; name: string; layer: string; parent_name: string | null; owner_name: string | null; joined_on?: string }
-interface Row { id: string; user_id: string | null; name: string; kind: string; rank: string; rank_label: string; selection_status: Status; projects: Project[]; interests: Project[] }
-interface Recipient { user_id: string | null; name: string; audience: 'apply' | 'contact' | 'owner'; message: string; blocked: string | null }
-const AUDIENCE = { apply: t('未申请的 Intern'), contact: t('已表达意向的 Intern'), owner: t('待联系的负责人') };
-const LABEL: Record<Status, string> = { joined: t('已加入'), interested: t('仅表达意向'), unselected: t('尚未加入'), unlinked: t('未登录'), inactive: t('账号已停用') };
+export type Status = 'joined' | 'interested' | 'unselected' | 'unlinked' | 'inactive';
+export interface Project { id: string; code: string; name: string; layer: string; parent_name: string | null; owner_name: string | null; joined_on?: string }
+export interface Row { id: string; user_id: string | null; name: string; kind: string; rank: string; rank_label: string; selection_status: Status; projects: Project[]; interests: Project[] }
+export interface Recipient { user_id: string | null; name: string; audience: 'apply' | 'contact' | 'owner'; message: string; blocked: string | null }
+export const AUDIENCE = { apply: t('未申请的 Intern'), contact: t('已表达意向的 Intern'), owner: t('待联系的负责人') };
+export const LABEL: Record<Status, string> = { joined: t('已加入'), interested: t('仅表达意向'), unselected: t('尚未加入'), unlinked: t('未登录'), inactive: t('账号已停用') };
 
 export function SelectionRoster({ me }: { me: Me }) {
   const { data, error, reload } = useViews<{ roster: Row[] }>({ roster: ['selection_roster'] });
