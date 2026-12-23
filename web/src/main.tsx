@@ -29,7 +29,6 @@ const PromotionPage = lz(() => import('./pages/Promotion'), 'PromotionPage');
 const PaperPostPage = lz(() => import('./pages/PaperPost'), 'PaperPostPage');
 const ParallelReportPage = lz(() => import('./pages/ParallelReport'), 'ParallelReportPage');
 const ThesisOverviewPage = lz(() => import('./thesisOverview'), 'ThesisOverviewPage');
-const People = lz(() => import('./pages/People'), 'People');
 const PathPage = lz(() => import('./path'), 'PathPage');
 const AssessmentPage = lz(() => import('./objects'), 'AssessmentPage');
 const QueryPage = lz(() => import('./objects'), 'QueryPage');
@@ -201,7 +200,6 @@ export function LegacyPage({ route, shell }: { route: string; shell: ShellState 
     : current === '/research' ? <ResearchDir me={me} {...(researchRoute(route) ?? { tab: 'dir', arg: '' })} />
     : current === '/s-research' ? <ResearchSummary me={me} />
     : current === '/apply' ? <ApplyPage me={me} />
-    : current === '/people' ? <People me={me} />
     : current === '/path' ? <PathPage me={me} start={arg || undefined} />
     : current === '/council' ? <CouncilPage me={me} />
     : current === '/finmeet' ? <FinMeetPage me={me} />

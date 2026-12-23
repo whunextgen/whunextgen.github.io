@@ -16,6 +16,7 @@ import { useToolbar } from '../../app/Toolbar';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { Legacy } from '@/components/legacy';
 import { ConfirmDialog } from '../kit';
+import { StackTables } from '../stack';
 import { MoreMenu, PrimaryBtn, RunAct, StepStrip, type FinAct } from './kit';
 
 export function FinBudget({ me, year, step, query }: { me: Me; year: string; step: string; query: string }) {
@@ -136,7 +137,7 @@ function Chrome({ me, y, years, step, at, evalOnly, plan, picks, items, pending,
         <b className="font-semibold">{sel ? t('第 {0} 步 · {1}', { 0: step, 1: stepName }) : t('设置')}</b>
         <span className="text-muted-foreground">{sel ? ` · ${WHO[step]}` : ''}{need ? ` · ${need}` : ''}</span>
       </p>
-      <Legacy className="in-tab">{children}</Legacy>
+      <Legacy className="in-tab"><StackTables>{children}</StackTables></Legacy>
       <RunAct act={act} onClose={() => setAct(null)} onDone={reload} />
       <ConfirmDialog open={closing} title={t('结束 {year} 年度的预算？', { year })} action={t('办理年度决算')} error={err}
         body={t('决算后本年度未用的预算不结转，不可撤回。年度结束、支出申请都审批完毕后才能办理。')}

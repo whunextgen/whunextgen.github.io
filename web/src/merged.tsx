@@ -99,7 +99,7 @@ export function ItemPage({ me, inTopic, item, tab: tab0, arg }: { me: Me; inTopi
 
 // 人事一组（#253）：招录、入职、考核、离职。做法和 ItemPage 一样：页头是项的名字，栏里原样放原来那一页，
 // 组件的按钮照旧；栏的可见性按 api.hr_navigation（原来边栏上那一项的显隐）。本人的事由原来的页只显示本人。
-function hrBody(item: HrItem, tab: string, me: Me): ReactNode {
+export function hrBody(item: HrItem, tab: string, me: Me): ReactNode {
   switch (`${item}/${tab}`) {
     case 'hire/': return <Talent me={me} />;
     case 'hire/interview': return <Recruit me={me} />;

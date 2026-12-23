@@ -152,7 +152,6 @@ export function BudgetYearPage({ me, year: yearArg, step: stepArg, query, Chrome
   if (Chrome) return (
     <Chrome me={me} y={y} years={years} step={step} at={at} evalOnly={evalOnly} plan={plan} picks={picks} budgets={budgets} issues={issues} items={items}
       pending={pendShifts.length + pendCaps.length} reload={reload}>
-      {step === '04' && !evalOnly && <p className="hint">{t('财务岗把当年所有课题的预算行逐行放到项目·科目上（不用卡号，经费卡到第 06 步下达时再挂），算力行按季度放好四条 API 充值；全部放好后点工具栏「核算完成」，整年一轮定完，各课题一起即可提支出申请。放不到任何项目·科目上的预算行，驳回给课题负责人。')}</p>}
       <PrimaryInToolbar.Provider value={true}>{body}</PrimaryInToolbar.Provider>
       {dialog}
     </Chrome>

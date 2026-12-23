@@ -292,3 +292,23 @@ main[data-shell-title] [data-legacy] .top:not(:has(.crumb)):not(.crumb + .top):n
     main [data-legacy] :is(td button, td .btn) { min-height: 36px; }
   }
 }
+
+/* 财务、人事几页（12-23）：徽章一律中性色；电脑上表格放不下时格内换行，不横着拖 */
+main .zz-stack .b:is(.pri, .bad) { background: var(--zz-fill); color: var(--zz-label-2); }
+main .zz-stack .scroll :is(th, td:not(.r, .code)) { white-space: normal; min-width: 0 !important; }
+main .zz-stack .scroll :is(th, td) { padding-inline: 6px; }
+main .zz-stack .scroll td select { max-width: 11rem; }
+
+/* 手机上表格改成一行一叠（native/stack.tsx）：只在 .zz-stack 里 */
+@media (max-width: 767px) {
+  main .zz-stack .scroll { overflow-x: visible; }
+  main .zz-stack :is(table, tbody, tfoot) { display: block; width: 100%; min-width: 0; }
+  main .zz-stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  main .zz-stack table tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; padding: 10px 0; border-bottom: 1px solid var(--zz-sep); }
+  main .zz-stack table :is(tbody, tfoot):last-child > tr:last-child { border-bottom: 0; }
+  main .zz-stack table tr > :is(td, th) { display: block; width: auto !important; min-width: 0 !important; max-width: 100%; padding: 0; border: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; position: static; font-size: var(--zz-small); color: var(--zz-label-2); }
+  main .zz-stack table tr > :first-child { flex: 0 0 100%; font-size: var(--zz-body); color: var(--zz-label); }
+  main .zz-stack table tr > td[data-l]:not(:first-child)::before { content: attr(data-l) ' '; color: var(--zz-label-3); }
+  main .zz-stack table tr > [data-none] { display: none; }
+  main .zz-stack table td :is(input:not([type=checkbox], [type=radio]), select, textarea) { max-width: 100%; }
+}
