@@ -5,7 +5,7 @@ import { actionsFor } from './Requests';
 import { t, tn } from '../i18n';
 
 type Action = ReturnType<typeof actionsFor>[number];
-const STAGES: Record<string, string[]> = {
+export const STAGES: Record<string, string[]> = {
   直采: [t('下单'), t('审批（约 14 天）'), t('到货'), t('验收贴码')],
   集采: [t('申报'), t('集中采购（约 2.5 个月）'), t('到货'), t('验收贴码')],
   分散采购: [t('备案'), t('论证'), t('挂网竞价'), t('合同'), t('到货'), t('验收贴码')],

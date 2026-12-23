@@ -10,7 +10,6 @@ import { NativeDecide } from './decide/DecidePage';
 import { NativeSeminar } from './seminar/SeminarPage';
 import { NativeResearch } from './research/ResearchPage';
 import { NativeTopic } from './topic/TopicPage';
-import { NativePetty, NativeRequest } from './requests/RequestsPage';
 import { NativeToken } from './token/TokenPage';
 import { FIN_ITEMS, FinItemPage } from './finance/ItemPage';
 import { FinOverview } from './finance/Overview';
@@ -29,19 +28,23 @@ import { NativePromotion } from './promotion/PromotionPage';
 // 已改写成原生页面的地址（列在这里，供测试和说明）
 export const NATIVE_PAGES = ['/', '/unit/<编号>', '/account', '/tasks', '/tasks/<任务>', '/requests', '/requests/petty', '/requests/ask', '/req/<申请>', '/petty/<备用金>',
   '/research', '/topic/<课题>', '/token', '/decide', '/seminar/<组>',
-  '/s-finance', '/budget-year', '/requests/school', '/funds', '/funds/<项目>', '/resource', '/staff/salary', '/salary', '/iterate', '/outcome', '/agent', '/path', '/apply', '/paper-post', '/promotion', '/people', '/hire', '/onboard', '/assess', '/exit'] as const;
+  '/s-finance', '/budget-year', '/requests/school', '/funds', '/funds/<项目>', '/funds/cards', '/funds/cards/<卡>', '/funds/ledger', '/funds/settle', '/card/<卡>', '/fund/<项目>', '/res/<资源>', '/resource', '/resource/pool', '/resource/stock', '/resource/cluster', '/resource/api', '/staff', '/staff/salary', '/salary', '/iterate', '/outcome', '/agent', '/path', '/apply', '/paper-post', '/promotion', '/people', '/hire', '/onboard', '/assess', '/exit'] as const;
 
 export function nativePage(route: string, shell: ShellState): ReactNode | null {
   const { me, inTopic } = shell;
   const r = routeInfo(route, shell);
   if (r.liveId || r.motionId || r.snapId || r.queryId || r.asmId) return null;
   if (r.semCode) return <NativeSeminar code={r.semCode} />;
-  if (r.reqId) return <NativeRequest me={me} id={r.reqId} />;
-  if (r.resId || r.cardId || r.fundId) return null;
+  // 单据、备用金、资源、经费卡、项目的旧地址：同一项里的那一页
+  const fin = (item: 'requests' | 'resource' | 'funds', tab: string, arg: string) => <FinItemPage me={me} inTopic={inTopic} item={item} tab={tab} arg={arg} />;
+  if (r.reqId) return fin('requests', '', r.reqId);
+  if (r.resId) return fin('resource', 'stock', r.resId);
+  if (r.cardId) return fin('funds', 'cards', r.cardId);
+  if (r.fundId) return fin('funds', '', r.fundId);
   if (r.current === '/budget-year') return <FinBudget me={me} year={r.byR?.[1] ?? ''} step={r.byR?.[2] ?? ''} query={r.byR?.[3] ?? ''} />;
   if (r.topicR) return <NativeTopic me={me} id={r.topicR.id} tab={r.topicR.tab} start={r.topicR.year} />;
   if (r.unitR || r.current === '/profile' || r.current === '/hr/summary') return null;
-  if (r.pettyId) return <NativePetty me={me} only={r.pettyId} />;
+  if (r.pettyId) return fin('requests', 'petty', r.pettyId);
   if (r.taskId) return <NativeTasks me={me} only={r.taskId} />;
   if (r.itemR && r.current === `/${r.itemR.item}` && FIN_ITEMS.includes(r.itemR.item)) return <FinItemPage me={me} inTopic={inTopic} {...r.itemR} />;
   if (r.itemR && r.current === `/${r.itemR.item}`) return <NativeItemPage me={me} inTopic={inTopic} {...r.itemR} />;

@@ -1,6 +1,6 @@
 // 预算（/budget-year，改版第三块，12-16）：一个年度的预算走八步，这一页办当前这一步。
-// 外框是原生的：工具栏里选年度、「…」（截止日、预算科目与学校科目、导入学校系统文件、年度决算），主操作随当前这一步变：
-//   01 批准方案 · 03 评定完成 · 04 核算完成（整年一轮，0640；撤回在「…」）· 05 登记已报学校 · 06 登记学校下达 · 07 公布第 N 季价目（12-16 决定 7：价目只在这里公布）
+// 外框是原生的：工具栏里选年度，旁边是「设置」（截止日、预算科目与学校科目、导入学校系统文件）、「撤回核算」「年度决算」，主操作随当前这一步变：
+//   01 批准方案 · 03 评定完成 · 04 核算完成（整年一轮，0640；撤回在旁边）· 05 登记已报学校 · 06 登记学校下达 · 07 公布第 N 季价目（12-16 决定 7：价目只在这里公布）
 // 下面是八步条（做完的朱红勾，当前一步朱红圈）和一行「这一步 · 谁办 · 还差」；学校驳回后重新核算的，04 这一行先写「第 N 版核算 · 还差 M 行待重放」（0641）。中心助理只开第 03 步，其余步灰显。
 // 各步的正文仍是原来几页的组件（pages/BudgetYear.tsx 的 body，放在 Legacy 容器里），业务逻辑不动。年度按中心年度、按结束那年命名。
 import { useRef, useState } from 'react';
@@ -17,7 +17,7 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { Legacy } from '@/components/legacy';
 import { ConfirmDialog } from '../kit';
 import { StackTables } from '../stack';
-import { MoreMenu, PrimaryBtn, RunAct, StepStrip, type FinAct } from './kit';
+import { BarBtn, PrimaryBtn, RunAct, StepStrip, type FinAct } from './kit';
 
 export function FinBudget({ me, year, step, query }: { me: Me; year: string; step: string; query: string }) {
   return <BudgetYearPage me={me} year={year} step={step} query={query} Chrome={Chrome} />;
@@ -88,18 +88,14 @@ function Chrome({ me, y, years, step, at, evalOnly, plan, picks, items, pending,
   const primaryNow = useRef(primary);
   primaryNow.current = primary;
 
-  // 「…」：设置的三项和年度决算
-  const more = evalOnly ? [] : [
-    ...(sees.seesDesk ? [
-      { label: t('截止日'), group: t('设置'), onClick: () => go(yearHref(year, 'settings')) },
-      { label: t('预算科目与学校科目'), group: t('设置'), onClick: () => go(yearHref(year, 'settings')) },
-      { label: t('导入学校系统文件'), group: t('设置'), onClick: () => go(yearHref(year, 'settings')) },
-    ] : []),
-    ...(issuer && step === '04' && y.stage === 'fixed' && (acct?.done ?? 0) > 0 ? [{ label: acct?.can_reopen ? t('撤回核算…') : t('撤回核算（已有支出，不能撤回）'), group: t('年度'), disabled: !acct?.can_reopen,
+  // 工具栏里年度旁边的按钮：设置（截止日、科目、导入学校系统文件都在那一页）、撤回核算、年度决算
+  const more: { label: string; onClick: () => void; disabled?: boolean; why?: string }[] = evalOnly ? [] : [
+    ...(sees.seesDesk ? [step === 'settings' ? { label: t('回到八步'), onClick: () => go(yearHref(year)) } : { label: t('设置'), onClick: () => go(yearHref(year, 'settings')) }] : []),
+    ...(issuer && step === '04' && y.stage === 'fixed' && (acct?.done ?? 0) > 0 ? [{ label: t('撤回核算'), why: acct?.can_reopen ? undefined : t('已有支出，不能撤回'), disabled: !acct?.can_reopen,
       onClick: () => setAct({ title: t('撤回 {year} 年度的核算', { year }), label: t('撤回核算'), danger: true, fields: [],
         hint: t('{0} 个课题一起撤回核算，回到待核算，改好后再点「核算完成」。只能在当年还没有任何支出或在办的申请时撤回；撤回后各课题暂不能提交支出申请，课题负责人和成员会收到通知。', { 0: acctNow.current?.done ?? 0 }),
         run: () => rpc('account_year_reopen', { year }) }) }] : []),
-    ...(director && y.stage === 'issued' ? [{ label: t('年度决算…'), group: t('年度'), onClick: () => { setErr(''); setClosing(true); } }] : []),
+    ...(director && y.stage === 'issued' ? [{ label: t('年度决算'), onClick: () => { setErr(''); setClosing(true); } }] : []),
   ];
   const yearPick = years.length > 1 && (
     <select aria-label={t('年度')} value={year} onChange={(e) => go(yearHref(e.target.value, step === 'settings' ? 'settings' : evalOnly ? '03' : ''))}
@@ -110,7 +106,7 @@ function Chrome({ me, y, years, step, at, evalOnly, plan, picks, items, pending,
   const stepName = sel ? STEP_NAMES[step] : t('设置');
   useToolbar({
     status: sel ? t('{year} 年度 · 第 {0} 步 {1}', { year, 0: step, 1: stepName }) : t('{year} 年度 · 设置', { year }),
-    group: yearPick || more.length ? <>{yearPick}{more.length > 0 && <MoreMenu items={more} />}</> : undefined,
+    group: yearPick || more.length ? <>{yearPick}{more.map((m) => <BarBtn key={m.label} onClick={m.onClick} disabled={m.disabled} title={m.why}>{m.label}</BarBtn>)}</> : undefined,
     primary: primary ? <PrimaryBtn disabled={!!primary.why || !primary.act} title={primary.why} onClick={() => { const p = primaryNow.current; if (p?.act && !p.why) setAct(p.act); }}>{primary.label}</PrimaryBtn> : undefined,
   }, [year, step, primary?.label, primary?.why, more.length, more.map((m) => m.label).join(), years.length, evalOnly]);
 
@@ -137,7 +133,7 @@ function Chrome({ me, y, years, step, at, evalOnly, plan, picks, items, pending,
         <b className="font-semibold">{sel ? t('第 {0} 步 · {1}', { 0: step, 1: stepName }) : t('设置')}</b>
         <span className="text-muted-foreground">{sel ? ` · ${WHO[step]}` : ''}{need ? ` · ${need}` : ''}</span>
       </p>
-      <Legacy className="in-tab"><StackTables>{children}</StackTables></Legacy>
+      <div className="zz-budget"><Legacy className="in-tab"><StackTables>{children}</StackTables></Legacy></div>
       <RunAct act={act} onClose={() => setAct(null)} onDone={reload} />
       <ConfirmDialog open={closing} title={t('结束 {year} 年度的预算？', { year })} action={t('办理年度决算')} error={err}
         body={t('决算后本年度未用的预算不结转，不可撤回。年度结束、支出申请都审批完毕后才能办理。')}

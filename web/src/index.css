@@ -313,3 +313,20 @@ main .zz-stack .scroll[data-tight] td select { max-width: 11rem; }
   main .zz-stack table tr > [data-none] { display: none; }
   main .zz-stack table td :is(input:not([type=checkbox], [type=radio]), select, textarea) { max-width: 100%; }
 }
+/* 一页分成几节的旧组件（native/finance/Sections.tsx）：按钮和列名不折成一字一行；页头的按钮已搬进工具栏 */
+main .zz-sections :is(td, th) button { white-space: nowrap; }
+main .zz-sections section.card { box-shadow: none; }
+main .zz-sections .zz-stack .scroll[data-tight] :is(th, td:not(.r, .code, [data-w])) { min-width: 3.4em !important; }
+main .zz-sections .zz-stack .scroll[data-tight] tr > :first-child { min-width: 6em !important; }
+main .zz-sections .acts .code { white-space: nowrap; }
+main .zz-sections .msg.warn { background: var(--zz-fill); border-color: transparent; color: var(--zz-label-2); }
+main .zz-sections { --gold: var(--zz-label-3); --gold-soft: var(--zz-fill-2); }
+main .zz-hide-top .top:not(section.card .top) { display: none; }
+main .zz-sections td .acts { flex-wrap: wrap; }
+main .zz-sections .scroll[data-tight] td .acts { max-width: 12em; margin-left: auto; }
+main .zz-sections .scroll[data-tight] td:last-child:has(button ~ button) .acts { min-width: 10em; }
+/* 预算各步的正文（native/finance/Budget.tsx）：步名、年度已在上面写过，不再重复；金额用同一种字，不用衬线大字 */
+main .zz-budget .hint:has(+ .wb-hero), main .zz-budget .wb-hero .eyebrow, main .zz-budget .wb-hero h2 { display: none; }
+main .zz-budget .wb-hero h1, main .zz-budget .wb-hero h1 em { font: 600 26px/1.2 var(--sans); letter-spacing: -.01em; color: var(--zz-label); }
+main .zz-budget .wb-hero h1 small { font: 400 13px var(--sans); color: var(--zz-label-2); }
+main .zz-budget .wb.obj > section.card > h3::before, main .zz-budget h3 .n { display: none; }

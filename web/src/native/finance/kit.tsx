@@ -1,18 +1,20 @@
-// 财务一组（改版第三块，12-16）共用的小部件：栏放进工具栏、列表加详情、列表行、朱红进度条、八步条、详情里的进度、要点、「…」菜单、三格大数。
+// 财务一组（改版第三块，12-16）共用的小部件：栏放进工具栏、分栏、列表行、对象页的页头和按钮、朱红进度条、八步条、详情里的进度、要点、三格大数。
 // 规矩：朱红只给主操作、选中、完成和进度；金色只给实际币（这一组页面里没有）；不用绿色，进度不用墨色，状态写灰字，例外加粗加图标。
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Check, ChevronLeft, ChevronRight, MoreHorizontal } from 'lucide-react';
+import { Check, ChevronRight, Search } from 'lucide-react';
 import { cn } from 'cn';
 import { t } from '../../i18n';
 import { useToolbar } from '../../app/Toolbar';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { Button } from '@/components/ui/button';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { Input } from '@/components/ui/input';
 import { ActDialog, ConfirmDialog, Segmented, type Field } from '../kit';
+import { Btn, MenuButton, PageScope, PaneHead, type Back, type PageInfo } from '../split';
 
 // ---------- 页里的东西放进工具栏 ----------
 // 并成一项的页（单据、库、项目、工资）：栏由外层放进工具栏的分组按钮，栏里的页再补上状态行、旁边的按钮组和主操作。
 // 外层只调一次 useToolbar：栏里的页经 useFinBar 交上来，外层合起来放。
+// 栏里的内容页（一张单据、一个项目）经 PaneHead 报上自己的标题和上一层：手机上换成大标题和左上角返回，栏收起
 export interface FinBar { status?: ReactNode; actions?: ReactNode; primary?: ReactNode }
 const BarCtx = createContext<((b: FinBar) => void) | null>(null);
 export function useFinBar(b: FinBar, deps: unknown[]) {
@@ -21,15 +23,17 @@ export function useFinBar(b: FinBar, deps: unknown[]) {
   useEffect(() => () => set?.({}), [set]);
 }
 
-// 栏：桌面在工具栏的分组按钮里（一段一段的胶囊），手机在大标题下面用分段控件
+// 栏：桌面在工具栏的分组按钮里（一段一段的胶囊），手机在大标题下面用分段控件；进到一项里面时手机上收起
 export function FinTabs<K extends string>({ tabs, value, onChange, label, children, status }: {
   tabs: [K, string][]; value: K | null; onChange: (k: K) => void; label: string; children: ReactNode; status?: ReactNode;
 }) {
   const mobile = useIsMobile();
   const [bar, setBar] = useState<FinBar>({});
   const [ver, setVer] = useState(0);
+  const [page, setPage] = useState<PageInfo | null>(null);
   const set = useMemo(() => (b: FinBar) => { setBar(b); setVer((v) => v + 1); }, []);
-  const seg = tabs.length > 1 && value != null && (
+  const inner = mobile && !!page?.back;
+  const seg = tabs.length > 1 && value != null && !inner && (
     <Segmented value={value} onChange={onChange} options={tabs} label={label} size="sm" className={mobile ? 'w-full' : 'h-7 bg-transparent'} />
   );
   const actions = bar.actions;
@@ -37,14 +41,15 @@ export function FinTabs<K extends string>({ tabs, value, onChange, label, childr
     status: bar.status ?? status,
     group: !mobile && (seg || actions) ? <>{seg}{seg && actions && <i aria-hidden className="mx-0.5 h-4 w-px bg-[var(--zz-sep-2)]" />}{actions}</> : mobile && actions ? actions : undefined,
     primary: bar.primary,
-  }, [ver, value, mobile, tabs.map(([k]) => k).join(), status]);
+    title: inner ? page!.title : undefined, back: inner ? page!.back : undefined,
+  }, [ver, value, mobile, tabs.map(([k]) => k).join(), status, inner, page?.title, page?.back?.href]);
   return (
-    <BarCtx.Provider value={set}>
+    <BarCtx.Provider value={set}><PageScope value={setPage}>
       <div className="pt-3">
         {mobile && seg && <div className="mb-3">{seg}</div>}
         {children}
       </div>
-    </BarCtx.Provider>
+    </PageScope></BarCtx.Provider>
   );
 }
 
@@ -56,49 +61,47 @@ export function BarBtn({ children, onClick, disabled, title }: { children: React
 export function PrimaryBtn({ children, onClick, disabled, title, icon }: { children: ReactNode; onClick: () => void; disabled?: boolean; title?: string; icon?: boolean }) {
   const mobile = useIsMobile();
   return <Button data-primary-action="" onClick={onClick} disabled={disabled} title={title} aria-label={icon && typeof title === 'string' ? title : undefined}
-    className={cn('rounded-full', icon ? (mobile ? 'size-11 p-0' : 'size-8 p-0') : mobile ? 'h-11 px-4 text-body' : 'h-8 px-4')}>{children}</Button>;
+    className={cn('rounded-full', icon ? (mobile ? 'size-11 p-0' : 'size-8 p-0') : mobile ? 'h-11 px-4 text-[17px]' : 'h-8 px-4')}>{children}</Button>;
 }
 
-// 「…」菜单：放不常用的、破坏性的操作；点了以表单打开
-export interface MoreItem { label: string; onClick: () => void; icon?: ReactNode; disabled?: boolean; group?: string }
-export function MoreMenu({ items, label = t('更多') }: { items: MoreItem[]; label?: string }) {
-  if (items.length === 0) return null;
-  const groups: [string, MoreItem[]][] = [];
-  for (const it of items) { const g = groups.find(([k]) => k === (it.group ?? '')); if (g) g[1].push(it); else groups.push([it.group ?? '', [it]]); }
+// 一项能办的事：写成按钮放在标题右边，常用的在前；放不下的归到一个写明名字的按钮里（不用「…」）
+export interface ObjAct { label: string; onClick: () => void; disabled?: boolean; sub?: ReactNode }
+export function Acts({ items, menu, max = 3 }: { items: (ObjAct | false | null | undefined)[]; menu?: string; max?: number }) {
+  const xs = items.filter(Boolean) as ObjAct[];
+  const top = xs.length > max && menu ? xs.slice(0, max - 1) : xs, rest = xs.slice(top.length);
+  return <>{top.map((a) => <Btn key={a.label} onClick={a.onClick} disabled={a.disabled}>{a.label}</Btn>)}{rest.length > 0 && <MenuButton label={menu!} acts={rest} />}</>;
+}
+
+// ---------- 分栏 ----------
+// 电脑：左边是可滚动的列表（约三分之一），选中的一行一直高亮，右边直接是内容；手机：先是列表，点一行进一页，左上角返回。
+// 选中哪一项写在地址里，前进后退可用
+// slim：左边只是几个名字（一页里的几节），窄一些，宽度留给右边的表
+export function Split({ list, detail, open, slim }: { list: ReactNode; detail: ReactNode; open: boolean; slim?: boolean }) {
+  const mobile = useIsMobile();
+  if (mobile) return <div>{open ? detail : list}</div>;
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="sm" className="h-7 rounded-full px-2" aria-label={label}><MoreHorizontal className="size-4" /></Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-48">
-        {groups.map(([g, xs], i) => (
-          <div key={g || i}>
-            {i > 0 && <DropdownMenuSeparator />}
-            {g && <DropdownMenuLabel className="text-small font-normal text-muted-foreground">{g}</DropdownMenuLabel>}
-            {xs.map((x) => <DropdownMenuItem key={x.label} disabled={x.disabled} onSelect={() => x.onClick()}>{x.icon}{x.label}</DropdownMenuItem>)}
-          </div>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <div className={cn('mx-auto grid max-w-[1320px] items-start pt-1', slim ? 'grid-cols-[176px_minmax(0,1fr)] gap-5' : 'grid-cols-[minmax(250px,4fr)_minmax(0,9fr)] gap-6 xl:gap-8')}>
+      <div data-list="" className="sticky top-16 -mx-1 max-h-[calc(100dvh-5rem)] min-w-0 overflow-y-auto px-1 pb-4">{list}</div>
+      <div className="min-w-0">{detail}</div>
+    </div>
   );
 }
 
-// ---------- 列表加详情 ----------
-// 桌面：左边列表（约 340 宽），右边选中的那一项；手机：列表全屏，点进去是详情，左上角返回
-export function Split({ list, detail, open, onBack, backLabel }: { list: ReactNode; detail: ReactNode; open: boolean; onBack: () => void; backLabel: string }) {
+// 对象页的页头：名字就是标题，下面一行灰字，右边是能办的事；value 是这一项最要紧的一个数。
+// 手机上名字进工具栏的大标题，左上角返回到 back
+export function ObjTitle({ title, sub, value, actions, back, desk }: { title: string; sub?: ReactNode; value?: ReactNode; actions?: ReactNode; back: Back; desk?: boolean }) {
   const mobile = useIsMobile();
-  if (mobile) {
-    return open ? (
-      <div>
-        <Button variant="ghost" size="sm" className="-ml-2 mb-2 text-brand" onClick={onBack}><ChevronLeft className="size-4" />{backLabel}</Button>
-        {detail}
-      </div>
-    ) : <div>{list}</div>;
-  }
+  useEffect(() => { if (mobile || desk) window.scrollTo(0, 0); }, [title]);   // eslint-disable-line react-hooks/exhaustive-deps
+  return <><PaneHead title={title} sub={sub} actions={actions} back={mobile || desk ? back : undefined} />
+    {value != null && <div className="-mt-2 mb-4 text-[26px] leading-tight font-semibold tracking-tight tabular-nums">{value}</div>}</>;
+}
+
+// 列表上方的搜索框
+export function SearchBox({ value, onChange, label, placeholder }: { value: string; onChange: (v: string) => void; label: string; placeholder?: string }) {
   return (
-    <div className="grid grid-cols-[minmax(280px,340px)_minmax(0,1fr)] gap-0 pt-1">
-      <div className="min-w-0 border-r border-[var(--zz-sep)] pr-3">{list}</div>
-      <div className="min-w-0 pl-6 lg:pl-8">{detail}</div>
+    <div className="relative mb-3">
+      <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+      <Input type="search" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder ?? label} className="h-9 rounded-xl border-0 bg-[var(--zz-fill)] pl-9 max-md:h-11" />
     </div>
   );
 }
@@ -114,14 +117,16 @@ export function ListGroup({ title, right, children, className }: { title?: React
   );
 }
 
-// 列表里的一行：名称、一行灰字；右边金额（或动作词）和日期。选中的朱红浅底
-export function ListRow({ title, sub, value, valueSub, selected, onClick, dim, children, bold }: {
-  title: ReactNode; sub?: ReactNode; value?: ReactNode; valueSub?: ReactNode; selected?: boolean; onClick?: () => void; dim?: boolean; children?: ReactNode; bold?: boolean;
+// 列表里的一行：名称、一行灰字；右边金额（或动作词）和日期。选中的一行保持高亮
+export function ListRow({ title, sub, value, valueSub, selected, onClick, href, dim, children, bold }: {
+  title: ReactNode; sub?: ReactNode; value?: ReactNode; valueSub?: ReactNode; selected?: boolean; onClick?: () => void; href?: string; dim?: boolean; children?: ReactNode; bold?: boolean;
 }) {
   const mobile = useIsMobile();
+  const Tag = (href ? 'a' : 'button') as 'button';
+  const props = (href ? { href } : { type: 'button', onClick }) as object;
   return (
-    <button type="button" onClick={onClick} aria-current={selected ? 'true' : undefined} data-row=""
-      className={cn('flex w-full items-start gap-3 px-2.5 py-2 text-left transition-colors',
+    <Tag {...props} aria-current={selected ? 'true' : undefined} data-row=""
+      className={cn('flex w-full gap-3 px-2.5 py-2 text-left transition-colors', sub != null || valueSub != null || children ? 'items-start' : 'items-center',
         mobile ? 'min-h-14 border-b border-[var(--zz-sep)] bg-card px-3.5 py-2.5 last:border-b-0' : 'rounded-lg hover:bg-[var(--zz-fill)]',
         selected && !mobile && 'bg-[var(--zz-sel)] hover:bg-[var(--zz-sel)]', dim && 'text-muted-foreground')}>
       <span className="min-w-0 flex-1">
@@ -135,8 +140,19 @@ export function ListRow({ title, sub, value, valueSub, selected, onClick, dim, c
           {valueSub != null && <span className="mt-0.5 block text-small text-muted-foreground tabular-nums">{valueSub}</span>}
         </span>
       )}
-      {mobile && onClick && <ChevronRight className="mt-1 size-4 shrink-0 text-[var(--zz-label-3)]" />}
-    </button>
+      {mobile && (onClick || href) && <ChevronRight className={cn('size-4 shrink-0 text-[var(--zz-label-3)]', (sub != null || valueSub != null || children) && 'mt-1')} />}
+    </Tag>
+  );
+}
+
+// 手机列表里带一个办理按钮的一行（回写、标记已办这类一步办完的事）
+export function RowBtn({ title, sub, value, label, onClick, href }: { title: ReactNode; sub?: ReactNode; value?: ReactNode; label?: string; onClick?: () => void; href?: string }) {
+  return (
+    <div className="flex min-h-14 items-center gap-3 px-3.5 py-2.5">
+      <span className="min-w-0 flex-1">{href ? <a href={href} className="block text-body">{title}</a> : <span className="block text-body">{title}</span>}{sub != null && <span className="mt-0.5 block text-small text-muted-foreground">{sub}</span>}</span>
+      {value != null && <span className="shrink-0 text-sub tabular-nums">{value}</span>}
+      {label && <Button variant="secondary" className="h-9 shrink-0" onClick={onClick}>{label}</Button>}
+    </div>
   );
 }
 
@@ -288,6 +304,8 @@ export const Foot = ({ children, className }: { children: ReactNode; className?:
 
 // 万元（中心负责人看的大数旁边）
 export const ymd = (v: string | null | undefined) => (v ? v.slice(0, 10) : '—');
+// 库里的时刻是 UTC，写成北京时间的「月-日 时:分」
+export const bjT = (v: string | null | undefined) => { const x = v ? Date.parse(v) : NaN; return Number.isNaN(x) ? '—' : new Date(x + 8 * 3600e3).toISOString().slice(5, 16).replace('T', ' '); };
 export const md = (v: string | null | undefined) => (v ? v.slice(5, 10) : '—');
 
 // ---------- 办理：带输入项的用表单，破坏性的（退回、驳回）先确认 ----------
