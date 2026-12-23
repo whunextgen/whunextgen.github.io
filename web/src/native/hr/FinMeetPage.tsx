@@ -16,7 +16,7 @@ import { ActDialog, Loading } from '../kit';
 import { Group, GroupRow } from '../group';
 import { Blank, Btn, SectionHead } from '../split';
 import { DataTable } from '../table';
-import { FinTabs, ListGroup, ListRow, ObjTitle, PrimaryBtn, Split, useFinBar } from '../finance/kit';
+import { FinTabs, ListGroup, ListRow, ObjTitle, PrimaryBtn, Split, State, useFinBar } from '../finance/kit';
 import { Wide } from './bits';
 
 const HOME = '#/finmeet';
@@ -41,7 +41,7 @@ function Body({ me, id, tab }: { me: Me; id: string; tab: string }) {
   const dialog = act && <ActDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.submitLabel} danger={act.danger} onSubmit={async (v) => { await act.run(v); reload(); }} onClose={() => setAct(null)} />;
   if (tab === 'items') return <Wide>{items.length === 0 ? <Blank action={<Btn href={HOME}>{t('看会议')}</Btn>}>{t('还没有交办事项。')}</Blank> : <DataTable label={t('交办事项')} rows={items} id={(x) => x.id} cols={[
     { key: 'title', label: t('事项'), main: true, wrap: true, cell: (x) => <a href={`#/tasks/${x.id}`} className="hover:text-brand">{x.title}</a>, sort: (x) => x.title }, { key: 'who', label: t('负责人'), cell: (x) => x.owner_name ?? '—', sort: (x) => x.owner_name },
-    { key: 'on', label: t('交办'), wide: true, cell: (x) => day(x.session_on), sort: (x) => x.session_on }, { key: 'due', label: t('完成日期'), cell: (x) => day(x.due_date), sort: (x) => x.due_date }, { key: 'st', label: t('状态'), cell: (x) => ITEM_ST[x.state][1], sort: (x) => x.state },
+    { key: 'on', label: t('交办'), wide: true, cell: (x) => day(x.session_on), sort: (x) => x.session_on }, { key: 'due', label: t('完成日期'), cell: (x) => day(x.due_date), sort: (x) => x.due_date }, { key: 'st', label: t('状态'), cell: (x) => <State tone={x.state === 'overdue' ? 'alert' : x.state === 'done' ? 'done' : x.state === 'open' ? 'doing' : 'off'}>{ITEM_ST[x.state][1]}</State>, sort: (x) => x.state },
     { key: 'pro', label: t('进度'), wrap: true, wide: true, cell: (x) => note(x), sort: note }, { key: 'go', label: '', right: true, cell: (x) => x.can_update && <Btn onClick={() => setAct(itemUpdateAct(x))}>{t('更新')}</Btn> },
   ]} phoneRow={(x) => <div className="flex min-h-14 items-center gap-3 px-3.5 py-2.5"><span className="min-w-0 flex-1"><a href={`#/tasks/${x.id}`} className="block text-body">{x.title}</a><span className="mt-0.5 block text-small text-muted-foreground">{[x.owner_name, day(x.due_date), ITEM_ST[x.state][1], note(x)].filter(Boolean).join(' · ')}</span></span>{x.can_update && <Btn onClick={() => setAct(itemUpdateAct(x))}>{t('更新')}</Btn>}</div>} />}{dialog}</Wide>;
   const row = (s: FinSession) => <ListRow key={s.id} title={bjAt(s.starts_at, s.held_on)} value={ST[s.status][1]} selected={s === cur} href={`${HOME}/${s.id}`} />;

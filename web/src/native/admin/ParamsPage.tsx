@@ -12,7 +12,7 @@ import { ActDialog, Loading } from '../kit';
 import { Group, GroupRow } from '../group';
 import { Btn, Blank } from '../split';
 import { DataTable } from '../table';
-import { ListGroup, ListRow, ObjTitle, PrimaryBtn, Split, useFinBar } from '../finance/kit';
+import { ListGroup, ListRow, ObjTitle, PrimaryBtn, Split, useFinBar, useKeep } from '../finance/kit';
 import { ObjPage, Wide } from '../hr/bits';
 import { StackTables } from '../stack';
 
@@ -78,9 +78,9 @@ function fieldsOf(d: unknown): [string, string][] {
 const PAGE = 50;
 
 export function NativeAudit({ me }: { me: Me }) {
-  const [entity, setEntity] = useState('');
-  const [obj, setObj] = useState('');
-  const [page, setPage] = useState(0);
+  const [entity, setEntity] = useKeep('audit.entity', '');
+  const [obj, setObj] = useKeep('audit.obj', '');
+  const [page, setPage] = useKeep('audit.page', 0);
   const want = new URLSearchParams(useRoute().split('?')[1] ?? '').get('x');
   const filters: Record<string, string> = {};
   if (entity.trim()) filters.entity = entity.trim();

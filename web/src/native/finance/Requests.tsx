@@ -13,11 +13,11 @@ import { go } from '../../bridge';
 import { ObjectEvents } from '../../objectEvents';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { Legacy } from '@/components/legacy';
-import { Loading, Panel, Segmented } from '../kit';
-import { DataTable, type Col } from '../table';
+import { Loading, Segmented } from '../kit';
+import { DataTable, type Col, type Pick } from '../table';
 import { Blank, Btn, Facts, SectionHead, type Fact } from '../split';
 import { NewRequest, noLineReason } from '../requests/NewRequest';
-import { Acts, ObjTitle, PrimaryBtn, RunAct, Timeline, bjT, useFinBar, type FinAct } from './kit';
+import { Acts, ObjTitle, PrimaryBtn, RunAct, State, TableBar, Timeline, bjT, pickCls, toneOf, useFinBar, useFormPage, useKeep, type FinAct } from './kit';
 
 const OPEN = ['pending', 'committed', 'at_school', 'returned'];
 const DONE = ['posted', 'rejected', 'released'];
@@ -33,50 +33,69 @@ export const reqCols = (extra: Col<Req>[] = []): Col<Req>[] => [
   { key: 'unit', label: t('课题或研究单元'), wrap: true, wide: true, cell: (r) => r.project_name ?? '—', sort: (r) => r.project_name },
   ...extra,
   { key: 'amount', label: t('金额'), right: true, cell: (r) => <span className="text-foreground">{money(reqAmount(r))}</span>, sort: reqAmount },
-  { key: 'state', label: t('状态'), wrap: true, cell: (r) => <span className="text-foreground">{reqBadge(r)[0]}</span>, sort: (r) => reqBadge(r)[0] },
+  { key: 'state', label: t('状态'), wrap: true, cell: (r) => <State tone={toneOf(reqBadge(r)[1])}>{reqBadge(r)[0]}</State>, sort: (r) => reqBadge(r)[0] },
   { key: 'date', label: t('日期'), right: true, cell: (r) => day(r.posted_on ?? r.created_at), sort: (r) => day(r.posted_on ?? r.created_at) },
 ];
-export const ReqTable = ({ rows, label, cols, initial = ['date', 'desc'] }: { rows: Req[]; label: string; cols?: Col<Req>[]; initial?: [string, 'asc' | 'desc'] }) => (
-  <DataTable label={label} rows={rows} id={(r) => r.id} href={(r) => `#/requests/${r.id}`} initial={initial} cols={cols ?? reqCols()}
+export const ReqTable = ({ rows, label, cols, initial = ['date', 'desc'], pick }: { rows: Req[]; label: string; cols?: Col<Req>[]; initial?: [string, 'asc' | 'desc']; pick?: Pick }) => (
+  <DataTable pick={pick} label={label} rows={rows} id={(r) => r.id} href={(r) => `#/requests/${r.id}`} initial={initial} cols={cols ?? reqCols()}
     phone={(r) => ({ title: r.title, sub: [r.requester_name, reqBadge(r)[0]].filter(Boolean).join(' · '), value: money(reqAmount(r)) })} />
 );
 
 export function FinRequests({ me, arg = '', query = '' }: { me: Me; arg?: string; query?: string }) {
-  return /^[0-9a-f-]{36}$/.test(arg) ? <ReqPage key={arg} me={me} id={arg} /> : <ReqList me={me} isNew={arg === 'new'} f={new URLSearchParams(query).get('f') as Filter | null} />;
+  return /^[0-9a-f-]{36}$/.test(arg) ? <ReqPage key={arg} me={me} id={arg} /> : <ReqList key={arg} me={me} isNew={arg === 'new'} f={new URLSearchParams(query).get('f') as Filter | null} />;
 }
 
 function ReqList({ me, isNew, f: f0 }: { me: Me; isNew: boolean; f: Filter | null }) {
   const staff = can(me, 'read.finance'), adds = staff || can(me, 'request.process');
   const { data, error, reload } = useViews<{ reqs: Req[]; cards: CardPick[]; subjects: Subject[]; types: ExpenseType[]; users: User[]; tags: ProjectTag[]; picks: LinePick[]; projects: Project[]; years: BudgetYear[] }>({
     reqs: ['request'], cards: ['card_pick'], subjects: ['subject'], types: ['expense_type'], users: ['users'], tags: ['project_tag'], picks: ['line_pick'], projects: ['project'], years: ['budget_year'] });
-  const [adding, setAdding] = useState(isNew);
-  const [act, setAct] = useState<FinAct | null>(null);
+  const [act, setAct] = useState<FinAct | null>(null), [kw, setKw] = useKeep('req.kw', ''), [st, setSt] = useKeep('req.st', ''), [on, setOn] = useState<Set<string>>(new Set()), [said, setSaid] = useState('');
+  const page = useFormPage(act, setAct, reload, { label: t('单据'), href: '#/requests' });
   const reqs = data?.reqs ?? [];
   const mine = reqs.filter((r) => actionsFor(me, r, []).some((a) => WORK.has(a.label)));
   const open = reqs.filter((r) => OPEN.includes(r.status));
   const f: Filter = f0 ?? (mine.length > 0 ? 'mine' : 'open');
-  const rows = f === 'mine' ? mine : f === 'open' ? open : reqs.filter((r) => DONE.includes(r.status));
+  const pool = f === 'mine' ? mine : f === 'open' ? open : reqs.filter((r) => DONE.includes(r.status)), q = kw.trim().toLowerCase();
+  const rows = pool.filter((r) => (!st || reqBadge(r)[0] === st) && (!q || [r.title, r.code, r.requester_name, r.project_name, r.line_purpose].join(' ').toLowerCase().includes(q)));
   const canNew = adds || (data?.picks.length ?? 0) > 0;
   const status = !data ? undefined : mine.length > 0 ? t('{0} 张等你办', { 0: mine.length }) : t('{0} 张在途', { 0: open.filter((r) => staff || r.requested_by === me.id).length });
-  useFinBar({ status, primary: canNew ? <PrimaryBtn onClick={() => setAdding(true)}>{t('新申请')}</PrimaryBtn> : undefined }, [status, canNew]);
+  const open1 = () => go('#/requests/new'), off = isNew || !!page;
+  useFinBar({ status, primary: canNew && !off ? <PrimaryBtn onClick={open1}>{t('新申请')}</PrimaryBtn> : undefined }, [status, canNew, off]);
   if (!data) return <Loading error={error} />;
+  if (page) return page;
   const units = data.projects.filter((p) => p.layer === 'paper' && p.active && (p.member || p.mine) && !data.tags.some((tv) => tv.id === p.id && tv.proposed));
   const segs: [Filter, string][] = [...(mine.length > 0 || f === 'mine' ? [['mine', t('等我办 {0}', { 0: mine.length })] as [Filter, string]] : []), ['open', t('在途 {0}', { 0: open.length })], ['done', t('已完成')]];
+  if (isNew) return (
+    <div className="mx-auto max-w-[880px] pb-8">
+      <ObjTitle desk title={t('新申请')} back={{ label: t('单据'), href: '#/requests' }} />
+      {data.picks.length === 0 && !adds ? <Blank action={<Btn href="#/requests/ask">{t('先问能不能报')}</Btn>}>{noLineReason(data.years)}</Blank>
+        : <NewRequest cards={data.cards} subjects={data.subjects} types={data.types} picks={data.picks} canCard={staff} units={units} onDone={() => { go('#/requests?f=open', true); reload(); }} />}
+    </div>
+  );
+  // 批量：选中的几张都能办、又不用另填内容的（确认、核对通过、批准、推进采购），一张一张照原来的办法办；没办成的写明是哪张、为什么
+  const chosen = rows.filter((r) => on.has(r.id)), each = chosen.map((r) => actionsFor(me, r, []).filter((a) => !a.danger && a.fields.length === 0 && WORK.has(a.label)));
+  const common = each.length ? each[0].map((a) => a.label).filter((l) => each.every((xs) => xs.some((a) => a.label === l))) : [];
+  const batchAct = (label: string): FinAct => ({ label, title: t('{0}这 {1} 张单据？', { 0: label, 1: chosen.length }), question: t('{0}这 {1} 张单据？', { 0: label, 1: chosen.length }), fields: [],
+    hint: t('合计 {0}：{1}。逐张办理，规则与单张办理相同。', { 0: money(chosen.reduce((s, r) => s + reqAmount(r), 0)), 1: chosen.map((r) => r.title).join(t('、')) }),
+    run: async () => {
+      const bad: string[] = []; let n = 0;
+      for (const [i, r] of chosen.entries()) { try { await each[i].find((a) => a.label === label)!.run({}); n++; } catch (e) { bad.push(`${r.title}${t('：')}${(e as Error).message}`); } }
+      setOn(new Set()); setSaid([t('已办 {0} 张。', { 0: n }), ...(bad.length ? [t('{0} 张没办成。', { 0: bad.length }), ...bad] : [])].join(' '));
+    } });
+  const canPick = mine.some((r) => actionsFor(me, r, []).some((a) => !a.danger && a.fields.length === 0 && WORK.has(a.label))) && f !== 'done';
   const sum = rows.reduce((s, r) => s + reqAmount(r), 0);
   return (
     <div className="mx-auto max-w-[1320px] pb-8">
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        <Segmented value={f} onChange={(k) => go(`#/requests?f=${k}`, true)} options={segs} label={t('单据的范围')} className="max-md:w-full md:min-w-56" />
-        {can(me, 'request.process', 'ledger.post') && <span className="md:ml-auto"><Btn onClick={() => setAct(backfill(data.cards, data.users))}>{t('补登在途支出')}</Btn></span>}
-      </div>
-      {rows.length === 0 ? <Blank action={canNew ? <Btn onClick={() => setAdding(true)}>{t('新申请')}</Btn> : <Btn href="#/requests/ask">{t('先问能不能报')}</Btn>}>
+      <TableBar picked={chosen.length} onClear={() => setOn(new Set())} batch={common.length ? common.map((l) => <Btn key={l} onClick={() => setAct(batchAct(l))}>{l}</Btn>) : <span className="text-muted-foreground">{t('选中的几张没有可以一起办的事')}</span>}
+        seg={<Segmented value={f} onChange={(k) => { setSt(''); setOn(new Set()); go(`#/requests?f=${k}`, true); }} options={segs} label={t('单据的范围')} className="max-md:w-full md:min-w-56" />}
+        search={{ value: kw, onChange: setKw, label: t('搜事项、申请人、研究单元') }}>
+        <select className={pickCls} aria-label={t('按状态筛选')} value={st} onChange={(e) => setSt(e.target.value)}><option value="">{t('全部状态')}</option>{[...new Set(pool.map((r) => reqBadge(r)[0]))].map((x) => <option key={x}>{x}</option>)}</select>
+        {can(me, 'request.process', 'ledger.post') && <Btn onClick={() => setAct(backfill(data.cards, data.users))}>{t('补登在途支出')}</Btn>}
+      </TableBar>
+      {said && <p role="status" className="mb-3 px-1 text-sub">{said}</p>}
+      {rows.length === 0 ? pool.length > 0 ? <Blank action={<Btn onClick={() => { setKw(''); setSt(''); }}>{t('清除筛选')}</Btn>}>{t('没有符合条件的单据。')}</Blank> : <Blank action={canNew ? <Btn onClick={open1}>{t('新申请')}</Btn> : <Btn href="#/requests/ask">{t('先问能不能报')}</Btn>}>
         {!canNew ? noLineReason(data.years) : f === 'mine' ? t('没有等你办的单据。') : f === 'open' ? t('没有在途的单据。') : t('还没有办完的单据。')}</Blank>
-        : <><ReqTable label={t('单据')} rows={rows} /><p className="mt-2 px-1 text-small text-muted-foreground tabular-nums">{t('{0} 张，合计 {1}', { 0: rows.length, 1: money(sum) })}</p></>}
-      <Panel title={t('新申请')} open={adding} onClose={() => { setAdding(false); if (isNew) go('#/requests', true); }}>
-        {data.picks.length === 0 && !adds ? <p className="text-sub text-muted-foreground">{noLineReason(data.years)}</p>
-          : <NewRequest cards={data.cards} subjects={data.subjects} types={data.types} picks={data.picks} canCard={staff} units={units}
-            onDone={() => { setAdding(false); go('#/requests?f=open', true); reload(); }} />}
-      </Panel>
+        : <><ReqTable label={t('单据')} rows={rows} pick={canPick ? { on, set: setOn } : undefined} /><p className="mt-2 px-1 text-small text-muted-foreground tabular-nums">{t('{0} 张，合计 {1}', { 0: rows.length, 1: money(sum) })}</p></>}
       <RunAct act={act} onClose={() => setAct(null)} onDone={reload} />
     </div>
   );

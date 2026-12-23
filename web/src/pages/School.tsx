@@ -5,8 +5,8 @@ import { RequestTable } from './Requests';
 import { t, tn } from '../i18n';
 
 // 批量入账：对着学校的入账清单逐行填，或把清单里的「金额 日期 凭证号」粘进来按金额自动对上。整批一起入，有一行不对就都不入。
-export function BatchPost({ rows, cardName, onDone, onCancel }: { rows: Req[]; cardName: Map<string, string>; onDone: (n: number) => void; onCancel: () => void }) {
-  const [on, setOn] = useState<Record<string, boolean>>({});
+export function BatchPost({ rows, cardName, onDone, onCancel, picked: first }: { picked?: Set<string>; rows: Req[]; cardName: Map<string, string>; onDone: (n: number) => void; onCancel: () => void }) {
+  const [on, setOn] = useState<Record<string, boolean>>(() => Object.fromEntries([...(first ?? [])].map((id) => [id, true])));
   const [f, setF] = useState<Record<string, { posted_on: string; amount: string; voucher_no: string }>>(
     () => Object.fromEntries(rows.map((r) => [r.id, { posted_on: today(), amount: String(num(r.amount)), voucher_no: '' }])));
   const [paste, setPaste] = useState('');

@@ -8,7 +8,7 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { Loading } from '../kit';
 import { DataTable } from '../table';
 import { Blank, Btn, Facts, SectionHead } from '../split';
-import { Acts, ListGroup, ListRow, ObjTitle, PrimaryBtn, RunAct, SearchBox, Split, useFinBar, type FinAct as Act } from '../finance/kit';
+import { Acts, ListGroup, ListRow, ObjTitle, PrimaryBtn, RunAct, SearchBox, Split, State, useFinBar, type Tone, type FinAct as Act } from '../finance/kit';
 
 const ALIAS: [string[], string[]][] = [
   [['接口', '模型调用', '大模型', 'model', 'llm', 'token', 'openai', 'claude', 'gpt'], ['api']],
@@ -55,7 +55,8 @@ export function NativeAsk({ me, arg = '' }: { me: Me; arg?: string }) {
   const q = kw.trim().toLowerCase();
   const alias = (ALIAS.find(([words]) => words.some((w) => q && (w.includes(q) || q.includes(w))))?.[1] ?? []);
   const rows = data.rows.filter((r) => { const n = r.name.toLowerCase(); return n.includes(q) || alias.some((a) => n.includes(a)); }).sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
-  const conclusion = (r: RuleLookup) => (answer(r)[1] === 'bad' ? <b className="font-semibold text-foreground">{answer(r)[0]}</b> : <span className="text-muted-foreground">{answer(r)[0]}</span>);
+  const VT: Record<string, Tone> = { ok: 'done', bad: 'off', warn: 'alert' };
+  const conclusion = (r: RuleLookup) => <State tone={VT[answer(r)[1]] ?? 'wait'}>{answer(r)[0]}</State>;
   const href = (id: string) => `#/requests/ask/${id}`;
   const type = data.rows.find((r) => r.expense_type_id === arg), one = asks.find((a) => a.id === arg);
   const cur = type ?? one ?? (mobile ? undefined : asks.find((a) => a.can_answer && a.status === 'open') ?? rows[0]);

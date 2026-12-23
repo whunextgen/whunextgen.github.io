@@ -11,7 +11,7 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { Loading, Segmented } from '../kit';
 import { DataTable } from '../table';
 import { Blank, Btn, Facts, SectionHead, Stats } from '../split';
-import { Acts, Bar, ListGroup, ListRow, ObjTitle, PrimaryBtn, RunAct, Split, useFinBar, type FinAct } from './kit';
+import { Acts, Bar, ListGroup, ListRow, ObjTitle, PrimaryBtn, RunAct, Split, useFinBar, useFormPage, type FinAct } from './kit';
 
 // 一个项目实际花掉的：名下各卡的已入账加已承诺（批准后未入账）
 export function fundSpent(p: FundProject, cards: Card[]) {
@@ -38,8 +38,10 @@ export function FinFunds({ me, arg = '', query = '' }: { me: Me; arg?: string; q
   const live = (data?.cards ?? []).filter((c) => c.status === 'active' && day(c.cutoff_date) >= today() && projects.some((p) => p.id === c.project_id));
   const loose = (data?.cards ?? []).filter((c) => data!.projects.some((p) => p.auto && p.id === c.project_id));
   const status = data ? t('{0} 个在期 · {1} 张经费卡', { 0: active.length, 1: live.length }) : undefined;
-  useFinBar({ status, primary: staff && acts ? <PrimaryBtn onClick={() => setAct(acts.projectAct())}>{t('新建项目')}</PrimaryBtn> : undefined }, [status, staff, !!acts]);
+  const page = useFormPage(act, setAct, reload, picked ? { label: picked.name, href: `#/funds/${picked.id}` } : { label: t('项目'), href: '#/funds' });
+  useFinBar({ status, primary: staff && acts && !page ? <PrimaryBtn onClick={() => setAct(acts.projectAct())}>{t('新建项目')}</PrimaryBtn> : undefined }, [status, staff, !!acts, !!page]);
   if (!data || !acts) return <Loading error={error} />;
+  if (page) return page;
 
   // 一行例外提示：快到期（60 天内）的卡，没有有效期内经费卡的
   const notice = (p: FundProject) => {

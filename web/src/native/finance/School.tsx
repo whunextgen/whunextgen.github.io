@@ -13,7 +13,7 @@ import { Loading, Segmented } from '../kit';
 import { StackTables } from '../stack';
 import { DataTable } from '../table';
 import { Blank, Btn } from '../split';
-import { ListRow, ObjTitle, PrimaryBtn, RowBtn, RunAct, Split, useFinBar, type FinAct } from './kit';
+import { ListRow, ObjTitle, PrimaryBtn, RowBtn, RunAct, Split, State, TableBar, useFinBar, type FinAct } from './kit';
 import { ReqTable, reqCols } from './Requests';
 
 const KINDS = ['到账', '认领', '预借票', '核销', '下达', '冻结', '回收'];
@@ -25,7 +25,7 @@ export function FinSchool({ me, arg, query = '' }: { me: Me; arg: string; query?
   const { data, error, reload } = useViews<{ reqs: Req[]; cards: CardPick[]; events: FundEvent[]; returns: ReqEvent[]; buys: ReqEvent[]; full: Card[] }>({
     reqs: ['request'], cards: ['card_pick'], events: ['fund_event'], returns: ['request_event', { kind: 'return' }], buys: ['procurement_event'], full: ['card'] });
   const [act, setAct] = useState<FinAct | null>(null);
-  const [batch, setBatch] = useState(false);
+  const [batch, setBatch] = useState(false), [on, setOn] = useState<Set<string>>(new Set());
   const [done, setDone] = useState('');
   const reqs = data?.reqs ?? [], wait = reqs.filter((r) => r.status === 'at_school'), back = reqs.filter((r) => r.status === 'returned');
   const buys = reqs.filter((r) => r.path && r.stages != null), live = (r: Req) => r.status === 'pending' || r.status === 'committed';
@@ -49,7 +49,7 @@ export function FinSchool({ me, arg, query = '' }: { me: Me; arg: string; query?
       { name: 'kind', label: t('类型'), options: KINDS.map((k): [string, string] => [k, t(k)]) }, { name: 'event_date', label: t('日期'), type: 'date', value: today() },
       { name: 'amount', label: t('金额（元）'), type: 'number' }, { name: 'todo', label: t('待办（选填）'), required: false }], run: (v) => rpc('add_fund_event', v) };
   const status = data ? t('在途 {0} 张 · 退回 {1} 张', { 0: wait.length, 1: back.length }) : undefined;
-  useFinBar({ status, primary: finance ? <PrimaryBtn onClick={() => setAct(regAct)}>{t('登记')}</PrimaryBtn> : undefined }, [status, finance, data?.cards.length]);
+  useFinBar({ status, primary: finance && !batch ? <PrimaryBtn onClick={() => setAct(regAct)}>{t('登记')}</PrimaryBtn> : undefined }, [status, finance, data?.cards.length, batch]);
   if (!data) return <Loading error={error} />;
 
   const bal = (c: Card): FinAct => ({ title: t('回写学校余额：{name}', { name: c.name }), label: t('回写'), hint: t('对照学校财务系统填写。本系统可用 {0}。可用留空时按余额减冻结计算。', { 0: money(c.avail) }),
@@ -63,12 +63,11 @@ export function FinSchool({ me, arg, query = '' }: { me: Me; arg: string; query?
   const none = (s: string, action?: ReactNode) => <Blank action={action}>{s}</Blank>;
   // 采购的提醒：晚于单据截止日、已过预计入账日的加粗
   const risk = (r: Req) => { if (!live(r)) return reqBadge(r)[0]; const c = card.get(r.card_id ?? ''), left = daysTo(r.eta_date);
-    return c && day(r.eta_date) > day(c.cutoff_date) ? <b className="font-semibold text-foreground">{t('晚于单据截止日')}</b> : left < 0 ? <b className="font-semibold text-foreground">{t('已过 {0} 天', { 0: -left })}</b> : t('剩余 {left} 天', { left }); };
+    return c && day(r.eta_date) > day(c.cutoff_date) ? <State tone="alert">{t('晚于单据截止日')}</State> : left < 0 ? <State tone="alert">{t('已过 {0} 天', { 0: -left })}</State> : <State tone="doing">{t('剩余 {left} 天', { left })}</State>; };
   const pane = (): ReactNode => {
     switch (sel?.key) {
       case 'back': return back.length === 0 ? none(t('暂无退回单据。'), <Btn href="#/requests/school/wait">{t('看学校审核中的')}</Btn>) : <ReqTable label={sel.label} rows={back} cols={[...cols, eta]} initial={['eta', 'asc']} />;
-      case 'wait': return batch ? <Legacy><StackTables><BatchPost rows={[...wait].sort((a, b) => a.eta_date.localeCompare(b.eta_date))} cardName={new Map(data.cards.map((c) => [c.id, c.name]))} onCancel={() => setBatch(false)} onDone={(n) => { setBatch(false); setDone(t('已入账 {n} 笔。', { n })); reload(); }} /></StackTables></Legacy>
-        : <>{done && <p role="status" className="mb-3 text-sub">{done}</p>}{wait.length === 0 ? none(t('暂无学校审核中的单据。'), <Btn href="#/requests?f=open">{t('看在途的单据')}</Btn>) : <ReqTable label={sel.label} rows={wait} cols={[...cols, eta]} initial={['eta', 'asc']} />}</>;
+      case 'wait': return <>{done && <p role="status" className="mb-3 text-sub">{done}</p>}{wait.length === 0 ? none(t('暂无学校审核中的单据。'), <Btn href="#/requests?f=open">{t('看在途的单据')}</Btn>) : <>{finance && on.size > 0 && <TableBar picked={on.size} onClear={() => setOn(new Set())} batch={<Btn onClick={() => { setBatch(true); setDone(''); }}>{t('入账')}</Btn>} />}<ReqTable label={sel.label} rows={wait} cols={[...cols, eta]} initial={['eta', 'asc']} pick={finance ? { on, set: setOn } : undefined} /></>}</>;
       case 'procure': { const k = f === 'ready' || f === 'done' ? f : 'doing', rows = k === 'doing' ? doing : k === 'ready' ? ready : buys.filter((r) => !live(r));
         return <>{seg([['doing', t('进行中 {0}', { 0: doing.length })], ['ready', t('待提交学校 {0}', { 0: ready.length })], ['done', t('已结束')]], k)}
           {rows.length === 0 ? none(k === 'doing' ? t('暂无进行中的采购。') : k === 'ready' ? t('暂无待提交学校的采购。') : t('暂无已结束的采购。'), <Btn href="#/requests">{t('回到单据')}</Btn>)
@@ -79,7 +78,7 @@ export function FinSchool({ me, arg, query = '' }: { me: Me; arg: string; query?
         { key: 'avail', label: t('本系统可用'), right: true, cell: (c) => money(c.avail), sort: (c) => num(c.avail) },
         { key: 'sch', label: t('学校可用'), right: true, cell: (c) => (c.school_available != null ? money(c.school_available) : '—'), sort: (c) => (c.school_available != null ? num(c.school_available) : null) },
         { key: 'bal', label: t('学校余额'), right: true, wide: true, cell: (c) => (c.school_balance != null ? money(c.school_balance) : '—'), sort: (c) => (c.school_balance != null ? num(c.school_balance) : null) },
-        { key: 'gap', label: t('相差'), right: true, cell: (c) => { const d = gapOf(c); return d == null ? t('未回写') : Math.abs(d) < 0.005 ? t('一致') : <b className="font-semibold text-foreground">{money(d)}</b>; }, sort: gapOf },
+        { key: 'gap', label: t('相差'), right: true, cell: (c) => { const d = gapOf(c); return d == null ? <State tone="wait">{t('未回写')}</State> : Math.abs(d) < 0.005 ? <State tone="done">{t('一致')}</State> : <State tone="alert">{money(d)}</State>; }, sort: gapOf },
         { key: 'on', label: t('回写日'), right: true, wide: true, cell: (c) => day(c.school_synced_at), sort: (c) => c.school_synced_at },
         ...(finance ? [{ key: 'do', label: '', right: true, cell: (c: Card) => <Button size="sm" variant="secondary" onClick={() => setAct(bal(c))}>{t('回写')}</Button> }] : []),
       ]} phoneRow={(c) => { const d = gapOf(c); return <RowBtn title={c.name} sub={`${t('本系统可用')} ${money(c.avail)} · ${d == null ? t('未回写') : Math.abs(d) < 0.005 ? t('一致') : t('相差 {0}', { 0: money(d) })}`} label={finance ? t('回写') : undefined} onClick={() => setAct(bal(c))} />; }} />;
@@ -89,7 +88,7 @@ export function FinSchool({ me, arg, query = '' }: { me: Me; arg: string; query?
             { key: 'todo', label: t('待办'), main: true, cell: (e) => e.todo ?? t(e.kind), sort: (e) => e.todo }, { key: 'kind', label: t('类型'), cell: (e) => t(e.kind), sort: (e) => e.kind },
             { key: 'card', label: t('经费卡'), wrap: true, cell: (e) => card.get(e.card_id ?? '')?.name ?? '—', sort: (e) => card.get(e.card_id ?? '')?.name }, { key: 'amount', label: t('金额'), right: true, cell: (e) => money(e.amount), sort: (e) => num(e.amount) },
             { key: 'date', label: t('日期'), right: true, cell: (e) => day(e.event_date), sort: (e) => day(e.event_date) },
-            { key: 'do', label: '', right: true, cell: (e) => (e.done ? t('已办') : finance ? <Button size="sm" variant="secondary" onClick={() => setAct(finish(e))}>{t('标记已办')}</Button> : t('未办')) },
+            { key: 'do', label: '', right: true, cell: (e) => (e.done ? <State tone="done">{t('已办')}</State> : finance ? <Button size="sm" variant="secondary" onClick={() => setAct(finish(e))}>{t('标记已办')}</Button> : <State tone="wait">{t('未办')}</State>) },
           ]} phoneRow={(e) => <RowBtn title={e.todo ?? t(e.kind)} sub={`${t(e.kind)} · ${money(e.amount)} · ${day(e.event_date)}${e.done ? ` · ${t('已办')}` : ''}`} label={finance && !e.done ? t('标记已办') : undefined} onClick={() => setAct(finish(e))} />} />}</>; }
       case 'log': return log.length === 0 ? none(t('暂无退单、废标或流标记录。')) : <DataTable label={sel.label} rows={log} id={(e) => e.id} initial={['at', 'desc']} href={(e) => `#/requests/${e.request_id}`} cols={[
         { key: 'title', label: t('事项'), main: true, cell: (e) => byReq.get(e.request_id)?.title ?? '—', sort: (e) => byReq.get(e.request_id)?.title }, { key: 'kind', label: t('类型'), cell: (e) => e.label, sort: (e) => e.label },
@@ -100,10 +99,12 @@ export function FinSchool({ me, arg, query = '' }: { me: Me; arg: string; query?
     return null;
   };
   const list = <nav aria-label={t('入账')} className={mobile ? 'overflow-hidden rounded-xl bg-card ring-1 ring-[var(--zz-sep)]' : 'space-y-0.5'}>{items.map((x) => <ListRow key={x.key} title={x.label} sub={x.sub} value={x.n || undefined} selected={x.key === sel?.key} href={`#/requests/school/${x.key}`} />)}</nav>;
+  // 批量入账占一整页：每行要填日期、金额、凭证号，分栏里放不下
+  if (batch) return <div className="mx-auto max-w-[1100px] pb-8"><ObjTitle desk title={on.size ? t('入账 {0} 张', { 0: on.size }) : t('批量入账')} back={{ label: t('学校审核中'), href: '#/requests/school' }} /><Legacy><StackTables><BatchPost picked={on} rows={[...(on.size ? wait.filter((r) => on.has(r.id)) : wait)].sort((a, b) => a.eta_date.localeCompare(b.eta_date))} cardName={new Map(data.cards.map((c) => [c.id, c.name]))} onCancel={() => setBatch(false)} onDone={(n) => { setBatch(false); setOn(new Set()); setDone(t('已入账 {n} 笔。', { n })); reload(); }} /></StackTables></Legacy></div>;
   return (
     <div className="pb-8">
       <Split list={list} open={!!sel && !!arg} detail={sel && <><ObjTitle title={sel.label} back={{ label: t('入账'), href: '#/requests/school' }}
-        actions={sel.key === 'wait' && finance && wait.length > 0 && !batch ? <Btn onClick={() => { setBatch(true); setDone(''); }}>{t('批量入账')}</Btn> : undefined} />{pane()}</>} />
+        actions={sel.key === 'wait' && finance && wait.length > 0 ? <Btn onClick={() => { setOn(new Set()); setBatch(true); setDone(''); }}>{t('批量入账')}</Btn> : undefined} />{pane()}</>} />
       <RunAct act={act} onClose={() => setAct(null)} onDone={reload} />
     </div>
   );

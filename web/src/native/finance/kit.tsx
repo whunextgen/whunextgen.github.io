@@ -1,14 +1,17 @@
 // 财务一组（改版第三块，12-16）共用的小部件：栏放进工具栏、分栏、列表行、对象页的页头和按钮、朱红进度条、八步条、详情里的进度、要点、三格大数。
 // 规矩：朱红只给主操作、选中、完成和进度；金色只给实际币（这一组页面里没有）；不用绿色，进度不用墨色，状态写灰字，例外加粗加图标。
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Check, ChevronRight, Search } from 'lucide-react';
+import { Check, ChevronRight, CircleCheck, CircleDot, CircleMinus, Clock, Search, TriangleAlert } from 'lucide-react';
+import { useRoute } from '@/app/Shell';
+import { FieldGroup } from '@/components/ui/field';
+import { go } from '../../bridge';
 import { cn } from 'cn';
 import { t } from '../../i18n';
 import { useToolbar } from '../../app/Toolbar';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { ActDialog, ConfirmDialog, Segmented, type Field } from '../kit';
+import { ActDialog, ConfirmDialog, FieldInput, Segmented, type Field } from '../kit';
 import { Btn, MenuButton, PageScope, PaneHead, type Back, type PageInfo } from '../split';
 
 // ---------- 页里的东西放进工具栏 ----------
@@ -123,7 +126,7 @@ export function ListRow({ title, sub, value, valueSub, selected, onClick, href, 
 }) {
   const mobile = useIsMobile();
   const Tag = (href ? 'a' : 'button') as 'button';
-  const props = (href ? { href } : { type: 'button', onClick }) as object;
+  const props = (href ? { href, onClick } : { type: 'button', onClick }) as object;
   return (
     <Tag {...props} aria-current={selected ? 'true' : undefined} data-row=""
       className={cn('flex w-full gap-3 px-2.5 py-2 text-left transition-colors', sub != null || valueSub != null || children ? 'items-start' : 'items-center',
@@ -324,4 +327,72 @@ export function RunAct({ act, onClose, onDone }: { act: FinAct | null; onClose: 
   }
   return <ActDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} danger={act.danger}
     onSubmit={async (v) => { await act.run(v); onDone(); }} onClose={onClose} />;
+}
+
+// ---------- 状态：形状加文字，不靠颜色分 ----------
+// 等人办：圆心点；在走：钟；办完：勾；要留意（退回、超预算、到期）：三角；不再办（驳回、释放、停用）：横线。朱红只给「等人办」
+export type Tone = 'wait' | 'doing' | 'done' | 'alert' | 'off';
+export const toneOf = (k: string): Tone => (({ warn: 'wait', pri: 'doing', ok: 'done', bad: 'alert' }) as Record<string, Tone>)[k] ?? 'off';
+const SHAPE = { wait: CircleDot, doing: Clock, done: CircleCheck, alert: TriangleAlert, off: CircleMinus };
+export function State({ tone, children, className }: { tone: Tone; children: ReactNode; className?: string }) {
+  const I = SHAPE[tone];
+  return <span className={cn('inline-flex items-start gap-1.5', tone === 'off' ? 'text-muted-foreground' : 'text-foreground', tone === 'alert' && 'font-semibold', className)}>
+    <I aria-hidden className={cn('mt-[0.2em] size-3.5 shrink-0', tone === 'wait' ? 'text-brand' : tone === 'alert' ? 'text-foreground' : 'text-[var(--zz-label-2)]')} /><span className="min-w-0">{children}</span></span>;
+}
+
+// ---------- 表的上方：范围、搜索、筛选；选中几行后换成批量操作 ----------
+export function TableBar({ seg, search, children, picked = 0, batch, onClear }: { seg?: ReactNode; search?: { value: string; onChange: (v: string) => void; label: string }; children?: ReactNode; picked?: number; batch?: ReactNode; onClear?: () => void }) {
+  if (picked > 0) return (
+    <div role="toolbar" aria-label={t('批量操作')} className="mb-3 flex min-h-9 flex-wrap items-center gap-2 rounded-xl bg-[var(--zz-sel)] py-1 pr-1.5 pl-3.5 text-sub">
+      <b className="font-semibold">{t('已选 {0} 项', { 0: picked })}</b><span className="ml-auto flex flex-wrap items-center gap-2">{batch}<Btn onClick={onClear}>{t('取消选择')}</Btn></span></div>
+  );
+  return (
+    <div className="mb-3 flex flex-wrap items-center gap-2">
+      {seg}
+      {search && <div className="min-w-52 flex-1 max-md:basis-full [&>div]:mb-0"><SearchBox {...search} /></div>}
+      {children}
+    </div>
+  );
+}
+export const pickCls = 'h-9 min-w-0 rounded-xl bg-[var(--zz-fill)] px-3 text-sub outline-none max-md:h-11 max-md:flex-1';
+
+// ---------- 项目多的表单开整页，不塞弹窗 ----------
+// 要填的超过六项时，这一页换成表单：地址多一个 form=1，后退就回到原来那一页。用法：const page = useFormPage(act, setAct, reload, 上一层)；page 有值就只画它，没有的照旧用 RunAct
+export function useFormPage(act: FinAct | null, setAct: (a: null) => void, onDone: () => void, back: Back): ReactNode | null {
+  const route = useRoute(), on = new URLSearchParams(route.split('?')[1] ?? '').has('form'), big = !!act && act.fields.length > 6;
+  const [was, setWas] = useState(false);
+  useEffect(() => { if (big && !on && !was) go(`#${route}${route.includes('?') ? '&' : '?'}form=1`); if (!big && on && !was) go(`#${route.replace(/[?&]form=1/, '')}`, true); }, [big]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (on) setWas(true); else if (was) { setWas(false); setAct(null); } }, [on]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const leave = () => { if (new URLSearchParams(location.search).has('form')) history.back(); else setAct(null); };
+  return big ? <FormPage act={act!} back={back} onDone={() => { onDone(); leave(); }} onCancel={leave} /> : null;
+}
+function FormPage({ act, back, onDone, onCancel }: { act: FinAct; back: Back; onDone: () => void; onCancel: () => void }) {
+  const [v, setV] = useState<Record<string, string>>(() => Object.fromEntries(act.fields.map((f) => [f.name, f.value ?? ''])));
+  const [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const run = async () => {
+    const miss = act.fields.find((f) => (f.required ?? true) && f.type !== 'check' && f.type !== 'multi' && f.options && !v[f.name]);
+    if (miss) { setError(t('请选择{0}', { 0: miss.label })); return; }
+    setBusy(true); setError('');
+    try { await act.run(v); onDone(); } catch (e) { setError((e as Error).message); setBusy(false); }
+  };
+  return (
+    <form className="mx-auto max-w-[880px] pb-8" onSubmit={(e) => { e.preventDefault(); void run(); }}>
+      <ObjTitle desk title={act.title} back={back} />
+      {act.hint && <p className="-mt-2 mb-4 max-w-prose text-sub text-muted-foreground">{act.hint}</p>}
+      <div className="rounded-xl bg-card p-4 ring-1 ring-[var(--zz-sep)] md:p-6">
+        <FieldGroup className="grid gap-x-6 gap-y-5 md:grid-cols-2">
+          {act.fields.map((f) => <div key={f.name} className={cn('min-w-0', (f.type === 'multi' || f.type === 'area' || f.type === 'check') && 'md:col-span-2')}><FieldInput f={f.required === false ? { ...f, label: f.label.replace(/（选填）$/, '') } : f} value={v[f.name] ?? ''} set={(x) => setV((o) => ({ ...o, [f.name]: x }))} /></div>)}
+        </FieldGroup>
+        {error && <p role="alert" className="mt-5 rounded-xl bg-[var(--zz-fill)] px-3.5 py-3 text-sub"><State tone="alert">{error}</State></p>}
+        <div className="mt-6 flex justify-end gap-2"><Button type="button" variant="secondary" className="rounded-full px-4 max-md:h-11" onClick={onCancel} disabled={busy}>{t('取消')}</Button><Button type="submit" data-primary-action="" className="rounded-full px-5 max-md:h-11" disabled={busy}>{act.label}</Button></div>
+      </div>
+    </form>
+  );
+}
+
+// 搜索词、筛选、页码：点进一条再后退时还在；换到别的页再来也还在，刷新页面后清空
+const KEEP = new Map<string, unknown>();
+export function useKeep<T>(key: string, init: T): [T, (v: T) => void] {
+  const [v, set] = useState<T>(() => (KEEP.has(key) ? KEEP.get(key) as T : init));
+  return [v, (x) => { KEEP.set(key, x); set(x); }];
 }

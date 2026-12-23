@@ -10,10 +10,11 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { Loading, Segmented } from '../kit';
 import { DataTable } from '../table';
 import { Blank, Btn, Facts } from '../split';
-import { Acts, ObjTitle, PrimaryBtn, RunAct, Timeline, useFinBar, type FinAct } from '../finance/kit';
+import { Acts, ObjTitle, PrimaryBtn, RunAct, State, TableBar, Timeline, useFinBar, type FinAct, type Tone } from '../finance/kit';
 
 type Act = FinAct;
 const PETTY: Record<PettyCash['status'], string> = { pending: t('待审批'), approved: t('已领用，待核销'), settled: t('已核销'), rejected: t('已驳回'), withdrawn: t('已撤回') };
+const PTONE: Record<PettyCash['status'], Tone> = { pending: 'wait', approved: 'doing', settled: 'done', rejected: 'off', withdrawn: 'off' };
 const days = (from: string) => Math.max(0, Math.floor((Date.parse(today()) - Date.parse(day(from))) / 864e5));
 
 export function NativePetty({ me, only, query = '' }: { me: Me; only?: string; query?: string }) {
@@ -100,7 +101,7 @@ export function NativePetty({ me, only, query = '' }: { me: Me; only?: string; q
           { key: 'line', label: t('预算行'), wrap: true, wide: true, cell: (x) => [x.project_code, x.line_purpose].filter(Boolean).join(' · '), sort: (x) => x.project_code },
           { key: 'amount', label: t('领用'), right: true, cell: (x) => <span className="text-foreground">{money(x.amount)}</span>, sort: (x) => num(x.amount) },
           { key: 'spent', label: t('实际支出'), right: true, wide: true, cell: (x) => (x.spent != null ? money(x.spent) : '—'), sort: (x) => (x.spent != null ? num(x.spent) : null) },
-          { key: 'state', label: t('状态'), cell: (x) => <span className="text-foreground">{PETTY[x.status]}</span>, sort: (x) => x.status }, { key: 'date', label: t('提交日期'), right: true, cell: (x) => day(x.created_at), sort: (x) => x.created_at },
+          { key: 'state', label: t('状态'), cell: (x) => <State tone={PTONE[x.status]}>{PETTY[x.status]}</State>, sort: (x) => x.status }, { key: 'date', label: t('提交日期'), right: true, cell: (x) => day(x.created_at), sort: (x) => x.created_at },
         ]} phone={(x) => ({ title: x.purpose, sub: `${x.requester_name} · ${PETTY[x.status]}`, value: money(x.amount) })} />
         {all && settled.length > 0 && <p className="mt-2 px-1 text-small text-muted-foreground tabular-nums">{t('{year} 年已核销', { year })} {money(sum(settled, 'spent'))}</p>}</>}
       {host}
