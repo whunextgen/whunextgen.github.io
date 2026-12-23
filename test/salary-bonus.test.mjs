@@ -1,6 +1,7 @@
-// 0667 工资「基本工资 + 奖金」两条线（议题 #387，况紫嫣拍板）：只用虚构人员与金额。
+// 0696 工资「基本工资 + 奖金」两条线（议题 #387，况紫嫣拍板）：只用虚构人员与金额。
 // 覆盖：无职级基本工资记 0、多项奖金的原因与金额、实发重算、权限与草稿期锁定、
-// 0634 三步流程与逐人工资条可见性、奖金不受劳务行余额限制、沿用名单不自动沿用奖金、指南手册与 Worker 登记。
+// 0634 三步流程与逐人工资条可见性、已计入劳务行时禁止改奖金、0 元无原因不能提交、
+// 沿用名单不自动沿用奖金、指南手册与 Worker 登记。
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
@@ -55,18 +56,45 @@ await as(fin, () => q('select remove_salary_bonus($1)', [b2]));
 assert.equal(Number((await view(fin, 'salary_line')).find((l) => l.id === la).amount), 1300, '删奖金后实发重算'); n++;
 assert.equal((await view(fin, 'salary_line')).find((l) => l.id === la).bonuses.length, 1); n++;
 
-// 奖金不受劳务行余额限制：工资条计入一条剩余刚够基本工资的劳务行，加奖金也不报错、不改动劳务金额
+// 已计入劳务行的工资条禁止改奖金，避免实发与劳务行已用（预算占用）脱节；撤出劳务行后奖金不受劳务行余额限制
 await db.exec('set session_replication_role = replica');
 await q("insert into card_template (code, name) values ('ZT1', '虚构模板')");
 await q("insert into template_subject (template_id, code, name, sort) values ((select id from card_template where code='ZT1'),'L','劳务费',1)");
 await q("insert into fund_project (name, template_id, status) values ('虚构项目', (select id from card_template where code='ZT1'), 'active')");
 await q("insert into project_budget_line (id, budget_id, category_id, purpose, fixed) values ('11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222', '33333333-3333-3333-3333-333333333333', '虚构劳务行', 1000)");
-await q("insert into labor_entry (month, person_id, line_id, amount, source, salary_line_id, status, fund_project_id, subject_id) values ('2026-11-01', $1, '11111111-1111-1111-1111-111111111111', 1000, 'salary', $2, 'confirmed', (select id from fund_project limit 1), (select id from template_subject limit 1))", [pa, la]);
+await q("insert into labor_entry (month, person_id, line_id, amount, source, salary_line_id, status, fund_project_id, subject_id) values ('2026-11-01', $1, '11111111-1111-1111-1111-111111111111', 1300, 'salary', $2, 'confirmed', (select id from fund_project limit 1), (select id from template_subject limit 1))", [pa, la]);
 await db.exec('set session_replication_role = origin');
+await raises(/已计入劳务行/, () => as(fin, () => q("select add_salary_bonus($1,'虚构：计入后加奖金',9999)", [la])));
+await raises(/已计入劳务行/, () => as(fin, () => q("select set_salary_bonus($1,'虚构：计入后改奖金',9999)", [b1])));
+await raises(/已计入劳务行/, () => as(fin, () => q('select remove_salary_bonus($1)', [b1])));
+assert.equal(Number((await q('select amount from labor_entry where salary_line_id=$1', [la]))[0].amount), 1300, '计入劳务行时实发与已用一致'); n++;
+const pf = await person('虚构戊', null);
+const lf = (await as(fin, () => q("select add_salary_line('2026-11-01',$1,'in') id", [pf])))[0].id;
+await as(fin, () => q("select add_salary_bonus($1,'虚构：待删工资条奖金',100)", [lf]));
+await db.exec('set session_replication_role = replica');
+await q("insert into labor_entry (month, person_id, line_id, amount, source, salary_line_id, status, fund_project_id, subject_id) values ('2026-11-01', $1, '11111111-1111-1111-1111-111111111111', 100, 'salary', $2, 'confirmed', (select id from fund_project limit 1), (select id from template_subject limit 1))", [pf, lf]);
+await db.exec('set session_replication_role = origin');
+await as(fin, () => q('select remove_salary_line($1)', [lf]));
+assert.equal((await q('select count(*)::int c from salary_bonus where salary_line_id=$1', [lf]))[0].c, 0, '删除已计入劳务行的工资条时奖金明细级联清掉'); n++;
+await q('delete from labor_entry where salary_line_id=$1', [la]);
 const bBig = (await as(fin, () => q("select add_salary_bonus($1,'虚构：超额奖金不受劳务行限制',9999) id", [la])))[0].id;
-assert.equal(Number((await view(fin, 'salary_line')).find((l) => l.id === la).amount), 11299, '奖金加上后实发含奖金'); n++;
-assert.equal(Number((await q('select amount from labor_entry where salary_line_id=$1', [la]))[0].amount), 1000, '奖金不改动劳务行金额，不受其余额限制'); n++;
+assert.equal(Number((await view(fin, 'salary_line')).find((l) => l.id === la).amount), 11299, '撤出劳务行后奖金不受其余额限制，实发含奖金'); n++;
+assert.equal((await q('select count(*)::int c from labor_entry where salary_line_id=$1', [la]))[0].c, 0, '未计入劳务行的奖金不产生劳务记录'); n++;
 await as(fin, () => q('select remove_salary_bonus($1)', [bBig]));
+
+// 旧入口 set_salary_amount 兼容 0187 的写原因扣减
+await as(fin, () => q("select set_salary_amount($1,1200,'虚构：写明原因的扣减')", [la]));
+assert.equal(Number((await view(fin, 'salary_line')).find((l) => l.id === la).amount), 1200, '写明原因可低于基本工资与奖金合计'); n++;
+await raises(/写明原因/, () => as(fin, () => q('select set_salary_amount($1,1400,null)', [la])));
+await as(fin, () => q('select set_salary_amount($1,1300,null)', [la]));
+assert.equal((await view(fin, 'salary_line')).find((l) => l.id === la).adjust_note, null, '改回合计即清掉原因'); n++;
+
+// 0 元、无发放原因的工资条不能提交确认：无职级者须设奖金或填大于 0 的实发及原因
+const pd = await person('虚构丁', null);
+const pdLine = (await as(fin, () => q("select add_salary_line('2026-11-01',$1,'in') id", [pd])))[0].id;
+await raises(/没有基本工资也没有奖金/, () => as(fin, () => q('select submit_salary_month($1)', ['2026-11-01'])));
+await as(fin, () => q("select set_salary_amount($1,500,'虚构：无职级本月劳务')", [pdLine]));
+assert.equal(Number((await view(fin, 'salary_line')).find((l) => l.id === pdLine).amount), 500, '无职级者填金额与原因后可列入'); n++;
 
 // 0634 流程：提交、中心负责人确认或退回、支出确认，期间奖金锁定
 await as(fin, () => q('select submit_salary_month($1)', ['2026-11-01']));
@@ -84,6 +112,7 @@ assert.equal((await view(ua, 'salary_bonus')).length, 1, '本人只看得到自�
 await as(fin, () => q("select unconfirm_salary_month('2026-11-01','虚构：核对奖金')"));
 await as(fin, () => q("select add_salary_bonus($1,'虚构：撤回后再加',50) id", [lc]));
 assert.equal(Number((await view(fin, 'salary_line')).find((l) => l.id === lc).amount), 1050, '撤回确认后奖金可再改'); n++;
+await as(fin, () => q('select remove_salary_line($1)', [pdLine]));
 
 // 沿用名单：带过没职级的人，基本工资按当前职级重取，奖金不自动沿用
 await as(fin, () => q("select open_salary_month('2026-12-01',true)"));

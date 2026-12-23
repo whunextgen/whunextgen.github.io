@@ -4,7 +4,7 @@ import { LABOR_STATUS } from './Labor';
 import { ActionDialog, Badge, Empty, Loading, can, money, num, type Field } from '../ui';
 import { t, tn, LOCALE } from '../i18n';
 
-// 工资（0187 / 0667）：基本工资 + 奖金两条线。基本工资按职级自动算，没职级记 0；
+// 工资（0187 / 0696）：基本工资 + 奖金两条线。基本工资按职级自动算，没职级记 0；
 // 奖金由财务岗逐项设置（每项写明原因和金额，不受劳务行余额限制，由中心负责人审核把关）。
 // 每月一张工资表，名单由财务岗手动选定，照旧走「提交确认 → 中心负责人确认或退回 → 支出确认」三步。
 interface Grade { id: string; track: string; grade: string; label: string; base: string; active: boolean; people: number; updated_by_name: string | null; updated_at: string }
@@ -73,7 +73,7 @@ function Manage({ me }: { me: Me }) {
     .map((l) => [l.id, t('{0} {1}（剩余 {2}）', { 0: l.topic_code, 1: l.purpose, 2: money(l.rest) })]);
   const restOf = new Map(data.llines.map((l) => [l.id, l.rest]));
   const chargeAct = (l: Line): Act => ({ title: t('计入劳务行：{person_name}', { person_name: l.person_name }), submit: t('保存'),
-    hint: t('基本工资 {0} 元从这条劳务行出，计入这一行的已用；超出剩余的计入不了。奖金不受劳务行余额限制。选「不计入」即撤掉。', { 0: money(l.base) }),
+    hint: t('按实发 {0} 元（基本工资加奖金）计入这一行，计入这一行的已用；超出剩余的计入不了。已计入的工资条不能再改奖金，要改请先选「不计入」撤掉。', { 0: money(l.amount) }),
     fields: [{ name: 'line', label: t('劳务行'), required: false, value: l.charge_line_id ?? '', options: [['', t('不计入')], ...lineOpts] }],
     run: (v) => rpc('charge_salary_line', { salary_line: l.id, line: v.line || null }) });
   const active = new Set(grades.filter((g) => g.active).map((g) => g.id));
@@ -88,7 +88,7 @@ function Manage({ me }: { me: Me }) {
   });
   const bonusAct = (l: Line, b?: Bonus): Act => ({
     title: b ? t('改奖金：{person_name}', { person_name: l.person_name }) : t('加奖金：{person_name}', { person_name: l.person_name }),
-    hint: t('基本工资 {0} 元，已有奖金 {1} 元。奖金可设多项，每项写明原因和金额，不受劳务行余额限制，由中心负责人审核把关；实发为基本工资加各项奖金。', { 0: money(l.base), 1: money(l.bonus_total ?? 0) }),
+    hint: t('基本工资 {0} 元，已有奖金 {1} 元。奖金可设多项，每项写明原因和金额，不受劳务行余额限制，由中心负责人审核把关；实发为基本工资加各项奖金。已计入劳务行的工资条不能再改奖金，请先选「不计入」撤掉。', { 0: money(l.base), 1: money(l.bonus_total ?? 0) }),
     fields: [{ name: 'reason', label: t('奖金原因'), type: 'area', value: b?.reason ?? '' }, { name: 'amount', label: t('奖金金额（元）'), type: 'number', value: b?.amount ?? '' }],
     submit: b ? t('保存') : t('添加'),
     run: (v) => b ? rpc('set_salary_bonus', { id: b.id, reason: v.reason, amount: Number(v.amount) }) : rpc('add_salary_bonus', { line: l.id, reason: v.reason, amount: Number(v.amount) }),
@@ -100,7 +100,7 @@ function Manage({ me }: { me: Me }) {
         fields: [{ name: 'month', label: t('月份'), type: 'month', value: thisMonth() }, { name: 'copy', label: t('沿用上一张工资表的名单'), type: 'check', value: 'false', required: false }],
         run: async (v) => { await rpc('open_salary_month', { month: `${v.month}-01`, copy: v.copy === 'true' }); setSel(`${v.month}-01`); },
       })}>{t('新建工资表')}</button>}</div>
-      <p className="hint">{t('工资分两条线：基本工资按职级 × 序列自动算，没定职级（或职级已停用）的人记 0；奖金由财务岗逐项设置，每项写明原因和金额，可设多项，不受劳务行余额限制，由中心负责人审核把关。实发为基本工资加各项奖金。每月一张工资表，名单由财务岗手动选定。确认分三步：财务岗编好后提交，中心负责人确认，财务岗再点支出确认；支出确认后锁定，本人在头像菜单「工资条」查看自己的工资条，分列基本工资和每项奖金的原因、金额。只有财务岗和中心负责人能看本页。')}</p>
+      <p className="hint">{t('工资分两条线：基本工资按职级 × 序列自动算，没定职级（或职级已停用）的人记 0；奖金由财务岗逐项设置，每项写明原因和金额，可设多项，不受劳务行余额限制，由中心负责人审核把关。实发为基本工资加各项奖金，无职级且无奖金的人须先设奖金或填大于 0 的实发与发放原因才能提交，不发 0 元工资条；已计入劳务行的工资条不能再改奖金，要先选「不计入」。每月一张工资表，名单由财务岗手动选定。确认分三步：财务岗编好后提交，中心负责人确认，财务岗再点支出确认；支出确认后锁定，本人在头像菜单「工资条」查看自己的工资条，分列基本工资和每项奖金的原因、金额。只有财务岗和中心负责人能看本页。')}</p>
       {err && <div className="msg bad" role="alert">{err}</div>}
 
       <div className="wb-sh"><span className="no">01</span><h2>{t('职级')}</h2>{edit && <span className="path"><button className="sm ghost" onClick={() => setAct(gradeAct())}>{t('新增职级')}</button></span>}</div>
@@ -126,12 +126,12 @@ function Manage({ me }: { me: Me }) {
           {edit && cur.status === 'draft' && <p className="hint">{t('编好后点「提交确认」：工资表转为待中心负责人确认，此后不能再改；中心负责人确认后，财务岗再点「支出确认」才计入支出。')}</p>}
           {/* 中心负责人的「确认」「退回」只看 can_director_decide（salary.confirm，服务端算），不挂在编表权限 salary.manage 上 */}
           {(edit || cur.can_director_decide) && <div className="acts">
-            {draft && <button className="sm" disabled={addable.length === 0} onClick={() => setAct({ title: t('列入 {0} 工资表', { 0: ym(cur.month) }), hint: t('可一次勾选多人。基本工资取各人当前职级（没定职级的记 0），奖金在列入后逐项设置。'), fields: [
+            {draft && <button className="sm" disabled={addable.length === 0} onClick={() => setAct({ title: t('列入 {0} 工资表', { 0: ym(cur.month) }), hint: t('可一次勾选多人。基本工资取各人当前职级（没定职级的记 0），奖金在列入后逐项设置；没职级的人在提交前须设好奖金或填大于 0 的实发与发放原因。'), fields: [
               { name: 'people', label: t('人员'), type: 'multi', options: addable.map((p) => [p.id, t('{name}（{grade_label}）', { name: p.name, grade_label: p.grade_label ?? t('未定职级') })]) }, { name: 'campus', label: t('校内或校外'), options: [['in', t('校内')], ['out', t('校外')]], value: 'in' }],
               run: async (v) => { const ids = v.people.split(',').filter(Boolean); if (ids.length === 0) throw new Error(t('请至少勾选一人'));
                 try { for (const id of ids) await rpc('add_salary_line', { month: cur.month, person: id, campus: v.campus }); } finally { reload(); } } })}>{t('加人')}</button>}
             {draft && <button className="sm ghost" disabled={lines.length === 0 || lineOpts.length === 0} onClick={() => setAct({ title: t('全部计入劳务行'), submit: t('全部计入'),
-              hint: t('本月还没计入劳务行的工资条，都计入所选的劳务行（按基本工资计入；奖金不受劳务行余额限制）。合计超出这一行剩余的整批计入不了。'),
+              hint: t('本月还没计入劳务行的工资条，都计入所选的劳务行（按实发即基本工资加奖金计入，并校验这一行的剩余；计入后不能再改奖金，要先选「不计入」）。合计超出这一行剩余的整批计入不了。'),
               fields: [{ name: 'line', label: t('劳务行'), options: lineOpts }], run: (v) => rpc('charge_salary_month', { month: cur.month, line: v.line }) })}>{t('全部计入')}</button>}
             {draft && <button className="sm" disabled={lines.length === 0} onClick={() => setAct({ title: t('提交确认 {0} 工资表', { 0: ym(cur.month) }), hint: t('{people} 人，合计 {0} 元。提交后不能再改，等中心负责人确认。', { people: cur.people, 0: money(cur.total) }), fields: [], submit: t('提交确认'),
               run: () => rpc('submit_salary_month', { month: cur.month }) })}>{t('提交确认')}</button>}

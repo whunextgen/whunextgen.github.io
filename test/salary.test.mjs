@@ -29,7 +29,7 @@ const payConfirm = async (month) => {
   await as(fin, () => q('select confirm_salary_month($1)', [month]));
 };
 
-// 新建工资表，名单手动选：没定职级的基本工资记 0，离开的不能加（0667）
+// 新建工资表，名单手动选：没定职级的基本工资记 0，离开的不能加（0696）
 await as(fin, () => q("select open_salary_month('2026-11-01',false)"));
 const lNoGrade = (await as(fin, () => q('select add_salary_line($1,$2,null) id', ['2026-11-01', pa])))[0].id;
 assert.equal(Number((await view(fin, 'salary_line'))[0].base), 0, '没定职级的人基本工资记 0'); n++;
