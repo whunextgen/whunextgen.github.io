@@ -53,7 +53,19 @@ export function Agent({ me }: { me: Me }) {
         <p className="hint">{tn('大文件（超过 10MB）和能跑命令的智能体：同一个令牌也可以直接调文件接口，{0}（表单，字段同网页）、{1}、{2}；下载用 file_link 给的链接。只读令牌只能下载。', { 0: <code>POST /api/snapshot-aldine</code>, 1: <code>POST /api/snapshot-upload?project=…&name=….pdf</code>, 2: <code>POST /api/material/…?name=…</code> })}</p>
       </section>
 
-      <AldineConnect />
+      <section className="card" id="aldine-mcp">
+        <h3>{t('在 Aldine 里读写论文')}</h3>
+        <AldineConnect />
+        <p className="hint">{t('智能体只接正则这一个 MCP，就能在 Aldine 里读写论文文件、提交、编译、查引用和标签、加参考文献、看和处理评论。工具名是 aldine_ 加原名，如 aldine_read_file、aldine_edit_file、aldine_compile；列项目用 aldine_projects。删除评论和删除项目不经正则开放，请到 Aldine 里办。')}</p>
+        {/* 接入步骤只写在这里，指南和手册都引到本节；做法变了整段替换 */}
+        <p className="hint">{t('接入步骤：先按上面的「接入方法」把智能体接到正则，再在本页点一次「连接 Aldine」，在 Aldine 的同意页点同意，就可以用了。不用自己建 Aldine 令牌，也不用加请求头。显示需要重新连接时，再点一次。')}</p>
+        <p className="hint">{t('正则加密保存这份授权，只用来以本人身份办 Aldine 的事。本人随时可以断开；离开中心时，授权作废。')}</p>
+        <p className="hint">{t('一律以本人的身份办，本人在 Aldine 看不到的项目这里也看不到。正则的只读令牌只能读，要写须用可写令牌。编译较久时先返回「还在编译」，智能体稍后再查。')}</p>
+        <p className="hint">{t('署名：智能体代写的提交算在授权的本人头上，写稿奖励和研究单元推进照常计入。前提是 Aldine 里的显示名与正则里的姓名一致；不一致的，在研究单元主页页首的「本期推进」里点自己署名旁的「这是我」认领。')}</p>
+        <p className="hint">{t('研究单元负责人连接后，正则能自动建 Aldine 项目，并把研讨会质疑写成项目上的批注。项目的共享名单仍要在 Aldine 里手动加。')}</p>
+        <p className="hint">{t('已经另接 Aldine MCP 的可以继续用，不必改；两边都接了会有两套同类工具，留一套即可。Aldine 出故障时，正则的其他工具照常。')}</p>
+        <p className="hint">{t('项目记忆文件：每个 Aldine 项目可以有四个，FINDINGS.md 记已确立的发现，DECISIONS.md 记人作的决定和理由，TASKS.md 记未完成的事和负责人，RESULTS.md 记图表和数字由哪个脚本得出。智能体开工前先读，只追加，不改别人写的；项目里没有的，除非使用者要求，不要新建。')}</p>
+      </section>
 
       <section className="card">
         <h3>{t('访问令牌')} <span className="h3sub">{admin ? t('全部成员的令牌') : t('本人的令牌')}</span></h3>
