@@ -684,7 +684,7 @@ async function hmac(secret: string, msg: string) {
 }
 // ---------- GitHub 事件 ----------
 // 只发中台分支上的 PR：开出（草稿转为待审也算）、重新打开、提交审查、合并或关闭；以及 issue 的新建、关闭、重新打开和认领留言。其余事件不发
-export const GITHUB_BASE = 'finance-portal';
+export const GITHUB_BASE = 'nas-rewrite';
 // 一个 PR 一个话题：thread 是话题的键，同一个 PR 的通报都回复在它第一条通报的话题里
 export function githubText(event: string, p: any): { text: string; url: string; btn: string; thread: string } | null {
   if (event === 'issues' || event === 'issue_comment') return issueBody(event, p);
