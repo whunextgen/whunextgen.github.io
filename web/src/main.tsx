@@ -21,11 +21,9 @@ const CardPage = lz(() => import('./pages/Card'), 'CardPage');
 const SalaryPage = lz(() => import('./pages/Salary'), 'SalaryPage');
 const PettyPage = lz(() => import('./pages/Petty'), 'PettyPage');
 const TrackPage = lz(() => import('./pages/Petty'), 'TrackPage');
-const MilestonesPage = lz(() => import('./pages/Research'), 'MilestonesPage');
 const ResearchDir = lz(() => import('./pages/Research'), 'ResearchDir');
 const ResearchSummary = lz(() => import('./pages/Research'), 'ResearchSummary');
 const ApplyPage = lz(() => import('./pages/Apply'), 'ApplyPage');
-const Agent = lz(() => import('./pages/Agent'), 'Agent');
 const TokenSystem = lz(() => import('./token'), 'TokenSystem');
 const PromotionPage = lz(() => import('./pages/Promotion'), 'PromotionPage');
 const PaperPostPage = lz(() => import('./pages/PaperPost'), 'PaperPostPage');
@@ -33,9 +31,7 @@ const ParallelReportPage = lz(() => import('./pages/ParallelReport'), 'ParallelR
 const ThesisOverviewPage = lz(() => import('./thesisOverview'), 'ThesisOverviewPage');
 const People = lz(() => import('./pages/People'), 'People');
 const PathPage = lz(() => import('./path'), 'PathPage');
-const IteratePage = lz(() => import('./iterate'), 'IteratePage');
 const AssessmentPage = lz(() => import('./objects'), 'AssessmentPage');
-const CoursesPage = lz(() => import('./objects'), 'CoursesPage');
 const QueryPage = lz(() => import('./objects'), 'QueryPage');
 const SeminarPage = lz(() => import('./objects'), 'SeminarPage');
 const SnapshotPage = lz(() => import('./objects'), 'SnapshotPage');
@@ -202,17 +198,13 @@ export function LegacyPage({ route, shell }: { route: string; shell: ShellState 
     : current === '/thesis-overview' ? <ThesisOverviewPage />
     : current === '/research' ? <ResearchDir me={me} {...(researchRoute(route) ?? { tab: 'dir', arg: '' })} />
     : current === '/s-research' ? <ResearchSummary me={me} />
-    : current === '/outcome' ? <MilestonesPage me={me} />
     : current === '/apply' ? <ApplyPage me={me} />
     : current === '/people' ? <People me={me} />
     : current === '/path' ? <PathPage me={me} start={arg || undefined} />
-    : current === '/iterate' ? <IteratePage me={me} />
     : current === '/council' ? <CouncilPage me={me} />
     : current === '/finmeet' ? <FinMeetPage me={me} />
     : current === '/guide' ? <GuidePage />
     : current === '/members' ? <MembersPage me={me} />
-    : current === '/courses' ? <CoursesPage me={me} />
-    : current === '/agent' ? <Agent me={me} />
     : current === '/token' ? <TokenSystem me={me} />
     : current === '/s-finance' ? <Home me={me} view="finance" canUse={canUse} />
     : current === '/s-center' ? <CenterOverview me={me} />

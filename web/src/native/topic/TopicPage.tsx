@@ -29,7 +29,6 @@ import { NasPath } from '../../nasPath';
 import { ProjectStaffActs } from '../../pages/Projects';
 import { EquipPlan } from '../../pages/EquipPlan';
 import { LaborPanel } from '../../pages/Labor';
-import { ObjectEvents } from '../../objectEvents';
 import { go as navigate } from '../../bridge';
 import { Legacy } from '@/components/legacy';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -158,7 +157,6 @@ export function NativeTopic({ me, id: idArg, tab: tabArg, start }: { me: Me; id:
   const allocs = data.pallocs.filter((a) => a.project_id === r.id).sort((a, b) => Number(b.current) - Number(a.current) || b.from_date.localeCompare(a.from_date));
 
   // 流程：申报 → 核定下达 → 支出申请 → 学校入账 → 年度决算
-  const stepNo = !y ? 1 : y.stage === 'closed' ? 7 : run ? (all.actual > 0 ? 5 : 3) : y.stage === 'declare' ? 1 : 2;
   const pendingAmt = Math.max(all.used - all.actual, 0);
   // 本课题连同研究单元的支出申请：从申请到学校入账
   const mineReqs = data.reqs.filter((x) => x.project_id != null && fam.has(x.project_id)).sort((a, b) => b.created_at.localeCompare(a.created_at));
@@ -222,26 +220,8 @@ export function NativeTopic({ me, id: idArg, tab: tabArg, start }: { me: Me; id:
   </>;
 
   // ---------- 概况 ----------
-  const steps = y ? [
-    { nm: t('立项或延续申请'), ds: t('每年申请档次并提交明细'), v: own.n || kt.length ? t('{0} 行', { 0: own.n + kt.reduce((tv, x) => tv + x.tv.n, 0) }) : t('未填报'), f: run ? t('已申请') : STAGE_TEXT[y.stage] },
-    { nm: t('评定下达'), ds: t('联席会议评定后下达到经费卡'), v: run ? money(all.budget) : '—', f: run ? t('核定数') : t('尚未下达') },
-    { nm: t('支出申请'), ds: t('从预算行提交，批准后占用预算'), v: run ? t('{0} 笔', { 0: rq('pending').length + rq('committed').length }) : '—', f: run ? t('待确认 {length} 笔 · 已承诺 {0}', { length: rq('pending').length, 0: money(pendingAmt) }) : t('下达后方可申请') },
-    { nm: t('提交报销'), ds: t('财务岗将报销材料交学校'), v: run ? t('{length} 笔审核中', { length: rq('at_school').length }) : '—', f: run ? t('{length} 笔待提交{0}', { length: rq('committed').length, 0: rq('returned').length ? t(' · {length} 笔退回', { length: rq('returned').length }) : '' }) : '' },
-    { nm: t('学校入账'), ds: t('以学校明细账的入账为准'), v: run ? money(all.actual) : '—', f: run ? t('{length} 笔 · 执行率 {0}', { length: rq('posted').length, 0: pct(all.actual, all.budget) }) : '' },
-    { nm: t('年度决算'), ds: t('年末未使用的不结转'), v: y.stage === 'closed' ? t('已决算') : t('未决算'), f: run ? t('未使用 {0}', { 0: money(all.budget - all.used) }) : '' },
-  ] : [];
   const kv = (k: ReactNode, v: ReactNode, f?: ReactNode) => <GroupRow><span className="w-20 shrink-0 text-muted-foreground">{k}</span><span className="min-w-0 flex-1 font-medium tabular-nums">{v}</span>{f && <span className="shrink-0 text-small text-muted-foreground">{f}</span>}</GroupRow>;
   const overview = <div>
-    {!isPublic && <section id="sec-progress" className="scroll-mt-28">
-      <GroupHead right={live.length ? t('进行中 {0} · 停滞 {1}', { 0: live.length, 1: stalled.length }) : undefined}>{t('研究单元')}</GroupHead>
-      <TopicUnitList rows={[...runits].sort((a, b) => order[a.unit_status] - order[b.unit_status] || a.code.localeCompare(b.code))} prog={progMap} stalled={stalledIds} empty={t('本课题下还没有研究单元。')} />
-      <p className="mt-1.5 px-1 text-small text-muted-foreground">{runits[0] ? t('本期 {0} 起。小环是本期推进（双周表、Aldine 提交、专题会讨论），单元名单里的人、课题负责人和中心负责人看得到。', { 0: day(runits[0].period_start) }) : ''}</p>
-    </section>}
-    {!isPublic && <section id="sec-milestones" className="scroll-mt-28">
-      <GroupHead right={tbOwner && run ? <Button size="xs" variant="ghost" className="h-6 text-sub text-brand" onClick={() => toBudget('sec-labor')}>{t('发奖金和津贴')}</Button> : undefined}>{t('里程碑')}</GroupHead>
-      <MilestoneTimeline topicId={r.id} />
-      <p className="mt-1.5 px-1 text-small text-muted-foreground">{t('投稿、评审、录用、发表是研究单元迭代时间线上的点，不是状态。奖金和津贴从本课题的劳务行出，在「预算 › 劳务」提报，随当月工资表发放。')}</p>
-    </section>}
     <section id="sec-overview" className="scroll-mt-28">
       <GroupHead right={y ? t('{year} 年度 · {0}', { year, 0: STAGE_TEXT[y.stage] }) : t('暂无已启动的年度预算')}>{t('概况')}</GroupHead>
       <Group>
@@ -254,19 +234,12 @@ export function NativeTopic({ me, id: idArg, tab: tabArg, start }: { me: Me; id:
       <div className="mt-2"><Legacy><NasPath project={r.id} kv={false} /></Legacy></div>
       <div className="mt-3"><Button variant="secondary" size="sm" onClick={() => go('budget')}>{t('看预算')}</Button></div>
     </section>
-    {y && <section className="scroll-mt-28">
-      <GroupHead right={t('{0} / 6', { 0: Math.min(stepNo, 6) })}>{t('流程')}</GroupHead>
-      <Group>
-        {steps.map((g, i) => { const on = i + 1 === stepNo, done = i + 1 < stepNo; return (
-          <GroupRow key={g.nm} aria-current={on ? 'step' : undefined} className={cn(!on && !done && 'text-muted-foreground')}>
-            <span className={cn('w-6 shrink-0 font-mono text-small', on ? 'font-semibold text-brand' : 'text-muted-foreground')}>0{i + 1}</span>
-            <span className="min-w-0 flex-1"><b className={cn('block font-medium', on && 'text-foreground')}>{g.nm}</b><span className="block truncate text-small text-muted-foreground">{g.f || g.ds}</span></span>
-            <span className="shrink-0 font-medium tabular-nums text-foreground">{g.v}</span>
-          </GroupRow>); })}
-      </Group>
+    {!isPublic && <section id="sec-milestones" className="scroll-mt-28">
+      <GroupHead right={tbOwner && run ? <Button size="xs" variant="ghost" className="h-6 text-sub text-brand" onClick={() => toBudget('sec-labor')}>{t('发奖金和津贴')}</Button> : undefined}>{t('里程碑')}</GroupHead>
+      <MilestoneTimeline topicId={r.id} />
+      <p className="mt-1.5 px-1 text-small text-muted-foreground">{t('投稿、评审、录用、发表是研究单元迭代时间线上的点，不是状态。奖金和津贴从本课题的劳务行出，在「预算 › 劳务」提报，随当月工资表发放。')}</p>
     </section>}
     {!isPublic && <><GroupHead>{t('徽章')}</GroupHead><TopicBadgesSlot topicId={r.id} /></>}
-    <a className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'mt-3')} href="/outcome">{t('全中心的成果')}</a>
   </div>;
   // ---------- 预算 ----------
   const lineCards = (l: LineExec) => data.allocs.filter((a) => a.line_id === l.id);
@@ -488,7 +461,6 @@ export function NativeTopic({ me, id: idArg, tab: tabArg, start }: { me: Me; id:
     <div className={cn('pb-4', cur !== 'budget' && 'mx-auto max-w-[880px]')}>
       {head}
       {cur === 'overview' ? overview : cur === 'budget' ? <>{yearTabs('budget')}<Legacy><div className="wb obj topic-home">{budgetTab}</div></Legacy></> : cur === 'spend' ? spendTab : cur === 'units' ? unitsTab : peopleTab}
-      {cur === 'overview' && <><GroupHead>{t('最近')}</GroupHead><Legacy><ObjectEvents kind="topic" id={r.id} /></Legacy></>}
       {act && <ActDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.submitLabel} danger={act.danger} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
     </div>
   );

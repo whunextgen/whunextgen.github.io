@@ -198,7 +198,7 @@ assert.ok(main.includes(': hrR ? <HrItemPage me={me} hr={hrNav} {...hrR} />'), '
 assert.ok(!main.includes("view=\"center\"") && !main.includes("view=\"topic\""), '中心总览、经费使用汇总不再单独成页'); n++;
 const home = readFileSync('web/src/pages/Home.tsx', 'utf8');
 assert.ok(/view === 'finance'/.test(home) && /seesCards \? centerHero : topicHero/.test(home) && /reqBlock/.test(home.slice(home.indexOf("view === 'finance'"))), '财务纵览：财务岗、中心负责人看全中心，成员看本人名下的'); n++;
-for (const [f, h] of [['web/src/pages/Research.tsx', '研究目录'], ['web/src/pages/Research.tsx', '成果'], ['web/src/iterate.tsx', '迭代'], ['web/src/pages/Tasks.tsx', '任务'], ['web/src/objects.tsx', '课程'], ['web/src/members.tsx', '考核'], ['web/src/token.tsx', '代币']]) {
+for (const [f, h] of [['web/src/pages/Research.tsx', '研究目录'], ['web/src/pages/Tasks.tsx', '任务'], ['web/src/members.tsx', '考核'], ['web/src/token.tsx', '代币']]) {
   assert.ok(readFileSync(f, 'utf8').includes(`<h2>{t('${h}')}</h2>`), `${f} 大标题改为「${h}」`); n++;
 }
 for (const [f, old] of [['web/src/pages/Research.tsx', '课题与研究单元'], ['web/src/pages/Research.tsx', '里程碑与成果'], ['web/src/pages/Tasks.tsx', '任务管理'], ['web/src/objects.tsx', '训练课程'], ['web/src/members.tsx', '加入与考核'], ['web/src/token.tsx', '代币系统']]) {

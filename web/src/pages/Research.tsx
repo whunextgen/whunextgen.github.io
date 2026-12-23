@@ -176,27 +176,3 @@ export function ResearchSummary({ me }: { me: Me }) {
     </div>
   );
 }
-
-// 成果（#/outcome，原 #/milestones「里程碑与成果」，0303）：全中心最近的投稿、评审结果、录用、发表一页看，可按类型、课题筛；成果一栏；逐轮评分在最后。
-// 页首「从这里办」三个入口：组内宣传、论文支持、平行投稿报备，链到各自原有的页面（那几页不改）
-export const OUTCOME_LINKS: [string, string, string][] = [
-  ['#/promotion', t('组内宣传'), t('要宣传的内容在这里提交，审批通过后发全员群通知、网站等')],
-  ['#/paper-post', t('论文支持'), t('新论文上了 arXiv 的，登记 Hugging Face 论文页，正则发卡片请大家支持')],
-  ['#/parallel-report', t('平行投稿报备'), t('有平行投稿或其他合作的，在这里报备')],
-];
-export function MilestonesPage({ me }: { me: Me }) {
-  const { data, error } = useViews<{ projects: Project[] }>({ projects: ['project'] });
-  if (!data) return <Loading error={error} />;
-  const mineUnits = data.projects.filter((p) => p.layer === 'paper' && p.unit_status === 'active' && (me.role === 'director' || p.member || p.owner_id === me.id));
-  return (
-    <>
-      <div className="top"><h2>{t('成果')}</h2></div>
-      <p className="lede">{t('投稿、评审结果、被拒、录用、发表都是研究单元迭代时间线上的点，可以重复。打点在研究单元主页「里程碑与成果」标签，负责人、名单里的人和中心负责人可以打；录用、发表自动生成成果。平行投稿报备挂在投稿点下，论文支持挂在成果下。')}</p>
-      {data.projects.some((p) => p.layer === 'paper' && (p.member || p.owner_id === me.id)) && <section className="card" id="sec-outcome-links"><h3>{t('从这里办')} <span className="h3sub">{t('宣传、论文支持、平行投稿报备')}</span></h3>
-        <ul className="ov-list">{OUTCOME_LINKS.map(([href, label, note]) => <li key={href}><a href={href}>{label}</a><span className="sub2">{note}</span></li>)}</ul></section>}
-      <section className="card"><h3>{t('最近的里程碑')}</h3><MilestoneFeed /></section>
-      <section className="card"><h3>{t('成果')} <span className="h3sub">{t('由录用、发表生成，一篇一条')}</span></h3><AchievementList /></section>
-      <section className="card"><h3>{t('投稿与评审')} <span className="h3sub">{t('每条投稿线一行，分数和质疑取最近一轮有评审的那一轮')}</span></h3><ReviewSummary units={mineUnits} /></section>
-    </>
-  );
-}

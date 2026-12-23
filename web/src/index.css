@@ -272,3 +272,23 @@ main[data-shell-title] [data-page-head="bare"],
 main[data-shell-title] [data-legacy] .top:not(:has(.crumb)):not(.crumb + .top):not(.card .top):not([role="dialog"] .top) > h2,
 main[data-shell-title] [data-legacy] .top:not(:has(.crumb)):not(.crumb + .top):not(.card .top):not([role="dialog"] .top) > div:first-child > h2,
 main[data-shell-title] [data-legacy] .top:not(:has(.crumb)):not(.crumb + .top):not(.card .top):not([role="dialog"] .top):has(> h2:only-child) { display: none; }
+
+/* 旧页面按同一套苹果规矩收敛（12-23）：实心朱红只给整页的主操作，行内按钮用淡朱红；表格放进白底圆角组；小标题与新页面一致；
+   完成不用绿色；手机上按钮不小于 44pt。只改样子，不改结构和办事的按钮 */
+@layer components {
+  main [data-legacy] .wb-sec { border-bottom: 0; padding: 20px 0 0; }
+  main [data-legacy] :is(.wb-sec, .card) > h3 { font-size: var(--zz-sub); font-weight: 600; color: var(--zz-label-2); letter-spacing: 0; }
+  main [data-legacy] :is(.wb-sec, .card) > h3 .h3sub { font-size: var(--zz-small); }
+  main [data-legacy] .lede { color: var(--zz-label-2); font-size: var(--zz-sub); }
+  main [data-legacy] .wb-sec > .scroll { background: var(--zz-surface); border-radius: 12px; box-shadow: 0 0 0 1px var(--zz-sep); padding: 0 14px; }
+  main [data-legacy] .wb-table thead th { border-bottom-width: 1px; border-color: var(--zz-sep); }
+  main [data-legacy] .wb-table tbody tr:last-child td { border-bottom: 0; }
+  main [data-legacy] :is(button.sm, .btn.sm):not(.ghost, .danger, [aria-pressed]) { background: var(--zz-sel); border-color: transparent; color: var(--brand); }
+  main [data-legacy] :is(button.sm, .btn.sm):not(.ghost, .danger, [aria-pressed]):hover:not(:disabled) { background: color-mix(in srgb, var(--brand) 20%, transparent); color: var(--brand); }
+  main [data-legacy] .tabs button[aria-pressed="true"] { background: var(--zz-sel); border-color: transparent; color: var(--brand); }
+  main [data-legacy] .b:is(.ok, .warn) { background: var(--zz-fill); color: var(--zz-label-2); }
+  @media (max-width: 767px) {
+    main [data-legacy] :is(button, .btn):not(td button, td .btn) { min-height: 44px; }
+    main [data-legacy] :is(td button, td .btn) { min-height: 36px; }
+  }
+}

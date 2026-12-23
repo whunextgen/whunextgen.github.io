@@ -16,11 +16,15 @@ import { FIN_ITEMS, FinItemPage } from './finance/ItemPage';
 import { FinOverview } from './finance/Overview';
 import { FinBudget } from './finance/Budget';
 import { FinPayslip } from './finance/Salary';
+import { NativeIterate } from './iterate/IteratePage';
+import { NativeOutcome } from './outcome/OutcomePage';
+import { NativeAgent } from './agent/AgentPage';
+import { NativeCourses } from './courses/CoursesPage';
 
 // 已改写成原生页面的地址（列在这里，供测试和说明）
 export const NATIVE_PAGES = ['/', '/unit/<编号>', '/account', '/tasks', '/tasks/<任务>', '/requests', '/requests/petty', '/requests/ask', '/req/<申请>', '/petty/<备用金>',
   '/research', '/topic/<课题>', '/token', '/council', '/seminar/<组>',
-  '/s-finance', '/budget-year', '/requests/school', '/funds', '/funds/<项目>', '/resource', '/staff/salary', '/salary'] as const;
+  '/s-finance', '/budget-year', '/requests/school', '/funds', '/funds/<项目>', '/resource', '/staff/salary', '/salary', '/iterate', '/outcome', '/agent', '/courses'] as const;
 
 export function nativePage(route: string, shell: ShellState): ReactNode | null {
   const { me, inTopic } = shell;
@@ -40,6 +44,10 @@ export function nativePage(route: string, shell: ShellState): ReactNode | null {
   if (r.current === '/council') return <NativeCouncil me={me} />;
   if (r.current === '/token') return <NativeToken me={me} />;
   if (r.current === '/s-finance') return <FinOverview me={me} />;
+  if (r.current === '/iterate') return <NativeIterate me={me} />;
+  if (r.current === '/outcome') return <NativeOutcome me={me} />;
+  if (r.current === '/agent') return <NativeAgent me={me} />;
+  if (r.current === '/courses') return <NativeCourses me={me} />;
   if (r.current === '/salary') return <FinPayslip />;
   return null;
 }

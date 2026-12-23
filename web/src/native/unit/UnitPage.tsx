@@ -23,7 +23,6 @@ import { UnitCluster, UnitToken, addDays, type UnitShare } from '../../token';
 import { BiweeklyHistory, ReportForm, aldineLinkOf, bwMissed, bwStage } from '../../pages/Biweekly';
 import { ProjectAllocs, ProjectAssets, ResReqList } from '../../pages/Project';
 import { ProjectStaffActs } from '../../pages/Projects';
-import { ObjectEvents } from '../../objectEvents';
 import { researchHref, topicHref } from '../../nav';
 import { go as navTo } from '../../bridge';
 import { t } from '../../i18n';
@@ -129,9 +128,7 @@ export function NativeUnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab:
     <BasicsCard unit={r} me={me} onChange={reload} onRoster={() => scrollToAnchor('sec-members')} />
     <Legacy><ProjectStaffActs me={me} r={r} onChange={reload} /></Legacy>
     <Members r={r} me={me} all={data.members} persons={data.persons} shares={data.shares} setAct={setAct} />
-    <div className="pt-4"><Legacy><UnitRecruit unit={r} me={me} onChange={reload} /></Legacy></div>
-    <GroupHead>{t('最近')}</GroupHead>
-    <Legacy><ObjectEvents kind="unit" id={r.id} /></Legacy>
+    {live && (lead || onPost(me) || !onRoster) && <div className="pt-4"><Legacy><UnitRecruit unit={r} me={me} onChange={reload} /></Legacy></div>}
   </div>;
 
   // ---------- 迭代：本期阶段稿、双周表、Aldine、迭代历史 ----------
@@ -160,7 +157,8 @@ export function NativeUnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab:
       </div>
     </section>
 
-    <section id="sec-biweekly" className="scroll-mt-28">
+    {/* 双周表只在登记日、本人能登记时出现；每期登没登在历史的格子里 */}
+    {!!bw?.can_fill && !!bw.open && <section id="sec-biweekly" className="scroll-mt-28">
       <GroupHead right={bw ? bw.filled ? t('本期已登记') : bw.open ? t('今天是登记日，尚未登记') : t('本期未登记') : undefined}>{t('双周表')}</GroupHead>
       {!bw ? <Group><GroupNone>{t('只有进行中的研究单元登记双周表。')}</GroupNone></Group> : <>
         <p className="mb-2 px-1 text-small text-muted-foreground">{t('双周表只在每期第一天（登记日）登记，当天 24:00 截止，不补登。一期算有推进须双周表、Aldine 提交、专题会讨论三项都满足，已结束的一期不满足即停滞。')}{bw.open ? t('今天是登记日，交上一期的结果和这一期的计划。') : t('下一个登记日是 {0}。', { 0: day(bw.register_day) })}{bw.last_stage ? t('最近写作进度：{0}。', { 0: bwStage(bw.last_stage) }) : ''}<Legacy>{bwMissed(bw)}</Legacy></p>
@@ -170,7 +168,7 @@ export function NativeUnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab:
           : bw.can_fill && !bw.filled ? <Group><GroupNone>{t('本期的登记日已过，不能补登。')}</GroupNone></Group> : null}
         {reps.length > 0 && !(bw.can_fill && bw.open) && <Legacy><BiweeklyHistory rows={reps.slice(0, 1)} /></Legacy>}
       </>}
-    </section>
+    </section>}
 
     {live ? <div className="pt-4"><Legacy><UnitIterate unit={r} me={me} /></Legacy></div> : null}
 
@@ -197,10 +195,6 @@ export function NativeUnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab:
         });
       })}</div>}
     </section>
-    {reps.length > 1 && <section className="scroll-mt-28">
-      <GroupHead right={`${reps.length} ${t('期')}`}>{t('历次双周表')}</GroupHead>
-      <Legacy><BiweeklyHistory rows={reps} /></Legacy>
-    </section>}
   </div>;
 
   // ---------- 里程碑：迭代时间线、成果、逐轮的投稿与评审、ARR 担保（旧组件；投稿也是里程碑） ----------
@@ -216,7 +210,7 @@ export function NativeUnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab:
     .sort((a, b) => b.at.localeCompare(a.at));
   const resource = <div>
     {live && <Legacy><UnitToken me={me} unit={r} /></Legacy>}
-    <section id="sec-grants" className="scroll-mt-28">
+    {grants.length > 0 && <section id="sec-grants" className="scroll-mt-28">
       <GroupHead right={t('用本研究单元的名义币换得的')}>{t('卡时和 API 额度')}</GroupHead>
       <Group>
         {grants.length === 0 ? <GroupNone>{t('还没有用名义币换过 GPU 卡时或 API 额度。')}</GroupNone> : (
@@ -226,15 +220,15 @@ export function NativeUnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab:
           </Table>
         )}
       </Group>
-    </section>
+    </section>}
     <div className="pt-4"><Legacy>
       {live && <UnitCluster me={me} unit={r} />}
       {live && (r.member || r.owner_id === me.id) && <UnitAsk me={me} unit={r} onDone={reload} />}
       <ProjectAllocs r={r} rows={data.allocs} setAct={setAct} hideEmpty />
-      <ProjectAssets r={r} rows={data.assets} inUnit />
+      <ProjectAssets r={r} rows={data.assets} inUnit hideEmpty />
       {data.resreqs.length > 0 && <ResReqList rows={[...data.resreqs].sort((a, b) => b.created_at.localeCompare(a.created_at))} sub={t('本研究单元的申领记录')} />}
     </Legacy></div>
-    {(lead || onPost(me)) && <Spend r={r} me={me} exec={data.uexec} reqs={data.reqs} onChange={reload} />}
+    {(lead || onPost(me)) && data.reqs.length > 0 && <Spend r={r} me={me} exec={data.uexec} reqs={data.reqs} onChange={reload} />}
   </div>;
 
   return (

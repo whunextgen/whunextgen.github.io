@@ -1,4 +1,3 @@
-import { courseAudience } from './lens';
 import { useState, type ReactNode } from 'react';
 import { rpc, useViews, type Me, type PeoplePick } from './api';
 import { ActionDialog, Badge, Empty, Loading, day, today, type Field } from './ui';
@@ -15,7 +14,7 @@ interface SnapX extends Snapshot { title: string | null }
 // 0450：质疑的入队申请（负责人看全部，申请人看自己的）
 interface QueryJoinAsk { query_id: string; user_id: string; user_name: string; note: string | null; asked_at: string }
 interface ReviewNote { id: string; snapshot_id: string; author_name: string; day: string; body: string; adopted_at: string | null }
-interface Course { code: string; name: string; audience: string; audience_label: string; seq: number; intro: boolean; is_new: boolean; sessions: number; last_on: string | null; mine_done: boolean }
+export interface Course { code: string; name: string; audience: string; audience_label: string; seq: number; intro: boolean; is_new: boolean; sessions: number; last_on: string | null; mine_done: boolean }
 const PITCH: Record<Pitch['status'], [string, string]> = { pending: ['warn', t('待接收')], accepted: ['ok', t('接收讨论')], declined: ['', t('未接收')], closed: ['', t('讨论结束')] };
 const QST: Record<Query['status'], [string, string]> = { open: ['warn', t('未回应')], resolved: ['ok', t('已回应')], again: ['', t('再次提出')] };
 // 本人稿件并入研究单元的那几份（0304）带着原来的说明（开题稿、综述），一并写出
@@ -186,44 +185,3 @@ export function SeminarPage({ code }: { code: string }) {
   );
 }
 
-// ---------- 训练课程 ----------
-export function CoursesPage({ me }: { me: Me }) {
-  const { data, error, reload } = useViews<{ courses: Course[]; people: PeoplePick[] }>({ courses: ['course'], people: ['people_pick'] });
-  const [act, setAct] = useState<Act | null>(null);
-  const [allC, setAllC] = useState(false);
-  if (!data) return <Loading error={error} />;
-  const hr = me.perms?.includes('people.manage') || me.role === 'director';
-  const people = [...data.people].sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((p): [string, string] => [p.id, p.name]);
-  const aud = courseAudience(me);   // 按身份只列本人的课，其他身份的点开看
-  const groups: [string, string][] = [['intern', t('Intern（RI）')], ['assistant', t('Assistant（RA）')], ['researcher', 'Researcher']];
-  return (
-    <div className="wb">
-      <div className="top"><h2>{t('课程')}</h2></div>
-      <p className="lede">{t('课程为完成任务提供方法上的支持，按身份开设，自愿参加。除 Intern 的三项入门训练外，课程不是取得身份的条件。入门训练（T101、T102、T103）按签到出勤由中台自动认定。')}</p>
-      {groups.filter(([k]) => hr || allC || !aud || k === aud).map(([k, n]) => { const rows = data.courses.filter((c) => c.audience === k).sort((a, b) => a.seq - b.seq); return (
-        <section className="wb-sec" key={k}>
-          <h3>{tn('面向 {n}', { n })} <span className="h3sub">{rows.length} {t('门')}</span></h3>
-          <div className="scroll"><table className="wb-table">
-            <thead><tr><th>{t('课程')}</th><th className="r">{t('已开')}</th><th>{t('最近一次')}</th><th>{t('本人')}</th>{hr && <th />}</tr></thead>
-            <tbody>{rows.map((c) => <tr key={c.code}><td><span className="mono">{c.code}</span> {c.name}{c.intro && <> <Badge tone="warn">{t('入门训练')}</Badge></>}{c.is_new && <span className="sub2">{t('新设')}</span>}</td>
-              <td className="r">{c.sessions} {t('次')}</td><td>{c.last_on ? day(c.last_on) : '—'}</td><td>{c.mine_done ? <Badge tone="ok">{t('已完成')}</Badge> : <span className="sub2">—</span>}</td>
-              {hr && <td className="r"><button className="ghost sm" onClick={() => setAct({ title: t('登记出勤：{code} {name}', { code: c.code, name: c.name }), label: t('登记'),
-                hint: t('课没在正则开、事后补登的用这里。授课币记给讲者。'),
-                fields: [{ name: 'on', label: t('日期'), type: 'date', value: today() }, { name: 'speaker', label: t('讲者'), options: people, required: false, value: '' },
-                  { name: 'present', label: t('签到了的人'), type: 'multi', options: people, value: '' }],
-                run: (v) => rpc('record_training', { course: c.code, on: v.on, present: v.present.split(',').filter(Boolean), leave: null, speaker: v.speaker || null }) })}>{t('登记出勤')}</button>
-                <button className="ghost sm" onClick={() => setAct({ title: t('排课：{code} {name}', { code: c.code, name: c.name }), label: t('排期'),
-                  hint: t('排期后写到中心日历上；到点正则自动开课、发签到通知，签到即记课程出勤。讲者可以现在写，也可以开课前在下面的排期里写。'),
-                  fields: [{ name: 'on', label: t('日期（北京时间）'), type: 'date', value: '' }, { name: 'time', label: t('开始时间（北京时间）'), type: 'time', value: '' },
-                    { name: 'minutes', label: t('时长（分钟）'), type: 'number', value: '120' }, { name: 'theme', label: t('本次内容（选填，空着即课程名）'), required: false, value: '' },
-                    { name: 'speaker', label: t('讲者（选填）'), options: people, required: false, value: '' }, { name: 'note', label: t('说明（选填）'), type: 'area', required: false, value: '' }],
-                  run: async (v) => { const id = await rpc('schedule_session', { kind: 'training', seminar: c.code, on: v.on, time: v.time, minutes: v.minutes, cfp_on: null, cfp_time: null, theme: v.theme || null, note: v.note || null });
-                    if (v.speaker && typeof id === 'string') await rpc('set_session_speaker', { session: id, user: v.speaker, name: null }); } })}>{t('排课')}</button></td>}</tr>)}</tbody>
-          </table></div>
-        </section>); })}
-      {!hr && !!aud && <button className="ghost sm" onClick={() => setAllC(!allC)}>{allC ? t('只看我的课程') : t('看其他身份的课程')}</button>}
-      <SessionList kind="training" canSchedule={false} title={t('课程排期')} />
-      {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} danger={act.danger} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
-    </div>
-  );
-}

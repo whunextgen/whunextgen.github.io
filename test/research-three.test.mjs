@@ -56,7 +56,7 @@ function load(file) {
   return module.exports;
 }
 const nav = load(path.join(SRC, 'nav.ts'));
-const { ResearchDir, MilestonesPage, RESEARCH_TAB_NAMES, OUTCOME_LINKS } = load(path.join(SRC, 'pages/Research.tsx'));
+const { ResearchDir, RESEARCH_TAB_NAMES } = load(path.join(SRC, 'pages/Research.tsx'));
 const { UnitPage, UnitMine } = load(path.join(SRC, 'pages/Unit.tsx'));
 const { ApplyPage } = load(path.join(SRC, 'pages/Apply.tsx'));
 const { MyHome } = load(path.join(SRC, 'pages/MyHome.tsx'));
@@ -226,7 +226,7 @@ for (const r of ['/apply', '/apply?x=1', '/iterate', '/iterate/submit', `/iterat
   assert.equal(movedRoute(r), null, `${r} 不跳`); n++;
 }
 assert.ok(/location\.replace\(`#\$\{moved\}`\)/.test(main), '旧地址用 location.replace 换，不留历史'); n++;
-assert.ok(main.includes("current === '/outcome' ? <MilestonesPage") && !main.includes("current === '/milestones'") && !main.includes("current === '/select'") && !main.includes("current === '/biweekly'"), '成果在 #/outcome；双选、双周表、里程碑不再单独成页'); n++;
+assert.ok(readFileSync('web/src/native/registry.tsx', 'utf8').includes("r.current === '/outcome') return <NativeOutcome") && !main.includes("current === '/milestones'") && !main.includes("current === '/select'") && !main.includes("current === '/biweekly'"), '成果在 #/outcome；双选、双周表、里程碑不再单独成页'); n++;
 // 站内链接不再指向旧地址（注释不算）
 const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(`${d}/${e.name}`) : /\.tsx?$/.test(e.name) ? [`${d}/${e.name}`] : []);
 const code = (f) => readFileSync(f, 'utf8').split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
@@ -243,12 +243,12 @@ for (const r of [/研究单元申请待同意\/, '研究单元申请待同意', 
 assert.ok(worker.includes('`${origin}/#/research/apply/${body.act.unit}`') && worker.includes("#/unit/${row.project_id && /^[0-9a-f-]{36}$/.test(row.project_id) ? row.project_id : 'mine'}/biweekly"), '卡片直达申请那一笔；双周表任务直达单元'); n++;
 
 // ---------- 七、成果页 ----------
-FIX = await fixFor(M);
-s = html(h(MilestonesPage, { me: ME.成员 }));
-assert.ok(s.includes('<h2>成果</h2>') && s.includes('id="sec-outcome-links"'), '成果页页首「从这里办」'); n++;
-for (const [href, label] of [['#/promotion', '组内宣传'], ['#/paper-post', '论文支持'], ['#/parallel-report', '平行投稿报备']]) { assert.ok(s.includes(`<a href="${href}">${label}</a>`), `成果页有「${label}」入口`); n++; }
-assert.deepEqual(OUTCOME_LINKS.map(([href]) => href), ['#/promotion', '#/paper-post', '#/parallel-report']); n++;
-assert.ok(s.includes('最近的里程碑') && s.includes('投稿与评审'), '投稿、录用、发表照旧'); n++;
+// 12-23 重做成新样式：里程碑、成果、评审三段；「从这里办」撤掉，宣传和论文在边栏，平行投稿报备在投稿那个点上
+const outcome = readFileSync('web/src/native/outcome/OutcomePage.tsx', 'utf8');
+for (const l of ['里程碑', '成果', '评审', '登记投稿']) { assert.ok(outcome.includes(`t('${l}')`), `成果页有「${l}」`); n++; }
+assert.ok(/rpc\('submission_save', \{ id: null/.test(outcome), '登记投稿走原来的办理'); n++;
+assert.ok(!outcome.includes('从这里办'), '不再有「从这里办」'); n++;
+assert.ok(readFileSync('web/src/milestones.tsx', 'utf8').includes('#/parallel-report'), '平行投稿报备从投稿点进'); n++;
 assert.equal(execFileSync('git', ['diff', '--name-only', 'HEAD', '--', 'web/src/pages/Promotion.tsx', 'worker/src/promotion.ts', 'test/promotion.test.mjs'], { encoding: 'utf8' }).trim(), '', '组内宣传的代码不动'); n++;
 for (const f of ['web/src/pages/PaperPost.tsx', 'web/src/pages/ParallelReport.tsx', 'web/src/milestones.tsx']) { assert.ok(readFileSync(f, 'utf8').includes('href="#/outcome"'), `${f} 链到成果`); n++; }
 
@@ -265,6 +265,6 @@ for (const [k, me] of Object.entries(ME)) {
   }
 }
 const en = readFileSync('web/src/i18n-en.ts', 'utf8');
-for (const l of ['目录', '双选', '研究单元申请', '研究目录', '迭代', '成果', '从这里办', '组内宣传', '论文支持', '平行投稿报备']) { assert.ok(en.includes(`\n  ${JSON.stringify(l)}:`), `英文词典里少了「${l}」`); n++; }
+for (const l of ['目录', '双选', '研究单元申请', '研究目录', '迭代', '成果', '组内宣传', '论文支持', '平行投稿报备']) { assert.ok(en.includes(`\n  ${JSON.stringify(l)}:`), `英文词典里少了「${l}」`); n++; }
 
 console.log(`research-three：${n} 项断言全部通过`);
