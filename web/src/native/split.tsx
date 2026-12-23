@@ -42,7 +42,7 @@ export function SplitView({ items, sections, value, label, top, head, children }
   return (
     <div className="mx-auto grid max-w-[1320px] grid-cols-[minmax(210px,3fr)_minmax(0,8fr)] items-start gap-6 pt-4 pb-8 xl:gap-8">
       {/* 名单长的（分段的）自己滚动，选中的人始终在右边 */}
-      <nav aria-label={label} className={cn('sticky top-17 space-y-0.5', sections && 'max-h-[calc(100dvh-5.5rem)] space-y-4 overflow-y-auto p-1 pr-2')}>
+      <nav aria-label={label} className={cn('sticky top-17 space-y-0.5', sections && 'max-h-[calc(100dvh-5.5rem-var(--split-above,0rem))] space-y-4 overflow-y-auto p-1 pr-2')}>
         {head}
         {sections ? sections.map((s) => <section key={s.label} className="space-y-0.5">{title(s)}{s.items.length ? s.items.map(line) : <p className="px-3.5 py-2 text-sub text-muted-foreground">{s.empty}</p>}</section>) : items.map(line)}
       </nav>
@@ -111,11 +111,11 @@ export const Btn = ({ children, onClick, href, disabled }: { children: ReactNode
 
 // 同一件事有几种办法：一个按钮，按下去选；办不了的那一种写明原因
 export interface MenuAct { label: string; sub?: ReactNode; onClick?: () => void; disabled?: boolean }
-export function MenuButton({ label, acts }: { label: string; acts: MenuAct[] }) {
+export function MenuButton({ label, acts, primary }: { label: string; acts: MenuAct[]; primary?: boolean }) {
   if (!acts.length) return null;
   return (
     <DropdownMenu modal={false}>
-      <DropdownMenuTrigger asChild><Button type="button" variant="secondary">{label}<ChevronDown aria-hidden /></Button></DropdownMenuTrigger>
+      <DropdownMenuTrigger asChild>{primary ? <Button type="button" data-primary-action="" className="h-8 rounded-full px-4">{label}<ChevronDown aria-hidden /></Button> : <Button type="button" variant="secondary">{label}<ChevronDown aria-hidden /></Button>}</DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-auto max-w-80 min-w-52">
         {acts.map((a) => <DropdownMenuItem key={a.label} disabled={a.disabled} onSelect={a.onClick} className="px-2.5 py-2">
           <span><span className="block text-body">{a.label}</span>{a.sub && <span className="block text-small text-muted-foreground">{a.sub}</span>}</span>

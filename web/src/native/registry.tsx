@@ -45,7 +45,7 @@ export function nativePage(route: string, shell: ShellState): ReactNode | null {
   if (r.itemR && r.current === `/${r.itemR.item}` && FIN_ITEMS.includes(r.itemR.item)) return <FinItemPage me={me} inTopic={inTopic} {...r.itemR} />;
   if (r.itemR && r.current === `/${r.itemR.item}`) return <NativeItemPage me={me} inTopic={inTopic} {...r.itemR} />;
   if (r.current === '/research') return <NativeResearch me={me} {...(researchRoute(route) ?? { tab: 'dir', arg: '' })} />;
-  if (r.current === '/decide') return <NativeDecide key={r.arg} me={me} arg={r.arg} />;
+  if (r.current === '/decide') return <NativeDecide me={me} arg={route.split('?')[0].replace(/^\/decide\/?/, '')} />;
   if (r.current === '/arrange') return <NativeArrange id={r.arg} />;
   if (r.current === '/token') return <NativeToken me={me} />;
   if (r.current === '/s-finance') return <FinOverview me={me} />;

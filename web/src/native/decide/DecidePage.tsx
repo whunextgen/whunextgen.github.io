@@ -1,18 +1,24 @@
 // 决定：原来要联席会议表决的事项，提交后都在这里由中心负责人同意或退回（0713）；同意即生效，退回须写理由。
+// 电脑上分栏：左边是列表，右边直接是这一件；手机上先是列表，点一件进入一页。填写和确认才弹窗。
+// 地址：/decide（待办的一栏）、/decide/<编号>（一件，编号也可以是所指的对象）、/decide/done|mine|check|special|history[/<编号>]。
 // 退组先谈一次 1v1、登记后才有「同意」；预算调整先由财务核对经费来源（「待核对」一栏），通过后才到中心负责人（0715）。
 // 中心负责人看全部；财务看预算调整；其他人看自己提交的。以前的决议和中心负责人特批的记录，人人可读
-import { useState } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { rpc, useViews, type Me } from '../../api';
 import { can, day, today } from '../../ui';
 import { go } from '../../bridge';
-import { catLabel, motionNo, motionStatus, type Motion } from '../../motion';
+import { MotionPage, catLabel, motionNo, motionStatus, type Motion } from '../../motion';
 import { yearHref } from '../../nav';
+import { Button } from '@/components/ui/button';
+import { Legacy } from '@/components/legacy';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { useToolbar } from '@/app/Toolbar';
 import { bjAt } from '../../mainTask';
 import { t } from '../../i18n';
-import { Empty, Loading, notify } from '../kit';
-import { Group } from '../group';
-import { ActHost, DetailSheet, ListPage, NavRow, PageSegs, Primary, type ListAct, type SheetAct } from '../list';
+import { Loading, notify } from '../kit';
+import { ActHost, PageSegs, Primary, type ListAct } from '../list';
+import { Blank, Btn, Facts, MenuButton, PageScope, PaneHead, SectionHead, SplitView, type Fact, type MenuAct, type PageInfo, type PaneItem, type PaneSection } from '../split';
+import { materialOf } from './material';
 
 export interface Decision { id: string; seq: number; kind: string; kind_label: string; ref_id: string; ref_year: number | null; title: string; body: string; proposer_name: string | null; mine: boolean;
   status: 'open' | 'approved' | 'returned' | 'withdrawn'; note: string | null; decided_by_name: string | null; decided_at: string | null; created_at: string;
@@ -22,11 +28,30 @@ interface Special { id: string; seq: number; kind: 'tier' | 'biweekly'; project_
   tier_name: string | null; tier_amount: string | null; reason: string; approved_by_name: string | null; approved_at: string }
 type Seg = 'check' | 'todo' | 'done' | 'mine' | 'special' | 'history';
 const ST: Record<Decision['status'], string> = { open: t('待决定'), approved: t('已同意'), returned: t('已退回'), withdrawn: t('已撤下') };
+// 材料之外还有内容的页面；退组、立项的材料已经在右边，不再给链接
+const LINK: Record<string, string> = { project_end: t('看研究单元或课题'), period_report: t('看课题'), fixed_change: t('看课题'), admission: t('看加入申请'), term_review: t('看考核记录'), assist_removal: t('看轮转记录') };
+const SEGS: Seg[] = ['check', 'todo', 'done', 'mine', 'special', 'history'];
 const isId = (x: string) => /^[0-9a-f-]{36}$/.test(x);
 
+// 同意之后会怎样，一句话，写在确认框里
+const effectOf = (d: { kind?: string; title: string; needs_talk?: boolean }): string => {
+  switch (d.kind) {
+    case 'unit': return t('同意即成立这个研究单元。');
+    case 'tier': return t('同意即按申请的档次定档。');
+    case 'fixed_change': return t('同意即调整核定数；调增部分另行下达，调减部分超额下达的自动收回。');
+    case 'period_report': return t('同意即记为这一期的复盘结论。');
+    case 'project_end': return /^(终止|结项)课题/.test(d.title) ? t('同意即停用课题和下属研究单元；预算行和经费卡由财务收尾。') : t('同意即停用研究单元；成员可以由中心负责人安排到其他研究单元。');
+    case 'admission': return t('同意即建立人员档案。');
+    case 'term_review': return d.needs_talk ? t('同意即办理离开。') : t('同意即按这个结论办结考核。');
+    case 'removal': return t('同意即办理离开。');
+    case 'assist_removal': return t('同意即移出助理岗名单，不再参加议题轮转。');
+    case 'post_removal': return t('同意即免去这个岗位。');
+    default: return t('同意后立即生效。');
+  }
+};
 // 同意、退回：首页的待办和这一页共用
-export const decideActs = (d: { id: string; title: string }): ListAct[] => [
-  { title: t('同意：{0}', { 0: d.title }), submitLabel: t('同意'), hint: t('同意后立即生效。'), fields: [{ name: 'note', label: t('说明'), type: 'area', required: false }], run: (v) => rpc('decide_center', { id: d.id, accept: true, note: v.note || null }) },
+export const decideActs = (d: { id: string; title: string; kind?: string; needs_talk?: boolean }): ListAct[] => [
+  { title: t('同意：{0}', { 0: d.title }), submitLabel: t('同意'), hint: effectOf(d), fields: [{ name: 'note', label: t('说明'), type: 'area', required: false }], run: (v) => rpc('decide_center', { id: d.id, accept: true, note: v.note || null }) },
   { title: t('退回：{0}', { 0: d.title }), submitLabel: t('退回'), fields: [{ name: 'note', label: t('理由（提交人看得到）'), type: 'area' }], run: (v) => rpc('decide_center', { id: d.id, accept: false, note: v.note }) }];
 
 const talkAct = (d: Decision): ListAct => ({ title: t('登记 1v1'), submitLabel: t('登记'), hint: t('退组前和本人谈一次。纪要只有你和本人看得到。'),
@@ -35,78 +60,133 @@ const talkAct = (d: Decision): ListAct => ({ title: t('登记 1v1'), submitLabel
 
 export function NativeDecide({ me, arg }: { me: Me; arg: string }) {
   const director = me.role === 'director';
-  const { data, error, reload } = useViews<{ d: Decision[]; ms: Motion[]; sp: Special[]; info: { am_voter: boolean }[]; targets: { id: string; code: string; name: string; layer: string; owner_name: string | null }[];
+  const { data, error, reload } = useViews<{ d: Decision[]; ms: Motion[]; sp: Special[]; fc: { id: string; project_id: string; amount_from: string; amount_to: string }[]; info: { am_voter: boolean }[]; targets: { id: string; code: string; name: string; layer: string; owner_name: string | null }[];
     persons: { id: string; name: string; rank_label: string }[]; st: { id: string; code: string; name: string; layer: string }[]; tiers: { id: string; year: number; name: string; amount: string; slots: number }[]; cards: { id: string; card_no: string; name: string; status: string }[]; funds: { id: string; name: string; status: string }[] }>({
-    d: ['center_decision'], ms: ['council_motion'], sp: ['special_approval'], info: ['council_info'], targets: ['council_targets'], persons: ['council_people'], st: ['special_targets'], tiers: ['budget_tier'], cards: ['card_pick'], funds: ['fund_project'] });
-  const [seg, setSeg] = useState<Seg>(arg === 'history' ? 'history' : arg === 'special' ? 'special' : director ? 'todo' : can(me, 'budget.compile') ? 'check' : 'mine');
-  const [open, setOpen] = useState(isId(arg) ? arg : '');
-  const [sheet, setSheet] = useState<'propose' | 'special' | null>(null);
-  const [act, setAct] = useState<ListAct | null>(null);
-  const voter = director || !!data?.info[0]?.am_voter;
-  const todo = (data?.d ?? []).filter((x) => x.can_decide && x.status === 'open').sort((a, b) => a.created_at.localeCompare(b.created_at));
-  const checks = (data?.d ?? []).filter((x) => x.can_check).sort((a, b) => a.created_at.localeCompare(b.created_at));
-  const onSpecial = seg === 'special' && director;
-  useToolbar({ status: director && data ? (todo.length ? t('{0} 项待决定', { 0: todo.length }) : t('没有待决定的事项')) : checks.length ? t('{0} 项待核对', { 0: checks.length }) : undefined,
-    primary: onSpecial ? <Primary onClick={() => setSheet('special')}>{t('特批')}</Primary> : voter ? <Primary onClick={() => setSheet('propose')}>{t('提议')}</Primary> : undefined }, [todo.length, checks.length, voter, onSpecial, !!data]);
-  if (!data) return <Loading error={error} rows={5} />;
-
+    d: ['center_decision'], ms: ['council_motion'], sp: ['special_approval'], fc: ['fixed_change'], info: ['council_info'], targets: ['council_targets'], persons: ['council_people'], st: ['special_targets'], tiers: ['budget_tier'], cards: ['card_pick'], funds: ['fund_project'] });
+  const mobile = useIsMobile();
+  const [act, setAct] = useState<{ a: ListAct; next?: boolean } | null>(null);   // next：办完这一件，选中下一件
+  const [page, setPage] = useState<PageInfo | null>(null);
+  useEffect(() => { window.scrollTo(0, 0); }, [arg]);
+  const [a0 = '', a1 = ''] = arg.split('/');
+  const named = SEGS.find((x) => x === a0), id = named ? a1 : a0;
+  const d = data?.d ?? [], old = (a: Decision, b: Decision) => a.created_at.localeCompare(b.created_at), late = (a: Decision, b: Decision) => (b.decided_at ?? b.created_at).localeCompare(a.decided_at ?? a.created_at);
+  const todo = d.filter((x) => x.can_decide && x.status === 'open').sort(old), checks = d.filter((x) => x.can_check).sort(old);
+  const checker = !director && can(me, 'budget.compile'), base: Seg = director ? 'todo' : checker ? 'check' : 'mine';
   // 地址里的编号可以是这一项，也可以是所指的对象（加入申请、学期考核）
-  const cur = open ? data.d.find((x) => x.id === open) ?? data.d.filter((x) => x.ref_id === open).sort((a, b) => b.seq - a.seq)[0] : undefined;
-  const checker = !director && can(me, 'budget.compile');
-  const rows = data.d.filter((x) => (seg === 'check' ? x.can_check : seg === 'mine' ? x.mine : seg === 'todo' ? x.can_decide && x.status === 'open' : seg === 'done' ? !(x.can_decide && x.status === 'open') : true))
-    .sort((a, b) => (seg === 'todo' || seg === 'check' ? a.created_at.localeCompare(b.created_at) : (b.decided_at ?? b.created_at).localeCompare(a.decided_at ?? a.created_at)));
-  const past = data.ms.filter((m) => m.mtype === 'main' || m.mtype === 'inquiry').sort((a, b) => b.seq - a.seq);
-  const specials = [...data.sp].sort((a, b) => b.seq - a.seq);
-  const segs: [Seg, string][] = [...(checker || checks.length ? [['check', t('待核对')]] as [Seg, string][] : []), ...(director ? [['todo', t('待决定')], ['done', t('已办结')]] as [Seg, string][] : [['mine', t('我提交的')]] as [Seg, string][]),
-    ...(director || specials.length ? [['special', t('特批')]] as [Seg, string][] : []), ['history', t('历史决议')]];
+  const at = id && named !== 'special' && named !== 'history' ? d.find((x) => x.id === id) ?? d.filter((x) => x.ref_id === id).sort((a, b) => b.seq - a.seq)[0] : undefined;
+  const seg: Seg = named ?? (!at ? base : director ? (at.can_check ? 'check' : at.status === 'open' ? 'todo' : 'done') : at.mine && !at.can_check ? 'mine' : checker ? 'check' : 'mine');
+  const past = (data?.ms ?? []).filter((m) => m.mtype === 'main' || m.mtype === 'inquiry').sort((a, b) => b.seq - a.seq), specials = [...(data?.sp ?? [])].sort((a, b) => b.seq - a.seq);
+  const mine = d.filter((x) => x.mine).sort(late), done = d.filter((x) => x.status !== 'open').sort(late), later = d.filter((x) => x.status === 'open' && !x.can_decide && !x.can_check).sort(old), checked = d.filter((x) => x.kind === 'fixed_change' && !x.can_check && !x.mine && (!!x.fund_check || x.status !== 'open')).sort(late);
+  // 电脑上不带编号的地址显示这一栏的第一件；手机上停在列表
+  const first = <T,>(xs: T[]) => (id || mobile ? undefined : xs[0]);
+  const cur = at ?? (seg === 'todo' ? first([...todo, ...later]) : seg === 'check' ? first([...checks, ...checked]) : seg === 'done' ? first(done) : seg === 'mine' ? first(mine) : undefined);
+  const sp = seg === 'special' ? specials.find((x) => x.id === id) ?? first(specials) : undefined;
+  const mo = seg === 'history' ? (data?.ms ?? []).find((x) => x.id === id) ?? first(past) : undefined;
+  const atList = mobile && !id, listHref = `#/decide${seg === base ? '' : `/${seg}`}`, voter = director || !!data?.info[0]?.am_voter;
   const wait = (x: Decision) => (x.status !== 'open' ? ST[x.status] : x.ready ? (x.needs_talk && director && !x.talk_on ? t('待 1v1') : ST.open) : x.kind === 'fixed_change' ? t('等财务核对') : t('等课题负责人同意'));
 
-  const proposeActs: SheetAct[] = [
-    { label: t('终止或结项'), onClick: () => setAct({ title: t('提议终止或结项'), submitLabel: t('提交'), hint: t('由中心负责人决定。研究单元同意即停用；课题连同下属研究单元停用，预算行和经费卡由财务收尾。'),
-      fields: [{ name: 'p', label: t('研究单元或课题'), options: [...data.targets].sort((a, b) => a.code.localeCompare(b.code)).map((x): [string, string] => [x.id, `${x.code} ${x.name}${x.owner_name ? t('（{0}）', { 0: x.owner_name }) : ''}`]) },
-        { name: 'k', label: t('类别'), options: [['close', t('结项：工作完成')], ['end', t('终止：不再继续')]] }, { name: 'r', label: t('理由'), type: 'area' }],
-      run: (v) => rpc('propose_project_end', { project: v.p, kind: v.k, reason: v.r }) }) },
-    { label: t('建议退组'), onClick: () => setAct({ title: t('建议退组'), submitLabel: t('提交'), danger: true, hint: t('由中心负责人决定。中心负责人先和本人谈一次 1v1，同意即办理离开。'),
-      fields: [{ name: 'p', label: t('成员'), options: [...data.persons].sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((x): [string, string] => [x.id, t('{name}（{rank_label}）', { name: x.name, rank_label: x.rank_label })]) }, { name: 'r', label: t('依据'), type: 'area' }],
-      run: (v) => rpc('propose_removal', { person: v.p, reason: v.r }) }) }];
-  const opt = (layer: string) => data.st.filter((x) => x.layer === layer).sort((a, b) => a.code.localeCompare(b.code)).map((x): [string, string] => [x.id, `${x.code} ${x.name}`]);
-  const reason = { name: 'r', label: t('理由（在全员群通报）'), type: 'area' as const };
-  const specialActs: SheetAct[] = [
-    { label: t('特批课题档次'), onClick: () => setAct({ title: t('特批课题档次'), submitLabel: t('特批'), hint: t('直接定当年档次，占该档次的名额；年度预算已下达的，同时下达课题当年额度。'),
-      fields: [{ name: 'p', label: t('课题'), options: opt('big') }, { name: 't', label: t('档次'), options: [...data.tiers].sort((a, b) => b.year - a.year || Number(a.amount) - Number(b.amount)).map((x): [string, string] => [x.id, t('{year} 年度 {name}，{0} 元，{slots} 个名额', { year: x.year, name: x.name, 0: Number(x.amount).toLocaleString('zh-CN'), slots: x.slots })]) }, reason],
-      run: (v) => rpc('special_tier', { project: v.p, year: data.tiers.find((x) => x.id === v.t)?.year, tier: v.t, reason: v.r }) }) },
-    { label: t('特批双周表登记'), onClick: () => setAct({ title: t('特批双周表登记'), submitLabel: t('特批'), hint: t('准许该研究单元在本期登记日之外登记本期的双周表，并从本期起计登记。'),
-      fields: [{ name: 'p', label: t('研究单元'), options: opt('paper') }, reason], run: (v) => rpc('special_biweekly', { unit: v.p, reason: v.r }) }) }];
-
   // 财务核对：写明经费来源，通过后才到中心负责人
-  const sources: [string, string][] = [...data.cards.filter((c) => c.status === 'active').map((c): [string, string] => { const s = t('经费卡 {0}', { 0: `${c.card_no} ${c.name}` }); return [s, s]; }),
-    ...data.funds.filter((f) => f.status === 'active').map((f): [string, string] => { const s = t('项目 {0}', { 0: f.name }); return [s, s]; })];
+  const sources: [string, string][] = [...(data?.cards ?? []).filter((c) => c.status === 'active').map((c): [string, string] => { const s = t('经费卡 {0}', { 0: `${c.card_no} ${c.name}` }); return [s, s]; }),
+    ...(data?.funds ?? []).filter((f) => f.status === 'active').map((f): [string, string] => { const s = t('项目 {0}', { 0: f.name }); return [s, s]; })];
   const checkActs = (x: Decision): ListAct[] => [
     { title: t('核对通过：{0}', { 0: x.title }), submitLabel: t('核对通过'), hint: t('写明这笔钱从哪里出，通过后送中心负责人决定。'),
       fields: [sources.length ? { name: 's', label: t('经费来源'), options: sources } : { name: 's', label: t('经费来源（经费卡或项目）') }, { name: 'n', label: t('说明'), type: 'area', required: false }],
       run: (v) => rpc('check_fixed_change', { id: x.ref_id, ok: true, source: v.s, note: v.n || null }) },
     { title: t('退回：{0}', { 0: x.title }), submitLabel: t('退回'), fields: [{ name: 'n', label: t('理由（提交人看得到）'), type: 'area' }], run: (v) => rpc('check_fixed_change', { id: x.ref_id, ok: false, source: null, note: v.n }) }];
-  const acts = (x: Decision): SheetAct[] => [
-    ...(x.can_check ? checkActs(x).map((a) => ({ label: a.submitLabel!, onClick: () => setAct(a) })) : []),
-    ...(x.can_decide && x.status === 'open' ? (x.needs_talk && !x.talk_on ? [talkAct(x), decideActs(x)[1]] : decideActs(x)).map((a) => ({ label: a.submitLabel === t('登记') ? a.title : a.submitLabel!, onClick: () => setAct(a) })) : []),
-    ...(x.can_decide && x.status === 'open' && x.kind === 'tier' ? [{ label: t('改定其他档次'), href: yearHref(x.ref_year, '03') }] : []),
-    ...(x.ref_link ? [{ label: t('看材料'), href: x.ref_link }] : []),
-    ...(x.from_motion ? [{ label: t('原议题（第 {0} 号）', { 0: x.from_motion_seq ?? '' }), href: `#/motion/${x.from_motion}` }] : [])];
+  // 这一件能办的：一个主操作、一个退回，放在工具栏里，滚动时一直看得到。没谈 1v1 的退组，主操作是登记
+  const pair = !cur ? undefined : cur.can_check ? checkActs(cur) : cur.can_decide && cur.status === 'open' ? [cur.needs_talk && !cur.talk_on ? talkAct(cur) : decideActs(cur)[0], decideActs(cur)[1]] : undefined;
+  const talk = !!cur && !cur.can_check && cur.needs_talk && !cur.talk_on;
+  const buttons = pair && <div className="flex items-center gap-2">
+    <Button type="button" variant="secondary" className="glass h-8 rounded-full px-4" onClick={() => setAct({ a: pair[1], next: true })}>{t('退回')}</Button>
+    <Primary onClick={() => setAct({ a: pair[0], next: !talk })}>{talk ? pair[0].title : pair[0].submitLabel}</Primary></div>;
+  const form = (a: ListAct) => setAct({ a });
+  const specialActs = (): MenuAct[] => {
+  if (!data) return [];
+  const opt = (layer: string) => data.st.filter((x) => x.layer === layer).sort((a, b) => a.code.localeCompare(b.code)).map((x): [string, string] => [x.id, `${x.code} ${x.name}`]);
+  const reason = { name: 'r', label: t('理由（在全员群通报）'), type: 'area' as const };
+  return [
+    { label: t('特批课题档次'), onClick: () => form({ title: t('特批课题档次'), submitLabel: t('特批'), hint: t('直接定当年档次，占该档次的名额；年度预算已下达的，同时下达课题当年额度。'),
+      fields: [{ name: 'p', label: t('课题'), options: opt('big') }, { name: 't', label: t('档次'), options: [...data.tiers].sort((a, b) => b.year - a.year || Number(a.amount) - Number(b.amount)).map((x): [string, string] => [x.id, t('{year} 年度 {name}，{0} 元，{slots} 个名额', { year: x.year, name: x.name, 0: Number(x.amount).toLocaleString('zh-CN'), slots: x.slots })]) }, reason],
+      run: (v) => rpc('special_tier', { project: v.p, year: data.tiers.find((x) => x.id === v.t)?.year, tier: v.t, reason: v.r }) }) },
+    { label: t('特批双周表登记'), onClick: () => form({ title: t('特批双周表登记'), submitLabel: t('特批'), hint: t('准许该研究单元在本期登记日之外登记本期的双周表，并从本期起计登记。'),
+      fields: [{ name: 'p', label: t('研究单元'), options: opt('paper') }, reason], run: (v) => rpc('special_biweekly', { unit: v.p, reason: v.r }) }) }];
+  };
+  // 办完跳到下一件、从首页直接打开的：选中的一行滚到列表中间（只滚列表，不动整页）
+  useEffect(() => {
+    const a = cur && !mobile ? document.querySelector<HTMLElement>(`nav a[aria-current="page"][href$="${cur.id}"]`) : null, box = a?.closest('nav');
+    if (!a || !box) return;
+    const r = a.getBoundingClientRect(), b = box.getBoundingClientRect(), end = Math.min(b.bottom, window.innerHeight);
+    if (r.top < b.top || r.bottom > end) box.scrollTop += r.top - b.top - (end - b.top - r.height) / 2;
+  }, [cur?.id, mobile, !!data]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const inside = mobile && !atList;
+  useToolbar({ title: inside ? page?.title : undefined, back: inside ? { label: t('决定'), href: listHref } : undefined,
+    status: !data ? undefined : inside ? (cur ? [cur.kind_label, wait(cur)].join(' · ') : sp ? t('特批') : t('历史决议')) : director ? (todo.length ? t('{0} 项待决定', { 0: todo.length }) : t('没有待决定的事项')) : checks.length ? t('{0} 项待核对', { 0: checks.length }) : undefined,
+    primary: buttons ?? (seg === 'special' && director && data && !inside ? <MenuButton primary label={t('特批')} acts={specialActs()} /> : undefined) },
+  [data, arg, mobile, atList, page?.title, cur?.id, cur?.talk_on]);   // eslint-disable-line react-hooks/exhaustive-deps
+  if (!data) return <Loading error={error} rows={5} />;
 
-  return <ListPage>
-    <PageSegs value={seg} onChange={setSeg} options={segs} label={t('决定')} />
-    {seg === 'history' ? (past.length ? <Group>{past.map((m) => <NavRow key={m.id} title={m.title} sub={[motionNo(m), catLabel(m), m.proposer_name ?? t('正则'), day(m.created_at)].join(' · ')} value={motionStatus(m)} href={`#/motion/${m.id}`} />)}</Group> : <Empty>{t('没有以前的决议。')}</Empty>)
-      : seg === 'special' ? (specials.length ? <Group>{specials.map((x) => <NavRow key={x.id} title={x.kind === 'tier' ? t('{0}：{1} 年度「{2}」', { 0: x.project_name, 1: x.year ?? '', 2: x.tier_name ?? '' }) : t('{0}：{1} 一期双周表', { 0: x.project_name, 1: x.period ? day(x.period) : '' })}
-          sub={x.reason} value={day(x.approved_at)} />)}</Group> : <Empty>{t('还没有特批。')}</Empty>)
-        : rows.length ? <Group>{rows.map((x) => <NavRow key={x.id} title={x.title} sub={[x.kind_label, x.proposer_name ?? t('正则'), day(x.created_at)].join(' · ')} value={seg === 'check' || (seg === 'todo' && !(x.needs_talk && !x.talk_on)) ? undefined : wait(x)} onClick={() => setOpen(x.id)} />)}</Group>
-          : <Empty>{seg === 'check' ? t('没有待核对的预算调整。') : seg === 'todo' ? t('没有待决定的事项。') : seg === 'done' ? t('还没有办结的事项。') : t('你还没有提交过要中心负责人决定的事项。')}</Empty>}
-    {cur && <DetailSheet title={cur.title} onClose={() => { setOpen(''); if (isId(arg)) go('/decide'); }} acts={acts(cur)}
-      facts={[[t('类别'), cur.kind_label], [t('提交人'), cur.proposer_name ?? t('正则')], [t('提交日期'), day(cur.created_at)], [t('状态'), wait(cur)],
-        [t('经费来源'), cur.fund_check?.source], [t('核对'), cur.fund_check ? [cur.fund_check.self ? t('{0}（本人提交，中心只有一位财务）', { 0: cur.fund_check.by ?? '' }) : cur.fund_check.by, bjAt(cur.fund_check.at)].join(' · ') : ''], [t('核对说明'), cur.fund_check?.note],
-        [t('1v1'), cur.needs_talk && director ? (cur.talk_on ? day(cur.talk_on) : t('还没有谈，登记后才能同意')) : ''], [t('纪要'), cur.talk_note],
-        [t('决定'), cur.decided_at ? [cur.decided_by_name, day(cur.decided_at)].filter(Boolean).join(' · ') : ''], [t('说明'), cur.note], [t('材料'), cur.body]]} />}
-    {open && !cur && <Empty>{t('这一项不存在，或不是你提交的。')}</Empty>}
-    {sheet && <DetailSheet title={sheet === 'propose' ? t('提议') : t('特批')} facts={[]} acts={sheet === 'propose' ? proposeActs : specialActs} onClose={() => setSheet(null)} />}
-    <ActHost act={act} onClose={() => setAct(null)} onDone={() => { notify.ok(t('已办')); setOpen(''); reload(); }} />
-  </ListPage>;
+  const proposeActs: MenuAct[] = [
+    { label: t('终止或结项'), onClick: () => form({ title: t('提议终止或结项'), submitLabel: t('提交'), hint: t('由中心负责人决定。研究单元同意即停用；课题连同下属研究单元停用，预算行和经费卡由财务收尾。'),
+      fields: [{ name: 'p', label: t('研究单元或课题'), options: [...data.targets].sort((a, b) => a.code.localeCompare(b.code)).map((x): [string, string] => [x.id, `${x.code} ${x.name}${x.owner_name ? t('（{0}）', { 0: x.owner_name }) : ''}`]) },
+        { name: 'k', label: t('类别'), options: [['close', t('结项：工作完成')], ['end', t('终止：不再继续')]] }, { name: 'r', label: t('理由'), type: 'area' }],
+      run: (v) => rpc('propose_project_end', { project: v.p, kind: v.k, reason: v.r }) }) },
+    { label: t('建议退组'), onClick: () => form({ title: t('建议退组'), submitLabel: t('提交'), danger: true, hint: t('由中心负责人决定。中心负责人先和本人谈一次 1v1，同意即办理离开。'),
+      fields: [{ name: 'p', label: t('成员'), options: [...data.persons].sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((x): [string, string] => [x.id, t('{name}（{rank_label}）', { name: x.name, rank_label: x.rank_label })]) }, { name: 'r', label: t('依据'), type: 'area' }],
+      run: (v) => rpc('propose_removal', { person: v.p, reason: v.r }) }) }];
+
+  const active = seg === 'check' ? checks : todo;
+  // 办完一件，选中下一件；地址换掉，不在返回里留下已办的
+  const after = () => {
+    notify.ok(t('已办'));
+    if (act?.next && cur) { const k = active.findIndex((x) => x.id === cur.id), rest = active.filter((x) => x.id !== cur.id), n = rest[Math.min(Math.max(k, 0), rest.length - 1)]; go(n ? `/decide/${n.id}` : listHref.slice(1), true); }
+    reload();
+  };
+  const segs: [Seg, string][] = [...(checker || checks.length || named === 'check' ? [['check', t('待核对')]] as [Seg, string][] : []), ...(director ? [['todo', t('待决定')], ['done', t('已办结')]] as [Seg, string][] : [['mine', t('我提交的')]] as [Seg, string][]),
+    ...(director || specials.length ? [['special', t('特批')]] as [Seg, string][] : []), ['history', t('历史决议')]];
+  const own = (x: Decision): string => { const s: Seg = director ? (x.can_check ? 'check' : x.status === 'open' ? 'todo' : 'done') : x.mine && !x.can_check ? 'mine' : checker ? 'check' : 'mine'; return s === seg ? `#/decide/${x.id}` : `#/decide/${seg}/${x.id}`; };
+  const line = (x: Decision): PaneItem => ({ key: x.id, label: x.title, href: own(x), sub: [x.kind_label, x.proposer_name ?? t('正则'), day(x.created_at), x.status !== 'open' || !(x.can_check || x.can_decide) || (x.needs_talk && !x.talk_on) ? wait(x) : ''].filter(Boolean).join(' · ') });
+  const spTitle = (x: Special) => (x.kind === 'tier' ? t('{0}：{1} 年度「{2}」', { 0: x.project_name, 1: x.year ?? '', 2: x.tier_name ?? '' }) : t('{0}：{1} 一期双周表', { 0: x.project_name, 1: x.period ? day(x.period) : '' }));
+  const n = (xs: unknown[]) => (xs.length ? t('{0} 项', { 0: xs.length }) : undefined);
+  const propose = voter && (seg === 'todo' || seg === 'mine' || seg === 'check') ? <MenuButton label={t('提议')} acts={proposeActs} /> : undefined;
+  const sections: PaneSection[] = seg === 'todo' ? [{ label: t('待决定'), note: n(todo), action: propose, items: todo.map(line), empty: t('没有待决定的事项。') }, ...(later.length ? [{ label: t('还没到你这里'), note: n(later), items: later.map(line), empty: '' }] : [])]
+    : seg === 'check' ? [{ label: t('待核对'), note: n(checks), action: propose, items: checks.map(line), empty: t('没有待核对的预算调整。') }, ...(checked.length ? [{ label: t('已核对'), note: n(checked), items: checked.map(line), empty: '' }] : [])]
+      : seg === 'done' ? [{ label: t('已办结'), note: n(done), items: done.map(line), empty: t('还没有办结的事项。') }]
+        : seg === 'mine' ? [{ label: t('我提交的'), note: n(mine), action: propose, items: mine.map(line), empty: t('你还没有提交过要中心负责人决定的事项。') }]
+          : seg === 'special' ? [{ label: t('特批'), note: n(specials), items: specials.map((x) => ({ key: x.id, label: spTitle(x), href: `#/decide/special/${x.id}`, sub: [x.kind === 'tier' ? t('课题档次') : t('双周表登记'), day(x.approved_at)].join(' · ') })), empty: t('还没有特批。') }]
+            : [{ label: t('历史决议'), note: n(past), items: past.map((m) => ({ key: m.id, label: m.title, href: `#/decide/history/${m.id}`, sub: [motionNo(m), catLabel(m), motionStatus(m), day(m.created_at)].join(' · ') })), empty: t('没有以前的决议。') }];
+
+  const back = mobile ? { label: t('决定'), href: listHref } : undefined;
+  const money = (v: string | number) => t('{0} 元', { 0: Number(v).toLocaleString('zh-CN', { minimumFractionDigits: 2 }) });
+  const to = (href: string, text: string): ReactNode => <a className="underline underline-offset-2 hover:text-brand" href={href.startsWith('#') ? href : `#${href}`}>{text}</a>;
+  const facts = (x: Decision): Fact[] => {
+    const f = x.kind === 'fixed_change' ? data.fc.find((y) => y.id === x.ref_id) : undefined, diff = f ? Number(f.amount_to) - Number(f.amount_from) : 0, c = x.fund_check;
+    return [[t('类别'), x.kind_label], [t('提交人'), x.proposer_name ?? t('正则')], [t('提交日期'), day(x.created_at)], [t('状态'), wait(x)],
+      [t('原核定数'), f && money(f.amount_from)], [t('新核定数'), f && money(f.amount_to)], [t('差额'), f && (diff > 0 ? t('增加 {0}', { 0: money(diff) }) : t('减少 {0}', { 0: money(-diff) }))],
+      [t('经费来源'), c ? c.source : f && x.status === 'open' && t('财务还没有核对')], [t('核对'), c && [c.self ? t('{0}（本人提交，中心只有一位财务）', { 0: c.by ?? '' }) : c.by, bjAt(c.at)].join(' · ')], [t('核对说明'), c?.note],
+      [t('1v1'), x.needs_talk && director && (x.talk_on ? t('{0} 已谈', { 0: day(x.talk_on) }) : x.status === 'open' && t('还没有谈，登记后才能同意'))], [t('纪要'), x.talk_note],
+      [t('决定'), x.decided_at && [x.decided_by_name, day(x.decided_at)].filter(Boolean).join(' · ')], [t('说明'), x.note],
+      // 对应的页面：只列右边没有的内容
+      [t('相关页面'), x.kind === 'tier' && x.can_decide ? to(yearHref(x.ref_year, '03'), t('改定其他档次')) : x.ref_link && LINK[x.kind] && to(x.ref_link, LINK[x.kind])],
+      [t('原议题'), x.from_motion && to(`#/decide/history/${x.from_motion}`, t('第 {0} 号', { 0: x.from_motion_seq ?? '' }))]];
+  };
+  // 电脑上空的一栏，话写在右边；手机上没有右边，写在列表里
+  const empty = sections[0].empty; if (!mobile) sections[0].empty = '';
+  const none = id ? t('这一项不存在，或不是你提交的。') : empty;
+  return <PageScope value={setPage}>
+    {!inside && <div className="pt-4"><PageSegs value={seg} onChange={(v) => go(v === base ? '/decide' : `/decide/${v}`)} options={segs} label={t('决定')} /></div>}
+    {/* 左栏上面多一排分段，高度让出来，最后一行才滚得进来 */}
+    <div style={{ '--split-above': '4rem' } as CSSProperties}>
+    <SplitView items={[]} sections={sections} value={atList ? null : cur?.id ?? sp?.id ?? mo?.id ?? ''} label={t('决定')}>
+      {cur ? <>
+        <PaneHead title={cur.title} back={back} /><Facts rows={facts(cur)} />
+        <SectionHead>{t('材料')}</SectionHead><p className="rounded-xl bg-card px-4 py-3.5 text-body leading-relaxed break-words whitespace-pre-wrap ring-1 ring-[var(--zz-sep)]">{materialOf(cur)}</p>
+      </> : sp ? <>
+        <PaneHead title={spTitle(sp)} back={back} />
+        <Facts rows={[[t('类别'), sp.kind === 'tier' ? t('课题档次') : t('双周表登记')], [sp.kind === 'tier' ? t('课题') : t('研究单元'), `${sp.project_code} ${sp.project_name}`], [t('负责人'), sp.owner_name], [t('年度'), sp.year], [t('档次'), sp.tier_name && [sp.tier_name, sp.tier_amount && money(sp.tier_amount)].filter(Boolean).join(' · ')],
+          [t('期'), sp.period && t('{0} 起', { 0: day(sp.period) })], [t('特批人'), sp.approved_by_name], [t('日期'), day(sp.approved_at)], [t('理由'), sp.reason]]} />
+      </> : mo ? <><PaneHead title={mo.title} back={back} /><Legacy><MotionPage id={mo.id} me={me} inline /></Legacy></>
+        : <Blank action={id ? <Btn href={listHref}>{t('回到列表')}</Btn> : seg === 'history' ? undefined : <Btn href={seg === 'done' ? '#/decide' : '#/decide/history'}>{seg === 'done' ? t('看待决定的') : t('看历史决议')}</Btn>}>{none}</Blank>}
+    </SplitView></div>
+    <ActHost act={act?.a ?? null} onClose={() => setAct(null)} onDone={after} />
+  </PageScope>;
 }
