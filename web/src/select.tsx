@@ -45,7 +45,7 @@ export function trialActs(tv: Trial, units: [string, string][] = [], mentors?: [
       { label: t('提交期满交付'), act: { title: t('提交期满交付'), label: t('提交'), fields: [{ name: 'note', label: t('交付物说明和简短自述'), type: 'area', value: tv.final_note ?? '' }, { name: 'link', label: t('交付物链接（选填）'), required: false, value: tv.final_link ?? '' }],
             run: (v) => rpc('submit_trial', { id: tv.id, stage: 'final', note: v.note, link: v.link || null }) } }]),
     ...on(tv.can_appeal, [{ label: t('申诉'), act: { title: t('申诉：{project_name}', { project_name: tv.project_name }), label: t('提交'), hint: t('申诉由中心负责人决定，通过的恢复成员资格。须在结论作出后七日内提出。'),
-          fields: [{ name: 'r', label: t('申诉理由'), type: 'area' }], run: (v) => rpc('appeal_trial', { id: tv.id, reason: v.r }).then((id) => { location.hash = `#/motion/${id}`; }) } }]),
+          fields: [{ name: 'r', label: t('申诉理由'), type: 'area' }], run: (v) => rpc('appeal_trial', { id: tv.id, reason: v.r }).then((id) => { location.hash = `#/decide/${id}`; }) } }]),
     ...on(mentors && tv.status === 'running', [{ label: t('另指定指导人'), act: { title: t('另指定指导人：{user_name}', { user_name: tv.user_name }), label: t('保存'),
           hint: t('原指导人离开或不再指导时，由负责人另指定；新指导人须在岗，会收到通知。'),
           fields: [{ name: 'm', label: t('指导人（Researcher 及以上）'), options: mentors ?? [], value: '' }], run: (v) => rpc('set_trial_mentor', { trial: tv.id, mentor: v.m }) } }]),

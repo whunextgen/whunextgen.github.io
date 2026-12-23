@@ -104,7 +104,7 @@ export function NativeTasks({ me, only }: { me: Me; only?: string }) {
       acts.push(blocked ? <Tooltip><TooltipTrigger asChild><span tabIndex={0}>{finish}</span></TooltipTrigger><TooltipContent>{t('全部步骤勾选后方可办结')}</TooltipContent></Tooltip> : finish);
       acts.push(tv.session_id ? btn(t('更新进度'), itemUpdateAct({ id: tv.id, title: tv.title, progress: tv.progress ?? null }))
         : btn(t('更新进度'), { title: t('更新进度：{title}', { title: tv.title }), submitLabel: t('保存'),
-          hint: t('写明办到哪一步、下一步做什么；指派人会收到通知。联席会议决议的执行任务，进度同步到议题页，会上按这里汇报。'),
+          hint: t('写明办到哪一步、下一步做什么；指派人会收到通知。'),
           fields: [{ name: 'note', label: t('进度'), type: 'area', value: tv.progress ?? '' }], run: (v) => rpc('task_progress', { task: tv.id, note: v.note }) }));
       acts.push(btn(t('新增步骤'), { title: t('新增步骤：{title}', { title: tv.title }), submitLabel: t('新增'), hint: t('追加在现有步骤之后。{STEPS_HINT}', { STEPS_HINT }),
         fields: [{ name: 'steps', label: t('新增步骤'), type: 'area' }], run: (v) => rpc('add_task_steps', { id: tv.id, steps: v.steps }) }));

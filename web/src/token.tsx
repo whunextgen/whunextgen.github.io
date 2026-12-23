@@ -162,7 +162,7 @@ export function UnitToken({ me, unit }: { me: Me; unit: Project }) {
           {showKey && <SecretDialog kind="unit" id={unit.id} title={t('API key：{name}', { name: unit.name })} onClose={() => { setShowKey(false); reload(); }} />}
         </>; })()}
       {(recorder || setup) && <div className="actions" style={{ justifyContent: 'flex-start' }}><button className="sm ghost" onClick={() => setAct({ title: t('池子上限：{name}', { name: unit.name }), label: t('保存'),
-        hint: t('按联席会议立项时核定的数填写；超过上限的不计。不设上限请留空。'), fields: [{ name: 'cap', label: t('上限（份额）'), type: 'number', required: false, value: cap != null ? String(cap) : '' }],
+        hint: t('按立项时核定的数填写；超过上限的不计。不设上限请留空。'), fields: [{ name: 'cap', label: t('上限（份额）'), type: 'number', required: false, value: cap != null ? String(cap) : '' }],
         run: (v) => rpc('set_pool_cap', { project: unit.id, cap: v.cap || null }) })}>{cap != null ? t('修改池子上限') : t('登记池子上限')}</button></div>}
       {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} danger={act.danger} submitLabel={act.label} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
     </section>

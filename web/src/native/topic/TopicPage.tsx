@@ -226,7 +226,7 @@ export function NativeTopic({ me, id: idArg, tab: tabArg, start }: { me: Me; id:
       <GroupHead right={y ? t('{year} 年度 · {0}', { year, 0: STAGE_TEXT[y.stage] }) : t('暂无已启动的年度预算')}>{t('概况')}</GroupHead>
       <Group>
         {kv(t('负责人'), r.owner_name ?? '—', isPublic ? t('公共课题 · 只有预算和支出') : t('直属 {0} 人 · 连同单元 {1} 人', { 0: r.direct_members, 1: r.members }))}
-        {kv(t('档次'), tierText, pick?.meeting_on ? t('{0} 联席会议', { 0: day(pick.meeting_on) }) : undefined)}
+        {kv(t('档次'), tierText)}
         {kv(t('上限'), cap ? money(cap.amount) : isPublic ? t('不设上限') : '—', cap ? t('剩余可排 {0}', { 0: money(num(cap.amount) - num(cap.used)) }) : capped(r) ? t('评定后档次金额即上限') : undefined)}
         {kv(t('已承诺'), run ? money(pendingAmt) : '—', run ? t('已批准、尚未入账') : t('下达后开始执行'))}
         {kv(t('已入账'), run ? money(all.actual) : '—', run ? t('执行率 {0}', { 0: pct(all.actual, all.budget) }) : undefined)}

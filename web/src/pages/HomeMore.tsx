@@ -141,7 +141,7 @@ export function TokenSheet({ me, q, onClose, onDone }: { me: Me; q: string; onCl
 export const UNIT_TASK_LABEL: Record<UnitTask['code'], string> = { aldine: t('绑定 Aldine 项目'), target: t('设定投稿目标'), progress: t('本期有推进'), ontime: t('按期投稿'), stall: t('停滞提醒') };
 export const UNIT_TASK_HINT: Record<UnitTask['code'], string> = {
   aldine: t('绑定后阶段稿、录用稿从这个项目交'), target: t('目标会议和投稿截止日'), progress: t('本期双周表已交、Aldine 上有提交、阶段稿在主题研讨会上讨论结束（本期没有研讨会的不看这一项），三项都满足'),
-  ontime: t('截止日之前登记投稿'), stall: t('已结束的一期没有达到「有推进」即停滞，进联席会议过问'),
+  ontime: t('截止日之前登记投稿'), stall: t('已结束的一期没有达到「有推进」即停滞'),
 };
 export const targetAct = (unit: string, name: string, venue: string | null, due: string | null): HAct => ({ label: t('保存'), title: t('设定投稿目标：{0}', { 0: name }),
   hint: t('目标会议写简称和年份，如 ACL 2027；投稿截止日按北京时间。两项都填了即算设定，改目标不再另发名义币。截止日之前登记了投稿的另发按期投稿的名义币；过了截止日没投的只记一次未按期，不扣名义币。'),

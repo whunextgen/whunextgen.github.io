@@ -109,12 +109,12 @@ export function NativeIterate({ me }: { me: Me }) {
   // 本期的报告申请，加上用本期阶段稿提前申请下一期场次的（0276）
   const meetOf = (x: Pitch) => day(x.meet_period ?? x.period_start);
   const cur = data.pitches.filter((x) => meetOf(x) >= per || late(x));
-  const canAttend = { lecture: can(me, 'people.manage') || me.role === 'director', seminar: organizer, council: can(me, 'budget.evaluate') || me.role === 'director' };
+  const canAttend = { lecture: can(me, 'people.manage') || me.role === 'director', seminar: organizer };
 
   const post = onPost(me), segs: [Seg, string][] = [];
   if (myUnits.length > 0 || !post) segs.push(['draft', t('阶段稿')]);
   segs.push(['seminar', t('研讨会')], ['query', t('质疑')], ['lecture', t('讲座')]);
-  if (canAttend.lecture || canAttend.seminar || canAttend.council) segs.push(['attend', t('出勤')]);
+  if (canAttend.lecture || canAttend.seminar) segs.push(['attend', t('出勤')]);
   const at: Seg = seg ?? segs[0][0];
   const snapOf = (u: Project) => data.snaps.find((x) => x.project_id === u.id && x.period_start === per);
   const pitchesOf = (s?: Snapshot) => (s ? data.pitches.filter((x) => x.snapshot_id === s.id) : []);
@@ -229,12 +229,11 @@ export function NativeIterate({ me }: { me: Me }) {
 
       {at === 'attend' && <>
         <GroupHead>{t('登记')}</GroupHead>
-        <Group>{(['lecture', 'seminar', 'council'] as const).filter((k) => canAttend[k]).map((k) => <NavRow key={k} title={t('补登{0}出勤', { 0: ATT[k] })} onClick={() => setAct(attendAct(k))} />)}
+        <Group>{(['lecture', 'seminar'] as const).filter((k) => canAttend[k]).map((k) => <NavRow key={k} title={t('补登{0}出勤', { 0: ATT[k] })} onClick={() => setAct(attendAct(k))} />)}
           {cal?.can_set && <NavRow title={t('中心日历')} value={cal.calendar_id ? t('已设') : t('未设')} onClick={() => setAct({ title: t('中心日历'), label: t('保存'), hint: t('飞书会议都加到中心日历上，正则每 5 分钟同步一次；空着即不同步。'),
             fields: [{ name: 'id', label: t('日历编号（日历设置里的日历 ID，形如 …@group.calendar.feishu.cn）'), required: false, value: cal.calendar_id ?? '' }], run: (v) => rpc('set_center_calendar', { id: v.id || null }) })} />}</Group>
         <div className="mt-3"><Legacy className="flex flex-wrap gap-2">
-          {canAttend.lecture && !data.meetings.some((x) => x.open && x.kind === 'lecture') && <OpenMeeting kind="lecture" label={t('开周日讲座签到')} />}
-          {canAttend.council && !data.meetings.some((x) => x.open && x.kind === 'council') && <OpenMeeting kind="council" label={t('开联席会议签到')} />}</Legacy></div>
+          {canAttend.lecture && !data.meetings.some((x) => x.open && x.kind === 'lecture') && <OpenMeeting kind="lecture" label={t('开周日讲座签到')} />}</Legacy></div>
         <GroupHead>{t('最近的会')}</GroupHead>
         <Group>{data.events.length === 0 ? <GroupNone>{t('还没有登记过。')}</GroupNone>
           : [...data.events].sort((a, b) => b.held_on.localeCompare(a.held_on)).slice(0, 12).map((e) => <NavRow key={e.id} title={e.title || e.seminar_name || EVENT_KIND[e.kind] || t('会议')} sub={`${day(e.held_on)} · ${EVENT_KIND[e.kind] ?? t('会议')}`}

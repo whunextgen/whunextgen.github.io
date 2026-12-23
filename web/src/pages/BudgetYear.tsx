@@ -117,7 +117,7 @@ export function BudgetYearPage({ me, year: yearArg, step: stepArg, query, Chrome
   const items = [
     { nm: t('方案'), ds: t('测算总预算、直接定金额、编档次、批准'), v: plan?.total ? wan(num(plan.total)) : '—', f: plan?.published ? t('已批准 · {length} 档', { length: tiers.length }) : t('{length} 档 · 未批准', { length: tiers.length }) },
     { nm: t('申档'), ds: t('课题申请档次、提交明细'), v: t('{length} 个课题', { length: picks.length }), f: t('{0} 个已提交明细', { 0: budgets.filter((b) => b.status === 'submitted').length }) },
-    { nm: t('评定'), ds: t('联席会议评定，中心负责人确认'), v: picks.length ? `${decided} / ${picks.length}` : '—', f: y.stage === 'declare' ? t('{0} 个待评定', { 0: picks.length - decided }) : t('评定完成') },
+    { nm: t('评定'), ds: t('中心负责人评定'), v: picks.length ? `${decided} / ${picks.length}` : '—', f: y.stage === 'declare' ? t('{0} 个待评定', { 0: picks.length - decided }) : t('评定完成') },
     { nm: t('核算'), ds: t('定上限、放到项目·科目、整年核算'), v: y.stage === 'declare' ? '—' : t('{0} 个课题已核算', { 0: budgets.filter((b) => b.issued_at).length }), f: y.stage === 'declare' ? '' : t('已放 {0}', { 0: wan(placed) }) },
     { nm: t('申请'), ds: t('按项目合计，到学校系统填预算'), v: y.stage === 'declare' ? '—' : wan(placed), f: y.stage === 'declare' ? '' : t('{0} 个课题有预算行', { 0: issues.filter((x) => num(x.fixed) > 0).length }) },
     { nm: t('下达'), ds: t('学校下达后登记'), v: y.issued_at ? day(y.issued_at) : '—', f: y.stage === 'fixed' ? t('学校下达未登记') : y.issued_at ? t('已登记学校下达') : '' },
@@ -160,7 +160,7 @@ export function BudgetYearPage({ me, year: yearArg, step: stepArg, query, Chrome
   return (
     <>
       {head(t('{year} 年度预算', { year }), <Badge tone={y.stage === 'closed' ? 'ok' : y.stage === 'declare' ? 'warn' : 'pri'}>{STAGE_TEXT[y.stage]}</Badge>, tabs)}
-      {evalOnly ? <p className="hint">{t('第 03 步 · 评定：联席会议对各课题档次的评定结果在这里录入。其余几步由财务岗和中心负责人办理。')}</p>
+      {evalOnly ? <p className="hint">{t('第 03 步 · 评定：各课题的档次由中心负责人评定，这里只看结果。其余几步由财务岗和中心负责人办理。')}</p>
         : <Stages path={t('八步：方案 › 申档 › 评定 › 核算 › 申请 › 下达 › 执行 › 复盘')} head={false} items={items} at={at} sel={sel} />}
       {step === 'settings' && <p className="hint">{t('设置：年度预算的截止日、预算科目和对应的学校科目，以及学校系统导出文件的导入。')}</p>}
       {step === '04' && !evalOnly && <p className="hint">{t('第 04 步 · 核算：财务岗把当年所有课题的预算行逐行放到项目·科目上（不用卡号，经费卡到第 06 步下达时再挂），算力行按季度放好四条 API 充值；全部放好后点「核算完成」，整年一轮定完，各课题一起即可提支出申请，批不批由财务岗定。放不到任何项目·科目上的预算行，驳回给课题负责人。')}</p>}

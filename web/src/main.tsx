@@ -35,8 +35,7 @@ const QueryPage = lz(() => import('./objects'), 'QueryPage');
 const SeminarPage = lz(() => import('./objects'), 'SeminarPage');
 const SnapshotPage = lz(() => import('./objects'), 'SnapshotPage');
 const LivePage = lz(() => import('./live'), 'LivePage');
-const CouncilPage = lz(() => import('./council'), 'CouncilPage');
-const MotionPage = lz(() => import('./council'), 'MotionPage');
+const MotionPage = lz(() => import('./motion'), 'MotionPage');
 const FinMeetPage = lz(() => import('./finmeet'), 'FinMeetPage');
 const GuidePage = lz(() => import('./guide'), 'GuidePage');
 const MembersPage = lz(() => import('./members'), 'MembersPage');
@@ -77,6 +76,7 @@ export function movedRoute(route: string): string | null {
     case '/hr/exit': return `/exit${q}`;
     // 改版第三块（12-16）：项目汇总、资源汇总撤掉，到项目页、库页；入账（报销与入账、采购）并进单据的「入账」栏
     case '/s-fund': return `/funds${q}`;
+    case '/council': return '/';   // 联席会议取消（0713）
     case '/s-res': return `/resource${q}`;
     case '/school': return `/requests/school${q}`;
     case '/school/procure': return `/requests/school/procure${q}`;
@@ -141,8 +141,8 @@ export function routeInfo(route: string, s: ShellState) {
   const taskId = itemR?.item === 'tasks' && !itemR.tab && itemR.arg ? itemR.arg : undefined;
   const seg = seg0.startsWith('budget-year?') ? 'budget-year' : seg0;   // /budget-year?from=… 不带年度时参数紧跟在后面
   const allowed = new Set([...groups.flatMap((g): Page[] => [[g.home, g.title], ...g.pages, ...g.more]), ...side].map(([to]) => to));
-  const LIVE_NAV: Record<string, string> = { council: '/council', finance: '/finmeet', seminar: '/iterate', training: '/', lecture: '/', other: '/' };
-  const current = route.startsWith('/profile/') ? '/profile' : hrR ? `/${hrR.item}` : route.startsWith('/hr/') && allowed.has(route.split('?')[0]) ? route.split('?')[0] : motionId ? '/council' : liveId ? (LIVE_NAV[liveKind ?? ''] ?? '/iterate') : snapId || queryId || semCode ? '/iterate' : asmId ? '/path' : reqId || pettyId ? '/requests' : resId ? '/resource' : cardId || fundId ? '/funds' : topicR || unitR ? '/research' : allowed.has(`/${seg}`) ? `/${seg}` : '/';
+  const LIVE_NAV: Record<string, string> = { council: '/decide', finance: '/finmeet', seminar: '/iterate', training: '/', lecture: '/', other: '/' };
+  const current = route.startsWith('/profile/') ? '/profile' : hrR ? `/${hrR.item}` : route.startsWith('/hr/') && allowed.has(route.split('?')[0]) ? route.split('?')[0] : motionId ? '/decide' : liveId ? (LIVE_NAV[liveKind ?? ''] ?? '/iterate') : snapId || queryId || semCode ? '/iterate' : asmId ? '/path' : reqId || pettyId ? '/requests' : resId ? '/resource' : cardId || fundId ? '/funds' : topicR || unitR ? '/research' : allowed.has(`/${seg}`) ? `/${seg}` : '/';
   const inGroup = (g: NavGroup) => g.home === current || [...g.pages, ...g.more].some(([to]) => to === current);
   const group = groups.find(inGroup);
   const title = current === '/profile' ? t('信息收集') : [...groups.flatMap((g): Page[] => [...g.pages, ...g.more, [g.home, g.title]]), ...side].find(([to]) => to === current)?.[1] ?? t('首页');
@@ -201,7 +201,6 @@ export function LegacyPage({ route, shell }: { route: string; shell: ShellState 
     : current === '/s-research' ? <ResearchSummary me={me} />
     : current === '/apply' ? <ApplyPage me={me} />
     : current === '/people' ? <People me={me} />
-    : current === '/council' ? <CouncilPage me={me} />
     : current === '/finmeet' ? <FinMeetPage me={me} />
     : current === '/guide' ? <GuidePage />
     : current === '/members' ? <MembersPage me={me} />

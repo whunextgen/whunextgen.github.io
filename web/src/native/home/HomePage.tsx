@@ -1,6 +1,6 @@
 // 首页（改版 12-16，第十一版概念稿）：只有三块。
 //   等你：本人要办的事，每条一行，点进去办；原来「主线任务」「岗位」「任务 · 本期」和研究单元卡片上要本人动手的条目都并在这里。
-//         能当场办的（表决、附议、确认、核对、审批、领取……）在行上：电脑上鼠标移上去出按钮，手机上往左滑。
+//         能当场办的（同意、确认、核对、审批、领取……）在行上：电脑上鼠标移上去出按钮，手机上往左滑。
 //   今天：进度环 x/3，修订、推进、审阅三项勾选（勾一项就是去办这一项），连续全勤 N 期。
 //   币：名义币（数量和作废日）、实际币（数量和可换几卡时）两行，点开是代币面板。
 // 成果核对通过、铸了实际币的，下次打开首页弹一次铸币提示（对应等级的成果章加实际币数，badgePanels.tsx）。
@@ -9,7 +9,7 @@
 // 副本在「研究 › 迭代」，悬赏在「首页 › 任务」，结算在「财务 › 单据」，今天已得的名义币在代币面板）。时间一律按北京时间。
 import { useEffect, useState, type ReactNode } from 'react';
 import { onPost } from '../../lens';
-import { Bot, ChevronRight, CircleDot, FileText, Flag, Layers, Megaphone, Users, Vote, type LucideIcon } from 'lucide-react';
+import { Bot, ChevronRight, CircleDot, FileText, Flag, Layers, Megaphone, Stamp, Users, type LucideIcon } from 'lucide-react';
 import { cn } from 'cn';
 import { readPresence, rpc, useViews, type BiweeklyReport, type BiweeklyStatus, type Me, type MyTodo, type PettyCash, type Presence, type Project, type Req, type ResearchUnit, type UnitApply } from '../../api';
 import { can, day, money, num, today } from '../../ui';
@@ -25,6 +25,7 @@ import { UNIT_TASK_HINT, UNIT_TASK_LABEL, type TodayMine, type UnitTask } from '
 import type { UnitProgress } from '../../unitProgress';
 import { meetingName, type Meeting } from '../../live';
 import { t } from '../../i18n';
+import { decideActs } from '../decide/DecidePage';
 import { useToolbar } from '../../app/Toolbar';
 import { Legacy } from '@/components/legacy';
 import { Button } from '@/components/ui/button';
@@ -59,13 +60,13 @@ const POST_NAME: Record<Post, string> = { finance: t('财务岗'), hr: t('人事
 const POST_KINDS: Record<Post, RegExp> = {
   finance: /^(req_(check|submit|buying|writeback|returned)|petty_(settle|overdue)|resource_(approve|fulfil)|card_|fund_|v_reimb_ask|i_school_reject|check_diff|purchase_draft|change_(confirm|record)|fixed_change|line_adjust|budget_issue_wait|year_(apply|reply|confirm|fix|summary)|payroll_check|labor_confirm|labor_returned)/,
   hr: /^(person_pending|labor_confirm|admission_|interview_calendar|mail_|join_no_unit$|rank_pay|handover_assign|i_personal_relink|i_mail_runner|contact_change)/,
-  secretary: /^(outcome_check|tier_decide|site_|promotion_review|notice_return)/,
+  secretary: /^(outcome_check|site_|promotion_review|notice_return)/,
   assist: /^(f_gh_issue|f_assist_overdue$|assist_overdue)/,
 };
 // 待办做完能得的名义币：按任务发币规则
-const KIND_COIN: Record<string, string> = { motion_vote: 'vote', motion_second: 'second', biweekly_open: 'biweekly', transcript_confirm: 'transcript', i_query_open: 'respond', query_draft: 'record_query', f_gh_issue: 'issue_ontime',
+const KIND_COIN: Record<string, string> = { biweekly_open: 'biweekly', transcript_confirm: 'transcript', i_query_open: 'respond', query_draft: 'record_query', f_gh_issue: 'issue_ontime',
   unit_task_aldine: 'unit_aldine', unit_task_target: 'unit_target', unit_task_progress: 'snapshot', unit_task_ontime: 'unit_ontime' };
-const iconOf = (kind: string): LucideIcon => /^motion_/.test(kind) ? Vote : /^(req_|petty_|resource_|labor_)/.test(kind) ? FileText : /^(unit_task|biweekly)/.test(kind) ? Layers : CircleDot;
+const iconOf = (kind: string): LucideIcon => kind === 'director_decide' ? Stamp : /^(req_|petty_|resource_|labor_)/.test(kind) ? FileText : /^(unit_task|biweekly)/.test(kind) ? Layers : CircleDot;
 
 // 「等你」的一行
 interface Wait { key: string; icon: LucideIcon; title: ReactNode; sub?: ReactNode; href?: string; open?: () => void; acts?: Act[]; late?: boolean; due?: string | null; sort?: number }
@@ -205,10 +206,9 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
     const d = data!;
     const id = x.obj_id ?? '';
     switch (x.kind) {
-      case 'motion_vote': return [{ label: t('赞成'), ok: true, title: t('赞成：{0}', { 0: x.title }), fields: [], run: () => rpc('cast_vote', { id, choice: 'yes' }) },
-        { label: t('反对'), title: t('反对：{0}', { 0: x.title }), fields: [], run: () => rpc('cast_vote', { id, choice: 'no' }) },
-        { label: t('弃权'), title: t('弃权：{0}', { 0: x.title }), fields: [], run: () => rpc('cast_vote', { id, choice: 'abstain' }) }];
-      case 'motion_second': return [{ label: t('附议'), ok: true, title: t('附议：{0}', { 0: x.title }), fields: [], run: () => rpc('second_motion', { id }) }];
+      // 待中心负责人决定的事项：退回要写理由，同意即生效
+      case 'director_decide': { const [yes, back] = decideActs({ id, title: x.title });
+        return [{ label: t('退回'), title: back.title, fields: back.fields, run: back.run }, { label: t('同意'), ok: true, title: yes.title, hint: yes.hint, fields: yes.fields, run: yes.run }]; }
       case 'labor_confirm': return [{ label: t('退回'), title: t('退回劳务'), hint: x.title, fields: [{ name: 'note', label: t('退回原因') }], run: (v) => rpc('decide_labor', { id, ok: false, note: v.note }) },
         { label: t('确认'), ok: true, title: t('确认劳务'), fields: [], run: () => rpc('decide_labor', { id, ok: true, note: null }) }];
       case 'outcome_check': return [{ label: t('不符'), title: t('成果不符'), hint: x.title, fields: [{ name: 'note', label: t('不属实或不符合的原因') }], run: (v) => rpc('check_outcome', { id, ok: false, note: v.note }) },

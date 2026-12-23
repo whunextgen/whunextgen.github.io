@@ -110,23 +110,19 @@ export function ApplyPage({ me }: { me: Me }) {
 }
 
 // 研究单元申请的情况：首页待办、研究目录「研究单元申请」、课题页都用这一套叫法（#136）
-export function unitStage(u: UnitApply, today0 = today()): [string, 'ok' | 'bad' | 'warn' | 'pri'] {
+export function unitStage(u: UnitApply): [string, 'ok' | 'bad' | 'warn' | 'pri'] {
   if (!u.proposed) return [t('已成立'), 'ok'];
   if (u.return_note) return [t('已退回'), 'bad'];
   if (!u.parent_ok_at) return [t('待课题负责人同意'), 'warn'];
-  if (!u.meeting_on) return [t('待中心负责人决定'), 'warn'];
-  return !!u.veto_until && today0 > day(u.veto_until) ? [t('待核对'), 'pri'] : [t('否决期至 {0}', { 0: day(u.veto_until) }), 'warn'];
+  return [t('待中心负责人决定'), 'warn'];
 }
-// 申请、修改、同意、退回、确认成立、撤回：研究目录（原生）和旧页共用
+// 申请、修改、同意、退回、撤回（中心负责人的决定在「决定」页办）：研究目录（原生）和旧页共用
 export function unitApplyActs(me: Me, users: User[], hosts: Project[]) {
-  const vetoOver = (u: UnitApply) => !!u.veto_until && today() > day(u.veto_until);
   const edit = (u?: UnitApply): Act => ({
     title: u ? t('修改研究单元申请：{name}', { name: u.name }) : t('申请成立研究单元'), label: u ? t('重新提交') : t('提交申请'),
-    hint: t('研究单元一律独立申请，挂在一个已立项的课题下面，中心公共开支之下不设。全年随时可以申请，不必等年度预算。提交后先由所挂课题的负责人在登记日（每期第一天）同意，本人即该课题负责人的免；再由中心负责人决定，通过后研究单元成立，申请人即为负责人，未通过的退回申请人。会上已经通过的，填写会议和纪要日期，在登记日核对成立。研究单元不参加评定，使用所挂课题的预算，不单独编预算。{0}', { 0: !u && hosts.length === 0 ? t('目前没有可挂靠的已立项课题。') : '' }),
+    hint: t('研究单元一律独立申请，挂在一个已立项的课题下面，中心公共开支之下不设。全年随时可以申请，不必等年度预算。提交后先由所挂课题的负责人在登记日（每期第一天）同意，本人即该课题负责人的免；再由中心负责人决定，同意即成立，申请人即为负责人，不同意的退回申请人。研究单元不参加评定，使用所挂课题的预算，不单独编预算。{0}', { 0: !u && hosts.length === 0 ? t('目前没有可挂靠的已立项课题。') : '' }),
     fields: [...(u ? [] : [{ name: 'parent', label: t('所挂课题'), options: hosts.map((p): [string, string] => [p.id, `${p.code} ${p.name}${p.owner_name ? t('（负责人 {owner_name}）', { owner_name: p.owner_name }) : ''}`]) } as Field]),
       { name: 'name', label: t('研究单元名称（写研究的问题或贡献；不只写体裁，不写人名，不中英混写）'), value: u?.name },
-      { name: 'meeting_on', label: t('会上通过的日期（会上已经通过的才填）'), type: 'date', required: false, value: u?.meeting_on ? day(u.meeting_on) : '' },
-      { name: 'minutes_on', label: t('会议纪要发出的日期（同上）'), type: 'date', required: false, value: u?.minutes_on ? day(u.minutes_on) : '' },
       { name: 'note', label: t('说明（研究内容，拟使用的经费和资源）'), type: 'area', value: u?.apply_note ?? '' },
       { name: 'members', label: t('拟加入的成员（选填，成立后可再调整）'), type: 'multi', required: false, value: u?.member_ids ?? '',
         options: users.filter((x) => x.active && x.id !== me.id).sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((x): [string, string] => [x.id, x.name]) },
@@ -135,22 +131,20 @@ export function unitApplyActs(me: Me, users: User[], hosts: Project[]) {
     run: async (v) => {
       // 毕业论文研究单元（0656）：新申请走 propose_thesis_unit，不受成长路径身份和两个研究单元上限的限制，提交后即标记
       if (!u && v.thesis === 'true') {
-        await rpc('propose_thesis_unit', { parent: v.parent, name: v.name, meeting_on: v.meeting_on || null, minutes_on: v.minutes_on || null, note: v.note, members: v.members || null });
+        await rpc('propose_thesis_unit', { parent: v.parent, name: v.name, meeting_on: null, minutes_on: null, note: v.note, members: v.members || null });
         return;
       }
-      await rpc('propose_unit', { id: u?.id ?? null, parent: u?.parent_id ?? v.parent, name: v.name, meeting_on: v.meeting_on || null, minutes_on: v.minutes_on || null, note: v.note, members: v.members || null });
+      await rpc('propose_unit', { id: u?.id ?? null, parent: u?.parent_id ?? v.parent, name: v.name, meeting_on: null, minutes_on: null, note: v.note, members: v.members || null });
     },
     extra: (v) => <UnitNameHint name={v.name ?? ''} thesis={v.thesis === 'true'} /> });
   const approve = (u: UnitApply): Act => ({ title: t('同意成立研究单元：{name}', { name: u.name }), label: t('同意'), fields: [],
                   hint: t('{0}申请在「{parent_name}」之下成立该研究单元。成立后，研究单元名单里的人使用本课题的预算提交支出申请、申领资源。同意后由中心负责人决定。', { 0: u.owner_name ?? t('申请人'), parent_name: u.parent_name }), run: () => rpc('approve_unit', { unit: u.id }) });
-  const confirm = (u: UnitApply): Act => ({ title: t('确认成立：{name}', { name: u.name }), label: t('确认成立'), fields: [],
-                  hint: t('请对照纪要核对：{0} 的会议确已通过该研究单元，纪要于 {1} 发出{2}。确认后研究单元成立，挂在「{parent_name}」之下，{3}为负责人。', { 0: day(u.meeting_on), 1: day(u.minutes_on), 2: vetoOver(u) ? t('，否决期已满且中心负责人未否决') : t('。否决期至 ') + day(u.veto_until) + t(' 届满，中心负责人本人确认即表示不否决'), parent_name: u.parent_name, 3: u.owner_name ?? t('申请人') }), run: () => rpc('confirm_unit', { unit: u.id }) });
-  const back = (u: UnitApply): Act => ({ title: t('退回申请：{name}', { name: u.name }), label: t('退回'), danger: true, hint: t('会议没有这一项、内容与纪要不符、已被中心负责人否决，或所挂课题的负责人不同意的，退回并写明原因。申请人可修改后重新提交。'), fields: [{ name: 'note', label: t('退回原因'), type: 'area' }], run: (v) => rpc('return_unit', { unit: u.id, note: v.note }) });
+  const back = (u: UnitApply): Act => ({ title: t('退回申请：{name}', { name: u.name }), label: t('退回'), danger: true, hint: t('退回并写明原因，申请人可修改后重新提交。'), fields: [{ name: 'note', label: t('退回原因'), type: 'area' }], run: (v) => rpc('return_unit', { unit: u.id, note: v.note }) });
   const withdraw = (u: UnitApply): Act => ({ title: t('撤回申请：{name}', { name: u.name }), label: t('撤回'), danger: true, fields: [], hint: t('撤回后该申请删除。'), run: () => rpc('withdraw_unit', { unit: u.id }) });
-  return { edit, approve, confirm, back, withdraw, vetoOver };
+  return { edit, approve, back, withdraw };
 }
 
-// ---------- 研究单元申请：随时提交，同意、退回、核对只在每期第一天（登记日）办。先经联席会议通过，再在这里申请；所挂课题的负责人同意后，助理对照纪要核对成立 ----------
+// ---------- 研究单元申请：随时提交；所挂课题的负责人在每期第一天（登记日）同意或退回，再由中心负责人决定 ----------
 export function UnitApplyCard({ me, onChange, focus }: { me: Me; onChange?: () => void; focus?: string }) {
   const { data, error, reload } = useViews<{ units: UnitApply[]; tags: ProjectTag[]; projects: Project[]; users: User[] }>({ units: ['unit_apply'], tags: ['project_tag'], projects: ['project'], users: ['users'] });
   const [act, setAct] = useState<Act | null>(null);
@@ -158,36 +152,34 @@ export function UnitApplyCard({ me, onChange, focus }: { me: Me; onChange?: () =
   // 从待办或飞书卡片点进来（#/research/apply/<申请>，旧的 #/apply/<申请>、#/projects/<申请> 也转到这里）：滚到这一行并高亮；new 滚到这一栏并打开申请表
   useEffect(() => { if (!data || !focus) return; const el = document.getElementById(focus === 'unit' || focus === 'new' ? 'unit-apply' : `unit-apply-${focus}`); if (el) el.scrollIntoView({ block: focus === 'unit' || focus === 'new' ? 'start' : 'center', behavior: 'smooth' }); }, [data, focus]);
   if (!data) return <section className="card"><h3>{t('研究单元申请')}</h3><Loading error={error} /></section>;
-  const finance = can(me, 'budget.setup'), recorder = can(me, 'budget.evaluate'), director = me.role === 'director';
+  const finance = can(me, 'budget.setup'), director = me.role === 'director';
   const waiting = new Set(data.tags.filter((tv) => tv.proposed).map((tv) => tv.id));
   const hosts = data.projects.filter((p) => p.layer !== 'paper' && p.kind !== 'public' && p.active && !waiting.has(p.id)).sort((a, b) => a.code.localeCompare(b.code));
   const unitRows = data.units.filter((u) => u.proposed || u.mine).sort((a, b) => Number(b.proposed) - Number(a.proposed) || b.applied_at.localeCompare(a.applied_at));
-  const A = unitApplyActs(me, data.users, hosts), vetoOver = A.vetoOver, unitAct = A.edit;
+  const A = unitApplyActs(me, data.users, hosts), unitAct = A.edit;
   const btn = (label: string, a: Act, cls = 'sm ghost') => <button className={a.danger ? `${cls} danger` : cls} onClick={() => setAct(a)}>{label}</button>;
   const shown = act ?? (fresh ? unitAct() : null);
   return (
     <section className="card" id="unit-apply">
-      <h3>{t('研究单元申请')} <span className="h3sub">{t('随时提交，每期第一天办理 ·')} {recorder ? t('按纪要核对') : t('本人提交的申请，以及本人所负责课题之下的申请')}</span></h3>
-      <p className="hint">{t('研究单元一律独立申请，挂在一个已立项的课题下面，随时可以提交，不必等年度预算；所挂课题负责人的同意、退回和核对，只在每两周一期的第一天（登记日）办理，其余日子不办。课题负责人同意后由中心负责人决定，成立后申请人即为负责人。研究单元不参加评定，使用所挂课题的预算。')}</p>
+      <h3>{t('研究单元申请')} <span className="h3sub">{t('随时提交，每期第一天办理 ·')} {t('本人提交的申请，以及本人所负责课题之下的申请')}</span></h3>
+      <p className="hint">{t('研究单元一律独立申请，挂在一个已立项的课题下面，随时可以提交，不必等年度预算；所挂课题的负责人在每两周一期的第一天（登记日）同意或退回，再由中心负责人决定，成立后申请人即为负责人。研究单元不参加评定，使用所挂课题的预算。')}</p>
       {unitRows.length === 0 ? <Empty>{t('暂无研究单元申请。')}</Empty> : (
         <div className="scroll"><table className="unit-apply">
-          <thead><tr><th>{t('研究单元')}</th><th>{t('所挂课题')}</th><th>{t('申请人')}</th><th>{t('会议 · 纪要')}</th><th>{t('情况与办理')}</th></tr></thead>
+          <thead><tr><th>{t('研究单元')}</th><th>{t('所挂课题')}</th><th>{t('申请人')}</th><th>{t('情况与办理')}</th></tr></thead>
           <tbody>{unitRows.map((u) => (
             <tr key={u.id} id={`unit-apply-${u.id}`} className={focus === u.id ? 'hl' : undefined}><td className="wrap">{u.proposed ? u.name : <a href={unitHref(u.id)}>{u.name}</a>}<span className="sub2">{u.code}</span>{u.apply_note && (u.apply_note.length > 60
                   ? <details className="sub2 fold" style={{ marginLeft: 0 }}><summary>{u.apply_note.slice(0, 60)}{t('…（展开）')}</summary>{u.apply_note}</details>
                   : <div className="sub2" style={{ marginLeft: 0 }}>{u.apply_note}</div>)}
                 {u.member_names && <div className="sub2" style={{ marginLeft: 0 }}>{t('成员：')}{u.member_names}</div>}</td>
               <td><a href={topicHref(u.parent_id, 'units')}>{u.parent_name}</a></td><td>{u.owner_name ?? '—'}</td>
-              <td>{u.meeting_on ? <>{day(u.meeting_on)} {t('通过')}<div className="sub2" style={{ marginLeft: 0 }}>{day(u.minutes_on)} {t('发出纪要')}</div></> : t('待中心负责人决定')}</td>
-              <td className="wrap">{!u.proposed ? <><Badge tone="ok">{t('已成立')}</Badge>{u.checked_by_name && <div className="sub2" style={{ marginLeft: 0 }}>{u.checked_by_name} {t('核对')}</div>}</>
+              <td className="wrap">{!u.proposed ? <><Badge tone="ok">{t('已成立')}</Badge>{u.checked_by_name && <div className="sub2" style={{ marginLeft: 0 }}>{t('{0} 同意', { 0: u.checked_by_name })}</div>}</>
                 : u.return_note ? <><Badge tone="bad">{t('已退回')}</Badge><div className="sub2" style={{ marginLeft: 0 }}>{u.return_note}</div></>
                 : !u.parent_ok_at ? <><Badge tone="warn">{unitStage(u)[0]}</Badge>{u.parent_owner_name && <div className="sub2" style={{ marginLeft: 0 }}>{u.parent_owner_name}</div>}</>
-                : !u.meeting_on ? <><Badge tone="warn">{t('待中心负责人决定')}</Badge>{u.parent_ok_by_name && <div className="sub2" style={{ marginLeft: 0 }}>{u.parent_ok_by_name} {t('已同意')}</div>}</>
-                : <>{vetoOver(u) ? <Badge tone="pri">{t('待核对')}</Badge> : <Badge tone="warn">{t('否决期至')} {day(u.veto_until)}</Badge>}{u.parent_ok_by_name && <div className="sub2" style={{ marginLeft: 0 }}>{u.parent_ok_by_name} {t('已同意')}</div>}</>}
+                : <><Badge tone="warn">{t('待中心负责人决定')}</Badge>{u.parent_ok_by_name && <div className="sub2" style={{ marginLeft: 0 }}>{u.parent_ok_by_name} {t('已同意')}</div>}</>}
                 <div className="acts unit-acts">
                 {u.can_ok && u.proposed && !u.return_note && !u.parent_ok_at && btn(t('同意'), A.approve(u), 'sm')}
-                {recorder && u.proposed && !u.return_note && <button className="sm" disabled={!u.meeting_on || !(vetoOver(u) || director) || !u.parent_ok_at} title={!u.meeting_on ? t('有会议日期的才在这里确认成立') : !u.parent_ok_at ? t('所挂课题的负责人同意后方可确认成立') : vetoOver(u) || director ? undefined : t('否决期届满后方可确认成立')} onClick={() => setAct(A.confirm(u))}>{t('确认成立')}</button>}
-                {(recorder || u.can_ok) && u.proposed && !u.return_note && btn(t('退回'), A.back(u))}
+                {director && u.proposed && !u.return_note && u.parent_ok_at && <a className="btn sm" href={`#/decide/${u.id}`}>{t('去决定')}</a>}
+                {u.can_ok && u.proposed && !u.return_note && !u.parent_ok_at && btn(t('退回'), A.back(u))}
                 {u.mine && u.proposed && btn(t('修改'), unitAct(u))}
                 {(u.mine || finance) && u.proposed && btn(t('撤回'), A.withdraw(u))}</div></td></tr>))}</tbody>
         </table></div>

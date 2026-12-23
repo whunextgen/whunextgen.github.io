@@ -127,7 +127,7 @@ export function AssessmentPage({ id }: { id: string }) {
   if (!a) return <Empty>{t('申请不存在，或本人无权查看。')}</Empty>;
   const open = ['applied', 'examining', 'recommended'].includes(a.status), now = a.by_outcome;
   const people = [...data.people].sort((x, y) => x.name.localeCompare(y.name, 'zh')).map((p): [string, string] => [p.id, p.name]);
-  const steps = now ? [t('申请'), t('中心负责人认定')] : a.kind === 'ra' ? [t('申请'), t('两名考核人认领'), t('布置小任务'), t('两周后认定')] : [t('申请'), t('联席会议表决'), t('中心负责人决定')];
+  const steps = now ? [t('申请'), t('中心负责人认定')] : a.kind === 'ra' ? [t('申请'), t('两名考核人认领'), t('布置小任务'), t('两周后认定')] : [t('申请'), t('考核'), t('中心负责人决定')];
   const at = now ? (open ? 1 : 2) : a.kind === 'ra' ? (a.status === 'applied' ? (a.examiners.length < 2 ? 1 : 2) : a.status === 'examining' ? 3 : 4) : (a.status === 'applied' ? 1 : a.status === 'recommended' ? 2 : 3);
   return (
     <div className="wb">
@@ -139,13 +139,13 @@ export function AssessmentPage({ id }: { id: string }) {
         {a.papers && <p className="hint">{Number(a.papers.split(' ')[0]) < 3 ? t('会议和期刊论文 {0}，还差 {1} 篇。', { 0: a.papers, 1: 3 - Number(a.papers.split(' ')[0]) }) : t('会议和期刊论文 {0}。', { 0: a.papers })}</p>}
         {a.note && <p className="hint">{t('申请说明：')}{a.note}</p>}
       </section>
-      {!now && open && <p className="hint">{t('这是调整前提交的考核。小任务和联席表决已经取消，由中心负责人直接决定。')}</p>}
+      {!now && open && <p className="hint">{t('这是调整前提交的考核。小任务和表决已经取消，由中心负责人直接决定。')}</p>}
       {!now && a.kind === 'ra' && <section className="wb-sec"><h3>{t('小任务')}</h3>
         {a.task_title ? <><p><b>{a.task_title}</b>{tn('，{0} 前向两名考核人汇报', { 0: day(a.task_due) })}</p><p className="hint" style={{ whiteSpace: 'pre-wrap' }}>{a.task_detail}</p></> : <Empty>{t('没有布置。')}</Empty>}
         <h3 style={{ marginTop: 14 }}>{t('考核人')}</h3>
         {a.examiners.length === 0 ? <Empty>{t('没有考核人。')}</Empty> : <ul className="path-hist">{a.examiners.map((e) => <li key={e.id}>{e.name}{t('：')}{e.verdict === 'pass' ? t('通过') : e.verdict === 'fail' ? t('未通过') : t('尚未认定')}{e.note ? t('。{note}', { note: e.note }) : ''}</li>)}</ul>}
       </section>}
-      {(a.council_on || a.decided_at) && <section className="wb-sec"><h3>{now ? t('认定') : t('表决与决定')}</h3>
+      {(a.council_on || a.decided_at) && <section className="wb-sec"><h3>{now ? t('认定') : t('决定')}</h3>
         {a.council_on && <p className="hint">{t('联席会议 {0} 表决{1}', { 0: day(a.council_on), 1: a.council_note ? t('：{council_note}', { council_note: a.council_note }) : '' })}</p>}
         {a.decided_at && <p className="hint">{a.decided_by_name ? `${a.decided_by_name} ` : ''}{day(a.decided_at)} {t('决定')}{a.decision_note ? t('：{decision_note}', { decision_note: a.decision_note }) : ''}</p>}
       </section>}

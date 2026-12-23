@@ -70,7 +70,7 @@ export function MainTaskPage({ me }: { me: Me }) {
   const switchOn = data.tasks.some((x) => x.switch_on);
   const downOn = data.tasks.some((x) => x.down_on);
   const myTerm = data.term.find((x) => x.user_id === me.id);
-  const DOWN = t('按培养路径第二十四条，主线任务和职责的逾期按人按学期合计：第一次与中心负责人面谈，第二次身份下调一级，不经联席会议表决；Intern 不再下调，改为办理离开。同一学期已下调的，此后逾期只安排面谈。岗位职责不计入身份。已登记的成果、名义币、实际币和属性不受影响。');
+  const DOWN = t('按培养路径第二十四条，主线任务和职责的逾期按人按学期合计：第一次与中心负责人面谈，第二次身份下调一级；Intern 不再下调，改为办理离开。同一学期已下调的，此后逾期只安排面谈。岗位职责不计入身份。已登记的成果、名义币、实际币和属性不受影响。');
   const plain = data.tasks.filter((x) => !String(x.code ?? '').startsWith('duty_'));
   const duties = data.tasks.filter((x) => String(x.code ?? '').startsWith('duty_'));
   const confirm = (r: Row, v: boolean) => rpc('dtask_confirm', { item: r.id, done: v }).then(reload, (e) => setMsg((e as Error).message));
@@ -99,7 +99,7 @@ export function MainTaskPage({ me }: { me: Me }) {
       <p className="hint">{t('主线任务由中心负责人布置，依据培养路径第八、九条：毕业要求对应主线，本人的主线稿件挂在一个课题之下，由该课题的负责人指导，每两周一次快照。完成与否由正则自动判定，按期完成的计名义币。')}</p>
       {myTerm && <TermLate n={Number(myTerm.n)} downed={!!myTerm.downed} termLabel={myTerm.term_label} on={!!myTerm.on} />}
       <p className="hint">{downOn ? DOWN : t('逾期的，由布置人约一次面谈跟进，不计入考勤，不扣名义币。')}</p>
-      {mine.some((r) => r.task_code === 'assist_github') && <p className="hint">{t('助理岗的「登记 GitHub 账号，进入议题轮转」是岗位职责：在「轮转」一栏填写账号，确认即完成；逾期不计入身份，由正则向联席会议提出免去助理岗位。')}</p>}
+      {mine.some((r) => r.task_code === 'assist_github') && <p className="hint">{t('助理岗的「登记 GitHub 账号，进入议题轮转」是岗位职责：在「轮转」一栏填写账号，确认即完成；逾期不计入身份，由正则建议免去助理岗位，中心负责人决定。')}</p>}
       {mine.length === 0 ? <Empty>{switchOn ? t('本人目前没有主线任务。') : t('主线任务尚未开始下达。')}</Empty> : <>
       <ul className="mt-rows">{mine.map((r) => <li key={r.id}>
         <div className="mt-row1"><span className="mt-title">{isDuty(r) && <Badge>{r.post ? t('岗位职责') : t('职责')}</Badge>} {ghTitle(r)}</span>
@@ -116,7 +116,7 @@ export function MainTaskPage({ me }: { me: Me }) {
       {needA && <div style={{ marginTop: 12 }}>
         <h4>{t('毕业论文研究单元')}</h4>
         {myThesis ? <p>{t('已标记：')}<a href={unitHref(myThesis.id)}>{myThesis.code} {myThesis.name}</a> <Badge tone="ok">{UNIT_STATUS[myThesis.unit_status as 'active'] ?? myThesis.unit_status}</Badge></p> : <>
-          <p className="hint">{t('在本人负责的研究单元中选一个标记为毕业论文研究单元，每人只标记一个。还没有的，在研究目录「研究单元申请」一栏申请，申请表中勾选「作为本人的毕业论文研究单元」；所挂课题负责人同意、联席会议表决照常办理。硕士研究生标记后，所挂课题的负责人自动加入名单，作为默认合作者。')}</p>
+          <p className="hint">{t('在本人负责的研究单元中选一个标记为毕业论文研究单元，每人只标记一个。还没有的，在研究目录「研究单元申请」一栏申请，申请表中勾选「作为本人的毕业论文研究单元」；所挂课题负责人同意后，由中心负责人决定。硕士研究生标记后，所挂课题的负责人自动加入名单，作为默认合作者。')}</p>
           {myUnits.length > 0 ? <ul>{myUnits.map((u) => <li key={u.id}><a href={unitHref(u.id)}>{u.code} {u.name}</a> <span className="sub2">{u.parent_name} · {u.unit_status ? UNIT_STATUS[u.unit_status] : ''}</span> <button className="sm" onClick={() => mark(u)}>{t('标记为毕业论文研究单元')}</button></li>)}</ul>
             : <p><a className="btn sm" href={researchHref('apply', 'new')}>{t('申请研究单元')}</a></p>}
         </>}
@@ -133,7 +133,7 @@ export function MainTaskPage({ me }: { me: Me }) {
           <td>{x.n_items} · {x.n_done} · {x.n_late}</td><td className="r">{x.recur !== 'post' && <button className="sm ghost" onClick={() => setEdit(x)}>{t('修改')}</button>}</td></tr>)}</tbody></table></div>}
       <div className="ir-acts"><button className="sm" onClick={() => setEdit({})}>{t('布置主线任务')}</button></div>
       <p className="hint">{downOn ? DOWN : t('「设置 › 规则参数」的「主线任务逾期按学期计（总开关）」打开后，此后逾期的条目按人按学期合计：第一次与中心负责人面谈，第二次下调本人身份一级（Intern 改为办理离开）；打开之前已逾期的不追溯。人员档案上标了长期不在岗的成员，不下达、不计次数、不排面谈。')}</p>
-      <h4 style={{ marginTop: 16 }}>{t('职责（联席会议第 16 号决议）')}</h4>
+      <h4 style={{ marginTop: 16 }}>{t('职责')}</h4>
       <p className="hint">{t('每种职责在「设置 › 规则参数」的「职责」一组各有开关，默认关，逐项打开后由正则下达。能按正则的记录判定的自动判定；其余由中心负责人在下方条目里确认完成；到期还没确认的不算本人逾期，条目留在「职责待确认」，标「未完成」后才记逾期。秘书岗的职责不计入身份，同一学期逾期满规定次数的，正则提出免去岗位的议题。')}</p>
       <div className="scroll"><table>
         <thead><tr><th>{t('职责')}</th><th>{t('对象')}</th><th>{t('完成的判定')}</th><th>{t('开关')}</th><th>{t('下达 · 完成 · 逾期')}</th></tr></thead>

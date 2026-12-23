@@ -14,7 +14,6 @@ const arr = (v: unknown): Row[] => (Array.isArray(v) ? v : typeof v === 'string'
 const STATUS: Record<string, [string, string]> = {
   open: [t('计时中'), ''], paused: [t('等待审查，计时暂停'), 'ok'], overdue: [t('已逾期'), 'bad'], ontime: [t('按期完成'), 'ok'], late: [t('逾期完成'), 'warn'],
 };
-const MOTION: Record<string, string> = { proposed: t('待附议'), seconded: t('待表决'), voting: t('表决中'), passed: t('否决期内'), effective: t('已生效'), failed: t('未通过'), vetoed: t('被否决'), withdrawn: t('已撤回') };
 
 // 一个议题的剩余时间或逾期天数
 export function itemLeft(r: Row) {
@@ -50,7 +49,7 @@ function AssistRoster({ me, onDone }: { me: Me; onDone: () => void }) {
   const people = director ? data.users.filter((u) => u.active && !on.has(u.id)).sort((a, b) => String(a.name).localeCompare(String(b.name), 'zh')) : [];
   return <section className="card">
     <h3>{t('助理岗名单')} <span className="h3sub">{rows.length} {t('人')}</span></h3>
-    <p className="hint">{t('名单上、GitHub 账号已确认的人进反馈议题轮转。加入名单时还没有已确认账号的，正则下达主线任务「登记 GitHub 账号，进入议题轮转」，自加入起 {h} 小时截止；逾期不计入身份，由正则向联席会议提出免去助理岗位。移出名单即不再分新的议题，手上没完成的由中心负责人改派。', { h: 48 })}</p>
+    <p className="hint">{t('名单上、GitHub 账号已确认的人进反馈议题轮转。加入名单时还没有已确认账号的，正则下达主线任务「登记 GitHub 账号，进入议题轮转」，自加入起 {h} 小时截止；逾期不计入身份，由正则建议免去助理岗位，中心负责人决定。移出名单即不再分新的议题，手上没完成的由中心负责人改派。', { h: 48 })}</p>
     {rows.length === 0 ? <Empty>{t('名单上还没有人。')}</Empty> : <div className="scroll"><table>
       <thead><tr><th>{t('成员')}</th><th>{t('起始')}</th><th>{t('GitHub 账号')}</th><th className="r">{t('未完成议题')}</th>{director && <th />}</tr></thead>
       <tbody>{rows.map((r) => <tr key={r.id}>
@@ -121,7 +120,7 @@ export function RotationPage({ me }: { me: Me }) {
   const board = [...data.board].sort((a, b) => Number(b.max_overdue_days) - Number(a.max_overdue_days) || b.open_n - a.open_n || String(a.name).localeCompare(String(b.name), 'zh'));
   return <div className="wb">
     <h2>{t('轮转')}</h2>
-    <p className="hint">{t('助理岗名单上、GitHub 账号已确认的人轮转修反馈议题（不分岗位，手上未完成最少的先轮到），指派给他的 GitHub 议题自指派起 48 小时内完成（12 月 16 日以前建的积压议题 168 小时）；PR 开着等审查时计时暂停，审查要求修改后到下一次推送前照常计时。每两周一期，按到期日落在这一期的议题计按期完成率。最近一个结束的一期按期完成率低于 50%，或有议题逾期超过 3 天的，正则自动向联席会议提出免去助理岗位的议题；表决开始前数据恢复的自动撤回。时间一律按北京时间。')}</p>
+    <p className="hint">{t('助理岗名单上、GitHub 账号已确认的人轮转修反馈议题（不分岗位，手上未完成最少的先轮到），指派给本人的 GitHub 议题自指派起 48 小时内完成（12 月 16 日以前建的积压议题 168 小时）；PR 开着等审查时计时暂停，审查要求修改后到下一次推送前照常计时。每两周一期，按到期日落在这一期的议题计按期完成率。最近一个结束的一期按期完成率低于 50%，或有议题逾期超过 3 天的，正则建议免去助理岗位，由中心负责人决定；决定前数据恢复的自动撤回。时间一律按北京时间。')}</p>
     {err && <p className="err">{err}</p>}
     {manager && pending.length > 0 && <section className="wb-sec"><h3>{t('待确认的 GitHub 账号')}</h3>
       {pending.map((a) => <p key={a.user_id}>{a.name} · <b>{a.login}</b> · {bj(a.updated_at)}{' '}
@@ -144,7 +143,7 @@ export function RotationPage({ me }: { me: Me }) {
       return <section key={b.user_id} className="wb-sec">
         <h3>{b.name} <span className="sub2">{b.login ? `${b.login}${b.confirmed_at ? '' : t('（待确认）')}` : t('未登记 GitHub 账号')}</span>
           {Number(b.max_overdue_days) > 0 && <> <Badge tone="bad">{t('最多逾期 {n} 天', { n: Math.ceil(Number(b.max_overdue_days)) })}</Badge></>}
-          {b.motion && <> <a href={`#/motion/${b.motion.id}`}><Badge tone="warn">{t('第 {seq} 号议题 · {s}', { seq: b.motion.seq, s: MOTION[b.motion.status] ?? b.motion.status })}</Badge></a></>}</h3>
+          {b.motion?.status === 'open' && <> <a href={`#/decide/${b.motion.id}`}><Badge tone="warn">{t('免去岗位待中心负责人决定')}</Badge></a></>}</h3>
         <p className="sub2">{t('未完成 {n} 项', { n: b.open_n })}{b.next_due ? ` · ${t('最近到期 {d}', { d: bj(b.next_due) })}` : ''}</p>
         <p>{t('最近几期：')}<Periods rows={arr(b.periods)} /></p>
         {items.length > 0 && <Items rows={items} onMove={director ? setMove : undefined} />}

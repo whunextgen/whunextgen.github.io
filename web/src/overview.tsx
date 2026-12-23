@@ -34,7 +34,7 @@ const weekOf = (d: string) => {
   return [mon.toISOString().slice(0, 10), new Date(mon.getTime() + 6 * 864e5).toISOString().slice(0, 10)];
 };
 const SESSION_KIND: Record<Session['kind'], string> = { council: t('联席会议'), seminar: t('研讨会'), lecture: t('周日讲座'), finance: t('财务人事会议'), training: t('训练课程') };
-const REVIEW: Record<string, string> = { open: t('审阅中'), voting: t('联席会议议程中'), leave_pending: t('待中心负责人决定'), done: t('已办结') };
+const REVIEW: Record<string, string> = { open: t('审阅中'), voting: t('待中心负责人决定'), leave_pending: t('待中心负责人决定'), done: t('已办结') };
 interface Review { term: string; status: string; mine: boolean }
 interface Admission { status: string }
 
@@ -64,7 +64,7 @@ export function CenterOverview(_: { me: Me }) {
         <Tile k={t('考核进度')} v={rev.length ? `${done} / ${rev.length}` : '—'} f={term ? t('{term} 学期已办结 · 加入申请在办 {0} 份', { term, 0: admOpen }) : t('加入申请在办 {0} 份', { 0: admOpen })} />
       </div>
       <div className="ov-grid">
-        <Box title={t('本周的会')} href="#/council" go={t('联席会议')}>
+        <Box title={t('本周的会')} href="#/iterate" go={t('迭代')}>
           {week.length === 0 ? <Empty>{tn('本周（{0} 至 {1}）没有排期的会。', { 0: day(mon), 1: day(sun) })}</Empty> : <ul className="ov-list">{week.map((s) => <li key={s.id}>
             <span>{bjAt(s.starts_at, s.held_on)}</span><b>{s.kind === 'seminar' ? s.seminar_name ?? s.label : SESSION_KIND[s.kind]}</b>{s.theme && <span className="sub2">{s.theme}</span>}
             {s.status === 'open' && s.event_id ? <a className="btn sm" href={`#/live/${s.event_id}`}>{t('进入现场')}</a> : s.status === 'done' ? <Badge tone="ok">{t('已开')}</Badge> : null}</li>)}</ul>}

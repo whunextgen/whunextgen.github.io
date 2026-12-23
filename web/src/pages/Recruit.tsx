@@ -17,7 +17,7 @@ type Act = { title: string; hint?: string; fields: Field[]; submit?: string; run
 const ST: Record<Status, [string, string]> = { new: [t('待处理'), ''], hold: [t('待定'), 'warn'], offer: [t('已推荐加入'), 'ok'], reject: [t('不录用'), 'muted'], withdrawn: [t('放弃'), 'muted'] };
 const KINDS = ['博士', '直博', '学硕', '专硕', '预推免', '研究助理', '研究实习', '访问学者', '夏令营', '训练营', '其他'];
 const ADM: [string, string][] = [['phd', t('博士研究生')], ['postdoc', t('博士后')], ['ra', t('研究助理')], ['master', t('硕士研究生')], ['ri', t('研究实习生')], ['visitor', t('访问学生')]];
-const ADM_ST: Record<string, string> = { pending: t('待人事确认'), voting: t('联席会议表决中'), recommended: t('待中心负责人决定'), admitted: t('已建档'), declined: t('未通过'), withdrawn: t('已撤回') };
+const ADM_ST: Record<string, string> = { pending: t('待人事确认'), voting: t('待中心负责人决定'), recommended: t('待中心负责人决定'), admitted: t('已建档'), declined: t('未通过'), withdrawn: t('已撤回') };
 const admKind = (k: string) => (k === '博士' || k === '直博' ? 'phd' : k === '研究助理' ? 'ra' : k === '访问学者' ? 'visitor' : ['学硕', '专硕', '预推免'].includes(k) ? 'master' : 'ri');
 const opt = (v: string | null | undefined) => v ?? '';
 
@@ -48,7 +48,7 @@ export function RecruitPage({me}: { me: Me }) {
   return (
     <div className="wb">
       <div className="top"><h2>{t('招聘')}</h2><button onClick={() => setAct(candAct())}>{t('登记候选人')}</button></div>
-      <p className="hint">{t('候选人库：投递和推荐来的人在这里登记，看过材料后推荐加入，或定待定、不录用、放弃。候选人如需面试，可进入人事招录办理。加入后的能力考察走「成长主线」。推荐加入即提交「加入」申请，博士研究生、博士后、研究助理按年度名额走联席会议表决，其余由人事确认建档。简历文件留在飞书，这里只存链接。只有人事岗和中心负责人能看本页。')}</p>
+      <p className="hint">{t('候选人库：投递和推荐来的人在这里登记，看过材料后推荐加入，或定待定、不录用、放弃。候选人如需面试，可进入人事招录办理。加入后的能力考察走「成长主线」。推荐加入即提交「加入」申请，博士研究生、博士后、研究助理在年度名额内由中心负责人决定，其余由人事确认建档。简历文件留在飞书，这里只存链接。只有人事岗和中心负责人能看本页。')}</p>
       <div className="acts" style={{ marginBottom: 12 }}>
         <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label={t('按状态筛选')}><option value="open">{t('待处理与待定')}</option><option value="">{t('全部')}</option>
           {(Object.keys(ST) as Status[]).map((s) => <option key={s} value={s}>{ST[s][0]}</option>)}</select>
@@ -79,7 +79,7 @@ function Detail({ c, setAct, edit, canIntake }: { canIntake: boolean; c: Cand; s
       <div className="top"><h2>{c.name} <Badge tone={ST[c.status][1]}>{ST[c.status][0]}</Badge></h2>
         {!done && <div className="acts">
           <button className="sm ghost" onClick={edit}>{t('修改资料')}</button>
-          <button className="sm" onClick={() => setAct({ title: t('推荐 {name} 加入', { name: c.name }), hint: t('以你的名义提交「加入」申请：博士研究生、博士后、研究助理须在年度名额内，自动列入联席会议议程表决；其余由人事确认建档。加入即为 RI，以后走成长主线的考核。'), fields: [
+          <button className="sm" onClick={() => setAct({ title: t('推荐 {name} 加入', { name: c.name }), hint: t('以你的名义提交「加入」申请：博士研究生、博士后、研究助理须在年度名额内，由中心负责人决定；其余由人事确认建档。加入即为 RI，以后走成长主线的考核。'), fields: [
             { name: 'kind', label: t('加入类别'), options: ADM, value: admKind(c.apply_kind) }, { name: 'intro', label: t('推荐理由（研究兴趣、已有工作、拟参与的课题或研究单元）'), type: 'area' }],
             submit: t('提交加入申请'), run: (v) => rpc('offer_candidate', { id: c.id, kind: v.kind, intro: v.intro }) })}>{t('推荐加入')}</button>
           <button className="sm ghost" onClick={() => setAct({ title: t('定结论：{name}', { name: c.name }), hint: t('不录用：人才库和面试流程同步关闭，经招聘邮箱给候选人发结果信。候选人放弃：同步关闭，不发信。待定：暂停发面试邀约。'), fields: [

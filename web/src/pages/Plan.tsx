@@ -12,7 +12,7 @@ interface Act { title: string; hint?: string; label: string; fields: Field[]; da
 
 // 总预算与档次：财务岗按明年各项目可用的经费测算总预算，先给中心公共开支这样的课题直接确定金额，余下的编成档次。
 // 没有单独的一类东西叫模块：中心公共开支就是一个课题，只是金额由方案直接确定，不参加档次评定；
-// 中心负责人批准后，各课题带着明细申请档次（在「立项与延续申请」页办）；评定由联席会议决定、助理录入结果；中心负责人确认评定完成后，档次即课题上限、明细即预算行，转入下达。
+// 中心负责人批准后，各课题带着明细申请档次（在「立项与延续申请」页办）；评定由中心负责人决定；确认评定完成后，档次即课题上限、明细即预算行，转入下达。
 // 这一页只办方案和评定。评定只评课题；立项与延续申请在课题之下自成一页，研究单元申请在同一页下方，研究单元不参加评定，全年随时可以申请。
 // part：嵌在「财务 › 年度预算」一页里时只出其中一块——plan 是第 01 步（测算、直接确定金额、档次、批准方案），decide 是第 03 步的评定
 // （评定中是评定表；评定完成后只出只读的结果摘要和中心负责人的「撤回评定完成」，定上限和核算在第 04 步）。
@@ -28,7 +28,7 @@ export function PlanPage({ me, start, part }: { me: Me; start: string; part?: 'p
   const [act, setAct] = useState<Act | null>(null);
   if (!data) return <Loading error={error} />;
   const finance = can(me, 'budget.setup'), director = can(me, 'budget.approve'), staff = finance || director || can(me, 'read.finance');
-  const recorder = can(me, 'budget.evaluate');   // 录入联席会议的评定结果
+  const recorder = can(me, 'budget.evaluate');   // 看得到评定；定档只由中心负责人办
   const years = [...data.years].sort((a, b) => b.year - a.year);
   const y = years.find((x) => x.year === Number(start)) ?? years.find((x) => x.stage === 'declare') ?? years[0];
   if (!y) return <>{!part && <div className="top"><h2>{t('总预算与档次')}</h2></div>}<Empty>{t('尚未启动任何年度的预算。')}{finance && <>{tn('请先在「{0}」中启动年度预算。', { 0: <a href={yearHref('', 'settings')}>{t('年度预算 › 设置')}</a> })}</>}</Empty></>;
@@ -90,29 +90,28 @@ export function PlanPage({ me, start, part }: { me: Me; start: string; part?: 'p
   const del = (title: string, run: () => Promise<unknown>): Act => ({ title, label: t('删除'), danger: true, fields: [], hint: t('删除后不可恢复。'), run });
 
   const decideAct = (k: TierPick): Act => ({
-    title: t('录入评定结果：{project_name}', { project_name: k.project_name }), label: t('录入'),
-    hint: t('申请「{0}」，已提交明细合计 {1}{2}。申请理由：{3}。评定由联席会议决定，此处按会议结果录入。所定档次的名额未满、明细符合该档的金额和限制方可录入；需调整明细的，由财务岗退回该课题的明细。', { 0: tierOf(k.tier_id)?.name ?? '', 1: money(k.total), 2: k.drafts > 0 ? t('，另有 {drafts} 份预算尚未提交', { drafts: k.drafts }) : '', 3: k.reason ?? t('未填写') }),
-    fields: [{ name: 'on', label: t('联席会议日期'), type: 'date', value: k.meeting_on ? day(k.meeting_on) : today() }, { name: 'tier', label: t('评定的档次'), value: k.decided_tier_id ?? k.tier_id, options: tiers.map((tv): [string, string] => [tv.id, t('{name}：{0}，名额 {slots}，已评 {decided}', { name: tv.name, 0: money(tv.amount), slots: tv.slots, decided: tv.decided })]) },
-      { name: 'note', label: t('会议意见（选填）'), type: 'area', required: false, value: k.decide_note ?? '' }],
-    run: (v) => rpc('decide_tier', { year, project: k.project_id, tier: v.tier, note: v.note || null, on: v.on }) });
+    title: t('定档：{project_name}', { project_name: k.project_name }), label: t('录入'),
+    hint: t('申请「{0}」，已提交明细合计 {1}{2}。申请理由：{3}。所定档次的名额未满、明细符合该档的金额和限制方可定档；需调整明细的，由财务岗退回该课题的明细。', { 0: tierOf(k.tier_id)?.name ?? '', 1: money(k.total), 2: k.drafts > 0 ? t('，另有 {drafts} 份预算尚未提交', { drafts: k.drafts }) : '', 3: k.reason ?? t('未填写') }),
+    fields: [{ name: 'tier', label: t('评定的档次'), value: k.decided_tier_id ?? k.tier_id, options: tiers.map((tv): [string, string] => [tv.id, t('{name}：{0}，名额 {slots}，已评 {decided}', { name: tv.name, 0: money(tv.amount), slots: tv.slots, decided: tv.decided })]) },
+      { name: 'note', label: t('说明（选填）'), type: 'area', required: false, value: k.decide_note ?? '' }],
+    run: (v) => rpc('decide_tier', { year, project: k.project_id, tier: v.tier, note: v.note || null }) });
 
   const segs: Seg[] = [...modules.map((m, i): Seg => ({ cls: `${i % 2 ? 'sy1' : 'sy0'} big`, value: num(m.amount), text: m.name, tip: t('课题「{name}」由方案直接确定 {0}，占总预算 {1}', { name: m.name, 0: money(m.amount), 1: pct(num(m.amount), total) }) })),
     ...tiers.map((tv, i): Seg => ({ cls: `u${i % 3} big`, value: num(tv.amount) * tv.slots, text: t('{name} {slots} 个', { name: tv.name, slots: tv.slots }), tip: t('「{name}」每个课题 {0} × {slots} 个名额，合计 {1}', { name: tv.name, 0: money(tv.amount), slots: tv.slots, 1: money(num(tv.amount) * tv.slots) }) })),
     ...(room > 0 ? [{ cls: 'hatch big', value: room, text: t('未分配'), tip: t('未分配 {0}', { 0: money(room) }) }] : [])];
   const rejectAct = (k: TierPick): Act => ({
     title: t('不予通过：{project_name}', { project_name: k.project_name }), label: t('录入'), danger: true,
-    hint: t('{0}申请，申请「{1}」。按联席会议结果录入。{2}', { 0: KIND[k.kind], 1: tierOf(k.tier_id)?.name ?? '', 2: k.kind === 'new' ? t('立项不予通过的，评定完成后课题不成立。') : t('延续不予通过的，课题保留，本年度没有预算。') }),
-    fields: [{ name: 'on', label: t('联席会议日期'), type: 'date', value: k.meeting_on ? day(k.meeting_on) : today() }, { name: 'note', label: t('不予通过的原因'), type: 'area', value: k.rejected ? k.decide_note ?? '' : '' }],
-    run: (v) => rpc('reject_tier', { year, project: k.project_id, note: v.note, on: v.on }) });
+    hint: t('{0}申请，申请「{1}」。{2}', { 0: KIND[k.kind], 1: tierOf(k.tier_id)?.name ?? '', 2: k.kind === 'new' ? t('立项不予通过的，评定完成后课题不成立。') : t('延续不予通过的，课题保留，本年度没有预算。') }),
+    fields: [{ name: 'note', label: t('不予通过的原因'), type: 'area', value: k.rejected ? k.decide_note ?? '' : '' }],
+    run: (v) => rpc('reject_tier', { year, project: k.project_id, note: v.note }) });
   const btn = (label: string, a: Act, cls = 'sm ghost') => <button className={a.danger ? `${cls} danger` : cls} onClick={() => setAct(a)}>{label}</button>;
 
   const dialog = act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} danger={act.danger} submitLabel={act.label}
     onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />;
   if (part === 'decide') return <>{y.stage === 'declare' ? decideCard() : resultCard()}{dialog}</>;
-  // 03 评定完成后：只读的结果摘要。几个立项、延续，各定什么档，几个不予通过，哪天联席会议，由中心负责人确认评定完成；撤回的条件不变
+  // 03 评定完成后：只读的结果摘要。几个立项、延续，各定什么档，几个不予通过，由中心负责人确认评定完成；撤回的条件不变
   function resultCard() {
     if (!(staff || recorder)) return null;
-    const meetings = [...new Set(picks.map((k) => k.meeting_on && day(k.meeting_on)).filter(Boolean))].sort().join(t('、'));
     const rejected = picks.filter((k) => k.rejected);
     const byTier = tiers.map((tv) => ({ tv, ks: picks.filter((k) => !k.rejected && k.decided_tier_id === tv.id) })).filter((x) => x.ks.length > 0);
     return (
@@ -123,15 +122,14 @@ export function PlanPage({ me, start, part }: { me: Me; start: string; part?: 'p
             <li>{t('{0} 个立项申请、{1} 个延续申请，共 {2} 个课题。', { 0: picks.filter((k) => k.kind === 'new').length, 1: picks.filter((k) => k.kind === 'renew').length, 2: picks.length })}</li>
             {byTier.map(({ tv, ks }) => <li key={tv.id}>{t('定为「{name}」（{0}）{1} 个：{2}', { name: tv.name, 0: money(tv.amount), 1: ks.length, 2: ks.map((k) => k.project_name).join(t('、')) })}</li>)}
             <li>{rejected.length > 0 ? t('不予通过 {0} 个：{1}', { 0: rejected.length, 1: rejected.map((k) => k.project_name).join(t('、')) }) : t('没有不予通过的课题。')}</li>
-            <li>{meetings ? t('联席会议：{0}。', { 0: meetings }) : t('没有记录联席会议日期。')}</li>
             <li>{tn('中心负责人已确认评定完成。定上限、核算在「{0}」办。', { 0: <a href={yearHref(year, '04')}>{t('第 04 步 · 核算')}</a> })}</li>
           </ul>
           <div className="scroll"><table className="tight">
-            <thead><tr><th>{t('课题')}</th><th>{t('类别')}</th><th>{t('负责人')}</th><th>{t('评定结果')}</th><th>{t('联席会议')}</th></tr></thead>
+            <thead><tr><th>{t('课题')}</th><th>{t('类别')}</th><th>{t('负责人')}</th><th>{t('评定结果')}</th><th>{t('评定人')}</th></tr></thead>
             <tbody>{picks.map((k) => { const d = tierOf(k.decided_tier_id); return (
               <tr key={k.project_id}><td><a href={topicHref(k.project_id, 'budget', year)}>{k.project_name}</a></td><td>{KIND[k.kind] ?? '—'}</td><td>{k.owner_name ?? '—'}</td>
                 <td>{k.rejected ? <Badge tone="bad">{t('不予通过')}</Badge> : d ? <>{d.name}<span className="sub2">{money(d.amount)}</span></> : '—'}</td>
-                <td>{k.meeting_on ? day(k.meeting_on) : '—'}{k.decided_by_name && <span className="sub2">{t('{decided_by_name} 录入', { decided_by_name: k.decided_by_name })}</span>}</td></tr>); })}</tbody>
+                <td>{k.decided_by_name ?? '—'}</td></tr>); })}</tbody>
           </table></div>
         </>}
         {director && y.stage === 'fixed' && <div className="actions" style={{ justifyContent: 'flex-start' }}>
@@ -142,16 +140,16 @@ export function PlanPage({ me, start, part }: { me: Me; start: string; part?: 'p
   function decideCard() { return (staff || recorder) && published && (
         <section className="card">
           <h3>{t('评定')} <span className="h3sub">{picks.filter((k) => k.kind === 'new').length} {tn('个立项申请、{length} 个延续申请，{0} 个已录入结果', { length: picks.filter((k) => k.kind === 'renew').length, 0: picks.length - undecided })}</span></h3>
-          <p className="hint">{t('评定只评课题，由联席会议决定，结果由助理在此录入；全部录入后由中心负责人确认评定完成，转入下达。研究单元不参加评定。')}</p>
+          <p className="hint">{t('评定只评课题，由中心负责人决定；全部定完后确认评定完成，转入下达。研究单元不参加评定。')}</p>
           {picks.length === 0 ? <Empty>{t('尚无课题申请档次。')}</Empty> : (
             <div className="scroll"><table>
-              <thead><tr><th>{t('课题')}</th><th>{t('类别')}</th><th>{t('负责人')}</th><th>{t('申请的档次')}</th><th className="r">{t('明细合计')}</th><th>{t('限制')}</th><th>{t('评定结果')}</th>{recorder && y.stage === 'declare' && <th />}</tr></thead>
+              <thead><tr><th>{t('课题')}</th><th>{t('类别')}</th><th>{t('负责人')}</th><th>{t('申请的档次')}</th><th className="r">{t('明细合计')}</th><th>{t('限制')}</th><th>{t('评定结果')}</th>{director && y.stage === 'declare' && <th />}</tr></thead>
               <tbody>{picks.map((k) => { const tv = tierOf(k.tier_id), d = tierOf(k.decided_tier_id); return (
                 <tr key={k.project_id}><td className="wrap" style={{ minWidth: 260 }}><a href={topicHref(k.project_id, 'budget', year)}>{k.project_name}</a>{k.reason && <div className="sub2" style={{ marginLeft: 0, whiteSpace: 'pre-wrap' }}>{k.reason}</div>}</td><td>{k.kind === 'new' ? <Badge tone="pri">{t('立项')}</Badge> : <Badge>{t('延续')}</Badge>}{k.kind === 'new' && k.units > 0 && <div className="sub2" style={{ marginLeft: 0 }}>{k.units} {t('个研究单元')}</div>}</td><td>{k.owner_name ?? '—'}</td>
                   <td>{tv?.name}<span className="sub2">{tv ? money(tv.amount) : ''}</span></td><td className="r">{money(k.total)}{k.drafts > 0 && <div className="sub2" style={{ marginLeft: 0 }}>{tn('另有 {drafts} 份未提交', { drafts: k.drafts })}</div>}</td>
                   <td className="wrap">{k.violation ? <Badge tone="bad">{k.violation}</Badge> : <Badge tone="ok">{t('符合')}</Badge>}</td>
-                  <td className="wrap" style={{ minWidth: 220 }}>{k.rejected ? <><Badge tone="bad">{t('不予通过')}</Badge><div className="sub2" style={{ marginLeft: 0 }}>{[k.meeting_on && t('{0} 联席会议', { 0: day(k.meeting_on) }), k.decided_by_name && t('{decided_by_name} 录入', { decided_by_name: k.decided_by_name }), k.decide_note].filter(Boolean).join(' · ')}</div></> : d ? <><Badge tone="ok">{d.name}</Badge><div className="sub2" style={{ marginLeft: 0 }}>{[k.meeting_on && t('{0} 联席会议', { 0: day(k.meeting_on) }), k.decided_by_name && t('{decided_by_name} 录入', { decided_by_name: k.decided_by_name }), k.decide_note].filter(Boolean).join(' · ')}</div></> : <Badge tone="warn">{t('待评定')}</Badge>}</td>
-                  {recorder && y.stage === 'declare' && <td className="r"><div className="acts">{btn(d || k.rejected ? t('改为定档') : t('定档'), decideAct(k), d || k.rejected ? 'sm ghost' : 'sm')}{!k.rejected && btn(t('不予通过'), rejectAct(k))}
+                  <td className="wrap" style={{ minWidth: 220 }}>{k.rejected ? <><Badge tone="bad">{t('不予通过')}</Badge><div className="sub2" style={{ marginLeft: 0 }}>{[k.decided_by_name, k.decide_note].filter(Boolean).join(' · ')}</div></> : d ? <><Badge tone="ok">{d.name}</Badge><div className="sub2" style={{ marginLeft: 0 }}>{[k.decided_by_name, k.decide_note].filter(Boolean).join(' · ')}</div></> : <Badge tone="warn">{t('待评定')}</Badge>}</td>
+                  {director && y.stage === 'declare' && <td className="r"><div className="acts">{btn(d || k.rejected ? t('改为定档') : t('定档'), decideAct(k), d || k.rejected ? 'sm ghost' : 'sm')}{!k.rejected && btn(t('不予通过'), rejectAct(k))}
                     {(d || k.rejected) && btn(t('撤销'), { title: t('撤销已录入的评定结果：{project_name}', { project_name: k.project_name }), label: t('撤销'), danger: true, fields: [], run: () => rpc('decide_tier', { year, project: k.project_id, tier: null, note: null }) })}</div></td>}</tr>); })}</tbody>
             </table></div>
           )}

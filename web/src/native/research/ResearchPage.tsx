@@ -97,8 +97,8 @@ function DirList({ me, arg = '' }: { me: Me; arg?: string }) {
     ...extra.map((u) => ({ id: u.topic_id ?? '', code: u.topic_code ?? '', name: u.topic_name ?? t('未挂课题') }))];
   const publics = bigs.filter((p) => p.kind === 'public' && p.active).sort((a, b) => a.code.localeCompare(b.code));
   const unitsOf = (gid: string) => data.units.filter((u) => (u.topic_id ?? '') === gid);
-  // 研究单元申请待本人办理的（课题负责人同意、助理核对）：办理在本页「研究单元申请」一栏
-  const todo = data.uapps.filter((u) => u.proposed && !u.return_note && ((u.can_ok && !u.parent_ok_at) || (recorder && !!u.parent_ok_at && !!u.meeting_on))).length;
+  // 研究单元申请待本人办理的（课题负责人同意、中心负责人决定）：办理在本页「研究单元申请」一栏
+  const todo = data.uapps.filter((u) => u.proposed && !u.return_note && ((u.can_ok && !u.parent_ok_at) || (me.role === 'director' && !!u.parent_ok_at))).length;
   const shown = groups.map((g) => ({ g, all: unitsOf(g.id), rows: unitsOf(g.id).filter(match).sort((a, b) => ORDER[a.unit_status] - ORDER[b.unit_status] || a.code.localeCompare(b.code)) }))
     .filter(({ g, rows }) => rows.length > 0 || (f === 'active' && (g.p?.active ?? false)) || (f === 'mine' && g.p?.owner_id === me.id));
   const none = f === 'mine' ? t('本人不在任何研究单元里。可以在「双选」里找研究，或申请成立研究单元。') : f === 'missing' ? t('进行中的研究单元本期都交了阶段稿。') : t('暂无研究单元。');

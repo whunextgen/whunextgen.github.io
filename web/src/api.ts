@@ -257,7 +257,7 @@ export interface ProjectTag { id: string; morningstar: boolean; proposed: boolea
 export interface UnitExec { year: number; topic_id: string; project_id: string; n: number; used: string; actual: string }
 // 课题预算执行按研究单元分列（0302）：unit_id 为空的是课题自身。committed 未入账（含待确认），coin 已入账里兑成名义币的部分。按年度、课题加总与 line_exec 一致
 export interface TopicUnitExec { year: number; topic_id: string; unit_id: string | null; unit_code: string | null; unit_name: string | null; n: number; used: string; actual: string; committed: string; pending: string; coin: string }
-// 研究单元申请：先经联席会议通过，再在系统里申请，所挂课题的负责人同意后，助理对照纪要核对成立。veto_until 为三个工作日否决期的最后一天
+// 研究单元申请：所挂课题的负责人同意后，由中心负责人决定。会议、纪要、否决期几列是以前经会议成立的留下的
 export interface UnitApply { id: string; code: string; name: string; parent_id: string; parent_code: string; parent_name: string; owner_id: string | null; owner_name: string | null;
   apply_note: string | null; meeting_on: string | null; minutes_on: string | null; applied_at: string; return_note: string | null; checked_by_name: string | null; checked_at: string | null;
   proposed: boolean; veto_until: string | null; member_names: string | null; member_ids: string | null; mine: boolean;

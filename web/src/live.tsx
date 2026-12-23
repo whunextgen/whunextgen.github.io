@@ -2,12 +2,12 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { rpc, useViews, type Me } from './api';
 import { usePoll } from './poll';
 import { ActionDialog, Empty, Loading, day, type Field } from './ui';
-import { CouncilLive } from './council';
+import { PastCouncil } from './motion';
 import { FinMeetLive } from './finmeet';
 import { SeminarDeck, type DeckData } from './deck';
 import { t, tn, LOCALE } from './i18n';
 
-// 会议现场：组织者开会时共享这一页。研讨会是一套会议幻灯（deck.tsx）；讲座和联席会议在这一页签到。散会出纪要。
+// 会议现场：组织者开会时共享这一页。研讨会是一套会议幻灯（deck.tsx）；讲座和财务人事会议在这一页签到。散会出纪要。
 export interface Meeting { id: string; kind: 'lecture' | 'seminar' | 'council' | 'training' | 'other' | 'finance'; seminar: string | null; seminar_name: string | null; held_on: string; title: string | null;
   host_name: string | null; started_at: string | null; ended_at: string | null; open: boolean; code: string | null; code_until: string | null; minutes_link: string | null; can_run: boolean;
   present: number; leave: number; absent: number; my_status: 'present' | 'leave' | 'absent' | null; my_made_up: boolean | null; roll: { name: string; status: string; made_up: boolean }[] | null }
@@ -49,7 +49,7 @@ export function LivePage({ id }: { id: string; me: Me }) {
           <p style={{ margin: '10px 0 0', fontSize: 12, opacity: .85 }}>{t('在正则「任务面板」点「签到」输入签到码，线上线下同等计入。')}</p>
         </section>
 
-        {m.kind === 'council' && <CouncilLive meetingId={m.id} open={m.open} canRun={m.can_run} />}
+        {m.kind === 'council' && <PastCouncil meetingId={m.id} />}
         {m.kind === 'finance' && <FinMeetLive eventId={m.id} />}
 
         <section className="ir-t ir-half">
@@ -60,7 +60,7 @@ export function LivePage({ id }: { id: string; me: Me }) {
         </section>
         <section className="ir-t ir-half">
           <div className="ir-mono"><span>{t('纪要')}</span><span>{m.open ? t('开会中') : t('已散会')}</span></div>
-          <MinutesBody eventId={m.id} link={m.minutes_link} canRun={m.can_run} council={m.kind === 'council'} setAct={setAct} />
+          <MinutesBody eventId={m.id} link={m.minutes_link} canRun={m.can_run} setAct={setAct} />
           {m.can_run && (data.sync[0]?.sync_unmatched ?? []).length > 0 && <div className="ir-hint">{t('Zoom 参会名单里对不上中台账号的：')}{(data.sync[0]?.sync_unmatched ?? []).map((n) => <button key={n} className="ghost sm" style={{ margin: '2px 4px' }} onClick={() => setAct({ title: t('认领：{n}', { n }), label: t('认领'),
             hint: t('选出这个名字对应的成员，即为其签到；以后 Zoom 上用这个名字的自动对上。'), fields: [{ name: 'user', label: t('成员'), options: people.map((p): [string, string] => [p.id, p.name]) }], run: (v) => rpc('claim_name', { event: m.id, name: n, user: v.user }) })}>{n}</button>)}</div>}
           {m.can_run && (() => { const sy = data.sync[0]; return <p className="ir-hint">
@@ -153,14 +153,14 @@ export function SignIn({ onDone }: { onDone?: () => void }) {
 }
 
 // 开会：放在「阶段稿与质疑」页的研讨会和出勤一节
-export function OpenMeeting({ kind, seminar, label }: { kind: 'lecture' | 'seminar' | 'council' | 'finance'; seminar?: string; label: string }) {
+export function OpenMeeting({ kind, seminar, label }: { kind: 'lecture' | 'seminar' | 'finance'; seminar?: string; label: string }) {
   const [err, setErr] = useState('');
   return <><button className="sm" onClick={async () => { setErr(''); try { const id = await rpc('open_meeting', { kind, seminar: seminar ?? null, title: null }); location.hash = `#/live/${id}`; } catch (e) { setErr((e as Error).message); } }}>{label}</button>{err && <span className="sub2" style={{ color: 'var(--bad)' }}> {err}</span>}</>;
 }
 
-// 纪要（0382）：链接加正文。开会的人写；联席会议第一次写入正文时在联席会议群通报
+// 纪要（0382）：链接加正文。开会的人写
 interface Minutes { id: string; link: string | null; body: string | null; updated_by_name: string | null; updated_at: string; can_edit: boolean }
-function MinutesBody({ eventId, link, canRun, council, setAct }: { eventId: string; link: string | null; canRun: boolean; council: boolean; setAct: (a: Act) => void }) {
+function MinutesBody({ eventId, link, canRun, setAct }: { eventId: string; link: string | null; canRun: boolean; setAct: (a: Act) => void }) {
   const { data } = useViews<{ mm: Minutes[] }>({ mm: ['meeting_minutes', { id: eventId }] }, `mm-${eventId}`);
   const mm = data?.mm[0];
   const href = mm?.link ?? link;
@@ -168,7 +168,7 @@ function MinutesBody({ eventId, link, canRun, council, setAct }: { eventId: stri
     {href ? <p><a className="btn sm ghost" href={href} target="_blank" rel="noreferrer">{t('飞书妙记或录屏')}</a></p> : !mm?.body && <p className="ir-hint">{t('会后写纪要：挂上飞书妙记或录屏的链接，写下要点和决定。')}</p>}
     {mm?.body && <div className="ir-hint" style={{ whiteSpace: 'pre-wrap', color: 'var(--i-ink)' }}>{mm.body}<br /><span className="sub2">{t('{0} 写于 {1}', { 0: mm.updated_by_name ?? '—', 1: day(mm.updated_at) })}</span></div>}
     {canRun && <div className="ir-acts"><button className="sm ghost" onClick={() => setAct({ title: t('写纪要'), label: t('保存'),
-      hint: council ? t('第一次写入正文时，在联席会议群通报纪要已写好。') : t('看得到这场会的人都看得到纪要。'),
+      hint: t('看得到这场会的人都看得到纪要。'),
       fields: [{ name: 'link', label: t('飞书妙记或录屏的链接（选填）'), required: false, value: href ?? '' }, { name: 'body', label: t('纪要正文（选填）'), type: 'area', required: false, value: mm?.body ?? '' }],
       run: (v) => rpc('set_meeting_minutes', { event: eventId, link: v.link || null, body: v.body || null }) })}>{mm?.body || href ? t('改纪要') : t('写纪要')}</button></div>}
   </>;

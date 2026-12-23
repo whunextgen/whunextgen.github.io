@@ -5,7 +5,7 @@ import { can,Loading,Empty } from '../../ui';
 import {type Row,STATE,f,options,date,call,useActions,Notice,ApprovalButtons} from './shared';
 import { t, tn } from '../../i18n';
 // 不经离职登记离开的途径（0331）：自动建的离开登记写明从哪条路来的
-const VIA:Record<string,string>={record:t('人员档案改为已离开'),term_review:t('学期考核退组'),council_removal:t('联席会议退组'),roster:t('名册导入'),direct:t('其他途径离开')};
+const VIA:Record<string,string>={record:t('人员档案改为已离开'),term_review:t('学期考核退组'),council_removal:t('建议退组'),roster:t('名册导入'),direct:t('其他途径离开')};
 export function Exit({me}:{me:Me}){
  const {data,error,reload}=useViews<{exits:Row[];people:Row[];users:Row[];approvals:Row[];handover:Row[];leave:Row[]}>({exits:['hr_exit'],people:['hr_people'],users:['hr_option'],approvals:['hr_approval'],handover:['hr_handover'],leave:['leave_action']});
  const [selected,setSelected]=useState(new URLSearchParams(routeHash().split('?')[1]||'').get('case')||'');const a=useActions(reload);if(!data)return <Loading error={error}/>;const mgr=can(me,'hr.manage'),exit=data.exits.find(x=>x.id===selected);
