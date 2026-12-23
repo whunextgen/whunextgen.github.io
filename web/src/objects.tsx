@@ -8,7 +8,7 @@ import { t, tn } from './i18n';
 import { SnapshotViewer, ViewerDialog, viewsInZhengze } from './pdfview';
 import { unitHref } from './unitBasics';
 
-// 各对象自己的页面：阶段稿、质疑、考核、研讨会，以及训练课程。从列表点进来
+// 各对象自己的页面：阶段稿、质疑、晋升申请、研讨会，以及训练课程。从列表点进来
 interface Act { title: string; hint?: ReactNode; label: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
 interface SnapX extends Snapshot { title: string | null }
 // 0450：质疑的入队申请（负责人看全部，申请人看自己的）
@@ -118,33 +118,45 @@ export function QueryPage({ id }: { id: string }) {
   );
 }
 
-// ---------- 考核 ----------
+// ---------- 晋升申请（12-23 起凭成果、由中心负责人认定；以前的考核记录照样打开）----------
 export function AssessmentPage({ id }: { id: string }) {
-  const { data, error } = useViews<{ a: Assessment[] }>({ a: ['assessment', { id }] }, id);
+  const { data, error, reload } = useViews<{ a: Assessment[]; people: PeoplePick[] }>({ a: ['assessment', { id }], people: ['people_pick'] }, id);
+  const [act, setAct] = useState<Act | null>(null);
   if (!data) return <Loading error={error} />;
   const a = data.a[0];
-  if (!a) return <Empty>{t('考核不存在，或本人无权查看。')}</Empty>;
-  const steps = a.kind === 'ra' ? [t('申请'), t('两名考核人认领'), t('布置小任务'), t('两周后认定')] : [t('申请'), t('联席会议表决'), t('中心负责人决定')];
-  const at = a.kind === 'ra' ? (a.status === 'applied' ? (a.examiners.length < 2 ? 1 : 2) : a.status === 'examining' ? 3 : 4) : (a.status === 'applied' ? 1 : a.status === 'recommended' ? 2 : 3);
+  if (!a) return <Empty>{t('申请不存在，或本人无权查看。')}</Empty>;
+  const open = ['applied', 'examining', 'recommended'].includes(a.status), now = a.by_outcome;
+  const people = [...data.people].sort((x, y) => x.name.localeCompare(y.name, 'zh')).map((p): [string, string] => [p.id, p.name]);
+  const steps = now ? [t('申请'), t('中心负责人认定')] : a.kind === 'ra' ? [t('申请'), t('两名考核人认领'), t('布置小任务'), t('两周后认定')] : [t('申请'), t('联席会议表决'), t('中心负责人决定')];
+  const at = now ? (open ? 1 : 2) : a.kind === 'ra' ? (a.status === 'applied' ? (a.examiners.length < 2 ? 1 : 2) : a.status === 'examining' ? 3 : 4) : (a.status === 'applied' ? 1 : a.status === 'recommended' ? 2 : 3);
   return (
     <div className="wb">
-      <Head crumb={<><a href="#/path">{t('成长主线')}</a> {t('› 考核')}</>} title={`${a.person_name} · ${a.kind_label}`} eyebrow={t('{0} 申请 · {1}', { 0: day(a.applied_at), 1: { applied: t('已申请'), examining: t('考核中'), recommended: t('待中心负责人决定'), passed: t('通过'), failed: t('未通过'), withdrawn: t('已撤回') }[a.status] })} />
+      <Head crumb={<><a href="#/path">{t('成长主线')}</a> {now ? t('› 晋升') : t('› 考核')}</>} title={`${a.person_name} · ${t(a.kind_label)}`} eyebrow={t('{0} 申请 · {1}', { 0: day(a.applied_at), 1: { applied: now ? t('待认定') : t('已申请'), examining: t('考核中'), recommended: t('待中心负责人决定'), passed: t('通过'), failed: t('未通过'), withdrawn: t('已撤回') }[a.status] })} />
       <section className="wb-sec">
         <ol className="path-ladder">{steps.map((s, i) => <li key={s} className={i < at ? 'past' : i === at && !['passed', 'failed', 'withdrawn'].includes(a.status) ? 'now' : ''}><b>{s}</b></li>)}</ol>
-        {a.link && <p><a className="btn sm ghost" href={a.link} target="_blank" rel="noreferrer">{a.kind === 'researcher' ? t('课题提案') : a.kind === 'rising_star' ? t('研究报告') : t('材料')}</a></p>}
+        {a.link && <p><a className="btn sm ghost" href={a.link} target="_blank" rel="noreferrer">{now ? t('打开成果') : a.kind === 'researcher' ? t('课题提案') : a.kind === 'rising_star' ? t('研究报告') : t('材料')}</a></p>}
+        {a.grant_type && <p className="hint">{[a.grant_type === 'national' ? t('国家级') : t('横向'), t('{0} 万元', { 0: Number(a.grant_wan) }), a.grant_role === 'lead' ? t('牵头') : t('联合')].join(' · ')}</p>}
+        {a.papers && <p className="hint">{Number(a.papers.split(' ')[0]) < 3 ? t('会议和期刊论文 {0}，还差 {1} 篇。', { 0: a.papers, 1: 3 - Number(a.papers.split(' ')[0]) }) : t('会议和期刊论文 {0}。', { 0: a.papers })}</p>}
         {a.note && <p className="hint">{t('申请说明：')}{a.note}</p>}
       </section>
-      {a.kind === 'ra' && <section className="wb-sec"><h3>{t('小任务')}</h3>
-        {a.task_title ? <><p><b>{a.task_title}</b>{tn('，{0} 前向两名考核人汇报', { 0: day(a.task_due) })}</p><p className="hint" style={{ whiteSpace: 'pre-wrap' }}>{a.task_detail}</p></> : <Empty>{t('两名考核人齐了之后由其中一人布置。')}</Empty>}
+      {!now && open && <p className="hint">{t('这是调整前提交的考核。小任务和联席表决已经取消，由中心负责人直接决定。')}</p>}
+      {!now && a.kind === 'ra' && <section className="wb-sec"><h3>{t('小任务')}</h3>
+        {a.task_title ? <><p><b>{a.task_title}</b>{tn('，{0} 前向两名考核人汇报', { 0: day(a.task_due) })}</p><p className="hint" style={{ whiteSpace: 'pre-wrap' }}>{a.task_detail}</p></> : <Empty>{t('没有布置。')}</Empty>}
         <h3 style={{ marginTop: 14 }}>{t('考核人')}</h3>
-        {a.examiners.length === 0 ? <Empty>{t('尚无 Researcher 认领。')}</Empty> : <ul className="path-hist">{a.examiners.map((e) => <li key={e.id}>{e.name}{t('：')}{e.verdict === 'pass' ? t('通过') : e.verdict === 'fail' ? t('未通过') : t('尚未认定')}{e.note ? t('。{note}', { note: e.note }) : ''}</li>)}</ul>}
+        {a.examiners.length === 0 ? <Empty>{t('没有考核人。')}</Empty> : <ul className="path-hist">{a.examiners.map((e) => <li key={e.id}>{e.name}{t('：')}{e.verdict === 'pass' ? t('通过') : e.verdict === 'fail' ? t('未通过') : t('尚未认定')}{e.note ? t('。{note}', { note: e.note }) : ''}</li>)}</ul>}
       </section>}
-      {a.kind !== 'ra' && <section className="wb-sec"><h3>{t('表决与决定')}</h3>
-        <p className="hint">{a.council_on ? t('联席会议 {0} 表决{1}', { 0: day(a.council_on), 1: a.council_note ? t('：{council_note}', { council_note: a.council_note }) : '' }) : t('待联席会议表决，由中心助理录入。')}</p>
+      {(a.council_on || a.decided_at) && <section className="wb-sec"><h3>{now ? t('认定') : t('表决与决定')}</h3>
+        {a.council_on && <p className="hint">{t('联席会议 {0} 表决{1}', { 0: day(a.council_on), 1: a.council_note ? t('：{council_note}', { council_note: a.council_note }) : '' })}</p>}
         {a.decided_at && <p className="hint">{a.decided_by_name ? `${a.decided_by_name} ` : ''}{day(a.decided_at)} {t('决定')}{a.decision_note ? t('：{decision_note}', { decision_note: a.decision_note }) : ''}</p>}
       </section>}
-      {a.mentor_name && <p className="hint">{tn('带出此人的：{mentor_name}（计入其「元」和带人类主线任务）。', { mentor_name: a.mentor_name })}</p>}
-      <p className="hint">{tn('办理（认领、布置、认定、表决、决定）在「{0}」页的「考核」一节。', { 0: <a href="#/path">{t('成长主线')}</a> })}</p>
+      {a.mentor_name && <p className="hint">{t('带出此人的：{mentor_name}（计入其「元」）。', { mentor_name: a.mentor_name })}</p>}
+      {(a.can_decide || (a.mine && open)) && <div className="actions" style={{ justifyContent: 'flex-start' }}>
+        {a.can_decide && <button className="sm" onClick={() => setAct({ title: t('认定：{person_name} · {kind_label}', { person_name: a.person_name, kind_label: t(a.kind_label) }), label: t('认定'), hint: a.task_code ? t('独立岗位和获批项目两项都认定后，即晋升 PI。未通过的，本人可在下一期重新申请。') : t('认定通过即晋升，并通知本人。未通过的，本人可在下一期重新申请。'),
+          fields: [{ name: 'pass', label: t('结论'), options: [['true', t('通过')], ['false', t('不通过')]] }, { name: 'mentor', label: t('带出此人的人（选填）'), options: people, required: false }, { name: 'note', label: t('说明（选填）'), required: false }],
+          run: (v) => rpc('decide_assessment', { id: a.id, pass: v.pass === 'true', note: v.note || null, mentor: v.mentor || null }) })}>{t('认定')}</button>}
+        {a.mine && open && <button className="ghost sm" onClick={() => setAct({ title: t('撤回申请'), label: t('撤回'), fields: [], run: () => rpc('withdraw_assessment', { id: a.id }) })}>{t('撤回申请')}</button>}
+      </div>}
+      {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} danger={act.danger} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
     </div>
   );
 }

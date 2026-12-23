@@ -41,7 +41,7 @@ export function MembersPage({ me }: { me: Me }) {
   const curTerm = data.rev.map((r) => r.term).sort().pop();
   const rows = data.rev.filter((r) => r.term === curTerm);
 
-  const submitAct = (): Act => ({ title: t('推荐加入'), label: t('提交'), hint: <>{t('加入中心即为 Intern（RI），不做小任务。博士研究生、博士后、研究助理在中心负责人确定的年度名额内推荐，由正则列入联席会议议程表决，决议生效后由中心负责人决定； 硕士研究生、研究实习生、访问学生由人事确认建档。建档后本人用飞书登录即可使用，加入后第一期内写出开题稿。与申请人有私人关系的，在联席会议表决时申报回避。')}</>,
+  const submitAct = (): Act => ({ title: t('推荐加入'), label: t('提交'), hint: <>{t('加入中心即为 Intern（RI），不需要考核。博士研究生、博士后、研究助理在中心负责人确定的年度名额内推荐，由正则列入联席会议议程表决，决议生效后由中心负责人决定； 硕士研究生、研究实习生、访问学生由人事确认建档。建档后本人用飞书登录即可使用。与申请人有私人关系的，在联席会议表决时申报回避。')}</>,
     fields: [{ name: 'name', label: t('姓名') }, { name: 'kind', label: t('类别'), options: KINDS }, { name: 'school', label: t('学校或单位（选填）'), required: false }, { name: 'dir', label: t('研究方向（选填）'), required: false },
       { name: 'intro', label: t('推荐理由：研究兴趣、已有工作、拟参与的课题或研究单元'), type: 'area' }, { name: 'link', label: t('主页、简历或作品链接（选填）'), required: false },
       { name: 'unit', label: t('拟加入的研究单元（选填）'), required: false, options: units }],
@@ -113,7 +113,7 @@ export function MembersPage({ me }: { me: Me }) {
       <div className="top"><h2>{t('考核')}</h2>
         <div className="ir-acts" role="tablist">{([['join', t('人员加入')], ['term', t('学期考核')]] as const).map(([k, n]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'sm' : 'sm ghost'} onClick={() => setTab(k)}>{n}</button>)}</div></div>
       {tab === 'join' ? <>
-        <p className="lede">{t('加入中心即为 Intern（RI），不需要考核，也不做小任务。博士研究生、博士后、研究助理在中心负责人确定的年度名额内推荐，经联席会议表决、中心负责人决定后建档（章程第十八条、第三十条）；硕士研究生、研究实习生、访问学生由人事确认建档。加入满两期仍未进入任何研究单元的，办理离开（成长路径第三节）。')}</p>
+        <p className="lede">{t('加入中心即为 Intern（RI），不需要考核。博士研究生、博士后、研究助理在中心负责人确定的年度名额内推荐，经联席会议表决、中心负责人决定后建档（章程第十八条、第三十条）；硕士研究生、研究实习生、访问学生由人事确认建档。')}</p>
         <div className="ir-acts"><button className="sm" onClick={() => setAct(submitAct())}>{t('推荐加入')}</button></div>
         <section className="wb-sec"><h3>{t('年度名额')} <span className="h3sub">{t('由中心负责人确定；已用含在办和已加入的')}</span></h3>
           <table className="wb-table"><thead><tr><th>{t('年度')}</th><th>{t('类别')}</th><th className="r">{t('名额')}</th><th className="r">{t('已用')}</th><th /></tr></thead>
@@ -122,10 +122,10 @@ export function MembersPage({ me }: { me: Me }) {
                 run: (v) => rpc('set_admission_quota', { year: x.year, kind: x.kind, quota: v.q }) })}>{t('确定名额')}</button>}</td></tr>)}</tbody></table></section>
         <section className="wb-sec"><h3>{t('在办')} <span className="h3sub">{open.length} {t('份')}</span></h3>
           {open.length === 0 ? <Empty>{t('没有在办理中的加入申请。')}</Empty> : <ul className="path-hist">{open.map((a) => <AdmRow key={a.id} a={a} />)}</ul>}</section>
-        <section className="wb-sec"><h3>{t('新加入的成员')} <span className="h3sub">{t('加入四个月内的 Intern；满两期仍未进入研究单元的已通知人事')}</span></h3>
+        <section className="wb-sec"><h3>{t('新加入的成员')} <span className="h3sub">{t('加入四个月内的 Intern')}</span></h3>
           {data.newc.length === 0 ? <Empty>{t('近四个月没有新加入的成员。')}</Empty> : <table className="wb-table"><thead><tr><th>{t('姓名')}</th><th>{t('类别')}</th><th>{t('加入')}</th><th className="r">{t('天数')}</th><th>{t('所在研究单元')}</th></tr></thead>
             <tbody>{[...data.newc].sort((a, b) => b.joined_on.localeCompare(a.joined_on)).map((n) => <tr key={n.person_id}><td>{n.name}</td><td>{n.kind_label ?? '—'}</td><td>{day(n.joined_on)}</td><td className="r">{n.days}</td>
-              <td>{n.units ?? (n.days >= 28 ? <Badge tone="bad">{t('满两期未进研究单元')}</Badge> : <span className="sub2">{t('尚未进入')}</span>)}</td></tr>)}</tbody></table>}</section>
+              <td>{n.units ?? <span className="sub2">{t('尚未进入')}</span>}</td></tr>)}</tbody></table>}</section>
         {done.length > 0 && <section className="wb-sec"><h3>{t('已办结')}</h3><ul className="path-hist">{done.map((a) => <AdmRow key={a.id} a={a} />)}</ul></section>}
       </> : <>
         <p className="lede">{t('联席会议每学期组织一次成员考核，依据双周表、成长主线、研究单元名单、支出和出勤记录，以及合作者匿名短评，不另写总结（章程第三十六至三十八条）。Researcher、Rising Star 由进展小组两人审阅，出具意见后提交联席会议表决；Intern、Assistant 由合作的 Researcher 及以上成员评价，报联席会议备案。结论分正常、需改进、建议退组；需改进的商定两个月的改进目标；建议退组的经联席会议三分之二同意、中心负责人决定，本人可以书面申辩一次。')}</p>

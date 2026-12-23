@@ -2697,30 +2697,19 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   const D4 = '2033-08-01';
   await as(U.mem, D4);
   const mp = await q(`select person_id, rank, tasks, done, mine from api.path_person`);
-  ok(mp.length === 1 && mp[0].mine && mp[0].rank === 'intern' && mp[0].tasks === 8, '成员只看得到本人，加入即为 Intern，本级 8 条主线任务', JSON.stringify(mp));
+  ok(mp.length === 1 && mp[0].mine && mp[0].rank === 'intern' && mp[0].tasks === 1, '成员只看得到本人，加入即为 Intern，晋升凭一篇综述（0712）', JSON.stringify(mp));
   const tr = await q(`select code, status, verify_label, can_confirm from api.path_tracker order by seq`);
-  ok(tr.length === 8 && tr.every((t) => !t.can_confirm) && tr.find((t) => t.code === 'ri-three').status === 'open' && tr.find((t) => t.code === 'ri-sign').verify_label === '人事岗位',
-    '任务清单：写明认定方，本人不能自己确认', JSON.stringify(tr));
-  await raises('成员不能确认任务', /由人事岗位认定/, `select confirm_path_task($1, 'ri-sign')`, [P.mem]);
+  ok(tr.length === 1 && tr[0].code === 'ri-survey' && tr[0].status === 'open' && tr[0].verify_label === '现任 Director' && !tr[0].can_confirm, '晋升成果写明认定方，本人不能自己确认', JSON.stringify(tr));
+  await raises('不再逐条确认主线任务（0712）', /申请晋升/, `select confirm_path_task($1, 'ri-survey')`, [P.mem]);
   await raises('成员不能认定身份', /由中心负责人认定/, `select set_rank($1, 'assistant', '考核通过')`, [P.mem]);
   await as(U.dir, D4);
   ok((await q(`select 1 from api.path_person`)).length >= 4, '中心负责人看得到全中心');
-  await raises('自动任务不能手工确认', /自动认定/, `select confirm_path_task($1, 'ri-unit')`, [P.mem]);
-  await raises('完成日期不能晚于今天', /不能晚于今天/, `select confirm_path_task($1, 'ri-sign', '2033-09-01')`, [P.mem]);
-  await q(`select confirm_path_task($1, 'ri-sign', '2033-07-30', '协议已签')`, [P.mem]);
-  await raises('不能重复确认', /已确认过/, `select confirm_path_task($1, 'ri-sign')`, [P.mem]);
-  await as(U.mem, D4);
-  const s1 = await one(`select status, done_on::text d, confirmed_by_name from api.path_tracker where code = 'ri-sign'`);
-  ok(s1.status === 'done' && s1.d === '2033-07-30' && s1.confirmed_by_name === '负责人', '确认后本人看到已完成、日期和确认人', JSON.stringify(s1));
-  ok((await one(`select done from api.path_person`)).done >= 1, '概况里完成数随之增加');
-  await as(U.dir, D4);
-  await q(`select undo_path_task($1, 'ri-sign')`, [P.mem]);
+  await raises('中心负责人也不逐条确认', /申请晋升/, `select confirm_path_task($1, 'ri-survey')`, [P.mem]);
+  await raises('完成记录不能撤销', /只保留/, `select undo_path_task($1, 'ri-survey')`, [P.mem]);
   await db.exec(`reset role`);
-  ok((await one(`select count(*)::int n from feishu_outbox where payload->>'text' like '主线任务认定已撤销：%'`)).n >= 1, '撤销认定通知本人');
   ok((await val(`select has_function_privilege('app_api', 'path_latch(uuid)', 'execute') v`)) === false, '补记函数不对外开放');
   await db.exec(`set role app_api`);
   await as(U.dir, D4);
-  await raises('撤销未确认的', /尚未确认/, `select undo_path_task($1, 'ri-sign')`, [P.mem]);
   // 自动任务：研究单元负责人进入研究单元、提出研究单元
   await db.exec(`reset role`);
   const po = (await one(`select id from person where user_id = $1`, [unitOwnedBy]).catch(() => null))?.id
@@ -2728,15 +2717,14 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await q(`update person set rank = 'intern' where id = $1`, [po]);   // ensurePerson 补的档案记为 Assistant，这里按 Intern 的主线任务看
   await db.exec(`set role app_api`);
   await as(U.dir, D4);
-  ok((await one(`select status from api.path_tracker where person_id = $1 and code = 'ri-unit'`, [po])).status === 'done', '负责研究单元的人，「进入一个研究单元」自动完成');
-  await raises('自动任务不能撤销', /不能撤销/, `select undo_path_task($1, 'ri-unit')`, [po]);
-  // 换负责人前先记下：原负责人已完成的自动任务不倒退
+  eq((await q(`select 1 from api.path_tracker where person_id = $1 and code = 'ri-unit'`, [po])).length, 0, '「进入一个研究单元」不再是主线条目（0712）');
+  // 退役的条目不再补记（0712）
   await db.exec(`reset role`);
   const uid = (await one(`select id from project where layer = 'paper' and not proposed and owner_id = $1 order by code limit 1`, [unitOwnedBy])).id;
   const others = (await one(`select count(*)::int n from project where layer = 'paper' and not proposed and active and owner_id = $1 and id <> $2`, [unitOwnedBy, uid])).n;
   await q(`update project set owner_id = $2 where id = $1`, [uid, U.mem2]);
   const latched = await q(`select task_code, note, confirmed_by from path_done where person_id = $1 and task_code in ('ri-unit', 'ra-unit') order by task_code`, [po]);
-  ok(latched.length === 2 && latched.every((x) => x.note === '中台自动' && x.confirmed_by === null), '换负责人前，原负责人的自动任务记下，确认人为空', JSON.stringify(latched) + ' 其余单元 ' + others);
+  ok(latched.length === 0, '退役的主线条目不再自动补记', JSON.stringify(latched) + ' 其余单元 ' + others);
   await q(`update project set owner_id = $2 where id = $1`, [uid, unitOwnedBy]);
   await db.exec(`set role app_api`);
   await as(U.mem2);
@@ -2751,11 +2739,10 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await raises('同一身份不必再认定', /已是/, `select set_rank($1, 'assistant', '再来')`, [P.mem]);
   await as(U.mem, D4);
   const r2 = await one(`select rank, rank_label, tasks from api.path_person`);
-  ok(r2.rank === 'assistant' && r2.rank_label === 'Assistant（RA）' && r2.tasks === 5, '认定为 RA 后，清单换成 RA 的 5 条任务', JSON.stringify(r2));
+  ok(r2.rank === 'assistant' && r2.rank_label === 'Assistant（RA）' && r2.tasks === 1, '认定为 RA 后，换成 RA 的晋升成果', JSON.stringify(r2));
   const ch = await q(`select from_label, to_label, basis, decided_by_name from api.rank_change`);
   ok(ch.length === 1 && ch[0].from_label === 'Intern（RI）' && ch[0].basis === 'RA 考核通过', '身份变动留记录，本人看得到', JSON.stringify(ch));
-  const bw = await one(`select status, progress from api.path_tracker where code = 'ra-biweekly'`);
-  ok(bw.status === 'open' && /共需 6 期/.test(bw.progress), '双周表累计期数显示进度', JSON.stringify(bw));
+  ok((await one(`select title from api.path_tracker`)).title === '完整的研究论文一篇', 'RA 凭完整的研究论文晋升');
   await as(U.mem2, D4);
   eq((await q(`select 1 from api.rank_change`)).length, 0, '别人的身份变动成员看不到');
   await db.exec(`reset role`);
@@ -2806,7 +2793,9 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await q(`select remove_query($1)`, [Q3]);
   await raises('本期提出的不必再次提出', /不必再次提出/, `select add_query($1, null, '又来', null, $2)`, [pc1, Q1]);
   eq(await val(`select close_pitch($1) v`, [pc1]), 0, '第一期没有可结算的质疑');
-  await raises('结束后不能再记', /尚未结束/, `select add_query($1, 'li', '会后补记')`, [pc1]);
+  // 结束后 7 天内可以补记（0712，见 mainline-promotion），过了不行
+  await db.exec(`reset role`); await q(`update snapshot_pitch set closed_at = now() - interval '8 days' where id = $1`, [pc1]); await db.exec(`set role app_api`);
+  await raises('结束满 7 天后不能再记', /7 天内可以补记/, `select add_query($1, 'li', '会后补记')`, [pc1]);
   // symposium：两位以上组织者；接收为口头报告或海报，时长按研讨会设
   await as(U.dir, A1);
   await raises('至少两位组织者', /至少两位/, `select set_seminar_organizers('hum', $1)`, [[U.lead]]);
@@ -2921,60 +2910,41 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   ok((await one(`select lecture_ok from daily_check($1, $2::date)`, [U.mem, await d(14)])).lecture_ok === null, '没签到的不记，这一项不适用');
   await raises('不再登记补看回放', /中心不设请假/, `select mark_made_up($1, $2)`, [ev, U.mem]);
   ok((await one(`select lecture_ok from daily_check($1, $2::date)`, [U.mem, await d(14)])).lecture_ok === null, '出勤只认签到');
-  // RA 考核
+  // 晋升 Assistant（0712）：交综述链接，中心负责人认定；考核人、小任务、表决都不再走（平时要求的判定见 mainline-promotion）
   await as(U.mem2, A2);
-  await raises('任务没做完不能申请', /未完成/, `select apply_assessment('ra')`);
-  await db.exec(`reset role`);
-  await q(`insert into path_done (person_id, task_code, done_on, note) select $1, code, '2035-01-01', '测试' from path_task where rank = 'intern' and verify <> 'auto' on conflict do nothing`, [Pmem2]);
-  await q(`insert into nominal_entry (project_id, user_id, query_id, period_start, axis, coins) select $1, $2, $3, d, 'li', 1 from unnest(array['2035-01-01','2035-01-15']::date[]) d on conflict do nothing`, [UU, U.mem2, Q1]).catch(() => null);
-  await q(`update path_task set ready = true`);
-  await db.exec(`set role app_api`);
-  await as(U.mem2, A2);
-  const left = await q(`select code from api.path_tracker where mine and status <> 'done'`);
-  if (left.length) { await db.exec(`reset role`); for (const t of left) await q(`insert into path_done (person_id, task_code, done_on, note) values ($1, $2, '2035-01-01', '测试') on conflict do nothing`, [Pmem2, t.code]); await db.exec(`set role app_api`); await as(U.mem2, A2); }
-  const AS = await val(`select apply_assessment('ra') v`);
-  await raises('同时只办一项', /已有一项考核/, `select apply_assessment('ra')`);
-  await as(U.mem, A2);
-  await raises('考核人由 Researcher 担任', /Researcher 担任/, `select join_examiner($1, true)`, [AS]);
+  await raises('须附综述链接', /请附上综述的链接/, `select apply_assessment('ra')`);
+  const AS = await val(`select apply_assessment('ra', 'https://example.org/survey') v`);
+  await raises('同时只办一项', /已有一项申请/, `select apply_assessment('ra', 'https://example.org/survey')`);
   await as(U.dir, A2);
   await q(`select set_rank($1, 'researcher', '测试')`, [Pown]).catch(() => null);
   await q(`select set_rank($1, 'researcher', '测试')`, [Pfin]).catch(() => null);
-  await as(own, A2);
-  await raises('所在研究单元的负责人不担任考核人', /负责人不担任考核人/, `select join_examiner($1, true)`, [AS]);
   await as(U.lead, A2);
-  await raises('须确认没有私人关系', /私人关系/, `select join_examiner($1, false)`, [AS]);
-  await q(`select join_examiner($1, true)`, [AS]);
-  await raises('考核人齐了才布置', /两名考核人齐了/, `select set_small_task($1, '题', '内容')`, [AS]);
-  await as(U.fin, A2);
-  await q(`select join_examiner($1, true)`, [AS]);
-  await q(`select set_small_task($1, '复现一张表', '取研究单元里的一个真实问题，两周内独立完成')`, [AS]);
-  await as(U.lead, A2);
-  await q(`select judge_small_task($1, true, '结果可以核对')`, [AS]);
-  ok((await one(`select status from api.assessment where id = $1`, [AS])).status === 'examining', '一人通过还不算');
-  await as(U.fin, A2);
-  await q(`select judge_small_task($1, true)`, [AS]);
+  await raises('不再认领考核人', /已取消/, `select join_examiner($1, true)`, [AS]);
+  await raises('不再布置小任务', /已取消/, `select set_small_task($1, '题', '内容')`, [AS]);
+  await raises('不再认定小任务', /已取消/, `select judge_small_task($1, true)`, [AS]);
+  await raises('只有中心负责人能认定', /由中心负责人认定/, `select decide_assessment($1, true)`, [AS]);
+  await as(U.dir, A2);
+  await q(`select decide_assessment($1, true, '成果可以核对')`, [AS]);
   await as(U.mem2, A2);
   const ar = await one(`select status, mentor_name from api.assessment where id = $1`, [AS]);
   const rk = await one(`select rank from api.path_person where mine`);
-  ok(ar.status === 'passed' && rk.rank === 'assistant', '两名考核人一致通过即为 RA', JSON.stringify([ar, rk]));
+  ok(ar.status === 'passed' && rk.rank === 'assistant', '中心负责人认定即为 RA', JSON.stringify([ar, rk]));
   await db.exec(`reset role`);
   const mt = await val(`select first_mentor($1) v`, [U.mem2]);
   const Pmt = await PID(mt);
-  ok((await one(`select done from path_auto($1, 'ra-mentor')`, [Pmt])).done === true && ar.mentor_name != null, '最早接收此人进入研究单元的负责人，「带其通过 RA 考核」自动完成');
+  ok(Pmt && ar.mentor_name != null, '没有另选时，带出此人的是最早接收其进入研究单元的负责人');
   const firstUnit = await one(`select p.owner_id from project_member m join project p on p.id = m.project_id where m.user_id = $1 and p.layer = 'paper' and not p.proposed order by m.joined_on, m.created_at limit 1`, [U.mem2]);
   ok(mt === firstUnit.owner_id && mt !== own, '「接收」此人的，是此人最早进入的研究单元的负责人，不是后来进入的研究单元的负责人');
-  ok(/最早进入的研究单元由你担任负责人/.test((await one(`select detail from path_task where code = 'ra-mentor'`)).detail ?? ''), '「带其通过 RA 考核」一条写明「接收」的判定口径（#151）');
   await db.exec(`set role app_api`); await as(mt, A2);
   ok((await one(`select d_yuan from api.person_attr where user_id = $1`, [mt])).d_yuan >= 1, '带的人通过考核记入元');
   await db.exec(`reset role`);
-  // Researcher 考核：联席会议表决，中心负责人决定
+  // 调整前提交的 Researcher 考核：不必再等联席会议表决
   const AR = (await one(`insert into assessment (person_id, kind, period_start, link) values ($1, 'researcher', $2, 'https://example.org/proposal') returning id`, [Pmem2, P1])).id;
   await db.exec(`set role app_api`);
   await as(U.mem, A2);
-  await raises('成员不能录入表决', /中心助理录入/, `select record_council_vote($1, true, $2)`, [AR, A2]);
+  await raises('成员不能认定', /由中心负责人认定/, `select decide_assessment($1, true)`, [AR]);
   await as(U.dir, A2);
-  await raises('须先经联席会议', /联席会议表决推荐/, `select decide_assessment($1, true)`, [AR]);
-  await q(`select record_council_vote($1, true, $2, '同意推荐')`, [AR, A2]);
+  await raises('晋升不再录入联席会议表决', /不再经联席会议表决/, `select record_council_vote($1, true, $2)`, [AR, A2]);
   await q(`select decide_assessment($1, true, '认可')`, [AR]);
   await as(U.mem2, A2);
   ok((await one(`select rank from api.path_person where mine`)).rank === 'researcher', '中心负责人认可后即为 Researcher');
@@ -3140,14 +3110,12 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await db.exec(`set role app_api`);
   await as(U.mem, D);
   await raises('Intern 不能申请课题', /Researcher 及以上/, `select propose_project(2036, 'Intern 申请的课题', null, '理由')`);
-  // 训练课程：入门三项按出勤自动认定
+  // 训练课程：出勤记录照旧，不再是主线条目（0712）
   await as(U.dir, D);
   for (const c of ['T101', 'T102']) await q(`select record_training($1, $2, $3)`, [c, D, [U.mem]]);
   await raises('课程出勤不收请假', /中心不设请假/, `select record_training('T103', $1, null, $2)`, [D, [U.mem]]);
   await as(U.mem, D);
   await raises('成员不能登记课程出勤', /人事岗登记/, `select record_training('T101', $1, $2)`, [D, [U.mem]]);
-  let tr = await one(`select status, progress from api.path_tracker where mine and code = 'ri-train'`);
-  ok(tr.status !== 'done' && /2 \/ 3/.test(tr.progress), '没有出席的课程不算', JSON.stringify(tr));
   await as(U.dir, D);
   const ev = await val(`select id v from api.attend_event where kind = 'training' order by held_on desc, id limit 1`).catch(() => null);
   await db.exec(`reset role`);
@@ -3156,8 +3124,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await as(U.dir, D);
   await q(`select record_training('T103', $1, $2)`, [D, [U.mem]]);
   await as(U.mem, D);
-  tr = await one(`select status from api.path_tracker where mine and code = 'ri-train'`);
-  ok(tr.status === 'done', '三项入门训练都出席后，自动认定完成', JSON.stringify(tr));
+  eq((await q(`select 1 from api.path_tracker where mine and code = 'ri-train'`)).length, 0, '入门训练不再是主线条目');
   ok((await q(`select code from api.course where mine_done`)).length === 3, '课程列表看得到本人完成了哪几门');
   // 本人稿件已并入研究单元（0304）：旧入口一调用就说明去处
   await raises('本人稿件的入口已撤', /本人稿件已并入研究单元，请用研究单元编号/, `select save_personal_snapshot($1, '综述', 'https://demo.feishu.cn/docx/DemoDbDocS1')`, [TB2]);
@@ -3584,26 +3551,15 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await db.exec(`set role app_api`);
 }
 
-// ---------- 联席会议事项全部接入：考核、主线任务、预算调整、预算期预算 ----------
+// ---------- 联席会议事项：预算调整、预算期预算；考核、主线任务不再列入（0712） ----------
 {
   await db.exec(`reset role`);
-  ok((await one(`select count(*)::int n from assessment a where a.kind <> 'ra' and a.status = 'applied' and not exists (select 1 from motion m where m.ref_kind = 'assessment' and m.ref_id = a.id)`)).n === 0, '办理中的考核都有议题');
-  const am = await one(`select ballot, auto, status from motion where ref_kind = 'assessment' and auto order by created_at limit 1`);
-  ok(!am || (am.ballot === 'secret' && am.status !== 'proposed'), '考核议题不记名、免附议', JSON.stringify(am));
-  // 主线任务
-  const pp = await one(`select p.id, p.user_id from person p join app_user u on u.id = p.user_id where u.active and p.status = 'active' and not exists (select 1 from path_done d where d.person_id = p.id and d.task_code = 'ra-paper') limit 1`);
+  eq((await one(`select count(*)::int n from motion where ref_kind in ('assessment', 'path') and status in ('proposed', 'seconded')`)).n, 0, '晋升和主线成果不再列入议程（0712）');
+  const pp = await one(`select p.id, p.user_id from person p join app_user u on u.id = p.user_id where u.active and p.status = 'active' limit 1`);
   await db.exec(`set role app_api`);
   await as(pp.user_id);
-  await raises('不经联席会议的任务不能提交', /不经联席会议审核/, `select request_path_council('ri-sign', 'https://x.org/a')`);
-  await raises('须附材料或说明', /材料链接或写明情况/, `select request_path_council('ra-paper')`);
-  const PM = await val(`select request_path_council('ra-paper', 'https://example.org/paper') v`);
-  ok((await one(`select task_code, status from api.path_council where motion_id = $1`, [PM])).status === 'seconded', '主线任务提交审核，列入议程');
+  await raises('主线成果不再提交联席会议审核', /申请晋升/, `select request_path_council('ra-paper', 'https://example.org/paper')`);
   await db.exec(`reset role`);
-  await q(`update motion set status = 'passed', decided_at = now(), veto_until = now() - interval '1 minute' where id = $1`, [PM]);
-  await db.exec(`set role app_api`);
-  await as(null); await q(`select council_tick()`);
-  await db.exec(`reset role`);
-  ok((await one(`select count(*)::int n from path_done where person_id = $1 and task_code = 'ra-paper'`, [pp.id])).n === 1, '决议生效，主线任务认定完成');
   // 预算调整与预算期预算：找一个已下达年度里有预算行的课题
   const L = await one(`select l.id, l.year, l.project_id, l.fixed, l.used, coalesce(p.parent_id, p.id) topic, t.owner_id from v_line l join budget_year y on y.year = l.year join project p on p.id = l.project_id join project t on t.id = coalesce(p.parent_id, p.id)
     where y.stage = 'issued' and t.kind <> 'public' and t.owner_id is not null and l.fixed > l.used order by l.fixed desc limit 1`);
@@ -3839,16 +3795,16 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await q(`select withdraw_admission($1)`, [A3]);
   ok((await one(`select status from api.admission where id = $1`, [A3])).status === 'withdrawn', '推荐人可以撤回');
 
-  // 新人满两期未进研究单元
+  // 新人满两期未进研究单元：不再提醒（0712）
   await db.exec(`reset role`);
   const NU = await id(`insert into app_user (name, role, feishu_open_id) values ('新人丙', 'member', 'ou_newc')`);
   await q(`update person set rank = 'intern', joined_on = current_date - 40, status = 'active' where user_id = $1`, [NU]);
   if (!(await q(`select 1 from person where user_id = $1`, [NU])).length) await q(`insert into person (name, user_id, kind, status, rank, joined_on) values ('新人丙', $1, 'ri', 'active', 'intern', current_date - 40)`, [NU]);
   await db.exec(`set role app_api`);
   await as(null);
-  ok((await val(`select join_tick() v`)) >= 1, '加入满两期未进研究单元的通知人事');
+  await q(`select join_tick()`);
   await db.exec(`reset role`);
-  ok((await q(`select 1 from join_notice j join person p on p.id = j.person_id where p.user_id = $1`, [NU])).length === 1, '只通知一次');
+  ok((await q(`select 1 from join_notice j join person p on p.id = j.person_id where p.user_id = $1`, [NU])).length === 0, '加入满两期未进研究单元的不再通知人事');
   await db.exec(`set role app_api`);
   await as(null); await q(`select join_tick()`);
 

@@ -1,9 +1,9 @@
 // 我的（改版 12-16，第十一版概念稿）：点头像菜单「我的」进入。网页是一页（#/mine），手机是带抓手的表单（只有关闭键）。
-//   顶部：姓名、身份、培养路径进度。
-//   本期：五项日常（周日讲座、主题研讨会、修订、双周表、联席会议，口径同 api.daily_mine），进度环加勾选，连续全勤 N 期、贞 +X%；下面是本回合日历。
+//   顶部：姓名、身份、下一级。
+//   平时、晋升（12-23）：每两周的要求和晋升凭的成果，与成长主线页同一口径（api.path_routine、api.path_ready）；下面是本回合日历。
 //   声望：文章（理据体用）、德行（元亨利贞）两组列表，每行写当前值和「本期 +n」（api.person_attr、api.attr_gain_mine）；嘉许同伴、阶段稿评审也在这里。
 //   徽章：分称号、场次、随单元三栏（BadgeBook.tsx，按 docs/zhengze-badge-system.md 定稿），称号栏下接学期挑战；已得的称号可以佩戴。
-// 手机上「声望」「徽章」「培养路径」三行点进去看详情。时间一律按北京时间。
+// 手机上「声望」「徽章」「成长主线」三行点进去看详情。时间一律按北京时间。
 import { useState, type HTMLAttributes, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from 'cn';
@@ -16,7 +16,8 @@ import type { CalMark, TodayMine } from '../../pages/HomeMore';
 import { t } from '../../i18n';
 import { useToolbar } from '../../app/Toolbar';
 import { Button } from '@/components/ui/button';
-import { ActDialog, CheckCircle, FormSheet, Loading, ProgressRing, notify } from '../kit';
+import { ActDialog, FormSheet, Loading, notify } from '../kit';
+import { RoutineNow, newest, span, type Ready, type Routine } from '../path/parts';
 import { RoundStrip, n1, type Act } from '../home/parts';
 import { BadgeBook } from './BadgeBook';
 import type { BadgeMine } from '../badges';
@@ -30,10 +31,11 @@ const VIRTUE_KEYS: [keyof Gain & keyof PersonAttr, Praise['virtue'], string, str
 const AXES: [string, string][] = [['li', t('理')], ['ju', t('据')], ['ti', t('体')], ['yong', t('用')]];
 const md = (d: string) => day(d).slice(5);
 
-type MineData = { people: PathPerson[]; ptasks: PathTask[]; attrs: PersonAttr[]; gain: Gain[]; medals: BadgeMine[]; daily: DailyRow[]; praise: Praise[];
+type MineData = { routine: Routine[]; ready: Ready[]; people: PathPerson[]; ptasks: PathTask[]; attrs: PersonAttr[]; gain: Gain[]; medals: BadgeMine[]; daily: DailyRow[]; praise: Praise[];
   pick: PeoplePick[]; units: ResearchUnit[]; queries: Query[]; marks: CalMark[]; td: TodayMine[] };
 function useMine(me: Me) {
   return useViews<MineData>({
+    routine: ['path_routine', { mine: 'true' }], ready: ['path_ready', { mine: 'true' }],
     people: ['path_person', { mine: 'true' }], ptasks: ['path_tracker', { mine: 'true' }], attrs: ['person_attr', { user_id: me.id }], gain: ['attr_gain_mine'], medals: ['badge_mine'],
     daily: ['daily_mine'], praise: ['praise_mine'], pick: ['people_pick'], units: ['research_unit', { mine: 'true' }], queries: ['query'], marks: ['calendar_mark'], td: ['today_mine'] }, 'mine');
 }
@@ -44,42 +46,24 @@ const Head = ({ children, right }: { children: ReactNode; right?: ReactNode }) =
 const Row = ({ children, className, ...p }: { children: ReactNode; className?: string } & HTMLAttributes<HTMLDivElement>) => <div className={cn('flex min-h-11 items-center gap-3 border-b border-[var(--zz-sep)] px-3.5 py-2 last:border-b-0', className)} {...p}>{children}</div>;
 const None = ({ children }: { children: ReactNode }) => <p className="px-3.5 py-3 text-sub text-muted-foreground">{children}</p>;
 
-// 培养路径：身份、下一级、已完成几项
+// 成长主线：身份、晋升凭的成果
 function pathOf(data: MineData) {
-  const p = data.people.find((x) => x.mine);
-  const at = RANKS.findIndex(([k]) => k === p?.rank);
-  const next = at >= 0 && at < RANKS.length - 1 ? RANKS[at + 1][1] : null;
-  const steps = data.ptasks.filter((x) => x.mine);
-  const done = steps.filter((x) => x.status === 'done').length;
-  return { p, next, done, total: steps.length, line: p ? (p.rank === 'director' ? p.rank_label : next ? t('{0} · 距 {1} {2} / {3} 项', { 0: p.rank_label, 1: next, 2: done, 3: steps.length }) : p.rank_label) : '' };
+  const p = data.people.find((x) => x.mine), ready = data.ready[0];
+  const steps = data.ptasks.filter((x) => x.mine).sort((a, b) => a.seq - b.seq);
+  return { p, steps, ready, line: p ? [p.rank_label, ready && t(ready.kind_label)].filter(Boolean).join(' · ') : '' };
 }
 
-// ---------- 本期五项 ----------
-function PeriodBox({ data, attr }: { data: MineData; attr: PersonAttr | undefined }) {
-  const cur = data.daily.find((d) => d.current);
-  const streak = attr?.streak ?? 0;
-  if (!cur) return <Box><None>{t('期次日常从本人有在岗档案后开始记。')}</None></Box>;
-  const when = (kind: string) => data.marks.filter((m) => m.kind === kind && day(m.held_on) >= day(cur.period_start) && day(m.held_on) <= day(cur.period_end)).map((m) => day(m.held_on)).sort()[0];
-  const items: [string, boolean | null, string][] = [
-    [t('周日讲座'), cur.lecture_ok, when('lecture') ? md(when('lecture')!) : ''],
-    [t('主题研讨会'), cur.seminar_ok, when('seminar') ? md(when('seminar')!) : ''],
-    [t('修订'), cur.change_ok, cur.change_ok ? t('已署名') : ''],
-    [t('双周表'), cur.biweekly_ok, cur.biweekly_ok ? t('已登记') : ''],
-    [t('联席会议'), cur.council_ok, when('council') ? md(when('council')!) : ''],
-  ];
-  const on = items.filter(([, v]) => v !== null), got = on.filter(([, v]) => v).length;
-  return <Box>
-    <Row className="py-3">
-      <ProgressRing value={on.length ? got / on.length : 0} size={48} stroke={5} label={t('本期 {0} 项做了 {1} 项', { 0: on.length, 1: got })}>{got}/{on.length}</ProgressRing>
-      <div className="min-w-0"><b className="block text-body font-semibold tabular-nums">{t('{0} 至 {1}', { 0: md(cur.period_start), 1: md(cur.period_end) })}</b>
-        <small className="text-small text-muted-foreground">{streak > 0 ? t('连续全勤 {0} 期，贞 +{1}%', { 0: streak, 1: streak * 10 }) : t('连续全勤 0 期')}</small></div>
-    </Row>
-    {items.map(([label, v, right]) => <Row key={label} className={cn(v === null && 'text-muted-foreground')}>
-      {v === null ? <span aria-hidden className="size-[22px] shrink-0" /> : <CheckCircle checked={!!v} label={label} />}
-      <span className="min-w-0 flex-1">{label}</span>
-      <span className="shrink-0 text-sub text-muted-foreground tabular-nums">{v === null ? t('本期不计') : right}</span>
-    </Row>)}
-  </Box>;
+// ---------- 平时、晋升 ----------
+function PathBox({ data }: { data: MineData }) {
+  const { p, steps, ready } = pathOf(data), now = newest(data.routine).find((r) => r.current);
+  if (!p) return <><Head>{t('平时')}</Head><Box><None>{t('期次日常从本人有在岗档案后开始记。')}</None></Box></>;
+  return <>
+    <Head right={now ? t('本期 {0}', { 0: span(now) }) : undefined}>{t('平时')}</Head>
+    <RoutineNow r={now} />
+    <Head right={<a href="#/path" className="font-medium text-brand hover:underline">{t('成长主线')}</a>}>{t('晋升')}</Head>
+    <Box>{steps.length === 0 ? <None>{t('这一级不再设晋升项。')}</None> : steps.map((x) => <Row key={x.code}><span className="min-w-0 flex-1">{t(x.title)}</span>
+      <span className="shrink-0 text-sub text-muted-foreground tabular-nums">{x.status === 'done' ? t('已认定') : ready?.open_id && x.verify === 'director' ? t('待认定') : x.progress && t('论文 {0}', { 0: x.progress })}</span></Row>)}</Box>
+  </>;
 }
 
 // ---------- 声望 ----------
@@ -110,7 +94,7 @@ function Reputation({ data, me, attr, run, first }: { data: MineData; me: Me; at
         <b className="text-body font-semibold tabular-nums">{a.n}</b><small className="text-small text-muted-foreground">{a.n ? t('已回应 {0}', { 0: a.done }) : t('无')}</small></span>)}</div>
     </Box>)}
     <Head>{t('德行')}</Head>
-    {list(VIRTUE_KEYS.map(([k, , l, w]) => [k, l, w]))}
+    {list(VIRTUE_KEYS.map(([k, , l, w]) => [k, l, k === 'd_zhen' && attr.streak > 0 ? t('{0} · 连续全勤 {1} 期，+{2}%', { 0: w, 1: attr.streak, 2: attr.streak * 10 }) : w]))}
     <Praises data={data} me={me} run={run} />
   </>;
 }
@@ -160,7 +144,7 @@ export function MinePage({ me }: { me: Me }) {
   return <div className="space-y-5 pt-2 pb-6">
     <Top me={me} path={path!} />
     <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-      <section><Head>{t('本期')}</Head><PeriodBox data={data} attr={attr} /></section>
+      <section><PathBox data={data} /></section>
       <section><Reputation data={data} me={me} attr={attr} run={run} first={[t('声望'), gainSum > 0 ? t('只增不减 · 本期 +{0}', { 0: n1(gainSum) }) : t('只增不减 · 本期 —')]} /></section>
       <section className="md:col-span-2 xl:col-span-1"><Head>{t('徽章')}</Head><BadgeBook /></section>
     </div>
@@ -169,14 +153,13 @@ export function MinePage({ me }: { me: Me }) {
   </div>;
 }
 
-// 顶部：姓名、身份、培养路径进度
+// 顶部：姓名、身份、下一级
 function Top({ me, path, compact }: { me: Me; path: ReturnType<typeof pathOf>; compact?: boolean }) {
   return <a href="#/path" className="flex items-center gap-3 rounded-xl hover:opacity-85">
     <span aria-hidden className={cn('flex shrink-0 items-center justify-center rounded-full bg-[var(--zz-fill-2)] font-semibold', compact ? 'size-11 text-body' : 'size-14 text-title')}>{me.name.slice(-1)}</span>
     <div className="min-w-0 flex-1">
       <b className={cn('block font-bold tracking-tight', compact ? 'text-title' : 'text-large')}>{me.name}</b>
       <small className="block text-sub text-muted-foreground">{path.line || me.rank_label || ''}</small>
-      {path.p && path.p.rank !== 'director' && path.total > 0 && <div className="mt-1.5 h-1 max-w-72 overflow-hidden rounded-full bg-[var(--zz-fill-2)]"><i className="block h-full rounded-full bg-brand" style={{ width: `${Math.round((path.done / path.total) * 100)}%` }} /></div>}
     </div>
   </a>;
 }
@@ -205,11 +188,11 @@ function MineSheetBody({ me, view, setView, onLeave }: { me: Me; view: 'main' | 
     <span className="min-w-0 flex-1">{label}</span><span className="shrink-0 text-sub text-muted-foreground tabular-nums">{right}</span><ChevronRight className="size-4 shrink-0 text-[var(--zz-label-3)]" /></Row>;
   return <div className="space-y-4 pb-4">
     <Top me={me} path={path} compact />
-    <section><Head>{t('本期')}</Head><PeriodBox data={data} attr={attr} /></section>
+    <section><PathBox data={data} /></section>
     <Box>
       {nav(t('声望'), gainSum > 0 ? t('本期 +{0}', { 0: n1(gainSum) }) : t('本期 —'), () => setView('rep'))}
       {nav(t('徽章'), t('称号 {0} / {1}', { 0: earned, 1: data.medals.length }), () => setView('badges'))}
-      {nav(t('培养路径'), path.total ? `${path.done} / ${path.total}` : '', () => { onLeave(); location.hash = '#/path'; })}
+      {nav(t('成长主线'), '', () => { onLeave(); location.hash = '#/path'; })}
     </Box>
     <RoundStrip per={data.td[0]?.period_start ?? data.daily.find((d) => d.current)?.period_start ?? ''} marks={data.marks} />
     {dialog}

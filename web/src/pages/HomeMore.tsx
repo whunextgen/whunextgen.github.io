@@ -102,7 +102,7 @@ export function TokenSheet({ me, q, onClose, onDone }: { me: Me; q: string; onCl
       const waiting = new Set(data.tags.filter((x) => x.proposed).map((x) => x.id));
       const mine = data.awards.filter((a) => a.user_id === me.id && a.q_start.slice(0, 10) === q);
       const got = mine.reduce((s, a) => s + num(a.amount), 0), cap = num(data.rules[0]?.quarter_total_cap ?? 3000);
-      const rules = data.rules.filter((r) => !r.code.startsWith('course_')).sort((a, b) => a.sort - b.sort);
+      const rules = data.rules.filter((r) => !r.code.startsWith('course_') && r.code !== 'duty_vote').sort((a, b) => a.sort - b.sort);
       const investAct: HAct = { label: t('投入'), title: t('投给研究单元'), hint: t('名义币和实际币都只能投给研究单元换资源，投入后都成为研究单元的名义币，当季作废，由负责人换 GPU 卡时或 API 额度。先扣快过期的名义币，再扣实际币。投给哪个研究单元不限。'),
         fields: [{ name: 'project', label: t('研究单元'), options: data.projects.filter((x) => x.layer === 'paper' && x.active && !waiting.has(x.id)).sort((a, b) => Number(b.member || b.owner_id === me.id) - Number(a.member || a.owner_id === me.id) || a.code.localeCompare(b.code)).map((x): [string, string] => [x.id, `${x.code} ${x.name}${x.member || x.owner_id === me.id ? t('（本人所在）') : ''}`]) },
           { name: 'amount', label: t('投入数'), type: 'number' }, { name: 'note', label: t('说明（选填）'), required: false }],

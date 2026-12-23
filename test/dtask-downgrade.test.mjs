@@ -134,6 +134,10 @@ const unit = (await one("insert into project(code,name,owner_id,layer,parent_id,
 await q("insert into outcome (project_id, level, link, submitted_by, submitted_at) values ($1, 2, 'https://example.org/demo', $2, $3)", [unit, HR, '2026-12-19T10:00:00+08:00']);
 await tick();
 const dutyItems = async (code) => q('select i.user_id, i.status, i.coins, i.id from director_task_item i join director_task t on t.id = i.task_id where t.code = $1 order by i.issued_at', [code]);
+assert.equal((await dutyItems('duty_vote')).length, 0, '投票职责随联席投票停用，开着参数也不下达（0712）'); n++;
+// 机制照测：临时启用这一项
+await q("update director_task set active = true where code = 'duty_vote'");
+await tick();
 assert.deepEqual((await dutyItems('duty_vote')).map((r) => r.user_id).sort(), [HR, VR].sort(), '投票下给有表决权的 Researcher 起'); n++;
 assert.equal((await dutyItems('duty_topic_budget')).length, 1, '课题预算下给负责课题的'); n++;
 assert.deepEqual((await dutyItems('duty_sec_outcome')).map((r) => r.user_id), [SEC], '成果核对下给秘书岗'); n++;
