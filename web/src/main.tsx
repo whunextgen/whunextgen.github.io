@@ -67,6 +67,8 @@ export function movedRoute(route: string): string | null {
   switch (clean) {
     // 原来的个人卡片（#/me）撤下（0620）：当日三项、本回合日历、代币都在首页任务面板，集群账号、每日卡片在「我的 › 账号」
     case '/me': return '/';
+    // 课程取消（12-23）：旧链接回首页
+    case '/courses': return '/';
     case '/hr/talent': return `/hire${q}`;
     case '/hr/recruit': return `/hire/interview${q}`;
     case '/hr/calendar': return `/hire/calendar${q}`;
@@ -140,7 +142,7 @@ export function routeInfo(route: string, s: ShellState) {
   const taskId = itemR?.item === 'tasks' && !itemR.tab && itemR.arg ? itemR.arg : undefined;
   const seg = seg0.startsWith('budget-year?') ? 'budget-year' : seg0;   // /budget-year?from=… 不带年度时参数紧跟在后面
   const allowed = new Set([...groups.flatMap((g): Page[] => [[g.home, g.title], ...g.pages, ...g.more]), ...side].map(([to]) => to));
-  const LIVE_NAV: Record<string, string> = { council: '/council', finance: '/finmeet', seminar: '/iterate', training: '/courses', lecture: '/', other: '/' };
+  const LIVE_NAV: Record<string, string> = { council: '/council', finance: '/finmeet', seminar: '/iterate', training: '/', lecture: '/', other: '/' };
   const current = route.startsWith('/profile/') ? '/profile' : hrR ? `/${hrR.item}` : route.startsWith('/hr/') && allowed.has(route.split('?')[0]) ? route.split('?')[0] : motionId ? '/council' : liveId ? (LIVE_NAV[liveKind ?? ''] ?? '/iterate') : snapId || queryId || semCode ? '/iterate' : asmId ? '/path' : reqId || pettyId ? '/requests' : resId ? '/resource' : cardId || fundId ? '/funds' : topicR || unitR ? '/research' : allowed.has(`/${seg}`) ? `/${seg}` : '/';
   const inGroup = (g: NavGroup) => g.home === current || [...g.pages, ...g.more].some(([to]) => to === current);
   const group = groups.find(inGroup);

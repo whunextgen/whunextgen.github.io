@@ -35,7 +35,7 @@ function OLD(me, inTopic, hrNav) {
   const seesCaps = can(me, 'budget.approve', 'budget.setup'), seesReview = can(me, 'budget.review'), seesLegacy = can(me, 'read.legacy') || seesAdmin;
   const canUse = seesStaff || can(me, 'request.process') || inTopic;
   return [
-    { label: '', home: '', pages: keep(['/', '我的待办'], ['/guide', '使用指南'], ['/path', '成长主线'], ['/members', '加入与考核'], ['/courses', '训练课程'], ['/council', '联席会议'], ['/tasks', '任务管理'], ['/group-notice', '群通知记录'], !can(me, 'salary.read') && !!me.has_salary && ['/salary', '我的工资'], seesCards && ['/center', '中心总览']) },
+    { label: '', home: '', pages: keep(['/', '我的待办'], ['/guide', '使用指南'], ['/path', '成长主线'], ['/members', '加入与考核'], ['/council', '联席会议'], ['/tasks', '任务管理'], ['/group-notice', '群通知记录'], !can(me, 'salary.read') && !!me.has_salary && ['/salary', '我的工资'], seesCards && ['/center', '中心总览']) },
     { label: '研究', home: '/s-research', pages: keep(['/research', '课题与研究单元'], ['/iterate', '阶段稿与质疑'], ['/biweekly', '双周表'], ['/select', '双选'], ['/milestones', '里程碑与成果'], ['/apply', '立项与延续申请'], ['/promotion', '组内宣传'], ['/paper-post', '论文支持'], ['/parallel-report', '平行投稿报备']) },
     { label: '经费使用', home: '/s-spend', pages: keep(!seesStaff && ['/plan', '年度档次'], !seesStaff && ['/budget', '预算编制'], canUse && ['/requests', '支出申请'], canUse && ['/petty', '备用金管理'], canUse && ['/resource', '资源申领'], ['/ask', '报销咨询']) },
     { label: '年度预算', home: '', pages: keep(seesStaff && ['/plan', '总预算与档次'], seesStaff && ['/budget', '预算编制'], seesCaps && ['/caps', '预算控制'], seesReview && ['/review', '年度决算'], seesDesk && ['/desk', '预算参数']) },
@@ -48,7 +48,7 @@ function OLD(me, inTopic, hrNav) {
 }
 // 改版前各页归到改版后的哪一组
 const HOME_OF = { '': null, '研究': 'research', '经费使用': 'finance', '年度预算': 'finance', '项目': 'finance', '资源': 'finance', '代币': 'finance', '人事': 'hr', '系统': 'system' };
-const MINE = ['/', '/guide', '/path', '/salary'], CENTER = ['/members', '/courses', '/council', '/tasks', '/group-notice'];
+const MINE = ['/', '/guide', '/path', '/salary'], CENTER = ['/members', '/council', '/tasks', '/group-notice'];
 const groupOf = (oldLabel, path) => HOME_OF[oldLabel] ?? (MINE.includes(path) ? 'mine' : CENTER.includes(path) ? 'center' : path === '/center' ? 'finance' : null);
 
 // ---------- 各角色的权限：取自数据库 ----------
@@ -81,7 +81,7 @@ for (const [k, w] of Object.entries(who)) {
 
 // ---------- 二、各角色边栏上的项 ----------
 const bar = (k) => Object.fromEntries(navGroups(who[k].me, who[k].inTopic, who[k].hr).map((g) => [g.label, g.pages.map(([, l]) => l)]));
-const SAME = { 我的: ['成长主线', '账号', '使用指南'], 研究: ['研究目录', '迭代', '成果'], 中心: ['联席会议', '考核', '课程', '任务'] };
+const SAME = { 我的: ['成长主线', '账号', '使用指南'], 研究: ['研究目录', '迭代', '成果'], 中心: ['联席会议', '考核', '任务'] };
 assert.deepEqual(bar('成员'), { ...SAME, 财务: [], 人事: [], 系统: ['智能体', '反馈'] }); n++;
 assert.deepEqual(bar('课题负责人'), { ...SAME, 财务: ['单据', '库'], 人事: [], 系统: ['智能体', '反馈'] }); n++;
 const staffFin = (k) => bar(k).财务;
@@ -201,7 +201,7 @@ assert.ok(/view === 'finance'/.test(home) && /seesCards \? centerHero : topicHer
 for (const [f, h] of [['web/src/pages/Research.tsx', '研究目录'], ['web/src/pages/Tasks.tsx', '任务'], ['web/src/members.tsx', '考核'], ['web/src/token.tsx', '代币']]) {
   assert.ok(readFileSync(f, 'utf8').includes(`<h2>{t('${h}')}</h2>`), `${f} 大标题改为「${h}」`); n++;
 }
-for (const [f, old] of [['web/src/pages/Research.tsx', '课题与研究单元'], ['web/src/pages/Research.tsx', '里程碑与成果'], ['web/src/pages/Tasks.tsx', '任务管理'], ['web/src/objects.tsx', '训练课程'], ['web/src/members.tsx', '加入与考核'], ['web/src/token.tsx', '代币系统']]) {
+for (const [f, old] of [['web/src/pages/Research.tsx', '课题与研究单元'], ['web/src/pages/Research.tsx', '里程碑与成果'], ['web/src/pages/Tasks.tsx', '任务管理'], ['web/src/members.tsx', '加入与考核'], ['web/src/token.tsx', '代币系统']]) {
   assert.ok(!readFileSync(f, 'utf8').includes(`<h2>{t('${old}')}</h2>`), `${f} 不再用旧标题「${old}」`); n++;
 }
 const en = readFileSync('web/src/i18n-en.ts', 'utf8');

@@ -14,7 +14,6 @@ interface SnapX extends Snapshot { title: string | null }
 // 0450：质疑的入队申请（负责人看全部，申请人看自己的）
 interface QueryJoinAsk { query_id: string; user_id: string; user_name: string; note: string | null; asked_at: string }
 interface ReviewNote { id: string; snapshot_id: string; author_name: string; day: string; body: string; adopted_at: string | null }
-export interface Course { code: string; name: string; audience: string; audience_label: string; seq: number; intro: boolean; is_new: boolean; sessions: number; last_on: string | null; mine_done: boolean }
 const PITCH: Record<Pitch['status'], [string, string]> = { pending: ['warn', t('待接收')], accepted: ['ok', t('接收讨论')], declined: ['', t('未接收')], closed: ['', t('讨论结束')] };
 const QST: Record<Query['status'], [string, string]> = { open: ['warn', t('未回应')], resolved: ['ok', t('已回应')], again: ['', t('再次提出')] };
 // 本人稿件并入研究单元的那几份（0304）带着原来的说明（开题稿、综述），一并写出

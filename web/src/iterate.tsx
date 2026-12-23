@@ -49,9 +49,9 @@ export function AttendSummary() {
     <p className="sub2">{t('每期两周。数字是签到次数；补登的另列。')}{' '}
       <select value={cur} onChange={(e) => setPer(e.target.value)}>{pers.map((p) => <option key={p} value={p}>{t('{0} 起一期', { 0: day(p) })}</option>)}</select></p>
     <div className="scroll"><table className="wb-table">
-      <thead><tr><th>{t('成员')}</th><th className="r">{t('周日讲座')}</th><th className="r">{t('研讨会')}</th><th className="r">{t('联席会议')}</th><th className="r">{t('训练课程')}</th><th className="r">{t('财务人事会议')}</th><th className="r">{t('合计')}</th><th className="r">{t('其中补登')}</th></tr></thead>
+      <thead><tr><th>{t('成员')}</th><th className="r">{t('周日讲座')}</th><th className="r">{t('研讨会')}</th><th className="r">{t('联席会议')}</th><th className="r">{t('财务人事会议')}</th><th className="r">{t('合计')}</th><th className="r">{t('其中补登')}</th></tr></thead>
       <tbody>{rows.map((r) => <tr key={r.user_id}><td>{r.name}</td><td className="r">{r.lecture}{r.lecture_held > 0 ? ` / ${r.lecture_held}` : ''}</td><td className="r">{r.seminar}</td><td className="r">{r.council}</td>
-        <td className="r">{r.training}</td><td className="r">{r.finance}</td><td className="r">{r.total}</td><td className="r">{r.backfilled || ''}</td></tr>)}</tbody>
+        <td className="r">{r.finance}</td><td className="r">{r.total}</td><td className="r">{r.backfilled || ''}</td></tr>)}</tbody>
     </table></div></details>;
 }
 

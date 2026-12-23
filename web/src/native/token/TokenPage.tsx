@@ -57,7 +57,7 @@ export function NativeToken({ me }: { me: Me }) {
   const q = cur?.q_start.slice(0, 10); const aw = data.tawards.filter((a) => a.q_start.slice(0, 10) === q);
   const by = new Map<string, { n: number; s: number }>(); for (const a of aw) { const o = by.get(a.code) ?? { n: 0, s: 0 }; o.n += num(a.amount) > 0 ? 1 : 0; o.s += num(a.amount); by.set(a.code, o); }
   const people = new Set(aw.filter((a) => num(a.amount) > 0).map((a) => a.user_id)).size, total = aw.reduce((tv, a) => tv + num(a.amount), 0);
-  const rules = [...data.trules].sort((a, b) => a.sort - b.sort);
+  const rules = data.trules.filter((r) => !r.code.startsWith('course_')).sort((a, b) => a.sort - b.sort);
 
   return (
     <div className="pb-6">

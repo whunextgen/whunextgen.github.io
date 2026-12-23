@@ -111,7 +111,7 @@ function TokenBody({ me, q, onDone }: { me: Me; q: string; onDone: () => void })
   const waiting = new Set(data.tags.filter((x) => x.proposed).map((x) => x.id));
   const mine = data.awards.filter((a) => a.user_id === me.id && a.q_start.slice(0, 10) === q);
   const got = mine.reduce((s, a) => s + num(a.amount), 0), cap = num(data.rules[0]?.quarter_total_cap ?? 3000);
-  const rules = [...data.rules].sort((a, b) => a.sort - b.sort);
+  const rules = data.rules.filter((r) => !r.code.startsWith('course_')).sort((a, b) => a.sort - b.sort);
   // 今天已得（原首页「今天已完成」）：今天（北京时间）做任务得的名义币，同一件事做了几次的并成一行
   const bj = (v: string) => new Date(v).toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai' }).slice(0, 10);
   const todayGot: { label: string; n: number; sum: number }[] = [];

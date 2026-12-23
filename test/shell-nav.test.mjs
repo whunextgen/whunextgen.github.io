@@ -34,13 +34,13 @@ const WHO = [
   ['财务岗', { perms: ['read.finance', 'budget.setup', 'ledger.post', 'card.manage', 'salary.read', 'request.process'], scoped: [], finmeet: true }, false, HR0],
   ['中心负责人', { perms: ALL, scoped: [], finmeet: true, can_notice: true }, true, HR1],
 ];
-const TOP = ['首页', '智能体', '研究', '成果', '会议', '人员', '财务'];   // 没有人事权限的人不列「人员」
+const TOP = ['首页', '智能体', '研究', '成果', '会议', '人员', '财务'];   // 没有人事权限的人不列「人员」，没有会可办的人不列「会议」（课程 12-23 取消）
 const FIN = ['单据', '预算', '项目', '工资', '设置'];
 
 for (const [k, me, inTopic, hr] of WHO) {
   const items = sideNav(me, inTopic, hr);
   // 一、六项
-  assert.deepEqual(items.map((i) => i.label), TOP.filter((x) => x !== '人员' || items.some((i) => i.key === 'people')), `${k}：一级的项和顺序`); n++;
+  assert.deepEqual(items.map((i) => i.label), TOP.filter((x) => !['人员', '会议'].includes(x) || items.some((i) => i.label === x)), `${k}：一级的项和顺序`); n++;
   const fin = items.find((i) => i.key === 'finance').children.map((c) => c.label);
   assert.deepEqual(fin, FIN.filter((x) => fin.includes(x)), `${k}：财务二级按「单据、预算、项目、工资、设置」的顺序`); n++;
   assert.ok(fin.every((x) => FIN.includes(x)), `${k}：财务二级只有这五种（${fin.join('、')}）`); n++;
@@ -109,7 +109,7 @@ for (const k of ['外观', '文字大小', '键盘快捷键']) { assert.ok(bar.i
 const tab = readFileSync('web/src/app/TabBar.tsx', 'utf8');
 assert.ok(!/t\('提交'\)/.test(tab) && !/t\('提交'\)/.test(shell), '标签栏和外壳里没有「提交」'); n++;
 assert.ok(!shell.includes('/iterate/submit') && !shell.includes('/requests/new'), '外壳里不再有「提交」弹层的入口'); n++;
-assert.ok(/TABS_MAX = 4/.test(tab) && tab.includes("['home', 'agent', 'research', 'meet']") && tab.includes("['home', 'agent', 'research', 'finance']") && tab.includes("['home', 'agent', 'research', 'people']"), '按岗位给 4 个入口'); n++;
+assert.ok(/TABS_MAX = 4/.test(tab) && tab.includes("['home', 'agent', 'research', 'outcome']") && tab.includes("['home', 'agent', 'research', 'finance']") && tab.includes("['home', 'agent', 'research', 'people']"), '按岗位给 4 个入口'); n++;
 assert.ok(tab.includes('localStorage') && tab.includes('onPointerDown') && tab.includes("aria-label={t('搜索')}"), '长按自选、存在本机、末端搜索圆钮'); n++;
 
 // 改版控件：kit 一并导出；ActDialog、Panel 用 FormSheet / ConfirmDialog，接口不变；确认框默认按钮是取消，危险不用红色
