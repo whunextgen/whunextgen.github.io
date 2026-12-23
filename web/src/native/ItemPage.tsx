@@ -1,4 +1,4 @@
-// 并成一项的页（支出、资源、项目、入账、工资、任务、设置、反馈）：页头是这一项的名字，栏用 shadcn 的 Tabs。
+// 并成一项的页（任务、反馈；财务各项见 finance/ItemPage.tsx，设置见 admin/SettingsPage.tsx）：页头是这一项的名字，栏用 shadcn 的 Tabs。
 // 已改写成原生页面的栏直接显示；其余栏原样放原来那一页的组件（在 Legacy 容器里，按旧样式显示，组件自己的大标题由 .in-tab 收起）。
 // 切栏只换地址（history.replaceState），不重载整页。栏的可见性与改版前相同（nav.ts itemTabs）
 import { useState, type ReactNode } from 'react';
@@ -10,22 +10,16 @@ import { Legacy } from '@/components/legacy';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Empty, PageHeader } from './kit';
 import { NativeTasks } from './tasks/TasksPage';
-import { NativeAdmin } from './admin/AdminPage';
-import { NativeAudit, NativeParams } from './admin/ParamsPage';
-import { StackTables } from './stack';
 
 // 已改写的栏：`项/栏` → 原生页面
 function nativeBody(item: Item, tab: string, arg: string, me: Me): ReactNode | null {
   switch (`${item}/${tab}`) {
     case 'tasks/': return <NativeTasks me={me} />;
-    case 'admin/': return <NativeAdmin me={me} />;
-    case 'admin/params': return <NativeParams me={me} />;
-    case 'admin/audit': return <NativeAudit me={me} />;
   }
   return null;
 }
 const DEFAULT = '__default';   // 默认栏（地址里不写）；不能用 main，任务一项里有「主线」栏叫 main
-export const NATIVE_TABS = new Set(['tasks/', 'admin/', 'admin/params', 'admin/audit']);
+export const NATIVE_TABS = new Set(['tasks/']);
 
 export function NativeItemPage({ me, inTopic, item, tab: tab0, arg }: { me: Me; inTopic: boolean; item: Item; tab: string; arg: string }) {
   const tabs = itemTabs(item, me, inTopic, tab0);
@@ -46,7 +40,7 @@ export function NativeItemPage({ me, inTopic, item, tab: tab0, arg }: { me: Me; 
         </Tabs>
       )}
       <div role="tabpanel">
-        {native ?? <Legacy className={tab === 'polls' ? undefined : 'in-tab'}>{item === 'admin' ? <div className="mx-auto max-w-[880px]"><StackTables>{legacyBody(item, tab, sub, me)}</StackTables></div> : legacyBody(item, tab, sub, me)}</Legacy>}
+        {native ?? <Legacy className="in-tab">{legacyBody(item, tab, sub, me)}</Legacy>}
       </div>
     </>
   );

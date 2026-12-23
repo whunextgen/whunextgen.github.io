@@ -20,6 +20,9 @@ import { NativeOutcome } from './outcome/OutcomePage';
 import { NativeAgent } from './agent/AgentPage';
 import { NativePeople } from './people/PeoplePage';
 import { NativeHr } from './hr/HrPage';
+import { NativeSummary } from './hr/SummaryPage';
+import { NativeFinMeet } from './hr/FinMeetPage';
+import { NativeSettings } from './admin/SettingsPage';
 import { NativePath } from './path/PathPage';
 import { NativeApply } from './apply/ApplyPage';
 import { NativePaper } from './paper/PaperPage';
@@ -28,7 +31,7 @@ import { NativePromotion } from './promotion/PromotionPage';
 // 已改写成原生页面的地址（列在这里，供测试和说明）
 export const NATIVE_PAGES = ['/', '/unit/<编号>', '/account', '/tasks', '/tasks/<任务>', '/requests', '/requests/petty', '/requests/ask', '/req/<申请>', '/petty/<备用金>',
   '/research', '/topic/<课题>', '/token', '/decide', '/seminar/<组>',
-  '/s-finance', '/budget-year', '/requests/school', '/funds', '/funds/<项目>', '/funds/cards', '/funds/cards/<卡>', '/funds/ledger', '/funds/settle', '/card/<卡>', '/fund/<项目>', '/res/<资源>', '/resource', '/resource/pool', '/resource/stock', '/resource/cluster', '/resource/api', '/staff', '/staff/salary', '/salary', '/iterate', '/outcome', '/agent', '/path', '/apply', '/paper-post', '/promotion', '/people', '/hire', '/onboard', '/assess', '/exit'] as const;
+  '/s-finance', '/budget-year', '/requests/school', '/funds', '/funds/<项目>', '/funds/cards', '/funds/cards/<卡>', '/funds/ledger', '/funds/settle', '/card/<卡>', '/fund/<项目>', '/res/<资源>', '/resource', '/resource/pool', '/resource/stock', '/resource/cluster', '/resource/api', '/staff', '/staff/salary', '/salary', '/iterate', '/outcome', '/agent', '/path', '/apply', '/paper-post', '/promotion', '/people', '/hire', '/onboard', '/assess', '/exit', '/hr/summary', '/finmeet', '/finmeet/<会>', '/admin'] as const;
 
 export function nativePage(route: string, shell: ShellState): ReactNode | null {
   const { me, inTopic } = shell;
@@ -43,10 +46,13 @@ export function nativePage(route: string, shell: ShellState): ReactNode | null {
   if (r.fundId) return fin('funds', '', r.fundId);
   if (r.current === '/budget-year') return <FinBudget me={me} year={r.byR?.[1] ?? ''} step={r.byR?.[2] ?? ''} query={r.byR?.[3] ?? ''} />;
   if (r.topicR) return <NativeTopic me={me} id={r.topicR.id} tab={r.topicR.tab} start={r.topicR.year} />;
-  if (r.unitR || r.current === '/profile' || r.current === '/hr/summary') return null;
+  if (r.unitR || r.current === '/profile') return null;
+  if (r.current === '/hr/summary') return <NativeSummary me={me} />;
+  if (r.current === '/finmeet') return <NativeFinMeet me={me} id={r.arg.split('?')[0]} />;
   if (r.pettyId) return fin('requests', 'petty', r.pettyId);
   if (r.taskId) return <NativeTasks me={me} only={r.taskId} />;
   if (r.itemR && r.current === `/${r.itemR.item}` && FIN_ITEMS.includes(r.itemR.item)) return <FinItemPage me={me} inTopic={inTopic} {...r.itemR} />;
+  if (r.itemR?.item === 'admin' && r.current === '/admin') return <NativeSettings me={me} inTopic={inTopic} tab={r.itemR.tab} arg={r.itemR.arg} />;
   if (r.itemR && r.current === `/${r.itemR.item}`) return <NativeItemPage me={me} inTopic={inTopic} {...r.itemR} />;
   if (r.current === '/research') return <NativeResearch me={me} {...(researchRoute(route) ?? { tab: 'dir', arg: '' })} />;
   if (r.current === '/decide') return <NativeDecide key={r.arg} me={me} arg={r.arg} />;

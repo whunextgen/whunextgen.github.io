@@ -4,7 +4,7 @@ import { can, Empty, Loading } from '../../ui';
 import { date, time, type Row } from './shared';
 import { t, tn } from '../../i18n';
 
-const RANK_OPTIONS: [string, string][] = [
+export const RANK_OPTIONS: [string, string][] = [
   ['', t('全部身份')],
   ['intern', t('Intern（RI）')],
   ['assistant', t('Assistant（RA）')],
@@ -14,14 +14,14 @@ const RANK_OPTIONS: [string, string][] = [
   ['director', 'Director'],
 ];
 
-const STATUS_LABEL: Record<string, string> = {
+export const STATUS_LABEL: Record<string, string> = {
   active: t('在岗'),
   offroll: t('非编'),
   pending: t('待确认'),
   left: t('已离开'),
 };
 
-const CAT_LABEL: Record<string, string> = {
+export const CAT_LABEL: Record<string, string> = {
   recruit: t('招录面试'),
   admission: t('加入'),
   onboarding: t('入职办理'),

@@ -1,8 +1,8 @@
-// 设置 › 权限（12-23 重做）：原来一排十个标签改成一张目录，一行一项，点进去是这一项的清单；清单一行一条，点开看全部内容和能办的事。
-// 每一项的新增是工具栏上的主操作。数据、权限和办事的函数与 pages/Admin.tsx 相同。
+// 设置 › 权限：左边是各项的名字，右边是选中那一项的清单，一行一条，点开是这一条的全部内容和能办的事（右边换成它，不弹层）；手机上先列名字，一级一页。
+// 选中哪一项、哪一条写在地址里（/admin?s=users&x=<编号>，科目模板多一个 m）。每一项的新增是工具栏上的主操作。数据、权限和办事的函数与 pages/Admin.tsx 相同。
 import { useState, type ReactNode } from 'react';
-import { ChevronLeft } from 'lucide-react';
-import { useToolbar } from '@/app/Toolbar';
+import { useRoute } from '@/app/Shell';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { Legacy } from '@/components/legacy';
 import { rpc, useViews, type Card, type Emergency, type Me, type Outbox, type Perm, type Project, type RbacLog, type RoleDef, type RoleGrant, type Subject, type Template, type TemplateCap, type User, type UserAdmin } from '../../api';
 import { PERSON, ROLE, ROLE_OPTIONS, can, canPublic, day, money, num, today, type Field } from '../../ui';
@@ -10,8 +10,11 @@ import { t } from '../../i18n';
 import { cardFields, saveCard } from '../../pages/Admin';
 import { FeishuSettings } from '../../pages/FeishuSettings';
 import { ActDialog, Loading } from '../kit';
+import { Btn } from '../split';
 import { Group, GroupHead, GroupNone } from '../group';
-import { DetailSheet, ListPage, NavRow, Primary, type SheetAct } from '../list';
+import { NavRow, type SheetAct } from '../list';
+import { ListGroup, ListRow, ObjTitle, PrimaryBtn, Split, useFinBar } from '../finance/kit';
+import { ObjPage } from '../hr/bits';
 import { StackTables } from '../stack';
 
 interface Act { label: string; title: string; hint?: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
@@ -27,10 +30,9 @@ const stamp = (s: string) => s.slice(0, 16).replace('T', ' ');
 export function NativeAdmin({ me }: { me: Me }) {
   const director = can(me, 'user.manage'), canLimit = can(me, 'limit.manage'), rbac = can(me, 'rbac.manage'), seesRbac = rbac || can(me, 'read.admin');
   const canCards = can(me, 'card.manage'), canPeople = can(me, 'people.manage');
-  const [at, setAt] = useState<Key | null>(null);
-  const [tpl, setTpl] = useState<string | null>(null);   // 打开的科目模板
+  const mobile = useIsMobile(), q = new URLSearchParams(useRoute().split('?')[1] ?? ''), tpl = q.get('m'), one = q.get('x');   // 打开的科目模板、打开的一条
+  const href = (k?: Key, x?: string, m?: string) => `#/admin${k ? `?s=${k}${m ? `&m=${m}` : ''}${x ? `&x=${encodeURIComponent(x)}` : ''}` : ''}`;
   const [act, setAct] = useState<Act | null>(null);
-  const [sheet, setSheet] = useState<Item | null>(null);
   const { data, error, reload } = useViews<{ cards: Card[]; templates: Template[]; subjects: Subject[]; caps: TemplateCap[]; users: User[];
     admin: UserAdmin[]; limits: Emergency[]; outbox: Outbox[]; perms: Perm[]; roles: RoleDef[]; grants: RoleGrant[]; rlog: RbacLog[]; projects: Project[] }>({
     cards: ['card'], templates: ['template'], subjects: ['subject'], caps: ['template_cap'], users: ['users'],
@@ -107,16 +109,17 @@ export function NativeAdmin({ me }: { me: Me }) {
     ...(seesRbac ? [{ head: t('角色'), items: [['roles', t('角色'), roles.length], ['matrix', t('权限对照表'), null], ['grants', t('授权'), live.length], ['rbaclog', t('授权记录'), null]] as [Key, string, number | null][] }] : []),
     { head: t('飞书'), items: [['outbox', t('飞书通知'), null], ...(me.role === 'director' ? [['feishu', t('飞书'), null] as [Key, string, null]] : [])] },
   ];
-  const name = dir.flatMap((g) => g.items).find(([k]) => k === at)?.[1];
+  const all = dir.flatMap((g) => g.items), want = q.get('s'), at: Key | null = all.find(([k]) => k === want)?.[0] ?? (mobile ? null : all[0]?.[0] ?? null);
+  const name = all.find(([k]) => k === at)?.[1];
   const add: Act | null = !data ? null : at === 'templates' ? (tv ? (tv.locked ? null : subjectAct()) : templateAct()) : at === 'users' && director ? userAct() : at === 'roles' && rbac ? roleAct() : at === 'grants' && rbac ? grantAct() : at === 'limits' && canLimit ? limitAct() : null;
-  useToolbar({ status: tv ? `${t('科目模板')} · ${tv.name}` : name ?? t('经费卡、用户、角色和授权'), primary: add ? <Primary onClick={() => setAct(add)}>{add.label}</Primary> : undefined }, [data, at, tpl]);
+  useFinBar({ status: name && !mobile ? name : t('经费卡、用户、角色和授权'), primary: add && !one ? <PrimaryBtn onClick={() => setAct(add)}>{add.label}</PrimaryBtn> : undefined }, [data, at, tpl, one, mobile]);
   if (!data) return <Loading error={error} />;
 
   const userName = new Map(data.users.map((u) => [u.id, u.name])), subName = new Map(subs.map((s) => [s.id, s.name]));
   const scopeOf = (g: RoleGrant) => g.project_name ? t('课题/研究单元：{project_name}', { project_name: g.project_name }) : g.card_name ? t('经费卡：{card_name}', { card_name: g.card_name }) : t('全中心');
   const isLive = (g: RoleGrant) => g.state === 'active' || g.state === 'upcoming';
-  const list = (rows: Item[], none: string) => <Group>{rows.length === 0 ? <GroupNone>{none}</GroupNone> : rows.map((x) => <NavRow key={x.id} title={x.title} sub={x.sub} value={x.value} onClick={x.facts || x.acts?.length ? () => setSheet(x) : undefined} />)}</Group>;
-  const back = (label: string, onClick: () => void) => <button type="button" onClick={onClick} className="mb-2 inline-flex min-h-11 items-center gap-0.5 text-body text-brand"><ChevronLeft className="size-4" />{label}</button>;
+  let open: Item | undefined;   // 地址上点开的一条（在它所在的清单里找到）
+  const list = (rows: Item[], none: string) => { open ??= one ? rows.find((x) => x.id === one) : undefined; return <Group>{rows.length === 0 ? <GroupNone>{none}</GroupNone> : rows.map((x) => <NavRow key={x.id} title={x.title} sub={x.sub} value={x.value} href={x.facts || x.acts?.length ? href(at!, x.id, tv?.id) : undefined} />)}</Group>; };
 
   const body = (): ReactNode => {
     switch (at) {
@@ -124,17 +127,16 @@ export function NativeAdmin({ me }: { me: Me }) {
         facts: [[t('卡号'), c.card_no], [t('年度'), c.year], [t('模板'), c.template_name], [t('负责人'), userName.get(c.owner_id ?? '')], [t('下达日'), day(c.start_date)], [t('单据截止'), day(c.cutoff_date)], [t('结清日'), c.settle_date ? day(c.settle_date) : null], [t('现行预算'), money(c.cur)], [t('状态'), c.status === 'settled' ? t('已结清') : t('在用')]],
         links: [{ label: t('打开经费卡'), href: `#/card/${c.card_id}` }],
         acts: canCards && c.status === 'active' ? [{ label: t('修改'), title: t('修改经费卡：{name} {year}', { name: c.name, year: c.year }), fields: cardFields(c), run: (v) => saveCard(c, v) }] : [] })), t('暂无经费卡。'))}
-        <Group className="mt-4"><NavRow title={t('新开经费卡在「项目」里办')} href="#/funds" /></Group></>;
+        <p className="mt-3 flex items-center gap-3 px-1 text-small text-muted-foreground">{t('新开经费卡在「项目」里办')}<Btn href="#/funds">{t('去项目')}</Btn></p></>;
       case 'templates': return tv ? <>
-        <Group><NavRow title={t('修改模板')} sub={`${tv.code}${tv.locked ? ` · ${t('科目锁定，不可增减')}` : ''}`} onClick={() => setAct(templateAct(tv))} /></Group>
         <GroupHead>{t('科目')}</GroupHead>
         {list(subs.map((s) => ({ id: s.id, title: s.name, sub: `${s.code}${s.school_name ? ` · ${t('学校')} ${s.school_name}` : ''}`, facts: [[t('排序'), s.sort], [t('代码'), s.code], [t('学校侧科目名'), s.school_name]],
           acts: [subjectAct(s), ...(!tv.locked ? [{ label: t('删除'), title: t('删除科目：{name}', { name: s.name }), hint: t('仅从未有过预算、支出和人员费的科目可删除。'), danger: true, fields: [], run: () => rpc('delete_subject', { id: s.id }) }] : [])] })), t('该模板暂无科目。'))}
         <GroupHead>{t('比例上限')}</GroupHead>
         {list(data.caps.filter((k) => k.template_id === tv.id).map((k) => ({ id: k.id, title: k.name, sub: k.subject_ids.map((id) => subName.get(id) ?? t('科目')).join(t('、')), value: `${(num(k.max_ratio) * 100).toFixed(0)}%`, facts: [[t('上限'), `${(num(k.max_ratio) * 100).toFixed(0)}%`], [t('计入科目'), k.subject_ids.map((id) => subName.get(id) ?? t('科目')).join(t('、'))]],
           acts: [capAct(k), { label: t('删除'), title: t('删除比例上限：{name}', { name: k.name }), danger: true, fields: [], run: () => rpc('delete_cap', { id: k.id }) }] })), t('该模板暂无比例上限。'))}
-        {subs.length > 0 && <Group className="mt-3"><NavRow title={<span className="text-brand">{t('新增比例上限')}</span>} onClick={() => setAct(capAct())} /></Group>}
-      </> : <Group>{data.templates.map((x) => <NavRow key={x.id} title={x.name} sub={`${x.code} · ${t('{0} 个科目', { 0: data.subjects.filter((s) => s.template_id === x.id && !s.card_id).length })}${x.locked ? ` · ${t('科目锁定')}` : ''}`} value={t('{0} 张卡在用', { 0: x.cards })} onClick={() => setTpl(x.id)} />)}</Group>;
+        {subs.length > 0 && <div className="mt-3"><Btn onClick={() => setAct(capAct())}>{t('新增比例上限')}</Btn></div>}
+      </> : <Group>{data.templates.map((x) => <NavRow key={x.id} title={x.name} sub={`${x.code} · ${t('{0} 个科目', { 0: data.subjects.filter((s) => s.template_id === x.id && !s.card_id).length })}${x.locked ? ` · ${t('科目锁定')}` : ''}`} value={t('{0} 张卡在用', { 0: x.cards })} href={href('templates', undefined, x.id)} />)}</Group>;
       case 'limits': return list([...data.limits].sort((a, b) => b.year - a.year).map((l) => ({ id: String(l.year), title: String(l.year), sub: t('单笔 {0} · 全年 {1}', { 0: money(l.per_request), 1: money(l.per_year) }), value: t('已用 {0}', { 0: money(l.used) }), acts: canLimit ? [limitAct(l)] : [] })), t('暂无限额设置。'));
       case 'users': return list([...data.admin].sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name, 'zh')).map((u) => { const extra = live.filter((g) => g.user_id === u.id && g.state === 'active').map((g) => g.role_name).join(t('、')); return {
         id: u.id, title: u.id === me.id ? `${u.name} · ${t('本人')}` : u.name, sub: [ROLE[u.role], extra].filter(Boolean).join(' · '), value: !u.active ? t('已停用') : u.linked ? '' : t('未登录'),
@@ -154,12 +156,15 @@ export function NativeAdmin({ me }: { me: Me }) {
       default: return null;
     }
   };
+  const main = at ? body() : null, up = at ? { label: name!, href: href(at) } : { label: t('权限'), href: href() };
   return (
-    <ListPage>
-      {!at ? dir.map((g) => <section key={g.head}><GroupHead>{g.head}</GroupHead><Group>{g.items.map(([k, l, n]) => <NavRow key={k} title={l} value={n ?? ''} onClick={() => { setAt(k); setTpl(null); }} />)}</Group></section>)
-        : <>{tv ? back(t('科目模板'), () => setTpl(null)) : back(t('权限'), () => setAt(null))}<h2 className="mb-2 px-1 text-title font-semibold">{tv ? tv.name : name}</h2>{body()}</>}
-      {sheet && <DetailSheet title={sheet.title} facts={sheet.facts ?? []} acts={[...(sheet.links ?? []), ...(sheet.acts ?? []).map((x) => ({ label: x.label, onClick: () => setAct(x) }))]} onClose={() => setSheet(null)} />}
+    <>
+      <Split slim open={!!at && !(mobile && !want)} list={dir.map((g) => <ListGroup key={g.head} title={g.head}>{g.items.map(([k, l, n]) => <ListRow key={k} title={l} value={n ?? undefined} selected={k === at} href={href(k)} />)}</ListGroup>)}
+        detail={open ? <ObjPage split title={open.title} back={tv ? { label: tv.name, href: href('templates', undefined, tv.id) } : up} facts={open.facts ?? []}
+            acts={[...(mobile ? [] : [{ label: t('返回列表'), href: tv ? href('templates', undefined, tv.id) : up.href }]), ...(open.links ?? []), ...(open.acts ?? []).map((x) => ({ label: x.label, onClick: () => setAct(x) }))]} />
+          : tv ? <><ObjTitle title={tv.name} sub={`${tv.code}${tv.locked ? ` · ${t('科目锁定，不可增减')}` : ''}`} back={up} actions={<>{!mobile && <Btn href={up.href}>{t('全部模板')}</Btn>}<Btn onClick={() => setAct(templateAct(tv))}>{t('修改模板')}</Btn></>} />{main}</>
+          : at && <><ObjTitle title={name!} back={{ label: t('权限'), href: href() }} />{main}</>} />
       {act && <ActDialog title={act.title} hint={act.hint} fields={act.fields} danger={act.danger} submitLabel={act.label} onSubmit={async (v) => { await act.run(v); reload(); }} onClose={() => setAct(null)} />}
-    </ListPage>
+    </>
   );
 }
