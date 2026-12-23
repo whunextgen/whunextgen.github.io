@@ -23,7 +23,7 @@ const isId = (x: string) => /^[0-9a-f-]{36}$/.test(x);
 
 // 同意、退回：首页的待办和这一页共用
 export const decideActs = (d: { id: string; title: string }): ListAct[] => [
-  { title: t('同意：{0}', { 0: d.title }), submitLabel: t('同意'), hint: t('同意后立即生效。'), fields: [{ name: 'note', label: t('说明（选填）'), type: 'area', required: false }], run: (v) => rpc('decide_center', { id: d.id, accept: true, note: v.note || null }) },
+  { title: t('同意：{0}', { 0: d.title }), submitLabel: t('同意'), hint: t('同意后立即生效。'), fields: [{ name: 'note', label: t('说明'), type: 'area', required: false }], run: (v) => rpc('decide_center', { id: d.id, accept: true, note: v.note || null }) },
   { title: t('退回：{0}', { 0: d.title }), submitLabel: t('退回'), fields: [{ name: 'note', label: t('理由（提交人看得到）'), type: 'area' }], run: (v) => rpc('decide_center', { id: d.id, accept: false, note: v.note }) }];
 
 export function NativeDecide({ me, arg }: { me: Me; arg: string }) {
