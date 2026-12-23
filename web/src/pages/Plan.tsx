@@ -90,7 +90,7 @@ export function PlanPage({ me, start, part }: { me: Me; start: string; part?: 'p
   const del = (title: string, run: () => Promise<unknown>): Act => ({ title, label: t('删除'), danger: true, fields: [], hint: t('删除后不可恢复。'), run });
 
   const decideAct = (k: TierPick): Act => ({
-    title: t('定档：{project_name}', { project_name: k.project_name }), label: t('录入'),
+    title: t('定档：{project_name}', { project_name: k.project_name }), label: t('定档'),
     hint: t('申请「{0}」，已提交明细合计 {1}{2}。申请理由：{3}。所定档次的名额未满、明细符合该档的金额和限制方可定档；需调整明细的，由财务岗退回该课题的明细。', { 0: tierOf(k.tier_id)?.name ?? '', 1: money(k.total), 2: k.drafts > 0 ? t('，另有 {drafts} 份预算尚未提交', { drafts: k.drafts }) : '', 3: k.reason ?? t('未填写') }),
     fields: [{ name: 'tier', label: t('评定的档次'), value: k.decided_tier_id ?? k.tier_id, options: tiers.map((tv): [string, string] => [tv.id, t('{name}：{0}，名额 {slots}，已评 {decided}', { name: tv.name, 0: money(tv.amount), slots: tv.slots, decided: tv.decided })]) },
       { name: 'note', label: t('说明（选填）'), type: 'area', required: false, value: k.decide_note ?? '' }],
@@ -100,7 +100,7 @@ export function PlanPage({ me, start, part }: { me: Me; start: string; part?: 'p
     ...tiers.map((tv, i): Seg => ({ cls: `u${i % 3} big`, value: num(tv.amount) * tv.slots, text: t('{name} {slots} 个', { name: tv.name, slots: tv.slots }), tip: t('「{name}」每个课题 {0} × {slots} 个名额，合计 {1}', { name: tv.name, 0: money(tv.amount), slots: tv.slots, 1: money(num(tv.amount) * tv.slots) }) })),
     ...(room > 0 ? [{ cls: 'hatch big', value: room, text: t('未分配'), tip: t('未分配 {0}', { 0: money(room) }) }] : [])];
   const rejectAct = (k: TierPick): Act => ({
-    title: t('不予通过：{project_name}', { project_name: k.project_name }), label: t('录入'), danger: true,
+    title: t('不予通过：{project_name}', { project_name: k.project_name }), label: t('不予通过'), danger: true,
     hint: t('{0}申请，申请「{1}」。{2}', { 0: KIND[k.kind], 1: tierOf(k.tier_id)?.name ?? '', 2: k.kind === 'new' ? t('立项不予通过的，评定完成后课题不成立。') : t('延续不予通过的，课题保留，本年度没有预算。') }),
     fields: [{ name: 'note', label: t('不予通过的原因'), type: 'area', value: k.rejected ? k.decide_note ?? '' : '' }],
     run: (v) => rpc('reject_tier', { year, project: k.project_id, note: v.note }) });

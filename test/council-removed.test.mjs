@@ -72,6 +72,7 @@ const ses = (st, day) => quiet(async () => (await one("insert into meeting_sessi
 const S1 = await ses('scheduled', '2027-03-16'), S0 = await ses('done', '2027-03-01');
 await quiet(() => q("insert into meeting_series(kind,rule,anchor,start_time,minutes) values('council','biweekly','2027-03-16','15:00',60) on conflict do nothing"));
 const EV0 = await quiet(async () => (await one("insert into attend_event(kind,held_on,title,recorded_by,ended_at) values('council','2027-03-01','虚构联席会议',$1,now()) returning id", [D])).id);
+const EV1 = await quiet(async () => (await one("insert into attend_event(kind,held_on,title,recorded_by) values('council','2027-03-02','虚构联席会议（没散会）',$1) returning id", [D])).id);
 await quiet(() => q("insert into meeting_minutes(event_id,body,updated_by) values($1,'虚构纪要',$2)", [EV0, D]));
 await quiet(() => q("insert into council_member(user_id,added_by,add_reason) values($1,$2,'虚构')", [RS, D]));
 
@@ -98,6 +99,7 @@ eq([find('unit', U1).ready, find('unit', U2).ready, find('unit', U5).ready], [tr
 eq(o0.length, 11, '不多不少');
 eq((await one('select proposed from project where id=$1', [U1])).proposed, true, '不自动通过');
 eq(await q("select kind,status from meeting_session where id = any($1) order by held_on", [[S0, S1]]), [{ kind: 'council', status: 'done' }, { kind: 'council', status: 'cancelled' }], '未开的场次取消，开过的不动');
+ok((await one('select ended_at from attend_event where id=$1', [EV1])).ended_at, '没散会的就地散会，不再能签到');
 eq((await one("select count(*)::int c from meeting_series where kind='council' and active")).c, 0, '排期规则停用');
 eq((await one('select count(*)::int c from council_member where removed_at is null')).c, 0, '名单停用');
 const todo = async (u) => q("select kind,obj_id,title,link from my_todo_all where user_id=$1 and (kind ~ 'motion|decide|unit_check|fixed_change' or link ~ '#/(council|motion)')", [u]);

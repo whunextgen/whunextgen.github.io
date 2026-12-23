@@ -5,7 +5,7 @@
 --       admission 名额内推荐，term_review 学期考核，removal 建议退组，assist_removal / post_removal 免去岗位，proposal 其他（只从旧议题转入，不再新提）。
 --   二、议题、表决、附议、发言、列席代表、名单、会议排期都停用：函数一律拒绝，motion 和联席场次的新增由触发器拒绝。
 --   三、停滞不再进会过问，只在研究单元页和本人待办里标明；应予终止的进中心负责人待办，决定前恢复的自动撤下。
---   四、执行时：未开的联席场次取消；未结的议题按「联席会议取消」关闭，其中需要决定的转入 center_decision（编号沿用原议题），不自动通过，不发消息。
+--   四、执行时：未开的联席场次取消，没散会的就地散会；未结的议题按「联席会议取消」关闭，其中需要决定的转入 center_decision（编号沿用原议题），不自动通过，不发消息。
 --   五、已有的议题、票、决议、执行汇报、纪要只读保留。
 -- 指南：已同步（联席会议一节删去，各处改为中心负责人决定）
 
@@ -684,7 +684,12 @@ update badge_tier set rule = rule || '（联席会议已取消，只保留已得
 select set_config('app.center_quiet', 'on', true);
 alter table meeting_session disable trigger user; alter table meeting_session enable trigger audit;
 update meeting_session set status = 'cancelled', updated_at = now(), note = left(concat_ws('；', nullif(note, ''), '联席会议取消'), 500) where kind = 'council' and status = 'scheduled';
+-- 正在开、还没散会的联席会议就地散会：只记结束，不发散会小结
+update meeting_session set status = 'done', updated_at = now() where kind = 'council' and status = 'open';
 alter table meeting_session enable trigger user;
+alter table attend_event disable trigger user;
+update attend_event set ended_at = now(), code_until = now() where kind = 'council' and ended_at is null;
+alter table attend_event enable trigger user;
 update meeting_series set active = false where kind = 'council';
 update council_member set removed_at = now(), remove_reason = '联席会议取消' where removed_at is null;
 delete from calendar_job j using meeting_session s where s.id = j.session_id and s.kind = 'council' and j.status = 'queued';
