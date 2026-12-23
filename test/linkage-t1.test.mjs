@@ -89,15 +89,15 @@ await q("insert into person(name,status) values('虚构新面孔','pending')");
 await q("insert into admission(year,name,kind,intro,recommender,status) values(2026,'虚构候选','ra','虚构介绍',$1,'recommended')", [A]);
 // 成果待核对
 await q("insert into outcome(project_id,level,link,submitted_by,submitted_at) values($1,1,'https://arxiv.org/abs/0000.00000',$2,now())", [unit, A]);
-// 会外表决
-const m = (await one("insert into motion(category,title,body,proposer_id,threshold,ballot,status,online,vote_open_at) values('research','虚构议题','x',$1,'majority','open','voting',true,now()) returning id", [A])).id;
+// 建议退组，待中心负责人决定
+const m = (await one("select center_submit('proposal', gen_random_uuid(), null, '虚构事项', 'x', $1) id", [A])).id;
 // 研究单元申请：挂在甲负责的课题下，待课题负责人同意
 const ua = (await one("insert into project(code,name,owner_id,layer,parent_id,active,proposed,kind,applied_at) values('DEMO-T1-2','虚构申请单元',$1,'paper',$2,true,true,'project',now()) returning id", [B, topic])).id;
 
 const kinds = async (u) => (await call(u, 'select kind from api.my_todo')).map((r) => r.kind);
 const kb = await kinds(B), ka = await kinds(A), ks = await kinds(S), kh = await kinds(H), kd = await kinds(D);
 ok(kb.includes('task'), '乙有任务');
-ok(kb.includes('motion_vote'), '乙有会外表决（原来只在每日卡片里）');
+ok(!kb.includes('director_decide') && !kb.includes('motion_vote'), '乙没有中心负责人的待决定');
 ok(!kb.includes('res_approve') && !kb.includes('person_pending'), '乙没有别人的待办');
 ok(ka.includes('unit_ok'), '课题负责人有研究单元申请待同意');
 ok(ks.includes('res_approve') && ks.includes('res_fulfil'), '资源岗看得到资源待批准、待分发');
@@ -108,12 +108,13 @@ eq([row.tag, row.obj_kind, row.obj_id, row.link], ['待课题负责人同意', '
 // 每日卡片读同一来源
 const card = (await call(D, 'select preview_daily_card($1) p', [B]))[0].p.card;
 const sec = Object.fromEntries(card.sections.map((s) => [s.title, s.items]));
-ok(sec['待我办理'].includes('派给本人的任务 1 项') && sec['待我办理'].includes('待表决（会外）1 项'), '每日卡片的待我办理与首页同源');
+ok(sec['待我办理'].includes('派给本人的任务 1 项'), '每日卡片的待我办理与首页同源');
 // MCP / 其他人看不到别人的待办
 eq((await call(B, 'select count(*)::int c from api.my_todo where kind = $1', ['unit_ok']))[0].c, 0, '只列本人的');
 // 状态一变就不在待办里
-await q("update motion set status='passed' where id=$1", [m]);
-ok(!(await kinds(B)).includes('motion_vote'), '表决结束不再列');
+const nd = async () => (await kinds(D)).filter((k) => k === 'director_decide').length, n0 = await nd();
+await call(D, 'select decide_center($1, true, null)', [m]);
+eq(await nd(), n0 - 1, '决定后不再列');
 
 // ---------- 三、通知：挂对象、防重、退避重试、只算送达、重发、告警、每日卡片分道 ----------
 await db.exec(`create function t_notify(e object_event) returns void language plpgsql as $$ begin perform notify_sys(e.actor, '虚构提醒：同一句话'); end $$;`);

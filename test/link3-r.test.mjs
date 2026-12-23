@@ -56,8 +56,9 @@ await q("insert into budget_year(year, stage, plan_at, due_date) values(2027,'de
 const tier = (await one("insert into budget_tier(year,name,amount,slots) values(2027,'虚构档',100000,3) returning id")).id;
 const NT = (await one("insert into project(code,name,owner_id,layer,active,proposed,kind) values('P-90','虚构新课题',$1,'big',true,true,'project') returning id", [P])).id;
 await q("insert into tier_pick(year,project_id,tier_id,reason,picked_by,kind) values(2027,$1,$2,'虚构理由',$3,'new')", [NT, tier, P]);
-let t = await todos(EV, 'tier_decide');
-ok(t.length === 1 && /待评定：课题「虚构新课题」申请「虚构档」/.test(t[0].title) && t[0].link === '#/budget-year/2027/03', '评定人有「待评定」');
+let t = await todos(D, 'director_decide');
+ok(t.length === 1 && /虚构新课题/.test(t[0].title) && /^#\/decide\//.test(t[0].link), '中心负责人有「待决定」');
+eq((await todos(EV, 'tier_decide')).length, 0, '秘书岗不再有「待评定」');
 eq((await todos(P, 'tier_decide')).length, 0, '申请人没有');
 await q("update tier_pick set decided_tier_id=$1, decided_at=now() where project_id=$2", [tier, NT]);
 eq((await todos(EV, 'tier_decide')).length, 0, '评了就不再列');
@@ -206,7 +207,7 @@ eq((await one('select status from assessment where id=$1', [asx])).status, 'with
 ok(await said(MT, /虚构实习 已离开中心，Assistant 晋升随之撤回，你不用再考核/), '考核人收到');
 
 // ---------- 九、每类新待办都有标签，上每日卡片 ----------
-for (const k of ['tier_decide', 'tier_detail', 'unit_key_setup', 'unit_stalled', 'biweekly_task_failed', 'trial_member', 'trial_feedback', 'pitch_close', 'accept_final'])
+for (const k of ['director_decide', 'tier_detail', 'unit_key_setup', 'unit_stalled', 'biweekly_task_failed', 'trial_member', 'trial_feedback', 'pitch_close', 'accept_final'])
   ok((await one('select daily from todo_kind where kind=$1', [k]))?.daily, `${k} 有每日卡片写法`);
 
 console.log(`link3-r: ${n} assertions passed`);

@@ -1,4 +1,4 @@
-// n 线（第二轮联动）：卡片上直接办确认、审批、表决、签署；双周表飞书任务回读；「已替换」到期清理；视频会议主持人停用后退回排期的人。
+// n 线（第二轮联动）：卡片上直接办确认、审批、签署；双周表飞书任务回读；「已替换」到期清理；视频会议主持人停用后退回排期的人。
 // 只用虚构人员、虚构编号，不连飞书
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -62,14 +62,15 @@ await inFn(MEM, `select notify_user('${LEAD}', '待确认：「虚构节点」1,
 assert.equal((await fresh())[0].payload.act, undefined); n++;
 // 关掉这一类后不再放按钮，已发出的也办不了
 const R2 = await req('虚构存储', 300, 'confirm');
-await call(D, `select set_card_act_kinds($1)`, ['{unit_consent,req_approve,motion_vote,term_sign}']);
+await call(D, `select set_card_act_kinds($1)`, ['{unit_consent,req_approve,term_sign}']);
 await submitNotice(R2, '待确认：');
 rows = await fresh();
 assert.equal(rows[0].payload.act, undefined); n++;
 await raises(/由中心负责人设置/, LEAD, 'select set_card_act_kinds($1)', ['{}']);
 await raises(/没有这一类/, D, 'select set_card_act_kinds($1)', ['{bogus}']);
-await call(D, `select set_card_act_kinds($1)`, ['{unit_consent,req_confirm,req_approve,motion_vote,term_sign}']);
-assert.equal((await call(D, 'select kinds, can_set from api.card_act_setting'))[0].kinds.length, 5); n++;
+await raises(/没有这一类/, D, 'select set_card_act_kinds($1)', ['{motion_vote}']);   // 联席会议取消（0713）
+await call(D, `select set_card_act_kinds($1)`, ['{unit_consent,req_confirm,req_approve,term_sign}']);
+assert.equal((await call(D, 'select kinds, can_set from api.card_act_setting'))[0].kinds.length, 4); n++;
 
 // ---------- 二、支出申请待审批：中心负责人的卡片带「批准」；办不了的照常报原因 ----------
 const R3 = await req('虚构超预算', 900, 'director');
@@ -81,21 +82,6 @@ assert.deepEqual(rows.map((r) => [r.user_id, r.payload.act?.kind]), [[D, 'req_ap
 const R4 = await req('虚构拆分', 500, 'director');
 await inFn(MEM, `do $$ begin perform set_config('app.via_line', '1', true); perform log_event('${R4}', 'submit'); perform notify_role('director', '待审批：' || req_msg((select r from expense_request r where id = '${R4}')) || '。按经费卡拆成 2 笔'); end $$`);
 assert.equal((await fresh())[0].payload.act, undefined); n++;
-
-// ---------- 三、会外表决：每位可投的人的卡片带同意、反对、弃权 ----------
-const Mo = (await one(`insert into motion(category,title,body,proposer_id,seconder_id,threshold,ballot,urgent,status)
-  values('other','虚构紧急议题','虚构正文',$1,$2,'majority','open',true,'seconded') returning id`, [V1, V2])).id;
-await fresh();
-const A = await user('虚构助理员', 'member', 'assistant');
-await q("insert into rbac_grant(user_id,role_id,from_date) select $1,id,'2026-01-01' from rbac_role where code='assistant'", [A]);
-await call(A, 'select open_online_vote($1, 48)', [Mo]);
-rows = (await fresh()).filter((r) => /会外表决/.test(r.payload.text ?? ''));
-assert.ok(rows.length >= 3); n++;
-assert.ok(rows.every((r) => r.payload.act?.kind === 'motion_vote' && r.payload.act.id === Mo && r.obj_kind === 'motion')); n++;
-const mine = rows.find((r) => r.user_id === V3);
-await raises(/选项只有同意、反对、弃权/, V3, 'select card_act_do($1, $2)', [mine.id, 'maybe']);
-assert.equal((await call(V3, 'select card_act_do($1, $2) v', [mine.id, 'no']))[0].v, '你已投票：反对'); n++;
-assert.equal((await one('select choice from motion_vote where motion_id = $1 and user_id = $2', [Mo, V3])).choice, 'no'); n++;
 
 // ---------- 四、学期考核待签署 ----------
 const TR = (await one(`insert into term_review(term,person_id,user_id,track) select '2026 秋', id, user_id, 'collab' from person where user_id = $1 returning id`, [MEM])).id;
@@ -160,12 +146,12 @@ const s2 = (await one("insert into meeting_session(kind,held_on,starts_at,minute
 await q("insert into calendar_job(session_id,act) values($1,'upsert'),($2,'upsert')", [s1, s2]);
 // 主持人在岗：用主持人
 let push = await call(null, 'select session_id, owner_union_id from calendar_push_todo()');
-assert.deepEqual(push.map((r) => r.owner_union_id), ['on_testmember00008', 'on_testmember00008']); n++;
+assert.deepEqual(push.map((r) => r.owner_union_id), ['on_testmember00007', 'on_testmember00007']); n++;
 await q("update app_user set active = false where id = $1", [HOST]);
 await q("update calendar_job set status = 'queued'");
 await fresh();
 push = await call(null, 'select session_id, owner_union_id from calendar_push_todo()');
-assert.deepEqual(push.map((r) => r.owner_union_id), ['on_testmember00009', 'on_testmember00009']); n++;
+assert.deepEqual(push.map((r) => r.owner_union_id), ['on_testmember00008', 'on_testmember00008']); n++;
 assert.equal((await one("select count(*)::int c from object_event where event = 'vc_owner_fallback'")).c, 2); n++;
 rows = await fresh();
 assert.equal(rows.filter((r) => r.user_id === SCH && /视频会议主持人改由你担任/.test(r.payload.text)).length, 2); n++;
@@ -178,6 +164,6 @@ assert.equal((await one("select count(*)::int c from object_event where event = 
 await call(D, 'select set_calendar_vc_owner(null)');
 await q("update calendar_job set status = 'queued'");
 push = await call(null, 'select owner_union_id from calendar_push_todo()');
-assert.ok(push.every((r) => r.owner_union_id === 'on_testmember00009')); n++;
+assert.ok(push.every((r) => r.owner_union_id === 'on_testmember00008')); n++;
 
 console.log(`linkage-n: ${n} assertions passed`);

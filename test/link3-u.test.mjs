@@ -165,6 +165,7 @@ await q('delete from meeting_session where id = any($1)', [[S0, S1]]);
 
 // ---------- 七、按人按期出勤 ----------
 const E1 = (await one("insert into attend_event (kind, held_on, recorded_by, started_at) values ('lecture', '2027-01-10', $1, '2027-01-10T09:00:00+08') returning id", [H])).id;
+await db.exec('alter table attend_event disable trigger council_closed');   // 以前开过的联席会议（0713 起不再新开）
 const E2 = (await one("insert into attend_event (kind, held_on, recorded_by) values ('council', '2027-01-05', $1) returning id", [H])).id;
 await q("insert into attend (event_id, user_id, status) values ($1, $2, 'present')", [E1, M]);
 await q("insert into attend (event_id, user_id, status, source) values ($1, $2, 'present', 'backfill')", [E2, M]);

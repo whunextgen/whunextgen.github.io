@@ -95,6 +95,7 @@ ev = await call(A, "select * from api.event_badge_mine where kind = 'seminar' or
 assert.deepEqual(ev.map((x) => [x.no, x.glyph, x.speaker, x.seminar_name]), [[1, '认', false, '认知基础'], [2, '认', true, '认知基础']], '研讨会第几次按各自的研讨会排；题字默认取研讨会名'); n++;
 assert.deepEqual((await call(B, 'select speaker from api.event_badge_mine')).map((x) => x.speaker), [false], '乙只到场，不是报告人'); n++;
 // 联席会议：只计入议事，不做一场一枚
+await db.exec('alter table meeting_session disable trigger council_closed; alter table attend_event disable trigger council_closed');   // 以前开过的联席会议（0713 起不再新开）
 for (let i = 0; i < 6; i++) { const c = await sess('council', `2026-0${3 + i}-10`, null); await present(c.ev, A); }
 t = await mine(A);
 assert.deepEqual([t.council.n, t.council.tier, t.council.earned_on], [6, 1, '2026-08-10'], '议事一阶：到场六次，第六次那天'); n++;

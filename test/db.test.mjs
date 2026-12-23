@@ -37,10 +37,6 @@ const noStall = async (on) => { const r0 = (await one(`select current_user u`)).
   else await q(`update path_param set value = $1::jsonb where key = 'daily_from'`, [JSON.stringify(keepDailyFrom)]);
   await db.exec(`set role ${r0}`); };
 
-// 虚构几场已在正则开过的联席会议（0316：研究单元申请自填的会议日期须是这样的会）
-const councilHeld = async (...days) => { const r0 = (await one(`select current_user u`)).u; await db.exec(`reset role`);
-  for (const d of days) await q(`insert into attend_event (kind, held_on, recorded_by, started_at, ended_at) select 'council', $1::date, id, $1::date + time '15:00', $1::date + time '16:00' from app_user where role = 'director' order by created_at limit 1`, [d]);
-  await db.exec(`set role ${r0}`); };
 // ---------- 虚构数据，与 docs 原型一致 ----------
 const SUBJ = { equip: '设备购置', mat: '专用材料', labor: '劳务费', wage: '工资福利（编外）', travel: '国内差旅', conf: '会议费', net: '网络运行与维护', abroad: '因公出国', print: '印刷费', consult: '专家咨询费', biz: '业务费' };
 const TPL = {
@@ -1028,8 +1024,8 @@ await raises('财务岗不能调核定数', /./, `select revise_fixed($1, 180000
 await as(U.lead, '2027-07-05');
 ok((await q(`select * from api.budget_review`)).length === 1 && (await one(`select note from api.budget_review`)).note === '设备已到货，执行正常', '项目负责人看得到自己项目的复盘结论，同一期只留一条');
 await as(U.dir, '2027-07-05');
-await raises('执行期直接调核定数不行，只经调整申请', /须经联席会议表决/, `select revise_fixed($1, 180000, '直接改')`, [L1]);
-// 下面测核定数调整本身（联席决议生效后 execute_fixed_change 调 revise_fixed 时走的同一段），按决议执行的路径打开
+await raises('执行期直接调核定数不行，只经调整申请', /由中心负责人决定/, `select revise_fixed($1, 180000, '直接改')`, [L1]);
+// 下面测核定数调整本身（中心负责人同意后 execute_fixed_change 调 revise_fixed 时走的同一段），按执行的路径打开
 await q(`select set_config('app.fixed_path', 'fixed_change', false)`);
 await raises('调整核定数要写原因', /调整原因/, `select revise_fixed($1, 180000, '')`, [L1]);
 await raises('核定数不能低于已用', /已使用 168000/, `select revise_fixed($1, 150000, '压缩')`, [L1]);
@@ -1853,12 +1849,10 @@ const pk = await one(`select total, drafts, violation, tier_id from api.tier_pic
 ok(Number(pk.total) === 70000 && pk.drafts === 0 && pk.violation === null && pk.tier_id === t1, '评定时看得到课题连同研究单元的明细合计', JSON.stringify(pk));
 await raises('没评定完不能转入下达', /尚有 2 个课题未评定/, `select settle_tiers(2033)`);
 await raises('明细超过所定档次的金额不能录入', /明细合计 70000(\.00)? 超过「二档」的金额 50000/, `select decide_tier(2033, $1, $2, null, '2032-06-04')`, [TB, t2]);
-await raises('录入评定结果须填联席会议日期', /请填写联席会议日期/, `select decide_tier(2033, $1, $2, '同意')`, [TB, t1]);
 await as(U.fin, '2032-06-04');
-await raises('财务岗不能录入评定结果', /需要权限/, `select decide_tier(2033, $1, $2, '同意', '2032-06-04')`, [TB, t1]);
+await raises('财务岗不能定档', /由中心负责人决定/, `select decide_tier(2033, $1, $2, '同意', '2032-06-04')`, [TB, t1]);
 await as(U.dir, '2032-06-04');
 await q(`select decide_tier(2033, $1, $2, '同意', '2032-06-04')`, [TB, t1]);
-ok((await one(`select meeting_on::text d from api.tier_pick where year = 2033 and project_id = $1`, [TB])).d === '2032-06-04', '评定结果上记下联席会议日期');
 eq((await one(`select decided from api.budget_tier where id = $1`, [t1])).decided, 1, '档次上记下已评定的名额');
 await raises('尚有课题未评定不能转入下达', /尚有 1 个课题未评定/, `select settle_tiers(2033)`);
 await raises('不予通过须写原因', /请填写不予通过的原因/, `select reject_tier(2033, $1, '', '2032-06-04')`, [NP]);
@@ -1881,15 +1875,13 @@ await q(`select unsettle_tiers(2033)`);
 ok((await one(`select stage from api.budget_year where year = 2033`)).stage === 'declare' && (await q(`select 1 from api.project_cap where year = 2033`)).length === 0, '撤回评定完成后回到评定阶段，上限一并撤销');
 // 撤回后把立项申请改为定档，再评定完成：课题正式成立
 await q(`select decide_tier(2033, $1, $2, '补充材料后同意', '2032-06-04')`, [NP, t2]);
-await q(`select decide_tier(2033, $1, $2, '补充材料后同意', '2040-01-01')`, [NP, t2]);
-ok((await one(`select meeting_on::text as d from api.tier_pick where year = 2033 and project_id = $1`, [NP])).d === '2040-01-01', '联席会议日期可以晚于今日');
 await q(`select decide_tier(2033, $1, $2, '补充材料后同意', '2032-06-04')`, [NP, t2]);
 ok((await one(`select (app_today() = (now() at time zone 'Asia/Shanghai')::date) as b from (select set_config('app.today', '', true)) s`)).b, '今日按北京时间算');
 await q(`select settle_tiers(2033)`);
 await db.exec(`reset role`);
 { const n = async (like) => Number((await one(`select count(*)::int as n from feishu_outbox where payload ->> 'text' like $1`, [like])).n);
   ok(await n('2033 年度预算方案已批准%') > 0, '方案批准通知全体成员');
-  ok(await n('2033 年度%申请：%') > 0, '课题提交申请通知录入评定结果的人');
+  ok(await n('待你决定：%') > 0, '课题提交申请通知中心负责人');
   ok(await n('%2033 年度评定为%') > 0 && await n('%2033 年度%申请不予通过%') > 0, '录入评定结果通知课题负责人');
   ok(await n('2033 年度评定完成：%') > 0 && await n('2033 年度评定完成，转入核算') > 0 && await n('%评定完成已撤回%') > 0, '评定完成和撤回通知课题负责人与财务岗'); }
 const npOk = await one(`select active, proposed, (select fixed from project_budget_line where id = $2) fixed, (select amount from project_cap where year = 2033 and project_id = $1) cap,
@@ -1903,19 +1895,16 @@ const autoId = await val(`select save_project(null, null, '编号自动生成的
 const autoCode = (await one(`select code from api.project where id = $1`, [autoId])).code;
 ok(/^P-\d{2,}$/.test(autoCode), '新立课题不填编号时自动生成', autoCode);
 await raises('课题类型只有课题和中心公共开支两种', /类型仅限课题或中心公共开支/, `select save_project(null, null, '第三种类型', 'line', null, true)`);
-// 研究单元立项：一律独立申请，挂在已立项的课题下面；先经联席会议通过，再在系统里申请，助理对照纪要核对后成立
-// 自填的会议日期须是在正则开过的联席会议（0316）
-await councilHeld('2032-06-04', '2032-06-08', '2032-06-15');
+// 研究单元立项：一律独立申请，挂在已立项的课题下面；所挂课题的负责人同意后由中心负责人决定（0713）
 await as(plain, '2032-06-09');
 ok((await val(`select can_use_project($1) v`, [P0])) === false, '不在任何课题或研究单元名单里的人，不能从中心公共开支申请');
 const pu = `select propose_unit($1, $2, $3, $4, $5, $6, $7) v`;
 await raises('中心公共开支之下不设研究单元', /中心公共开支之下不设研究单元/, pu, [null, P0, '公共下面的单元', '2032-06-04', '2032-06-07', '说明', null]);
 ok(!(await one(`select prosrc from pg_proc where proname = 'propose_unit'`)).prosrc.includes('不得晚于今日'), '研究单元申请的日期不限制在今日以前');
-await raises('纪要不会早于会议', /纪要发出日期不得早于会议日期/, pu, [null, TB, '日期颠倒的单元', '2032-06-07', '2032-06-04', '说明', null]);
 await raises('研究单元申请须写说明', /请填写说明/, pu, [null, TB, '没有说明的单元', '2032-06-04', '2032-06-07', ' ', null]);
 const U1 = await val(pu, [null, TB, '成员申请的研究单元', '2032-06-04', '2032-06-07', '研究内容：长任务评测的一个子方向', U.mem2]);
 let ua = await one(`select code, parent_id, proposed, mine, veto_until::text vu, member_names, return_note from api.unit_apply where id = $1`, [U1]);
-ok(ua.parent_id === TB && ua.proposed === true && ua.mine === true && ua.vu === '2032-06-10' && ua.member_names === '成员乙' && /-02$/.test(ua.code), '研究单元申请登记为待立项，否决期按三个工作日计，编号自动顺延', JSON.stringify(ua));
+ok(ua.parent_id === TB && ua.proposed === true && ua.mine === true && ua.vu === null && ua.member_names === '成员乙' && /-02$/.test(ua.code), '研究单元申请登记为待立项，没有否决期，编号自动顺延', JSON.stringify(ua));
 ok((await val(`select can_use_project($1) v`, [TB])) === false, '成立之前不能使用课题的预算');
 await as(U.mem, '2032-06-09');
 await raises('他人不能改申请', /仅申请人可修改申请/, pu, [U1, TB, '改名', '2032-06-04', '2032-06-07', '说明', null]);
@@ -1934,7 +1923,7 @@ ok((await q(`select 1 from api.unit_apply where id = $1`, [U1])).length === 1, '
   ok(got.user_id === U.lead && got.body.act.unit === U1 && /^o[un]_/.test(got.target_id), '发送端按编号取回这条通知发给谁、办什么', JSON.stringify(got));
   ok((await q(`select * from outbox_act($1)`, [plain.id])).length === 0, '不带动作的通知取不到');
   await as(U.lead, '2032-06-09'); }
-await raises('课题负责人不核对，核对由助理按会议结果办', /需要权限/, `select confirm_unit($1)`, [U1]);
+await raises('课题负责人不能决定成立', /由中心负责人决定/, `select confirm_unit($1)`, [U1]);
 ua = await one(`select can_ok, parent_ok_at from api.unit_apply where id = $1`, [U1]);
 ok(ua.can_ok === true && ua.parent_ok_at === null, '提交后先待所挂课题的负责人同意');
 await q(`select approve_unit($1)`, [U1]);
@@ -1945,48 +1934,50 @@ await db.exec(`set role app_api`);
 await as(U.dir, '2032-06-10');
 await q(`select grant_role($1, $2, null, null, null, null, null)`, [asst, RID.assistant]);
 await as(asst, '2032-06-10');
-await raises('否决期未满不能确认成立', /三个工作日的否决期至 2032-06-10 届满/, `select confirm_unit($1)`, [U1]);
+await raises('助理不再核对成立', /由中心负责人决定/, `select confirm_unit($1)`, [U1]);
+await raises('助理不能退回', /由所挂课题的负责人或中心负责人退回/, `select return_unit($1, '原因')`, [U1]);
+await as(U.dir, '2032-06-10');
 await raises('退回须写原因', /请填写退回原因/, `select return_unit($1, ' ')`, [U1]);
-await q(`select return_unit($1, '纪要里没有这一项')`, [U1]);
+await q(`select return_unit($1, '研究内容还不清楚')`, [U1]);
 await as(U.dir, '2032-06-11');
 await raises('已退回的须申请人修改后重新提交', /该申请已退回/, `select confirm_unit($1)`, [U1]);
 await as(plain, '2032-06-11');
-ok((await one(`select return_note from api.unit_apply where id = $1`, [U1])).return_note === '纪要里没有这一项', '申请人看得到退回原因');
+ok((await one(`select return_note from api.unit_apply where id = $1`, [U1])).return_note === '研究内容还不清楚', '申请人看得到退回原因');
 await q(pu, [U1, TB, '成员申请的研究单元', '2032-06-08', '2032-06-09', '研究内容：长任务评测的一个子方向', U.mem2]);
 ua = await one(`select return_note, veto_until::text vu from api.unit_apply where id = $1`, [U1]);
-ok(ua.return_note === null && ua.vu === '2032-06-14', '修改后重新提交，否决期跨过周末', JSON.stringify(ua));
+ok(ua.return_note === null && ua.vu === null, '修改后重新提交，退回原因清空', JSON.stringify(ua));
 await as(U.dir, '2032-06-14');
 await raises('重新提交后须课题负责人再次同意', /所挂课题的负责人尚未同意/, `select confirm_unit($1)`, [U1]);
 await as(U.lead, '2032-06-12');
 await q(`select approve_unit($1)`, [U1]);
 await raises('同意过的不能重复同意', /已经同意过了/, `select approve_unit($1)`, [U1]);
-await as(asst, '2032-06-14');
-await raises('否决期最后一天仍不能确认', /否决期至 2032-06-14 届满/, `select confirm_unit($1)`, [U1]);
 await as(asst, '2032-06-15');
+await raises('助理仍不能确认', /由中心负责人决定/, `select confirm_unit($1)`, [U1]);
+await as(U.dir, '2032-06-15');
 await q(`select confirm_unit($1)`, [U1]);
-await raises('已成立的不能再核对', /该研究单元不是待核对的申请/, `select confirm_unit($1)`, [U1]);
+await raises('已成立的不能再决定', /该研究单元不是待决定的申请/, `select confirm_unit($1)`, [U1]);
 await as(plain, '2032-06-15');
 const u1 = await one(`select mine, owner_id, parent_id, (select proposed from api.project_tag where id = $1) proposed from api.project where id = $1`, [U1]);
-ok(u1.mine === true && u1.owner_id === plain && u1.proposed === false, '核对确认后研究单元成立，申请人即为负责人', JSON.stringify(u1));
+ok(u1.mine === true && u1.owner_id === plain && u1.proposed === false, '中心负责人同意后研究单元成立，申请人即为负责人', JSON.stringify(u1));
 ok((await val(`select can_use_project($1) v`, [TB])) === true && (await val(`select can_use_project($1) v`, [P0])) === true, '成立后可使用所挂课题的预算，也可从中心公共开支申请');
-await raises('成立后不能撤回', /该研究单元不是待核对的申请/, `select withdraw_unit($1)`, [U1]);
+await raises('成立后不能撤回', /该研究单元不是待决定的申请/, `select withdraw_unit($1)`, [U1]);
 const U2 = await val(pu, [null, TB, '要撤回的研究单元', '2032-06-08', '2032-06-09', '说明', null]);
 await as(U.mem2, '2032-06-15');
 ok((await one(`select member from api.project where id = $1`, [U1])).member === true, '申请里列的成员随成立进入名单');
 await raises('他人不能撤回申请', /仅申请人和财务岗可撤回申请/, `select withdraw_unit($1)`, [U2]);
 await as(plain, '2032-06-15');
 await q(`select withdraw_unit($1)`, [U2]);
-// 中心负责人本人确认即表示不否决，不必等否决期届满；课题负责人同意这一条照旧
+// 中心负责人同意即成立，不等登记日；课题负责人先同意这一条照旧
 const U3 = await val(pu, [null, TB, '负责人当天确认的研究单元', '2032-06-15', '2032-06-15', '说明', null]);
 await as(U.dir, '2032-06-15');
 await raises('中心负责人确认也须课题负责人先同意', /所挂课题的负责人尚未同意/, `select confirm_unit($1)`, [U3]);
 await as(U.lead, '2032-06-15');
 await q(`select approve_unit($1)`, [U3]);
 await as(asst, '2032-06-15');
-await raises('助理仍须等否决期届满', /三个工作日的否决期至 2032-06-18 届满/, `select confirm_unit($1)`, [U3]);
+await raises('助理不能确认', /由中心负责人决定/, `select confirm_unit($1)`, [U3]);
 await as(U.dir, '2032-06-15');
 await q(`select confirm_unit($1)`, [U3]);
-ok((await one(`select proposed, checked_by_name n from api.unit_apply where id = $1`, [U3])).proposed === false, '中心负责人在否决期内确认，研究单元即成立');
+ok((await one(`select proposed, checked_by_name n from api.unit_apply where id = $1`, [U3])).proposed === false, '中心负责人同意，研究单元即成立');
 await db.exec(`reset role`);
 const nb = (await one(`select payload from feishu_outbox where payload->>'text' like '研究单元「负责人当天确认的研究单元」已成立%' order by id desc limit 1`)).payload;
 ok(nb.by === '负责人' && /^\d\d-\d\d \d\d:\d\d$/.test(nb.at), '通知记下经办人和时间，供卡片落款', JSON.stringify(nb));
@@ -2550,7 +2541,6 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   ok((await st()).missed === mOpen.missed, '登记了的，过了登记日不计未登记');
   // 研究单元申请：提交不限日子，同意、退回、核对只在登记日
   await as(U.mem2, D1);
-  await councilHeld(D0);
   const A1 = await val(pu, [null, TB, '登记日之外提交的研究单元', D0, D0, '说明', null]);
   ok(!!A1, '研究单元申请平时可以提交');
   await as(U.lead, D1);
@@ -2558,7 +2548,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await raises('不是登记日不能同意', gate, `select approve_unit($1)`, [A1]);
   await raises('不是登记日不能退回', gate, `select return_unit($1, '原因')`, [A1]);
   await as(U.dir, D1);
-  await raises('不是登记日不能核对', gate, `select confirm_unit($1)`, [A1]);
+  await raises('中心负责人决定不看登记日，仍须课题负责人先同意', /所挂课题的负责人尚未同意/, `select confirm_unit($1)`, [A1]);
   await as(U.lead, N0);
   await q(`select approve_unit($1)`, [A1]);
   ok((await one(`select parent_ok_at from api.unit_apply where id = $1`, [A1])).parent_ok_at != null, '登记日当天可以同意');
@@ -2944,7 +2934,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await as(U.mem, A2);
   await raises('成员不能认定', /由中心负责人认定/, `select decide_assessment($1, true)`, [AR]);
   await as(U.dir, A2);
-  await raises('晋升不再录入联席会议表决', /不再经联席会议表决/, `select record_council_vote($1, true, $2)`, [AR, A2]);
+  await raises('晋升不再录入联席会议表决', /联席会议已取消/, `select record_council_vote($1, true, $2)`, [AR, A2]);
   await q(`select decide_assessment($1, true, '认可')`, [AR]);
   await as(U.mem2, A2);
   ok((await one(`select rank from api.path_person where mine`)).rank === 'researcher', '中心负责人认可后即为 Researcher');
@@ -3314,13 +3304,13 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await q(`select end_meeting($1)`, [OM]);
   // 日历上的 Zoom
   await as(U.dir, D);
-  const Z2 = await val(`select open_meeting('council', null, '日历上的会') v`);
+  await q(`select end_meeting($1)`, [Z]);
+  const Z2 = await val(`select open_meeting('lecture', null, '日历上的会') v`);
   await as(null, D);
   await q(`select calendar_link_zoom($1, '81234567892')`, [Z2]);
   await as(U.dir, D);
   ok((await one(`select zoom_id from api.meeting_sync where id = $1`, [Z2])).zoom_id === '81234567892', '从日历找到 Zoom 会议挂上');
   await q(`select end_meeting($1)`, [Z2]);
-  await q(`select end_meeting($1)`, [Z]);
   await as(null);
 }
 
@@ -3359,206 +3349,77 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   ok((await val(`select notice_thread('pr:9') v`)) === null, '清掉后重开');
 }
 
-// ---------- 联席会议：议题、附议、修正案、会上与会外表决、回避、复议、否决、生效 ----------
+// ---------- 联席会议取消（0713）：不再收议题、附议、投票；历史照常可读 ----------
 {
   await db.exec(`reset role`);
   await q(`update person set rank = 'intern'`);
   for (const u of [U.lead, U.mem2, U.fin]) await q(`update person set rank = 'researcher' where user_id = $1`, [u]);
   await q(`update person set rank = 'assistant' where user_id = $1`, [U.mem]);
   await db.exec(`set role app_api`);
-  await as(U.lead);
-  eq((await one(`select electorate from api.council_info`)).electorate, 3, '有表决权的是 Researcher、Rising Star、PI');
-  await raises('代表由 Assistant 和 Intern 推选', /Assistant 和 Intern 推选/, `select vote_council_rep($1)`, [U.mem]);
-  await as(U.mem);
-  await q(`select vote_council_rep($1)`, [U.mem]);
-  ok((await one(`select am_rep, am_voter from api.council_info`)).am_rep === true, '本学期得票最多的当选代表');
-  const M1 = await val(`select submit_motion('设立数据共享规范', 'research', '问题：数据各自存放，复现困难。', null, '{}') v`);
-  await raises('代表没有表决权，不能附议', /有表决权的成员附议/, `select second_motion($1)`, [M1]);
-  await as(U.lead);
-  ok((await one(`select can_second, ballot, threshold from api.council_motion where id = $1`, [M1])).can_second === true, '有表决权的成员可以附议');
-  await q(`select second_motion($1)`, [M1]);
-  const A1 = await val(`select submit_motion('加上保存期限', null, '修正后的全文：数据保存五年。', null, '{}', false, 'amend', $1) v`, [M1]);
-  await as(U.dir);
-  const C = await val(`select open_meeting('council') v`);
-  await raises('提案须在表决前三天提交', /前三天/, `select open_vote($1, $2)`, [M1, C]);
-  await db.exec(`reset role`);
-  await q(`update motion set created_at = now() - interval '4 days' where id = $1`, [M1]);
-  await db.exec(`set role app_api`);
-  await as(U.dir);
-  await raises('先表决修正案', /先表决或撤回修正案/, `select open_vote($1, $2)`, [M1, C]);
-  await raises('修正案须附议', /已附议/, `select open_vote($1, $2)`, [A1, C]);
-  await as(U.fin);
-  await q(`select second_motion($1)`, [A1]);
-  await as(U.dir);
-  await raises('出席不足半数不能表决', /不足半数/, `select open_vote($1, $2)`, [A1, C]);
-  const code = (await one(`select code from api.meeting where id = $1`, [C])).code;
-  await as(U.lead); await q(`select check_in($1)`, [code]);
-  await as(U.fin); await q(`select check_in($1)`, [code]);
-  await as(U.dir);
-  eq((await one(`select present_voters from api.council_meeting where id = $1`, [C])).present_voters, 2, '出席的有表决权成员');
-  await q(`select open_vote($1, $2)`, [A1, C]);
-  await as(U.mem2);
-  await raises('会上表决须签到出席', /请先签到/, `select cast_vote($1, 'yes')`, [A1]);
-  await as(U.mem);
-  await raises('代表不投票', /有表决权的成员投票/, `select cast_vote($1, 'yes')`, [A1]);
-  await as(U.lead); await q(`select cast_vote($1, 'yes')`, [A1]);
-  await as(U.fin); await q(`select cast_vote($1, 'no')`, [A1]); await q(`select cast_vote($1, 'yes')`, [A1]);
-  ok((await one(`select yes, cast_count from api.council_motion where id = $1`, [A1])).yes === null, '表决中不公布票数');
-  await as(U.dir);
-  ok((await val(`select close_vote($1) v`, [A1])) === 'passed', '修正案通过');
-  const m1 = await one(`select body, status from api.council_motion where id = $1`, [M1]);
-  ok(m1.body === '修正后的全文：数据保存五年。' && (await one(`select status from api.council_motion where id = $1`, [A1])).status === 'effective', '修正案通过后议题按修正后的文本表决', JSON.stringify(m1));
-  // 讨论：每人最多两次
-  await as(U.lead);
-  const S1 = await val(`select request_speech($1, 'pro') v`, [M1]);
-  await raises('已在队列里的不重复申请', /已在发言队列里/, `select request_speech($1, 'con')`, [M1]);
-  await as(U.dir); await q(`select mark_spoken($1)`, [S1]);
-  await as(U.lead); const S2 = await val(`select request_speech($1, 'pro') v`, [M1]);
-  await as(U.dir); await q(`select mark_spoken($1)`, [S2]);
-  await as(U.lead);
-  await raises('同一议题最多发言两次', /最多发言两次/, `select request_speech($1, 'pro')`, [M1]);
-  await as(U.dir);
-  await q(`select open_vote($1, $2)`, [M1, C]);
-  await as(U.lead); await q(`select cast_vote($1, 'yes')`, [M1]);
-  await as(U.fin); await q(`select cast_vote($1, 'abstain')`, [M1]);
-  await as(U.dir);
-  ok((await val(`select close_vote($1) v`, [M1])) === 'passed', '同意多于反对即通过，弃权不计');
-  const r1 = await one(`select yes, no, abstain, veto_until, can_veto from api.council_motion where id = $1`, [M1]);
-  ok(r1.yes === 1 && r1.abstain === 1 && r1.veto_until && r1.can_veto === true, '通过后进入三个工作日的否决期', JSON.stringify(r1));
-  eq((await q(`select name, choice from api.council_ballot where motion_id = $1`, [M1])).length, 2, '记名表决公开每人的选择');
-  await as(U.fin);
-  await raises('复议由多数一方提出', /多数一方/, `select submit_motion('复议', null, '理由', null, '{}', false, 'reconsider', $1)`, [M1]);
-  await as(U.dir);
-  await raises('否决须写理由', /写明理由/, `select veto_motion($1, '')`, [M1]);
-  await q(`select veto_motion($1, '与学校数据管理规定冲突')`, [M1]);
-  ok((await one(`select status from api.council_motion where id = $1`, [M1])).status === 'vetoed', '中心主任在否决期内否决');
-  // 人事议题：不记名；涉及的人和申报回避的不投票；会外表决
-  await as(U.lead);
-  const M2 = await val(`select submit_motion('推荐某人', 'personnel', '理由', null, $1, true) v`, [[U.mem2]]);
-  ok((await one(`select ballot from api.council_motion where id = $1`, [M2])).ballot === 'secret', '涉及人员的表决不记名');
-  await as(U.fin); await q(`select second_motion($1)`, [M2]);
-  await as(U.dir);
-  await raises('会外表决有时长限制', /24 至 168/, `select open_online_vote($1, 2)`, [M2]);
-  await q(`select open_online_vote($1, 48)`, [M2]);
-  await as(U.mem2);
-  await raises('涉及本人的不投票', /涉及本人/, `select cast_vote($1, 'yes')`, [M2]);
-  await as(U.lead); await q(`select recuse_motion($1, '合作者')`, [M2]);
-  await raises('申报回避的不投票', /申报回避/, `select cast_vote($1, 'yes')`, [M2]);
-  await as(U.fin); await q(`select cast_vote($1, 'yes')`, [M2]);
-  eq(await val(`select request_meeting($1) v`, [M2]), 1, '要求当面讨论');
-  await as(U.mem2); eq(await val(`select request_meeting($1) v`, [M2]), 2, '两人要求');
-  ok((await one(`select status, round, online from api.council_motion where id = $1`, [M2])).status === 'seconded', '两人要求当面讨论的，会外表决中止，转到会上');
-  await as(U.dir); await q(`select open_online_vote($1, 24)`, [M2]);
-  await as(U.fin); await q(`select cast_vote($1, 'yes')`, [M2]);
-  await db.exec(`reset role`);
-  await q(`update motion set vote_until = now() - interval '1 minute' where id = $1`, [M2]);
-  await db.exec(`set role app_api`);
-  await as(null);
-  ok((await val(`select council_tick() v`)) >= 1, '会外表决到点计票');
-  await as(U.dir);
-  const r2 = await one(`select status, note from api.council_motion where id = $1`, [M2]);
-  ok(r2.status === 'failed' && /不足/.test(r2.note), '会外表决投票不足半数的无效', JSON.stringify(r2));
-  eq((await q(`select 1 from api.council_ballot where motion_id = $1`, [M2])).length, 0, '不记名表决不公开每人的选择');
-  // 否决期满生效
-  await as(U.lead);
-  const M3 = await val(`select submit_motion('每月公开账目', 'other', '理由', null, '{}') v`);
-  await as(U.fin); await q(`select second_motion($1)`, [M3]);
-  await db.exec(`reset role`);
-  await q(`update motion set created_at = now() - interval '4 days' where id = $1`, [M3]);
-  await db.exec(`set role app_api`);
-  await as(U.dir); await q(`select open_vote($1, $2)`, [M3, C]);
-  await as(U.lead); await q(`select cast_vote($1, 'yes')`, [M3]);
-  await as(U.dir); await q(`select close_vote($1)`, [M3]);
-  await as(U.lead);
-  await q(`select submit_motion('复议', null, '再议', null, '{}', false, 'reconsider', $1)`, [M3]);
-  await raises('同一议题只复议一次', /只能复议一次/, `select submit_motion('复议', null, '再议', null, '{}', false, 'reconsider', $1)`, [M3]);
-  await db.exec(`reset role`);
-  await q(`update motion set veto_until = now() - interval '1 minute' where id = $1`, [M3]);
-  await db.exec(`set role app_api`);
-  await as(null); await q(`select council_tick()`);
-  await as(U.lead);
-  ok((await one(`select status from api.council_motion where id = $1`, [M3])).status === 'effective', '否决期满未否决的生效');
-  await as(U.dir);
-  await raises('生效后不能否决', /三个工作日内/, `select veto_motion($1, '晚了')`, [M3]);
-  await as(U.lead);
-  ok((await one(`select threshold from api.council_motion where id = $1`, [await val(`select submit_motion('议事规则', 'rules', '全文', null, '{}') v`)])).threshold === 'two_thirds', '修订议事规则须三分之二');
+  for (const u of [U.lead, U.dir]) { await as(u);
+    await raises('不能再提案', /联席会议已取消/, `select submit_motion('设立数据共享规范', 'research', '正文', null, '{}')`);
+    await raises('不能再开会', /./, `select open_meeting('council')`); }
+  ok((await q(`select 1 from api.council_motion`)).length >= 0, '历史议题的视图还在');
 }
 
-// ---------- 课题系统接入联席会议：研究单元申请、课题档次申请自动成为议题，表决结果落回申请 ----------
+// 待中心负责人决定的那一项；同意、退回只经 decide_center
+const cd = (kind, ref) => one(`select id, status, title, body, ready, note from api.center_decision where kind = $1 and ref_id = $2 order by seq desc limit 1`, [kind, ref]);
+const decide = (id, yes, note = null) => q(`select decide_center($1, $2, $3)`, [id, yes, note]);
+// ---------- 研究单元申请、课题档次申请：提交后由中心负责人决定，结果落回申请 ----------
 {
   await db.exec(`reset role`);
   const T = await one(`select p.id, p.owner_id from project p where p.layer = 'big' and p.active and not p.proposed and p.kind <> 'public' and p.owner_id is not null order by p.code limit 1`);
   await q(`update person set rank = 'researcher' where user_id = $1`, [T.owner_id]);
-  const tm = (await one(`select count(*)::int n from motion where ref_kind = 'tier'`)).n;
+  const motions = (await one(`select count(*)::int n from motion`)).n;
   await db.exec(`set role app_api`);
   await as(T.owner_id);
   const UN = await val(`select propose_unit(null, $1, '议事测试单元', null, null, '研究内容和拟用经费', $2) v`, [T.id, U.mem2]);
-  const um = await one(`select id, status, auto, category, subject_names, can_withdraw from api.council_motion where ref_kind = 'unit' and ref_id = $1`, [UN]);
-  ok(um && um.status === 'voting' && um.auto === true && um.category === 'unit' && um.can_withdraw === false, '研究单元申请不填会议日期的，自动列入联席会议议程，免附议', JSON.stringify(um));
-  ok(um.subject_names.length >= 2, '申请人、成员和所挂课题负责人不参加投票', JSON.stringify(um.subject_names));
-  await raises('只填一个日期不行', /须一起填写/, `select propose_unit(null, $1, '另一个单元', '2026-11-20', null, '说明')`, [T.id]);
+  await as(U.dir);
+  const d1 = await cd('unit', UN);
+  ok(d1.status === 'open' && d1.ready === true, '课题负责人本人申请的，直接进中心负责人待办', JSON.stringify(d1));
+  await as(U.lead);
+  await raises('成员不能决定', /由中心负责人决定/, `select decide_center($1, true, null)`, [d1.id]);
+  await as(U.dir);
+  await raises('退回须写理由', /理由/, `select decide_center($1, false, null)`, [d1.id]);
+  await decide(d1.id, false, '研究内容还不清楚');
   await db.exec(`reset role`);
-  const um0 = await one(`select status, threshold, total from motion where id = $1`, [um.id]);
-  ok(um0.status === 'voting' && um0.threshold === 'abs_majority' && um0.total >= 1, '课题负责人已同意的研究单元申请即刻开始在线表决', JSON.stringify(um0));
-  const voters = (await q(`select id from app_user where id = any($1) and motion_can_vote($2, id) order by id`, [[U.lead, U.fin, U.mem2], um.id])).map((x) => x.id);
+  ok((await one(`select return_note from project where id = $1`, [UN])).return_note === '研究内容还不清楚', '退回的研究单元申请写明理由');
   await db.exec(`set role app_api`);
-  await as(voters[0]);
-  await raises('研究单元在线表决不转到会上', /不转到会上/, `select request_meeting($1)`, [um.id]);
-  // 赞成已不可能过半：即为未通过，退回申请人
-  for (const v of voters.slice(0, um0.total - Math.floor(um0.total / 2))) { await as(v); await q(`select cast_vote($1, 'no')`, [um.id]); }
-  await db.exec(`reset role`);
-  ok((await one(`select status from motion where id = $1`, [um.id])).status === 'failed', '赞成已不可能过半，即为未通过');
-  ok((await one(`select return_note from project where id = $1`, [UN])).return_note === '联席会议表决未通过', '未通过的研究单元申请退回申请人');
-  await db.exec(`set role app_api`);
-  // 修改后重新提交：生成新的议题，赞成超过半数即成立
   await as(T.owner_id);
   await q(`select propose_unit($1, $2, '议事测试单元', null, null, '改过的研究内容', $3)`, [UN, T.id, U.mem2]);
+  await as(U.dir);
+  const d2 = await cd('unit', UN);
+  ok(d2.id !== d1.id && d2.body.includes('改过的研究内容'), '重新提交另登记一项', JSON.stringify(d2));
+  await decide(d2.id, true);
   await db.exec(`reset role`);
-  const um2r = await one(`select id, status, body, total from motion where ref_kind = 'unit' and ref_id = $1 and status = 'voting'`, [UN]);
-  ok(um2r && um2r.id !== um.id && um2r.body.includes('改过的研究内容'), '重新提交生成新的议题并开始表决', JSON.stringify(um2r));
-  await db.exec(`set role app_api`);
-  await raises('议题不能单独撤回', /表决开始后不能撤回|请撤回申请/, `select withdraw_motion($1)`, [um2r.id]);
-  for (const v of voters.slice(0, Math.floor(um2r.total / 2) + 1)) { await as(v); await q(`select cast_vote($1, 'yes')`, [um2r.id]); }
-  await db.exec(`reset role`);
-  const pu = await one(`select proposed, meeting_on from project where id = $1`, [UN]);
-  ok(pu.proposed === false && pu.meeting_on, '赞成超过半数即立项成立，不经否决期', JSON.stringify(pu));
-  ok((await one(`select status from motion where id = $1`, [um2r.id])).status === 'effective', '表决结果记录存档');
-  // 在线表决通过的成立公告只发联席会议群，不发全员群；没选联席会议群的私信有表决权的成员和中心负责人（0287）
-  const ann = await q(`select target, user_id from feishu_outbox where payload->>'text' like '研究单元成立：研究单元「议事测试单元」经联席会议在线表决通过%' order by user_id`);
-  const annTo = await q(`select id from app_user where active and (council_voter(id) or role = 'director') and coalesce(feishu_union_id, feishu_open_id) is not null order by id`);
-  ok(annTo.length > 0 && JSON.stringify(ann.map((r) => r.user_id)) === JSON.stringify(annTo.map((r) => r.id)) && !ann.some((r) => r.target === 'group'),
-    '没选联席会议群：研究单元成立公告私信有表决权的成员和中心负责人，不发全员群', JSON.stringify(ann));
-  await db.exec(`set role app_api`); await as(U.lead);
-  ok(Number((await one(`select total from api.council_motion where id = $1`, [um2r.id])).total) === um2r.total, '议题页显示可以投票的总人数');
-  await db.exec(`reset role`);
-  // 课题档次申请：自动成为议题
-  ok((await one(`select count(*)::int n from motion where ref_kind = 'tier'`)).n >= tm, '课题档次申请生成议题');
+  ok((await one(`select proposed from project where id = $1`, [UN])).proposed === false, '同意即成立');
+  // 课题档次申请
   const Y = await one(`select y.year, y.stage, t.id tier from budget_year y join budget_tier t on t.year = y.year order by (y.stage = 'declare') desc, y.year desc, t.amount limit 1`);
-  if (Y) await q(`update budget_year set stage = 'declare' where year = $1`, [Y.year]);
-  if (Y) {
-    const P2 = (await one(`select p.id from project p where p.layer = 'big' and p.active and p.kind <> 'public' and not exists (select 1 from tier_pick k where k.year = $1 and k.project_id = p.id) order by p.code limit 1`, [Y.year]))?.id;
-    if (P2) {
-      await q(`insert into tier_pick (year, project_id, tier_id, reason, picked_by, kind) values ($1, $2, $3, '延续理由', $4, 'renew')`, [Y.year, P2, Y.tier, T.owner_id]);
-      const tmo = await one(`select id, status, category, title from motion where ref_kind = 'tier' and ref_id = $1 and ref_year = $2`, [P2, Y.year]);
-      ok(tmo && tmo.status === 'seconded' && tmo.category === 'topic', '课题延续申请自动列入议程', JSON.stringify(tmo));
-      await q(`update motion set status = 'failed', decided_at = now() where id = $1`, [tmo.id]);
-      await q(`select motion_apply($1, 'failed')`, [tmo.id]);
-      ok((await one(`select rejected, decide_note from tier_pick where year = $1 and project_id = $2`, [Y.year, P2])).rejected === true, '表决未通过的记为不予通过');
-      await q(`delete from tier_pick where year = $1 and project_id = $2`, [Y.year, P2]);
-    }
-    await q(`update budget_year set stage = $2 where year = $1`, [Y.year, Y.stage]);
+  await q(`update budget_year set stage = 'declare' where year = $1`, [Y.year]);
+  const P2 = (await one(`select p.id from project p where p.layer = 'big' and p.active and p.kind <> 'public' and not exists (select 1 from tier_pick k where k.year = $1 and k.project_id = p.id) order by p.code limit 1`, [Y.year]))?.id;
+  if (P2) {
+    await q(`insert into tier_pick (year, project_id, tier_id, reason, picked_by, kind) values ($1, $2, $3, '延续理由', $4, 'renew')`, [Y.year, P2, Y.tier, T.owner_id]);
+    await db.exec(`set role app_api`); await as(U.dir);
+    const dt = await cd('tier', P2);
+    ok(dt && dt.status === 'open', '课题延续申请进中心负责人待办', JSON.stringify(dt));
+    await decide(dt.id, false, '与现有课题重复');
+    await db.exec(`reset role`);
+    ok((await one(`select rejected from tier_pick where year = $1 and project_id = $2`, [Y.year, P2])).rejected === true, '退回的记为不予通过');
+    await q(`delete from tier_pick where year = $1 and project_id = $2`, [Y.year, P2]);
   }
+  await q(`update budget_year set stage = $2 where year = $1`, [Y.year, Y.stage]);
+  eq((await one(`select count(*)::int n from motion`)).n, motions, '不再生成议题');
   await db.exec(`set role app_api`);
 }
 
-// ---------- 联席会议事项：预算调整、预算期预算；考核、主线任务不再列入（0712） ----------
+// ---------- 预算调整、预算期预算；考核、主线任务不要另外决定（0712） ----------
 {
   await db.exec(`reset role`);
   eq((await one(`select count(*)::int n from motion where ref_kind in ('assessment', 'path') and status in ('proposed', 'seconded')`)).n, 0, '晋升和主线成果不再列入议程（0712）');
   const pp = await one(`select p.id, p.user_id from person p join app_user u on u.id = p.user_id where u.active and p.status = 'active' limit 1`);
   await db.exec(`set role app_api`);
   await as(pp.user_id);
-  await raises('主线成果不再提交联席会议审核', /申请晋升/, `select request_path_council('ra-paper', 'https://example.org/paper')`);
+  await raises('主线成果不再提交联席会议审核', /联席会议已取消/, `select request_path_council('ra-paper', 'https://example.org/paper')`);
   await db.exec(`reset role`);
   // 预算调整与预算期预算：找一个已下达年度里有预算行的课题
   const L = await one(`select l.id, l.year, l.project_id, l.fixed, l.used, coalesce(p.parent_id, p.id) topic, t.owner_id from v_line l join budget_year y on y.year = l.year join project p on p.id = l.project_id join project t on t.id = coalesce(p.parent_id, p.id)
@@ -3569,96 +3430,67 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
     await raises('核定数不能低于已用', /不能低于/, `select submit_fixed_change($1, $2, '调减')`, [L.id, Number(L.used) - 1]);
     const FC = await val(`select submit_fixed_change($1, $2, '实验扩大') v`, [L.id, Number(L.fixed) - 1]);
     await raises('同一行只办一份', /在办理中/, `select submit_fixed_change($1, $2, '再来')`, [L.id, Number(L.fixed) - 2]);
-    const fm = await one(`select motion_id, status from api.fixed_change where id = $1`, [FC]);
-    ok(fm.motion_id && fm.status === 'pending', '预算调整申请生成议题');
+    await raises('提交人不能执行', /./, `select execute_fixed_change($1)`, [FC]);
     await as(U.dir);
-    await raises('决议生效前不能执行', /决议已生效/, `select execute_fixed_change($1)`, [FC]);
+    await decide((await cd('fixed_change', FC)).id, true);
     await db.exec(`reset role`);
-    await q(`update motion set status = 'passed', decided_at = now(), veto_until = now() - interval '1 minute' where id = $1`, [fm.motion_id]);
-    await db.exec(`set role app_api`);
-    await as(null); await q(`select council_tick()`);
-    await as(U.dir);
-    ok((await one(`select can_execute from api.council_motion where id = $1`, [fm.motion_id])).can_execute === true, '决议生效后中心负责人可以执行');
-    await q(`select execute_fixed_change($1)`, [FC]);
-    await db.exec(`reset role`);
-    ok(Number((await one(`select fixed from v_line where id = $1`, [L.id])).fixed) === Number(L.fixed) - 1 && (await one(`select status from fixed_change where id = $1`, [FC])).status === 'done', '按决议调整了核定数');
+    ok(Number((await one(`select fixed from v_line where id = $1`, [L.id])).fixed) === Number(L.fixed) - 1 && (await one(`select status from fixed_change where id = $1`, [FC])).status === 'done', '同意即调整核定数');
     await db.exec(`set role app_api`);
     await as(L.owner_id);
     const PR = await val(`select submit_period_report($1, 2, $2, '上一期按计划执行', '本期做两组实验，用 2 万') v`, [L.year, L.topic]);
-    const pm = await one(`select motion_id, status from api.period_report where id = $1`, [PR]);
-    ok(pm.motion_id && pm.status === 'pending', '预算期预算生成议题');
     await q(`select submit_period_report($1, 2, $2, '上一期按计划执行，改过', '本期做两组实验，用 2 万')`, [L.year, L.topic]);
-    ok((await one(`select body from api.council_motion where id = $1`, [pm.motion_id])).body.includes('改过'), '修改后议题正文跟着更新');
+    await as(U.dir);
+    const dp = await cd('period_report', PR);
+    ok(dp.body.includes('改过'), '修改后待决定的正文跟着更新');
+    await decide(dp.id, true);
     await db.exec(`reset role`);
-    await q(`update motion set status = 'passed', decided_at = now(), veto_until = now() - interval '1 minute' where id = $1`, [pm.motion_id]);
-    await db.exec(`set role app_api`);
-    await as(null); await q(`select council_tick()`);
-    await db.exec(`reset role`);
-    ok(/第 \d+ 号决议通过/.test((await one(`select note from budget_review where year = $1 and quarter = 2 and project_id = $2`, [L.year, L.topic])).note), '决议生效，记为这一期的复盘结论');
+    ok(/中心负责人同意/.test((await one(`select note from budget_review where year = $1 and quarter = 2 and project_id = $2`, [L.year, L.topic])).note), '同意后记为这一期的复盘结论');
   }
   await db.exec(`set role app_api`);
 }
 
-// ---------- 生命周期：停滞过问、终止、结项、建议退组 ----------
+// ---------- 生命周期：停滞、终止、结项、建议退组 ----------
 {
   await db.exec(`reset role`);
   const W = await one(`select u.id, u.owner_id from project u where u.layer = 'paper' and u.active and not u.proposed and u.owner_id is not null order by u.code limit 1`);
+  const od = async () => (await one(`select count(*)::int n from center_decision where ref_id = $1`, [W.id])).n, od0 = await od();
   await q(`select stall_motions($1, 'stalled')`, [W.id]);
-  const iq = await one(`select id, mtype, status from motion where ref_kind = 'unit_stall' and ref_id = $1`, [W.id]);
-  ok(iq && iq.mtype === 'inquiry' && iq.status === 'seconded', '研究单元停滞，自动列入议程过问', JSON.stringify(iq));
-  await q(`select stall_motions($1, 'stalled')`, [W.id]);
-  eq((await one(`select count(*)::int n from motion where ref_kind = 'unit_stall' and ref_id = $1`, [W.id])).n, 1, '同一次停滞只过问一次');
-  const C3 = (await one(`select id from attend_event where kind = 'council' and ended_at is null order by started_at desc limit 1`)).id;
+  eq((await one(`select count(*)::int n from motion where ref_kind = 'unit_stall' and ref_id = $1`, [W.id])).n, 0, '停滞不再列入过问');
+  eq(await od(), od0, '停滞本身不要决定');
+  await q(`select stall_motions($1, 'terminate')`, [W.id]);
   await db.exec(`set role app_api`);
   await as(U.dir);
-  await raises('过问不表决', /过问事项不表决/, `select open_vote($1, $2)`, [iq.id, C3]);
-  await q(`select close_inquiry($1, '负责人说明：数据延迟，下期恢复')`, [iq.id]);
-  ok((await one(`select status, decided_note from api.council_motion where id = $1`, [iq.id])).status === 'effective', '主持人记下过问结果');
+  const dz = await cd('project_end', W.id);
+  ok(dz && dz.status === 'open', '停滞满两期，终止送中心负责人决定');
+  await decide(dz.id, true);
   await db.exec(`reset role`);
-  await q(`select stall_motions($1, 'terminate')`, [W.id]);
-  const tm = await one(`select id, status, ref_code from motion where ref_kind = 'project_end' and ref_id = $1`, [W.id]);
-  ok(tm && tm.status === 'seconded' && tm.ref_code === 'stall', '停滞满两期，自动生成终止议题');
-  await q(`update motion set status = 'passed', decided_at = now(), veto_until = now() - interval '1 minute' where id = $1`, [tm.id]);
-  await db.exec(`set role app_api`);
-  await as(null); await q(`select council_tick()`);
-  await db.exec(`reset role`);
-  ok((await one(`select active from project where id = $1`, [W.id])).active === false, '终止决议生效，研究单元停用');
+  ok((await one(`select active from project where id = $1`, [W.id])).active === false, '同意终止，研究单元停用');
   await q(`update project set active = true where id = $1`, [W.id]);
-  // 负责人申请结项：免附议；其他成员提议：须附议
+  // 负责人申请结项，或 Researcher 及以上提出
   await db.exec(`set role app_api`);
   await as(W.owner_id);
   const E1 = await val(`select propose_project_end($1, 'close', '论文已投稿，研究单元结项') v`, [W.id]);
-  ok((await one(`select status, auto from api.council_motion where id = $1`, [E1])).status === 'seconded', '负责人申请结项，免附议');
+  ok((await one(`select status from api.center_decision where id = $1`, [E1])).status === 'open', '负责人申请结项，本人看得到这一项');
   await db.exec(`reset role`);
-  const W2 = await one(`select u.id from project u where u.layer = 'paper' and u.active and not u.proposed and u.id <> $1 and u.owner_id <> $2 and not ($2 = any(council_subjects_for(u.id))) and not exists (select 1 from motion m where m.ref_kind = 'project_end' and m.ref_id = u.id) order by u.code limit 1`, [W.id, U.fin]);
+  const W2 = await one(`select u.id from project u where u.layer = 'paper' and u.active and not u.proposed and u.id <> $1 and u.owner_id <> $2 and not exists (select 1 from center_decision m where m.kind = 'project_end' and m.ref_id = u.id) order by u.code limit 1`, [W.id, U.fin]);
   await db.exec(`set role app_api`);
   if (W2) {
     await as(U.fin);
      const E2 = await val(`select propose_project_end($1, 'end', '方向已被其他研究单元覆盖') v`, [W2.id]);
-    ok((await one(`select status from api.council_motion where id = $1`, [E2])).status === 'proposed', '其他成员提议终止，须附议');
+    ok((await one(`select status from api.center_decision where id = $1`, [E2])).status === 'open', '其他 Researcher 可以提出终止');
   }
   // 建议退组
   await db.exec(`reset role`);
   const PX = await one(`select id, user_id from person where user_id = $1`, [U.mem]);
   await db.exec(`set role app_api`);
   await as(U.mem);
-  await raises('由有表决权的成员提议', /有表决权的成员提议/, `select propose_removal($1, '依据')`, [PX.id]);
+  await raises('由 Researcher 及以上提出', /Researcher 及以上/, `select propose_removal($1, '依据')`, [PX.id]);
   await as(U.lead);
   const R1 = await val(`select propose_removal($1, '连续两次需改进且未达成改进目标') v`, [PX.id]);
-  const rm = await one(`select threshold, ballot, status from api.council_motion where id = $1`, [R1]);
-  ok(rm.threshold === 'two_thirds' && rm.ballot === 'secret' && rm.status === 'proposed', '建议退组：三分之二、不记名、须附议', JSON.stringify(rm));
-  await as(U.fin); await q(`select second_motion($1)`, [R1]);
-  await as(U.mem);
-  ok(await val(`select request_speech($1, 'con') v`, [R1]), '本人可以到会申辩');
-  await db.exec(`reset role`);
-  await q(`update motion set status = 'passed', decided_at = now(), veto_until = now() - interval '1 minute' where id = $1`, [R1]);
-  await db.exec(`set role app_api`);
-  await as(null); await q(`select council_tick()`);
-  await as(U.lead);
-  await raises('由中心负责人决定', /中心负责人决定/, `select decide_removal($1, true)`, [R1]);
+  await raises('提出人不能决定', /中心负责人决定/, `select decide_center($1, true, null)`, [R1]);
   await as(U.dir);
-  ok((await one(`select can_decide from api.council_motion where id = $1`, [R1])).can_decide === true, '决议生效后中心负责人可以决定');
-  await q(`select decide_removal($1, false, '给一次改进机会')`, [R1]);
+  ok((await one(`select can_decide from api.center_decision where id = $1`, [R1])).can_decide === true, '中心负责人可以决定');
+  await decide(R1, false, '给一次改进机会');
   await db.exec(`reset role`);
   ok((await one(`select status from person where id = $1`, [PX.id])).status !== 'left', '不予采纳的人员档案不变');
   await db.exec(`set role app_api`);
@@ -3704,16 +3536,12 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   ok((await one(`select rank from person where user_id = $1`, [U.mem])).rank === 'assistant', '结论不影响身份');
   await db.exec(`set role app_api`);
   await as(U.lead);
-  ok((await q(`select conclusion from api.trial_filing where id = $1`, [TR])).length === 1, '期满结论报联席会议备案');
+  ok((await q(`select conclusion from api.trial_filing where id = $1`, [TR])).length === 1, '期满结论有记录');
   await as(U.mem);
   ok((await one(`select can_appeal from api.trial where id = $1`, [TR])).can_appeal === true, '结束参与的本人可以申诉');
   const AP = await val(`select appeal_trial($1, '第三个基准的数据源当时无法访问') v`, [TR]);
-  const apm = await one(`select status, ballot, auto from api.council_motion where id = $1`, [AP]);
-  ok(apm.status === 'seconded' && apm.ballot === 'secret', '申诉列入联席会议议程，免附议、不记名', JSON.stringify(apm));
-  await db.exec(`reset role`);
-  await q(`update motion set status = 'passed', decided_at = now(), veto_until = now() - interval '1 minute' where id = $1`, [AP]);
-  await db.exec(`set role app_api`);
-  await as(null); await q(`select council_tick()`);
+  await as(U.dir);
+  await decide(AP, true);
   await db.exec(`reset role`);
   ok((await one(`select count(*)::int n from project_member where project_id = $1 and user_id = $2 and left_on is null`, [W.id, U.mem])).n === 1, '申诉通过，恢复成员资格');
   await db.exec(`set role app_api`);
@@ -3757,34 +3585,25 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await db.exec(`set role app_api`);
   const Y = (await one(`select extract(year from app_today())::int y`)).y;
   await as(U.mem);
-  await raises('需表决的类别须先定名额', /名额尚未确定/, `select submit_admission('张三', 'phd', '武汉大学', '推理', '做过推理评测')`);
+  await raises('有名额的类别须先定名额', /名额尚未确定/, `select submit_admission('张三', 'phd', '武汉大学', '推理', '做过推理评测')`);
   await raises('名额由中心负责人确定', /中心负责人确定/, `select set_admission_quota($1, 'phd', 1)`, [Y]);
   await as(U.dir);
   await q(`select set_admission_quota($1, 'phd', 1)`, [Y]);
   await as(U.mem);
   const A1 = await val(`select submit_admission('张三', 'phd', '武汉大学', '推理', '做过推理评测，拟加入认知课题') v`);
-  const am = await one(`select m.status, m.auto, m.category from api.admission a join api.council_motion m on m.id = a.motion_id where a.id = $1`, [A1]);
-  ok(am && am.status === 'seconded' && am.auto && am.category === 'personnel', '博士招生自动列入联席会议议程，免附议', JSON.stringify(am));
   await raises('名额已满不能再推荐', /名额已满/, `select submit_admission('李四', 'phd', null, null, '理由')`);
   await raises('同一人不重复推荐', /在办理中/, `select submit_admission('张三', 'postdoc', null, null, '理由')`);
-  const MA = (await one(`select motion_id from api.admission where id = $1`, [A1])).motion_id;
-  await db.exec(`reset role`);
-  await q(`update motion set status = 'passed', decided_at = now(), veto_until = now() - interval '1 minute' where id = $1`, [MA]);
-  await db.exec(`set role app_api`);
-  await as(null); await q(`select council_tick()`);
-  await as(U.mem);
-  ok((await one(`select status, can_decide from api.admission where id = $1`, [A1])).status === 'recommended', '决议生效后待中心负责人决定');
+  ok((await one(`select status from api.center_decision where kind = 'admission' and ref_id = $1`, [A1])).status === 'open', '博士招生进中心负责人待办，推荐人看得到');
   await raises('由中心负责人决定接收', /中心负责人决定/, `select decide_admission($1, true)`, [A1]);
   await as(U.dir);
-  ok((await one(`select can_decide from api.admission where id = $1`, [A1])).can_decide === true, '中心负责人可以决定');
-  await q(`select decide_admission($1, true, '同意')`, [A1]);
+  await decide((await cd('admission', A1)).id, true, '同意');
   await db.exec(`reset role`);
   const P1 = await one(`select p.rank, p.status, p.kind, p.joined_on from admission a join person p on p.id = a.person_id where a.id = $1`, [A1]);
   ok(P1 && P1.rank === 'intern' && P1.status === 'active' && P1.kind === 'phd', '接收后建档，身份为 RI', JSON.stringify(P1));
   await db.exec(`set role app_api`);
   await as(U.mem);
   const A2 = await val(`select submit_admission('王五', 'ri', '武汉大学', null, '本科生，想做金融方向') v`);
-  ok((await one(`select status, motion_id from api.admission where id = $1`, [A2])).motion_id === null, '研究实习生不需表决');
+  ok(!(await one(`select 1 from api.center_decision where kind = 'admission' and ref_id = $1`, [A2])), '研究实习生由人事确认，不经中心负责人');
   await raises('由人事确认', /人事确认/, `select confirm_admission($1, true)`, [A2]);
   await as(U.dir);
   await raises('不予建档须写原因', /写明原因/, `select confirm_admission($1, false)`, [A2]);
@@ -3810,7 +3629,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
 
   // 学期考核
   await as(U.mem);
-  await raises('由主持人发起', /主持人发起/, `select open_term_review()`);
+  await raises('由秘书岗或中心负责人发起', /秘书岗或中心负责人发起/, `select open_term_review()`);
   await as(U.dir);
   ok((await val(`select open_term_review() v`)) > 0, '发起本学期考核');
   ok((await val(`select open_term_review() v`)) === 0, '重复发起不重复建');
@@ -3838,7 +3657,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await raises('需改进须写目标', /改进目标/, `select draft_term_review($1, 'improve', '投入不足')`, [RM.id]);
   await q(`select draft_term_review($1, 'improve', '投入不足', '两个月内完成基线复现并写进草稿', app_today() + 60)`, [RM.id]);
   const rd = await one(`select status, conclusion from api.term_review where id = $1`, [RM.id]);
-  ok(rd.status === 'done' && rd.conclusion === 'improve', '合作者评价的需改进，报备案、不表决', JSON.stringify(rd));
+  ok(rd.status === 'done' && rd.conclusion === 'improve', '合作者评价的需改进，直接办结', JSON.stringify(rd));
   await raises('改进目标未到期前不能补短评', /收短评/, `select write_term_comment($1, 'x')`, [RM.id]);
   await q(`select check_term_goals($1, false, '基线仍未复现')`, [RM.id]);
   await as(U.mem);
@@ -3851,23 +3670,17 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await q(`select set_term_reviewers($1, $2, true)`, [RL.id, [U.fin, U.dir]]);
   await as(U.fin);
   await q(`select draft_term_review($1, 'leave', '连续两学期未登记双周表')`, [RL.id]);
-  ok((await one(`select status, motion_id from api.term_review where id = $1`, [RL.id])).motion_id === null, '进展小组两人都签署之前不列入议程');
   await as(U.dir);
+  ok(!(await cd('term_review', RL.id)), '进展小组两人都签署之前不送中心负责人');
   await q(`select sign_term_review($1)`, [RL.id]);
-  const lm = await one(`select m.threshold, m.ballot, m.status, m.category from api.term_review t join api.council_motion m on m.id = t.motion_id where t.id = $1`, [RL.id]);
-  ok(lm && lm.threshold === 'two_thirds' && lm.ballot === 'secret' && lm.status === 'seconded', '建议退组：列入议程，三分之二、不记名', JSON.stringify(lm));
+  ok((await cd('term_review', RL.id)).status === 'open', '建议退组：送中心负责人决定');
   await as(U.lead);
   await q(`select defend_term_review($1, '这两学期在做数据集，双周表登记在合作者名下')`, [RL.id]);
   await raises('书面申辩只有一次', /只有一次/, `select defend_term_review($1, '再申辩')`, [RL.id]);
-  ok((await one(`select m.body from api.term_review t join api.council_motion m on m.id = t.motion_id where t.id = $1`, [RL.id])).body.includes('本人书面申辩'), '申辩附在议题后');
-  const ML = (await one(`select motion_id from api.term_review where id = $1`, [RL.id])).motion_id;
-  await db.exec(`reset role`);
-  await q(`update motion set status = 'passed', decided_at = now(), veto_until = now() - interval '1 minute' where id = $1`, [ML]);
-  await db.exec(`set role app_api`);
-  await as(null); await q(`select council_tick()`);
   await as(U.dir);
-  ok((await one(`select status, can_decide from api.term_review where id = $1`, [RL.id])).can_decide === true, '退组建议生效后由中心负责人决定');
-  await q(`select decide_term_leave($1, false, '再给一学期')`, [RL.id]);
+  const dl = await cd('term_review', RL.id);
+  ok(dl.body.includes('本人书面申辩'), '申辩附在材料后');
+  await decide(dl.id, false, '再给一学期');
   await db.exec(`reset role`);
   ok((await one(`select status from person where user_id = $1`, [U.lead])).status === 'active', '不予采纳的档案不变');
   await db.exec(`set role app_api`);
@@ -3887,12 +3700,12 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await as(U.dir);
   await raises('特批须写理由', /理由/, `select special_biweekly($1, ' ')`, [UN.id]);
   if (TP && TR) {
-    const before = (await one(`select count(*)::int n from api.council_motion where ref_kind = 'tier'`)).n;
+    const before = (await one(`select count(*)::int n from api.center_decision where kind = 'tier' and status = 'open'`)).n;
     const sq = await val(`select special_tier($1, $2, $3, '本人有个人原因，已向中心负责人说明') v`, [TP.id, Y27.year, TR.id]);
     ok(sq > 0, '档次特批得到编号');
     const k = await one(`select decided_tier_id, decide_note from api.tier_pick where project_id = $1 and year = $2`, [TP.id, Y27.year]);
     ok(k && k.decided_tier_id === TR.id && k.decide_note.includes('特批'), '档次直接评定，写明特批', JSON.stringify(k));
-    ok((await one(`select count(*)::int n from api.council_motion where ref_kind = 'tier'`)).n === before, '特批不列入联席会议议程');
+    ok((await one(`select count(*)::int n from api.center_decision where kind = 'tier' and status = 'open'`)).n === before, '特批不另登记待决定');
     await db.exec(`reset role`);
     ok((await q(`select 1 from feishu_outbox where target = 'group' and payload->>'text' like '中心负责人特批（第 ' || $1 || ' 号）%'`, [sq])).length === 1, '特批在全员群通报');
     await db.exec(`set role app_api`);

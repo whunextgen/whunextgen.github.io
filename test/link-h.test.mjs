@@ -252,25 +252,7 @@ await db.exec('set session_replication_role = origin');
 await q("select emit_event('feedback', $1, 'issue_failed', null, null, '{}'::jsonb)", [FBK]);
 ok(await got(M2, /反馈暂时没能转成 GitHub 议题，反馈本身已收下/), '转议题失败告诉提交人');
 
-// ---------- 三、联席会议与投票 ----------
-// 会上开始表决：联席群通报（没选联席群时私信有表决权的成员）
-await db.exec('set session_replication_role = replica');
-const MO = await ins("insert into motion (category, title, body, proposer_id, status, threshold, ballot) values ('other', '虚构议题', '虚构内容', $1, 'seconded', 'majority', 'open')", [R1]);
-await db.exec('set session_replication_role = origin');
-await q("update motion set status = 'voting', online = false where id = $1", [MO]);
-ok(await got(R2, /联席会议上开始表决：第 \d+ 号「虚构议题」/), '会上开始表决通报');
-await q("update motion set status = 'seconded' where id = $1", [MO]);
-await q("update motion set status = 'voting', online = true, vote_until = now() + interval '1 day' where id = $1", [MO]);
-eq((await texts(R2)).filter((t) => /联席会议上开始表决/.test(t)).length, 1, '在线表决不走这一条');
-
-// 学期代表推选：当选人即时知道；每天至多在联席群公布一次
-await call(M, 'select vote_council_rep($1)', [M2]);
-ok(await got(M2, /联席会议列席代表推选：你目前得票最多（1 票）/), '当选人收到');
-await as(null, () => q('select h_tick()'));
-ok(await got(R1, /列席代表推选结果：.*列席代表是 虚构成员乙（1 票）/), '联席群公布代表');
-await as(null, () => q('select h_tick()'));
-eq((await texts(R1)).filter((t) => /列席代表推选结果/.test(t)).length, 1, '同一天不重复公布');
-
+// ---------- 三、投票 ----------
 // 投票截止：全员群公布一次
 const before2 = Number((await one("select count(*) c from feishu_outbox where target = 'group' and payload->>'text' like '征名投票已截止%'")).c);
 eq(before2, 0, '上线前已截止的投票不补发');
