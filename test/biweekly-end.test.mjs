@@ -120,6 +120,12 @@ eq((await call(P, "select count(*)::int c from api.biweekly_report where project
 const pid = (await one('select id from person where user_id = $1', [P])).id;
 // K、F 12-21 各登一期（同一期算一次），01-04 K 有推进，01-18 没有提交，02-01 M 有推进
 ok(/已计 3 期/.test(JSON.stringify(await one("select * from path_auto($1,'ra-biweekly')", [pid]))), '累计：登过的期加上以后有推进的期');
+{ // 只作为合写人出现的也计期（0711）：12-21 仍要本人登双周表，01-04、02-01 两期各算一次，同一期不重复
+  const E = await user('虚构合写人'); const epid = (await one('select id from person where user_id = $1', [E])).id;
+  await q("insert into aldine_commit_person(unit_id,hash,name,user_id,committed_at) select unit_id, hash, '虚构合写人', $1, committed_at from aldine_commit_seen where unit_id = any($2)", [E, [K, M]]);
+  await q("insert into aldine_commit_person(unit_id,hash,name,user_id,committed_at) select unit_id, hash, '合写人别名', $1, committed_at from aldine_commit_seen where unit_id = $2", [E, K]);
+  ok(/已计 2 期/.test(JSON.stringify(await one("select * from path_auto($1,'ra-biweekly')", [epid]))), '累计六期：合写人的期也算，同一期只算一次');
+}
 await q("insert into term_review(term,person_id,user_id,track,status) values('2026秋',$1,$2,'collab','open')", [pid, P]);
 const tr = (await call(P, 'select biweekly_count, progress_count, biweekly_ended from api.term_record'))[0];
 ok(tr && Number(tr.biweekly_count) === 2, '学期考核照旧列已登的双周表');

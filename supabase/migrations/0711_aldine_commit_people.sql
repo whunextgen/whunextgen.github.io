@@ -1,6 +1,7 @@
 -- 0711 Aldine 提交对到每个写的人，提交记录翻页读全，系统署名不能认领
 -- 一、一次提交可以有几个人（网页自动保存里一起写的人，记在 Co-authored-by）。以前每天读 Aldine 只记第一个人，合写的漏掉。
---     新表 aldine_commit_person 每人一行；写稿奖励、研究单元推进奖励平分、日常自动登记、认领署名都改读它。
+--     新表 aldine_commit_person 每人一行；写稿奖励、研究单元推进奖励平分、日常自动登记、认领署名、
+--     培养路径「累计六期」、「本期推进」显示的提交人都改读它。
 --     aldine_commit_seen 仍是每次提交一行：推进与停滞数的提交次数不变，user_id 仍是第一作者。去重不变：写稿每人每期一次，推进每单元每期一次，日常每人每天一次。
 -- 二、提交记录一页 250 条，翻页读；一轮读不完的把位置记在 aldine_watch.scan，下一轮（不等满一天）接着读，读完才清。
 --     每次从上次读到的那天再往回多看 14 天：合并进 main 的分支带来的旧日期提交、以前漏记的合写人都补上；不早于开始记这个项目的时候（scan_from）。
@@ -67,6 +68,12 @@ select pg_temp.fn_sub('iter_coin_tick()', 'from aldine_commit_seen s', 'from ald
 do $$ begin
   if pg_get_functiondef('public.iter_coin_tick()'::regprocedure) like '%aldine_commit_seen%' then raise exception '0711：iter_coin_tick 还有没改到的地方'; end if;
 end $$;
+
+-- 培养路径「累计六期」：本人在该单元有提交的期，合写的也算
+select pg_temp.fn_sub('path_auto(uuid,text)', 'from aldine_commit_seen c where c.user_id = u', 'from aldine_commit_person c where c.user_id = u');
+-- 「本期推进」的提交人列出每个写的人；提交次数仍数 aldine_commit_seen
+select pg_temp.fn_sub('unit_period_parts(uuid,date)', 'coalesce(u.name, nullif(btrim(s.author), ''''), ''—'')), ''{}'') from aldine_commit_seen s',
+  'coalesce(u.name, nullif(s.name, ''''), ''—'')), ''{}'') from aldine_commit_person s');
 
 -- 系统署名不对人
 select pg_temp.fn_sub('aldine_match_user(uuid,text)', 'if n = '''' then return null; end if;', 'if n = '''' or aldine_system_name(n) then return null; end if;');
