@@ -16,11 +16,11 @@ export interface Tab { id: string; href: string; label: string; icon: React.Comp
 const KEY = 'zz-tabs';
 export const TABS_MAX = 4;
 
-// 按角色的默认四项：财务岗（看得到经费卡）首页、研究、会议、财务；看得到人员档案或办人事的：首页、研究、会议、人员；其他人：首页、研究、成果、会议
+// 按角色的默认四项：财务岗（看得到经费卡）首页、智能体、研究、财务；看得到人员档案或办人事的：首页、智能体、研究、人员；其他人：首页、智能体、研究、会议
 export function defaultTabs(role: { finance: boolean; people: boolean }): SideKey[] {
-  if (role.finance) return ['home', 'research', 'meet', 'finance'];
-  if (role.people) return ['home', 'research', 'meet', 'people'];
-  return ['home', 'research', 'outcome', 'meet'];
+  if (role.finance) return ['home', 'agent', 'research', 'finance'];
+  if (role.people) return ['home', 'agent', 'research', 'people'];
+  return ['home', 'agent', 'research', 'meet'];
 }
 const read = (): string[] | null => {
   try { const v = JSON.parse(localStorage.getItem(KEY) ?? 'null'); return Array.isArray(v) && v.every((x) => typeof x === 'string') ? v.slice(0, TABS_MAX) : null; } catch { return null; }

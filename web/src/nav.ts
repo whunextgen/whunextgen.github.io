@@ -70,7 +70,7 @@ export function navGroups(me: NavMe, inTopic: boolean, hrNav: HrNav): NavGroup[]
     // 设置一页：权限、采购与报销要求、历史数据、投票结果几栏；反馈一页：反馈、分工两栏（第 5 步）。配色投票、中台征名已结束，
     // 不再有入口，结果只读放在设置「投票结果」一栏
     { key: 'system', label: t('系统'), home: '/s-system', title: t('系统纵览'), note: '',
-      pages: keep(s.seesPeople && ['/people', t('人员档案')], (s.seesAdmin || s.seesCards || s.seesLegacy) && ['/admin', t('设置')], ['/agent', t('智能体接入')], ['/feedback', t('反馈')]),
+      pages: keep(s.seesPeople && ['/people', t('人员档案')], (s.seesAdmin || s.seesCards || s.seesLegacy) && ['/admin', t('设置')], ['/agent', t('智能体')], ['/feedback', t('反馈')]),
       more: [] },
   ];
 }
@@ -230,10 +230,12 @@ export function feedbackPage(hash: string): string {
 // 一级只留六项：首页、研究、成果、会议、人员、财务；二级是各项下的页，最多两级，按权限显示。下面另有「我的」（本人的课题和研究单元，外壳按数据补上）。
 // 起名一项一个词，不用「X与Y」「管理」。上面的 navGroups（六组、纵览页、路由许可）不变：侧栏只是换了摆法，地址和权限照旧。
 // own：除 href 以外，打开时也算在这一项上的页（放不进侧栏的页挂在最接近的一项下）；这些页从所在的纵览页「本组的页」、搜索（⌘K）或头像菜单进。
-export type SideKey = 'home' | 'research' | 'outcome' | 'meet' | 'people' | 'finance';
+export type SideKey = 'home' | 'agent' | 'research' | 'outcome' | 'meet' | 'people' | 'finance';
 export interface SideChild { href: string; label: string; own: string[] }
 export interface SideItem { key: SideKey; label: string; href: string; own: string[]; children: SideChild[] }
 
+// 按层级列（12-23）：侧栏只放本人常用的页，成员最少，中心负责人和有岗位的多几项；名字、顺序和页面都不变。
+// 没列出来的页挂在所在一项的 own 上，从搜索（⌘K）和各页里的链接照常进，权限不变。
 export function sideNav(me: NavMe, inTopic: boolean, hrNav: HrNav): SideItem[] {
   const s = navSees(me, inTopic);
   const groups = navGroups(me, inTopic, hrNav);
@@ -242,29 +244,29 @@ export function sideNav(me: NavMe, inTopic: boolean, hrNav: HrNav): SideItem[] {
   const kids = (...k: (SideChild | false)[]) => k.filter(Boolean) as SideChild[];
   const hr = (key: HrItem) => hrTabs(key, me, hrNav).length > 0;
   const admin = groups.find((g) => g.key === 'system')!.pages.some(([to]) => to === '/admin');
-  return [
+  const council = s.seesAdmin || s.seesEvaluate;                 // 联席：中心负责人、秘书岗
+  const people = kids(kid(s.seesPeople, '/people', t('档案')), kid(hr('hire'), '/hire', HR_ITEMS.hire), kid(hr('onboard'), '/onboard', HR_ITEMS.onboard),
+    kid(hr('assess'), '/assess', HR_ITEMS.assess), kid(hr('exit'), '/exit', HR_ITEMS.exit));
+  const meet = kids(kid(council, '/council', t('联席')), kid(!!me.finmeet, '/finmeet', t('财务人事')), kid(true, '/courses', t('课程')));
+  const out: (SideItem | false)[] = [
     { key: 'home', label: t('首页'), href: '/', own: [], children: kids(kid(true, '/tasks', t('任务'))) },
-    { key: 'research', label: t('研究'), href: '/research', own: ['/research'],
-      children: kids(kid(true, '/research', t('目录')), kid(true, '/iterate', t('迭代')), kid(true, '/apply', t('立项')), kid(s.seesThesis, '/thesis-overview', t('毕业论文')), kid(true, '/s-research', t('纵览'))) },
-    { key: 'outcome', label: t('成果'), href: '/outcome', own: [],
-      children: kids(kid(true, '/outcome', t('全部')), kid(true, '/promotion', t('宣传')), kid(true, '/paper-post', t('论文')), kid(true, '/parallel-report', t('报备'))) },
-    { key: 'meet', label: t('会议'), href: '/council', own: ['/s-center'],
-      children: kids(kid(true, '/council', t('联席')), kid(!!me.finmeet, '/finmeet', t('财务人事')), kid(true, '/courses', t('课程'))) },
-    { key: 'people', label: t('人员'), href: s.seesPeople ? '/people' : '/hr/summary', own: ['/profile'],
-      children: kids(kid(s.seesPeople, '/people', t('档案')), kid(true, '/hr/summary', t('汇总')), kid(true, '/members', t('加入')),
-        kid(hr('hire'), '/hire', HR_ITEMS.hire), kid(hr('onboard'), '/onboard', HR_ITEMS.onboard), kid(hr('assess'), '/assess', HR_ITEMS.assess), kid(hr('exit'), '/exit', HR_ITEMS.exit)) },
-    { key: 'finance', label: t('财务'), href: financeHome(me, inTopic, listed), own: [],
-      // 改版第三块（12-16）：总览只给中心负责人和财务岗；工资单列一项，只给能看工资的人（财务岗、中心负责人）；代币仍挂在总览下。
-      // 没有工资权限、看得到人员经费的人（人事岗）打开 /staff 挂在财务一项上（own）
+    { key: 'agent', label: t('智能体'), href: '/agent', own: [], children: [] },
+    { key: 'research', label: t('研究'), href: '/research', own: ['/s-research'],
+      children: kids(kid(true, '/research', t('目录')), kid(true, '/iterate', t('迭代')), kid(true, '/apply', t('立项')), kid(s.seesThesis, '/thesis-overview', t('毕业论文'))) },
+    { key: 'outcome', label: t('成果'), href: '/outcome', own: ['/parallel-report'],
+      children: kids(kid(true, '/outcome', t('全部')), kid(true, '/paper-post', t('论文')), kid(true, '/promotion', t('宣传'))) },
+    { key: 'meet', label: t('会议'), href: meet[0].href, own: ['/s-center', '/council'], children: meet.length > 1 ? meet : [] },
+    people.length > 0 && { key: 'people', label: t('人员'), href: people[0].href, own: ['/profile', '/hr/summary', '/members'], children: people },
+    { key: 'finance', label: t('财务'), href: financeHome(me, inTopic, listed), own: ['/s-finance', '/token'],
       children: kids(
-        kid(s.seesStaff, '/s-finance', t('总览'), '/token'),
-        kid(listed.has('/budget-year'), '/budget-year', t('预算')),
         kid(listed.has('/requests'), '/requests', t('单据'), '/track'),
+        kid(listed.has('/budget-year'), '/budget-year', t('预算')),
         kid(listed.has('/funds'), '/funds', t('项目')),
         kid(listed.has('/resource'), '/resource', t('库')),
         kid(s.salaryRead, '/staff/salary', t('工资'), '/staff', '/salary'),
         kid(admin, '/admin', t('设置'), '/s-system')) },
   ];
+  return out.filter(Boolean) as SideItem[];
 }
 
 // 财务一项点进去的页：中心负责人、财务岗进总览，其他人进第一个看得到的页（单据、预算、项目、库）
@@ -294,7 +296,7 @@ export function sideOwner(current: string, items: SideItem[]): { top: SideKey | 
 // 头像菜单里的页（本人的事）：我的、成长主线、账号、工资条、智能体接入、反馈、使用指南。「我的」在手机上是表单，不跳页
 export function menuPages(me: NavMe): Page[] {
   const s = navSees(me, false);
-  return keep(['/mine', t('我的')], ['/path', t('成长主线')], ['/account', t('账号')], !s.salaryRead && !!me.has_salary && ['/salary', t('工资条')], ['/agent', t('智能体接入')], ['/feedback', t('反馈')], ['/guide', t('使用指南')]);
+  return keep(['/mine', t('我的')], ['/path', t('成长主线')], ['/account', t('账号')], !s.salaryRead && !!me.has_salary && ['/salary', t('工资条')], ['/feedback', t('反馈')], ['/guide', t('使用指南')]);
 }
 
 // 搜索（⌘K）里列的页：侧栏、头像菜单和各组纵览页「本组的页」里本人看得到的全部页，按所在的侧栏项分组。旧的六组里每一页都在这里找得到

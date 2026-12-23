@@ -98,7 +98,7 @@ const bar = (me, hr) => Object.fromEntries(groups(me, hr).map((g) => [g.key, g.p
 assert.deepEqual(bar(HR, MGR).hr, ['招录', '入职', '考核', '离职'], '人事组四项'); n++;
 assert.deepEqual(bar(MEMBER, NONE).hr, [], '本人人事组只留组标题（纵览）'); n++;
 assert.deepEqual(bar(MEMBER, SELF).hr, ['入职', '考核', '离职'], '本人有在办事项时看到对应项'); n++;
-assert.deepEqual(bar(HR, MGR).system, ['人员档案', '智能体接入', '反馈'], '招聘不再在系统组'); n++;
+assert.deepEqual(bar(HR, MGR).system, ['人员档案', '智能体', '反馈'], '招聘不再在系统组'); n++;
 for (const g of groups(HR, MGR)) { const all = [...g.pages, ...g.more].map(([to]) => to); assert.ok(!all.includes('/recruit'), '没有一组还列 /recruit'); n++; }
 const hrGroup = groups(HR, MGR).find((g) => g.key === 'hr');
 assert.equal(hrGroup.home, '/hr/summary'); n++;

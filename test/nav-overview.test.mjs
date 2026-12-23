@@ -43,7 +43,7 @@ function OLD(me, inTopic, hrNav) {
     { label: '资源', home: '/s-res', pages: keep(seesRes && ['/cluster', '集群管理'], seesRes && ['/api', 'API 管理'], seesRes && ['/pool', '资源调配'], seesRes && ['/stock', '资产盘点']) },
     { label: '人事', home: '/hr/summary', pages: keep(['/hr/summary', '人事汇总'], hrNav.manage && ['/hr/talent', '人才库与邮件库'], hrNav.recruit && ['/hr/recruit', '招录管理'], hrNav.calendar && ['/hr/calendar', '面试日历'], hrNav.onboarding && ['/hr/onboarding', '入职办理'], hrNav.personnel && ['/hr/people', '人员考核'], hrNav.exits && ['/hr/exit', '离职登记']) },
     { label: '代币', home: '', pages: keep(seesToken && ['/token', '代币系统']) },
-    { label: '系统', home: '', pages: keep(seesPeople && ['/people', '人员档案'], can(me, 'recruit.manage') && ['/recruit', '招聘'], seesAdmin && ['/admin', '权限管理'], seesCards && ['/rules', '采购与报销要求'], seesLegacy && ['/history', '历史数据'], ['/agent', '智能体接入'], ['/feedback', '反馈'], ['/routes', '反馈分工'], ['/palette', '配色投票'], ['/naming', '中台征名']) },
+    { label: '系统', home: '', pages: keep(seesPeople && ['/people', '人员档案'], can(me, 'recruit.manage') && ['/recruit', '招聘'], seesAdmin && ['/admin', '权限管理'], seesCards && ['/rules', '采购与报销要求'], seesLegacy && ['/history', '历史数据'], ['/agent', '智能体'], ['/feedback', '反馈'], ['/routes', '反馈分工'], ['/palette', '配色投票'], ['/naming', '中台征名']) },
   ].filter((g) => g.pages.length > 0);
 }
 // 改版前各页归到改版后的哪一组
@@ -82,8 +82,8 @@ for (const [k, w] of Object.entries(who)) {
 // ---------- 二、各角色边栏上的项 ----------
 const bar = (k) => Object.fromEntries(navGroups(who[k].me, who[k].inTopic, who[k].hr).map((g) => [g.label, g.pages.map(([, l]) => l)]));
 const SAME = { 我的: ['成长主线', '账号', '使用指南'], 研究: ['研究目录', '迭代', '成果'], 中心: ['联席会议', '考核', '课程', '任务'] };
-assert.deepEqual(bar('成员'), { ...SAME, 财务: [], 人事: [], 系统: ['智能体接入', '反馈'] }); n++;
-assert.deepEqual(bar('课题负责人'), { ...SAME, 财务: ['单据', '库'], 人事: [], 系统: ['智能体接入', '反馈'] }); n++;
+assert.deepEqual(bar('成员'), { ...SAME, 财务: [], 人事: [], 系统: ['智能体', '反馈'] }); n++;
+assert.deepEqual(bar('课题负责人'), { ...SAME, 财务: ['单据', '库'], 人事: [], 系统: ['智能体', '反馈'] }); n++;
 const staffFin = (k) => bar(k).财务;
 // 改版第三块（12-16）：支出、资源改叫单据、库；入账并进单据的一栏，不再单列
 assert.deepEqual(staffFin('财务岗').slice(0, 5), ['年度预算', '单据', '库', '项目', '工资'], '财务岗：年度预算排第一'); n++;
@@ -92,7 +92,7 @@ assert.deepEqual(staffFin('中心负责人'), ['年度预算', '单据', '库', 
 for (const k of ['成员', '课题负责人', '人事岗']) { assert.ok(!staffFin(k).includes('年度预算'), `${k}看不到年度预算`); n++; }
 for (const k of ['财务岗', '中心负责人']) { const g = navGroups(who[k].me, false, who[k].hr).find((x) => x.key === 'finance'); assert.deepEqual(g.pages.find(([, l]) => l === '年度预算'), ['/budget-year', '年度预算'], '年度预算进年度预算一页（第 2 步）'); n++; assert.deepEqual(g.pages.find(([, l]) => l === '工资'), ['/staff', '工资'], '工资先进人员经费页'); n++; }
 assert.ok(bar('中心负责人').系统.includes('设置') && !bar('成员').系统.includes('设置'), '设置只给原来看得到权限管理的人'); n++;
-assert.deepEqual(bar('人事岗').系统, ['人员档案', '智能体接入', '反馈']); n++;
+assert.deepEqual(bar('人事岗').系统, ['人员档案', '智能体', '反馈']); n++;
 assert.deepEqual(bar('人事岗').人事, ['招录', '入职', '考核', '离职'], '人事岗：组内四项，一项一个词'); n++;
 for (const k of Object.keys(who)) { for (const l of ['配色投票', '中台征名']) { assert.ok(!Object.values(bar(k)).flat().includes(l), `${k}：${l}不上边栏`); n++; } }
 for (const k of Object.keys(who)) {

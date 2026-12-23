@@ -188,9 +188,9 @@ function Frame({ shell, route, pageKey, siteName, projects, tags, children }: { 
   const mobile = useIsMobile();
   const info = routeInfo(route, shell);
   const { title: pageTitle, current, navMe, topicR, unitR } = info;
+  const mine = useMemo(() => mineItems(me.id, projects, tags), [me.id, projects, tags]);
   const items = useMemo(() => sideNav(navMe, inTopic, hrNav), [navMe.perms, navMe.scoped, navMe.has_salary, navMe.can_notice, navMe.finmeet, inTopic, hrNav]);   // eslint-disable-line react-hooks/exhaustive-deps
   const owner = sideOwner(current, items);
-  const mine = useMemo(() => mineItems(me.id, projects, tags), [me.id, projects, tags]);
   const menu = menuPages(navMe);
   const search = useMemo(() => {
     const groups = searchPages(navMe, inTopic, hrNav);

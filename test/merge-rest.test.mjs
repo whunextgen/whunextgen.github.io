@@ -115,13 +115,13 @@ for (const [args, href] of [[['requests'], '#/requests'], [['requests', 'petty']
 // ---------- 二、按角色的项和栏 ----------
 const bar = (k) => Object.fromEntries(groups(k).map((g) => [g.key, g.pages.map(([, l]) => l)]));
 const EXPECT = {
-  成员:     { finance: [], center: ['联席会议', '考核', '课程', '任务'], system: ['智能体接入', '反馈'] },
-  课题负责人: { finance: ['单据', '库'], center: ['联席会议', '考核', '课程', '任务'], system: ['智能体接入', '反馈'] },
-  财务岗:   { finance: ['年度预算', '单据', '库', '项目', '工资', '代币'], system: ['人员档案', '设置', '智能体接入', '反馈'] },
-  中心负责人: { finance: ['年度预算', '单据', '库', '项目', '工资', '代币'], system: ['人员档案', '设置', '智能体接入', '反馈'] },
-  助理:     { finance: ['年度预算'], system: ['智能体接入', '反馈'] },
-  资源管理员: { finance: ['库'], system: ['智能体接入', '反馈'] },
-  人事岗:   { finance: ['工资'], system: ['人员档案', '智能体接入', '反馈'] },
+  成员:     { finance: [], center: ['联席会议', '考核', '课程', '任务'], system: ['智能体', '反馈'] },
+  课题负责人: { finance: ['单据', '库'], center: ['联席会议', '考核', '课程', '任务'], system: ['智能体', '反馈'] },
+  财务岗:   { finance: ['年度预算', '单据', '库', '项目', '工资', '代币'], system: ['人员档案', '设置', '智能体', '反馈'] },
+  中心负责人: { finance: ['年度预算', '单据', '库', '项目', '工资', '代币'], system: ['人员档案', '设置', '智能体', '反馈'] },
+  助理:     { finance: ['年度预算'], system: ['智能体', '反馈'] },
+  资源管理员: { finance: ['库'], system: ['智能体', '反馈'] },
+  人事岗:   { finance: ['工资'], system: ['人员档案', '智能体', '反馈'] },
 };
 for (const [k, want] of Object.entries(EXPECT)) for (const [g, labels] of Object.entries(want)) {
   // 财务岗的代币按 budget.issue / budget.approve，跟着数据库

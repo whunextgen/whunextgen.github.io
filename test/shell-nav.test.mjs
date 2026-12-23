@@ -34,16 +34,16 @@ const WHO = [
   ['财务岗', { perms: ['read.finance', 'budget.setup', 'ledger.post', 'card.manage', 'salary.read', 'request.process'], scoped: [], finmeet: true }, false, HR0],
   ['中心负责人', { perms: ALL, scoped: [], finmeet: true, can_notice: true }, true, HR1],
 ];
-const TOP = ['首页', '研究', '成果', '会议', '人员', '财务'];
-const FIN = ['总览', '预算', '单据', '项目', '库', '工资', '设置'];
+const TOP = ['首页', '智能体', '研究', '成果', '会议', '人员', '财务'];   // 没有人事权限的人不列「人员」
+const FIN = ['单据', '预算', '项目', '库', '工资', '设置'];
 
 for (const [k, me, inTopic, hr] of WHO) {
   const items = sideNav(me, inTopic, hr);
   // 一、六项
-  assert.deepEqual(items.map((i) => i.label), TOP, `${k}：一级六项`); n++;
+  assert.deepEqual(items.map((i) => i.label), TOP.filter((x) => x !== '人员' || items.some((i) => i.key === 'people')), `${k}：一级的项和顺序`); n++;
   const fin = items.find((i) => i.key === 'finance').children.map((c) => c.label);
-  assert.deepEqual(fin, FIN.filter((x) => fin.includes(x)), `${k}：财务二级按「总览、预算、单据、项目、库、工资、设置」的顺序`); n++;
-  assert.ok(fin.every((x) => FIN.includes(x)), `${k}：财务二级只有这七种（${fin.join('、')}）`); n++;
+  assert.deepEqual(fin, FIN.filter((x) => fin.includes(x)), `${k}：财务二级按「单据、预算、项目、库、工资、设置」的顺序`); n++;
+  assert.ok(fin.every((x) => FIN.includes(x)), `${k}：财务二级只有这六种（${fin.join('、')}）`); n++;
   // 二、起名
   for (const it of items) {
     for (const c of it.children) {
@@ -75,7 +75,7 @@ assert.deepEqual(fin('财务岗'), FIN, '财务岗：财务下七项全有'); n+
 // 改版第三块（12-16）：总览只给中心负责人和财务岗；工资只给能看工资的人
 assert.deepEqual(fin('成员（不在课题里）'), ['单据'], '不在课题里的成员：只有单据（只有咨询一栏）'); n++;
 assert.deepEqual(fin('成员（在课题里，有工资条）'), ['单据', '库'], '课题里的成员：单据、库'); n++;
-assert.deepEqual(fin('中心助理'), ['预算', '单据'], '中心助理：预算只看第 03 步评定'); n++;
+assert.deepEqual(fin('中心助理'), ['单据', '预算'], '中心助理：预算只看第 03 步评定'); n++;
 const finHref = (k) => sideNav(...WHO.find(([x]) => x === k).slice(1)).find((i) => i.key === 'finance').href;
 assert.equal(finHref('财务岗'), '/s-finance', '财务岗：财务一项进总览'); n++;
 assert.equal(finHref('成员（在课题里，有工资条）'), '/requests', '成员：财务一项进单据'); n++;
@@ -83,18 +83,18 @@ assert.equal(finHref('中心助理'), '/requests', '中心助理：财务一项�
 // 人员：看得到档案的进档案，其他人进本人的人事汇总
 const ppl = (k) => sideNav(...WHO.find(([x]) => x === k).slice(1)).find((i) => i.key === 'people');
 assert.equal(ppl('人事岗').href, '/people', '人事岗：人员进人员档案'); n++;
-assert.equal(ppl('成员（不在课题里）').href, '/hr/summary', '成员：人员进本人的人事汇总'); n++;
-assert.deepEqual(ppl('人事岗').children.map((c) => c.label), ['档案', '汇总', '加入', '招录', '入职', '考核', '离职'], '人事岗：人员下的项'); n++;
+assert.equal(ppl('成员（不在课题里）'), undefined, '成员：侧栏不列人员，人事汇总从搜索进'); n++;
+assert.deepEqual(ppl('人事岗').children.map((c) => c.label), ['档案', '招录', '入职', '考核', '离职'], '人事岗：人员下的项'); n++;
 // 挂在别的项下的页
 const dir = WHO.find(([x]) => x === '中心负责人');
 const items = sideNav(...dir.slice(1));
-for (const [to, top, child] of [['/token', 'finance', '/s-finance'], ['/staff', 'finance', '/staff/salary'], ['/salary', 'finance', '/staff/salary'], ['/track', 'finance', '/requests'],
+for (const [to, top, child] of [['/token', 'finance', null], ['/s-finance', 'finance', null], ['/agent', 'agent', null], ['/staff', 'finance', '/staff/salary'], ['/salary', 'finance', '/staff/salary'], ['/track', 'finance', '/requests'],
   ['/s-system', 'finance', '/admin'], ['/s-center', 'meet', null], ['/profile', 'people', null], ['/tasks', 'home', '/tasks'], ['/', 'home', null]]) {
   assert.deepEqual(sideOwner(to, items), { top, child }, `${to} 高亮在 ${top}${child ? ' › ' + child : ''}`); n++;
 }
-for (const to of ['/mine', '/path', '/account', '/agent', '/feedback', '/guide']) { assert.deepEqual(sideOwner(to, items), { top: null, child: null }, `${to} 在头像菜单，侧栏不高亮`); n++; }
+for (const to of ['/mine', '/path', '/account', '/feedback', '/guide']) { assert.deepEqual(sideOwner(to, items), { top: null, child: null }, `${to} 在头像菜单，侧栏不高亮`); n++; }
 // 头像菜单
-assert.deepEqual(menuPages({ perms: [], has_salary: true }).map(([, l]) => l), ['我的', '成长主线', '账号', '工资条', '智能体接入', '反馈', '使用指南'], '头像菜单：本人的页（「我的」在最前）'); n++;
+assert.deepEqual(menuPages({ perms: [], has_salary: true }).map(([, l]) => l), ['我的', '成长主线', '账号', '工资条', '反馈', '使用指南'], '头像菜单：本人的页（「我的」在最前）'); n++;
 assert.ok(!menuPages({ perms: ['salary.read'], has_salary: true }).some(([to]) => to === '/salary'), '有工资权限的人工资在财务「工资」一项，不在头像菜单'); n++;
 
 // 外壳：去掉面包屑、侧栏和工具栏用新组件
@@ -109,7 +109,7 @@ for (const k of ['外观', '文字大小', '键盘快捷键']) { assert.ok(bar.i
 const tab = readFileSync('web/src/app/TabBar.tsx', 'utf8');
 assert.ok(!/t\('提交'\)/.test(tab) && !/t\('提交'\)/.test(shell), '标签栏和外壳里没有「提交」'); n++;
 assert.ok(!shell.includes('/iterate/submit') && !shell.includes('/requests/new'), '外壳里不再有「提交」弹层的入口'); n++;
-assert.ok(/TABS_MAX = 4/.test(tab) && tab.includes("['home', 'research', 'outcome', 'meet']") && tab.includes("['home', 'research', 'meet', 'finance']") && tab.includes("['home', 'research', 'meet', 'people']"), '按岗位给 4 个入口'); n++;
+assert.ok(/TABS_MAX = 4/.test(tab) && tab.includes("['home', 'agent', 'research', 'meet']") && tab.includes("['home', 'agent', 'research', 'finance']") && tab.includes("['home', 'agent', 'research', 'people']"), '按岗位给 4 个入口'); n++;
 assert.ok(tab.includes('localStorage') && tab.includes('onPointerDown') && tab.includes("aria-label={t('搜索')}"), '长按自选、存在本机、末端搜索圆钮'); n++;
 
 // 改版控件：kit 一并导出；ActDialog、Panel 用 FormSheet / ConfirmDialog，接口不变；确认框默认按钮是取消，危险不用红色

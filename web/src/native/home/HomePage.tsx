@@ -8,7 +8,7 @@
 // 原来首页上的其余区块搬到了别处（声望、称号、本期五项、本回合日历、嘉许在「我的」；课题和研究单元在侧栏「我的」下面各自的页；
 // 副本在「研究 › 迭代」，悬赏在「首页 › 任务」，结算在「财务 › 单据」，今天已得的名义币在代币面板）。时间一律按北京时间。
 import { useEffect, useState, type ReactNode } from 'react';
-import { ChevronRight, CircleDot, FileText, Flag, Layers, Megaphone, Users, Vote, type LucideIcon } from 'lucide-react';
+import { Bot, ChevronRight, CircleDot, FileText, Flag, Layers, Megaphone, Users, Vote, type LucideIcon } from 'lucide-react';
 import { cn } from 'cn';
 import { readPresence, rpc, useViews, type BiweeklyReport, type BiweeklyStatus, type Me, type MyTodo, type PettyCash, type Presence, type Project, type Req, type ResearchUnit, type UnitApply } from '../../api';
 import { can, day, money, num, today } from '../../ui';
@@ -81,11 +81,11 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
   const { data, error, reload } = useViews<{
     todos: MyTodo[]; coin: CoinMine[]; attrs: PersonAttr[]; ditems: Row[]; projects: Project[]; th: ThesisUnit[]; uapps: UnitApply[]; reqs: Req[]; petty: PettyCash[];
     assist: AssistItem[]; aper: AssistPeriod[]; bws: BiweeklyStatus[]; bwr: BiweeklyReport[]; rules: TaskRule[]; td: TodayMine[]; applyOpen: ApplyOpen[]; utask: UnitTask[];
-    uprog: UnitProgress[]; units: ResearchUnit[]; queries: Query[]; ms: Meeting[] }>({
+    uprog: UnitProgress[]; units: ResearchUnit[]; queries: Query[]; ms: Meeting[]; tokens: { mine: boolean; live: boolean }[] }>({
     todos: ['my_todo'], coin: ['coin_mine'], attrs: ['person_attr', { user_id: me.id }], ditems: ['director_task_item', { user_id: me.id }], projects: ['project'], th: ['thesis_unit'],
     uapps: ['unit_apply'], reqs: ['request_live'], petty: ['petty_cash'], assist: ['assist_item', { user_id: me.id }], aper: ['assist_period', { user_id: me.id }],
     bws: ['biweekly_status'], bwr: ['biweekly_report'], rules: ['coin_task_rule'], td: ['today_mine'], applyOpen: ['apply_open'], utask: ['unit_task'], uprog: ['unit_progress'],
-    units: ['research_unit', { mine: 'true' }], queries: ['query'], ms: ['meeting'] }, 'home-panel');
+    units: ['research_unit', { mine: 'true' }], queries: ['query'], ms: ['meeting'], tokens: ['api_token'] }, 'home-panel');
   const [, setPresence] = useState<Presence | null>(() => readPresence(me.id));
   // 登录即签到的结果：右上角提示几秒
   useEffect(() => {
@@ -191,6 +191,8 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
     }
     // 开着征稿、本人还没提交的报告申请
     for (const x of d.applyOpen.filter((y) => y.eligible && !y.applied)) out.push({ key: `pitch:${x.session_id}`, icon: Megaphone, title: t('报告申请 · {0}主题研讨会', { 0: x.seminar_name }), href: x.url, sub: t('{0} 开会 · 截止 {1}', { 0: x.starts_at, 1: x.cfp_until }) });
+    // 还没有接过智能体的，在最后提示一行；接上就没有了
+    if (!d.tokens.some((x) => x.mine && x.live)) out.push({ key: 'agent', icon: Bot, title: t('连接智能体'), sub: t('接上后可以让它查数据、写稿、办手续'), href: '#/agent' });
     // 逾期的在前，其余按截止日
     // 正在开的会、主线任务在最前；其余逾期的在前，再按截止日
     const head = (w: Wait) => Math.min(0, w.sort ?? 0);
