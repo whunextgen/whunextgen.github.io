@@ -12,8 +12,8 @@ type Row = Record<string, any>;
 interface Setting { on: boolean; window_days: number; minutes: number; rebook_days: number }
 interface WeekSlot { id: string; host_id: string; dow: number; start_min: number; end_min: number }
 // 方格按这一周（周一起）显示，只取星期几和时刻
-const WEEK0 = '2026-12-14';
-const MEET_STATUS: Record<string, [string, string]> = { booked: [t('已排定'), 'pri'], done: [t('已面谈'), 'ok'], cancelled: [t('已取消'), ''] };
+export const WEEK0 = '2026-12-14';
+export const MEET_STATUS: Record<string, [string, string]> = { booked: [t('已排定'), 'pri'], done: [t('已面谈'), 'ok'], cancelled: [t('已取消'), ''] };
 const bjParts = (d: Date) => { const s = d.toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai' }); return { date: s.slice(0, 10), min: Number(s.slice(11, 13)) * 60 + Number(s.slice(14, 16)) }; };
 const dowOf = (date: string) => ((new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7) + 1;
 const atBj = (date: string, min: number) => new Date(`${date}T${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}:00+08:00`);
