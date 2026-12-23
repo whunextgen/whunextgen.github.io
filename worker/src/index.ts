@@ -7,7 +7,7 @@ import {hrPrivate} from './hr-private.ts';
 import { withAldine, AldineError, type AldineSession, type Fetcher } from './aldine-agent.ts';
 import { aldineSync } from './aldine-sync.ts';
 import { AldineBearer, AldineNotConnected, CONNECT_CALLBACK, CONNECT_COOKIE, CONNECT_TTL, ConnectRefused, aldineRevokePending, aldineTokenFor, connectFinish, connectStart, type ConnDeps } from './aldine-connect.ts';
-import { ALDINE_HINT, ALDINE_OFF, ALDINE_READ_TOOLS, ALDINE_TOOLS, ALDINE_TOOL_NAMES, ALDINE_TOTAL_MS, callAldineTool, errorCode, notConnected, type ToolResult } from './aldine-tools.ts';
+import { ALDINE_HINT, ALDINE_OFF, ALDINE_READ_TOOLS, ALDINE_TOOLS, ALDINE_TOOL_NAMES, ALDINE_TOTAL_MS, callAldineTool, errorCode, notConnected, resultFailed, type ToolResult } from './aldine-tools.ts';
 import { aldineWatch } from './aldine-watch.ts';
 import { withAldineAliases, AldineTimeout, COMPILE_MAX_MS, PDF_FETCH_MS, aldineProjectPath, authorsSince, compileOutcome, periodChanges, periodStartAt, previousVersion, safeOutputUrl,
   type AldineCommit, type AldineCompile, type CompileOutcome } from '../../web/src/aldine-core.ts';
@@ -3727,15 +3727,7 @@ export const MCP_TOOLS = [
   // ---- Aldine 的写作工具（aldine-tools.ts，规则参数 aldine_mcp_on 总开关）----
   ...ALDINE_TOOLS,
 ];
-// 0710 之前的库没有这个函数，按默认（开）算
-const aldineMcpOn = async (run: Run, uid: string): Promise<boolean> =>
-  (await run(uid, 'select public.aldine_mcp_on() as v', []).catch((e: any) => e?.code === '42883' ? [{ v: true }] : Promise.reject(e)))[0]?.v !== false;
-// 总开关关着的、专用令牌：不列 Aldine 写作工具。查不到开关的也不列，正则自己的工具照常
-export async function mcpToolList(run: Run, uid: string, scope?: string) {
-  const on = (!scope || scope === 'full') && await aldineMcpOn(run, uid).catch(() => false);
-  return on ? MCP_TOOLS : MCP_TOOLS.filter((t) => !ALDINE_TOOL_NAMES.has(t.name));
-}
-const MCP_HINT = 'CLAIN 中台的后台接口。先用 whoami 确认身份；list_views / read_view 查数据，研究目录（各研究单元的状态、本期阶段稿和双周表、最近里程碑）用 research_units，里程碑与成果用 milestones（打点经 call_action 调 milestone_save）；list_actions / call_action 办理业务。四个基本对象：项目（学校一侧的经费）、经费卡、课题、研究单元。课题管钱（元，预算行只在课题上），研究单元管迭代（币）。支出一律先申请：submit_line_request（被拦时返回原因和办理人，不报错；旧的 submit_project_request 照收）的 line_id（课题的预算行）必填，unit_id（哪个研究单元在用）选填，省略即课题自身的开销。课题的执行按研究单元分列读 topic_unit_exec（unit_id 为空的是课题自身），兑给各研究单元的币读 budget_coin_exchange，设备与在用的研究单元读 project_asset。名单、试做、双选意向、研讨会组织者挂在人员档案上：project_member、trial、recruit_interest、selection_roster 带 person_id 和档案姓名（没登录过的人 user_id 为空），选人读 person_pick；add_project_member、remove_project_member、start_trial、set_seminar_organizer(s) 的人员参数传 person_id（旧的账号 user_id 照收）。call_action 会改动生产数据，调用前先向使用者确认。set_unit_key 只用来登记研究单元的 API key。集群同步程序和 API 对账机器人每一轮都调 sync_heartbeat（name 为 cluster 或 apikey），没有待办的轮次也调；key 操作单 unit_key_op 的 op 为 create、delete、quota（按 api_quota 调平台上的额度上限），办完调 finish_unit_key_op；成员离开时的集群账号停用单读 cluster_close，办完调 finish_cluster_close。从 Aldine 交阶段稿用 aldine_projects 选项目、aldine_snapshot 提交；文件上传用 upload_snapshot_pdf、upload_pitch_material。' + ALDINE_HINT;
+const MCP_HINT = 'CLAIN 中台的后台接口。先用 whoami 确认身份；list_views / read_view 查数据，研究目录（各研究单元的状态、本期阶段稿和双周表、最近里程碑）用 research_units，里程碑与成果用 milestones（打点经 call_action 调 milestone_save）；list_actions / call_action 办理业务。四个基本对象：项目（学校一侧的经费）、经费卡、课题、研究单元。课题管钱（元，预算行只在课题上），研究单元管迭代（币）。支出一律先申请：submit_line_request（被拦时返回原因和办理人，不报错；旧的 submit_project_request 照收）的 line_id（课题的预算行）必填，unit_id（哪个研究单元在用）选填，省略即课题自身的开销。课题的执行按研究单元分列读 topic_unit_exec（unit_id 为空的是课题自身），兑给各研究单元的币读 budget_coin_exchange，设备与在用的研究单元读 project_asset。名单、试做、双选意向、研讨会组织者挂在人员档案上：project_member、trial、recruit_interest、selection_roster 带 person_id 和档案姓名（没登录过的人 user_id 为空），选人读 person_pick；add_project_member、remove_project_member、start_trial、set_seminar_organizer(s) 的人员参数传 person_id（旧的账号 user_id 照收）。call_action 会改动生产数据，调用前先向使用者确认。set_unit_key 只用来登记研究单元的 API key。集群同步程序和 API 对账机器人每一轮都调 sync_heartbeat（name 为 cluster 或 apikey），没有待办的轮次也调；key 操作单 unit_key_op 的 op 为 create、delete、quota（按 api_quota 调平台上的额度上限），办完调 finish_unit_key_op；成员离开时的集群账号停用单读 cluster_close，办完调 finish_cluster_close。从 Aldine 交阶段稿用 aldine_projects 选项目、aldine_snapshot 提交；文件上传用 upload_snapshot_pdf、upload_pitch_material。';
 const rpcErr = (id: unknown, code: number, message: string) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
 const bizError = (e: any) => (e?.code === '42501' || e?.code === 'P0001' ? String(e.message) : typeof e?.code === 'string' && /^(22|23)/.test(e.code) ? '数据不合法' : null);
 
@@ -3849,6 +3841,7 @@ const aldineCallback = () => OIDC_CLIENTS.aldine.redirectUris[0];
 export const MCP_FILE_MAX = 10 * 1024 * 1024;          // 经 MCP 用 base64 传的文件（解码后）
 export const ALDINE_MCP_WAIT_MS = 50_000;              // 一次调用里等编译的时长；没编完的让调用方带 since 再调
 export type McpExt = { secret?: string; aldine?: Fetcher; drive?: DriveOps; compileWaitMs?: number; now?: () => number;
+  later?: (p: Promise<unknown>) => void;   // ctx.waitUntil
   vault?: string;                   // 解成员的 Aldine 授权用（VAULT_KEY）
   from?: string | null };           // 来访地址，转给 Aldine 按人限流
 type TokenWho = { token_id: string; user_id: string; can_write: boolean; scope?: string };
@@ -3948,8 +3941,16 @@ async function compileFetch(s: AldineSession, id: string, since: number | null, 
 }
 
 // ---------- 智能体：Aldine 的写作工具 ----------
-const connDeps = (run: Run, svc: Fetcher, vault: string, now?: () => number): ConnDeps =>
-  ({ run, svc, site: SITE, seal: (o, p) => seal(vault, o, p), unseal: (o, c) => unseal(vault, o, c), now });
+// 0710 之前的库没有这个函数，按默认（开）算
+const aldineMcpOn = async (run: Run, uid: string): Promise<boolean> =>
+  (await run(uid, 'select public.aldine_mcp_on() as v', []).catch((e: any) => e?.code === '42883' ? [{ v: true }] : Promise.reject(e)))[0]?.v !== false;
+// 总开关关着的、专用令牌：不列 Aldine 写作工具。查不到开关的也不列，正则自己的工具照常
+export async function mcpToolList(run: Run, uid: string, scope?: string) {
+  const on = (!scope || scope === 'full') && await aldineMcpOn(run, uid).catch(() => false);
+  return on ? MCP_TOOLS : MCP_TOOLS.filter((t) => !ALDINE_TOOL_NAMES.has(t.name));
+}
+const connDeps = (run: Run, svc: Fetcher, vault: string, now?: () => number, later?: ConnDeps['later']): ConnDeps =>
+  ({ run, svc, site: SITE, seal: (o, p) => seal(vault, o, p), unseal: (o, c) => unseal(vault, o, c), now, later });
 // 结果原样交给调用方（含 Aldine 的 isError、structuredContent），不再包一层
 class RawResult { result: ToolResult; constructor(result: ToolResult) { this.result = result; } }
 async function aldineTool(run: Run, who: TokenWho, name: string, a: Record<string, any>, ext: McpExt): Promise<RawResult> {
@@ -3961,9 +3962,14 @@ async function aldineTool(run: Run, who: TokenWho, name: string, a: Record<strin
   try {
     if (!read && !who.can_write) throw refuseAgent('这个令牌是只读的，不能改 Aldine 的稿件。需要时请在中台另建一个可写的令牌');
     if (!(await aldineMcpOn(run, who.user_id))) throw refuseAgent(ALDINE_OFF);
+    // 改稿件的当场到库里核对令牌（tokenLogin 有两分钟缓存）；只读的照常走缓存
+    if (!read && !(await run(who.user_id, 'select public.aldine_token_can_write($1::text::uuid) as v', [who.token_id]))[0]?.v) {
+      tokenCacheClear();
+      throw refuseAgent('这个令牌已停用、到期或不再可写，这次没有执行');
+    }
     if (!ext.aldine) throw refuseAgent('正则还没有接上 Aldine');
     if (!ext.vault) throw refuseAgent('正则还没有配置加密口令，暂不能用 Aldine 写作工具');
-    const d = connDeps(run, ext.aldine, ext.vault, ext.now);
+    const d = connDeps(run, ext.aldine, ext.vault, ext.now, ext.later);
     // 本人的授权：没连接、已失效的给链接；快到期的在这里换新
     const own = (refused?: number) => aldineTokenFor(d, who.user_id, refused).catch((e: any) => {
       if (e instanceof AldineNotConnected) throw refuseAgent(notConnected(SITE, e.state === 'error'));
@@ -3973,7 +3979,8 @@ async function aldineTool(run: Run, who: TokenWho, name: string, a: Record<strin
     });
     const t = await own();
     const result = await callAldineTool({ svc: ext.aldine, site: SITE, token: t.token, renew: async () => (await own(t.version)).token, from: ext.from, now, deadline: t0 + ALDINE_TOTAL_MS, compileWaitMs: ext.compileWaitMs ?? ALDINE_MCP_WAIT_MS }, name, a);
-    await log(!result.isError, result.isError ? errorCode(result) : null);
+    const bad = resultFailed(result);
+    await log(!bad, bad ? errorCode(result) : null);
     return new RawResult(result);
   } catch (e: any) { await log(false, e instanceof AgentRefused ? e.message : errText(e)); throw e; }
 }
@@ -4188,7 +4195,7 @@ export async function mcp(req: Request, run0: Run, vault?: string, ext?: McpExt)
   if (msg.id === undefined) return new Response(null, { status: 202 });   // 通知，不需要回
   const done = (result: unknown) => json({ jsonrpc: '2.0', id: msg.id, result });
   if (msg.method === 'initialize') return done({ protocolVersion: MCP_VERSIONS.includes(msg.params?.protocolVersion) ? msg.params.protocolVersion : MCP_VERSIONS[0],
-    capabilities: { tools: {} }, serverInfo: { name: 'clain-portal', version: '1.0.0' }, instructions: MCP_HINT });
+    capabilities: { tools: {} }, serverInfo: { name: 'clain-portal', version: '1.0.0' }, instructions: MCP_HINT + ALDINE_HINT });
   if (msg.method === 'ping') return done({});
   if (msg.method === 'tools/list') return done({ tools: await mcpToolList(run, who.user_id, who.scope) });
   if (msg.method === 'tools/call') {
@@ -4562,7 +4569,7 @@ export default {
     }
     if (url.pathname === '/mcp') {
       const db = pgSession(env);
-      return mcp(req, db.run, env.VAULT_KEY, { secret: env.SESSION_SECRET, aldine: env.ALDINE, drive: driveOps(env, ctx) })
+      return mcp(req, db.run, env.VAULT_KEY, { secret: env.SESSION_SECRET, aldine: env.ALDINE, drive: driveOps(env, ctx), later: ctx ? (p) => ctx.waitUntil(p) : undefined })
         .catch((e) => { console.error(e); return json(rpcErr(null, -32603, '服务器错误'), 500); })
         .finally(() => db.end().catch(() => null));
     }
@@ -4615,10 +4622,12 @@ export default {
       if (url.pathname === '/auth/aldine/connect' || url.pathname === CONNECT_CALLBACK) {
         const start = url.pathname !== CONNECT_CALLBACK;
         const uid = (await session())?.uid ?? null;
+        // 从别的入口（内网地址、workers.dev）来的，先回到对外地址：同意页和回调都在那里，登录 Cookie 也要是那里的
+        if (start && url.host !== new URL(SITE).host && !url.searchParams.has('at')) return new Response(null, { status: 302, headers: { location: `${SITE}/auth/aldine/connect?at=1` } });
         if (!uid && start) return new Response(null, { status: 302, headers: { location: `/auth/feishu/login?to=${encodeURIComponent('/agent')}` } });
         const go = (location: string, cookie: string, age: number) => new Response(null, { status: 302, headers: { location, 'set-cookie': setCookie(CONNECT_COOKIE, cookie, age), 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
         const back = (msg: string) => go(`${appOrigin}/?aldine=${encodeURIComponent(msg)}#/agent`, '', 0);
-        if (!env.ALDINE || !env.VAULT_KEY) return back('正则还没有接上 Aldine，或没有配置加密口令');
+        if (!env.ALDINE || !env.VAULT_KEY) return back('not_ready');
         const d = connDeps(pgRun(env), env.ALDINE, env.VAULT_KEY);
         try {
           if (start) { const s = await connectStart(d, uid!); return go(s.location, s.cookie, CONNECT_TTL); }
@@ -4626,9 +4635,9 @@ export default {
             async (s) => { const v = await s.json<any>('/api/auth/me'); return typeof v?.user?.id === 'string' ? v.user.id : null; }));
           return back('ok');
         } catch (e: any) {
-          if (e instanceof ConnectRefused) return back(e.message);
+          if (e instanceof ConnectRefused) return back(e.code);
           console.error('连接 Aldine', e?.name, e?.status ?? e?.code ?? '');
-          return back('没有连接成功，请稍后再试');
+          return back('failed');
         }
       }
 
@@ -4913,7 +4922,8 @@ export default {
       // 接口目录：全部视图及其列、全部操作及其参数，供「智能体接入」页的接口文档使用。只有名称和类型，不含数据
       if (url.pathname === '/api/meta' && req.method === 'GET') {
         const cols = await pgRun(env)(uid, `select table_name as v, column_name as c, data_type as t from information_schema.columns where table_schema = 'api' order by table_name, ordinal_position`, []);
-        return json({ tools: (await mcpToolList(pgRun(env), uid)).map((t) => ({ name: t.name, description: t.description })),
+        return json({ tools: (await mcpToolList(pgRun(env), uid)).map((t) => { const s = t.inputSchema as { properties?: Record<string, unknown>; required?: readonly string[] };
+          return { name: t.name, description: t.description, params: Object.keys(s.properties ?? {}).map((name) => ({ name, required: !!s.required?.includes(name) })).sort((a, b) => Number(b.required) - Number(a.required)) }; }),
           views: [...VIEWS].sort().map((v) => ({ view: v, columns: cols.filter((x) => x.v === v).map((x) => `${x.c}:${x.t}`) })),
           actions: Object.entries(RPC).sort(([x], [y]) => x.localeCompare(y)).map(([k, spec]) => ({ action: k, params: spec.map(([n, t]) => `${n}:${t}`) })) }, 200, cors);
       }

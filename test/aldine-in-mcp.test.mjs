@@ -198,9 +198,15 @@ await T('连接：成员点了拒绝，不保存、仍未连接', async () => {
   assert.ok(outcome(r) && outcome(r) !== 'ok', `回到 ${r.headers.get('location')}`); assert.equal(fake.exchanges, 0); await noTokens(C);
 });
 await T('连接：state 不对或没有的、iss 不对的被拒，不去换令牌', async () => {
-  for (const [what, change] of [['state 不对', (s) => s.set('state', 'x'.repeat(32))], ['没有 state', (s) => s.delete('state')], ['iss 不对', (s) => s.set('iss', 'https://evil.example')]]) {
+  for (const [what, change] of [['state 不对', (s) => s.set('state', 'x'.repeat(32))], ['没有 state', (s) => s.delete('state')], ['iss 不对', (s) => s.set('iss', 'https://evil.example')], ['没有 iss', (s) => s.delete('iss')]]) {
     const b = await begin(C), to = new URL(await fake.consent(b.url, C.aldine)); change(to.searchParams);
     assert.notEqual(outcome(await back(C, to.toString(), b.cookies)), 'ok', what); assert.equal(fake.exchanges, 0, what); await noTokens(C, what); }
+});
+await T('连接：没成的只带回代号；从别的入口点的先回到对外地址，登录 Cookie 和回调都在那里', async () => {
+  const b = await begin(C), to = new URL(await fake.consent(b.url, C.aldine)); to.searchParams.set('state', 'x'.repeat(32));
+  assert.match(outcome(await back(C, to.toString(), b.cookies)), /^[a-z_]{2,20}$/);
+  const r = await worker.fetch(new Request('https://inner.example/auth/aldine/connect', { redirect: 'manual' }), env);
+  assert.equal(r.status, 302); assert.ok(r.headers.get('location').startsWith(`${SITE}${ROUTES.connect}`)); assert.equal(r.headers.get('set-cookie'), null);
 });
 await T('连接：丙发起的授权拿到乙的登录里用，两边都不存', async () => {
   const b = await begin(C), to = await fake.consent(b.url, C.aldine);
@@ -332,8 +338,11 @@ await T('四种结构化错误原样传回：stale_anchor、ambiguous_anchor、u
   const v = good(await call(rwA, 'aldine_project_structure', { project: 'projaaaa' })).contentVersion; good(await call(rwA, 'aldine_write_file', { ...file, content: 'Repeated sentence.\nRepeated sentence.\n' }));
   const same = async (code, args) => { const r = await call(rwA, 'aldine_edit_file', { ...file, ...args }); assert.equal(r.data?.error, code, r.text); assert.deepEqual(r.data, JSON.parse(JSON.stringify(fake.lastResult)), `${code} 与 Aldine 给的不一样`); };
   const before = fake.file('projaaaa', 'err.tex');
+  const [{ c: n0 }] = await q("select count(*)::int c from api_call where user_id = $1 and action like 'aldine_edit_file%' and not ok", [A.id]);
   await same('stale_anchor', { edits: [{ quote: 'words that are not there', replacement: 'x' }] }); await same('ambiguous_anchor', { edits: [{ quote: 'Repeated sentence.', replacement: 'x' }] }); await same('version_conflict', { base_version: v, edits: one });
   fake.editing = { ...file, editors: ['虚构乙'] }; await same('user_editing', { edits: one }); assert.equal(fake.file('projaaaa', 'err.tex'), before);
+  const bad = await q("select error from api_call where user_id = $1 and action like 'aldine_edit_file%' and not ok order by at desc, id desc", [A.id]);
+  assert.equal(bad.length - n0, 4, '没改成的要记成没办成'); assert.deepEqual(bad.slice(0, 4).map((x) => x.error).sort(), ['ambiguous_anchor', 'stale_anchor', 'user_editing', 'version_conflict']);
 });
 await T('Aldine 不通：正则自己的工具和 tools/list 照常，Aldine 工具说明原因，恢复后能用', async () => {
   fake.down = true; assert.ok((await list(rwA)).some((t) => t.name === 'aldine_read_file')); assert.equal(good(await call(rwA, 'whoami')).name, A.name); good(await call(rwA, 'list_views', { keyword: 'project' }));
@@ -369,6 +378,11 @@ await T('请求超限被拒，不发到 Aldine；返回超限不带回来', asyn
 await T('令牌停用后，同一个令牌（已复用的会话）立即失效', async () => {
   const t = await token(A); good(await call(t, 'aldine_read_file', P)); good(await call(t, 'call_action', { action: 'revoke_api_token', args: { id: t.id } }));
   const i = mark(), r = await call(t, 'aldine_read_file', P); assert.equal(r.status, 401); assert.equal(since(i).length, 0); good(await call(rwA, 'aldine_read_file', P), '本人的另一个令牌不受影响');
+});
+await T('写工具每次到库里核对令牌：停用、到期、改成只读的当即不能写', async () => {
+  for (const [what, sql] of [['停用', 'update api_token set revoked_at = now() where id = $1'], ['到期', "update api_token set expires_at = now() - interval '1 minute' where id = $1"], ['改成只读', 'update api_token set can_write = false where id = $1']]) {
+    const t = await token(A); good(await call(t, 'aldine_commit', { project: 'projaaaa', message: 'm' }), what); await q(sql, [t.id]);
+    const i = mark(); refused(await call(t, 'aldine_write_file', { ...P, content: 'x' }), null, what); assert.equal(since(i).length, 0, what); }
 });
 await T('总开关关掉：新工具不列出，调用说明原因，原有工具照常；打开后恢复', async () => {
   const set = async (value) => good(await call(rwDir, 'call_action', { action: 'set_rule_param', args: { key: SWITCH, value } }), `设 ${SWITCH}`);

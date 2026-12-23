@@ -55,13 +55,15 @@ export function Agent({ me }: { me: Me }) {
 
       <section className="card" id="aldine-mcp">
         <h3>{t('在 Aldine 里读写论文')}</h3>
+        <AldineConnect />
         <p className="hint">{t('智能体只接正则这一个 MCP，就能在 Aldine 里读写论文文件、提交、编译、查引用和标签、加参考文献、看和处理评论。工具名是 aldine_ 加原名，如 aldine_read_file、aldine_edit_file、aldine_compile；列项目用 aldine_projects。Aldine 的授权不能限定只读，所以删除项目和删除评论没有并入正则，要删请到 Aldine 网页上办。')}</p>
         {/* 接入步骤只写在这里，指南和手册都引到本节；做法变了整段替换 */}
-        <p className="hint">{t('接入步骤：先按上面的「接入方法」把智能体接到正则，再在本页点一次「连接 Aldine」，在 Aldine 的同意页点同意，就可以用了。不用自己建 Aldine 令牌，也不用加请求头。授权会自动续；30 天没有用过的，要重新点一次「连接 Aldine」。还没连接时调用这些工具，会提示去哪里连接。')}</p>
+        <p className="hint">{t('接入步骤：先按上面的「接入方法」把智能体接到正则，再在本页点一次「连接 Aldine」，在 Aldine 的同意页点同意，就可以用了。不用自己建 Aldine 令牌，也不用加请求头。授权会自动续；30 天没有用过的，要在本页点「重新连接」。还没连接时调用这些工具，会提示去哪里连接。')}</p>
+        <p className="hint">{t('在 Aldine 的同意页上可以选只开放哪些项目。这个选择只约束读写稿件的工具；交阶段稿、列项目、看提交记录走正则登录，不受它限制。')}</p>
         <p className="hint">{t('正则加密保存这份授权，只用来以本人身份办 Aldine 的事。本人随时可以断开；离开中心时，授权作废。')}</p>
         <p className="hint">{t('一律以本人的身份办，本人在 Aldine 看不到的项目这里也看不到。正则的只读令牌只能读，写和编译须用可写令牌。编译较久时先返回「还在编译」，智能体稍后再查。')}</p>
         <p className="hint">{t('署名：智能体代写的提交算在授权的本人头上，写稿奖励和研究单元推进照常计入。前提是 Aldine 里的显示名与正则里的姓名一致；不一致的，在研究单元主页页首的「本期推进」里点自己署名旁的「这是我」认领。')}</p>
-        <p className="hint">{t('研究单元负责人连接后，正则能自动建 Aldine 项目，并把研讨会质疑写成项目上的批注。项目的共享名单仍要在 Aldine 里手动加。')}</p>
+        <p className="hint">{t('研究单元负责人连接后，正则能自动建 Aldine 项目，并把研讨会质疑写成项目上的批注；还没连接的，这两件事先排队，正则提示一次，连接后接着办。项目的共享名单仍要在 Aldine 里手动加。')}{t('负责人连接后，研究单元收到的研讨会质疑会以他的身份写成 Aldine 批注，包括别人记入的。')}</p>
         <p className="hint">{t('正则只连中心的 Aldine（https://clain-finance.pages.dev/nas/aldine/ ）。在别处的 Aldine 写稿，正则读不到，不计研究单元推进和写稿奖励。')}</p>
         <p className="hint">{t('已经另接 Aldine MCP 的可以继续用，不必改；两边都接了会有两套同类工具，留一套即可。Aldine 出故障时，正则的其他工具照常。')}</p>
         <p className="hint">{t('项目记忆文件：每个 Aldine 项目可以有四个，FINDINGS.md 记已确立的发现，DECISIONS.md 记人作的决定和理由，TASKS.md 记未完成的事和负责人，RESULTS.md 记图表和数字由哪个脚本得出。智能体开工前先读，只追加，不改别人写的；项目里没有的，除非使用者要求，不要新建。')}</p>
@@ -100,7 +102,7 @@ export function Agent({ me }: { me: Me }) {
           <thead><tr><th style={{ width: '16%' }}>{t('工具')}</th><th>{t('用途')}</th><th style={{ width: '34%' }}>{t('参数')}</th></tr></thead>
           <tbody>
             {(meta?.tools ?? []).map((tv) => <tr key={tv.name}><td><code>{tv.name}</code></td><td className="wrap">{tv.description}</td>
-              <td className="wrap"><code>{({ whoami: t('无'), list_views: t('keyword（可省略）'), read_view: t('view，filters（可省略），limit（可省略）'), list_actions: t('keyword（可省略）'), call_action: t('action，args'), set_unit_key: t('project，key，hint（可省略）'), aldine_projects: t('无'), aldine_snapshot: t('project，aldine，kind、title、note、authors、session、since（可省略）'), aldine_changes: t('aldine，from，to，unit（可省略）'), upload_snapshot_pdf: t('project，name，content_base64，title（可省略）'), upload_pitch_material: t('pitch，name，content_base64'), file_link: t('kind，id'), research_units: t('status、recruiting、mine、missing、topic（均可省略）') } as Record<string, string>)[tv.name] ?? ''}</code></td></tr>)}
+              <td className="wrap"><code>{tv.params.map((p) => p.required ? p.name : t('{0}（可省略）', { 0: p.name })).join(t('，')) || t('无')}</code></td></tr>)}
           </tbody>
         </table></div>
         <p className="hint">{tn('示例：读本人能看到的课题，{0}；登记本期时间去向，{1}。', { 0: <code>{'read_view {"view": "project", "filters": {"active": "true"}, "limit": 50}'}</code>, 1: <code>{'call_action {"action": "save_time_log", "args": {"period": "2026-11-23", "items": [{"project_id": "…", "percent": 60}]}}'}</code> })}</p>

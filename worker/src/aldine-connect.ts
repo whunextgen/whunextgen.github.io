@@ -19,6 +19,7 @@ export type ConnDeps = {
   seal: (owner: string, plain: string) => Promise<string>;
   unseal: (owner: string, cipher: string) => Promise<string>;
   now?: () => number; sleep?: (ms: number) => Promise<void>;
+  later?: (p: Promise<unknown>) => void;    // ctx.waitUntil：来访断开了也把这件事办完
 };
 export const CONNECT_CALLBACK = '/auth/aldine/callback';
 export const CONNECT_COOKIE = 'fp_aldine';
@@ -34,8 +35,9 @@ export class AldineNotConnected extends Error {
   state: 'none' | 'error';
   constructor(state: 'none' | 'error') { super(state === 'none' ? '还没有连接 Aldine' : 'Aldine 的授权已失效'); this.name = 'AldineNotConnected'; this.state = state; }
 }
-// 给成员看的授权失败原因
-export class ConnectRefused extends Error { constructor(m: string) { super(m); this.name = 'ConnectRefused'; } }
+// 授权没成。只带代号回页面，文字在 web/src/aldine-connect.tsx 对照
+export type ConnectCode = 'state' | 'used' | 'user' | 'issuer' | 'denied' | 'no_code' | 'no_token' | 'no_account' | 'other_account' | 'closed' | 'not_ready' | 'failed';
+export class ConnectRefused extends Error { code: ConnectCode; constructor(code: ConnectCode) { super(code); this.name = 'ConnectRefused'; this.code = code; } }
 
 type OAuthReply = { status: number; body: any };
 async function call(d: ConnDeps, path: string, init: { method?: string; headers?: Record<string, string>; body?: string }): Promise<OAuthReply> {
@@ -50,6 +52,12 @@ const form = (d: ConnDeps, path: string, p: Record<string, string>) =>
   call(d, path, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(p).toString() });
 const redirectUri = (d: ConnDeps) => `${d.site}${CONNECT_CALLBACK}`;
 const revoke = async (d: ConnDeps, token: string) => (await form(d, '/oauth/revoke', { token })).status === 200;
+// 拿到了却不用的令牌：当场作废；没通的加密排进 aldine_revoke，由定时任务再试
+async function discard(d: ConnDeps, uid: string, token: string) {
+  if (await revoke(d, token).catch(() => false)) return;
+  await d.run(null, 'select public.aldine_revoke_add($1::text::uuid, $2::text)', [uid, await d.seal(ownerOf(uid), token)]).catch((e) => console.error('排作废 Aldine 授权', e?.name));
+}
+const pause = (d: ConnDeps, ms: number) => d.sleep ? d.sleep(ms) : new Promise<void>((r) => setTimeout(r, ms));
 
 // ---------- 授权 ----------
 const b64u = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -66,7 +74,7 @@ async function clientId(d: ConnDeps, params: (id: string) => URLSearchParams): P
   }
   const r = await call(d, '/oauth/register', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
     client_name: CLIENT_NAME, redirect_uris: [redirectUri(d)], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none' }) });
-  if (r.status === 403) throw new ConnectRefused('Aldine 没有开放应用登记，请联系中心负责人');
+  if (r.status === 403) throw new ConnectRefused('closed');
   const id = r.body?.client_id;
   if (r.status !== 201 || typeof id !== 'string' || !id) throw new AldineError(`Aldine 登记应用返回 ${r.status}`, r.status);
   await d.run(null, 'select public.aldine_client_set($1::text)', [id]);
@@ -85,28 +93,28 @@ export async function connectStart(d: ConnDeps, uid: string): Promise<{ location
 // 回来：都对上了才存。ssoAccount 返回这个人经正则单点登录的 Aldine 账号编号
 export async function connectFinish(d: ConnDeps, uid: string | null, cookie: string | undefined, q: URLSearchParams, ssoAccount: (uid: string) => Promise<string | null>): Promise<void> {
   const c = cookie ? await d.unseal('aldine_connect', cookie).then((x) => JSON.parse(x)).catch(() => null) : null;
-  if (!c || c.exp < nowOf(d) || !q.get('state') || q.get('state') !== c.state) throw new ConnectRefused('授权状态无效或已过期，请重新点「连接 Aldine」');
-  if (!uid || uid !== c.uid) throw new ConnectRefused('发起授权的不是现在登录的人，请重新点「连接 Aldine」');
-  if (q.get('iss') && q.get('iss') !== `${d.site}/nas/aldine`) throw new ConnectRefused('授权不是 Aldine 发来的，没有连接');
-  if (q.get('error')) throw new ConnectRefused(q.get('error') === 'access_denied' ? '你在 Aldine 上没有同意，没有连接' : 'Aldine 没有给出授权，请重新点「连接 Aldine」');
+  if (!c || c.exp < nowOf(d) || !q.get('state') || q.get('state') !== c.state) throw new ConnectRefused('state');
+  if (!uid || uid !== c.uid) throw new ConnectRefused('user');
+  if (q.get('iss') !== `${d.site}/nas/aldine`) throw new ConnectRefused('issuer');
+  if (q.get('error')) throw new ConnectRefused(q.get('error') === 'access_denied' ? 'denied' : 'no_code');
   const code = q.get('code');
-  if (!code) throw new ConnectRefused('Aldine 没有给出授权，请重新点「连接 Aldine」');
+  if (!code) throw new ConnectRefused('no_code');
   // 同一次回调只办一次（刷新页面、几乎同时到的两次）
   const [first] = await d.run(null, 'select public.aldine_state_use($1::text) as ok', [await challenge(c.state)]);
-  if (!first?.ok) throw new ConnectRefused('这次授权已经用过了。没有显示已连接的，请重新点「连接 Aldine」');
+  if (!first?.ok) throw new ConnectRefused('used');
   const t = await form(d, '/oauth/token', { grant_type: 'authorization_code', code, client_id: c.id, redirect_uri: redirectUri(d), code_verifier: c.verifier });
   const tok = tokens(t, nowOf(d));
-  if (!tok) throw new ConnectRefused('Aldine 没有给出令牌，请重新点「连接 Aldine」');
+  if (!tok) throw new ConnectRefused('no_token');
   try {
     const me = await call(d, '/api/auth/me', { headers: { authorization: `Bearer ${tok.access}` } });
     const got = me.status === 200 && typeof me.body?.user?.id === 'string' ? me.body.user.id as string : null;
     const own = await ssoAccount(uid);
-    if (!got || !own) throw new ConnectRefused('读不到 Aldine 账号，没有连接，请稍后再试');
-    if (got !== own) throw new ConnectRefused('Aldine 上登录的是另一个账号，没有连接。请在 Aldine 退出，用正则登录后再点「连接 Aldine」');
+    if (!got || !own) throw new ConnectRefused('no_account');
+    if (got !== own) throw new ConnectRefused('other_account');
     const aad = ownerOf(uid);
     await d.run(null, 'select public.aldine_connection_set($1::text::uuid, $2::text, $3::text, $4::text, $5::text, $6::text::timestamptz, $7::text::timestamptz)',
       [uid, got, c.id, await d.seal(aad, tok.access), await d.seal(aad, tok.refresh), tok.accessExp, tok.refreshExp]);
-  } catch (e) { await revoke(d, tok.refresh).catch(() => false); throw e; }
+  } catch (e) { await discard(d, uid, tok.refresh); throw e; }
 }
 
 function tokens(r: OAuthReply, now: number): { access: string; refresh: string; accessExp: string; refreshExp: string } | null {
@@ -119,7 +127,6 @@ function tokens(r: OAuthReply, now: number): { access: string; refresh: string; 
 // ---------- 取用 ----------
 // 成员的 Aldine 令牌只从这里取。refused 是 Aldine 刚退回来的那一版：换新了再给
 export async function aldineTokenFor(d: ConnDeps, uid: string, refused?: number): Promise<{ token: string; version: number }> {
-  const sleep = d.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const own = ownerOf(uid);
   // 解不开的（换过 VAULT_KEY）按失效说，请他重新连接；不删密文，口令改回来仍能用
   const open = (c: string) => d.unseal(own, c).catch(() => { throw new AldineNotConnected('error'); });
@@ -135,32 +142,48 @@ export async function aldineTokenFor(d: ConnDeps, uid: string, refused?: number)
     const [l] = await d.run(null, 'select public.aldine_connection_lock($1::text::uuid, $2::int) as ok', [uid, version]);
     if (l?.ok) {
       const refresh = await open(g.refresh_cipher);
-      let r: OAuthReply;
-      try { r = await form(d, '/oauth/token', { grant_type: 'refresh_token', refresh_token: refresh, client_id: g.client_id }); }
-      catch (e) {
-        await fail('换新令牌时 Aldine 没有响应', false);
-        if (usable) return { token: await open(g.access_cipher), version };
-        throw e;
-      }
-      const tok = tokens(r, nowOf(d));
-      if (tok) {
-        const [s] = await d.run(null, 'select public.aldine_connection_refreshed($1::text::uuid, $2::int, $3::text, $4::text, $5::text::timestamptz, $6::text::timestamptz) as ok',
-          [uid, version, await d.seal(own, tok.access), await d.seal(own, tok.refresh), tok.accessExp, tok.refreshExp]);
-        if (s?.ok) return { token: tok.access, version: version + 1 };
-        // 换新期间断开了、停用了：新拿到的也作废
-        await revoke(d, tok.refresh).catch(() => false);
+      // 换新加存库是一件事：Aldine 一换，旧的就作废了，来访断开也要存下来
+      const job = (async (): Promise<{ token: string; version: number } | null> => {
+        let r: OAuthReply;
+        try { r = await form(d, '/oauth/token', { grant_type: 'refresh_token', refresh_token: refresh, client_id: g.client_id }); }
+        catch (e) { await fail('换新令牌时 Aldine 没有响应', false); throw e; }
+        const tok = tokens(r, nowOf(d));
+        if (!tok) {
+          const dead = r.status >= 400 && r.status < 500 && ['invalid_grant', 'invalid_client', 'unauthorized_client'].includes(r.body?.error);
+          await fail(dead ? 'Aldine 不再承认这次授权' : `换新令牌时 Aldine 返回 ${r.status}`, dead);
+          if (dead) throw new AldineNotConnected('error');
+          return null;
+        }
+        const row = [uid, version, await d.seal(own, tok.access), await d.seal(own, tok.refresh), tok.accessExp, tok.refreshExp];
+        for (let i = 0; ; i++) {
+          try {
+            const [s] = await d.run(null, 'select public.aldine_connection_refreshed($1::text::uuid, $2::int, $3::text, $4::text, $5::text::timestamptz, $6::text::timestamptz) as ok', row);
+            if (s?.ok) return { token: tok.access, version: version + 1 };
+            break;
+          } catch (e: any) {
+            console.error('存换新的 Aldine 授权', e?.name, e?.code ?? '');
+            if (i >= 3) { await discard(d, uid, tok.refresh); throw e; }
+            await pause(d, 300 * 2 ** i);
+          }
+        }
+        // 上一次其实存进去了、只是没收到回话的，库里已是这一版；否则是换新期间断开了、停用了，新拿到的也作废
+        const [cur] = await d.run(null, 'select * from public.aldine_connection_get($1::text::uuid)', [uid]);
+        if (cur && Number(cur.version) === version + 1 && cur.refresh_cipher === row[3]) return { token: tok.access, version: version + 1 };
+        await discard(d, uid, tok.refresh);
         throw new AldineNotConnected('none');
-      }
-      const dead = r.status >= 400 && r.status < 500 && ['invalid_grant', 'invalid_client', 'unauthorized_client'].includes(r.body?.error);
-      await fail(dead ? 'Aldine 不再承认这次授权' : `换新令牌时 Aldine 返回 ${r.status}`, dead);
-      if (dead) throw new AldineNotConnected('error');
+      })();
+      d.later?.(job.catch(() => null));
+      try {
+        const got = await job;
+        if (got) return got;
+      } catch (e) { if (e instanceof AldineNotConnected || !usable) throw e; }
       if (usable) return { token: await open(g.access_cipher), version };
-      throw new AldineError(`换新令牌时 Aldine 返回 ${r.status}`, r.status);
+      throw new AldineError('换新令牌时 Aldine 没有办成', 502);
     }
     // 另一路正在换：旧的还能用就先用，否则等它换好
     if (usable) return { token: await open(g.access_cipher), version };
     if (waited >= WAIT_MS) throw new AldineTimeout();
-    await sleep(400);
+    await pause(d, 400);
   }
 }
 
@@ -168,10 +191,11 @@ export async function aldineTokenFor(d: ConnDeps, uid: string, refused?: number)
 export async function aldineRevokePending(d: ConnDeps, uid: string | null = null): Promise<number> {
   let n = 0;
   for (const r of await d.run(null, 'select * from public.aldine_revoke_take($1::text::uuid)', [uid])) {
-    try {
-      const token = await d.unseal(ownerOf(r.user_id), r.cipher).catch(() => null);   // 解不开的（换过 VAULT_KEY）作废不了，不再留
-      if (token === null || await revoke(d, token)) { await d.run(null, 'select public.aldine_revoke_done($1::text::bigint)', [String(r.id)]); n++; }
-    } catch { /* 下一轮再试 */ }
+    const failed = (why: string) => { console.error('作废 Aldine 授权', r.id, why); return d.run(null, 'select public.aldine_revoke_failed($1::text::bigint, $2::text)', [String(r.id), why]).catch(() => null); };
+    let token: string;
+    try { token = await d.unseal(ownerOf(r.user_id), r.cipher); } catch { await failed('密文解不开，可能换过 VAULT_KEY'); continue; }
+    if (await revoke(d, token).catch(() => false)) { await d.run(null, 'select public.aldine_revoke_done($1::text::bigint)', [String(r.id)]); n++; }
+    else await failed('Aldine 没有响应');
   }
   return n;
 }

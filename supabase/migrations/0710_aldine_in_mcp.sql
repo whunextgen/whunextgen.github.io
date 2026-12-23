@@ -54,6 +54,7 @@ create table if not exists aldine_revoke (
   cipher     text not null,
   tries      int not null default 0,
   tried_at   timestamptz,
+  last_error text check (length(last_error) <= 300),
   created_at timestamptz not null default now()
 );
 select seal('aldine_revoke');
@@ -196,6 +197,26 @@ begin
                    order by x.id limit 20 for update skip locked)
     returning r.id, r.user_id, r.cipher;
 end $$;
+-- 没通、解不开的：留着，记下原因，满 31 天才删
+create or replace function aldine_revoke_failed(p_id bigint, p_error text) returns void language plpgsql security definer set search_path = public as $$
+begin
+  perform aldine_system_only();
+  update aldine_revoke set last_error = left(p_error, 300) where id = p_id;
+end $$;
+-- 拿到了却没有存成连接的令牌：当场作废不了的也排进来
+create or replace function aldine_revoke_add(p_user uuid, p_cipher text) returns void language plpgsql security definer set search_path = public as $$
+begin
+  perform aldine_system_only();
+  insert into aldine_revoke (user_id, cipher) values (p_user, p_cipher);
+  perform due_wake('aldineSync');
+end $$;
+-- 改稿件之前当场核对正则令牌：没停用、没到期、可写，持有人在岗且登录版本没变（条件同 api_token_login_n），不走接口层的缓存
+create or replace function aldine_token_can_write(p_token uuid) returns boolean language plpgsql stable security definer set search_path = public as $$
+begin
+  return exists (select 1 from api_token t join app_user u on u.id = t.user_id
+    where t.id = p_token and t.user_id = app_uid() and t.can_write and coalesce(t.scope, 'full') = 'full' and t.revoked_at is null and t.expires_at > now()
+      and u.active and u.session_version = coalesce(t.user_version, u.session_version));
+end $$;
 create or replace function aldine_revoke_done(p_id bigint) returns void language plpgsql security definer set search_path = public as $$
 begin
   perform aldine_system_only();
@@ -271,4 +292,4 @@ revoke all on function trg_aldine_connection_gone(), trg_aldine_user_off(), aldi
 select expose('aldine_mcp_on()', 'aldine_client_get()', 'aldine_client_set(text)', 'aldine_state_use(text)',
   'aldine_connection_set(uuid, text, text, text, text, timestamptz, timestamptz)', 'aldine_connection_get(uuid)', 'aldine_connection_lock(uuid, int)',
   'aldine_connection_refreshed(uuid, int, text, text, timestamptz, timestamptz)', 'aldine_connection_failed(uuid, int, text, boolean)',
-  'aldine_connection_status()', 'aldine_connection_drop()', 'aldine_revoke_take(uuid)', 'aldine_revoke_done(bigint)');
+  'aldine_connection_status()', 'aldine_connection_drop()', 'aldine_revoke_take(uuid)', 'aldine_revoke_done(bigint)', 'aldine_revoke_failed(bigint, text)', 'aldine_revoke_add(uuid, text)', 'aldine_token_can_write(uuid)');
