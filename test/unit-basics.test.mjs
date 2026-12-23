@@ -63,19 +63,9 @@ const pv = async (uid, id) => (await call(uid, 'select unit_status, recruiting, 
 assert.deepEqual(await pv(A, unit), { unit_status: 'active', recruiting: true, aldine_main: 'demomain02', repo_url: 'https://github.com/demo/repo', target_venue: null, can_edit_basics: true, can_manage_unit: false }); n++;
 assert.deepEqual([(await pv(P, unit)).can_manage_unit, (await pv(D, unit)).can_manage_unit, (await pv(X, unit)).can_edit_basics], [true, true, false]); n++;
 
-// ---------- 四、在招募：负责人或中心负责人开关；关上的不收新的意向，旁人在双选里看不到 ----------
-await raises(/负责人或中心负责人/, () => call(A, 'select set_unit_recruiting($1,false)', [unit]));
-await call(P, 'select set_unit_recruiting($1,false)', [unit]);
-assert.equal((await row(unit)).recruiting, false); n++;
-await raises(/现在不招募/, () => call(X, "select express_interest($1,'虚构的兴趣')", [unit]));
-const rec = async (uid) => (await call(uid, 'select id, recruiting from api.recruit')).filter((r) => r.id === unit);
-assert.equal((await rec(X)).length, 0); n++;
-assert.deepEqual((await rec(P)).map((r) => r.recruiting), [false]); n++;                        // 负责人照样看得到（处理已有的意向、开试做期）
-assert.equal((await rec(A)).length, 1); n++;
-assert.equal((await call(X, 'select recruiting from api.recruit where id = $1', [topic]))[0].recruiting, true); n++;   // 课题照旧
-await call(D, 'select set_unit_recruiting($1,true)', [unit]);
-assert.ok(await call(X, "select express_interest($1,'虚构的兴趣')", [unit])); n++;
-assert.equal((await rec(X)).length, 1); n++;
+// ---------- 四、在招募开关停办（0714） ----------
+for (const u of [A, P, D]) await raises(/双选已取消/, () => call(u, 'select set_unit_recruiting($1,false)', [unit]));
+await raises(/双选已取消/, () => call(X, "select express_interest($1,'虚构的兴趣')", [unit]));
 
 // ---------- 五、结束：负责人或中心负责人；申请中的不用结束；结束即停用，不再催交、不进本期分母 ----------
 const bw = async () => (await call(P, 'select project_id from api.biweekly_status')).map((r) => r.project_id);
@@ -85,7 +75,6 @@ await raises(/申请中/, () => call(Q, 'select end_unit($1)', [applying]));
 await call(P, 'select end_unit($1)', [unit2]);
 assert.deepEqual([(await row(unit2)).unit_status, (await row(unit2)).active], ['ended', false]); n++;
 await raises(/已经结束/, () => call(P, 'select end_unit($1)', [unit2]));
-await raises(/已结束/, () => call(P, 'select set_unit_recruiting($1,true)', [unit2]));
 await raises(/已结束/, () => basic(P, 'target_venue', 'ACL', unit2));
 assert.ok(!(await bw()).includes(unit2)); n++;                                                    // 双周表登记情况、首页待办
 assert.ok(!(await call(P, 'select project_id from api.unit_status')).some((r) => r.project_id === unit2)); n++;   // 停滞

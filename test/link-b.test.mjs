@@ -39,8 +39,8 @@ const ob = await one('select * from hr_onboarding where person_id=$1', [P]);
 assert.ok(ob && ob.owner_id === H && ob.stage === 'notification', '建档后自动发起入职，经办人为办理的人事'); n++;
 assert.ok(await one("select 1 from hr_work_item where object_kind='onboarding' and object_id=$1 and text='通知录用结果' and state='open'", [ob.id]), '入职首个经办事项'); n++;
 const tk = await one('select t.* from admission a join task t on t.id=a.unit_task_id where a.id=$1', [adm]);
-assert.ok(tk && tk.assignee === U && tk.status === 'open' && /开始试做或加入名单/.test(tk.title), '单元负责人收到任务'); n++;
-assert.ok((await msgs(U)).some((m) => /拟加入你负责的研究单元「虚构研究单元」/.test(m)), '单元负责人收到私信'); n++;
+assert.ok(tk && tk.assignee === D && tk.status === 'open' && /安排到研究单元/.test(tk.title), '中心负责人收到任务（0714）'); n++;
+assert.ok((await msgs(D)).some((m) => /拟加入研究单元「虚构研究单元」/.test(m)), '中心负责人收到私信'); n++;
 assert.deepEqual((await q("select system, action from person_ext_request where person_id=$1 and state='pending' order by system", [P])).map((r) => `${r.system}:${r.action}`), ['aldine:invite', 'website:add'], '排队 Aldine 邀请和网站人员条目'); n++;
 const joined = await one("select * from object_event where obj_kind='person' and obj_id=$1 and event='joined'", [P]);
 assert.ok(joined && joined.data.unit_id === unit && joined.data.onboarding_id === ob.id, 'person.joined 带拟加入的单元和入职办理'); n++;
@@ -49,7 +49,7 @@ assert.ok(await one("select 1 from object_event where obj_kind='onboarding' and 
 const nu = (await one("insert into app_user(name,role,feishu_open_id) values('虚构新人甲','member','ou_demo_b_new') returning id")).id;
 await q('update person set user_id=$1 where id=$2', [nu, P]);
 await q("insert into project_member(project_id,user_id,person_id,joined_on) values($1,$2,$3,'2026-12-10')", [unit, nu, P]);
-assert.equal((await one('select status from task where id=$1', [tk.id])).status, 'done', '进名单后单元负责人的任务自动办结'); n++;
+assert.equal((await one('select status from task where id=$1', [tk.id])).status, 'done', '进名单后任务自动办结'); n++;
 await q("select person_ext_done(id,true,'虚构：已邀请') from person_ext_request where person_id=$1 and system='aldine'", [P]);
 assert.equal((await one("select state from person_ext_request where person_id=$1 and system='aldine'", [P])).state, 'done', '外部同步回写'); n++;
 

@@ -106,11 +106,11 @@ assert.equal((await one("select fails from cron_step where step = 'siteChangeSyn
 await q("delete from due_job where kind = 'siteChangeSync'");
 
 // ---------- 八、日任务：到点办一次，办成才算 ----------
-await q("update cron_slot set bj_hour = 0, last_day = null where name = 'trial_tick'");
+await q("update cron_slot set bj_hour = 0, last_day = null where name = 'join_tick'");
 r = await run();
-assert.ok(r.ran.includes('trial_tick')); n++;
+assert.ok(r.ran.includes('join_tick')); n++;
 r = await run();
-assert.ok(!r.ran.includes('trial_tick'), '一天一次'); n++;
+assert.ok(!r.ran.includes('join_tick'), '一天一次'); n++;
 await q("update cron_slot set bj_hour = 0, last_day = null where name = 'arxivSync'");
 r = await run();
 assert.ok(r.wake.includes('arxivSync'), 'worker 的日任务'); n++;

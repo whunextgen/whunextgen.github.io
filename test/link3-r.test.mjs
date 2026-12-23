@@ -98,19 +98,7 @@ const mk = async (start, end, due) => (await one(
   "insert into trial(project_id,user_id,person_id,mentor_id,start_on,end_on,task_title,task_detail,task_due) values($1,$2,$3,$4,$5,$6,'虚构小任务','虚构交付',$7) returning id",
   [U2, IN, await pid(IN), MT, start, end, due])).id;
 const TR1 = await mk('2026-12-30', '2027-01-29', '2027-01-08');
-t = (await todos(IN, 'trial_member')).filter((r) => r.obj_id === TR1);
-ok(t.length === 1 && /试做首个小任务：「DEMO-R-2」的「虚构小任务」/.test(t[0].title), '本人：首个小任务');
-ok((await todos(MT, 'trial_guide')).some((r) => r.obj_id === TR1), '指导人：跟进');
-await q("update trial set mid_at=now(), mid_note='虚构进展' where id=$1", [TR1]);
-eq((await todos(IN, 'trial_member')).filter((r) => r.obj_id === TR1).length, 0, '交了进展、未到三周的，本人暂无待办');
-ok((await todos(MT, 'trial_feedback')).some((r) => r.obj_id === TR1) && !(await todos(MT, 'trial_guide')).some((r) => r.obj_id === TR1), '指导人：待反馈');
-await q('update trial set status=$2 where id=$1', [TR1, 'done']);
-const TR2 = await mk('2026-12-10', '2027-01-09', '2026-12-20');
-t = (await todos(IN, 'trial_member')).filter((r) => r.obj_id === TR2);
-ok(t.length === 1 && /试做期满交付/.test(t[0].title), '满三周：本人交期满交付');
-await q("update trial set final_at=now(), final_note='虚构交付' where id=$1", [TR2]);
-ok((await todos(MT, 'trial_conclude')).some((r) => r.obj_id === TR2) && (await todos(IN, 'trial_member')).length === 0, '交了就转指导人给结论');
-eq((await one("select tag from todo_kind where kind='trial_conclude'")).tag, '待结论', '试做期满待结论也上每日卡片');
+eq((await q("select 1 from my_todo_all where kind like 'trial%'")).length, 0, '试做取消后不再进任何人的待办（0714）'); ok(TR1);
 
 // ---------- 四、阶段稿报告：散会后待结束讨论；结束、挂回记事件；场次取消改挂下一场 ----------
 const SEM = (await one('select code from seminar order by code limit 1')).code;
@@ -138,24 +126,9 @@ await q("update meeting_session set status='cancelled' where id=$1", [m2]);
 eq((await one('select session_id from snapshot_pitch where id=$1', [px2])).session_id, null, '没有下一场的先空着');
 ok(await said(IN2, /还没有排出下一场/), '如实告诉');
 
-// ---------- 五、双选提醒带对象；关上在招募关闭意向 ----------
+// ---------- 五、双选取消（0714）：提醒和开关停办 ----------
 const U3 = await mkUnit('DEMO-R-3');
-const it = (await one("insert into recruit_interest(project_id,user_id,person_id,note) values($1,$2,$3,'虚构意向') returning id", [U3, IN2, await pid(IN2)])).id;
-await call(HR, 'select send_selection_reminders()');
-const ob = await one("select obj_kind, obj_id, payload from feishu_outbox where user_id=$1 and payload->>'selection_reminder'='contact'", [IN2]);
-eq([ob.obj_kind, ob.obj_id], ['interest', it], '表达过意向的：卡片挂意向编号');
-const obo = await one("select obj_kind, obj_id from feishu_outbox where user_id=$1 and payload->>'selection_reminder'='owner'", [P]);
-eq([obo.obj_kind, obo.obj_id], ['interest', it], '负责人：挂收到的意向');
-const obi = await one("select obj_kind, obj_id from feishu_outbox where user_id=$1 and payload->>'selection_reminder'='apply'", [IN]);
-eq([obi.obj_kind, obi.obj_id], ['person', await pid(IN)], '还没有意向的：挂人员档案');
-await call(P, 'select set_unit_recruiting($1,false)', [U3]);
-eq((await one('select status from recruit_interest where id=$1', [it])).status, 'closed', '关上在招募，意向随之关闭');
-ok(await said(IN2, /意向关闭：研究单元「DEMO-R-3」已关上招募/) && await events('unit', U3, 'recruiting_changed') === 1, '本人收到，记事件');
-await call(P, 'select set_unit_recruiting($1,true)', [U3]);
-const it2 = (await one("insert into recruit_interest(project_id,user_id,person_id,note) values($1,$2,$3,'虚构意向二') returning id", [U3, IN, await pid(IN)])).id;
-await call(D, 'select set_unit_recruiting($1,false)', [U3]);
-ok(await said(P, /在招募已由 虚构中心负责人 关上，开着的 1 条意向随之关闭/), '别人关上的，负责人知道');
-eq((await one('select status from recruit_interest where id=$1', [it2])).status, 'closed');
+for (const [who, s, p] of [[HR, 'select send_selection_reminders()', []], [P, 'select set_unit_recruiting($1,false)', [U3]]]) { let e; try { await call(who, s, p); } catch (x) { e = x; } assert.match(e?.message ?? '', /双选已取消/); n++; }
 
 // ---------- 六、ARR 担保挂投稿；录用后待交录用稿；成果等级挂到论文 ----------
 await q("insert into arr_cycle(name) values('虚构轮')");
@@ -207,7 +180,7 @@ eq((await one('select status from assessment where id=$1', [asx])).status, 'with
 ok(await said(MT, /虚构实习 已离开中心，Assistant 晋升随之撤回，你不用再考核/), '考核人收到');
 
 // ---------- 九、每类新待办都有标签，上每日卡片 ----------
-for (const k of ['director_decide', 'tier_detail', 'unit_key_setup', 'unit_stalled', 'biweekly_task_failed', 'trial_member', 'trial_feedback', 'pitch_close', 'accept_final'])
+for (const k of ['director_decide', 'tier_detail', 'unit_key_setup', 'unit_stalled', 'biweekly_task_failed', 'director_talk', 'fixed_check', 'pitch_close', 'accept_final'])
   ok((await one('select daily from todo_kind where kind=$1', [k]))?.daily, `${k} 有每日卡片写法`);
 
 console.log(`link3-r: ${n} assertions passed`);

@@ -106,16 +106,16 @@ const Off = (await q("insert into person(name,status,rank,feishu_union_id) value
 const OffR = (await q("insert into person(name,status,rank) values('虚构未登录研究员','active','researcher') returning id"))[0].id;
 
 // 没账号的档案进名单；旧的账号参数照用；没有档案的账号报清楚的错
-await call(L, 'select add_project_member($1,$2)', [U, Off]);
-await call(L, 'select add_project_member($1,$2)', [U, A]);
+await call(Dir, 'select add_project_member($1,$2)', [U, Off]);
+await call(Dir, 'select add_project_member($1,$2)', [U, A]);
 const pm = await call(L, 'select person_id, user_id, user_name, person_name, linked from api.project_member where project_id = $1 and left_on is null order by person_name', [U]);
 okn(pm.length === 2 && pm.some((r) => r.person_id === Off && r.user_id === null && r.person_name === '虚构未登录' && r.linked === false), '没登录过的人按档案进了名单');
 okn(pm.some((r) => r.user_id === A && r.user_name === '虚构成员甲' && r.linked === true), '按账号加的，名单上挂到其档案');
 okn((await q('select person_id from project_member where user_id = $1', [A]))[0].person_id === await personOf(A), '账号参数换成了档案');
-await raises(/此人还没有人员档案，请人事先建档/, () => call(L, 'select add_project_member($1,$2)', [U, NoRec]));
-await raises(/人员不存在/, () => call(L, 'select add_project_member($1,$2)', [U, '00000000-0000-0000-0000-000000000000']));
+await raises(/此人还没有人员档案，请人事先建档/, () => call(Dir, 'select add_project_member($1,$2)', [U, NoRec]));
+await raises(/人员不存在/, () => call(Dir, 'select add_project_member($1,$2)', [U, '00000000-0000-0000-0000-000000000000']));
 const pidA = await personOf(A);
-await raises(/该用户已在名单内/, () => call(L, 'select add_project_member($1,$2)', [U, pidA]));   // 同一人按账号、按档案都算一个
+await raises(/该用户已在名单内/, () => call(Dir, 'select add_project_member($1,$2)', [U, pidA]));   // 同一人按账号、按档案都算一个
 await raises(/此人还没有人员档案/, () => q("insert into project_member(project_id,user_id,joined_on) values($1,$2,'2026-12-01')", [U, NoRec]));  // 直接写表也拦
 okn((await call(X, 'select count(*)::int c from api.person_pick where id = $1 and linked = false', [Off]))[0].c === 1, '选人列表含没登录过的在岗人员，标为未登录');
 okn((await call(X, 'select count(*)::int c from api.person_pick where user_id = $1', [NoRec]))[0].c === 0, '没有档案的账号不在选人列表');
@@ -151,33 +151,14 @@ okn((await call(OrgU, "select is_organizer('fin') v"))[0].v === true && (await c
 // 试做：按档案开；本人以外的人提交不了没账号的人的试做；转正自动进名单（已在名单的不重复）
 const Off2 = (await q("insert into person(name,status,rank) values('虚构未登录二','active','intern') returning id"))[0].id;
 const OffM = (await q("insert into person(name,status,rank) values('虚构未登录指导人','active','researcher') returning id"))[0].id;
-await raises(/指导人还没有登录过中台/, () => call(L, "select start_trial($1,$2,$3,app_today()+30,'虚构任务','虚构交付',app_today()+10,true)", [U, Off2, OffM]));
-const TR1 = (await call(L, "select start_trial($1,$2,$3,app_today()+30,'虚构任务','虚构交付',app_today()+10,true) v", [U, Off2, await personOf(Mentor)]))[0].v;
-okn((await q('select person_id, user_id from trial where id = $1', [TR1]))[0].user_id === null, '没登录过的人开了试做，user_id 为空');
-okn((await q('select count(*)::int c from project_member where project_id = $1 and person_id = $2 and left_on is null', [U, Off2]))[0].c === 1, '开试做时一并进名单');
-await raises(/只能提交本人的试做/, () => call(X, "select submit_trial($1,'mid','冒名提交')", [TR1]));
-await raises(/由本人申诉/, () => call(X, "select appeal_trial($1,'冒名申诉')", [TR1]));
-okn((await call(L, 'select person_name, linked from api.trial where id = $1', [TR1]))[0].person_name === '虚构未登录二', '试做显示档案姓名');
-await call(Mentor, "select conclude_trial($1,'continue','虚构理由：完成得好')", [TR1]);
-okn((await q('select count(*)::int c from project_member where project_id = $1 and person_id = $2 and left_on is null', [U, Off2]))[0].c === 1, '转正时已在名单，不重复加');
-// 开试做后被移出名单，转正时自动加回并通知本人（按旧的账号参数开）
-// 试做只在研究单元开（0653）：另建一个研究单元
-const U2 = (await q("insert into project(code,name,owner_id,layer,parent_id,active,proposed,kind) values('DEMO-RP-2','虚构单元二',$1,'paper',$2,true,false,'project') returning id", [L, T]))[0].id;
-const TR2 = (await call(L, "select start_trial($1,$2,$3,app_today()+30,'虚构任务二','虚构交付二',app_today()+10,true) v", [U2, A, Mentor]))[0].v;
-okn((await q('select person_id from trial where id = $1', [TR2]))[0].person_id === await personOf(A), '旧调用按账号开试做，挂到档案');
-await call(L, 'select remove_project_member($1,$2)', [U2, A]);
-await call(Mentor, "select conclude_trial($1,'continue','虚构理由：继续')", [TR2]);
-okn((await q('select count(*)::int c from project_member where project_id = $1 and person_id = $2 and left_on is null', [U2, await personOf(A)]))[0].c === 1, '转正自动进名单');
-okn((await q("select count(*)::int c from feishu_outbox where user_id = $1 and payload->>'text' like '试做期结论：%继续参与，已加入成员名单%'", [A]))[0].c === 1, '转正通知本人已加入名单');
-
-// 双选意向：本人办，按档案记；没有档案的账号报清楚的错
+await call(Dir, 'select add_project_member($1,$2)', [U, Off2]);
+await raises(/试做已取消/, () => call(L, "select start_trial($1,$2,$3,app_today()+30,'虚构任务','虚构交付',app_today()+10,true)", [U, Off2, Mentor]));   // 0714
+// 旧的试做记录仍按档案显示
+const old = async (who, unit) => (await q("insert into trial(project_id,person_id,user_id,mentor_id,start_on,end_on,task_title,task_detail,task_due,started_by) select $1,id,user_id,$3,app_today(),app_today()+30,'虚构任务','虚构交付',app_today()+10,$3 from person where id=$2 returning id", [unit, who, Mentor]))[0].id;
 const T2 = (await q("insert into project(code,name,owner_id,layer,active,proposed,kind) values('DEMO-RP2','虚构课题二',$1,'big',true,false,'project') returning id", [L]))[0].id;
 const U3 = (await q("insert into project(code,name,owner_id,layer,parent_id,active,proposed,kind,recruiting) values('DEMO-RP2-1','虚构课题二的单元',$1,'paper',$2,true,false,'project',true) returning id", [L, T2]))[0].id;
-await call(A, "select express_interest($1,'虚构：想参与')", [U3]);   // 意向只在研究单元（0653）
-const I = (await q('select id, person_id from recruit_interest where user_id = $1', [A]))[0];
-okn(I.person_id === await personOf(A), '意向按档案记');
-await raises(/此人还没有人员档案，请人事先建档/, () => call(NoRec, "select express_interest($1,'虚构')", [T]));
-okn((await call(A, 'select person_name from api.recruit_interest where id = $1', [I.id]))[0].person_name === '虚构成员甲', '意向显示档案姓名');
+const I = (await q("insert into recruit_interest(project_id,person_id,user_id,note) select $1,id,user_id,'虚构：想参与' from person where user_id=$2 returning id, person_id", [U3, A]))[0];
+okn((await call(A, 'select person_name from api.recruit_interest where id = $1', [I.id]))[0].person_name === '虚构成员甲', '旧意向显示档案姓名');
 
 // 人员档案页：每人所在的名单、试做、组织的研讨会
 const pv = (await call(Dir, 'select units, trials, organizes from api.person where id = $1', [OffR]))[0];
@@ -186,8 +167,7 @@ const pa = (await call(Dir, 'select units, trials from api.person where id = $1'
 okn(pa.units.some((u) => u.code === 'DEMO-RP-1') && pa.trials.length === 0, '档案页列出所在名单；转正后没有进行中的试做');
 
 // 档案登记为已离开：名单记离开（不删）、试做终止、意向撤回、组织者移除；负责人、指导人收到通知
-const TR3 = (await call(L, "select start_trial($1,$2,$3,app_today()+30,'虚构任务三','虚构交付三',app_today()+10,true) v", [U, A, Mentor]))[0].v;
-await raises(/结论只有/, () => call(Mentor, "select conclude_trial($1,'left','手工记离开')", [TR3]));   // 「本人离开」只由档案触发
+const TR3 = await old(await personOf(A), U);
 const rowsBefore = (await q('select count(*)::int c from project_member'))[0].c;
 const pA = (await q('select * from person where user_id = $1', [A]))[0];
 // 改为已离开须经老师审批（0591）：提交后由老师批准才离开

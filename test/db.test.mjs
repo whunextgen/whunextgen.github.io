@@ -758,16 +758,16 @@ await as(U.mem2, D7);
 eq((await q(`select * from api.line_pick where project_id = $1`, [P1])).length, 2, '研究单元负责人选得到所属课题的预算行');
 await as(U.mem, D7);
 eq((await q(`select * from api.line_pick where project_id = $1`, [P1])).length, 0, '不在名单里的项目选不到预算行');
-await raises('不在名单里不能从这个项目提支出', /拦截：本人不在该课题及其研究单元的成员名单内，请研究单元负责人先将本人加入名单/, `select submit_project_request($1, $2, 'GPU 节点', 1000, '2027-06-30')`, [L1, TY['服务器与 GPU']]);
-await raises('成员不能自己把自己加进名单', /仅研究单元负责人、副手和财务岗可修改成员名单/, `select add_project_member($1, $2)`, [P1, U.mem2]);
-await as(U.lead, D7);
+await raises('不在名单里不能从这个项目提支出', /拦截：本人不在该课题及其研究单元的成员名单内，请联系中心负责人安排/, `select submit_project_request($1, $2, 'GPU 节点', 1000, '2027-06-30')`, [L1, TY['服务器与 GPU']]);
+await raises('成员不能自己把自己加进名单', /成员由中心负责人安排/, `select add_project_member($1, $2)`, [P1, U.mem2]);
+await as(U.dir, D7);
 await ensurePerson(U.mem2);
 await raises('课题不直接加人（0653）', /课题不直接加人/, `select add_project_member($1, $2)`, [P1, U.mem2]);
 // 0653 之前加进课题直属名单的（过渡数据照旧保留）：直接写表
 { const r0 = (await one(`select current_user u`)).u; await db.exec(`reset role`);
   await db.query(`insert into project_member (project_id, user_id, joined_on, added_by) values ($1, $2, app_today(), $3)`, [P1, U.mem2, U.lead]);
   if (r0 === 'app_api') await db.exec(`set role app_api`); }
-await as(U.fin, D7);
+await as(U.dir, D7);
 await raises('公共开支不设名单', /不设成员名单/, `select add_project_member($1, $2)`, [P0, U.mem2]);
 await as(U.mem2, D7);
 ok((await one(`select member from api.project where id = $1`, [P1])).member === true, '负责人直接加，成员不用确认就在名单里');
@@ -1270,9 +1270,11 @@ eq((await q(`select * from api.line_pick where project_id = $1`, [BX])).length, 
 eq((await q(`select * from api.people_pick`)).length > 3 ? 1 : 0, 1, '加人时能按姓名选人');
 ok(!('email' in (await one(`select * from api.people_pick limit 1`))), '选人的名单里只有姓名');
 await as(U.lead, D9);
-await raises('大项目负责人不能替论文项目加人', /仅研究单元负责人、副手和财务岗可修改成员名单/, `select add_project_member($1, $2)`, [PX1, U.mem2]);
+await raises('大项目负责人不能替论文项目加人', /成员由中心负责人安排/, `select add_project_member($1, $2)`, [PX1, U.mem2]);
 await as(U.mem, D9);
-ok((await one(`select can_roster, member from api.project where id = $1`, [PX1])).can_roster === true, '论文项目负责人能管自己项目的名单');
+ok((await one(`select can_roster, member from api.project where id = $1`, [PX1])).can_roster === false, '论文项目负责人只看名单（0714）');
+await raises('论文项目负责人不能加人', /成员由中心负责人安排/, `select add_project_member($1, $2)`, [PX1, U.mem2]);
+await as(U.dir, D9);
 await q(`select add_project_member($1, $2)`, [PX1, U.mem2]);
 await as(U.lead, D9);
 const ros = await q(`select user_name, holding from api.project_member where project_id = $1 and left_on is null`, [PX1]);
@@ -1415,17 +1417,19 @@ const pal = await q(`select * from api.project_allocation where project_id = $1`
 ok(pal.length === 1 && pal[0].user_name === '成员乙' && Number(pal[0].quota) === 100 && pal[0].current && !('has_secret' in pal[0]) && !('secret_hint' in pal[0]), '项目负责人看得到本项目的接口额度分给了谁，不带密钥', JSON.stringify(pal));
 // 移出成员前要先逐项收回接口额度
 ok((await one(`select holding from api.project_member where project_id = $1 and left_on is null`, [PX1])).holding === 1, '名单上看得到这个人手里还有几项接口额度');
+await as(U.dir, D9);
 await raises('接口额度没收回不能移出', /尚有 1 项接口额度未收回/, `select remove_project_member($1, $2)`, [PX1, U.mem2]);
 await as(U.lead, D9);
 await raises('别的项目负责人不能收回', /仅研究单元负责人、副手和财务岗可收回/, `select recall_project_allocation($1)`, [al9]);
 await as(U.mem, D9);
 await q(`select recall_project_allocation($1)`, [al9]);
 await raises('不能重复收回', /该分配已收回/, `select recall_project_allocation($1)`, [al9]);
+await as(U.dir, D9);
 await q(`select remove_project_member($1, $2)`, [PX1, U.mem2]);
 await raises('不在名单里的不能再移', /该用户不在名单内/, `select remove_project_member($1, $2)`, [PX1, U.mem2]);
 await as(U.mem2, D9);
 eq((await q(`select * from api.line_pick where project_id = $1`, [BX])).length, 0, '移出后选不到课题的预算行');
-await raises('移出后不能再从这个项目提支出', /拦截：本人不在该课题及其研究单元的成员名单内，请研究单元负责人先将本人加入名单/, sp9, [PL1, TY['服务器与 GPU'], '再买一台', 100, '2029-04-30', null]);
+await raises('移出后不能再从这个项目提支出', /拦截：本人不在该课题及其研究单元的成员名单内，请联系中心负责人安排/, sp9, [PL1, TY['服务器与 GPU'], '再买一台', 100, '2029-04-30', null]);
 ok((await q(`select * from api.allocation where resource_id = $1 and current`, [ws])).length === 1, '手里的设备是公共设备，不跟着名单走');
 
 // 年末盘点和对账
@@ -2851,9 +2855,9 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await q(`select add_query_member($1, $2)`, [Q1, U.mem]);
   await q(`select add_query_member($1, $2)`, [Q1, U.mem2]);
   await raises('不能重复入队', /已在队里/, `select add_query_member($1, $2)`, [Q1, U.mem2]);
-  // 入队经负责人同意即进入该研究单元的成员名单（#60）
+  // 入队不再同时进研究单元名单，名单由中心负责人安排（0714）
   await db.exec(`reset role`);
-  ok((await q(`select 1 from project_member where project_id = $1 and user_id = $2 and left_on is null`, [UU, U.mem])).length === 1, '入队的人进入该研究单元的成员名单');
+  ok((await q(`select 1 from project_member where project_id = $1 and user_id = $2 and left_on is null`, [UU, U.mem])).length === 0, '入队不改研究单元名单');
   // 以下沿用原来的场景（两人仍是其他研究单元的人），把这次加进名单的撤掉
   await q(`delete from project_member where project_id = $1 and not (id = any($2::uuid[]))`, [UU, rosterBefore]);
   await db.exec(`set role app_api`);
@@ -3432,6 +3436,10 @@ const decide = (id, yes, note = null) => q(`select decide_center($1, $2, $3)`, [
     await raises('同一行只办一份', /在办理中/, `select submit_fixed_change($1, $2, '再来')`, [L.id, Number(L.fixed) - 2]);
     await raises('提交人不能执行', /./, `select execute_fixed_change($1)`, [FC]);
     await as(U.dir);
+    await raises('财务没核对不能同意（0715）', /还没有核对/, `select decide_center($1, true, null)`, [(await cd('fixed_change', FC)).id]);
+    await as(U.fin);
+    await q(`select check_fixed_change($1, true, '示例经费卡')`, [FC]);
+    await as(U.dir);
     await decide((await cd('fixed_change', FC)).id, true);
     await db.exec(`reset role`);
     ok(Number((await one(`select fixed from v_line where id = $1`, [L.id])).fixed) === Number(L.fixed) - 1 && (await one(`select status from fixed_change where id = $1`, [FC])).status === 'done', '同意即调整核定数');
@@ -3496,7 +3504,7 @@ const decide = (id, yes, note = null) => q(`select decide_center($1, $2, $3)`, [
   await db.exec(`set role app_api`);
 }
 
-// ---------- 项目双选与试做期 ----------
+// ---------- 双选与试做已取消，成员由中心负责人安排 ----------
 {
   await db.exec(`reset role`);
   const W = await one(`select u.id, u.owner_id from project u where u.layer = 'paper' and u.active and not u.proposed and u.owner_id is not null and u.owner_id not in ($1, $2) order by u.code limit 1`, [U.mem, U.lead]);
@@ -3504,49 +3512,17 @@ const decide = (id, yes, note = null) => q(`select decide_center($1, $2, $3)`, [
   await q(`update person set rank = 'assistant' where user_id = $1`, [U.mem]);
   await q(`update person set rank = 'researcher' where user_id = $1`, [U.lead]);
   await db.exec(`set role app_api`);
+  // 0714：双选和试做取消，一律拒绝
   await as(U.mem);
-  const rc = await one(`select owner_id, open_queries, can_manage, am_member from api.recruit where id = $1`, [W.id]);
-  ok(rc && rc.owner_id === W.owner_id && rc.can_manage === false && rc.am_member === false, '课题和研究单元直接列出，联系负责人，不另填招募信息', JSON.stringify(rc));
-  await q(`select express_interest($1, '做过推理评测，想参与基线', 'https://example.org/me')`, [W.id]);
-  await raises('意向不重复', /已表达过意向/, `select express_interest($1, '再来一次')`, [W.id]);
+  await raises('不再收意向', /双选已取消/, `select express_interest($1, '想参与', null)`, [W.id]);
   await as(W.owner_id);
-  ok((await q(`select 1 from api.recruit_interest where project_id = $1 and user_id = $2`, [W.id, U.mem])).length === 1, '负责人看得到意向');
-  await raises('指导人须申报没有私人关系', /没有私人关系/, `select start_trial($1, $2, $3, app_today() + 30, '整理基准', '把三个基准整理成统一格式', app_today() + 10, false)`, [W.id, U.mem, U.lead]);
-  await raises('试做期不超过一个月', /一个月以内/, `select start_trial($1, $2, $3, app_today() + 40, '整理基准', '内容', app_today() + 10, true)`, [W.id, U.mem, U.lead]);
-  await raises('指导人须 Researcher 及以上', /Researcher 及以上/, `select start_trial($1, $2, $2, app_today() + 30, '整理基准', '内容', app_today() + 10, true)`, [W.id, U.mem]);
-  // #165：小任务写长了，说明是哪一项、限多少字，不只返回约束错误（前端显示为「数据不合法」）
-  await raises('小任务「做什么」超长时说明限 80 字', /「做什么」不超过 80 字（现在 81 字）/, `select start_trial($1, $2, $3, app_today() + 30, repeat('整', 81), '内容', app_today() + 10, true)`, [W.id, U.mem, U.lead]);
-  await raises('小任务「交付什么」超长时说明限 1000 字', /「交付什么」不超过 1000 字/, `select start_trial($1, $2, $3, app_today() + 30, '整理基准', repeat('交', 1001), app_today() + 10, true)`, [W.id, U.mem, U.lead]);
-  await raises('小任务不能只填空白', /写明首个小任务/, `select start_trial($1, $2, $3, app_today() + 30, '   ', '内容', app_today() + 10, true)`, [W.id, U.mem, U.lead]);
-  const TR = await val(`select start_trial($1, $2, $3, app_today() + 30, '整理基准', '把三个基准整理成统一格式', app_today() + 10, true) v`, [W.id, U.mem, U.lead]);
-  await db.exec(`reset role`);
-  ok((await one(`select count(*)::int n from project_member where project_id = $1 and user_id = $2 and left_on is null`, [W.id, U.mem])).n === 1, '开试做期时一并加入成员名单');
-  ok((await one(`select status from recruit_interest where project_id = $1 and user_id = $2 order by created_at desc limit 1`, [W.id, U.mem])).status === 'joined', '意向记为已加入');
-  await db.exec(`set role app_api`);
-  await as(U.mem);
-  await q(`select submit_trial($1, 'mid', '整理了两个基准', 'https://example.org/progress')`, [TR]);
-  await raises('结论由指导人给出', /指导人给出/, `select conclude_trial($1, 'continue', '理由')`, [TR]);
-  await as(U.lead);
-  await q(`select trial_feedback($1, '格式统一了，第三个基准下周补上')`, [TR]);
-  await q(`select conclude_trial($1, 'extend', '还差一个基准', app_today() + 20, '补齐第三个基准并跑基线')`, [TR]);
-  await raises('只能延长一次', /只能延长一次/, `select conclude_trial($1, 'extend', '再延', app_today() + 25, '再做')`, [TR]);
-  await q(`select conclude_trial($1, 'end', '第三个基准仍未完成，投入不足')`, [TR]);
-  await db.exec(`reset role`);
-  ok((await one(`select count(*)::int n from project_member where project_id = $1 and user_id = $2 and left_on is null`, [W.id, U.mem])).n === 0, '结束参与的移出名单');
-  ok((await one(`select rank from person where user_id = $1`, [U.mem])).rank === 'assistant', '结论不影响身份');
-  await db.exec(`set role app_api`);
-  await as(U.lead);
-  ok((await q(`select conclusion from api.trial_filing where id = $1`, [TR])).length === 1, '期满结论有记录');
-  await as(U.mem);
-  ok((await one(`select can_appeal from api.trial where id = $1`, [TR])).can_appeal === true, '结束参与的本人可以申诉');
-  const AP = await val(`select appeal_trial($1, '第三个基准的数据源当时无法访问') v`, [TR]);
+  await raises('不再开试做', /试做已取消/, `select start_trial($1, $2, $3, app_today() + 30, '整理基准', '内容', app_today() + 10, true)`, [W.id, U.mem, U.lead]);
+  await raises('负责人不能加人', /成员由中心负责人安排/, `select add_project_member($1, $2)`, [W.id, U.mem]);
   await as(U.dir);
-  await decide(AP, true);
+  await q(`select add_project_member($1, $2)`, [W.id, U.mem]);
   await db.exec(`reset role`);
-  ok((await one(`select count(*)::int n from project_member where project_id = $1 and user_id = $2 and left_on is null`, [W.id, U.mem])).n === 1, '申诉通过，恢复成员资格');
+  ok((await one(`select count(*)::int n from project_member where project_id = $1 and user_id = $2 and left_on is null`, [W.id, U.mem])).n === 1, '中心负责人安排进名单');
   await db.exec(`set role app_api`);
-  await as(null);
-  ok((await val(`select trial_tick() v`)) >= 0, '试做提醒定时任务可以运行');
 }
 
 // ---------- 反馈：提交即记下提交人、时间和页面，定时转成 GitHub issue ----------
@@ -3675,11 +3651,11 @@ const decide = (id, yes, note = null) => q(`select decide_center($1, $2, $3)`, [
   await q(`select sign_term_review($1)`, [RL.id]);
   ok((await cd('term_review', RL.id)).status === 'open', '建议退组：送中心负责人决定');
   await as(U.lead);
-  await q(`select defend_term_review($1, '这两学期在做数据集，双周表登记在合作者名下')`, [RL.id]);
-  await raises('书面申辩只有一次', /只有一次/, `select defend_term_review($1, '再申辩')`, [RL.id]);
+  await raises('建议退组的不再书面申辩（0715）', /1v1/, `select defend_term_review($1, '这两学期在做数据集')`, [RL.id]);
   await as(U.dir);
   const dl = await cd('term_review', RL.id);
-  ok(dl.body.includes('本人书面申辩'), '申辩附在材料后');
+  ok(dl.body.includes('1v1'), '材料写明先谈 1v1');
+  await raises('没谈 1v1 不能同意退组', /先和本人谈一次 1v1/, `select decide_center($1, true, null)`, [dl.id]);
   await decide(dl.id, false, '再给一学期');
   await db.exec(`reset role`);
   ok((await one(`select status from person where user_id = $1`, [U.lead])).status === 'active', '不予采纳的档案不变');
@@ -4307,7 +4283,7 @@ const decide = (id, yes, note = null) => q(`select decide_center($1, $2, $3)`, [
   await as(U.fin, DQ);
   ok((await one(`select holder_name from api.secret_access where owner_kind = 'unit' and owner_id = $1 limit 1`, [UNIT])).holder_name === '换密钥测试研究单元', '财务岗的密钥取用记录里写明是哪个研究单元的 key');
   // 成员移出名单：提醒财务岗换 key，换好之前标注待换；移出的人取不到
-  await as(U.mem2, DQ);
+  await as(U.dir, DQ);
   await q(`select remove_project_member($1, $2)`, [UNIT, U.mem]);
   ok(await outbox(`%研究单元「换密钥测试研究单元」的成员 ${memName} 已移出名单，请更换这个研究单元的 API key%`) > 0, '成员移出名单时提醒财务岗换 key');
   eq((await q(`select 1 from api.unit_api_key where project_id = $1 and rotate_who = $2`, [UNIT, memName])).length, 1, '换 key 之前标注待换');
@@ -4506,7 +4482,7 @@ const decide = (id, yes, note = null) => q(`select decide_center($1, $2, $3)`, [
   await db.exec(`set role app_api`); await as(RA, D);
   await q(`select return_allocation($1, $2)`, [AR, D]);
   // 成员移出名单：待换 key 的提醒发给有 secret.manage 的人，资源管理员收得到
-  await as(U.mem2, D);
+  await as(U.dir, D);
   await q(`select remove_project_member($1, $2)`, [UNIT, U.mem]);
   ok(await toRA(`%研究单元「器械岗测试研究单元」的成员 ${memName} 已移出名单，请更换%`) === 1, '成员移出名单的换 key 提醒发给资源管理员');
   await as(RA, D);

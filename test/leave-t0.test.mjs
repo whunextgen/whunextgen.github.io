@@ -100,10 +100,15 @@ eq((await one('select session_ok($1, 2) ok', [A])).ok, true, '新版本号的会
 
 // ---------- 四、学期考核退组、中心负责人决定退组、直接改状态 ----------
 const tr = (await one("insert into term_review(term,person_id,user_id,track,conclusion,status) values('2026秋',$1,$2,'group','leave','leave_pending') returning id", [pB, B])).id;
+const mt = (await one("select center_submit('term_review', $1, null, '虚构考核', '虚构正文', $2) id", [tr, D])).id;
+await q('update center_decision set created_at = app_today() where id = $1', [mt]);
+await call(D, 'select log_center_talk($1, app_today())', [mt]);   // 0715：退组前谈一次 1v1
 await call(D, 'select decide_term_leave($1, true, null)', [tr]);
 eq((await left(pB)).map((e) => e.data.via), ['term_review'], '学期考核退组经 person_leave');
 eq((await one('select active from app_user where id=$1', [B])).active, false, '退组后账号停用');
 const mo = (await one("select center_submit('removal', $1, null, '虚构退组', '虚构正文', $2) id", [pC, D])).id;
+await q('update center_decision set created_at = app_today() where id = $1', [mo]);
+await call(D, 'select log_center_talk($1, app_today())', [mo]);
 await call(D, 'select decide_center($1, true, null)', [mo]);
 eq((await left(pC)).map((e) => e.data.via), ['director_removal'], '中心负责人决定退组经 person_leave');
 await q("update person set status='left' where id=$1", [pE]);
