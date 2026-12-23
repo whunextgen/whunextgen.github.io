@@ -13,9 +13,10 @@ export const UNIT_STATUS: Record<UnitStatus, string> = { applying: t('申请中'
 const TONE: Record<UnitStatus, string> = { applying: 'warn', active: 'ok', ended: '' };
 // 研究单元主页的地址（Unit.tsx）；tab 为本期、迭代历史、里程碑与成果、名单与招募、资源与代币之一
 // badges：改版（12-16）研究单元页的「徽章」一段；roster 在改版后的页面里落到「概况」的名单一节
-export type UnitTab = 'now' | 'history' | 'outcome' | 'roster' | 'resource' | 'badges';
+export type UnitTab = 'now' | 'history' | 'outcome' | 'roster' | 'resource' | 'badges' | 'basics';
 // tab 写 biweekly 的打开「本期」并滚到双周表一节（第二轮整理第 4 步，双周表在研究单元主页登）
-export const unitHref = (id: string, tab?: UnitTab | 'biweekly') => `#/unit/${id}${tab && tab !== 'now' ? `/${tab}` : ''}`;
+// item：这一项里的下一层（一篇稿件、一轮投稿、一次试做……），见 native/unit
+export const unitHref = (id: string, tab?: UnitTab | 'biweekly', item?: string) => `#/unit/${id}${tab && tab !== 'now' ? `/${tab}${item ? `/${item}` : ''}` : ''}`;
 // 指向课题或研究单元的链接：研究单元进主页，课题进课题页
 export const projectHref = (p: { id: string; layer?: string | null }) => p.layer === 'paper' ? unitHref(p.id) : topicHref(p.id);
 export const UnitStatusBadge = ({ s }: { s: UnitStatus | null | undefined }) => s ? <Badge tone={TONE[s]}>{UNIT_STATUS[s]}</Badge> : null;

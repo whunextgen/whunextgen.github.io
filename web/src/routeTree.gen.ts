@@ -13,7 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as SplatRouteImport } from './routes/$'
 import { Route as AccountRouteImport } from './routes/account'
 import { Route as MineRouteImport } from './routes/mine'
-import { Route as UnitIdChar123TabChar125RouteImport } from './routes/unit.$id.{-$tab}'
+import { Route as UnitIdChar123TabChar125Char123ItemChar125RouteImport } from './routes/unit.$id.{-$tab}.{-$item}'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -35,25 +35,26 @@ const MineRoute = MineRouteImport.update({
   path: '/mine',
   getParentRoute: () => rootRouteImport,
 } as any)
-const UnitIdChar123TabChar125Route = UnitIdChar123TabChar125RouteImport.update({
-  id: '/unit/$id/{-$tab}',
-  path: '/unit/$id/{-$tab}',
-  getParentRoute: () => rootRouteImport,
-} as any)
+const UnitIdChar123TabChar125Char123ItemChar125Route =
+  UnitIdChar123TabChar125Char123ItemChar125RouteImport.update({
+    id: '/unit/$id/{-$tab}/{-$item}',
+    path: '/unit/$id/{-$tab}/{-$item}',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/$': typeof SplatRoute
   '/account': typeof AccountRoute
   '/mine': typeof MineRoute
-  '/unit/$id/{-$tab}': typeof UnitIdChar123TabChar125Route
+  '/unit/$id/{-$tab}/{-$item}': typeof UnitIdChar123TabChar125Char123ItemChar125Route
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/$': typeof SplatRoute
   '/account': typeof AccountRoute
   '/mine': typeof MineRoute
-  '/unit/$id/{-$tab}': typeof UnitIdChar123TabChar125Route
+  '/unit/$id/{-$tab}/{-$item}': typeof UnitIdChar123TabChar125Char123ItemChar125Route
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -61,14 +62,20 @@ export interface FileRoutesById {
   '/$': typeof SplatRoute
   '/account': typeof AccountRoute
   '/mine': typeof MineRoute
-  '/unit/$id/{-$tab}': typeof UnitIdChar123TabChar125Route
+  '/unit/$id/{-$tab}/{-$item}': typeof UnitIdChar123TabChar125Char123ItemChar125Route
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/$' | '/account' | '/mine' | '/unit/$id/{-$tab}'
+  fullPaths: '/' | '/$' | '/account' | '/mine' | '/unit/$id/{-$tab}/{-$item}'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/$' | '/account' | '/mine' | '/unit/$id/{-$tab}'
-  id: '__root__' | '/' | '/$' | '/account' | '/mine' | '/unit/$id/{-$tab}'
+  to: '/' | '/$' | '/account' | '/mine' | '/unit/$id/{-$tab}/{-$item}'
+  id:
+    | '__root__'
+    | '/'
+    | '/$'
+    | '/account'
+    | '/mine'
+    | '/unit/$id/{-$tab}/{-$item}'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -76,7 +83,7 @@ export interface RootRouteChildren {
   SplatRoute: typeof SplatRoute
   AccountRoute: typeof AccountRoute
   MineRoute: typeof MineRoute
-  UnitIdChar123TabChar125Route: typeof UnitIdChar123TabChar125Route
+  UnitIdChar123TabChar125Char123ItemChar125Route: typeof UnitIdChar123TabChar125Char123ItemChar125Route
 }
 
 declare module '@tanstack/react-router' {
@@ -109,11 +116,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MineRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/unit/$id/{-$tab}': {
-      id: '/unit/$id/{-$tab}'
-      path: '/unit/$id/{-$tab}'
-      fullPath: '/unit/$id/{-$tab}'
-      preLoaderRoute: typeof UnitIdChar123TabChar125RouteImport
+    '/unit/$id/{-$tab}/{-$item}': {
+      id: '/unit/$id/{-$tab}/{-$item}'
+      path: '/unit/$id/{-$tab}/{-$item}'
+      fullPath: '/unit/$id/{-$tab}/{-$item}'
+      preLoaderRoute: typeof UnitIdChar123TabChar125Char123ItemChar125RouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -124,7 +131,8 @@ const rootRouteChildren: RootRouteChildren = {
   SplatRoute: SplatRoute,
   AccountRoute: AccountRoute,
   MineRoute: MineRoute,
-  UnitIdChar123TabChar125Route: UnitIdChar123TabChar125Route,
+  UnitIdChar123TabChar125Char123ItemChar125Route:
+    UnitIdChar123TabChar125Char123ItemChar125Route,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

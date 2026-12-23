@@ -48,7 +48,7 @@ export function UnitThesis({ unit, me, onChange }: { unit: Project; me: Me; onCh
   return <div><dt>{t('毕业论文')}</dt><dd>
     {on ? <Badge tone="pri">{t('本人的毕业论文研究单元')}</Badge> : <span className="sub2" style={{ marginLeft: 0 }}>{mineThesis ? t('本人已将「{name}」标记为毕业论文研究单元', { name: mineThesis.name }) : t('未标记')}</span>}
     {own && (on ? <button className="sm ghost" onClick={() => flip(false)}>{t('取消标记')}</button> : !mineThesis && <button className="sm ghost" onClick={() => flip(true)}>{t('标记为毕业论文研究单元')}</button>)}
-    {on && mineThesis?.need_senior && <p className="msg warn">{t('按章程第二十九条，硕士研究生负责的研究单元，名单中须有一位博士研究生或博士后。请在「名单与招募」中加入。')}</p>}
+    {on && mineThesis?.need_senior && <p className="msg warn">{t('按章程第二十九条，硕士研究生负责的研究单元，名单中须有一位博士研究生或博士后。请在「成员」中加入。')}</p>}
     {msg && <p className="msg ok">{msg}</p>}{err && <p className="msg bad" role="alert">{err}</p>}
   </dd></div>;
 }
