@@ -10,7 +10,7 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { Loading, Segmented } from '../kit';
 import { DataTable } from '../table';
 import { Blank, Btn, Facts } from '../split';
-import { Acts, ObjTitle, PrimaryBtn, RunAct, State, TableBar, Timeline, useFinBar, type FinAct, type Tone } from '../finance/kit';
+import { Acts, ObjTitle, PrimaryBtn, RunAct, State, TableBar, Timeline, pickCls, useFinBar, useKeep, type FinAct, type Tone } from '../finance/kit';
 
 type Act = FinAct;
 const PETTY: Record<PettyCash['status'], string> = { pending: t('待审批'), approved: t('已领用，待核销'), settled: t('已核销'), rejected: t('已驳回'), withdrawn: t('已撤回') };
@@ -20,7 +20,7 @@ const days = (from: string) => Math.max(0, Math.floor((Date.parse(today()) - Dat
 export function NativePetty({ me, only, query = '' }: { me: Me; only?: string; query?: string }) {
   const mobile = useIsMobile(), all = new URLSearchParams(query).get('f') === 'all';
   const { data, error, reload } = useViews<{ rows: PettyCash[]; reqs: Req[]; lines: LinePick[]; projects: Project[]; tags: ProjectTag[] }>({ rows: ['petty_cash'], reqs: ['request'], lines: ['line_pick'], projects: ['project'], tags: ['project_tag'] });
-  const [act, setAct] = useState<Act | null>(null);
+  const [act, setAct] = useState<Act | null>(null), [kw, setKw] = useKeep('petty.kw', ''), [st, setSt] = useKeep('petty.st', '');
   const rows = data?.rows ?? [], r = only ? rows.find((x) => x.id === only) : undefined;
   const open = rows.filter((x) => x.status === 'pending' || x.status === 'approved'), out = rows.filter((x) => x.status === 'approved');
   const year = today().slice(0, 4);
@@ -91,11 +91,14 @@ export function NativePetty({ me, only, query = '' }: { me: Me; only?: string; q
       </div>
     );
   }
-  const shown = all ? rows : open;
+  const pool = all ? rows : open, q = kw.trim().toLowerCase();
+  const shown = pool.filter((x) => (!st || PETTY[x.status] === st) && (!q || [x.purpose, x.requester_name, x.project_code, x.line_purpose].join(' ').toLowerCase().includes(q)));
   return (
     <div className="mx-auto max-w-[1320px] pb-8">
-      <Segmented value={all ? 'all' : 'open'} onChange={(k) => go(`#/requests/petty${k === 'all' ? '?f=all' : ''}`, true)} options={[['open', t('在途 {0}', { 0: open.length })], ['all', t('全部 {0}', { 0: rows.length })]]} label={t('备用金的范围')} className="mb-4 max-md:w-full" />
-      {shown.length === 0 ? <Blank action={<Btn onClick={() => setAct(saveAct())}>{t('申请备用金')}</Btn>}>{all ? t('暂无备用金申请。') : t('暂无在途备用金。')}</Blank> : <>
+      <TableBar seg={<Segmented value={all ? 'all' : 'open'} onChange={(k) => { setSt(''); go(`#/requests/petty${k === 'all' ? '?f=all' : ''}`, true); }} options={[['open', t('在途 {0}', { 0: open.length })], ['all', t('全部 {0}', { 0: rows.length })]]} label={t('备用金的范围')} className="max-md:w-full md:min-w-56" />} search={pool.length ? { value: kw, onChange: setKw, label: t('搜用途、申请人、课题') } : undefined}>
+        {pool.length > 0 && <select className={pickCls} aria-label={t('按状态筛选')} value={st} onChange={(e) => setSt(e.target.value)}><option value="">{t('全部状态')}</option>{[...new Set(pool.map((x) => PETTY[x.status]))].map((x) => <option key={x}>{x}</option>)}</select>}
+      </TableBar>
+      {shown.length === 0 && pool.length > 0 ? <Blank action={<Btn onClick={() => { setKw(''); setSt(''); }}>{t('清除筛选')}</Btn>}>{t('没有符合条件的备用金。')}</Blank> : shown.length === 0 ? <Blank action={<Btn onClick={() => setAct(saveAct())}>{t('申请备用金')}</Btn>}>{all ? t('暂无备用金申请。') : t('暂无在途备用金。')}</Blank> : <>
         <DataTable label={t('备用金')} rows={shown} id={(x) => x.id} href={(x) => `#/requests/petty/${x.id}`} initial={['date', 'desc']} cols={[
           { key: 'purpose', label: t('用途'), main: true, cell: (x) => x.purpose, sort: (x) => x.purpose }, { key: 'who', label: t('申请人'), cell: (x) => x.requester_name, sort: (x) => x.requester_name },
           { key: 'line', label: t('预算行'), wrap: true, wide: true, cell: (x) => [x.project_code, x.line_purpose].filter(Boolean).join(' · '), sort: (x) => x.project_code },

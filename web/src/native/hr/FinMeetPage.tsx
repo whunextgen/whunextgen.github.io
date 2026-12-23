@@ -16,7 +16,7 @@ import { ActDialog, Loading } from '../kit';
 import { Group, GroupRow } from '../group';
 import { Blank, Btn, SectionHead } from '../split';
 import { DataTable } from '../table';
-import { FinTabs, ListGroup, ListRow, ObjTitle, PrimaryBtn, Split, State, useFinBar } from '../finance/kit';
+import { FinTabs, ListGroup, ListRow, ObjTitle, PrimaryBtn, Split, State, TableBar, pickCls, useFinBar, useKeep } from '../finance/kit';
 import { Wide } from './bits';
 
 const HOME = '#/finmeet';
@@ -29,17 +29,18 @@ function Body({ me, id, tab }: { me: Me; id: string; tab: string }) {
   const { data, error, reload } = useViews<{ ss: FinSession[]; items: FinItem[]; topics: FinTopic[]; roster: { user_id: string; name: string; post: string }[]; people: PeoplePick[] }>(
     { ss: ['finmeet'], items: ['finmeet_item'], topics: ['finmeet_topic'], roster: ['finmeet_roster'], people: ['people_pick'] });
   const mobile = useIsMobile();
-  const [act, setAct] = useState<Act | null>(null), [err, setErr] = useState('');
+  const [act, setAct] = useState<Act | null>(null), [err, setErr] = useState(''), [kw, setKw] = useKeep('finmeet.kw', ''), [st, setSt] = useKeep('finmeet.st', '');
   const ss = [...(data?.ss ?? [])].sort((a, b) => (a.starts_at ?? a.held_on).localeCompare(b.starts_at ?? b.held_on));
   const next = ss.find((s) => s.status === 'open') ?? ss.find((s) => s.status === 'scheduled'), past = ss.filter((s) => s !== next && s.status !== 'scheduled').reverse();
   const cur = [next, ...past].find((s) => s?.id === id) ?? (mobile ? undefined : next ?? past[0]);
   const doing = data?.items.filter((x) => x.status === 'open').length ?? 0;
   useFinBar({ status: tab === 'items' ? t('进行中 {0} 项', { 0: doing }) : undefined, primary: tab === 'meet' && cur && cur === next && cur.can_submit ? <PrimaryBtn onClick={() => setAct(submitAct(cur))}>{t('提交事项')}</PrimaryBtn> : undefined }, [data, tab, cur?.id]);
   if (!data) return <Loading error={error} />;
-  const items = [...data.items].sort((a, b) => (a.status === 'open' ? 0 : 1) - (b.status === 'open' ? 0 : 1) || (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999'));
+  const q = kw.trim().toLowerCase(), stOf = (x: FinItem) => ITEM_ST[x.state][1];
+  const items = data.items.filter((x) => (!st || stOf(x) === st) && (!q || `${x.title} ${x.owner_name ?? ''}`.toLowerCase().includes(q))).sort((a, b) => (a.status === 'open' ? 0 : 1) - (b.status === 'open' ? 0 : 1) || (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999'));
   const withdraw = (x: string) => { setErr(''); rpc('finmeet_withdraw', { topic: x }).then(reload).catch((e) => setErr((e as Error).message)); };
   const dialog = act && <ActDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.submitLabel} danger={act.danger} onSubmit={async (v) => { await act.run(v); reload(); }} onClose={() => setAct(null)} />;
-  if (tab === 'items') return <Wide>{items.length === 0 ? <Blank action={<Btn href={HOME}>{t('看会议')}</Btn>}>{t('还没有交办事项。')}</Blank> : <DataTable label={t('交办事项')} rows={items} id={(x) => x.id} cols={[
+  if (tab === 'items') return <Wide>{data.items.length > 0 && <TableBar search={{ value: kw, onChange: setKw, label: t('搜事项、负责人') }}><select className={pickCls} aria-label={t('按状态筛选')} value={st} onChange={(e) => setSt(e.target.value)}><option value="">{t('全部状态')}</option>{[...new Set(data.items.map(stOf))].map((x) => <option key={x}>{x}</option>)}</select></TableBar>}{items.length === 0 && data.items.length > 0 ? <Blank action={<Btn onClick={() => { setKw(''); setSt(''); }}>{t('清除筛选')}</Btn>}>{t('没有符合条件的交办事项。')}</Blank> : items.length === 0 ? <Blank action={<Btn href={HOME}>{t('看会议')}</Btn>}>{t('还没有交办事项。')}</Blank> : <DataTable label={t('交办事项')} rows={items} id={(x) => x.id} cols={[
     { key: 'title', label: t('事项'), main: true, wrap: true, cell: (x) => <a href={`#/tasks/${x.id}`} className="hover:text-brand">{x.title}</a>, sort: (x) => x.title }, { key: 'who', label: t('负责人'), cell: (x) => x.owner_name ?? '—', sort: (x) => x.owner_name },
     { key: 'on', label: t('交办'), wide: true, cell: (x) => day(x.session_on), sort: (x) => x.session_on }, { key: 'due', label: t('完成日期'), cell: (x) => day(x.due_date), sort: (x) => x.due_date }, { key: 'st', label: t('状态'), cell: (x) => <State tone={x.state === 'overdue' ? 'alert' : x.state === 'done' ? 'done' : x.state === 'open' ? 'doing' : 'off'}>{ITEM_ST[x.state][1]}</State>, sort: (x) => x.state },
     { key: 'pro', label: t('进度'), wrap: true, wide: true, cell: (x) => note(x), sort: note }, { key: 'go', label: '', right: true, cell: (x) => x.can_update && <Btn onClick={() => setAct(itemUpdateAct(x))}>{t('更新')}</Btn> },
