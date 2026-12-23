@@ -42,7 +42,7 @@ export function UnitBasics({ unit: u, director, onChange, members, extra }: { un
     } };
   const bindAct: Act = { title: t('绑定 Aldine 项目：{name}', { name: u.name }), label: t('保存'),
     hint: <>
-      <div>{t('一个研究单元绑定一个 Aldine 项目：阶段稿、录用稿只从这个项目交，本期有没有推进按它的提交记录看，研讨会质疑写成它上面的批注，名单里的人自动共享。填 Aldine 项目地址 /p/ 后面的编号；留空即解除绑定。只有负责人和中心负责人可以改。')}</div>
+      <div>{t('一个研究单元绑定一个 Aldine 项目：阶段稿、录用稿只从这个项目交，本期有没有推进按它的提交记录看，研讨会质疑写成它上面的批注。共享要在 Aldine 里手动加，名单变动后也要手动调。填 Aldine 项目地址 /p/ 后面的编号；留空即解除绑定。只有负责人和中心负责人可以改。')}</div>
       <div>{t('研究单元成立时，正则已按中心模板「CLAIN arXiv preprint」在 Aldine 里建好项目并绑定，页首显示的就是它的编号。还没有的，')}<a href={`${ALDINE_BASE}/`} target="_blank" rel="noreferrer">{t('打开 Aldine')}</a>{t('用正则登录，新建项目时模板选「CLAIN arXiv preprint」，把稿子放进 main 分支（已有稿件写进 main.tex，图片和参考文献放在同一个项目里），再把项目地址 /p/ 后面那一段填在这里。')}</div>
     </>,
     fields: [{ name: 'aldine', label: t('Aldine 项目（编号）'), required: false, value: u.aldine_main ?? '' }],
