@@ -38,6 +38,14 @@ await q('update project set proposed = false where id = $1', [U]);
 const cp = await ops(U, 'create_project');
 eq(cp.length, 1); eq(cp[0].payload.name, 'DEMO-T-01'); eq(cp[0].payload.template, 'clain-arxiv');
 ok(await events('unit', U, 'established') === 1, '成立事件');
+// 负责人没连接 Aldine 的（0710）：留在排队里等，提示一次，不记失败、不耗次数；连接后接着办
+eq((await sys('select * from aldine_op_take(10)')).length, 0, '没连接的不取');
+await sys('select * from aldine_op_take(10)');
+const wait1 = (await ops(U, 'create_project'))[0];
+ok(wait1.status === 'pending' && wait1.tries === 0 && wait1.waiting_since, '等授权');
+eq(Number((await one("select count(*) c from feishu_outbox where user_id = $1 and payload->>'text' like '%连接 Aldine%'", [P])).c), 1, '只提示一次');
+const connect = (uid) => sys("select aldine_connection_set($1, 'acct', 'client', 'v1.demo.demo', 'v1.demo.demo', now() + interval '1 day', now() + interval '30 days')", [uid]);
+await connect(P);
 const taken = await sys('select * from aldine_op_take(10)');
 eq(taken.map((r) => [r.kind, r.act_as]), [['create_project', P]]);
 await sys("select aldine_op_done($1, true, '{\"id\":\"demoproj01\"}'::jsonb)", [cp[0].id]);

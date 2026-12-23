@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { apiMeta, createToken, rpc, useViews, type ApiMeta, type Me } from '../api';
 import { ActionDialog, Badge, Empty, Loading, can, day, type Field } from '../ui';
 import { t, tn } from '../i18n';
+import { AldineConnect } from '../aldine-connect';
 
 interface ApiToken { scope?: string; id: string; user_id: string; user_name: string; name: string; tail: string; can_write: boolean; created_at: string; expires_at: string; last_used_at: string | null; calls: number; revoked_at: string | null; mine: boolean; live: boolean }
 interface ApiCall { id: number; token_name: string; user_name: string; action: string; ok: boolean; error: string | null; at: string; mine: boolean }
@@ -51,6 +52,8 @@ export function Agent({ me }: { me: Me }) {
         <p className="hint">{t('从 Aldine 交阶段稿：先用 aldine_projects 选项目，再调 aldine_snapshot。正则以令牌持有人的身份登录 Aldine，编译 main 分支、把编出的 PDF 存进正则、记下版本号，与网页上「从 Aldine 选项目」一样；用完即退出 Aldine。编译一次最多等约 50 秒，没编完的返回 status=compiling 和 since，过半分钟带上 since 再调一次。')}</p>
         <p className="hint">{tn('大文件（超过 10MB）和能跑命令的智能体：同一个令牌也可以直接调文件接口，{0}（表单，字段同网页）、{1}、{2}；下载用 file_link 给的链接。只读令牌只能下载。', { 0: <code>POST /api/snapshot-aldine</code>, 1: <code>POST /api/snapshot-upload?project=…&name=….pdf</code>, 2: <code>POST /api/material/…?name=…</code> })}</p>
       </section>
+
+      <AldineConnect />
 
       <section className="card">
         <h3>{t('访问令牌')} <span className="h3sub">{admin ? t('全部成员的令牌') : t('本人的令牌')}</span></h3>
