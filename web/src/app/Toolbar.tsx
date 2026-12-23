@@ -4,7 +4,6 @@
 // 头像菜单：本人的页、外观（浅色 / 深色 / 跟随系统）、文字大小四档、键盘快捷键、使用指南、语言、退出。
 // 快捷键：⌘K 搜索、J/K 在列表里上下、↩ 打开、⌘↩ 主操作、⌘[ 返回、⌘/ 快捷键一览。
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { lazy, Suspense } from 'react';
 import { Award, BookOpen, Bot, PanelBottom, ChevronLeft, ChevronRight, CircleUser, GraduationCap, Keyboard, Languages, LogOut, MessageSquare, Route, Search, UserRound, Wallet } from 'lucide-react';
 import { cn } from 'cn';
 import { logout, queryClient, rpc, viewKey, type Me } from '../api';
@@ -187,15 +186,12 @@ function KeysDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: b
 }
 
 // ---------- 头像菜单 ----------
-// 手机上「我的」是带抓手的表单（MineSheet），网页上是一页（#/mine）
-const MineSheet = lazy(() => import('@/native/mine/MinePage').then((m) => ({ default: m.MineSheet })));
 const MENU_ICON: Record<string, typeof CircleUser> = { '/mine': Award, '/path': Route, '/account': CircleUser, '/salary': Wallet, '/agent': Bot, '/feedback': MessageSquare, '/guide': BookOpen };
 const THEMES: [Theme, string][] = [['light', t('浅色')], ['dark', t('深色')], ['system', t('跟随系统')]];
 const SIZE_NAME: Record<TextSize, string> = { 1: t('小'), 2: t('标准'), 3: t('大'), 4: t('特大') };
 
 function UserMenu({ me, menu, onKeys, mobile }: { me: Me; menu: Page[]; onKeys: () => void; mobile: boolean }) {
   const [scholar, setScholar] = useState(false);
-  const [mine, setMine] = useState(false);
   const { theme, setTheme } = useTheme();
   const { textSize, setTextSize } = useTextSize();
   const setMe = (m: Me) => queryClient.setQueryData(viewKey('me'), [m]);
@@ -218,7 +214,6 @@ function UserMenu({ me, menu, onKeys, mobile }: { me: Me; menu: Page[]; onKeys: 
             {/* 「反馈」不跳页：弹出反馈表单，记下当前所在的页面（原来右下角「遇到问题？」的功能）；表单里有到「反馈」页的链接 */}
             {menu.map(([href, label]) => { const I = MENU_ICON[href] ?? ChevronRight; return href === '/feedback'
               ? <DropdownMenuItem key={href} onSelect={() => openFeedback()}><I />{label}</DropdownMenuItem>
-              : href === '/mine' && mobile ? <DropdownMenuItem key={href} onSelect={() => setMine(true)}><I />{label}</DropdownMenuItem>
               : <DropdownMenuItem key={href} asChild><a href={href}><I />{label}</a></DropdownMenuItem>; })}
             <DropdownMenuItem onSelect={() => setScholar(true)} title={me.scholar_url ?? t('填写本人的谷歌学术主页')}><GraduationCap />{t('学术主页')}</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => go('/profile/self')} title={t('补充本人资料并同步人员档案')}><UserRound />{t('信息收集')}</DropdownMenuItem>
@@ -245,7 +240,6 @@ function UserMenu({ me, menu, onKeys, mobile }: { me: Me; menu: Page[]; onKeys: 
           <div className="px-2 pt-1 pb-0.5 text-[11px] text-muted-foreground tabular-nums">{t('正则 v')}{__APP_VERSION__}</div>
         </DropdownMenuContent>
       </DropdownMenu>
-      {mobile && mine && <Suspense fallback={null}><MineSheet me={me} open={mine} onClose={() => setMine(false)} /></Suspense>}
       {scholar && <ActDialog title={t('谷歌学术主页')} submitLabel={t('保存')}
         hint={t('填写本人谷歌学术个人主页的链接，课题列表和成员名单里随姓名显示。参与双选的博士须填写。留空即清除。')}
         fields={[{ name: 'url', label: t('链接，形如 https://scholar.google.com/citations?user=…'), value: me.scholar_url ?? '', required: false }]}

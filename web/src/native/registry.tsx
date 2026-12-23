@@ -15,7 +15,7 @@ import { NativeToken } from './token/TokenPage';
 import { FIN_ITEMS, FinItemPage } from './finance/ItemPage';
 import { FinOverview } from './finance/Overview';
 import { FinBudget } from './finance/Budget';
-import { FinPayslip } from './finance/Salary';
+import { NativeMine } from './mine/MinePage';
 import { NativeIterate } from './iterate/IteratePage';
 import { NativeOutcome } from './outcome/OutcomePage';
 import { NativeAgent } from './agent/AgentPage';
@@ -50,12 +50,12 @@ export function nativePage(route: string, shell: ShellState): ReactNode | null {
   if (r.current === '/s-finance') return <FinOverview me={me} />;
   if (r.current === '/iterate') return <NativeIterate me={me} route={route} />;
   if (r.current === '/outcome') return <NativeOutcome me={me} route={route} />;
-  if (r.current === '/agent') return <NativeAgent me={me} />;
-  if (r.current === '/path') return <NativePath me={me} start={r.arg || undefined} />;
-  if (r.current === '/salary') return <FinPayslip />;
+  if (r.current === '/agent') return <NativeAgent me={me} route={route} />;
+  if (r.current === '/path') return <NativePath me={me} route={route} />;
+  if (r.current === '/salary') return <NativeMine me={me} tab="salary" />;
   if (r.current === '/thesis-overview') return <NativeThesis />;
   if (r.current === '/apply') return <NativeApply me={me} />;
-  if (r.current === '/paper-post') return <NativePaper me={me} seq={r.arg || undefined} />;
-  if (r.current === '/promotion') return <NativePromotion me={me} />;
+  if (r.current === '/paper-post') return <NativePaper me={me} route={route} />;
+  if (r.current === '/promotion') return <NativePromotion me={me} route={route} />;
   return null;
 }

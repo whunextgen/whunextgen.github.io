@@ -1,12 +1,12 @@
-// 首页（改版 12-16，第十一版概念稿）：只有三块。
+// 首页（12-23 铺开）：只有三块。电脑上「等你」在左占大半，「今天」和「币」在右；手机上今天在最前，一列排下。
 //   等你：本人要办的事，每条一行，点进去办；原来「主线任务」「岗位」「任务 · 本期」和研究单元卡片上要本人动手的条目都并在这里。
 //         能当场办的（同意、确认、核对、审批、领取……）在行上：电脑上鼠标移上去出按钮，手机上往左滑。
 //   今天：进度环 x/3，修订、推进、审阅三项勾选（勾一项就是去办这一项），连续全勤 N 期。
-//   币：名义币（数量和作废日）、实际币（数量和可换几卡时）两行，点开是代币面板。
+//   币：名义币（数量和作废日）、实际币（数量和可换几卡时）两行，点进「我的 › 币」。
 // 成果核对通过、铸了实际币的，下次打开首页弹一次铸币提示（对应等级的成果章加实际币数，badgePanels.tsx）。
 // 签到是工具栏的主操作（有会正在开、本人还没签到的写上会名），自建会议在分组按钮里。
 // 原来首页上的其余区块搬到了别处（声望、称号、本期五项、本回合日历、嘉许在「我的」；课题和研究单元在侧栏「我的」下面各自的页；
-// 副本在「研究 › 迭代」，悬赏在「首页 › 任务」，结算在「财务 › 单据」，今天已得的名义币在代币面板）。时间一律按北京时间。
+// 副本在「研究 › 迭代」，悬赏在「首页 › 任务」，结算在「财务 › 单据」，今天已得的名义币在「我的 › 币」）。时间一律按北京时间。
 import { useEffect, useState, type ReactNode } from 'react';
 import { onPost } from '../../lens';
 import { Bot, ChevronRight, CircleDot, FileText, Flag, Layers, Megaphone, Stamp, Users, type LucideIcon } from 'lucide-react';
@@ -18,7 +18,6 @@ import type { ApplyOpen, Query } from '../../iterate';
 import type { ThesisUnit } from '../../mainTask';
 import { actionsFor } from '../../pages/Requests';
 import { ReportForm } from '../../pages/Biweekly';
-import { centerQ } from '../../token';
 import { unitHref } from '../../unitBasics';
 import { researchHref } from '../../nav';
 import { UNIT_TASK_HINT, UNIT_TASK_LABEL, type TodayMine, type UnitTask } from '../../pages/HomeMore';
@@ -32,7 +31,7 @@ import { Button } from '@/components/ui/button';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { ActDialog, CheckCircle, Loading, Panel, ProgressRing, SwipeRow, notify } from '../kit';
 import { MintPrompt } from '../badgePanels';
-import { TokenPanel, n1, reviewActOf, revisionAct, selfMeetAct, signInAct, targetAct, type Act } from './parts';
+import { n1, reviewActOf, revisionAct, selfMeetAct, signInAct, targetAct, type Act } from './parts';
 
 type Row = Record<string, any>;
 interface CoinMine { balance: string; price: string | null; nominal?: string; real?: string; real_frozen?: string; next_expiry?: string | null }
@@ -98,7 +97,6 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
     };
     window.addEventListener('fp-presence', on); return () => window.removeEventListener('fp-presence', on);
   }, [reload]);
-  const [token, setToken] = useState(false);
   const [act, setAct] = useState<Act | null>(null);
   const [sheet, setSheet] = useState<{ title: string; body: ReactNode } | null>(null);
   const [busy, setBusy] = useState('');
@@ -240,7 +238,7 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
     const Icon = w.icon;
     const body = <>
       <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-      <div className="min-w-0 flex-1"><div className="truncate">{w.title}</div>{w.sub && <div className={cn('truncate text-small text-muted-foreground', w.late && 'text-bad')}>{w.sub}</div>}</div>
+      <div className="min-w-0 flex-1"><div className="line-clamp-2">{w.title}</div>{w.sub && <div className={cn('truncate text-small text-muted-foreground', w.late && 'text-bad')}>{w.sub}</div>}</div>
       <ChevronRight aria-hidden className="size-4 shrink-0 text-[var(--zz-label-3)]" />
     </>;
     const cls = 'flex min-h-12 w-full items-center gap-3 px-3.5 py-2 text-left text-body hover:bg-[var(--zz-fill)]';
@@ -279,14 +277,14 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
   const todayRow = (key: string, done: boolean, label: ReactNode, right: ReactNode, go: (() => void) | null) => (
     <div key={key} className={cn('flex min-h-11 items-center gap-3 px-3.5 py-1.5', line)}>
       <CheckCircle checked={done} label={typeof label === 'string' ? label : key} onChange={!done && go ? () => go() : undefined} />
-      {!done && go ? <button type="button" className="min-w-0 flex-1 truncate text-left" onClick={go}>{label}</button> : <span className={cn('min-w-0 flex-1 truncate', done && 'text-muted-foreground')}>{label}</span>}
+      {!done && go ? <button type="button" className="line-clamp-2 min-w-0 flex-1 text-left" onClick={go}>{label}</button> : <span className={cn('line-clamp-2 min-w-0 flex-1', done && 'text-muted-foreground')}>{label}</span>}
       <span className="shrink-0 text-sub text-muted-foreground tabular-nums">{right}</span>
     </div>
   );
   const pushLabel = td?.pick_query_body ? t('推进 · {0}', { 0: td.pick_query_body }) : t('推进 · 队里没有未回应的质疑');
   const reviewLabel = td?.pick_snapshot ? t('审阅「{0}」第 {1} 次阶段稿', { 0: td.pick_snapshot_project_name ?? '', 1: td.pick_snapshot_seq ?? '' }) : t('审阅 · 近两期没有其他研究单元的阶段稿');
   // 有岗位、又不在研究单元里的人没有修订、推进这几件事，不显示「今天」
-  const todaySec = !iterates ? null : <Sec title={t('今天')} className="max-md:order-first">
+  const todaySec = !iterates ? null : <Sec title={t('今天')} className="max-md:order-1">
     <div className={cn('flex items-center gap-3 px-3.5 py-3', line)}>
       <ProgressRing value={todayDone / 3} size={48} stroke={5} label={t('今天三项做了 {0} 项', { 0: todayDone })}>{todayDone}/3</ProgressRing>
       <div className="min-w-0"><b className="block text-body font-semibold">{todayDone === 3 ? t('三项都做完了') : t('还差 {0} 项', { 0: 3 - todayDone })}</b>
@@ -302,27 +300,26 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
   const coin = data.coin[0];
   const price = num(coin?.price);
   const exp = coin?.next_expiry ? day(coin.next_expiry) : null;
-  const coinRow = (label: string, v: ReactNode) => <button type="button" onClick={() => setToken(true)} className={cn('flex min-h-11 w-full items-center gap-3 px-3.5 py-2 text-left text-body hover:bg-[var(--zz-fill)]', line)}>
-    <span className="min-w-0 flex-1">{label}</span><span className="shrink-0 text-sub text-muted-foreground tabular-nums">{v}</span><ChevronRight aria-hidden className="size-4 shrink-0 text-[var(--zz-label-3)]" /></button>;
+  const coinRow = (label: string, v: ReactNode) => <a href="#/mine/coin" className={cn('flex min-h-11 w-full items-center gap-3 px-3.5 py-2 text-left text-body hover:bg-[var(--zz-fill)]', line)}>
+    <span className="min-w-0 flex-1">{label}</span><span className="shrink-0 text-sub text-muted-foreground tabular-nums">{v}</span><ChevronRight aria-hidden className="size-4 shrink-0 text-[var(--zz-label-3)]" /></a>;
 
-  return <div className="mx-auto flex max-w-[720px] flex-col gap-5 pt-2 pb-6">
-    <Sec title={t('等你')}>
+  return <div className="mx-auto grid max-w-[1320px] items-start gap-5 pt-4 pb-8 max-md:pt-2 md:grid-cols-[minmax(0,8fr)_minmax(250px,4fr)] xl:gap-8">
+    <Sec title={t('等你')} className="max-md:order-2">
       {waits.length || unitGroups.length ? shown.map(waitRow) : <p className="px-3.5 py-3 text-sub text-muted-foreground">{t('现在没有等你办的事。')}{canUse && <> <a className="text-brand hover:underline" href={researchHref()}>{t('去研究目录')}</a></>}</p>}
       {waits.length > 8 && <button type="button" className="w-full px-3.5 py-2.5 text-sub text-muted-foreground hover:bg-[var(--zz-fill)]" onClick={() => setMore(!more)}>{more ? t('收起') : t('展开其余 {0} 项', { 0: waits.length - 8 })}</button>}
       {unitGroups.map((u) => <div key={u.id} className={line}>
         <a href={unitHref(u.id)} className="block truncate px-3.5 pt-2.5 pb-0.5 text-small text-muted-foreground hover:text-foreground">{t('研究单元 · {0}', { 0: u.name })}</a>
         {u.xs.map((x) => unitTaskRow(u, x))}</div>)}
     </Sec>
-    {todaySec}
-    <Sec title={t('币')}>
+    <div className="contents md:block md:space-y-5">{todaySec}
+    <Sec title={t('币')} className="max-md:order-3">
       {coinRow(t('名义币'), exp ? t('{0}，{1} 月 {2} 日作废', { 0: n1(coin?.nominal), 1: Number(exp.slice(5, 7)), 2: Number(exp.slice(8, 10)) }) : n1(coin?.nominal))}
-      {/* 金只给实际币（与代币面板一致）：数字用金色，名义币和可换卡时用中性色 */}
+      {/* 金只给实际币（与「我的 › 币」一致）：数字用金色，名义币和可换卡时用中性色 */}
       {coinRow(t('实际币'), <><span className="font-semibold text-gold">{n1(coin?.real)}</span>{price > 0 && t('，可换 {0} 卡时', { 0: n1(num(coin?.real) / price) })}</>)}
-    </Sec>
+    </Sec></div>
     {act && <ActDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} danger={act.danger}
       onSubmit={(v) => act.run(v).then(() => { notify.ok(t('已办：{0}', { 0: act.title })); reload(); })} onClose={() => setAct(null)} />}
     <Panel title={sheet?.title ?? ''} open={!!sheet} onClose={() => setSheet(null)}>{sheet?.body}</Panel>
-    <TokenPanel me={me} q={centerQ()} open={token} onClose={() => setToken(false)} onDone={reload} />
     <MintPrompt me={me} />
   </div>;
 }
