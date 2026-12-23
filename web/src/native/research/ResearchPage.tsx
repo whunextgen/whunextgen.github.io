@@ -1,30 +1,31 @@
 // 研究 › 研究目录（原生页面，shadcn/ui）。三栏：目录（默认）、双选、研究单元申请；地址 /research[/select|/apply][/<参数>]，切栏只换地址不重载整页。
 // 目录一栏按课题列出全部研究单元（状态、本期阶段稿、本期双周表、最近里程碑），不列预算；数据取 api.research_unit 等，与旧页面（pages/Research.tsx）相同。
-// 双选（select.tsx）和研究单元申请（Apply.tsx 的 UnitApplyCard）沿用原来的组件，放在 Legacy 容器里，流程、权限、数据不变。
+// 双选（SelectSeg）和研究单元申请（UnitApplySeg）12-23 起按列表页重做，表单、权限和接口与旧组件共用。
 import { useEffect, useState, type ReactNode } from 'react';
 import { cn } from 'cn';
-import { ChevronRight, Plus } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { useViews, type Me, type Project, type ProjectTag, type ResearchUnit, type UnitApply } from '../../api';
 import { can, day } from '../../ui';
 import { UNIT_STATUS, unitHref } from '../../unitBasics';
 import { ProjectEditDialog } from '../../pages/Projects';
-import { SelectPage } from '../../select';
-import { UnitApplyCard } from '../../pages/Apply';
 import { milestone, RESEARCH_TAB_NAMES } from '../../pages/Research';
 import { t, tn } from '../../i18n';
 import { go as navigate } from '../../bridge';
 import { onPost } from '../../lens';
 import { RESEARCH_TABS, researchHref, topicHref, type ResearchTab } from '../../nav';
 import { Legacy } from '@/components/legacy';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Empty, Loading, PageHeader, StatusBadge } from '../kit';
+import { useToolbar } from '@/app/Toolbar';
+import { Empty, Loading, StatusBadge } from '../kit';
+import { PageSegs, Primary } from '../list';
+import { SelectSeg } from './SelectSeg';
+import { UnitApplySeg } from './UnitApplySeg';
 
 type DirFilter = 'active' | 'recruiting' | 'mine' | 'missing';
 const FILTERS: [DirFilter, string][] = [['active', t('进行中')], ['recruiting', t('在招募')], ['mine', t('我参与的')], ['missing', t('本期未交')]];
@@ -51,16 +52,12 @@ export function UnitWeek({ u, stalled }: { u: ResearchUnit; stalled?: boolean })
 export function NativeResearch({ me, tab: tab0 = 'dir', arg = '' }: { me: Me; tab?: ResearchTab; arg?: string }) {
   const [tab, setTab] = useState<ResearchTab>(tab0);
   const [sub, setSub] = useState(arg);
-  const go = (k: ResearchTab) => { setTab(k); setSub(''); history.replaceState(null, '', path(researchHref(k))); };
+  const go = (k: ResearchTab, a = '') => { setTab(k); setSub(a); history.replaceState(null, '', path(researchHref(k, a))); };
+  useToolbar({ primary: <Primary onClick={() => go('apply', 'new')}>{t('申请研究单元')}</Primary> }, []);
   return (
     <>
-      <PageHeader title={t('研究目录')} actions={<a className={buttonVariants({ size: 'sm' })} href={path(researchHref('apply', 'new'))}><Plus />{t('申请研究单元')}</a>} />
-      <Tabs value={tab} onValueChange={(v) => go(v as ResearchTab)} className="mb-4">
-        <TabsList>{RESEARCH_TABS.map((k) => <TabsTrigger key={k} value={k}>{RESEARCH_TAB_NAMES[k]}</TabsTrigger>)}</TabsList>
-      </Tabs>
-      {tab === 'select' ? <Legacy className="in-tab"><SelectPage me={me} inDir /></Legacy>
-        : tab === 'apply' ? <Legacy className="in-tab"><UnitApplyCard me={me} focus={sub || undefined} /></Legacy>
-        : <DirList key={sub} me={me} arg={sub} />}
+      <div className="pt-4"><PageSegs value={tab} onChange={(k) => go(k)} options={RESEARCH_TABS.map((k): [ResearchTab, string] => [k, RESEARCH_TAB_NAMES[k]])} label={t('研究目录的分段')} /></div>
+      {tab === 'select' ? <SelectSeg me={me} /> : tab === 'apply' ? <UnitApplySeg me={me} focus={sub || undefined} onFormClose={() => go('apply')} /> : <DirList key={sub} me={me} arg={sub} />}
     </>
   );
 }

@@ -219,6 +219,7 @@ const hrefs = walk('web/src').flatMap((f) => [...readFileSync(f, 'utf8').matchAl
   .filter(([, a]) => /'0[1-8]'/.test(a)).map(([f, a]) => `${f}: ${a}`).sort();
 assert.deepEqual(hrefs, [
   "Apply.tsx: year, '01'",
+  "ApplyPage.tsx: y!.year, '01'",   // 立项页的原生版（native/apply）与 Apply.tsx 同一条
   "Budget.tsx: e.target.value, step === 'settings' ? 'settings' : evalOnly ? '03' : ''",   // 改版后的预算页（native/finance）切年度：中心助理只到 03
   "Budget.tsx: n, '02'",
   "Budget.tsx: year, '01'",

@@ -2,26 +2,22 @@
 // 页面从上到下：页头（名称、状态、所属课题、负责人和名单）→ 停滞提示（停滞时）→ 本期推进（三项勾选圈加朱红进度环）→ 分段控件。
 // 分段：概况（基本项、名单、招募、最近）、迭代（阶段稿、双周表、Aldine、迭代历史）、里程碑、资源（卡时、API、兑换、用了课题多少元）、徽章（占位）。
 // 工具栏标题保持「研究单元」，状态行写「进行中 · 第 N 期」，主操作（交阶段稿，或登记日的登双周表）放在工具栏末端。
-// 数据、权限、接口调用与改版前相同；较大的旧组件（双周表登记、阶段稿、迭代、里程碑、评审、ARR、招募、代币、集群、设备、申领）原样放在 Legacy 容器里。
+// 数据、权限、接口调用与改版前相同；较大的旧组件（双周表登记、阶段稿、迭代、招募）原样放在 Legacy 容器里。
 // 旧地址照旧能打开：/roster 打开概况并滚到名单，/biweekly 打开迭代并滚到双周表
 import { useEffect, useState } from 'react';
 import { PenLine } from 'lucide-react';
 import { cn } from 'cn';
 import { useViews, rpc, type ApiGrant, type BiweeklyReport, type BiweeklyStatus, type Me, type PeoplePick, type PersonPick, type Project, type ProjectAllocation, type ProjectAsset, type ProjectMember, type Req, type ResourceRequest, type UnitExec, type UnitNameIssue } from '../../api';
 import { UnitNameBanner, UnitNameHint } from '../../unitName';
-import { day, num, scrollToAnchor, today } from '../../ui';
+import { day, scrollToAnchor, today } from '../../ui';
 import { unitHref, type UnitTab } from '../../unitBasics';
 import { PITCH, UnitIterate, periodOf, type Pitch, type Query, type SnapPdf, type Snapshot } from '../../iterate';
 import { SnapshotDialog } from '../../aldine';
 import type { UnitProgress } from '../../unitProgress';
 import { SnapshotOpen } from '../../pdfview';
-import { UnitReviews } from '../../review';
-import { UnitArr } from '../../arr';
-import { UnitMilestones } from '../../milestones';
 import { UnitRecruit } from '../../select';
-import { UnitCluster, UnitToken, addDays, type UnitShare } from '../../token';
+import { addDays, type UnitShare } from '../../token';
 import { BiweeklyHistory, ReportForm, aldineLinkOf, bwMissed, bwStage } from '../../pages/Biweekly';
-import { ProjectAllocs, ProjectAssets, ResReqList } from '../../pages/Project';
 import { ProjectStaffActs } from '../../pages/Projects';
 import { researchHref, topicHref } from '../../nav';
 import { go as navTo } from '../../bridge';
@@ -29,13 +25,13 @@ import { t } from '../../i18n';
 import { useToolbar } from '../../app/Toolbar';
 import { Legacy } from '@/components/legacy';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ActDialog, Empty, Loading, Segmented } from '../kit';
 import { onPost } from '../../lens';
-import { UnitAsk } from '../../pages/Resource';
 import { Group, GroupHead, GroupNone, GroupRow } from '../group';
 import { UnitBadgesSlot } from '../slots';
-import { BasicsCard, ClaimNames, Members, PeriodProgress, Spend, StallNote, UnitHead, type Act, type ProgressItem, type Stall } from './parts';
+import { OutcomeSeg } from './OutcomeSeg';
+import { ResourceSeg, type ComputeGrant } from './ResourceSeg';
+import { BasicsCard, ClaimNames, Members, PeriodProgress, StallNote, UnitHead, type Act, type ProgressItem, type Stall } from './parts';
 
 type Seg = 'now' | 'history' | 'outcome' | 'resource' | 'badges';
 const SEGS: [Seg, string][] = [['now', t('概况')], ['history', t('迭代')], ['outcome', t('里程碑')], ['resource', t('资源')], ['badges', t('徽章')]];
@@ -49,7 +45,7 @@ export function NativeUnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab:
   const f = { project_id: id };
   const { data, error, reload } = useViews<{ units: Project[]; members: ProjectMember[]; people: PeoplePick[]; persons: PersonPick[]; shares: UnitShare[]; snaps: Snapshot[]; pitches: Pitch[]; queries: Query[]; spdf: SnapPdf[];
     bw: BiweeklyStatus[]; reps: BiweeklyReport[]; assets: ProjectAsset[]; allocs: ProjectAllocation[]; resreqs: ResourceRequest[]; uexec: UnitExec[]; reqs: Req[]; agrants: ApiGrant[];
-    cgrants: { id: string; project_id: string; hours: string; coins: string; bought_by_name: string | null; bought_at: string; expires_on: string | null }[]; uprog: UnitProgress[]; ustatus: { project_id: string; status: Stall }[];
+    cgrants: ComputeGrant[]; uprog: UnitProgress[]; ustatus: { project_id: string; status: Stall }[];
     names: UnitNameIssue[]; th: { id: string }[] }>({
     units: ['project', { id }], members: ['project_member', f], people: ['people_pick'], persons: ['person_pick'], shares: ['unit_share', f], snaps: ['snapshot', f], pitches: ['snapshot_pitch', f], queries: ['query', f], spdf: ['snapshot_pdf'],
     bw: ['biweekly_status', f], reps: ['biweekly_report', f], assets: ['topic_asset', { unit_id: id }], allocs: ['project_allocation', f], resreqs: ['resource_request', f],
@@ -197,39 +193,12 @@ export function NativeUnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab:
     </section>
   </div>;
 
-  // ---------- 里程碑：迭代时间线、成果、逐轮的投稿与评审、ARR 担保（旧组件；投稿也是里程碑） ----------
-  const outcome = <Legacy>
-    <UnitMilestones unit={r} me={me} snaps={data.snaps} />
-    <UnitReviews unit={r} me={me} showEmpty />
-    {live && (lead || onPost(me)) && <UnitArr me={me} unit={r} />}
-  </Legacy>;
+  // ---------- 里程碑：迭代时间线、成果、逐轮的投稿与评审、ARR 担保（投稿也是里程碑） ----------
+  const outcome = <OutcomeSeg me={me} unit={r} snaps={data.snaps} arr={live && (lead || onPost(me))} setAct={setAct} />;
 
-  // ---------- 资源：卡时、API、兑换，用了课题多少元 ----------
-  const grants = [...data.cgrants.map((g) => ({ id: g.id, at: g.bought_at, what: t('GPU 卡时 {0}', { 0: num(g.hours).toLocaleString() }), coins: g.coins, by: g.bought_by_name, until: g.expires_on })),
-    ...data.agrants.map((g) => ({ id: g.id, at: g.bought_at, what: t('API 额度 {0} {1}', { 0: num(g.quota).toLocaleString(), 1: g.unit ?? '' }).trim(), coins: g.coins, by: g.bought_by_name, until: null as string | null }))]
-    .sort((a, b) => b.at.localeCompare(a.at));
-  const resource = <div>
-    {live && <Legacy><UnitToken me={me} unit={r} /></Legacy>}
-    {grants.length > 0 && <section id="sec-grants" className="scroll-mt-28">
-      <GroupHead right={t('用本研究单元的名义币换得的')}>{t('卡时和 API 额度')}</GroupHead>
-      <Group>
-        {grants.length === 0 ? <GroupNone>{t('还没有用名义币换过 GPU 卡时或 API 额度。')}</GroupNone> : (
-          <Table>
-            <TableHeader><TableRow><TableHead className="pl-3.5">{t('日期')}</TableHead><TableHead>{t('换得')}</TableHead><TableHead className="text-right">{t('用去名义币')}</TableHead><TableHead>{t('经办')}</TableHead><TableHead className="pr-3.5">{t('到期')}</TableHead></TableRow></TableHeader>
-            <TableBody>{grants.map((g) => <TableRow key={g.id}><TableCell className="pl-3.5 tabular-nums">{day(g.at)}</TableCell><TableCell>{g.what}</TableCell><TableCell className="text-right tabular-nums">{num(g.coins).toLocaleString()}</TableCell><TableCell>{g.by ?? '—'}</TableCell><TableCell className="pr-3.5 tabular-nums">{g.until ? day(g.until) : '—'}</TableCell></TableRow>)}</TableBody>
-          </Table>
-        )}
-      </Group>
-    </section>}
-    <div className="pt-4"><Legacy>
-      {live && <UnitCluster me={me} unit={r} />}
-      {live && (r.member || r.owner_id === me.id) && <UnitAsk me={me} unit={r} onDone={reload} />}
-      <ProjectAllocs r={r} rows={data.allocs} setAct={setAct} hideEmpty />
-      <ProjectAssets r={r} rows={data.assets} inUnit hideEmpty />
-      {data.resreqs.length > 0 && <ResReqList rows={[...data.resreqs].sort((a, b) => b.created_at.localeCompare(a.created_at))} sub={t('本研究单元的申领记录')} />}
-    </Legacy></div>
-    {(lead || onPost(me)) && data.reqs.length > 0 && <Spend r={r} me={me} exec={data.uexec} reqs={data.reqs} onChange={reload} />}
-  </div>;
+  // ---------- 资源：名义币、卡时、API、成果等级、申领，用了课题多少元（逐笔支出只给负责人、所挂课题的负责人和有岗位的人） ----------
+  const resource = <ResourceSeg me={me} unit={r} live={live} cgrants={data.cgrants} agrants={data.agrants} allocs={data.allocs} assets={data.assets} resreqs={data.resreqs}
+    exec={data.uexec} reqs={lead || onPost(me) ? data.reqs : []} setAct={setAct} onChange={reload} />;
 
   return (
     <div className="mx-auto max-w-[880px] pb-6">
