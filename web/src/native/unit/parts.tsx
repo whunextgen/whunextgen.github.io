@@ -1,125 +1,25 @@
-// 研究单元主页（改版 12-16）用到的几块：页头、停滞提示、本期推进、基本项、名单、用了课题多少元。
-// 数据、权限和调用与改版前相同（unitBasics.tsx、unitProgress.tsx、pages/Project.tsx ProjectMembers、pages/Unit.tsx UnitSpend），界面换成分组列表。
-// 颜色：状态、金额用中性色；朱红只给本期推进的勾和进度环、主操作。基本项里另加的几行（毕业论文标记、NAS 目录、要在 Aldine 上办的事）
-// 和逐笔的支出申请表沿用旧组件，放在 Legacy 容器里。
+// 研究单元页用到的两块：认领 Aldine 署名、基本信息。
+// 数据、权限和调用与原来相同（unitBasics.tsx、unitProgress.tsx）；毕业论文标记、NAS 目录、要在 Aldine 上办的事沿用旧组件，放在 Legacy 容器里。
 import { useState, type ReactNode } from 'react';
-import { ChevronRight, ExternalLink, PauseCircle } from 'lucide-react';
-import { NameTitle } from '../personTitle';
-import { cn } from 'cn';
-import { personLabel, rpc, type BiweeklyStatus, type Me, type PersonPick, type Project, type ProjectMember } from '../../api';
-import { day, num, Scholar } from '../../ui';
+import { ExternalLink } from 'lucide-react';
+import { rpc, type Me, type Project } from '../../api';
+import { day } from '../../ui';
 import { UNIT_STATUS } from '../../unitBasics';
-import type { UnitProgress } from '../../unitProgress';
-import type { UnitShare } from '../../token';
 import { aldineProjectPath } from '../../aldine-core';
 import { NasPath } from '../../nasPath';
 import { AldineManual } from '../../aldineManual';
 import { UnitThesis } from '../../mainTask';
+import { ProjectStaffActs } from '../../pages/Projects';
 import { topicHref } from '../../nav';
-import { t, LOCALE } from '../../i18n';
+import { t } from '../../i18n';
 import { Legacy } from '@/components/legacy';
 import { Button } from '@/components/ui/button';
-import { ActDialog, CheckCircle, ProgressRing, type Field } from '../kit';
-import { Group, GroupHead, GroupNone, GroupRow, Note } from '../group';
+import { ActDialog, type Field } from '../kit';
+import { Btn, Facts, PaneHead } from '../split';
 
 export type Act = { title: string; hint?: ReactNode; submitLabel?: string; danger?: boolean; fields: Field[]; run: (v: Record<string, string>) => Promise<unknown>; extra?: (v: Record<string, string>) => ReactNode };
 type UnitStatus = NonNullable<Project['unit_status']>;
 export type Stall = 'active' | 'stalled' | 'terminate';
-const md = (d: string) => day(d).slice(5);
-
-// 状态：中性的小胶囊（申请中、进行中、已结束都不用颜色区分）
-export const UnitStatusPill = ({ s, className }: { s: Project['unit_status']; className?: string }) => (s
-  ? <span className={cn('inline-flex h-6 items-center rounded-full bg-[var(--zz-fill)] px-2.5 text-small font-medium text-foreground/80', className)}>{UNIT_STATUS[s as UnitStatus]}</span> : null);
-
-// ---------- 页头：名称、状态、所属课题、负责人和名单 ----------
-export function UnitHead({ r, members, me, onRoster, actions }: { r: Project; members: ProjectMember[]; me: Me; onRoster: () => void; actions?: ReactNode }) {
-  const list = members.filter((m) => !m.left_on).sort((a, b) => Number(b.user_id === r.owner_id) - Number(a.user_id === r.owner_id) || a.joined_on.localeCompare(b.joined_on));
-  const shown = list.slice(0, 6);
-  return (
-    <header className="pt-4 pb-1">
-      <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
-        <h1 className="min-w-0 flex-1 text-[22px] leading-tight font-semibold tracking-tight md:text-2xl">{r.name}</h1>
-        {actions && <div className="flex items-center gap-2 pt-0.5">{actions}</div>}
-      </div>
-      <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sub text-muted-foreground">
-        <UnitStatusPill s={r.unit_status} />
-        <span className="font-mono text-small">{r.code}</span>
-        <span aria-hidden>·</span>
-        {r.parent_id ? <a className="text-foreground/85 hover:underline" href={topicHref(r.parent_id)}>{t('课题 {0}', { 0: r.parent_name ?? '' })}</a> : <span>{t('未挂课题')}</span>}
-      </div>
-      <dl className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-sub">
-        <div className="flex items-center gap-1.5"><dt className="text-muted-foreground">{t('负责人')}</dt><dd className="font-medium">{r.owner_name ?? '—'}</dd></div>
-        <div className="flex min-w-0 items-center gap-1.5">
-          <dt className="text-muted-foreground">{t('名单')}</dt>
-          <dd className="flex min-w-0 flex-wrap items-center gap-1">
-            {list.length === 0 ? <span className="text-muted-foreground">{t('暂无')}</span> : <>
-              {shown.map((m) => <span key={m.id} className={cn('inline-flex h-6 items-center rounded-full bg-[var(--zz-fill)] px-2 text-small', m.user_id === me.id && 'font-semibold')}>{m.user_name}</span>)}
-              <button type="button" onClick={onRoster} className="inline-flex h-6 items-center gap-0.5 rounded-full px-1.5 text-small text-muted-foreground hover:text-foreground">
-                {list.length > shown.length ? t('共 {n} 人', { n: list.length }) : t('{n} 人', { n: list.length })}<ChevronRight className="size-3.5" /></button>
-            </>}
-          </dd>
-        </div>
-      </dl>
-    </header>
-  );
-}
-
-// ---------- 停滞提示：中性灰底，写明停滞和恢复要做的三项 ----------
-export function StallNote({ stall, bound }: { stall: Stall; bound: boolean }) {
-  if (stall === 'active') return null;
-  return (
-    <Note icon={<PauseCircle className="size-5" />} title={stall === 'terminate' ? t('本研究单元已停滞多期，已列入联席会议的终止议题') : t('本研究单元已停滞：最近一期没有算作有推进，已列入联席会议议程')}>
-      <p>{t('恢复须在一期之内同时做到三项：')}</p>
-      <ol className="mt-1 list-decimal space-y-0.5 pl-5">
-        <li>{t('登记日登记双周表（当天 24:00 截止，不补登）')}</li>
-        <li>{bound ? t('绑定的 Aldine 项目本期有提交') : t('绑定 Aldine 项目，并在本期有提交')}</li>
-        <li>{t('本期阶段稿在专题会上讨论')}</li>
-      </ol>
-    </Note>
-  );
-}
-
-// ---------- 本期推进（0621）：双周表、Aldine 提交、专题会讨论三项，朱红进度环 ----------
-const who = (xs: string[]) => (xs.length <= 3 ? xs.join(t('、')) : t('{0} 等 {1} 人', { 0: xs.slice(0, 3).join(t('、')), 1: xs.length }));
-export type ProgressItem = 'biweekly' | 'aldine' | 'seminar';
-export function PeriodProgress({ p, period, periodNo, bw, seminar, onOpen, children }: {
-  p: UnitProgress; period: [string, string]; periodNo: number; bw?: BiweeklyStatus; seminar?: string; onOpen: (k: ProgressItem) => void; children?: ReactNode;
-}) {
-  const items: { k: ProgressItem; label: string; on: boolean | null; sub?: string; right: string }[] = [
-    { k: 'biweekly', label: t('双周表'), on: p.biweekly, right: p.biweekly ? t('已登记') : bw?.open ? t('今天登记') : t('未登记') },
-    { k: 'aldine', label: t('Aldine 提交'), on: p.bound ? p.commits > 0 : false, sub: p.commits > 0 ? who(p.authors) : !p.bound ? t('未绑定 Aldine 项目，本期无法算有推进') : undefined,
-      right: p.bound ? t('{n} 次', { n: p.commits }) : t('未绑定') },
-    { k: 'seminar', label: t('专题会讨论'), on: p.seminars === 0 ? null : p.discussed, sub: p.seminars === 0 ? t('本期没有研讨会，不计') : seminar,
-      right: p.seminars === 0 ? '' : p.discussed ? t('已讨论') : t('未讨论') },
-  ];
-  const counted = items.filter((x) => x.on !== null), done = counted.filter((x) => x.on).length;
-  const verdict = !p.dual ? t('本期仍按原口径；{0} 那一期起三项都满足才算有推进', { 0: md(p.dual_from) })
-    : p.ok ? t('本期算有推进') : p.at_risk ? t('本期不满足即停滞') : t('三项都做到才算推进');
-  return (
-    <Group aria-label={t('本期推进')}>
-      <GroupRow className="py-3">
-        <ProgressRing value={counted.length ? done / counted.length : 0} size={48} stroke={5} label={t('本期推进：{0} 项做了 {1} 项', { 0: counted.length, 1: done })}>{done}/{counted.length}</ProgressRing>
-        <div className="min-w-0">
-          <b className="block text-body font-semibold">{t('本期推进')}</b>
-          <small className="block text-small text-muted-foreground tabular-nums">{t('第 {n} 期 · {0} 至 {1}', { n: periodNo, 0: md(period[0]), 1: md(period[1]) })} · {verdict}</small>
-        </div>
-      </GroupRow>
-      {items.map((x) => (
-        <button key={x.k} type="button" onClick={() => onOpen(x.k)} className="flex min-h-11 w-full items-center gap-3 border-b border-[var(--zz-sep)] px-3.5 py-2 text-left last:border-b-0 hover:bg-[var(--zz-fill)]/60">
-          {x.on === null ? <span aria-hidden className="size-[22px] shrink-0 rounded-full border-[1.5px] border-dashed border-[var(--zz-label-3)]" /> : <CheckCircle checked={x.on} label={x.label} />}
-          <span className={cn('min-w-0 flex-1', x.on === null && 'text-muted-foreground')}>
-            <span className="block">{x.label}</span>
-            {x.sub && <span className="block truncate text-small text-muted-foreground">{x.sub}</span>}
-          </span>
-          {x.right && <span className="shrink-0 text-sub text-muted-foreground tabular-nums">{x.right}</span>}
-          <ChevronRight aria-hidden className="size-4 shrink-0 text-[var(--zz-label-3)]" />
-        </button>
-      ))}
-      {children}
-    </Group>
-  );
-}
-
 // 对不上人的 Aldine 署名：名单里的人点「这是我」认领
 export function ClaimNames({ unit, names, onDone }: { unit: string; names: string[]; onDone: () => void }) {
   const [busy, setBusy] = useState<string | null>(null);
@@ -143,14 +43,9 @@ export function ClaimNames({ unit, names, onDone }: { unit: string; names: strin
   );
 }
 
-// ---------- 基本项（0300）：在招募、Aldine 项目、代码仓库、目标会议 ----------
-const KV = ({ k, children }: { k: ReactNode; children: ReactNode }) => (
-  <GroupRow><span className="w-24 shrink-0 text-muted-foreground">{k}</span><span className="min-w-0 flex-1 break-words">{children}</span></GroupRow>
-);
+// ---------- 基本信息（0300）：编号、状态、Aldine 项目、代码仓库、目标会议 ----------
 const Unset = () => <span className="text-muted-foreground">{t('未填')}</span>;
-export function BasicsCard({ unit: u, me, onChange, onRoster }: { unit: Project; me: Me; onChange: () => void; onRoster: () => void }) {
-  const [act, setAct] = useState<Act | null>(null);
-  if (u.layer !== 'paper' || !u.unit_status) return null;
+export function BasicsPane({ unit: u, me, onChange, setAct, rename, banner }: { unit: Project; me: Me; onChange: () => void; setAct: (a: Act) => void; rename?: Act; banner?: ReactNode }) {
   const director = me.role === 'director';
   const ended = u.unit_status === 'ended';
   const canEdit = u.can_edit_basics && (!ended || director);
@@ -175,70 +70,25 @@ export function BasicsCard({ unit: u, me, onChange, onRoster }: { unit: Project;
     fields: [], run: () => rpc('end_unit', { unit: u.id }) };
   const reopenAct: Act = { title: t('重新开始「{name}」？', { name: u.name }), submitLabel: t('重新开始'),
     hint: t('研究单元恢复为进行中，在招募保持结束前的设置。'), fields: [], run: () => rpc('reopen_unit', { unit: u.id }) };
-  return (
-    <section aria-labelledby="h-basics">
-      <GroupHead id="sec-basics">{<span id="h-basics">{t('基本项')}</span>}</GroupHead>
-      <Group>
-        <KV k={t('状态')}>{UNIT_STATUS[u.unit_status as UnitStatus]}{u.unit_status === 'applying' && <span className="ml-2 text-small text-muted-foreground">{t('成立后自动转为进行中')}</span>}</KV>
-        {u.unit_status === 'active' && <KV k={t('在招募')}><button type="button" className="text-left hover:underline" onClick={onRoster}>{u.recruiting ? t('打开：出现在双选里，可以表达意向') : t('关上：不收新的意向')}</button></KV>}
-        <KV k={t('Aldine 项目')}>{u.aldine_main ? <a className="inline-flex items-center gap-1 font-mono text-sub hover:underline" href={aldineProjectPath(u.aldine_main)} target="_blank" rel="noreferrer">{u.aldine_main}<ExternalLink className="size-3" /></a> : <span className="text-muted-foreground">{t('未绑定')}</span>}</KV>
-        <KV k={t('代码仓库')}>{u.repo_url ? <a className="hover:underline" href={u.repo_url} target="_blank" rel="noreferrer">{u.repo_url}</a> : <Unset />}</KV>
-        <KV k={t('目标会议')}>{u.target_venue ?? <Unset />}{u.target_due && <span className="ml-2 text-small text-muted-foreground">{t('投稿截止 {0}（北京时间）', { 0: day(u.target_due) })}</span>}</KV>
-      </Group>
-      {/* 毕业论文标记（0614）、NAS 目录（0411）、要在 Aldine 上办的事：沿用旧组件 */}
-      <Legacy><dl className="kv" style={{ margin: '8px 0 0' }}><UnitThesis unit={u} me={me} onChange={onChange} /><NasPath project={u.id} /></dl><AldineManual unit={u.id} /></Legacy>
-      {(canEdit || u.can_manage_unit || (director && ended)) && (
-        <div className="mt-3 flex flex-wrap gap-2">
-          {canEdit && <Button size="sm" variant="secondary" onClick={() => setAct(editAct)}>{t('修改基本项')}</Button>}
-          {u.can_manage_unit && !ended && <Button size="sm" variant="secondary" onClick={() => setAct(bindAct)}>{u.aldine_main ? t('改绑定') : t('绑定 Aldine 项目')}</Button>}
-          {u.can_manage_unit && u.unit_status === 'active' && <Button size="sm" variant="secondary" onClick={() => setAct(endAct)}>{t('结束研究单元')}</Button>}
-          {director && ended && <Button size="sm" variant="secondary" onClick={() => setAct(reopenAct)}>{t('重新开始')}</Button>}
-        </div>
-      )}
-      {act && <ActDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.submitLabel} danger={act.danger} onSubmit={(v) => act.run(v).then(onChange)} onClose={() => setAct(null)} />}
-    </section>
-  );
-}
-
-// ---------- 名单（与 ProjectMembers 同样的规则：负责人直接新增、移出，无需本人确认） ----------
-export function Members({ r, me, all, persons, shares, setAct }: { r: Project; me: Me; all: ProjectMember[]; persons: PersonPick[]; shares: UnitShare[]; setAct: (a: Act) => void }) {
-  const un = t('研究单元');
-  const members = all.filter((m) => m.project_id === r.id && !m.left_on).sort((a, b) => a.joined_on.localeCompare(b.joined_on));
-  const gone = all.filter((m) => m.project_id === r.id && m.left_on);
-  const inList = new Set(members.map((m) => m.person_id));
-  const addAct: Act = { title: t('新增成员：{name}', { name: r.name }), submitLabel: t('加入名单'),
-    hint: t('从人员档案里选，还没登录过正则的在岗人员也可以加（标「未登录」），本人登录后即在名单里。加入名单的人员即可从本{un}的预算行提交支出申请、申领本{un}的接口额度，无需本人确认。', { un }),
-    fields: [{ name: 'person_id', label: t('成员'), options: persons.filter((u) => !inList.has(u.id)).map((u): [string, string] => [u.id, personLabel(u)]) }],
-    run: (v) => rpc('add_project_member', { project_id: r.id, person_id: v.person_id }) };
-  const removeAct = (m: ProjectMember): Act => ({ title: t('把 {user_name} 移出名单？', { user_name: m.user_name }), submitLabel: t('移出名单'), danger: true,
-    hint: t('移出后 {user_name} 不能再从「{name}」提交支出申请和申领接口额度；已提交的申请照常办理。{0}', { user_name: m.user_name, name: r.name, 0: m.holding > 0 ? t('{user_name} 名下尚有 {holding} 条本{un}的接口额度，须先在下方收回。', { user_name: m.user_name, holding: m.holding, un }) : '' }),
-    fields: [], run: () => rpc('remove_project_member', { project_id: r.id, person_id: m.person_id }) });
-  return (
-    <section id="sec-members" className="scroll-mt-28">
-      <GroupHead right={r.can_roster ? <Button size="xs" variant="ghost" className="h-6 text-sub text-brand" onClick={() => setAct(addAct)}>{t('新增成员')}</Button> : t('{n} 人', { n: members.length })}>{t('名单')}</GroupHead>
-      <Group>
-        {members.length === 0 ? <GroupNone>{t('名单暂无成员。')}{r.can_roster ? t('请先将参与本{un}的人员加入名单，加入后方可提交支出申请。', { un }) : ''}</GroupNone>
-          : members.map((m) => {
-            const sh = shares.find((x) => x.project_id === r.id && x.user_id === m.user_id);
-            const meta = [m.user_id === r.owner_id ? t('负责人') : '', m.rank_label ?? '', m.user_id === me.id ? t('本人') : '', m.linked ? '' : t('未登录')].filter(Boolean).join(' · ');
-            return (
-              <GroupRow key={m.id} className="flex-wrap gap-y-1">
-                <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--zz-fill)] text-small font-medium">{m.user_name.slice(-1)}</span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-baseline gap-x-2"><b className="font-medium">{m.user_name}<NameTitle userId={m.user_id} /></b>{meta && <span className="text-small text-muted-foreground">{meta}</span>}<Legacy><Scholar url={m.scholar_url} /></Legacy></div>
-                  <div className="text-small text-muted-foreground">{t('{0} 加入', { 0: day(m.joined_on) })}{m.added_by_name ? ` · ${m.added_by_name}` : ''}{m.holding > 0 ? ` · ${t('名下接口额度 {holding} 条', { holding: m.holding })}` : ''}</div>
-                </div>
-                <div className="text-right text-small text-muted-foreground tabular-nums">
-                  <div className="text-sub text-foreground">{sh ? num(sh.coins).toLocaleString(LOCALE) : '—'}</div>
-                  {t('池子份额')}{sh?.share ? ` · ${Math.round(num(sh.share) * 100)}%` : ''}
-                </div>
-                {r.can_roster && <Button size="xs" variant="ghost" className="text-muted-foreground" onClick={() => setAct(removeAct(m))}>{t('移出')}</Button>}
-              </GroupRow>
-            );
-          })}
-      </Group>
-      <p className="mt-1.5 px-1 text-small text-muted-foreground">{t('仅名单内人员可从本{un}的预算行提交支出申请、申领本{un}的接口额度。负责人可直接新增和移出成员，无需本人确认；负责人和副手默认在名单内。', { un })}</p>
-      {gone.length > 0 && <p className="mt-1 px-1 text-small text-muted-foreground">{t('已移出：')}{gone.map((m) => t('{user_name}（{0}）', { user_name: m.user_name, 0: day(m.left_on) })).join(t('、'))}</p>}
-    </section>
-  );
+  const set = canEdit || u.can_manage_unit || !!rename;
+  return <div>
+    <PaneHead title={t('基本信息')} actions={set ? <>{canEdit && <Btn onClick={() => setAct(editAct)}>{t('修改')}</Btn>}{rename && <Btn onClick={() => setAct(rename)}>{t('修改名称')}</Btn>}
+      {u.can_manage_unit && !ended && <Btn onClick={() => setAct(bindAct)}>{u.aldine_main ? t('改绑定') : t('绑定 Aldine 项目')}</Btn>}</> : undefined} />
+    {banner && <div className="mb-3">{banner}</div>}
+    <Facts rows={[
+      [t('编号'), <span className="font-mono text-sub">{u.code}</span>],
+      [t('所属课题'), u.parent_id ? <a className="text-brand hover:underline" href={topicHref(u.parent_id)}>{u.parent_name}</a> : t('未挂课题')],
+      [t('状态'), <>{UNIT_STATUS[u.unit_status as UnitStatus]}{u.unit_status === 'applying' && <span className="ml-2 text-small text-muted-foreground">{t('成立后自动转为进行中')}</span>}</>],
+      [t('Aldine 项目'), u.aldine_main ? <a className="inline-flex items-center gap-1 font-mono text-sub text-brand hover:underline" href={aldineProjectPath(u.aldine_main)} target="_blank" rel="noreferrer">{u.aldine_main}<ExternalLink className="size-3" /></a> : <span className="text-muted-foreground">{t('未绑定')}</span>],
+      [t('代码仓库'), u.repo_url ? <a className="text-brand hover:underline" href={u.repo_url} target="_blank" rel="noreferrer">{u.repo_url}</a> : <Unset />],
+      [t('目标会议'), u.target_venue ? <>{u.target_venue}{u.target_due && <span className="ml-2 text-small text-muted-foreground">{t('投稿截止 {0}（北京时间）', { 0: day(u.target_due) })}</span>}</> : u.target_due ? t('投稿截止 {0}（北京时间）', { 0: day(u.target_due) }) : <Unset />],
+    ]} />
+    <div className="mt-3 overflow-hidden rounded-xl bg-card ring-1 ring-[var(--zz-sep)] has-[dl:empty]:hidden [&>[data-legacy]]:!bg-transparent"><Legacy><dl className="m-0 [&>div]:flex [&>div]:min-h-11 [&>div]:items-baseline [&>div]:gap-3 [&>div]:border-b [&>div]:border-[var(--zz-sep)] [&>div]:px-4 [&>div]:py-2.5 [&>div:last-child]:border-b-0 [&_dd]:m-0 [&_dd]:flex [&_dd]:min-w-0 [&_dd]:flex-1 [&_dd]:flex-wrap [&_dd]:items-center [&_dd]:gap-2 [&_dt]:w-24 [&_dt]:shrink-0 [&_dt]:text-body [&_dt]:text-muted-foreground"><UnitThesis unit={u} me={me} onChange={onChange} /><NasPath project={u.id} /></dl></Legacy></div>
+    <div className="mt-3 [&>[data-legacy]]:!bg-transparent"><Legacy><AldineManual unit={u.id} />
+      <ProjectStaffActs me={me} r={u} onChange={onChange} /></Legacy></div>
+    {((u.can_manage_unit && u.unit_status === 'active') || (director && ended)) && <div className="mt-6 flex flex-wrap gap-2 border-t border-[var(--zz-sep)] pt-4">
+      {u.can_manage_unit && u.unit_status === 'active' && <Btn onClick={() => setAct(endAct)}>{t('结束研究单元')}</Btn>}
+      {director && ended && <Btn onClick={() => setAct(reopenAct)}>{t('重新开始')}</Btn>}
+    </div>}
+  </div>;
 }

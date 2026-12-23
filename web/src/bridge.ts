@@ -19,6 +19,14 @@ export function go(href: string, replace = false) {
   if (replace) location.replace(href); else location.assign(href);
 }
 
+// 页面里的「返回」（分栏页手机左上角、内容页标题上方）：上一步正是从上一层点进来的，走浏览器的后退；
+// 直接打开这一层的（通知、收藏），换到上一层，不留历史。上一步由 app/links.ts 记
+let cameFrom: string | null = null;
+export const setCameFrom = (p: string | null) => { cameFrom = p; };
+export function goBack(href: string) {
+  if (cameFrom !== null && cameFrom === toPath(href)) history.back(); else go(href, true);
+}
+
 // 旧页面按 location.hash 读地址里的编号和参数（如 ?case=…、/from/<编号>）：有 #/ 的照旧，否则用路径拼成原来的样子
 export const routeHash = () => (typeof location === 'undefined' ? '' : location.hash.startsWith('#/') ? location.hash : `#${location.pathname}${location.search}`);
 // 当前页面的地址（路径加参数），即旧写法里 # 后面那一段

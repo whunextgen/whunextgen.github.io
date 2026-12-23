@@ -123,7 +123,7 @@ export function routeInfo(route: string, s: ShellState) {
   const topicR = topicRoute(route);
   // 研究单元主页（/unit/<编号>/<标签>）；旧的 #/project/<研究单元> 经课题页换成这个地址。
   // 编号写 mine 的（旧 #/biweekly 换来，通知卡片也用）由页面换成本人的研究单元：一个的直接进，多个的到研究目录「我参与的」
-  const unitR = route.match(/^\/unit\/([0-9a-f-]{36}|mine)(?:\/([a-z]+))?$/);
+  const unitR = route.match(/^\/unit\/([0-9a-f-]{36}|mine)(?:\/([a-z]+)(?:\/[a-z0-9-]+)?)?$/);
   const snapId = route.match(/^\/snapshot\/([0-9a-f-]{36})$/)?.[1];
   const queryId = route.match(/^\/query\/([0-9a-f-]{36})$/)?.[1];
   const asmId = route.match(/^\/assessment\/([0-9a-f-]{36})$/)?.[1];
@@ -139,7 +139,7 @@ export function routeInfo(route: string, s: ShellState) {
   const hrR = hrRoute(route);
   const pettyId = seg0 === 'petty' && arg ? arg : undefined;
   const taskId = itemR?.item === 'tasks' && !itemR.tab && itemR.arg ? itemR.arg : undefined;
-  const seg = seg0.startsWith('budget-year?') ? 'budget-year' : seg0;   // /budget-year?from=… 不带年度时参数紧跟在后面
+  const seg = seg0.startsWith('budget-year?') ? 'budget-year' : seg0.startsWith('outcome?') ? 'outcome' : seg0;   // /budget-year?from=… 不带年度时参数紧跟在后面
   const allowed = new Set([...groups.flatMap((g): Page[] => [[g.home, g.title], ...g.pages, ...g.more]), ...side].map(([to]) => to));
   const LIVE_NAV: Record<string, string> = { council: '/decide', finance: '/finmeet', seminar: '/iterate', training: '/', lecture: '/', other: '/' };
   const current = route.startsWith('/profile/') ? '/profile' : hrR ? `/${hrR.item}` : route.startsWith('/hr/') && allowed.has(route.split('?')[0]) ? route.split('?')[0] : motionId ? '/decide' : liveId ? (LIVE_NAV[liveKind ?? ''] ?? '/iterate') : snapId || queryId || semCode ? '/iterate' : asmId ? '/path' : reqId || pettyId ? '/requests' : resId ? '/resource' : cardId || fundId ? '/funds' : topicR || unitR ? '/research' : allowed.has(`/${seg}`) ? `/${seg}` : '/';

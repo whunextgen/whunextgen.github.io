@@ -243,9 +243,11 @@ for (const r of [/研究单元申请待同意\/, '研究单元申请待同意', 
 assert.ok(worker.includes('`${origin}/#/research/apply/${body.act.unit}`') && worker.includes("#/unit/${row.project_id && /^[0-9a-f-]{36}$/.test(row.project_id) ? row.project_id : 'mine'}/biweekly"), '卡片直达申请那一笔；双周表任务直达单元'); n++;
 
 // ---------- 七、成果页 ----------
-// 12-23 重做成新样式：里程碑、成果、评审三段；「从这里办」撤掉，宣传和论文在边栏，平行投稿报备在投稿那个点上
+// 12-23 第二次审：稿件一张可排序的表，里程碑是第二栏；成果、评审在点进去的那篇稿件里（OutcomePane，和研究单元页共用）
 const outcome = readFileSync('web/src/native/outcome/OutcomePage.tsx', 'utf8');
-for (const l of ['里程碑', '成果', '评审', '登记投稿']) { assert.ok(outcome.includes(`t('${l}')`), `成果页有「${l}」`); n++; }
+for (const l of ['稿件', '里程碑', '登记投稿']) { assert.ok(outcome.includes(`t('${l}')`), `成果页有「${l}」`); n++; }
+const inOne = readFileSync('web/src/native/unit/OutcomePane.tsx', 'utf8');
+for (const l of ['评审', '各轮投稿', '成果等级', 'ARR 担保']) { assert.ok(inOne.includes(`t('${l}')`), `一篇稿件里有「${l}」`); n++; }
 assert.ok(/rpc\('submission_save', \{ id: null/.test(outcome), '登记投稿走原来的办理'); n++;
 assert.ok(!outcome.includes('从这里办'), '不再有「从这里办」'); n++;
 assert.ok(readFileSync('web/src/milestones.tsx', 'utf8').includes('#/parallel-report'), '平行投稿报备从投稿点进'); n++;
