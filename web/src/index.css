@@ -295,9 +295,10 @@ main[data-shell-title] [data-legacy] .top:not(:has(.crumb)):not(.crumb + .top):n
 
 /* 财务、人事几页（12-23）：徽章一律中性色；电脑上表格放不下时格内换行，不横着拖 */
 main .zz-stack .b:is(.pri, .bad) { background: var(--zz-fill); color: var(--zz-label-2); }
-main .zz-stack .scroll :is(th, td:not(.r, .code)) { white-space: normal; min-width: 0 !important; }
-main .zz-stack .scroll :is(th, td) { padding-inline: 6px; }
-main .zz-stack .scroll td select { max-width: 11rem; }
+main .zz-stack .scroll[data-tight] :is(th, td:not(.r, .code)) { white-space: normal; min-width: 0 !important; }
+main .zz-stack .scroll[data-tight] :is(th, td) { padding-inline: 6px; }
+@media (min-width: 768px) { main .zz-stack .scroll[data-tight] td[data-w] { min-width: 7em !important; } main .zz-stack [data-tight] .acct td[data-w] { min-width: 5.5em !important; } main .zz-stack [data-tight] .acct td select { width: 8rem; max-width: 8rem; min-width: 0; } main .zz-stack [data-tight] .acct td input { width: 6rem; min-width: 0; } main .zz-stack [data-tight] .acct td :is(.sub, .sub2, .sub3) { white-space: normal; } }
+main .zz-stack .scroll[data-tight] td select { max-width: 11rem; }
 
 /* 手机上表格改成一行一叠（native/stack.tsx）：只在 .zz-stack 里 */
 @media (max-width: 767px) {
