@@ -85,7 +85,7 @@ export function RoundStrip({ per, marks }: { per: string; marks: CalMark[] }) {
 // ---------- 三、代币：名义币、实际币、份额与投入 ----------
 interface CoinMineFull { balance: string; expiring: string; next_expiry: string | null; price: string | null; rate: string | null; salary: string | null; nominal?: string; real?: string; real_frozen?: string }
 interface TaskRule { code: string; label: string; amount: string; quarter_cap: number | null; streak: Record<string, number> | null; unit: string | null; sort: number; quarter_total_cap: string }
-interface TaskAward { id: string; user_id: string; code: string; amount: string; q_start: string; capped?: string | null }
+interface TaskAward { id: string; user_id: string; code: string; amount: string; q_start: string; capped?: string | null; uncapped?: boolean }
 interface CoinRow { id: string; kind: 'salary' | 'mint' | 'invest' | 'expire' | 'adjust' | 'task'; amount: string; project_name: string | null; note: string | null; created_at: string }
 const KIND: Record<CoinRow['kind'], string> = { salary: t('按期发放'), mint: t('成果铸造（实际币）'), invest: t('投给研究单元'), expire: t('到期作废'), adjust: t('调整'), task: t('做任务') };
 
@@ -101,7 +101,7 @@ export function TokenSheet({ me, q, onClose, onDone }: { me: Me; q: string; onCl
       const inPool = shares.reduce((x, s) => x + num(s.coins), 0);
       const waiting = new Set(data.tags.filter((x) => x.proposed).map((x) => x.id));
       const mine = data.awards.filter((a) => a.user_id === me.id && a.q_start.slice(0, 10) === q);
-      const got = mine.reduce((s, a) => s + num(a.amount), 0), cap = num(data.rules[0]?.quarter_total_cap ?? 3000);
+      const got = mine.reduce((s, a) => s + (a.uncapped ? 0 : num(a.amount)), 0), cap = num(data.rules[0]?.quarter_total_cap ?? 3000);
       const rules = [...data.rules].sort((a, b) => a.sort - b.sort);
       const investAct: HAct = { label: t('投入'), title: t('投给研究单元'), hint: t('名义币和实际币都只能投给研究单元换资源，投入后都成为研究单元的名义币，当季作废，由负责人换 GPU 卡时或 API 额度。先扣快过期的名义币，再扣实际币。投给哪个研究单元不限。'),
         fields: [{ name: 'project', label: t('研究单元'), options: data.projects.filter((x) => x.layer === 'paper' && x.active && !waiting.has(x.id)).sort((a, b) => Number(b.member || b.owner_id === me.id) - Number(a.member || a.owner_id === me.id) || a.code.localeCompare(b.code)).map((x): [string, string] => [x.id, `${x.code} ${x.name}${x.member || x.owner_id === me.id ? t('（本人所在）') : ''}`]) },
@@ -140,7 +140,7 @@ export function TokenSheet({ me, q, onClose, onDone }: { me: Me; q: string; onCl
 // ---------- 四、研究单元任务：卡片上一行一项 ----------
 export const UNIT_TASK_LABEL: Record<UnitTask['code'], string> = { aldine: t('绑定 Aldine 项目'), target: t('设定投稿目标'), progress: t('本期有推进'), ontime: t('按期投稿'), stall: t('停滞提醒') };
 export const UNIT_TASK_HINT: Record<UnitTask['code'], string> = {
-  aldine: t('绑定后阶段稿、录用稿从这个项目交'), target: t('目标会议和投稿截止日'), progress: t('本期双周表已交、Aldine 上有提交、阶段稿在主题研讨会上讨论结束（本期没有研讨会的不看这一项），三项都满足'),
+  aldine: t('绑定后阶段稿、录用稿从这个项目交'), target: t('目标会议和投稿截止日'), progress: t('本期 Aldine 上有提交、阶段稿在主题研讨会上讨论结束（本期没有研讨会的不看这一项）；2027-01-04 以前的期次还须登了双周表'),
   ontime: t('截止日之前登记投稿'), stall: t('已结束的一期没有达到「有推进」即停滞，进联席会议过问'),
 };
 export const targetAct = (unit: string, name: string, venue: string | null, due: string | null): HAct => ({ label: t('保存'), title: t('设定投稿目标：{0}', { 0: name }),
@@ -159,7 +159,7 @@ export function UnitTasks({ unit, name, tasks, run }: { unit: string; name: stri
     const bad = x.missed, done = x.done && !bad;
     const label = x.code === 'stall' ? (bad ? t('已停滞：有一期没有达到「有推进」') : t('没有停滞')) : x.code === 'ontime' && x.due ? t('按期投稿（{0} 截止）', { 0: day(x.due).slice(5) }) : UNIT_TASK_LABEL[x.code] ?? x.label;
     const go = !owner || done ? null : x.code === 'target' ? <button className="hp-ut-go" onClick={() => run(`ut:${unit}`, targetAct(unit, name, x.target_venue, x.target_due))}>{t('设定')}</button>
-      : <a className="hp-ut-go" href={x.code === 'aldine' ? unitHref(unit) : x.link}>{x.code === 'aldine' ? t('绑定') : x.code === 'progress' ? (x.link.endsWith('/biweekly') ? t('去办') : t('交阶段稿')) : x.code === 'stall' ? t('去办') : t('登记投稿')}</a>;
+      : <a className="hp-ut-go" href={x.code === 'aldine' ? unitHref(unit) : x.link}>{x.code === 'aldine' ? t('绑定') : x.code === 'progress' ? (/\/(biweekly|history)$/.test(x.link) ? t('去办') : t('交阶段稿')) : x.code === 'stall' ? t('去办') : t('登记投稿')}</a>;
     return <li key={x.code} className={done ? 'ok' : bad ? 'bad' : ''} title={UNIT_TASK_HINT[x.code]}>
       <i aria-hidden>{done ? '✓' : bad ? '!' : ''}</i><span>{label}{x.code === 'ontime' && bad ? t(' · 已过截止日，记一次未按期') : ''}</span>
       {x.code !== 'stall' && num(x.coins) > 0 && !bad && <em>{done ? '' : `+${n1(x.coins)}`}</em>}{go}

@@ -32,7 +32,7 @@ function KV({ rows }: { rows: [ReactNode, ReactNode][] }) {
 }
 
 export function NativeToken({ me }: { me: Me }) {
-  const { data, error } = useViews<{ flow: CoinFlow[]; now: CoinNow[]; qs: CoinQuarter[]; trules: { code: string; label: string; amount: string; quarter_cap: number | null; streak: Record<string, number> | null; unit: string | null; sort: number; quarter_total_cap: string }[]; tawards: { user_id: string; code: string; amount: string; q_start: string }[] }>({ flow: ['coin_flow'], now: ['coin_now'], qs: ['coin_quarter'], trules: ['coin_task_rule'], tawards: ['coin_task_award'] });
+  const { data, error } = useViews<{ flow: CoinFlow[]; now: CoinNow[]; qs: CoinQuarter[]; trules: { code: string; label: string; amount: string; quarter_cap: number | null; streak: Record<string, number> | null; unit: string | null; sort: number; quarter_total_cap: string; uncapped?: boolean }[]; tawards: { user_id: string; code: string; amount: string; q_start: string }[] }>({ flow: ['coin_flow'], now: ['coin_now'], qs: ['coin_quarter'], trules: ['coin_task_rule'], tawards: ['coin_task_award'] });
   const head = <PageHeader title={t('代币')} description={t('名义币和实际币的发行、兑换和流通。名义币当季作废：做任务、按期发放、回应质疑、课题预算兑换得的，以及研究单元账上的；实际币不过期：成果按池子份额铸造，以后可开放兑换绩效。出：研究单元换 GPU 卡时、换 API 额度、到期作废。投给研究单元只是从个人账转到单元账，总量不变。')} />;
   if (!data) return <>{head}<Loading error={error} /></>;
   const n = data.now[0];
@@ -89,7 +89,7 @@ export function NativeToken({ me }: { me: Me }) {
           <TableHeader><TableRow><TableHead>{t('行为')}</TableHead><TableHead className={R}>{t('每次')}</TableHead><TableHead>{t('上限')}</TableHead><TableHead className={R}>{t('本季度次数')}</TableHead><TableHead className={R}>{t('本季度发出')}</TableHead></TableRow></TableHeader>
           <TableBody>{rules.map((r) => { const b = by.get(r.code); return <TableRow key={r.code}><TableCell className="whitespace-normal">{r.label}</TableCell>
             <TableCell className={R}>{perTime(r)}</TableCell>
-            <TableCell>{r.quarter_cap ? t('每季度 {quarter_cap} 次', { quarter_cap: r.quarter_cap }) : '—'}</TableCell><TableCell className={R}>{b?.n ?? 0}</TableCell><TableCell className={R}>{(b?.s ?? 0).toFixed(0)}</TableCell></TableRow>; })}</TableBody>
+            <TableCell>{r.quarter_cap ? t('每季度 {quarter_cap} 次', { quarter_cap: r.quarter_cap }) : r.uncapped ? t('不占每季上限') : '—'}</TableCell><TableCell className={R}>{b?.n ?? 0}</TableCell><TableCell className={R}>{(b?.s ?? 0).toFixed(0)}</TableCell></TableRow>; })}</TableBody>
         </Table></div>
         <ul className="divide-y rounded-lg border md:hidden">{rules.map((r) => { const b = by.get(r.code); return (
           <li key={r.code} className="flex items-start justify-between gap-3 px-3.5 py-2.5 text-sm">

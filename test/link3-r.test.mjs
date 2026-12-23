@@ -12,6 +12,7 @@ for (const f of readdirSync('supabase/migrations').sort()) {
   await db.exec(readFileSync('supabase/migrations/' + f, 'utf8'));
   if (before) assert.deepEqual(await rest(), before, 'Keep existing stall and biweekly policies intact');
 }
+await db.exec("update path_param set value = to_jsonb('2099-01-05'::text) where key = 'biweekly_until'");   // 本文件测的是还登双周表的各期（2027-01-04 起取消，见 biweekly-end.test.mjs）
 const q = async (sql, p = []) => (await db.query(sql, p)).rows;
 const one = async (sql, p = []) => (await q(sql, p))[0];
 // 停滞按原口径（只看双周表）核对待办；0621 的三项推进见 test/unit-progress.test.mjs，这里把起算日挪到很晚

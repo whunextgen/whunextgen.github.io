@@ -232,7 +232,7 @@ export function NativeTopic({ me, id: idArg, tab: tabArg, start }: { me: Me; id:
     {!isPublic && <section id="sec-progress" className="scroll-mt-28">
       <GroupHead right={live.length ? t('进行中 {0} · 停滞 {1}', { 0: live.length, 1: stalled.length }) : undefined}>{t('研究单元')}</GroupHead>
       <TopicUnitList rows={[...runits].sort((a, b) => order[a.unit_status] - order[b.unit_status] || a.code.localeCompare(b.code))} prog={progMap} stalled={stalledIds} empty={t('本课题下还没有研究单元。')} />
-      <p className="mt-1.5 px-1 text-small text-muted-foreground">{runits[0] ? t('本期 {0} 起。小环是本期推进（双周表、Aldine 提交、专题会讨论），单元名单里的人、课题负责人和中心负责人看得到。', { 0: day(runits[0].period_start) }) : ''}</p>
+      <p className="mt-1.5 px-1 text-small text-muted-foreground">{runits[0] ? t('本期 {0} 起。小环是本期推进（要做的几项做到几项），单元名单里的人、课题负责人和中心负责人看得到。', { 0: day(runits[0].period_start) }) : ''}</p>
     </section>}
     {!isPublic && <section id="sec-milestones" className="scroll-mt-28">
       <GroupHead right={tbOwner && run ? <Button size="xs" variant="ghost" className="h-6 text-sub text-brand" onClick={() => toBudget('sec-labor')}>{t('发奖金和津贴')}</Button> : undefined}>{t('里程碑')}</GroupHead>

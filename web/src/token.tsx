@@ -115,7 +115,7 @@ export function UnitToken({ me, unit }: { me: Me; unit: Project }) {
         const aq = data.aq[0], uk = data.ukey[0], room = aq ? Math.max(num(aq.room), 0) : 0;
         const fx = aq?.fx_rate != null ? num(aq.fx_rate) : 1, perCoin = aq ? num(aq.api_rate) / fx : 0;
         // 停滞的研究单元暂停兑换（0637），服务端同样拦
-        const stalled = data.uprog.some((x) => x.stall !== 'active'), stallWhy = t('研究单元「{0}」已停滞，暂停兑换 GPU 卡时和 API 额度；下一期开始恢复；连续停滞已列终止议题的，须本期三项推进（双周表、Aldine 提交、专题会讨论）做齐', { 0: unit.name });
+        const stalled = data.uprog.some((x) => x.stall !== 'active'), stallWhy = t('研究单元「{0}」已停滞，暂停兑换 GPU 卡时和 API 额度；下一期开始恢复；连续停滞已列终止议题的，须把本期推进要求的各项做齐', { 0: unit.name });
         const maxCoins = aq ? Math.min(num(ub?.balance ?? 0), Math.floor(room / perCoin * 100) / 100) : 0;
         // 兑换入口常驻：缺什么条件就置灰、在下方写明原因，而不是把按钮藏起来（#292 投入代币后找不到兑换 GPU/API 的入口）
         const bal = num(ub?.balance ?? 0);
@@ -145,7 +145,7 @@ export function UnitToken({ me, unit }: { me: Me; unit: Project }) {
           {!stalled && real > 0 && realGpuWhy && <p className="hint">{realGpuWhy}</p>}
           {!stalled && real > 0 && realApiWhy && <p className="hint">{realApiWhy}</p>}
           {!stalled && !ub?.can_buy && real <= 0 && <p className="hint">{t('研究单元账上的名义币由负责人点「换 GPU 卡时」「换 API 额度」兑换；本人有实际币时，也可点「用实际币换卡时」「用实际币换 API 额度」直接给本研究单元换。')}</p>}
-          {stalled && <p className="hint">{t('停滞期间暂停兑换、GPU 和 API；下一期开始恢复，已列终止议题的须本期三项推进做齐。')}</p>}
+          {stalled && <p className="hint">{t('停滞期间暂停兑换、GPU 和 API；下一期开始恢复，已列终止议题的须把本期推进要求的各项做齐。')}</p>}
           {num(data.cm[0]?.real_frozen) > 0 && <p className="hint">{t('本人另有 {0} 实际币已冻结：离开中心期间不能投入或兑换，重新在岗后恢复。', { 0: coin(data.cm[0]?.real_frozen) })}</p>}
           {uk && <>
             <h3 style={{ marginTop: 18 }}>API key <span className="h3sub">{t('本研究单元一个 key，名单内共用 · 已计入')} {money(uk.api_quota)}{uk.api_unit ? ` ${uk.api_unit}` : ''}</span></h3>
@@ -203,7 +203,7 @@ export function CoinQuarterCard({ me }: { me: Me }) {
 // 流通量 = 个人账 + 研究单元账（名义币加实际币）。可兑资源折合币数 = 总额 ÷ 每币 API 额度 + 可供卡时 × 卡时标价（总额对应的 API 从库存出）。
 // 流通量超过可兑资源，就是币多于货：有通胀压力
 export function TokenSystem({ me }: { me: Me }) {
-  const { data, error } = useViews<{ flow: CoinFlow[]; now: CoinNow[]; qs: CoinQuarter[]; trules: { code: string; label: string; amount: string; quarter_cap: number | null; streak: Record<string, number> | null; unit: string | null; sort: number; quarter_total_cap: string }[]; tawards: { user_id: string; code: string; amount: string; q_start: string }[] }>({ flow: ['coin_flow'], now: ['coin_now'], qs: ['coin_quarter'], trules: ['coin_task_rule'], tawards: ['coin_task_award'] });
+  const { data, error } = useViews<{ flow: CoinFlow[]; now: CoinNow[]; qs: CoinQuarter[]; trules: { code: string; label: string; amount: string; quarter_cap: number | null; streak: Record<string, number> | null; unit: string | null; sort: number; quarter_total_cap: string; uncapped?: boolean }[]; tawards: { user_id: string; code: string; amount: string; q_start: string }[] }>({ flow: ['coin_flow'], now: ['coin_now'], qs: ['coin_quarter'], trules: ['coin_task_rule'], tawards: ['coin_task_award'] });
   if (!data) return <Loading error={error} />;
   const n = data.now[0];
   const out = n ? num(n.out_person) + num(n.out_unit) : 0;
@@ -259,7 +259,7 @@ export function TokenSystem({ me }: { me: Me }) {
             <thead><tr><th>{t('行为')}</th><th className="r">{t('每次')}</th><th>{t('上限')}</th><th className="r">{t('本季度次数')}</th><th className="r">{t('本季度发出')}</th></tr></thead>
             <tbody>{rules.map((r) => { const b = by.get(r.code); return <tr key={r.code}><td>{r.label}</td>
               <td className="r">{r.streak ? Object.entries(r.streak).map(([k, v]) => `${k}${r.unit === 'workday' ? t('天') : t('期')} +${v}`).join(t('，')) : num(r.amount).toFixed(0)}</td>
-              <td>{r.quarter_cap ? t('每季度 {quarter_cap} 次', { quarter_cap: r.quarter_cap }) : '—'}</td><td className="r">{b?.n ?? 0}</td><td className="r">{(b?.s ?? 0).toFixed(0)}</td></tr>; })}</tbody>
+              <td>{r.quarter_cap ? t('每季度 {quarter_cap} 次', { quarter_cap: r.quarter_cap }) : r.uncapped ? t('不占每季上限') : '—'}</td><td className="r">{b?.n ?? 0}</td><td className="r">{(b?.s ?? 0).toFixed(0)}</td></tr>; })}</tbody>
           </table></div>
         </section>; })()}
       <ClusterCard />

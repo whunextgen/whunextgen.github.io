@@ -37,12 +37,12 @@ export const UnitStatus = ({ s }: { s: ResearchUnit['unit_status'] | null | unde
 export const Dash = () => <span className="text-muted-foreground">—</span>;
 export const Hint = ({ children, className }: { children: ReactNode; className?: string }) => <p className={cn('max-w-[96ch] text-xs leading-relaxed text-muted-foreground', className)}>{children}</p>;
 
-// 一个研究单元本期的三项：阶段稿、双周表、停滞（窄屏卡片用）
+// 一个研究单元本期的情况：阶段稿、双周表（0698 起停登的期次不列）、停滞（窄屏卡片用）
 export function UnitWeek({ u, stalled }: { u: ResearchUnit; stalled?: boolean }) {
   if (u.unit_status !== 'active') return null;
   return <>
     {u.snapshot_in ? <a href={`/snapshot/${u.snapshot_id}`}><StatusBadge tone="ok">{t('阶段稿已交')}</StatusBadge></a> : <StatusBadge>{t('阶段稿未交')}</StatusBadge>}
-    {u.biweekly_in ? <StatusBadge tone="ok">{t('双周表已登')}</StatusBadge> : <StatusBadge>{t('双周表未登')}</StatusBadge>}
+    {!u.biweekly_ended && (u.biweekly_in ? <StatusBadge tone="ok">{t('双周表已登')}</StatusBadge> : <StatusBadge>{t('双周表未登')}</StatusBadge>)}
     {(stalled ?? (u.stall ?? 'active') !== 'active') && <StatusBadge tone="bad">{t('停滞')}</StatusBadge>}
   </>;
 }
@@ -106,7 +106,7 @@ function DirList({ me, arg = '' }: { me: Me; arg?: string }) {
   const none = f === 'mine' ? t('本人不在任何研究单元里。可以在「双选」里找研究，或申请成立研究单元。') : f === 'missing' ? t('进行中的研究单元本期都交了阶段稿。') : t('暂无研究单元。');
   return (
     <>
-      <p className="mb-4 max-w-[80ch] text-[13px] text-muted-foreground">{tn('课题管钱，研究单元管迭代。这里按课题列出全部研究单元：状态、本期阶段稿交了没有、本期双周表登了没有、最近里程碑。阶段稿、质疑和投稿全中心公开，这一页不列预算；预算和支出在课题页和「{0}」。点一行进入研究单元主页，点课题名称进入课题页。', { 0: <a className="text-foreground underline underline-offset-2" href="/s-finance">{t('财务')}</a> })}</p>
+      <p className="mb-4 max-w-[80ch] text-[13px] text-muted-foreground">{tn('课题管钱，研究单元管迭代。这里按课题列出全部研究单元：状态、本期阶段稿交了没有、有没有停滞、最近里程碑。阶段稿、质疑和投稿全中心公开，这一页不列预算；预算和支出在课题页和「{0}」。点一行进入研究单元主页，点课题名称进入课题页。', { 0: <a className="text-foreground underline underline-offset-2" href="/s-finance">{t('财务')}</a> })}</p>
       {todo > 0 && <Alert className="mb-4 border-warn/30 bg-warn/5"><AlertDescription className="text-foreground">{tn('有 {n} 份研究单元申请等你办理，在「{0}」一栏里同意、退回或核对。', { n: todo, 0: <a className="font-medium text-brand underline underline-offset-2" href={path(researchHref('apply'))}>{t('研究单元申请')}</a> })}</AlertDescription></Alert>}
       <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
         <div className="-mx-4 max-w-[calc(100%+2rem)] overflow-x-auto px-4 md:mx-0 md:px-0">
@@ -147,7 +147,7 @@ function DirList({ me, arg = '' }: { me: Me; arg?: string }) {
                     <span className="hidden text-xs text-muted-foreground sm:inline">{t('公共 · 只有预算和支出，无单元')}</span><ChevronRight className="ml-auto size-4 text-muted-foreground" /></a></li>))}</ul>
               </CardContent>
             </Card>)}
-          <Hint>{tn('本期是 {0} 起的两周。「本期已交」数的是进行中的研究单元本期交了阶段稿的个数；双周表只在每期第一天登记；连续两期没登的标「停滞」。最近里程碑是本稿时间线上最近的一个点（投稿、评审结果、被拒、录用、发表等），全部的点和成果在「{1}」。已结束的研究单元只有负责人、名单里的人、财务岗和中心负责人看得到。', { 0: data.units[0] ? day(data.units[0].period_start) : '—', 1: <a className="underline underline-offset-2" href="/outcome">{t('成果')}</a> })}</Hint>
+          <Hint>{tn('本期是 {0} 起的两周。「本期已交」数的是进行中的研究单元本期交了阶段稿的个数；连续多期没有推进、已列入终止议题的标「停滞」。最近里程碑是本稿时间线上最近的一个点（投稿、评审结果、被拒、录用、发表等），全部的点和成果在「{1}」。已结束的研究单元只有负责人、名单里的人、财务岗和中心负责人看得到。', { 0: data.units[0] ? day(data.units[0].period_start) : '—', 1: <a className="underline underline-offset-2" href="/outcome">{t('成果')}</a> })}</Hint>
         </div>
       )}
       {newTopic && <Legacy><ProjectEditDialog target="new" onClose={() => setNewTopic(false)} onDone={reload} /></Legacy>}
@@ -157,6 +157,7 @@ function DirList({ me, arg = '' }: { me: Me; arg?: string }) {
 
 // 一组研究单元：窄屏一行一张卡片，宽屏表格（与课题页「研究单元」一栏共用）。stalledIds 给了的按它标「停滞」，否则按研究目录的 stall（与兑换拦截同一判断，0642）
 export function UnitRows({ rows, focus, stalledIds, extra }: { rows: ResearchUnit[]; focus?: string; stalledIds?: Set<string>; extra?: (u: ResearchUnit) => ReactNode }) {
+  const noBw = !!rows[0]?.biweekly_ended;   // 0698：取消双周表登记以后这一栏只标停滞
   const isStalled = (u: ResearchUnit) => (stalledIds ? stalledIds.has(u.id) : (u.stall ?? 'active') !== 'active');
   return <>
     <ul className="divide-y md:hidden">
@@ -176,7 +177,7 @@ export function UnitRows({ rows, focus, stalledIds, extra }: { rows: ResearchUni
     <Table className="hidden md:table">
       <TableHeader><TableRow>
         <TableHead className="w-24 pl-4">{t('编号')}</TableHead><TableHead>{t('研究单元 · 负责人')}</TableHead><TableHead>{t('状态')}</TableHead>
-        <TableHead>{t('本期阶段稿')}</TableHead><TableHead>{t('本期双周表')}</TableHead><TableHead className="pr-4">{t('最近里程碑')}</TableHead>
+        <TableHead>{t('本期阶段稿')}</TableHead><TableHead>{noBw ? t('停滞') : t('本期双周表')}</TableHead><TableHead className="pr-4">{t('最近里程碑')}</TableHead>
       </TableRow></TableHeader>
       <TableBody>
         {rows.map((u) => (
@@ -187,7 +188,7 @@ export function UnitRows({ rows, focus, stalledIds, extra }: { rows: ResearchUni
             <TableCell className="whitespace-normal"><a className="font-medium hover:text-brand" href={path(unitHref(u.id))}>{u.name}</a><span className="ml-2 text-xs text-muted-foreground">{u.owner_name ?? '—'}{u.mine ? t(' · 本人参与') : ''}</span>{extra && <span className="ml-2 inline-flex">{extra(u)}</span>}</TableCell>
             <TableCell><div className="flex items-center gap-1.5"><UnitStatus s={u.unit_status} />{u.unit_status === 'active' && u.recruiting && <span className="text-xs text-muted-foreground">{t('招募')}</span>}</div></TableCell>
             <TableCell>{u.unit_status !== 'active' ? <Dash /> : u.snapshot_in ? <a href={`/snapshot/${u.snapshot_id}`}><StatusBadge tone="ok">{t('已交')}</StatusBadge></a> : <span className="text-xs text-muted-foreground">{t('未交')}</span>}</TableCell>
-            <TableCell><div className="flex items-center gap-1.5">{u.unit_status !== 'active' ? <Dash /> : u.biweekly_in ? <StatusBadge tone="ok">{t('已登')}</StatusBadge> : <span className="text-xs text-muted-foreground">{t('未登')}</span>}
+            <TableCell><div className="flex items-center gap-1.5">{u.unit_status !== 'active' ? <Dash /> : noBw ? (isStalled(u) ? null : <Dash />) : u.biweekly_in ? <StatusBadge tone="ok">{t('已登')}</StatusBadge> : <span className="text-xs text-muted-foreground">{t('未登')}</span>}
               {u.unit_status === 'active' && isStalled(u) && <StatusBadge tone="bad">{t('停滞')}</StatusBadge>}</div></TableCell>
             <TableCell className="whitespace-normal pr-4 text-xs">{milestone(u) || <Dash />}</TableCell>
           </TableRow>))}

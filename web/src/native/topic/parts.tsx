@@ -56,9 +56,9 @@ export function FundSummary({ year, run, budget, used, actual, cap, empty }: { y
 }
 
 // ---------- 下属研究单元：每行状态和本期推进小环；手机上左滑出「里程碑」「打开」 ----------
-// 本期推进取 unit_progress：只有单元的负责人、名单里的人、所属课题的负责人和中心负责人读得到（0626）；读不到的那一行不画环，只写本期双周表登没登（research_unit）
+// 本期推进取 unit_progress：只有单元的负责人、名单里的人、所属课题的负责人和中心负责人读得到（0626）；读不到的那一行不画环，只写本期双周表登没登（research_unit；取消登记以后写阶段稿交没交）
 export function progressOf(p: UnitProgress) {
-  const counted = [p.biweekly, p.bound ? p.commits > 0 : false, ...(p.seminars === 0 ? [] : [p.discussed])];
+  const counted = [...(p.biweekly_on ? [p.biweekly] : []), p.bound ? p.commits > 0 : false, ...(p.seminars === 0 ? [] : [p.discussed])];
   return { done: counted.filter(Boolean).length, n: counted.length };
 }
 export function TopicUnitList({ rows, prog, stalled, extra, empty }: {
@@ -74,7 +74,7 @@ export function TopicUnitList({ rows, prog, stalled, extra, empty }: {
         const ring = !live ? <span aria-hidden className="size-7 shrink-0" />
           : pg ? <ProgressRing value={pg.n ? pg.done / pg.n : 0} size={28} stroke={3} label={t('{0}：本期推进 {1} 项做了 {2} 项', { 0: u.name, 1: pg.n, 2: pg.done })} />
           : <span title={t('本期推进只有单元名单里的人、课题负责人和中心负责人看得到')} className="flex size-7 shrink-0 items-center justify-center rounded-full border-[1.5px] border-dashed border-[var(--zz-label-3)] text-[10px] text-muted-foreground">—</span>;
-        const sub = [u.owner_name ?? '—', live ? (pg ? t('本期 {0}/{1}', { 0: pg.done, 1: pg.n }) : u.biweekly_in ? t('本期双周表已登') : t('本期双周表未登')) : '', lastMilestone(u)].filter(Boolean).join(' · ');
+        const sub = [u.owner_name ?? '—', live ? (pg ? t('本期 {0}/{1}', { 0: pg.done, 1: pg.n }) : u.biweekly_ended ? (u.snapshot_in ? t('本期阶段稿已交') : t('本期阶段稿未交')) : u.biweekly_in ? t('本期双周表已登') : t('本期双周表未登')) : '', lastMilestone(u)].filter(Boolean).join(' · ');
         const body = (
           <a href={path(unitHref(u.id))} data-unit={u.id} className={cn('flex min-h-14 items-center gap-3 px-3.5 py-2.5 hover:bg-[var(--zz-fill)]/60', u.unit_status === 'ended' && 'opacity-60')}>
             {ring}

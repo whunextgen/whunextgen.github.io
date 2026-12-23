@@ -5,6 +5,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 const db = new PGlite();
 for (const f of readdirSync('supabase/migrations').sort()) await db.exec(readFileSync('supabase/migrations/' + f, 'utf8'));
+await db.exec("update path_param set value = to_jsonb('2099-01-05'::text) where key = 'biweekly_until'");   // 本文件测的是还登双周表的各期（2027-01-04 起取消，见 biweekly-end.test.mjs）
 await db.exec("update path_param set value = 'true'::jsonb where key = 'aldine_watch_on'");
 const q = async (sql, p = []) => (await db.query(sql, p)).rows;
 const one = async (sql, p = []) => (await q(sql, p))[0];
@@ -44,6 +45,41 @@ ok(Number((await one("select count(*) c from object_event where obj_id = $1 and 
 eq((await sys("select aldine_watch_save($1,'demowatch1',$2::jsonb,null) r", [U, JSON.stringify(commits)]))[0].r.commits, 0, '重复的不再记');
 eq((await sys('select * from aldine_watch_list()')).length, 0, '读过的当天不再读');
 eq((await sys("select aldine_watch_save($1,'otherproj',$2::jsonb,null) r", [U, '[]']))[0].r.skipped, true, '绑定已变的不记');
+
+// ---------- 一之二、合写的人各记一行；没读完的位置；系统署名（0711） ----------
+{
+  const L = async () => (await sys('select * from aldine_watch_list()')).find((r) => r.unit_id === U);
+  const save = async (cs, scan) => (await sys("select aldine_watch_save($1,'demowatch1',$2::jsonb,null,null,null,$3::jsonb) r", [U, JSON.stringify(cs), scan === null ? null : JSON.stringify(scan)]))[0].r;
+  const who = async (h) => (await q('select name, user_id from aldine_commit_person where hash = $1 order by name', [h])).map((r) => [r.name, r.user_id]);
+  eq(await who(H('a')), [['虚构甲旧名', A]], '第一作者也在每人一行里');
+  // 以前只记了第一作者的提交，再读到时补上合写人，不多算一次提交
+  const co = [{ hash: H('a'), date: '2026-12-08T03:00:00Z', author: '虚构甲旧名', people: ['虚构甲旧名', '虚构乙', '乙的笔名', 'Aldine', 'Assistant'] }];
+  const st = { top: H('a'), skip: 250, since: '2026-11-24T00:00:00Z', last: null, seen: false };
+  eq((await save(co, st)).commits, 0, '补合写人不多算提交');
+  eq((await who(H('a'))).map((x) => x[1]).sort(), [A, B, null].sort(), '合写的各对各的，系统和智能体署名不记');
+  eq((await L()).scan, st, '没读完的不等一天，下一轮带着位置接着读');
+  await save([], null); eq((await L()).scan, st, '这一轮没读到提交记录：位置不动');
+  await save([], {}); eq(await L(), undefined, '读完了：清掉位置，当天不再读');
+  await q("update aldine_watch set checked_at = now() - interval '2 days', scan_from = '2026-11-20T00:00:00Z' where unit_id = $1", [U]);
+  eq(new Date((await L()).since).toISOString(), '2026-11-24T03:00:00.000Z', '往回多看 14 天');
+  await q("update aldine_watch set scan_from = '2026-12-01T00:00:00Z' where unit_id = $1", [U]);
+  eq(new Date((await L()).since).toISOString(), '2026-12-01T00:00:00.000Z', '不早于开始记的时候');
+  await q('update aldine_watch set checked_at = now() where unit_id = $1', [U]);
+  // 认领合写的署名
+  await raises(/智能体/, () => call(B, "select claim_aldine_name($1,'assistant')", [U]));
+  eq((await call(B, "select claim_aldine_name($1,'乙的笔名') k", [U]))[0].k, 1, '合写的署名也能认领');
+  eq((await who(H('a'))).filter((x) => x[1] === B).length, 2); eq((await one('select user_id from aldine_commit_seen where hash = $1', [H('a')])).user_id, A, '第一作者不变');
+  // 系统署名
+  await save([{ hash: H('9'), date: '2026-12-07T03:00:00Z', author: 'Aldine', people: [] }], {});
+  await raises(/系统自己提交/, () => call(B, "select claim_aldine_name($1,'Aldine')", [U]));
+  await raises(/系统自己提交/, () => call(B, "select claim_aldine_name($1,' aldine ')", [U]));
+  await q("update person set aldine_names = aldine_names || 'Aldine'::text where user_id = $1", [B]);
+  eq((await one("select aldine_match_user($1,'Aldine') u", [U])).u, null, '以前误认领过的也不再对人');
+  await q("update aldine_commit_seen set user_id = $2 where hash = $1", [H('9'), B]);
+  eq((await who(H('9')))[0][1], null, '系统提交不算到任何人');
+  const un = (await call(B, 'select unclaimed from api.unit_progress where project_id = $1', [U]))[0].unclaimed;
+  ok(!un.includes('Aldine') && !(await todos(B, 'aldine_claim')).some((t) => /署名[^）]*Aldine/.test(t.title)), '系统署名不进待认领和待办');
+}
 
 // ---------- 二、停滞：0621 前一期里有提交的算有动静；0621 起提交只是三项之一 ----------
 const V = (await one("insert into project(code,name,owner_id,layer,parent_id,active,proposed,kind,checked_at,created_at,aldine_project_id) values('DEMO-W-02','DEMO-W-02',$1,'paper',$2,true,false,'project','2026-08-01','2026-08-01','demowatch2') returning id", [P, topic])).id;

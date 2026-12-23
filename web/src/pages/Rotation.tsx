@@ -85,7 +85,7 @@ export function GithubLogin({ mine, onDone }: { mine?: Row; onDone: () => void }
     {t('GitHub 账号：')}{mine ? <><b>{mine.login}</b> <Badge tone={mine.confirmed_at ? 'ok' : 'warn'}>{mine.confirmed_at ? t('已确认') : t('待确认')}</Badge></> : <span className="sub2">{t('未填写')}</span>}
     {' '}<button className="sm ghost" onClick={() => setEdit(true)}>{mine ? t('修改') : t('填写')}</button>
     {edit && <ActionDialog title={t('填写 GitHub 账号')} submitLabel={t('保存')}
-      hint={t('只填自己的 GitHub 用户名（不带 @）。由中心负责人或有人员维护权限的人确认后，指派给这个账号的议题计入轮转。账号只有本人、中心负责人和有人员维护权限的人看得到。写空即删除。')}
+      hint={t('只填自己的 GitHub 用户名（不带 @）。由中心负责人或有人员维护权限的人确认后，本人合并的 PR 可以定档领悬赏（见「任务」一栏），指派给这个账号的议题照常计时；登记账号不会加入助理岗名单。账号只有本人、中心负责人和有人员维护权限的人看得到。写空即删除。')}
       fields={[{ name: 'login', label: t('GitHub 用户名'), value: mine?.login ?? '', required: false }]}
       onSubmit={(v) => rpc('set_github_login', { login: v.login ?? '' }).then(onDone)} onClose={() => setEdit(false)} />}
   </p>;

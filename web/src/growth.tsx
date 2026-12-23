@@ -7,7 +7,7 @@ import { topicHref } from './nav';
 
 // 成长主线页上的几节：属性、日常任务、考核、德行确认、须过问的情形（草案第五十三版第三、五、六、七节）
 export interface PersonAttr { user_id: string; user_name: string; a_li: string; a_ju: string; a_ti: string; a_yong: string; d_yuan: number; d_heng: number; d_li: string | number; d_zhen: string; streak: number; title?: string | null }
-export interface DailyRow { period_start: string; period_end: string; current: boolean; lecture_ok: boolean | null; seminar_ok: boolean | null; change_ok: boolean; biweekly_ok: boolean | null;
+export interface DailyRow { period_start: string; period_end: string; current: boolean; lecture_ok: boolean | null; seminar_ok: boolean | null; change_ok: boolean; biweekly_ok: boolean | null; biweekly_on?: boolean;
   council_ok: boolean | null; done: boolean; streak: number | null; zhen: string | null }
 export interface Assessment { id: string; person_id: string; person_name: string; user_id: string | null; mine: boolean; kind: Kind; kind_label: string; period_start: string;
   status: 'applied' | 'examining' | 'recommended' | 'passed' | 'failed' | 'withdrawn'; link: string | null; note: string | null; task_title: string | null; task_detail: string | null;
@@ -98,7 +98,7 @@ export function GrowthSections({ me, rank, tasksDone }: { me: Me; rank: string |
         <h3>{t('日常任务')} <span className="h3sub">{t('每期相同，随回合重置；连续完成的，贞多计')}</span></h3>
         {daily.length === 0 ? <Empty>{t('还没有可判定的一期。')}</Empty> : (
           <div className="scroll"><table className="wb-table">
-            <thead><tr><th>{t('期次')}</th><th>{t('周日讲座')}</th><th>{t('主题研讨会')}</th><th>{t('阶段稿里有本人的改动')}</th><th>{t('负责的研究单元登记双周表并展示阶段稿')}</th><th>{t('联席会议')}</th><th>{t('本期')}</th></tr></thead>
+            <thead><tr><th>{t('期次')}</th><th>{t('周日讲座')}</th><th>{t('主题研讨会')}</th><th>{t('阶段稿里有本人的改动')}</th><th>{daily.some((r) => r.biweekly_on !== false) ? t('负责的研究单元登记双周表并展示阶段稿（2027-01-04 一期起只看展示）') : t('负责的研究单元展示阶段稿')}</th><th>{t('联席会议')}</th><th>{t('本期')}</th></tr></thead>
             <tbody>{daily.map((r) => <tr key={r.period_start}><td>{day(r.period_start)} {t('起')}{r.current && <span className="sub2">{t('本期，进行中')}</span>}</td>
               <td>{tick(r.lecture_ok)}</td><td>{tick(r.seminar_ok)}</td><td>{tick(r.change_ok)}</td><td>{tick(r.biweekly_ok)}</td><td>{tick(r.council_ok)}</td>
               <td>{r.current ? <span className="sub2">—</span> : r.done ? <><Badge tone="ok">{t('完成')}</Badge><span className="sub2">{tn('连续 {streak} 期 · 贞 +', { streak: r.streak })}{coin(r.zhen)}</span></> : <Badge tone="bad">{t('中断')}</Badge>}</td></tr>)}</tbody>

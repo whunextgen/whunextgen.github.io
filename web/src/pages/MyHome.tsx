@@ -399,7 +399,7 @@ export function MyHome({ me, canUse = true, tab: tab0 = 'today' }: { me: Me; can
               const stalled = data.utask.some((x) => x.project_id === u.id && x.code === 'stall' && x.missed) || (!!up && up.stall !== 'active');
               return <div className={`hp-uc${stalled ? ' stall' : ''}`} key={u.id}><span className="k">{t('研究单元')} · {role}{thesisIds.has(u.id) ? t(' · 毕业论文') : ''}</span><a href={unitHref(u.id)}><b>{u.name}</b></a>
                 <div className="st"><span>{UNIT_STATUS[u.unit_status] ?? ''}</span>{start && <span>{t('第 {0} 期', { 0: periodNo(start, now) })}</span>}
-                  {u.biweekly_in ? <span className="ok">{t('双周表 ✓')}</span> : bw?.can_fill && bw.open ? <button className="due" onClick={() => openBiweekly(bw)}>{t('双周表待填')}</button> : <span>{t('双周表 本期未登')}</span>}
+                  {u.biweekly_ended ? null : u.biweekly_in ? <span className="ok">{t('双周表 ✓')}</span> : bw?.can_fill && bw.open ? <button className="due" onClick={() => openBiweekly(bw)}>{t('双周表待填')}</button> : <span>{t('双周表 本期未登')}</span>}
                   {u.snapshot_in ? <span className="ok">{t('阶段稿 ✓')}</span> : <span>{t('阶段稿 本期未交')}</span>}</div>
                 {up && <ProgressParts p={up} compact />}
                 {up && up.unclaimed.length > 0 && <a className="up-claim-link" href={unitHref(u.id)}>{t('有 {0} 个 Aldine 署名对不上人 · 去认领', { 0: up.unclaimed.length })}</a>}
@@ -509,7 +509,7 @@ export function TabBar({ current, route, canUse }: { current: string; route: str
     {open && <Sheet title={t('提交')} onClose={() => setOpen(false)}>
       <div className="hp-submit">
         {canUse && <a className="btn" href="#/requests/new">{t('支出申请')}</a>}
-        <a className="btn ghost" href="#/unit/mine/biweekly">{t('双周表')}</a>
+        <a className="btn ghost" href="#/unit/mine/history">{t('迭代')}</a>
         <a className="btn ghost" href="#/iterate/submit">{t('阶段稿')}</a>
         <a className="btn ghost" href="#/feedback">{t('反馈')}</a>
       </div>

@@ -1,6 +1,6 @@
 // Aldine → 正则（0480）：每天以负责人身份读绑定项目。只用 Aldine 已有的接口（项目清单、项目、提交记录、MCP list_comments），
 // 只带登录会话；读不到（404、403）的报 aldine_watch_miss，登录不上的不算读不到；批注解析出被指派的人和正文
-import { aldineWatch, parseWatchComments, newCommits, memoryList } from '../src/aldine-watch.ts';
+import { aldineWatch, parseWatchComments, scanLog, memoryList, type ScanState } from '../src/aldine-watch.ts';
 import { AldineError, AldineSession } from '../src/aldine-agent.ts';
 let bad = 0, n = 0; const ok = (c: unknown, name: string, more = '') => { n++; if (!c) { bad++; console.log('FAIL', name, more); } };
 const SITE = 'https://clain-finance.pages.dev';
@@ -14,9 +14,44 @@ const pc = parseWatchComments({ comments: [
 ] });
 ok(pc.length === 2 && pc[0].assignee === '虚构甲' && pc[0].text.includes('@虚构乙') && pc[0].line === 3 && pc[1].assignee === '虚构乙', '批注：被指派的人、连同回复的正文、跳过已解决', JSON.stringify(pc));
 const log = [{ hash: H('c'), date: '2026-12-09T00:00:00Z', author: '甲', message: '改引言\n细节' }, { hash: H('b'), date: '2026-12-05T00:00:00Z', author: '乙', onBehalfOf: '丙' }, { hash: H('a'), date: '2026-11-01T00:00:00Z', author: '丁' }];
-ok(newCommits(log, H('a'), '2026-01-01T00:00:00Z').map((c) => c.author).join() === '甲,丙', '碰到上次那条就停；代办的记请求人');
-ok(newCommits(log, null, '2026-12-01T00:00:00Z').length === 2, '没有记号的按时间');
-ok(newCommits(log, null, '2026-12-01T00:00:00Z')[0].message === '改引言', '提交说明取第一行');
+{
+  const once = async () => log;
+  const r = await scanLog(once, H('a'), '2026-12-01T00:00:00Z');
+  ok(r.commits.map((c) => c.author).join() === '甲,丙' && JSON.stringify(r.scan) === '{}', '上次那条以来的；代办的记请求人；读完', JSON.stringify(r));
+  ok((await scanLog(once, null, '2026-12-01T00:00:00Z')).commits.length === 2, '没有记号的按时间');
+  ok(r.commits[0].message === '改引言', '提交说明取第一行');
+  ok((await scanLog(once, H('b'), '2026-10-01T00:00:00Z')).commits.length === 3, '上次那条以下、since 以后的再看一遍（补合写人和合并进来的旧提交）');
+  const co = await scanLog(async () => [{ hash: H('e'), date: '2026-12-09T00:00:00Z', author: '甲', coAuthors: ['乙', 'Claude (for 丙)', 'Assistant'] }, { hash: H('f'), date: '2026-12-08T00:00:00Z', author: 'Aldine' }], null, '2026-12-01T00:00:00Z');
+  ok(co.commits[0].people.join() === '甲,乙,丙' && co.commits[1].people.length === 0, '合写的每人都在；系统和智能体署名不算人', JSON.stringify(co.commits));
+}
+// 翻页、单次上限、下一轮接着读
+{
+  const mk = (n: number, tag: string, day = '2026-12-09') => Array.from({ length: n }, (_, i) => ({ hash: tag + String(i).padStart(39, '0'), date: `${day}T00:00:00Z`, author: '甲' }));
+  let list = mk(1100, 'a'); let reads = 0;
+  const read = async (skip: number) => { reads++; return list.slice(skip, skip + 250); };
+  const all = await scanLog(read, null, '2026-12-01T00:00:00Z');
+  ok(all.commits.length === 1100 && reads === 5 && JSON.stringify(all.scan) === '{}', '超过一页的翻页读全', `${all.commits.length} ${reads}`);
+  const got = new Set<string>(); let st: ScanState | null = null; let rounds = 0;
+  for (; rounds < 10; rounds++) {
+    const r = await scanLog(read, 'z', '2026-12-01T00:00:00Z', st, 2);
+    r.commits.forEach((c) => got.add(c.hash));
+    if (!('skip' in r.scan!)) break;
+    st = JSON.parse(JSON.stringify(r.scan));
+    list = [...mk(30, 'bcdefg'[rounds]), ...list];   // 两轮之间又来 30 条
+  }
+  ok(list.every((c) => got.has(c.hash)) && rounds > 1, '超出上限的下一轮接着读，中间新来的也不漏', `${got.size}/${list.length} 轮 ${rounds + 1}`);
+  // 日期不按顺序：最上面一整页是旧日期，下面还有新的
+  list = [...mk(250, 'b', '2026-10-01'), ...mk(10, 'c'), { hash: H('d'), date: '2026-12-08T00:00:00Z', author: '甲' }];
+  ok((await scanLog(read, H('d'), '2026-12-01T00:00:00Z')).commits.length === 261, '没碰到上次那条，整页旧日期也不停');
+  // 历史被改写，上一遍的 top 没了：从头读，照样读全
+  list = mk(600, 'e');
+  const re = await scanLog(read, 'z', '2026-12-01T00:00:00Z', { top: 'gone', skip: 500, since: '2026-12-01T00:00:00Z', last: null, seen: false });
+  ok(re.commits.length === 600 && JSON.stringify(re.scan) === '{}', '历史改写后从头读全');
+  // 出错：一页没读到的位置不动；读到一半的记下已读的，下一轮接着
+  ok((await scanLog(async () => { throw new Error('x'); }, null, '2026-12-01T00:00:00Z')).scan === null, '一页没读到：位置不动');
+  const half = await scanLog(async (k) => { if (k) throw new Error('x'); return list.slice(0, 250); }, null, '2026-12-01T00:00:00Z');
+  ok(half.commits.length === 250 && (half.scan as ScanState).skip === 250, '读到一半出错：记下位置');
+}
 ok(memoryList({ memory: ['TASKS.md', 'DECISIONS.md', 'notes.md'] }).join() === 'TASKS.md,DECISIONS.md' && memoryList({ memory: { 'FINDINGS.md': true, 'RESULTS.md': false } }).join() === 'FINDINGS.md' && memoryList({}).length === 0, '记忆文件：只认四个');
 
 // ---------- 假的 Aldine ----------
@@ -73,7 +108,7 @@ const rows = [
   const r = await aldineWatch(f.run, loginWith(a.svc));
   ok(r.read === 2 && r.missing === 1 && r.failed === 0, '读到两个、一个读不到', JSON.stringify(r));
   const s1 = f.saves.find((x) => x[0] === 'u1')!;
-  ok(JSON.parse(String(s1[2])).length === 2 && JSON.parse(String(s1[3]))[0].assignee === '虚构甲' && s1[4] === 'owner' && s1[5] === '虚构负责人', '提交、批注、所有者交给数据库', JSON.stringify(s1));
+  ok(JSON.parse(String(s1[2])).length === 2 && s1[6] === '{}' && JSON.parse(String(s1[3]))[0].assignee === '虚构甲' && s1[4] === 'owner' && s1[5] === '虚构负责人', '提交、批注、所有者交给数据库', JSON.stringify(s1));
   const s2 = f.saves.find((x) => x[0] === 'u2')!;
   ok(s2[4] === 'member', '清单里没有的再问一次项目');
   ok(f.misses.length === 1 && f.misses[0][0] === 'u3' && f.misses[0][2] === 404, '404 报读不到', JSON.stringify(f.misses));

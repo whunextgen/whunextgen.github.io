@@ -7,6 +7,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 const db = new PGlite();
 for (const f of readdirSync('supabase/migrations').sort()) await db.exec(readFileSync('supabase/migrations/' + f, 'utf8'));
+await db.exec("update path_param set value = to_jsonb('2099-01-05'::text) where key = 'biweekly_until'");   // 本文件测的是还登双周表的各期（2027-01-04 起取消，见 biweekly-end.test.mjs）
 await db.exec("update path_param set value = to_jsonb('2026-11-23'::date) where key = 'daily_from'");
 await db.exec("update path_param set value = 'true'::jsonb where key = 'aldine_watch_on'");
 const q = async (sql, p = []) => (await db.query(sql, p)).rows;
@@ -92,6 +93,10 @@ ok(/还差双周表、Aldine 提交/.test(todo.title) && todo.link.endsWith('/bi
 await bw(U2, '2027-01-18'); await commit(U2, '2027-01-19T10:00:00+08:00', '虚构成员甲');
 const r2 = (await call(P, 'select * from api.unit_progress where project_id = $1', [U2]))[0];
 eq([r2.biweekly, r2.commits, r2.authors, r2.ok, r2.stall, r2.at_risk], [true, 1, ['虚构成员甲'], true, 'active', false], '本期三项做齐（本期没有研讨会）：即恢复');
+// 提交人列出每个写的人（0711）：合写的、对不上人的署名都在，同一人两个署名只列一次，提交次数不变
+await q("insert into aldine_commit_person(unit_id,hash,name,user_id,committed_at) select s.unit_id, s.hash, x.name, x.uid, s.committed_at from aldine_commit_seen s cross join (values ('负责人的笔名', $2::uuid), ('甲的旧名', $3::uuid), ('虚构路人', null)) x(name, uid) where s.unit_id = $1 and s.committed_at >= '2027-01-18'", [U2, P, A]);
+const r2b = (await call(P, 'select commits, authors, ok from api.unit_progress where project_id = $1', [U2]))[0];
+eq([r2b.commits, [...r2b.authors].sort(), r2b.ok], [1, ['虚构成员甲', '虚构负责人', '虚构路人'].sort(), true], '本期推进的提交人含合写人');
 const t2 = (await call(P, "select done, coins, link from api.unit_task where project_id = $1 and code = 'progress'", [U2]))[0];
 eq([t2.done, Number(t2.coins), t2.link.endsWith('/biweekly')], [true, 0, true], '本期有推进：三项都满足；不另发币');
 eq((await q("select count(*)::int c from my_todo_all where user_id = $1 and kind = 'unit_task_progress' and obj_id = $2", [P, U2]))[0].c, 0, '做齐了待办消失');
@@ -122,7 +127,7 @@ eq([await stall(O1), await stall(O2)], ['active', 'stalled'], '旧口径：有�
 eq(await stall(O3), 'stalled', '上一期没推进、本期漏登双周表：即刻停滞');
 eq((await call(P, "select link from api.unit_task where project_id = $1 and code = 'progress'", [O1]))[0].link, '#/unit/' + O1 + '/biweekly', '12-21 一期起本期有推进按三项');
 await day('2026-12-14');
-eq((await call(P, "select link, coins from api.unit_task where project_id = $1 and code = 'progress'", [O1])).map((r) => [r.link, Number(r.coins)])[0], ['#/iterate/submit', 10], '起算前的一期照旧：交阶段稿');
+eq((await call(P, "select link, coins from api.unit_task where project_id = $1 and code = 'progress'", [O1])).map((r) => [r.link, Number(r.coins)])[0], ['#/iterate/submit', 50], '起算前的一期照旧：交阶段稿');
 // 起算日是规则参数：挪到 01-04，12-21 一期改按旧口径
 await day('2027-01-20');
 await call(D, "select set_rule_param('progress_dual_from', to_jsonb('2027-01-04'::date))");

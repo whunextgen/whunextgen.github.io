@@ -23,6 +23,11 @@ ok(e?.kind === 'pr' && e.author === 'fake-alpha' && e.branch === 'fix/41-x' && e
 ok(assistEvent('pull_request', { action: 'opened', pull_request: pr({ base: { ref: 'main' } }) }) === null, '不是中台分支的 PR 不管');
 ok(assistEvent('pull_request', { action: 'labeled', pull_request: pr() }) === null, 'PR 加标签不管');
 ok((assistEvent('pull_request', { action: 'closed', pull_request: pr({ state: 'closed', merged: true }) }) as any)?.merged === true, '合并');
+// 合并时刻与合并人（0697）：nas-rewrite 上的 PR 也认；推到 main 的不认
+const mg = assistEvent('pull_request', { action: 'closed', pull_request: pr({ state: 'closed', merged: true, merged_at: '2026-12-24T02:00:00Z', merged_by: { login: 'Fake-Merger', id: 7 }, base: { ref: 'nas-rewrite' } }) }) as any;
+ok(mg?.merged_at === '2026-12-24T02:00:00Z' && mg.merged_by === 'fake-merger' && mg.merged_by_id === '7', '带合并时刻和合并人');
+ok((assistEvent('pull_request', { action: 'opened', pull_request: pr() }) as any)?.merged_at === null, '没合并的不带');
+ok(assistEvent('pull_request', { action: 'closed', pull_request: pr({ base: { ref: 'main' } }) }) === null, '提到 main 的不记');
 ok((assistEvent('pull_request_review', { action: 'submitted', pull_request: pr(), review: { state: 'CHANGES_REQUESTED' } }) as any)?.review_state === 'changes_requested', '要求修改');
 ok(assistEvent('pull_request_review', { action: 'submitted', pull_request: pr(), review: { state: 'approved' } }) === null, '审查通过不管');
 

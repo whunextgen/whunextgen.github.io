@@ -16,6 +16,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Progress } from '@/components/ui/progress';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { ActDialog, Empty, Loading, PageHeader, SectionTitle, StatusBadge, notify } from '../kit';
+import { PrBountyCard } from './Bounty';
 
 const STEPS_HINT = t('每行一步，办理人逐步勾选完成。');
 const STATUS: Record<Task['status'], [string, string]> = { unclaimed: [t('待领取'), 'warn'], open: [t('办理中'), ''], review: [t('待验收'), 'warn'], returned: [t('退回'), 'bad'], done: [t('已办结'), 'ok'], cancelled: [t('已撤销'), ''] };
@@ -238,6 +239,7 @@ export function NativeTasks({ me, only }: { me: Me; only?: string }) {
         <p className="max-w-[72ch] text-[13px] text-muted-foreground">{t('每项任务指派一名办理人，可分若干步骤，逐步勾选，全部完成后办结。')}{assign ? t('可指派给任何人员，并可查看全部任务。') : t('可为本人创建任务；指派给本人的任务也在此列示。')}</p>
         <Button onClick={() => setAct(createAct())}><Plus />{t('新建任务')}</Button>
       </div>
+      <PrBountyCard me={me} />
       {review.length > 0 && group(t('待本人验收'), review)}
       {pool.length > 0 && group(t('待领取的任务'), pool)}
       {group(t('指派给本人的任务'), mine, t('暂无指派给本人的任务。'))}

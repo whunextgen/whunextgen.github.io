@@ -3,10 +3,10 @@ import { rpc } from './api';
 import { day } from './ui';
 import { t } from './i18n';
 
-// 研究单元本期「有推进」的三项（0621）：双周表、Aldine 提交、专题会讨论；progress_dual_from 那一期起三项都满足才算，
+// 研究单元本期「有推进」（0621）：Aldine 提交、专题会讨论，2027-01-04 以前的期次还看双周表（0698，biweekly_on）；progress_dual_from 那一期起各项都满足才算，
 // 已结束的一期不满足即停滞（stall_periods）。首页研究单元卡片和研究单元主页「本期」共用
 export interface UnitProgress { project_id: string; period_start: string; dual_from: string; dual: boolean; bound: boolean;
-  biweekly: boolean; commits: number; authors: string[]; seminars: number; discussed: boolean; ok: boolean;
+  biweekly: boolean; biweekly_on: boolean; commits: number; authors: string[]; seminars: number; discussed: boolean; ok: boolean;
   prev_ok: boolean; stall: 'active' | 'stalled' | 'terminate'; at_risk: boolean; unclaimed: string[] }
 
 const who = (xs: string[]) => xs.length <= 3 ? xs.join(t('、')) : t('{0} 等 {1} 人', { 0: xs.slice(0, 3).join(t('、')), 1: xs.length });
@@ -15,13 +15,13 @@ export function ProgressParts({ p, compact = false }: { p: UnitProgress; compact
   const sem = p.seminars === 0 ? t('专题会讨论 本期没有研讨会（不计）') : p.discussed ? t('专题会讨论 ✓') : t('专题会讨论 未讨论');
   return <div className={`up-box${compact ? ' compact' : ''}`}>
     {!p.bound && <p className="up-unbound">{t('未绑定 Aldine，本期无法算有推进')}</p>}
-    <ul className="up-parts" aria-label={t('本期有推进的三项')}>
-      <li className={p.biweekly ? 'ok' : ''}>{p.biweekly ? t('双周表 已交') : t('双周表 未交')}</li>
+    <ul className="up-parts" aria-label={t('本期有推进要看的几项')}>
+      {p.biweekly_on && <li className={p.biweekly ? 'ok' : ''}>{p.biweekly ? t('双周表 已交') : t('双周表 未交')}</li>}
       <li className={p.commits > 0 ? 'ok' : ''}>{p.commits > 0 ? t('Aldine 提交 {0} 次（{1}）', { 0: p.commits, 1: who(p.authors) }) : p.bound ? t('Aldine 提交 0 次') : t('Aldine 提交 —')}</li>
       <li className={p.seminars === 0 ? 'na' : p.discussed ? 'ok' : ''}>{sem}</li>
     </ul>
     <p className={`up-verdict${p.ok ? ' ok' : p.at_risk ? ' risk' : ''}`}>
-      {!p.dual ? t('本期仍按原口径；{0} 那一期起三项都满足才算有推进', { 0: day(p.dual_from).slice(5) })
+      {!p.dual ? t('本期仍按原口径；{0} 那一期起各项都满足才算有推进', { 0: day(p.dual_from).slice(5) })
         : p.ok ? t('本期算有推进') : p.at_risk ? t('本期不满足即停滞') : t('本期还不算有推进')}
     </p>
   </div>;
