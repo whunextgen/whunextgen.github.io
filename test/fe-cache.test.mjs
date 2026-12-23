@@ -82,7 +82,7 @@ const api = readFileSync('web/src/api.ts', 'utf8'), refsrc = readFileSync('web/s
 assert.ok(/export const logout = [^\n]*clearAll\(\)/.test(api) && /deleteDatabase/.test(refsrc), '退出时清掉缓存和 IndexedDB'); n++;
 assert.ok(/export const rpc = [\s\S]{0,200}invalidate\(rpcScope\(fn\)\)/.test(api), '写操作按归类清缓存'); n++;
 assert.ok(/document\.hidden/.test(poll) && /visibilitychange/.test(poll), '轮询在后台暂停、回到页面即取'); n++;
-for (const f of ['web/src/deck.tsx', 'web/src/live.tsx', 'web/src/council.tsx', 'web/src/finmeet.tsx'])
+for (const f of ['web/src/deck.tsx', 'web/src/live.tsx', 'web/src/finmeet.tsx'])
   assert.ok(!/setInterval\((reload|tick, 2000)/.test(readFileSync(f, 'utf8')) && /usePoll\(/.test(readFileSync(f, 'utf8')), `${f} 的轮询改用 usePoll`);
 n++;
 

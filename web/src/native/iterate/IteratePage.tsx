@@ -22,11 +22,15 @@ import { DetailSheet, ListPage, NavRow, PageSegs, Primary, type SheetAct } from 
 
 type Seg = 'draft' | 'seminar' | 'query' | 'lecture' | 'attend';
 interface Act { title: string; hint?: string; label: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
+interface LectureAsk { id: string; held_on: string; title: string | null; can_record: boolean; questions: number }
+interface LectureQuestion { id: string; event_id: string; user_name: string; body: string; can_remove: boolean }
+// 散会时讨论自动结束，会后 7 天内组织者还可以补记（口径同库里 add_query）
+const late = (x: Pitch) => x.can_run && x.status === 'closed' && !!x.closed_at && Date.now() - Date.parse(x.closed_at) < 7 * 864e5;
 const end = (per: string) => new Date(Date.parse(`${per}T00:00:00Z`) + 13 * 864e5).toISOString().slice(0, 10);
 
 export function NativeIterate({ me }: { me: Me }) {
-  const { data, error, reload } = useViews<{ seminars: Seminar[]; snaps: Snapshot[]; pitches: Pitch[]; queries: Query[]; projects: Project[]; tags: ProjectTag[]; members: ProjectMember[]; people: PeoplePick[]; persons: PersonPick[]; events: AttendEvent[]; meetings: Meeting[]; cal: { calendar_id: string | null; can_set: boolean; vc_owner_id?: string | null; vc_owner_name?: string | null }[]; applyOpen: ApplyOpen[]; spdf: SnapPdf[] }>({
-    seminars: ['seminar'], snaps: ['snapshot'], pitches: ['snapshot_pitch'], queries: ['query'], projects: ['project'], tags: ['project_tag'], members: ['project_member'], people: ['people_pick'], persons: ['person_pick'], events: ['attend_event'], meetings: ['meeting'], cal: ['center_calendar'], applyOpen: ['apply_open'], spdf: ['snapshot_pdf'] });
+  const { data, error, reload } = useViews<{ seminars: Seminar[]; snaps: Snapshot[]; pitches: Pitch[]; queries: Query[]; projects: Project[]; tags: ProjectTag[]; members: ProjectMember[]; people: PeoplePick[]; persons: PersonPick[]; events: AttendEvent[]; meetings: Meeting[]; cal: { calendar_id: string | null; can_set: boolean; vc_owner_id?: string | null; vc_owner_name?: string | null }[]; applyOpen: ApplyOpen[]; spdf: SnapPdf[]; asks: LectureAsk[]; lq: LectureQuestion[] }>({
+    seminars: ['seminar'], snaps: ['snapshot'], pitches: ['snapshot_pitch'], queries: ['query'], projects: ['project'], tags: ['project_tag'], members: ['project_member'], people: ['people_pick'], persons: ['person_pick'], events: ['attend_event'], meetings: ['meeting'], cal: ['center_calendar'], applyOpen: ['apply_open'], spdf: ['snapshot_pdf'], asks: ['lecture_ask'], lq: ['lecture_question'] });
   const [act, setAct] = useState<Act | null>(null);
   // 提交、修改阶段稿：从 Aldine 选项目或贴链接（0293）
   const [snapFor, setSnapFor] = useState<{ u: Project; s?: Snapshot } | null>(null);
@@ -34,7 +38,7 @@ export function NativeIterate({ me }: { me: Me }) {
   const [apply, setApply] = useState(() => applyRoute(routeHash()));
   useEffect(() => { const on = () => { const r = applyRoute(routeHash()); if (r) setApply(r); }; addEventListener('hashchange', on); return () => removeEventListener('hashchange', on); }, []);
   const [seg, setSeg] = useState<Seg | null>(null);
-  const [tap, setTap] = useState<{ kind: 'unit' | 'pitch' | 'sem' | 'pick'; id: string } | null>(null);   // 点开的那一行
+  const [tap, setTap] = useState<{ kind: 'unit' | 'pitch' | 'sem' | 'pick' | 'ask'; id: string } | null>(null);   // 点开的那一行
   const [allQ, setAllQ] = useState(false);
   const [deep, setDeep] = useState(() => routeHash() === '#/iterate/submit');
   const deepRun = useRef<() => void>(undefined);
@@ -79,7 +83,7 @@ export function NativeIterate({ me }: { me: Me }) {
     go('#/iterate', true);
   };
   const queryAct = (x: Pitch, parent?: Query): Act => ({ title: parent ? t('再次提出：{0}', { 0: parent.body.slice(0, 20) }) : t('记入质疑：{project_name}', { project_name: x.project_name }), label: t('记入'),
-    hint: parent ? t('与会者再次提出了相同或类似的质疑，挂在原来那一条下面，这一条继续留着，本期不结算。') : t('与会者当场提出的问题和质疑逐条记入，每条指明针对理、据、体、用中的哪一问。'),
+    hint: parent ? t('与会者再次提出了相同或类似的质疑，挂在原来那一条下面，这一条继续留着，本期不结算。') : t('与会者提出的问题和质疑逐条记入，每条指明针对理、据、体、用中的哪一问。选了提出的人，才计入他这一期的平时要求。'),
     fields: [...(parent ? [] : [{ name: 'axis', label: t('针对哪一问'), options: AXES.map(([k, n, d]): [string, string] => [k, t('{n}：{d}', { n, d })]) } as Field]),
       { name: 'body', label: t('质疑'), type: 'area', value: parent?.body ?? '' },
       { name: 'raised_by', label: t('提出的人（不在中台的与会者可不选）'), options: people, required: false }],
@@ -104,13 +108,13 @@ export function NativeIterate({ me }: { me: Me }) {
 
   // 本期的报告申请，加上用本期阶段稿提前申请下一期场次的（0276）
   const meetOf = (x: Pitch) => day(x.meet_period ?? x.period_start);
-  const cur = data.pitches.filter((x) => meetOf(x) >= per);
-  const canAttend = { lecture: can(me, 'people.manage') || me.role === 'director', seminar: organizer, council: can(me, 'budget.evaluate') || me.role === 'director' };
+  const cur = data.pitches.filter((x) => meetOf(x) >= per || late(x));
+  const canAttend = { lecture: can(me, 'people.manage') || me.role === 'director', seminar: organizer };
 
   const post = onPost(me), segs: [Seg, string][] = [];
   if (myUnits.length > 0 || !post) segs.push(['draft', t('阶段稿')]);
   segs.push(['seminar', t('研讨会')], ['query', t('质疑')], ['lecture', t('讲座')]);
-  if (canAttend.lecture || canAttend.seminar || canAttend.council) segs.push(['attend', t('出勤')]);
+  if (canAttend.lecture || canAttend.seminar) segs.push(['attend', t('出勤')]);
   const at: Seg = seg ?? segs[0][0];
   const snapOf = (u: Project) => data.snaps.find((x) => x.project_id === u.id && x.period_start === per);
   const pitchesOf = (s?: Snapshot) => (s ? data.pitches.filter((x) => x.snapshot_id === s.id) : []);
@@ -146,9 +150,10 @@ export function NativeIterate({ me }: { me: Me }) {
       acts.push({ label: word('closeAct'), onClick: () => setAct(closeAct(x)) });
       if (x.new_queries + x.again_queries === 0 && !x.card_round) acts.push({ label: t('撤回接收'), onClick: () => setAct(undoAct(x)) });
     }
+    if (late(x)) acts.push({ label: t('补记质疑'), onClick: () => setAct(queryAct(x)) });
     if (x.can_run && x.status === 'declined') acts.push({ label: t('撤回不接收'), onClick: () => setAct(undoAct(x)) });
     const qs = data.queries.filter((q) => q.pitch_id === x.id);
-    if (x.can_run && x.status === 'accepted') for (const q of qs.filter((k) => k.can_remove && k.status !== 'again'))
+    if ((x.can_run && x.status === 'accepted') || late(x)) for (const q of qs.filter((k) => k.can_remove && k.status !== 'again'))
       acts.push({ label: t('删除质疑：{0}', { 0: q.body.slice(0, 20) }), onClick: () => setAct({ title: t('删除这条质疑'), hint: q.body, label: t('删除'), danger: true, fields: [], run: () => rpc('remove_query', { query: q.id }) }) });
     return <DetailSheet title={x.project_name} onClose={close} acts={acts} facts={[[t('研讨会'), x.seminar_name], [t('状态'), PITCH[x.status][1]],
       [t('形式'), x.format && [x.format === 'oral' ? t('口头报告') : t('海报'), x.minutes && t('{minutes} 分钟', { minutes: x.minutes })].filter(Boolean).join(' · ')],
@@ -168,11 +173,18 @@ export function NativeIterate({ me }: { me: Me }) {
       run: async (v) => { await rpc('set_seminar_minutes', { seminar: s.code, oral: Math.round(Number(v.om)), poster: Math.round(Number(v.pm)) }); await rpc('set_seminar_targets', { seminar: s.code, oral: Math.round(Number(v.ot)), poster: Math.round(Number(v.pt)) }); } }) });
     return <DetailSheet title={s.name} onClose={close} acts={acts} facts={[[t('组织者'), s.organizer_name ?? t('尚未指定')], [t('下一场'), ao && `${ao.starts_at} · ${t('{cfp_until} 截止', { cfp_until: ao.cfp_until })}`]]} />;
   };
+  const askSheet = (e: LectureAsk) => {
+    const qs = data.lq.filter((q) => q.event_id === e.id), acts: SheetAct[] = [];
+    if (e.can_record) acts.push({ label: t('记入提问'), onClick: () => setAct({ title: t('记入提问'), label: t('记入'), hint: t('讲座上谁问了什么，会后记一条，计入他这一期的平时要求。'),
+      fields: [{ name: 'user', label: t('提问的人'), options: people }, { name: 'body', label: t('问了什么'), type: 'area' }], run: (v) => rpc('add_lecture_question', { event: e.id, user: v.user, body: v.body }) }) });
+    for (const q of qs.filter((k) => k.can_remove)) acts.push({ label: t('删除提问：{0}', { 0: q.body.slice(0, 20) }), onClick: () => setAct({ title: t('删除这条提问'), hint: `${q.user_name} · ${q.body}`, label: t('删除'), danger: true, fields: [], run: () => rpc('remove_lecture_question', { id: q.id }) }) });
+    return <DetailSheet title={e.title || t('周日讲座')} onClose={close} acts={acts} facts={[[t('日期'), day(e.held_on)], [t('提问'), qs.map((q) => `${q.user_name}　${q.body}`).join('\n') || t('还没有记入')]]} />;
+  };
   // 一行一份报告，等接收的排前面
   const order: Record<Pitch['status'], number> = { pending: 0, accepted: 1, closed: 2, declined: 3 };
   const talks = [...cur].sort((a, b) => order[a.status] - order[b.status] || a.project_code.localeCompare(b.project_code));
   const toOpen = data.seminars.filter((s) => s.mine && !liveOf(s));
-  const u1 = tap?.kind === 'unit' && myUnits.find((x) => x.id === tap.id), p1 = tap?.kind === 'pitch' && cur.find((x) => x.id === tap.id), s1 = tap?.kind === 'sem' && data.seminars.find((x) => x.code === tap.id);
+  const u1 = tap?.kind === 'unit' && myUnits.find((x) => x.id === tap.id), p1 = tap?.kind === 'pitch' && cur.find((x) => x.id === tap.id), s1 = tap?.kind === 'sem' && data.seminars.find((x) => x.code === tap.id), k1 = tap?.kind === 'ask' && data.asks.find((x) => x.id === tap.id);
 
   return (
     <ListPage>
@@ -203,21 +215,25 @@ export function NativeIterate({ me }: { me: Me }) {
             value={q.team.map((m) => m.name).join(t('、')) || t('待组队')} href={`#/query/${q.id}`} />)}</Group>
       </>}
 
-      {at === 'lecture' && <Legacy>
+      {at === 'lecture' && <>
+        <GroupHead>{t('讲座提问')}</GroupHead>
+        <Group>{data.asks.length === 0 ? <GroupNone>{t('近 12 周没有开过讲座。')}</GroupNone>
+          : [...data.asks].sort((a, b) => b.held_on.localeCompare(a.held_on)).slice(0, 6).map((e) => <NavRow key={e.id} title={e.title || t('周日讲座')} sub={day(e.held_on)} value={t('{n} 条提问', { n: e.questions })} onClick={() => setTap({ kind: 'ask', id: e.id })} />)}</Group>
+        <div className="mt-6"><Legacy>
         <SessionList kind="lecture" canSchedule={canAttend.lecture} title={t('讲座')} />
         {(canAttend.lecture || cal?.can_set) && <section className="wb-sec">
           <LectureSeries canRun={canAttend.lecture} director={!!cal?.can_set} people={[...data.people].sort((a, b) => a.name.localeCompare(b.name, 'zh'))} vcOwner={{ id: cal?.vc_owner_id ?? null, name: cal?.vc_owner_name ?? null }} />
           {cal?.can_set && <DirectorGrant />}</section>}
-      </Legacy>}
+        </Legacy></div>
+      </>}
 
       {at === 'attend' && <>
         <GroupHead>{t('登记')}</GroupHead>
-        <Group>{(['lecture', 'seminar', 'council'] as const).filter((k) => canAttend[k]).map((k) => <NavRow key={k} title={t('补登{0}出勤', { 0: ATT[k] })} onClick={() => setAct(attendAct(k))} />)}
+        <Group>{(['lecture', 'seminar'] as const).filter((k) => canAttend[k]).map((k) => <NavRow key={k} title={t('补登{0}出勤', { 0: ATT[k] })} onClick={() => setAct(attendAct(k))} />)}
           {cal?.can_set && <NavRow title={t('中心日历')} value={cal.calendar_id ? t('已设') : t('未设')} onClick={() => setAct({ title: t('中心日历'), label: t('保存'), hint: t('飞书会议都加到中心日历上，正则每 5 分钟同步一次；空着即不同步。'),
             fields: [{ name: 'id', label: t('日历编号（日历设置里的日历 ID，形如 …@group.calendar.feishu.cn）'), required: false, value: cal.calendar_id ?? '' }], run: (v) => rpc('set_center_calendar', { id: v.id || null }) })} />}</Group>
         <div className="mt-3"><Legacy className="flex flex-wrap gap-2">
-          {canAttend.lecture && !data.meetings.some((x) => x.open && x.kind === 'lecture') && <OpenMeeting kind="lecture" label={t('开周日讲座签到')} />}
-          {canAttend.council && !data.meetings.some((x) => x.open && x.kind === 'council') && <OpenMeeting kind="council" label={t('开联席会议签到')} />}</Legacy></div>
+          {canAttend.lecture && !data.meetings.some((x) => x.open && x.kind === 'lecture') && <OpenMeeting kind="lecture" label={t('开周日讲座签到')} />}</Legacy></div>
         <GroupHead>{t('最近的会')}</GroupHead>
         <Group>{data.events.length === 0 ? <GroupNone>{t('还没有登记过。')}</GroupNone>
           : [...data.events].sort((a, b) => b.held_on.localeCompare(a.held_on)).slice(0, 12).map((e) => <NavRow key={e.id} title={e.title || e.seminar_name || EVENT_KIND[e.kind] || t('会议')} sub={`${day(e.held_on)} · ${EVENT_KIND[e.kind] ?? t('会议')}`}
@@ -225,7 +241,7 @@ export function NativeIterate({ me }: { me: Me }) {
         {canAttend.lecture && <div className="mt-6"><Legacy><AttendSummary /></Legacy></div>}
       </>}
 
-      {u1 && unitSheet(u1)}{p1 && pitchSheet(p1)}{s1 && semSheet(s1)}
+      {u1 && unitSheet(u1)}{p1 && pitchSheet(p1)}{s1 && semSheet(s1)}{k1 && askSheet(k1)}
       {tap?.kind === 'pick' && <FormSheet open onClose={close} title={t('给哪个研究单元交阶段稿？')}>
         <Group className="mt-1">{myUnits.filter((u) => !snapOf(u)).map((u) => <NavRow key={u.id} title={u.name} sub={u.code} onClick={() => { close(); setSnapFor({ u }); }} />)}</Group></FormSheet>}
       {act && <ActDialog key={act.title} title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} danger={act.danger} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}

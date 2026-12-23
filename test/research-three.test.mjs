@@ -140,7 +140,7 @@ s = await dir('单元负责人', 'select');
 assert.ok(s.includes('我负责的招募与成员') && s.includes('加入并开始试做'), '单元负责人在双选一栏接收成员、开试做'); n++;
 s = await dir('旁人', 'select');
 assert.ok(s.includes('表达意向'), '不在名单里的人可以表达意向'); n++;
-// 研究单元申请：原来的 UnitApplyCard（id="unit-apply"），同意、确认成立、撤回按权限出
+// 研究单元申请：原来的 UnitApplyCard（id="unit-apply"），同意、撤回按权限出
 const row = (s) => s.slice(s.indexOf(`id="unit-apply-${UA}"`), s.indexOf('</tr>', s.indexOf(`id="unit-apply-${UA}"`)));
 s = await dir('课题负责人', 'apply');
 assert.ok(s.includes('id="unit-apply"') && s.includes('虚构申请的单元') && s.includes('待课题负责人同意'), '研究单元申请一栏列出挂在本人课题下的申请'); n++;
@@ -148,7 +148,7 @@ assert.ok(/>同意</.test(row(s)) && /退回/.test(row(s)) && !/确认成立/.te
 s = await dir('成员', 'apply');
 assert.ok(/>修改</.test(row(s)) && /撤回/.test(row(s)) && !/>同意</.test(row(s)), '申请人：修改、撤回，不能同意'); n++;
 s = await dir('中心助理', 'apply');
-assert.ok(/确认成立/.test(row(s)) && !/>同意</.test(row(s)), '中心助理：确认成立（对照纪要核对）'); n++;
+assert.ok(!/确认成立/.test(row(s)) && !/>同意</.test(row(s)), '中心助理：不再核对成立，由中心负责人决定'); n++;
 s = await dir('旁人', 'apply');
 assert.ok(s.includes('id="unit-apply"') && !s.includes(`id="unit-apply-${UA}"`) && s.includes('申请成立研究单元'), '旁人看不到别人的申请，可以自己申请'); n++;
 s = await dir('课题负责人', 'apply', UA);
@@ -243,9 +243,11 @@ for (const r of [/研究单元申请待同意\/, '研究单元申请待同意', 
 assert.ok(worker.includes('`${origin}/#/research/apply/${body.act.unit}`') && worker.includes("#/unit/${row.project_id && /^[0-9a-f-]{36}$/.test(row.project_id) ? row.project_id : 'mine'}/biweekly"), '卡片直达申请那一笔；双周表任务直达单元'); n++;
 
 // ---------- 七、成果页 ----------
-// 12-23 重做成新样式：里程碑、成果、评审三段；「从这里办」撤掉，宣传和论文在边栏，平行投稿报备在投稿那个点上
+// 12-23 第二次审：稿件一张可排序的表，里程碑是第二栏；成果、评审在点进去的那篇稿件里（OutcomePane，和研究单元页共用）
 const outcome = readFileSync('web/src/native/outcome/OutcomePage.tsx', 'utf8');
-for (const l of ['里程碑', '成果', '评审', '登记投稿']) { assert.ok(outcome.includes(`t('${l}')`), `成果页有「${l}」`); n++; }
+for (const l of ['稿件', '里程碑', '登记投稿']) { assert.ok(outcome.includes(`t('${l}')`), `成果页有「${l}」`); n++; }
+const inOne = readFileSync('web/src/native/unit/OutcomePane.tsx', 'utf8');
+for (const l of ['评审', '各轮投稿', '成果等级', 'ARR 担保']) { assert.ok(inOne.includes(`t('${l}')`), `一篇稿件里有「${l}」`); n++; }
 assert.ok(/rpc\('submission_save', \{ id: null/.test(outcome), '登记投稿走原来的办理'); n++;
 assert.ok(!outcome.includes('从这里办'), '不再有「从这里办」'); n++;
 assert.ok(readFileSync('web/src/milestones.tsx', 'utf8').includes('#/parallel-report'), '平行投稿报备从投稿点进'); n++;

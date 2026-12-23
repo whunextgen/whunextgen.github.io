@@ -56,8 +56,9 @@ await q("insert into budget_year(year, stage, plan_at, due_date) values(2027,'de
 const tier = (await one("insert into budget_tier(year,name,amount,slots) values(2027,'虚构档',100000,3) returning id")).id;
 const NT = (await one("insert into project(code,name,owner_id,layer,active,proposed,kind) values('P-90','虚构新课题',$1,'big',true,true,'project') returning id", [P])).id;
 await q("insert into tier_pick(year,project_id,tier_id,reason,picked_by,kind) values(2027,$1,$2,'虚构理由',$3,'new')", [NT, tier, P]);
-let t = await todos(EV, 'tier_decide');
-ok(t.length === 1 && /待评定：课题「虚构新课题」申请「虚构档」/.test(t[0].title) && t[0].link === '#/budget-year/2027/03', '评定人有「待评定」');
+let t = await todos(D, 'director_decide');
+ok(t.length === 1 && /虚构新课题/.test(t[0].title) && /^#\/decide\//.test(t[0].link), '中心负责人有「待决定」');
+eq((await todos(EV, 'tier_decide')).length, 0, '秘书岗不再有「待评定」');
 eq((await todos(P, 'tier_decide')).length, 0, '申请人没有');
 await q("update tier_pick set decided_tier_id=$1, decided_at=now() where project_id=$2", [tier, NT]);
 eq((await todos(EV, 'tier_decide')).length, 0, '评了就不再列');
@@ -184,25 +185,18 @@ await raises(/不是本研究单元的成果/, () => call(P, "select submit_outc
 const oc0 = (await call(P, "select submit_outcome($1,4,'https://example.com/p4','虚构会',null) id", [U2]))[0].id;
 eq((await one('select achievement_id from outcome where id=$1', [oc0])).achievement_id, null, '不挂论文的照旧');
 
-// ---------- 七、主线：按成果记录自动认定 ----------
+// ---------- 七、主线：Researcher 凭毕业论文，会议和期刊论文的篇数按成果记录自动计数，只作进度（0712） ----------
 const pP = await pid(P);
-const done = async (code) => !!(await one('select 1 x from path_done where person_id=$1 and task_code=$2', [pP, code]));
-ok(!(await done('rs-units')), '一个研究单元有成果时还不够');
-await q("insert into outcome(project_id,level,link,submitted_by,checked_at,checked_by) values($1,1,'https://arxiv.org/abs/0000.00002',$2,now(),$3)", [U1, P, EV]);
-ok(await done('rs-units'), '课题之下两个研究单元有已核对成果：自动认定');
-ok((await one("select note, confirmed_by from path_done where person_id=$1 and task_code='rs-units'", [pP])).note === '中台自动', '记为中台自动');
-for (const [i, v] of [['1', '虚构会议一'], ['2', '虚构会议二']].entries()) {
-  const a = (await one("insert into achievement(project_id,title,venue) values($1,$2,$3) returning id", [U2, '虚构会议论文' + i, v[1]])).id;
-  await q('insert into achievement_author(achievement_id,user_id) values($1,$2)', [a, P]);
-}
-ok(!(await done('rs-conf')), '会议论文两篇不够');
+const thesis = async () => (await call(P, "select title, status, progress from api.path_tracker where mine"));
+const paper = async (title, venue) => { const a = (await one('insert into achievement(project_id,title,venue) values($1,$2,$3) returning id', [U2, title, venue])).id; await q('insert into achievement_author(achievement_id,user_id) values($1,$2)', [a, P]); };
+eq(await thesis(), [{ title: '毕业论文一篇', status: 'open', progress: '0 / 3' }], '一篇还没有');
 await q('insert into achievement_author(achievement_id,user_id) values($1,$2)', [ach, P]);
-ok(await done('rs-conf'), '第三篇署名后自动认定会议论文');
-ok(!(await done('rs-journal')), '没有期刊论文');
-const ja = (await one("insert into achievement(project_id,title,venue) values($1,'虚构期刊论文','IEEE Transactions on Demo') returning id", [U2])).id;
-await q('insert into achievement_author(achievement_id,user_id) values($1,$2)', [ja, P]);
-ok(await done('rs-journal'), '期刊论文按去向认定');
-await raises(/已确认过/, () => call(D, "select confirm_path_task($1,'rs-units')", [pP]));
+await paper('虚构会议论文', '虚构会议');
+eq((await thesis())[0].progress, '2 / 3', '署名的论文自动计数');
+await paper('虚构期刊论文', 'IEEE Transactions on Demo');
+eq((await thesis())[0], { title: '毕业论文一篇', status: 'open', progress: '3 / 3' }, '会议和期刊合计；满三篇也由中心负责人认定，不自动完成');
+eq((await q("select 1 from path_done where person_id=$1 and task_code in ('rs-thesis','rs-conf','rs-journal','rs-units')", [pP])).length, 0, '不自动记完成，退役的条目不再认定');
+await raises(/申请晋升/, () => call(D, "select confirm_path_task($1,'rs-units')", [pP]));
 
 // ---------- 八、本人离开中心：考核撤回，考核人知道 ----------
 const pIN = await pid(IN);
@@ -210,10 +204,10 @@ const asx = (await one("insert into assessment(person_id,kind,period_start,statu
 await q('insert into assessment_examiner(assessment_id,user_id) values($1,$2)', [asx, MT]);
 await q("select emit_event('person',$1,'left','active','left','{}'::jsonb)", [pIN]);
 eq((await one('select status from assessment where id=$1', [asx])).status, 'withdrawn', '考核随之撤回');
-ok(await said(MT, /虚构实习 已离开中心，RA 考核随之撤回，你不用再考核/), '考核人收到');
+ok(await said(MT, /虚构实习 已离开中心，Assistant 晋升随之撤回，你不用再考核/), '考核人收到');
 
 // ---------- 九、每类新待办都有标签，上每日卡片 ----------
-for (const k of ['tier_decide', 'tier_detail', 'unit_key_setup', 'unit_stalled', 'biweekly_task_failed', 'trial_member', 'trial_feedback', 'pitch_close', 'accept_final'])
+for (const k of ['director_decide', 'tier_detail', 'unit_key_setup', 'unit_stalled', 'biweekly_task_failed', 'trial_member', 'trial_feedback', 'pitch_close', 'accept_final'])
   ok((await one('select daily from todo_kind where kind=$1', [k]))?.daily, `${k} 有每日卡片写法`);
 
 console.log(`link3-r: ${n} assertions passed`);

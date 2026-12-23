@@ -2,7 +2,7 @@
 // （八步的新内容另见 test/budget-eight-steps.test.mjs）。只用虚构数据，只改页面，流程、权限、数据不动。核对：
 // 一、八步：01 方案、02 申档、03 评定、04 核算、05 申请、06 下达、07 执行、08 复盘（设置不变）；名字一个词；
 // 二、年度自动落在哪一步按 stage：declare 照原来 01/02/03，fixed → 04 核算，issued → 07 执行，closed → 08 复盘；
-// 三、03 评定：评定中是评定表；评定完成后只读的结果摘要（立项/延续、各定什么档、不予通过、联席会议日期、中心负责人确认），
+// 三、03 评定：评定中是评定表；评定完成后只读的结果摘要（立项/延续、各定什么档、不予通过、中心负责人确认），
 //     「撤回评定完成」只给中心负责人、只在 fixed（原条件不变）；
 // 四、04 核算：页首「各课题核算情况」，七种状态各一例（已核算、还没放、放了一部分、已放完待核算完成、没有明细、不予通过、本年度无预算）
 //     和「下一步谁办」；核算的先后说明；定上限、核算表（放到项目·科目上，0309）也在这一步，登记学校下达不在这一步（在 06）；
@@ -132,9 +132,9 @@ for (const k of ['财务岗', '中心负责人', '中心助理']) {
   assert.ok(h.includes('5 个立项申请、1 个延续申请，共 6 个课题。'), `${k}：几个立项、延续`); n++;
   assert.ok(h.includes('定为「甲档」（30,000.00）4 个') && h.includes('定为「乙档」（10,000.00）1 个'), `${k}：各定什么档`); n++;
   assert.ok(h.includes('不予通过 1 个：虚构课题7'), `${k}：几个不予通过`); n++;
-  assert.ok(h.includes('联席会议：2026-11-19、2026-11-20。'), `${k}：哪天联席会议`); n++;
+  assert.ok(!h.includes('联席会议'), `${k}：不再写联席会议日期`); n++;
   assert.ok(h.includes('中心负责人已确认评定完成') && h.includes('href="#/budget-year/2027/04"'), `${k}：谁确认评定完成，下一步到 04`); n++;
-  for (const s of ['评定只评课题，由联席会议决定', '>定档<', '>改为定档<', '>撤销<', '>评定完成，转入核算<', '各课题上限合计', '核算到经费卡', '各课题核算情况']) { assert.ok(!h.includes(s), `${k}：评定完成后 03 没有「${s}」`); n++; }
+  for (const s of ['评定只评课题，由中心负责人决定', '>定档<', '>改为定档<', '>撤销<', '>评定完成，转入核算<', '各课题上限合计', '核算到经费卡', '各课题核算情况']) { assert.ok(!h.includes(s), `${k}：评定完成后 03 没有「${s}」`); n++; }
   assert.equal(h.includes('>撤回评定完成<'), k === '中心负责人', `${k}：撤回评定完成只有中心负责人有`); n++;
 }
 FIX = { ...BASE, budget_year: [year(2027, 'issued', { issued_at: '2026-12-01' })] };
@@ -143,9 +143,9 @@ assert.ok(!page(ME.中心负责人, 2027, '03').includes('>撤回评定完成<')
 FIX = { ...BASE, budget_year: [year(2027, 'declare')], tier_pick: BASE.tier_pick.map((k) => ({ ...k, decided_tier_id: null, rejected: false, meeting_on: null })), project_cap: [], topic_issue: [] };
 for (const k of ['中心负责人', '中心助理']) {
   const h = page(ME[k], 2027, '03');
-  assert.ok(h.includes('评定只评课题，由联席会议决定') && !h.includes('中心负责人已确认评定完成'), `${k}：评定中 03 是评定表`); n++;
+  assert.ok(h.includes('评定只评课题，由中心负责人决定') && !h.includes('中心负责人已确认评定完成'), `${k}：评定中 03 是评定表`); n++;
   assert.equal(h.includes('>评定完成，转入核算<'), k === '中心负责人', `${k}：确认评定完成只有中心负责人有`); n++;
-  if (k === '中心助理') { assert.ok(h.includes('>定档<'), '中心助理在 03 录入评定结果'); n++; }
+  assert.equal(h.includes('>定档<'), k === '中心负责人', `${k}：定档只有中心负责人办`); n++;
 }
 const hd = page(ME.中心负责人, 2027, '04');
 assert.ok(hd.includes('评定完成后在这里定上限、核算') && hd.includes('各课题上限合计') && !hd.includes('各课题核算情况'), '评定中：04 只提示，定上限照常'); n++;
@@ -219,6 +219,7 @@ const hrefs = walk('web/src').flatMap((f) => [...readFileSync(f, 'utf8').matchAl
   .filter(([, a]) => /'0[1-8]'/.test(a)).map(([f, a]) => `${f}: ${a}`).sort();
 assert.deepEqual(hrefs, [
   "Apply.tsx: year, '01'",
+  "ApplyPage.tsx: y!.year, '01'",   // 立项页的原生版（native/apply）与 Apply.tsx 同一条
   "Budget.tsx: e.target.value, step === 'settings' ? 'settings' : evalOnly ? '03' : ''",   // 改版后的预算页（native/finance）切年度：中心助理只到 03
   "Budget.tsx: n, '02'",
   "Budget.tsx: year, '01'",
@@ -231,6 +232,7 @@ assert.deepEqual(hrefs, [
   "BudgetYear.tsx: year, '05'",                                   // 04 核算的说明指向 05 申请、06 下达
   "BudgetYear.tsx: year, '06'",
   "Caps.tsx: n.year, '04'",                                       // 定上限在 04
+  "DecidePage.tsx: x.ref_year, '03'",                              // 决定页（native/decide）：改定其他档次去 03 评定
   "Issue.tsx: year, '04'",                                        // 06 下达：还有行没放到经费卡的，先回 04 核算
   "Overview.tsx: fy, '07'",                                       // 总览「年度核定 · 已用」进 07 执行
   "Plan.tsx: n.year, '01'",

@@ -202,22 +202,21 @@ await call(D, "select save_project($1,'DEMO-T-01','DEMO-T-01','project',$2,true,
 const U5 = await mkUnit('DEMO-T-05', P);
 eq((await call(P, 'select unit_stall($1) s', [U5]))[0].s, 'active', '新成立的不算停滞');
 
-// ---------- 十、课题结项决议生效：下属单元结束、课题停用；申诉决议经名单入口 ----------
+// ---------- 十、中心负责人同意课题结项：下属单元结束、课题停用；同意申诉经名单入口 ----------
 const T2 = (await one("insert into project(code,name,owner_id,layer,active,proposed,kind) values('DEMO-S','虚构课题二',$1,'big',true,false,'project') returning id", [D])).id;
 const U6 = (await one("insert into project(code,name,owner_id,layer,parent_id,active,proposed,kind) values('DEMO-S-01','DEMO-S-01',$1,'paper',$2,true,false,'project') returning id", [P, T2])).id;
-const mo = (await one("insert into motion(mtype,category,title,body,threshold,ballot,ref_kind,ref_id,ref_code,status,proposer_id) values('main','topic','虚构结项','虚构','majority','open','project_end',$1,'close','passed',$2) returning id", [T2, D])).id;
-await q("update motion set status = 'effective', effective_at = now() where id = $1", [mo]);
+const mo = (await one("select center_submit('project_end', $1, null, '虚构结项', '虚构', $2, 'close') id", [T2, D])).id;
+await call(D, 'select decide_center($1, true, null)', [mo]);
 eq((await one('select active from project where id = $1', [T2])).active, false, '课题停用');
 eq((await one('select unit_status from project where id = $1', [U6])).unit_status, 'ended', '下属单元结束');
 ok(await events('unit', U6, 'settled') === 1);
 // 申诉
 const U7 = await mkUnit('DEMO-T-07', P);
 const tr7 = (await one("insert into trial(project_id,user_id,person_id,mentor_id,start_on,end_on,task_title,task_detail,task_due,status,conclusion) values($1,$2,$3,$4,'2026-11-01','2026-11-30','虚构任务','虚构任务说明','2026-11-10','done','end') returning id", [U7, X, pX, P])).id;
-const ma = (await one("insert into motion(mtype,category,title,body,threshold,ballot,ref_kind,ref_id,status,proposer_id) values('main','research','虚构申诉','虚构','majority','open','trial_appeal',$1,'passed',$2) returning id", [tr7, X])).id;
-await q("update motion set status = 'effective', effective_at = now() where id = $1", [ma]);
-await q("select set_config('app.uid','',false)"); await q("select motion_apply($1,'effective')", [ma]);
+const ma = (await one("select center_submit('trial_appeal', $1, null, '虚构申诉', '虚构', $2) id", [tr7, X])).id;
+await call(D, 'select decide_center($1, true, null)', [ma]);
 eq(Number((await one('select count(*) c from project_member where project_id = $1 and user_id = $2 and left_on is null', [U7, X])).c), 1, '恢复名单一次');
-ok(await outbox(P, /申诉决议生效/), '负责人收到');
+ok(await outbox(P, /申诉已同意/), '负责人收到');
 
 // ---------- 十一、试做指导人不在岗：负责人另指定 ----------
 const tr8 = (await one("insert into trial(project_id,user_id,person_id,mentor_id,start_on,end_on,task_title,task_detail,task_due,status) values($1,$2,$3,$4,'2026-12-01','2026-12-31','虚构任务','虚构任务说明','2026-12-10','running') returning id", [U7, B, pB, A])).id;

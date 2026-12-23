@@ -98,15 +98,14 @@ eq((await q("select count(*)::int c from api_token_login('aaaaaaaaaaaaaaaaaaaaaa
 eq((await q("select count(*)::int c from object_event where obj_kind='person' and obj_id=$1 and event='returned'", [pA]))[0].c, 1, '写 person.returned');
 eq((await one('select session_ok($1, 2) ok', [A])).ok, true, '新版本号的会话有效');
 
-// ---------- 四、学期考核退组、联席会议退组、直接改状态 ----------
-const tr = (await one("insert into term_review(term,person_id,user_id,track,status) values('2026秋',$1,$2,'group','leave_pending') returning id", [pB, B])).id;
+// ---------- 四、学期考核退组、中心负责人决定退组、直接改状态 ----------
+const tr = (await one("insert into term_review(term,person_id,user_id,track,conclusion,status) values('2026秋',$1,$2,'group','leave','leave_pending') returning id", [pB, B])).id;
 await call(D, 'select decide_term_leave($1, true, null)', [tr]);
 eq((await left(pB)).map((e) => e.data.via), ['term_review'], '学期考核退组经 person_leave');
 eq((await one('select active from app_user where id=$1', [B])).active, false, '退组后账号停用');
-const mo = (await one(`insert into motion(mtype,category,title,body,proposer_id,subjects,threshold,ballot,urgent,status,round,online,auto,ref_kind,ref_id)
-  values('main','removal','虚构退组','虚构正文',$1,'{}','majority','open',false,'effective',1,false,false,'removal',$2) returning id`, [D, pC])).id;
-await call(D, 'select decide_removal($1, true, null)', [mo]);
-eq((await left(pC)).map((e) => e.data.via), ['council_removal'], '联席会议退组经 person_leave');
+const mo = (await one("select center_submit('removal', $1, null, '虚构退组', '虚构正文', $2) id", [pC, D])).id;
+await call(D, 'select decide_center($1, true, null)', [mo]);
+eq((await left(pC)).map((e) => e.data.via), ['director_removal'], '中心负责人决定退组经 person_leave');
 await q("update person set status='left' where id=$1", [pE]);
 eq((await left(pE)).map((e) => e.data.via), ['direct'], '直接改状态也写事件');
 eq((await one('select active from app_user where id=$1', [E])).active, false, '直接改状态也停账号');

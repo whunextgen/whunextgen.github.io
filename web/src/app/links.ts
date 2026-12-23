@@ -3,10 +3,11 @@
 //   二、页面里的 <a href="#/…"> 和站内路径链接：点击时交给路由，不整页刷新；
 //   三、#sec-… 这类页内锚点不动。
 import type { AnyRouter } from '@tanstack/react-router';
-import { isServerPath, setNavigator, toPath } from '../bridge';
+import { isServerPath, setCameFrom, setNavigator, toPath } from '../bridge';
 
 export function installLinks(router: AnyRouter) {
   const nav = (path: string, replace: boolean) => {
+    if (!replace) setCameFrom(`${location.pathname}${location.search}`);
     if (replace) router.history.replace(path); else router.history.push(path);
   };
   setNavigator(nav);
@@ -16,6 +17,7 @@ export function installLinks(router: AnyRouter) {
   };
   fromHash();
   addEventListener('hashchange', fromHash);
+  addEventListener('popstate', () => setCameFrom(null));
   document.addEventListener('click', (e) => {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     const a = (e.target as Element | null)?.closest?.('a');

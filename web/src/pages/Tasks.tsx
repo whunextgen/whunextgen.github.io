@@ -114,7 +114,7 @@ export function Tasks({ me, only }: { me: Me; only?: string }) {
               fields: [{ name: 'note', label: t('办结说明（选填）'), required: false }], run: (v) => rpc('finish_task', { id: tv.id, note: v.note || null }) })}>{ty?.need_accept && tv.created_by !== me.id ? t('交验收') : t('办结')}</button>}
           {canDo && tv.session_id && <button className="sm ghost" onClick={() => setAct(itemUpdateAct({ id: tv.id, title: tv.title, progress: tv.progress ?? null }))}>{t('更新进度')}</button>}
           {canDo && !tv.session_id && <button className="sm ghost" onClick={() => setAct({ title: t('更新进度：{title}', { title: tv.title }), submitLabel: t('保存'),
-            hint: t('写明办到哪一步、下一步做什么；指派人会收到通知。联席会议决议的执行任务，进度同步到议题页，会上按这里汇报。'),
+            hint: t('写明办到哪一步、下一步做什么；指派人会收到通知。'),
             fields: [{ name: 'note', label: t('进度'), type: 'area', value: tv.progress ?? '' }], run: (v) => rpc('task_progress', { task: tv.id, note: v.note }) })}>{t('更新进度')}</button>}
           {canDo && <button className="sm ghost" onClick={() => setAct({ title: t('新增步骤：{title}', { title: tv.title }), submitLabel: t('新增'), hint: t('追加在现有步骤之后。{STEPS_HINT}', { STEPS_HINT }),
             fields: [{ name: 'steps', label: t('新增步骤'), type: 'area' }], run: (v) => rpc('add_task_steps', { id: tv.id, steps: v.steps }) })}>{t('新增步骤')}</button>}

@@ -23,7 +23,7 @@ const STATUS_LABEL: Record<string, string> = {
 
 const CAT_LABEL: Record<string, string> = {
   recruit: t('招录面试'),
-  admission: t('加入表决'),
+  admission: t('加入'),
   onboarding: t('入职办理'),
   dual: t('双选试做'),
   assessment: t('学期考核'),

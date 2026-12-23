@@ -76,7 +76,7 @@ export function BadgeBook({ size = 64 }: { size?: number }) {
       <Box>{seminars.length ? <Grid>{seminars.map((e) => <Cell key={e.session_id} title={e.seminar_name ?? ''} sub={e.speaker ? t('第 {0} 次 · 报告', { 0: e.no }) : t('第 {0} 次 · {1}', { 0: e.no, 1: md(e.held_on) })}>
         <SeminarSlip no={e.no} date={e.held_on} glyph={e.glyph} speaker={e.speaker} size={size} /></Cell>)}</Grid>
         : <p className="px-3.5 py-3 text-sub text-muted-foreground">{t('到场一次研讨会，就有这一次的章。')}</p>}</Box>
-      <p className="mt-1.5 px-1 text-small text-muted-foreground">{t('联席会议不做一场一枚，计入「议事」。')}</p>
+      <p className="mt-1.5 px-1 text-small text-muted-foreground">{t('「议事」按以前联席会议的到场次数计，联席会议已取消，不再增加。')}</p>
     </>}
     {tab === 'unit' && <>
       {byUnit.size ? [...byUnit.entries()].map(([id, rows]) => <div key={id}>

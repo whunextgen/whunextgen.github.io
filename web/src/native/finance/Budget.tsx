@@ -24,7 +24,7 @@ export function FinBudget({ me, year, step, query }: { me: Me; year: string; ste
 }
 
 // 每步谁办
-const WHO: Record<string, string> = { '01': t('财务岗编、中心负责人批准'), '02': t('课题负责人申档'), '03': t('联席会议评定、中心负责人确认'), '04': t('财务岗'), '05': t('财务岗'), '06': t('财务岗'), '07': t('财务岗、中心负责人'), '08': t('财务岗、中心负责人') };
+const WHO: Record<string, string> = { '01': t('财务岗编、中心负责人批准'), '02': t('课题负责人申档'), '03': t('中心负责人评定'), '04': t('财务岗'), '05': t('财务岗'), '06': t('财务岗'), '07': t('财务岗、中心负责人'), '08': t('财务岗、中心负责人') };
 
 function Chrome({ me, y, years, step, at, evalOnly, plan, picks, items, pending, reload, children }: BudgetChromeProps) {
   const mobile = useIsMobile();
@@ -131,7 +131,7 @@ function Chrome({ me, y, years, step, at, evalOnly, plan, picks, items, pending,
   return (
     <div className="pt-3 pb-6">
       {!mobile && <h1 className="sr-only">{t('{year} 年度预算', { year })}</h1>}
-      {evalOnly ? <p className="mb-3 text-sub text-muted-foreground">{t('第 03 步 · 评定：联席会议对各课题档次的评定结果在这里录入。其余几步由财务岗和中心负责人办理。')}</p>
+      {evalOnly ? <p className="mb-3 text-sub text-muted-foreground">{t('第 03 步 · 评定：各课题的档次由中心负责人评定，这里只看结果。其余几步由财务岗和中心负责人办理。')}</p>
         : <StepStrip steps={steps} label={t('{year} 年度预算八步', { year })} className="mb-3" />}
       <p className="mb-4 px-1 text-sub">
         <b className="font-semibold">{sel ? t('第 {0} 步 · {1}', { 0: step, 1: stepName }) : t('设置')}</b>

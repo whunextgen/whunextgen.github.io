@@ -162,7 +162,7 @@ export function UnitToken({ me, unit }: { me: Me; unit: Project }) {
           {showKey && <SecretDialog kind="unit" id={unit.id} title={t('API key：{name}', { name: unit.name })} onClose={() => { setShowKey(false); reload(); }} />}
         </>; })()}
       {(recorder || setup) && <div className="actions" style={{ justifyContent: 'flex-start' }}><button className="sm ghost" onClick={() => setAct({ title: t('池子上限：{name}', { name: unit.name }), label: t('保存'),
-        hint: t('按联席会议立项时核定的数填写；超过上限的不计。不设上限请留空。'), fields: [{ name: 'cap', label: t('上限（份额）'), type: 'number', required: false, value: cap != null ? String(cap) : '' }],
+        hint: t('按立项时核定的数填写；超过上限的不计。不设上限请留空。'), fields: [{ name: 'cap', label: t('上限（份额）'), type: 'number', required: false, value: cap != null ? String(cap) : '' }],
         run: (v) => rpc('set_pool_cap', { project: unit.id, cap: v.cap || null }) })}>{cap != null ? t('修改池子上限') : t('登记池子上限')}</button></div>}
       {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} danger={act.danger} submitLabel={act.label} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
     </section>
@@ -251,7 +251,7 @@ export function TokenSystem({ me }: { me: Me }) {
       {(() => { const q = cur?.q_start.slice(0, 10); const aw = data.tawards.filter((a) => a.q_start.slice(0, 10) === q);
         const by = new Map<string, { n: number; s: number }>(); for (const a of aw) { const o = by.get(a.code) ?? { n: 0, s: 0 }; o.n += num(a.amount) > 0 ? 1 : 0; o.s += num(a.amount); by.set(a.code, o); }
         const people = new Set(aw.filter((a) => num(a.amount) > 0).map((a) => a.user_id)).size, total = aw.reduce((tv, a) => tv + num(a.amount), 0);
-        const rules = data.trules.filter((r) => !r.code.startsWith('course_')).sort((a, b) => a.sort - b.sort);
+        const rules = data.trules.filter((r) => !r.code.startsWith('course_') && r.code !== 'duty_vote').sort((a, b) => a.sort - b.sort);
         return <section className="card">
           <h3>{t('做任务换币')} <span className="h3sub">{tn('本季度已发 {0}，{people} 人；每人每季度合计最多', { 0: total.toFixed(0), people })} {num(rules[0]?.quarter_total_cap ?? 3000).toFixed(0)}</span></h3>
           <p className="hint">{t('按在正则上的操作自动发名义币到个人，当季有效、季末作废；只算上线之后的操作，同一件事只发一次。投给研究单元的币记池子份额，成果解锁后按份额铸造实际币。')}</p>

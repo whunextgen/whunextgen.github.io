@@ -61,10 +61,10 @@ export const VIEWS = new Set(['hr_summary','hr_mail_tpl','hr_interview_opportuni
   'budget_plan', 'budget_source', 'budget_module', 'budget_tier', 'tier_pick', 'module_topic', 'unit_apply', 'thesis_unit', 'thesis_overview', 'director_task', 'director_task_item', 'dtask_term', 'dmeet_setting', 'dmeet_slot', 'dmeet_busy', 'dmeet', 'unit_exec', 'topic_unit_exec', 'topic_member_effective',
   'token_param', 'tier_token', 'token_me', 'time_log', 'unit_pool', 'unit_share', 'outcome',
   'biweekly_report', 'biweekly_status', 'submission', 'submission_review', 'review_point', 'review_thread', 'review_summary',
-  'arr_cycle', 'arr_sponsor', 'arr_claim', 'path_tracker', 'path_person', 'rank_change',
+  'arr_cycle', 'arr_sponsor', 'arr_claim', 'path_tracker', 'path_person', 'path_history', 'path_routine', 'path_ready', 'lecture_question', 'lecture_ask', 'rank_change',
   'seminar', 'snapshot', 'snapshot_pitch', 'query', 'person_attr', 'daily_mine', 'attend_event', 'assessment', 'merit', 'path_alert',
-  'today_mine', 'review_note', 'praise_mine', 'challenge_mine', 'title_mine', 'badge_mine', 'event_badge_mine', 'person_title', 'unit_badge', 'unit_badge_mine', 'topic_badge', 'coin_mine', 'coin_ledger', 'compute_grant', 'period_record', 'unit_coin', 'unit_coin_balance', 'cluster_quota', 'cluster_usage', 'cluster_node', 'cluster_account', 'cluster_binding_member', 'cluster_request', 'cluster_keep', 'cluster_topic', 'cluster_wakeup', 'course', 'unit_status', 'meeting', 'meeting_sync', 'center_calendar', 'meeting_session', 'meeting_series', 'feishu_chat', 'calendar_mark', 'calendar_title', 'director_grant', 'calendar_rename', 'calendar_record', 'daily_card_pref', 'apply_open', 'pitch_card_count', 'meeting_deck', 'pitch_material', 'meeting_pitch', 'snapshot_pdf', 'feishu_id_health', 'grant_test_meeting', 'query_draft', 'speak_order', 'meeting_transcript', 'council_motion', 'council_ballot', 'council_speech', 'council_info', 'council_rep', 'council_rep_pick', 'council_meeting', 'fixed_change', 'period_report', 'path_council', 'council_targets', 'council_people', 'selection_roster', 'recruit', 'recruit_interest', 'trial', 'trial_filing', 'feedback', 'admission_quota', 'admission', 'newcomer', 'term_review', 'term_record', 'special_approval', 'special_targets', 'special_budget_open', 'topic_issue', 'request_live', 'coin_quarter', 'budget_coin_exchange', 'coin_flow', 'coin_now', 'coin_task_rule', 'coin_task_award', 'feedback_route', 'api_grant', 'api_quarter', 'unit_api_key', 'unit_key_access', 'unit_key_op', 'pay_grade', 'salary_people', 'salary_month', 'salary_line', 'candidate',
-  'today_mine', 'review_note', 'praise_mine', 'challenge_mine', 'title_mine', 'coin_mine', 'coin_ledger', 'compute_grant', 'period_record', 'unit_coin', 'unit_coin_balance', 'cluster_quota', 'cluster_usage', 'cluster_node', 'cluster_account', 'cluster_binding_member', 'cluster_request', 'cluster_keep', 'cluster_topic', 'cluster_wakeup', 'course', 'unit_status', 'meeting', 'meeting_sync', 'center_calendar', 'meeting_session', 'meeting_series', 'feishu_chat', 'calendar_mark', 'calendar_title', 'director_grant', 'calendar_rename', 'calendar_record', 'daily_card_pref', 'apply_open', 'pitch_card_count', 'meeting_deck', 'pitch_material', 'snapshot_pdf', 'feishu_id_health', 'grant_test_meeting', 'query_draft', 'speak_order', 'meeting_transcript', 'council_motion', 'council_ballot', 'council_speech', 'council_info', 'council_rep', 'council_rep_pick', 'council_meeting', 'council_roster', 'fixed_change', 'period_report', 'path_council', 'council_targets', 'council_people', 'selection_roster', 'recruit', 'recruit_interest', 'trial', 'trial_filing', 'feedback', 'admission_quota', 'admission', 'newcomer', 'term_review', 'term_record', 'special_approval', 'special_targets', 'special_budget_open', 'topic_issue', 'request_live', 'coin_quarter', 'budget_coin_exchange', 'coin_flow', 'coin_now', 'coin_task_rule', 'coin_task_award', 'feedback_route', 'api_grant', 'api_quarter', 'unit_api_key', 'unit_key_access', 'unit_key_op', 'pay_grade', 'salary_people', 'salary_month', 'salary_line', 'candidate',
+  'today_mine', 'review_note', 'praise_mine', 'challenge_mine', 'title_mine', 'badge_mine', 'event_badge_mine', 'person_title', 'unit_badge', 'unit_badge_mine', 'topic_badge', 'coin_mine', 'coin_ledger', 'compute_grant', 'period_record', 'unit_coin', 'unit_coin_balance', 'cluster_quota', 'cluster_usage', 'cluster_node', 'cluster_account', 'cluster_binding_member', 'cluster_request', 'cluster_keep', 'cluster_topic', 'cluster_wakeup', 'course', 'unit_status', 'meeting', 'meeting_sync', 'center_calendar', 'meeting_session', 'meeting_series', 'feishu_chat', 'calendar_mark', 'calendar_title', 'director_grant', 'calendar_rename', 'calendar_record', 'daily_card_pref', 'apply_open', 'pitch_card_count', 'meeting_deck', 'pitch_material', 'meeting_pitch', 'snapshot_pdf', 'feishu_id_health', 'grant_test_meeting', 'query_draft', 'speak_order', 'meeting_transcript', 'center_decision', 'council_motion', 'council_ballot', 'council_info', 'council_meeting', 'fixed_change', 'period_report', 'path_council', 'council_targets', 'council_people', 'selection_roster', 'recruit', 'recruit_interest', 'trial', 'trial_filing', 'feedback', 'admission_quota', 'admission', 'newcomer', 'term_review', 'term_record', 'special_approval', 'special_targets', 'special_budget_open', 'topic_issue', 'request_live', 'coin_quarter', 'budget_coin_exchange', 'coin_flow', 'coin_now', 'coin_task_rule', 'coin_task_award', 'feedback_route', 'api_grant', 'api_quarter', 'unit_api_key', 'unit_key_access', 'unit_key_op', 'pay_grade', 'salary_people', 'salary_month', 'salary_line', 'candidate',
+  'today_mine', 'review_note', 'praise_mine', 'challenge_mine', 'title_mine', 'coin_mine', 'coin_ledger', 'compute_grant', 'period_record', 'unit_coin', 'unit_coin_balance', 'cluster_quota', 'cluster_usage', 'cluster_node', 'cluster_account', 'cluster_binding_member', 'cluster_request', 'cluster_keep', 'cluster_topic', 'cluster_wakeup', 'course', 'unit_status', 'meeting', 'meeting_sync', 'center_calendar', 'meeting_session', 'meeting_series', 'feishu_chat', 'calendar_mark', 'calendar_title', 'director_grant', 'calendar_rename', 'calendar_record', 'daily_card_pref', 'apply_open', 'pitch_card_count', 'meeting_deck', 'pitch_material', 'snapshot_pdf', 'feishu_id_health', 'grant_test_meeting', 'query_draft', 'speak_order', 'meeting_transcript', 'center_decision', 'council_motion', 'council_ballot', 'council_info', 'council_meeting', 'fixed_change', 'period_report', 'path_council', 'council_targets', 'council_people', 'selection_roster', 'recruit', 'recruit_interest', 'trial', 'trial_filing', 'feedback', 'admission_quota', 'admission', 'newcomer', 'term_review', 'term_record', 'special_approval', 'special_targets', 'special_budget_open', 'topic_issue', 'request_live', 'coin_quarter', 'budget_coin_exchange', 'coin_flow', 'coin_now', 'coin_task_rule', 'coin_task_award', 'feedback_route', 'api_grant', 'api_quarter', 'unit_api_key', 'unit_key_access', 'unit_key_op', 'pay_grade', 'salary_people', 'salary_month', 'salary_line', 'candidate',
   'category_subject', 'budget_alloc', 'line_exec', 'line_adjust', 'api_recharge', 'budget_account_year', 'budget_account_version', 'school_apply', 'school_project', 'labor_line', 'labor_entry', 'line_pick', 'budget_revision', 'budget_review', 'finance_param', 'card_balance_check', 'school_apply_reject',
   'resource_pick', 'resource_plan', 'resource_request', 'resource_stock', 'secret_access', 'petty_cash',
   'perm', 'role', 'role_grant', 'rbac_log',
@@ -313,27 +313,8 @@ export const RPC: Record<string, [string, string][]> = {
   submit_query_draft: [['pitch', 'uuid'], ['axis', 'text'], ['body', 'text'], ['parent', 'uuid']],
   accept_query_draft: [['id', 'uuid'], ['accept', 'boolean'], ['raised_by', 'uuid']],
   set_card_round: [['pitch', 'uuid'], ['open', 'boolean']],
-  vote_council_rep: [['candidate', 'uuid']],
-  council_member_add: [['user', 'uuid'], ['reason', 'text']],
-  council_member_remove: [['user', 'uuid'], ['reason', 'text']],
-  council_roster_enable: [['on', 'boolean']],
-  submit_motion: [['title', 'text'], ['category', 'text'], ['body', 'text'], ['link', 'text'], ['subjects', 'uuid[]'], ['urgent', 'boolean'], ['mtype', 'text'], ['parent', 'uuid'], ['ref_kind', 'text'], ['ref_id', 'uuid'], ['two_thirds', 'boolean']],
-  second_motion: [['id', 'uuid']],
-  withdraw_motion: [['id', 'uuid']],
-  // 0380：决议执行人（中心助理、中心负责人指定或改派）；任务负责人报进度（决议执行进度从任务回填）
-  assign_motion_executor: [['motion', 'uuid'], ['user', 'uuid'], ['due', 'date'], ['note', 'text']],
+  // 任务负责人报进度
   task_progress: [['task', 'uuid'], ['note', 'text']],
-  recuse_motion: [['id', 'uuid'], ['note', 'text']],
-  open_vote: [['id', 'uuid'], ['meeting', 'uuid']],
-  open_online_vote: [['id', 'uuid'], ['hours', 'int']],
-  cast_vote: [['id', 'uuid'], ['choice', 'text']],
-  request_meeting: [['id', 'uuid']],
-  close_vote: [['id', 'uuid']],
-  veto_motion: [['id', 'uuid'], ['reason', 'text']],
-  request_speech: [['id', 'uuid'], ['side', 'text']],
-  mark_spoken: [['speech', 'uuid']],
-  cancel_speech: [['speech', 'uuid']],
-  request_path_council: [['code', 'text'], ['link', 'text'], ['note', 'text']],
   submit_fixed_change: [['line', 'uuid'], ['amount', 'numeric'], ['reason', 'text']],
   withdraw_fixed_change: [['id', 'uuid']],
   execute_fixed_change: [['id', 'uuid']],
@@ -345,19 +326,16 @@ export const RPC: Record<string, [string, string][]> = {
   confirm_github_login: [['user', 'uuid'], ['ok', 'boolean']],
   // m 线（0490）：人事岗在 GitHub 组织里发了邀请或移出后登记已办
   gh_org_done: [['id', 'uuid']],
-  decide_assist_removal: [['id', 'uuid'], ['accept', 'boolean'], ['note', 'text']],
   assist_import: [['issues', 'jsonb'], ['prs', 'jsonb']],
-  close_inquiry: [['id', 'uuid'], ['note', 'text']],
-  // 决议执行进度（0317）：秘书岗或中心负责人填写，列入联席会议议程第一部分
-  report_motion_progress: [['motion', 'uuid'], ['state', 'text'], ['progress', 'text'], ['plan', 'text']],
   // 财务人事会议（0324）：会上或会后记交办事项（秘书岗、中心负责人）；负责人更新进度、办结；参会人会前 24 小时以前提交事项
   finmeet_assign: [['session', 'uuid'], ['title', 'text'], ['owner', 'uuid'], ['due', 'date'], ['note', 'text']],
   finmeet_item_update: [['task', 'uuid'], ['done', 'boolean'], ['note', 'text']],
   finmeet_submit: [['session', 'uuid'], ['title', 'text'], ['body', 'text']],
   finmeet_withdraw: [['topic', 'uuid']],
+  // 待中心负责人决定的事项（0713）：同意，或退回并写理由；每一类都从这里办
+  decide_center: [['id', 'uuid'], ['accept', 'boolean'], ['note', 'text']],
   propose_project_end: [['project', 'uuid'], ['kind', 'text'], ['reason', 'text']],
   propose_removal: [['person', 'uuid'], ['reason', 'text']],
-  decide_removal: [['id', 'uuid'], ['accept', 'boolean'], ['note', 'text']],
   preview_selection_reminders: [],
   send_selection_reminders: [],
   express_interest: [['project', 'uuid'], ['note', 'text'], ['link', 'text']],
@@ -398,6 +376,8 @@ export const RPC: Record<string, [string, string][]> = {
   record_turn: [['pitch', 'uuid'], ['user', 'uuid'], ['result', 'text']],
   add_query: [['pitch', 'uuid'], ['axis', 'text'], ['body', 'text'], ['raised_by', 'uuid'], ['parent', 'uuid']],
   remove_query: [['query', 'uuid']],
+  add_lecture_question: [['event', 'uuid'], ['user', 'uuid'], ['body', 'text']],
+  remove_lecture_question: [['id', 'uuid']],
   add_query_member: [['query', 'uuid'], ['user', 'uuid']],
   remove_query_member: [['query', 'uuid'], ['user', 'uuid']],
   ask_join_query: [['query', 'uuid'], ['note', 'text']],
@@ -406,11 +386,12 @@ export const RPC: Record<string, [string, string][]> = {
   pitch_to_meeting: [['pitch', 'uuid'], ['event', 'uuid'], ['format', 'text']],
   record_attendance: [['kind', 'text'], ['seminar', 'text'], ['on', 'date'], ['title', 'text'], ['present', 'uuid[]'], ['leave', 'uuid[]'], ['absent', 'uuid[]'], ['speaker', 'uuid']],
   apply_assessment: [['kind', 'text'], ['link', 'text'], ['note', 'text']],
+  apply_position: [['link', 'text'], ['note', 'text']],
+  apply_grant: [['link', 'text'], ['type', 'text'], ['wan', 'numeric'], ['role', 'text'], ['note', 'text']],
   withdraw_assessment: [['id', 'uuid']],
   join_examiner: [['id', 'uuid'], ['no_conflict', 'boolean']],
   set_small_task: [['id', 'uuid'], ['title', 'text'], ['detail', 'text']],
   judge_small_task: [['id', 'uuid'], ['pass', 'boolean'], ['note', 'text']],
-  record_council_vote: [['id', 'uuid'], ['pass', 'boolean'], ['on', 'date'], ['note', 'text']],
   decide_assessment: [['id', 'uuid'], ['pass', 'boolean'], ['note', 'text'], ['mentor', 'uuid']],
   add_merit: [['user', 'uuid'], ['virtue', 'text'], ['what', 'text'], ['on', 'date']],
   log_revision: [['project', 'uuid'], ['query', 'uuid'], ['note', 'text']],
@@ -2286,16 +2267,13 @@ async function interviewCalendarSync(env: Env) {
 export type LiveState = { name: string; theme?: string | null; started?: string; url?: string; ended?: boolean; present?: number; leave?: number;
   items?: { label: string; fmt: string; done: boolean; cur: boolean }[]; done?: number; total?: number;
   cur?: { label: string; phase: string; presenter?: string | null; queries: number } | null; queue?: string[]; queries?: number; drafts?: number;
-  // 联席会议（0317）：议程三部分，前两部分是排好的文字，items 是会上表决的议题（第三部分）
-  kind?: string; report?: string[] | null; online?: string[] | null;
-  notice_title?: string | null; notice?: string[] | null };   // 缺交通报（0318）：列在第三部分最前面，不表决
+  kind?: string };
 export function liveCard(st: LiveState, origin: string, appId?: string, now = Date.now()) {
   const plain = (content: string, text_color = 'zz-ink', text_size = 'normal') => ({ tag: 'div', text: { tag: 'plain_text', content, text_color, text_size } });
   const hm = new Date(now + 8 * 3600e3).toISOString().slice(11, 16);
   const items = st.items ?? [], queue = st.queue ?? [];
   const head = `${st.name}${st.theme ? ` · ${st.theme}` : ''}`;
-  const council = st.kind === 'council';
-  const prog = council ? `已表决或办结 ${st.done ?? 0} / ${st.total ?? 0} 项` : `${st.ended ? '讨论完' : '已讨论'} ${st.done ?? 0} / ${st.total ?? 0} 份`;
+  const prog = `${st.ended ? '讨论完' : '已讨论'} ${st.done ?? 0} / ${st.total ?? 0} 份`;
   const sub = st.ended ? `已散会 · 出席 ${st.present ?? 0} 人 · ${prog}`
     : `开会中 · ${st.started ?? ''} 开始 · 已签到 ${st.present ?? 0} 人 · ${prog} · ${hm} 更新（北京时间）`;
   const els: unknown[] = [plain(head, 'zz-ink', 'heading'), plain(sub, 'zz-mute', 'notation')];
@@ -2304,20 +2282,10 @@ export function liveCard(st: LiveState, origin: string, appId?: string, now = Da
       plain(`${st.cur.phase}${st.cur.presenter ? ` · 汇报人 ${st.cur.presenter}` : ''} · 已收到质疑 ${st.cur.queries} 条`, 'zz-brand'));
   }
   if (!st.ended && st.cur && queue.length) els.push(plain('发言顺序', 'zz-mute', 'notation'), plain(queue.map((x, i) => `${i + 1}. ${x}`).join('　')));
-  // 联席会议：议程三部分，空的写一行淡色占位
-  const part = (title: string, rows: string[] | null | undefined, empty: string) => {
-    const r = (rows ?? []).map(String).filter((x) => x.trim() !== '');
-    els.push(plain(title, 'zz-mute', 'notation'), r.length ? plain(r.map((x, i) => `${i + 1}. ${x}`).join('\n')) : plain(empty, 'zz-mute'));
-  };
-  if (council) { part('一、决议执行汇报（秘书岗）', st.report, '暂无已生效的决议'); part('二、在线表决情况', st.online, '暂无在线表决'); }
-  const notice = council ? (st.notice ?? []).map(String).filter((x) => x.trim() !== '') : [];
-  const noticeText = notice.length ? `${st.notice_title || '双周表与阶段稿缺交通报（不表决）'}\n${notice.map((x) => `   · ${x}`).join('\n')}` : '';
   const itemText = items.map((x) => `${x.done ? '✓' : x.cur ? '▶' : '·'} ${x.label}${x.fmt ? `（${x.fmt}）` : ''}`).join('\n');
-  if (council && (notice.length || items.length)) els.push(plain('三、其他议程', 'zz-mute', 'notation'), plain([noticeText, itemText].filter(Boolean).join('\n')));
-  else if (items.length) els.push(plain('议程', 'zz-mute', 'notation'), plain(itemText));
-  else if (council) els.push(plain('三、其他议程', 'zz-mute', 'notation'), plain('暂无待会上表决的议题', 'zz-mute'));
+  if (items.length) els.push(plain('议程', 'zz-mute', 'notation'), plain(itemText));
   else els.push(plain('本场还没有接收的阶段稿。', 'zz-mute'));
-  if (st.ended && !council) els.push(plain(`记入质疑 ${st.queries ?? 0} 条；待记入的质疑 ${st.drafts ?? 0} 条，由组织者在会议现场页核对。`));
+  if (st.ended) els.push(plain(`记入质疑 ${st.queries ?? 0} 条；待记入的质疑 ${st.drafts ?? 0} 条，由组织者在会议现场页核对。`));
   const url = typeof st.url === 'string' && /^#\/[\w\-/]+$/.test(st.url) ? inFeishu(`${origin}/${st.url}`, origin, appId) : origin;
   els.push({ tag: 'button', text: { tag: 'plain_text', content: st.ended ? '查看会议现场' : '进入会议现场' }, type: st.ended ? 'default' : 'primary', size: 'medium', width: 'fill', behaviors: [{ type: 'open_url', default_url: url }] });
   const summary = `${head}：${st.ended ? '已散会' : st.cur ? `${st.cur.label} · ${st.cur.phase}` : '开会中'}`.slice(0, 120);
@@ -2344,7 +2312,7 @@ async function meetingSync(env: Env) {
     // 日程里的 Zoom 链接：会议链接、地点、描述里都可能写着
     const zoomOf = (i: (typeof items)[number]) => zoomInfo(i.vchat?.meeting_url, i.location?.name, i.location?.address, i.description, i.summary)?.id;
     for (const c of cal) {
-      const key = c.kind === 'seminar' ? String(c.seminar_name ?? '') : c.kind === 'lecture' ? '讲座' : c.kind === 'council' ? '联席' : '';
+      const key = c.kind === 'seminar' ? String(c.seminar_name ?? '') : c.kind === 'lecture' ? '讲座' : '';
       const hit = items.find((i) => Number(i.start_time?.timestamp ?? 0) >= Number(c.from_ts) && Number(i.start_time?.timestamp ?? 0) <= Number(c.to_ts)
         && ((c.title && String(i.summary ?? '').includes(String(c.title))) || (key && String(i.summary ?? '').includes(key))) && (i.vchat?.meeting_url || zoomOf(i)));
       if (!hit) continue;
@@ -3237,7 +3205,6 @@ const NOTICE_RULES: [RegExp, string, string][] = [
   // 研究单元申请在研究目录「研究单元申请」一栏（第二轮整理第 4 步）；#/apply 只办新课题立项
   [/研究单元申请待同意/, '研究单元申请待同意', '/research/apply'],
   [/研究单元立项/, '研究单元立项提醒', '/research/apply'],
-  [/研究单元申请待核对|待助理对照联席会议纪要核对/, '研究单元申请待核对', '/research/apply'],
   [/研究单元申请「」已退回/, '研究单元申请已退回', '/research/apply'],
   [/研究单元「」已成立|新成立研究单元/, '研究单元已成立', '/research'],
   [/研究单元「」.*成员名单/, '研究单元成员名单', '/research'],
@@ -3263,7 +3230,6 @@ const NOTICE_FIELDS: [RegExp, string[]][] = [
   [/([^\s：]+) 申请成立「(.+?)」，挂在课题「(.+?)」之下/, ['申请人', '研究单元', '所挂课题']],
   [/研究单元「(.+?)」已成立，挂在课题「(.+?)」之下/, ['研究单元', '所挂课题']],
   [/课题「(.+?)」之下新成立研究单元「(.+?)」/, ['所挂课题', '研究单元']],
-  [/联席会议 (\d{4}-\d{2}-\d{2}) 通过/, ['联席会议通过']],
 ];
 // 规则里的跳转页面：{year} 换成正文里的年度，没有的连同前面的斜杠去掉
 export const ruleHref = (path: string, text: string) => { const y = text.match(/(20\d{2}) 年(度)?/)?.[1]; return y ? path.replace('{year}', y) : path.replace('/{year}', ''); };
@@ -3381,12 +3347,10 @@ const KIND: Record<NoticeKind, { bar: string; title: string; sub: string; tagCol
 // 能在私信卡片上直接办的几类（0500）：按钮、点之前的确认、办不了时去哪一页。动作由数据库在入队时认出，点了以收件人身份调 card_act_do
 export type CardAct = { buttons: { text: string; choice: string; type: string }[]; confirm: [string, string]; other?: string; href?: (id: string) => string };
 export const CARD_ACTS: Record<string, CardAct> = {
-  unit_consent: { buttons: [{ text: '同意', choice: 'yes', type: 'default' }], confirm: ['同意这份申请？', '同意后转给助理对照联席会议纪要核对。'], other: '退回',
+  unit_consent: { buttons: [{ text: '同意', choice: 'yes', type: 'default' }], confirm: ['同意这份申请？', '同意后转中心负责人决定。'], other: '退回',
     href: (id) => `/research/apply/${id}` },
   req_confirm: { buttons: [{ text: '确认', choice: 'yes', type: 'default' }], confirm: ['确认这笔支出申请？', '确认后转财务岗核对；超出预算的转中心负责人审批。'], other: '不同意' },
   req_approve: { buttons: [{ text: '批准', choice: 'yes', type: 'default' }], confirm: ['批准这笔支出申请？', '批准后按申请办理。'], other: '退回' },
-  motion_vote: { buttons: [{ text: '同意', choice: 'yes', type: 'default' }, { text: '反对', choice: 'no', type: 'default' }, { text: '弃权', choice: 'abstain', type: 'text' }],
-    confirm: ['投出这一票？', '表决截止前可以在正则里改票。'] },
   term_sign: { buttons: [{ text: '签署', choice: 'yes', type: 'default' }], confirm: ['签署这份考核意见？', '签署即同意起草的意见；要修改的请到正则「加入与考核」页。'], other: '修改' },
 };
 const actId = (a: NoticeBody['act']) => { const x = a?.id ?? a?.unit; return typeof x === 'string' && /^[0-9a-f-]{36}$/.test(x) ? x : null; };
@@ -3440,7 +3404,7 @@ export function noticeView(body: NoticeBody, origin: string, appId?: string) {
         : body.act?.unit && /^[0-9a-f-]{36}$/.test(body.act.unit) ? `${origin}/#/research/apply/${body.act.unit}` : `${origin}/#${rule ? ruleHref(rule[2], text) : '/'}`), origin, appId) },
     note: ['正则', body.by ? `经办：${body.by}` : ''].filter(Boolean).join(' · ') };
 }
-// 会议排期的通知（0252）：征稿、讲座预告、联席会议通知、签到通知。payload.card = {title, tone, tag, fields, list, buttons}。
+// 会议排期的通知（0252）：征稿、讲座预告、签到通知。payload.card = {title, tone, tag, fields, list, buttons}。
 // 与 noticeView 给出同样的东西，另加列表（议程、已接收的报告）和第二个按钮；卡片仍由 noticeCard 画，样式完全相同
 export type SessionCardSpec = { title: string; tone?: string | null; tag?: string | null; fields?: [string, string][] | null;
   list?: { title: string; items: string[]; muted?: boolean | null } | null; buttons?: { text: string; url: string; primary?: boolean }[] | null;

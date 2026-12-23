@@ -128,12 +128,18 @@ await mkTask('虚构任务丁', '2026-12-19T12:00:00+08:00', '{teacher}');
 const topic = (await one("insert into project(code,name,owner_id,layer,active,proposed,kind) values('DEMO-T','虚构课题',$1,'big',true,false,'project') returning id", [HR])).id;
 await q("update path_param set value = 'true' where key in ('duty_vote_on', 'duty_topic_budget_on', 'duty_sec_outcome_on')");
 await q("update path_param set value = '1' where key = 'duty_post_removal_count'");
+await q('alter table motion disable trigger council_closed');   // 历史议题：0713 起不再新增，这里只为照测机制
 const mo = (await one("insert into motion (category,title,body,proposer_id,threshold,ballot,status,online,vote_open_at,vote_until) values ('other','虚构议题','虚构正文',$1,'majority','open','voting',true,$2,$3) returning id",
   [D, '2026-12-19T09:00:00+08:00', '2026-12-20T09:00:00+08:00'])).id;
+await q('alter table motion enable trigger council_closed');
 const unit = (await one("insert into project(code,name,owner_id,layer,parent_id,active,proposed,kind,checked_at,applied_at) values('DEMO-T-01','虚构单元',$1,'paper',$2,true,false,'project','2026-11-20',now()) returning id", [HR, topic])).id;
 await q("insert into outcome (project_id, level, link, submitted_by, submitted_at) values ($1, 2, 'https://example.org/demo', $2, $3)", [unit, HR, '2026-12-19T10:00:00+08:00']);
 await tick();
 const dutyItems = async (code) => q('select i.user_id, i.status, i.coins, i.id from director_task_item i join director_task t on t.id = i.task_id where t.code = $1 order by i.issued_at', [code]);
+assert.equal((await dutyItems('duty_vote')).length, 0, '投票职责随联席投票停用，开着参数也不下达（0712）'); n++;
+// 机制照测：临时启用这一项
+await q("update director_task set active = true where code = 'duty_vote'");
+await tick();
 assert.deepEqual((await dutyItems('duty_vote')).map((r) => r.user_id).sort(), [HR, VR].sort(), '投票下给有表决权的 Researcher 起'); n++;
 assert.equal((await dutyItems('duty_topic_budget')).length, 1, '课题预算下给负责课题的'); n++;
 assert.deepEqual((await dutyItems('duty_sec_outcome')).map((r) => r.user_id), [SEC], '成果核对下给秘书岗'); n++;
@@ -159,7 +165,7 @@ await tick();
 assert.equal((await dutyItems('duty_sec_outcome'))[0].status, 'overdue'); n++;
 assert.equal(await rank(SEC), 'assistant', '岗位职责不改身份'); n++;
 assert.deepEqual((await late(SEC)).map((r) => r.action), ['post']); n++;
-assert.equal((await one("select count(*)::int c from motion where ref_kind = 'post_removal' and ref_id = $1", [SEC])).c, 1, '提出免去岗位的议题'); n++;
+assert.equal((await one("select count(*)::int c from center_decision where kind = 'post_removal' and ref_id = $1 and status = 'open'", [SEC])).c, 1, '免去岗位进中心负责人待办'); n++;
 assert.equal((await call(SEC, 'select n from api.dtask_term where user_id = $1', [SEC]))[0].n, 0, '岗位职责不计入身份的次数'); n++;
 
 // 人工确认的：到期没确认不算本人逾期，留在待确认；中心负责人标「未完成」后才计

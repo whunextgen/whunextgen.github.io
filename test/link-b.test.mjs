@@ -206,14 +206,14 @@ await as(H, () => q("select hr_action('exit',$1,'cancel','{\"note\":\"虚构：�
 assert.equal((await one('select state from hr_exit where id=$1', [ex.id])).state, 'cancelled', '离开登记撤销'); n++;
 await raises(/hr_exit_state_check/, null, "update hr_exit set state='odd' where id=$1", [ex.id]);
 
-// ---------- join_tick 天数参数与文字 ----------
+// ---------- 加入后未进研究单元：不再提醒、不再有待办（0712） ----------
 assert.equal((await one('select hr_days_label(28) v')).v, '两期'); assert.equal((await one('select hr_days_label(30) v')).v, '30 天'); n += 2;
 await q("update person set joined_on='2026-11-01', rank='intern' where id=$1", [P]);
 await q('delete from project_member where person_id=$1', [P]);
 await q("insert into path_param(key,value) values('hr_join_no_unit_days','30'::jsonb) on conflict (key) do update set value=excluded.value");
 await as(null, () => q('select join_tick()'));
-assert.ok((await msgs(nu)).some((m) => /你加入中心已满30 天/.test(m)), 'join_tick 文字按参数生成'); n++;
-assert.ok((await q("select 1 from my_todo_all where user_id=$1 and kind='join_no_unit_self'", [nu])).length === 1, '本人待办'); n++;
+assert.ok(!(await msgs(nu)).some((m) => /你加入中心已满/.test(m)), '不再发未进研究单元的提醒'); n++;
+assert.ok((await q("select 1 from my_todo_all where user_id=$1 and kind='join_no_unit_self'", [nu])).length === 0, '不再有未进研究单元的待办'); n++;
 
 // ---------- Worker 登记、不用的词 ----------
 const worker = readFileSync('worker/src/index.ts', 'utf8');

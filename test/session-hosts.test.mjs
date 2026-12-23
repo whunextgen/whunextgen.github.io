@@ -1,4 +1,4 @@
-// 会议的主持人与参会人（0257）：研讨会是组织者，联席会议是中心助理，讲座是人事岗；没有 open_id 的、中心负责人不算；研讨会和联席会议的群；
+// 会议的主持人与参会人（0257）：研讨会是组织者，讲座是人事岗；没有 open_id 的、中心负责人不算；研讨会和联席会议的群；
 // 组织者或群变了，往后正则建的日程重新排队写一遍。只用虚构人员和虚构群编号
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -25,14 +25,12 @@ await q("update seminar set chat_id = 'oc_seminargroupdemo' where code = 'cog'")
 await q("update path_param set value = to_jsonb('oc_councilgroupdemo'::text) where key = 'council_chat'");
 const sess = async (kind, seminar, own = true) => (await q("insert into meeting_session(kind,seminar,held_on,starts_at,minutes,cfp_until,own_event,cal_event_id) values($1,$2,'2026-12-10','2026-12-10T19:00:00+08',60,case when $1='seminar' then timestamptz '2026-12-09T19:00:00+08' end,$3,$4) returning id",
   [kind, seminar, own, `demo_evt_${Math.random().toString(36).slice(2, 8)}`]))[0].id;
-const S = await sess('seminar', 'cog'), C = await sess('council', null), L = await sess('lecture', null), X = await sess('seminar', 'cog', false);
+const S = await sess('seminar', 'cog'), L = await sess('lecture', null), X = await sess('seminar', 'cog', false);
 const att = async (id) => (await call(null, 'select session_attendees($1) a', [id]))[0].a;
 
 await assert.rejects(() => call(O1, 'select session_attendees($1)', [S]), /当前角色/); n++;
 let a = await att(S);
 assert.deepEqual(a.users, ['ou_organizerdemo1']); assert.equal(a.chat, 'oc_seminargroupdemo'); n++;   // 没有 open_id 的、中心负责人不算
-a = await att(C);
-assert.deepEqual(a.users, ['ou_assistantdemo1']); assert.equal(a.chat, 'oc_councilgroupdemo'); n++;
 a = await att(L);
 assert.deepEqual(a.users, ['ou_hrdemouser01']); assert.equal(a.chat, null); n++;
 

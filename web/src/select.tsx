@@ -7,37 +7,63 @@ import { t, tn } from './i18n';
 import { SnapshotOpen } from './pdfview';
 
 // 项目双选与试做期：成员找可以参与的研究、表达意向；负责人维护招募信息、加人并开试做期；指导人给反馈和期满结论
-interface Recruit { id: string; code: string; name: string; layer: 'big' | 'paper'; parent_id: string | null; parent_name: string | null; owner_id: string | null; owner_name: string | null; owner_scholar_url: string | null;
+export interface Recruit { id: string; code: string; name: string; layer: 'big' | 'paper'; parent_id: string | null; parent_name: string | null; owner_id: string | null; owner_name: string | null; owner_scholar_url: string | null;
   intro: string | null; snapshot: { id: string; seq: number; link: string; period_start: string } | null; open_queries: number; queries: { id: string; axis: string; body: string }[];
   members: number; direct_members: number; can_manage: boolean; am_member: boolean; my_interest: boolean; recruiting: boolean }
-interface Interest { id: string; project_id: string; project_name: string; user_id: string | null; person_id: string; user_name: string; rank_label: string; note: string; link: string | null; status: string; created_at: string; mine: boolean }
-interface Trial { id: string; project_id: string; project_name: string; layer: 'big' | 'paper'; user_id: string | null; person_id: string; linked: boolean; user_name: string; rank_label: string; mentor_id: string; mentor_name: string; start_on: string; end_on: string; extended: boolean;
+export interface Interest { id: string; project_id: string; project_name: string; user_id: string | null; person_id: string; user_name: string; rank_label: string; note: string; link: string | null; status: string; created_at: string; mine: boolean }
+export interface Trial { id: string; project_id: string; project_name: string; layer: 'big' | 'paper'; user_id: string | null; person_id: string; linked: boolean; user_name: string; rank_label: string; mentor_id: string; mentor_name: string; start_on: string; end_on: string; extended: boolean;
   task_title: string; task_detail: string; task_due: string; status: 'running' | 'done'; mid_note: string | null; mid_link: string | null; mid_at: string | null; mid_feedback: string | null;
   final_note: string | null; final_link: string | null; final_at: string | null; conclusion: string | null; conclusion_label: string | null; conclusion_note: string | null; concluded_at: string | null;
   stage: 'running' | 'mid' | 'feedback' | 'final' | 'done'; mine: boolean; am_mentor: boolean; can_manage: boolean; can_appeal: boolean; appeal_motion_id: string | null }
-interface Act { title: string; hint?: ReactNode; label: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
-const STAGE: Record<Trial['stage'], string> = { running: t('试做中'), mid: t('待阶段进展'), feedback: t('待指导人反馈'), final: t('待期满结论'), done: t('已办结') };
+export interface Act { title: string; hint?: ReactNode; label: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
+export const STAGE: Record<Trial['stage'], string> = { running: t('试做中'), mid: t('待阶段进展'), feedback: t('待指导人反馈'), final: t('待期满结论'), done: t('已办结') };
 const plus = (n: number) => new Date(Date.now() + n * 864e5 + 8 * 3600e3).toISOString().slice(0, 10);
 const STANDARD = t('考察标准按身份：Intern 和硕士研究生看研究热情和投入（按时交付，讲清做了什么、遇到什么问题、下一步打算）；Assistant 另看研究能力（结果可以核对，说明回答了什么问题、改变了什么判断，过程符合科研规范）。均不以发表为标准，负责人和指导人不另设标准。');
 
 // 加入并开始试做：双选页和研究单元主页「名单与招募」共用
 // 成员从人员档案里选（还没登录过的也可以，标「未登录」）；指导人须是已登录的 Researcher 及以上，从账号里选
-const trialActOf = (r: { id: string; name: string }, persons: [string, string][], people: [string, string][], me: Me, who?: string): Act => ({ title: t('加入并开始试做：{name}', { name: r.name }), label: t('开始'),
+export const trialActOf = (r: { id: string; name: string }, persons: [string, string][], people: [string, string][], me: Me, who?: string): Act => ({ title: t('加入并开始试做：{name}', { name: r.name }), label: t('开始'),
   hint: <>{t('成员加入名单，同时开试做期（一个月，可延长一次）。适用于 Intern 和 Assistant；已在名单中的成员，只要身份是 Intern 或 Assistant，同样可以开试做期。')}{STANDARD}</>,
   fields: [{ name: 'person', label: t('成员'), options: persons, value: who ?? '' }, { name: 'mentor', label: t('指导人（Researcher 及以上）'), options: people, value: me.id },
     { name: 'end', label: t('试做期至'), type: 'date', value: plus(30) }, { name: 'title', label: t('首个小任务：做什么（一句话，不超过 80 字）') }, { name: 'detail', label: t('交付什么（不超过 1000 字）'), type: 'area' },
     { name: 'due', label: t('何时提交'), type: 'date', value: plus(10) }, { name: 'ok', label: t('指导人与该成员没有私人关系'), type: 'check', value: 'false' }],
   run: (v) => rpc('start_trial', { project: r.id, person: v.person, mentor: v.mentor, end: v.end, task_title: v.title, task_detail: v.detail, task_due: v.due, no_conflict: v.ok === 'true' }) });
 
-const interestActOf = (r: { id: string; name: string; owner_name: string | null }): Act => ({ title: t('表达意向：{name}', { name: r.name }), label: t('提交'), hint: t('提交后负责人 {0} 会收到通知。也可以直接私聊联系，谈妥后由负责人在正则上把你加入成员名单。', { 0: r.owner_name ?? '' }),
+export const interestActOf = (r: { id: string; name: string; owner_name: string | null }): Act => ({ title: t('表达意向：{name}', { name: r.name }), label: t('提交'), hint: t('提交后负责人 {0} 会收到通知。也可以直接私聊联系，谈妥后由负责人在正则上把你加入成员名单。', { 0: r.owner_name ?? '' }),
   fields: [{ name: 'note', label: t('本人情况，对哪个方向感兴趣'), type: 'area' }, { name: 'link', label: t('研究兴趣、能力或作品的链接（选填）'), required: false }],
   run: (v) => rpc('express_interest', { project: r.id, note: v.note, link: v.link || null }) });
+
+// 一条试做能办的事：双选页（原生）、研究单元主页和旧页共用
+export interface TrialAct { label: string; act: Act; main?: boolean }
+export function trialActs(tv: Trial, units: [string, string][] = [], mentors?: [string, string][]): TrialAct[] {
+  const on = (c: unknown, xs: TrialAct[]) => (c ? xs : []);
+  const onTopic = tv.layer === 'big';
+  return [
+    ...on(tv.mine && tv.status === 'running', [
+      { label: t('提交阶段进展'), act: { title: t('提交阶段进展'), label: t('提交'), fields: [{ name: 'note', label: t('已完成什么、遇到什么困难、下一步'), type: 'area', value: tv.mid_note ?? '' }, { name: 'link', label: t('文档、代码或成果链接（选填）'), required: false, value: tv.mid_link ?? '' }],
+          run: (v) => rpc('submit_trial', { id: tv.id, stage: 'mid', note: v.note, link: v.link || null }) } },
+      { label: t('提交期满交付'), act: { title: t('提交期满交付'), label: t('提交'), fields: [{ name: 'note', label: t('交付物说明和简短自述'), type: 'area', value: tv.final_note ?? '' }, { name: 'link', label: t('交付物链接（选填）'), required: false, value: tv.final_link ?? '' }],
+            run: (v) => rpc('submit_trial', { id: tv.id, stage: 'final', note: v.note, link: v.link || null }) } }]),
+    ...on(tv.can_appeal, [{ label: t('申诉'), act: { title: t('申诉：{project_name}', { project_name: tv.project_name }), label: t('提交'), hint: t('申诉由中心负责人决定，通过的恢复成员资格。须在结论作出后七日内提出。'),
+          fields: [{ name: 'r', label: t('申诉理由'), type: 'area' }], run: (v) => rpc('appeal_trial', { id: tv.id, reason: v.r }).then((id) => { location.hash = `#/decide/${id}`; }) } }]),
+    ...on(mentors && tv.status === 'running', [{ label: t('另指定指导人'), act: { title: t('另指定指导人：{user_name}', { user_name: tv.user_name }), label: t('保存'),
+          hint: t('原指导人离开或不再指导时，由负责人另指定；新指导人须在岗，会收到通知。'),
+          fields: [{ name: 'm', label: t('指导人（Researcher 及以上）'), options: mentors ?? [], value: '' }], run: (v) => rpc('set_trial_mentor', { trial: tv.id, mentor: v.m }) } }]),
+    ...on(tv.am_mentor && tv.status === 'running', [
+      { label: t('阶段反馈'), act: { title: t('反馈：{user_name}', { user_name: tv.user_name }), label: t('反馈'), fields: [{ name: 'n', label: t('已完成什么、遇到什么困难、下一阶段继续或调整什么'), type: 'area', value: tv.mid_feedback ?? '' }],
+          run: (v) => rpc('trial_feedback', { id: tv.id, note: v.n }) } },
+      { label: t('期满结论'), main: true, act: { title: t('期满结论：{user_name} · {project_name}', { user_name: tv.user_name, project_name: tv.project_name }), label: t('给出结论'), hint: <>{STANDARD} {t('结论只影响这里的成员资格，不影响身份。结束参与的，本人可以在七日内申诉。')}{onTopic && <> {t('这是课题上的试做：课题不直接加人，继续参与须选定课题下的一个研究单元，本人加入该研究单元名单。')}</>}</>,
+            fields: [{ name: 'c', label: t('结论'), options: [['continue', t('继续参与')], ['extend', t('延长试做（只能一次，不超过一个月）')], ['adjust', t('调整研究单元或指导安排（由科研助理协调）')], ['end', t('结束参与')]] },
+              ...(onTopic ? [{ name: 'u', label: t('转入的研究单元（继续参与时选）'), options: units, required: false }] : []),
+              { name: 'n', label: t('对照考察标准写明理由'), type: 'area' }, { name: 'e', label: t('延长至（只在延长时填）'), type: 'date', required: false }, { name: 'k', label: t('延长期间的任务（只在延长时填）'), required: false }],
+            run: (v) => rpc('conclude_trial', { id: tv.id, conclusion: v.c, note: v.n, new_end: v.e || null, new_task: v.k || null, unit: v.u || null }) } }]),
+  ];
+}
 
 // 一条试做：本人、指导人、负责人各自的按钮
 // mentors：研究单元的负责人看试做时可另指定指导人（0371：原指导人不在岗时待办会提醒）
 // units：课题上的试做（0653 之前开的）继续参与时须选定的下属研究单元
 function TrialItem({ tv, setAct, mentors, units = [] }: { tv: Trial; setAct: (a: Act) => void; mentors?: [string, string][]; units?: [string, string][] }) {
-  const onTopic = tv.layer === 'big';
   return (
     <li style={{ marginBottom: 12 }}><b>{tv.mine ? tv.project_name : t('{user_name}（{rank_label}）· {project_name}', { user_name: tv.user_name, rank_label: tv.rank_label, project_name: tv.project_name })}</b> {tn('· 指导人 {mentor_name} · {0} 至 {1}{2} ·', { mentor_name: tv.mentor_name, 0: day(tv.start_on), 1: day(tv.end_on), 2: tv.extended ? t('（已延长）') : '' })} <Badge tone={tv.stage === 'done' ? '' : 'warn'}>{STAGE[tv.stage]}</Badge>
       <div className="sub2" style={{ marginLeft: 0 }}>{tn('首个小任务：{task_title}，{0} 前提交。', { task_title: tv.task_title, 0: day(tv.task_due) })}{tv.task_detail}</div>
@@ -46,23 +72,8 @@ function TrialItem({ tv, setAct, mentors, units = [] }: { tv: Trial; setAct: (a:
       {tv.final_note && <div className="sub2" style={{ marginLeft: 0 }}>{t('期满交付：')}{tv.final_note}{tv.final_link && <> <a href={tv.final_link} target="_blank" rel="noreferrer">{t('链接')}</a></>}</div>}
       {tv.conclusion_label && <div className="sub2" style={{ marginLeft: 0 }}>{tn('期满结论：{conclusion_label}。', { conclusion_label: tv.conclusion_label })}{tv.conclusion_note}</div>}
       <div className="ir-acts">
-        {tv.mine && tv.status === 'running' && <><button className="sm ghost" onClick={() => setAct({ title: t('提交阶段进展'), label: t('提交'), fields: [{ name: 'note', label: t('已完成什么、遇到什么困难、下一步'), type: 'area', value: tv.mid_note ?? '' }, { name: 'link', label: t('文档、代码或成果链接（选填）'), required: false, value: tv.mid_link ?? '' }],
-          run: (v) => rpc('submit_trial', { id: tv.id, stage: 'mid', note: v.note, link: v.link || null }) })}>{t('提交阶段进展')}</button>
-          <button className="sm ghost" onClick={() => setAct({ title: t('提交期满交付'), label: t('提交'), fields: [{ name: 'note', label: t('交付物说明和简短自述'), type: 'area', value: tv.final_note ?? '' }, { name: 'link', label: t('交付物链接（选填）'), required: false, value: tv.final_link ?? '' }],
-            run: (v) => rpc('submit_trial', { id: tv.id, stage: 'final', note: v.note, link: v.link || null }) })}>{t('提交期满交付')}</button></>}
-        {tv.can_appeal && <button className="sm ghost" onClick={() => setAct({ title: t('申诉：{project_name}', { project_name: tv.project_name }), label: t('提交'), hint: t('申诉由正则列入联席会议议程（免附议、不记名），你可以到会陈述；表决通过的恢复成员资格。须在结论作出后七日内提出。'),
-          fields: [{ name: 'r', label: t('申诉理由'), type: 'area' }], run: (v) => rpc('appeal_trial', { id: tv.id, reason: v.r }).then((id) => { location.hash = `#/motion/${id}`; }) })}>{t('向联席会议申诉')}</button>}
+        {trialActs(tv, units, mentors).map((x) => <button key={x.label} className={x.main ? 'sm' : 'sm ghost'} onClick={() => setAct(x.act)}>{x.label}</button>)}
         {tv.appeal_motion_id && <a className="sm" href={`#/motion/${tv.appeal_motion_id}`}>{t('申诉议题 →')}</a>}
-        {mentors && tv.status === 'running' && <button className="sm ghost" onClick={() => setAct({ title: t('另指定指导人：{user_name}', { user_name: tv.user_name }), label: t('保存'),
-          hint: t('原指导人离开或不再指导时，由负责人另指定；新指导人须在岗，会收到通知。'),
-          fields: [{ name: 'm', label: t('指导人（Researcher 及以上）'), options: mentors, value: '' }], run: (v) => rpc('set_trial_mentor', { trial: tv.id, mentor: v.m }) })}>{t('另指定指导人')}</button>}
-        {tv.am_mentor && tv.status === 'running' && <><button className="sm ghost" onClick={() => setAct({ title: t('反馈：{user_name}', { user_name: tv.user_name }), label: t('反馈'), fields: [{ name: 'n', label: t('已完成什么、遇到什么困难、下一阶段继续或调整什么'), type: 'area', value: tv.mid_feedback ?? '' }],
-          run: (v) => rpc('trial_feedback', { id: tv.id, note: v.n }) })}>{t('阶段反馈')}</button>
-          <button className="sm" onClick={() => setAct({ title: t('期满结论：{user_name} · {project_name}', { user_name: tv.user_name, project_name: tv.project_name }), label: t('给出结论'), hint: <>{STANDARD} {t('结论只影响这里的成员资格，不影响身份；报联席会议备案。结束参与的，本人可以在七日内向联席会议申诉。')}{onTopic && <> {t('这是课题上的试做：课题不直接加人，继续参与须选定课题下的一个研究单元，本人加入该研究单元名单。')}</>}</>,
-            fields: [{ name: 'c', label: t('结论'), options: [['continue', t('继续参与')], ['extend', t('延长试做（只能一次，不超过一个月）')], ['adjust', t('调整研究单元或指导安排（由科研助理协调）')], ['end', t('结束参与')]] },
-              ...(onTopic ? [{ name: 'u', label: t('转入的研究单元（继续参与时选）'), options: units, required: false }] : []),
-              { name: 'n', label: t('对照考察标准写明理由'), type: 'area' }, { name: 'e', label: t('延长至（只在延长时填）'), type: 'date', required: false }, { name: 'k', label: t('延长期间的任务（只在延长时填）'), required: false }],
-            run: (v) => rpc('conclude_trial', { id: tv.id, conclusion: v.c, note: v.n, new_end: v.e || null, new_task: v.k || null, unit: v.u || null }) })}>{t('期满结论')}</button></>}
       </div></li>);
 }
 
@@ -103,7 +114,7 @@ export function SelectPage({ me, inDir }: { me: Me; inDir?: boolean }) {
   return (
     <div className="wb">
       {inDir ? <p className="hint" style={{ margin: '0 0 8px' }}><a href="#/guide">{t('查看使用指南')}</a></p> : <div className="top"><h2>{t('双选')}</h2><a href="#/guide">{t('查看使用指南')}</a></div>}
-      <p className="lede">{t('中心已有的 Intern、Assistant 和硕士研究生选择参与的研究单元。课题不直接加人，人经研究单元进入课题。看研究单元的介绍、阶段稿和还没回应的质疑，表达意向或直接私聊负责人，谈妥后由负责人加入研究单元名单；新加入的可以开一个月的试做期，期满结论报联席会议备案。规则见联席会议议题《项目双选与试做期规则（草案）》。')}</p>
+      <p className="lede">{t('中心已有的 Intern、Assistant 和硕士研究生选择参与的研究单元。课题不直接加人，人经研究单元进入课题。看研究单元的介绍、阶段稿和还没回应的质疑，表达意向或直接私聊负责人，谈妥后由负责人加入研究单元名单；新加入的可以开一个月的试做期。')}</p>
       <section className="wb-sec"><h3>{t('我的试做')}</h3>
         {myTrials.length > 0 || mentoring.length > 0
           ? <ul className="path-hist">{myTrials.map((tv) => <TrialCard key={tv.id} tv={tv} />)}{mentoring.filter((tv) => !tv.mine).map((tv) => <TrialCard key={tv.id} tv={tv} />)}</ul>

@@ -85,23 +85,6 @@ const leaveByRecord = async (pid, name) => {
   await q(`update path_param set value='{"postdoc":"intern","ra":"intern"}' where key='join_rank_by_kind'`);
   await q("select set_config('app.uid','',false)");
 
-  // 身份变化与联席会议名单：参数默认关，不动名单
-  const X = await user('虚构研究者'); const pX = await person(X, '虚构研究者');
-  await q("insert into council_member(user_id,add_reason) values($1,'虚构原因')", [D]);
-  await q("update path_param set value='true' where key='council_roster_on'"); // 0593：名单先录入再启用，启用后才按名单
-  await call(D, "select set_rank($1,'researcher','虚构依据')", [pX]);
-  eq((await one('select count(*)::int c from council_member where user_id=$1', [X])).c, 0, '参数关着：身份变化不改联席会议名单');
-  await q("update path_param set value='true' where key='council_roster_follows_rank'");
-  await call(D, "select set_rank($1,'rising_star','虚构依据二')", [pX]);
-  eq((await one('select count(*)::int c from council_member where user_id=$1 and removed_at is null', [X])).c, 0, '升到另一个有表决权的身份，不重复加');
-  await call(D, "select set_rank($1,'assistant','虚构依据三')", [pX]);
-  eq((await one('select count(*)::int c from council_member where user_id=$1', [X])).c, 0, '原来不在名单里的降级不用移出');
-  await call(D, "select set_rank($1,'pi','虚构依据四')", [pX]);
-  eq((await one('select count(*)::int c from council_member where user_id=$1 and removed_at is null', [X])).c, 1, '参数开着：升为有表决权的身份即加入名单');
-  await call(D, "select set_rank($1,'assistant','虚构依据五')", [pX]);
-  eq((await one('select count(*)::int c from council_member where user_id=$1 and removed_at is null', [X])).c, 0, '降为没有表决权的身份即移出名单');
-  await q("update path_param set value='false' where key='council_roster_follows_rank'");
-  await q("update path_param set value='false' where key='council_roster_on'");
 }
 
 // ---------- 三、结果信正文：人事岗或中心负责人确认后才发 ----------
@@ -216,7 +199,7 @@ ok(!!(await one(`insert into hr_record(person_id,kind,data) values($1,'attendanc
   eq(await events('term_review', tr, 'goals_checked'), 1, '记录改进目标记事件');
   ok(await sent(D, '学期考核：虚构被考核 在 2026秋 学期考核中的改进目标未达成。已连续两次%') === 1, '主持人收到私信：连续两次');
   eq((await one("select count(*)::int c from my_todo_all where user_id=$1 and kind='s_term_goals_twice' and obj_id=$2", [D, tr])).c, 1, '主持人待办列出待议');
-  await q("insert into motion(category,title,body,proposer_id,threshold,ballot,status,ref_kind,ref_id) values('removal','虚构退组建议','x',$1,'two_thirds','secret','proposed','removal',$2)", [D, pT]);
+  await q("select center_submit('removal', $2, null, '虚构退组建议', 'x', $1)", [D, pT]);
   eq((await one("select count(*)::int c from my_todo_all where user_id=$1 and kind='s_term_goals_twice'", [D])).c, 0, '提出建议退组后待办消失');
 }
 

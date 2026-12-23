@@ -27,7 +27,7 @@ export function BudgetFlow({ y, staff, plan, sources, modules, tiers, picks }: {
       { nm: t('编档次'), ds: t('每档金额、名额、限制'), v: t('{length} 档', { length: tiers.length }), f: tiers.length ? t('名额 {0} 个', { 0: tiers.reduce((tv, x) => tv + x.slots, 0) }) : '' },
       { nm: t('批准方案'), ds: t('中心负责人批准后公布'), v: published ? t('已批准') : t('未批准'), f: plan?.plan_at ? day(plan.plan_at) : '' },
       { nm: t('立项与延续'), ds: t('课题选档并提交明细'), v: t('{length} 个课题', { length: picks.length }), f: published ? t('申报截止 {0}', { 0: day(y.due_date) }) : t('方案批准后开始') },
-      { nm: t('评定'), ds: t('联席会议决定，助理录入'), v: picks.length ? `${picks.length - undecided} / ${picks.length}` : '—', f: undecided > 0 ? t('{undecided} 个待评定', { undecided }) : '' },
+      { nm: t('评定'), ds: t('中心负责人决定'), v: picks.length ? `${picks.length - undecided} / ${picks.length}` : '—', f: undecided > 0 ? t('{undecided} 个待评定', { undecided }) : '' },
       { nm: t('下达执行'), ds: t('档次即上限，明细即预算行'), v: ['fixed', 'issued', 'closed'].includes(y.stage) ? (y.stage === 'fixed' ? t('待下达') : t('已下达')) : '—', f: '' },
       { nm: t('年度决算'), ds: t('年末复盘'), v: y.stage === 'closed' ? t('已决算') : '—', f: '' },
     ]} />

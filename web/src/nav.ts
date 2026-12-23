@@ -22,7 +22,7 @@ export function navSees(me: NavMe, inTopic: boolean) {
     seesDesk: has(me, 'budget.setup', 'ledger.post'),
     seesToken: has(me, 'budget.issue', 'budget.approve'),
     seesAdmin, seesAudit: has(me, 'audit.read'), seesCaps: has(me, 'budget.approve', 'budget.setup'), seesReview: has(me, 'budget.review'),
-    // 中心助理录入联席会议的评定结果（budget.evaluate），不是财务岗：能进年度预算，但只看第 03 步评定
+    // 秘书岗（budget.evaluate）不是财务岗：能进年度预算，但只看第 03 步评定的结果
     seesEvaluate: has(me, 'budget.evaluate'),
     seesLegacy: has(me, 'read.legacy') || seesAdmin,
     salaryRead: has(me, 'salary.read'),
@@ -61,7 +61,7 @@ export function navGroups(me: NavMe, inTopic: boolean, hrNav: HrNav): NavGroup[]
       more: keep(!s.canUse && ['/requests', t('单据')], s.seesCards && ['/funds/cards', t('经费卡')], s.seesCards && ['/funds/settle', t('结清')], ['/track', t('在途事项')]) },
     { key: 'center', label: t('中心'), home: '/s-center', title: t('中心纵览'), note: '',
       // 任务一页两栏：任务、群通知记录（第 5 步）。财务人事会议（0324）只给参会人（中心负责人、财务岗、秘书岗），按 api.finmeet_navigation
-      pages: keep(['/council', t('联席会议')], !!me.finmeet && ['/finmeet', t('财务人事会议')], ['/members', t('考核')], ['/tasks', t('任务')]),
+      pages: keep(['/decide', t('决定')], !!me.finmeet && ['/finmeet', t('财务人事会议')], ['/members', t('考核')], ['/tasks', t('任务')]),
       more: [] },
     // 人事（#253）：组内四项，一项一个词，同类的页并成项里的栏。名字不随角色变，本人的事在栏内按原来的页显示
     { key: 'hr', label: t('人事'), home: '/hr/summary', title: t('人事汇总'), note: hrNav.manage?t('招录、入职、考核、离职'):t('查看本人人事汇总及个人在办事项'),
@@ -245,19 +245,18 @@ export function sideNav(me: NavMe, inTopic: boolean, hrNav: HrNav): SideItem[] {
   const kids = (...k: (SideChild | false)[]) => k.filter(Boolean) as SideChild[];
   const hr = (key: HrItem) => hrTabs(key, me, hrNav).length > 0;
   const admin = groups.find((g) => g.key === 'system')!.pages.some(([to]) => to === '/admin');
-  const council = s.seesAdmin || s.seesEvaluate;                 // 联席：中心负责人、秘书岗
   const people = kids(kid(s.seesPeople, '/people', t('档案')), kid(hr('hire'), '/hire', HR_ITEMS.hire), kid(hr('onboard'), '/onboard', HR_ITEMS.onboard),
     kid(hr('assess'), '/assess', HR_ITEMS.assess), kid(hr('exit'), '/exit', HR_ITEMS.exit));
-  const meet = kids(kid(council, '/council', t('联席')), kid(!!me.finmeet, '/finmeet', t('财务人事')));
+  const meet = kids(kid(!!me.finmeet, '/finmeet', t('财务人事')));
   const out: (SideItem | false)[] = [
-    { key: 'home', label: t('首页'), href: '/', own: [], children: kids(kid(true, '/tasks', t('任务'))) },
+    { key: 'home', label: t('首页'), href: '/', own: ['/s-center'], children: kids(kid(true, '/tasks', t('任务')), kid(true, '/decide', t('决定'))) },
     { key: 'agent', label: t('智能体'), href: '/agent', own: [], children: [] },
     { key: 'research', label: t('研究'), href: '/research', own: ['/s-research', '/resource'],   // 库归研究单元：申领和在用都在研究单元页「资源」一段，中心的批准、盘点从首页「等你」和搜索进
      
       children: kids(kid(true, '/research', t('目录')), kid(true, '/iterate', t('迭代')), kid(true, '/apply', t('立项')), kid(s.seesThesis, '/thesis-overview', t('毕业论文'))) },
     { key: 'outcome', label: t('成果'), href: '/outcome', own: ['/parallel-report'],
       children: kids(kid(true, '/outcome', t('全部')), kid(true, '/paper-post', t('论文')), kid(true, '/promotion', t('宣传'))) },
-    meet.length > 0 && { key: 'meet', label: t('会议'), href: meet[0].href, own: ['/s-center', '/council'], children: meet.length > 1 ? meet : [] },
+    meet.length > 0 && { key: 'meet', label: t('会议'), href: meet[0].href, own: [], children: meet.length > 1 ? meet : [] },
     people.length > 0 && { key: 'people', label: t('人员'), href: people[0].href, own: ['/profile', '/hr/summary', '/members'], children: people },
     { key: 'finance', label: t('财务'), href: financeHome(me, inTopic, listed), own: ['/s-finance', '/token'],
       children: kids(

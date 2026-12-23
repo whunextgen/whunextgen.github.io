@@ -155,8 +155,8 @@ export function Shell({ children }: { children: ReactNode }) {
   // 会议现场页按会议类别高亮侧栏（#78）：现场页读到会议后发出 live-kind 事件
   const [liveKind, setLiveKind] = useState<string | null>(null);
   useEffect(() => { const f = (e: Event) => setLiveKind(String((e as CustomEvent).detail ?? '')); window.addEventListener('live-kind', f); return () => window.removeEventListener('live-kind', f); }, []);
-  // 换页：回到页首（研究单元主页里切换标签不算换页）
-  const pageKey = route.replace(/^(\/unit\/[^/?]+)\/[a-z]+$/, '$1');
+  // 换页：回到页首（研究单元主页、成果里换一项不算换页，由页面自己处理）
+  const pageKey = route.replace(/^(\/unit\/[^/?]+|\/outcome)(\/.*)?$/, '$1');
   useEffect(() => { window.scrollTo(0, 0); }, [pageKey]);
 
   const moved = useMoved(route, me, inTopic);

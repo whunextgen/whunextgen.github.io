@@ -89,7 +89,7 @@ assert.deepEqual(ppl('人事岗').children.map((c) => c.label), ['档案', '招�
 const dir = WHO.find(([x]) => x === '中心负责人');
 const items = sideNav(...dir.slice(1));
 for (const [to, top, child] of [['/token', 'finance', null], ['/resource', 'research', null], ['/s-finance', 'finance', null], ['/agent', 'agent', null], ['/staff', 'finance', '/staff/salary'], ['/salary', 'finance', '/staff/salary'], ['/track', 'finance', '/requests'],
-  ['/s-system', 'finance', '/admin'], ['/s-center', 'meet', null], ['/profile', 'people', null], ['/tasks', 'home', '/tasks'], ['/', 'home', null]]) {
+  ['/s-system', 'finance', '/admin'], ['/s-center', 'home', null], ['/decide', 'home', '/decide'], ['/profile', 'people', null], ['/tasks', 'home', '/tasks'], ['/', 'home', null]]) {
   assert.deepEqual(sideOwner(to, items), { top, child }, `${to} 高亮在 ${top}${child ? ' › ' + child : ''}`); n++;
 }
 for (const to of ['/mine', '/path', '/account', '/feedback', '/guide']) { assert.deepEqual(sideOwner(to, items), { top: null, child: null }, `${to} 在头像菜单，侧栏不高亮`); n++; }

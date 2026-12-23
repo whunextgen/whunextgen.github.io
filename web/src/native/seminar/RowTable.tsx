@@ -1,4 +1,4 @@
-// 窄屏是一行一张的列表，宽屏是表格：列定义一份，两种排法共用（联席会议、研讨会两页用）
+// 窄屏是一行一张的列表，宽屏是表格：列定义一份，两种排法共用
 import type { ReactNode } from 'react';
 import { cn } from 'cn';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';

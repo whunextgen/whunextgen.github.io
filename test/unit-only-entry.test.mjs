@@ -91,9 +91,10 @@ const TR2 = (await q("insert into trial(project_id,user_id,person_id,mentor_id,s
 await call(Mentor, "select conclude_trial($1,'end','虚构理由：投入不足')", [TR2]);
 ok(await inRoster(T, C) === 0, '结束参与，按原规则移出');
 const M = (await call(C, "select appeal_trial($1,'虚构申诉理由') v", [TR2]))[0].v;
-await q("update motion set status = 'effective' where id = $1", [M]);
-ok(await inRoster(T, C) === 0, '申诉生效不回课题名单');
-ok((await q("select count(*)::int c from feishu_outbox where user_id = $1 and payload->>'text' like '申诉决议生效：%课题不直接加人，请在课题下选一个研究单元把他加进名单'", [L]))[0].c === 1, '私信课题负责人加入研究单元');
+const Boss = (await q("insert into app_user(name,role,active) values('虚构中心负责人','director',true) returning id"))[0].id;
+await call(Boss, 'select decide_center($1, true, null)', [M]);
+ok(await inRoster(T, C) === 0, '中心负责人同意申诉，不回课题名单');
+ok((await q("select count(*)::int c from feishu_outbox where user_id = $1 and payload->>'text' like '申诉已同意：%课题不直接加人，请在课题下选一个研究单元把他加进名单'", [L]))[0].c === 1, '私信课题负责人加入研究单元');
 
 // ---------- 四、说法 ----------
 ok((await q("select trial_label('adjust') a, trial_label('end') e"))[0].a === '调整研究单元或指导安排', '结论说法');

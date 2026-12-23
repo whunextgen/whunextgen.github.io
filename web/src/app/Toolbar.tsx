@@ -5,12 +5,12 @@
 // 快捷键：⌘K 搜索、J/K 在列表里上下、↩ 打开、⌘↩ 主操作、⌘[ 返回、⌘/ 快捷键一览。
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { lazy, Suspense } from 'react';
-import { Award, BookOpen, Bot, PanelBottom, ChevronRight, CircleUser, GraduationCap, Keyboard, Languages, LogOut, MessageSquare, Route, Search, UserRound, Wallet } from 'lucide-react';
+import { Award, BookOpen, Bot, PanelBottom, ChevronLeft, ChevronRight, CircleUser, GraduationCap, Keyboard, Languages, LogOut, MessageSquare, Route, Search, UserRound, Wallet } from 'lucide-react';
 import { cn } from 'cn';
 import { logout, queryClient, rpc, viewKey, type Me } from '../api';
 import { ROLE } from '../ui';
 import { lang, setLang, t } from '../i18n';
-import { go } from '../bridge';
+import { go, goBack } from '../bridge';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -29,7 +29,8 @@ export const TABS_EDIT = 'zz-tabs-edit';
 declare const __APP_VERSION__: string;
 
 // ---------- 页面放进工具栏的东西 ----------
-export interface Tools { status?: ReactNode; group?: ReactNode; primary?: ReactNode }
+// title：页面自己的标题（单元名、稿件名），不给的用导航里的页名；back：手机左上角的返回，到上一层
+export interface Tools { status?: ReactNode; group?: ReactNode; primary?: ReactNode; title?: string; back?: { label: string; href: string } }
 // 搜索开没开也放在这里：工具栏的搜索框、手机标签栏末端的搜索钮、⌘K 开的是同一个
 const ToolsCtx = createContext<{ tools: Tools; setTools: (t: Tools) => void; search: boolean; setSearch: (o: boolean) => void } | null>(null);
 export function ToolsProvider({ children }: { children: ReactNode }) {
@@ -56,8 +57,9 @@ const initial = (name: string) => name.trim().slice(-2);
 // 玻璃圆钮（控件层）
 const glassBtn = 'glass rounded-full text-foreground hover:bg-[var(--zz-fill-2)]';
 
-export function Toolbar({ me, title, menu, mobile }: { me: Me; title: string; menu: Page[]; mobile: boolean }) {
+export function Toolbar({ me, title: pageTitle, menu, mobile }: { me: Me; title: string; menu: Page[]; mobile: boolean }) {
   const tools = useTools();
+  const title = tools.title ?? pageTitle;
   const [search, setSearch] = useSearch();
   const [keys, setKeys] = useState(false);
   useShortcuts(setSearch, setKeys);
@@ -77,7 +79,10 @@ export function Toolbar({ me, title, menu, mobile }: { me: Me; title: string; me
     <>
       {mobile ? (
         <>
-          <header className="sticky top-0 z-20 flex h-14 items-center justify-end gap-2 px-4 pt-[env(safe-area-inset-top)]">{right}</header>
+          <header className="sticky top-0 z-20 flex h-14 items-center justify-end gap-2 px-4 pt-[env(safe-area-inset-top)]">
+            {tools.back && <button type="button" onClick={() => goBack(tools.back!.href)} className={cn(glassBtn, 'mr-auto flex h-11 min-w-0 items-center gap-0.5 pr-3.5 pl-2 text-sub')} aria-label={t('返回{0}', { 0: tools.back.label })}>
+              <ChevronLeft aria-hidden className="size-5 shrink-0" /><span className="truncate">{tools.back.label}</span></button>}
+            {right}</header>
           <div className="px-4 pb-2">
             <h1 className="text-large font-bold tracking-tight">{title}</h1>
             <p className="text-sub text-muted-foreground">{status}</p>

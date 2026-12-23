@@ -16,11 +16,11 @@ const R1 = 'c00ee537-e82a-46d3-b2d6-2fab28fa5978', R2 = 'aaaa0000-0000-0000-0000
 const pull = (items) => call(null, 'select * from calendar_pull_save($1::text::jsonb)', [JSON.stringify(items)]);
 const recs = async () => (await q('select root_event_id, status from calendar_record order by root_event_id')).map((x) => [x.root_event_id, x.status]);
 
-// 读日历对上原有的例会（两次同一个重复日程、一个联席会议）：每个日程本身一条
+// 读日历对上原有的例会（两次同一个重复日程、一个讲座）：每个日程本身一条
 await pull([
   { id: `${R1}_1796391000`, summary: '医疗研讨会', start: ts('2026-12-04T21:30:00+08:00'), end: ts('2026-12-04T22:30:00+08:00'), url: 'https://vc.feishu.cn/j/641238205' },
   { id: `${R1}_1796995800`, summary: '医疗研讨会', start: ts('2026-12-11T21:30:00+08:00'), end: ts('2026-12-11T22:30:00+08:00'), url: 'https://vc.feishu.cn/j/641238205' },
-  { id: `${R2}_1796281200`, summary: '联席会议', start: ts('2026-12-03T15:00:00+08:00'), end: ts('2026-12-03T16:00:00+08:00') }]);
+  { id: `${R2}_1796281200`, summary: 'The Fin AI Webinar Series', start: ts('2026-12-03T15:00:00+08:00'), end: ts('2026-12-03T16:00:00+08:00') }]);
 assert.equal((await q('select count(*)::int c from meeting_session'))[0].c, 3); n++;
 assert.deepEqual(await recs(), [[`${R2}_0`, 'queued'], [`${R1}_0`, 'queued']].sort()); n++;
 // 再读一轮不重排；正则自己建的日程不排
@@ -62,8 +62,8 @@ assert.deepEqual((await recs()).map((x) => x[0]), [`${R1}_0`]); n++;            
 // 0325：编号里的时间与实际开始时间对不上的那一次（日程整体改过时间）不逐个改，免得飞书在旧时间另造一场
 const R3 = 'dddd0000-0000-0000-0000-00000000000d';
 await pull([
-  { id: `${R3}_${ts('2026-12-17T17:00:00+08:00')}`, summary: '联席会议', start: ts('2026-12-17T18:00:00+08:00'), end: ts('2026-12-17T19:00:00+08:00') },
-  { id: `${R3}_${ts('2026-12-24T18:00:00+08:00')}`, summary: '联席会议', start: ts('2026-12-24T18:00:00+08:00'), end: ts('2026-12-24T19:00:00+08:00') }]);
+  { id: `${R3}_${ts('2026-12-17T17:00:00+08:00')}`, summary: 'The Fin AI Webinar Series', start: ts('2026-12-17T18:00:00+08:00'), end: ts('2026-12-17T19:00:00+08:00') },
+  { id: `${R3}_${ts('2026-12-24T18:00:00+08:00')}`, summary: 'The Fin AI Webinar Series', start: ts('2026-12-24T18:00:00+08:00'), end: ts('2026-12-24T19:00:00+08:00') }]);
 await q("update calendar_record set status = 'queued' where root_event_id = $1", [`${R3}_0`]);
 todo = await call(null, 'select * from calendar_record_todo()');
 assert.deepEqual([...todo.find((x) => x.root_event_id === `${R3}_0`).instances], [`${R3}_${ts('2026-12-24T18:00:00+08:00')}`]); n++;

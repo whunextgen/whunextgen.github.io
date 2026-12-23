@@ -34,7 +34,7 @@ export function Recruit({me}:{me:Me}){
  <div><b>{t('二面已通过')}</b><p>{t('转为加入申请：一步提交。建档后自动发起入职；填了拟加入的研究单元的，单元负责人会收到「开始试做或加入名单」的任务。')}</p></div>
  {mgr&&app.owner_id===me.id&&<>
  <button onClick={()=>a.setAct({title:t('转为加入申请'),fields:[
-  f('kind',t('加入类别'),{options:[['ri',t('研究实习生')],['ra',t('研究助理（联席会议表决）')],['master',t('硕士研究生')],['phd',t('博士研究生（联席会议表决）')],['postdoc',t('博士后（联席会议表决）')],['visitor',t('访问学生')]],value:app.kind==='intern'?'ri':String(app.kind||'ri')}),
+  f('kind',t('加入类别'),{options:[['ri',t('研究实习生')],['ra',t('研究助理（中心负责人决定）')],['master',t('硕士研究生')],['phd',t('博士研究生（中心负责人决定）')],['postdoc',t('博士后（中心负责人决定）')],['visitor',t('访问学生')]],value:app.kind==='intern'?'ri':String(app.kind||'ri')}),
   f('intro',t('推荐理由（选填，留空写二面结论）'),{type:'area',required:false}),
   f('unit',t('拟加入的研究单元（选填）'),{required:false,options:units})],
   run:v=>rpc('hr_admit_candidate',{id:app.id,revision:app.revision,kind:v.kind||null,intro:v.intro||null,unit:v.unit||null})})}>{t('转为加入申请')}</button>

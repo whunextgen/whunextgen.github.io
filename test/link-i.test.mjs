@@ -25,39 +25,28 @@ const todo = async (u, kind) => q('select * from my_todo_all where user_id = $1 
 const dm = async (u, re) => (await q("select payload->>'text' t from feishu_outbox where user_id = $1", [u])).some((r) => re.test(r.t ?? ''));
 const tick = async () => { await q("select set_config('app.uid','',false), set_config('app.today',$1,false)", [TODAY]); return Number((await one('select i_tick() v')).v); };
 
-// ---------- 一、RA 考核各环节 ----------
+// ---------- 一、晋升申请：只有中心负责人待认定，考核人、小任务都不再有待办（0712） ----------
 const PI = (await one('select id from person where user_id = $1', [I])).id;
 await db.exec('set session_replication_role = replica');
 const A = (await one("insert into assessment (person_id, kind, period_start, status) values ($1, 'ra', '2027-03-01', 'applied') returning id", [PI])).id;
 await db.exec('set session_replication_role = origin');
-for (const r of [R1, R2, R3]) assert.equal((await todo(r, 'i_assess_claim')).length, 1, '可认领的 Researcher 都有待办'), n++;
-assert.equal((await todo(I, 'i_assess_claim')).length, 0, '本人不在认领名单'); n++;
-await call(R1, 'select join_examiner($1, true)', [A]);
-assert.equal((await todo(R1, 'i_assess_claim')).length, 0, '认领后不再列认领'); n++;
-await call(R2, 'select join_examiner($1, true)', [A]);
-assert.equal((await todo(R3, 'i_assess_claim')).length, 0, '考核人齐了，旁人的认领待办消掉'); n++;
-assert.equal((await todo(R1, 'i_assess_set_task')).length + (await todo(R2, 'i_assess_set_task')).length, 2, '两名考核人都有「布置小任务」'); n++;
-await call(R1, "select set_small_task($1, '虚构小任务', '虚构内容')", [A]);
-const due = (await one('select task_due::text d from assessment where id = $1', [A])).d;
-assert.equal((await todo(I, 'i_assess_do_task'))[0]?.due?.toISOString().slice(0, 10), due, '本人待办带小任务期限'); n++;
-assert.equal((await todo(R2, 'i_assess_judge')).length, 1, '考核人待认定'); n++;
-// 到期前提醒本人，过期提醒还没认定的考核人
+assert.equal((await q("select 1 from my_todo_all where kind in ('i_assess_claim', 'i_assess_set_task', 'i_assess_do_task', 'i_assess_judge')")).length, 0, '不再有认领、布置、认定小任务的待办'); n++;
+assert.equal((await todo(D, 'i_assess_decide')).length, 1, '旧申请没办结的也进中心负责人待办'); n++;
+await raises(/已取消/, () => call(R1, 'select join_examiner($1, true)', [A]));
+await db.exec('set session_replication_role = replica');
+await q("update assessment set status = 'examining', task_title = '虚构小任务', task_due = '2027-03-29' where id = $1", [A]);
+await db.exec('set session_replication_role = origin');
 TODAY = '2027-03-27';
-assert.ok(await tick() >= 1); n++;
-assert.ok(await dm(I, /小任务「虚构小任务」.*到期/), '到期前私信本人'); n++;
-assert.equal(await tick(), 0, '同一期限不重复提醒'); n++;
-await call(R1, 'select judge_small_task($1, true, null)', [A]);
-TODAY = '2027-04-01';
 await tick();
-assert.ok(await dm(R2, /已于 .* 到期，请认定/), '过期提醒还没认定的考核人'); n++;
-assert.ok(!(await dm(R1, /已于 .* 到期，请认定/)), '已认定的考核人不提醒'); n++;
+assert.ok(!(await dm(I, /小任务「虚构小任务」/)), '旧的小任务不再发到期提醒'); n++;
+await q("update assessment set status = 'withdrawn' where id = $1", [A]);
 TODAY = '2027-03-15';
 // 联席会议推荐：中心负责人待办
 const PM = (await one('select id from person where user_id = $1', [M])).id;
 await db.exec('set session_replication_role = replica');
 const A2 = (await one("insert into assessment (person_id, kind, period_start, status, council_on) values ($1, 'researcher', '2027-03-01', 'recommended', '2027-03-10') returning id", [PM])).id;
 await db.exec('set session_replication_role = origin');
-assert.match((await todo(D, 'i_assess_decide'))[0]?.title ?? '', /考核待决定：联席会议推荐 虚构成员/, '联席会议推荐进中心负责人待办'); n++;
+assert.match((await todo(D, 'i_assess_decide'))[0]?.title ?? '', /晋升待认定：虚构成员 申请 Researcher 晋升/, '以前经联席会议推荐的，照样由中心负责人认定'); n++;
 await call(D, 'select decide_assessment($1, false, null)', [A2]);
 assert.equal((await todo(D, 'i_assess_decide')).length, 0, '决定后消掉'); n++;
 

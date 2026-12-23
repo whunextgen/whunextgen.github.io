@@ -8,18 +8,8 @@ import { t, tn } from './i18n';
 export interface Session { id: string; kind: 'lecture' | 'seminar' | 'council' | 'finance' | 'training'; seminar: string | null; course?: string | null; course_name?: string | null; speaker_id?: string | null; speaker?: string | null; seminar_name: string | null; label: string; held_on: string; starts_at: string | null; minutes: number;
   cfp_until: string | null; theme: string | null; note: string | null; status: 'scheduled' | 'open' | 'done' | 'cancelled' | 'missed'; event_id: string | null; series_id: string | null;
   source: 'zhengze' | 'series' | 'calendar' | 'adhoc'; can_run: boolean; scheduled_by_name: string | null; on_calendar: boolean; meet_url: string | null; cfp_sent: boolean;
-  agenda: { pitch_id: string; label: string; fmt: string; minutes: number | null; status: string }[] | null; calendar_note: string | null;
-  // 联席会议的议程三部分（0317）：决议执行汇报（秘书岗）、在线表决情况、其他议程；每条一行排好的文字
-  agenda_parts?: { report: { line: string }[]; online: { line: string }[]; items: { line: string }[]; notice_title?: string; notice?: { line: string }[] } | null }
-// 联席会议议程三部分：每部分一个小标题，逐条编号；空的写一行占位
-const councilParts = (p: NonNullable<Session['agenda_parts']>) => ([[t('一、决议执行汇报（秘书岗）'), p.report, t('暂无已生效的决议')], [t('二、在线表决情况'), p.online, t('暂无在线表决')],
-  [t('三、其他议程'), p.items, t('暂无待会上表决的议题，开会前附议的列入')]] as [string, { line: string }[], string][]).map(([h, rows, empty], k) => {
-  // 第三部分：缺交通报（0318）作第 1 项，议题接着编号
-  const notice = k === 2 ? p.notice ?? [] : [], off = notice.length ? 1 : 0;
-  return <span className="sub2" key={h}><b>{h}</b>
-    {notice.length > 0 && <span style={{ display: 'block' }}>1. {p.notice_title ?? t('双周表与阶段稿缺交通报（不表决）')}{notice.map((x, i) => <span key={i} style={{ display: 'block', paddingLeft: '1.5em' }}>· {x.line}</span>)}</span>}
-    {rows.length ? rows.map((x, i) => <span key={i} style={{ display: 'block' }}>{i + 1 + off}. {x.line}</span>) : notice.length ? null : <span style={{ display: 'block' }}>{empty}</span>}</span>; });
-export interface Series { id: string; kind: 'lecture' | 'council' | 'finance'; rule?: 'biweekly' | 'weekly'; anchor: string; weekday: number; start_time: string | null; minutes: number; title: string | null; active: boolean; can_run: boolean; updated_by_name: string | null; next_on: string | null }
+  agenda: { pitch_id: string; label: string; fmt: string; minutes: number | null; status: string }[] | null; calendar_note: string | null; }
+export interface Series { id: string; kind: 'lecture' | 'finance'; rule?: 'biweekly' | 'weekly'; anchor: string; weekday: number; start_time: string | null; minutes: number; title: string | null; active: boolean; can_run: boolean; updated_by_name: string | null; next_on: string | null }
 interface Act { title: string; hint?: ReactNode; label: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
 
 const WEEK = [t('周日'), t('周一'), t('周二'), t('周三'), t('周四'), t('周五'), t('周六')];
@@ -35,7 +25,7 @@ const SOURCE: Record<Session['source'], string> = { zhengze: '', series: t('按�
 const sessionFields = (kind: Session['kind'], s?: Session): Field[] => [
   { name: 'on', label: t('日期（北京时间）'), type: 'date', value: s ? (s.starts_at ? bjDay(s.starts_at) : s.held_on.slice(0, 10)) : '' },
   { name: 'time', label: t('开始时间（北京时间）'), type: 'time', value: s?.starts_at ? bjTime(s.starts_at) : '', required: kind !== 'lecture' || !s },
-  { name: 'minutes', label: t('时长（分钟）'), type: 'number', value: String(s?.minutes ?? (kind === 'seminar' ? 90 : kind === 'council' ? 60 : 120)) },
+  { name: 'minutes', label: t('时长（分钟）'), type: 'number', value: String(s?.minutes ?? (kind === 'seminar' ? 90 : 120)) },
   ...(kind === 'seminar' ? [
     { name: 'cfp_on', label: t('报告截止日期（空着即开会前 2 小时）'), type: 'date', value: s?.cfp_until ? bjDay(s.cfp_until) : '', required: false } as Field,
     { name: 'cfp_time', label: t('报告截止时刻（北京时间，填了日期、时刻空着即 23:59）'), type: 'time', value: s?.cfp_until ? bjTime(s.cfp_until) : '', required: false } as Field] : []),
@@ -66,9 +56,8 @@ export function SessionList({ kind, seminar, canSchedule, title = t('排期') }:
   return (
     <section className="wb-sec">
       <h3>{title} <span className="h3sub">{t('北京时间；到开始时间中台自动开会，开始后时长加 60 分钟仍未散会的自动散会')}</span></h3>
-      {canSchedule && (kind !== 'training' || seminar) && <div className="actions" style={{ justifyContent: 'flex-start' }}><button className="sm" onClick={() => setAct({ title: kind === 'seminar' ? t('排下一次研讨会') : kind === 'council' ? t('排一场联席会议') : kind === 'training' ? t('排一次课') : t('排一场讲座'), label: t('排期'),
+      {canSchedule && (kind !== 'training' || seminar) && <div className="actions" style={{ justifyContent: 'flex-start' }}><button className="sm" onClick={() => setAct({ title: kind === 'seminar' ? t('排下一次研讨会') : kind === 'training' ? t('排一次课') : t('排一场讲座'), label: t('排期'),
         hint: kind === 'seminar' ? t('排期后写到中心日历上，附飞书视频会议。开会前 72 小时，中台向本研讨会的飞书群和全员大群发征稿通知；征稿到报告截止超过 24 小时的，截止前约 24 小时再提醒一次。')
-          : kind === 'council' ? t('排期后写到中心日历上，附飞书视频会议。开会前 72 小时向联席会议的飞书群发联席会议通知，附议程三部分：决议执行汇报（秘书岗）、在线表决情况、其他议程（已附议、待会上表决的议题）；同时私信秘书岗填写决议执行进度。没选群的私信有表决权的成员和中心负责人，不发全员大群。')
           : kind === 'training' ? t('排期后写到中心日历上；到点正则自动开课、发签到通知，签到即记课程出勤。')
           : t('排期后写到中心日历上；讲座前一天上午十点向全员大群发预告。'),
         fields: sessionFields(kind), run: (v) => rpc('schedule_session', { kind, seminar: seminar ?? null, ...sessionArgs(v) }) })}>{kind === 'seminar' ? t('排下一次') : t('排一场')}</button></div>}
@@ -80,7 +69,7 @@ export function SessionList({ kind, seminar, canSchedule, title = t('排期') }:
             <td className="wrap">{kind === 'seminar' ? <>{s.cfp_until ? bjAt(s.cfp_until) : '—'}<span className="sub2">{s.cfp_sent ? t('征稿已发') : t('征稿待发')}</span></> : t('{minutes} 分钟', { minutes: s.minutes })}</td>
             <td className="wrap">{kind === 'training' && !seminar && <b>{s.course} </b>}{s.theme ?? <span className="sub2">—</span>}{s.note && <span className="sub2">{s.note}</span>}
               {talk && <span className="sub2">{t('讲者：')}{s.speaker ?? t('未写')}</span>}
-              {kind === 'council' && s.agenda_parts ? councilParts(s.agenda_parts) : !talk && <span className="sub2">{t('议程：')}{(s.agenda ?? []).length ? (s.agenda ?? []).map((a) => `${a.label}${a.fmt ? t('（{fmt}）', { fmt: a.fmt }) : ''}`).join(t('、')) : kind === 'seminar' ? t('还没有接收的阶段稿') : t('还没有已附议待表决的议题')}</span>}
+              {!talk && <span className="sub2">{t('议程：')}{(s.agenda ?? []).length ? (s.agenda ?? []).map((a) => `${a.label}${a.fmt ? t('（{fmt}）', { fmt: a.fmt }) : ''}`).join(t('、')) : t('还没有接收的阶段稿')}</span>}
               {s.can_run && s.calendar_note && <span className="sub2" style={{ color: 'var(--bad)' }}>{t('中心日历：')}{s.calendar_note}</span>}</td>
             <td>{s.status === 'open' && s.event_id ? <a className="btn sm" href={`#/live/${s.event_id}`}>{t('进入现场')}</a> : <Badge tone={STATUS[s.status][0]}>{STATUS[s.status][1]}</Badge>}</td>
             {up.some((x) => x.can_run) && <td className="r">{s.can_run && s.status === 'scheduled' && <div className="acts">
@@ -118,7 +107,7 @@ export function LectureSeries({ canRun, people, director, vcOwner }: { canRun: b
   const [act, setAct] = useState<Act | null>(null);
   if (!data) return null;
   const lec = data.sr.find((x) => x.kind === 'lecture');
-  const KIND: Record<string, string> = { lecture: t('周日讲座'), seminar: t('研讨会'), council: t('联席会议'), finance: t('财务人事会议') };
+  const KIND: Record<string, string> = { lecture: t('周日讲座'), seminar: t('研讨会'), finance: t('财务人事会议') };
   return <>
     <p className="sub2">{tn('周日讲座的规则：{0}。 中心日历上的日程按标题对应：{1}。', { 0: lec ? t('{0}每两周一次，{1} {2}，{minutes} 分钟，自 {3} 起{4}', { 0: lec.active ? '' : t('（已停用）'), 1: WEEK[lec.weekday], 2: lec.start_time ?? t('时间未定'), minutes: lec.minutes, 3: lec.anchor.slice(0, 10), 4: lec.next_on ? t('，下一次 {0}', { 0: lec.next_on.slice(0, 10) }) : '' }) : t('未设（以中心日历上的讲座为准）'), 1: data.titles.map((tv) => t('「{pattern}」→{0}', { pattern: tv.pattern, 0: tv.seminar_name ? t('{seminar_name}研讨会', { seminar_name: tv.seminar_name }) : KIND[tv.kind] })).join(t('，')) })}</p>
     <div className="actions" style={{ justifyContent: 'flex-start' }}>
@@ -128,7 +117,7 @@ export function LectureSeries({ canRun, people, director, vcOwner }: { canRun: b
           { name: 'active', label: t('按规则排期'), type: 'check', value: String(lec?.active ?? true) }],
         run: (v) => rpc('save_meeting_series', { kind: 'lecture', anchor: v.anchor, time: v.time || null, minutes: v.minutes, title: v.title || null, active: v.active === 'true' }) })}>{t('讲座规则')}</button>}
       {director && <button className="ghost sm" onClick={() => setAct({ title: t('日历日程对应哪个会'), label: t('保存'), hint: t('日程标题里含这一段（不计空格和大小写）即对应这个会。中心日历上新加、改、删的这些日程，下一轮同步时进正则。'),
-        fields: [{ name: 'pattern', label: t('标题里的一段') }, { name: 'kind', label: t('对应'), options: [['seminar:cog', t('认知基础研讨会')], ['seminar:med', t('医疗研讨会')], ['seminar:fin', t('金融研讨会')], ['seminar:hum', t('人文社会研讨会')], ['lecture:', t('周日讲座')], ['council:', t('联席会议')], ['finance:', t('财务人事会议')]] }],
+        fields: [{ name: 'pattern', label: t('标题里的一段') }, { name: 'kind', label: t('对应'), options: [['seminar:cog', t('认知基础研讨会')], ['seminar:med', t('医疗研讨会')], ['seminar:fin', t('金融研讨会')], ['seminar:hum', t('人文社会研讨会')], ['lecture:', t('周日讲座')], ['finance:', t('财务人事会议')]] }],
         run: (v) => { const [k, sem] = v.kind.split(':'); return rpc('save_calendar_title', { pattern: v.pattern, kind: k, seminar: sem || null }); } })}>{t('日历标题对照')}</button>}
       {director && <button className="ghost sm" onClick={() => setAct({ title: t('日历上视频会议的主持人'), label: t('保存'), hint: t('正则在中心日历上建日程时附飞书视频会议并开自动录制，主持人用这里指定的人；不指定的用排期的人。'),
         fields: [{ name: 'user', label: t('主持人'), required: false, value: vcOwner.id ?? '', options: [['', t('不指定（用排期的人）')], ...people.map((p): [string, string] => [p.id, p.name])] }], run: (v) => rpc('set_calendar_vc_owner', { user: v.user || null }) })}>{t('视频会议主持人')}{vcOwner.name ? t('（{name}）', { name: vcOwner.name }) : ''}</button>}
@@ -152,24 +141,6 @@ export function FinanceSeries({ canRun }: { canRun: boolean }) {
       fields: [{ name: 'anchor', label: t('某一次开会的日期（定星期几）'), type: 'date', value: r?.anchor.slice(0, 10) ?? '' }, { name: 'time', label: t('开始时间（北京时间）'), type: 'time', required: false, value: r?.start_time ?? '18:00' },
         { name: 'minutes', label: t('时长（分钟）'), type: 'number', value: String(r?.minutes ?? 60) }, { name: 'active', label: t('按规则排期'), type: 'check', value: String(r?.active ?? true) }],
       run: (v) => rpc('save_meeting_series', { kind: 'finance', anchor: v.anchor, time: v.time || null, minutes: v.minutes, title: null, active: v.active === 'true' }) })}>{t('排期规则')}</button></div>}
-    {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
-  </>;
-}
-
-// 联席会议的飞书群：中心负责人从正则所在的群里选；联席会议的通知、签到卡片、现场卡片和散会小结只发这个群，不发全员大群（0287）。
-// 没选群的，通知和签到卡片私信有表决权的成员和中心负责人，不发现场卡片
-export function CouncilChat({ director }: { director: boolean }) {
-  const { data, reload } = useViews<{ cal: { council_chat_id: string | null; council_chat_name: string | null }[]; chats: { id: string; name: string }[] }>({ cal: ['center_calendar'], chats: ['feishu_chat'] }, `council-chat-${director}`);
-  const [act, setAct] = useState<Act | null>(null);
-  if (!data) return null;
-  const c = data.cal[0];
-  return <>
-    <p className="sub2">{c?.council_chat_name ? t('联席会议通知（开会前 72 小时，附议程）、改期和取消通知、签到卡片、开会期间的现场卡片和散会小结只发到「{council_chat_name}」，不发全员大群。', { council_chat_name: c.council_chat_name })
-      : t('还没有选联席会议的飞书群：联席会议通知、改期和取消通知、签到卡片改为私信有表决权的成员和中心负责人，不发全员大群；开会期间不发现场卡片。')}</p>
-    {director && <div className="actions" style={{ justifyContent: 'flex-start' }}><button className="ghost sm" onClick={() => setAct({ title: t('联席会议的飞书群'), label: t('保存'),
-      hint: t('列出的是正则（飞书应用）所在的群，每小时更新一次。要选的群不在列表里的，先在群设置里把正则加进群。'),
-      fields: [{ name: 'chat', label: t('飞书群'), required: false, value: c?.council_chat_id ?? '', options: [['', t('不选（通知私信成员，不发现场卡片）')], ...data.chats.sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((x): [string, string] => [x.id, x.name || t('（未命名的群）')])] }],
-      run: (v) => rpc('set_council_chat', { chat: v.chat || null }) })}>{c?.council_chat_name ? t('换联席会议的群') : t('选联席会议的群')}</button></div>}
     {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
   </>;
 }
@@ -202,7 +173,7 @@ export function DirectorGrant() {
   </>;
 }
 
-// 测试会（0256）：不建研讨会、讲座、联席会议（那些会发通知），以你的身份建一场「正则测试会（可忽略）」，试自动录制和妙记读取
+// 测试会（0256）：不建研讨会、讲座（那些会发通知），以你的身份建一场「正则测试会（可忽略）」，试自动录制和妙记读取
 interface GrantTest { id: string; created_at: string; starts_at: string; ends_at: string; meeting_url: string | null; status: 'failed' | 'created' | 'done' | 'gave_up' | 'deleted';
   on_calendar: boolean; minutes_owner: string | null; transcript_ok: boolean | null; transcript_len: number | null; transcript_head: string | null; steps: Record<string, string>; tries: number; checked_at: string | null }
 const GT: Record<GrantTest['status'], string> = { failed: t('没建成'), created: t('已建，会后每 5 分钟查一次录制和妙记'), done: t('已取到逐字稿'), gave_up: t('开始后 3 小时没取到，不再查'), deleted: t('日程已删除') };
