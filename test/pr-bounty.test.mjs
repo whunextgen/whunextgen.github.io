@@ -164,6 +164,19 @@ await commit(U2, '2027-01-06 08:00', B); await call(null, 'select coin_tick()');
 eq(await sum(B, 'writing'), 40, '跨研究单元合计满 3 天，发一次');
 await commit(U2, '2027-01-07 08:00', B); await commit(U2, '2027-01-08 08:00', B); await commit(U2, '2027-01-09 08:00', B); await call(null, 'select coin_tick()');
 eq(await sum(B, 'writing'), 40, '一期只发一次');
+// ---------- 九、合写的人（0711）：写稿、推进平分都算；同一人在一次提交里两个署名只算一份 ----------
+{
+  await at('2027-01-20 12:00:00');
+  const E = await user('虚构合写甲'), F = await user('虚构合写乙'), G = await user('虚构合写丙');
+  const U4 = await unit('DEMOB4');
+  await q("insert into project_member(project_id,user_id,joined_on) values($1,$2,'2026-10-01'),($1,$3,'2026-10-01'),($1,$4,'2026-10-01')", [U4, E, F, G]);
+  await q("update person set aldine_names = '{乙的别名}' where user_id = $1", [F]);
+  const cs = ['04', '05', '06'].map((d) => ({ hash: (++h).toString(16).padStart(40, 'd'), date: `2027-01-${d}T03:00:00Z`, author: '虚构合写甲', people: d === '06' ? ['虚构合写甲', '虚构合写乙', '虚构合写丙'] : ['虚构合写甲', '虚构合写乙', '乙的别名'] }));
+  const put = () => call(null, "select aldine_watch_save($1,'demob4',$2::jsonb,null)", [U4, JSON.stringify(cs)]);
+  await put(); await call(null, 'select coin_tick()'); await put(); await call(null, 'select coin_tick()');
+  eq([await sum(E, 'writing'), await sum(F, 'writing'), await sum(G, 'writing')], [40, 40, 0], '合写满 3 天的也发，只发一次');
+  eq([await sum(E, 'unit_progress'), await sum(F, 'unit_progress'), await sum(G, 'unit_progress')], [50, 50, 50], '推进奖励三人平分，两个署名不多分');
+}
 await raises(/permission denied|不能执行/, () => call(A, 'select iter_coin_tick()'));
 await raises(/permission denied/, () => call(A, 'select * from gh_pr'));
 console.log(`PR 悬赏与任务发币 ${n} 项通过`);
