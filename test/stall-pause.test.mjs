@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 const db = new PGlite();
 for (const f of readdirSync('supabase/migrations').sort()) await db.exec(readFileSync('supabase/migrations/' + f, 'utf8'));
 await db.exec("update path_param set value = to_jsonb('2026-11-23'::date) where key = 'daily_from'");
+await db.exec("update path_param set value = 'true' where key = 'stall_pause_on'");   // 0705 起默认关，这里测打开时的行为
 const q = async (sql, p = []) => (await db.query(sql, p)).rows;
 const one = async (sql, p = []) => (await q(sql, p))[0];
 let n = 0, seq = 0, hashN = 0;
@@ -124,12 +125,22 @@ cq = (await call(bot, 'select * from api.cluster_quota where project_id=$1', [S]
 eq([cq.cluster_users, cq.paused, Number(cq.granted_hours)], [['demo_member', 'demo_owner'], false, 25], '恢复后名单还原');
 ops = await call(staff, "select * from api.unit_key_op where project_id=$1 and status='open'", [S]);
 eq([ops.length, ops[0]?.op, Number(ops[0]?.api_quota), ops[0]?.paused_stalled], [1, 'quota', 30, false], '恢复后再登记调额度单，上限改回真实累计');
-ok(await said(P, /「DEMO-SP-S」不再停滞：GPU 卡时和 API 额度恢复使用/), '私信负责人：恢复');
+ok(await said(P, /「DEMO-SP-S」的资源暂停已解除：GPU 卡时和 API 额度恢复使用/), '私信负责人：恢复');
 
 // 没有 key 的停滞单元：不登记「新建 key」
 const N = await unit('DEMO-SP-N');
 await bw(N, '2026-12-21'); await commit(N, '2026-12-22T10:00:00+08:00');
 eq(await stall(N), 'stalled', '前提：N 停滞');
+await sys('select unit_pause_sync()');
+eq((await one('select count(*)::int c from unit_pause where project_id=$1', [N])).c, 1, '开关打开时停滞即暂停');
+await q("update path_param set value = 'false' where key = 'stall_pause_on'");
+await sys('select unit_pause_sync()');
+eq((await one('select count(*)::int c from unit_pause')).c, 0, '开关关掉后，停滞的也解除暂停');
+eq(await stall(N), 'stalled', '停滞的判定不受影响');
+await q("insert into unit_coin(project_id,kind,amount,user_id,remain,expires_on) values($1,'invest',50,$2,50,'2027-01-31')", [N, P]);
+await call(P, 'select buy_compute($1,5)', [N]);
+ok(true, '开关关掉后，停滞的研究单元可以兑换');
+await q("update path_param set value = 'true' where key = 'stall_pause_on'");
 await sys('select unit_pause_sync()');
 eq((await one('select count(*)::int c from unit_key_op where project_id=$1', [N])).c, 0, '没有 key 的不登记 key 操作');
 // 研究单元结束：清掉暂停记录，不再私信
