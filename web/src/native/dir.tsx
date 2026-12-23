@@ -1,5 +1,6 @@
 // 成员常用页的分栏外壳（12-23 铺开）：在 split.tsx 的样式上加三样——目录可以分组、目录里可以带右侧的值、工具栏的标题和返回由这里统一接管。
 // 电脑：左边目录一直在，选中的一行高亮，右边直接是内容；手机：先是目录，点一行进入一页，左上返回。
+// name 是这一页的对象自己的名字（课题名），写了就当工具栏标题。
 // value 是地址里写明的那一项；没写时电脑显示 first（默认那一项），手机停在目录。
 import { useEffect, useState, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
@@ -13,8 +14,8 @@ import { PageScope, type Back, type PageInfo } from './split';
 export interface DirItem { key: string; label: ReactNode; sub?: ReactNode; value?: ReactNode; href: string }
 export interface DirGroup { label?: string; note?: ReactNode; items: DirItem[] }
 
-export function DirPage({ title, home, groups, value, first, at, status, primary, group, back, top, foot, deps = [], children }: {
-  title: string; home: string; groups: DirGroup[]; value: string | null; first?: string | null; at?: string; status?: ReactNode; primary?: ReactNode; group?: ReactNode; back?: Back;
+export function DirPage({ title, home, groups, value, first, at, status, name, primary, group, back, top, foot, deps = [], children }: {
+  title: string; home: string; groups: DirGroup[]; value: string | null; first?: string | null; at?: string; status?: ReactNode; name?: string; primary?: ReactNode; group?: ReactNode; back?: Back;
   top?: ReactNode; foot?: ReactNode; deps?: unknown[]; children: (key: string) => ReactNode;
 }) {
   const mobile = useIsMobile();
@@ -25,7 +26,7 @@ export function DirPage({ title, home, groups, value, first, at, status, primary
   useEffect(() => { window.scrollTo(0, 0); }, [on, at]);
   const inner = mobile && on !== null ? page : null;
   const upTo = !mobile ? undefined : on === null ? back : inner?.back ?? { label: title, href: home };
-  useToolbar({ status: inner ? title : status, title: inner?.title, primary, group, back: upTo }, [mobile, on, inner?.title, upTo?.href, title, ...deps]);
+  useToolbar({ status: inner ? title : status, title: inner?.title ?? name, primary, group, back: upTo }, [mobile, on, inner?.title, name, upTo?.href, title, ...deps]);
 
   if (mobile) return <PageScope value={setPage}>{on !== null ? <div className="pb-6">{children(on)}</div>
     : <div className="pt-2 pb-6">{top && <div className="mb-5">{top}</div>}

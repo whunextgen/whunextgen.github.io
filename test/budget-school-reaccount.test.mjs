@@ -173,7 +173,7 @@ const school = readFileSync('web/src/pages/SchoolIssue.tsx', 'utf8');
 assert.ok(school.includes("t('只重放这个项目") && school.includes("t('整年重新核算") && /rpc\('register_school_reject', \{[^}]*scope/.test(school), '06 登记对话框：单选范围，带 scope'); n++;
 const chrome = readFileSync('web/src/native/finance/Budget.tsx', 'utf8');
 assert.ok(chrome.includes("t('第 {0} 版核算 · 还差 {1} 行待重放'"), '第 04 步状态行写第几版、还差几行待重放'); n++;
-const topic = readFileSync('web/src/native/topic/TopicPage.tsx', 'utf8'), proj = readFileSync('web/src/pages/Project.tsx', 'utf8');
+const topic = readFileSync('web/src/native/topic/panes.tsx', 'utf8'), proj = readFileSync('web/src/pages/Project.tsx', 'utf8');
 assert.ok(topic.includes('hold_note') && proj.includes('hold_note'), '课题页列出暂停的行和原因'); n++;
 const nr = readFileSync('web/src/native/requests/NewRequest.tsx', 'utf8'), rq = readFileSync('web/src/pages/Requests.tsx', 'utf8');
 assert.ok(nr.includes('hold_note') && rq.includes('hold_note'), '支出申请里待重放的行标暂停'); n++;
