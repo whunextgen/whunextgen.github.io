@@ -245,12 +245,11 @@ export function sideNav(me: NavMe, inTopic: boolean, hrNav: HrNav): SideItem[] {
   const kids = (...k: (SideChild | false)[]) => k.filter(Boolean) as SideChild[];
   const hr = (key: HrItem) => hrTabs(key, me, hrNav).length > 0;
   const admin = groups.find((g) => g.key === 'system')!.pages.some(([to]) => to === '/admin');
-  const director = has(me, 'budget.approve');                     // 决定：中心负责人；其他人从首页「提交」、使用指南和搜索进
   const people = kids(kid(s.seesPeople, '/people', t('档案')), kid(hr('hire'), '/hire', HR_ITEMS.hire), kid(hr('onboard'), '/onboard', HR_ITEMS.onboard),
     kid(hr('assess'), '/assess', HR_ITEMS.assess), kid(hr('exit'), '/exit', HR_ITEMS.exit));
   const meet = kids(kid(!!me.finmeet, '/finmeet', t('财务人事')));
   const out: (SideItem | false)[] = [
-    { key: 'home', label: t('首页'), href: '/', own: ['/s-center', '/decide'], children: kids(kid(true, '/tasks', t('任务')), kid(director, '/decide', t('决定'))) },
+    { key: 'home', label: t('首页'), href: '/', own: ['/s-center'], children: kids(kid(true, '/tasks', t('任务')), kid(true, '/decide', t('决定'))) },
     { key: 'agent', label: t('智能体'), href: '/agent', own: [], children: [] },
     { key: 'research', label: t('研究'), href: '/research', own: ['/s-research', '/resource'],   // 库归研究单元：申领和在用都在研究单元页「资源」一段，中心的批准、盘点从首页「等你」和搜索进
      
