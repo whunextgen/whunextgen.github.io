@@ -9551,4 +9551,5 @@ export const EN: Record<string, string> = {
   "备用金的范围": "Petty cash scope",
   "搜用途、申请人、课题": "Search purpose, requester or topic",
   "没有符合条件的备用金。": "No matching petty cash.",
+  "单据列表可以勾选几张一起办：确认、核对通过、批准、推进采购逐张按原规则办，没办成的会写明原因；「入账」里勾选几张后点「入账」，一起填日期、金额和凭证号。": "Select several documents to handle together: confirm, check, approve or advance procurement one by one under the same rules, with reasons shown for any that fail. Under Posting, select several and choose Post to enter dates, amounts and voucher numbers together.",
 };
