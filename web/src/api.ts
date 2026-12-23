@@ -163,6 +163,9 @@ export const secretGet = (kind: SecretKind, id: string): Promise<string> => post
 export const grantTestCreate = (): Promise<string | null> => post('/api/grant-test/create', {});
 export const grantTestDelete = (id: string): Promise<string | null> => post('/api/grant-test/delete', { id });
 
+// 断开本人的 Aldine 连接（0710）
+export const aldineDisconnect = (): Promise<null> => post('/api/aldine/disconnect', {});
+
 // 会议幻灯（0266）：报告材料、快照 PDF 的短时下载链接；上传报告材料（原样传文件）
 export const getResult = <T,>(path: string): Promise<T> => send(path, { cache: 'no-store' }).then((b) => b.result as T);
 export const uploadFile = (path: string, file: Blob): Promise<{ kind: string; convert_later: boolean }> =>
