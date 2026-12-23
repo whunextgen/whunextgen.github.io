@@ -163,6 +163,9 @@ export const secretGet = (kind: SecretKind, id: string): Promise<string> => post
 export const grantTestCreate = (): Promise<string | null> => post('/api/grant-test/create', {});
 export const grantTestDelete = (id: string): Promise<string | null> => post('/api/grant-test/delete', { id });
 
+// 断开本人的 Aldine 连接（0710）
+export const aldineDisconnect = (): Promise<null> => post('/api/aldine/disconnect', {});
+
 // 会议幻灯（0266）：报告材料、快照 PDF 的短时下载链接；上传报告材料（原样传文件）
 export const getResult = <T,>(path: string): Promise<T> => send(path, { cache: 'no-store' }).then((b) => b.result as T);
 export const uploadFile = (path: string, file: Blob): Promise<{ kind: string; convert_later: boolean }> =>
@@ -179,7 +182,7 @@ export const uploadSnapshotPdf = (project: string, file: File): Promise<string> 
     .finally(() => invalidate(null)).then((b) => (b.result as { id: string }).id);
 
 // 接口目录：全部视图和操作的名称、列和参数，只有结构，不含数据
-export interface ApiMeta { tools: { name: string; description: string }[]; views: { view: string; columns: string[] }[]; actions: { action: string; params: string[] }[] }
+export interface ApiMeta { tools: { name: string; description: string; params: { name: string; required: boolean }[] }[]; views: { view: string; columns: string[] }[]; actions: { action: string; params: string[] }[] }
 export const apiMeta = (): Promise<ApiMeta> => send('/api/meta');
 // 访问令牌：明文由服务端生成，只在这一次返回
 export const createToken = (name: string, write: boolean, days: number, scope='full'): Promise<string> => post('/api/token/create', { name, write, days, scope });

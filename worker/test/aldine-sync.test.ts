@@ -1,7 +1,8 @@
 // 正则 → Aldine 同步（0372）：经 Aldine 的 MCP 接口（JSON-RPC）以负责人身份建项目、写批注、读回批注；
-// 只带登录会话：/mcp 不认会话的记为终态失败并带直达链接；共享没有工具时同样；模板不认时把可用清单记下
+// 用负责人存下的授权（0710）：没连接的留着不记失败；Aldine 不接受的、共享没有工具的记为终态失败并带直达链接；建项目、写批注没等到回话的不重发；模板不认时把可用清单记下
 import { aldineSync, anchorQuote, findShareTool, shareArgs, resetShareToolCache, parseComments, FALLBACK_QUOTE } from '../src/aldine-sync.ts';
 import { AldineError, AldineSession } from '../src/aldine-agent.ts';
+import { AldineNotConnected } from '../src/aldine-connect.ts';
 let bad = 0, n = 0; const ok = (c: unknown, name: string, more = '') => { n++; if (!c) { bad++; console.log('FAIL', name, more); } };
 const SITE = 'https://clain-finance.pages.dev';
 
@@ -21,7 +22,7 @@ ok(parseComments({ comments: [{ id: 'c1', status: 'resolved', replies: [{ author
 
 // ---------- 假的 Aldine：MCP 走 JSON-RPC（有的回 SSE），可要求 Bearer 令牌 ----------
 type Call = { name: string; args: any };
-function fakeAldine(opt: { refuse?: number; tools?: any[]; templateBad?: boolean } = {}) {
+function fakeAldine(opt: { refuse?: number; drop?: string; tools?: any[]; templateBad?: boolean } = {}) {
   const calls: Call[] = []; const seen: string[] = [];
   const reply = (id: number, result: unknown, sse = false) => sse
     ? new Response(`event: message\ndata: ${JSON.stringify({ jsonrpc: '2.0', id, result })}\n\n`, { headers: { 'content-type': 'text/event-stream', 'mcp-session-id': 'sess-1' } })
@@ -32,7 +33,7 @@ function fakeAldine(opt: { refuse?: number; tools?: any[]; templateBad?: boolean
     seen.push(`${req.method} ${p}`);
     if (p !== '/mcp') return new Response('{}', { status: 404 });
     if (opt.refuse) return new Response('{}', { status: opt.refuse });
-    ok(/aldine_session=sid-1/.test(req.headers.get('cookie') ?? '') && !req.headers.get('authorization'), 'MCP 只带登录会话');
+    ok(req.headers.get('authorization') === 'Bearer demo-owner1' || req.headers.get('authorization') === 'Bearer demo-owner2', 'MCP 带负责人本人的授权'); ok(!req.headers.get('cookie'), '不带登录会话');
     const m = await req.json() as any;
     if (m.method === 'initialize') return reply(m.id, { protocolVersion: '2025-03-26', capabilities: {} });
     if (m.method === 'notifications/initialized') return new Response(null, { status: 202 });
@@ -40,6 +41,7 @@ function fakeAldine(opt: { refuse?: number; tools?: any[]; templateBad?: boolean
     if (m.method !== 'tools/call') return new Response('{}', { status: 400 });
     ok(req.headers.get('mcp-session-id') === 'sess-1', '带上 MCP 会话');
     const { name, arguments: args } = m.params; calls.push({ name, args });
+    if (name === opt.drop) return new Response('bad gateway', { status: 502 });
     if (name === 'create_project') return opt.templateBad ? reply(m.id, text('Unknown template "clain-arxiv". Available: acl, neurips, clain-arxiv-2026', true)) : reply(m.id, text({ id: 'newproj01', contentVersion: 1 }), true);
     if (name === 'project_structure') return reply(m.id, text({ rootFile: 'paper.tex', files: ['paper.tex', 'refs.bib'] }));
     if (name === 'read_file') return reply(m.id, text(TEX));
@@ -51,7 +53,7 @@ function fakeAldine(opt: { refuse?: number; tools?: any[]; templateBad?: boolean
   } };
   return { svc, calls, seen };
 }
-const loginWith = (svc: any) => async <T,>(_uid: string, fn: (s: AldineSession) => Promise<T>) => fn(new AldineSession(svc, SITE, 'sid-1'));
+const loginWith = (svc: any) => (uid: string) => ({ raw: async (path: string, init: any = {}) => svc.fetch(AldineSession.request(SITE, path, { ...init, headers: { ...init.headers, authorization: `Bearer demo-${uid}` } })) });
 const mkOps = () => [
   { id: 1, kind: 'create_project', unit_id: 'u1', unit_name: 'DEMO-01', aldine: null, act_as: 'owner1', owner_name: '虚构负责人', user_id: null, user_name: null, email: null, query_id: null, body: null, payload: { name: 'DEMO-01', template: 'clain-arxiv' } },
   { id: 2, kind: 'share_add', unit_id: 'u2', unit_name: 'DEMO-02', aldine: 'demoproj02', act_as: 'owner1', owner_name: '虚构负责人', user_id: 'm1', user_name: '虚构甲', email: 'a@example.com', query_id: null, body: null, payload: {} },
@@ -70,7 +72,7 @@ const fakeRun = (ops: any[]) => {
   return { run, done, synced };
 };
 
-// 一、MCP 认登录会话；没有共享工具的记为终态失败，带直达链接
+// 一、带负责人的授权；没有共享工具的记为终态失败，带直达链接
 {
   resetShareToolCache();
   const a = fakeAldine(), f = fakeRun(mkOps());
@@ -99,20 +101,33 @@ const fakeRun = (ops: any[]) => {
   const f1 = f.done.find((d) => d[0] === 1)!;
   ok(f1[1] === false && f1[4] === true && /Available: acl, neurips, clain-arxiv-2026/.test(String(f1[3])), '模板不认：终态失败并记下可用清单', String(f1[3]));
 }
-// 三、/mcp 不认登录会话（401、403）：终态失败「Aldine 接口不接受登录会话」，带直达链接；不去换令牌
+// 三、授权换新后仍被退回（401、403）：终态失败，带直达链接
 for (const code of [401, 403]) {
   resetShareToolCache();
   const a = fakeAldine({ refuse: code }), f = fakeRun(mkOps().slice(0, 3));
   await aldineSync(f.run, loginWith(a.svc), SITE);
-  ok(f.done.length === 3 && f.done.every((d) => d[1] === false && d[4] === true && String(d[3]).startsWith('Aldine 接口不接受登录会话')), `${code}：都记为终态失败`, JSON.stringify(f.done));
+  ok(f.done.length === 3 && f.done.every((d) => d[1] === false && d[4] === true && String(d[3]).startsWith('Aldine 没有接受这次授权')), `${code}：都记为终态失败`, JSON.stringify(f.done));
   ok(String(f.done.find((d) => d[0] === 3)?.[3]).includes(`${SITE}/nas/aldine/p/demoproj02`), `${code}：带直达链接`);
   ok(!a.seen.some((x) => /oauth/.test(x)), `${code}：不自注册、不授权、不换令牌`);
 }
-// 四、登录不上：都记为可重试的失败
+// 四、暂时连不上：都记为可重试的失败
 {
   const f = fakeRun([mkOps()[0]]);
-  await aldineSync(f.run, async () => { throw new AldineError('登录失败', 502); }, SITE);
-  ok(f.done.length === 1 && f.done[0][1] === false && f.done[0][4] === false, '登录失败下轮再试');
+  await aldineSync(f.run, () => ({ raw: async () => { throw new AldineError('连不上', 502); } }), SITE);
+  ok(f.done.length === 1 && f.done[0][1] === false && f.done[0][4] === false, '连不上下轮再试');
+}
+// 五、没连接的：建项目、写批注不回报（留在排队里等授权），共享照旧转手动
+{
+  resetShareToolCache();
+  const f = fakeRun(mkOps().slice(0, 3));
+  const r = await aldineSync(f.run, () => ({ raw: async () => { throw new AldineNotConnected('none'); } }), SITE);
+  ok(r.failed === 1 && f.done.length === 1 && f.done[0][0] === 2 && f.done[0][4] === true && /手动|分享设置/.test(String(f.done[0][3])), '没连接的留着，共享转手动', JSON.stringify(f.done));
+}
+// 六、写入没等到回话：可能已经办成，不自动重发
+for (const [tool, op] of [['create_project', 0], ['add_comment', 2]] as const) {
+  const a = fakeAldine({ drop: tool }), f = fakeRun([mkOps()[op]]);
+  await aldineSync(f.run, loginWith(a.svc), SITE);
+  ok(f.done[0][1] === false && f.done[0][4] === true && /可能已经办成/.test(String(f.done[0][3])), `${tool} 结果不明：不重发`, JSON.stringify(f.done));
 }
 
 console.log(`aldine-sync: ${n - bad}/${n}`);
