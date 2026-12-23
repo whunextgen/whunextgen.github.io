@@ -32,6 +32,7 @@ import { Legacy } from '@/components/legacy';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ActDialog, Empty, Loading, Segmented } from '../kit';
+import { UnitAsk } from '../../pages/Resource';
 import { Group, GroupHead, GroupNone, GroupRow } from '../group';
 import { UnitBadgesSlot } from '../slots';
 import { BasicsCard, ClaimNames, Members, PeriodProgress, Spend, StallNote, UnitHead, type Act, type ProgressItem, type Stall } from './parts';
@@ -225,6 +226,7 @@ export function NativeUnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab:
     </section>
     <div className="pt-4"><Legacy>
       {live && <UnitCluster me={me} unit={r} />}
+      {live && (r.member || r.owner_id === me.id) && <UnitAsk me={me} unit={r} onDone={reload} />}
       <ProjectAllocs r={r} rows={data.allocs} setAct={setAct} hideEmpty />
       <ProjectAssets r={r} rows={data.assets} inUnit />
       {data.resreqs.length > 0 && <ResReqList rows={[...data.resreqs].sort((a, b) => b.created_at.localeCompare(a.created_at))} sub={t('本研究单元的申领记录')} />}

@@ -35,15 +35,15 @@ const WHO = [
   ['中心负责人', { perms: ALL, scoped: [], finmeet: true, can_notice: true }, true, HR1],
 ];
 const TOP = ['首页', '智能体', '研究', '成果', '会议', '人员', '财务'];   // 没有人事权限的人不列「人员」
-const FIN = ['单据', '预算', '项目', '库', '工资', '设置'];
+const FIN = ['单据', '预算', '项目', '工资', '设置'];
 
 for (const [k, me, inTopic, hr] of WHO) {
   const items = sideNav(me, inTopic, hr);
   // 一、六项
   assert.deepEqual(items.map((i) => i.label), TOP.filter((x) => x !== '人员' || items.some((i) => i.key === 'people')), `${k}：一级的项和顺序`); n++;
   const fin = items.find((i) => i.key === 'finance').children.map((c) => c.label);
-  assert.deepEqual(fin, FIN.filter((x) => fin.includes(x)), `${k}：财务二级按「单据、预算、项目、库、工资、设置」的顺序`); n++;
-  assert.ok(fin.every((x) => FIN.includes(x)), `${k}：财务二级只有这六种（${fin.join('、')}）`); n++;
+  assert.deepEqual(fin, FIN.filter((x) => fin.includes(x)), `${k}：财务二级按「单据、预算、项目、工资、设置」的顺序`); n++;
+  assert.ok(fin.every((x) => FIN.includes(x)), `${k}：财务二级只有这五种（${fin.join('、')}）`); n++;
   // 二、起名
   for (const it of items) {
     for (const c of it.children) {
@@ -74,7 +74,7 @@ const fin = (k) => sideNav(...WHO.find(([x]) => x === k).slice(1)).find((i) => i
 assert.deepEqual(fin('财务岗'), FIN, '财务岗：财务下七项全有'); n++;
 // 改版第三块（12-16）：总览只给中心负责人和财务岗；工资只给能看工资的人
 assert.deepEqual(fin('成员（不在课题里）'), ['单据'], '不在课题里的成员：只有单据（只有咨询一栏）'); n++;
-assert.deepEqual(fin('成员（在课题里，有工资条）'), ['单据', '库'], '课题里的成员：单据、库'); n++;
+assert.deepEqual(fin('成员（在课题里，有工资条）'), ['单据'], '课题里的成员：只有单据，库在研究单元页'); n++;
 assert.deepEqual(fin('中心助理'), ['单据', '预算'], '中心助理：预算只看第 03 步评定'); n++;
 const finHref = (k) => sideNav(...WHO.find(([x]) => x === k).slice(1)).find((i) => i.key === 'finance').href;
 assert.equal(finHref('财务岗'), '/s-finance', '财务岗：财务一项进总览'); n++;
@@ -88,7 +88,7 @@ assert.deepEqual(ppl('人事岗').children.map((c) => c.label), ['档案', '招�
 // 挂在别的项下的页
 const dir = WHO.find(([x]) => x === '中心负责人');
 const items = sideNav(...dir.slice(1));
-for (const [to, top, child] of [['/token', 'finance', null], ['/s-finance', 'finance', null], ['/agent', 'agent', null], ['/staff', 'finance', '/staff/salary'], ['/salary', 'finance', '/staff/salary'], ['/track', 'finance', '/requests'],
+for (const [to, top, child] of [['/token', 'finance', null], ['/resource', 'research', null], ['/s-finance', 'finance', null], ['/agent', 'agent', null], ['/staff', 'finance', '/staff/salary'], ['/salary', 'finance', '/staff/salary'], ['/track', 'finance', '/requests'],
   ['/s-system', 'finance', '/admin'], ['/s-center', 'meet', null], ['/profile', 'people', null], ['/tasks', 'home', '/tasks'], ['/', 'home', null]]) {
   assert.deepEqual(sideOwner(to, items), { top, child }, `${to} 高亮在 ${top}${child ? ' › ' + child : ''}`); n++;
 }

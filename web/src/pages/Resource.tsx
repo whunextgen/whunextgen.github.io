@@ -614,3 +614,29 @@ export function poolActs(active: Resource[]) {
 
   return { approve, reject, fulfil };
 }
+
+// 研究单元页「资源」一段的申领：只列本研究单元所在课题的预算行，申请直接记在本研究单元名下
+export function UnitAsk({ me, unit, onDone }: { me: Me; unit: Project; onDone: () => void }) {
+  const { data } = useViews<{ plans: ResourcePlan[]; projects: Project[]; tags: ProjectTag[]; lines: LinePick[]; picks: ResourcePick[] }>(
+    { plans: ['resource_plan'], projects: ['project'], tags: ['project_tag'], lines: ['line_pick'], picks: ['resource_pick'] });
+  const [act, setAct] = useState<Act | null>(null);
+  if (!data) return null;
+  const mineOnly = <T extends { project_id: string }>(xs: T[]) => xs.filter((x) => x.project_id === unit.parent_id);
+  const R = resourceReqActs(me, { ...data, plans: mineOnly(data.plans), lines: mineOnly(data.lines) });
+  const ask = (kind: 'api' | 'asset') => {
+    const a = R.reqAct(kind);
+    setAct({ ...a, hint: t('计入所选预算行。本研究单元负责人同意后，由财务岗批准并分发；不要填写任何密钥。'), fields: a.fields.filter((f) => f.name !== 'unit_id'), run: (v) => a.run({ ...v, unit_id: unit.id }) });
+  };
+  const no = (['api', 'asset'] as const).filter((k) => !R.lineOpts(k).length);
+  return (
+    <section className="card">
+      <h3>{t('申领')}</h3>
+      <div className="actions" style={{ justifyContent: 'flex-start' }}>
+        <button className="sm" disabled={no.includes('asset')} onClick={() => ask('asset')}>{t('申领资产')}</button>
+        <button className="sm ghost" disabled={no.includes('api')} onClick={() => ask('api')}>{t('申请接口额度')}</button>
+      </div>
+      {no.map((k) => <p key={k} className="hint">{R.none(k)}</p>)}
+      {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} onSubmit={async (v) => { await act.run(v); onDone(); }} onClose={() => setAct(null)} />}
+    </section>
+  );
+}

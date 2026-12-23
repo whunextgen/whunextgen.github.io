@@ -251,7 +251,8 @@ export function sideNav(me: NavMe, inTopic: boolean, hrNav: HrNav): SideItem[] {
   const out: (SideItem | false)[] = [
     { key: 'home', label: t('首页'), href: '/', own: [], children: kids(kid(true, '/tasks', t('任务'))) },
     { key: 'agent', label: t('智能体'), href: '/agent', own: [], children: [] },
-    { key: 'research', label: t('研究'), href: '/research', own: ['/s-research'],
+    { key: 'research', label: t('研究'), href: '/research', own: ['/s-research', '/resource'],   // 库归研究单元：申领和在用都在研究单元页「资源」一段，中心的批准、盘点从首页「等你」和搜索进
+     
       children: kids(kid(true, '/research', t('目录')), kid(true, '/iterate', t('迭代')), kid(true, '/apply', t('立项')), kid(s.seesThesis, '/thesis-overview', t('毕业论文'))) },
     { key: 'outcome', label: t('成果'), href: '/outcome', own: ['/parallel-report'],
       children: kids(kid(true, '/outcome', t('全部')), kid(true, '/paper-post', t('论文')), kid(true, '/promotion', t('宣传'))) },
@@ -262,7 +263,6 @@ export function sideNav(me: NavMe, inTopic: boolean, hrNav: HrNav): SideItem[] {
         kid(listed.has('/requests'), '/requests', t('单据'), '/track'),
         kid(listed.has('/budget-year'), '/budget-year', t('预算')),
         kid(listed.has('/funds'), '/funds', t('项目')),
-        kid(listed.has('/resource'), '/resource', t('库')),
         kid(s.salaryRead, '/staff/salary', t('工资'), '/staff', '/salary'),
         kid(admin, '/admin', t('设置'), '/s-system')) },
   ];

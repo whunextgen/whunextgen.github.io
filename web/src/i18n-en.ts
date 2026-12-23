@@ -1318,6 +1318,7 @@ export const EN: Record<string, string> = {
   "最近使用 {0}": "Last used {0}",
   "点上面的「新建访问令牌」，把下面这行里的「令牌」换成它，在 Claude Code 里运行：": "Click \"New access token\" above, put it in place of the token in this line, and run it in Claude Code:",
   "详细说明": "Details",
+  "计入所选预算行。本研究单元负责人同意后，由财务岗批准并分发；不要填写任何密钥。": "Charged to the selected budget line. The unit lead agrees first, then finance approves and issues it. Do not enter any keys.",
   "智能体接入": "Agent access",
   "反馈分工": "Feedback routing",
   "配色投票": "Palette vote",
