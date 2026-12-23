@@ -102,7 +102,7 @@ export function NativePromotion({ me, route }: { me: Me; route: string }) {
   const acts = r ? actsOf(r) : [], lead = acts.find((x) => x.lead);
   const approver: ListAct = { title: t('组内宣传的审批人'), submitLabel: t('保存'), hint: t('申请人提交后，正则私信这位审批人。不设或审批人已停用时，由中心负责人审批。改成自己就是本人审批。'),
     fields: [{ name: 'user', label: t('审批人'), options: people, value: setting?.approver_id ?? '', required: false }], run: (v) => rpc('set_promotion_approver', { user: v.user || null }) };
-  const none = <Blank action={<Btn onClick={() => setAct(apply())}>{t('申请组内宣传')}</Btn>}>{t('还没有宣传申请。')}</Blank>;
+  const none = <Blank>{t('还没有宣传申请。')}</Blank>;
   return <>
     <DirPage title={t('组内宣传')} home="#/promotion" groups={groups} value={arg && arg !== 'from' ? arg : null} first={first ? String(first.seq) : 'none'} deps={[data, people, r?.seq, lead?.label, canNotice]}
       status={todo.length > 0 ? t('{0} 份等我处理', { 0: todo.length }) : setting?.approver_active ? t('审批人 {0}', { 0: setting.approver_name ?? '' }) : t('由中心负责人审批')}

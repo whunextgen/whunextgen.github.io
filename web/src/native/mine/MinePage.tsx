@@ -78,15 +78,15 @@ function Reputation({ data, me, attr, run }: { data: MineData; me: Me; attr: Per
   const reviews = data.units.filter((u) => u.mine).map((u) => {
     const qs = data.queries.filter((x) => x.project_id === u.id && !x.parent_id); if (!qs.length) return null;
     const seq = Math.max(...qs.map((x) => x.snapshot_seq ?? 0)); const cur = qs.filter((x) => (x.snapshot_seq ?? 0) === seq);
-    return { u, seq, axes: AXES.map(([k, l]) => ({ k, l, n: cur.filter((x) => x.axis === k).length, done: cur.filter((x) => x.axis === k && x.status === 'resolved').length })) };
+    return { u, seq, axes: AXES.map(([k, l]) => ({ k, l, n: cur.filter((x) => x.axis === k).length })) };
   }).filter((x): x is NonNullable<typeof x> => !!x);
   return <>
     <SectionHead>{t('文章')}</SectionHead>{list(t('文章'), ARTS)}
     <SectionHead>{t('德行')}</SectionHead>{list(t('德行'), VIRTUE_KEYS.map(([k, , l, w]) => [k, l, k === 'd_zhen' && attr.streak > 0 ? t('{0} · 连续全勤 {1} 期，+{2}%', { 0: w, 1: attr.streak, 2: attr.streak * 10 }) : w]))}
     {reviews.length > 0 && <><SectionHead note={t('最近一次阶段稿收到的质疑')}>{t('阶段稿评审')}</SectionHead>
-      <DataTable label={t('阶段稿评审')} rows={reviews} id={(r) => r.u.id} cols={[{ key: 'u', label: t('研究单元'), main: true, cell: (r) => <>{r.u.name}<span className="block text-small text-muted-foreground">{t('第 {0} 次阶段稿', { 0: r.seq })}</span></>, sort: (r) => r.u.name },
-        ...AXES.map(([k, l]) => ({ key: k, label: l, right: true, cell: (r: (typeof reviews)[number]) => { const a = r.axes.find((x) => x.k === k)!; return a.n ? `${a.done} / ${a.n}` : '—'; } }))]}
-        phone={(r) => ({ title: r.u.name, sub: `${t('第 {0} 次阶段稿', { 0: r.seq })} · ${r.axes.map((a) => `${a.l} ${a.n ? `${a.done}/${a.n}` : '—'}`).join('  ')}` })} /><p className="mt-1.5 px-1 text-small text-muted-foreground">{t('已回应 / 收到')}</p></>}
+      <DataTable label={t('阶段稿评审')} rows={reviews} id={(r) => r.u.id} href={(r) => `#/iterate/u-${r.u.id}`} cols={[{ key: 'u', label: t('研究单元'), main: true, cell: (r) => <>{r.u.name}<span className="block text-small text-muted-foreground">{t('第 {0} 次阶段稿', { 0: r.seq })}</span></>, sort: (r) => r.u.name },
+        ...AXES.map(([k, l]) => ({ key: k, label: l, right: true, cell: (r: (typeof reviews)[number]) => { const a = r.axes.find((x) => x.k === k)!; return a.n || '—'; } }))]}
+        phone={(r) => ({ title: r.u.name, sub: `${t('第 {0} 次阶段稿', { 0: r.seq })} · ${r.axes.map((a) => `${a.l} ${a.n || '—'}`).join('  ')}` })} /></>}
     <Praises data={data} me={me} run={run} />
   </>;
 }

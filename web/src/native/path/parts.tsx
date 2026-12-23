@@ -21,7 +21,7 @@ export const lacks = (r: Routine) => itemsOf(r).filter(([, v]) => v === false).m
 export function RoutineNow({ r }: { r?: Routine }) {
   if (!r) return <Group><GroupNone>{t('这一级没有每两周的要求。')}</GroupNone></Group>;
   return <Group>{itemsOf(r).map(([label, v]) => <GroupRow key={label}>
-    <CheckCircle checked={!!v} label={label} />
+    {v == null ? <span aria-hidden className="size-5 shrink-0" /> : <CheckCircle checked={v} label={label} />}
     <span className="min-w-0 flex-1">{label}</span>
     <span className="shrink-0 text-sub text-muted-foreground">{v == null ? t('本期还没有开') : v ? t('已做到') : t('还没有')}</span>
   </GroupRow>)}</Group>;

@@ -39,7 +39,7 @@ export function NativeApply({ me }: { me: Me }) {
   return <OnePage>
     {!open ? <Blank action={<Btn href="#/research/apply">{t('申请研究单元')}</Btn>}>{y ? t('{0} 年度的预算方案还在编制，公布档次后开放立项。研究单元全年随时可以申请。', { 0: y.year }) : t('立项每年一次，新一年度的预算方案批准后开放。研究单元全年随时可以申请。')}</Blank> : <>
       <SectionHead actions={<>{can(me, 'read.finance') && <Btn href={yearHref(y!.year, '01')}>{t('年度预算方案')}</Btn>}<Btn href="#/research/apply">{t('申请研究单元')}</Btn></>}>{finance ? t('各课题') : t('我的课题')}</SectionHead>
-      {mine.length === 0 ? <Blank action={<Btn onClick={() => setAct(A!.propose())}>{t('申请立项')}</Btn>}>{t('本人名下还没有课题。任何成员都可以申请立项，通过后即为负责人。')}</Blank>
+      {mine.length === 0 ? <Blank>{t('本人名下还没有课题。任何成员都可以申请立项，通过后即为负责人。')}</Blank>
         : <DataTable label={t('课题')} rows={mine} id={(p) => p.id} href={to} cols={[
           { key: 'name', label: t('课题'), main: true, cell: (p) => <>{p.name}{(why(p) || pickOf(p)?.reason) && <span className="line-clamp-2 text-small text-muted-foreground">{why(p) || pickOf(p)?.reason}</span>}</>, sort: (p) => p.name },
           { key: 'kind', label: t('类别'), cell: kind, sort: kind }, { key: 'tier', label: t('申请的档次'), wide: true, cell: tierText, sort: (p) => num(tierOf(pickOf(p)?.tier_id)?.amount ?? 0) },

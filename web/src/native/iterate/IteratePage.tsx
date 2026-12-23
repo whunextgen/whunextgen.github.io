@@ -1,6 +1,6 @@
 // 迭代（12-23 铺开）：左边是我的研究单元、四个研讨会、质疑、讲座、出勤，右边是选中的那一项；看内容不弹层，填写和确认才弹。
 // 地址：/iterate/u-<研究单元>、/s-<研讨会>、/p-<报告>、/query、/lecture、/a-<讲座>、/attend；/iterate/submit（交阶段稿）和 /iterate/apply/<研讨会>/<场次>（报告申请）照旧。
-// 办的事和参数与原来相同；组队在质疑页办，这里不重复列按钮。
+// 办的事和参数与原来相同；质疑只列内容，点开看。
 import { useEffect, useState } from 'react';
 import { Legacy } from '@/components/legacy';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -77,17 +77,13 @@ export function NativeIterate({ me, route }: { me: Me; route: string }) {
     fields: [], run: () => rpc('withdraw_snapshot', { snapshot: s.id }) });
   const canWithdraw = (s: Snapshot) => s.can_edit && !data.pitches.some((x) => x.snapshot_id === s.id && (x.status === 'accepted' || x.status === 'closed'));
   const queryAct = (x: Pitch, parent?: Query): Act => ({ title: parent ? t('再次提出：{0}', { 0: parent.body.slice(0, 20) }) : t('记入质疑：{project_name}', { project_name: x.project_name }), label: t('记入'),
-    hint: parent ? t('与会者再次提出了相同或类似的质疑，挂在原来那一条下面，这一条继续留着，本期不结算。') : t('与会者提出的问题和质疑逐条记入，每条指明针对理、据、体、用中的哪一问。选了提出的人，才计入他这一期的平时要求。'),
+    hint: parent ? t('与会者再次提出了相同或类似的质疑，挂在原来那一条下面。') : t('与会者提出的问题和质疑逐条记入，每条指明针对理、据、体、用中的哪一问。选了提出的人，才计入他这一期的平时要求。'),
     fields: [...(parent ? [] : [{ name: 'axis', label: t('针对哪一问'), options: AXES.map(([k, n, d]): [string, string] => [k, t('{n}：{d}', { n, d })]) } as Field]),
       { name: 'body', label: t('质疑'), type: 'area', value: parent?.body ?? '' },
       { name: 'raised_by', label: t('提出的人（不在中台的与会者可不选）'), options: people, required: false }],
     run: (v) => rpc('add_query', { pitch: x.id, axis: parent ? null : v.axis, body: v.body, raised_by: v.raised_by || null, parent: parent?.id ?? null }) });
-  const closeAct = (x: Pitch): Act => { const earlier = open.filter((q) => q.project_id === x.project_id && q.period_start < x.period_start);
-    const again = new Set(data.queries.filter((q) => q.status === 'again' && q.pitch_id === x.id).map((q) => q.parent_id));
-    const settle = earlier.filter((q) => !again.has(q.id) && q.team.some((m) => m.from <= x.period_start));
-    return { title: t('{0}：{project_name} 第 {seq} 次阶段稿', { 0: word('closeAct'), project_name: x.project_name, seq: x.seq }), label: word('close'),
-      hint: t('办结后不能再记入。此前提出的 {length} 条未回应质疑里，本次无人再提、且有可参与分配队员的 {0} 条即为已回应，每条 16 名义币由队员平分。{1}', { length: earlier.length, 0: settle.length, 1: earlier.length - settle.length > 0 ? t('其余 {0} 条继续留着。', { 0: earlier.length - settle.length }) : '' }),
-      fields: [], run: () => rpc('close_pitch', { pitch: x.id }) }; };
+  const closeAct = (x: Pitch): Act => ({ title: t('{0}：{project_name} 第 {seq} 次阶段稿', { 0: word('closeAct'), project_name: x.project_name, seq: x.seq }), label: word('close'),
+    hint: t('办结后不能再记入。'), fields: [], run: () => rpc('close_pitch', { pitch: x.id }) });
   // 决定点错了可以撤回（#168）：改回报告申请待定再重新决定；已接收的只在还没开始讨论时可以撤回
   const undoAct = (x: Pitch): Act => ({ title: t('{0}：{project_name} 第 {seq} 次阶段稿', { 0: x.status === 'accepted' ? t('撤回接收') : t('撤回不接收'), project_name: x.project_name, seq: x.seq }), label: t('撤回'),
     hint: t('改回报告申请待定，再重新决定接收为口头报告、海报或不接收。只限本期；已接收的，记入过质疑、有人交了质疑或点过名后不能撤回。报告申请人会收到通知。'),
@@ -109,15 +105,16 @@ export function NativeIterate({ me, route }: { me: Me; route: string }) {
   const cur = data.pitches.filter((x) => meetOf(x) >= per || late(x)).sort((a, b) => order[a.status] - order[b.status] || a.project_code.localeCompare(b.project_code));
   const canAttend = { lecture: can(me, 'people.manage') || me.role === 'director', seminar: organizer }, cal = data.cal[0];
   const pitchesOf = (s?: Snapshot) => (s ? data.pitches.filter((x) => x.snapshot_id === s.id) : []);
-  const openOf = (id: string) => open.filter((q) => q.project_id === id);
-  const wide = onPost(me) || organizer, myQ = open.filter((q) => q.in_team || myUnits.some((u) => u.id === q.project_id));
+  // 质疑只列提了哪几条，不催回应（回应流程已取消）；再次提出的算在原来那一条上
+  const asked = data.queries.filter((q) => !q.parent_id).sort((a, b) => b.recorded_at.localeCompare(a.recorded_at)), askedOf = (id: string) => asked.filter((q) => q.project_id === id);
+  const wide = onPost(me) || organizer, myQ = asked.filter((q) => myUnits.some((u) => u.id === q.project_id));
   const liveOf = (s: Seminar) => data.meetings.find((x) => x.open && x.kind === 'seminar' && x.seminar === s.code);
   const groups: DirGroup[] = [
-    { label: t('我的研究单元'), items: myUnits.map((u) => { const s = snapOf(u), n = openOf(u.id).length;
-      return { key: `u-${u.id}`, label: u.name, sub: [s ? t('已交第 {seq} 次', { seq: s.seq }) : u.unit_status === 'active' ? t('本期未交') : null, n > 0 && t('{n} 条质疑未回应', { n })].filter(Boolean).join(' · '), href: href(`u-${u.id}`) }; }) },
+    { label: t('我的研究单元'), items: myUnits.map((u) => { const s = snapOf(u), n = askedOf(u.id).length;
+      return { key: `u-${u.id}`, label: u.name, sub: [s ? t('已交第 {seq} 次', { seq: s.seq }) : u.unit_status === 'active' ? t('本期未交') : null, n > 0 && t('{n} 条质疑', { n })].filter(Boolean).join(' · '), href: href(`u-${u.id}`) }; }) },
     { label: t('研讨会'), items: data.seminars.map((s) => ({ key: `s-${s.code}`, label: s.name, href: href(`s-${s.code}`),
       sub: liveOf(s) ? <span className="text-brand">{t('正在开')}</span> : t('本期 {n} 份报告', { n: cur.filter((x) => x.seminar === s.code && x.status !== 'declined').length }) })) },
-    { label: t('全中心'), items: [{ key: 'query', label: t('质疑'), value: open.length ? String(open.length) : undefined, href: href('query') }, { key: 'lecture', label: t('讲座'), href: href('lecture') },
+    { label: t('全中心'), items: [{ key: 'query', label: t('质疑'), value: asked.length ? String(asked.length) : undefined, href: href('query') }, { key: 'lecture', label: t('讲座'), href: href('lecture') },
       ...(canAttend.lecture || canAttend.seminar ? [{ key: 'attend', label: t('出勤'), href: href('attend') }] : [])] },
   ];
   const known = item === 'submit' || item === 'apply' ? '' : item;
@@ -142,17 +139,17 @@ export function NativeIterate({ me, route }: { me: Me; route: string }) {
 
   // ---------- 研究单元 ----------
   const unitPane = (u: Project) => {
-    const s = snapOf(u), ps = pitchesOf(s), qs = openOf(u.id), before = data.snaps.filter((x) => x.project_id === u.id && x.id !== s?.id).sort((a, b) => b.seq - a.seq).slice(0, 5), menu: MenuAct[] = [];
+    const s = snapOf(u), ps = pitchesOf(s), qs = askedOf(u.id), before = data.snaps.filter((x) => x.project_id === u.id && x.id !== s?.id).sort((a, b) => b.seq - a.seq).slice(0, 5), menu: MenuAct[] = [];
     if (s?.can_edit && !ps.some((x) => x.status === 'closed')) menu.push({ label: actName('edit', 'snapshot'), onClick: () => setSnapFor({ u, s }) });
     if (s && canWithdraw(s)) menu.push({ label: actName('withdraw', 'snapshot'), onClick: () => setAct(withdrawAct(s, u.name)) });
     return <div>
       <PaneHead title={u.name} sub={u.code} actions={<>{s?.can_edit && <Btn onClick={() => setAct(pitchAct(s))}>{word('pitchSubmit')}</Btn>}{menu.length > 0 && <MenuButton label={t('改稿')} acts={menu} />}<Btn href={unitHref(u.id)}>{t('打开研究单元')}</Btn></>} />
       <SectionHead note={t('{0} 至 {1}', { 0: per.slice(5), 1: end(per).slice(5) })}>{t('本期阶段稿')}</SectionHead>
-      {!s ? <Blank action={mine ? <Btn onClick={() => submit(u)}>{t('交阶段稿')}</Btn> : undefined}>{t('本期还没有交。')}</Blank> : <>
+      {!s ? <Blank>{t('本期还没有交。')}</Blank> : <>
         <Group><NavRow strong title={t('第 {seq} 次阶段稿', { seq: s.seq })} sub={s.note ?? undefined} value={day(s.submitted_at)} href={`#/snapshot/${s.id}`} /></Group>
         <Facts className="mt-3" rows={[[t('有改动的'), s.authors.map((a) => a.name).join(t('、'))]]} /></>}
       {ps.length > 0 && <><SectionHead>{t('报告申请')}</SectionHead><Group>{ps.map((x) => <NavRow key={x.id} title={x.seminar_name} value={PITCH[x.status][1]} href={href(`p-${x.id}`)} />)}</Group></>}
-      {qs.length > 0 && <><SectionHead note={t('{n} 条', { n: qs.length })}>{t('未回应的质疑')}</SectionHead><Group>{qs.map((q) => <NavRow key={q.id} title={q.body} sub={[q.axis_label, q.raised_by_name].filter(Boolean).join(' · ')} value={q.team.map((m) => m.name).join(t('、')) || t('待组队')} href={`#/query/${q.id}`} />)}</Group></>}
+      {qs.length > 0 && <><SectionHead note={t('{n} 条', { n: qs.length })}>{t('质疑')}</SectionHead><Group>{qs.map((q) => <NavRow key={q.id} title={q.body} sub={[q.axis_label, q.raised_by_name].filter(Boolean).join(' · ')} value={day(q.recorded_at)} href={`#/query/${q.id}`} />)}</Group></>}
       {before.length > 0 && <><SectionHead actions={<Btn href={unitHref(u.id, 'history')}>{t('看全部')}</Btn>}>{t('以前的阶段稿')}</SectionHead><Group>{before.map((x) => <NavRow key={x.id} title={x.title || t('第 {seq} 次阶段稿', { seq: x.seq })} sub={x.note ?? undefined} value={day(x.submitted_at)} href={`#/snapshot/${x.id}`} />)}</Group></>}
     </div>;
   };
@@ -170,7 +167,7 @@ export function NativeIterate({ me, route }: { me: Me; route: string }) {
       <PaneHead title={s.name} sub={t('组织者 {0}', { 0: s.organizer_name ?? t('尚未指定') })} actions={<><Btn href={`#/seminar/${s.code}`}>{t('主页')}</Btn>{s.mine && !om && <Btn onClick={() => startMeeting('seminar', s.code)}>{t('开会')}</Btn>}{menu.length > 0 && <MenuButton label={t('设置')} acts={menu} />}</>} />
       {ao && <Facts rows={[[t('下一场'), ao.starts_at], [t('报告申请'), `${t('{cfp_until} 截止', { cfp_until: ao.cfp_until })}${ao.applied ? ` · ${t('已申请')}` : ''}`]]} />}
       <SectionHead>{t('本期报告')}</SectionHead>
-      {rows.length === 0 ? <Blank action={ao ? <Btn href={ao.url}>{word('pitchSubmit')}</Btn> : <Btn href={`#/seminar/${s.code}`}>{t('看以前的场次')}</Btn>}>{t('本期还没有阶段稿提交给研讨会。')}</Blank>
+      {rows.length === 0 ? <Blank action={ao || om ? undefined : <Btn href={`#/seminar/${s.code}`}>{t('看以前的场次')}</Btn>}>{t('本期还没有阶段稿提交给研讨会。')}</Blank>
         : <DataTable label={t('本期报告')} rows={rows} id={(x) => x.id} href={(x) => href(`p-${x.id}`)} cols={[
           { key: 'unit', label: t('研究单元'), main: true, cell: (x) => x.project_name, sort: (x) => x.project_name }, { key: 'seq', label: t('阶段稿'), cell: (x) => t('第 {seq} 次', { seq: x.seq }), sort: (x) => x.seq },
           { key: 'fmt', label: t('形式'), wide: true, cell: (x) => (x.format ? (x.format === 'oral' ? t('口头报告') : t('海报')) : '—'), sort: (x) => x.format }, { key: 'q', label: t('本次质疑'), right: true, wide: true, cell: (x) => x.new_queries + x.again_queries, sort: (x) => x.new_queries + x.again_queries },
@@ -193,24 +190,24 @@ export function NativeIterate({ me, route }: { me: Me; route: string }) {
         {run && <Btn onClick={() => setAct(closeAct(x))}>{word('closeAct')}</Btn>}
         {undo && <Btn onClick={() => setAct(undoAct(x))}>{x.status === 'accepted' ? t('撤回接收') : t('撤回不接收')}</Btn>}</>} />
       <Facts rows={[[t('阶段稿'), t('第 {seq} 次', { seq: x.seq })], [t('形式'), x.format && [x.format === 'oral' ? t('口头报告') : t('海报'), x.minutes && t('{minutes} 分钟', { minutes: x.minutes })].filter(Boolean).join(' · ')],
-        [t('提前申请'), x.target_period && t('{0} 起一期那一场', { 0: day(x.target_period) })], [t('说明'), x.note], [t('已回应'), x.status === 'closed' && t('{n} 条', { n: x.resolved })]]} />
+        [t('提前申请'), x.target_period && t('{0} 起一期那一场', { 0: day(x.target_period) })], [t('说明'), x.note]]} />
       {(qs.length > 0 || edits || x.status === 'closed') && <><SectionHead note={t('{n} 条', { n: qs.length })}>{t('本次质疑')}</SectionHead>
-        {qs.length === 0 ? <Blank action={edits ? <Btn onClick={() => setAct(queryAct(x))}>{t('记入质疑')}</Btn> : undefined}>{t('没有记入质疑。')}</Blank>
+        {qs.length === 0 ? <Blank>{t('没有记入质疑。')}</Blank>
           : <Group>{qs.map((q) => <ActRow key={q.id} title={<a className="hover:underline" href={`#/query/${q.id}`}>{q.body}</a>} sub={[q.axis_label, q.raised_by_name, q.status === 'again' && t('再次提出')].filter(Boolean).join(' · ')}>
             {edits && q.can_remove && q.status !== 'again' && <Mini onClick={() => setAct({ title: t('删除这条质疑'), hint: q.body, label: t('删除'), danger: true, fields: [], run: () => rpc('remove_query', { query: q.id }) })}>{t('删除')}</Mini>}</ActRow>)}</Group>}</>}
     </div>;
   };
 
   // ---------- 质疑、讲座、出勤 ----------
-  const queryPane = () => { const rows = wide || allQ ? open : myQ; return <div>
-    <PaneHead title={t('质疑')} sub={t('还没有回应的 {n} 条', { n: open.length })} />
+  const queryPane = () => { const rows = wide || allQ ? asked : myQ; return <div>
+    <PaneHead title={t('质疑')} sub={t('{n} 条', { n: rows.length })} />
     {!wide && <Segmented className="mb-3 max-md:w-full" value={allQ ? 'all' : 'mine'} onChange={(k) => setAllQ(k === 'all')} options={[['mine', t('和我有关')], ['all', t('全中心')]]} label={t('只看')} />}
-    {rows.length === 0 ? <Blank action={!wide && !allQ && open.length > 0 ? <Btn onClick={() => setAllQ(true)}>{t('看全中心')}</Btn> : undefined}>{t('没有未回应的质疑。')}</Blank>
-      : <DataTable label={t('未回应的质疑')} rows={rows} id={(q) => q.id} href={(q) => `#/query/${q.id}`} initial={['unit', 'asc']} cols={[
+    {rows.length === 0 ? <Blank action={!wide && !allQ && asked.length > 0 ? <Btn onClick={() => setAllQ(true)}>{t('看全中心')}</Btn> : undefined}>{t('还没有质疑。')}</Blank>
+      : <DataTable label={t('质疑')} rows={rows} id={(q) => q.id} href={(q) => `#/query/${q.id}`} initial={['at', 'desc']} cols={[
         { key: 'body', label: t('质疑'), main: true, cell: (q) => q.body, sort: (q) => q.body }, { key: 'axis', label: t('问'), cell: (q) => q.axis_label, sort: (q) => q.axis_label },
         { key: 'unit', label: t('研究单元'), wrap: true, cell: (q) => q.project_name, sort: (q) => q.project_code }, { key: 'again', label: t('再次提出'), right: true, wide: true, cell: (q) => q.again || '—', sort: (q) => q.again },
-        { key: 'team', label: t('队员'), wrap: true, cell: (q) => q.team.map((m) => m.name).join(t('、')) || <span className="whitespace-nowrap">{t('待组队')}</span>, sort: (q) => q.team.length }, { key: 'at', label: t('日期'), right: true, wide: true, cell: (q) => day(q.recorded_at), sort: (q) => q.recorded_at },
-      ]} phone={(q) => ({ title: q.body, sub: [q.axis_label, q.project_name, q.again > 0 && t('再次提出 {again} 次', { again: q.again })].filter(Boolean).join(' · '), value: q.team.map((m) => m.name).join(t('、')) || t('待组队') })} />}
+        { key: 'at', label: t('日期'), right: true, wide: true, cell: (q) => day(q.recorded_at), sort: (q) => q.recorded_at },
+      ]} phone={(q) => ({ title: q.body, sub: [q.axis_label, q.project_name, q.again > 0 && t('再次提出 {again} 次', { again: q.again })].filter(Boolean).join(' · '), value: day(q.recorded_at) })} />}
   </div>; };
   const asks = [...data.asks].sort((a, b) => b.held_on.localeCompare(a.held_on));
   const lecturePane = () => <div>
@@ -225,7 +222,7 @@ export function NativeIterate({ me, route }: { me: Me; route: string }) {
   </div>;
   const askPane = (e: LectureAsk) => { const qs = data.lq.filter((q) => q.event_id === e.id); return <div>
     <PaneHead title={e.title || t('周日讲座')} sub={day(e.held_on)} back={{ label: t('讲座'), href: href('lecture') }} />
-    {qs.length === 0 ? <Blank action={e.can_record ? <Btn onClick={() => setAct(recordAsk(e))}>{t('记入提问')}</Btn> : undefined}>{t('还没有记入提问。')}</Blank>
+    {qs.length === 0 ? <Blank>{t('还没有记入提问。')}</Blank>
       : <Group>{qs.map((q) => <ActRow key={q.id} title={q.body} sub={q.user_name}>{q.can_remove && <Mini onClick={() => setAct({ title: t('删除这条提问'), hint: `${q.user_name} · ${q.body}`, label: t('删除'), danger: true, fields: [], run: () => rpc('remove_lecture_question', { id: q.id }) })}>{t('删除')}</Mini>}</ActRow>)}</Group>}
   </div>; };
   const attendPane = () => <div>

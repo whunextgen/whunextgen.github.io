@@ -166,7 +166,7 @@ export function NativeTopic({ me, id: idArg, tab: tabArg, start }: { me: Me; id:
   const rest = <>
     <Facts className="mt-3" rows={[
       [t('负责人'), r.owner_name ?? '—'], [t('编号'), `${r.code} · ${un}${chips ? ` · ${chips}` : ''}`], [t('人数'), !isPublic && t('直属 {0} 人 · 连同单元 {1} 人', { 0: r.direct_members, 1: r.members })],
-      [t('档次'), !isPublic && tierText], [t('上限'), cap ? t('{0} · 剩余可排 {1}', { 0: money(cap.amount), 1: money(num(cap.amount) - num(cap.used)) }) : isPublic ? t('不设上限') : '—'],
+      [t('档次'), !isPublic && tierText !== '—' && tierText], [t('上限'), cap ? t('{0} · 剩余可排 {1}', { 0: money(cap.amount), 1: money(num(cap.amount) - num(cap.used)) }) : isPublic && t('不设上限')],
       [t('执行率'), run && pct(all.actual, all.budget)]]} />
     <div className="mt-2"><Legacy><NasPath project={r.id} kv={false} /></Legacy></div>
     {!isPublic && <section id="sec-milestones"><SectionHead>{t('里程碑')}</SectionHead><MilestoneTimeline topicId={r.id} /></section>}
@@ -198,7 +198,7 @@ export function NativeTopic({ me, id: idArg, tab: tabArg, start }: { me: Me; id:
       primary={tabArg === 'people' ? undefined : tabArg === 'units' ? r.active && !proposed && <Main onClick={() => navigate('#/research/apply/new')}>{t('申请研究单元')}</Main> : inside && r.active && tabArg !== 'budget' && <Main onClick={() => navigate('#/requests/new')}>{t('提交支出申请')}</Main>}
       deps={[tabArg, r.id, r.active, proposed, inside]}>
       {(k) => k === 'budget' ? <BudgetPane {...{ me, r, y, years, run, staff, director, isPublic, data, kids, cap, capreqs, rows, draft, own, shifts, shiftNet, canShift, shiftAct, ratio, coinCats, cq, cqLeft, canX, xAct, myX, setAct, reload }} goYear={(n) => navigate(topicHref(r.id, 'budget', n))} />
-        : k === 'spend' ? <SpendPane reqs={mineReqs} projects={data.projects} /> : k === 'units' ? <UnitsPane rows={sorted} prog={progMap} stalled={stalledIds} stageOf={stageOf} canApply={r.active && !proposed} />
+        : k === 'spend' ? <SpendPane reqs={mineReqs} projects={data.projects} /> : k === 'units' ? <UnitsPane rows={sorted} prog={progMap} stalled={stalledIds} stageOf={stageOf} />
         : k === 'people' ? <><PaneHead title={t('成员')} />{mobile ? <Stack>{peopleTab}</Stack> : peopleTab}</> : <div id="sec-overview"><PaneHead title={t('概况')} actions={acts} />{fund}{rest}</div>}
     </DirPage>
     <ActHost act={act} onClose={() => setAct(null)} onDone={reload} />

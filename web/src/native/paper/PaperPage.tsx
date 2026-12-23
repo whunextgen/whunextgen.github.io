@@ -103,7 +103,7 @@ export function NativePaper({ me, route }: { me: Me; route: string }) {
   return <>
     <DirPage title={t('论文支持')} home="#/paper-post" groups={groups} value={fromId || !seq ? null : seq} first={first ? String(first.seq) : 'none'} status={t('{0} 篇进行中', { 0: open.length })} deps={[data, can, r?.seq]}
       group={can && !mobile ? <Side onClick={add}>{t('登记')}</Side> : undefined} primary={can ? <Main onClick={() => { support(r!); }}>{t('我已支持')}</Main> : mobile && r ? undefined : <Main onClick={add}>{t('登记新论文')}</Main>}>
-      {(k) => (k === 'set' ? settings : k === 'none' ? <Blank action={<div className="flex flex-wrap gap-2"><Btn onClick={add}>{t('登记新论文')}</Btn><Btn href="#/outcome">{t('从成果发起')}</Btn></div>}>{t('现在没有新论文。支持一篇记 {0} 名义币。', { 0: num(cfg?.amount ?? 2) })}</Blank>
+      {(k) => (k === 'set' ? settings : k === 'none' ? <Blank action={<Btn href="#/outcome">{t('从成果发起')}</Btn>}>{t('现在没有新论文。支持一篇记 {0} 名义币。', { 0: num(cfg?.amount ?? 2) })}</Blank>
         : r ? pane(r) : <Blank action={<Btn href="#/paper-post">{t('看进行中的')}</Btn>}>{t('没有这篇新论文，可能已撤回。')}</Blank>)}
     </DirPage>
     <ActHost act={act} onClose={() => setAct(null)} onDone={reload} />

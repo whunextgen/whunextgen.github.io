@@ -70,7 +70,7 @@ export function NativeAgent({ me, route }: { me: Me; route: string }) {
         {linked && <Btn onClick={() => setAct({ title: t('断开 Aldine'), label: t('断开'), danger: true, fields: [], hint: t('断开后，你的智能体不能再经正则读写 Aldine 稿件，正则也不再替你建项目、写批注。需要时可以重新连接。'), run: () => aldineDisconnect().then(loadConn) })}>{t('断开')}</Btn>}</ActRow>
     </Group></div>;
   const list = <div><PaneHead title={all ? t('全部成员的令牌') : t('我的令牌')} actions={wideSwitch} />
-    {tokens.length === 0 ? <Blank action={<Btn onClick={make}>{t('新建令牌')}</Btn>}>{t('还没有令牌。')}</Blank>
+    {tokens.length === 0 ? <Blank>{t('还没有令牌。')}</Blank>
       : <DataTable label={t('令牌')} rows={tokens} id={(x) => x.id} href={(x) => `#/agent/token/${x.id}`} cols={[
         { key: 'name', label: t('用途'), main: true, cell: (x) => x.name, sort: (x) => x.name }, ...(all ? [{ key: 'who', label: t('成员'), cell: (x: ApiToken) => x.user_name, sort: (x: ApiToken) => x.user_name }] : []),
         { key: 'w', label: t('权限'), cell: (x) => (x.can_write ? t('可写') : t('只读')), sort: (x) => Number(x.can_write) }, { key: 'st', label: t('状态'), cell: (x) => <span className="text-foreground">{state(x)}</span>, sort: state },

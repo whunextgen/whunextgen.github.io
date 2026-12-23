@@ -55,7 +55,7 @@ export function CoinPane({ me, lead }: { me: Me; lead: (node: ReactNode) => void
       <DataTable label={t('今天已得')} rows={todayGot} id={(g) => g.label} cols={[{ key: 'l', label: t('事项'), main: true, cell: (g) => g.label, sort: (g) => g.label }, { key: 'n', label: t('次数'), right: true, cell: (g) => g.n, sort: (g) => g.n }, { key: 's', label: t('名义币'), right: true, cell: (g) => sign(g.sum), sort: (g) => g.sum }]}
         phone={(g) => ({ title: g.label, value: `${g.n > 1 ? `×${g.n} ` : ''}${sign(g.sum)}` })} /></>}
     <SectionHead note={rate != null ? t('铸造率 {0}', { 0: rate }) : t('铸造率未挂牌')}>{t('份额与投入')}</SectionHead>
-    {shares.length === 0 ? <Blank action={has ? <Btn onClick={invest}>{t('投给研究单元')}</Btn> : <Btn href="#/tasks">{t('去做任务')}</Btn>}>{t('还没有投过。投给研究单元的币记池子份额，成果解锁后按份额铸造实际币。')}</Blank> : <>
+    {shares.length === 0 ? <Blank action={has ? undefined : <Btn href="#/tasks">{t('去做任务')}</Btn>}>{t('还没有投过。投给研究单元的币记池子份额，成果解锁后按份额铸造实际币。')}</Blank> : <>
       <DataTable label={t('份额与投入')} rows={shares} id={(s) => s.project_id} href={(s) => unitHref(s.project_id)} initial={['c', 'desc']} cols={[{ key: 'u', label: t('研究单元'), main: true, cell: unit, sort: unit }, { key: 'l', label: t('池子'), cell: lock, sort: lock },
         { key: 'c', label: t('投入'), right: true, cell: (s) => n1(s.coins), sort: (s) => num(s.coins) }, { key: 'p', label: t('占比'), right: true, cell: pct, sort: (s) => num(s.share) }]} phone={(s) => ({ title: unit(s), sub: lock(s), value: `${n1(s.coins)} · ${pct(s)}` })} />
       <div className="mt-3"><Stats items={[{ label: t('累计投入'), value: n1(inPool) }, { label: t('解锁后期望铸造'), value: rate != null ? n1(inPool * rate) : '—' }, { label: t('可换卡时'), value: rate != null && price ? n1(inPool * rate / price) : '—' }]} /></div></>}

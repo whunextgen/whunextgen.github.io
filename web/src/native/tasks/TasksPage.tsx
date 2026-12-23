@@ -182,7 +182,6 @@ export function NativeTasks({ me, inTopic = false, tab = '', arg = '' }: { me: M
     ]} phone={(x) => ({ title: x.title, sub: [x.assignee_name, done ? day(x.closed_at) : null].filter(Boolean).join(' · '), value: stateOf(x) })} /></>;
 
   if (!data) return <Loading error={error} rows={3} />;
-  const newTask = <Btn onClick={() => setAct(createAct())}>{t('新建任务')}</Btn>;
   const n = mine.length + review.length + pool.length, main = sel?.main;
   return <>
     <DirPage title={t('任务')} home="#/tasks" groups={groups} value={value} first={live1?.id ?? 'none'} at={arg} deps={[n, tab, main?.title, main?.blocked, main?.submitLabel, busy]}
@@ -190,7 +189,7 @@ export function NativeTasks({ me, inTopic = false, tab = '', arg = '' }: { me: M
       group={main ? <Side onClick={() => setAct(createAct())}>{t('新建')}</Side> : undefined}
       primary={TABS.includes(tab) ? undefined : main ? <Main disabled={main.blocked} onClick={() => setAct(main)}>{main.submitLabel}</Main> : <Main onClick={() => setAct(createAct())}>{t('新建任务')}</Main>}>
       {(k) => (TABS.includes(k) ? canTab || k === 'main' || k === 'meet' ? k === 'main' ? <MainPane me={me} view={arg} /> : k === 'meet' ? <MeetPane me={me} /> : k === 'rotation' ? <RotationPane me={me} /> : <NoticePane me={me} id={arg} /> : <Blank action={<Btn href="#/tasks">{t('看任务')}</Btn>}>{t('没有权限查看此页。')}</Blank>
-        : k === 'none' ? <Blank action={newTask}>{t('现在没有要办的任务。')}</Blank>
+        : k === 'none' ? <Blank>{t('现在没有要办的任务。')}</Blank>
           : onTask ? pane(onTask) : k === 'others' ? table(others, t('他人办理中'), false) : k === 'closed' ? table(closed, t('已办结'), true)
             : <Blank action={<Btn href="#/tasks">{t('看任务')}</Btn>}>{t('该任务不存在或无权查看。')}</Blank>)}
     </DirPage>

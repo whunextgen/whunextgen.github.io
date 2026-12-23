@@ -175,7 +175,7 @@ export function SpendPane({ reqs, projects }: { reqs: Req[]; projects: Project[]
   return <div id="sec-spend"><PaneHead title={t('支出')} actions={<Btn href="#/requests">{t('全部支出申请')}</Btn>} />
     <Stats items={[stat(t('待确认、核对'), 'pending'), stat(t('待提交学校'), 'committed'), stat(t('学校审核中'), 'at_school'), stat(t('已入账'), 'posted')]} />
     <SectionHead note={t('{length} 笔', { length: rows.length })} actions={posted.length > 0 && <Btn onClick={() => setAll(!all)}>{all ? t('只看在途的') : t('连同已入账的 {0} 笔', { 0: posted.length })}</Btn>}>{all ? t('在途和已入账') : t('在途')}</SectionHead>
-    {rows.length === 0 ? <Blank action={<Btn href="#/requests/new">{t('提交支出申请')}</Btn>}>{t('没有在途的支出申请。逐笔明细只有申请人、负责人和财务岗看得到。')}</Blank>
+    {rows.length === 0 ? <Blank>{t('没有在途的支出申请。逐笔明细只有申请人、负责人和财务岗看得到。')}</Blank>
       : <DataTable label={t('支出申请')} rows={rows} id={(x) => x.id} href={(x) => `#/req/${x.id}`} initial={['d', 'desc']} cols={[
         { key: 't', label: t('事项'), main: true, cell: (x) => <>{x.title}<span className="block text-small text-muted-foreground">{[where(x), x.line_purpose].filter(Boolean).join(' · ')}</span></>, sort: (x) => x.title }, { key: 'u', label: t('申请人'), cell: (x) => x.requester_name ?? '—', sort: (x) => x.requester_name },
         { key: 's', label: t('情况'), cell: (x) => <span className="text-foreground">{state(x)}</span>, sort: state }, { key: 'a', label: t('金额'), right: true, cell: (x) => money(amt(x)), sort: amt }, { key: 'd', label: t('提交'), right: true, wide: true, cell: (x) => day(x.created_at), sort: (x) => x.created_at }]}
@@ -185,12 +185,12 @@ export function SpendPane({ reqs, projects }: { reqs: Req[]; projects: Project[]
 
 // ---------- 研究单元 ----------
 // 本期推进取 unit_progress：只有单元的负责人、名单里的人、所属课题的负责人和中心负责人读得到（0626）；读不到的只写本期双周表登没登
-export function UnitsPane({ rows, prog, stalled, stageOf, canApply }: { rows: ResearchUnit[]; prog: Map<string, UnitProgress>; stalled: Set<string>; stageOf: (u: ResearchUnit) => string | null; canApply: boolean }) {
+export function UnitsPane({ rows, prog, stalled, stageOf }: { rows: ResearchUnit[]; prog: Map<string, UnitProgress>; stalled: Set<string>; stageOf: (u: ResearchUnit) => string | null }) {
   const pg = (u: ResearchUnit) => { const p = u.unit_status === 'active' ? prog.get(u.id) : undefined; return p ? progressOf(p) : null; };
   const now = (u: ResearchUnit) => { const x = pg(u); return u.unit_status !== 'active' ? '—' : x ? `${x.done} / ${x.n}` : u.biweekly_in ? t('双周表已登') : t('双周表未登'); };
   const state = (u: ResearchUnit) => stageOf(u) ?? (stalled.has(u.id) ? t('停滞') : UNIT_STATUS[u.unit_status]);
   return <div id="sec-units"><PaneHead title={t('研究单元')} sub={rows[0] ? t('本期 {0} 起', { 0: day(rows[0].period_start) }) : undefined} actions={<Btn href="#/research">{t('研究目录')}</Btn>} />
-    {rows.length === 0 ? <Blank action={canApply ? <Btn href="#/research/apply/new">{t('申请研究单元')}</Btn> : <Btn href="#/research">{t('去研究目录')}</Btn>}>{t('本课题下还没有研究单元。')}</Blank>
+    {rows.length === 0 ? <Blank>{t('本课题下还没有研究单元。')}</Blank>
       : <DataTable label={t('研究单元')} rows={rows} id={(u) => u.id} href={(u) => unitHref(u.id)} cols={[
         { key: 'n', label: t('研究单元'), main: true, cell: (u) => <>{u.name}<span className="block text-small text-muted-foreground">{milestone(u)}</span></>, sort: (u) => u.name }, { key: 'o', label: t('负责人'), cell: (u) => u.owner_name ?? '—', sort: (u) => u.owner_name },
         { key: 'p', label: t('本期推进'), cell: (u) => { const x = pg(u); return x ? <span className="inline-flex items-center gap-2"><ProgressRing value={x.n ? x.done / x.n : 0} size={20} stroke={3} label={t('{0}：本期推进 {1} 项做了 {2} 项', { 0: u.name, 1: x.n, 2: x.done })} />{now(u)}</span> : now(u); }, sort: (u) => { const x = pg(u); return x ? x.done / Math.max(1, x.n) : null; } },

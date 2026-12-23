@@ -9426,4 +9426,10 @@ export const EN: Record<string, string> = {
   "连同已入账的 {0} 笔": "Include the {0} posted",
   "在途和已入账": "In progress and posted",
   "没有在途的支出申请。逐笔明细只有申请人、负责人和财务岗看得到。": "No expense requests in progress. Individual requests are visible only to the requester, owners and finance.",
+  "{n} 条质疑": "{n} challenges",
+  "还没有质疑。": "No challenges yet.",
+  "办结后不能再记入。": "Nothing more can be recorded after closing.",
+  "与会者再次提出了相同或类似的质疑，挂在原来那一条下面。": "A participant raised the same or a similar challenge again; it is listed under the original one.",
+  "会上对一份阶段稿提出的问题，每条指明针对理、据、体、用中的哪一问，全中心公开": "Questions raised about a stage draft at the session, each stating which of the four questions (Worth, Gap, Rigor, Use) it addresses; visible to the whole center",
+  "一份报告讨论完，组织者办结：剩下的质疑记在提出人名下（原来叫结算）": "When a talk has been discussed, the organizer closes it: remaining challenges are recorded under whoever raised them (formerly called settling)",
 };

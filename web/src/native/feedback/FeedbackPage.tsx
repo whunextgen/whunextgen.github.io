@@ -44,14 +44,13 @@ export function NativeFeedback({ me, route }: { me: Me; route: string }) {
     run: (v) => rpc('submit_feedback_reply', { feedback: r.id, body: v.body, close: !!v.kind, kind: v.kind || null }) });
   const setKind = (r: Row): ListAct => ({ title: t('第 {seq} 号的关闭方式', { seq: r.seq }), submitLabel: t('确定'), hint: t('已在 GitHub 以完成关闭，没有关联的合并 PR。'), fields: [{ name: 'kind', label: t('关闭方式'), options: KIND, value: 'fixed' }], run: (v) => rpc('feedback_set_close_kind', { feedback: r.id, kind: v.kind }) });
   const ext = (href: string, label: string) => <a className={buttonVariants({ variant: 'secondary' })} href={href} target="_blank" rel="noreferrer">{label}</a>;
-  const ask = <Btn onClick={openFeedback}>{t('提反馈')}</Btn>;
 
   const pane = (r: Row) => { const list = repliesOf(r.replies);
     return <div key={r.id}>
       <PaneHead title={t('第 {seq} 号', { seq: r.seq })} sub={state(r)} actions={(r.issue_url || (r.can_reply && r.needs_kind) || (r.can_reply && !wait)) && <>{r.can_reply && !wait && <Btn onClick={() => setAct(reply(r))}>{t('再回复')}</Btn>}{r.can_reply && r.needs_kind && <Btn onClick={() => setAct(setKind(r))}>{t('选关闭方式')}</Btn>}{r.issue_url && ext(r.issue_url, t('议题 #{0}', { 0: r.issue_number ?? '' }))}</>} />
       <Facts rows={[[t('反馈'), r.body], [t('页面'), r.page_title || r.page], [t('提交'), `${r.mine ? t('本人') : r.user_name ?? '—'} · ${at(r.created_at)}`], [t('负责'), r.owner_name ?? t('中心负责人')]]} />
       <SectionHead>{t('回复')}</SectionHead>
-      {list.length === 0 ? <Blank action={r.can_reply ? <Btn onClick={() => setAct(reply(r))}>{t('回复')}</Btn> : ask}>{t('还没有回复。回复或关闭时，提交人会收到私信。')}</Blank>
+      {list.length === 0 ? <Blank>{t('还没有回复。回复或关闭时，提交人会收到私信。')}</Blank>
         : <Group>{list.map((x) => <ActRow key={x.id} title={<span className="whitespace-pre-wrap">{x.body}</span>} sub={[x.author_name, x.author_role === 'director' ? t('中心负责人') : t('反馈负责人'), at(x.created_at), x.status !== 'sent' && x.last_error && t('已试 {n} 次，最近一次：{err}', { n: x.tries, err: x.last_error })].filter(Boolean).join(' · ')} value={x.close ? t('回复并关闭') : SENT[x.status]}>
           {x.comment_url && ext(x.comment_url, t('查看'))}</ActRow>)}</Group>}
     </div>; };
@@ -60,7 +59,7 @@ export function NativeFeedback({ me, route }: { me: Me; route: string }) {
     { key: 'u', label: t('提交人'), cell: (r) => r.user_name ?? '—', sort: (r) => r.user_name }, { key: 's', label: t('情况'), cell: state, sort: state }, { key: 'd', label: t('时间'), right: true, wide: true, cell: (r) => at(r.created_at), sort: (r) => r.created_at }]} phone={(r) => ({ title: <span className="line-clamp-2">{r.body}</span>, sub: `${r.seq} · ${r.user_name ?? '—'}`, value: state(r) })} /></div>;
   const routes = <div>
     <PaneHead title={t('轮转')} sub={t('新反馈转成议题时，派给手上议题最少的人；一样多的，最近一次指派早的先。')} actions={me.role === 'director' && <Btn href="#/tasks/rotation">{t('改助理岗名单')}</Btn>} />
-    {data.pool.length === 0 ? <Blank action={me.role === 'director' ? <Btn href="#/tasks/rotation">{t('看助理岗名单')}</Btn> : ask}>{t('轮转池里还没有人：新的反馈由中心负责人兜底。')}</Blank>
+    {data.pool.length === 0 ? <Blank action={me.role === 'director' ? <Btn href="#/tasks/rotation">{t('看助理岗名单')}</Btn> : undefined}>{t('轮转池里还没有人：新的反馈由中心负责人兜底。')}</Blank>
       : <DataTable label={t('轮转池')} rows={data.pool} id={(p) => p.user_id} initial={['r', 'asc']} cols={[{ key: 'r', label: t('顺序'), cell: (p) => p.rank, sort: (p) => p.rank }, { key: 'n', label: t('成员'), main: true, cell: (p) => <>{p.name}{p.rank === 1 && <span className="ml-2 text-sub text-brand">{t('下一位')}</span>}</>, sort: (p) => p.name },
         { key: 'o', label: t('手上的议题'), right: true, cell: (p) => p.open_n, sort: (p) => p.open_n }, { key: 'l', label: t('最近一次指派'), right: true, cell: (p) => at(p.last_at), sort: (p) => p.last_at }]} phone={(p) => ({ title: `${p.rank}  ${p.name}`, sub: t('最近一次指派 {0}', { 0: at(p.last_at) }), value: t('{0} 个议题', { 0: p.open_n }) })} />}
     {data.failed.length > 0 && <><SectionHead note={t('试满 10 次还没建成的')}>{t('没能转成议题的反馈')}</SectionHead>
@@ -79,7 +78,7 @@ export function NativeFeedback({ me, route }: { me: Me; route: string }) {
     <SectionHead>{t('带上的 PR')}</SectionHead>
     <Group>{rel.pr_list.length === 0 ? <ActRow title={t('这次没有记到合并的 PR。')} /> : rel.pr_list.map((p) => <ActRow key={p.number} title={p.title || `#${p.number}`} sub={`#${p.number}`}>{p.url && ext(p.url, t('查看'))}</ActRow>)}</Group>
   </div> : <div><PaneHead title={t('版本')} />
-    {rels.length === 0 ? <Blank action={ask}>{t('还没有登记过版本。')}</Blank> : <DataTable label={t('版本')} rows={rels} id={(r) => r.id} href={(r) => `#/feedback/releases/${r.version}`} initial={['d', 'desc']} cols={[
+    {rels.length === 0 ? <Blank>{t('还没有登记过版本。')}</Blank> : <DataTable label={t('版本')} rows={rels} id={(r) => r.id} href={(r) => `#/feedback/releases/${r.version}`} initial={['d', 'desc']} cols={[
       { key: 'v', label: t('版本'), main: true, cell: (r) => <>v{r.version}{r.summary && <span className="line-clamp-2 text-small text-muted-foreground">{r.summary}</span>}</>, sort: (r) => r.deployed_at }, { key: 'p', label: 'PR', right: true, cell: (r) => r.pr_list.length, sort: (r) => r.pr_list.length },
       { key: 'n', label: t('更新说明'), cell: (r) => NOTE[r.note_status], sort: (r) => r.note_status }, { key: 'd', label: t('上线'), right: true, cell: (r) => at(r.deployed_at), sort: (r) => r.deployed_at }]} phone={(r) => ({ title: `v${r.version}`, sub: [at(r.deployed_at), r.summary].filter(Boolean).join(' · '), value: NOTE[r.note_status] })} />}</div>;
 
@@ -87,7 +86,7 @@ export function NativeFeedback({ me, route }: { me: Me; route: string }) {
   return <>
     <DirPage title={t('反馈')} home="#/feedback" groups={groups} value={tab || null} first={first ? String(first.seq) : 'none'} at={item} deps={[data, tab, item, one?.seq]} status={todo.length ? t('{0} 条待我回复', { 0: todo.length }) : undefined}
       group={lead && !mobile ? <Side onClick={openFeedback}>{t('提反馈')}</Side> : undefined} primary={lead ?? <Main onClick={openFeedback}>{t('提反馈')}</Main>}>
-      {(k) => (k === 'all' ? table : k === 'routes' ? routes : k === 'releases' ? releases : one ? pane(one) : <Blank action={ask}>{k === 'none' ? t('还没有反馈。哪一页有问题，在那一页提最清楚。') : t('没有这条反馈，或你看不到它。')}</Blank>)}
+      {(k) => (k === 'all' ? table : k === 'routes' ? routes : k === 'releases' ? releases : one ? pane(one) : <Blank>{k === 'none' ? t('还没有反馈。哪一页有问题，在那一页提最清楚。') : t('没有这条反馈，或你看不到它。')}</Blank>)}
     </DirPage>
     <ActHost act={act} onClose={() => setAct(null)} onDone={reload} />
   </>;

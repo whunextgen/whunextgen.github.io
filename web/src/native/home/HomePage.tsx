@@ -63,7 +63,7 @@ const POST_KINDS: Record<Post, RegExp> = {
   assist: /^(f_gh_issue|f_assist_overdue$|assist_overdue)/,
 };
 // 待办做完能得的名义币：按任务发币规则
-const KIND_COIN: Record<string, string> = { biweekly_open: 'biweekly', transcript_confirm: 'transcript', i_query_open: 'respond', query_draft: 'record_query', f_gh_issue: 'issue_ontime',
+const KIND_COIN: Record<string, string> = { biweekly_open: 'biweekly', transcript_confirm: 'transcript', query_draft: 'record_query', f_gh_issue: 'issue_ontime',
   unit_task_aldine: 'unit_aldine', unit_task_target: 'unit_target', unit_task_progress: 'snapshot', unit_task_ontime: 'unit_ontime' };
 const iconOf = (kind: string): LucideIcon => kind === 'director_decide' ? Stamp : /^(req_|petty_|resource_|labor_)/.test(kind) ? FileText : /^(unit_task|biweekly)/.test(kind) ? Layers : CircleDot;
 
@@ -171,8 +171,9 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
       out.push({ key: `assist:${a.id}`, icon: CircleDot, title: t('议题 #{0}：{1}', { 0: a.issue, 1: a.title }), href: a.url ?? '#/tasks/rotation', late: od > 0, due: a.due_at,
         sub: [POST_NAME.assist, a.paused ? t('等待审查，计时暂停') : od > 0 ? t('已逾期 {0} 天', { 0: Math.ceil(od) }) : t('剩 {0} 小时', { 0: Math.max(1, Math.round(hl)) }), t('按期 +{0}', { 0: n1(rule('issue_ontime')) })].join(' · ') });
     }
+    // 质疑的回应和组队已取消，这两类待办不列
     // 研究单元任务（unit_task_*）不在这里列：下面按研究单元分组，做完的打勾
-    for (const x of d.todos.filter((y) => !y.kind.startsWith('w_dtask') && !y.kind.startsWith('unit_task_'))) {
+    for (const x of d.todos.filter((y) => !y.kind.startsWith('w_dtask') && !y.kind.startsWith('unit_task_') && !/^i_query_(open|join)$/.test(y.kind))) {
       const k = postOf(x);
       if (k === 'assist' && x.kind === 'f_gh_issue' && aOpen.length) continue;
       const short = /^biweekly_(late|open)$/.test(x.kind) ? t('双周表 · {0}', { 0: d.projects.find((u) => u.id === x.obj_id)?.name ?? x.title.split(/\s|本期/)[0] }) : x.title;
