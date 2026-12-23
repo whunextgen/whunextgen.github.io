@@ -9,8 +9,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { UnitProgress } from '../../unitProgress';
 import { useToolbar } from '../../app/Toolbar';
 import { cn } from 'cn';
-import { ChevronRight, Gift, Pencil, Repeat, UserPlus } from 'lucide-react';
-import { personLabel, rpc, useViews, type BudgetAlloc, type BudgetCoinExchange, type LineAdjust, type BudgetTier, type CoinQuarter, type ModuleTopic, type ProjectTag, type ResearchUnit, type TierPick, type TopicUnitExec, type Req, type ResourceRequest, type BudgetCategory, type BudgetLine, type BudgetShift, type BudgetYear, type CapRequest, type LineExec, type Me, type PeoplePick, type PersonPick, type Project, type ProjectAllocation, type ProjectAsset, type ProjectCap, type ProjectMember, type TopicMemberEffective, type ProjectBudget, type UnitApply } from '../../api';
+import { ChevronRight, Gift, Pencil, Repeat } from 'lucide-react';
+import { rpc, useViews, type BudgetAlloc, type BudgetCoinExchange, type LineAdjust, type BudgetTier, type CoinQuarter, type ModuleTopic, type ProjectTag, type ResearchUnit, type TierPick, type TopicUnitExec, type Req, type ResourceRequest, type BudgetCategory, type BudgetLine, type BudgetShift, type BudgetYear, type CapRequest, type LineExec, type Me, type PeoplePick, type PersonPick, type Project, type ProjectAllocation, type ProjectAsset, type ProjectCap, type ProjectMember, type TopicMemberEffective, type ProjectBudget, type UnitApply } from '../../api';
 import { Badge as LBadge, Empty as LEmpty, can, day, money, num, pct, scrollToAnchor, today } from '../../ui';
 import { onPost } from '../../lens';
 import { Track, execSegs } from '../../tree';
@@ -32,7 +32,7 @@ import { LaborPanel } from '../../pages/Labor';
 import { go as navigate } from '../../bridge';
 import { Legacy } from '@/components/legacy';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ActDialog, Empty, Loading, PageHeader, Segmented, Stat, StatusBadge } from '../kit';
 import { Dash, Hint } from '../research/ResearchPage';
@@ -448,7 +448,7 @@ export function NativeTopic({ me, id: idArg, tab: tabArg, start }: { me: Me; id:
 
   // ---------- 成员 ----------
   const peopleTab = <div className="space-y-4">
-    <NativeMembers r={r} me={me} all={data.members} via={data.eff} persons={data.persons} shares={data.shares} setAct={setAct} />
+    <NativeMembers r={r} me={me} all={data.members} via={data.eff} shares={data.shares} setAct={setAct} />
     <Legacy>
       <ProjectAssets r={r} rows={assets} units={kids.filter((k) => k.active && !waiting.has(k.id))} setAct={setAct} />
       <ProjectAllocs r={r} rows={allocs} setAct={setAct} />
@@ -482,19 +482,14 @@ function MineTopics({ rows, tab, year }: { rows: Project[]; tab: TopicTab; year:
   );
 }
 
-// 成员名单（与 pages/Project.tsx 的 ProjectMembers 同一套数据和操作）：负责人和副手可加人、移人；研究单元另列池子份额
-export function NativeMembers({ r, me, all, via = [], persons, shares, setAct }: { r: Project; me: Me; all: ProjectMember[]; via?: TopicMemberEffective[]; persons: PersonPick[]; shares: UnitShare[]; setAct: (a: Act) => void }) {
+// 成员名单（与 pages/Project.tsx 的 ProjectMembers 同一套数据和操作）：只看，成员由中心负责人安排；中心负责人可把原有的直属成员移出
+export function NativeMembers({ r, me, all, via = [], shares, setAct }: { r: Project; me: Me; all: ProjectMember[]; via?: TopicMemberEffective[]; shares: UnitShare[]; setAct: (a: Act) => void }) {
   const un = typeText(r), isUnit = r.layer === 'paper';
   const members = all.filter((m) => m.project_id === r.id && !m.left_on).sort((a, b) => a.joined_on.localeCompare(b.joined_on));
   const gone = all.filter((m) => m.project_id === r.id && m.left_on);
   // 课题：下属有效研究单元的成员和负责人自动算作本课题成员（0652），不在直属名单里的另列
   const viaUnits = isUnit ? [] : via.filter((v) => v.topic_id === r.id && !v.direct).sort((a, b) => (a.units[0]?.code ?? '').localeCompare(b.units[0]?.code ?? '') || a.person_name.localeCompare(b.person_name));
   const unitsOf = (v: TopicMemberEffective) => v.units.map((u) => u.owner ? t('{code} 负责人', { code: u.code }) : u.code).join(t('、'));
-  const inList = new Set(members.map((m) => m.person_id));
-  const addAct: Act = { title: t('新增成员：{name}', { name: r.name }), submitLabel: t('加入名单'),
-    hint: t('从人员档案里选，还没登录过正则的在岗人员也可以加（标「未登录」），本人登录后即在名单里。加入名单的人员即可从本{un}的预算行提交支出申请、申领本{un}的接口额度，无需本人确认。', { un }),
-    fields: [{ name: 'person_id', label: t('成员'), options: persons.filter((u) => !inList.has(u.id)).map((u): [string, string] => [u.id, personLabel(u)]) }],
-    run: (v) => rpc('add_project_member', { project_id: r.id, person_id: v.person_id }) };
   const removeAct = (m: ProjectMember): Act => ({ title: t('把 {user_name} 移出名单？', { user_name: m.user_name }), submitLabel: t('移出名单'), danger: true,
     hint: t('移出后 {user_name} 不能再从「{name}」提交支出申请和申领接口额度；已提交的申请照常办理。{0}', { user_name: m.user_name, name: r.name, 0: m.holding > 0 ? t('{user_name} 名下尚有 {holding} 条本{un}的接口额度，须先在下方收回。', { user_name: m.user_name, holding: m.holding, un }) : '' }),
     fields: [], run: () => rpc('remove_project_member', { project_id: r.id, person_id: m.person_id }) });
@@ -509,12 +504,11 @@ export function NativeMembers({ r, me, all, via = [], persons, shares, setAct }:
   const remove = (m: ProjectMember) => r.can_roster && <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => setAct(removeAct(m))}>{t('移出')}</Button>;
   return (
     <Card id="sec-members" className="gap-0 pb-0">
-      <CardHeader className="pb-3"><CardTitle>{isUnit ? t('成员') : t('直属成员（过渡）')}</CardTitle><CardDescription>{members.length} {t('人')}</CardDescription>
-        {r.can_roster && isUnit && <CardAction><Button size="sm" onClick={() => setAct(addAct)}><UserPlus />{t('新增成员')}</Button></CardAction>}</CardHeader>
+      <CardHeader className="pb-3"><CardTitle>{isUnit ? t('成员') : t('直属成员（过渡）')}</CardTitle><CardDescription>{members.length} {t('人')}</CardDescription></CardHeader>
       <CardContent className="space-y-1.5 px-0">
-        {!isUnit && <Hint className="px-4">{t('课题不直接加人，人经研究单元进入课题。这里是原有的直属名单，保留待清理，不再新增；新成员请加进下属研究单元。下属有效研究单元的成员和负责人列在下方「经研究单元」；总人数按人员档案去重。')}</Hint>}
-        {isUnit && <Hint className="px-4 pb-2">{tn('仅名单内人员可从本{un}的预算行提交支出申请、申领本{un}的接口额度。负责人可直接新增和移出成员，无需本人确认；负责人和副手默认在名单内。', { un })}</Hint>}
-        {members.length === 0 ? <Empty className="border-t px-4 py-3">{t('名单暂无成员。')}{r.can_roster && isUnit ? t('请先将参与本{un}的人员加入名单，加入后方可提交支出申请。', { un }) : ''}</Empty> : <>
+        {!isUnit && <Hint className="px-4">{t('课题不直接加人，人经研究单元进入课题。这里是原有的直属名单，保留待清理，不再新增；去哪个研究单元由中心负责人安排。下属有效研究单元的成员和负责人列在下方「经研究单元」；总人数按人员档案去重。')}</Hint>}
+        {isUnit && <Hint className="px-4 pb-2">{tn('仅名单内人员可从本{un}的预算行提交支出申请、申领本{un}的接口额度。成员由中心负责人安排。', { un })}</Hint>}
+        {members.length === 0 ? <Empty className="border-t px-4 py-3">{t('名单暂无成员。')}</Empty> : <>
           <ul className="divide-y border-t md:hidden">{members.map((m) => (
             <li key={m.id} className="flex items-start gap-3 px-4 py-3">
               <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center">{who(m)}</div>

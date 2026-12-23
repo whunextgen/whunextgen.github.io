@@ -173,10 +173,12 @@ select pg_temp.fn_sub('c_unit_ended(object_event)', 'n_pitch, n_trial, n_int));'
 
 -- ---------- 四、「人员 › 安排」用的两张表，只有中心负责人读得到 ----------
 create view api.arrange_unit as
-select u.id, u.code, u.name, u.parent_id as topic_id, t.name as topic_name, o.name as owner_name, project_member_count(u.id, false) as members
+select u.id, u.code, u.name, u.parent_id as topic_id, t.name as topic_name, o.name as owner_name,
+  -- 负责人算一个人，不论在不在名单里
+  project_member_count(u.id, false) + (u.owner_id is not null and not exists (select 1 from project_member m where m.project_id = u.id and m.user_id = u.owner_id and m.left_on is null))::int as members
 from project u left join project t on t.id = u.parent_id left join app_user o on o.id = u.owner_id
 where app_role() = 'director' and u.layer = 'paper' and u.active and not u.proposed and u.kind <> 'public';
--- 一人一行：在岗的人，教师和中心负责人本人不列。units 是所在的研究单元（负责的也算），topics 是直接挂着的课题和所负责的课题
+-- 一人一行：在岗的人，教师和中心负责人本人不列。units 是所在的研究单元（负责的也算），topics 是经研究单元进入的、直接挂着的和所负责的课题
 create view api.arrange_person as
 select p.id, p.user_id, p.name, p.kind, p.rank, rank_label(p.rank) as rank_label, p.direction, p.school, p.joined_on, p.away_since,
   coalesce((select jsonb_agg(jsonb_build_object('id', u.id, 'code', u.code, 'name', u.name, 'topic', t.name, 'owner', coalesce(u.owner_id = p.user_id, false), 'member', m.id is not null,
@@ -185,7 +187,10 @@ select p.id, p.user_id, p.name, p.kind, p.rank, rank_label(p.rank) as rank_label
     where u.layer = 'paper' and u.active and not u.proposed and u.kind <> 'public' and (m.id is not null or u.owner_id = p.user_id)), '[]') as units,
   coalesce((select jsonb_agg(jsonb_build_object('id', b.id, 'code', b.code, 'name', b.name, 'owner', coalesce(b.owner_id = p.user_id, false)) order by b.code)
     from project b where b.layer = 'big' and b.active and not b.proposed and b.kind <> 'public'
-      and (b.owner_id = p.user_id or exists (select 1 from project_member m where m.project_id = b.id and m.person_id = p.id and m.left_on is null))), '[]') as topics,
+      and (b.owner_id = p.user_id or exists (select 1 from project_member m where m.project_id = b.id and m.person_id = p.id and m.left_on is null)
+        -- 经研究单元进入的课题
+        or exists (select 1 from project u left join project_member m on m.project_id = u.id and m.person_id = p.id and m.left_on is null
+          where u.parent_id = b.id and u.layer = 'paper' and u.active and not u.proposed and (m.id is not null or u.owner_id = p.user_id)))), '[]') as topics,
   (select u.name from admission a join project u on u.id = a.unit_id where a.person_id = p.id order by a.created_at desc limit 1) as wish_unit
 from person p
 where app_role() = 'director' and p.status in ('active', 'offroll') and p.kind is distinct from 'teacher' and p.rank is distinct from 'director' and not exists (select 1 from app_user x where x.id = p.user_id and not x.active);

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { rpc, useViews, type Me } from './api';
-import { ActionDialog, Badge, Empty, Loading } from './ui';
+import { ActionDialog, Badge, Empty, Loading, day } from './ui';
 import { t } from './i18n';
 import { SlotGrid, type Slot } from './pages/hr/SlotGrid';
 import { bjAt } from './mainTask';
@@ -55,8 +55,8 @@ export function MeetPage({ me }: { me: Me }) {
   const options = (m: Row) => freeStarts(data.slots.filter((s) => s.host_id === m.host_id), data.busy, { ...set, minutes: m.minutes }, m).map((d): [string, string] => [d.toISOString(), bjAt(d.toISOString())]);
   const table = (rows: Row[], host: boolean) => rows.length === 0 ? <Empty>{host ? t('还没有排定的面谈。') : t('本人没有面谈。')}</Empty> : <div className="scroll"><table>
     <thead><tr><th>{t('时间')}</th><th>{host ? t('成员') : t('与')}</th><th>{t('主线任务')}</th><th>{t('状态')}</th><th /></tr></thead>
-    <tbody>{rows.map((m) => <tr key={m.id}><td>{bjAt(m.starts_at)} <span className="sub2">{m.minutes} {t('分钟')}{m.rebooked_at ? t(' · 已改约') : ''}</span></td>
-      <td>{host ? m.guest_name : m.host_name}</td><td>{m.title ?? '—'}{m.task_due_at ? <span className="sub2">{t('{0} 截止', { 0: bjAt(m.task_due_at) })}</span> : null}</td>
+    <tbody>{rows.map((m) => <tr key={m.id}><td>{m.held_on ? day(m.held_on) : <>{bjAt(m.starts_at)} <span className="sub2">{m.minutes} {t('分钟')}{m.rebooked_at ? t(' · 已改约') : ''}</span></>}</td>
+      <td>{host ? m.guest_name : m.host_name}</td><td>{m.title ?? (m.held_on ? '1v1' : '—')}{m.task_due_at ? <span className="sub2">{t('{0} 截止', { 0: bjAt(m.task_due_at) })}</span> : null}</td>
       <td><Badge tone={MEET_STATUS[m.status]?.[1]}>{MEET_STATUS[m.status]?.[0]}</Badge>{m.close_note ? <span className="sub2">{m.close_note}</span> : null}</td>
       <td className="r">{!host && m.can_rebook && <button className="sm ghost" onClick={() => setRebook(m)}>{t('改约')}</button>}
         {host && m.status === 'booked' && <><button className="sm ghost" onClick={() => setClose({ m, status: 'done' })}>{t('已面谈')}</button> <button className="sm ghost" onClick={() => setClose({ m, status: 'cancelled' })}>{t('取消')}</button></>}</td></tr>)}</tbody></table></div>;

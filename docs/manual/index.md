@@ -55,9 +55,9 @@
 
 ## 各册
 
-- [成员通用手册](https://ucnbt9604qtb.feishu.cn/wiki/AlSAwmqUYildutkpa93cX2Zknrc)：全体成员。我的事项、签到、成长主线、迭代、双选、考核、双周表、支出、备用金、资源申领、反馈。
+- [成员通用手册](https://ucnbt9604qtb.feishu.cn/wiki/AlSAwmqUYildutkpa93cX2Zknrc)：全体成员。我的事项、签到、成长主线、迭代、考核、双周表、支出、备用金、资源申领、反馈。
 - [新成员入门](https://ucnbt9604qtb.feishu.cn/wiki/CsWTwjlQYiojBSkIWS0cvWrfnRb)：刚加入的 Intern。第一次登录、写综述、进入研究单元、第一周要做的事。
-- [研究单元负责人手册](https://ucnbt9604qtb.feishu.cn/wiki/Njc0w7MGdivRGrkgr7kcYFcTnuh)：申请成立研究单元、成员名单、双周表、快照与研讨会、质疑队伍、确认支出、试做期、池子与实际币。
+- [研究单元负责人手册](https://ucnbt9604qtb.feishu.cn/wiki/Njc0w7MGdivRGrkgr7kcYFcTnuh)：申请成立研究单元、成员名单、双周表、快照与研讨会、质疑队伍、确认支出、池子与实际币。
 - [课题负责人手册](https://ucnbt9604qtb.feishu.cn/wiki/KzY8wg8fpiChWekaK9KcPgmKnAc)：课题页五个标签、申请延续和立项、明细、预算期预算和复盘、调剂和调整、同意研究单元、研讨会组织者、进展小组。
 - [财务岗手册](https://ucnbt9604qtb.feishu.cn/wiki/KCjBwkMImigpXNkjsYfcNnRUnQd)：项目与经费卡、采购、支出核对与入账、备用金核销、人员经费、结清、年度预算一整轮、按课题核算。
 - [资源岗手册](https://ucnbt9604qtb.feishu.cn/wiki/OyTPwdwu5iUp2TkuvB7cJ51BnEh)：资源调配、资产盘点、申领的批示批准与分发、密钥与回收、年末盘点。

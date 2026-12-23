@@ -1,8 +1,8 @@
 // 研究三项（第二轮整理第 4 步；web/src/nav.ts、web/src/main.tsx、web/src/pages/Research.tsx、web/src/pages/Unit.tsx、web/src/pages/Home.tsx、worker/src/index.ts）。
 // 只用虚构数据；页面用的视图数据取自本地数据库（各人以自己的身份读 api.*，权限与线上同一套规则）。核对：
 // 一、边栏「研究」一组只有三项：研究目录、迭代、成果；名字一个词；双周表、双选不再单列；
-// 二、研究目录三栏：目录、双选、研究单元申请，地址 #/research[/select|/apply][/<参数>]；
-// 三、双选、研究单元申请在新栏照原来的组件办，按钮按权限出现；#/apply 只办立项；
+// 二、研究目录两栏（双选已取消）：目录、研究单元申请，地址 #/research[/apply][/<参数>]；
+// 三、研究单元申请在新栏照原来的组件办，按钮按权限出现；#/apply 只办立项；
 // 四、研究单元主页登双周表：负责人和名单里的人只在登记日出登记表，不补登；旁人只看；
 // 五、首页待办的双周表链到对应单元主页的双周表一节；#/unit/mine 按本人的研究单元再定去处；
 // 六、旧地址跳转（movedRoute，location.replace）；站内链接、通知卡片不再指向旧地址；
@@ -112,34 +112,25 @@ for (const [k, me] of Object.entries(ME)) {
   assert.ok(!every.includes('双周表') && !every.includes('双选'), `${k}：边栏和各纵览页都没有双周表、双选的单独入口`); n++;
 }
 
-// ---------- 二、研究目录三栏 ----------
-assert.deepEqual(nav.RESEARCH_TABS, ['dir', 'select', 'apply']); n++;
-assert.deepEqual(Object.values(RESEARCH_TAB_NAMES), ['目录', '双选', '研究单元申请']); n++;
-for (const [route, want] of [['/research', { tab: 'dir', arg: '' }], ['/research/mine', { tab: 'dir', arg: 'mine' }], [`/research/${U1}`, { tab: 'dir', arg: U1 }], ['/research/select', { tab: 'select', arg: '' }],
+// ---------- 二、研究目录两栏（双选已取消） ----------
+assert.deepEqual(nav.RESEARCH_TABS, ['dir', 'apply']); n++;
+assert.deepEqual(Object.values(RESEARCH_TAB_NAMES), ['目录', '研究单元申请']); n++;
+for (const [route, want] of [['/research', { tab: 'dir', arg: '' }], ['/research/mine', { tab: 'dir', arg: 'mine' }], [`/research/${U1}`, { tab: 'dir', arg: U1 }],
   ['/research/apply', { tab: 'apply', arg: '' }], ['/research/apply/new', { tab: 'apply', arg: 'new' }], [`/research/apply/${UA}`, { tab: 'apply', arg: UA }], ['/topic/x', null]]) {
   assert.deepEqual(nav.researchRoute(route), want, `${route} 的栏和参数`); n++;
 }
-for (const [args, href] of [[[], '#/research'], [['dir', 'mine'], '#/research/mine'], [['select'], '#/research/select'], [['apply', 'new'], '#/research/apply/new']]) { assert.equal(nav.researchHref(...args), href); n++; }
+for (const [args, href] of [[[], '#/research'], [['dir', 'mine'], '#/research/mine'], [['apply', 'new'], '#/research/apply/new']]) { assert.equal(nav.researchHref(...args), href); n++; }
 const main = readFileSync('web/src/main.tsx', 'utf8');
 assert.ok(main.includes("current === '/research' ? <ResearchDir me={me} {...(researchRoute(route) ?? { tab: 'dir', arg: '' })} />"), '研究目录按地址选栏'); n++;
 const dir = async (who, tab, arg = '') => { FIX = await fixFor(ME[who].id); return html(h(ResearchDir, { me: ME[who], tab, arg })); };
 let s = await dir('成员', 'dir');
-assert.deepEqual(tabsOf(s), [['目录', true], ['双选', false], ['研究单元申请', false]], '默认在目录一栏'); n++;
+assert.deepEqual(tabsOf(s), [['目录', true], ['研究单元申请', false]], '默认在目录一栏'); n++;
 assert.ok(s.includes('<h2>研究目录</h2>') && s.includes('虚构单元一') && s.includes('本期双周表') && s.includes('href="#/research/apply/new"'), '目录一栏：按课题列研究单元、本期双周表一列；页首申请研究单元'); n++;
 assert.ok(!s.includes('新立课题'), '新立课题只给财务岗'); n++;
 assert.ok((await dir('财务岗', 'dir')).includes('新立课题'), '财务岗在目录一栏新立课题'); n++;
-assert.deepEqual(tabsOf(await dir('成员', 'select')), [['目录', false], ['双选', true], ['研究单元申请', false]]); n++;
-assert.deepEqual(tabsOf(await dir('成员', 'apply')), [['目录', false], ['双选', false], ['研究单元申请', true]]); n++;
+assert.deepEqual(tabsOf(await dir('成员', 'apply')), [['目录', false], ['研究单元申请', true]]); n++;
 
-// ---------- 三、双选、研究单元申请在新栏办 ----------
-s = await dir('成员', 'select');
-assert.ok(s.includes('可以参与的研究') && s.includes('虚构单元一') && s.includes('我的试做'), '双选一栏是原来的双选页'); n++;
-assert.ok(!s.includes('<h2>双选</h2>'), '双选一栏不另出大标题'); n++;
-assert.ok(!s.includes('我负责的招募与成员'), '成员不负责招募'); n++;
-s = await dir('单元负责人', 'select');
-assert.ok(s.includes('我负责的招募与成员') && s.includes('加入并开始试做'), '单元负责人在双选一栏接收成员、开试做'); n++;
-s = await dir('旁人', 'select');
-assert.ok(s.includes('表达意向'), '不在名单里的人可以表达意向'); n++;
+// ---------- 三、研究单元申请在新栏办 ----------
 // 研究单元申请：原来的 UnitApplyCard（id="unit-apply"），同意、撤回按权限出
 const row = (s) => s.slice(s.indexOf(`id="unit-apply-${UA}"`), s.indexOf('</tr>', s.indexOf(`id="unit-apply-${UA}"`)));
 s = await dir('课题负责人', 'apply');
@@ -216,13 +207,13 @@ const src = main.slice(main.indexOf('export function movedRoute'), main.indexOf(
   .replace('export function movedRoute(route: string): string | null', 'return function (route)');
 const movedRoute = new Function(src)();
 const ID = '11111111-2222-3333-4444-555555555555';
-for (const [from, to] of [['/select', '/research/select'], ['/select/whatever', '/research/select'], ['/select?x=1', '/research/select'],
+for (const [from, to] of [['/select', '/research'], ['/select/whatever', '/research'], ['/select?x=1', '/research'],
   ['/biweekly', '/unit/mine/biweekly'], ['/biweekly/x', '/unit/mine/biweekly'],
   ['/milestones', '/outcome'], ['/milestones?kind=accept', '/outcome?kind=accept'],
   ['/apply/unit', '/research/apply'], ['/apply/new', '/research/apply/new'], [`/apply/${ID}`, `/research/apply/${ID}`], [`/projects/${ID}`, `/research/apply/${ID}`]]) {
   assert.equal(movedRoute(from), to, `${from} → ${to}`); n++;
 }
-for (const r of ['/apply', '/apply?x=1', '/iterate', '/iterate/submit', `/iterate/apply/cog/${ID}`, '/outcome', '/research', '/research/select', '/research/apply/new', '/unit/mine/biweekly', `/unit/${ID}/biweekly`, '/promotion', '/paper-post', '/parallel-report']) {
+for (const r of ['/apply', '/apply?x=1', '/iterate', '/iterate/submit', `/iterate/apply/cog/${ID}`, '/outcome', '/research', '/research/apply/new', '/unit/mine/biweekly', `/unit/${ID}/biweekly`, '/promotion', '/paper-post', '/parallel-report']) {
   assert.equal(movedRoute(r), null, `${r} 不跳`); n++;
 }
 assert.ok(/location\.replace\(`#\$\{moved\}`\)/.test(main), '旧地址用 location.replace 换，不留历史'); n++;
@@ -256,7 +247,7 @@ for (const f of ['web/src/pages/PaperPost.tsx', 'web/src/pages/ParallelReport.ts
 
 // ---------- 八、没有页丢入口；英文 ----------
 // 改版前研究组的每一页，改版后在边栏、纵览页「本组的页」、研究目录的栏、成果页的入口或研究单元主页里找得到
-const enter = { '/select': '研究目录「双选」一栏', '/biweekly': '研究单元主页（研究目录点研究单元）', '/milestones': '成果', '/apply': '立项（研究纵览「本组的页」）', '/promotion': '成果页、本组的页', '/paper-post': '成果页、本组的页', '/parallel-report': '成果页、本组的页' };
+const enter = { '/select': '研究目录（双选已取消）', '/biweekly': '研究单元主页（研究目录点研究单元）', '/milestones': '成果', '/apply': '立项（研究纵览「本组的页」）', '/promotion': '成果页、本组的页', '/paper-post': '成果页、本组的页', '/parallel-report': '成果页、本组的页' };
 for (const [k, me] of Object.entries(ME)) {
   const g = nav.navGroups(me, false, hrNav).find((x) => x.key === 'research');
   const reach = new Set([g.home, ...g.pages.map(([to]) => to), ...g.more.map(([to]) => to)]);

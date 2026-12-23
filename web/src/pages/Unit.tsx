@@ -9,7 +9,6 @@ import { SnapshotOpen } from '../pdfview';
 import { UnitReviews } from '../review';
 import { UnitArr } from '../arr';
 import { UnitMilestones } from '../milestones';
-import { UnitRecruit } from '../select';
 import { UnitCluster, UnitToken, addDays, type UnitShare } from '../token';
 import { BiweeklyHistory, ReportForm, aldineLinkOf, bwMissed, bwStage } from './Biweekly';
 import { ProjectAllocs, ProjectAssets, ProjectMembers, ResReqList } from './Project';
@@ -24,8 +23,8 @@ import { go as navTo } from '../bridge';
 
 // 研究单元主页（#/unit/<编号>/<标签>）。课题管钱（预算行只在课题上），研究单元管迭代：稿子、币、资源。
 // 本页不显示课题的预算、上限、调剂，只留一栏只读的「用了课题多少元」；设备是课题出资的，列出注明在本单元用的（0302）。各节都取现有视图，数据可见性照各视图的规则。
-const TABS: [UnitTab, string][] = [['now', t('本期')], ['history', t('迭代历史')], ['outcome', t('里程碑与成果')], ['roster', t('名单与招募')], ['resource', t('资源与代币')]];
-const STEPS: ['applying' | 'active' | 'ended', string][] = [['applying', t('立项申请提交后、成立之前')], ['active', t('登记双周表、交阶段稿、招募')], ['ended', t('不再登记、交稿和招募')]];
+const TABS: [UnitTab, string][] = [['now', t('本期')], ['history', t('迭代历史')], ['outcome', t('里程碑与成果')], ['roster', t('成员')], ['resource', t('资源与代币')]];
+const STEPS: ['applying' | 'active' | 'ended', string][] = [['applying', t('立项申请提交后、成立之前')], ['active', t('登记双周表、交阶段稿')], ['ended', t('不再登记和交稿')]];
 // 期次两周一期，自 2026-11-23 起为第 1 期
 const periodNo = (p: string) => Math.round((Date.parse(`${day(p)}T00:00:00Z`) - Date.parse('2026-11-23T00:00:00Z')) / (14 * 864e5)) + 1;
 
@@ -161,10 +160,9 @@ export function UnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab: strin
     {live && <UnitArr me={me} unit={r} />}
   </>;
 
-  // ---------- 名单与招募 ----------
+  // ---------- 成员 ----------
   const rosterTab = <>
-    <ProjectMembers r={r} me={me} all={data.members} persons={data.persons} shares={data.shares} setAct={setAct} />
-    <UnitRecruit unit={r} me={me} onChange={reload} />
+    <ProjectMembers r={r} me={me} all={data.members} shares={data.shares} setAct={setAct} />
   </>;
 
   // ---------- 资源与代币 ----------

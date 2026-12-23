@@ -4,7 +4,7 @@
 // 手机先是目录（上面放本期阶段稿），点一行进入一页，左上返回。看内容都不弹层，只有填写和确认才弹，一次一个。
 // 数据、权限、接口调用与改版前相同。旧地址照旧能打开：now、history、biweekly → 稿子，outcome、badges → 投稿和成果，roster → 成员。
 import { useEffect, useState } from 'react';
-import { useViews, rpc, type ApiGrant, type BiweeklyReport, type BiweeklyStatus, type Achievement, type Me, type Milestone, type PersonPick, type Project, type ProjectAllocation, type ProjectAsset, type ProjectMember, type Req, type ResourceRequest, type Submission, type UnitExec, type UnitNameIssue } from '../../api';
+import { useViews, rpc, type ApiGrant, type BiweeklyReport, type BiweeklyStatus, type Achievement, type Me, type Milestone, type Project, type ProjectAllocation, type ProjectAsset, type ProjectMember, type Req, type ResourceRequest, type Submission, type UnitExec, type UnitNameIssue } from '../../api';
 import { UnitNameBanner, UnitNameHint } from '../../unitName';
 import { day, num, today } from '../../ui';
 import { UNIT_STATUS, unitHref, type UnitTab } from '../../unitBasics';
@@ -35,14 +35,14 @@ type Pane = 'history' | 'outcome' | 'resource' | 'roster' | 'basics';
 const FROM: Record<string, Pane> = { now: 'history', history: 'history', biweekly: 'history', outcome: 'outcome', badges: 'outcome', resource: 'resource', roster: 'roster', basics: 'basics' };
 
 type Views = {
-  units: Project[]; members: ProjectMember[]; persons: PersonPick[]; shares: UnitShare[]; snaps: Snapshot[]; pitches: Pitch[]; queries: Query[]; notes: ReviewNote[]; spdf: SnapPdf[];
+  units: Project[]; members: ProjectMember[]; shares: UnitShare[]; snaps: Snapshot[]; pitches: Pitch[]; queries: Query[]; notes: ReviewNote[]; spdf: SnapPdf[];
   bw: BiweeklyStatus[]; reps: BiweeklyReport[]; assets: ProjectAsset[]; allocs: ProjectAllocation[]; resreqs: ResourceRequest[]; uexec: UnitExec[]; reqs: Req[]; agrants: ApiGrant[]; cgrants: ComputeGrant[];
   uprog: UnitProgress[]; ustatus: { project_id: string; status: Stall }[]; names: UnitNameIssue[]; th: { id: string }[]; subs: Submission[]; achs: Achievement[]; ms: Milestone[]; ubal: { balance: string }[];
 };
 export function NativeUnitPage({ me, id, tab, item }: { me: Me; id: string; tab: string; item?: string }) {
   const f = { project_id: id };
   const { data, error, reload } = useViews<Views>({
-    units: ['project', { id }], members: ['project_member', f], persons: ['person_pick'], shares: ['unit_share', f], snaps: ['snapshot', f], pitches: ['snapshot_pitch', f], queries: ['query', f], notes: ['review_note', f], spdf: ['snapshot_pdf'],
+    units: ['project', { id }], members: ['project_member', f], shares: ['unit_share', f], snaps: ['snapshot', f], pitches: ['snapshot_pitch', f], queries: ['query', f], notes: ['review_note', f], spdf: ['snapshot_pdf'],
     bw: ['biweekly_status', f], reps: ['biweekly_report', f], assets: ['topic_asset', { unit_id: id }], allocs: ['project_allocation', f], resreqs: ['resource_request', f], uexec: ['unit_exec', f], reqs: ['request', f], agrants: ['api_grant', f], cgrants: ['compute_grant', f],
     uprog: ['unit_progress', f], ustatus: ['unit_status', f], names: ['unit_name_check', { unit_id: id }], th: ['thesis_unit', { id }], subs: ['submission', f], achs: ['achievement', f], ms: ['milestone', f], ubal: ['unit_coin_balance', f],
   }, id);
@@ -78,7 +78,7 @@ export function NativeUnitPage({ me, id, tab, item }: { me: Me; id: string; tab:
     { key: 'history', label: t('稿子'), sub: !live ? t('{n} 次阶段稿', { n: snaps.length }) : cur ? t('本期已交') : t('本期未交'), href: href('history') },
     { key: 'outcome', label: t('投稿和成果'), sub: articlesText(papers), href: href('outcome') },
     ...(seesRes ? [{ key: 'resource', label: t('资源'), sub: t('{0} 名义币', { 0: num(data.ubal[0]?.balance ?? 0).toLocaleString(LOCALE, { maximumFractionDigits: 1 }) }), href: href('resource') }] : []),
-    { key: 'roster', label: t('成员'), sub: `${t('{n} 人', { n: members.length })}${live && r.recruiting ? ` · ${t('在招募')}` : ''}`, href: href('roster') },
+    { key: 'roster', label: t('成员'), sub: t('{n} 人', { n: members.length }), href: href('roster') },
     { key: 'basics', label: t('基本信息'), sub: !r.aldine_main ? t('未绑定 Aldine') : r.target_venue ? t('目标 {0}', { 0: r.target_venue }) : r.code, href: href('basics') },
   ];
 
@@ -109,7 +109,7 @@ export function NativeUnitPage({ me, id, tab, item }: { me: Me; id: string; tab:
         {at === 'outcome' && <OutcomePane me={me} unit={r} snaps={data.snaps} arr={live && (lead || onPost(me))} base={href('outcome')} item={item} setAct={setAct} listBack={{ label: t('投稿和成果'), href: href('outcome') }} />}
         {at === 'resource' && <ResourcePane me={me} unit={r} live={live} base={href('resource')} item={item} spends={lead || onPost(me)} cgrants={data.cgrants} agrants={data.agrants} allocs={data.allocs} assets={data.assets} resreqs={data.resreqs}
           exec={data.uexec} reqs={lead || onPost(me) ? data.reqs : []} setAct={setAct} onChange={reload} />}
-        {at === 'roster' && <MembersPane r={r} me={me} all={data.members} persons={data.persons} shares={data.shares} base={href('roster')} item={item} recruits={live && (lead || onPost(me) || !onRoster)} setAct={setAct} />}
+        {at === 'roster' && <MembersPane r={r} me={me} all={data.members} shares={data.shares} />}
         {at === 'basics' && <BasicsPane unit={r} me={me} onChange={reload} setAct={setAct} rename={rename} banner={banner} />}
       </SplitView>
       {snapFor && <Legacy><SnapshotDialog unit={r} cur={snapFor.s} uploaded={uploaded(snapFor.s)} history={snaps} roster={roster()} me={me} period={per} onClose={() => setSnapFor(null)} onDone={reload} /></Legacy>}

@@ -5,7 +5,7 @@ import { t } from './i18n';
 // 起名一项一个词，用平时说的词；名字里不出现「与」「管理」。人事一组也按这个办法收拢（招录、入职、考核、离职，见下面 HR_ITEMS）。
 export type Page = [string, string];
 export interface NavGroup { key: 'mine' | 'research' | 'finance' | 'center' | 'hr' | 'system'; label: string; home: string; title: string; note: string; pages: Page[]; more: Page[] }
-export interface NavMe { perms?: string[]; scoped?: string[]; has_salary?: boolean; can_notice?: boolean; finmeet?: boolean }
+export interface NavMe { role?: string; perms?: string[]; scoped?: string[]; has_salary?: boolean; can_notice?: boolean; finmeet?: boolean }
 export interface HrNav { manage: boolean; recruit: boolean; calendar: boolean; onboarding: boolean; personnel: boolean; exits: boolean }
 
 const has = (me: NavMe, ...codes: string[]) => codes.some((c) => me.perms?.includes(c));
@@ -44,7 +44,7 @@ export function navGroups(me: NavMe, inTopic: boolean, hrNav: HrNav): NavGroup[]
       // 「我的」（改版 12-16）：本期五项、声望、称号、培养路径。从头像菜单进，不上边栏
       pages: keep(['/path', t('成长主线')], ['/account', t('账号')], !s.salaryRead && !!me.has_salary && ['/salary', t('工资')], ['/guide', t('使用指南')]), more: [['/mine', t('我的')]] },
     { key: 'research', label: t('研究'), home: '/s-research', title: t('研究纵览'), note: '',
-      // 研究三项（第二轮整理第 4 步）：研究目录分三栏（目录、双选、研究单元申请）；双周表在研究单元主页登，不单列；
+      // 研究三项（第二轮整理第 4 步）：研究目录分两栏（目录、研究单元申请）；双周表在研究单元主页登，不单列；
       // 成果 = 投稿、录用、发表，宣传、论文支持、平行投稿报备从成果页进（这里也照列，纵览页「本组的页」不丢入口）
       pages: keep(['/research', t('研究目录')], ['/iterate', t('迭代')], ['/outcome', t('成果')], s.seesThesis && ['/thesis-overview', t('毕业论文总览')]),
       more: keep(['/apply', t('立项')], ['/promotion', t('组内宣传')], ['/paper-post', t('论文支持')], ['/parallel-report', t('平行投稿报备')]) },
@@ -70,7 +70,7 @@ export function navGroups(me: NavMe, inTopic: boolean, hrNav: HrNav): NavGroup[]
     // 设置一页：权限、采购与报销要求、历史数据、投票结果几栏；反馈一页：反馈、分工两栏（第 5 步）。配色投票、中台征名已结束，
     // 不再有入口，结果只读放在设置「投票结果」一栏
     { key: 'system', label: t('系统'), home: '/s-system', title: t('系统纵览'), note: '',
-      pages: keep(s.seesPeople && ['/people', t('人员档案')], (s.seesAdmin || s.seesCards || s.seesLegacy) && ['/admin', t('设置')], ['/agent', t('智能体')], ['/feedback', t('反馈')]),
+      pages: keep(s.seesPeople && ['/people', t('人员档案')], me.role === 'director' && ['/arrange', t('安排')], (s.seesAdmin || s.seesCards || s.seesLegacy) && ['/admin', t('设置')], ['/agent', t('智能体')], ['/feedback', t('反馈')]),
       more: [] },
   ];
 }
@@ -130,15 +130,15 @@ export const topicRoute = (route: string) => {
 };
 
 // ---------- 研究目录（#/research[/<栏>][/<参数>]）----------
-// 三栏：目录（默认，地址里不写；参数是筛选或研究单元，定位到那一行）、双选（原 #/select）、研究单元申请（原 #/apply 的下半页；参数是 new 或某一份申请）
-export const RESEARCH_TABS = ['dir', 'select', 'apply'] as const;
+// 两栏：目录（默认，地址里不写；参数是筛选或研究单元，定位到那一行）、研究单元申请（原 #/apply 的下半页；参数是 new 或某一份申请）
+export const RESEARCH_TABS = ['dir', 'apply'] as const;
 export type ResearchTab = typeof RESEARCH_TABS[number];
 export const researchHref = (tab: ResearchTab | '' = '', arg = '') =>
   `#/research${tab && tab !== 'dir' ? `/${tab}` : ''}${arg ? `/${arg}` : ''}`;
 export const researchRoute = (route: string): { tab: ResearchTab; arg: string } | null => {
   const m = route.split('?')[0].match(/^\/research(?:\/([^/]+))?(?:\/([^/]+))?\/?$/);
   if (!m) return null;
-  return m[1] === 'select' || m[1] === 'apply' ? { tab: m[1], arg: m[2] ?? '' } : { tab: 'dir', arg: m[1] ?? '' };
+  return m[1] === 'apply' ? { tab: m[1], arg: m[2] ?? '' } : { tab: 'dir', arg: m[1] ?? '' };
 };
 
 // ---------- 并成一项的页（第二轮整理第 5 步；#/<项>[/<栏>][/<参数>]）----------
@@ -245,7 +245,7 @@ export function sideNav(me: NavMe, inTopic: boolean, hrNav: HrNav): SideItem[] {
   const kids = (...k: (SideChild | false)[]) => k.filter(Boolean) as SideChild[];
   const hr = (key: HrItem) => hrTabs(key, me, hrNav).length > 0;
   const admin = groups.find((g) => g.key === 'system')!.pages.some(([to]) => to === '/admin');
-  const people = kids(kid(s.seesPeople, '/people', t('档案')), kid(hr('hire'), '/hire', HR_ITEMS.hire), kid(hr('onboard'), '/onboard', HR_ITEMS.onboard),
+  const people = kids(kid(s.seesPeople, '/people', t('档案')), kid(me.role === 'director', '/arrange', t('安排')), kid(hr('hire'), '/hire', HR_ITEMS.hire), kid(hr('onboard'), '/onboard', HR_ITEMS.onboard),
     kid(hr('assess'), '/assess', HR_ITEMS.assess), kid(hr('exit'), '/exit', HR_ITEMS.exit));
   const meet = kids(kid(!!me.finmeet, '/finmeet', t('财务人事')));
   const out: (SideItem | false)[] = [

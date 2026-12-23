@@ -120,7 +120,7 @@ export function MainTaskPage({ me }: { me: Me }) {
           {myUnits.length > 0 ? <ul>{myUnits.map((u) => <li key={u.id}><a href={unitHref(u.id)}>{u.code} {u.name}</a> <span className="sub2">{u.parent_name} · {u.unit_status ? UNIT_STATUS[u.unit_status] : ''}</span> <button className="sm" onClick={() => mark(u)}>{t('标记为毕业论文研究单元')}</button></li>)}</ul>
             : <p><a className="btn sm" href={researchHref('apply', 'new')}>{t('申请研究单元')}</a></p>}
         </>}
-        {myThesis?.need_senior && <p className="msg warn">{t('按章程第二十九条，硕士研究生负责的研究单元，名单中须有一位博士研究生或博士后。请在研究单元「名单与招募」中加入。')}</p>}
+        {myThesis?.need_senior && <p className="msg warn">{t('按章程第二十九条，硕士研究生负责的研究单元，名单中须有一位博士研究生或博士后。请联系中心负责人安排。')}</p>}
         {msg && <p className="msg">{msg}</p>}
       </div>}
     </section>

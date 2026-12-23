@@ -66,10 +66,10 @@ export function BasicsPane({ unit: u, me, onChange, setAct, rename, banner }: { 
     fields: [{ name: 'aldine', label: t('Aldine 项目（编号）'), required: false, value: u.aldine_main ?? '' }],
     run: (v) => rpc('set_unit_aldine', { unit: u.id, aldine: (v.aldine ?? '').trim() || null }) };
   const endAct: Act = { title: t('结束「{name}」？', { name: u.name }), submitLabel: t('结束研究单元'), danger: true,
-    hint: t('结束后研究单元不再登记双周表、交阶段稿，也不再招募，不计入本期的统计和提醒；名单里的人会收到通知。同时：没用完的名义币作废，API key 和卡时收回，未开的报告申请撤销，进行中的试做终止，未处理的意向关闭。已提交的支出申请照常办理。结束后要恢复，须由中心负责人重新开始。'),
+    hint: t('结束后研究单元不再登记双周表、交阶段稿，不计入本期的统计和提醒；名单里的人会收到通知。同时：没用完的名义币作废，API key 和卡时收回，未开的报告申请撤销。已提交的支出申请照常办理。结束后要恢复，须由中心负责人重新开始。'),
     fields: [], run: () => rpc('end_unit', { unit: u.id }) };
   const reopenAct: Act = { title: t('重新开始「{name}」？', { name: u.name }), submitLabel: t('重新开始'),
-    hint: t('研究单元恢复为进行中，在招募保持结束前的设置。'), fields: [], run: () => rpc('reopen_unit', { unit: u.id }) };
+    hint: t('研究单元恢复为进行中。'), fields: [], run: () => rpc('reopen_unit', { unit: u.id }) };
   const set = canEdit || u.can_manage_unit || !!rename;
   return <div>
     <PaneHead title={t('基本信息')} actions={set ? <>{canEdit && <Btn onClick={() => setAct(editAct)}>{t('修改')}</Btn>}{rename && <Btn onClick={() => setAct(rename)}>{t('修改名称')}</Btn>}

@@ -31,7 +31,7 @@ export function Recruit({me}:{me:Me}){
  </section>}
  <section className="card"><input aria-label={t('搜索候选人')} placeholder={t('搜索候选人或方向')} value={query} onChange={e=>setQuery(e.target.value)}/><div className="scroll"><table><thead><tr><th>{t('候选人')}</th><th>{t('类型 / 方向')}</th><th>{t('当前阶段')}</th><th>{t('经办')}</th><th/></tr></thead><tbody>{data.apps.filter(x=>(x.candidate_name+x.direction).includes(query)).map(x=><tr key={x.id}><td><b>{x.candidate_name}</b></td><td>{KIND[x.kind]} · {x.direction}</td><td>{x.closed_at?t('已关闭'):STATE[x.state]}{x.pause_invite?t(' · 暂停邀约'):''}</td><td>{label(users,x.owner_id)}</td><td><button className="sm" onClick={()=>setSelected(x.id)}>{t('查看办理')}</button></td></tr>)}</tbody></table></div>{!data.apps.length&&<Empty>{t('没有你可以查看的招录事项。')}</Empty>}</section>
  {app&&<section className="card"><div className="top"><h3>{app.candidate_name} · {app.closed_at?t('已关闭'):STATE[app.state]}</h3><button className="ghost sm" onClick={()=>setSelected('')}>{t('收起')}</button></div>{app.state==='onboarding'&&<div className="hr-next-step">
- <div><b>{t('二面已通过')}</b><p>{t('转为加入申请：一步提交。建档后自动发起入职；填了拟加入的研究单元的，单元负责人会收到「开始试做或加入名单」的任务。')}</p></div>
+ <div><b>{t('二面已通过')}</b><p>{t('转为加入申请：一步提交。建档后自动发起入职；去哪个研究单元由中心负责人在「人员 › 安排」里定。')}</p></div>
  {mgr&&app.owner_id===me.id&&<>
  <button onClick={()=>a.setAct({title:t('转为加入申请'),fields:[
   f('kind',t('加入类别'),{options:[['ri',t('研究实习生')],['ra',t('研究助理（中心负责人决定）')],['master',t('硕士研究生')],['phd',t('博士研究生（中心负责人决定）')],['postdoc',t('博士后（中心负责人决定）')],['visitor',t('访问学生')]],value:app.kind==='intern'?'ri':String(app.kind||'ri')}),

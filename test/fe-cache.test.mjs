@@ -14,6 +14,7 @@ const tags = await import('../web/src/tags.ts');
 // ---------- 二、名单一致 ----------
 const webRef = readFileSync('web/src/refdata.ts', 'utf8').match(/export const REF_VIEWS = \[([^\]]+)\]/)[1].match(/'([a-z_]+)'/g).map((x) => x.slice(1, -1));
 assert.deepEqual(webRef, [...W.REF_VIEWS], '页面和接口层的参考视图名单一致'); n++;
+assert.ok(!W.REF_VIEWS.some((v) => v.startsWith('arrange_')), '「人员 › 安排」只有中心负责人能读，不能进全员共用的参考数据包'); n++;
 for (const v of W.REF_VIEWS) assert.ok(W.VIEWS.has(v), `参考视图 ${v} 在接口目录里`);
 n++;
 

@@ -172,13 +172,13 @@ const src = main.slice(main.indexOf('export function movedRoute'), main.indexOf(
 const movedRoute = new Function(src)();
 const ID = '11111111-2222-3333-4444-555555555555';
 for (const [from, to] of [['/center', '/s-finance'], ['/s-spend', '/s-finance'], ['/s-spend?year=2026', '/s-finance?year=2026'], ['/s-topic', '/s-finance'], ['/s-topic?a=1', '/s-finance?a=1'], ['/projects', '/research'], [`/projects/${ID}`, `/research/apply/${ID}`],
-  ['/select', '/research/select'], ['/biweekly', '/unit/mine/biweekly'], ['/milestones', '/outcome'], ['/apply/unit', '/research/apply'], [`/apply/${ID}`, `/research/apply/${ID}`],
+  ['/select', '/research'], ['/research/select', '/research'], ['/research/recruiting', '/research'], ['/biweekly', '/unit/mine/biweekly'], ['/milestones', '/outcome'], ['/apply/unit', '/research/apply'], [`/apply/${ID}`, `/research/apply/${ID}`],
   ['/hr/talent', '/hire'], ['/hr/talent?case=1', '/hire?case=1'], ['/hr/recruit', '/hire/interview'], ['/hr/calendar', '/hire/calendar'], ['/recruit', '/hire/candidate'], ['/recruit?case=1', '/hire/candidate?case=1'],
   ['/s-fund', '/funds'], ['/s-res', '/resource'], ['/school', '/requests/school'], ['/school/procure', '/requests/school/procure'], ['/procure', '/requests/school/procure'],
   ['/me', '/'], ['/hr/onboarding', '/onboard'], ['/hr/onboarding?case=1', '/onboard?case=1'], ['/hr/people', '/assess'], ['/hr/exit', '/exit']]) {
   assert.equal(movedRoute(from), to, `${from} → ${to}`); n++;
 }
-for (const r of ['/', '/s-finance', '/s-center', '/s-system', '/s-research', '/plan', '/hr/summary', '/hire', '/hire/interview', '/onboard', '/assess', '/exit', '/research', '/research/select', '/outcome', '/apply', '/iterate', '/members']) { assert.equal(movedRoute(r), null, `${r} 不跳`); n++; }
+for (const r of ['/', '/s-finance', '/s-center', '/s-system', '/s-research', '/plan', '/hr/summary', '/hire', '/hire/interview', '/onboard', '/assess', '/exit', '/research', '/arrange', '/outcome', '/apply', '/iterate', '/members']) { assert.equal(movedRoute(r), null, `${r} 不跳`); n++; }
 assert.ok(/location\.replace\(`#\$\{moved\}`\)/.test(main), '旧地址用 location.replace 换，不留历史'); n++;
 // 站内链接、通知卡片不再指向旧地址
 const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(`${d}/${e.name}`) : /\.tsx?$/.test(e.name) ? [`${d}/${e.name}`] : []);

@@ -63,8 +63,8 @@ export const VIEWS = new Set(['hr_summary','hr_mail_tpl','hr_interview_opportuni
   'biweekly_report', 'biweekly_status', 'submission', 'submission_review', 'review_point', 'review_thread', 'review_summary',
   'arr_cycle', 'arr_sponsor', 'arr_claim', 'path_tracker', 'path_person', 'path_history', 'path_routine', 'path_ready', 'lecture_question', 'lecture_ask', 'rank_change',
   'seminar', 'snapshot', 'snapshot_pitch', 'query', 'person_attr', 'daily_mine', 'attend_event', 'assessment', 'merit', 'path_alert',
-  'today_mine', 'review_note', 'praise_mine', 'challenge_mine', 'title_mine', 'badge_mine', 'event_badge_mine', 'person_title', 'unit_badge', 'unit_badge_mine', 'topic_badge', 'coin_mine', 'coin_ledger', 'compute_grant', 'period_record', 'unit_coin', 'unit_coin_balance', 'cluster_quota', 'cluster_usage', 'cluster_node', 'cluster_account', 'cluster_binding_member', 'cluster_request', 'cluster_keep', 'cluster_topic', 'cluster_wakeup', 'course', 'unit_status', 'meeting', 'meeting_sync', 'center_calendar', 'meeting_session', 'meeting_series', 'feishu_chat', 'calendar_mark', 'calendar_title', 'director_grant', 'calendar_rename', 'calendar_record', 'daily_card_pref', 'apply_open', 'pitch_card_count', 'meeting_deck', 'pitch_material', 'meeting_pitch', 'snapshot_pdf', 'feishu_id_health', 'grant_test_meeting', 'query_draft', 'speak_order', 'meeting_transcript', 'center_decision', 'council_motion', 'council_ballot', 'council_info', 'council_meeting', 'fixed_change', 'period_report', 'path_council', 'council_targets', 'council_people', 'selection_roster', 'recruit', 'recruit_interest', 'trial', 'trial_filing', 'feedback', 'admission_quota', 'admission', 'newcomer', 'term_review', 'term_record', 'special_approval', 'special_targets', 'special_budget_open', 'topic_issue', 'request_live', 'coin_quarter', 'budget_coin_exchange', 'coin_flow', 'coin_now', 'coin_task_rule', 'coin_task_award', 'feedback_route', 'api_grant', 'api_quarter', 'unit_api_key', 'unit_key_access', 'unit_key_op', 'pay_grade', 'salary_people', 'salary_month', 'salary_line', 'candidate',
-  'today_mine', 'review_note', 'praise_mine', 'challenge_mine', 'title_mine', 'coin_mine', 'coin_ledger', 'compute_grant', 'period_record', 'unit_coin', 'unit_coin_balance', 'cluster_quota', 'cluster_usage', 'cluster_node', 'cluster_account', 'cluster_binding_member', 'cluster_request', 'cluster_keep', 'cluster_topic', 'cluster_wakeup', 'course', 'unit_status', 'meeting', 'meeting_sync', 'center_calendar', 'meeting_session', 'meeting_series', 'feishu_chat', 'calendar_mark', 'calendar_title', 'director_grant', 'calendar_rename', 'calendar_record', 'daily_card_pref', 'apply_open', 'pitch_card_count', 'meeting_deck', 'pitch_material', 'snapshot_pdf', 'feishu_id_health', 'grant_test_meeting', 'query_draft', 'speak_order', 'meeting_transcript', 'center_decision', 'council_motion', 'council_ballot', 'council_info', 'council_meeting', 'fixed_change', 'period_report', 'path_council', 'council_targets', 'council_people', 'selection_roster', 'recruit', 'recruit_interest', 'trial', 'trial_filing', 'feedback', 'admission_quota', 'admission', 'newcomer', 'term_review', 'term_record', 'special_approval', 'special_targets', 'special_budget_open', 'topic_issue', 'request_live', 'coin_quarter', 'budget_coin_exchange', 'coin_flow', 'coin_now', 'coin_task_rule', 'coin_task_award', 'feedback_route', 'api_grant', 'api_quarter', 'unit_api_key', 'unit_key_access', 'unit_key_op', 'pay_grade', 'salary_people', 'salary_month', 'salary_line', 'candidate',
+  'today_mine', 'review_note', 'praise_mine', 'challenge_mine', 'title_mine', 'badge_mine', 'event_badge_mine', 'person_title', 'unit_badge', 'unit_badge_mine', 'topic_badge', 'coin_mine', 'coin_ledger', 'compute_grant', 'period_record', 'unit_coin', 'unit_coin_balance', 'cluster_quota', 'cluster_usage', 'cluster_node', 'cluster_account', 'cluster_binding_member', 'cluster_request', 'cluster_keep', 'cluster_topic', 'cluster_wakeup', 'course', 'unit_status', 'meeting', 'meeting_sync', 'center_calendar', 'meeting_session', 'meeting_series', 'feishu_chat', 'calendar_mark', 'calendar_title', 'director_grant', 'calendar_rename', 'calendar_record', 'daily_card_pref', 'apply_open', 'pitch_card_count', 'meeting_deck', 'pitch_material', 'meeting_pitch', 'snapshot_pdf', 'feishu_id_health', 'grant_test_meeting', 'query_draft', 'speak_order', 'meeting_transcript', 'center_decision', 'council_motion', 'council_ballot', 'council_info', 'council_meeting', 'fixed_change', 'period_report', 'path_council', 'council_targets', 'council_people', 'recruit_interest', 'trial', 'feedback', 'admission_quota', 'admission', 'newcomer', 'term_review', 'term_record', 'special_approval', 'special_targets', 'special_budget_open', 'topic_issue', 'request_live', 'coin_quarter', 'budget_coin_exchange', 'coin_flow', 'coin_now', 'coin_task_rule', 'coin_task_award', 'feedback_route', 'api_grant', 'api_quarter', 'unit_api_key', 'unit_key_access', 'unit_key_op', 'pay_grade', 'salary_people', 'salary_month', 'salary_line', 'candidate',
+  'today_mine', 'review_note', 'praise_mine', 'challenge_mine', 'title_mine', 'coin_mine', 'coin_ledger', 'compute_grant', 'period_record', 'unit_coin', 'unit_coin_balance', 'cluster_quota', 'cluster_usage', 'cluster_node', 'cluster_account', 'cluster_binding_member', 'cluster_request', 'cluster_keep', 'cluster_topic', 'cluster_wakeup', 'course', 'unit_status', 'meeting', 'meeting_sync', 'center_calendar', 'meeting_session', 'meeting_series', 'feishu_chat', 'calendar_mark', 'calendar_title', 'director_grant', 'calendar_rename', 'calendar_record', 'daily_card_pref', 'apply_open', 'pitch_card_count', 'meeting_deck', 'pitch_material', 'snapshot_pdf', 'feishu_id_health', 'grant_test_meeting', 'query_draft', 'speak_order', 'meeting_transcript', 'center_decision', 'council_motion', 'council_ballot', 'council_info', 'council_meeting', 'fixed_change', 'period_report', 'path_council', 'council_targets', 'council_people', 'recruit_interest', 'trial', 'feedback', 'admission_quota', 'admission', 'newcomer', 'term_review', 'term_record', 'special_approval', 'special_targets', 'special_budget_open', 'topic_issue', 'request_live', 'coin_quarter', 'budget_coin_exchange', 'coin_flow', 'coin_now', 'coin_task_rule', 'coin_task_award', 'feedback_route', 'api_grant', 'api_quarter', 'unit_api_key', 'unit_key_access', 'unit_key_op', 'pay_grade', 'salary_people', 'salary_month', 'salary_line', 'candidate',
   'category_subject', 'budget_alloc', 'line_exec', 'line_adjust', 'api_recharge', 'budget_account_year', 'budget_account_version', 'school_apply', 'school_project', 'labor_line', 'labor_entry', 'line_pick', 'budget_revision', 'budget_review', 'finance_param', 'card_balance_check', 'school_apply_reject',
   'resource_pick', 'resource_plan', 'resource_request', 'resource_stock', 'secret_access', 'petty_cash',
   'perm', 'role', 'role_grant', 'rbac_log',
@@ -74,7 +74,7 @@ export const VIEWS = new Set(['hr_summary','hr_mail_tpl','hr_interview_opportuni
   'notice_return', 'site_setting',
   // 联动修补第二轮 j 线（0460–0461）：人员经费排布待核对、收款信息读取记录
   'payroll_check', 'hr_private_read',
-  'project_member', 'topic_direct_legacy', 'people_pick', 'person_pick', 'project_cap', 'cap_request', 'budget_shift', 'project_asset', 'topic_asset', 'line_item', 'project_allocation', 'year_check', 'rule_lookup', 'reimb_ask', 'task', 'task_step', 'promotion', 'promotion_setting', 'group_notice_log', 'promotion_of_achievement', 'promotion_navigation', 'paper_post', 'paper_support', 'paper_post_setting', 'hf_account', 'parallel_report', 'parallel_report_option', 'milestone', 'achievement', 'motion_progress',
+  'project_member', 'topic_direct_legacy', 'people_pick', 'person_pick', 'arrange_person', 'arrange_unit', 'project_cap', 'cap_request', 'budget_shift', 'project_asset', 'topic_asset', 'line_item', 'project_allocation', 'year_check', 'rule_lookup', 'reimb_ask', 'task', 'task_step', 'promotion', 'promotion_setting', 'group_notice_log', 'promotion_of_achievement', 'promotion_navigation', 'paper_post', 'paper_support', 'paper_post_setting', 'hf_account', 'parallel_report', 'parallel_report_option', 'milestone', 'achievement', 'motion_progress',
   'feedback_issue_failed', 'release', 'rule_param', 'task_type',
   // 反馈轮转分派（0651）：轮转池、助理岗名单、改派
   'feedback_rotation', 'assist_post', 'assist_reassign',
@@ -334,24 +334,16 @@ export const RPC: Record<string, [string, string][]> = {
   finmeet_withdraw: [['topic', 'uuid']],
   // 待中心负责人决定的事项（0713）：同意，或退回并写理由；每一类都从这里办
   decide_center: [['id', 'uuid'], ['accept', 'boolean'], ['note', 'text']],
+  // 退组前的 1v1；预算调整的经费来源核对（0715）
+  log_center_talk: [['id', 'uuid'], ['on', 'date'], ['note', 'text']],
+  check_fixed_change: [['id', 'uuid'], ['ok', 'boolean'], ['source', 'text'], ['note', 'text']],
   propose_project_end: [['project', 'uuid'], ['kind', 'text'], ['reason', 'text']],
   propose_removal: [['person', 'uuid'], ['reason', 'text']],
-  preview_selection_reminders: [],
-  send_selection_reminders: [],
-  express_interest: [['project', 'uuid'], ['note', 'text'], ['link', 'text']],
-  withdraw_interest: [['id', 'uuid']],
-  // 研究线（0371–0374）：负责人不接收意向；另指定试做指导人；绑定研究单元的 Aldine 项目（负责人、中心负责人）
-  decline_interest: [['id', 'uuid'], ['note', 'text']],
-  set_trial_mentor: [['trial', 'uuid'], ['mentor', 'uuid']],
+  // 研究线（0371–0374）：绑定研究单元的 Aldine 项目（负责人、中心负责人）
   set_unit_aldine: [['unit', 'uuid'], ['aldine', 'text']],
   // l 线（0480）：Aldine 没有接口的事（归档、转所有者、作废 MCP 令牌）办完确认；编译额度用完报上来
   aldine_manual_done: [['id', 'uuid'], ['done', 'boolean'], ['note', 'text']],
   aldine_quota_report: [['aldine', 'text'], ['unit', 'uuid']],
-  start_trial: [['project', 'uuid'], ['person|user', 'uuid'], ['mentor', 'uuid'], ['end', 'date'], ['task_title', 'text'], ['task_detail', 'text'], ['task_due', 'date'], ['no_conflict', 'boolean']],
-  submit_trial: [['id', 'uuid'], ['stage', 'text'], ['note', 'text'], ['link', 'text']],
-  trial_feedback: [['id', 'uuid'], ['note', 'text']],
-  conclude_trial: [['id', 'uuid'], ['conclusion', 'text'], ['note', 'text'], ['new_end', 'date'], ['new_task', 'text'], ['unit', 'uuid']],
-  appeal_trial: [['id', 'uuid'], ['reason', 'text']],
   set_admission_quota: [['year', 'int'], ['kind', 'text'], ['quota', 'int']],
   submit_admission: [['name', 'text'], ['kind', 'text'], ['school', 'text'], ['direction', 'text'], ['intro', 'text'], ['link', 'text']],
   withdraw_admission: [['id', 'uuid']],
@@ -492,9 +484,8 @@ export const RPC: Record<string, [string, string][]> = {
   confirm_unit: [['unit', 'uuid']],
   return_unit: [['unit', 'uuid'], ['note', 'text']],
   withdraw_unit: [['unit', 'uuid']],
-  // 研究单元的基本项（0300）：field 为 aldine_main、repo_url、target_venue，value 省略即清掉；在招募开关；结束；中心负责人重新开始
+  // 研究单元的基本项（0300）：field 为 aldine_main、repo_url、target_venue，value 省略即清掉；结束；中心负责人重新开始
   set_unit_basic: [['unit', 'uuid'], ['field', 'text'], ['value', 'text']],
-  set_unit_recruiting: [['unit', 'uuid'], ['on', 'boolean']],
   // 主线任务（0614）：毕业论文研究单元的标记；中心负责人布置、修改主线任务
   set_unit_thesis: [['unit', 'uuid'], ['on', 'boolean']],
   set_worn_badge: [['code', 'text']],
@@ -619,6 +610,9 @@ export const RPC: Record<string, [string, string][]> = {
   delete_fund_project: [['id', 'uuid']],
   add_project_member: [['project_id', 'uuid'], ['person_id|user_id', 'uuid']],
   remove_project_member: [['project_id', 'uuid'], ['person_id|user_id', 'uuid']],
+  // 成员由中心负责人安排（0714）：一次把几个人加进一个研究单元；从一个研究单元调到另一个。都是要么全成要么全不成
+  arrange_members: [['unit', 'uuid'], ['people', 'uuid[]']],
+  move_member: [['person', 'uuid'], ['from', 'uuid'], ['to', 'uuid']],
   recall_project_allocation: [['id', 'uuid']],
   set_project_cap: [['year', 'int'], ['project_id', 'uuid'], ['amount', 'numeric']],
   request_cap: [['year', 'int'], ['project_id', 'uuid'], ['amount', 'numeric'], ['reason', 'text']],
@@ -3583,7 +3577,7 @@ const isRefView = (v: string, filters: unknown[]) => filters.length === 0 && (RE
 async function callRpc(run: Run, uid: string, fn: string, body: Record<string, unknown>) {
   const spec = RPC[fn];
   const args = spec.map(([name, type]) => {
-    // 「a|b」：两个参数名都收，先看前一个（名单、组织者、试做按人员档案收 person，旧调用给账号 user 照用）
+    // 「a|b」：两个参数名都收，先看前一个（名单、组织者按人员档案收 person，旧调用给账号 user 照用）
     const v = name.split('|').map((k) => body[k]).find((x) => x !== undefined && x !== null && x !== '');
     if (v === undefined || v === null || v === '') return null;
     if (type === 'jsonb') return JSON.stringify(v);
@@ -3633,10 +3627,9 @@ export const MCP_TOOLS = [
       key: { ...str, description: '完整的 key，不要带空格' }, hint: { ...str, description: '掩码，省略则取 key 的前三位和后四位' },
       key_id: { ...str, description: '平台上这枚 key 的编号；删除和调额度时按编号认 key，不再按尾号' } } } },
   // 研究目录（「研究 › 课题与研究单元」一页）：只读，与网页同一张视图（api.research_unit），可见性照网页
-  { name: 'research_units', description: '列研究目录：每个研究单元的编号（id）、code、名称、所挂课题、负责人、状态（applying 申请中 / active 进行中 / ended 已结束）、在招募、主 Aldine 项目、本期阶段稿是否已交、本期双周表是否已登、连续未登记期数、最近里程碑（本稿最近的一个点：milestone_kind 类型、milestone_on 日期、会议、轮次、状态）。不含预算数字。默认不列已结束的；已结束的只有负责人、名单里的人、财务岗和中心负责人看得到。只读。',
+  { name: 'research_units', description: '列研究目录：每个研究单元的编号（id）、code、名称、所挂课题、负责人、状态（applying 申请中 / active 进行中 / ended 已结束）、主 Aldine 项目、本期阶段稿是否已交、本期双周表是否已登、连续未登记期数、最近里程碑（本稿最近的一个点：milestone_kind 类型、milestone_on 日期、会议、轮次、状态）。不含预算数字。默认不列已结束的；已结束的只有负责人、名单里的人、财务岗和中心负责人看得到。只读。',
     inputSchema: { type: 'object', properties: {
       status: { ...str, enum: ['applying', 'active', 'ended'], description: '只列这一种状态；省略则列申请中和进行中' },
-      recruiting: { type: 'boolean', description: 'true 只列在招募的' },
       mine: { type: 'boolean', description: 'true 只列本人是负责人或在名单上的' },
       missing: { type: 'boolean', description: 'true 只列进行中、本期阶段稿还没交的' },
       topic: { ...str, description: '课题编号（如 P-07），只列这个课题下的' } } } },
@@ -3688,7 +3681,7 @@ export const MCP_TOOLS = [
   // ---- Aldine 的写作工具（aldine-tools.ts，规则参数 aldine_mcp_on 总开关）----
   ...ALDINE_TOOLS,
 ];
-const MCP_HINT = 'CLAIN 中台的后台接口。先用 whoami 确认身份；list_views / read_view 查数据，研究目录（各研究单元的状态、本期阶段稿和双周表、最近里程碑）用 research_units，里程碑与成果用 milestones（打点经 call_action 调 milestone_save）；list_actions / call_action 办理业务。四个基本对象：项目（学校一侧的经费）、经费卡、课题、研究单元。课题管钱（元，预算行只在课题上），研究单元管迭代（币）。支出一律先申请：submit_line_request（被拦时返回原因和办理人，不报错；旧的 submit_project_request 照收）的 line_id（课题的预算行）必填，unit_id（哪个研究单元在用）选填，省略即课题自身的开销。课题的执行按研究单元分列读 topic_unit_exec（unit_id 为空的是课题自身），兑给各研究单元的币读 budget_coin_exchange，设备与在用的研究单元读 project_asset。名单、试做、双选意向、研讨会组织者挂在人员档案上：project_member、trial、recruit_interest、selection_roster 带 person_id 和档案姓名（没登录过的人 user_id 为空），选人读 person_pick；add_project_member、remove_project_member、start_trial、set_seminar_organizer(s) 的人员参数传 person_id（旧的账号 user_id 照收）。call_action 会改动生产数据，调用前先向使用者确认。set_unit_key 只用来登记研究单元的 API key。集群同步程序和 API 对账机器人每一轮都调 sync_heartbeat（name 为 cluster 或 apikey），没有待办的轮次也调；key 操作单 unit_key_op 的 op 为 create、delete、quota（按 api_quota 调平台上的额度上限），办完调 finish_unit_key_op；成员离开时的集群账号停用单读 cluster_close，办完调 finish_cluster_close。从 Aldine 交阶段稿用 aldine_projects 选项目、aldine_snapshot 提交；文件上传用 upload_snapshot_pdf、upload_pitch_material。';
+const MCP_HINT = 'CLAIN 中台的后台接口。先用 whoami 确认身份；list_views / read_view 查数据，研究目录（各研究单元的状态、本期阶段稿和双周表、最近里程碑）用 research_units，里程碑与成果用 milestones（打点经 call_action 调 milestone_save）；list_actions / call_action 办理业务。四个基本对象：项目（学校一侧的经费）、经费卡、课题、研究单元。课题管钱（元，预算行只在课题上），研究单元管迭代（币）。支出一律先申请：submit_line_request（被拦时返回原因和办理人，不报错；旧的 submit_project_request 照收）的 line_id（课题的预算行）必填，unit_id（哪个研究单元在用）选填，省略即课题自身的开销。课题的执行按研究单元分列读 topic_unit_exec（unit_id 为空的是课题自身），兑给各研究单元的币读 budget_coin_exchange，设备与在用的研究单元读 project_asset。名单、研讨会组织者挂在人员档案上：project_member 带 person_id 和档案姓名（没登录过的人 user_id 为空），选人读 person_pick；set_seminar_organizer(s) 的人员参数传 person_id（旧的账号 user_id 照收）。成员去哪个研究单元由中心负责人安排（arrange_members、move_member、remove_project_member，只有中心负责人能调，现状读 arrange_person、arrange_unit）；试做和双选已取消，旧记录读 trial、recruit_interest。call_action 会改动生产数据，调用前先向使用者确认。set_unit_key 只用来登记研究单元的 API key。集群同步程序和 API 对账机器人每一轮都调 sync_heartbeat（name 为 cluster 或 apikey），没有待办的轮次也调；key 操作单 unit_key_op 的 op 为 create、delete、quota（按 api_quota 调平台上的额度上限），办完调 finish_unit_key_op；成员离开时的集群账号停用单读 cluster_close，办完调 finish_cluster_close。从 Aldine 交阶段稿用 aldine_projects 选项目、aldine_snapshot 提交；文件上传用 upload_snapshot_pdf、upload_pitch_material。';
 const rpcErr = (id: unknown, code: number, message: string) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
 const bizError = (e: any) => (e?.code === '42501' || e?.code === 'P0001' ? String(e.message) : typeof e?.code === 'string' && /^(22|23)/.test(e.code) ? '数据不合法' : null);
 
@@ -3752,7 +3745,6 @@ async function mcpTool(run: Run, who: TokenWho, name: string, a: Record<string, 
     if (a.status != null && !['applying', 'active', 'ended'].includes(a.status)) throw new Error('status 只能是 applying、active、ended');
     const f: [string, string][] = [];
     if (a.status) f.push(['unit_status', a.status]);
-    if (a.recruiting === true) f.push(['recruiting', 'true']);
     if (a.mine === true) f.push(['mine', 'true']);
     if (a.missing === true) f.push(['unit_status', 'active'], ['snapshot_in', 'false']);
     if (typeof a.topic === 'string' && a.topic.trim()) f.push(['topic_code', a.topic.trim()]);

@@ -19,26 +19,34 @@ const PageCtx = createContext<(p: PageInfo | null) => void>(() => {});
 export const PageScope = PageCtx.Provider;
 
 export interface PaneItem { key: string; label: string; sub?: ReactNode; href: string }
+// 目录分段（安排页的名单）：每段一个小标题、一个数，右边可放一个按钮；head 放在最上面（搜索框）
+export interface PaneSection { label: string; note?: ReactNode; action?: ReactNode; items: PaneItem[]; empty: ReactNode }
 export interface Back { label: string; href: string }
 
-export function SplitView({ items, value, label, top, children }: { items: PaneItem[]; value: string | null; label: string; top?: ReactNode; children: ReactNode }) {
+export function SplitView({ items, sections, value, label, top, head, children }: { items: PaneItem[]; sections?: PaneSection[]; value: string | null; label: string; top?: ReactNode; head?: ReactNode; children: ReactNode }) {
   const mobile = useIsMobile();
+  const title = (s: PaneSection) => <div className="flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1 px-1"><h2 className="text-sub font-semibold text-muted-foreground">{s.label}</h2>
+    {s.note && <span className="text-small text-muted-foreground tabular-nums">{s.note}</span>}{s.action && <span className="ml-auto">{s.action}</span>}</div>;
   if (mobile) {
     if (value !== null) return <div className="pb-6">{children}</div>;
-    return <div className="space-y-5 pt-2 pb-6">{top}
-      <nav aria-label={label}><Group>{items.map((x) => <NavRow key={x.key} title={x.label} sub={x.sub} href={x.href} strong />)}</Group></nav>
+    const list = (xs: PaneItem[]) => <Group>{xs.map((x) => <NavRow key={x.key} title={x.label} sub={x.sub} href={x.href} strong />)}</Group>;
+    return <div className="space-y-5 pt-2 pb-6">{top}{head}
+      <nav aria-label={label} className="space-y-5">{sections ? sections.map((s) => <section key={s.label} className="space-y-1.5">{title(s)}{s.items.length ? list(s.items) : <p className="px-1 text-sub text-muted-foreground">{s.empty}</p>}</section>) : list(items)}</nav>
     </div>;
   }
+  const line = (x: PaneItem) => <a key={x.key} href={x.href} aria-current={x.key === value ? 'page' : undefined}
+    className={cn('block rounded-xl px-3.5 py-2.5 transition-colors', x.key === value ? 'bg-[var(--zz-fill-2)]' : 'hover:bg-[var(--zz-fill)]')}>
+    <span className={cn('block text-body', x.key === value ? 'font-semibold' : 'font-medium')}>{x.label}</span>
+    {x.sub && <span className="block text-small text-muted-foreground">{x.sub}</span>}
+  </a>;
   return (
     <div className="mx-auto grid max-w-[1320px] grid-cols-[minmax(210px,3fr)_minmax(0,8fr)] items-start gap-6 pt-4 pb-8 xl:gap-8">
-      <nav aria-label={label} className="sticky top-17 space-y-0.5">
-        {items.map((x) => <a key={x.key} href={x.href} aria-current={x.key === value ? 'page' : undefined}
-          className={cn('block rounded-xl px-3.5 py-2.5 transition-colors', x.key === value ? 'bg-[var(--zz-fill-2)]' : 'hover:bg-[var(--zz-fill)]')}>
-          <span className={cn('block text-body', x.key === value ? 'font-semibold' : 'font-medium')}>{x.label}</span>
-          {x.sub && <span className="block text-small text-muted-foreground">{x.sub}</span>}
-        </a>)}
+      {/* 名单长的（分段的）自己滚动，选中的人始终在右边 */}
+      <nav aria-label={label} className={cn('sticky top-17 space-y-0.5', sections && 'max-h-[calc(100dvh-5.5rem)] space-y-4 overflow-y-auto p-1 pr-2')}>
+        {head}
+        {sections ? sections.map((s) => <section key={s.label} className="space-y-0.5">{title(s)}{s.items.length ? s.items.map(line) : <p className="px-3.5 py-2 text-sub text-muted-foreground">{s.empty}</p>}</section>) : items.map(line)}
       </nav>
-      <section aria-label={items.find((x) => x.key === value)?.label} className="min-w-0">{children}</section>
+      <section aria-label={(sections ? sections.flatMap((s) => s.items) : items).find((x) => x.key === value)?.label} className="min-w-0">{children}</section>
     </div>
   );
 }

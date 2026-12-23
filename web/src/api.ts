@@ -404,7 +404,7 @@ export interface Emergency { year: number; per_request: string; per_year: string
 export type BudgetStage = 'declare' | 'summary' | 'approved' | 'applied' | 'granted' | 'fixed' | 'issued' | 'closed';
 export interface Project { id: string; code: string; name: string; kind: 'project' | 'public'; owner_id: string | null; owner_name: string | null; active: boolean; mine: boolean; labor_cap_ratio: string | null;
   layer: 'big' | 'paper'; parent_id: string | null; parent_code: string | null; parent_name: string | null; parent_owner_id: string | null; seen: boolean;
-  member: boolean; can_roster: boolean; members: number; direct_members: number; owner_scholar_url?: string | null;
+  member: boolean; can_roster: boolean; can_recall: boolean; members: number; direct_members: number; owner_scholar_url?: string | null;
   // 研究单元的基本项（0300）；课题的这几项为空
   unit_status: UnitStatus | null; recruiting: boolean | null; aldine_main: string | null; repo_url: string | null; target_venue: string | null; can_edit_basics: boolean; can_manage_unit: boolean;
   target_due: string | null }
@@ -433,7 +433,7 @@ export interface ProjectMember { id: string; project_id: string; user_id: string
 export interface TopicMemberEffective { topic_id: string; key: string; person_id: string | null; user_id: string | null; person_name: string; rank_label: string | null; linked: boolean;
   direct: boolean; joined_on: string | null; units: { id: string; code: string; name: string; owner: boolean }[] }
 export interface PeoplePick { id: string; name: string; rank?: string | null }
-// 选人（名单、试做、组织者）：在岗、非编的人员档案，含还没登录过的（linked 为 false）
+// 选人（名单、组织者）：在岗、非编的人员档案，含还没登录过的（linked 为 false）
 export interface PersonPick { id: string; name: string; rank: string | null; rank_label: string | null; kind: string | null; user_id: string | null; linked: boolean }
 export const personLabel = (p: PersonPick) => p.linked ? p.name : `${p.name}${t('（未登录）')}`;
 // 统一待办（0342）：api.my_todo，本人的全部待办；tag、tone、go 来自 todo_kind

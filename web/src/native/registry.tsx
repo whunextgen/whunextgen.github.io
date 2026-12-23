@@ -6,6 +6,7 @@ import { routeInfo } from '../main';
 import { researchRoute } from '../nav';
 import { NativeItemPage } from './ItemPage';
 import { NativeTasks } from './tasks/TasksPage';
+import { NativeArrange } from './arrange/ArrangePage';
 import { NativeDecide } from './decide/DecidePage';
 import { NativeSeminar } from './seminar/SeminarPage';
 import { NativeResearch } from './research/ResearchPage';
@@ -26,7 +27,7 @@ import { NativePromotion } from './promotion/PromotionPage';
 
 // 已改写成原生页面的地址（列在这里，供测试和说明）
 export const NATIVE_PAGES = ['/', '/unit/<编号>', '/account', '/tasks', '/tasks/<任务>', '/requests', '/requests/petty', '/requests/ask', '/req/<申请>', '/petty/<备用金>',
-  '/research', '/topic/<课题>', '/token', '/decide', '/seminar/<组>',
+  '/research', '/topic/<课题>', '/token', '/decide', '/arrange', '/seminar/<组>',
   '/s-finance', '/budget-year', '/requests/school', '/funds', '/funds/<项目>', '/resource', '/staff/salary', '/salary', '/iterate', '/outcome', '/agent', '/path', '/apply', '/paper-post', '/promotion'] as const;
 
 export function nativePage(route: string, shell: ShellState): ReactNode | null {
@@ -45,6 +46,7 @@ export function nativePage(route: string, shell: ShellState): ReactNode | null {
   if (r.itemR && r.current === `/${r.itemR.item}`) return <NativeItemPage me={me} inTopic={inTopic} {...r.itemR} />;
   if (r.current === '/research') return <NativeResearch me={me} {...(researchRoute(route) ?? { tab: 'dir', arg: '' })} />;
   if (r.current === '/decide') return <NativeDecide key={r.arg} me={me} arg={r.arg} />;
+  if (r.current === '/arrange') return <NativeArrange id={r.arg} />;
   if (r.current === '/token') return <NativeToken me={me} />;
   if (r.current === '/s-finance') return <FinOverview me={me} />;
   if (r.current === '/iterate') return <NativeIterate me={me} />;

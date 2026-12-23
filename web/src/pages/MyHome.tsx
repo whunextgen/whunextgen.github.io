@@ -65,7 +65,7 @@ const dueText = (at: string) => { const d = bjDay(at); return t('{0} {1} {2} 截
 type Post = 'finance' | 'hr' | 'secretary' | 'assist';
 const POST_NAME: Record<Post, string> = { finance: t('财务岗'), hr: t('人事岗'), secretary: t('秘书岗'), assist: t('助理岗') };
 const POST_KINDS: Record<Post, RegExp> = {
-  finance: /^(req_(check|submit|buying|writeback|returned)|petty_(settle|overdue)|resource_(approve|fulfil)|card_|fund_|v_reimb_ask|i_school_reject|check_diff|purchase_draft|change_(confirm|record)|fixed_change|line_adjust|budget_issue_wait|year_(apply|reply|confirm|fix|summary)|payroll_check|labor_confirm|labor_returned)/,
+  finance: /^(req_(check|submit|buying|writeback|returned)|petty_(settle|overdue)|resource_(approve|fulfil)|card_|fund_|v_reimb_ask|i_school_reject|check_diff|purchase_draft|change_(confirm|record)|fixed_c|line_adjust|budget_issue_wait|year_(apply|reply|confirm|fix|summary)|payroll_check|labor_confirm|labor_returned)/,
   hr: /^(person_pending|labor_confirm|admission_|interview_calendar|mail_|join_no_unit$|rank_pay|handover_assign|i_personal_relink|i_mail_runner|contact_change)/,
   secretary: /^(outcome_check|site_|promotion_review|notice_return)/,
   assist: /^(f_gh_issue|f_assist_overdue$|assist_overdue)/,

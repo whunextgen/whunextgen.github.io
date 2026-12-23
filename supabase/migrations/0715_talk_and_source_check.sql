@@ -132,6 +132,7 @@ select pg_temp.fn_sub('submit_fixed_change(uuid,numeric,text)', '  return v_id;'
 do $$ declare v text := rtrim(pg_get_viewdef('api.center_decision'::regclass, true), E'; \n'); x text;
 begin
   x := replace(v, E'\n   FROM center_decision d\n', $q$,
+    coalesce(d.proposer_id = app_uid(), false) as mine,
     center_talk_person(d.*) is not null as needs_talk,
     case when app_role() = 'director' then (select coalesce(m.held_on, (m.starts_at at time zone 'Asia/Shanghai')::date) from dmeet m where m.id = center_talk_on(d.*)) end as talk_on,
     case when app_role() = 'director' then (select m.close_note from dmeet m where m.id = center_talk_on(d.*)) end as talk_note,

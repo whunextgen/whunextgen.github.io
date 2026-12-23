@@ -1,6 +1,6 @@
-// 研究 › 研究目录（原生页面，shadcn/ui）。三栏：目录（默认）、双选、研究单元申请；地址 /research[/select|/apply][/<参数>]，切栏只换地址不重载整页。
+// 研究 › 研究目录（原生页面，shadcn/ui）。两栏：目录（默认）、研究单元申请；地址 /research[/apply][/<参数>]，切栏只换地址不重载整页。
 // 目录一栏按课题列出全部研究单元（状态、本期阶段稿、本期双周表、最近里程碑），不列预算；数据取 api.research_unit 等，与旧页面（pages/Research.tsx）相同。
-// 双选（SelectSeg）和研究单元申请（UnitApplySeg）12-23 起按列表页重做，表单、权限和接口与旧组件共用。
+// 研究单元申请（UnitApplySeg）12-23 起按列表页重做，表单、权限和接口与旧组件共用。
 import { useEffect, useState, type ReactNode } from 'react';
 import { cn } from 'cn';
 import { ChevronRight } from 'lucide-react';
@@ -24,11 +24,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useToolbar } from '@/app/Toolbar';
 import { Empty, Loading, StatusBadge } from '../kit';
 import { PageSegs, Primary } from '../list';
-import { SelectSeg } from './SelectSeg';
 import { UnitApplySeg } from './UnitApplySeg';
 
-type DirFilter = 'active' | 'recruiting' | 'mine' | 'missing';
-const FILTERS: [DirFilter, string][] = [['active', t('进行中')], ['recruiting', t('在招募')], ['mine', t('我参与的')], ['missing', t('本期未交')]];
+type DirFilter = 'active' | 'mine' | 'missing';
+const FILTERS: [DirFilter, string][] = [['active', t('进行中')], ['mine', t('我参与的')], ['missing', t('本期未交')]];
 const UUID = /^[0-9a-f-]{36}$/;
 const ORDER: Record<string, number> = { active: 0, applying: 1, ended: 2 };
 const TONE: Record<string, string> = { applying: 'warn', active: 'ok', ended: '' };
@@ -57,7 +56,7 @@ export function NativeResearch({ me, tab: tab0 = 'dir', arg = '' }: { me: Me; ta
   return (
     <>
       <div className="pt-4"><PageSegs value={tab} onChange={(k) => go(k)} options={RESEARCH_TABS.map((k): [ResearchTab, string] => [k, RESEARCH_TAB_NAMES[k]])} label={t('研究目录的分段')} /></div>
-      {tab === 'select' ? <SelectSeg me={me} /> : tab === 'apply' ? <UnitApplySeg me={me} focus={sub || undefined} onFormClose={() => go('apply')} /> : <DirList key={sub} me={me} arg={sub} />}
+      {tab === 'apply' ? <UnitApplySeg me={me} focus={sub || undefined} onFormClose={() => go('apply')} /> : <DirList key={sub} me={me} arg={sub} />}
     </>
   );
 }
@@ -82,8 +81,7 @@ function DirList({ me, arg = '' }: { me: Me; arg?: string }) {
   const pick = (k: DirFilter) => { setF(k); history.replaceState(null, '', path(researchHref('dir', k === 'active' ? '' : k))); };
   const ended = data.units.filter((u) => u.unit_status === 'ended').length;
   const match = (u: ResearchUnit) => (u.unit_status !== 'ended' || showEnded) && (
-    f === 'recruiting' ? u.unit_status === 'active' && u.recruiting
-    : f === 'mine' ? u.mine
+    f === 'mine' ? u.mine
     : f === 'missing' ? u.unit_status === 'active' && !u.snapshot_in
     : true);
   const waiting = new Set(data.tags.filter((tv) => tv.proposed).map((tv) => tv.id));
@@ -101,7 +99,7 @@ function DirList({ me, arg = '' }: { me: Me; arg?: string }) {
   const todo = data.uapps.filter((u) => u.proposed && !u.return_note && ((u.can_ok && !u.parent_ok_at) || (me.role === 'director' && !!u.parent_ok_at))).length;
   const shown = groups.map((g) => ({ g, all: unitsOf(g.id), rows: unitsOf(g.id).filter(match).sort((a, b) => ORDER[a.unit_status] - ORDER[b.unit_status] || a.code.localeCompare(b.code)) }))
     .filter(({ g, rows }) => rows.length > 0 || (f === 'active' && (g.p?.active ?? false)) || (f === 'mine' && g.p?.owner_id === me.id));
-  const none = f === 'mine' ? t('本人不在任何研究单元里。可以在「双选」里找研究，或申请成立研究单元。') : f === 'missing' ? t('进行中的研究单元本期都交了阶段稿。') : t('暂无研究单元。');
+  const none = f === 'mine' ? t('本人不在任何研究单元里。去哪个研究单元由中心负责人安排，也可以申请成立研究单元。') : f === 'missing' ? t('进行中的研究单元本期都交了阶段稿。') : t('暂无研究单元。');
   return (
     <>
       <p className="mb-4 max-w-[80ch] text-[13px] text-muted-foreground">{tn('课题管钱，研究单元管迭代。这里按课题列出全部研究单元：状态、本期阶段稿交了没有、本期双周表登了没有、最近里程碑。阶段稿、质疑和投稿全中心公开，这一页不列预算；预算和支出在课题页和「{0}」。点一行进入研究单元主页，点课题名称进入课题页。', { 0: <a className="text-foreground underline underline-offset-2" href="/s-finance">{t('财务')}</a> })}</p>
@@ -164,7 +162,7 @@ export function UnitRows({ rows, focus, stalledIds, extra }: { rows: ResearchUni
             <div className="min-w-0 flex-1 space-y-1.5">
               <a href={path(unitHref(u.id))} className="flex items-baseline gap-2"><span className="shrink-0 font-mono text-[11px] text-muted-foreground">{u.code}</span><b className="min-w-0 font-medium">{u.name}</b></a>
               <div className="text-xs text-muted-foreground">{u.owner_name ?? '—'}{u.mine ? t(' · 本人参与') : ''}</div>
-              <div className="flex flex-wrap items-center gap-1.5"><UnitStatus s={u.unit_status} />{u.unit_status === 'active' && u.recruiting && <StatusBadge tone="pri">{t('招募')}</StatusBadge>}<UnitWeek u={u} stalled={isStalled(u)} />{extra?.(u)}</div>
+              <div className="flex flex-wrap items-center gap-1.5"><UnitStatus s={u.unit_status} /><UnitWeek u={u} stalled={isStalled(u)} />{extra?.(u)}</div>
               {milestone(u) && <div className="text-xs text-muted-foreground">{milestone(u)}</div>}
             </div>
             <a href={path(unitHref(u.id))} aria-label={u.name}><ChevronRight className="mt-1 size-4 shrink-0 text-muted-foreground" /></a>
@@ -183,7 +181,7 @@ export function UnitRows({ rows, focus, stalledIds, extra }: { rows: ResearchUni
             onClick={(e) => { if (!(e.target as HTMLElement).closest('a')) navigate(unitHref(u.id)); }}>
             <TableCell className="pl-4 font-mono text-xs">{u.code}</TableCell>
             <TableCell className="whitespace-normal"><a className="font-medium hover:text-brand" href={path(unitHref(u.id))}>{u.name}</a><span className="ml-2 text-xs text-muted-foreground">{u.owner_name ?? '—'}{u.mine ? t(' · 本人参与') : ''}</span>{extra && <span className="ml-2 inline-flex">{extra(u)}</span>}</TableCell>
-            <TableCell><div className="flex items-center gap-1.5"><UnitStatus s={u.unit_status} />{u.unit_status === 'active' && u.recruiting && <span className="text-xs text-muted-foreground">{t('招募')}</span>}</div></TableCell>
+            <TableCell><div className="flex items-center gap-1.5"><UnitStatus s={u.unit_status} /></div></TableCell>
             <TableCell>{u.unit_status !== 'active' ? <Dash /> : u.snapshot_in ? <a href={`/snapshot/${u.snapshot_id}`}><StatusBadge tone="ok">{t('已交')}</StatusBadge></a> : <span className="text-xs text-muted-foreground">{t('未交')}</span>}</TableCell>
             <TableCell><div className="flex items-center gap-1.5">{u.unit_status !== 'active' ? <Dash /> : u.biweekly_in ? <StatusBadge tone="ok">{t('已登')}</StatusBadge> : <span className="text-xs text-muted-foreground">{t('未登')}</span>}
               {u.unit_status === 'active' && isStalled(u) && <StatusBadge tone="bad">{t('停滞')}</StatusBadge>}</div></TableCell>

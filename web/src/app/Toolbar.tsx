@@ -247,7 +247,7 @@ function UserMenu({ me, menu, onKeys, mobile }: { me: Me; menu: Page[]; onKeys: 
       </DropdownMenu>
       {mobile && mine && <Suspense fallback={null}><MineSheet me={me} open={mine} onClose={() => setMine(false)} /></Suspense>}
       {scholar && <ActDialog title={t('谷歌学术主页')} submitLabel={t('保存')}
-        hint={t('填写本人谷歌学术个人主页的链接，课题列表和成员名单里随姓名显示。参与双选的博士须填写。留空即清除。')}
+        hint={t('填写本人谷歌学术个人主页的链接，课题列表和成员名单里随姓名显示。留空即清除。')}
         fields={[{ name: 'url', label: t('链接，形如 https://scholar.google.com/citations?user=…'), value: me.scholar_url ?? '', required: false }]}
         onSubmit={(v) => rpc('set_scholar_url', { url: v.url }).then(() => setMe({ ...me, scholar_url: v.url.trim() || null }))}
         onClose={() => setScholar(false)} />}

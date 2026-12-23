@@ -92,10 +92,10 @@ eq((await as(LEAD, 'select can_roster,can_recall from api.project where id=$1', 
 eq((await as(D, 'select can_roster,can_recall from api.project where id=$1', [U1])), [{ can_roster: true, can_recall: true }]);
 const P = async () => Object.fromEntries((await as(D, 'select * from api.arrange_person')).map((x) => [x.name, x]));
 let p = await P();
-ok(!p['虚构教师'] && !p['虚构主任'], '教师和中心负责人不列'); eq(p['虚构成员乙'].units, []); eq(p['虚构成员乙'].topics.map((x) => x.name), ['虚构课题甲'], '只挂在课题上的算未安排');
+ok(!p['虚构教师'] && !p['虚构主任'], '教师和中心负责人不列'); eq(p['虚构成员乙'].units, []); eq(p['虚构成员乙'].topics.map((x) => x.name), ['虚构课题甲'], '只挂在课题上的算未安排'); eq(p['虚构成员甲'].topics.map((x) => x.name), ['虚构课题甲'], '经研究单元进入的课题也列出');
 eq(p['虚构成员甲'].units.map((x) => [x.name, x.member, x.owner]), [['虚构单元一', true, false]]); eq(p['虚构单元负责人'].units.map((x) => x.owner), [true, true], '负责研究单元的算已安排');
 ok(p['虚构长期不在岗'].away_since); eq(p['虚构成员丁'].wish_unit, '虚构单元一');
-eq((await as(D, 'select name,topic_name,owner_name,members from api.arrange_unit order by code')), [{ name: '虚构单元一', topic_name: '虚构课题甲', owner_name: '虚构单元负责人', members: 1 }, { name: '虚构单元二', topic_name: '虚构课题甲', owner_name: '虚构单元负责人', members: 0 }], '未立项和已结束的不列');
+eq((await as(D, 'select name,topic_name,owner_name,members from api.arrange_unit order by code')), [{ name: '虚构单元一', topic_name: '虚构课题甲', owner_name: '虚构单元负责人', members: 2 }, { name: '虚构单元二', topic_name: '虚构课题甲', owner_name: '虚构单元负责人', members: 1 }], '未立项和已结束的不列');
 
 // ---------- 五、安排、调动、移出 ----------
 const on = async (u) => (await q('select person_id from project_member where project_id=$1 and left_on is null', [u])).map((x) => x.person_id).sort();

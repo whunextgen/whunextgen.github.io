@@ -150,7 +150,7 @@ export function ResourcePane({ me, unit, live, base, item, spends, cgrants, agra
     if (at.startsWith('q-')) { const q = resreqs.find((x) => x.id === id); return q ? { title: `${what(q)} ${qty(q.amount, q.unit)}`, sub: RES_REQ[q.status][0], actions: q.resource_id ? <Btn href={`#/res/${q.resource_id}`}>{t('打开资源')}</Btn> : undefined,
       body: <Facts rows={[[t('申请人'), `${q.requester_name} · ${day(q.created_at)}`], [t('用途'), q.purpose], [t('意见'), q.decide_note]]} /> } : null; }
     if (at.startsWith('a-')) { const a = allocs.find((x) => x.id === id); return a ? { title: `${a.user_name} · ${a.resource_name}`, sub: state(a),
-      actions: unit.can_roster && !a.returned_on ? <Btn onClick={() => go({ title: t('收回：{user_name} · {resource_name}', { user_name: a.user_name, resource_name: a.resource_name }), submitLabel: t('收回'), danger: true,
+      actions: unit.can_recall && !a.returned_on ? <Btn onClick={() => go({ title: t('收回：{user_name} · {resource_name}', { user_name: a.user_name, resource_name: a.resource_name }), submitLabel: t('收回'), danger: true,
         hint: t('收回日记为当日（{0}）。发放给 {user_name} 的密钥同时从中台删除；服务商侧的密钥须请财务岗另行停用或轮换。', { 0: today(), user_name: a.user_name }), fields: [], run: () => rpc('recall_project_allocation', { id: a.id }) })}>{t('收回')}</Btn> : undefined,
       body: <Facts rows={[[t('额度'), qty(a.quota, a.unit)], [t('已用'), a.used == null ? t('未回写') : `${qty(a.used, a.unit)}${a.used_on ? t('（截至 {0}）', { 0: day(a.used_on) }) : ''}`], [t('起止'), `${day(a.from_date)} – ${a.to_date ? day(a.to_date) : t('长期')}`]]} /> } : null; }
     if (at.startsWith('e-')) { const a = assets.find((x) => x.id === id); return a ? { title: a.resource_name, sub: a.holders ?? t('在库'),
