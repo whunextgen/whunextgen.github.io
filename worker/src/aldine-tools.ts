@@ -103,6 +103,8 @@ function resultJson(r: ToolResult): Record<string, any> | null {
   try { const v = JSON.parse(r.content.find((c) => c.type === 'text')?.text ?? ''); return v && typeof v === 'object' ? v : null; } catch { return null; }
 }
 // 记进调用记录的错误：只记错误代号，不记 Aldine 的说明（里面可能有稿件文字）
+// 结构化错误（stale_anchor 等）Aldine 不标 isError，这里也算没办成
+export const resultFailed = (r: ToolResult) => !!r.isError || typeof resultJson(r)?.error === 'string';
 export function errorCode(r: ToolResult): string {
   const e = resultJson(r)?.error;
   return typeof e === 'string' && /^[a-z_]{3,40}$/.test(e) ? e : 'Aldine 没有办成';

@@ -182,7 +182,7 @@ export const uploadSnapshotPdf = (project: string, file: File): Promise<string> 
     .finally(() => invalidate(null)).then((b) => (b.result as { id: string }).id);
 
 // 接口目录：全部视图和操作的名称、列和参数，只有结构，不含数据
-export interface ApiMeta { tools: { name: string; description: string }[]; views: { view: string; columns: string[] }[]; actions: { action: string; params: string[] }[] }
+export interface ApiMeta { tools: { name: string; description: string; params: { name: string; required: boolean }[] }[]; views: { view: string; columns: string[] }[]; actions: { action: string; params: string[] }[] }
 export const apiMeta = (): Promise<ApiMeta> => send('/api/meta');
 // 访问令牌：明文由服务端生成，只在这一次返回
 export const createToken = (name: string, write: boolean, days: number, scope='full'): Promise<string> => post('/api/token/create', { name, write, days, scope });
