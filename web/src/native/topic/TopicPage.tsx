@@ -30,7 +30,7 @@ import { Dash, Hint } from '../research/ResearchPage';
 import { Group } from '../group';
 import { TopicBadgesSlot } from '../slots';
 import { FundSummary, MilestoneTimeline } from './parts';
-import { BudgetPane, SpendPane, UnitsPane } from './panes';
+import { BudgetPane, SpendPane, Stack, UnitsPane } from './panes';
 import { DirPage, Main, OnePage, type DirItem } from '../dir';
 import { ActHost, NavRow } from '../list';
 import { Btn, Facts, PaneHead, SectionHead } from '../split';
@@ -199,7 +199,7 @@ export function NativeTopic({ me, id: idArg, tab: tabArg, start }: { me: Me; id:
       deps={[tabArg, r.id, r.active, proposed, inside]}>
       {(k) => k === 'budget' ? <BudgetPane {...{ me, r, y, years, run, staff, director, isPublic, data, kids, cap, capreqs, rows, draft, own, shifts, shiftNet, canShift, shiftAct, ratio, coinCats, cq, cqLeft, canX, xAct, myX, setAct, reload }} goYear={(n) => navigate(topicHref(r.id, 'budget', n))} />
         : k === 'spend' ? <SpendPane reqs={mineReqs} projects={data.projects} /> : k === 'units' ? <UnitsPane rows={sorted} prog={progMap} stalled={stalledIds} stageOf={stageOf} canApply={r.active && !proposed} />
-        : k === 'people' ? <><PaneHead title={t('成员')} />{peopleTab}</> : <div id="sec-overview"><PaneHead title={t('概况')} actions={acts} />{fund}{rest}</div>}
+        : k === 'people' ? <><PaneHead title={t('成员')} />{mobile ? <Stack>{peopleTab}</Stack> : peopleTab}</> : <div id="sec-overview"><PaneHead title={t('概况')} actions={acts} />{fund}{rest}</div>}
     </DirPage>
     <ActHost act={act} onClose={() => setAct(null)} onDone={reload} />
   </>;

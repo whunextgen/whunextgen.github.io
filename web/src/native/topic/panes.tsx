@@ -26,11 +26,11 @@ import { DataTable } from '../table';
 import { progressOf } from './parts';
 
 // 旧组件里的宽表：手机上改成一行一块，每格左边写列名、右边写值；电脑上八列以上的改成一行一块、每块四格
-const STACK = `[data-stack]:not(:has(section,details,.card)){display:none}@media (min-width:768px){[data-stack] th,[data-stack] td{white-space:normal;padding-left:5px;padding-right:5px;min-width:0}[data-stack] .scroll table{min-width:0}[data-stack] td button{white-space:nowrap}
-[data-stack] table[data-many] thead{display:none}[data-stack] table[data-many] tr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 12px;padding:10px 0;border-bottom:1px solid var(--zz-sep)}[data-stack] table[data-many] td{display:block;border:0;padding:0;text-align:left}[data-stack] table[data-many] td:empty{display:none}[data-stack] table[data-many] td:not([data-l=""])::before{content:attr(data-l);display:block;color:var(--zz-label-2,#6b6b70);font-size:12px}[data-stack] table[data-many] td .sub2{display:block;margin-left:0}}
-@media (max-width:767px){[data-stack] .scroll{overflow:visible}[data-stack] table,[data-stack] tbody,[data-stack] tfoot,[data-stack] tr{display:block;width:100%;min-width:0}[data-stack] thead{display:none}
-[data-stack] tr{padding:6px 0;border-bottom:1px solid var(--zz-sep)}[data-stack] td,[data-stack] tfoot th{display:flex;gap:12px;flex-wrap:wrap;column-gap:8px;justify-content:flex-end;align-items:baseline;border:0;padding:3px 0;width:auto;min-width:0;text-align:right;white-space:normal}
-[data-stack] td:empty{display:none}[data-stack] td[data-l]:not([data-l=""])::before{content:attr(data-l);flex:none;margin-right:auto;color:var(--zz-label-2,#6b6b70);font-size:12px}[data-stack] td input,[data-stack] td select,[data-stack] td textarea{max-width:62%;min-width:0}}`;
+const STACK = `[data-stack]:not(:has(section,details,.card)){display:none}@media (min-width:768px){[data-stack] [data-legacy] th,[data-stack] [data-legacy] td{white-space:normal;padding-left:5px;padding-right:5px;min-width:0}[data-stack] [data-legacy] .scroll table{min-width:0}[data-stack] [data-legacy] td button{white-space:nowrap}
+[data-stack] [data-legacy] table[data-many] thead{display:none}[data-stack] [data-legacy] table[data-many] tr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 12px;padding:10px 0;border-bottom:1px solid var(--zz-sep)}[data-stack] [data-legacy] table[data-many] td{display:block;border:0;padding:0;text-align:left}[data-stack] [data-legacy] table[data-many] td:empty{display:none}[data-stack] [data-legacy] table[data-many] td:not([data-l=""])::before{content:attr(data-l);display:block;color:var(--zz-label-2,#6b6b70);font-size:12px}[data-stack] [data-legacy] table[data-many] td .sub2{display:block;margin-left:0}}
+@media (max-width:767px){[data-stack] [data-legacy] .scroll{overflow:visible}[data-stack] [data-legacy] table,[data-stack] [data-legacy] tbody,[data-stack] [data-legacy] tfoot,[data-stack] [data-legacy] tr{display:block;width:100%;min-width:0}[data-stack] [data-legacy] thead{display:none}
+[data-stack] [data-legacy] tr{padding:6px 0;border-bottom:1px solid var(--zz-sep)}[data-stack] [data-legacy] td,[data-stack] [data-legacy] tfoot th{display:flex;gap:12px;flex-wrap:wrap;column-gap:8px;justify-content:flex-end;align-items:baseline;border:0;padding:3px 0;width:auto;min-width:0;text-align:right;white-space:normal}
+[data-stack] [data-legacy] td:empty{display:none}[data-stack] [data-legacy] td[data-l]:not([data-l=""])::before{content:attr(data-l);flex:none;margin-right:auto;color:var(--zz-label-2,#6b6b70);font-size:12px}[data-stack] [data-legacy] td input,[data-stack] [data-legacy] td select,[data-stack] [data-legacy] td textarea{max-width:62%;min-width:0}}`;
 export function Stack({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null), mobile = useIsMobile();
   useEffect(() => {
@@ -40,7 +40,7 @@ export function Stack({ children }: { children: ReactNode }) {
       tb.querySelectorAll('tbody tr, tfoot tr').forEach((tr) => { let i = 0; for (const c of [...tr.children] as HTMLTableCellElement[]) { const l = c.colSpan > 1 ? '' : hs[i] ?? ''; if (c.getAttribute('data-l') !== l) c.setAttribute('data-l', l); i += c.colSpan || 1; } }); });
     mark(); const o = new MutationObserver(mark); o.observe(el, { childList: true, subtree: true }); return () => o.disconnect();
   }, [mobile]);
-  return <div ref={ref} data-stack="" className="!mt-4"><style>{STACK}</style>{children}</div>;
+  return <div ref={ref} data-stack="" className="mt-4! [&_section]:scroll-mt-20"><style>{STACK}</style>{children}</div>;
 }
 
 interface Data { lines: BudgetLine[]; cats: BudgetCategory[]; allocs: BudgetAlloc[]; adjusts: LineAdjust[]; shifts: BudgetShift[]; ue: TopicUnitExec[]; projects: Project[]; persons: PersonPick[] }
@@ -95,7 +95,7 @@ export function BudgetPane(p: BudgetProps) {
 
     <Stack><Legacy><div><TopicApply me={me} only={{ id: r.id, year }} onChange={reload} /></div></Legacy></Stack>
 
-    <section id="sec-budget">
+    <section id="sec-budget" className="scroll-mt-20">
       <SectionHead note={rows.length > 0 && run ? t('核定 {0} · 剩余 {1}', { 0: money(own.budget), 1: money(own.budget - own.used) }) : draft.length > 0 ? t('合计 {0}', { 0: money(own.budget) }) : undefined}>{t('预算行')}</SectionHead>
       {held.length > 0 && <Note className="mb-3" title={<span id="sec-held">{t('暂停提新支出的预算行')}</span>}>{held.map((l) => <div key={l.id} data-hold="1">{l.purpose} · {money(l.fixed)}{t('：')}{l.hold_note}</div>)}</Note>}
       {rejected.length > 0 && <div id="sec-rejected" className="mb-3"><p className="mb-1.5 px-1 text-sub text-bad">{t('核算时驳回的预算行，调整并经财务岗审核后才能支出')}</p>
