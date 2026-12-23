@@ -81,7 +81,7 @@ export function body(item: Item, tab: string, arg: string, me: Me): ReactNode {
 }
 
 export function ItemPage({ me, inTopic, item, tab: tab0, arg }: { me: Me; inTopic: boolean; item: Item; tab: string; arg: string }) {
-  const tabs = itemTabs(item, me, inTopic);
+  const tabs = itemTabs(item, me, inTopic, tab0);
   // 看不到地址上的栏（或默认栏）的，进第一个看得到的栏
   const [tab, setTab] = useState(() => (tabs.some(([k]) => k === tab0) ? tab0 : tabs[0]?.[0] ?? ''));
   const [sub, setSub] = useState(arg);

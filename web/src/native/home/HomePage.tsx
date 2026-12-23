@@ -8,6 +8,7 @@
 // 原来首页上的其余区块搬到了别处（声望、称号、本期五项、本回合日历、嘉许在「我的」；课题和研究单元在侧栏「我的」下面各自的页；
 // 副本在「研究 › 迭代」，悬赏在「首页 › 任务」，结算在「财务 › 单据」，今天已得的名义币在代币面板）。时间一律按北京时间。
 import { useEffect, useState, type ReactNode } from 'react';
+import { onPost } from '../../lens';
 import { Bot, ChevronRight, CircleDot, FileText, Flag, Layers, Megaphone, Users, Vote, type LucideIcon } from 'lucide-react';
 import { cn } from 'cn';
 import { readPresence, rpc, useViews, type BiweeklyReport, type BiweeklyStatus, type Me, type MyTodo, type PettyCash, type Presence, type Project, type Req, type ResearchUnit, type UnitApply } from '../../api';
@@ -111,7 +112,8 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
   const td = data?.td[0];
   const todayDone = td ? [td.rev_done, td.push_done, td.review_done].filter(Boolean).length : 0;
   const waits = data ? collect() : [];
-  const status = !data ? undefined : mobile ? t('今天 {0} / 3 · {1}', { 0: todayDone, 1: waits.length ? t('{0} 件事等你', { 0: waits.length }) : t('没有等你办的事') })
+  const iterates = !!data && (!onPost(me) || data.units.some((u) => u.mine && u.unit_status === 'active'));
+  const status = !data ? undefined : mobile && iterates ? t('今天 {0} / 3 · {1}', { 0: todayDone, 1: waits.length ? t('{0} 件事等你', { 0: waits.length }) : t('没有等你办的事') })
     : waits.length ? t('{0} 件事等你', { 0: waits.length }) : t('没有等你办的事');
   useToolbar({
     status,
@@ -283,7 +285,8 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
   );
   const pushLabel = td?.pick_query_body ? t('推进 · {0}', { 0: td.pick_query_body }) : t('推进 · 队里没有未回应的质疑');
   const reviewLabel = td?.pick_snapshot ? t('审阅「{0}」第 {1} 次阶段稿', { 0: td.pick_snapshot_project_name ?? '', 1: td.pick_snapshot_seq ?? '' }) : t('审阅 · 近两期没有其他研究单元的阶段稿');
-  const todaySec = <Sec title={t('今天')} className="max-md:order-first">
+  // 有岗位、又不在研究单元里的人没有修订、推进这几件事，不显示「今天」
+  const todaySec = !iterates ? null : <Sec title={t('今天')} className="max-md:order-first">
     <div className={cn('flex items-center gap-3 px-3.5 py-3', line)}>
       <ProgressRing value={todayDone / 3} size={48} stroke={5} label={t('今天三项做了 {0} 项', { 0: todayDone })}>{todayDone}/3</ProgressRing>
       <div className="min-w-0"><b className="block text-body font-semibold">{todayDone === 3 ? t('三项都做完了') : t('还差 {0} 项', { 0: 3 - todayDone })}</b>

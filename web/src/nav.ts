@@ -155,8 +155,8 @@ const ITEM_TABS: Record<Item, [key: string, label: string, old: string, sees: (s
   // 工资表在前（侧栏「工资」进 /staff/salary），人员经费在后；地址不变
   staff: [['salary', t('工资表'), 'salary', (s) => s.salaryRead], ['', t('人员经费'), 'staff', (s) => s.seesPeople]],
   // 主线（0614）：中心负责人布置的主线任务，成员看本人的，中心负责人看全部、布置
-  // 轮转（0323）：助理的议题计时与按期完成率。人人可进，本人只看到自己，中心负责人和有人员维护权限的人看到全部
-  tasks: [['', t('任务'), 'tasks', () => true], ['notice', t('群通知记录'), 'group-notice', (s) => s.canNotice], ['rotation', t('轮转'), 'rotation', () => true], ['main', t('主线'), 'main', () => true], ['meet', t('面谈'), 'meet', () => true]],
+  // 轮转（0323）：助理的议题计时与按期完成率。栏只列给中心负责人和有人员维护权限的人；助理从首页的议题进，只看到自己
+  tasks: [['', t('任务'), 'tasks', () => true], ['notice', t('群通知记录'), 'group-notice', (s) => s.canNotice], ['rotation', t('轮转'), 'rotation', (s) => s.seesAdmin || s.seesThesis], ['main', t('主线'), 'main', () => true], ['meet', t('面谈'), 'meet', () => true]],
   // 规则参数（0403）：人人可看，有 rule.param 的人能改
   admin: [['', t('权限'), 'admin', (s) => s.seesAdmin], ['rules', t('采购与报销要求'), 'rules', (s) => s.seesCards], ['history', t('历史数据'), 'history', () => true], ['polls', t('投票结果'), 'palette', () => true], ['params', t('规则参数'), 'params', () => true], ['audit', t('审计'), 'audit', (s) => s.seesAudit]],
   // 版本（0401）：正则每次上线的记录与更新说明
@@ -164,9 +164,10 @@ const ITEM_TABS: Record<Item, [key: string, label: string, old: string, sees: (s
 };
 export const isItem = (x: string): x is Item => Object.hasOwn(ITEMS, x);
 // 本人看得到的栏：[栏, 名字]
-export function itemTabs(item: Item, me: NavMe, inTopic: boolean): [string, string][] {
+// at：地址直接指到的栏。轮转不列给没有相应权限的人，但助理从首页的议题点进来照常打开（只看到自己）
+export function itemTabs(item: Item, me: NavMe, inTopic: boolean, at = ''): [string, string][] {
   const s = navSees(me, inTopic);
-  return ITEM_TABS[item].filter(([, , , sees]) => sees(s)).map(([k, l]) => [k, l]);
+  return ITEM_TABS[item].filter(([k, , , sees]) => sees(s) || (item === 'tasks' && k === 'rotation' && at === k)).map(([k, l]) => [k, l]);
 }
 export const itemHref = (item: Item, tab = '', arg = '') => `#/${item}${tab ? `/${tab}` : ''}${arg ? `/${arg}` : ''}`;
 // #/<项>/<栏>/<参数>；第二段不是栏名的，是默认栏的参数（如 #/requests/new、#/tasks/<任务>）

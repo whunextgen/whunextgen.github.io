@@ -1,3 +1,4 @@
+import { courseAudience } from './lens';
 import { useState, type ReactNode } from 'react';
 import { rpc, useViews, type Me, type PeoplePick } from './api';
 import { ActionDialog, Badge, Empty, Loading, day, today, type Field } from './ui';
@@ -189,15 +190,17 @@ export function SeminarPage({ code }: { code: string }) {
 export function CoursesPage({ me }: { me: Me }) {
   const { data, error, reload } = useViews<{ courses: Course[]; people: PeoplePick[] }>({ courses: ['course'], people: ['people_pick'] });
   const [act, setAct] = useState<Act | null>(null);
+  const [allC, setAllC] = useState(false);
   if (!data) return <Loading error={error} />;
   const hr = me.perms?.includes('people.manage') || me.role === 'director';
   const people = [...data.people].sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((p): [string, string] => [p.id, p.name]);
+  const aud = courseAudience(me);   // 按身份只列本人的课，其他身份的点开看
   const groups: [string, string][] = [['intern', t('Intern（RI）')], ['assistant', t('Assistant（RA）')], ['researcher', 'Researcher']];
   return (
     <div className="wb">
       <div className="top"><h2>{t('课程')}</h2></div>
       <p className="lede">{t('课程为完成任务提供方法上的支持，按身份开设，自愿参加。除 Intern 的三项入门训练外，课程不是取得身份的条件。入门训练（T101、T102、T103）按签到出勤由中台自动认定。')}</p>
-      {groups.map(([k, n]) => { const rows = data.courses.filter((c) => c.audience === k).sort((a, b) => a.seq - b.seq); return (
+      {groups.filter(([k]) => hr || allC || !aud || k === aud).map(([k, n]) => { const rows = data.courses.filter((c) => c.audience === k).sort((a, b) => a.seq - b.seq); return (
         <section className="wb-sec" key={k}>
           <h3>{tn('面向 {n}', { n })} <span className="h3sub">{rows.length} {t('门')}</span></h3>
           <div className="scroll"><table className="wb-table">
@@ -218,6 +221,7 @@ export function CoursesPage({ me }: { me: Me }) {
                     if (v.speaker && typeof id === 'string') await rpc('set_session_speaker', { session: id, user: v.speaker, name: null }); } })}>{t('排课')}</button></td>}</tr>)}</tbody>
           </table></div>
         </section>); })}
+      {!hr && !!aud && <button className="ghost sm" onClick={() => setAllC(!allC)}>{allC ? t('只看我的课程') : t('看其他身份的课程')}</button>}
       <SessionList kind="training" canSchedule={false} title={t('课程排期')} />
       {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} danger={act.danger} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
     </div>

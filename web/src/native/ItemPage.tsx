@@ -26,7 +26,7 @@ const DEFAULT = '__default';   // 默认栏（地址里不写）；不能用 mai
 export const NATIVE_TABS = new Set(['requests/', 'requests/petty', 'requests/ask', 'tasks/']);
 
 export function NativeItemPage({ me, inTopic, item, tab: tab0, arg }: { me: Me; inTopic: boolean; item: Item; tab: string; arg: string }) {
-  const tabs = itemTabs(item, me, inTopic);
+  const tabs = itemTabs(item, me, inTopic, tab0);
   // 看不到地址上的栏（或默认栏）的，进第一个看得到的栏
   const [tab, setTab] = useState(() => (tabs.some(([k]) => k === tab0) ? tab0 : tabs[0]?.[0] ?? ''));
   const [sub, setSub] = useState(arg);

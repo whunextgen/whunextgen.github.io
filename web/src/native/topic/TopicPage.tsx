@@ -12,6 +12,7 @@ import { cn } from 'cn';
 import { ChevronRight, Gift, Pencil, Repeat, UserPlus } from 'lucide-react';
 import { personLabel, rpc, useViews, type BudgetAlloc, type BudgetCoinExchange, type LineAdjust, type BudgetTier, type CoinQuarter, type ModuleTopic, type ProjectTag, type ResearchUnit, type TierPick, type TopicUnitExec, type Req, type ResourceRequest, type BudgetCategory, type BudgetLine, type BudgetShift, type BudgetYear, type CapRequest, type LineExec, type Me, type PeoplePick, type PersonPick, type Project, type ProjectAllocation, type ProjectAsset, type ProjectCap, type ProjectMember, type TopicMemberEffective, type ProjectBudget, type UnitApply } from '../../api';
 import { Badge as LBadge, Empty as LEmpty, can, day, money, num, pct, scrollToAnchor, today } from '../../ui';
+import { onPost } from '../../lens';
 import { Track, execSegs } from '../../tree';
 import { unitStage, TopicApply } from '../../pages/Apply';
 import { BudgetPage, STAGE_TEXT } from '../../pages/Budget';
@@ -99,7 +100,9 @@ export function NativeTopic({ me, id: idArg, tab: tabArg, start }: { me: Me; id:
   if (!r) return <><PageHeader title={t('课题')} /><Empty>{t('课题不存在或无权查看。')}<a className="ml-1 text-brand underline underline-offset-2" href="/research">{t('返回研究目录')}</a></Empty></>;
   const un = typeText(r);   // 本页是课题还是中心公共开支
   const isPublic = r.kind === 'public';
-  const tabs = topicTabs(r);
+  // 预算、支出只列给负责人、有岗位的人，以及在这个课题或它名下研究单元里的人；能不能看到数照旧由接口判断
+  const inside = r.mine || r.member || r.owner_id === me.id || onPost(me) || data.projects.some((x) => x.parent_id === r.id && (x.member || x.owner_id === me.id));
+  const tabs = topicTabs(r).filter(([k]) => inside || (k !== 'budget' && k !== 'spend'));
   const cur: TopicTab = tabs.some(([k]) => k === tab) ? tab : 'overview';
   const renameAct = (): Act => ({ title: t('修改名称：{name}', { name: r.name }), submitLabel: t('保存'),
     hint: t('只改名称，编号 {code}、负责人和{0}不变。{1}', { code: r.code, 0: t('名下的研究单元'), 1: t('改名后通知中心负责人。') }),

@@ -1,3 +1,4 @@
+import { onPost } from './lens';
 import { routeHash, go } from './bridge';
 import { NameTitle } from './native/personTitle';
 import { useEffect, useRef, useState } from 'react';
@@ -55,6 +56,7 @@ export function IteratePage({ me }: { me: Me }) {
   const [apply, setApply] = useState(() => applyRoute(routeHash()));
   useEffect(() => { const on = () => { const r = applyRoute(routeHash()); if (r) setApply(r); }; addEventListener('hashchange', on); return () => removeEventListener('hashchange', on); }, []);
   const [axis, setAxis] = useState('');
+  const [allQ, setAllQ] = useState(false);
   const [unit, setUnit] = useState('');
   const [deep, setDeep] = useState(() => routeHash() === '#/iterate/submit');
   const deepRun = useRef<() => void>(undefined);
@@ -125,9 +127,12 @@ export function IteratePage({ me }: { me: Me }) {
   // 本期的报告申请，加上用本期阶段稿提前申请下一期场次的（0276）
   const meetOf = (x: Pitch) => day(x.meet_period ?? x.period_start);
   const cur = data.pitches.filter((x) => meetOf(x) >= per);
-  const rows = open.filter((q) => (!axis || q.axis === axis) && (!unit || q.project_id === unit)).sort((a, b) => a.project_code.localeCompare(b.project_code) || a.recorded_at.localeCompare(b.recorded_at));
+  // 质疑：有岗位的人和研讨会组织者看全中心，其他人先看自己研究单元的和自己在队里的，要看全部再点
+  const wide = onPost(me) || organizer, myQ = open.filter((q) => q.in_team || myUnits.some((u) => u.id === q.project_id));
+  const openQ = wide || allQ ? open : myQ;
+  const rows = openQ.filter((q) => (!axis || q.axis === axis) && (!unit || q.project_id === unit)).sort((a, b) => a.project_code.localeCompare(b.project_code) || a.recorded_at.localeCompare(b.recorded_at));
   const againOf = (id: string) => data.queries.filter((q) => q.parent_id === id);
-  const unitsWithOpen = [...new Set(open.map((q) => q.project_id))].map((id) => open.find((q) => q.project_id === id)!).sort((a, b) => a.project_code.localeCompare(b.project_code));
+  const unitsWithOpen = [...new Set(openQ.map((q) => q.project_id))].map((id) => open.find((q) => q.project_id === id)!).sort((a, b) => a.project_code.localeCompare(b.project_code));
   const canAttend = { lecture: can(me, 'people.manage') || me.role === 'director', seminar: organizer, council: can(me, 'budget.evaluate') || me.role === 'director' };
 
   // 本期待办清单（#209）：每次征集阶段稿、质疑时把这一期要做的事逐条列出，
@@ -151,7 +156,7 @@ export function IteratePage({ me }: { me: Me }) {
       go: nq > 0 ? () => scrollToAnchor('open-queries') : undefined, label: nq > 0 ? t('去看') : undefined });
   }
   // 不在任何研究单元里的：阶段稿只由研究单元交（本人稿件已并入研究单元，0304），先申请一个研究单元或加入一个
-  if (myUnits.length === 0) todos.push({ key: 'no-unit', done: false, text: t('加入或申请一个研究单元'),
+  if (myUnits.length === 0 && !onPost(me)) todos.push({ key: 'no-unit', done: false, text: t('加入或申请一个研究单元'),
     sub: t('阶段稿只由研究单元交。开题稿、综述、方案报告也是在一个研究单元里交，每两周一份'), go: () => { location.hash = '#/research/apply/new'; }, label: t('去申请') });
   // 组织者：本期报告申请要接收或退回；会上记入质疑一条一议；质疑没回应不办结
   if (organizer) {
@@ -171,7 +176,7 @@ export function IteratePage({ me }: { me: Me }) {
       <p className="lede"><b>{explain('snapshot')}{t('。')}</b>{tn('研究单元把当期的稿件提交给主题研讨会，会上提出的质疑逐条记入，每条指明针对理、据、体、用中的哪一问。 任务就是还没有回应的质疑：几个人组队去回应，把回应写进稿件，随下一次阶段稿展示；下一期的会上没有人再提的，即为已回应，发 16 名义币，由队员平分。本期 {per} 至 {0}。', { per, 0: day(new Date(Date.parse(`${per}T00:00:00Z`) + 13 * 864e5).toISOString()) })}</p>
 
       {/* #209：每次征集阶段稿、质疑时先给清单，免得以为交一份新版 paper 就完成了 */}
-      <section className="wb-sec" id="todo-list">
+      {todos.length > 0 && <section className="wb-sec" id="todo-list">
         <h3>{t('本期要做的事')} <span className="h3sub">{tn('第 {per} 起一期 · {0} · 只交一份新版 paper 不算完成，要交阶段稿、写清本期改了什么、逐条回应上一轮挂着的质疑', { per, 0: todoLeft > 0 ? t('还有 {todoLeft} 项没办完', { todoLeft }) : t('都已办完') })}</span></h3>
         <ul className="todo-list">{todos.map((x) => <li key={x.key} className={x.done ? 'done' : undefined}>
           <b>{x.done ? '✓' : '○'}</b>
@@ -180,9 +185,9 @@ export function IteratePage({ me }: { me: Me }) {
             {x.go && <div><button className="ghost sm" onClick={x.go}>{x.label}</button></div>}
           </div>
         </li>)}</ul>
-      </section>
+      </section>}
 
-      <section className="wb-sec">
+      {(myUnits.length > 0 || !onPost(me)) && <section className="wb-sec">
         <h3 id="snap-units">{tn('本期{0}', { 0: word('snapshot') })} <span className="h3sub">{tn('本人负责或在名单里的{0}；{1}、{2}、{3}、{4}都在各自那一行', { 0: word('unit'), 1: actName('submit', 'snapshot'), 2: actName('view', 'snapshot'), 3: actName('edit', 'snapshot'), 4: actName('withdraw', 'snapshot') })}</span></h3>
         {myUnits.length === 0 ? <Empty>{t('本人尚不在任何已成立的研究单元里。可以申请一个研究单元；也可以回应某个研究单元的一条质疑，经负责人同意即进入该研究单元。')} <a href="#/research/apply/new">{t('申请研究单元')}</a></Empty> : (
           <div className="scroll"><table className="wb-table">
@@ -201,7 +206,7 @@ export function IteratePage({ me }: { me: Me }) {
                   {s?.can_edit && <button className="ghost sm" onClick={() => setAct(pitchAct(s))}>{word('pitch')}</button>}
                 </div></td></tr>); })}</tbody>
           </table></div>)}
-      </section>
+      </section>}
 
       <section className="wb-sec" id="sem-cur">
         <h3>{t('主题研讨会')} <span className="h3sub">{t('认知基础、医疗、金融、人文社会；研究单元不固定归入某一个')}</span></h3>
@@ -252,10 +257,11 @@ export function IteratePage({ me }: { me: Me }) {
       </section>
 
       <section className="wb-sec" id="open-queries">
-        <h3>{t('未回应的质疑')} <span className="h3sub">{tn('共 {length} 条，全中心公开', { length: open.length })}</span></h3>
+        <h3>{t('未回应的质疑')} <span className="h3sub">{wide || allQ ? tn('共 {length} 条，全中心公开', { length: open.length }) : t('和我有关的 {n} 条', { n: myQ.length })}</span>
+          {!wide && <button className="ghost sm" onClick={() => { setAllQ(!allQ); setUnit(''); }}>{allQ ? t('只看和我有关的') : t('看全中心')}</button>}</h3>
         <div className="tabs" style={{ marginBottom: 12 }}>
           <button aria-pressed={axis === ''} onClick={() => setAxis('')}>{t('全部')}</button>
-          {AXES.map(([k, n]) => <button key={k} aria-pressed={axis === k} onClick={() => setAxis(k)}>{n} {open.filter((q) => q.axis === k).length}</button>)}
+          {AXES.map(([k, n]) => <button key={k} aria-pressed={axis === k} onClick={() => setAxis(k)}>{n} {openQ.filter((q) => q.axis === k).length}</button>)}
           <select value={unit} onChange={(e) => setUnit(e.target.value)} aria-label={t('研究单元')} style={{ marginLeft: 8 }}>
             <option value="">{t('全部研究单元')}</option>{unitsWithOpen.map((q) => <option key={q.project_id} value={q.project_id}>{q.project_code} {q.project_name}</option>)}
           </select>

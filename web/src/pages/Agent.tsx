@@ -16,10 +16,12 @@ export function Agent({ me }: { me: Me }) {
   const [fresh, setFresh] = useState<string | null>(null);
   const [meta, setMeta] = useState<ApiMeta | null>(null);
   const [kw, setKw] = useState('');
+  const [all, setAll] = useState(false);   // 管账号的人可以切到全部成员，默认只看本人
   useEffect(() => { apiMeta().then(setMeta).catch(() => setMeta(null)); }, []);
   if (!data) return <Loading error={error} />;
   const admin = can(me, 'user.manage'), url = `${location.origin}/mcp`;
-  const tokens = [...data.tokens].sort((a, b) => Number(b.mine) - Number(a.mine) || Number(b.live) - Number(a.live) || b.created_at.localeCompare(a.created_at));
+  const tokens = data.tokens.filter((x) => all || x.mine).sort((a, b) => Number(b.mine) - Number(a.mine) || Number(b.live) - Number(a.live) || b.created_at.localeCompare(a.created_at));
+  const calls = data.calls.filter((c) => all || c.mine);
   const own = tokens.find((x) => x.mine && x.live);
   const time = (v: string | null) => (v ? v.slice(0, 16).replace('T', ' ') : '—');
   const createAct: Act = {
@@ -70,12 +72,12 @@ export function Agent({ me }: { me: Me }) {
       </section>
 
       <section className="card">
-        <h3>{t('访问令牌')} <span className="h3sub">{admin ? t('全部成员的令牌') : t('本人的令牌')}</span></h3>
+        <h3>{t('访问令牌')} <span className="h3sub">{all ? t('全部成员的令牌') : t('本人的令牌')}</span>{admin && <button className="ghost sm" onClick={() => setAll(!all)}>{all ? t('只看本人') : t('看全部成员')}</button>}</h3>
         {tokens.length === 0 ? <Empty>{t('尚未建立访问令牌。')}</Empty> : (
           <div className="scroll"><table>
-            <thead><tr><th>{t('用途')}</th>{admin && <th>{t('持有人')}</th>}<th>{t('权限')}</th><th>{t('末四位')}</th><th>{t('建立')}</th><th>{t('到期')}</th><th>{t('最近使用')}</th><th className="r">{t('调用次数')}</th><th>{t('状态')}</th><th /></tr></thead>
+            <thead><tr><th>{t('用途')}</th>{all && <th>{t('持有人')}</th>}<th>{t('权限')}</th><th>{t('末四位')}</th><th>{t('建立')}</th><th>{t('到期')}</th><th>{t('最近使用')}</th><th className="r">{t('调用次数')}</th><th>{t('状态')}</th><th /></tr></thead>
             <tbody>{tokens.map((tv) => (
-              <tr key={tv.id} style={tv.live ? undefined : { opacity: .55 }}><td className="wrap">{tv.name}</td>{admin && <td>{tv.user_name}{tv.mine && <span className="sub2">{t('本人')}</span>}</td>}
+              <tr key={tv.id} style={tv.live ? undefined : { opacity: .55 }}><td className="wrap">{tv.name}</td>{all && <td>{tv.user_name}{tv.mine && <span className="sub2">{t('本人')}</span>}</td>}
                 <td>{tv.scope&&tv.scope!=='full'&&<span className="sub2">{tv.scope==='mail_sync'?t('邮件后台同步'):tv.scope==='mail_delivery'?t('邮件后台投递'):t('邮件智能抽取')}</span>}{tv.can_write ? <Badge tone="warn">{t('可写')}</Badge> : <Badge>{t('只读')}</Badge>}</td><td><code>…{tv.tail}</code></td><td>{day(tv.created_at)}</td><td>{day(tv.expires_at)}</td><td>{time(tv.last_used_at)}</td><td className="r">{tv.calls}</td>
                 <td>{tv.revoked_at ? <Badge tone="bad">{t('已停用')}</Badge> : tv.live ? <Badge tone="ok">{t('有效')}</Badge> : <Badge>{t('已过期')}</Badge>}</td>
                 <td className="r">{tv.live && <button className="sm ghost danger" onClick={() => setAct({ title: t('停用令牌：{name}', { name: tv.name }), label: t('停用'), danger: true, fields: [], hint: t('停用后使用这个令牌的智能体立即不能再访问，不可恢复。'), run: () => rpc('revoke_api_token', { id: tv.id }) })}>{t('停用')}</button>}</td></tr>))}</tbody>
@@ -85,11 +87,11 @@ export function Agent({ me }: { me: Me }) {
 
       <section className="card">
         <h3>{t('操作记录')} <span className="h3sub">{t('经令牌办理的业务，成功和失败都记；查数据同一操作 10 分钟内记一条')}</span></h3>
-        {data.calls.length === 0 ? <Empty>{t('暂无记录。')}</Empty> : (
+        {calls.length === 0 ? <Empty>{t('暂无记录。')}</Empty> : (
           <div className="scroll"><table>
-            <thead><tr><th>{t('时间')}</th>{admin && <th>{t('持有人')}</th>}<th>{t('令牌')}</th><th>{t('操作')}</th><th>{t('结果')}</th></tr></thead>
-            <tbody>{data.calls.slice(0, 100).map((c) => (
-              <tr key={c.id}><td>{time(c.at)}</td>{admin && <td>{c.user_name}</td>}<td>{c.token_name}</td><td><code>{c.action}</code></td>
+            <thead><tr><th>{t('时间')}</th>{all && <th>{t('持有人')}</th>}<th>{t('令牌')}</th><th>{t('操作')}</th><th>{t('结果')}</th></tr></thead>
+            <tbody>{calls.slice(0, 100).map((c) => (
+              <tr key={c.id}><td>{time(c.at)}</td>{all && <td>{c.user_name}</td>}<td>{c.token_name}</td><td><code>{c.action}</code></td>
                 <td className="wrap">{c.ok ? <Badge tone="ok">{t('成功')}</Badge> : <><Badge tone="bad">{t('未办成')}</Badge>{c.error && <div className="sub2" style={{ marginLeft: 0 }}>{c.error}</div>}</>}</td></tr>))}</tbody>
           </table></div>
         )}

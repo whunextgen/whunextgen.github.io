@@ -32,6 +32,7 @@ import { Legacy } from '@/components/legacy';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ActDialog, Empty, Loading, Segmented } from '../kit';
+import { onPost } from '../../lens';
 import { UnitAsk } from '../../pages/Resource';
 import { Group, GroupHead, GroupNone, GroupRow } from '../group';
 import { UnitBadgesSlot } from '../slots';
@@ -67,6 +68,8 @@ export function NativeUnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab:
   const live = r?.unit_status === 'active';
   const onRoster = !!r && (r.owner_id === me.id || r.member);
   const canSubmit = live && onRoster;
+  // 资源只给本单元的人、所挂课题的负责人和有岗位的人看；其他人来看研究单元，没有这一段
+  const lead = !!r && (r.owner_id === me.id || r.mine), seesRes = onRoster || lead || onPost(me);
   const snaps = data ? [...data.snaps].sort((a, b) => b.seq - a.seq) : [];
   const cur = snaps.find((x) => day(x.period_start) === per && !x.title);
   const bw = data?.bw[0];
@@ -117,7 +120,7 @@ export function NativeUnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab:
       </PeriodProgress>}
     </div>
     <div className="mt-5 mb-4 flex justify-center">
-      <Segmented value={seg} onChange={(k) => open(k)} options={SEGS} label={t('研究单元的分段')} className="md:min-w-[26rem]" />
+      <Segmented value={seg} onChange={(k) => open(k)} options={seesRes ? SEGS : SEGS.filter(([k]) => k !== 'resource')} label={t('研究单元的分段')} className="md:min-w-[26rem]" />
     </div>
   </>;
 
@@ -204,7 +207,7 @@ export function NativeUnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab:
   const outcome = <Legacy>
     <UnitMilestones unit={r} me={me} snaps={data.snaps} />
     <UnitReviews unit={r} me={me} showEmpty />
-    {live && <UnitArr me={me} unit={r} />}
+    {live && (lead || onPost(me)) && <UnitArr me={me} unit={r} />}
   </Legacy>;
 
   // ---------- 资源：卡时、API、兑换，用了课题多少元 ----------
@@ -231,14 +234,14 @@ export function NativeUnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab:
       <ProjectAssets r={r} rows={data.assets} inUnit />
       {data.resreqs.length > 0 && <ResReqList rows={[...data.resreqs].sort((a, b) => b.created_at.localeCompare(a.created_at))} sub={t('本研究单元的申领记录')} />}
     </Legacy></div>
-    <Spend r={r} me={me} exec={data.uexec} reqs={data.reqs} onChange={reload} />
+    {(lead || onPost(me)) && <Spend r={r} me={me} exec={data.uexec} reqs={data.reqs} onChange={reload} />}
   </div>;
 
   return (
     <div className="mx-auto max-w-[880px] pb-6">
       {head}
       <div role="tabpanel" aria-label={SEGS.find(([k]) => k === seg)?.[1]}>
-        {seg === 'now' ? overview : seg === 'history' ? iterate : seg === 'outcome' ? outcome : seg === 'resource' ? resource : <UnitBadgesSlot unitId={r.id} />}
+        {seg === 'now' ? overview : seg === 'history' ? iterate : seg === 'outcome' ? outcome : seg === 'resource' ? (seesRes ? resource : overview) : <UnitBadgesSlot unitId={r.id} />}
       </div>
       {snapFor && <Legacy><SnapshotDialog unit={r} cur={snapFor.s} uploaded={uploaded(snapFor.s)} history={snaps} roster={roster()} me={me} period={per} onClose={() => setSnapFor(null)} onDone={reload} /></Legacy>}
       {act && <ActDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.submitLabel} danger={act.danger} extra={act.extra} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}

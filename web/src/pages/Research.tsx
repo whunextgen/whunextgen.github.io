@@ -192,8 +192,8 @@ export function MilestonesPage({ me }: { me: Me }) {
     <>
       <div className="top"><h2>{t('成果')}</h2></div>
       <p className="lede">{t('投稿、评审结果、被拒、录用、发表都是研究单元迭代时间线上的点，可以重复。打点在研究单元主页「里程碑与成果」标签，负责人、名单里的人和中心负责人可以打；录用、发表自动生成成果。平行投稿报备挂在投稿点下，论文支持挂在成果下。')}</p>
-      <section className="card" id="sec-outcome-links"><h3>{t('从这里办')} <span className="h3sub">{t('宣传、论文支持、平行投稿报备')}</span></h3>
-        <ul className="ov-list">{OUTCOME_LINKS.map(([href, label, note]) => <li key={href}><a href={href}>{label}</a><span className="sub2">{note}</span></li>)}</ul></section>
+      {data.projects.some((p) => p.layer === 'paper' && (p.member || p.owner_id === me.id)) && <section className="card" id="sec-outcome-links"><h3>{t('从这里办')} <span className="h3sub">{t('宣传、论文支持、平行投稿报备')}</span></h3>
+        <ul className="ov-list">{OUTCOME_LINKS.map(([href, label, note]) => <li key={href}><a href={href}>{label}</a><span className="sub2">{note}</span></li>)}</ul></section>}
       <section className="card"><h3>{t('最近的里程碑')}</h3><MilestoneFeed /></section>
       <section className="card"><h3>{t('成果')} <span className="h3sub">{t('由录用、发表生成，一篇一条')}</span></h3><AchievementList /></section>
       <section className="card"><h3>{t('投稿与评审')} <span className="h3sub">{t('每条投稿线一行，分数和质疑取最近一轮有评审的那一轮')}</span></h3><ReviewSummary units={mineUnits} /></section>

@@ -13,6 +13,7 @@ import { UnitApplyCard } from '../../pages/Apply';
 import { milestone, RESEARCH_TAB_NAMES } from '../../pages/Research';
 import { t, tn } from '../../i18n';
 import { go as navigate } from '../../bridge';
+import { onPost } from '../../lens';
 import { RESEARCH_TABS, researchHref, topicHref, type ResearchTab } from '../../nav';
 import { Legacy } from '@/components/legacy';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -111,7 +112,7 @@ function DirList({ me, arg = '' }: { me: Me; arg?: string }) {
       <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
         <div className="-mx-4 max-w-[calc(100%+2rem)] overflow-x-auto px-4 md:mx-0 md:px-0">
           <ToggleGroup type="single" variant="outline" size="sm" value={f} onValueChange={(v) => v && pick(v as DirFilter)} aria-label={t('筛选')}>
-            {FILTERS.map(([k, label]) => <ToggleGroupItem key={k} value={k} className="px-3 data-[state=on]:bg-brand-soft data-[state=on]:text-brand">{label}</ToggleGroupItem>)}
+            {FILTERS.filter(([k]) => k === f || (k === 'missing' ? onPost(me) || data.projects.some((p) => p.layer === 'big' && p.owner_id === me.id) : k !== 'mine' || data.units.some((u) => u.mine))).map(([k, label]) => <ToggleGroupItem key={k} value={k} className="px-3 data-[state=on]:bg-brand-soft data-[state=on]:text-brand">{label}</ToggleGroupItem>)}
           </ToggleGroup>
         </div>
         {ended > 0 && <Label className="gap-2 text-xs font-normal text-muted-foreground"><Checkbox checked={showEnded} onCheckedChange={(c) => setShowEnded(c === true)} />{t('显示已结束（{n} 个）', { n: ended })}</Label>}
