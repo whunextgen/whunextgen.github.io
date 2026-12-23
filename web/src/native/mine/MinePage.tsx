@@ -64,7 +64,7 @@ function PeriodBox({ data, attr }: { data: MineData; attr: PersonAttr | undefine
     [t('周日讲座'), cur.lecture_ok, when('lecture') ? md(when('lecture')!) : ''],
     [t('主题研讨会'), cur.seminar_ok, when('seminar') ? md(when('seminar')!) : ''],
     [t('修订'), cur.change_ok, cur.change_ok ? t('已署名') : ''],
-    [t('双周表'), cur.biweekly_ok, cur.biweekly_ok ? t('已登记') : ''],
+    cur.biweekly_on === false ? [t('展示阶段稿'), cur.biweekly_ok, cur.biweekly_ok ? t('已展示') : ''] : [t('双周表'), cur.biweekly_ok, cur.biweekly_ok ? t('已登记') : ''],
     [t('联席会议'), cur.council_ok, when('council') ? md(when('council')!) : ''],
   ];
   const on = items.filter(([, v]) => v !== null), got = on.filter(([, v]) => v).length;

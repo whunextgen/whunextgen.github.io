@@ -42,13 +42,13 @@ export function UnitBasics({ unit: u, director, onChange, members, extra }: { un
     } };
   const bindAct: Act = { title: t('绑定 Aldine 项目：{name}', { name: u.name }), label: t('保存'),
     hint: <>
-      <div>{t('一个研究单元绑定一个 Aldine 项目：阶段稿、录用稿只从这个项目交，双周表按它读提交记录，研讨会质疑写成它上面的批注，名单里的人自动共享。填 Aldine 项目地址 /p/ 后面的编号；留空即解除绑定。只有负责人和中心负责人可以改。')}</div>
+      <div>{t('一个研究单元绑定一个 Aldine 项目：阶段稿、录用稿只从这个项目交，本期有没有推进按它的提交记录看，研讨会质疑写成它上面的批注，名单里的人自动共享。填 Aldine 项目地址 /p/ 后面的编号；留空即解除绑定。只有负责人和中心负责人可以改。')}</div>
       <div>{t('研究单元成立时，正则已按中心模板「CLAIN arXiv preprint」在 Aldine 里建好项目并绑定，页首显示的就是它的编号。还没有的，')}<a href={`${ALDINE_BASE}/`} target="_blank" rel="noreferrer">{t('打开 Aldine')}</a>{t('用正则登录，新建项目时模板选「CLAIN arXiv preprint」，把稿子放进 main 分支（已有稿件写进 main.tex，图片和参考文献放在同一个项目里），再把项目地址 /p/ 后面那一段填在这里。')}</div>
     </>,
     fields: [{ name: 'aldine', label: t('Aldine 项目（编号）'), required: false, value: u.aldine_main ?? '' }],
     run: (v) => rpc('set_unit_aldine', { unit: u.id, aldine: (v.aldine ?? '').trim() || null }) };
   const endAct: Act = { title: t('结束研究单元：{name}', { name: u.name }), label: t('结束'), danger: true,
-    hint: t('结束后研究单元不再登记双周表、交阶段稿，也不再招募，不计入本期的统计和提醒；名单里的人会收到通知。同时：没用完的名义币作废，API key 和卡时收回，未开的报告申请撤销，进行中的试做终止，未处理的意向关闭。已提交的支出申请照常办理。结束后要恢复，须由中心负责人重新开始。'),
+    hint: t('结束后研究单元不再交阶段稿，也不再招募，不计入本期的统计和提醒；名单里的人会收到通知。同时：没用完的名义币作废，API key 和卡时收回，未开的报告申请撤销，进行中的试做终止，未处理的意向关闭。已提交的支出申请照常办理。结束后要恢复，须由中心负责人重新开始。'),
     fields: [], run: () => rpc('end_unit', { unit: u.id }) };
   const reopenAct: Act = { title: t('重新开始：{name}', { name: u.name }), label: t('重新开始'),
     hint: t('研究单元恢复为进行中，在招募保持结束前的设置。'), fields: [], run: () => rpc('reopen_unit', { unit: u.id }) };

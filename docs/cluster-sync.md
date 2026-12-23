@@ -32,7 +32,7 @@
 
 ### 停滞暂停
 
-研究单元停滞（已结束的一期没有达到「有推进」：双周表、Aldine 提交、专题会讨论三项）的，中台每小时判定一次，`paused` 为 `true`，`cluster_users` 返回空数组 `{}`；其余列不变，已换得的卡时不扣，`granted_hours`、`expired_hours` 照旧。
+研究单元停滞（2027-01-04 一期起：连续满 3 期没有达到「有推进」、本期还没做齐，看 Aldine 提交、专题会讨论；以前各期还看双周表，登记日没登的当期即停滞）的，中台每小时判定一次，`paused` 为 `true`，`cluster_users` 返回空数组 `{}`；其余列不变，已换得的卡时不扣，`granted_hours`、`expired_hours` 照旧。
 
 集群一侧不用改程序：照第 5 步「名单」的做法，下一次读 `cluster_quota` 发现名单变了，就把这个 QOS 从原来各账号上撤下（`QOS-=`）。账号没有别的可用研究单元 QOS 的，落到 `no_gpu`，交不了作业。名单变了照常报 `ack_cluster_quota`。研究单元恢复有推进后，`paused` 回到 `false`、`cluster_users` 还原，下一轮重新挂上（`QOS+=`）。
 

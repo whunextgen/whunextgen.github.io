@@ -66,14 +66,14 @@ export function UnitHead({ r, members, me, onRoster, actions }: { r: Project; me
   );
 }
 
-// ---------- 停滞提示：中性灰底，写明停滞和恢复要做的三项 ----------
-export function StallNote({ stall, bound }: { stall: Stall; bound: boolean }) {
+// ---------- 停滞提示：中性灰底，写明停滞和恢复要做的几项 ----------
+export function StallNote({ stall, bound, noBw }: { stall: Stall; bound: boolean; noBw?: boolean }) {
   if (stall === 'active') return null;
   return (
-    <Note icon={<PauseCircle className="size-5" />} title={stall === 'terminate' ? t('本研究单元已停滞多期，已列入联席会议的终止议题') : t('本研究单元本期停滞：登记日没登双周表，已列入联席会议议程')}>
-      <p>{stall === 'terminate' ? t('恢复须在一期之内同时做到三项：') : t('停滞不带到下一期。下一期算有推进须做到三项：')}</p>
+    <Note icon={<PauseCircle className="size-5" />} title={stall === 'terminate' ? t('本研究单元已停滞多期，已列入联席会议的终止议题') : noBw ? t('本研究单元停滞，已列入联席会议议程') : t('本研究单元本期停滞：登记日没登双周表，已列入联席会议议程')}>
+      <p>{stall === 'terminate' ? t('恢复须在一期之内同时做到：') : t('停滞不带到下一期。下一期算有推进须做到：')}</p>
       <ol className="mt-1 list-decimal space-y-0.5 pl-5">
-        <li>{t('登记日登记双周表（当天 24:00 截止，不补登）')}</li>
+        {!noBw && <li>{t('登记日登记双周表（当天 24:00 截止，不补登）')}</li>}
         <li>{bound ? t('绑定的 Aldine 项目本期有提交') : t('绑定 Aldine 项目，并在本期有提交')}</li>
         <li>{t('本期阶段稿在专题会上讨论')}</li>
       </ol>
@@ -81,22 +81,22 @@ export function StallNote({ stall, bound }: { stall: Stall; bound: boolean }) {
   );
 }
 
-// ---------- 本期推进（0621）：双周表、Aldine 提交、专题会讨论三项，朱红进度环 ----------
+// ---------- 本期推进（0621）：Aldine 提交、专题会讨论，2027-01-04 以前还有双周表（0698），朱红进度环 ----------
 const who = (xs: string[]) => (xs.length <= 3 ? xs.join(t('、')) : t('{0} 等 {1} 人', { 0: xs.slice(0, 3).join(t('、')), 1: xs.length }));
 export type ProgressItem = 'biweekly' | 'aldine' | 'seminar';
 export function PeriodProgress({ p, period, periodNo, bw, seminar, onOpen, children }: {
   p: UnitProgress; period: [string, string]; periodNo: number; bw?: BiweeklyStatus; seminar?: string; onOpen: (k: ProgressItem) => void; children?: ReactNode;
 }) {
   const items: { k: ProgressItem; label: string; on: boolean | null; sub?: string; right: string }[] = [
-    { k: 'biweekly', label: t('双周表'), on: p.biweekly, right: p.biweekly ? t('已登记') : bw?.open ? t('今天登记') : t('未登记') },
+    ...(p.biweekly_on ? [{ k: 'biweekly' as const, label: t('双周表'), on: p.biweekly, right: p.biweekly ? t('已登记') : bw?.open ? t('今天登记') : t('未登记') }] : []),
     { k: 'aldine', label: t('Aldine 提交'), on: p.bound ? p.commits > 0 : false, sub: p.commits > 0 ? who(p.authors) : !p.bound ? t('未绑定 Aldine 项目，本期无法算有推进') : undefined,
       right: p.bound ? t('{n} 次', { n: p.commits }) : t('未绑定') },
     { k: 'seminar', label: t('专题会讨论'), on: p.seminars === 0 ? null : p.discussed, sub: p.seminars === 0 ? t('本期没有研讨会，不计') : seminar,
       right: p.seminars === 0 ? '' : p.discussed ? t('已讨论') : t('未讨论') },
   ];
   const counted = items.filter((x) => x.on !== null), done = counted.filter((x) => x.on).length;
-  const verdict = !p.dual ? t('本期仍按原口径；{0} 那一期起三项都满足才算有推进', { 0: md(p.dual_from) })
-    : p.ok ? t('本期算有推进') : p.at_risk ? t('本期不满足即停滞') : t('三项都做到才算推进');
+  const verdict = !p.dual ? t('本期仍按原口径；{0} 那一期起各项都满足才算有推进', { 0: md(p.dual_from) })
+    : p.ok ? t('本期算有推进') : p.at_risk ? t('本期不满足即停滞') : t('各项都做到才算推进');
   return (
     <Group aria-label={t('本期推进')}>
       <GroupRow className="py-3">
@@ -169,11 +169,11 @@ export function BasicsCard({ unit: u, me, onChange, onRoster }: { unit: Project;
       if ((v.target_due ?? '') !== (u.target_due ? day(u.target_due) : '')) await rpc('set_unit_basic', { unit: u.id, field: 'target_due', value: v.target_due || null });
     } };
   const bindAct: Act = { title: t('绑定 Aldine 项目：{name}', { name: u.name }), submitLabel: t('保存'),
-    hint: t('一个研究单元绑定一个 Aldine 项目：阶段稿、录用稿只从这个项目交，双周表按它读提交记录，研讨会质疑写成它上面的批注，名单里的人自动共享。填 Aldine 项目地址 /p/ 后面的编号；留空即解除绑定。只有负责人和中心负责人可以改。'),
+    hint: t('一个研究单元绑定一个 Aldine 项目：阶段稿、录用稿只从这个项目交，本期有没有推进按它的提交记录看，研讨会质疑写成它上面的批注，名单里的人自动共享。填 Aldine 项目地址 /p/ 后面的编号；留空即解除绑定。只有负责人和中心负责人可以改。'),
     fields: [{ name: 'aldine', label: t('Aldine 项目（编号）'), required: false, value: u.aldine_main ?? '' }],
     run: (v) => rpc('set_unit_aldine', { unit: u.id, aldine: (v.aldine ?? '').trim() || null }) };
   const endAct: Act = { title: t('结束「{name}」？', { name: u.name }), submitLabel: t('结束研究单元'), danger: true,
-    hint: t('结束后研究单元不再登记双周表、交阶段稿，也不再招募，不计入本期的统计和提醒；名单里的人会收到通知。同时：没用完的名义币作废，API key 和卡时收回，未开的报告申请撤销，进行中的试做终止，未处理的意向关闭。已提交的支出申请照常办理。结束后要恢复，须由中心负责人重新开始。'),
+    hint: t('结束后研究单元不再交阶段稿，也不再招募，不计入本期的统计和提醒；名单里的人会收到通知。同时：没用完的名义币作废，API key 和卡时收回，未开的报告申请撤销，进行中的试做终止，未处理的意向关闭。已提交的支出申请照常办理。结束后要恢复，须由中心负责人重新开始。'),
     fields: [], run: () => rpc('end_unit', { unit: u.id }) };
   const reopenAct: Act = { title: t('重新开始「{name}」？', { name: u.name }), submitLabel: t('重新开始'),
     hint: t('研究单元恢复为进行中，在招募保持结束前的设置。'), fields: [], run: () => rpc('reopen_unit', { unit: u.id }) };

@@ -17,7 +17,7 @@ const councilParts = (p: NonNullable<Session['agenda_parts']>) => ([[t('一、�
   // 第三部分：缺交通报（0318）作第 1 项，议题接着编号
   const notice = k === 2 ? p.notice ?? [] : [], off = notice.length ? 1 : 0;
   return <span className="sub2" key={h}><b>{h}</b>
-    {notice.length > 0 && <span style={{ display: 'block' }}>1. {p.notice_title ?? t('双周表与阶段稿缺交通报（不表决）')}{notice.map((x, i) => <span key={i} style={{ display: 'block', paddingLeft: '1.5em' }}>· {x.line}</span>)}</span>}
+    {notice.length > 0 && <span style={{ display: 'block' }}>1. {p.notice_title ?? t('缺交通报（不表决）')}{notice.map((x, i) => <span key={i} style={{ display: 'block', paddingLeft: '1.5em' }}>· {x.line}</span>)}</span>}
     {rows.length ? rows.map((x, i) => <span key={i} style={{ display: 'block' }}>{i + 1 + off}. {x.line}</span>) : notice.length ? null : <span style={{ display: 'block' }}>{empty}</span>}</span>; });
 export interface Series { id: string; kind: 'lecture' | 'council' | 'finance'; rule?: 'biweekly' | 'weekly'; anchor: string; weekday: number; start_time: string | null; minutes: number; title: string | null; active: boolean; can_run: boolean; updated_by_name: string | null; next_on: string | null }
 interface Act { title: string; hint?: ReactNode; label: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }

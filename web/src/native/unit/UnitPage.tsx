@@ -1,5 +1,5 @@
 // 研究单元主页（改版 12-16，Apple HIG 方向）：/unit/<编号>[/<分段>]。课题管钱（预算行只在课题上），研究单元管迭代：稿子、币、资源。
-// 页面从上到下：页头（名称、状态、所属课题、负责人和名单）→ 停滞提示（停滞时）→ 本期推进（三项勾选圈加朱红进度环）→ 分段控件。
+// 页面从上到下：页头（名称、状态、所属课题、负责人和名单）→ 停滞提示（停滞时）→ 本期推进（逐项勾选圈加朱红进度环）→ 分段控件。
 // 分段：概况（基本项、名单、招募、最近）、迭代（阶段稿、双周表、Aldine、迭代历史）、里程碑、资源（卡时、API、兑换、用了课题多少元）、徽章（占位）。
 // 工具栏标题保持「研究单元」，状态行写「进行中 · 第 N 期」，主操作（交阶段稿，或登记日的登双周表）放在工具栏末端。
 // 数据、权限、接口调用与改版前相同；较大的旧组件（双周表登记、阶段稿、迭代、里程碑、评审、ARR、招募、代币、集群、设备、申领）原样放在 Legacy 容器里。
@@ -7,7 +7,7 @@
 import { useEffect, useState } from 'react';
 import { PenLine } from 'lucide-react';
 import { cn } from 'cn';
-import { useViews, rpc, type ApiGrant, type BiweeklyReport, type BiweeklyStatus, type Me, type PeoplePick, type PersonPick, type Project, type ProjectAllocation, type ProjectAsset, type ProjectMember, type Req, type ResourceRequest, type UnitExec, type UnitNameIssue } from '../../api';
+import { useViews, rpc, type ApiGrant, type BiweeklyReport, type BiweeklyStatus, type ResearchUnit, type Me, type PeoplePick, type PersonPick, type Project, type ProjectAllocation, type ProjectAsset, type ProjectMember, type Req, type ResourceRequest, type UnitExec, type UnitNameIssue } from '../../api';
 import { UnitNameBanner, UnitNameHint } from '../../unitName';
 import { day, num, scrollToAnchor, today } from '../../ui';
 import { unitHref, type UnitTab } from '../../unitBasics';
@@ -109,7 +109,7 @@ export function NativeUnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab:
       actions={canRename ? <Button size="sm" variant="ghost" className="text-muted-foreground" onClick={() => setAct(renameAct)}><PenLine />{t('修改名称')}</Button> : undefined} />
     <div className="mt-4 space-y-3">
       {nameIssue && nameIssue.owner_id === me.id && <UnitNameBanner problems={nameIssue.problems} due={nameIssue.due} />}
-      <StallNote stall={stall} bound={!!r.aldine_main} />
+      <StallNote stall={stall} bound={!!r.aldine_main} noBw={bw?.ended} />
       {live && prog && <PeriodProgress p={prog} period={[prog.period_start, addDays(day(prog.period_start), 13)]} periodNo={periodNo(prog.period_start)} bw={bw}
         seminar={curPitches.map((x) => x.seminar_name).join(t('、')) || undefined} onOpen={openItem}>
         {onRoster && <ClaimNames unit={r.id} names={prog.unclaimed} onDone={reload} />}
@@ -156,7 +156,12 @@ export function NativeUnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab:
       </div>
     </section>
 
-    <section id="sec-biweekly" className="scroll-mt-28">
+    {/* 0698：2027-01-04 一期起取消双周表登记，只留历次登记可查 */}
+    {bw?.ended ? <section id="sec-biweekly" className="scroll-mt-28">
+      <GroupHead>{t('双周表（已停）')}</GroupHead>
+      <Group><GroupNone>{t('双周表登记已取消，以前各期的登记只读可查。本期有没有推进看上面的「本期推进」。')}</GroupNone></Group>
+      {reps.length === 1 && <Legacy><BiweeklyHistory rows={reps} /></Legacy>}
+    </section> : <section id="sec-biweekly" className="scroll-mt-28">
       <GroupHead right={bw ? bw.filled ? t('本期已登记') : bw.open ? t('今天是登记日，尚未登记') : t('本期未登记') : undefined}>{t('双周表')}</GroupHead>
       {!bw ? <Group><GroupNone>{t('只有进行中的研究单元登记双周表。')}</GroupNone></Group> : <>
         <p className="mb-2 px-1 text-small text-muted-foreground">{t('双周表只在每期第一天（登记日）登记，当天 24:00 截止，不补登。一期算有推进须双周表、Aldine 提交、专题会讨论三项都满足，已结束的一期不满足即停滞。')}{bw.open ? t('今天是登记日，交上一期的结果和这一期的计划。') : t('下一个登记日是 {0}。', { 0: day(bw.register_day) })}{bw.last_stage ? t('最近写作进度：{0}。', { 0: bwStage(bw.last_stage) }) : ''}<Legacy>{bwMissed(bw)}</Legacy></p>
@@ -166,7 +171,7 @@ export function NativeUnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab:
           : bw.can_fill && !bw.filled ? <Group><GroupNone>{t('本期的登记日已过，不能补登。')}</GroupNone></Group> : null}
         {reps.length > 0 && !(bw.can_fill && bw.open) && <Legacy><BiweeklyHistory rows={reps.slice(0, 1)} /></Legacy>}
       </>}
-    </section>
+    </section>}
 
     {live ? <div className="pt-4"><Legacy><UnitIterate unit={r} me={me} /></Legacy></div> : null}
 
@@ -244,12 +249,12 @@ export function NativeUnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab:
   );
 }
 
-// /unit/mine[/<分段>]：本人的研究单元。按本人能登记双周表的研究单元（负责人或名单里的人、进行中）：
+// /unit/mine[/<分段>]：本人的研究单元（负责人或名单里的人、进行中）：
 // 一个的直接进它的主页（分段照带）；多个的到研究目录「我参与的」；一个也没有的到研究纵览
 export function NativeUnitMine({ tab }: { me: Me; tab: string }) {
-  const { data, error } = useViews<{ bw: BiweeklyStatus[] }>({ bw: ['biweekly_status'] });
-  const mine = data ? data.bw.filter((s) => s.can_fill) : null;
-  const to = !mine ? null : mine.length === 1 ? unitHref(mine[0].project_id, tab in FROM ? tab as UnitTab | 'biweekly' : undefined)
+  const { data, error } = useViews<{ units: ResearchUnit[] }>({ units: ['research_unit'] });
+  const mine = data ? data.units.filter((u) => u.mine && u.unit_status === 'active') : null;
+  const to = !mine ? null : mine.length === 1 ? unitHref(mine[0].id, tab in FROM ? tab as UnitTab | 'biweekly' : undefined)
     : mine.length > 1 ? researchHref('dir', 'mine') : '#/s-research';
   useEffect(() => { if (to) navTo(to, true); }, [to]);
   return <Loading error={error} />;

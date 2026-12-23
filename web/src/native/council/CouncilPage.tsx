@@ -189,7 +189,7 @@ function Filings() {
 function Specials() {
   const { data, reload } = useViews<{ s: { id: string; seq: number; kind: 'tier' | 'biweekly'; project_code: string; project_name: string; owner_name: string | null; year: number | null; period: string | null;
       tier_name: string | null; tier_amount: string | null; reason: string; approved_by_name: string | null; approved_at: string }[];
-    t: { id: string; code: string; name: string; layer: 'big' | 'paper' }[]; tiers: { id: string; year: number; name: string; amount: string; slots: number }[] }>(
+    t: { id: string; code: string; name: string; layer: 'big' | 'paper'; bw_ok: boolean }[]; tiers: { id: string; year: number; name: string; amount: string; slots: number }[] }>(
     { s: ['special_approval'], t: ['special_targets'], tiers: ['budget_tier'] });
   const [act, setAct] = useState<Act | null>(null);
   if (!data) return null;
@@ -202,8 +202,8 @@ function Specials() {
       <Button size="sm" variant="outline" onClick={() => setAct({ title: t('特批课题档次'), label: t('特批'), hint: t('直接定当年档次，占该档次的名额；年度预算已下达的，同时下达课题当年额度。不列入联席会议议程。'),
         fields: [{ name: 'p', label: t('课题'), options: opt('big') }, { name: 't', label: t('档次'), options: [...data.tiers].sort((a, b) => b.year - a.year || Number(a.amount) - Number(b.amount)).map((x): [string, string] => [x.id, t('{year} 年度 {name}，{0} 元，{slots} 个名额', { year: x.year, name: x.name, 0: Number(x.amount).toLocaleString(LOCALE), slots: x.slots })]) }, reason],
         run: (v) => rpc('special_tier', { project: v.p, year: data.tiers.find((x) => x.id === v.t)?.year, tier: v.t, reason: v.r }) })}>{t('特批课题档次')}</Button>
-      <Button size="sm" variant="outline" onClick={() => setAct({ title: t('特批双周表登记'), label: t('特批'), hint: t('准许该研究单元在本期登记日之外登记本期的双周表，并从本期起计登记。'),
-        fields: [{ name: 'p', label: t('研究单元'), options: opt('paper') }, reason], run: (v) => rpc('special_biweekly', { unit: v.p, reason: v.r }) })}>{t('特批双周表登记')}</Button>
+      {data.t.some((x) => x.bw_ok) && <Button size="sm" variant="outline" onClick={() => setAct({ title: t('特批双周表登记'), label: t('特批'), hint: t('准许该研究单元在本期登记日之外登记本期的双周表，并从本期起计登记。'),
+        fields: [{ name: 'p', label: t('研究单元'), options: opt('paper') }, reason], run: (v) => rpc('special_biweekly', { unit: v.p, reason: v.r }) })}>{t('特批双周表登记')}</Button>}
     </>}>
       {data.s.length === 0 ? <Empty>{t('还没有特批。')}</Empty> : <RowTable rows={[...data.s].sort((a, b) => b.seq - a.seq)} rowKey={(x) => x.id} cols={[
         { head: t('编号'), cell: (x) => x.seq, className: 'w-14' },

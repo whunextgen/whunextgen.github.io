@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 
 const db = new PGlite();
 for (const f of readdirSync('supabase/migrations').sort()) await db.exec(readFileSync('supabase/migrations/' + f, 'utf8'));
+await db.exec("update path_param set value = to_jsonb('2099-01-05'::text) where key = 'biweekly_until'");   // 本文件测的是还登双周表的各期（2027-01-04 起取消，见 biweekly-end.test.mjs）
 for (const [k, v] of [['daily_from', '2026-11-23'], ['progress_dual_from', '2026-12-07'], ['stall_from', '2026-12-21']])
   await db.query('update path_param set value = to_jsonb($2::text) where key = $1', [k, v]);
 const q = async (sql, p = []) => (await db.query(sql, p)).rows;

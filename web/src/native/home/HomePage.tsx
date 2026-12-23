@@ -256,7 +256,7 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
     const goCls = 'shrink-0 text-sub font-medium text-brand hover:underline';
     const go = !x.is_owner || done ? null : x.code === 'target'
       ? <button type="button" className={goCls} onClick={() => setAct({ ...targetAct(u.id, u.name, x.target_venue, x.target_due), label: t('设定') })}>{t('设定')}</button>
-      : <a className={goCls} href={x.code === 'aldine' ? unitHref(u.id) : x.link}>{x.code === 'aldine' ? t('绑定') : x.code === 'progress' ? (x.link.endsWith('/biweekly') ? t('去办') : t('交阶段稿')) : x.code === 'stall' ? t('去办') : t('登记投稿')}</a>;
+      : <a className={goCls} href={x.code === 'aldine' ? unitHref(u.id) : x.link}>{x.code === 'aldine' ? t('绑定') : x.code === 'progress' ? (/\/(biweekly|history)$/.test(x.link) ? t('去办') : t('交阶段稿')) : x.code === 'stall' ? t('去办') : t('登记投稿')}</a>;
     return <div key={`${u.id}:${x.code}`} title={UNIT_TASK_HINT[x.code]} className={cn('flex min-h-11 items-center gap-3 px-3.5 py-2 text-body', line)}>
       <CheckCircle checked={done} label={label} size={20} />
       <span className={cn('min-w-0 flex-1 truncate', done && 'text-muted-foreground', bad && 'text-bad')}>{label}{x.code === 'ontime' && bad ? t(' · 已过截止日，记一次未按期') : ''}</span>

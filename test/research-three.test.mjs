@@ -209,7 +209,7 @@ assert.equal(await mine('旁人'), '#/s-research', '不在研究单元里：到�
 assert.equal(await mine('财务岗'), '#/s-research', '财务岗看汇总在研究纵览'); n++;
 assert.ok(/const unitR = route\.match\(\/\^\\\/unit\\\/\(\[0-9a-f-\]\{36\}\|mine\)/.test(main) && main.includes("unitR[1] === 'mine' ? <UnitMine"), '#/unit/mine 有路由'); n++;
 const panel = readFileSync('web/src/pages/MyHome.tsx', 'utf8');   // 0620：原个人卡片（card.tsx）撤下，入口在首页任务面板
-assert.ok(panel.includes('href="#/unit/mine/biweekly"'), '首页任务面板的「双周表」到本人研究单元的双周表'); n++;
+assert.ok(panel.includes('href="#/unit/mine/history"') && !panel.includes('href="#/unit/mine/biweekly"'), '首页任务面板不再单列双周表，入口到本人研究单元的迭代（0698）'); n++;
 
 // ---------- 六、旧地址 ----------
 const src = main.slice(main.indexOf('export function movedRoute'), main.indexOf('\n}\n', main.indexOf('export function movedRoute')) + 2)

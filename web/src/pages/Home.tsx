@@ -449,7 +449,7 @@ export function Home({ me, view: asked = 'finance', canUse = true }: { me: Me; v
           ], t('课题的资源'))}
           <p className="hint">{t('每个课题、研究单元名下的设备、接口额度和申领记录，在它自己的页面里。')}</p>
         </section>
-        <p className="hint">{tn('研究单元的阶段稿、双周表和投稿与评审在「研究」一组：{0}、{1}。', { 0: <a href="#/research">{t('研究目录')}</a>, 1: <a href="#/outcome">{t('成果')}</a> })}</p>
+        <p className="hint">{tn('研究单元的阶段稿、投稿与评审在「研究」一组：{0}、{1}。', { 0: <a href="#/research">{t('研究目录')}</a>, 1: <a href="#/outcome">{t('成果')}</a> })}</p>
       </div>
     );
   }

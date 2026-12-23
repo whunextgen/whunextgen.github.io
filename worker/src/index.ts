@@ -90,7 +90,7 @@ export const VIEWS = new Set(['hr_summary','hr_mail_tpl','hr_interview_opportuni
   'attr_gain_mine', 'topic_money_mine',
   // 首页任务面板第二轮（0620）：本人所在研究单元的任务
   'unit_task',
-  // 研究单元三项推进（0621）：本期双周表、Aldine 提交、专题会讨论；双周表按 Aldine 预填
+  // 研究单元本期推进（0621）：Aldine 提交、专题会讨论，2027-01-04 以前还看双周表（0698）；unit_aldine_prefill 是当时给双周表预填用的，停登后页面不再取
   'unit_progress', 'unit_aldine_prefill',
   // 研究单元命名规矩（0654）：名字不合规的研究单元
   'unit_name_check',
@@ -2317,7 +2317,7 @@ export function liveCard(st: LiveState, origin: string, appId?: string, now = Da
   };
   if (council) { part('一、决议执行汇报（秘书岗）', st.report, '暂无已生效的决议'); part('二、在线表决情况', st.online, '暂无在线表决'); }
   const notice = council ? (st.notice ?? []).map(String).filter((x) => x.trim() !== '') : [];
-  const noticeText = notice.length ? `${st.notice_title || '双周表与阶段稿缺交通报（不表决）'}\n${notice.map((x) => `   · ${x}`).join('\n')}` : '';
+  const noticeText = notice.length ? `${st.notice_title || '缺交通报（不表决）'}\n${notice.map((x) => `   · ${x}`).join('\n')}` : '';
   const itemText = items.map((x) => `${x.done ? '✓' : x.cur ? '▶' : '·'} ${x.label}${x.fmt ? `（${x.fmt}）` : ''}`).join('\n');
   if (council && (notice.length || items.length)) els.push(plain('三、其他议程', 'zz-mute', 'notation'), plain([noticeText, itemText].filter(Boolean).join('\n')));
   else if (items.length) els.push(plain('议程', 'zz-mute', 'notation'), plain(itemText));
@@ -3297,7 +3297,7 @@ export function pickMentions(users: MentionUser[], members: Map<string, string>,
   }
   return { ids, miss, replaced };
 }
-// 双周表的飞书任务：把数据库给出的一条计划变成对飞书任务接口的一次调用。任务里的链接直达那个研究单元主页的双周表一节（第二轮整理第 4 步）
+// 双周表的飞书任务（2027-01-04 一期起取消登记，biweekly_task_plan 不再给出要建的任务，0698）：把数据库给出的一条计划变成对飞书任务接口的一次调用。任务里的链接直达那个研究单元主页的双周表一节（第二轮整理第 4 步）
 // 改派（0383）：本期中途换了研究单元负责人的，先把新负责人加为执行人，成功后再去掉原负责人（next）
 type TaskApi = { method: string; path: string; body: unknown; next?: TaskApi };
 const idTypeOf = (id: string) => (id.startsWith('on_') ? 'union_id' : 'open_id');
@@ -3675,7 +3675,7 @@ export const MCP_TOOLS = [
       key: { ...str, description: '完整的 key，不要带空格' }, hint: { ...str, description: '掩码，省略则取 key 的前三位和后四位' },
       key_id: { ...str, description: '平台上这枚 key 的编号；删除和调额度时按编号认 key，不再按尾号' } } } },
   // 研究目录（「研究 › 课题与研究单元」一页）：只读，与网页同一张视图（api.research_unit），可见性照网页
-  { name: 'research_units', description: '列研究目录：每个研究单元的编号（id）、code、名称、所挂课题、负责人、状态（applying 申请中 / active 进行中 / ended 已结束）、在招募、主 Aldine 项目、本期阶段稿是否已交、本期双周表是否已登、连续未登记期数、最近里程碑（本稿最近的一个点：milestone_kind 类型、milestone_on 日期、会议、轮次、状态）。不含预算数字。默认不列已结束的；已结束的只有负责人、名单里的人、财务岗和中心负责人看得到。只读。',
+  { name: 'research_units', description: '列研究目录：每个研究单元的编号（id）、code、名称、所挂课题、负责人、状态（applying 申请中 / active 进行中 / ended 已结束）、在招募、主 Aldine 项目、本期阶段稿是否已交、本期双周表是否已登（biweekly_ended 为真的期次起已取消登记，不要当成漏登）、停滞（stall）、最近里程碑（本稿最近的一个点：milestone_kind 类型、milestone_on 日期、会议、轮次、状态）。不含预算数字。默认不列已结束的；已结束的只有负责人、名单里的人、财务岗和中心负责人看得到。只读。',
     inputSchema: { type: 'object', properties: {
       status: { ...str, enum: ['applying', 'active', 'ended'], description: '只列这一种状态；省略则列申请中和进行中' },
       recruiting: { type: 'boolean', description: 'true 只列在招募的' },
@@ -3714,7 +3714,7 @@ export const MCP_TOOLS = [
       submission: { ...str, description: '投稿登记编号' },
       aldine: { ...str, description: '选填：Aldine 项目编号；研究单元还没绑定时给，交了即绑定' },
       since: { type: 'number', description: '上一次调用返回 status=compiling 时给的 since，原样带上' } } } },
-  { name: 'aldine_changes', description: '读一个 Aldine 项目在一段时间内 main 分支上的提交，按人汇总（提交次数、改动的文件），用于双周表「成员分工」。给了 unit（研究单元编号）的按它的名单对人。只读。',
+  { name: 'aldine_changes', description: '读一个 Aldine 项目在一段时间内 main 分支上的提交，按人汇总（提交次数、改动的文件），用于看成员各自做了什么。给了 unit（研究单元编号）的按它的名单对人。只读。',
     inputSchema: { type: 'object', required: ['from', 'to'], properties: { aldine: { ...str, description: 'Aldine 项目编号；给了 unit 的可省略，读研究单元绑定的项目' },
       from: { ...str, description: '开始日期 YYYY-MM-DD（北京时间当天 0 点起）' }, to: { ...str, description: '结束日期 YYYY-MM-DD（不含这一天）' },
       unit: { ...str, description: '研究单元编号，选填' } } } },
@@ -3728,7 +3728,7 @@ export const MCP_TOOLS = [
     inputSchema: { type: 'object', required: ['kind', 'id'], properties: { kind: { ...str, enum: ['snapshot_pdf', 'material'], description: 'snapshot_pdf：阶段稿（id 是阶段稿编号）；material：报告材料（id 是报告申请编号）' },
       id: { ...str, description: '编号' } } } },
 ];
-const MCP_HINT = 'CLAIN 中台的后台接口。先用 whoami 确认身份；list_views / read_view 查数据，研究目录（各研究单元的状态、本期阶段稿和双周表、最近里程碑）用 research_units，里程碑与成果用 milestones（打点经 call_action 调 milestone_save）；list_actions / call_action 办理业务。四个基本对象：项目（学校一侧的经费）、经费卡、课题、研究单元。课题管钱（元，预算行只在课题上），研究单元管迭代（币）。支出一律先申请：submit_line_request（被拦时返回原因和办理人，不报错；旧的 submit_project_request 照收）的 line_id（课题的预算行）必填，unit_id（哪个研究单元在用）选填，省略即课题自身的开销。课题的执行按研究单元分列读 topic_unit_exec（unit_id 为空的是课题自身），兑给各研究单元的币读 budget_coin_exchange，设备与在用的研究单元读 project_asset。名单、试做、双选意向、研讨会组织者挂在人员档案上：project_member、trial、recruit_interest、selection_roster 带 person_id 和档案姓名（没登录过的人 user_id 为空），选人读 person_pick；add_project_member、remove_project_member、start_trial、set_seminar_organizer(s) 的人员参数传 person_id（旧的账号 user_id 照收）。call_action 会改动生产数据，调用前先向使用者确认。set_unit_key 只用来登记研究单元的 API key。集群同步程序和 API 对账机器人每一轮都调 sync_heartbeat（name 为 cluster 或 apikey），没有待办的轮次也调；key 操作单 unit_key_op 的 op 为 create、delete、quota（按 api_quota 调平台上的额度上限），办完调 finish_unit_key_op；成员离开时的集群账号停用单读 cluster_close，办完调 finish_cluster_close。从 Aldine 交阶段稿用 aldine_projects 选项目、aldine_snapshot 提交；文件上传用 upload_snapshot_pdf、upload_pitch_material。';
+const MCP_HINT = 'CLAIN 中台的后台接口。先用 whoami 确认身份；list_views / read_view 查数据，研究目录（各研究单元的状态、本期阶段稿、最近里程碑）用 research_units，里程碑与成果用 milestones（打点经 call_action 调 milestone_save）；list_actions / call_action 办理业务。四个基本对象：项目（学校一侧的经费）、经费卡、课题、研究单元。课题管钱（元，预算行只在课题上），研究单元管迭代（币）。支出一律先申请：submit_line_request（被拦时返回原因和办理人，不报错；旧的 submit_project_request 照收）的 line_id（课题的预算行）必填，unit_id（哪个研究单元在用）选填，省略即课题自身的开销。课题的执行按研究单元分列读 topic_unit_exec（unit_id 为空的是课题自身），兑给各研究单元的币读 budget_coin_exchange，设备与在用的研究单元读 project_asset。名单、试做、双选意向、研讨会组织者挂在人员档案上：project_member、trial、recruit_interest、selection_roster 带 person_id 和档案姓名（没登录过的人 user_id 为空），选人读 person_pick；add_project_member、remove_project_member、start_trial、set_seminar_organizer(s) 的人员参数传 person_id（旧的账号 user_id 照收）。call_action 会改动生产数据，调用前先向使用者确认。set_unit_key 只用来登记研究单元的 API key。集群同步程序和 API 对账机器人每一轮都调 sync_heartbeat（name 为 cluster 或 apikey），没有待办的轮次也调；key 操作单 unit_key_op 的 op 为 create、delete、quota（按 api_quota 调平台上的额度上限），办完调 finish_unit_key_op；成员离开时的集群账号停用单读 cluster_close，办完调 finish_cluster_close。从 Aldine 交阶段稿用 aldine_projects 选项目、aldine_snapshot 提交；文件上传用 upload_snapshot_pdf、upload_pitch_material。';
 const rpcErr = (id: unknown, code: number, message: string) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
 const bizError = (e: any) => (e?.code === '42501' || e?.code === 'P0001' ? String(e.message) : typeof e?.code === 'string' && /^(22|23)/.test(e.code) ? '数据不合法' : null);
 

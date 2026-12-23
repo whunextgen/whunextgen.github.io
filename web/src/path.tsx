@@ -169,7 +169,7 @@ export function PathPage({ me, start }: { me: Me; start?: string }) {
 }
 
 // 各期记录（原个人卡片「各期记录」，0620 搬到这里）：每期讲座、研讨会有没有签到，双周表、阶段稿有没有登记。实心为已签到或已完成
-interface PeriodRec { period_start: string; lecture: number | null; seminar: number | null; biweekly: number | null; snapshot: number }
+interface PeriodRec { period_start: string; lecture: number | null; seminar: number | null; biweekly: number | null; progress: number | null; snapshot: number }
 function PeriodRecords() {
   const { data } = useViews<{ rec: PeriodRec[] }>({ rec: ['period_record'] }, 'path-rec');
   if (!data || data.rec.length === 0) return null;
@@ -179,7 +179,7 @@ function PeriodRecords() {
       <h3>{t('各期记录')} <span className="h3sub">{t('实心为已签到或已完成')}</span></h3>
       <div className="scroll"><table className="path-rec">
         <thead><tr><th />{rows.map((r) => <th key={r.period_start}>{day(r.period_start).slice(5)}</th>)}</tr></thead>
-        <tbody>{([[t('周日讲座'), 'lecture'], [t('主题研讨会'), 'seminar'], [t('双周表已登记'), 'biweekly'], [t('阶段稿收录'), 'snapshot']] as [string, keyof PeriodRec][]).map(([n, k]) => (
+        <tbody>{([[t('周日讲座'), 'lecture'], [t('主题研讨会'), 'seminar'], ...(rows.some((r) => r.biweekly != null) ? [[t('双周表已登记（2027-01-04 一期起已停）'), 'biweekly']] : []), ...(rows.some((r) => r.progress != null) ? [[t('研究单元有推进'), 'progress']] : []), [t('阶段稿收录'), 'snapshot']] as [string, keyof PeriodRec][]).map(([n, k]) => (
           <tr key={k}><td>{n}</td>{rows.map((r) => { const v = r[k] as number | null; return <td key={r.period_start}><i className={v === 2 ? 'c2' : v === 1 ? 'c1' : v == null ? 'na' : ''} title={v == null ? t('不适用或未登记') : v === 2 ? t('完成') : v === 1 ? t('以前的记录') : t('未完成')} /></td>; })}</tr>))}</tbody>
       </table></div>
     </section>

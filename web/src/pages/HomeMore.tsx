@@ -140,7 +140,7 @@ export function TokenSheet({ me, q, onClose, onDone }: { me: Me; q: string; onCl
 // ---------- 四、研究单元任务：卡片上一行一项 ----------
 export const UNIT_TASK_LABEL: Record<UnitTask['code'], string> = { aldine: t('绑定 Aldine 项目'), target: t('设定投稿目标'), progress: t('本期有推进'), ontime: t('按期投稿'), stall: t('停滞提醒') };
 export const UNIT_TASK_HINT: Record<UnitTask['code'], string> = {
-  aldine: t('绑定后阶段稿、录用稿从这个项目交'), target: t('目标会议和投稿截止日'), progress: t('本期双周表已交、Aldine 上有提交、阶段稿在主题研讨会上讨论结束（本期没有研讨会的不看这一项），三项都满足'),
+  aldine: t('绑定后阶段稿、录用稿从这个项目交'), target: t('目标会议和投稿截止日'), progress: t('本期 Aldine 上有提交、阶段稿在主题研讨会上讨论结束（本期没有研讨会的不看这一项）；2027-01-04 以前的期次还须登了双周表'),
   ontime: t('截止日之前登记投稿'), stall: t('已结束的一期没有达到「有推进」即停滞，进联席会议过问'),
 };
 export const targetAct = (unit: string, name: string, venue: string | null, due: string | null): HAct => ({ label: t('保存'), title: t('设定投稿目标：{0}', { 0: name }),
@@ -159,7 +159,7 @@ export function UnitTasks({ unit, name, tasks, run }: { unit: string; name: stri
     const bad = x.missed, done = x.done && !bad;
     const label = x.code === 'stall' ? (bad ? t('已停滞：有一期没有达到「有推进」') : t('没有停滞')) : x.code === 'ontime' && x.due ? t('按期投稿（{0} 截止）', { 0: day(x.due).slice(5) }) : UNIT_TASK_LABEL[x.code] ?? x.label;
     const go = !owner || done ? null : x.code === 'target' ? <button className="hp-ut-go" onClick={() => run(`ut:${unit}`, targetAct(unit, name, x.target_venue, x.target_due))}>{t('设定')}</button>
-      : <a className="hp-ut-go" href={x.code === 'aldine' ? unitHref(unit) : x.link}>{x.code === 'aldine' ? t('绑定') : x.code === 'progress' ? (x.link.endsWith('/biweekly') ? t('去办') : t('交阶段稿')) : x.code === 'stall' ? t('去办') : t('登记投稿')}</a>;
+      : <a className="hp-ut-go" href={x.code === 'aldine' ? unitHref(unit) : x.link}>{x.code === 'aldine' ? t('绑定') : x.code === 'progress' ? (/\/(biweekly|history)$/.test(x.link) ? t('去办') : t('交阶段稿')) : x.code === 'stall' ? t('去办') : t('登记投稿')}</a>;
     return <li key={x.code} className={done ? 'ok' : bad ? 'bad' : ''} title={UNIT_TASK_HINT[x.code]}>
       <i aria-hidden>{done ? '✓' : bad ? '!' : ''}</i><span>{label}{x.code === 'ontime' && bad ? t(' · 已过截止日，记一次未按期') : ''}</span>
       {x.code !== 'stall' && num(x.coins) > 0 && !bad && <em>{done ? '' : `+${n1(x.coins)}`}</em>}{go}

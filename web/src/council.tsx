@@ -213,7 +213,7 @@ export function AgendaHead({ parts }: { parts: AgendaParts | null | undefined })
 export function AgendaNotice({ parts }: { parts: AgendaParts | null | undefined }) {
   const rows = parts?.notice ?? [];
   if (rows.length === 0) return null;
-  return <div style={{ marginBottom: 8 }}><p className="ir-hint" style={{ margin: '0 0 4px' }}><b>{parts?.notice_title ?? t('双周表与阶段稿缺交通报（不表决）')}</b></p>
+  return <div style={{ marginBottom: 8 }}><p className="ir-hint" style={{ margin: '0 0 4px' }}><b>{parts?.notice_title ?? t('缺交通报（不表决）')}</b></p>
     <ul className="path-hist" style={{ marginTop: 0 }}>{rows.map((x) => <li key={x.project_id}>{x.line}</li>)}</ul></div>;
 }
 
@@ -343,7 +343,7 @@ function Filings() {
 function Specials() {
   const { data, reload } = useViews<{ s: { id: string; seq: number; kind: 'tier' | 'biweekly'; project_code: string; project_name: string; owner_name: string | null; year: number | null; period: string | null;
       tier_name: string | null; tier_amount: string | null; reason: string; approved_by_name: string | null; approved_at: string }[];
-    t: { id: string; code: string; name: string; layer: 'big' | 'paper' }[]; tiers: { id: string; year: number; name: string; amount: string; slots: number }[] }>(
+    t: { id: string; code: string; name: string; layer: 'big' | 'paper'; bw_ok: boolean }[]; tiers: { id: string; year: number; name: string; amount: string; slots: number }[] }>(
     { s: ['special_approval'], t: ['special_targets'], tiers: ['budget_tier'] });
   const [act, setAct] = useState<Act | null>(null);
   if (!data) return null;
@@ -357,8 +357,8 @@ function Specials() {
         <button className="sm ghost" onClick={() => setAct({ title: t('特批课题档次'), label: t('特批'), hint: t('直接定当年档次，占该档次的名额；年度预算已下达的，同时下达课题当年额度。不列入联席会议议程。'),
           fields: [{ name: 'p', label: t('课题'), options: opt('big') }, { name: 't', label: t('档次'), options: [...data.tiers].sort((a, b) => b.year - a.year || Number(a.amount) - Number(b.amount)).map((x): [string, string] => [x.id, t('{year} 年度 {name}，{0} 元，{slots} 个名额', { year: x.year, name: x.name, 0: Number(x.amount).toLocaleString(LOCALE), slots: x.slots })]) }, reason],
           run: (v) => rpc('special_tier', { project: v.p, year: data.tiers.find((x) => x.id === v.t)?.year, tier: v.t, reason: v.r }) })}>{t('特批课题档次')}</button>
-        <button className="sm ghost" onClick={() => setAct({ title: t('特批双周表登记'), label: t('特批'), hint: t('准许该研究单元在本期登记日之外登记本期的双周表，并从本期起计登记。'),
-          fields: [{ name: 'p', label: t('研究单元'), options: opt('paper') }, reason], run: (v) => rpc('special_biweekly', { unit: v.p, reason: v.r }) })}>{t('特批双周表登记')}</button></div>}
+        {data.t.some((x) => x.bw_ok) && <button className="sm ghost" onClick={() => setAct({ title: t('特批双周表登记'), label: t('特批'), hint: t('准许该研究单元在本期登记日之外登记本期的双周表，并从本期起计登记。'),
+          fields: [{ name: 'p', label: t('研究单元'), options: opt('paper') }, reason], run: (v) => rpc('special_biweekly', { unit: v.p, reason: v.r }) })}>{t('特批双周表登记')}</button>}</div>}
       {data.s.length === 0 ? <Empty>{t('还没有特批。')}</Empty> : <div className="scroll"><table className="wb-table"><thead><tr><th>{t('编号')}</th><th>{t('事项')}</th><th>{t('理由')}</th><th>{t('时间')}</th></tr></thead>
         <tbody>{[...data.s].sort((a, b) => b.seq - a.seq).map((x) => <tr key={x.id}><td>{x.seq}</td>
           <td className="wrap">{x.kind === 'tier' ? t('{project_code} {project_name}：{year} 年度「{tier_name}」，{0} 元', { project_code: x.project_code, project_name: x.project_name, year: x.year, tier_name: x.tier_name, 0: Number(x.tier_amount ?? 0).toLocaleString(LOCALE) }) : t('{project_code} {project_name}：登记 {0} 一期双周表', { project_code: x.project_code, project_name: x.project_name, 0: day(x.period) })}

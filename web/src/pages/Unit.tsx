@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { rpc, useViews, type ApiGrant, type BiweeklyReport, type BiweeklyStatus, type Me, type PeoplePick, type PersonPick, type Project, type ProjectAllocation, type ProjectAsset, type ProjectMember, type Req, type ResourceRequest, type UnitExec } from '../api';
+import { rpc, useViews, type ApiGrant, type BiweeklyReport, type BiweeklyStatus, type ResearchUnit, type Me, type PeoplePick, type PersonPick, type Project, type ProjectAllocation, type ProjectAsset, type ProjectMember, type Req, type ResourceRequest, type UnitExec } from '../api';
 import { ActionDialog, Badge, Empty, Loading, day, money, num, scrollToAnchor, today } from '../ui';
 import { UnitBasics, UNIT_STATUS, unitHref, type UnitTab } from '../unitBasics';
 import { PITCH, UnitIterate, periodOf, type Pitch, type Query, type SnapPdf, type Snapshot } from '../iterate';
@@ -111,10 +111,10 @@ export function UnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab: strin
       </div>
     </section>
     <section className="card" id="sec-biweekly">
-      <h3>{t('双周表')} {bw ? bw.filled ? <Badge tone="ok">{t('本期已登记')}</Badge> : bw.open ? <Badge tone="warn">{t('今天是登记日，尚未登记')}</Badge> : <Badge tone="bad">{t('本期逾期未登记')}</Badge> : null} {bw && bwMissed(bw)}</h3>
+      <h3>{bw?.ended ? t('本期推进') : t('双周表')} {bw && !bw.ended ? bw.filled ? <Badge tone="ok">{t('本期已登记')}</Badge> : bw.open ? <Badge tone="warn">{t('今天是登记日，尚未登记')}</Badge> : <Badge tone="bad">{t('本期逾期未登记')}</Badge> : null} {bw && !bw.ended && bwMissed(bw)}</h3>
       {data.uprog[0] && <div className="up-unit"><h4>{t('本期有推进')}</h4><ProgressParts p={data.uprog[0]} />
         <ClaimNames unit={r.id} names={data.uprog[0].unclaimed} onDone={reload} /></div>}
-      {!bw ? <Empty>{t('只有进行中的研究单元登记双周表。')}</Empty> : <>
+      {bw?.ended ? <p className="hint">{t('双周表登记已取消，以前各期的登记只读可查。')}</p> : !bw ? <Empty>{t('只有进行中的研究单元登记双周表。')}</Empty> : <>
         <p className="hint">{t('双周表只在每期第一天（登记日）登记，当天 24:00 截止，不补登。一期算有推进须双周表、Aldine 提交、专题会讨论三项都满足，已结束的一期不满足即停滞。')}{bw.open ? t('今天是登记日，交上一期的结果和这一期的计划。') : tn('下一个登记日是 {0}。', { 0: day(bw.register_day) })}{bw.last_stage ? t('最近写作进度：{0}。', { 0: bwStage(bw.last_stage) }) : ''}</p>
         {/* 登记：负责人和名单里的人，只在登记日（或经特批的那一期）出登记表；其余日子只看 */}
         {bw.can_fill && bw.open ? <ReportForm key={`${r.id}-${day(bw.period_start)}`} unit={bw} period={day(bw.period_start)} cur={bwCur} last={bwLast}
@@ -122,7 +122,7 @@ export function UnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab: strin
           : bw.can_fill && !bw.filled ? <p className="hint">{t('本期的登记日已过，不能补登。')}</p> : null}
         {reps.length > 0 && !(bw.can_fill && bw.open) && <BiweeklyHistory rows={reps.slice(0, 1)} />}
       </>}
-      {reps.length > 1 && <div className="actions" style={{ justifyContent: 'flex-start' }}><button className="ghost sm" onClick={() => go('history')}>{t('历次登记')}</button></div>}
+      {reps.length > (bw?.ended ? 0 : 1) && <div className="actions" style={{ justifyContent: 'flex-start' }}><button className="ghost sm" onClick={() => go('history')}>{t('历次登记')}</button></div>}
     </section>
     {live ? <UnitIterate unit={r} me={me} /> : null}
   </>;
@@ -223,13 +223,13 @@ function UnitSpend({ r, me, exec, reqs, onChange }: { r: Project; me: Me; exec: 
 }
 const isLive = (r: Project) => r.unit_status === 'active';
 
-// #/unit/mine[/<标签>]：本人的研究单元（旧 #/biweekly、双周表通知卡片都到这里）。按本人能登记双周表的研究单元（负责人或名单里的人、进行中）：
-// 一个的直接进它的主页（标签照带，biweekly 即「本期」的双周表一节）；多个的到研究目录「我参与的」，每行有本期双周表登了没有；
-// 一个也没有的到研究纵览（全中心本期双周表登了多少，财务岗、中心负责人看汇总也在那里）
+// #/unit/mine[/<标签>]：本人的研究单元（旧 #/biweekly、双周表通知卡片都到这里）。按本人参与的研究单元（负责人或名单里的人、进行中）：
+// 一个的直接进它的主页（标签照带，biweekly 即「本期」的双周表一节）；多个的到研究目录「我参与的」；
+// 一个也没有的到研究纵览（财务岗、中心负责人看汇总也在那里）
 export function UnitMine({ me: _me, tab }: { me: Me; tab: string }) {
-  const { data, error } = useViews<{ bw: BiweeklyStatus[] }>({ bw: ['biweekly_status'] });
-  const mine = data ? data.bw.filter((s) => s.can_fill) : null;
-  const to = !mine ? null : mine.length === 1 ? unitHref(mine[0].project_id, tab === 'biweekly' || TABS.some(([k]) => k === tab) ? tab as UnitTab : undefined)
+  const { data, error } = useViews<{ units: ResearchUnit[] }>({ units: ['research_unit'] });
+  const mine = data ? data.units.filter((u) => u.mine && u.unit_status === 'active') : null;
+  const to = !mine ? null : mine.length === 1 ? unitHref(mine[0].id, tab === 'biweekly' || TABS.some(([k]) => k === tab) ? tab as UnitTab : undefined)
     : mine.length > 1 ? researchHref('dir', 'mine') : '#/s-research';
   useEffect(() => { if (to) navTo(to, true); }, [to]);
   return <Loading error={error} />;
