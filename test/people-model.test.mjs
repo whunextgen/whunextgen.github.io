@@ -57,6 +57,8 @@ const stay = (await one("insert into person(name,status,joined_on) values('虚�
 for (const p of [...gone, stay]) await q("insert into hr_exit(person_id,owner_id,approver_id,kind,effective_on,public_note) values($1,$2,$3,'other','2026-12-01','虚构原因')", [p, HR, T]);
 const XW = (await one("insert into hr_exit(person_id,owner_id,approver_id,kind,effective_on,public_note,state) values($1,$2,$3,'voluntary','2027-04-01','虚构原因','pending') returning id", [wait, HR, T])).id;
 await q("insert into hr_approval(object_kind,object_id,stage,approver_id,requested_by,snapshot) values('exit',$1,'exit',$2,$3,'{}')", [XW, T, HR]);
+// 离职单上挂着没办的待办和任务（演示库里跑出过：迁移关待办时任务守卫会拦）
+for (const p of [gone[0], wait]) await q("select hr_task($1,'exit',(select id from hr_exit where person_id=$2),'虚构离职待办')", [HR, p]);
 const pre = { box: await box(), people: await q('select id,status,joined_on,left_on from person order by id'), cand: (await one('select count(*)::int c from candidate')).c, coins: (await one('select count(*)::int c from coin_ledger')).c };
 
 await run(db, files.slice(at));
@@ -79,6 +81,7 @@ eq([(await one('select status from candidate where id=$1', [A4])).status, (await
 ok((await one("select reason from status_change where obj_id=$1 and act='merge'", [HOLD])).reason.includes('待定'), '归到待处理的写明原来是待定');
 for (const p of gone) { const x = await one('select state,done_note from hr_exit where person_id=$1', [p]); eq(x.state, 'completed'); ok(x.done_note.includes('就地办结')); }
 eq((await one('select state from hr_exit where person_id=$1', [stay])).state, 'draft', '人还在岗的保留为待办');
+eq((await one("select w.state,t.status from hr_work_item w join task t on t.id=w.task_id join hr_exit x on x.id=w.object_id where w.object_kind='exit' and x.person_id=$1", [gone[0]])), { state: 'done', status: 'done' }, '就地办结的，待办和任务一起关掉');
 eq((await one("select ref_code,status from center_decision where kind='removal' and ref_id=$1", [wait])), { ref_code: 'voluntary', status: 'open' });
 eq((await one('select state from hr_approval where object_id=$1', [XW])).state, 'cancelled');
 const checks = (await as(HR, 'select kind,detail from api.people_check order by kind')).map((x) => x.kind);
@@ -160,6 +163,9 @@ eq((await one('select status from person where id=$1', [np.person_id])).status, 
 await q('select leave_tick()'); eq((await one('select status from person where id=$1', [np.person_id])).status, 'active');
 await q("select set_config('app.today','2027-03-20',false)"); await q('select leave_tick()'); await q("select set_config('app.today',$1,false)", [TODAY]);
 eq((await one('select status from person where id=$1', [np.person_id])).status, 'left', '到日子自动离开');
+// 没办完的入职清单一起关掉，不当成要交接的事
+eq((await one("select count(*)::int c from hr_onboarding where person_id=$1 and completed_at is null", [np.person_id])).c, 0);
+eq((await one("select count(*)::int c from hr_handover h join hr_exit x on x.id=h.exit_id where x.person_id=$1 and h.title like '%入职%'", [np.person_id])).c, 0);
 eq((await one('select count(*)::int c from project_member where person_id=$1 and left_on is null', [np.person_id])).c, 0);
 // 同一人再次录用：先核对，再沿用原档案
 const again = await save('虚构新人', 'new2@example.invalid'); await as(HR, "select submit_candidate($1,'ri','虚构再次推荐')", [again]);
@@ -186,6 +192,10 @@ await no(/恢复|写明/, HR, "select restore_person($1,'')", [go]); await as(HR
 const call = async (u, f, ...p) => { const r = (await as(u, `select ${f}(${p.map((_, i) => '$' + (i + 1)).join(',')}) r`, p))[0].r; return typeof r === 'string' ? JSON.parse(r) : r; };
 const L = await call(HR, 'people_list', '{}'); eq(L.scope, 'all'); ok(L.rows.every((x) => ['active', 'offroll'].includes(x.status))); eq(L.returned, L.total); eq(L.remaining, 0);
 ok(!(await call(D, 'people_list', '{"unassigned":true}')).rows.some((x) => x.kind === 'teacher' || x.id === d), '教师和中心负责人不算未安排');
+// 旧通知链接里带的是离职单、入职清单的编号，也认；权限不变。没有的一项给空数组，不给空值
+const xid = (await one('select id from hr_exit where person_id=$1', [stay])).id;
+eq((await call(HR, 'person_card', xid)).person.id, stay); eq((await call(M, 'person_card', xid)).scope, 'none');
+for (const c of (await q('select distinct on (status) id from candidate'))) eq(Array.isArray((await call(HR, 'candidate_card', c.id)).same_name), true);
 const page = await call(HR, 'people_list', '{"limit":2,"status":"all"}'); eq(page.returned, 2); eq(page.remaining, page.total - 2); ok(page.note.includes(`还有 ${page.total - 2} 条`));
 eq((await call(HR, 'people_list', '{"limit":2,"offset":2,"status":"all"}')).rows.some((x) => page.rows.some((y) => y.id === x.id)), false, '翻页不重复');
 await no(/没有「foo」/, HR, 'select people_list($1)', ['{"foo":1}']);

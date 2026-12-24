@@ -58,8 +58,6 @@ begin
   if p.status <> 'onboarding' then raise exception '「%」现在是「%」，这里只登记没有来入职的', p.name, status_label('person', p.status); end if;
   if r is null then raise exception '请写明没有来入职的原因'; end if;
   perform person_leave(p.id, app_today(), '没有来入职：' || r, 'direct');
-  update hr_work_item w set state = 'done' from hr_onboarding o where o.person_id = p.id and w.object_kind = 'onboarding' and w.object_id = o.id and w.state = 'open';
-  update hr_onboarding set completed_at = now(), revision = revision + 1 where person_id = p.id and completed_at is null;
 end $$;
 
 -- 登录时按飞书编号或申请邮箱找待入职的档案（没有面试、直接录用的也认申请人的邮箱）
@@ -138,6 +136,14 @@ end $$;
 create function trg_leave_finish() returns trigger language plpgsql security definer set search_path = public as $$ begin perform leave_finish(new.exit_id); return null; end $$;
 create trigger zz_leave_finish after update of done on hr_handover for each row when (new.done and not old.done) execute function trg_leave_finish();
 
+-- 离开时没办完的入职清单一起关掉，不当成要交接的事
+select pg_temp.fn_sub('person_leave(uuid,date,text,text)', '  perform set_config(''app.leave_ctx'', jsonb_build_object(', '  update hr_work_item w set state = ''done'' from hr_onboarding o where o.person_id = p.id and w.object_kind = ''onboarding'' and w.object_id = o.id and w.state = ''open'';
+  update hr_onboarding set completed_at = now(), revision = revision + 1 where person_id = p.id and completed_at is null;
+  perform set_config(''app.leave_ctx'', jsonb_build_object(');
+
+-- 决定的类别名：本人提出的离开也走这一类
+select pg_temp.fn_sub('center_kind_label(text)', 'when ''removal'' then ''建议退组''', 'when ''removal'' then ''离开''');
+
 -- 内部：按离开记录办离开
 create function leave_run(p_exit uuid) returns void language plpgsql security definer set search_path = public as $$
 declare x hr_exit; p person;
@@ -149,6 +155,10 @@ begin
   if p.status <> 'left' then
     if exists (select 1 from project_member m where m.user_id = p.user_id and m.left_on is null and member_holding(m.project_id, p.user_id) > 0) then raise exception '项目接口额度尚未收回，请负责人先办理回收'; end if;
     perform person_leave(p.id, x.effective_on, x.public_note, 'hr_exit');
+    -- 人已离开，还在等决定的退组建议和学期考核不用再决定
+    update center_decision d set status = 'withdrawn', note = '人已离开，不用再决定', decided_by = app_uid(), decided_at = now()
+      where d.status = 'open' and (d.kind = 'removal' and d.ref_id = p.id or d.kind = 'term_review' and exists (select 1 from term_review r where r.id = d.ref_id and r.person_id = p.id));
+    update term_review set status = 'done', decided_note = '人已离开' where person_id = p.id and status in ('voting', 'leave_pending');
     update project_member set left_on = x.effective_on, removed_by = app_uid() where person_id = p.id and left_on is null;
   end if;
   update hr_exit set run_note = null where id = x.id and run_note is not null;
@@ -311,15 +321,13 @@ begin
       continue;
     else continue; end if;
     update hr_approval set state = 'cancelled', note = left(coalesce(note || '；', '') || '离开改由中心负责人确认', 500), revision = revision + 1, decided_at = now() where object_kind = 'exit' and object_id = x.id and state = 'pending';
-    update task t set status = 'done', closed_at = now(), close_note = '对应人事业务已处理' from hr_work_item w where w.object_kind = 'exit' and w.object_id = x.id and w.state = 'open' and w.handover_id is null and t.id = w.task_id and t.status not in ('done', 'cancelled');
     update hr_work_item set state = 'done' where object_kind = 'exit' and object_id = x.id and state = 'open' and handover_id is null;
   end loop;
   return jsonb_build_object('done', n_done, 'center', n_center);
 end $$;
 comment on function people_merge_exits() is '内部：并已有的离职单，可以重复执行';
-alter table hr_work_item disable trigger user;
+-- 待办的触发器要开着：关待办时它把对应的任务一起关掉（不发消息）
 select people_merge_exits();
-alter table hr_work_item enable trigger user;
 
 -- 离开只能走登记和决定：person_leave 只留给上面的函数用；名册导入里写「已离开」的，中心负责人导入的当场办，别人导入的转成登记离开
 do $$ declare x text; begin foreach x in array array['public', 'app_api', 'anon', 'authenticated'] loop if x = 'public' or exists (select 1 from pg_roles where rolname = x) then execute format('revoke all on function person_leave(uuid,date,text,text) from %s', case x when 'public' then x else quote_ident(x) end); end if; end loop; end $$;

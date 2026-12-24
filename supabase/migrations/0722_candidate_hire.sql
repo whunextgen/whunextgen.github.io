@@ -39,7 +39,7 @@ begin
   if p_unit is not null and not exists (select 1 from project where id = p_unit and layer = 'paper' and active) then raise exception '请选择在办的研究单元'; end if;
   if admission_needs_vote(p_kind) then
     select quota into q from admission_quota where year = y and kind = p_kind;
-    if q is null then raise exception '% 年度%名额尚未确定，请中心负责人先确定名额', y, admission_kind_label(p_kind); end if;
+    if q is null then raise exception '% 年度%名额尚未确定，请中心负责人先在「设置 › 招聘」确定名额', y, admission_kind_label(p_kind); end if;
     if admission_used(y, p_kind) >= q then raise exception '% 年度%名额已满（% 人）', y, admission_kind_label(p_kind), q; end if;
   end if;
   was := c.status;
@@ -127,6 +127,7 @@ select pg_temp.fn_sub('k_on_second_passed(object_event)', 'exists (select 1 from
 select pg_temp.fn_sub('k_on_second_passed(object_event)', '自动转加入申请没有办成：%s。请在「招录」页手动转加入申请。', '自动送中心负责人决定没有办成：%s。请在「招聘」里打开这位申请人，手动送决定。');
 select pg_temp.fn_sub('hr_action_before_intent(text,uuid,text,jsonb,integer)', 'on j.id=c.admission_id', 'on j.id=c.id');
 select pg_temp.fn_sub('hr_action_before_intent(text,uuid,text,jsonb,integer)', '请先转为加入申请；在加入与考核完成建档后，会自动发起入职', '请先送中心负责人决定；同意录用后会自动建档并发起入职');
+select pg_temp.fn_sub(f, '请选择有效老师，且不能自批', '主持二面的老师还没有指定，或者就是经办人自己；请到「设置 › 招聘」指定') from unnest(array['hr_action_v1(text,uuid,text,jsonb,integer)', 'hr_action_v5(text,uuid,text,jsonb,integer)']) f;
 -- 人才库建邀约时，面试挂回同一位申请人
 select pg_temp.fn_sub('hr_talent_action_before_daily(text,uuid,jsonb,integer)', '  a:=hr_action(''application'',null,''create''', '  perform set_config(''app.cand'',t.id::text,true);
   a:=hr_action(''application'',null,''create''');
