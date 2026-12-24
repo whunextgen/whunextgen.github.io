@@ -59,6 +59,13 @@ const PART_FIELDS: Record<FillPart, (v: V) => Field[]> = {
     { name: 'city', label: t('常驻城市'), value: str(v.city), required: false }],
   term: (v) => [{ name: 'roster', label: t('编内还是非编'), options: ROSTER, value: str(v.roster), required: false }, { name: 'contract_no', label: t('合同编号'), value: str(v.contract_no), required: false },
     { name: 'visiting', label: t('是访问人员'), type: 'check', value: String(v.visiting === true), required: false }] };
+// 登记新人：档案和学校身份、参与方式一次写齐
+export const newFields = (p: { name?: string; role?: string } = {}, status = true): Field[] => [{ name: 'name', label: t('姓名'), value: p.name ?? '' },
+  ...(status ? [{ name: 'status', label: t('状态'), type: 'radio' as const, options: [['active', t('在岗')], ['offroll', t('非编')], ['left', t('已离开（补录）')]] as [string, string][], value: 'active' }] : []),
+  { name: 'joined_on', label: t('加入日期'), type: 'date', value: '', required: false }, ...(status ? [{ name: 'left_on', label: t('离开日期（补录时填）'), type: 'date' as const, value: '', required: false }] : []),
+  ...PART_FIELDS.school({ role: p.role }), ...PART_FIELDS.mode({}), { name: 'visiting', label: t('是访问人员'), type: 'check', value: 'false', required: false },
+  { name: 'no', label: t('编号（留空的，硕士等自动顺延）'), value: '', required: false }, { name: 'edu', label: t('学历'), value: '', required: false }, { name: 'direction', label: t('研究方向'), value: '', required: false }, { name: 'note', label: t('备注'), type: 'area', value: '', required: false }];
+export const addPerson = (v: Record<string, string>) => rpc('person_register', { fields: Object.fromEntries(newFields().map((f) => [f.name, v[f.name] ?? '']).filter(([, x]) => x && x !== 'false')) }).then(String);
 const typed = (f: Field, v: Record<string, string>) => (f.type === 'check' ? v[f.name] === 'true' : nul(v[f.name]));
 const send = (p: Who, part: FillPart, start: string | null, end: string | null, v: Record<string, string>) => rpc(`person_${part}_set`, { person: p.id, start, ...(part === 'term' ? { end } : {}), ...Object.fromEntries(PART_FIELDS[part]({}).map((f) => [f.name, typed(f, v)])) });
 

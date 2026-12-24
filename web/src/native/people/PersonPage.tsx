@@ -22,7 +22,7 @@ import { LeavePane, MyShare } from './LeavePane';
 import { askLeaveAct, awayAct, confirmAct, ignoreAct, joinAct, mergeAct, noShowAct, partAct, registerAct, restoreAct, unignoreAct } from './personActs';
 import { PickUnit, type Pick } from './PickUnit';
 import { Spans } from './Spans';
-import { PARTS, PersonMark, ROLES, candHref, current, during, nameOf, nowLine, orgLine, personBody, personFields, personHref, useCan, useNow, useRead, useSpans, type Event, type FillPart, type InUnit, type PeopleList, type PersonCard, type Now, type PersonPane, type Span } from './data';
+import { PARTS, PersonMark, ROLES, candHref, current, during, nameOf, nowLine, orgLine, personBody, personFields, personHref, useCan, useRead, useSpans, type Event, type FillPart, type InUnit, type PeopleList, type PersonCard, type Now, type PersonPane, type Span } from './data';
 
 const TITLES: Record<PersonPane, string> = { '': t('概况'), spans: t('经过'), units: t('研究单元'), onboarding: t('入职'), assess: t('考核'), leave: t('离开'), events: t('办理记录'), form: t('个人资料') };
 export const isPersonPane = (x: string): x is PersonPane => Object.hasOwn(TITLES, x);
@@ -31,13 +31,13 @@ export function NativePerson({ me, id, pane: pane0 }: { me: Me; id: string; pane
   const q = useRead<PersonCard>('person_card', { id: id === 'me' ? null : id });
   const card = q.data, p = card?.person ?? undefined, mine = !!card?.mine;
   const { can, why, reload: again } = useCan('person', p?.id);
-  const now = useNow(), time = useSpans({ person_id: p?.id ?? '' }, !!p), n = p && now.by?.get(p.id), spans = time.spans;
+  const time = useSpans({ person_id: p?.id ?? '' }, !!p), n = card?.now, spans = time.spans;
   const mobile = useIsMobile();
   const [act, setAct] = useState<ListAct | null>(null);
   const [pick, setPick] = useState<Pick | null>(null);
   const [page, setPage] = useState<PageInfo | null>(null);
   useEffect(() => { window.scrollTo(0, 0); }, [pane0]);
-  const reload = () => { q.reload(); again(); now.reload(); time.reload(); };
+  const reload = () => { q.reload(); again(); time.reload(); };
   const done = (msg: string) => { reload(); notify.ok(msg); };
   const key = id === 'me' ? 'me' : p?.id ?? id;
   const atList = mobile && !pane0 && !!p, pane: PersonPane = !mobile && pane0 === 'spans' ? '' : pane0;
@@ -59,9 +59,9 @@ export function NativePerson({ me, id, pane: pane0 }: { me: Me; id: string; pane
     {mine || has(me, 'hr.manage') ? <Legacy><PersonalForm person={p.id} onSaved={reload} /></Legacy> : <Blank>{t('只有本人和管人员的人能填。')}</Blank>}</div>;
 
   const x = <T,>(ok: boolean, v: T): T | false => ok && v;
-  // 换一段：在岗的人才换；待入职的从到岗那天起记，确认入职时写。人事动作没列出来的，按能不能改资料判断
-  const inPost = ['active', 'offroll'].includes(p.status), write = (k: string) => can(k) || (why(k) === null && can('save_person_record'));
-  const swap = (['school', 'mode', 'term'] as FillPart[]).map((k) => { const had = current(spans, k); return x(inPost && !!spans && write(`person_${k}_set`), { label: had ? t('换{0}', { 0: PARTS[k] }) : t('填{0}', { 0: PARTS[k] }), sub: had?.label, onClick: () => setAct(partAct(p, k, had)) }); });
+  // 换一段：在岗的人才换；待入职的从到岗那天起记
+  const inPost = ['active', 'offroll'].includes(p.status);
+  const swap = (['school', 'mode', 'term'] as FillPart[]).map((k) => { const had = current(spans, k); return x(inPost && !!spans && can(`person_${k}_set`), { label: had ? t('换{0}', { 0: PARTS[k] }) : t('填{0}', { 0: PARTS[k] }), sub: had?.label, onClick: () => setAct(partAct(p, k, had)) }); });
   const more = [...swap,
     x(can('ignore_person'), { label: t('忽略这个账号'), onClick: () => setAct(ignoreAct(p)) }), x(can('unignore_person'), { label: t('改回待确认'), onClick: () => setAct(unignoreAct(p)) }),
     x(can('drop_onboard'), { label: t('没有来入职'), onClick: () => setAct(noShowAct(p)) }),
@@ -75,8 +75,8 @@ export function NativePerson({ me, id, pane: pane0 }: { me: Me; id: string; pane
     { key: 'assess', label: TITLES.assess, sub: card.assess.terms[0] ? [card.assess.terms[0].term, card.assess.terms[0].label].filter(Boolean).join(' · ') : undefined, href: personHref(key, 'assess') },
     { key: 'leave', label: TITLES.leave, sub: leaving ? t(leaving.label) : undefined, href: personHref(key, 'leave') },
     { key: 'events', label: TITLES.events, href: personHref(key, 'events') }];
-  const past = spans ? <Spans who={p} rows={spans} edit={write('person_span_fix')} setAct={setAct} head={!mobile} /> : <Loading error={time.error} rows={1} />;
-  const about = <About card={card} status={p} now={n ?? undefined} term={current(spans, 'term')} past={mobile ? undefined : past} edit={can('save_person_record') ? () => setAct({ title: t('修改{0}的档案', { 0: p.name }), submitLabel: t('保存'), hint: t('这里只改资料，不改状态。'),
+  const past = spans ? <Spans who={p} rows={spans} edit={can('person_span_fix')} setAct={setAct} head={!mobile} /> : <Loading error={time.error} rows={1} />;
+  const about = <About card={card} status={p} now={n} term={current(spans, 'term')} past={mobile ? undefined : past} edit={can('save_person_record') ? () => setAct({ title: t('修改{0}的档案', { 0: p.name }), submitLabel: t('保存'), hint: t('这里只改资料，不改状态。'),
     fields: [...personFields(p), ...(p.status === 'left' ? [{ name: 'left', label: t('离开日期'), type: 'date' as const, value: p.left_on?.slice(0, 10) ?? '' }] : [])], run: async (v) => { await rpc('save_person_record', personBody(p, p.status, v)); done(t('已保存')); } }) : undefined}
     more={more} form={mine || has(me, 'hr.manage')} keyId={key} merge={can('link_person')} setAct={setAct} />;
 
@@ -107,8 +107,8 @@ function About({ card, status, now: n, term, past, edit, more, form, keyId, merg
     <PaneHead title={TITLES['']} actions={<>{edit && <Btn onClick={edit}>{t('修改资料')}</Btn>}{form && p.status !== 'pending' && <Btn href={personHref(keyId, 'form')}>{t('填个人资料表')}</Btn>}{acts.length > 0 && <MenuButton label={p.status === 'pending' || p.status === 'ignored' ? t('其他') : t('登记变动')} acts={acts} />}</>} />
     {p.status === 'pending' && <Note className="mb-3" title={t('这个人用飞书登录过，还没有档案，账号没有启用。')}>{t('是中心的人就确认在岗；名单里登记过的并入已有档案；不是中心的人可以忽略。')}</Note>}
     <Facts rows={[
-      [t('现在'), nowLine(n)], [t('状态'), <PersonMark key="s" p={{ ...p, leaving: leave ? { state: leave.state, label: leave.label, on: leave.on } : null }} />], [t('身份'), p.rank_label],
-      [t('学校身份'), nameOf(ROLES, n?.role)], [t('单位'), orgLine(n) || (p.status === 'left' && p.school)], [t('导师'), n?.mentor], [t('聘期'), term && [(term.start_on || term.end_on) && during(term), term.detail].filter(Boolean).join(' · ')],
+      [t('现在'), nowLine(n)], [t('状态'), <PersonMark key="s" p={{ ...p, leaving: leave ? { state: leave.state, label: leave.label, on: leave.on } : null }} />], [t('级别'), p.rank_label],
+      [t('学校身份'), nameOf(ROLES, n?.role)], [t('所在单位'), orgLine(n) || (p.status === 'left' && p.school)], [t('导师'), n?.mentor], [t('聘期'), term && [(term.start_on || term.end_on) && during(term), term.detail].filter(Boolean).join(' · ')],
       [t('编号'), p.no], [t('加入日期'), p.joined_on && day(p.joined_on)], [t('离开日期'), p.left_on && day(p.left_on)], [t('学历'), p.edu], [t('研究方向'), p.direction],
       [t('长期不在岗'), p.away_since && t('{0} 起', { 0: day(p.away_since) })], [t('本学期逾期'), !!p.term_late && t('{n} 次', { n: p.term_late })], [t('账号'), t(p.account)],
       [t('备注'), p.note], [t('忽略理由'), p.ignore_note], [t('招聘记录'), p.candidate_id && <a className="text-brand hover:underline" href={candHref(p.candidate_id)}>{t('看申请时的资料')}</a>]]} />
