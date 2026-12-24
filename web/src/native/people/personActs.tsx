@@ -69,11 +69,11 @@ export const addPerson = (v: Record<string, string>) => rpc('person_register', {
 const typed = (f: Field, v: Record<string, string>) => (f.type === 'check' ? v[f.name] === 'true' : nul(v[f.name]));
 const send = (p: Who, part: FillPart, start: string | null, end: string | null, v: Record<string, string>) => rpc(`person_${part}_set`, { person: p.id, start, ...(part === 'term' ? { end } : {}), ...Object.fromEntries(PART_FIELDS[part]({}).map((f) => [f.name, typed(f, v)])) });
 
-// 名下的设备：转线上时列给办的人看，只显示
+// 只在线上的不能领公共设备，手上的要归还：列给办的人看，只显示。课题自己买的不算
 function Assets({ id }: { id: string }) {
-  const xs = useRead<PersonCard>('person_card', { id }).data?.assets;
-  if (!xs?.length) return null;
-  return <Note className="mt-4" title={t('名下有 {n} 样设备没有归还', { n: xs.length })}><ul>{xs.map((a, i) => <li key={i}>{[a.name + (a.qty != null && Number(a.qty) !== 1 ? ` ×${Number(a.qty)}` : ''), a.asset_no, a.location].filter(Boolean).join(' · ')}</li>)}</ul></Note>;
+  const { data } = useRead<PersonCard>('person_card', { id }), xs = data?.assets?.filter((a) => a.public) ?? [];
+  if (!xs.length) return <p className="mt-4 text-sub text-muted-foreground">{t('只在线上以后，不能再领公共设备。')}</p>;
+  return <Note className="mt-4" title={t('名下 {n} 样公共设备要归还，只在线上以后不能再领新的', { n: xs.length })}><ul>{xs.map((a, i) => <li key={i}>{[a.name + (a.qty != null && Number(a.qty) !== 1 ? ` ×${Number(a.qty)}` : ''), a.asset_no, a.location].filter(Boolean).join(' · ')}</li>)}</ul></Note>;
 }
 
 // 从某天起换一段；had 是现在这一段，没有的就是第一次填，起始日可以空着
@@ -85,7 +85,7 @@ export const partAct = (p: Who, part: FillPart, had?: Span): ListAct => {
       ...(part === 'term' ? [{ name: 'end', label: t('到哪天（没定就留空）'), type: 'date' as const, value: '', required: false }] : []), ...PART_FIELDS[part]({ ...had?.fields, contract_no: null })],
     extra: (v) => <>
       {had && v.start && <p className="mt-4 text-sub text-muted-foreground">{had.start_on && v.start <= had.start_on.slice(0, 10) ? t('现在这段（{0}）从 {1} 起，换的日期要在这之后。', { 0: label, 1: day(had.start_on) }) : t('之前那段（{0}）止于前一天，{1}。', { 0: label, 1: day(dayBefore(v.start)) })}</p>}
-      {part === 'mode' && v.mode === 'online' && !!old && old !== 'online' && <Assets id={p.id} />}</>,
+      {part === 'mode' && v.mode === 'online' && old !== 'online' && <Assets id={p.id} />}</>,
     run: (v) => {
       if (had?.start_on && v.start <= had.start_on.slice(0, 10)) throw new Error(t('换的日期要在现在这段的起始日之后。'));
       return send(p, part, nul(v.start), nul(v.end), v).then(said(had ? t('已换') : t('已保存')));
@@ -93,7 +93,7 @@ export const partAct = (p: Who, part: FillPart, had?: Span): ListAct => {
 };
 // 补上现在这一段里没填的几格：起止日不变
 export const blankAct = (p: Who, s: Span): ListAct => ({ title: t('补填{0}的{1}', { 0: p.name, 1: PARTS[s.part] }), submitLabel: t('保存'), hint: t('现在这一段：{0}，{1}。起止日期不变。', { 0: tj(s.label) || PARTS[s.part], 1: during(s) }),
-  fields: PART_FIELDS[s.part as FillPart](s.fields), run: (v) => send(p, s.part as FillPart, s.start_on, s.end_on, v).then(said(t('已保存'))) });
+  fields: PART_FIELDS[s.part as FillPart](s.fields), extra: (v) => (s.part === 'mode' && v.mode === 'online' && !s.fields.mode ? <Assets id={p.id} /> : null), run: (v) => send(p, s.part as FillPart, s.start_on, s.end_on, v).then(said(t('已保存'))) });
 // 更正一段：只传改了的几格，原来的由库留着。现在是编内还是非编和在岗状态是一回事，只能换聘期，不能更正
 export const fixAct = (p: Who, s: Span): ListAct => {
   const fields: Field[] = [...PART_FIELDS[s.part as FillPart](s.fields).filter((f) => f.name !== 'roster' || !isNow(s)), { name: 'start_on', label: t('从哪天起'), type: 'date', value: str(s.start_on).slice(0, 10), required: false }, { name: 'end_on', label: t('到哪天（空着是到现在）'), type: 'date', value: str(s.end_on).slice(0, 10), required: false }];

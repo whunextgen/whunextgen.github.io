@@ -217,7 +217,9 @@ export type Role = 'finance' | 'director' | 'leader' | 'member';
 export type Kind = 'teacher' | 'postdoc' | 'phd' | 'master' | 'ra' | 'ri' | 'visitor';
 // 数组列万一回来是 {a,b} 这样的字符串，也还原成数组
 export const list = (v: unknown): string[] => Array.isArray(v) ? v : typeof v === 'string' && v.length > 2 && v[0] === '{' ? v.slice(1, -1).split(',').map((x) => x.replace(/^"|"$/g, '')) : [];
-export interface Me { id: string; name: string; role: Role; kind?: Kind | null; school_role?: string | null; perms: string[]; scoped: string[]; scholar_url?: string | null; rank_label?: string | null; avatar_url?: string | null; has_salary?: boolean }
+// 今天能不能领公共设备，按参与方式由库里算（0738）
+export type DeviceState = 'ok' | 'online' | 'blank' | 'left';
+export interface Me { id: string; name: string; role: Role; kind?: Kind | null; school_role?: string | null; perms: string[]; scoped: string[]; scholar_url?: string | null; rank_label?: string | null; avatar_url?: string | null; has_salary?: boolean; device_state?: DeviceState }
 export interface Perm { code: string; name: string; grp: string; scope: 'global' | 'project' | 'card'; sort: number }
 export interface RoleDef { id: string; code: string | null; name: string; note: string | null; builtin: boolean; locked: boolean; implicit: boolean; sort: number; perms: string[]; holders: number }
 export interface RoleGrant { id: string; user_id: string; user_name: string; role_id: string; role_name: string; project_id: string | null; project_name: string | null;
@@ -324,7 +326,7 @@ export interface Sheet { id: string; month: string; pay_type_id: string; card_id
 export interface YearActual { card_id: string; year: number; actual: string }
 export interface SettleCheck { card_id: string; open_requests: number; open_changes: number; open_staff: number }
 export interface SettleLine { id: string; card_id: string; settled_on: string; subject_id: string; budget: string; actual: string; balance: string }
-export interface User { id: string; name: string; role: Role; active: boolean; kind?: Kind | null }
+export interface User { id: string; name: string; role: Role; active: boolean; kind?: Kind | null; device_state?: DeviceState }
 export interface Template { id: string; code: string; name: string; locked: boolean; cards: number }
 export interface TemplateCap { id: string; template_id: string; name: string; max_ratio: string; subject_ids: string[] }
 export interface UserAdmin { id: string; name: string; email: string | null; role: Role; active: boolean; linked: boolean; migrated: boolean; created_at: string; cards: number; requests: number }
@@ -339,14 +341,14 @@ export interface Resource { id: string; kind: 'api' | 'asset'; name: string; ref
 export interface Allocation { id: string; resource_id: string; kind: 'api' | 'asset'; resource_name: string; ref: string | null; unit: string | null; user_id: string; user_name: string;
   quota: string | null; from_date: string; to_date: string | null; note: string | null; returned_on: string | null; current: boolean;
   used: string | null; used_on: string | null; asset_no: string | null; location: string | null; request_id: string | null; spec: string | null; model: string | null; provider: string | null;
-  has_secret: boolean; secret_hint: string | null }
+  has_secret: boolean; secret_hint: string | null; public_device?: boolean; device_off?: Exclude<DeviceState, 'ok'> | null }
 export interface ResourcePick { id: string; kind: 'api' | 'asset'; name: string; unit: string | null; category: string | null; spec: string | null; bundle: string | null; provider: string | null; model: string | null;
   unit_price: string | null; left_: string | null; single: boolean }
 export type ResReqStatus = 'pending' | 'reviewed' | 'approved' | 'fulfilled' | 'rejected' | 'withdrawn';
 export interface ResourceRequest { id: string; kind: 'api' | 'asset'; resource_id: string | null; resource_name: string | null; unit: string | null; project_id: string | null; project_code: string | null; project_name: string | null;
   requested_by: string; requester_name: string; amount: string; period: string | null; purpose: string; usage_note: string | null; urgent: boolean; status: ResReqStatus;
   reviewed_at: string | null; reviewed_by_name: string | null; approved_amount: string | null; decided_at: string | null; decided_by_name: string | null; decide_note: string | null; fulfilled_at: string | null; created_at: string; my_project: boolean;
-  budget_line_id: string; line_purpose: string | null; plan_qty: string | null; priority: boolean ; plan_add?: string | null }
+  budget_line_id: string; line_purpose: string | null; plan_qty: string | null; priority: boolean ; plan_add?: string | null; device_off?: Exclude<DeviceState, 'ok'> | null }
 export interface ResourceStock { id: string; resource_id: string; kind: 'api' | 'asset'; resource_name: string; unit: string | null; qty: string; unit_price: string | null; supplier: string | null; note: string | null;
   received_on: string; expense_request_id: string | null; created_by_name: string | null; project_id: string | null; project_name: string | null; line_purpose: string | null ; source?: 'purchase' | 'opening' | 'budget';
   unit_id?: string | null; unit_code?: string | null; unit_name?: string | null; line_item_id?: string | null }
@@ -368,7 +370,7 @@ export interface UnitKeyOp { id: string; project_id: string; project_code: strin
 export interface SyncHeartbeat { name: 'cluster' | 'apikey'; label: string; last_at: string; note: string | null; by_name: string | null; stale: boolean }
 // 0391：已批准、待分发的申领（入库后可一键分发）；库存不足时预填的支出草稿
 export interface ResourceWaiting { id: string; resource_id: string; resource_name: string; kind: 'api' | 'asset'; unit: string | null; requested_by: string; requester_name: string | null;
-  project_id: string | null; project_code: string | null; amount: string; purpose: string; decided_at: string | null; priority: boolean; free: string | null; purchasing: boolean }
+  project_id: string | null; project_code: string | null; amount: string; purpose: string; decided_at: string | null; priority: boolean; free: string | null; purchasing: boolean; device_off?: Exclude<DeviceState, 'ok'> | null }
 export interface ExpenseDraft { id: string; budget_line_id: string; line_purpose: string | null; project_id: string | null; project_code: string | null; project_name: string | null;
   resource_id: string | null; resource_name: string | null; unit: string | null; qty: string; amount: string | null; title: string; request_id: string | null; task_id: string | null;
   status: 'open' | 'used' | 'dropped'; expense_request_id: string | null; close_note: string | null; created_at: string; closed_at: string | null }

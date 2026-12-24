@@ -124,7 +124,7 @@ export function BudgetPage({ me, start, part, only }: { me: Me; start: string; p
     (v.resource || l?.resource_id) && (v.resource !== (l?.resource_id ?? '') || Number(v.plan_qty || 0) !== num(l?.plan_qty))
       ? rpc('set_line_resource', { line_id: id, resource_id: v.resource || null, qty: v.resource ? v.plan_qty : null }) : null;
   const planFields = (p: Project, l?: BudgetLine): Field[] => [
-    { name: 'resource', label: p.kind === 'public' ? t('该预算行拟配置的公共设备（供博士后、博士、硕士、研究助理个人申领；不涉及的留空）') : t('该预算行拟使用的资源（接口额度、设备；不涉及的留空）'), options: resOpts(p), required: false, value: l?.resource_id ?? '' },
+    { name: 'resource', label: p.kind === 'public' ? t('该预算行拟配置的公共设备（线下的人领用；不涉及的留空）') : t('该预算行拟使用的资源（接口额度、设备；不涉及的留空）'), options: resOpts(p), required: false, value: l?.resource_id ?? '' },
     { name: 'plan_qty', label: t('全年计划数量（已选资源时必填）'), type: 'number', required: false, value: l?.plan_qty != null ? String(num(l.plan_qty)) : '' }];
   const planAct = (p: Project, l: BudgetLine): Act => ({
     title: t('资源计划：{name} · {purpose}', { name: p.name, purpose: l.purpose }), submitLabel: t('保存'),

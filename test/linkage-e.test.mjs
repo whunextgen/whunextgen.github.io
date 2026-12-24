@@ -15,6 +15,8 @@ const user = async (name, role = null, appRole = 'member') => {
   const id = (await q('insert into app_user(name,feishu_open_id,role) values($1,$2,$3) returning id', [name, `demo-open-${++seq}`, appRole]))[0].id;
   if (role) await q("insert into rbac_grant(user_id,role_id,from_date) select $1,id,'2026-01-01' from rbac_role where code=$2", [id, role]);
   await q("insert into person(name,user_id,status) values($1,$2,'active')", [name, id]);
+  // 公共设备线下的人才能领（0738），这里的人都按线下
+  await q("select set_config('app.span_ctx','1',false)"); await q("insert into person_mode(person_id,mode) select id,'offline' from person where user_id=$1", [id]); await q("select set_config('app.span_ctx','',false)");
   return id;
 };
 const as = async (uid, fn) => {

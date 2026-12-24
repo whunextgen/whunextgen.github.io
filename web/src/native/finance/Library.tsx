@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { useViews, type Allocation, type LinePick, type Me, type Project, type ProjectTag, type Resource, type ResourcePick, type ResourcePlan, type ResourceRequest } from '../../api';
 import { KIND, RES_REQ, SecretDialog, poolActs, qty, resourceReqActs } from '../../pages/Resource';
 import { Legacy } from '@/components/legacy';
-import { can, day, num } from '../../ui';
+import { DEVICE_OFF, can, day, num } from '../../ui';
 import { t } from '../../i18n';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { Loading } from '../kit';
@@ -67,7 +67,7 @@ export function FinLibrary({ me, arg = '' }: { me: Me; arg?: string }) {
     {waitMe.length > 0 && <ListGroup title={t('等你 {0}', { 0: waitMe.length })}>{waitMe.map((r) => row(r, verb(r)))}</ListGroup>}
     {waitUnit.length > 0 && <ListGroup title={t('等研究单元负责人批示 {0}', { 0: waitUnit.length })}>{waitUnit.map((r) => row(r))}</ListGroup>}
     {recent.length > 0 && <ListGroup title={t('最近分发')}>{recent.map((r) => row(r))}</ListGroup>}
-    {held.length > 0 && <ListGroup title={t('名下在用')}>{held.map((a) => <ListRow key={a.id} title={a.resource_name} sub={KIND[a.kind]} value={used(a)} selected={one?.id === a.id} href={href(a.id)}>
+    {held.length > 0 && <ListGroup title={t('在用')}>{held.map((a) => <ListRow key={a.id} title={a.resource_name} sub={[KIND[a.kind], a.device_off === 'online' && t('要归还')].filter(Boolean).join(' · ')} value={used(a)} selected={one?.id === a.id} href={href(a.id)}>
       {a.kind === 'api' && a.quota != null && <Bar value={num(a.used ?? 0)} max={num(a.quota)} className="mt-1.5" label={t('已用占额度')} />}</ListRow>)}</ListGroup>}
     {mineReqs.length > 0 && <ListGroup title={t('我的申领')}>{mineReqs.map((r) => <ListRow key={r.id} title={what(r)} sub={RES_REQ[r.status][0]} valueSub={md(r.fulfilled_at ?? r.created_at)} selected={cur?.id === r.id} dim={!OPEN.includes(r.status)} href={href(r.id)} />)}</ListGroup>}
   </>;
@@ -76,13 +76,13 @@ export function FinLibrary({ me, arg = '' }: { me: Me; arg?: string }) {
     : one ? <>
       <ObjTitle title={one.resource_name} back={back} sub={KIND[one.kind]} actions={one.has_secret ? <Btn onClick={() => setKey(one)}>{t('查看密钥')}</Btn> : undefined} />
       <Facts rows={[[one.kind === 'api' ? t('已用 / 额度') : t('数量'), used(one)], [t('用量日期'), one.used_on && day(one.used_on)], [t('密钥'), one.kind === 'api' && (one.has_secret ? one.secret_hint ?? t('已保存') : t('尚未发放'))],
-        [t('编号'), one.asset_no ?? one.ref], [t('存放'), one.location], [t('起始'), day(one.from_date)], [one.kind === 'asset' ? t('归还') : t('到期'), one.to_date ? day(one.to_date) : one.kind === 'asset' ? t('单元结项时归还') : t('长期')], [t('备注'), one.note]]} />
+        [t('编号'), one.asset_no ?? one.ref], [t('存放'), one.location], [t('起始'), day(one.from_date)], [one.kind === 'asset' ? t('归还') : t('到期'), one.device_off === 'online' ? t('你现在只在线上，这样设备要归还') : one.to_date ? day(one.to_date) : one.public_device ? t('用完或不再线下时归还') : one.kind === 'asset' ? t('单元结项时归还') : t('长期')], [t('备注'), one.note]]} />
     </> : <Blank action={first ? <Btn onClick={first.onClick}>{t('申领')}</Btn> : <Btn href="#/research">{t('看研究单元')}</Btn>}>{first ? t('名下还没有资源，也没有申领。') : R.none('api') || t('名下还没有资源，也没有申领。')}</Blank>;
   return (
     <div className="pb-8">
       <Split open={!!picked || !!own} list={mobile && !waitMe.length && !held.length && !mineReqs.length && !manager ? detail : list} detail={<>{detail}
         {rest.length > 0 && !manager && <><GroupHead>{t('本年度可申领')}</GroupHead><Group>{rest.map((p) => <GroupRow key={p.id}><span className="min-w-0 flex-1"><span className="block">{p.resource_name}</span><span className="block text-small text-muted-foreground">{[p.project_code, p.purpose].filter(Boolean).join(' · ')}</span></span>
-          <span className="shrink-0 tabular-nums">{R.rest(p) > 0 ? t('剩 {0}', { 0: qty(R.rest(p), p.unit) }) : t('已用完')}</span></GroupRow>)}</Group></>}</>} />
+          <span className="shrink-0 tabular-nums">{p.project_kind === 'public' && !R.eligible ? DEVICE_OFF[me.device_state ?? 'blank'] ?? '—' : R.rest(p) > 0 ? t('剩 {0}', { 0: qty(R.rest(p), p.unit) }) : t('已用完')}</span></GroupRow>)}</Group>{R.pub.length > 0 && !R.eligible && <p className="mt-2 px-1 text-small text-muted-foreground">{R.cannot}</p>}</>}</>} />
       {key && <Legacy><SecretDialog kind="allocation" id={key.id} title={t('密钥：{resource_name}', { resource_name: key.resource_name })} onClose={() => { setKey(null); reload(); }} /></Legacy>}
       <RunAct act={act} onClose={() => setAct(null)} onDone={reload} />
     </div>
@@ -108,10 +108,10 @@ function ResDetail({ r, resources, actions }: { r: ResourceRequest; resources: R
       <ObjTitle title={`${r.resource_name ?? KIND[r.kind]} ${r.kind === 'asset' ? `× ${num(r.amount)}` : qty(r.amount, r.unit)}`} back={{ label: t('库'), href: '#/resource' }} actions={actions}
         sub={[RES_REQ[r.status][0], dead && r.decide_note, r.urgent && t('加急'), r.priority && t('出资研究单元成员优先')].filter(Boolean).join(' · ')} />
       <Facts className="mb-5" rows={[
-        [t('申领人'), r.requester_name], [t('研究单元'), [r.project_code, r.project_name].filter(Boolean).join(' ')], [t('用途'), [r.purpose, r.usage_note].filter(Boolean).join('\n')],
+        [t('申领人'), [r.requester_name, r.device_off && t('今天不能领公共设备：{0}', { 0: DEVICE_OFF[r.device_off] })].filter(Boolean).join('\n')], [t('研究单元'), [r.project_code, r.project_name].filter(Boolean).join(' ')], [t('用途'), [r.purpose, r.usage_note].filter(Boolean).join('\n')],
         [t('预算行'), <>{r.line_purpose ?? '—'}<span className="block text-small text-muted-foreground">{t('计划 {0}', { 0: r.plan_qty == null ? t('未编') : qty(r.plan_qty, r.unit) })}{num(r.plan_add) > 0 && ['pending', 'reviewed'].includes(r.status) && t('；批准时追加 {0}', { 0: qty(r.plan_add ?? null, r.unit) })}</span></>],
         [t('批准'), r.approved_amount != null && qty(r.approved_amount, r.unit)], [t('库存'), left != null && qty(left, res!.unit)],
-        [t('归还'), r.kind === 'asset' && t('离开中心或单元结项时收回')], [t('使用月份'), r.kind !== 'asset' && r.period?.slice(0, 7)]]} />
+        [t('归还'), r.kind === 'asset' && t('公共设备不再线下或离开中心时归还，课题的设备单元结项时归还')], [t('使用月份'), r.kind !== 'asset' && r.period?.slice(0, 7)]]} />
       {!dead && <Timeline className="px-1" items={items} />}
     </div>
   );
