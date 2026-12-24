@@ -10564,6 +10564,9 @@ export const EN: Record<string, string> = {
   "名下没有东西了": "Nothing left",
   "九样都已收干净，交接已办完": "Everything wrapped up and handed over",
   "交接已全部办完": "All handed over",
+  "由系统自动办": "Done automatically",
+  "现在没有人能办，由中心负责人收回": "No one can do this now; the Director will",
+  "由{0}办": "Handled by {0}",
   // 线 1：人员各段的底座
   "本校的写法": "Names of the home university",
   "城市和时区": "Cities and time zones",
@@ -10596,8 +10599,6 @@ export const EN: Record<string, string> = {
   "{0}已逾期 {1} 次，级别已下调一级；本学期此后逾期只安排面谈。": "{0}: overdue {1} times, level lowered by one; further overdue tasks this term only lead to a meeting.",
   "{0}尚无逾期。同一学期第一次逾期与中心负责人面谈，第二次级别下调一级。": "{0}: nothing overdue. The first overdue task in a term means a meeting with the director; the second lowers the level by one.",
   "级别变更": "Level changed",
-  "由管设备的人收回": "Taken back by whoever manages equipment",
-  "由管账号的人收回": "Taken back by whoever manages accounts",
   "还差 {n} 样": "{n} left",
   "还没收的": "Still open",
   "已收的": "Done",

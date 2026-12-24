@@ -146,6 +146,12 @@ select pg_temp.fn_sub('person_leave(uuid,date,text,text)', '  perform set_config
   perform leave_posts(p_person, d);');
 
 -- 内部：九样东西收了没有。state：now 还在岗；done 收干净了；open 没收干净；none 没有这一样。不含金额
+-- 内部：现在办得了这一件的人（不算要离开的本人和中心负责人），一个都没有就是空串。p_ops：发放、收回资源另有一道只许财务岗的参数（res_ops_gate）
+create or replace function leave_who(p_perm text, p_not uuid, p_ops boolean default false) returns text language sql stable security definer set search_path = public as $$
+  select coalesce(string_agg(u.name, '、' order by u.name), '') from app_user u
+  where u.active and u.id is distinct from p_not and u.role <> 'director' and user_perm(u.id, p_perm)
+    and (not p_ops or e_param('resource_ops_roles', 'perm') is distinct from 'finance_only' or u.role = 'finance') $$;
+
 create or replace function leave_state(p_person uuid) returns jsonb language plpgsql stable security definer set search_path = public as $$
 declare p person; gone boolean; l date; out jsonb := '[]'; r record; o jsonb; n text; u app_user; x record; has_ boolean;
 begin
@@ -181,7 +187,7 @@ begin
   out := out || jsonb_build_object('key', 'post', 'label', '岗位', 'state', case when o <> '[]' then case when gone then 'open' else 'now' end when n is not null then 'done' else 'none' end, 'text', case when o = '[]' then n end, 'end_on', case when gone and o = '[]' and n is not null then l end, 'items', o);
 
   -- 四、报酬：离开当月照发，没确认完的都算还在发；已确认的工资表不动，只写明
-  select coalesce(jsonb_agg(jsonb_build_object('title', z.t) order by z.t), '[]') into o from (
+  select coalesce(jsonb_agg(jsonb_build_object('title', z.t, 'by', leave_who('salary.manage', p.user_id)) order by z.t), '[]') into o from (
     select distinct to_char(s.month, 'YYYY-MM') || ' 的工资表还没有确认' as t from salary_line s join salary_month m on m.month = s.month where gone and s.person_id = p.id and m.status <> 'confirmed'
     union select to_char(e.month, 'YYYY-MM') || ' 有劳务待确认' from labor_entry e where gone and e.person_id = p.id and e.status = 'pending'
     union select to_char(a.month, 'YYYY-MM') || ' 的劳务还没有进发放表' from staff_assignment a where gone and a.person_id = p.id and a.sheet_id is null and a.month >= date_trunc('month', l)::date) z;
@@ -192,17 +198,17 @@ begin
 
   -- 五、账号和额度
   if gone then
-    select coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('title', z.t, 'kind', z.k, 'id', z.id, 'can', z.c)) order by z.k nulls last, z.t), '[]') into o from (
-      select '登录账号还没有停用' as t, null::text as k, null::uuid as id, null::boolean as c where u.active
-      union all select format('%s 个访问令牌还没有撤销', count(*)), null, null, null from api_token a where a.user_id = p.user_id and a.revoked_at is null and a.expires_at > now() having count(*) > 0
-      union all select a.title, 'action', a.id, has_perm(leave_action_perm(a.kind)) from leave_action a where a.person_id = p.id and a.status = 'pending' and a.kind <> 'asset'
-      union all select '作废他发给智能体的 Aldine 令牌', 'aldine', a.id, aldine_manual_can(a) from aldine_manual a where a.person_id = p.id and a.kind = 'token' and a.status = 'pending'
-      union all select distinct '移出研究单元的 Aldine 项目', null, null::uuid, null::boolean from aldine_op a where a.user_id = p.user_id and a.kind = 'share_remove' and a.status in ('pending', 'failed')
-      union all select distinct '撤销 Aldine 的授权', null, null::uuid, null::boolean from aldine_revoke a where a.user_id = p.user_id
-      union all select format('停用集群账号 %s', a.username), null, null, null from cluster_close a where a.user_id = p.user_id and a.status <> 'done' and not exists (select 1 from leave_action y where y.person_id = p.id and y.kind = 'cluster_account' and y.status = 'pending')
-      union all select format('GitHub 账号 %s 还没有停用', a.login), null, null, null from github_account a where a.user_id = p.user_id and a.active
-      union all select format('把 %s 移出 GitHub 组织', a.login), null, null, null from gh_org_todo a where a.user_id = p.user_id and a.kind = 'remove' and a.done_at is null
-      union all select format('接口额度「%s」还没有收回', s.name), null, null, null from resource_allocation a join resource s on s.id = a.resource_id where a.user_id = p.user_id and s.kind = 'api' and a.returned_on is null) z;
+    select coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('title', z.t, 'kind', z.k, 'id', z.id, 'can', z.c, 'by', z.b)) order by z.k nulls last, z.t), '[]') into o from (
+      select '登录账号还没有停用' as t, null::text as k, null::uuid as id, null::boolean as c, leave_who('people.manage', p.user_id) as b where u.active
+      union all select format('%s 个访问令牌还没有撤销', count(*)), null, null, null, leave_who('user.manage', p.user_id) from api_token a where a.user_id = p.user_id and a.revoked_at is null and a.expires_at > now() having count(*) > 0
+      union all select a.title, 'action', a.id, has_perm(leave_action_perm(a.kind)), leave_who(leave_action_perm(a.kind), p.user_id) from leave_action a where a.person_id = p.id and a.status = 'pending' and a.kind <> 'asset'
+      union all select '作废他发给智能体的 Aldine 令牌', 'aldine', a.id, aldine_manual_can(a), leave_who(a.perm, p.user_id) from aldine_manual a where a.person_id = p.id and a.kind = 'token' and a.status = 'pending'
+      union all select distinct '移出研究单元的 Aldine 项目', null, null::uuid, null::boolean, null::text from aldine_op a where a.user_id = p.user_id and a.kind = 'share_remove' and a.status in ('pending', 'failed')
+      union all select distinct '撤销 Aldine 的授权', null, null::uuid, null::boolean, null::text from aldine_revoke a where a.user_id = p.user_id
+      union all select format('停用集群账号 %s', a.username), null, null, null, null from cluster_close a where a.user_id = p.user_id and a.status <> 'done' and not exists (select 1 from leave_action y where y.person_id = p.id and y.kind = 'cluster_account' and y.status = 'pending')
+      union all select format('GitHub 账号 %s 还没有停用', a.login), null, null, null, leave_who('people.manage', p.user_id) from github_account a where a.user_id = p.user_id and a.active
+      union all select format('把 %s 移出 GitHub 组织', a.login), null, null, null, leave_who('people.manage', p.user_id) from gh_org_todo a where a.user_id = p.user_id and a.kind = 'remove' and a.done_at is null
+      union all select format('接口额度「%s」还没有收回', s.name), null, null, null, leave_who('resource.grant', p.user_id, true) from resource_allocation a join resource s on s.id = a.resource_id where a.user_id = p.user_id and s.kind = 'api' and a.returned_on is null) z;
     n := null;
   else
     o := '[]';
@@ -214,16 +220,16 @@ begin
 
   -- 六、名下的东西：从各业务里现查。劳务写在报酬里
   -- 有交接单的带上那一项的编号和接手人，页面上在这一行里办；交接办完了但名字还没改过来的，仍然列着
-  select coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('title', z.t, 'href', z.h, 'kind', z.k, 'id', z.id, 'can', z.c, 'who', w.name, 'who_id', z.who)) order by z.g, z.t), '[]') into o from (
-    select 1 as g, '设备「' || s.name || '」' || coalesce('（' || a.asset_no || '）', '') || '没有归还' as t, '#/resource/stock'::text as h, null::text as k, null::uuid as id, null::boolean as c, null::uuid as who
+  select coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('title', z.t, 'href', z.h, 'kind', z.k, 'id', z.id, 'can', z.c, 'by', z.b, 'who', w.name, 'who_id', z.who)) order by z.g, z.t), '[]') into o from (
+    select 1 as g, '设备「' || s.name || '」' || coalesce('（' || a.asset_no || '）', '') || '没有归还' as t, '#/resource/stock'::text as h, null::text as k, null::uuid as id, null::boolean as c, null::uuid as who, leave_who('resource.grant', p.user_id, true) as b
       from resource_allocation a join resource s on s.id = a.resource_id where a.user_id = p.user_id and s.kind = 'asset' and a.returned_on is null
-    union all select 1, a.title, null, 'action', a.id, has_perm(leave_action_perm(a.kind)), null from leave_action a where a.person_id = p.id and a.status = 'pending' and a.kind = 'asset' and not exists (select 1 from resource_allocation y where y.id = a.ref_id and y.returned_on is null)
-    union all select 2, '备用金「' || left(c.purpose, 60) || '」没有结清', '#/requests', null, null, null, null from petty_cash c where c.requested_by = p.user_id and c.status in ('pending', 'approved')
-    union all select 3, v.title, v.link, case when h.id is not null then 'handover' end, h.id, case when h.id is not null then h.assignee_id is not distinct from app_uid() end, h.assignee_id from v_owned_by v
+    union all select 1, a.title, null, 'action', a.id, has_perm(leave_action_perm(a.kind)), null, leave_who(leave_action_perm(a.kind), p.user_id) from leave_action a where a.person_id = p.id and a.status = 'pending' and a.kind = 'asset' and not exists (select 1 from resource_allocation y where y.id = a.ref_id and y.returned_on is null)
+    union all select 2, '备用金「' || left(c.purpose, 60) || '」没有结清', '#/requests', null, null, null, null, leave_who(case when c.status = 'pending' then 'petty.approve' else 'petty.settle' end, p.user_id) from petty_cash c where c.requested_by = p.user_id and c.status in ('pending', 'approved')
+    union all select 3, v.title, v.link, case when h.id is not null then 'handover' end, h.id, case when h.id is not null then h.assignee_id is not distinct from app_uid() end, h.assignee_id, null from v_owned_by v
       left join lateral (select h.id, h.assignee_id from hr_handover h join hr_exit e on e.id = h.exit_id where e.person_id = p.id and e.state in ('pending', 'approved') and not h.done and h.obj_kind = v.obj_kind and h.obj_key = v.obj_key limit 1) h on true
       where v.person_id = p.id and v.obj_kind <> 'staff_assignment'
         and not (v.obj_kind = 'task' and exists (select 1 from hr_work_item w join hr_onboarding b on b.id = w.object_id where w.object_kind = 'onboarding' and b.person_id = p.id and w.task_id = v.obj_id))
-    union all select 4, case when h.obj_kind = 'staff_assignment' then '劳务排布' else h.title end, null, 'handover', h.id, h.assignee_id is not distinct from app_uid(), h.assignee_id from hr_handover h join hr_exit e on e.id = h.exit_id
+    union all select 4, case when h.obj_kind = 'staff_assignment' then '劳务排布' else h.title end, null, 'handover', h.id, h.assignee_id is not distinct from app_uid(), h.assignee_id, null from hr_handover h join hr_exit e on e.id = h.exit_id
       where e.person_id = p.id and e.state in ('pending', 'approved') and not h.done and not exists (select 1 from v_owned_by v where v.person_id = p.id and v.obj_kind = h.obj_kind and v.obj_key = h.obj_key and v.obj_kind <> 'staff_assignment')) z left join app_user w on w.id = z.who;
   out := out || jsonb_build_object('key', 'own', 'label', '名下的东西', 'state', case when o = '[]' then case when gone then 'done' else 'none' end when gone then 'open' else 'now' end, 'text', case when o = '[]' then '名下没有东西了' end, 'end_on', null, 'items', o);
   return out;
@@ -296,7 +302,7 @@ select pg_temp.fn_sub('candidate_card(uuid)', $x$'first_at', h.confirmed_start,$
 -- 视图里用到的三个函数要让接口层执行，但不登记成对外的动作
 select expose('user_place(uuid,date)', 'hr_places(uuid)', 'local_times(timestamptz,uuid[])');
 do $$ declare f text; r text; begin
-  foreach f in array array['candidate_org(candidate,date)','onboard_spans(uuid,date,boolean)','restore_spans(uuid,date)','leave_posts(uuid,date)','leave_state(uuid)','trg_leave_action_finish()'] loop
+  foreach f in array array['candidate_org(candidate,date)','onboard_spans(uuid,date,boolean)','restore_spans(uuid,date)','leave_posts(uuid,date)','leave_who(text,uuid,boolean)','leave_state(uuid)','trg_leave_action_finish()'] loop
     execute format('revoke all on function %s from public', f);
     foreach r in array array['anon','authenticated','app_api'] loop if exists (select 1 from pg_roles where rolname = r) then execute format('revoke all on function %s from %I', f, r); end if; end loop;
   end loop;
