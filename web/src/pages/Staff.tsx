@@ -168,7 +168,7 @@ export function StaffPage({ me }: { me: Me }) {
       </section>}
 
       {can(me, 'payroll.run') && openChecks.length > 0 && <section className="card">
-        <h3>{t('待核对')} <span className="h3sub">{t('入职办理完成、在岗与非编互改、人员类别变动后，核对是否要排布')}</span></h3>
+        <h3>{t('待核对')} <span className="h3sub">{t('入职办理完成、在岗与非编互改、学校身份变动后，核对是否要排布')}</span></h3>
         <div className="scroll"><table>
           <thead><tr><th>{t('姓名')}</th><th>{t('变动')}</th><th>{t('日期')}</th><th /></tr></thead>
           <tbody>{openChecks.map((c) => <tr key={c.id}><td>{c.person_name}</td><td>{c.detail ?? ''}</td><td>{day(c.since)}</td>

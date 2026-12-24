@@ -22,7 +22,7 @@ import { LeavePane, MyShare } from './LeavePane';
 import { askLeaveAct, awayAct, confirmAct, ignoreAct, joinAct, mergeAct, noShowAct, partAct, registerAct, restoreAct, unignoreAct } from './personActs';
 import { PickUnit, type Pick } from './PickUnit';
 import { Spans } from './Spans';
-import { PARTS, PersonMark, ROLES, candHref, current, during, nameOf, nowLine, orgLine, personBody, personFields, personHref, useCan, useRead, useSpans, type Event, type FillPart, type InUnit, type PeopleList, type PersonCard, type Now, type PersonPane, type Span } from './data';
+import { tj, PARTS, PersonMark, ROLES, candHref, current, during, nameOf, nowLine, orgLine, personBody, personFields, personHref, useCan, useRead, useSpans, type Event, type FillPart, type InUnit, type PeopleList, type PersonCard, type Now, type PersonPane, type Span } from './data';
 
 const TITLES: Record<PersonPane, string> = { '': t('概况'), spans: t('经过'), units: t('研究单元'), onboarding: t('入职'), assess: t('考核'), leave: t('离开'), events: t('办理记录'), form: t('个人资料') };
 export const isPersonPane = (x: string): x is PersonPane => Object.hasOwn(TITLES, x);
@@ -61,7 +61,7 @@ export function NativePerson({ me, id, pane: pane0 }: { me: Me; id: string; pane
   const x = <T,>(ok: boolean, v: T): T | false => ok && v;
   // 换一段：在岗的人才换；待入职的从到岗那天起记
   const inPost = ['active', 'offroll'].includes(p.status);
-  const swap = (['school', 'mode', 'term'] as FillPart[]).map((k) => { const had = current(spans, k); return x(inPost && !!spans && can(`person_${k}_set`), { label: had ? t('换{0}', { 0: PARTS[k] }) : t('填{0}', { 0: PARTS[k] }), sub: had?.label, onClick: () => setAct(partAct(p, k, had)) }); });
+  const swap = (['school', 'mode', 'term'] as FillPart[]).map((k) => { const had = current(spans, k); return x(inPost && !!spans && can(`person_${k}_set`), { label: had ? t('换{0}', { 0: PARTS[k] }) : t('填{0}', { 0: PARTS[k] }), sub: tj(had?.label) || undefined, onClick: () => setAct(partAct(p, k, had)) }); });
   const more = [...swap,
     x(can('ignore_person'), { label: t('忽略这个账号'), onClick: () => setAct(ignoreAct(p)) }), x(can('unignore_person'), { label: t('改回待确认'), onClick: () => setAct(unignoreAct(p)) }),
     x(can('drop_onboard'), { label: t('没有来入职'), onClick: () => setAct(noShowAct(p)) }),
@@ -108,7 +108,7 @@ function About({ card, status, now: n, term, past, edit, more, form, keyId, merg
     {p.status === 'pending' && <Note className="mb-3" title={t('这个人用飞书登录过，还没有档案，账号没有启用。')}>{t('是中心的人就确认在岗；名单里登记过的并入已有档案；不是中心的人可以忽略。')}</Note>}
     <Facts rows={[
       [t('现在'), nowLine(n)], [t('状态'), (p.status !== 'active' || p.away_since || leave) && <><PersonMark p={{ ...p, leaving: leave ? { state: leave.state, label: leave.label, on: leave.on } : null }} />{p.away_since && !leave && p.status !== 'left' && <span className="ml-2 text-muted-foreground">{t('{0} 起', { 0: day(p.away_since) })}</span>}</>], [t('级别'), p.rank_label],
-      [t('学校身份'), [nameOf(ROLES, n?.role), orgLine(n) || (p.status === 'left' && p.school)].filter(Boolean).join(' · ')], [t('导师'), n?.mentor], [t('聘期'), term && [(term.start_on || term.end_on) && during(term), n?.visiting && t('访问'), term.detail].filter(Boolean).join(' · ')],
+      [t('学校身份'), [nameOf(ROLES, n?.role), orgLine(n) || (p.status === 'left' && p.school)].filter(Boolean).join(' · ')], [t('导师'), n?.mentor], [t('聘期'), term && [(term.start_on || term.end_on) && during(term), n?.visiting && t('访问'), tj(term.detail)].filter(Boolean).join(' · ')],
       [t('编号'), p.no], [t('加入日期'), p.joined_on && day(p.joined_on)], [t('离开日期'), p.left_on && day(p.left_on)], [t('学历'), p.edu], [t('研究方向'), p.direction],
       [t('本学期逾期'), !!p.term_late && t('{n} 次', { n: p.term_late })], [t('账号'), t(p.account)],
       [t('备注'), p.note], [t('忽略理由'), p.ignore_note], [t('招聘记录'), p.candidate_id && <a className="text-brand hover:underline" href={candHref(p.candidate_id)}>{t('看申请时的资料')}</a>]]} />

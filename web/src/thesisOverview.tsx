@@ -26,7 +26,7 @@ export function ThesisOverviewPage() {
       <option value="">{t('全部')}</option>{ORDER.map((k) => <option key={k} value={k}>{STATUS[k][0]}</option>)}
     </select></label>
     {rows.length === 0 ? <Empty>{t('还没有在读硕士、博士研究生。')}</Empty> : <div className="scroll"><table>
-      <thead><tr><th>{t('姓名')}</th><th>{t('类别')}</th><th>{t('所在课题')}</th><th>{t('毕业论文研究单元')}</th><th>{t('Aldine')}</th><th>{t('最近阶段稿')}</th><th>{t('状态')}</th></tr></thead>
+      <thead><tr><th>{t('姓名')}</th><th>{t('学校身份')}</th><th>{t('所在课题')}</th><th>{t('毕业论文研究单元')}</th><th>{t('Aldine')}</th><th>{t('最近阶段稿')}</th><th>{t('状态')}</th></tr></thead>
       <tbody>{rows.map((r) => <tr key={r.user_id}>
         <td>{r.name}</td>
         <td>{KIND[r.kind] ?? r.kind}</td>

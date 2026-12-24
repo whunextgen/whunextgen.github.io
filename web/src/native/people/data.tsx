@@ -125,6 +125,8 @@ export const personFields = (p?: Base): Field[] => [
   { name: 'direction', label: t('研究方向'), value: p?.direction ?? '', required: false },
   { name: 'note', label: t('备注'), type: 'area', value: p?.note ?? '', required: false }];
 // 没传的会被清空：单子里没有的几格（旧的类别、学校、导师、工作方式）照原值传回去
+// 库里用「 · 」连起来的几样，逐样翻译
+export const tj = (s?: string | null) => (s ?? '').split(' · ').map((x) => t(x)).join(' · ');
 export const personBody = (p: Base, status: string, v: Record<string, string>) => ({ id: p.id, no: v.no || null, name: v.name, kind: p.kind ?? null, status, joined: v.joined || null, left: v.left || p.left_on || null,
   edu: v.edu || null, school: p.school ?? null, direction: v.direction || null, mentor: p.mentor ?? null, note: v.note || null, approver: null, work_mode: p.work_mode ?? null });
 

@@ -5,7 +5,7 @@
 do $$ declare f record; d text; x text; begin
   -- 这些函数里单写的「身份」都指六级
   for f in select p.oid from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('c_unit_ended','coin_salary_tick','dtask_late_take','finmeet_auto_more','finmeet_hr_more','person_card','promote','propose_project','propose_unit',
-      's_council_on_rank','set_rank','set_token_param','set_unit_thesis','site_change_todo','undo_path_task') loop
+      's_council_on_rank','assist_github_tick','set_rank','set_token_param','set_unit_thesis','site_change_todo','undo_path_task') loop
     d := pg_get_functiondef(f.oid); x := regexp_replace(d, '(?<!学校)身份', '级别', 'g');
     x := replace(x, '级别不在六种之内', '级别不在六级之内'); x := replace(x, '交接没办完', '还没办结'); x := replace(x, '及以上级别申请', '及以上申请'); x := replace(x, '及以上级别提出和负责', '及以上提出和负责'); x := replace(x, '及以上级别负责', '及以上负责');
     if x <> d then execute x; end if;

@@ -11,7 +11,7 @@ import { ActHost, NavRow, type ListAct } from '../list';
 import { Blank, Btn, Facts, PaneHead, SectionHead } from '../split';
 import { Records } from './AssessPane';
 import { LEAVE_KIND, askLeaveAct, cancelLeaveAct, registerAct, runLeaveAct } from './personActs';
-import { useRead, type Handover, type Leave, type PersonCard } from './data';
+import { tj, useRead, type Handover, type Leave, type PersonCard } from './data';
 
 interface Exit { id: string; person_id: string; person_name: string; effective_on: string; state: string; handover_to: string | null; handover_to_name: string | null; internal_note: string | null; revision: number }
 interface Item { title: string; href?: string | null }
@@ -44,7 +44,7 @@ export function LeavePane({ me, card, can, why, setAct, reload, back }: { me: Me
     {!last ? <Blank action={start}>{p.status === 'left' ? t('没有离开记录，是直接补录的。') : t('没有在办的离开。')}</Blank> : <>
       {on && <Note className="mb-3" title={next(on, can('decide_center'), p.status === 'left')}>{me.role === 'director' && card.decision && <a className="text-brand hover:underline" href={`#/decide/${card.decision.id}`}>{why('decide_center') && !can('decide_center') ? t('去登记 1v1') : t('去决定')}</a>}{on.problem && t('到期没有办成：{0}', { 0: on.problem })}</Note>}
       <Facts rows={[[t('进度'), p.status === 'left' && last.state === 'approved' ? t('还没办结') : t(last.label)], [t('情形'), LEAVE_KIND[last.kind] ?? t('其他')], [t('离开日期'), day(last.on)], [t('原因'), last.reason], [t('内部说明'), hr && ex?.internal_note], [t('经办'), last.owner],
-        [t('消息接手人'), (hr || ex?.handover_to_name) && <span className="flex flex-wrap items-center gap-2">{ex?.handover_to_name ?? t('没有指定')}{hr && <button type="button" className="text-brand hover:underline" onClick={() => setAct(heir)}>{ex?.handover_to ? t('换人') : t('指定')}</button>}</span>], [t('办结说明'), last.done_note]]} />
+        [t('消息接手人'), (hr || ex?.handover_to_name) && <span className="flex flex-wrap items-center gap-2">{ex?.handover_to_name ?? t('没有指定')}{hr && <button type="button" className="text-brand hover:underline" onClick={() => setAct(heir)}>{ex?.handover_to ? t('换人') : t('指定')}</button>}</span>], [t('办结说明'), last.done_note && t(last.done_note)]]} />
       {['pending', 'approved', 'completed'].includes(last.state) && chk.data && chk.data.rows.length > 0 && <Nine data={chk.data} on={last.on} act={hr && ex && last.state === 'approved' && chk.data.left ? <Btn onClick={() => rpc('hr_action', { kind: 'exit', id: last.id, action: 'verify', payload: {}, revision: ex.revision }).then(() => { all(); notify.ok(t('已办结')); }).catch(notify.err)}>{t('核对并办结')}</Btn> : undefined} />}
       {['pending', 'approved', 'completed'].includes(last.state) && <Handovers me={me} rows={last.handover} exit={last.id} hr={hr && last.state !== 'completed'} users={users} setAct={setAct} reload={all} />}
       {rest.length > 0 && <RestList rows={rest} setAct={setAct} reload={all} />}</>}
@@ -58,7 +58,7 @@ function Nine({ data, on, act }: { data: Check; on: string; act?: ReactNode }) {
   const note = data.left ? (data.open ? t('还有 {n} 样没有收干净', { n: data.open }) : t('都收干净了')) : t('{0} 办理时一起止', { 0: day(on) });
   return <><SectionHead note={note} actions={act}>{t('收回情况')}</SectionHead><Group>{rows.map((r) => <div key={r.key} className="flex min-h-12 items-start gap-3 border-b border-[var(--zz-sep)] px-3.5 py-2.5 last:border-b-0">
     <span className="w-20 shrink-0 text-sub text-muted-foreground">{t(r.label)}</span>
-    <span className="flex min-w-0 flex-1 flex-col gap-x-3 sm:flex-row"><span className="min-w-0 flex-1 text-body">{r.text && <span className="block break-words">{t(r.text)}</span>}{r.items.map((x, i) => (x.href ? <a key={i} className="block break-words hover:text-brand" href={x.href}>{x.title}</a> : <span key={i} className="block break-words">{x.title}</span>))}</span>
+    <span className="flex min-w-0 flex-1 flex-col gap-x-3 sm:flex-row"><span className="min-w-0 flex-1 text-body">{r.text && <span className="block break-words">{tj(r.text)}</span>}{r.items.map((x, i) => (x.href ? <a key={i} className="block break-words hover:text-brand" href={x.href}>{x.title}</a> : <span key={i} className="block break-words">{x.title}</span>))}</span>
     <span className={r.state === 'open' ? 'shrink-0 text-sub font-medium' : 'shrink-0 text-sub text-muted-foreground'}>{r.state === 'open' ? t('还没收') : r.state === 'done' ? (r.end_on ? t('止于 {0}', { 0: day(r.end_on) }) : t('已收')) : ''}</span></span></div>)}</Group></>;
 }
 

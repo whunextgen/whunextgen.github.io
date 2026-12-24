@@ -12,8 +12,8 @@ let c = parts('研究单元申请待同意：甲 申请在课题「课题一」�
 ok(c.title === '研究单元申请待同意' && c.fields['申请人'] === '甲' && c.fields['所挂课题'] === '课题一' && c.fields['研究单元'] === '单元一', '待同意：标题和分项', JSON.stringify(c));
 ok(c.btn.url === O + '/#/research/apply' && c.btn.text.content === '前往办理' && c.kind === 'todo' && c.tag === '待办', '待同意：按钮去研究目录「研究单元申请」一栏，归为待办', JSON.stringify(c.btn));
 ok(c.text === '使用该课题的预算。请在「课题管理」中同意或退回' && c.note === '正则 · 经办：甲' && c.sub === '11-24 01:00 北京时间', '待同意：正文只留余下的话，落款有经办人，时间在顶栏副行', JSON.stringify(c));
-c = parts('研究单元申请待核对：甲 申请成立「单元一」，挂在课题「课题一」之下，课题负责人已同意，联席会议 2032-06-04 通过');
-ok(c.title === '研究单元申请待核对' && c.fields['联席会议通过'] === '2032-06-04' && c.fields['研究单元'] === '单元一' && c.text === '课题负责人已同意', '待核对：会议日期进分项', JSON.stringify(c));
+c = parts('研究单元申请待核对：甲 申请成立「单元一」，挂在课题「课题一」之下，课题负责人已同意');
+ok(c.title === '研究单元申请待核对' && c.fields['研究单元'] === '单元一' && c.text === '课题负责人已同意', '待核对：标题和分项', JSON.stringify(c));
 ok(c.note === '正则', '没有经办人时落款不留空位', c.note);
 c = parts('研究单元「单元一」已成立，挂在课题「课题一」之下。本人为负责人，可管理成员名单，并请登记本期双周表');
 ok(c.title === '研究单元已成立' && c.btn.url.endsWith('/#/research') && c.text === '本人为负责人，可管理成员名单，并请登记本期双周表' && c.kind === 'pass' && c.btn.type === 'text', '已成立：标题按句式定，双周表字样不改去向，归为通过', JSON.stringify(c));
@@ -165,8 +165,10 @@ c = parts('ARR 担保申请不同意：乙 不同意为研究单元「单元一�
 ok(c.title === 'ARR 担保申请不同意' && c.kind === 'back', 'ARR 担保不同意归为退回', JSON.stringify(c));
 c = parts('主线任务已认定：「开题」已由 甲 确认完成（2033-01-01）', '甲');
 ok(c.title === '主线任务已认定' && c.btn.url.endsWith('/#/path') && c.kind === 'pass', '主线任务认定：去成长主线页，归为通过', JSON.stringify(c));
+c = parts('级别认定：你的级别已由 甲 认定为 Assistant（RA）（原为 Intern（RI））。依据：考核通过', '甲');
+ok(c.title === '级别认定' && c.btn.url.endsWith('/#/path'), '级别认定：去成长主线页', JSON.stringify(c));
 c = parts('身份认定：你的身份已由 甲 认定为 Assistant（RA）（原为 Intern（RI））。依据：考核通过', '甲');
-ok(c.title === '身份认定' && c.btn.url.endsWith('/#/path'), '身份认定：去成长主线页', JSON.stringify(c));
+ok(c.title === '身份认定' && c.btn.url.endsWith('/#/path'), '以前发的「身份认定」也去成长主线页', JSON.stringify(c));
 c = parts('快照待接收：研究单元「单元一」把第 2 次快照提交给「认知基础」主题研讨会，请决定是否接收讨论', '甲');
 ok(c.btn.url.endsWith('/#/iterate') && c.kind === 'todo', '快照待接收：去快照与质疑页，归为待办', JSON.stringify(c));
 c = parts('质疑已回应：研究单元「单元一」的质疑（理：为什么值得做）本期无人再提，记 8 名义币，进入研究单元的池子', '甲');

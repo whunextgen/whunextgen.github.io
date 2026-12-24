@@ -16,14 +16,11 @@ const btnRow = (els: any[]) => els.find((x) => x.tag === 'column_set' && x.colum
   ok(!JSON.stringify(main(body)).includes('callback'), '没有凭据时不放回调按钮');
   ok(!JSON.stringify(main({ ...body, act: { kind: 'req_confirm', id: 'not-a-uuid' } }, 'tok-1')).includes('callback'), '对象编号不对的不放');
   ok(!JSON.stringify(main({ ...body, group: true }, 'tok-1')).includes('callback'), '群里的不放'); }
-{ const body = { text: '联席会议会外表决：第 3 号议题「虚构议题」，12-12 10:00 前在正则上投票；需要当面讨论的，可以要求转到下次会议', act: { kind: 'motion_vote', id: ID } };
-  const v = noticeCard(body, O).view;
-  ok(v.kind === 'todo', '表决通知原本归为知会，带动作的改为待办', v.kind);
-  const cols = btnRow(main(body, 'tok-2'))?.columns.map((c: any) => c.elements[0]) ?? [];
-  ok(cols.map((c: any) => c.text.content).join('/') === '同意/反对/弃权/前往查看', '表决卡片：同意、反对、弃权三个回调，另有去页面', cols.map((c: any) => c.text.content).join('/'));
-  ok(cols.slice(0, 3).map((c: any) => c.behaviors[0].value.c).join('/') === 'yes/no/abstain', '三个选项各带自己的值');
-  const d = noticeCard({ ...body, done: '你已投票：反对 · 12-10 10:00', done_tag: '已办' }, O);
-  ok(d.view.tag === '已办' && !JSON.stringify(d.card).includes('callback') && JSON.stringify(d.card).includes('你已投票：反对'), '投完的卡片标已办、写明投了什么、不能再点', JSON.stringify(d.view)); }
+{ const body = { text: '中心负责人已经看过这笔支出：「虚构」900.00 元', act: { kind: 'req_approve', id: ID } };
+  ok(noticeCard({ text: body.text }, O).view.kind === 'fyi' && noticeCard(body, O).view.kind === 'todo', '原本归为知会的，带动作的改为待办');
+  const d = noticeCard({ ...body, done: '你已批准 · 12-10 10:00', done_tag: '已办' }, O);
+  ok(d.view.tag === '已办' && !JSON.stringify(d.card).includes('callback') && JSON.stringify(d.card).includes('你已批准'), '办完的卡片标已办、写明办了什么、不能再点', JSON.stringify(d.view));
+  ok(!Object.hasOwn(CARD_ACTS, 'motion_vote') && !JSON.stringify(main({ ...body, act: { kind: 'motion_vote', id: ID } }, 'tok-2')).includes('callback'), '联席会议已取消，表决卡片不再有回调按钮'); }
 { const body = { text: '学期考核待签署：甲 起草了对 乙 的意见（正常），请在「加入与考核」页签署或修改', act: { kind: 'term_sign', id: ID } };
   const cols = btnRow(main(body, 'tok-3'))?.columns.map((c: any) => c.elements[0]) ?? [];
   ok(cols[0]?.text.content === '签署' && cols[1]?.text.content === '修改', '签署卡片：签署回调、修改去页面');
@@ -31,7 +28,7 @@ const btnRow = (els: any[]) => els.find((x) => x.tag === 'column_set' && x.colum
   ok(btnRow(main(b2, 'tok-4'))?.columns[0].elements[0].text.content === '批准', '待审批卡片：批准');
   const b3 = { text: '研究单元申请待同意：甲 申请在课题「课题一」之下成立「单元一」', act: { kind: 'unit_consent', unit: ID } };
   ok(noticeCard(b3, O).view.btn.url.includes(`/research/apply/${ID}`), '研究单元申请照旧直达那一笔');
-  ok(Object.keys(CARD_ACTS).sort().join(',') === 'motion_vote,req_approve,req_confirm,term_sign,unit_consent', '五类与数据库一致'); }
+  ok(Object.keys(CARD_ACTS).sort().join(',') === 'req_approve,req_confirm,term_sign,unit_consent', '四类与数据库一致'); }
 
 // 二、双周表飞书任务回读
 { const calls: [string, unknown[]][] = [];

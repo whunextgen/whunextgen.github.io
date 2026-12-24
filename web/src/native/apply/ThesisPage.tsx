@@ -26,7 +26,7 @@ export function NativeThesis() {
     <div className="mb-3 w-full md:w-60"><SearchPick required label={t('只看')} value={st} onChange={setSt} options={[['', t('全部')], ...ORDER.map((k): [string, string] => [k, `${STATUS[k]} ${data.rows.filter((r) => r.status === k).length}`])]} /></div>
     {rows.length === 0 ? <Blank action={st ? <Btn onClick={() => setSt('')}>{t('看全部')}</Btn> : <Btn href="#/research">{t('看研究目录')}</Btn>}>{st ? t('没有符合条件的人。') : t('还没有在读硕士、博士研究生。')}</Blank>
       : <DataTable label={t('毕业论文总览')} rows={rows} id={(r) => r.user_id} href={(r) => (r.unit_id ? unitHref(r.unit_id) : undefined)} initial={['st', 'asc']} cols={[
-        { key: 'name', label: t('姓名'), main: true, cell: (r) => r.name, sort: (r) => r.name }, { key: 'kind', label: t('类别'), cell: (r) => KIND[r.kind] ?? r.kind, sort: (r) => r.kind },
+        { key: 'name', label: t('姓名'), main: true, cell: (r) => r.name, sort: (r) => r.name }, { key: 'kind', label: t('学校身份'), cell: (r) => KIND[r.kind] ?? r.kind, sort: (r) => r.kind },
         { key: 'topic', label: t('所在课题'), wrap: true, wide: true, cell: (r) => list(r.topics).join(t('、')) || '—', sort: (r) => list(r.topics).join('') },
         { key: 'unit', label: t('毕业论文研究单元'), wrap: true, cell: unit, sort: (r) => r.unit_name },
         { key: 'ald', label: t('Aldine'), cell: (r) => (r.unit_id ? (r.aldine_bound ? t('已绑定') : t('未绑定')) : '—'), sort: (r) => (r.unit_id ? Number(r.aldine_bound) : null) },
