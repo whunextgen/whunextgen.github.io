@@ -35,7 +35,7 @@ export function SiteContact() {
       {todoContacts.length > 0 && <div className="scroll"><table>
         <thead><tr><th>{t('日期')}</th><th>{t('账号')}</th><th>{t('通讯录变化')}</th><th /></tr></thead>
         <tbody>{todoContacts.map((c) => (
-          <tr key={c.id}><td>{date(c.at)}</td><td>{c.person_id ? <a href={'#/profile/' + c.person_id}>{c.user_name}</a> : c.user_name}</td>
+          <tr key={c.id}><td>{date(c.at)}</td><td>{c.person_id ? <a href={'#/people/' + c.person_id}>{c.user_name}</a> : c.user_name}</td>
             <td>{c.kind === 'left' ? t('已从飞书组织离职或移除') : t('飞书里改名为 {0}', { 0: c.new_name ?? '' })}</td>
             <td className="r"><button className="sm ghost" onClick={() => rpc('contact_change_done', { id: c.id }).then(reload)}>{t('已处理')}</button></td></tr>))}</tbody>
       </table></div>}

@@ -6,7 +6,10 @@ import { routeInfo } from '../main';
 import { researchRoute } from '../nav';
 import { NativeItemPage } from './ItemPage';
 import { NativeTasks } from './tasks/TasksPage';
-import { NativeArrange } from './arrange/ArrangePage';
+import { NativePeople } from './people/PeoplePage';
+import { NativePerson, isPersonPane } from './people/PersonPage';
+import { NativeRecruit } from './people/RecruitPage';
+import { NativeCandidate, isCandPane } from './people/CandidatePage';
 import { NativeDecide } from './decide/DecidePage';
 import { NativeSeminar } from './seminar/SeminarPage';
 import { NativeResearch } from './research/ResearchPage';
@@ -27,11 +30,15 @@ import { NativePromotion } from './promotion/PromotionPage';
 
 // 已改写成原生页面的地址（列在这里，供测试和说明）
 export const NATIVE_PAGES = ['/', '/unit/<编号>', '/account', '/tasks', '/tasks/<任务>', '/requests', '/requests/petty', '/requests/ask', '/req/<申请>', '/petty/<备用金>',
-  '/research', '/topic/<课题>', '/token', '/decide', '/arrange', '/seminar/<组>',
+  '/research', '/topic/<课题>', '/token', '/decide', '/people', '/people/<人>/<段>', '/recruit', '/recruit/<申请人>/<段>', '/seminar/<组>',
   '/s-finance', '/budget-year', '/requests/school', '/funds', '/funds/<项目>', '/resource', '/staff/salary', '/salary', '/iterate', '/outcome', '/agent', '/path', '/apply', '/paper-post', '/promotion'] as const;
 
+// 从 /decide/<编号> 打开一项、点「同意」时地址先回到 /decide，再弹出填写框：这一步不能重装整页，否则填写框跟着没了
+let lastDecide = '';
+const decideKey = (arg: string) => (arg ? (lastDecide = arg) : lastDecide);
+
 export function nativePage(route: string, shell: ShellState): ReactNode | null {
-  const { me, inTopic } = shell;
+  const { me, inTopic, hrNav } = shell;
   const r = routeInfo(route, shell);
   if (r.liveId || r.motionId || r.snapId || r.queryId || r.asmId) return null;
   if (r.semCode) return <NativeSeminar code={r.semCode} />;
@@ -39,14 +46,19 @@ export function nativePage(route: string, shell: ShellState): ReactNode | null {
   if (r.resId || r.cardId || r.fundId) return null;
   if (r.current === '/budget-year') return <FinBudget me={me} year={r.byR?.[1] ?? ''} step={r.byR?.[2] ?? ''} query={r.byR?.[3] ?? ''} />;
   if (r.topicR) return <NativeTopic me={me} id={r.topicR.id} tab={r.topicR.tab} start={r.topicR.year} />;
-  if (r.unitR || r.current === '/profile' || r.current === '/hr/summary' || r.hrR) return null;
+  if (r.unitR) return null;
   if (r.pettyId) return <NativePetty me={me} only={r.pettyId} />;
   if (r.taskId) return <NativeTasks me={me} only={r.taskId} />;
   if (r.itemR && r.current === `/${r.itemR.item}` && FIN_ITEMS.includes(r.itemR.item)) return <FinItemPage me={me} inTopic={inTopic} {...r.itemR} />;
   if (r.itemR && r.current === `/${r.itemR.item}`) return <NativeItemPage me={me} inTopic={inTopic} {...r.itemR} />;
   if (r.current === '/research') return <NativeResearch me={me} {...(researchRoute(route) ?? { tab: 'dir', arg: '' })} />;
-  if (r.current === '/decide') return <NativeDecide key={r.arg} me={me} arg={r.arg} />;
-  if (r.current === '/arrange') return <NativeArrange id={r.arg} />;
+  if (r.current === '/decide') return <NativeDecide key={decideKey(r.arg)} me={me} arg={r.arg} />;
+  if (r.pplR) {
+    const { page, id, tab, query } = r.pplR;
+    if (page === 'people') return id ? <NativePerson key={id} me={me} id={id} pane={isPersonPane(tab) ? tab : ''} /> : <NativePeople me={me} query={query} />;
+    if (id && !['calendar', 'check', 'mine'].includes(id)) return <NativeCandidate key={id} me={me} hrNav={hrNav} id={id} pane={isCandPane(tab) ? tab : ''} />;
+    return <NativeRecruit me={me} hrNav={hrNav} view={id as '' | 'calendar' | 'check' | 'mine'} query={query} />;
+  }
   if (r.current === '/token') return <NativeToken me={me} />;
   if (r.current === '/s-finance') return <FinOverview me={me} />;
   if (r.current === '/iterate') return <NativeIterate me={me} />;

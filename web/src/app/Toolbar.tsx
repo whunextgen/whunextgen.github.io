@@ -221,7 +221,7 @@ function UserMenu({ me, menu, onKeys, mobile }: { me: Me; menu: Page[]; onKeys: 
               : href === '/mine' && mobile ? <DropdownMenuItem key={href} onSelect={() => setMine(true)}><I />{label}</DropdownMenuItem>
               : <DropdownMenuItem key={href} asChild><a href={href}><I />{label}</a></DropdownMenuItem>; })}
             <DropdownMenuItem onSelect={() => setScholar(true)} title={me.scholar_url ?? t('填写本人的谷歌学术主页')}><GraduationCap />{t('学术主页')}</DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => go('/profile/self')} title={t('补充本人资料并同步人员档案')}><UserRound />{t('信息收集')}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => go('/people/me')} title={t('本人的资料、研究单元、考核和经历')}><UserRound />{t('我的档案')}</DropdownMenuItem>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <div className="px-2 pt-1 pb-2" onKeyDown={(e) => e.stopPropagation()}>

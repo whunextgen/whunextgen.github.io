@@ -14,7 +14,7 @@ export function MembersPane({ r, me, all, shares }: { r: Project; me: Me; all: P
   const share = (m: ProjectMember) => shares.find((x) => x.project_id === r.id && x.user_id === m.user_id);
   const role = (m: ProjectMember) => [m.user_id === r.owner_id && t('负责人'), m.rank_label, m.user_id === me.id && t('本人'), !m.linked && t('未登录')].filter(Boolean).join(' · ');
   const part = (m: ProjectMember) => { const s = share(m); return s ? `${num(s.coins).toLocaleString(LOCALE)}${s.share ? ` · ${Math.round(num(s.share) * 100)}%` : ''}` : '—'; };
-  const toArrange = r.can_roster && <Btn href="#/arrange">{t('去安排')}</Btn>;
+  const toArrange = r.can_roster && <Btn href="#/people?show=none">{t('去安排')}</Btn>;
   return <div>
     <PaneHead title={t('成员')} actions={members.length > 0 && toArrange ? toArrange : undefined} />
     {members.length === 0 ? <Blank action={toArrange}>{t('名单暂无成员。')}</Blank> : <DataTable label={t('成员')} rows={members} id={(m) => m.id} cols={[
