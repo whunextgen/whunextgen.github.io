@@ -110,6 +110,9 @@ await as(hr, "select restore_person($1,'回来了')", [B], '2027-03-10');
 eq([(await spans(B, 'rank')).slice(-2), (await spans(B, 'term')).slice(-1)], [[['assistant', '2027-01-10', '2027-03-01'], ['assistant', '2027-03-10', null]], [['on', '2027-03-10', null]]]);
 eq((await at(B, '2027-03-05')).rank, null, '离开的那几天没有级别');
 
+await q("insert into rbac_grant(user_id,role_id,from_date,revoked_at) select $1,id,'2028-01-10','2026-12-24T04:00:00Z' from rbac_role where code='finance'", [b]);
+eq((await as(hr, "select 1 from api.person_span where person_id=$1 and part='post'", [B])).length, 0, '还没生效就收回的岗位不列');
+
 // ---------- 九、登记 ----------
 const R = (await as(hr, 'select person_register($1) id', [{ name: '戊同学', joined_on: '2027-01-05', org: '武汉大学', dept: '某学院', role: 'master', mentor: '某导师', mode: 'online', city: '上海', load: 'part' }]))[0].id;
 eq([await at(R, TODAY), (await one('select kind, no, work_mode, school from person where id=$1', [R]))], [{ org: '武汉大学', dept: '某学院', role: 'master', mentor: '某导师', campus: 'in', mode: 'online', city: '上海', tz: 'Asia/Shanghai', load: 'part', roster: 'on', visiting: null, rank: 'intern' }, { kind: 'master', no: 'Master-001', work_mode: 'online', school: '武汉大学' }]);
