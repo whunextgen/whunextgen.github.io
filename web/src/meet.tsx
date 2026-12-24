@@ -4,6 +4,7 @@ import { ActionDialog, Badge, Empty, Loading, day } from './ui';
 import { t } from './i18n';
 import { SlotGrid, type Slot } from './pages/hr/SlotGrid';
 import { bjAt } from './mainTask';
+import { bothTimes } from './localTime';
 
 // 主线任务逾期后的面谈（0615）：「中心 › 任务 › 面谈」。面谈只是布置人跟进逾期的任务：不计入考勤，不扣名义币。
 // 中心负责人设每周可预约时段（沿用招聘「选择可用时段」的方格，按周显示）；逾期时正则排最早的空闲时段。本人可在期限内改约一次。
@@ -52,10 +53,10 @@ export function MeetPage({ me }: { me: Me }) {
   const mine = data.meets.filter((m) => m.guest_id === me.id).sort((a, b) => String(b.starts_at).localeCompare(String(a.starts_at)));
   const hosting = data.meets.filter((m) => m.host_id === me.id || (director && m.guest_id !== me.id)).sort((a, b) => Number(b.status === 'booked') - Number(a.status === 'booked') || String(a.starts_at).localeCompare(String(b.starts_at)));
   const mySlots = data.slots.filter((s) => s.host_id === me.id);
-  const options = (m: Row) => freeStarts(data.slots.filter((s) => s.host_id === m.host_id), data.busy, { ...set, minutes: m.minutes }, m).map((d): [string, string] => [d.toISOString(), bjAt(d.toISOString())]);
+  const options = (m: Row) => freeStarts(data.slots.filter((s) => s.host_id === m.host_id), data.busy, { ...set, minutes: m.minutes }, m).map((d): [string, string] => [d.toISOString(), bothTimes(d, [m.host_place, m.guest_place])]);
   const table = (rows: Row[], host: boolean) => rows.length === 0 ? <Empty>{host ? t('还没有排定的面谈。') : t('本人没有面谈。')}</Empty> : <div className="scroll"><table>
     <thead><tr><th>{t('时间')}</th><th>{host ? t('成员') : t('与')}</th><th>{t('主线任务')}</th><th>{t('状态')}</th><th /></tr></thead>
-    <tbody>{rows.map((m) => <tr key={m.id}><td>{m.held_on ? day(m.held_on) : <>{bjAt(m.starts_at)} <span className="sub2">{m.minutes} {t('分钟')}{m.rebooked_at ? t(' · 已改约') : ''}</span></>}</td>
+    <tbody>{rows.map((m) => <tr key={m.id}><td>{m.held_on ? day(m.held_on) : <>{bothTimes(m.starts_at, [m.host_place, m.guest_place])} <span className="sub2">{m.minutes} {t('分钟')}{m.rebooked_at ? t(' · 已改约') : ''}</span></>}</td>
       <td>{host ? m.guest_name : m.host_name}</td><td>{m.title ?? (m.held_on ? '1v1' : '—')}{m.task_due_at ? <span className="sub2">{t('{0} 截止', { 0: bjAt(m.task_due_at) })}</span> : null}</td>
       <td><Badge tone={MEET_STATUS[m.status]?.[1]}>{MEET_STATUS[m.status]?.[0]}</Badge>{m.close_note ? <span className="sub2">{m.close_note}</span> : null}</td>
       <td className="r">{!host && m.can_rebook && <button className="sm ghost" onClick={() => setRebook(m)}>{t('改约')}</button>}

@@ -3,11 +3,12 @@ import {useViews} from '../../api';
 import {Loading} from '../../ui';
 import './interview-calendar.css';
 import { t, tn, LOCALE } from '../../i18n';
+import { localTimes, type Place } from '../../localTime';
 
 type Interview = {
  application_id:string; candidate_name:string; direction:string|null;
  round:'first'|'second'; starts_at:string; ends_at:string;
- interviewer:string|null; coordinator:string|null;
+ interviewer:string|null; coordinator:string|null; places?:Place[]|null;
 };
 const dateFormat = new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'});
 const timeFormat = new Intl.DateTimeFormat(LOCALE,{timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
@@ -54,6 +55,7 @@ export function InterviewCalendar(){
       return <article className={'interview-calendar-event '+event.round} key={event.application_id+event.round}>
        <div><b>{event.round==='first'?t('初面'):t('二面')}</b>{overlaps&&<span className="interview-calendar-overlap">{t('时间重叠')}</span>}</div>
        <time dateTime={event.starts_at}>{start<d.start?'00:00':timeFormat.format(start)}–{end>=d.start+day?'24:00':timeFormat.format(end)}</time>
+       {localTimes(event.starts_at,event.places,event.ends_at).map(x=><small key={x}>{x}</small>)}
        <a href={'#/recruit/'+event.application_id+'/interview'}>{event.candidate_name}</a>
        {event.direction&&<small>{event.direction}</small>}
        <small>{[event.interviewer,event.coordinator].filter(Boolean).join(t('、'))}</small>

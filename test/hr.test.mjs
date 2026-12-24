@@ -58,7 +58,10 @@ await q('select log_center_talk($1,app_today())',[dec]);await q('select decide_c
 assert.equal((await q('select status from person where id=$1',[person.id]))[0].status,'left');
 await as('hr');await check('未交接不能办结',async()=>{assert.notEqual((await ex()).state,'completed');await assert.rejects(action('exit',exit,'verify',{},(await ex()).revision),/交接/);});
 await as('j1');await action('handover',hi,'complete',{note:'已交接'});
-await as('hr');if((await ex()).state!=='completed')await action('exit',exit,'verify',{},(await ex()).revision);assert.equal((await ex()).state,'completed');
+await as('hr');// 0728：账号这一样没收干净的也不能办结，写明是哪几件
+await check('账号没收干净不能办结',async()=>{await assert.rejects(action('exit',exit,'verify',{},(await ex()).revision),/账号（.*Aldine/);});
+await q("update leave_action set status='done',done_at=now() where person_id=$1 and status='pending'",[person.id]);await q("update aldine_manual set status='done',done_at=now() where person_id=$1 and status='pending'",[person.id]);
+if((await ex()).state!=='completed')await action('exit',exit,'verify',{},(await ex()).revision);assert.equal((await ex()).state,'completed');
 await as('teacher');
 await check('缺少审批决定不可提交',async()=>{await assert.rejects(action('approval',a.id,'decide',{},a.revision),/版本|已处理|无效/);});
 await as('hr');

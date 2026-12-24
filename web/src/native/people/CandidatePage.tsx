@@ -15,6 +15,8 @@ import { Group, GroupRow, Note } from '../group';
 import { ActHost, Primary, type ListAct } from '../list';
 import { Blank, Btn, Facts, MenuButton, PageScope, PaneHead, SectionHead, SplitView, type MenuAct, type PageInfo, type PaneItem } from '../split';
 import { INTAKE_KINDS, againAct, decideAct, inviteAct, recallAct, rejectAct, submitAct, withdrawnAct, type Tpl, type TplDefault } from './candActs';
+import { bothTimes, type Place } from '../../localTime';
+import { joinFields, planText, termText, type JoinPlan } from './joinPlan';
 import { Events } from './PersonPage';
 import { InterviewWork } from './InterviewWork';
 import { ADVICE, when, type Talent } from './RecruitPage';
@@ -49,7 +51,8 @@ export function NativeCandidate({ me, hrNav, id, pane }: { me: Me; hrNav: HrNav;
   if (!c) return hrNav.recruit || pane === 'interview' ? <div className="mx-auto max-w-[880px] pt-4 pb-8"><InterviewWork me={me} id={id} alone /></div>
     : <div className="mx-auto max-w-[880px] pt-4"><Blank action={<Btn href="#/">{t('回首页')}</Btn>}>{card.note ?? t('没有这位申请人。')}</Blank></div>;
 
-  const edit = can('save_candidate') ? () => setAct({ title: t('修改{0}的资料', { 0: c.name }), submitLabel: t('保存'), fields: candFields(c), run: (v) => rpc('save_candidate', candBody(c.id, v)).then(() => notify.ok(t('已保存'))) }) : undefined;
+  const edit = can('save_candidate') ? () => setAct({ title: t('修改{0}的资料', { 0: c.name }), submitLabel: t('保存'), fields: [...candFields(c), { name: 'city', label: t('现在所在的城市（约面试换算当地时间用）'), value: (c as JoinPlan).city ?? '', required: false }, ...(['hired', 'reject', 'withdrawn'].includes(c.status) ? [] : joinFields(c as JoinPlan))],
+    run: (v) => rpc('save_candidate', candBody(c.id, v)).then(() => saveFill(c, v)).then(() => notify.ok(t('已保存'))) }) : undefined;
   const more = [
     primary?.label !== t('送决定') && can('submit_candidate') && { label: t('不面试，直接送决定'), onClick: submit }, can('不录用') && { label: t('不录用'), onClick: () => setAct(rejectAct(c)) }, can('本人放弃') && { label: t('本人放弃'), onClick: () => setAct(withdrawnAct(c)) },
     can('withdraw_admission') && { label: t('撤回送审'), onClick: () => setAct(recallAct(c)) }, can('重新考虑') && { label: t('重新考虑'), onClick: () => setAct(againAct(c)) }].filter(Boolean) as MenuAct[];
@@ -62,7 +65,7 @@ export function NativeCandidate({ me, hrNav, id, pane }: { me: Me; hrNav: HrNav;
   const about = <>
     <PaneHead title={TITLES['']} actions={(edit || more.length > 0) && actions} />
     {!full && <Note className="mb-3" title={t('你推荐的人')}>{t('这里只有推荐内容和结果。')}</Note>}
-    <Facts rows={[[t('状态'), <Mark key="s" kind="candidate" status={c.status}>{t(c.status_label)}</Mark>], [t('申请类别'), t(c.apply_kind)], [t('学校'), c.origin], [t('学历'), c.edu && t(c.edu)], [t('毕业时间'), c.grad_time], [t('研究方向'), c.direction], [t('意向方向'), c.track && t(c.track)], [t('来源'), c.source],
+    <Facts rows={[[t('状态'), <Mark key="s" kind="candidate" status={c.status}>{t(c.status_label)}</Mark>], [t('申请岗位'), t(c.apply_kind)], [t('学校'), c.origin], [t('现在所在的城市'), (c as JoinPlan).city], [t('学历'), c.edu && t(c.edu)], [t('毕业时间'), c.grad_time], [t('研究方向'), c.direction], [t('意向方向'), c.track && t(c.track)], [t('来源'), c.source],
       [t('邮箱'), c.email], [t('电话'), c.phone], [t('简历'), c.resume_link && <a className="text-brand hover:underline" href={c.resume_link} target="_blank" rel="noreferrer">{t('打开简历')}</a>], [t('简历分'), c.resume_score], [t('登记日期'), day(c.entered_on)], [t('发表与经历'), c.pubs]]} />
     {hr && <Files rows={ex.data?.files ?? []} talent={talent} reload={reload} />}
     {(card.screening?.recommendation || card.screening?.reason || card.screening?.summary) && <><SectionHead>{t('筛选建议')}</SectionHead><Group><GroupRow className="items-start"><span className="min-w-0 flex-1"><b className="block font-medium">{ADVICE[card.screening.recommendation ?? ''] ?? t('没有建议')}</b>
@@ -85,6 +88,13 @@ export function NativeCandidate({ me, hrNav, id, pane }: { me: Me; hrNav: HrNav;
     </PageScope>
   );
 }
+
+// 改资料时这几项有变动才存，清空也算
+const saveFill = (c: JoinPlan & { id: string }, v: Record<string, string>) => {
+  const f = Object.fromEntries(['city', 'join_mode', 'join_load', 'join_city'].filter((k) => k in v && (v[k] ?? '') !== ((c as unknown as Record<string, unknown>)[k] ?? '')).map((k) => [k, v[k]]));
+  return Object.keys(f).length ? rpc('candidate_fill', { id: c.id, fields: f }) : Promise.resolve();
+};
+const far = (x: object) => ((x as { places?: { first: Place[]; second: Place[] } }).places ?? { first: [], second: [] });
 
 const Long = ({ title, text }: { title: string; text: string }) => <><SectionHead>{title}</SectionHead><Group><p className="px-3.5 py-3 text-sub leading-relaxed break-words whitespace-pre-wrap">{text}</p></Group></>;
 
@@ -115,7 +125,7 @@ function Interviews({ me, card, name, talent, canStart, invite, setAct, setLink,
     {hr && waiting && <Note className="mb-3" title={talent!.state === 'invitation_queued' ? t('邀约在排队发送。') : t('等本人选时间。选好后系统通知第一位面试官。')}><span className="mt-2 flex flex-wrap gap-2">
       <Btn onClick={() => setAct({ title: t('重新生成选时间的链接？'), submitLabel: t('重新生成'), hint: t('原来的链接马上失效，要把新链接再给本人一次。'), fields: [], run: () => collect(talent!) })}>{t('重新生成链接')}</Btn>
       {talent!.state === 'invitation_queued' && <Btn onClick={() => setAct({ title: t('取消这封邀约？'), submitLabel: t('取消邀约'), hint: t('链接作废，回到筛选。已在发送的取消不了。'), fields: [], run: () => rpc('hr_talent_action', { action: 'cancel_invitation', id: talent!.id, data: {}, revision: talent!.revision }) })}>{t('取消邀约')}</Btn>}</span></Note>}
-    {list.map((x) => <section key={x.id} className="mb-4"><Facts rows={[[t('进度'), x.closed_at && x.state !== 'rejected' ? t('已关闭') : t(x.label)], [t('方向'), x.direction], [t('经办'), x.owner], [t('面试官'), x.judges?.join(t('、'))], [t('一面'), when(x.first_at)], [t('二面'), when(x.second_at)], [t('二面协调'), x.second_by],
+    {list.map((x) => <section key={x.id} className="mb-4"><Facts rows={[[t('进度'), x.closed_at && x.state !== 'rejected' ? t('已关闭') : t(x.label)], [t('方向'), x.direction], [t('经办'), x.owner], [t('面试官'), x.judges?.join(t('、'))], [t('一面'), bothTimes(x.first_at, far(x).first, when(x.first_at))], [t('二面'), bothTimes(x.second_at, far(x).second, when(x.second_at))], [t('二面协调'), x.second_by],
       [t('结果'), x.result === 'pass' ? t('通过') : x.result === 'fail' ? t('未通过') : ''], [t('二面记录'), x.second_note]]} />
       {!!x.scores?.length && <><SectionHead>{t('一面评分')}</SectionHead><Group>{x.scores.map((s, i) => <GroupRow key={i} className="items-start"><span className="min-w-0 flex-1"><span className="block text-body">{s.by}</span><span className="block text-small text-muted-foreground">{Object.entries(s.dimensions ?? {}).map(([k, v]) => `${t(k)} ${v}`).join(' · ')}</span>{s.reason && <span className="block text-sub whitespace-pre-wrap text-muted-foreground">{s.reason}</span>}</span>
         <b className="text-title font-semibold tabular-nums">{Number(s.overall)}</b></GroupRow>)}</Group></>}</section>)}
@@ -156,7 +166,7 @@ function Decision({ card, can, setAct, submit, me }: { card: CandCard; can: (k: 
     {c.status === 'deciding' && <Note className="mb-3" title={can('decide_center') ? t('等你决定。') : t('已送中心负责人，等决定。')}>{can('decide_center') && d && <span className="mt-2 flex gap-2"><Btn onClick={() => setAct(decideAct(d.id, c, true))}>{t('同意录用')}</Btn><Btn onClick={() => setAct(decideAct(d.id, c, false))}>{t('不录用')}</Btn></span>}</Note>}
     {c.status === 'hired' && <Note className="mb-3" title={t('已录用，档案已建好。')}>{r.person_id && has(me, 'read.people', 'hr.manage') && <span className="mt-2 block"><Btn href={personHref(r.person_id, r.person_status === '待入职' ? 'onboarding' : '')}>{t('看他的档案')}</Btn></span>}</Note>}
     {!j && !['hired', 'reject', 'withdrawn'].includes(c.status) && <Blank action={can('submit_candidate') && <Btn onClick={submit}>{t('送中心负责人决定')}</Btn>}>{can('submit_candidate') ? t('还没有送决定。') : t('还没有送决定，面试通过后再送。')}</Blank>}
-    <Facts rows={[[t('加入类别'), j && t(j.kind_label)], [t('推荐理由'), j?.intro], [t('推荐人'), j?.recommender], [t('送决定'), j && day(j.at)], [t('拟加入'), j?.unit], [t('结论'), ['hired', 'reject', 'withdrawn'].includes(c.status) && <Mark kind="candidate" status={c.status}>{t(c.status_label)}</Mark>], [t('决定人'), r.by], [t('决定日期'), r.at && day(r.at)], [t('说明'), r.note], [t('现在'), r.person_status && t(r.person_status)]]} />
+    <Facts rows={[[t('申请岗位'), j && t(j.kind_label)], [t('推荐理由'), j?.intro], [t('推荐人'), j?.recommender], [t('送决定'), j && day(j.at)], [t('拟加入'), j?.unit], [t('来了以后'), planText(c as JoinPlan)], [t('聘期'), termText(c as JoinPlan)], [t('结论'), ['hired', 'reject', 'withdrawn'].includes(c.status) && <Mark kind="candidate" status={c.status}>{t(c.status_label)}</Mark>], [t('决定人'), r.by], [t('决定日期'), r.at && day(r.at)], [t('说明'), r.note], [t('现在'), r.person_status && t(r.person_status)]]} />
     {ask.length > 0 && <><SectionHead note={card.person_checked ? t('已核对') : t('录用前要核对')}>{t('档案里有同名的人')}</SectionHead><Group>{ask.map((p) => <GroupRow key={p.id}><span className="min-w-0 flex-1"><a className="block text-body hover:text-brand" href={personHref(p.id)}>{p.name}</a><span className="block text-small text-muted-foreground">{[t(p.label), p.school, p.left_on && t('{0} 离开', { 0: day(p.left_on) })].filter(Boolean).join(' · ')}</span></span>
       {p.chosen ? <span className="text-sub text-muted-foreground">{t('是同一个人')}</span> : can('check_candidate_person') && <Btn onClick={() => setAct(same(p))}>{t('是同一个人')}</Btn>}</GroupRow>)}
       {can('check_candidate_person') && !card.person_checked && <GroupRow><span className="flex-1 text-muted-foreground">{t('都不是')}</span><Btn onClick={() => setAct(same())}>{t('不是同一个人')}</Btn></GroupRow>}</Group></>}

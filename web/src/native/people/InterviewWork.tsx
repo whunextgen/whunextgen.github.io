@@ -15,13 +15,16 @@ import { Group, GroupRow, Note } from '../group';
 import { ActHost, NavRow, Primary, type ListAct } from '../list';
 import { Blank, Btn, Facts, MenuButton, SectionHead } from '../split';
 import { when } from './RecruitPage';
+import { bothTimes, localTimes, type Place } from '../../localTime';
 import { candHref, personHref } from './data';
 
 interface Data extends Record<string, unknown[]> { apps: Row[]; users: Row[]; scores: Row[]; approvals: Row[]; templates: Row[]; inbox: Row[]; timeline: Row[]; settings: Row[]; replacement: Row[]; refusals: Row[] }
 interface Do { label: string; act?: ListAct; run?: () => Promise<unknown>; open?: () => void; ghost?: boolean; disabled?: boolean; sub?: string }
 const DIMS = ['准备程度', '专业基础', '研究思路', '沟通表达'];
 const bj = (v: string | number) => new Date(+new Date(v) + 8 * 3600e3).toISOString().slice(0, 16);
-const span = (a: string | null, b: string | null) => (a ? `${when(a)}${b ? `–${bj(b).slice(11)}` : ''}` : '');
+// 北京时间的起止；places 里有钟点不同的城市，把当地时间接在后面
+const span = (a: string | null, b: string | null, places?: Place[]) => (a ? bothTimes(a, places, `${when(a)}${b ? `–${bj(b).slice(11)}` : ''}`, b) : '');
+const placesOf = (a: Row, round: 'first' | 'second') => (a.places?.[round] ?? []) as Place[];
 
 // 现在停在哪一步、等谁
 const waitText = (s: string): string => ({
@@ -47,8 +50,9 @@ export function InterviewWork({ me, id, onDone, alone }: { me: Me; id: string; o
     const time2 = (second: boolean): ListAct => {
       const free = (a.second_slots ?? []) as Row[], first = second ? a.second_start : free[0]?.start, st = first ? bj(first) : bj(Date.now() + 24 * 3600e3).slice(0, 10) + 'T14:00';
       const end = second && a.second_end ? bj(a.second_end).slice(11) : bj(+new Date(`${st}:00+08:00`) + (a.duration ?? 30) * 60e3).slice(11);
-      return { title: second ? t('安排二面时间') : t('确认一面时间'), submitLabel: t('确认时间'), hint: second ? t('线上面试，北京时间。') : t('线上面试，北京时间，{n} 分钟。两位面试官都有空的时间：{0}', { n: a.duration, 0: free.map((x) => span(x.start, x.end)).join(t('；')) || t('没有') }),
+      return { title: second ? t('安排二面时间') : t('确认一面时间'), submitLabel: t('确认时间'), hint: second ? t('线上面试，北京时间。') : t('线上面试，北京时间，{n} 分钟。两位面试官都有空的时间：{0}', { n: a.duration, 0: free.map((x) => span(x.start, x.end, placesOf(a, 'first'))).join(t('；')) || t('没有') }),
         fields: [f('date', t('日期'), { type: 'date', value: st.slice(0, 10) }), f('start', t('开始时间'), { type: 'time', value: st.slice(11) }), ...(second ? [f('end', t('结束时间'), { type: 'time', value: end }), f('note', t('线上会议安排（选填）'), { value: a.second_meeting_note ?? '', required: false })] : [])],
+        extra: (v) => { const far = localTimes(v.date && v.start ? `${v.date}T${v.start}:00+08:00` : null, placesOf(a, second ? 'second' : 'first'), second && v.end ? `${v.date}T${v.end}:00+08:00` : null); return far.length > 0 && <p className="mt-3 text-sub text-muted-foreground" role="status">{t('当地时间：{0}', { 0: far.join(t('；')) })}</p>; },
         run: (v) => { const x = new Date(`${v.date}T${v.start}:00+08:00`), y = second ? new Date(`${v.date}T${v.end}:00+08:00`) : new Date(+x + a.duration * 60e3);
           if (!second && !free.some((z) => +new Date(z.start) <= +x && +new Date(z.end) >= +y)) throw new Error(t('这个时间不在两位面试官都有空的范围里'));
           return call('application', a.id, second ? 'second_schedule' : 'confirm', { start: x.toISOString(), end: y.toISOString(), note: v.note ?? '' }, a.revision); } };
@@ -95,14 +99,14 @@ export function InterviewWork({ me, id, onDone, alone }: { me: Me; id: string; o
   return <>
     {alone && <AloneBar name={app.candidate_name} status={app.closed_at ? t('已关闭') : STATE[app.state]} label={main[0]?.label} onClick={() => fire(main[0])} />}
     <Note title={app.closed_at ? t('这场面试已经关闭。') : waitText(app.state)}>{acts.length > (alone && main.length ? 1 : 0) && <span className="mt-2 flex flex-wrap gap-2">{buttons}</span>}</Note>
-    {alone && <><Facts className="mt-4" rows={[[t('申请类别'), KIND[app.kind]], [t('方向'), app.direction], [t('进组目标'), app.interview_intent === 'lead' ? t('独立牵头项目') : app.interview_intent === 'learn' ? t('先跟随项目学习') : ''], [t('邮箱'), app.email], [t('材料'), /^人才库档案/.test(app.material_ref ?? '') ? '' : app.material_ref],
-      [t('面试官'), [app.judge1_id, app.judge2_id].filter(Boolean).map((x: string) => label(data.users, x)).join(t('、'))], [t('一面'), span(app.confirmed_start, app.confirmed_end)], [t('二面'), span(app.second_start, app.second_end)], [t('二面老师'), app.approver_id && label(data.users, app.approver_id)], [t('二面安排'), app.second_meeting_note]]} />
+    {alone && <><Facts className="mt-4" rows={[[t('申请岗位'), KIND[app.kind]], [t('方向'), app.direction], [t('进组目标'), app.interview_intent === 'lead' ? t('独立牵头项目') : app.interview_intent === 'learn' ? t('先跟随项目学习') : ''], [t('邮箱'), app.email], [t('材料'), /^人才库档案/.test(app.material_ref ?? '') ? '' : app.material_ref],
+      [t('面试官'), [app.judge1_id, app.judge2_id].filter(Boolean).map((x: string) => label(data.users, x)).join(t('、'))], [t('一面'), span(app.confirmed_start, app.confirmed_end, placesOf(app, 'first'))], [t('二面'), span(app.second_start, app.second_end, placesOf(app, 'second'))], [t('二面老师'), app.approver_id && label(data.users, app.approver_id)], [t('二面安排'), app.second_meeting_note]]} />
       {data.scores.some((s) => s.application_id === id) && <><SectionHead note={t('{n} 份', { n: data.scores.filter((s) => s.application_id === id).length })}>{t('一面评分')}</SectionHead><Group>{data.scores.filter((s) => s.application_id === id).map((s) => <GroupRow key={s.id} className="items-start">
         <span className="min-w-0 flex-1"><span className="block text-body">{label(data.users, s.judge_id)}</span><span className="block text-small text-muted-foreground">{Object.entries(s.dimensions ?? {}).map(([k, v]) => `${t(k)} ${v}`).join(' · ')}{Number(s.bonus) > 0 && ` · ${t('加分 {0}', { 0: s.bonus })}`}</span>{s.reason && <span className="block text-sub whitespace-pre-wrap text-muted-foreground">{s.reason}</span>}</span>
         <b className="text-title font-semibold tabular-nums">{Number(s.overall)}</b></GroupRow>)}</Group></>}</>}
     <Waiting key={`${app.id}:${app.revision}`} id={app.id} me={me} />
     {notes.some(([, x]) => x) && <><SectionHead>{t('备注')}</SectionHead><Facts rows={notes} /></>}
-    {slots.some(([, x]) => x?.length) && <><SectionHead>{t('各人选的时间')}</SectionHead><Facts rows={slots.map(([k, x]) => [k, x?.map((s) => span(s.start, s.end)).join('\n')])} /></>}
+    {slots.some(([, x]) => x?.length) && <><SectionHead>{t('各人选的时间')}</SectionHead><Facts rows={slots.map(([k, x]) => [k, x?.map((s) => span(s.start, s.end, placesOf(app, 'first'))).join('\n')])} /></>}
     <SectionHead actions={<Btn onClick={() => setLog(!log)}>{log ? t('收起') : t('看每一步')}</Btn>}>{t('办到哪一步')}</SectionHead>
     {!log ? <Facts rows={[[t('现在'), app.closed_at ? t('已关闭') : STATE[app.state]], [t('最近一次'), (() => { const x = [...data.timeline].filter((e) => e.application_id === app.id).sort((x, y) => String(y.created_at).localeCompare(String(x.created_at)))[0]; return x && `${when(x.created_at)} ${stageDone(x)}`; })()]]} />
       : <Group>{STAGES.map((n) => { const xs = data.timeline.filter((e) => e.application_id === app.id && n.actions.includes(e.action)).sort((x, y) => String(x.created_at).localeCompare(String(y.created_at)));
@@ -137,7 +141,7 @@ export function MyInterviews({ me }: { me: Me }) {
   const mine = data.apps.filter((x) => [x.judge1_id, x.judge2_id, x.second_manager_id, x.approver_id, x.owner_id].includes(me.id)).sort((a, b) => Number(!!a.closed_at) - Number(!!b.closed_at) || String(b.created_at).localeCompare(String(a.created_at)));
   const apply = (x: Row) => rpc('hr_volunteer_interview', { id: x.application_id }).then(() => { reload(); notify.ok(t('已申请')); }).catch(notify.err);
   return <>
-    {mine.length ? <Group>{mine.map((x) => <NavRow key={x.id} strong title={x.candidate_name} sub={[KIND[x.kind], x.direction, x.confirmed_start && !x.second_start ? t('一面 {0}', { 0: when(x.confirmed_start) }) : x.second_start && t('二面 {0}', { 0: when(x.second_start) })].filter(Boolean).join(' · ')} value={x.closed_at ? t('已关闭') : STATE[x.state]} href={candHref(x.id, 'interview')} />)}</Group>
+    {mine.length ? <Group>{mine.map((x) => <NavRow key={x.id} strong title={x.candidate_name} sub={[KIND[x.kind], x.direction, x.confirmed_start && !x.second_start ? t('一面 {0}', { 0: bothTimes(x.confirmed_start, placesOf(x, 'first'), when(x.confirmed_start)) }) : x.second_start && t('二面 {0}', { 0: bothTimes(x.second_start, placesOf(x, 'second'), when(x.second_start)) })].filter(Boolean).join(' · ')} value={x.closed_at ? t('已关闭') : STATE[x.state]} href={candHref(x.id, 'interview')} />)}</Group>
       : <Blank action={<Btn href="#/recruit/calendar">{t('看面试日历')}</Btn>}>{t('没有要你面的。')}</Blank>}
     {data.open.length > 0 && <><SectionHead>{t('可以主动申请的')}</SectionHead><Group>{data.open.map((x) => <GroupRow key={x.application_id}><span className="min-w-0 flex-1"><span className="block">{x.direction}</span><span className="block text-small text-muted-foreground">{x.interview_intent === 'lead' ? t('独立牵头项目') : t('先跟随项目学习')}</span></span>
       <Btn disabled={x.volunteered} onClick={() => apply(x)}>{x.volunteered ? t('已申请') : t('申请当面试官')}</Btn></GroupRow>)}</Group></>}
