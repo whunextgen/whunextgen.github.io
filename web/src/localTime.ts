@@ -24,8 +24,8 @@ export function localTimes(v: At, places: (Place | null | undefined)[] | null | 
   }
   return out;
 }
-// 北京时间和各地时间写成一行；没有别的时区就只有原来那句
-export const bothTimes = (v: At, places: (Place | null | undefined)[] | null | undefined, text?: string, end?: At): string => {
+// 北京时间和各地时间写成一行；没有别的时区就只有原来那句。sep 给换行的，一个城市一行
+export const bothTimes = (v: At, places: (Place | null | undefined)[] | null | undefined, text?: string, end?: At, sep = ' · '): string => {
   const xs = localTimes(v, places, end), bj = text ?? (v == null ? '' : bjAt(new Date(v).toISOString()));
-  return xs.length ? [t('北京 {0}', { 0: bj }), ...xs].join(' · ') : bj;
+  return xs.length ? [t('北京 {0}', { 0: bj }), ...xs].join(sep) : bj;
 };

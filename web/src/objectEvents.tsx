@@ -32,7 +32,7 @@ const EVENT: Record<string, string> = {
   deactivated: t('停用'), registered: t('登记'), interview_scheduled: t('约面试'), interviewer_credited: t('面试官记功'), interviewer_participated: t('面试官参加'),
   interviewer_reassigned: t('换面试官'), result_announced: t('公布结果'), rolled_back: t('回退'), decided: t('决定'), completed: t('完成'),
   executor_assigned: t('指定执行人'), progress_reported: t('报进展'), materials_confirmed: t('材料确认'), minted: t('铸币'), milestone_unlinked: t('解除里程碑'),
-  changed: t('修改'), aldine_linked: t('关联 Aldine'), duty_changed: t('改岗位'), feishu_left: t('离开飞书'), kind_changed: t('改学校身份'), path_done: t('路径完成'),
+  changed: t('修改'), aldine_linked: t('关联 Aldine'), duty_changed: t('改岗位'), feishu_left: t('离开飞书'), kind_changed: t('改类别'), path_done: t('路径完成'),
   pending: t('待确认'), personal_link_sent: t('发个人链接'), profile_changed: t('改档案'), rank_changed: t('改级别'), rescheduled: t('改期'), unscheduled: t('取消排期'),
   advanced: t('推进'), failed: t('失败'), site_live: t('网站上线'), aldine_commented: t('Aldine 批注'), join_asked: t('申请加入'), join_declined: t('谢绝加入'),
   expiring: t('快到期'), perms_changed: t('改权限'), answered: t('答复'), asked: t('提问'), deployed: t('部署'), sent: t('发出'), skipped: t('跳过'),

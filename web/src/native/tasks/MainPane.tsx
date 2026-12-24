@@ -86,7 +86,7 @@ export function MainPane({ me, view }: { me: Me; view: string }) {
           { key: 'done', label: t('完成'), right: true, wide: true, cell: (r) => (r.done_at ? bjAt(r.done_at) : '—'), sort: (r) => r.done_at },
           { key: 'coin', label: t('名义币'), right: true, cell: (r) => (r.coins != null ? Number(r.coins) : '—'), sort: (r) => (r.coins != null ? Number(r.coins) : null) },
         ]} phone={(r) => ({ title: r.title, sub: [r.project_name, notes(r), t('{0} 截止', { 0: bjAt(r.due_at) }), r.coins != null && t('{0} 名义币', { 0: Number(r.coins) })].filter(Boolean).join(' · '), value: state(r) })} />}
-      {downOn && <p className="mt-2 px-1 text-small text-muted-foreground">{t('主线任务和职责的逾期按学期合计：第一次与中心负责人面谈，第二次级别下调一级；Intern 不再下调，改为办理离开。岗位职责不影响级别。')}</p>}
+      {downOn && <p className="mt-2 px-1 text-small text-muted-foreground">{t('主线任务和职责的逾期按学期合计：第一次与中心负责人面谈，第二次级别下调一级；Intern 不再下调，改为办理离开。岗位职责不计入级别。')}</p>}
       {needA && <><SectionHead note={myThesis ? undefined : t('每人标记一个')}>{t('毕业论文研究单元')}</SectionHead>
         {myThesis ? <Group><ActRow title={<a className="hover:underline" href={unitHref(myThesis.id)}>{myThesis.name}</a>} sub={myThesis.need_senior ? t('名单中须有一位博士研究生或博士后，请在「成员」中加入') : myThesis.code} value={UNIT_STATUS[myThesis.unit_status as 'active'] ?? myThesis.unit_status} /></Group>
           : myUnits.length === 0 ? <Blank action={<Btn href={researchHref('apply', 'new')}>{t('申请研究单元')}</Btn>}>{t('还没有研究单元。申请时勾选「作为本人的毕业论文研究单元」。')}</Blank>

@@ -83,7 +83,7 @@ await tick();
 assert.equal(await rank(RS), 'researcher', '第一次不下调'); n++;
 assert.deepEqual((await late(RS)).map((r) => [r.seq, r.action, r.term]), [[1, 'meet', '2026秋']]); n++;
 assert.equal((await one('select count(*)::int c from dmeet where guest_id = $1', [RS])).c, 1, '与中心负责人面谈'); n++;
-assert.ok((await texts(RS)).some((s) => /本学期（2026 年秋季学期）第一次逾期/.test(s) && /再逾期一次，身份将下调一级/.test(s) && /北京时间/.test(s))); n++;
+assert.ok((await texts(RS)).some((s) => /本学期（2026 年秋季学期）第一次逾期/.test(s) && /再逾期一次，级别将下调一级/.test(s) && /北京时间/.test(s))); n++;
 assert.equal((await late(LATE)).length, 0, '长期不在岗的不计'); n++;
 assert.equal((await one('select count(*)::int c from dmeet where guest_id = $1', [LATE])).c, 0, '长期不在岗的不排面谈'); n++;
 let dt = (await call(RS, 'select n, downed, term_label from api.dtask_term where user_id = $1', [RS]))[0];

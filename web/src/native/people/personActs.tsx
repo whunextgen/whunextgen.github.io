@@ -29,7 +29,7 @@ export const joinAct = (p: P): ListAct => ({ title: t('确认{0}入职', { 0: p.
 export const noShowAct = (p: P): ListAct => ({ title: t('{0}没有来入职', { 0: p.name }), submitLabel: t('登记'), hint: t('状态改为已离开，入职清单和没办的待办一起关掉。'),
   fields: [{ name: 'reason', label: t('原因'), type: 'area' }], run: (v) => rpc('drop_onboard', { person: p.id, reason: v.reason }).then(said(t('已登记'))) });
 export const awayAct = (p: P, on: boolean): ListAct => ({ title: on ? t('把{0}标为长期不在岗？', { 0: p.name }) : t('撤销{0}的长期不在岗标记？', { 0: p.name }), submitLabel: on ? t('标记') : t('撤销标记'),
-  hint: on ? t('标着的时候不下达主线任务，已有的任务逾期不下调身份、不排面谈，也不算未安排。') : undefined, fields: [], run: () => rpc('set_person_away', { person: p.id, on }).then(said(t('已修改'))) });
+  hint: on ? t('标着的时候不下达主线任务，已有的任务逾期不下调级别、不排面谈，也不算未安排。') : undefined, fields: [], run: () => rpc('set_person_away', { person: p.id, on }).then(said(t('已修改'))) });
 export const restoreAct = (p: P): ListAct => ({ title: t('恢复{0}在岗', { 0: p.name }), submitLabel: t('恢复在岗'), hint: t('账号重新启用；离开时退出的研究单元不会自动加回来。'),
   fields: [{ name: 'reason', label: t('理由'), type: 'area' }, { name: 'off', label: t('状态'), type: 'radio', options: OFF, value: 'no' }],
   run: (v) => rpc('restore_person', { person: p.id, reason: v.reason, offroll: v.off === 'yes' }).then(said(t('已恢复在岗'))) });

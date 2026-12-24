@@ -1,5 +1,5 @@
 // 成长主线（12-23 铺开）：平时每两周做什么，晋升凭什么成果；交成果申请，中心负责人认定即晋升。
-// 有人员查看权限的人和中心负责人：左边是全中心和各级的人，右边是选中的那个人的主线，在那里认定身份。地址 /path、/path/me、/path/<人员档案>。
+// 有人员查看权限的人和中心负责人：左边是全中心和各级的人，右边是选中的那个人的主线，在那里认定级别。地址 /path、/path/me、/path/<人员档案>。
 import { useState, type ReactNode } from 'react';
 import { rpc, useViews, type Me, type PeoplePick } from '../../api';
 import { day, today, type Field } from '../../ui';

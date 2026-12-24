@@ -129,7 +129,7 @@ export function unitApplyActs(me: Me, users: User[], hosts: Project[]) {
       // 毕业论文研究单元（0614）：新申请可直接标记，每人一个；已有标记的在研究单元主页基本项里改
       ...(u ? [] : [{ name: 'thesis', label: t('作为本人的毕业论文研究单元（在读硕士、博士研究生每人一个，不受成长路径级别和两个研究单元上限的限制；硕士研究生标记的，所挂课题的负责人自动加入名单）'), type: 'check', required: false, value: 'false' } as Field])],
     run: async (v) => {
-      // 毕业论文研究单元（0656）：新申请走 propose_thesis_unit，不受成长路径身份和两个研究单元上限的限制，提交后即标记
+      // 毕业论文研究单元（0656）：新申请走 propose_thesis_unit，不受成长路径级别和两个研究单元上限的限制，提交后即标记
       if (!u && v.thesis === 'true') {
         await rpc('propose_thesis_unit', { parent: v.parent, name: v.name, meeting_on: null, minutes_on: null, note: v.note, members: v.members || null });
         return;

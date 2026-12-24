@@ -43,7 +43,7 @@ const unmark = (uid, unit) => call(uid, 'select set_unit_thesis($1,false) m', [u
 const hasMember = async (unit, uid) => (await q('select 1 from project_member m join person pr on pr.id = m.person_id where m.project_id = $1 and pr.user_id = $2 and m.left_on is null', [unit, uid])).length > 0;
 
 // ---------- 一、Intern 身份的在读硕士 ----------
-await raises(/及以上身份提出和负责/, () => pu(MI, '虚构普通研究单元'));
+await raises(/及以上提出和负责/, () => pu(MI, '虚构普通研究单元'));
 const u1 = (await pt(MI, '虚构多模态检索的鲁棒性分析'))[0].v;
 const r1 = await one('select thesis, thesis_applied, proposed, owner_id, layer from project where id = $1', [u1]);
 assert.equal(r1.thesis, true, '提交后即标记为毕业论文研究单元'); n++;
@@ -60,10 +60,10 @@ assert.equal(r1b.thesis, true, '修改后仍是毕业论文研究单元'); n++;
 assert.ok(await hasMember(u1, T), '修改后默认合作者照旧补上'); n++;
 
 // ---------- 四、标志不外溢：同一会话里的普通申请照旧受身份限制 ----------
-await raises(/及以上身份提出和负责/, () => pu(MI, '虚构普通研究单元乙'));
+await raises(/及以上提出和负责/, () => pu(MI, '虚构普通研究单元乙'));
 
 // ---------- 五（一）、经本入口建立的，身份不够不能取消标记 ----------
-await raises(/须 Assistant 及以上身份负责/, () => unmark(MI, u1));
+await raises(/须 Assistant 及以上负责/, () => unmark(MI, u1));
 assert.equal((await one('select thesis from project where id = $1', [u1])).thesis, true, '没取消成，仍是毕业论文研究单元'); n++;
 // 身份升到 Assistant 以后可以取消（此时它是本人唯一的普通研究单元，不超上限）
 await q("update person set rank = 'assistant' where user_id = $1", [MI]);

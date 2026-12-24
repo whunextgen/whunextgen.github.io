@@ -49,7 +49,7 @@ function AssistRoster({ me, onDone }: { me: Me; onDone: () => void }) {
   const people = director ? data.users.filter((u) => u.active && !on.has(u.id)).sort((a, b) => String(a.name).localeCompare(String(b.name), 'zh')) : [];
   return <section className="card">
     <h3>{t('助理岗名单')} <span className="h3sub">{rows.length} {t('人')}</span></h3>
-    <p className="hint">{t('名单上、GitHub 账号已确认的人进反馈议题轮转。加入名单时还没有已确认账号的，正则下达主线任务「登记 GitHub 账号，进入议题轮转」，自加入起 {h} 小时截止；逾期不影响级别，由正则建议免去助理岗位，中心负责人决定。移出名单即不再分新的议题，手上没完成的由中心负责人改派。', { h: 48 })}</p>
+    <p className="hint">{t('名单上、GitHub 账号已确认的人进反馈议题轮转。加入名单时还没有已确认账号的，正则下达主线任务「登记 GitHub 账号，进入议题轮转」，自加入起 {h} 小时截止；逾期不计入级别，由正则建议免去助理岗位，中心负责人决定。移出名单即不再分新的议题，手上没完成的由中心负责人改派。', { h: 48 })}</p>
     {rows.length === 0 ? <Empty>{t('名单上还没有人。')}</Empty> : <div className="scroll"><table>
       <thead><tr><th>{t('成员')}</th><th>{t('起始')}</th><th>{t('GitHub 账号')}</th><th className="r">{t('未完成议题')}</th>{director && <th />}</tr></thead>
       <tbody>{rows.map((r) => <tr key={r.id}>

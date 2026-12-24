@@ -110,7 +110,7 @@ export function ResourcePage({ me }: { me: Me }) {
       <section className="card wide">
         <h3>{t('公共设备')} <span className="h3sub">{t('中心统一配给博士后、博士、硕士和研究助理个人')}</span></h3>
         <p className="hint">{t('中心公共资源仅此一类，编入中心公共开支预算，申领后直接提交财务岗。')}
-          {eligible ? t('登记的学校身份是{0}，可申领。', { 0: PERSON[me.kind!] }) : me.kind ? t('登记的学校身份是{0}，不在申领范围内，如需设备请在所在研究单元预算中申请。', { 0: PERSON[me.kind] }) : t('本人学校身份尚未登记，请财务岗登记后再申领。')}</p>
+          {eligible ? t('本人登记的学校身份为{0}，可申领。', { 0: PERSON[me.kind!] }) : me.kind ? t('本人登记的学校身份为{0}，不在申领范围内，如需设备请在所在研究单元预算中申请。', { 0: PERSON[me.kind] }) : t('本人的学校身份还没有登记，请财务岗登记后再申领。')}</p>
         {pub.length === 0 ? <Empty>{t('本年度中心公共开支中暂无设备计划。')}</Empty> : (
           <div className="scroll"><table>
             <thead><tr><th>{t('预算行')}</th><th>{t('设备')}</th><th className="r">{t('全年计划')}</th><th className="r">{t('已分发')}</th><th className="r">{t('在途')}</th><th className="r">{t('可申领')}</th></tr></thead>

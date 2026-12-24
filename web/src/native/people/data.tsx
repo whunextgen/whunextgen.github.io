@@ -130,7 +130,7 @@ export const personBody = (p: Base, status: string, v: Record<string, string>) =
 
 // 登记、修改申请人的各项
 export const candFields = (c?: Partial<NonNullable<CandCard['candidate']>>): Field[] => [
-  { name: 'name', label: t('姓名'), value: c?.name ?? '' }, { name: 'apply_kind', label: t('申请类别'), options: APPLY_KINDS.map((k) => [k, t(k)]), value: c?.apply_kind ?? '学硕' },
+  { name: 'name', label: t('姓名'), value: c?.name ?? '' }, { name: 'apply_kind', label: t('申请岗位'), options: APPLY_KINDS.map((k) => [k, t(k)]), value: c?.apply_kind ?? '学硕' },
   { name: 'email', label: t('邮箱'), value: c?.email ?? '', required: false }, { name: 'phone', label: t('电话'), value: c?.phone ?? '', required: false },
   { name: 'origin', label: t('学校、专业'), value: c?.origin ?? '', required: false },
   { name: 'edu', label: t('学历'), options: ['本科', '硕士', '博士', '其他'].map((k) => [k, t(k)]), value: c?.edu ?? '', required: false },

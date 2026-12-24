@@ -894,7 +894,7 @@ await raises('成员不能登记身份', /./, `select set_user_kind($1, 'phd')`,
 await as(U.fin, D7);
 await raises('中心公共开支不能计划接口额度', /拦截：中心公共开支仅统一配置设备。接口额度类资源请编入各研究单元预算/, `select set_line_resource($1, $2, 100)`, [L0, rs]);
 await q(`select set_line_resource($1, $2, 2)`, [L0, stock]);
-await raises('身份只能是规定的几种', /身份仅限教师、博士后、博士、硕士、研究助理、研究实习生或访问学生/, `select set_user_kind($1, 'boss')`, [U.mem2]);
+await raises('身份只能是规定的几种', /学校身份仅限教师、博士后、博士、硕士、研究助理、研究实习生或访问学生/, `select set_user_kind($1, 'boss')`, [U.mem2]);
 await as(U.mem2, D7);
 await raises('身份没登记的不能申领公共设备', /拦截：公共设备仅限博士后、博士、硕士和研究助理申领。学校身份尚未登记的，请先由财务岗登记/, srq, ['asset', null, L0, 1, null, '办公', null, false]);
 await as(U.fin, D7);
@@ -2204,7 +2204,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   const r1 = await one(`select * from api.person where id = $1`, [p1]);
   ok(/^RA-\d{3}$/.test(r1.no) && r1.status === 'active' && r1.user_id === null && r1.has_feishu === false && r1.school === '某大学', '新建档案按类别顺延编号，可以先没有账号');
   await raises('档案不能重名', /同名请加备注区分/, save, rec(null, '档案甲', 'ri', 'active'));
-  await raises('类别只能是规定的几种', /类别仅限/, save, rec(null, '档案乙', 'boss', 'active'));
+  await raises('类别只能是规定的几种', /学校身份仅限/, save, rec(null, '档案乙', 'boss', 'active'));
   await raises('待确认不能手工设置', /只能是在岗、非编或已离开/, save, rec(null, '档案乙', 'ri', 'pending'));
   await raises('编号不能重复', /已被占用/, save, rec(null, '档案乙', 'ri', 'active', r1.no));
   await as(U.mem, D);
@@ -2725,7 +2725,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await as(U.dir, D4);
   // 认定身份
   await raises('依据必填', /写明认定的依据/, `select set_rank($1, 'assistant', ' ')`, [P.mem]);
-  await raises('身份只有六种', /六种之内/, `select set_rank($1, 'master', '误填')`, [P.mem]);
+  await raises('身份只有六种', /六级之内/, `select set_rank($1, 'master', '误填')`, [P.mem]);
   await q(`select set_rank($1, 'assistant', 'RA 考核通过')`, [P.mem]);
   await raises('同一身份不必再认定', /已是/, `select set_rank($1, 'assistant', '再来')`, [P.mem]);
   await as(U.mem, D4);
@@ -2737,7 +2737,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await as(U.mem2, D4);
   eq((await q(`select 1 from api.rank_change`)).length, 0, '别人的身份变动成员看不到');
   await db.exec(`reset role`);
-  ok((await one(`select count(*)::int n from feishu_outbox where target = (select coalesce(feishu_union_id, feishu_open_id) from app_user where id = $1) and payload->>'text' like '身份认定：%'`, [U.mem]).catch(() => ({ n: 1 }))).n >= 1, '认定身份通知本人');
+  ok((await one(`select count(*)::int n from feishu_outbox where target = (select coalesce(feishu_union_id, feishu_open_id) from app_user where id = $1) and payload->>'text' like '级别认定：%'`, [U.mem]).catch(() => ({ n: 1 }))).n >= 1, '认定身份通知本人');
   await db.exec(`set role app_api`);
   await as(null);
 }
@@ -2983,7 +2983,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await as(null, D);
   eq(await val(`select coin_tick() v`), 0, '额度和铸造率未定的，不发不铸');
   await as(U.dir, D);
-  await raises('身份只有六种', /六种之内/, `select set_token_param('salary', '{"master": 10}'::jsonb)`);
+  await raises('身份只有六种', /六级之内/, `select set_token_param('salary', '{"master": 10}'::jsonb)`);
   await q(`select set_token_param('salary', '{"intern": 50, "assistant": 80, "researcher": 120, "rising_star": 120, "pi": null, "director": null}'::jsonb)`);
   await q(`select set_token_param('price', '2'::jsonb)`);
   await q(`select set_token_param('rate', '0.5'::jsonb)`);
