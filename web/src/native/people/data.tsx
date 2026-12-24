@@ -1,12 +1,13 @@
 // 「人员」四页共用：查询、类型、地址和状态的写法。
 // 名单、一个人、申请人、一个申请人都由库里的一个函数一次给全（0724 people_list、person_card、candidate_list、candidate_card），MCP 用的是同一套；
 // 能办什么、办不了的原因看 people_actions，页面不自己判断权限和状态。
+// 学校身份、参与方式、聘期、身份、归属、岗位各带起止日期（0725）：现在是什么读 person_now，每一段读 person_span，换一段和更正见 personActs。
 import { useMemo, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Circle, CircleAlert, CircleCheck, CircleDashed, CircleDot, CircleMinus, CircleSlash, Hourglass, LogOut, MessagesSquare } from 'lucide-react';
 import { cn } from 'cn';
-import { rpcRead } from '../../api';
-import { PERSON } from '../../ui';
+import { rpcRead, viewQuery } from '../../api';
+import { day } from '../../ui';
 import { t } from '../../i18n';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { Field } from '../kit';
@@ -21,9 +22,10 @@ export type PeopleList = ListOf<PersonRow> & { counts: Record<'on' | 'unassigned
 export interface Handover { id: string; title: string; assignee: string | null; assignee_id: string | null; done: boolean; note: string | null }
 export interface Leave { id: string; state: string; label: string; kind: string; on: string; reason: string | null; revision: number; at: string; owner: string | null; problem: string | null; done_note: string | null; handover: Handover[] }
 export interface Event { at: string; category?: string; title: string; detail: string | null; actor: string | null }
+export interface Asset { name: string; unit: string | null; qty: string | number | null; asset_no: string | null; location: string | null; from_on: string | null }
 export interface PersonCard { scope: Scope; note: string | null; mine: boolean;
   person: (Omit<PersonRow, 'units' | 'unassigned' | 'leaving' | 'created_at'> & { name_en: string | null; edu: string | null; mentor: string | null; account: string; note: string | null; ignore_note: string | null; term_late: number | null; candidate_id: string | null }) | null;
-  units: InUnit[]; wish_unit: string | null; unassigned: boolean;
+  units: InUnit[]; wish_unit: string | null; unassigned: boolean; assets?: Asset[] | null;
   onboarding: { id: string; stage: string; done: boolean; closed: boolean; started_at: string; owner: string | null; steps: { key: string; label: string; done: boolean }[] } | null;
   assess: { terms: { id: string; term: string; status: string; conclusion: string | null; label: string | null; goals: string | null; goals_due: string | null; goals_met: boolean | null; decided_at: string | null }[];
     ranks: { at: string; from: string | null; to: string | null; basis: string | null }[]; applies: { id: string; label: string; status: string; applied_at: string; decided_at: string | null }[]; records: { id: string; state: string; period: string | null; conclusion: string | null; at: string }[] };
@@ -60,13 +62,47 @@ export function useCan(kind: 'person' | 'candidate', id: string | undefined) {
   }, [q.data]);   // eslint-disable-line react-hooks/exhaustive-deps
 }
 
-export type PersonPane = '' | 'units' | 'onboarding' | 'assess' | 'leave' | 'events' | 'form';
+// ---------- 现在和经过 ----------
+type Opts = [string, string][];
+export const ROLES: Opts = [['teacher', t('老师')], ['postdoc', t('博后')], ['phd', t('博士')], ['master', t('硕士')], ['undergrad', t('本科')], ['staff', t('在职')]];
+export const CAMPUS: Opts = [['in', t('校内')], ['out', t('校外')]];
+export const MODES: Opts = [['offline', t('线下')], ['online', t('线上')], ['both', t('线上和线下')]];
+export const LOADS: Opts = [['full', t('全职')], ['part', t('兼职')]];
+export const ROSTER: Opts = [['on', t('编内')], ['off', t('非编')]];
+export const nameOf = (o: Opts, k: string | null | undefined) => o.find(([x]) => x === k)?.[1];
+
+export type SpanPart = 'school' | 'mode' | 'term' | 'rank' | 'unit' | 'post';
+export type FillPart = 'school' | 'mode' | 'term';
+export const PARTS: Record<SpanPart, string> = { school: t('学校身份'), mode: t('参与方式'), term: t('聘期'), rank: t('身份'), unit: t('研究单元'), post: t('岗位') };
+export interface Now { person_id: string; org: string | null; dept: string | null; role: string | null; mentor: string | null; campus: 'in' | 'out' | null; mode: string | null; city: string | null; tz: string | null; load: string | null; roster: string | null; visiting: boolean | null; rank: string | null }
+export interface Span { id: string; person_id: string; part: SpanPart; label: string | null; detail: string | null; start_on: string | null; end_on: string | null; voided: boolean; void_note: string | null; replaces: string | null; fields: Record<string, unknown> }
+const dot = (...xs: (string | null | undefined | false)[]) => xs.filter(Boolean).join(' · ');
+export const modeLine = (n?: Now) => dot(nameOf(MODES, n?.mode), nameOf(LOADS, n?.load), n?.city);
+// 「校外 · 线上 · 兼职 · 上海」：没填的不占位；编内是常态，不写
+export const nowLine = (n?: Now) => dot(nameOf(CAMPUS, n?.campus), modeLine(n), n?.roster === 'off' && nameOf(ROSTER, 'off'), n?.visiting && t('访问'));
+export const orgLine = (n?: Now) => [n?.org, n?.dept].filter(Boolean).join(' ');
+export const during = (s: Pick<Span, 'start_on' | 'end_on'>) => (!s.start_on && !s.end_on ? t('起始日不详') : t('{0} 至 {1}', { 0: s.start_on ? day(s.start_on) : t('起始日不详'), 1: s.end_on ? day(s.end_on) : t('今') }));
+export const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(new Date());
+export const isNow = (s: Span, on = today()) => !s.voided && (!s.start_on || s.start_on.slice(0, 10) <= on) && (!s.end_on || s.end_on.slice(0, 10) >= on);
+export const current = (spans: Span[] | undefined, part: SpanPart) => spans?.find((s) => s.part === part && isNow(s));
+
+// 看得到的全部人的现在（名单）
+export function useNow() {
+  const q = useQuery(viewQuery<Now>('person_now'));
+  const by = useMemo(() => q.data && new Map(q.data.map((n) => [n.person_id, n])), [q.data]);
+  return { by, error: q.data ? undefined : q.error, reload: () => { void q.refetch(); } };
+}
+// 各段经过；给了编号只读这一个人的
+export function useSpans(filter: { person_id?: string }, on = true) {
+  const s = useQuery({ ...viewQuery<Span>('person_span', filter), enabled: on });
+  return { spans: s.data, error: s.data ? undefined : s.error, reload: () => { if (on) void s.refetch(); } };
+}
+
+export type PersonPane = '' | 'spans' | 'units' | 'onboarding' | 'assess' | 'leave' | 'events' | 'form';
 export type CandPane = '' | 'interview' | 'mail' | 'decision';
 export const personHref = (id = '', pane: PersonPane = '') => `#/people${id ? `/${id}` : ''}${pane ? `/${pane}` : ''}`;
 export const candHref = (id = '', pane: CandPane = '') => `#/recruit${id ? `/${id}` : ''}${pane ? `/${pane}` : ''}`;
 
-export const KINDS: [string, string][] = [...Object.entries(PERSON), ['external', t('外部人员')]];
-export const WORK_MODES: [string, string][] = [['online', t('线上')], ['offline', t('线下')]];
 export const APPLY_KINDS = ['博士', '直博', '学硕', '专硕', '预推免', '研究助理', '研究实习', '访问学者', '夏令营', '训练营', '其他'];
 export const JOIN_KINDS: [string, string][] = [['phd', t('博士研究生')], ['postdoc', t('博士后')], ['ra', t('研究助理')], ['master', t('硕士研究生')], ['ri', t('研究实习生')], ['visitor', t('访问学生')]];
 export const hit = (q: string, ...xs: (string | null | undefined)[]) => xs.some((x) => x?.toLowerCase().includes(q.trim().toLowerCase()));
@@ -83,18 +119,18 @@ export const PersonMark = ({ p }: { p: Pick<PersonRow, 'status' | 'status_label'
   ? <Mark kind="person" status="leaving">{t('离开办理中')}</Mark>
   : <Mark kind="person" status={p.status}>{p.away_since && p.status !== 'left' ? t('长期不在岗') : t(p.status_label)}</Mark>);
 
-// 登记、修改档案的各项
-export const personFields = (p?: Partial<NonNullable<PersonCard['person']>>): Field[] => [
+// 登记、修改档案的各项。学校身份、参与方式、聘期带起止日期，另有单子，不在这里填
+type Base = Partial<NonNullable<PersonCard['person']>>;
+export const personFields = (p?: Base): Field[] => [
   { name: 'name', label: t('姓名'), value: p?.name ?? '' },
-  { name: 'kind', label: t('类别'), options: KINDS, value: p?.kind ?? '', required: false },
-  { name: 'no', label: t('编号（研究助理、研究实习生、硕士留空则自动顺延）'), value: p?.no ?? '', required: false },
   { name: 'joined', label: t('加入日期'), type: 'date', value: p?.joined_on?.slice(0, 10) ?? '', required: false },
-  { name: 'edu', label: t('学历'), value: p?.edu ?? '', required: false }, { name: 'school', label: t('学校'), value: p?.school ?? '', required: false },
-  { name: 'direction', label: t('研究方向'), value: p?.direction ?? '', required: false }, { name: 'mentor', label: t('导师'), value: p?.mentor ?? '', required: false },
-  { name: 'work_mode', label: t('工作方式'), options: WORK_MODES, value: p?.work_mode ?? '', required: false },
+  { name: 'no', label: t('编号'), value: p?.no ?? '', required: false },
+  { name: 'edu', label: t('学历'), value: p?.edu ?? '', required: false },
+  { name: 'direction', label: t('研究方向'), value: p?.direction ?? '', required: false },
   { name: 'note', label: t('备注'), type: 'area', value: p?.note ?? '', required: false }];
-export const personBody = (id: string | null, status: string, v: Record<string, string>, left: string | null = null) => ({ id, no: v.no || null, name: v.name, kind: v.kind || null, status, joined: v.joined || null, left: v.left || left,
-  edu: v.edu || null, school: v.school || null, direction: v.direction || null, mentor: v.mentor || null, note: v.note || null, approver: null, work_mode: v.work_mode || null });
+// 没传的会被清空：单子里没有的几格（旧的类别、学校、导师、工作方式）照原值传回去
+export const personBody = (p: Base | null, status: string, v: Record<string, string>) => ({ id: p?.id ?? null, no: v.no || null, name: v.name, kind: p?.kind ?? null, status, joined: v.joined || null, left: v.left || p?.left_on || null,
+  edu: v.edu || null, school: p?.school ?? null, direction: v.direction || null, mentor: p?.mentor ?? null, note: v.note || null, approver: null, work_mode: p?.work_mode ?? null });
 
 // 登记、修改申请人的各项
 export const candFields = (c?: Partial<NonNullable<CandCard['candidate']>>): Field[] => [
