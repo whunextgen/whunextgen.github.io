@@ -1,3 +1,4 @@
+import { bjDate } from './bjdate';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {SearchSelect} from './SearchSelect';
 import type { ReqStatus } from './api';
@@ -6,7 +7,7 @@ import { t, LOCALE } from './i18n';
 export const num = (v: string | number | null | undefined) => Number(v ?? 0);
 export const money = (v: string | number | null | undefined) =>
   num(v).toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-export const day = (v: string | null | undefined) => (v ? v.slice(0, 10) : '—');
+export const day = (v: string | null | undefined) => (v ? bjDate(v) : '—');
 export const pct = (a: number, b: number) => (b > 0 ? `${((a / b) * 100).toFixed(1)}%` : '—');
 // 站内锚点（#/guide/glossary、#/iterate/submit 等）：页面渲染完后滚到那一节并短暂高亮。
 // 首次打开时字体、内容还在加载，布局会变，也可能被路由切换时的「回到顶部」盖掉，所以渲染后、字体加载完、页面加载完和稍后几次都再对一下；

@@ -22,7 +22,8 @@ export const motionNo = (m: Motion) => t('第 {seq} 号{0}', { seq: m.seq, 0: m.
 export const motionStatus = (m: Motion) => m.mtype === 'inquiry' ? (m.status === 'effective' ? t('已过问') : t('已撤下')) : ST[m.status][1];
 const tv = (v: string | null) => (v ? new Date(v).toLocaleString(LOCALE, { timeZone: 'Asia/Shanghai', hour12: false, month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—');
 
-export function MotionPage({ id }: { id: string; me: Me }) {
+// inline：在「决定 › 历史决议」右边显示，标题由那一页写
+export function MotionPage({ id, inline }: { id: string; me: Me; inline?: boolean }) {
   const { data, error } = useViews<{ ms: Motion[]; ballot: { motion_id: string; name: string; choice: string }[]; prog: Progress[]; dec: { id: string; from_motion: string | null }[] }>(
     { ms: ['council_motion'], ballot: ['council_ballot', { motion_id: id }], prog: ['motion_progress', { motion_id: id }], dec: ['center_decision'] }, id);
   if (!data) return <Loading error={error} />;
@@ -33,9 +34,11 @@ export function MotionPage({ id }: { id: string; me: Me }) {
   const dec = data.dec.find((x) => x.from_motion === id);
   return (
     <div className="wb">
+      {!inline && <>
       <div className="crumb" style={{ fontSize: 12, color: 'var(--mute)', margin: '14px 0 6px' }}><a href="#/decide/history">{t('历史决议')}</a> › {motionNo(m)}</div>
       <div className="top"><h2>{m.title}</h2></div>
-      <p className="lede">{TYPE[m.mtype]}{m.parent_id && <> {t('· 针对')} <a href={`#/motion/${m.parent_id}`}>{tn('第 {parent_seq} 号「{parent_title}」', { parent_seq: m.parent_seq, parent_title: m.parent_title })}</a></>} · {catLabel(m)} · {t('提案人 {0}', { 0: m.proposer_name ?? t('正则') })} · {day(m.created_at)}
+      </>}
+      <p className="lede">{TYPE[m.mtype]}{m.parent_id && <> {t('· 针对')} <a href={`#/decide/history/${m.parent_id}`}>{tn('第 {parent_seq} 号「{parent_title}」', { parent_seq: m.parent_seq, parent_title: m.parent_title })}</a></>} · {catLabel(m)} · {t('提案人 {0}', { 0: m.proposer_name ?? t('正则') })} · {day(m.created_at)}
         {m.seconder_name ? t(' · {seconder_name} 附议', { seconder_name: m.seconder_name }) : ''}{m.subject_names.length ? t(' · 涉及 {0}（不参加投票）', { 0: m.subject_names.join(t('、')) }) : ''}{m.recused_names.length ? t(' · 回避 {0}', { 0: m.recused_names.join(t('、')) }) : ''}</p>
       <section className="wb-sec"><h3>{t('结果')} <Badge tone={ST[m.status][0]}>{motionStatus(m)}</Badge> {m.effective_at && <span className="h3sub">{t('{0} 生效', { 0: tv(m.effective_at) })}</span>}</h3>
         {m.yes != null && <p>{tn('同意 {yes}，反对 {no}，弃权 {abstain}（可以投票的 {eligible} 人）', { yes: m.yes, no: m.no, abstain: m.abstain, eligible: m.eligible })}</p>}
@@ -53,7 +56,7 @@ export function MotionPage({ id }: { id: string; me: Me }) {
         {m.link && <p><a href={m.link} target="_blank" rel="noreferrer">{t('附件 →')}</a></p>}
         {m.body_prev && <details><summary className="sub2">{t('修正前的文本')}</summary><div style={{ whiteSpace: 'pre-wrap' }}>{m.body_prev}</div></details>}</section>
       {kids.length > 0 && <section className="wb-sec"><h3>{t('修正案与复议')} <span className="h3sub">{kids.length} {t('份')}</span></h3>
-        <ul className="path-hist">{kids.map((k) => <li key={k.id}><a href={`#/motion/${k.id}`}>{motionNo(k)} {k.title}</a> · {k.proposer_name} · {motionStatus(k)}</li>)}</ul></section>}
+        <ul className="path-hist">{kids.map((k) => <li key={k.id}><a href={`#/decide/history/${k.id}`}>{motionNo(k)} {k.title}</a> · {k.proposer_name} · {motionStatus(k)}</li>)}</ul></section>}
     </div>
   );
 }

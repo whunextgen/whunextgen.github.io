@@ -33,10 +33,6 @@ export const NATIVE_PAGES = ['/', '/unit/<编号>', '/account', '/tasks', '/task
   '/research', '/topic/<课题>', '/token', '/decide', '/people', '/people/<人>/<段>', '/recruit', '/recruit/<申请人>/<段>', '/seminar/<组>',
   '/s-finance', '/budget-year', '/requests/school', '/funds', '/funds/<项目>', '/resource', '/staff/salary', '/salary', '/iterate', '/outcome', '/agent', '/path', '/apply', '/paper-post', '/promotion'] as const;
 
-// 从 /decide/<编号> 打开一项、点「同意」时地址先回到 /decide，再弹出填写框：这一步不能重装整页，否则填写框跟着没了
-let lastDecide = '';
-const decideKey = (arg: string) => (arg ? (lastDecide = arg) : lastDecide);
-
 export function nativePage(route: string, shell: ShellState): ReactNode | null {
   const { me, inTopic, hrNav } = shell;
   const r = routeInfo(route, shell);
@@ -52,13 +48,13 @@ export function nativePage(route: string, shell: ShellState): ReactNode | null {
   if (r.itemR && r.current === `/${r.itemR.item}` && FIN_ITEMS.includes(r.itemR.item)) return <FinItemPage me={me} inTopic={inTopic} {...r.itemR} />;
   if (r.itemR && r.current === `/${r.itemR.item}`) return <NativeItemPage me={me} inTopic={inTopic} {...r.itemR} />;
   if (r.current === '/research') return <NativeResearch me={me} {...(researchRoute(route) ?? { tab: 'dir', arg: '' })} />;
-  if (r.current === '/decide') return <NativeDecide key={decideKey(r.arg)} me={me} arg={r.arg} />;
   if (r.pplR) {
     const { page, id, tab, query } = r.pplR;
     if (page === 'people') return id ? <NativePerson key={id} me={me} id={id} pane={isPersonPane(tab) ? tab : ''} /> : <NativePeople me={me} query={query} />;
     if (id && !['calendar', 'check', 'mine'].includes(id)) return <NativeCandidate key={id} me={me} hrNav={hrNav} id={id} pane={isCandPane(tab) ? tab : ''} />;
     return <NativeRecruit me={me} hrNav={hrNav} view={id as '' | 'calendar' | 'check' | 'mine'} query={query} />;
   }
+  if (r.current === '/decide') return <NativeDecide me={me} arg={route.split('?')[0].replace(/^\/decide\/?/, '')} />;
   if (r.current === '/token') return <NativeToken me={me} />;
   if (r.current === '/s-finance') return <FinOverview me={me} />;
   if (r.current === '/iterate') return <NativeIterate me={me} />;
