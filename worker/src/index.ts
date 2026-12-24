@@ -52,7 +52,7 @@ export interface Env {
 export const DEFAULT_SITE = 'https://clain-finance.pages.dev';
 export let SITE = DEFAULT_SITE;
 
-export const VIEWS = new Set(['status_change', 'people_check', 'hr_summary','hr_mail_tpl','hr_interview_opportunity','hr_replacement_option','hr_interview_refusal_balance','hr_interview_trial_stats','hr_invitation_default','hr_interview_calendar','hr_mail_runner_state','hr_mail_job','query_join_ask','hr_pending_work','hr_talent','hr_mail_pending','hr_mail_attachment','hr_navigation','hr_pending_account','hr_interview_load','hr_onboarding','hr_personal_status','hr_recruit_settings','hr_interviewer_direction','hr_direction','hr_directory','hr_profile','hr_group','hr_group_choice','hr_person_unit','hr_timeline', 'hr_roster_source', 'hr_mail','hr_invitation','hr_application', 'hr_score', 'hr_approval', 'hr_people', 'hr_record', 'hr_exit', 'hr_handover', 'hr_inbox', 'hr_event', 'hr_reminder', 'hr_option', 'hr_template', 'name_option', 'name_poll', 'palette_option', 'me', 'users', 'my_todo', 'attend_summary', 'object_events', 'event_queue', 'object_owner', 'card_pick', 'fund_project', 'card_school_subject', 'card_subject_map', 'card_income', 'subject', 'expense_type', 'card', 'cell', 'node', 'cap', 'rule', 'ruling',
+export const VIEWS = new Set(['status_change', 'person_now', 'person_span', 'people_check', 'hr_summary','hr_mail_tpl','hr_interview_opportunity','hr_replacement_option','hr_interview_refusal_balance','hr_interview_trial_stats','hr_invitation_default','hr_interview_calendar','hr_mail_runner_state','hr_mail_job','query_join_ask','hr_pending_work','hr_talent','hr_mail_pending','hr_mail_attachment','hr_navigation','hr_pending_account','hr_interview_load','hr_onboarding','hr_personal_status','hr_recruit_settings','hr_interviewer_direction','hr_direction','hr_directory','hr_profile','hr_group','hr_group_choice','hr_person_unit','hr_timeline', 'hr_roster_source', 'hr_mail','hr_invitation','hr_application', 'hr_score', 'hr_approval', 'hr_people', 'hr_record', 'hr_exit', 'hr_handover', 'hr_inbox', 'hr_event', 'hr_reminder', 'hr_option', 'hr_template', 'name_option', 'name_poll', 'palette_option', 'me', 'users', 'my_todo', 'attend_summary', 'object_events', 'event_queue', 'object_owner', 'card_pick', 'fund_project', 'card_school_subject', 'card_subject_map', 'card_income', 'subject', 'expense_type', 'card', 'cell', 'node', 'cap', 'rule', 'ruling',
   'request', 'request_event', 'procurement_event', 'budget_change', 'fund_event', 'person', 'pay_type', 'staff',
   'payroll_sheet', 'settlement', 'emergency', 'year_actual', 'settle_check',
   'template', 'template_cap', 'user_admin', 'outbox', 'project_tag', 'resource', 'allocation',
@@ -287,6 +287,11 @@ export const RPC: Record<string, [string, string][]> = {
   people_actions: [['kind', 'text'], ['id', 'uuid']],
   leave_action_done: [['id', 'uuid'], ['done', 'boolean'], ['note', 'text']],
   set_handover_receiver: [['person', 'uuid'], ['user', 'uuid']],
+  // 人员各段：换一段用 set，记错了用 fix（原来的留着）。参数名同库里的动作，去掉 p_
+  person_school_set: [['person', 'uuid'], ['start', 'date'], ['org', 'text'], ['dept', 'text'], ['role', 'text'], ['mentor', 'text']],
+  person_mode_set: [['person', 'uuid'], ['start', 'date'], ['mode', 'text'], ['city', 'text'], ['load', 'text']],
+  person_term_set: [['person', 'uuid'], ['start', 'date'], ['end', 'date'], ['roster', 'text'], ['visiting', 'boolean'], ['contract_no', 'text']],
+  person_span_fix: [['part', 'text'], ['id', 'uuid'], ['fields', 'jsonb'], ['note', 'text']],
   save_person_record: [['id', 'uuid'], ['no', 'text'], ['name', 'text'], ['kind', 'text'], ['status', 'text'], ['joined', 'date'], ['left', 'date'],
     ['edu', 'text'], ['school', 'text'], ['direction', 'text'], ['mentor', 'text'], ['note', 'text'], ['approver', 'uuid'], ['work_mode', 'text']],
   link_person: [['person', 'uuid'], ['user', 'uuid']],
@@ -1758,7 +1763,7 @@ export const PERSONAL_GONE = '本人稿件已并入研究单元，请用研究�
 export const GONE_ACTIONS: Record<string, string> = { save_personal_snapshot: PERSONAL_GONE,
   person_leave: '办离开先登记：register_leave（人事登记）或 request_leave（本人提出），中心负责人用 decide_center 确认' };
 // 这些动作的参数名写错时明说，不当成没填
-const PEOPLE_ACTIONS = new Set(['confirm_person', 'link_person', 'ignore_person', 'unignore_person', 'set_person_offroll', 'set_person_away', 'restore_person', 'confirm_onboard', 'drop_onboard', 'request_leave', 'register_leave', 'hr_cancel_exit', 'propose_removal', 'arrange_members', 'move_member', 'save_person_record', 'save_candidate', 'submit_candidate', 'check_candidate_person', 'set_candidate_status', 'withdraw_admission', 'decide_center']);
+const PEOPLE_ACTIONS = new Set(['confirm_person', 'link_person', 'ignore_person', 'unignore_person', 'set_person_offroll', 'set_person_away', 'restore_person', 'confirm_onboard', 'drop_onboard', 'request_leave', 'register_leave', 'hr_cancel_exit', 'propose_removal', 'arrange_members', 'move_member', 'save_person_record', 'person_school_set', 'person_mode_set', 'person_term_set', 'person_span_fix', 'save_candidate', 'submit_candidate', 'check_candidate_person', 'set_candidate_status', 'withdraw_admission', 'decide_center']);
 const PEOPLE_READS = new Set(['people_list', 'person_card', 'candidate_list', 'candidate_card', 'people_actions']);
 export function parseAldineSnapshotForm(f: FormData | null): AldineSnapshotForm | { error: string } {
   if (!f) return { error: '提交的内容不完整' };
