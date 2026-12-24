@@ -261,6 +261,12 @@ select pg_temp.fn_sub('assist_check_tick()', 'v_id := motion_auto(''assist_remov
 select pg_temp.fn_sub('assist_check_tick()', '由正则自动提出本议题。\n不记名表决，过半数同意通过；%s 回避表决，可以到会申辩。表决开始前数据恢复的，自动撤回。表决通过、否决期满后，由中心负责人决定；决定免去的，移出助理岗名单，不再参加议题轮转。', '由正则自动提出。决定前数据恢复的，自动撤回。同意即把 %s 移出助理岗名单，不再参加议题轮转。');
 select pg_temp.fn_sub('assist_check_tick()', E'boss, array[u.user_id]);', 'boss);');
 select pg_temp.fn_sub('assist_check_tick()', '联席会议议题：正则按轮转规则提出「建议免去 %s 的助理岗位」，你可以到会申辩；表决开始前数据恢复的自动撤回', '助理岗位：正则按轮转规则提出「建议免去 %s 的助理岗位」，由中心负责人决定；决定前数据恢复的自动撤回');
+-- 暂停轮转（0667）时自动撤回的那一段：没决定的免岗改到决定里找。没有 0667 的库跳过
+do $$ declare d text := pg_get_functiondef('assist_check_tick()'::regprocedure); begin
+  if position('if assist_paused() then' in d) = 0 then return; end if;
+  perform pg_temp.fn_sub('assist_check_tick()', 'from motion mm where mm.ref_kind = ''assist_removal'' and mm.status in (''proposed'', ''seconded'')', 'from center_decision mm where mm.kind = ''assist_removal'' and mm.status = ''open''');
+  perform pg_temp.fn_sub('assist_check_tick()', 'perform motion_auto_withdraw(''assist_removal'', m.ref_id, null);', 'perform center_close(''assist_removal'', m.ref_id, null, ''withdrawn'');');
+end $$;
 select pg_temp.fn_sub('assist_github_tick()', 'if exists (select 1 from motion m where m.ref_kind in (''assist_removal'', ''post_removal'') and m.ref_id = it.user_id
                and (m.status in (''proposed'', ''seconded'', ''voting'', ''passed'') or (m.status = ''effective'' and m.director_decision is null))) then continue; end if;', 'if exists (select 1 from center_decision m where m.kind in (''assist_removal'', ''post_removal'') and m.ref_id = it.user_id and m.status = ''open'') then continue; end if;');
 select pg_temp.fn_sub('assist_github_tick()', 'v_id := motion_auto(''assist_removal'', it.user_id, null, ''personnel'',', 'v_id := center_submit(''assist_removal'', it.user_id, null,');

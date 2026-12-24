@@ -35,8 +35,8 @@ assert.deepEqual(await own(f2), { owner_id: A, owner_via: 'rotation' });
 await q("update path_param set value = to_jsonb(now() - interval '30 days') where key = 'assist_review_from'");
 await q("update assist_item set started_at = now() - interval '20 days' where issue = 601");
 await call(null, 'select assist_check_tick()');
-const st = async () => (await q("select status, note from motion where ref_kind='assist_removal'"));
-assert.equal((await st()).length, 1); assert.equal((await st())[0].status, 'seconded');
+const st = async () => (await q("select status, note from center_decision where kind='assist_removal'"));
+assert.equal((await st()).length, 1); assert.equal((await st())[0].status, 'open');
 
 await set('true');
 await call(null, 'select assist_check_tick()');
