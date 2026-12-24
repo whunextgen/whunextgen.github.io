@@ -74,7 +74,11 @@ comment on table hr_handover is '离开的交接清单，挂在离开记录上';
 
 -- 谁来登记离开
 create function leave_clerk() returns uuid language sql stable security definer set search_path = public as $$
-  select coalesce(hr_default_handler('hr.manage'), (select id from app_user where active and role = 'director' order by created_at limit 1)) $$;
+  -- 指定了默认经办人的用他；没指定的先找秘书，没有才落到中心负责人
+  select coalesce((select u.id from app_user u where u.active and user_perm(u.id, 'hr.manage')
+      order by (u.id::text = hr_param('hr_default_handler') #>> '{}') desc nulls last, (u.role = 'director'),
+        (select count(*) from hr_work_item w where w.assignee_id = u.id and w.state = 'open'), u.created_at, u.id limit 1),
+    (select id from app_user where active and role = 'director' order by created_at limit 1)) $$;
 
 -- 本人提出离开
 create function request_leave(p_on date, p_reason text) returns uuid language plpgsql security definer set search_path = public as $$
