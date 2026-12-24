@@ -37,7 +37,7 @@ export function DataTable<T>({ rows, cols, id, href, label, initial, phone, phon
         <thead><tr className="border-b border-[var(--zz-sep)]">
           {cols.map((c) => { const on = order?.[0] === c.key; return (
             <th key={c.key} scope="col" aria-sort={on ? (order![1] === 'asc' ? 'ascending' : 'descending') : undefined}
-              className={cn('px-3 py-2 text-small font-medium whitespace-nowrap text-muted-foreground first:pl-3.5', c.right && 'text-right', c.wide && 'hidden @2xl:table-cell')}>
+              className={cn('px-3 py-2 text-small font-medium whitespace-nowrap text-muted-foreground first:pl-3.5', c.right && 'text-right', c.wide && 'hidden @2xl:table-cell', !c.label && 'w-px')}>
               {c.sort ? <button type="button" onClick={() => setOrder([c.key, on && order![1] === 'asc' ? 'desc' : 'asc'])}
                 className={cn('inline-flex items-center gap-1 rounded hover:text-foreground', on && 'text-foreground')}>
                 {c.label}{on && (order![1] === 'asc' ? <ArrowUp aria-hidden className="size-3" /> : <ArrowDown aria-hidden className="size-3" />)}</button> : c.label}
