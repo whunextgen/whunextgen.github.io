@@ -279,8 +279,7 @@ begin
     begin
       execute format('insert into %1$I select * from jsonb_populate_record(null::%1$I, $1) returning id', tb) into nid using b;
     exception when exclusion_violation then raise exception '和前后的一段日期重叠了，先更正相邻的那一段';
-      when check_violation then raise exception '更正后的内容不对：取值不在范围内，或者一项都没有填';
-    end;
+      when check_violation then raise exception '更正后的内容不对：取值不在范围内，或者一项都没有填'; end;
   end if;
   perform set_config('app.span_ctx', '', true);
   perform person_spans_sync(pid);

@@ -8503,6 +8503,7 @@ export const EN: Record<string, string> = {
   "最近一次指派": "Last assigned",
   "轮转池里还没有人：新的反馈由中心负责人兜底。": "The rotation pool is empty: new feedback falls back to the Director.",
   "轮转池是助理岗名单上、GitHub 账号已确认的人。": "The pool is everyone on the assistant roster with a confirmed GitHub account. ",
+  "中心负责人可以在「规则参数」里打开「暂停助理轮转」：暂停期间不派议题、不计时、不提醒、不提出免去助理岗位，新反馈由中心负责人负责；已按期完成的照常发名义币。": "The Director can turn on “Pause assistant rotation” under Rule parameters: while paused, no issues are assigned, timed or reminded, no removal motions are raised, and new feedback goes to the Director. Work already finished on time still earns nominal coins.",
   "助理岗名单在「中心 › 任务 › 轮转」": "The roster is under Center › Tasks › Rotation",
   "助理岗名单在「中心 › 任务 › 轮转」，由中心负责人维护。": "The roster is under Center › Tasks › Rotation and is maintained by the Director.",
   "助理岗名单": "Assistant roster",

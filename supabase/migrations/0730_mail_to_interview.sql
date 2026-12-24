@@ -511,8 +511,7 @@ begin
   if position('candidate_invite' in d) > 0 then return; end if;
   x := regexp_replace(d, '\|\| people_act\(''hr_open_candidate_intake''.*?(\|\| people_act\(''submit_candidate'')', $r$|| people_act('candidate_invite', '约面试', hm, '需要人事的权限（hr.manage）', st = 'new' and c.name <> '未填姓名' and c.email is not null, case when st <> 'new' then lb else '先补上姓名和邮箱' end, jsonb_build_array(idp, people_arg('p_revision', 'integer', true, '版本：' || c.revision), people_arg('p_direction', 'text', true, '面试方向的代号；各方向和面试官用 interview_directions 查，不足两位的不能约'), people_arg('p_kind', 'text', true, '申请岗位：ra、ri、master、intern、phd'), people_arg('p_subject', 'text', false, '信的标题，发信时必填'), people_arg('p_body', 'text', false, '信的正文，先给使用者看过；{{姓名}}、{{时间收集链接}} 会换掉'), people_arg('p_base_url', 'text', true, '正则的网址，不带路径'), people_arg('p_send', 'boolean', false, '真是发信（默认），假是只要链接，自己转给本人')))
       || people_act('candidate_hold', '先放着', rm, '需要招聘的权限（recruit.manage）', st = 'new', lb, jsonb_build_array(idp))
-      || people_act('candidates_drop', '不再考虑（不发信）', dr, '由中心负责人办理', st = 'new', lb, jsonb_build_array(people_arg('p_ids', 'uuid[]', true, '申请人的编号，可以几位一起'), people_arg('p_note', 'text', true, '原因')))
-      \1$r$);
+      || people_act('candidates_drop', '不再考虑（不发信）', dr, '由中心负责人办理', st = 'new', lb, jsonb_build_array(people_arg('p_ids', 'uuid[]', true, '申请人的编号，可以几位一起'), people_arg('p_note', 'text', true, '原因'))) \1$r$);
   if x = d then raise exception '0730：people_actions 找不到要改的地方'; end if;
   execute x;
 end $$;
