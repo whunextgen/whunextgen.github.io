@@ -23,7 +23,7 @@ const DUTY_WHO: Record<string, string> = { intern: t('全体成员'), assistant:
 // 0645：逾期按学期计，第几次、怎么办的
 const downNote = (r: Row) => !r.late_action ? null
   : r.late_action === 'post' ? t('岗位职责 · 本学期第 {0} 次', { 0: r.late_seq })
-  : t('本学期第 {0} 次 · {1}', { 0: r.late_seq, 1: r.late_action === 'down' ? t('身份已下调为 {0}', { 0: RANK_NAME[r.late_to] ?? r.late_to }) : r.late_action === 'leave' ? t('已转办理离开') : t('与中心负责人面谈') });
+  : t('本学期第 {0} 次 · {1}', { 0: r.late_seq, 1: r.late_action === 'down' ? t('级别已下调为 {0}', { 0: RANK_NAME[r.late_to] ?? r.late_to }) : r.late_action === 'leave' ? t('已转办理离开') : t('与中心负责人面谈') });
 const isDuty = (r: Row) => String(r.task_code ?? '').startsWith('duty_') || r.task_code === 'assist_github';
 const kindOf = (r: Row) => (isDuty(r) ? (r.post ? t('岗位职责') : t('职责')) : t('主线'));
 const state = (r: Row) => ITEM_STATUS[r.status]?.[0] ?? r.status;
@@ -71,7 +71,7 @@ export function MainPane({ me, view }: { me: Me; view: string }) {
   const shown = data.items.filter((r) => !who || r.user_id === who);
 
   return <div>
-    <PaneHead title={t('主线')} sub={term ? (term.downed ? t('{0}已逾期 {1} 次，身份已下调一级；本学期此后逾期只安排面谈。', { 0: term.term_label, 1: Number(term.n) })
+    <PaneHead title={t('主线')} sub={term ? (term.downed ? t('{0}已逾期 {1} 次，级别已下调一级；本学期此后逾期只安排面谈。', { 0: term.term_label, 1: Number(term.n) })
       : Number(term.n) >= 1 ? t('{0}已逾期 {1} 次，再逾期一次将下调一级。', { 0: term.term_label, 1: Number(term.n) }) : t('{0}尚无逾期', { 0: term.term_label })) : undefined}
       actions={at === 'set' ? <Btn onClick={() => edit()}>{t('布置主线任务')}</Btn> : undefined} />
     {director && <Segmented className="mb-4 max-md:w-full" value={at} onChange={(k) => go(k ? `#/tasks/main/${k}` : '#/tasks/main', true)} options={[['', t('本人')], ['set', t('布置')], ['people', t('各人')]]} label={t('主线的分段')} />}
@@ -86,7 +86,7 @@ export function MainPane({ me, view }: { me: Me; view: string }) {
           { key: 'done', label: t('完成'), right: true, wide: true, cell: (r) => (r.done_at ? bjAt(r.done_at) : '—'), sort: (r) => r.done_at },
           { key: 'coin', label: t('名义币'), right: true, cell: (r) => (r.coins != null ? Number(r.coins) : '—'), sort: (r) => (r.coins != null ? Number(r.coins) : null) },
         ]} phone={(r) => ({ title: r.title, sub: [r.project_name, notes(r), t('{0} 截止', { 0: bjAt(r.due_at) }), r.coins != null && t('{0} 名义币', { 0: Number(r.coins) })].filter(Boolean).join(' · '), value: state(r) })} />}
-      {downOn && <p className="mt-2 px-1 text-small text-muted-foreground">{t('主线任务和职责的逾期按学期合计：第一次与中心负责人面谈，第二次身份下调一级；Intern 不再下调，改为办理离开。岗位职责不计入身份。')}</p>}
+      {downOn && <p className="mt-2 px-1 text-small text-muted-foreground">{t('主线任务和职责的逾期按学期合计：第一次与中心负责人面谈，第二次级别下调一级；Intern 不再下调，改为办理离开。岗位职责不影响级别。')}</p>}
       {needA && <><SectionHead note={myThesis ? undefined : t('每人标记一个')}>{t('毕业论文研究单元')}</SectionHead>
         {myThesis ? <Group><ActRow title={<a className="hover:underline" href={unitHref(myThesis.id)}>{myThesis.name}</a>} sub={myThesis.need_senior ? t('名单中须有一位博士研究生或博士后，请在「成员」中加入') : myThesis.code} value={UNIT_STATUS[myThesis.unit_status as 'active'] ?? myThesis.unit_status} /></Group>
           : myUnits.length === 0 ? <Blank action={<Btn href={researchHref('apply', 'new')}>{t('申请研究单元')}</Btn>}>{t('还没有研究单元。申请时勾选「作为本人的毕业论文研究单元」。')}</Blank>

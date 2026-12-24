@@ -97,15 +97,15 @@ export function NativeAdmin({ me }: { me: Me }) {
     run: (v) => rpc('grant_role', { user_id: v.user, role_id: v.role, project_id: v.project || null, card_id: v.card || null, from_date: v.from, to_date: v.to || null, note: v.note || null }) });
   const revokeAct = (g: RoleGrant): Act => ({ label: t('收回'), title: t('收回 {user_name} 的「{role_name}」', { user_name: g.user_name, role_name: g.role_name }), danger: true, hint: t('收回后立即失效，记录保留。'),
     fields: [{ name: 'note', label: t('原因（选填）'), required: false }], run: (v) => rpc('revoke_grant', { id: g.id, note: v.note || null }) });
-  const kindAct = (u: User): Act => ({ label: u.kind ? t('修改') : t('登记'), title: t('登记身份：{name}', { name: u.name }),
-    hint: t('身份仅用于一项判断：公共设备面向博士后、博士、硕士和研究助理个人申领。研究单元内的预算、资源和审批均按研究单元负责人确定，与身份无关。'),
-    fields: [{ name: 'kind', label: t('身份（留空即清空）'), options: Object.entries(PERSON), required: false, value: u.kind ?? '' }], run: (v) => rpc('set_user_kind', { user_id: u.id, kind: v.kind || null }) });
+  const kindAct = (u: User): Act => ({ label: u.kind ? t('修改') : t('登记'), title: t('登记学校身份：{name}', { name: u.name }),
+    hint: t('学校身份仅用于一项判断：公共设备面向博士后、博士、硕士和研究助理个人申领。研究单元内的预算、资源和审批均按研究单元负责人确定，与学校身份无关。'),
+    fields: [{ name: 'kind', label: t('学校身份（留空即清空）'), options: Object.entries(PERSON), required: false, value: u.kind ?? '' }], run: (v) => rpc('set_user_kind', { user_id: u.id, kind: v.kind || null }) });
 
   // 各项的名字、条数和工具栏上的新增
   const live = (data?.grants ?? []).filter((g) => g.state === 'active' || g.state === 'upcoming');
   const dir: { head: string; items: [Key, string, number | null][] }[] = !data ? [] : [
     { head: t('经费'), items: [['cards', t('经费卡'), cards.length], ['templates', t('科目模板'), data.templates.length], ['limits', t('紧急通道限额'), data.limits.length]] },
-    { head: t('人员'), items: [...(director ? [['users', t('用户'), data.admin.length] as [Key, string, number]] : []), ['kinds', t('人员身份'), null]] },
+    { head: t('人员'), items: [...(director ? [['users', t('用户'), data.admin.length] as [Key, string, number]] : []), ['kinds', t('学校身份'), null]] },
     ...(seesRbac ? [{ head: t('角色'), items: [['roles', t('角色'), roles.length], ['matrix', t('权限对照表'), null], ['grants', t('授权'), live.length], ['rbaclog', t('授权记录'), null]] as [Key, string, number | null][] }] : []),
     { head: t('飞书'), items: [['outbox', t('飞书通知'), null], ...(me.role === 'director' ? [['feishu', t('飞书'), null] as [Key, string, null]] : [])] },
   ];

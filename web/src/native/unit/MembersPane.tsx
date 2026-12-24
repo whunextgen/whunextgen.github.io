@@ -19,7 +19,7 @@ export function MembersPane({ r, me, all, shares }: { r: Project; me: Me; all: P
     <PaneHead title={t('成员')} actions={members.length > 0 && toArrange ? toArrange : undefined} />
     {members.length === 0 ? <Blank action={toArrange}>{t('名单暂无成员。')}</Blank> : <DataTable label={t('成员')} rows={members} id={(m) => m.id} cols={[
       { key: 'name', label: t('姓名'), main: true, cell: (m) => <span className="inline-flex flex-wrap items-baseline gap-x-2">{m.user_name}<NameTitle userId={m.user_id} /><Legacy><Scholar url={m.scholar_url} /></Legacy></span>, sort: (m) => m.user_name },
-      { key: 'role', label: t('身份'), wrap: true, cell: role, sort: (m) => m.rank_label }, { key: 'on', label: t('加入'), wide: true, cell: (m) => <>{day(m.joined_on)}{m.added_by_name && <span className="block text-small">{m.added_by_name}</span>}</>, sort: (m) => m.joined_on },
+      { key: 'role', label: t('级别'), wrap: true, cell: role, sort: (m) => m.rank_label }, { key: 'on', label: t('加入'), wide: true, cell: (m) => <>{day(m.joined_on)}{m.added_by_name && <span className="block text-small">{m.added_by_name}</span>}</>, sort: (m) => m.joined_on },
       { key: 'hold', label: t('接口额度'), wide: true, right: true, cell: (m) => (m.holding > 0 ? t('{n} 条', { n: m.holding }) : '—'), sort: (m) => m.holding },
       { key: 'share', label: t('池子份额'), right: true, cell: part, sort: (m) => num(share(m)?.coins ?? 0) },
     ]} phoneRow={(m) => <div className="flex min-h-12 items-center gap-3 px-3.5 py-2">

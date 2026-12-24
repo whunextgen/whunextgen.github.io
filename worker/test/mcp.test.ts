@@ -181,7 +181,7 @@ const noRec = await tool(dw, 'call_action', { action: 'add_project_member', args
 ok(noRec.isError && /此人还没有人员档案，请人事先建档/.test(noRec.text), '账号没有档案的报清楚的错', noRec.text);
 const rmOff = await tool(dw, 'call_action', { action: 'remove_project_member', args: { project_id: unitId, person_id: offPerson } });
 ok(!rmOff.isError, '按档案移出名单', rmOff.text);
-ok((await tool(ro, 'read_view', { view: 'selection_roster' })).data.rows.every((r: any) => 'person_id' in r), '双选名单带 person_id');
+ok((await tool(ro, 'read_view', { view: 'selection_roster' })).isError, '双选已撤，接口里读不到双选名单');
 const toks = await tool(rw, 'read_view', { view: 'api_token' });
 const mine = toks.data.rows.find((r: any) => r.name === '可写');
 const rev = await tool(rw, 'call_action', { action: 'revoke_api_token', args: { id: mine.id } });
