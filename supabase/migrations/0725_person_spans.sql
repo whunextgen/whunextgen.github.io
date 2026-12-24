@@ -132,7 +132,7 @@ language sql stable security definer set search_path = public as $$
     union all select g.id, o.id, 'post', l.name, g.note, coalesce(g.from_date, (g.granted_at at time zone 'Asia/Shanghai')::date), least(g.to_date, (g.revoked_at at time zone 'Asia/Shanghai')::date), false, null, null, '{}' from rbac_grant g join rbac_role l on l.id = g.role_id join person o on o.user_id = g.user_id
       where l.code not in ('member','leader','project_owner','project_deputy','cluster','director') and g.project_id is null and g.card_id is null
   ) z join person p on p.id = z.person_id cross join (select people_scope() as sc, app_uid() as me) x
-  where p.status <> 'ignored' and (x.sc = 'all' or p.user_id = x.me) $$;
+  where p.status <> 'ignored' and (x.sc = 'all' or p.user_id = x.me) and coalesce(z.end_on >= z.start_on, true) $$;   -- 还没生效就收回的授权不算一段
 create or replace view api.person_span as select * from person_spans();
 
 -- ---------- 四、动作 ----------
