@@ -9,7 +9,7 @@ import { date } from './shared';
 type Change = { id: string; seq: number; kind: string; obj_id: string; state: string; note: string | null; pr_url: string | null; error: string | null; subject: string | null; created_at: string };
 type Person = { person_id: string; name: string; name_en: string | null; site_person_slug: string | null };
 type Contact = { id: number; at: string; kind: string; user_name: string; old_name: string | null; new_name: string | null; done_at: string | null; person_id: string | null };
-const KIND: Record<string, string> = { person_join: t('加入'), person_rank: t('身份变更'), person_leave: t('离开'), paper_add: t('录用论文') };
+const KIND: Record<string, string> = { person_join: t('加入'), person_rank: t('级别变更'), person_leave: t('离开'), paper_add: t('录用论文') };
 const STATE: Record<string, string> = { waiting: t('等补信息'), queued: t('排队'), pr_open: t('PR 待合并'), merged: t('已合并'), closed: t('PR 已关闭'), failed: t('提交失败'), skipped: t('不用改') };
 
 export function SiteContact() {

@@ -17,10 +17,10 @@ import { RoundStrip, TodayTab, TokenSheet, UnitTasks, targetAct, type CalMark, t
 import { ProgressParts, type UnitProgress } from '../unitProgress';
 
 // 首页：任务面板（0619，中心负责人 2026-12-14 审定第四版概念稿）。自上而下：
-//   一、身份与三种币（头像角标是当前身份，进度条取培养路径的条件）；二、声望（八项属性雷达、本期涨幅、称号、连续全勤）；
+//   一、身份与三种币（头像角标是当前级别，进度条取培养路径的条件）；二、声望（八项属性雷达、本期涨幅、称号、连续全勤）；
 //   三、主线任务（中心负责人布置的，分步、奖励、倒计时、逾期后果）；四、岗位（只给财务岗、人事岗、秘书岗、助理岗：本岗轮到本人的事）；
 //   五、我的课题与研究单元（课题看钱，研究单元看迭代和研究单元任务）；六、任务（今日、本期、副本、学期、悬赏）；七、评价；八、结算（在办的钱，不含工资；代币）；九、今天已完成。
-// 第二轮（0620）：原「我的 › 卡片」撤下，当日三项进「任务 · 今日」，本回合日历在身份一栏下面，份额与投入在「代币」（点三种币打开），见 HomeMore.tsx。
+// 第二轮（0620）：原「我的 › 卡片」撤下，当日三项进「任务 · 今日」，本回合日历在级别一栏下面，份额与投入在「代币」（点三种币打开），见 HomeMore.tsx。
 // 只用现有视图（另加 0619 的本期属性涨幅、课题经费合计两张小视图）；分组、排序、格式都在页面里做。不加定时任务、不轮询。
 // 能当场办的（确认、核对、审批、领取）在卡片上直接办；要填表的从底部弹出原来的表单，办完还在首页。时间一律按北京时间。
 
@@ -339,7 +339,7 @@ export function MyHome({ me, canUse = true, tab: tab0 = 'today' }: { me: Me; can
   const sec = (cls: string, title: string, small: ReactNode, body: ReactNode, link?: ReactNode) =>
     <section className={`hp-sec ${cls}`}><div className="hp-sh"><h2>{title}</h2>{small && <small>{small}</small>}{link}</div>{body}</section>;
 
-  // 声望：窄屏在身份下面；宽屏放进身份一栏的右边（概念稿）
+  // 声望：窄屏在身份下面；宽屏放进级别一栏的右边（概念稿）
   const repSec = sec('o2', t('声望'), t('八项属性 · 只给本人 · 只增不减'), <div className="hp-card hp-rep">
           {attr ? <div className="rb"><Radar vals={vals} />
             <div className="attrs">{([[t('文章 · 回应质疑所得'), 0], [t('德行 · 嘉许与守时'), 4]] as const).map(([cap, o]) => <div className="ag" key={o}><small>{cap}</small>

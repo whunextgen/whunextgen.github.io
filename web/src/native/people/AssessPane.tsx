@@ -22,7 +22,7 @@ export function AssessPane({ me, card, setAct, reload, back }: { me: Me; card: P
     <SectionHead>{t('学期考核')}</SectionHead>
     {a.terms.length ? <Group>{a.terms.map((x) => <div key={x.id} className="border-b border-[var(--zz-sep)] px-3.5 py-2.5 last:border-b-0"><span className="flex gap-3 text-body"><span className="flex-1">{x.term}</span><span className="text-sub text-muted-foreground">{x.label ? t(x.label) : t('进行中')}</span></span>
       {x.goals && <span className="block text-small whitespace-pre-wrap text-muted-foreground">{x.goals}{x.goals_due && t('（{0} 前）', { 0: day(x.goals_due) })}</span>}</div>)}</Group> : <Blank>{t('还没有学期考核。')}</Blank>}
-    {a.ranks.length > 0 && <><SectionHead>{t('身份变动')}</SectionHead><Group>{a.ranks.map((r, i) => <NavRow key={i} title={[r.from, r.to].filter(Boolean).join(' → ')} sub={r.basis} value={day(r.at)} />)}</Group></>}
+    {a.ranks.length > 0 && <><SectionHead>{t('级别变动')}</SectionHead><Group>{a.ranks.map((r, i) => <NavRow key={i} title={[r.from, r.to].filter(Boolean).join(' → ')} sub={r.basis} value={day(r.at)} />)}</Group></>}
     {a.applies.length > 0 && <><SectionHead>{t('晋升申请')}</SectionHead><Group>{a.applies.map((r) => <NavRow key={r.id} title={t(r.label)} sub={t('{0} 申请', { 0: day(r.applied_at) })} value={ASSESS[r.status] ?? r.status} href={`#/assessment/${r.id}`} />)}</Group></>}
     <Records me={me} pid={p.id} name={p.name} hr={hr} setAct={setAct} reload={reload} />
   </>;

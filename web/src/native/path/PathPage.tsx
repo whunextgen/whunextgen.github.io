@@ -1,5 +1,5 @@
 // 成长主线（12-23 铺开）：平时每两周做什么，晋升凭什么成果；交成果申请，中心负责人认定即晋升。
-// 有人员查看权限的人和中心负责人：左边是全中心和各级的人，右边是选中的那个人的主线，在那里认定身份。地址 /path、/path/me、/path/<人员档案>。
+// 有人员查看权限的人和中心负责人：左边是全中心和各级的人，右边是选中的那个人的主线，在那里认定级别。地址 /path、/path/me、/path/<人员档案>。
 import { useState, type ReactNode } from 'react';
 import { rpc, useViews, type Me, type PeoplePick } from '../../api';
 import { day, today, type Field } from '../../ui';
@@ -72,7 +72,7 @@ function Track({ p, tasks, routine, ready, past, changes, asm, onPosition }: { o
 function PersonPane({ p, tasks, changes, asm, onRank }: { p: PathPerson; tasks: PathTask[]; changes: RankChange[]; asm: Assessment[]; onRank?: () => void }) {
   const { data, error } = useViews<{ routine: Routine[]; ready: Ready[]; past: Past[] }>({ routine: ['path_routine', { person_id: p.person_id }], ready: ['path_ready', { person_id: p.person_id }], past: ['path_history', { person_id: p.person_id }] }, p.person_id);
   return <div>
-    <PaneHead title={p.person_name} sub={[p.rank_label, p.no, p.rank_since && t('{0} 认定', { 0: day(p.rank_since) }), !p.user_id && t('尚未登录')].filter(Boolean).join(' · ')} actions={onRank && <Btn onClick={onRank}>{t('认定身份')}</Btn>} />
+    <PaneHead title={p.person_name} sub={[p.rank_label, p.no, p.rank_since && t('{0} 认定', { 0: day(p.rank_since) }), !p.user_id && t('尚未登录')].filter(Boolean).join(' · ')} actions={onRank && <Btn onClick={onRank}>{t('认定级别')}</Btn>} />
     {!data ? <Loading error={error} rows={4} /> : <Track p={p} tasks={tasks} routine={data.routine} ready={data.ready[0]} past={data.past} changes={changes} asm={asm} />}
   </div>;
 }
@@ -102,8 +102,8 @@ export function NativePath({ me, route }: { me: Me; route: string }) {
   if (!data) return <Loading error={error} />;
   const changesOf = (id: string) => data.changes.filter((c) => c.person_id === id), asmOf = (id: string) => data.asm.filter((a) => a.person_id === id);
   const people = [...data.pick].sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((p): [string, string] => [p.id, p.name]);
-  const rankAct = (p: PathPerson): Act => ({ title: t('认定身份：{person_name}', { person_name: p.person_name }), label: t('认定'), hint: t('当前为 {rank_label}。升降都记一条，写明依据，并通知本人。', { rank_label: p.rank_label }),
-    fields: [{ name: 'rank', label: t('身份'), options: [...RANKS].reverse().filter(([k]) => k !== p.rank) }, { name: 'basis', label: t('依据'), type: 'area', value: '' }],
+  const rankAct = (p: PathPerson): Act => ({ title: t('认定级别：{person_name}', { person_name: p.person_name }), label: t('认定'), hint: t('当前为 {rank_label}。升降都记一条，写明依据，并通知本人。', { rank_label: p.rank_label }),
+    fields: [{ name: 'rank', label: t('级别'), options: [...RANKS].reverse().filter(([k]) => k !== p.rank) }, { name: 'basis', label: t('依据'), type: 'area', value: '' }],
     run: (v) => rpc('set_rank', { person: p.person_id, rank: v.rank, basis: v.basis }) });
   const merit: Act = { title: t('确认一项德行'), label: t('确认'), hint: t('组织和主持中心活动记亨，承担中心的公共事务记利'),
     fields: [{ name: 'user', label: t('成员'), options: people }, { name: 'virtue', label: t('记入'), options: [['heng', t('亨 · 组织和主持中心活动')], ['li', t('利 · 承担中心的公共事务')]] },

@@ -63,7 +63,7 @@
 - [资源岗手册](https://ucnbt9604qtb.feishu.cn/wiki/OyTPwdwu5iUp2TkuvB7cJ51BnEh)：资源调配、资产盘点、申领的批示批准与分发、密钥与回收、年末盘点。
 - [人事岗手册](https://ucnbt9604qtb.feishu.cn/wiki/PtuswXnNRibckwkHPricbv3Ynzg)：名单、招聘、确认在岗和入职、办理离开、人员经费、讲座出勤。
 - [中心助理手册](https://ucnbt9604qtb.feishu.cn/wiki/NXoCw5w2wi7F52ko0SCc7bTGnHg)：财务人事会议记交办事项、学期考核发起、平行投稿报备受理。
-- [中心负责人手册](https://ucnbt9604qtb.feishu.cn/wiki/JfEgwuv9Vi0fWukcVvAcZfwMnJc)：决定、特批、加入名额、身份认定、年度预算批准与控制、超预算审批、设置（权限）、群通知记录。
+- [中心负责人手册](https://ucnbt9604qtb.feishu.cn/wiki/JfEgwuv9Vi0fWukcVvAcZfwMnJc)：决定、特批、加入名额、级别认定、年度预算批准与控制、超预算审批、设置（权限）、群通知记录。
 
 ## 维护
 

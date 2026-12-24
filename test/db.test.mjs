@@ -894,7 +894,7 @@ await raises('成员不能登记身份', /./, `select set_user_kind($1, 'phd')`,
 await as(U.fin, D7);
 await raises('中心公共开支不能计划接口额度', /拦截：中心公共开支仅统一配置设备。接口额度类资源请编入各研究单元预算/, `select set_line_resource($1, $2, 100)`, [L0, rs]);
 await q(`select set_line_resource($1, $2, 2)`, [L0, stock]);
-await raises('身份只能是规定的几种', /身份仅限教师、博士后、博士、硕士、研究助理、研究实习生或访问学生/, `select set_user_kind($1, 'boss')`, [U.mem2]);
+await raises('身份只能是规定的几种', /学校身份仅限教师、博士后、博士、硕士、研究助理、研究实习生或访问学生/, `select set_user_kind($1, 'boss')`, [U.mem2]);
 await as(U.mem2, D7);
 await raises('身份没登记的不能申领公共设备', /拦截：公共设备仅限博士后、博士、硕士和研究助理申领。学校身份尚未登记的，请先由财务岗登记/, srq, ['asset', null, L0, 1, null, '办公', null, false]);
 await as(U.fin, D7);
@@ -2737,7 +2737,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await as(U.mem2, D4);
   eq((await q(`select 1 from api.rank_change`)).length, 0, '别人的身份变动成员看不到');
   await db.exec(`reset role`);
-  ok((await one(`select count(*)::int n from feishu_outbox where target = (select coalesce(feishu_union_id, feishu_open_id) from app_user where id = $1) and payload->>'text' like '身份认定：%'`, [U.mem]).catch(() => ({ n: 1 }))).n >= 1, '认定身份通知本人');
+  ok((await one(`select count(*)::int n from feishu_outbox where target = (select coalesce(feishu_union_id, feishu_open_id) from app_user where id = $1) and payload->>'text' like '级别认定：%'`, [U.mem]).catch(() => ({ n: 1 }))).n >= 1, '认定身份通知本人');
   await db.exec(`set role app_api`);
   await as(null);
 }

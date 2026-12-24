@@ -16,7 +16,7 @@ const RANK_NAME: Record<string, string> = { intern: 'Intern', assistant: 'Assist
 // 0645：逾期按学期计，第几次、怎么办的
 const downNote = (r: Row) => !r.late_action ? null
   : r.late_action === 'post' ? t('岗位职责 · 本学期第 {0} 次', { 0: r.late_seq })
-  : t('本学期第 {0} 次 · {1}', { 0: r.late_seq, 1: r.late_action === 'down' ? t('身份已下调为 {0}', { 0: RANK_NAME[r.late_to] ?? r.late_to }) : r.late_action === 'leave' ? t('已转办理离开') : t('与中心负责人面谈') });
+  : t('本学期第 {0} 次 · {1}', { 0: r.late_seq, 1: r.late_action === 'down' ? t('级别已下调为 {0}', { 0: RANK_NAME[r.late_to] ?? r.late_to }) : r.late_action === 'leave' ? t('已转办理离开') : t('与中心负责人面谈') });
 const bjDay = (x: string) => new Date(x).toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' }).slice(5);
 // 助理岗的「登记 GitHub 账号，进入议题轮转」（0651，code assist_github，post = assist）同样是岗位职责
 const isDuty = (r: Row) => String(r.task_code ?? '').startsWith('duty_') || r.task_code === 'assist_github';
@@ -25,9 +25,9 @@ const DUTY_WHO: Record<string, string> = { intern: t('全体成员'), assistant:
 // 本学期逾期的次数（0645）：一行正式说明
 export function TermLate({ n, downed, termLabel, on }: { n: number; downed: boolean; termLabel: string; on: boolean }) {
   if (!on) return null;
-  const text = downed ? t('{0}已逾期 {1} 次，身份已下调一级；本学期此后逾期只安排面谈。', { 0: termLabel, 1: n })
+  const text = downed ? t('{0}已逾期 {1} 次，级别已下调一级；本学期此后逾期只安排面谈。', { 0: termLabel, 1: n })
     : n >= 1 ? t('{0}已逾期 {1} 次，再逾期一次将下调一级。', { 0: termLabel, 1: n })
-    : t('{0}尚无逾期。同一学期第一次逾期与中心负责人面谈，第二次身份下调一级。', { 0: termLabel });
+    : t('{0}尚无逾期。同一学期第一次逾期与中心负责人面谈，第二次级别下调一级。', { 0: termLabel });
   return <p className="term-late" data-n={n} role="status">{text}</p>;
 }
 export const ITEM_STATUS: Record<string, [string, string]> = {
@@ -70,7 +70,7 @@ export function MainTaskPage({ me }: { me: Me }) {
   const switchOn = data.tasks.some((x) => x.switch_on);
   const downOn = data.tasks.some((x) => x.down_on);
   const myTerm = data.term.find((x) => x.user_id === me.id);
-  const DOWN = t('按培养路径第二十四条，主线任务和职责的逾期按人按学期合计：第一次与中心负责人面谈，第二次身份下调一级；Intern 不再下调，改为办理离开。同一学期已下调的，此后逾期只安排面谈。岗位职责不计入身份。已登记的成果、名义币、实际币和属性不受影响。');
+  const DOWN = t('按培养路径第二十四条，主线任务和职责的逾期按人按学期合计：第一次与中心负责人面谈，第二次级别下调一级；Intern 不再下调，改为办理离开。同一学期已下调的，此后逾期只安排面谈。岗位职责不计入级别。已登记的成果、名义币、实际币和属性不受影响。');
   const plain = data.tasks.filter((x) => !String(x.code ?? '').startsWith('duty_'));
   const duties = data.tasks.filter((x) => String(x.code ?? '').startsWith('duty_'));
   const confirm = (r: Row, v: boolean) => rpc('dtask_confirm', { item: r.id, done: v }).then(reload, (e) => setMsg((e as Error).message));
@@ -99,7 +99,7 @@ export function MainTaskPage({ me }: { me: Me }) {
       <p className="hint">{t('主线任务由中心负责人布置，依据培养路径第八、九条：毕业要求对应主线，本人的主线稿件挂在一个课题之下，由该课题的负责人指导，每两周一次快照。完成与否由正则自动判定，按期完成的计名义币。')}</p>
       {myTerm && <TermLate n={Number(myTerm.n)} downed={!!myTerm.downed} termLabel={myTerm.term_label} on={!!myTerm.on} />}
       <p className="hint">{downOn ? DOWN : t('逾期的，由布置人约一次面谈跟进，不计入考勤，不扣名义币。')}</p>
-      {mine.some((r) => r.task_code === 'assist_github') && <p className="hint">{t('助理岗的「登记 GitHub 账号，进入议题轮转」是岗位职责：在「轮转」一栏填写账号，确认即完成；逾期不计入身份，由正则建议免去助理岗位，中心负责人决定。')}</p>}
+      {mine.some((r) => r.task_code === 'assist_github') && <p className="hint">{t('助理岗的「登记 GitHub 账号，进入议题轮转」是岗位职责：在「轮转」一栏填写账号，确认即完成；逾期不计入级别，由正则建议免去助理岗位，中心负责人决定。')}</p>}
       {mine.length === 0 ? <Empty>{switchOn ? t('本人目前没有主线任务。') : t('主线任务尚未开始下达。')}</Empty> : <>
       <ul className="mt-rows">{mine.map((r) => <li key={r.id}>
         <div className="mt-row1"><span className="mt-title">{isDuty(r) && <Badge>{r.post ? t('岗位职责') : t('职责')}</Badge>} {ghTitle(r)}</span>
@@ -132,9 +132,9 @@ export function MainTaskPage({ me }: { me: Me }) {
           <td>{x.recur === 'post' ? t('加入助理岗名单起计时') : x.recur === 'period' ? t('每期登记日 24:00') + (x.starts_on ? t('（{0} 起）', { 0: String(x.starts_on).slice(5, 10) }) : '') : bjAt(x.due_at)}</td><td className="wrap">{x.cond_label}</td><td className="r">{Number(x.coins)}</td>
           <td>{x.n_items} · {x.n_done} · {x.n_late}</td><td className="r">{x.recur !== 'post' && <button className="sm ghost" onClick={() => setEdit(x)}>{t('修改')}</button>}</td></tr>)}</tbody></table></div>}
       <div className="ir-acts"><button className="sm" onClick={() => setEdit({})}>{t('布置主线任务')}</button></div>
-      <p className="hint">{downOn ? DOWN : t('「设置 › 规则参数」的「主线任务逾期按学期计（总开关）」打开后，此后逾期的条目按人按学期合计：第一次与中心负责人面谈，第二次下调本人身份一级（Intern 改为办理离开）；打开之前已逾期的不追溯。人员档案上标了长期不在岗的成员，不下达、不计次数、不排面谈。')}</p>
+      <p className="hint">{downOn ? DOWN : t('「设置 › 规则参数」的「主线任务逾期按学期计（总开关）」打开后，此后逾期的条目按人按学期合计：第一次与中心负责人面谈，第二次下调本人级别一级（Intern 改为办理离开）；打开之前已逾期的不追溯。人员档案上标了长期不在岗的成员，不下达、不计次数、不排面谈。')}</p>
       <h4 style={{ marginTop: 16 }}>{t('职责')}</h4>
-      <p className="hint">{t('每种职责在「设置 › 规则参数」的「职责」一组各有开关，默认关，逐项打开后由正则下达。能按正则的记录判定的自动判定；其余由中心负责人在下方条目里确认完成；到期还没确认的不算本人逾期，条目留在「职责待确认」，标「未完成」后才记逾期。秘书岗的职责不计入身份，同一学期逾期满规定次数的，正则提出免去岗位的议题。')}</p>
+      <p className="hint">{t('每种职责在「设置 › 规则参数」的「职责」一组各有开关，默认关，逐项打开后由正则下达。能按正则的记录判定的自动判定；其余由中心负责人在下方条目里确认完成；到期还没确认的不算本人逾期，条目留在「职责待确认」，标「未完成」后才记逾期。秘书岗的职责不计入级别，同一学期逾期满规定次数的，正则提出免去岗位的议题。')}</p>
       <div className="scroll"><table>
         <thead><tr><th>{t('职责')}</th><th>{t('对象')}</th><th>{t('完成的判定')}</th><th>{t('开关')}</th><th>{t('下达 · 完成 · 逾期')}</th></tr></thead>
         <tbody>{duties.map((x) => <tr key={x.id}><td className="wrap">{x.title}</td><td>{x.post === 'secretary' ? t('秘书岗') : DUTY_WHO[x.min_rank] ?? x.min_rank}</td>
