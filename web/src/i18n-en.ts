@@ -10505,7 +10505,7 @@ export const EN: Record<string, string> = {
   "名下有 {n} 样设备没有归还": "{n} devices not yet returned",
   "换{0}的{1}": "Change {1}: {0}",
   "填{0}的{1}": "Fill in {1}: {0}",
-  "原来那段填错了的，不在这里改，到「经过」里点「更正」。": "If the current entry is wrong, correct it under History instead.",
+  "原来那段填错了的，不在这里改，到「经过」里点那一段更正。": "If the current entry is wrong, correct it under History instead.",
   "不清楚的留空。": "Leave blank if unknown.",
   "从哪天起": "From",
   "从哪天起（不清楚就留空）": "From (blank if unknown)",
@@ -10550,6 +10550,8 @@ export const EN: Record<string, string> = {
   "城市和时区": "Cities and time zones",
   "所在单位和其中一种写法对得上的算校内，填了别的算校外，没填的不算。一行一种写法": "An affiliation matching any of these counts as on-campus; any other counts as off-campus; blank counts as neither. One per line",
   "约 1v1 时按常驻城市写出当地时间；这里没有的城市只写北京时间。一行一个：城市，空格，时区": "Local times for 1v1s follow the home city; cities not listed show Beijing time only. One per line: city, space, time zone",
+  "以前": "Earlier",
+  "等 {n} 个": "and more ({n} in all)",
   // 线 4：进来、离开和约时间（0728）
   "北京 {0}": "Beijing {0}",
   "送审时填过的可以空着。": " Leave blank whatever was filled in on submission.",

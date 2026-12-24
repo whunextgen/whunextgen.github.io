@@ -80,10 +80,10 @@ export const PARTS: Record<SpanPart, string> = { school: t('学校身份'), mode
 export interface Span { id: string; person_id: string; part: SpanPart; label: string | null; detail: string | null; start_on: string | null; end_on: string | null; voided: boolean; void_note: string | null; replaces: string | null; fields: Record<string, unknown> }
 const dot = (...xs: (string | null | undefined | false)[]) => xs.filter(Boolean).join(' · ');
 export const modeLine = (n?: Now) => dot(nameOf(MODES, n?.mode), nameOf(LOADS, n?.load), n?.city);
-// 「校外 · 线上 · 兼职 · 上海」：没填的不占位；编内是常态，不写
-export const nowLine = (n?: Now) => dot(nameOf(CAMPUS, n?.campus), modeLine(n), n?.roster === 'off' && nameOf(ROSTER, 'off'), n?.visiting && t('访问'));
+// 「校外 · 线上 · 兼职 · 上海」：没填的不占位
+export const nowLine = (n?: Now) => dot(nameOf(CAMPUS, n?.campus), modeLine(n));
 export const orgLine = (n?: Now) => [n?.org, n?.dept].filter(Boolean).join(' ');
-export const during = (s: Pick<Span, 'start_on' | 'end_on'>) => (!s.start_on && !s.end_on ? t('起始日不详') : t('{0} 至 {1}', { 0: s.start_on ? day(s.start_on) : t('起始日不详'), 1: s.end_on ? day(s.end_on) : t('今') }));
+export const during = (s: Pick<Span, 'start_on' | 'end_on'>) => (!s.start_on && !s.end_on ? t('起始日不详') : s.start_on && !s.end_on && s.start_on.slice(0, 10) > today() ? t('{0} 起', { 0: day(s.start_on) }) : t('{0} 至 {1}', { 0: s.start_on ? day(s.start_on) : t('起始日不详'), 1: s.end_on ? day(s.end_on) : t('今') }));
 export const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(new Date());
 export const isNow = (s: Span, on = today()) => !s.voided && (!s.start_on || s.start_on.slice(0, 10) <= on) && (!s.end_on || s.end_on.slice(0, 10) >= on);
 export const current = (spans: Span[] | undefined, part: SpanPart) => spans?.find((s) => s.part === part && isNow(s));
