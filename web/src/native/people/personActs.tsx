@@ -6,7 +6,7 @@ import { notify } from '../kit';
 import type { Field } from '../kit';
 import { Note } from '../group';
 import type { ListAct } from '../list';
-import { LOADS, MODES, PARTS, ROLES, ROSTER, during, isNow, personBody, personFields, personHref, today, useRead, type FillPart, type Leave, type PersonCard, type PersonRow, type Span } from './data';
+import { tj, LOADS, MODES, PARTS, ROLES, ROSTER, during, isNow, personBody, personFields, personHref, today, useRead, type FillPart, type Leave, type PersonCard, type PersonRow, type Span } from './data';
 import { go } from '../../bridge';
 
 type P = Pick<PersonRow, 'id' | 'name' | 'user_id'> & { no?: string | null };
@@ -78,7 +78,7 @@ function Assets({ id }: { id: string }) {
 
 // 从某天起换一段；had 是现在这一段，没有的就是第一次填，起始日可以空着
 export const partAct = (p: Who, part: FillPart, had?: Span): ListAct => {
-  const old = had?.fields.mode, label = had?.label || PARTS[part];
+  const old = had?.fields.mode, label = tj(had?.label) || PARTS[part];
   return { title: had ? t('换{0}的{1}', { 0: p.name, 1: PARTS[part] }) : t('填{0}的{1}', { 0: p.name, 1: PARTS[part] }), submitLabel: had ? t('换') : t('保存'),
     hint: had ? t('原来那段填错了的，不在这里改，到「经过」里点那一段更正。') : t('不清楚的留空。'),
     fields: [{ name: 'start', label: had ? t('从哪天起') : t('从哪天起（不清楚就留空）'), type: 'date', value: had ? today() : '', required: !!had },
@@ -92,12 +92,12 @@ export const partAct = (p: Who, part: FillPart, had?: Span): ListAct => {
     } };
 };
 // 补上现在这一段里没填的几格：起止日不变
-export const blankAct = (p: Who, s: Span): ListAct => ({ title: t('补填{0}的{1}', { 0: p.name, 1: PARTS[s.part] }), submitLabel: t('保存'), hint: t('现在这一段：{0}，{1}。起止日期不变。', { 0: s.label || PARTS[s.part], 1: during(s) }),
+export const blankAct = (p: Who, s: Span): ListAct => ({ title: t('补填{0}的{1}', { 0: p.name, 1: PARTS[s.part] }), submitLabel: t('保存'), hint: t('现在这一段：{0}，{1}。起止日期不变。', { 0: tj(s.label) || PARTS[s.part], 1: during(s) }),
   fields: PART_FIELDS[s.part as FillPart](s.fields), run: (v) => send(p, s.part as FillPart, s.start_on, s.end_on, v).then(said(t('已保存'))) });
 // 更正一段：只传改了的几格，原来的由库留着。现在是编内还是非编和在岗状态是一回事，只能换聘期，不能更正
 export const fixAct = (p: Who, s: Span): ListAct => {
   const fields: Field[] = [...PART_FIELDS[s.part as FillPart](s.fields).filter((f) => f.name !== 'roster' || !isNow(s)), { name: 'start_on', label: t('从哪天起'), type: 'date', value: str(s.start_on).slice(0, 10), required: false }, { name: 'end_on', label: t('到哪天（空着是到现在）'), type: 'date', value: str(s.end_on).slice(0, 10), required: false }];
-  return { title: t('更正{0}的{1}', { 0: p.name, 1: PARTS[s.part] }), submitLabel: t('更正'), hint: t('这一段：{0}，{1}。更正后原来的记录留着，可以查。', { 0: s.label || PARTS[s.part], 1: during(s) }),
+  return { title: t('更正{0}的{1}', { 0: p.name, 1: PARTS[s.part] }), submitLabel: t('更正'), hint: t('这一段：{0}，{1}。更正后原来的记录留着，可以查。', { 0: tj(s.label) || PARTS[s.part], 1: during(s) }),
     fields: [...fields, { name: 'remove', label: t('这一段本来就没有'), type: 'check', value: 'false', required: false }, { name: 'note', label: t('更正的原因'), value: '' }],
     run: async (v) => {
       const to = v.remove === 'true' ? { remove: true } : Object.fromEntries(fields.filter((f) => (v[f.name] ?? '').trim() !== (f.value ?? '')).map((f) => [f.name, typed(f, v)]));

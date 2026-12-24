@@ -8,7 +8,7 @@ import { Group } from '../group';
 import type { ListAct } from '../list';
 import { Blank, Btn, SectionHead } from '../split';
 import { fixAct } from './personActs';
-import { PARTS, during, today, type PersonRow, type Span, type SpanPart } from './data';
+import { PARTS, tj, during, today, type PersonRow, type Span, type SpanPart } from './data';
 
 const ORDER = Object.keys(PARTS) as SpanPart[];
 const byNew = (a: Span, b: Span) => (b.start_on ?? '').localeCompare(a.start_on ?? '') || ORDER.indexOf(a.part) - ORDER.indexOf(b.part);
@@ -27,8 +27,8 @@ export function Spans({ who, rows, edit, setAct, head }: { who: Pick<PersonRow, 
     const body = <>
       <span className="min-w-0 flex-1 md:flex md:gap-3">
         <span className="block shrink-0 text-small text-muted-foreground tabular-nums md:w-46 md:pt-0.5 md:text-sub">{during(s)}</span>
-        <span className="block min-w-0 md:flex-1"><span className={cn('block text-body break-words', s.voided && 'text-muted-foreground line-through')}>{s.label || t('没有写明')}</span>
-          <span className="block text-small break-words text-muted-foreground">{[PARTS[s.part], s.detail, !s.voided && s.replaces && t('更正过'), s.voided && t('更正前的记录，原因：{0}', { 0: s.void_note ?? '' })].filter(Boolean).join(' · ')}</span></span>
+        <span className="block min-w-0 md:flex-1"><span className={cn('block text-body break-words', s.voided && 'text-muted-foreground line-through')}>{tj(s.label) || t('没有写明')}</span>
+          <span className="block text-small break-words text-muted-foreground">{[PARTS[s.part], tj(s.detail), !s.voided && s.replaces && t('更正过'), s.voided && t('更正前的记录，原因：{0}', { 0: s.void_note ?? '' })].filter(Boolean).join(' · ')}</span></span>
       </span>{can && <ChevronRight aria-hidden className="size-4 shrink-0 text-[var(--zz-label-3)]" />}</>;
     return can ? <button key={s.part + s.id} type="button" title={t('更正')} className={cls} onClick={() => setAct(fixAct(who, s))}>{body}</button> : <div key={s.part + s.id} className={cls}>{body}</div>;
   };
