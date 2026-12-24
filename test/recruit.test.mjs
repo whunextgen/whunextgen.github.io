@@ -24,7 +24,7 @@ assert.equal((await q("select count(*)::int n from pg_proc where proname in ('sc
 // 只有人事岗和中心负责人能建、能看候选人
 await raises(/需要权限/, () => save(other, '虚构候选'));
 await raises(/链接/, () => save(hr, '虚构候选', '学硕', 'ftp://x'));
-await raises(/类别/, () => save(hr, '虚构候选', '博导'));
+await raises(/申请岗位/, () => save(hr, '虚构候选', '博导'));
 const c = (await save(hr, '虚构候选', '学硕', 'https://example.com/cv'))[0].id;
 assert.equal((await view(other, 'candidate')).length, 0); n++;
 assert.equal((await view(dir, 'candidate')).length, 1); n++;

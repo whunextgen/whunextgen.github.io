@@ -284,6 +284,9 @@ export const RPC: Record<string, [string, string][]> = {
   person_card: [['id', 'uuid']],
   candidate_list: [['filter', 'jsonb']],
   candidate_card: [['id', 'uuid']],
+  // 0728：录用前填好来了以后的情形；离开收了哪几样
+  candidate_fill: [['id', 'uuid'], ['fields', 'jsonb']],
+  leave_check: [['person', 'uuid']],
   people_actions: [['kind', 'text'], ['id', 'uuid']],
   leave_action_done: [['id', 'uuid'], ['done', 'boolean'], ['note', 'text']],
   set_handover_receiver: [['person', 'uuid'], ['user', 'uuid']],
@@ -1765,7 +1768,7 @@ export const PERSONAL_GONE = '本人稿件已并入研究单元，请用研究�
 export const GONE_ACTIONS: Record<string, string> = { save_personal_snapshot: PERSONAL_GONE,
   person_leave: '办离开先登记：register_leave（人事登记）或 request_leave（本人提出），中心负责人用 decide_center 确认' };
 // 这些动作的参数名写错时明说，不当成没填
-const PEOPLE_ACTIONS = new Set(['confirm_person', 'link_person', 'ignore_person', 'unignore_person', 'set_person_offroll', 'set_person_away', 'restore_person', 'confirm_onboard', 'drop_onboard', 'request_leave', 'register_leave', 'hr_cancel_exit', 'propose_removal', 'arrange_members', 'move_member', 'save_person_record', 'person_school_set', 'person_mode_set', 'person_term_set', 'person_span_fix', 'person_register', 'save_candidate', 'submit_candidate', 'check_candidate_person', 'set_candidate_status', 'withdraw_admission', 'decide_center']);
+const PEOPLE_ACTIONS = new Set(['confirm_person', 'link_person', 'ignore_person', 'unignore_person', 'set_person_offroll', 'set_person_away', 'restore_person', 'confirm_onboard', 'drop_onboard', 'request_leave', 'register_leave', 'hr_cancel_exit', 'propose_removal', 'arrange_members', 'move_member', 'save_person_record', 'person_school_set', 'person_mode_set', 'person_term_set', 'person_span_fix', 'person_register', 'save_candidate', 'candidate_fill', 'submit_candidate', 'check_candidate_person', 'set_candidate_status', 'withdraw_admission', 'decide_center']);
 const PEOPLE_READS = new Set(['people_list', 'person_card', 'person_day', 'candidate_list', 'candidate_card', 'people_actions']);
 export function parseAldineSnapshotForm(f: FormData | null): AldineSnapshotForm | { error: string } {
   if (!f) return { error: '提交的内容不完整' };
@@ -4939,7 +4942,7 @@ export default {
         const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
         const result = await callRpc(pgRun(env), uid, fn, body);
         if (fn === 'revoke_api_token') tokenCacheClear();
-        if (!PEOPLE_READS.has(fn)) refForget();   // 本实例的参考数据包作废，下次读时重取（12-14）
+        if (!PEOPLE_READS.has(fn) && fn !== 'leave_check') refForget();   // 本实例的参考数据包作废，下次读时重取（12-14）
         return json({ result }, 200, cors);
       }
       // 接口目录：全部视图及其列、全部操作及其参数，供「智能体接入」页的接口文档使用。只有名称和类型，不含数据

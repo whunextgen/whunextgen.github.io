@@ -1,6 +1,6 @@
 // 一个人的离开：在办的写到了哪一步、下一步等谁；下面是交接清单、离开后要收回的东西，再下面是以前的记录。
 // 决定（同意或退回、登记 1v1）只在「首页 › 决定」办，这里只给入口。
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { rpc, useViews, type Me } from '../../api';
 import { can as has, day } from '../../ui';
 import { t } from '../../i18n';
@@ -11,16 +11,19 @@ import { ActHost, NavRow, type ListAct } from '../list';
 import { Blank, Btn, Facts, PaneHead, SectionHead } from '../split';
 import { Records } from './AssessPane';
 import { LEAVE_KIND, askLeaveAct, cancelLeaveAct, registerAct, runLeaveAct } from './personActs';
-import type { Handover, Leave, PersonCard } from './data';
+import { useRead, type Handover, type Leave, type PersonCard } from './data';
 
-interface Exit { id: string; person_id: string; person_name: string; effective_on: string; state: string; handover_to: string | null; handover_to_name: string | null; internal_note: string | null }
+interface Exit { id: string; person_id: string; person_name: string; effective_on: string; state: string; handover_to: string | null; handover_to_name: string | null; internal_note: string | null; revision: number }
+interface Item { title: string; href?: string | null }
+interface Row9 { key: string; label: string; state: 'now' | 'open' | 'done' | 'none'; text: string | null; end_on: string | null; items: Item[] }
+interface Check { left: boolean | null; open: number | null; rows: Row9[] }
 interface Rest { id: string; person_id: string; person_name: string; title: string; status: string; note: string | null; can_do: boolean }
 const act2 = (id: string | null, action: string, payload: unknown) => rpc('hr_action', { kind: 'handover', id, action, payload, revision: 0 });
 const REST: Record<string, string> = { pending: t('待办'), done: t('已办结'), skipped: t('不必办') };
 const line = 'flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 border-b border-[var(--zz-sep)] px-3.5 py-2.5 last:border-b-0';
 
 function next(x: Leave, talkDone: boolean, left: boolean): string {
-  if (left) return t('人已离开，账号已停用。交接办完就办结。');
+  if (left) return t('人已离开，账号已停用。下面九样收干净、交接办完就办结。');
   if (x.state === 'draft') return t('已提出，等秘书登记。');
   if (x.state === 'pending') return x.kind === 'voluntary' ? t('等中心负责人确认。本人提出的，不需要 1v1。') : talkDone ? t('等中心负责人决定。') : t('等中心负责人和本人谈一次 1v1 后决定。');
   return t('已同意，{0} 自动办理。交接可以先办。', { 0: day(x.on) });
@@ -29,7 +32,8 @@ function next(x: Leave, talkDone: boolean, left: boolean): string {
 export function LeavePane({ me, card, can, why, setAct, reload, back }: { me: Me; card: PersonCard; can: (k: string) => boolean; why: (k: string) => string | null; setAct: (a: ListAct) => void; reload: () => void; back?: { label: string; href: string } }) {
   const p = card.person!, hr = has(me, 'hr.manage');
   const { data, reload: again } = useViews<{ exits: Exit[]; users: { id: string; name: string }[]; rest: Rest[] }>({ exits: ['hr_exit'], users: ['hr_option'], rest: ['leave_action'] });
-  const all = () => { again(); reload(); };
+  const chk = useRead<Check>('leave_check', { person: p.id });
+  const all = () => { again(); reload(); chk.reload(); };
   const on = card.leave.find((x) => ['draft', 'pending', 'approved'].includes(x.state)), old = card.leave.filter((x) => x !== on);
   const last = on ?? (p.status === 'left' ? old[0] : undefined), ex = data?.exits.find((x) => x.id === last?.id), rest = (data?.rest ?? []).filter((x) => x.person_id === p.id);
   const users = (data?.users ?? []).map((u): [string, string] => [u.id, u.name]);
@@ -41,10 +45,21 @@ export function LeavePane({ me, card, can, why, setAct, reload, back }: { me: Me
       {on && <Note className="mb-3" title={next(on, can('decide_center'), p.status === 'left')}>{me.role === 'director' && card.decision && <a className="text-brand hover:underline" href={`#/decide/${card.decision.id}`}>{why('decide_center') && !can('decide_center') ? t('去登记 1v1') : t('去决定')}</a>}{on.problem && t('到期没有办成：{0}', { 0: on.problem })}</Note>}
       <Facts rows={[[t('进度'), t(last.label)], [t('情形'), LEAVE_KIND[last.kind] ?? t('其他')], [t('离开日期'), day(last.on)], [t('原因'), last.reason], [t('内部说明'), hr && ex?.internal_note], [t('经办'), last.owner],
         [t('消息接手人'), (hr || ex?.handover_to_name) && <span className="flex flex-wrap items-center gap-2">{ex?.handover_to_name ?? t('没有指定')}{hr && <button type="button" className="text-brand hover:underline" onClick={() => setAct(heir)}>{ex?.handover_to ? t('换人') : t('指定')}</button>}</span>], [t('办结说明'), last.done_note]]} />
+      {['pending', 'approved', 'completed'].includes(last.state) && chk.data && chk.data.rows.length > 0 && <Nine data={chk.data} on={last.on} act={hr && ex && last.state === 'approved' && chk.data.left ? <Btn onClick={() => rpc('hr_action', { kind: 'exit', id: last.id, action: 'verify', payload: {}, revision: ex.revision }).then(() => { all(); notify.ok(t('已办结')); }).catch(notify.err)}>{t('核对并办结')}</Btn> : undefined} />}
       {['pending', 'approved', 'completed'].includes(last.state) && <Handovers me={me} rows={last.handover} exit={last.id} hr={hr && last.state !== 'completed'} users={users} setAct={setAct} reload={all} />}
       {rest.length > 0 && <RestList rows={rest} setAct={setAct} reload={all} />}</>}
     {old.filter((x) => x !== last).length > 0 && <><SectionHead>{t('以前的记录')}</SectionHead><Group>{old.filter((x) => x !== last).map((x) => <NavRow key={x.id} title={t('{0} 离开', { 0: day(x.on) })} sub={[LEAVE_KIND[x.kind], x.reason].filter(Boolean).join(' · ')} value={t(x.label)} />)}</Group></>}
   </>;
+}
+
+// 九样：离开当天一起写止日、收回。生效前写现在的情形，生效后写哪一样还没有收干净；没有这一样的不列
+function Nine({ data, on, act }: { data: Check; on: string; act?: ReactNode }) {
+  const rows = data.rows.filter((r) => r.state !== 'none');
+  const note = data.left ? (data.open ? t('还有 {n} 样没有收干净', { n: data.open }) : t('都收干净了')) : t('{0} 办理时一起止', { 0: day(on) });
+  return <><SectionHead note={note} actions={act}>{t('收回情况')}</SectionHead><Group>{rows.map((r) => <div key={r.key} className="flex min-h-12 items-start gap-3 border-b border-[var(--zz-sep)] px-3.5 py-2.5 last:border-b-0">
+    <span className="w-20 shrink-0 text-sub text-muted-foreground">{t(r.label)}</span>
+    <span className="min-w-0 flex-1 text-body">{r.text && <span className="block break-words">{t(r.text)}</span>}{r.items.map((x, i) => (x.href ? <a key={i} className="block break-words hover:text-brand" href={x.href}>{x.title}</a> : <span key={i} className="block break-words">{x.title}</span>))}</span>
+    <span className={r.state === 'open' ? 'shrink-0 text-sub font-medium' : 'shrink-0 text-sub text-muted-foreground'}>{r.state === 'open' ? t('还没收') : r.state === 'done' ? (r.end_on ? t('止于 {0}', { 0: day(r.end_on) }) : t('已收')) : ''}</span></div>)}</Group></>;
 }
 
 function Handovers({ me, rows, exit, hr, users, setAct, reload }: { me: Me; rows: Handover[]; exit: string; hr: boolean; users: [string, string][]; setAct: (a: ListAct) => void; reload: () => void }) {
