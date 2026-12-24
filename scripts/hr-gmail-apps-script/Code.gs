@@ -170,6 +170,9 @@ function readMail(id, includeAttachments = true) {
   return {
     key, provider_id: id, sender: headers.get('from') || '', subject: headers.get('subject') || '',
     body: preferredMailText(plain, html).slice(0, 100000),
+    in_reply_to: (headers.get('in-reply-to') || '').trim(), references: (headers.get('references') || '').trim().replace(/\s+/g, ' '),
+    // 信头写明是系统自动发的或群发的；分信时用
+    auto: !/^(no)?$/i.test((headers.get('auto-submitted') || '').trim()) || /^(bulk|list|junk)$/i.test((headers.get('precedence') || '').trim()) || headers.has('list-unsubscribe'),
     thread_key: message.threadId ? 'gmail:' + message.threadId : '',
     received_at: message.internalDate ? new Date(Number(message.internalDate)).toISOString() : null,
     attachments, attachment_issues: attachmentIssues
