@@ -36,6 +36,7 @@ const items = async (u) => (await one('select count(*)::int c from director_task
 const D = await user('虚构中心负责人', 'teacher', 'director', 'director');
 const HR = await user('虚构人事', 'teacher', 'researcher');
 await grantPerm(HR, 'people.manage');
+await grantPerm(HR, 'hr.manage');   // 0723 起登记离开由有 hr.manage 的人经办
 const SEC = await user('虚构秘书', 'ra', 'assistant');
 await grantPerm(SEC, 'budget.evaluate');
 const OLD = await user('虚构博士旧', 'phd', 'researcher');
@@ -82,7 +83,7 @@ await tick();
 assert.equal(await rank(RS), 'researcher', '第一次不下调'); n++;
 assert.deepEqual((await late(RS)).map((r) => [r.seq, r.action, r.term]), [[1, 'meet', '2026秋']]); n++;
 assert.equal((await one('select count(*)::int c from dmeet where guest_id = $1', [RS])).c, 1, '与中心负责人面谈'); n++;
-assert.ok((await texts(RS)).some((s) => /本学期（2026 年秋季学期）第一次逾期/.test(s) && /再逾期一次，身份将下调一级/.test(s) && /北京时间/.test(s))); n++;
+assert.ok((await texts(RS)).some((s) => /本学期（2026 年秋季学期）第一次逾期/.test(s) && /再逾期一次，级别将下调一级/.test(s) && /北京时间/.test(s))); n++;
 assert.equal((await late(LATE)).length, 0, '长期不在岗的不计'); n++;
 assert.equal((await one('select count(*)::int c from dmeet where guest_id = $1', [LATE])).c, 0, '长期不在岗的不排面谈'); n++;
 let dt = (await call(RS, 'select n, downed, term_label from api.dtask_term where user_id = $1', [RS]))[0];
@@ -103,7 +104,8 @@ assert.deepEqual((await late(OLD)).map((r) => r.action), ['meet']); n++;
 // Intern
 assert.equal(await rank(RI), 'intern'); n++;
 const x = await one("select id, state, via, approver_id, owner_id, public_note from hr_exit where person_id = $1", [await pid(RI)]);
-assert.equal(x.state, 'pending'); assert.equal(x.via, 'record'); assert.equal(x.approver_id, D); assert.equal(x.owner_id, HR); n++;
+assert.equal(x.state, 'pending'); assert.equal(x.via, 'leave');   // 0723 起离开都送中心负责人决定，不再单独找老师审批
+assert.equal((await one("select count(*)::int c from center_decision where kind = 'removal' and ref_id = $1 and status = 'open'", [await pid(RI)])).c, 1); assert.equal(x.owner_id, HR); n++;
 assert.match(x.public_note, /本学期第二次逾期.+按培养路径第二十四条办理离开/); n++;
 assert.ok((await texts(RI)).some((s) => /离开办理通知/.test(s))); n++;
 assert.equal((await one("select status from person where user_id = $1", [RI])).status, 'active', '审批前档案不动'); n++;
@@ -128,12 +130,18 @@ await mkTask('虚构任务丁', '2026-12-19T12:00:00+08:00', '{teacher}');
 const topic = (await one("insert into project(code,name,owner_id,layer,active,proposed,kind) values('DEMO-T','虚构课题',$1,'big',true,false,'project') returning id", [HR])).id;
 await q("update path_param set value = 'true' where key in ('duty_vote_on', 'duty_topic_budget_on', 'duty_sec_outcome_on')");
 await q("update path_param set value = '1' where key = 'duty_post_removal_count'");
+await q('alter table motion disable trigger council_closed');   // 历史议题：0713 起不再新增，这里只为照测机制
 const mo = (await one("insert into motion (category,title,body,proposer_id,threshold,ballot,status,online,vote_open_at,vote_until) values ('other','虚构议题','虚构正文',$1,'majority','open','voting',true,$2,$3) returning id",
   [D, '2026-12-19T09:00:00+08:00', '2026-12-20T09:00:00+08:00'])).id;
+await q('alter table motion enable trigger council_closed');
 const unit = (await one("insert into project(code,name,owner_id,layer,parent_id,active,proposed,kind,checked_at,applied_at) values('DEMO-T-01','虚构单元',$1,'paper',$2,true,false,'project','2026-11-20',now()) returning id", [HR, topic])).id;
 await q("insert into outcome (project_id, level, link, submitted_by, submitted_at) values ($1, 2, 'https://example.org/demo', $2, $3)", [unit, HR, '2026-12-19T10:00:00+08:00']);
 await tick();
 const dutyItems = async (code) => q('select i.user_id, i.status, i.coins, i.id from director_task_item i join director_task t on t.id = i.task_id where t.code = $1 order by i.issued_at', [code]);
+assert.equal((await dutyItems('duty_vote')).length, 0, '投票职责随联席投票停用，开着参数也不下达（0712）'); n++;
+// 机制照测：临时启用这一项
+await q("update director_task set active = true where code = 'duty_vote'");
+await tick();
 assert.deepEqual((await dutyItems('duty_vote')).map((r) => r.user_id).sort(), [HR, VR].sort(), '投票下给有表决权的 Researcher 起'); n++;
 assert.equal((await dutyItems('duty_topic_budget')).length, 1, '课题预算下给负责课题的'); n++;
 assert.deepEqual((await dutyItems('duty_sec_outcome')).map((r) => r.user_id), [SEC], '成果核对下给秘书岗'); n++;
@@ -160,7 +168,7 @@ await tick();
 assert.equal((await dutyItems('duty_sec_outcome'))[0].status, 'overdue'); n++;
 assert.equal(await rank(SEC), 'assistant', '岗位职责不改身份'); n++;
 assert.deepEqual((await late(SEC)).map((r) => r.action), ['post']); n++;
-assert.equal((await one("select count(*)::int c from motion where ref_kind = 'post_removal' and ref_id = $1", [SEC])).c, 1, '提出免去岗位的议题'); n++;
+assert.equal((await one("select count(*)::int c from center_decision where kind = 'post_removal' and ref_id = $1 and status = 'open'", [SEC])).c, 1, '免去岗位进中心负责人待办'); n++;
 assert.equal((await call(SEC, 'select n from api.dtask_term where user_id = $1', [SEC]))[0].n, 0, '岗位职责不计入身份的次数'); n++;
 
 // 人工确认的：到期没确认不算本人逾期，留在待确认；中心负责人标「未完成」后才计
@@ -189,11 +197,13 @@ const rsE = (await late(RS)).filter((r) => r.title === '虚构任务戊');
 assert.deepEqual(rsE.map((r) => [r.seq, r.action, r.term]), [[1, 'meet', '2027春']], '新学期第一次'); n++;
 assert.equal(await rank(RS), 'assistant'); n++;
 
-// ---------- 七、审批人批准：照 0591 办理离开 ----------
-const ap = await one("select id from hr_approval where object_kind = 'exit' and object_id = $1 and state = 'pending'", [x.id]);
-await q("update hr_exit set state = 'approved' where id = $1", [x.id]);
-await q("update hr_approval set state = 'approved', decided_at = now() where id = $1", [ap.id]);
-assert.equal((await one("select status from person where user_id = $1", [RI])).status, 'left', '批准后离开'); n++;
+// ---------- 七、中心负责人同意离开（0723 起不再经老师审批） ----------
+const lv = await one("select id from center_decision where kind = 'removal' and ref_id = $1 and status = 'open'", [await pid(RI)]);
+await raises(/中心负责人/, () => call(HR, 'select decide_center($1,$2,$3)', [lv.id, true, '']));
+await raises(/先和本人谈一次 1v1/, () => call(D, 'select decide_center($1,$2,$3)', [lv.id, true, '']));
+await call(D, 'select log_center_talk($1,$2,$3)', [lv.id, '2027-02-03', '虚构记录']);
+await call(D, 'select decide_center($1,$2,$3)', [lv.id, true, '']);
+assert.equal((await one("select status from person where user_id = $1", [RI])).status, 'left', '同意后离开'); n++;
 
 // ---------- 八、研究单元对 Intern 开放：同时负责不超过两个 ----------
 const IN = await user('虚构硕士己', 'master', 'intern');

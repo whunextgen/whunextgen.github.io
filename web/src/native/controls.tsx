@@ -61,9 +61,10 @@ export function FormSheet({ open, onClose, title, description, children, detent 
   const [dragging, setDragging] = useState(false);
   const drag = useRef<{ y: number; id: number } | null>(null);
   useEffect(() => { if (open) { setAt(detent); setDy(0); } }, [open, detent]);
+  // 字号写成长度：写 text-body 会被类名合并当成颜色，把白字去掉
   const done = (
     <Button type={form ? 'submit' : 'button'} form={form} onClick={form ? undefined : onDone} disabled={busy || doneDisabled} data-primary-action=""
-      className={cn(mobile && 'h-11 rounded-full px-4 text-body')}>{busy ? t('处理中…') : doneLabel}</Button>
+      className={cn(mobile && 'h-11 rounded-full px-4 text-(length:--zz-body)')}>{busy ? t('处理中…') : doneLabel}</Button>
   );
   const cancel = <Button type="button" variant={mobile ? 'ghost' : 'outline'} onClick={onClose} className={cn(mobile && 'glass h-11 rounded-full px-4 text-body')}>{t('取消')}</Button>;
   const close = (

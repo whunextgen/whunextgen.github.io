@@ -3,15 +3,13 @@
 // 本文件不再挂载页面（原来的 createRoot 在 app/entry.tsx）。地址从 # 后面挪到了路径上：route 是「路径 + 参数」，写法与原来 # 后面那一段相同。
 import { lazy, useEffect, type ComponentType, type ReactNode } from 'react';
 import type { Me } from './api';
-import { budgetRoute, financeRoute, hrRoute, itemRoute, navGroups, navSees, navSide, researchRoute, topicRoute, wageRoute, type HrNav, type NavGroup } from './nav';
+import { budgetRoute, financeRoute, itemRoute, navGroups, navSees, navSide, peopleRoute, researchRoute, topicRoute, wageRoute, type HrNav, type NavGroup } from './nav';
 import { t } from './i18n';
 
 // 页面按需载入：lz(() => import('./pages/X'), 'X')
 function lz<M extends Record<string, unknown>, K extends keyof M & string>(f: () => Promise<M>, k: K) {
   return lazy(() => f().then((m) => ({ default: m[k] as ComponentType<any> }))) as unknown as M[K];
 }
-const Profile = lz(() => import('./pages/hr/Profile'), 'Profile');
-const HrSummary = lz(() => import('./pages/hr/Summary'), 'HrSummary');
 const Funds = lz(() => import('./pages/Funds'), 'Funds');
 const RequestPage = lz(() => import('./pages/Request'), 'RequestPage');
 const ResourceOne = lz(() => import('./pages/ResourceOne'), 'ResourceOne');
@@ -21,27 +19,20 @@ const CardPage = lz(() => import('./pages/Card'), 'CardPage');
 const SalaryPage = lz(() => import('./pages/Salary'), 'SalaryPage');
 const PettyPage = lz(() => import('./pages/Petty'), 'PettyPage');
 const TrackPage = lz(() => import('./pages/Petty'), 'TrackPage');
-const MilestonesPage = lz(() => import('./pages/Research'), 'MilestonesPage');
 const ResearchDir = lz(() => import('./pages/Research'), 'ResearchDir');
 const ResearchSummary = lz(() => import('./pages/Research'), 'ResearchSummary');
 const ApplyPage = lz(() => import('./pages/Apply'), 'ApplyPage');
-const Agent = lz(() => import('./pages/Agent'), 'Agent');
 const TokenSystem = lz(() => import('./token'), 'TokenSystem');
 const PromotionPage = lz(() => import('./pages/Promotion'), 'PromotionPage');
 const PaperPostPage = lz(() => import('./pages/PaperPost'), 'PaperPostPage');
 const ParallelReportPage = lz(() => import('./pages/ParallelReport'), 'ParallelReportPage');
 const ThesisOverviewPage = lz(() => import('./thesisOverview'), 'ThesisOverviewPage');
-const People = lz(() => import('./pages/People'), 'People');
-const PathPage = lz(() => import('./path'), 'PathPage');
-const IteratePage = lz(() => import('./iterate'), 'IteratePage');
 const AssessmentPage = lz(() => import('./objects'), 'AssessmentPage');
-const CoursesPage = lz(() => import('./objects'), 'CoursesPage');
 const QueryPage = lz(() => import('./objects'), 'QueryPage');
 const SeminarPage = lz(() => import('./objects'), 'SeminarPage');
 const SnapshotPage = lz(() => import('./objects'), 'SnapshotPage');
 const LivePage = lz(() => import('./live'), 'LivePage');
-const CouncilPage = lz(() => import('./council'), 'CouncilPage');
-const MotionPage = lz(() => import('./council'), 'MotionPage');
+const MotionPage = lz(() => import('./motion'), 'MotionPage');
 const FinMeetPage = lz(() => import('./finmeet'), 'FinMeetPage');
 const GuidePage = lz(() => import('./guide'), 'GuidePage');
 const MembersPage = lz(() => import('./members'), 'MembersPage');
@@ -51,7 +42,6 @@ const UnitMine = lz(() => import('./pages/Unit'), 'UnitMine');
 const UnitPage = lz(() => import('./pages/Unit'), 'UnitPage');
 const Tasks = lz(() => import('./pages/Tasks'), 'Tasks');
 const ItemPage = lz(() => import('./merged'), 'ItemPage');
-const HrItemPage = lz(() => import('./merged'), 'HrItemPage');
 const CenterOverview = lz(() => import('./overview'), 'CenterOverview');
 const GroupPages = lz(() => import('./overview'), 'GroupPages');
 const SystemOverview = lz(() => import('./overview'), 'SystemOverview');
@@ -59,27 +49,44 @@ const SystemOverview = lz(() => import('./overview'), 'SystemOverview');
 // 旧地址 → 新地址（v1.18.4 研究目录与导航；第二轮整理边栏六组：中心总览、经费使用并入财务纵览；
 // 第 3 步：课题页分标签，#/project/<课题>[/<年度>][#sec-<节>] 换到 #/topic/<课题>/<标签>/<年度>，各节归到所在的标签；#/project/<研究单元> 由课题页再换到研究单元主页；
 // 第 4 步：研究三项；第 5 步：其余合并，见下）
+// 人员只剩名单和招聘（12-23）：原来的档案、安排、招录、入职、考核、离职、人事汇总、信息收集都换过来，通知里带的事项编号照认。
+// 不带编号的，管人员的人进名单对应的一段，其他人进本人的那一段（pane，由名单页转）
 export function movedRoute(route: string): string | null {
   const [path, query = ''] = route.split('?');
   const [, seg = '', arg = ''] = path.split('/');
   // 第 5 步其余合并：原来单独的页成了一项里的栏（#/<项>/<栏>），参数照带。#/petty/<备用金>、#/tasks/<任务> 是对象页，不换；
   // #/salary 要看权限（有工资权限的到「工资」一页，其他人是本人的工资条），见 nav.ts wageRoute。配色投票、中台征名已结束，到设置「投票结果」一栏只读看结果
   const q = query ? `?${query}` : '';
-  // 人事一组（#253）：原来的 /hr/*、/recruit 换到新的一项里的栏（招录、入职、考核、离职），参数照带；
-  // 任务里「办理此事项」的旧地址也走这里。#/hr/summary 仍是人事纵览，不跳
   const clean = path.replace(/\/$/, '');
+  // 人员只剩名单和招聘（12-23），规则见上
+  const people = () => {
+    const p = new URLSearchParams(query), id = p.get('case') ?? '';
+    const old = new Map([ ['/hr/talent', 'talent'], ['/hire', 'talent'], ['/hr/recruit', 'interview'], ['/hire/interview', 'interview'], ['/hr/calendar', 'calendar'], ['/hire/calendar', 'calendar'], ['/hire/candidate', 'candidate'],
+    ['/hr/onboarding', 'onboarding'], ['/onboard', 'onboarding'], ['/hr/people', 'assess'], ['/assess', 'assess'], ['/hr/exit', 'leave'], ['/exit', 'leave'], ['/hr/summary', 'events'] ]);
+    switch (old.get(clean) ?? (clean === '/recruit' && id ? 'candidate' : seg === 'hire' && arg ? 'talent' : seg)) {
+      case 'talent': return ['mail', 'templates'].includes(p.get('tab') ?? '') && !id ? '/admin/recruit' : `/recruit${id || (seg === 'hire' && arg) ? `/${id || arg}` : ''}`;
+      case 'candidate': return `/recruit${id ? `/${id}` : ''}`;
+      case 'interview': return id ? `/recruit/${id}/interview` : '/recruit?show=interview';
+      case 'calendar': return '/recruit/calendar';
+      case 'onboarding': return id ? `/people/${id}/onboarding` : '/people?show=joining&pane=onboarding';
+      case 'assess': return id ? `/people/${id}/assess` : '/people?pane=assess';
+      case 'leave': return id ? `/people/${id}/leave` : '/people?show=left&pane=leave';
+      case 'events': return '/people?pane=events';
+      case 'arrange': return arg ? `/people/${arg}/units` : '/people?show=none';
+      case 'profile': return `/people/${!arg || arg === 'self' ? 'me/form' : arg}`;
+    }
+    return null;
+  };
+  const hr = people();
+  if (hr) return hr;
   switch (clean) {
     // 原来的个人卡片（#/me）撤下（0620）：当日三项、本回合日历、代币都在首页任务面板，集群账号、每日卡片在「我的 › 账号」
     case '/me': return '/';
-    case '/hr/talent': return `/hire${q}`;
-    case '/hr/recruit': return `/hire/interview${q}`;
-    case '/hr/calendar': return `/hire/calendar${q}`;
-    case '/recruit': return `/hire/candidate${q}`;
-    case '/hr/onboarding': return `/onboard${q}`;
-    case '/hr/people': return `/assess${q}`;
-    case '/hr/exit': return `/exit${q}`;
+    // 课程取消（12-23）：旧链接回首页
+    case '/courses': return '/';
     // 改版第三块（12-16）：项目汇总、资源汇总撤掉，到项目页、库页；入账（报销与入账、采购）并进单据的「入账」栏
     case '/s-fund': return `/funds${q}`;
+    case '/council': return '/';   // 联席会议取消（0713）
     case '/s-res': return `/resource${q}`;
     case '/school': return `/requests/school${q}`;
     case '/school/procure': return `/requests/school/procure${q}`;
@@ -95,9 +102,10 @@ export function movedRoute(route: string): string | null {
     return `/topic/${pm[1]}${tab ? `/${tab}` : ''}${pm[2] ? `/${pm[2]}` : ''}`;
   }
   if (seg === 'projects') return /^[0-9a-f-]{36}$/.test(arg) ? `/research/apply/${arg}` : '/research';
-  // 第 4 步研究三项：双选、研究单元申请换到研究目录的栏（#/apply 本身留给立项）；双周表换到本人研究单元主页的双周表
+  // 第 4 步：研究单元申请换到研究目录的栏（#/apply 本身留给立项）；双周表换到本人研究单元主页的双周表
   // （#/unit/mine/biweekly，由页面按本人的研究单元再定）；里程碑与成果换到成果（#/outcome）
-  if (seg === 'select') return '/research/select';
+  // 双选取消（0714）：旧地址到研究目录
+  if (seg === 'select' || clean === '/research/select' || clean === '/research/recruiting') return '/research';
   if (seg === 'biweekly') return '/unit/mine/biweekly';
   if (seg === 'milestones') return `/outcome${query ? `?${query}` : ''}`;
   if (seg === 'apply' && arg) return arg === 'unit' ? '/research/apply' : `/research/apply/${arg}`;
@@ -118,15 +126,16 @@ export function routeInfo(route: string, s: ShellState) {
   const { seesCards, canUse } = navSees(navMe, inTopic);
   const groups = navGroups(navMe, inTopic, hrNav);
   const side = navSide(navMe, inTopic);
-  const reqId = route.match(/^\/req\/([^/]+)$/)?.[1];
-  const resId = route.match(/^\/res\/([^/]+)$/)?.[1];
-  const cardId = seesCards ? route.match(/^\/card\/([0-9a-f-]{36})$/)?.[1] : undefined;
-  const fundId = seesCards ? route.match(/^\/fund\/([^/]+)$/)?.[1] : undefined;
+  const path = route.split('?')[0];   // 一条的地址可以带参数（分节 ?s=、整页表单 ?form=1）
+  const reqId = path.match(/^\/req\/([^/]+)$/)?.[1];
+  const resId = path.match(/^\/res\/([^/]+)$/)?.[1];
+  const cardId = seesCards ? path.match(/^\/card\/([0-9a-f-]{36})$/)?.[1] : undefined;
+  const fundId = seesCards ? path.match(/^\/fund\/([^/]+)$/)?.[1] : undefined;
   // 课题页（/topic/<课题>/<标签>/<年度>）；旧的 #/project/<课题> 由 movedRoute 换成这个地址
   const topicR = topicRoute(route);
   // 研究单元主页（/unit/<编号>/<标签>）；旧的 #/project/<研究单元> 经课题页换成这个地址。
   // 编号写 mine 的（旧 #/biweekly 换来，通知卡片也用）由页面换成本人的研究单元：一个的直接进，多个的到研究目录「我参与的」
-  const unitR = route.match(/^\/unit\/([0-9a-f-]{36}|mine)(?:\/([a-z]+))?$/);
+  const unitR = route.match(/^\/unit\/([0-9a-f-]{36}|mine)(?:\/([a-z]+)(?:\/[a-z0-9-]+)?)?$/);
   const snapId = route.match(/^\/snapshot\/([0-9a-f-]{36})$/)?.[1];
   const queryId = route.match(/^\/query\/([0-9a-f-]{36})$/)?.[1];
   const asmId = route.match(/^\/assessment\/([0-9a-f-]{36})$/)?.[1];
@@ -138,24 +147,24 @@ export function routeInfo(route: string, s: ShellState) {
   const [, seg0 = '', arg = ''] = route.split('/');
   // 并成一项的页（第 5 步）：/<项>[/<栏>][/<参数>]；/petty/<备用金>、/tasks/<任务> 是对象页，不在栏里
   const itemR = itemRoute(route);
-  // 人事一组（#253）：/<项>[/<栏>]（招录、入职、考核、离职），旧的 #/hr/*、#/recruit 由 movedRoute 换成这里
-  const hrR = hrRoute(route);
-  const pettyId = seg0 === 'petty' && arg ? arg : undefined;
+  // 人员（12-23）：名单和一个人、招聘和一个申请人
+  const pplR = peopleRoute(route);
+  const pettyId = seg0 === 'petty' && arg ? arg.split('?')[0] : undefined;
   const taskId = itemR?.item === 'tasks' && !itemR.tab && itemR.arg ? itemR.arg : undefined;
-  const seg = seg0.startsWith('budget-year?') ? 'budget-year' : seg0;   // /budget-year?from=… 不带年度时参数紧跟在后面
+  const seg = seg0.split('?')[0];   // /budget-year?from=… 不带年度时参数紧跟在后面
   const allowed = new Set([...groups.flatMap((g): Page[] => [[g.home, g.title], ...g.pages, ...g.more]), ...side].map(([to]) => to));
-  const LIVE_NAV: Record<string, string> = { council: '/council', finance: '/finmeet', seminar: '/iterate', training: '/courses', lecture: '/', other: '/' };
-  const current = route.startsWith('/profile/') ? '/profile' : hrR ? `/${hrR.item}` : route.startsWith('/hr/') && allowed.has(route.split('?')[0]) ? route.split('?')[0] : motionId ? '/council' : liveId ? (LIVE_NAV[liveKind ?? ''] ?? '/iterate') : snapId || queryId || semCode ? '/iterate' : asmId ? '/path' : reqId || pettyId ? '/requests' : resId ? '/resource' : cardId || fundId ? '/funds' : topicR || unitR ? '/research' : allowed.has(`/${seg}`) ? `/${seg}` : '/';
+  const LIVE_NAV: Record<string, string> = { council: '/decide', finance: '/finmeet', seminar: '/iterate', training: '/', lecture: '/', other: '/' };
+  const current = pplR ? `/${pplR.page}` : motionId ? '/decide' : liveId ? (LIVE_NAV[liveKind ?? ''] ?? '/iterate') : snapId || queryId || semCode ? '/iterate' : asmId ? '/path' : reqId || pettyId ? '/requests' : resId ? '/resource' : cardId || fundId ? '/funds' : topicR || unitR ? '/research' : allowed.has(`/${seg}`) ? `/${seg}` : '/';
   const inGroup = (g: NavGroup) => g.home === current || [...g.pages, ...g.more].some(([to]) => to === current);
   const group = groups.find(inGroup);
-  const title = current === '/profile' ? t('信息收集') : [...groups.flatMap((g): Page[] => [...g.pages, ...g.more, [g.home, g.title]]), ...side].find(([to]) => to === current)?.[1] ?? t('首页');
+  const title = current === '/people' ? t('名单') : current === '/recruit' ? t('招聘') : [...groups.flatMap((g): Page[] => [...g.pages, ...g.more, [g.home, g.title]]), ...side].find(([to]) => to === current)?.[1] ?? t('首页');
   // 纵览页（组标题进的页）在页尾列出本组全部页的入口，按权限显示
   // 首页（任务面板）不另列「我的」一组的页：边栏上都有
   const home = current === '/' ? undefined : groups.find((g) => g.home === current);
-  return { navMe, canUse, groups, side, current, inGroup, group, title, home, reqId, resId, cardId, fundId, topicR, unitR, snapId, queryId, asmId, semCode, liveId, byR, motionId, arg, itemR, hrR, pettyId, taskId, seg };
+  return { navMe, canUse, groups, side, current, inGroup, group, title, home, reqId, resId, cardId, fundId, topicR, unitR, snapId, queryId, asmId, semCode, liveId, byR, motionId, arg, itemR, pplR, pettyId, taskId, seg };
 }
 
-// 旧地址（群通知、私信卡片、收藏里的）换成新地址，不留历史记录：课题管理 → 研究目录，其中 #/projects/<申请> 是研究单元申请定位，到研究目录「研究单元申请」一栏；双选、双周表、里程碑与成果见 movedRoute（第 4 步）；
+// 旧地址（群通知、私信卡片、收藏里的）换成新地址，不留历史记录：课题管理 → 研究目录，其中 #/projects/<申请> 是研究单元申请定位，到研究目录「研究单元申请」一栏；双周表、里程碑与成果见 movedRoute（第 4 步）；
 // 课题汇总、经费使用、中心总览 → 财务纵览（原课题汇总的投稿与评审在「研究 › 成果」）
 // 年度预算一页（第二轮整理第 2 步）：财务岗、中心负责人打开 #/plan、#/budget、#/caps、#/review、#/desk 时换到年度预算的对应一步；
 // 第 3 步收掉成员视图：其他人打开 #/plan、#/budget、#/review、#/caps 换到本人负责的课题页「预算」一栏，中心助理的 #/plan 换到年度预算第 03 步（见 nav.ts budgetRoute）；
@@ -174,9 +183,9 @@ function NoAccess() {
 
 // 兜底：原生页面以外的地址都到这里，按原来的规则选页
 export function LegacyPage({ route, shell }: { route: string; shell: ShellState }) {
-  const { me, inTopic, hrNav } = shell;
+  const { me, inTopic } = shell;
   // 旧地址的换算在外壳里（useMoved），到这里的都是现行地址
-  const { canUse, current, home, reqId, resId, cardId, fundId, topicR, unitR, snapId, queryId, asmId, semCode, liveId, byR, motionId, arg, itemR, hrR, pettyId, taskId } = routeInfo(route, shell);
+  const { canUse, current, home, reqId, resId, cardId, fundId, topicR, unitR, snapId, queryId, asmId, semCode, liveId, byR, motionId, arg, itemR, pplR, pettyId, taskId } = routeInfo(route, shell);
   const page: ReactNode = liveId ? <LivePage id={liveId} me={me} />
     : motionId ? <MotionPage id={motionId} me={me} />
     : snapId ? <SnapshotPage id={snapId} />
@@ -189,9 +198,6 @@ export function LegacyPage({ route, shell }: { route: string; shell: ShellState 
     : fundId ? <Funds me={me} only={fundId} />
     : topicR ? <TopicPage me={me} id={topicR.id} tab={topicR.tab} start={topicR.year} />
     : unitR ? unitR[1] === 'mine' ? <UnitMine me={me} tab={unitR[2] ?? ''} /> : <UnitPage me={me} id={unitR[1]} tab={unitR[2] ?? 'now'} />
-    : current === '/profile' ? <Profile key={route} me={me} id={arg.split('?')[0]} />
-    : current === '/hr/summary' ? <HrSummary me={me} />
-    : hrR ? <HrItemPage me={me} hr={hrNav} {...hrR} />
     : current === '/budget-year' ? <BudgetYearPage me={me} year={byR?.[1] ?? ''} step={byR?.[2] ?? ''} query={byR?.[3] ?? ''} />
     : pettyId ? <PettyPage me={me} only={pettyId} />
     : taskId ? <Tasks me={me} only={taskId} />
@@ -202,17 +208,10 @@ export function LegacyPage({ route, shell }: { route: string; shell: ShellState 
     : current === '/thesis-overview' ? <ThesisOverviewPage />
     : current === '/research' ? <ResearchDir me={me} {...(researchRoute(route) ?? { tab: 'dir', arg: '' })} />
     : current === '/s-research' ? <ResearchSummary me={me} />
-    : current === '/outcome' ? <MilestonesPage me={me} />
     : current === '/apply' ? <ApplyPage me={me} />
-    : current === '/people' ? <People me={me} />
-    : current === '/path' ? <PathPage me={me} start={arg || undefined} />
-    : current === '/iterate' ? <IteratePage me={me} />
-    : current === '/council' ? <CouncilPage me={me} />
     : current === '/finmeet' ? <FinMeetPage me={me} />
     : current === '/guide' ? <GuidePage />
     : current === '/members' ? <MembersPage me={me} />
-    : current === '/courses' ? <CoursesPage me={me} />
-    : current === '/agent' ? <Agent me={me} />
     : current === '/token' ? <TokenSystem me={me} />
     : current === '/s-finance' ? <Home me={me} view="finance" canUse={canUse} />
     : current === '/s-center' ? <CenterOverview me={me} />

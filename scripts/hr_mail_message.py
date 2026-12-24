@@ -34,4 +34,6 @@ def parse_message(data):
  references=' '.join(str(m.get('References') or '').split())
  refs=references.split()
  thread_key=(refs[0] if refs else in_reply or '')
- return {'key':message_id,'thread_key':thread_key,'in_reply_to':in_reply,'references':references,'sender':str(m.get('From','')),'subject':str(m.get('Subject','')),'body':str(body)[:100000],'attachments':files,'attachment_issues':issues}
+ # 信头写明是系统自动发的或群发的；分信时用
+ auto=str(m.get('Auto-Submitted') or 'no').strip().lower()!='no' or str(m.get('Precedence') or '').strip().lower() in ('bulk','list','junk') or bool(m.get('List-Unsubscribe'))
+ return {'key':message_id,'auto':auto,'thread_key':thread_key,'in_reply_to':in_reply,'references':references,'sender':str(m.get('From','')),'subject':str(m.get('Subject','')),'body':str(body)[:100000],'attachments':files,'attachment_issues':issues}

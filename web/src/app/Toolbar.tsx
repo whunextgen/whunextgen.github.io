@@ -4,13 +4,12 @@
 // 头像菜单：本人的页、外观（浅色 / 深色 / 跟随系统）、文字大小四档、键盘快捷键、使用指南、语言、退出。
 // 快捷键：⌘K 搜索、J/K 在列表里上下、↩ 打开、⌘↩ 主操作、⌘[ 返回、⌘/ 快捷键一览。
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { lazy, Suspense } from 'react';
-import { Award, BookOpen, Bot, PanelBottom, ChevronRight, CircleUser, GraduationCap, Keyboard, Languages, LogOut, MessageSquare, Route, Search, UserRound, Wallet } from 'lucide-react';
+import { Award, BookOpen, Bot, PanelBottom, ChevronLeft, ChevronRight, CircleUser, GraduationCap, Keyboard, Languages, LogOut, MessageSquare, Route, Search, UserRound, Wallet } from 'lucide-react';
 import { cn } from 'cn';
 import { logout, queryClient, rpc, viewKey, type Me } from '../api';
 import { ROLE } from '../ui';
 import { lang, setLang, t } from '../i18n';
-import { go } from '../bridge';
+import { go, goBack } from '../bridge';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -29,7 +28,8 @@ export const TABS_EDIT = 'zz-tabs-edit';
 declare const __APP_VERSION__: string;
 
 // ---------- 页面放进工具栏的东西 ----------
-export interface Tools { status?: ReactNode; group?: ReactNode; primary?: ReactNode }
+// title：页面自己的标题（单元名、稿件名），不给的用导航里的页名；back：手机左上角的返回，到上一层
+export interface Tools { status?: ReactNode; group?: ReactNode; primary?: ReactNode; title?: string; back?: { label: string; href: string } }
 // 搜索开没开也放在这里：工具栏的搜索框、手机标签栏末端的搜索钮、⌘K 开的是同一个
 const ToolsCtx = createContext<{ tools: Tools; setTools: (t: Tools) => void; search: boolean; setSearch: (o: boolean) => void } | null>(null);
 export function ToolsProvider({ children }: { children: ReactNode }) {
@@ -56,18 +56,21 @@ const initial = (name: string) => name.trim().slice(-2);
 // 玻璃圆钮（控件层）
 const glassBtn = 'glass rounded-full text-foreground hover:bg-[var(--zz-fill-2)]';
 
-export function Toolbar({ me, title, menu, mobile }: { me: Me; title: string; menu: Page[]; mobile: boolean }) {
+export function Toolbar({ me, title: pageTitle, menu, mobile }: { me: Me; title: string; menu: Page[]; mobile: boolean }) {
   const tools = useTools();
+  const title = tools.title ?? pageTitle;
   const [search, setSearch] = useSearch();
   const [keys, setKeys] = useState(false);
   useShortcuts(setSearch, setKeys);
   const status = tools.status ?? todayLine();
+  // 工具栏里有分栏时，窄一点的电脑上搜索只留图标，不把标题和头像挤出去
+  const narrow = tools.group ? 'w-8 justify-center min-[1440px]:w-52 min-[1440px]:px-3' : 'w-44 px-3 lg:w-52', hide = tools.group ? 'max-[1439px]:hidden' : '';
   const right = (
     <div className="flex shrink-0 items-center gap-2">
       {tools.group && <div className="glass flex h-8 items-center gap-0.5 rounded-full px-0.5">{tools.group}</div>}
       {/* 手机上搜索在标签栏末端的圆钮 */}
-      {!mobile && <button type="button" onClick={() => setSearch(true)} className="glass flex h-8 w-44 items-center gap-1.5 rounded-full px-3 text-sub text-[var(--zz-label-2)] lg:w-52" aria-label={t('搜索')} aria-keyshortcuts="Meta+K">
-            <Search className="size-3.5" /><span className="flex-1 text-left">{t('搜索')}</span><kbd className="text-small text-[var(--zz-label-3)]">⌘K</kbd>
+      {!mobile && <button type="button" onClick={() => setSearch(true)} className={cn('glass flex h-8 items-center gap-1.5 rounded-full text-sub text-[var(--zz-label-2)]', narrow)} aria-label={t('搜索')} aria-keyshortcuts="Meta+K">
+            <Search className="size-3.5" /><span className={cn('flex-1 text-left', hide)}>{t('搜索')}</span><kbd className={cn('text-small text-[var(--zz-label-3)]', hide)}>⌘K</kbd>
         </button>}
       {tools.primary}
       <UserMenu me={me} menu={menu} onKeys={() => setKeys(true)} mobile={mobile} />
@@ -77,7 +80,10 @@ export function Toolbar({ me, title, menu, mobile }: { me: Me; title: string; me
     <>
       {mobile ? (
         <>
-          <header className="sticky top-0 z-20 flex h-14 items-center justify-end gap-2 px-4 pt-[env(safe-area-inset-top)]">{right}</header>
+          <header className="sticky top-0 z-20 flex h-14 items-center justify-end gap-2 px-4 pt-[env(safe-area-inset-top)]">
+            {tools.back && <button type="button" onClick={() => goBack(tools.back!.href)} className={cn(glassBtn, 'mr-auto flex h-11 min-w-0 items-center gap-0.5 pr-3.5 pl-2 text-sub')} aria-label={t('返回{0}', { 0: tools.back.label })}>
+              <ChevronLeft aria-hidden className="size-5 shrink-0" /><span className="truncate">{tools.back.label}</span></button>}
+            {right}</header>
           <div className="px-4 pb-2">
             <h1 className="text-large font-bold tracking-tight">{title}</h1>
             <p className="text-sub text-muted-foreground">{status}</p>
@@ -182,15 +188,12 @@ function KeysDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: b
 }
 
 // ---------- 头像菜单 ----------
-// 手机上「我的」是带抓手的表单（MineSheet），网页上是一页（#/mine）
-const MineSheet = lazy(() => import('@/native/mine/MinePage').then((m) => ({ default: m.MineSheet })));
 const MENU_ICON: Record<string, typeof CircleUser> = { '/mine': Award, '/path': Route, '/account': CircleUser, '/salary': Wallet, '/agent': Bot, '/feedback': MessageSquare, '/guide': BookOpen };
 const THEMES: [Theme, string][] = [['light', t('浅色')], ['dark', t('深色')], ['system', t('跟随系统')]];
 const SIZE_NAME: Record<TextSize, string> = { 1: t('小'), 2: t('标准'), 3: t('大'), 4: t('特大') };
 
 function UserMenu({ me, menu, onKeys, mobile }: { me: Me; menu: Page[]; onKeys: () => void; mobile: boolean }) {
   const [scholar, setScholar] = useState(false);
-  const [mine, setMine] = useState(false);
   const { theme, setTheme } = useTheme();
   const { textSize, setTextSize } = useTextSize();
   const setMe = (m: Me) => queryClient.setQueryData(viewKey('me'), [m]);
@@ -213,10 +216,9 @@ function UserMenu({ me, menu, onKeys, mobile }: { me: Me; menu: Page[]; onKeys: 
             {/* 「反馈」不跳页：弹出反馈表单，记下当前所在的页面（原来右下角「遇到问题？」的功能）；表单里有到「反馈」页的链接 */}
             {menu.map(([href, label]) => { const I = MENU_ICON[href] ?? ChevronRight; return href === '/feedback'
               ? <DropdownMenuItem key={href} onSelect={() => openFeedback()}><I />{label}</DropdownMenuItem>
-              : href === '/mine' && mobile ? <DropdownMenuItem key={href} onSelect={() => setMine(true)}><I />{label}</DropdownMenuItem>
               : <DropdownMenuItem key={href} asChild><a href={href}><I />{label}</a></DropdownMenuItem>; })}
             <DropdownMenuItem onSelect={() => setScholar(true)} title={me.scholar_url ?? t('填写本人的谷歌学术主页')}><GraduationCap />{t('学术主页')}</DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => go('/profile/self')} title={t('补充本人资料并同步人员档案')}><UserRound />{t('信息收集')}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => go('/people/me')} title={t('本人的资料、研究单元、考核和经历')}><UserRound />{t('我的档案')}</DropdownMenuItem>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <div className="px-2 pt-1 pb-2" onKeyDown={(e) => e.stopPropagation()}>
@@ -240,9 +242,8 @@ function UserMenu({ me, menu, onKeys, mobile }: { me: Me; menu: Page[]; onKeys: 
           <div className="px-2 pt-1 pb-0.5 text-[11px] text-muted-foreground tabular-nums">{t('正则 v')}{__APP_VERSION__}</div>
         </DropdownMenuContent>
       </DropdownMenu>
-      {mobile && mine && <Suspense fallback={null}><MineSheet me={me} open={mine} onClose={() => setMine(false)} /></Suspense>}
       {scholar && <ActDialog title={t('谷歌学术主页')} submitLabel={t('保存')}
-        hint={t('填写本人谷歌学术个人主页的链接，课题列表和成员名单里随姓名显示。参与双选的博士须填写。留空即清除。')}
+        hint={t('填写本人谷歌学术个人主页的链接，课题列表和成员名单里随姓名显示。留空即清除。')}
         fields={[{ name: 'url', label: t('链接，形如 https://scholar.google.com/citations?user=…'), value: me.scholar_url ?? '', required: false }]}
         onSubmit={(v) => rpc('set_scholar_url', { url: v.url }).then(() => setMe({ ...me, scholar_url: v.url.trim() || null }))}
         onClose={() => setScholar(false)} />}

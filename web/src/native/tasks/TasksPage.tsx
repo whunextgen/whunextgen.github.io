@@ -1,62 +1,61 @@
-// 中心 › 任务（原生页面）：任务列表（「任务」一项的第一栏，页头和栏由 native/ItemPage.tsx 给）与单个任务页（/tasks/<编号>）。
+// 任务（12-23 铺开）：左边是本人要办的任务，右边是选中的那一项；主线、面谈、轮转、群通知记录是同一列里的几项。看内容不弹层，只有填写和确认才弹。
+// 地址：/tasks/<任务>；/tasks/others 他人办理中；/tasks/closed 已办结；/tasks/main、/meet、/rotation、/notice 照旧。
 // 视图、动作与改版前的 pages/Tasks.tsx 相同：task、task_step、people_pick、card_pick、task_type；
 // create_typed_task、edit_task、tick_task_step、claim_task、accept_task、finish_task、task_progress、finmeet_item_update、add_task_steps、cancel_task、reopen_task
 import { useState, type ReactNode } from 'react';
-import { Check, ChevronDown, ChevronUp, Plus, StickyNote } from 'lucide-react';
 import { cn } from 'cn';
 import { rpc, useViews, type CardPick, type Me, type PeoplePick, type Task, type TaskStep, type TaskType } from '../../api';
 import { can, day, today } from '../../ui';
-import type { Act } from '../../pages/Caps';
+import { itemHref, itemTabs } from '../../nav';
 import { taskDue, TASK_LIVE } from '../../pages/Tasks';
 import { itemUpdateAct } from '../../finmeet';
-import { t, tn } from '../../i18n';
-import { Button, buttonVariants } from '@/components/ui/button';
-import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Checkbox } from '@/components/ui/checkbox';
+import { t } from '../../i18n';
+import { useIsMobile } from '@/hooks/use-mobile';
+import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { ActDialog, Empty, Loading, PageHeader, SectionTitle, StatusBadge, notify } from '../kit';
+import { CheckCircle, Loading, notify } from '../kit';
+import { Group } from '../group';
+import { ActHost, type ListAct } from '../list';
+import { DataTable } from '../table';
+import { Blank, Btn, Facts, MenuButton, PaneHead, SectionHead, type Fact, type MenuAct } from '../split';
+import { DirPage, Main, Side, type DirGroup, type DirItem } from '../dir';
+import { MainPane } from './MainPane';
+import { MeetPane } from './MeetPane';
+import { NoticePane } from './NoticePane';
+import { RotationPane } from './RotationPane';
 
+type Act = ListAct & { name?: string; blocked?: boolean };
 const STEPS_HINT = t('每行一步，办理人逐步勾选完成。');
-const STATUS: Record<Task['status'], [string, string]> = { unclaimed: [t('待领取'), 'warn'], open: [t('办理中'), ''], review: [t('待验收'), 'warn'], returned: [t('退回'), 'bad'], done: [t('已办结'), 'ok'], cancelled: [t('已撤销'), ''] };
+const STATUS: Record<Task['status'], string> = { unclaimed: t('待领取'), open: t('办理中'), review: t('待验收'), returned: t('退回'), done: t('已办结'), cancelled: t('已撤销') };
+const TABS = ['main', 'meet', 'rotation', 'notice'];
 
-// 说明里的站内链接（人事事项、双选、决议）换成按钮
+// 说明里的站内链接（人事事项、双选、决议）换成链接文字
 function Detail({ text }: { text: string }) {
-  return (
-    <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">
-      {text.split(/(#[/](?:hr[/][a-z]+[?](?:case|mail)|selection[?]case)=[a-f0-9-]+(?:&tab=mail)?|#[/]motion[/][a-f0-9-]{36})/).map((part, i) =>
-        part.startsWith('#/hr/') || part.startsWith('#/selection?') ? <a key={i} className={cn(buttonVariants({ size: 'sm', variant: 'outline' }), 'mx-1')} href={part}>{t('办理此事项 →')}</a>
-          : part.startsWith('#/motion/') ? <a key={i} className="text-brand underline underline-offset-2" href={part}>{t('查看决议 →')}</a> : part)}
-    </p>
-  );
+  return <>{text.split(/(#[/](?:hr[/][a-z]+[?](?:case|mail)|selection[?]case)=[a-f0-9-]+(?:&tab=mail)?|#[/]motion[/][a-f0-9-]{36})/).map((part, i) =>
+    part.startsWith('#/hr/') || part.startsWith('#/selection?') ? <a key={i} className="text-brand hover:underline" href={part}>{t('办理此事项')}</a>
+      : part.startsWith('#/motion/') ? <a key={i} className="text-brand hover:underline" href={part}>{t('查看决议')}</a> : part)}</>;
 }
 
-export function NativeTasks({ me, only }: { me: Me; only?: string }) {
+export function NativeTasks({ me, inTopic = false, tab = '', arg = '' }: { me: Me; inTopic?: boolean; tab?: string; arg?: string }) {
   const assign = can(me, 'task.assign');
   const seesCards = can(me, 'read.finance') || me.scoped?.includes('card.read');
   const { data, error, reload } = useViews<{ tasks: Task[]; steps: TaskStep[]; people: PeoplePick[]; cards: CardPick[]; types: TaskType[] }>({
     tasks: ['task'], steps: ['task_step'], people: ['people_pick'], cards: ['card_pick'], types: ['task_type'] });
   const [act, setAct] = useState<Act | null>(null);
   const [busy, setBusy] = useState('');
-  const [showDone, setShowDone] = useState(false);
-  if (!data) return <Loading error={error} rows={3} />;
-  const now = today();
-  const people: [string, string][] = data.people.map((p) => [p.id, p.id === me.id ? t('{name}（本人）', { name: p.name }) : p.name]);
-  const stepsOf = (id: string) => data.steps.filter((s) => s.task_id === id).sort((a, b) => a.sort - b.sort);
+  const mobile = useIsMobile();
+  const tasks = data?.tasks ?? [], now = today();
   const byDue = (a: Task, b: Task) => (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999') || a.created_at.localeCompare(b.created_at);
-  const open = data.tasks.filter((tv) => TASK_LIVE.includes(tv.status)).sort(byDue);
+  const open = tasks.filter((tv) => TASK_LIVE.includes(tv.status)).sort(byDue);
   const pool = open.filter((tv) => tv.status === 'unclaimed' && !tv.assignee_id);
   const review = open.filter((tv) => tv.can_accept);
   const mine = open.filter((tv) => tv.mine && !tv.can_accept), others = open.filter((tv) => !tv.mine && !tv.can_accept && !pool.includes(tv));
-  const closed = data.tasks.filter((tv) => !TASK_LIVE.includes(tv.status)).sort((a, b) => (b.closed_at ?? '').localeCompare(a.closed_at ?? ''));
-  const types = [...data.types].sort((a, b) => a.sort - b.sort);
+  const closed = tasks.filter((tv) => !TASK_LIVE.includes(tv.status));
+  const people: [string, string][] = (data?.people ?? []).map((p) => [p.id, p.id === me.id ? t('{name}（本人）', { name: p.name }) : p.name]);
+  const types = [...(data?.types ?? [])].sort((a, b) => a.sort - b.sort);
   const typeOf = (tv: Task) => types.find((x) => x.code === (tv.type ?? 'general'));
+  const stateOf = (tv: Task) => (tv.status === 'open' ? taskDue(tv, now)[0] : STATUS[tv.status]);
 
-  const tick = async (s: TaskStep) => {
-    setBusy(s.id);
-    try { await rpc('tick_task_step', { step: s.id, done: !s.done, note: null }); reload(); } catch (e) { notify.err(e); }
-    setBusy('');
-  };
   const createAct = (): Act => ({ title: t('新建任务'), submitLabel: t('创建'),
     hint: assign ? t('选定办理人即指派给该人员，对方可在「任务」中查看。要领取的类型可以不选办理人，谁都能领。{STEPS_HINT}', { STEPS_HINT }) : t('为本人创建的任务仅本人和中心负责人可见。{STEPS_HINT}', { STEPS_HINT }),
     fields: [{ name: 'title', label: t('任务名称') },
@@ -64,7 +63,7 @@ export function NativeTasks({ me, only }: { me: Me; only?: string }) {
       ...(assign ? [{ name: 'assignee', label: t('办理人（要领取的类型可不选）'), options: people, value: me.id, required: false }] : []),
       ...(assign ? [{ name: 'coin', label: t('名义币（选填；办结发币的规矩定下来之前不发）'), type: 'number' as const, required: false }] : []),
       { name: 'due', label: t('期限（选填）'), type: 'date' as const, required: false },
-      ...(seesCards && data.cards.length > 0 ? [{ name: 'card', label: t('关联经费卡（选填）'), options: data.cards.map((c): [string, string] => [c.id, `${c.name} · ${c.card_no}`]), required: false }] : []),
+      ...(seesCards && data && data.cards.length > 0 ? [{ name: 'card', label: t('关联经费卡（选填）'), options: data.cards.map((c): [string, string] => [c.id, `${c.name} · ${c.card_no}`]), required: false }] : []),
       { name: 'detail', label: t('说明（选填）'), type: 'area' as const, required: false },
       { name: 'steps', label: t('步骤（每行一步，选填）'), type: 'area' as const, required: false }],
     run: (v) => rpc('create_typed_task', { type: v.type || 'general', title: v.title, assignee: v.assignee || (assign ? null : me.id), due: v.due || null, card_id: v.card || null,
@@ -75,182 +74,125 @@ export function NativeTasks({ me, only }: { me: Me; only?: string }) {
       { name: 'due', label: t('期限（选填）'), type: 'date', required: false, value: tv.due_date ? day(tv.due_date) : '' },
       { name: 'detail', label: t('说明（选填）'), type: 'area', required: false, value: tv.detail ?? '' }],
     run: (v) => rpc('edit_task', { id: tv.id, title: v.title, assignee: v.assignee || null, due: v.due || null, detail: v.detail || null }) });
-  const badge = (tv: Task, dueText: string, dueTone: string) => tv.status === 'open' ? <StatusBadge tone={dueTone}>{dueText}</StatusBadge> : <StatusBadge tone={STATUS[tv.status][1]}>{STATUS[tv.status][0]}</StatusBadge>;
 
-  // 一项任务：标题、办理人与期限、说明、步骤、可办的按钮
-  const card = (tv: Task) => {
-    const steps = stepsOf(tv.id), [dueText, dueTone] = taskDue(tv, now), live = TASK_LIVE.includes(tv.status);
+  // ---------- 目录 ----------
+  const href = (k: string) => `#/tasks/${k}`;
+  const item = (tv: Task): DirItem => ({ key: tv.id, label: tv.title, href: href(tv.id), sub: [stateOf(tv), tv.steps > 0 && t('{steps_done} / {steps} 步', { steps_done: tv.steps_done, steps: tv.steps })].filter(Boolean).join(' · ') });
+  const tabs = itemTabs('tasks', me, inTopic, tab).filter(([k]) => k);
+  const more: DirItem[] = [
+    ...(assign && others.length > 0 ? [{ key: 'others', label: t('他人办理中'), value: String(others.length), href: href('others') }] : []),
+    ...(closed.length > 0 ? [{ key: 'closed', label: t('已办结'), value: String(closed.length), href: href('closed') }] : []),
+  ];
+  const groups: DirGroup[] = [
+    { label: t('待我验收'), items: review.map(item) }, { label: t('待领取'), items: pool.map(item) }, { label: t('我要办的'), items: mine.map(item) },
+    ...(assign ? [] : [{ label: t('我指派的'), items: others.map(item) }]),
+    { label: t('其他'), items: [...tabs.map(([k, label]) => ({ key: k, label, href: itemHref('tasks', k) })), ...more] },
+  ];
+  const cur = tasks.find((x) => x.id === arg), inList = !!cur && groups.some((g) => g.items.some((x) => x.key === cur.id));
+  // 任务不在目录里单列的（他人办理中、已办结），高亮所在的那一张表
+  const value = TABS.includes(tab) ? tab : !arg ? null : cur && !inList ? (TASK_LIVE.includes(cur.status) ? 'others' : 'closed') : arg;
+  const canTab = tabs.some(([k]) => k === tab);
+  const live1 = review[0] ?? pool[0] ?? mine[0] ?? (assign ? undefined : others[0]);
+
+  // ---------- 一项任务 ----------
+  const tick = async (s: TaskStep) => {
+    setBusy(s.id);
+    try { await rpc('tick_task_step', { step: s.id, done: !s.done, note: null }); reload(); } catch (e) { notify.err(e); }
+    setBusy('');
+  };
+  // 能办的事：第一件是主操作（工具栏末端），其余在标题旁
+  const actsOf = (tv: Task): { main?: Act; rest: Act[]; canDo: boolean } => {
+    const live = TASK_LIVE.includes(tv.status), ty = typeOf(tv), rest: Act[] = [];
     // GitHub 议题类任务随议题办结或撤销（u 线 0570），正则里不手动办
     const linkedHr = tv.title.startsWith('人事 · ') || tv.title.startsWith('课题双选 · ') || tv.type === 'gh_issue';
-    const working = tv.status === 'open' || tv.status === 'returned';
-    const canDo = working && !linkedHr && (tv.mine || tv.can_manage);
-    const ty = typeOf(tv);
-    const finishLabel = ty?.need_accept && tv.created_by !== me.id ? t('交验收') : t('办结');
-    const btn = (label: string, a: Act, variant: 'default' | 'outline' | 'destructive' = 'outline') =>
-      <Button size="sm" variant={variant} onClick={() => setAct(a)}>{label}</Button>;
-    const acts: ReactNode[] = [];
-    if (tv.can_claim) acts.push(btn(t('领取'), { title: t('领取：{title}', { title: tv.title }), submitLabel: t('领取'), hint: t('领取后由本人办理，指派人会收到通知。'), fields: [], run: () => rpc('claim_task', { id: tv.id }) }, 'default'));
+    const canDo = (tv.status === 'open' || tv.status === 'returned') && !linkedHr && (tv.mine || tv.can_manage);
+    let main: Act | undefined;
+    if (tv.can_claim) main = { title: t('领取：{title}', { title: tv.title }), submitLabel: t('领取'), hint: t('领取后由本人办理，指派人会收到通知。'), fields: [], run: () => rpc('claim_task', { id: tv.id }) };
     if (tv.can_accept) {
-      acts.push(btn(t('验收通过'), { title: t('验收：{title}', { title: tv.title }), submitLabel: t('验收通过'), hint: t('验收通过即办结，办理人会收到通知。'),
-        fields: [{ name: 'note', label: t('说明（选填）'), required: false }], run: (v) => rpc('accept_task', { id: tv.id, ok: true, note: v.note || null }) }, 'default'));
-      acts.push(btn(t('退回'), { title: t('退回：{title}', { title: tv.title }), submitLabel: t('退回'), hint: t('退回给办理人重办，写明要改的地方。'),
-        fields: [{ name: 'note', label: t('要改的地方') }], run: (v) => rpc('accept_task', { id: tv.id, ok: false, note: v.note }) }));
+      main = { title: t('验收：{title}', { title: tv.title }), submitLabel: t('验收通过'), hint: t('验收通过即办结，办理人会收到通知。'), fields: [{ name: 'note', label: t('说明（选填）'), required: false }], run: (v) => rpc('accept_task', { id: tv.id, ok: true, note: v.note || null }) };
+      rest.push({ title: t('退回：{title}', { title: tv.title }), submitLabel: t('退回'), hint: t('退回给办理人重办，写明要改的地方。'), fields: [{ name: 'note', label: t('要改的地方') }], run: (v) => rpc('accept_task', { id: tv.id, ok: false, note: v.note }) });
     }
     if (canDo) {
-      const blocked = tv.steps_done < tv.steps;
-      const finish = <Button size="sm" disabled={blocked} onClick={() => setAct({ title: t('办结：{title}', { title: tv.title }), submitLabel: finishLabel,
-        hint: `${tv.steps > 0 ? t('{steps} 个步骤均已勾选。', { steps: tv.steps }) : t('该任务未分步骤，办理完成后直接办结。')}${ty?.need_accept && tv.created_by !== me.id ? t('这类任务要指派人验收，验收通过才算办结。') : ''}`,
-        fields: [{ name: 'note', label: t('办结说明（选填）'), required: false }], run: (v) => rpc('finish_task', { id: tv.id, note: v.note || null }) })}>{finishLabel}</Button>;
-      acts.push(blocked ? <Tooltip><TooltipTrigger asChild><span tabIndex={0}>{finish}</span></TooltipTrigger><TooltipContent>{t('全部步骤勾选后方可办结')}</TooltipContent></Tooltip> : finish);
-      acts.push(tv.session_id ? btn(t('更新进度'), itemUpdateAct({ id: tv.id, title: tv.title, progress: tv.progress ?? null }))
-        : btn(t('更新进度'), { title: t('更新进度：{title}', { title: tv.title }), submitLabel: t('保存'),
-          hint: t('写明办到哪一步、下一步做什么；指派人会收到通知。联席会议决议的执行任务，进度同步到议题页，会上按这里汇报。'),
-          fields: [{ name: 'note', label: t('进度'), type: 'area', value: tv.progress ?? '' }], run: (v) => rpc('task_progress', { task: tv.id, note: v.note }) }));
-      acts.push(btn(t('新增步骤'), { title: t('新增步骤：{title}', { title: tv.title }), submitLabel: t('新增'), hint: t('追加在现有步骤之后。{STEPS_HINT}', { STEPS_HINT }),
-        fields: [{ name: 'steps', label: t('新增步骤'), type: 'area' }], run: (v) => rpc('add_task_steps', { id: tv.id, steps: v.steps }) }));
+      const accept = !!ty?.need_accept && tv.created_by !== me.id;
+      if (!main) main = { title: t('办结：{title}', { title: tv.title }), submitLabel: accept ? t('交验收') : t('办结'), blocked: tv.steps_done < tv.steps,
+        hint: `${tv.steps > 0 ? t('{steps} 个步骤均已勾选。', { steps: tv.steps }) : t('该任务未分步骤，办理完成后直接办结。')}${accept ? t('这类任务要指派人验收，验收通过才算办结。') : ''}`,
+        fields: [{ name: 'note', label: t('办结说明（选填）'), required: false }], run: (v) => rpc('finish_task', { id: tv.id, note: v.note || null }) };
+      rest.push(tv.session_id ? { ...itemUpdateAct({ id: tv.id, title: tv.title, progress: tv.progress ?? null }), name: t('更新进度') }
+        : { title: t('更新进度：{title}', { title: tv.title }), name: t('更新进度'), submitLabel: t('保存'), hint: t('写明办到哪一步、下一步做什么；指派人会收到通知。'),
+          fields: [{ name: 'note', label: t('进度'), type: 'area', value: tv.progress ?? '' }], run: (v) => rpc('task_progress', { task: tv.id, note: v.note }) });
+      rest.push({ title: t('新增步骤：{title}', { title: tv.title }), name: t('新增步骤'), submitLabel: t('新增'), hint: t('追加在现有步骤之后。{STEPS_HINT}', { STEPS_HINT }),
+        fields: [{ name: 'steps', label: t('新增步骤'), type: 'area' }], run: (v) => rpc('add_task_steps', { id: tv.id, steps: v.steps }) });
     }
     if (live && !linkedHr && tv.can_manage) {
-      acts.push(btn(t('修改'), editAct(tv)));
-      acts.push(btn(t('撤销'), { title: t('撤销：{title}', { title: tv.title }), submitLabel: t('撤销'), danger: true, hint: t('撤销后办理人无需继续办理，记录保留。'),
-        fields: [{ name: 'note', label: t('撤销原因') }], run: (v) => rpc('cancel_task', { id: tv.id, note: v.note }) }, 'destructive'));
+      rest.push({ ...editAct(tv), name: t('修改') });
+      rest.push({ title: t('撤销：{title}', { title: tv.title }), submitLabel: t('撤销'), danger: true, hint: t('撤销后办理人无需继续办理，记录保留。'), fields: [{ name: 'note', label: t('撤销原因') }], run: (v) => rpc('cancel_task', { id: tv.id, note: v.note }) });
     }
-    if (!live && !linkedHr && tv.can_manage && tv.assignee_id) acts.push(btn(t('退回重办'), { title: t('退回重办：{title}', { title: tv.title }), submitLabel: t('退回重办'), hint: t('任务重新开启，已勾选的步骤不变，办理人将收到通知。'),
-      fields: [{ name: 'note', label: t('需重新办理的事项') }], run: (v) => rpc('reopen_task', { id: tv.id, note: v.note }) }));
-
-    const meta = [tv.mine ? t('办理人：本人') : t('办理人：{0}', { 0: tv.assignee_name ?? t('待领取') }),
-      ty && ty.code !== 'general' ? ty.label : null, Number(tv.coin ?? 0) > 0 ? t('{0} 名义币', { 0: Number(tv.coin) }) : null,
-      tv.created_by === me.id ? t('本人创建') : t('{0} 指派', { 0: tv.creator_name ?? '—' }), day(tv.created_at), tv.due_date ? `${t('期限')} ${day(tv.due_date)}` : null].filter(Boolean).join(' · ');
-    return (
-      <Card key={tv.id} size="sm" className="gap-3">
-        <CardHeader>
-          <CardTitle className="flex flex-wrap items-center gap-2 text-[15px]">
-            {only ? t('步骤与办理') : <a href={`/tasks/${tv.id}`} className="hover:text-brand">{tv.title}</a>}
-            {badge(tv, dueText, dueTone)}
-            {steps.length > 0 && <span className="text-xs font-normal text-muted-foreground tabular-nums">{tv.steps_done} {tn('/ {steps} 步', { steps: tv.steps })}</span>}
-          </CardTitle>
-          <p className="text-xs text-muted-foreground">
-            {meta}
-            {tv.card_id && <> · <a className="underline underline-offset-2" href={`/card/${tv.card_id}`}>{tv.card_name}</a></>}
-            {tv.session_id && <> · <a className="underline underline-offset-2" href="/finmeet">{t('财务人事会议交办')}</a></>}
-          </p>
-        </CardHeader>
-        <CardContent className="space-y-2.5">
-          {tv.type === 'gh_issue' && live && <p className="text-xs text-muted-foreground">{t('在 GitHub 上合并 PR 或以完成关闭议题后自动办结；计时和名义币见')} <a className="underline" href="/tasks/rotation">{t('轮转')}</a></p>}
-          {tv.status === 'returned' && tv.return_note && <p className="text-xs text-bad">{t('退回：{0}', { 0: tv.return_note })}</p>}
-          {tv.status === 'review' && <p className="text-xs text-muted-foreground">{t('办理人已办完，等指派人验收{0}', { 0: tv.close_note ? t('：{0}', { 0: tv.close_note }) : '' })}</p>}
-          {live && tv.progress && <p className="rounded-md bg-muted px-2.5 py-1.5 text-xs">{t('进度：{0}（{1}）', { 0: tv.progress, 1: day(tv.progress_at ?? null) })}</p>}
-          {tv.detail && <Detail text={tv.detail} />}
-          {steps.length > 0 && (
-            <ul className="divide-y rounded-lg border">{steps.map((s) => (
-              <li key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
-                <label className="flex min-w-0 flex-1 items-start gap-2.5 text-sm">
-                  <Checkbox className="mt-0.5" checked={s.done} disabled={!canDo || busy === s.id} onCheckedChange={() => tick(s)} />
-                  <span className={cn('min-w-0', s.done && 'text-muted-foreground line-through decoration-muted-foreground/50')}>{s.text}</span>
-                </label>
-                {(s.done || s.note) && <span className="text-xs text-muted-foreground">{[s.done && `${s.done_by_name ?? ''} ${day(s.done_at)}`, s.note].filter(Boolean).join(' · ')}</span>}
-                {canDo && <Button size="xs" variant="ghost" onClick={() => setAct({ title: t('备注：{text}', { text: s.text }), submitLabel: t('保存'), hint: t('填写办理进度、单号、移交对象。'),
-                  fields: [{ name: 'note', label: t('备注'), value: s.note ?? '' }], run: (v) => rpc('tick_task_step', { step: s.id, done: null, note: v.note }) })}><StickyNote />{t('备注')}</Button>}
-              </li>
-            ))}</ul>
-          )}
-          {!live && tv.close_note && <p className="text-xs text-muted-foreground">{tv.status === 'done' ? t('办结说明') : t('撤销原因')}{t('：')}{tv.close_note}{tv.closed_by_name ? t('（{closed_by_name} {0}）', { closed_by_name: tv.closed_by_name, 0: day(tv.closed_at) }) : ''}</p>}
-          {acts.length > 0 && <div className="flex flex-wrap gap-2 pt-1">{acts.map((a, i) => <span key={i} className="contents">{a}</span>)}</div>}
-        </CardContent>
-      </Card>
-    );
+    if (!live && !linkedHr && tv.can_manage && tv.assignee_id) rest.push({ title: t('退回重办：{title}', { title: tv.title }), submitLabel: t('退回重办'), hint: t('任务重新开启，已勾选的步骤不变，办理人将收到通知。'),
+      fields: [{ name: 'note', label: t('需重新办理的事项') }], run: (v) => rpc('reopen_task', { id: tv.id, note: v.note }) });
+    return { main, rest, canDo };
   };
-  const dialog = act && <ActDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.submitLabel} danger={act.danger}
-    onSubmit={async (v) => { await act.run(v); notify.ok(t('已办：{0}', { 0: act.title })); reload(); }} onClose={() => setAct(null)} />;
+  const onTask = cur ?? (!arg && !tab && !mobile ? live1 : undefined), sel = onTask ? actsOf(onTask) : null;
 
-  // ---------- 单个任务页 ----------
-  if (only) {
-    const tv = data.tasks.find((x) => x.id === only);
-    if (!tv) return <><PageHeader title={t('任务')} /><Empty>{t('该任务不存在或无权查看。')}<a className="ml-1 underline" href="/tasks">{t('返回任务')}</a></Empty></>;
-    const steps = stepsOf(tv.id), [dueText, dueTone] = taskDue(tv, now), live = TASK_LIVE.includes(tv.status);
-    const ty = typeOf(tv), acc = !!ty?.need_accept, clm = !!ty?.need_claim;
-    // 走到哪一段：0 指派、1 领取、2 办理、3 验收、4 办结（与改版前相同；撤销的不画流程）
-    const at = tv.status === 'cancelled' ? 0 : tv.status === 'done' ? 4 : tv.status === 'review' ? 3 : tv.status === 'unclaimed' ? 1 : 2;
-    const stages: { n: number; nm: string; ds: string; v: string; f: string }[] = [
-      { n: 0, nm: t('指派'), ds: t('指定办理人和期限'), v: day(tv.created_at), f: tv.created_by === me.id ? t('本人创建') : t('{0} 指派', { 0: tv.creator_name ?? '—' }) },
-      ...(clm ? [{ n: 1, nm: t('领取'), ds: t('办理人领取后开始办理'), v: tv.status === 'unclaimed' ? t('待领取') : t('已领取'), f: tv.claimed_at ? day(tv.claimed_at) : '' }] : []),
-      { n: 2, nm: t('办理'), ds: t('逐步勾选，可加备注'), v: tv.steps > 0 ? t('{steps_done} / {steps} 步', { steps_done: tv.steps_done, steps: tv.steps }) : t('未分步骤'), f: live ? dueText : '' },
-      ...(acc ? [{ n: 3, nm: t('验收'), ds: t('指派人验收，不通过的退回'), v: tv.status === 'review' ? t('待验收') : tv.accepted_at ? t('已验收') : tv.status === 'returned' ? t('退回') : t('未交'), f: tv.accepted_at ? day(tv.accepted_at) : '' }] : []),
-      { n: 4, nm: t('办结'), ds: acc ? t('验收通过即办结') : t('全部步骤完成后办结'), v: tv.status === 'done' ? t('已办结') : t('未办结'), f: tv.closed_at ? `${tv.closed_by_name ?? ''} ${day(tv.closed_at)}` : '' },
+  const pane = (tv: Task) => {
+    const listed = groups.some((g) => g.items.some((x) => x.key === tv.id));
+    const steps = data!.steps.filter((s) => s.task_id === tv.id).sort((a, b) => a.sort - b.sort), live = TASK_LIVE.includes(tv.status), ty = typeOf(tv), { main, rest, canDo } = actsOf(tv);
+    const link = (h: string, x: ReactNode) => <a className="text-brand hover:underline" href={h}>{x}</a>;
+    const facts: Fact[] = [
+      [t('说明'), tv.detail && <Detail text={tv.detail} />],
+      [t('进度'), live && tv.progress && t('{0}（{1}）', { 0: tv.progress, 1: day(tv.progress_at ?? null) })],
+      [t('退回原因'), tv.status === 'returned' && tv.return_note],
+      [t('办理情况'), tv.status === 'review' && t('办理人已办完，等指派人验收{0}', { 0: tv.close_note ? t('：{0}', { 0: tv.close_note }) : '' })],
+      [t('办理人'), tv.assignee_id ? `${tv.mine ? t('本人') : tv.assignee_name ?? '—'}${tv.claimed_at ? t('，{0} 领取', { 0: day(tv.claimed_at) }) : ''}` : t('待领取')],
+      [t('指派人'), `${tv.created_by === me.id ? t('本人') : tv.creator_name ?? '—'} · ${day(tv.created_at)}`],
+      [t('期限'), tv.due_date ? day(tv.due_date) : t('未设')],
+      [t('类型'), ty && ty.code !== 'general' && ty.label],
+      [t('名义币'), Number(tv.coin ?? 0) > 0 && Number(tv.coin)],
+      [t('经费卡'), tv.card_id && link(`#/card/${tv.card_id}`, tv.card_name)],
+      [t('来源'), tv.session_id ? link('#/finmeet', t('财务人事会议交办')) : tv.type === 'gh_issue' && <>{t('GitHub 议题，关闭后自动办结；计时见')} {link('#/tasks/rotation', t('轮转'))}</>],
+      [t('验收'), tv.accepted_at && day(tv.accepted_at)],
+      [tv.status === 'cancelled' ? t('撤销') : t('办结'), !live && [`${tv.closed_by_name ?? ''} ${day(tv.closed_at)}`.trim(), tv.close_note].filter(Boolean).join(' · ')],
     ];
-    const facts: [string, ReactNode][] = [[t('创建日期'), day(tv.created_at)], [t('期限'), tv.due_date ? day(tv.due_date) : t('未设')],
-      ...(tv.card_id ? [[t('关联经费卡'), <a className="underline" href={`/card/${tv.card_id}`}>{tv.card_name}</a>] as [string, ReactNode]] : []),
-      ...(tv.closed_at ? [[tv.status === 'done' ? t('办结日期') : t('撤销日期'), day(tv.closed_at)] as [string, ReactNode]] : [])];
-    return (
-      <div className="space-y-4 pb-4">
-        <PageHeader crumb={<><a className="hover:text-foreground" href="/tasks">{t('任务')}</a> › {tv.title}</>} title={tv.title}
-          description={[t('任务'), tv.mine ? t('办理人：本人') : t('办理人：{0}', { 0: tv.assignee_name ?? '—' }), tv.created_by === me.id ? t('本人创建') : t('{0} 指派', { 0: tv.creator_name ?? '—' })].join(' · ')}
-          actions={badge(tv, dueText, dueTone)} className="pb-0" />
-        <Card size="sm">
-          <CardHeader>
-            <CardTitle className="text-sm font-normal text-muted-foreground">{t('步骤进度')}</CardTitle>
-            <CardAction className="text-lg font-semibold tabular-nums">{tv.steps > 0 ? t('{steps_done} / {steps} 步', { steps_done: tv.steps_done, steps: tv.steps }) : live ? t('未分步骤') : t('已办结')}</CardAction>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {steps.length > 0 ? <>
-              <Progress value={tv.steps ? (tv.steps_done / tv.steps) * 100 : 0} aria-label={t('各步骤 · 已完成与未完成')} />
-              <div className="flex flex-wrap gap-1">{steps.map((x, i) => (
-                <Tooltip key={x.id}><TooltipTrigger asChild>
-                  <span tabIndex={0} className={cn('flex size-6 items-center justify-center rounded-md text-[11px] tabular-nums', x.done ? 'bg-brand text-white' : 'bg-muted text-muted-foreground')}>{i + 1}</span>
-                </TooltipTrigger><TooltipContent>{t('第 {0} 步：{text}，{1}', { 0: i + 1, text: x.text, 1: x.done ? t('已完成{0}', { 0: x.done_by_name ? t('（{done_by_name} {0}）', { done_by_name: x.done_by_name, 0: day(x.done_at) }) : '' }) : t('未完成') })}</TooltipContent></Tooltip>
-              ))}</div>
-            </> : <Empty>{t('该任务未分步骤，办理完成后直接办结。')}</Empty>}
-            <dl className="grid grid-cols-2 gap-x-4 gap-y-2 border-t pt-3 text-sm sm:grid-cols-4">
-              {facts.map(([k, v]) => <div key={k} className="min-w-0"><dt className="text-xs text-muted-foreground">{k}</dt><dd className="truncate">{v}</dd></div>)}
-            </dl>
-          </CardContent>
-        </Card>
-        {tv.status !== 'cancelled' && (
-          <Card size="sm">
-            <CardHeader><CardTitle className="text-sm">{t('流程')} <span className="ml-1 font-normal text-muted-foreground">{stages.map((s) => s.nm).join(' › ')}</span></CardTitle></CardHeader>
-            <CardContent>
-              <ol className="grid gap-2 sm:auto-cols-fr sm:grid-flow-col">
-                {stages.map((s) => { const done = s.n < at || at === 4; const cur = s.n === at && at !== 4; return (
-                  <li key={s.nm} aria-current={cur ? 'step' : undefined} className={cn('rounded-lg border px-3 py-2', cur && 'border-brand bg-brand-soft', done && 'bg-muted/60')}>
-                    <div className="flex items-center gap-1.5 text-sm font-medium">{done ? <Check className="size-3.5 text-ok" /> : <span className={cn('size-2 rounded-full', cur ? 'bg-brand' : 'bg-border')} />}{s.nm}</div>
-                    <div className="text-xs text-muted-foreground">{s.ds}</div>
-                    <div className="mt-1 text-sm tabular-nums">{s.v}{s.f && <span className="ml-1 text-xs text-muted-foreground">{s.f}</span>}</div>
-                  </li>); })}
-              </ol>
-            </CardContent>
-          </Card>
-        )}
-        {card(tv)}
-        {dialog}
-      </div>
-    );
-  }
+    const menu: MenuAct[] = rest.slice(2).map((a) => ({ label: a.name ?? a.submitLabel!, onClick: () => setAct(a) }));
+    return <div key={tv.id}>
+      <PaneHead title={tv.title} sub={stateOf(tv)} back={listed ? undefined : { label: live ? t('他人办理中') : t('已办结'), href: href(live ? 'others' : 'closed') }}
+        actions={rest.length > 0 ? <>{rest.slice(0, 2).map((a) => <Btn key={a.title} onClick={() => setAct(a)}>{a.name ?? a.submitLabel}</Btn>)}{menu.length > 0 && (menu.length > 1 ? <MenuButton label={t('改动')} acts={menu} /> : <Btn onClick={menu[0].onClick}>{menu[0].label}</Btn>)}</> : undefined} />
+      {steps.length > 0 && <>
+        <SectionHead note={main?.blocked ? t('{steps_done} / {steps} 步，勾完才能办结', { steps_done: tv.steps_done, steps: tv.steps }) : t('{steps_done} / {steps} 步', { steps_done: tv.steps_done, steps: tv.steps })}>{t('步骤')}</SectionHead>
+        <Progress className="mb-2.5" value={tv.steps ? (tv.steps_done / tv.steps) * 100 : 0} aria-label={t('步骤进度')} />
+        <Group>{steps.map((s) => <div key={s.id} className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-b border-[var(--zz-sep)] px-3.5 py-2 last:border-b-0">
+          <CheckCircle checked={s.done} label={s.text} disabled={busy === s.id} onChange={canDo ? () => tick(s) : undefined} />
+          <span className="min-w-0 flex-1"><span className={cn('block text-body', s.done && 'text-muted-foreground')}>{s.text}</span>
+            {(s.done || s.note) && <span className="block text-small text-muted-foreground">{[s.done && `${s.done_by_name ?? ''} ${day(s.done_at)}`.trim(), s.note].filter(Boolean).join(' · ')}</span>}</span>
+          {canDo && <Button size="sm" variant="secondary" onClick={() => setAct({ title: t('备注：{text}', { text: s.text }), submitLabel: t('保存'), hint: t('填写办理进度、单号、移交对象。'),
+            fields: [{ name: 'note', label: t('备注'), value: s.note ?? '' }], run: (v) => rpc('tick_task_step', { step: s.id, done: null, note: v.note }) })}>{t('备注')}</Button>}
+        </div>)}</Group></>}
+      <Facts className={steps.length > 0 ? 'mt-6' : undefined} rows={facts} />
+    </div>;
+  };
 
-  // ---------- 任务列表 ----------
-  const group = (title: string, rows: Task[], empty?: string, extra?: ReactNode) => (
-    <section>
-      <SectionTitle more={extra}>{title} <span className="ml-1 text-xs font-normal text-muted-foreground">{rows.length} {t('件')}</span></SectionTitle>
-      {rows.length === 0 && empty ? <Card size="sm"><CardContent><Empty>{empty}</Empty></CardContent></Card> : <div className="grid gap-3">{rows.map(card)}</div>}
-    </section>
-  );
-  return (
-    <div className="pb-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <p className="max-w-[72ch] text-[13px] text-muted-foreground">{t('每项任务指派一名办理人，可分若干步骤，逐步勾选，全部完成后办结。')}{assign ? t('可指派给任何人员，并可查看全部任务。') : t('可为本人创建任务；指派给本人的任务也在此列示。')}</p>
-        <Button onClick={() => setAct(createAct())}><Plus />{t('新建任务')}</Button>
-      </div>
-      {review.length > 0 && group(t('待本人验收'), review)}
-      {pool.length > 0 && group(t('待领取的任务'), pool)}
-      {group(t('指派给本人的任务'), mine, t('暂无指派给本人的任务。'))}
-      {(others.length > 0 || assign) && group(assign ? t('他人办理中的任务') : t('本人指派的任务'), others, t('暂无他人办理中的任务。'))}
-      {closed.length > 0 && (
-        <section>
-          <SectionTitle more={<Button size="xs" variant="ghost" onClick={() => setShowDone(!showDone)}>{showDone ? <><ChevronUp />{t('收起')}</> : <><ChevronDown />{t('展开')}</>}</Button>}>
-            {t('已办结和已撤销')} <span className="ml-1 text-xs font-normal text-muted-foreground">{closed.length} {t('件')}</span>
-          </SectionTitle>
-          {showDone && <div className="grid gap-3">{closed.map(card)}</div>}
-        </section>
-      )}
-      {dialog}
-    </div>
-  );
+  // ---------- 他人办理中、已办结：一张表 ----------
+  const table = (rows: Task[], label: string, done: boolean) => <><PaneHead title={label} sub={t('{0} 件', { 0: rows.length })} />
+    <DataTable label={label} rows={rows} id={(x) => x.id} href={(x) => href(x.id)} initial={done ? ['on', 'desc'] : ['due', 'asc']} cols={[
+      { key: 'title', label: t('任务'), main: true, cell: (x) => x.title, sort: (x) => x.title },
+      { key: 'who', label: t('办理人'), cell: (x) => x.assignee_name ?? '—', sort: (x) => x.assignee_name },
+      { key: 'by', label: t('指派人'), wide: true, cell: (x) => x.creator_name ?? '—', sort: (x) => x.creator_name },
+      { key: 'steps', label: t('步骤'), right: true, wide: true, cell: (x) => (x.steps ? `${x.steps_done} / ${x.steps}` : '—'), sort: (x) => (x.steps ? x.steps_done / x.steps : null) },
+      { key: 'st', label: t('状态'), cell: (x) => <span className="text-foreground">{stateOf(x)}</span>, sort: (x) => x.status },
+      done ? { key: 'on', label: t('日期'), right: true, cell: (x) => day(x.closed_at), sort: (x) => x.closed_at } : { key: 'due', label: t('期限'), right: true, cell: (x) => (x.due_date ? day(x.due_date) : '—'), sort: (x) => x.due_date },
+    ]} phone={(x) => ({ title: x.title, sub: [x.assignee_name, done ? day(x.closed_at) : null].filter(Boolean).join(' · '), value: stateOf(x) })} /></>;
+
+  if (!data) return <Loading error={error} rows={3} />;
+  const n = mine.length + review.length + pool.length, main = sel?.main;
+  return <>
+    <DirPage title={t('任务')} home="#/tasks" groups={groups} value={value} first={live1?.id ?? 'none'} at={arg} deps={[n, tab, main?.title, main?.blocked, main?.submitLabel, busy]}
+      status={n > 0 ? t('{0} 件要办', { 0: n }) : t('没有要办的任务')}
+      group={main ? <Side onClick={() => setAct(createAct())}>{t('新建')}</Side> : undefined}
+      primary={TABS.includes(tab) ? undefined : main ? <Main disabled={main.blocked} onClick={() => setAct(main)}>{main.submitLabel}</Main> : <Main onClick={() => setAct(createAct())}>{t('新建任务')}</Main>}>
+      {(k) => (TABS.includes(k) ? canTab || k === 'main' || k === 'meet' ? k === 'main' ? <MainPane me={me} view={arg} /> : k === 'meet' ? <MeetPane me={me} /> : k === 'rotation' ? <RotationPane me={me} /> : <NoticePane me={me} id={arg} /> : <Blank action={<Btn href="#/tasks">{t('看任务')}</Btn>}>{t('没有权限查看此页。')}</Blank>
+        : k === 'none' ? <Blank>{t('现在没有要办的任务。')}</Blank>
+          : onTask ? pane(onTask) : k === 'others' ? table(others, t('他人办理中'), false) : k === 'closed' ? table(closed, t('已办结'), true)
+            : <Blank action={<Btn href="#/tasks">{t('看任务')}</Btn>}>{t('该任务不存在或无权查看。')}</Blank>)}
+    </DirPage>
+    <ActHost act={act} onClose={() => setAct(null)} onDone={() => { notify.ok(t('已办：{0}', { 0: act!.title })); reload(); }} />
+  </>;
 }

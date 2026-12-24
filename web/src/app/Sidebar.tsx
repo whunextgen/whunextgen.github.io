@@ -2,14 +2,14 @@
 // 财务岗（看得到经费卡的人）的财务一项常开。下面是「我的」：本人负责的课题、参与的研究单元。最多两级，按权限显示（nav.ts sideNav）。
 // 宽屏常开；iPad 宽度（768–1099）默认收起，工具栏左端的按钮或 ⌘B 展开；手机上从左侧滑出。
 import { useEffect, type ComponentType } from 'react';
-import { Award, Coins, FlaskConical, Home, Layers, Target, UsersRound, UserRound } from 'lucide-react';
+import { Award, Bot, Coins, FlaskConical, Home, Layers, Target, UsersRound, UserRound } from 'lucide-react';
 import { cn } from 'cn';
 import { t } from '../i18n';
 import type { SideItem, SideKey } from '../nav';
 import { Sidebar, SidebarContent, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarMenuSub, SidebarMenuSubButton, SidebarMenuSubItem, useSidebar } from '@/components/ui/sidebar';
 
 export const SIDE_ICON: Record<SideKey, ComponentType<{ className?: string }>> = {
-  home: Home, research: FlaskConical, outcome: Award, meet: UsersRound, people: UserRound, finance: Coins,
+  home: Home, agent: Bot, research: FlaskConical, outcome: Award, meet: UsersRound, people: UserRound, finance: Coins,
 };
 // 「我的」里的一项：课题或研究单元
 export interface MineItem { href: string; label: string; kind: 'topic' | 'unit' }

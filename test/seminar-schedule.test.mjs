@@ -45,9 +45,9 @@ assert.equal((await call(O1, 'select * from api.feishu_chat')).length, 2); n++;
 
 // 上线保护：测试里把迁移时刻挪到早先，后面再单独测
 await q("update path_param set value = to_jsonb('2026-11-01T00:00:00+08'::timestamptz) where key = 'schedule_live_from'");
-// 中心日历的标题对照：预置核对过时间的四项，0260 起加上四个研讨会改名后的新名称，0324 起加上财务人事会议
+// 中心日历的标题对照：预置核对过时间的三项（联席会议一项 0713 撤下），0260 起加上四个研讨会改名后的新名称，0324 起加上财务人事会议
 const tmap = Object.fromEntries((await q('select pattern, kind, seminar from calendar_title_map')).map((x) => [x.pattern, x.seminar ?? x.kind]));
-assert.deepEqual(tmap, { 'AI +金融项目会': 'fin', 'AI+医疗多模态': 'med', 'The Fin AI Webinar Series': 'lecture', '联席会议': 'council',
+assert.deepEqual(tmap, { 'AI +金融项目会': 'fin', 'AI+医疗多模态': 'med', 'The Fin AI Webinar Series': 'lecture',
   '认知基础研讨会': 'cog', '人文社会研讨会': 'hum', '医疗研讨会': 'med', '金融研讨会': 'fin', '财务人事会议': 'finance' }); n++;
 assert.deepEqual((await call(M, 'select code, on_calendar from api.seminar order by seq')).map((x) => [x.code, x.on_calendar]), [['cog', true], ['med', true], ['fin', true], ['hum', true]]); n++;
 
@@ -96,13 +96,9 @@ assert.equal((await fresh()).length, 0); n++;
 await raises(/排期的岗位/, () => edit(M, S1, '2026-12-03', '20:00', 90, '2026-12-02', '20:00'));
 await edit(O2, S1, '2026-12-03', '20:00', 90, '2026-12-02', '20:00');
 assert.equal((await fresh()).length, 0); n++;
-// 联席会议：中心助理或中心负责人排期；联席会议的群由中心负责人选
-await raises(/中心助理/, () => call(M, "select schedule_session('council',null,'2026-12-04','15:00',60,null,null,null,null)"));
-const C1 = (await call(D, "select schedule_session('council',null,'2026-12-04','15:00',60,null,null,null,null) id"))[0].id;
-await raises(/中心负责人/, () => call(O1, 'select set_council_chat($1)', [OTHER]));
-await call(D, 'select set_council_chat($1)', [OTHER]);
-assert.equal((await call(D, 'select council_chat_name from api.center_calendar'))[0].council_chat_name, '虚构别的群'); n++;
-const motion = (await q("insert into motion(category,title,body,proposer_id,threshold,ballot,status,seconded_at) values('research','虚构议题','虚构正文',$1,'majority','open','seconded',now()) returning id, seq", [M]))[0];
+// 联席会议取消（0713）：不能再排
+await raises(/排期/, () => call(D, "select schedule_session('council',null,'2026-12-04','15:00',60,null,null,null,null)"));
+await raises(/联席会议已取消/, () => call(D, 'select set_council_chat($1)', [OTHER]));
 assert.equal((await fresh()).length, 0); n++;
 
 // ---------- 征稿在开会前 72 小时发 ----------
@@ -117,17 +113,6 @@ assert.match(cfp.text, /报告申请：点下方「提交报告申请」，选�
 assert.equal(cfp.url, '#/seminar/cog'); n++;
 assert.equal(cfp.card.title, '认知基础主题研讨会 · 征稿'); n++;
 assert.deepEqual(cfp.card.fields.slice(0, 3), [['时间（北京时间）', '12月3日（周四）20:00'], ['时长', '90 分钟'], ['报告截止（北京时间）', '12月2日（周三）20:00']]); n++;
-
-// ---------- 联席会议通知：开会前 72 小时只发联席会议群（0287），附议程 ----------
-at('2026-12-01T15:00:00+08:00'); await tick(); await tick();
-rows = await fresh();
-const cn = texts(rows, /^联席会议通知：/);
-assert.deepEqual(cn.map((r) => r.target), [OTHER]); n++;
-assert.equal(cn[0].payload.card.title, '联席会议 · 通知'); n++;
-assert.deepEqual(cn[0].payload.card.sections.map((x) => x.title), ['一、决议执行汇报（秘书岗）', '二、在线表决情况', '三、其他议程']); n++;   // 三部分议程（0317）
-assert.deepEqual(cn[0].payload.card.sections[2].items, [`1. 第 ${motion.seq} 号议题「虚构议题」（过半数 · 记名）`]); n++;
-assert.deepEqual(cn[0].payload.card.buttons.map((x) => x.text), ['查看议程']); n++;
-assert.equal((await call(M, 'select agenda from api.meeting_session where id=$1', [C1]))[0].agenda[0].label, `第 ${motion.seq} 号「虚构议题」`); n++;
 
 // ---------- 截止前约 24 小时提醒一次（征稿到截止超过 24 小时的） ----------
 at('2026-12-01T19:00:00+08:00'); await tick();
@@ -165,7 +150,6 @@ const marks = await call(M, 'select held_on::text d, label from api.calendar_mar
 assert.ok(marks.some((x) => x.d === '2026-12-06' && x.label === '讲座')); n++;
 assert.ok(marks.some((x) => x.d === '2026-12-03' && x.label === '认知基础研讨会')); n++;
 assert.ok(!marks.some((x) => x.d === '2026-12-02' && x.label === '人文社会研讨会')); n++;   // 取消的不标
-assert.ok(marks.some((x) => x.d === '2026-12-04' && x.label === '联席会议')); n++;
 // 改规则时间：没单独改过的各场跟着改
 await call(H, "select save_meeting_series('lecture','2026-03-15','22:00',30,null,true)");
 assert.equal((await q("select to_char(starts_at at time zone 'Asia/Shanghai','HH24:MI') t from meeting_session where kind='lecture' and held_on='2026-12-06'"))[0].t, '22:00'); n++;
@@ -234,23 +218,6 @@ assert.deepEqual(texts(rows, /^研讨会散会：/).map((r) => r.target), [CHAT]
 assert.match(texts(rows, /^研讨会散会：/)[0].payload.text, /出席 2 人/); n++;
 lr = await liveRows();
 assert.equal(lr.length, 2); assert.equal(lr[1].payload.live.ended, true); assert.equal(lr[1].payload.live_msg, 'om_demo_live_1'); n++;   // 没发出的那一条改成收尾
-
-// ---------- 联席会议：到点自动开会，议题挂到这场会上；签到通知、现场卡片只发联席会议的群（0287） ----------
-at('2026-12-04T15:00:00+08:00'); await tick(); await tick(); await live(); await live();
-const cev = await q("select id, recorded_by from attend_event where kind='council'");
-assert.equal(cev.length, 1); assert.equal(cev[0].recorded_by, D); n++;
-assert.equal((await q('select meeting_id from motion where id=$1', [motion.id]))[0].meeting_id, cev[0].id); n++;
-rows = await fresh();
-const csign = texts(rows, /^签到通知：联席会议/);
-assert.deepEqual(csign.map((r) => r.target), [OTHER]); n++;
-assert.equal(csign[0].payload.card.title, '联席会议 · 已开会，请签到'); n++;
-assert.deepEqual(csign[0].payload.card.buttons.map((x) => [x.text, x.url]), [['去签到', `#/live/${cev[0].id}`]]); n++;
-const clive = rows.filter((r) => r.payload.live_session === C1);
-assert.equal(clive.length, 1); assert.equal(clive[0].target, OTHER); assert.equal(clive[0].payload.live.cur.phase, '讨论'); n++;
-at('2026-12-04T17:00:00+08:00'); await tick(); await live(); await live();
-rows = await fresh();
-assert.deepEqual(texts(rows, /^联席会议散会：/).map((r) => r.target), [OTHER]); n++;
-assert.equal((await q('select status from meeting_session where id=$1', [C1]))[0].status, 'done'); n++;
 
 // ---------- 讲座：前一天十点后发预告到大群，只一次；到点自动开会，签到通知只发大群 ----------
 at('2026-12-05T09:50:00+08:00'); await tick();

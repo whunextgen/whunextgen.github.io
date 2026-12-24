@@ -9,8 +9,8 @@ interface Chat { which: 'notice' | 'assist'; label: string; chat_id: string | nu
 interface Act { label: string; title: string; hint?: string; fields: Field[]; run: (v: Record<string, string>) => Promise<unknown> }
 // 能在私信卡片上直接办的几类（0500）
 const ACTS: [string, string][] = [['unit_consent', t('研究单元申请：课题负责人同意')], ['req_confirm', t('支出申请：研究单元负责人确认')], ['req_approve', t('支出申请：中心负责人批准')],
-  ['motion_vote', t('会外表决、研究单元立项表决：投票')], ['term_sign', t('学期考核意见：考核人签署')]];
-const KINDS: [string, string][] = [['seminar', t('主题研讨会')], ['lecture', t('周日讲座')], ['council', t('联席会议')], ['finance', t('财务人事会议')], ['training', t('训练课程')]];
+  ['term_sign', t('学期考核意见：考核人签署')]];
+const KINDS: [string, string][] = [['seminar', t('主题研讨会')], ['lecture', t('周日讲座')], ['finance', t('财务人事会议')]];
 
 export function FeishuSettings() {
   const { data, error, reload } = useViews<{ chats: Chat[]; list: { id: string; name: string }[]; tr: { kinds: string[]; can_set: boolean }[]; ca: { kinds: string[]; can_set: boolean }[]; nodes: { key: string; node: string; can_set: boolean }[] }>(

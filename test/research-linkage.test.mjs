@@ -73,11 +73,12 @@ await call(P, "select set_unit_aldine($1,'demoproj03')", [U2]);
 ok(await events('unit', U2, 'aldine_bound') === 2);
 
 // ---------- 三、名单增减排共享；离开中心排移出 ----------
-await call(P, 'select add_project_member($1,$2)', [U, B]);
+await raises(/成员由中心负责人安排/, () => call(P, 'select add_project_member($1,$2)', [U, B]));
+await call(D, 'select add_project_member($1,$2)', [U, B]);
 eq((await ops(U, 'share_add')).map((r) => r.user_id).sort(), [A, B].sort());
 const take2 = await sys('select * from aldine_op_take(10)');
 ok(take2.some((r) => r.kind === 'share_add' && r.user_id === B && r.email && r.aldine === 'demoproj01'), '共享带邮箱和项目');
-await call(P, 'select remove_project_member($1,$2)', [U, B]);
+await call(D, 'select remove_project_member($1,$2)', [U, B]);
 eq((await ops(U, 'share_add')).filter((r) => r.status === 'pending').map((r) => r.user_id), [A], '移出时撤掉没办的加人');
 eq((await ops(U, 'share_remove')).map((r) => r.user_id), [B]);
 // t0 的离开事件
@@ -85,10 +86,10 @@ const pA = (await one('select id from person where user_id = $1', [A])).id;
 await q("select emit_event('person', $1, 'left', 'active', 'left', '{}'::jsonb)", [pA]);
 eq((await ops(U, 'share_remove')).map((r) => r.user_id).sort(), [A, B].sort());
 // 不在岗的加不进名单（登记离开时 trg_person_roster 已把他移出名单，恢复在岗后重新加回）
-await q("update person set status = 'left' where id = $1", [pA]);
-await raises(/不在岗/, () => call(P, 'select add_project_member($1,$2)', [U, A]));
-await q("update person set status = 'active' where id = $1", [pA]);
-await call(P, 'select add_project_member($1,$2)', [U, A]);
+await q("with c as materialized (select status_ctx('test')) update person set status = 'left' where id = $1 and (select count(*) from c) = 1", [pA]);
+await raises(/不在岗/, () => call(D, 'select add_project_member($1,$2)', [U, A]));
+await q("with c as materialized (select status_ctx('test')) update person set status = 'active' where id = $1 and (select count(*) from c) = 1", [pA]);
+await call(D, 'select add_project_member($1,$2)', [U, A]);
 for (const r of await sys('select * from aldine_op_take(50)')) if (r.kind !== 'comment_add') await sys('select aldine_op_done($1, true)', [r.id]);
 
 // ---------- 四、质疑写成批注，指派给负责人；回复、解决读回 ----------
@@ -186,7 +187,6 @@ eq((await one('select status from recruit_interest where id = $1', [it])).status
 eq((await one('select state from biweekly_task where project_id = $1', [U3])).state, 'dropped');
 ok(await events('unit', U3, 'resources_recall') === 1, '发收回 key 和卡时的事件');
 ok(await outbox(X, /意向关闭/) && await outbox(B, /试做终止/), '相关的人收到');
-eq((await sys('select count(*)::int c from trial_tick() c'))[0].c >= 0, true);
 // 财务岗停用（save_project）同样收尾
 const U4 = await mkUnit('DEMO-T-04', P);
 await q("insert into unit_coin(project_id, kind, amount, user_id, remain, expires_on) values($1,'invest',3,$2,3,'2026-12-31')", [U4, A]);
@@ -202,41 +202,30 @@ await call(D, "select save_project($1,'DEMO-T-01','DEMO-T-01','project',$2,true,
 const U5 = await mkUnit('DEMO-T-05', P);
 eq((await call(P, 'select unit_stall($1) s', [U5]))[0].s, 'active', '新成立的不算停滞');
 
-// ---------- 十、课题结项决议生效：下属单元结束、课题停用；申诉决议经名单入口 ----------
+// ---------- 十、中心负责人同意课题结项：下属单元结束、课题停用；同意申诉经名单入口 ----------
 const T2 = (await one("insert into project(code,name,owner_id,layer,active,proposed,kind) values('DEMO-S','虚构课题二',$1,'big',true,false,'project') returning id", [D])).id;
 const U6 = (await one("insert into project(code,name,owner_id,layer,parent_id,active,proposed,kind) values('DEMO-S-01','DEMO-S-01',$1,'paper',$2,true,false,'project') returning id", [P, T2])).id;
-const mo = (await one("insert into motion(mtype,category,title,body,threshold,ballot,ref_kind,ref_id,ref_code,status,proposer_id) values('main','topic','虚构结项','虚构','majority','open','project_end',$1,'close','passed',$2) returning id", [T2, D])).id;
-await q("update motion set status = 'effective', effective_at = now() where id = $1", [mo]);
+const mo = (await one("select center_submit('project_end', $1, null, '虚构结项', '虚构', $2, 'close') id", [T2, D])).id;
+await call(D, 'select decide_center($1, true, null)', [mo]);
 eq((await one('select active from project where id = $1', [T2])).active, false, '课题停用');
 eq((await one('select unit_status from project where id = $1', [U6])).unit_status, 'ended', '下属单元结束');
 ok(await events('unit', U6, 'settled') === 1);
 // 申诉
 const U7 = await mkUnit('DEMO-T-07', P);
 const tr7 = (await one("insert into trial(project_id,user_id,person_id,mentor_id,start_on,end_on,task_title,task_detail,task_due,status,conclusion) values($1,$2,$3,$4,'2026-11-01','2026-11-30','虚构任务','虚构任务说明','2026-11-10','done','end') returning id", [U7, X, pX, P])).id;
-const ma = (await one("insert into motion(mtype,category,title,body,threshold,ballot,ref_kind,ref_id,status,proposer_id) values('main','research','虚构申诉','虚构','majority','open','trial_appeal',$1,'passed',$2) returning id", [tr7, X])).id;
-await q("update motion set status = 'effective', effective_at = now() where id = $1", [ma]);
-await q("select set_config('app.uid','',false)"); await q("select motion_apply($1,'effective')", [ma]);
+const ma = (await one("select center_submit('trial_appeal', $1, null, '虚构申诉', '虚构', $2) id", [tr7, X])).id;
+await call(D, 'select decide_center($1, true, null)', [ma]);
 eq(Number((await one('select count(*) c from project_member where project_id = $1 and user_id = $2 and left_on is null', [U7, X])).c), 1, '恢复名单一次');
-ok(await outbox(P, /申诉决议生效/), '负责人收到');
+ok(await outbox(P, /申诉已同意/), '负责人收到');
 
 // ---------- 十一、试做指导人不在岗：负责人另指定 ----------
-const tr8 = (await one("insert into trial(project_id,user_id,person_id,mentor_id,start_on,end_on,task_title,task_detail,task_due,status) values($1,$2,$3,$4,'2026-12-01','2026-12-31','虚构任务','虚构任务说明','2026-12-10','running') returning id", [U7, B, pB, A])).id;
-await q("update person set status = 'left' where id = $1", [pA]);
-ok((await q("select * from my_todo_all where user_id = $1 and kind = 'trial_mentor' and obj_id = $2", [P, tr8])).length === 1, '待办：另指定指导人');
-await sys('select trial_tick()');
-ok(await outbox(P, /试做待另指定指导人/));
-await raises(/不在岗/, () => call(P, 'select set_trial_mentor($1,$2)', [tr8, A]));
-await call(P, 'select set_trial_mentor($1,$2)', [tr8, D]);
-eq((await one('select mentor_id from trial where id = $1', [tr8])).mentor_id, D);
-await q("update person set status = 'active' where id = $1", [pA]);
+await q("with c as materialized (select status_ctx('test')) update person set status = 'left' where id = $1 and (select count(*) from c) = 1", [pA]);
+await raises(/试做已取消/, () => call(P, 'select set_trial_mentor($1,$2)', [tr7, D]));   // 0714
+await q("with c as materialized (select status_ctx('test')) update person set status = 'active' where id = $1 and (select count(*) from c) = 1", [pA]);
 
 // ---------- 十二、意向不接收；采纳意见的说法；旧地址 ----------
 const it2 = (await one("insert into recruit_interest(project_id,person_id,note) values($1,$2,'虚构意向二') returning id", [U7, pA])).id;
-ok((await q("select * from my_todo_all where user_id = $1 and kind = 'interest_open' and obj_id = $2", [P, it2])).length === 1);
-await raises(/由负责人决定/, () => call(X, 'select decline_interest($1, null)', [it2]));
-await call(P, "select decline_interest($1, '方向不合')", [it2]);
-eq((await one('select status, decline_note from recruit_interest where id = $1', [it2])), { status: 'declined', decline_note: '方向不合' });
-ok(await outbox(A, /没有接收你的意向：方向不合/));
+await raises(/双选已取消/, () => call(P, "select decline_interest($1, '方向不合')", [it2]));   // 0714
 const rn = (await one("insert into review_note(snapshot_id, author_id, day, body) values($1,$2,'2026-12-07','虚构意见') returning id", [sid, X])).id;
 await call(P, 'select adopt_review($1)', [rn]);
 ok(!(await outbox(X, /记入利/)) && await outbox(X, /记在这份阶段稿的审阅记录上/), '不再说记入利');
@@ -248,6 +237,6 @@ await call(A, "select aldine_seen('虚构甲')");
 await call(A, "select aldine_seen('虚构甲新名')");
 eq((await one('select aldine_sub, aldine_names from person where user_id = $1', [A])), { aldine_sub: A, aldine_names: ['虚构甲', '虚构甲新名'] });
 eq((await call(P, 'select aldine_names from api.aldine_people where user_id = $1', [A]))[0].aldine_names, ['虚构甲', '虚构甲新名']);
-eq((await q("select key from path_param where key in ('unit_apply_min_rank','query_team_joins_roster','unit_end_coins','accept_outcome_level','aldine_unit_template') order by key")).length, 5);
+eq((await q("select key from path_param where key in ('unit_apply_min_rank','unit_end_coins','accept_outcome_level','aldine_unit_template') order by key")).length, 4);
 
 console.log(`research-linkage: ${n} assertions passed`);

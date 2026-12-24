@@ -217,7 +217,9 @@ export type Role = 'finance' | 'director' | 'leader' | 'member';
 export type Kind = 'teacher' | 'postdoc' | 'phd' | 'master' | 'ra' | 'ri' | 'visitor';
 // 数组列万一回来是 {a,b} 这样的字符串，也还原成数组
 export const list = (v: unknown): string[] => Array.isArray(v) ? v : typeof v === 'string' && v.length > 2 && v[0] === '{' ? v.slice(1, -1).split(',').map((x) => x.replace(/^"|"$/g, '')) : [];
-export interface Me { id: string; name: string; role: Role; kind?: Kind | null; perms: string[]; scoped: string[]; scholar_url?: string | null; rank_label?: string | null; avatar_url?: string | null; has_salary?: boolean }
+// 今天能不能领公共设备，按参与方式由库里算（0738）
+export type DeviceState = 'ok' | 'online' | 'blank' | 'left';
+export interface Me { id: string; name: string; role: Role; kind?: Kind | null; school_role?: string | null; perms: string[]; scoped: string[]; scholar_url?: string | null; rank_label?: string | null; avatar_url?: string | null; has_salary?: boolean; device_state?: DeviceState }
 export interface Perm { code: string; name: string; grp: string; scope: 'global' | 'project' | 'card'; sort: number }
 export interface RoleDef { id: string; code: string | null; name: string; note: string | null; builtin: boolean; locked: boolean; implicit: boolean; sort: number; perms: string[]; holders: number }
 export interface RoleGrant { id: string; user_id: string; user_name: string; role_id: string; role_name: string; project_id: string | null; project_name: string | null;
@@ -257,7 +259,7 @@ export interface ProjectTag { id: string; morningstar: boolean; proposed: boolea
 export interface UnitExec { year: number; topic_id: string; project_id: string; n: number; used: string; actual: string }
 // 课题预算执行按研究单元分列（0302）：unit_id 为空的是课题自身。committed 未入账（含待确认），coin 已入账里兑成名义币的部分。按年度、课题加总与 line_exec 一致
 export interface TopicUnitExec { year: number; topic_id: string; unit_id: string | null; unit_code: string | null; unit_name: string | null; n: number; used: string; actual: string; committed: string; pending: string; coin: string }
-// 研究单元申请：先经联席会议通过，再在系统里申请，所挂课题的负责人同意后，助理对照纪要核对成立。veto_until 为三个工作日否决期的最后一天
+// 研究单元申请：所挂课题的负责人同意后，由中心负责人决定。会议、纪要、否决期几列是以前经会议成立的留下的
 export interface UnitApply { id: string; code: string; name: string; parent_id: string; parent_code: string; parent_name: string; owner_id: string | null; owner_name: string | null;
   apply_note: string | null; meeting_on: string | null; minutes_on: string | null; applied_at: string; return_note: string | null; checked_by_name: string | null; checked_at: string | null;
   proposed: boolean; veto_until: string | null; member_names: string | null; member_ids: string | null; mine: boolean;
@@ -324,7 +326,7 @@ export interface Sheet { id: string; month: string; pay_type_id: string; card_id
 export interface YearActual { card_id: string; year: number; actual: string }
 export interface SettleCheck { card_id: string; open_requests: number; open_changes: number; open_staff: number }
 export interface SettleLine { id: string; card_id: string; settled_on: string; subject_id: string; budget: string; actual: string; balance: string }
-export interface User { id: string; name: string; role: Role; active: boolean; kind?: Kind | null }
+export interface User { id: string; name: string; role: Role; active: boolean; kind?: Kind | null; device_state?: DeviceState }
 export interface Template { id: string; code: string; name: string; locked: boolean; cards: number }
 export interface TemplateCap { id: string; template_id: string; name: string; max_ratio: string; subject_ids: string[] }
 export interface UserAdmin { id: string; name: string; email: string | null; role: Role; active: boolean; linked: boolean; migrated: boolean; created_at: string; cards: number; requests: number }
@@ -339,14 +341,14 @@ export interface Resource { id: string; kind: 'api' | 'asset'; name: string; ref
 export interface Allocation { id: string; resource_id: string; kind: 'api' | 'asset'; resource_name: string; ref: string | null; unit: string | null; user_id: string; user_name: string;
   quota: string | null; from_date: string; to_date: string | null; note: string | null; returned_on: string | null; current: boolean;
   used: string | null; used_on: string | null; asset_no: string | null; location: string | null; request_id: string | null; spec: string | null; model: string | null; provider: string | null;
-  has_secret: boolean; secret_hint: string | null }
+  has_secret: boolean; secret_hint: string | null; public_device?: boolean; device_off?: Exclude<DeviceState, 'ok'> | null }
 export interface ResourcePick { id: string; kind: 'api' | 'asset'; name: string; unit: string | null; category: string | null; spec: string | null; bundle: string | null; provider: string | null; model: string | null;
   unit_price: string | null; left_: string | null; single: boolean }
 export type ResReqStatus = 'pending' | 'reviewed' | 'approved' | 'fulfilled' | 'rejected' | 'withdrawn';
 export interface ResourceRequest { id: string; kind: 'api' | 'asset'; resource_id: string | null; resource_name: string | null; unit: string | null; project_id: string | null; project_code: string | null; project_name: string | null;
   requested_by: string; requester_name: string; amount: string; period: string | null; purpose: string; usage_note: string | null; urgent: boolean; status: ResReqStatus;
   reviewed_at: string | null; reviewed_by_name: string | null; approved_amount: string | null; decided_at: string | null; decided_by_name: string | null; decide_note: string | null; fulfilled_at: string | null; created_at: string; my_project: boolean;
-  budget_line_id: string; line_purpose: string | null; plan_qty: string | null; priority: boolean ; plan_add?: string | null }
+  budget_line_id: string; line_purpose: string | null; plan_qty: string | null; priority: boolean ; plan_add?: string | null; device_off?: Exclude<DeviceState, 'ok'> | null }
 export interface ResourceStock { id: string; resource_id: string; kind: 'api' | 'asset'; resource_name: string; unit: string | null; qty: string; unit_price: string | null; supplier: string | null; note: string | null;
   received_on: string; expense_request_id: string | null; created_by_name: string | null; project_id: string | null; project_name: string | null; line_purpose: string | null ; source?: 'purchase' | 'opening' | 'budget';
   unit_id?: string | null; unit_code?: string | null; unit_name?: string | null; line_item_id?: string | null }
@@ -368,7 +370,7 @@ export interface UnitKeyOp { id: string; project_id: string; project_code: strin
 export interface SyncHeartbeat { name: 'cluster' | 'apikey'; label: string; last_at: string; note: string | null; by_name: string | null; stale: boolean }
 // 0391：已批准、待分发的申领（入库后可一键分发）；库存不足时预填的支出草稿
 export interface ResourceWaiting { id: string; resource_id: string; resource_name: string; kind: 'api' | 'asset'; unit: string | null; requested_by: string; requester_name: string | null;
-  project_id: string | null; project_code: string | null; amount: string; purpose: string; decided_at: string | null; priority: boolean; free: string | null; purchasing: boolean }
+  project_id: string | null; project_code: string | null; amount: string; purpose: string; decided_at: string | null; priority: boolean; free: string | null; purchasing: boolean; device_off?: Exclude<DeviceState, 'ok'> | null }
 export interface ExpenseDraft { id: string; budget_line_id: string; line_purpose: string | null; project_id: string | null; project_code: string | null; project_name: string | null;
   resource_id: string | null; resource_name: string | null; unit: string | null; qty: string; amount: string | null; title: string; request_id: string | null; task_id: string | null;
   status: 'open' | 'used' | 'dropped'; expense_request_id: string | null; close_note: string | null; created_at: string; closed_at: string | null }
@@ -404,7 +406,7 @@ export interface Emergency { year: number; per_request: string; per_year: string
 export type BudgetStage = 'declare' | 'summary' | 'approved' | 'applied' | 'granted' | 'fixed' | 'issued' | 'closed';
 export interface Project { id: string; code: string; name: string; kind: 'project' | 'public'; owner_id: string | null; owner_name: string | null; active: boolean; mine: boolean; labor_cap_ratio: string | null;
   layer: 'big' | 'paper'; parent_id: string | null; parent_code: string | null; parent_name: string | null; parent_owner_id: string | null; seen: boolean;
-  member: boolean; can_roster: boolean; members: number; direct_members: number; owner_scholar_url?: string | null;
+  member: boolean; can_roster: boolean; can_recall: boolean; members: number; direct_members: number; owner_scholar_url?: string | null;
   // 研究单元的基本项（0300）；课题的这几项为空
   unit_status: UnitStatus | null; recruiting: boolean | null; aldine_main: string | null; repo_url: string | null; target_venue: string | null; can_edit_basics: boolean; can_manage_unit: boolean;
   target_due: string | null }
@@ -433,7 +435,7 @@ export interface ProjectMember { id: string; project_id: string; user_id: string
 export interface TopicMemberEffective { topic_id: string; key: string; person_id: string | null; user_id: string | null; person_name: string; rank_label: string | null; linked: boolean;
   direct: boolean; joined_on: string | null; units: { id: string; code: string; name: string; owner: boolean }[] }
 export interface PeoplePick { id: string; name: string; rank?: string | null }
-// 选人（名单、试做、组织者）：在岗、非编的人员档案，含还没登录过的（linked 为 false）
+// 选人（名单、组织者）：在岗、非编的人员档案，含还没登录过的（linked 为 false）
 export interface PersonPick { id: string; name: string; rank: string | null; rank_label: string | null; kind: string | null; user_id: string | null; linked: boolean }
 export const personLabel = (p: PersonPick) => p.linked ? p.name : `${p.name}${t('（未登录）')}`;
 // 统一待办（0342）：api.my_todo，本人的全部待办；tag、tone、go 来自 todo_kind
@@ -451,7 +453,7 @@ export interface Task { id: string; title: string; detail: string | null; assign
 // 待领取、办理中、待验收、退回、已办结、已撤销
 export type TaskStatus = 'unclaimed' | 'open' | 'review' | 'returned' | 'done' | 'cancelled';
 export interface TaskType { code: string; label: string; need_claim: boolean; need_accept: boolean; coin: string; sort: number }
-export interface RuleParam { key: string; grp: string; label: string; kind: 'number' | 'time' | 'bool' | 'date'; lo: string | null; hi: string | null; integer: boolean;
+export interface RuleParam { key: string; grp: string; label: string; kind: 'number' | 'time' | 'bool' | 'date' | 'list' | 'map'; lo: string | null; hi: string | null; integer: boolean;
   dflt: unknown; value: unknown; note: string | null; sort: number; can_edit: boolean }
 export interface Release { id: string; version: string; codename: string | null; commit_sha: string | null; prs: number[]; summary: string | null; deployed_at: string;
   deployed_by_name: string | null; note_status: 'pending' | 'sent' | 'skipped'; note_target: 'assist' | 'group'; note_body: string | null; note_skip_reason: string | null;

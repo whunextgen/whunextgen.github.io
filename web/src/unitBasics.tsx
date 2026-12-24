@@ -7,15 +7,16 @@ import { topicHref } from './nav';
 import { NasPath } from './nasPath';
 import { AldineManual } from './aldineManual';
 
-// 研究单元的基本项（0300）：状态、在招募、绑定的 Aldine 项目（0370：一个研究单元绑一个，负责人设定）、代码仓库、目标会议。在研究单元主页页首；在招募的开关在「名单与招募」。
+// 研究单元的基本项（0300）：状态、绑定的 Aldine 项目（0370：一个研究单元绑一个，负责人设定）、代码仓库、目标会议。在研究单元主页页首；在招募的开关在「名单与招募」。
 // 状态由待批、停用算出：申请中、进行中、已结束；投稿、录用不是状态。
 export const UNIT_STATUS: Record<UnitStatus, string> = { applying: t('申请中'), active: t('进行中'), ended: t('已结束') };
 const TONE: Record<UnitStatus, string> = { applying: 'warn', active: 'ok', ended: '' };
-// 研究单元主页的地址（Unit.tsx）；tab 为本期、迭代历史、里程碑与成果、名单与招募、资源与代币之一
+// 研究单元主页的地址（Unit.tsx）；tab 为本期、迭代历史、里程碑与成果、成员、资源与代币之一
 // badges：改版（12-16）研究单元页的「徽章」一段；roster 在改版后的页面里落到「概况」的名单一节
-export type UnitTab = 'now' | 'history' | 'outcome' | 'roster' | 'resource' | 'badges';
+export type UnitTab = 'now' | 'history' | 'outcome' | 'roster' | 'resource' | 'badges' | 'basics';
 // tab 写 biweekly 的打开「本期」并滚到双周表一节（第二轮整理第 4 步，双周表在研究单元主页登）
-export const unitHref = (id: string, tab?: UnitTab | 'biweekly') => `#/unit/${id}${tab && tab !== 'now' ? `/${tab}` : ''}`;
+// item：这一项里的下一层（一篇稿件、一轮投稿……），见 native/unit
+export const unitHref = (id: string, tab?: UnitTab | 'biweekly', item?: string) => `#/unit/${id}${tab && tab !== 'now' ? `/${tab}${item ? `/${item}` : ''}` : ''}`;
 // 指向课题或研究单元的链接：研究单元进主页，课题进课题页
 export const projectHref = (p: { id: string; layer?: string | null }) => p.layer === 'paper' ? unitHref(p.id) : topicHref(p.id);
 export const UnitStatusBadge = ({ s }: { s: UnitStatus | null | undefined }) => s ? <Badge tone={TONE[s]}>{UNIT_STATUS[s]}</Badge> : null;
@@ -48,17 +49,16 @@ export function UnitBasics({ unit: u, director, onChange, members, extra }: { un
     fields: [{ name: 'aldine', label: t('Aldine 项目（编号）'), required: false, value: u.aldine_main ?? '' }],
     run: (v) => rpc('set_unit_aldine', { unit: u.id, aldine: (v.aldine ?? '').trim() || null }) };
   const endAct: Act = { title: t('结束研究单元：{name}', { name: u.name }), label: t('结束'), danger: true,
-    hint: t('结束后研究单元不再登记双周表、交阶段稿，也不再招募，不计入本期的统计和提醒；名单里的人会收到通知。同时：没用完的名义币作废，API key 和卡时收回，未开的报告申请撤销，进行中的试做终止，未处理的意向关闭。已提交的支出申请照常办理。结束后要恢复，须由中心负责人重新开始。'),
+    hint: t('结束后研究单元不再登记双周表、交阶段稿，不计入本期的统计和提醒；名单里的人会收到通知。同时：没用完的名义币作废，API key 和卡时收回，未开的报告申请撤销。已提交的支出申请照常办理。结束后要恢复，须由中心负责人重新开始。'),
     fields: [], run: () => rpc('end_unit', { unit: u.id }) };
   const reopenAct: Act = { title: t('重新开始：{name}', { name: u.name }), label: t('重新开始'),
-    hint: t('研究单元恢复为进行中，在招募保持结束前的设置。'), fields: [], run: () => rpc('reopen_unit', { unit: u.id }) };
+    hint: t('研究单元恢复为进行中。'), fields: [], run: () => rpc('reopen_unit', { unit: u.id }) };
   const dash = <span className="sub2" style={{ marginLeft: 0 }}>{t('未填')}</span>;
   return (
     <div className="card unit-basics">
-      <h3>{t('研究单元基本项')} <UnitStatusBadge s={u.unit_status} />{u.unit_status === 'active' && <> <Badge>{u.recruiting ? t('在招募') : t('不招募')}</Badge></>}</h3>
+      <h3>{t('研究单元基本项')} <UnitStatusBadge s={u.unit_status} /></h3>
       <dl className="kv">
         <div><dt>{t('状态')}</dt><dd>{UNIT_STATUS[u.unit_status]}{u.unit_status === 'applying' && <span className="sub2">{t('成立后自动转为进行中')}</span>}</dd></div>
-        {u.unit_status === 'active' && <div><dt>{t('在招募')}</dt><dd><a href={unitHref(u.id, 'roster')}>{u.recruiting ? t('打开：出现在双选里，可以表达意向') : t('关上：不收新的意向')}</a></dd></div>}
         <div><dt>{t('Aldine 项目')}</dt><dd>{u.aldine_main ? <a href={aldineProjectPath(u.aldine_main)} target="_blank" rel="noreferrer">{u.aldine_main}</a> : <span className="sub2" style={{ marginLeft: 0 }}>{t('未绑定')}</span>}</dd></div>
         <div><dt>{t('代码仓库')}</dt><dd>{u.repo_url ? <a href={u.repo_url} target="_blank" rel="noreferrer">{u.repo_url}</a> : dash}</dd></div>
         <div><dt>{t('目标会议')}</dt><dd>{u.target_venue ?? dash}{u.target_due && <span className="sub2">{t('投稿截止 {0}（北京时间）', { 0: day(u.target_due) })}</span>}</dd></div>

@@ -28,7 +28,7 @@ import { TopicApply } from './Apply';
 //   07 执行   各课题一行：档次、上限、核定、已承诺、已入账、待办；机动；提高上限审批（Caps.tsx）、调剂审批（Review.tsx）
 //   08 复盘   原「年度决算」（Review.tsx）
 //   设置      原「预算参数」（Desk.tsx），在页头
-// 给财务岗和中心负责人（read.finance）。中心助理（budget.evaluate，录入联席会议的评定结果）也能进，但只看第 03 步评定，其余步不出（第 3 步）。
+// 给财务岗和中心负责人（read.finance）。中心助理（budget.evaluate）也能进，但只看第 03 步评定，其余步不出（第 3 步）。
 // 课题负责人的年度预算动作在课题页「预算」一栏（#/topic/<课题>/budget），不在这里。
 export const STEP_NAMES: Record<BudgetStep, string> = { '01': t('方案'), '02': t('申档'), '03': t('评定'), '04': t('核算'), '05': t('申请'), '06': t('下达'), '07': t('执行'), '08': t('复盘'), settings: t('设置') };
 
@@ -117,7 +117,7 @@ export function BudgetYearPage({ me, year: yearArg, step: stepArg, query, Chrome
   const items = [
     { nm: t('方案'), ds: t('测算总预算、直接定金额、编档次、批准'), v: plan?.total ? wan(num(plan.total)) : '—', f: plan?.published ? t('已批准 · {length} 档', { length: tiers.length }) : t('{length} 档 · 未批准', { length: tiers.length }) },
     { nm: t('申档'), ds: t('课题申请档次、提交明细'), v: t('{length} 个课题', { length: picks.length }), f: t('{0} 个已提交明细', { 0: budgets.filter((b) => b.status === 'submitted').length }) },
-    { nm: t('评定'), ds: t('联席会议评定，中心负责人确认'), v: picks.length ? `${decided} / ${picks.length}` : '—', f: y.stage === 'declare' ? t('{0} 个待评定', { 0: picks.length - decided }) : t('评定完成') },
+    { nm: t('评定'), ds: t('中心负责人评定'), v: picks.length ? `${decided} / ${picks.length}` : '—', f: y.stage === 'declare' ? t('{0} 个待评定', { 0: picks.length - decided }) : t('评定完成') },
     { nm: t('核算'), ds: t('定上限、放到项目·科目、整年核算'), v: y.stage === 'declare' ? '—' : t('{0} 个课题已核算', { 0: budgets.filter((b) => b.issued_at).length }), f: y.stage === 'declare' ? '' : t('已放 {0}', { 0: wan(placed) }) },
     { nm: t('申请'), ds: t('按项目合计，到学校系统填预算'), v: y.stage === 'declare' ? '—' : wan(placed), f: y.stage === 'declare' ? '' : t('{0} 个课题有预算行', { 0: issues.filter((x) => num(x.fixed) > 0).length }) },
     { nm: t('下达'), ds: t('学校下达后登记'), v: y.issued_at ? day(y.issued_at) : '—', f: y.stage === 'fixed' ? t('学校下达未登记') : y.issued_at ? t('已登记学校下达') : '' },
@@ -152,7 +152,6 @@ export function BudgetYearPage({ me, year: yearArg, step: stepArg, query, Chrome
   if (Chrome) return (
     <Chrome me={me} y={y} years={years} step={step} at={at} evalOnly={evalOnly} plan={plan} picks={picks} budgets={budgets} issues={issues} items={items}
       pending={pendShifts.length + pendCaps.length} reload={reload}>
-      {step === '04' && !evalOnly && <p className="hint">{t('财务岗把当年所有课题的预算行逐行放到项目·科目上（不用卡号，经费卡到第 06 步下达时再挂），算力行按季度放好四条 API 充值；全部放好后点工具栏「核算完成」，整年一轮定完，各课题一起即可提支出申请。放不到任何项目·科目上的预算行，驳回给课题负责人。')}</p>}
       <PrimaryInToolbar.Provider value={true}>{body}</PrimaryInToolbar.Provider>
       {dialog}
     </Chrome>
@@ -160,7 +159,7 @@ export function BudgetYearPage({ me, year: yearArg, step: stepArg, query, Chrome
   return (
     <>
       {head(t('{year} 年度预算', { year }), <Badge tone={y.stage === 'closed' ? 'ok' : y.stage === 'declare' ? 'warn' : 'pri'}>{STAGE_TEXT[y.stage]}</Badge>, tabs)}
-      {evalOnly ? <p className="hint">{t('第 03 步 · 评定：联席会议对各课题档次的评定结果在这里录入。其余几步由财务岗和中心负责人办理。')}</p>
+      {evalOnly ? <p className="hint">{t('第 03 步 · 评定：各课题的档次由中心负责人评定，这里只看结果。其余几步由财务岗和中心负责人办理。')}</p>
         : <Stages path={t('八步：方案 › 申档 › 评定 › 核算 › 申请 › 下达 › 执行 › 复盘')} head={false} items={items} at={at} sel={sel} />}
       {step === 'settings' && <p className="hint">{t('设置：年度预算的截止日、预算科目和对应的学校科目，以及学校系统导出文件的导入。')}</p>}
       {step === '04' && !evalOnly && <p className="hint">{t('第 04 步 · 核算：财务岗把当年所有课题的预算行逐行放到项目·科目上（不用卡号，经费卡到第 06 步下达时再挂），算力行按季度放好四条 API 充值；全部放好后点「核算完成」，整年一轮定完，各课题一起即可提支出申请，批不批由财务岗定。放不到任何项目·科目上的预算行，驳回给课题负责人。')}</p>}
@@ -174,7 +173,7 @@ export function BudgetYearPage({ me, year: yearArg, step: stepArg, query, Chrome
 // 每个课题一行：档次、上限、核定数、已放、状态、下一步谁办。状态只按现有数据判断，不改流程（驳回的行也要放好，0311）：
 //   有驳回           有核定数大于 0 的驳回行（还挡着核算完成）：等课题负责人调整、审核通过后再放
 //   已核算           课题已核算完成（issue_topic，project_budget.issued_at；或已登记学校下达）
-//   不予通过         联席会议不予通过，本年度没有预算
+//   不予通过         中心负责人不予通过，本年度没有预算
 //   还没放           有核定数，还没放到项目·科目上
 //   放了一部分       已放的大于 0、小于核定数
 //   已放完待核算完成 已放的不少于核定数，还没点「核算完成」
@@ -244,7 +243,7 @@ function IssueStatus({ y, data }: { y: BudgetYear; data: IssueData }) {
           <tfoot><tr><th scope="row">{t('合计')}</th><td /><td className="r">{money(sum('cap'))}</td><td className="r">{money(sum('fixed'))}</td><td className="r">{money(sum('allocated'))}</td><td /><td /></tr></tfoot>
         </table></div>
       )}
-      <p className="hint">{tn('核算的先后：财务岗把当年所有课题的核定数逐行放到项目·科目上（下面的核算表，不用卡号；放不下的驳回给课题负责人），全部放好后点「核算完成」，整年一轮定完，各课题一起开始支出；撤回也按整年，在工具栏「…」里，当年还没有支出时才能撤回。经费卡到第 06 步下达时再挂。核算完成后，在「{0}」按项目合计报学校；学校下达后在「{1}」登记，年度进入第 07 步执行。', { 0: <a href={yearHref(year, '05')}>{t('第 05 步 · 申请')}</a>, 1: <a href={yearHref(year, '06')}>{t('第 06 步 · 下达')}</a> })}</p>
+      <p className="hint">{tn('核算的先后：财务岗把当年所有课题的核定数逐行放到项目·科目上（下面的核算表，不用卡号；放不下的驳回给课题负责人），全部放好后点「核算完成」，整年一轮定完，各课题一起开始支出；撤回也按整年，在工具栏里，当年还没有支出时才能撤回。经费卡到第 06 步下达时再挂。核算完成后，在「{0}」按项目合计报学校；学校下达后在「{1}」登记，年度进入第 07 步执行。', { 0: <a href={yearHref(year, '05')}>{t('第 05 步 · 申请')}</a>, 1: <a href={yearHref(year, '06')}>{t('第 06 步 · 下达')}</a> })}</p>
       <p className="hint">{t('没有明细的课题，在登记学校下达前可以补交：已定档的课题由课题负责人在课题页「预算」一栏补填明细并提交，公共课题由财务岗补填并提交，提交即按明细核定，再放到项目·科目上、核算完成。登记学校下达后就不能再补交。')}</p>
     </section>
   );

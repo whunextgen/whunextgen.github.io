@@ -66,7 +66,7 @@ assert.equal(await ev('fund_card', K3, 'opened'), 1, '登记学校下达开的�
 assert.equal(await outbox(O, /开出/) - o0, 2, '项目负责人收到两张项目卡的开卡通知（散卡另建自动项目，不通知）'); n++;
 
 // ---------- 二、核定数与复盘 ----------
-await raises('执行期直接调核定数不行', /须经联席会议表决/, D, "select revise_fixed(gen_random_uuid(), 1, '虚构')");
+await raises('执行期直接调核定数不行', /由中心负责人决定/, D, "select revise_fixed(gen_random_uuid(), 1, '虚构')");
 assert.ok(/app\.fixed_path', 'fixed_change'/.test(await def('public.execute_fixed_change(uuid)')), '决议生效后按决议调整走同一个 revise_fixed'); n++;
 assert.ok(!/revise_fixed:/.test(readFileSync('worker/src/index.ts', 'utf8')) && !/'revise_fixed'/.test(readFileSync('web/src/pages/Review.tsx', 'utf8')), '页面和 MCP 不再直接调 revise_fixed'); n++;
 const r0 = await outbox(O, /复盘结论/);

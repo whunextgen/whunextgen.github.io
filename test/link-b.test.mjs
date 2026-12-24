@@ -32,15 +32,16 @@ const adm = (await as(H, () => one("select submit_admission('虚构新人甲','r
 await raises(/在办的研究单元/, H, 'select set_admission_unit($1,$2)', [adm, '00000000-0000-0000-0000-000000000000']);
 await as(H, () => q('select set_admission_unit($1,$2)', [adm, unit]));
 assert.equal((await as(H, () => one('select unit_name from api.admission where id=$1', [adm]))).unit_name, '虚构研究单元'); n++;
-assert.ok((await q("select 1 from my_todo_all where user_id=$1 and kind='admission_confirm'", [H])).length === 1, '人事待办：加入待确认'); n++;
-await as(H, () => q('select confirm_admission($1,true,null)', [adm]));
-const P = (await one('select person_id from admission where id=$1', [adm])).person_id;
+assert.ok((await q("select 1 from center_decision where kind='admission' and ref_id=$1 and status='open'", [adm])).length === 1, '送中心负责人决定'); n++;
+await as(D, () => q('select decide_admission($1,true,null)', [adm]));
+const P = (await one('select person_id from candidate_join where id=$1', [adm])).person_id;
 const ob = await one('select * from hr_onboarding where person_id=$1', [P]);
-assert.ok(ob && ob.owner_id === H && ob.stage === 'notification', '建档后自动发起入职，经办人为办理的人事'); n++;
+assert.ok(ob && ob.owner_id === H && ob.stage === 'notification', '建档后自动发起入职，经办人为送审的人事'); n++;
 assert.ok(await one("select 1 from hr_work_item where object_kind='onboarding' and object_id=$1 and text='通知录用结果' and state='open'", [ob.id]), '入职首个经办事项'); n++;
-const tk = await one('select t.* from admission a join task t on t.id=a.unit_task_id where a.id=$1', [adm]);
-assert.ok(tk && tk.assignee === U && tk.status === 'open' && /开始试做或加入名单/.test(tk.title), '单元负责人收到任务'); n++;
-assert.ok((await msgs(U)).some((m) => /拟加入你负责的研究单元「虚构研究单元」/.test(m)), '单元负责人收到私信'); n++;
+await as(H, () => q('select confirm_onboard($1,null,null)', [P]));
+const tk = await one('select t.* from candidate_join a join task t on t.id=a.unit_task_id where a.id=$1', [adm]);
+assert.ok(tk && tk.assignee === D && tk.status === 'open' && /安排到研究单元/.test(tk.title), '中心负责人收到任务（0714）'); n++;
+assert.ok((await msgs(D)).some((m) => /拟加入研究单元「虚构研究单元」/.test(m)), '中心负责人收到私信'); n++;
 assert.deepEqual((await q("select system, action from person_ext_request where person_id=$1 and state='pending' order by system", [P])).map((r) => `${r.system}:${r.action}`), ['aldine:invite', 'website:add'], '排队 Aldine 邀请和网站人员条目'); n++;
 const joined = await one("select * from object_event where obj_kind='person' and obj_id=$1 and event='joined'", [P]);
 assert.ok(joined && joined.data.unit_id === unit && joined.data.onboarding_id === ob.id, 'person.joined 带拟加入的单元和入职办理'); n++;
@@ -49,7 +50,7 @@ assert.ok(await one("select 1 from object_event where obj_kind='onboarding' and 
 const nu = (await one("insert into app_user(name,role,feishu_open_id) values('虚构新人甲','member','ou_demo_b_new') returning id")).id;
 await q('update person set user_id=$1 where id=$2', [nu, P]);
 await q("insert into project_member(project_id,user_id,person_id,joined_on) values($1,$2,$3,'2026-12-10')", [unit, nu, P]);
-assert.equal((await one('select status from task where id=$1', [tk.id])).status, 'done', '进名单后单元负责人的任务自动办结'); n++;
+assert.equal((await one('select status from task where id=$1', [tk.id])).status, 'done', '进名单后任务自动办结'); n++;
 await q("select person_ext_done(id,true,'虚构：已邀请') from person_ext_request where person_id=$1 and system='aldine'", [P]);
 assert.equal((await one("select state from person_ext_request where person_id=$1 and system='aldine'", [P])).state, 'done', '外部同步回写'); n++;
 
@@ -72,8 +73,8 @@ assert.ok((await msgs(nu)).some((m) => /入职办理已完成/.test(m)) && (awai
 
 // 经办人停用：hr_task 改派，入职经办人随之改
 const adm2 = (await as(H, () => one("select submit_admission('虚构新人乙','ri',null,null,'虚构推荐理由',null) v"))).v;
-await as(H, () => q('select confirm_admission($1,true,null)', [adm2]));
-const ob2 = await one('select o.* from hr_onboarding o join admission a on a.person_id=o.person_id where a.id=$1', [adm2]);
+await as(D, () => q('select decide_admission($1,true,null)', [adm2]));
+const ob2 = await one('select o.* from hr_onboarding o join candidate_join a on a.person_id=o.person_id where a.id=$1', [adm2]);
 await q('update app_user set active=false where id=$1', [H]);
 await q("select set_config('app.uid',$1,false)", [D]);
 await q("select hr_task($1,'onboarding',$2,'虚构：改派测试')", [H, ob2.id]);
@@ -89,12 +90,12 @@ const other = (await one("insert into candidate(name,email,apply_kind,created_by
 const app = (await one("insert into hr_application(candidate_name,email,kind,owner_id,second_manager_id,approver_id,state,second_result,direction,second_start,second_end) values('虚构候选人丙','same@example.test','ri',$1,$2,$3,'onboarding','pass','人文',now()-interval '2 days',now()-interval '2 days'+interval '1 hour') returning id, revision", [H, H2, T]));
 await raises(/经办人/, H2, 'select hr_admit_candidate($1,$2,null,null,null)', [app.id, app.revision]);
 const adm3 = (await as(H, () => one('select hr_admit_candidate($1,$2,null,null,$3) v', [app.id, app.revision, unit]))).v;
-const c3 = await one('select c.* from candidate c where c.admission_id=$1', [adm3]);
-assert.ok(c3 && c3.id !== other && c3.status === 'offer', '新建候选人（同邮箱的别人不对上）'); n++;
-assert.deepEqual(await one('select status, unit_id, kind from admission where id=$1', [adm3]), { status: 'pending', unit_id: unit, kind: 'ri' }, '一步提交加入申请，带拟加入的研究单元'); n++;
+const c3 = await one('select c.* from candidate c where c.id=$1', [adm3]);
+assert.ok(c3 && c3.id !== other && c3.status === 'deciding', '新建候选人（同邮箱的别人不对上）'); n++;
+assert.deepEqual(await one('select status, unit_id, kind from candidate_join where id=$1', [adm3]), { status: 'voting', unit_id: unit, kind: 'ri' }, '一步提交加入申请，带拟加入的研究单元'); n++;
 const app2 = await one('select revision from hr_application where id=$1', [app.id]);
 assert.equal((await as(H, () => one('select hr_admit_candidate($1,$2,null,null,null) v', [app.id, app2.revision]))).v, adm3, '重复办理返回同一份申请'); n++;
-await as(H, () => q('select confirm_admission($1,true,null)', [adm3]));
+await as(D, () => q('select decide_admission($1,true,null)', [adm3]));
 const a3 = await one('select * from hr_application where id=$1', [app.id]);
 const ob3 = await one('select * from hr_onboarding where application_id=$1', [app.id]);
 assert.ok(a3.state === 'completed' && ob3 && ob3.owner_id === H, '建档后招录申请办结、由原经办人入职'); n++;
@@ -119,7 +120,7 @@ assert.ok(await one("select 1 from hr_calendar_job where application_id=$1 and r
 const PX = (await one('select id from person where user_id=$1', [U])).id;
 await as(D, () => q("select set_rank($1,'researcher','虚构考核结论')", [PX]));
 assert.ok(await one("select 1 from object_event where obj_kind='person' and obj_id=$1 and event='rank_changed' and to_state='researcher'", [PX])); n++;
-assert.ok((await msgs(F)).some((m) => /身份变动：虚构单元负责人.*请核对工资职级/.test(m)), '私信编工资表的人'); n++;
+assert.ok((await msgs(F)).some((m) => /级别变动：虚构单元负责人.*请核对工资职级/.test(m)), '私信编工资表的人'); n++;
 assert.ok((await q("select 1 from my_todo_all where user_id=$1 and kind='rank_pay' and obj_id=$2", [F, PX])).length === 1, '待办：核对工资职级'); n++;
 const g = (await as(F, () => one("select save_pay_grade(null,'research','九级',100,true) v"))).v;
 await as(F, () => q('select set_person_grade($1,$2)', [PX, g]));
@@ -194,7 +195,7 @@ assert.equal((await one('select hr_attachment_purge() v')).v, 1, '设了保留�
 await raises(/姓名/, null, "insert into person(name,status) values('  ','active')");
 await raises(/在册人员/, null, "insert into person(name,status) values('虚构人事','active')");
 await q("insert into person(name,status) values('虚构人事','pending')"); n++;
-await raises(/状态仅限/, null, "update person set status='odd' where id=$1", [PL]);
+await raises(/状态仅限/, null, "with c as materialized (select status_ctx('test')) update person set status='odd' where id=$1 and (select count(*) from c) = 1", [PL]);
 
 // ---------- 链接哈希兼容 ----------
 assert.equal((await one("select hr_token_hash('abc') v")).v, 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad', 'sha256 与 worker 一致'); n++;
@@ -206,14 +207,14 @@ await as(H, () => q("select hr_action('exit',$1,'cancel','{\"note\":\"虚构：�
 assert.equal((await one('select state from hr_exit where id=$1', [ex.id])).state, 'cancelled', '离开登记撤销'); n++;
 await raises(/hr_exit_state_check/, null, "update hr_exit set state='odd' where id=$1", [ex.id]);
 
-// ---------- join_tick 天数参数与文字 ----------
+// ---------- 加入后未进研究单元：不再提醒、不再有待办（0712） ----------
 assert.equal((await one('select hr_days_label(28) v')).v, '两期'); assert.equal((await one('select hr_days_label(30) v')).v, '30 天'); n += 2;
 await q("update person set joined_on='2026-11-01', rank='intern' where id=$1", [P]);
 await q('delete from project_member where person_id=$1', [P]);
 await q("insert into path_param(key,value) values('hr_join_no_unit_days','30'::jsonb) on conflict (key) do update set value=excluded.value");
 await as(null, () => q('select join_tick()'));
-assert.ok((await msgs(nu)).some((m) => /你加入中心已满30 天/.test(m)), 'join_tick 文字按参数生成'); n++;
-assert.ok((await q("select 1 from my_todo_all where user_id=$1 and kind='join_no_unit_self'", [nu])).length === 1, '本人待办'); n++;
+assert.ok(!(await msgs(nu)).some((m) => /你加入中心已满/.test(m)), '不再发未进研究单元的提醒'); n++;
+assert.ok((await q("select 1 from my_todo_all where user_id=$1 and kind='join_no_unit_self'", [nu])).length === 0, '不再有未进研究单元的待办'); n++;
 
 // ---------- Worker 登记、不用的词 ----------
 const worker = readFileSync('worker/src/index.ts', 'utf8');

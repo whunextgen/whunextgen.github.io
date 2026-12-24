@@ -68,7 +68,7 @@ for (const [k, id] of Object.entries({ 成员: M, 课题负责人: TO, 财务岗
 }
 const staff = (k) => nav.navSees(ME[k], false).seesStaff;
 assert.ok(staff('财务岗') && staff('中心负责人') && !staff('成员') && !staff('课题负责人') && !staff('中心助理'), '年度预算按 read.finance 给：财务岗、中心负责人'); n++;
-assert.ok(ME.中心助理.perms.includes('budget.evaluate') && !ME.中心助理.perms.includes('read.finance'), '中心助理录入评定结果，但不是财务岗'); n++;
+assert.ok(ME.中心助理.perms.includes('budget.evaluate') && !ME.中心助理.perms.includes('read.finance'), '中心助理看得到评定，但不是财务岗'); n++;
 
 // ---------- 虚构的视图数据 ----------
 // 2027 年度：方案已批准，课题申档中（尚未评定、截止日未到）→ 当前第 02 步；2026 年度：已下达，执行中 → 当前第 05 步
@@ -121,7 +121,7 @@ for (const k of ['财务岗', '中心负责人']) {
   const h1 = page(me, 2027, '01');
   assert.match(stageCls(h1, 1), /\bsel\b/); n++;
   for (const s of ['测算依据', '直接确定金额的课题', '每个课题的实际币', '第 01 步 · 方案']) { assert.ok(h1.includes(s), `${k}：第 01 步有「${s}」`); n++; }
-  assert.ok(!h1.includes('评定只评课题，由联席会议决定'), `${k}：第 01 步不出评定`); n++;
+  assert.ok(!h1.includes('评定只评课题，由中心负责人决定'), `${k}：第 01 步不出评定`); n++;
   assert.equal(h1.includes('>撤回批准<'), dir, `${k}：撤回批准只有中心负责人有`); n++;
   // 02 申档：各课题申档（只读汇总，没有申请按钮）+ 原「预算编制」的全局部分和各课题明细
   const h2 = page(me, 2027, '02');
@@ -131,7 +131,7 @@ for (const k of ['财务岗', '中心负责人']) {
   assert.ok(!h2.includes('下达至经费卡'), `${k}：下达不在第 02 步`); n++;
   // 03 评定：只有评定（评定中是评定表和确认评定完成）；定上限、下达不在这一步
   const h3 = page(me, 2027, '03');
-  assert.ok(h3.includes('评定只评课题，由联席会议决定'), `${k}：第 03 步有评定`); n++;
+  assert.ok(h3.includes('评定只评课题，由中心负责人决定'), `${k}：第 03 步有评定`); n++;
   assert.equal(h3.includes('>评定完成，转入核算<'), dir, `${k}：确认评定完成只有中心负责人有`); n++;
   assert.ok(!h3.includes('各课题上限合计') && !h3.includes('下达至经费卡'), `${k}：第 03 步不再有定上限、下达`); n++;
   const h3b = page(me, 2026, '03');
@@ -201,7 +201,7 @@ const ob = html(React.createElement(BudgetPage, { me: ME.课题负责人, start:
 for (const s of ['新增预算行', '整表导入', '>提交<']) { assert.ok(ob.includes(s), `课题页用的预算明细：有「${s}」`); n++; }
 assert.ok(!ob.includes('本阶段工作') && !ob.includes('虚构课题乙'), '课题页用的预算明细：只看本课题，不出财务岗的部分'); n++;
 const oa = html(React.createElement(PlanPage, { me: ME.中心助理, start: '2027', part: 'decide' }));
-assert.ok(oa.includes('评定只评课题，由联席会议决定') && oa.includes('>定档<'), '中心助理：评定照常（在年度预算第 03 步）'); n++;
+assert.ok(oa.includes('评定只评课题，由中心负责人决定') && !oa.includes('>定档<'), '中心助理：第 03 步只看，定档由中心负责人办（0713）'); n++;
 FIX = { ...BASE, project: BASE.project.map((p) => ({ ...p, mine: p.id === T1 })), line_exec: BASE.line_exec.filter((l) => l.project_id === T1) };
 const orv = html(React.createElement(Review, { me: { ...ME.课题负责人, id: TO }, start: '2026', only: T1 }));
 assert.ok(orv.includes('提交预算期预算'), '课题页用的复盘：提交预算期预算照常'); n++;
@@ -221,7 +221,7 @@ const byRe = new RegExp(main.match(/const byR = route\.match\(\/(.+)\/\);/)[1]);
 for (const [r, y, s, qq] of [['/budget-year/2027/03', '2027', '03', undefined], ['/budget-year?from=caps', undefined, undefined, 'from=caps'], [`/budget-year/2027?from=budget&p=${ID}`, '2027', undefined, `from=budget&p=${ID}`], ['/budget-year/settings', undefined, 'settings', undefined], ['/budget-year/2026/05', '2026', '05', undefined], ['/budget-year/2026/06', '2026', '06', undefined]]) {
   const m = r.match(byRe); assert.ok(m, `${r} 能解析`); assert.deepEqual([m[1], m[2], m[3]], [y, s, qq], `${r} 的年度、步、参数`); n++;
 }
-assert.ok(main.includes("const seg = seg0.startsWith('budget-year?') ? 'budget-year' : seg0;"), '#/budget-year?… 不带年度也认得'); n++;
+assert.ok(main.includes("const seg = seg0.split('?')[0];"), '#/budget-year?… 不带年度也认得'); n++;
 // 数据库通知里的链接：#/budget/<年度> 不改，跳过去落在第 04 步核算（上面已核对 fixed 阶段 from=budget → 04）；按钮字 0308 改成「去核算」
 const mig = readdirSync('supabase/migrations').map((f) => readFileSync('supabase/migrations/' + f, 'utf8')).join('\n');
 assert.ok(/'#\/budget\/' \|\| new\.year, '去审核下达'/.test(mig) && mig.includes("$a$'去审核下达'$a$, $a$'去核算'$a$"), '数据库函数里的链接不改，靠跳转；按钮字改成去核算'); n++;

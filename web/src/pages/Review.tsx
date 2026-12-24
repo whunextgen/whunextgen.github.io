@@ -31,7 +31,7 @@ export function ShiftReqTable({ rows, director, setAct, reload }: { rows: Budget
 // embed：嵌在「财务 › 年度预算」第 08 步复盘里，不出页头和年度切换；待审批的调剂在第 07 步执行办，这里不再列。
 // only：课题页「预算」一栏（第二轮整理第 3 步）只出这个课题的复盘一行和各预算行（展开），课题负责人在这里提交预算期预算、申请调整核定数；按钮和权限与原来一样。
 // 不传的是原来的整页（#/review）；现在只有财务岗、中心负责人会从旧地址经过，随即转到年度预算第 08 步
-// 核定数调整申请（api.fixed_change）：办理中的在预算行上标出，申请人或课题负责人可以撤回（撤下联席议题，0581）
+// 核定数调整申请（api.fixed_change）：办理中的在预算行上标出，申请人或课题负责人可以撤回
 interface FixedChangeRow { id: string; line_id: string; year: number; amount_from: string; amount_to: string; reason: string; status: string; requested_by_name: string | null; can_withdraw?: boolean }
 
 export function Review({ me, start, embed, only }: { me: Me; start: string; embed?: boolean; only?: string }) {
@@ -72,22 +72,22 @@ export function Review({ me, start, embed, only }: { me: Me; start: string; embe
     hint: t('截至本期末计划累计 {0}，已入账 {1}，在途 {2}。请写明偏差原因及下一期措施；需调整核定数的，另在预算行上调整。', { 0: money(plan(rows, q)), 1: money(sum(rows, 'actual')), 2: money(sum(rows, 'used') - sum(rows, 'actual')) }),
     fields: [{ name: 'quarter', label: t('预算期'), options: QN.map((n, i): [string, string] => [String(i + 1), t('第 {0} 期（{n}）', { 0: i + 1, n })]), value: String(q) }, { name: 'note', label: t('复盘结论'), value: old?.note ?? '' }],
     run: (v) => rpc('review_project', { year, quarter: Number(v.quarter), project_id: p.id, note: v.note }).then(reload) }; };
-  // 课题负责人：预算期预算与复盘、追加或调减核定数，都提交联席会议表决
+  // 课题负责人：预算期预算与复盘、追加或调减核定数，都由中心负责人决定
   const periodAct = (p: Project): Act => { const q = Math.max(quarter, 1); return {
     title: t('提交预算期预算：{name}', { name: p.name }), submitLabel: t('提交'),
-    hint: t('每个预算期提交一次本期预算，并附上一期复盘。提交后正则列入联席会议议程（免附议）；表决通过、否决期满后记为这一期的复盘结论。表决前可以修改。'),
+    hint: t('每个预算期提交一次本期预算，并附上一期复盘。提交后由中心负责人决定，同意的记为这一期的复盘结论。决定前可以修改。'),
     fields: [{ name: 'quarter', label: t('预算期'), options: QN.map((n, i): [string, string] => [String(i + 1), t('第 {0} 期（{n}）', { 0: i + 1, n })]), value: String(q) },
       { name: 'review', label: t('上一期复盘：计划和实际的偏差、原因和措施'), type: 'area' }, { name: 'plan', label: t('本期预算：本期要做的事和要用的钱'), type: 'area' }],
     run: (v) => rpc('submit_period_report', { year, quarter: Number(v.quarter), project: p.id, review: v.review, plan: v.plan }).then(reload) }; };
   const changeAct = (p: Project, l: LineExec): Act => ({
     title: t('申请调整核定数：{name} · {purpose}', { name: p.name, purpose: l.purpose }), submitLabel: t('提交'),
-    hint: t('当前核定 {0}，已用 {1}（含在途）。追加或调减须经联席会议表决：提交后正则列入议程（免附议），决议生效后由中心负责人按决议调整。', { 0: money(l.fixed), 1: money(l.used) }),
+    hint: t('当前核定 {0}，已用 {1}（含在途）。提交后先由财务核对经费来源，再由中心负责人决定，同意即按申请调整。', { 0: money(l.fixed), 1: money(l.used) }),
     fields: [{ name: 'amount', label: t('申请的核定数（元）'), type: 'number', value: String(num(l.fixed)) }, { name: 'reason', label: t('原因'), type: 'area' }],
     run: (v) => rpc('submit_fixed_change', { line: l.id, amount: v.amount, reason: v.reason }).then(reload) });
   const pendingChange = (lineId: string) => (data.changes ?? []).find((c) => c.line_id === lineId && c.status === 'pending');
   const withdrawAct = (l: LineExec, c: FixedChangeRow): Act => ({
     title: t('撤回调整申请：{purpose}', { purpose: l.purpose }), submitLabel: t('撤回'), danger: true, fields: [],
-    hint: t('申请把核定数从 {0} 调为 {1}。撤回后联席会议议程里的这一项随之撤下，要调整需重新申请。', { 0: money(c.amount_from), 1: money(c.amount_to) }),
+    hint: t('申请把核定数从 {0} 调为 {1}。撤回后要调整需重新申请。', { 0: money(c.amount_from), 1: money(c.amount_to) }),
     run: () => rpc('withdraw_fixed_change', { id: c.id }).then(reload) });
   const pendingShifts = data.shifts.filter((s) => s.year === year && s.status === 'pending');
   const checked = data.checks.filter((k) => k.year === year && k.actual != null), off = checked.filter((k) => num(k.diff) !== 0);
@@ -111,7 +111,7 @@ export function Review({ me, start, embed, only }: { me: Me; start: string; embe
 
           <section className="card">
             <h3>{only ? t('复盘') : t('按课题复盘')}</h3>
-            {only ? <p className="hint">{t('每三个月核对一次：截至本期末的计划支出与学校实际入账，入账不足计划 70% 的标为落后。课题负责人每个预算期提交一次本期预算，并附上一期复盘，提交后列入联席会议议程；追加或调减某一行的核定数，在下面该行点「申请调整」，同样经联席会议表决。')}</p> : <p className="hint">{t('每三个月核对一次：截至本期末的计划支出与学校实际入账。各期计划按申报时的分期比例分摊至核定数。入账不足计划 70% 的标为落后。复盘结论由财务岗和中心负责人记录，课题负责人可查看。预算行之间的调剂在课题页「预算」一栏办理，点击课题名称进入。')}</p>}
+            {only ? <p className="hint">{t('每三个月核对一次：截至本期末的计划支出与学校实际入账，入账不足计划 70% 的标为落后。课题负责人每个预算期提交一次本期预算，并附上一期复盘；追加或调减某一行的核定数，在下面该行点「申请调整」。两项都由中心负责人决定。')}</p> : <p className="hint">{t('每三个月核对一次：截至本期末的计划支出与学校实际入账。各期计划按申报时的分期比例分摊至核定数。入账不足计划 70% 的标为落后。复盘结论由财务岗和中心负责人记录，课题负责人可查看。预算行之间的调剂在课题页「预算」一栏办理，点击课题名称进入。')}</p>}
             <div className="scroll"><table>
               <thead><tr><th>{t('课题')}</th><th className="r">{t('核定数')}</th><th className="r">{t('已入账')}</th><th>{t('进度')}</th><th>{t('本期复盘')}</th><th /></tr></thead>
               <tbody>{projects.map(({ p, rows }) => { const pl = plan(rows, Math.max(quarter, 1)), ac = sum(rows, 'actual'), rv = reviewOf(p.id, Math.max(quarter, 1)); return (
@@ -148,7 +148,7 @@ export function Review({ me, start, embed, only }: { me: Me; start: string; embe
                       <td className={`r ${left < 0 ? 'neg' : ''}`}>{money(left)}<div className="sub2">{t('已用')} {money(l.used)}</div></td>
                       {seesCards && <td className="wrap">{al.length === 0 ? '—' : al.map((a) => <div key={a.id}>{a.card_name ?? `${a.fund_project_name} · ${a.subject_name}`}<span className="sub2">{money(a.amount)}{t('，已用')} {money(a.used)}</span></div>)}</td>}
                       <td className="r">{(() => { const pc = pendingChange(l.id); return pc
-                        ? <><Badge tone="warn">{t('调整待表决')}</Badge><span className="sub2">{money(pc.amount_from)} → {money(pc.amount_to)}</span>
+                        ? <><Badge tone="warn">{t('调整待决定')}</Badge><span className="sub2">{money(pc.amount_from)} → {money(pc.amount_to)}</span>
                             {pc.can_withdraw && <button className="ghost sm" onClick={() => setAct(withdrawAct(l, pc))}>{t('撤回')}</button>}</>
                         : editable && p.kind !== 'public' && p.owner_id === me.id && <button className="ghost sm" onClick={() => setAct(changeAct(p, l))}>{t('申请调整')}</button>; })()}</td></tr>); })}</tbody>
                 </table></div>

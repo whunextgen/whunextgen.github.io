@@ -17,12 +17,12 @@ import { RoundStrip, TodayTab, TokenSheet, UnitTasks, targetAct, type CalMark, t
 import { ProgressParts, type UnitProgress } from '../unitProgress';
 
 // 首页：任务面板（0619，中心负责人 2026-12-14 审定第四版概念稿）。自上而下：
-//   一、身份与三种币（头像角标是当前身份，进度条取培养路径的条件）；二、声望（八项属性雷达、本期涨幅、称号、连续全勤）；
+//   一、身份与三种币（头像角标是当前级别，进度条取培养路径的条件）；二、声望（八项属性雷达、本期涨幅、称号、连续全勤）；
 //   三、主线任务（中心负责人布置的，分步、奖励、倒计时、逾期后果）；四、岗位（只给财务岗、人事岗、秘书岗、助理岗：本岗轮到本人的事）；
 //   五、我的课题与研究单元（课题看钱，研究单元看迭代和研究单元任务）；六、任务（今日、本期、副本、学期、悬赏）；七、评价；八、结算（在办的钱，不含工资；代币）；九、今天已完成。
-// 第二轮（0620）：原「我的 › 卡片」撤下，当日三项进「任务 · 今日」，本回合日历在身份一栏下面，份额与投入在「代币」（点三种币打开），见 HomeMore.tsx。
+// 第二轮（0620）：原「我的 › 卡片」撤下，当日三项进「任务 · 今日」，本回合日历在级别一栏下面，份额与投入在「代币」（点三种币打开），见 HomeMore.tsx。
 // 只用现有视图（另加 0619 的本期属性涨幅、课题经费合计两张小视图）；分组、排序、格式都在页面里做。不加定时任务、不轮询。
-// 能当场办的（表决、附议、确认、核对、审批、领取）在卡片上直接办；要填表的从底部弹出原来的表单，办完还在首页。时间一律按北京时间。
+// 能当场办的（确认、核对、审批、领取）在卡片上直接办；要填表的从底部弹出原来的表单，办完还在首页。时间一律按北京时间。
 
 type Row = Record<string, any>;
 interface CoinMine { balance: string; price: string | null; nominal?: string; real?: string; real_frozen?: string }
@@ -33,7 +33,6 @@ interface Challenge { code: string; seq: number; title: string; detail: string |
 interface Praise { id: string; from_user: string; from_name: string; to_user: string; to_name: string; virtue: 'yuan' | 'heng' | 'li' | 'zhen'; period_start: string; note: string | null; created_at: string }
 interface TaskRule { code: string; label: string; amount: string }
 interface Money { topic_id: string; code: string; name: string; year: number | null; fixed: string; used: string; actual: string }
-interface Motion { id: string; ref_kind: string | null; ref_id: string | null; status: string; vote_until: string | null }
 interface Bounty { id: string; title: string; type_label: string | null; coin: string | null; due_date: string | null; can_claim: boolean; status: string }
 interface AssistItem { id: string; issue: number; title: string; url: string | null; user_id: string; due_at: string | null; finished_at: string | null; paused: boolean; hours_left: string | null; overdue_days: string | null; period_start: string }
 interface AssistPeriod { user_id: string; period_start: string; due_n: number; ontime_n: number; rate: string | null; ended: boolean }
@@ -66,13 +65,13 @@ const dueText = (at: string) => { const d = bjDay(at); return t('{0} {1} {2} 截
 type Post = 'finance' | 'hr' | 'secretary' | 'assist';
 const POST_NAME: Record<Post, string> = { finance: t('财务岗'), hr: t('人事岗'), secretary: t('秘书岗'), assist: t('助理岗') };
 const POST_KINDS: Record<Post, RegExp> = {
-  finance: /^(req_(check|submit|buying|writeback|returned)|petty_(settle|overdue)|resource_(approve|fulfil)|card_|fund_|v_reimb_ask|i_school_reject|check_diff|purchase_draft|change_(confirm|record)|fixed_change|line_adjust|budget_issue_wait|year_(apply|reply|confirm|fix|summary)|payroll_check|labor_confirm|labor_returned)/,
+  finance: /^(req_(check|submit|buying|writeback|returned)|petty_(settle|overdue)|resource_(approve|fulfil)|card_|fund_|v_reimb_ask|i_school_reject|check_diff|purchase_draft|change_(confirm|record)|fixed_c|line_adjust|budget_issue_wait|year_(apply|reply|confirm|fix|summary)|payroll_check|labor_confirm|labor_returned)/,
   hr: /^(person_pending|labor_confirm|admission_|interview_calendar|mail_|join_no_unit$|rank_pay|handover_assign|i_personal_relink|i_mail_runner|contact_change)/,
-  secretary: /^(outcome_check|tier_decide|site_|promotion_review|notice_return)/,
+  secretary: /^(outcome_check|site_|promotion_review|notice_return)/,
   assist: /^(f_gh_issue|f_assist_overdue$|assist_overdue)/,
 };
 // 待办做完能得的名义币：按任务发币规则
-const KIND_COIN: Record<string, string> = { motion_vote: 'vote', motion_second: 'second', biweekly_open: 'biweekly', transcript_confirm: 'transcript', i_query_open: 'respond', query_draft: 'record_query', f_gh_issue: 'issue_ontime',
+const KIND_COIN: Record<string, string> = { biweekly_open: 'biweekly', transcript_confirm: 'transcript', i_query_open: 'respond', query_draft: 'record_query', f_gh_issue: 'issue_ontime',
   unit_task_aldine: 'unit_aldine', unit_task_target: 'unit_target', unit_task_progress: 'snapshot', unit_task_ontime: 'unit_ontime' };
 
 type HomeTab = 'today' | 'turn' | 'side' | 'term' | 'bounty';
@@ -80,12 +79,12 @@ export function MyHome({ me, canUse = true, tab: tab0 = 'today' }: { me: Me; can
   const { data, error, reload } = useViews<{
     todos: MyTodo[]; people: PathPerson[]; ptasks: PathTask[]; coin: CoinMine[]; awards: Award[]; attrs: PersonAttr[]; gain: Gain[]; titles: TitleMine[]; ch: Challenge[];
     praise: Praise[]; pick: PeoplePick[]; ditems: Row[]; projects: Project[]; units: ResearchUnit[]; th: ThesisUnit[]; uapps: UnitApply[]; money: Money[];
-    motions: Motion[]; queries: Query[]; bounty: Bounty[]; reqs: Req[]; petty: PettyCash[]; res: ResourceRequest[]; assist: AssistItem[]; aper: AssistPeriod[];
+    queries: Query[]; bounty: Bounty[]; reqs: Req[]; petty: PettyCash[]; res: ResourceRequest[]; assist: AssistItem[]; aper: AssistPeriod[];
     bws: BiweeklyStatus[]; bwr: BiweeklyReport[]; ms: Milestone[]; rules: TaskRule[]; td: TodayMine[]; marks: CalMark[]; applyOpen: ApplyOpen[]; utask: UnitTask[]; uprog: UnitProgress[] }>({
     todos: ['my_todo'], people: ['path_person', { mine: 'true' }], ptasks: ['path_tracker', { mine: 'true' }], coin: ['coin_mine'], awards: ['coin_task_award', { user_id: me.id }],
     attrs: ['person_attr', { user_id: me.id }], gain: ['attr_gain_mine'], titles: ['title_mine'], ch: ['challenge_mine'], praise: ['praise_mine'], pick: ['people_pick'],
     ditems: ['director_task_item', { user_id: me.id }], projects: ['project'], units: ['research_unit', { mine: 'true' }], th: ['thesis_unit'],
-    uapps: ['unit_apply'], money: ['topic_money_mine'], motions: ['council_motion', { ref_kind: 'unit' }], queries: ['query'], bounty: ['task', { status: 'unclaimed' }],
+    uapps: ['unit_apply'], money: ['topic_money_mine'], queries: ['query'], bounty: ['task', { status: 'unclaimed' }],
     reqs: ['request_live'], petty: ['petty_cash'], res: ['resource_request'], assist: ['assist_item', { user_id: me.id }], aper: ['assist_period', { user_id: me.id }],
     bws: ['biweekly_status'], bwr: ['biweekly_report'], ms: ['milestone'], rules: ['coin_task_rule'], td: ['today_mine'], marks: ['calendar_mark'], applyOpen: ['apply_open'], utask: ['unit_task'], uprog: ['unit_progress'] }, 'home-panel');
   const [presence, setPresence] = useState<Presence | null>(() => readPresence(me.id));
@@ -151,7 +150,7 @@ export function MyHome({ me, canUse = true, tab: tab0 = 'today' }: { me: Me; can
     let st: Step[] = [], go: ReactNode = null;
     if (r.cond === 'thesis_unit') {
       const applied = ownUnits.length > 0, active = ownUnits.find((u) => u.unit_status === 'active' && !waiting.has(u.id));
-      st = [{ text: t('在所挂课题下申请研究单元'), done: applied }, { text: t('课题负责人同意，联席会议表决通过'), done: !!active }, { text: t('标记为本人的毕业论文研究单元'), done: !!myThesis, reward: coins }];
+      st = [{ text: t('在所挂课题下申请研究单元'), done: applied }, { text: t('课题负责人同意，中心负责人同意'), done: !!active }, { text: t('标记为本人的毕业论文研究单元'), done: !!myThesis, reward: coins }];
       go = !applied ? <a className="btn" href={researchHref('apply', 'new')}>{t('去申请')}</a>
         : active && !myThesis ? <button disabled={busy === r.id} onClick={() => run(r.id, { label: '', title: t('标记毕业论文研究单元'), fields: [], run: () => rpc('set_unit_thesis', { unit: active.id, on: true }) })}>{t('标记「{0}」', { 0: active.name })}</button> : null;
     } else if (r.cond === 'thesis_biweekly') {
@@ -184,10 +183,6 @@ export function MyHome({ me, canUse = true, tab: tab0 = 'today' }: { me: Me; can
   const actsOf = (x: MyTodo): Act[] => {
     const id = x.obj_id ?? '';
     switch (x.kind) {
-      case 'motion_vote': return [{ label: t('赞成'), ok: true, title: t('赞成：{0}', { 0: x.title }), fields: [], run: () => rpc('cast_vote', { id, choice: 'yes' }) },
-        { label: t('反对'), ghost: true, title: t('反对：{0}', { 0: x.title }), fields: [], run: () => rpc('cast_vote', { id, choice: 'no' }) },
-        { label: t('弃权'), ghost: true, title: t('弃权：{0}', { 0: x.title }), fields: [], run: () => rpc('cast_vote', { id, choice: 'abstain' }) }];
-      case 'motion_second': return [{ label: t('附议'), title: t('附议：{0}', { 0: x.title }), fields: [], run: () => rpc('second_motion', { id }) }];
       case 'labor_confirm': return [{ label: t('确认'), ok: true, title: t('确认劳务'), fields: [], run: () => rpc('decide_labor', { id, ok: true, note: null }) },
         { label: t('退回'), ghost: true, title: t('退回劳务'), hint: x.title, fields: [{ name: 'note', label: t('退回原因') }], run: (v) => rpc('decide_labor', { id, ok: false, note: v.note }) }];
       case 'outcome_check': return [{ label: t('核对无误'), ok: true, title: t('成果核对'), fields: [], run: () => rpc('check_outcome', { id, ok: true, note: null }) },
@@ -325,7 +320,7 @@ export function MyHome({ me, canUse = true, tab: tab0 = 'today' }: { me: Me; can
   // ---------- 九、今天已完成 ----------
   const doneToday = awards.filter((a) => bjDay(a.created_at) === now).sort((a, b) => a.created_at.localeCompare(b.created_at));
   const todaySum = doneToday.reduce((s, a) => s + num(a.amount), 0);
-  // 同一件事做了几次的并成一行：联席会议表决 ×5 +20
+  // 同一件事做了几次的并成一行：审阅阶段稿 ×5 +20
   const doneGroups: { label: string; n: number; sum: number }[] = [];
   for (const a of [...doneToday].reverse()) {
     const label = (a.note && a.note !== a.label ? a.note : a.label).replace(/\s+\d{2}-\d{2}$/, '');
@@ -344,7 +339,7 @@ export function MyHome({ me, canUse = true, tab: tab0 = 'today' }: { me: Me; can
   const sec = (cls: string, title: string, small: ReactNode, body: ReactNode, link?: ReactNode) =>
     <section className={`hp-sec ${cls}`}><div className="hp-sh"><h2>{title}</h2>{small && <small>{small}</small>}{link}</div>{body}</section>;
 
-  // 声望：窄屏在身份下面；宽屏放进身份一栏的右边（概念稿）
+  // 声望：窄屏在身份下面；宽屏放进级别一栏的右边（概念稿）
   const repSec = sec('o2', t('声望'), t('八项属性 · 只给本人 · 只增不减'), <div className="hp-card hp-rep">
           {attr ? <div className="rb"><Radar vals={vals} />
             <div className="attrs">{([[t('文章 · 回应质疑所得'), 0], [t('德行 · 嘉许与守时'), 4]] as const).map(([cap, o]) => <div className="ag" key={o}><small>{cap}</small>
@@ -407,11 +402,10 @@ export function MyHome({ me, canUse = true, tab: tab0 = 'today' }: { me: Me; can
                   : <div className="ms dim">{u.milestone_venue ? t('最近：{0} {1}', { 0: u.milestone_venue, 1: u.milestone_cycle ?? '' }) : t('还没有排下一个里程碑')}</div>}
                 <UnitTasks unit={u.id} name={u.name} tasks={data.utask} run={run} />
                 <div className="ft"><span>{t('本期在此得')}</span><b>+{n1(earned)}</b></div></div>; })}
-            {pending.map((a) => { const m = data.motions.find((x) => x.ref_id === a.id && x.status === 'voting');
-              return <a className="hp-uc apply" key={a.id} href={researchHref('apply', a.id)}><span className="k">{t('研究单元')} · {a.owner_id === me.id ? t('负责人') : t('合作者')}</span><b>{a.name}</b>
-                <div className="st"><span>{UNIT_STATUS.applying}</span><span>{!a.parent_ok_at ? t('等课题负责人同意') : t('等联席会议表决')}</span></div>
-                <div className="ms">{m?.vote_until ? t('表决 {0} {1} 截止', { 0: bjDay(m.vote_until).slice(5), 1: bjHM(m.vote_until) }) : t('{0} 提交申请', { 0: day(a.applied_at).slice(5) })}</div>
-                <div className="ft"><span>{t('本期在此得')}</span><b>+0</b></div></a>; })}
+            {pending.map((a) => <a className="hp-uc apply" key={a.id} href={researchHref('apply', a.id)}><span className="k">{t('研究单元')} · {a.owner_id === me.id ? t('负责人') : t('合作者')}</span><b>{a.name}</b>
+                <div className="st"><span>{UNIT_STATUS.applying}</span><span>{!a.parent_ok_at ? t('等课题负责人同意') : t('等中心负责人决定')}</span></div>
+                <div className="ms">{t('{0} 提交申请', { 0: day(a.applied_at).slice(5) })}</div>
+                <div className="ft"><span>{t('本期在此得')}</span><b>+0</b></div></a>)}
           </div>, <a href={researchHref()}>{t('全部 ›')}</a>)}
         {sec('o6', t('任务'), lateN ? t('{0} 项 · {1} 项逾期', { 0: turn.length, 1: lateN }) : t('{0} 项', { 0: turn.length }), <>
           <div className="hp-tabs" role="tablist">{([['today', t('今日'), `${todayDone}/3`], ['turn', t('本期'), String(turn.length)], ['side', t('副本'), String(side.length)], ['term', t('学期'), `${termDone}/${term.length}`], ['bounty', t('悬赏'), String(bounty.length)]] as const).map(([k, n, c]) =>

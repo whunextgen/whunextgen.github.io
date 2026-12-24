@@ -102,12 +102,11 @@ const r5 = (await call(A, 'select * from api.unit_progress where project_id = $1
 eq([r5.bound, r5.ok, r5.at_risk], [false, false, true], '没绑定 Aldine：本期无法算有推进');
 ok(/本期无法算有推进/.test((await q("select title from my_todo_all where user_id = $1 and kind = 'unit_task_aldine' and obj_id = $2", [P, U5]))[0].title), '绑定待办写明后果');
 
-// ---------- 四、停滞的通知、过问议题、待办说法 ----------
+// ---------- 四、停滞的通知、待办说法 ----------
 await sys('select unit_stall_tick()');
 ok((await q("select payload->>'text' t from feishu_outbox where user_id = $1", [P])).some((r) => /有一期没有达到「有推进」/.test(r.t ?? '')), '停滞通知用新说法');
-await ctx(null); await q('select stall_motions_sync()');
-const mo = await one("select title, body from motion where ref_kind = 'unit_stall' and ref_id = $1", [U4]);
-ok(mo && /有一期没有达到「有推进」/.test(mo.body) && /Aldine/.test(mo.body) && !/连续两期/.test(mo.body), '过问议题说明三项');
+await ctx(null);
+eq((await one("select (select count(*)::int from motion where ref_kind = 'unit_stall' and ref_id = $1) + (select count(*)::int from center_decision where ref_id = $1) c", [U4])).c, 0, '停滞不进会过问，也不要中心负责人决定（0713）');
 ok(/有一期没有达到「有推进」/.test((await one("select title from my_todo_all where kind = 'unit_stalled' and obj_id = $1", [U4])).title), '停滞待办用新说法');
 
 // ---------- 五、起算日：progress_dual_from 以前的各期照旧，不倒算 ----------

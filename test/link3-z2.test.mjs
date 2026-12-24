@@ -43,7 +43,7 @@ const qid = (await one(`insert into query(project_id,pitch_id,period_start,axis,
   values($1,gen_random_uuid(),'2026-11-30','li','虚构质疑：样本量不足',$2,'open') returning id`, [unit, owner.id])).id;
 await q("insert into query_member(query_id,user_id,from_period) values($1,$2,'2026-12-14'),($1,$3,'2026-12-14')", [qid, mem.id, mate.id]);
 await db.exec('set session_replication_role = origin');
-await q("update person set status='left', left_on=$2 where id=$1", [mem.pid, TODAY]);
+await q("with c as materialized (select status_ctx('test')) update person set status='left', left_on=$2 where id=$1 and (select count(*) from c) = 1", [mem.pid, TODAY]);
 eq((await one('select count(*)::int c from query_member where query_id=$1', [qid])).c, 1, '离开的队员移出质疑小队');
 const ev = await one("select data from object_event where obj_kind='query' and obj_id=$1 and event='member_removed'", [qid]);
 ok(ev.data.user === mem.id && ev.data.user_id === mem.id, '移出事件同时带 user 和 user_id');

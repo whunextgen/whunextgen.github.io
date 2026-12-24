@@ -1,4 +1,4 @@
-// 每一期独立判断停滞（0666）：停滞不带到下一期；期末三项没做齐的那一期过问一次；连续停滞照旧累计到终止。只用虚构人员。
+// 每一期独立判断停滞（0666）：停滞不带到下一期；期末三项没做齐的那一期通知一次；连续停滞照旧累计到终止。只用虚构人员。
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
@@ -21,25 +21,27 @@ const bw = (u, per) => q("insert into biweekly_report(project_id,period_start,st
 const commit = (u, at) => q("insert into aldine_commit_seen(unit_id,hash,aldine,committed_at,author) select $1,$2,aldine_project_id,$3,'虚构' from project where id = $1", [u, (++seq).toString(16).padStart(40, 'e'), at]);
 const st = async (u) => (await one('select unit_stall($1) s', [u])).s;
 const tick = () => q('select unit_stall_tick()');
-const inq = async (u) => (await q("select status from motion where ref_kind = 'unit_stall' and ref_id = $1 order by seq", [u])).map((r) => r.status);
-const term = async (u) => (await q("select status from motion where ref_kind = 'project_end' and ref_id = $1", [u])).length;
+// 联席会议取消（0713）：停滞不再列议题，只记录并私信负责人一次；终止送中心负责人决定
+const inq = async (u) => (await one("select count(*)::int c from feishu_outbox o, project x where x.id = $1 and o.user_id = x.owner_id and o::text like '%' || x.name || '%' and o::text ~ '停滞'", [u])).c;
+const term = async (u) => (await q("select status from center_decision where kind = 'project_end' and ref_id = $1 and status = 'open'", [u])).length;
 
 // M：一直不登；E：12-21 登了但没有提交；K：三项做齐
 const M = await unit('DEMO-SEP-M'), E = await unit('DEMO-SEP-E'), K = await unit('DEMO-SEP-K');
 await bw(E, '2026-12-21'); await bw(K, '2026-12-21'); await commit(K, '2026-12-22T09:00:00+08:00');
-// 旧规矩误记过的一条（只有记录，没有过问），不挡期末补记
+// 旧规矩误记过的一条（只有记录，没有通知），不挡期末补记
 await q("insert into stall_notice(project_id,period_start,status) values($1,'2026-12-21','stalled')", [E]);
 await tick();
 eq([await st(M), await st(E), await st(K)], ['stalled', 'active', 'active'], '12-21：只有没登双周表的停滞；12-07 不计');
-eq([await inq(M), await inq(E), await inq(K)], [['seconded'], [], []]);
+eq([await inq(M), await inq(E), await inq(K)], [1, 0, 0]);
 
 await day('2027-01-04'); await tick();
 eq([await st(M), await st(E), await st(K)], ['active', 'active', 'active'], '新一期从正常开始');
-eq([await inq(M), await inq(E), await inq(K)], [['seconded'], ['seconded'], []], '期末没做齐的那一期过问一次；漏登的已经过问过');
+eq([await inq(M), await inq(E), await inq(K)], [1, 1, 0], '期末没做齐的那一期通知一次；漏登的已经通知过');
 const msgs = async () => (await one("select count(*)::int c from feishu_outbox where user_id = $1", [P])).c;
 const c0 = await msgs(); await tick(); eq(await msgs(), c0, '同一天再跑不重复通知');
 await bw(E, '2027-01-04'); await commit(E, '2027-01-05T09:00:00+08:00');
-eq(await inq(E), ['seconded'], '新一期登了双周表，上一期的过问不撤');
+eq(await inq(E), 1, '新一期登了双周表，不再另发');
+eq((await one('select count(*)::int c from motion')).c, 0, '不再列议题');
 await day('2027-01-06'); await tick();
 eq([await st(M), await st(E)], ['stalled', 'active'], '01-04 又漏登：这一期停滞');
 eq((await one('select unit_stall_run($1, $2) k', [M, '2027-01-04'])).k, 2, '连续两期');
@@ -47,6 +49,6 @@ eq(await term(M), 0);
 
 await day('2027-01-18'); eq(await st(M), 'active', '登记日当天只连续两期');
 await day('2027-01-19'); await tick();
-eq([await st(M), await term(M)], ['terminate', 1], '连续三期停滞：列终止议题');
+eq([await st(M), await term(M)], ['terminate', 1], '连续三期停滞：终止送中心负责人决定');
 eq((await one("select count(*)::int c from stall_notice where project_id = $1 and period_start = '2027-01-04' and ended_at is not null", [E])).c, 0, 'E 在 01-04 一期做齐，不记');
 console.log(`stall-each-period: ${n} 项通过`);

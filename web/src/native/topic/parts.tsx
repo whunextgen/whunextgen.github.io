@@ -85,7 +85,6 @@ export function TopicUnitList({ rows, prog, stalled, extra, empty }: {
             <span className="flex shrink-0 items-center gap-1.5">
               {extra?.(u)}
               {live && stalled.has(u.id) && <span className="rounded-full bg-[var(--zz-fill)] px-2 py-0.5 text-small">{t('停滞')}</span>}
-              {live && u.recruiting && <span className="hidden text-small text-muted-foreground sm:inline">{t('在招募')}</span>}
               <span className="text-small text-muted-foreground">{UNIT_STATUS[u.unit_status]}</span>
               <ChevronRight aria-hidden className="size-4 text-[var(--zz-label-3)]" />
             </span>

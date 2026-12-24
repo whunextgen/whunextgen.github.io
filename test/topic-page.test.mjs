@@ -133,7 +133,7 @@ assert.ok(/href="#\/topic\/[^"]+\/budget\/2027"/.test(bt) && /href="#\/topic\/[^
 const sp = topic(ME.课题负责人, T1, 'spend');
 assert.ok(sp.includes('id="sec-spend"') && sp.includes('提交支出申请') && !sp.includes('id="sec-budget"'), '支出：逐笔支出与报销'); n++;
 const un = topic(ME.课题负责人, T1, 'units');
-assert.ok(un.includes('id="sec-units"') && un.includes(`href="#/unit/${U1}"`) && un.includes('在招募') && un.includes('href="#/research/apply/new"') && un.includes('>申请研究单元<'), '研究单元：列表、主页链接、在招募、申请研究单元'); n++;
+assert.ok(un.includes('id="sec-units"') && un.includes(`href="#/unit/${U1}"`) && !un.includes('在招募') && un.includes('href="#/research/apply/new"') && un.includes('>申请研究单元<'), '研究单元：列表、主页链接、申请研究单元；招募已取消（0714）'); n++;
 const pe = topic(ME.课题负责人, T1, 'people');
 for (const s of ['id="sec-members"', 'id="sec-assets"', '直属成员', '设备']) { assert.ok(pe.includes(s), `成员有「${s}」`); n++; }
 // 人只经研究单元进入课题（12-17）：课题页的成员一栏不再直接加人
@@ -232,7 +232,7 @@ const pick = topic(ME.课题负责人, 'mine', 'budget', '2027');
 assert.ok(replaced.length === 0 && pick.includes('选课题') && pick.includes(`href="#/topic/${T1}/budget/2027"`) && pick.includes(`href="#/topic/${T2}/budget/2027"`), '多个课题：先选课题，链接带着标签和年度'); n++;
 FIX = { ...onlyT1, project: [proj(T2, 'DEMO-T2', '虚构课题乙', { mine: false, can_roster: true })] };
 topic(ME.成员, 'mine', 'budget', '');
-assert.deepEqual(replaced, [`#/topic/${T2}/budget`], '副手（can_roster）也算本人的课题'); n++;
+assert.deepEqual(replaced, ['#/s-finance'], '只能改名单（0714 起只有中心负责人）的不算本人的课题'); n++;
 FIX = BYSTANDER;
 topic(ME.成员, 'mine', 'budget', '2026');
 assert.deepEqual(replaced, ['#/s-finance'], '没有课题：到财务纵览'); n++;
@@ -247,7 +247,7 @@ assert.ok(allowed('中心助理').has('/budget-year') && !allowed('成员').has(
 FIX = { ...BASE, tier_pick: [...BASE.tier_pick, { ...BASE.tier_pick[0], year: 2027, tier_id: TIER, decided_tier_id: null, meeting_on: null, decided_at: null, decided_by_name: null, total: '280000' }] };
 for (const step of ['', '01', '02', '04', '05', '06', '07', '08', 'settings']) {
   const h = html(React.createElement(BudgetYearPage, { me: ME.中心助理, year: '2027', step, query: '' }));
-  assert.ok(h.includes('评定只评课题，由联席会议决定') && h.includes('>定档<'), `中心助理（step=${step || '无'}）：看到第 03 步的评定`); n++;
+  assert.ok(h.includes('评定只评课题，由中心负责人决定') && h.includes('待评定') && !h.includes('>定档<'), `中心助理（step=${step || '无'}）：看到第 03 步的评定，定档只有中心负责人能办`); n++;
   for (const s of ['测算依据', '各课题申档', '核算到经费卡', '各课题核算情况', '按项目报学校', '学校下达', '各课题上限合计', '启动新年度预算', '按课题复盘', '>评定完成，转入核算<']) { assert.ok(!h.includes(s), `中心助理（step=${step || '无'}）：看不到「${s}」`); n++; }
 }
 FIX = BASE;

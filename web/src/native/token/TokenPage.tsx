@@ -1,40 +1,37 @@
-// 财务 › 代币（原生 shadcn 版，/token）：发行、兑换、通胀监控，做任务换币，集群算力，预算兑换名义币，代币参数。
-// 视图、rpc（publish_coin_quarter、set_token_param）、计算与文字同 token.tsx 的 TokenSystem、ClusterCard、CoinQuarterCard、TokenParams
-import { useState, type ReactNode } from 'react';
+// 财务 › 代币（/token，12-23 铺开）：左边是流通、做任务换币、集群算力、预算兑换、参数，右边是选中的一项；一个季度的明细进它自己的一页 /token/flow/<季度起始日>。
+// 视图、rpc（set_token_param）和计算与 token.tsx 的 TokenSystem、ClusterCard、CoinQuarterCard、TokenParams 相同
+import { useState } from 'react';
 import { list, rpc, useViews, type BudgetCoinExchange, type ClusterNode, type CoinFlow, type CoinNow, type CoinQuarter, type Me } from '../../api';
 import { can, day, money, num, today } from '../../ui';
 import { t, tn, LOCALE } from '../../i18n';
 import { qFY, qLabel, type TokenParam } from '../../token';
 import { yearHref } from '../../nav';
-import { cn } from 'cn';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Empty, Loading, Money, PageHeader, Stat, type Field } from '../kit';
-import { ActHost, Note, Section, type Act } from '../requests/shared';
+import { ActRow, DirPage, Mini } from '../dir';
+import { Group, Note } from '../group';
+import { Loading, type Field } from '../kit';
+import { ActHost, type ListAct } from '../list';
+import { Blank, Btn, Facts, PaneHead, SectionHead, Stats } from '../split';
+import { DataTable } from '../table';
 
 const RK: [string, string][] = [['intern', 'Intern'], ['assistant', 'Assistant'], ['researcher', 'Researcher'], ['rising_star', 'Rising Star'], ['pi', 'PI'], ['director', 'Director']];
 const at = (v: string | null | undefined) => (v ? new Date(v).toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai', hour12: false }).slice(0, 16) : '—');
 const pc = (v: number) => `${(v * 100).toFixed(0)}%`;
-const R = 'text-right tabular-nums';
-const sub = 'text-xs text-muted-foreground';
+const f0 = (v: string | number | null | undefined) => num(v).toFixed(0);
+type Rule = { code: string; label: string; amount: string; quarter_cap: number | null; streak: Record<string, number> | null; unit: string | null; sort: number; quarter_total_cap: string };
+type Award = { user_id: string; code: string; amount: string; q_start: string };
 
-// 宽表：窄屏横向滑动（13 列的流水表没有合适的卡片形态）
-const Wide = ({ children }: { children: ReactNode }) => <div className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">{children}</div>;
-
-// 一张「键 · 值」表（窄屏上下排）
-function KV({ rows }: { rows: [ReactNode, ReactNode][] }) {
-  return (
-    <dl className="divide-y rounded-lg border text-sm">
-      {rows.map(([k, v], i) => <div key={i} className="grid gap-1 px-3.5 py-2.5 md:grid-cols-[9rem_minmax(0,1fr)] md:gap-4"><dt className="text-muted-foreground">{k}</dt><dd className="min-w-0">{v}</dd></div>)}
-    </dl>
-  );
+export function NativeToken({ me, route }: { me: Me; route: string }) {
+  const [, , tab = '', item = ''] = route.split('?')[0].split('/');
+  const items = [['flow', t('流通')], ['task', t('做任务换币')], ['cluster', t('集群算力')], ['budget', t('预算兑换')], ['param', t('参数')]].map(([key, label]) => ({ key, label, href: `#/token/${key}` }));
+  return <DirPage title={t('代币')} home="#/token" groups={[{ items }]} value={items.some((x) => x.key === tab) ? tab : null} first="flow" at={item}>
+    {(k) => (k === 'task' ? <TaskPane /> : k === 'cluster' ? <ClusterPane /> : k === 'budget' ? <BudgetPane me={me} /> : k === 'param' ? <ParamPane me={me} /> : <FlowPane item={item} />)}
+  </DirPage>;
 }
 
-export function NativeToken({ me }: { me: Me }) {
-  const { data, error } = useViews<{ flow: CoinFlow[]; now: CoinNow[]; qs: CoinQuarter[]; trules: { code: string; label: string; amount: string; quarter_cap: number | null; streak: Record<string, number> | null; unit: string | null; sort: number; quarter_total_cap: string }[]; tawards: { user_id: string; code: string; amount: string; q_start: string }[] }>({ flow: ['coin_flow'], now: ['coin_now'], qs: ['coin_quarter'], trules: ['coin_task_rule'], tawards: ['coin_task_award'] });
-  const head = <PageHeader title={t('代币')} description={t('名义币和实际币的发行、兑换和流通。名义币当季作废：做任务、按期发放、回应质疑、课题预算兑换得的，以及研究单元账上的；实际币不过期：成果按池子份额铸造，以后可开放兑换绩效。出：研究单元换 GPU 卡时、换 API 额度、到期作废。投给研究单元只是从个人账转到单元账，总量不变。')} />;
-  if (!data) return <>{head}<Loading error={error} /></>;
+// ---------- 流通：发行、消耗、通胀监控 ----------
+function FlowPane({ item }: { item: string }) {
+  const { data, error } = useViews<{ flow: CoinFlow[]; now: CoinNow[]; qs: CoinQuarter[] }>({ flow: ['coin_flow'], now: ['coin_now'], qs: ['coin_quarter'] });
+  if (!data) return <Loading error={error} rows={4} />;
   const n = data.now[0];
   const out = n ? num(n.out_person) + num(n.out_unit) : 0;
   const flow = [...data.flow].sort((a, b) => b.q_start.localeCompare(a.q_start));
@@ -53,63 +50,61 @@ export function NativeToken({ me }: { me: Me }) {
   if (growth != null && growth > 0.25) warn.push(t('流通量比上季度增长 {0}，发得多、用得少。', { 0: pc(growth) }));
   if (fc && issued(fc) > 0 && burned(fc) / issued(fc) < 0.3) warn.push(t('本季度新发 {0}，用掉和过期合计 {1}，不到三成，币在积压。', { 0: issued(fc).toFixed(0), 1: burned(fc).toFixed(0) }));
 
-  // 做任务换币：本季度按规则汇总
+
+  const prevOf = (f: CoinFlow) => flow[flow.indexOf(f) + 1], grow = (f: CoinFlow) => { const p = prevOf(f); return p && endOut(p) > 0 ? endOut(f) / endOut(p) - 1 : null; };
+  const coverOf = (f: CoinFlow) => { const s = supply(qOf(f.q_start)), o = endOut(f); return s != null && o > 0 ? s / o : null; }, pct = (v: number | null) => (v == null ? '—' : pc(v));
+  const cov = (f: CoinFlow) => { const c = coverOf(f); return <span className={c != null && c < 1 ? 'text-bad' : undefined}>{pct(c)}</span>; }, key = (f: CoinFlow) => f.q_start.slice(0, 10);
+  if (item) {
+    const f = flow.find((x) => key(x) === item), qq = f && qOf(f.q_start);
+    return !f ? <Blank action={<Btn href="#/token/flow">{t('看全部季度')}</Btn>}>{t('没有这个季度的流水。')}</Blank> : <div>
+      <PaneHead title={qLabel(f.q_start)} back={{ label: t('流通'), href: '#/token/flow' }} />
+      <Stats items={[{ label: t('新发'), value: issued(f).toFixed(0) }, { label: t('用掉'), value: burned(f).toFixed(0) }, { label: t('期末流通'), value: endOut(f).toFixed(0), sub: grow(f) != null && t('环比 {0}', { 0: pct(grow(f)) }) }]} />
+      <SectionHead>{t('新发')}</SectionHead><Facts rows={[[t('做任务'), f0(f.issued_task)], [t('按期发放'), f0(f.issued_salary)], [t('铸造'), f0(f.issued_mint)], [t('预算兑换'), f0(f.issued_budget)], [t('调整'), num(f.adjusted) !== 0 && f0(f.adjusted)]]} />
+      <SectionHead>{t('用掉')}</SectionHead><Facts rows={[[t('换卡时'), f0(f.spent_compute)], [t('换 API'), f0(f.spent_api)], [t('过期'), f0(f.expired)]]} />
+      <SectionHead>{t('可兑资源')}</SectionHead><Facts rows={[[t('折合币数'), supply(qq)?.toFixed(0) ?? '—'], [t('覆盖率'), cov(f)], [t('比例'), qq ? t('1 元预算 {0} 币 · 1 币 {1} 元 API · 1 卡时 {2} 币', { 0: num(qq.rate), 1: num(qq.api_rate), 2: num(qq.gpu_price) }) : t('未公布')]]} />
+    </div>;
+  }
+  return <div>
+    <PaneHead title={t('流通')} />
+    <Stats items={[
+      { label: t('流通量'), value: out.toFixed(0), sub: n && t('个人 {0} · 研究单元 {1}', { 0: f0(n.out_person), 1: f0(n.out_unit) }) }, { label: t('本季度新发'), value: fc ? issued(fc).toFixed(0) : '0' }, { label: t('本季度用掉'), value: fc ? burned(fc).toFixed(0) : '0' },
+      { label: t('可兑资源覆盖率'), value: cover != null ? pc(cover) : '—', sub: t('本季度可兑资源折合币数 ÷ 流通量') }, { label: t('季末前作废'), value: n ? f0(n.expiring_90d) : '0', sub: n && t('持币 {holders} 人 · {unit_holders} 个研究单元', { holders: n.holders, unit_holders: n.unit_holders }) }]} />
+    <SectionHead>{t('通胀监控')}</SectionHead>
+    <div className="space-y-2">{warn.length > 0 ? warn.map((w) => <Note key={w} title={w} />) : <Note title={t('流通量在可兑资源之内，发行和消耗大致平衡。')} />}</div>
+    <SectionHead>{t('各季度')}</SectionHead>
+    {flow.length === 0 ? <Blank action={<Btn href="#/token/task">{t('看怎样得币')}</Btn>}>{t('还没有代币的流水。')}</Blank> : <DataTable label={t('各季度')} rows={flow} id={key} href={(f) => `#/token/flow/${key(f)}`} initial={['q', 'desc']} cols={[
+      { key: 'q', label: t('季度'), main: true, cell: (f) => qLabel(f.q_start), sort: (f) => f.q_start }, { key: 'i', label: t('新发'), right: true, cell: (f) => issued(f).toFixed(0), sort: issued }, { key: 'b', label: t('用掉'), right: true, cell: (f) => burned(f).toFixed(0), sort: burned },
+      { key: 'o', label: t('期末流通'), right: true, cell: (f) => endOut(f).toFixed(0), sort: endOut }, { key: 'g', label: t('环比'), right: true, wide: true, cell: (f) => pct(grow(f)), sort: grow }, { key: 'c', label: t('覆盖率'), right: true, cell: cov, sort: coverOf },
+    ]} phone={(f) => ({ title: qLabel(f.q_start), sub: t('新发 {0} · 用掉 {1} · 覆盖率 {2}', { 0: issued(f).toFixed(0), 1: burned(f).toFixed(0), 2: pct(coverOf(f)) }), value: endOut(f).toFixed(0) })} />}
+  </div>;
+}
+
+// ---------- 做任务换币：本季度按规则汇总 ----------
+function TaskPane() {
+  const { data, error } = useViews<{ qs: CoinQuarter[]; trules: Rule[]; tawards: Award[] }>({ qs: ['coin_quarter'], trules: ['coin_task_rule'], tawards: ['coin_task_award'] });
+  if (!data) return <Loading error={error} rows={4} />;
+  const cur = data.qs.find((x) => x.current);
   const q = cur?.q_start.slice(0, 10); const aw = data.tawards.filter((a) => a.q_start.slice(0, 10) === q);
   const by = new Map<string, { n: number; s: number }>(); for (const a of aw) { const o = by.get(a.code) ?? { n: 0, s: 0 }; o.n += num(a.amount) > 0 ? 1 : 0; o.s += num(a.amount); by.set(a.code, o); }
   const people = new Set(aw.filter((a) => num(a.amount) > 0).map((a) => a.user_id)).size, total = aw.reduce((tv, a) => tv + num(a.amount), 0);
-  const rules = [...data.trules].sort((a, b) => a.sort - b.sort);
+  const rules = data.trules.filter((r) => !r.code.startsWith('course_') && r.code !== 'duty_vote').sort((a, b) => a.sort - b.sort);
 
-  return (
-    <div className="pb-6">
-      {head}
-      <div className="mb-4 grid grid-cols-2 gap-2.5 lg:grid-cols-5">
-        <Stat k={t('流通量')} v={out.toFixed(0)} f={n ? t('个人 {0} · 研究单元 {1}', { 0: num(n.out_person).toFixed(0), 1: num(n.out_unit).toFixed(0) }) : ''} />
-        <Stat k={t('本季度新发')} v={fc ? issued(fc).toFixed(0) : '0'} f={fc ? t('做任务 {0} · 发放 {1} · 铸造 {2} · 预算兑换 {3}', { 0: num(fc.issued_task).toFixed(0), 1: num(fc.issued_salary).toFixed(0), 2: num(fc.issued_mint).toFixed(0), 3: num(fc.issued_budget).toFixed(0) }) : ''} />
-        <Stat k={t('本季度用掉')} v={fc ? burned(fc).toFixed(0) : '0'} f={fc ? t('换卡时 {0} · 换 API {1} · 过期 {2}', { 0: num(fc.spent_compute).toFixed(0), 1: num(fc.spent_api).toFixed(0), 2: num(fc.expired).toFixed(0) }) : ''} />
-        <Stat k={t('可兑资源覆盖率')} v={cover != null ? pc(cover) : '—'} f={t('本季度可兑资源折合币数 ÷ 流通量')} className={cover != null && cover < 1 ? 'border-warn/40' : undefined} />
-        <Stat k={t('季末前作废')} v={n ? num(n.expiring_90d).toFixed(0) : '0'} f={n ? t('持币 {holders} 人 · {unit_holders} 个研究单元', { holders: n.holders, unit_holders: n.unit_holders }) : ''} className="col-span-2 lg:col-span-1" />
-      </div>
-
-      <Section title={t('通胀监控')} sub={t('按季度')}>
-        <div className="space-y-2">{warn.length > 0 ? warn.map((w, i) => <Note key={i} tone="warn">{w}</Note>) : <Note>{t('流通量在可兑资源之内，发行和消耗大致平衡。')}</Note>}</div>
-        {flow.length === 0 ? <Empty>{t('还没有代币的流水。')}</Empty> : <Wide><Table>
-          <TableHeader><TableRow><TableHead>{t('季度')}</TableHead><TableHead className={R}>{t('做任务')}</TableHead><TableHead className={R}>{t('按期发放')}</TableHead><TableHead className={R}>{t('铸造')}</TableHead><TableHead className={R}>{t('预算兑换')}</TableHead><TableHead className={R}>{t('换卡时')}</TableHead><TableHead className={R}>{t('换 API')}</TableHead><TableHead className={R}>{t('过期')}</TableHead><TableHead className={R}>{t('期末流通')}</TableHead><TableHead className={R}>{t('环比')}</TableHead><TableHead className={R}>{t('可兑资源')}</TableHead><TableHead className={R}>{t('覆盖率')}</TableHead><TableHead>{t('比例（预算·API·卡时）')}</TableHead></TableRow></TableHeader>
-          <TableBody>{flow.map((f, i) => { const qq = qOf(f.q_start), s = supply(qq), o = endOut(f), p = flow[i + 1]; return (
-            <TableRow key={f.q_start}><TableCell className="min-w-56 whitespace-normal">{qLabel(f.q_start)}</TableCell><TableCell className={R}>{num(f.issued_task).toFixed(0)}</TableCell><TableCell className={R}>{num(f.issued_salary).toFixed(0)}</TableCell><TableCell className={R}>{num(f.issued_mint).toFixed(0)}</TableCell><TableCell className={R}>{num(f.issued_budget).toFixed(0)}</TableCell>
-              <TableCell className={R}>{num(f.spent_compute).toFixed(0)}</TableCell><TableCell className={R}>{num(f.spent_api).toFixed(0)}</TableCell><TableCell className={R}>{num(f.expired).toFixed(0)}</TableCell><TableCell className={cn(R, 'font-medium')}>{o.toFixed(0)}</TableCell>
-              <TableCell className={R}>{p && endOut(p) > 0 ? pc(o / endOut(p) - 1) : '—'}</TableCell><TableCell className={R}>{s != null ? s.toFixed(0) : '—'}</TableCell>
-              <TableCell className={cn(R, s != null && o > 0 && s / o < 1 && 'text-bad')}>{s != null && o > 0 ? pc(s / o) : '—'}</TableCell>
-              <TableCell>{qq ? `${num(qq.rate)} · ${num(qq.api_rate)} · ${num(qq.gpu_price)}` : t('未公布')}</TableCell></TableRow>); })}</TableBody>
-        </Table></Wide>}
-      </Section>
-
-      <Section title={t('做任务换币')} sub={<>{tn('本季度已发 {0}，{people} 人；每人每季度合计最多', { 0: total.toFixed(0), people })} {num(rules[0]?.quarter_total_cap ?? 3000).toFixed(0)}</>}
-        hint={t('按在正则上的操作自动发名义币到个人，当季有效、季末作废；只算上线之后的操作，同一件事只发一次。投给研究单元的币记池子份额，成果解锁后按份额铸造实际币。')}>
-        <div className="hidden md:block"><Table>
-          <TableHeader><TableRow><TableHead>{t('行为')}</TableHead><TableHead className={R}>{t('每次')}</TableHead><TableHead>{t('上限')}</TableHead><TableHead className={R}>{t('本季度次数')}</TableHead><TableHead className={R}>{t('本季度发出')}</TableHead></TableRow></TableHeader>
-          <TableBody>{rules.map((r) => { const b = by.get(r.code); return <TableRow key={r.code}><TableCell className="whitespace-normal">{r.label}</TableCell>
-            <TableCell className={R}>{perTime(r)}</TableCell>
-            <TableCell>{r.quarter_cap ? t('每季度 {quarter_cap} 次', { quarter_cap: r.quarter_cap }) : '—'}</TableCell><TableCell className={R}>{b?.n ?? 0}</TableCell><TableCell className={R}>{(b?.s ?? 0).toFixed(0)}</TableCell></TableRow>; })}</TableBody>
-        </Table></div>
-        <ul className="divide-y rounded-lg border md:hidden">{rules.map((r) => { const b = by.get(r.code); return (
-          <li key={r.code} className="flex items-start justify-between gap-3 px-3.5 py-2.5 text-sm">
-            <div className="min-w-0">{r.label}<div className={sub}>{t('每次')} {perTime(r)}{r.quarter_cap ? ` · ${t('每季度 {quarter_cap} 次', { quarter_cap: r.quarter_cap })}` : ''}</div></div>
-            <div className="shrink-0 text-right tabular-nums"><b>{(b?.s ?? 0).toFixed(0)}</b><div className={sub}>{b?.n ?? 0} {t('次')}</div></div>
-          </li>); })}</ul>
-      </Section>
-      <ClusterSection />
-      <CoinQuarterSection me={me} />
-      <TokenParamsSection me={me} />
-    </div>
-  );
+  const n = (r: Rule) => by.get(r.code)?.n ?? 0, sum = (r: Rule) => by.get(r.code)?.s ?? 0, limit = (r: Rule) => (r.quarter_cap ? t('每季度 {quarter_cap} 次', { quarter_cap: r.quarter_cap }) : '—');
+  return <div>
+    <PaneHead title={t('做任务换币')} sub={<>{tn('本季度已发 {0}，{people} 人；每人每季度合计最多', { 0: total.toFixed(0), people })} {f0(rules[0]?.quarter_total_cap ?? 3000)}</>} />
+    <DataTable label={t('做任务换币')} rows={rules} id={(r) => r.code} cols={[
+      { key: 'l', label: t('行为'), main: true, cell: (r) => r.label, sort: (r) => r.sort }, { key: 'a', label: t('每次'), right: true, wrap: true, cell: perTime, sort: (r) => num(r.amount) }, { key: 'c', label: t('上限'), wide: true, cell: limit, sort: (r) => r.quarter_cap },
+      { key: 'n', label: t('次数'), right: true, cell: n, sort: n }, { key: 's', label: t('发出'), right: true, cell: (r) => sum(r).toFixed(0), sort: sum },
+    ]} phone={(r) => ({ title: r.label, sub: [`${t('每次')} ${perTime(r)}`, r.quarter_cap && limit(r), t('{0} 次', { 0: n(r) })].filter(Boolean).join(' · '), value: sum(r).toFixed(0) })} />
+  </div>;
 }
 const perTime = (r: { amount: string; streak: Record<string, number> | null; unit: string | null }) =>
   r.streak ? Object.entries(r.streak).map(([k, v]) => `${k}${r.unit === 'workday' ? t('天') : t('期')} +${v}`).join(t('，')) : num(r.amount).toFixed(0);
 
 // ---------- 集群算力 ----------
-function ClusterSection() {
+function ClusterPane() {
   const { data, error } = useViews<{ nodes: ClusterNode[] }>({ nodes: ['cluster_node'] });
-  if (!data) return <Loading error={error} rows={2} />;
+  if (!data) return <Loading error={error} rows={3} />;
   const nodes = [...data.nodes].sort((a, b) => a.name.localeCompare(b.name));
   const total = nodes.reduce((tv, x) => tv + x.gpus, 0), up = nodes.filter((x) => x.usable), usable = up.reduce((tv, x) => tv + x.gpus, 0);
   const last = nodes.reduce((m, x) => (x.reported_at > m ? x.reported_at : m), '');
@@ -121,60 +116,47 @@ function ClusterSection() {
     g.nodes++; g.gpus += x.gpus; if (x.usable) g.usable += x.gpus; groups.set(k, g);
   }
   const down = nodes.filter((x) => !x.usable);
-  return (
-    <Section title={t('集群算力')} sub={last ? t('集群一侧每天上报 · 更新于 {0}', { 0: at(last) }) : t('集群一侧尚未上报')}
-      hint={t('集群的节点、卡型和卡数由集群一侧每天整份上报，作为卡时标价和本季度可供卡时的依据。可用指节点状态正常（不含宕机、下线维护的），不代表空闲。')}>
-      {nodes.length === 0 ? <Empty>{t('集群一侧尚未上报节点清单。')}</Empty> : <>
-        {stale && <Note tone="warn">{t('超过两天没有更新，下面的数可能已过时。')}</Note>}
-        <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-          <Stat k={t('节点')} v={String(nodes.length)} f={t('可用 {length} 个', { length: up.length })} />
-          <Stat k={t('GPU 总卡数')} v={String(total)} />
-          <Stat k={t('可用卡数')} v={String(usable)} f={total > 0 ? t('占 {0}%', { 0: Math.round(usable / total * 100) }) : ''} className={usable < total ? 'border-warn/40' : undefined} />
-          <Stat k={t('每天可供卡时')} v={String(usable * 24)} f={t('可用卡数 × 24')} />
-        </div>
-        <Wide><Table>
-          <TableHeader><TableRow><TableHead>{t('卡型')}</TableHead><TableHead>{t('分区')}</TableHead><TableHead className={R}>{t('节点')}</TableHead><TableHead className={R}>{t('卡数')}</TableHead><TableHead className={R}>{t('可用卡数')}</TableHead></TableRow></TableHeader>
-          <TableBody>{[...groups.values()].map((g) => <TableRow key={`${g.model}|${g.part}`}><TableCell>{g.model}</TableCell><TableCell>{g.part}</TableCell><TableCell className={R}>{g.nodes}</TableCell><TableCell className={R}>{g.gpus}</TableCell><TableCell className={R}>{g.usable}</TableCell></TableRow>)}</TableBody>
-        </Table></Wide>
-        {down.length > 0 && <p className={sub}>{t('不可用：')}{down.map((x) => t('{name}（{state}）', { name: x.name, state: x.state })).join(t('、'))}</p>}
-      </>}
-    </Section>
-  );
+  const kinds = [...groups.values()];
+  return <div>
+    <PaneHead title={t('集群算力')} sub={last ? t('集群一侧每天上报 · 更新于 {0}', { 0: at(last) }) : undefined} />
+    {nodes.length === 0 ? <Blank action={<Btn href="#/account">{t('看我的集群账号')}</Btn>}>{t('集群一侧尚未上报节点清单。')}</Blank> : <>
+      {stale && <Note className="mb-3" title={t('超过两天没有更新，下面的数可能已过时。')} />}
+      <Stats items={[{ label: t('节点'), value: nodes.length, sub: t('可用 {length} 个', { length: up.length }) }, { label: t('GPU 总卡数'), value: total }, { label: t('可用卡数'), value: usable, sub: total > 0 && t('占 {0}%', { 0: Math.round(usable / total * 100) }) }, { label: t('每天可供卡时'), value: usable * 24, sub: t('可用卡数 × 24') }]} />
+      <SectionHead>{t('卡型')}</SectionHead>
+      <DataTable label={t('卡型')} rows={kinds} id={(g) => `${g.model}|${g.part}`} cols={[{ key: 'm', label: t('卡型'), main: true, cell: (g) => g.model, sort: (g) => g.model }, { key: 'p', label: t('分区'), wrap: true, cell: (g) => g.part, sort: (g) => g.part }, { key: 'n', label: t('节点'), right: true, cell: (g) => g.nodes, sort: (g) => g.nodes },
+        { key: 'g', label: t('卡数'), right: true, cell: (g) => g.gpus, sort: (g) => g.gpus }, { key: 'u', label: t('可用卡数'), right: true, cell: (g) => g.usable, sort: (g) => g.usable }]} phone={(g) => ({ title: g.model, sub: `${g.part} · ${t('{0} 个节点', { 0: g.nodes })}`, value: `${g.usable} / ${g.gpus}` })} />
+      {down.length > 0 && <><SectionHead note={t('{0} 个', { 0: down.length })}>{t('不可用的节点')}</SectionHead><Group>{down.map((x) => <ActRow key={x.name} title={x.name} value={x.state} />)}</Group></>}
+    </>}
+  </div>;
 }
 
-// ---------- 预算兑换名义币（财务岗公布本季度总额和比例） ----------
-function CoinQuarterSection({ me }: { me: Me }) {
-  const { data, error, reload } = useViews<{ qs: CoinQuarter[]; xs: BudgetCoinExchange[] }>({ qs: ['coin_quarter'], xs: ['budget_coin_exchange'] });
-  const [act, setAct] = useState<Act | null>(null);
-  if (!data) return <Loading error={error} rows={2} />;
-  const fin = can(me, 'budget.issue');
-  const cur = data.qs.find((q) => q.current);
-  const xs = cur ? data.xs.filter((x) => x.q_start === cur.q_start).sort((a, b) => b.at.localeCompare(a.at)) : [];
-  return (
-    <Section title={t('预算兑换名义币')} sub={cur ? qLabel(cur.q_start) : t('本季度尚未公布')}
-      hint={t('课题把「算力与模型接口」科目的预算兑换成名义币，记入研究单元的账上（当季作废），再换 API 额度或 GPU 卡时。只能单向兑换；兑换比例每季度公布一次，全中心兑满即止。')}
-      action={fin && <a className="text-sub text-brand hover:underline" href={yearHref(qFY(today()), '07')}>{t('在预算第 07 步公布')}</a>}>
-      {cur ? <KV rows={[
-        [t('可兑换总额'), <>{money(cur.total)}{tn('，已兑 {0}，剩余', { 0: money(cur.exchanged) })} <b>{money(num(cur.total) - num(cur.exchanged))}</b></>],
+// ---------- 预算兑换名义币（财务岗在预算第 07 步公布本季度总额和比例） ----------
+function BudgetPane({ me }: { me: Me }) {
+  const { data, error } = useViews<{ qs: CoinQuarter[]; xs: BudgetCoinExchange[] }>({ qs: ['coin_quarter'], xs: ['budget_coin_exchange'] });
+  if (!data) return <Loading error={error} rows={3} />;
+  const cur = data.qs.find((q) => q.current), xs = cur ? data.xs.filter((x) => x.q_start === cur.q_start) : [];
+  const pub = can(me, 'budget.issue') && <Btn href={yearHref(qFY(today()), '07')}>{t('在预算第 07 步公布')}</Btn>;
+  return <div>
+    <PaneHead title={t('预算兑换')} sub={cur ? qLabel(cur.q_start) : undefined} actions={cur && pub} />
+    {!cur ? <Blank action={pub || <Btn href="#/token/flow">{t('看流通')}</Btn>}>{t('本季度的兑换总额和比例尚未公布，课题暂不能兑换。')}</Blank> : <>
+      <Stats items={[{ label: t('可兑换总额'), value: money(cur.total) }, { label: t('已兑'), value: money(cur.exchanged) }, { label: t('剩余'), value: money(num(cur.total) - num(cur.exchanged)) }]} />
+      <Facts className="mt-3" rows={[
         [t('兑换比例'), tn('1 元预算 = {0} 名义币；1 币 = {1} 元 API 额度；1 卡时 = {2} 币', { 0: num(cur.rate), 1: num(cur.api_rate), 2: num(cur.gpu_price) })],
-        [t('可供资源'), <>{tn('API：总额 {0} 对应的额度{1}，从现有库存出；课题兑入的预算买下一季度的 API；GPU：', { 0: money(cur.total), 1: cur.api_fx != null ? t('（约 {0} 美元）', { 0: (num(cur.total) / num(cur.api_fx)).toLocaleString(LOCALE, { maximumFractionDigits: 0 }) }) : '' })}{cur.gpu_hours != null ? t('{0} 卡时', { 0: num(cur.gpu_hours) }) : t('未填')}</>],
-        [t('公布'), <>{cur.published_by_name ?? '—'} · {day(cur.published_at)}{cur.note && <div className={sub}>{cur.note}</div>}</>],
-      ]} /> : <Empty>{t('本季度的兑换总额和比例尚未公布，课题暂不能兑换。')}</Empty>}
-      {xs.length > 0 && <Wide><Table>
-        <TableHeader><TableRow><TableHead>{t('日期')}</TableHead><TableHead>{t('课题')}</TableHead><TableHead>{t('记入研究单元')}</TableHead><TableHead className={R}>{t('兑掉的预算')}</TableHead><TableHead className={R}>{t('名义币')}</TableHead><TableHead>{t('经办')}</TableHead></TableRow></TableHeader>
-        <TableBody>{xs.map((x) => <TableRow key={x.id}><TableCell>{day(x.at)}</TableCell><TableCell>{x.topic_code} {x.topic_name}</TableCell><TableCell>{x.unit_code} {x.unit_name}</TableCell><TableCell className={R}><Money v={x.amount} /></TableCell><TableCell className={R}>{num(x.coins)}</TableCell><TableCell>{x.by_name ?? '—'}</TableCell></TableRow>)}</TableBody>
-      </Table></Wide>}
-      <ActHost act={act} onClose={() => setAct(null)} onDone={reload} />
-    </Section>
-  );
+        [t('API'), <>{money(cur.total)}{cur.api_fx != null && t('（约 {0} 美元）', { 0: (num(cur.total) / num(cur.api_fx)).toLocaleString(LOCALE, { maximumFractionDigits: 0 }) })}</>],
+        ['GPU', cur.gpu_hours != null ? t('{0} 卡时', { 0: num(cur.gpu_hours) }) : t('未填')], [t('公布'), `${cur.published_by_name ?? '—'} · ${day(cur.published_at)}`], [t('说明'), cur.note]]} /></>}
+    {xs.length > 0 && <><SectionHead>{t('兑换记录')}</SectionHead><DataTable label={t('兑换记录')} rows={xs} id={(x) => x.id} initial={['d', 'desc']} cols={[
+      { key: 'd', label: t('日期'), cell: (x) => day(x.at), sort: (x) => x.at }, { key: 't', label: t('课题'), wrap: true, cell: (x) => `${x.topic_code} ${x.topic_name}`, sort: (x) => x.topic_name }, { key: 'u', label: t('记入研究单元'), main: true, cell: (x) => `${x.unit_code} ${x.unit_name}`, sort: (x) => x.unit_name },
+      { key: 'm', label: t('兑掉的预算'), right: true, cell: (x) => money(x.amount), sort: (x) => num(x.amount) }, { key: 'c', label: t('名义币'), right: true, cell: (x) => num(x.coins), sort: (x) => num(x.coins) }, { key: 'b', label: t('经办'), wide: true, cell: (x) => x.by_name ?? '—', sort: (x) => x.by_name },
+    ]} phone={(x) => ({ title: x.unit_name, sub: `${x.topic_name} · ${day(x.at)} · ${x.by_name ?? '—'}`, value: `${money(x.amount)} → ${num(x.coins)}` })} /></>}
+  </div>;
 }
 
 // ---------- 代币参数（中心负责人可改） ----------
 type Num = Record<string, number>;
-function TokenParamsSection({ me }: { me: Me }) {
+function ParamPane({ me }: { me: Me }) {
   const { data, error, reload } = useViews<{ params: TokenParam[] }>({ params: ['token_param'] });
-  const [act, setAct] = useState<Act | null>(null);
-  if (!data) return <Loading error={error} rows={2} />;
+  const [act, setAct] = useState<ListAct | null>(null);
+  if (!data) return <Loading error={error} rows={4} />;
   const get = (k: string) => data.params.find((p) => p.key === k)?.value;
   const lv = (get('levels') ?? {}) as Num;
   const sal = (get('salary') ?? {}) as Record<string, number | null>, price = get('price') as number | null;
@@ -183,40 +165,29 @@ function TokenParamsSection({ me }: { me: Me }) {
   const director = can(me, 'budget.approve');
   const set = (key: string, value: unknown) => rpc('set_token_param', { key, value });
   const nf = (name: string, label: string, v: number): Field => ({ name, label, type: 'number', value: String(v) });
-  const rows: [string, string, string, Act][] = [
+  const rows: [string, string, string, ListAct][] = [
     [t('一级（公开发布）铸造系数'), t('按份额的 {0} 倍乘挂牌铸造率', { 0: lv.r1 ?? 1 }), t('研究单元第一个外部成果核对通过时，按各人在池子里的份额铸造实际币到个人（不过期）。'),
-      { title: t('一级的铸造系数'), label: t('保存'), fields: [nf('r1', t('一级'), lv.r1 ?? 1)], run: (v) => set('levels', { ...lv, r1: Number(v.r1) }) }],
+      { title: t('一级的铸造系数'), submitLabel: t('保存'), fields: [nf('r1', t('一级'), lv.r1 ?? 1)], run: (v) => set('levels', { ...lv, r1: Number(v.r1) }) }],
     [t('二、三、四级追加'), t('加 {0} 倍、加 {1} 倍、加 {2} 倍', { 0: lv.l2 ?? 0, 1: lv.l3 ?? 0, 2: lv.l4 ?? 0 }), t('在一级之上逐级追加。四级（同行认可）是主要收益。'),
-      { title: t('二、三、四级的追加倍数'), label: t('保存'), fields: [nf('l2', t('二级 · 完整发布'), lv.l2 ?? 0), nf('l3', t('三级 · 外部反响'), lv.l3 ?? 0), nf('l4', t('四级 · 同行认可'), lv.l4 ?? 0)],
+      { title: t('二、三、四级的追加倍数'), submitLabel: t('保存'), fields: [nf('l2', t('二级 · 完整发布'), lv.l2 ?? 0), nf('l3', t('三级 · 外部反响'), lv.l3 ?? 0), nf('l4', t('四级 · 同行认可'), lv.l4 ?? 0)],
         run: (v) => set('levels', { ...lv, l2: Number(v.l2), l3: Number(v.l3), l4: Number(v.l4) }) }],
     [t('挂牌铸造率'), rate == null ? t('未挂牌：暂不铸造') : t('每 1 份额铸 {rate} 实际币', { rate }), t('研究单元的成果核对通过后，按各人在池子里的份额乘以这个数铸造；二、三、四级按上面的系数追加。'),
-      { title: t('挂牌铸造率'), label: t('保存'), hint: t('留空表示暂不铸造。'), fields: [{ name: 'v', label: t('每 1 点铸多少实际币'), type: 'number', required: false, value: rate == null ? '' : String(rate) }], run: (v) => set('rate', v.v ? Number(v.v) : null) }],
-    [t('各身份每期发放的名义币'), RK.map(([k, nm]) => `${nm} ${sal[k] ?? t('未定')}`).join(t('，')), t('每两周按身份发到个人账户，各身份都有；个人只能投给研究单元。未定的不发。'),
-      { title: t('各身份每期发放的名义币'), label: t('保存'), hint: t('每两周发放到个人，当季有效、季末作废；个人只能投给研究单元。留空表示这一身份暂不发放。'), fields: RK.map(([k, nm]) => ({ name: k, label: nm, type: 'number' as const, required: false, value: sal[k] != null ? String(sal[k]) : '' })),
+      { title: t('挂牌铸造率'), submitLabel: t('保存'), hint: t('留空表示暂不铸造。'), fields: [{ name: 'v', label: t('每 1 点铸多少实际币'), type: 'number', required: false, value: rate == null ? '' : String(rate) }], run: (v) => set('rate', v.v ? Number(v.v) : null) }],
+    [t('各级别每期发放的名义币'), RK.map(([k, nm]) => `${nm} ${sal[k] ?? t('未定')}`).join(t('，')), t('每两周按级别发到个人账户，各级别都有；个人只能投给研究单元。未定的不发。'),
+      { title: t('各级别每期发放的名义币'), submitLabel: t('保存'), hint: t('每两周发放到个人，当季有效、季末作废；个人只能投给研究单元。留空表示这一级别暂不发放。'), fields: RK.map(([k, nm]) => ({ name: k, label: nm, type: 'number' as const, required: false, value: sal[k] != null ? String(sal[k]) : '' })),
         run: (v) => set('salary', Object.fromEntries(RK.map(([k]) => [k, v[k] === '' ? null : Number(v[k])]))) }],
     [t('卡时标价'), price == null ? t('未定：暂不能换卡时') : t('每卡时 {price} 币', { price }), t('研究单元的负责人用研究单元账上的名义币换 GPU 卡时，集群按换得的卡时设定额度。'),
-      { title: t('卡时标价'), label: t('保存'), hint: t('每卡时多少币。留空表示暂不开放兑换。'), fields: [{ name: 'v', label: t('每卡时的币数'), type: 'number', required: false, value: price == null ? '' : String(price) }], run: (v) => set('price', v.v ? Number(v.v) : null) }],
+      { title: t('卡时标价'), submitLabel: t('保存'), hint: t('每卡时多少币。留空表示暂不开放兑换。'), fields: [{ name: 'v', label: t('每卡时的币数'), type: 'number', required: false, value: price == null ? '' : String(price) }], run: (v) => set('price', v.v ? Number(v.v) : null) }],
     [t('卡时的有效期'), t('{hd} 天', { hd }), t('研究单元换得的 GPU 卡时，买后这些天内有效；报给集群的剩余卡时扣掉过期的部分。'),
-      { title: t('卡时的有效期'), label: t('保存'), fields: [nf('v', t('天数'), hd)], run: (v) => set('hours_days', Math.round(Number(v.v))) }],
+      { title: t('卡时的有效期'), submitLabel: t('保存'), fields: [nf('v', t('天数'), hd)], run: (v) => set('hours_days', Math.round(Number(v.v))) }],
     [t('研究单元的 GPU 并发上限'), t('同时最多 {gcap} 张卡', { gcap }), t('每个研究单元在集群上同时最多占用多少张 GPU，名单内各人合计，超出的作业排队；集群按此设研究单元 QOS 的并发上限。'),
-      { title: t('研究单元的 GPU 并发上限'), label: t('保存'), hint: t('1 到 240 之间的整数。集群一侧下次同步时按新的上限设定。'), fields: [nf('v', t('卡数'), gcap)], run: (v) => set('gpu_cap', Math.round(Number(v.v))) }],
+      { title: t('研究单元的 GPU 并发上限'), submitLabel: t('保存'), hint: t('1 到 240 之间的整数。集群一侧下次同步时按新的上限设定。'), fields: [nf('v', t('卡数'), gcap)], run: (v) => set('gpu_cap', Math.round(Number(v.v))) }],
     [t('铸造所得的有效期'), t('不过期'), t('成果铸造的实际币不过期（0180），以后可开放兑换绩效；此参数已不使用。'),
-      { title: t('铸造所得的有效期'), label: t('保存'), fields: [nf('v', t('月数'), valid)], run: (v) => set('valid', Math.round(Number(v.v))) }],
+      { title: t('铸造所得的有效期'), submitLabel: t('保存'), fields: [nf('v', t('月数'), valid)], run: (v) => set('valid', Math.round(Number(v.v))) }],
   ];
-  return (
-    <Section title={t('代币参数')} sub={t('名义币会过期，实际币不过期')}
-      hint={t('名义币来自做任务、按期发放、回应质疑和课题预算兑换，当季作废；投给研究单元后由负责人换 API 额度和 GPU 卡时。实际币由成果按池子份额铸造，不过期，以后可开放兑换绩效；要换资源时先投给研究单元，投入后成为名义币。投给研究单元的币按投入数记池子份额，花掉不减。代币只能单向兑换，不能兑回预算或人民币。下面与铸造有关的参数在转入市场经济时期后才起作用，现在先定下来供大家查看。')}>
-      <div className="hidden md:block"><Table>
-        <TableHeader><TableRow><TableHead className="w-[18%]">{t('参数')}</TableHead><TableHead className="w-[34%]">{t('现行')}</TableHead><TableHead>{t('说明')}</TableHead>{director && <TableHead />}</TableRow></TableHeader>
-        <TableBody>{rows.map(([name, val, note, a]) => <TableRow key={name} className="align-top"><TableCell className="whitespace-normal font-medium">{name}</TableCell><TableCell className="whitespace-normal">{val}</TableCell><TableCell className="whitespace-normal text-muted-foreground">{note}</TableCell>
-          {director && <TableCell className="text-right"><Button size="sm" variant="outline" onClick={() => setAct(a)}>{t('修改')}</Button></TableCell>}</TableRow>)}</TableBody>
-      </Table></div>
-      <ul className="space-y-2 md:hidden">{rows.map(([name, val, note, a]) => (
-        <li key={name}><Card size="sm"><CardContent className="space-y-1">
-          <div className="flex items-start justify-between gap-2"><div className="font-medium">{name}</div>{director && <Button size="sm" variant="outline" onClick={() => setAct(a)}>{t('修改')}</Button>}</div>
-          <div className="text-sm">{val}</div><div className={sub}>{note}</div>
-        </CardContent></Card></li>))}</ul>
-      <ActHost act={act} onClose={() => setAct(null)} onDone={reload} />
-    </Section>
-  );
+  return <div>
+    <PaneHead title={t('参数')} sub={t('名义币会过期，实际币不过期')} />
+    <Group>{rows.map(([name, val, note, a]) => <ActRow key={name} title={name} sub={<><span className="block text-foreground">{val}</span>{note}</>}>{director && <Mini onClick={() => setAct(a)}>{t('修改')}</Mini>}</ActRow>)}</Group>
+    <ActHost act={act} onClose={() => setAct(null)} onDone={reload} />
+  </div>;
 }

@@ -40,10 +40,11 @@ let inbox=(await req('/api/v/hr_inbox',undefined,'teacher')).filter(x=>x.object_
 await action('second_schedule',{start:new Date(Date.now()+86400000).toISOString(),end:new Date(Date.now()+86400000+1800000).toISOString(),note:'虚构线上会议'},'second');
 await action('second_finish',{},'second');await action('second_conclusion',{result:'pass'},'teacher');
 assert.equal((await app()).state,'onboarding');
-await assert.rejects(action('onboard'),/加入与考核/);
+await assert.rejects(action('onboard'),/送中心负责人决定/);
 const cid=await rpc('hr_handoff_candidate',{id:aid,revision:(await app()).revision});
 const admission=await rpc('offer_candidate',{id:cid,kind:'ri',intro:'虚构测试加入推荐'});
-await rpc('confirm_admission',{id:admission,accept:true});
+await assert.rejects(rpc('confirm_admission',{id:admission,accept:true}),/由中心负责人/);
+await rpc('decide_admission',{id:admission,accept:true},'director');
 const admitted=(await req('/api/v/admission')).find(row=>row.id===admission);
 const oid=await action('onboard');assert.equal((await app()).state,'completed');
 assert.equal((await app()).person_id,admitted.person_id);
@@ -61,6 +62,7 @@ let o=await onboarding();await rpc('hr_onboarding_confirm_materials',{id:oid,agr
 assert.equal((await onboarding()).stage,'completed');
 assert(!(await req('/api/v/hr_inbox',undefined,newcomerKey)).some(x=>x.object_id===oid&&x.state==='open'));
 await editFixture(async l=>{const p=(await l.db.query('select user_id from person where id=$1',[person])).rows[0];await l.db.query("insert into _hr_local_accounts values('newcomer',$1)",[p.user_id]);});
+await rpc('confirm_onboard',{person,joined:null});
 const profile=(await req('/api/v/hr_directory',undefined,'newcomer')).find(p=>p.id===person);assert.equal(profile.research_interests,'人文');
 console.log('PASS HTTP end-to-end: public calendar/direction -> sequential doctors -> 30min interview -> reminders -> two scores -> teacher initial approval -> second scheduling/finish/result -> independent onboarding/accounts -> authenticated newcomer personal form -> PDF contract -> newcomer profile -> profile task completed, no dual selection');
 }catch(e){console.error(e.message);process.exitCode=1;}finally{if(server)await server.close();await rm(dir,{recursive:true,force:true});}

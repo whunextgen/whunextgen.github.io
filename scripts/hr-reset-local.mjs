@@ -19,12 +19,15 @@ export async function resetLocal(){
   await tx.query('delete from task_step where task_id=any($1::uuid[])',[tids]);
   await tx.query('delete from task where id=any($1::uuid[])',[tids]);
   if((await tx.query("select to_regclass('_hr_local_attendance_key') t")).rows[0].t)await tx.exec('delete from _hr_local_attendance_key');
-  if((await tx.query("select to_regclass('hr_talent') t")).rows[0].t){
-   await tx.exec('update hr_application set talent_id=null');
-   await tx.exec('delete from hr_talent');
+  // 申请人在 candidate（0721 起）；旧表 hr_talent 只读，不动
+  if((await tx.query("select to_regclass('candidate') t")).rows[0].t){
+   await tx.exec('update hr_mail set related_talent_id=null');
+   await tx.exec('update candidate set application_id=null,mail_id=null');
+   await tx.exec('update person set candidate_id=null');
    await tx.exec('delete from hr_attachment where not exists(select 1 from hr_template t where hr_attachment.id=any(t.attachment_ids))');
   }
   for(const table of ['hr_event','hr_approval','hr_invitation','hr_mail','hr_interview_assignment','hr_score','hr_collection','hr_contract_file','hr_personal_link','hr_personal_private','hr_reminder','hr_record','hr_handover','hr_exit','hr_group_choice','hr_onboarding','hr_application'])await tx.exec('delete from '+table);
+  await tx.exec('delete from people_merge_map');await tx.exec('delete from candidate');
   if(pids.length){await tx.query('delete from hr_person_unit where person_id=any($1::uuid[])',[pids]);await tx.query('delete from hr_profile where person_id=any($1::uuid[])',[pids]);await tx.query('delete from person where id=any($1::uuid[])',[pids]);}
   // Newcomer accounts are workflow-owned and have no roles beyond member; FK checks protect unrelated uses.
   if(uids.length)await tx.query('delete from app_user where id=any($1::uuid[]) and role=\'member\'',[uids]);

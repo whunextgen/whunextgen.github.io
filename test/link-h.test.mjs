@@ -131,16 +131,12 @@ const G = (await one("select g.id from rbac_grant g where g.user_id = $1 and g.r
 await call(D, "select revoke_grant($1, '虚构：换岗')", [G]);
 ok(await got(RES, /岗位授权「.+」已由虚构中心负责人收回。说明：虚构：换岗/), '收回授权通知本人');
 
-// 认领考核人：申请人知道；两人齐了两名考核人知道；撤回告诉考核人
+// 以前已有考核人的申请，本人撤回时告诉考核人（认领、小任务 0712 起取消）
 const PM = (await one('select id from person where user_id = $1', [M])).id;
 await db.exec('set session_replication_role = replica');
 const AS = await ins("insert into assessment (person_id, kind, period_start, status) values ($1, 'ra', '2026-11-23', 'applied')", [PM]);
 await db.exec('set session_replication_role = origin');
-await call(R1, 'select join_examiner($1, true)', [AS]);
-ok(await got(M, /虚构考核人甲 认领为你的考核人（1\/2）/), '申请人收到认领');
-await call(R2, 'select join_examiner($1, true)', [AS]);
-ok(await got(M, /（2\/2）。两名考核人已齐/), '两人齐了告诉申请人');
-ok(await got(R1, /两名考核人已齐（.*虚构考核人.*），请商量后由一人布置小任务/) && await got(R2, /两名考核人已齐/), '两名考核人都收到布置提示');
+for (const r of [R1, R2]) await q('insert into assessment_examiner (assessment_id, user_id) values ($1, $2)', [AS, r]);
 await call(M, 'select withdraw_assessment($1)', [AS]);
 ok(await got(R1, /虚构成员 撤回了.*申请，你不用再考核/) && await got(R2, /你不用再考核/), '撤回考核通知考核人');
 
@@ -172,7 +168,7 @@ eq(await evs('achievement', AC, 'authors_changed'), before, '作者没变不写�
 
 // 撤回加入申请：人事岗
 await db.exec('set session_replication_role = replica');
-const AD = await ins("insert into admission (year, name, kind, intro, recommender, status) values (2026, '虚构候选人', 'ri', '虚构介绍', $1, 'pending')", [M]);
+const AD = await ins("insert into candidate (name, join_kind, join_intro, recommender_id, status, join_at) values ('虚构候选人', 'ri', '虚构介绍', $1, 'deciding', now())", [M]);
 await db.exec('set session_replication_role = origin');
 await call(M, 'select withdraw_admission($1)', [AD]);
 ok(await got(HR, /加入申请已撤回：虚构成员 撤回了推荐 虚构候选人/), '撤回加入申请告诉人事岗');
@@ -222,18 +218,10 @@ await q('update project set active = true where id = $1', [P2]);
 await q("select set_config('app.uid', '', false)");
 ok(await got(O2, /课题「虚构课题二」已由虚构财务启用/) && await got(M, /你的研究单元所属课题「虚构课题二」已启用/), '启用课题通知负责人和下属单元负责人');
 
-// 主线：自动认定通知本人；本级全部完成提示可申请考核
-const tasks = (await q("select code, verify from path_task where rank = 'intern' order by seq")).map((r) => r);
-const auto = tasks.find((t) => t.verify === 'auto');
-if (auto) {
-  await q("insert into path_done (person_id, task_code, done_on, note) values ($1, $2, '2026-12-10', '中台自动')", [PM, auto.code]);
-  await as(null, () => q('select event_queue_tick()'));
-  ok(await got(M, /主线任务已认定：「.+」按中台记录自动认定完成/), '自动认定通知本人');
-}
-for (const t of tasks) await q("insert into path_done (person_id, task_code, done_on, note, confirmed_by) values ($1, $2, '2026-12-10', '虚构', $3) on conflict do nothing", [PM, t.code, HR]);
+// 主线（0712）：退役的条目补记也不通知，不再提示「可以申请考核」
+await q("insert into path_done (person_id, task_code, done_on, note) values ($1, 'ri-unit', '2026-12-10', '中台自动')", [PM]);
 await as(null, () => q('select event_queue_tick()'));
-ok(await got(M, /本级主线任务已全部完成，可以申请/), '本级全部完成提示可申请考核');
-eq((await texts(M)).filter((t) => /本级主线任务已全部完成/.test(t)).length, 1, '只提示一次');
+eq((await texts(M)).filter((t) => /主线任务已认定|主线成果已认定|本级主线任务已全部完成/.test(t)).length, 0, '退役条目不通知');
 
 // 确认入职材料：记 hr_event
 await db.exec('set session_replication_role = replica');
@@ -264,25 +252,7 @@ await db.exec('set session_replication_role = origin');
 await q("select emit_event('feedback', $1, 'issue_failed', null, null, '{}'::jsonb)", [FBK]);
 ok(await got(M2, /反馈暂时没能转成 GitHub 议题，反馈本身已收下/), '转议题失败告诉提交人');
 
-// ---------- 三、联席会议与投票 ----------
-// 会上开始表决：联席群通报（没选联席群时私信有表决权的成员）
-await db.exec('set session_replication_role = replica');
-const MO = await ins("insert into motion (category, title, body, proposer_id, status, threshold, ballot) values ('other', '虚构议题', '虚构内容', $1, 'seconded', 'majority', 'open')", [R1]);
-await db.exec('set session_replication_role = origin');
-await q("update motion set status = 'voting', online = false where id = $1", [MO]);
-ok(await got(R2, /联席会议上开始表决：第 \d+ 号「虚构议题」/), '会上开始表决通报');
-await q("update motion set status = 'seconded' where id = $1", [MO]);
-await q("update motion set status = 'voting', online = true, vote_until = now() + interval '1 day' where id = $1", [MO]);
-eq((await texts(R2)).filter((t) => /联席会议上开始表决/.test(t)).length, 1, '在线表决不走这一条');
-
-// 学期代表推选：当选人即时知道；每天至多在联席群公布一次
-await call(M, 'select vote_council_rep($1)', [M2]);
-ok(await got(M2, /联席会议列席代表推选：你目前得票最多（1 票）/), '当选人收到');
-await as(null, () => q('select h_tick()'));
-ok(await got(R1, /列席代表推选结果：.*列席代表是 虚构成员乙（1 票）/), '联席群公布代表');
-await as(null, () => q('select h_tick()'));
-eq((await texts(R1)).filter((t) => /列席代表推选结果/.test(t)).length, 1, '同一天不重复公布');
-
+// ---------- 三、投票 ----------
 // 投票截止：全员群公布一次
 const before2 = Number((await one("select count(*) c from feishu_outbox where target = 'group' and payload->>'text' like '征名投票已截止%'")).c);
 eq(before2, 0, '上线前已截止的投票不补发');

@@ -133,7 +133,7 @@ ls /volume1/docker/zhengze/src/supabase/migrations | tail -3      # 或看镜像
 5. **启动**：`sudo docker compose up -d app backup`（已在跑的用 `up -d --force-recreate app` 让新配置生效）。
 6. **核对**（中心内网和手机 4G 各开一次）：
    - `https://clain-finance.pages.dev/health` 返回 `"db":true`，`aldine` 为通；
-   - 飞书登录、首页任务面板、研究单元主页、账号页、经费卡、年度预算、迭代、联席会议等打开正常；旧的 `#/…` 链接（群通知里的）自动换成新地址；
+   - 飞书登录、首页任务面板、研究单元主页、账号页、经费卡、年度预算、迭代、决定等打开正常；旧的 `#/…` 链接（群通知里的）自动换成新地址；
    - Aldine 经正则登录正常（`/nas/aldine/`）；`/mcp` 用访问令牌调一次；
    - 5 分钟后 `docker compose logs app` 里有「定时任务一轮用时 … ms」，`/health` 的 cron `fresh` 为 true；
    - 飞书通知队列（outbox）开始发出。

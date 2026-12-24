@@ -1,6 +1,6 @@
 // 主题研讨会（原生页面，/seminar/<组>）：各期提交的阶段稿、写质疑、出勤。
 // 视图、动作与改版前 objects.tsx 的 SeminarPage 相同（seminar、snapshot_pitch、attend_event；submit_query_draft）。
-// 研讨会群（SeminarChat）和排期（SessionList）与迭代页、联席会议页共用，仍是旧组件（在 Legacy 容器里）
+// 研讨会群（SeminarChat）和排期（SessionList）与迭代页共用，仍是旧组件（在 Legacy 容器里）
 import { useState, type ReactNode } from 'react';
 import { MessageSquarePlus } from 'lucide-react';
 import { rpc, useViews } from '../../api';
@@ -12,7 +12,7 @@ import { Legacy } from '@/components/legacy';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ActDialog, Empty, Loading, PageHeader, StatusBadge, notify } from '../kit';
-import { RowTable, Sub } from '../council/RowTable';
+import { RowTable, Sub } from './RowTable';
 
 interface Act { title: string; hint?: ReactNode; label: string; fields: Field[]; run: (v: Record<string, string>) => Promise<unknown> }
 const PITCH: Record<Pitch['status'], [string, string]> = { pending: ['warn', t('待接收')], accepted: ['ok', t('接收讨论')], declined: ['', t('未接收')], closed: ['', t('讨论结束')] };
@@ -48,7 +48,6 @@ export function NativeSeminar({ code }: { code: string }) {
               { head: t('状态'), cell: (x) => <StatusBadge tone={PITCH[x.status][0]}>{PITCH[x.status][1]}</StatusBadge> },
               { head: t('新记质疑'), right: true, cell: (x) => x.new_queries },
               { head: t('再次提出'), right: true, cell: (x) => x.again_queries },
-              { head: t('已回应'), right: true, cell: (x) => x.resolved },
               { head: '', cell: (x) => x.status === 'accepted' && <Button size="sm" variant="outline" onClick={() => query(x)}><MessageSquarePlus />{t('写质疑')}</Button> },
             ]} />
           </section>

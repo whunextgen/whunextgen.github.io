@@ -138,7 +138,7 @@ export function Shell({ children }: { children: ReactNode }) {
       if (st && Date.now() - st.dataUpdatedAt > ME_FRESH) queryClient.refetchQueries({ queryKey: k, exact: true });
     }
   }, [on, route]);
-  // 新人登录后先到信息收集（入职流程里本人填资料的一步）
+  // 新人登录后先到个人资料表（入职流程里本人填资料的一步）
   const onboarded = useRef(false);
   useEffect(() => {
     if (!uid || onboarded.current) return;
@@ -146,7 +146,7 @@ export function Shell({ children }: { children: ReactNode }) {
     if (location.pathname !== '/' || location.hash.startsWith('#/')) return;
     queryClient.fetchQuery(viewQuery<Record<string, any>>('hr_onboarding')).then((items) => {
       const own = items.find((o) => o.user_id === uid && o.stage === 'profile');
-      if (own) go('/onboard?case=' + own.id);
+      if (own) go('/people/me/form');
     }).catch(() => {});
   }, [uid]);
   // 登录即签到（0619）：当天第一次打开正则记一条在线标记，结果给首页顶上的提示；当天再打开不再调（见 api.ts markPresence）
@@ -155,8 +155,9 @@ export function Shell({ children }: { children: ReactNode }) {
   // 会议现场页按会议类别高亮侧栏（#78）：现场页读到会议后发出 live-kind 事件
   const [liveKind, setLiveKind] = useState<string | null>(null);
   useEffect(() => { const f = (e: Event) => setLiveKind(String((e as CustomEvent).detail ?? '')); window.addEventListener('live-kind', f); return () => window.removeEventListener('live-kind', f); }, []);
-  // 换页：回到页首（研究单元主页里切换标签不算换页）
-  const pageKey = route.replace(/^(\/unit\/[^/?]+)\/[a-z]+$/, '$1');
+  // 换页：回到页首（研究单元主页、成果里换一项不算换页，由页面自己处理）
+  // 表单整页（地址多一个 form=1）与原来那一页是同一页
+  const pageKey = route.replace(/^(\/(?:unit|topic|people|recruit)\/[^/?]+|\/(?:outcome|decide|tasks|iterate|paper-post|promotion|agent|path|mine|feedback|token))([/?].*)?$/, '$1').replace(/[?&]form=1$/, '');
   useEffect(() => { window.scrollTo(0, 0); }, [pageKey]);
 
   const moved = useMoved(route, me, inTopic);
@@ -188,9 +189,9 @@ function Frame({ shell, route, pageKey, siteName, projects, tags, children }: { 
   const mobile = useIsMobile();
   const info = routeInfo(route, shell);
   const { title: pageTitle, current, navMe, topicR, unitR } = info;
+  const mine = useMemo(() => mineItems(me.id, projects, tags), [me.id, projects, tags]);
   const items = useMemo(() => sideNav(navMe, inTopic, hrNav), [navMe.perms, navMe.scoped, navMe.has_salary, navMe.can_notice, navMe.finmeet, inTopic, hrNav]);   // eslint-disable-line react-hooks/exhaustive-deps
   const owner = sideOwner(current, items);
-  const mine = useMemo(() => mineItems(me.id, projects, tags), [me.id, projects, tags]);
   const menu = menuPages(navMe);
   const search = useMemo(() => {
     const groups = searchPages(navMe, inTopic, hrNav);

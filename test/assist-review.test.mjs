@@ -148,7 +148,7 @@ await at('2026-12-20 10:00');
 let per = await view(A1, 'select period_start, due_n, ontime_n, rate, ended from api.assist_period');
 assert.deepEqual(per.map((r) => [r.period_start.toISOString().slice(0, 10), r.due_n, r.ontime_n, Number(r.rate), r.ended]), [['2026-12-07', 3, 1, 0.3333, false]]); n++;
 assert.equal(await call(null, 'select assist_check_tick() v').then((r) => r[0].v), 0); n++;   // 这一期还没结束
-const motions = (u) => q("select m.* from motion m where m.ref_kind = 'assist_removal' and m.ref_id = $1 order by m.created_at", [u]);
+const motions = (u) => q("select m.* from center_decision m where m.kind = 'assist_removal' and m.ref_id = $1 order by m.created_at, m.seq", [u]);
 
 // ---------- 触发：最近一个结束的一期按期完成率低于 50% ----------
 await at('2026-12-21 09:30');
@@ -158,17 +158,17 @@ let m1 = (await motions(A1));
 assert.equal(m1.length, 1); n++;
 assert.equal(m1[0].title, '建议免去 虚构助理甲 的助理岗位'); n++;
 // 提议人是确认这位助理 GitHub 账号、让他进入轮转的人（0402），不再固定取最早的中心负责人
-assert.deepEqual([m1[0].category, m1[0].ballot, m1[0].threshold, m1[0].status, m1[0].proposer_id], ['personnel', 'secret', 'majority', 'seconded', F]); n++;
-assert.deepEqual(m1[0].subjects, [A1]); n++;
+assert.deepEqual([m1[0].status, m1[0].proposer_id], ['open', F]); n++;
+assert.equal((await q('select count(*)::int c from motion'))[0].c, 0); n++;   // 不再生成联席会议议题（0713）
+assert.equal((await view(D, "select count(*)::int c from api.my_todo where kind = 'director_decide'"))[0].c, 2); n++;   // 进中心负责人的待办
 assert.match(m1[0].body, /12-07 至 12-20：到期 3 项，按期完成 1 项，按期完成率 33%/); n++;
 assert.match(m1[0].body, /依据：12-07 一期按期完成率 33%，低于 50%/); n++;
 assert.match(m1[0].body, /最近一个结束、有到期议题的一期按期完成率低于 50%，或有议题逾期超过 3 天的/); n++;
-assert.match(m1[0].body, /不记名表决，过半数同意通过；虚构助理甲 回避表决，可以到会申辩/); n++;
+assert.doesNotMatch(m1[0].body, /表决|联席|到会/); n++;
 assert.equal((await motions(A3)).length, 0); n++;   // 丙 12-07 一期按期
-assert.equal((await q('select motion_can_vote($1, $2) v', [m1[0].id, A1]))[0].v, false); n++;   // 本人回避表决
-assert.ok((await q("select 1 from feishu_outbox where user_id = $1 and payload->>'text' like '联席会议议题：正则按轮转规则提出%'", [A1])).length); n++;
+assert.ok((await q("select 1 from feishu_outbox where user_id = $1 and payload->>'text' like '助理岗位：正则按轮转规则提出%'", [A1])).length); n++;
 const board = await view(D, 'select name, motion, open_n, periods, routes from api.assist_board order by name');
-assert.equal(board.find((b) => b.name === '虚构助理甲').motion.seq, m1[0].seq); n++;
+assert.equal(board.find((b) => b.name === '虚构助理甲').motion.id, m1[0].id); n++;
 assert.equal(board.find((b) => b.name === '虚构助理乙').routes.length, 2); n++;
 assert.equal((await view(A1, 'select count(*)::int c from api.assist_board'))[0].c, 1); n++;
 
@@ -201,13 +201,13 @@ assert.match(m3[0].body, /依据：有议题逾期超过 3 天/); n++;
 assert.match(m3[0].body, /#108 示例议题 108：已逾期 3\.0 天/); n++;
 assert.equal((await q('select reason from assist_motion where motion_id = $1', [m3[0].id]))[0].reason, 'overdue'); n++;
 
-// ---------- 自动撤回：表决开始前，最近一期达标、没有逾期超过 3 天的 ----------
+// ---------- 自动撤回：中心负责人决定前，最近一期达标、没有逾期超过 3 天的 ----------
 await at('2027-01-04 10:00');
 await call(null, 'select assist_check_tick()');
 m1 = await motions(A1);
-assert.equal(m1[0].status, 'withdrawn'); assert.match(m1[0].note, /自动撤回/); n++;
-assert.equal((await motions(A2))[0].status, 'seconded'); n++;   // 乙仍逾期
-assert.equal((await motions(A3))[0].status, 'seconded'); n++;   // 丙 12-21 一期 0%
+assert.equal(m1[0].status, 'withdrawn'); n++;
+assert.equal((await motions(A2))[0].status, 'open'); n++;   // 乙仍逾期
+assert.equal((await motions(A3))[0].status, 'open'); n++;   // 丙 12-21 一期 0%
 await issue('assigned', 107, 'fake-alpha');
 
 // ---------- 28 天内不再提；之后两种都满足也只提一份 ----------
@@ -217,43 +217,28 @@ assert.equal((await motions(A1)).length, 1); n++;
 await at('2027-01-19 11:00');
 await call(null, 'select assist_check_tick()'); await call(null, 'select assist_check_tick()');
 m1 = await motions(A1);
-assert.equal(m1.length, 2); assert.equal(m1[1].status, 'seconded'); n++;
+assert.equal(m1.length, 2); assert.equal(m1[1].status, 'open'); n++;
 assert.match(m1[1].body, /#107 示例议题 107：已逾期/); n++;
 // 参数在 path_param：逾期天数调大后不再触发新的（已有的照旧）
 await q("update path_param set value = to_jsonb(30) where key = 'assist_overdue_days'");
 assert.equal((await q("select assist_param('assist_overdue_days', 3) v"))[0].v, '30'); n++;
 await q("update path_param set value = to_jsonb(3) where key = 'assist_overdue_days'");
 
-// ---------- 自动提出的免去助理岗位议题不给挂名的中心负责人发「提案列入议程」的币；别的议题照发 ----------
-const plain = (await q("insert into motion (mtype, category, title, body, proposer_id, threshold, ballot, status, seconded_at) values ('main', 'other', '虚构的普通议题', '正文', $1, 'majority', 'open', 'seconded', now()) returning id", [D]))[0].id;
-await call(null, 'select coin_task_tick()');
-const mot = await q("select source_key from coin_task_award where user_id = $1 and code = 'motion'", [D]);
-assert.ok(mot.some((r) => r.source_key === plain)); n++;
-assert.equal(mot.filter((r) => r.source_key !== plain).length, 0); n++;
-assert.ok((await q("select count(*)::int c from motion where ref_kind = 'assist_removal' and status <> 'withdrawn'"))[0].c >= 3); n++;
-// 类别仍记为 personnel，网页上显示「免去岗位」
-const cs = readFileSync('web/src/council.tsx', 'utf8');
-assert.match(cs, /ref_kind === 'assist_removal' \? t\('免去岗位'\)/); assert.doesNotMatch(cs, /CAT\[m\.category\]\}/); n++;
-
-// ---------- 生效后中心负责人决定：同意的收回反馈分工并记下 ----------
+// ---------- 中心负责人决定：同意的收回反馈分工并记下 ----------
 const m2 = (await motions(A2))[0];
-await q("update motion set status = 'effective', decided_at = now() where id = $1", [m2.id]);
-await q("select motion_apply($1, 'effective')", [m2.id]);
-assert.ok((await q("select 1 from feishu_outbox where user_id = $1 and payload->>'text' like '%免去助理岗位的建议待决定%'", [D])).length); n++;
-assert.equal((await call(D, 'select can_decide_assist from api.council_motion where id = $1', [m2.id]))[0].can_decide_assist, true); n++;
-assert.equal((await call(F, 'select can_decide_assist from api.council_motion where id = $1', [m2.id]))[0].can_decide_assist, false); n++;
-await raises(/由中心负责人决定/, () => call(F, 'select decide_assist_removal($1, true, null)', [m2.id]));
-await raises(/已生效、尚未决定/, () => call(D, 'select decide_assist_removal($1, true, null)', [m1[1].id]));
-await call(D, "select decide_assist_removal($1, true, '按决议执行')", [m2.id]);
+assert.equal((await call(D, 'select can_decide from api.center_decision where id = $1', [m2.id]))[0].can_decide, true); n++;
+assert.equal((await call(A2, 'select count(*)::int c from api.center_decision where id = $1', [m2.id]))[0].c, 0); n++;
+await raises(/由中心负责人决定/, () => call(F, 'select decide_center($1, true, null)', [m2.id]));
+await call(D, "select decide_center($1, true, '按规则执行')", [m2.id]);
 assert.equal((await q("select count(*)::int c from assist_post where user_id = $1 and ended_at is null", [A2]))[0].c, 0); n++;   // 0651：移出助理岗名单
 assert.equal((await q("select count(*)::int c from feedback_route where owner_id = $1", [A2]))[0].c, 2); n++;   // 反馈分工表不再动
 // 在手的议题移交：计时结束，中心负责人收到一项移交任务（0402）
 assert.equal((await q("select count(*)::int c from assist_item where lower(login) = 'fake-beta' and finished_at is null and ended is null"))[0].c, 0); n++;
 assert.match((await q("select title from task where assignee = $1 and title like '移交 GitHub 议题：%'", [D]))[0].title, /虚构助理乙 的 \d+ 个议题/); n++;
 const rv = (await q('select pages, by_id, note from assist_revoke where motion_id = $1', [m2.id]))[0];
-assert.deepEqual([rv.pages, rv.by_id, rv.note], [[], D, '按决议执行']); n++;
-assert.equal((await q('select director_decision from motion where id = $1', [m2.id]))[0].director_decision, 'accepted'); n++;
-await raises(/已生效、尚未决定/, () => call(D, 'select decide_assist_removal($1, false, null)', [m2.id]));
+assert.deepEqual([rv.pages, rv.by_id, rv.note], [[], D, '按规则执行']); n++;
+assert.equal((await q('select status from center_decision where id = $1', [m2.id]))[0].status, 'approved'); n++;
+await raises(/这一项已办结/, () => call(D, "select decide_center($1, false, '再看看')", [m2.id]));
 assert.equal((await q("select count(*)::int c from feedback_route where owner_id = $1", [O]))[0].c, 1); n++;   // 别人的分工不动
 
 // ---------- 补齐：定时任务读 GitHub 一次；没有令牌时中心负责人导入 ----------

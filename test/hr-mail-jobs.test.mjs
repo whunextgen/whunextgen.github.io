@@ -6,7 +6,7 @@ try{
  let count=0;const jobs=createMailJobs(l,{env:{HR_TOKROUTER_ENABLED:'on',TOKROUTER_API_KEY:'fictional',TOKROUTER_MODEL:'fictional-model'},extract:async mail=>{count++;return {is_application:true,name:'虚构申请',email:mail.sender,kind:'ra',category:'ra',profile:{school:'虚构学院'},recommendation:'uncertain',reason:'仅虚构联调数据',evidence:[{field:'kind',quote:'申请RA'}],model:'fictional-tokrouter-test',provider:'tokrouter'};}});
  await Promise.all([jobs.tick(),jobs.tick()]);await jobs.tick();assert.equal(count,1);
  const t=(await q('select * from api.hr_talent where mail_id=$1',[mid]))[0];assert.equal(t.source,'api');assert.equal(t.category,'ra');assert.equal(t.state,'screening');
- assert.equal((await l.service(uid,async tx=>(await tx.query("select count(*)::int n from hr_work_item where object_kind='talent' and object_id=$1 and state='open'",[t.id])).rows))[0].n,1);
+ assert.equal((await l.service(uid,async tx=>(await tx.query("select count(*)::int n from hr_work_item where object_kind='talent' and object_id=$1 and state='open'",[t.id])).rows))[0].n,0);
  const reply=(await q("select hr_import_mail('fictional-jobs-reply','虚构申请 <fictional@example.invalid>','Re: 虚构RA申请','补充说明') id"))[0].id;
  const manual=createMailJobs(l,{env:{HR_TOKROUTER_ENABLED:'manual',TOKROUTER_API_KEY:'fictional',TOKROUTER_MODEL:'fictional-model'},extract:async()=>assert.fail('Known applicant should not call API')});
  assert.deepEqual(await manual.extractBatch(),{processed:1,failed:0});
@@ -30,7 +30,7 @@ try{
  const h2Mail=(await q("select hr_import_mail('fictional-jobs-h2','h2@example.invalid','虚构换人申请','我是新候选人，申请RA') id"))[0].id;
  assert.equal((await l.service(uid,async tx=>(await tx.query("select owner_id from hr_mail where id=$1",[h2Mail])).rows))[0].owner_id,h2);
  await jobs.tick();
- assert.equal((await l.service(uid,async tx=>(await tx.query("select owner_id from hr_talent where mail_id=$1",[h2Mail])).rows))[0].owner_id,h2);
+ assert.equal((await l.service(uid,async tx=>(await tx.query("select owner_id from candidate_intake where mail_id=$1",[h2Mail])).rows))[0].owner_id,h2);
  const {syncConnectedMail}=await import('../scripts/hr-mail-connected.mjs');
  const aid=(await q("select hr_action('application',null,'create',$1,0) id",[JSON.stringify({candidate_name:'虚构发信换人',email:'fictional@example.invalid',kind:'ra'})]))[0].id;
  const tpl=(await q("select hr_action('template',null,'save',$1,0) id",[JSON.stringify({name:'虚构换人模板',kind:'ra',body:'测试'})]))[0].id;

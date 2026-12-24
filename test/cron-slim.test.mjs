@@ -30,7 +30,8 @@ await q("delete from due_job");
 // ---------- 二、第一次跑：本小时兜底，库里的步骤一次办完，外部步骤交给 worker ----------
 let r = await run([{ svc: 'nas', ok: true, status: 200, error: null }]);
 assert.equal(r.hourly, true); n++;
-for (const s of ['council_tick', 'hr_process_due', 'i_tick', 'meeting_schedule_tick', 'resource_tick']) { assert.ok(r.ran.includes(s), `兜底跑 ${s}`); n++; }
+assert.ok(!r.ran.includes('council_tick'), '联席会议的定时任务已撤（0713）'); n++;
+for (const s of ['hr_process_due', 'i_tick', 'meeting_schedule_tick', 'resource_tick']) { assert.ok(r.ran.includes(s), `兜底跑 ${s}`); n++; }
 for (const s of ['coin_tick', 'path_latch_tick', 'outbox_card_done_tick']) { assert.ok(r.solo.includes(s) && !r.ran.includes(s), `耗时长的 ${s} 交给 worker 分开调`); n++; }
 assert.deepEqual(await one("select cron_tick_one('coin_tick') r").then((x) => x.r), { step: 'coin_tick', ok: true }); n++;
 assert.equal((await one("select cron_tick_one('drop_everything') r")).r.ok, false, '只办定时任务的步骤'); n++;
@@ -54,15 +55,6 @@ await q("update feedback set tries = tries + 1, tried_at = now(), last_error = '
 const retry = await pending('feedbackSync');
 assert.ok(retry.length === 1 && new Date(retry[0].due_at) > new Date(Date.now() + 9 * 60e3), '转议题失败的 10 分钟后再叫醒'); n++;
 await q("delete from due_job where kind = 'feedbackSync'");
-
-const M = (await one("insert into motion (mtype, category, title, body, proposer_id, threshold, ballot, status, online, vote_open_at, vote_until) values ('main', 'other', '虚构议题', '正文', $1, 'majority', 'open', 'voting', true, now(), now() + interval '2 hours') returning id", [U])).id;
-let pm = await pending('council_tick');
-assert.ok(pm.length === 1 && pm[0].ref === `${M}:vote`, '在线表决登记截止时刻'); n++;
-await q("update motion set vote_until = now() - interval '1 minute' where id = $1", [M]);
-r = await run();
-assert.ok(r.ran.includes('council_tick') && r.ran.length === 1 && r.solo.length === 0, '到点只跑计票'); n++;
-assert.notEqual((await one('select status from motion where id = $1', [M])).status, 'voting', '表决按时截止'); n++;
-assert.equal((await pending('council_tick')).filter((x) => x.ref.endsWith(':vote')).length, 0, '办完的不再排'); n++;
 
 const U2 = (await one("insert into app_user (name, role, feishu_union_id) values ('虚构成员乙', 'member', 'on_demo_b') returning id")).id;
 const A = (await one("insert into hr_application (candidate_name, kind, owner_id, second_manager_id, approver_id, judge1_id, judge2_id, state, confirmed_start, confirmed_end) values ('虚构候选人', 'ra', $1, $1, $1, $1, $2, 'scheduled', now() + interval '1 day', now() + interval '1 day 1 hour') returning id", [U, U2])).id;
@@ -114,11 +106,11 @@ assert.equal((await one("select fails from cron_step where step = 'siteChangeSyn
 await q("delete from due_job where kind = 'siteChangeSync'");
 
 // ---------- 八、日任务：到点办一次，办成才算 ----------
-await q("update cron_slot set bj_hour = 0, last_day = null where name = 'trial_tick'");
+await q("update cron_slot set bj_hour = 0, last_day = null where name = 'join_tick'");
 r = await run();
-assert.ok(r.ran.includes('trial_tick')); n++;
+assert.ok(r.ran.includes('join_tick')); n++;
 r = await run();
-assert.ok(!r.ran.includes('trial_tick'), '一天一次'); n++;
+assert.ok(!r.ran.includes('join_tick'), '一天一次'); n++;
 await q("update cron_slot set bj_hour = 0, last_day = null where name = 'arxivSync'");
 r = await run();
 assert.ok(r.wake.includes('arxivSync'), 'worker 的日任务'); n++;

@@ -29,7 +29,7 @@
 | 资源管理员 | resource manager | |
 | 联席会议 | Joint Council | |
 | 学期代表 | term representative | |
-| 双选 | mutual selection | 博士与课题双向选择 |
+| 安排 | arrange | 中心负责人定成员去哪个研究单元 |
 | 加入与考核 | joining and assessment | |
 | 考核人 | assessor | |
 | 人员档案 | personnel record | |

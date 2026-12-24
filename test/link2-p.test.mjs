@@ -79,7 +79,7 @@ ok(await said(owner, /直接加了 5 元 API 额度.*已自动登记「调额度
 
 // ---------- D3：离开冻结实际币，回来恢复 ----------
 const mp = (await one('select id from person where user_id=$1', [member])).id;
-await q("update person set status='left', left_on=$2 where id=$1", [mp, TODAY]);
+await q("with c as materialized (select status_ctx('test')) update person set status='left', left_on=$2 where id=$1 and (select count(*) from c) = 1", [mp, TODAY]);
 ok(Number((await one("select count(*)::int c from coin_ledger where user_id=$1 and kind='mint' and frozen_at is not null", [member])).c) === 1, '离开时实际币冻结，不删');
 ok(await realOf(member) === 32, '冻结的实际币仍在账上');
 ok(Number((await one('select coin_balance($1) b', [member])).b) === 0, '冻结的实际币不计入可用余额');
@@ -87,7 +87,7 @@ ok(Number((await one('select coin_balance($1) b', [member])).b) === 0, '冻结�
 await q("insert into coin_ledger(user_id,kind,amount,remain,note) values($1,'mint',5,5,'虚构离开后铸币')", [member]);
 ok((await one("select frozen_at is not null f from coin_ledger where user_id=$1 and kind='mint' and note='虚构离开后铸币'", [member])).f, '离开期间新铸的实际币入账即冻结');
 await q('update app_user set active=true where id=$1', [member]);
-await q("update person set status='active', left_on=null where id=$1", [mp]);
+await q("with c as materialized (select status_ctx('test')) update person set status='active', left_on=null where id=$1 and (select count(*) from c) = 1", [mp]);
 ok((await one("select count(*)::int c from coin_ledger where user_id=$1 and frozen_at is not null", [member])).c === 0, '重新在岗后恢复');
 ok(await said(member, /冻结的实际币 37 已恢复/), '恢复时告知本人');
 ok(Number((await call(member, 'select real, real_frozen from api.coin_mine'))[0].real) === 37, '本人页面看到恢复后的实际币');

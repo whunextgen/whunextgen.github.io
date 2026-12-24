@@ -27,7 +27,6 @@ await person(D, '虚构主任'); await person(H, '虚构人事'); await person(H
 
 // ---------- 一、甲名下的各种负责人身份 ----------
 const sess = (await one("insert into meeting_session(kind,held_on,starts_at,minutes,status,scheduled_by) values('lecture','2027-03-01','2027-03-01T10:00:00+08',60,'scheduled',$1) returning id", [A])).id;
-const mot = (await one("insert into motion(category,title,body,proposer_id,threshold,ballot,status) values('research','虚构议题','x',$1,'majority','open','proposed') returning id", [A])).id;
 await q('update promotion_setting set approver_id=$1', [A]);
 await q("insert into hr_private_settings(id,custodian_id) values(true,$1) on conflict(id) do update set custodian_id=excluded.custodian_id", [A]);
 await q("update path_param set value=to_jsonb($1::text) where key='calendar_vc_owner'", [A]);
@@ -35,7 +34,7 @@ const app = (await one("insert into hr_application(candidate_name,kind,owner_id,
 await q("insert into hr_work_item(text,assignee_id,object_kind,object_id) values('虚构招录事项',$1,'application',$2)", [A, app]);
 await q("insert into feedback_route(page,label,owner_id) values('j-page','虚构页面',$1) on conflict (page) do update set owner_id=excluded.owner_id", [A]);
 const owned = (await call(H, 'select obj_kind from api.owned_by where person_id=$1', [pA])).map((r) => r.obj_kind);
-for (const kd of ['session_scheduler', 'motion_proposer', 'promotion_approver', 'hr_custodian', 'vc_owner', 'hr_application_owner', 'feedback_route'])
+for (const kd of ['session_scheduler', 'promotion_approver', 'hr_custodian', 'vc_owner', 'hr_application_owner', 'feedback_route'])
   ok(owned.includes(kd), `名下对象列出 ${kd}`);
 eq((await call(H, "select count(*)::int c from api.owned_by where person_id=$1 and obj_kind='hr_interviewer'", [pC]))[0].c, 1, '面试官也列出');
 
@@ -56,19 +55,16 @@ const grade = (await one("insert into pay_grade(track,grade,base) values('resear
 }
 
 // ---------- 二、甲离开：交接单列全 ----------
-// 改为已离开须经老师审批（0591）：人事提交，老师批准后才离开
-const TCH = (await one("insert into app_user(name,role,active,feishu_open_id) values('虚构审批老师','member',true,'ou_testteacher0591') returning id")).id;
-await q("insert into person(name,user_id,status,joined_on,kind) values('虚构审批老师',$1,'active','2026-01-01','teacher')", [TCH]);
+// 人事登记，中心负责人确认后离开（0723）
 const leaveByRecord = async (by, pid, name, date) => {
-  await call(by, "select save_person_record($1,null,$2,null,'left','2026-01-01',$3,null,null,null,null,null,$4)", [pid, name, date, TCH]);
-  const ap = await one("select a.id, a.revision from hr_approval a join hr_exit x on x.id=a.object_id where a.object_kind='exit' and a.state='pending' and x.person_id=$1", [pid]);
-  await call(TCH, `select hr_action('approval',$1,'decide','{"decision":"approved"}'::jsonb,$2)`, [ap.id, ap.revision]);
+  await call(by, "select register_leave($1,coalesce($2::date,app_today()),'voluntary','虚构本人提出')", [pid, date ?? null]);
+  await call(D, 'select decide_center(id,true) from api.center_decision where kind=\'removal\' and ref_id=$1 and status=\'open\'', [pid]);
 };
 await leaveByRecord(H, pA, '虚构甲', '2026-12-10');
 const ex = await one('select * from hr_exit where person_id=$1', [pA]);
 const hv = await q('select id, obj_kind, obj_key from hr_handover where exit_id=$1', [ex.id]);
 const item = (kd) => hv.find((h) => h.obj_kind === kd);
-for (const kd of ['session_scheduler', 'motion_proposer', 'promotion_approver', 'hr_custodian', 'vc_owner', 'hr_application_owner', 'feedback_route'])
+for (const kd of ['session_scheduler', 'promotion_approver', 'hr_custodian', 'vc_owner', 'hr_application_owner', 'feedback_route'])
   ok(item(kd), `交接单列出 ${kd}`);
 
 // 质疑队伍移出，份额按剩下的人算
@@ -83,9 +79,8 @@ eq(await sent(B, '质疑队伍变动：虚构甲%剩下的 1 人%'), 1, '告诉�
 
 // ---------- 三、指定接手人即改派 ----------
 const assign = (h, who) => call(H, "select hr_action('handover',$1,'assign',$2::jsonb,0)", [h.id, JSON.stringify({ assignee_id: who })]);
-for (const kd of ['session_scheduler', 'motion_proposer', 'promotion_approver', 'vc_owner', 'hr_application_owner', 'feedback_route']) await assign(item(kd), B);
+for (const kd of ['session_scheduler', 'promotion_approver', 'vc_owner', 'hr_application_owner', 'feedback_route']) await assign(item(kd), B);
 eq((await one('select scheduled_by from meeting_session where id=$1', [sess])).scheduled_by, B, '排期人改派');
-eq((await one('select proposer_id from motion where id=$1', [mot])).proposer_id, B, '提案人改派');
 eq((await one('select approver_id from promotion_setting')).approver_id, B, '组内宣传审批人改派');
 eq((await one("select value #>> '{}' v from path_param where key='calendar_vc_owner'")).v, B, '视频会议主持人改派');
 eq((await one('select owner_id from hr_application where id=$1', [app])).owner_id, B, '招录经办改派');
@@ -97,8 +92,6 @@ await raises(/人事岗/, () => assign(item('hr_custodian'), C));
 await assign(item('hr_custodian'), H2);
 eq((await one('select custodian_id from hr_private_settings')).custodian_id, H2, '资料保管人改派');
 // 再次改派：从上一位接手人转出
-await assign(item('motion_proposer'), C);
-eq((await one('select proposer_id from motion where id=$1', [mot])).proposer_id, C, '再次改派从上一位接手人转出');
 await raises(/有效交接人|本人/, () => assign(item('feedback_route'), A));
 
 // ---------- 四、交接完成告诉经办人 ----------
@@ -123,15 +116,14 @@ eq((await one("select count(*)::int c from my_todo_all where user_id=$1 and kind
 // 免去助理岗位（0651）：移出助理岗名单，不再动反馈分工表，也不进待办
 await q("insert into feedback_route(page,label,owner_id) values('j-page2','虚构页面二',$1) on conflict (page) do update set owner_id=excluded.owner_id", [C]);
 await q("insert into assist_post(user_id,from_on,added_by) values($1,'2026-12-01',$2)", [C, D]);
-const rm = (await one(`insert into motion(mtype,category,title,body,threshold,ballot,ref_kind,ref_id,status,proposer_id)
-  values('main','removal','虚构免岗','x','majority','open','assist_removal',$1,'effective',$2) returning id`, [C, D])).id;
-await call(D, 'select decide_assist_removal($1, true, null)', [rm]);
+const rm = (await one("select center_submit('assist_removal', $1, null, '虚构免岗', 'x', $2) id", [C, D])).id;
+await call(D, 'select decide_center($1, true, null)', [rm]);
 eq((await one("select owner_id from feedback_route where page='j-page2'")).owner_id, C, '免岗不再动反馈分工表');
 eq((await one("select count(*)::int c from assist_post where user_id=$1 and ended_at is null", [C])).c, 0, '免岗后移出助理岗名单');
 eq((await one("select count(*)::int c from my_todo_all where user_id=$1 and kind='owner_gap'", [D])).c, 0, '不进待办');
 
 // ---------- 六、人员经费排布待办 ----------
-await call(H, "select save_person_record($1,null,'虚构丙',null,'offroll','2026-01-01',null,null,null,null,null,null)", [pC]);
+await call(H, "select set_person_offroll($1,true)", [pC]);
 eq((await one("select reason, detail from payroll_check where person_id=$1 and done_at is null", [pC])), { reason: 'duty_changed', detail: '由在岗改为非编' }, '在岗改非编：开一条核对');
 ok(await sent(C, '人员档案变动：你已由在岗改为非编%') === 1, '告诉本人');
 ok((await one("select count(*)::int c from my_todo_all where user_id=$1 and kind='payroll_check' and obj_id=$2", [F, pC])).c === 1, '进能办劳务发放的人的待办');
@@ -167,7 +159,7 @@ ok(await sent(C, '2026-12 的虚构劳务已由学校入账发放') === 1, '入�
   await q("insert into salary_month(month) values('2027-02-01')");
   await q('update person set pay_grade_id=$1 where id=$2', [grade, pB]);
   await call(F, "select add_salary_line('2027-02-01',$1,null)", [pB]);
-  await q("update person set status='left', left_on='2027-01-20' where id=$1", [pB]);
+  await q("with c as materialized (select status_ctx('test')) update person set status='left', left_on='2027-01-20' where id=$1 and (select count(*) from c) = 1", [pB]);
   ok((await one("select count(*)::int c from salary_line where person_id=$1 and month='2027-02-01'", [pB])).c === 0, '离开时已移出以后月份的草稿');
   await q("insert into salary_line (month, person_id, grade_id, grade_label, base, amount, created_by) select '2027-02-01', $1, $2, 'x', 1000, 1000, $3", [pB, grade, F]);
   await call(F, "select submit_salary_month('2027-02-01')");

@@ -30,14 +30,13 @@ const s1 = await snap(await unit('DEMO-T-1', '虚构单元一')), s2 = await sna
 await q("insert into snapshot_pitch(snapshot_id,seminar,status,format,minutes,decided_at) values($1,'cog','accepted','oral',10,now())", [s1]);
 const P2 = (await q("insert into snapshot_pitch(snapshot_id,seminar,status) values($1,'cog','pending') returning id", [s2]))[0].id;
 await q("insert into snapshot_pitch(snapshot_id,seminar,status) values($1,'med','pending')", [s3]);
-// 三场：认知基础研讨会 12-03 19:00（截止 17:00）；医疗研讨会没填截止（不会有截止提醒）；联席会议、讲座同一时间（不发议程）
+// 几场：认知基础研讨会 12-03 19:00（截止 17:00）；医疗研讨会没填截止（不会有截止提醒）；讲座同一时间（不发议程）
 const mk = (kind, sem, start, cfp) => q("insert into meeting_session(kind,seminar,held_on,starts_at,minutes,cfp_until,cfp_sent_at) values($1,$2,$3::timestamptz::date,$3::timestamptz,90,$4::timestamptz,now()) returning id", [kind, sem, start, cfp]).then((r) => r[0].id);
 const S = await mk('seminar', 'cog', '2026-12-03T19:00:00+08:00', '2026-12-03T17:00:00+08:00');
 await q("insert into meeting_session(kind,seminar,held_on,starts_at,minutes,cfp_until) values('seminar','med','2026-12-04','2026-12-04T19:00:00+08',60,'2026-12-04T17:00:00+08')");
 const SMED = (await q("select id from meeting_session where seminar = 'med'"))[0].id;
 await q('alter table meeting_session drop constraint meeting_session_check1');   // 允许研讨会截止为空（0258 起排期可不填，这里直接模拟空值）
 await q('update meeting_session set cfp_until = null where id = $1', [SMED]);
-await mk('council', null, '2026-12-03T19:00:00+08:00', null);
 await mk('lecture', null, '2026-12-03T19:00:00+08:00', null);
 await q('update meeting_session set cfp_sent_at = now(), preview_sent_at = now(), remind_sent_at = now()');   // 征稿、征稿提醒、讲座预告已发过（这里只看议程和组织者提醒）
 await fresh();
@@ -53,7 +52,7 @@ assert.deepEqual([rows[0].payload.url, rows[0].payload.btn], ['#/iterate', '去�
 // 议程：开会前一小时以前不发
 NOW = '2026-12-03T17:59:00+08:00'; await tick();
 assert.equal((await fresh()).length, 0); n++;
-// 开会前一小时：议程发到研讨会群和大群；联席会议、讲座不发；还有待决定的，再私信组织者
+// 开会前一小时：议程发到研讨会群和大群；讲座不发；还有待决定的，再私信组织者
 NOW = '2026-12-03T18:00:00+08:00'; await tick(); await tick();
 rows = await fresh();
 const agenda = rows.filter((r) => r.payload.ref?.kind === 'agenda');
@@ -63,7 +62,7 @@ assert.equal(card.title, '认知基础主题研讨会 · 议程'); n++;
 assert.deepEqual(card.list, { title: '议程', items: ['1. 虚构单元一（口头报告 10 分钟）'] }); n++;
 assert.deepEqual(card.fields.slice(0, 2), [['时间（北京时间）', '12月3日（周四）19:00'], ['时长', '90 分钟']]); n++;
 assert.equal(card.buttons[0].text, '查看议程'); n++;
-assert.equal(rows.filter((r) => r.payload.ref?.kind === 'agenda' && /联席|讲座/.test(r.payload.text)).length, 0); n++;
+assert.equal(rows.filter((r) => r.payload.ref?.kind === 'agenda' && /讲座/.test(r.payload.text)).length, 0); n++;
 const dm2 = rows.filter((r) => r.user_id);
 assert.deepEqual(dm2.map((r) => r.user_id).sort(), [O1, O2].sort()); n++;
 assert.equal(dm2[0].payload.text, '研讨会报告申请待处理：「认知基础」主题研讨会的议程已发出，还有 1 篇没处理；现在接收的会更新到议程卡片上。'); n++;

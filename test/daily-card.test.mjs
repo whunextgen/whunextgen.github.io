@@ -18,13 +18,11 @@ for (const u of [A, B]) await q("insert into person(name,user_id,status,rank) se
 const topic = (await q("insert into project(code,name,owner_id,layer,active,proposed,kind) values('DEMO-T','虚构课题',$1,'big',true,false,'project') returning id", [A]))[0].id;
 const unit = (await q("insert into project(code,name,owner_id,layer,parent_id,active,proposed,kind) values('DEMO-T-1','虚构研究单元',$1,'paper',$2,true,false,'project') returning id", [A, topic]))[0].id;
 await q("insert into project_member(project_id,user_id,joined_on) values($1,$2,'2026-11-01')", [unit, B]);
-// 今天的会：认知基础研讨会 19:00（Zoom）、联席会议 15:00；报告截止在 48 小时内
+// 今天的会：认知基础研讨会 19:00（Zoom）；报告截止在 48 小时内
 await q(`insert into meeting_session(kind,seminar,held_on,starts_at,minutes,cfp_until,cfp_sent_at,cal_url,zoom_id,zoom_pwd) values
   ('seminar','cog','2026-12-05','2026-12-05T19:00:00+08',60,'2026-12-05T17:00:00+08',now(),'https://zoom.us/j/89971825322','89971825322','123456'),
-  ('council',null,'2026-12-05','2026-12-05T15:00:00+08',60,null,null,'https://vc.feishu.cn/j/111222333',null,null),
   ('seminar','med','2026-12-06','2026-12-06T21:30:00+08',60,'2026-12-06T19:30:00+08',now(),null,null,null)`);
-// 会外表决中的议题、派给乙的任务、乙昨天得的币
-const m = (await q("insert into motion(category,title,body,proposer_id,threshold,ballot,status,online,vote_open_at) values('research','虚构议题','x',$1,'majority','open','voting',true,now()) returning id", [A]))[0].id;
+// 派给乙的任务、乙昨天得的币
 await q("insert into task(title,assignee,created_by) values('虚构任务',$1,$2)", [B, A]);
 await q("insert into coin_task_award(user_id,code,source_key,amount,q_start,created_at) values($1,'attend','demo-1',4,'2026-10-01','2026-12-04T10:00:00+08'),($1,'daily','demo-2',2,'2026-10-01','2026-12-04T22:00:00+08')", [B]);
 
@@ -37,11 +35,11 @@ assert.deepEqual(card.fields, [['昨天得名义币', '6'], ['本回合还剩', 
 const sec = Object.fromEntries(card.sections.map((s) => [s.title, s.items]));
 assert.deepEqual(Object.keys(sec), ['当日三项', '今天的会（签到在会上）', '48 小时内截止', '待我办理']); n++;
 assert.match(sec['当日三项'][0], /^修订稿件：还没登记（日常登记，记 2 名义币）$/); n++;
-assert.deepEqual(sec['今天的会（签到在会上）'], ['15:00 · 联席会议 · 会议链接 https://vc.feishu.cn/j/111222333', '19:00 · 认知基础主题研讨会 · 会议链接 https://zoom.us/j/89971825322 · Zoom 会议号 89971825322，密码 123456']); n++;
+assert.deepEqual(sec['今天的会（签到在会上）'], ['19:00 · 认知基础主题研讨会 · 会议链接 https://zoom.us/j/89971825322 · Zoom 会议号 89971825322，密码 123456']); n++;
 assert.ok(sec['48 小时内截止'].includes('「认知基础」主题研讨会的报告申请 12月5日（周六）17:00 截止（北京时间）') && sec['48 小时内截止'].includes('「医疗」主题研讨会的报告申请 12月6日（周日）19:30 截止（北京时间）')); n++;
 assert.ok(sec['48 小时内截止'].some((x) => /^本回合阶段稿 12月6日（周日）截止/.test(x))); n++;
 assert.ok(sec['48 小时内截止'].includes('研究单元申请 12月7日（周一）：只在这一天办理')); n++;   // 明天是登记日
-assert.deepEqual(sec['待我办理'], ['派给本人的任务 1 项', '待表决（会外）1 项']); n++;   // 与首页同一来源、同一排序（0342）
+assert.deepEqual(sec['待我办理'], ['派给本人的任务 1 项']); n++;   // 与首页同一来源、同一排序（0342）
 // 48 小时内截止、还没提交报告申请的：第二个按钮直达最早截止的那一场（0275）
 const cogS = (await q("select id from meeting_session where seminar = 'cog'"))[0].id;
 assert.deepEqual(card.buttons, [{ text: '打开我的待办', url: '#/', primary: true }, { text: '提交报告申请', url: `#/iterate/apply/cog/${cogS}` }]); n++;

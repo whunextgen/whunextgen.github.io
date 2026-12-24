@@ -1,14 +1,15 @@
-// 首页（改版 12-16，第十一版概念稿）：只有三块。
+// 首页（12-23 铺开）：只有三块。电脑上「等你」在左占大半，「今天」和「币」在右；手机上今天在最前，一列排下。
 //   等你：本人要办的事，每条一行，点进去办；原来「主线任务」「岗位」「任务 · 本期」和研究单元卡片上要本人动手的条目都并在这里。
-//         能当场办的（表决、附议、确认、核对、审批、领取……）在行上：电脑上鼠标移上去出按钮，手机上往左滑。
+//         能当场办的（同意、确认、核对、审批、领取……）在行上：电脑上鼠标移上去出按钮，手机上往左滑。
 //   今天：进度环 x/3，修订、推进、审阅三项勾选（勾一项就是去办这一项），连续全勤 N 期。
-//   币：名义币（数量和作废日）、实际币（数量和可换几卡时）两行，点开是代币面板。
+//   币：名义币（数量和作废日）、实际币（数量和可换几卡时）两行，点进「我的 › 币」。
 // 成果核对通过、铸了实际币的，下次打开首页弹一次铸币提示（对应等级的成果章加实际币数，badgePanels.tsx）。
 // 签到是工具栏的主操作（有会正在开、本人还没签到的写上会名），自建会议在分组按钮里。
 // 原来首页上的其余区块搬到了别处（声望、称号、本期五项、本回合日历、嘉许在「我的」；课题和研究单元在侧栏「我的」下面各自的页；
-// 副本在「研究 › 迭代」，悬赏在「首页 › 任务」，结算在「财务 › 单据」，今天已得的名义币在代币面板）。时间一律按北京时间。
+// 副本在「研究 › 迭代」，悬赏在「首页 › 任务」，结算在「财务 › 单据」，今天已得的名义币在「我的 › 币」）。时间一律按北京时间。
 import { useEffect, useState, type ReactNode } from 'react';
-import { ChevronRight, CircleDot, FileText, Flag, Layers, Megaphone, Users, Vote, type LucideIcon } from 'lucide-react';
+import { onPost } from '../../lens';
+import { Bot, ChevronRight, CircleDot, FileText, Flag, Layers, Megaphone, Stamp, Users, type LucideIcon } from 'lucide-react';
 import { cn } from 'cn';
 import { readPresence, rpc, useViews, type BiweeklyReport, type BiweeklyStatus, type Me, type MyTodo, type PettyCash, type Presence, type Project, type Req, type ResearchUnit, type UnitApply } from '../../api';
 import { can, day, money, num, today } from '../../ui';
@@ -17,20 +18,20 @@ import type { ApplyOpen, Query } from '../../iterate';
 import type { ThesisUnit } from '../../mainTask';
 import { actionsFor } from '../../pages/Requests';
 import { ReportForm } from '../../pages/Biweekly';
-import { centerQ } from '../../token';
 import { unitHref } from '../../unitBasics';
 import { researchHref } from '../../nav';
 import { UNIT_TASK_HINT, UNIT_TASK_LABEL, type TodayMine, type UnitTask } from '../../pages/HomeMore';
 import type { UnitProgress } from '../../unitProgress';
 import { meetingName, type Meeting } from '../../live';
 import { t } from '../../i18n';
+import { decideActs } from '../decide/DecidePage';
 import { useToolbar } from '../../app/Toolbar';
 import { Legacy } from '@/components/legacy';
 import { Button } from '@/components/ui/button';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { ActDialog, CheckCircle, Loading, Panel, ProgressRing, SwipeRow, notify } from '../kit';
 import { MintPrompt } from '../badgePanels';
-import { TokenPanel, n1, reviewActOf, revisionAct, selfMeetAct, signInAct, targetAct, type Act } from './parts';
+import { n1, reviewActOf, revisionAct, selfMeetAct, signInAct, targetAct, type Act } from './parts';
 
 type Row = Record<string, any>;
 interface CoinMine { balance: string; price: string | null; nominal?: string; real?: string; real_frozen?: string; next_expiry?: string | null }
@@ -56,15 +57,15 @@ function left(at: string): { text: string; late: boolean } {
 type Post = 'finance' | 'hr' | 'secretary' | 'assist';
 const POST_NAME: Record<Post, string> = { finance: t('财务岗'), hr: t('人事岗'), secretary: t('秘书岗'), assist: t('助理岗') };
 const POST_KINDS: Record<Post, RegExp> = {
-  finance: /^(req_(check|submit|buying|writeback|returned)|petty_(settle|overdue)|resource_(approve|fulfil)|card_|fund_|v_reimb_ask|i_school_reject|check_diff|purchase_draft|change_(confirm|record)|fixed_change|line_adjust|budget_issue_wait|year_(apply|reply|confirm|fix|summary)|payroll_check|labor_confirm|labor_returned)/,
+  finance: /^(req_(check|submit|buying|writeback|returned)|petty_(settle|overdue)|resource_(approve|fulfil)|card_|fund_|v_reimb_ask|i_school_reject|check_diff|purchase_draft|change_(confirm|record)|fixed_c|line_adjust|budget_issue_wait|year_(apply|reply|confirm|fix|summary)|payroll_check|labor_confirm|labor_returned)/,
   hr: /^(person_pending|labor_confirm|admission_|interview_calendar|mail_|join_no_unit$|rank_pay|handover_assign|i_personal_relink|i_mail_runner|contact_change)/,
-  secretary: /^(outcome_check|tier_decide|site_|promotion_review|notice_return)/,
+  secretary: /^(outcome_check|site_|promotion_review|notice_return)/,
   assist: /^(f_gh_issue|f_assist_overdue$|assist_overdue)/,
 };
 // 待办做完能得的名义币：按任务发币规则
-const KIND_COIN: Record<string, string> = { motion_vote: 'vote', motion_second: 'second', biweekly_open: 'biweekly', transcript_confirm: 'transcript', i_query_open: 'respond', query_draft: 'record_query', f_gh_issue: 'issue_ontime',
+const KIND_COIN: Record<string, string> = { biweekly_open: 'biweekly', transcript_confirm: 'transcript', query_draft: 'record_query', f_gh_issue: 'issue_ontime',
   unit_task_aldine: 'unit_aldine', unit_task_target: 'unit_target', unit_task_progress: 'snapshot', unit_task_ontime: 'unit_ontime' };
-const iconOf = (kind: string): LucideIcon => /^motion_/.test(kind) ? Vote : /^(req_|petty_|resource_|labor_)/.test(kind) ? FileText : /^(unit_task|biweekly)/.test(kind) ? Layers : CircleDot;
+const iconOf = (kind: string): LucideIcon => /^director_(decide|talk)$/.test(kind) ? Stamp : /^(req_|petty_|resource_|labor_)/.test(kind) ? FileText : /^(unit_task|biweekly)/.test(kind) ? Layers : CircleDot;
 
 // 「等你」的一行
 interface Wait { key: string; icon: LucideIcon; title: ReactNode; sub?: ReactNode; href?: string; open?: () => void; acts?: Act[]; late?: boolean; due?: string | null; sort?: number }
@@ -81,11 +82,11 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
   const { data, error, reload } = useViews<{
     todos: MyTodo[]; coin: CoinMine[]; attrs: PersonAttr[]; ditems: Row[]; projects: Project[]; th: ThesisUnit[]; uapps: UnitApply[]; reqs: Req[]; petty: PettyCash[];
     assist: AssistItem[]; aper: AssistPeriod[]; bws: BiweeklyStatus[]; bwr: BiweeklyReport[]; rules: TaskRule[]; td: TodayMine[]; applyOpen: ApplyOpen[]; utask: UnitTask[];
-    uprog: UnitProgress[]; units: ResearchUnit[]; queries: Query[]; ms: Meeting[] }>({
+    uprog: UnitProgress[]; units: ResearchUnit[]; queries: Query[]; ms: Meeting[]; tokens: { mine: boolean; live: boolean }[]; dec: { id: string; kind: string; needs_talk: boolean; ref_id: string }[] }>({
     todos: ['my_todo'], coin: ['coin_mine'], attrs: ['person_attr', { user_id: me.id }], ditems: ['director_task_item', { user_id: me.id }], projects: ['project'], th: ['thesis_unit'],
     uapps: ['unit_apply'], reqs: ['request_live'], petty: ['petty_cash'], assist: ['assist_item', { user_id: me.id }], aper: ['assist_period', { user_id: me.id }],
     bws: ['biweekly_status'], bwr: ['biweekly_report'], rules: ['coin_task_rule'], td: ['today_mine'], applyOpen: ['apply_open'], utask: ['unit_task'], uprog: ['unit_progress'],
-    units: ['research_unit', { mine: 'true' }], queries: ['query'], ms: ['meeting'] }, 'home-panel');
+    units: ['research_unit', { mine: 'true' }], queries: ['query'], ms: ['meeting'], tokens: ['api_token'], dec: ['center_decision', { status: 'open' }] }, 'home-panel');
   const [, setPresence] = useState<Presence | null>(() => readPresence(me.id));
   // 登录即签到的结果：右上角提示几秒
   useEffect(() => {
@@ -96,7 +97,6 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
     };
     window.addEventListener('fp-presence', on); return () => window.removeEventListener('fp-presence', on);
   }, [reload]);
-  const [token, setToken] = useState(false);
   const [act, setAct] = useState<Act | null>(null);
   const [sheet, setSheet] = useState<{ title: string; body: ReactNode } | null>(null);
   const [busy, setBusy] = useState('');
@@ -111,7 +111,8 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
   const td = data?.td[0];
   const todayDone = td ? [td.rev_done, td.push_done, td.review_done].filter(Boolean).length : 0;
   const waits = data ? collect() : [];
-  const status = !data ? undefined : mobile ? t('今天 {0} / 3 · {1}', { 0: todayDone, 1: waits.length ? t('{0} 件事等你', { 0: waits.length }) : t('没有等你办的事') })
+  const iterates = !!data && (!onPost(me) || data.units.some((u) => u.mine && u.unit_status === 'active'));
+  const status = !data ? undefined : mobile && iterates ? t('今天 {0} / 3 · {1}', { 0: todayDone, 1: waits.length ? t('{0} 件事等你', { 0: waits.length }) : t('没有等你办的事') })
     : waits.length ? t('{0} 件事等你', { 0: waits.length }) : t('没有等你办的事');
   useToolbar({
     status,
@@ -170,8 +171,9 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
       out.push({ key: `assist:${a.id}`, icon: CircleDot, title: t('议题 #{0}：{1}', { 0: a.issue, 1: a.title }), href: a.url ?? '#/tasks/rotation', late: od > 0, due: a.due_at,
         sub: [POST_NAME.assist, a.paused ? t('等待审查，计时暂停') : od > 0 ? t('已逾期 {0} 天', { 0: Math.ceil(od) }) : t('剩 {0} 小时', { 0: Math.max(1, Math.round(hl)) }), t('按期 +{0}', { 0: n1(rule('issue_ontime')) })].join(' · ') });
     }
+    // 质疑的回应和组队已取消，这两类待办不列
     // 研究单元任务（unit_task_*）不在这里列：下面按研究单元分组，做完的打勾
-    for (const x of d.todos.filter((y) => !y.kind.startsWith('w_dtask') && !y.kind.startsWith('unit_task_'))) {
+    for (const x of d.todos.filter((y) => !y.kind.startsWith('w_dtask') && !y.kind.startsWith('unit_task_') && !/^i_query_(open|join)$/.test(y.kind))) {
       const k = postOf(x);
       if (k === 'assist' && x.kind === 'f_gh_issue' && aOpen.length) continue;
       const short = /^biweekly_(late|open)$/.test(x.kind) ? t('双周表 · {0}', { 0: d.projects.find((u) => u.id === x.obj_id)?.name ?? x.title.split(/\s|本期/)[0] }) : x.title;
@@ -191,6 +193,8 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
     }
     // 开着征稿、本人还没提交的报告申请
     for (const x of d.applyOpen.filter((y) => y.eligible && !y.applied)) out.push({ key: `pitch:${x.session_id}`, icon: Megaphone, title: t('报告申请 · {0}主题研讨会', { 0: x.seminar_name }), href: x.url, sub: t('{0} 开会 · 截止 {1}', { 0: x.starts_at, 1: x.cfp_until }) });
+    // 还没有接过智能体的，在最后提示一行；接上就没有了
+    if (!d.tokens.some((x) => x.mine && x.live)) out.push({ key: 'agent', icon: Bot, title: t('连接智能体'), sub: t('接上后可以让它查数据、写稿、办手续'), href: '#/agent' });
     // 逾期的在前，其余按截止日
     // 正在开的会、主线任务在最前；其余逾期的在前，再按截止日
     const head = (w: Wait) => Math.min(0, w.sort ?? 0);
@@ -201,10 +205,9 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
     const d = data!;
     const id = x.obj_id ?? '';
     switch (x.kind) {
-      case 'motion_vote': return [{ label: t('赞成'), ok: true, title: t('赞成：{0}', { 0: x.title }), fields: [], run: () => rpc('cast_vote', { id, choice: 'yes' }) },
-        { label: t('反对'), title: t('反对：{0}', { 0: x.title }), fields: [], run: () => rpc('cast_vote', { id, choice: 'no' }) },
-        { label: t('弃权'), title: t('弃权：{0}', { 0: x.title }), fields: [], run: () => rpc('cast_vote', { id, choice: 'abstain' }) }];
-      case 'motion_second': return [{ label: t('附议'), ok: true, title: t('附议：{0}', { 0: x.title }), fields: [], run: () => rpc('second_motion', { id }) }];
+      // 待中心负责人决定的事项：退回要写理由，同意即生效
+      case 'director_decide': { const w = d.dec.find((y) => y.id === id), [yes, back] = decideActs({ id, title: x.title, kind: w?.kind, needs_talk: w?.needs_talk, ref_id: w?.ref_id });
+        return [{ label: t('退回'), title: back.title, fields: back.fields, run: back.run }, { label: t('同意'), ok: true, title: yes.title, hint: yes.hint, fields: yes.fields, run: yes.run }]; }
       case 'labor_confirm': return [{ label: t('退回'), title: t('退回劳务'), hint: x.title, fields: [{ name: 'note', label: t('退回原因') }], run: (v) => rpc('decide_labor', { id, ok: false, note: v.note }) },
         { label: t('确认'), ok: true, title: t('确认劳务'), fields: [], run: () => rpc('decide_labor', { id, ok: true, note: null }) }];
       case 'outcome_check': return [{ label: t('不符'), title: t('成果不符'), hint: x.title, fields: [{ name: 'note', label: t('不属实或不符合的原因') }], run: (v) => rpc('check_outcome', { id, ok: false, note: v.note }) },
@@ -236,7 +239,7 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
     const Icon = w.icon;
     const body = <>
       <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-      <div className="min-w-0 flex-1"><div className="truncate">{w.title}</div>{w.sub && <div className={cn('truncate text-small text-muted-foreground', w.late && 'text-bad')}>{w.sub}</div>}</div>
+      <div className="min-w-0 flex-1"><div className="line-clamp-2">{w.title}</div>{w.sub && <div className={cn('truncate text-small text-muted-foreground', w.late && 'text-bad')}>{w.sub}</div>}</div>
       <ChevronRight aria-hidden className="size-4 shrink-0 text-[var(--zz-label-3)]" />
     </>;
     const cls = 'flex min-h-12 w-full items-center gap-3 px-3.5 py-2 text-left text-body hover:bg-[var(--zz-fill)]';
@@ -275,13 +278,14 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
   const todayRow = (key: string, done: boolean, label: ReactNode, right: ReactNode, go: (() => void) | null) => (
     <div key={key} className={cn('flex min-h-11 items-center gap-3 px-3.5 py-1.5', line)}>
       <CheckCircle checked={done} label={typeof label === 'string' ? label : key} onChange={!done && go ? () => go() : undefined} />
-      {!done && go ? <button type="button" className="min-w-0 flex-1 truncate text-left" onClick={go}>{label}</button> : <span className={cn('min-w-0 flex-1 truncate', done && 'text-muted-foreground')}>{label}</span>}
+      {!done && go ? <button type="button" className="line-clamp-2 min-w-0 flex-1 text-left" onClick={go}>{label}</button> : <span className={cn('line-clamp-2 min-w-0 flex-1', done && 'text-muted-foreground')}>{label}</span>}
       <span className="shrink-0 text-sub text-muted-foreground tabular-nums">{right}</span>
     </div>
   );
   const pushLabel = td?.pick_query_body ? t('推进 · {0}', { 0: td.pick_query_body }) : t('推进 · 队里没有未回应的质疑');
   const reviewLabel = td?.pick_snapshot ? t('审阅「{0}」第 {1} 次阶段稿', { 0: td.pick_snapshot_project_name ?? '', 1: td.pick_snapshot_seq ?? '' }) : t('审阅 · 近两期没有其他研究单元的阶段稿');
-  const todaySec = <Sec title={t('今天')} className="max-md:order-first">
+  // 有岗位、又不在研究单元里的人没有修订、推进这几件事，不显示「今天」
+  const todaySec = !iterates ? null : <Sec title={t('今天')} className="max-md:order-1">
     <div className={cn('flex items-center gap-3 px-3.5 py-3', line)}>
       <ProgressRing value={todayDone / 3} size={48} stroke={5} label={t('今天三项做了 {0} 项', { 0: todayDone })}>{todayDone}/3</ProgressRing>
       <div className="min-w-0"><b className="block text-body font-semibold">{todayDone === 3 ? t('三项都做完了') : t('还差 {0} 项', { 0: 3 - todayDone })}</b>
@@ -297,27 +301,26 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
   const coin = data.coin[0];
   const price = num(coin?.price);
   const exp = coin?.next_expiry ? day(coin.next_expiry) : null;
-  const coinRow = (label: string, v: ReactNode) => <button type="button" onClick={() => setToken(true)} className={cn('flex min-h-11 w-full items-center gap-3 px-3.5 py-2 text-left text-body hover:bg-[var(--zz-fill)]', line)}>
-    <span className="min-w-0 flex-1">{label}</span><span className="shrink-0 text-sub text-muted-foreground tabular-nums">{v}</span><ChevronRight aria-hidden className="size-4 shrink-0 text-[var(--zz-label-3)]" /></button>;
+  const coinRow = (label: string, v: ReactNode) => <a href="#/mine/coin" className={cn('flex min-h-11 w-full items-center gap-3 px-3.5 py-2 text-left text-body hover:bg-[var(--zz-fill)]', line)}>
+    <span className="min-w-0 flex-1">{label}</span><span className="shrink-0 text-sub text-muted-foreground tabular-nums">{v}</span><ChevronRight aria-hidden className="size-4 shrink-0 text-[var(--zz-label-3)]" /></a>;
 
-  return <div className="mx-auto flex max-w-[720px] flex-col gap-5 pt-2 pb-6">
-    <Sec title={t('等你')}>
+  return <div className="mx-auto grid max-w-[1320px] items-start gap-5 pt-4 pb-8 max-md:pt-2 md:grid-cols-[minmax(0,8fr)_minmax(250px,4fr)] xl:gap-8">
+    <Sec title={t('等你')} className="max-md:order-2">
       {waits.length || unitGroups.length ? shown.map(waitRow) : <p className="px-3.5 py-3 text-sub text-muted-foreground">{t('现在没有等你办的事。')}{canUse && <> <a className="text-brand hover:underline" href={researchHref()}>{t('去研究目录')}</a></>}</p>}
       {waits.length > 8 && <button type="button" className="w-full px-3.5 py-2.5 text-sub text-muted-foreground hover:bg-[var(--zz-fill)]" onClick={() => setMore(!more)}>{more ? t('收起') : t('展开其余 {0} 项', { 0: waits.length - 8 })}</button>}
       {unitGroups.map((u) => <div key={u.id} className={line}>
         <a href={unitHref(u.id)} className="block truncate px-3.5 pt-2.5 pb-0.5 text-small text-muted-foreground hover:text-foreground">{t('研究单元 · {0}', { 0: u.name })}</a>
         {u.xs.map((x) => unitTaskRow(u, x))}</div>)}
     </Sec>
-    {todaySec}
-    <Sec title={t('币')}>
+    <div className="contents md:block md:space-y-5">{todaySec}
+    <Sec title={t('币')} className="max-md:order-3">
       {coinRow(t('名义币'), exp ? t('{0}，{1} 月 {2} 日作废', { 0: n1(coin?.nominal), 1: Number(exp.slice(5, 7)), 2: Number(exp.slice(8, 10)) }) : n1(coin?.nominal))}
-      {/* 金只给实际币（与代币面板一致）：数字用金色，名义币和可换卡时用中性色 */}
+      {/* 金只给实际币（与「我的 › 币」一致）：数字用金色，名义币和可换卡时用中性色 */}
       {coinRow(t('实际币'), <><span className="font-semibold text-gold">{n1(coin?.real)}</span>{price > 0 && t('，可换 {0} 卡时', { 0: n1(num(coin?.real) / price) })}</>)}
-    </Sec>
+    </Sec></div>
     {act && <ActDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} danger={act.danger}
       onSubmit={(v) => act.run(v).then(() => { notify.ok(t('已办：{0}', { 0: act.title })); reload(); })} onClose={() => setAct(null)} />}
     <Panel title={sheet?.title ?? ''} open={!!sheet} onClose={() => setSheet(null)}>{sheet?.body}</Panel>
-    <TokenPanel me={me} q={centerQ()} open={token} onClose={() => setToken(false)} onDone={reload} />
     <MintPrompt me={me} />
   </div>;
 }

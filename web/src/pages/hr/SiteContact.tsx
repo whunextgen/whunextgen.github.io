@@ -9,7 +9,7 @@ import { date } from './shared';
 type Change = { id: string; seq: number; kind: string; obj_id: string; state: string; note: string | null; pr_url: string | null; error: string | null; subject: string | null; created_at: string };
 type Person = { person_id: string; name: string; name_en: string | null; site_person_slug: string | null };
 type Contact = { id: number; at: string; kind: string; user_name: string; old_name: string | null; new_name: string | null; done_at: string | null; person_id: string | null };
-const KIND: Record<string, string> = { person_join: t('加入'), person_rank: t('身份变更'), person_leave: t('离开'), paper_add: t('录用论文') };
+const KIND: Record<string, string> = { person_join: t('加入'), person_rank: t('级别变更'), person_leave: t('离开'), paper_add: t('录用论文') };
 const STATE: Record<string, string> = { waiting: t('等补信息'), queued: t('排队'), pr_open: t('PR 待合并'), merged: t('已合并'), closed: t('PR 已关闭'), failed: t('提交失败'), skipped: t('不用改') };
 
 export function SiteContact() {
@@ -35,7 +35,7 @@ export function SiteContact() {
       {todoContacts.length > 0 && <div className="scroll"><table>
         <thead><tr><th>{t('日期')}</th><th>{t('账号')}</th><th>{t('通讯录变化')}</th><th /></tr></thead>
         <tbody>{todoContacts.map((c) => (
-          <tr key={c.id}><td>{date(c.at)}</td><td>{c.person_id ? <a href={'#/profile/' + c.person_id}>{c.user_name}</a> : c.user_name}</td>
+          <tr key={c.id}><td>{date(c.at)}</td><td>{c.person_id ? <a href={'#/people/' + c.person_id}>{c.user_name}</a> : c.user_name}</td>
             <td>{c.kind === 'left' ? t('已从飞书组织离职或移除') : t('飞书里改名为 {0}', { 0: c.new_name ?? '' })}</td>
             <td className="r"><button className="sm ghost" onClick={() => rpc('contact_change_done', { id: c.id }).then(reload)}>{t('已处理')}</button></td></tr>))}</tbody>
       </table></div>}

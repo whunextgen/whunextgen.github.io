@@ -47,18 +47,15 @@ eq((await q("select count(*)::int c from api_token_login('aaaaaaaaaaaaaaaaaaaaaa
 eq((await one('select session_ok($1, 1) ok', [A])).ok, true, '离开前会话有效');
 
 // ---------- 二、人员档案改为已离开：经 person_leave，写一条 person.left ----------
-// 改为已离开须经老师审批（0591）：人事提交，老师批准后才离开
-const TCH = (await one("insert into app_user(name,role,active,feishu_open_id) values('虚构审批老师','member',true,'ou_testteacher0591') returning id")).id;
-await q("insert into person(name,user_id,status,joined_on,kind) values('虚构审批老师',$1,'active','2026-01-01','teacher')", [TCH]);
+// 人事登记，中心负责人确认后离开（0723）
 const leaveByRecord = async (by, pid, name, date) => {
-  await call(by, "select save_person_record($1,null,$2,null,'left','2026-01-01',$3,null,null,null,null,null,$4)", [pid, name, date, TCH]);
-  const ap = await one("select a.id, a.revision from hr_approval a join hr_exit x on x.id=a.object_id where a.object_kind='exit' and a.state='pending' and x.person_id=$1", [pid]);
-  await call(TCH, `select hr_action('approval',$1,'decide','{"decision":"approved"}'::jsonb,$2)`, [ap.id, ap.revision]);
+  await call(by, "select register_leave($1,coalesce($2::date,app_today()),'voluntary','虚构本人提出')", [pid, date ?? null]);
+  await call(D, 'select decide_center(id,true) from api.center_decision where kind=\'removal\' and ref_id=$1 and status=\'open\'', [pid]);
 };
 await leaveByRecord(H, pA, '虚构甲', '2026-12-01');
 const evA = await left(pA);
 eq(evA.length, 1, '一条 person.left');
-eq([evA[0].data.via, evA[0].data.date], ['record', '2026-12-01'], '事件记途径和日期');
+eq([evA[0].data.via, evA[0].data.date], ['hr_exit', '2026-12-01'], '事件记途径和日期');
 const ua = await one('select active, session_version from app_user where id=$1', [A]);
 eq([ua.active, ua.session_version], [false, 2], '账号停用，登录版本号加一');
 eq((await one('select session_ok($1, 1) ok', [A])).ok, false, '旧会话失效');
@@ -76,7 +73,7 @@ eq((await one("select status from leave_action where kind='cluster_account'")).s
 
 // 交接单：自动建离开登记，按名下对象预填，责任人空着，人事指定
 const ex = await one("select * from hr_exit where person_id=$1", [pA]);
-eq([ex.kind, ex.via, ex.state], ['other', 'record', 'approved'], '自动建离开登记');
+eq([ex.kind, ex.via, ex.state], ['voluntary', 'leave', 'approved'], '沿用登记的那一份');
 const hv = await q('select id, obj_kind, assignee_id from hr_handover where exit_id=$1 order by obj_kind', [ex.id]);
 ok(['feedback_route', 'task', 'unit'].every((x) => hv.some((h) => h.obj_kind === x && h.assignee_id === null)), '交接单预填，等人事指定接手人');
 await call(H, "select hr_action('handover',$1,'assign',$2::jsonb,0)", [hv[0].id, JSON.stringify({ assignee_id: B })]);
@@ -84,30 +81,34 @@ eq((await one('select assignee_id from hr_handover where id=$1', [hv[0].id])).as
 eq((await one('select user_id from person_receiver where person_id=$1', [pA])).user_id, B, '第一位接手人默认为消息接手人');
 ok((await one("select count(*)::int c from hr_work_item where handover_id=$1 and assignee_id=$2 and state='open'", [hv[0].id, B])).c === 1, '接手人有一条交接事项');
 ok((await one("select count(*)::int c from feishu_outbox where user_id=$1 and payload->>'text' like '交接：%'", [B])).c === 1, '告诉接手人');
-ok((await one("select count(*)::int c from feishu_outbox where user_id=$1 and payload->>'text' like '研究单元负责人离开%'", [D])).c === 1, '告诉上级课题负责人');
+ok((await one("select count(*)::int c from feishu_outbox where user_id=$1 and payload->>'text' like '研究单元负责人离开%'", [D])).c === 0, '上级课题负责人就是确认的人，不再私信自己');
 
 // 已离开的再办一次：不重复
-eq((await call(H, "select person_leave($1, null, null, 'record') r", [pA]))[0].r, false, '已离开的不再办');
+eq((await q("select person_leave($1, null, null, 'record') r", [pA]))[0].r, false, '已离开的不再办');
 eq((await left(pA)).length, 1, '不重复写事件');
 
 // ---------- 三、重新在岗：账号启用，但授权和令牌不恢复 ----------
-await call(H, "select save_person_record($1,null,'虚构甲',null,'active','2026-01-01',null,null,null,null,null,null)", [pA]);
+await call(H, "select restore_person($1,'虚构原因',false)", [pA]);
 eq((await one('select active from app_user where id=$1', [A])).active, true, '账号重新启用');
 ok((await one('select revoked_at from rbac_grant where user_id=$1', [A])).revoked_at, '授权不恢复');
 eq((await q("select count(*)::int c from api_token_login('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')"))[0].c, 0, '令牌不恢复');
 eq((await q("select count(*)::int c from object_event where obj_kind='person' and obj_id=$1 and event='returned'", [pA]))[0].c, 1, '写 person.returned');
 eq((await one('select session_ok($1, 2) ok', [A])).ok, true, '新版本号的会话有效');
 
-// ---------- 四、学期考核退组、联席会议退组、直接改状态 ----------
-const tr = (await one("insert into term_review(term,person_id,user_id,track,status) values('2026秋',$1,$2,'group','leave_pending') returning id", [pB, B])).id;
+// ---------- 四、学期考核退组、中心负责人决定退组、直接改状态 ----------
+const tr = (await one("insert into term_review(term,person_id,user_id,track,conclusion,status) values('2026秋',$1,$2,'group','leave','leave_pending') returning id", [pB, B])).id;
+const mt = (await one("select center_submit('term_review', $1, null, '虚构考核', '虚构正文', $2) id", [tr, D])).id;
+await q('update center_decision set created_at = app_today() where id = $1', [mt]);
+await call(D, 'select log_center_talk($1, app_today())', [mt]);   // 0715：退组前谈一次 1v1
 await call(D, 'select decide_term_leave($1, true, null)', [tr]);
 eq((await left(pB)).map((e) => e.data.via), ['term_review'], '学期考核退组经 person_leave');
 eq((await one('select active from app_user where id=$1', [B])).active, false, '退组后账号停用');
-const mo = (await one(`insert into motion(mtype,category,title,body,proposer_id,subjects,threshold,ballot,urgent,status,round,online,auto,ref_kind,ref_id)
-  values('main','removal','虚构退组','虚构正文',$1,'{}','majority','open',false,'effective',1,false,false,'removal',$2) returning id`, [D, pC])).id;
-await call(D, 'select decide_removal($1, true, null)', [mo]);
-eq((await left(pC)).map((e) => e.data.via), ['council_removal'], '联席会议退组经 person_leave');
-await q("update person set status='left' where id=$1", [pE]);
+const mo = (await one("select center_submit('removal', $1, null, '虚构退组', '虚构正文', $2) id", [pC, D])).id;
+await q('update center_decision set created_at = app_today() where id = $1', [mo]);
+await call(D, 'select log_center_talk($1, app_today())', [mo]);
+await call(D, 'select decide_center($1, true, null)', [mo]);
+eq((await left(pC)).map((e) => e.data.via), ['director_removal'], '中心负责人决定退组经 person_leave');
+await q("with c as materialized (select status_ctx('test')) update person set status='left' where id=$1 and (select count(*) from c) = 1", [pE]);
 eq((await left(pE)).map((e) => e.data.via), ['direct'], '直接改状态也写事件');
 eq((await one('select active from app_user where id=$1', [E])).active, false, '直接改状态也停账号');
 

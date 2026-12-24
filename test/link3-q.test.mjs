@@ -49,7 +49,7 @@ for (const k of ['card_over', 'card_node_due', 'card_node', 'card_risk', 'card_c
   const x = (await one("insert into hr_exit(person_id,owner_id,approver_id,kind,effective_on,public_note,state) values($1,$2,$2,'voluntary','2026-12-01','虚构','approved') returning id", [pid, hr])).id;
   await q("insert into hr_handover(exit_id,title,assignee_id,obj_kind,obj_key) values($1,'研究单元「虚构单元」的负责人',null,'unit','u1')", [x]);
   ok(await todo(hr, 'handover_assign') === 0, '人还在岗时不列');
-  await q("update person set status='left' where id=$1", [pid]);
+  await q("with c as materialized (select status_ctx('test')) update person set status='left' where id=$1 and (select count(*) from c) = 1", [pid]);
   await q('update app_user set active=false where id=$1', [leaver]);
   ok(await todo(hr, 'handover_assign') === 1, '离开后未指定接手人的交接事项进经办人待办');
   await q('update hr_handover set assignee_id=$1 where exit_id=$2', [peer, x]);

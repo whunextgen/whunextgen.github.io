@@ -9,7 +9,7 @@ export async function deliverLocalTestInvitation(local, tokenPath, recipient) {
  const item = await local.service(hr, async tx => {
   const {rows:[invitation]} = await tx.query(`
    select i.* from hr_invitation i join hr_application a on a.id=i.application_id
-   join hr_talent t on t.application_id=a.id
+   join candidate_intake t on t.application_id=a.id
    where i.state='queued' and i.recipient=$1 and a.state in ('new','collecting')
      and not a.pause_invite and t.profile->'test_only'='true'::jsonb
    order by i.created_at, i.id limit 1 for update of i,a skip locked

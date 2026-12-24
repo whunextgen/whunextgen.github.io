@@ -114,7 +114,6 @@ export function UnitToken({ me, unit }: { me: Me; unit: Project }) {
         // 研究单元的名义币兑换 API key（0171、0180）：按本季度公布的比例换 API 额度，折成 key 所在资源的计价单位（如美元），全中心本季度换满即止；额度计入研究单元的 key，名单内成员在这里取用
         const aq = data.aq[0], uk = data.ukey[0], room = aq ? Math.max(num(aq.room), 0) : 0;
         const fx = aq?.fx_rate != null ? num(aq.fx_rate) : 1, perCoin = aq ? num(aq.api_rate) / fx : 0;
-        // 停滞的研究单元暂停兑换（0637），服务端同样拦
         const maxCoins = aq ? Math.min(num(ub?.balance ?? 0), Math.floor(room / perCoin * 100) / 100) : 0;
         // 兑换入口常驻：缺什么条件就置灰、在下方写明原因，而不是把按钮藏起来（#292 投入代币后找不到兑换 GPU/API 的入口）
         const bal = num(ub?.balance ?? 0);
@@ -160,7 +159,7 @@ export function UnitToken({ me, unit }: { me: Me; unit: Project }) {
           {showKey && <SecretDialog kind="unit" id={unit.id} title={t('API key：{name}', { name: unit.name })} onClose={() => { setShowKey(false); reload(); }} />}
         </>; })()}
       {(recorder || setup) && <div className="actions" style={{ justifyContent: 'flex-start' }}><button className="sm ghost" onClick={() => setAct({ title: t('池子上限：{name}', { name: unit.name }), label: t('保存'),
-        hint: t('按联席会议立项时核定的数填写；超过上限的不计。不设上限请留空。'), fields: [{ name: 'cap', label: t('上限（份额）'), type: 'number', required: false, value: cap != null ? String(cap) : '' }],
+        hint: t('按立项时核定的数填写；超过上限的不计。不设上限请留空。'), fields: [{ name: 'cap', label: t('上限（份额）'), type: 'number', required: false, value: cap != null ? String(cap) : '' }],
         run: (v) => rpc('set_pool_cap', { project: unit.id, cap: v.cap || null }) })}>{cap != null ? t('修改池子上限') : t('登记池子上限')}</button></div>}
       {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} danger={act.danger} submitLabel={act.label} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
     </section>
@@ -249,7 +248,7 @@ export function TokenSystem({ me }: { me: Me }) {
       {(() => { const q = cur?.q_start.slice(0, 10); const aw = data.tawards.filter((a) => a.q_start.slice(0, 10) === q);
         const by = new Map<string, { n: number; s: number }>(); for (const a of aw) { const o = by.get(a.code) ?? { n: 0, s: 0 }; o.n += num(a.amount) > 0 ? 1 : 0; o.s += num(a.amount); by.set(a.code, o); }
         const people = new Set(aw.filter((a) => num(a.amount) > 0).map((a) => a.user_id)).size, total = aw.reduce((tv, a) => tv + num(a.amount), 0);
-        const rules = [...data.trules].sort((a, b) => a.sort - b.sort);
+        const rules = data.trules.filter((r) => !r.code.startsWith('course_') && r.code !== 'duty_vote').sort((a, b) => a.sort - b.sort);
         return <section className="card">
           <h3>{t('做任务换币')} <span className="h3sub">{tn('本季度已发 {0}，{people} 人；每人每季度合计最多', { 0: total.toFixed(0), people })} {num(rules[0]?.quarter_total_cap ?? 3000).toFixed(0)}</span></h3>
           <p className="hint">{t('按在正则上的操作自动发名义币到个人，当季有效、季末作废；只算上线之后的操作，同一件事只发一次。投给研究单元的币记池子份额，成果解锁后按份额铸造实际币。')}</p>
@@ -291,8 +290,8 @@ export function TokenParams({ me }: { me: Me }) {
         run: (v) => set('levels', { ...lv, l2: Number(v.l2), l3: Number(v.l3), l4: Number(v.l4) }) }],
     [t('挂牌铸造率'), rate == null ? t('未挂牌：暂不铸造') : t('每 1 份额铸 {rate} 实际币', { rate }), t('研究单元的成果核对通过后，按各人在池子里的份额乘以这个数铸造；二、三、四级按上面的系数追加。'),
       { title: t('挂牌铸造率'), label: t('保存'), hint: t('留空表示暂不铸造。'), fields: [{ name: 'v', label: t('每 1 点铸多少实际币'), type: 'number', required: false, value: rate == null ? '' : String(rate) }], run: (v) => set('rate', v.v ? Number(v.v) : null) }],
-    [t('各身份每期发放的名义币'), RK.map(([k, n]) => `${n} ${sal[k] ?? t('未定')}`).join(t('，')), t('每两周按身份发到个人账户，各身份都有；个人只能投给研究单元。未定的不发。'),
-      { title: t('各身份每期发放的名义币'), label: t('保存'), hint: t('每两周发放到个人，当季有效、季末作废；个人只能投给研究单元。留空表示这一身份暂不发放。'), fields: RK.map(([k, n]) => ({ name: k, label: n, type: 'number', required: false, value: sal[k] != null ? String(sal[k]) : '' })),
+    [t('各级别每期发放的名义币'), RK.map(([k, n]) => `${n} ${sal[k] ?? t('未定')}`).join(t('，')), t('每两周按级别发到个人账户，各级别都有；个人只能投给研究单元。未定的不发。'),
+      { title: t('各级别每期发放的名义币'), label: t('保存'), hint: t('每两周发放到个人，当季有效、季末作废；个人只能投给研究单元。留空表示这一级别暂不发放。'), fields: RK.map(([k, n]) => ({ name: k, label: n, type: 'number', required: false, value: sal[k] != null ? String(sal[k]) : '' })),
         run: (v) => set('salary', Object.fromEntries(RK.map(([k]) => [k, v[k] === '' ? null : Number(v[k])]))) }],
     [t('卡时标价'), price == null ? t('未定：暂不能换卡时') : t('每卡时 {price} 币', { price }), t('研究单元的负责人用研究单元账上的名义币换 GPU 卡时，集群按换得的卡时设定额度。'),
       { title: t('卡时标价'), label: t('保存'), hint: t('每卡时多少币。留空表示暂不开放兑换。'), fields: [{ name: 'v', label: t('每卡时的币数'), type: 'number', required: false, value: price == null ? '' : String(price) }], run: (v) => set('price', v.v ? Number(v.v) : null) }],

@@ -145,7 +145,7 @@ const rank0 = (await one('select rank from person where user_id = $1', [G])).ran
 await q("select set_config('app.now', $1, false)", [new Date(Date.now() + 49 * 3600e3).toISOString()]);
 await call(null, 'select assist_tick()');
 eq((await one('select status from director_task_item where id = $1', [gi.id])).status, 'overdue', '到期没登记记为逾期');
-const gm = await one("select m.id, m.status, a.reason from motion m join assist_motion a on a.motion_id = m.id where m.ref_kind = 'assist_removal' and m.ref_id = $1", [G]);
+const gm = await one("select m.id, m.status, a.reason from center_decision m join assist_motion a on a.motion_id = m.id where m.kind = 'assist_removal' and m.ref_id = $1", [G]);
 eq(gm.reason, 'github', '正则提出免去助理岗位（按账号）');
 await q('select event_queue_tick()').catch(() => {});
 eq((await q('select action from dtask_late where item_id = $1', [gi.id])).map((r) => r.action), ['post'], '0645 按岗位职责计，不计身份');
@@ -153,12 +153,12 @@ eq((await one('select rank from person where user_id = $1', [G])).rank, rank0, '
 ok((await q("select 1 from feishu_outbox where user_id = $1 and payload->>'text' like '%虚构助理丁 逾期没有登记 GitHub 账号%'", [D])).length >= 1, '通知中心负责人');
 ok(!(await q("select 1 from dmeet where item_id = $1", [gi.id]).catch(() => [])).length, '不约面谈（岗位上的事，不计身份）');
 await call(null, 'select assist_tick()');
-eq((await one("select count(*)::int c from motion where ref_kind = 'assist_removal' and ref_id = $1", [G])).c, 1, '同一人不重复提出');
-// 登记并确认后：任务完成，议题表决前自动撤回
+eq((await one("select count(*)::int c from center_decision where kind = 'assist_removal' and ref_id = $1", [G])).c, 1, '同一人不重复提出');
+// 登记并确认后：任务完成，决定前自动撤回
 await gh(G, 'fake-g');
 await call(null, 'select assist_tick()');
 eq((await one('select status from director_task_item where id = $1', [gi.id])).status, 'done', '账号确认即完成');
-eq((await one('select status from motion where id = $1', [gm.id])).status, 'withdrawn', '表决开始前账号确认的自动撤回');
+eq((await one('select status from center_decision where id = $1', [gm.id])).status, 'withdrawn', '决定前账号确认的自动撤回');
 await q("select set_config('app.now', '', false)");
 
 // ---------- 八、移出名单即退出轮转；手上的由中心负责人改派 ----------
@@ -185,10 +185,9 @@ eq((await call(null, 'select count(*)::int c from assist_reassign_todo()'))[0].c
 eq((await call(D, 'select issue, name from api.assist_reassign'))[0], { issue: 610, name: '虚构助理丁' }, '中心负责人看得到改派记录');
 eq((await call(A, 'select count(*)::int c from api.assist_reassign'))[0].c, 0, '别人看不到改派记录');
 
-// ---------- 九、联席会议决议免去、中心负责人同意：移出名单 ----------
-const rm = (await one(`insert into motion(mtype,category,title,body,threshold,ballot,ref_kind,ref_id,status,proposer_id)
-  values('main','removal','虚构免岗','x','majority','open','assist_removal',$1,'effective',$2) returning id`, [A, D])).id;
-await call(D, 'select decide_assist_removal($1, true, null)', [rm]);
+// ---------- 九、中心负责人同意免去：移出名单 ----------
+const rm = (await one("select center_submit('assist_removal', $1, null, '虚构免岗', 'x', $2) id", [A, D])).id;
+await call(D, 'select decide_center($1, true, null)', [rm]);
 eq((await one('select count(*)::int c from assist_post where user_id = $1 and ended_at is null', [A])).c, 0, '同意免去的移出助理岗名单');
 ok(!(await pool()).includes(A), '不再进轮转池');
 

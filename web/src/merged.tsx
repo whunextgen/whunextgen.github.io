@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import type { Me } from './api';
 import { Empty, can } from './ui';
-import { ITEMS, HR_ITEMS, itemHref, itemTabs, hrHref, hrTabs, type HrItem, type HrNav, type Item } from './nav';
+import { ITEMS, itemHref, itemTabs, type Item } from './nav';
 import { Requests } from './pages/Requests';
 import { PettyPage } from './pages/Petty';
 import { Ask } from './pages/Ask';
@@ -31,13 +31,7 @@ import { FeedbackRoutePage } from './pages/FeedbackRoute';
 import { ReleasesPage } from './pages/Releases';
 import { RuleParamsPage } from './pages/RuleParams';
 import { AuditPage } from './pages/System';
-import { Talent } from './pages/hr/Talent';
-import { Onboarding } from './pages/hr/Onboarding';
-import { InterviewCalendar } from './pages/hr/InterviewCalendar';
-import { Recruit } from './pages/hr/Recruit';
-import { Personnel } from './pages/hr/Personnel';
-import { Exit } from './pages/hr/Exit';
-import { RecruitPage } from './pages/Recruit';
+import { PeopleSettings, RecruitSettings } from './pages/hr/Settings';
 import { t } from './i18n';
 
 // 并成一项的页（第二轮整理第 5 步）：支出、资源、项目、入账、工资、任务、设置、反馈。
@@ -69,6 +63,9 @@ export function body(item: Item, tab: string, arg: string, me: Me): ReactNode {
     case 'admin/': return <Admin me={me} />;
     case 'admin/rules': return <Rules me={me} />;
     case 'admin/params': return <RuleParamsPage me={me} />;
+    // 招聘的配置（方向、面试官、信的正文、邮件拉取）和人员的配置（网站、ARR、Aldine），12-23 从原来的人事几页挪来
+    case 'admin/recruit': return <RecruitSettings me={me} />;
+    case 'admin/people': return <PeopleSettings me={me} />;
     case 'admin/audit': return <AuditPage me={me} />;
     case 'admin/history': return <History staff={can(me, 'read.legacy')} />;
     // 配色投票、中台征名已结束：只读看结果，不出投票、提名按钮
@@ -81,7 +78,7 @@ export function body(item: Item, tab: string, arg: string, me: Me): ReactNode {
 }
 
 export function ItemPage({ me, inTopic, item, tab: tab0, arg }: { me: Me; inTopic: boolean; item: Item; tab: string; arg: string }) {
-  const tabs = itemTabs(item, me, inTopic);
+  const tabs = itemTabs(item, me, inTopic, tab0);
   // 看不到地址上的栏（或默认栏）的，进第一个看得到的栏
   const [tab, setTab] = useState(() => (tabs.some(([k]) => k === tab0) ? tab0 : tabs[0]?.[0] ?? ''));
   const [sub, setSub] = useState(arg);
@@ -93,37 +90,6 @@ export function ItemPage({ me, inTopic, item, tab: tab0, arg }: { me: Me; inTopi
       {tabs.length > 1 && <div className="tabs" role="tablist" style={{ marginBottom: 16 }}>{tabs.map(([k, label]) => <button key={k || 'main'} role="tab" aria-selected={tab === k} aria-pressed={tab === k} onClick={() => go(k)}>{label}</button>)}</div>}
       {/* 投票结果一栏有两块，各自的标题留着 */}
       <div role="tabpanel" className={tab === 'polls' ? undefined : 'in-tab'}>{body(item, tab, sub, me)}</div>
-    </>
-  );
-}
-
-// 人事一组（#253）：招录、入职、考核、离职。做法和 ItemPage 一样：页头是项的名字，栏里原样放原来那一页，
-// 组件的按钮照旧；栏的可见性按 api.hr_navigation（原来边栏上那一项的显隐）。本人的事由原来的页只显示本人。
-function hrBody(item: HrItem, tab: string, me: Me): ReactNode {
-  switch (`${item}/${tab}`) {
-    case 'hire/': return <Talent me={me} />;
-    case 'hire/interview': return <Recruit me={me} />;
-    case 'hire/calendar': return <InterviewCalendar />;
-    case 'hire/candidate': return <RecruitPage me={me} />;
-    case 'onboard/': return <Onboarding me={me} />;
-    case 'assess/': return <Personnel me={me} />;
-    case 'exit/': return <Exit me={me} />;
-  }
-  return null;
-}
-
-export function HrItemPage({ me, hr, item, tab: tab0 }: { me: Me; hr: HrNav; item: HrItem; tab: string }) {
-  // api.hr_navigation 是登录后另取的，先到时还没有栏：地址上的栏看不到就落到第一个看得到的栏
-  const tabs = hrTabs(item, me, hr);
-  const [want, setWant] = useState(tab0);
-  const tab = tabs.some(([k]) => k === want) ? want : tabs[0]?.[0] ?? '';
-  const go = (k: string) => { setWant(k); history.replaceState(null, '', hrHref(item, k)); };
-  if (tabs.length === 0) return <><div className="top"><h2>{HR_ITEMS[item]}</h2></div><Empty>{t('没有可看的栏。')}</Empty></>;
-  return (
-    <>
-      <div className="top"><h2>{HR_ITEMS[item]}</h2></div>
-      {tabs.length > 1 && <div className="tabs" role="tablist" style={{ marginBottom: 16 }}>{tabs.map(([k, label]) => <button key={k || 'main'} role="tab" aria-selected={tab === k} aria-pressed={tab === k} onClick={() => go(k)}>{label}</button>)}</div>}
-      <div role="tabpanel" className="in-tab">{hrBody(item, tab, me)}</div>
     </>
   );
 }

@@ -137,7 +137,10 @@ await sys('select director_task_tick()');
 assert.equal((await one('select count(*)::int c from director_task_item where task_id = $1', [B.id])).c, 4); n++;
 await setClock('2027-01-04', '2027-01-04T09:00:00+08:00');
 await sys('select director_task_tick()');
-assert.equal((await one('select count(*)::int c from director_task_item where task_id = $1', [B.id])).c, 8, '每期各一条'); n++;
+assert.equal((await one('select count(*)::int c from director_task_item where task_id = $1', [B.id])).c, 4, '2027-01-04 一期起双周表不再下达（0712 的 ends_on）'); n++;
+await q('update director_task set ends_on = null where id = $1', [B.id]);
+await sys('select director_task_tick()');
+assert.equal((await one('select count(*)::int c from director_task_item where task_id = $1', [B.id])).c, 8, '没有截止日的按期任务，每期各一条'); n++;
 // 研究单元取消标记：这一期的条目撤销，不算逾期
 await call(M, 'select set_unit_thesis($1,false)', [uM]);
 await sys('select director_task_tick()');

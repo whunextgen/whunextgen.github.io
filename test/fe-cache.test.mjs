@@ -14,6 +14,7 @@ const tags = await import('../web/src/tags.ts');
 // ---------- 二、名单一致 ----------
 const webRef = readFileSync('web/src/refdata.ts', 'utf8').match(/export const REF_VIEWS = \[([^\]]+)\]/)[1].match(/'([a-z_]+)'/g).map((x) => x.slice(1, -1));
 assert.deepEqual(webRef, [...W.REF_VIEWS], '页面和接口层的参考视图名单一致'); n++;
+assert.ok(!W.REF_VIEWS.some((v) => v.startsWith('arrange_')), '「人员 › 安排」只有中心负责人能读，不能进全员共用的参考数据包'); n++;
 for (const v of W.REF_VIEWS) assert.ok(W.VIEWS.has(v), `参考视图 ${v} 在接口目录里`);
 n++;
 
@@ -82,7 +83,7 @@ const api = readFileSync('web/src/api.ts', 'utf8'), refsrc = readFileSync('web/s
 assert.ok(/export const logout = [^\n]*clearAll\(\)/.test(api) && /deleteDatabase/.test(refsrc), '退出时清掉缓存和 IndexedDB'); n++;
 assert.ok(/export const rpc = [\s\S]{0,200}invalidate\(rpcScope\(fn\)\)/.test(api), '写操作按归类清缓存'); n++;
 assert.ok(/document\.hidden/.test(poll) && /visibilitychange/.test(poll), '轮询在后台暂停、回到页面即取'); n++;
-for (const f of ['web/src/deck.tsx', 'web/src/live.tsx', 'web/src/council.tsx', 'web/src/finmeet.tsx'])
+for (const f of ['web/src/deck.tsx', 'web/src/live.tsx', 'web/src/finmeet.tsx'])
   assert.ok(!/setInterval\((reload|tick, 2000)/.test(readFileSync(f, 'utf8')) && /usePoll\(/.test(readFileSync(f, 'utf8')), `${f} 的轮询改用 usePoll`);
 n++;
 

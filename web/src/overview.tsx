@@ -34,15 +34,14 @@ const weekOf = (d: string) => {
   return [mon.toISOString().slice(0, 10), new Date(mon.getTime() + 6 * 864e5).toISOString().slice(0, 10)];
 };
 const SESSION_KIND: Record<Session['kind'], string> = { council: t('联席会议'), seminar: t('研讨会'), lecture: t('周日讲座'), finance: t('财务人事会议'), training: t('训练课程') };
-const REVIEW: Record<string, string> = { open: t('审阅中'), voting: t('联席会议议程中'), leave_pending: t('待中心负责人决定'), done: t('已办结') };
+const REVIEW: Record<string, string> = { open: t('审阅中'), voting: t('待中心负责人决定'), leave_pending: t('待中心负责人决定'), done: t('已办结') };
 interface Review { term: string; status: string; mine: boolean }
 interface Admission { status: string }
-interface Course { code: string; name: string; audience_label: string; sessions: number; last_on: string | null; mine_done: boolean }
 
-// ---------- 中心纵览：本周的会、在办的任务、考核进度、课程 ----------
+// ---------- 中心纵览：本周的会、在办的任务、考核进度 ----------
 export function CenterOverview(_: { me: Me }) {
-  const { data, error } = useViews<{ ss: Session[]; tasks: Task[]; rev: Review[]; adm: Admission[]; courses: Course[] }>(
-    { ss: ['meeting_session'], tasks: ['task', { status: 'open' }], rev: ['term_review'], adm: ['admission'], courses: ['course'] });
+  const { data, error } = useViews<{ ss: Session[]; tasks: Task[]; rev: Review[]; adm: Admission[] }>(
+    { ss: ['meeting_session'], tasks: ['task', { status: 'open' }], rev: ['term_review'], adm: ['admission'] });
   if (!data) return <Loading error={error} />;
   const now = today(), [mon, sun] = weekOf(now);
   const when = (s: Session) => (s.starts_at ? bjDay(s.starts_at) : s.held_on.slice(0, 10));
@@ -55,20 +54,17 @@ export function CenterOverview(_: { me: Me }) {
   const rev = data.rev.filter((r) => r.term === term);
   const done = rev.filter((r) => r.status === 'done').length;
   const admOpen = data.adm.filter((a) => ['pending', 'voting', 'recommended'].includes(a.status)).length;
-  const recent = [...data.courses].filter((c) => c.last_on).sort((a, b) => (b.last_on ?? '').localeCompare(a.last_on ?? '')).slice(0, 5);
-  const coursesDone = data.courses.filter((c) => c.mine_done).length;
   return (
     <div className="wb">
       <div className="top"><h2>{t('中心纵览')}</h2></div>
-      <p className="lede">{t('本周的会、在办的任务、学期考核和课程。点各块下方的链接进入对应的页。')}</p>
+      <p className="lede">{t('本周的会、在办的任务、学期考核。点各块下方的链接进入对应的页。')}</p>
       <div className="tiles">
         <Tile k={t('本周的会')} v={t('{n} 场', { n: week.length })} f={next ? `${bjAt(next.starts_at, next.held_on)} · ${SESSION_KIND[next.kind]}` : t('本周没有待开的会')} />
         <Tile k={t('在办的任务')} v={t('{n} 件', { n: tasks.length })} tone={late.length ? 'bad' : undefined} f={t('指派给本人 {0} 件 · 逾期 {1} 件', { 0: mine.length, 1: late.length })} />
         <Tile k={t('考核进度')} v={rev.length ? `${done} / ${rev.length}` : '—'} f={term ? t('{term} 学期已办结 · 加入申请在办 {0} 份', { term, 0: admOpen }) : t('加入申请在办 {0} 份', { 0: admOpen })} />
-        <Tile k={t('课程')} v={t('{n} 门', { n: data.courses.length })} f={t('本人已完成 {n} 门', { n: coursesDone })} />
       </div>
       <div className="ov-grid">
-        <Box title={t('本周的会')} href="#/council" go={t('联席会议')}>
+        <Box title={t('本周的会')} href="#/iterate" go={t('迭代')}>
           {week.length === 0 ? <Empty>{tn('本周（{0} 至 {1}）没有排期的会。', { 0: day(mon), 1: day(sun) })}</Empty> : <ul className="ov-list">{week.map((s) => <li key={s.id}>
             <span>{bjAt(s.starts_at, s.held_on)}</span><b>{s.kind === 'seminar' ? s.seminar_name ?? s.label : SESSION_KIND[s.kind]}</b>{s.theme && <span className="sub2">{s.theme}</span>}
             {s.status === 'open' && s.event_id ? <a className="btn sm" href={`#/live/${s.event_id}`}>{t('进入现场')}</a> : s.status === 'done' ? <Badge tone="ok">{t('已开')}</Badge> : null}</li>)}</ul>}
@@ -84,10 +80,6 @@ export function CenterOverview(_: { me: Me }) {
             {Object.entries(REVIEW).map(([k, label]) => { const n = rev.filter((r) => r.status === k).length; return n > 0 && <li key={k}><span>{label}</span><b>{t('{n} 人', { n })}</b></li>; })}
             {rev.some((r) => r.mine) && <li><span>{t('本人')}</span><b>{REVIEW[rev.find((r) => r.mine)!.status] ?? ''}</b></li>}</ul>}
           {admOpen > 0 && <p className="hint">{t('加入申请在办 {0} 份。', { 0: admOpen })}</p>}
-        </Box>
-        <Box title={t('课程')} href="#/courses" go={t('课程')}>
-          {recent.length === 0 ? <Empty>{t('还没有开过课。')}</Empty> : <ul className="ov-list">{recent.map((c) => <li key={c.code}>
-            <span className="mono">{c.code}</span><b>{c.name}</b><span className="sub2">{t('{0} · 最近一次 {1}', { 0: c.audience_label, 1: day(c.last_on) })}</span>{c.mine_done && <Badge tone="ok">{t('已完成')}</Badge>}</li>)}</ul>}
         </Box>
       </div>
     </div>

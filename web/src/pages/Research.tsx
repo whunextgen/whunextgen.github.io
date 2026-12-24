@@ -5,18 +5,17 @@ import { ReviewSummary, SUB_STATUS } from '../review';
 import { AchievementList, KIND, MilestoneFeed } from '../milestones';
 import { UNIT_STATUS, UnitStatusBadge, unitHref } from '../unitBasics';
 import { ProjectEditDialog } from './Projects';
-import { SelectPage } from '../select';
 import { UnitApplyCard } from './Apply';
 import { t, tn } from '../i18n';
 import { RESEARCH_TABS, researchHref, topicHref, type ResearchTab } from '../nav';
 
-// 「研究」一组：研究目录（#/research，三栏：目录、双选、研究单元申请）、研究纵览（#/s-research）、成果（#/outcome，原里程碑与成果 #/milestones）。
+// 「研究」一组：研究目录（#/research，两栏：目录、研究单元申请）、研究纵览（#/s-research）、成果（#/outcome，原里程碑与成果 #/milestones）。
 // 课题管钱，研究单元管迭代：这几页只看迭代（状态、本期阶段稿和双周表、投稿），不列任何预算数字；钱在课题页和「经费使用」。
 // 数据取 api.research_unit（0301），与 MCP 的 research_units 同一张视图、同一套可见性。
 
-// 筛选：进行中（默认，申请中的也列出）、在招募、我参与的、本期未交（进行中而本期阶段稿还没交）。地址 #/research/<筛选>，或 #/research/<研究单元> 定位到那一行
-export type DirFilter = 'active' | 'recruiting' | 'mine' | 'missing';
-const FILTERS: [DirFilter, string][] = [['active', t('进行中')], ['recruiting', t('在招募')], ['mine', t('我参与的')], ['missing', t('本期未交')]];
+// 筛选：进行中（默认，申请中的也列出）、我参与的、本期未交（进行中而本期阶段稿还没交）。地址 #/research/<筛选>，或 #/research/<研究单元> 定位到那一行
+export type DirFilter = 'active' | 'mine' | 'missing';
+const FILTERS: [DirFilter, string][] = [['active', t('进行中')], ['mine', t('我参与的')], ['missing', t('本期未交')]];
 const UUID = /^[0-9a-f-]{36}$/;
 const ORDER: Record<string, number> = { active: 0, applying: 1, ended: 2 };
 // 最近里程碑（0303 起取里程碑表）：本稿最近的一个点——类型、日期，投稿和评审结果再带会议、轮次与那一轮的状态
@@ -27,11 +26,11 @@ export const milestone = (u: ResearchUnit) => {
   const st = (u.milestone_kind === 'submit' || u.milestone_kind === 'review') && u.milestone_status ? SUB_STATUS[u.milestone_status] ?? u.milestone_status : '';
   return [k, where, st, u.milestone_on ? day(u.milestone_on) : ''].filter(Boolean).join(' · ');
 };
-const statusText = (u: ResearchUnit) => `${UNIT_STATUS[u.unit_status]}${u.unit_status === 'active' && u.recruiting ? t(' · 招募') : ''}`;
+const statusText = (u: ResearchUnit) => `${UNIT_STATUS[u.unit_status]}`;
 
-// 研究目录分三栏（第二轮整理第 4 步）：目录（课题与研究单元，默认）、双选（原 #/select）、研究单元申请（原 #/apply 的下半页）。
-// 双选和研究单元申请用原来的组件，流程、权限、数据不变；地址 #/research[/select|/apply][/<参数>]，切栏只换地址不重载整页
-export const RESEARCH_TAB_NAMES: Record<ResearchTab, string> = { dir: t('目录'), select: t('双选'), apply: t('研究单元申请') };
+// 研究目录分两栏：目录（课题与研究单元，默认）、研究单元申请（原 #/apply 的下半页）。
+// 研究单元申请用原来的组件，流程、权限、数据不变；地址 #/research[/apply][/<参数>]，切栏只换地址不重载整页
+export const RESEARCH_TAB_NAMES: Record<ResearchTab, string> = { dir: t('目录'), apply: t('研究单元申请') };
 export function ResearchDir({ me, tab: tab0 = 'dir', arg = '' }: { me: Me; tab?: ResearchTab; arg?: string }) {
   const [tab, setTab] = useState<ResearchTab>(tab0);
   const [sub, setSub] = useState(arg);
@@ -41,8 +40,7 @@ export function ResearchDir({ me, tab: tab0 = 'dir', arg = '' }: { me: Me; tab?:
       <div className="top"><h2>{t('研究目录')}</h2>
         <div className="acts"><a className="btn" href={researchHref('apply', 'new')}>{t('申请研究单元')}</a></div></div>
       <div className="tabs" role="tablist" style={{ marginBottom: 16 }}>{RESEARCH_TABS.map((k) => <button key={k} role="tab" aria-selected={tab === k} aria-pressed={tab === k} onClick={() => go(k)}>{RESEARCH_TAB_NAMES[k]}</button>)}</div>
-      {tab === 'select' ? <SelectPage me={me} inDir />
-        : tab === 'apply' ? <UnitApplyCard me={me} focus={sub || undefined} />
+      {tab === 'apply' ? <UnitApplyCard me={me} focus={sub || undefined} />
         : <DirList key={sub} me={me} arg={sub} />}
     </>
   );
@@ -63,8 +61,7 @@ function DirList({ me, arg = '' }: { me: Me; arg?: string }) {
   const pick = (k: DirFilter) => { setF(k); history.replaceState(null, '', researchHref('dir', k === 'active' ? '' : k)); };
   const ended = data.units.filter((u) => u.unit_status === 'ended').length;
   const match = (u: ResearchUnit) => (u.unit_status !== 'ended' || showEnded) && (
-    f === 'recruiting' ? u.unit_status === 'active' && u.recruiting
-    : f === 'mine' ? u.mine
+    f === 'mine' ? u.mine
     : f === 'missing' ? u.unit_status === 'active' && !u.snapshot_in
     : true);
   const waiting = new Set(data.tags.filter((tv) => tv.proposed).map((tv) => tv.id));
@@ -78,8 +75,8 @@ function DirList({ me, arg = '' }: { me: Me; arg?: string }) {
     ...extra.map((u) => ({ id: u.topic_id ?? '', code: u.topic_code ?? '', name: u.topic_name ?? t('未挂课题') }))];
   const publics = bigs.filter((p) => p.kind === 'public' && p.active).sort((a, b) => a.code.localeCompare(b.code));
   const unitsOf = (gid: string) => data.units.filter((u) => (u.topic_id ?? '') === gid);
-  // 研究单元申请待本人办理的（课题负责人同意、助理核对）：办理在本页「研究单元申请」一栏
-  const todo = data.uapps.filter((u) => u.proposed && !u.return_note && ((u.can_ok && !u.parent_ok_at) || (recorder && !!u.parent_ok_at && !!u.meeting_on))).length;
+  // 研究单元申请待本人办理的（课题负责人同意、中心负责人决定）：办理在本页「研究单元申请」一栏
+  const todo = data.uapps.filter((u) => u.proposed && !u.return_note && ((u.can_ok && !u.parent_ok_at) || (me.role === 'director' && !!u.parent_ok_at))).length;
   const shown = groups.map((g) => ({ g, all: unitsOf(g.id), rows: unitsOf(g.id).filter(match).sort((a, b) => ORDER[a.unit_status] - ORDER[b.unit_status] || a.code.localeCompare(b.code)) }))
     .filter(({ g, rows }) => rows.length > 0 || (f === 'active' && (g.p?.active ?? false)) || (f === 'mine' && g.p?.owner_id === me.id));
   const go = (id: string) => { location.hash = unitHref(id).slice(1); };
@@ -92,9 +89,9 @@ function DirList({ me, arg = '' }: { me: Me; arg?: string }) {
         {ended > 0 && <label className="sub2"><input type="checkbox" checked={showEnded} onChange={(e) => setShowEnded(e.target.checked)} /> {t('显示已结束（{n} 个）', { n: ended })}</label>}
         {staff && <button className="ghost sm" style={{ marginLeft: 'auto' }} onClick={() => setNewTopic(true)}>{t('新立课题')}</button>}
       </div>
-      {shown.length === 0 && publics.length === 0 ? <Empty>{f === 'mine' ? t('本人不在任何研究单元里。可以在「双选」里找研究，或申请成立研究单元。') : f === 'missing' ? t('进行中的研究单元本期都交了阶段稿。') : t('暂无研究单元。')}</Empty> : (
+      {shown.length === 0 && publics.length === 0 ? <Empty>{f === 'mine' ? t('本人不在任何研究单元里。去哪个研究单元由中心负责人安排，也可以申请成立研究单元。') : f === 'missing' ? t('进行中的研究单元本期都交了阶段稿。') : t('暂无研究单元。')}</Empty> : (
         <section className="card research-dir">
-          {shown.length === 0 && <Empty>{f === 'mine' ? t('本人不在任何研究单元里。可以在「双选」里找研究，或申请成立研究单元。') : f === 'missing' ? t('进行中的研究单元本期都交了阶段稿。') : t('没有符合的研究单元。')}</Empty>}
+          {shown.length === 0 && <Empty>{f === 'mine' ? t('本人不在任何研究单元里。去哪个研究单元由中心负责人安排，也可以申请成立研究单元。') : f === 'missing' ? t('进行中的研究单元本期都交了阶段稿。') : t('没有符合的研究单元。')}</Empty>}
           {shown.length > 0 && <div className="scroll"><table>
             <thead><tr><th>{t('编号')}</th><th>{t('研究单元 · 负责人')}</th><th>{t('状态')}</th><th>{t('本期阶段稿')}</th><th>{t('本期双周表')}</th><th>{t('最近里程碑')}</th></tr></thead>
             {shown.map(({ g, all, rows }) => { const live = all.filter((u) => u.unit_status === 'active'), inN = live.filter((u) => u.snapshot_in).length;
@@ -108,7 +105,7 @@ function DirList({ me, arg = '' }: { me: Me; arg?: string }) {
                   <tr key={u.id} id={`ru-${u.id}`} className={`click${focus === u.id ? ' hl' : ''}`} style={u.unit_status === 'ended' ? { opacity: .6 } : undefined} onClick={(e) => { if (!(e.target as HTMLElement).closest('a')) go(u.id); }}>
                     <td className="mono">{u.code}</td>
                     <td><a href={unitHref(u.id)}>{u.name}</a><span className="sub2">{u.owner_name ?? '—'}{u.mine ? t(' · 本人参与') : ''}</span></td>
-                    <td><UnitStatusBadge s={u.unit_status} />{u.unit_status === 'active' && u.recruiting && <span className="sub2">{t('招募')}</span>}</td>
+                    <td><UnitStatusBadge s={u.unit_status} /></td>
                     <td>{u.unit_status !== 'active' ? <span className="sub2" style={{ marginLeft: 0 }}>—</span> : u.snapshot_in ? <a href={`#/snapshot/${u.snapshot_id}`}><Badge tone="ok">{t('已交')}</Badge></a> : <span className="sub2" style={{ marginLeft: 0 }}>{t('未交')}</span>}</td>
                     <td>{u.unit_status !== 'active' ? <span className="sub2" style={{ marginLeft: 0 }}>—</span> : u.biweekly_in ? <Badge tone="ok">{t('已登')}</Badge> : <span className="sub2" style={{ marginLeft: 0 }}>{t('未登')}</span>}
                       {u.unit_status === 'active' && (u.stall ?? 'active') !== 'active' && <> <Badge tone="bad">{t('停滞')}</Badge></>}</td>
@@ -174,29 +171,5 @@ export function ResearchSummary({ me }: { me: Me }) {
         <ReviewSummary units={mineUnits} />
       </section>
     </div>
-  );
-}
-
-// 成果（#/outcome，原 #/milestones「里程碑与成果」，0303）：全中心最近的投稿、评审结果、录用、发表一页看，可按类型、课题筛；成果一栏；逐轮评分在最后。
-// 页首「从这里办」三个入口：组内宣传、论文支持、平行投稿报备，链到各自原有的页面（那几页不改）
-export const OUTCOME_LINKS: [string, string, string][] = [
-  ['#/promotion', t('组内宣传'), t('要宣传的内容在这里提交，审批通过后发全员群通知、网站等')],
-  ['#/paper-post', t('论文支持'), t('新论文上了 arXiv 的，登记 Hugging Face 论文页，正则发卡片请大家支持')],
-  ['#/parallel-report', t('平行投稿报备'), t('有平行投稿或其他合作的，在这里报备')],
-];
-export function MilestonesPage({ me }: { me: Me }) {
-  const { data, error } = useViews<{ projects: Project[] }>({ projects: ['project'] });
-  if (!data) return <Loading error={error} />;
-  const mineUnits = data.projects.filter((p) => p.layer === 'paper' && p.unit_status === 'active' && (me.role === 'director' || p.member || p.owner_id === me.id));
-  return (
-    <>
-      <div className="top"><h2>{t('成果')}</h2></div>
-      <p className="lede">{t('投稿、评审结果、被拒、录用、发表都是研究单元迭代时间线上的点，可以重复。打点在研究单元主页「里程碑与成果」标签，负责人、名单里的人和中心负责人可以打；录用、发表自动生成成果。平行投稿报备挂在投稿点下，论文支持挂在成果下。')}</p>
-      <section className="card" id="sec-outcome-links"><h3>{t('从这里办')} <span className="h3sub">{t('宣传、论文支持、平行投稿报备')}</span></h3>
-        <ul className="ov-list">{OUTCOME_LINKS.map(([href, label, note]) => <li key={href}><a href={href}>{label}</a><span className="sub2">{note}</span></li>)}</ul></section>
-      <section className="card"><h3>{t('最近的里程碑')}</h3><MilestoneFeed /></section>
-      <section className="card"><h3>{t('成果')} <span className="h3sub">{t('由录用、发表生成，一篇一条')}</span></h3><AchievementList /></section>
-      <section className="card"><h3>{t('投稿与评审')} <span className="h3sub">{t('每条投稿线一行，分数和质疑取最近一轮有评审的那一轮')}</span></h3><ReviewSummary units={mineUnits} /></section>
-    </>
   );
 }

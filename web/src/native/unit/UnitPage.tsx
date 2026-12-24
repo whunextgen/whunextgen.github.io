@@ -1,251 +1,128 @@
-// 研究单元主页（改版 12-16，Apple HIG 方向）：/unit/<编号>[/<分段>]。课题管钱（预算行只在课题上），研究单元管迭代：稿子、币、资源。
-// 页面从上到下：页头（名称、状态、所属课题、负责人和名单）→ 停滞提示（停滞时）→ 本期推进（三项勾选圈加朱红进度环）→ 分段控件。
-// 分段：概况（基本项、名单、招募、最近）、迭代（阶段稿、双周表、Aldine、迭代历史）、里程碑、资源（卡时、API、兑换、用了课题多少元）、徽章（占位）。
-// 工具栏标题保持「研究单元」，状态行写「进行中 · 第 N 期」，主操作（交阶段稿，或登记日的登双周表）放在工具栏末端。
-// 数据、权限、接口调用与改版前相同；较大的旧组件（双周表登记、阶段稿、迭代、里程碑、评审、ARR、招募、代币、集群、设备、申领）原样放在 Legacy 容器里。
-// 旧地址照旧能打开：/roster 打开概况并滚到名单，/biweekly 打开迭代并滚到双周表
+// 研究单元页（12-23 第二次审，对照苹果《人机界面指南》的分栏、列表与表格、弹层各章）：/unit/<编号>[/<一项>[/<下一层>]]。
+// 标题就是单元名，下面一行是课题、负责人、状态；主操作只有「交阶段稿」，在工具栏末端。
+// 左边是目录：稿子、投稿和成果、资源、成员、基本信息，每项一行小字说现在怎样；右边直接是内容，默认稿子。
+// 手机先是目录（上面放本期阶段稿），点一行进入一页，左上返回。看内容都不弹层，只有填写和确认才弹，一次一个。
+// 数据、权限、接口调用与改版前相同。旧地址照旧能打开：now、history、biweekly → 稿子，outcome、badges → 投稿和成果，roster → 成员。
 import { useEffect, useState } from 'react';
-import { PenLine } from 'lucide-react';
-import { cn } from 'cn';
-import { useViews, rpc, type ApiGrant, type BiweeklyReport, type BiweeklyStatus, type Me, type PeoplePick, type PersonPick, type Project, type ProjectAllocation, type ProjectAsset, type ProjectMember, type Req, type ResourceRequest, type UnitExec, type UnitNameIssue } from '../../api';
+import { useViews, rpc, type ApiGrant, type BiweeklyReport, type BiweeklyStatus, type Achievement, type Me, type Milestone, type Project, type ProjectAllocation, type ProjectAsset, type ProjectMember, type Req, type ResourceRequest, type Submission, type UnitExec, type UnitNameIssue } from '../../api';
 import { UnitNameBanner, UnitNameHint } from '../../unitName';
-import { day, num, scrollToAnchor, today } from '../../ui';
-import { unitHref, type UnitTab } from '../../unitBasics';
-import { PITCH, UnitIterate, periodOf, type Pitch, type Query, type SnapPdf, type Snapshot } from '../../iterate';
+import { day, num, today } from '../../ui';
+import { UNIT_STATUS, unitHref, type UnitTab } from '../../unitBasics';
+import { periodOf, type Pitch, type Query, type SnapPdf, type Snapshot } from '../../iterate';
 import { SnapshotDialog } from '../../aldine';
 import type { UnitProgress } from '../../unitProgress';
-import { SnapshotOpen } from '../../pdfview';
-import { UnitReviews } from '../../review';
-import { UnitArr } from '../../arr';
-import { UnitMilestones } from '../../milestones';
-import { UnitRecruit } from '../../select';
-import { UnitCluster, UnitToken, addDays, type UnitShare } from '../../token';
-import { BiweeklyHistory, ReportForm, aldineLinkOf, bwMissed, bwStage } from '../../pages/Biweekly';
-import { ProjectAllocs, ProjectAssets, ResReqList } from '../../pages/Project';
-import { ProjectStaffActs } from '../../pages/Projects';
-import { ObjectEvents } from '../../objectEvents';
+import type { UnitShare } from '../../token';
+import { ReportForm, aldineLinkOf } from '../../pages/Biweekly';
 import { researchHref, topicHref } from '../../nav';
 import { go as navTo } from '../../bridge';
-import { t } from '../../i18n';
+import { LOCALE, t } from '../../i18n';
 import { useToolbar } from '../../app/Toolbar';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { Legacy } from '@/components/legacy';
-import { Button, buttonVariants } from '@/components/ui/button';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { ActDialog, Empty, Loading, Segmented } from '../kit';
-import { Group, GroupHead, GroupNone, GroupRow } from '../group';
-import { UnitBadgesSlot } from '../slots';
-import { BasicsCard, ClaimNames, Members, PeriodProgress, Spend, StallNote, UnitHead, type Act, type ProgressItem, type Stall } from './parts';
+import { Empty, FormSheet, Loading } from '../kit';
+import { onPost } from '../../lens';
+import { ActHost, Primary } from '../list';
+import { PageScope, SplitView, type PageInfo, type PaneItem } from '../split';
+import { articlesOf, articlesText } from '../outcome/articles';
+import { CurrentDraft, DraftPane, type DraftData, type ReviewNote } from './DraftPane';
+import { OutcomePane } from './OutcomePane';
+import { ResourcePane, type ComputeGrant } from './ResourcePane';
+import { MembersPane } from './MembersPane';
+import { BasicsPane, type Act, type Stall } from './parts';
 
-type Seg = 'now' | 'history' | 'outcome' | 'resource' | 'badges';
-const SEGS: [Seg, string][] = [['now', t('概况')], ['history', t('迭代')], ['outcome', t('里程碑')], ['resource', t('资源')], ['badges', t('徽章')]];
-// 改版前的标签地址落到哪一段、滚到哪一节
-const FROM: Record<string, [Seg, string?]> = { now: ['now'], history: ['history'], outcome: ['outcome'], resource: ['resource'], badges: ['badges'], roster: ['now', 'sec-members'], biweekly: ['history', 'sec-biweekly'] };
-// 期次两周一期，自 2026-11-23 起为第 1 期
-const periodNo = (p: string) => Math.round((Date.parse(`${day(p)}T00:00:00Z`) - Date.parse('2026-11-23T00:00:00Z')) / (14 * 864e5)) + 1;
-const md = (d: string) => day(d).slice(5);
+type Pane = 'history' | 'outcome' | 'resource' | 'roster' | 'basics';
+// 地址里的一项落到目录的哪一项；now（不带一项的地址）在电脑上是稿子，在手机上停在目录
+const FROM: Record<string, Pane> = { now: 'history', history: 'history', biweekly: 'history', outcome: 'outcome', badges: 'outcome', resource: 'resource', roster: 'roster', basics: 'basics' };
 
-export function NativeUnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab: string }) {
+type Views = {
+  units: Project[]; members: ProjectMember[]; shares: UnitShare[]; snaps: Snapshot[]; pitches: Pitch[]; queries: Query[]; notes: ReviewNote[]; spdf: SnapPdf[];
+  bw: BiweeklyStatus[]; reps: BiweeklyReport[]; assets: ProjectAsset[]; allocs: ProjectAllocation[]; resreqs: ResourceRequest[]; uexec: UnitExec[]; reqs: Req[]; agrants: ApiGrant[]; cgrants: ComputeGrant[];
+  uprog: UnitProgress[]; ustatus: { project_id: string; status: Stall }[]; names: UnitNameIssue[]; th: { id: string }[]; subs: Submission[]; achs: Achievement[]; ms: Milestone[]; ubal: { balance: string }[];
+};
+export function NativeUnitPage({ me, id, tab, item }: { me: Me; id: string; tab: string; item?: string }) {
   const f = { project_id: id };
-  const { data, error, reload } = useViews<{ units: Project[]; members: ProjectMember[]; people: PeoplePick[]; persons: PersonPick[]; shares: UnitShare[]; snaps: Snapshot[]; pitches: Pitch[]; queries: Query[]; spdf: SnapPdf[];
-    bw: BiweeklyStatus[]; reps: BiweeklyReport[]; assets: ProjectAsset[]; allocs: ProjectAllocation[]; resreqs: ResourceRequest[]; uexec: UnitExec[]; reqs: Req[]; agrants: ApiGrant[];
-    cgrants: { id: string; project_id: string; hours: string; coins: string; bought_by_name: string | null; bought_at: string; expires_on: string | null }[]; uprog: UnitProgress[]; ustatus: { project_id: string; status: Stall }[];
-    names: UnitNameIssue[]; th: { id: string }[] }>({
-    units: ['project', { id }], members: ['project_member', f], people: ['people_pick'], persons: ['person_pick'], shares: ['unit_share', f], snaps: ['snapshot', f], pitches: ['snapshot_pitch', f], queries: ['query', f], spdf: ['snapshot_pdf'],
-    bw: ['biweekly_status', f], reps: ['biweekly_report', f], assets: ['topic_asset', { unit_id: id }], allocs: ['project_allocation', f], resreqs: ['resource_request', f],
-    uexec: ['unit_exec', f], reqs: ['request', f], cgrants: ['compute_grant', f], agrants: ['api_grant', f], uprog: ['unit_progress', f], ustatus: ['unit_status', f],
-    names: ['unit_name_check', { unit_id: id }], th: ['thesis_unit', { id }],
+  const { data, error, reload } = useViews<Views>({
+    units: ['project', { id }], members: ['project_member', f], shares: ['unit_share', f], snaps: ['snapshot', f], pitches: ['snapshot_pitch', f], queries: ['query', f], notes: ['review_note', f], spdf: ['snapshot_pdf'],
+    bw: ['biweekly_status', f], reps: ['biweekly_report', f], assets: ['topic_asset', { unit_id: id }], allocs: ['project_allocation', f], resreqs: ['resource_request', f], uexec: ['unit_exec', f], reqs: ['request', f], agrants: ['api_grant', f], cgrants: ['compute_grant', f],
+    uprog: ['unit_progress', f], ustatus: ['unit_status', f], names: ['unit_name_check', { unit_id: id }], th: ['thesis_unit', { id }], subs: ['submission', f], achs: ['achievement', f], ms: ['milestone', f], ubal: ['unit_coin_balance', f],
   }, id);
-  const [seg, setSeg] = useState<Seg>(() => FROM[tab0]?.[0] ?? 'now');
-  const [anchor, setAnchor] = useState<string | undefined>(() => FROM[tab0]?.[1]);
-  useEffect(() => { if (data && anchor) { const a = anchor; setAnchor(undefined); setTimeout(() => scrollToAnchor(a), 30); } }, [!!data, anchor]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const mobile = useIsMobile();
   const [act, setAct] = useState<Act | null>(null);
   const [snapFor, setSnapFor] = useState<{ s?: Snapshot } | null>(null);
+  const [report, setReport] = useState(tab === 'biweekly');
+  const [page, setPage] = useState<PageInfo | null>(null);
+  useEffect(() => { if (tab === 'biweekly') setReport(true); }, [tab]);
+  useEffect(() => { window.scrollTo(0, 0); }, [tab, item]);
 
-  const r = data?.units[0];
-  const per = periodOf(today());
-  const live = r?.unit_status === 'active';
-  const onRoster = !!r && (r.owner_id === me.id || r.member);
-  const canSubmit = live && onRoster;
-  const snaps = data ? [...data.snaps].sort((a, b) => b.seq - a.seq) : [];
-  const cur = snaps.find((x) => day(x.period_start) === per && !x.title);
-  const bw = data?.bw[0];
-  // 工具栏：状态行写状态和第几期；主操作只有一个——没交本期阶段稿的交阶段稿，交了的登记日登双周表
-  const status = r?.unit_status ? `${{ applying: t('申请中'), active: t('进行中'), ended: t('已结束') }[r.unit_status]}${live ? t(' · 第 {n} 期', { n: periodNo(per) }) : ''}` : undefined;
-  const primary = !r ? null : canSubmit && !cur ? <Button data-primary-action="" className="h-8 rounded-full px-4" onClick={() => setSnapFor({})}>{t('交阶段稿')}</Button>
-    : bw?.can_fill && bw.open && !bw.filled ? <a data-primary-action="" className={cn(buttonVariants(), 'h-8 rounded-full px-4')} href={unitHref(r.id, 'biweekly')} onClick={(e) => { e.preventDefault(); open('history', 'sec-biweekly'); }}>{t('登双周表')}</a> : null;
-  useToolbar({ status, primary }, [status, r?.id, canSubmit, !!cur, bw?.open, bw?.filled, bw?.can_fill]);
+  const r = data?.units[0], per = periodOf(today());
+  const live = r?.unit_status === 'active', onRoster = !!r && (r.owner_id === me.id || r.member), canSubmit = live && onRoster;
+  // 资源只给本单元的人、所挂课题的负责人和有岗位的人看；其他人来看研究单元，目录里没有这一项
+  const lead = !!r && (r.owner_id === me.id || r.mine), seesRes = onRoster || lead || onPost(me);
+  const snaps = data ? [...data.snaps].sort((a, b) => b.seq - a.seq) : [], cur = snaps.find((x) => day(x.period_start) === per && !x.title);
+  const prog = data?.uprog[0], stall: Stall = live ? prog?.stall ?? data?.ustatus[0]?.status ?? 'active' : 'active';
+  const at: Pane = FROM[tab] === 'resource' && !seesRes ? 'history' : FROM[tab] ?? 'history', atDir = mobile && tab === 'now';
+  // 标题、返回：电脑上标题一直是单元名；手机进入一项后写那一项的名字，左上返回上一层
+  const inner = mobile && !atDir ? page : null;
+  const status = !r ? undefined : inner ? r.name : <>{r.parent_id && <><a className="hover:underline" href={topicHref(r.parent_id)}>{r.parent_name}</a>{' · '}</>}{r.owner_name ?? '—'} · {r.unit_status ? UNIT_STATUS[r.unit_status] : ''}{stall !== 'active' && ` · ${t('已停滞')}`}</>;
+  const back = !mobile || !r ? undefined : atDir ? { label: t('研究目录'), href: researchHref('dir') } : inner?.back ?? { label: r.name, href: unitHref(r.id) };
+  useToolbar({ status, title: inner?.title ?? r?.name, back, primary: canSubmit && !cur && (atDir || at === 'history') ? <Primary onClick={() => setSnapFor({})}>{t('交阶段稿')}</Primary> : undefined },
+    [r?.id, r?.name, r?.owner_name, r?.unit_status, stall, canSubmit, !!cur, atDir, at, mobile, inner?.title, back?.href]);
 
   if (!data) return <Loading error={error} />;
   if (!r) return <div className="py-6"><Empty>{t('研究单元不存在或无权查看。')}<a className="ml-2 text-brand hover:underline" href="#/research">{t('返回研究目录')}</a></Empty></div>;
   if (r.layer !== 'paper') { location.replace(topicHref(r.id)); return <Loading />; }
-  // 切换分段只换地址不重载整页，复制下来的链接直接到这一段
-  function open(k: Seg, a?: string) { setSeg(k); navTo(unitHref(r!.id, k as UnitTab), true); if (a) setAnchor(a); }
 
-  const curPitches = cur ? data.pitches.filter((x) => x.snapshot_id === cur.id) : [];
-  const canEditCur = !!cur?.can_edit && !curPitches.some((x) => x.status === 'closed');
-  const reps = [...data.reps].sort((a, b) => b.period_start.localeCompare(a.period_start));
-  const bwCur = bw ? reps.find((x) => day(x.period_start) === day(bw.period_start)) : undefined;
-  const bwLast = bw ? reps.find((x) => day(x.period_start) < day(bw.period_start)) : undefined;
+  const members = data.members.filter((m) => !m.left_on), papers = articlesOf(data.subs, data.achs, data.ms).articles;
+  const href = (k: Pane) => unitHref(r.id, k);
+  const items: PaneItem[] = [
+    { key: 'history', label: t('稿子'), sub: !live ? t('{n} 次阶段稿', { n: snaps.length }) : cur ? t('本期已交') : t('本期未交'), href: href('history') },
+    { key: 'outcome', label: t('投稿和成果'), sub: articlesText(papers), href: href('outcome') },
+    ...(seesRes ? [{ key: 'resource', label: t('资源'), sub: t('{0} 名义币', { 0: num(data.ubal[0]?.balance ?? 0).toLocaleString(LOCALE, { maximumFractionDigits: 1 }) }), href: href('resource') }] : []),
+    { key: 'roster', label: t('成员'), sub: t('{n} 人', { n: members.length }), href: href('roster') },
+    { key: 'basics', label: t('基本信息'), sub: !r.aldine_main ? t('未绑定 Aldine') : r.target_venue ? t('目标 {0}', { 0: r.target_venue }) : r.code, href: href('basics') },
+  ];
+
+  const canEditCur = !!cur?.can_edit && !data.pitches.some((x) => x.snapshot_id === cur.id && x.status === 'closed');
+  const bw = data.bw[0], reps = [...data.reps].sort((a, b) => b.period_start.localeCompare(a.period_start));
+  const draft: DraftData = { r, me, live, onRoster, snaps, cur, canEditCur, pitches: data.pitches, bw, prog, stall, onSnap: (s) => setSnapFor({ s }), onReport: () => setReport(true), reload };
   const roster = (): [string, string][] => {
-    const m = data.members.filter((x) => !x.left_on && x.user_id).map((x): [string, string] => [x.user_id!, x.user_name]);
+    const m = members.filter((x) => x.user_id).map((x): [string, string] => [x.user_id!, x.user_name]);
     return r.owner_id && !m.some(([uid]) => uid === r.owner_id) ? [[r.owner_id, r.owner_name ?? t('负责人')], ...m] : m;
   };
   const uploaded = (s?: Snapshot) => !!s && data.spdf.some((x) => x.snapshot_id === s.id && x.source === 'upload' && x.ready);
   // 改名（0654）：负责人、所挂课题的负责人、中心负责人都能改；名字按命名规矩查，填写时就提示
-  const canRename = live && (r.mine || r.owner_id === me.id || r.parent_owner_id === me.id || me.role === 'director');
-  const thesis = data.th.some((x) => x.id === r.id);
-  const nameIssue = data.names.find((x) => x.unit_id === r.id);
-  const renameAct: Act = { title: t('修改名称：{name}', { name: r.name }), submitLabel: t('保存'),
+  const canRename = live && (r.mine || r.owner_id === me.id || r.parent_owner_id === me.id || me.role === 'director'), thesis = data.th.some((x) => x.id === r.id);
+  const rename: Act | undefined = canRename ? { title: t('修改名称：{name}', { name: r.name }), submitLabel: t('保存'),
     hint: t('只改名称，编号 {code}、负责人和{0}不变。{1}', { code: r.code, 0: t('所挂课题'), 1: t('名字写研究的问题或贡献，不写体裁、人名，不中英混写；毕业论文研究单元用论文题目。改名记入动态，并通知负责人和所挂课题的负责人。') }),
     fields: [{ name: 'name', label: t('名称'), value: r.name }], run: (v) => rpc('rename_project', { id: r.id, name: v.name }),
-    extra: (v) => <UnitNameHint name={v.name ?? ''} thesis={thesis} /> };
-  const prog = data.uprog[0];
-  const stall: Stall = live ? prog?.stall ?? data.ustatus[0]?.status ?? 'active' : 'active';
-  const openItem = (k: ProgressItem) => k === 'biweekly' ? open('history', 'sec-biweekly') : open('history', 'sec-snap');
+    extra: (v) => <UnitNameHint name={v.name ?? ''} thesis={thesis} /> } : undefined;
+  const issue = data.names.find((x) => x.unit_id === r.id && x.owner_id === me.id), banner = issue && <UnitNameBanner problems={issue.problems} due={issue.due} />;
 
-  // ---------- 页头、停滞、本期推进、分段 ----------
-  const head = <>
-    <UnitHead r={r} members={data.members} me={me} onRoster={() => open('now', 'sec-members')}
-      actions={canRename ? <Button size="sm" variant="ghost" className="text-muted-foreground" onClick={() => setAct(renameAct)}><PenLine />{t('修改名称')}</Button> : undefined} />
-    <div className="mt-4 space-y-3">
-      {nameIssue && nameIssue.owner_id === me.id && <UnitNameBanner problems={nameIssue.problems} due={nameIssue.due} />}
-      <StallNote stall={stall} bound={!!r.aldine_main} />
-      {live && prog && <PeriodProgress p={prog} period={[prog.period_start, addDays(day(prog.period_start), 13)]} periodNo={periodNo(prog.period_start)} bw={bw}
-        seminar={curPitches.map((x) => x.seminar_name).join(t('、')) || undefined} onOpen={openItem}>
-        {onRoster && <ClaimNames unit={r.id} names={prog.unclaimed} onDone={reload} />}
-      </PeriodProgress>}
-    </div>
-    <div className="mt-5 mb-4 flex justify-center">
-      <Segmented value={seg} onChange={(k) => open(k)} options={SEGS} label={t('研究单元的分段')} className="md:min-w-[26rem]" />
-    </div>
-  </>;
-
-  // ---------- 概况：基本项、名单、招募、最近 ----------
-  const overview = <div className="space-y-2">
-    <BasicsCard unit={r} me={me} onChange={reload} onRoster={() => scrollToAnchor('sec-members')} />
-    <Legacy><ProjectStaffActs me={me} r={r} onChange={reload} /></Legacy>
-    <Members r={r} me={me} all={data.members} persons={data.persons} shares={data.shares} setAct={setAct} />
-    <div className="pt-4"><Legacy><UnitRecruit unit={r} me={me} onChange={reload} /></Legacy></div>
-    <GroupHead>{t('最近')}</GroupHead>
-    <Legacy><ObjectEvents kind="unit" id={r.id} /></Legacy>
-  </div>;
-
-  // ---------- 迭代：本期阶段稿、双周表、Aldine、迭代历史 ----------
-  const first = snaps.length ? day(snaps[snaps.length - 1].period_start) : null;
-  const periods: string[] = [];
-  if (first) for (let p = per; p >= first; p = addDays(p, -14)) periods.push(p);
-  const iterate = <div>
-    <section id="sec-snap" className="scroll-mt-28">
-      <GroupHead right={t('第 {n} 期 · {0} 至 {1}', { n: periodNo(per), 0: md(per), 1: md(addDays(per, 13)) })}>{t('本期阶段稿')}</GroupHead>
-      <Group>
-        {cur ? <>
-          <GroupRow className="flex-wrap">
-            <span className="min-w-0 flex-1"><Legacy><SnapshotOpen snap={{ ...cur, title: r.name }} label={t('第 {seq} 次阶段稿', { seq: cur.seq })} /></Legacy></span>
-            <span className="text-small text-muted-foreground tabular-nums">{cur.aldine_commit ? t('Aldine 版本 {0}', { 0: cur.aldine_commit.slice(0, 7) }) + ' · ' : ''}{t('{0} 提交', { 0: md(cur.submitted_at) })}</span>
-          </GroupRow>
-          <GroupRow><span className="w-24 shrink-0 text-muted-foreground">{t('有改动的')}</span><span className="min-w-0 flex-1">{cur.authors.map((a) => a.name).join(t('、')) || '—'}</span></GroupRow>
-          {cur.note && <GroupRow><span className="w-24 shrink-0 self-start text-muted-foreground">{t('改了什么')}</span><span className="min-w-0 flex-1 whitespace-pre-wrap">{cur.note}</span></GroupRow>}
-          <GroupRow><span className="w-24 shrink-0 text-muted-foreground">{t('专题会')}</span><span className="min-w-0 flex-1">{curPitches.length === 0 ? <span className="text-muted-foreground">{t('尚未提交报告申请。')}</span>
-            : curPitches.map((x) => <span key={x.id} className="mr-3 inline-flex items-center gap-1.5">{x.seminar_name}<span className="text-small text-muted-foreground">{PITCH[x.status][1]}</span></span>)}</span></GroupRow>
-        </> : <GroupNone>{live ? t('本期尚未提交阶段稿。') : t('只有进行中的研究单元交阶段稿。')}</GroupNone>}
-      </Group>
-      <div className="mt-3 flex flex-wrap gap-2">
-        {cur && canSubmit && canEditCur && <Button size="sm" variant="secondary" onClick={() => setSnapFor({ s: cur })}>{t('改本期阶段稿')}</Button>}
-        {cur && <a className={buttonVariants({ size: 'sm', variant: 'secondary' })} href={`#/snapshot/${cur.id}`}>{t('看本期阶段稿')}</a>}
-        <a className={buttonVariants({ size: 'sm', variant: 'secondary' })} href="#/iterate">{t('到「迭代」提交报告申请')}</a>
-      </div>
-    </section>
-
-    <section id="sec-biweekly" className="scroll-mt-28">
-      <GroupHead right={bw ? bw.filled ? t('本期已登记') : bw.open ? t('今天是登记日，尚未登记') : t('本期未登记') : undefined}>{t('双周表')}</GroupHead>
-      {!bw ? <Group><GroupNone>{t('只有进行中的研究单元登记双周表。')}</GroupNone></Group> : <>
-        <p className="mb-2 px-1 text-small text-muted-foreground">{t('双周表只在每期第一天（登记日）登记，当天 24:00 截止，不补登。一期算有推进须双周表、Aldine 提交、专题会讨论三项都满足，已结束的一期不满足即停滞。')}{bw.open ? t('今天是登记日，交上一期的结果和这一期的计划。') : t('下一个登记日是 {0}。', { 0: day(bw.register_day) })}{bw.last_stage ? t('最近写作进度：{0}。', { 0: bwStage(bw.last_stage) }) : ''}<Legacy>{bwMissed(bw)}</Legacy></p>
-        {/* 登记：负责人和名单里的人，只在登记日（或经特批的那一期）出登记表；其余日子只看 */}
-        {bw.can_fill && bw.open ? <Legacy><ReportForm key={`${r.id}-${day(bw.period_start)}`} unit={bw} period={day(bw.period_start)} cur={bwCur} last={bwLast}
-            link={aldineLinkOf(data.snaps, data.spdf, data.members, bw, day(bw.period_start), me.id, r.aldine_main)} onSaved={reload} /></Legacy>
-          : bw.can_fill && !bw.filled ? <Group><GroupNone>{t('本期的登记日已过，不能补登。')}</GroupNone></Group> : null}
-        {reps.length > 0 && !(bw.can_fill && bw.open) && <Legacy><BiweeklyHistory rows={reps.slice(0, 1)} /></Legacy>}
-      </>}
-    </section>
-
-    {live ? <div className="pt-4"><Legacy><UnitIterate unit={r} me={me} /></Legacy></div> : null}
-
-    <section id="sec-history" className="scroll-mt-28">
-      <GroupHead right={t('共 {n} 次阶段稿 · 每两周一期', { n: snaps.length })}>{t('迭代历史')}</GroupHead>
-      {periods.length === 0 ? <Group><GroupNone>{t('还没有交过阶段稿。')}</GroupNone></Group> : <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">{periods.map((p) => {
-        // 一期通常一份；原来的本人稿件并入时（0304）同一期可能多一份，各占一格
-        const inP = snaps.filter((x) => day(x.period_start) === p).sort((x, y) => x.seq - y.seq);
-        const label = <span className="text-small text-muted-foreground tabular-nums">{t('第 {n} 期 · {0}', { n: periodNo(p), 0: p.slice(5) })}</span>;
-        if (inP.length === 0) return <div key={p} className="flex flex-col gap-0.5 rounded-xl border border-dashed border-[var(--zz-sep-2)] p-3">{label}<b className="text-sub font-medium text-muted-foreground">{p === per ? t('本期尚未提交') : t('未交')}</b></div>;
-        const bwr = data.reps.find((x) => day(x.period_start) === p);
-        return inP.map((s) => {
-          const qs = data.queries.filter((q) => q.snapshot_seq === s.seq);
-          const ps = data.pitches.filter((x) => x.snapshot_id === s.id);
-          const again = qs.filter((q) => q.parent_id).length;
-          return <a key={s.id} id={`snap-${s.id}`} href={`#/snapshot/${s.id}`}
-            className={cn('flex flex-col gap-1 rounded-xl bg-card p-3 text-sub ring-1 ring-[var(--zz-sep)] transition-colors hover:bg-[var(--zz-fill)]/60', p === per && 'ring-brand/50')}>
-            {label}
-            <b className="font-semibold">{t('第 {seq} 次阶段稿', { seq: s.seq })}{s.title ? ` · ${s.title}` : ''}</b>
-            <span className="text-small">{s.aldine_commit ? <>{t('版本')} <code className="font-mono">{s.aldine_commit.slice(0, 7)}</code></> : <span className="text-muted-foreground">{t('贴链接交的')}</span>}</span>
-            <span className="text-small">{t('质疑 {n} 条', { n: qs.filter((q) => !q.parent_id).length })}{again ? t('（再次提出 {n}）', { n: again }) : ''}</span>
-            <span className="text-small text-muted-foreground">{s.aldine_project ? t('从 Aldine') : t('链接')}{ps.some((x) => x.status === 'closed' || x.status === 'accepted') ? ` · ${t('上过研讨会')}` : ''}{bwr ? ` · ${t('双周表 · {0}', { 0: bwStage(bwr.stage) })}` : ''}</span>
-          </a>;
-        });
-      })}</div>}
-    </section>
-    {reps.length > 1 && <section className="scroll-mt-28">
-      <GroupHead right={`${reps.length} ${t('期')}`}>{t('历次双周表')}</GroupHead>
-      <Legacy><BiweeklyHistory rows={reps} /></Legacy>
-    </section>}
-  </div>;
-
-  // ---------- 里程碑：迭代时间线、成果、逐轮的投稿与评审、ARR 担保（旧组件；投稿也是里程碑） ----------
-  const outcome = <Legacy>
-    <UnitMilestones unit={r} me={me} snaps={data.snaps} />
-    <UnitReviews unit={r} me={me} showEmpty />
-    {live && <UnitArr me={me} unit={r} />}
-  </Legacy>;
-
-  // ---------- 资源：卡时、API、兑换，用了课题多少元 ----------
-  const grants = [...data.cgrants.map((g) => ({ id: g.id, at: g.bought_at, what: t('GPU 卡时 {0}', { 0: num(g.hours).toLocaleString() }), coins: g.coins, by: g.bought_by_name, until: g.expires_on })),
-    ...data.agrants.map((g) => ({ id: g.id, at: g.bought_at, what: t('API 额度 {0} {1}', { 0: num(g.quota).toLocaleString(), 1: g.unit ?? '' }).trim(), coins: g.coins, by: g.bought_by_name, until: null as string | null }))]
-    .sort((a, b) => b.at.localeCompare(a.at));
-  const resource = <div>
-    {live && <Legacy><UnitToken me={me} unit={r} /></Legacy>}
-    <section id="sec-grants" className="scroll-mt-28">
-      <GroupHead right={t('用本研究单元的名义币换得的')}>{t('卡时和 API 额度')}</GroupHead>
-      <Group>
-        {grants.length === 0 ? <GroupNone>{t('还没有用名义币换过 GPU 卡时或 API 额度。')}</GroupNone> : (
-          <Table>
-            <TableHeader><TableRow><TableHead className="pl-3.5">{t('日期')}</TableHead><TableHead>{t('换得')}</TableHead><TableHead className="text-right">{t('用去名义币')}</TableHead><TableHead>{t('经办')}</TableHead><TableHead className="pr-3.5">{t('到期')}</TableHead></TableRow></TableHeader>
-            <TableBody>{grants.map((g) => <TableRow key={g.id}><TableCell className="pl-3.5 tabular-nums">{day(g.at)}</TableCell><TableCell>{g.what}</TableCell><TableCell className="text-right tabular-nums">{num(g.coins).toLocaleString()}</TableCell><TableCell>{g.by ?? '—'}</TableCell><TableCell className="pr-3.5 tabular-nums">{g.until ? day(g.until) : '—'}</TableCell></TableRow>)}</TableBody>
-          </Table>
-        )}
-      </Group>
-    </section>
-    <div className="pt-4"><Legacy>
-      {live && <UnitCluster me={me} unit={r} />}
-      <ProjectAllocs r={r} rows={data.allocs} setAct={setAct} hideEmpty />
-      <ProjectAssets r={r} rows={data.assets} inUnit />
-      {data.resreqs.length > 0 && <ResReqList rows={[...data.resreqs].sort((a, b) => b.created_at.localeCompare(a.created_at))} sub={t('本研究单元的申领记录')} />}
-    </Legacy></div>
-    <Spend r={r} me={me} exec={data.uexec} reqs={data.reqs} onChange={reload} />
-  </div>;
+  // 双周表：登记日、本人能登时才有登记表；不能登的打开旧链接只到「稿子」
+  const fill = report && !!bw?.can_fill && !!bw.open;
+  const closeReport = () => { setReport(false); if (tab === 'biweekly') navTo(href('history'), true); };
 
   return (
-    <div className="mx-auto max-w-[880px] pb-6">
-      {head}
-      <div role="tabpanel" aria-label={SEGS.find(([k]) => k === seg)?.[1]}>
-        {seg === 'now' ? overview : seg === 'history' ? iterate : seg === 'outcome' ? outcome : seg === 'resource' ? resource : <UnitBadgesSlot unitId={r.id} />}
-      </div>
+    <PageScope value={setPage}>
+      <SplitView items={items} value={atDir ? null : at} label={t('研究单元的目录')} top={<>{banner}<div className="[&>section>div:first-child]:mt-0"><CurrentDraft {...draft} /></div></>}>
+        {at === 'history' && <DraftPane d={draft} base={href('history')} item={item} reps={reps} queries={data.queries} notes={data.notes} act={setAct} />}
+        {at === 'outcome' && <OutcomePane me={me} unit={r} snaps={data.snaps} arr={live && (lead || onPost(me))} base={href('outcome')} item={item} setAct={setAct} listBack={{ label: t('投稿和成果'), href: href('outcome') }} />}
+        {at === 'resource' && <ResourcePane me={me} unit={r} live={live} base={href('resource')} item={item} spends={lead || onPost(me)} cgrants={data.cgrants} agrants={data.agrants} allocs={data.allocs} assets={data.assets} resreqs={data.resreqs}
+          exec={data.uexec} reqs={lead || onPost(me) ? data.reqs : []} setAct={setAct} onChange={reload} />}
+        {at === 'roster' && <MembersPane r={r} me={me} all={data.members} shares={data.shares} />}
+        {at === 'basics' && <BasicsPane unit={r} me={me} onChange={reload} setAct={setAct} rename={rename} banner={banner} />}
+      </SplitView>
       {snapFor && <Legacy><SnapshotDialog unit={r} cur={snapFor.s} uploaded={uploaded(snapFor.s)} history={snaps} roster={roster()} me={me} period={per} onClose={() => setSnapFor(null)} onDone={reload} /></Legacy>}
-      {act && <ActDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.submitLabel} danger={act.danger} extra={act.extra} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
-    </div>
+      {fill && <FormSheet open onClose={closeReport} title={t('双周表')} description={t('只在每期第一天登记，当天 24:00 截止，不补登。')} detent="full" wide>
+        <Legacy><ReportForm key={`${r.id}-${day(bw.period_start)}`} unit={bw} period={day(bw.period_start)} cur={reps.find((x) => day(x.period_start) === day(bw.period_start))} last={reps.find((x) => day(x.period_start) < day(bw.period_start))}
+          link={aldineLinkOf(data.snaps, data.spdf, data.members, bw, day(bw.period_start), me.id, r.aldine_main)} onSaved={() => { reload(); closeReport(); }} /></Legacy></FormSheet>}
+      <ActHost act={act} onClose={() => setAct(null)} onDone={reload} />
+    </PageScope>
   );
 }
 
-// /unit/mine[/<分段>]：本人的研究单元。按本人能登记双周表的研究单元（负责人或名单里的人、进行中）：
-// 一个的直接进它的主页（分段照带）；多个的到研究目录「我参与的」；一个也没有的到研究纵览
+// /unit/mine[/<一项>]：本人的研究单元。按本人能登记双周表的研究单元（负责人或名单里的人、进行中）：
+// 一个的直接进它的主页（这一项照带）；多个的到研究目录「我参与的」；一个也没有的到研究纵览
 export function NativeUnitMine({ tab }: { me: Me; tab: string }) {
   const { data, error } = useViews<{ bw: BiweeklyStatus[] }>({ bw: ['biweekly_status'] });
   const mine = data ? data.bw.filter((s) => s.can_fill) : null;

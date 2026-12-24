@@ -1,3 +1,4 @@
+import { bjDate } from './bjdate';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {SearchSelect} from './SearchSelect';
 import type { ReqStatus } from './api';
@@ -6,7 +7,7 @@ import { t, LOCALE } from './i18n';
 export const num = (v: string | number | null | undefined) => Number(v ?? 0);
 export const money = (v: string | number | null | undefined) =>
   num(v).toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-export const day = (v: string | null | undefined) => (v ? v.slice(0, 10) : '—');
+export const day = (v: string | null | undefined) => (v ? bjDate(v) : '—');
 export const pct = (a: number, b: number) => (b > 0 ? `${((a / b) * 100).toFixed(1)}%` : '—');
 // 站内锚点（#/guide/glossary、#/iterate/submit 等）：页面渲染完后滚到那一节并短暂高亮。
 // 首次打开时字体、内容还在加载，布局会变，也可能被路由切换时的「回到顶部」盖掉，所以渲染后、字体加载完、页面加载完和稍后几次都再对一下；
@@ -52,11 +53,12 @@ export function lineQNow(y: number, d: string): number {
 // 基础角色只有三种。负责人不是基础角色：通过立项的成员就是其课题的负责人。leader 是历史上的取值，一律按成员显示
 export const ROLE: Record<string, string> = { finance: t('财务岗'), director: t('中心负责人'), leader: t('成员'), member: t('成员') };
 export const ROLE_OPTIONS: [string, string][] = [['member', t('成员')], ['finance', t('财务岗')], ['director', t('中心负责人')]];
-// 人员身份只管一件事：公共设备给博士后、博士、硕士和研究助理个人申领
+// 学校身份
 export const PERSON: Record<string, string> = { teacher: t('教师'), postdoc: t('博士后'), phd: t('博士'), master: t('硕士'), ra: t('研究助理'), ri: t('研究实习生'), visitor: t('访问学生') };
 // 页面上的按钮和入口跟着权限点走；真正的检查在数据库里
 export const can = (me: { perms?: string[] }, ...codes: string[]) => codes.some((c) => me.perms?.includes(c));
-export const canPublic = (k?: string | null) => k === 'postdoc' || k === 'phd' || k === 'master' || k === 'ra';
+// 今天能不能领公共设备由库里按参与方式算好（0738），这里只有说法：线下的人才能领
+export const DEVICE_OFF: Record<string, string> = { blank: t('先填参与方式'), online: t('现在只在线上'), left: t('已离开') };
 export const FUND_KIND: Record<string, string> = { vertical: t('纵向'), fiscal: t('财政'), horizontal: t('横向') };
 // 一张经费卡当年可用的总数（下达数连同上年结转）。填了下达数的取所填的数，没填的取明细合计；后台视图已按此给出 cur
 export const cardTotal = (c: { cur: string }) => Number(c.cur);

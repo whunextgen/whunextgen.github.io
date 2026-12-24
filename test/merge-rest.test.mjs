@@ -101,7 +101,7 @@ assert.deepEqual(Object.keys(nav.ITEMS), ['requests', 'resource', 'funds', 'staf
 assert.deepEqual(Object.values(nav.ITEMS), ['单据', '库', '项目', '工资', '任务', '设置', '反馈']); n++;
 const ALL = {
   requests: ['申请', '备用金', '入账', '咨询'], resource: ['申领', '集群', 'API', '调配', '盘点'], funds: ['项目', '经费卡', '校准', '结清'],
-  staff: ['工资表', '人员经费'], tasks: ['任务', '群通知记录', '轮转', '主线', '面谈'], admin: ['权限', '采购与报销要求', '历史数据', '投票结果', '规则参数', '审计'], feedback: ['反馈', '轮转', '版本'],
+  staff: ['工资表', '人员经费'], tasks: ['任务', '群通知记录', '轮转', '主线', '面谈'], admin: ['权限', '采购与报销要求', '历史数据', '投票结果', '规则参数', '招聘', '人员', '审计'], feedback: ['反馈', '轮转', '版本'],
 };
 for (const [item, labels] of Object.entries(ALL)) { assert.deepEqual(tabs('中心负责人', item), labels, `中心负责人看得到「${nav.ITEMS[item]}」的全部栏`); n++; }
 for (const [route, want] of [['/requests', ['requests', '', '']], ['/requests/new', ['requests', '', 'new']], ['/requests/pending', ['requests', '', 'pending']], ['/requests/petty', ['requests', 'petty', '']], ['/requests/ask', ['requests', 'ask', '']],
@@ -115,13 +115,13 @@ for (const [args, href] of [[['requests'], '#/requests'], [['requests', 'petty']
 // ---------- 二、按角色的项和栏 ----------
 const bar = (k) => Object.fromEntries(groups(k).map((g) => [g.key, g.pages.map(([, l]) => l)]));
 const EXPECT = {
-  成员:     { finance: [], center: ['联席会议', '考核', '课程', '任务'], system: ['智能体接入', '反馈'] },
-  课题负责人: { finance: ['单据', '库'], center: ['联席会议', '考核', '课程', '任务'], system: ['智能体接入', '反馈'] },
-  财务岗:   { finance: ['年度预算', '单据', '库', '项目', '工资', '代币'], system: ['人员档案', '设置', '智能体接入', '反馈'] },
-  中心负责人: { finance: ['年度预算', '单据', '库', '项目', '工资', '代币'], system: ['人员档案', '设置', '智能体接入', '反馈'] },
-  助理:     { finance: ['年度预算'], system: ['智能体接入', '反馈'] },
-  资源管理员: { finance: ['库'], system: ['智能体接入', '反馈'] },
-  人事岗:   { finance: ['工资'], system: ['人员档案', '智能体接入', '反馈'] },
+  成员:     { finance: [], center: ['决定', '考核', '任务'], system: ['智能体', '反馈'] },
+  课题负责人: { finance: ['单据', '库'], center: ['决定', '考核', '任务'], system: ['智能体', '反馈'] },
+  财务岗:   { finance: ['年度预算', '单据', '库', '项目', '工资', '代币'], system: ['设置', '智能体', '反馈'] },
+  中心负责人: { finance: ['年度预算', '单据', '库', '项目', '工资', '代币'], system: ['设置', '智能体', '反馈'] },
+  助理:     { finance: ['年度预算'], system: ['智能体', '反馈'] },
+  资源管理员: { finance: ['库'], system: ['智能体', '反馈'] },
+  人事岗:   { finance: ['工资'], system: ['设置', '智能体', '反馈'] },
 };
 for (const [k, want] of Object.entries(EXPECT)) for (const [g, labels] of Object.entries(want)) {
   // 财务岗的代币按 budget.issue / budget.approve，跟着数据库
@@ -129,16 +129,16 @@ for (const [k, want] of Object.entries(EXPECT)) for (const [g, labels] of Object
   assert.deepEqual(got, labels, `${k}：「${g}」一组边栏`); n++;
 }
 const TABS = {
-  成员:     { requests: ['咨询'], resource: [], funds: [], staff: [], tasks: ['任务', '轮转', '主线', '面谈'], admin: ['历史数据', '投票结果', '规则参数'], feedback: ['反馈', '轮转', '版本'] },
-  课题负责人: { requests: ['申请', '备用金', '咨询'], resource: ['申领'], funds: [], staff: [], tasks: ['任务', '轮转', '主线', '面谈'], admin: ['历史数据', '投票结果', '规则参数'], feedback: ['反馈', '轮转', '版本'] },
+  成员:     { requests: ['咨询'], resource: [], funds: [], staff: [], tasks: ['任务', '主线', '面谈'], admin: ['历史数据', '投票结果', '规则参数'], feedback: ['反馈', '轮转', '版本'] },
+  课题负责人: { requests: ['申请', '备用金', '咨询'], resource: ['申领'], funds: [], staff: [], tasks: ['任务', '主线', '面谈'], admin: ['历史数据', '投票结果', '规则参数'], feedback: ['反馈', '轮转', '版本'] },
   财务岗:   { ...ALL, tasks: ['任务', '轮转', '主线', '面谈'] }, 中心负责人: ALL,
-  助理:     { requests: ['咨询'], resource: [], funds: [], staff: [], tasks: ['任务', '轮转', '主线', '面谈'], admin: ['历史数据', '投票结果', '规则参数'], feedback: ['反馈', '轮转', '版本'] },
-  资源管理员: { requests: ['咨询'], resource: ['集群', 'API', '调配', '盘点'], funds: [], staff: [], tasks: ['任务', '轮转', '主线', '面谈'], admin: ['历史数据', '投票结果', '规则参数'], feedback: ['反馈', '轮转', '版本'] },
-  人事岗:   { requests: ['咨询'], resource: [], funds: [], staff: ['人员经费'], tasks: ['任务', '轮转', '主线', '面谈'], admin: ['历史数据', '投票结果', '规则参数'], feedback: ['反馈', '轮转', '版本'] },
+  助理:     { requests: ['咨询'], resource: [], funds: [], staff: [], tasks: ['任务', '主线', '面谈'], admin: ['历史数据', '投票结果', '规则参数'], feedback: ['反馈', '轮转', '版本'] },
+  资源管理员: { requests: ['咨询'], resource: ['集群', 'API', '调配', '盘点'], funds: [], staff: [], tasks: ['任务', '主线', '面谈'], admin: ['历史数据', '投票结果', '规则参数'], feedback: ['反馈', '轮转', '版本'] },
+  人事岗:   { requests: ['咨询'], resource: [], funds: [], staff: ['人员经费'], tasks: ['任务', '轮转', '主线', '面谈'], admin: ['历史数据', '投票结果', '规则参数', '招聘', '人员'], feedback: ['反馈', '轮转', '版本'] },
 };
 for (const [k, want] of Object.entries(TABS)) for (const [item, labels] of Object.entries(want)) {
   let got = tabs(k, item);
-  if (k === '财务岗' && item === 'admin') got = got.filter((l) => l !== '权限' || has(k, 'read.admin') || has(k, 'card.manage'));
+  if (k === '财务岗' && item === 'admin') got = got.filter((l) => !['招聘', '人员'].includes(l)).filter((l) => l !== '权限' || has(k, 'read.admin') || has(k, 'card.manage'));
   assert.deepEqual(got, k === '财务岗' && item === 'admin' ? ALL.admin.filter((l) => got.includes(l)) : labels, `${k}：「${nav.ITEMS[item]}」的栏`); n++;
 }
 // 原来那一页的可见性：支出申请、备用金、申领给能用经费的人（财务岗、在课题里的人）；集群、API、调配、盘点给 read.resource；
@@ -269,9 +269,9 @@ for (const k of Object.keys(ME)) {
     // 资源汇总撤掉（改版第三块，12-16），跳到库页；不在课题里、也不管资源的人本来就没有库
     if (to === '/s-res' && !reach.has('/resource')) continue;
     const target = movedRoute(to) ?? nav.wageRoute(to, ME[k]) ?? to;
-    // 人事一组（#253）：旧页跳到新的一项，看那一项有没有入口（test/hr-merge.test.mjs 核对栏的可见性）
-    const h = nav.hrRoute(target);
-    if (h) { assert.ok(reach.has(`/${h.item}`), `${k}：${to} 跳到 #${target}，但「${nav.HR_ITEMS[h.item]}」没有入口`); n++; continue; }
+    // 人员（12-23）：旧页跳到名单、招聘；看不到名单的人由名单页转到本人的一页（test/hr-merge.test.mjs 核对栏的可见性）
+    const h = nav.peopleRoute(target);
+    if (h) { assert.ok(reach.has(`/${h.page}`) || reach.has('/people/me'), `${k}：${to} 跳到 #${target}，没有入口`); n++; continue; }
     const r = nav.itemRoute(target);
     if (!r) { assert.ok(reach.has(target), `${k}：${to} 丢了入口`); n++; continue; }
     assert.ok(reach.has(`/${r.item}`), `${k}：${to} 跳到 #${target}，但「${nav.ITEMS[r.item]}」没有入口`); n++;
@@ -286,7 +286,7 @@ const code = (f) => readFileSync(f, 'utf8').split('\n').filter((l) => !/^\s*\/\/
 // 组内宣传的代码不动（第 4 步约定），那里的「群通知记录」链接靠旧地址跳转
 const FROZEN = ['web/src/pages/Promotion.tsx'];
 // 链接是引号里的地址（使用指南正文里说明旧地址会跳转的文字不算）
-const OLD_LINK = /["'`]#\/(petty(?!\/)|ask|cluster|api|pool|stock|cards|ledger|settle|procure|group-notice|rules|history|routes|palette|naming|hr\/(?:talent|recruit|calendar|onboarding|people|exit)|recruit)\b/;
+const OLD_LINK = /["'`]#\/(petty(?!\/)|ask|cluster|api|pool|stock|cards|ledger|settle|procure|group-notice|rules|history|routes|palette|naming|hr\/(?:talent|recruit|calendar|onboarding|people|exit)|hire|onboard|assess|exit|arrange)\b/;
 for (const f of [...walk('web/src'), 'worker/src/index.ts'].filter((f) => !FROZEN.includes(f))) {
   assert.ok(!OLD_LINK.test(code(f)), `${f} 还有指向旧地址的链接：${code(f).match(OLD_LINK)?.[0]}`); n++;
 }
@@ -302,8 +302,7 @@ assert.ok(/'\/requests'\]/.test(rules) && /'\/resource'\]/.test(rules) && /'\/ta
 for (const [hash, want] of [['#/requests/petty', '#/petty'], ['#/resource/cluster', '#/cluster'], ['#/resource/stock', '#/stock'], ['#/funds/cards', '#/cards'], ['#/requests/school/procure', '#/procure'], ['#/requests/school', '#/school'], ['#/staff/salary', '#/salary'],
   ['#/tasks/notice', '#/group-notice'], ['#/admin/rules', '#/rules'], ['#/admin/history', '#/history'], ['#/admin/polls', '#/palette'], ['#/feedback/routes', '#/routes'],
   ['#/requests', '#/requests'], ['#/requests/new', '#/requests/new'], [`#/tasks/${ID}`, `#/tasks/${ID}`], ['#/research/select', '#/research/select'], ['#/', '#/'],
-  // 人事一组（#253）：栏里提的反馈记回原来那一页的地址
-  ['#/hire', '#/hr/talent'], ['#/hire/interview', '#/hr/recruit'], ['#/hire/calendar', '#/hr/calendar'], ['#/hire/candidate', '#/recruit'], ['#/onboard', '#/hr/onboarding'], ['#/assess', '#/hr/people'], ['#/exit', '#/hr/exit']]) {
+  ['#/people', '#/people'], ['#/recruit', '#/recruit']]) {
   assert.equal(nav.feedbackPage(hash), want, `反馈记的页面 ${hash} → ${want}`); n++;
 }
 // NAS 版前端地址在路径上，旧写法的 location.hash 换成 bridge.ts 的 routeHash()（有 #/ 的照旧取 #/）
