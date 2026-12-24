@@ -128,14 +128,14 @@ eq((await h.as(BOSS, 'select school_role from api.hr_people where id=$1', [perso
 // 访问的博士：原来不算博士，仍不算
 await school(6, '2027-02-01', '某某大学', 'phd'); await h.as(BOSS, "select person_term_set($1,'2027-02-01',null,null,true,null)", [person(6)]);
 eq(await role(6), [null, 'visitor']); eq((await h.one('select is_thesis_student($1) v', [acct(6)])).v, false);
-// 系统设置里改类别：已有学校身份的换一段，单位沿用；ra、ri 不能盖掉博士；没有段的照旧
+// 系统设置里改类别：由 0726 折进学校身份那一段，两处始终一致，单位沿用
 const KIND = 'select set_user_kind($1,$2)';
 await h.as(BOSS, KIND, [acct(3), 'postdoc']); eq(await role(3), ['postdoc', 'postdoc']);
 eq((await h.one("select org, role, campus from person_at($1,'2027-02-20')", [person(3)])), { org: '某某大学', role: 'postdoc', campus: 'out' });
 eq((await h.one("select role from person_at($1,'2027-02-19')", [person(3)])).role, 'phd', '前一段留着');
-await h.no(/类别由它们得出/, BOSS, KIND, [acct(3), 'ri']); await h.no(/类别由它们得出/, BOSS, KIND, [acct(6), 'phd']);
-await h.as(BOSS, KIND, [acct(4), 'ri']); eq(await role(4), [null, 'ri']);
-await h.as(BOSS, KIND, [acct(1), 'phd']); eq(await role(1), ['phd', 'phd']); eq((await h.one('select count(*)::int c from person_school where person_id=$1', [person(1)])).c, 0);
+await h.as(BOSS, KIND, [acct(3), 'ri']); eq(await role(3), [null, 'ri']);
+eq((await h.one("select campus from person_at($1,'2027-02-20')", [person(3)])).campus, 'out', '改类别不动单位');
+await h.as(BOSS, KIND, [acct(4), 'phd']); eq(await role(4), ['phd', 'phd']);
 
 // ---------- 四、网页 ----------
 for (const f of ['web/src/native/finance/Salary.tsx', 'web/src/pages/Salary.tsx']) {

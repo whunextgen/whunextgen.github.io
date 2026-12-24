@@ -120,7 +120,7 @@ assert.ok(await one("select 1 from hr_calendar_job where application_id=$1 and r
 const PX = (await one('select id from person where user_id=$1', [U])).id;
 await as(D, () => q("select set_rank($1,'researcher','虚构考核结论')", [PX]));
 assert.ok(await one("select 1 from object_event where obj_kind='person' and obj_id=$1 and event='rank_changed' and to_state='researcher'", [PX])); n++;
-assert.ok((await msgs(F)).some((m) => /身份变动：虚构单元负责人.*请核对工资职级/.test(m)), '私信编工资表的人'); n++;
+assert.ok((await msgs(F)).some((m) => /级别变动：虚构单元负责人.*请核对工资职级/.test(m)), '私信编工资表的人'); n++;
 assert.ok((await q("select 1 from my_todo_all where user_id=$1 and kind='rank_pay' and obj_id=$2", [F, PX])).length === 1, '待办：核对工资职级'); n++;
 const g = (await as(F, () => one("select save_pay_grade(null,'research','九级',100,true) v"))).v;
 await as(F, () => q('select set_person_grade($1,$2)', [PX, g]));

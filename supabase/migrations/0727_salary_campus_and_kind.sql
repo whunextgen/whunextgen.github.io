@@ -4,7 +4,6 @@
 --   二、工资表新加一行：校内外取那个月最后一天的学校身份；当月离开的取离开那天。月内换过身份的，以当月最后一天为准。
 --       没有登记单位的留空（待补），财务可以手选，只对这一行有效，沿用名单时不带到下个月。已有的行不改。
 --       校内外只记在工资条上，不影响金额、计入、提交、确认。
---   三、系统设置和名册导入改类别：已有学校身份的人改走换一段，免得两处对不上。
 --   不改的：名义币、主线任务下达、公共设备申领，里面用到研究助理、研究实习生，见 docs/zhengze-kind-uses-1223.md。
 -- 指南：已同步（「工资」一节）
 
@@ -67,42 +66,7 @@ select pg_temp.view_sub('api.selection_roster', 'p.kind = ''master''::text', 'pe
 select pg_temp.view_sub('api.me', 'AS has_salary', 'AS has_salary, user_role_now(app_user.id) AS school_role');
 select pg_temp.view_sub('api.hr_people', 'u.active AS account_active', 'u.active AS account_active, person_role_now(p.id) AS school_role');
 
--- ---------- 三、改类别的两个旧入口 ----------
-create or replace function person_school_now(p_person uuid) returns person_school language sql stable security definer set search_path = public as $$
-  select s from person_school s where s.person_id = p_person and s.voided_at is null and coalesce(s.start_on <= app_today(), true) and coalesce(s.end_on >= app_today(), true) $$;
-
--- 内部：没有学校身份的照旧写类别；有的，老师、博后、博士、硕士从今天起换一段，单位、院系、导师沿用
-create or replace function person_kind_put(p_person uuid, p_kind text) returns void language plpgsql security definer set search_path = public as $$
-declare p person; s person_school;
-begin
-  select * into p from person where id = p_person for update;
-  s := person_school_now(p_person);
-  if s.id is null then update person set kind = p_kind, updated_at = now() where id = p_person; return; end if;
-  if p.kind is not distinct from p_kind then return; end if;
-  if school_role4(p_kind) is not null then
-    perform person_span_put('school', p_person, app_today(), null, jsonb_build_object('org', s.org, 'dept', s.dept, 'role', p_kind, 'mentor', s.mentor));
-  elsif school_role4(s.role) is null and p_kind in ('ra','ri','external') and p.kind is distinct from 'visitor' then
-    update person set kind = p_kind, updated_at = now() where id = p_person;
-  end if;
-  if (select kind from person where id = p_person) is distinct from p_kind then
-    raise exception '「%」已登记学校身份或访问，类别由它们得出，请在「人员」里改', p.name;
-  end if;
-end $$;
-
-select pg_temp.fn_sub('set_user_kind(uuid,text)', 'begin
-  perform need_role', 'declare pid uuid;
-begin
-  perform need_role');
-select pg_temp.fn_sub('set_user_kind(uuid,text)', 'update person set kind = p_kind, updated_at = now() where user_id = p_user;
-  if not found then', 'select id into pid from person where user_id = p_user;
-  if pid is not null then perform person_kind_put(pid, p_kind); else');
-select pg_temp.fn_sub('hr_roster_apply(text,jsonb,text)', 'kind = item->>''kind'',', 'kind = case when (person_school_now(pid)).id is null then item->>''kind'' else kind end,');
-select pg_temp.fn_sub('hr_roster_apply(text,jsonb,text)', '    perform status_ctx(null);
-', '    perform status_ctx(null);
-    if (person_school_now(pid)).id is not null then perform person_kind_put(pid, item->>''kind''); end if;
-');
-
--- ---------- 四、工资表的校内外 ----------
+-- ---------- 三、工资表的校内外 ----------
 -- 内部：那个月按学校身份是校内还是校外，单位没登记为空
 create or replace function salary_campus_at(p_person uuid, p_month date) returns text language sql stable security definer set search_path = public as $$
   select a.campus from person p, lateral person_at(p.id, case when p.left_on >= p_month then least(p.left_on, (p_month + interval '1 month - 1 day')::date) else (p_month + interval '1 month - 1 day')::date end) a
@@ -147,8 +111,16 @@ select pg_temp.view_sub('api.salary_line', 'b.bonuses
         END AS campus_due
 ');
 
+-- ---------- 四、财务看到的说法 ----------
+-- Intern 到 Director 叫级别，老师、博士、硕士等叫学校身份
+select pg_temp.fn_sub('b_on_rank_changed(object_event)', '身份变动：', '级别变动：');
+select pg_temp.fn_sub('ack_rank_pay(uuid)', '这条身份变动已核对过', '这条级别变动已核对过');
+select pg_temp.view_sub('todo_src_b_rank_pay', '身份变为', '级别变为');
+select pg_temp.fn_sub('j_person_payroll(object_event)', '人员类别有变动', '学校身份有变动');
+select pg_temp.fn_sub('save_resource_request(uuid,text,uuid,uuid,numeric,date,text,text,boolean,uuid)', '身份尚未登记的，请先由财务岗登记', '学校身份尚未登记的，请先由财务岗登记');
+
 do $$ declare f text; r text; begin
-  foreach f in array array['person_school_now(uuid)','person_kind_put(uuid,text)','salary_campus_at(uuid,date)','salary_campus_pick(uuid,date,text)'] loop
+  foreach f in array array['salary_campus_at(uuid,date)','salary_campus_pick(uuid,date,text)'] loop
     execute format('revoke all on function %s from public', f);
     foreach r in array array['anon','authenticated','app_api'] loop if exists (select 1 from pg_roles where rolname = r) then execute format('revoke all on function %s from %I', f, r); end if; end loop;
   end loop;

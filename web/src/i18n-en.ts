@@ -10482,4 +10482,6 @@ export const EN: Record<string, string> = {
   "待补": "Missing",
   "名单由你手动选定。勾选「沿用上一张工资表的名单」会把上一张里仍在岗的人带过来，金额按各人当前职级重新取，校内外按这个月的学校身份带出。": "You choose the list yourself. Tick “Reuse the last payroll's list” to carry over everyone still active; amounts follow each person's current grade, and on/off campus follows this month's affiliation.",
   "校内外不用勾选：按那个月最后一天的学校身份带出，当月离开的按离开那天。还没有登记单位的显示「待补」，点它手选，只对这一行有效。过去月份不改。": "On or off campus is filled in from the person's affiliation on the last day of that month, or on the day they left if they left that month. People with no affiliation on record show “Missing”: click it to choose, for that row only. Past months are not changed.",
+  "下达给哪些人": "Assign to",
+  "学校身份与账号": "University role and account",
 };
