@@ -14,10 +14,12 @@ import { LEAVE_KIND, askLeaveAct, cancelLeaveAct, registerAct, runLeaveAct } fro
 import { tj, useRead, type Handover, type Leave, type PersonCard } from './data';
 
 interface Exit { id: string; person_id: string; person_name: string; effective_on: string; state: string; handover_to: string | null; handover_to_name: string | null; internal_note: string | null; revision: number }
-interface Item { title: string; href?: string | null; kind?: 'action' | 'aldine' | 'handover'; id?: string; can?: boolean; who?: string; who_id?: string }
+interface Item { title: string; href?: string | null; kind?: 'action' | 'aldine' | 'handover'; id?: string; can?: boolean; by?: string; who?: string; who_id?: string }
 interface Row9 { key: string; label: string; state: 'now' | 'open' | 'done' | 'none'; text: string | null; end_on: string | null; items: Item[] }
 interface Check { left: boolean | null; open: number | null; rows: Row9[] }
 interface Rest { id: string; person_id: string; person_name: string; title: string; status: string; note: string | null; can_do: boolean }
+// 这一件找谁办：写现在有权办的人的姓名；一个都没有的由中心负责人收回；程序自己办的写明
+const byWhom = (by: string | undefined, key: string) => (by ? t('由{0}办', { 0: by }) : by === '' ? t('现在没有人能办，由中心负责人收回') : key === 'account' && t('由系统自动办'));
 const act2 = (id: string | null, action: string, payload: unknown) => rpc('hr_action', { kind: 'handover', id, action, payload, revision: 0 });
 const line = 'flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 border-b border-[var(--zz-sep)] px-3.5 py-2.5 last:border-b-0';
 
@@ -55,7 +57,7 @@ export function LeavePane({ me, card, can, why, setAct, reload, back }: { me: Me
 function Wrap({ me, data, leave: x, hr, rest, users, setAct, reload, close }: { me: Me; data: Check; leave: Leave; hr: boolean; rest: Rest[]; users: [string, string][]; setAct: (a: ListAct) => void; reload: () => void; close?: () => void }) {
   const [show, setShow] = useState(false);
   const live = x.state !== 'completed' && x.state !== 'cancelled' && x.state !== 'rejected', rows = data.rows.filter((r) => r.state !== 'none');
-  const items = rows.filter((r) => r.state === 'open' || (r.key === 'own' && r.state === 'now')).flatMap((r) => (r.items.length ? r.items : [{ title: t(r.text ?? r.label) }]).map((i) => ({ ...i, label: [t(r.label), i.kind && i.kind !== 'handover' && !i.can && (r.key === 'own' ? t('由管设备的人收回') : t('由管账号的人收回'))].filter(Boolean).join(' · ') })));
+  const items = rows.filter((r) => r.state === 'open' || (r.key === 'own' && r.state === 'now')).flatMap((r) => (r.items.length ? r.items : [{ title: t(r.text ?? r.label) }]).map((i) => ({ ...i, label: [t(r.label), i.kind !== 'handover' && !i.can && byWhom(i.by, r.key)].filter(Boolean).join(' · ') })));
   const auto = data.left ? [] : rows.filter((r) => r.key !== 'own');
   const done = data.left ? rows.filter((r) => r.state === 'done') : [], ends = rest.filter((r) => r.status !== 'pending'), hand = x.handover.filter((h) => h.done);
   const count = (data.left ? done.length : 0) + ends.length + hand.length;
@@ -65,10 +67,10 @@ function Wrap({ me, data, leave: x, hr, rest, users, setAct, reload, close }: { 
     {(live || items.length > 0) && <><SectionHead note={data.left && items.length ? t('还差 {n} 样', { n: items.length }) : undefined} actions={plus && <Btn onClick={() => setAct(add)}>{t('加一项交接')}</Btn>}>{t('还没收的')}</SectionHead>
       {items.length + auto.length === 0 ? <Blank action={close && <Btn onClick={close}>{t('办结')}</Btn>}>{t('都收干净了。')}</Blank> : <Group>
         {items.map((i, k) => <Line key={i.id ?? k} item={i} label={i.label} me={me} hr={hr && live} users={users} setAct={setAct} reload={reload} />)}
-        {auto.map((r) => <div key={r.key} className={line}><Text label={t(r.label)}>{r.text ? t(r.text) : r.items.map((i) => i.title).join(t('、'))}</Text><span className="text-sub text-muted-foreground">{t('到日子自动办')}</span></div>)}</Group>}</>}
+        {auto.map((r) => <div key={r.key} className={line}><Text label={t(r.label)}>{r.text ? tj(r.text) : r.items.map((i) => i.title).join(t('、'))}</Text><span className="text-sub text-muted-foreground">{t('到日子自动办')}</span></div>)}</Group>}</>}
     {count > 0 && <><SectionHead note={t('{n} 项', { n: count })} actions={<Btn onClick={() => setShow(!show)}>{show ? t('收起') : t('展开')}</Btn>}>{t('已收的')}</SectionHead>
       {show && <Group>
-        {done.map((r) => <div key={r.key} className={line}><Text label={t(r.label)}>{r.text && t(r.text)}</Text>{r.end_on && <span className="text-sub text-muted-foreground">{t('止于 {0}', { 0: day(r.end_on) })}</span>}</div>)}
+        {done.map((r) => <div key={r.key} className={line}><Text label={t(r.label)}>{r.text && tj(r.text)}</Text>{r.end_on && <span className="text-sub text-muted-foreground">{t('止于 {0}', { 0: day(r.end_on) })}</span>}</div>)}
         {ends.map((r) => <div key={r.id} className={line}><Text label={[r.status === 'skipped' ? t('不必办') : t('已收回'), r.note].filter(Boolean).join(' · ')}>{r.title}</Text></div>)}
         {hand.map((h) => <div key={h.id} className={line}><Text label={[h.assignee && t('{0} 接手', { 0: h.assignee }), h.note].filter(Boolean).join(' · ')}>{h.title}</Text></div>)}</Group>}</>}
   </>;

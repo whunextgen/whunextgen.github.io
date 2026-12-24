@@ -96,6 +96,14 @@ eq((await one('select active from app_user where id=$1', [PU])).active, false);
 r = await nine(HR, p.id);
 eq([r.school.state, r.mode.state, r.term.state, r.rank.state, r.post.state], ['done', 'done', 'done', 'done', 'done']);
 eq([r.account.state, r.own.state], ['open', 'open']);
+// 每一件写现在办得了的人；一个都没有的写空，由中心负责人收，他确实办得了
+const by = (rows, re) => [...rows.account.items, ...rows.own.items].find((x) => re.test(x.title));
+eq([by(r, /虚构显示器/).by, by(r, /作废他发给智能体/).by], ['', ''], '没有财务岗时没有别人能办');
+const FN = await user('己财务', 'finance');
+r = await nine(HR, p.id);
+eq([by(r, /虚构显示器/).by, by(r, /作废他发给智能体/).by], ['己财务', ''], '设备由财务岗收；智能体令牌只有中心负责人能收');
+const byD = await nine(D, p.id);
+ok([...byD.account.items, ...byD.own.items].filter((x) => x.kind === 'action' || x.kind === 'aldine').every((x) => x.can === true), '中心负责人每一件都能点');
 eq((await one("select count(*)::int c from salary_line")).c, out0, '工资表不动');
 const ex = async () => one('select * from hr_exit where person_id=$1 order by created_at desc limit 1', [p.id]);
 const verify = async () => as(HR, "select hr_action('exit',$1,'verify','{}',$2)", [(await ex()).id, (await ex()).revision]);
