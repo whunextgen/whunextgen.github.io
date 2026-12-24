@@ -10,10 +10,11 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { Legacy } from '@/components/legacy';
 import { openAttachment, uploadAttachment } from '../../pages/hr/MailSettings';
 import { CollectionLinkDialog } from '../../pages/hr/CollectionLinkDialog';
+import { Button } from '@/components/ui/button';
 import { Loading, notify } from '../kit';
 import { Group, GroupRow, Note } from '../group';
 import { ActHost, Primary, type ListAct } from '../list';
-import { Blank, Btn, Facts, MenuButton, PageScope, PaneHead, SectionHead, SplitView, type MenuAct, type PageInfo, type PaneItem } from '../split';
+import { Blank, Btn, Facts, PageScope, PaneHead, SectionHead, SplitView, type MenuAct, type PageInfo, type PaneItem } from '../split';
 import { againAct, decideAct, recallAct, rejectAct, submitAct, withdrawnAct } from './candActs';
 import { bothTimes, type Place } from '../../localTime';
 import { joinFields, planText, termText, type JoinPlan } from './joinPlan';
@@ -49,27 +50,29 @@ function Candidate({ me, hrNav, id, pane }: { me: Me; hrNav: HrNav; id: string; 
   // 现在该办的一件：待决定的由中心负责人定；面试通过的、不用面试的送决定
   const primary = !c || !card ? undefined : can('decide_center') && card.decision ? { label: t('录用'), run: () => setAct(decideAct(card.decision!.id, c, true)) }
     : can('submit_candidate') ? { label: t('送决定'), run: submit } : undefined;
+  // 不录用：送审以后由中心负责人定，送审以前由管招聘的人定；都在工具栏里，主操作旁边
+  const no = !c || !card ? undefined : can('decide_center') && card.decision ? decideAct(card.decision.id, c, false) : can('不录用') ? rejectAct(c) : undefined;
   useToolbar({ title: c ? (mobile && !atList ? page?.title ?? c.name : c.name) : t('面试'), back: mobile && !atList && c ? { label: c.name, href: candHref(key) } : c ? { label: t('招聘'), href: candHref() } : { label: t('我的面试'), href: '#/recruit/mine' },
-    status: c ? [t(c.apply_kind), t(c.status_label)].join(' · ') : undefined, primary: primary ? <Primary onClick={primary.run}>{primary.label}</Primary> : undefined }, [c?.name, c?.status_label, primary?.label, mobile, atList, page?.title, !!c && !!talent, !!c && !!units.data, !!c && !!live]);
+    status: c ? [t(c.apply_kind), t(c.status_label)].join(' · ') : undefined, primary: primary || no ? <div className="flex items-center gap-2">{no && <Button type="button" variant="secondary" className="glass h-8 rounded-full px-4" onClick={() => setAct(no)}>{t('不录用')}</Button>}{primary && <Primary onClick={primary.run}>{primary.label}</Primary>}</div> : undefined }, [c?.name, c?.status_label, primary?.label, !!no, mobile, atList, page?.title, !!c && !!talent, !!c && !!units.data, !!c && !!live]);
   if (!card) return <Loading error={q.error} />;
   if (!c) return hrNav.recruit || pane === 'interview' ? <div className="mx-auto max-w-[880px] pt-4 pb-8"><InterviewWork me={me} id={id} alone /></div>
     : <div className="mx-auto max-w-[880px] pt-4"><Blank action={<Btn href="#/">{t('回首页')}</Btn>}>{card.note ?? t('没有这位申请人。')}</Blank></div>;
 
   const edit = can('save_candidate') ? () => setAct({ title: t('修改{0}的资料', { 0: c.name }), submitLabel: t('保存'), fields: [...candFields(c), { name: 'city', label: t('现居城市（约面试换算当地时间用）'), value: (c as JoinPlan).city ?? '', required: false }, ...(['hired', 'reject', 'withdrawn'].includes(c.status) ? [] : joinFields(c as JoinPlan))],
     run: (v) => rpc('save_candidate', candBody(c.id, v)).then(() => saveFill(c, v)).then(() => notify.ok(t('已保存'))) }) : undefined;
+  // 改结论的几样，放在「决定」一段
   const more = [
-    primary?.label !== t('送决定') && can('submit_candidate') && { label: t('不面试，直接送决定'), onClick: submit }, can('不录用') && { label: t('不录用'), onClick: () => setAct(rejectAct(c)) }, can('本人放弃') && { label: t('本人放弃'), onClick: () => setAct(withdrawnAct(c)) },
+    can('本人放弃') && { label: t('本人放弃'), onClick: () => setAct(withdrawnAct(c)) },
     can('withdraw_admission') && { label: t('撤回送审'), onClick: () => setAct(recallAct(c)) }, can('重新考虑') && { label: t('重新考虑'), onClick: () => setAct(againAct(c)) }].filter(Boolean) as MenuAct[];
   const items: PaneItem[] = [...(mobile ? [] : [{ key: 'home', label: TITLES[''], href: candHref(key) }]),
-    ...(full ? [{ key: 'interview', label: TITLES.interview, sub: live ? t(live.label) : card.interviews?.length ? t('已结束') : t('没有安排'), href: candHref(key, 'interview') }] : []),
+    ...(full ? [{ key: 'interview', label: TITLES.interview, sub: live ? undefined : card.interviews?.length ? t('已结束') : t('没有安排'), href: candHref(key, 'interview') }] : []),
     ...(hr ? [{ key: 'mail', label: TITLES.mail, sub: card.mails_total ? t('{n} 封', { n: card.mails_total }) : t('没有邮件'), href: candHref(key, 'mail') }] : []),
-    { key: 'decision', label: TITLES.decision, sub: t(c.status_label), href: candHref(key, 'decision') }];
+    { key: 'decision', label: TITLES.decision, href: candHref(key, 'decision') }];
   const back = mobile ? { label: c.name, href: candHref(key) } : undefined;
-  const actions = <>{edit && <Btn onClick={edit}>{t('修改资料')}</Btn>}{more.length > 0 && <MenuButton label={t('更多')} acts={more} />}</>;
   const about = <>
-    <PaneHead title={TITLES['']} actions={(edit || more.length > 0) && actions} />
+    <PaneHead title={TITLES['']} actions={edit && <Btn onClick={edit}>{t('修改资料')}</Btn>} />
     {!full && <Note className="mb-3" title={t('你推荐的人')}>{t('这里只有推荐内容和结果。')}</Note>}
-    <Facts rows={[[t('状态'), <Mark key="s" kind="candidate" status={c.status}>{t(c.status_label)}</Mark>], [t('申请岗位'), t(c.apply_kind)], [t('学校'), c.origin], [t('现居城市'), (c as JoinPlan).city], [t('学历'), c.edu && t(c.edu)], [t('毕业时间'), c.grad_time], [t('研究方向'), c.direction], [t('意向方向'), c.track && t(c.track)], [t('来源'), c.source],
+    <Facts rows={[[t('学校'), c.origin], [t('现居城市'), (c as JoinPlan).city], [t('学历'), c.edu && t(c.edu)], [t('毕业时间'), c.grad_time], [t('研究方向'), c.direction], [t('意向方向'), c.track && t(c.track)], [t('来源'), c.source],
       [t('邮箱'), c.email], [t('电话'), c.phone], [t('简历'), c.resume_link && <a className="text-brand hover:underline" href={c.resume_link} target="_blank" rel="noreferrer">{t('打开简历')}</a>], [t('简历分'), c.resume_score], [t('登记日期'), day(c.entered_on)], [t('发表与经历'), c.pubs]]} />
     {hr && <Files rows={card.files ?? []} />}
     <Screening card={card} />
@@ -82,7 +85,7 @@ function Candidate({ me, hrNav, id, pane }: { me: Me; hrNav: HrNav; id: string; 
         {pane === '' ? about
           : pane === 'interview' ? <><PaneHead title={TITLES.interview} back={back} /><Interviews me={me} card={card} name={c.name} talent={talent} setAct={setAct} setLink={setLink} reload={reload} hr={hr} /></>
           : pane === 'mail' ? <><PaneHead title={TITLES.mail} back={back} /><Mails card={card} files={ex.data?.files ?? []} setAct={setAct} /></>
-          : <><PaneHead title={TITLES.decision} back={back} actions={more.length > 0 && <MenuButton label={t('更多')} acts={more} />} /><Decision card={card} can={can} setAct={setAct} submit={submit} me={me} /></>}
+          : <><PaneHead title={TITLES.decision} back={back} actions={more.length > 0 && more.map((x) => <Btn key={x.label} onClick={x.onClick}>{x.label}</Btn>)} /><Decision card={card} can={can} setAct={setAct} submit={primary?.label !== t('送决定') && can('submit_candidate') ? submit : undefined} me={me} /></>}
       </SplitView>
       <ActHost act={act} onClose={() => setAct(null)} onDone={reload} />
       {link && <Legacy><CollectionLinkDialog link={link} onClose={() => setLink('')} /></Legacy>}
@@ -123,7 +126,7 @@ function Files({ rows }: { rows: CandFile[] }) {
   return <><SectionHead>{t('附件')}</SectionHead><Group>{rows.map((f) => <GroupRow key={f.id}><span className="min-w-0 flex-1 break-all">{f.filename}</span><span className="text-small text-muted-foreground tabular-nums">{Math.ceil(f.bytes / 1024)} KB</span><Btn onClick={() => { openAttachment(f.id).catch(notify.err); }}>{t('下载')}</Btn></GroupRow>)}</Group></>;
 }
 
-// 面试：先是结果和评分，再是办理（选时间、换面试官、收评分、二面），办理在 InterviewWork
+// 面试：在办的一场先写等谁、现在能办什么（InterviewWork），接着是时间、面试官和评分；结束的几场排在后面
 function Interviews({ me, card, name, talent, setAct, setLink, reload, hr }: { me: Me; card: CandCard; name: string; talent?: Talent; setAct: (a: ListAct) => void; setLink: (s: string) => void; reload: () => void; hr: boolean }) {
   const list = card.interviews ?? [], live = list.find((x) => !x.closed_at);
   const collect = (x: Talent) => rpc('hr_talent_collection', { id: x.id }).then((r) => { setLink(`${location.origin}/#/hr-form/${(r as { token: string }).token}`); reload(); });
@@ -133,11 +136,11 @@ function Interviews({ me, card, name, talent, setAct, setLink, reload, hr }: { m
     {hr && waiting && <Note className="mb-3" title={talent!.state === 'invitation_queued' ? t('邀约在排队发送。') : t('等本人选时间。选好后系统通知第一位面试官。')}><span className="mt-2 flex flex-wrap gap-2">
       <Btn onClick={() => setAct({ title: t('重新生成选时间的链接？'), submitLabel: t('重新生成'), hint: t('原来的链接马上失效，要把新链接再给本人一次。'), fields: [], run: () => collect(talent!) })}>{t('重新生成链接')}</Btn>
       {talent!.state === 'invitation_queued' && <Btn onClick={() => setAct({ title: t('取消这封邀约？'), submitLabel: t('取消邀约'), hint: t('链接作废，回到待处理。已在发送的取消不了。'), fields: [], run: () => rpc('hr_talent_action', { action: 'cancel_invitation', id: talent!.id, data: {}, revision: talent!.revision }) })}>{t('取消邀约')}</Btn>}</span></Note>}
-    {list.map((x) => <section key={x.id} className="mb-4"><Facts rows={[[t('进度'), x.closed_at && x.state !== 'rejected' ? t('已关闭') : t(x.label)], [t('方向'), x.direction], [t('经办'), x.owner], [t('面试官'), x.judges?.join(t('、'))], [t('一面'), bothTimes(x.first_at, far(x).first, when(x.first_at), null, '\n')], [t('二面'), bothTimes(x.second_at, far(x).second, when(x.second_at), null, '\n')], [t('二面协调'), x.second_by],
-      [t('结果'), x.result === 'pass' ? t('通过') : x.result === 'fail' ? t('未通过') : ''], [t('二面记录'), x.second_note]]} />
+    {list.map((x) => { const on = x.id === live?.id && hr && !waiting; const body = <><Facts className={on ? 'mt-4' : undefined} rows={[[t('结果'), x.result === 'pass' ? t('通过') : x.result === 'fail' ? t('未通过') : x.closed_at ? (x.state === 'rejected' ? t(x.label) : t('已关闭')) : ''], [t('一面'), bothTimes(x.first_at, far(x).first, when(x.first_at), null, '\n')], [t('二面'), bothTimes(x.second_at, far(x).second, when(x.second_at), null, '\n')],
+      [t('面试官'), x.judges?.join(t('、'))], [t('二面协调'), x.second_by], [t('方向'), x.direction], [t('经办'), x.owner], [t('二面记录'), x.second_note]]} />
       {!!x.scores?.length && <><SectionHead>{t('一面评分')}</SectionHead><Group>{x.scores.map((s, i) => <GroupRow key={i} className="items-start"><span className="min-w-0 flex-1"><span className="block text-body">{s.by}</span><span className="block text-small text-muted-foreground">{Object.entries(s.dimensions ?? {}).map(([k, v]) => `${t(k)} ${v}`).join(' · ')}</span>{s.reason && <span className="block text-sub whitespace-pre-wrap text-muted-foreground">{s.reason}</span>}</span>
-        <b className="text-title font-semibold tabular-nums">{Number(s.overall)}</b></GroupRow>)}</Group></>}</section>)}
-    {live && hr && !waiting && <><SectionHead>{t('办理')}</SectionHead><InterviewWork me={me} id={live.id} onDone={reload} /></>}
+        <b className="text-title font-semibold tabular-nums">{Number(s.overall)}</b></GroupRow>)}</Group></>}</>;
+      return <section key={x.id} className="mb-4">{on ? <InterviewWork me={me} id={x.id} onDone={reload} facts={body} /> : <>{x.id === live?.id && !waiting && <Note className="mb-3" title={t(x.label)} />}{body}</>}</section>; })}
   </>;
 }
 
@@ -167,14 +170,12 @@ function MailBody({ id, out, files, setAct }: { id: string; out: boolean; files:
 }
 
 // 决定：送审的内容、是不是同一人、中心负责人的决定和结果
-function Decision({ card, can, setAct, submit, me }: { card: CandCard; can: (k: string) => boolean; setAct: (a: ListAct) => void; submit: () => void; me: Me }) {
+function Decision({ card, can, setAct, submit, me }: { card: CandCard; can: (k: string) => boolean; setAct: (a: ListAct) => void; submit?: () => void; me: Me }) {
   const c = card.candidate!, j = card.join, d = card.decision, r = card.result, ask = card.same_name.filter((p) => ['left', 'pending'].includes(p.status));
   const same = (p?: { id: string; name: string }): ListAct => ({ title: p ? t('是同一个人？') : t('不是同一个人？'), submitLabel: p ? t('是同一个人') : t('不是同一个人'), hint: p ? t('录用后接着用这份档案，不另建一份。') : t('录用后另建一份档案。'), fields: [], run: () => rpc('check_candidate_person', { id: c.id, person: p?.id ?? null }).then(() => notify.ok(t('已核对'))) });
   return <>
-    {c.status === 'deciding' && <Note className="mb-3" title={can('decide_center') ? t('等你决定。') : t('已送中心负责人，等决定。')}>{can('decide_center') && d && <span className="mt-2 flex gap-2"><Btn onClick={() => setAct(decideAct(d.id, c, true))}>{t('同意录用')}</Btn><Btn onClick={() => setAct(decideAct(d.id, c, false))}>{t('不录用')}</Btn></span>}</Note>}
-    {c.status === 'hired' && <Note className="mb-3" title={t('已录用，档案已建好。')}>{r.person_id && has(me, 'read.people', 'hr.manage') && <span className="mt-2 block"><Btn href={personHref(r.person_id, r.person_status === '待入职' ? 'onboarding' : '')}>{t('看他的档案')}</Btn></span>}</Note>}
-    {!j && !['hired', 'reject', 'withdrawn'].includes(c.status) && <Blank action={can('submit_candidate') && <Btn onClick={submit}>{t('送中心负责人决定')}</Btn>}>{can('submit_candidate') ? t('还没有送决定。') : t('还没有送决定，面试通过后再送。')}</Blank>}
-    <Facts rows={[[t('申请岗位'), j && t(j.kind_label)], [t('推荐理由'), j?.intro], [t('推荐人'), j?.recommender], [t('送决定'), j && day(j.at)], [t('拟加入'), j?.unit], [t('来了以后'), planText(c as JoinPlan)], [t('聘期'), termText(c as JoinPlan)], [t('结论'), ['hired', 'reject', 'withdrawn'].includes(c.status) && <Mark kind="candidate" status={c.status}>{t(c.status_label)}</Mark>], [t('决定人'), r.by], [t('决定日期'), r.at && day(r.at)], [t('说明'), r.note], [t('现在'), r.person_status && t(r.person_status)]]} />
+    {!j && !['hired', 'reject', 'withdrawn'].includes(c.status) && <Blank action={submit && <Btn onClick={submit}>{t('不面试，直接送决定')}</Btn>}>{can('submit_candidate') ? t('还没有送决定。') : t('还没有送决定，面试通过后再送。')}</Blank>}
+    <Facts rows={[[t('申请岗位'), j && t(j.kind_label)], [t('推荐理由'), j?.intro], [t('推荐人'), j?.recommender], [t('送决定'), j && day(j.at)], [t('拟加入'), j?.unit], [t('来了以后'), planText(c as JoinPlan)], [t('聘期'), termText(c as JoinPlan)], [t('结论'), ['hired', 'reject', 'withdrawn'].includes(c.status) && <Mark kind="candidate" status={c.status}>{t(c.status_label)}</Mark>], [t('决定人'), r.by], [t('决定日期'), r.at && day(r.at)], [t('说明'), r.note], [t('档案'), r.person_status && (r.person_id && has(me, 'read.people', 'hr.manage') ? <a className="text-brand hover:underline" href={personHref(r.person_id, r.person_status === '待入职' ? 'onboarding' : '')}>{t(r.person_status)}</a> : t(r.person_status))]]} />
     {ask.length > 0 && <><SectionHead note={card.person_checked ? t('已核对') : t('录用前要核对')}>{t('档案里有同名的人')}</SectionHead><Group>{ask.map((p) => <GroupRow key={p.id}><span className="min-w-0 flex-1"><a className="block text-body hover:text-brand" href={personHref(p.id)}>{p.name}</a><span className="block text-small text-muted-foreground">{[t(p.label), p.school, p.left_on && t('{0} 离开', { 0: day(p.left_on) })].filter(Boolean).join(' · ')}</span></span>
       {p.chosen ? <span className="text-sub text-muted-foreground">{t('是同一个人')}</span> : can('check_candidate_person') && <Btn onClick={() => setAct(same(p))}>{t('是同一个人')}</Btn>}</GroupRow>)}
       {can('check_candidate_person') && !card.person_checked && <GroupRow><span className="flex-1 text-muted-foreground">{t('都不是')}</span><Btn onClick={() => setAct(same())}>{t('不是同一个人')}</Btn></GroupRow>}</Group></>}

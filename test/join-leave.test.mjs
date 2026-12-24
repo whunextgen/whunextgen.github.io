@@ -101,10 +101,18 @@ const ex = async () => one('select * from hr_exit where person_id=$1 order by cr
 const verify = async () => as(HR, "select hr_action('exit',$1,'verify','{}',$2)", [(await ex()).id, (await ex()).revision]);
 eq((await ex()).state, 'approved');
 let err = ''; try { await verify(); } catch (e) { err = e.message; } ok(/账号（/.test(err) && /名下的东西（.*虚构显示器/.test(err), `写明哪几样没收：${err}`);
+// 「还没收的」一件一行：能在行内办的带着编号和能不能办；同一件事不列两遍
+const at = async (uid) => Object.values(await nine(uid, p.id)).flatMap((x) => x.items ?? []);
+const seen = await at(D), unit = seen.filter((x) => x.title.includes('虚构单元'));
+eq([unit.length, unit[0].kind], [1, 'handover'], '单元的负责人和它的交接合成一行');
+eq(new Set(seen.map((x) => x.title)).size, seen.length, '没有重复的行');
+ok(seen.some((x) => x.kind === 'aldine' && x.title === '作废他发给智能体的 Aldine 令牌' && x.can && x.id), '令牌那一行中心负责人能当场办');
+ok((await at(HR)).filter((x) => x.kind === 'aldine').every((x) => !x.can), '没有权限的人只看，不能办');
+eq((await one("select count(*)::int c from hr_handover where exit_id=$1 and not done", [(await ex()).id])).c, seen.filter((x) => x.kind === 'handover').length, '没办完的交接都在表里');
 // 逐项收回：交接办完、账号收完，设备没还仍不办结
 for (const h of await q('select id from hr_handover where exit_id=$1 and not done', [(await ex()).id])) { await as(HR, "select hr_action('handover',$1,'assign',$2::jsonb,0)", [h.id, JSON.stringify({ assignee_id: HR })]); await as(HR, "select hr_action('handover',$1,'complete','{\"note\":\"虚构已接\"}',0)", [h.id]); }
 await q("update project set owner_id=$1 where id=$2", [HR, U1]);
-await q("update aldine_manual set status='done', done_at=now() where person_id=$1 and status='pending'", [p.id]);
+for (const x of seen.filter((x) => x.kind === 'aldine')) await as(D, "select aldine_manual_done($1,true,'虚构已作废')", [x.id]);
 await q("update leave_action set status='done', done_at=now() where person_id=$1 and status='pending' and kind<>'asset'", [p.id]);
 r = await nine(HR, p.id);
 eq([r.account.state, r.own.items.map((x) => /虚构显示器/.test(x.title))], ['done', [true]], '只剩没还的设备'); eq((await ex()).state, 'approved');

@@ -192,17 +192,17 @@ begin
 
   -- 五、账号和额度
   if gone then
-    select coalesce(jsonb_agg(jsonb_build_object('title', z.t) order by z.t), '[]') into o from (
-      select '登录账号还没有停用' as t where u.active
-      union select format('%s 个访问令牌还没有撤销', count(*)) from api_token a where a.user_id = p.user_id and a.revoked_at is null and a.expires_at > now() having count(*) > 0
-      union select a.title from leave_action a where a.person_id = p.id and a.status = 'pending' and a.kind <> 'asset'
-      union select a.title from aldine_manual a where a.person_id = p.id and a.kind = 'token' and a.status = 'pending'
-      union select '移出研究单元的 Aldine 项目' from aldine_op a where a.user_id = p.user_id and a.kind = 'share_remove' and a.status in ('pending', 'failed')
-      union select '撤销 Aldine 的授权' from aldine_revoke a where a.user_id = p.user_id
-      union select format('停用集群账号 %s', a.username) from cluster_close a where a.user_id = p.user_id and a.status <> 'done' and not exists (select 1 from leave_action y where y.person_id = p.id and y.kind = 'cluster_account' and y.status = 'pending')
-      union select format('GitHub 账号 %s 还没有停用', a.login) from github_account a where a.user_id = p.user_id and a.active
-      union select format('把 %s 移出 GitHub 组织', a.login) from gh_org_todo a where a.user_id = p.user_id and a.kind = 'remove' and a.done_at is null
-      union select format('接口额度「%s」还没有收回', s.name) from resource_allocation a join resource s on s.id = a.resource_id where a.user_id = p.user_id and s.kind = 'api' and a.returned_on is null) z;
+    select coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('title', z.t, 'kind', z.k, 'id', z.id, 'can', z.c)) order by z.k nulls last, z.t), '[]') into o from (
+      select '登录账号还没有停用' as t, null::text as k, null::uuid as id, null::boolean as c where u.active
+      union all select format('%s 个访问令牌还没有撤销', count(*)), null, null, null from api_token a where a.user_id = p.user_id and a.revoked_at is null and a.expires_at > now() having count(*) > 0
+      union all select a.title, 'action', a.id, has_perm(leave_action_perm(a.kind)) from leave_action a where a.person_id = p.id and a.status = 'pending' and a.kind <> 'asset'
+      union all select '作废他发给智能体的 Aldine 令牌', 'aldine', a.id, aldine_manual_can(a) from aldine_manual a where a.person_id = p.id and a.kind = 'token' and a.status = 'pending'
+      union all select distinct '移出研究单元的 Aldine 项目', null, null::uuid, null::boolean from aldine_op a where a.user_id = p.user_id and a.kind = 'share_remove' and a.status in ('pending', 'failed')
+      union all select distinct '撤销 Aldine 的授权', null, null::uuid, null::boolean from aldine_revoke a where a.user_id = p.user_id
+      union all select format('停用集群账号 %s', a.username), null, null, null from cluster_close a where a.user_id = p.user_id and a.status <> 'done' and not exists (select 1 from leave_action y where y.person_id = p.id and y.kind = 'cluster_account' and y.status = 'pending')
+      union all select format('GitHub 账号 %s 还没有停用', a.login), null, null, null from github_account a where a.user_id = p.user_id and a.active
+      union all select format('把 %s 移出 GitHub 组织', a.login), null, null, null from gh_org_todo a where a.user_id = p.user_id and a.kind = 'remove' and a.done_at is null
+      union all select format('接口额度「%s」还没有收回', s.name), null, null, null from resource_allocation a join resource s on s.id = a.resource_id where a.user_id = p.user_id and s.kind = 'api' and a.returned_on is null) z;
     n := null;
   else
     o := '[]';
@@ -213,14 +213,18 @@ begin
     'text', case when p.user_id is null then '没有登录过' when gone and o = '[]' then '账号已停用，授权和额度已收回' else nullif(n, '') end, 'end_on', null, 'items', o);
 
   -- 六、名下的东西：从各业务里现查。劳务写在报酬里
-  select coalesce(jsonb_agg(jsonb_build_object('title', z.t, 'href', z.h) order by z.g, z.t), '[]') into o from (
-    select 1 as g, '设备「' || s.name || '」' || coalesce('（' || a.asset_no || '）', '') || '没有归还' as t, '#/resource/stock'::text as h from resource_allocation a join resource s on s.id = a.resource_id where a.user_id = p.user_id and s.kind = 'asset' and a.returned_on is null
-    union all select 1, a.title, null from leave_action a where a.person_id = p.id and a.status = 'pending' and a.kind = 'asset' and not exists (select 1 from resource_allocation y where y.id = a.ref_id and y.returned_on is null)
-    union all select 2, '备用金「' || left(c.purpose, 60) || '」没有结清', '#/requests' from petty_cash c where c.requested_by = p.user_id and c.status in ('pending', 'approved')
-    union all select 3, v.title, v.link from v_owned_by v where v.person_id = p.id and v.obj_kind <> 'staff_assignment'
-      and not (v.obj_kind = 'task' and exists (select 1 from hr_work_item w join hr_onboarding b on b.id = w.object_id where w.object_kind = 'onboarding' and b.person_id = p.id and w.task_id = v.obj_id))
-    union all select 4, '交接没有办完：' || case when h.obj_kind = 'staff_assignment' then '劳务排布' else h.title end, null from hr_handover h join hr_exit e on e.id = h.exit_id
-      where e.person_id = p.id and e.state in ('pending', 'approved') and not h.done and not exists (select 1 from v_owned_by v where v.person_id = p.id and v.obj_kind = h.obj_kind and v.obj_key = h.obj_key and v.obj_kind <> 'staff_assignment')) z;
+  -- 有交接单的带上那一项的编号和接手人，页面上在这一行里办；交接办完了但名字还没改过来的，仍然列着
+  select coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('title', z.t, 'href', z.h, 'kind', z.k, 'id', z.id, 'can', z.c, 'who', w.name, 'who_id', z.who)) order by z.g, z.t), '[]') into o from (
+    select 1 as g, '设备「' || s.name || '」' || coalesce('（' || a.asset_no || '）', '') || '没有归还' as t, '#/resource/stock'::text as h, null::text as k, null::uuid as id, null::boolean as c, null::uuid as who
+      from resource_allocation a join resource s on s.id = a.resource_id where a.user_id = p.user_id and s.kind = 'asset' and a.returned_on is null
+    union all select 1, a.title, null, 'action', a.id, has_perm(leave_action_perm(a.kind)), null from leave_action a where a.person_id = p.id and a.status = 'pending' and a.kind = 'asset' and not exists (select 1 from resource_allocation y where y.id = a.ref_id and y.returned_on is null)
+    union all select 2, '备用金「' || left(c.purpose, 60) || '」没有结清', '#/requests', null, null, null, null from petty_cash c where c.requested_by = p.user_id and c.status in ('pending', 'approved')
+    union all select 3, v.title, v.link, case when h.id is not null then 'handover' end, h.id, case when h.id is not null then h.assignee_id is not distinct from app_uid() end, h.assignee_id from v_owned_by v
+      left join lateral (select h.id, h.assignee_id from hr_handover h join hr_exit e on e.id = h.exit_id where e.person_id = p.id and e.state in ('pending', 'approved') and not h.done and h.obj_kind = v.obj_kind and h.obj_key = v.obj_key limit 1) h on true
+      where v.person_id = p.id and v.obj_kind <> 'staff_assignment'
+        and not (v.obj_kind = 'task' and exists (select 1 from hr_work_item w join hr_onboarding b on b.id = w.object_id where w.object_kind = 'onboarding' and b.person_id = p.id and w.task_id = v.obj_id))
+    union all select 4, case when h.obj_kind = 'staff_assignment' then '劳务排布' else h.title end, null, 'handover', h.id, h.assignee_id is not distinct from app_uid(), h.assignee_id from hr_handover h join hr_exit e on e.id = h.exit_id
+      where e.person_id = p.id and e.state in ('pending', 'approved') and not h.done and not exists (select 1 from v_owned_by v where v.person_id = p.id and v.obj_kind = h.obj_kind and v.obj_key = h.obj_key and v.obj_kind <> 'staff_assignment')) z left join app_user w on w.id = z.who;
   out := out || jsonb_build_object('key', 'own', 'label', '名下的东西', 'state', case when o = '[]' then case when gone then 'done' else 'none' end when gone then 'open' else 'now' end, 'text', case when o = '[]' then '名下没有东西了' end, 'end_on', null, 'items', o);
   return out;
 end $$;
@@ -254,6 +258,10 @@ create or replace function trg_leave_action_finish() returns trigger language pl
   perform leave_finish(e.id) from hr_exit e where e.person_id = new.person_id and e.state = 'approved'; return null; end $$;
 drop trigger if exists zz_leave_finish on leave_action;
 create trigger zz_leave_finish after update of status on leave_action for each row when (old.status = 'pending' and new.status <> 'pending') execute function trg_leave_action_finish();
+drop trigger if exists zz_leave_finish on aldine_manual;
+create trigger zz_leave_finish after update of status on aldine_manual for each row when (old.status = 'pending' and new.status <> 'pending' and new.person_id is not null) execute function trg_leave_action_finish();
+-- 人已离开、还没办结的，进度不只看交接
+select pg_temp.fn_sub('person_card(uuid)', '交接没办完', '还没办结');
 select pg_temp.fn_sub('leave_tick()', '  return n;', '  perform leave_finish(e.id) from hr_exit e join person p on p.id = e.person_id where e.state = ''approved'' and p.status = ''left'';
   return n;');
 

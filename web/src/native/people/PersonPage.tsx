@@ -73,7 +73,7 @@ export function NativePerson({ me, id, pane: pane0 }: { me: Me; id: string; pane
     { key: 'units', label: TITLES.units, sub: card.units.length ? t('{n} 个', { n: card.units.length }) : card.unassigned ? t('未安排') : undefined, href: personHref(key, 'units') },
     ...(showOnb ? [{ key: 'onboarding', label: TITLES.onboarding, sub: card.onboarding ? t('办好 {n} 项，共 {m} 项', { n: card.onboarding.steps.filter((s) => s.done).length, m: card.onboarding.steps.length }) : t('还没有清单'), href: personHref(key, 'onboarding') }] : []),
     { key: 'assess', label: TITLES.assess, sub: card.assess.terms[0] ? [card.assess.terms[0].term, card.assess.terms[0].label].filter(Boolean).join(' · ') : undefined, href: personHref(key, 'assess') },
-    { key: 'leave', label: TITLES.leave, sub: leaving ? t(leaving.label) : undefined, href: personHref(key, 'leave') },
+    { key: 'leave', label: TITLES.leave, href: personHref(key, 'leave') },
     { key: 'events', label: TITLES.events, href: personHref(key, 'events') }];
   const past = spans ? <Spans who={p} rows={spans} edit={can('person_span_fix')} setAct={setAct} head={!mobile} /> : <Loading error={time.error} rows={1} />;
   const about = <About card={card} status={p} now={n} term={current(spans, 'term')} past={mobile ? undefined : past} edit={can('save_person_record') ? () => setAct({ title: t('修改{0}的档案', { 0: p.name }), submitLabel: t('保存'), hint: t('这里只改资料，不改状态。'),
