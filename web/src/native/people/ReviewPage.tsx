@@ -135,7 +135,7 @@ function InviteSheet({ c, was, onClose, onDone }: { c: C; was: string | null; on
   useEffect(() => { const d = list.find((x) => x.name === c.track); if (d) setV((o) => ({ ...o, direction: o.direction || d.code })); }, [dirs.data]);   // eslint-disable-line react-hooks/exhaustive-deps
   // 正文按岗位的默认模板带出，没配的用通用的；自己改过的不再换
   const preset = data.data?.tpl.find((m) => m.id === data.data!.def.find((d) => d.kind === v.kind)?.template_id)?.body ?? BODY;
-  useEffect(() => { if (!typed) setV((o) => ({ ...o, subject: o.subject || t('科研面试邀约'), body: preset.split('{{姓名}}').join(c.name) })); }, [preset, typed]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!typed) setV((o) => ({ ...o, subject: o.subject || '科研面试邀约', body: preset.split('{{姓名}}').join(c.name) })); }, [preset, typed]);   // eslint-disable-line react-hooks/exhaustive-deps
   const mail = v.send === 'mail';
   const run = async () => {
     if (!v.kind) return setError(t('请选择申请岗位'));
