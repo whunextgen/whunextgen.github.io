@@ -8,6 +8,7 @@ import { go } from '../../bridge';
 import type { HrNav } from '../../nav';
 import { useToolbar } from '@/app/Toolbar';
 import { useIsMobile } from '@/hooks/use-mobile';
+import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Legacy } from '@/components/legacy';
@@ -78,8 +79,8 @@ function Checks() {
 // 登记满多久的；成批清理旧申请人时用
 const AGES: [string, string][] = [['30', t('一个月以前')], ['90', t('三个月以前')], ['180', t('半年以前')]];
 const ago = (d: number) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(Date.now() - d * 864e5);
-// 信里取不出姓名的，写来信主题
-const nameOf = (c: CandRow) => (c.letter == null ? <b className="font-medium">{c.name}</b> : <span><b className="font-medium text-muted-foreground">{t('未填姓名')}</b><span className="ml-2 text-sub text-muted-foreground">{c.letter || t('没有主题')}</span></span>);
+// 没有姓名的、看着不像申请的，带上来信主题
+const nameOf = (c: CandRow) => (c.letter == null ? <b className="font-medium">{c.name}</b> : <span><b className={cn('font-medium', c.name === '未填姓名' && 'text-muted-foreground')}>{c.name === '未填姓名' ? t('未填姓名') : c.name}</b><span className="ml-2 text-sub text-muted-foreground">{c.letter || t('没有主题')}</span></span>);
 
 function List({ me, data, query, reload }: { me: Me; data: CandList; query: string; reload: () => void }) {
   const mobile = useIsMobile(), n = data.counts!, edit = can(me, 'recruit.manage'), boss = me.role === 'director';

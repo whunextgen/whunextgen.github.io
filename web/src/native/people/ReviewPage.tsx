@@ -42,13 +42,15 @@ export function Review({ me, card, reload }: { me: Me; card: CandCard; reload: (
   const hold = () => rpc('candidate_hold', { id: c.id }).then(() => { notify.ok(t('先放着，排到最后')); next(); }).catch(notify.err);
   const invite = () => (named(c) && c.email ? setAsking(true) : edit(t('约面试前先补上姓名和邮箱。')));
   const other = card.mails.find((m) => m.dir === 'in' && m.kind === 'apply');
+  // 看着不像申请的，「不是申请」放到最前面那一行
+  const unsure = hr && !!other && card.letter != null;
   const notApply: ListAct = { title: t('这封信不是申请？'), submitLabel: t('不是申请'), hint: t('按这封信建的申请人一起去掉，同一组往来以后的信也不再算申请。信还在「设置 › 招聘」的邮件库里，可以改回来。'), fields: [], run: () => rpc('hr_mail_set_kind', { id: other!.id, kind: 'other' }).then(() => { notify.ok(t('已改为不是申请')); next(); }) };
   useToolbar({ title: named(c) ? c.name : t('未填姓名'), back: { label: t('招聘'), href: candHref() }, status: [t(c.apply_kind), at >= 0 && t('待处理第 {0} 位，共 {1} 位', { 0: at + 1, 1: rows.length }), card.held && t('放着的')].filter(Boolean).join(' · '),
     primary: hr ? <Primary onClick={invite}>{t('约面试')}</Primary> : undefined }, [c.revision, c.name, c.email, at, rows.length, hr, mobile]);
 
   const about = <>
     <div className="flex flex-wrap items-center gap-2">
-      {can('不录用') && <Btn onClick={() => setAct(reject)}>{t('不合适')}</Btn>}{can('candidate_hold') && <Btn onClick={hold}>{t('先放着')}</Btn>}
+      {can('不录用') && <Btn onClick={() => setAct(reject)}>{t('不合适')}</Btn>}{can('candidate_hold') && <Btn onClick={hold}>{t('先放着')}</Btn>}{unsure && <Btn onClick={() => setAct(notApply)}>{t('不是申请')}</Btn>}
       {can('save_candidate') && <span className="ml-auto"><Btn onClick={() => edit()}>{t('修改资料')}</Btn></span>}
     </div>
     <Facts className="mt-3" rows={[[t('申请岗位'), t(c.apply_kind)], [t('学校'), c.origin], [t('学历'), c.edu && t(c.edu)], [t('毕业时间'), c.grad_time], [t('研究方向'), c.direction], [t('意向方向'), c.track && t(c.track)], [t('邮箱'), c.email], [t('电话'), c.phone], [t('来源'), c.source], [t('登记日期'), day(c.entered_on)], [t('发表与经历'), c.pubs],
@@ -56,7 +58,7 @@ export function Review({ me, card, reload }: { me: Me; card: CandCard; reload: (
     <Screening card={card} />
   </>;
   const mails = <>
-    {card.mails.length > 0 && <><SectionHead actions={hr && other && <Btn onClick={() => setAct(notApply)}>{t('不是申请')}</Btn>}>{t('来信')}</SectionHead><Mails card={card} files={[]} setAct={setAct} first={card.mails.find((m) => m.dir === 'in')?.id} /></>}
+    {card.mails.length > 0 && <><SectionHead actions={hr && other && !unsure && <Btn onClick={() => setAct(notApply)}>{t('不是申请')}</Btn>}>{t('来信')}</SectionHead><Mails card={card} files={[]} setAct={setAct} first={card.mails.find((m) => m.dir === 'in')?.id} /></>}
     {!card.mails.length && c.email_text && <><SectionHead>{t('来信')}</SectionHead><Group><p className="px-3.5 py-3 text-sub leading-relaxed break-words whitespace-pre-wrap">{c.email_text}</p></Group></>}
     <div className="mt-5"><Group><NavRow title={t('决定和经过')} sub={t('不用面试的直接送决定；本人放弃')} href={candHref(c.id, 'decision')} /></Group></div>
   </>;
