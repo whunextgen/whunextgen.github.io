@@ -72,7 +72,7 @@ for (const [r, want] of [['/people', ['people', '', '']], [`/people/${ID}`, ['pe
 }
 for (const r of ['/hire', '/research', '/peoplex']) eq(nav.peopleRoute(r), null, `${r} 不是人员的页`);
 const main = readFileSync('web/src/main.tsx', 'utf8');
-const cut = main.slice(main.indexOf('function hrMoved'), main.indexOf('\n}\n', main.indexOf('export function movedRoute')) + 2);
+const cut = main.slice(main.indexOf('export function movedRoute'), main.indexOf('\n}\n', main.indexOf('export function movedRoute')) + 2);
 const movedRoute = new Function(ts.transpileModule(cut.replace('export function', 'function'), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText + '\nreturn movedRoute;')();
 for (const [from, to] of [['/hr/talent', '/recruit'], [`/hr/talent?case=${ID}`, `/recruit/${ID}`], [`/hr/talent?case=${ID}&tab=mail`, `/recruit/${ID}`], ['/hr/talent?tab=mail', '/admin/recruit'],
   ['/hire', '/recruit'], [`/hire/${ID}`, `/recruit/${ID}`], ['/hr/recruit', '/recruit?show=interview'], [`/hr/recruit?case=${ID}`, `/recruit/${ID}/interview`], [`/hire/interview?case=${ID}`, `/recruit/${ID}/interview`],

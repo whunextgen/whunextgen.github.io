@@ -168,8 +168,7 @@ assert.ok(/export function GroupPages[\s\S]*\[\.\.\.group\.pages, \.\.\.group\.m
 
 // ---------- 四、旧地址 ----------
 const main = readFileSync('web/src/main.tsx', 'utf8');
-const src = main.slice(main.indexOf('function hrMoved'), main.indexOf('\n}\n', main.indexOf('export function movedRoute')) + 2)
-  .replace('function hrMoved(path: string, query: string): string | null', 'function hrMoved(path, query)').replace('const old: Record<string, string> =', 'const old =')
+const src = main.slice(main.indexOf('export function movedRoute'), main.indexOf('\n}\n', main.indexOf('export function movedRoute')) + 2)
   .replace('export function movedRoute(route: string): string | null', 'return function (route)');
 const movedRoute = new Function(src)();
 const ID = '11111111-2222-3333-4444-555555555555';

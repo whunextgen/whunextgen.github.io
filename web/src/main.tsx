@@ -51,25 +51,6 @@ const SystemOverview = lz(() => import('./overview'), 'SystemOverview');
 // 第 4 步：研究三项；第 5 步：其余合并，见下）
 // 人员只剩名单和招聘（12-23）：原来的档案、安排、招录、入职、考核、离职、人事汇总、信息收集都换过来，通知里带的事项编号照认。
 // 不带编号的，管人员的人进名单对应的一段，其他人进本人的那一段（pane，由名单页转）
-function hrMoved(path: string, query: string): string | null {
-  const p = new URLSearchParams(query), id = p.get('case') ?? '', [, seg = '', arg = ''] = path.split('/');
-  const old: Record<string, string> = { '/hr/talent': 'talent', '/hire': 'talent', '/hr/recruit': 'interview', '/hire/interview': 'interview', '/hr/calendar': 'calendar', '/hire/calendar': 'calendar', '/hire/candidate': 'candidate',
-    '/hr/onboarding': 'onboarding', '/onboard': 'onboarding', '/hr/people': 'assess', '/assess': 'assess', '/hr/exit': 'leave', '/exit': 'leave', '/hr/summary': 'events' };
-  switch (old[path] ?? (path === '/recruit' && id ? 'candidate' : seg === 'hire' && arg ? 'talent' : seg)) {
-    case 'talent': return ['mail', 'templates'].includes(p.get('tab') ?? '') && !id ? '/admin/recruit' : `/recruit${id || (seg === 'hire' && arg) ? `/${id || arg}` : ''}`;
-    case 'candidate': return `/recruit${id ? `/${id}` : ''}`;
-    case 'interview': return id ? `/recruit/${id}/interview` : '/recruit?show=interview';
-    case 'calendar': return '/recruit/calendar';
-    case 'onboarding': return id ? `/people/${id}/onboarding` : '/people?show=joining&pane=onboarding';
-    case 'assess': return id ? `/people/${id}/assess` : '/people?pane=assess';
-    case 'leave': return id ? `/people/${id}/leave` : '/people?show=left&pane=leave';
-    case 'events': return '/people?pane=events';
-    case 'arrange': return arg ? `/people/${arg}/units` : '/people?show=none';
-    case 'profile': return `/people/${!arg || arg === 'self' ? 'me/form' : arg}`;
-  }
-  return null;
-}
-
 export function movedRoute(route: string): string | null {
   const [path, query = ''] = route.split('?');
   const [, seg = '', arg = ''] = path.split('/');
@@ -77,7 +58,26 @@ export function movedRoute(route: string): string | null {
   // #/salary 要看权限（有工资权限的到「工资」一页，其他人是本人的工资条），见 nav.ts wageRoute。配色投票、中台征名已结束，到设置「投票结果」一栏只读看结果
   const q = query ? `?${query}` : '';
   const clean = path.replace(/\/$/, '');
-  const hr = hrMoved(clean, query);
+  // 人员只剩名单和招聘（12-23），规则见上
+  const people = () => {
+    const p = new URLSearchParams(query), id = p.get('case') ?? '';
+    const old = new Map([ ['/hr/talent', 'talent'], ['/hire', 'talent'], ['/hr/recruit', 'interview'], ['/hire/interview', 'interview'], ['/hr/calendar', 'calendar'], ['/hire/calendar', 'calendar'], ['/hire/candidate', 'candidate'],
+    ['/hr/onboarding', 'onboarding'], ['/onboard', 'onboarding'], ['/hr/people', 'assess'], ['/assess', 'assess'], ['/hr/exit', 'leave'], ['/exit', 'leave'], ['/hr/summary', 'events'] ]);
+    switch (old.get(clean) ?? (clean === '/recruit' && id ? 'candidate' : seg === 'hire' && arg ? 'talent' : seg)) {
+      case 'talent': return ['mail', 'templates'].includes(p.get('tab') ?? '') && !id ? '/admin/recruit' : `/recruit${id || (seg === 'hire' && arg) ? `/${id || arg}` : ''}`;
+      case 'candidate': return `/recruit${id ? `/${id}` : ''}`;
+      case 'interview': return id ? `/recruit/${id}/interview` : '/recruit?show=interview';
+      case 'calendar': return '/recruit/calendar';
+      case 'onboarding': return id ? `/people/${id}/onboarding` : '/people?show=joining&pane=onboarding';
+      case 'assess': return id ? `/people/${id}/assess` : '/people?pane=assess';
+      case 'leave': return id ? `/people/${id}/leave` : '/people?show=left&pane=leave';
+      case 'events': return '/people?pane=events';
+      case 'arrange': return arg ? `/people/${arg}/units` : '/people?show=none';
+      case 'profile': return `/people/${!arg || arg === 'self' ? 'me/form' : arg}`;
+    }
+    return null;
+  };
+  const hr = people();
   if (hr) return hr;
   switch (clean) {
     // 原来的个人卡片（#/me）撤下（0620）：当日三项、本回合日历、代币都在首页任务面板，集群账号、每日卡片在「我的 › 账号」
