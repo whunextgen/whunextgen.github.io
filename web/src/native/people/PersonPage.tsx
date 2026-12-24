@@ -19,7 +19,7 @@ import { ActHost, Primary, type ListAct } from '../list';
 import { Blank, Btn, Facts, MenuButton, PageScope, PaneHead, SectionHead, SplitView, type MenuAct, type PageInfo, type PaneItem } from '../split';
 import { AssessPane } from './AssessPane';
 import { LeavePane, MyShare } from './LeavePane';
-import { askLeaveAct, awayAct, confirmAct, ignoreAct, joinAct, mergeAct, noShowAct, partAct, registerAct, restoreAct, unignoreAct } from './personActs';
+import { askLeaveAct, awayAct, confirmAct, ignoreAct, joinAct, mergeAct, noShowAct, partAct, rankAct, registerAct, restoreAct, unignoreAct } from './personActs';
 import { PickUnit, type Pick } from './PickUnit';
 import { Spans } from './Spans';
 import { tj, PARTS, PersonMark, ROLES, candHref, current, during, nameOf, nowLine, orgLine, personBody, personFields, personHref, useCan, useRead, useSpans, type Event, type FillPart, type InUnit, type PeopleList, type PersonCard, type Now, type PersonPane, type Span } from './data';
@@ -62,7 +62,7 @@ export function NativePerson({ me, id, pane: pane0 }: { me: Me; id: string; pane
   // 换一段：在岗的人才换；待入职的从到岗那天起记
   const inPost = ['active', 'offroll'].includes(p.status);
   const swap = (['school', 'mode', 'term'] as FillPart[]).map((k) => { const had = current(spans, k); return x(inPost && !!spans && can(`person_${k}_set`), { label: had ? t('换{0}', { 0: PARTS[k] }) : t('填{0}', { 0: PARTS[k] }), sub: tj(had?.label) || undefined, onClick: () => setAct(partAct(p, k, had)) }); });
-  const more = [...swap,
+  const more = [x(can('set_rank'), { label: t('认定级别'), sub: p.rank_label ?? undefined, onClick: () => setAct(rankAct(p)) }), ...swap,
     x(can('ignore_person'), { label: t('忽略这个账号'), onClick: () => setAct(ignoreAct(p)) }), x(can('unignore_person'), { label: t('改回待确认'), onClick: () => setAct(unignoreAct(p)) }),
     x(can('drop_onboard'), { label: t('没有来入职'), onClick: () => setAct(noShowAct(p)) }),
     x(can('set_person_away'), { label: p.away_since ? t('撤销长期不在岗') : t('标为长期不在岗'), onClick: () => setAct(awayAct(p, !p.away_since)) }),
