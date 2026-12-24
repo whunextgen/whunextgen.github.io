@@ -10474,4 +10474,9 @@ export const EN: Record<string, string> = {
   "{0} 位还没有定职级或职级已停用，列入工资表时基本工资记 0。": "{0} have no pay grade or a disabled one; their base pay is entered as 0.",
   "在岗和非编的人员档案都列在这里。": "Everyone active or off-roll is listed here.",
   "可一次勾选多人。基本工资取各人当前职级，没定职级的记 0；奖金在列入后逐项加。没职级又没奖金的，提交前须填大于 0 的实发和原因。": "You can select several people. Base pay follows each person's grade, or 0 without one; add bonuses after listing. With neither, enter a net amount above 0 and a reason before submitting.",
+  // 线 1：人员各段的底座
+  "本校的写法": "Names of the home university",
+  "城市和时区": "Cities and time zones",
+  "所在单位和其中一种写法对得上的算校内，填了别的算校外，没填的不算。一行一种写法": "An affiliation matching any of these counts as on-campus; any other counts as off-campus; blank counts as neither. One per line",
+  "约 1v1 时按常驻城市写出当地时间；这里没有的城市只写北京时间。一行一个：城市，空格，时区": "Local times for 1v1s follow the home city; cities not listed show Beijing time only. One per line: city, space, time zone",
 };

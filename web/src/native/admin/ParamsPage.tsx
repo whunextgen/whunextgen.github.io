@@ -20,8 +20,12 @@ const show = (p: RuleParam) => {
   if (p.kind === 'bool') return p.value === true ? t('开') : t('关');
   if (p.kind === 'date') return typeof p.value === 'string' ? p.value.slice(0, 10) : t('未设');
   if (p.kind === 'time') return typeof p.value === 'string' ? new Date(p.value).toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai', hour12: false }).slice(0, 16) : t('未设');
+  if (p.kind === 'list') return Array.isArray(p.value) ? p.value.join(t('、')) : t('未设');
+  if (p.kind === 'map') return t('{n} 个', { n: Object.keys(p.value ?? {}).length });
   return String(p.value ?? '—');
 };
+
+const lines = (v: string) => v.split('\n').map((x) => x.trim()).filter(Boolean);
 
 // 一项设置：名字、说明、现在的值，能改的右边有按钮
 const Line = ({ title, sub, value, onEdit }: { title: string; sub?: ReactNode; value: ReactNode; onEdit?: () => void }) => (
@@ -39,11 +43,12 @@ export function NativeParams({ me }: { me: Me }) {
   if (!data) return <Loading error={error} />;
   const params = [...data.params].sort((a, b) => a.sort - b.sort), groups = [...new Set(params.map((p) => p.grp))];
   const editParam = (p: RuleParam) => setAct({ title: t('修改：{0}', { 0: p.label }), hint: p.note ?? undefined,
-    fields: [p.kind === 'bool' ? { name: 'v', label: p.label, type: 'check', value: String(p.value === true) }
+    fields: [p.kind === 'list' || p.kind === 'map' ? { name: 'v', label: p.label, type: 'area', value: p.kind === 'list' ? (Array.isArray(p.value) ? p.value.join('\n') : '') : Object.entries((p.value ?? {}) as Record<string, string>).map((x) => x.join(' ')).join('\n') }
+      : p.kind === 'bool' ? { name: 'v', label: p.label, type: 'check', value: String(p.value === true) }
       : p.kind === 'date' ? { name: 'v', label: p.label, type: 'date', value: typeof p.value === 'string' ? p.value.slice(0, 10) : '' }
       : p.kind === 'time' ? { name: 'v', label: t('{0}（北京时间，留空表示未设）', { 0: p.label }), required: false, value: typeof p.value === 'string' ? show(p) : '' }
       : { name: 'v', label: p.lo != null && p.hi != null ? t('{0}（{1} 到 {2}）', { 0: p.label, 1: Number(p.lo), 2: Number(p.hi) }) : p.label, type: 'number', value: String(p.value ?? '') }],
-    run: (v) => rpc('set_rule_param', { key: p.key, value: p.kind === 'bool' ? v.v === 'true' : p.kind === 'date' ? (v.v || null) : p.kind === 'time' ? (v.v ? new Date(`${v.v.replace(' ', 'T')}+08:00`).toISOString() : null) : Number(v.v) }) });
+    run: (v) => rpc('set_rule_param', { key: p.key, value: p.kind === 'list' ? lines(v.v) : p.kind === 'map' ? Object.fromEntries(lines(v.v).map((x) => { const i = x.search(/\s\S+$/); return i < 0 ? [x, ''] : [x.slice(0, i).trim(), x.slice(i).trim()]; })) : p.kind === 'bool' ? v.v === 'true' : p.kind === 'date' ? (v.v || null) : p.kind === 'time' ? (v.v ? new Date(`${v.v.replace(' ', 'T')}+08:00`).toISOString() : null) : Number(v.v) }) });
   function editType(x?: TaskType) { setAct({ title: x ? t('任务类型：{0}', { 0: x.label }) : t('新增任务类型'), hint: t('要领取的，建好后先待领取，可以不指定办理人；要验收的，办完先交指派人验收。'),
     fields: [...(x ? [] : [{ name: 'code', label: t('代码（小写字母、数字、下划线）') } as Field]), { name: 'label', label: t('名称'), value: x?.label ?? '' },
       { name: 'claim', label: t('要领取'), type: 'check', value: String(!!x?.need_claim) }, { name: 'accept', label: t('要验收'), type: 'check', value: String(!!x?.need_accept) },
