@@ -80,16 +80,16 @@ const finHref = (k) => sideNav(...WHO.find(([x]) => x === k).slice(1)).find((i) 
 assert.equal(finHref('财务岗'), '/s-finance', '财务岗：财务一项进总览'); n++;
 assert.equal(finHref('成员（在课题里，有工资条）'), '/requests', '成员：财务一项进单据'); n++;
 assert.equal(finHref('中心助理'), '/requests', '中心助理：财务一项进第一项（单据），预算在下面'); n++;
-// 人员：看得到档案的进档案，其他人进本人的人事汇总
+// 人员：管人员、管招聘的看名单和招聘；其他人没有这一项，本人的在「我的档案」
 const ppl = (k) => sideNav(...WHO.find(([x]) => x === k).slice(1)).find((i) => i.key === 'people');
-assert.equal(ppl('人事岗').href, '/people', '人事岗：人员进人员档案'); n++;
-assert.equal(ppl('成员（不在课题里）'), undefined, '成员：侧栏不列人员，人事汇总从搜索进'); n++;
-assert.deepEqual(ppl('人事岗').children.map((c) => c.label), ['档案', '招录', '入职', '考核', '离职'], '人事岗：人员下的项'); n++;
+assert.equal(ppl('人事岗').href, '/people', '人事岗：人员进名单'); n++;
+assert.equal(ppl('成员（不在课题里）'), undefined, '成员：侧栏不列人员，本人的从头像菜单「我的档案」进'); n++;
+assert.deepEqual(ppl('人事岗').children.map((c) => c.label), ['名单', '招聘'], '人事岗：人员下的项'); n++;
 // 挂在别的项下的页
 const dir = WHO.find(([x]) => x === '中心负责人');
 const items = sideNav(...dir.slice(1));
 for (const [to, top, child] of [['/token', 'finance', null], ['/resource', 'research', null], ['/s-finance', 'finance', null], ['/agent', 'agent', null], ['/staff', 'finance', '/staff/salary'], ['/salary', 'finance', '/staff/salary'], ['/track', 'finance', '/requests'],
-  ['/s-system', 'finance', '/admin'], ['/s-center', 'home', null], ['/decide', 'home', '/decide'], ['/profile', 'people', null], ['/tasks', 'home', '/tasks'], ['/', 'home', null]]) {
+  ['/s-system', 'finance', '/admin'], ['/s-center', 'home', null], ['/decide', 'home', '/decide'], ['/people', 'people', '/people'], ['/recruit', 'people', '/recruit'], ['/tasks', 'home', '/tasks'], ['/', 'home', null]]) {
   assert.deepEqual(sideOwner(to, items), { top, child }, `${to} 高亮在 ${top}${child ? ' › ' + child : ''}`); n++;
 }
 for (const to of ['/mine', '/path', '/account', '/feedback', '/guide']) { assert.deepEqual(sideOwner(to, items), { top: null, child: null }, `${to} 在头像菜单，侧栏不高亮`); n++; }
