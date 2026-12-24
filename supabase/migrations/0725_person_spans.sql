@@ -1,8 +1,8 @@
 -- 0725 人员在中心的各段（2026-12-23 定）
---   一、四张表各记一样东西，每段带起止日期（两头都含）：person_school 学校身份、person_mode 参与方式、person_term 聘期、person_rank 层级。
+--   一、四张表各记一样东西，每段带起止日期（两头都含）：person_school 学校身份、person_mode 参与方式、person_term 聘期、person_rank 级别。
 --       start_on 空是「起始日不详」，排在最前；end_on 空是到现在。同一人同一样东西的有效段不重叠，由排除约束保证。字段空就是没填，不猜、不默认。
 --   二、不能直接改表：换一段用 person_school_set / person_mode_set / person_term_set，记错了用 person_span_fix（原来的留着，写明原因），离开用 person_spans_close。
---       层级只由现有的认定动作改。
+--       级别只由现有的认定动作改。
 --   三、查当时：person_at(人, 日期) 给别的函数用，不作权限判断，不对外；对外读 api.person_now（今天）和 api.person_span（各段经过），可见范围同人员名单。不含报酬。
 --   四、校内校外由单位算出（campus_of），本校的写法放在参数 home_org；时区由城市得出，对照表放在参数 city_tz。
 --   五、归属仍在 project_member，岗位仍在 rbac_grant，这里只读出来。
@@ -98,7 +98,7 @@ end $$;
 
 -- ---------- 三、查当时 ----------
 -- 那一天是什么身份：一定有一行，没有的列为空。给别的函数用（工资、录用、离开），不判断权限，不对外。
--- 今天的编内非编以在岗状态为准；还没有任何层级记录的人，今天取档案上的层级
+-- 今天的编内非编以在岗状态为准；还没有任何级别记录的人，今天取档案上的级别
 create or replace function person_at(p_person uuid, p_day date) returns table (org text, dept text, role text, mentor text, campus text, mode text, city text, tz text, load text, roster text, visiting boolean, rank text)
 language sql stable security definer set search_path = public as $$
   select s.org, s.dept, s.role, s.mentor, campus_of(s.org), m.mode, m.city, m.tz, m.load,
@@ -137,7 +137,7 @@ create or replace view api.person_span as select * from person_spans();
 
 -- ---------- 四、动作 ----------
 -- 提醒财务核对发放方式：只在学校身份原来有值、换成另一个值时提一条；从空补上、只改单位、改日期和导师都不提
--- 类别列只留作兼容：由学校身份和访问得出；本科、在职和没写身份的，原来是研究助理、研究实习生、外部人员的照旧，其余按层级
+-- 类别列只留作兼容：由学校身份和访问得出；本科、在职和没写身份的，原来是研究助理、研究实习生、外部人员的照旧，其余按级别
 create or replace function person_kind_from(p_role text, p_visiting boolean, p_rank text, p_old text) returns text language sql immutable as $$
   select case when p_visiting then 'visitor' when p_role in ('teacher','postdoc','phd','master') then p_role when p_old in ('ra','ri','external') then p_old
     when p_role is null and p_old is null then null when p_rank is null or p_rank = 'intern' then 'ri' else 'ra' end $$;
@@ -166,12 +166,11 @@ end $$;
 create or replace function person_span_put(p_part text, p_person uuid, p_start date, p_end date, p_body jsonb) returns uuid language plpgsql security definer set search_path = public as $$
 declare p person; tb text := 'person_' || p_part; cols text; b jsonb := jsonb_strip_nulls(p_body); f jsonb; l jsonb; ls date; le date; fs date; nid uuid; e date := p_end; rep uuid; cut uuid; same boolean; nm text;
 begin
-  nm := case p_part when 'school' then '学校身份' when 'mode' then '参与方式' when 'term' then '聘期' else '层级' end;
+  nm := case p_part when 'school' then '学校身份' when 'mode' then '参与方式' when 'term' then '聘期' else '级别' end;
   select * into p from person where id = p_person for update;
   if not found then raise exception '人员档案不存在'; end if;
   if p.status in ('pending','ignored') then raise exception '「%」还没有确认在岗，先确认再登记%', p.name, nm; end if;
   if b = '{}'::jsonb then raise exception '%至少填一项', nm; end if;
-  if p_start > app_today() then raise exception '起始日期不能在以后，到那天再登记'; end if;
   if e < p_start then raise exception '结束日期不能早于起始日期'; end if;
   if p.status = 'left' then
     if p_start > p.left_on then raise exception '% 已于 % 离开，这一段不能在离开之后', p.name, to_char(p.left_on, 'YYYY-MM-DD'); end if;
@@ -179,6 +178,7 @@ begin
   end if;
   execute format('select to_jsonb(x) from %I x where person_id = $1 and voided_at is null order by start_on desc nulls last limit 1', tb) into l using p_person;
   execute format('select to_jsonb(x) from %I x where person_id = $1 and voided_at is null order by start_on nulls first limit 1', tb) into f using p_person;
+  if p_start > app_today() and p_start is distinct from (l ->> 'start_on')::date then raise exception '起始日期不能在以后，到那天再登记'; end if;
   if l is not null then
     ls := (l ->> 'start_on')::date; le := (l ->> 'end_on')::date; fs := (f ->> 'start_on')::date;
     same := not exists (select 1 from jsonb_object_keys(p_body) k where l ->> k is distinct from p_body ->> k);
@@ -247,8 +247,8 @@ declare tb text; ok text[]; o jsonb; b jsonb; nt text := nullif(btrim(coalesce(p
 begin
   perform need_perm('people.manage');
   ok := case p_part when 'school' then array['org','dept','role','mentor'] when 'mode' then array['mode','city','load'] when 'term' then array['roster','visiting','contract_no'] when 'rank' then array['rank'] end;
-  if ok is null then raise exception '能更正的是 school 学校身份、mode 参与方式、term 聘期、rank 层级；归属和岗位在各自的地方改'; end if;
-  if p_part = 'rank' and app_role() is distinct from 'director' then raise exception '层级由中心负责人更正' using errcode = '42501'; end if;
+  if ok is null then raise exception '能更正的是 school 学校身份、mode 参与方式、term 聘期、rank 级别；归属和岗位在各自的地方改'; end if;
+  if p_part = 'rank' and app_role() is distinct from 'director' then raise exception '级别由中心负责人更正' using errcode = '42501'; end if;
   if nt is null then raise exception '请写明更正的原因'; end if;
   if jsonb_typeof(p_fields) is distinct from 'object' or p_fields = '{}'::jsonb then raise exception '请写明要更正哪几项'; end if;
   for k in select jsonb_object_keys(p_fields) loop
@@ -263,7 +263,7 @@ begin
   for k in select unnest(ok) loop if jsonb_typeof(b -> k) = 'string' then b := jsonb_set(b, array[k], coalesce(to_jsonb(nullif(btrim(b ->> k), '')), 'null')); end if; end loop;
   begin d1 := nullif(b ->> 'start_on', '')::date; d2 := nullif(b ->> 'end_on', '')::date; exception when others then raise exception '日期写成 YYYY-MM-DD'; end;
   cur := coalesce((o ->> 'start_on')::date <= app_today(), true) and coalesce((o ->> 'end_on')::date >= app_today(), true) and p.status <> 'left';
-  if p_part = 'rank' and cur and (rm or b ->> 'rank' is distinct from o ->> 'rank' or d2 is not null) then raise exception '现在的层级要改，请用认定层级的动作'; end if;
+  if p_part = 'rank' and cur and (rm or b ->> 'rank' is distinct from o ->> 'rank' or d2 is not null) then raise exception '现在的级别要改，请用认定级别的动作'; end if;
   if p_part = 'term' and cur and p.status in ('active','offroll') and not rm and b ->> 'roster' is distinct from o ->> 'roster' then raise exception '现在是编内还是非编，用标为非编的动作改'; end if;
   if not rm then
     if d1 > app_today() then raise exception '起始日期不能在以后'; end if;

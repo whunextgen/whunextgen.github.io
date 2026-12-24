@@ -10545,4 +10545,9 @@ export const EN: Record<string, string> = {
   "线上线下": "In person or online",
   "城市": "City",
   "所在单位": "Affiliation",
+  // 线 1：人员各段的底座
+  "本校的写法": "Names of the home university",
+  "城市和时区": "Cities and time zones",
+  "所在单位和其中一种写法对得上的算校内，填了别的算校外，没填的不算。一行一种写法": "An affiliation matching any of these counts as on-campus; any other counts as off-campus; blank counts as neither. One per line",
+  "约 1v1 时按常驻城市写出当地时间；这里没有的城市只写北京时间。一行一个：城市，空格，时区": "Local times for 1v1s follow the home city; cities not listed show Beijing time only. One per line: city, space, time zone",
 };
