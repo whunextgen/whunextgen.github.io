@@ -896,11 +896,11 @@ await raises('中心公共开支不能计划接口额度', /拦截：中心公�
 await q(`select set_line_resource($1, $2, 2)`, [L0, stock]);
 await raises('身份只能是规定的几种', /身份仅限教师、博士后、博士、硕士、研究助理、研究实习生或访问学生/, `select set_user_kind($1, 'boss')`, [U.mem2]);
 await as(U.mem2, D7);
-await raises('身份没登记的不能申领公共设备', /拦截：公共设备仅限博士后、博士、硕士和研究助理申领。身份尚未登记的，请先由财务岗登记/, srq, ['asset', null, L0, 1, null, '办公', null, false]);
+await raises('身份没登记的不能申领公共设备', /拦截：公共设备仅限博士后、博士、硕士和研究助理申领。学校身份尚未登记的，请先由财务岗登记/, srq, ['asset', null, L0, 1, null, '办公', null, false]);
 await as(U.fin, D7);
 await q(`select set_user_kind($1, 'ri')`, [U.mem2]);
 await as(U.mem2, D7);
-await raises('研究实习生不能申领公共设备', /拦截：公共设备仅限博士后、博士、硕士和研究助理申领。身份尚未登记的，请先由财务岗登记/, srq, ['asset', null, L0, 1, null, '办公', null, false]);
+await raises('研究实习生不能申领公共设备', /拦截：公共设备仅限博士后、博士、硕士和研究助理申领。学校身份尚未登记的，请先由财务岗登记/, srq, ['asset', null, L0, 1, null, '办公', null, false]);
 await as(U.fin, D7);
 await q(`select set_user_kind($1, 'master')`, [U.mem2]);
 await as(U.mem2, D7);
