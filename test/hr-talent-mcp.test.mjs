@@ -67,7 +67,7 @@ try {
  assert.equal((await call(rw,'whoami')).data.token_can_write,true);
  const mid=(await call(rw,'call_action',{action:'hr_import_mail',args:{key:'mcp-fixture',sender:'fictional@example.invalid',subject:'申请RA',body:'虚构申请者，申请RA。'}})).data.result;
  const pending=await call(rw,'read_view',{view:'hr_mail_pending'});assert(pending.data.rows.some(m=>m.id===mid));
- const payload={mail_id:mid,name:'虚构申请者',email:'fictional@example.invalid',kind:'ra',recommendation:'uncertain',reason:'待人事核验附件',model:'fixture-v1',evidence:[{field:'kind',quote:'申请RA'}]};
+ const payload={mail_id:mid,name:'虚构申请者',email:'fictional-mcp@example.invalid',kind:'ra',recommendation:'uncertain',reason:'待人事核验附件',model:'fixture-v1',evidence:[{field:'kind',quote:'申请RA'}]};
  assert.equal((await call(scoped,'call_action',{action:'hr_action',args:{kind:'application',action:'create',payload:{},revision:0}})).error,true);
  assert.equal((await call(scoped,'read_view',{view:'person'})).error,true);
  const extraction={action:'hr_talent_action',args:{action:'extract',id:null,data:payload,revision:0}};
@@ -77,12 +77,12 @@ try {
  const id=(await call(rw,'call_action',{action:'hr_talent_action',args:{action:'create',id:null,data:payload,revision:0}})).data.result;
  assert.equal((await call(rw,'read_view',{view:'hr_mail_pending',filters:{id:mid}})).data.count,1);
  const tasks=await call(rw,'read_view',{view:'task'});
- assert(tasks.data.rows.some(t=>String(t.detail).includes(id)));
+ assert(!tasks.data.rows.some(t=>String(t.detail).includes(id)));
  const image=(await call(rw,'call_action',{action:'hr_store_attachment',args:{data:{filename:'fictional.png',mime:'image/png',base64:Buffer.from([137,80,78,71,13,10,26,10]).toString('base64')}}})).data.result;
  const template=(await call(rw,'call_action',{action:'hr_save_invitation_template',args:{id:null,data:{name:'虚构后台模板',kind:'ra',body:'{{姓名}} {{时间收集链接}}',attachment_ids:[image]},revision:0}})).data.result;
  assert.equal((await call(scoped,'call_action',{action:'hr_talent_action',args:{action:'approve_invite',id,data:{template_id:template,base_url:url},revision:0}})).error,true);
  const approved=await call(rw,'call_action',{action:'hr_talent_action',args:{action:'approve_invite',id,data:{template_id:template,base_url:url},revision:0}});assert(!approved.error);
- let sent=0;const delivered=await deliverRemoteMail({url:url+'/mcp',headers:{authorization:'Bearer '+delivery}},async item=>{sent++;assert.equal(item.recipient,'fictional@example.invalid');assert(item.body.includes('/#/hr-form/'));assert.equal(item.attachments[0].filename,'fictional.png');});
+ let sent=0;const delivered=await deliverRemoteMail({url:url+'/mcp',headers:{authorization:'Bearer '+delivery}},async item=>{sent++;assert.equal(item.recipient,'fictional-mcp@example.invalid');assert(item.body.includes('/#/hr-form/'));assert.equal(item.attachments[0].filename,'fictional.png');});
  assert.deepEqual(delivered,{delivered:1,failed:0});assert.equal(sent,1);
  assert.equal((await call(rw,'read_view',{view:'hr_talent',filters:{id}})).data.rows[0].state,'awaiting_slots');
  console.log('PASS real HTTP MCP authentication, read-only guard, pending queue, legacy agent extraction denied, manual screening task');

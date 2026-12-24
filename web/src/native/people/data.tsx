@@ -36,15 +36,17 @@ export interface PersonCard { scope: Scope; note: string | null; mine: boolean;
 
 export type CandStatus = 'new' | 'interview' | 'deciding' | 'hired' | 'reject' | 'withdrawn';
 export interface CandRow { id: string; seq: number; name: string; status: CandStatus; status_label: string; apply_kind: string; origin: string | null; direction: string | null; track: string | null; source: string | null; entered_on: string;
-  recommendation: string | null; score: string | null; join_kind_label: string | null; decided_at: string | null; person_id: string | null; interview: { id: string; state: string; label: string; at: string | null } | null }
-export type CandList = ListOf<CandRow> & { counts: Record<'new' | 'interview' | 'deciding' | 'hired' | 'closed', number> | null };
+  held: boolean; letter: string | null; recommendation: string | null; score: string | null; join_kind_label: string | null; decided_at: string | null; person_id: string | null; interview: { id: string; state: string; label: string; at: string | null } | null }
+export type CandList = ListOf<CandRow> & { counts: Record<'new' | 'interview' | 'deciding' | 'hired' | 'closed', number> & { other_mails: number | null } | null };
 export interface Interview { id: string; state: string; label: string; direction: string | null; owner: string | null; judges: string[] | null; first_at: string | null; second_at: string | null; second_by: string | null; result: string | null; second_note: string | null; closed_at: string | null;
   scores: { by: string | null; overall: string; bonus: string | null; dimensions: Record<string, number> | null; reason: string | null }[] | null }
+export interface CandFile { id: string; mail_id: string | null; filename: string; mime: string; bytes: number }
 export interface CandCard { scope: Scope; note: string | null;
   candidate: { id: string; seq: number; name: string; status: CandStatus; status_label: string; apply_kind: string; origin: string | null; direction: string | null; track: string | null; source: string | null; entered_on: string; edu: string | null; grad_time: string | null; revision: number;
     email?: string | null; phone?: string | null; pubs?: string | null; resume_link?: string | null; resume_score?: string | null; email_text?: string | null; legacy_note?: string | null } | null;
+  held: boolean; intake_kind: string | null; files: CandFile[]; twins: { id: string; name: string; label: string; origin: string | null }[];
   screening: { since: string; kind: string | null; recommendation: string | null; reason: string | null; evidence: Record<string, string>[] | null; summary: string | null; model: string | null } | null;
-  interviews: Interview[] | null; mails: { at: string; dir: 'in' | 'out'; subject: string | null; summary: string | null; state: string | null; id: string }[]; mails_total: number; mails_remaining: number;
+  interviews: Interview[] | null; mails: { at: string; dir: 'in' | 'out'; subject: string | null; summary: string | null; state: string | null; id: string; kind: string | null }[]; mails_total: number; mails_remaining: number;
   join: { kind: string; kind_label: string; intro: string | null; recommender: string | null; at: string; unit_id: string | null; unit: string | null } | null;
   decision: { id: string; status: string; at: string; decided_at: string | null; by: string | null; note: string | null } | null;
   result: { note: string | null; at: string | null; by: string | null; person_id: string | null; person_status: string | null };

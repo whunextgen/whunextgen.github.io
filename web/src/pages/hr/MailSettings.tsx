@@ -1,4 +1,3 @@
-import {extractPortalMail,testPortalMailAi,type MailAiConfig} from './portal-extract';
 import {InvitationDefaults} from './InvitationDefaults';
 import {useState,useEffect,useRef,type ReactNode} from 'react';
 import {useViews,rpc,type Me} from '../../api';
@@ -10,17 +9,15 @@ import { t, tn } from '../../i18n';
 const kinds:[string,string][]=[['ra','RA'],['ri','RI'],['master',t('硕士')],['intern',t('本科科研实习')],['phd',t('博士 / 直博')]];
 export async function uploadAttachment(file:File,mail_id?:string){if(file.size>8*1024*1024)throw Error(t('附件限8MB以内'));const base64=await new Promise<string>((ok,fail)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=()=>fail(Error(t('附件读取失败')));r.readAsDataURL(file);});return rpc('hr_store_attachment',{data:{filename:file.name,mime:file.type||(/\.docx$/i.test(file.name)?'application/vnd.openxmlformats-officedocument.wordprocessingml.document':'application/pdf'),base64,mail_id}});}
 export async function openAttachment(id:string){const a=await rpc('hr_read_attachment',{id});if(!a)throw Error(t('附件不存在'));const b=Uint8Array.from(atob(a.base64),c=>c.charCodeAt(0));const url=URL.createObjectURL(new Blob([b],{type:a.mime}));const link=document.createElement('a');link.href=url;link.download=a.filename;link.click();setTimeout(()=>URL.revokeObjectURL(url),30000);}
-// 设置 › 招聘：邮件拉取与资料抽取、邮件库、邀约模板。申请人本身在「人员 › 招聘」
+// 设置 › 招聘：邮件拉取、邮件库（每封算申请、回信还是其他，可以改）、邀约模板。申请人本身在「人员 › 招聘」
+const SORT:Record<string,string>={apply:t('申请'),reply:t('回信'),other:t('其他')};
 export function MailSettings({me}:{me:Me}){
  const {data,error,reload}=useViews<{mails:Row[];files:Row[];templates:Row[];defaults:Row[]}>({mails:['hr_mail'],files:['hr_mail_attachment'],templates:['hr_template'],defaults:['hr_invitation_default']});
  const [selected,setSelected]=useState(''),[search,setSearch]=useState(''),[jobs,setJobs]=useState<Row|null>(null),[jobError,setJobError]=useState(''),[editing,setEditing]=useState<Row|null|undefined>();
- const [provider,setProvider]=useState<MailAiConfig['provider']>('deepseek');
- const [providerResult,setProviderResult]=useState('');
- const providerName=provider==='deepseek'?'DeepSeek':'TokRouter';
  const [showGmailSetup,setShowGmailSetup]=useState(false);
- const [page,setPage]=useState(1);
- useEffect(()=>setPage(1),[search]);
- const [syncing,setSyncing]=useState(false),[extracting,setExtracting]=useState(false),[batchResult,setBatchResult]=useState('');
+ const [page,setPage]=useState(1),[only,setOnly]=useState('');
+ useEffect(()=>setPage(1),[search,only]);
+ const [syncing,setSyncing]=useState(false);
  const syncPending=jobs?.jobs?.some((job:Row)=>job.id==='sync'&&(job.requested_at||job.state==='running'));
  const {current:syncState}=useRef({pending:false});
  useEffect(()=>{
@@ -48,7 +45,7 @@ export function MailSettings({me}:{me:Me}){
 
  const a=useActions(reload);if(!data)return <Loading error={error}/>;
  if(!can(me,'hr.manage'))return <section className="card"><h2>{t('人才与邮件资料')}</h2><p>{t('此页仅向有人事办理权限的经办开放。本人待办请从任务管理办理。')}</p></section>;
- const matchingRecords=data.mails.filter(x=>(x.subject+x.sender+x.body).toLowerCase().includes(search.toLowerCase()));
+ const matchingRecords=data.mails.filter(x=>(!only||x.kind===only)&&(x.subject+x.sender+x.body).toLowerCase().includes(search.toLowerCase()));
  const conversations=new Map<string,Row[]>();
  for(const mail of matchingRecords){
   const candidate=mail.related_talent_id;
@@ -66,48 +63,13 @@ export function MailSettings({me}:{me:Me}){
  const m=data.mails.find(x=>x.id===selected);
 
  const fileButtons=(files:Row[])=><div className="talent-files">{files.map(file=><button className="ghost sm" key={file.id} onClick={()=>a.run(()=>openAttachment(file.id))}>{file.mime==='application/pdf'?'PDF':t('附件')} · {file.filename} · {Math.ceil(file.bytes/1024)} KB ↓</button>)}</div>;
- const providerFields=()=>[f('apiKey',providerName+' Key',{type:'password'}),
-  f('model',t('模型 ID'),{value:provider==='deepseek'?'deepseek-flash':''})];
- const providerConfig=(values:Record<string,string>):MailAiConfig=>({provider,apiKey:values.apiKey.trim(),model:values.model.trim()});
- const testProvider=()=>a.setAct({
-  title:t('测试 {name} 抽取',{name:providerName}),
-  hint:t('测试只发送一封系统生成的虚构邮件，用于验证连通性和抽取结果。'),
-  fields:providerFields(),
-  run:async values=>{
-   setProviderResult('');
-   const result=await testPortalMailAi(providerConfig(values));
-   setProviderResult(t('{name} · {model} 测试通过',{name:providerName,model:result.model}));
-  }
+ const setKind=(mail:Row,kind:'apply'|'other')=>a.setAct({
+  title:kind==='apply'?t('这封信是申请？'):t('这封信不是申请？'),
+  hint:kind==='apply'?t('按这封信建一位申请人，进「待处理」。同一组往来以后的信也照此算。'):t('按这封信建的申请人一起去掉；已经改过他资料的，记为不录用，不发信。同一组往来以后的信也不再算申请。'),
+  fields:[],run:()=>rpc('hr_mail_set_kind',{id:mail.id,kind}).then(()=>setSelected(''))
  });
- const portalExtract=(mailIds:string[])=>a.setAct({
-  title:t('使用 {name} 抽取',{name:providerName}),
-  hint:t('密钥仅用于本次抽取。对应邮件正文和可读取的 PDF 或 TXT 附件文字会发送给 {name}。',{name:providerName}),
-  fields:providerFields(),
-  run:async values=>{
-   let processed=0;
-   let failure='';
-   for(const id of mailIds){
-    try{
-     await extractPortalMail(id,data.files.filter(file=>file.mail_id===id).map(file=>({id:file.id,mime:file.mime})),
-      providerConfig(values));
-     processed++;
-    }catch(error){failure=(error as Error).message;break;}
-   }
-   setBatchResult(failure?t('已处理 {0} 封。{1}',{0:processed,1:failure}):t('本批已处理 {0} 封',{0:processed}));
-   if(failure&&mailIds.length===1)throw Error(failure);
-  }
- });
- const pendingMails=data.mails.filter(mail=>mail.analysis_state==='pending');
- const hasCorruptBody=(mail:Row)=>(String(mail.body).match(/\uFFFD/g)??[]).length>=2;
- const pendingIds=pendingMails.filter(mail=>!hasCorruptBody(mail)).slice(0,5).map(mail=>mail.id);
- const backgroundExtract=jobs?.manualExtract||jobs?.configured?.extract;
- const extractHint=jobs?.localActions||pendingIds.length
-  ? t('每批最多抽取 5 封邮件。')
-  : pendingMails.length
-   ? t('待处理邮件的正文有乱码。请打开邮件详情，先修复正文。')
-   : t('当前没有待抽取的邮件。');
  return <div className="talent-page">{a.error}
- <section className="card"><div className="top"><h3>{t('邮件拉取与资料抽取')}</h3>{jobs?.gmailSetupAvailable
+ <section className="card"><div className="top"><h3>{t('邮件拉取')}</h3>{jobs?.gmailSetupAvailable
   ? <a className="btn ghost sm" href="/__gmail">{t('Gmail 授权设置')}</a>
   : <button type="button" className="ghost sm" aria-expanded={showGmailSetup} aria-controls="hr-gmail-setup" onClick={()=>setShowGmailSetup(open=>!open)}>{t('Gmail 授权设置')}</button>}</div>
  {!jobs?.gmailSetupAvailable&&<div id="hr-gmail-setup" hidden={!showGmailSetup}>
@@ -120,7 +82,7 @@ export function MailSettings({me}:{me:Me}){
  </div>}
  {jobError&&<p role="alert">{jobError}</p>}
  <div className="talent-job-grid">
- <article><b>{t('邮件拉取 · 每天北京时间 09:00')}</b>
+ <article><b>{t('每天北京时间 09:00')}</b>
  {(()=>{const job=jobs?.jobs?.find((x:Row)=>x.id==='sync');return <>
  <p role="status">{syncing?t('正在提交…'):job?.state==='running'?t('进行中…'):job?.requested_at?(jobs?.gmailPolling?t('已排队，Google 脚本每 5 分钟检查一次'):t('已排队，等待邮件同步服务领取')):job?.state==='failed'?t('同步未完成'):job?.state==='succeeded'?t('已完成 · 新增 {0} 封', { 0: job.result?.processed??0 }):t('等待同步')}{!syncing&&!syncPending&&job?.result?.repaired>0?' · '+t('修复正文 {0} 封',{0:job.result.repaired}):''}{job?.last_finished_at&&!syncing&&!syncPending?' · '+time(job.last_finished_at):''}</p>
  {jobs&&!jobs.configured?.sync&&<p className="hint">{t('邮件同步服务尚未连接，请查看 Gmail 授权设置。')}</p>}
@@ -132,41 +94,19 @@ export function MailSettings({me}:{me:Me}){
 
  }).finally(()=>setSyncing(false));}}>{t('手动补拉')}</button></>;})()}
  </article>
- <article><b>{t('邮件资料抽取')}</b>
- {!jobs?.localActions&&<div className="acts">
-  <label>{t('抽取服务商')} <select value={provider} onChange={event=>{
-   setProvider(event.target.value==='tokrouter'?'tokrouter':'deepseek');
-   setProviderResult('');setBatchResult('');
-  }}><option value="deepseek">DeepSeek</option><option value="tokrouter">TokRouter</option></select></label>
-  <button type="button" className="ghost sm" onClick={testProvider}>{t('测试连接与抽取')}</button>
- </div>}
- {providerResult&&<p role="status">{providerResult}</p>}
- <p role="status">{extracting?t('正在抽取…'):batchResult||extractHint}</p>
- {!jobs?.localActions&&<button className="sm" disabled={!pendingIds.length} onClick={()=>portalExtract(pendingIds)}>{t('填写 Key 并抽取待处理邮件')}</button>}
- {backgroundExtract&&<button className="ghost sm" disabled={extracting} onClick={()=>a.setAct({
-  title:t('确认批量抽取'),hint:t('本批最多处理 5 封待抽取邮件，未匹配的邮件正文与可读取附件将交给后台配置的服务商。'),fields:[],
-  run:async()=>{setExtracting(true);try{
-   if(jobs?.manualExtract){const result=await hrRequest('/api/hr/mail-extract-batch',{});setBatchResult(t('本批已处理 {processed} 封，失败 {failed} 封', { processed: result.processed, failed: result.failed }));}
-   else{await rpc('hr_queue_mail_job',{kind:'extract'});setBatchResult(t('已加入抽取队列'));}
-  }finally{setExtracting(false);}}
- })}>{t('使用后台配置批量抽取')}</button>}</article></div></section>
+ </div></section>
  <section className="card"><h3>{t('邮件库')}</h3>
- <div className="talent-filter"><input aria-label={t('搜索邮件')} placeholder={t('搜索主题、发件人、正文…')} value={search} onChange={e=>setSearch(e.target.value)}/><button className="ghost" onClick={reload}>{t('刷新')}</button></div>
- {pager}<div className="talent-grid">{visible.map(x=><article key={x.id} className="card talent-record"><div className="top"><span className="talent-tag">{{pending:t('待API抽取'),extracted:t('已生成人才资料'),ignored:t('已归类无关')}[String(x.analysis_state)]}</span><small>{time(x.received_at)}</small></div><h3>{x.subject||t('无主题')}</h3><p className="hint">{x.sender}</p><p className="talent-summary">{x.body}</p><p>{data.files.filter(f=>f.mail_id===x.id).length} {t('个附件')}</p><button className="ghost" onClick={()=>setSelected(x.id)}>{t('打开邮件原文 →')}</button>{x.conversation.length>1&&<details><summary>{x.conversation.length} {t('封往来邮件')}</summary>{x.conversation.map((mail:Row)=><p key={mail.id}><button className="ghost sm" onClick={()=>setSelected(mail.id)}>{mail.subject||t('无主题')} · {time(mail.received_at)}</button></p>)}</details>}</article>)}</div>
- {pager}{!matching.length&&<section className="card talent-empty"><h3>{t('还没有邮件')}</h3><p>{t('连接Gmail扫描范围后，来源邮件将保存在这里。每天09:00拉取新邮件，后台API抽取失败的可人工核对后重试。')}</p></section>}
+ <div className="talent-filter"><select aria-label={t('来信归类')} value={only} onChange={e=>setOnly(e.target.value)}><option value="">{t('全部来信')}</option>{Object.entries(SORT).map(([k,n])=><option key={k} value={k}>{n}</option>)}</select><input aria-label={t('搜索邮件')} placeholder={t('搜索主题、发件人、正文…')} value={search} onChange={e=>setSearch(e.target.value)}/><button className="ghost" onClick={reload}>{t('刷新')}</button></div>
+ {pager}<div className="talent-grid">{visible.map(x=><article key={x.id} className="card talent-record"><div className="top"><span className="talent-tag">{SORT[String(x.kind)]}</span><small>{time(x.received_at)}</small></div><h3>{x.subject||t('无主题')}</h3><p className="hint">{x.sender}</p><p className="talent-summary">{x.body}</p><p>{data.files.filter(f=>f.mail_id===x.id).length} {t('个附件')}</p><button className="ghost" onClick={()=>setSelected(x.id)}>{t('打开邮件原文 →')}</button>{x.conversation.length>1&&<details><summary>{x.conversation.length} {t('封往来邮件')}</summary>{x.conversation.map((mail:Row)=><p key={mail.id}><button className="ghost sm" onClick={()=>setSelected(mail.id)}>{mail.subject||t('无主题')} · {time(mail.received_at)}</button></p>)}</details>}</article>)}</div>
+ {pager}{!matching.length&&<section className="card talent-empty"><h3>{t('还没有邮件')}</h3><p>{t('收到的信会列在这里。')}</p></section>}
 </section>
  <section className="card"><div className="top"><h3>{t('邀约模板')}</h3><button onClick={()=>setEditing(null)}>{t('＋ 新建模板')}</button></div><InvitationDefaults kinds={kinds} templates={data.templates} defaults={data.defaults} onSaved={reload}/><p className="hint">{t('模板支持姓名、专用选时链接和二维码图片附件。发送时保留快照，修改模板不会改变已排队邮件。')}</p><div className="talent-grid">{data.templates.map(x=><article className="card" key={x.id}><div className="top"><span className="talent-tag">{KIND[x.kind]} · V{x.revision+1}</span><button className="ghost sm" onClick={()=>setEditing(x)}>{t('编辑模板')}</button></div><h3>{x.name}</h3><p className="talent-body">{x.body}</p>{fileButtons(data.files.filter(f=>(x.attachment_ids||[]).includes(f.id)))}</article>)}</div></section>
  {m&&<DetailDialog onClose={()=>setSelected('')}><section className="card talent-detail"><div className="top"><h2>{m.subject||t('无主题')}</h2><button className="ghost sm" onClick={()=>setSelected('')}>{t('关闭邮件')}</button></div><p>{m.sender} · {time(m.received_at)}</p><p className="talent-body">{m.body}</p>{fileButtons(data.files.filter(f=>f.mail_id===m.id))}
- {String(m.body).includes('�')&&m.analysis_state!=='extracted'&&<button className="ghost" onClick={()=>a.setAct({
+ {String(m.body).includes('�')&&<button className="ghost" onClick={()=>a.setAct({
   title:t('修复邮件正文'),hint:t('请从 Gmail 原邮件复制完整正文。主题、附件和来源记录会保留。'),
   fields:[f('body',t('Gmail 原始正文'),{type:'area'})],run:v=>rpc('hr_repair_mail_body',{id:m.id,previous:m.body,body:v.body})
  })}>{t('修复邮件正文')}</button>}
- {!jobs?.localActions&&m.analysis_state==='pending'&&!hasCorruptBody(m)&&<button className="ghost" onClick={()=>portalExtract([m.id])}>{t('填写 Key 并抽取这封邮件')}</button>}
- {m.analysis_note&&<p className="msg">{m.analysis_note}</p>}{jobs?.manualExtract&&m.analysis_state!=='extracted'&&<button onClick={()=>a.setAct({
- title:t('确认抽取这封邮件'),
- hint:t('《{0}》的正文与可读取附件将交给后台配置的服务商。申请邮件抽取成功后可查看关联人才资料。', { 0: m.subject||t('无主题') }),
- fields:[],run:()=>hrRequest('/api/hr/mail-extract',{id:m.id})
-})}>{m.extraction_error||m.analysis_state==='ignored'?t('重新抽取这封邮件'):t('抽取这封邮件')}</button>}{(m.extraction_error||m.analysis_state==='ignored')&&<div className="msg bad"><p>{m.extraction_error||t('已归类为非申请邮件；如判断有误可重新抽取。')}</p>{!jobs?.manualExtract&&jobs?.configured?.extract&&<button onClick={()=>a.run(()=>rpc('hr_retry_mail_extraction',{id:m.id}))}>{t('重新排队抽取')}</button>}</div>}<p className="hint">{t('后台程序通过配置的服务商提取正文与简历信息，保留原文证据并给出参考建议；不会自行决定录用或发信。')}</p>{m.related_talent_id&&<a className="btn" href={'#/recruit/'+m.related_talent_id}>{t('看申请人')}</a>}</section></DetailDialog>}
+ {m.analysis_note&&<p className="msg">{m.analysis_note}</p>}<div className="acts">{m.related_talent_id&&<a className="btn" href={'#/recruit/'+m.related_talent_id}>{t('看申请人')}</a>}{m.kind!=='other'?<button className="ghost" onClick={()=>setKind(m,'other')}>{t('这不是申请')}</button>:<button className="ghost" onClick={()=>setKind(m,'apply')}>{t('这是申请')}</button>}</div></section></DetailDialog>}
  {a.dialog}{editing!==undefined&&<TemplateEditor template={editing} files={data.files} onClose={()=>setEditing(undefined)} onSaved={reload}/>}</div>;
 }
 function TemplateEditor({template,files,onClose,onSaved}:{template:Row|null;files:Row[];onClose:()=>void;onSaved:()=>void}){
