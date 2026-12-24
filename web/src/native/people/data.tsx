@@ -25,7 +25,7 @@ export type PeopleList = ListOf<PersonRow> & { counts: Record<'on' | 'unassigned
 export interface Handover { id: string; title: string; assignee: string | null; assignee_id: string | null; done: boolean; note: string | null }
 export interface Leave { id: string; state: string; label: string; kind: string; on: string; reason: string | null; revision: number; at: string; owner: string | null; problem: string | null; done_note: string | null; handover: Handover[] }
 export interface Event { at: string; category?: string; title: string; detail: string | null; actor: string | null }
-export interface Asset { name: string; unit: string | null; qty: string | number | null; asset_no: string | null; location: string | null; from_on: string | null }
+export interface Asset { name: string; unit: string | null; qty: string | number | null; asset_no: string | null; location: string | null; from_on: string | null; public?: boolean }
 export interface PersonCard { scope: Scope; note: string | null; mine: boolean;
   person: (Omit<PersonRow, keyof Now | 'units' | 'unassigned' | 'leaving' | 'created_at' | 'missing'> & Pick<Now, 'mentor'> & { name_en: string | null; edu: string | null; account: string; note: string | null; ignore_note: string | null; term_late: number | null; candidate_id: string | null }) | null;
   units: InUnit[]; wish_unit: string | null; unassigned: boolean; now: Now; missing: string[] | null; assets: Asset[] | null;

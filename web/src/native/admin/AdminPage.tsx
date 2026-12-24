@@ -5,7 +5,7 @@ import { useRoute } from '@/app/Shell';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { Legacy } from '@/components/legacy';
 import { rpc, useViews, type Card, type Emergency, type Me, type Outbox, type Perm, type Project, type RbacLog, type RoleDef, type RoleGrant, type Subject, type Template, type TemplateCap, type User, type UserAdmin } from '../../api';
-import { PERSON, ROLE, ROLE_OPTIONS, can, canPublic, day, money, num, today, type Field } from '../../ui';
+import { PERSON, ROLE, ROLE_OPTIONS, can, DEVICE_OFF, day, money, num, today, type Field } from '../../ui';
 import { t } from '../../i18n';
 import { cardFields, saveCard } from '../../pages/Admin';
 import { FeishuSettings } from '../../pages/FeishuSettings';
@@ -98,7 +98,7 @@ export function NativeAdmin({ me }: { me: Me }) {
   const revokeAct = (g: RoleGrant): Act => ({ label: t('收回'), title: t('收回 {user_name} 的「{role_name}」', { user_name: g.user_name, role_name: g.role_name }), danger: true, hint: t('收回后立即失效，记录保留。'),
     fields: [{ name: 'note', label: t('原因（选填）'), required: false }], run: (v) => rpc('revoke_grant', { id: g.id, note: v.note || null }) });
   const kindAct = (u: User): Act => ({ label: u.kind ? t('修改') : t('登记'), title: t('登记学校身份：{name}', { name: u.name }),
-    hint: t('学校身份仅用于一项判断：公共设备面向博士后、博士、硕士和研究助理个人申领。研究单元内的预算、资源和审批均按研究单元负责人确定，与学校身份无关。'),
+    hint: t('老师、博士后、博士、硕士等。能不能领公共设备不看这里，看「人员」里填的参与方式。'),
     fields: [{ name: 'kind', label: t('学校身份（留空即清空）'), options: Object.entries(PERSON), required: false, value: u.kind ?? '' }], run: (v) => rpc('set_user_kind', { user_id: u.id, kind: v.kind || null }) });
 
   // 各项的名字、条数和工具栏上的新增
@@ -145,7 +145,7 @@ export function NativeAdmin({ me }: { me: Me }) {
         id: u.id, title: u.id === me.id ? `${u.name} · ${t('本人')}` : u.name, sub: [ROLE[u.role], extra].filter(Boolean).join(' · '), value: !u.active ? <State tone="off">{t('已停用')}</State> : u.linked ? '' : <State tone="wait">{t('未登录')}</State>,
         facts: [[t('企业邮箱'), u.email], [t('基础角色'), ROLE[u.role]], [t('另授角色'), extra], [t('飞书'), `${u.linked ? t('已绑定') : t('未登录')}${u.migrated ? ` · ${t('旧系统迁入')}` : ''}`], [t('名下经费卡'), u.cards], [t('申请'), u.requests], [t('状态'), u.active ? t('在用') : t('已停用')]],
         acts: [userAct(u), ...(u.active && u.id !== me.id ? [mergeAct(u)] : [])] }; }), t('暂无用户。'));
-      case 'kinds': return list(data.users.filter((u) => u.active).sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((u) => ({ id: u.id, title: u.name, sub: `${ROLE[u.role]}${canPublic(u.kind) ? ` · ${t('可申领公共设备')}` : ''}`, value: u.kind ? PERSON[u.kind] : t('未登记'), acts: canPeople ? [kindAct(u)] : [] })), t('暂无用户。'));
+      case 'kinds': return list(data.users.filter((u) => u.active).sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((u) => ({ id: u.id, title: u.name, sub: `${ROLE[u.role]}${u.device_state === 'ok' ? ` · ${t('可申领公共设备')}` : u.device_state ? ` · ${t('公共设备：{0}', { 0: DEVICE_OFF[u.device_state] })}` : ''}`, value: u.kind ? PERSON[u.kind] : t('未登记'), acts: canPeople ? [kindAct(u)] : [] })), t('暂无用户。'));
       case 'roles': return list(roles.map((r) => ({ id: r.id, title: r.name, sub: `${roleKind(r)} · ${r.implicit ? t('本人负责的课题和研究单元') : roleScope(r)}`, value: t('{0} 人', { 0: r.holders }),
         facts: [[t('说明'), r.note], [t('类型'), roleKind(r)], [t('授权范围'), r.implicit ? t('本人负责的课题和研究单元') : roleScope(r)], ...groupsOf.map((g): [string, ReactNode] => [g, perms.filter((x) => x.grp === g && r.perms.includes(x.code)).map((x) => x.name).join(t('、'))])],
         acts: [...(rbac && !r.locked ? [roleAct(r)] : []), ...(rbac && !r.builtin ? [{ label: t('删除'), title: t('删除角色：{name}', { name: r.name }), hint: t('仍有人持有的角色不可删除，须先收回授权。'), danger: true, fields: [], run: () => rpc('delete_role', { id: r.id }) }] : [])] })), t('暂无角色。'));

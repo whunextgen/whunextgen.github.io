@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { rpc, useViews, type Card, type Emergency, type Me, type Outbox, type Perm, type Project, type RbacLog, type RoleDef, type RoleGrant, type Subject, type Template, type TemplateCap, type User, type UserAdmin } from '../api';
-import { ActionDialog, Badge, Empty, END_RULE, END_RULE_CHOICES, FUND_KIND, Loading, can, PERSON, ROLE, ROLE_OPTIONS, canPublic, day, money, num, today, type Field } from '../ui';
+import { ActionDialog, Badge, Empty, END_RULE, END_RULE_CHOICES, FUND_KIND, Loading, can, DEVICE_OFF, PERSON, ROLE, ROLE_OPTIONS, day, money, num, today, type Field } from '../ui';
 import { t, tn } from '../i18n';
 import { FeishuSettings } from './FeishuSettings';
 
@@ -140,7 +140,7 @@ export function Admin({ me }: { me: Me }) {
     ['kinds', t('学校身份')], ['limits', t('紧急通道限额')], ['outbox', t('飞书通知')], ...(me.role === 'director' ? [['feishu', t('飞书')] as [typeof tab, string]] : [])];
   const kindAct = (u: User): Act => ({
     label: u.kind ? t('修改') : t('登记'), title: t('登记学校身份：{name}', { name: u.name }),
-    hint: t('学校身份仅用于一项判断：公共设备面向博士后、博士、硕士和研究助理个人申领。研究单元内的预算、资源和审批均按研究单元负责人确定，与学校身份无关。'),
+    hint: t('老师、博士后、博士、硕士等。能不能领公共设备不看这里，看「人员」里填的参与方式。'),
     fields: [{ name: 'kind', label: t('学校身份（留空即清空）'), options: Object.entries(PERSON), required: false, value: u.kind ?? '' }],
     run: (v) => rpc('set_user_kind', { user_id: u.id, kind: v.kind || null }),
   });
@@ -317,12 +317,12 @@ export function Admin({ me }: { me: Me }) {
       {tab === 'kinds' && (
         <section className="card">
           <h3>{t('学校身份')}</h3>
-          <p className="hint">{t('中心公共资源仅限面向博士后、博士、硕士和研究助理个人申领的设备，按此处登记的学校身份判断；未登记人员不可申领。其余资源均列入各研究单元预算，由研究单元负责人管理，与学校身份无关。')}</p>
+          <p className="hint">{t('老师、博士后、博士、硕士等。能不能领公共设备不看这里，看「人员」里填的参与方式。')}</p>
           <div className="scroll"><table>
             <thead><tr><th>{t('姓名')}</th><th>{t('角色')}</th><th>{t('学校身份')}</th><th>{t('公共设备')}</th><th /></tr></thead>
             <tbody>{data.users.filter((u) => u.active).sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((u) => (
               <tr key={u.id}><td>{u.name}</td><td>{ROLE[u.role]}</td><td>{u.kind ? PERSON[u.kind] : <Badge tone="warn">{t('未登记')}</Badge>}</td>
-                <td>{canPublic(u.kind) ? <Badge tone="ok">{t('可申领')}</Badge> : '—'}</td><td><div className="acts">{canPeople && btn(kindAct(u))}</div></td></tr>
+                <td>{u.device_state === 'ok' ? <Badge tone="ok">{t('可申领')}</Badge> : u.device_state ? DEVICE_OFF[u.device_state] : '—'}</td><td><div className="acts">{canPeople && btn(kindAct(u))}</div></td></tr>
             ))}</tbody>
           </table></div>
         </section>

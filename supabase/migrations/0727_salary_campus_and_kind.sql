@@ -125,7 +125,8 @@ select pg_temp.fn_sub('b_on_rank_changed(object_event)', '身份变动：', '级
 select pg_temp.fn_sub('ack_rank_pay(uuid)', '这条身份变动已核对过', '这条级别变动已核对过');
 select pg_temp.view_sub('todo_src_b_rank_pay', '身份变为', '级别变为');
 select pg_temp.fn_sub('j_person_payroll(object_event)', '人员类别有变动', '学校身份有变动');
-select pg_temp.fn_sub('save_resource_request(uuid,text,uuid,uuid,numeric,date,text,text,boolean,uuid)', '身份尚未登记的，请先由财务岗登记', '学校身份尚未登记的，请先由财务岗登记');
+select pg_temp.fn_sub('save_resource_request(uuid,text,uuid,uuid,numeric,date,text,text,boolean,uuid)', '身份尚未登记的，请先由财务岗登记', '学校身份尚未登记的，请先由财务岗登记')
+  where pg_get_functiondef('save_resource_request(uuid,text,uuid,uuid,numeric,date,text,text,boolean,uuid)'::regprocedure) like '%身份尚未登记的，请先由财务岗登记%';   -- 0738 已去掉这句，重跑时跳过
 
 do $$ declare f text; r text; begin
   foreach f in array array['salary_campus_at(uuid,date)','salary_campus_pick(uuid,date,text)'] loop

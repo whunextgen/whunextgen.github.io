@@ -440,8 +440,15 @@ await raises('编号一栏拒绝密钥', /编号栏仅填写保管库编号或�
 await q(`select allocate_resource($1, $2, 600)`, [rs, U.mem]);
 await raises('接口配额不能超分', /剩余配额/, `select allocate_resource($1, $2, 500)`, [rs, U.mem2]);
 const asset = await val(`select save_resource(null, 'asset', '笔记本-01', 'ZC-001') v`);
+// 公共设备线下的人才能领（0738）：没填参与方式的先拦住，填了再发
+await raises('没填参与方式的不能领公共设备', /拦截：先填参与方式。公共设备线下的人才能领/, `select allocate_resource($1, $2)`, [asset, U.mem]);
+const setMode = async (u, mode) => { await ensurePerson(u); await db.exec(`reset role`); await q(`select set_config('app.span_ctx', '1', false)`);
+  await q(`update person_mode set voided_at = now(), void_note = '测试' where voided_at is null and person_id = (select id from person where user_id = $1)`, [u]);
+  if (mode) await q(`insert into person_mode (person_id, mode) select id, $2 from person where user_id = $1`, [u, mode]);
+  await q(`select set_config('app.span_ctx', '', false)`); await db.exec(`set role app_api`); };
+await setMode(U.mem, 'offline'); await setMode(U.mem2, 'both');
 const al = await val(`select allocate_resource($1, $2) v`, [asset, U.mem]);
-await raises('资产同时只在一人名下', /」尚在他人名下，请先登记归还/, `select allocate_resource($1, $2)`, [asset, U.mem2]);
+await raises('单件设备同时只有一个使用人', /」还有人在用，请先登记归还/, `select allocate_resource($1, $2)`, [asset, U.mem2]);
 await as(U.mem, D);
 const mine = await q(`select * from api.allocation`);
 ok(mine.length === 2 && mine.every(a => a.user_id === U.mem && a.current), '成员只看到分给自己的资源');
@@ -458,6 +465,7 @@ await q(`select allocate_resource($1, $2, 2)`, [stock, U.mem]);
 await raises('一类资产发放不超过库存', /库存/, `select allocate_resource($1, $2, 2)`, [stock, U.mem2]);
 await q(`select allocate_resource($1, $2)`, [stock, U.mem2]);
 eq((await one(`select allocated from api.resource where id = $1`, [stock])).allocated, 3, '一类资产按件数累计');
+await db.exec(`reset role`); await q(`delete from person where user_id = any($1)`, [[U.mem, U.mem2]]); await db.exec(`set role app_api`);   // 后面要测把这两个账号并入已有档案
 
 // ---------- 旧门户数据 ----------
 await db.exec(`reset role`);
@@ -889,30 +897,27 @@ ok(rq1.status === 'pending' && rq1.p === '2027-06-01' && rq1.my_project === fals
    '资源申请挂在预算行上，项目和资源跟着预算行走，先等项目负责人批示');
 const pick = await q(`select * from api.resource_pick`);
 ok(pick.length >= 3 && !('ref' in pick[0]) && !('balance' in pick[0]), '成员能看到资源目录，看不到编号和余额');
-// 公共设备：中心公共开支只统一配设备，只给博士后、博士、硕士、研究助理本人申领
+// 公共设备：中心公共开支只统一配设备，线下的人才能领，不看学校身份（0738）
 await raises('成员不能登记身份', /./, `select set_user_kind($1, 'phd')`, [U.mem2]);
 await as(U.fin, D7);
 await raises('中心公共开支不能计划接口额度', /拦截：中心公共开支仅统一配置设备。接口额度类资源请编入各研究单元预算/, `select set_line_resource($1, $2, 100)`, [L0, rs]);
 await q(`select set_line_resource($1, $2, 2)`, [L0, stock]);
 await raises('身份只能是规定的几种', /学校身份仅限教师、博士后、博士、硕士、研究助理、研究实习生或访问学生/, `select set_user_kind($1, 'boss')`, [U.mem2]);
-await as(U.mem2, D7);
-await raises('身份没登记的不能申领公共设备', /拦截：公共设备仅限博士后、博士、硕士和研究助理申领。学校身份尚未登记的，请先由财务岗登记/, srq, ['asset', null, L0, 1, null, '办公', null, false]);
-await as(U.fin, D7);
-await q(`select set_user_kind($1, 'ri')`, [U.mem2]);
-await as(U.mem2, D7);
-await raises('研究实习生不能申领公共设备', /拦截：公共设备仅限博士后、博士、硕士和研究助理申领。学校身份尚未登记的，请先由财务岗登记/, srq, ['asset', null, L0, 1, null, '办公', null, false]);
-await as(U.fin, D7);
 await q(`select set_user_kind($1, 'master')`, [U.mem2]);
-await as(U.mem2, D7);
-ok((await one(`select kind from api.me`)).kind === 'master', '自己能看到登记的身份');
+await setMode(U.mem2, null); await as(U.mem2, D7);
+await raises('没填参与方式的不能申领公共设备', /拦截：先填参与方式。公共设备线下的人才能领/, srq, ['asset', null, L0, 1, null, '办公', null, false]);
+await setMode(U.mem2, 'online'); await as(U.mem2, D7);
+await raises('只在线上的不能申领公共设备', /拦截：公共设备线下的人才能领，.*只在线上/, srq, ['asset', null, L0, 1, null, '办公', null, false]);
+await setMode(U.mem2, 'both'); await as(U.mem2, D7);
+ok((await one(`select kind, device_state from api.me`)).kind === 'master', '自己能看到登记的身份');
 const qp = await val(srq, ['asset', null, L0, 1, null, '办公', null, false]);
-ok((await one(`select status from api.resource_request where id = $1`, [qp])).status === 'reviewed', '硕士申领公共设备，直接到财务岗');
+ok((await one(`select status from api.resource_request where id = $1`, [qp])).status === 'reviewed', '线上线下都有的能申领公共设备，直接到财务岗');
 await q(`select decide_resource_request($1, 'withdraw')`, [qp]);
 await as(U.fin, D7);
 await q(`select set_user_kind($1, 'postdoc')`, [U.mem2]);
-await as(U.mem2, D7);
+await setMode(U.mem2, 'offline'); await as(U.mem2, D7);
 const qpd = await val(srq, ['asset', null, L0, 1, null, '办公', null, false]);
-ok(!!qpd, '博士后也能申领公共设备');
+ok(!!qpd, '线下的能申领公共设备');
 await q(`select decide_resource_request($1, 'withdraw')`, [qpd]);
 await as(U.fin, D7);
 await raises('项目负责人没批示，财务岗不能直接批', /须待研究单元负责人批示/, `select decide_resource_request($1, 'approve')`, [q1]);
