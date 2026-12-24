@@ -131,7 +131,7 @@ export function ListRow({ title, sub, value, valueSub, selected, onClick, href, 
     <Tag {...props} aria-current={selected ? 'true' : undefined} data-row=""
       className={cn('flex w-full gap-3 px-2.5 py-2 text-left transition-colors', sub != null || valueSub != null || children ? 'items-start' : 'items-center',
         mobile ? 'min-h-14 border-b border-[var(--zz-sep)] bg-card px-3.5 py-2.5 last:border-b-0' : 'rounded-lg hover:bg-[var(--zz-fill)]',
-        selected && !mobile && 'bg-[var(--zz-sel)] hover:bg-[var(--zz-sel)]', dim && 'text-muted-foreground')}>
+        selected && !mobile && 'bg-[var(--zz-fill-2)] hover:bg-[var(--zz-fill-2)]', dim && 'text-muted-foreground')}>
       <span className="min-w-0 flex-1">
         <span className={cn('block truncate', mobile ? 'text-body' : 'text-sub', bold && 'font-semibold')}>{title}</span>
         {sub != null && <span className="mt-0.5 block truncate text-small text-muted-foreground">{sub}</span>}
@@ -207,7 +207,7 @@ export function StepStrip({ steps, label, className }: { steps: Step[]; label: s
         ref={(el) => { const on = el?.querySelector<HTMLElement>('[aria-current]'); if (el && on) el.scrollLeft = on.offsetLeft - 16; }}>
         {steps.map((s) => {
           const inner = <><StepMark state={s.state} /><span className="whitespace-nowrap">{s.no ? `${s.no} ` : ''}{s.name}</span></>;
-          const cls = cn('flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-card px-3 text-sub ring-1 ring-[var(--zz-sep)]', (s.selected ?? s.state === 'now') && 'bg-[var(--zz-sel)] font-medium text-brand ring-transparent', s.disabled && 'opacity-40');
+          const cls = cn('flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-card px-3 text-sub ring-1 ring-[var(--zz-sep)]', (s.selected ?? s.state === 'now') && 'font-semibold text-brand ring-[1.5px] ring-brand', s.disabled && 'opacity-40');
           return s.href && !s.disabled ? <a key={s.name} href={s.href} onClick={s.onClick} aria-current={s.selected ? 'step' : undefined} className={cls}>{inner}</a>
             : <span key={s.name} aria-current={s.selected ? 'step' : undefined} aria-disabled={s.disabled} className={cls}>{inner}</span>;
         })}
@@ -227,7 +227,7 @@ export function StepStrip({ steps, label, className }: { steps: Step[]; label: s
             <span className="sr-only">{STATE_TEXT[s.state]}</span>
           </>
         );
-        const cls = cn('min-w-0 px-3 py-2.5 text-left', i > 0 && 'border-l border-[var(--zz-sep)]', on && 'bg-[var(--zz-sel)]', s.disabled ? 'cursor-default opacity-40' : (s.href || s.onClick) && 'hover:bg-[var(--zz-fill)]');
+        const cls = cn('min-w-0 px-3 py-2.5 text-left', i > 0 && 'border-l border-[var(--zz-sep)]', on && 'shadow-[inset_0_-2px_0_var(--brand)]', s.disabled ? 'cursor-default opacity-40' : (s.href || s.onClick) && 'hover:bg-[var(--zz-fill)]');
         if (s.disabled) return <span key={s.name} className={cls} aria-disabled>{inner}</span>;
         if (s.href) return <a key={s.name} href={s.href} onClick={s.onClick} className={cls} aria-current={on ? 'step' : undefined}>{inner}</a>;
         if (s.onClick) return <button key={s.name} type="button" onClick={s.onClick} className={cls} aria-current={on ? 'step' : undefined}>{inner}</button>;
@@ -343,7 +343,7 @@ export function State({ tone, children, className }: { tone: Tone; children: Rea
 // ---------- 表的上方：范围、搜索、筛选；选中几行后换成批量操作 ----------
 export function TableBar({ seg, search, children, picked = 0, batch, onClear }: { seg?: ReactNode; search?: { value: string; onChange: (v: string) => void; label: string }; children?: ReactNode; picked?: number; batch?: ReactNode; onClear?: () => void }) {
   if (picked > 0) return (
-    <div role="toolbar" aria-label={t('批量操作')} className="mb-3 flex min-h-9 flex-wrap items-center gap-2 rounded-xl bg-[var(--zz-sel)] py-1 pr-1.5 pl-3.5 text-sub">
+    <div role="toolbar" aria-label={t('批量操作')} className="mb-3 flex min-h-9 flex-wrap items-center gap-2 rounded-xl bg-[var(--zz-fill)] py-1 pr-1.5 pl-3.5 text-sub">
       <b className="font-semibold">{t('已选 {0} 项', { 0: picked })}</b><span className="ml-auto flex flex-wrap items-center gap-2">{batch}<Btn onClick={onClear}>{t('取消选择')}</Btn></span></div>
   );
   return (

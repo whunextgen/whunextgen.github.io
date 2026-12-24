@@ -319,6 +319,9 @@ main .zz-sections section.card { box-shadow: none; }
 main .zz-sections .zz-stack .scroll[data-tight] :is(th, td:not(.r, .code, [data-w])) { min-width: 3.4em !important; }
 main .zz-sections .zz-stack .scroll[data-tight] tr > :first-child { min-width: 6em !important; }
 main .zz-sections .acts .code { white-space: nowrap; }
+main .zz-sections h3[data-acts] { font-size: 0; margin: 0 0 12px; }
+main .zz-sections h3[data-acts] > :not(button, .btn, select, input, label) { display: none; }
+main .zz-sections h3[data-acts] > :is(button, .btn) { font-size: 13px; margin-left: 0 !important; }
 main .zz-sections .msg.warn { background: var(--zz-fill); border-color: transparent; color: var(--zz-label-2); }
 main .zz-sections { --gold: var(--zz-label-3); --gold-soft: var(--zz-fill-2); }
 main .zz-hide-top .top:not(:is(section, article, dialog) .top) { display: none; }

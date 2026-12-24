@@ -9330,7 +9330,6 @@ export const EN: Record<string, string> = {
   "改下达数": "Edit allocation",
   "改控制方式": "Edit control mode",
   "（按明细合计）": " (sum of details)",
-  "时间过去 {0}": "{0} of time elapsed",
   "账外支出": "Off-ledger spending",
   "{stray_n} 笔已入账支出不在学校明细账中，合计 {0}": "{stray_n} posted expenses are not in the school ledger, {0} in total",
   "{0} 年下达": "Allocated in {0}",
@@ -9551,5 +9550,9 @@ export const EN: Record<string, string> = {
   "备用金的范围": "Petty cash scope",
   "搜用途、申请人、课题": "Search purpose, requester or topic",
   "没有符合条件的备用金。": "No matching petty cash.",
-  "单据列表可以勾选几张一起办：确认、核对通过、批准、推进采购逐张按原规则办，没办成的会写明原因；「入账」里勾选几张后点「入账」，一起填日期、金额和凭证号。": "Select several documents to handle together: confirm, check, approve or advance procurement one by one under the same rules, with reasons shown for any that fail. Under Posting, select several and choose Post to enter dates, amounts and voucher numbers together.",
+  "单据列表可以勾选几张一起办：确认、核对通过、批准、推进采购、提交学校逐张按原规则办，没办成的会写明原因；「入账」里勾选几张后点「入账」，一起填日期、金额和凭证号。": "Select several documents to handle together: confirm, check, approve or advance procurement or submit to school one by one under the same rules, with reasons shown for any that fail. Under Posting, select several and choose Post to enter dates, amounts and voucher numbers together.",
+  "时间过了": "Time elapsed",
+  "{0}，离单据截止还有 {1} 天": "{0}, {1} days until the receipt deadline",
+  "{0}，单据截止已过 {1} 天": "{0}, receipt deadline passed {1} days ago",
+  "学校报销单号留空；要填单号的，点进单据逐张提交。": " School reimbursement numbers are left blank; to enter one, open the document and submit it there.",
 };

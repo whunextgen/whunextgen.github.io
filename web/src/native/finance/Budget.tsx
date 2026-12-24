@@ -13,6 +13,7 @@ import { can, money, num, today } from '../../ui';
 import { t } from '../../i18n';
 import { go } from '../../bridge';
 import { useToolbar } from '../../app/Toolbar';
+import { Button } from '@/components/ui/button';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { Legacy } from '@/components/legacy';
 import { ConfirmDialog } from '../kit';
@@ -106,9 +107,9 @@ function Chrome({ me, y, years, step, at, evalOnly, plan, picks, items, pending,
   const stepName = sel ? STEP_NAMES[step] : t('设置');
   useToolbar({
     status: sel ? t('{year} 年度 · 第 {0} 步 {1}', { year, 0: step, 1: stepName }) : t('{year} 年度 · 设置', { year }),
-    group: yearPick || more.length ? <>{yearPick}{more.map((m) => <BarBtn key={m.label} onClick={m.onClick} disabled={m.disabled} title={m.why}>{m.label}</BarBtn>)}</> : undefined,
+    group: yearPick || (!mobile && more.length) ? <>{yearPick}{!mobile && more.map((m) => <BarBtn key={m.label} onClick={m.onClick} disabled={m.disabled} title={m.why}>{m.label}</BarBtn>)}</> : undefined,
     primary: primary ? <PrimaryBtn disabled={!!primary.why || !primary.act} title={primary.why} onClick={() => { const p = primaryNow.current; if (p?.act && !p.why) setAct(p.act); }}>{primary.label}</PrimaryBtn> : undefined,
-  }, [year, step, primary?.label, primary?.why, more.length, more.map((m) => m.label).join(), years.length, evalOnly]);
+  }, [year, step, primary?.label, primary?.why, more.length, more.map((m) => m.label).join(), years.length, evalOnly, mobile]);
 
   // 这一步 · 谁办 · 还差
   const it = sel ? items[sel - 1] : null;
@@ -133,6 +134,7 @@ function Chrome({ me, y, years, step, at, evalOnly, plan, picks, items, pending,
         <b className="font-semibold">{sel ? t('第 {0} 步 · {1}', { 0: step, 1: stepName }) : t('设置')}</b>
         <span className="text-muted-foreground">{sel ? ` · ${WHO[step]}` : ''}{need ? ` · ${need}` : ''}</span>
       </p>
+      {mobile && more.length > 0 && <div className="mb-4 flex flex-wrap gap-2">{more.map((m) => <Button key={m.label} variant="secondary" size="sm" className="rounded-full" onClick={m.onClick} disabled={m.disabled} title={m.why}>{m.label}</Button>)}</div>}
       <div className="zz-budget"><Legacy className="in-tab"><StackTables>{children}</StackTables></Legacy></div>
       <RunAct act={act} onClose={() => setAct(null)} onDone={reload} />
       <ConfirmDialog open={closing} title={t('结束 {year} 年度的预算？', { year })} action={t('办理年度决算')} error={err}

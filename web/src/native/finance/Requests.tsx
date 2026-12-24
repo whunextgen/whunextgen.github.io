@@ -72,17 +72,19 @@ function ReqList({ me, isNew, f: f0 }: { me: Me; isNew: boolean; f: Filter | nul
         : <NewRequest cards={data.cards} subjects={data.subjects} types={data.types} picks={data.picks} canCard={staff} units={units} onDone={() => { go('#/requests?f=open', true); reload(); }} />}
     </div>
   );
-  // 批量：选中的几张都能办、又不用另填内容的（确认、核对通过、批准、推进采购），一张一张照原来的办法办；没办成的写明是哪张、为什么
-  const chosen = rows.filter((r) => on.has(r.id)), each = chosen.map((r) => actionsFor(me, r, []).filter((a) => !a.danger && a.fields.length === 0 && WORK.has(a.label)));
+  // 批量：选中的几张都能办、又没有必填内容的（确认、核对通过、批准、推进采购、提交学校；选填的留空），一张一张照原来的办法办；没办成的写明是哪张、为什么
+  const easy = (a: { fields: { required?: boolean }[] }) => a.fields.every((x) => x.required === false);
+  const chosen = rows.filter((r) => on.has(r.id)), each = chosen.map((r) => actionsFor(me, r, []).filter((a) => !a.danger && easy(a) && WORK.has(a.label)));
   const common = each.length ? each[0].map((a) => a.label).filter((l) => each.every((xs) => xs.some((a) => a.label === l))) : [];
   const batchAct = (label: string): FinAct => ({ label, title: t('{0}这 {1} 张单据？', { 0: label, 1: chosen.length }), question: t('{0}这 {1} 张单据？', { 0: label, 1: chosen.length }), fields: [],
-    hint: t('合计 {0}：{1}。逐张办理，规则与单张办理相同。', { 0: money(chosen.reduce((s, r) => s + reqAmount(r), 0)), 1: chosen.map((r) => r.title).join(t('、')) }),
+    hint: t('合计 {0}：{1}。逐张办理，规则与单张办理相同。', { 0: money(chosen.reduce((s, r) => s + reqAmount(r), 0)), 1: chosen.map((r) => r.title).join(t('、')) })
+      + (label === t('提交学校') ? t('学校报销单号留空；要填单号的，点进单据逐张提交。') : ''),
     run: async () => {
       const bad: string[] = []; let n = 0;
       for (const [i, r] of chosen.entries()) { try { await each[i].find((a) => a.label === label)!.run({}); n++; } catch (e) { bad.push(`${r.title}${t('：')}${(e as Error).message}`); } }
       setOn(new Set()); setSaid([t('已办 {0} 张。', { 0: n }), ...(bad.length ? [t('{0} 张没办成。', { 0: bad.length }), ...bad] : [])].join(' '));
     } });
-  const canPick = mine.some((r) => actionsFor(me, r, []).some((a) => !a.danger && a.fields.length === 0 && WORK.has(a.label))) && f !== 'done';
+  const canPick = mine.some((r) => actionsFor(me, r, []).some((a) => !a.danger && easy(a) && WORK.has(a.label))) && f !== 'done';
   const sum = rows.reduce((s, r) => s + reqAmount(r), 0);
   return (
     <div className="mx-auto max-w-[1320px] pb-8">

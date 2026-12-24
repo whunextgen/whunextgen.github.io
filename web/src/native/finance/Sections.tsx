@@ -42,7 +42,7 @@ export function Sections({ children, back, label, first = [], list: top }: { chi
   const own = first.find((x) => x.key === cur), sec = secs.find((x) => x.key === cur);
   useLayoutEffect(() => {
     const root = box.current!;
-    secs.forEach((x) => { x.el.style.display = x.key === cur ? '' : 'none'; const h = x.el.querySelector<HTMLElement>('h3'); if (h) h.style.display = 'none'; });
+    secs.forEach((x) => { x.el.style.display = x.key === cur ? '' : 'none'; const h = x.el.querySelector<HTMLElement>('h3'); if (h) { const act = !!h.querySelector('button, .btn, select, input'); h.toggleAttribute('data-acts', act); h.style.display = act ? '' : 'none'; } });   // 标题里带按钮的，只藏字、留按钮
     // 几个数、说明和切换只跟着第一节（手机上在目录上方）；切换（.tabs）电脑上每一节都留着
     const lead = mobile ? !cur : cur === secs[0]?.key;
     root.querySelectorAll<HTMLElement>('.tiles, .lede, .tabs').forEach((el) => { if (!el.closest('section.card')) el.style.display = lead || (!mobile && !own && el.classList.contains('tabs')) ? '' : 'none'; });

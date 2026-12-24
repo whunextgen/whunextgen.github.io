@@ -16,7 +16,7 @@ import { DataTable, type Col } from '../table';
 import { Blank, Btn, Facts, SectionHead, Stats } from '../split';
 import { Acts, ObjTitle, PrimaryBtn, RowBtn, RunAct, State, TableBar, pickCls, useFinBar, useFormPage, useKeep, type FinAct } from './kit';
 import { Sections } from './Sections';
-import { fate } from './Funds';
+import { daysTo, fate } from './Funds';
 
 const RISK: Record<string, string> = { bad: t('滞后'), warn: t('偏慢'), ok: t('正常') };
 const cardHref = (c: Card) => `#/funds/cards/${c.card_id}`;
@@ -109,7 +109,8 @@ function OneCard({ me, id }: { me: Me; id: string }) {
       [t('下达数'), <>{money(cardGranted(c))}{c.granted == null && t('（按明细合计）')}{gap >= 0.005 && <b className="block font-semibold">{t('尚有 {0} 未分到科目，暂不可支出', { 0: money(gap) })}</b>}</>],
       [t('已到账'), <>{c.received != null ? money(c.received) : t('尚未填写')}{c.fund_kind === 'horizontal' && num(c.received) < total && <b className="block font-semibold">{t('已下达未到账 {0}，到账前不得支出', { 0: money(total - num(c.received)) })}</b>}</>],
       [t('控制方式'), c.pooled ? t('只控总额') : t('按科目控制')], [t('科目模板'), `${c.template_name}${c.locked ? t('（科目锁定，不得变更预算）') : ''}`],
-      [t('到期处理'), `${END_RULE[c.end_rule]}${c.settle_date ? t('，结清日 {0}', { 0: day(c.settle_date) }) : t('，尚未设结清日')}`], [t('执行进度'), c.status === 'active' && total > 0 && `${k.execPct}，${t('时间过去 {0}', { 0: k.timePct })}。${k.advice}`],
+      [t('到期处理'), `${END_RULE[c.end_rule]}${c.settle_date ? t('，结清日 {0}', { 0: day(c.settle_date) }) : t('，尚未设结清日')}`], [t('时间过了'), c.status === 'active' && (daysTo(c.cutoff_date) >= 0 ? t('{0}，离单据截止还有 {1} 天', { 0: k.timePct, 1: daysTo(c.cutoff_date) }) : t('{0}，单据截止已过 {1} 天', { 0: k.timePct, 1: -daysTo(c.cutoff_date) }))],
+      [t('执行进度'), c.status === 'active' && total > 0 && `${k.execPct}。${k.advice}`],
       [t('结余去向'), c.status === 'settled' && fate(c)], [t('学校余额'), check],
       [t('账外支出'), hasLedger && c.stray_n > 0 && <>{t('{stray_n} 笔已入账支出不在学校明细账中，合计 {0}', { stray_n: c.stray_n, 0: money(c.stray_amount) })}{editable && <span className="mt-2 block"><Btn onClick={() => setAct(stray)}>{t('作废这 {stray_n} 笔', { stray_n: c.stray_n })}</Btn></span>}</>],
       [t('备注'), c.rule_note]]} />
