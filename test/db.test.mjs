@@ -2204,7 +2204,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   const r1 = await one(`select * from api.person where id = $1`, [p1]);
   ok(/^RA-\d{3}$/.test(r1.no) && r1.status === 'active' && r1.user_id === null && r1.has_feishu === false && r1.school === '某大学', '新建档案按类别顺延编号，可以先没有账号');
   await raises('档案不能重名', /同名请加备注区分/, save, rec(null, '档案甲', 'ri', 'active'));
-  await raises('类别只能是规定的几种', /类别仅限/, save, rec(null, '档案乙', 'boss', 'active'));
+  await raises('类别只能是规定的几种', /学校身份仅限/, save, rec(null, '档案乙', 'boss', 'active'));
   await raises('待确认不能手工设置', /只能是在岗、非编或已离开/, save, rec(null, '档案乙', 'ri', 'pending'));
   await raises('编号不能重复', /已被占用/, save, rec(null, '档案乙', 'ri', 'active', r1.no));
   await as(U.mem, D);
@@ -2725,7 +2725,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await as(U.dir, D4);
   // 认定身份
   await raises('依据必填', /写明认定的依据/, `select set_rank($1, 'assistant', ' ')`, [P.mem]);
-  await raises('身份只有六种', /六种之内/, `select set_rank($1, 'master', '误填')`, [P.mem]);
+  await raises('身份只有六种', /六级之内/, `select set_rank($1, 'master', '误填')`, [P.mem]);
   await q(`select set_rank($1, 'assistant', 'RA 考核通过')`, [P.mem]);
   await raises('同一身份不必再认定', /已是/, `select set_rank($1, 'assistant', '再来')`, [P.mem]);
   await as(U.mem, D4);
@@ -2983,7 +2983,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await as(null, D);
   eq(await val(`select coin_tick() v`), 0, '额度和铸造率未定的，不发不铸');
   await as(U.dir, D);
-  await raises('身份只有六种', /六种之内/, `select set_token_param('salary', '{"master": 10}'::jsonb)`);
+  await raises('身份只有六种', /六级之内/, `select set_token_param('salary', '{"master": 10}'::jsonb)`);
   await q(`select set_token_param('salary', '{"intern": 50, "assistant": 80, "researcher": 120, "rising_star": 120, "pi": null, "director": null}'::jsonb)`);
   await q(`select set_token_param('price', '2'::jsonb)`);
   await q(`select set_token_param('rate', '0.5'::jsonb)`);
