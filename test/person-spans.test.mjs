@@ -91,5 +91,71 @@ const before = await one('select (select count(*) from person_school)::int a, (s
 await run(db, files.filter((f) => f >= '0725'));
 eq(await one('select (select count(*) from person_school)::int a, (select count(*) from person_mode)::int b, (select count(*) from person_rank)::int c'), before, '再跑一遍不添不减');
 
+// ---------- 八、跟着状态和层级走 ----------
+const spans = async (p, part) => (await q(`select ${part === 'rank' ? 'rank' : part === 'term' ? 'roster' : part === 'mode' ? 'mode' : 'role'} v, to_char(start_on,'YYYY-MM-DD') f, to_char(end_on,'YYYY-MM-DD') t from person_${part} where person_id=$1 and voided_at is null order by start_on nulls first`, [p])).map((x) => [x.v, x.f, x.t]);
+const day = async (d, fn) => { await q("select set_config('app.today',$1,false)", [d]); try { return await fn(); } finally { await q("select set_config('app.today',$1,false)", [TODAY]); } };
+eq([await spans(B, 'rank'), await spans(B, 'term'), await spans(B, 'school')], [[['intern', '2026-09-01', null]], [['on', '2026-09-01', null]], [['phd', '2026-09-01', null]]], '在岗时自动开段');
+await as(boss, "select set_rank($1,'assistant','考核通过')", [B], '2027-01-10');
+await as(hr, 'select set_person_offroll($1,true)', [B], '2027-02-01');
+eq([await spans(B, 'rank'), await spans(B, 'term')], [[['intern', '2026-09-01', '2027-01-09'], ['assistant', '2027-01-10', null]], [['on', '2026-09-01', '2027-01-31'], ['off', '2027-02-01', null]]], '认定层级、标非编各换一段');
+eq((await at(B, '2027-01-09')).rank, 'intern'); eq((await at(B, '2027-01-10')).rank, 'assistant');
+const BR = (await one('select id from person_rank where person_id=$1 and voided_at is null order by start_on limit 1', [B])).id;
+await no(/中心负责人/, hr, FIX, ['rank', BR, { start_on: '2026-09-02' }, 'x']);
+await no(/认定层级/, boss, FIX, ['rank', (await one('select id from person_rank where person_id=$1 and voided_at is null and end_on is null', [B])).id, { rank: 'pi' }, 'x']);
+await as(boss, FIX, ['rank', BR, { start_on: '2026-09-02' }, '到岗晚一天']); eq((await spans(B, 'rank'))[0], ['intern', '2026-09-02', '2027-01-09']);
+// 离开写止日；恢复在岗重开，层级聘期从恢复那天起
+await day('2027-03-01', () => q("select person_move($1,'left','leave','测试')", [B]));
+eq((await one('select count(*)::int c from api.person_span where person_id=$1 and part in ($2,$3,$4,$5) and end_on is null', [B, 'school', 'mode', 'term', 'rank'])).c, 0);
+await as(hr, "select restore_person($1,'回来了')", [B], '2027-03-10');
+eq([(await spans(B, 'rank')).slice(-2), (await spans(B, 'term')).slice(-1)], [[['assistant', '2027-01-10', '2027-03-01'], ['assistant', '2027-03-10', null]], [['on', '2027-03-10', null]]]);
+eq((await at(B, '2027-03-05')).rank, null, '离开的那几天没有层级');
+
+// ---------- 九、登记 ----------
+const R = (await as(hr, 'select person_register($1) id', [{ name: '戊同学', joined_on: '2027-01-05', org: '武汉大学', dept: '某学院', role: 'master', mentor: '某导师', mode: 'online', city: '上海', load: 'part' }]))[0].id;
+eq([await at(R, TODAY), (await one('select kind, no, work_mode, school from person where id=$1', [R]))], [{ org: '武汉大学', dept: '某学院', role: 'master', mentor: '某导师', campus: 'in', mode: 'online', city: '上海', tz: 'Asia/Shanghai', load: 'part', roster: 'on', visiting: null, rank: 'intern' }, { kind: 'master', no: 'Master-001', work_mode: 'online', school: '武汉大学' }]);
+eq((await q('select 1 from api.person_span where person_id=$1 and voided', [R])).length, 0, '一次写齐，不留更正的痕迹');
+await no(/没有「kind」/, hr, 'select person_register($1)', [{ name: '己', kind: 'ra' }]);
+const L = (await as(hr, 'select person_register($1) id', [{ name: '庚同学', status: 'left', joined_on: '2026-01-05', left_on: '2026-06-30', role: 'phd', org: '某大学' }]))[0].id;
+eq([(await at(L, '2026-06-30')).role, (await at(L, '2026-07-01')).role], ['phd', null], '补录早已离开的人，止于离开那天');
+
+// ---------- 十、查询 ----------
+const list = async (u, f) => (await as(u, 'select people_list($1) r', [f]))[0].r;
+eq((await list(hr, { campus: 'in', mode: 'online', load: 'part' })).rows.map((x) => x.id), [R], '几个条件可以组合');
+eq((await list(hr, { campus: 'out' })).rows.length, 0); eq((await list(hr, { roster: 'on', role: 'master' })).rows[0].campus, 'in');
+ok((await list(hr, { missing: true })).rows.every((x) => x.missing.length > 0)); eq((await list(hr, { q: '戊' })).rows[0].missing, []);
+eq((await list(b, {})).rows[0].missing, null, '缺项只给维护人员的岗位');
+await no(/没有「xx」/, hr, 'select people_list($1)', [{ xx: 1 }]);
+const pd = async (u, p, d) => (await as(u, 'select person_day($1,$2) r', [p, d]))[0].r;
+eq([(await pd(hr, B, '2026-10-01')).rank, (await pd(hr, B, '2026-10-01')).role_label, (await pd(b, R, TODAY)).scope, (await pd(b, null, null)).person_id], ['intern', '博士', 'none', B]);
+const card = async (u, p) => (await as(u, 'select person_card($1) r', [p]))[0].r;
+eq([(await card(hr, R)).now.city, (await card(hr, R)).assets, (await card(hr, R)).missing], ['上海', [], []]);
+eq((await as(hr, 'select people_actions($1,$2) r', ['person', R]))[0].r.actions.filter((x) => /^person_/.test(x.action)).map((x) => [x.action, x.ok]), [['person_school_set', true], ['person_mode_set', true], ['person_term_set', true], ['person_span_fix', true]]);
+eq((await as(b, 'select people_actions($1,$2) r', ['person', B]))[0].r.actions.filter((x) => /^person_/.test(x.action)).some((x) => x.ok), false);
+
+// ---------- 十一、提醒财务 ----------
+const pc = async () => (await one('select count(*)::int c from payroll_check')).c, box = async () => (await one('select count(*)::int c from feishu_outbox')).c, tk = async () => (await one('select count(*)::int c from task')).c;
+const many = []; for (let i = 0; i < 75; i++) many.push((await one("insert into person(name,status,rank,kind,joined_on) values($1,'active','intern',$2,null) returning id", [`某人${i}`, i % 3 === 0 ? 'ri' : i % 3 === 1 ? 'ra' : 'master'])).id);
+const c0 = [await pc(), await box(), await tk()];
+for (const [i, p] of many.entries()) await as(hr, SET, [p, null, i % 2 ? '武汉大学' : '某某公司', null, i % 3 === 2 ? 'master' : i % 3 ? 'phd' : 'undergrad', null]);
+eq([await pc(), await box(), await tk()], c0, '75 个空单位逐个补填，提醒、消息、任务都不变');
+await as(hr, SET, [many[2], TODAY, '某某公司', null, 'staff', null]); eq(await pc(), c0[0] + 1, '硕士换成在职，只多一条');
+await as(hr, SET, [many[5], TODAY, '某某公司', null, 'phd', null]); eq(await pc(), c0[0] + 2, '旧的触发器不再多开一条');
+await as(hr, SET, [many[8], TODAY, '某某公司', null, 'master', null]); eq(await pc(), c0[0] + 2, '只改单位不提');
+
+// ---------- 十二、旧数据迁入 ----------
+const old = new PGlite(), o1 = async (s, p) => (await old.query(s, p)).rows[0];
+await run(old, files.filter((f) => f < '0725')); await old.query("select set_config('app.today',$1,false)", [TODAY]);
+const mk = async (nm, kind, status, joined, left = null, x = {}) => (await o1('insert into person(name,kind,status,joined_on,left_on,rank,school,mentor,work_mode) values($1,$2,$3,$4,$5,$6,$7,$8,$9) returning id', [nm, kind, status, joined, left, x.rank ?? 'intern', x.school ?? null, x.mentor ?? null, x.mode ?? null])).id;
+const P1 = await mk('甲', 'phd', 'active', '2026-05-01', null, { rank: 'researcher', school: '武汉大学' }), P2 = await mk('乙', 'ra', 'active', null), P3 = await mk('丙', 'visitor', 'offroll', '2026-05-01'), P4 = await mk('丁', 'master', 'left', '2026-01-01', '2026-06-30'), P5 = await mk('戊', 'ri', 'active', '2026-05-01', null, { rank: 'pi' });
+for (const [p, f, t, d] of [[P1, 'intern', 'assistant', '2026-07-01'], [P1, 'assistant', 'researcher', '2026-10-01'], [P5, 'intern', 'assistant', '2026-07-01']]) await old.query('insert into rank_change(person_id,from_rank,to_rank,basis,decided_at) values($1,$2,$3,$4,$5)', [p, f, t, '测试', d + 'T04:00:00Z']);
+const cnt = async () => o1('select (select count(*) from payroll_check)::int p, (select count(*) from feishu_outbox)::int f, (select count(*) from task)::int t, (select count(*) from object_event)::int e, (select md5(string_agg(to_jsonb(x)::text, chr(10) order by x.id)) from (select id,kind,status,rank,school,mentor,work_mode,joined_on from person) x) h');
+const c1 = await cnt(); await run(old, files.filter((f) => f.startsWith('0725') || f.startsWith('0726'))); eq(await cnt(), c1, '迁入前后提醒、消息、任务、事件条数一致，档案原样');
+const oat = async (p, d) => (await old.query('select * from person_at($1,$2)', [p, d])).rows[0];
+eq([(await oat(P1, '2026-06-30')).rank, (await oat(P1, '2026-07-01')).rank, (await oat(P1, TODAY)).rank, (await oat(P1, '2026-04-30')).rank, (await oat(P1, TODAY)).campus], ['intern', 'assistant', 'researcher', null, 'in'], '层级按认定经过还原');
+eq([(await oat(P2, TODAY)).role, (await oat(P2, '2020-01-01')).rank, (await oat(P2, TODAY)).mode, (await oat(P2, TODAY)).campus], [null, 'intern', null, null], '研究助理不带学校身份；起始不详；参与方式和校内外不猜');
+eq([(await oat(P3, TODAY)).visiting, (await oat(P3, TODAY)).roster, (await oat(P4, '2026-06-30')).role, (await oat(P4, '2026-07-01')).role, (await oat(P5, '2026-06-01')).rank], [true, 'off', 'master', null, 'pi'], '经过对不上现在的，只记现在这一级');
+const sz = async () => o1('select (select count(*) from person_school)::int a, (select count(*) from person_mode)::int b, (select count(*) from person_term)::int c, (select count(*) from person_rank)::int d');
+const s0 = await sz(); await run(old, files.filter((f) => f.startsWith('0725') || f.startsWith('0726'))); eq(await sz(), s0, '再跑一遍不添不减');
+
 console.log(`person-spans：${n} 项通过`);
 process.exit(0);

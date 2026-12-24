@@ -73,7 +73,7 @@ do $$ declare c text; begin
 end $$;
 alter table person add constraint person_work_mode_check check (work_mode in ('online','offline','both'));
 
--- 只能经动作写：动作里置 app.span_ctx；内容和起日写下就不改，只能收止日或作废
+-- 只能经动作写：动作里置 app.span_ctx；内容和起日写下就不改，只能收止日、作废，或把「起始日不详」补上
 create or replace function trg_person_span_guard() returns trigger language plpgsql security definer set search_path = public as $$
 declare k text[] := array['end_on','voided_at','void_note'];
 begin
@@ -82,6 +82,7 @@ begin
     return old;
   end if;
   if coalesce(current_setting('app.span_ctx', true), '') <> '1' then raise exception '各段经过不能直接改，请用换一段或更正的动作'; end if;
+  if tg_op = 'UPDATE' and old.start_on is null then k := k || 'start_on'::text; end if;
   if tg_op = 'UPDATE' and ((to_jsonb(new) - k) is distinct from (to_jsonb(old) - k) or old.voided_at is not null) then raise exception '已经记下的一段不改写，请用「更正」'; end if;
   return new;
 end $$;
@@ -135,6 +136,7 @@ language sql stable security definer set search_path = public as $$
 create or replace view api.person_span as select * from person_spans();
 
 -- ---------- 四、动作 ----------
+-- 提醒财务核对发放方式：只在学校身份原来有值、换成另一个值时提一条；从空补上、只改单位、改日期和导师都不提
 -- 类别列只留作兼容：由学校身份和访问得出；本科、在职和没写身份的，原来是研究助理、研究实习生、外部人员的照旧，其余按层级
 create or replace function person_kind_from(p_role text, p_visiting boolean, p_rank text, p_old text) returns text language sql immutable as $$
   select case when p_visiting then 'visitor' when p_role in ('teacher','postdoc','phd','master') then p_role when p_old in ('ra','ri','external') then p_old
@@ -142,7 +144,7 @@ create or replace function person_kind_from(p_role text, p_visiting boolean, p_r
 
 -- 内部：档案上的旧列照当前一段写；没有当前段的不动
 create or replace function person_spans_sync(p_person uuid) returns void language plpgsql security definer set search_path = public as $$
-declare p person; s person_school; m person_mode; t person_term; d date := app_today(); k text; hs boolean; hm boolean; ht boolean;
+declare p person; s person_school; m person_mode; t person_term; d date := app_today(); k text; was text := coalesce(current_setting('app.span_sync', true), ''); hs boolean; hm boolean; ht boolean;
 begin
   select * into p from person where id = p_person;
   if not found or p.status = 'left' then return; end if;
@@ -152,8 +154,10 @@ begin
   k := case when hs or coalesce(t.visiting, false) or (ht and p.kind = 'visitor') then person_kind_from(s.role, t.visiting, p.rank, p.kind) else p.kind end;
   if hs then p.school := coalesce(s.org, p.school); p.mentor := s.mentor; end if;
   if hm then p.work_mode := m.mode; end if;
+  perform set_config('app.span_sync', '1', true);   -- 这是照各段写回，不再折进各段，也不算「类别变动」
   update person set school = p.school, mentor = p.mentor, work_mode = p.work_mode, kind = k, updated_at = now()
     where id = p_person and (school, mentor, work_mode, kind) is distinct from (p.school, p.mentor, p.work_mode, k);
+  perform set_config('app.span_sync', was, true);
 end $$;
 
 -- 内部：放进一段。p_part 是哪一样，p_body 是内容，返回这一段的编号
@@ -180,7 +184,7 @@ begin
     same := not exists (select 1 from jsonb_object_keys(p_body) k where l ->> k is distinct from p_body ->> k);
     if ls is not distinct from p_start then
       if same and (p_end is null or p_end is not distinct from le) then return (l ->> 'id')::uuid; end if;
-      rep := (l ->> 'id')::uuid; e := coalesce(e, le);
+      rep := (l ->> 'id')::uuid; e := coalesce(e, case when le is distinct from app_today() then le end);
     elsif p_start is null then raise exception '%从 % 起已有一段：改起始日期用更正，换一段请写从哪天起', nm, to_char(ls, 'YYYY-MM-DD');
     elsif ls is null or p_start > ls then
       if same and le is null and p_end is null then return (l ->> 'id')::uuid; end if;
@@ -207,7 +211,7 @@ begin
   select * into a from person_at(p_person, app_today());
   r := person_span_put('school', p_person, p_start, null, jsonb_build_object('org', nullif(btrim(p_org), ''), 'dept', nullif(btrim(p_dept), ''), 'role', nullif(btrim(p_role), ''), 'mentor', nullif(btrim(p_mentor), '')));
   select * into b from person_at(p_person, app_today());
-  if (a.role, a.campus) is distinct from (b.role, b.campus) then perform payroll_check_open(p_person, 'kind_changed', '学校身份有变动，核对发放方式'); end if;
+  if a.role <> b.role then perform payroll_check_open(p_person, 'kind_changed', format('学校身份：%s → %s', school_role_label(a.role), school_role_label(b.role))); end if;
   return r;
 end $$;
 
@@ -281,7 +285,7 @@ begin
   perform set_config('app.span_ctx', '', true);
   perform person_spans_sync(pid);
   select * into z from person_at(pid, app_today());
-  if p_part = 'school' and (a.role, a.campus) is distinct from (z.role, z.campus) then perform payroll_check_open(pid, 'kind_changed', '学校身份有更正，核对发放方式'); end if;
+  if p_part = 'school' and a.role <> z.role then perform payroll_check_open(pid, 'kind_changed', format('学校身份更正：%s → %s', school_role_label(a.role), school_role_label(z.role))); end if;
   return nid;
 end $$;
 
