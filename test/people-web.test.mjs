@@ -23,6 +23,7 @@ eq(data.nowLine({ ...none, campus: 'out', mode: 'online', load: 'part', city: '�
 eq(data.nowLine({ ...none, city: '上海', roster: 'off', visiting: true }), '上海', '空的不占位');
 eq(data.nowLine(none), '');
 eq(data.during({ start_on: null, end_on: '2026-08-31' }), '起始日不详 至 2026-08-31');
+eq(data.during({ start_on: '2999-01-01', end_on: null }), '2999-01-01 起', '还没到的不写「至今」');
 
 const a = { ...none, campus: 'out', mode: 'online', load: 'part' };
 eq([matches(a, []), matches(a, ['out', 'online', 'part']), matches(a, ['out', 'offline']), matches(a, ['offline', 'online', 'out']), matches(none, ['out']), matches(undefined, ['on'])], [true, true, false, true, false, false]);
