@@ -76,6 +76,8 @@ export const LOADS: Opts = [['full', t('全职')], ['part', t('兼职')]];
 export const ROSTER: Opts = [['on', t('编内')], ['off', t('非编')]];
 export const nameOf = (o: Opts, k: string | null | undefined) => o.find(([x]) => x === k)?.[1];
 
+export const RANKS: Opts = [['intern', 'Intern'], ['assistant', 'Assistant'], ['researcher', 'Researcher'], ['rising_star', 'Rising Star'], ['pi', 'PI'], ['director', 'Director']];
+
 export type SpanPart = 'school' | 'mode' | 'term' | 'rank' | 'unit' | 'post';
 export type FillPart = 'school' | 'mode' | 'term';
 export const PARTS: Record<SpanPart, string> = { school: t('学校身份'), mode: t('参与方式'), term: t('聘期'), rank: t('级别'), unit: t('研究单元'), post: t('岗位') };

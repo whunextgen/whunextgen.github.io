@@ -220,5 +220,6 @@ const act = async (u, k, id, a) => (await call(u, 'people_actions', k, id)).acti
 eq((await act(HR, 'person', m, 'register_leave')).ok, true); eq((await act(FIN, 'person', m, 'register_leave')).ok, false); ok((await act(FIN, 'person', m, 'register_leave')).why.includes('hr.manage'));
 eq((await act(M, 'person', m, 'request_leave')).ok, true); ok((await act(HR, 'person', m, 'decide_center')).why.includes('只有中心负责人'));
 ok((await act(HR, 'person', m, 'confirm_onboard')).why.includes('现在是「在岗」')); eq((await act(D, 'person', m, 'arrange_members')).ok, true); eq((await act(HR, 'person', m, 'arrange_members')).ok, false);
+eq((await act(D, 'person', m, 'set_rank')).ok, true); eq((await act(D, 'person', m, 'set_rank')).args.map((x) => x.name), ['person', 'rank', 'basis']); eq((await act(HR, 'person', m, 'set_rank')).ok, false); eq((await act(M, 'person', m, 'set_rank')).ok, false);
 eq((await act(HR, 'candidate', HOLD, 'submit_candidate')).ok, true); eq((await act(D, 'candidate', C2, 'decide_center')).ok, true); eq((await act(HR, 'candidate', C2, 'decide_center')).ok, false);
 console.log(`people-model: ${n} 项通过`);

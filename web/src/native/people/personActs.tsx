@@ -6,7 +6,7 @@ import { notify } from '../kit';
 import type { Field } from '../kit';
 import { Note } from '../group';
 import type { ListAct } from '../list';
-import { tj, LOADS, MODES, PARTS, ROLES, ROSTER, during, isNow, personBody, personFields, personHref, today, useRead, type FillPart, type Leave, type PersonCard, type PersonRow, type Span } from './data';
+import { tj, LOADS, MODES, PARTS, RANKS, ROLES, ROSTER, during, isNow, personBody, personFields, personHref, today, useRead, type FillPart, type Leave, type PersonCard, type PersonRow, type Span } from './data';
 import { go } from '../../bridge';
 
 type P = Pick<PersonRow, 'id' | 'name' | 'user_id'> & { no?: string | null };
@@ -30,6 +30,9 @@ export const noShowAct = (p: P): ListAct => ({ title: t('{0}没有来入职', { 
   fields: [{ name: 'reason', label: t('原因'), type: 'area' }], run: (v) => rpc('drop_onboard', { person: p.id, reason: v.reason }).then(said(t('已登记'))) });
 export const awayAct = (p: P, on: boolean): ListAct => ({ title: on ? t('把{0}标为长期不在岗？', { 0: p.name }) : t('撤销{0}的长期不在岗标记？', { 0: p.name }), submitLabel: on ? t('标记') : t('撤销标记'),
   hint: on ? t('标着的时候不下达主线任务，已有的任务逾期不下调级别、不排面谈，也不算未安排。') : undefined, fields: [], run: () => rpc('set_person_away', { person: p.id, on }).then(said(t('已修改'))) });
+export const rankAct = (p: P & { rank: string | null; rank_label: string | null }): ListAct => ({ title: t('认定级别：{person_name}', { person_name: p.name }), submitLabel: t('认定'), hint: t('当前为 {rank_label}。升降都记一条，写明依据，并通知本人。', { rank_label: p.rank_label ?? t('没有') }),
+  fields: [{ name: 'rank', label: t('级别'), options: RANKS.filter(([k]) => k !== p.rank) }, { name: 'basis', label: t('依据'), type: 'area', value: '' }],
+  run: (v) => rpc('set_rank', { person: p.id, rank: v.rank, basis: v.basis }).then(said(t('已认定'))) });
 export const restoreAct = (p: P): ListAct => ({ title: t('恢复{0}在岗', { 0: p.name }), submitLabel: t('恢复在岗'), hint: t('账号重新启用；离开时退出的研究单元不会自动加回来。'),
   fields: [{ name: 'reason', label: t('理由'), type: 'area' }, { name: 'off', label: t('状态'), type: 'radio', options: OFF, value: 'no' }],
   run: (v) => rpc('restore_person', { person: p.id, reason: v.reason, offroll: v.off === 'yes' }).then(said(t('已恢复在岗'))) });
