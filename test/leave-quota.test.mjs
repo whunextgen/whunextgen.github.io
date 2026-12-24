@@ -37,15 +37,15 @@ await fill('resource_allocation', { resource_id: r, request_id: rq, user_id: u, 
 await db.exec("alter table resource enable trigger all; alter table resource_request enable trigger all; alter table resource_allocation enable trigger all");
 ok((await q('select member_holding($1,$2) h', [unit, u]))[0].h > 0, '造出未收回的额度');
 
-await raises(/项目接口额度尚未收回（P-98-01）/, () => q("update person set status='left', left_on='2026-12-08' where id=$1", [pid]));
+await raises(/项目接口额度尚未收回（P-98-01）/, () => q("with c as materialized (select status_ctx('test')) update person set status='left', left_on='2026-12-08' where id=$1 and (select count(*) from c) = 1", [pid]));
 ok((await q('select status from person where id=$1', [pid]))[0].status === 'active', '被拦下，档案仍在岗');
 ok((await q('select count(*)::int c from project_member where user_id=$1 and left_on is null', [u]))[0].c === 1, '名单未动');
 
-await q("update person set status='left', left_on='2026-12-08' where id=$1", [pid2]);
+await q("with c as materialized (select status_ctx('test')) update person set status='left', left_on='2026-12-08' where id=$1 and (select count(*) from c) = 1", [pid2]);
 ok((await q('select status from person where id=$1', [pid2]))[0].status === 'left', '没有额度的照常登记离开');
 
 await q("update resource_allocation set returned_on='2026-12-08' where user_id=$1", [u]);
-await q("update person set status='left', left_on='2026-12-08' where id=$1", [pid]);
+await q("with c as materialized (select status_ctx('test')) update person set status='left', left_on='2026-12-08' where id=$1 and (select count(*) from c) = 1", [pid]);
 ok((await q('select status from person where id=$1', [pid]))[0].status === 'left', '收回后可以登记离开');
 ok((await q('select count(*)::int c from project_member where user_id=$1 and left_on is null', [u]))[0].c === 0, '离开后名单记离开');
 

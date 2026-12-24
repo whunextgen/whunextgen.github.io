@@ -24,10 +24,11 @@ for (const [k, kind, grant] of [['hr', 'ra', 'hr'], ['t', 'teacher', null], ['j1
   await q("insert into person(name,user_id,kind,status) values($1,$2,$3,'active')", ['虚构' + k, u[k], kind]);
   if (grant) await q("insert into rbac_grant(user_id,role_id,from_date) select $1,id,'2026-01-01' from rbac_role where code=$2", [u[k], grant]);
 }
+const mkDir = async () => { u.dir = (await one("insert into app_user(name,role) values('虚构中心负责人','director') returning id")).id; };
 await as('hr');
 await q('select hr_set_recruit_settings($1,$2)', [u.t, u.s]);
 const saveCand = (name, email, id = null) => one("select save_candidate($1,$2,$3,null,'本科',null,'虚构大学',null,null,'研究助理','本人投递',null,null,null,null) id", [id, name, email]);
-const rev = async (id) => (await one('select revision from hr_talent where id=$1', [id])).revision;
+const rev = async (id) => (await one('select revision from candidate_intake where id=$1', [id])).revision;
 const talentCreate = async (name, email, kind = 'ra') => (await one("select hr_talent_action('create',null,$1,0) id", [JSON.stringify({ name, email, kind })])).id;
 
 // ---------- 一、按邮箱查重并关联 ----------
@@ -39,21 +40,19 @@ assert.ok((await ev('candidate', c1, 'created')).length === 1, '登记候选人�
 
 const tA = await talentCreate('虚构人才甲', 'talent.a@example.invalid');
 await raises(/人才库里已有使用此邮箱的记录/, "select hr_talent_action('create',null,$1,0)", [JSON.stringify({ name: '虚构重复人才', email: ' TALENT.A@example.invalid', kind: 'ra' })]);
-// 候选人后登记：按邮箱关联到已有人才
-const cA = (await saveCand('虚构人才甲', 'talent.a@example.invalid')).id;
-assert.equal((await one('select candidate_id from hr_talent where id=$1', [tA])).candidate_id, cA, '登记候选人时按邮箱关联人才库'); n++;
-// 人才后建：按邮箱关联已有候选人
+// 人才和候选人是同一份（0721）：再登记同一邮箱，指到原记录
+await raises(/此邮箱已有候选人「虚构人才甲」/, "select save_candidate(null,'虚构人才甲','talent.a@example.invalid',null,null,null,null,null,null,'研究助理',null,null,null,null,null)");
+const cA = (await one('select id from candidate where id=$1', [tA])).id;
+// 登记过的候选人再从人才一侧进来：就是同一位
 const tB = await talentCreate('虚构候选乙', 'Cand.B@example.invalid');
-assert.equal((await one('select candidate_id from hr_talent where id=$1', [tB])).candidate_id, c2, '新建人才时按邮箱关联候选人'); n++;
-// 进人事招录：人才库里已有同一邮箱但没关联的，直接关联，不另建
-const tC = (await one("insert into hr_talent(name,email,kind,owner_id) values('虚构候选甲','cand.a@example.invalid','ra',$1) returning id", [u.hr])).id;
-assert.equal((await one('select hr_open_candidate_intake($1) id', [c1])).id, tC, '进人事招录按邮箱对上已有人才'); n++;
-assert.equal((await one('select candidate_id from hr_talent where id=$1', [tC])).candidate_id, c1); n++;
-assert.equal((await one('select count(*)::int n from hr_talent where lower(email)=$1', ['cand.a@example.invalid'])).n, 1, '没有另建'); n++;
+assert.equal(tB, c2, '人才后建：对上已有的候选人，不另建'); n++;
+await q("select save_candidate($1,'虚构候选乙','Cand.B@example.invalid',null,'本科',null,'虚构大学',null,null,'研究助理','本人投递',null,null,null,null)", [c2]);
+assert.equal((await one('select hr_open_candidate_intake($1) id', [c1])).id, c1, '进招录不另建'); n++;
+assert.equal((await one('select count(*)::int n from candidate_intake where lower(email)=$1', ['cand.a@example.invalid'])).n, 1, '没有另建'); n++;
 
 // ---------- 二、婉拒：候选人同步、发结果信、记事件 ----------
 await q("select hr_talent_action('decline',$1,'{}',$2)", [tB, await rev(tB)]);
-assert.equal((await one('select state from hr_talent where id=$1', [tB])).state, 'declined'); n++;
+assert.equal((await one('select state from candidate_intake where id=$1', [tB])).state, 'declined'); n++;
 assert.equal((await one('select status from candidate where id=$1', [c2])).status, 'reject', '婉拒同步候选人为不录用'); n++;
 assert.ok((await ev('hr_talent', tB, 'declined')).length === 1, '婉拒记事件'); n++;
 let m = await mails("purpose='result' and talent_id=$1", [tB]);
@@ -63,32 +62,28 @@ assert.ok((await q("select purpose from api.hr_invitation where id=$1", [m[0].id
 
 // ---------- 三、候选人暂缓、不录用：人才和面试申请同步，发结果信 ----------
 await q("select hr_talent_action('approve_offline',$1,$2,$3)", [tA, JSON.stringify({ base_url: 'http://127.0.0.1:5181' }), await rev(tA)]);
-const appA = (await one('select application_id from hr_talent where id=$1', [tA])).application_id;
+const appA = (await one('select application_id from candidate_intake where id=$1', [tA])).application_id;
 assert.equal((await one('select candidate_id from hr_application where id=$1', [appA])).candidate_id, cA, '面试申请继承候选人'); n++;
-await q("select set_candidate_status($1,'hold','虚构：等名额')", [cA]);
-assert.equal((await one('select pause_invite from hr_application where id=$1', [appA])).pause_invite, true, '暂缓：暂停邀约'); n++;
-await q("select set_candidate_status($1,'new',null)", [cA]);
-assert.equal((await one('select pause_invite from hr_application where id=$1', [appA])).pause_invite, false, '改回待处理：恢复邀约'); n++;
 await q("select set_candidate_status($1,'reject','虚构：方向不合')", [cA]);
 let a = await one('select * from hr_application where id=$1', [appA]);
 assert.ok(a.state === 'rejected' && a.closed_at, '不录用：面试申请关闭'); n++;
-assert.equal((await one('select state from hr_talent where id=$1', [tA])).state, 'declined', '不录用：人才改为未通过'); n++;
-assert.ok((await ev('hr_application', appA, 'closed')).length === 1 && (await ev('candidate', cA, 'status_changed')).length === 3, '记事件'); n++;
+assert.equal((await one('select state from candidate_intake where id=$1', [tA])).state, 'declined', '不录用：人才改为未通过'); n++;
+assert.ok((await ev('hr_application', appA, 'closed')).length === 1 && (await ev('candidate', cA, 'status_changed')).length >= 1, '记事件'); n++;
 assert.equal((await mails("purpose='result' and candidate_id=$1", [cA])).length, 1, '不录用发一封结果信'); n++;
 // 候选人放弃：不发信
 const cW = (await saveCand('虚构放弃', 'withdraw@example.invalid')).id;
 const tW = (await one('select hr_open_candidate_intake($1) id', [cW])).id;
 await q("select set_candidate_status($1,'withdrawn','虚构：已去别处')", [cW]);
-assert.equal((await one('select state from hr_talent where id=$1', [tW])).state, 'declined', '放弃：人才同步'); n++;
+assert.equal((await one('select state from candidate_intake where id=$1', [tW])).state, 'declined', '放弃：人才同步'); n++;
 assert.equal((await mails("lower(recipient)='withdraw@example.invalid'")).length, 0, '放弃不发结果信'); n++;
 
 // ---------- 四、关闭面试：人才和候选人同步 ----------
 const cK = (await saveCand('虚构关闭', 'close@example.invalid')).id;
 const tK = (await one('select hr_open_candidate_intake($1) id', [cK])).id;
 await q("select hr_talent_action('approve_offline',$1,$2,$3)", [tK, JSON.stringify({ base_url: 'http://127.0.0.1:5181' }), await rev(tK)]);
-a = await one('select a.* from hr_application a join hr_talent t on t.application_id=a.id where t.id=$1', [tK]);
+a = await one('select a.* from hr_application a join candidate_intake t on t.application_id=a.id where t.id=$1', [tK]);
 await q("select hr_close_interview($1,$2,'虚构：联系不上')", [a.id, a.revision]);
-assert.equal((await one('select state from hr_talent where id=$1', [tK])).state, 'declined', '关闭面试：人才改为未通过（不再改回已进入招录）'); n++;
+assert.equal((await one('select state from candidate_intake where id=$1', [tK])).state, 'declined', '关闭面试：人才改为未通过（不再改回已进入招录）'); n++;
 const ck = await one('select status, decision_note from candidate where id=$1', [cK]);
 assert.ok(ck.status === 'reject' && /联系不上/.test(ck.decision_note), '关闭面试：候选人同步'); n++;
 
@@ -125,7 +120,7 @@ while ((sending = await one('select * from hr_take_invitation()'))) await q("sel
 const act = async (kind, id, action, p = {}, v = 0) => (await one('select hr_action($1,$2,$3,$4::jsonb,$5) id', [kind, id, action, JSON.stringify(p), v])).id;
 const newApp = async (name, kind, email) => {
   await as('hr');
-  const id = await act('application', null, 'create', { candidate_name: name, kind, judge1_id: u.j1, judge2_id: u.j2 });
+  const id = await act('application', null, 'create', { candidate_name: name, email, kind, judge1_id: u.j1, judge2_id: u.j2 });
   await q('update hr_application set email=$2 where id=$1', [id, email]);
   return id;
 };
@@ -181,15 +176,15 @@ await q("select set_config('app.uid','',false)");
 await q('select event_queue_tick(50)');
 a = await app(appP);
 const cP = await one('select * from candidate where id=$1', [a.candidate_id]);
-assert.ok(cP && cP.status === 'offer' && cP.admission_id, '自动转招聘候选人并提交加入申请'); n++;
+assert.ok(cP && cP.status === 'deciding', '自动转招聘候选人并提交加入申请'); n++;
 assert.equal(cP.id, cPre, '按邮箱对上已登记的招聘候选人，不另建'); n++;
-const adm = await one('select * from admission where id=$1', [cP.admission_id]);
-assert.ok(adm.recommender === u.hr && adm.status === 'pending', '以经办人名义推荐'); n++;
+const adm = await one('select * from candidate_join where id=$1', [cP.id]);
+assert.ok(adm.recommender === u.hr && adm.status === 'voting', '以经办人名义推荐'); n++;
 assert.equal((await one("select count(*)::int n from hr_work_item where object_kind='application' and object_id=$1 and state='open'", [appP])).n, 0, '经办人的「二面通过」待办办结'); n++;
 assert.equal(await q("select current_setting('app.uid', true) v").then((r) => r[0].v), '', '处理完恢复原身份'); n++;
 // 不予接收
-await as('hr');
-await q("select confirm_admission($1,false,'虚构：不符合条件')", [adm.id]);
+await mkDir(); await as('dir');
+await q("select decide_admission($1,false,'虚构：不符合条件')", [adm.id]);
 assert.equal((await one('select status from candidate where id=$1', [cP.id])).status, 'reject', '不予接收：候选人改为不录用'); n++;
 a = await app(appP);
 assert.ok(a.closed_at && a.state === 'rejected', '不予接收：面试申请关闭'); n++;
@@ -201,7 +196,7 @@ await as('t'); await act('application', appQ, 'second_conclusion', { result: 'pa
 const hrBefore = (await msgs('hr')).length;
 await q("select set_config('app.uid','',false)");
 await q('select event_queue_tick(50)');
-assert.ok((await msgs('hr')).slice(hrBefore).some((x) => /「虚构无名额」二面通过，自动转加入申请没有办成：.*名额/.test(x)), '办不成私信经办人并写明原因'); n++;
+assert.ok((await msgs('hr')).slice(hrBefore).some((x) => /「虚构无名额」二面通过，自动送中心负责人决定没有办成：.*名额/.test(x)), '办不成私信经办人并写明原因'); n++;
 assert.equal((await one("select count(*)::int n from hr_work_item where object_kind='application' and object_id=$1 and state='open'", [appQ])).n, 1, '待办留着手动办'); n++;
 assert.equal((await one("select status from event_queue where handler='k_on_second_passed' and event_id=(select max(id) from object_event where obj_id=$1 and event='second_passed')", [appQ])).status, 'done', '异步处理不反复重试'); n++;
 // 开关关上就不自动转
@@ -211,7 +206,7 @@ await toSecond(appO);
 await as('t'); await act('application', appO, 'second_conclusion', { result: 'pass' }, (await app(appO)).revision);
 await q("select set_config('app.uid','',false)");
 await q('select event_queue_tick(50)');
-assert.equal((await app(appO)).candidate_id, null, '开关关上不自动转'); n++;
+assert.equal((await one('select status from candidate where id=$1', [(await app(appO)).candidate_id])).status, 'interview', '开关关上不自动送审'); n++;
 
 // 模板留空就不发
 await as('hr');

@@ -86,7 +86,7 @@ await q("insert into resource_request(kind,project_id,budget_line_id,requested_b
 // 新面孔待人事确认
 await q("insert into person(name,status) values('虚构新面孔','pending')");
 // 加入申请已推荐，待中心负责人决定
-await q("insert into admission(year,name,kind,intro,recommender,status) values(2026,'虚构候选','ra','虚构介绍',$1,'recommended')", [A]);
+await q("insert into candidate(name,join_kind,join_intro,recommender_id,status) values('虚构候选','ra','虚构介绍',$1,'deciding')", [A]);
 // 成果待核对
 await q("insert into outcome(project_id,level,link,submitted_by,submitted_at) values($1,1,'https://arxiv.org/abs/0000.00000',$2,now())", [unit, A]);
 // 建议退组，待中心负责人决定

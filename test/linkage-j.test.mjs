@@ -55,13 +55,10 @@ const grade = (await one("insert into pay_grade(track,grade,base) values('resear
 }
 
 // ---------- 二、甲离开：交接单列全 ----------
-// 改为已离开须经老师审批（0591）：人事提交，老师批准后才离开
-const TCH = (await one("insert into app_user(name,role,active,feishu_open_id) values('虚构审批老师','member',true,'ou_testteacher0591') returning id")).id;
-await q("insert into person(name,user_id,status,joined_on,kind) values('虚构审批老师',$1,'active','2026-01-01','teacher')", [TCH]);
+// 人事登记，中心负责人确认后离开（0723）
 const leaveByRecord = async (by, pid, name, date) => {
-  await call(by, "select save_person_record($1,null,$2,null,'left','2026-01-01',$3,null,null,null,null,null,$4)", [pid, name, date, TCH]);
-  const ap = await one("select a.id, a.revision from hr_approval a join hr_exit x on x.id=a.object_id where a.object_kind='exit' and a.state='pending' and x.person_id=$1", [pid]);
-  await call(TCH, `select hr_action('approval',$1,'decide','{"decision":"approved"}'::jsonb,$2)`, [ap.id, ap.revision]);
+  await call(by, "select register_leave($1,coalesce($2::date,app_today()),'voluntary','虚构本人提出')", [pid, date ?? null]);
+  await call(D, 'select decide_center(id,true) from api.center_decision where kind=\'removal\' and ref_id=$1 and status=\'open\'', [pid]);
 };
 await leaveByRecord(H, pA, '虚构甲', '2026-12-10');
 const ex = await one('select * from hr_exit where person_id=$1', [pA]);
@@ -126,7 +123,7 @@ eq((await one("select count(*)::int c from assist_post where user_id=$1 and ende
 eq((await one("select count(*)::int c from my_todo_all where user_id=$1 and kind='owner_gap'", [D])).c, 0, '不进待办');
 
 // ---------- 六、人员经费排布待办 ----------
-await call(H, "select save_person_record($1,null,'虚构丙',null,'offroll','2026-01-01',null,null,null,null,null,null)", [pC]);
+await call(H, "select set_person_offroll($1,true)", [pC]);
 eq((await one("select reason, detail from payroll_check where person_id=$1 and done_at is null", [pC])), { reason: 'duty_changed', detail: '由在岗改为非编' }, '在岗改非编：开一条核对');
 ok(await sent(C, '人员档案变动：你已由在岗改为非编%') === 1, '告诉本人');
 ok((await one("select count(*)::int c from my_todo_all where user_id=$1 and kind='payroll_check' and obj_id=$2", [F, pC])).c === 1, '进能办劳务发放的人的待办');
@@ -162,7 +159,7 @@ ok(await sent(C, '2026-12 的虚构劳务已由学校入账发放') === 1, '入�
   await q("insert into salary_month(month) values('2027-02-01')");
   await q('update person set pay_grade_id=$1 where id=$2', [grade, pB]);
   await call(F, "select add_salary_line('2027-02-01',$1,null)", [pB]);
-  await q("update person set status='left', left_on='2027-01-20' where id=$1", [pB]);
+  await q("with c as materialized (select status_ctx('test')) update person set status='left', left_on='2027-01-20' where id=$1 and (select count(*) from c) = 1", [pB]);
   ok((await one("select count(*)::int c from salary_line where person_id=$1 and month='2027-02-01'", [pB])).c === 0, '离开时已移出以后月份的草稿');
   await q("insert into salary_line (month, person_id, grade_id, grade_label, base, amount, created_by) select '2027-02-01', $1, $2, 'x', 1000, 1000, $3", [pB, grade, F]);
   await call(F, "select submit_salary_month('2027-02-01')");

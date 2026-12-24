@@ -27,9 +27,9 @@ await assert.rejects(batch([{id,revision:0}],10),/模板已变更/);
 await assert.rejects(batch([{id,revision:0},{id:excluded,revision:1}]),/候选人状态/);
 assert.equal((await q('select count(*)::int n from hr_invitation'))[0].n,0);
 assert.equal((await batch([{id,revision:0}]))[0].n,1);
-assert.equal((await q('select state from hr_talent where id=$1',[excluded]))[0].state,'screening');
+assert.equal((await q('select state from candidate_intake where id=$1',[excluded]))[0].state,'screening');
 
-const talent=(await q('select * from hr_talent where id=$1',[id]))[0];assert.equal(talent.state,'invitation_queued');assert.equal((await q('select * from api.hr_application where id=$1',[talent.application_id])).length,0,'pre-recruit hidden until availability returns');
+const talent=(await q('select * from candidate_intake where id=$1',[id]))[0];assert.equal(talent.state,'invitation_queued');assert.equal((await q('select * from api.hr_application where id=$1',[talent.application_id])).length,0,'pre-recruit hidden until availability returns');
 const inv=(await q('select * from hr_take_invitation()'))[0];assert(inv.body.includes('/#/hr-form/'));await q("select hr_finish_invitation($1,true,'虚构SMTP接受')",[inv.id]);
 await assert.rejects(q('select hr_resend_invitation($1,false)',[inv.id]),/确认/);
 const resent=(await q('select hr_resend_invitation($1,true) id',[inv.id]))[0].id;
@@ -39,7 +39,7 @@ assert.equal(copy.id,resent);assert.equal(copy.resend_of,inv.id);
 assert.equal(copy.recipient,inv.recipient);assert.equal(copy.body,inv.body);
 await q("select hr_finish_invitation($1,true,'虚构重发')",[resent]);
 const token=inv.body.match(/hr-form\/([a-f0-9]{64})/)[1];const start=new Date(Date.now()+86400000);await q("select hr_public_submit($1,$2,'','finance')",[token,JSON.stringify([{start:start.toISOString(),end:new Date(+start+3600000).toISOString()}])]);
-assert.equal((await q('select state from hr_talent where id=$1',[id]))[0].state,'recruiting');assert.equal((await q('select state from api.hr_application where id=$1',[talent.application_id]))[0].state,'judge1');assert.equal((await q("select count(*)::int n from hr_work_item where object_id=$1 and state='open' and assignee_id=$2",[talent.application_id,(await q('select judge1_id from hr_application where id=$1',[talent.application_id]))[0].judge1_id]))[0].n,1);
+assert.equal((await q('select state from candidate_intake where id=$1',[id]))[0].state,'recruiting');assert.equal((await q('select state from api.hr_application where id=$1',[talent.application_id]))[0].state,'judge1');assert.equal((await q("select count(*)::int n from hr_work_item where object_id=$1 and state='open' and assignee_id=$2",[talent.application_id,(await q('select judge1_id from hr_application where id=$1',[talent.application_id]))[0].judge1_id]))[0].n,1);
 const [{revision}]=await q('select revision from hr_application where id=$1',[talent.application_id]);
 await assert.rejects(q('select hr_close_interview($1,$2,null)',[talent.application_id,revision-1]));
 await q("select hr_close_interview($1,$2,'虚构关闭')",[talent.application_id,revision]);
@@ -51,7 +51,7 @@ const img=(await q('select hr_store_attachment($1) id',[JSON.stringify({filename
 await assert.rejects(q('select hr_save_invitation_template(null,$1,0)',[JSON.stringify({name:'错误附件',kind:'ra',body:'虚构',attachment_ids:['00000000-0000-0000-0000-000000000000']})]));
 const offline=(await q("select hr_talent_action('create',null,$1,0) id",[JSON.stringify({name:'虚构线下',email:'offline@example.invalid',kind:'ra'})]))[0].id;
 await q("select hr_talent_action('approve_offline',$1,$2,0)",[offline,JSON.stringify({base_url:'http://127.0.0.1:5181'})]);
-assert.equal((await q('select state from hr_talent where id=$1',[offline]))[0].state,'awaiting_slots');
+assert.equal((await q('select state from candidate_intake where id=$1',[offline]))[0].state,'awaiting_slots');
 const ri=(await q("select hr_talent_action('create',null,$1,0) id",[JSON.stringify({name:'虚构科研实习',email:'ri@example.invalid',kind:'ri'})]))[0].id;
 const riTemplate=(await q("select id from api.hr_template where kind='ri' and name like '%中文'"))[0].id;
 await q("select hr_talent_action('approve_invite',$1,$2,0)",[ri,JSON.stringify({template_id:riTemplate,base_url:base})]);
@@ -64,7 +64,7 @@ const cancelled=(await q("select hr_talent_action('create',null,$1,0) id",[JSON.
 await q("select hr_talent_action('approve_invite',$1,$2,0)",[cancelled,JSON.stringify({template_id:template,base_url:'http://127.0.0.1:5181'})]);
 const retryMail=(await q('select * from hr_take_invitation()'))[0];await q("select hr_finish_invitation($1,false,'虚构失败')",[retryMail.id]);
 await q("select hr_talent_action('cancel_invitation',$1,'{}',1)",[cancelled]);
-assert.equal((await q('select state from hr_talent where id=$1',[cancelled]))[0].state,'screening');
+assert.equal((await q('select state from candidate_intake where id=$1',[cancelled]))[0].state,'screening');
 assert.equal((await q('select state from hr_invitation where id=$1',[retryMail.id]))[0].state,'cancelled');
 const mixed=[];
 for(const kind of ['ra','ri','master','intern','phd']){
@@ -86,6 +86,6 @@ for(const row of mixed.slice(0,4)){
  const [invitation]=await q('select template_id,state from hr_invitation where recipient=$1',[row.email]);
  assert.equal(invitation.template_id,row.template_id);assert.equal(invitation.state,'queued');
 }
-assert.equal((await q('select state from hr_talent where id=$1',[mixed[4].id]))[0].state,'screening');
+assert.equal((await q('select state from candidate_intake where id=$1',[mixed[4].id]))[0].state,'screening');
 await q("select set_config('app.uid',$1,false)",[u.member]);assert.equal((await q('select * from api.hr_talent')).length,0);await assert.rejects(q("select hr_talent_action('create',null,'{}',0)"));
 console.log('PASS agent extraction idempotency, HR screening task, human screening gate, invitation link, recruitment starts on availability, permission isolation');}finally{await db.close()}

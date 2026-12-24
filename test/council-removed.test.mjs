@@ -156,9 +156,9 @@ await q("select stall_motions($1,'stalled')", [U3]); eq((await cur('project_end'
 await q("select stall_motions($1,'terminate')", [U3]); const dStall = await cur('project_end', U3); ok(dStall.status === 'open' && await inTodo(dStall.id), '应予终止的送中心负责人');
 await q("select center_close('project_end',$1,null,'withdrawn','研究单元已恢复','stall')", [U3]);
 // 名额内推荐
-await both('admission', AD1, true); eq((await one('select status from admission where id=$1', [AD1])).status, 'admitted', '同意即接收'); ok(await one("select 1 from person where name='虚构候选人甲'"), '建档');
+await both('admission', AD1, true); eq((await one('select status from candidate_join where id=$1', [AD1])).status, 'admitted', '同意即接收'); ok(await one("select 1 from person where name='虚构候选人甲'"), '建档');
 const ad = async (name) => (await as(RS, "select submit_admission($1,'phd',null,null,'虚构推荐理由',null) id", [name]))[0].id;
-const a2 = await ad('虚构候选人乙'); await both('admission', a2, false, '虚构：方向不符'); eq((await one('select status,decision_note from admission where id=$1', [a2])), { status: 'declined', decision_note: '虚构：方向不符' }, '退回');
+const a2 = await ad('虚构候选人乙'); await both('admission', a2, false, '虚构：方向不符'); eq((await one('select status,decision_note from candidate_join where id=$1', [a2])), { status: 'declined', decision_note: '虚构：方向不符' }, '退回');
 const a3 = await ad('虚构候选人丙'); eq((await as(D, 'select can_decide from api.admission where id=$1', [a3]))[0].can_decide, true, '加入页也能决定'); await as(RS, 'select withdraw_admission($1)', [a3]); eq((await cur('admission', a3)).status, 'withdrawn', '推荐人撤回');
 // 学期考核
 const rev = async (u, c) => { const id = await quiet(async () => { const i = (await one("insert into term_review(term,person_id,user_id,track,status) values('2027春',$1,$2,'group','open') returning id", [await pid(u), u])).id; await q('insert into term_reviewer(review_id,user_id) values($1,$2)', [i, RS]); return i; });
@@ -172,7 +172,7 @@ const RM = await user('虚构被提议人'), RM2 = await user('虚构被提议�
 await no(/Researcher 及以上/, RI, "select propose_removal($1,'虚构')", [pRm]);
 await as(RS, "select propose_removal($1,'虚构依据')", [pRm]); await as(D, 'select log_center_talk($1,app_today())', [(await cur('removal', pRm)).id]); await both('removal', pRm, true); eq((await one('select status from person where id=$1', [pRm])).status, 'left', '同意即离开');
 await as(RS, "select propose_removal($1,'虚构依据')", [pRm2]); await both('removal', pRm2, false, '虚构：依据不足'); eq((await one('select status from person where id=$1', [pRm2])).status, 'active', '退回不变');
-await as(RS, "select propose_removal($1,'虚构依据二')", [pRm2]); await as(D, "select person_leave($1,'2027-03-15','虚构','record')", [pRm2]); eq((await cur('removal', pRm2)).status, 'withdrawn', '本人已离开，事项撤下');
+await as(RS, "select propose_removal($1,'虚构依据二')", [pRm2]); await no(/permission denied/, D, "select person_leave($1,'2027-03-15','虚构','record')", [pRm2]); await q("select person_leave($1,'2027-03-15','虚构','record')", [pRm2]); eq((await cur('removal', pRm2)).status, 'withdrawn', '本人已离开，事项撤下');
 // 试做期申诉
 const tri = (u) => quiet(async () => (await one("insert into trial(project_id,user_id,person_id,mentor_id,start_on,end_on,task_title,task_detail,task_due,status,conclusion,concluded_at,started_by) values($1,$2,$3,$4,'2027-02-01','2027-03-01','虚构任务','虚构','2027-02-20','done','end',now(),$4) returning id", [U6, u, await pid(u), OWN])).id);
 const t1 = await tri(RA); await no(/试做已取消/, RA, "select appeal_trial($1,'虚构理由')", [t1]); eq((await as(RA, 'select can_appeal from api.trial where id=$1', [t1]))[0].can_appeal, false, '试做已取消，不再有申诉（0714）');

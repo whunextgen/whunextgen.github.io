@@ -25,14 +25,10 @@ const events = async (kind, id, ev) => (await one('select count(*)::int c from o
 const D = await user('虚构主任', 'director'), H = await user('虚构人事'), H2 = await user('虚构人事二');
 for (const u of [H, H2]) await q("insert into rbac_grant(user_id,role_id,from_date,granted_by) select $1, id, '2026-01-01', $2 from rbac_role where code='hr'", [u, D]);
 await person(D, '虚构主任'); await person(H, '虚构人事'); await person(H2, '虚构人事二');
-// 改为已离开须经老师审批（0591）
-const TCH = await user('虚构审批老师'); await person(TCH, '虚构审批老师', 'teacher');
-const pendingAp = async (pid) => one("select a.id, a.revision from hr_approval a join hr_exit x on x.id=a.object_id where a.object_kind='exit' and a.state='pending' and x.person_id=$1", [pid]);
-const decide = async (pid, decision, note = null) => { const ap = await pendingAp(pid);
-  await call(TCH, "select hr_action('approval',$1,'decide',$2::jsonb,$3)", [ap.id, JSON.stringify({ decision, note }), ap.revision]); };
-const leaveByRecord = async (pid, name) => {
-  await call(H, "select save_person_record($1,null,$2,null,'left','2026-01-01',null,null,null,null,null,null,$3)", [pid, name, TCH]);
-  await decide(pid, 'approved'); };
+// 人事登记，中心负责人确认后离开（0723）
+const decide = async (pid, ok, note = null) => { await call(D, "select decide_center(id,$2,$3) from api.center_decision where kind='removal' and ref_id=$1 and status='open'", [pid, ok, note]); };
+const register = (pid) => call(H, "select register_leave($1,app_today(),'voluntary','虚构本人提出')", [pid]);
+const leaveByRecord = async (pid) => { await register(pid); await decide(pid, true); };
 
 // ---------- 一、新面孔登录：记事件；姓名只作提示 ----------
 {
@@ -61,26 +57,26 @@ const leaveByRecord = async (pid, name) => {
   ok(ob && ob.stage === 'profile' && ob.owner_id === H, '发起入职办理，经办人是确认的人事岗，直接进完善资料');
   eq((await one("select count(*)::int c from hr_work_item where object_kind='onboarding' and object_id=$1 and assignee_id=$2 and text='完善入职个人资料' and state='open'", [ob.id, u2.id])).c, 1, '本人待办「完善入职个人资料」');
 
-  // 确认在岗（save_person_record）也一样
-  await call(H, "select save_person_record($1,null,'虚构新面孔','ri','active','2026-12-01',null,null,null,null,null,null)", [p1.id]);
+  // 确认在岗（confirm_person）也一样
+  await call(H, "select confirm_person($1,'ri','2026-12-01',false)", [p1.id]);
   eq(await events('person', p1.id, 'confirmed'), 1, '确认在岗记 person.confirmed');
   ok(await sent(u1.id, '你的人员档案已由人事确认%') === 1, '确认在岗私信本人');
   eq((await one('select count(*)::int c from hr_onboarding where person_id=$1', [p1.id])).c, 1, '确认在岗发起入职办理');
   // 再确认一次不重复发起
-  await call(H, "select save_person_record($1,null,'虚构新面孔','ri','offroll','2026-12-01',null,null,null,null,null,null)", [p1.id]);
+  await call(H, 'select set_person_offroll($1,true)', [p1.id]);
   eq((await one('select count(*)::int c from hr_onboarding where person_id=$1', [p1.id])).c, 1, '已有入职办理的不再发起');
 }
 
 // ---------- 二、加入记身份变化；待定规则的参数 ----------
 {
-  await q("insert into admission(year,name,kind,intro,recommender,status) values(2026,'虚构博士后','postdoc','虚构介绍',$1,'recommended'),(2026,'虚构助理','ra','虚构介绍',$1,'recommended')", [D]);
-  await q("select set_config('app.uid',$1,false)", [H]);
-  const pa = (await one("select admission_person(a) id from admission a where name='虚构博士后'")).id;
+  await q("insert into candidate(name,join_kind,join_intro,recommender_id,status) values('虚构博士后','postdoc','虚构介绍',$1,'deciding'),('虚构助理','ra','虚构介绍',$1,'deciding')", [D]);
+  await q("select set_config('app.uid',$1,false)", [D]);
+  const pa = (await one("select hire_candidate(a.id,null) id from candidate a where name='虚构博士后'")).id; await q('select confirm_onboard($1)', [pa]);
   const rc = await one('select * from rank_change where person_id=$1', [pa]);
   ok(rc && rc.to_rank === 'intern' && /加入中心/.test(rc.basis) && rc.pay_checked_at, '加入记一条身份变化，默认 Intern，不进核对工资职级待办');
   eq((await one('select rank from person where id=$1', [pa])).rank, 'intern', '博士后加入默认 Intern（待定规则维持现状）');
   await q(`update path_param set value='{"postdoc":"intern","ra":"assistant"}' where key='join_rank_by_kind'`);
-  const pr = (await one("select admission_person(a) id from admission a where name='虚构助理'")).id;
+  const pr = (await one("select hire_candidate(a.id,null) id from candidate a where name='虚构助理'")).id;
   eq((await one('select rank from person where id=$1', [pr])).rank, 'assistant', '参数改了即按参数定身份');
   await q(`update path_param set value='{"postdoc":"intern","ra":"intern"}' where key='join_rank_by_kind'`);
   await q("select set_config('app.uid','',false)");
@@ -203,31 +199,24 @@ ok(!!(await one(`insert into hr_record(person_id,kind,data) values($1,'attendanc
   eq((await one("select count(*)::int c from my_todo_all where user_id=$1 and kind='s_term_goals_twice'", [D])).c, 0, '提出建议退组后待办消失');
 }
 
-// ---------- 十一、档案改为已离开经老师审批（0591） ----------
+// ---------- 十一、离开由人事登记、中心负责人确认（0723） ----------
 {
   const K = await user('虚构辛'); const pK = await person(K, '虚构辛');
-  await raises(/须经老师审批/, () => call(H, "select save_person_record($1,null,'虚构辛',null,'left','2026-01-01',null,null,null,null,null,null)", [pK]));
-  await raises(/以后的/, () => call(H, "select save_person_record($1,null,'虚构辛',null,'left','2026-01-01',app_today()+5,null,null,null,null,null,$2)", [pK, TCH]));
-  await call(H, "select save_person_record($1,null,'虚构辛',null,'left','2026-01-01',null,null,null,null,null,'虚构备注',$2)", [pK, TCH]);
-  const p0 = await one('select status, note from person where id=$1', [pK]);
-  ok(p0.status === 'active' && p0.note === '虚构备注', '提交审批后档案状态不变，其余改动照存');
-  ok((await one('select active from app_user where id=$1', [K])).active, '批准前账号照常');
-  const x0 = await one("select * from hr_exit where person_id=$1", [pK]);
-  ok(x0.state === 'pending' && x0.via === 'record' && x0.approver_id === TCH && x0.owner_id === H, '建离开登记送老师审批');
-  eq((await one("select count(*)::int c from hr_work_item where object_kind='exit' and object_id=$1 and assignee_id=$2 and state='open'", [x0.id, TCH])).c, 1, '老师待办「审批离职登记」');
-  await raises(/办理中的离开登记/, () => call(H, "select save_person_record($1,null,'虚构辛',null,'left','2026-01-01',null,null,null,null,null,null,$2)", [pK, TCH]));
-  // 不批准：档案照旧，人事收到私信
-  await decide(pK, 'rejected', '虚构理由');
-  ok((await one('select status from person where id=$1', [pK])).status === 'active' && (await one('select active from app_user where id=$1', [K])).active, '不批准：档案和账号照旧');
-  ok(await sent(H, '离开登记未获老师批准：虚构辛 的人员档案保持原样%虚构理由%') === 1, '不批准时人事收到私信');
-  // 再提交并批准：按离开日期离开，停账号
-  await call(H, "select save_person_record($1,null,'虚构辛',null,'left','2026-01-01',null,null,null,null,null,null,$2)", [pK, TCH]);
-  await decide(pK, 'approved');
+  await raises(/修改档案不能改状态/, () => call(H, "select save_person_record($1,null,'虚构辛',null,'left','2026-01-01',null,null,null,null,null,null,$2)", [pK, D]));
+  await register(pK);
+  ok((await one('select status from person where id=$1', [pK])).status === 'active' && (await one('select active from app_user where id=$1', [K])).active, '确认前档案和账号照常');
+  const x0 = await one('select * from hr_exit where person_id=$1', [pK]);
+  ok(x0.state === 'pending' && x0.via === 'leave' && x0.owner_id === H && !x0.approver_id, '建离开记录，送中心负责人');
+  await raises(/已在等中心负责人决定/, () => register(pK));
+  await decide(pK, false, '虚构理由');
+  ok((await one('select status from person where id=$1', [pK])).status === 'active' && (await one('select active from app_user where id=$1', [K])).active, '不同意：档案和账号照旧');
+  ok(await sent(H, '%虚构辛%未同意%虚构理由%') === 1, '不同意时登记的人收到私信');
+  await leaveByRecord(pK);
   const p1 = await one('select status, left_on from person where id=$1', [pK]);
-  ok(p1.status === 'left' && p1.left_on, '批准后登记为离开');
-  ok(!(await one('select active from app_user where id=$1', [K])).active, '批准后账号停用');
-  eq((await one("select data->>'via' v from object_event where obj_kind='person' and obj_id=$1 and event='left'", [pK])).v, 'record', 'person.left 记途径 record');
-  ok(await sent(H, '离开登记已获老师批准：虚构辛%') === 1, '批准后人事收到私信');
+  ok(p1.status === 'left' && p1.left_on, '确认后登记为离开');
+  ok(!(await one('select active from app_user where id=$1', [K])).active, '确认后账号停用');
+  eq((await one("select data->>'via' v from object_event where obj_kind='person' and obj_id=$1 and event='left'", [pK])).v, 'hr_exit', 'person.left 记途径');
+  ok(await sent(H, '%虚构辛%已同意%') === 1, '同意后登记的人收到私信');
 }
 
 console.log(`link3-s: ${n} passed`);

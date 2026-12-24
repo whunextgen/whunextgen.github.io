@@ -30,7 +30,7 @@ try{
  const h2Mail=(await q("select hr_import_mail('fictional-jobs-h2','h2@example.invalid','虚构换人申请','我是新候选人，申请RA') id"))[0].id;
  assert.equal((await l.service(uid,async tx=>(await tx.query("select owner_id from hr_mail where id=$1",[h2Mail])).rows))[0].owner_id,h2);
  await jobs.tick();
- assert.equal((await l.service(uid,async tx=>(await tx.query("select owner_id from hr_talent where mail_id=$1",[h2Mail])).rows))[0].owner_id,h2);
+ assert.equal((await l.service(uid,async tx=>(await tx.query("select owner_id from candidate_intake where mail_id=$1",[h2Mail])).rows))[0].owner_id,h2);
  const {syncConnectedMail}=await import('../scripts/hr-mail-connected.mjs');
  const aid=(await q("select hr_action('application',null,'create',$1,0) id",[JSON.stringify({candidate_name:'虚构发信换人',email:'fictional@example.invalid',kind:'ra'})]))[0].id;
  const tpl=(await q("select hr_action('template',null,'save',$1,0) id",[JSON.stringify({name:'虚构换人模板',kind:'ra',body:'测试'})]))[0].id;

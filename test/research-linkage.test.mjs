@@ -86,9 +86,9 @@ const pA = (await one('select id from person where user_id = $1', [A])).id;
 await q("select emit_event('person', $1, 'left', 'active', 'left', '{}'::jsonb)", [pA]);
 eq((await ops(U, 'share_remove')).map((r) => r.user_id).sort(), [A, B].sort());
 // 不在岗的加不进名单（登记离开时 trg_person_roster 已把他移出名单，恢复在岗后重新加回）
-await q("update person set status = 'left' where id = $1", [pA]);
+await q("with c as materialized (select status_ctx('test')) update person set status = 'left' where id = $1 and (select count(*) from c) = 1", [pA]);
 await raises(/不在岗/, () => call(D, 'select add_project_member($1,$2)', [U, A]));
-await q("update person set status = 'active' where id = $1", [pA]);
+await q("with c as materialized (select status_ctx('test')) update person set status = 'active' where id = $1 and (select count(*) from c) = 1", [pA]);
 await call(D, 'select add_project_member($1,$2)', [U, A]);
 for (const r of await sys('select * from aldine_op_take(50)')) if (r.kind !== 'comment_add') await sys('select aldine_op_done($1, true)', [r.id]);
 
@@ -219,9 +219,9 @@ eq(Number((await one('select count(*) c from project_member where project_id = $
 ok(await outbox(P, /申诉已同意/), '负责人收到');
 
 // ---------- 十一、试做指导人不在岗：负责人另指定 ----------
-await q("update person set status = 'left' where id = $1", [pA]);
+await q("with c as materialized (select status_ctx('test')) update person set status = 'left' where id = $1 and (select count(*) from c) = 1", [pA]);
 await raises(/试做已取消/, () => call(P, 'select set_trial_mentor($1,$2)', [tr7, D]));   // 0714
-await q("update person set status = 'active' where id = $1", [pA]);
+await q("with c as materialized (select status_ctx('test')) update person set status = 'active' where id = $1 and (select count(*) from c) = 1", [pA]);
 
 // ---------- 十二、意向不接收；采纳意见的说法；旧地址 ----------
 const it2 = (await one("insert into recruit_interest(project_id,person_id,note) values($1,$2,'虚构意向二') returning id", [U7, pA])).id;

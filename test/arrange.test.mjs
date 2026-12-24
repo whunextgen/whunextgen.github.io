@@ -124,9 +124,9 @@ await no(/不在岗/, D, 'select arrange_members($1,$2)', [U1, [(await one("inse
 
 // ---------- 六、别的流程 ----------
 // 新成员加入中心：任务派给中心负责人
-const adm = (await one("insert into admission(year,name,kind,status,unit_id,recommender,intro) values(2027,'虚构新人','phd','admitted',$1,$2,'虚构介绍') returning id", [U1, LEAD])).id;
-await q("select set_config('app.uid',$1,false)", [D]); const np = (await one('select admission_person(a) as id from admission a where id=$1', [adm])).id; await q("update admission set person_id=$1 where id=$2", [np, adm]); await q("select set_config('app.uid','',false)");
-const nt = await one("select assignee,status,detail from task where title='新成员 虚构新人：安排到研究单元'"); eq([nt.assignee, nt.status], [D, 'open']); ok(nt.detail.includes('#/arrange/' + np));
+const adm = (await one("insert into candidate(name,join_kind,status,unit_id,recommender_id,join_intro) values('虚构新人','phd','deciding',$1,$2,'虚构介绍') returning id", [U1, LEAD])).id;
+await q("select set_config('app.uid',$1,false)", [D]); const np = (await one('select hire_candidate($1,null) as id', [adm])).id; await q('select confirm_onboard($1)', [np]); await q("select set_config('app.uid','',false)");
+const nt = await one("select assignee,status,detail from task where title='新成员 虚构新人：安排到研究单元'"); eq([nt.assignee, nt.status], [D, 'open']); ok(nt.detail.includes(`#/people/${np}/units`));
 await as(D, 'select arrange_members($1,$2)', [U2, [np]]); eq((await one("select status from task where title='新成员 虚构新人：安排到研究单元'")).status, 'done');
 // 质疑小队加人只进小队
 const qy = await quiet(async () => (await one("insert into query(pitch_id,project_id,raised_by,recorded_by,axis,body,status,period_start) values(gen_random_uuid(),$1,$2,$2,'li','虚构质疑','open','2027-03-15') returning id", [U1, OWN])).id);

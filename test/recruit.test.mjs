@@ -29,21 +29,22 @@ const c = (await save(hr, '虚构候选', '学硕', 'https://example.com/cv'))[0
 assert.equal((await view(other, 'candidate')).length, 0); n++;
 assert.equal((await view(dir, 'candidate')).length, 1); n++;
 assert.equal((await view(hr, 'candidate'))[0].status, 'new'); n++;
-await raises(/状态不对/, () => as(hr, () => q("select set_candidate_status($1,'academic',null)", [c])));
+await raises(/只能改为待处理/, () => as(hr, () => q("select set_candidate_status($1,'academic',null)", [c])));
 
 // 结论：不录用、放弃须写原因；待定可改回
 await raises(/原因/, () => as(hr, () => q("select set_candidate_status($1,'reject',null)", [c])));
-await as(hr, () => q("select set_candidate_status($1,'hold','虚构：等名额')", [c]));
-assert.equal((await view(hr, 'candidate'))[0].decision_note, '虚构：等名额'); n++;
+await raises(/待定/, () => as(hr, () => q("select set_candidate_status($1,'hold','虚构：等名额')", [c])));
+await as(hr, () => q("select set_candidate_status($1,'reject','虚构：方向不合')", [c]));
+assert.equal((await view(hr, 'candidate'))[0].decision_note, '虚构：方向不合'); n++;
 await as(hr, () => q("select set_candidate_status($1,'new',null)", [c]));
 assert.equal((await view(hr, 'candidate'))[0].status, 'new'); n++;
 
-// 推荐加入：硕士由人事确认建档，候选人记下加入申请
+// 送审：由中心负责人决定
 const adm = (await as(hr, () => q("select offer_candidate($1,'master','虚构推荐理由') id", [c])))[0].id;
 const cv = (await view(hr, 'candidate'))[0];
-assert.equal(cv.status, 'offer'); assert.equal(cv.admission_id, adm); assert.equal(cv.admission_status, 'pending'); n += 3;
-await raises(/不能再改/, () => as(hr, () => q("select set_candidate_status($1,'new',null)", [c])));
-await raises(/已有结论/, () => as(hr, () => q("select offer_candidate($1,'master','再推一次')", [c])));
+assert.equal(cv.status, 'deciding'); assert.equal(cv.admission_id, adm); assert.equal(cv.admission_status, 'voting'); n += 3;
+await raises(/已送中心负责人决定/, () => as(hr, () => q("select set_candidate_status($1,'new',null)", [c])));
+await raises(/在办理中|已送/, () => as(hr, () => q("select offer_candidate($1,'master','再推一次')", [c])));
 // 不录用的不能再推荐
 const c2 = (await save(hr, '虚构候选二'))[0].id;
 await as(hr, () => q("select set_candidate_status($1,'reject','虚构：方向不合')", [c2]));

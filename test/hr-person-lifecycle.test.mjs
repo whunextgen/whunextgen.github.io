@@ -8,12 +8,15 @@ try{
  const existing=(await q('select id,revision from api.hr_onboarding where person_id=$1',[person]))[0];await q("select hr_onboarding_action($1,'notified','{}',$2)",[existing.id,existing.revision]);assert.equal((await q('select stage from api.hr_onboarding where id=$1',[existing.id]))[0].stage,'profile');
  await assert.rejects(l.run(users.member,tx=>tx.query('select hr_start_person_onboarding($1)',[person])));
  const x=(await q("select hr_action('exit',null,'create',$1,0) id",[JSON.stringify({person_id:person,kind:'voluntary',effective_on:new Date().toISOString().slice(0,10),public_note:'虚构测试离组',approver_id:users.teacher})]))[0].id;
- await assert.rejects(q('select hr_execute_person_exit($1,0)',[x]));
- await service("update hr_exit set state='approved' where id=$1",[x]);
- await assert.rejects(q('select hr_execute_person_exit($1,0)',[x]),/交接/);
+ const rev=async()=>(await q('select revision from api.hr_exit where id=$1',[x]))[0].revision;
+ await assert.rejects(q('select hr_execute_person_exit($1,$2)',[x,await rev()]),/还没有同意|中心负责人/);
  await q("select hr_action('handover',null,'create',$1,0)",[JSON.stringify({exit_id:x,title:'虚构交接事项',assignee_id:users.hr})]);
- await service('update hr_handover set done=true where exit_id=$1',[x]);
- await q('select hr_execute_person_exit($1,0)',[x]);
+ await service("update hr_exit set state='approved' where id=$1",[x]);
+ await q('select hr_execute_person_exit($1,$2)',[x,await rev()]);
+ // 人先离开；交接事项办完，这份离开才办结
+ assert.equal((await q('select state from api.hr_exit where id=$1',[x]))[0].state,'approved');
+ const hs=await q('select id,title from api.hr_handover where exit_id=$1',[x]);assert(hs.some(h=>h.title==='虚构交接事项'));
+ for(const h of hs)await q("select hr_action('handover',$1,'complete',$2,0)",[h.id,JSON.stringify({note:'虚构已交接'})]).catch(async e=>{console.log(h.title,e.message);throw e;});
  assert.equal((await q('select status from api.person where id=$1',[person]))[0].status,'left');
  assert.equal((await service('select active from app_user where id=$1',[users.member]))[0].active,false);
  assert.equal((await q('select state from api.hr_exit where id=$1',[x]))[0].state,'completed');

@@ -2197,7 +2197,6 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
 // 人员档案：档案独立于账号；账号的身份和启停跟着档案走；没有档案的新面孔登录后待人事确认
 { const D = '2026-11-23';
   const save = `select save_person_record($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) as v`;
-  const save13 = `select save_person_record($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) as v`;
   const rec = (id, name, kind, status, no = null) => [id, no, name, kind, status, null, null, null, null, null, null, null];
   const acct = async (uid) => { await db.exec(`reset role`); const r = await one(`select active, kind from app_user where id = $1`, [uid]); await db.exec(`set role app_api`); return r; };
   await as(U.fin, D);
@@ -2206,7 +2205,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   ok(/^RA-\d{3}$/.test(r1.no) && r1.status === 'active' && r1.user_id === null && r1.has_feishu === false && r1.school === '某大学', '新建档案按类别顺延编号，可以先没有账号');
   await raises('档案不能重名', /同名请加备注区分/, save, rec(null, '档案甲', 'ri', 'active'));
   await raises('类别只能是规定的几种', /类别仅限/, save, rec(null, '档案乙', 'boss', 'active'));
-  await raises('待确认不能手工设置', /状态仅限在岗、非编或已离开/, save, rec(null, '档案乙', 'ri', 'pending'));
+  await raises('待确认不能手工设置', /只能是在岗、非编或已离开/, save, rec(null, '档案乙', 'ri', 'pending'));
   await raises('编号不能重复', /已被占用/, save, rec(null, '档案乙', 'ri', 'active', r1.no));
   await as(U.mem, D);
   await raises('成员不能维护档案', /需要权限/, save, rec(null, '档案丙', 'ri', 'active'));
@@ -2219,29 +2218,26 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   ok((await acct(U.mem)).kind === 'master', '改档案的类别，账号的身份跟着变');
   await q(`select set_user_kind($1, 'phd')`, [U.mem]);
   ok((await one(`select kind from api.person where id = $1`, [p1])).kind === 'phd' && (await acct(U.mem)).kind === 'phd', '在权限管理里登记身份，改的是档案');
-  // 改为已离开须经老师审批（0591）：提交后档案和账号先不变，老师批准后才离开
-  await db.exec(`reset role`);
-  const TCH = (await one(`insert into app_user (name, role, active, feishu_open_id) values ('档案审批老师', 'member', true, 'ou_testteacher0591') returning id`)).id;
-  await db.query(`insert into person (name, user_id, status, kind) values ('档案审批老师', $1, 'active', 'teacher')`, [TCH]);
-  await db.exec(`set role app_api`); await as(U.fin, D);
-  await raises('改为已离开要选审批老师', /须经老师审批/, save, rec(p1, '档案甲', 'phd', 'left', r1.no));
-  await q(save13, [...rec(p1, '档案甲', 'phd', 'left', r1.no), TCH]);
-  ok((await one(`select status from api.person where id = $1`, [p1])).status === 'active' && (await acct(U.mem)).active === true, '送审期间档案和账号不变');
-  await db.exec(`reset role`);
-  const apx = await one(`select id, revision from hr_approval where object_kind = 'exit' and state = 'pending' and approver_id = $1`, [TCH]);
-  await db.exec(`set role app_api`); await as(TCH, D);
-  await q(`select hr_action('approval', $1, 'decide', '{"decision":"approved"}'::jsonb, $2)`, [apx.id, apx.revision]);
+  // 离开由人事登记、中心负责人确认（0723）：确认前档案和账号不变
+  await raises('编辑档案不能改成已离开', /修改档案不能改状态/, save, rec(p1, '档案甲', 'phd', 'left', r1.no));
+  await q(save, rec(p1, '档案甲', 'phd', 'active', r1.no));
+  await as(U.dir, D);
+  await q(`select register_leave($1, app_today(), 'voluntary', '虚构本人提出')`, [p1]);
+  await as(U.fin, D);
+  ok((await one(`select status from api.person where id = $1`, [p1])).status === 'active' && (await acct(U.mem)).active === true, '确认前档案和账号不变');
+  await as(U.dir, D);
+  await q(`select decide_center(id, true) from api.center_decision where kind = 'removal' and ref_id = $1 and status = 'open'`, [p1]);
   await as(U.fin, D);
   const gone = await one(`select status, left_on, account_active from api.person where id = $1`, [p1]);
-  ok(gone.status === 'left' && gone.account_active === false && !!gone.left_on && (await acct(U.mem)).active === false, '老师批准后档案登记为已离开，账号停用，离开日期默认当天');
+  ok(gone.status === 'left' && gone.account_active === false && !!gone.left_on && (await acct(U.mem)).active === false, '中心负责人确认后档案登记为已离开，账号停用，离开日期默认当天');
   await as(U.mem, D);
   eq((await q(`select 1 from api.me`)).length, 0, '已离开的人进不来');
   await as(U.fin, D);
-  await q(save, rec(p1, '档案甲', 'phd', 'active', r1.no));
+  await q(`select restore_person($1, '虚构回来')`, [p1]);
   ok((await acct(U.mem)).active === true && (await one(`select left_on from api.person where id = $1`, [p1])).left_on === null, '改回在岗，账号恢复启用');
   const pf = await val(save, rec(null, '财务岗本人', null, 'active'));
   await q(`select link_person($1, $2)`, [pf, U.fin]);
-  await raises('不能把自己登记为已离开', /不得将本人登记为已离开/, save, rec(pf, '财务岗本人', null, 'left'));
+  await raises('不能把自己改成已离开', /修改档案不能改状态/, save, rec(pf, '财务岗本人', null, 'left'));
   // 预先登记了飞书身份的，首次登录直接认领档案
   const pp = await val(save, rec(null, '预登记', 'ri', 'active'));
   await db.exec(`reset role`); await db.query(`update person set feishu_union_id = 'on_pre' where id = $1`, [pp]); await db.exec(`set role app_api`);
@@ -2264,7 +2260,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   ok((await one(`select id from login_feishu('ou_stranger', '陌生人', null, 'on_str')`)).id === nw.id, '待确认期间再次登录仍是同一个账号');
   await as(U.fin, D);
   eq((await q(`select 1 from api.person where name = '陌生人'`)).length, 1, '不会重复建档');
-  await q(save, rec(pend.id, '陌生人', 'ri', 'active'));
+  await q(`select confirm_person($1, 'ri')`, [pend.id]);
   ok((await acct(nw.id)).active === true && (await acct(nw.id)).kind === 'ri', '人事确认在岗后账号启用');
   // 并入已有档案
   const po = await val(save, rec(null, '老成员', 'phd', 'active'));
@@ -2298,8 +2294,9 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await q(`select unignore_person($1)`, [igp]);
   ok((await one(`select status, ignore_note from api.person where id = $1`, [igp])).status === 'pending', '恢复为待确认');
   await q(`select ignore_person($1, '再忽略一次')`, [igp]);
-  await q(save, rec(igp, '外人', 'visitor', 'offroll'));
-  ok((await acct(ig.id)).active === true, '已忽略的改为在岗或非编，账号启用');
+  await raises('已忽略的先恢复再确认', /先恢复为待确认/, `select confirm_person($1, 'visitor', null, true)`, [igp]);
+  await q(`select unignore_person($1)`, [igp]); await q(`select confirm_person($1, 'visitor', null, true)`, [igp]);
+  ok((await acct(ig.id)).active === true, '恢复后确认为非编，账号启用');
   // 档案已离开的，预先登记了飞书身份也进不来
   const pl = await val(save, rec(null, '已走的人', 'ri', 'left'));
   await db.exec(`reset role`); await db.query(`update person set feishu_union_id = 'on_left' where id = $1`, [pl]); await db.exec(`set role app_api`);
@@ -3557,7 +3554,7 @@ const decide = (id, yes, note = null) => q(`select decide_center($1, $2, $3)`, [
   await db.exec(`reset role`);
   await q(`update person set rank = 'researcher' where user_id in ($1, $2)`, [U.fin, U.lead]);
   await q(`update person set rank = 'director' where user_id = $1`, [U.dir]);
-  await q(`update person set rank = 'assistant', status = 'active' where user_id = $1`, [U.mem]);
+  await q(`update person set rank = 'assistant' where user_id = $1`, [U.mem]);
   await db.exec(`set role app_api`);
   const Y = (await one(`select extract(year from app_today())::int y`)).y;
   await as(U.mem);
@@ -3574,17 +3571,17 @@ const decide = (id, yes, note = null) => q(`select decide_center($1, $2, $3)`, [
   await as(U.dir);
   await decide((await cd('admission', A1)).id, true, '同意');
   await db.exec(`reset role`);
-  const P1 = await one(`select p.rank, p.status, p.kind, p.joined_on from admission a join person p on p.id = a.person_id where a.id = $1`, [A1]);
-  ok(P1 && P1.rank === 'intern' && P1.status === 'active' && P1.kind === 'phd', '接收后建档，身份为 RI', JSON.stringify(P1));
+  const P1 = await one(`select p.rank, p.status, p.kind, p.joined_on from candidate_join a join person p on p.id = a.person_id where a.id = $1`, [A1]);
+  ok(P1 && P1.rank === 'intern' && P1.status === 'onboarding' && P1.kind === 'phd', '接收后建档，待入职，身份为 RI', JSON.stringify(P1));
   await db.exec(`set role app_api`);
   await as(U.mem);
   const A2 = await val(`select submit_admission('王五', 'ri', '武汉大学', null, '本科生，想做金融方向') v`);
-  ok(!(await one(`select 1 from api.center_decision where kind = 'admission' and ref_id = $1`, [A2])), '研究实习生由人事确认，不经中心负责人');
-  await raises('由人事确认', /人事确认/, `select confirm_admission($1, true)`, [A2]);
+  ok(!!(await one(`select 1 from api.center_decision where kind = 'admission' and ref_id = $1`, [A2])), '各类别都由中心负责人决定（0722）');
+  await raises('人事不再单独确认', /由中心负责人/, `select confirm_admission($1, true)`, [A2]);
   await as(U.dir);
-  await raises('不予建档须写原因', /写明原因/, `select confirm_admission($1, false)`, [A2]);
-  await q(`select confirm_admission($1, true)`, [A2]);
-  ok((await one(`select status from api.admission where id = $1`, [A2])).status === 'admitted', '人事确认后直接加入');
+  await raises('不接收须写理由', /理由/, `select decide_admission($1, false)`, [A2]);
+  await q(`select decide_admission($1, true)`, [A2]);
+  ok((await one(`select status from api.admission where id = $1`, [A2])).status === 'admitted', '同意后录用');
   await as(U.mem);
   const A3 = await val(`select submit_admission('赵六', 'visitor', null, null, '访问') v`);
   await q(`select withdraw_admission($1)`, [A3]);
@@ -3593,7 +3590,7 @@ const decide = (id, yes, note = null) => q(`select decide_center($1, $2, $3)`, [
   // 新人满两期未进研究单元：不再提醒（0712）
   await db.exec(`reset role`);
   const NU = await id(`insert into app_user (name, role, feishu_open_id) values ('新人丙', 'member', 'ou_newc')`);
-  await q(`update person set rank = 'intern', joined_on = current_date - 40, status = 'active' where user_id = $1`, [NU]);
+  await q(`update person set rank = 'intern', joined_on = current_date - 40 where user_id = $1`, [NU]);
   if (!(await q(`select 1 from person where user_id = $1`, [NU])).length) await q(`insert into person (name, user_id, kind, status, rank, joined_on) values ('新人丙', $1, 'ri', 'active', 'intern', current_date - 40)`, [NU]);
   await db.exec(`set role app_api`);
   await as(null);

@@ -168,7 +168,7 @@ eq(await evs('achievement', AC, 'authors_changed'), before, '作者没变不写�
 
 // 撤回加入申请：人事岗
 await db.exec('set session_replication_role = replica');
-const AD = await ins("insert into admission (year, name, kind, intro, recommender, status) values (2026, '虚构候选人', 'ri', '虚构介绍', $1, 'pending')", [M]);
+const AD = await ins("insert into candidate (name, join_kind, join_intro, recommender_id, status, join_at) values ('虚构候选人', 'ri', '虚构介绍', $1, 'deciding', now())", [M]);
 await db.exec('set session_replication_role = origin');
 await call(M, 'select withdraw_admission($1)', [AD]);
 ok(await got(HR, /加入申请已撤回：虚构成员 撤回了推荐 虚构候选人/), '撤回加入申请告诉人事岗');
