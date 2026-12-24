@@ -82,11 +82,11 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
   const { data, error, reload } = useViews<{
     todos: MyTodo[]; coin: CoinMine[]; attrs: PersonAttr[]; ditems: Row[]; projects: Project[]; th: ThesisUnit[]; uapps: UnitApply[]; reqs: Req[]; petty: PettyCash[];
     assist: AssistItem[]; aper: AssistPeriod[]; bws: BiweeklyStatus[]; bwr: BiweeklyReport[]; rules: TaskRule[]; td: TodayMine[]; applyOpen: ApplyOpen[]; utask: UnitTask[];
-    uprog: UnitProgress[]; units: ResearchUnit[]; queries: Query[]; ms: Meeting[]; tokens: { mine: boolean; live: boolean }[] }>({
+    uprog: UnitProgress[]; units: ResearchUnit[]; queries: Query[]; ms: Meeting[]; tokens: { mine: boolean; live: boolean }[]; dec: { id: string; kind: string; needs_talk: boolean }[] }>({
     todos: ['my_todo'], coin: ['coin_mine'], attrs: ['person_attr', { user_id: me.id }], ditems: ['director_task_item', { user_id: me.id }], projects: ['project'], th: ['thesis_unit'],
     uapps: ['unit_apply'], reqs: ['request_live'], petty: ['petty_cash'], assist: ['assist_item', { user_id: me.id }], aper: ['assist_period', { user_id: me.id }],
     bws: ['biweekly_status'], bwr: ['biweekly_report'], rules: ['coin_task_rule'], td: ['today_mine'], applyOpen: ['apply_open'], utask: ['unit_task'], uprog: ['unit_progress'],
-    units: ['research_unit', { mine: 'true' }], queries: ['query'], ms: ['meeting'], tokens: ['api_token'] }, 'home-panel');
+    units: ['research_unit', { mine: 'true' }], queries: ['query'], ms: ['meeting'], tokens: ['api_token'], dec: ['center_decision', { status: 'open' }] }, 'home-panel');
   const [, setPresence] = useState<Presence | null>(() => readPresence(me.id));
   // 登录即签到的结果：右上角提示几秒
   useEffect(() => {
@@ -206,7 +206,7 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
     const id = x.obj_id ?? '';
     switch (x.kind) {
       // 待中心负责人决定的事项：退回要写理由，同意即生效
-      case 'director_decide': { const [yes, back] = decideActs({ id, title: x.title });
+      case 'director_decide': { const w = d.dec.find((y) => y.id === id), [yes, back] = decideActs({ id, title: x.title, kind: w?.kind, needs_talk: w?.needs_talk });
         return [{ label: t('退回'), title: back.title, fields: back.fields, run: back.run }, { label: t('同意'), ok: true, title: yes.title, hint: yes.hint, fields: yes.fields, run: yes.run }]; }
       case 'labor_confirm': return [{ label: t('退回'), title: t('退回劳务'), hint: x.title, fields: [{ name: 'note', label: t('退回原因') }], run: (v) => rpc('decide_labor', { id, ok: false, note: v.note }) },
         { label: t('确认'), ok: true, title: t('确认劳务'), fields: [], run: () => rpc('decide_labor', { id, ok: true, note: null }) }];

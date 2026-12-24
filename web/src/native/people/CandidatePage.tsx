@@ -1,5 +1,5 @@
 // 人员 › 招聘 › 一个申请人：/recruit/<编号>[/interview|mail|decision]。左栏资料、面试、邮件往来、决定，右边是内容。
-// 面试官从待办进来的（看不到申请人资料），只显示自己那一场，办理用原来的面试组件。编号也认面试和旧人才库的（旧通知里的链接）。
+// 面试官从待办进来的（看不到申请人资料），只显示自己那一场（InterviewWork）。编号也认面试和旧人才库的（旧通知里的链接）。
 import { useEffect, useState } from 'react';
 import { rpc, useViews, type Me } from '../../api';
 import { can as has, day } from '../../ui';
@@ -8,7 +8,6 @@ import type { HrNav } from '../../nav';
 import { useToolbar } from '@/app/Toolbar';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { Legacy } from '@/components/legacy';
-import { Recruit } from '../../pages/hr/Recruit';
 import { openAttachment, uploadAttachment } from '../../pages/hr/MailSettings';
 import { CollectionLinkDialog } from '../../pages/hr/CollectionLinkDialog';
 import { Loading, notify } from '../kit';
@@ -17,6 +16,7 @@ import { ActHost, Primary, type ListAct } from '../list';
 import { Blank, Btn, Facts, MenuButton, PageScope, PaneHead, SectionHead, SplitView, type MenuAct, type PageInfo, type PaneItem } from '../split';
 import { INTAKE_KINDS, againAct, decideAct, inviteAct, recallAct, rejectAct, submitAct, withdrawnAct, type Tpl, type TplDefault } from './candActs';
 import { Events } from './PersonPage';
+import { InterviewWork } from './InterviewWork';
 import { ADVICE, when, type Talent } from './RecruitPage';
 import { Mark, candBody, candFields, candHref, personHref, useCan, useRead, type CandCard, type CandPane } from './data';
 
@@ -44,9 +44,9 @@ export function NativeCandidate({ me, hrNav, id, pane }: { me: Me; hrNav: HrNav;
     : can('submit_candidate') && passed ? { label: t('送决定'), run: submit } : can('hr_send_default_invitations') && talent?.state === 'screening' ? { label: t('发面试邀约'), run: invite }
     : can('hr_open_candidate_intake') ? { label: t('开始筛选'), run: () => setAct(start) } : can('submit_candidate') ? { label: t('送决定'), run: submit } : undefined;
   useToolbar({ title: c ? (mobile && !atList ? page?.title ?? c.name : c.name) : t('面试'), back: mobile && !atList && c ? { label: c.name, href: candHref(key) } : c ? { label: t('招聘'), href: candHref() } : { label: t('我的面试'), href: '#/recruit/mine' },
-    status: c ? [t(c.apply_kind), t(c.status_label)].join(' · ') : undefined, primary: primary ? <Primary onClick={primary.run}>{primary.label}</Primary> : undefined }, [c?.name, c?.status_label, primary?.label, mobile, atList, page?.title, !!talent, !!units.data, !!live]);
+    status: c ? [t(c.apply_kind), t(c.status_label)].join(' · ') : undefined, primary: primary ? <Primary onClick={primary.run}>{primary.label}</Primary> : undefined }, [c?.name, c?.status_label, primary?.label, mobile, atList, page?.title, !!c && !!talent, !!c && !!units.data, !!c && !!live]);
   if (!card) return <Loading error={q.error} />;
-  if (!c) return hrNav.recruit || pane === 'interview' ? <div className="mx-auto max-w-[1000px] pt-4 pb-8"><Legacy className="in-tab"><Recruit me={me} only={id} /></Legacy></div>
+  if (!c) return hrNav.recruit || pane === 'interview' ? <div className="mx-auto max-w-[880px] pt-4 pb-8"><InterviewWork me={me} id={id} alone /></div>
     : <div className="mx-auto max-w-[880px] pt-4"><Blank action={<Btn href="#/">{t('回首页')}</Btn>}>{card.note ?? t('没有这位申请人。')}</Blank></div>;
 
   const edit = can('save_candidate') ? () => setAct({ title: t('修改{0}的资料', { 0: c.name }), submitLabel: t('保存'), fields: candFields(c), run: (v) => rpc('save_candidate', candBody(c.id, v)).then(() => notify.ok(t('已保存'))) }) : undefined;
@@ -99,7 +99,7 @@ function Files({ rows, talent, reload }: { rows: FileRow[]; talent?: Talent; rel
     {mine.length ? <Group>{mine.map((f) => <GroupRow key={f.id}><span className="min-w-0 flex-1 break-all">{f.filename}</span><span className="text-small text-muted-foreground tabular-nums">{Math.ceil(f.bytes / 1024)} KB</span><Btn onClick={() => { openAttachment(f.id).catch(notify.err); }}>{t('下载')}</Btn></GroupRow>)}</Group> : <Blank>{t('没有附件。')}</Blank>}</>;
 }
 
-// 面试：先是结果和评分，再是办理（选时间、换面试官、收评分、二面），办理用原来的面试组件
+// 面试：先是结果和评分，再是办理（选时间、换面试官、收评分、二面），办理在 InterviewWork
 function Interviews({ me, card, name, talent, canStart, invite, setAct, setLink, reload, hr }: { me: Me; card: CandCard; name: string; talent?: Talent; canStart?: () => void; invite?: () => void; setAct: (a: ListAct) => void; setLink: (s: string) => void; reload: () => void; hr: boolean }) {
   const list = card.interviews ?? [], live = list.find((x) => !x.closed_at);
   const collect = (x: Talent) => rpc('hr_talent_collection', { id: x.id }).then((r) => { setLink(`${location.origin}/#/hr-form/${(r as { token: string }).token}`); reload(); });
@@ -107,6 +107,7 @@ function Interviews({ me, card, name, talent, canStart, invite, setAct, setLink,
     run: (v) => rpc('hr_talent_action', { action: 'save', id: x.id, data: { name, email: x.email, kind: v.kind, category: x.category, profile: x.profile ?? {} }, revision: x.revision }).then(() => notify.ok(t('已保存'))) });
   const waiting = talent && ['invitation_queued', 'awaiting_slots'].includes(talent.state);
   return <>
+    {!list.length && talent && !(hr && (talent.state === 'screening' || waiting)) && <Blank>{t('还没有安排面试。')}</Blank>}
     {!list.length && !talent && <Blank action={canStart && <Btn onClick={canStart}>{t('开始筛选')}</Btn>}>{t('还没有安排面试。')}</Blank>}
     {hr && talent?.state === 'screening' && !live && <Blank action={<span className="flex flex-wrap gap-2">{invite && <Btn onClick={invite}>{t('发面试邀约')}</Btn>}<Btn onClick={() => setAct(kindAct(talent))}>{talent.kind ? t('改申请岗位') : t('写明申请岗位')}</Btn>
       <Btn onClick={() => setAct({ title: t('不发信，自己把链接给本人？'), submitLabel: t('生成链接'), hint: t('生成一个选时间的链接，由你转给本人；不经邮箱发信。'), fields: [], run: async () => { await rpc('hr_talent_action', { action: 'approve_offline', id: talent.id, data: { base_url: location.origin }, revision: talent.revision }); await collect(talent); } })}>{t('不发信，生成链接')}</Btn></span>}>
@@ -118,7 +119,7 @@ function Interviews({ me, card, name, talent, canStart, invite, setAct, setLink,
       [t('结果'), x.result === 'pass' ? t('通过') : x.result === 'fail' ? t('未通过') : ''], [t('二面记录'), x.second_note]]} />
       {!!x.scores?.length && <><SectionHead>{t('一面评分')}</SectionHead><Group>{x.scores.map((s, i) => <GroupRow key={i} className="items-start"><span className="min-w-0 flex-1"><span className="block text-body">{s.by}</span><span className="block text-small text-muted-foreground">{Object.entries(s.dimensions ?? {}).map(([k, v]) => `${t(k)} ${v}`).join(' · ')}</span>{s.reason && <span className="block text-sub whitespace-pre-wrap text-muted-foreground">{s.reason}</span>}</span>
         <b className="text-title font-semibold tabular-nums">{Number(s.overall)}</b></GroupRow>)}</Group></>}</section>)}
-    {live && hr && !waiting && <><SectionHead>{t('办理')}</SectionHead><Legacy className="in-tab"><Recruit me={me} only={live.id} onDone={reload} /></Legacy></>}
+    {live && hr && !waiting && <><SectionHead>{t('办理')}</SectionHead><InterviewWork me={me} id={live.id} onDone={reload} /></>}
   </>;
 }
 

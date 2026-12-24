@@ -7,6 +7,7 @@ import { FieldGroup } from '@/components/ui/field';
 import { go } from '../../bridge';
 import { cn } from 'cn';
 import { t } from '../../i18n';
+import { PickBar } from '../table';
 import { useToolbar } from '../../app/Toolbar';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { Button } from '@/components/ui/button';
@@ -342,10 +343,7 @@ export function State({ tone, children, className }: { tone: Tone; children: Rea
 
 // ---------- 表的上方：范围、搜索、筛选；选中几行后换成批量操作 ----------
 export function TableBar({ seg, search, children, picked = 0, batch, onClear }: { seg?: ReactNode; search?: { value: string; onChange: (v: string) => void; label: string }; children?: ReactNode; picked?: number; batch?: ReactNode; onClear?: () => void }) {
-  if (picked > 0) return (
-    <div role="toolbar" aria-label={t('批量操作')} className="mb-3 flex min-h-9 flex-wrap items-center gap-2 rounded-xl bg-[var(--zz-fill)] py-1 pr-1.5 pl-3.5 text-sub">
-      <b className="font-semibold">{t('已选 {0} 项', { 0: picked })}</b><span className="ml-auto flex flex-wrap items-center gap-2">{batch}<Btn onClick={onClear}>{t('取消选择')}</Btn></span></div>
-  );
+  if (picked > 0) return <div className="mb-3"><PickBar n={picked} onClear={onClear}>{batch}</PickBar></div>;
   return (
     <div className="mb-3 flex flex-wrap items-center gap-2">
       {seg}

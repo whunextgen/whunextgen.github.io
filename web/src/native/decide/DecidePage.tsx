@@ -34,16 +34,18 @@ const SEGS: Seg[] = ['check', 'todo', 'done', 'mine', 'special', 'history'];
 const isId = (x: string) => /^[0-9a-f-]{36}$/.test(x);
 
 // 同意之后会怎样，一句话，写在确认框里
-const effectOf = (d: { kind?: string; title: string; needs_talk?: boolean }): string => {
+export const effectOf = (d: { kind?: string; title: string; needs_talk?: boolean }): string => {
+  const leaves = t('离开日期已到的当场办理：状态改为已离开，账号停用，移出研究单元，并通知本人；日期在以后的，到日子自动办理。');
   switch (d.kind) {
-    case 'unit': return t('同意即成立这个研究单元。');
-    case 'tier': return t('同意即按申请的档次定档。');
+    case 'unit': return t('同意即成立这个研究单元，申请里的名单一起生效，并通知申请人。');
+    case 'tier': return t('同意即按申请的档次定档，并通知课题负责人。');
     case 'fixed_change': return t('同意即调整核定数；调增部分另行下达，调减部分超额下达的自动收回。');
     case 'period_report': return t('同意即记为这一期的复盘结论。');
     case 'project_end': return /^(终止|结项)课题/.test(d.title) ? t('同意即停用课题和下属研究单元；预算行和经费卡由财务收尾。') : t('同意即停用研究单元；成员可以由中心负责人安排到其他研究单元。');
-    case 'admission': return t('同意即建立人员档案。');
-    case 'term_review': return d.needs_talk ? t('同意即办理离开。') : t('同意即按这个结论办结考核。');
-    case 'removal': return t('同意即办理离开。');
+    case 'admission': return t('同意即录用：自动建立人员档案，状态是待入职，入职清单同时开始，并通知推荐人和经办人。');
+    case 'term_review': return d.needs_talk ? leaves : t('同意即按这个结论办结考核。');
+    case 'removal': return leaves;
+    case 'trial_appeal': return t('同意即恢复成员资格，回到原来的名单，并通知本人。');
     case 'assist_removal': return t('同意即移出助理岗名单，不再参加议题轮转。');
     case 'post_removal': return t('同意即免去这个岗位。');
     default: return t('同意后立即生效。');

@@ -19,8 +19,6 @@ export function useActions(reload:()=>void){
  return {setAct,run,dialog,error:error?<div className="msg bad" role="alert">{error}</div>:null};
 }
 export function Notice(){return <p className="hint">{t('新增人事流程使用现有权限与事项指派。免登录收集表可用；人事待办进入原任务管理和通知队列。本地邮件扫描可用，邮箱直连与真实飞书送达尚未接通。')}</p>;}
-export function Inbox({items,me}:{items:Row[];me:Me}){const open=items.filter(x=>x.state==='open'&&x.assignee_id===me.id);return open.length?<section className="card"><h3>{t('我的待办 ·')} {open.length}</h3>{open.map(x=><p key={x.id}><a href="#/tasks">{x.text} {t('→ 任务管理')}</a><span className="sub2">{date(x.created_at)}</span></p>)}</section>:null;}
-export function ApprovalButtons({items,objectId,me,actions}:{items:Row[];objectId:string;me:Me;actions:ReturnType<typeof useActions>}){return <>{items.filter(a=>a.object_id===objectId&&(a.approver_id===me.id||(can(me,'hr.manage')&&a.object_kind==='application'&&a.stage==='first'))&&a.state==='pending').map(a=><div className="acts" key={a.id}>{[['approved',t('批准')],['rejected',t('拒绝')],['returned',t('退回补充')]].filter(([decision])=>a.approver_id===me.id||decision==='approved').map(([decision,text])=><button key={decision} className="sm" onClick={()=>actions.setAct({title:`${text} · ${a.stage==='first'?t('进入二面'):a.stage==='acceptance'?t('最终接收'):t('人事事项')}`,fields:[f('note',t('备注（选填）'),{type:'area',required:false})],run:v=>call('approval',a.id,'decide',{decision,note:v.note},a.revision)})}>{text}</button>)}</div>)}</>;}
 
 export function PendingWork({kind,id,me}:{kind:string;id:string;me:Me}){
  const {data,error,reload}=useViews<{items:Row[]}>({items:['hr_pending_work',{object_kind:kind,object_id:id}]},id);
