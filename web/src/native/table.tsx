@@ -51,7 +51,7 @@ export function DataTable<T>({ rows, cols, id, href, label, initial, phone, phon
           {arrows && <th className="w-8"><span className="sr-only">{t('打开')}</span></th>}
         </tr></thead>
         <tbody>{list.map((r) => { const to = href?.(r); return (
-          <tr key={id(r)} className={cn('border-b border-[var(--zz-sep)] align-top last:border-b-0', pick?.on.has(id(r)) && 'bg-[var(--zz-sel)]', to && 'cursor-pointer hover:bg-[var(--zz-fill)]')}
+          <tr key={id(r)} className={cn('border-b border-[var(--zz-sep)] align-top last:border-b-0', pick?.on.has(id(r)) && 'bg-[var(--zz-fill)]', to && 'cursor-pointer hover:bg-[var(--zz-fill)]')}
             onClick={to ? (e) => { if (e.defaultPrevented || (e.target as Element).closest('a, button, [data-pick]')) return; go(to); } : undefined}>
             {pick && <td data-pick="" className="w-9 py-2.5 pl-3.5"><Checkbox aria-label={t('选中这一行')} className="align-middle" checked={pick.on.has(id(r))} onCheckedChange={(v) => toggle(id(r), v === true)} /></td>}
             {cols.map((c, i) => { const v = c.cell(r); return (
