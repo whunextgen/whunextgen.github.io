@@ -141,6 +141,10 @@ select pg_temp.fn_sub('person_leave(uuid,date,text,text)', '  perform set_config
   update hr_onboarding set completed_at = now(), revision = revision + 1 where person_id = p.id and completed_at is null;
   perform set_config(''app.leave_ctx'', jsonb_build_object(');
 
+-- 本人的入职任务不是要交接的事
+select pg_temp.fn_sub('hr_exit_prefill(uuid)', 'where o.person_id = x.person_id', 'where o.person_id = x.person_id
+    and not (o.obj_kind = ''task'' and exists (select 1 from hr_work_item w join hr_onboarding b on b.id = w.object_id where w.object_kind = ''onboarding'' and b.person_id = x.person_id and w.task_id = o.obj_id))');
+
 -- 决定的类别名：本人提出的离开也走这一类
 select pg_temp.fn_sub('center_kind_label(text)', 'when ''removal'' then ''建议退组''', 'when ''removal'' then ''离开''');
 
