@@ -1,5 +1,5 @@
 // 通知卡片：句式 → 标题、分项、跳转页面
-import { noticeCard, inFeishu, taskCall, pickMentions, pickCalendar } from '../src/index.ts';
+import { noticeCard, inFeishu, taskCall, pickMentions, pickCalendar, calendarFailureTodo, minutesShareAlertText, regularCredentialAlertText } from '../src/index.ts';
 let bad = 0, n = 0; const ok = (c: unknown, name: string, extra = '') => { n++; if (!c) { bad++; console.log('FAIL', name, extra); } };
 const O = 'https://example.test';
 const parts = (text: string, by?: string, more: object = {}) => {
@@ -194,4 +194,9 @@ ok(c.btn.url.endsWith('/#/path') && c.kind === 'back', 'RA 考核未通过：去
   ok(pickCalendar([{ calendar_id: 'a@x', summary: '别的日历' }], '虚构中心日历').id === null, '日历：没有同名的不取第一条');
   const many = pickCalendar([{ calendar_id: 'a@x', summary: '虚构中心日历' }, { calendar_id: 'b@x', summary: '虚构中心日历' }], '虚构中心日历');
   ok(many.id === 'a@x' && many.many, '日历：同名不止一个的用第一个并标出', JSON.stringify(many)); }
+ok(calendarFailureTodo({ status: 'failed', attempts: 5 }), '日历写入失败满 5 次进待办');
+ok(!calendarFailureTodo({ status: 'failed', attempts: 4 }) && !calendarFailureTodo({ status: 'queued', attempts: 9 }), '未满 5 次或仍在重试的不进待办');
+ok(minutesShareAlertText({ code: 2091005 })?.includes('共享'), '妙记没共享给正则时提醒组织者');
+ok(minutesShareAlertText({ code: 190014 }) === null, '其他飞书错误不误报妙记共享');
+ok(regularCredentialAlertText().includes('正则'), '取不到正则凭证协助群告警文案');
 console.log(bad ? `${bad} failed` : `notice: all passed (${n})`); process.exit(bad ? 1 : 0);
