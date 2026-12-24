@@ -10,7 +10,7 @@ import { resolve,extname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { VIEWS,RPC,mcp } from '../worker/src/index.ts';
 import { openLocal,root } from './hr-local-db.mjs';
-const TYPES={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.woff2':'font/woff2','.svg':'image/svg+xml','.png':'image/png','.ico':'image/x-icon'};
+const TYPES={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.woff2':'font/woff2','.svg':'image/svg+xml','.png':'image/png','.ico':'image/x-icon'};
 export async function startLocal({port=5180,dataDir,simulateLogin=false,gmailSetupEnabled=false}={}) {
  const local=await openLocal(dataDir);
  const gmailSetup=createGmailSetup({directory:resolve(root,'data/integrations'),authorize:who=>local.run(who.id,async tx=>(await tx.query("select has_perm('hr.manage') ok")).rows[0].ok)});
