@@ -159,6 +159,54 @@ assert.deepEqual((await q('select status from candidate where id=any($1)', [[x9,
 assert.deepEqual(await one("select (select count(*)::int from hr_invitation) i,(select count(*)::int from feishu_outbox) o"), before);
 
 // 13. 再跑一次迁移：结果不变
+// 自己人：老师从别的邮箱回信或转发，都找引用里外面的那一位；自己人的邮箱永远不会成为申请人的邮箱
+await q("insert into person(name,name_en,kind,status,joined_on) values('秦虚构','Xugou Qin','teacher','active','2026-09-01')");
+const quote = (name, email, text) => `已收到\n\nFrom: ${name} <${email}>\nDate: Friday\nTo: teacher\nSubject: x\n\n${text}`;
+const T = 'teacher.private@example.invalid', own = (k, o) => pull([{ key: `<own-${k}>`, sender: `Prof T <${T}>`, received_at: at(20), ...o }]);
+// 还没有填这个邮箱、姓名也对不上：先当成了申请人，两组往来并到了一起
+await own('a', { subject: 'Re: 申请实习', body: quote('He Jia', 'hejia@example.invalid', '我是何佳，想来实习。') });
+await own('b', { subject: 'Re: 申请博士', body: quote('He Yi', 'heyi@example.invalid', '我叫何依，想读博士。') });
+assert.equal((await who('<own-a>')).id, (await who('<own-b>')).id);
+await as('m'); await fail('select hr_set_own_emails($1)', [T], /权限|管理/); assert.equal((await q('select * from api.hr_own_email')).length, 0); await as('hr');
+await fail('select hr_set_own_emails($1)', ['不是邮箱'], /不是邮箱地址/);
+// 填上以后，以前并错的重新分开
+assert.equal((await one('select hr_set_own_emails($1) n', [`${T.toUpperCase()}，box@example.invalid`])).n, 2);
+assert.deepEqual((await q('select email from api.hr_own_email order by 1')).map((x) => x.email), ['box@example.invalid', T]);
+const a1 = await who('<own-a>'), b1 = await who('<own-b>');
+assert.deepEqual([a1.name, a1.email, b1.name, b1.email, b1.apply_kind], ['何佳', 'hejia@example.invalid', '何依', 'heyi@example.invalid', '博士']);
+// 转发一样；引用里夹着招聘邮箱的，不算外面的人；本人后来再来信，归到同一位
+await own('c', { subject: 'Fw: 材料', body: quote('招聘', 'box@example.invalid', '请补材料') + '\n\n' + quote('He Jia', 'hejia@example.invalid', '材料在附件') });
+assert.equal((await who('<own-c>')).id, a1.id);
+await pull([{ key: '<own-c2>', sender: 'hejia@example.invalid', subject: '补充', body: '补充', received_at: at(21) }]); assert.equal((await who('<own-c2>')).id, a1.id);
+// 没有引用、引用里有两位外面的人：建「未填姓名」附原信，不归到老师名下，也不并在一起
+await own('d', { subject: 'Re: 看一下', body: '这位可以' });
+await own('e', { subject: 'Re: 两位', body: quote('He Bing', 'hebing@example.invalid', 'x') + '\n' + quote('He Ding', 'heding@example.invalid', 'y') });
+const d1 = await who('<own-d>'), e1 = await who('<own-e>');
+assert.deepEqual([d1.name, d1.email, e1.name, e1.email], ['未填姓名', null, '未填姓名', null]); assert.notEqual(d1.id, e1.id);
+// 姓名和在岗人员唯一对上（中文、拼音两种顺序）：邮箱没填也认得
+for (const [i, s] of ['秦虚构', 'Xugou Qin', 'Qin Xugou'].entries()) {
+  await pull([{ key: `<own-n${i}>`, sender: `${s} <qin${i}@mail.example.invalid>`, subject: 'Re: 申请', body: quote('', `out${i}@example.invalid`, '您好'), received_at: at(22) }]);
+  assert.equal((await who(`<own-n${i}>`)).email, `out${i}@example.invalid`);
+}
+// 拼音重名、对不上唯一一个的，照外面的人办
+await q("insert into person(name,name_en,kind,status,joined_on) values('覃旭构','Xugou Qin','ra','active','2026-09-01')");
+await pull([{ key: '<own-dup>', sender: 'Xugou Qin <dupqin@example.invalid>', subject: '申请博士', body: '您好', received_at: at(22) }]);
+assert.equal((await who('<own-dup>')).email, 'dupqin@example.invalid');
+assert.equal((await one("select count(*)::int n from candidate c where mail_ours(c.email) or c.email like 'qin_@mail.example.invalid'")).n, 0, '自己人的邮箱不能成为申请人的邮箱');
+
+// 主题里的姓名：恰好一段像人名才取
+const subj = async (s) => (await one('select mail_subject_name($1) x', [s])).x;
+assert.equal(await subj('2027博士申请-何佳-示例大学'), '何佳'); assert.equal(await subj('远程实习申请｜金融｜何佳'), '何佳');
+assert.equal(await subj('何佳-何依-申请'), null); assert.equal(await subj('申请｜金融｜心理健康'), null); assert.equal(await subj('申请-虚构a'), null);
+await pull([{ key: '<sn>', sender: '15000000000 <num@example.invalid>', subject: '博士申请咨询-何文佳', body: '您好', received_at: at(23) }]); assert.equal((await who('<sn>')).name, '何文佳');
+await pull([{ key: '<sn2>', sender: 'g@example.invalid', subject: '课题组申请', body: '您好', received_at: at(23) }]); assert.equal((await who('<sn2>')).apply_kind, '其他');
+// 只是回复、谈合作的：名单里带上主题，姓名照写
+await pull([{ key: '<rp>', sender: '何思佳 <hsj@example.invalid>', subject: 'Re: 面试结果通知', body: '确认接受', received_at: at(24) }]);
+list = (await one("select candidate_list('{\"status\":\"new\"}') x")).x;
+const row = async (k) => { const i = (await who(k)).id; return list.rows.find((r) => r.id === i); };
+assert.deepEqual([(await row('<rp>')).name, (await row('<rp>')).letter, (await row('<sn>')).letter, (await row('<sn2>')).letter], ['何思佳', 'Re: 面试结果通知', null, '课题组申请']);
+assert.equal((await one('select candidate_card($1) x', [(await who('<rp>')).id])).x.letter, 'Re: 面试结果通知');
+
 n = await count(); await db.exec(readFileSync('supabase/migrations/0730_mail_to_interview.sql', 'utf8')); assert.equal(await count(), n);
 console.log('PASS 分信、建申请人、改归类、约面试、先放着、不再考虑、读信两个动作');
 await db.close();

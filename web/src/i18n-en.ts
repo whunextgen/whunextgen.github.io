@@ -10613,7 +10613,7 @@ export const EN: Record<string, string> = {
   "作废他发给智能体的 Aldine 令牌": "Revoke the Aldine tokens they gave to agents",
   // 线 5：来信到面试
   "待处理的人，点开一页看完简历、资料和来信，点「约面试」「不合适」或「先放着」，办完自动到下一位。约面试先选方向，带出面试官，信看过再发；本人选好时间后，系统通知面试官。面试时间确认后写进飞书日历，时间和会议链接经招聘邮箱发给申请人。旧的申请人，中心负责人可以按登记时间筛出来，一起「不再考虑」，不发信。": "Open someone under New to see the CV, details and email on one page, then choose Invite to interview, Not a fit or Set aside; the next person opens automatically. Pick a track first (it shows the interviewers) and check the email before it goes out. Once the applicant picks times, interviewers are notified. Confirmed times go to the Feishu calendar and to the applicant by email. The director can filter old applicants by date and drop them together without sending email.",
-  "来信自动分成申请、回信和其他。申请自动建申请人，只取信里写明的，取不出的空着；老师转发的取原来的发件人。分错的打开那封信改，同一组往来以后照改过的走。仍有乱码的，在那封邮件的详情里粘贴 Gmail 原文。": "Incoming email is sorted into applications, replies and other. Applications create an applicant using only what the email states; forwarded email uses the original sender. Open an email to correct its sorting; later messages in the same thread follow. For garbled text, paste the original from Gmail.",
+  "来信自动分成申请、回信和其他。申请自动建申请人，只取信里写明的，取不出的空着；老师转发或回信的取原来的发件人，老师的邮箱先在「自己人的邮箱」里填好。分错的打开那封信改，同一组往来以后照改过的走。仍有乱码的，在那封邮件的详情里粘贴 Gmail 原文。": "Incoming email is sorted into applications, replies and other. Applications create an applicant using only what the email states; email forwarded or answered by staff uses the original sender (list staff addresses under Our own addresses). Open an email to correct its sorting; later messages in the same thread follow. For garbled text, paste the original from Gmail.",
   "招聘邮件：拉取、归类和给申请人的信": "Recruiting email: fetching, sorting and letters",
   "读信建议": "Suggestion from reading the email",
   "链接作废，回到待处理。已在发送的取消不了。": "The link is revoked and they go back to New. An email already being sent cannot be cancelled.",
@@ -10685,4 +10685,7 @@ export const EN: Record<string, string> = {
   "这是申请": "This is an application",
   "看申请人": "Open applicant",
   "拿不准的来信算申请，信里没写明的资料由人补。": "Unclear email counts as an application; details it does not state are filled in by hand.",
+  "自己人的邮箱": "Our own addresses",
+  "一行一个。老师的学校和私人邮箱、招聘邮箱本身都填上；账号上登记过的不用填。": "One per line. Include staff university and private addresses and the recruiting mailbox itself. Addresses on accounts are already known.",
+  "从这些邮箱发来的信不当申请人，按信里引用的原发件人归人。改了以后，以前归错的会重新分。": "Senders here are never applicants; their email goes to the original sender quoted inside. After a change, earlier misfiled email is sorted again.",
 };

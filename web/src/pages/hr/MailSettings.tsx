@@ -12,7 +12,7 @@ export async function openAttachment(id:string){const a=await rpc('hr_read_attac
 // 设置 › 招聘：邮件拉取、邮件库（每封算申请、回信还是其他，可以改）、邀约模板。申请人本身在「人员 › 招聘」
 const SORT:Record<string,string>={apply:t('申请'),reply:t('回信'),other:t('其他')};
 export function MailSettings({me}:{me:Me}){
- const {data,error,reload}=useViews<{mails:Row[];files:Row[];templates:Row[];defaults:Row[]}>({mails:['hr_mail'],files:['hr_mail_attachment'],templates:['hr_template'],defaults:['hr_invitation_default']});
+ const {data,error,reload}=useViews<{mails:Row[];files:Row[];templates:Row[];defaults:Row[];own:Row[]}>({own:['hr_own_email'],mails:['hr_mail'],files:['hr_mail_attachment'],templates:['hr_template'],defaults:['hr_invitation_default']});
  const [selected,setSelected]=useState(''),[search,setSearch]=useState(''),[jobs,setJobs]=useState<Row|null>(null),[jobError,setJobError]=useState(''),[editing,setEditing]=useState<Row|null|undefined>();
  const [showGmailSetup,setShowGmailSetup]=useState(false);
  const [page,setPage]=useState(1),[only,setOnly]=useState('');
@@ -95,6 +95,10 @@ export function MailSettings({me}:{me:Me}){
  }).finally(()=>setSyncing(false));}}>{t('手动补拉')}</button></>;})()}
  </article>
  </div></section>
+ <section className="card"><div className="top"><h3>{t('自己人的邮箱')}</h3><button className="ghost sm" onClick={()=>a.setAct({title:t('自己人的邮箱'),hint:t('一行一个。老师的学校和私人邮箱、招聘邮箱本身都填上；账号上登记过的不用填。'),
+  fields:[{name:'emails',label:t('邮箱'),type:'area',required:false,value:data.own.map(x=>x.email).join('\n')}],run:v=>rpc('hr_set_own_emails',{emails:v.emails})})}>{t('修改')}</button></div>
+  <p className="hint">{t('从这些邮箱发来的信不当申请人，按信里引用的原发件人归人。改了以后，以前归错的会重新分。')}</p>
+  {data.own.length>0&&<p>{data.own.map(x=>x.email).join('、')}</p>}</section>
  <section className="card"><h3>{t('邮件库')}</h3>
  <div className="talent-filter"><select aria-label={t('来信归类')} value={only} onChange={e=>setOnly(e.target.value)}><option value="">{t('全部来信')}</option>{Object.entries(SORT).map(([k,n])=><option key={k} value={k}>{n}</option>)}</select><input aria-label={t('搜索邮件')} placeholder={t('搜索主题、发件人、正文…')} value={search} onChange={e=>setSearch(e.target.value)}/><button className="ghost" onClick={reload}>{t('刷新')}</button></div>
  {pager}<div className="talent-grid">{visible.map(x=><article key={x.id} className="card talent-record"><div className="top"><span className="talent-tag">{SORT[String(x.kind)]}</span><small>{time(x.received_at)}</small></div><h3>{x.subject||t('无主题')}</h3><p className="hint">{x.sender}</p><p className="talent-summary">{x.body}</p><p>{data.files.filter(f=>f.mail_id===x.id).length} {t('个附件')}</p><button className="ghost" onClick={()=>setSelected(x.id)}>{t('打开邮件原文 →')}</button>{x.conversation.length>1&&<details><summary>{x.conversation.length} {t('封往来邮件')}</summary>{x.conversation.map((mail:Row)=><p key={mail.id}><button className="ghost sm" onClick={()=>setSelected(mail.id)}>{mail.subject||t('无主题')} · {time(mail.received_at)}</button></p>)}</details>}</article>)}</div>
