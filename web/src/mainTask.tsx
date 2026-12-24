@@ -65,7 +65,7 @@ export function MainTaskPage({ me }: { me: Me }) {
   const mine = data.items.filter((r) => r.user_id === me.id).sort((a, b) => String(b.due_at).localeCompare(String(a.due_at)));
   const myThesis = data.th.find((x) => x.owner_id === me.id);
   const myUnits = data.units.filter((u) => u.layer === 'paper' && u.owner_id === me.id && u.unit_status !== 'ended').sort((a, b) => a.code.localeCompare(b.code));
-  const needA = mine.some((r) => r.cond === 'thesis_unit' && (r.status === 'open' || r.status === 'overdue')) || (!myThesis && ['phd', 'master'].includes(me.kind ?? ''));
+  const needA = mine.some((r) => r.cond === 'thesis_unit' && (r.status === 'open' || r.status === 'overdue')) || (!myThesis && ['phd', 'master'].includes(me.school_role ?? ''));
   const mark = (u: Project) => rpc('set_unit_thesis', { unit: u.id, on: true }).then((m) => { setMsg(String(m ?? '')); reload(); }, (e) => setMsg((e as Error).message));
   const switchOn = data.tasks.some((x) => x.switch_on);
   const downOn = data.tasks.some((x) => x.down_on);

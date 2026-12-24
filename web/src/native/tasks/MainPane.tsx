@@ -39,7 +39,7 @@ export function MainPane({ me, view }: { me: Me; view: string }) {
   const at = director && (view === 'set' || view === 'people') ? view : '';
   const mine = data.items.filter((r) => r.user_id === me.id), myThesis = data.th.find((x) => x.owner_id === me.id);
   const myUnits = data.units.filter((u) => u.layer === 'paper' && u.owner_id === me.id && u.unit_status !== 'ended').sort((a, b) => a.code.localeCompare(b.code));
-  const needA = mine.some((r) => r.cond === 'thesis_unit' && (r.status === 'open' || r.status === 'overdue')) || (!myThesis && ['phd', 'master'].includes(me.kind ?? ''));
+  const needA = mine.some((r) => r.cond === 'thesis_unit' && (r.status === 'open' || r.status === 'overdue')) || (!myThesis && ['phd', 'master'].includes(me.school_role ?? ''));
   const switchOn = data.tasks.some((x) => x.switch_on), downOn = data.tasks.some((x) => x.down_on), term = data.term.find((x) => x.user_id === me.id && x.on);
   const run = (p: Promise<unknown>) => p.then((m) => { notify.ok(typeof m === 'string' && m ? m : t('已办')); reload(); }, notify.err);
   const plain = data.tasks.filter((x) => !String(x.code ?? '').startsWith('duty_')), duties = data.tasks.filter((x) => String(x.code ?? '').startsWith('duty_'));

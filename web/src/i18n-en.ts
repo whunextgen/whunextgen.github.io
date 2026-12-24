@@ -10474,4 +10474,12 @@ export const EN: Record<string, string> = {
   "{0} 位还没有定职级或职级已停用，列入工资表时基本工资记 0。": "{0} have no pay grade or a disabled one; their base pay is entered as 0.",
   "在岗和非编的人员档案都列在这里。": "Everyone active or off-roll is listed here.",
   "可一次勾选多人。基本工资取各人当前职级，没定职级的记 0；奖金在列入后逐项加。没职级又没奖金的，提交前须填大于 0 的实发和原因。": "You can select several people. Base pay follows each person's grade, or 0 without one; add bonuses after listing. With neither, enter a net amount above 0 and a reason before submitting.",
+  // 线 3：工资表的校内外
+  "{person_name}是校内还是校外": "{person_name}: on or off campus",
+  "按这个月的学校身份带出。": "Taken from this month's university affiliation.",
+  "还没有登记所在单位，先手选，只对这个月这一行有效。单位请人事在「人员」里登记。": "No affiliation on record. Choose one here; it applies only to this row this month. Ask HR to record the affiliation under People.",
+  "改校内或校外": "Change on/off campus",
+  "待补": "Missing",
+  "名单由你手动选定。勾选「沿用上一张工资表的名单」会把上一张里仍在岗的人带过来，金额按各人当前职级重新取，校内外按这个月的学校身份带出。": "You choose the list yourself. Tick “Reuse the last payroll's list” to carry over everyone still active; amounts follow each person's current grade, and on/off campus follows this month's affiliation.",
+  "校内外不用勾选：按那个月最后一天的学校身份带出，当月离开的按离开那天。还没有登记单位的显示「待补」，点它手选，只对这一行有效。过去月份不改。": "On or off campus is filled in from the person's affiliation on the last day of that month, or on the day they left if they left that month. People with no affiliation on record show “Missing”: click it to choose, for that row only. Past months are not changed.",
 };

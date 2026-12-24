@@ -22,10 +22,11 @@ interface Month { month: string; status: 'draft' | 'submitted' | 'approved' | 'c
   submitted_by_name: string | null; submitted_at: string | null; director_by_name: string | null; director_at: string | null; return_note: string | null;
   can_submit: boolean; can_director_decide: boolean; can_confirm_pay: boolean }
 interface Bonus { id: string; reason: string; amount: string }
-interface Line { id: string; month: string; person_id: string; person_name: string; grade_label: string | null; base: string; amount: string; adjust_note: string | null; campus: 'in' | 'out' | null; status: string; legacy: boolean; mine: boolean; charge_line_id?: string | null; charge_label?: string | null; bonus_total?: string; bonuses?: Bonus[] }
+interface Line { id: string; month: string; person_id: string; person_name: string; grade_label: string | null; base: string; amount: string; adjust_note: string | null; campus: 'in' | 'out' | null; campus_due?: 'in' | 'out' | null; status: string; legacy: boolean; mine: boolean; charge_line_id?: string | null; charge_label?: string | null; bonus_total?: string; bonuses?: Bonus[] }
 interface P { id: string; name: string; kind: string | null; status: string; pay_grade_id: string | null; grade_label: string | null; base: string | null }
 
 const TRACK: [string, string][] = [['admin', t('行政')], ['research', t('研究')], ['professor', t('教授')]];
+const CAMPUS: Record<string, string> = { in: t('校内'), out: t('校外') };
 const ym = (d: string) => t('{0} 年 {1} 月', { 0: d.slice(0, 4), 1: Number(d.slice(5, 7)) });
 const mo = (d: string) => t('{0} 月', { 0: Number(d.slice(5, 7)) });
 const thisMonth = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 7);
@@ -59,7 +60,7 @@ export function FinSalary({ me, arg = '' }: { me: Me; arg?: string }) {
 
   // ---------- 办理（与 pages/Salary.tsx 同一组 rpc） ----------
   const newAct: FinAct = { title: t('新建工资表'), label: t('新建'),
-    hint: t('名单由你手动选定。勾选「沿用上一张工资表的名单」会把上一张里仍在岗、已定职级的人带过来，金额按各人当前职级重新取。'),
+    hint: t('名单由你手动选定。勾选「沿用上一张工资表的名单」会把上一张里仍在岗的人带过来，金额按各人当前职级重新取，校内外按这个月的学校身份带出。'),
     fields: [{ name: 'month', label: t('月份'), type: 'month', value: thisMonth() }, { name: 'copy', label: t('沿用上一张工资表的名单'), type: 'check', value: 'true', required: false }],
     run: async (v) => { await rpc('open_salary_month', { month: `${v.month}-01`, copy: v.copy === 'true' }); go(monthHref(v.month)); } };
   const gradeAct = (g?: Grade): FinAct => ({ title: g ? t('修改职级「{label}」', { label: g.label }) : t('新增职级'), label: t('保存'), hint: t('改基本工资只影响以后新加的工资条，已经列入工资表的金额不变。'),
@@ -72,8 +73,8 @@ export function FinSalary({ me, arg = '' }: { me: Me; arg?: string }) {
   const m = cur;
   const acts = !m ? null : {
     add: { title: t('列入 {0} 工资表', { 0: ym(m.month) }), label: t('列入'), hint: t('可一次勾选多人。基本工资取各人当前职级，没定职级的记 0；奖金在列入后逐项加。没职级又没奖金的，提交前须填大于 0 的实发和原因。'), fields: [
-      { name: 'people', label: t('人员'), type: 'multi', options: addable.map((p) => [p.id, t('{name}（{grade_label}）', { name: p.name, grade_label: p.grade_label ?? t('未定职级') })]) }, { name: 'campus', label: t('校内或校外'), options: [['in', t('校内')], ['out', t('校外')]], value: 'in' }],
-      run: async (v) => { const ids = v.people.split(',').filter(Boolean); if (ids.length === 0) throw new Error(t('请至少勾选一人')); try { for (const id of ids) await rpc('add_salary_line', { month: m.month, person: id, campus: v.campus }); } finally { reload(); } } } as FinAct,
+      { name: 'people', label: t('人员'), type: 'multi', options: addable.map((p) => [p.id, t('{name}（{grade_label}）', { name: p.name, grade_label: p.grade_label ?? t('未定职级') })]) }],
+      run: async (v) => { const ids = v.people.split(',').filter(Boolean); if (ids.length === 0) throw new Error(t('请至少勾选一人')); try { for (const id of ids) await rpc('add_salary_line', { month: m.month, person: id, campus: null }); } finally { reload(); } } } as FinAct,
     chargeAll: { title: t('全部计入劳务行'), label: t('全部计入'), hint: t('本月还没计入劳务行的工资条，都计入所选的劳务行（如中心公共开支的固定工资行）。合计超出这一行剩余的整批计入不了。'),
       fields: [{ name: 'line', label: t('劳务行'), options: lineOpts }], run: (v) => rpc('charge_salary_month', { month: m.month, line: v.line }) } as FinAct,
     submit: { title: t('提交确认 {0} 工资表', { 0: ym(m.month) }), label: t('提交确认'), hint: t('{people} 人，合计 {0} 元。提交后不能再改，等中心负责人确认。', { people: m.people, 0: money(m.total) }), fields: [], run: () => rpc('submit_salary_month', { month: m.month }) } as FinAct,
@@ -149,6 +150,11 @@ export function FinSalary({ me, arg = '' }: { me: Me; arg?: string }) {
     hint: t('基本工资 {0} 元，已有奖金 {1} 元。实发为两者合计。', { 0: money(l.base), 1: money(l.bonus_total ?? 0) }),
     fields: [{ name: 'reason', label: t('奖金原因'), type: 'area', value: b?.reason ?? '' }, { name: 'amount', label: t('奖金金额（元）'), type: 'number', value: b?.amount ?? '' }],
     run: (v) => (b ? rpc('set_salary_bonus', { id: b.id, reason: v.reason, amount: Number(v.amount) }) : rpc('add_salary_bonus', { line: l.id, reason: v.reason, amount: Number(v.amount) })) });
+  // 校内外按这个月的学校身份带出；单位没登记的才手选
+  const campusAct = (l: Line): FinAct => ({ title: t('{person_name}是校内还是校外', { person_name: l.person_name }), label: t('保存'), hint: l.campus_due ? t('按这个月的学校身份带出。') : t('还没有登记所在单位，先手选，只对这个月这一行有效。单位请人事在「人员」里登记。'),
+    fields: [{ name: 'campus', label: t('校内或校外'), type: 'radio', options: l.campus_due ? [[l.campus_due, CAMPUS[l.campus_due]]] : [['in', t('校内')], ['out', t('校外')]], value: l.campus_due ?? l.campus ?? '' }],
+    run: (v) => rpc('set_salary_campus', { line: l.id, campus: v.campus }) });
+  const campusCell = (l: Line) => (l.campus ? CAMPUS[l.campus] : draft ? <Button size="sm" variant="secondary" onClick={() => setAct(campusAct(l))}>{t('待补')}</Button> : '—');
   const rowMenu = (l: Line) => <MenuButton label={t('办理')} acts={[
     { label: t('加奖金'), sub: l.charge_line_id ? t('已计入劳务行，先选「不计入」') : undefined, disabled: !!l.charge_line_id, onClick: () => setAct(bonusAct(l)) },
     ...(l.bonuses ?? []).flatMap((b) => [{ label: t('改奖金：{0}', { 0: b.reason }), disabled: !!l.charge_line_id, onClick: () => setAct(bonusAct(l, b)) },
@@ -158,6 +164,7 @@ export function FinSalary({ me, arg = '' }: { me: Me; arg?: string }) {
       run: (v) => rpc('set_salary_amount', { line: l.id, amount: Number(v.amount), note: v.note || null }) }) },
     { label: t('计入劳务行'), sub: l.charge_label ?? undefined, onClick: () => setAct({ title: t('计入劳务行：{person_name}', { person_name: l.person_name }), label: t('保存'), hint: t('实发 {0} 元从这条劳务行出，计入这一行的已用；超出剩余的计入不了。选「不计入」即撤掉。', { 0: money(l.amount) }),
       fields: [{ name: 'line', label: t('劳务行'), required: false, value: l.charge_line_id ?? '', options: [['', t('不计入')], ...lineOpts] }], run: (v) => rpc('charge_salary_line', { salary_line: l.id, line: v.line || null }) }) },
+    ...(l.campus && l.campus !== l.campus_due ? [{ label: t('改校内或校外'), sub: CAMPUS[l.campus], onClick: () => setAct(campusAct(l)) }] : []),
     { label: t('移出'), onClick: () => setAct({ title: t('移出 {0}', { 0: l.person_name }), question: t('把 {0} 移出这张工资表？', { 0: l.person_name }), label: t('移出'), danger: true, fields: [], run: () => rpc('remove_salary_line', { line: l.id }) }) },
   ]} />;
   const total = { base: lines.reduce((s, l) => s + num(l.base), 0), labor: lines.reduce((s, l) => s + laborSum(l.person_id), 0), pay: lines.reduce((s, l) => s + num(l.amount) + laborSum(l.person_id), 0) };
@@ -165,7 +172,8 @@ export function FinSalary({ me, arg = '' }: { me: Me; arg?: string }) {
   const laborCell = (l: Line) => { const xs = laborOf(l.person_id); return xs.length ? <>{short(laborSum(l.person_id))}<span className="block text-small">{xs.map((e) => e.topic_name).join(t('、'))}</span></> : '—'; };
   const lineCols: Col<Line>[] = [
     { key: 'name', label: t('姓名'), main: true, cell: (l) => <>{l.person_name}{l.adjust_note && <span className="block text-small text-muted-foreground">{l.adjust_note}</span>}</>, sort: (l) => l.person_name },
-    { key: 'grade', label: t('职级'), cell: (l) => l.grade_label ?? '—', sort: (l) => l.grade_label }, { key: 'base', label: t('基本工资'), right: true, cell: (l) => short(l.base), sort: (l) => num(l.base) },
+    { key: 'grade', label: t('职级'), cell: (l) => l.grade_label ?? '—', sort: (l) => l.grade_label }, { key: 'campus', label: t('校内/校外'), cell: campusCell, sort: (l) => l.campus },
+    { key: 'base', label: t('基本工资'), right: true, cell: (l) => short(l.base), sort: (l) => num(l.base) },
     { key: 'bonus', label: t('奖金'), right: true, cell: (l) => ((l.bonuses ?? []).length ? <>{short(l.bonus_total ?? 0)}<span className="block text-small">{l.bonuses!.map((b) => b.reason).join(t('、'))}</span></> : '—'), sort: (l) => num(l.bonus_total ?? 0) },
     { key: 'labor', label: t('劳务（课题）'), right: true, wide: true, cell: laborCell, sort: (l) => laborSum(l.person_id) }, { key: 'pay', label: t('实发'), right: true, cell: (l) => <span className="text-foreground">{short(payOf(l))}</span>, sort: payOf },
     ...(draft ? [{ key: 'do', label: '', right: true, cell: rowMenu }] : []),
@@ -197,7 +205,7 @@ export function FinSalary({ me, arg = '' }: { me: Me; arg?: string }) {
       <SectionHead note={t('{0} 人', { 0: lines.length })} actions={draft && addable.length === 0 && noGrade.length > 0 ? <Btn href="#/staff/salary/people">{t('{0} 位还没定职级', { 0: noGrade.length })}</Btn> : undefined}>{t('名单')}</SectionHead>
       {lines.length === 0 ? <Blank action={draft ? addable.length ? <Btn onClick={() => setAct(acts!.add)}>{t('加人')}</Btn> : <Btn href="#/people">{t('去人员档案')}</Btn> : undefined}>{t('这张工资表还没有人。')}</Blank> : <>
         <DataTable label={t('名单')} rows={lines} id={(l) => l.id} cols={lineCols} initial={['base', 'desc']}
-          phoneRow={(l) => <div className="flex min-h-14 items-center gap-3 px-3.5 py-2.5"><span className="min-w-0 flex-1"><span className="block text-body">{l.person_name}</span><span className="block text-small text-muted-foreground">{l.grade_label ?? '—'}{laborSum(l.person_id) ? t(' · 含劳务 {0}', { 0: short(laborSum(l.person_id)) }) : ''}{l.adjust_note && ` · ${l.adjust_note}`}</span></span><span className="shrink-0 tabular-nums">{short(payOf(l))}</span>{draft && rowMenu(l)}</div>} />
+          phoneRow={(l) => <div className="flex min-h-14 items-center gap-3 px-3.5 py-2.5"><span className="min-w-0 flex-1"><span className="block text-body">{l.person_name}</span><span className="block text-small text-muted-foreground">{l.grade_label ?? '—'}{l.campus && ` · ${CAMPUS[l.campus]}`}{laborSum(l.person_id) ? t(' · 含劳务 {0}', { 0: short(laborSum(l.person_id)) }) : ''}{l.adjust_note && ` · ${l.adjust_note}`}</span></span><span className="shrink-0 tabular-nums">{short(payOf(l))}</span>{draft && !l.campus && campusCell(l)}{draft && rowMenu(l)}</div>} />
         <p className="mt-2 px-1 text-small text-muted-foreground tabular-nums">{t('合计：基本工资 {0}，劳务 {1}，实发 {2}', { 0: short(total.base), 1: short(total.labor), 2: short(total.pay) })}</p></>}
       {pending.length > 0 && <>
         <SectionHead note={t('{0} 笔待确认', { 0: pending.length })}>{t('课题提报的劳务')}</SectionHead>

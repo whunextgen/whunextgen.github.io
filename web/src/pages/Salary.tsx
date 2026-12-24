@@ -12,7 +12,7 @@ interface Month { month: string; status: 'draft' | 'submitted' | 'approved' | 'c
   submitted_by_name: string | null; submitted_at: string | null; director_by_name: string | null; director_at: string | null; return_note: string | null;
   can_submit: boolean; can_director_decide: boolean; can_confirm_pay: boolean }
 interface Bonus { id: string; reason: string; amount: string }
-interface Line { id: string; month: string; person_id: string; person_name: string; grade_label: string | null; base: string; amount: string; adjust_note: string | null; campus: 'in' | 'out' | null; status: string; legacy: boolean; mine: boolean; charge_line_id?: string | null; charge_label?: string | null; bonus_total?: string; bonuses?: Bonus[] }
+interface Line { id: string; month: string; person_id: string; person_name: string; grade_label: string | null; base: string; amount: string; adjust_note: string | null; campus: 'in' | 'out' | null; campus_due?: 'in' | 'out' | null; status: string; legacy: boolean; mine: boolean; charge_line_id?: string | null; charge_label?: string | null; bonus_total?: string; bonuses?: Bonus[] }
 interface P { id: string; name: string; kind: string | null; status: string; pay_grade_id: string | null; grade_label: string | null; base: string | null }
 type Act = { title: string; hint?: string; fields: Field[]; submit?: string; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> };
 
@@ -72,6 +72,9 @@ function Manage({ me }: { me: Me }) {
   const lineOpts: [string, string][] = data.llines.filter((l) => l.live && num(l.rest) > 0).sort((a, b) => a.topic_code.localeCompare(b.topic_code))
     .map((l) => [l.id, t('{0} {1}（剩余 {2}）', { 0: l.topic_code, 1: l.purpose, 2: money(l.rest) })]);
   const restOf = new Map(data.llines.map((l) => [l.id, l.rest]));
+  const campusAct = (l: Line): Act => ({ title: t('{person_name}是校内还是校外', { person_name: l.person_name }), submit: t('保存'), hint: l.campus_due ? t('按这个月的学校身份带出。') : t('还没有登记所在单位，先手选，只对这个月这一行有效。单位请人事在「人员」里登记。'),
+    fields: [{ name: 'campus', label: t('校内或校外'), type: 'radio', options: l.campus_due ? [[l.campus_due, CAMPUS[l.campus_due]]] : [['in', t('校内')], ['out', t('校外')]], value: l.campus_due ?? l.campus ?? '' }],
+    run: (v) => rpc('set_salary_campus', { line: l.id, campus: v.campus }) });
   const chargeAct = (l: Line): Act => ({ title: t('计入劳务行：{person_name}', { person_name: l.person_name }), submit: t('保存'),
     hint: t('按实发 {0} 元（基本工资加奖金）计入这一行，计入这一行的已用；超出剩余的计入不了。已计入的工资条不能再改奖金，要改请先选「不计入」撤掉。', { 0: money(l.amount) }),
     fields: [{ name: 'line', label: t('劳务行'), required: false, value: l.charge_line_id ?? '', options: [['', t('不计入')], ...lineOpts] }],
@@ -127,9 +130,9 @@ function Manage({ me }: { me: Me }) {
           {/* 中心负责人的「确认」「退回」只看 can_director_decide（salary.confirm，服务端算），不挂在编表权限 salary.manage 上 */}
           {(edit || cur.can_director_decide) && <div className="acts">
             {draft && <button className="sm" disabled={addable.length === 0} onClick={() => setAct({ title: t('列入 {0} 工资表', { 0: ym(cur.month) }), hint: t('可一次勾选多人。基本工资取各人当前职级（没定职级的记 0），奖金在列入后逐项设置；没职级的人在提交前须设好奖金或填大于 0 的实发与发放原因。'), fields: [
-              { name: 'people', label: t('人员'), type: 'multi', options: addable.map((p) => [p.id, t('{name}（{grade_label}）', { name: p.name, grade_label: p.grade_label ?? t('未定职级') })]) }, { name: 'campus', label: t('校内或校外'), options: [['in', t('校内')], ['out', t('校外')]], value: 'in' }],
+              { name: 'people', label: t('人员'), type: 'multi', options: addable.map((p) => [p.id, t('{name}（{grade_label}）', { name: p.name, grade_label: p.grade_label ?? t('未定职级') })]) }],
               run: async (v) => { const ids = v.people.split(',').filter(Boolean); if (ids.length === 0) throw new Error(t('请至少勾选一人'));
-                try { for (const id of ids) await rpc('add_salary_line', { month: cur.month, person: id, campus: v.campus }); } finally { reload(); } } })}>{t('加人')}</button>}
+                try { for (const id of ids) await rpc('add_salary_line', { month: cur.month, person: id, campus: null }); } finally { reload(); } } })}>{t('加人')}</button>}
             {draft && <button className="sm ghost" disabled={lines.length === 0 || lineOpts.length === 0} onClick={() => setAct({ title: t('全部计入劳务行'), submit: t('全部计入'),
               hint: t('本月还没计入劳务行的工资条，都计入所选的劳务行（按实发即基本工资加奖金计入，并校验这一行的剩余；计入后不能再改奖金，要先选「不计入」）。合计超出这一行剩余的整批计入不了。'),
               fields: [{ name: 'line', label: t('劳务行'), options: lineOpts }], run: (v) => rpc('charge_salary_month', { month: cur.month, line: v.line }) })}>{t('全部计入')}</button>}
@@ -153,12 +156,13 @@ function Manage({ me }: { me: Me }) {
           {draft && blocked && <p className="hint">{blocked}</p>}
           {lines.length === 0 ? <Empty>{t('这张工资表还没有人。点「加人」从人员里勾选。')}</Empty> : <div className="scroll"><table>
             <thead><tr><th>{t('姓名')}</th><th>{t('职级')}</th><th>{t('校内/校外')}</th><th className="num">{t('基本工资')}</th><th>{t('奖金（原因与金额）')}</th><th className="num">{t('实发')}</th><th>{t('计入劳务行')}</th>{draft && <th></th>}</tr></thead>
-            <tbody>{lines.map((l) => <tr key={l.id}><td>{l.person_name}</td><td>{l.grade_label ?? t('未定职级')}</td><td>{l.campus ? CAMPUS[l.campus] : '—'}</td>
+            <tbody>{lines.map((l) => <tr key={l.id}><td>{l.person_name}</td><td>{l.grade_label ?? t('未定职级')}</td><td>{l.campus ? CAMPUS[l.campus] : draft ? <button className="sm ghost" onClick={() => setAct(campusAct(l))}>{t('待补')}</button> : '—'}</td>
               <td className="num">{money(l.base)}</td>
               <td className="sub2">{(l.bonuses ?? []).length === 0 ? '—' : (l.bonuses ?? []).map((b) => <div key={b.id}>{b.reason}：{money(b.amount)}</div>)}{l.adjust_note && <div>{l.adjust_note}</div>}</td>
               <td className="num"><b>{money(l.amount)}</b></td>
               <td className="wrap" data-charge={l.charge_line_id ?? ''}>{l.charge_label ?? <span className="sub2">{t('未计入')}</span>}{l.charge_line_id && restOf.has(l.charge_line_id) && <span className="sub2">{t('剩余 {0}', { 0: money(restOf.get(l.charge_line_id) ?? 0) })}</span>}</td>
               {draft && <td><div className="acts">
+                {l.campus && l.campus !== l.campus_due && <button className="sm ghost" onClick={() => setAct(campusAct(l))}>{t('改校内或校外')}</button>}
                 <button className="sm ghost" onClick={() => setAct(chargeAct(l))}>{t('计入')}</button>
                 <button className="sm ghost" onClick={() => setAct(bonusAct(l))}>{t('加奖金')}</button>
                 {(l.bonuses ?? []).map((b) => <span key={b.id} className="acts">

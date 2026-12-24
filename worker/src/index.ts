@@ -534,6 +534,7 @@ export const RPC: Record<string, [string, string][]> = {
   set_person_grade: [['person', 'uuid'], ['grade', 'uuid']],
   ack_rank_pay: [['id', 'uuid']],
   add_salary_line: [['month', 'date'], ['person', 'uuid'], ['campus', 'text']],
+  set_salary_campus: [['line', 'uuid'], ['campus', 'text']],
   remove_salary_line: [['line', 'uuid']],
   set_salary_amount: [['line', 'uuid'], ['amount', 'numeric'], ['note', 'text']],
   add_salary_bonus: [['line', 'uuid'], ['reason', 'text'], ['amount', 'numeric']],

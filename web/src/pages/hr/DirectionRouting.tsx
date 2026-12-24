@@ -31,7 +31,7 @@ export function DirectionRouting({people,trial,onSaved}:{people:Row[];trial:bool
   <div className="scroll"><table>
    <thead><tr><th>{t('姓名')}</th><th>{t('身份与账号')}</th><th>{t('累计指派')}</th>{directions.map(d=><th key={d.code}>{d.name}</th>)}</tr></thead>
    <tbody>{rows.map(person=>{
-    const qualified=['phd','master'].includes(person.kind)&&['active','offroll'].includes(person.status)&&!!person.account_active;
+    const qualified=['phd','master'].includes(person.school_role)&&['active','offroll'].includes(person.status)&&!!person.account_active;
     const status=person.status==='left'?t('已离开'):!person.user_id?t('未关联账号'):!person.account_active?t('账号未启用'):person.status==='pending'?t('档案待确认'):'';
     return <tr key={person.id}><td>{person.name}</td><td>{KIND[person.kind]||person.kind}{status?' · '+status:''}</td><td>{loads.get(person.user_id)??'—'}</td>
      {directions.map(d=>{
