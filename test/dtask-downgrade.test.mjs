@@ -36,6 +36,7 @@ const items = async (u) => (await one('select count(*)::int c from director_task
 const D = await user('虚构中心负责人', 'teacher', 'director', 'director');
 const HR = await user('虚构人事', 'teacher', 'researcher');
 await grantPerm(HR, 'people.manage');
+await grantPerm(HR, 'hr.manage');   // 0723 起登记离开由有 hr.manage 的人经办
 const SEC = await user('虚构秘书', 'ra', 'assistant');
 await grantPerm(SEC, 'budget.evaluate');
 const OLD = await user('虚构博士旧', 'phd', 'researcher');
@@ -103,7 +104,8 @@ assert.deepEqual((await late(OLD)).map((r) => r.action), ['meet']); n++;
 // Intern
 assert.equal(await rank(RI), 'intern'); n++;
 const x = await one("select id, state, via, approver_id, owner_id, public_note from hr_exit where person_id = $1", [await pid(RI)]);
-assert.equal(x.state, 'pending'); assert.equal(x.via, 'record'); assert.equal(x.approver_id, D); assert.equal(x.owner_id, HR); n++;
+assert.equal(x.state, 'pending'); assert.equal(x.via, 'leave');   // 0723 起离开都送中心负责人决定，不再单独找老师审批
+assert.equal((await one("select count(*)::int c from center_decision where kind = 'removal' and ref_id = $1 and status = 'open'", [await pid(RI)])).c, 1); assert.equal(x.owner_id, HR); n++;
 assert.match(x.public_note, /本学期第二次逾期.+按培养路径第二十四条办理离开/); n++;
 assert.ok((await texts(RI)).some((s) => /离开办理通知/.test(s))); n++;
 assert.equal((await one("select status from person where user_id = $1", [RI])).status, 'active', '审批前档案不动'); n++;
