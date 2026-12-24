@@ -59,14 +59,14 @@ await call(null, 'select session_logout()');                                    
 
 // ---------- 三、起始日期参数 ----------
 const sp = await call(M, "select key, kind, value from api.rule_param where grp = '起始日期' order by sort");
-assert.deepEqual(sp.map((r) => r.key), ['daily_from', 'signin_only_from', 'snapshot_notice_from', 'council_live_from', 'schedule_live_from', 'agenda_from', 'progress_dual_from', 'stall_from', 'unit_name_due']); n++;
+assert.deepEqual(sp.map((r) => r.key), ['daily_from', 'signin_only_from', 'snapshot_notice_from', 'schedule_live_from', 'agenda_from', 'progress_dual_from', 'stall_from', 'unit_name_due']); n++;
 assert.ok(sp.every((r) => r.value !== null || r.key === 'stall_from')); n++;                           // 迁移里写的数都看得到；stall_from 空值表示不限制（0664）
 await call(D, "select set_rule_param('daily_from', '\"2026-12-14\"'::jsonb)");
 assert.equal((await one("select value #>> '{}' v from path_param where key = 'daily_from'")).v, '2026-12-14'); n++;
 await raises(/不能留空/, D, "select set_rule_param('daily_from', 'null'::jsonb)");
 await raises(/不能留空/, D, "select set_rule_param('schedule_live_from', 'null'::jsonb)");
 await raises(/须是日期/, D, "select set_rule_param('signin_only_from', '\"明天\"'::jsonb)");
-await raises(/须是日期/, D, "select set_rule_param('council_live_from', '\"2026-12-01T00:00:00+08\"'::jsonb)");
+await raises(/须是日期/, D, "select set_rule_param('progress_dual_from', '\"2026-12-01T00:00:00+08\"'::jsonb)");
 await raises(/42501|权限|不能/, M, "select set_rule_param('daily_from', '\"2026-12-28\"'::jsonb)");
 await call(D, "select set_rule_param('schedule_live_from', '\"2026-12-01T09:00:00+08:00\"'::jsonb)");
 assert.ok((await one("select 1 from object_event where obj_kind = 'rule_param' and data->>'key' = 'daily_from'"))); n++;

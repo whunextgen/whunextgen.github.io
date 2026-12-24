@@ -266,3 +266,6 @@ end $$;
 -- 研究单元成立的通知：名单已改由中心负责人安排（0714），「可管理成员名单」一句去掉
 do $$ declare d text := pg_get_functiondef('confirm_unit(uuid)'::regprocedure); x text := replace(d, '本人为负责人，可管理成员名单', '本人为负责人'); begin
   if x = d then raise exception '0724：confirm_unit 的通知没有改到'; end if; execute x; end $$;
+-- 离开记录的原因不再把「中心负责人决定退组」写两遍
+do $$ declare d text := pg_get_functiondef('leave_h_handover(object_event)'::regprocedure); x text := replace(d, '（中心负责人决定退组）', ''); begin
+  if x = d then raise exception '0724：leave_h_handover 的说法没有改到'; end if; execute x; end $$;

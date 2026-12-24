@@ -112,7 +112,7 @@ function List({ me, data, query, reload }: { me: Me; data: CandList; query: stri
         </div>
       </div>}
       {rows.length === 0 ? <Blank action={filtered ? <Btn onClick={() => { setQ(''); setKind(''); }}>{t('清掉筛选')}</Btn> : edit && show === 'new' ? <Btn onClick={() => setAct(add)}>{t('登记申请人')}</Btn> : <Btn onClick={() => open('new')}>{t('看待处理的')}</Btn>}>{filtered ? t('没有匹配的申请人。') : empty[show]}</Blank>
-        : <DataTable key={show} rows={rows} cols={cols} id={(c) => c.id} href={(c) => candHref(c.id)} label={t('申请人')} pick={able.length ? { on: picked, set: setPicked, can: (k) => ableIds.has(k) } : undefined} phone={(c) => ({ title: <b className="font-medium">{c.name}</b>, sub: [t(c.apply_kind), c.origin].filter(Boolean).join(' · '), value: state(c) || undefined })} />}
+        : <DataTable key={show} rows={rows} cols={cols} id={(c) => c.id} href={(c) => candHref(c.id)} label={t('申请人')} pick={able.length ? { on: picked, set: setPicked, name: (k) => rows.find((c) => c.id === k)?.name ?? '', can: (k) => ableIds.has(k) } : undefined} phone={(c) => ({ title: <b className="font-medium">{c.name}</b>, sub: [t(c.apply_kind), c.origin].filter(Boolean).join(' · '), value: state(c) || undefined })} />}
       {(data.remaining ?? 0) > 0 && <p className="px-1 text-sub text-muted-foreground">{t('只列出前 {n} 人，还有 {m} 人没有列出。', { n: data.returned, m: data.remaining })}</p>}
       <ActHost act={act} onClose={() => setAct(null)} onDone={reload} />
     </div>

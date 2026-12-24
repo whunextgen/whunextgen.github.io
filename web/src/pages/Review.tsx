@@ -81,7 +81,7 @@ export function Review({ me, start, embed, only }: { me: Me; start: string; embe
     run: (v) => rpc('submit_period_report', { year, quarter: Number(v.quarter), project: p.id, review: v.review, plan: v.plan }).then(reload) }; };
   const changeAct = (p: Project, l: LineExec): Act => ({
     title: t('申请调整核定数：{name} · {purpose}', { name: p.name, purpose: l.purpose }), submitLabel: t('提交'),
-    hint: t('当前核定 {0}，已用 {1}（含在途）。提交后由中心负责人决定，同意即按申请调整。', { 0: money(l.fixed), 1: money(l.used) }),
+    hint: t('当前核定 {0}，已用 {1}（含在途）。提交后先由财务核对经费来源，再由中心负责人决定，同意即按申请调整。', { 0: money(l.fixed), 1: money(l.used) }),
     fields: [{ name: 'amount', label: t('申请的核定数（元）'), type: 'number', value: String(num(l.fixed)) }, { name: 'reason', label: t('原因'), type: 'area' }],
     run: (v) => rpc('submit_fixed_change', { line: l.id, amount: v.amount, reason: v.reason }).then(reload) });
   const pendingChange = (lineId: string) => (data.changes ?? []).find((c) => c.line_id === lineId && c.status === 'pending');

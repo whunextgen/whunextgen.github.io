@@ -26,7 +26,7 @@ export function sortRows<T>(rows: T[], cols: Col<T>[], order?: Order) {
 
 // pick：行首有勾选框，选中的编号由调用方保存；can 说明哪几行能选（全选也只选这些）；phone 为真时手机上也能选，不给就没有勾选框。
 // 选了几行后，表上方那一行换成 PickBar。全站只有这一种勾选列
-export interface Pick { on: Set<string>; set: (v: Set<string>) => void; can?: (id: string) => boolean; phone?: boolean }
+export interface Pick { on: Set<string>; set: (v: Set<string>) => void; can?: (id: string) => boolean; name?: (id: string) => string; phone?: boolean }
 export function PickBar({ n, children, onClear }: { n: number; children?: ReactNode; onClear?: () => void }) {
   return <div role="toolbar" aria-label={t('批量操作')} className="sticky top-15 z-10 flex min-h-9 flex-wrap items-center gap-2 rounded-xl bg-[var(--zz-fill)] py-1 pr-1.5 pl-3.5 text-sub backdrop-blur-xl">
     <b className="font-semibold">{t('已选 {0} 项', { 0: n })}</b><span className="ml-auto flex flex-wrap items-center gap-2">{children}<Button type="button" variant="secondary" onClick={onClear}>{t('取消选择')}</Button></span></div>;
@@ -63,7 +63,7 @@ export function DataTable<T>({ rows, cols, id, href, label, initial, phone, phon
         <tbody>{list.map((r) => { const to = href?.(r); return (
           <tr key={id(r)} className={cn('border-b border-[var(--zz-sep)] align-top last:border-b-0', pick?.on.has(id(r)) && 'bg-[var(--zz-fill)]', to && 'cursor-pointer hover:bg-[var(--zz-fill)]')}
             onClick={to ? (e) => { if (e.defaultPrevented || (e.target as Element).closest('a, button, [data-pick]')) return; go(to); } : undefined}>
-            {pick && <td data-pick="" className="w-9 py-2.5 pl-3.5">{(pick.can?.(id(r)) ?? true) && <Checkbox aria-label={t('选中这一行')} className="align-middle" checked={pick.on.has(id(r))} onCheckedChange={(v) => toggle(id(r), v === true)} />}</td>}
+            {pick && <td data-pick="" className="w-9 py-2.5 pl-3.5">{(pick.can?.(id(r)) ?? true) && <Checkbox aria-label={pick.name ? t('选中{0}', { 0: pick.name(id(r)) }) : t('选中这一行')} className="align-middle" checked={pick.on.has(id(r))} onCheckedChange={(v) => toggle(id(r), v === true)} />}</td>}
             {cols.map((c, i) => { const v = c.cell(r); return (
               <td key={c.key} className={cn('px-3 py-2.5 first:pl-3.5', c.main ? 'min-w-40 text-body' : 'text-muted-foreground', !c.main && !c.wrap && 'whitespace-nowrap', c.right && 'text-right tabular-nums', c.wide && 'hidden @2xl:table-cell')}>
                 {to && i === cols.findIndex((x) => x.main) ? <a href={to} className="block">{v}</a> : v}</td>); })}

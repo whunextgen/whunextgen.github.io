@@ -197,11 +197,13 @@ const rsE = (await late(RS)).filter((r) => r.title === '虚构任务戊');
 assert.deepEqual(rsE.map((r) => [r.seq, r.action, r.term]), [[1, 'meet', '2027春']], '新学期第一次'); n++;
 assert.equal(await rank(RS), 'assistant'); n++;
 
-// ---------- 七、审批人批准：照 0591 办理离开 ----------
-const ap = await one("select id from hr_approval where object_kind = 'exit' and object_id = $1 and state = 'pending'", [x.id]);
-await q("update hr_exit set state = 'approved' where id = $1", [x.id]);
-await q("update hr_approval set state = 'approved', decided_at = now() where id = $1", [ap.id]);
-assert.equal((await one("select status from person where user_id = $1", [RI])).status, 'left', '批准后离开'); n++;
+// ---------- 七、中心负责人同意离开（0723 起不再经老师审批） ----------
+const lv = await one("select id from center_decision where kind = 'removal' and ref_id = $1 and status = 'open'", [await pid(RI)]);
+await raises(/中心负责人/, () => call(HR, 'select decide_center($1,$2,$3)', [lv.id, true, '']));
+await raises(/先和本人谈一次 1v1/, () => call(D, 'select decide_center($1,$2,$3)', [lv.id, true, '']));
+await call(D, 'select log_center_talk($1,$2,$3)', [lv.id, '2027-02-03', '虚构记录']);
+await call(D, 'select decide_center($1,$2,$3)', [lv.id, true, '']);
+assert.equal((await one("select status from person where user_id = $1", [RI])).status, 'left', '同意后离开'); n++;
 
 // ---------- 八、研究单元对 Intern 开放：同时负责不超过两个 ----------
 const IN = await user('虚构硕士己', 'master', 'intern');

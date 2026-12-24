@@ -87,7 +87,7 @@ export function NativePeople({ me, query }: { me: Me; query: string }) {
       {show === 'ignored' && !ign.data ? <Loading error={ign.error} rows={2} />
         : rows.length === 0 ? <Blank action={filtered ? <Btn onClick={() => { setQ(''); setKind(''); setMode(''); }}>{t('清掉筛选')}</Btn> : show === 'joining' ? <Btn href="#/recruit">{t('看招聘')}</Btn> : show !== 'on' ? <Btn onClick={() => open('on')}>{t('看在岗的人')}</Btn> : edit ? <Btn onClick={() => setAct(add)}>{t('登记人员')}</Btn> : undefined}>{filtered ? t('没有匹配的人。') : empty[show]}</Blank>
         : <DataTable key={show} rows={rows} cols={cols} id={(p) => p.id} href={(p) => personHref(p.id)} label={t('人员名单')}
-          pick={director && able.length > 0 ? { on: picked, set: setPicked, can: (k) => ableIds.has(k), phone: picking } : undefined}
+          pick={director && able.length > 0 ? { on: picked, set: setPicked, can: (k) => ableIds.has(k), name: (k) => rows.find((p) => p.id === k)?.name ?? '', phone: picking } : undefined}
           phone={(p) => ({ title: <span className="font-medium">{p.name}</span>, sub: [p.rank_label ?? (p.kind_label && t(p.kind_label)), units(p)].filter(Boolean).join(' · '), value: p.status === 'active' && !p.leaving && !p.away_since ? undefined : <PersonMark p={p} /> })} />}
       {(data.remaining ?? 0) > 0 && <p className="px-1 text-sub text-muted-foreground">{t('只列出前 {n} 人，还有 {m} 人没有列出。', { n: data.returned, m: data.remaining })}</p>}
       {placing && <PickUnit pick={{ k: 'add', people: chosen }} onClose={() => setPlacing(false)} onDone={(msg) => { setPicked(new Set()); setPicking(false); reload(); notify.ok(msg); }} />}
