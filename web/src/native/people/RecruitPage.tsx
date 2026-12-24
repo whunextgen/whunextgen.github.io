@@ -94,7 +94,7 @@ function List({ me, data, query, reload }: { me: Me; data: CandList; query: stri
   const state = (c: CandRow) => (c.interview && c.status === 'interview' ? [t(c.interview.label), when(c.interview.at)].filter(Boolean).join(' · ') : c.status === 'new' && c.recommendation ? ADVICE[c.recommendation] : c.status === 'hired' ? c.join_kind_label && t(c.join_kind_label) : '');
   const cols: Col<CandRow>[] = [
     { key: 'name', label: t('姓名'), main: true, sort: (c) => c.name, cell: (c) => <span className="font-medium">{c.name}</span> },
-    { key: 'kind', label: t('申请类别'), sort: (c) => c.apply_kind, cell: (c) => t(c.apply_kind) },
+    { key: 'kind', label: t('申请岗位'), sort: (c) => c.apply_kind, cell: (c) => t(c.apply_kind) },
     { key: 'origin', label: t('学校'), wrap: true, sort: (c) => c.origin, cell: (c) => c.origin && <span className="line-clamp-1">{c.origin}</span> },
     { key: 'direction', label: t('研究方向'), wrap: true, wide: true, sort: (c) => c.direction, cell: (c) => c.direction && <span className="line-clamp-1">{c.direction}</span> },
     { key: 'status', label: t('状态'), sort: (c) => state(c) || c.status_label, cell: (c) => <Mark kind="candidate" status={c.status}>{state(c) || t(c.status_label)}</Mark> },
@@ -107,7 +107,7 @@ function List({ me, data, query, reload }: { me: Me; data: CandList; query: stri
         <Segmented value={show} onChange={open} label={t('按状态看')} className="max-md:w-full" options={SHOWS.map(([k, l]) => [k, mobile ? l : `${l} ${n[k]}`])} />
         <div className="flex min-w-0 flex-1 items-center justify-end gap-2 max-md:w-full max-md:flex-none max-md:flex-wrap">
           <Input type="search" className="h-8 min-w-0 max-md:flex-1 md:max-w-64" aria-label={t('搜索申请人')} placeholder={t('搜姓名、学校、方向')} value={q} onChange={(e) => setQ(e.target.value)} />
-          <Pick1 label={t('申请类别')} all={t('全部类别')} value={kind} onChange={setKind} options={APPLY_KINDS.filter((k) => data.rows.some((c) => c.apply_kind === k)).map((k) => [k, t(k)])} />
+          <Pick1 label={t('申请岗位')} all={t('全部岗位')} value={kind} onChange={setKind} options={APPLY_KINDS.filter((k) => data.rows.some((c) => c.apply_kind === k)).map((k) => [k, t(k)])} />
           <View value="list" check={extra.data?.check.length} />
         </div>
       </div>}

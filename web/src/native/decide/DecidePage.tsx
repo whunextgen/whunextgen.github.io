@@ -19,6 +19,7 @@ import { Loading, notify } from '../kit';
 import { ActHost, PageSegs, Primary, type ListAct } from '../list';
 import { Blank, Btn, Facts, MenuButton, PageScope, PaneHead, SectionHead, SplitView, type Fact, type MenuAct, type PageInfo, type PaneItem, type PaneSection } from '../split';
 import { materialOf } from './material';
+import { fillJoin, joinFields, termFields } from '../people/joinPlan';
 
 export interface Decision { id: string; seq: number; kind: string; kind_label: string; ref_id: string; ref_year: number | null; title: string; body: string; proposer_name: string | null; mine: boolean;
   status: 'open' | 'approved' | 'returned' | 'withdrawn'; note: string | null; decided_by_name: string | null; decided_at: string | null; created_at: string;
@@ -51,9 +52,12 @@ export const effectOf = (d: { kind?: string; title: string; needs_talk?: boolean
     default: return t('同意后立即生效。');
   }
 };
+// 录用：同意时可以一并填编内非编、是不是访问、来了以后怎么参加；空着的不改送审时已填的
+const hiring = (d: { kind?: string; ref_id?: string }) => d.kind === 'admission' && !!d.ref_id;
 // 同意、退回：首页的待办和这一页共用
-export const decideActs = (d: { id: string; title: string; kind?: string; needs_talk?: boolean }): ListAct[] => [
-  { title: t('同意：{0}', { 0: d.title }), submitLabel: t('同意'), hint: effectOf(d), fields: [{ name: 'note', label: t('说明'), type: 'area', required: false }], run: (v) => rpc('decide_center', { id: d.id, accept: true, note: v.note || null }) },
+export const decideActs = (d: { id: string; title: string; kind?: string; needs_talk?: boolean; ref_id?: string }): ListAct[] => [
+  { title: t('同意：{0}', { 0: d.title }), submitLabel: t('同意'), hint: hiring(d) ? `${effectOf(d)}${t('送审时填过的可以空着。')}` : effectOf(d), fields: [{ name: 'note', label: t('说明'), type: 'area', required: false }, ...(hiring(d) ? [...termFields(), ...joinFields()] : [])],
+    run: async (v) => { if (hiring(d)) await fillJoin(d.ref_id!, Object.fromEntries(Object.entries(v).filter(([, x]) => x))); return rpc('decide_center', { id: d.id, accept: true, note: v.note || null }); } },
   { title: t('退回：{0}', { 0: d.title }), submitLabel: t('退回'), fields: [{ name: 'note', label: t('理由（提交人看得到）'), type: 'area' }], run: (v) => rpc('decide_center', { id: d.id, accept: false, note: v.note }) }];
 
 const talkAct = (d: Decision): ListAct => ({ title: t('登记 1v1'), submitLabel: t('登记'), hint: t('退组前和本人谈一次。纪要只有你和本人看得到。'),

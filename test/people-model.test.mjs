@@ -152,7 +152,11 @@ await no(/由中心负责人决定/, HR, 'select decide_center($1,true)', [gd]);
 await as(D, 'select decide_center($1,true)', [gd]);
 eq((await one('select status,left_on::text from person where id=$1', [go])), { status: 'left', left_on: '2027-03-15' });
 eq((await one('select active from app_user where id=$1', [GO])).active, false);
-eq((await one('select state from hr_exit where person_id=$1', [go])).state, 'completed', '没有要交接的当场办结');
+// 0728：没有要交接的，账号也收干净了才办结
+eq((await one('select state from hr_exit where person_id=$1', [go])).state, 'approved', '授权还没撤完，不办结');
+await q("update aldine_manual set status = 'done', done_at = now() where person_id = $1 and status = 'pending'", [go]);
+await q("update leave_action set status = 'done', done_at = now() where person_id = $1 and status = 'pending'", [go]);
+eq((await one('select state from hr_exit where person_id=$1', [go])).state, 'completed', '九样都收干净就办结');
 // 不是本人提出的先谈 1v1；日期在以后的到日子才离开，有名下事项的交接完才办结
 await as(HR, "select register_leave($1,'2027-03-20','other','虚构期满')", [np.person_id]);
 const od = await dec('removal', np.person_id);

@@ -1,9 +1,10 @@
 // 任务 › 面谈（0615）：主线任务逾期后的跟进面谈。本人看自己的、可改约一次；中心负责人设每周可预约时段，标记已面谈或取消。
-// 数据、时段换算和接口调用与 meet.tsx 相同；时间按北京时间
+// 数据、时段换算和接口调用与 meet.tsx 相同；时间按北京时间，哪一方所在城市的钟点不同，两边都写
 import { useState } from 'react';
 import { rpc, useViews, type Me } from '../../api';
 import { t } from '../../i18n';
 import { bjAt } from '../../mainTask';
+import { bothTimes, localTimes } from '../../localTime';
 import { MEET_STATUS, WEEK0, freeStarts, fromGrid, toGrid } from '../../meet';
 import { SlotGrid, type Slot } from '../../pages/hr/SlotGrid';
 import { Legacy } from '@/components/legacy';
@@ -29,7 +30,7 @@ export function MeetPane({ me }: { me: Me }) {
   const mine = data.meets.filter((m) => m.guest_id === me.id), hosting = data.meets.filter((m) => m.host_id === me.id || (director && m.guest_id !== me.id));
   const mySlots = data.slots.filter((s) => s.host_id === me.id).sort((a, b) => a.dow - b.dow || a.start_min - b.start_min);
   const rebook = (m: Row) => setAct({ title: t('改约面谈'), submitLabel: t('改约'), hint: t('只能改约一次，时间为对方的空闲时段。'),
-    fields: [{ name: 'start', label: t('新的时间'), options: freeStarts(data.slots.filter((s) => s.host_id === m.host_id), data.busy, { ...set, minutes: m.minutes }, m).map((d): [string, string] => [d.toISOString(), bjAt(d.toISOString())]) }],
+    fields: [{ name: 'start', label: t('新的时间'), options: freeStarts(data.slots.filter((s) => s.host_id === m.host_id), data.busy, { ...set, minutes: m.minutes }, m).map((d): [string, string] => [d.toISOString(), bothTimes(d, [m.host_place, m.guest_place])]) }],
     run: (v) => rpc('dmeet_rebook', { meet: m.id, start: v.start }) });
   const close = (m: Row, status: 'done' | 'cancelled') => setAct({ title: status === 'done' ? t('标记已面谈') : t('取消面谈'), submitLabel: t('确认'), danger: status === 'cancelled',
     fields: [{ name: 'note', label: status === 'done' ? t('备注（选填）') : t('取消原因（私信本人）'), type: 'area', required: status === 'cancelled' }], run: (v) => rpc('dmeet_close', { meet: m.id, status, note: v.note || null }) });
@@ -38,9 +39,9 @@ export function MeetPane({ me }: { me: Me }) {
   const table = (rows: Row[], host: boolean, label: string) => {
     const acts = (m: Row) => (host ? m.status === 'booked' && <span className="inline-flex gap-2"><Mini onClick={() => close(m, 'done')}>{t('已面谈')}</Mini><Mini onClick={() => close(m, 'cancelled')}>{t('取消')}</Mini></span>
       : m.can_rebook && <Mini onClick={() => rebook(m)}>{t('改约')}</Mini>);
-    const st = (m: Row) => MEET_STATUS[m.status]?.[0] ?? m.status, when = (m: Row) => `${bjAt(m.starts_at)} · ${m.minutes} ${t('分钟')}${m.rebooked_at ? t(' · 已改约') : ''}`;
+    const st = (m: Row) => MEET_STATUS[m.status]?.[0] ?? m.status, when = (m: Row) => `${bothTimes(m.starts_at, [m.host_place, m.guest_place])} · ${m.minutes} ${t('分钟')}${m.rebooked_at ? t(' · 已改约') : ''}`;
     const cols: Col<Row>[] = [
-      { key: 'at', label: t('时间'), cell: (m) => <span className="text-foreground">{when(m)}</span>, sort: (m) => m.starts_at },
+      { key: 'at', label: t('时间'), cell: (m) => { const far = localTimes(m.starts_at, [m.host_place, m.guest_place]); return <span className="text-foreground">{far.length ? <>{t('北京 {0}', { 0: bjAt(m.starts_at) })}{far.map((x) => <span key={x} className="block">{x}</span>)}<span className="block text-small text-muted-foreground">{m.minutes} {t('分钟')}{m.rebooked_at ? t(' · 已改约') : ''}</span></> : when(m)}</span>; }, sort: (m) => m.starts_at },
       { key: 'who', label: host ? t('成员') : t('与'), cell: (m) => (host ? m.guest_name : m.host_name), sort: (m) => (host ? m.guest_name : m.host_name) },
       { key: 'title', label: t('主线任务'), main: true, cell: (m) => <>{m.title ?? '—'}{m.task_due_at && <span className="block text-small text-muted-foreground">{t('{0} 截止', { 0: bjAt(m.task_due_at) })}</span>}</>, sort: (m) => m.title },
       { key: 'st', label: t('状态'), wrap: true, cell: (m) => <><span className="text-foreground">{st(m)}</span>{m.close_note && <span className="block text-small">{m.close_note}</span>}</>, sort: st },

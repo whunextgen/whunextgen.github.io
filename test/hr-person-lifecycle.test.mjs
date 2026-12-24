@@ -17,6 +17,8 @@ try{
  assert.equal((await q('select state from api.hr_exit where id=$1',[x]))[0].state,'approved');
  const hs=await q('select id,title from api.hr_handover where exit_id=$1',[x]);assert(hs.some(h=>h.title==='虚构交接事项'));
  for(const h of hs)await q("select hr_action('handover',$1,'complete',$2,0)",[h.id,JSON.stringify({note:'虚构已交接'})]).catch(async e=>{console.log(h.title,e.message);throw e;});
+ // 0728：账号的收尾也办完才办结
+ await service("update aldine_manual set status='done',done_at=now() where person_id=$1 and status='pending'",[person]);await service("update leave_action set status='done',done_at=now() where person_id=$1 and status='pending'",[person]);
  assert.equal((await q('select status from api.person where id=$1',[person]))[0].status,'left');
  assert.equal((await service('select active from app_user where id=$1',[users.member]))[0].active,false);
  assert.equal((await q('select state from api.hr_exit where id=$1',[x]))[0].state,'completed');
