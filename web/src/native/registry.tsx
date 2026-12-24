@@ -19,11 +19,13 @@ import { NativeToken } from './token/TokenPage';
 import { FIN_ITEMS, FinItemPage } from './finance/ItemPage';
 import { FinOverview } from './finance/Overview';
 import { FinBudget } from './finance/Budget';
-import { FinPayslip } from './finance/Salary';
+import { NativeMine } from './mine/MinePage';
 import { NativeIterate } from './iterate/IteratePage';
 import { NativeOutcome } from './outcome/OutcomePage';
+import { NativeFeedback } from './feedback/FeedbackPage';
 import { NativeAgent } from './agent/AgentPage';
 import { NativePath } from './path/PathPage';
+import { NativeThesis } from './apply/ThesisPage';
 import { NativeApply } from './apply/ApplyPage';
 import { NativePaper } from './paper/PaperPage';
 import { NativePromotion } from './promotion/PromotionPage';
@@ -31,7 +33,7 @@ import { NativePromotion } from './promotion/PromotionPage';
 // 已改写成原生页面的地址（列在这里，供测试和说明）
 export const NATIVE_PAGES = ['/', '/unit/<编号>', '/account', '/tasks', '/tasks/<任务>', '/requests', '/requests/petty', '/requests/ask', '/req/<申请>', '/petty/<备用金>',
   '/research', '/topic/<课题>', '/token', '/decide', '/people', '/people/<人>/<段>', '/recruit', '/recruit/<申请人>/<段>', '/seminar/<组>',
-  '/s-finance', '/budget-year', '/requests/school', '/funds', '/funds/<项目>', '/resource', '/staff/salary', '/salary', '/iterate', '/outcome', '/agent', '/path', '/apply', '/paper-post', '/promotion'] as const;
+  '/s-finance', '/budget-year', '/requests/school', '/funds', '/funds/<项目>', '/resource', '/staff/salary', '/salary', '/iterate', '/outcome', '/agent', '/path', '/apply', '/thesis-overview', '/paper-post', '/promotion', '/feedback'] as const;
 
 export function nativePage(route: string, shell: ShellState): ReactNode | null {
   const { me, inTopic, hrNav } = shell;
@@ -44,7 +46,8 @@ export function nativePage(route: string, shell: ShellState): ReactNode | null {
   if (r.topicR) return <NativeTopic me={me} id={r.topicR.id} tab={r.topicR.tab} start={r.topicR.year} />;
   if (r.unitR) return null;
   if (r.pettyId) return <NativePetty me={me} only={r.pettyId} />;
-  if (r.taskId) return <NativeTasks me={me} only={r.taskId} />;
+  if (r.itemR?.item === 'tasks' && r.current === '/tasks') return <NativeTasks me={me} inTopic={inTopic} tab={r.itemR.tab} arg={r.itemR.arg} />;
+  if (r.current === '/feedback') return <NativeFeedback me={me} route={route} />;
   if (r.itemR && r.current === `/${r.itemR.item}` && FIN_ITEMS.includes(r.itemR.item)) return <FinItemPage me={me} inTopic={inTopic} {...r.itemR} />;
   if (r.itemR && r.current === `/${r.itemR.item}`) return <NativeItemPage me={me} inTopic={inTopic} {...r.itemR} />;
   if (r.current === '/research') return <NativeResearch me={me} {...(researchRoute(route) ?? { tab: 'dir', arg: '' })} />;
@@ -55,15 +58,16 @@ export function nativePage(route: string, shell: ShellState): ReactNode | null {
     return <NativeRecruit me={me} hrNav={hrNav} view={id as '' | 'calendar' | 'check' | 'mine'} query={query} />;
   }
   if (r.current === '/decide') return <NativeDecide me={me} arg={route.split('?')[0].replace(/^\/decide\/?/, '')} />;
-  if (r.current === '/token') return <NativeToken me={me} />;
+  if (r.current === '/token') return <NativeToken me={me} route={route} />;
   if (r.current === '/s-finance') return <FinOverview me={me} />;
-  if (r.current === '/iterate') return <NativeIterate me={me} />;
+  if (r.current === '/iterate') return <NativeIterate me={me} route={route} />;
   if (r.current === '/outcome') return <NativeOutcome me={me} route={route} />;
-  if (r.current === '/agent') return <NativeAgent me={me} />;
-  if (r.current === '/path') return <NativePath me={me} start={r.arg || undefined} />;
-  if (r.current === '/salary') return <FinPayslip />;
+  if (r.current === '/agent') return <NativeAgent me={me} route={route} />;
+  if (r.current === '/path') return <NativePath me={me} route={route} />;
+  if (r.current === '/salary') return <NativeMine me={me} tab="salary" />;
+  if (r.current === '/thesis-overview') return <NativeThesis />;
   if (r.current === '/apply') return <NativeApply me={me} />;
-  if (r.current === '/paper-post') return <NativePaper me={me} seq={r.arg || undefined} />;
-  if (r.current === '/promotion') return <NativePromotion me={me} />;
+  if (r.current === '/paper-post') return <NativePaper me={me} route={route} />;
+  if (r.current === '/promotion') return <NativePromotion me={me} route={route} />;
   return null;
 }

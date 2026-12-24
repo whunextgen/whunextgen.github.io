@@ -1,23 +1,20 @@
 import { routeHash } from './bridge';
 import { useEffect, useState } from 'react';
-import { rpc, view, useViews, type Me } from './api';
+import { rpc, useViews, type Me } from './api';
 import { ActionDialog, Badge, Empty, Loading } from './ui';
 import { t, tn, LOCALE } from './i18n';
 import { feedbackPage } from './nav';
 
 // 反馈：写下问题或建议，自动记下提交人、时间和所在页面；中台转成 GitHub 议题，转好后通知本人。
 // 改版（12-16）去掉右下角的浮动按钮「遇到问题？」，入口只在头像菜单「反馈」：菜单调 openFeedback()，外壳里的 FeedbackHost 弹出同一个表单，
-// 原来的功能都在：记下当时所在的页面和页名（并成一项的栏记原来的地址）、列出本人最近的反馈和回复、提交后提示议题编号
+// 原来的功能都在：记下当时所在的页面和页名（并成一项的栏记原来的地址）、有到「反馈」页看本人反馈和回复的链接、提交后提示议题编号
 const OPEN = 'zz-feedback';
 export function openFeedback() { window.dispatchEvent(new Event(OPEN)); }
 interface Mine { id: string; seq: number; body: string; created_at: string; issue_number: number | null; issue_url: string | null; mine: boolean; replies?: Reply[] | string | null }
 export function FeedbackHost({ me, title }: { me: Me; title: string }) {
   const [open, setOpen] = useState(false);
   useEffect(() => { const on = () => setOpen(true); window.addEventListener(OPEN, on); return () => window.removeEventListener(OPEN, on); }, []);
-  const [mine, setMine] = useState<Mine[]>([]);
   const [done, setDone] = useState('');
-  const [all, setAll] = useState(false);
-  useEffect(() => { if (open) view('feedback').then((r) => setMine((r as Mine[]).filter((x) => x.mine).sort((a, b) => b.seq - a.seq))).catch(() => setMine([])); }, [open]);
   useEffect(() => { if (!done) return; const tv = setTimeout(() => setDone(''), 6000); return () => clearTimeout(tv); }, [done]);
   // 并成一项的页里的栏记原来那一页的地址，反馈照旧分给那一页的负责人（第 5 步，见 nav.ts feedbackPage）
   const page = feedbackPage(routeHash() || '#/');
@@ -26,9 +23,7 @@ export function FeedbackHost({ me, title }: { me: Me; title: string }) {
     {done && <div className="feedback-toast" role="status">{done}</div>}
     {open && <ActionDialog title={t('反馈问题或建议')} submitLabel={t('提交')}
       hint={<>{tn('自动记下：提交人 {name} · {now} · 页面「{title}」（{page}）。提交后转成 GitHub 议题，转好后正则通知你。', { name: me.name, now, title, page })}
-        {mine.length > 0 && <span style={{ display: 'block', marginTop: 8 }}>{tn('我的反馈（{length} 条）：', { length: mine.length })}{(all ? mine : mine.slice(0, 5)).map((f) => <span key={f.id} style={{ display: 'block' }}>{tn('第 {seq} 号 · {0}{1} ·', { seq: f.seq, 0: f.body.slice(0, 30), 1: f.body.length > 30 ? '…' : '' })} {f.issue_url ? <a href={f.issue_url} target="_blank" rel="noreferrer">{t('议题 #')}{f.issue_number}</a> : t('待转议题')}{replies(f.replies).length > 0 && <> · <a href="#/feedback" onClick={() => setOpen(false)}>{t('{n} 条回复', { n: replies(f.replies).length })}</a></>}</span>)}
-          <a href="#/feedback" onClick={() => setOpen(false)} style={{ display: 'block', marginTop: 4 }}>{t('在「反馈」页查看全部反馈与回复')}</a>
-          {mine.length > 5 && <button type="button" className="sm ghost" onClick={() => setAll(!all)}>{all ? t('只看最近 5 条') : t('显示全部 {length} 条', { length: mine.length })}</button>}</span>}</>}
+        {' '}<a href="#/feedback" onClick={() => setOpen(false)}>{t('看我的反馈与回复')}</a></>}
       fields={[{ name: 'body', label: t('遇到什么问题，或有什么建议（越具体越好：做了什么、看到什么、期望什么）'), type: 'area' }]}
       onSubmit={(v) => rpc('submit_feedback', { body: v.body, page, title }).then((seq) => setDone(t('已提交第 {seq} 号反馈，转成 GitHub 议题后会通知你', { seq })))}
       onClose={() => setOpen(false)} />}

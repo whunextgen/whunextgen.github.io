@@ -156,7 +156,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const [liveKind, setLiveKind] = useState<string | null>(null);
   useEffect(() => { const f = (e: Event) => setLiveKind(String((e as CustomEvent).detail ?? '')); window.addEventListener('live-kind', f); return () => window.removeEventListener('live-kind', f); }, []);
   // 换页：回到页首（研究单元主页、成果里换一项不算换页，由页面自己处理）
-  const pageKey = route.replace(/^(\/unit\/[^/?]+|\/outcome|\/decide|\/(?:people|recruit)\/[^/?]+)(\/.*)?$/, '$1');
+  const pageKey = route.replace(/^(\/(?:unit|topic|people|recruit)\/[^/?]+|\/(?:outcome|decide|tasks|iterate|paper-post|promotion|agent|path|mine|feedback|token))([/?].*)?$/, '$1');
   useEffect(() => { window.scrollTo(0, 0); }, [pageKey]);
 
   const moved = useMoved(route, me, inTopic);

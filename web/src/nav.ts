@@ -265,7 +265,7 @@ export function sideOwner(current: string, items: SideItem[]): { top: SideKey | 
   return { top: null, child: null };
 }
 
-// 头像菜单里的页（本人的事）：我的、成长主线、账号、工资条、智能体接入、反馈、使用指南。「我的」在手机上是表单，不跳页
+// 头像菜单里的页（本人的事）：我的、成长主线、账号、工资条、智能体接入、反馈、使用指南。「我的」手机和网页同一个地址
 export function menuPages(me: NavMe): Page[] {
   const s = navSees(me, false);
   return keep(['/mine', t('我的')], ['/path', t('成长主线')], ['/account', t('账号')], !s.salaryRead && !!me.has_salary && ['/salary', t('工资条')], ['/feedback', t('反馈')], ['/guide', t('使用指南')]);

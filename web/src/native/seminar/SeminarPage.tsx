@@ -48,7 +48,6 @@ export function NativeSeminar({ code }: { code: string }) {
               { head: t('状态'), cell: (x) => <StatusBadge tone={PITCH[x.status][0]}>{PITCH[x.status][1]}</StatusBadge> },
               { head: t('新记质疑'), right: true, cell: (x) => x.new_queries },
               { head: t('再次提出'), right: true, cell: (x) => x.again_queries },
-              { head: t('已回应'), right: true, cell: (x) => x.resolved },
               { head: '', cell: (x) => x.status === 'accepted' && <Button size="sm" variant="outline" onClick={() => query(x)}><MessageSquarePlus />{t('写质疑')}</Button> },
             ]} />
           </section>

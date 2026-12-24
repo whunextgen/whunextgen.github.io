@@ -240,8 +240,8 @@ assert.deepEqual(hrefs, [
   "Plan.tsx: year, '04'",
   "Project.tsx: year, run ? '07' : y.stage === 'declare' ? '02' : '04', `p=${r.id}`",
   "Review.tsx: n.year, '08'",                                     // 复盘的年度切换在 08
-  "TopicPage.tsx: year, run ? '07' : y.stage === 'declare' ? '02' : '04', `p=${r.id}`",   // 课题页的原生版（native/topic）与 Project.tsx 同一条
   "nav.ts: year, '03'",                                           // 中心助理的旧 #/plan 到 03 评定
+  "panes.tsx: year, run ? '07' : y.stage === 'declare' ? '02' : '04', `p=${r.id}`",   // 课题页的原生版（native/topic/panes.tsx）与 Project.tsx 同一条
 ], 'web/src 里带步号的年度预算链接都用新编号'); n++;
 // 首页待办在库里算（0342 todo_t1_home 等 todo_src_* → my_todo_all → api.my_todo），首页不再拼年度预算链接。
 // 用库里的虚构数据把会出年度预算待办的情形都摆出来，看各人待办里带步号的链接：提高上限、调剂审批在 07 执行，待核算、驳回行调整在 04 核算，申报进度在 02 申档

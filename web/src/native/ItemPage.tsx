@@ -9,7 +9,6 @@ import { t } from '../i18n';
 import { Legacy } from '@/components/legacy';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Empty, PageHeader } from './kit';
-import { NativeTasks } from './tasks/TasksPage';
 import { NativeAsk, NativePetty, NativeRequests } from './requests/RequestsPage';
 
 // 已改写的栏：`项/栏` → 原生页面
@@ -18,12 +17,11 @@ function nativeBody(item: Item, tab: string, arg: string, me: Me): ReactNode | n
     case 'requests/': return <NativeRequests me={me} start={arg} />;
     case 'requests/petty': return <NativePetty me={me} />;
     case 'requests/ask': return <NativeAsk me={me} />;
-    case 'tasks/': return <NativeTasks me={me} />;
   }
   return null;
 }
 const DEFAULT = '__default';   // 默认栏（地址里不写）；不能用 main，任务一项里有「主线」栏叫 main
-export const NATIVE_TABS = new Set(['requests/', 'requests/petty', 'requests/ask', 'tasks/']);
+export const NATIVE_TABS = new Set(['requests/', 'requests/petty', 'requests/ask']);
 
 export function NativeItemPage({ me, inTopic, item, tab: tab0, arg }: { me: Me; inTopic: boolean; item: Item; tab: string; arg: string }) {
   const tabs = itemTabs(item, me, inTopic, tab0);
