@@ -72,7 +72,7 @@ function Progress({ prog: p, bw, stall, pitches, cur, onReport }: DraftData & { 
       <span className={cn('min-w-0 flex-1', x.on === null && 'text-muted-foreground')}>{x.label}{x.sub && <span className="block text-small text-muted-foreground">{x.sub}</span>}</span>
       <span className="shrink-0 text-right text-sub text-muted-foreground tabular-nums">{x.right}</span>
     </GroupRow>)}</Group>
-    {(stall !== 'active' || !p.ok) && <p className="mt-1.5 px-1 text-small text-muted-foreground">{stall !== 'active' ? t('已停滞，本期都做到即恢复。') : t('都做到才算本期有推进。')}</p>}
+    {(stall !== 'active' || !p.ok) && <p className="mt-1.5 px-1 text-small text-muted-foreground">{stall === 'terminate' ? t('连续停滞已满规定期数，已送中心负责人决定是否终止；本期都做到即撤下。') : stall === 'stalled' ? t('本期停滞，不带到下一期。') : t('都做到才算本期有推进。')}</p>}
   </section>;
 }
 

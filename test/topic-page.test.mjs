@@ -30,6 +30,8 @@ const apiMock = {
   rpc: () => Promise.resolve(null),
   subjectsOf: () => [], prefetch: () => {}, view: () => Promise.resolve([]), list: (v) => (Array.isArray(v) ? v : []),
   ApiError: class extends Error {}, personLabel: (x) => String(x?.name ?? x ?? ''),
+  // 新前端用 react-query 的 queryClient 订阅缓存变化（api.ts）；测试里只需一个什么都不做的替身
+  queryClient: { getQueryCache: () => ({ subscribe: () => () => {}, findAll: () => [] }), invalidateQueries: () => Promise.resolve() },
 };
 const cache = new Map();
 function load(file) {
@@ -102,7 +104,7 @@ const BASE = {
   budget_alloc: [{ id: 'al1', line_id: L1, card_id: 'card1', card_name: '虚构经费卡一号', card_no: 'K-001', amount: '190000' }],
   topic_unit_exec: [{ topic_id: T1, year: 2026, unit_id: U1, n: 2, used: '60000', actual: '60000', committed: '0', coin: '0' }, { topic_id: T1, year: 2026, unit_id: null, n: 3, used: '150000', actual: '100000', committed: '50000', coin: '0' }],
   research_unit: [runit(U1, '虚构研究单元', { snapshot_in: true, biweekly_in: true, milestone_kind: 'submit', milestone_on: '2026-11-01', milestone_venue: 'DEMO-VENUE' }), runit('u2', '虚构停滞单元', { biweekly_missed: 2 })],
-  project_tag: [], unit_status: [], request: [], resource_request: [], unit_apply: [], coin_quarter: [], budget_coin_exchange: [], project_member: [], people_pick: [], person_pick: [], unit_share: [], project_asset: [], project_allocation: [],
+  project_tag: [], unit_status: [{ project_id: 'u2', status: 'stalled' }],   // 停滞按 unit_progress.stall / unit_status 判断（0637、0642） request: [], resource_request: [], unit_apply: [], coin_quarter: [], budget_coin_exchange: [], project_member: [], people_pick: [], person_pick: [], unit_share: [], project_asset: [], project_allocation: [],
   topic_issue: [{ year: 2026, project_id: T1, code: 'DEMO-T1', name: '虚构课题甲', status: 'submitted', issued_at: '2026-03-01', issued_by_name: '虚构财务', issue_note: null, fixed: '380000', allocated: '380000', can_issue: false, can_unissue: false }],
 };
 FIX = BASE;
@@ -133,7 +135,9 @@ assert.ok(sp.includes('id="sec-spend"') && sp.includes('提交支出申请') && 
 const un = topic(ME.课题负责人, T1, 'units');
 assert.ok(un.includes('id="sec-units"') && un.includes(`href="#/unit/${U1}"`) && un.includes('在招募') && un.includes('href="#/research/apply/new"') && un.includes('>申请研究单元<'), '研究单元：列表、主页链接、在招募、申请研究单元'); n++;
 const pe = topic(ME.课题负责人, T1, 'people');
-for (const s of ['id="sec-members"', 'id="sec-assets"', '直属成员', '设备', '>新增成员<']) { assert.ok(pe.includes(s), `成员有「${s}」`); n++; }
+for (const s of ['id="sec-members"', 'id="sec-assets"', '直属成员', '设备']) { assert.ok(pe.includes(s), `成员有「${s}」`); n++; }
+// 人只经研究单元进入课题（12-17）：课题页的成员一栏不再直接加人
+assert.ok(!pe.includes('>新增成员<'), '课题页不直接加成员，加人走研究单元'); n++;
 // 课题链接都由 topicHref 生成
 assert.equal(nav.topicHref(T1), `#/topic/${T1}`); n++;
 assert.equal(nav.topicHref(T1, 'overview', 2026), `#/topic/${T1}/2026`); n++;

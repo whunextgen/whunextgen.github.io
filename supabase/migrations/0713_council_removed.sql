@@ -227,7 +227,7 @@ begin
   select * into u from project where id = p_unit;
   select * into par from project where id = u.parent_id;
   perform center_submit('project_end', p_unit, null, format('终止研究单元「%s」', u.name),
-    format(E'研究单元「%s」（%s）停滞后又满两期仍未恢复「有推进」，按规定应予终止。\n所挂课题：%s\n负责人：%s\n\n同意即停用研究单元；成员可以加入其他研究单元，或重新申请。决定前恢复的，这一项自动撤下。',
+    format(E'研究单元「%s」（%s）连续几期没有达到「有推进」，已满规定期数，按规定应予终止。\n所挂课题：%s\n负责人：%s\n\n同意即停用研究单元；成员可以加入其他研究单元，或重新申请。决定前恢复的，这一项自动撤下。',
       u.name, u.code, coalesce(par.name, '—'), coalesce((select name from app_user where id = u.owner_id), '—')), coalesce(u.owner_id, par.owner_id), 'stall');
 end $$;
 create or replace function trg_stall_resume() returns trigger language plpgsql security definer set search_path = public as $$
@@ -240,7 +240,8 @@ select pg_temp.fn_sub('unit_stall_tick()', '  perform unit_task_sweep(null);', '
     if unit_stall(r.id) = ''active'' then perform center_close(''project_end'', r.id, null, ''withdrawn'', ''研究单元已恢复有推进'', ''stall''); end if;
   end loop;
   perform unit_task_sweep(null);');
-select pg_temp.fn_sub('unit_stall_tick()', '，已转为停滞，负责人须到联席会议说明''', '，已转为停滞，本期做齐即恢复''');
+select pg_temp.fn_sub('unit_stall_tick()', '，已转为停滞，负责人须到联席会议说明''', '，已转为停滞，不带到下一期''');
+select pg_temp.fn_sub('unit_stall_tick()', '这一期记为停滞，负责人须到联席会议说明。', '这一期记为停滞。');
 select pg_temp.fn_sub('unit_stall_tick()', '按规定应予终止，由联席会议办理', '按规定应予终止，已送中心负责人决定');
 
 -- 免去岗位：编号仍记在原来的 motion_id 列，现在指 center_decision
@@ -552,7 +553,7 @@ select pg_temp.view_drop('todo_src_t1_daily', array['''motion_vote''::text', '''
 select pg_temp.view_drop('todo_src_t1_wait', array['决议已生效，待执行', '联席会议已推荐，待决定是否接收', '号议题「%s」已生效，待决定']);
 select pg_temp.view_drop('todo_src_r_tier', array['''tier_decide''::text']);
 select pg_temp.view_sub('todo_src_r_unit', '本期把三项做齐，或在联席会议说明', '已送中心负责人决定，决定前恢复的自动撤下');
-select pg_temp.view_sub('todo_src_r_unit', '三项做齐即恢复，并到联席会议说明', '三项做齐即恢复');
+select pg_temp.view_sub('todo_src_r_unit', '本期停滞：请到联席会议说明，下一期', '本期停滞，不带到下一期：下一期');
 select pg_temp.view_sub('todo_src_s_term_goals', '#/council', '#/members');
 do $$ declare d text := rtrim(pg_get_viewdef('todo_src_s_term_goals'::regclass, true), E'; \n'); x text; begin
   -- 已提出退组的不再提示；只提示中心负责人和秘书岗
@@ -642,7 +643,7 @@ select pg_temp.fn_sub('session_link_event(uuid,uuid)', '  -- 联席会议：已�
   end if;
 ', '');
 drop function stall_motions_sync(); drop function council_attach(uuid); drop function council_progress_remind(uuid);
-select pg_temp.fn_sub('group_digest_tick()', '停滞的研究单元负责人须到联席会议说明；应予终止的由联席会议办理。', '停滞的研究单元本期做齐推进即恢复；应予终止的由中心负责人决定。');
+select pg_temp.fn_sub('group_digest_tick()', '停滞的研究单元负责人须到联席会议说明；应予终止的由联席会议办理。', '停滞不带到下一期；应予终止的由中心负责人决定。');
 select pg_temp.fn_sub('s_on_term_goals(object_event)', '按章程可以提议建议退组，已列入你的待办', '可以提出退组，由中心负责人决定，已列入你的待办');
 do $$ declare d text := pg_get_functiondef('s_on_term_goals(object_event)'::regprocedure); a int; b int; begin
   a := position('  if twice then' in d); b := a + position('  end if;' in substr(d, a)) - 1 + length('  end if;');
@@ -671,7 +672,7 @@ update rbac_perm set name = '秘书事务：成果核对、学期考核、纪要
 update rbac_role set note = '秘书岗：成果核对、学期考核、平行投稿报备和纪要' where code = 'assistant';
 delete from rule_param_def where key in ('council_live_from', 'unit_vote_hours', 'motion_exec_days', 'council_roster_follows_rank', 'council_roster_on');
 update rule_param_def set note = replace(note, '联席会议和财务人事会议', '财务人事会议') where key = 'session_notice_hours';
-update rule_param_def set note = '已结束的期里连续几期不满足推进即转为停滞；再过两期仍未恢复的，送中心负责人决定是否终止' where key = 'stall_periods';
+update rule_param_def set note = '连续几期不满足推进即算停滞，每一期单独判断；再连续两期的，送中心负责人决定是否终止' where key = 'stall_periods';
 update rule_param_def set note = '秘书岗的职责同一学期逾期满这么多次，正则提请中心负责人免去岗位（不改身份）' where key = 'duty_post_removal_count';
 update rule_param_def set note = replace(note, '联席会议、研讨会场次', '研讨会场次') where key = 'duty_ahead_days';
 update coin_task_rule set label = replace(label, '（研讨会、讲座、联席会议）', '（研讨会、讲座）') where code = 'attend';

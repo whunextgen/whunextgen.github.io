@@ -69,7 +69,7 @@ const op0 = await one("select id from unit_key_op where project_id=$1 and op='qu
 await call(staff, 'select finish_unit_key_op($1,true,null)', [op0.id]);
 
 // ---------- 一、四个兑换入口都拦 ----------
-const STALL = /研究单元「DEMO-SP-S」已停滞，暂停兑换 GPU 卡时和 API 额度；本期三项推进（双周表、Aldine 提交、专题会讨论）做齐即恢复/;
+const STALL = /研究单元「DEMO-SP-S」已停滞，暂停兑换 GPU 卡时和 API 额度；下一期开始恢复；连续停滞已列终止议题的，须本期三项推进/;
 await raises(STALL, () => call(P, 'select buy_compute($1,5)', [S]), '名义币换卡时');
 await raises(STALL, () => call(P, 'select buy_api_quota($1,5)', [S]), '名义币换 API 额度');
 await raises(STALL, () => call(M, 'select buy_compute_real($1,5)', [S]), '实际币换卡时');
@@ -96,7 +96,7 @@ eq([Number(ops[0].api_quota), ops[0].paused_stalled, Number(ops[0].quota_total),
 eq(ops[0].current_key_id, 'key-demo-s', '调额度单带平台 key 编号');
 const uk = (await call(P, 'select * from api.unit_api_key where project_id=$1', [S]))[0];
 eq([uk.paused_stalled, Number(uk.quota_total), Number(uk.api_quota), uk.paused], [true, 30, 30, false], 'unit_api_key 加列显示暂停与真实累计');
-ok(await said(P, /「DEMO-SP-S」已停滞：GPU 卡时和 API 额度暂停使用.*三项推进（双周表、Aldine 提交、专题会讨论）做齐即自动恢复/), '私信负责人：暂停');
+ok(await said(P, /「DEMO-SP-S」已停滞：GPU 卡时和 API 额度暂停使用.*下一期开始自动恢复/), '私信负责人：暂停');
 
 // 再跑一次不重复：不再登记、不再私信
 const nMsg = (await one('select count(*)::int c from feishu_outbox where user_id=$1', [P])).c;

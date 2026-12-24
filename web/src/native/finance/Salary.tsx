@@ -21,7 +21,8 @@ interface Grade { id: string; track: string; grade: string; label: string; base:
 interface Month { month: string; status: 'draft' | 'submitted' | 'approved' | 'confirmed'; legacy: boolean; note: string | null; people: number; total: string; labor_n?: number; labor_total?: string; labor_pending?: number; created_by_name: string | null; confirmed_by_name: string | null; confirmed_at: string | null;
   submitted_by_name: string | null; submitted_at: string | null; director_by_name: string | null; director_at: string | null; return_note: string | null;
   can_submit: boolean; can_director_decide: boolean; can_confirm_pay: boolean }
-interface Line { id: string; month: string; person_id: string; person_name: string; grade_label: string | null; base: string; amount: string; adjust_note: string | null; campus: 'in' | 'out' | null; status: string; legacy: boolean; mine: boolean; charge_line_id?: string | null; charge_label?: string | null }
+interface Bonus { id: string; reason: string; amount: string }
+interface Line { id: string; month: string; person_id: string; person_name: string; grade_label: string | null; base: string; amount: string; adjust_note: string | null; campus: 'in' | 'out' | null; status: string; legacy: boolean; mine: boolean; charge_line_id?: string | null; charge_label?: string | null; bonus_total?: string; bonuses?: Bonus[] }
 interface P { id: string; name: string; kind: string | null; status: string; pay_grade_id: string | null; grade_label: string | null; base: string | null }
 
 const TRACK: [string, string][] = [['admin', t('行政')], ['research', t('研究')], ['professor', t('教授')]];
@@ -51,14 +52,14 @@ export function FinSalary({ me, arg = '' }: { me: Me; arg?: string }) {
   const activeG = new Set(grades.filter((g) => g.active).map((g) => g.id));
   const people = [...(data?.people ?? [])].sort((a, b) => a.name.localeCompare(b.name, 'zh'));
   const inSheet = new Set(lines.map((l) => l.person_id));
-  const addable = people.filter((p) => !!p.pay_grade_id && activeG.has(p.pay_grade_id) && !inSheet.has(p.id));
+  const addable = people.filter((p) => !inSheet.has(p.id));
   const noGrade = people.filter((p) => !p.pay_grade_id || !activeG.has(p.pay_grade_id));
   const lineOpts: [string, string][] = (data?.llines ?? []).filter((l) => l.live && num(l.rest) > 0).sort((a, b) => a.topic_code.localeCompare(b.topic_code))
     .map((l) => [l.id, t('{0} {1}（剩余 {2}）', { 0: l.topic_code, 1: l.purpose, 2: money(l.rest) })]);
 
   // ---------- 办理（与 pages/Salary.tsx 同一组 rpc） ----------
   const newAct: FinAct = { title: t('新建工资表'), label: t('新建'),
-    hint: noGrade.length ? t('名单由你手动选定。{0} 位人员还没有定职级，在「人员与职级」里定了才能列入。', { 0: noGrade.length }) : t('名单由你手动选定。勾选「沿用上一张工资表的名单」会把上一张里仍在岗、已定职级的人带过来，金额按各人当前职级重新取。'),
+    hint: t('名单由你手动选定。勾选「沿用上一张工资表的名单」会把上一张里仍在岗、已定职级的人带过来，金额按各人当前职级重新取。'),
     fields: [{ name: 'month', label: t('月份'), type: 'month', value: thisMonth() }, { name: 'copy', label: t('沿用上一张工资表的名单'), type: 'check', value: 'true', required: false }],
     run: async (v) => { await rpc('open_salary_month', { month: `${v.month}-01`, copy: v.copy === 'true' }); go(monthHref(v.month)); } };
   const gradeAct = (g?: Grade): FinAct => ({ title: g ? t('修改职级「{label}」', { label: g.label }) : t('新增职级'), label: t('保存'), hint: t('改基本工资只影响以后新加的工资条，已经列入工资表的金额不变。'),
@@ -70,8 +71,8 @@ export function FinSalary({ me, arg = '' }: { me: Me; arg?: string }) {
     run: (v) => rpc('set_person_grade', { person: p.id, grade: v.grade }) });
   const m = cur;
   const acts = !m ? null : {
-    add: { title: t('列入 {0} 工资表', { 0: ym(m.month) }), label: t('列入'), hint: t('可一次勾选多人，金额取各人当前职级的基本工资。只列出已定职级、还没列入本月的人员。'), fields: [
-      { name: 'people', label: t('人员'), type: 'multi', options: addable.map((p) => [p.id, t('{name}（{grade_label}）', { name: p.name, grade_label: p.grade_label })]) }, { name: 'campus', label: t('校内或校外'), options: [['in', t('校内')], ['out', t('校外')]], value: 'in' }],
+    add: { title: t('列入 {0} 工资表', { 0: ym(m.month) }), label: t('列入'), hint: t('可一次勾选多人。基本工资取各人当前职级，没定职级的记 0；奖金在列入后逐项加。没职级又没奖金的，提交前须填大于 0 的实发和原因。'), fields: [
+      { name: 'people', label: t('人员'), type: 'multi', options: addable.map((p) => [p.id, t('{name}（{grade_label}）', { name: p.name, grade_label: p.grade_label ?? t('未定职级') })]) }, { name: 'campus', label: t('校内或校外'), options: [['in', t('校内')], ['out', t('校外')]], value: 'in' }],
       run: async (v) => { const ids = v.people.split(',').filter(Boolean); if (ids.length === 0) throw new Error(t('请至少勾选一人')); try { for (const id of ids) await rpc('add_salary_line', { month: m.month, person: id, campus: v.campus }); } finally { reload(); } } } as FinAct,
     chargeAll: { title: t('全部计入劳务行'), label: t('全部计入'), hint: t('本月还没计入劳务行的工资条，都计入所选的劳务行（如中心公共开支的固定工资行）。合计超出这一行剩余的整批计入不了。'),
       fields: [{ name: 'line', label: t('劳务行'), options: lineOpts }], run: (v) => rpc('charge_salary_month', { month: m.month, line: v.line }) } as FinAct,
@@ -143,7 +144,15 @@ export function FinSalary({ me, arg = '' }: { me: Me; arg?: string }) {
     { name: t('财务岗支出确认'), sub: cur.confirmed_at ? `${when(cur.confirmed_at)} ${cur.confirmed_by_name ?? ''}` : stepState(3) === 'now' ? t('现在') : t('确认后锁定'), state: stepState(3) },
     { name: t('本人看到工资条'), sub: cur.status === 'confirmed' ? t('已私信') : t('头像菜单'), state: stepState(4) },
   ] : [];
+  // 奖金（0696）：可设多项，每项写原因和金额；计入劳务行以后不能再改
+  const bonusAct = (l: Line, b?: Bonus): FinAct => ({ title: b ? t('改奖金：{person_name}', { person_name: l.person_name }) : t('加奖金：{person_name}', { person_name: l.person_name }), label: b ? t('保存') : t('添加'),
+    hint: t('基本工资 {0} 元，已有奖金 {1} 元。实发为两者合计。', { 0: money(l.base), 1: money(l.bonus_total ?? 0) }),
+    fields: [{ name: 'reason', label: t('奖金原因'), type: 'area', value: b?.reason ?? '' }, { name: 'amount', label: t('奖金金额（元）'), type: 'number', value: b?.amount ?? '' }],
+    run: (v) => (b ? rpc('set_salary_bonus', { id: b.id, reason: v.reason, amount: Number(v.amount) }) : rpc('add_salary_bonus', { line: l.id, reason: v.reason, amount: Number(v.amount) })) });
   const rowMenu = (l: Line) => <MenuButton label={t('办理')} acts={[
+    { label: t('加奖金'), sub: l.charge_line_id ? t('已计入劳务行，先选「不计入」') : undefined, disabled: !!l.charge_line_id, onClick: () => setAct(bonusAct(l)) },
+    ...(l.bonuses ?? []).flatMap((b) => [{ label: t('改奖金：{0}', { 0: b.reason }), disabled: !!l.charge_line_id, onClick: () => setAct(bonusAct(l, b)) },
+      { label: t('删奖金：{0}', { 0: b.reason }), disabled: !!l.charge_line_id, onClick: () => setAct({ title: t('删除奖金：{0}', { 0: b.reason }), question: t('删除{0}的这项奖金？', { 0: l.person_name }), label: t('删除'), danger: true, fields: [], run: () => rpc('remove_salary_bonus', { id: b.id }) }) }]),
     { label: t('改金额'), onClick: () => setAct({ title: t('改 {person_name} 的实发', { person_name: l.person_name }), label: t('保存'), hint: t('基本工资 {0} 元。与基本工资不同的须写原因；填回基本工资即清掉原因。', { 0: money(l.base) }), fields: [
       { name: 'amount', label: t('实发（元）'), type: 'number', value: l.amount }, { name: 'note', label: t('原因'), type: 'area', value: l.adjust_note ?? '', required: false }],
       run: (v) => rpc('set_salary_amount', { line: l.id, amount: Number(v.amount), note: v.note || null }) }) },
@@ -157,6 +166,7 @@ export function FinSalary({ me, arg = '' }: { me: Me; arg?: string }) {
   const lineCols: Col<Line>[] = [
     { key: 'name', label: t('姓名'), main: true, cell: (l) => <>{l.person_name}{l.adjust_note && <span className="block text-small text-muted-foreground">{l.adjust_note}</span>}</>, sort: (l) => l.person_name },
     { key: 'grade', label: t('职级'), cell: (l) => l.grade_label ?? '—', sort: (l) => l.grade_label }, { key: 'base', label: t('基本工资'), right: true, cell: (l) => short(l.base), sort: (l) => num(l.base) },
+    { key: 'bonus', label: t('奖金'), right: true, cell: (l) => ((l.bonuses ?? []).length ? <>{short(l.bonus_total ?? 0)}<span className="block text-small">{l.bonuses!.map((b) => b.reason).join(t('、'))}</span></> : '—'), sort: (l) => num(l.bonus_total ?? 0) },
     { key: 'labor', label: t('劳务（课题）'), right: true, wide: true, cell: laborCell, sort: (l) => laborSum(l.person_id) }, { key: 'pay', label: t('实发'), right: true, cell: (l) => <span className="text-foreground">{short(payOf(l))}</span>, sort: payOf },
     ...(draft ? [{ key: 'do', label: '', right: true, cell: rowMenu }] : []),
   ];
@@ -171,7 +181,7 @@ export function FinSalary({ me, arg = '' }: { me: Me; arg?: string }) {
   </>;
   const gradeText = (p: P) => `${p.grade_label ?? t('未定职级')}${p.pay_grade_id && !activeG.has(p.pay_grade_id) ? t('（职级已停用）') : ''}`;
   const peoplePage = <>
-    <ObjTitle title={t('人员与职级')} back={back} sub={noGrade.length ? t('{0} 位还没有定职级或职级已停用，定了职级才能列入工资表。', { 0: noGrade.length }) : t('在岗和非编的人员档案都列在这里，定了职级才能列入工资表。')} />
+    <ObjTitle title={t('人员与职级')} back={back} sub={noGrade.length ? t('{0} 位还没有定职级或职级已停用，列入工资表时基本工资记 0。', { 0: noGrade.length }) : t('在岗和非编的人员档案都列在这里。')} />
     {people.length === 0 ? <Blank action={<Btn href="#/people">{t('去人员档案')}</Btn>}>{t('没有在岗或非编的人员档案。')}</Blank> : <DataTable label={t('人员与职级')} rows={people} id={(p) => p.id} cols={[
       { key: 'name', label: t('姓名'), main: true, cell: (p) => p.name, sort: (p) => p.name }, { key: 'grade', label: t('职级'), cell: gradeText, sort: (p) => p.grade_label },
       { key: 'base', label: t('基本工资'), right: true, cell: (p) => (p.base == null ? '—' : money(p.base)), sort: (p) => (p.base == null ? null : num(p.base)) },
@@ -185,7 +195,7 @@ export function FinSalary({ me, arg = '' }: { me: Me; arg?: string }) {
           cur.legacy ? t('自飞书「工资绩效表」导入，金额为当时实发') : '', cur.return_note ? t('退回原因：{0}', { 0: cur.return_note }) : '', cur.note ?? ''].filter(Boolean).join(' · ')} />
       {mobile ? <Timeline className="mb-5 px-1" items={steps.slice(0, 3).map((s) => ({ label: s.name, at: s.sub, state: s.state }))} /> : <StepStrip className="mb-5" label={t('工资表三步')} steps={steps} />}
       <SectionHead note={t('{0} 人', { 0: lines.length })} actions={draft && addable.length === 0 && noGrade.length > 0 ? <Btn href="#/staff/salary/people">{t('{0} 位还没定职级', { 0: noGrade.length })}</Btn> : undefined}>{t('名单')}</SectionHead>
-      {lines.length === 0 ? <Blank action={draft ? addable.length ? <Btn onClick={() => setAct(acts!.add)}>{t('加人')}</Btn> : <Btn href="#/staff/salary/people">{t('先定职级')}</Btn> : undefined}>{t('这张工资表还没有人。')}</Blank> : <>
+      {lines.length === 0 ? <Blank action={draft ? addable.length ? <Btn onClick={() => setAct(acts!.add)}>{t('加人')}</Btn> : <Btn href="#/people">{t('去人员档案')}</Btn> : undefined}>{t('这张工资表还没有人。')}</Blank> : <>
         <DataTable label={t('名单')} rows={lines} id={(l) => l.id} cols={lineCols} initial={['base', 'desc']}
           phoneRow={(l) => <div className="flex min-h-14 items-center gap-3 px-3.5 py-2.5"><span className="min-w-0 flex-1"><span className="block text-body">{l.person_name}</span><span className="block text-small text-muted-foreground">{l.grade_label ?? '—'}{laborSum(l.person_id) ? t(' · 含劳务 {0}', { 0: short(laborSum(l.person_id)) }) : ''}{l.adjust_note && ` · ${l.adjust_note}`}</span></span><span className="shrink-0 tabular-nums">{short(payOf(l))}</span>{draft && rowMenu(l)}</div>} />
         <p className="mt-2 px-1 text-small text-muted-foreground tabular-nums">{t('合计：基本工资 {0}，劳务 {1}，实发 {2}', { 0: short(total.base), 1: short(total.labor), 2: short(total.pay) })}</p></>}
@@ -222,7 +232,8 @@ export function FinPayslip() {
   const slip = (l: Line) => (
     <Group>
       <GroupRow><span className="flex-1">{t('基本工资')}</span><span className="text-muted-foreground">{l.grade_label ?? ''}</span><span className="w-28 text-right tabular-nums">{money(l.base)}</span></GroupRow>
-      {num(l.amount) !== num(l.base) && <GroupRow><span className="flex-1">{t('调整')}</span><span className="min-w-0 truncate text-muted-foreground">{l.adjust_note ?? ''}</span><span className="w-28 text-right tabular-nums">{money(num(l.amount) - num(l.base))}</span></GroupRow>}
+      {(l.bonuses ?? []).map((b) => <GroupRow key={b.id}><span className="flex-1">{t('奖金')}</span><span className="min-w-0 truncate text-muted-foreground">{b.reason}</span><span className="w-28 text-right tabular-nums">{money(b.amount)}</span></GroupRow>)}
+      {num(l.amount) !== num(l.base) + num(l.bonus_total ?? 0) && <GroupRow><span className="flex-1">{t('调整')}</span><span className="min-w-0 truncate text-muted-foreground">{l.adjust_note ?? ''}</span><span className="w-28 text-right tabular-nums">{money(num(l.amount) - num(l.base) - num(l.bonus_total ?? 0))}</span></GroupRow>}
       <GroupRow className="font-semibold"><span className="flex-1">{t('实发')}</span><span className="w-28 text-right tabular-nums">{money(l.amount)}</span></GroupRow>
     </Group>
   );

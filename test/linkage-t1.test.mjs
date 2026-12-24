@@ -74,6 +74,11 @@ eq((await call(B, 'select event from api.object_events where obj_kind=$1 and obj
 eq((await call(B, 'select count(*)::int c from api.object_events where obj_kind=$1 and event=$2', ['person', 'rank_changed']))[0].c, 0, '别人的档案动态看不到');
 eq((await call(A, 'select count(*)::int c from api.object_events where obj_kind=$1 and event=$2', ['person', 'rank_changed']))[0].c, 1, '本人看得到');
 eq((await call(H, 'select count(*)::int c from api.object_events where obj_kind=$1 and event=$2', ['person', 'rank_changed']))[0].c, 1, '人事岗看得到');
+// 0695：没有列明的对象默认不给成员看（币、招聘、离开、授权、工资等）；中心负责人照看
+const HIDDEN = ['coin_task_award', 'coin', 'unit_coin', 'outcome', 'hr_exit', 'hr_application', 'hr_talent', 'rbac_grant', 'salary_month', 'payroll_sheet', 'expense_request', 'trial', 'api_token', 'some_new_kind'];
+for (const k of HIDDEN) await q("select emit_event($1, $2, 'probe_0695', null, null, '{\"amount\":1}')", [k, unit]);
+eq((await call(B, "select obj_kind from api.object_events where event='probe_0695'")).length, 0, '成员看不到没有列明的对象动态');
+eq((await call(D, "select obj_kind from api.object_events where event='probe_0695'")).length, HIDDEN.length, '中心负责人看得到');
 
 // ---------- 二、统一待办 ----------
 await q("insert into task(title,assignee,created_by) values('虚构任务',$1,$2)", [B, A]);
