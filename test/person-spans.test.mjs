@@ -1,4 +1,4 @@
-// 人员在中心的各段（0725、0726）：学校身份、参与方式、聘期、层级各记起止日期，不重叠、不直接改、更正留原来的，按日期查得到当时。
+// 人员在中心的各段（0725、0726）：学校身份、参与方式、聘期、级别各记起止日期，不重叠、不直接改、更正留原来的，按日期查得到当时。
 // 只用虚构人员和虚构数据
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -91,24 +91,24 @@ const before = await one('select (select count(*) from person_school)::int a, (s
 await run(db, files.filter((f) => f >= '0725'));
 eq(await one('select (select count(*) from person_school)::int a, (select count(*) from person_mode)::int b, (select count(*) from person_rank)::int c'), before, '再跑一遍不添不减');
 
-// ---------- 八、跟着状态和层级走 ----------
+// ---------- 八、跟着状态和级别走 ----------
 const spans = async (p, part) => (await q(`select ${part === 'rank' ? 'rank' : part === 'term' ? 'roster' : part === 'mode' ? 'mode' : 'role'} v, to_char(start_on,'YYYY-MM-DD') f, to_char(end_on,'YYYY-MM-DD') t from person_${part} where person_id=$1 and voided_at is null order by start_on nulls first`, [p])).map((x) => [x.v, x.f, x.t]);
 const day = async (d, fn) => { await q("select set_config('app.today',$1,false)", [d]); try { return await fn(); } finally { await q("select set_config('app.today',$1,false)", [TODAY]); } };
 eq([await spans(B, 'rank'), await spans(B, 'term'), await spans(B, 'school')], [[['intern', '2026-09-01', null]], [['on', '2026-09-01', null]], [['phd', '2026-09-01', null]]], '在岗时自动开段');
 await as(boss, "select set_rank($1,'assistant','考核通过')", [B], '2027-01-10');
 await as(hr, 'select set_person_offroll($1,true)', [B], '2027-02-01');
-eq([await spans(B, 'rank'), await spans(B, 'term')], [[['intern', '2026-09-01', '2027-01-09'], ['assistant', '2027-01-10', null]], [['on', '2026-09-01', '2027-01-31'], ['off', '2027-02-01', null]]], '认定层级、标非编各换一段');
+eq([await spans(B, 'rank'), await spans(B, 'term')], [[['intern', '2026-09-01', '2027-01-09'], ['assistant', '2027-01-10', null]], [['on', '2026-09-01', '2027-01-31'], ['off', '2027-02-01', null]]], '认定级别、标非编各换一段');
 eq((await at(B, '2027-01-09')).rank, 'intern'); eq((await at(B, '2027-01-10')).rank, 'assistant');
 const BR = (await one('select id from person_rank where person_id=$1 and voided_at is null order by start_on limit 1', [B])).id;
 await no(/中心负责人/, hr, FIX, ['rank', BR, { start_on: '2026-09-02' }, 'x']);
-await no(/认定层级/, boss, FIX, ['rank', (await one('select id from person_rank where person_id=$1 and voided_at is null and end_on is null', [B])).id, { rank: 'pi' }, 'x']);
+await no(/认定级别/, boss, FIX, ['rank', (await one('select id from person_rank where person_id=$1 and voided_at is null and end_on is null', [B])).id, { rank: 'pi' }, 'x']);
 await as(boss, FIX, ['rank', BR, { start_on: '2026-09-02' }, '到岗晚一天']); eq((await spans(B, 'rank'))[0], ['intern', '2026-09-02', '2027-01-09']);
-// 离开写止日；恢复在岗重开，层级聘期从恢复那天起
+// 离开写止日；恢复在岗重开，级别聘期从恢复那天起
 await day('2027-03-01', () => q("select person_move($1,'left','leave','测试')", [B]));
 eq((await one('select count(*)::int c from api.person_span where person_id=$1 and part in ($2,$3,$4,$5) and end_on is null', [B, 'school', 'mode', 'term', 'rank'])).c, 0);
 await as(hr, "select restore_person($1,'回来了')", [B], '2027-03-10');
 eq([(await spans(B, 'rank')).slice(-2), (await spans(B, 'term')).slice(-1)], [[['assistant', '2027-01-10', '2027-03-01'], ['assistant', '2027-03-10', null]], [['on', '2027-03-10', null]]]);
-eq((await at(B, '2027-03-05')).rank, null, '离开的那几天没有层级');
+eq((await at(B, '2027-03-05')).rank, null, '离开的那几天没有级别');
 
 // ---------- 九、登记 ----------
 const R = (await as(hr, 'select person_register($1) id', [{ name: '戊同学', joined_on: '2027-01-05', org: '武汉大学', dept: '某学院', role: 'master', mentor: '某导师', mode: 'online', city: '上海', load: 'part' }]))[0].id;
@@ -132,6 +132,10 @@ eq([(await card(hr, R)).now.city, (await card(hr, R)).assets, (await card(hr, R)
 eq((await as(hr, 'select people_actions($1,$2) r', ['person', R]))[0].r.actions.filter((x) => /^person_/.test(x.action)).map((x) => [x.action, x.ok]), [['person_school_set', true], ['person_mode_set', true], ['person_term_set', true], ['person_span_fix', true]]);
 eq((await as(b, 'select people_actions($1,$2) r', ['person', B]))[0].r.actions.filter((x) => /^person_/.test(x.action)).some((x) => x.ok), false);
 
+// 本校写法、城市时区在设置里改
+await as(boss, "select set_rule_param('home_org',$1)", [JSON.stringify(['武汉大学', '本校'])]); eq((await one("select campus_of('本校') a, campus_of('WHU') b")), { a: 'in', b: 'out' });
+await no(/至少写一项/, boss, "select set_rule_param('home_org','[]')"); await no(/没有「Mars\/X」/, boss, "select set_rule_param('city_tz',$1)", [JSON.stringify({ 某地: 'Mars/X' })]); await no(/权限|无权|不能/, b, "select set_rule_param('home_org','[\"x\"]')");
+
 // ---------- 十一、提醒财务 ----------
 const pc = async () => (await one('select count(*)::int c from payroll_check')).c, box = async () => (await one('select count(*)::int c from feishu_outbox')).c, tk = async () => (await one('select count(*)::int c from task')).c;
 const many = []; for (let i = 0; i < 75; i++) many.push((await one("insert into person(name,status,rank,kind,joined_on) values($1,'active','intern',$2,null) returning id", [`某人${i}`, i % 3 === 0 ? 'ri' : i % 3 === 1 ? 'ra' : 'master'])).id);
@@ -151,7 +155,7 @@ for (const [p, f, t, d] of [[P1, 'intern', 'assistant', '2026-07-01'], [P1, 'ass
 const cnt = async () => o1('select (select count(*) from payroll_check)::int p, (select count(*) from feishu_outbox)::int f, (select count(*) from task)::int t, (select count(*) from object_event)::int e, (select md5(string_agg(to_jsonb(x)::text, chr(10) order by x.id)) from (select id,kind,status,rank,school,mentor,work_mode,joined_on from person) x) h');
 const c1 = await cnt(); await run(old, files.filter((f) => f.startsWith('0725') || f.startsWith('0726'))); eq(await cnt(), c1, '迁入前后提醒、消息、任务、事件条数一致，档案原样');
 const oat = async (p, d) => (await old.query('select * from person_at($1,$2)', [p, d])).rows[0];
-eq([(await oat(P1, '2026-06-30')).rank, (await oat(P1, '2026-07-01')).rank, (await oat(P1, TODAY)).rank, (await oat(P1, '2026-04-30')).rank, (await oat(P1, TODAY)).campus], ['intern', 'assistant', 'researcher', null, 'in'], '层级按认定经过还原');
+eq([(await oat(P1, '2026-06-30')).rank, (await oat(P1, '2026-07-01')).rank, (await oat(P1, TODAY)).rank, (await oat(P1, '2026-04-30')).rank, (await oat(P1, TODAY)).campus], ['intern', 'assistant', 'researcher', null, 'in'], '级别按认定经过还原');
 eq([(await oat(P2, TODAY)).role, (await oat(P2, '2020-01-01')).rank, (await oat(P2, TODAY)).mode, (await oat(P2, TODAY)).campus], [null, 'intern', null, null], '研究助理不带学校身份；起始不详；参与方式和校内外不猜');
 eq([(await oat(P3, TODAY)).visiting, (await oat(P3, TODAY)).roster, (await oat(P4, '2026-06-30')).role, (await oat(P4, '2026-07-01')).role, (await oat(P5, '2026-06-01')).rank], [true, 'off', 'master', null, 'pi'], '经过对不上现在的，只记现在这一级');
 const sz = async () => o1('select (select count(*) from person_school)::int a, (select count(*) from person_mode)::int b, (select count(*) from person_term)::int c, (select count(*) from person_rank)::int d');

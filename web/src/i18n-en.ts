@@ -10484,4 +10484,9 @@ export const EN: Record<string, string> = {
   "校内外不用勾选：按那个月最后一天的学校身份带出，当月离开的按离开那天。还没有登记单位的显示「待补」，点它手选，只对这一行有效。过去月份不改。": "On or off campus is filled in from the person's affiliation on the last day of that month, or on the day they left if they left that month. People with no affiliation on record show “Missing”: click it to choose, for that row only. Past months are not changed.",
   "下达给哪些人": "Assign to",
   "学校身份与账号": "University role and account",
+  // 线 1：人员各段的底座
+  "本校的写法": "Names of the home university",
+  "城市和时区": "Cities and time zones",
+  "所在单位和其中一种写法对得上的算校内，填了别的算校外，没填的不算。一行一种写法": "An affiliation matching any of these counts as on-campus; any other counts as off-campus; blank counts as neither. One per line",
+  "约 1v1 时按常驻城市写出当地时间；这里没有的城市只写北京时间。一行一个：城市，空格，时区": "Local times for 1v1s follow the home city; cities not listed show Beijing time only. One per line: city, space, time zone",
 };

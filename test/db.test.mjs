@@ -2343,7 +2343,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await as(U.fin, D);
   const pw = await val(save14, [...rec(null, '线上甲', 'ra', 'active'), null, 'online']);
   ok((await one(`select work_mode from api.person where id = $1`, [pw])).work_mode === 'online', '新建档案可登记工作方式为线上');
-  await raises('工作方式只能是线上或线下', /工作方式仅限线上或线下/, save14, [...rec(null, '线上乙', 'ri', 'active'), null, '混合']);
+  await raises('工作方式只能是线上或线下', /参与方式仅限线上、线下/, save14, [...rec(null, '线上乙', 'ri', 'active'), null, '混合']);
   await q(save14, [...rec(pw, '线上甲', 'ra', 'active'), null, 'offline']);
   ok((await one(`select work_mode from api.person where id = $1`, [pw])).work_mode === 'offline', '工作方式可改为线下');
   await q(save14, [...rec(pw, '线上甲', 'ra', 'active'), null, null]);
