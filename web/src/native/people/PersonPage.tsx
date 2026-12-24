@@ -70,7 +70,7 @@ export function NativePerson({ me, id, pane: pane0 }: { me: Me; id: string; pane
     x(can('restore_person'), { label: t('恢复在岗'), onClick: () => setAct(restoreAct(p)) })].filter(Boolean) as MenuAct[];
   const items: PaneItem[] = [
     ...(mobile ? [{ key: 'spans', label: TITLES.spans, sub: spans && t('{n} 段', { n: spans.filter((s) => !s.voided).length }), href: personHref(key, 'spans') }] : [{ key: 'home', label: TITLES[''], href: personHref(key) }]),
-    { key: 'units', label: TITLES.units, sub: card.units.length ? card.units.map((u) => u.name).join(t('、')) : card.unassigned ? t('未安排') : undefined, href: personHref(key, 'units') },
+    { key: 'units', label: TITLES.units, sub: card.units.length ? t('{n} 个', { n: card.units.length }) : card.unassigned ? t('未安排') : undefined, href: personHref(key, 'units') },
     ...(showOnb ? [{ key: 'onboarding', label: TITLES.onboarding, sub: card.onboarding ? t('办好 {n} 项，共 {m} 项', { n: card.onboarding.steps.filter((s) => s.done).length, m: card.onboarding.steps.length }) : t('还没有清单'), href: personHref(key, 'onboarding') }] : []),
     { key: 'assess', label: TITLES.assess, sub: card.assess.terms[0] ? [card.assess.terms[0].term, card.assess.terms[0].label].filter(Boolean).join(' · ') : undefined, href: personHref(key, 'assess') },
     { key: 'leave', label: TITLES.leave, sub: leaving ? t(leaving.label) : undefined, href: personHref(key, 'leave') },
@@ -107,10 +107,10 @@ function About({ card, status, now: n, term, past, edit, more, form, keyId, merg
     <PaneHead title={TITLES['']} actions={<>{edit && <Btn onClick={edit}>{t('修改资料')}</Btn>}{form && p.status !== 'pending' && <Btn href={personHref(keyId, 'form')}>{t('填个人资料表')}</Btn>}{acts.length > 0 && <MenuButton label={p.status === 'pending' || p.status === 'ignored' ? t('其他') : t('登记变动')} acts={acts} />}</>} />
     {p.status === 'pending' && <Note className="mb-3" title={t('这个人用飞书登录过，还没有档案，账号没有启用。')}>{t('是中心的人就确认在岗；名单里登记过的并入已有档案；不是中心的人可以忽略。')}</Note>}
     <Facts rows={[
-      [t('现在'), nowLine(n)], [t('状态'), <PersonMark key="s" p={{ ...p, leaving: leave ? { state: leave.state, label: leave.label, on: leave.on } : null }} />], [t('级别'), p.rank_label],
-      [t('学校身份'), nameOf(ROLES, n?.role)], [t('所在单位'), orgLine(n) || (p.status === 'left' && p.school)], [t('导师'), n?.mentor], [t('聘期'), term && [(term.start_on || term.end_on) && during(term), term.detail].filter(Boolean).join(' · ')],
+      [t('现在'), nowLine(n)], [t('状态'), (p.status !== 'active' || p.away_since || leave) && <><PersonMark p={{ ...p, leaving: leave ? { state: leave.state, label: leave.label, on: leave.on } : null }} />{p.away_since && !leave && p.status !== 'left' && <span className="ml-2 text-muted-foreground">{t('{0} 起', { 0: day(p.away_since) })}</span>}</>], [t('级别'), p.rank_label],
+      [t('学校身份'), [nameOf(ROLES, n?.role), orgLine(n) || (p.status === 'left' && p.school)].filter(Boolean).join(' · ')], [t('导师'), n?.mentor], [t('聘期'), term && [(term.start_on || term.end_on) && during(term), n?.visiting && t('访问'), term.detail].filter(Boolean).join(' · ')],
       [t('编号'), p.no], [t('加入日期'), p.joined_on && day(p.joined_on)], [t('离开日期'), p.left_on && day(p.left_on)], [t('学历'), p.edu], [t('研究方向'), p.direction],
-      [t('长期不在岗'), p.away_since && t('{0} 起', { 0: day(p.away_since) })], [t('本学期逾期'), !!p.term_late && t('{n} 次', { n: p.term_late })], [t('账号'), t(p.account)],
+      [t('本学期逾期'), !!p.term_late && t('{n} 次', { n: p.term_late })], [t('账号'), t(p.account)],
       [t('备注'), p.note], [t('忽略理由'), p.ignore_note], [t('招聘记录'), p.candidate_id && <a className="text-brand hover:underline" href={candHref(p.candidate_id)}>{t('看申请时的资料')}</a>]]} />
     {past}
   </>;

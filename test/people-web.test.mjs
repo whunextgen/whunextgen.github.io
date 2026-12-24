@@ -1,5 +1,5 @@
 // 人员页面的几处判断（web/src/native/people）：不连数据库，只用虚构数据。核对：
-// 一、「现在」一行空的不占位，编内不写；二、筛选同一样里是「或」、不同样之间是「并且」，没填的不算进任何一种；
+// 一、「现在」一行空的不占位；二、筛选同一样里是「或」、不同样之间是「并且」，没填的不算进任何一种；
 // 三、登记新人只传填了的；换一段的日期要在现在这段之后；补填不改起止日；更正只传改了的几格，没有改动不提交；修改资料不清空旧的几格。
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -20,7 +20,7 @@ const data = load('data'), { matches } = load('Filter', { './data': data }), act
 
 const none = { org: null, dept: null, role: null, mentor: null, campus: null, mode: null, city: null, load: null, roster: null, visiting: null };
 eq(data.nowLine({ ...none, campus: 'out', mode: 'online', load: 'part', city: '上海', roster: 'on' }), '校外 · 线上 · 兼职 · 上海');
-eq(data.nowLine({ ...none, city: '上海', roster: 'off', visiting: true }), '上海 · 非编 · 访问', '空的不占位');
+eq(data.nowLine({ ...none, city: '上海', roster: 'off', visiting: true }), '上海', '空的不占位');
 eq(data.nowLine(none), '');
 eq(data.during({ start_on: null, end_on: '2026-08-31' }), '起始日不详 至 2026-08-31');
 
