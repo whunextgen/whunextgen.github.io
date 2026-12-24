@@ -17,6 +17,7 @@ export async function syncConnectedMail(local,transport={receive,send},enabled={
    const mid=id||(await tx.query('select id from api.hr_mail where message_key=$1',[m.key])).rows[0]?.id;
    if(mid)for(const a of m.attachments||[])await tx.query('select hr_store_attachment($1::jsonb)',[JSON.stringify({...a,mail_id:mid})]);
    if(mid&&(m.attachment_issues||[]).length)await tx.query('select hr_mail_note($1,$2)',[mid,JSON.stringify(m.attachment_issues)]);
+   if(id)await tx.query('select hr_mail_sort($1)',[id]);
   });else for(const entry of batch.messages){
    await q('select hr_ingest_mail_batch($1::jsonb)',[JSON.stringify({mailbox,uidvalidity:batch.uidvalidity,expected_uid:cursor.last_uid||0,...entry})]);
    cursor={uidvalidity:batch.uidvalidity,last_uid:entry.uid};imported++;

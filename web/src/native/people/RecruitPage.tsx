@@ -18,7 +18,7 @@ import { Group } from '../group';
 import { ActHost, NavRow, Primary, type ListAct } from '../list';
 import { Blank, Btn } from '../split';
 import { DataTable, PickBar, type Col } from '../table';
-import { inviteAct, recommendAct, type Tpl, type TplDefault } from './candActs';
+import { dropAct, recommendAct } from './candActs';
 import { APPLY_KINDS, Mark, Pick1, candBody, candFields, candHref, hit, personHref, useRead, type CandList, type CandRow } from './data';
 
 type Show = 'new' | 'interview' | 'deciding' | 'hired' | 'closed';
@@ -75,45 +75,50 @@ function Checks() {
       : groups.map((g) => <section key={g}><h2 className="mb-1.5 px-1 text-sub font-semibold text-muted-foreground">{t(g)}</h2><Group>{data.rows.filter((r) => r.title === g).map((r) => <NavRow key={r.obj_id + r.detail} title={r.detail} href={r.obj_kind === 'person' ? personHref(r.obj_id) : candHref(r.obj_id)} />)}</Group></section>)}</div>;
 }
 
+// 登记满多久的；成批清理旧申请人时用
+const AGES: [string, string][] = [['30', t('一个月以前')], ['90', t('三个月以前')], ['180', t('半年以前')]];
+const ago = (d: number) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(Date.now() - d * 864e5);
+// 信里取不出姓名的，写来信主题
+const nameOf = (c: CandRow) => (c.letter == null ? <b className="font-medium">{c.name}</b> : <span><b className="font-medium text-muted-foreground">{t('未填姓名')}</b><span className="ml-2 text-sub text-muted-foreground">{c.letter || t('没有主题')}</span></span>);
+
 function List({ me, data, query, reload }: { me: Me; data: CandList; query: string; reload: () => void }) {
-  const mobile = useIsMobile(), n = data.counts!, edit = can(me, 'recruit.manage'), hr = can(me, 'hr.manage');
+  const mobile = useIsMobile(), n = data.counts!, edit = can(me, 'recruit.manage'), boss = me.role === 'director';
   const want = new URLSearchParams(query).get('show') as Show;
   const show: Show = SHOWS.some(([k]) => k === want) ? want : 'new';
-  const [q, setQ] = useState(''), [kind, setKind] = useState(''), [picked, setPicked] = useState<Set<string>>(new Set());
+  const [q, setQ] = useState(''), [kind, setKind] = useState(''), [age, setAge] = useState(''), [picked, setPicked] = useState<Set<string>>(new Set());
   const [act, setAct] = useState<ListAct | null>(null);
-  const extra = useViews<{ talents: Talent[]; tpl: Tpl[]; def: TplDefault[]; check: CheckRow[] }>({ talents: ['hr_talent'], tpl: ['hr_template'], def: ['hr_invitation_default'], check: ['people_check'] });
+  const extra = useViews<{ check: CheckRow[] }>({ check: ['people_check'] });
   const open = (k: Show) => { setPicked(new Set()); go(`#/recruit${k === 'new' ? '' : `?show=${k}`}`, true); };
-  const rows = data.rows.filter((c) => of(show, c) && (!kind || c.apply_kind === kind) && (!q.trim() || hit(q, c.name, c.origin, c.direction, c.source)))
-    .sort((x, y) => (show === 'new' ? Number(!!y.recommendation) - Number(!!x.recommendation) : 0));   // 筛选过、有建议的在前
+  const rows = data.rows.filter((c) => of(show, c) && (!kind || c.apply_kind === kind) && (!age || c.entered_on.slice(0, 10) <= ago(Number(age))) && (!q.trim() || hit(q, c.name, c.origin, c.direction, c.source, c.letter)));
   const add: ListAct = { title: t('登记申请人'), submitLabel: t('登记'), hint: t('简历文件放在飞书或其他云文档，这里填链接。'), fields: candFields(), run: async (v) => { const id = await rpc('save_candidate', candBody(null, v)); reload(); notify.ok(t('已登记')); go(candHref(String(id))); } };
   useToolbar({ title: t('招聘'), status: [n.new > 0 && t('{n} 人待处理', { n: n.new }), n.deciding > 0 && t('{n} 人待决定', { n: n.deciding })].filter(Boolean).join(' · ') || t('没有等着办的'), primary: edit ? <Primary onClick={() => setAct(add)}>{t('登记申请人')}</Primary> : undefined }, [n.new, n.deciding, edit]);
-  // 能一起发邀约的：已开始筛选、还没发过
-  const talents = new Map((extra.data?.talents ?? []).map((x) => [x.id, x]));
-  const ready = (c: CandRow) => hr && c.status === 'new' && talents.get(c.id)?.state === 'screening';
-  const able = show === 'new' ? rows.filter(ready) : [], chosen = able.filter((c) => picked.has(c.id)), ableIds = new Set(able.map((c) => c.id));
-  const state = (c: CandRow) => (c.interview && c.status === 'interview' ? [t(c.interview.label), when(c.interview.at)].filter(Boolean).join(' · ') : c.status === 'new' && c.recommendation ? ADVICE[c.recommendation] : c.status === 'hired' ? c.join_kind_label && t(c.join_kind_label) : '');
+  // 成批「不再考虑」只有中心负责人能办
+  const able = boss && show === 'new', chosen = able ? rows.filter((c) => picked.has(c.id)) : [];
+  const state = (c: CandRow) => (c.interview && c.status === 'interview' ? [t(c.interview.label), when(c.interview.at)].filter(Boolean).join(' · ') : c.held ? t('放着的') : c.status === 'new' && c.recommendation ? ADVICE[c.recommendation] : c.status === 'hired' ? c.join_kind_label && t(c.join_kind_label) : '');
   const cols: Col<CandRow>[] = [
-    { key: 'name', label: t('姓名'), main: true, sort: (c) => c.name, cell: (c) => <span className="font-medium">{c.name}</span> },
+    { key: 'name', label: t('姓名'), main: true, sort: (c) => c.name, cell: (c) => nameOf(c) },
     { key: 'kind', label: t('申请岗位'), sort: (c) => c.apply_kind, cell: (c) => t(c.apply_kind) },
     { key: 'origin', label: t('学校'), wrap: true, sort: (c) => c.origin, cell: (c) => c.origin && <span className="line-clamp-1">{c.origin}</span> },
     { key: 'direction', label: t('研究方向'), wrap: true, wide: true, sort: (c) => c.direction, cell: (c) => c.direction && <span className="line-clamp-1">{c.direction}</span> },
     { key: 'status', label: t('状态'), sort: (c) => state(c) || c.status_label, cell: (c) => <Mark kind="candidate" status={c.status}>{state(c) || t(c.status_label)}</Mark> },
     show === 'hired' || show === 'closed' ? { key: 'decided', label: t('决定日期'), right: true, sort: (c) => c.decided_at, cell: (c) => c.decided_at && day(c.decided_at) } : { key: 'entered', label: t('登记日期'), right: true, sort: (c) => c.entered_on, cell: (c) => day(c.entered_on) }];
-  const filtered = !!(q.trim() || kind);
+  const filtered = !!(q.trim() || kind || age);
   const empty: Record<Show, string> = { new: t('没有待处理的申请人。'), interview: t('没有在面试的人。'), deciding: t('没有等决定的人。'), hired: t('还没有录用过人。'), closed: t('没有不录用或放弃的人。') };
   return (
     <div className="mx-auto max-w-[1320px] space-y-4 pt-4 pb-8">
-      {chosen.length > 0 ? <PickBar n={chosen.length} onClear={() => setPicked(new Set())}><Button type="button" onClick={() => setAct(inviteAct(chosen.map((c) => ({ ...talents.get(c.id)!, name: c.name })), extra.data!.tpl, extra.data!.def, () => { setPicked(new Set()); extra.reload(); }))}>{t('发面试邀约')}</Button></PickBar> : <div className="flex flex-wrap items-center gap-2">
+      {chosen.length > 0 ? <PickBar n={chosen.length} onClear={() => setPicked(new Set())}><Button type="button" onClick={() => setAct(dropAct(chosen.map((c) => c.id), () => setPicked(new Set())))}>{t('不再考虑')}</Button></PickBar> : <div className="flex flex-wrap items-center gap-2">
         <Segmented value={show} onChange={open} label={t('按状态看')} className="max-md:w-full" options={SHOWS.map(([k, l]) => [k, mobile ? l : `${l} ${n[k]}`])} />
         <div className="flex min-w-0 flex-1 items-center justify-end gap-2 max-md:w-full max-md:flex-none max-md:flex-wrap">
           <Input type="search" className="h-8 min-w-0 max-md:flex-1 md:max-w-64" aria-label={t('搜索申请人')} placeholder={t('搜姓名、学校、方向')} value={q} onChange={(e) => setQ(e.target.value)} />
           <Pick1 label={t('申请岗位')} all={t('全部岗位')} value={kind} onChange={setKind} options={APPLY_KINDS.filter((k) => data.rows.some((c) => c.apply_kind === k)).map((k) => [k, t(k)])} />
+          {show === 'new' && <Pick1 label={t('登记时间')} all={t('全部时间')} value={age} onChange={setAge} options={AGES} />}
           <View value="list" check={extra.data?.check.length} />
         </div>
       </div>}
-      {rows.length === 0 ? <Blank action={filtered ? <Btn onClick={() => { setQ(''); setKind(''); }}>{t('清掉筛选')}</Btn> : edit && show === 'new' ? <Btn onClick={() => setAct(add)}>{t('登记申请人')}</Btn> : <Btn onClick={() => open('new')}>{t('看待处理的')}</Btn>}>{filtered ? t('没有匹配的申请人。') : empty[show]}</Blank>
-        : <DataTable key={show} rows={rows} cols={cols} id={(c) => c.id} href={(c) => candHref(c.id)} label={t('申请人')} pick={able.length ? { on: picked, set: setPicked, name: (k) => rows.find((c) => c.id === k)?.name ?? '', can: (k) => ableIds.has(k) } : undefined} phone={(c) => ({ title: <b className="font-medium">{c.name}</b>, sub: [t(c.apply_kind), c.origin].filter(Boolean).join(' · '), value: state(c) || undefined })} />}
+      {rows.length === 0 ? <Blank action={filtered ? <Btn onClick={() => { setQ(''); setKind(''); setAge(''); }}>{t('清掉筛选')}</Btn> : edit && show === 'new' ? <Btn onClick={() => setAct(add)}>{t('登记申请人')}</Btn> : <Btn onClick={() => open('new')}>{t('看待处理的')}</Btn>}>{filtered ? t('没有匹配的申请人。') : empty[show]}</Blank>
+        : <DataTable key={show} rows={rows} cols={cols} id={(c) => c.id} href={(c) => candHref(c.id)} label={t('申请人')} pick={able ? { on: picked, set: setPicked, name: (k) => rows.find((c) => c.id === k)?.name ?? '' } : undefined} phone={(c) => ({ title: nameOf(c), sub: [t(c.apply_kind), c.origin].filter(Boolean).join(' · '), value: state(c) || undefined })} />}
       {(data.remaining ?? 0) > 0 && <p className="px-1 text-sub text-muted-foreground">{t('只列出前 {n} 人，还有 {m} 人没有列出。', { n: data.returned, m: data.remaining })}</p>}
+      {show === 'new' && !!n.other_mails && <p className="px-1 text-sub text-muted-foreground">{t('另有 {n} 封来信没有算申请，', { n: n.other_mails })}<a className="text-brand hover:underline" href="#/admin/recruit">{t('在「设置 › 招聘」的邮件库里看')}</a></p>}
       <ActHost act={act} onClose={() => setAct(null)} onDone={reload} />
     </div>
   );

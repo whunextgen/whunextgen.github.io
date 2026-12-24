@@ -9,6 +9,7 @@ export async function scanMail(local,directory=dir){
  const mid=id||(await tx.query('select id from api.hr_mail where message_key=$1',[mail.key])).rows[0]?.id;
  if(mid)for(const a of mail.attachments||[])await tx.query('select hr_store_attachment($1::jsonb)',[JSON.stringify({...a,mail_id:mid})]);
  if(mid&&(mail.attachment_issues||[]).length)await tx.query('select hr_mail_note($1,$2)',[mid,JSON.stringify(mail.attachment_issues)]);
+ if(id)await tx.query('select hr_mail_sort($1)',[id]);
  });
  return {scanned:mails.length,imported};
 }

@@ -5,7 +5,7 @@ const q=async(s,p=[])=>(await db.query(s,p)).rows,u={};for(const[k,role,kind]of[
 await q("select set_config('app.uid',$1,false)",[u.hr]);await q('select hr_set_recruit_settings($1,$2)',[u.teacher,u.second]);await q("select hr_set_direction('finance',$1,$2)",[u.d1,u.d2]);
 const mail=(await q("select hr_import_mail('fictional-key','candidate@example.invalid','申请RA','我叫虚构申请者，申请RA，附件是简历。') id"))[0].id;
 const analyze=async()=>q("select hr_talent_action('extract',null,$1,0) id",[JSON.stringify({mail_id:mail,name:'虚构申请者',email:'candidate@example.invalid',kind:'ra',recommendation:'interview',reason:'具备申请材料所述研究经验',evidence:[{field:'kind',quote:'申请RA'}],model:'fictional-agent-v1'})]);
-const id=(await analyze())[0].id;assert.equal((await analyze())[0].id,id);assert.equal((await q("select count(*)::int n from hr_work_item where object_id=$1 and state='open'",[id]))[0].n,1);
+const id=(await analyze())[0].id;assert.equal((await analyze())[0].id,id);assert.equal((await q("select count(*)::int n from hr_work_item where object_id=$1 and state='open'",[id]))[0].n,0);
 await assert.rejects(q("select hr_talent_action('extract',null,$1,0)",[JSON.stringify({mail_id:(await q("select hr_import_mail('bad-key','x@example.invalid','虚构','虚构') id"))[0].id,name:'不完整',recommendation:'pass'})]));
 const template=(await q("select hr_action('template',null,'save',$1,0) id",[JSON.stringify({name:'虚构邀约',kind:'ra',body:'{{姓名}}您好，请填写：{{时间收集链接}}'})]))[0].id;
 const excludedMail=(await q("select hr_import_mail('fictional-excluded','excluded@example.invalid','虚构RA申请','申请RA') id"))[0].id;

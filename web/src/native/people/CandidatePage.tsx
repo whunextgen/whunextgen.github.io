@@ -15,37 +15,41 @@ import { Loading, notify } from '../kit';
 import { Group, GroupRow, Note } from '../group';
 import { ActHost, Primary, type ListAct } from '../list';
 import { Blank, Btn, Facts, PageScope, PaneHead, SectionHead, SplitView, type MenuAct, type PageInfo, type PaneItem } from '../split';
-import { INTAKE_KINDS, againAct, decideAct, inviteAct, recallAct, rejectAct, submitAct, withdrawnAct, type Tpl, type TplDefault } from './candActs';
+import { againAct, decideAct, recallAct, rejectAct, submitAct, withdrawnAct } from './candActs';
 import { bothTimes, type Place } from '../../localTime';
 import { joinFields, planText, termText, type JoinPlan } from './joinPlan';
 import { Events } from './PersonPage';
 import { InterviewWork } from './InterviewWork';
 import { ADVICE, when, type Talent } from './RecruitPage';
-import { Mark, candBody, candFields, candHref, personHref, useCan, useRead, type CandCard, type CandPane } from './data';
+import { Review } from './ReviewPage';
+import { Mark, candBody, candFields, candHref, personHref, useCan, useRead, type CandCard, type CandFile, type CandPane } from './data';
 
 const TITLES: Record<CandPane, string> = { '': t('资料'), interview: t('面试'), mail: t('邮件往来'), decision: t('决定') };
 export const isCandPane = (x: string): x is CandPane => Object.hasOwn(TITLES, x);
 interface FileRow { id: string; mail_id: string | null; filename: string; bytes: number }
-interface HrData extends Record<string, unknown[]> { talents: Talent[]; tpl: Tpl[]; def: TplDefault[]; files: FileRow[] }
+interface HrData extends Record<string, unknown[]> { talents: Talent[]; files: FileRow[] }
 
-export function NativeCandidate({ me, hrNav, id, pane }: { me: Me; hrNav: HrNav; id: string; pane: CandPane }) {
+// 待处理的一位，看简历、资料和来信、约面试都在一页（ReviewPage）；其余状态和「决定」一段在下面
+export function NativeCandidate(p: { me: Me; hrNav: HrNav; id: string; pane: CandPane }) {
+  const q = useRead<CandCard>('candidate_card', { id: p.id }), c = q.data?.candidate;
+  if (c?.status === 'new' && q.data?.scope === 'all' && p.pane !== 'decision') return <Review me={p.me} card={q.data} reload={q.reload} />;
+  return <Candidate {...p} />;
+}
+function Candidate({ me, hrNav, id, pane }: { me: Me; hrNav: HrNav; id: string; pane: CandPane }) {
   const q = useRead<CandCard>('candidate_card', { id }), card = q.data, c = card?.candidate ?? undefined;
   const { can, reload: again } = useCan('candidate', c?.id);
   const mobile = useIsMobile(), hr = has(me, 'hr.manage'), full = card?.scope === 'all';
-  const ex = useViews<HrData>({ talents: ['hr_talent', { id: c?.id ?? id }], tpl: ['hr_template'], def: ['hr_invitation_default'], files: ['hr_mail_attachment'] });
+  const ex = useViews<HrData>({ talents: ['hr_talent', { id: c?.id ?? id }], files: ['hr_mail_attachment'] });
   const units = useViews<{ rows: { id: string; name: string; layer: string; active: boolean }[] }>({ rows: ['project'] });
   const [act, setAct] = useState<ListAct | null>(null), [link, setLink] = useState(''), [page, setPage] = useState<PageInfo | null>(null);
   useEffect(() => { window.scrollTo(0, 0); }, [pane]);
   const reload = () => { q.reload(); again(); ex.reload(); };
   const talent = ex.data?.talents[0], live = card?.interviews?.find((x) => !x.closed_at), passed = live?.state === 'onboarding' && live.result === 'pass';
   const atList = mobile && !pane && !!c, key = c?.id ?? id;
-  const start: ListAct | null = c ? { title: t('开始筛选{0}？', { 0: c.name }), submitLabel: t('开始筛选'), hint: t('开始后可以发面试邀约；之后要面试通过才能送决定。不用面试的，直接送中心负责人决定。'), fields: [], run: () => rpc('hr_open_candidate_intake', { candidate: c.id }).then(() => notify.ok(t('已开始筛选'))) } : null;
   const submit = () => c && setAct(submitAct(c, (units.data?.rows ?? []).filter((u) => u.layer === 'paper' && u.active).map((u): [string, string] => [u.id, u.name]).sort((a, b) => a[1].localeCompare(b[1], 'zh')), passed ? live!.second_note ?? '' : ''));
-  const invite = () => c && talent && setAct(inviteAct([{ ...talent, name: c.name }], ex.data!.tpl, ex.data!.def, () => {}));
-  // 现在该办的一件：待决定的由中心负责人定；面试通过的送决定；开始筛选了的发邀约；还没开始的先筛选
+  // 现在该办的一件：待决定的由中心负责人定；面试通过的、不用面试的送决定
   const primary = !c || !card ? undefined : can('decide_center') && card.decision ? { label: t('录用'), run: () => setAct(decideAct(card.decision!.id, c, true)) }
-    : can('submit_candidate') && passed ? { label: t('送决定'), run: submit } : can('hr_send_default_invitations') && talent?.state === 'screening' ? { label: t('发面试邀约'), run: invite }
-    : can('hr_open_candidate_intake') ? { label: t('开始筛选'), run: () => setAct(start) } : can('submit_candidate') ? { label: t('送决定'), run: submit } : undefined;
+    : can('submit_candidate') ? { label: t('送决定'), run: submit } : undefined;
   // 不录用：送审以后由中心负责人定，送审以前由管招聘的人定；都在工具栏里，主操作旁边
   const no = !c || !card ? undefined : can('decide_center') && card.decision ? decideAct(card.decision.id, c, false) : can('不录用') ? rejectAct(c) : undefined;
   useToolbar({ title: c ? (mobile && !atList ? page?.title ?? c.name : c.name) : t('面试'), back: mobile && !atList && c ? { label: c.name, href: candHref(key) } : c ? { label: t('招聘'), href: candHref() } : { label: t('我的面试'), href: '#/recruit/mine' },
@@ -70,11 +74,8 @@ export function NativeCandidate({ me, hrNav, id, pane }: { me: Me; hrNav: HrNav;
     {!full && <Note className="mb-3" title={t('你推荐的人')}>{t('这里只有推荐内容和结果。')}</Note>}
     <Facts rows={[[t('学校'), c.origin], [t('现居城市'), (c as JoinPlan).city], [t('学历'), c.edu && t(c.edu)], [t('毕业时间'), c.grad_time], [t('研究方向'), c.direction], [t('意向方向'), c.track && t(c.track)], [t('来源'), c.source],
       [t('邮箱'), c.email], [t('电话'), c.phone], [t('简历'), c.resume_link && <a className="text-brand hover:underline" href={c.resume_link} target="_blank" rel="noreferrer">{t('打开简历')}</a>], [t('简历分'), c.resume_score], [t('登记日期'), day(c.entered_on)], [t('发表与经历'), c.pubs]]} />
-    {hr && <Files rows={ex.data?.files ?? []} talent={talent} reload={reload} />}
-    {(card.screening?.recommendation || card.screening?.reason || card.screening?.summary) && <><SectionHead>{t('筛选建议')}</SectionHead><Group><GroupRow className="items-start"><span className="min-w-0 flex-1"><b className="block font-medium">{ADVICE[card.screening.recommendation ?? ''] ?? t('没有建议')}</b>
-      {(card.screening.reason || card.screening.summary) && <span className="block text-sub whitespace-pre-wrap text-muted-foreground">{card.screening.reason || card.screening.summary}</span>}
-      {(card.screening.evidence ?? []).map((e, i) => <span key={i} className="mt-1 block border-l-2 border-[var(--zz-sep)] pl-2 text-small text-muted-foreground">{[e.field, e.quote ?? e.text].filter(Boolean).join(t('：'))}</span>)}
-      {card.screening.model && <span className="mt-1 block text-small text-muted-foreground">{t('由 {0} 从邮件里抽取，只供参考。', { 0: card.screening.model })}</span>}</span></GroupRow></Group></>}
+    {hr && <Files rows={card.files ?? []} />}
+    <Screening card={card} />
     {c.email_text && <Long title={t('来信')} text={c.email_text} />}{c.legacy_note && <Long title={t('飞书导入记录')} text={c.legacy_note} />}
   </>;
 
@@ -82,7 +83,7 @@ export function NativeCandidate({ me, hrNav, id, pane }: { me: Me; hrNav: HrNav;
     <PageScope value={setPage}>
       <SplitView items={items} value={mobile ? (pane || null) : pane || 'home'} label={c.name} top={atList ? about : undefined}>
         {pane === '' ? about
-          : pane === 'interview' ? <><PaneHead title={TITLES.interview} back={back} /><Interviews me={me} card={card} name={c.name} talent={talent} canStart={can('hr_open_candidate_intake') ? () => setAct(start) : undefined} invite={can('hr_send_default_invitations') && talent?.state === 'screening' ? invite : undefined} setAct={setAct} setLink={setLink} reload={reload} hr={hr} /></>
+          : pane === 'interview' ? <><PaneHead title={TITLES.interview} back={back} /><Interviews me={me} card={card} name={c.name} talent={talent} setAct={setAct} setLink={setLink} reload={reload} hr={hr} /></>
           : pane === 'mail' ? <><PaneHead title={TITLES.mail} back={back} /><Mails card={card} files={ex.data?.files ?? []} setAct={setAct} /></>
           : <><PaneHead title={TITLES.decision} back={back} actions={more.length > 0 && more.map((x) => <Btn key={x.label} onClick={x.onClick}>{x.label}</Btn>)} /><Decision card={card} can={can} setAct={setAct} submit={primary?.label !== t('送决定') && can('submit_candidate') ? submit : undefined} me={me} /></>}
       </SplitView>
@@ -101,33 +102,40 @@ const far = (x: object) => ((x as { places?: { first: Place[]; second: Place[] }
 
 const Long = ({ title, text }: { title: string; text: string }) => <><SectionHead>{title}</SectionHead><Group><p className="px-3.5 py-3 text-sub leading-relaxed break-words whitespace-pre-wrap">{text}</p></Group></>;
 
+// 读信给的建议：只供参考
+export function Screening({ card }: { card: CandCard }) {
+  const s = card.screening;
+  if (!(s?.recommendation || s?.reason || s?.summary)) return null;
+  return <><SectionHead>{t('读信建议')}</SectionHead><Group><GroupRow className="items-start"><span className="min-w-0 flex-1"><b className="block font-medium">{ADVICE[s.recommendation ?? ''] ?? t('没有建议')}</b>
+      {(s.reason || s.summary) && <span className="block text-sub whitespace-pre-wrap text-muted-foreground">{s.reason || s.summary}</span>}
+      {(s.evidence ?? []).map((e, i) => <span key={i} className="mt-1 block border-l-2 border-[var(--zz-sep)] pl-2 text-small text-muted-foreground">{[e.field, e.quote ?? e.text].filter(Boolean).join(t('：'))}</span>)}
+      {s.model && <span className="mt-1 block text-small text-muted-foreground">{t('由 {0} 从邮件里抽取，只供参考。', { 0: s.model })}</span>}</span></GroupRow></Group></>;
+}
+
 // 附件：来信带的和补传的
-function Files({ rows, talent, reload }: { rows: FileRow[]; talent?: Talent; reload: () => void }) {
-  const extra = (talent?.profile?.attachment_ids ?? []) as string[], mine = rows.filter((f) => (talent?.mail_id && f.mail_id === talent.mail_id) || extra.includes(f.id));
-  const add = (file?: File) => { if (!file || !talent) return; uploadAttachment(file, talent.mail_id ?? undefined).then(async (id) => {
+export function Upload({ talent, reload }: { talent?: Talent; reload: () => void }) {
+  if (talent?.state !== 'screening') return null;
+  const extra = (talent.profile?.attachment_ids ?? []) as string[];
+  const add = (file?: File) => { if (!file) return; uploadAttachment(file, talent.mail_id ?? undefined).then(async (id) => {
     if (!talent.mail_id) await rpc('hr_talent_action', { action: 'save', id: talent.id, data: { name: (talent as unknown as { name: string }).name, email: talent.email, kind: talent.kind, profile: { ...talent.profile, attachment_ids: [...extra, id] } }, revision: talent.revision });
     reload(); notify.ok(t('已上传')); }).catch(notify.err); };
-  if (!talent) return null;
-  return <><SectionHead actions={talent.state === 'screening' && <label className="inline-flex h-8 cursor-pointer items-center rounded-lg bg-secondary px-3 text-sub font-medium focus-within:ring-2">{t('上传附件')}<input type="file" className="sr-only" accept=".pdf,.docx,.txt" onChange={(e) => { add(e.target.files?.[0]); e.target.value = ''; }} /></label>}>{t('附件')}</SectionHead>
-    {mine.length ? <Group>{mine.map((f) => <GroupRow key={f.id}><span className="min-w-0 flex-1 break-all">{f.filename}</span><span className="text-small text-muted-foreground tabular-nums">{Math.ceil(f.bytes / 1024)} KB</span><Btn onClick={() => { openAttachment(f.id).catch(notify.err); }}>{t('下载')}</Btn></GroupRow>)}</Group> : <Blank>{t('没有附件。')}</Blank>}</>;
+  return <label className="inline-flex h-8 cursor-pointer items-center rounded-lg bg-secondary px-3 text-sub font-medium focus-within:ring-2">{t('上传附件')}<input type="file" className="sr-only" accept=".pdf,.docx,.txt" onChange={(e) => { add(e.target.files?.[0]); e.target.value = ''; }} /></label>;
+}
+function Files({ rows }: { rows: CandFile[] }) {
+  if (!rows.length) return null;
+  return <><SectionHead>{t('附件')}</SectionHead><Group>{rows.map((f) => <GroupRow key={f.id}><span className="min-w-0 flex-1 break-all">{f.filename}</span><span className="text-small text-muted-foreground tabular-nums">{Math.ceil(f.bytes / 1024)} KB</span><Btn onClick={() => { openAttachment(f.id).catch(notify.err); }}>{t('下载')}</Btn></GroupRow>)}</Group></>;
 }
 
 // 面试：在办的一场先写等谁、现在能办什么（InterviewWork），接着是时间、面试官和评分；结束的几场排在后面
-function Interviews({ me, card, name, talent, canStart, invite, setAct, setLink, reload, hr }: { me: Me; card: CandCard; name: string; talent?: Talent; canStart?: () => void; invite?: () => void; setAct: (a: ListAct) => void; setLink: (s: string) => void; reload: () => void; hr: boolean }) {
+function Interviews({ me, card, name, talent, setAct, setLink, reload, hr }: { me: Me; card: CandCard; name: string; talent?: Talent; setAct: (a: ListAct) => void; setLink: (s: string) => void; reload: () => void; hr: boolean }) {
   const list = card.interviews ?? [], live = list.find((x) => !x.closed_at);
   const collect = (x: Talent) => rpc('hr_talent_collection', { id: x.id }).then((r) => { setLink(`${location.origin}/#/hr-form/${(r as { token: string }).token}`); reload(); });
-  const kindAct = (x: Talent): ListAct => ({ title: t('写明{0}申请的岗位', { 0: name }), submitLabel: t('保存'), hint: t('邀约按岗位选模板。'), fields: [{ name: 'kind', label: t('申请岗位'), options: INTAKE_KINDS, value: x.kind ?? '' }],
-    run: (v) => rpc('hr_talent_action', { action: 'save', id: x.id, data: { name, email: x.email, kind: v.kind, category: x.category, profile: x.profile ?? {} }, revision: x.revision }).then(() => notify.ok(t('已保存'))) });
   const waiting = talent && ['invitation_queued', 'awaiting_slots'].includes(talent.state);
   return <>
-    {!list.length && talent && !(hr && (talent.state === 'screening' || waiting)) && <Blank>{t('还没有安排面试。')}</Blank>}
-    {!list.length && !talent && <Blank action={canStart && <Btn onClick={canStart}>{t('开始筛选')}</Btn>}>{t('还没有安排面试。')}</Blank>}
-    {hr && talent?.state === 'screening' && !live && <Blank action={<span className="flex flex-wrap gap-2">{invite && <Btn onClick={invite}>{t('发面试邀约')}</Btn>}<Btn onClick={() => setAct(kindAct(talent))}>{talent.kind ? t('改申请岗位') : t('写明申请岗位')}</Btn>
-      <Btn onClick={() => setAct({ title: t('不发信，自己把链接给本人？'), submitLabel: t('生成链接'), hint: t('生成一个选时间的链接，由你转给本人；不经邮箱发信。'), fields: [], run: async () => { await rpc('hr_talent_action', { action: 'approve_offline', id: talent.id, data: { base_url: location.origin }, revision: talent.revision }); await collect(talent); } })}>{t('不发信，生成链接')}</Btn></span>}>
-      {talent.kind ? t('在筛选。合适的就发面试邀约，本人选好时间后系统通知面试官。') : t('在筛选。发邀约前先写明申请的岗位。')}</Blank>}
+    {!list.length && !(hr && waiting) && <Blank>{t('还没有安排面试。')}</Blank>}
     {hr && waiting && <Note className="mb-3" title={talent!.state === 'invitation_queued' ? t('邀约在排队发送。') : t('等本人选时间。选好后系统通知第一位面试官。')}><span className="mt-2 flex flex-wrap gap-2">
       <Btn onClick={() => setAct({ title: t('重新生成选时间的链接？'), submitLabel: t('重新生成'), hint: t('原来的链接马上失效，要把新链接再给本人一次。'), fields: [], run: () => collect(talent!) })}>{t('重新生成链接')}</Btn>
-      {talent!.state === 'invitation_queued' && <Btn onClick={() => setAct({ title: t('取消这封邀约？'), submitLabel: t('取消邀约'), hint: t('链接作废，回到筛选。已在发送的取消不了。'), fields: [], run: () => rpc('hr_talent_action', { action: 'cancel_invitation', id: talent!.id, data: {}, revision: talent!.revision }) })}>{t('取消邀约')}</Btn>}</span></Note>}
+      {talent!.state === 'invitation_queued' && <Btn onClick={() => setAct({ title: t('取消这封邀约？'), submitLabel: t('取消邀约'), hint: t('链接作废，回到待处理。已在发送的取消不了。'), fields: [], run: () => rpc('hr_talent_action', { action: 'cancel_invitation', id: talent!.id, data: {}, revision: talent!.revision }) })}>{t('取消邀约')}</Btn>}</span></Note>}
     {list.map((x) => { const on = x.id === live?.id && hr && !waiting; const body = <><Facts className={on ? 'mt-4' : undefined} rows={[[t('结果'), x.result === 'pass' ? t('通过') : x.result === 'fail' ? t('未通过') : x.closed_at ? (x.state === 'rejected' ? t(x.label) : t('已关闭')) : ''], [t('一面'), bothTimes(x.first_at, far(x).first, when(x.first_at), null, '\n')], [t('二面'), bothTimes(x.second_at, far(x).second, when(x.second_at), null, '\n')],
       [t('面试官'), x.judges?.join(t('、'))], [t('二面协调'), x.second_by], [t('方向'), x.direction], [t('经办'), x.owner], [t('二面记录'), x.second_note]]} />
       {!!x.scores?.length && <><SectionHead>{t('一面评分')}</SectionHead><Group>{x.scores.map((s, i) => <GroupRow key={i} className="items-start"><span className="min-w-0 flex-1"><span className="block text-body">{s.by}</span><span className="block text-small text-muted-foreground">{Object.entries(s.dimensions ?? {}).map(([k, v]) => `${t(k)} ${v}`).join(' · ')}</span>{s.reason && <span className="block text-sub whitespace-pre-wrap text-muted-foreground">{s.reason}</span>}</span>
@@ -138,8 +146,8 @@ function Interviews({ me, card, name, talent, canStart, invite, setAct, setLink,
 
 interface MailRow { id: string; subject: string; sender?: string; recipient?: string; body: string; note?: string | null; state?: string; purpose?: string; resend_of?: string | null; attachment_ids?: string[] }
 const OUT: Record<string, string> = { queued: t('待发送'), sending: t('发送中'), sent: t('已发出'), failed: t('没有发出，要核对'), cancelled: t('已取消') };
-function Mails({ card, files, setAct }: { card: CandCard; files: FileRow[]; setAct: (a: ListAct) => void }) {
-  const [open, setOpen] = useState('');
+export function Mails({ card, files, setAct, first = '' }: { card: CandCard; files: FileRow[]; setAct: (a: ListAct) => void; first?: string }) {
+  const [open, setOpen] = useState(first);
   if (!card.mails.length) return <Blank>{t('没有往来邮件。')}</Blank>;
   return <><Group>{card.mails.map((m) => <div key={m.id} className="border-b border-[var(--zz-sep)] last:border-b-0">
     <button type="button" aria-expanded={open === m.id} onClick={() => setOpen(open === m.id ? '' : m.id)} className="flex min-h-12 w-full items-start gap-3 px-3.5 py-2.5 text-left hover:bg-[var(--zz-fill)]">

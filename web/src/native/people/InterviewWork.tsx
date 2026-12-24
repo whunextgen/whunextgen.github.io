@@ -1,4 +1,4 @@
-// 一场面试的办理：先写等谁，这一步能办的都是按钮；改时间的在「各人选的时间」，退回和关闭在「每一步的记录」。
+// 一场面试的办理：先写等谁，这一步能办的都是按钮；时间定好以前改时间的在「各人选的时间」，定好以后收成一个「改时间」；退回和关闭在「每一步的记录」。
 // 申请人页「面试」一段、面试官从待办进来的单独一页（alone）共用；「我的面试」是名单。动作、条件和权限与原来相同，都由服务端再判一次。
 import { useState, type ReactNode } from 'react';
 import { rpc, useViews, type Me } from '../../api';
@@ -13,7 +13,7 @@ import { KIND, STATE, call, f, label, options, type Row } from '../../pages/hr/s
 import { Loading, notify } from '../kit';
 import { Group, GroupRow, Note } from '../group';
 import { ActHost, NavRow, Primary, type ListAct } from '../list';
-import { Blank, Btn, Facts, SectionHead } from '../split';
+import { Blank, Btn, Facts, MenuButton, SectionHead } from '../split';
 import { when } from './RecruitPage';
 import { bothTimes, localTimes, type Place } from '../../localTime';
 import { candHref, personHref } from './data';
@@ -96,10 +96,10 @@ export function InterviewWork({ me, id, onDone, alone, facts }: { me: Me; id: st
   const slots = [[t('本人'), app.slots], [t('第一位面试官'), app.first_slots], [t('第二位面试官'), app.second_slots]] as [string, Row[] | null][];
   const buttons = <>{main.slice(alone ? 1 : 0).map((x) => <Btn key={x.label} disabled={x.disabled} onClick={() => fire(x)}>{x.label}</Btn>)}
     {rest.map((x) => <Btn key={x.label} disabled={x.disabled} onClick={() => fire(x)}>{x.label}</Btn>)}</>;
-  const times = placed('time'), steps = placed('step');
+  const steps = placed('step'), fixed = !!app.confirmed_start, times = fixed ? [] : placed('time'), change = fixed ? acts.filter((x) => x.at === 'time') : [];
   return <>
     {alone && <AloneBar name={app.candidate_name} label={main[0]?.label} onClick={() => fire(main[0])} />}
-    <Note title={app.closed_at ? t('这场面试已经关闭。') : waitText(app.state)}>{(alone ? main.length > 1 : main.length > 0) || rest.length > 0 ? <span className="mt-2 flex flex-wrap gap-2">{buttons}</span> : undefined}</Note>
+    <Note title={app.closed_at ? t('这场面试已经关闭。') : waitText(app.state)}>{(alone ? main.length > 1 : main.length > 0) || rest.length > 0 || change.length > 0 ? <span className="mt-2 flex flex-wrap gap-2">{buttons}<MenuButton label={t('改时间')} acts={change.map((x) => ({ label: x.label, onClick: () => fire(x) }))} /></span> : undefined}</Note>
     {facts}
     {alone && <><Facts className="mt-4" rows={[[t('申请岗位'), KIND[app.kind]], [t('方向'), app.direction], [t('进组目标'), app.interview_intent === 'lead' ? t('独立牵头项目') : app.interview_intent === 'learn' ? t('先跟随项目学习') : ''], [t('邮箱'), app.email], [t('材料'), /^人才库档案/.test(app.material_ref ?? '') ? '' : app.material_ref],
       [t('面试官'), [app.judge1_id, app.judge2_id].filter(Boolean).map((x: string) => label(data.users, x)).join(t('、'))], [t('一面'), span(app.confirmed_start, app.confirmed_end, placesOf(app, 'first'), '\n')], [t('二面'), span(app.second_start, app.second_end, placesOf(app, 'second'), '\n')], [t('二面老师'), app.approver_id && label(data.users, app.approver_id)], [t('二面安排'), app.second_meeting_note]]} />
