@@ -117,7 +117,8 @@ function changeActs(me: Me, ch: Change): Act[] {
   return out;
 }
 
-export function CardPage({ me, id }: { me: Me; id: string }) {
+// parts：放进改版后的经费卡页（native/finance/Cards.tsx）时，页头和基本情况由那边写，这里只出其余各节
+export function CardPage({ me, id, parts }: { me: Me; id: string; parts?: boolean }) {
   const f = { card_id: id };
   const [act, setAct] = useState<Act | null>(null);
   const [adding, setAdding] = useState(false);
@@ -198,8 +199,8 @@ export function CardPage({ me, id }: { me: Me; id: string }) {
   const span = Date.parse(day(c.cutoff_date)) - Date.parse(day(c.start_date));
   const mark = c.status === 'active' && span > 0 ? Math.min(1, Math.max(0, (Date.parse(now) - Date.parse(day(c.start_date))) / span)) : undefined;
   return (
-    <div className="wb obj">
-      <ObjHead crumb={<><a href="#/funds">{t('项目管理')}</a> {tn('› {0} › 经费卡', { 0: <a href={`#/fund/${c.project_id}`}>{t('所属项目')}</a> })} {c.card_no}</>}
+    <div className={parts ? undefined : 'wb obj'}>
+      {!parts && <><ObjHead crumb={<><a href="#/funds">{t('项目管理')}</a> {tn('› {0} › 经费卡', { 0: <a href={`#/fund/${c.project_id}`}>{t('所属项目')}</a> })} {c.card_no}</>}
         eyebrow={t('经费卡 · {card_no} · {year} 年下达', { card_no: c.card_no, year: c.year })} title={c.name}
         badge={c.status === 'settled' ? <Badge>{t('已结清')}</Badge> : <Badge tone={expired ? 'bad' : 'ok'}>{expired ? t('已过单据截止') : t('在用')}</Badge>}
         label={c.status === 'settled' ? (num(c.carried_out) > 0 ? t('结清时结转') : t('结清时回收')) : t('可用')} value={c.status === 'settled' ? num(num(c.carried_out) > 0 ? c.carried_out : c.recalled ?? 0) : num(c.avail)} neg={c.status !== 'settled' && num(c.avail) < 0}
@@ -258,7 +259,7 @@ export function CardPage({ me, id }: { me: Me; id: string }) {
                   run: () => rpc('void_stray_posted', { card_id: c.card_id }) })}>{tn('作废这 {stray_n} 笔', { stray_n: c.stray_n })}</button>}</div>}</td></tr>
           {c.rule_note && <tr><th scope="row">{t('备注')}</th><td colSpan={3} className="wrap">{c.rule_note}</td></tr>}
         </tbody></table>
-      </section>
+      </section></>}
 
       <section className="card">
         <h3>{c.pooled ? t('执行') : t('明细与执行')} <span className="h3sub">{c.pooled ? t('只控总额；执行以学校明细账为准，按学校科目列出') : t('明细按任务书的预算科目编；执行以学校明细账为准，归到对应的预算科目下')}</span></h3>

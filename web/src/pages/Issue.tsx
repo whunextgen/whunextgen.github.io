@@ -10,7 +10,7 @@ interface Act { title: string; hint?: string; fields: Field[]; submitLabel?: str
 
 // 年度预算第 04 步核算：把每一行的核定数放到项目·科目上（不用卡号，经费卡到第 06 步下达时再挂；0309）。放不下的行驳回给课题负责人。
 // 核算整年一轮（0640，12-16 济民定）：当年所有课题的各行和四个季度的 API 充值都放好后，财务岗在工具栏点「核算完成」，各课题一起可以支出；
-// 撤回也按整年，在工具栏「…」里（account_year_complete / account_year_reopen）。这里不再有按课题的「核算完成」「撤回核算」，下面的表只看各课题的情况。
+// 撤回也按整年，在工具栏里（account_year_complete / account_year_reopen）。这里不再有按课题的「核算完成」「撤回核算」，下面的表只看各课题的情况。
 // part：account 是第 04 步核算（不含登记学校下达）；school 是第 06 步，只出「学校下达」一节和「登记学校已下达」（advance_budget_year('issue')）；
 // 不传的是原来的整页（#/budget），两样都出。原来逐行分到经费卡的对话框（allocate_line、suggest_allocation）在 12-09 撤掉，函数保留。
 interface TopicIssue { year: number; project_id: string; code: string; name: string; status: string; issued_at: string | null; issued_by_name: string | null; issue_note: string | null;
@@ -97,7 +97,7 @@ export function IssuePanel({ me, y, projects, cats, onStage, part }: { me: Me; y
       {!part && school}
 
       {y.stage === 'fixed' && <section className="card">
-        <h3>{t('各课题核算')} <span className="h3sub">{t('当年各课题的预算行和四个季度的 API 充值都放好后，财务岗在工具栏点「核算完成」，各课题一起即可提交支出申请；撤回也按整年，在工具栏「…」里')}</span></h3>
+        <h3>{t('各课题核算')} <span className="h3sub">{t('当年各课题的预算行和四个季度的 API 充值都放好后，财务岗在工具栏点「核算完成」，各课题一起即可提交支出申请；撤回也按整年，在工具栏里')}</span></h3>
         {data.topics.length === 0 ? <Empty>{tn('还没有课题提交 {year} 年度预算。', { year })}</Empty> : (
           <div className="scroll"><table className="tight">
             <thead><tr><th>{t('课题')}</th><th>{t('预算')}</th><th className="r">{t('核定数')}</th><th className="r">{t('已放')}</th><th>{t('核算')}</th><th /></tr></thead>

@@ -328,7 +328,7 @@ export function BudgetPage({ me, start, part, only }: { me: Me; start: string; p
             {special && (isPublic
               ? <div className="msg warn" role="status">{t('公共课题不评档次，申报截止后由财务岗补填明细；提交即按明细核定，下达前可以撤回修改。')}</div>
               : <div className="msg warn" role="status">{t('本课题的档次已评定（或由中心负责人特批），年度预算下达前可以补填明细；提交时按档次的金额和限制校验，通过即核定，再由财务岗放到项目·科目上。')}</div>)}
-            {staff && y.stage === 'fixed' && b?.issued_at && <p className="hint">{part ? tn('本课题已核算完成。如需调整核定数，请先在「{0}」工具栏「…」里撤回核算（整年撤回，当年尚无支出时可以撤回），调整后再点「核算完成」。', { 0: <a href={yearHref(year, '04')}>{t('第 04 步 · 核算')}</a> }) : t('本课题已核算完成。如需调整核定数，请先在年度预算第 04 步工具栏「…」里撤回核算（整年撤回，当年尚无支出时可以撤回），调整后再点「核算完成」。')}</p>}
+            {staff && y.stage === 'fixed' && b?.issued_at && <p className="hint">{part ? tn('本课题已核算完成。如需调整核定数，请先在「{0}」工具栏里撤回核算（整年撤回，当年尚无支出时可以撤回），调整后再点「核算完成」。', { 0: <a href={yearHref(year, '04')}>{t('第 04 步 · 核算')}</a> }) : t('本课题已核算完成。如需调整核定数，请先在年度预算第 04 步工具栏里撤回核算（整年撤回，当年尚无支出时可以撤回），调整后再点「核算完成」。')}</p>}
             {rows.length === 0 ? <Empty>{y.stage === 'declare' ? t('尚未填报明细。') : t('未填报明细。')}</Empty> : (
               <div className="scroll"><table className="tight">
                 <thead><tr><th>{t('科目')}</th><th>{t('用途')}</th>{QN.map((n) => <th key={n} className="r">{n}</th>)}<th className="r">{t('明细')}</th>{legacy && <th className="r">{t('申请数')}</th>}<th className="r">{t('核定数')}</th><th /></tr></thead>

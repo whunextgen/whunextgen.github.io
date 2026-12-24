@@ -66,9 +66,9 @@ export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards
   // 学校驳回后待重放的行（0641）：所在课题已核算完成也可以放、驳回
   const issuedLock = (l: LineExec) => y.stage === 'fixed' && !l.rejected_at && !l.school_hold && !!issuedOf.get(topicOf(l)?.id ?? '')?.issued_at;
   const locked = (l: LineExec) => !editable || !!l.rejected_at || issuedLock(l);
-  // 议题 #344：核算完成后行是灰的，「拆分」也没了；在行上写明要先撤回核算。核算按整年（0640），撤回在工具栏「…」里，行上不另给按钮
+  // 议题 #344：核算完成后行是灰的，「拆分」也没了；在行上写明要先撤回核算。核算按整年（0640），撤回在工具栏里，行上不另给按钮
   const lockedNote = (l: LineExec) => editable && issuedLock(l) && <span className="blk" data-issued-lock="1">
-    <span className="sub2">{t('已核算完成，改项目·科目或拆分先在工具栏「…」里撤回核算（整年）')}</span></span>;
+    <span className="sub2">{t('已核算完成，改项目·科目或拆分先在工具栏里撤回核算（整年）')}</span></span>;
 
   // 已保存的放法：同一项目·科目合成一份（挂了卡的写卡号）
   const saved = useMemo(() => {

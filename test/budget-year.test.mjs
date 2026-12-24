@@ -221,7 +221,7 @@ const byRe = new RegExp(main.match(/const byR = route\.match\(\/(.+)\/\);/)[1]);
 for (const [r, y, s, qq] of [['/budget-year/2027/03', '2027', '03', undefined], ['/budget-year?from=caps', undefined, undefined, 'from=caps'], [`/budget-year/2027?from=budget&p=${ID}`, '2027', undefined, `from=budget&p=${ID}`], ['/budget-year/settings', undefined, 'settings', undefined], ['/budget-year/2026/05', '2026', '05', undefined], ['/budget-year/2026/06', '2026', '06', undefined]]) {
   const m = r.match(byRe); assert.ok(m, `${r} 能解析`); assert.deepEqual([m[1], m[2], m[3]], [y, s, qq], `${r} 的年度、步、参数`); n++;
 }
-assert.ok(main.includes("const seg = seg0.startsWith('budget-year?') ? 'budget-year' : "), '#/budget-year?… 不带年度也认得'); n++;
+assert.ok(main.includes("const seg = seg0.split('?')[0];"), '#/budget-year?… 不带年度也认得'); n++;
 // 数据库通知里的链接：#/budget/<年度> 不改，跳过去落在第 04 步核算（上面已核对 fixed 阶段 from=budget → 04）；按钮字 0308 改成「去核算」
 const mig = readdirSync('supabase/migrations').map((f) => readFileSync('supabase/migrations/' + f, 'utf8')).join('\n');
 assert.ok(/'#\/budget\/' \|\| new\.year, '去审核下达'/.test(mig) && mig.includes("$a$'去审核下达'$a$, $a$'去核算'$a$"), '数据库函数里的链接不改，靠跳转；按钮字改成去核算'); n++;

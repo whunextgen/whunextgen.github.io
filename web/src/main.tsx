@@ -126,10 +126,11 @@ export function routeInfo(route: string, s: ShellState) {
   const { seesCards, canUse } = navSees(navMe, inTopic);
   const groups = navGroups(navMe, inTopic, hrNav);
   const side = navSide(navMe, inTopic);
-  const reqId = route.match(/^\/req\/([^/]+)$/)?.[1];
-  const resId = route.match(/^\/res\/([^/]+)$/)?.[1];
-  const cardId = seesCards ? route.match(/^\/card\/([0-9a-f-]{36})$/)?.[1] : undefined;
-  const fundId = seesCards ? route.match(/^\/fund\/([^/]+)$/)?.[1] : undefined;
+  const path = route.split('?')[0];   // 一条的地址可以带参数（分节 ?s=、整页表单 ?form=1）
+  const reqId = path.match(/^\/req\/([^/]+)$/)?.[1];
+  const resId = path.match(/^\/res\/([^/]+)$/)?.[1];
+  const cardId = seesCards ? path.match(/^\/card\/([0-9a-f-]{36})$/)?.[1] : undefined;
+  const fundId = seesCards ? path.match(/^\/fund\/([^/]+)$/)?.[1] : undefined;
   // 课题页（/topic/<课题>/<标签>/<年度>）；旧的 #/project/<课题> 由 movedRoute 换成这个地址
   const topicR = topicRoute(route);
   // 研究单元主页（/unit/<编号>/<标签>）；旧的 #/project/<研究单元> 经课题页换成这个地址。
@@ -148,9 +149,9 @@ export function routeInfo(route: string, s: ShellState) {
   const itemR = itemRoute(route);
   // 人员（12-23）：名单和一个人、招聘和一个申请人
   const pplR = peopleRoute(route);
-  const pettyId = seg0 === 'petty' && arg ? arg : undefined;
+  const pettyId = seg0 === 'petty' && arg ? arg.split('?')[0] : undefined;
   const taskId = itemR?.item === 'tasks' && !itemR.tab && itemR.arg ? itemR.arg : undefined;
-  const seg = seg0.startsWith('budget-year?') ? 'budget-year' : seg0.startsWith('outcome?') ? 'outcome' : seg0;   // /budget-year?from=… 不带年度时参数紧跟在后面
+  const seg = seg0.split('?')[0];   // /budget-year?from=… 不带年度时参数紧跟在后面
   const allowed = new Set([...groups.flatMap((g): Page[] => [[g.home, g.title], ...g.pages, ...g.more]), ...side].map(([to]) => to));
   const LIVE_NAV: Record<string, string> = { council: '/decide', finance: '/finmeet', seminar: '/iterate', training: '/', lecture: '/', other: '/' };
   const current = pplR ? `/${pplR.page}` : motionId ? '/decide' : liveId ? (LIVE_NAV[liveKind ?? ''] ?? '/iterate') : snapId || queryId || semCode ? '/iterate' : asmId ? '/path' : reqId || pettyId ? '/requests' : resId ? '/resource' : cardId || fundId ? '/funds' : topicR || unitR ? '/research' : allowed.has(`/${seg}`) ? `/${seg}` : '/';

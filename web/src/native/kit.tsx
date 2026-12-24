@@ -132,7 +132,7 @@ export function SearchPick({ options, value, onChange, label, required, id }: { 
 const UUID = /^[0-9a-f]{8}-[0-9a-f-]{27}$/i;
 const NONE = '__none__';   // Radix 的 Select 不收空字符串，空选项用这个占位
 
-function FieldInput({ f, value, set }: { f: Field; value: string; set: (v: string) => void }) {
+export function FieldInput({ f, value, set }: { f: Field; value: string; set: (v: string) => void }) {
   const id = `act-${f.name}`;
   const required = f.required ?? true;
   if (f.type === 'check') {

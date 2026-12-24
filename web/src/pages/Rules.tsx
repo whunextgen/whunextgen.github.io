@@ -88,7 +88,7 @@ export function Rules({ me }: { me: Me }) {
           <h3>{t('支出类型')}</h3>
           <p className="hint">{t('提交支出申请时须选择类型，规则按类型记录。类型仅可新增和修改，不可删除。')}</p>
           <div className="tabs">
-            {types.map((tv) => <button key={tv.id} className="sm" onClick={() => setEdit(tv)} title={t('修改')}>{tv.name}{tv.required_path ? ` · ${tv.required_path}` : ''}{tv.finance_only ? t(' · 仅财务岗') : ''}</button>)}
+            {types.map((tv) => <button key={tv.id} className="sm ghost" onClick={() => setEdit(tv)} title={t('修改')}>{tv.name}{tv.required_path ? ` · ${tv.required_path}` : ''}{tv.finance_only ? t(' · 仅财务岗') : ''}</button>)}
             <button className="sm" aria-pressed="true" onClick={() => setEdit('new')}>{t('新增类型')}</button>
           </div>
         </section>

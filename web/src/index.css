@@ -292,3 +292,59 @@ main[data-shell-title] [data-legacy] .top:not(:has(.crumb)):not(.crumb + .top):n
     main [data-legacy] :is(td button, td .btn) { min-height: 36px; }
   }
 }
+
+/* 财务、人事几页（12-23）：徽章一律中性色；电脑上表格放不下时格内换行，不横着拖 */
+main .zz-stack .b:is(.pri, .bad) { background: var(--zz-fill); color: var(--zz-label-2); }
+main .zz-stack .scroll[data-tight] :is(th, td:not(.r, .code)) { white-space: normal; min-width: 0 !important; }
+main .zz-stack .scroll[data-tight] :is(th, td) { padding-inline: 6px; }
+@media (min-width: 768px) { main .zz-stack .scroll[data-tight] td[data-w] { min-width: 7em !important; } main .zz-stack [data-tight] .acct td[data-w] { min-width: 5.5em !important; } main .zz-stack [data-tight] .acct td select { width: 8rem; max-width: 8rem; min-width: 0; } main .zz-stack [data-tight] .acct td input { width: 6rem; min-width: 0; } main .zz-stack [data-tight] .acct td :is(.sub, .sub2, .sub3) { white-space: normal; } }
+main .zz-stack .scroll[data-tight] td select { max-width: 11rem; }
+
+/* 手机上表格改成一行一叠（native/stack.tsx）：只在 .zz-stack 里 */
+@media (max-width: 767px) {
+  main .zz-stack .scroll { overflow-x: visible; }
+  main .zz-stack :is(table, tbody, tfoot) { display: block; width: 100%; min-width: 0; }
+  main .zz-stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  main .zz-stack table tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; padding: 10px 0; border-bottom: 1px solid var(--zz-sep); }
+  main .zz-stack table :is(tbody, tfoot):last-child > tr:last-child { border-bottom: 0; }
+  main .zz-stack table tr > :is(td, th) { display: block; width: auto !important; min-width: 0 !important; max-width: 100%; padding: 0; border: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; position: static; font-size: var(--zz-small); color: var(--zz-label-2); }
+  main .zz-stack table tr > :first-child { flex: 0 0 100%; font-size: var(--zz-body); color: var(--zz-label); }
+  main .zz-stack table tr > td[data-l]:not(:first-child)::before { content: attr(data-l) ' '; color: var(--zz-label-3); }
+  main .zz-stack table tr > [data-none] { display: none; }
+  main .zz-stack table td :is(input:not([type=checkbox], [type=radio]), select, textarea) { max-width: 100%; }
+}
+/* 一页分成几节的旧组件（native/finance/Sections.tsx）：按钮和列名不折成一字一行；页头的按钮已搬进工具栏 */
+main .zz-sections :is(td, th) button { white-space: nowrap; }
+main .zz-sections section.card { box-shadow: none; }
+main .zz-sections .zz-stack .scroll[data-tight] :is(th, td:not(.r, .code, [data-w])) { min-width: 3.4em !important; }
+main .zz-sections .zz-stack .scroll[data-tight] tr > :first-child { min-width: 6em !important; }
+main .zz-sections .acts .code { white-space: nowrap; }
+main .zz-sections h3[data-acts] { font-size: 0; margin: 0 0 12px; }
+main .zz-sections h3[data-acts] > :not(button, .btn, select, input, label) { display: none; }
+main .zz-sections h3[data-acts] > :is(button, .btn) { font-size: 13px; margin-left: 0 !important; }
+main .zz-sections .msg.warn { background: var(--zz-fill); border-color: transparent; color: var(--zz-label-2); }
+main .zz-sections { --gold: var(--zz-label-3); --gold-soft: var(--zz-fill-2); }
+main .zz-hide-top .top:not(:is(section, article, dialog) .top) { display: none; }
+main .zz-sections td .acts { flex-wrap: wrap; }
+main .zz-sections .scroll[data-tight] td .acts { max-width: 12em; margin-left: auto; }
+main .zz-sections .scroll[data-tight] td:last-child:has(button ~ button) .acts { min-width: 10em; }
+/* 预算各步的正文（native/finance/Budget.tsx）：步名、年度已在上面写过，不再重复；金额用同一种字，不用衬线大字 */
+main .zz-budget .hint:has(+ .wb-hero), main .zz-budget .wb-hero .eyebrow, main .zz-budget .wb-hero h2 { display: none; }
+main .zz-budget .wb-hero h1, main .zz-budget .wb-hero h1 em { font: 600 26px/1.2 var(--sans); letter-spacing: -.01em; color: var(--zz-label); }
+main .zz-budget .wb-hero h1 small { font: 400 13px var(--sans); color: var(--zz-label-2); }
+main .zz-budget .wb.obj > section.card > h3::before, main .zz-budget h3 .n { display: none; }
+
+/* 招录：人才、邮件、面试的详情占一页，标题由外框给，原来的标题行不再重复 */
+main .zz-hire-one > .top:first-child, main .zz-hire-one .talent-detail > .top:first-child, main .zz-hire-one .talent-detail > .top:first-child + p, main .zz-hire-one .hr-candidate-card h2, main .zz-hire-one .hr-profile-kicker { display: none; }
+main .zz-hire-one .talent-detail { margin: 0; border-top: 0; }
+main .hire-tab :is(.talent-evidence, .hr-candidate-card, .hr-evaluation-card, .hr-pending-work, .hr-next-step, .hr-appointment-cards article, .talent-tag) { background: var(--zz-fill); border-color: transparent; color: var(--zz-label); }
+main .hire-tab .talent-evidence blockquote { border-left-color: var(--zz-sep); }
+main .hire-tab .talent-body { max-height: none; }
+main .hire-cal .interview-calendar { box-shadow: none; }
+main .hire-cal .interview-calendar > .top { display: none; }
+main .hire-tab :is(.recorded .timeline-dot) { background: var(--brand); border-color: var(--brand); }
+main .hire-tab .hr-timeline .current > div:last-child { background: var(--zz-sel); border-color: transparent; }
+main .hire-tab .current .timeline-dot { border-color: var(--brand); box-shadow: 0 0 0 4px var(--zz-sel); }
+/* 一页一个主操作：一排里第一个红的留着，其余改灰 */
+main .hire-tab .acts button:not(.ghost, .sm) ~ button:not(.ghost) { background: var(--zz-fill); border-color: transparent; color: var(--zz-label); }
+main .fin-series .actions { margin: 8px 0 0; }

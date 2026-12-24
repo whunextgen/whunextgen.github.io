@@ -6,7 +6,8 @@ import { KIND, RES_REQ, qty } from './Resource';
 import { t, tn, LOCALE } from '../i18n';
 
 // 资源页：一项接口额度或资产从入库、分配、使用到盘点回收的全过程。申领的批准和分发在「资源调配」，入库、直接分配、收回和盘点在「资产盘点」
-export function ResourceOne({ me, id }: { me: Me; id: string }) {
+// parts：放进改版后的资源页（native/finance/ResOne.tsx）时，页头和各阶段由那边写，这里只出各节
+export function ResourceOne({ me, id, parts }: { me: Me; id: string; parts?: boolean }) {
   const [act, setAct] = useState<{ title: string; hint: string; label: string; fields: Field[]; run: (v: Record<string, string>) => Promise<unknown> } | null>(null);
   const { data, error, reload } = useViews<{ res: Resource[]; allocs: Allocation[]; stock: ResourceStock[]; reqs: ResourceRequest[] }>({
     res: ['resource', { id }], allocs: ['allocation', { resource_id: id }], stock: ['resource_stock', { resource_id: id }], reqs: ['resource_request', { resource_id: id }],
@@ -24,8 +25,8 @@ export function ResourceOne({ me, id }: { me: Me; id: string }) {
   const spec = [r.provider, r.model, r.category, r.spec].filter(Boolean).join(' · ');
   const at = !r.active ? 6 : cur.length > 0 ? 3 : stock.length > 0 || total != null ? 2 : 1;
   return (
-    <div className="wb obj">
-      <ObjHead crumb={<>{staff ? <><a href="#/s-res">{t('财务 › 资源')}</a> › <a href="#/resource/stock">{t('盘点')}</a></> : <a href="#/resource">{t('资源 › 申领')}</a>} › {r.name}</>}
+    <div className={parts ? undefined : 'wb obj'}>
+      {!parts && <><ObjHead crumb={<>{staff ? <><a href="#/s-res">{t('财务 › 资源')}</a> › <a href="#/resource/stock">{t('盘点')}</a></> : <a href="#/resource">{t('资源 › 申领')}</a>} › {r.name}</>}
         eyebrow={[t('资源'), KIND[r.kind], spec].filter(Boolean).join(' · ')} title={r.name} badge={r.active ? <Badge tone="ok">{t('在用')}</Badge> : <Badge>{t('已停用')}</Badge>}
         label={total != null ? t('未分配') : t('已分配')} value={total != null ? qty(total - given, r.unit) : qty(given, r.unit)} neg={total != null && total - given < 0}
         chart={total != null && total > 0 ? <Track cap={t('分配情况 · 已分配与未分配')} segs={[
@@ -42,7 +43,7 @@ export function ResourceOne({ me, id }: { me: Me; id: string }) {
         { nm: t('分配'), ds: r.kind === 'api' ? t('发放额度和密钥') : t('交付并登记持有人'), v: t('{length} 人持有', { length: cur.length }), f: t('已分配 {0}', { 0: qty(given, r.unit) }) },
         { nm: t('使用与盘点'), ds: t('定期登记用量、盘点在位'), v: r.kind === 'api' ? qty(used, r.unit) : t('{length} 件在位', { length: cur.length }), f: r.balance_on ? t('{0} 登记余额', { 0: day(r.balance_on) }) : r.kind === 'api' ? t('已使用') : t('按年盘点') },
         { nm: t('回收'), ds: t('到期或离岗后回收'), v: t('{length} 次', { length: past.length }), f: r.active ? '' : t('该资源已停用') },
-      ]} />
+      ]} /></>}
 
       <section className="card">
         <h3>{t('当前分配')} <span className="h3sub">{cur.length} {t('人')}</span></h3>
