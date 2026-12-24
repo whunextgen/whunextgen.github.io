@@ -65,7 +65,7 @@ export function MainTaskPage({ me }: { me: Me }) {
   const mine = data.items.filter((r) => r.user_id === me.id).sort((a, b) => String(b.due_at).localeCompare(String(a.due_at)));
   const myThesis = data.th.find((x) => x.owner_id === me.id);
   const myUnits = data.units.filter((u) => u.layer === 'paper' && u.owner_id === me.id && u.unit_status !== 'ended').sort((a, b) => a.code.localeCompare(b.code));
-  const needA = mine.some((r) => r.cond === 'thesis_unit' && (r.status === 'open' || r.status === 'overdue')) || (!myThesis && ['phd', 'master'].includes(me.kind ?? ''));
+  const needA = mine.some((r) => r.cond === 'thesis_unit' && (r.status === 'open' || r.status === 'overdue')) || (!myThesis && ['phd', 'master'].includes(me.school_role ?? ''));
   const mark = (u: Project) => rpc('set_unit_thesis', { unit: u.id, on: true }).then((m) => { setMsg(String(m ?? '')); reload(); }, (e) => setMsg((e as Error).message));
   const switchOn = data.tasks.some((x) => x.switch_on);
   const downOn = data.tasks.some((x) => x.down_on);
@@ -78,7 +78,7 @@ export function MainTaskPage({ me }: { me: Me }) {
   const editFields = (x?: Row): Field[] => [
     { name: 'title', label: t('任务标题'), value: x?.title ?? '' },
     { name: 'detail', label: t('说明（成员在任务页看到）'), type: 'area', required: false, value: x?.detail ?? '' },
-    { name: 'kinds', label: t('对象（按身份类别）'), type: 'multi', value: (x?.kinds ?? ['phd', 'master']).join(','), options: Object.entries(KIND) },
+    { name: 'kinds', label: t('下达给哪些人'), type: 'multi', value: (x?.kinds ?? ['phd', 'master']).join(','), options: Object.entries(KIND) },
     { name: 'cond', label: t('完成条件（正则自动判定）'), value: x?.cond ?? 'thesis_unit', options: COND },
     { name: 'due', label: t('截止时间（一次性任务；北京时间，如 2026-12-17 15:00）'), required: false, value: x?.due_at ? new Date(x.due_at).toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai' }).slice(0, 16) : '' },
     { name: 'starts', label: t('起始日期（按期任务从哪一期开始，选填）'), type: 'date', required: false, value: x?.starts_on ? String(x.starts_on).slice(0, 10) : '' },

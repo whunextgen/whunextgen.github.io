@@ -60,6 +60,8 @@ export function NativePeople({ me, query }: { me: Me; query: string }) {
   const can1 = (p: PersonRow) => director && (p.status === 'active' || p.status === 'offroll') && p.role !== 'teacher';
   const chosen = rows.filter((p) => picked.has(p.id)), able = rows.filter(can1), ableIds = new Set(able.map((p) => p.id));
   const units = (p: PersonRow) => (p.units.length ? p.units.map((u) => u.name).join(t('、')) : p.unassigned ? t('未安排') : '');
+  // 名单里只占一行：第一个的名字，多于一个的写共几个
+  const unitCell = (p: PersonRow) => (p.units.length === 0 ? units(p) : <span className="flex" title={units(p)}><span className="line-clamp-1 break-all">{p.units[0].name}</span>{p.units.length > 1 && <span className="shrink-0 pl-1">{t('等 {n} 个', { n: p.units.length })}</span>}</span>);
 
   // 在岗是常态，不写；非编、长期不在岗、正在办离开的，姓名旁边写小字
   const notes = (p: PersonRow) => (p.status === 'left' || p.status === 'ignored' ? '' : [p.status === 'offroll' && t('非编'), p.away_since && t('长期不在岗'), p.leaving && t('离开办理中')].filter(Boolean).join(' · '));
@@ -69,7 +71,7 @@ export function NativePeople({ me, query }: { me: Me; query: string }) {
     { key: 'rank', label: t('级别'), sort: (p) => (p.rank ? RANK.indexOf(p.rank) : null), cell: (p) => p.rank_label },
     ...(onNow ? [{ key: 'role', label: t('学校身份'), sort: (p) => ROLES.findIndex(([k]) => k === p.role) + 1 || null, cell: (p) => nameOf(ROLES, p.role) }, { key: 'campus', label: t('校内外'), sort: (p) => p.campus, cell: (p) => nameOf(CAMPUS, p.campus) },
       { key: 'mode', label: t('参与方式'), sort: (p) => modeLine(p), cell: (p) => modeLine(p) }] satisfies Col<PersonRow>[] : []),
-    { key: 'units', label: t('研究单元'), wrap: true, sort: (p) => units(p), cell: units },
+    { key: 'units', label: t('研究单元'), wrap: true, sort: (p) => units(p), cell: unitCell },
     show === 'left' ? { key: 'left', label: t('离开日期'), right: true, sort: (p) => p.left_on, cell: (p) => day(p.left_on) } : { key: 'joined', label: t('加入日期'), right: true, sort: (p) => p.joined_on, cell: (p) => p.joined_on && day(p.joined_on) }];
   const empty: Record<Show, string> = { on: t('还没有在岗的人。'), none: t('都安排好了。'), joining: t('没有待入职的人。'), left: t('还没有离开的人。'), ignored: t('没有忽略过的账号。') };
   const chips = onNow ? picks : [], filtered = !!(q.trim() || chips.length);
@@ -91,7 +93,7 @@ export function NativePeople({ me, query }: { me: Me; query: string }) {
         : rows.length === 0 ? <Blank action={filtered ? <Btn onClick={() => { setQ(''); setPicks([]); }}>{t('清掉筛选')}</Btn> : show === 'joining' ? <Btn href="#/recruit">{t('看招聘')}</Btn> : show !== 'on' ? <Btn onClick={() => open('on')}>{t('看在岗的人')}</Btn> : edit ? <Btn onClick={() => setAct(add)}>{t('登记人员')}</Btn> : undefined}>{filtered ? t('没有匹配的人。') : empty[show]}</Blank>
         : <DataTable key={show} rows={rows} cols={cols} id={(p) => p.id} href={(p) => personHref(p.id)} label={t('人员名单')}
           pick={director && able.length > 0 ? { on: picked, set: setPicked, can: (k) => ableIds.has(k), name: (k) => rows.find((p) => p.id === k)?.name ?? '', phone: picking } : undefined}
-          phone={(p) => ({ title: name(p), sub: <><span className="block">{[p.rank_label, ...(onNow ? [nameOf(ROLES, p.role), nameOf(CAMPUS, p.campus), modeLine(p)] : [])].filter(Boolean).join(' · ')}</span>{p.units.length > 0 && <span className="block">{units(p)}</span>}</> })} />}
+          phone={(p) => ({ title: name(p), sub: <><span className="block">{[p.rank_label, ...(onNow ? [nameOf(ROLES, p.role), nameOf(CAMPUS, p.campus), modeLine(p)] : [])].filter(Boolean).join(' · ')}</span>{p.units.length > 0 && <span className="block">{unitCell(p)}</span>}</> })} />}
       {(data.remaining ?? 0) > 0 && <p className="px-1 text-sub text-muted-foreground">{t('只列出前 {n} 人，还有 {m} 人没有列出。', { n: data.returned, m: data.remaining })}</p>}
       {edit && show === 'on' && !filtered && <a href="#/people?show=ignored" className="inline-block px-1 text-sub text-muted-foreground hover:text-foreground">{t('已忽略的登录账号')}</a>}
       {placing && <PickUnit pick={{ k: 'add', people: chosen }} onClose={() => setPlacing(false)} onDone={(msg) => { setPicked(new Set()); setPicking(false); reload(); notify.ok(msg); }} />}

@@ -80,7 +80,7 @@ function Assets({ id }: { id: string }) {
 export const partAct = (p: Who, part: FillPart, had?: Span): ListAct => {
   const old = had?.fields.mode, label = had?.label || PARTS[part];
   return { title: had ? t('换{0}的{1}', { 0: p.name, 1: PARTS[part] }) : t('填{0}的{1}', { 0: p.name, 1: PARTS[part] }), submitLabel: had ? t('换') : t('保存'),
-    hint: had ? t('原来那段填错了的，不在这里改，到「经过」里点「更正」。') : t('不清楚的留空。'),
+    hint: had ? t('原来那段填错了的，不在这里改，到「经过」里点那一段更正。') : t('不清楚的留空。'),
     fields: [{ name: 'start', label: had ? t('从哪天起') : t('从哪天起（不清楚就留空）'), type: 'date', value: had ? today() : '', required: !!had },
       ...(part === 'term' ? [{ name: 'end', label: t('到哪天（没定就留空）'), type: 'date' as const, value: '', required: false }] : []), ...PART_FIELDS[part]({ ...had?.fields, contract_no: null })],
     extra: (v) => <>
