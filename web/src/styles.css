@@ -1167,3 +1167,7 @@ dialog.hp-sheet.wide{width:min(720px,calc(100vw - 32px))}
 @media (max-width:600px){.mt-rows{display:block}.mt-desk{display:none}}
 /* 个人页「办理」里的催办一段：已在卡片里，不再套框 */
 .card .hr-pending-work{padding:0;border:0;margin:18px 0 0}.card .hr-pending-work .hint{margin-top:10px}
+/* 面试办理的按钮：排不下就换行，主操作在最前（手机上原来挤成竖排） */
+.acts.hr-acts{flex-wrap:wrap;justify-content:flex-start}
+.acts.hr-acts>button{flex:none;white-space:nowrap}
+.acts.hr-acts>button:not(.ghost){order:-1}
