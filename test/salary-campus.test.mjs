@@ -69,6 +69,8 @@ const flow = async (h) => {
 const before = await open('0726'), after = await open('9999');
 await seed(before); await seed(after);
 eq(await judge(after), await judge(before), '改前改后：毕业论文、老师、名义币、面试日历、可选人、名单、面试官顺序');
+const opts = (h) => h.q("select relname, reloptions from pg_class where relkind = 'v' and relname in ('thesis_overview','hr_interview_load','hr_navigation','hr_option','arrange_person','selection_roster','me','hr_people','salary_line','todo_src_b_rank_pay') order by oid::regclass::text");
+eq(await opts(after), await opts(before), '重建的视图选项不变');
 ok((await judge(after)).thesis.length === 2 && (await judge(after)).teacher.length === 1, '对照里确实有命中的人');
 const fb = await flow(before), fa = await flow(after);
 eq(fa, fb, '改前改后：编表、提交、确认、支出确认、工资条、通知');
@@ -85,7 +87,7 @@ const campus = async (m) => Object.fromEntries((await h.as(FIN, 'select person_i
 await school(3, '2026-09-01', '武汉大学', 'master'); await school(3, '2027-01-15', '某某大学', 'phd');   // 1 月里换过
 await school(2, '2026-09-01', '武汉大学', 'phd'); await school(4, '2027-02-01', '某某公司', 'staff');
 await h.as(FIN, "select open_salary_month('2026-12-01',true)");
-eq(await campus('2026-12-01'), { 0: [null, null], 1: [null, null], 2: ['in', 'in'], 3: ['in', 'in'], 4: [null, null], 5: [null, null], 6: [null, null], 7: [null, null], 8: [null, null] }, '沿用名单：按 12 月的身份；上月手选的不带过来');
+eq(await campus('2026-12-01'), { 0: [null, null], 1: [null, null], 2: ['in', 'in'], 3: ['in', 'in'], 4: [null, null], 5: [null, null], 6: [null, null], 7: [null, null], 8: [null, null] }, '沿用名单：按 12 月的学校身份；上月手选的不带过来');
 await h.as(FIN, "select open_salary_month('2027-01-01',false)");
 for (const i of [2, 3, 4]) await h.as(FIN, "select add_salary_line('2027-01-01',$1,null)", [person(i)]);
 eq(await campus('2027-01-01'), { 2: ['in', 'in'], 3: ['out', 'out'], 4: [null, null] }, '月内换过的以最后一天为准；2 月才登记的，1 月仍待补');
@@ -128,7 +130,7 @@ eq((await h.as(BOSS, 'select school_role from api.hr_people where id=$1', [perso
 // 访问的博士：原来不算博士，仍不算
 await school(6, '2027-02-01', '某某大学', 'phd'); await h.as(BOSS, "select person_term_set($1,'2027-02-01',null,null,true,null)", [person(6)]);
 eq(await role(6), [null, 'visitor']); eq((await h.one('select is_thesis_student($1) v', [acct(6)])).v, false);
-// 系统设置里改类别：由 0726 折进学校身份那一段，两处始终一致，单位沿用
+// 系统设置里改旧的一项：由 0726 折进学校身份那一段，两处始终一致，单位沿用
 const KIND = 'select set_user_kind($1,$2)';
 await h.as(BOSS, KIND, [acct(3), 'postdoc']); eq(await role(3), ['postdoc', 'postdoc']);
 eq((await h.one("select org, role, campus from person_at($1,'2027-02-20')", [person(3)])), { org: '某某大学', role: 'postdoc', campus: 'out' });

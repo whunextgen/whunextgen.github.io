@@ -7,19 +7,27 @@
 --   不改的：名义币、主线任务下达、公共设备申领，里面用到研究助理、研究实习生，见 docs/zhengze-kind-uses-1223.md。
 -- 指南：已同步（「工资」一节）
 
+-- 已经改过的跳过，这份迁移重跑一遍结果不变；空白不计，因为视图取出来会重新排版
+create or replace function pg_temp.sub_done(d text, p_from text, p_to text) returns boolean language sql as $$
+  select position(regexp_replace(p_to, '\s+', ' ', 'g') in regexp_replace(d, '\s+', ' ', 'g')) > 0
+     and (position(p_from in p_to) > 0 or position(p_from in d) = 0) $$;
 create or replace function pg_temp.fn_sub(p_fn text, p_from text, p_to text) returns void language plpgsql as $$
 declare d text := pg_get_functiondef(p_fn::regprocedure); x text;
 begin
+  if pg_temp.sub_done(d, p_from, p_to) then return; end if;
   x := replace(d, p_from, p_to);
   if x = d then raise exception '0727：% 找不到要改的地方：%', p_fn, left(p_from, 60); end if;
   execute x;
 end $$;
 create or replace function pg_temp.view_sub(p_view text, p_from text, p_to text) returns void language plpgsql as $$
-declare d text := rtrim(pg_get_viewdef(p_view::regclass, true), E'; \n'); x text;
+declare d text := rtrim(pg_get_viewdef(p_view::regclass, true), E'; \n'); x text; o text;
 begin
+  if pg_temp.sub_done(d, p_from, p_to) then return; end if;
   x := replace(d, p_from, p_to);
   if x = d then raise exception '0727：% 找不到要改的地方：%', p_view, left(p_from, 60); end if;
-  execute format('create or replace view %s as %s', p_view, x);
+  -- 重建视图会清掉选项（如 security_barrier），取出来拼回去
+  o := (select array_to_string(reloptions, ', ') from pg_class where oid = p_view::regclass);
+  execute format('create or replace view %s %s as %s', p_view, case when o <> '' then 'with (' || o || ')' else '' end, x);
 end $$;
 
 -- ---------- 一、现在的学校身份 ----------
@@ -58,12 +66,12 @@ select pg_temp.fn_sub('hr_save_group(uuid,text,uuid,text)', 'where id=p_leader a
 select pg_temp.view_sub('api.thesis_overview', '(u.kind = ANY (ARRAY[''phd''::text, ''master''::text]))', '(user_role_now(u.id) = ANY (ARRAY[''phd''::text, ''master''::text]))');
 select pg_temp.view_sub('api.hr_interview_load', '(p.kind = ANY (ARRAY[''phd''::text, ''master''::text]))', '(person_role_now(p.id) = ANY (ARRAY[''phd''::text, ''master''::text]))');
 select pg_temp.view_sub('api.hr_navigation', 'person.kind = ''phd''::text', 'person_role_now(person.id) = ''phd''::text');
-select pg_temp.view_sub('api.hr_option', 'p.kind = ''teacher''::text AS teacher', 'person_role_now(p.id) IS NOT DISTINCT FROM ''teacher''::text AS teacher');
+select pg_temp.view_sub('api.hr_option', 'p.kind = ''teacher''::text AS teacher', 'NOT person_role_now(p.id) IS DISTINCT FROM ''teacher''::text AS teacher');
 select pg_temp.view_sub('api.hr_option', '(p.kind = ANY (ARRAY[''phd''::text, ''teacher''::text]))', '(person_role_now(p.id) = ANY (ARRAY[''phd''::text, ''teacher''::text]))');
 select pg_temp.view_sub('api.arrange_person', 'AND kind IS DISTINCT FROM ''teacher''::text', 'AND person_role_now(id) IS DISTINCT FROM ''teacher''::text');
 select pg_temp.view_sub('api.selection_roster', 'p.kind = ''master''::text', 'person_role_now(p.id) = ''master''::text');
 -- 网页要用的：本人现在的学校身份；人事名单上每人的学校身份（kind 照旧带出）
-select pg_temp.view_sub('api.me', 'AS has_salary', 'AS has_salary, user_role_now(app_user.id) AS school_role');
+select pg_temp.view_sub('api.me', 'AS has_salary', 'AS has_salary, user_role_now(id) AS school_role');
 select pg_temp.view_sub('api.hr_people', 'u.active AS account_active', 'u.active AS account_active, person_role_now(p.id) AS school_role');
 
 -- ---------- 三、工资表的校内外 ----------
