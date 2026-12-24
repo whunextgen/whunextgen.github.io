@@ -63,12 +63,14 @@ export function Toolbar({ me, title: pageTitle, menu, mobile }: { me: Me; title:
   const [keys, setKeys] = useState(false);
   useShortcuts(setSearch, setKeys);
   const status = tools.status ?? todayLine();
+  // 工具栏里有分栏时，窄一点的电脑上搜索只留图标，不把标题和头像挤出去
+  const narrow = tools.group ? 'w-8 justify-center min-[1440px]:w-52 min-[1440px]:px-3' : 'w-44 px-3 lg:w-52', hide = tools.group ? 'max-[1439px]:hidden' : '';
   const right = (
     <div className="flex shrink-0 items-center gap-2">
       {tools.group && <div className="glass flex h-8 items-center gap-0.5 rounded-full px-0.5">{tools.group}</div>}
       {/* 手机上搜索在标签栏末端的圆钮 */}
-      {!mobile && <button type="button" onClick={() => setSearch(true)} className="glass flex h-8 w-44 items-center gap-1.5 rounded-full px-3 text-sub text-[var(--zz-label-2)] lg:w-52" aria-label={t('搜索')} aria-keyshortcuts="Meta+K">
-            <Search className="size-3.5" /><span className="flex-1 text-left">{t('搜索')}</span><kbd className="text-small text-[var(--zz-label-3)]">⌘K</kbd>
+      {!mobile && <button type="button" onClick={() => setSearch(true)} className={cn('glass flex h-8 items-center gap-1.5 rounded-full text-sub text-[var(--zz-label-2)]', narrow)} aria-label={t('搜索')} aria-keyshortcuts="Meta+K">
+            <Search className="size-3.5" /><span className={cn('flex-1 text-left', hide)}>{t('搜索')}</span><kbd className={cn('text-small text-[var(--zz-label-3)]', hide)}>⌘K</kbd>
         </button>}
       {tools.primary}
       <UserMenu me={me} menu={menu} onKeys={() => setKeys(true)} mobile={mobile} />
