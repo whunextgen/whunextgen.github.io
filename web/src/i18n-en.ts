@@ -10553,8 +10553,8 @@ export const EN: Record<string, string> = {
   // 线 4：进来、离开和约时间（0728）
   "北京 {0}": "Beijing {0}",
   "送审时填过的可以空着。": " Leave blank whatever was filled in on submission.",
-  "现在所在的城市（约面试换算当地时间用）": "Current city (to show local interview times)",
-  "现在所在的城市": "Current city",
+  "现居城市（约面试换算当地时间用）": "Current city (to show local interview times)",
+  "现居城市": "Current city",
   "来了以后": "After joining",
   "当地时间：{0}": "Local time: {0}",
   "人已离开，账号已停用。下面九样收干净、交接办完就办结。": "Already left; the account is disabled. This closes once everything below is wrapped up and handovers are done.",
@@ -10566,6 +10566,7 @@ export const EN: Record<string, string> = {
   "还没收": "Open",
   "止于 {0}": "Ended {0}",
   "已收": "Done",
+  "还没办结": "Not closed yet",
   "不是": "No",
   "来了以后线上还是线下": "Online or on site after joining",
   "来了以后常驻的城市": "Home city after joining",

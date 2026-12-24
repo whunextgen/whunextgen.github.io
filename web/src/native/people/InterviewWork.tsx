@@ -23,7 +23,7 @@ interface Do { label: string; act?: ListAct; run?: () => Promise<unknown>; open?
 const DIMS = ['准备程度', '专业基础', '研究思路', '沟通表达'];
 const bj = (v: string | number) => new Date(+new Date(v) + 8 * 3600e3).toISOString().slice(0, 16);
 // 北京时间的起止；places 里有钟点不同的城市，把当地时间接在后面
-const span = (a: string | null, b: string | null, places?: Place[]) => (a ? bothTimes(a, places, `${when(a)}${b ? `–${bj(b).slice(11)}` : ''}`, b) : '');
+const span = (a: string | null, b: string | null, places?: Place[], sep?: string) => (a ? bothTimes(a, places, `${when(a)}${b ? `–${bj(b).slice(11)}` : ''}`, b, sep) : '');
 const placesOf = (a: Row, round: 'first' | 'second') => (a.places?.[round] ?? []) as Place[];
 
 // 现在停在哪一步、等谁
@@ -100,7 +100,7 @@ export function InterviewWork({ me, id, onDone, alone }: { me: Me; id: string; o
     {alone && <AloneBar name={app.candidate_name} status={app.closed_at ? t('已关闭') : STATE[app.state]} label={main[0]?.label} onClick={() => fire(main[0])} />}
     <Note title={app.closed_at ? t('这场面试已经关闭。') : waitText(app.state)}>{acts.length > (alone && main.length ? 1 : 0) && <span className="mt-2 flex flex-wrap gap-2">{buttons}</span>}</Note>
     {alone && <><Facts className="mt-4" rows={[[t('申请岗位'), KIND[app.kind]], [t('方向'), app.direction], [t('进组目标'), app.interview_intent === 'lead' ? t('独立牵头项目') : app.interview_intent === 'learn' ? t('先跟随项目学习') : ''], [t('邮箱'), app.email], [t('材料'), /^人才库档案/.test(app.material_ref ?? '') ? '' : app.material_ref],
-      [t('面试官'), [app.judge1_id, app.judge2_id].filter(Boolean).map((x: string) => label(data.users, x)).join(t('、'))], [t('一面'), span(app.confirmed_start, app.confirmed_end, placesOf(app, 'first'))], [t('二面'), span(app.second_start, app.second_end, placesOf(app, 'second'))], [t('二面老师'), app.approver_id && label(data.users, app.approver_id)], [t('二面安排'), app.second_meeting_note]]} />
+      [t('面试官'), [app.judge1_id, app.judge2_id].filter(Boolean).map((x: string) => label(data.users, x)).join(t('、'))], [t('一面'), span(app.confirmed_start, app.confirmed_end, placesOf(app, 'first'), '\n')], [t('二面'), span(app.second_start, app.second_end, placesOf(app, 'second'), '\n')], [t('二面老师'), app.approver_id && label(data.users, app.approver_id)], [t('二面安排'), app.second_meeting_note]]} />
       {data.scores.some((s) => s.application_id === id) && <><SectionHead note={t('{n} 份', { n: data.scores.filter((s) => s.application_id === id).length })}>{t('一面评分')}</SectionHead><Group>{data.scores.filter((s) => s.application_id === id).map((s) => <GroupRow key={s.id} className="items-start">
         <span className="min-w-0 flex-1"><span className="block text-body">{label(data.users, s.judge_id)}</span><span className="block text-small text-muted-foreground">{Object.entries(s.dimensions ?? {}).map(([k, v]) => `${t(k)} ${v}`).join(' · ')}{Number(s.bonus) > 0 && ` · ${t('加分 {0}', { 0: s.bonus })}`}</span>{s.reason && <span className="block text-sub whitespace-pre-wrap text-muted-foreground">{s.reason}</span>}</span>
         <b className="text-title font-semibold tabular-nums">{Number(s.overall)}</b></GroupRow>)}</Group></>}</>}
