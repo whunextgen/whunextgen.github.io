@@ -1,5 +1,5 @@
 {
-  "asOf": "2026-12-21",
+  "asOf": "2026-12-25",
   "active": [
     {
       "name": "彭敏",
@@ -390,6 +390,10 @@
     },
     {
       "name": "王瑞钰",
+      "category": "Intern"
+    },
+    {
+      "name": "唐诚泉",
       "category": "Intern"
     }
   ],
