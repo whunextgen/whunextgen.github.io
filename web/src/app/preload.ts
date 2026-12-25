@@ -18,7 +18,8 @@ export function usePreload(shell: RefObject<ShellState | null>) {
     let timer: ReturnType<typeof setTimeout> | undefined, last = '';
     const at = (e: Event) => {
       const el = e.target as Element | null;
-      const a = el?.closest?.('a[href]') ?? el?.closest?.('tr')?.querySelector('a[href]');
+      // 行里能就地改的格子、勾选框，不是要进这一行
+      const a = el?.closest?.('a[href]') ?? (el?.closest?.('button, [data-pick]') ? null : el?.closest?.('tr')?.querySelector('a[href]'));
       const href = a?.getAttribute('href') ?? '';
       if (!href.startsWith('#/') && !/^\/[^/]/.test(href)) { clearTimeout(timer); last = ''; return; }
       if (href === last && e.type !== 'pointerdown') return;

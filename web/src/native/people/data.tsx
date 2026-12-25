@@ -120,25 +120,8 @@ export const PersonMark = ({ p }: { p: Pick<PersonRow, 'status' | 'status_label'
   ? <Mark kind="person" status="leaving">{t('离开办理中')}</Mark>
   : <Mark kind="person" status={p.status}>{p.away_since && p.status !== 'left' ? t('长期不在岗') : t(p.status_label)}</Mark>);
 
-// 修改档案的各项。学校身份、参与方式、聘期带起止日期，另有单子，不在这里改
-type Base = Partial<NonNullable<PersonCard['person']>>;
-export const personFields = (p?: Base): Field[] => [
-  { name: 'name', label: t('姓名'), value: p?.name ?? '' },
-  { name: 'joined', label: t('加入日期'), type: 'date', value: p?.joined_on?.slice(0, 10) ?? '', required: false },
-  { name: 'no', label: t('编号'), value: p?.no ?? '', required: false },
-  { name: 'edu', label: t('学历'), value: p?.edu ?? '', required: false },
-  { name: 'direction', label: t('研究方向'), value: p?.direction ?? '', required: false },
-  { name: 'note', label: t('备注'), type: 'area', value: p?.note ?? '', required: false }];
 // 库里用「 · 」连起来的几样，逐样翻译
 export const tj = (s?: string | null) => (s ?? '').split(' · ').map((x) => t(x)).join(' · ');
-// 保存档案：只传改了的几格，连同打开时看到的值；同一格已被别人改过的，库里拒绝并说明（0751）
-// 被挡下的顺手把页面上的数据重取一遍，关掉就看得到别人改成了什么
-export const stale = (e: unknown): never => { if (/刚被/.test(String((e as Error)?.message))) void queryClient.refetchQueries({ type: 'active' }); throw e; };
-export const saveRecord = (p: Base, fields: Field[], v: Record<string, string>) => {
-  const ch = fields.filter((f) => (v[f.name] ?? '').trim() !== (f.value ?? '').trim());
-  if (!ch.length) throw new Error(t('没有改动。'));
-  return rpc('person_record_edit', { id: p.id, to: Object.fromEntries(ch.map((f) => [f.name, v[f.name]?.trim() || null])), was: Object.fromEntries(ch.map((f) => [f.name, f.value || null])) }).catch(stale);
-};
 
 // 登记、修改申请人的各项
 export const candFields = (c?: Partial<NonNullable<CandCard['candidate']>>): Field[] => [
