@@ -12,7 +12,7 @@ import { Group } from './group';
 import { NavRow } from './list';
 
 type Key = string | number | null | undefined;
-export interface Col<T> { key: string; label: string; cell: (r: T) => ReactNode; sort?: (r: T) => Key; right?: boolean; wide?: boolean; main?: boolean; wrap?: boolean }
+export interface Col<T> { key: string; label: string; cell: (r: T, group?: string) => ReactNode; sort?: (r: T) => Key; right?: boolean; wide?: boolean; main?: boolean; wrap?: boolean }
 type Order = [string, 'asc' | 'desc'];
 
 // 共用一个比较器：localeCompare 每比一次都要重新准备，行多时明显慢
@@ -33,21 +33,38 @@ export function PickBar({ n, children, onClear }: { n: number; children?: ReactN
   return <div role="toolbar" aria-label={t('批量操作')} className="sticky top-15 z-10 flex min-h-9 flex-wrap items-center gap-2 rounded-xl bg-[var(--zz-fill)] py-1 pr-1.5 pl-3.5 text-sub backdrop-blur-xl">
     <b className="font-semibold">{t('已选 {0} 项', { 0: n })}</b><span className="ml-auto flex flex-wrap items-center gap-2">{children}<Button type="button" variant="secondary" onClick={onClear}>{t('取消选择')}</Button></span></div>;
 }
-export function DataTable<T>({ rows, cols, id, href, label, initial, phone, phoneRow, pick }: {
+// 分组：一行可以同时在几组里（一个人在两个单元）；组按给的顺序排，组内仍按列排序，first 的在最前。top 是上一层的标题，mark 写在这一组里主列的后面
+export interface GroupOf<T> { key: string; title: string; href?: string; note?: ReactNode; act?: ReactNode; top?: boolean; first?: (r: T) => boolean; mark?: (r: T) => string; rows: T[] }
+export function DataTable<T>({ rows, cols, id, href, label, initial, phone, phoneRow, pick, groups }: {
+  groups?: GroupOf<T>[];
   rows: T[]; cols: Col<T>[]; id: (r: T) => string; href?: (r: T) => string | undefined; label: string; initial?: Order;
-  phone?: (r: T) => { title: ReactNode; sub?: ReactNode; value?: ReactNode }; phoneRow?: (r: T) => ReactNode; pick?: Pick;
+  phone?: (r: T, group?: string) => { title: ReactNode; sub?: ReactNode; value?: ReactNode }; phoneRow?: (r: T) => ReactNode; pick?: Pick;
 }) {
   const mobile = useIsMobile();
   const [order, setOrder] = useState<Order | undefined>(initial);
   const list = useMemo(() => sortRows(rows, cols, order), [rows, cols, order]);
   const toggle = (k: string, v: boolean) => { const n = new Set(pick!.on); if (v) n.add(k); else n.delete(k); pick!.set(n); };
   const able = pick ? rows.map(id).filter((k) => pick.can?.(k) ?? true) : [], picked = able.filter((k) => pick!.on.has(k)).length;
+  const parts = groups?.map((g) => { const has = new Set(g.rows.map(id)); const xs = list.filter((r) => has.has(id(r))); return { ...g, rows: g.first ? [...xs.filter(g.first), ...xs.filter((r) => !g.first!(r))] : xs }; });
   if (mobile && pick?.phone) return <Group aria-label={label}>{list.map((r) => { const k = id(r), ok = able.includes(k), x = phone!(r); return (
     <label key={k} className={cn('flex min-h-12 items-center gap-3 border-b border-[var(--zz-sep)] px-3.5 py-2 last:border-b-0', pick.on.has(k) && 'bg-[var(--zz-fill)]', !ok && 'opacity-50')}>
       <Checkbox disabled={!ok} checked={pick.on.has(k)} onCheckedChange={(v) => toggle(k, v === true)} />
       <span className="min-w-0 flex-1"><span className="block text-body">{x.title}</span>{x.sub && <span className="block text-small text-muted-foreground">{x.sub}</span>}</span></label>); })}</Group>;
+  const face = (g: GroupOf<T>) => <>{g.href ? <a href={g.href} className="hover:text-brand hover:underline">{g.title}</a> : g.title}<span className="ml-2 text-small font-normal text-muted-foreground">{g.note}</span>{g.act && <span className="ml-3 font-normal">{g.act}</span>}</>;
+  const marked = (g: GroupOf<T> | undefined, r: T, v: ReactNode) => (g?.mark?.(r) ? <span className="flex flex-wrap items-baseline gap-x-2">{v}<span className="text-small whitespace-nowrap text-muted-foreground">{g.mark(r)}</span></span> : v);
+  if (mobile && parts) return <div className="space-y-3">{parts.map((g) => <section key={g.key} className={cn(g.top && 'pt-3 first:pt-0')}>{g.top ? <h2 className="px-1 text-body font-semibold">{face(g)}</h2> : <h3 className="mb-1.5 px-1 text-sub font-medium">{face(g)}</h3>}
+    {g.rows.length > 0 && <Group className={cn(g.top && 'mt-1.5')}>{g.rows.map((r) => { const x = phone!(r, g.key); return <NavRow key={id(r)} {...x} title={marked(g, r, x.title)} href={href?.(r)} />; })}</Group>}</section>)}</div>;
   if (mobile) return <Group aria-label={label}>{list.map((r) => (phoneRow ? <div key={id(r)} className="border-b border-[var(--zz-sep)] last:border-b-0">{phoneRow(r)}</div> : <NavRow key={id(r)} {...phone!(r)} href={href?.(r)} />))}</Group>;
   const arrows = !!href && rows.some((r) => href(r));
+  const line = (r: T, g?: GroupOf<T>) => { const to = href?.(r); return (
+          <tr key={id(r)} className={cn('border-b border-[var(--zz-sep)] align-top last:border-b-0', pick?.on.has(id(r)) && 'bg-[var(--zz-fill)]', to && 'cursor-pointer hover:bg-[var(--zz-fill)]')}
+            onClick={to ? (e) => { if (e.defaultPrevented || (e.target as Element).closest('a, button, [data-pick]')) return; go(to); } : undefined}>
+            {pick && <td data-pick="" className="w-9 py-2.5 pl-3.5">{(pick.can?.(id(r)) ?? true) && <Checkbox aria-label={pick.name ? t('选中{0}', { 0: pick.name(id(r)) }) : t('选中这一行')} className="align-middle" checked={pick.on.has(id(r))} onCheckedChange={(v) => toggle(id(r), v === true)} />}</td>}
+            {cols.map((c, i) => { const v = c.cell(r, g?.key); return (
+              <td key={c.key} className={cn('px-3 py-2.5 first:pl-3.5', c.main ? 'min-w-40 text-body' : 'text-muted-foreground', !c.main && !c.wrap && 'whitespace-nowrap', c.right && 'text-right tabular-nums', c.wide && 'hidden @2xl:table-cell')}>
+                {to && i === cols.findIndex((x) => x.main) ? <a href={to} className="block">{marked(g, r, v)}</a> : c.main ? marked(g, r, v) : v}</td>); })}
+            {arrows && <td className="w-8 pr-3 align-middle">{to && <ChevronRight aria-hidden className="ml-auto size-4 text-[var(--zz-label-3)]" />}</td>}
+          </tr>); };
   return (
     <div className="@container"><div className="overflow-hidden rounded-xl bg-card ring-1 ring-[var(--zz-sep)]">
       <table className="w-full border-collapse text-left text-sub" aria-label={label}>
@@ -62,15 +79,9 @@ export function DataTable<T>({ rows, cols, id, href, label, initial, phone, phon
             </th>); })}
           {arrows && <th className="w-8"><span className="sr-only">{t('打开')}</span></th>}
         </tr></thead>
-        <tbody>{list.map((r) => { const to = href?.(r); return (
-          <tr key={id(r)} className={cn('border-b border-[var(--zz-sep)] align-top last:border-b-0', pick?.on.has(id(r)) && 'bg-[var(--zz-fill)]', to && 'cursor-pointer hover:bg-[var(--zz-fill)]')}
-            onClick={to ? (e) => { if (e.defaultPrevented || (e.target as Element).closest('a, button, [data-pick]')) return; go(to); } : undefined}>
-            {pick && <td data-pick="" className="w-9 py-2.5 pl-3.5">{(pick.can?.(id(r)) ?? true) && <Checkbox aria-label={pick.name ? t('选中{0}', { 0: pick.name(id(r)) }) : t('选中这一行')} className="align-middle" checked={pick.on.has(id(r))} onCheckedChange={(v) => toggle(id(r), v === true)} />}</td>}
-            {cols.map((c, i) => { const v = c.cell(r); return (
-              <td key={c.key} className={cn('px-3 py-2.5 first:pl-3.5', c.main ? 'min-w-40 text-body' : 'text-muted-foreground', !c.main && !c.wrap && 'whitespace-nowrap', c.right && 'text-right tabular-nums', c.wide && 'hidden @2xl:table-cell')}>
-                {to && i === cols.findIndex((x) => x.main) ? <a href={to} className="block">{v}</a> : v}</td>); })}
-            {arrows && <td className="w-8 pr-3 align-middle">{to && <ChevronRight aria-hidden className="ml-auto size-4 text-[var(--zz-label-3)]" />}</td>}
-          </tr>); })}</tbody>
+        {parts ? parts.map((g) => <tbody key={g.key} className="border-b border-[var(--zz-sep)] last:border-b-0">
+          <tr className={cn(g.rows.length > 0 && 'border-b border-[var(--zz-sep)]', g.top && 'bg-[var(--zz-fill)]')}><th scope="rowgroup" colSpan={cols.length + Number(!!pick) + Number(arrows)} className={cn('px-3.5 text-left', g.top ? 'py-2.5 text-body font-semibold' : 'pt-3.5 pb-1.5 text-sub font-medium')}>{face(g)}</th></tr>
+          {g.rows.map((r) => line(r, g))}</tbody>) : <tbody>{list.map((r) => line(r))}</tbody>}
       </table>
     </div></div>
   );
