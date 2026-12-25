@@ -23,7 +23,6 @@ import { FinLibrary } from './Library';
 import { FinResource } from './ResOne';
 import { FinSalary } from './Salary';
 
-export const FIN_ITEMS: Item[] = ['requests', 'resource', 'funds', 'staff'];
 const UUID = /^[0-9a-f-]{36}$/;
 
 function nativeBody(item: Item, tab: string, arg: string, query: string, me: Me): ReactNode | null {

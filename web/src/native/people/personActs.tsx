@@ -6,7 +6,7 @@ import { notify } from '../kit';
 import type { Field } from '../kit';
 import { Note } from '../group';
 import type { ListAct } from '../list';
-import { tj, LOADS, MODES, PARTS, RANKS, ROLES, ROSTER, during, isNow, personBody, personFields, personHref, today, useRead, type FillPart, type Leave, type PersonCard, type PersonRow, type Span } from './data';
+import { tj, LOADS, MODES, PARTS, RANKS, ROLES, ROSTER, during, isNow, personFields, personHref, saveRecord, stale, today, useRead, type FillPart, type Leave, type PersonCard, type PersonRow, type Span } from './data';
 import { go } from '../../bridge';
 
 type P = Pick<PersonRow, 'id' | 'name' | 'user_id'> & { no?: string | null };
@@ -70,7 +70,8 @@ export const newFields = (p: { name?: string; role?: string } = {}, status = tru
   { name: 'no', label: t('编号（留空的，硕士等自动顺延）'), value: '', required: false }, { name: 'edu', label: t('学历'), value: '', required: false }, { name: 'direction', label: t('研究方向'), value: '', required: false }, { name: 'note', label: t('备注'), type: 'area', value: '', required: false }];
 export const addPerson = (v: Record<string, string>) => rpc('person_register', { fields: Object.fromEntries(newFields().map((f) => [f.name, v[f.name] ?? '']).filter(([, x]) => x && x !== 'false')) }).then(String);
 const typed = (f: Field, v: Record<string, string>) => (f.type === 'check' ? v[f.name] === 'true' : nul(v[f.name]));
-const send = (p: Who, part: FillPart, start: string | null, end: string | null, v: Record<string, string>) => rpc(`person_${part}_set`, { person: p.id, start, ...(part === 'term' ? { end } : {}), ...Object.fromEntries(PART_FIELDS[part]({}).map((f) => [f.name, typed(f, v)])) });
+// seen：打开时现在这一段的编号；已不是这一段的，说明刚被别人改过，库里不保存（0751）
+const send = (p: Who, part: FillPart, seen: string | null, start: string | null, end: string | null, v: Record<string, string>) => rpc('person_span_set', { part, person: p.id, seen, start, end, fields: Object.fromEntries(PART_FIELDS[part]({}).map((f) => [f.name, typed(f, v)])) }).catch(stale);
 
 // 只在线上的不能领公共设备，手上的要归还：列给办的人看，只显示。课题自己买的不算
 function Assets({ id }: { id: string }) {
@@ -91,12 +92,12 @@ export const partAct = (p: Who, part: FillPart, had?: Span): ListAct => {
       {part === 'mode' && v.mode === 'online' && old !== 'online' && <Assets id={p.id} />}</>,
     run: (v) => {
       if (had?.start_on && v.start <= had.start_on.slice(0, 10)) throw new Error(t('换的日期要在现在这段的起始日之后。'));
-      return send(p, part, nul(v.start), nul(v.end), v).then(said(had ? t('已换') : t('已保存')));
+      return send(p, part, had?.id ?? null, nul(v.start), nul(v.end), v).then(said(had ? t('已换') : t('已保存')));
     } };
 };
 // 补上现在这一段里没填的几格：起止日不变
 export const blankAct = (p: Who, s: Span): ListAct => ({ title: t('补填{0}的{1}', { 0: p.name, 1: PARTS[s.part] }), submitLabel: t('保存'), hint: t('现在这一段：{0}，{1}。起止日期不变。', { 0: tj(s.label) || PARTS[s.part], 1: during(s) }),
-  fields: PART_FIELDS[s.part as FillPart](s.fields), extra: (v) => (s.part === 'mode' && v.mode === 'online' && !s.fields.mode ? <Assets id={p.id} /> : null), run: (v) => send(p, s.part as FillPart, s.start_on, s.end_on, v).then(said(t('已保存'))) });
+  fields: PART_FIELDS[s.part as FillPart](s.fields), extra: (v) => (s.part === 'mode' && v.mode === 'online' && !s.fields.mode ? <Assets id={p.id} /> : null), run: (v) => send(p, s.part as FillPart, s.id, s.start_on, s.end_on, v).then(said(t('已保存'))) });
 // 更正一段：只传改了的几格，原来的由库留着。现在是编内还是非编和在岗状态是一回事，只能换聘期，不能更正
 export const fixAct = (p: Who, s: Span): ListAct => {
   const fields: Field[] = [...PART_FIELDS[s.part as FillPart](s.fields).filter((f) => f.name !== 'roster' || !isNow(s)), { name: 'start_on', label: t('从哪天起'), type: 'date', value: str(s.start_on).slice(0, 10), required: false }, { name: 'end_on', label: t('到哪天（空着是到现在）'), type: 'date', value: str(s.end_on).slice(0, 10), required: false }];
@@ -109,4 +110,4 @@ export const fixAct = (p: Who, s: Span): ListAct => {
     } };
 };
 export const joinedAct = (p: Who): ListAct => ({ title: t('填{0}的加入日期', { 0: p.name }), submitLabel: t('保存'), fields: [{ name: 'joined', label: t('加入日期'), type: 'date', value: '' }],
-  run: async (v) => { const c = (await rpcRead('person_card', { id: p.id }) as PersonCard).person!; await rpc('save_person_record', personBody(c, c.status, { ...Object.fromEntries(personFields(c).map((f) => [f.name, f.value ?? ''])), joined: v.joined })); notify.ok(t('已保存')); } });
+  run: async (v) => { await saveRecord({ id: p.id }, [{ name: 'joined', label: '', value: '' }], v); notify.ok(t('已保存')); } });

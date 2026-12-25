@@ -41,7 +41,7 @@ export function createApp(cfg = loadConfig()) {
       const res = await core.fetch(req, cfg.env, ctx);
       return fixCookies(res, o);
     }
-    return site(path, req.method);
+    return site(path, req.method, req.headers.get('accept-encoding') ?? '');
   });
   return app;
 }

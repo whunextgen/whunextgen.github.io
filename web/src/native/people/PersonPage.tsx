@@ -22,16 +22,20 @@ import { LeavePane, MyShare } from './LeavePane';
 import { askLeaveAct, awayAct, confirmAct, ignoreAct, joinAct, mergeAct, noShowAct, partAct, rankAct, registerAct, restoreAct, unignoreAct } from './personActs';
 import { PickUnit, type Pick } from './PickUnit';
 import { Spans } from './Spans';
-import { tj, PARTS, PersonMark, ROLES, candHref, current, during, nameOf, nowLine, orgLine, personBody, personFields, personHref, useCan, useRead, useSpans, type Event, type FillPart, type InUnit, type PeopleList, type PersonCard, type Now, type PersonPane, type Span } from './data';
+import { ALL_PEOPLE } from './reads';
+import { tj, PARTS, PersonMark, ROLES, candHref, current, during, nameOf, nowLine, orgLine, personFields, personHref, saveRecord, useCan, useRead, useSpans, type Event, type FillPart, type InUnit, type PeopleList, type PersonCard, type Now, type PersonPane, type Span } from './data';
 
 const TITLES: Record<PersonPane, string> = { '': t('概况'), spans: t('经过'), units: t('研究单元'), onboarding: t('入职'), assess: t('考核'), leave: t('离开'), events: t('办理记录'), form: t('个人资料') };
-export const isPersonPane = (x: string): x is PersonPane => Object.hasOwn(TITLES, x);
+
+const UUID = /^[0-9a-f-]{36}$/;
 
 export function NativePerson({ me, id, pane: pane0 }: { me: Me; id: string; pane: PersonPane }) {
   const q = useRead<PersonCard>('person_card', { id: id === 'me' ? null : id });
   const card = q.data, p = card?.person ?? undefined, mine = !!card?.mine;
-  const { can, why, reload: again } = useCan('person', p?.id);
-  const time = useSpans({ person_id: p?.id ?? '' }, !!p), n = card?.now, spans = time.spans;
+  // 地址里就是编号的，三样同时取，不等档案回来再取另外两样；旧通知里别的编号，档案回来后按档案的编号再取
+  const pid = p?.id ?? (UUID.test(id) ? id : undefined);
+  const { can, why, reload: again } = useCan('person', pid);
+  const time = useSpans({ person_id: pid ?? '' }, !!pid), n = card?.now, spans = time.spans;
   const mobile = useIsMobile();
   const [act, setAct] = useState<ListAct | null>(null);
   const [pick, setPick] = useState<Pick | null>(null);
@@ -76,8 +80,9 @@ export function NativePerson({ me, id, pane: pane0 }: { me: Me; id: string; pane
     { key: 'leave', label: TITLES.leave, href: personHref(key, 'leave') },
     { key: 'events', label: TITLES.events, href: personHref(key, 'events') }];
   const past = spans ? <Spans who={p} rows={spans} edit={can('person_span_fix')} setAct={setAct} head={!mobile} /> : <Loading error={time.error} rows={1} />;
+  const recFields = [...personFields(p), ...(p.status === 'left' ? [{ name: 'left', label: t('离开日期'), type: 'date' as const, value: p.left_on?.slice(0, 10) ?? '' }] : [])];
   const about = <About card={card} status={p} now={n} term={current(spans, 'term')} past={mobile ? undefined : past} edit={can('save_person_record') ? () => setAct({ title: t('修改{0}的档案', { 0: p.name }), submitLabel: t('保存'), hint: t('这里只改资料，不改状态。'),
-    fields: [...personFields(p), ...(p.status === 'left' ? [{ name: 'left', label: t('离开日期'), type: 'date' as const, value: p.left_on?.slice(0, 10) ?? '' }] : [])], run: async (v) => { await rpc('save_person_record', personBody(p, p.status, v)); done(t('已保存')); } }) : undefined}
+    fields: recFields, run: async (v) => { await saveRecord(p, recFields, v); done(t('已保存')); } }) : undefined}
     more={more} form={mine || has(me, 'hr.manage')} keyId={key} merge={can('link_person')} setAct={setAct} />;
 
   return (
@@ -100,7 +105,7 @@ const back = (key: string, name: string, mobile: boolean) => (mobile ? { label: 
 
 function About({ card, status, now: n, term, past, edit, more, form, keyId, merge, setAct }: { card: PersonCard; status: NonNullable<PersonCard['person']>; now?: Now; term?: Span; past?: React.ReactNode; edit?: () => void; more: MenuAct[]; form: boolean; keyId: string; merge: boolean; setAct: (a: ListAct) => void }) {
   const p = status, leave = card.leave.find((l) => ['draft', 'pending', 'approved'].includes(l.state));
-  const free = useRead<PeopleList>('people_list', { filter: { status: 'all', limit: 500 } }, merge);
+  const free = useRead<PeopleList>('people_list', ALL_PEOPLE, merge);
   const others = (free.data?.rows ?? []).filter((x) => !x.user_id && x.status !== 'pending');
   const acts = [...(merge ? [{ label: t('并入已有档案'), sub: t('名单里已经登记过这个人'), disabled: !others.length, onClick: () => setAct(mergeAct(p, others)) }] : []), ...more];
   return <>

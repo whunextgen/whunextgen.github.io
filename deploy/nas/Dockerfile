@@ -22,4 +22,5 @@ COPY supabase/migrations/ ./migrations/
 USER node
 EXPOSE 8787
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||8787)+'/_live').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
-CMD ["node", "--enable-source-maps", "server.mjs"]
+# 新对象区限到 4 MB：真正在用的只有十几 MB，不限时 Node 会占着两三百 MB 不还。总量不设上限，免得导出表格、收文件时撑崩
+CMD ["node", "--max-semi-space-size=4", "--enable-source-maps", "server.mjs"]

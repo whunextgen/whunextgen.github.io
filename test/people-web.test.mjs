@@ -1,6 +1,6 @@
 // 人员页面的几处判断（web/src/native/people）：不连数据库，只用虚构数据。核对：
 // 一、「现在」一行空的不占位；二、筛选同一样里是「或」、不同样之间是「并且」，没填的不算进任何一种；
-// 三、登记新人只传填了的；换一段的日期要在现在这段之后；补填不改起止日；更正只传改了的几格，没有改动不提交；修改资料不清空旧的几格。
+// 三、登记新人只传填了的；换一段的日期要在现在这段之后；补填不改起止日；更正、修改资料只传改了的几格，没有改动不提交；换一段、补填带上打开时看到的那一段。
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
@@ -36,11 +36,12 @@ const mode = span('mode', { mode: 'offline', city: '武汉', load: 'full' }), sw
 eq([val(swap).city, swap.fields.find((f) => f.name === 'start').required], ['武汉', true], '换一段带出现在的值，起始日必填');
 assert.throws(() => swap.run({ ...val(swap), start: '2026-01-01' }), /起始日之后/); n++;
 await swap.run({ ...val(swap), start: '2026-09-01', mode: 'online' });
-eq(calls.pop(), ['person_mode_set', { person: 'p1', start: '2026-09-01', mode: 'online', load: 'full', city: '武汉' }]);
-eq(act.partAct(who, 'mode').fields[0].required, false, '第一次填，起始日可以空着');
+eq(calls.pop(), ['person_span_set', { part: 'mode', person: 'p1', seen: 's1', start: '2026-09-01', end: null, fields: { mode: 'online', load: 'full', city: '武汉' } }]);
+const first = act.partAct(who, 'mode'); eq(first.fields[0].required, false, '第一次填，起始日可以空着');
+await first.run({ ...val(first), mode: 'online' }); eq(calls.pop()[1].seen, null, '第一次填，没有看到的那一段');
 const term = span('term', { roster: 'on', visiting: null, contract_no: null }, '2026-01-01', '2027-12-31'), blank = act.blankAct(who, term);
 await blank.run({ ...val(blank), contract_no: 'X-1' });
-eq(calls.pop(), ['person_term_set', { person: 'p1', start: '2026-01-01', end: '2027-12-31', roster: 'on', contract_no: 'X-1', visiting: false }], '补填不改起止日');
+eq(calls.pop(), ['person_span_set', { part: 'term', person: 'p1', seen: 's1', start: '2026-01-01', end: '2027-12-31', fields: { roster: 'on', contract_no: 'X-1', visiting: false } }], '补填不改起止日');
 const fix = act.fixAct(who, mode);
 await assert.rejects(fix.run({ ...val(fix), note: '写错' }), /没有改动/); n++;
 await fix.run({ ...val(fix), city: '', note: '写错' });
@@ -48,7 +49,9 @@ eq(calls.pop(), ['person_span_fix', { part: 'mode', id: 's1', fields: { city: nu
 await fix.run({ ...val(fix), city: '上海', remove: 'true', note: '重复' });
 eq(calls.pop()[1].fields, { remove: true });
 eq([fix.fields.find((f) => f.name === 'note').required ?? true, act.fixAct(who, term).fields.some((f) => f.name === 'roster')], [true, false], '原因必填；现在的编内非编不在更正里改');
-const old = data.personBody({ id: 'p1', kind: 'ra', school: '虚构大学', mentor: '虚构导师', work_mode: 'online', left_on: null }, 'active', { name: '虚构甲' });
-eq([old.kind, old.school, old.mentor, old.work_mode], ['ra', '虚构大学', '虚构导师', 'online'], '修改资料时旧的几格照原值传');
+const base = { id: 'p1', name: '虚构甲', joined_on: '2026-10-01', direction: null, edu: '硕士' }, rec = data.personFields(base), was = val({ fields: rec });
+assert.throws(() => data.saveRecord(base, rec, was), /没有改动/); n++;
+await data.saveRecord(base, rec, { ...was, direction: '方向', edu: '' });
+eq(calls.pop(), ['person_record_edit', { id: 'p1', to: { edu: null, direction: '方向' }, was: { edu: '硕士', direction: null } }], '修改资料只传改了的，连同打开时看到的值');
 assert.equal(calls.length, 0); n++;
 console.log(`people-web：${n} 项通过`);

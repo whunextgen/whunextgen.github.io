@@ -72,6 +72,15 @@ const aldine = http.createServer((req, res) => {
 });
 await new Promise<void>((ok) => aldine.listen(0, '127.0.0.1', ok));
 const aport = (aldine.address() as any).port;
+await t('脚本只压一次：解开与原文相同，不收 gzip 的照给原文', async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync } = await import('node:fs'); const { gunzipSync } = await import('node:zlib'); const os = await import('node:os');
+  const d = mkdtempSync(os.tmpdir() + '/zz-'); mkdirSync(d + '/assets'); writeFileSync(d + '/index.html', 'x'); writeFileSync(d + '/assets/a.js', 'const a = 1;'.repeat(500));
+  const { staticSite } = await import('../src/static.ts'); const go = staticSite(d);
+  const [one, two] = await Promise.all([go('/assets/a.js', 'GET', 'br, gzip'), go('/assets/a.js', 'GET', 'gzip')]);
+  for (const r of [one, two]) { assert.equal(r.headers.get('content-encoding'), 'gzip'); assert.match(r.headers.get('cache-control')!, /immutable/); assert.equal(gunzipSync(Buffer.from(await r.arrayBuffer())).toString(), 'const a = 1;'.repeat(500)); }
+  for (const enc of ['', 'gzip;q=0', 'br']) { const r = await go('/assets/a.js', 'GET', enc); assert.equal(r.headers.get('content-encoding'), null); assert.equal((await r.text()).length, 6000); }
+  assert.equal((await go('/people', 'GET', 'gzip')).headers.get('content-encoding'), null);
+});
 await t('本机转发：保留 Host、路径、请求体，多个 Set-Cookie 原样', async () => {
   const f = httpFetcher(`http://127.0.0.1:${aport}`);
   const res = await f.fetch(new Request('http://clain-finance.pages.dev/nas/aldine/api/x?y=1', { method: 'POST', body: 'hello', headers: { connection: 'keep-alive' } }));
@@ -159,6 +168,27 @@ await t('WebSocket：/nas/aldine 下登录了才接到 Aldine，正则 Cookie �
   assert.doesNotMatch(seen, /fp_session|x-zhengze-proxy|X-Zhengze-Proxy/i);
   srv.close(); fake.close();
 });
+await t('转发 Worker：脚本和页面外壳在边上留一份，接口不留；刷新到 NAS 取；缓存出错照常取', async () => {
+  const { edge } = await import('../../worker/src/nas-proxy.ts');
+  const kept = new Map<string, Response>(); let hits = 0;
+  const cache = { match: async (k: string) => kept.get(k)?.clone(), put: async (k: string, r: Response) => { kept.set(k, r); } };
+  const load = (h: Record<string, string>, body = 'x', status = 200) => async () => { hits++; return new Response(body, { status, headers: h }); };
+  const long = { 'cache-control': 'public, max-age=31536000, immutable' }, html = { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' };
+  const get = (p: string, l: () => Promise<Response>, init?: RequestInit) => edge(new Request('https://x.test' + p, init), l, undefined, cache);
+  const page = { headers: { accept: 'text/html' } };
+  await get('/assets/a-1.js', load(long)); assert.equal(await (await get('/assets/a-1.js', load(long))).text(), 'x'); assert.equal(hits, 1);
+  await get('/api/v/me', load(html), page); await get('/auth/feishu/login', load(html), page); await get('/nas/aldine', load(html), page); await get('/assets/b.js', load({}, 'x', 404)); await get('/assets/c.js', load({ ...long, 'set-cookie': 'a=1' }));
+  await get('/people', load(html, 'x', 503), page); await get('/people', load({ ...html, 'set-cookie': 'a=1' }), page);
+  assert.deepEqual([...kept.keys()], ['https://x.test/assets/a-1.js']);
+  await get('/people', load(html, '旧'), page); hits = 0;
+  const again = await get('/people/1/leave?x=1', load(html, '新'), page);
+  assert.equal(await again.text(), '旧'); assert.equal(again.headers.get('cache-control'), 'no-cache'); assert.equal(hits, 0);
+  assert.equal(await (await get('/people', load(html, '新'), { headers: { accept: 'text/html', 'cache-control': 'max-age=0' } })).text(), '新');
+  assert.equal(await (await get('/', load(html, '更新'), page)).text(), '新');
+  const bad = { match: async () => { throw new Error('x'); }, put: async () => { throw new Error('x'); } };
+  for (const p of ['/assets/d.js', '/people']) assert.equal((await edge(new Request('https://x.test' + p, page), load({ ...long, ...html }), undefined, bad)).status, 200);
+});
 aldine.close();
 console.log(`server: ${n} 项通过`);
 process.exit(0);
+

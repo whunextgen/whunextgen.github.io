@@ -30,11 +30,50 @@ const downPage = (detail: string) => new Response(
 <p style="color:#888;font-size:13px">${detail}</p></body>`,
   { status: 503, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'retry-after': '60' } });
 
+// 两样东西在 Cloudflare 边上留一份，不必每人每次都经隧道到 NAS 取（一次来回约 0.7 秒）：
+//   一、脚本和样式（/assets/ 下，文件名带内容摘要，内容永远不变）；
+//   二、页面外壳 index.html（各地址都是同一份，里面没有任何数据）：先给边上这份，超过 30 秒的同时在后台换新的。
+//       发新版后头一次打开可能还是旧外壳；旧脚本已经不在的，页面自己刷新一次（web/scripts/first-load.mjs），刷新一律到 NAS 取。
+// 接口、登录、文件下载都不存。缓存的键只用地址，不带任何请求头。缓存出错就照常去 NAS 取
+type Ctx = { waitUntil(p: Promise<unknown>): void };
+type EdgeCache = { match(k: string): Promise<Response | undefined>; put(k: string, r: Response): Promise<void> };
+const SERVER_PATH = /^\/(api|auth|oidc|mcp|feishu|github|nas|public|health|demo|_live|\.well-known)(\/|$)/;   // 与 server/src/main.ts 的 API_PATH 一致，另加探针和演示
+const SHELL_FRESH = 30_000;
+export async function edge(req: Request, load: () => Promise<Response>, ctx?: Ctx, cache = (globalThis as { caches?: { default?: EdgeCache } }).caches?.default): Promise<Response> {
+  const url = new URL(req.url), later = async (p: Promise<unknown>) => { const q = p.catch(() => {}); if (ctx) ctx.waitUntil(q); else await q; };
+  if (!cache || req.method !== 'GET' || req.headers.has('range')) return load();
+  if (/^\/assets\/[\w.-]+$/.test(url.pathname) && !url.search) {
+    const key = `${url.origin}${url.pathname}`;
+    const hit = await cache.match(key).catch(() => undefined);
+    if (hit) return hit;
+    const res = await load();
+    if (res.status === 200 && (res.headers.get('cache-control') ?? '').includes('immutable') && !res.headers.has('set-cookie')) await later(cache.put(key, res.clone()));
+    return res;
+  }
+  // 只认浏览器打开页面的请求；带扩展名的是文件，不是页面
+  if (SERVER_PATH.test(url.pathname) || /\.[a-z0-9]{1,12}$/i.test(url.pathname) || !(req.headers.get('accept') ?? '').includes('text/html')) return load();
+  const key = `${url.origin}/__shell`;
+  const fresh = async () => {
+    const res = await load();
+    if (res.status === 200 && (res.headers.get('content-type') ?? '').startsWith('text/html') && !res.headers.has('set-cookie')) {
+      const h = new Headers(res.headers); h.set('cache-control', 'public, max-age=86400'); h.set('x-shell-at', String(Date.now()));
+      await later(cache.put(key, new Response(res.clone().body, { status: 200, headers: h })));
+    }
+    return res;
+  };
+  if (req.headers.has('cache-control')) return fresh();   // 刷新
+  const hit = await cache.match(key).catch(() => undefined);
+  if (!hit) return fresh();
+  if (Date.now() - Number(hit.headers.get('x-shell-at') ?? 0) > SHELL_FRESH) await later(fresh());
+  const h = new Headers(hit.headers); h.set('cache-control', 'no-cache'); h.delete('x-shell-at'); h.delete('age');
+  return new Response(hit.body, { status: 200, headers: h });
+}
+
 export default {
-  async fetch(req: Request, env: ProxyEnv): Promise<Response> {
+  async fetch(req: Request, env: ProxyEnv, ctx?: Ctx): Promise<Response> {
     if (!env.PROXY_SECRET) return new Response('转发口令没有设置', { status: 500 });
     try {
-      const res = await env.ZHENGZE.fetch(forward(req, env));
+      const res = await edge(req, () => env.ZHENGZE.fetch(forward(req, env)), ctx);
       if (DOWN.has(res.status) && (req.headers.get('accept') ?? '').includes('text/html')) return downPage(`隧道返回 ${res.status}`);
       return res;
     } catch (e) {

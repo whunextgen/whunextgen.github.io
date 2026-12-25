@@ -20,6 +20,8 @@ import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { useIsMobile } from '@/hooks/use-mobile';
+import { preloadFirst } from '../native/registry';
+import { usePreload } from './preload';
 import { AppSidebar, type MineItem } from './Sidebar';
 import { SearchProvider, ToolsProvider, Toolbar } from './Toolbar';
 import { TabBar } from './TabBar';
@@ -48,6 +50,8 @@ const autoLogin = () => {
   return true;
 };
 
+// 本人信息还没回来：接着显示 index.html 里提前画好的框架（web/scripts/first-load.mjs），不闪一下文字
+const Boot = () => (document.documentElement.dataset.boot ? <div id="zz-boot" role="status" aria-label={t('加载中…')}><aside>{Array.from({ length: 7 }, (_, i) => <i key={i} />)}</aside><main>{Array.from({ length: 10 }, (_, i) => <i key={i} />)}</main></div> : <Wait />);
 const Wait = () => <p className="p-6 text-sm text-muted-foreground">{t('加载中…')}</p>;
 
 function LangButton({ className }: { className?: string }) {
@@ -161,7 +165,10 @@ export function Shell({ children }: { children: ReactNode }) {
   useEffect(() => { window.scrollTo(0, 0); }, [pageKey]);
 
   const moved = useMoved(route, me, inTopic);
-  if (me === undefined || moved) return <Wait />;
+  const shellNow = useRef<ShellState | null>(null);
+  usePreload(shellNow);
+  useState(() => preloadFirst(route));   // 只在头一次
+  if (me === undefined || moved) return <Boot />;
   const waiting = new URLSearchParams(location.search).has('wait');
   if (me === null) {
     const e = meQ.error as ApiError | null;
@@ -169,6 +176,7 @@ export function Shell({ children }: { children: ReactNode }) {
   }
 
   const shell: ShellState = { me, inTopic, hrNav: hrQ.data?.[0] ?? NO_HR, canNotice: !!noticeQ.data?.[0]?.can_notice, finmeet: !!finmeetQ.data?.[0]?.member, liveKind };
+  shellNow.current = shell;
   return <ShellCtx.Provider value={shell}><Frame shell={shell} route={route} pageKey={pageKey} siteName={siteName} projects={projQ.data} tags={tagQ.data}>{children}</Frame></ShellCtx.Provider>;
 }
 
