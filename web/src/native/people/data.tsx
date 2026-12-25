@@ -10,17 +10,21 @@ import { queryClient, rpc, viewQuery } from '../../api';
 import { readQuery } from './reads';
 import { day } from '../../ui';
 import { t } from '../../i18n';
+import { unitHref } from '../../unitBasics';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { Field } from '../kit';
 
 export type Scope = 'all' | 'self' | 'none';
-export interface InUnit { id: string; code: string; name: string; topic: string | null; owner: boolean; member: boolean; joined_on: string | null; holding: number }
+export interface InUnit { id: string; code: string; name: string; topic: string | null; topic_id?: string | null; owner: boolean; member: boolean; joined_on: string | null; holding: number }
 export type PersonStatus = 'pending' | 'ignored' | 'onboarding' | 'active' | 'offroll' | 'left';
 // 现在的学校身份、参与方式、编内非编；空就是没填
 export interface Now { org: string | null; dept: string | null; role: string | null; mentor: string | null; campus: 'in' | 'out' | null; mode: string | null; city: string | null; load: string | null; roster: string | null; visiting: boolean | null }
 // missing：还缺哪几项，只给维护人员档案的人，别人是空的
 export interface PersonRow extends Now { id: string; name: string; no: string | null; rank: string | null; rank_label: string | null; kind: string | null; kind_label: string | null; units: InUnit[]; unassigned: boolean; status: PersonStatus; status_label: string;
-  joined_on: string | null; left_on: string | null; away_since: string | null; work_mode: string | null; school: string | null; direction: string | null; user_id: string | null; created_at: string; leaving: { state: string; label: string; on: string } | null; missing: string[] | null }
+  joined_on: string | null; left_on: string | null; away_since: string | null; work_mode: string | null; school: string | null; direction: string | null; user_id: string | null; created_at: string; leaving: { state: string; label: string; on: string } | null; missing: string[] | null;
+  // 汇报给谁：why 是 set 的单独指定过，rank 的按级别统一规定，unit 的按研究单元算（单元负责人、课题负责人）
+  report_to?: ReportTo | null }
+export interface ReportTo { id: string; name: string; auto: boolean; why: 'set' | 'rank' | 'unit' }
 interface ListOf<R> { scope: Scope; note: string | null; total: number | null; returned: number; remaining: number | null; rows: R[] }
 export type PeopleList = ListOf<PersonRow> & { counts: Record<'on' | 'unassigned' | 'onboarding' | 'left' | 'pending' | 'missing', number> | null };
 export interface Handover { id: string; title: string; assignee: string | null; assignee_id: string | null; done: boolean; note: string | null }
@@ -29,7 +33,7 @@ export interface Event { at: string; category?: string; title: string; detail: s
 export interface Asset { name: string; unit: string | null; qty: string | number | null; asset_no: string | null; location: string | null; from_on: string | null; public?: boolean }
 export interface PersonCard { scope: Scope; note: string | null; mine: boolean;
   person: (Omit<PersonRow, keyof Now | 'units' | 'unassigned' | 'leaving' | 'created_at' | 'missing'> & Pick<Now, 'mentor'> & { name_en: string | null; edu: string | null; account: string; note: string | null; ignore_note: string | null; term_late: number | null; candidate_id: string | null }) | null;
-  units: InUnit[]; wish_unit: string | null; unassigned: boolean; now: Now; missing: string[] | null; assets: Asset[] | null;
+  units: InUnit[]; wish_unit: string | null; report_to?: ReportTo | null; unassigned: boolean; now: Now; missing: string[] | null; assets: Asset[] | null;
   onboarding: { id: string; stage: string; done: boolean; closed: boolean; started_at: string; owner: string | null; steps: { key: string; label: string; done: boolean }[] } | null;
   assess: { terms: { id: string; term: string; status: string; conclusion: string | null; label: string | null; goals: string | null; goals_due: string | null; goals_met: boolean | null; decided_at: string | null }[];
     ranks: { at: string; from: string | null; to: string | null; basis: string | null }[]; applies: { id: string; label: string; status: string; applied_at: string; decided_at: string | null }[]; records: { id: string; state: string; period: string | null; conclusion: string | null; at: string }[] };
@@ -86,6 +90,20 @@ export interface Span { id: string; person_id: string; part: SpanPart; label: st
 const dot = (...xs: (string | null | undefined | false)[]) => xs.filter(Boolean).join(' · ');
 export const modeLine = (n?: Now) => dot(nameOf(MODES, n?.mode), nameOf(LOADS, n?.load), n?.city);
 // 「校外 · 线上 · 兼职 · 上海」：没填的不占位
+// 名单按课题看：课题一层、研究单元一层，下面是一起做的人，负责人在前。一个人在几个单元里，每个单元下都有他；没进单元的在最后
+export const byTopic = (rows: PersonRow[]) => {
+  const ts = new Map<string, Map<string, { u: InUnit; ps: PersonRow[] }>>(), zh = new Intl.Collator('zh');
+  for (const p of rows) for (const u of p.units) {
+    const us = ts.get(u.topic ?? '') ?? new Map<string, { u: InUnit; ps: PersonRow[] }>(); ts.set(u.topic ?? '', us);
+    const g = us.get(u.id) ?? { u, ps: [] }; us.set(u.id, g); g.ps.push(p);
+  }
+  const lead = (p: PersonRow, id: string) => p.units.some((u) => u.id === id && u.owner);
+  const out = [...ts].sort(([a], [b]) => Number(!a) - Number(!b) || zh.compare(a, b)).flatMap(([k, us]) => [
+    { key: `t:${k}`, top: true, unit: undefined as InUnit | undefined, title: k || t('没挂课题'), note: t('{n} 个研究单元，{m} 人', { n: us.size, m: new Set([...us.values()].flatMap((g) => g.ps.map((p) => p.id))).size }), rows: [] as PersonRow[] },
+    ...[...us.values()].sort((a, b) => zh.compare(a.u.code, b.u.code)).map(({ u, ps }) => ({ key: u.id, title: u.name, unit: u, href: unitHref(u.id), note: t('{n} 人', { n: ps.length }), first: (p: PersonRow) => lead(p, u.id), mark: (p: PersonRow) => (lead(p, u.id) ? t('负责人') : ''), rows: ps }))]);
+  const rest = rows.filter((p) => !p.units.length);
+  return rest.length ? [...out, { key: '-', top: true, unit: undefined, title: t('没有研究单元'), note: t('{n} 人', { n: rest.length }), rows: rest }] : out;
+};
 export const nowLine = (n?: Now) => dot(nameOf(CAMPUS, n?.campus), modeLine(n));
 export const orgLine = (n?: Now) => [n?.org, n?.dept].filter(Boolean).join(' ');
 export const during = (s: Pick<Span, 'start_on' | 'end_on'>) => (!s.start_on && !s.end_on ? t('起始日不详') : s.start_on && !s.end_on && s.start_on.slice(0, 10) > today() ? t('{0} 起', { 0: day(s.start_on) }) : t('{0} 至 {1}', { 0: s.start_on ? day(s.start_on) : t('起始日不详'), 1: s.end_on ? day(s.end_on) : t('今') }));

@@ -80,7 +80,7 @@ export function NativePerson({ me, id, pane: pane0 }: { me: Me; id: string; pane
   const past = spans ? <Spans who={p} rows={spans} edit={can('person_span_fix')} setAct={setAct} head={!mobile} /> : <Loading error={time.error} rows={1} />;
   // 哪几行能改：在岗的人才换学校身份这几样，待入职的从到岗那天起记；已离开的到「经过」里更正
   const post = ['active', 'offroll'].includes(p.status), rec = can('save_person_record'), span = post && !!spans && can('person_school_set');
-  const may = (k: string) => (k === 'rank' ? can('set_rank') : k === 'left' ? rec && p.status === 'left' : EDITS[k].part === 'record' ? rec : span);
+  const may = (k: string) => (k === 'rank' ? can('set_rank') : k === 'report' ? me.role === 'director' && post : k === 'left' ? rec && p.status === 'left' : EDITS[k].part === 'record' ? rec : span);
   const about = <About card={card} status={p} now={n} term={current(spans, 'term')} since={{ school: current(spans, 'school')?.start_on, mode: current(spans, 'mode')?.start_on, term: current(spans, 'term')?.start_on }} past={mobile ? undefined : past} may={may} reload={reload}
     more={more} form={mine || has(me, 'hr.manage')} keyId={key} merge={can('link_person')} setAct={setAct} />;
 
@@ -108,12 +108,13 @@ function About({ card, status, now: n, term, since, past, may, reload, more, for
   const others = (free.data?.rows ?? []).filter((x) => !x.user_id && x.status !== 'pending');
   const acts = [...(merge ? [{ label: t('并入已有档案'), sub: t('名单里已经登记过这个人'), disabled: !others.length, onClick: () => setAct(mergeAct(p, others)) }] : []), ...more];
   const [open, setOpen] = useState<Open | null>(null), x = (a: unknown) => (a == null ? '' : String(a)), f = term?.fields ?? {};
-  const target: Target = { id: p.id, name: p.name, units: card.units, since,
-    v: { rank: x(p.rank), org: x(n?.org), dept: x(n?.dept), role: x(n?.role), mentor: x(n?.mentor), mode: x(n?.mode), city: x(n?.city), load: x(n?.load), roster: x(n?.roster), visiting: x(n?.visiting ?? false), contract_no: x(f.contract_no), end_on: x(term?.end_on).slice(0, 10),
+  const target: Target = { id: p.id, name: p.name, units: card.units, report: card.report_to, since,
+    v: { to: x(card.report_to?.id), rank: x(p.rank), org: x(n?.org), dept: x(n?.dept), role: x(n?.role), mentor: x(n?.mentor), mode: x(n?.mode), city: x(n?.city), load: x(n?.load), roster: x(n?.roster), visiting: x(n?.visiting ?? false), contract_no: x(f.contract_no), end_on: x(term?.end_on).slice(0, 10),
       name: p.name, no: x(p.no), joined: x(p.joined_on).slice(0, 10), left: x(p.left_on).slice(0, 10), edu: x(p.edu), direction: x(p.direction), note: x(p.note) } };
   const rows: [string, string, React.ReactNode][] = [
     ['', t('状态'), (p.status !== 'active' || p.away_since || leave) && <><PersonMark p={{ ...p, leaving: leave ? { state: leave.state, label: leave.label, on: leave.on } : null }} />{p.away_since && !leave && p.status !== 'left' && <span className="ml-2 text-muted-foreground">{t('{0} 起', { 0: day(p.away_since) })}</span>}</>],
     ['name', t('姓名'), may('name') && p.name], ['rank', t('级别'), p.rank_label], ['role', t('学校身份'), nameOf(ROLES, n?.role)], ['org', t('单位'), [orgLine(n) || (p.status === 'left' && p.school), nameOf(CAMPUS, n?.campus)].filter(Boolean).join(' · ')], ['mentor', t('导师'), n?.mentor],
+    ['report', t('汇报给'), card.report_to && <>{card.report_to.name}{card.report_to.auto && <span className="ml-2 text-small text-muted-foreground">{card.report_to.why === 'rank' ? t('按级别') : t('按研究单元')}</span>}</>],
     ['mode', t('参与方式'), modeLine(n)], ['term', t('聘期'), [nameOf(ROSTER, n?.roster), term && (term.start_on || term.end_on) && during(term), n?.visiting && t('访问'), x(f.contract_no)].filter(Boolean).join(' · ')],
     ['joined', t('加入日期'), p.joined_on && day(p.joined_on)], ['left', t('离开日期'), p.left_on && day(p.left_on)], ['no', t('编号'), p.no], ['edu', t('学历'), p.edu], ['direction', t('研究方向'), p.direction], ['note', t('备注'), p.note],
     ['', t('本学期逾期'), !!p.term_late && t('{n} 次', { n: p.term_late })], ['', t('账号'), t(p.account)], ['', t('忽略理由'), p.ignore_note], ['', t('招聘记录'), p.candidate_id && <a className="text-brand hover:underline" href={candHref(p.candidate_id)}>{t('看申请时的资料')}</a>]];
@@ -133,6 +134,9 @@ function About({ card, status, now: n, term, since, past, may, reload, more, for
 }
 
 function Units({ card, teacher, name, pid, can, why, setAct, setPick, done, back: b }: { card: PersonCard; teacher: boolean; name: string; pid: string; can: (k: string) => boolean; why: (k: string) => string | null; setAct: (a: ListAct) => void; setPick: (p: Pick) => void; done: (m: string) => void; back?: { label: string; href: string } }) {
+  // 一起做的人：同一个研究单元里在岗的，从名单里找；只看得到本人的没有名单，不写
+  const all = useRead<PeopleList>('people_list', ALL_PEOPLE, card.scope === 'all');
+  const mates = (u: InUnit) => (all.data?.scope === 'all' ? all.data.rows.filter((x) => x.id !== pid && (x.status === 'active' || x.status === 'offroll') && x.units.some((y) => y.id === u.id)) : []);
   const who = { id: pid, name, units: card.units }, add = can('arrange_members') ? () => setPick({ k: 'add', people: [who] }) : undefined;
   const out = (u: InUnit): ListAct => ({ title: t('把{0}移出「{1}」？', { 0: name, 1: u.name }), submitLabel: t('移出'), fields: [], hint: t('移出后不能再从这个研究单元提交支出申请、申领接口额度，已提交的照常办理。本人会收到通知。'),
     run: () => rpc('remove_project_member', { project_id: u.id, person_id: pid }).then(() => done(t('已移出'))) });
@@ -141,7 +145,8 @@ function Units({ card, teacher, name, pid, can, why, setAct, setPick, done, back
     {card.units.length === 0 ? <Blank action={add && !card.unassigned ? <Btn onClick={add}>{t('安排到研究单元')}</Btn> : undefined}>{teacher ? t('老师不用安排研究单元。') : card.wish_unit ? t('还没有安排。录用时写的是拟加入「{0}」。', { 0: card.wish_unit }) : card.unassigned && !add ? t('还没有安排，由中心负责人定。') : t('没有在研究单元里。')}</Blank>
       : <Group>{card.units.map((u) => <div key={u.id} className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 border-b border-[var(--zz-sep)] px-3.5 py-2.5 last:border-b-0">
         <span className="min-w-48 flex-1"><a className="block text-body hover:text-brand hover:underline" href={unitHref(u.id)}>{u.name}</a>
-          <span className="block text-small text-muted-foreground">{[u.topic, u.owner && t('负责人'), u.joined_on && t('{0} 加入', { 0: day(u.joined_on) }), u.holding > 0 && t('有 {n} 条接口额度没收回', { n: u.holding })].filter(Boolean).join(' · ')}</span></span>
+          <span className="block text-small text-muted-foreground">{[u.topic, u.owner && t('负责人'), u.joined_on && t('{0} 加入', { 0: day(u.joined_on) }), u.holding > 0 && t('有 {n} 条接口额度没收回', { n: u.holding })].filter(Boolean).join(' · ')}</span>
+          {mates(u).length > 0 && <span className="mt-0.5 block text-sub"><span className="text-muted-foreground">{t('一起做的：')}</span>{mates(u).map((x, i) => <span key={x.id}>{i > 0 && t('、')}<a className="hover:text-brand hover:underline" href={personHref(x.id)}>{x.name}</a></span>)}</span>}</span>
         {can('move_member') && u.member && !u.owner && (u.holding > 0 ? <Btn href={unitHref(u.id, 'resource')}>{t('去收回额度')}</Btn>
           : <span className="flex gap-2"><Btn onClick={() => setPick({ k: 'move', people: [who], from: u })}>{t('调到别的单元')}</Btn><Btn onClick={() => setAct(out(u))}>{t('移出')}</Btn></span>)}
       </div>)}</Group>}

@@ -13,13 +13,13 @@ import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { FormSheet, Loading, Segmented, notify } from '../kit';
 import { Note } from '../group';
 import { ALL_PEOPLE, readQuery } from './reads';
-import { LOADS, MODES, RANKS, ROLES, ROSTER, hit, modeLine, nameOf, orgLine, today, useRead, type InUnit, type PeopleList, type PersonCard, type PersonRow } from './data';
+import { LOADS, MODES, RANKS, ROLES, ROSTER, hit, modeLine, nameOf, orgLine, today, useRead, type InUnit, type PeopleList, type PersonCard, type PersonRow, type ReportTo } from './data';
 
-export type EditPart = 'rank' | 'school' | 'mode' | 'term' | 'units' | 'record';
+export type EditPart = 'rank' | 'school' | 'mode' | 'term' | 'units' | 'report' | 'record';
 interface F { name: string; label: string; options?: [string, string][]; type?: 'date' | 'area'; hints?: 'org' | 'mentor' | 'city' }
 type Vals = Record<string, string>;
 // 改谁：v 是现在的各格
-export interface Target { id: string; name: string; v: Vals; units: InUnit[]; since?: Partial<Record<EditPart, string | null>>; teacher?: boolean }
+export interface Target { id: string; name: string; v: Vals; units: InUnit[]; at?: string; report?: ReportTo | null; since?: Partial<Record<EditPart, string | null>>; teacher?: boolean }
 export interface Edit { key: string; part: EditPart; label: string; fields: F[]; one?: boolean; director?: boolean }
 
 // 能改的各样：一样一张小单子。one：只能一个人一个人改
@@ -30,6 +30,7 @@ export const EDITS: Record<string, Edit> = {
   mentor: { key: 'mentor', part: 'school', label: t('导师'), fields: [{ name: 'mentor', label: t('导师'), hints: 'mentor' }] },
   mode: { key: 'mode', part: 'mode', label: t('参与方式'), fields: [{ name: 'mode', label: t('线下还是线上'), options: MODES }, { name: 'load', label: t('全职还是兼职'), options: LOADS }, { name: 'city', label: t('常驻城市'), hints: 'city' }] },
   units: { key: 'units', part: 'units', label: t('研究单元'), director: true, fields: [] },
+  report: { key: 'report', part: 'report', label: t('汇报给'), director: true, fields: [] },
   joined: { key: 'joined', part: 'record', label: t('加入日期'), fields: [{ name: 'joined', label: t('加入日期'), type: 'date' }] },
   term: { key: 'term', part: 'term', label: t('聘期'), fields: [{ name: 'roster', label: t('编内还是非编'), options: ROSTER }, { name: 'end_on', label: t('到哪天'), type: 'date' }, { name: 'contract_no', label: t('合同编号') }, { name: 'visiting', label: t('是不是访问人员'), options: [['true', t('是')], ['false', t('不是')]] }] },
   name: { key: 'name', part: 'record', label: t('姓名'), one: true, fields: [{ name: 'name', label: t('姓名') }] },
@@ -39,12 +40,12 @@ export const EDITS: Record<string, Edit> = {
   direction: { key: 'direction', part: 'record', label: t('研究方向'), fields: [{ name: 'direction', label: t('研究方向') }] },
   note: { key: 'note', part: 'record', label: t('备注'), one: true, fields: [{ name: 'note', label: t('备注'), type: 'area' }] },
 };
-export const BATCH = ['role', 'org', 'mentor', 'mode', 'joined', 'rank', 'units', 'term', 'edu', 'direction'];
+export const BATCH = ['role', 'org', 'mentor', 'mode', 'joined', 'rank', 'units', 'report', 'term', 'edu', 'direction'];
 
 const s = (x: unknown) => (x == null ? '' : String(x));
-export const targetOf = (p: PersonRow): Target => ({ id: p.id, name: p.name, units: p.units, teacher: p.role === 'teacher',
-  v: { rank: s(p.rank), org: s(p.org), dept: s(p.dept), role: s(p.role), mentor: s(p.mentor), mode: s(p.mode), city: s(p.city), load: s(p.load), roster: s(p.roster), visiting: s(p.visiting ?? false), joined: s(p.joined_on).slice(0, 10), left: s(p.left_on).slice(0, 10), no: s(p.no), name: p.name, direction: s(p.direction) } });
-export const textOf = (key: string, p: PersonRow) => (({ rank: p.rank_label, role: nameOf(ROLES, p.role), org: orgLine(p), mentor: p.mentor, mode: modeLine(p), joined: p.joined_on && day(p.joined_on) }) as Record<string, string | null | undefined>)[key] ?? '';
+export const targetOf = (p: PersonRow): Target => ({ id: p.id, name: p.name, units: p.units, report: p.report_to, teacher: p.role === 'teacher',
+  v: { to: s(p.report_to?.id), rank: s(p.rank), org: s(p.org), dept: s(p.dept), role: s(p.role), mentor: s(p.mentor), mode: s(p.mode), city: s(p.city), load: s(p.load), roster: s(p.roster), visiting: s(p.visiting ?? false), joined: s(p.joined_on).slice(0, 10), left: s(p.left_on).slice(0, 10), no: s(p.no), name: p.name, direction: s(p.direction) } });
+export const textOf = (key: string, p: PersonRow) => (({ rank: p.rank_label, role: nameOf(ROLES, p.role), org: orgLine(p), mentor: p.mentor, mode: modeLine(p), report: p.report_to?.name, joined: p.joined_on && day(p.joined_on) }) as Record<string, string | null | undefined>)[key] ?? '';
 
 // ---------- 存 ----------
 export interface EditResult { changed: number; same: { id: string; name: string }[]; failed: { id: string; name: string; why: string }[]; rows: PersonRow[]; counts: PeopleList['counts'] }
@@ -81,18 +82,64 @@ interface Unit { id: string; code: string; name: string; topic_name: string | nu
 function Units({ people, busy, save }: { people: Target[]; busy: boolean; save: (to: Record<string, string | null>, msg: string) => void }) {
   const { data, error } = useViews<{ units: Unit[] }>({ units: ['arrange_unit'] });
   const one = people.length === 1 ? people[0] : null, movable = one?.units.filter((u) => u.member && !u.owner && !u.holding) ?? [];
-  const from = movable.length === 1 ? movable[0] : null;
-  const [q, setQ] = useState(''), [move, setMove] = useState<'add' | 'move'>('add'), [to, setTo] = useState('');
+  // 在某个单元下面点开的，调走、移出说的就是这个单元
+  const from = movable.find((u) => u.id === one?.at) ?? (movable.length === 1 ? movable[0] : null);
+  const [q, setQ] = useState(''), [move, setMove] = useState<'add' | 'move'>(one?.at && from ? 'move' : 'add'), [to, setTo] = useState('');
   if (!data) return <Loading error={error} rows={2} />;
   const shown = [...data.units].sort((a, b) => a.code.localeCompare(b.code)).filter((u) => !one?.units.some((x) => x.id === u.id) && (!q.trim() || hit(q, u.name, u.code, u.topic_name, u.owner_name)));
   const go = (u: Unit) => { if (!one) { setTo(u.id); return; } save({ unit: u.id, ...(from && move === 'move' ? { from: from.id } : {}) }, t('{0}已安排到「{1}」', { 0: one.name, 1: u.name })); };
   return <div className="space-y-3">
-    {from && <Segmented value={move} onChange={setMove} label={t('怎么安排')} className="w-full" options={[['add', t('再加一个')], ['move', t('从现在的调过去')]]} />}
+    {from && <Segmented value={move} onChange={setMove} label={t('怎么安排')} className="w-full" options={[['move', t('从现在的调过去')], ['add', t('再加一个')]]} />}
+    {from && move === 'move' && <p className="text-small text-muted-foreground">{t('现在：{0}', { 0: from.name })}</p>}
     <Input type="search" autoFocus className="h-8 max-md:h-11" aria-label={t('搜索研究单元')} placeholder={t('搜单元、课题、负责人')} value={q} onChange={(e) => setQ(e.target.value)} />
     <div className="-mx-1 max-h-64 overflow-y-auto max-md:max-h-none">{shown.length === 0 ? <p className="px-2 py-2 text-sub text-muted-foreground">{t('没有匹配的研究单元。')}</p> : shown.map((u) => <button key={u.id} type="button" disabled={busy} aria-pressed={to === u.id} onClick={() => go(u)}
       className={cn('block w-full rounded-lg px-2 py-1.5 text-left hover:bg-[var(--zz-fill)] focus-visible:bg-[var(--zz-fill)]', to === u.id && 'bg-[var(--zz-fill-2)]')}><span className="block text-sub">{u.name}</span><span className="block text-small text-muted-foreground">{[u.topic_name, u.owner_name, t('{n} 人', { n: u.members })].filter(Boolean).join(' · ')}</span></button>)}</div>
+    {from && <Button type="button" variant="secondary" className="w-full max-md:h-11" disabled={busy} onClick={() => save({ from: from.id }, t('{0}已移出「{1}」', { 0: one!.name, 1: from.name }))}>{t('移出「{0}」', { 0: from.name.length > 14 ? `${from.name.slice(0, 14)}…` : from.name })}</Button>}
     {!one && <Button type="button" className="w-full max-md:h-11" disabled={!to || busy} onClick={() => save({ unit: to }, '')}>{t('给 {n} 人改', { n: people.length })}</Button>}
   </div>;
+}
+
+// 从在岗的人里挑一个：常挑的（单元负责人）排在前面
+function PickPerson({ rows, skip, busy, first = [], onPick, label }: { rows: PersonRow[]; skip: string[]; busy: boolean; first?: string[]; onPick: (p: PersonRow) => void; label: string }) {
+  const [q, setQ] = useState('');
+  const xs = rows.filter((p) => (p.status === 'active' || p.status === 'offroll') && !skip.includes(p.id) && (!q.trim() || hit(q, p.name, p.rank_label, ...p.units.map((u) => u.name))));
+  const lead = (p: PersonRow) => (first.includes(p.id) ? 0 : p.units.some((u) => u.owner) || p.rank === 'director' ? 1 : 2);
+  const shown = [...xs].sort((a, b) => lead(a) - lead(b));
+  return <div className="space-y-3"><Input type="search" autoFocus className="h-8 max-md:h-11" aria-label={label} placeholder={t('搜姓名、研究单元')} value={q} onChange={(e) => setQ(e.target.value)} />
+    <div className="-mx-1 max-h-64 overflow-y-auto max-md:max-h-none">{shown.length === 0 ? <p className="px-2 py-2 text-sub text-muted-foreground">{t('没有匹配的人。')}</p> : shown.map((p) => <button key={p.id} type="button" disabled={busy} onClick={() => onPick(p)}
+      className="block w-full rounded-lg px-2 py-1.5 text-left hover:bg-[var(--zz-fill)] focus-visible:bg-[var(--zz-fill)]"><span className="block text-sub">{p.name}</span><span className="block truncate text-small text-muted-foreground">{[p.rank_label, p.units.find((u) => u.owner) && t('负责「{0}」', { 0: p.units.find((u) => u.owner)!.name })].filter(Boolean).join(' · ')}</span></button>)}</div></div>;
+}
+function Report({ people, busy, save }: { people: Target[]; busy: boolean; save: (to: Record<string, string | null>, msg: string) => void }) {
+  const all = useRead<PeopleList>('people_list', ALL_PEOPLE), one = people.length === 1 ? people[0] : null;
+  if (!all.data) return <Loading error={all.error} rows={2} />;
+  const mine = new Set(people.flatMap((p) => p.units.map((u) => u.id))), first = all.data.rows.filter((p) => p.units.some((u) => u.owner && mine.has(u.id))).map((p) => p.id);
+  return <div className="space-y-3">
+    {one?.report && <p className="text-small text-muted-foreground">{one.report.why === 'rank' ? t('现在是{0}，这一级统一汇报给{0}。', { 0: one.report.name }) : one.report.why === 'unit' ? t('现在是{0}，按研究单元算的：成员汇报给单元负责人，单元负责人汇报给课题负责人。', { 0: one.report.name }) : t('现在是{0}，单独指定的。', { 0: one.report.name })}</p>}
+    <PickPerson rows={all.data.rows} skip={[...people.map((p) => p.id), ...(one?.report ? [one.report.id] : [])]} first={first} busy={busy} label={t('搜索汇报给谁')} onPick={(p) => save({ to: p.id }, one ? t('{0}汇报给{1}', { 0: one.name, 1: p.name }) : '')} />
+    {(!one || (one.report && !one.report.auto)) && <Button type="button" variant="secondary" className="w-full max-md:h-11" disabled={busy} onClick={() => save({ to: null }, one ? t('{0}改回按规则算', { 0: one.name }) : '')}>{t('改回按规则算')}</Button>}
+  </div>;
+}
+
+function Topics({ skip, busy, onPick }: { skip?: string | null; busy: boolean; onPick: (id: string) => void }) {
+  const { data, error } = useViews<{ tops: { id: string; code: string; name: string; layer: string; kind: string; active: boolean }[] }>({ tops: ['project'] });
+  if (!data) return <Loading error={error} rows={2} />;
+  return <div className="-mx-1 max-h-64 overflow-y-auto max-md:max-h-none">{data.tops.filter((x) => x.layer === 'big' && x.active && x.kind !== 'public' && x.id !== skip).sort((a, b) => a.code.localeCompare(b.code)).map((x) => <button key={x.id} type="button" disabled={busy} onClick={() => onPick(x.id)}
+    className="block w-full rounded-lg px-2 py-1.5 text-left hover:bg-[var(--zz-fill)] focus-visible:bg-[var(--zz-fill)]"><span className="block text-sub">{x.name}</span><span className="block text-small text-muted-foreground">{x.code}</span></button>)}</div>;
+}
+// 研究单元标题旁的「换负责人」「换课题」：点了就地选
+export function UnitAct({ unit, what }: { unit: InUnit; what: 'owner' | 'topic' }) {
+  const mobile = useIsMobile(), [open, setOpen] = useState(false), [busy, setBusy] = useState(false), [err, setErr] = useState('');
+  const all = useRead<PeopleList>('people_list', ALL_PEOPLE);
+  useEffect(() => { if (!open) setErr(''); }, [open]);
+  const label = what === 'owner' ? t('换负责人') : t('换课题'), title = t('{0}：{1}', { 0: label, 1: unit.name });
+  const go = async (args: Record<string, string>) => { setBusy(true); setErr(''); try { const m = await rpc('unit_adjust', { unit: unit.id, ...args }); await all.reload(); setOpen(false); notify.ok(String(m)); } catch (e) { setErr((e as Error).message); } setBusy(false); };
+  const rows = all.data?.rows ?? [], here = (p: PersonRow) => p.units.some((u) => u.id === unit.id);
+  const body = <div className="space-y-3">{err && <p role="alert" className="rounded-lg bg-[var(--zz-fill)] px-3 py-2 text-sub">{err}</p>}
+    {what === 'owner' ? <><p className="text-small text-muted-foreground">{t('原负责人留在名单里。')}</p><PickPerson rows={rows.filter((p) => p.user_id)} skip={rows.filter((p) => p.units.some((u) => u.id === unit.id && u.owner)).map((p) => p.id)} first={rows.filter(here).map((p) => p.id)} busy={busy} label={t('搜索负责人')} onPick={(p) => void go({ owner: p.id })} /></>
+      : <><p className="text-small text-muted-foreground">{t('现在：{0}', { 0: unit.topic ?? t('没挂课题') })}{t('。编号 {0} 不变。', { 0: unit.code })}</p><Topics skip={unit.topic_id} busy={busy} onPick={(topic) => void go({ topic })} /></>}</div>;
+  const face = <button type="button" aria-expanded={open} aria-label={title} onClick={() => setOpen(!open)} className="rounded px-1.5 py-0.5 text-small text-muted-foreground hover:bg-[var(--zz-fill-2)] hover:text-foreground max-md:py-2">{label}</button>;
+  if (mobile) return <>{face}<FormSheet open={open} onClose={() => setOpen(false)} title={label}><div className="pt-1 pb-2">{body}</div></FormSheet></>;
+  return <Popover open={open} onOpenChange={setOpen}><PopoverAnchor asChild>{face}</PopoverAnchor><PopoverContent align="start" aria-label={title} className="w-80 gap-3 rounded-xl p-3.5"><p className="text-sub font-semibold">{title}</p>{body}</PopoverContent></Popover>;
 }
 
 export function Editor({ edit, people, onDone }: { edit: Edit; people: Target[]; onDone: (r: EditResult, msg: string) => void }) {
@@ -134,6 +181,7 @@ export function Editor({ edit, people, onDone }: { edit: Edit; people: Target[];
   };
   const warn = err && <p role="alert" className="rounded-lg bg-[var(--zz-fill)] px-3 py-2 text-sub">{err}</p>;
   if (part === 'units') return <div className="space-y-3">{warn}<Units people={people} busy={busy} save={save} /></div>;
+  if (part === 'report') return <div className="space-y-3">{warn}<Report people={people} busy={busy} save={save} /></div>;
   const firstText = fields.findIndex((f) => !f.options);
   const ask = over.length > 0 && <div className="space-y-2">
     {!one && <p className="text-small text-muted-foreground">{t('其中 {n} 人原来有内容：', { n: over.length })}</p>}
@@ -163,7 +211,7 @@ export function EditHost({ open, onClose, onDone }: { open: Open | null; onClose
   const mobile = useIsMobile(), at = useRef<HTMLElement | null>(null);
   at.current = open?.at ?? at.current;
   if (!open) return null;
-  const one = open.people.length === 1, title = one ? t('{0}的{1}', { 0: open.people[0].name, 1: open.edit.label }) : t('改 {n} 人的{1}', { n: open.people.length, 1: open.edit.label });
+  const one = open.people.length === 1, title = one ? (open.edit.key === 'report' ? t('{0}汇报给谁', { 0: open.people[0].name }) : t('{0}的{1}', { 0: open.people[0].name, 1: open.edit.label })) : t('改 {n} 人的{1}', { n: open.people.length, 1: open.edit.label });
   const body = <Editor key={open.edit.key + open.people.map((p) => p.id).join()} edit={open.edit} people={open.people} onDone={(r, msg) => { onClose(); if (msg) notify.ok(msg); onDone?.(r, open); }} />;
   if (mobile) return <FormSheet open onClose={onClose} title={title}><div className="pt-1 pb-2">{body}</div></FormSheet>;
   return <Popover open onOpenChange={(x) => { if (!x) onClose(); }}><PopoverAnchor virtualRef={at as React.RefObject<HTMLElement>} />

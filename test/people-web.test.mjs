@@ -50,6 +50,12 @@ await edit.editPeople({ people: [T[1]], part: 'record', to: { edu: '博士' }, w
 eq(calls.pop()[1].was, { b: {} }, '名单里看不到的格子不带打开时的值');
 const list = { rows: [pa, pb], counts: { on: 2 } }, next = edit.putRows(list, { rows: [{ ...pb, role: 'phd' }], counts: { on: 3 } });
 eq([next.rows[0] === pa, next.rows[1].role, next.counts.on, edit.putRows(undefined, { rows: [] })], [true, 'phd', 3, undefined]);
-eq([edit.BATCH.every((k) => edit.EDITS[k] && !edit.EDITS[k].one), Object.values(edit.EDITS).filter((e) => e.director).map((e) => e.key)], [true, ['rank', 'units']], '只能一个人改的不进批量；级别和研究单元只有中心负责人');
+eq([edit.BATCH.every((k) => edit.EDITS[k] && !edit.EDITS[k].one), Object.values(edit.EDITS).filter((e) => e.director).map((e) => e.key)], [true, ['rank', 'units', 'report']], '只能一个人改的不进批量；级别和研究单元只有中心负责人');
+// 按课题看：课题一层、单元一层；在两个单元的人两处都有，负责人在前，没进单元的在最后
+const u = (id, code, topic, owner = false) => ({ id, code, name: `单元${id}`, topic, owner, member: true }), P = (id, ...units) => ({ id, name: id, units });
+const gs = data.byTopic([P('甲', u('1', 'P-01-01', '课题一')), P('乙', u('1', 'P-01-01', '课题一', true), u('2', 'P-02-01', '课题二')), P('丙'), P('丁', u('3', 'P-09', null))]);
+eq(gs.map((g) => [g.title, !!g.top, g.rows.map((p) => p.id)]), [['课题二', true, []], ['单元2', false, ['乙']], ['课题一', true, []], ['单元1', false, ['甲', '乙']], ['没挂课题', true, []], ['单元3', false, ['丁']], ['没有研究单元', true, ['丙']]]);
+eq([gs.find((g) => g.key === '1').mark(P('乙', u('1', 'P-01-01', '课题一', true))), gs.find((g) => g.key === '1').first(P('甲', u('1', 'P-01-01', '课题一')))], ['负责人', false]);
+eq(data.byTopic([P('甲', u('1', 'a', '课题一'))]).length, 2, '人人都有单元，就没有最后那一组');
 assert.equal(calls.length, 0); n++;
 console.log(`people-web：${n} 项通过`);

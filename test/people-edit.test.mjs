@@ -66,4 +66,41 @@ await no(/./, () => edit(M, [b], 'record', { note: 'x' })); await no(/能改的�
 await no(/写法不对/, () => edit(HR, [b], 'record', { joined: '下周' })); await no(/permission denied/, () => as(D, `select person_edit_one('${b}', 'record', '{"note":"x"}', '{}', false, null, null)`));
 const { RPC } = await import('../worker/src/index.ts'); eq(RPC.people_edit.length, 7);
 eq((await as(HR, 'select people_actions($1, $2) r', ['person', b]))[0].r.actions.find((x) => x.action === 'people_edit').ok, true);
+// 汇报给谁：没指定的按研究单元算；指定的算数；不绕圈；只有中心负责人能定；换负责人后跟着变
+{
+  const rep = async (id) => { const x = (await as(D, `select people_list(jsonb_build_object('status', 'all', 'ids', jsonb_build_array($1::text))) l`, [id]))[0].l.rows[0].report_to; return x && [x.name, x.auto]; };
+  const [L, T, X] = [7, 8, 9].map(U); await db.exec(`insert into app_user(id, name, role) values ('${L}', '虚构组长', 'member'), ('${T}', '虚构题长', 'member'), ('${X}', '虚构接班', 'member')`);
+  const link = async (name, u) => { const [{ id }] = await q(`insert into person(name, status, rank, joined_on, user_id) values ($1, 'active', 'assistant', '2026-09-01', $2) returning id`, [name, u]); return id; };
+  const lead = await link('虚构组长', L), top = await link('虚构题长', T), next = await link('虚构接班', X), m1 = await reg({ name: '虚构组员甲' }), m2 = await reg({ name: '虚构组员乙' });
+  const [t1, t2, u1] = ['a1', 'a2', 'b1'].map((x) => `00000000-0000-4000-8000-0000000000${x}`);
+  await db.exec(`insert into project(id, code, name, layer, active, owner_id) values ('${t1}', 'R-1', '虚构课题一', 'big', true, '${T}'), ('${t2}', 'R-2', '虚构课题二', 'big', true, '${T}');
+    insert into project(id, code, name, layer, parent_id, active, owner_id) values ('${u1}', 'R-1-01', '虚构单元甲', 'paper', '${t1}', true, '${L}')`);
+  await edit(D, [m1, m2], 'units', { unit: u1 }); eq([await rep(m1), await rep(lead), await rep(top)], [['虚构组长', true], ['虚构题长', true], null]);
+  let z = await edit(D, [m1], 'report', { to: m2 }, { was: { [m1]: { to: lead } } }); eq([z.changed, z.rows[0].report_to], [1, { id: m2, name: '虚构组员乙', auto: false, why: 'set' }]);
+  z = await edit(D, [m1], 'report', { to: top }, { was: { [m1]: { to: lead } } }); eq([z.changed, /刚被别人改过/.test(z.failed[0].why)], [0, true]);
+  z = await edit(D, [m2], 'report', { to: m1 }); eq([z.changed, /绕成圈/.test(z.failed[0].why)], [0, true]);
+  z = await edit(D, [m1, m2], 'report', { to: m1 }); eq([z.changed, z.failed.map((x) => x.name).sort()], [0, ['虚构组员乙', '虚构组员甲'].sort()], '不能汇报给自己；另一人会绕成圈');
+  z = await edit(HR, [m1], 'report', { to: lead }); eq([z.changed, /中心负责人/.test(z.failed[0].why)], [0, true]);
+  z = await edit(D, [m1], 'report', { to: null }); eq([z.changed, await rep(m1)], [1, ['虚构组长', true]]);
+  eq((await edit(D, [m1], 'report', { to: null })).changed, 0);
+  // 隔天改的，旧的留着
+  await edit(D, [m1], 'report', { to: top }); await db.exec(`update person_report set start_on = app_today() - 3 where end_on is null`); await edit(D, [m1], 'report', { to: next });
+  eq((await q(`select end_on::text e from person_report where person_id = $1 order by start_on`, [m1])).map((x) => x.e), [yest, null]);
+  // 指定的人离开了，回到按研究单元算
+  await db.exec(`set session_replication_role = replica; update person set status = 'left', left_on = app_today() where id = '${next}'; set session_replication_role = origin`); eq(await rep(m1), ['虚构组长', true]); await db.exec(`set session_replication_role = replica; update person set status = 'active', left_on = null where id = '${next}'; set session_replication_role = origin`); await edit(D, [m1], 'report', { to: null });
+  // 级别规则：RI、RA 统一汇报给一位；单独指定的不受影响；其余级别仍按研究单元算；取消后回到原样
+  { const rule = (u, to, ranks = ['intern', 'assistant']) => as(u, 'select report_rule_set($1, $2) n', [to, ranks]), [{ id: boss }] = await q(`insert into person(name, status, rank, joined_on, user_id) values ('虚构中心负责人', 'active', 'director', '2025-05-01', $1) returning id`, [D2]);
+    await no(/中心负责人/, () => rule(HR, boss)); await no(/自己也在/, () => rule(D, lead)); await no(/级别只能是/, () => rule(D, boss, ['x']));
+    await db.exec(`update person set rank = 'intern' where id in ('${m1}', '${m2}')`); await edit(D, [m2], 'report', { to: next });
+    const cnt = (await rule(D, boss))[0].n; eq(cnt > 1, true); eq([await rep(m1), await rep(lead), await rep(m2), await rep(boss)], [['虚构中心负责人', true], ['虚构中心负责人', true], ['虚构接班', false], null]);
+    await db.exec(`set session_replication_role = replica; update person set rank = 'researcher' where id = '${lead}'; set session_replication_role = origin`); eq(await rep(lead), ['虚构中心负责人', true].map((x, i) => (i ? x : '虚构题长')), '其余级别按研究单元算');
+    z = await edit(D, [boss], 'report', { to: m1 }); eq([z.changed, /绕成圈/.test(z.failed[0].why)], [0, true]);
+    await rule(D, null); eq(await rep(m1), ['虚构组长', true]); await edit(D, [m2], 'report', { to: null }); }
+  // 换负责人、换课题
+  const adj = (u, o, t) => as(u, 'select unit_adjust($1, $2, $3) m', [u1, o, t]);
+  await no(/中心负责人/, () => adj(HR, next, null)); await no(/一次改一样/, () => adj(D, next, t2)); await no(/还没有登录过/, () => adj(D, m2, null)); await no(/本来就是/, () => adj(D, lead, null)); await no(/本来就在/, () => adj(D, null, t1));
+  await adj(D, next, null); eq([await rep(m1), await rep(lead)], [['虚构接班', true], ['虚构接班', true]], '原负责人留在名单里');
+  await adj(D, null, t2); eq((await q('select code, name, parent_id p, owner_id o from project where id = $1', [u1]))[0], { code: 'R-1-01', name: '虚构单元甲', p: t2, o: X });
+  await no(/permission denied|没有权限/, () => as(M, 'select * from person_report'));
+}
 console.log(`people-edit: ${n} 项通过`); await db.close(); process.exit(0);
