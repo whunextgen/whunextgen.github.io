@@ -3,7 +3,7 @@
 // 左边是目录：稿子、投稿和成果、资源、成员、基本信息，每项一行小字说现在怎样；右边直接是内容，默认稿子。
 // 手机先是目录（上面放本期阶段稿），点一行进入一页，左上返回。看内容都不弹层，只有填写和确认才弹，一次一个。
 // 数据、权限、接口调用与改版前相同。旧地址照旧能打开：now、history、biweekly → 稿子，outcome、badges → 投稿和成果，roster → 成员。
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentProps, type MutableRefObject } from 'react';
 import { useViews, rpc, type ApiGrant, type BiweeklyReport, type BiweeklyStatus, type Achievement, type Me, type Milestone, type Project, type ProjectAllocation, type ProjectAsset, type ProjectMember, type Req, type ResourceRequest, type Submission, type UnitExec, type UnitNameIssue } from '../../api';
 import { UnitNameBanner, UnitNameHint } from '../../unitName';
 import { day, num, today } from '../../ui';
@@ -36,16 +36,19 @@ const FROM: Record<string, Pane> = { now: 'history', history: 'history', biweekl
 
 type Views = {
   units: Project[]; members: ProjectMember[]; shares: UnitShare[]; snaps: Snapshot[]; pitches: Pitch[]; queries: Query[]; notes: ReviewNote[]; spdf: SnapPdf[];
-  bw: BiweeklyStatus[]; reps: BiweeklyReport[]; assets: ProjectAsset[]; allocs: ProjectAllocation[]; resreqs: ResourceRequest[]; uexec: UnitExec[]; reqs: Req[]; agrants: ApiGrant[]; cgrants: ComputeGrant[];
+  bw: BiweeklyStatus[]; reps: BiweeklyReport[];
   uprog: UnitProgress[]; ustatus: { project_id: string; status: Stall }[]; names: UnitNameIssue[]; th: { id: string }[]; subs: Submission[]; achs: Achievement[]; ms: Milestone[]; ubal: { balance: string }[];
 };
 export function NativeUnitPage({ me, id, tab, item }: { me: Me; id: string; tab: string; item?: string }) {
   const f = { project_id: id };
-  const { data, error, reload } = useViews<Views>({
+  const { data, error, reload: reloadPage } = useViews<Views>({
     units: ['project', { id }], members: ['project_member', f], shares: ['unit_share', f], snaps: ['snapshot', f], pitches: ['snapshot_pitch', f], queries: ['query', f], notes: ['review_note', f], spdf: ['snapshot_pdf'],
-    bw: ['biweekly_status', f], reps: ['biweekly_report', f], assets: ['topic_asset', { unit_id: id }], allocs: ['project_allocation', f], resreqs: ['resource_request', f], uexec: ['unit_exec', f], reqs: ['request', f], agrants: ['api_grant', f], cgrants: ['compute_grant', f],
+    bw: ['biweekly_status', f], reps: ['biweekly_report', f],
     uprog: ['unit_progress', f], ustatus: ['unit_status', f], names: ['unit_name_check', { unit_id: id }], th: ['thesis_unit', { id }], subs: ['submission', f], achs: ['achievement', f], ms: ['milestone', f], ubal: ['unit_coin_balance', f],
   }, id);
+  // 「资源」一栏的数据点开才取；办完事两边一起重取
+  const resReload = useRef<(() => void) | null>(null);
+  const reload = useCallback(() => { reloadPage(); resReload.current?.(); }, [reloadPage]);
   const mobile = useIsMobile();
   const [act, setAct] = useState<Act | null>(null);
   const [snapFor, setSnapFor] = useState<{ s?: Snapshot } | null>(null);
@@ -107,8 +110,7 @@ export function NativeUnitPage({ me, id, tab, item }: { me: Me; id: string; tab:
       <SplitView items={items} value={atDir ? null : at} label={t('研究单元的目录')} top={<>{banner}<div className="[&>section>div:first-child]:mt-0"><CurrentDraft {...draft} /></div></>}>
         {at === 'history' && <DraftPane d={draft} base={href('history')} item={item} reps={reps} queries={data.queries} notes={data.notes} act={setAct} />}
         {at === 'outcome' && <OutcomePane me={me} unit={r} snaps={data.snaps} arr={live && (lead || onPost(me))} base={href('outcome')} item={item} setAct={setAct} listBack={{ label: t('投稿和成果'), href: href('outcome') }} />}
-        {at === 'resource' && <ResourcePane me={me} unit={r} live={live} base={href('resource')} item={item} spends={lead || onPost(me)} cgrants={data.cgrants} agrants={data.agrants} allocs={data.allocs} assets={data.assets} resreqs={data.resreqs}
-          exec={data.uexec} reqs={lead || onPost(me) ? data.reqs : []} setAct={setAct} onChange={reload} />}
+        {at === 'resource' && <UnitResource me={me} unit={r} live={live} base={href('resource')} item={item} spends={lead || onPost(me)} setAct={setAct} onChange={reload} reloadRef={resReload} />}
         {at === 'roster' && <MembersPane r={r} me={me} all={data.members} shares={data.shares} />}
         {at === 'basics' && <BasicsPane unit={r} me={me} onChange={reload} setAct={setAct} rename={rename} banner={banner} />}
       </SplitView>
@@ -119,6 +121,16 @@ export function NativeUnitPage({ me, id, tab, item }: { me: Me; id: string; tab:
       <ActHost act={act} onClose={() => setAct(null)} onDone={reload} />
     </PageScope>
   );
+}
+
+// 「资源」一栏：打开这一栏才取它的七张视图
+type ResViews = { assets: ProjectAsset[]; allocs: ProjectAllocation[]; resreqs: ResourceRequest[]; uexec: UnitExec[]; reqs: Req[]; agrants: ApiGrant[]; cgrants: ComputeGrant[] };
+function UnitResource({ reloadRef, ...p }: Omit<ComponentProps<typeof ResourcePane>, 'cgrants' | 'agrants' | 'allocs' | 'assets' | 'resreqs' | 'exec' | 'reqs'> & { reloadRef: MutableRefObject<(() => void) | null> }) {
+  const id = p.unit.id, f = { project_id: id };
+  const { data, error, reload } = useViews<ResViews>({ assets: ['topic_asset', { unit_id: id }], allocs: ['project_allocation', f], resreqs: ['resource_request', f], uexec: ['unit_exec', f], reqs: ['request', f], agrants: ['api_grant', f], cgrants: ['compute_grant', f] }, id);
+  useEffect(() => { reloadRef.current = () => reload(); return () => { reloadRef.current = null; }; }, [reload, reloadRef]);
+  if (!data) return <Loading error={error} rows={5} />;
+  return <ResourcePane {...p} cgrants={data.cgrants} agrants={data.agrants} allocs={data.allocs} assets={data.assets} resreqs={data.resreqs} exec={data.uexec} reqs={p.spends ? data.reqs : []} />;
 }
 
 // /unit/mine[/<一项>]：本人的研究单元。按本人能登记双周表的研究单元（负责人或名单里的人、进行中）：

@@ -3574,10 +3574,23 @@ const pgRun = (env: Env): Run => (uid, text, params, via) => withUser(env, uid, 
 export const VIEW_CAP = 2000;
 // 汇总页读大表：页面发现某张视图被截断时，带 _all=1 再取一次，上限放到 VIEW_CAP_ALL（0540 q 线）；仍超出的才提示
 export const VIEW_CAP_ALL = 20000;
-export async function readViewPage(run: Run, uid: string, view: string, filters: [string, string][], limit = VIEW_CAP) {
+// 页面用不到、算起来又重的列：页面接口不取，数据库也就不算；MCP 照旧全列给（0750）。页面以后要用哪一列，从这里去掉
+const PAGE_SKIP: Record<string, string[]> = { meeting_session: ['agenda_parts'] };   // 联席会议议程四段，页面没有用
+const pageCols = new Map<string, string>();
+type Exec = (text: string, params: unknown[]) => PromiseLike<any>;
+export async function pageColumns(exec: Exec, view: string): Promise<string> {
+  const skip = Object.hasOwn(PAGE_SKIP, view) ? PAGE_SKIP[view] : null;
+  if (!skip) return '*';
+  const had = pageCols.get(view); if (had) return had;
+  const cols = (await exec(`select a.attname as c from pg_attribute a where a.attrelid = $1::text::regclass and a.attnum > 0 and not a.attisdropped order by a.attnum`, [`api.${view}`])).map((x: any) => String(x.c)).filter((c: string) => !skip.includes(c));
+  const list = cols.length ? cols.map((c: string) => `"${c}"`).join(', ') : '*';
+  pageCols.set(view, list); return list;
+}
+export async function readViewPage(run: Run, uid: string, view: string, filters: [string, string][], limit = VIEW_CAP, page = false) {
+  const cols = page ? await pageColumns((text, params) => run(uid, text, params), view) : '*';
   const n = Math.max(1, Math.min(VIEW_CAP_ALL, Math.floor(limit) || VIEW_CAP));
   const where = filters.map(([k], i) => `${k}::text = $${i + 1}`).join(' and ');
-  const rows = await run(uid, `select * from api.${view}${where ? ' where ' + where : ''} limit ${n + 1}`, filters.map(([, v]) => v));
+  const rows = await run(uid, `select ${cols} from api.${view}${where ? ' where ' + where : ''} limit ${n + 1}`, filters.map(([, v]) => v));
   return { rows: rows.slice(0, n), truncated: rows.length > n, limit: n };
 }
 async function readView(run: Run, uid: string, view: string, filters: [string, string][], limit = VIEW_CAP) {
@@ -4877,7 +4890,7 @@ export default {
         // 参考数据：本实例内存里有这一包的直接用（12-14）
         const memo = isRefView(view, filters) ? refPeek() : null;
         if (memo) return json(memo.data[view] ?? [], 200, cors);
-        const { rows, truncated, limit } = await readViewPage(pgRun(env), uid, view, filters, all ? VIEW_CAP_ALL : VIEW_CAP);
+        const { rows, truncated, limit } = await readViewPage(pgRun(env), uid, view, filters, all ? VIEW_CAP_ALL : VIEW_CAP, true);
         // 页面每次打开都先读本人信息：读到了就把会话顺延
         const renew = view === 'me' && Array.isArray(rows) && rows.length > 0;
         const h: Record<string, string> = truncated ? { ...cors, 'x-truncated': String(limit) } : { ...cors };
@@ -4910,9 +4923,9 @@ export default {
           if (typeof v !== 'string' || !VIEWS.has(v)) return json({ error: `没有这个视图：${String(v).slice(0, 40)}` }, 404, cors);
           list.push([v, Object.entries(f).filter(([k]) => /^[a-z_]+$/.test(k)).map(([k, val]): [string, string] => [k, String(val)])]);
         }
-        const text = (v: string, filters: [string, string][]) => {
+        const text = (v: string, filters: [string, string][], cols = '*') => {
           const where = filters.map(([k], i) => `${k}::text = $${i + 1}`).join(' and ');
-          return `select * from api.${v}${where ? ' where ' + where : ''} limit ${VIEW_CAP + 1}`;
+          return `select ${cols} from api.${v}${where ? ' where ' + where : ''} limit ${VIEW_CAP + 1}`;
         };
         // 超出上限的只给前 VIEW_CAP 行，并标 truncated
         const page = (rows: unknown) => { const r = fixArrays(rows as any); return r.length > VIEW_CAP ? { rows: r.slice(0, VIEW_CAP), truncated: true } : { rows: r }; };
@@ -4922,7 +4935,7 @@ export default {
         if (memo && list.every(([v, f]) => fromMemo(v, f))) return json(list.map(([v, f]) => page(fromMemo(v, f))), 200, cors);
         // 快路径：一批查询不逐个等待、连发出去（驱动按流水线发送），整批只需几次往返
         try {
-          const out = await withUser(env, uid, (tx) => Promise.all(list.map(([v, f]) => fromMemo(v, f) ?? tx.unsafe(text(v, f), f.map(([, val]) => val) as any))));
+          const out = await withUser(env, uid, (tx) => Promise.all(list.map(async ([v, f]) => fromMemo(v, f) ?? tx.unsafe(text(v, f, Object.hasOwn(PAGE_SKIP, v) ? await pageColumns((q, a) => tx.unsafe(q, a as any), v) : '*'), f.map(([, val]) => val) as any))));
           return json(out.map(page), 200, cors);
         } catch (e: any) {
           console.error('batch 快路径失败，改逐张隔离', e?.message);
@@ -4932,7 +4945,7 @@ export default {
           const res: ({ rows: unknown[]; truncated?: boolean } | { error: string })[] = [];
           for (const [v, filters] of list) {
             try {
-              const rows = await tx.savepoint((sp) => sp.unsafe(text(v, filters), filters.map(([, val]) => val) as any));
+              const rows = await tx.savepoint(async (sp) => sp.unsafe(text(v, filters, await pageColumns((q, a) => sp.unsafe(q, a as any), v)), filters.map(([, val]) => val) as any));
               res.push(page(rows));
             } catch (e: any) {
               console.error('batch', v, e?.message);
