@@ -6,7 +6,7 @@ import { useMemo, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Circle, CircleAlert, CircleCheck, CircleDashed, CircleDot, CircleMinus, CircleSlash, Hourglass, LogOut, MessagesSquare } from 'lucide-react';
 import { cn } from 'cn';
-import { viewQuery } from '../../api';
+import { queryClient, rpc, viewQuery } from '../../api';
 import { readQuery } from './reads';
 import { day } from '../../ui';
 import { t } from '../../i18n';
@@ -129,11 +129,16 @@ export const personFields = (p?: Base): Field[] => [
   { name: 'edu', label: t('学历'), value: p?.edu ?? '', required: false },
   { name: 'direction', label: t('研究方向'), value: p?.direction ?? '', required: false },
   { name: 'note', label: t('备注'), type: 'area', value: p?.note ?? '', required: false }];
-// 没传的会被清空：单子里没有的几格（旧的类别、学校、导师、工作方式）照原值传回去
 // 库里用「 · 」连起来的几样，逐样翻译
 export const tj = (s?: string | null) => (s ?? '').split(' · ').map((x) => t(x)).join(' · ');
-export const personBody = (p: Base, status: string, v: Record<string, string>) => ({ id: p.id, no: v.no || null, name: v.name, kind: p.kind ?? null, status, joined: v.joined || null, left: v.left || p.left_on || null,
-  edu: v.edu || null, school: p.school ?? null, direction: v.direction || null, mentor: p.mentor ?? null, note: v.note || null, approver: null, work_mode: p.work_mode ?? null });
+// 保存档案：只传改了的几格，连同打开时看到的值；同一格已被别人改过的，库里拒绝并说明（0751）
+// 被挡下的顺手把页面上的数据重取一遍，关掉就看得到别人改成了什么
+export const stale = (e: unknown): never => { if (/刚被/.test(String((e as Error)?.message))) void queryClient.refetchQueries({ type: 'active' }); throw e; };
+export const saveRecord = (p: Base, fields: Field[], v: Record<string, string>) => {
+  const ch = fields.filter((f) => (v[f.name] ?? '').trim() !== (f.value ?? '').trim());
+  if (!ch.length) throw new Error(t('没有改动。'));
+  return rpc('person_record_edit', { id: p.id, to: Object.fromEntries(ch.map((f) => [f.name, v[f.name]?.trim() || null])), was: Object.fromEntries(ch.map((f) => [f.name, f.value || null])) }).catch(stale);
+};
 
 // 登记、修改申请人的各项
 export const candFields = (c?: Partial<NonNullable<CandCard['candidate']>>): Field[] => [

@@ -309,6 +309,9 @@ export const RPC: Record<string, [string, string][]> = {
   person_span_fix: [['part', 'text'], ['id', 'uuid'], ['fields', 'jsonb'], ['note', 'text']],
   save_person_record: [['id', 'uuid'], ['no', 'text'], ['name', 'text'], ['kind', 'text'], ['status', 'text'], ['joined', 'date'], ['left', 'date'],
     ['edu', 'text'], ['school', 'text'], ['direction', 'text'], ['mentor', 'text'], ['note', 'text'], ['approver', 'uuid'], ['work_mode', 'text']],
+  // 只改传了的几格；was 是打开时看到的值，同一格已被别人改过的不保存（0751）。seen 是打开时现在那一段的编号，没有就不传
+  person_record_edit: [['id', 'uuid'], ['to', 'jsonb'], ['was', 'jsonb']],
+  person_span_set: [['part', 'text'], ['person', 'uuid'], ['seen', 'uuid'], ['start', 'date'], ['end', 'date'], ['fields', 'jsonb']],
   link_person: [['person', 'uuid'], ['user', 'uuid']],
   ignore_person: [['person', 'uuid'], ['note', 'text']],
   void_posted: [['id', 'uuid'], ['reason', 'text']],
@@ -1779,7 +1782,7 @@ export const PERSONAL_GONE = '本人稿件已并入研究单元，请用研究�
 export const GONE_ACTIONS: Record<string, string> = { save_personal_snapshot: PERSONAL_GONE,
   person_leave: '办离开先登记：register_leave（人事登记）或 request_leave（本人提出），中心负责人用 decide_center 确认' };
 // 这些动作的参数名写错时明说，不当成没填
-const PEOPLE_ACTIONS = new Set(['confirm_person', 'link_person', 'ignore_person', 'unignore_person', 'set_person_offroll', 'set_person_away', 'restore_person', 'confirm_onboard', 'drop_onboard', 'request_leave', 'register_leave', 'hr_cancel_exit', 'propose_removal', 'arrange_members', 'move_member', 'save_person_record', 'person_school_set', 'person_mode_set', 'person_term_set', 'person_span_fix', 'person_register', 'save_candidate', 'candidate_fill', 'candidate_invite', 'candidate_hold', 'candidates_drop', 'submit_candidate', 'check_candidate_person', 'set_candidate_status', 'withdraw_admission', 'decide_center']);
+const PEOPLE_ACTIONS = new Set(['confirm_person', 'link_person', 'ignore_person', 'unignore_person', 'set_person_offroll', 'set_person_away', 'restore_person', 'confirm_onboard', 'drop_onboard', 'request_leave', 'register_leave', 'hr_cancel_exit', 'propose_removal', 'arrange_members', 'move_member', 'save_person_record', 'person_record_edit', 'person_span_set', 'person_school_set', 'person_mode_set', 'person_term_set', 'person_span_fix', 'person_register', 'save_candidate', 'candidate_fill', 'candidate_invite', 'candidate_hold', 'candidates_drop', 'submit_candidate', 'check_candidate_person', 'set_candidate_status', 'withdraw_admission', 'decide_center']);
 const PEOPLE_READS = new Set(['people_list', 'person_card', 'person_day', 'candidate_list', 'candidate_card', 'people_actions']);
 export function parseAldineSnapshotForm(f: FormData | null): AldineSnapshotForm | { error: string } {
   if (!f) return { error: '提交的内容不完整' };

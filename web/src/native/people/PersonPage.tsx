@@ -23,7 +23,7 @@ import { askLeaveAct, awayAct, confirmAct, ignoreAct, joinAct, mergeAct, noShowA
 import { PickUnit, type Pick } from './PickUnit';
 import { Spans } from './Spans';
 import { ALL_PEOPLE } from './reads';
-import { tj, PARTS, PersonMark, ROLES, candHref, current, during, nameOf, nowLine, orgLine, personBody, personFields, personHref, useCan, useRead, useSpans, type Event, type FillPart, type InUnit, type PeopleList, type PersonCard, type Now, type PersonPane, type Span } from './data';
+import { tj, PARTS, PersonMark, ROLES, candHref, current, during, nameOf, nowLine, orgLine, personFields, personHref, saveRecord, useCan, useRead, useSpans, type Event, type FillPart, type InUnit, type PeopleList, type PersonCard, type Now, type PersonPane, type Span } from './data';
 
 const TITLES: Record<PersonPane, string> = { '': t('概况'), spans: t('经过'), units: t('研究单元'), onboarding: t('入职'), assess: t('考核'), leave: t('离开'), events: t('办理记录'), form: t('个人资料') };
 
@@ -80,8 +80,9 @@ export function NativePerson({ me, id, pane: pane0 }: { me: Me; id: string; pane
     { key: 'leave', label: TITLES.leave, href: personHref(key, 'leave') },
     { key: 'events', label: TITLES.events, href: personHref(key, 'events') }];
   const past = spans ? <Spans who={p} rows={spans} edit={can('person_span_fix')} setAct={setAct} head={!mobile} /> : <Loading error={time.error} rows={1} />;
+  const recFields = [...personFields(p), ...(p.status === 'left' ? [{ name: 'left', label: t('离开日期'), type: 'date' as const, value: p.left_on?.slice(0, 10) ?? '' }] : [])];
   const about = <About card={card} status={p} now={n} term={current(spans, 'term')} past={mobile ? undefined : past} edit={can('save_person_record') ? () => setAct({ title: t('修改{0}的档案', { 0: p.name }), submitLabel: t('保存'), hint: t('这里只改资料，不改状态。'),
-    fields: [...personFields(p), ...(p.status === 'left' ? [{ name: 'left', label: t('离开日期'), type: 'date' as const, value: p.left_on?.slice(0, 10) ?? '' }] : [])], run: async (v) => { await rpc('save_person_record', personBody(p, p.status, v)); done(t('已保存')); } }) : undefined}
+    fields: recFields, run: async (v) => { await saveRecord(p, recFields, v); done(t('已保存')); } }) : undefined}
     more={more} form={mine || has(me, 'hr.manage')} keyId={key} merge={can('link_person')} setAct={setAct} />;
 
   return (
