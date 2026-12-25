@@ -232,8 +232,7 @@ begin
     begin
       if person_edit_one(x, p_part, p_to, coalesce(p_was -> x::text, '{}'), p_wrong, p_on, p_note) then n := n + 1; else same := same || jsonb_build_object('id', x, 'name', nm); end if;
     exception when raise_exception or insufficient_privilege then get stacked diagnostics why = message_text; failed := failed || jsonb_build_object('id', x, 'name', nm, 'why', why);
-      when integrity_constraint_violation then failed := failed || jsonb_build_object('id', x, 'name', nm, 'why', '填的内容或日期和已有的记录对不上');
-    end;
+      when integrity_constraint_violation then failed := failed || jsonb_build_object('id', x, 'name', nm, 'why', '填的内容或日期和已有的记录对不上'); end;
   end loop;
   l := people_list(jsonb_build_object('status', 'all', 'ids', to_jsonb(p_people), 'limit', 200));
   return jsonb_build_object('changed', n, 'same', same, 'failed', failed, 'rows', l -> 'rows', 'counts', l -> 'counts');
