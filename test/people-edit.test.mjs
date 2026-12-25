@@ -103,4 +103,6 @@ eq((await as(HR, 'select people_actions($1, $2) r', ['person', b]))[0].r.actions
   await adj(D, null, t2); eq((await q('select code, name, parent_id p, owner_id o from project where id = $1', [u1]))[0], { code: 'R-1-01', name: '虚构单元甲', p: t2, o: X });
   await no(/permission denied|没有权限/, () => as(M, 'select * from person_report'));
 }
+// 发布程序的规矩：迁移里不能有单独成行的 begin; commit; rollback; end;、psql 元命令和 concurrently（和 releaser/release.sh 的 migration_unsafe 同一条规则）
+eq(readFileSync('supabase/migrations/0752_people_edit.sql', 'utf8').split('\n').filter((x) => /^\s*(begin|commit|rollback|end|start\s+transaction)\s*;|^\s*\\|concurrently/i.test(x)), [], '0752 能过发布检查');
 console.log(`people-edit: ${n} 项通过`); await db.close(); process.exit(0);
