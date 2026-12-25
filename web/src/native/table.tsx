@@ -15,7 +15,9 @@ type Key = string | number | null | undefined;
 export interface Col<T> { key: string; label: string; cell: (r: T) => ReactNode; sort?: (r: T) => Key; right?: boolean; wide?: boolean; main?: boolean; wrap?: boolean }
 type Order = [string, 'asc' | 'desc'];
 
-const cmp = (a: Key, b: Key) => (typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b), 'zh'));
+// 共用一个比较器：localeCompare 每比一次都要重新准备，行多时明显慢
+const zh = new Intl.Collator('zh');
+const cmp = (a: Key, b: Key) => (typeof a === 'number' && typeof b === 'number' ? a - b : zh.compare(String(a), String(b)));
 export function sortRows<T>(rows: T[], cols: Col<T>[], order?: Order) {
   const get = order && cols.find((c) => c.key === order[0])?.sort;
   if (!get) return rows;

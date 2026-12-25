@@ -6,7 +6,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "node --test scripts/legacy-css.test.mjs"
+    "test": "node --test scripts/legacy-css.test.mjs scripts/first-load.test.mjs"
   },
   "dependencies": {
     "@fontsource/instrument-serif": "^5.3.0",

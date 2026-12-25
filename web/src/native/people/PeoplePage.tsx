@@ -18,11 +18,12 @@ import { AccountsLine, NativeAccounts } from './AccountsPage';
 import { addPerson, newFields } from './personActs';
 import { PickUnit } from './PickUnit';
 import { FilterButton, PickedLine, matches } from './Filter';
+import { ALL_PEOPLE } from './reads';
 import { CAMPUS, ROLES, hit, modeLine, nameOf, personHref, useRead, type PeopleList, type PersonPane, type PersonRow } from './data';
 
 type Show = 'on' | 'none' | 'joining' | 'left' | 'ignored';
 const SHOWS: Show[] = ['on', 'none', 'joining', 'left', 'ignored'];
-const byName = (a: PersonRow, b: PersonRow) => a.name.localeCompare(b.name, 'zh');
+const zh = new Intl.Collator('zh'), byName = (a: PersonRow, b: PersonRow) => zh.compare(a.name, b.name);
 const RANK = ['director', 'pi', 'rising_star', 'researcher', 'assistant', 'intern'];
 
 let kept: string[] = [];   // 选中的筛选条件：换分段、进个人页都会重新装载这一页，记在这里
@@ -31,7 +32,7 @@ export function NativePeople({ me, query }: { me: Me; query: string }) {
   const params = new URLSearchParams(query), want = params.get('show') as Show;
   const show: Show = SHOWS.includes(want) ? want : 'on';
   const mobile = useIsMobile(), edit = can(me, 'people.manage'), director = me.role === 'director';
-  const all = useRead<PeopleList>('people_list', { filter: { status: 'all', limit: 500 } });
+  const all = useRead<PeopleList>('people_list', ALL_PEOPLE);
   const ign = useRead<PeopleList>('people_list', { filter: { status: 'ignored', limit: 500 } }, show === 'ignored');
   const onNow = show !== 'left' && show !== 'ignored';
   const [q, setQ] = useState(''), [picks, setPicks0] = useState(kept);
@@ -47,6 +48,9 @@ export function NativePeople({ me, query }: { me: Me; query: string }) {
 
   const add: ListAct = { title: t('登记人员'), submitLabel: t('登记'), hint: t('录用的人由录用自动建档，不用在这里登记。这里登记没有经过招聘的人，或补录早已离开的人。'),
     fields: newFields(), run: async (v) => { const id = await addPerson(v); reload(); notify.ok(t('已登记')); go(personHref(id)); } };
+  // 名单出来以后，趁空把「一个人」那一页的代码取好
+  const ready = !!data;
+  useEffect(() => { if (ready) { const h = setTimeout(() => { import('./PersonPage').catch(() => {}); }, 300); return () => clearTimeout(h); } }, [ready]);
   const accounts = want as string === 'accounts' && edit;
   useToolbar(accounts ? { title: t('待处理'), back: { label: t('名单'), href: '#/people' } } : { title: t('名单'), status: n ? [t('在岗 {n} 人', { n: n.on }), n.unassigned > 0 && t('{n} 人未安排', { n: n.unassigned })].filter(Boolean).join(' · ') : undefined,
     primary: edit ? <Primary onClick={() => setAct(add)}>{t('登记人员')}</Primary> : undefined }, [n?.on, n?.unassigned, edit, accounts]);

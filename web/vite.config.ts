@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { Plugin } from 'vite';
 import { legacyCss } from './scripts/legacy-css.mjs';
+import { firstLoad } from './scripts/first-load.mjs';
 
 // 版本号只在仓库根的 package.json 里记一处，构建时写进页面
 const version = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version as string;
@@ -31,7 +32,7 @@ export default defineConfig(({ mode }) => {
   const target = loadEnv(mode, process.cwd(), '').API_TARGET;
   const proxy = target ? Object.fromEntries(['/api', '/auth', '/health', '/oidc', '/nas', '/mcp'].map((p) => [p, { target, changeOrigin: true }])) : undefined;
   return {
-    plugins: [tanstackRouter({ target: 'react', autoCodeSplitting: true, routesDirectory: 'src/routes', generatedRouteTree: 'src/routeTree.gen.ts' }), legacyStyles(), react(), tailwindcss()],
+    plugins: [tanstackRouter({ target: 'react', autoCodeSplitting: true, routesDirectory: 'src/routes', generatedRouteTree: 'src/routeTree.gen.ts' }), legacyStyles(), react(), tailwindcss(), firstLoad()],
     resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
     define: { __APP_VERSION__: JSON.stringify(version) },
     server: { port: 5174, proxy },

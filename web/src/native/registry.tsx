@@ -3,32 +3,43 @@
 import type { ReactNode } from 'react';
 import type { ShellState } from '../main';
 import { routeInfo } from '../main';
-import { researchRoute } from '../nav';
-import { NativeTasks } from './tasks/TasksPage';
-import { NativePeople } from './people/PeoplePage';
-import { NativePerson, isPersonPane } from './people/PersonPage';
-import { NativeRecruit } from './people/RecruitPage';
-import { NativeCandidate, isCandPane } from './people/CandidatePage';
-import { NativeDecide } from './decide/DecidePage';
-import { NativeSeminar } from './seminar/SeminarPage';
-import { NativeResearch } from './research/ResearchPage';
-import { NativeTopic } from './topic/TopicPage';
-import { NativeToken } from './token/TokenPage';
-import { FIN_ITEMS, FinItemPage } from './finance/ItemPage';
-import { FinOverview } from './finance/Overview';
-import { FinBudget } from './finance/Budget';
-import { NativeMine } from './mine/MinePage';
-import { NativeIterate } from './iterate/IteratePage';
-import { NativeOutcome } from './outcome/OutcomePage';
-import { NativeFeedback } from './feedback/FeedbackPage';
-import { NativeAgent } from './agent/AgentPage';
-import { NativeFinMeet } from './finance/FinMeetPage';
-import { NativeSettings } from './admin/SettingsPage';
-import { NativePath } from './path/PathPage';
-import { NativeThesis } from './apply/ThesisPage';
-import { NativeApply } from './apply/ApplyPage';
-import { NativePaper } from './paper/PaperPage';
-import { NativePromotion } from './promotion/PromotionPage';
+import { researchRoute, type Item } from '../nav';
+import { page } from './page';
+import { isCandPane, isPersonPane } from './people/panes';
+
+// 每页用到才载入（12-25）：原来全部静态引入，打开任何一页都要先下完全站的页面。指到链接时先取代码，见 app/Shell.tsx
+const NativeTasks = page(() => import('./tasks/TasksPage').then((m) => m.NativeTasks));
+const NativePeople = page(() => import('./people/PeoplePage').then((m) => m.NativePeople));
+const NativePerson = page(() => import('./people/PersonPage').then((m) => m.NativePerson));
+const NativeRecruit = page(() => import('./people/RecruitPage').then((m) => m.NativeRecruit));
+const NativeCandidate = page(() => import('./people/CandidatePage').then((m) => m.NativeCandidate));
+const NativeDecide = page(() => import('./decide/DecidePage').then((m) => m.NativeDecide));
+const NativeSeminar = page(() => import('./seminar/SeminarPage').then((m) => m.NativeSeminar));
+const NativeResearch = page(() => import('./research/ResearchPage').then((m) => m.NativeResearch));
+const NativeTopic = page(() => import('./topic/TopicPage').then((m) => m.NativeTopic));
+const NativeToken = page(() => import('./token/TokenPage').then((m) => m.NativeToken));
+const FinItemPage = page(() => import('./finance/ItemPage').then((m) => m.FinItemPage));
+const FinOverview = page(() => import('./finance/Overview').then((m) => m.FinOverview));
+const FinBudget = page(() => import('./finance/Budget').then((m) => m.FinBudget));
+const NativeMine = page(() => import('./mine/MinePage').then((m) => m.NativeMine));
+const NativeIterate = page(() => import('./iterate/IteratePage').then((m) => m.NativeIterate));
+const NativeOutcome = page(() => import('./outcome/OutcomePage').then((m) => m.NativeOutcome));
+const NativeFeedback = page(() => import('./feedback/FeedbackPage').then((m) => m.NativeFeedback));
+const NativeAgent = page(() => import('./agent/AgentPage').then((m) => m.NativeAgent));
+const NativeFinMeet = page(() => import('./finance/FinMeetPage').then((m) => m.NativeFinMeet));
+const NativeSettings = page(() => import('./admin/SettingsPage').then((m) => m.NativeSettings));
+const NativePath = page(() => import('./path/PathPage').then((m) => m.NativePath));
+const NativeThesis = page(() => import('./apply/ThesisPage').then((m) => m.NativeThesis));
+const NativeApply = page(() => import('./apply/ApplyPage').then((m) => m.NativeApply));
+const NativePaper = page(() => import('./paper/PaperPage').then((m) => m.NativePaper));
+const NativePromotion = page(() => import('./promotion/PromotionPage').then((m) => m.NativePromotion));
+const FIN_ITEMS: Item[] = ['requests', 'resource', 'funds', 'staff'];
+
+// 首屏：等本人信息的工夫先把这一页的代码装好。到时不再经过「加载中」（React 从占位换到内容至少要等 0.3 秒）
+export function preloadFirst(path: string) {
+  const [, top, id] = path.split('?')[0].split('/');
+  (top === 'people' ? (id ? NativePerson : NativePeople) : top === 'recruit' ? (id ? NativeCandidate : NativeRecruit) : null)?.preload();
+}
 
 // 已改写成原生页面的地址（列在这里，供测试和说明）
 export const NATIVE_PAGES = ['/', '/unit/<编号>', '/account', '/tasks', '/tasks/<任务>', '/requests', '/requests/petty', '/requests/ask', '/req/<申请>', '/petty/<备用金>',

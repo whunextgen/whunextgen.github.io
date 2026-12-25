@@ -25,7 +25,6 @@ import { Review } from './ReviewPage';
 import { Mark, candBody, candFields, candHref, personHref, useCan, useRead, type CandCard, type CandFile, type CandPane } from './data';
 
 const TITLES: Record<CandPane, string> = { '': t('资料'), interview: t('面试'), mail: t('邮件往来'), decision: t('决定') };
-export const isCandPane = (x: string): x is CandPane => Object.hasOwn(TITLES, x);
 interface FileRow { id: string; mail_id: string | null; filename: string; bytes: number }
 interface HrData extends Record<string, unknown[]> { talents: Talent[]; files: FileRow[] }
 

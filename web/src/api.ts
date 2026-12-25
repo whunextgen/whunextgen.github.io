@@ -9,9 +9,19 @@ export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 
+// 首屏的几个请求在 index.html 里就发出去了（vite.config.ts firstLoad），不等脚本下完；这里第一次要同一份时直接接过来，用一次就作废，过了 20 秒的不用
+type Early = Record<string, { at: number; res: Promise<Response> } | undefined>;
+function early(path: string, init?: RequestInit): Promise<Response> | null {
+  const all = typeof window === 'undefined' ? undefined : (window as { __early?: Early }).__early;
+  const key = path + (init?.body ?? ''), hit = all?.[key];
+  if (!hit) return null;
+  delete all![key];
+  return Date.now() - hit.at < 20_000 ? hit.res : null;
+}
+
 async function send(path: string, init?: RequestInit) {
   let r: Response;
-  try { r = await fetch(path, { credentials: 'same-origin', ...init }); }
+  try { r = await (early(path, init)?.catch(() => null) ?? null) ?? await fetch(path, { credentials: 'same-origin', ...init }); }
   catch { throw new ApiError(0, t('连接中断，请确认本地服务运行后刷新核对，再重新办理。')); }
   const body = await r.json().catch(() => ({}));
   if (!r.ok) throw new ApiError(r.status, body?.error ?? t('请求失败（{status}）', { status: r.status }));

@@ -6,7 +6,8 @@ import { useMemo, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Circle, CircleAlert, CircleCheck, CircleDashed, CircleDot, CircleMinus, CircleSlash, Hourglass, LogOut, MessagesSquare } from 'lucide-react';
 import { cn } from 'cn';
-import { rpcRead, viewQuery } from '../../api';
+import { viewQuery } from '../../api';
+import { readQuery } from './reads';
 import { day } from '../../ui';
 import { t } from '../../i18n';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -53,9 +54,9 @@ export interface CandCard { scope: Scope; note: string | null;
   same_name: { id: string; name: string; status: string; label: string; joined_on: string | null; left_on: string | null; school: string | null; chosen: boolean }[]; person_checked: boolean; events: Event[] }
 export interface Can { action: string; label: string; ok: boolean; why: string | null }
 
-// 读一个查询函数。键放在 view 下面：别处办完事清缓存时，这里一起标为过期
+// 读一个查询函数
 export function useRead<T>(fn: string, args: Record<string, unknown>, on = true) {
-  const q = useQuery<T, Error>({ queryKey: ['view', fn, args], queryFn: () => rpcRead(fn, args) as Promise<T>, staleTime: 15_000, enabled: on });
+  const q = useQuery({ ...readQuery<T>(fn, args), enabled: on });
   return { data: q.data, error: q.data ? undefined : q.error, reload: () => { void q.refetch(); } };
 }
 // 现在能办什么：can('confirm_person') 能不能办；why 办不了的原因。同一个动作有几种写法的（不录用、放弃、重新考虑）按名字分
