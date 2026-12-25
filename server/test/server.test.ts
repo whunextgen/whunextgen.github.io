@@ -72,6 +72,15 @@ const aldine = http.createServer((req, res) => {
 });
 await new Promise<void>((ok) => aldine.listen(0, '127.0.0.1', ok));
 const aport = (aldine.address() as any).port;
+await t('脚本只压一次：解开与原文相同，不收 gzip 的照给原文', async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync } = await import('node:fs'); const { gunzipSync } = await import('node:zlib'); const os = await import('node:os');
+  const d = mkdtempSync(os.tmpdir() + '/zz-'); mkdirSync(d + '/assets'); writeFileSync(d + '/index.html', 'x'); writeFileSync(d + '/assets/a.js', 'const a = 1;'.repeat(500));
+  const { staticSite } = await import('../src/static.ts'); const go = staticSite(d);
+  const [one, two] = await Promise.all([go('/assets/a.js', 'GET', 'br, gzip'), go('/assets/a.js', 'GET', 'gzip')]);
+  for (const r of [one, two]) { assert.equal(r.headers.get('content-encoding'), 'gzip'); assert.match(r.headers.get('cache-control')!, /immutable/); assert.equal(gunzipSync(Buffer.from(await r.arrayBuffer())).toString(), 'const a = 1;'.repeat(500)); }
+  for (const enc of ['', 'gzip;q=0', 'br']) { const r = await go('/assets/a.js', 'GET', enc); assert.equal(r.headers.get('content-encoding'), null); assert.equal((await r.text()).length, 6000); }
+  assert.equal((await go('/people', 'GET', 'gzip')).headers.get('content-encoding'), null);
+});
 await t('本机转发：保留 Host、路径、请求体，多个 Set-Cookie 原样', async () => {
   const f = httpFetcher(`http://127.0.0.1:${aport}`);
   const res = await f.fetch(new Request('http://clain-finance.pages.dev/nas/aldine/api/x?y=1', { method: 'POST', body: 'hello', headers: { connection: 'keep-alive' } }));
