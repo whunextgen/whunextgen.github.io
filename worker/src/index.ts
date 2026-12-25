@@ -3167,7 +3167,9 @@ function pgClient(env: Env) {
   // 日期列（date）按数据库里的原文返回 YYYY-MM-DD。交给驱动会变成 JS 时间，序列化后带上时分秒，页面拼日期时出错
   if (env.PG_POOL_URL) {
     if (!sharedPool || sharedPool.url !== env.PG_POOL_URL)
-      sharedPool = { url: env.PG_POOL_URL, sql: postgres(env.PG_POOL_URL, { max: Number(env.PG_POOL_MAX) || 10, fetch_types: false, prepare: false, idle_timeout: 60, connect_timeout: 10, types: PG_TYPES }) };
+      sharedPool = { url: env.PG_POOL_URL, sql: postgres(env.PG_POOL_URL, { max: Number(env.PG_POOL_MAX) || 10, fetch_types: false, prepare: false, idle_timeout: 60, connect_timeout: 10, types: PG_TYPES,
+        // 关掉 JIT：库很小，现场编译比查询本身还贵（2026-12-25 线上实测，人员名单 162 毫秒里约 100 毫秒在编译）
+        connection: { jit: 'off' } as any }) };
     return { sql: sharedPool.sql, direct: true, shared: true };
   }
   // 2026-11-26 Hyperdrive 免费用量当天用完、全站报错：设了 DATABASE_URL 的直连 Supabase 连接池，不受 Hyperdrive 用量限制
