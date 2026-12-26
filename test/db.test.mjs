@@ -2730,7 +2730,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await as(U.dir, D4);
   // 认定身份
   await raises('依据必填', /写明认定的依据/, `select set_rank($1, 'assistant', ' ')`, [P.mem]);
-  await raises('身份只有六种', /六级之内/, `select set_rank($1, 'master', '误填')`, [P.mem]);
+  await raises('不认识的级别', /没有这个级别/, `select set_rank($1, 'master', '误填')`, [P.mem]);
   await q(`select set_rank($1, 'assistant', 'RA 考核通过')`, [P.mem]);
   await raises('同一身份不必再认定', /已是/, `select set_rank($1, 'assistant', '再来')`, [P.mem]);
   await as(U.mem, D4);

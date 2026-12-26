@@ -13,10 +13,10 @@ import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { FormSheet, Loading, Segmented, notify } from '../kit';
 import { Note } from '../group';
 import { ALL_PEOPLE, readQuery } from './reads';
-import { LOADS, MODES, RANKS, ROLES, ROSTER, hit, modeLine, nameOf, orgLine, today, useRead, type InUnit, type PeopleList, type PersonCard, type PersonRow, type ReportTo } from './data';
+import { LOADS, MODES, PAY_WAYS, RANKS, ROLES, ROSTER, hit, modeLine, nameOf, orgLine, today, yearText, ym, useRead, type InUnit, type PeopleList, type PersonCard, type PersonRow, type ReportTo } from './data';
 
-export type EditPart = 'rank' | 'school' | 'mode' | 'term' | 'units' | 'report' | 'record';
-interface F { name: string; label: string; options?: [string, string][]; type?: 'date' | 'area'; hints?: 'org' | 'mentor' | 'city' }
+export type EditPart = 'rank' | 'school' | 'mode' | 'term' | 'units' | 'report' | 'pay' | 'record';
+interface F { name: string; label: string; options?: [string, string][]; type?: 'date' | 'month' | 'area'; hints?: 'org' | 'mentor' | 'city' }
 type Vals = Record<string, string>;
 // 改谁：v 是现在的各格
 export interface Target { id: string; name: string; v: Vals; units: InUnit[]; at?: string; report?: ReportTo | null; since?: Partial<Record<EditPart, string | null>>; teacher?: boolean }
@@ -27,25 +27,26 @@ export const EDITS: Record<string, Edit> = {
   rank: { key: 'rank', part: 'rank', label: t('级别'), director: true, fields: [{ name: 'rank', label: t('级别'), options: RANKS }, { name: 'basis', label: t('依据') }] },
   role: { key: 'role', part: 'school', label: t('学校身份'), fields: [{ name: 'role', label: t('学校身份'), options: ROLES }] },
   org: { key: 'org', part: 'school', label: t('单位'), fields: [{ name: 'org', label: t('学校或公司'), hints: 'org' }, { name: 'dept', label: t('院系') }] },
-  mentor: { key: 'mentor', part: 'school', label: t('导师'), fields: [{ name: 'mentor', label: t('导师'), hints: 'mentor' }] },
+  mentor: { key: 'mentor', part: 'school', label: t('导师'), fields: [{ name: 'mentor', label: t('导师'), hints: 'mentor' }, { name: 'co_mentor', label: t('小导师') }] },
+  year: { key: 'year', part: 'school', label: t('年级'), fields: [{ name: 'major', label: t('专业') }, { name: 'enroll_on', label: t('入学年月（年级由它算出）'), type: 'month' }, { name: 'grad_on', label: t('预计毕业'), type: 'month' }] },
   mode: { key: 'mode', part: 'mode', label: t('参与方式'), fields: [{ name: 'mode', label: t('线下还是线上'), options: MODES }, { name: 'load', label: t('全职还是兼职'), options: LOADS }, { name: 'city', label: t('常驻城市'), hints: 'city' }] },
   units: { key: 'units', part: 'units', label: t('研究单元'), director: true, fields: [] },
   report: { key: 'report', part: 'report', label: t('汇报给'), director: true, fields: [] },
   joined: { key: 'joined', part: 'record', label: t('加入日期'), fields: [{ name: 'joined', label: t('加入日期'), type: 'date' }] },
-  term: { key: 'term', part: 'term', label: t('聘期'), fields: [{ name: 'roster', label: t('编内还是非编'), options: ROSTER }, { name: 'end_on', label: t('到哪天'), type: 'date' }, { name: 'contract_no', label: t('合同编号') }, { name: 'visiting', label: t('是不是访问人员'), options: [['true', t('是')], ['false', t('不是')]] }] },
+  term: { key: 'term', part: 'term', label: t('聘期'), fields: [{ name: 'roster', label: t('编内还是非编'), options: ROSTER }, { name: 'end_on', label: t('到哪天'), type: 'date' }, { name: 'visiting', label: t('是不是访问人员'), options: [['true', t('是')], ['false', t('不是')]] }] },
   name: { key: 'name', part: 'record', label: t('姓名'), one: true, fields: [{ name: 'name', label: t('姓名') }] },
   no: { key: 'no', part: 'record', label: t('编号'), one: true, fields: [{ name: 'no', label: t('编号') }] },
   left: { key: 'left', part: 'record', label: t('离开日期'), one: true, fields: [{ name: 'left', label: t('离开日期'), type: 'date' }] },
-  edu: { key: 'edu', part: 'record', label: t('学历'), fields: [{ name: 'edu', label: t('学历') }] },
+  pay: { key: 'pay', part: 'pay', label: t('发放办法'), one: true, fields: [{ name: 'way', label: t('发放办法'), options: PAY_WAYS }] },
   direction: { key: 'direction', part: 'record', label: t('研究方向'), fields: [{ name: 'direction', label: t('研究方向') }] },
   note: { key: 'note', part: 'record', label: t('备注'), one: true, fields: [{ name: 'note', label: t('备注'), type: 'area' }] },
 };
-export const BATCH = ['role', 'org', 'mentor', 'mode', 'joined', 'rank', 'units', 'report', 'term', 'edu', 'direction'];
+export const BATCH = ['role', 'org', 'mentor', 'year', 'mode', 'joined', 'rank', 'units', 'report', 'term', 'direction'];
 
 const s = (x: unknown) => (x == null ? '' : String(x));
 export const targetOf = (p: PersonRow): Target => ({ id: p.id, name: p.name, units: p.units, report: p.report_to, teacher: p.role === 'teacher',
-  v: { to: s(p.report_to?.id), rank: s(p.rank), org: s(p.org), dept: s(p.dept), role: s(p.role), mentor: s(p.mentor), mode: s(p.mode), city: s(p.city), load: s(p.load), roster: s(p.roster), visiting: s(p.visiting ?? false), joined: s(p.joined_on).slice(0, 10), left: s(p.left_on).slice(0, 10), no: s(p.no), name: p.name, direction: s(p.direction) } });
-export const textOf = (key: string, p: PersonRow) => (({ rank: p.rank_label, role: nameOf(ROLES, p.role), org: orgLine(p), mentor: p.mentor, mode: modeLine(p), report: p.report_to?.name, joined: p.joined_on && day(p.joined_on) }) as Record<string, string | null | undefined>)[key] ?? '';
+  v: { to: s(p.report_to?.id), rank: s(p.rank), org: s(p.org), dept: s(p.dept), role: s(p.role), mentor: s(p.mentor), co_mentor: s(p.co_mentor), major: s(p.major), enroll_on: ym(p.enroll_on), grad_on: ym(p.grad_on), mode: s(p.mode), city: s(p.city), load: s(p.load), roster: s(p.roster), visiting: s(p.visiting ?? false), joined: s(p.joined_on).slice(0, 10), left: s(p.left_on).slice(0, 10), no: s(p.no), name: p.name, direction: s(p.direction) } });
+export const textOf = (key: string, p: PersonRow) => (({ rank: p.rank_label, role: nameOf(ROLES, p.role), org: orgLine(p), mentor: p.mentor, year: yearText(p.year), mode: modeLine(p), report: p.report_to?.name, joined: p.joined_on && day(p.joined_on) }) as Record<string, string | null | undefined>)[key] ?? '';
 
 // ---------- 存 ----------
 export interface EditResult { changed: number; same: { id: string; name: string }[]; failed: { id: string; name: string; why: string }[]; rows: PersonRow[]; counts: PeopleList['counts'] }
@@ -195,7 +196,7 @@ export function Editor({ edit, people, onDone }: { edit: Edit; people: Target[];
         return <div key={f.name} className="space-y-1.5">{(fields.length > 1 || !one) && <label htmlFor={f.options ? undefined : id} className="block text-small font-medium text-muted-foreground">{f.label}</label>}
           {f.options ? <Chips f={f} value={v[f.name]} set={(x) => set(f, x)} />
             : f.type === 'area' ? <textarea id={id} aria-label={f.label} autoFocus rows={4} className="w-full rounded-lg border border-input bg-transparent px-2.5 py-1.5 text-sub" value={v[f.name]} onChange={(e) => set(f, e.target.value)} />
-              : <Input id={id} aria-label={f.label} type={f.type === 'date' ? 'date' : 'text'} autoFocus={i === firstText && !fields[0].options} className="h-8 max-md:h-11" value={v[f.name]} onChange={(e) => set(f, e.target.value)} />}
+              : <Input id={id} aria-label={f.label} type={f.type ?? 'text'} placeholder={f.type === 'month' ? 'YYYY-MM' : undefined} autoFocus={i === firstText && !fields[0].options} className="h-8 max-md:h-11" value={v[f.name]} onChange={(e) => set(f, e.target.value)} />}
           {sug.length > 0 && <div className="flex flex-wrap gap-1.5">{sug.map((x) => <button key={x} type="button" onClick={() => { if (one && fields.length === 1 && !over.length && !first[f.name]) { const nv = { ...v, [f.name]: x }; setV(nv); submit(nv); } else set(f, x); }} className="max-w-full truncate rounded-full bg-[var(--zz-fill)] px-2.5 py-0.5 text-small hover:bg-[var(--zz-fill-2)] max-md:py-2">{x}</button>)}</div>}</div>; })}
       {part === 'rank' && <p className="text-small text-muted-foreground">{t('会记入级别变动，并通知本人。')}</p>}
       {part === 'mode' && one && v.mode === 'online' && first.mode !== 'online' && <Assets id={one.id} />}

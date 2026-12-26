@@ -19,13 +19,13 @@ import { addPerson, newFields } from './personActs';
 import { UnitAct, BatchButton, Cell, EDITS, EditHost, ResultLine, targetOf, textOf, type EditResult, type Open } from './edit';
 import { FilterButton, PickedLine, matches } from './Filter';
 import { ALL_PEOPLE } from './reads';
-import { CAMPUS, ROLES, byTopic, hit, modeLine, nameOf, personHref, useRead, type PeopleList, type PersonPane, type PersonRow } from './data';
+import { CAMPUS, ROLES, byTopic, hit, modeLine, nameOf, personHref, studies, yearText, useRead, type PeopleList, type PersonPane, type PersonRow } from './data';
 
 type Show = 'on' | 'none' | 'missing' | 'joining' | 'left' | 'ignored';
 const SHOWS: Show[] = ['on', 'none', 'missing', 'joining', 'left', 'ignored'];
 const zh = new Intl.Collator('zh'), byName = (a: PersonRow, b: PersonRow) => zh.compare(a.name, b.name);
 const MODE_GAP = ['线上线下', '城市', '全职兼职'];
-const RANK = ['director', 'pi', 'rising_star', 'researcher', 'assistant', 'intern'];
+const RANK = ['director', 'pi', 'rising_star', 'researcher', 'assistant', 'intern', 'admin_6', 'admin_7', 'admin_8', 'admin_9', 'admin_10'];
 
 type By = '' | 'topic';
 let keptBy: By = '';   // 一人一行还是按课题，同样记着
@@ -95,6 +95,7 @@ export function NativePeople({ me, query }: { me: Me; query: string }) {
     { key: 'name', label: t('姓名'), main: true, sort: (p) => p.name, cell: name },
     ...(show === 'missing' ? [] : [{ key: 'rank', label: t('级别'), sort: (p: PersonRow) => (p.rank ? RANK.indexOf(p.rank) : null), cell: (p: PersonRow) => box('rank', p) }]),
     ...(onNow ? [{ key: 'role', label: t('学校身份'), sort: (p) => ROLES.findIndex(([k]) => k === p.role) + 1 || null, cell: (p) => box('role', p) },
+      ...(topical || show === 'missing' ? [] : [{ key: 'year', label: t('年级'), sort: (p: PersonRow) => p.year, cell: (p: PersonRow) => (studies(p) ? box('year', p) : '') }]),
       ...(topical ? [] : [{ key: 'org', label: t('单位'), wrap: true, sort: (p: PersonRow) => p.org, cell: (p: PersonRow) => box('org', p) }]), { key: 'mentor', label: t('导师'), wrap: true, sort: (p) => p.mentor, cell: (p) => box('mentor', p) },
       { key: 'mode', label: t('参与方式'), sort: (p) => modeLine(p), cell: (p) => box('mode', p) }] satisfies Col<PersonRow>[] : []),
     ...(topical ? [{ key: 'report', label: t('汇报给'), sort: (p: PersonRow) => p.report_to?.name, cell: (p: PersonRow, g?: string) => box('report', p, undefined, g) }] : []),
@@ -122,7 +123,7 @@ export function NativePeople({ me, query }: { me: Me; query: string }) {
         : rows.length === 0 ? <Blank action={filtered ? <Btn onClick={() => { setQ(''); setPicks([]); }}>{t('清掉筛选')}</Btn> : show === 'joining' ? <Btn href="#/recruit">{t('看招聘')}</Btn> : show !== 'on' ? <Btn onClick={() => open('on')}>{t('看在岗的人')}</Btn> : edit ? <Btn onClick={() => setAct(add)}>{t('登记人员')}</Btn> : undefined}>{filtered ? t('没有匹配的人。') : empty[show]}</Blank>
         : <DataTable key={show + by} groups={topical ? byTopic(rows).map((g) => ({ ...g, act: director && g.unit ? <><UnitAct unit={g.unit} what="owner" /><UnitAct unit={g.unit} what="topic" /></> : undefined })) : undefined} rows={rows} cols={cols} id={(p) => p.id} href={(p) => personHref(p.id)} label={t('人员名单')}
           pick={edit && able.length > 0 ? { on: picked, set: setPicked, can: (k) => ableIds.has(k), name: (k) => rows.find((p) => p.id === k)?.name ?? '', phone: picking } : undefined}
-          phone={(p, g) => ({ title: name(p), sub: <><span className="block">{[p.rank_label, ...(onNow ? [nameOf(ROLES, p.role), nameOf(CAMPUS, p.campus), modeLine(p)] : [])].filter(Boolean).join(' · ')}</span>{topical ? <>{p.report_to && <span className="block">{t('汇报给{0}', { 0: p.report_to.name })}</span>}{also(p, g) && <span className="block">{t('也在：{0}', { 0: also(p, g) })}</span>}</> : p.units.length > 0 && <span className="block">{unitCell(p)}</span>}</> })} />}
+          phone={(p, g) => ({ title: name(p), sub: <><span className="block">{[p.rank_label, ...(onNow ? [nameOf(ROLES, p.role), yearText(p.year), nameOf(CAMPUS, p.campus), modeLine(p)] : [])].filter(Boolean).join(' · ')}</span>{topical ? <>{p.report_to && <span className="block">{t('汇报给{0}', { 0: p.report_to.name })}</span>}{also(p, g) && <span className="block">{t('也在：{0}', { 0: also(p, g) })}</span>}</> : p.units.length > 0 && <span className="block">{unitCell(p)}</span>}</> })} />}
       {(data.remaining ?? 0) > 0 && <p className="px-1 text-sub text-muted-foreground">{t('只列出前 {n} 人，还有 {m} 人没有列出。', { n: data.returned, m: data.remaining })}</p>}
       {edit && show === 'on' && !filtered && <a href="#/people?show=ignored" className="inline-block px-1 text-sub text-muted-foreground hover:text-foreground">{t('已忽略的登录账号')}</a>}
       <EditHost open={cell} onClose={() => setCell(null)} />

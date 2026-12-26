@@ -1,5 +1,5 @@
 // 人这条线（b，0360–0366）：候选人一步转加入申请；加入后自动入职、单元负责人任务、外部待办、person.joined；入职完成事件与通知；
-// 资料保管人缺位兜底、经办人停用改派；身份变动核对工资职级；工资表确认生成经费卡排布、撤回删掉；退回劳务重交；set_staff 查档案状态；
+// 资料保管人缺位兜底、经办人停用改派；级别变动核对基本工资；工资表确认生成经费卡排布、撤回删掉；退回劳务重交；set_staff 查档案状态；
 // 发放表送出；面试日程排进日历待办；二面到点经办人待办；邮箱归属与附件保留期；档案统一校验；链接哈希兼容；离开登记撤销；
 // join_tick 天数参数；待办来源。只用虚构数据。
 import { PGlite } from '@electric-sql/pglite';
@@ -116,15 +116,15 @@ assert.ok(await one("select 1 from hr_work_item where object_id=$1 and assignee_
 await q('update hr_application set closed_at=now() where id=$1', [app.id]);
 assert.ok(await one("select 1 from hr_calendar_job where application_id=$1 and round='second' and act='delete' and status='queued'", [app.id]), '关闭面试：删日程'); n++;
 
-// ---------- 二、身份变动核对工资职级 ----------
+// ---------- 二、级别变动核对基本工资 ----------
 const PX = (await one('select id from person where user_id=$1', [U])).id;
 await as(D, () => q("select set_rank($1,'researcher','虚构考核结论')", [PX]));
 assert.ok(await one("select 1 from object_event where obj_kind='person' and obj_id=$1 and event='rank_changed' and to_state='researcher'", [PX])); n++;
-assert.ok((await msgs(F)).some((m) => /级别变动：虚构单元负责人.*请核对工资职级/.test(m)), '私信编工资表的人'); n++;
-assert.ok((await q("select 1 from my_todo_all where user_id=$1 and kind='rank_pay' and obj_id=$2", [F, PX])).length === 1, '待办：核对工资职级'); n++;
+assert.ok((await msgs(F)).some((m) => /级别变动：虚构单元负责人.*基本工资随级别变，请核对/.test(m)), '私信编工资表的人'); n++;
+assert.ok((await q("select 1 from my_todo_all where user_id=$1 and kind='rank_pay' and obj_id=$2", [F, PX])).length === 1, '待办：核对基本工资'); n++;
 const g = (await as(F, () => one("select save_pay_grade(null,'research','九级',100,true) v"))).v;
-await as(F, () => q('select set_person_grade($1,$2)', [PX, g]));
-assert.equal((await q("select 1 from my_todo_all where kind='rank_pay' and obj_id=$1", [PX])).length, 0, '设过职级即核对'); n++;
+await as(F, () => q("select person_pay_set(array[$1::uuid],'base')", [PX]));
+assert.equal((await q("select 1 from my_todo_all where kind='rank_pay' and obj_id=$1", [PX])).length, 0, '定过发放办法即核对'); n++;
 
 // ---------- 三、工资表确认生成经费卡排布 ----------
 await db.exec('set session_replication_role = replica');

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 const db = new PGlite(), dir = new URL('../supabase/migrations/', import.meta.url);
 let n = 0; const eq = (a, b, m) => { assert.deepEqual(a, b, m); n++; };
 for (const f of readdirSync(dir).filter((x) => x.endsWith('.sql')).sort()) await db.exec(readFileSync(new URL(f, dir), 'utf8'));
-await db.exec(readFileSync(new URL('0752_people_edit.sql', dir), 'utf8'));   // 重跑不出错
+for (const f of ['0752_people_edit.sql', '0753_people_fields.sql']) await db.exec(readFileSync(new URL(f, dir), 'utf8'));   // 重跑不出错
 const q = async (s, a) => (await db.query(s, a)).rows, U = (i) => `00000000-0000-4000-8000-00000000000${i}`, [D, D2, HR, M] = [1, 2, 3, 4].map(U);
 await db.exec(`insert into app_user(id, name, role) values ('${D}', '虚构负责人', 'director'), ('${D2}', '虚构负责人乙', 'director'), ('${HR}', '虚构秘书', 'member'), ('${M}', '虚构成员', 'member')`);
 await db.exec(`insert into rbac_role(code, name) select 'test_people', '虚构人事' where not exists (select 1 from rbac_role where code = 'test_people');

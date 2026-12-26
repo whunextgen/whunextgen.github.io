@@ -140,6 +140,7 @@ assert.ok(RM, '别的行照常提支出申请'); n++;
 
 // ---------- 五、中心固定工资 ----------
 const g = (await as(F, () => one("select save_pay_grade(null, 'admin', '九级', 8000, true) v"))).v;
+await q("update person set rank = 'admin_9' where id in ($1, $2)", [X, Y]);
 await as(F, () => q('select set_person_grade($1, $2)', [X, g]));
 await as(F, () => q('select set_person_grade($1, $2)', [Y, g]));
 await as(F, () => q("select open_salary_month('2026-12-01', false)"));

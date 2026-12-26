@@ -317,6 +317,14 @@ export const RPC: Record<string, [string, string][]> = {
   // 换研究单元的负责人（owner 是人员编号）或所挂课题，一次一样；只有中心负责人
   // 哪几级统一汇报给哪一位（to 是人员编号，空是取消；ranks 不写是 RI、RA）
   report_rule_set: [['to', 'uuid'], ['ranks', 'text[]']],
+  person_education_save: [['id', 'uuid'], ['person', 'uuid'], ['fields', 'jsonb']],
+  person_education_remove: [['id', 'uuid'], ['note', 'text']],
+  // 合同、发放办法（0753）：只有中心负责人、财务岗和本人看得到；读的 person_private 不经 MCP
+  person_private: [['id', 'uuid']],
+  person_contract_save: [['id', 'uuid'], ['person', 'uuid'], ['fields', 'jsonb']],
+  person_contract_remove: [['id', 'uuid'], ['note', 'text']],
+  person_pay_set: [['people', 'uuid[]'], ['way', 'text']],
+  pay_rule_set: [['mentor', 'text']],
   unit_adjust: [['unit', 'uuid'], ['owner', 'uuid'], ['topic', 'uuid']],
   link_person: [['person', 'uuid'], ['user', 'uuid']],
   ignore_person: [['person', 'uuid'], ['note', 'text']],
@@ -1788,7 +1796,9 @@ export const PERSONAL_GONE = '本人稿件已并入研究单元，请用研究�
 export const GONE_ACTIONS: Record<string, string> = { save_personal_snapshot: PERSONAL_GONE,
   person_leave: '办离开先登记：register_leave（人事登记）或 request_leave（本人提出），中心负责人用 decide_center 确认' };
 // 这些动作的参数名写错时明说，不当成没填
-const PEOPLE_ACTIONS = new Set(['confirm_person', 'link_person', 'ignore_person', 'unignore_person', 'set_person_offroll', 'set_person_away', 'restore_person', 'confirm_onboard', 'drop_onboard', 'request_leave', 'register_leave', 'hr_cancel_exit', 'propose_removal', 'arrange_members', 'move_member', 'save_person_record', 'unit_adjust', 'report_rule_set', 'person_record_edit', 'person_span_set', 'people_edit', 'person_school_set', 'person_mode_set', 'person_term_set', 'person_span_fix', 'person_register', 'save_candidate', 'candidate_fill', 'candidate_invite', 'candidate_hold', 'candidates_drop', 'submit_candidate', 'check_candidate_person', 'set_candidate_status', 'withdraw_admission', 'decide_center']);
+const PEOPLE_ACTIONS = new Set(['confirm_person', 'link_person', 'ignore_person', 'unignore_person', 'set_person_offroll', 'set_person_away', 'restore_person', 'confirm_onboard', 'drop_onboard', 'request_leave', 'register_leave', 'hr_cancel_exit', 'propose_removal', 'arrange_members', 'move_member', 'save_person_record', 'unit_adjust', 'report_rule_set', 'person_education_save', 'person_education_remove', 'person_contract_save', 'person_contract_remove', 'person_record_edit', 'person_span_set', 'people_edit', 'person_school_set', 'person_mode_set', 'person_term_set', 'person_span_fix', 'person_register', 'save_candidate', 'candidate_fill', 'candidate_invite', 'candidate_hold', 'candidates_drop', 'submit_candidate', 'check_candidate_person', 'set_candidate_status', 'withdraw_admission', 'decide_center']);
+// 合同和发放办法：只在网页上看，不经 MCP
+const WEB_ONLY = new Set(['person_private']);
 const PEOPLE_READS = new Set(['people_list', 'person_card', 'person_day', 'candidate_list', 'candidate_card', 'people_actions']);
 export function parseAldineSnapshotForm(f: FormData | null): AldineSnapshotForm | { error: string } {
   if (!f) return { error: '提交的内容不完整' };
@@ -3701,16 +3711,16 @@ export const MCP_TOOLS = [
       missing: { type: 'boolean', description: 'true 只列进行中、本期阶段稿还没交的' },
       topic: { ...str, description: '课题编号（如 P-07），只列这个课题下的' } } } },
   // 人员（0724）：与网页的名单、个人页、招聘同一套库函数，权限、筛选、截断都在库里判断
-  { name: 'people_list', description: '列人员名单：姓名、级别、学校身份（role、org）、校内外（campus，由单位得出）、参与方式（mode、city、load）、编内非编（roster）、研究单元、状态、加入日期；空的就是还没登记，不要猜。默认只列在岗的。返回的 scope 说明看得到多少：all 是全部，self 是只有本人（不代表中心只有一个人），none 是没有权限（不代表名单是空的）；remaining 大于 0 时还有没返回的，按 note 翻页。只读。',
+  { name: 'people_list', description: '列人员名单：姓名、级别、学校身份（role、org）、校内外（campus，由单位得出）、导师和小导师（mentor、co_mentor）、专业、入学年月、预计毕业和几年级（major、enroll_on、grad_on、year）、参与方式（mode、city、load）、编内非编（roster）、研究单元、状态、加入日期；空的就是还没登记，不要猜。默认只列在岗的。返回的 scope 说明看得到多少：all 是全部，self 是只有本人（不代表中心只有一个人），none 是没有权限（不代表名单是空的）；remaining 大于 0 时还有没返回的，按 note 翻页。只读。',
     inputSchema: { type: 'object', properties: {
       status: { ...str, enum: ['on', 'all', 'onboarding', 'active', 'offroll', 'left', 'pending', 'ignored'], description: 'on 在岗（含非编，默认）、onboarding 待入职、active 在编在岗、offroll 非编、left 已离开、pending 待确认的登录账号、ignored 已忽略、all 除已忽略外全部' },
-      rank: { ...str, enum: ['intern', 'assistant', 'researcher', 'rising_star', 'pi', 'director'], description: '级别：Intern 到 Director' },
+      rank: { ...str, enum: ['intern', 'assistant', 'researcher', 'rising_star', 'pi', 'director', 'admin_10', 'admin_9', 'admin_8', 'admin_7', 'admin_6'], description: '级别：研究 Intern 到 Director，行政十级到六级' },
       role: { ...str, enum: ['teacher', 'postdoc', 'phd', 'master', 'undergrad', 'staff'], description: '学校身份：老师、博后、博士、硕士、本科、在职' },
       campus: { ...str, enum: ['in', 'out'], description: '校内、校外；单位没填的两边都不算' }, mode: { ...str, enum: ['offline', 'online', 'both'], description: '线下、线上、两样都有' },
       load: { ...str, enum: ['full', 'part'], description: '全职、兼职' }, roster: { ...str, enum: ['on', 'off'], description: '编内、非编' }, missing: { type: 'boolean', description: 'true 只列资料还缺项的（维护人员的岗位可用）' },
       unit: { ...str, description: '研究单元的编号（id）或 code，只看这个单元的人' }, unassigned: { type: 'boolean', description: 'true 只列还没有研究单元的（不含教师和长期不在岗的）' },
       q: { ...str, description: '按姓名、编号、学校、方向、研究单元搜' }, limit: { type: 'number', description: '一次最多几条，默认 100，上限 500' }, offset: { type: 'number', description: '从第几条开始' } } } },
-  { name: 'person_card', description: '读一个人：概况、研究单元、入职清单、考核、离开和交接、经历。id 省略时是本人。普通成员只看得到本人；scope 为 none 是没有权限，不是没有这个人。证件、银行、工资和合同不在这里，也不经 MCP 返回。只读。',
+  { name: 'person_card', description: '读一个人：概况、教育经历（只记已毕业的，degree 是由它得出的学历；person.edu 是原来登记的文字）、研究单元、入职清单、考核、离开和交接、经历。id 省略时是本人。普通成员只看得到本人；scope 为 none 是没有权限，不是没有这个人。证件、银行、工资和合同不在这里，也不经 MCP 返回。只读。',
     inputSchema: { type: 'object', properties: { id: { ...str, description: '人员编号（people_list 的 id）或账号编号；省略是本人' } } } },
   { name: 'person_day', description: '按日期查一个人当时的情况：学校身份、校内外、参与方式、编内非编、级别、所在研究单元、岗位。person 省略是本人，day 省略是今天。空的是当时没有登记，不是没有。各段经过读 person_span 视图。普通成员只看得到本人。报酬不在这里。只读。',
     inputSchema: { type: 'object', properties: { person: { ...str, description: '人员编号；省略是本人' }, day: { ...str, description: '日期 YYYY-MM-DD；省略是今天' } } } },
@@ -3801,10 +3811,11 @@ async function mcpTool(run: Run, who: TokenWho, name: string, a: Record<string, 
     const { rows, truncated, limit } = await readViewPage(run, uid, a.view, filters, typeof a.limit === 'number' ? Math.min(VIEW_CAP, a.limit) : 200);
     return truncated ? { rows, count: rows.length, truncated: true, note: `只给了前 ${limit} 行，后面还有：加筛选条件${limit < VIEW_CAP ? `，或把 limit 调大（上限 ${VIEW_CAP}）` : ''}` } : { rows, count: rows.length };
   }
-  if (name === 'list_actions') return Object.entries(RPC).filter(([k]) => (!kw || k.includes(kw))&&(!allowedActions||allowedActions.includes(k))&&(!mailSyncActions.includes(k)||who.scope==='mail_sync')).sort(([x], [y]) => x.localeCompare(y)).map(([k, spec]) => ({ action: k, params: spec.map(([n, t]) => `${n}:${t}`) }));
+  if (name === 'list_actions') return Object.entries(RPC).filter(([k]) => !WEB_ONLY.has(k) && (!kw || k.includes(kw))&&(!allowedActions||allowedActions.includes(k))&&(!mailSyncActions.includes(k)||who.scope==='mail_sync')).sort(([x], [y]) => x.localeCompare(y)).map(([k, spec]) => ({ action: k, params: spec.map(([n, t]) => `${n}:${t}`) }));
   if (name === 'call_action') {
     if (typeof a.action === 'string' && GONE_ACTIONS[a.action]) throw new Error(GONE_ACTIONS[a.action]);
     if (typeof a.action !== 'string' || !RPC[a.action]) throw new Error('没有这个操作，请先用 list_actions 查看');
+    if (WEB_ONLY.has(a.action)) throw new Error('合同和工资只在网页的个人页上看');
     if (PEOPLE_READS.has(a.action)) throw new Error(`${a.action} 是查询，请直接调用同名工具`);
     if (!who.can_write) throw new Error('这个令牌是只读的，不能调用操作。需要办理业务请在中台另建一个可写的令牌');
     if (PEOPLE_ACTIONS.has(a.action)) {
@@ -4977,7 +4988,7 @@ export default {
         const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
         const result = await callRpc(pgRun(env), uid, fn, body);
         if (fn === 'revoke_api_token') tokenCacheClear();
-        if (!PEOPLE_READS.has(fn) && fn !== 'leave_check') refForget();   // 本实例的参考数据包作废，下次读时重取（12-14）
+        if (!PEOPLE_READS.has(fn) && !WEB_ONLY.has(fn) && fn !== 'leave_check') refForget();   // 本实例的参考数据包作废，下次读时重取（12-14）
         return json({ result }, 200, cors);
       }
       // 接口目录：全部视图及其列、全部操作及其参数，供「智能体接入」页的接口文档使用。只有名称和类型，不含数据
