@@ -109,6 +109,20 @@ ok(siteChangeClosed('pull_request', sp({ head: { ref: 'site/person-join-7' } }),
 for (const k of ['retry_feedback_issue', 'release_record', 'release_note_send', 'release_note_skip', 'create_typed_task', 'claim_task', 'accept_task', 'set_rule_param', 'set_task_type']) ok(!!RPC[k], `RPC 登记 ${k}`);
 for (const v of ['feedback_issue_failed', 'release', 'rule_param', 'task_type']) ok(VIEWS.has(v), `视图登记 ${v}`);
 
+// ---------- 大小写：登记写成 Octo-Example，GitHub 推来的写法不同，照样认到同一个人 ----------
+const X = (await one(`insert into app_user (name, role, feishu_open_id) values ('虚构助理大小写', 'member', 'demo-open-as-x') returning id`)).id;
+await db.query(`insert into github_account (user_id, login, confirmed_at) values ($1, 'Octo-Example', now())`, [X]);
+e = assistEvent('issues', { action: 'assigned', issue: is({ number: 44, assignee: { login: 'OCTO-Example', id: 9100 } }) }) as any;
+ok(e?.assignee === 'octo-example', '推来的账号转小写', JSON.stringify(e));
+await hook('issues', { action: 'assigned', issue: is({ number: 44, assignee: { login: 'OCTO-Example', id: 9100 } }) }, 'as-20');
+ok((await one(`select gh_id::text v from github_account where user_id = $1`, [X])).v === '9100', '大小写不同也绑上编号');
+ok((await one(`select login from github_account where user_id = $1`, [X])).login === 'Octo-Example', '登记的写法不动');
+ok((await one(`select count(*)::int c from assist_rows() where issue = 44 and user_id = $1`, [X])).c === 1, '计时记到本人名下');
+await hook('pull_request', { action: 'opened', pull_request: pr({ number: 53, body: 'Closes #44', user: { login: 'Octo-EXAMPLE', id: 9100 } }) }, 'as-21');
+ok((await one(`select paused_since from assist_item where issue = 44`)).paused_since != null, 'PR 作者写法不同也停表');
+await hook('pull_request', { action: 'closed', pull_request: pr({ number: 53, body: 'Closes #44', state: 'closed', merged: true, user: { login: 'octo-example', id: 9100 } }) }, 'as-22');
+ok((await one(`select finish_kind from assist_rows() where issue = 44 and user_id = $1`, [X])).finish_kind === 'merged', '合并即完成，记在本人名下');
+
 // ---------- MCP ----------
 const tool = MCP_TOOLS.find((x) => x.name === 'assist_review');
 ok(tool && tool.inputSchema.type === 'object' && /只读/.test(tool.description), 'MCP 有只读的轮转工具');
