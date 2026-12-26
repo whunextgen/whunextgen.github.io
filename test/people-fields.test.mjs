@@ -1,4 +1,4 @@
-// 0753 人员字段定稿：级别带出基本工资、行政序列、发放办法、学校身份的四格和年级、教育经历、合同、谁看得到。只用虚构数据
+// 0753 人员字段定稿：级别带出基本工资、行政序列、发放办法、学校身份的四格、教育经历、合同、谁看得到。只用虚构数据
 // 先跑到 0752 放进旧数据，再跑 0753，核对历史工资表一行不变、对不上的只列出来；0753 跑两遍结果一样
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -46,7 +46,7 @@ eq([(await pay('stu')).way, (await pay('ra')).way, (await pay('none')).way, awai
 eq([(await pay('odd')).note, (await pay('adm')).note, (await pay('stu')).note], ['原来按「研究 八级」发，现在的级别是 Intern（RI），请核对', '原来按「行政 八级」发，现在的级别是 Intern（RI），请核对', null], '对不上的只写一句，不替人决定');
 eq((await one('select active from pay_grade where id = $1', [G0])).active, false, '研究 00 改记「不发」');
 eq(await one('select mentor, co_mentor from person_school where person_id = $1', [P.stu]), { mentor: '虚构导师', co_mentor: '虚构小导师' }); eq((await one('select mentor from person where id = $1', [P.stu])).mentor, '虚构导师');
-let c = await call(D, 'person_card', P.stu); eq([c.now.co_mentor, c.now.year, c.now.enroll_on, c.person.edu, c.degree], ['虚构小导师', null, null, '虚构旧学历', null], '不从加入日期推入学年月；旧学历留着');
+let c = await call(D, 'person_card', P.stu); eq([c.now.co_mentor, c.now.enroll_year, c.person.edu, c.degree], ['虚构小导师', null, '虚构旧学历', null], '不从加入日期推入学年份；旧学历留着');
 const v = await call(D, 'person_private', P.stu); eq([v.scope, v.way, Number(v.base), v.contracts.map((x) => [x.no, x.start_on, x.end_on])], ['all', 'base', 900, [['XG-虚构-1', '2026-09-01', '2027-08-31']]]);
 
 // ---------- 级别 ----------
@@ -81,25 +81,23 @@ const edit = (u, p, part, to, x = {}) => call(u, 'people_edit', [P[p] ?? p], par
 eq((await edit(D, 'none', 'pay', { way: 'ra' })).changed, 1); eq((await base('none'))[1], 'ra'); await no(/权限/, () => edit(HR, 'none', 'pay', { way: 'base' }));
 ok(/刚被别人改成/.test((await edit(D, 'none', 'pay', { way: 'base' }, { was: { [P.none]: { way: 'none' } } })).failed[0].why));
 
-// ---------- 学校身份：年级 ----------
-const yr = async (role, a, b) => (await one('select study_year($1,$2,$3) y', [role, a, b])).y;
-eq([await yr('phd', '2026-09-01', '2026-12-26'), await yr('phd', '2025-09-01', '2026-07-31'), await yr('phd', '2025-09-01', '2026-08-01'), await yr('master', '2026-02-01', '2026-12-26'), await yr('phd', '2027-09-01', '2026-12-26'), await yr('staff', '2020-09-01', '2026-12-26'), await yr('phd', null, '2026-12-26')], [1, 1, 2, 2, null, null, null]);
-eq((await edit(HR, 'stu', 'school', { major: '虚构专业', enroll_on: '2024-09', grad_on: '2028-06' })).failed, []); r = await row('stu'); eq([r.major, r.enroll_on, r.grad_on, r.year, r.co_mentor], ['虚构专业', '2024-09-01', '2028-06-01', 3, '虚构小导师']);
+// ---------- 学校身份：入学年份 ----------
+eq((await edit(HR, 'stu', 'school', { major: '虚构专业', enroll_year: '2024', grad_on: '2028-06' })).failed, []); r = await row('stu'); eq([r.major, r.enroll_year, r.grad_on, r.co_mentor], ['虚构专业', 2024, '2028-06-01', '虚构小导师']);
 eq((await one('select count(*)::int n from person_school where person_id = $1 and voided_at is null', [P.stu])).n, 1, '补空的不另起一段');
-await no(/年月写成/, () => edit(HR, 'stu', 'school', { enroll_on: '2024年' })); ok(/在读的才填/.test((await edit(HR, 'ra', 'school', { major: '虚构专业' })).failed[0].why));
+await no(/年份写成 YYYY/, () => edit(HR, 'stu', 'school', { enroll_year: '2024年' })); await no(/年份写成 YYYY/, () => edit(HR, 'stu', 'school', { enroll_year: '2024-09' })); await no(/年月写成/, () => edit(HR, 'stu', 'school', { grad_on: '2028' })); ok(/在读的才填/.test((await edit(HR, 'ra', 'school', { major: '虚构专业' })).failed[0].why));
 ok(/预计毕业要在入学之后/.test((await edit(HR, 'stu', 'school', { grad_on: '2020-06' }, { wrong: true })).failed[0].why));
-eq((await edit(HR, 'stu', 'school', { mentor: '虚构新导师' }, { on: '2026-12-01' })).failed, []); r = await row('stu'); eq([r.mentor, r.co_mentor, r.major, r.year], ['虚构新导师', '虚构小导师', '虚构专业', 3], '换导师，别的格子带过来');
-await call(HR, 'person_school_set', P.stu, '2026-12-10', '虚构大学', '虚构学院', 'phd', '虚构导师'); r = await row('stu'); eq([r.dept, r.major, r.year], ['虚构学院', '虚构专业', 3], '旧的写法不带新的四格，不会冲掉');
-const day = await call(HR, 'person_day', P.stu, '2025-12-01'); ok('year' in day && 'co_mentor' in day);
+eq((await edit(HR, 'stu', 'school', { mentor: '虚构新导师' }, { on: '2026-12-01' })).failed, []); r = await row('stu'); eq([r.mentor, r.co_mentor, r.major, r.enroll_year], ['虚构新导师', '虚构小导师', '虚构专业', 2024], '换导师，别的格子带过来');
+await call(HR, 'person_school_set', P.stu, '2026-12-10', '虚构大学', '虚构学院', 'phd', '虚构导师'); r = await row('stu'); eq([r.dept, r.major, r.enroll_year], ['虚构学院', '虚构专业', 2024], '旧的写法不带新的四格，不会冲掉');
+const day = await call(HR, 'person_day', P.stu, '2025-12-01'); ok('enroll_year' in day && 'co_mentor' in day);
 
 // ---------- 教育经历 ----------
 eq((await one('select count(*)::int n from person_education')).n, 0, '换导师、换院系不算毕业');
-const ma = await reg({ name: '虚构庚', org: '虚构甲校', role: 'master', major: '虚构专业', enroll_on: '2023-09' });
+const ma = await reg({ name: '虚构庚', org: '虚构甲校', role: 'master', major: '虚构专业', enroll_year: '2023' });
 eq((await edit(HR, ma, 'school', { role: 'phd', org: '虚构乙校' }, { on: '2026-09-10' })).failed, []);
-c = await call(D, 'person_card', ma); eq([c.degree, c.education.map((x) => [x.school, x.major, x.degree, x.enroll_on, x.grad_on]), c.now.role, c.now.major, c.now.enroll_on], ['硕士', [['虚构甲校', '虚构专业', 'master', '2023-09-01', '2026-09-01']], 'phd', null, null], '毕业转成一行，新的一段不沿用旧专业');
+c = await call(D, 'person_card', ma); eq([c.degree, c.education.map((x) => [x.school, x.major, x.degree, x.enroll_year, x.grad_on]), c.now.role, c.now.major, c.now.enroll_year], ['硕士', [['虚构甲校', '虚构专业', 'master', 2023, '2026-09-01']], 'phd', null, null], '毕业转成一行，新的一段不沿用旧专业');
 await edit(HR, ma, 'school', { role: 'undergrad' }, { wrong: true }); eq((await call(D, 'person_card', ma)).education.length, 1, '更正不算毕业');
 const learn = (u, id, p, f) => call(u, 'person_education_save', id, p, f);
-const e1 = await learn(HR, null, P.free, { degree: 'bachelor', school: '虚构甲校', enroll_on: '2018-09', grad_on: '2022-06' }); await learn(HR, null, P.free, { degree: 'master' }); eq((await call(D, 'person_card', P.free)).degree, '硕士', '取最高的');
+const e1 = await learn(HR, null, P.free, { degree: 'bachelor', school: '虚构甲校', enroll_year: '2018', grad_on: '2022-06' }); await learn(HR, null, P.free, { degree: 'master' }); eq((await call(D, 'person_card', P.free)).degree, '硕士', '取最高的');
 await no(/只记已经毕业的/, () => learn(HR, null, P.free, { degree: 'phd', grad_on: '2029-06' })); await no(/学位只能是/, () => learn(HR, null, P.free, {})); await no(/没有「xx」/, () => learn(HR, null, P.free, { degree: 'phd', xx: 1 })); await no(/权限/, () => learn(X, null, P.free, { degree: 'phd' }));
 await learn(HR, e1, null, { major: '虚构专业' }); await call(HR, 'person_education_remove', e1, null); eq((await call(D, 'person_card', P.free)).education.length, 1); eq((await one('select major from person_education where id = $1', [e1])).major, '虚构专业', '删掉的留底');
 

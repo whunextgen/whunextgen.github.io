@@ -110,11 +110,11 @@ function About({ card, status, now: n, term, since, files, past, may, reload, mo
   const acts = [...(merge ? [{ label: t('并入已有档案'), sub: t('名单里已经登记过这个人'), disabled: !others.length, onClick: () => setAct(mergeAct(p, others)) }] : []), ...more];
   const [open, setOpen] = useState<Open | null>(null), x = (a: unknown) => (a == null ? '' : String(a));
   const target: Target = { id: p.id, name: p.name, units: card.units, report: card.report_to, since,
-    v: { to: x(card.report_to?.id), rank: x(p.rank), org: x(n?.org), dept: x(n?.dept), role: x(n?.role), mentor: x(n?.mentor), co_mentor: x(n?.co_mentor), major: x(n?.major), enroll_on: ym(n?.enroll_on), grad_on: ym(n?.grad_on), mode: x(n?.mode), city: x(n?.city), load: x(n?.load), roster: x(n?.roster), visiting: x(n?.visiting ?? false), end_on: x(term?.end_on).slice(0, 10),
+    v: { to: x(card.report_to?.id), rank: x(p.rank), org: x(n?.org), dept: x(n?.dept), role: x(n?.role), mentor: x(n?.mentor), co_mentor: x(n?.co_mentor), major: x(n?.major), enroll_year: x(n?.enroll_year), grad_on: ym(n?.grad_on), mode: x(n?.mode), city: x(n?.city), load: x(n?.load), roster: x(n?.roster), visiting: x(n?.visiting ?? false), end_on: x(term?.end_on).slice(0, 10),
       name: p.name, no: x(p.no), joined: x(p.joined_on).slice(0, 10), left: x(p.left_on).slice(0, 10), direction: x(p.direction), note: x(p.note) } };
   const rows: [string, string, React.ReactNode][] = [
     ['', t('状态'), (p.status !== 'active' || p.away_since || leave) && <><PersonMark p={{ ...p, leaving: leave ? { state: leave.state, label: leave.label, on: leave.on } : null }} />{p.away_since && !leave && p.status !== 'left' && <span className="ml-2 text-muted-foreground">{t('{0} 起', { 0: day(p.away_since) })}</span>}</>],
-    ['name', t('姓名'), may('name') && p.name], ['rank', t('级别'), p.rank_label], ['role', t('学校身份'), nameOf(ROLES, n?.role)], ['org', t('单位'), [orgLine(n) || (p.status === 'left' && p.school), nameOf(CAMPUS, n?.campus)].filter(Boolean).join(' · ')], ['year', t('年级'), studies(n) && studyLine(n)], ['mentor', t('导师'), [n?.mentor, n?.co_mentor && t('小导师 {0}', { 0: n.co_mentor })].filter(Boolean).join(' · ')],
+    ['name', t('姓名'), may('name') && p.name], ['rank', t('级别'), p.rank_label], ['role', t('学校身份'), nameOf(ROLES, n?.role)], ['org', t('单位'), [orgLine(n) || (p.status === 'left' && p.school), nameOf(CAMPUS, n?.campus)].filter(Boolean).join(' · ')], ['year', t('入学年份'), studies(n) && studyLine(n)], ['mentor', t('导师'), [n?.mentor, n?.co_mentor && t('小导师 {0}', { 0: n.co_mentor })].filter(Boolean).join(' · ')],
     ['report', t('汇报给'), card.report_to && <>{card.report_to.name}{card.report_to.auto && <span className="ml-2 text-small text-muted-foreground">{card.report_to.why === 'rank' ? t('按级别') : t('按研究单元')}</span>}</>],
     ['mode', t('参与方式'), modeLine(n)], ['term', t('聘期'), [nameOf(ROSTER, n?.roster), term && (term.start_on || term.end_on) && during(term), n?.visiting && t('访问')].filter(Boolean).join(' · ')],
     ['joined', t('加入日期'), p.joined_on && day(p.joined_on)], ['left', t('离开日期'), p.left_on && day(p.left_on)], ['no', t('编号'), p.no], ['', t('学历'), card.degree ? t(card.degree) : p.edu && <>{p.edu}<span className="ml-2 text-small text-muted-foreground">{t('原登记')}</span></>], ['direction', t('研究方向'), p.direction], ['note', t('备注'), p.note],
@@ -141,7 +141,7 @@ function Education({ card, edit, setAct }: { card: PersonCard; edit: boolean; se
   if (!xs.length && !edit) return null;
   return <><SectionHead actions={edit && xs.length > 0 ? <Btn onClick={() => setAct(eduAct(p))}>{t('记一段')}</Btn> : undefined}>{t('教育经历')}</SectionHead>
     <Group>{xs.length === 0 ? <NavRow title={<span className="text-[var(--zz-label-3)]">{t('填')}</span>} onClick={() => setAct(eduAct(p))} />
-      : xs.map((e) => <NavRow key={e.id} title={[t(e.degree_label), [e.school, e.dept].filter(Boolean).join(' '), e.major].filter(Boolean).join(' · ')} sub={[e.enroll_on && t('{0} 入学', { 0: ym(e.enroll_on) }), e.grad_on && t('{0} 毕业', { 0: ym(e.grad_on) })].filter(Boolean).join(' · ')} onClick={edit ? () => setAct(eduAct(p, e)) : undefined} />)}</Group></>;
+      : xs.map((e) => <NavRow key={e.id} title={[t(e.degree_label), [e.school, e.dept].filter(Boolean).join(' '), e.major].filter(Boolean).join(' · ')} sub={[e.enroll_year && t('{0} 年入学', { 0: e.enroll_year }), e.grad_on && t('{0} 毕业', { 0: ym(e.grad_on) })].filter(Boolean).join(' · ')} onClick={edit ? () => setAct(eduAct(p, e)) : undefined} />)}</Group></>;
 }
 
 // 合同和工资：只有中心负责人、财务岗和本人看得到，单独读

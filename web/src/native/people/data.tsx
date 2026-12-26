@@ -18,8 +18,8 @@ export type Scope = 'all' | 'self' | 'none';
 export interface InUnit { id: string; code: string; name: string; topic: string | null; topic_id?: string | null; owner: boolean; member: boolean; joined_on: string | null; holding: number }
 export type PersonStatus = 'pending' | 'ignored' | 'onboarding' | 'active' | 'offroll' | 'left';
 // 现在的学校身份、参与方式、编内非编；空就是没填
-// year 几年级，由入学年月算；专业、入学、预计毕业只有在读的才有，年月都存成当月 1 日
-export interface Now { org: string | null; dept: string | null; role: string | null; mentor: string | null; co_mentor: string | null; major: string | null; enroll_on: string | null; grad_on: string | null; year: number | null; campus: 'in' | 'out' | null; mode: string | null; city: string | null; load: string | null; roster: string | null; visiting: boolean | null }
+// enroll_year 入学年份；专业、入学、预计毕业只有在读的才有，预计毕业存成当月 1 日
+export interface Now { org: string | null; dept: string | null; role: string | null; mentor: string | null; co_mentor: string | null; major: string | null; enroll_year: number | null; grad_on: string | null; campus: 'in' | 'out' | null; mode: string | null; city: string | null; load: string | null; roster: string | null; visiting: boolean | null }
 // missing：还缺哪几项，只给维护人员档案的人，别人是空的
 export interface PersonRow extends Now { id: string; name: string; no: string | null; rank: string | null; rank_label: string | null; kind: string | null; kind_label: string | null; units: InUnit[]; unassigned: boolean; status: PersonStatus; status_label: string;
   joined_on: string | null; left_on: string | null; away_since: string | null; work_mode: string | null; school: string | null; direction: string | null; user_id: string | null; created_at: string; leaving: { state: string; label: string; on: string } | null; missing: string[] | null;
@@ -32,7 +32,7 @@ export interface Handover { id: string; title: string; assignee: string | null; 
 export interface Leave { id: string; state: string; label: string; kind: string; on: string; reason: string | null; revision: number; at: string; owner: string | null; problem: string | null; done_note: string | null; handover: Handover[] }
 export interface Event { at: string; category?: string; title: string; detail: string | null; actor: string | null }
 export interface Asset { name: string; unit: string | null; qty: string | number | null; asset_no: string | null; location: string | null; from_on: string | null; public?: boolean }
-export interface Edu { id: string; school: string | null; dept: string | null; major: string | null; degree: string; degree_label: string; enroll_on: string | null; grad_on: string | null }
+export interface Edu { id: string; school: string | null; dept: string | null; major: string | null; degree: string; degree_label: string; enroll_year: number | null; grad_on: string | null }
 export interface Contract { id: string; party: string | null; kind: string | null; no: string | null; start_on: string | null; end_on: string | null; file: string | null; edit: boolean }
 // 合同和发放办法单独读（person_private）：只有中心负责人、财务岗和本人看得到
 export interface Private { scope: Scope; edit: boolean; way: string; base: string | number | null; hint: string | null; contracts: Contract[] }
@@ -92,8 +92,6 @@ export const DEGREES: Opts = [['associate', t('大专')], ['bachelor', t('本科
 export const PAY_WAYS: Opts = [['base', t('基本工资')], ['ra', t('RA 算法')], ['none', t('不发')], ['undecided', t('未定')]];
 export const CONTRACT_KINDS: Opts = ['劳动合同', '劳务合同', '聘用合同', '实习协议', '其他'].map((k) => [k, t(k)]);
 export const studies = (n?: Pick<Now, 'role'>) => ['phd', 'master', 'undergrad'].includes(n?.role ?? '');
-const YEARS = [t('一年级'), t('二年级'), t('三年级'), t('四年级'), t('五年级'), t('六年级'), t('七年级'), t('八年级')];
-export const yearText = (n?: number | null) => (n ? YEARS[n - 1] ?? t('第 {n} 年', { n }) : '');
 export const ym = (d?: string | null) => (d ? d.slice(0, 7) : '');
 
 export type SpanPart = 'school' | 'mode' | 'term' | 'rank' | 'unit' | 'post';
@@ -119,7 +117,7 @@ export const byTopic = (rows: PersonRow[]) => {
 };
 export const nowLine = (n?: Now) => dot(nameOf(CAMPUS, n?.campus), modeLine(n));
 export const orgLine = (n?: Now) => [n?.org, n?.dept].filter(Boolean).join(' ');
-export const studyLine = (n?: Now) => dot(yearText(n?.year), n?.major, n?.enroll_on && t('{0} 入学', { 0: ym(n.enroll_on) }), n?.grad_on && t('{0} 预计毕业', { 0: ym(n.grad_on) }));
+export const studyLine = (n?: Now) => dot(n?.enroll_year ? String(n.enroll_year) : '', n?.major, n?.grad_on && t('{0} 预计毕业', { 0: ym(n.grad_on) }));
 export const during = (s: Pick<Span, 'start_on' | 'end_on'>) => (!s.start_on && !s.end_on ? t('起始日不详') : s.start_on && !s.end_on && s.start_on.slice(0, 10) > today() ? t('{0} 起', { 0: day(s.start_on) }) : t('{0} 至 {1}', { 0: s.start_on ? day(s.start_on) : t('起始日不详'), 1: s.end_on ? day(s.end_on) : t('今') }));
 export const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(new Date());
 export const isNow = (s: Span, on = today()) => !s.voided && (!s.start_on || s.start_on.slice(0, 10) <= on) && (!s.end_on || s.end_on.slice(0, 10) >= on);

@@ -3711,7 +3711,7 @@ export const MCP_TOOLS = [
       missing: { type: 'boolean', description: 'true 只列进行中、本期阶段稿还没交的' },
       topic: { ...str, description: '课题编号（如 P-07），只列这个课题下的' } } } },
   // 人员（0724）：与网页的名单、个人页、招聘同一套库函数，权限、筛选、截断都在库里判断
-  { name: 'people_list', description: '列人员名单：姓名、级别、学校身份（role、org）、校内外（campus，由单位得出）、导师和小导师（mentor、co_mentor）、专业、入学年月、预计毕业和几年级（major、enroll_on、grad_on、year）、参与方式（mode、city、load）、编内非编（roster）、研究单元、状态、加入日期；空的就是还没登记，不要猜。默认只列在岗的。返回的 scope 说明看得到多少：all 是全部，self 是只有本人（不代表中心只有一个人），none 是没有权限（不代表名单是空的）；remaining 大于 0 时还有没返回的，按 note 翻页。只读。',
+  { name: 'people_list', description: '列人员名单：姓名、级别、学校身份（role、org）、校内外（campus，由单位得出）、导师和小导师（mentor、co_mentor）、专业、入学年份、预计毕业（major、enroll_year、grad_on）、参与方式（mode、city、load）、编内非编（roster）、研究单元、状态、加入日期；空的就是还没登记，不要猜。默认只列在岗的。返回的 scope 说明看得到多少：all 是全部，self 是只有本人（不代表中心只有一个人），none 是没有权限（不代表名单是空的）；remaining 大于 0 时还有没返回的，按 note 翻页。只读。',
     inputSchema: { type: 'object', properties: {
       status: { ...str, enum: ['on', 'all', 'onboarding', 'active', 'offroll', 'left', 'pending', 'ignored'], description: 'on 在岗（含非编，默认）、onboarding 待入职、active 在编在岗、offroll 非编、left 已离开、pending 待确认的登录账号、ignored 已忽略、all 除已忽略外全部' },
       rank: { ...str, enum: ['intern', 'assistant', 'researcher', 'rising_star', 'pi', 'director', 'admin_10', 'admin_9', 'admin_8', 'admin_7', 'admin_6'], description: '级别：研究 Intern 到 Director，行政十级到六级' },

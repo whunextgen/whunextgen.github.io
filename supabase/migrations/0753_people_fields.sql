@@ -1,7 +1,7 @@
 -- 0753 人员字段定稿（2026-12-26）
 --   级别：加行政序列（十级到六级）。研究序列九级到四级就是 Intern 到 Director。只存级别；基本工资由级别带出，历史工资表一分不改。
 --     行政不算主线、晋升、未安排研究单元，也不改网站上的人员条目；汇报给照级别规则，和研究序列一样归中心负责人。
---   学校身份：加小导师、专业、入学年月、预计毕业；年级由入学年月算（9 月算新学年，8 月到校的也算）。
+--   学校身份：加小导师、专业、入学年份、预计毕业。
 --   教育经历（person_education）：只记已毕业的，学历取最高的学位。在读的换了身份（毕业）时自动记一行。原来的「学历」文字留着。
 --   合同（person_contract）：签约单位、类型、编号、起止、文件。文件由接口加密后存，和入职合同同一种写法；不依赖入职办理。
 --   发放办法（person_pay）：基本工资、RA 算法、不发、未定。RA 算法只留选项，没有金额。
@@ -55,12 +55,12 @@ do $$ declare d text := pg_get_viewdef('public.todo_src_b_rank_pay'::regclass); 
 -- ---------- 二、学校身份 ----------
 alter table person_school add column if not exists co_mentor text check (length(co_mentor) between 1 and 300);
 alter table person_school add column if not exists major text check (length(major) between 1 and 300);
-alter table person_school add column if not exists enroll_on date;
+alter table person_school add column if not exists enroll_year int check (enroll_year between 1950 and 2100);
 alter table person_school add column if not exists grad_on date;
 alter table person_school drop constraint if exists person_school_check2;
 alter table person_school add constraint person_school_check2 check (num_nonnulls(org, dept, role, mentor, co_mentor) > 0);
 alter table person_school drop constraint if exists person_school_study;
-alter table person_school add constraint person_school_study check (grad_on > enroll_on and (num_nonnulls(major, enroll_on, grad_on) = 0 or coalesce(role in ('phd','master','undergrad'), false)));
+alter table person_school add constraint person_school_study check (extract(year from grad_on) >= enroll_year and (num_nonnulls(major, enroll_year, grad_on) = 0 or coalesce(role in ('phd','master','undergrad'), false)));
 
 -- 年月：写 YYYY-MM 或 YYYY-MM-DD，都存成当月 1 日
 create or replace function ym_day(p text) returns date language plpgsql immutable as $$
@@ -71,28 +71,33 @@ begin
   return (left(x, 7) || '-01')::date;
 exception when datetime_field_overflow or invalid_datetime_format then raise exception '年月写成 YYYY-MM';
 end $$;
--- 几年级：8 月起算新学年。没填入学年月、不是在读的、还没入学的，空着
-create or replace function study_year(p_role text, p_enroll date, p_day date) returns int language sql immutable as $$
-  select case when p_role in ('phd','master','undergrad') and p_enroll <= p_day then (extract(year from p_day - interval '7 months') - extract(year from p_enroll - interval '7 months'))::int + 1 end $$;
+-- 入学年份：只收四位数的年
+create or replace function year_int(p text) returns int language plpgsql immutable as $$
+declare x text := nullif(btrim(coalesce(p, '')), '');
+begin
+  if x is null then return null; end if;
+  if x !~ '^\d{4}$' or x::int not between 1950 and 2100 then raise exception '入学年份写成四位数，如 2024'; end if;
+  return x::int;
+end $$;
 create or replace function school_role_ord(p_role text) returns int language sql immutable as $$ select case p_role when 'undergrad' then 1 when 'master' then 2 when 'phd' then 3 when 'postdoc' then 4 when 'staff' then 4 when 'teacher' then 4 end $$;
 -- 新加的四格：整理写法、核对。p_drop 为真时，不在读的把后三格清掉，不报错
 create or replace function school_extra(f jsonb, p_drop boolean) returns jsonb language plpgsql immutable as $$
-declare m text := nullif(btrim(f ->> 'major'), ''); e date := ym_day(f ->> 'enroll_on'); g date := ym_day(f ->> 'grad_on');
+declare m text := nullif(btrim(f ->> 'major'), ''); e int := year_int(f ->> 'enroll_year'); g date := ym_day(f ->> 'grad_on');
 begin
   if coalesce(f ->> 'role', '') not in ('phd','master','undergrad') and num_nonnulls(m, e, g) > 0 then
-    if not p_drop then raise exception '在读的才填专业、入学年月和预计毕业：先把学校身份选成博士、硕士或本科'; end if;
+    if not p_drop then raise exception '在读的才填专业、入学年份和预计毕业：先把学校身份选成博士、硕士或本科'; end if;
     m := null; e := null; g := null;
   end if;
-  if g <= e then raise exception '预计毕业要在入学之后'; end if;
-  return jsonb_build_object('co_mentor', nullif(btrim(f ->> 'co_mentor'), ''), 'major', m, 'enroll_on', e, 'grad_on', g);
+  if extract(year from g) < e then raise exception '预计毕业要在入学之后'; end if;
+  return jsonb_build_object('co_mentor', nullif(btrim(f ->> 'co_mentor'), ''), 'major', m, 'enroll_year', e, 'grad_on', g);
 end $$;
 -- 「某某（小导师：某某）」拆成两格
 create or replace function mentor_split(f jsonb) returns jsonb language sql immutable as $$
   select case when x is null or nullif(btrim(f ->> 'co_mentor'), '') is not null then f else f || jsonb_build_object('mentor', x[1], 'co_mentor', x[2]) end
   from (select regexp_match(btrim(f ->> 'mentor'), '^(.*?\S)\s*[（(]\s*小导师\s*[：:]\s*(\S.*?)\s*[）)]$') as x) z $$;
 create or replace function person_school_more(p_person uuid, p_day date) returns jsonb language sql stable security definer set search_path = public as $$
-  select coalesce((select jsonb_build_object('co_mentor', s.co_mentor, 'major', s.major, 'enroll_on', s.enroll_on, 'grad_on', s.grad_on, 'year', study_year(s.role, s.enroll_on, p_day)) from person_school s
-    where s.person_id = p_person and s.voided_at is null and coalesce(s.start_on <= p_day, true) and coalesce(s.end_on >= p_day, true) limit 1), '{"co_mentor":null,"major":null,"enroll_on":null,"grad_on":null,"year":null}'::jsonb) $$;
+  select coalesce((select jsonb_build_object('co_mentor', s.co_mentor, 'major', s.major, 'enroll_year', s.enroll_year, 'grad_on', s.grad_on) from person_school s
+    where s.person_id = p_person and s.voided_at is null and coalesce(s.start_on <= p_day, true) and coalesce(s.end_on >= p_day, true) limit 1), '{"co_mentor":null,"major":null,"enroll_year":null,"grad_on":null}'::jsonb) $$;
 
 -- 换学校身份：四格原样写；新加的四格没有写明的，单位和身份没变就沿用
 create or replace function person_school_put(p_person uuid, p_start date, p_fields jsonb) returns uuid language plpgsql security definer set search_path = public as $$
@@ -103,11 +108,11 @@ begin
   if f ->> 'role' is not null and school_role_label(f ->> 'role') is null then raise exception '学校身份只能是 teacher 老师、postdoc 博后、phd 博士、master 硕士、undergrad 本科、staff 在职'; end if;
   select * into s from person_school x where x.person_id = p_person and x.voided_at is null order by x.start_on desc nulls last limit 1;
   if s.role is not distinct from f ->> 'role' and s.org is not distinct from f ->> 'org' then
-    f := jsonb_build_object('co_mentor', s.co_mentor, 'major', s.major, 'enroll_on', s.enroll_on, 'grad_on', s.grad_on) || f;
+    f := jsonb_build_object('co_mentor', s.co_mentor, 'major', s.major, 'enroll_year', s.enroll_year, 'grad_on', s.grad_on) || f;
   end if;
   f := f || school_extra(f, false);
   select * into a from person_at(p_person, app_today());
-  r := person_span_put('school', p_person, p_start, null, (select jsonb_object_agg(x, f -> x) from unnest(array['org','dept','role','mentor','co_mentor','major','enroll_on','grad_on']) x));
+  r := person_span_put('school', p_person, p_start, null, (select jsonb_object_agg(x, f -> x) from unnest(array['org','dept','role','mentor','co_mentor','major','enroll_year','grad_on']) x));
   select * into b from person_at(p_person, app_today());
   if a.role <> b.role then perform payroll_check_open(p_person, 'kind_changed', format('学校身份：%s → %s', school_role_label(a.role), school_role_label(b.role))); end if;
   return r;
@@ -116,15 +121,15 @@ create or replace function person_school_set(p_person uuid, p_start date, p_org 
   select person_school_put(p_person, p_start, jsonb_build_object('org', p_org, 'dept', p_dept, 'role', p_role, 'mentor', p_mentor)) $$;
 select pg_temp.fn_sub('person_span_set(text,uuid,uuid,date,date,jsonb)', $x$person_school_set(p_person, p_start, p_fields ->> 'org', p_fields ->> 'dept', p_fields ->> 'role', p_fields ->> 'mentor')$x$, 'person_school_put(p_person, p_start, p_fields)');
 -- 旧列被别处改了，新的一段沿用没变的几格
-select pg_temp.fn_sub('trg_person_spans()', $x$    fill := s.id is null or not$x$, $x$    b := b || jsonb_build_object('co_mentor', s.co_mentor); if role_ is not distinct from s.role then b := b || jsonb_build_object('major', s.major, 'enroll_on', s.enroll_on, 'grad_on', s.grad_on); end if;
+select pg_temp.fn_sub('trg_person_spans()', $x$    fill := s.id is null or not$x$, $x$    b := b || jsonb_build_object('co_mentor', s.co_mentor); if role_ is not distinct from s.role then b := b || jsonb_build_object('major', s.major, 'enroll_year', s.enroll_year, 'grad_on', s.grad_on); end if;
     fill := s.id is null or not$x$);
-select pg_temp.fn_sub('person_span_fix(text,uuid,jsonb,text)', $x$array['org','dept','role','mentor'] when 'mode'$x$, $x$array['org','dept','role','mentor','co_mentor','major','enroll_on','grad_on'] when 'mode'$x$);
-select pg_temp.fn_sub('person_span_fix(text,uuid,jsonb,text)', $x$  begin d1 := nullif(b ->> 'start_on', '')$x$, $x$  if p_part = 'school' and not rm then if p_fields ? 'mentor' and not p_fields ? 'co_mentor' then b := mentor_split(b); end if; b := b || school_extra(b, not p_fields ?| array['major','enroll_on','grad_on']); end if;
+select pg_temp.fn_sub('person_span_fix(text,uuid,jsonb,text)', $x$array['org','dept','role','mentor'] when 'mode'$x$, $x$array['org','dept','role','mentor','co_mentor','major','enroll_year','grad_on'] when 'mode'$x$);
+select pg_temp.fn_sub('person_span_fix(text,uuid,jsonb,text)', $x$  begin d1 := nullif(b ->> 'start_on', '')$x$, $x$  if p_part = 'school' and not rm then if p_fields ? 'mentor' and not p_fields ? 'co_mentor' then b := mentor_split(b); end if; b := b || school_extra(b, not p_fields ?| array['major','enroll_year','grad_on']); end if;
   begin d1 := nullif(b ->> 'start_on', '')$x$);
 
 do $$ declare f text; begin foreach f in array array['person_spans()','person_spans_of(uuid)'] loop
-  perform pg_temp.fn_sub(f, $x$case when s.mentor is not null then '导师：' || s.mentor end as detail$x$, $x$nullif(concat_ws(' · ', '导师：' || s.mentor, '小导师：' || s.co_mentor, s.major, to_char(s.enroll_on, 'YYYY-MM') || ' 入学', to_char(s.grad_on, 'YYYY-MM') || ' 预计毕业'), '') as detail$x$);
-  perform pg_temp.fn_sub(f, $x$'mentor', s.mentor, 'start_on'$x$, $x$'mentor', s.mentor, 'co_mentor', s.co_mentor, 'major', s.major, 'enroll_on', s.enroll_on, 'grad_on', s.grad_on, 'start_on'$x$);
+  perform pg_temp.fn_sub(f, $x$case when s.mentor is not null then '导师：' || s.mentor end as detail$x$, $x$nullif(concat_ws(' · ', '导师：' || s.mentor, '小导师：' || s.co_mentor, s.major, s.enroll_year || ' 年入学', to_char(s.grad_on, 'YYYY-MM') || ' 预计毕业'), '') as detail$x$);
+  perform pg_temp.fn_sub(f, $x$'mentor', s.mentor, 'start_on'$x$, $x$'mentor', s.mentor, 'co_mentor', s.co_mentor, 'major', s.major, 'enroll_year', s.enroll_year, 'grad_on', s.grad_on, 'start_on'$x$);
 end loop; end $$;
 select pg_temp.fn_sub('person_day(uuid,date)', 'to_jsonb(z) || jsonb_build_object(''rank_label''', 'to_jsonb(z) || person_school_more(p.id, d) || jsonb_build_object(''rank_label''');
 
@@ -132,7 +137,7 @@ select pg_temp.fn_sub('person_day(uuid,date)', 'to_jsonb(z) || jsonb_build_objec
 create table if not exists person_education (
   id uuid primary key default gen_random_uuid(), person_id uuid not null references person(id) on delete cascade,
   school text check (length(school) between 1 and 300), dept text check (length(dept) between 1 and 300), major text check (length(major) between 1 and 300),
-  degree text not null check (degree in ('associate','bachelor','master','phd')), enroll_on date, grad_on date, check (grad_on > enroll_on),
+  degree text not null check (degree in ('associate','bachelor','master','phd')), enroll_year int check (enroll_year between 1950 and 2100), grad_on date, check (extract(year from grad_on) >= enroll_year),
   span_id uuid references person_school(id) on delete set null, voided_at timestamptz, void_note text, created_by uuid references app_user(id), created_at timestamptz not null default now());
 create index if not exists person_education_person on person_education(person_id);
 create unique index if not exists person_education_span on person_education(span_id);
@@ -140,24 +145,24 @@ create or replace function degree_label(p text) returns text language sql immuta
 create or replace function person_degree(p_person uuid) returns text language sql stable security definer set search_path = public as $$
   select degree from person_education where person_id = p_person and voided_at is null order by array_position(array['phd','master','bachelor','associate'], degree) limit 1 $$;
 create or replace function person_education_save(p_id uuid, p_person uuid, p_fields jsonb) returns uuid language plpgsql security definer set search_path = public as $$
-declare o person_education; f jsonb; k text; e date; g date; r uuid;
+declare o person_education; f jsonb; k text; e int; g date; r uuid;
 begin
   perform need_perm('people.manage');
   if jsonb_typeof(p_fields) is distinct from 'object' then raise exception '要填的内容须是对象'; end if;
-  for k in select jsonb_object_keys(p_fields) loop if k not in ('school','dept','major','degree','enroll_on','grad_on') then raise exception '没有「%」这一项；可用：school、dept、major、degree、enroll_on、grad_on', k; end if; end loop;
+  for k in select jsonb_object_keys(p_fields) loop if k not in ('school','dept','major','degree','enroll_year','grad_on') then raise exception '没有「%」这一项；可用：school、dept、major、degree、enroll_year、grad_on', k; end if; end loop;
   if p_id is not null then
     select * into o from person_education where id = p_id and voided_at is null for update;
     if not found then raise exception '没有这一段教育经历'; end if;
   elsif not exists (select 1 from person where id = p_person and status not in ('pending','ignored')) then raise exception '没有这个人，或还没有确认在岗'; end if;
-  f := coalesce(to_jsonb(o), '{}') || p_fields; e := ym_day(f ->> 'enroll_on'); g := ym_day(f ->> 'grad_on');
+  f := coalesce(to_jsonb(o), '{}') || p_fields; e := year_int(f ->> 'enroll_year'); g := ym_day(f ->> 'grad_on');
   if degree_label(f ->> 'degree') is null then raise exception '学位只能是 associate 大专、bachelor 本科、master 硕士、phd 博士'; end if;
-  if g <= e then raise exception '毕业要在入学之后'; end if;
+  if extract(year from g) < e then raise exception '毕业要在入学之后'; end if;
   if g > app_today() then raise exception '教育经历只记已经毕业的；在读的填在学校身份里'; end if;
   if p_id is null then
-    insert into person_education(person_id, school, dept, major, degree, enroll_on, grad_on, created_by) values (p_person, nullif(btrim(f ->> 'school'), ''), nullif(btrim(f ->> 'dept'), ''), nullif(btrim(f ->> 'major'), ''), f ->> 'degree', e, g, app_uid()) returning id into r;
+    insert into person_education(person_id, school, dept, major, degree, enroll_year, grad_on, created_by) values (p_person, nullif(btrim(f ->> 'school'), ''), nullif(btrim(f ->> 'dept'), ''), nullif(btrim(f ->> 'major'), ''), f ->> 'degree', e, g, app_uid()) returning id into r;
     return r;
   end if;
-  update person_education set school = nullif(btrim(f ->> 'school'), ''), dept = nullif(btrim(f ->> 'dept'), ''), major = nullif(btrim(f ->> 'major'), ''), degree = f ->> 'degree', enroll_on = e, grad_on = g where id = p_id;
+  update person_education set school = nullif(btrim(f ->> 'school'), ''), dept = nullif(btrim(f ->> 'dept'), ''), major = nullif(btrim(f ->> 'major'), ''), degree = f ->> 'degree', enroll_year = e, grad_on = g where id = p_id;
   return p_id;
 end $$;
 create or replace function person_education_remove(p_id uuid, p_note text default null) returns void language plpgsql security definer set search_path = public as $$
@@ -170,8 +175,8 @@ end $$;
 create or replace function trg_person_graduated() returns trigger language plpgsql security definer set search_path = public as $$
 begin
   if new.replaces is not null or new.start_on is null or new.voided_at is not null then return null; end if;
-  insert into person_education(person_id, school, dept, major, degree, enroll_on, grad_on, span_id, created_by)
-  select s.person_id, s.org, s.dept, s.major, case s.role when 'undergrad' then 'bachelor' else s.role end, s.enroll_on, case when date_trunc('month', new.start_on)::date > s.enroll_on or s.enroll_on is null then date_trunc('month', new.start_on)::date end, s.id, app_uid()
+  insert into person_education(person_id, school, dept, major, degree, enroll_year, grad_on, span_id, created_by)
+  select s.person_id, s.org, s.dept, s.major, case s.role when 'undergrad' then 'bachelor' else s.role end, s.enroll_year, case when extract(year from new.start_on) >= s.enroll_year or s.enroll_year is null then date_trunc('month', new.start_on)::date end, s.id, app_uid()
     from person_school s where s.person_id = new.person_id and s.voided_at is null and s.id <> new.id and s.end_on = new.start_on - 1 and s.role in ('phd','master','undergrad') and school_role_ord(new.role) > school_role_ord(s.role)
   on conflict (span_id) do nothing;
   return null;
@@ -337,18 +342,18 @@ do $$ declare r text; x text; begin
   end loop; end $$;
 
 -- ---------- 六、名单、个人页、登记、改 ----------
-select pg_temp.fn_sub('people_list(jsonb)', $x$'mentor', s.mentor, 'campus', og.campus$x$, $x$'mentor', s.mentor, 'co_mentor', s.co_mentor, 'major', s.major, 'enroll_on', s.enroll_on, 'grad_on', s.grad_on, 'year', study_year(s.role, s.enroll_on, d0), 'campus', og.campus$x$);
+select pg_temp.fn_sub('people_list(jsonb)', $x$'mentor', s.mentor, 'campus', og.campus$x$, $x$'mentor', s.mentor, 'co_mentor', s.co_mentor, 'major', s.major, 'enroll_year', s.enroll_year, 'grad_on', s.grad_on, 'campus', og.campus$x$);
 select pg_temp.fn_sub('people_list(jsonb)', $x$b.rank is distinct from 'director' and b.away_since$x$, $x$b.rank is distinct from 'director' and not rank_admin(b.rank) and b.away_since$x$);
 select pg_temp.fn_sub('person_card(uuid)', $x$'now', (select to_jsonb(z) from$x$, $x$'now', (select to_jsonb(z) || person_school_more(p.id, app_today()) from$x$);
 select pg_temp.fn_sub('person_card(uuid)', $x$p.rank is distinct from 'director' and p.away_since is null and person_units$x$, $x$p.rank is distinct from 'director' and not rank_admin(p.rank) and p.away_since is null and person_units$x$);
-select pg_temp.fn_sub('person_card(uuid)', $x$    'unassigned', p.status$x$, $x$    'degree', degree_label(person_degree(p.id)), 'education', coalesce((select jsonb_agg(jsonb_build_object('id', e.id, 'school', e.school, 'dept', e.dept, 'major', e.major, 'degree', e.degree, 'degree_label', degree_label(e.degree), 'enroll_on', e.enroll_on, 'grad_on', e.grad_on) order by e.grad_on desc nulls last, e.created_at desc) from person_education e where e.person_id = p.id and e.voided_at is null), '[]'),
+select pg_temp.fn_sub('person_card(uuid)', $x$    'unassigned', p.status$x$, $x$    'degree', degree_label(person_degree(p.id)), 'education', coalesce((select jsonb_agg(jsonb_build_object('id', e.id, 'school', e.school, 'dept', e.dept, 'major', e.major, 'degree', e.degree, 'degree_label', degree_label(e.degree), 'enroll_year', e.enroll_year, 'grad_on', e.grad_on) order by e.grad_on desc nulls last, e.created_at desc) from person_education e where e.person_id = p.id and e.voided_at is null), '[]'),
     'unassigned', p.status$x$);
-select pg_temp.fn_sub('person_register(jsonb)', $x$'role','mentor','mode'$x$, $x$'role','mentor','co_mentor','major','enroll_on','grad_on','mode'$x$);
+select pg_temp.fn_sub('person_register(jsonb)', $x$'role','mentor','mode'$x$, $x$'role','mentor','co_mentor','major','enroll_year','grad_on','mode'$x$);
 select pg_temp.fn_sub('person_register(jsonb)', $x$  s := coalesce(f ->> 'status', 'active');$x$, $x$  f := mentor_split(f); f := f || jsonb_strip_nulls(school_extra(f, false));
   s := coalesce(f ->> 'status', 'active');$x$);
 select pg_temp.fn_sub('person_register(jsonb)', $x$'role', f ->> 'role', 'mentor', f ->> 'mentor');$x$, $x$'role', f ->> 'role', 'mentor', f ->> 'mentor') || school_extra(f, false);$x$);
 
-select pg_temp.fn_sub('person_edit_one(uuid,text,jsonb,jsonb,boolean,date,text)', $x$"mentor":"导师","mode"$x$, $x$"mentor":"导师","co_mentor":"小导师","major":"专业","enroll_on":"入学年月","grad_on":"预计毕业","mode"$x$);
+select pg_temp.fn_sub('person_edit_one(uuid,text,jsonb,jsonb,boolean,date,text)', $x$"mentor":"导师","mode"$x$, $x$"mentor":"导师","co_mentor":"小导师","major":"专业","enroll_year":"入学年份","grad_on":"预计毕业","mode"$x$);
 select pg_temp.fn_sub('person_edit_one(uuid,text,jsonb,jsonb,boolean,date,text)', $x$  if p_part = 'record' then$x$, $x$  if p_part = 'pay' then
     select y.way into b from pay_of(p_person) y; c := p_to ->> 'way';
     if b = c and exists (select 1 from person_pay where person_id = p_person and note is null) then return false; end if;
@@ -356,27 +361,27 @@ select pg_temp.fn_sub('person_edit_one(uuid,text,jsonb,jsonb,boolean,date,text)'
     perform person_pay_set(array[p_person], c); return true;
   end if;
   if p_part = 'record' then$x$);
-select pg_temp.fn_sub('person_edit_one(uuid,text,jsonb,jsonb,boolean,date,text)', $x$    if k = 'visiting' then a :=$x$, $x$    if k in ('enroll_on','grad_on') then a := coalesce(ym_day(a)::text, ''); c := coalesce(ym_day(c)::text, ''); end if;
+select pg_temp.fn_sub('person_edit_one(uuid,text,jsonb,jsonb,boolean,date,text)', $x$    if k = 'visiting' then a :=$x$, $x$    if k = 'grad_on' then a := coalesce(ym_day(a)::text, ''); c := coalesce(ym_day(c)::text, ''); end if;
     if k = 'visiting' then a :=$x$);
 select pg_temp.fn_sub('person_edit_one(uuid,text,jsonb,jsonb,boolean,date,text)', $x$when 'visiting' then case b when 'true' then '是' else '否' end else$x$, $x$when 'visiting' then case b when 'true' then '是' else '否' end when 'contract_no' then '别的编号' else$x$);
 select pg_temp.fn_sub('person_edit_one(uuid,text,jsonb,jsonb,boolean,date,text)', $x$  end if;
-  m := coalesce(cur, '{}') || ch;$x$, $x$    if p_part = 'school' and ch ? 'role' then cur := cur - 'major' - 'enroll_on' - 'grad_on'; end if;   -- 换了身份，是另一段学业
+  m := coalesce(cur, '{}') || ch;$x$, $x$    if p_part = 'school' and ch ? 'role' then cur := cur - 'major' - 'enroll_year' - 'grad_on'; end if;   -- 换了身份，是另一段学业
   end if;
   m := coalesce(cur, '{}') || ch;$x$);
 select pg_temp.fn_sub('person_edit_one(uuid,text,jsonb,jsonb,boolean,date,text)', $x$perform person_school_set(p_person, st, m ->> 'org', m ->> 'dept', m ->> 'role', m ->> 'mentor');$x$,
-  $x$perform person_school_put(p_person, st, (select jsonb_object_agg(z, m -> z) from unnest(array['org','dept','role','mentor','co_mentor','major','enroll_on','grad_on']) z));$x$);
+  $x$perform person_school_put(p_person, st, (select jsonb_object_agg(z, m -> z) from unnest(array['org','dept','role','mentor','co_mentor','major','enroll_year','grad_on']) z));$x$);
 select pg_temp.fn_sub('people_edit(uuid[],text,jsonb,jsonb,boolean,date,text)', $x$perform need_perm('people.manage');$x$, $x$perform need_perm(case when p_part = 'pay' then 'salary.manage' else 'people.manage' end);$x$);
-select pg_temp.fn_sub('people_edit(uuid[],text,jsonb,jsonb,boolean,date,text)', $x$array['org','dept','role','mentor'] when 'mode'$x$, $x$array['org','dept','role','mentor','co_mentor','major','enroll_on','grad_on'] when 'pay' then array['way'] when 'mode'$x$);
+select pg_temp.fn_sub('people_edit(uuid[],text,jsonb,jsonb,boolean,date,text)', $x$array['org','dept','role','mentor'] when 'mode'$x$, $x$array['org','dept','role','mentor','co_mentor','major','enroll_year','grad_on'] when 'pay' then array['way'] when 'mode'$x$);
 select pg_temp.fn_sub('people_edit(uuid[],text,jsonb,jsonb,boolean,date,text)', 'report 汇报给谁、record 档案', 'report 汇报给谁、pay 发放办法、record 档案');
-select pg_temp.fn_sub('people_edit(uuid[],text,jsonb,jsonb,boolean,date,text)', $x$elsif k in ('unit','from','to') then$x$, $x$elsif k in ('enroll_on','grad_on') then perform ym_day(p_to ->> k); elsif k in ('unit','from','to') then$x$);
-select pg_temp.fn_sub('people_edit(uuid[],text,jsonb,jsonb,boolean,date,text)', '日期写成 YYYY-MM-DD，研究单元写编号', '日期写成 YYYY-MM-DD，年月写成 YYYY-MM，研究单元写编号');
+select pg_temp.fn_sub('people_edit(uuid[],text,jsonb,jsonb,boolean,date,text)', $x$elsif k in ('unit','from','to') then$x$, $x$elsif k = 'grad_on' then perform ym_day(p_to ->> k); elsif k = 'enroll_year' then perform year_int(p_to ->> k); elsif k in ('unit','from','to') then$x$);
+select pg_temp.fn_sub('people_edit(uuid[],text,jsonb,jsonb,boolean,date,text)', '日期写成 YYYY-MM-DD，研究单元写编号', '日期写成 YYYY-MM-DD，年月写成 YYYY-MM，年份写成 YYYY，研究单元写编号');
 
 select pg_temp.fn_sub('people_actions(text,uuid)', $x$rank 级别、units 研究单元、report 汇报给谁只有中心负责人能改'$x$, $x$rank 级别、units 研究单元、report 汇报给谁只有中心负责人能改；pay 发放办法要维护工资的权限'$x$);
-select pg_temp.fn_sub('people_actions(text,uuid)', $x$school：org、dept、role、mentor；mode$x$, $x$school：org、dept、role、mentor、co_mentor 小导师、major 专业、enroll_on 入学年月、grad_on 预计毕业（年月写 YYYY-MM，后三样在读的才有；不知道就不填，不要从加入日期推）；mode$x$);
+select pg_temp.fn_sub('people_actions(text,uuid)', $x$school：org、dept、role、mentor；mode$x$, $x$school：org、dept、role、mentor、co_mentor 小导师、major 专业、enroll_year 入学年份（写 YYYY）、grad_on 预计毕业（写 YYYY-MM；后三样在读的才有；不知道就不填，不要从加入日期推）；mode$x$);
 select pg_temp.fn_sub('people_actions(text,uuid)', $x$roster、visiting、contract_no、end_on；record$x$, $x$roster、visiting、end_on；pay：way（base 基本工资、ra RA 算法、none 不发、undecided 未定）；record$x$);
 select pg_temp.fn_sub('people_actions(text,uuid)', $x$'intern、assistant、researcher、rising_star、pi、director，不能$x$, $x$'研究：intern、assistant、researcher、rising_star、pi、director；行政：admin_10 十级到 admin_6 六级。基本工资跟着级别走。不能$x$);
 -- 放在「认定级别」前面：前面几条连着的写法是 0726 重跑时认的，不拆开
-select pg_temp.fn_sub('people_actions(text,uuid)', $x$      || people_act('set_rank', '认定级别'$x$, $x$      || people_act('person_education_save', '记教育经历', pm, '需要维护人员的权限（people.manage）', st not in ('pending','ignored'), lb || '，先确认在岗', jsonb_build_array(people_arg('p_id', 'uuid', false, '改已有的一段填它的编号（person_card 的 education），新记的不填'), idp, people_arg('p_fields', 'jsonb', true, '只记已经毕业的：school 学校、dept 院系、major 专业、degree 学位（associate 大专、bachelor 本科、master 硕士、phd 博士，必填）、enroll_on 入学年月、grad_on 毕业年月')))
+select pg_temp.fn_sub('people_actions(text,uuid)', $x$      || people_act('set_rank', '认定级别'$x$, $x$      || people_act('person_education_save', '记教育经历', pm, '需要维护人员的权限（people.manage）', st not in ('pending','ignored'), lb || '，先确认在岗', jsonb_build_array(people_arg('p_id', 'uuid', false, '改已有的一段填它的编号（person_card 的 education），新记的不填'), idp, people_arg('p_fields', 'jsonb', true, '只记已经毕业的：school 学校、dept 院系、major 专业、degree 学位（associate 大专、bachelor 本科、master 硕士、phd 博士，必填）、enroll_year 入学年份（写 YYYY）、grad_on 毕业年月（写 YYYY-MM）')))
       || people_act('person_contract_save', '登记合同', has_perm('salary.manage'), '需要维护工资的权限（salary.manage）', st not in ('pending','ignored'), lb || '，先确认在岗', jsonb_build_array(people_arg('p_id', 'uuid', false, '改已有的一份填它的编号，新登记的不填'), idp, people_arg('p_fields', 'jsonb', true, 'party 签约单位、kind 类型（劳动合同、劳务合同、聘用合同、实习协议、其他）、no 编号、start_on、end_on；文件只能在网页上传')))
       || people_act('set_rank', '认定级别'$x$);
 

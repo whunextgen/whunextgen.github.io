@@ -53,7 +53,7 @@ const str = (x: unknown) => (x == null ? '' : String(x)), nul = (x: string | und
 const PART_FIELDS: Record<FillPart, (v: V) => Field[]> = {
   school: (v) => [{ name: 'org', label: t('所在单位（学校或公司）'), value: str(v.org), required: false }, { name: 'dept', label: t('院系'), value: str(v.dept), required: false },
     { name: 'role', label: t('学校身份'), options: ROLES, value: str(v.role), required: false }, { name: 'mentor', label: t('导师'), value: str(v.mentor), required: false }, { name: 'co_mentor', label: t('小导师'), value: str(v.co_mentor), required: false },
-    { name: 'major', label: t('专业（在读的填）'), value: str(v.major), required: false }, { name: 'enroll_on', label: t('入学年月（在读的填）'), type: 'month', value: ym(str(v.enroll_on)), required: false }, { name: 'grad_on', label: t('预计毕业（在读的填）'), type: 'month', value: ym(str(v.grad_on)), required: false }],
+    { name: 'major', label: t('专业（在读的填）'), value: str(v.major), required: false }, { name: 'enroll_year', label: t('入学年份（在读的填）'), type: 'number', value: str(v.enroll_year), required: false }, { name: 'grad_on', label: t('预计毕业（在读的填）'), type: 'month', value: ym(str(v.grad_on)), required: false }],
   mode: (v) => [{ name: 'mode', label: t('线下还是线上'), options: MODES, value: str(v.mode), required: false }, { name: 'load', label: t('全职还是兼职'), options: LOADS, value: str(v.load), required: false },
     { name: 'city', label: t('常驻城市'), value: str(v.city), required: false }],
   term: (v) => [{ name: 'roster', label: t('编内还是非编'), options: ROSTER, value: str(v.roster), required: false },
@@ -79,12 +79,12 @@ export const fixAct = (p: Who, s: Span): ListAct => {
 };
 
 // ---------- 教育经历、合同 ----------
-export const eduAct = (p: Who, e?: Edu): ListAct => ({ title: e ? t('改{0}的教育经历', { 0: p.name }) : t('给{0}记一段教育经历', { 0: p.name }), submitLabel: t('保存'), hint: t('只记已经毕业的，学历取最高的一段。在读的填在「年级」里，毕业后换学校身份时自动记一段。'),
+export const eduAct = (p: Who, e?: Edu): ListAct => ({ title: e ? t('改{0}的教育经历', { 0: p.name }) : t('给{0}记一段教育经历', { 0: p.name }), submitLabel: t('保存'), hint: t('只记已经毕业的，学历取最高的一段。在读的填在「入学年份」里，毕业后换学校身份时自动记一段。'),
   fields: [{ name: 'degree', label: t('学位'), options: DEGREES, value: e?.degree ?? 'bachelor' }, { name: 'school', label: t('学校'), value: str(e?.school), required: false }, { name: 'dept', label: t('院系'), value: str(e?.dept), required: false }, { name: 'major', label: t('专业'), value: str(e?.major), required: false },
-    { name: 'enroll_on', label: t('入学年月'), type: 'month', value: ym(e?.enroll_on), required: false }, { name: 'grad_on', label: t('毕业年月'), type: 'month', value: ym(e?.grad_on), required: false }, ...(e ? [{ name: 'remove', label: t('删掉这一段'), type: 'check' as const, value: 'false', required: false }] : [])],
+    { name: 'enroll_year', label: t('入学年份'), type: 'number', value: str(e?.enroll_year), required: false }, { name: 'grad_on', label: t('毕业年月'), type: 'month', value: ym(e?.grad_on), required: false }, ...(e ? [{ name: 'remove', label: t('删掉这一段'), type: 'check' as const, value: 'false', required: false }] : [])],
   run: async (v) => {
     if (e && v.remove === 'true') await rpc('person_education_remove', { id: e.id, note: null });
-    else await rpc('person_education_save', { id: e?.id ?? null, person: p.id, fields: { degree: v.degree, school: nul(v.school), dept: nul(v.dept), major: nul(v.major), enroll_on: nul(v.enroll_on), grad_on: nul(v.grad_on) } });
+    else await rpc('person_education_save', { id: e?.id ?? null, person: p.id, fields: { degree: v.degree, school: nul(v.school), dept: nul(v.dept), major: nul(v.major), enroll_year: nul(v.enroll_year), grad_on: nul(v.grad_on) } });
     notify.ok(t('已保存'));
   } });
 export const contractAct = (p: Who, c?: Contract): ListAct => ({ title: c ? t('改{0}的合同', { 0: p.name }) : t('登记{0}的合同', { 0: p.name }), submitLabel: t('保存'), hint: c ? undefined : t('一份合同登记一次，续签的另登记一份。文件登记后再传。'),
