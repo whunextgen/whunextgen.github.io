@@ -13,7 +13,7 @@ interface Month { month: string; status: 'draft' | 'submitted' | 'approved' | 'c
   can_submit: boolean; can_director_decide: boolean; can_confirm_pay: boolean }
 interface Bonus { id: string; reason: string; amount: string }
 interface Line { id: string; month: string; person_id: string; person_name: string; grade_label: string | null; base: string; amount: string; adjust_note: string | null; campus: 'in' | 'out' | null; campus_due?: 'in' | 'out' | null; status: string; legacy: boolean; mine: boolean; charge_line_id?: string | null; charge_label?: string | null; bonus_total?: string; bonuses?: Bonus[] }
-interface P { id: string; name: string; kind: string | null; status: string; pay_grade_id: string | null; grade_label: string | null; base: string | null; way: string; way_label: string; hint: string | null }
+interface P { id: string; name: string; kind: string | null; status: string; pay_grade_id: string | null; grade_label: string | null; base: string | null; way: string; way_label: string }
 type Act = { title: string; hint?: string; fields: Field[]; submit?: string; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> };
 
 const TRACK: [string, string][] = [['admin', t('行政')], ['research', t('研究')], ['professor', t('教授')]];
@@ -129,8 +129,8 @@ function Manage({ me }: { me: Me }) {
           {edit && cur.status === 'draft' && <p className="hint">{t('编好后点「提交确认」：工资表转为待中心负责人确认，此后不能再改；中心负责人确认后，财务岗再点「支出确认」才计入支出。')}</p>}
           {/* 中心负责人的「确认」「退回」只看 can_director_decide（salary.confirm，服务端算），不挂在编表权限 salary.manage 上 */}
           {(edit || cur.can_director_decide) && <div className="acts">
-            {draft && <button className="sm" disabled={addable.length === 0} onClick={() => setAct({ title: t('列入 {0} 工资表', { 0: ym(cur.month) }), hint: t('可一次勾选多人。基本工资由级别带出，发放办法不是「基本工资」的记 0；奖金在列入后逐项加。没有基本工资又没有奖金的，提交前须填大于 0 的实发和原因。名字后面写了提示的，照样可以列入。'), fields: [
-              { name: 'people', label: t('人员'), type: 'multi', options: addable.map((p) => [p.id, t('{name}（{grade_label}）', { name: p.name, grade_label: p.hint ?? t(p.way_label) })]) }],
+            {draft && <button className="sm" disabled={addable.length === 0} onClick={() => setAct({ title: t('列入 {0} 工资表', { 0: ym(cur.month) }), hint: t('可一次勾选多人。基本工资由级别带出，发放办法不是「基本工资」的记 0；奖金在列入后逐项加。没有基本工资又没有奖金的，提交前须填大于 0 的实发和原因。'), fields: [
+              { name: 'people', label: t('人员'), type: 'multi', options: addable.map((p) => [p.id, t('{name}（{grade_label}）', { name: p.name, grade_label: [p.grade_label && t(p.grade_label), t(p.way_label)].filter(Boolean).join(' · ') })]) }],
               run: async (v) => { const ids = v.people.split(',').filter(Boolean); if (ids.length === 0) throw new Error(t('请至少勾选一人'));
                 try { for (const id of ids) await rpc('add_salary_line', { month: cur.month, person: id, campus: null }); } finally { reload(); } } })}>{t('加人')}</button>}
             {draft && <button className="sm ghost" disabled={lines.length === 0 || lineOpts.length === 0} onClick={() => setAct({ title: t('全部计入劳务行'), submit: t('全部计入'),
@@ -189,7 +189,7 @@ function Manage({ me }: { me: Me }) {
       <p className="hint">{t('基本工资由级别带出，级别由中心负责人改；发放办法不是「基本工资」的记 0。')}{unset.length > 0 && <> {t('{0} 位未定', { 0: unset.length })}</>}</p>
       {people.length === 0 ? <Empty>{t('没有在岗或非编的人员档案。')}</Empty> : <div className="scroll"><table>
         <thead><tr><th>{t('姓名')}</th><th>{t('级别')}</th><th>{t('发放办法')}</th><th className="num">{t('每月基本工资')}</th>{draft && cur && <th>{t('{0} 工资表', { 0: ym(cur.month) })}</th>}{edit && <th></th>}</tr></thead>
-        <tbody>{people.map((p) => <tr key={p.id}><td>{p.name}</td><td>{p.grade_label ? t(p.grade_label) : '—'}</td><td>{t(p.way_label)}{p.hint && <span className="hint"> {p.hint}</span>}</td><td className="num">{p.base == null ? '—' : money(p.base)}</td>
+        <tbody>{people.map((p) => <tr key={p.id}><td>{p.name}</td><td>{p.grade_label ? t(p.grade_label) : '—'}</td><td>{t(p.way_label)}</td><td className="num">{p.base == null ? '—' : money(p.base)}</td>
           {draft && <td className="sub2">{inSheet.has(p.id) ? t('已列入') : ''}</td>}
           {edit && <td><button className="sm ghost" onClick={() => setAct(personWayAct(p))}>{t('修改')}</button></td>}</tr>)}</tbody>
       </table></div>}

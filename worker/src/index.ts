@@ -324,7 +324,6 @@ export const RPC: Record<string, [string, string][]> = {
   person_contract_save: [['id', 'uuid'], ['person', 'uuid'], ['fields', 'jsonb']],
   person_contract_remove: [['id', 'uuid'], ['note', 'text']],
   person_pay_set: [['people', 'uuid[]'], ['way', 'text']],
-  pay_rule_set: [['mentor', 'text']],
   unit_adjust: [['unit', 'uuid'], ['owner', 'uuid'], ['topic', 'uuid']],
   link_person: [['person', 'uuid'], ['user', 'uuid']],
   ignore_person: [['person', 'uuid'], ['note', 'text']],

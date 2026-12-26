@@ -35,7 +35,7 @@ export interface Asset { name: string; unit: string | null; qty: string | number
 export interface Edu { id: string; school: string | null; dept: string | null; major: string | null; degree: string; degree_label: string; enroll_year: number | null; grad_on: string | null }
 export interface Contract { id: string; party: string | null; kind: string | null; no: string | null; start_on: string | null; end_on: string | null; file: string | null; edit: boolean }
 // 合同和发放办法单独读（person_private）：只有中心负责人、财务岗和本人看得到
-export interface Private { scope: Scope; edit: boolean; way: string; base: string | number | null; hint: string | null; contracts: Contract[] }
+export interface Private { scope: Scope; edit: boolean; way: string; base: string | number | null; contracts: Contract[] }
 export interface PersonCard { scope: Scope; note: string | null; mine: boolean;
   person: (Omit<PersonRow, keyof Now | 'units' | 'unassigned' | 'leaving' | 'created_at' | 'missing'> & Pick<Now, 'mentor'> & { name_en: string | null; edu: string | null; account: string; note: string | null; ignore_note: string | null; term_late: number | null; candidate_id: string | null }) | null;
   units: InUnit[]; wish_unit: string | null; report_to?: ReportTo | null; unassigned: boolean; now: Now; degree: string | null; education: Edu[]; missing: string[] | null; assets: Asset[] | null;

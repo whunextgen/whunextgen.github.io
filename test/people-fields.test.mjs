@@ -38,12 +38,11 @@ const before = await past(), levels = await q('select id, rank from person order
 
 // ---------- 迁移 ----------
 await db.exec(text(NEW));
-const snap = async () => [await q('select person_id, way, note from person_pay order by person_id'), await q('select person_id, no, start_on, end_on from person_contract'), await q('select mentor, co_mentor from person_school order by id'), await q('select count(*) from rbac_fn')];
+const snap = async () => [await q('select person_id, way from person_pay order by person_id'), await q('select person_id, no, start_on, end_on from person_contract'), await q('select mentor, co_mentor from person_school order by id'), await q('select count(*) from rbac_fn')];
 const first = await snap(); await db.exec(text(NEW)); eq(await snap(), first, '重跑结果一样');
 eq(before[0].length, 4); eq(await past(), before, '历史工资表、已确认的 12 月工资表一分不改'); eq(await q('select id, rank from person order by id'), levels, '级别一个不动');
-const pay = async (p) => one('select way, note from person_pay where person_id = $1', [P[p]]);
+const pay = async (p) => one('select way from person_pay where person_id = $1', [P[p]]);
 eq([(await pay('stu')).way, (await pay('ra')).way, (await pay('none')).way, await pay('free')], ['base', 'base', 'none', undefined]);
-eq([(await pay('odd')).note, (await pay('adm')).note, (await pay('stu')).note], ['原来按「研究 八级」发，现在的级别是 Intern（RI），请核对', '原来按「行政 八级」发，现在的级别是 Intern（RI），请核对', null], '对不上的只写一句，不替人决定');
 eq((await one('select active from pay_grade where id = $1', [G0])).active, false, '研究 00 改记「不发」');
 eq(await one('select mentor, co_mentor from person_school where person_id = $1', [P.stu]), { mentor: '虚构导师', co_mentor: '虚构小导师' }); eq((await one('select mentor from person where id = $1', [P.stu])).mentor, '虚构导师');
 let c = await call(D, 'person_card', P.stu); eq([c.now.co_mentor, c.now.enroll_year, c.person.edu, c.degree], ['虚构小导师', null, '虚构旧学历', null], '不从加入日期推入学年份；旧学历留着');
@@ -63,15 +62,14 @@ const todo = async (p) => (await one("select count(*)::int n from my_todo_all wh
 ok(await todo('adm') > 0, '级别变了，提醒核对基本工资');
 
 // ---------- 发放办法 ----------
-const base = async (p) => { const x = (await as(FIN, 'select base, way, hint from api.salary_people where id = $1', [P[p]]))[0]; return [x.base == null ? null : Number(x.base), x.way, x.hint]; };
-await call(FIN, 'person_pay_set', [P.adm], 'base'); eq(await base('adm'), [3500, 'base', null]); eq(await todo('adm'), 0, '定过即核对');
-eq(await base('stu'), [900, 'base', null]); await call(FIN, 'pay_rule_set', '虚构别的导师'); eq((await base('stu'))[2], '不是全职的虚构别的导师学生，也不是行政');
-await call(FIN, 'pay_rule_set', '虚构导师'); eq((await base('stu'))[2], null);
-ok(/^原来按.*；不是全职的虚构导师学生/.test((await base('odd'))[2])); eq((await base('free')).slice(0, 2), [null, 'undecided']); ok(/还没有定/.test((await base('free'))[2]));
+const base = async (p) => { const x = (await as(FIN, 'select base, way from api.salary_people where id = $1', [P[p]]))[0]; return [x.base == null ? null : Number(x.base), x.way]; };
+await call(FIN, 'person_pay_set', [P.adm], 'base'); eq(await base('adm'), [3500, 'base']); eq(await todo('adm'), 0, '定过即核对');
+eq(await base('stu'), [900, 'base']);
+eq(await base('odd'), [900, 'base'], '和级别对不上的按现在的级别'); eq(await base('free'), [null, 'undecided']); ok(!('hint' in (await as(FIN, 'select * from api.salary_people limit 1'))[0]), '工资不写提示');
 const setGrade = (p, g) => as(FIN, 'select set_person_grade($1,$2)', [P[p], g]);
 await no(/跟着级别走/, () => setGrade('free', G7)); await setGrade('free', G9); eq((await base('free')).slice(0, 2), [900, 'base']);
 await setGrade('free', G0); eq((await base('free')).slice(0, 2), [null, 'none']); await setGrade('free', null); eq((await base('free'))[1], 'undecided');
-await call(FIN, 'person_pay_set', [P.ra], 'ra'); ok(/RA 算法还没有定/.test((await base('ra'))[2]));
+await call(FIN, 'person_pay_set', [P.ra], 'ra'); eq(await base('ra'), [null, 'ra']);
 await no(/发放办法只能是/, () => call(FIN, 'person_pay_set', [P.ra], 'xx')); await no(/权限/, () => call(HR, 'person_pay_set', [P.ra], 'base'));
 await as(FIN, "select open_salary_month('2027-01-01', false)");
 for (const p of ['stu', 'ra', 'odd', 'adm', 'free']) await as(FIN, "select add_salary_line('2027-01-01', $1, $2)", [P[p], p === 'stu' ? 'out' : 'in']);   // 有提示也不拦
@@ -107,7 +105,7 @@ const k = await deal(FIN, null, P.stu, { party: '虚构学院', kind: '劳动合
 await no(/合同至少填一项/, () => deal(FIN, null, P.stu, {})); await no(/合同类型只能是/, () => deal(FIN, null, P.stu, { kind: '虚构' })); await no(/不能早于/, () => deal(FIN, k, null, { end_on: '2026-01-01' })); await no(/权限/, () => deal(HR, null, P.stu, { no: 'x' }));
 await doc(FIN, k, { filename: '虚构.pdf', sealed: '密文' }); await no(/权限/, () => doc(HR, k, { filename: 'a.pdf', sealed: 'x' }));
 for (const u of [D, FIN, M]) eq([(await doc(u, k)).sealed, (await call(u, 'person_private', P.stu)).contracts.length], ['密文', 2]);
-const own = await call(M, 'person_private', null); eq([own.scope, own.edit, own.hint], ['self', false, null]);
+const own = await call(M, 'person_private', null); eq([own.scope, own.edit, 'hint' in own], ['self', false, false]);
 for (const u of [HR, X]) { await no(/没有这份合同文件/, () => doc(u, k)); eq(Object.keys(await call(u, 'person_private', P.stu)).sort(), ['note', 'scope'], '看不到的只说没有权限'); }
 eq((await one("select count(*)::int n from hr_event where object_kind = 'contract' and object_id = $1 and action = 'download'", [k])).n, 3, '取一次记一笔');
 for (const u of [D, FIN, HR]) ok(!/XG-虚构|sealed|虚构\.pdf|"base"|"way"/.test(JSON.stringify([await call(u, 'person_card', P.stu), await call(u, 'people_list', { status: 'all' })])), '人员卡和名单里没有合同和金额');

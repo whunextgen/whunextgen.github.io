@@ -158,8 +158,8 @@ function Contracts({ who, units, setAct, act }: { who: { id: string; name: strin
     <Group>
       {d.contracts.map((c) => <NavRow key={c.id} title={[c.kind && t(c.kind), c.party].filter(Boolean).join(' · ') || c.no || t('合同')} sub={[c.no, (c.start_on || c.end_on) && during(c), c.file ? t('有文件') : t('没有文件')].filter(Boolean).join(' · ')} onClick={c.edit || c.file ? () => setAt(c) : undefined} />)}
       {rows && (d.edit ? <button type="button" aria-haspopup="dialog" aria-label={t('改{0}的{1}', { 0: who.name, 1: t('发放办法') })} onClick={(e) => setOpen({ edit: EDITS.pay, people: [{ id: who.id, name: who.name, units, v: { way: d.way } }], at: e.currentTarget })} className="flex min-h-12 w-full items-center gap-3 border-b border-[var(--zz-sep)] px-3.5 py-2 text-left last:border-b-0 hover:bg-[var(--zz-fill)]">
-        <span className="min-w-0 flex-1">{t('发放办法')}{d.hint && <span className="block text-small text-muted-foreground">{d.hint}</span>}</span><span className="text-sub text-muted-foreground">{way}</span><ChevronRight aria-hidden className="size-4 shrink-0 text-[var(--zz-label-3)]" /></button>
-        : <NavRow title={t('发放办法')} sub={d.hint} value={way} />)}
+        <span className="min-w-0 flex-1">{t('发放办法')}</span><span className="text-sub text-muted-foreground">{way}</span><ChevronRight aria-hidden className="size-4 shrink-0 text-[var(--zz-label-3)]" /></button>
+        : <NavRow title={t('发放办法')} value={way} />)}
       {d.base != null && <NavRow title={t('每月基本工资')} value={money(d.base)} />}
     </Group>
     <p className="mt-2 px-1 text-small text-muted-foreground">{t('只有中心负责人、财务岗和本人看得到。')}</p>

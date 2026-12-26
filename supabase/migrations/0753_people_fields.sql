@@ -187,7 +187,7 @@ create trigger graduated after insert on person_school for each row execute func
 -- ---------- 四、发放办法、基本工资 ----------
 create table if not exists person_pay (
   person_id uuid primary key references person(id) on delete cascade, way text not null default 'undecided' check (way in ('base','ra','none','undecided')),
-  note text, note_rank text, updated_by uuid references app_user(id), updated_at timestamptz not null default now());
+  updated_by uuid references app_user(id), updated_at timestamptz not null default now());
 create or replace function pay_way_label(p text) returns text language sql immutable as $$ select case p when 'base' then '基本工资' when 'ra' then 'RA 算法' when 'none' then '不发' when 'undecided' then '未定' end $$;
 create or replace function grade_rank(p_track text, p_grade text) returns text language sql immutable as $$
   select case p_track when 'research' then case btrim(p_grade) when '九级' then 'intern' when '八级' then 'assistant' when '七级' then 'researcher' when '六级' then 'rising_star' when '五级' then 'pi' when '四级' then 'director' end
@@ -196,13 +196,6 @@ create or replace function grade_rank(p_track text, p_grade text) returns text l
 create or replace function pay_of(p_person uuid) returns table (way text, grade_id uuid, base numeric) language sql stable security definer set search_path = public as $$
   select coalesce(y.way, 'undecided'), g.id, g.base from person p left join person_pay y on y.person_id = p.id
     left join pay_grade g on y.way = 'base' and g.active and grade_rank(g.track, g.grade) = p.rank where p.id = p_person $$;
--- 编工资表时的提示，只提示不拦。基本工资给谁：全职的学生（写了 pay_base_mentor 的，还要是这位老师的）和行政
-create or replace function pay_hint(p_person uuid) returns text language sql stable security definer set search_path = public as $$
-  select case y.way when 'ra' then 'RA 算法还没有定，基本工资记 0' when 'undecided' then '发放办法还没有定，基本工资记 0'
-    when 'base' then nullif(concat_ws('；', case when n.note_rank = p.rank then n.note end, case when y.grade_id is null then '这一级还没有填基本工资，记 0' end,
-      case when not rank_admin(p.rank) and not coalesce(a.load = 'full' and a.role in ('phd','master','undergrad') and (m.who is null or btrim(a.mentor) = m.who), false) then format('不是全职的%s学生，也不是行政', coalesce(m.who, '')) end), '') end
-  from person p cross join lateral pay_of(p.id) y cross join lateral person_at(p.id, app_today()) a left join person_pay n on n.person_id = p.id
-    cross join (select nullif(btrim((select value #>> '{}' from path_param where key = 'pay_base_mentor')), '') as who) m where p.id = p_person $$;
 create or replace function person_pay_set(p_people uuid[], p_way text) returns int language plpgsql security definer set search_path = public as $$
 declare n int;
 begin
@@ -211,17 +204,10 @@ begin
   if coalesce(cardinality(p_people), 0) = 0 then raise exception '请选择人员'; end if;
   if exists (select 1 from unnest(p_people) x where not exists (select 1 from person where id = x)) then raise exception '没有这份人员档案'; end if;
   insert into person_pay(person_id, way, updated_by) select distinct x, p_way, app_uid() from unnest(p_people) x
-    on conflict (person_id) do update set way = excluded.way, note = null, note_rank = null, updated_by = excluded.updated_by, updated_at = now();
+    on conflict (person_id) do update set way = excluded.way, updated_by = excluded.updated_by, updated_at = now();
   get diagnostics n = row_count;
   update rank_change set pay_checked_at = now(), pay_checked_by = app_uid() where person_id = any(p_people) and pay_checked_at is null;
   return n;
-end $$;
--- 基本工资只给哪位老师的学生：空是不限
-create or replace function pay_rule_set(p_mentor text default null) returns void language plpgsql security definer set search_path = public as $$
-begin
-  perform need_perm('salary.manage');
-  if nullif(btrim(p_mentor), '') is null then delete from path_param where key = 'pay_base_mentor'; return; end if;
-  insert into path_param(key, value) values ('pay_base_mentor', to_jsonb(btrim(p_mentor))) on conflict (key) do update set value = excluded.value;
 end $$;
 -- 旧的动作照收：给的是这个人级别对应的那一行，就是「基本工资」；0 元的是「不发」；空是「未定」。和级别对不上的不收
 create or replace function set_person_grade(p_person uuid, p_grade uuid) returns void language plpgsql security definer set search_path = public as $$
@@ -254,7 +240,7 @@ create or replace view api.pay_grade as
     u.name as updated_by_name, g.updated_at, grade_rank(g.track, g.grade) as rank, rank_label(grade_rank(g.track, g.grade)) as rank_label
   from pay_grade g left join app_user u on u.id = g.updated_by where has_perm('salary.read');
 create or replace view api.salary_people as
-  select p.id, p.name, p.kind, p.status, y.grade_id as pay_grade_id, rank_label(p.rank) as grade_label, y.base::numeric(12,2) as base, p.rank, y.way, pay_way_label(y.way) as way_label, pay_hint(p.id) as hint
+  select p.id, p.name, p.kind, p.status, y.grade_id as pay_grade_id, rank_label(p.rank) as grade_label, y.base::numeric(12,2) as base, p.rank, y.way, pay_way_label(y.way) as way_label
   from person p cross join lateral pay_of(p.id) y where p.status in ('active','offroll') and has_perm('salary.read');
 
 -- ---------- 五、合同 ----------
@@ -322,7 +308,7 @@ begin
   if p_id is null then select * into p from person where user_id = app_uid(); else select * into p from person where id = p_id; end if;
   if p.id is null or not pay_sees(p.id) then return jsonb_build_object('scope', 'none', 'note', '合同和工资只有中心负责人、财务岗和本人看得到'); end if;
   select * into y from pay_of(p.id);
-  return jsonb_build_object('scope', case when has_perm('salary.read') then 'all' else 'self' end, 'edit', ed, 'way', y.way, 'base', y.base, 'hint', case when has_perm('salary.read') then pay_hint(p.id) end,
+  return jsonb_build_object('scope', case when has_perm('salary.read') then 'all' else 'self' end, 'edit', ed, 'way', y.way, 'base', y.base,
     'contracts', coalesce((select jsonb_agg(z.j order by z.d desc nulls last, z.j ->> 'id') from (
       select c.start_on as d, jsonb_build_object('id', c.id, 'party', c.party, 'kind', c.kind, 'no', c.no, 'start_on', c.start_on, 'end_on', c.end_on, 'file', x.filename, 'edit', ed) as j from person_contract c left join person_contract_doc x on x.contract_id = c.id where c.person_id = p.id and c.voided_at is null
       union all select (r.data ->> 'start_on')::date, jsonb_build_object('id', f.id, 'party', null, 'kind', '入职合同', 'no', null, 'start_on', r.data ->> 'start_on', 'end_on', r.data ->> 'end_on', 'file', f.filename, 'edit', false)
@@ -356,7 +342,7 @@ select pg_temp.fn_sub('person_register(jsonb)', $x$'role', f ->> 'role', 'mentor
 select pg_temp.fn_sub('person_edit_one(uuid,text,jsonb,jsonb,boolean,date,text)', $x$"mentor":"导师","mode"$x$, $x$"mentor":"导师","co_mentor":"小导师","major":"专业","enroll_year":"入学年份","grad_on":"预计毕业","mode"$x$);
 select pg_temp.fn_sub('person_edit_one(uuid,text,jsonb,jsonb,boolean,date,text)', $x$  if p_part = 'record' then$x$, $x$  if p_part = 'pay' then
     select y.way into b from pay_of(p_person) y; c := p_to ->> 'way';
-    if b = c and exists (select 1 from person_pay where person_id = p_person and note is null) then return false; end if;
+    if b = c and exists (select 1 from person_pay where person_id = p_person) then return false; end if;
     if p_was ? 'way' and b <> c and coalesce(p_was ->> 'way', 'undecided') <> b then raise exception '发放办法刚被别人改成「%」，没有保存。请关掉重新打开，看过再改', pay_way_label(b); end if;
     perform person_pay_set(array[p_person], c); return true;
   end if;
@@ -396,14 +382,12 @@ do $$ declare n1 int := 0; n2 int; n3 int; n4 int; begin
   perform set_config('app.span_sync', '1', true);
   update person set mentor = mentor_split(jsonb_build_object('mentor', mentor)) ->> 'mentor' where mentor_split(jsonb_build_object('mentor', mentor)) ->> 'co_mentor' is not null;
   perform set_config('app.span_sync', '', true);
-  -- 原来定过的：有基本工资的是「基本工资」，0 元的（研究 00）是「不发」；和级别对不上的，级别不动，记一句给编工资表的人看。停用的不算
-  insert into person_pay(person_id, way, note, note_rank)
-    select p.id, case when not g.active then 'undecided' when g.base = 0 then 'none' else 'base' end,
-      case when g.active and g.base > 0 and grade_rank(g.track, g.grade) is distinct from p.rank then format('原来按「%s」发，现在的级别是 %s，请核对', pay_grade_label(g), rank_label(p.rank)) end,
-      case when g.active and g.base > 0 and grade_rank(g.track, g.grade) is distinct from p.rank then p.rank end
+  -- 原来定过的：有基本工资的是「基本工资」，0 元的（研究 00）是「不发」；和级别对不上的，级别不动，按级别发。停用的不算
+  insert into person_pay(person_id, way)
+    select p.id, case when not g.active then 'undecided' when g.base = 0 then 'none' else 'base' end
     from person p join pay_grade g on g.id = p.pay_grade_id;
   get diagnostics n2 = row_count;
-  select count(*) into n3 from person_pay where note is not null;
+  select count(*) into n3 from person p join pay_grade g on g.id = p.pay_grade_id where g.active and g.base > 0 and grade_rank(g.track, g.grade) is distinct from p.rank;
   update pay_grade set active = false, updated_at = now() where track = 'research' and btrim(grade) = '00' and base = 0 and active;
   -- 聘期里带的合同编号，一个编号一份合同
   insert into person_contract(person_id, no, start_on, end_on)
@@ -412,11 +396,11 @@ do $$ declare n1 int := 0; n2 int; n3 int; n4 int; begin
   raise notice '0753：拆开小导师 % 段；发放办法 % 人，其中和级别对不上 % 人；合同编号搬出 % 份', n1, n2, n3, n4;
 end $$;
 
-insert into rbac_fn (fn, perm) values ('person_education_save', 'people.manage'), ('person_education_remove', 'people.manage'), ('person_pay_set', 'salary.manage'), ('pay_rule_set', 'salary.manage'), ('person_contract_save', 'salary.manage'), ('person_contract_remove', 'salary.manage') on conflict do nothing;
+insert into rbac_fn (fn, perm) values ('person_education_save', 'people.manage'), ('person_education_remove', 'people.manage'), ('person_pay_set', 'salary.manage'), ('person_contract_save', 'salary.manage'), ('person_contract_remove', 'salary.manage') on conflict do nothing;
 do $$ declare r text; f text; begin
   foreach f in array array['person_school_put(uuid,date,jsonb)','person_school_more(uuid,date)','person_degree(uuid)','trg_person_graduated()'] loop
     execute 'revoke all on function ' || f || ' from public';
     foreach r in array array['anon','authenticated','app_api'] loop if exists (select 1 from pg_roles where rolname = r) then execute format('revoke all on function %s from %I', f, r); end if; end loop;
   end loop; end $$;
-select expose('person_education_save(uuid,uuid,jsonb)', 'person_education_remove(uuid,text)', 'person_pay_set(uuid[],text)', 'pay_rule_set(text)', 'person_contract_save(uuid,uuid,jsonb)', 'person_contract_remove(uuid,text)', 'person_contract_doc_io(uuid,jsonb)', 'person_private(uuid)',
-  'pay_of(uuid)', 'pay_hint(uuid)', 'pay_sees(uuid)');   -- 后三个在视图里用到
+select expose('person_education_save(uuid,uuid,jsonb)', 'person_education_remove(uuid,text)', 'person_pay_set(uuid[],text)', 'person_contract_save(uuid,uuid,jsonb)', 'person_contract_remove(uuid,text)', 'person_contract_doc_io(uuid,jsonb)', 'person_private(uuid)',
+  'pay_of(uuid)', 'pay_sees(uuid)');   -- 后两个在视图里用到
