@@ -1,0 +1,2 @@
+BEGIN;
+select 1;
