@@ -53,6 +53,12 @@ export async function hrPrivate(req:Request,uid:string|null,run:Run,secret?:stri
   }
   if(url.pathname==='/api/hr/contracts'&&req.method==='GET')return reply(await q("select hr_private_contract('list',$1::uuid,null,'{}') result",[pid]));
   if(url.pathname==='/api/hr/contract-download'&&req.method==='GET'){const r=await q("select hr_private_contract('download',null,$1::uuid,'{}') result",[url.searchParams.get('id')]);return reply({filename:r.filename,mime:r.mime,base64:(await unseal(r.sealed)).base64});}
+  // 个人页上的合同（0753）：GET 取文件，POST 存文件；谁能看能存由库里判断，取一次记一笔
+  if(url.pathname==='/api/hr/person-contract'){
+   if(req.method==='GET'){const r=await q('select person_contract_doc_io($1::uuid,null) result',[url.searchParams.get('id')]);return reply({filename:r.filename,mime:r.mime,base64:(await unseal(r.sealed)).base64});}
+   const bytes=decode(String(b.base64||''));if(!bytes.length||bytes.length>8388608||new TextDecoder().decode(bytes.subarray(0,5))!=='%PDF-'||! /\.pdf$/i.test(String(b.filename||'')))throw Error('只接受 8MB 以内的 PDF');
+   return reply(await q('select person_contract_doc_io($1::uuid,$2::text::jsonb) result',[b.id,JSON.stringify({filename:String(b.filename).replace(/[\r\n/\\]/g,'_').slice(0,160),sealed:await seal({base64:encode(bytes)})})]));
+  }
   if(url.pathname==='/api/hr/onboarding-material'){
    const id=req.method==='GET'?url.searchParams.get('id'):b.id;
    const kind=req.method==='GET'?url.searchParams.get('kind'):b.kind;

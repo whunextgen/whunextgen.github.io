@@ -5,4 +5,4 @@ export interface PathTask { person_id: string; person_name: string; mine: boolea
   verify: string; verify_label: string; edition: number; status: 'done' | 'open' | 'waiting'; progress: string | null; done_on: string | null; note: string | null;
   confirmed_by_name: string | null; can_confirm: boolean }
 export interface RankChange { id: string; person_id: string; person_name: string; from_label: string; to_label: string; basis: string; decided_by_name: string | null; decided_at: string }
-type Rank = 'intern' | 'assistant' | 'researcher' | 'rising_star' | 'pi' | 'director';
+type Rank = 'intern' | 'assistant' | 'researcher' | 'rising_star' | 'pi' | 'director' | 'admin_10' | 'admin_9' | 'admin_8' | 'admin_7' | 'admin_6';

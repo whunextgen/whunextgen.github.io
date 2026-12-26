@@ -2,11 +2,11 @@
 // 概况一行一样，能改的行点一下就地改（edit.tsx，和名单里点格子是同一张单子）；「登记变动」里只有离开、长期不在岗这些状态的事。概况上面是现在，下面「经过」按时间列出每一段（Spans）；手机上「经过」单独一页。
 // 本人打开自己的（/people/me）看到的是同一页，只是能办的事不同；个人资料表（/people/<编号>/form）是单独一页。
 // 看不到这个人、但手上有他的交接或评价要办的，只显示自己要办的那几件。
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronRight, CircleCheck, Circle as CircleOpen } from 'lucide-react';
 import { cn } from 'cn';
 import { rpc, type Me } from '../../api';
-import { can as has, day } from '../../ui';
+import { can as has, day, money } from '../../ui';
 import { t } from '../../i18n';
 import { unitHref } from '../../unitBasics';
 import { useToolbar } from '@/app/Toolbar';
@@ -16,16 +16,16 @@ import { PersonalForm } from '../../pages/hr/PersonalForm';
 import { Onboarding } from '../../pages/hr/Onboarding';
 import { Loading, notify } from '../kit';
 import { Group, GroupRow, Note } from '../group';
-import { ActHost, Primary, type ListAct } from '../list';
+import { ActHost, DetailSheet, NavRow, Primary, type ListAct } from '../list';
 import { Blank, Btn, MenuButton, PageScope, PaneHead, SectionHead, SplitView, type MenuAct, type PageInfo, type PaneItem } from '../split';
 import { AssessPane } from './AssessPane';
 import { LeavePane, MyShare } from './LeavePane';
-import { askLeaveAct, awayAct, confirmAct, ignoreAct, joinAct, mergeAct, noShowAct, registerAct, restoreAct, unignoreAct } from './personActs';
+import { askLeaveAct, awayAct, confirmAct, contractAct, dropContractAct, eduAct, openContract, sendContract, ignoreAct, joinAct, mergeAct, noShowAct, registerAct, restoreAct, unignoreAct } from './personActs';
 import { PickUnit, type Pick } from './PickUnit';
 import { EDITS, EditHost, type Open, type Target } from './edit';
 import { Spans } from './Spans';
 import { ALL_PEOPLE } from './reads';
-import { CAMPUS, PersonMark, ROSTER, ROLES, candHref, current, during, nameOf, modeLine, orgLine, personHref, useCan, useRead, useSpans, type Event, type InUnit, type PeopleList, type PersonCard, type Now, type PersonPane, type Span } from './data';
+import { CAMPUS, PAY_WAYS, PersonMark, studies, studyLine, ym, ROSTER, ROLES, candHref, current, during, nameOf, modeLine, orgLine, personHref, useCan, useRead, useSpans, type Event, type InUnit, type PeopleList, type PersonCard, type Contract, type Now, type PersonPane, type Private, type Span } from './data';
 
 const TITLES: Record<PersonPane, string> = { '': t('概况'), spans: t('经过'), units: t('研究单元'), onboarding: t('入职'), assess: t('考核'), leave: t('离开'), events: t('办理记录'), form: t('个人资料') };
 
@@ -80,8 +80,9 @@ export function NativePerson({ me, id, pane: pane0 }: { me: Me; id: string; pane
   const past = spans ? <Spans who={p} rows={spans} edit={can('person_span_fix')} setAct={setAct} head={!mobile} /> : <Loading error={time.error} rows={1} />;
   // 哪几行能改：在岗的人才换学校身份这几样，待入职的从到岗那天起记；已离开的到「经过」里更正
   const post = ['active', 'offroll'].includes(p.status), rec = can('save_person_record'), span = post && !!spans && can('person_school_set');
-  const may = (k: string) => (k === 'rank' ? can('set_rank') : k === 'report' ? me.role === 'director' && post : k === 'left' ? rec && p.status === 'left' : EDITS[k].part === 'record' ? rec : span);
-  const about = <About card={card} status={p} now={n} term={current(spans, 'term')} since={{ school: current(spans, 'school')?.start_on, mode: current(spans, 'mode')?.start_on, term: current(spans, 'term')?.start_on }} past={mobile ? undefined : past} may={may} reload={reload}
+  const may = (k: string) => (k === 'year' && !studies(n) ? false : k === 'rank' ? can('set_rank') : k === 'report' ? me.role === 'director' && post : k === 'left' ? rec && p.status === 'left' : EDITS[k].part === 'record' ? rec : span);
+  const files = <><Education card={card} edit={can('person_education_save')} setAct={setAct} />{(mine || has(me, 'salary.read')) && <Contracts who={p} units={card.units} setAct={setAct} act={act} />}</>;
+  const about = <About card={card} status={p} now={n} term={current(spans, 'term')} since={{ school: current(spans, 'school')?.start_on, mode: current(spans, 'mode')?.start_on, term: current(spans, 'term')?.start_on }} files={files} past={mobile ? undefined : past} may={may} reload={reload}
     more={more} form={mine || has(me, 'hr.manage')} keyId={key} merge={can('link_person')} setAct={setAct} />;
 
   return (
@@ -102,21 +103,21 @@ export function NativePerson({ me, id, pane: pane0 }: { me: Me; id: string; pane
 }
 const back = (key: string, name: string, mobile: boolean) => (mobile ? { label: name, href: personHref(key) } : undefined);
 
-function About({ card, status, now: n, term, since, past, may, reload, more, form, keyId, merge, setAct }: { card: PersonCard; status: NonNullable<PersonCard['person']>; now?: Now; term?: Span; since: Target['since']; past?: React.ReactNode; may: (k: string) => boolean; reload: () => void; more: MenuAct[]; form: boolean; keyId: string; merge: boolean; setAct: (a: ListAct) => void }) {
+function About({ card, status, now: n, term, since, files, past, may, reload, more, form, keyId, merge, setAct }: { card: PersonCard; status: NonNullable<PersonCard['person']>; now?: Now; term?: Span; since: Target['since']; files: React.ReactNode; past?: React.ReactNode; may: (k: string) => boolean; reload: () => void; more: MenuAct[]; form: boolean; keyId: string; merge: boolean; setAct: (a: ListAct) => void }) {
   const p = status, leave = card.leave.find((l) => ['draft', 'pending', 'approved'].includes(l.state));
   const free = useRead<PeopleList>('people_list', ALL_PEOPLE, merge);
   const others = (free.data?.rows ?? []).filter((x) => !x.user_id && x.status !== 'pending');
   const acts = [...(merge ? [{ label: t('并入已有档案'), sub: t('名单里已经登记过这个人'), disabled: !others.length, onClick: () => setAct(mergeAct(p, others)) }] : []), ...more];
-  const [open, setOpen] = useState<Open | null>(null), x = (a: unknown) => (a == null ? '' : String(a)), f = term?.fields ?? {};
+  const [open, setOpen] = useState<Open | null>(null), x = (a: unknown) => (a == null ? '' : String(a));
   const target: Target = { id: p.id, name: p.name, units: card.units, report: card.report_to, since,
-    v: { to: x(card.report_to?.id), rank: x(p.rank), org: x(n?.org), dept: x(n?.dept), role: x(n?.role), mentor: x(n?.mentor), mode: x(n?.mode), city: x(n?.city), load: x(n?.load), roster: x(n?.roster), visiting: x(n?.visiting ?? false), contract_no: x(f.contract_no), end_on: x(term?.end_on).slice(0, 10),
-      name: p.name, no: x(p.no), joined: x(p.joined_on).slice(0, 10), left: x(p.left_on).slice(0, 10), edu: x(p.edu), direction: x(p.direction), note: x(p.note) } };
+    v: { to: x(card.report_to?.id), rank: x(p.rank), org: x(n?.org), dept: x(n?.dept), role: x(n?.role), mentor: x(n?.mentor), co_mentor: x(n?.co_mentor), major: x(n?.major), enroll_year: x(n?.enroll_year), grad_on: ym(n?.grad_on), mode: x(n?.mode), city: x(n?.city), load: x(n?.load), roster: x(n?.roster), visiting: x(n?.visiting ?? false), end_on: x(term?.end_on).slice(0, 10),
+      name: p.name, no: x(p.no), joined: x(p.joined_on).slice(0, 10), left: x(p.left_on).slice(0, 10), direction: x(p.direction), note: x(p.note) } };
   const rows: [string, string, React.ReactNode][] = [
     ['', t('状态'), (p.status !== 'active' || p.away_since || leave) && <><PersonMark p={{ ...p, leaving: leave ? { state: leave.state, label: leave.label, on: leave.on } : null }} />{p.away_since && !leave && p.status !== 'left' && <span className="ml-2 text-muted-foreground">{t('{0} 起', { 0: day(p.away_since) })}</span>}</>],
-    ['name', t('姓名'), may('name') && p.name], ['rank', t('级别'), p.rank_label], ['role', t('学校身份'), nameOf(ROLES, n?.role)], ['org', t('单位'), [orgLine(n) || (p.status === 'left' && p.school), nameOf(CAMPUS, n?.campus)].filter(Boolean).join(' · ')], ['mentor', t('导师'), n?.mentor],
+    ['name', t('姓名'), may('name') && p.name], ['rank', t('级别'), p.rank_label], ['role', t('学校身份'), nameOf(ROLES, n?.role)], ['org', t('单位'), [orgLine(n) || (p.status === 'left' && p.school), nameOf(CAMPUS, n?.campus)].filter(Boolean).join(' · ')], ['year', t('入学年份'), studies(n) && studyLine(n)], ['mentor', t('导师'), [n?.mentor, n?.co_mentor && t('小导师 {0}', { 0: n.co_mentor })].filter(Boolean).join(' · ')],
     ['report', t('汇报给'), card.report_to && <>{card.report_to.name}{card.report_to.auto && <span className="ml-2 text-small text-muted-foreground">{card.report_to.why === 'rank' ? t('按级别') : t('按研究单元')}</span>}</>],
-    ['mode', t('参与方式'), modeLine(n)], ['term', t('聘期'), [nameOf(ROSTER, n?.roster), term && (term.start_on || term.end_on) && during(term), n?.visiting && t('访问'), x(f.contract_no)].filter(Boolean).join(' · ')],
-    ['joined', t('加入日期'), p.joined_on && day(p.joined_on)], ['left', t('离开日期'), p.left_on && day(p.left_on)], ['no', t('编号'), p.no], ['edu', t('学历'), p.edu], ['direction', t('研究方向'), p.direction], ['note', t('备注'), p.note],
+    ['mode', t('参与方式'), modeLine(n)], ['term', t('聘期'), [nameOf(ROSTER, n?.roster), term && (term.start_on || term.end_on) && during(term), n?.visiting && t('访问')].filter(Boolean).join(' · ')],
+    ['joined', t('加入日期'), p.joined_on && day(p.joined_on)], ['left', t('离开日期'), p.left_on && day(p.left_on)], ['no', t('编号'), p.no], ['', t('学历'), card.degree ? t(card.degree) : p.edu && <>{p.edu}<span className="ml-2 text-small text-muted-foreground">{t('原登记')}</span></>], ['direction', t('研究方向'), p.direction], ['note', t('备注'), p.note],
     ['', t('本学期逾期'), !!p.term_late && t('{n} 次', { n: p.term_late })], ['', t('账号'), t(p.account)], ['', t('忽略理由'), p.ignore_note], ['', t('招聘记录'), p.candidate_id && <a className="text-brand hover:underline" href={candHref(p.candidate_id)}>{t('看申请时的资料')}</a>]];
   return <>
     <PaneHead title={TITLES['']} actions={<>{form && p.status !== 'pending' && <Btn href={personHref(keyId, 'form')}>{t('填个人资料表')}</Btn>}{acts.length > 0 && <MenuButton label={p.status === 'pending' || p.status === 'ignored' ? t('其他') : t('登记变动')} acts={acts} />}</>} />
@@ -129,7 +130,43 @@ function About({ card, status, now: n, term, since, past, may, reload, more, for
         className={cn('flex min-h-11 w-full items-start gap-3 border-b border-[var(--zz-sep)] px-3.5 py-2.5 text-left last:border-b-0 hover:bg-[var(--zz-fill)]', open?.edit.key === key && 'bg-[var(--zz-fill)]')}>{body}<ChevronRight aria-hidden className="mt-0.5 size-4 shrink-0 text-[var(--zz-label-3)]" /></button>
         : <GroupRow key={label} className="items-start py-2.5">{body}</GroupRow>; })}</Group>
     <EditHost open={open} onClose={() => setOpen(null)} onDone={reload} />
+    {files}
     {past}
+  </>;
+}
+
+// 教育经历：只记已毕业的；没有记过、又不能改的，不出这一段
+function Education({ card, edit, setAct }: { card: PersonCard; edit: boolean; setAct: (a: ListAct) => void }) {
+  const p = card.person!, xs = card.education ?? [];
+  if (!xs.length && !edit) return null;
+  return <><SectionHead actions={edit && xs.length > 0 ? <Btn onClick={() => setAct(eduAct(p))}>{t('记一段')}</Btn> : undefined}>{t('教育经历')}</SectionHead>
+    <Group>{xs.length === 0 ? <NavRow title={<span className="text-[var(--zz-label-3)]">{t('填')}</span>} onClick={() => setAct(eduAct(p))} />
+      : xs.map((e) => <NavRow key={e.id} title={[t(e.degree_label), [e.school, e.dept].filter(Boolean).join(' '), e.major].filter(Boolean).join(' · ')} sub={[e.enroll_year && t('{0} 年入学', { 0: e.enroll_year }), e.grad_on && t('{0} 毕业', { 0: ym(e.grad_on) })].filter(Boolean).join(' · ')} onClick={edit ? () => setAct(eduAct(p, e)) : undefined} />)}</Group></>;
+}
+
+// 合同和工资：只有中心负责人、财务岗和本人看得到，单独读
+function Contracts({ who, units, setAct, act }: { who: { id: string; name: string }; units: InUnit[]; setAct: (a: ListAct) => void; act: ListAct | null }) {
+  const q = useRead<Private>('person_private', { id: who.id }), d = q.data, [at, setAt] = useState<Contract | null>(null), [open, setOpen] = useState<Open | null>(null);
+  const pick = useRef<HTMLInputElement>(null), to = useRef<Contract | null>(null);
+  const was = useRef(act);
+  useEffect(() => { if (was.current && !act) q.reload(); was.current = act; }, [act]);   // eslint-disable-line react-hooks/exhaustive-deps
+  if (!d) return q.error ? <Loading error={q.error} rows={1} /> : null;
+  if (d.scope === 'none') return null;
+  const way = nameOf(PAY_WAYS, d.way), rows = d.edit || d.way !== 'undecided', send = (c: Contract) => { to.current = c; pick.current?.click(); };
+  if (!rows && !d.contracts.length) return null;
+  return <><SectionHead actions={d.edit ? <Btn onClick={() => setAct(contractAct(who))}>{t('登记合同')}</Btn> : undefined}>{t('合同和工资')}</SectionHead>
+    <Group>
+      {d.contracts.map((c) => <NavRow key={c.id} title={[c.kind && t(c.kind), c.party].filter(Boolean).join(' · ') || c.no || t('合同')} sub={[c.no, (c.start_on || c.end_on) && during(c), c.file ? t('有文件') : t('没有文件')].filter(Boolean).join(' · ')} onClick={c.edit || c.file ? () => setAt(c) : undefined} />)}
+      {rows && (d.edit ? <button type="button" aria-haspopup="dialog" aria-label={t('改{0}的{1}', { 0: who.name, 1: t('发放办法') })} onClick={(e) => setOpen({ edit: EDITS.pay, people: [{ id: who.id, name: who.name, units, v: { way: d.way } }], at: e.currentTarget })} className="flex min-h-12 w-full items-center gap-3 border-b border-[var(--zz-sep)] px-3.5 py-2 text-left last:border-b-0 hover:bg-[var(--zz-fill)]">
+        <span className="min-w-0 flex-1">{t('发放办法')}</span><span className="text-sub text-muted-foreground">{way}</span><ChevronRight aria-hidden className="size-4 shrink-0 text-[var(--zz-label-3)]" /></button>
+        : <NavRow title={t('发放办法')} value={way} />)}
+      {d.base != null && <NavRow title={t('每月基本工资')} value={money(d.base)} />}
+    </Group>
+    <p className="mt-2 px-1 text-small text-muted-foreground">{t('只有中心负责人、财务岗和本人看得到。')}</p>
+    <input ref={pick} type="file" accept=".pdf,application/pdf" hidden aria-label={t('合同文件')} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f && to.current) void sendContract(to.current, f).then(q.reload, notify.err); }} />
+    <EditHost open={open} onClose={() => setOpen(null)} onDone={q.reload} />
+    {at && <DetailSheet title={t('{0}的合同', { 0: who.name })} onClose={() => setAt(null)} facts={[[t('签约单位'), at.party], [t('类型'), at.kind && t(at.kind)], [t('合同编号'), at.no], [t('起止'), (at.start_on || at.end_on) && during(at)], [t('文件'), at.file]]}
+      acts={[...(at.file ? [{ label: t('下载文件'), onClick: () => void openContract(at).catch(notify.err) }] : []), ...(at.edit ? [{ label: at.file ? t('换文件') : t('传文件'), onClick: () => send(at) }, { label: t('修改'), onClick: () => setAct(contractAct(who, at)) }, { label: t('删掉这份合同'), onClick: () => setAct(dropContractAct(at)) }] : [])]} />}
   </>;
 }
 

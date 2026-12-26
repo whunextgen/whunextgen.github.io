@@ -132,7 +132,7 @@ const pd = async (u, p, d) => (await as(u, 'select person_day($1,$2) r', [p, d])
 eq([(await pd(hr, B, '2026-10-01')).rank, (await pd(hr, B, '2026-10-01')).role_label, (await pd(b, R, TODAY)).scope, (await pd(b, null, null)).person_id], ['intern', '博士', 'none', B]);
 const card = async (u, p) => (await as(u, 'select person_card($1) r', [p]))[0].r;
 eq([(await card(hr, R)).now.city, (await card(hr, R)).assets, (await card(hr, R)).missing], ['上海', [], []]);
-eq((await as(hr, 'select people_actions($1,$2) r', ['person', R]))[0].r.actions.filter((x) => /^person_/.test(x.action)).map((x) => [x.action, x.ok]), [['person_school_set', true], ['person_mode_set', true], ['person_term_set', true], ['person_span_fix', true]]);
+eq((await as(hr, 'select people_actions($1,$2) r', ['person', R]))[0].r.actions.filter((x) => /^person_/.test(x.action)).map((x) => [x.action, x.ok]), [['person_school_set', true], ['person_mode_set', true], ['person_term_set', true], ['person_span_fix', true], ['person_education_save', true], ['person_contract_save', false]]);
 eq((await as(b, 'select people_actions($1,$2) r', ['person', B]))[0].r.actions.filter((x) => /^person_/.test(x.action)).some((x) => x.ok), false);
 
 // 本校写法、城市时区在设置里改

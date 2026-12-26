@@ -18,7 +18,8 @@ export type Scope = 'all' | 'self' | 'none';
 export interface InUnit { id: string; code: string; name: string; topic: string | null; topic_id?: string | null; owner: boolean; member: boolean; joined_on: string | null; holding: number }
 export type PersonStatus = 'pending' | 'ignored' | 'onboarding' | 'active' | 'offroll' | 'left';
 // 现在的学校身份、参与方式、编内非编；空就是没填
-export interface Now { org: string | null; dept: string | null; role: string | null; mentor: string | null; campus: 'in' | 'out' | null; mode: string | null; city: string | null; load: string | null; roster: string | null; visiting: boolean | null }
+// enroll_year 入学年份；专业、入学、预计毕业只有在读的才有，预计毕业存成当月 1 日
+export interface Now { org: string | null; dept: string | null; role: string | null; mentor: string | null; co_mentor: string | null; major: string | null; enroll_year: number | null; grad_on: string | null; campus: 'in' | 'out' | null; mode: string | null; city: string | null; load: string | null; roster: string | null; visiting: boolean | null }
 // missing：还缺哪几项，只给维护人员档案的人，别人是空的
 export interface PersonRow extends Now { id: string; name: string; no: string | null; rank: string | null; rank_label: string | null; kind: string | null; kind_label: string | null; units: InUnit[]; unassigned: boolean; status: PersonStatus; status_label: string;
   joined_on: string | null; left_on: string | null; away_since: string | null; work_mode: string | null; school: string | null; direction: string | null; user_id: string | null; created_at: string; leaving: { state: string; label: string; on: string } | null; missing: string[] | null;
@@ -31,9 +32,13 @@ export interface Handover { id: string; title: string; assignee: string | null; 
 export interface Leave { id: string; state: string; label: string; kind: string; on: string; reason: string | null; revision: number; at: string; owner: string | null; problem: string | null; done_note: string | null; handover: Handover[] }
 export interface Event { at: string; category?: string; title: string; detail: string | null; actor: string | null }
 export interface Asset { name: string; unit: string | null; qty: string | number | null; asset_no: string | null; location: string | null; from_on: string | null; public?: boolean }
+export interface Edu { id: string; school: string | null; dept: string | null; major: string | null; degree: string; degree_label: string; enroll_year: number | null; grad_on: string | null }
+export interface Contract { id: string; party: string | null; kind: string | null; no: string | null; start_on: string | null; end_on: string | null; file: string | null; edit: boolean }
+// 合同和发放办法单独读（person_private）：只有中心负责人、财务岗和本人看得到
+export interface Private { scope: Scope; edit: boolean; way: string; base: string | number | null; contracts: Contract[] }
 export interface PersonCard { scope: Scope; note: string | null; mine: boolean;
   person: (Omit<PersonRow, keyof Now | 'units' | 'unassigned' | 'leaving' | 'created_at' | 'missing'> & Pick<Now, 'mentor'> & { name_en: string | null; edu: string | null; account: string; note: string | null; ignore_note: string | null; term_late: number | null; candidate_id: string | null }) | null;
-  units: InUnit[]; wish_unit: string | null; report_to?: ReportTo | null; unassigned: boolean; now: Now; missing: string[] | null; assets: Asset[] | null;
+  units: InUnit[]; wish_unit: string | null; report_to?: ReportTo | null; unassigned: boolean; now: Now; degree: string | null; education: Edu[]; missing: string[] | null; assets: Asset[] | null;
   onboarding: { id: string; stage: string; done: boolean; closed: boolean; started_at: string; owner: string | null; steps: { key: string; label: string; done: boolean }[] } | null;
   assess: { terms: { id: string; term: string; status: string; conclusion: string | null; label: string | null; goals: string | null; goals_due: string | null; goals_met: boolean | null; decided_at: string | null }[];
     ranks: { at: string; from: string | null; to: string | null; basis: string | null }[]; applies: { id: string; label: string; status: string; applied_at: string; decided_at: string | null }[]; records: { id: string; state: string; period: string | null; conclusion: string | null; at: string }[] };
@@ -81,7 +86,13 @@ export const LOADS: Opts = [['full', t('全职')], ['part', t('兼职')]];
 export const ROSTER: Opts = [['on', t('编内')], ['off', t('非编')]];
 export const nameOf = (o: Opts, k: string | null | undefined) => o.find(([x]) => x === k)?.[1];
 
-export const RANKS: Opts = [['intern', 'Intern'], ['assistant', 'Assistant'], ['researcher', 'Researcher'], ['rising_star', 'Rising Star'], ['pi', 'PI'], ['director', 'Director']];
+export const RANKS: Opts = [['intern', 'Intern'], ['assistant', 'Assistant'], ['researcher', 'Researcher'], ['rising_star', 'Rising Star'], ['pi', 'PI'], ['director', 'Director'],
+  ['admin_10', t('行政十级')], ['admin_9', t('行政九级')], ['admin_8', t('行政八级')], ['admin_7', t('行政七级')], ['admin_6', t('行政六级')]];
+export const DEGREES: Opts = [['associate', t('大专')], ['bachelor', t('本科')], ['master', t('硕士')], ['phd', t('博士')]];
+export const PAY_WAYS: Opts = [['base', t('基本工资')], ['ra', t('RA 算法')], ['none', t('不发')], ['undecided', t('未定')]];
+export const CONTRACT_KINDS: Opts = ['劳动合同', '劳务合同', '聘用合同', '实习协议', '其他'].map((k) => [k, t(k)]);
+export const studies = (n?: Pick<Now, 'role'>) => ['phd', 'master', 'undergrad'].includes(n?.role ?? '');
+export const ym = (d?: string | null) => (d ? d.slice(0, 7) : '');
 
 export type SpanPart = 'school' | 'mode' | 'term' | 'rank' | 'unit' | 'post';
 export type FillPart = 'school' | 'mode' | 'term';
@@ -106,6 +117,7 @@ export const byTopic = (rows: PersonRow[]) => {
 };
 export const nowLine = (n?: Now) => dot(nameOf(CAMPUS, n?.campus), modeLine(n));
 export const orgLine = (n?: Now) => [n?.org, n?.dept].filter(Boolean).join(' ');
+export const studyLine = (n?: Now) => dot(n?.enroll_year ? String(n.enroll_year) : '', n?.major, n?.grad_on && t('{0} 预计毕业', { 0: ym(n.grad_on) }));
 export const during = (s: Pick<Span, 'start_on' | 'end_on'>) => (!s.start_on && !s.end_on ? t('起始日不详') : s.start_on && !s.end_on && s.start_on.slice(0, 10) > today() ? t('{0} 起', { 0: day(s.start_on) }) : t('{0} 至 {1}', { 0: s.start_on ? day(s.start_on) : t('起始日不详'), 1: s.end_on ? day(s.end_on) : t('今') }));
 export const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(new Date());
 export const isNow = (s: Span, on = today()) => !s.voided && (!s.start_on || s.start_on.slice(0, 10) <= on) && (!s.end_on || s.end_on.slice(0, 10) >= on);

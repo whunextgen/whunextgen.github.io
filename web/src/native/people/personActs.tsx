@@ -4,7 +4,8 @@ import { t } from '../../i18n';
 import { notify } from '../kit';
 import type { Field } from '../kit';
 import type { ListAct } from '../list';
-import { tj, LOADS, MODES, PARTS, ROLES, ROSTER, during, isNow, personHref, today, type FillPart, type Leave, type PersonRow, type Span } from './data';
+import { hrRequest } from '../../pages/hr/PersonalForm';
+import { tj, ym, CONTRACT_KINDS, DEGREES, LOADS, MODES, PARTS, ROLES, ROSTER, during, isNow, personHref, today, type Contract, type Edu, type FillPart, type Leave, type PersonRow, type Span } from './data';
 import { go } from '../../bridge';
 
 type P = Pick<PersonRow, 'id' | 'name' | 'user_id'> & { no?: string | null };
@@ -51,17 +52,18 @@ const str = (x: unknown) => (x == null ? '' : String(x)), nul = (x: string | und
 // 每样要填的几格，登记和更正用同一份；都可以空着，空就是没填
 const PART_FIELDS: Record<FillPart, (v: V) => Field[]> = {
   school: (v) => [{ name: 'org', label: t('所在单位（学校或公司）'), value: str(v.org), required: false }, { name: 'dept', label: t('院系'), value: str(v.dept), required: false },
-    { name: 'role', label: t('学校身份'), options: ROLES, value: str(v.role), required: false }, { name: 'mentor', label: t('导师'), value: str(v.mentor), required: false }],
+    { name: 'role', label: t('学校身份'), options: ROLES, value: str(v.role), required: false }, { name: 'mentor', label: t('导师'), value: str(v.mentor), required: false }, { name: 'co_mentor', label: t('小导师'), value: str(v.co_mentor), required: false },
+    { name: 'major', label: t('专业（在读的填）'), value: str(v.major), required: false }, { name: 'enroll_year', label: t('入学年份（在读的填）'), type: 'number', value: str(v.enroll_year), required: false }, { name: 'grad_on', label: t('预计毕业（在读的填）'), type: 'month', value: ym(str(v.grad_on)), required: false }],
   mode: (v) => [{ name: 'mode', label: t('线下还是线上'), options: MODES, value: str(v.mode), required: false }, { name: 'load', label: t('全职还是兼职'), options: LOADS, value: str(v.load), required: false },
     { name: 'city', label: t('常驻城市'), value: str(v.city), required: false }],
-  term: (v) => [{ name: 'roster', label: t('编内还是非编'), options: ROSTER, value: str(v.roster), required: false }, { name: 'contract_no', label: t('合同编号'), value: str(v.contract_no), required: false },
+  term: (v) => [{ name: 'roster', label: t('编内还是非编'), options: ROSTER, value: str(v.roster), required: false },
     { name: 'visiting', label: t('是访问人员'), type: 'check', value: String(v.visiting === true), required: false }] };
 // 登记新人：档案和学校身份、参与方式一次写齐
 export const newFields = (p: { name?: string; role?: string } = {}, status = true): Field[] => [{ name: 'name', label: t('姓名'), value: p.name ?? '' },
   ...(status ? [{ name: 'status', label: t('状态'), type: 'radio' as const, options: [['active', t('在岗')], ['offroll', t('非编')], ['left', t('已离开（补录）')]] as [string, string][], value: 'active' }] : []),
   { name: 'joined_on', label: t('加入日期'), type: 'date', value: '', required: false }, ...(status ? [{ name: 'left_on', label: t('离开日期（补录时填）'), type: 'date' as const, value: '', required: false }] : []),
   ...PART_FIELDS.school({ role: p.role }), ...PART_FIELDS.mode({}), { name: 'visiting', label: t('是访问人员'), type: 'check', value: 'false', required: false },
-  { name: 'no', label: t('编号（留空的，硕士等自动顺延）'), value: '', required: false }, { name: 'edu', label: t('学历'), value: '', required: false }, { name: 'direction', label: t('研究方向'), value: '', required: false }, { name: 'note', label: t('备注'), type: 'area', value: '', required: false }];
+  { name: 'no', label: t('编号（留空的，硕士等自动顺延）'), value: '', required: false }, { name: 'direction', label: t('研究方向'), value: '', required: false }, { name: 'note', label: t('备注'), type: 'area', value: '', required: false }];
 export const addPerson = (v: Record<string, string>) => rpc('person_register', { fields: Object.fromEntries(newFields().map((f) => [f.name, v[f.name] ?? '']).filter(([, x]) => x && x !== 'false')) }).then(String);
 const typed = (f: Field, v: Record<string, string>) => (f.type === 'check' ? v[f.name] === 'true' : nul(v[f.name]));
 // 更正一段：只传改了的几格，原来的由库留着。现在是编内还是非编和在岗状态是一回事，只能换聘期，不能更正
@@ -75,3 +77,28 @@ export const fixAct = (p: Who, s: Span): ListAct => {
       await rpc('person_span_fix', { part: s.part, id: s.id, fields: to, note: v.note }); notify.ok(t('已更正'));
     } };
 };
+
+// ---------- 教育经历、合同 ----------
+export const eduAct = (p: Who, e?: Edu): ListAct => ({ title: e ? t('改{0}的教育经历', { 0: p.name }) : t('给{0}记一段教育经历', { 0: p.name }), submitLabel: t('保存'), hint: t('只记已经毕业的，学历取最高的一段。在读的填在「入学年份」里，毕业后换学校身份时自动记一段。'),
+  fields: [{ name: 'degree', label: t('学位'), options: DEGREES, value: e?.degree ?? 'bachelor' }, { name: 'school', label: t('学校'), value: str(e?.school), required: false }, { name: 'dept', label: t('院系'), value: str(e?.dept), required: false }, { name: 'major', label: t('专业'), value: str(e?.major), required: false },
+    { name: 'enroll_year', label: t('入学年份'), type: 'number', value: str(e?.enroll_year), required: false }, { name: 'grad_on', label: t('毕业年月'), type: 'month', value: ym(e?.grad_on), required: false }, ...(e ? [{ name: 'remove', label: t('删掉这一段'), type: 'check' as const, value: 'false', required: false }] : [])],
+  run: async (v) => {
+    if (e && v.remove === 'true') await rpc('person_education_remove', { id: e.id, note: null });
+    else await rpc('person_education_save', { id: e?.id ?? null, person: p.id, fields: { degree: v.degree, school: nul(v.school), dept: nul(v.dept), major: nul(v.major), enroll_year: nul(v.enroll_year), grad_on: nul(v.grad_on) } });
+    notify.ok(t('已保存'));
+  } });
+export const contractAct = (p: Who, c?: Contract): ListAct => ({ title: c ? t('改{0}的合同', { 0: p.name }) : t('登记{0}的合同', { 0: p.name }), submitLabel: t('保存'), hint: c ? undefined : t('一份合同登记一次，续签的另登记一份。文件登记后再传。'),
+  fields: [{ name: 'party', label: t('签约单位'), value: str(c?.party), required: false }, { name: 'kind', label: t('类型'), options: CONTRACT_KINDS, value: str(c?.kind), required: false }, { name: 'no', label: t('合同编号'), value: str(c?.no), required: false },
+    { name: 'start_on', label: t('从哪天起'), type: 'date', value: str(c?.start_on).slice(0, 10), required: false }, { name: 'end_on', label: t('到哪天'), type: 'date', value: str(c?.end_on).slice(0, 10), required: false }],
+  run: async (v) => { await rpc('person_contract_save', { id: c?.id ?? null, person: p.id, fields: Object.fromEntries(['party', 'kind', 'no', 'start_on', 'end_on'].map((k) => [k, nul(v[k])])) }); notify.ok(t('已保存')); } });
+export const dropContractAct = (c: Contract): ListAct => ({ title: t('删掉这份合同？'), submitLabel: t('删掉'), danger: true, hint: t('登记错了才删，到期的留着。删掉后这里不再列出，记录留底。'), fields: [], run: async () => { await rpc('person_contract_remove', { id: c.id, note: null }); notify.ok(t('已删掉')); } });
+export async function openContract(c: Contract) {
+  const f = await hrRequest(`/api/hr/person-contract?${new URLSearchParams({ id: c.id })}`);
+  const url = URL.createObjectURL(new Blob([Uint8Array.from(atob(f.base64), (x) => x.charCodeAt(0))], { type: 'application/pdf' })), a = document.createElement('a');
+  a.href = url; a.download = f.filename; a.click(); setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+export async function sendContract(c: Contract, file: File) {
+  if (file.size > 8388608 || !/\.pdf$/i.test(file.name)) throw new Error(t('只接受 8MB 以内的 PDF'));
+  const base64 = await new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = () => no(new Error(t('无法读取文件'))); r.readAsDataURL(file); });
+  await hrRequest('/api/hr/person-contract', { id: c.id, filename: file.name, base64 }); notify.ok(t('文件已存'));
+}

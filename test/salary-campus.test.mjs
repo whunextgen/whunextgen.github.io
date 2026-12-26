@@ -31,11 +31,11 @@ const seed = async (h) => {
     await h.q("insert into app_user(id,name,role,feishu_open_id) values($1,$2,'member',$3)", [acct(i), `虚构${i}`, `demo_${i}`]);
     await h.q("insert into person(id,name,user_id,kind,status,rank) values($1,$2,$3,$4,'active',$5)", [person(i), `虚构${i}`, acct(i), k, i % 2 ? 'assistant' : 'intern']);
   }
-  const g = (await h.as(FIN, "select save_pay_grade(null,'research','九级',1000,true) v"))[0].v;
-  for (const i of KINDS.keys()) if (i % 3) await h.as(FIN, 'select set_person_grade($1,$2)', [person(i), g]);
+  const g = [(await h.as(FIN, "select save_pay_grade(null,'research','九级',1000,true) v"))[0].v, (await h.as(FIN, "select save_pay_grade(null,'research','八级',1000,true) v"))[0].v];
+  for (const i of KINDS.keys()) if (i % 3) await h.as(FIN, 'select set_person_grade($1,$2)', [person(i), g[i % 2]]);
 };
 const month = async (h, m) => ({
-  lines: (await h.as(FIN, 'select person_id, grade_label, base, amount, adjust_note, campus, bonus_total from api.salary_line where month=$1 order by person_id', [m])),
+  lines: (await h.as(FIN, 'select person_id, base, amount, adjust_note, campus, bonus_total from api.salary_line where month=$1 order by person_id', [m])),
   head: (await h.as(BOSS, 'select status, people, total, can_submit, can_director_decide, can_confirm_pay from api.salary_month where month=$1', [m]))[0],
 });
 const judge = async (h) => {

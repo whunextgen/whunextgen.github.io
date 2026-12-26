@@ -35,12 +35,14 @@ const lNoGrade = (await as(fin, () => q('select add_salary_line($1,$2,null) id',
 assert.equal(Number((await view(fin, 'salary_line'))[0].base), 0, '没定职级的人基本工资记 0'); n++;
 await as(fin, () => q('select remove_salary_line($1)', [lNoGrade]));
 await as(fin, () => q('select set_person_grade($1,$2)', [pa, g9]));
+await raises(/跟着级别走/, () => as(fin, () => q('select set_person_grade($1,$2)', [pb, g8])));   // 0753：级别还是 Intern 的，不能按行政八级发
+await as(dir, () => q("select set_rank($1,'admin_8','虚构：行政岗')", [pb]));
 await as(fin, () => q('select set_person_grade($1,$2)', [pb, g8]));
 await raises(/不在岗/, () => as(fin, () => q('select add_salary_line($1,$2,null)', ['2026-11-01', pc])));
 const la = (await as(fin, () => q("select add_salary_line('2026-11-01',$1,'in') id", [pa])))[0].id;
 await raises(/已在本月/, () => as(fin, () => q("select add_salary_line('2026-11-01',$1,'in')", [pa])));
 let lines = await view(fin, 'salary_line');
-assert.equal(lines.length, 1); assert.equal(Number(lines[0].amount), 100); assert.equal(lines[0].grade_label, '研究 九级'); n += 3;
+assert.equal(lines.length, 1); assert.equal(Number(lines[0].amount), 100); assert.equal(lines[0].grade_label, 'Intern（RI）'); n += 3;
 
 // 改金额：与基本工资不同须写原因；改回即清掉原因
 await raises(/写明原因/, () => as(fin, () => q('select set_salary_amount($1,150,null)', [la])));
@@ -94,10 +96,9 @@ assert.equal((await view(dir, 'salary_people')).length, 4); n++;
 assert.equal((await view(hr, 'salary_people')).length, 0); n++;
 assert.equal((await view(a, 'salary_people')).length, 0); n++;
 await as(fin, () => q("select open_salary_month('2026-12-01',false)"));
-await as(fin, () => q('select set_person_grade($1,$2)', [pd, g8]));
 await as(fin, () => q('select set_person_grade($1,$2)', [pd, g9]));
 sp = await view(fin, 'salary_people');
-assert.equal(sp.find((r) => r.id === pd).grade_label, '研究 九级', '改职级后人员表显示新职级'); n++;
+assert.deepEqual([sp.find((r) => r.id === pd).grade_label, sp.find((r) => r.id === pd).way, Number(sp.find((r) => r.id === pd).base)], ['Intern（RI）', 'base', 100], '定过以后，基本工资由级别带出'); n++;
 await as(fin, () => q("select add_salary_line('2026-12-01',$1,'in')", [pd]));
 const lOffroll = (await as(fin, () => q("select add_salary_line('2026-12-01',$1,'in') id", [pe])))[0].id;
 assert.equal(Number((await as(fin, () => q('select base from api.salary_line where id=$1', [lOffroll])))[0].base), 0, '非编没定职级也能加，基本工资 0'); n++;
@@ -109,10 +110,10 @@ await as(fin, () => q("select add_salary_line('2026-12-01',$1,'in')", [pb]));
 assert.equal(Number((await as(fin, () => q("select base from api.salary_line where month='2026-12-01' and person_id=$1", [pb])))[0].base), 0, '职级停用后基本工资记 0'); n++;
 await as(fin, () => q("select delete_salary_month('2026-12-01')"));
 
-// 页面：工资表下面有「人员与职级」表，逐人定职级、改职级；加人可多选；加不了时写明原因
+// 页面：工资表下面有「发放办法」表，逐人改；加人可多选；加不了时写明原因
 const page = readFileSync('web/src/pages/Salary.tsx', 'utf8');
-assert.ok(page.includes("t('人员与职级')") && page.includes("people: ['salary_people']") && /people\.map\(\(p\) => <tr/.test(page), '工资页列出人员表'); n++;
-assert.ok(page.includes("t('改职级') : t('定职级')") && page.includes("rpc('set_person_grade', { person: p.id"), '人员表每行可定职级、改职级'); n++;
+assert.ok(page.includes("t('发放办法')") && page.includes("people: ['salary_people']") && /people\.map\(\(p\) => <tr/.test(page), '工资页列出人员表'); n++;
+assert.ok(page.includes("rpc('person_pay_set', { people: [p.id]") && !page.includes('职级'), '人员表每行可改发放办法'); n++;
 assert.ok(/name: 'people', label: t\('人员'\), type: 'multi'/.test(page), '加人可一次勾选多人'); n++;
 assert.ok(page.includes('{draft && blocked &&') && page.includes('在岗和非编的人员都已列入这张工资表'), '加人点不了时写明原因'); n++;
 assert.ok(/addable = people\.filter\(\(p\) => !inSheet\.has\(p\.id\)\)/.test(page), '所有人都能加，没职级的基本工资记 0'); n++;

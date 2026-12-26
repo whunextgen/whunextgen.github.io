@@ -19,6 +19,7 @@ const fin = await user('虚构财务', 'finance'), dir = await user('虚构负�
 const ua = await user('虚构甲'), uc = await user('虚构丙');
 const g9 = (await as(fin, () => q("select save_pay_grade(null,'research','九级',1000,true) id")))[0].id;
 const pa = await person('虚构甲', ua, g9), pb = await person('虚构乙', null), pc = await person('虚构丙', uc, g9);
+for (const p of [pa, pc]) await as(fin, () => q('select set_person_grade($1,$2)', [p, g9]));
 await as(fin, () => q("select open_salary_month('2026-11-01',false)"));
 const la = (await as(fin, () => q("select add_salary_line('2026-11-01',$1,'in') id", [pa])))[0].id;
 const lb = (await as(fin, () => q("select add_salary_line('2026-11-01',$1,'in') id", [pb])))[0].id;
