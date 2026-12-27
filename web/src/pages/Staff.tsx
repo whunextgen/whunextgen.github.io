@@ -1,5 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { guarded, saveEdit } from '../finedit';
+import { Cell } from '../native/finance/legacyCell';
+import './account.css';
 import { rpc, useViews, type CardPick, type Me, type PayType, type Person, type Sheet, type Staff, type Subject } from '../api';
 import { ActionDialog, Badge, Empty, Loading, can, day, money, num, today, type Field } from '../ui';
 import { t, tn } from '../i18n';
@@ -31,6 +33,7 @@ export function StaffPage({ me }: { me: Me }) {
     people: ['person'], types: ['pay_type'], staff: ['staff'], sheets: ['payroll_sheet'], cards: ['card_pick'], subjects: ['subject'], checks: ['payroll_check'],
   });
   const [act, setAct] = useState<Act | null>(null);
+  const seen0 = useRef(false);   // 月份多时一打开就滚到当月；人名列一直在左边
   const [payout, setPayout] = useState<{ sheet: Sheet; rows?: PayoutRow[]; error?: string } | null>(null);
   const maps = useMemo(() => ({
     person: new Map((data?.people ?? []).map((p) => [p.id, p.name])),
@@ -81,14 +84,25 @@ export function StaffPage({ me }: { me: Me }) {
   const who: Field[] = [{ name: 'person_id', label: t('人员'), options: people }, { name: 'pay_type_id', label: t('发放类型'), options: types }];
   const range: Field[] = [{ name: 'from', label: t('起始月份'), type: 'month', value: now }, { name: 'to', label: t('结束月份'), type: 'month', value: now }];
 
+  const setStaff = (person: string, type: string, from: string, till: string, card: string, amount: string) => {
+    // 打开时看到的这几个月的排布一起带上，中途被别人排过的不盖掉
+    const seen = rows.get(`${person}|${type}`)?.cells, to = till || from;
+    const was = Object.fromEntries((from <= to ? span(from, to) : []).map((m) => { const c = seen?.get(m); return [first(m), c ? `${c.card_id}|${num(c.amount)}` : null]; }));
+    return guarded(() => rpc('finance_edit', { what: 'staff', id: `${person}|${type}`, to: { from_month: first(from), to_month: first(till), card_id: card || null, amount: amount || null }, was, note: null }));
+  };
+  // 表里一格：点开改这个月的金额和经费卡，也可以连着排到后面几个月。空格先带上这个人最近一个月的卡和金额（建议）
+  const cellFields = (r: { cells: Map<string, Staff> }, m: string): Field[] => {
+    const c = r.cells.get(m), near = c ?? [...r.cells.entries()].filter(([k]) => k < m).sort((a, b) => b[0].localeCompare(a[0]))[0]?.[1] ?? [...r.cells.values()][0];
+    const own = c && !cards.some(([id]) => id === c.card_id) ? [[c.card_id, maps.card.get(c.card_id)?.card_no ?? t('原来的卡')] as [string, string]] : [];
+    return [{ name: 'amount', label: t('每月金额（元），留空是撤掉'), type: 'number', required: false, value: near ? String(num(near.amount)) : '' },
+      { name: 'card_id', label: t('经费卡'), options: [...own, ...cards], required: false, value: near?.card_id ?? '' },
+      { name: 'to', label: t('连着排到'), type: 'month', value: m }];
+  };
   const plan: Act = { title: t('排布人员费'), label: t('保存排布'),
     hint: t('将一名人员的一种发放在一段月份内列支于一张经费卡，每月金额相同。金额留空表示撤销该段排布。已列入发放表的月份不得修改。'),
     fields: [...who, ...range, { name: 'card_id', label: t('经费卡'), options: cards, required: false }, { name: 'amount', label: t('每月金额（元）'), type: 'number', required: false }],
     run: (v) => {
-      // 打开时看到的这几个月的排布一起带上，中途被别人排过的不盖掉
-      const seen = rows.get(`${v.person_id}|${v.pay_type_id}`)?.cells, to = v.to || v.from;
-      const was = Object.fromEntries((v.from <= to ? span(v.from, to) : []).map((m) => { const c = seen?.get(m); return [first(m), c ? `${c.card_id}|${num(c.amount)}` : null]; }));
-      return guarded(() => rpc('finance_edit', { what: 'staff', id: `${v.person_id}|${v.pay_type_id}`, to: { from_month: first(v.from), to_month: first(v.to), card_id: v.card_id || null, amount: v.amount || null }, was, note: null })); } };
+      return setStaff(v.person_id, v.pay_type_id, v.from, v.to, v.card_id, v.amount); } };
   const move: Act = { title: t('变更经费卡'), label: t('确认变更'),
     hint: t('将该段月份内尚未列入发放表的排布整体变更至目标经费卡，金额不变。发放日不在目标经费卡有效期内，或目标经费卡该科目不足时不予办理。'),
     fields: [...who, ...range, { name: 'card_id', label: t('目标经费卡'), options: cards }],
@@ -124,15 +138,17 @@ export function StaffPage({ me }: { me: Me }) {
 
       <section className="card">
         <h3>{t('人员 × 月份')}</h3>
-        <p className="hint">{t('每格为当月发放额及列支的经费卡。红格表示发放日（当月 20 日）不在该经费卡有效期内，该笔款项无法发放，需变更经费卡。')}</p>
+        <p className="hint">{t('每格为当月发放额及列支的经费卡。红格表示发放日（当月 20 日）不在该经费卡有效期内，该笔款项无法发放，需变更经费卡。')}{t('点格子改当月的金额和经费卡；工资表排的、已列入发放表的在那边改。')}</p>
         {list.length === 0 ? <Empty>{ready ? t('暂无排布。点击右上角「排布」，将每人每月的发放额列支到经费卡。') : t('请先确认人员档案里有要排布的人，并在下方新增发放类型，再进行排布。')}</Empty> : (
-          <div className="scroll"><table className="staff">
-            <thead><tr><th>{t('人员')}</th><th>{t('发放类型')}</th>{months.map((m) => <th key={m} className="r">{m.slice(2)}</th>)}</tr></thead>
+          <div className="scroll" ref={(el) => { if (!el || seen0.current) return; seen0.current = true; setTimeout(() => { const c = el.querySelector<HTMLElement>(`thead th[data-m="${now}"]`), a = el.querySelector<HTMLElement>('thead th'); if (c && a) el.scrollLeft = Math.max(0, c.offsetLeft - a.offsetWidth - 120); }, 0); }}><table className="staff">
+            <thead><tr><th>{t('人员')}</th>{months.map((m) => <th key={m} className="r" data-m={m}>{m.slice(2)}</th>)}</tr></thead>
             <tbody>{list.map((r) => (
-              <tr key={`${r.person}|${r.type}`}><th scope="row">{maps.person.get(r.person) ?? '—'}</th><td>{maps.type.get(r.type)?.name ?? '—'}</td>
-                {months.map((m) => { const c = r.cells.get(m); const sh = c?.sheet_id ? maps.sheet.get(c.sheet_id) : undefined; return (
-                  <td key={m} className={`r ${c?.gap ? 'gap' : ''}`}>{c ? <><b>{money(c.amount)}</b>
-                    <div className="sub2">{maps.card.get(c.card_id)?.card_no ?? '—'}{c.gap ? ` · ${c.gap}` : sh ? ` · ${sh.status === 'posted' ? t('已入账') : t('已列入发放表')}` : ''}</div></> : <span className="sub2">—</span>}</td>); })}</tr>
+              <tr key={`${r.person}|${r.type}`}><th scope="row">{maps.person.get(r.person) ?? '—'}<span className="sub2 blk">{maps.type.get(r.type)?.name ?? '—'}</span></th>
+                {months.map((m) => { const c = r.cells.get(m) as (Staff & { salary_month?: string | null }) | undefined; const sh = c?.sheet_id ? maps.sheet.get(c.sheet_id) : undefined, nm = maps.person.get(r.person) ?? '—';
+                  const lock = !!c && (!!c.sheet_id || !!c.salary_month);
+                  const text = c ? <><b>{money(c.amount)}</b><span className="sub2 blk">{maps.card.get(c.card_id)?.card_no ?? '—'}{c.gap ? ` · ${c.gap}` : sh ? ` · ${sh.status === 'posted' ? t('已入账') : t('已列入发放表')}` : c.salary_month ? ` · ${t('工资表排的')}` : ''}</span></> : lock ? <span className="sub2">—</span> : '';
+                  return <td key={m} className={`r ${c?.gap ? 'gap' : ''}`} data-m={m}><Cell right col={`staff-${m}`} name={`${nm} ${m}`} label={maps.type.get(r.type)?.name ?? t('发放')} text={text} empty="—" fields={lock ? undefined : () => cellFields(r, m)}
+                    hint={c ? undefined : t('先带上了最近一个月的卡和金额，是建议，核对后再存。')} blank={!c} save={(v) => setStaff(r.person, r.type, m, v.to || m, v.card_id, v.amount).then(() => reload())} /></td>; })}</tr>
             ))}</tbody>
           </table></div>
         )}

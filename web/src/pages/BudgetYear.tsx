@@ -15,6 +15,7 @@ import { TopicChange, sourceOptions, type ChangeOpen, type FixedChangeRow } from
 import { Review, ShiftReqTable } from './Review';
 import { SchoolApplyTable } from './SchoolIssue';
 import { Desk } from './Desk';
+import './account.css';
 import { PrimaryInToolbar } from './budgetChrome';
 import { TopicApply } from './Apply';
 
@@ -234,7 +235,7 @@ function IssueStatus({ me, y, data, setAct, reload }: { me: Me; y: BudgetYear; d
     <section className="card" id="issue-status">
       <h3>{t('各课题核算情况')} <span className="h3sub">{t('{length} 个课题', { length: rows.length })}{order.filter((s) => count(s) > 0).map((s) => t('，{0} 个{1}', { 0: count(s), 1: ISSUE_STATE[s][0] })).join('')}</span></h3>
       {rows.length === 0 ? <Empty>{t('暂无评定完成、有上限或核定数的课题。')}</Empty> : (
-        <div className="scroll"><table>
+        <div className="scroll issue-box"><table className="issue-tb">
           <thead><tr><th>{t('课题')}</th><th>{t('档次')}</th><th className="r">{t('上限')}</th><th className="r">{t('核定数')}</th><th className="r">{t('已放')}</th><th>{t('状态')}</th><th>{t('下一步谁办')}</th>{col && <th />}</tr></thead>
           <tbody>{rows.map((r) => { const d = r.k?.decided_tier_id ? tierOf.get(r.k.decided_tier_id) : undefined; const [nm, tone] = ISSUE_STATE[r.st]; return (
             <tr key={r.p.id} id={`p-${r.p.id}`} data-state={r.st}>
@@ -245,7 +246,8 @@ function IssueStatus({ me, y, data, setAct, reload }: { me: Me; y: BudgetYear; d
               <td className="r">{money(r.allocated)}</td>
               <td><Badge tone={tone}>{nm}</Badge>{r.st === 'issued' && r.ti?.issued_at && <span className="sub2">{r.ti.issued_by_name ?? ''} {day(r.ti.issued_at)}</span>}
                 {r.st === 'nodetail' && r.b && BST[r.b.status] && <span className="sub2">{BST[r.b.status]}</span>}
-                {r.st === 'rejected' && <span className="sub2">{t('本年度没有预算')}</span>}</td>
+                {r.st === 'rejected' && <span className="sub2">{t('本年度没有预算')}</span>}
+                {issueNext(r.st, y.stage, r.p.kind === 'public') !== '—' && <span className="sub2 issue-next">{t('下一步：')}{issueNext(r.st, y.stage, r.p.kind === 'public')}</span>}</td>
               <td className="wrap">{issueNext(r.st, y.stage, r.p.kind === 'public')}</td>
               {!asks && col && <td className="r">{r.st === 'issued' && <span className="acts" aria-hidden="true" style={{ visibility: 'hidden' }}><button className="ghost sm" tabIndex={-1} disabled>{t('加一行')}</button>{liveTopics.has(r.p.id) && <button className="ghost sm" tabIndex={-1} disabled>{t('调整')}</button>}</span>}</td>}
               {asks && <td className="r"><TopicChange topic={r.p.id} name={r.p.name} year={year} lines={data.exec} cats={more.cats} changes={more.changes} open={more.open} sources={srcs} setAct={setAct} reload={reload} /></td>}</tr>); })}</tbody>
