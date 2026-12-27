@@ -142,7 +142,7 @@ await h.as(BOSS, KIND, [acct(4), 'phd']); eq(await role(4), ['phd', 'phd']);
 // ---------- 四、网页 ----------
 for (const f of ['web/src/native/finance/Salary.tsx', 'web/src/pages/Salary.tsx']) {
   const s = readFileSync(f, 'utf8');
-  ok(!/campus: v\.campus \}\); \} finally/.test(s), `${f}：加人时不再勾校内外`); ok(/set_salary_campus/.test(s) && /待补/.test(s), `${f}：待补的行可以手选`);
+  ok(!/campus: v\.campus \}\); \} finally/.test(s), `${f}：加人时不再勾校内外`); ok(/saveEdit\('salary_line', l\.id, \{ campus:/.test(s) && /待补/.test(s), `${f}：待补的行可以手选`);
 }
 ok(/set_salary_campus: \[\['line', 'uuid'\], \['campus', 'text'\]\]/.test(readFileSync('worker/src/index.ts', 'utf8')));
 console.log(`salary-campus：${n} 项断言全部通过`);
