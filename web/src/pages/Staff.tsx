@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { guarded, saveEdit } from '../finedit';
 import { rpc, useViews, type CardPick, type Me, type PayType, type Person, type Sheet, type Staff, type Subject } from '../api';
 import { ActionDialog, Badge, Empty, Loading, can, day, money, num, today, type Field } from '../ui';
 import { t, tn } from '../i18n';
@@ -83,7 +84,11 @@ export function StaffPage({ me }: { me: Me }) {
   const plan: Act = { title: t('排布人员费'), label: t('保存排布'),
     hint: t('将一名人员的一种发放在一段月份内列支于一张经费卡，每月金额相同。金额留空表示撤销该段排布。已列入发放表的月份不得修改。'),
     fields: [...who, ...range, { name: 'card_id', label: t('经费卡'), options: cards, required: false }, { name: 'amount', label: t('每月金额（元）'), type: 'number', required: false }],
-    run: (v) => rpc('set_staff', { person_id: v.person_id, pay_type_id: v.pay_type_id, from_month: first(v.from), to_month: first(v.to), card_id: v.card_id || null, amount: v.amount || null }) };
+    run: (v) => {
+      // 打开时看到的这几个月的排布一起带上，中途被别人排过的不盖掉
+      const seen = rows.get(`${v.person_id}|${v.pay_type_id}`)?.cells, to = v.to || v.from;
+      const was = Object.fromEntries((v.from <= to ? span(v.from, to) : []).map((m) => { const c = seen?.get(m); return [first(m), c ? `${c.card_id}|${num(c.amount)}` : null]; }));
+      return guarded(() => rpc('finance_edit', { what: 'staff', id: `${v.person_id}|${v.pay_type_id}`, to: { from_month: first(v.from), to_month: first(v.to), card_id: v.card_id || null, amount: v.amount || null }, was, note: null })); } };
   const move: Act = { title: t('变更经费卡'), label: t('确认变更'),
     hint: t('将该段月份内尚未列入发放表的排布整体变更至目标经费卡，金额不变。发放日不在目标经费卡有效期内，或目标经费卡该科目不足时不予办理。'),
     fields: [...who, ...range, { name: 'card_id', label: t('目标经费卡'), options: cards }],
@@ -96,7 +101,7 @@ export function StaffPage({ me }: { me: Me }) {
     hint: t('发放类型决定该笔款项计入的科目。例如：外聘人员劳务费、学生三兼费、编外人员工资、专家咨询费。'),
     fields: [{ name: 'name', label: t('名称'), value: tv?.name ?? '' }, { name: 'subject_code', label: t('对应科目'), options: codes, value: tv?.subject_code ?? '' },
       { name: 'monthly_cap', label: t('每人每月上限（元，无上限的留空）'), type: 'number', required: false, value: tv?.monthly_cap ?? '' }],
-    run: (v) => rpc('save_pay_type', { id: tv?.id ?? null, name: v.name, subject_code: v.subject_code, monthly_cap: v.monthly_cap || null }) });
+    run: (v) => (tv ? saveEdit('pay_type', tv.id, { name: tv.name, subject_code: tv.subject_code, monthly_cap: tv.monthly_cap }, v) : rpc('save_pay_type', { id: null, name: v.name, subject_code: v.subject_code, monthly_cap: v.monthly_cap || null })) });
   const post = (s: Sheet): Act => ({ title: t('发放表入账'), label: t('确认入账'),
     hint: t('{0} {1} · {2}，合计 {3}。入账后计入决算数。', { 0: ym(s.month), 1: maps.type.get(s.pay_type_id)?.name ?? '', 2: maps.card.get(s.card_id)?.name ?? '', 3: money(s.total) }),
     fields: [{ name: 'posted_on', label: t('学校入账日期'), type: 'date', value: today() }],

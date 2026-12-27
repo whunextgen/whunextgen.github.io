@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { saveEdit } from '../finedit';
 import { rpc, useViews, type LaborEntry, type LaborLine, type Me } from '../api';
 import { LABOR_STATUS } from './Labor';
 import { ActionDialog, Badge, Empty, Loading, can, money, num, type Field } from '../ui';
@@ -65,7 +66,7 @@ function Manage({ me }: { me: Me }) {
     title: g ? t('改「{0}」的基本工资', { 0: g.label }) : t('新增级别的基本工资'), hint: t('改基本工资只影响以后新加的工资条，已经列入工资表的金额不变。'),
     fields: [{ name: 'track', label: t('序列'), options: TRACK, value: g?.track ?? 'research' }, { name: 'grade', label: t('级别（如「九级」）'), value: g?.grade ?? '' },
       { name: 'base', label: t('每月基本工资（元）'), type: 'number', value: g?.base ?? '' }, { name: 'active', label: t('在用'), type: 'check', value: g ? String(g.active) : 'true', required: false }],
-    run: (v) => rpc('save_pay_grade', { id: g?.id ?? null, track: v.track, grade: v.grade, base: Number(v.base), active: v.active === 'true' }),
+    run: (v) => g ? saveEdit('pay_grade', g.id, { track: g.track, grade: g.grade, base: g.base, active: String(g.active) }, v) : rpc('save_pay_grade', { id: null, track: v.track, grade: v.grade, base: Number(v.base), active: v.active === 'true' }),
   });
   // 劳务行经工资表发放（0315）：课题提报的劳务待确认、已确认；工资条计入哪条劳务行
   const labor = data.labor.filter((e) => e.month === cur?.month && e.source === 'topic').sort((a, b) => a.status.localeCompare(b.status) || a.topic_code.localeCompare(b.topic_code));
@@ -74,11 +75,11 @@ function Manage({ me }: { me: Me }) {
   const restOf = new Map(data.llines.map((l) => [l.id, l.rest]));
   const campusAct = (l: Line): Act => ({ title: t('{person_name}是校内还是校外', { person_name: l.person_name }), submit: t('保存'), hint: l.campus_due ? t('按这个月的学校身份带出。') : t('还没有登记所在单位，先手选，只对这个月这一行有效。单位请人事在「人员」里登记。'),
     fields: [{ name: 'campus', label: t('校内或校外'), type: 'radio', options: l.campus_due ? [[l.campus_due, CAMPUS[l.campus_due]]] : [['in', t('校内')], ['out', t('校外')]], value: l.campus_due ?? l.campus ?? '' }],
-    run: (v) => rpc('set_salary_campus', { line: l.id, campus: v.campus }) });
+    run: (v) => saveEdit('salary_line', l.id, { campus: l.campus }, v) });
   const chargeAct = (l: Line): Act => ({ title: t('计入劳务行：{person_name}', { person_name: l.person_name }), submit: t('保存'),
     hint: t('按实发 {0} 元（基本工资加奖金）计入这一行，计入这一行的已用；超出剩余的计入不了。已计入的工资条不能再改奖金，要改请先选「不计入」撤掉。', { 0: money(l.amount) }),
     fields: [{ name: 'line', label: t('劳务行'), required: false, value: l.charge_line_id ?? '', options: [['', t('不计入')], ...lineOpts] }],
-    run: (v) => rpc('charge_salary_line', { salary_line: l.id, line: v.line || null }) });
+    run: (v) => saveEdit('salary_line', l.id, { charge: l.charge_line_id }, { charge: v.line }) });
   const active = new Set(grades.filter((g) => g.active).map((g) => g.id));
   const unset = data.people.filter((p) => p.way === 'undecided');
   const people = [...data.people].sort((a, b) => a.name.localeCompare(b.name, 'zh'));
@@ -87,14 +88,14 @@ function Manage({ me }: { me: Me }) {
   const personWayAct = (p: P): Act => ({
     title: t('{0}的发放办法', { 0: p.name }), hint: t('只影响以后新加的工资条，已经列入工资表的金额不变。'),
     fields: [{ name: 'way', label: t('发放办法'), type: 'radio', options: WAYS, value: p.way }],
-    run: (v) => rpc('person_pay_set', { people: [p.id], way: v.way }),
+    run: (v) => saveEdit('person_pay', p.id, { way: p.way }, v),
   });
   const bonusAct = (l: Line, b?: Bonus): Act => ({
     title: b ? t('改奖金：{person_name}', { person_name: l.person_name }) : t('加奖金：{person_name}', { person_name: l.person_name }),
     hint: t('基本工资 {0} 元，已有奖金 {1} 元。奖金可设多项，每项写明原因和金额，不受劳务行余额限制，由中心负责人审核把关；实发为基本工资加各项奖金。已计入劳务行的工资条不能再改奖金，请先选「不计入」撤掉。', { 0: money(l.base), 1: money(l.bonus_total ?? 0) }),
     fields: [{ name: 'reason', label: t('奖金原因'), type: 'area', value: b?.reason ?? '' }, { name: 'amount', label: t('奖金金额（元）'), type: 'number', value: b?.amount ?? '' }],
     submit: b ? t('保存') : t('添加'),
-    run: (v) => b ? rpc('set_salary_bonus', { id: b.id, reason: v.reason, amount: Number(v.amount) }) : rpc('add_salary_bonus', { line: l.id, reason: v.reason, amount: Number(v.amount) }),
+    run: (v) => b ? saveEdit('salary_bonus', b.id, { reason: b.reason, amount: b.amount }, v) : rpc('add_salary_bonus', { line: l.id, reason: v.reason, amount: Number(v.amount) }),
   });
   return (
     <div className="wb">

@@ -102,7 +102,7 @@ assert.ok(/set_fund_project_school_no: \[\['id', 'uuid'\], \['school_no', 'text'
 assert.ok(/register_school_reject: \[\['year', 'int'\], \['fund_project_id', 'uuid'\], \['kind', 'text'\], \['note', 'text'\], \['amount', 'numeric'\], \['scope', 'text'\]\]/.test(worker), 'worker 开放 register_school_reject'); n++;
 assert.ok(worker.includes("'school_apply_reject'"), 'api.school_apply_reject 在 VIEWS 里'); n++;
 const funds = readFileSync('web/src/pages/Funds.tsx', 'utf8');
-assert.ok(funds.includes("rpc('set_fund_project_school_no'") && funds.includes("t('学校项目号')"), '经费项目页：填学校项目号的入口'); n++;
+assert.ok(funds.includes("saveEdit('fund_project', p.id, { school_no:") && funds.includes("t('学校项目号')"), '经费项目页：填学校项目号的入口'); n++;
 const school = readFileSync('web/src/pages/SchoolIssue.tsx', 'utf8');
 assert.ok(school.includes("rpc('register_school_reject'") && school.includes("t('登记学校驳回或少给')"), '06 下达：登记学校驳回或少给的入口'); n++;
 const led = readFileSync('web/src/pages/Ledger.tsx', 'utf8');

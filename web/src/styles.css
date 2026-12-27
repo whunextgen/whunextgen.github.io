@@ -210,6 +210,11 @@ dialog[open]{animation:rise .3s var(--ease) both}
 dialog::backdrop{background:rgba(22,23,26,.45);backdrop-filter:blur(2px)}
 dialog h3{margin:0 0 10px;font-size:17px}
 dialog .hint{margin:0 0 14px}
+/* 核算页：挑一行去调整；收起的说明 */
+.line-pick{display:grid;gap:8px}
+.line-pick button{display:grid;gap:2px;justify-items:start;text-align:left;width:100%;height:auto;min-height:44px;padding:8px 12px;white-space:normal}
+.line-pick button span{font-size:12.5px;font-weight:400;color:var(--mute)}
+.fold-note summary{cursor:pointer;min-height:28px;padding:4px 0;font-size:13px;color:var(--mute)}
 
 /* 登录 */
 .login{min-height:100vh;background:var(--bg);display:flex;flex-direction:column;justify-content:center;align-items:center;padding:24px;position:relative;overflow:hidden}
@@ -453,7 +458,7 @@ h3.sec{display:flex;align-items:center;gap:10px;margin:22px 0 10px;font-size:14p
 .wb-op{font-size:12px;border:1px solid var(--ink);border-radius:6px;padding:2px 12px;text-decoration:none;white-space:nowrap;transition:background .2s,color .2s}.wb-op:hover{background:var(--ink);color:#fff}
 .wb-key{display:flex;gap:6px 18px;flex-wrap:wrap;font-size:12px;color:var(--mute);margin:0 0 12px}
 .wb-key i{display:inline-block;width:14px;height:8px;border-radius:2px;margin-right:6px;vertical-align:middle}
-.wb .sa{background:var(--brand)}.wb .sc{background:var(--gold)}.wb .sr{background:var(--track)}.wb .sy0{background:#8a8679}.wb .sy1{background:#55524a}
+.wb .sa{background:var(--brand)}.wb .sc{background:var(--gold)}.wb .sr{background:var(--track)}.wb .sy0{background:#757164}.wb .sy1{background:#55524a}
 .wb .hatch{background:repeating-linear-gradient(135deg,var(--track) 0 4px,var(--paper) 4px 8px)}
 .wb .u0{background:#7f3522}.wb .u1{background:#a8472f}.wb .u2{background:#c27560}
 .wb-acc{display:flex;flex-direction:column;gap:10px}
@@ -1171,3 +1176,5 @@ dialog.hp-sheet.wide{width:min(720px,calc(100vw - 32px))}
 .acts.hr-acts{flex-wrap:wrap;justify-content:flex-start}
 .acts.hr-acts>button{flex:none;white-space:nowrap}
 .acts.hr-acts>button:not(.ghost){order:-1}
+/* 长列表：列出几条、共几条，再显示 */
+.zz-more{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:10px 4px 0;font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}

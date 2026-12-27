@@ -15,6 +15,7 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { Legacy } from '@/components/legacy';
 import { Loading, Segmented } from '../kit';
 import { DataTable, type Col, type Pick } from '../table';
+import { PAGE } from '../more';
 import { Blank, Btn, Facts, SectionHead, type Fact } from '../split';
 import { NewRequest, noLineReason } from '../requests/NewRequest';
 import { Acts, ObjTitle, PrimaryBtn, RunAct, State, TableBar, Timeline, bjT, pickCls, toneOf, useFinBar, useFormPage, useKeep, type FinAct } from './kit';
@@ -37,7 +38,7 @@ export const reqCols = (extra: Col<Req>[] = []): Col<Req>[] => [
   { key: 'date', label: t('日期'), right: true, cell: (r) => day(r.posted_on ?? r.created_at), sort: (r) => day(r.posted_on ?? r.created_at) },
 ];
 export const ReqTable = ({ rows, label, cols, initial = ['date', 'desc'], pick }: { rows: Req[]; label: string; cols?: Col<Req>[]; initial?: [string, 'asc' | 'desc']; pick?: Pick }) => (
-  <DataTable pick={pick} label={label} rows={rows} id={(r) => r.id} href={(r) => `#/requests/${r.id}`} initial={initial} cols={cols ?? reqCols()}
+  <DataTable page={PAGE} pick={pick} label={label} rows={rows} id={(r) => r.id} href={(r) => `#/requests/${r.id}`} initial={initial} cols={cols ?? reqCols()}
     phone={(r) => ({ title: r.title, sub: [r.requester_name, reqBadge(r)[0]].filter(Boolean).join(' · '), value: money(reqAmount(r)) })} />
 );
 
@@ -123,7 +124,7 @@ const EVENT: Record<string, string> = {
   submit: t('提交申请'), backfill: t('补登在途支出'), confirm: t('研究单元负责人确认'), check: t('财务岗核对'), approve: t('批准'), to_school: t('提交学校'), post: t('学校入账'),
   return: t('学校退回'), release: t('释放'), reject: t('驳回'), move: t('变更经费卡'), advance: t('采购进入下一阶段'),
 };
-const Log = ({ rows, label }: { rows: ReqEvent[]; label: string }) => <DataTable label={label} rows={rows} id={(e) => e.id} initial={['at', 'desc']} cols={[
+const Log = ({ rows, label }: { rows: ReqEvent[]; label: string }) => <DataTable page={PAGE} label={label} rows={rows} id={(e) => e.id} initial={['at', 'desc']} cols={[
   { key: 'kind', label: t('事项'), main: true, cell: (e) => EVENT[e.kind] ?? e.kind, sort: (e) => e.kind },
   { key: 'note', label: t('说明'), wrap: true, cell: (e) => e.note ?? '' },
   { key: 'at', label: t('时间'), right: true, cell: (e) => bjT(e.at), sort: (e) => e.at },

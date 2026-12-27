@@ -3,7 +3,7 @@
 //   01 批准方案 · 03 评定完成 · 04 核算完成（整年一轮，0640；撤回在旁边）· 05 登记已报学校 · 06 登记学校下达 · 07 公布第 N 季价目（12-16 决定 7：价目只在这里公布）
 // 下面是八步条（做完的朱红勾，当前一步朱红圈）和一行「这一步 · 谁办 · 还差」；学校驳回后重新核算的，04 这一行先写「第 N 版核算 · 还差 M 行待重放」（0641）。中心助理只开第 03 步，其余步灰显。
 // 各步的正文仍是原来几页的组件（pages/BudgetYear.tsx 的 body，放在 Legacy 容器里），业务逻辑不动。年度按中心年度、按结束那年命名。
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { rpc, useViews, type BudgetAccountYear, type CoinQuarter, type Me, type Project, type SchoolApply, type SchoolProject } from '../../api';
 import { BudgetYearPage, STEP_NAMES, type BudgetChromeProps } from '../../pages/BudgetYear';
 import { schoolApplyAct, schoolRegisterAct } from '../../pages/SchoolIssue';
@@ -19,6 +19,7 @@ import { Legacy } from '@/components/legacy';
 import { ConfirmDialog } from '../kit';
 import { StackTables } from '../stack';
 import { BarBtn, PrimaryBtn, RunAct, StepStrip, type FinAct } from './kit';
+import { warmStep } from './warm';
 
 export function FinBudget({ me, year, step, query }: { me: Me; year: string; step: string; query: string }) {
   return <BudgetYearPage me={me} year={year} step={step} query={query} Chrome={Chrome} />;
@@ -35,6 +36,7 @@ function Chrome({ me, y, years, step, at, evalOnly, plan, picks, items, pending,
   const sees = navSees(me, false);
   const { data } = useViews<{ school: SchoolProject[]; sapply: SchoolApply[]; qs: CoinQuarter[]; projects: Project[]; acct: BudgetAccountYear[] }>({
     acct: ['budget_account_year', { year: String(year) }], projects: ['project'], school: ['school_project', { year: String(year) }], sapply: ['school_apply', { year: String(year) }], qs: ['coin_quarter'] }, String(year));
+  useEffect(() => warmStep(year, step), [year, step]);   // 这一步的正文分几批取的，一次取齐
   const [act, setAct] = useState<FinAct | null>(null);
   const [closing, setClosing] = useState(false);
   const [err, setErr] = useState('');

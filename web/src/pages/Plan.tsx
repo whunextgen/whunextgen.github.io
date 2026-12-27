@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { saveEdit, saveForm } from '../finedit';
 import { rpc, useViews, type BudgetCategory, type BudgetModule, type BudgetPlan, type BudgetSource, type BudgetTier, type BudgetYear, type Card, type FundProject, type Me, type Project, type TierPick, type User } from '../api';
 import { ActionDialog, Badge, Empty, END_RULE, Loading, can, cardTotal, day, money, num, pct, today, type Field } from '../ui';
 import { ObjHead, Track, type Seg } from '../tree';
@@ -52,7 +53,7 @@ export function PlanPage({ me, start, part }: { me: Me; start: string; part?: 'p
     title: t('计入 {year} 年度总预算：{name}', { year, name: p.name }), label: t('保存'),
     hint: t('该项目额度剩余 {0}，在用经费卡预计结余 {1}，经费卡到期处理为{2}。按预计明年可用于中心的数填写；不计入的留空。', { 0: p.quota != null ? money(Math.max(num(p.quota) - num(p.granted), 0)) : t('未填额度'), 1: money(liveLeft(p)), 2: END_RULE[p.end_rule] }),
     fields: [{ name: 'amount', label: t('计入金额（元）'), type: 'number', required: false, value: s ? String(num(s.amount)) : '' }, { name: 'note', label: t('说明（选填）'), required: false, value: s?.note ?? '' }],
-    run: (v) => rpc('save_budget_source', { year, fund_project: p.id, amount: v.amount || null, note: v.note || null }) }; };
+    run: (v) => saveEdit('budget_source', `${year}|${p.id}`, { amount: s ? String(num(s.amount)) : '', note: s?.note }, v) }; };
   // 可由方案直接确定金额的课题：已立项、本年度没有申请档次、方案里还没有的
   const fixable = data.projects.filter((p) => p.layer !== 'paper' && p.active && !picks.some((k) => k.project_id === p.id) && !modules.some((m) => m.project_id === p.id)).sort((a, b) => a.code.localeCompare(b.code));
   // 课题可以从已有的里选，也可以就在这里新立（如中心公共开支），不必先去研究目录
@@ -72,10 +73,12 @@ export function PlanPage({ me, start, part }: { me: Me; start: string; part?: 'p
       if (!m && project && name) throw new Error(t('已选了已有课题，就不要再填新立课题的名称'));
       if (!m && !project && !name) throw new Error(t('请选择已有课题，或填写新立课题的名称'));
       if (!m && !project) project = await rpc('save_project', { id: null, code: null, name, kind: v.new_kind || 'public', owner_id: v.new_owner || null, active: true, parent_id: null }) as string;
-      return rpc('save_budget_module', { id: m?.id ?? null, year, project, amount: v.amount, note: v.note || null });
+      return m ? saveEdit('budget_module', m.id, { amount: String(num(m.amount)), note: m.note }, { amount: v.amount, note: v.note }) : rpc('save_budget_module', { id: null, year, project, amount: v.amount, note: v.note || null });
     } });
   const cats: [string, string][] = data.cats.filter((c) => c.active && !c.labor).sort((a, b) => a.sort - b.sort).map((c) => [c.id, c.name]);
-  const tierAct = (tv?: BudgetTier): Act => ({
+  const tierVals = (v: Record<string, string>) => ({ name: v.name, amount: v.amount, slots: v.slots ? Math.round(Number(v.slots)) : null, labor_ratio: v.labor ? Number(v.labor) / 100 : null,
+    limits: [[v.cat1, v.r1], [v.cat2, v.r2]].filter(([c, r]) => c && r).map(([c, r]) => ({ category_id: c, ratio: Number(r) / 100 })) });
+  const tierAct = (tv?: BudgetTier): Act => { const a: Act = {
     title: tv ? t('修改档次：{name}', { name: tv.name }) : t('新增档次'), label: t('保存'),
     hint: t('扣除直接确定金额的课题后，可按档次分配 {0}，现有档次合计 {1}。各档「金额 × 名额」合计不得超过可按档次分配的数。限制按该档金额的比例计，课题的明细须符合。', { 0: money(total - modSum), 1: money(tierSum) }),
     fields: [{ name: 'name', label: t('档次名称'), value: tv?.name }, { name: 'amount', label: t('每个课题的金额（元）'), type: 'number', value: tv ? String(num(tv.amount)) : '' },
@@ -85,8 +88,7 @@ export function PlanPage({ me, start, part }: { me: Me; start: string; part?: 'p
       { name: 'r1', label: t('其他限制一：比例上限（%）'), type: 'number', required: false, value: tv?.limits?.[0] ? String(num(tv.limits[0].ratio) * 100) : '' },
       { name: 'cat2', label: t('其他限制二：类别（选填）'), options: cats, required: false, value: tv?.limits?.[1]?.category_id ?? '' },
       { name: 'r2', label: t('其他限制二：比例上限（%）'), type: 'number', required: false, value: tv?.limits?.[1] ? String(num(tv.limits[1].ratio) * 100) : '' }],
-    run: (v) => rpc('save_budget_tier', { id: tv?.id ?? null, year, name: v.name, amount: v.amount, slots: Math.round(Number(v.slots)), labor_ratio: v.labor ? Number(v.labor) / 100 : null,
-      limits: [[v.cat1, v.r1], [v.cat2, v.r2]].filter(([c, r]) => c && r).map(([c, r]) => ({ category_id: c, ratio: Number(r) / 100 })) }) });
+    run: (v) => (tv ? saveForm('budget_tier', tv.id, a.fields, v, tierVals) : rpc('save_budget_tier', { id: null, year, ...tierVals(v) })) }; return a; };
   const del = (title: string, run: () => Promise<unknown>): Act => ({ title, label: t('删除'), danger: true, fields: [], hint: t('删除后不可恢复。'), run });
 
   const decideAct = (k: TierPick): Act => ({
@@ -215,7 +217,7 @@ export function PlanPage({ me, start, part }: { me: Me; start: string; part?: 'p
             <tbody>{tiers.map((tv) => <tr key={tv.id}><td>{tv.name}</td><td className="r">{money(tv.amount)}</td><td className="r">{tv.slots}</td><td className="r">{money(num(tv.amount) * tv.slots)}</td><td className="wrap">{limitText(tv)}</td>
               <td className="r">{tok(tv.id) != null ? num(tok(tv.id)).toLocaleString(LOCALE) : <span className="sub2">{t('未定')}</span>}{(finance || director) && <> {btn(tok(tv.id) != null ? t('改') : t('填'), { title: t('每个课题的实际币：{name}', { name: tv.name }), label: t('保存'),
                 hint: t('实际币按课题、按档次发，代表资源使用权（算力、设备、授权），与金额分开记，不是钱。目前是试行期，只记数量；资源标价和扣减待存量资源盘清后启用。'), fields: [{ name: 'amount', label: t('每个课题的实际币'), type: 'number', required: false, value: tok(tv.id) != null ? String(num(tok(tv.id))) : '' }],
-                run: (v) => rpc('set_tier_token', { tier: tv.id, amount: v.amount || null }) })}</>}</td>
+                run: (v) => saveEdit('budget_tier', tv.id, { token_amount: tok(tv.id) != null ? String(num(tok(tv.id))) : '' }, { token_amount: v.amount }) })}</>}</td>
               <td className="r">{tv.picked}</td><td className="r">{tv.decided}{tv.decided >= tv.slots && <> <Badge>{t('已评满')}</Badge></>}</td>
               {editable && <td className="r"><div className="acts">{btn(t('修改'), tierAct(tv))}{btn(t('删除'), del(t('删除档次：{name}', { name: tv.name }), () => rpc('save_budget_tier', { id: tv.id, year, name: tv.name, amount: null, slots: null })))}</div></td>}</tr>)}</tbody>
             <tfoot><tr><th scope="row">{t('合计')}</th><td /><td className="r">{tiers.reduce((s, tv) => s + tv.slots, 0)}</td><td className="r">{money(tierSum)}</td><td /><td className="r">{tiers.some((tv) => tok(tv.id) != null) ? tiers.reduce((s, tv) => s + num(tok(tv.id) ?? 0) * tv.slots, 0).toLocaleString(LOCALE) : ''}</td><td /><td />{editable && <td />}</tr></tfoot>

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { saveEdit, saveForm } from '../finedit';
 import { rpc, useViews, type Card, type Emergency, type Me, type Outbox, type Perm, type Project, type RbacLog, type RoleDef, type RoleGrant, type Subject, type Template, type TemplateCap, type User, type UserAdmin } from '../api';
 import { ActionDialog, Badge, Empty, END_RULE, END_RULE_CHOICES, FUND_KIND, Loading, can, DEVICE_OFF, PERSON, ROLE, ROLE_OPTIONS, day, money, num, today, type Field } from '../ui';
 import { t, tn } from '../i18n';
@@ -23,13 +24,8 @@ export function cardFields(c: Card): Field[] {
     { name: 'priority', label: t('下达优先级（1–99，数值小者优先；留空按到期规则排序）'), type: 'number', required: false, value: c.priority != null ? String(c.priority) : '' },
   ];
 }
-// 基本信息、到账和优先级、申请数、下达数分开存
-export const saveCard = async (c: Card, { applied, granted, received, priority, ...v }: Record<string, string>) => {
-  await rpc('save_card', { id: c.card_id, template_id: c.template_id, owner_id: c.owner_id, ...v });
-  await rpc('set_card_info', { card_id: c.card_id, fund_kind: c.fund_kind, received, priority });
-  await rpc('set_card_applied', { card_id: c.card_id, applied });
-  await rpc('set_card_granted', { card_id: c.card_id, granted });
-};
+// 基本信息、到账和优先级、申请数、下达数一次存完
+export const saveCard = (c: Card, v: Record<string, string>) => saveForm('card', c.card_id, cardFields(c), v);
 
 const GRANT: Record<string, [string, string]> = { active: [t('生效中'), 'ok'], upcoming: [t('未到开始日'), 'warn'], expired: [t('已过期'), ''], revoked: [t('已收回'), ''] };
 const LOG: Record<string, string> = { grant: t('授权'), revoke: t('收回'), role_new: t('新建角色'), role_edit: t('修改角色'), role_delete: t('删除角色'), base_role: t('变更基础角色'), self_approve: t('本人审批本人事项') };
@@ -68,14 +64,16 @@ export function Admin({ me }: { me: Me }) {
     fields: [...(s ? [] : [{ name: 'code', label: t('科目代码') } as Field]), { name: 'name', label: t('科目名称'), value: s?.name },
       { name: 'school_name', label: t('学校财务系统科目名（选填）'), required: false, value: s?.school_name ?? '' },
       { name: 'sort', label: t('排序号'), type: 'number', required: false, value: s ? String(s.sort) : '' }],
-    run: (v) => rpc('save_subject', { id: s?.id ?? null, template_id: tv!.id, code: s?.code ?? v.code, name: v.name, school_name: v.school_name, sort: v.sort ? Math.round(Number(v.sort)) : null }),
+    run: (v) => s ? saveEdit('subject', s.id, { name: s.name, school_name: s.school_name, sort: String(s.sort) }, { name: v.name, school_name: v.school_name, sort: v.sort ? String(Math.round(Number(v.sort))) : '' })
+      : rpc('save_subject', { id: null, template_id: tv!.id, code: v.code, name: v.name, school_name: v.school_name, sort: v.sort ? Math.round(Number(v.sort)) : null }),
   });
   const capAct = (k?: TemplateCap): Act => ({
     label: k ? t('修改') : t('新增比例上限'), title: k ? t('修改比例上限：{name}', { name: k.name }) : t('为「{name}」新增比例上限', { name: tv!.name }),
     hint: t('所选科目的现行预算合计不得超过经费卡总预算的该比例；录入预算和办理预算变更时校验。'),
     fields: [{ name: 'name', label: t('规则名称'), value: k?.name }, { name: 'ratio', label: t('上限（%）'), type: 'number', value: k ? String(num(k.max_ratio) * 100) : '' },
       { name: 'subjects', label: t('计入科目'), type: 'multi', options: subs.map((s): Opt => [s.id, s.name]), value: (k?.subject_ids ?? []).join(',') }],
-    run: (v) => rpc('save_cap', { id: k?.id ?? null, template_id: tv!.id, name: v.name, max_ratio: Number(v.ratio) / 100, subject_ids: v.subjects.split(',').filter(Boolean) }),
+    run: (v) => k ? saveEdit('template_cap', k.id, { name: k.name, max_ratio: num(k.max_ratio), subjects: k.subject_ids }, { name: v.name, max_ratio: Number(v.ratio) / 100, subjects: v.subjects.split(',').filter(Boolean) })
+      : rpc('save_cap', { id: null, template_id: tv!.id, name: v.name, max_ratio: Number(v.ratio) / 100, subject_ids: v.subjects.split(',').filter(Boolean) }),
   });
   const userAct = (u?: UserAdmin): Act => ({
     label: u ? t('修改') : t('新增用户'), title: u ? t('修改用户：{name}', { name: u.name }) : t('新增用户'),
@@ -95,7 +93,8 @@ export function Admin({ me }: { me: Me }) {
     label: l ? t('修改') : t('设置限额'), title: t('紧急通道限额'), hint: t('紧急通道支出不经事前审批直接计入承诺，事后补批。单笔和全年累计均设上限。'),
     fields: [{ name: 'year', label: t('年度'), type: 'number', value: String(l?.year ?? year) }, { name: 'per_request', label: t('单笔上限（元）'), type: 'number', value: l ? String(num(l.per_request)) : '' },
       { name: 'per_year', label: t('全年额度（元）'), type: 'number', value: l ? String(num(l.per_year)) : '' }],
-    run: (v) => rpc('set_emergency_limit', { year: Math.round(Number(v.year)), per_request: v.per_request, per_year: v.per_year }),
+    run: (v) => { const yr = Math.round(Number(v.year)), o = data.limits.find((x) => x.year === yr);
+      return saveEdit('emergency_limit', String(yr), { per_request: o && num(o.per_request), per_year: o && num(o.per_year) }, { per_request: v.per_request, per_year: v.per_year }); },
   });
 
   // ---- 角色与授权 ----
@@ -187,7 +186,7 @@ export function Admin({ me }: { me: Me }) {
                   <td><div className="acts"><button className="sm ghost" aria-pressed={tv?.id === x.id} onClick={() => setTpl(x.id)}>{t('查看科目')}</button>
                     {btn({ label: t('修改'), title: t('修改模板：{name}', { name: x.name }), fields: [{ name: 'code', label: t('模板代码'), value: x.code }, { name: 'name', label: t('模板名称'), value: x.name },
                       { name: 'locked', label: t('科目锁定（不可变更预算）'), type: 'check', value: String(x.locked) }],
-                      run: (v) => rpc('save_template', { id: x.id, code: v.code, name: v.name, locked: v.locked === 'true' }) })}</div></td></tr>
+                      run: (v) => saveEdit('template', x.id, { code: x.code, name: x.name, locked: String(x.locked) }, v) })}</div></td></tr>
               ))}</tbody>
             </table></div>
           </section>

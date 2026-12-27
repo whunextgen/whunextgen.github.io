@@ -1,6 +1,7 @@
 // 设置 › 权限：左边是各项的名字，右边是选中那一项的清单，一行一条，点开是这一条的全部内容和能办的事（右边换成它，不弹层）；手机上先列名字，一级一页。
 // 选中哪一项、哪一条写在地址里（/admin?s=users&x=<编号>，科目模板多一个 m）。每一项的新增是工具栏上的主操作。数据、权限和办事的函数与 pages/Admin.tsx 相同。
 import { useState, type ReactNode } from 'react';
+import { saveEdit } from '../../finedit';
 import { useRoute } from '@/app/Shell';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { Legacy } from '@/components/legacy';
@@ -46,19 +47,21 @@ export function NativeAdmin({ me }: { me: Me }) {
 
   const templateAct = (x?: Template): Act => ({ label: x ? t('修改模板') : t('新建模板'), title: x ? t('修改模板：{name}', { name: x.name }) : t('新建科目模板'),
     fields: [{ name: 'code', label: t('模板代码'), value: x?.code }, { name: 'name', label: t('模板名称'), value: x?.name }, { name: 'locked', label: t('科目锁定（不可变更预算）'), type: 'check', value: String(x?.locked ?? false) }],
-    run: (v) => rpc('save_template', { id: x?.id ?? null, code: v.code, name: v.name, locked: v.locked === 'true' }) });
+    run: (v) => x ? saveEdit('template', x.id, { code: x.code, name: x.name, locked: String(x.locked) }, v) : rpc('save_template', { id: null, code: v.code, name: v.name, locked: v.locked === 'true' }) });
   const subjectAct = (s?: Subject): Act => ({
     label: s ? t('修改') : t('新增科目'), title: s ? t('修改科目：{name}', { name: s.name }) : t('为「{name}」新增科目', { name: tv!.name }),
     hint: s ? t('科目代码确定后不可修改，人员费和历史数据按代码对应。') : t('代码仅限字母、数字和下划线；新增后该模板下所有经费卡均增加该科目，预算为零。'),
     fields: [...(s ? [] : [{ name: 'code', label: t('科目代码') } as Field]), { name: 'name', label: t('科目名称'), value: s?.name },
       { name: 'school_name', label: t('学校财务系统科目名（选填）'), required: false, value: s?.school_name ?? '' }, { name: 'sort', label: t('排序号'), type: 'number', required: false, value: s ? String(s.sort) : '' }],
-    run: (v) => rpc('save_subject', { id: s?.id ?? null, template_id: tv!.id, code: s?.code ?? v.code, name: v.name, school_name: v.school_name, sort: v.sort ? Math.round(Number(v.sort)) : null }) });
+    run: (v) => s ? saveEdit('subject', s.id, { name: s.name, school_name: s.school_name, sort: String(s.sort) }, { name: v.name, school_name: v.school_name, sort: v.sort ? String(Math.round(Number(v.sort))) : '' })
+      : rpc('save_subject', { id: null, template_id: tv!.id, code: v.code, name: v.name, school_name: v.school_name, sort: v.sort ? Math.round(Number(v.sort)) : null }) });
   const capAct = (k?: TemplateCap): Act => ({
     label: k ? t('修改') : t('新增比例上限'), title: k ? t('修改比例上限：{name}', { name: k.name }) : t('为「{name}」新增比例上限', { name: tv!.name }),
     hint: t('所选科目的现行预算合计不得超过经费卡总预算的该比例；录入预算和办理预算变更时校验。'),
     fields: [{ name: 'name', label: t('规则名称'), value: k?.name }, { name: 'ratio', label: t('上限（%）'), type: 'number', value: k ? String(num(k.max_ratio) * 100) : '' },
       { name: 'subjects', label: t('计入科目'), type: 'multi', options: subs.map((s): Opt => [s.id, s.name]), value: (k?.subject_ids ?? []).join(',') }],
-    run: (v) => rpc('save_cap', { id: k?.id ?? null, template_id: tv!.id, name: v.name, max_ratio: Number(v.ratio) / 100, subject_ids: v.subjects.split(',').filter(Boolean) }) });
+    run: (v) => k ? saveEdit('template_cap', k.id, { name: k.name, max_ratio: num(k.max_ratio), subjects: k.subject_ids }, { name: v.name, max_ratio: Number(v.ratio) / 100, subjects: v.subjects.split(',').filter(Boolean) })
+      : rpc('save_cap', { id: null, template_id: tv!.id, name: v.name, max_ratio: Number(v.ratio) / 100, subject_ids: v.subjects.split(',').filter(Boolean) }) });
   const userAct = (u?: UserAdmin): Act => ({
     label: u ? t('修改') : t('新增用户'), title: u ? t('修改用户：{name}', { name: u.name }) : t('新增用户'),
     hint: u ? t('停用后不可登录，历史记录保留。') : t('按企业邮箱登记；本人首次使用飞书登录时，邮箱一致即自动关联该账号和角色。'),
@@ -75,7 +78,8 @@ export function NativeAdmin({ me }: { me: Me }) {
     label: l ? t('修改') : t('设置限额'), title: t('紧急通道限额'), hint: t('紧急通道支出不经事前审批直接计入承诺，事后补批。单笔和全年累计均设上限。'),
     fields: [{ name: 'year', label: t('年度'), type: 'number', value: String(l?.year ?? new Date().getFullYear()) }, { name: 'per_request', label: t('单笔上限（元）'), type: 'number', value: l ? String(num(l.per_request)) : '' },
       { name: 'per_year', label: t('全年额度（元）'), type: 'number', value: l ? String(num(l.per_year)) : '' }],
-    run: (v) => rpc('set_emergency_limit', { year: Math.round(Number(v.year)), per_request: v.per_request, per_year: v.per_year }) });
+    run: (v) => { const yr = Math.round(Number(v.year)), o = data!.limits.find((x) => x.year === yr);
+      return saveEdit('emergency_limit', String(yr), { per_request: o && num(o.per_request), per_year: o && num(o.per_year) }, { per_request: v.per_request, per_year: v.per_year }); } });
   const roleKind = (r: RoleDef) => r.builtin ? (r.implicit ? t('随课题/研究单元') : t('基础角色')) : r.code ? t('预置') : t('自定义');
   const roleScope = (r: RoleDef) => r.perms.length > 0 && r.perms.every((c) => perms.find((x) => x.code === c)?.scope === 'card') ? t('按经费卡')
     : r.perms.length > 0 && r.perms.every((c) => perms.find((x) => x.code === c)?.scope !== 'global') ? t('按课题/研究单元') : t('全中心');

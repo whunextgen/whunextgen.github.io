@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { saveEdit } from '../finedit';
 import { rpc, useViews, type BudgetCategory, type BudgetYear, type Card, type CategorySubject, type Me, type Subject } from '../api';
 import { ActionDialog, Badge, Empty, Loading, can, day, today, type Field } from '../ui';
 import { STAGE_TEXT } from './Budget';
@@ -11,6 +12,7 @@ export function Desk({ me, embed }: { me: Me; embed?: boolean }) {
   const { data, error, reload } = useViews<{ years: BudgetYear[]; cats: BudgetCategory[]; map: CategorySubject[]; subjects: Subject[]; cards: Card[] }>({
     years: ['budget_year'], cats: ['budget_category'], map: ['category_subject'], subjects: ['subject'], cards: ['card'] });
   const [link, setLink] = useState<BudgetCategory | null>(null);
+  const linkWas = useRef<string[]>([]);   // 打开「对应学校科目」时看到的
   const [yr, setYr] = useState<BudgetYear | 'new' | null>(null);
   const [cat, setCat] = useState<BudgetCategory | 'new' | null>(null);
   if (!data) return <Loading error={error} />;
@@ -47,7 +49,7 @@ export function Desk({ me, embed }: { me: Me; embed?: boolean }) {
           <tbody>{cats.map((r) => (
             <tr key={r.id} style={r.active ? undefined : { opacity: .55 }}><td>{r.sort}</td><td>{r.code}</td><td>{r.name}</td><td>{r.labor ? t('是') : '—'}</td>
               <td className="wrap">{linked(r.id).length === 0 ? (r.active ? <Badge tone="bad">{t('尚未对应')}</Badge> : '—') : [...new Set(linked(r.id).map((s) => s.name))].join(t('、'))}</td><td>{r.active ? t('在用') : t('已停用')}</td>
-              <td className="r"><div className="acts"><button className="ghost sm" onClick={() => setLink(r)}>{t('对应学校科目')}</button><button className="ghost sm" onClick={() => setCat(r)}>{t('修改')}</button></div></td></tr>
+              <td className="r"><div className="acts"><button className="ghost sm" onClick={() => { linkWas.current = linked(r.id).map((s) => s.id); setLink(r); }}>{t('对应学校科目')}</button><button className="ghost sm" onClick={() => setCat(r)}>{t('修改')}</button></div></td></tr>
           ))}</tbody>
         </table></div>
         <div className="actions" style={{ justifyContent: 'flex-start' }}><button className="ghost" onClick={() => setCat('new')}>{t('新增科目')}</button></div>
@@ -58,14 +60,15 @@ export function Desk({ me, embed }: { me: Me; embed?: boolean }) {
         hint={t('勾选该预算科目可列支的学校科目。不同经费卡的预算模板科目不同，各模板中可用的科目均须勾选。')}
         fields={[{ name: 'subjects', label: t('学校科目'), type: 'multi', required: false, value: linked(link.id).map((s) => s.id).join(','),
           options: subs.map((s): [string, string] => [s.id, s.card_id ? `${cardName.get(s.card_id) ?? t('经费卡')} · ${s.name}` : `${tpl.get(s.template_id) ?? t('模板')} · ${s.code} ${s.name}`]) }]}
-        onSubmit={(v) => rpc('set_category_subjects', { category_id: link.id, subjects: v.subjects.split(',').filter(Boolean) }).then(reload)} />}
+        onSubmit={(v) => saveEdit('budget_category', link.id, { subjects: linkWas.current }, { subjects: v.subjects.split(',').filter(Boolean) }).then(reload)} />}
       {yr && <ActionDialog title={y ? t('修改 {year} 年度预算申报截止日', { year: y.year }) : t('启动新年度预算')} submitLabel={t('保存')} onClose={() => setYr(null)}
         fields={[...(y ? [] : [{ name: 'year', label: t('年度'), type: 'number', value: String(next) } as Field]), { name: 'due', label: t('申报截止日'), type: 'date', value: y ? day(y.due_date) : '' }]}
         onSubmit={(v) => rpc('open_budget_year', { year: y?.year ?? Math.round(Number(v.year)), due_date: v.due }).then(reload)} />}
       {cat && <ActionDialog title={c ? t('修改科目：{name}', { name: c.name }) : t('新增预算科目')} submitLabel={t('保存')} onClose={() => setCat(null)}
         fields={[{ name: 'code', label: t('代码'), value: c?.code }, { name: 'name', label: t('名称'), value: c?.name }, { name: 'sort', label: t('顺序'), type: 'number', value: String(c?.sort ?? (cats.at(-1)?.sort ?? 0) + 10) },
           { name: 'labor', label: t('劳务类（计入劳务上限）'), type: 'check', value: String(c?.labor ?? false) }, ...(c ? [{ name: 'active', label: t('在用'), type: 'check', value: String(c.active) } as Field] : [])]}
-        onSubmit={(v) => rpc('save_budget_category', { id: c?.id ?? null, code: v.code, name: v.name, labor: v.labor === 'true', sort: Math.round(Number(v.sort)), active: c ? v.active === 'true' : true }).then(reload)} />}
+        onSubmit={(v) => (c ? saveEdit('budget_category', c.id, { code: c.code, name: c.name, labor: String(c.labor), sort: String(c.sort), active: String(c.active) }, { ...v, sort: String(Math.round(Number(v.sort))) })
+          : rpc('save_budget_category', { id: null, code: v.code, name: v.name, labor: v.labor === 'true', sort: Math.round(Number(v.sort)), active: true })).then(reload)} />}
     </>
   );
 }

@@ -1,4 +1,4 @@
-// 指到（或按住）站内链接时，先把那一页的代码取回来；人员名单里停在一个人上，连他的档案一起取。点下去时多半已经到了。
+// 指到（或按住）站内链接时，先把那一页的代码取回来；人员名单里停在一个人上，连他的档案一起取；财务各页连数据一起取。点下去时多半已经到了。
 import { useEffect, type RefObject } from 'react';
 import type { ReactElement } from 'react';
 import type { ShellState } from '../main';
@@ -6,6 +6,7 @@ import { toPath } from '../bridge';
 import { nativePage } from '../native/registry';
 import type { Page } from '../native/page';
 import { warmPerson } from '../native/people/reads';
+import { warmFinance } from '../native/finance/warm';
 
 const DWELL = 90;   // 只是划过的不取
 export function preloadPage(path: string, shell: ShellState) {
@@ -24,7 +25,7 @@ export function usePreload(shell: RefObject<ShellState | null>) {
       if (!href.startsWith('#/') && !/^\/[^/]/.test(href)) { clearTimeout(timer); last = ''; return; }
       if (href === last && e.type !== 'pointerdown') return;
       last = href; clearTimeout(timer);
-      const run = () => { const s = shell.current, path = toPath(href); if (!s) return; preloadPage(path, s); warmPerson(path); };
+      const run = () => { const s = shell.current, path = toPath(href); if (!s) return; preloadPage(path, s); warmPerson(path); warmFinance(path); };
       if (e.type === 'pointerover') timer = setTimeout(run, DWELL); else run();
     };
     const kinds = ['pointerover', 'pointerdown', 'focusin'] as const;

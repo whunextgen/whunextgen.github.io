@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 import type { Plugin } from 'vite';
 import { legacyCss } from './scripts/legacy-css.mjs';
 import { firstLoad } from './scripts/first-load.mjs';
+import { FIN_ROUTES, SHELL } from './src/native/finance/reads';
+import { REF_VIEWS } from './src/refdata';
 
 // 版本号只在仓库根的 package.json 里记一处，构建时写进页面
 const version = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version as string;
@@ -32,7 +34,7 @@ export default defineConfig(({ mode }) => {
   const target = loadEnv(mode, process.cwd(), '').API_TARGET;
   const proxy = target ? Object.fromEntries(['/api', '/auth', '/health', '/oidc', '/nas', '/mcp'].map((p) => [p, { target, changeOrigin: true }])) : undefined;
   return {
-    plugins: [tanstackRouter({ target: 'react', autoCodeSplitting: true, routesDirectory: 'src/routes', generatedRouteTree: 'src/routeTree.gen.ts' }), legacyStyles(), react(), tailwindcss(), firstLoad()],
+    plugins: [tanstackRouter({ target: 'react', autoCodeSplitting: true, routesDirectory: 'src/routes', generatedRouteTree: 'src/routeTree.gen.ts' }), legacyStyles(), react(), tailwindcss(), firstLoad({ routes: FIN_ROUTES, shell: SHELL, refs: [...REF_VIEWS] })],
     resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
     define: { __APP_VERSION__: JSON.stringify(version) },
     server: { port: 5174, proxy },
