@@ -19,6 +19,26 @@ function early(path: string, init?: RequestInit): Promise<Response> | null {
   return Date.now() - hit.at < 20_000 ? hit.res : null;
 }
 
+// 财务页首屏的视图也在 index.html 里成批发出去了（window.__earlyViews，每批是 [视图, 筛选] 的清单）。页面第一次要其中一张时接过来，一张用一次；
+// 没取成、过了 20 秒、本窗口已有写操作的不用，照常到服务器读（出错、登录失效也由这一次照常报）
+type EarlyBatch = { at: number; q: [string, Record<string, string>?][]; res: Promise<Response>; rows?: Promise<({ rows: unknown[]; truncated?: boolean } | { error: string })[]> };
+const oneKey = (name: string, filter: Record<string, string> = {}) => JSON.stringify([name, Object.entries(filter).sort(([a], [b]) => (a < b ? -1 : 1))]);
+const earlyBatches = () => (typeof window === 'undefined' ? undefined : (window as { __earlyViews?: EarlyBatch[] }).__earlyViews);
+const dropEarly = () => { if (earlyBatches()) (window as { __earlyViews?: EarlyBatch[] }).__earlyViews = []; };
+function earlyRows(name: string, filter: Record<string, string>): Promise<unknown> | null {
+  const key = oneKey(name, filter);
+  for (const b of earlyBatches() ?? []) {
+    const i = b.q.findIndex((x) => x && oneKey(x[0], x[1]) === key);
+    if (i < 0) continue;
+    delete b.q[i];
+    if (Date.now() - b.at > 20_000) return null;
+    b.rows ??= b.res.then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.json(); });
+    return b.rows.then((all) => { const r = all[i]; if (!r || !('rows' in r)) throw new Error('early');
+      return r.truncated ? send(`/api/v/${name}?${new URLSearchParams({ ...filter, _all: '1' })}`) : r.rows; });
+  }
+  return null;
+}
+
 async function send(path: string, init?: RequestInit) {
   let r: Response;
   try { r = await (early(path, init)?.catch(() => null) ?? null) ?? await fetch(path, { credentials: 'same-origin', ...init }); }
@@ -85,9 +105,10 @@ function flush() {
 }
 const queued = (name: string, filter: Record<string, string>) =>
   new Promise((ok, fail) => { queue.push({ name, filter, ok, fail }); if (!timer) timer = setTimeout(flush, 0); });
+const rowsOf = (name: string, filter: Record<string, string>) => earlyRows(name, filter)?.catch(() => queued(name, filter)) ?? queued(name, filter);
 const fetchRows = (name: string, filter: Record<string, string>): Promise<unknown> =>
-  isRef(name) && Object.keys(filter).length === 0 ? refRows(name, () => queued(name, filter))
-    : name === 'me' ? send(`/api/v/me${Object.keys(filter).length ? '?' + new URLSearchParams(filter) : ''}`) : queued(name, filter);
+  isRef(name) && Object.keys(filter).length === 0 ? refRows(name, () => queued(name, filter), (path) => early(path))
+    : name === 'me' ? send(`/api/v/me${Object.keys(filter).length ? '?' + new URLSearchParams(filter) : ''}`) : rowsOf(name, filter);
 
 // ---------- 页面数据缓存（12-14 起；NAS 版改由 TanStack Query 管） ----------
 // 按「视图 + 筛选条件」记一份（查询键 ['view', 视图, 筛选]）。新鲜期内再读直接用，不再到库里取；过了新鲜期的先显示旧的，同时在后台重取。
@@ -111,6 +132,7 @@ function load(name: string, filter: Filter, force = false): Promise<unknown> {
 let channel: BroadcastChannel | null = null;
 try { channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('fp-cache'); } catch { channel = null; }
 function invalidateLocal(scope: string[] | null) {
+  dropEarly();
   const hit = (v: unknown) => { if (!scope) return true; const d = viewDomain(String(v)); return d === 'other' || scope.includes(d); };
   for (const q of queryClient.getQueryCache().findAll({ queryKey: ['view'] })) {
     if (!hit(q.queryKey[1])) continue;
@@ -125,7 +147,7 @@ export function invalidate(scope: string[] | null) {
 }
 if (channel) channel.onmessage = (ev: MessageEvent) => invalidateLocal((ev.data as { scope: string[] | null })?.scope ?? null);
 // 退出时：内存里的、浏览器里存的参考数据都清掉
-export function clearAll() { queryClient.clear(); queue = []; refClear(); }
+export function clearAll() { dropEarly(); queryClient.clear(); queue = []; refClear(); }
 
 // 预取：页面一开始取数时，把稍后才渲染的组件要的数据一并放进同一批，读取时直接用（导航栏和卡片可以共用）
 export function prefetch(specs: [string, Record<string, string>?][]) {

@@ -38,24 +38,31 @@ async function idbGet(): Promise<Bundle | null> {
     } catch { ok(null); db.close(); }
   });
 }
+// 版本号另在 localStorage 记一份：index.html 里提前取时要带上（scripts/first-load.mjs）
+const VER = 'fp_ref_ver';
+const markVer = (v: string | null) => { try { if (v) localStorage.setItem(VER, v); else localStorage.removeItem(VER); } catch { /* 存不了就算了 */ } };
 async function idbPut(b: Bundle) {
   const db = await idb(); if (!db) return;
   try {
     const tx = db.transaction(STORE, 'readwrite');
     tx.objectStore(STORE).put(b, KEY);
-    tx.oncomplete = tx.onerror = () => db.close();
+    tx.oncomplete = () => { markVer(b.version); db.close(); };
+    tx.onerror = () => db.close();
   } catch { db.close(); }
 }
 
 // 到服务器核对：have 是手上的版本号，相同的服务器只回 same，不回数据
-async function check(): Promise<Bundle | null> {
+type Early = (path: string) => Promise<Response> | null;
+async function check(early: Early): Promise<Bundle | null> {
   stored ??= idbGet();
   const have = bundle ?? await stored;
   const q = new URLSearchParams();
   if (have) q.set('have', have.version);
   if (mustAsk) q.set('fresh', '1');
   mustAsk = false;
-  const r = await fetch(`/api/ref?${q}`, { credentials: 'same-origin', cache: 'no-store' });
+  if (have) markVer(have.version);
+  const path = `/api/ref?${q}`;
+  const r = await (early(path)?.catch(() => null) ?? null) ?? await fetch(path, { credentials: 'same-origin', cache: 'no-store' });
   if (!r.ok) throw new Error(String(r.status));
   const b = await r.json() as { version: string | number; same?: boolean; data?: Record<string, unknown[]> };
   checkedAt = Date.now();
@@ -67,10 +74,10 @@ async function check(): Promise<Bundle | null> {
 }
 
 // 读一张参考视图：版本核对过且没过期的直接用；接口层不支持时改走 fallback（原来的读法）
-export async function refRows(name: string, fallback: () => Promise<unknown>): Promise<unknown> {
+export async function refRows(name: string, fallback: () => Promise<unknown>, early: Early = () => null): Promise<unknown> {
   if (off) return fallback();
   if (!bundle || mustAsk || Date.now() - checkedAt > REF_CHECK_MS) {
-    pending ??= check().finally(() => { pending = null; });
+    pending ??= check(early).finally(() => { pending = null; });
     try { await pending; } catch { off = true; return fallback(); }
   }
   const rows = bundle?.data[name];
@@ -79,4 +86,4 @@ export async function refRows(name: string, fallback: () => Promise<unknown>): P
 // 本窗口写过：下次读取先核对版本
 export function refStale() { mustAsk = true; }
 // 退出：内存和浏览器里存的都清掉
-export function refClear() { bundle = null; checkedAt = 0; stored = Promise.resolve(null); try { if (typeof indexedDB !== 'undefined') indexedDB.deleteDatabase(DB); } catch { /* 删不掉就算了 */ } }
+export function refClear() { markVer(null); bundle = null; checkedAt = 0; stored = Promise.resolve(null); try { if (typeof indexedDB !== 'undefined') indexedDB.deleteDatabase(DB); } catch { /* 删不掉就算了 */ } }

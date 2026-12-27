@@ -6,6 +6,7 @@ import { routeInfo } from '../main';
 import { researchRoute, type Item } from '../nav';
 import { page } from './page';
 import { isCandPane, isPersonPane } from './people/panes';
+import { finTab } from './finance/tabs';
 
 // 每页用到才载入（12-25）：原来全部静态引入，打开任何一页都要先下完全站的页面。指到链接时先取代码，见 app/Shell.tsx
 const NativeTasks = page(() => import('./tasks/TasksPage').then((m) => m.NativeTasks));
@@ -36,9 +37,12 @@ const NativePromotion = page(() => import('./promotion/PromotionPage').then((m) 
 const FIN_ITEMS: Item[] = ['requests', 'resource', 'funds', 'staff'];
 
 // 首屏：等本人信息的工夫先把这一页的代码装好。到时不再经过「加载中」（React 从占位换到内容至少要等 0.3 秒）
+const FIRST: Record<string, { preload: () => void }> = { 's-finance': FinOverview, 'budget-year': FinBudget, finmeet: NativeFinMeet, topic: NativeTopic };
 export function preloadFirst(path: string) {
   const [, top, id] = path.split('?')[0].split('/');
-  (top === 'people' ? (id ? NativePerson : NativePeople) : top === 'recruit' ? (id ? NativeCandidate : NativeRecruit) : null)?.preload();
+  const tab = finTab(path);   // 单据、库、项目、工资：外框和地址上的那一栏
+  if (tab) { FinItemPage.preload(); tab.preload(); return; }
+  (top === 'people' ? (id ? NativePerson : NativePeople) : top === 'recruit' ? (id ? NativeCandidate : NativeRecruit) : Object.hasOwn(FIRST, top) ? FIRST[top] : null)?.preload();
 }
 
 // 已改写成原生页面的地址（列在这里，供测试和说明）
