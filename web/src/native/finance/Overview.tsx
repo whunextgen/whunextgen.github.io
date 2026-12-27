@@ -15,6 +15,7 @@ import { useToolbar } from '../../app/Toolbar';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { Loading } from '../kit';
 import { DataTable } from '../table';
+import { PAGE } from '../more';
 import { Blank, Btn, SectionHead } from '../split';
 import { Group, GroupHead, GroupNone, GroupRow } from '../group';
 import { Bar, Foot, Metric, StepStrip } from './kit';
@@ -103,7 +104,7 @@ export function FinOverview({ me }: { me: Me }) {
         </div>
         <div>
           <SectionHead note={topics.length || undefined}>{t('课题')}</SectionHead>
-          {topics.length === 0 ? <Blank action={<Btn href="#/research">{t('看课题')}</Btn>}>{t('{0} 年度预算还没有核定到课题。', { 0: fy })}</Blank> : <DataTable label={t('课题')} rows={topics} id={([id]) => id} href={([id]) => topicHref(id, 'spend')} initial={['fixed', 'desc']} cols={[
+          {topics.length === 0 ? <Blank action={<Btn href="#/research">{t('看课题')}</Btn>}>{t('{0} 年度预算还没有核定到课题。', { 0: fy })}</Blank> : <DataTable page={PAGE} label={t('课题')} rows={topics} id={([id]) => id} href={([id]) => topicHref(id, 'spend')} initial={['fixed', 'desc']} cols={[
             { key: 'name', label: t('课题'), main: true, cell: ([id]) => name(id), sort: ([id]) => name(id) },
             { key: 'used', label: t('已用'), right: true, cell: ([, v]) => <>{money(v.used)}<Bar value={v.used} max={v.fixed} className="mt-1.5 ml-auto w-20" label={t('已用占核定')} /></>, sort: ([, v]) => v.used },
             { key: 'fixed', label: t('核定'), right: true, cell: ([, v]) => money(v.fixed), sort: ([, v]) => v.fixed }, { key: 'pct', label: t('执行率'), right: true, wide: true, cell: ([, v]) => pct(v.used, v.fixed), sort: ([, v]) => v.used / v.fixed },
@@ -112,7 +113,7 @@ export function FinOverview({ me }: { me: Me }) {
       </div>
 
       <SectionHead note={funds.length || undefined}>{t('项目')}</SectionHead>
-      {funds.length === 0 ? <Blank action={<Btn href="#/funds">{t('去项目')}</Btn>}>{t('还没有项目。')}</Blank> : <DataTable label={t('项目')} rows={funds} id={(p) => p.id} href={(p) => `#/funds/${p.id}`} initial={['end', 'asc']} cols={[
+      {funds.length === 0 ? <Blank action={<Btn href="#/funds">{t('去项目')}</Btn>}>{t('还没有项目。')}</Blank> : <DataTable page={PAGE} label={t('项目')} rows={funds} id={(p) => p.id} href={(p) => `#/funds/${p.id}`} initial={['end', 'asc']} cols={[
         { key: 'name', label: t('项目'), main: true, cell: (p) => p.name, sort: (p) => p.name }, { key: 'quota', label: t('额度'), right: true, cell: (p) => (p.quota != null ? money(p.quota) : '—'), sort: (p) => (p.quota != null ? num(p.quota) : null) },
         { key: 'spent', label: t('实际花掉'), right: true, cell: (p) => money(fundSpent(p, data.cards).spent), sort: (p) => fundSpent(p, data.cards).spent },
         { key: 'left', label: t('剩余'), right: true, cell: (p) => <span className="text-foreground">{p.quota != null ? money(num(p.quota) - fundSpent(p, data.cards).spent) : '—'}</span>, sort: (p) => (p.quota != null ? num(p.quota) - fundSpent(p, data.cards).spent : null) },

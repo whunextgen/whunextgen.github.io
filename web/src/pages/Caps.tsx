@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { saveEdit } from '../finedit';
 import { rpc, useViews, type BudgetYear, type CapRequest, type Me, type Project, type ProjectCap } from '../api';
 import { ActionDialog, Badge, Empty, Loading, Tile, can, day, money, num, pct, type Field } from '../ui';
 import { STAGE_TEXT } from './Budget';
@@ -14,7 +15,7 @@ export const capped = (r: Project) => r.layer !== 'paper' && r.kind !== 'public'
 export const capAct = (r: Project, year: number, c?: ProjectCap): Act => ({ title: t('{year} 年度上限：{name}', { year, name: r.name }), submitLabel: t('保存'),
   hint: t('课题连同其下属研究单元，该年度预算合计不得超过上限。按档设定：{TIERS}。{0}各课题上限合计不得超过年度总预算。', { TIERS, 0: c ? t('当前上限 {0}，已编入预算 {1}，新上限不得低于该数。留空保存即取消上限。', { 0: money(c.amount), 1: money(c.used) }) : '' }),
   fields: [{ name: 'amount', label: t('上限（元）'), type: 'number', required: !c, value: c ? String(num(c.amount)) : '' }],
-  run: (v) => rpc('set_project_cap', { year, project_id: r.id, amount: v.amount || null }) });
+  run: (v) => saveEdit('project_cap', `${year}|${r.id}`, { amount: c ? String(num(c.amount)) : '' }, v) });
 export const askAct = (r: Project, year: number, c: ProjectCap): Act => ({ title: t('申请提高 {year} 年度上限：{name}', { year, name: r.name }), submitLabel: t('提交申请'),
   hint: t('当前上限 {0}，已编入预算 {1}。新上限按档填写：{TIERS}。提交后由中心负责人审批，审批前上限不变。', { 0: money(c.amount), 1: money(c.used), TIERS }),
   fields: [{ name: 'amount', label: t('申请上限（元）'), type: 'number' }, { name: 'reason', label: t('申请理由（不足原因、超出部分的用途）'), type: 'area' }],

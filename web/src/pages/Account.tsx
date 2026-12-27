@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { guarded } from '../finedit';
 import { rpc, type ApiRecharge, type BudgetAlloc, type BudgetCategory, type BudgetSource, type BudgetYear, type Card, type CategorySubject, type FundProject, type LineAdjust, type LineExec, type LineItem, type Project, type SchoolProject, type Subject } from '../api';
 import { ActionDialog, Badge, Empty, day, money, num, type Field } from '../ui';
 import { t, tn } from '../i18n';
@@ -89,6 +90,8 @@ export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards
     }
     return m;
   }, [allocs]);
+  // 动手改这一行时看到的放法：保存时一起带上，中途被别人放过的不盖掉（0759）
+  const base = useRef(new Map<string, Part[]>());
   const partsOf = (id: string) => draft[id] ?? saved.get(id) ?? [];
   const dirty = Object.keys(draft).filter((id) => key(draft[id]) !== key(saved.get(id) ?? []));
   const isDirty = (id: string) => dirty.includes(id);
@@ -110,6 +113,12 @@ export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards
   }, [api]);
   const qPartsOf = (q: number) => qdraft[q] ?? qSaved.get(q) ?? [];
   const qDirty = Object.keys(qdraft).map(Number).filter((q) => key(qdraft[q]) !== key(qSaved.get(q) ?? []));
+  useEffect(() => {
+    const live = new Set([...Object.keys(draft), ...Object.keys(qdraft).map((q) => `q${q}`)]);
+    for (const k of base.current.keys()) if (!live.has(k)) base.current.delete(k);
+    for (const id of Object.keys(draft)) if (!base.current.has(id)) base.current.set(id, saved.get(id) ?? []);
+    for (const q of Object.keys(qdraft)) if (!base.current.has(`q${q}`)) base.current.set(`q${q}`, qSaved.get(Number(q)) ?? []);
+  }, [draft, qdraft]);   // eslint-disable-line react-hooks/exhaustive-deps
   const qRest = (a: ApiRecharge) => r2(num(a.due) - sumOf(qPartsOf(a.q)));
   const coinSubs = new Set(map.filter((m) => coinCat.has(m.category_id)).map((m) => m.subject_id));
   const editQ = (a: ApiRecharge, i: number, patch: Partial<Part>) => {
@@ -202,14 +211,13 @@ export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards
   // 「保存」不能点时写明原因
   const saveWhy = busy ? '' : dirty.length + qDirty.length === 0 ? t('没有未保存的修改') : errors.length > 0 ? t('有 {0} 处要先改（见下方红字），改好才能保存', { 0: errors.length }) : '';
   const save = async () => {
-    const parts = dirty.flatMap((id) => { const ps = partsOf(id).filter((p) => num(p.amount) > 0);
-      return ps.length ? ps.map((p) => ({ line_id: id, fund_project_id: p.fp, subject_id: p.sub, amount: r2(num(p.amount)) })) : [{ line_id: id }]; });
-    const qparts = qDirty.flatMap((q) => { const ps = qPartsOf(q).filter((p) => num(p.amount) > 0);
-      return ps.length ? ps.map((p) => ({ q, fund_project_id: p.fp, subject_id: p.sub, amount: r2(num(p.amount)) })) : [{ q }]; });
+    const pack = (at: { line_id: string } | { q: number }, all: Part[]) => { const ps = all.filter((p) => num(p.amount) > 0);
+      return ps.length ? ps.map((p) => ({ ...at, fund_project_id: p.fp, subject_id: p.sub, amount: r2(num(p.amount)) })) : [at]; };
+    const seen = (k: string) => base.current.get(k) ?? [];
     setBusy(true); setMsg({});
     try {
-      if (parts.length) await rpc('place_lines', { year, parts });
-      if (qparts.length) await rpc('place_api_rows', { year, parts: qparts });
+      await guarded(() => rpc('place_edit', { year, parts: dirty.flatMap((id) => pack({ line_id: id }, partsOf(id))), was: dirty.flatMap((id) => pack({ line_id: id }, seen(id))),
+        api: qDirty.flatMap((q) => pack({ q }, qPartsOf(q))), api_was: qDirty.flatMap((q) => pack({ q }, seen(`q${q}`))) }));
       setDraft({}); setQdraft({}); setMsg({ ok: t('已保存 {0} 行。', { 0: dirty.length + qDirty.length }) }); reload();
     }
     catch (e) { setMsg({ bad: (e as Error).message }); }

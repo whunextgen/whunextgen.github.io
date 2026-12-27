@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { saveEdit, saveForm } from '../finedit';
 import { Track, execSegs, type Seg } from '../tree';
 import { rpc, useViews, type Card, type FundProject, type Me, type Template, type User } from '../api';
 import { ActionDialog, Badge, CLOSE_RULE, Empty, END_RULE, END_RULE_CHOICES, FUND_KIND, FUND_SOURCE, Loading, ROLE, Tile, can, cardGap, cardGranted, day, money, num, pct, today, type Field } from '../ui';
@@ -258,7 +259,7 @@ export function fundActs(data: { projects: FundProject[]; cards: Card[]; templat
   const tplOpts = data.templates.map((tv): [string, string] => [tv.id, tv.name]);
   const owners = data.users.filter((u) => u.active).map((u): [string, string] => [u.id, t('{name}（{0}）', { name: u.name, 0: ROLE[u.role] })]);
   const cardsOf = (p: FundProject) => data.cards.filter((c) => c.project_id === p.id).sort((a, b) => b.year - a.year);
-  const projectAct = (p?: FundProject): Act => ({
+  const projectAct = (p?: FundProject): Act => { const a: Act = {
     title: !p ? t('新建项目') : p.auto ? t('据经费卡新建项目：{name}', { name: p.name }) : t('修改项目：{name}', { name: p.name }), label: p && !p.auto ? t('保存') : t('新建'),
     hint: t('经费卡到期处理两种：到期回收，结余由学校收回，回到项目的额度剩余，可重新申请；结转，结余带入下一张经费卡。项目结束处理选结余上缴的（如财政项目），结题时额度剩余记为上缴数。额度为该项目批复的总数，期限为项目起止日期，均按任务书或合同填写；经费卡的下达年度可以在期限之外，页面会给出提示。每次实际下达的经费另在项目下开经费卡。'),
     fields: [
@@ -274,11 +275,9 @@ export function fundActs(data: { projects: FundProject[]; cards: Card[]; templat
       { name: 'close_rule', label: t('项目结束处理（项目结束时结余的处理）'), options: Object.entries(CLOSE_RULE), value: p?.close_rule ?? 'none' },
       { name: 'note', label: t('备注（选填）'), required: false, value: p?.note ?? '' },
     ],
-    run: async ({ close_rule, ...v }) => {
-      const id = await rpc('save_fund_project', { id: p?.id ?? null, ...v }) as string;
-      await rpc('set_project_close_rule', { id: p?.id ?? id, rule: close_rule });
-    },
-  });
+    // 资料和项目结束处理一次存完；新建也是
+    run: (v) => (p ? saveForm('fund_project', p.id, a.fields, v) : rpc('finance_edit', { what: 'fund_project', id: null, to: v, was: {}, note: null })),
+  }; return a; };
   const openAct = (p: FundProject): Act => {
     const cs = cardsOf(p);
     const year = cs.length > 0 && !cs.some((c) => c.year === thisYear) ? Math.max(cs[0].year + 1, thisYear) : thisYear;
@@ -336,7 +335,7 @@ export function fundActs(data: { projects: FundProject[]; cards: Card[]; templat
   const schoolAct = (p: FundProject): Act => ({
     title: t('学校项目号：{name}', { name: p.name }), label: t('保存'), fields: [{ name: 'school_no', label: t('学校项目号（留空即清除）'), required: false, value: p.school_no ?? '' }],
     hint: t('学校财务系统里这个项目对应的项目号。财务岗对账、核对学校下达和明细账时按它认项目；同一个项目号不得用在两个项目上。'),
-    run: (v) => rpc('set_fund_project_school_no', { id: p.id, school_no: v.school_no.trim() || null }),
+    run: (v) => saveEdit('fund_project', p.id, { school_no: p.school_no }, { school_no: v.school_no }),
   });
   return { projectAct, openAct, moveAct, delCardAct, delProjectAct, closeAct, returnAct, schoolAct };
 }

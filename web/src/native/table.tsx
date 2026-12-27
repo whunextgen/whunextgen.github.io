@@ -10,6 +10,7 @@ import { go } from '../bridge';
 import { t } from '../i18n';
 import { Group } from './group';
 import { NavRow } from './list';
+import { useCut } from './more';
 
 type Key = string | number | null | undefined;
 export interface Col<T> { key: string; label: string; cell: (r: T, group?: string) => ReactNode; sort?: (r: T) => Key; right?: boolean; wide?: boolean; main?: boolean; wrap?: boolean }
@@ -35,46 +36,57 @@ export function PickBar({ n, children, onClear }: { n: number; children?: ReactN
 }
 // 分组：一行可以同时在几组里（一个人在两个单元）；组按给的顺序排，组内仍按列排序，first 的在最前。top 是上一层的标题，mark 写在这一组里主列的后面
 export interface GroupOf<T> { key: string; title: string; href?: string; note?: ReactNode; act?: ReactNode; top?: boolean; first?: (r: T) => boolean; mark?: (r: T) => string; rows: T[] }
-export function DataTable<T>({ rows, cols, id, href, label, initial, phone, phoneRow, pick, groups }: {
+export function DataTable<T>({ rows, cols, id, href, label, initial, phone, phoneRow, pick, groups, page }: {
+  page?: number;   // 先列这么多行，下面「再显示」；排序仍按全部。不给就全列
   groups?: GroupOf<T>[];
   rows: T[]; cols: Col<T>[]; id: (r: T) => string; href?: (r: T) => string | undefined; label: string; initial?: Order;
   phone?: (r: T, group?: string) => { title: ReactNode; sub?: ReactNode; value?: ReactNode }; phoneRow?: (r: T) => ReactNode; pick?: Pick;
 }) {
   const mobile = useIsMobile();
   const [order, setOrder] = useState<Order | undefined>(initial);
-  const list = useMemo(() => sortRows(rows, cols, order), [rows, cols, order]);
+  const sorted = useMemo(() => sortRows(rows, cols, order), [rows, cols, order]), cut = useCut();
+  const { list, more } = page && !groups ? cut(sorted, label, page) : { list: sorted, more: null };
   const toggle = (k: string, v: boolean) => { const n = new Set(pick!.on); if (v) n.add(k); else n.delete(k); pick!.set(n); };
-  const able = pick ? rows.map(id).filter((k) => pick.can?.(k) ?? true) : [], picked = able.filter((k) => pick!.on.has(k)).length;
+  // 全选只选列出来的（able）；没列出来的（rest）要另点「选全部」，选中了的也在表上方写明，不会选了没看到
+  const can = (r: T) => pick!.can?.(id(r)) ?? true;
+  const able = pick ? list.filter(can).map(id) : [], picked = able.filter((k) => pick!.on.has(k)).length;
+  const rest = pick && more ? sorted.slice(list.length).filter(can).map(id) : [], hidden = rest.filter((k) => pick!.on.has(k)).length;
   const parts = groups?.map((g) => { const has = new Set(g.rows.map(id)); const xs = list.filter((r) => has.has(id(r))); return { ...g, rows: g.first ? [...xs.filter(g.first), ...xs.filter((r) => !g.first!(r))] : xs }; });
-  if (mobile && pick?.phone) return <Group aria-label={label}>{list.map((r) => { const k = id(r), ok = able.includes(k), x = phone!(r); return (
+  if (mobile && pick?.phone) return <><Group aria-label={label}>{list.map((r) => { const k = id(r), ok = able.includes(k), x = phone!(r); return (
     <label key={k} className={cn('flex min-h-12 items-center gap-3 border-b border-[var(--zz-sep)] px-3.5 py-2 last:border-b-0', pick.on.has(k) && 'bg-[var(--zz-fill)]', !ok && 'opacity-50')}>
       <Checkbox disabled={!ok} checked={pick.on.has(k)} onCheckedChange={(v) => toggle(k, v === true)} />
-      <span className="min-w-0 flex-1"><span className="block text-body">{x.title}</span>{x.sub && <span className="block text-small text-muted-foreground">{x.sub}</span>}</span></label>); })}</Group>;
+      <span className="min-w-0 flex-1"><span className="block text-body">{x.title}</span>{x.sub && <span className="block text-small text-muted-foreground">{x.sub}</span>}</span></label>); })}</Group>{more}</>;
   const face = (g: GroupOf<T>) => <>{g.href ? <a href={g.href} className="hover:text-brand hover:underline">{g.title}</a> : g.title}<span className="ml-2 text-small font-normal text-muted-foreground">{g.note}</span>{g.act && <span className="ml-3 font-normal">{g.act}</span>}</>;
   const marked = (g: GroupOf<T> | undefined, r: T, v: ReactNode) => (g?.mark?.(r) ? <span className="flex flex-wrap items-baseline gap-x-2">{v}<span className="text-small whitespace-nowrap text-muted-foreground">{g.mark(r)}</span></span> : v);
   if (mobile && parts) return <div className="space-y-3">{parts.map((g) => <section key={g.key} className={cn(g.top && 'pt-3 first:pt-0')}>{g.top ? <h2 className="px-1 text-body font-semibold">{face(g)}</h2> : <h3 className="mb-1.5 px-1 text-sub font-medium">{face(g)}</h3>}
     {g.rows.length > 0 && <Group className={cn(g.top && 'mt-1.5')}>{g.rows.map((r) => { const x = phone!(r, g.key); return <NavRow key={id(r)} {...x} title={marked(g, r, x.title)} href={href?.(r)} />; })}</Group>}</section>)}</div>;
-  if (mobile) return <Group aria-label={label}>{list.map((r) => (phoneRow ? <div key={id(r)} className="border-b border-[var(--zz-sep)] last:border-b-0">{phoneRow(r)}</div> : <NavRow key={id(r)} {...phone!(r)} href={href?.(r)} />))}</Group>;
+  if (mobile) return <><Group aria-label={label}>{list.map((r) => (phoneRow ? <div key={id(r)} className="border-b border-[var(--zz-sep)] last:border-b-0">{phoneRow(r)}</div> : <NavRow key={id(r)} {...phone!(r)} href={href?.(r)} />))}</Group>{more}</>;
   const arrows = !!href && rows.some((r) => href(r));
   const line = (r: T, g?: GroupOf<T>) => { const to = href?.(r); return (
           <tr key={id(r)} className={cn('border-b border-[var(--zz-sep)] align-top last:border-b-0', pick?.on.has(id(r)) && 'bg-[var(--zz-fill)]', to && 'cursor-pointer hover:bg-[var(--zz-fill)]')}
             onClick={to ? (e) => { if (e.defaultPrevented || (e.target as Element).closest('a, button, [data-pick]')) return; go(to); } : undefined}>
-            {pick && <td data-pick="" className="w-9 py-2.5 pl-3.5">{(pick.can?.(id(r)) ?? true) && <Checkbox aria-label={pick.name ? t('选中{0}', { 0: pick.name(id(r)) }) : t('选中这一行')} className="align-middle" checked={pick.on.has(id(r))} onCheckedChange={(v) => toggle(id(r), v === true)} />}</td>}
+            {pick && <td data-pick="" className="w-9 py-2.5 pl-3.5">{(pick.can?.(id(r)) ?? true) && <Checkbox aria-label={pick.name ? t('选中{0}', { 0: pick.name(id(r)) }) : t('选中这一行')} className="align-middle after:absolute after:-inset-1 after:content-['']" checked={pick.on.has(id(r))} onCheckedChange={(v) => toggle(id(r), v === true)} />}</td>}
             {cols.map((c, i) => { const v = c.cell(r, g?.key); return (
               <td key={c.key} className={cn('px-3 py-2.5 first:pl-3.5', c.main ? 'min-w-40 text-body' : 'text-muted-foreground', !c.main && !c.wrap && 'whitespace-nowrap', c.right && 'text-right tabular-nums', c.wide && 'hidden @2xl:table-cell')}>
-                {to && i === cols.findIndex((x) => x.main) ? <a href={to} className="block">{marked(g, r, v)}</a> : c.main ? marked(g, r, v) : v}</td>); })}
+                {to && i === cols.findIndex((x) => x.main) ? <a href={to} className="-my-0.5 block py-0.5">{marked(g, r, v)}</a> : c.main ? marked(g, r, v) : v}</td>); })}
             {arrows && <td className="w-8 pr-3 align-middle">{to && <ChevronRight aria-hidden className="ml-auto size-4 text-[var(--zz-label-3)]" />}</td>}
           </tr>); };
   return (
-    <div className="@container"><div className="overflow-hidden rounded-xl bg-card ring-1 ring-[var(--zz-sep)]">
+    <div className="@container">
+    {rest.length > 0 && picked > 0 && (hidden > 0 || picked === able.length) && <p role="status" data-pick-note="" className="mb-2 flex flex-wrap items-center gap-2 px-1 text-sub">
+      {hidden === 0 ? t('选中的是列出来的 {0} 条，还有 {1} 条没列出来、没有选。', { 0: picked, 1: rest.length }) : t('共选中 {0} 条，其中 {1} 条没列出来。', { 0: picked + hidden, 1: hidden })}
+      {hidden < rest.length && picked === able.length && <Button type="button" size="sm" variant="secondary" onClick={() => pick!.set(new Set([...able, ...rest]))}>{t('选全部 {0} 条', { 0: able.length + rest.length })}</Button>}
+      {hidden > 0 && <Button type="button" size="sm" variant="secondary" onClick={() => pick!.set(new Set(able.filter((k) => pick!.on.has(k))))}>{t('只留列出来的')}</Button>}</p>}
+    {rest.length > 0 && picked === 0 && hidden > 0 && <p role="status" className="mb-2 px-1 text-sub">{t('选中的 {0} 条都没列出来。', { 0: hidden })}</p>}
+    <div className="overflow-hidden rounded-xl bg-card ring-1 ring-[var(--zz-sep)]">
       <table className="w-full border-collapse text-left text-sub" aria-label={label}>
         <thead><tr className="border-b border-[var(--zz-sep)]">
-          {pick && <th scope="col" className="w-9 py-2 pl-3.5"><Checkbox aria-label={t('全选')} className="align-middle" checked={picked > 0 && picked === able.length ? true : picked > 0 ? 'indeterminate' : false} onCheckedChange={(v) => pick.set(new Set(v === true ? able : []))} /></th>}
+          {pick && <th scope="col" className="w-9 py-2 pl-3.5"><Checkbox aria-label={rest.length > 0 ? t('全选列出来的 {0} 条', { 0: able.length }) : t('全选')} title={rest.length > 0 ? t('全选列出来的 {0} 条', { 0: able.length }) : undefined} className="align-middle after:absolute after:-inset-1 after:content-['']" checked={picked > 0 && picked === able.length ? true : picked > 0 ? 'indeterminate' : false} onCheckedChange={(v) => pick.set(new Set(v === true ? [...pick.on, ...able] : []))} /></th>}
           {cols.map((c) => { const on = order?.[0] === c.key; return (
             <th key={c.key} scope="col" aria-sort={on ? (order![1] === 'asc' ? 'ascending' : 'descending') : undefined}
-              className={cn('px-3 py-2 text-small font-medium whitespace-nowrap text-muted-foreground first:pl-3.5', c.right && 'text-right', c.wide && 'hidden @2xl:table-cell', !c.label && 'w-px')}>
+              className={cn('text-small font-medium whitespace-nowrap text-muted-foreground', !c.sort && 'px-3 py-2 first:pl-3.5', c.sort && '[&:first-child>button]:pl-3.5', c.right && 'text-right', c.wide && 'hidden @2xl:table-cell', !c.label && 'w-px')}>
               {c.sort ? <button type="button" onClick={() => setOrder([c.key, on && order![1] === 'asc' ? 'desc' : 'asc'])}
-                className={cn('inline-flex items-center gap-1 rounded hover:text-foreground', on && 'text-foreground')}>
+                className={cn('flex w-full items-center gap-1 rounded px-3 py-2 hover:text-foreground', c.right && 'justify-end', on && 'text-foreground')}>
                 {c.label}{on && (order![1] === 'asc' ? <ArrowUp aria-hidden className="size-3" /> : <ArrowDown aria-hidden className="size-3" />)}</button> : c.label}
             </th>); })}
           {arrows && <th className="w-8"><span className="sr-only">{t('打开')}</span></th>}
@@ -83,6 +95,6 @@ export function DataTable<T>({ rows, cols, id, href, label, initial, phone, phon
           <tr className={cn(g.rows.length > 0 && 'border-b border-[var(--zz-sep)]', g.top && 'bg-[var(--zz-fill)]')}><th scope="rowgroup" colSpan={cols.length + Number(!!pick) + Number(arrows)} className={cn('px-3.5 text-left', g.top ? 'py-2.5 text-body font-semibold' : 'pt-3.5 pb-1.5 text-sub font-medium')}>{face(g)}</th></tr>
           {g.rows.map((r) => line(r, g))}</tbody>) : <tbody>{list.map((r) => line(r))}</tbody>}
       </table>
-    </div></div>
+    </div>{more}</div>
   );
 }

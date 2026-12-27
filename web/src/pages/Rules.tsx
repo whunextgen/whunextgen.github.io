@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
+import { saveEdit } from '../finedit';
 import { rpc, useViews, type CardPick, type ExpenseType, type Me, type Rule, type Ruling } from '../api';
 import { ActionDialog, Badge, Empty, Loading, can, VERDICT, day, today } from '../ui';
 import { t, tn } from '../i18n';
@@ -98,7 +99,10 @@ export function Rules({ me }: { me: Me }) {
         fields={[{ name: 'name', label: t('名称'), value: edit === 'new' ? '' : edit.name },
           { name: 'required_path', label: t('须采用的采购路径（无要求的留空）'), required: false, options: PATH_OPTS, value: edit === 'new' ? '' : edit.required_path ?? '' },
           { name: 'finance_only', label: t('仅由财务岗办理（如 API 充值：课题不提交，使用额度走资源申领）'), type: 'check', value: edit !== 'new' && edit.finance_only ? 'true' : 'false' }]}
-        onSubmit={async (v) => { const tid = await rpc('save_expense_type', { id: edit === 'new' ? null : edit.id, name: v.name, required_path: v.required_path || null }) as string; await rpc('set_type_finance_only', { id: edit === 'new' ? tid : edit.id, on: v.finance_only === 'true' }); reload(); }}
+        onSubmit={async (v) => {
+          if (edit === 'new') { const tid = await rpc('save_expense_type', { id: null, name: v.name, required_path: v.required_path || null }); await rpc('set_type_finance_only', { id: tid, on: v.finance_only === 'true' }); }
+          else await saveEdit('expense_type', edit.id, { name: edit.name, required_path: edit.required_path, finance_only: String(!!edit.finance_only) }, v);
+          reload(); }}
         onClose={() => setEdit(null)} />}
 
       <section className="card">

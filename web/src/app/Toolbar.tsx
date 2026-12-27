@@ -70,7 +70,7 @@ export function Toolbar({ me, title: pageTitle, menu, mobile }: { me: Me; title:
       {tools.group && <div className="glass flex h-8 items-center gap-0.5 rounded-full px-0.5">{tools.group}</div>}
       {/* 手机上搜索在标签栏末端的圆钮 */}
       {!mobile && <button type="button" onClick={() => setSearch(true)} className={cn('glass flex h-8 items-center gap-1.5 rounded-full text-sub text-[var(--zz-label-2)]', narrow)} aria-label={t('搜索')} aria-keyshortcuts="Meta+K">
-            <Search className="size-3.5" /><span className={cn('flex-1 text-left', hide)}>{t('搜索')}</span><kbd className={cn('text-small text-[var(--zz-label-3)]', hide)}>⌘K</kbd>
+            <Search className="size-3.5" /><span className={cn('flex-1 text-left', hide)}>{t('搜索')}</span><kbd className={cn('text-small text-muted-foreground', hide)}>⌘K</kbd>
         </button>}
       {tools.primary}
       <UserMenu me={me} menu={menu} onKeys={() => setKeys(true)} mobile={mobile} />
