@@ -11059,4 +11059,12 @@ export const EN: Record<string, string> = {
   "草稿名单上面一直写着共几人、合计多少、几人还缺什么，点一下跳到缺的那一格。校内外、奖金、实发和原因、劳务行都点格子改，回车到下一个人；勾选几人可以一起计入劳务行或移出。「加人」里没有基本工资的，当场写金额和原因。上一张有、这张没有的人单独列出。": "Above the draft list you always see how many people, the total and how many still miss something; click to jump to the missing cell. Internal/external, bonus, net pay with reason and labour line are edited by clicking the cell, and Enter moves to the next person; tick several people to charge them to a labour line or remove them together. In “Add”, people without base pay need an amount and a reason. People on the previous sheet but not this one are listed separately.",
   "调整为：{0}。理由：{1}。通过后按调整改这一行、撤掉驳回，标为「待重放」，再放到项目·科目上；课题负责人会收到通知，放完后再通知一次。": "Change to: {0}. Reason: {1}. On approval the line is updated, the rejection is lifted and it is marked “To re-place”; then place it on a project · subject. The topic owner is notified now and again once it is placed.",
   " · 奖金 {0}": " · bonus {0}",
+  "不填": "Leave blank",
+  "办好 {0} 条": "{0} done",
+  "已保存：{0}": "Saved: {0}",
+  "打几个字找": "Type to search",
+  "改{0}": "Edit {0}",
+  "请填写{0}": "Please fill in {0}",
+  "还有 {0} 个，再打几个字。": "{0} more; type more to narrow down.",
+  "，{0} 条没办成：": "; {0} failed: ",
 };
