@@ -37,7 +37,8 @@ export const FIN_ROUTES: FinRoute[] = [
   { at: `^/req(?:uests)?/${ID}$`, files: ['native/finance/Requests.tsx', 'objectEvents.tsx'],
     first: [['request', { id: '$1' }], ...by('request_id', 'request_event', 'procurement_event'), ...v('expense_type', 'rule_lookup', 'card_pick', 'subject', 'users', 'line_pick', 'project', 'project_tag')],
     more: [['object_events', { obj_kind: 'expense', obj_id: '$1' }]] },
-  { at: '^/requests(?:/new)?$', files: ['native/finance/Requests.tsx'], first: v('request', 'card_pick', 'subject', 'expense_type', 'users', 'project_tag', 'line_pick', 'project', 'budget_year') },
+  // 不在课题里的成员从这个地址落到「咨询」，它要的两张一起取
+  { at: '^/requests(?:/new)?$', files: ['native/finance/Requests.tsx', 'native/requests/Ask.tsx'], first: v('request', 'card_pick', 'subject', 'expense_type', 'users', 'project_tag', 'line_pick', 'project', 'budget_year'), more: v('rule_lookup', 'reimb_ask') },
   // 库
   { at: '^/resource/cluster$', files: ['pages/Cluster.tsx'], first: v('cluster_quota', 'cluster_topic', 'cluster_node', 'cluster_account', 'cluster_request', 'cluster_usage', 'sync_heartbeat') },
   { at: '^/resource/api$', files: ['pages/Api.tsx', 'pages/System.tsx'], first: v('resource', 'unit_api_key', 'api_quarter', 'api_grant', 'unit_key_access', 'unit_key_op', 'sync_heartbeat'), more: v('llm_usage', 'transcript_llm_setting') },

@@ -21,7 +21,8 @@ import { UNIT_STATUS, unitHref } from '../../unitBasics';
 import type { UnitProgress } from '../../unitProgress';
 import { ActRow, Mini } from '../dir';
 import { Group, Note } from '../group';
-import { ProgressRing } from '../kit';
+import { Loading, ProgressRing } from '../kit';
+import { useTopicRest } from '../finance/warm';
 import { Blank, Btn, MenuButton, PaneHead, SectionHead, Stats } from '../split';
 import { DataTable } from '../table';
 import { progressOf } from './parts';
@@ -51,13 +52,14 @@ export interface BudgetProps {
   coinCats: Set<string>; cq?: CoinQuarter; cqLeft: number; canX: (l: LineExec) => boolean; xAct: (l: LineExec) => Act; myX: BudgetCoinExchange[]; setAct: (a: Act) => void; reload: () => void; goYear: (y: number) => void;
 }
 export function BudgetPane(p: BudgetProps) {
-  const { me, r, y, run, staff, director, isPublic, data, kids, cap, capreqs, rows, draft, own, shifts, setAct, reload, myX, cq } = p, year = y?.year ?? 0;
+  const { me, r, y, run, staff, director, isPublic, data, kids, cap, capreqs, rows, draft, own, shifts, setAct, reload, myX, cq } = p, year = y?.year ?? 0, settled = useTopicRest(year);
   const cat = new Map(data.cats.map((c) => [c.id, c.name])), mineOrKid = (l: BudgetLine) => l.year === year && (l.project_id === r.id || data.projects.some((u) => u.id === l.project_id && u.parent_id === r.id));
   const yearMenu = p.years.length > 1 && <MenuButton label={y ? t('{year} 年度', { year }) : t('年度')} acts={p.years.map((n) => ({ label: t('{year} 年度', { year: n.year }), sub: STAGE_TEXT[n.stage], disabled: n.year === year, onClick: () => p.goYear(n.year) }))} />;
   const head = <PaneHead title={t('预算')} sub={y ? t('{year} 年度 · {0}', { year, 0: STAGE_TEXT[y.stage] }) : undefined} actions={(yearMenu || (staff && y)) && <>{yearMenu}
     {/* 财务岗、中心负责人：到「财务 › 年度预算」，申档一步定位到本课题 */}
     {staff && y && <Btn href={yearHref(year, run ? '07' : y.stage === 'declare' ? '02' : '04', `p=${r.id}`)}>{t('到年度预算')}</Btn>}</>} />;
   if (!y) return <div id="sec-budget">{head}<Blank action={<Btn href="#/research">{t('去研究目录')}</Btn>}>{t('暂无已启动的年度预算。')}</Blank></div>;
+  if (!settled) return <div id="sec-budget">{head}<Loading /></div>;
 
   // 驳回的行由课题负责人（研究单元的行还有所属课题的负责人）调整，财务岗审核（0311）
   const canAdjust = (l: BudgetLine) => { const lp = data.projects.find((x) => x.id === l.project_id); return !!lp && (lp.owner_id === me.id || data.projects.find((x) => x.id === lp.parent_id)?.owner_id === me.id); };

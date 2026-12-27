@@ -1,28 +1,30 @@
 // 单据、库、项目、工资四项的各栏：打开哪一栏才载入哪一栏的代码。原来 ItemPage 静态引入全部栏（连同 merged.tsx 里的旧页面），打开一栏要下 50 个脚本。
 // 指到链接、首屏时先取代码用 finTab（warm.ts、native/registry.tsx）
-import type { ReactNode } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import type { Me } from '../../api';
 import { itemRoute, type Item } from '../../nav';
+import { PageSkeleton } from '../kit';
 import { page } from '../page';
 
 export const UUID = /^[0-9a-f-]{36}$/;
-const Requests = page(() => import('./Requests').then((m) => m.FinRequests));
-const Petty = page(() => import('../requests/Petty').then((m) => m.NativePetty));
-const Ask = page(() => import('../requests/Ask').then((m) => m.NativeAsk));
-const School = page(() => import('./School').then((m) => m.FinSchool));
-const Library = page(() => import('./Library').then((m) => m.FinLibrary));
-const ResourceOne = page(() => import('./ResOne').then((m) => m.FinResource));
-const Funds = page(() => import('./Funds').then((m) => m.FinFunds));
-const Cards = page(() => import('./Cards').then((m) => m.FinCards));
-const Ledger = page(() => import('./Cards').then((m) => m.FinLedger));
-const Settle = page(() => import('./Cards').then((m) => m.FinSettle));
-const Salary = page(() => import('./Salary').then((m) => m.FinSalary));
+const tab = <P extends object>(load: () => Promise<ComponentType<P>>) => page(load, <PageSkeleton rows={3} />);
+const Requests = tab(() => import('./Requests').then((m) => m.FinRequests));
+const Petty = tab(() => import('../requests/Petty').then((m) => m.NativePetty));
+const Ask = tab(() => import('../requests/Ask').then((m) => m.NativeAsk));
+const School = tab(() => import('./School').then((m) => m.FinSchool));
+const Library = tab(() => import('./Library').then((m) => m.FinLibrary));
+const ResourceOne = tab(() => import('./ResOne').then((m) => m.FinResource));
+const Funds = tab(() => import('./Funds').then((m) => m.FinFunds));
+const Cards = tab(() => import('./Cards').then((m) => m.FinCards));
+const Ledger = tab(() => import('./Cards').then((m) => m.FinLedger));
+const Settle = tab(() => import('./Cards').then((m) => m.FinSettle));
+const Salary = tab(() => import('./Salary').then((m) => m.FinSalary));
 // 仍是旧组件的几栏，外框由 ItemPage 的 SectionTab 画
-const Cluster = page(() => import('../../pages/Cluster').then((m) => m.ClusterPage));
-const Api = page(() => import('../../pages/Api').then((m) => m.ApiPage));
-const Pool = page(() => import('../../pages/Resource').then((m) => m.PoolPage));
-const Stock = page(() => import('../../pages/Resource').then((m) => m.StockPage));
-const Staff = page(() => import('../../pages/Staff').then((m) => m.StaffPage));
+const Cluster = tab(() => import('../../pages/Cluster').then((m) => m.ClusterPage));
+const Api = tab(() => import('../../pages/Api').then((m) => m.ApiPage));
+const Pool = tab(() => import('../../pages/Resource').then((m) => m.PoolPage));
+const Stock = tab(() => import('../../pages/Resource').then((m) => m.StockPage));
+const Staff = tab(() => import('../../pages/Staff').then((m) => m.StaffPage));
 
 export function finBody(item: Item, tab: string, arg: string, query: string, me: Me): { el: ReactNode; legacy?: boolean } | null {
   switch (`${item}/${tab}`) {
