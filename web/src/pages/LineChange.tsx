@@ -38,7 +38,7 @@ export function LineChange({ topic, year, line, cats, changes, open, sources, se
   topic: Pick<Project, 'id' | 'name'>; year: number; line?: LineExec; cats: BudgetCategory[]; changes: FixedChangeRow[]; open: ChangeOpen[]; sources?: [string, string][]; setAct: (a: ChangeAct) => void; reload: () => void }) {
   const may = open.some((o) => o.year === year && o.project_id === topic.id), wait = changes.filter((c) => c.status === 'pending' && c.year === year && c.project_id === topic.id);
   const state = (c: FixedChangeRow) => <Badge tone="warn">{c.checked ? t('等中心负责人决定') : t('等财务核对')}</Badge>;
-  const back = (c: FixedChangeRow, purpose: string) => c.can_withdraw && <button className="ghost sm" onClick={() => setAct(withdrawChangeAct(c, purpose, reload))}>{t('撤回')}</button>;
+  const back = (c: FixedChangeRow, purpose: string) => c.can_withdraw && <button className="ghost sm" style={{ marginLeft: 8 }} onClick={() => setAct(withdrawChangeAct(c, purpose, reload))}>{t('撤回')}</button>;
   if (line) {
     const c = wait.find((x) => x.line_id === line.id);
     if (c) return <span className="blk" data-line-change="wait">{state(c)}<span className="sub2">{money(c.amount_from)} → {money(c.amount_to)}</span> {back(c, line.purpose)}</span>;
@@ -47,5 +47,5 @@ export function LineChange({ topic, year, line, cats, changes, open, sources, se
   const fresh = wait.filter((c) => c.is_new);
   if (!may && fresh.length === 0) return null;
   return <span data-line-change="add">{fresh.map((c) => <span key={c.id} className="blk">{t('新增：{0}', { 0: [c.purpose, c.category_name].filter(Boolean).join(' · ') })} {money(c.amount_to)} {state(c)} {back(c, c.purpose ?? '')} </span>)}
-    {may && <button className="ghost sm" onClick={() => setAct(addLineAct(topic.name, topic.id, year, cats, reload, sources))}>{t('加一行')}</button>}</span>;
+    {may && <button className="ghost sm" style={fresh.length ? { marginLeft: 8 } : undefined} onClick={() => setAct(addLineAct(topic.name, topic.id, year, cats, reload, sources))}>{t('加一行')}</button>}</span>;
 }
