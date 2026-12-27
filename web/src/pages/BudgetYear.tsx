@@ -210,9 +210,9 @@ function IssueStatus({ me, y, data, setAct, reload }: { me: Me; y: BudgetYear; d
   // 核算完成以后最常办的「加一行」「调整」放在每个课题这一行上（0754），不用翻到下面的核算表；能不能提看 budget_change_open，没到核算完成的不出。与核算表用的是同一份缓存
   const { data: more } = useViews<{ changes: FixedChangeRow[]; open: ChangeOpen[]; cards: Card[]; funds: FundProject[]; cats: BudgetCategory[] }>({
     changes: ['fixed_change', { year: String(year) }], open: ['budget_change_open', { year: String(year) }], cards: ['card'], funds: ['fund_project'], cats: ['budget_category'] }, String(year));
-  const editable = (y.stage === 'fixed' || y.stage === 'issued') && can(me, 'budget.issue'), asks = editable && !!more && more.open.length > 0;
+  const editable = (y.stage === 'fixed' || y.stage === 'issued') && can(me, 'budget.issue'), asks = editable && !!more && more.open.length > 0, col = asks || (editable && !more);   // 按钮那一列在读回前先占住位置，次序也不等它，免得行跳动
   const srcs = asks ? sourceOptions(more.cards, more.funds) : [];
-  const liveTopics = new Set(asks ? data.exec.filter((l) => l.year === year && !l.rejected_at && num(l.fixed) > 0 && more.open.some((o) => o.project_id === l.project_id)).map((l) => l.project_id) : []);
+  const liveTopics = new Set(editable ? data.exec.filter((l) => l.year === year && !l.rejected_at && num(l.fixed) > 0).map((l) => l.project_id) : []);
   const tierOf = new Map(data.tiers.filter((tv) => tv.year === year).map((tv) => [tv.id, tv]));
   const rows = data.projects.filter((p) => p.layer !== 'paper').map((p) => {
     const k = data.picks.find((x) => x.year === year && x.project_id === p.id);
@@ -235,7 +235,7 @@ function IssueStatus({ me, y, data, setAct, reload }: { me: Me; y: BudgetYear; d
       <h3>{t('各课题核算情况')} <span className="h3sub">{t('{length} 个课题', { length: rows.length })}{order.filter((s) => count(s) > 0).map((s) => t('，{0} 个{1}', { 0: count(s), 1: ISSUE_STATE[s][0] })).join('')}</span></h3>
       {rows.length === 0 ? <Empty>{t('暂无评定完成、有上限或核定数的课题。')}</Empty> : (
         <div className="scroll"><table>
-          <thead><tr><th>{t('课题')}</th><th>{t('档次')}</th><th className="r">{t('上限')}</th><th className="r">{t('核定数')}</th><th className="r">{t('已放')}</th><th>{t('状态')}</th><th>{t('下一步谁办')}</th>{asks && <th />}</tr></thead>
+          <thead><tr><th>{t('课题')}</th><th>{t('档次')}</th><th className="r">{t('上限')}</th><th className="r">{t('核定数')}</th><th className="r">{t('已放')}</th><th>{t('状态')}</th><th>{t('下一步谁办')}</th>{col && <th />}</tr></thead>
           <tbody>{rows.map((r) => { const d = r.k?.decided_tier_id ? tierOf.get(r.k.decided_tier_id) : undefined; const [nm, tone] = ISSUE_STATE[r.st]; return (
             <tr key={r.p.id} id={`p-${r.p.id}`} data-state={r.st}>
               <td><a href={topicHref(r.p.id, 'budget', year)}>{r.p.name}</a><span className="sub2">{r.p.code}{r.p.owner_name ? ` · ${r.p.owner_name}` : ''}</span></td>
@@ -247,8 +247,9 @@ function IssueStatus({ me, y, data, setAct, reload }: { me: Me; y: BudgetYear; d
                 {r.st === 'nodetail' && r.b && BST[r.b.status] && <span className="sub2">{BST[r.b.status]}</span>}
                 {r.st === 'rejected' && <span className="sub2">{t('本年度没有预算')}</span>}</td>
               <td className="wrap">{issueNext(r.st, y.stage, r.p.kind === 'public')}</td>
+              {!asks && col && <td className="r">{r.st === 'issued' && <span className="acts" aria-hidden="true" style={{ visibility: 'hidden' }}><button className="ghost sm" tabIndex={-1} disabled>{t('加一行')}</button>{liveTopics.has(r.p.id) && <button className="ghost sm" tabIndex={-1} disabled>{t('调整')}</button>}</span>}</td>}
               {asks && <td className="r"><TopicChange topic={r.p.id} name={r.p.name} year={year} lines={data.exec} cats={more.cats} changes={more.changes} open={more.open} sources={srcs} setAct={setAct} reload={reload} /></td>}</tr>); })}</tbody>
-          <tfoot><tr><th scope="row">{t('合计')}</th><td /><td className="r">{money(sum('cap'))}</td><td className="r">{money(sum('fixed'))}</td><td className="r">{money(sum('allocated'))}</td><td /><td />{asks && <td />}</tr></tfoot>
+          <tfoot><tr><th scope="row">{t('合计')}</th><td /><td className="r">{money(sum('cap'))}</td><td className="r">{money(sum('fixed'))}</td><td className="r">{money(sum('allocated'))}</td><td /><td />{col && <td />}</tr></tfoot>
         </table></div>
       )}
       <details className="fold-note"><summary>{t('核算的先后和补交')}</summary>
