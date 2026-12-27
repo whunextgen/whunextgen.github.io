@@ -13,7 +13,7 @@ import { InPlace } from './inplace';
 const nameOf = (l: LinePick) => `${l.project_name} · ${l.purpose}`;
 export function LineCell({ r, face, reload, className }: { r: Req; face?: ReactNode; reload: () => void; className?: string }) {
   const title = t('{0}的{1}', { 0: r.title, 1: t('预算行') });
-  return <InPlace col="line" wide label={t('改{0}', { 0: title })} title={title} className={className} face={face ?? (r.line_purpose ? [r.project_name, r.line_purpose].filter(Boolean).join(' · ') : <span className="text-[var(--zz-label-3)]">{t('挂预算行')}</span>)}>
+  return <InPlace col="line" wide label={t('改{0}', { 0: title })} title={title} className={className} face={face ?? (r.line_purpose ? [r.project_name, r.line_purpose].filter(Boolean).join(' · ') : <span className="text-muted-foreground">{t('挂预算行')}</span>)}>
     {(close) => <Pick r={r} onPick={async (l) => {
       const was = r.budget_line_id;
       await rpc('set_request_line', { id: r.id, line_id: l.id });

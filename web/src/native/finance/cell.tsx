@@ -74,7 +74,7 @@ export function EditCell({ col, name, label, text, note, fields, save, hint, sub
   const face = <button ref={at} type="button" data-fin-cell={col} aria-label={t('改{0}', { 0: title })} aria-haspopup="dialog" aria-expanded={open} onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen(true); }}
     onKeyDown={(e) => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); go(e.key === 'ArrowDown' ? 1 : -1); } }}
     className={cn('-mx-2 -my-1 block min-h-7 w-[calc(100%+1rem)] rounded-md px-2 py-1 hover:bg-[var(--zz-fill-2)] focus-visible:bg-[var(--zz-fill-2)] max-md:min-h-11', right ? 'text-right tabular-nums' : 'text-left', open && 'bg-[var(--zz-fill-2)]', className)}>
-    {text || <span className="text-[var(--zz-label-3)]">{empty}</span>}{note}</button>;
+    {text || <span className="text-muted-foreground">{empty}</span>}{note}</button>;
   const body = open && <MiniForm fields={fields()} blank={blank} hint={hint} submit={submit} save={async (v) => { await save(v); next.current = true; if (live.current) setOpen(false); notify.ok(done?.(v) ?? t('已保存：{0}', { 0: title })); }} />;
   if (mobile) return <>{face}<FormSheet open={open} onClose={() => setOpen(false)} title={title}><div className="pt-1 pb-2">{body}</div></FormSheet></>;
   return <Popover open={open} onOpenChange={setOpen}><PopoverAnchor asChild>{face}</PopoverAnchor>

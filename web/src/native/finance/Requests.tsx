@@ -57,7 +57,7 @@ const fixAmount = (r: Req, reload: () => void, one?: 'amount' | 'title') => {
     save={(v) => saveEdit('posted', r.id, was, { title: v.title ?? was.title, amount: v.amount ?? was.amount }, { reason: v.reason })} done={() => { reload(); return t('已改：{0}', { 0: r.title }); }} />;
 };
 const withTools = (cols: Col<Req>[], tools: RowTools, doing: boolean): Col<Req>[] => [...cols.map((c): Col<Req> => (
-  c.key === 'unit' ? { ...c, cell: (r) => (canLine(tools.me, r) ? <LineCell r={r} reload={tools.reload} className="text-muted-foreground" face={r.budget_line_id ? r.project_name ?? '—' : <>{r.project_name}<span className="block text-[var(--zz-label-3)]">{t('挂预算行')}</span></>} /> : c.cell(r)) }
+  c.key === 'unit' ? { ...c, cell: (r) => (canLine(tools.me, r) ? <LineCell r={r} reload={tools.reload} className="text-muted-foreground" face={r.budget_line_id ? r.project_name ?? '—' : <>{r.project_name}<span className="block text-muted-foreground">{t('挂预算行')}</span></>} /> : c.cell(r)) }
     : c.key === 'amount' ? { ...c, cell: (r) => (canFix(tools.me, r) ? fixAmount(r, tools.reload) : c.cell(r)) } : c)),
 ...(doing ? [{ key: 'do', label: '', right: true, cell: (r: Req) => act(r, tools) ?? '' }] : [])];
 export const ReqTable = ({ rows, label, cols = reqCols(), initial = ['date', 'desc'], pick, tools }: { rows: Req[]; label: string; cols?: Col<Req>[]; initial?: [string, 'asc' | 'desc']; pick?: Pick; tools?: RowTools }) => {
