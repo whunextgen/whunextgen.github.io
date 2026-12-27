@@ -142,7 +142,9 @@ export function BudgetPane(p: BudgetProps) {
 }
 // 核算完成、学校下达还没登记完的这一段：申请改核定数、加一行（0754）。登记下达以后在下面「复盘」的各行上申请
 function TopicChange({ r, year, rows, cats, setAct, onDone }: { r: Project; year: number; rows: LineExec[]; cats: BudgetCategory[]; setAct: (a: Act) => void; onDone: () => void }) {
-  const { data, reload } = useViews<{ changes: FixedChangeRow[]; open: ChangeOpen[] }>({ changes: ['fixed_change', { project_id: r.id }], open: ['budget_change_open', { project_id: r.id }] }, r.id);
+  // 与下面「复盘」读同一份（不带筛选），少一次请求；只留本课题的
+  const { data: all, reload } = useViews<{ changes: FixedChangeRow[]; open: ChangeOpen[] }>({ changes: ['fixed_change'], open: ['budget_change_open'] });
+  const data = all && { changes: all.changes.filter((c) => c.project_id === r.id), open: all.open.filter((o) => o.project_id === r.id) };
   if (!data || (data.open.every((o) => o.year !== year) && !data.changes.some((c) => c.year === year && c.status === 'pending'))) return null;
   const p = { topic: r, year, cats, changes: data.changes, open: data.open, setAct: (a: Act) => setAct(a), reload: () => { reload(); onDone(); } };
   return <Stack><Legacy><section className="card" id="sec-change"><h3>{t('调整预算')}</h3><p className="hint">{t('核算完成以后要改某一行的核定数，或者多加一行，在这里申请。申请办理期间照常支出，不影响别的课题。')}</p>
