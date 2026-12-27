@@ -318,6 +318,22 @@ main .zz-stack .scroll[data-tight] td select { max-width: 11rem; }
 /* 一页分成几节的旧组件（native/finance/Sections.tsx）：按钮和列名不折成一字一行；页头的按钮已搬进工具栏 */
 main .zz-sections :is(td, th) button { white-space: nowrap; }
 main .zz-sections section.card { box-shadow: none; }
+/* 经费卡明细：在表里直接填预算、逐笔改（pages/Card.tsx） */
+main .zz-sections .fill-num { width: 100%; min-width: 8.5em; text-align: right; font-variant-numeric: tabular-nums; }
+main .zz-sections .fill-bar { position: sticky; bottom: 12px; z-index: 5; display: grid; gap: 8px; margin-top: 10px; padding: 10px 14px; border-radius: 12px; background: var(--zz-surface, #fff); box-shadow: 0 0 0 1px var(--zz-sep-2); }
+main .zz-sections .fill-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+main .zz-sections .fill-sum { flex: 1 1 16em; font-variant-numeric: tabular-nums; }
+main .zz-sections .one-req { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+main .zz-sections .one-req .grow { flex: 1 1 9em; min-width: 0; }
+main .zz-sections button:is([data-fin-cell], .fill-cell), main .zz-sections button:is([data-fin-cell], .fill-cell):hover { width: 100%; margin: 0; padding: 4px 6px; border: 0; border-radius: 6px; background: transparent; color: inherit; font-weight: inherit; font-size: inherit; box-shadow: none; white-space: normal; }
+main .zz-sections button:is([data-fin-cell], .fill-cell):is(:hover, :focus-visible, [aria-expanded=true]) { background: var(--zz-fill-2); }
+main .zz-sections [data-fill] { scroll-margin-bottom: 150px; }
+@media (max-width: 767px) {
+  main .zz-sections .fill-bar { bottom: calc(84px + env(safe-area-inset-bottom)); }
+  main .zz-sections .fill-bar .fill-tip { display: none; }
+  main .zz-sections :is(.fill-num, [data-fill], [data-fin-cell], .fill-cell, .fill-bar button, .fill-name button, .one-req .btn, .one-req button) { min-height: 44px; }
+  main .zz-sections [data-fill] { scroll-margin-bottom: 260px; }
+}
 main .zz-sections .zz-stack .scroll[data-tight] :is(th, td:not(.r, .code, [data-w])) { min-width: 3.4em !important; }
 main .zz-sections .zz-stack .scroll[data-tight] tr > :first-child { min-width: 6em !important; }
 main .zz-sections .acts .code { white-space: nowrap; }

@@ -14,10 +14,11 @@ type Vals = Record<string, string>;
 const openAs = (fields: Field[]): Vals => Object.fromEntries(fields.map((f) => [f.name, f.value ?? '']));
 const boxCls = 'w-full rounded-lg border border-input bg-transparent px-2.5 text-sub';
 
-/** 一张小单子。选项不超过 6 个、只有这一格的，点一下就存；其余的填好按回车或「保存」。hint 可以跟着填的内容变（如还剩多少） */
-export function MiniForm({ fields, save, hint, submit = t('保存'), blank }: { fields: Field[]; save: (v: Vals) => Promise<unknown>; hint?: ReactNode | ((v: Vals) => ReactNode); submit?: string; blank?: boolean }) {
+/** 一张小单子。选项不超过 6 个、只有这一格的，点一下就存；其余的填好按回车或「保存」。hint 可以跟着填的内容变（如还剩多少）。
+ * blank：先填好的是建议值，不改也能存；ask：只有几个选项也要再点一次「保存」（一次改几条时用） */
+export function MiniForm({ fields, save, hint, submit = t('保存'), blank, ask }: { fields: Field[]; save: (v: Vals) => Promise<unknown>; hint?: ReactNode | ((v: Vals) => ReactNode); submit?: string; blank?: boolean; ask?: boolean }) {
   const [first] = useState(() => openAs(fields)), [v, setV] = useState(first), [busy, setBusy] = useState(false), [err, setErr] = useState('');
-  const chips = (f: Field) => !!f.options && f.options.length <= 6, quick = fields.length === 1 && chips(fields[0]);
+  const chips = (f: Field) => !!f.options && f.options.length <= 6, quick = !ask && fields.length === 1 && chips(fields[0]);
   const run = async (x: Vals) => {
     if (busy) return;
     if (!blank && fields.every((f) => x[f.name].trim() === first[f.name].trim())) { setErr(t('没有改动。')); return; }
