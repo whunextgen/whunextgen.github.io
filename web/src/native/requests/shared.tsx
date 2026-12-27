@@ -178,7 +178,7 @@ export function Sel({ id, value, onChange, options, placeholder, required, disab
   placeholder?: string; required?: boolean; disabled?: boolean; blank?: string }) {
   return (
     <Select value={value || (blank ? NONE : '')} onValueChange={(v) => onChange(v === NONE ? '' : v)} required={required} disabled={disabled}>
-      <SelectTrigger id={id} className="w-full"><SelectValue placeholder={placeholder ?? t('请选择')} /></SelectTrigger>
+      <SelectTrigger id={id} className="w-full max-md:data-[size=default]:h-11"><SelectValue placeholder={placeholder ?? t('请选择')} /></SelectTrigger>
       <SelectContent>
         {blank && <SelectItem value={NONE}>{blank}</SelectItem>}
         {options.map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}

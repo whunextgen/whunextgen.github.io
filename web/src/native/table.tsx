@@ -1,6 +1,6 @@
 // 分列的表（12-23 第二次审）：多个属性的数据在电脑上用表，点列名排序，再点一次反过来；能进入下一级的行末尾有箭头，整行可点。
 // 手机上换成列表，一行一项；列宽不够时，标了 wide 的列先收起；格子默认不折行，长文字的列标 main 或 wrap。
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { ArrowDown, ArrowUp, ChevronRight } from 'lucide-react';
@@ -36,15 +36,17 @@ export function PickBar({ n, children, onClear }: { n: number; children?: ReactN
 }
 // 分组：一行可以同时在几组里（一个人在两个单元）；组按给的顺序排，组内仍按列排序，first 的在最前。top 是上一层的标题，mark 写在这一组里主列的后面
 export interface GroupOf<T> { key: string; title: string; href?: string; note?: ReactNode; act?: ReactNode; top?: boolean; first?: (r: T) => boolean; mark?: (r: T) => string; rows: T[] }
-export function DataTable<T>({ rows, cols, id, href, label, initial, phone, phoneRow, pick, groups, page }: {
+export function DataTable<T>({ rows, cols, id, href, label, initial, phone, phoneRow, pick, groups, page, onOrder }: {
   page?: number;   // 先列这么多行，下面「再显示」；排序仍按全部。不给就全列
-  groups?: GroupOf<T>[];
+  groups?: GroupOf<T>[]; onOrder?: (ids: string[]) => void;   // 排好的先后（全部行）变了就告诉调用方
   rows: T[]; cols: Col<T>[]; id: (r: T) => string; href?: (r: T) => string | undefined; label: string; initial?: Order;
   phone?: (r: T, group?: string) => { title: ReactNode; sub?: ReactNode; value?: ReactNode }; phoneRow?: (r: T) => ReactNode; pick?: Pick;
 }) {
   const mobile = useIsMobile();
   const [order, setOrder] = useState<Order | undefined>(initial);
   const sorted = useMemo(() => sortRows(rows, cols, order), [rows, cols, order]), cut = useCut();
+  const ids = onOrder ? sorted.map(id).join() : '';
+  useEffect(() => onOrder?.(ids ? ids.split(',') : []), [ids]);   // eslint-disable-line react-hooks/exhaustive-deps
   const { list, more } = page && !groups ? cut(sorted, label, page) : { list: sorted, more: null };
   const toggle = (k: string, v: boolean) => { const n = new Set(pick!.on); if (v) n.add(k); else n.delete(k); pick!.set(n); };
   // 全选只选列出来的（able）；没列出来的（rest）要另点「选全部」，选中了的也在表上方写明，不会选了没看到
