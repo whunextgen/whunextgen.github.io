@@ -4,6 +4,7 @@ import { ActionDialog, Badge, Empty, Loading, budgetYearEnd, can, Tile, day, lin
 import { useShiftRatio, pctText } from '../finparam';
 import { t, tn } from '../i18n';
 import { topicHref, yearHref } from '../nav';
+import { LineChange, type ChangeOpen, type FixedChangeRow } from './LineChange';
 
 export interface Act { title: string; hint?: string; fields: Field[]; submitLabel?: string; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
 const Q = ['q1', 'q2', 'q3', 'q4'] as const, A = ['a1', 'a2', 'a3', 'a4'] as const;
@@ -31,14 +32,13 @@ export function ShiftReqTable({ rows, director, setAct, reload }: { rows: Budget
 // embed：嵌在「财务 › 年度预算」第 08 步复盘里，不出页头和年度切换；待审批的调剂在第 07 步执行办，这里不再列。
 // only：课题页「预算」一栏（第二轮整理第 3 步）只出这个课题的复盘一行和各预算行（展开），课题负责人在这里提交预算期预算、申请调整核定数；按钮和权限与原来一样。
 // 不传的是原来的整页（#/review）；现在只有财务岗、中心负责人会从旧地址经过，随即转到年度预算第 08 步
-// 核定数调整申请（api.fixed_change）：办理中的在预算行上标出，申请人或课题负责人可以撤回
-interface FixedChangeRow { id: string; line_id: string; year: number; amount_from: string; amount_to: string; reason: string; status: string; requested_by_name: string | null; can_withdraw?: boolean }
+// 核定数调整申请、加一行（LineChange.tsx）：办理中的在预算行上标出，申请人或课题负责人可以撤回
 
 export function Review({ me, start, embed, only }: { me: Me; start: string; embed?: boolean; only?: string }) {
   const staff = can(me, 'budget.review'), director = can(me, 'budget.approve'), seesCards = can(me, 'read.finance');
   const ratio = useShiftRatio();
-  const { data, error, reload } = useViews<{ years: BudgetYear[]; projects: Project[]; cats: BudgetCategory[]; exec: LineExec[]; allocs: BudgetAlloc[]; revisions: BudgetRevision[]; reviews: BudgetReview[]; shifts: BudgetShift[]; checks: YearCheck[]; changes: FixedChangeRow[] }>({
-    years: ['budget_year'], projects: ['project'], cats: ['budget_category'], exec: ['line_exec'], allocs: ['budget_alloc'], revisions: ['budget_revision'], reviews: ['budget_review'], shifts: ['budget_shift'], checks: ['year_check'], changes: ['fixed_change'],
+  const { data, error, reload } = useViews<{ years: BudgetYear[]; projects: Project[]; cats: BudgetCategory[]; exec: LineExec[]; allocs: BudgetAlloc[]; revisions: BudgetRevision[]; reviews: BudgetReview[]; shifts: BudgetShift[]; checks: YearCheck[]; changes: FixedChangeRow[]; copen: ChangeOpen[] }>({
+    years: ['budget_year'], projects: ['project'], cats: ['budget_category'], exec: ['line_exec'], allocs: ['budget_alloc'], revisions: ['budget_revision'], reviews: ['budget_review'], shifts: ['budget_shift'], checks: ['year_check'], changes: ['fixed_change'], copen: ['budget_change_open'],
   });
   const [act, setAct] = useState<Act | null>(null);
   const [open, setOpen] = useState(only ?? '');
@@ -79,16 +79,6 @@ export function Review({ me, start, embed, only }: { me: Me; start: string; embe
     fields: [{ name: 'quarter', label: t('预算期'), options: QN.map((n, i): [string, string] => [String(i + 1), t('第 {0} 期（{n}）', { 0: i + 1, n })]), value: String(q) },
       { name: 'review', label: t('上一期复盘：计划和实际的偏差、原因和措施'), type: 'area' }, { name: 'plan', label: t('本期预算：本期要做的事和要用的钱'), type: 'area' }],
     run: (v) => rpc('submit_period_report', { year, quarter: Number(v.quarter), project: p.id, review: v.review, plan: v.plan }).then(reload) }; };
-  const changeAct = (p: Project, l: LineExec): Act => ({
-    title: t('申请调整核定数：{name} · {purpose}', { name: p.name, purpose: l.purpose }), submitLabel: t('提交'),
-    hint: t('当前核定 {0}，已用 {1}（含在途）。提交后先由财务核对经费来源，再由中心负责人决定，同意即按申请调整。', { 0: money(l.fixed), 1: money(l.used) }),
-    fields: [{ name: 'amount', label: t('申请的核定数（元）'), type: 'number', value: String(num(l.fixed)) }, { name: 'reason', label: t('原因'), type: 'area' }],
-    run: (v) => rpc('submit_fixed_change', { line: l.id, amount: v.amount, reason: v.reason }).then(reload) });
-  const pendingChange = (lineId: string) => (data.changes ?? []).find((c) => c.line_id === lineId && c.status === 'pending');
-  const withdrawAct = (l: LineExec, c: FixedChangeRow): Act => ({
-    title: t('撤回调整申请：{purpose}', { purpose: l.purpose }), submitLabel: t('撤回'), danger: true, fields: [],
-    hint: t('申请把核定数从 {0} 调为 {1}。撤回后要调整需重新申请。', { 0: money(c.amount_from), 1: money(c.amount_to) }),
-    run: () => rpc('withdraw_fixed_change', { id: c.id }).then(reload) });
   const pendingShifts = data.shifts.filter((s) => s.year === year && s.status === 'pending');
   const checked = data.checks.filter((k) => k.year === year && k.actual != null), off = checked.filter((k) => num(k.diff) !== 0);
 
@@ -147,11 +137,9 @@ export function Review({ me, start, embed, only }: { me: Me; start: string; embe
                       <td className="r">{money(l.fixed)}{num(l.fixed) > num(l.allocated) && <span className="sub2 neg">{money(num(l.fixed) - num(l.allocated))} {t('待下达')}</span>}</td>
                       <td className={`r ${left < 0 ? 'neg' : ''}`}>{money(left)}<div className="sub2">{t('已用')} {money(l.used)}</div></td>
                       {seesCards && <td className="wrap">{al.length === 0 ? '—' : al.map((a) => <div key={a.id}>{a.card_name ?? `${a.fund_project_name} · ${a.subject_name}`}<span className="sub2">{money(a.amount)}{t('，已用')} {money(a.used)}</span></div>)}</td>}
-                      <td className="r">{(() => { const pc = pendingChange(l.id); return pc
-                        ? <><Badge tone="warn">{t('调整待决定')}</Badge><span className="sub2">{money(pc.amount_from)} → {money(pc.amount_to)}</span>
-                            {pc.can_withdraw && <button className="ghost sm" onClick={() => setAct(withdrawAct(l, pc))}>{t('撤回')}</button>}</>
-                        : editable && p.kind !== 'public' && p.owner_id === me.id && <button className="ghost sm" onClick={() => setAct(changeAct(p, l))}>{t('申请调整')}</button>; })()}</td></tr>); })}</tbody>
+                      <td className="r">{p.kind !== 'public' && (p.owner_id === me.id || data.changes.some((c) => c.line_id === l.id && c.status === 'pending')) && <LineChange topic={p} year={year} line={l} cats={data.cats} changes={data.changes} open={data.copen} setAct={setAct} reload={reload} />}</td></tr>); })}</tbody>
                 </table></div>
+                {p.kind !== 'public' && p.owner_id === me.id && <div className="actions" style={{ justifyContent: 'flex-start' }}><LineChange topic={p} year={year} cats={data.cats} changes={data.changes} open={data.copen} setAct={setAct} reload={reload} /></div>}
                 <h4>{t('复盘记录')}</h4>
                 {notes.length === 0 ? <Empty>{t('暂无复盘记录。')}</Empty> : (
                   <div className="scroll"><table><thead><tr><th>{t('预算期')}</th><th>{t('结论')}</th><th>{t('记录人')}</th><th>{t('日期')}</th></tr></thead>

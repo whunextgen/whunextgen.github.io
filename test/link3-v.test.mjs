@@ -207,7 +207,7 @@ assert.ok(worker.includes("'reimb_ask'"), 'api.reimb_ask 在 VIEWS 里（MCP 可
 const ask = readFileSync('web/src/pages/Ask.tsx', 'utf8'), card = readFileSync('web/src/pages/Card.tsx', 'utf8'), rev = readFileSync('web/src/pages/Review.tsx', 'utf8'), acc = readFileSync('web/src/pages/Account.tsx', 'utf8');
 assert.ok(ask.includes("rpc('ask_reimb'") && ask.includes("rpc('answer_reimb_ask'") && ask.includes("rpc('withdraw_reimb_ask'"), '报销咨询页：提问、答复、撤回'); n++;
 assert.ok(card.includes("rpc('set_change_file_no'") && card.includes("t('学校驳回')"), '经费卡页：报送单号、学校驳回'); n++;
-assert.ok(rev.includes("rpc('withdraw_fixed_change'"), '课题页预算一栏：撤回调整申请'); n++;
+assert.ok(rev.includes('<LineChange') && readFileSync('web/src/pages/LineChange.tsx', 'utf8').includes("rpc('withdraw_fixed_change'"), '课题页预算一栏：撤回调整申请'); n++;
 assert.ok(acc.includes("t('待重放')"), '核算表标待重放'); n++;
 for (const f of ['supabase/migrations/0580_v_budget_place.sql', 'supabase/migrations/0581_v_change_fixed.sql', 'supabase/migrations/0582_v_reimb_ask.sql', 'supabase/migrations/0583_v_ledger_carry.sql']) {
   assert.ok(!/请假|缺席|补看/.test(readFileSync(f, 'utf8')), `${f} 不用请假、缺席、补看`); n++;

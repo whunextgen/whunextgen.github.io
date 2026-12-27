@@ -4,6 +4,7 @@ import { ActionDialog, Badge, Empty, Loading, can, day, money, num, type Field }
 import { t, tn } from '../i18n';
 import { yearHref } from '../nav';
 import { AccountTable } from './Account';
+import { LineChange, sourceOptions, type ChangeOpen, type FixedChangeRow } from './LineChange';
 import { SchoolIssueTable } from './SchoolIssue';
 
 interface Act { title: string; hint?: string; fields: Field[]; submitLabel?: string; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
@@ -19,11 +20,11 @@ const BST: Record<string, string> = { draft: t('草稿'), submitted: t('已提�
 
 export function IssuePanel({ me, y, projects, cats, onStage, part }: { me: Me; y: BudgetYear; projects: Project[]; cats: BudgetCategory[]; onStage: () => void; part?: 'account' | 'school' }) {
   const year = y.year, director = can(me, 'budget.approve');
-  const { data, error, reload } = useViews<{ exec: LineExec[]; allocs: BudgetAlloc[]; map: CategorySubject[]; subjects: Subject[]; cards: Card[]; topics: TopicIssue[]; funds: FundProject[]; sources: BudgetSource[]; adjusts: LineAdjust[]; api: ApiRecharge[]; items: LineItem[]; school: SchoolProject[]; sapply: SchoolApply[]; rejects: SchoolReject[] }>({
+  const { data, error, reload } = useViews<{ exec: LineExec[]; allocs: BudgetAlloc[]; map: CategorySubject[]; subjects: Subject[]; cards: Card[]; topics: TopicIssue[]; funds: FundProject[]; sources: BudgetSource[]; adjusts: LineAdjust[]; api: ApiRecharge[]; items: LineItem[]; school: SchoolProject[]; sapply: SchoolApply[]; rejects: SchoolReject[]; changes: FixedChangeRow[]; copen: ChangeOpen[] }>({
     exec: ['line_exec', { year: String(year) }], allocs: ['budget_alloc', { year: String(year) }], map: ['category_subject'], subjects: ['subject'], cards: ['card'], topics: ['topic_issue', { year: String(year) }],
     funds: ['fund_project'], sources: ['budget_source', { year: String(year) }], adjusts: ['line_adjust', { year: String(year) }], api: ['api_recharge', { year: String(year) }],
     items: ['line_item', { year: String(year) }],
-    school: ['school_project', { year: String(year) }], sapply: ['school_apply', { year: String(year) }], rejects: ['school_apply_reject', { year: String(year) }],
+    school: ['school_project', { year: String(year) }], sapply: ['school_apply', { year: String(year) }], rejects: ['school_apply_reject', { year: String(year) }], changes: ['fixed_change', { year: String(year) }], copen: ['budget_change_open', { year: String(year) }],
   }, String(year));
   const [act, setAct] = useState<Act | null>(null);
   if (!data) return <Loading error={error} />;
@@ -88,7 +89,7 @@ export function IssuePanel({ me, y, projects, cats, onStage, part }: { me: Me; y
           {rejected.length > 0 && <div className="tile"><div className="k">{t('已驳回')}</div><div className="v">{money(rejected.reduce((s, l) => s + num(l.fixed), 0))}</div><div className="f">{rejected.length} {t('行')}</div></div>}
         </div>
         <AccountTable y={y} lines={lines} allocs={data.allocs} funds={data.funds} sources={data.sources} subjects={data.subjects} cards={data.cards} map={data.map} cats={cats} projects={projects}
-          topics={data.topics} adjusts={data.adjusts} api={api} items={data.items} school={schools} editable={editable} reload={reload} />
+          topics={data.topics} adjusts={data.adjusts} api={api} items={data.items} school={schools} changes={data.changes} changeOpen={data.copen} editable={editable} reload={reload} />
         {editable && y.stage === 'fixed' && director && allocSum === 0 && <div className="actions" style={{ justifyContent: 'flex-start' }}>
           <button className="ghost" onClick={() => setAct({ title: t('退回核定'), danger: true, submitLabel: t('退回'), fields: [], hint: t('退回核定阶段，可重新调整各行核定数和年度总预算。'), run: () => go('reopen') })}>{t('退回核定')}</button>
         </div>}
@@ -105,7 +106,8 @@ export function IssuePanel({ me, y, projects, cats, onStage, part }: { me: Me; y
               <tr key={tv.project_id}><td>{tv.name}<span className="sub2">{tv.code}</span></td><td>{BST[tv.status] ?? tv.status}</td>
                 <td className="r">{money(tv.fixed)}{num(tv.rejected) > 0 && <span className="sub2">{t('其中驳回')} {money(tv.rejected)}</span>}</td><td className="r">{money(tv.allocated)}</td>
                 <td>{tv.issued_at ? <><Badge tone="ok">{t('已核算')}</Badge><span className="sub2">{tv.issued_by_name} {day(tv.issued_at)}{tv.issue_note ? ` · ${tv.issue_note}` : ''}</span></> : tv.status === 'submitted' ? <Badge tone="warn">{t('待核算')}</Badge> : <span className="sub2">{t('待课题提交')}</span>}</td>
-                <td className="r">{!tv.issued_at && tv.status === 'submitted' && !tv.can_issue && (tv.open_n ?? 0) > 0 && <span className="sub2">{t('先在上面的核算表里放完')}</span>}</td></tr>))}</tbody>
+                <td className="r">{!tv.issued_at && tv.status === 'submitted' && !tv.can_issue && (tv.open_n ?? 0) > 0 && <span className="sub2">{t('先在上面的核算表里放完')}</span>}
+                  {editable && tv.issued_at && <LineChange topic={{ id: tv.project_id, name: tv.name }} year={year} cats={cats} changes={data.changes} open={data.copen} sources={sourceOptions(data.cards, data.funds)} setAct={(a) => setAct({ ...a, submitLabel: a.submitLabel ?? t('提交') })} reload={reload} />}</td></tr>))}</tbody>
           </table></div>)}
       </section>}
 
