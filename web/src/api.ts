@@ -332,9 +332,11 @@ export interface Person { id: string; name: string; no: string | null; kind: Kin
   organizes?: { code: string; name: string }[]; away_since?: string | null; term_late?: number | null }
 export interface PayType { id: string; name: string; subject_code: string; monthly_cap: string | null }
 export interface Staff { id: string; person_id: string; pay_type_id: string; month: string; card_id: string; amount: string; sheet_id: string | null; gap: string | null }
-export interface Sheet { id: string; month: string; pay_type_id: string; card_id: string; status: 'draft' | 'submitted' | 'posted'; posted_on: string | null; total: string }
+export interface Sheet { id: string; month: string; pay_type_id: string; card_id: string; status: 'draft' | 'submitted' | 'posted'; posted_on: string | null; total: string; note?: string | null }
 export interface YearActual { card_id: string; year: number; actual: string }
 export interface SettleCheck { card_id: string; open_requests: number; open_changes: number; open_staff: number }
+/** 在用的卡缺哪些结清条件、有没有等中心负责人确认的结清（0756）；持经费卡管理或结清权限的人读得到 */
+export interface CardSettleState { card_id: string; missing: string[]; decision_id: string | null; submitted_at: string | null; submitted_by_name: string | null; returned_note: string | null }
 export interface SettleLine { id: string; card_id: string; settled_on: string; subject_id: string; budget: string; actual: string; balance: string }
 export interface User { id: string; name: string; role: Role; active: boolean; kind?: Kind | null; device_state?: DeviceState }
 export interface Template { id: string; code: string; name: string; locked: boolean; cards: number }

@@ -1,7 +1,7 @@
 // 课题页右边的几段（12-23 铺开）：预算、支出、研究单元。概况和成员在 TopicPage.tsx。
 // 预算：上限、预算行、调剂、按研究单元分列、兑给研究单元的币改成可排序的表；申请延续、资源计划、劳务、明细填报、复盘还是年度预算页共用的组件（Legacy），手机上由 Stack 把它们的表改成一行一块，不横向拖。
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { rpc, type BudgetAlloc, type BudgetCategory, type BudgetCoinExchange, type BudgetLine, type BudgetShift, type BudgetYear, type CapRequest, type CoinQuarter, type LineAdjust, type LineExec, type Me, type PersonPick, type Project, type ProjectCap, type Req, type ResearchUnit, type TopicUnitExec } from '../../api';
+import { rpc, useViews, type BudgetAlloc, type BudgetCategory, type BudgetCoinExchange, type BudgetLine, type BudgetShift, type BudgetYear, type CapRequest, type CoinQuarter, type LineAdjust, type LineExec, type Me, type PersonPick, type Project, type ProjectCap, type Req, type ResearchUnit, type TopicUnitExec } from '../../api';
 import { Legacy } from '@/components/legacy';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { t, LOCALE } from '../../i18n';
@@ -11,6 +11,7 @@ import { TopicApply } from '../../pages/Apply';
 import { CAP_REQ, TIERS, askAct, capAct, capped, type Act } from '../../pages/Caps';
 import { EquipPlan } from '../../pages/EquipPlan';
 import { LaborPanel } from '../../pages/Labor';
+import { LineChange, type ChangeOpen, type FixedChangeRow } from '../../pages/LineChange';
 import { milestone } from '../../pages/Research';
 import { Review } from '../../pages/Review';
 import { pctText } from '../../finparam';
@@ -114,6 +115,8 @@ export function BudgetPane(p: BudgetProps) {
           : <p className="px-1 text-sub text-muted-foreground">{r.mine && !run ? t('明细在下面填写和提交，下达后这里按行显示执行。') : t('本年度课题自身没有预算行。')}</p>}
     </section>
 
+    {y.stage === 'fixed' && r.mine && <TopicChange r={r} year={year} rows={rows} cats={data.cats} setAct={setAct} onDone={reload} />}
+
     <Stack><Legacy><div>
       {/* 设备行的资源计划（0313）；劳务行经工资表发放（0315），只有课题负责人和财务岗看得到；明细的填报、修改、提交，下达后收起 */}
       <EquipPlan me={me} topic={r} year={year} stage={y.stage} lines={data.lines} cats={data.cats} units={units} canOwn={canAdjust} setAct={setAct} reload={reload} />
@@ -136,6 +139,15 @@ export function BudgetPane(p: BudgetProps) {
     {/* 复盘和预算期预算（原「年度决算」里本课题的一行），下达后才有 */}
     {run && <Stack><Legacy><div><Review me={me} start={String(year)} only={r.id} /></div></Legacy></Stack>}
   </div>;
+}
+// 核算完成、学校下达还没登记完的这一段：申请改核定数、加一行（0754）。登记下达以后在下面「复盘」的各行上申请
+function TopicChange({ r, year, rows, cats, setAct, onDone }: { r: Project; year: number; rows: LineExec[]; cats: BudgetCategory[]; setAct: (a: Act) => void; onDone: () => void }) {
+  const { data, reload } = useViews<{ changes: FixedChangeRow[]; open: ChangeOpen[] }>({ changes: ['fixed_change', { project_id: r.id }], open: ['budget_change_open', { project_id: r.id }] }, r.id);
+  if (!data || (data.open.every((o) => o.year !== year) && !data.changes.some((c) => c.year === year && c.status === 'pending'))) return null;
+  const p = { topic: r, year, cats, changes: data.changes, open: data.open, setAct: (a: Act) => setAct(a), reload: () => { reload(); onDone(); } };
+  return <Stack><Legacy><section className="card" id="sec-change"><h3>{t('调整预算')}</h3><p className="hint">{t('核算完成以后要改某一行的核定数，或者多加一行，在这里申请。申请办理期间照常支出，不影响别的课题。')}</p>
+    <div className="scroll"><table><thead><tr><th>{t('预算行')}</th><th className="r">{t('核定数')}</th><th className="r">{t('已用')}</th><th /></tr></thead><tbody>{rows.map((l) => <tr key={l.id}><td className="wrap">{l.purpose}</td><td className="r">{money(l.fixed)}</td><td className="r">{money(l.used)}</td><td className="r"><LineChange {...p} line={l} /></td></tr>)}</tbody></table></div>
+    <div className="actions" style={{ justifyContent: 'flex-start' }}><LineChange {...p} /></div></section></Legacy></Stack>;
 }
 const shiftText = (s: BudgetShift) => `${s.to_project_id ? `${s.project_name} · ` : ''}${s.from_purpose} → ${s.to_project_id ? `${s.to_project_name} · ` : ''}${s.to_purpose}`;
 const shiftState = (s: BudgetShift) => (s.status === 'pending' ? t('待中心负责人审批') : s.status === 'rejected' ? t('未同意') : s.decided_by_name ? t('{decided_by_name} 已同意', { decided_by_name: s.decided_by_name }) : t('已生效'));

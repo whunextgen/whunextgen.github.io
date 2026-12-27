@@ -3,6 +3,7 @@ import { rpc, type ApiRecharge, type BudgetAlloc, type BudgetCategory, type Budg
 import { ActionDialog, Badge, Empty, day, money, num, type Field } from '../ui';
 import { t, tn } from '../i18n';
 import { yearHref } from '../nav';
+import { LineChange, sourceOptions, type ChangeOpen, type FixedChangeRow } from './LineChange';
 
 // 年度预算第 04 步核算的一张表（0309，中心负责人 2026-12-09 定）：财务岗把每一行预算的核定数放到「项目 · 科目 · 金额」上，不用卡号；
 // 经费卡到第 06 步下达时再挂。放不下的行驳回给课题负责人（reject_line）。
@@ -26,9 +27,9 @@ const r2 = (x: number) => Math.round(x * 100) / 100;
 const sumOf = (ps: Part[]) => r2(ps.reduce((s, p) => s + num(p.amount), 0));
 const key = (ps: Part[]) => ps.filter((p) => num(p.amount) > 0).map((p) => `${p.fp}|${p.sub}|${r2(num(p.amount))}`).sort().join(',');
 
-export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards, map, cats, projects, topics, adjusts = [], api = [], items = [], school = [], editable, reload, topicActs }: {
+export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards, map, cats, projects, topics, adjusts = [], api = [], items = [], school = [], changes = [], changeOpen = [], editable, reload, topicActs }: {
   y: BudgetYear; lines: LineExec[]; allocs: BudgetAlloc[]; funds: FundProject[]; sources: BudgetSource[]; subjects: Subject[]; cards: Card[]; map: CategorySubject[];
-  cats: BudgetCategory[]; projects: Project[]; topics: PlaceTopic[]; adjusts?: LineAdjust[]; api?: ApiRecharge[]; items?: LineItem[]; school?: SchoolProject[]; editable: boolean; reload: () => void; topicActs?: (tv: PlaceTopic) => ReactNode;
+  cats: BudgetCategory[]; projects: Project[]; topics: PlaceTopic[]; adjusts?: LineAdjust[]; api?: ApiRecharge[]; items?: LineItem[]; school?: SchoolProject[]; changes?: FixedChangeRow[]; changeOpen?: ChangeOpen[]; editable: boolean; reload: () => void; topicActs?: (tv: PlaceTopic) => ReactNode;
 }) {
   const year = y.year;
   const [draft, setDraft] = useState<Record<string, Part[]>>({});
@@ -64,11 +65,17 @@ export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards
   const issuedOf = new Map(topics.map((tv) => [tv.project_id, tv]));
   // 评定完成后（fixed）已核算完成的课题先撤回核算再改；登记学校下达后（issued）复盘调增的行照常补放
   // 学校驳回后待重放的行（0641）：所在课题已核算完成也可以放、驳回
-  const issuedLock = (l: LineExec) => y.stage === 'fixed' && !l.rejected_at && !l.school_hold && !!issuedOf.get(topicOf(l)?.id ?? '')?.issued_at;
+  // 待补放的行（0754：调整申请同意后调增的、新加的）不用撤回核算，直接放
+  const topup = (l: LineExec) => num(l.fixed) > num(l.allocated) + 0.005;
+  const issuedLock = (l: LineExec) => y.stage === 'fixed' && !l.rejected_at && !l.school_hold && !topup(l) && !!issuedOf.get(topicOf(l)?.id ?? '')?.issued_at;
   const locked = (l: LineExec) => !editable || !!l.rejected_at || issuedLock(l);
   // 议题 #344：核算完成后行是灰的，「拆分」也没了；在行上写明要先撤回核算。核算按整年（0640），撤回在工具栏里，行上不另给按钮
   const lockedNote = (l: LineExec) => editable && issuedLock(l) && <span className="blk" data-issued-lock="1">
     <span className="sub2">{t('已核算完成，改项目·科目或拆分先在工具栏里撤回核算（整年）')}</span></span>;
+  // 改金额、加一行走调整申请（0754），不用撤回核算；财务岗提的时候写明经费来源
+  const srcs = useMemo(() => sourceOptions(cards, funds), [cards, funds]);
+  const change = (l: LineExec) => { const p = proj.get(l.project_id); return editable && p && <LineChange topic={p} year={year} line={l} cats={cats} changes={changes} open={changeOpen} sources={srcs} setAct={(a) => setDlg({ ...a, hint: a.hint ?? '', submitLabel: a.submitLabel ?? t('提交') })} reload={reload} />; };
+  const addLine = (id: string) => { const p = proj.get(id); return editable && p && <LineChange topic={p} year={year} cats={cats} changes={changes} open={changeOpen} sources={srcs} setAct={(a) => setDlg({ ...a, hint: a.hint ?? '', submitLabel: a.submitLabel ?? t('提交') })} reload={reload} />; };
 
   // 已保存的放法：同一项目·科目合成一份（挂了卡的写卡号）
   const saved = useMemo(() => {
@@ -291,6 +298,7 @@ export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards
           {!dis && all.length > 1 && <button className="ghost sm" onClick={() => dropPart(l, i)} title={t('去掉这一份')}>{t('去掉')}</button>}
           {k === 0 && !dis && <button className="ghost sm" onClick={() => split(l)}>{t('拆分')}</button>}
           {k === 0 && editable && y.stage === 'fixed' && !dis && <button className="ghost sm" onClick={() => rejectAct(l)}>{t('驳回')}</button>}
+          {k === 0 && change(l)}
           {k === 0 && lockedNote(l)}
         </div></td>
       </tr>));
@@ -331,7 +339,7 @@ export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards
       <td>{showTopic && <>{tp?.name ?? '—'}<span className="sub2">{tp?.code}</span></>}</td>
       <td className="wrap">{l.purpose}</td><td>{cat.get(l.category_id) ?? '—'}</td><td className="r">{money(l.fixed)}</td>
       <td colSpan={3} className="wrap"><Badge>{t('按季度 API 充值')}</Badge> <span className="sub2">{[l.q1, l.q2, l.q3, l.q4].map((v, i) => t('第{0}季度 {1}', { 0: i + 1, 1: money(v) })).join(' · ')} · {t('已兑换')} {money(l.used)}</span></td>
-      <td className="r">{canRej && <button className="ghost sm" onClick={() => rejectAct(l)}>{t('驳回')}</button>}</td></tr>); };
+      <td className="r">{canRej && <button className="ghost sm" onClick={() => rejectAct(l)}>{t('驳回')}</button>}{change(l)}</td></tr>); };
   const apiDue = quarters.reduce((x, a) => x + num(a.due), 0), apiPl = quarters.reduce((x, a) => x + sumOf(qPartsOf(a.q)), 0);
   const apiBody = (quarters.length > 0 || coinLines.length > 0) && <tbody key="api" id="acct-api">
     <tr className="grp"><th colSpan={9} scope="colgroup" style={{ textAlign: 'left' }}>{t('算力与模型接口 · 按季度 API 充值')}<span className="sub2">{t('应充值合计 {0} · 已放 {1} · 算力行 {2} 行', { 0: money(apiDue), 1: money(apiPl), 2: coinLines.length })}</span></th></tr>
@@ -375,7 +383,7 @@ export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards
       const ls = live.filter((l) => (topicOf(l)?.id ?? l.project_id) === id), cs = coinLines.filter((l) => (topicOf(l)?.id ?? l.project_id) === id);
       const fx = ls.reduce((s, l) => s + num(l.fixed), 0) + cs.reduce((s, l) => s + num(l.fixed), 0), pl = ls.reduce((s, l) => s + sumOf(partsOf(l.id)), 0);
       return <tbody key={id} data-topic={id}>
-        {head(<>{p?.name ?? '—'}<span className="sub2">{p?.code}</span></>, <>{t('核定数')} {money(fx)} · {t('已放')} {money(pl)} · {tv?.issued_at ? <Badge tone="ok">{t('核算完成')}</Badge> : <Badge tone="warn">{t('未完成')}</Badge>} {tv && topicActs?.(tv)}</>)}
+        {head(<>{p?.name ?? '—'}<span className="sub2">{p?.code}</span></>, <>{t('核定数')} {money(fx)} · {t('已放')} {money(pl)} · {tv?.issued_at ? <Badge tone="ok">{t('核算完成')}</Badge> : <Badge tone="warn">{t('未完成')}</Badge>} {tv && topicActs?.(tv)} {addLine(id)}</>)}
         {ls.length + cs.length === 0 ? <tr><td colSpan={COLS} className="sub2">{t('各行都已驳回。')}</td></tr> : ls.flatMap((l) => rowsOf(l, undefined, false))}
         {cs.map((l) => coinRow(l, false))}
       </tbody>;

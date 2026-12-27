@@ -1077,7 +1077,7 @@ ok((await one(`select stage, closed_at from api.budget_year where year = 2027`))
 le7 = await one(`select fixed, used, actual from api.line_exec where id = $1`, [L1]);
 ok(Number(le7.fixed) === 180000 && Number(le7.used) === 118000 && Number(le7.actual) === 118000, '决算后预算行留下核定数和决算数，未用的不结转');
 await q(`select set_config('app.fixed_path', 'fixed_change', false)`);
-await raises('决算后不能再调核定数', /预算下达后、年度决算前方可调整核定数/, `select revise_fixed($1, 100000, '试')`, [L1]);
+await raises('决算后不能再调核定数', /年度已决算，预算不能再改/, `select revise_fixed($1, 100000, '试')`, [L1]);
 await q(`select set_config('app.fixed_path', '', false)`);
 await raises('决算后不能再下达', /年度总预算确定后方可下达/, `select allocate_line($1, $2)`, [L0, JSON.stringify([])]);
 await as(U.mem2, '2028-01-10');

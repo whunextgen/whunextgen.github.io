@@ -104,6 +104,11 @@ export function StaffPage({ me }: { me: Me }) {
   const submitSheet = (s: Sheet): Act => ({ title: t('送出发放表'), label: t('送出'),
     hint: t('{0} {1} · {2}，合计 {3}。送出后等学校入账。', { 0: ym(s.month), 1: maps.type.get(s.pay_type_id)?.name ?? '', 2: maps.card.get(s.card_id)?.name ?? '', 3: money(s.total) }),
     fields: [], run: () => rpc('submit_payroll', { id: s.id }) });
+  // 往回走（0755）：草稿可以删；已送出的退回草稿、已入账的撤回入账都写原因
+  const sheetText = (s: Sheet) => t('{0} {1} · {2}，合计 {3}。', { 0: ym(s.month), 1: maps.type.get(s.pay_type_id)?.name ?? '', 2: maps.card.get(s.card_id)?.name ?? '', 3: money(s.total) });
+  const dropSheet = (s: Sheet): Act => ({ title: t('删除发放表'), label: t('删除'), hint: `${sheetText(s)}${t('表上的人和金额放回排布，可以改好再生成；这个月的工资表也可以撤回确认。')}`, fields: [], run: () => rpc('delete_payroll', { id: s.id }) });
+  const returnSheet = (s: Sheet): Act => ({ title: t('退回草稿'), label: t('退回'), hint: sheetText(s), fields: [{ name: 'note', label: t('原因'), type: 'area' }], run: (v) => rpc('return_payroll', { id: s.id, note: v.note }) });
+  const unpost = (s: Sheet): Act => ({ title: t('撤回入账'), label: t('撤回入账'), hint: `${sheetText(s)}${t('撤回后回到已提交，这笔钱从决算数里退出来；表上的人会收到更正。')}`, fields: [{ name: 'note', label: t('原因'), type: 'area' }], run: (v) => rpc('unpost_payroll', { id: s.id, note: v.note }) });
   const ready = data.people.length > 0 && data.types.length > 0;
 
   return (
@@ -147,8 +152,8 @@ export function StaffPage({ me }: { me: Me }) {
             <tbody>{sheets.map((s) => (
               <tr key={s.id}><td>{ym(s.month)}</td><td>{maps.type.get(s.pay_type_id)?.name ?? '—'}</td>
                 <td><a href={`#/card/${s.card_id}`}>{maps.card.get(s.card_id)?.name ?? '—'}</a></td><td className="r">{money(s.total)}</td>
-                <td><Badge tone={SHEET[s.status][1]}>{SHEET[s.status][0]}</Badge>{s.posted_on && <span className="sub2"> {day(s.posted_on)}</span>}</td>
-                <td><div className="acts">{can(me, 'payroll.run') && s.status === 'draft' && <button className="sm ghost" onClick={() => setAct(submitSheet(s))}>{t('送出')}</button>}{can(me, 'payroll.run') && s.status !== 'posted' && <button className="sm ghost" onClick={() => setAct(post(s))}>{t('入账')}</button>}{can(me, 'payroll.run') && <button className="sm ghost" onClick={() => showPayout(s)}>{t('收款信息')}</button>}</div></td></tr>
+                <td><Badge tone={SHEET[s.status][1]}>{SHEET[s.status][0]}</Badge>{s.posted_on && <span className="sub2"> {day(s.posted_on)}</span>}{s.note && <span className="sub2 blk">{s.note}</span>}</td>
+                <td><div className="acts">{can(me, 'payroll.run') && s.status === 'draft' && <button className="sm ghost" onClick={() => setAct(submitSheet(s))}>{t('送出')}</button>}{can(me, 'payroll.run') && s.status !== 'posted' && <button className="sm ghost" onClick={() => setAct(post(s))}>{t('入账')}</button>}{can(me, 'payroll.run') && s.status === 'draft' && <button className="sm ghost" onClick={() => setAct(dropSheet(s))}>{t('删除')}</button>}{can(me, 'payroll.run') && s.status === 'submitted' && <button className="sm ghost" onClick={() => setAct(returnSheet(s))}>{t('退回草稿')}</button>}{can(me, 'payroll.run') && s.status === 'posted' && <button className="sm ghost" onClick={() => setAct(unpost(s))}>{t('撤回入账')}</button>}{can(me, 'payroll.run') && <button className="sm ghost" onClick={() => showPayout(s)}>{t('收款信息')}</button>}</div></td></tr>
             ))}</tbody>
           </table></div>
         )}

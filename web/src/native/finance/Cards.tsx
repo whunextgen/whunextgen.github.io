@@ -2,7 +2,7 @@
 // 卡页左边是各节（概况、明细与执行、在途支出、预算变更、考核节点、明细账……），右边是选中那一节；概况是原生的，其余各节是 pages/Card.tsx 原来的组件，流程和权限不变。
 // 校准（/funds/ledger）、结清（/funds/settle）也是同一种表。
 import { useState, type ReactNode } from 'react';
-import { rpc, useViews, type Card, type FundProject, type Me, type Node, type SettleCheck, type SettleLine, type Template, type User, type YearActual } from '../../api';
+import { rpc, useViews, type Card, type CardSettleState, type FundProject, type Me, type Node, type SettleCheck, type SettleLine, type Template, type User, type YearActual } from '../../api';
 import { CardPage } from '../../pages/Card';
 import { cardFields, saveCard } from '../../pages/Admin';
 import { cardRisk, nodeState } from '../../pages/Overview';
@@ -69,16 +69,24 @@ function CardList({ me, f }: { me: Me; f: string }) {
 }
 
 // ---------- 一张经费卡 ----------
+// 结清（0756）：财务岗提交，中心负责人确认；中心负责人可以直接结清。缺的条件由库里算，页面照写
+const askSettle = (c: Card): FinAct => ({ title: t('提交结清 {name}', { name: c.name }), label: t('提交结清'), fields: [{ name: 'note', label: t('说明'), type: 'area', required: false }], run: (v) => rpc('submit_card_settle', { card_id: c.card_id, note: v.note || null }),
+  hint: t('提交后由中心负责人确认，确认即结清：各科目的预算、决算和结余固定，这张卡不能再支出。确认前可以撤回。') });
+const undoSettle = (c: Card): FinAct => ({ title: t('撤回结清 {name}', { name: c.name }), label: t('撤回结清'), fields: [], run: () => rpc('withdraw_card_settle', { card_id: c.card_id }), hint: t('撤回后这张卡照常在用，办好以后可以再提交。') });
+const settleText = (s?: CardSettleState) => (!s ? '' : s.decision_id ? t('已提交，等中心负责人确认') : s.missing.length ? s.missing.join(t('；')) : s.returned_note ? t('中心负责人已退回：{0}', { 0: s.returned_note }) : t('可结清'));
+
 function OneCard({ me, id }: { me: Me; id: string }) {
-  const { data, error, reload } = useViews<{ card: Card[]; cards: Card[]; projects: FundProject[]; templates: Template[]; users: User[] }>({ card: ['card', { card_id: id }], cards: ['card'], projects: ['fund_project'], templates: ['template'], users: ['users'] }, id);
+  const { data, error, reload } = useViews<{ card: Card[]; cards: Card[]; projects: FundProject[]; templates: Template[]; users: User[]; settle: CardSettleState[] }>({ settle: ['card_settle_state', { card_id: id }], card: ['card', { card_id: id }], cards: ['card'], projects: ['fund_project'], templates: ['template'], users: ['users'] }, id);
   const [act, setAct] = useState<FinAct | null>(null);
   const c = data?.card[0], now = today(), staff = can(me, 'card.manage'), editable = staff && c?.status === 'active';
-  const canSettle = !!c && can(me, 'card.settle') && c.status === 'active' && !!c.settle_date && day(c.settle_date) <= now;
+  // 中心负责人：结清；财务岗：提交结清，提交后是撤回。条件没满足的不出按钮，概况里写缺什么
+  const ss = data?.settle[0], canSettle = !!c && c.status === 'active' && !!ss && ss.missing.length === 0, direct = can(me, 'card.settle');
   const settle: FinAct | null = c ? { label: t('结清'), title: t('结清经费卡'), danger: true, fields: [], run: () => rpc('settle_card', { card_id: c.card_id }),
     hint: t('{name}。结清后按科目固定预算、决算和结余，该经费卡不得再提交支出。结清后学校仍有出账的，可在「经费结清」页改回未结清（须写明原因；结余已结转到后续经费卡或所属项目已结题的，不能改回）。存在在途支出、在途变更或未入账人员费时不得结清。', { name: c.name }) } : null;
   const status = c ? (c.status === 'settled' ? t('已结清') : t('可用 {0}', { 0: money(c.avail) })) : undefined;
   const page = useFormPage(act, setAct, reload, { label: t('经费卡'), href: `#/funds/cards/${id}` });
-  useFinBar({ status, primary: canSettle && !page ? <PrimaryBtn onClick={() => setAct(settle)}>{t('结清')}</PrimaryBtn> : undefined }, [status, canSettle, !!page]);
+  useFinBar({ status, primary: !c || page ? undefined : canSettle && direct ? <PrimaryBtn onClick={() => setAct(settle)}>{t('结清')}</PrimaryBtn> : staff && !direct && ss?.decision_id ? <PrimaryBtn onClick={() => setAct(undoSettle(c))}>{t('撤回结清')}</PrimaryBtn> : canSettle && staff ? <PrimaryBtn onClick={() => setAct(askSettle(c))}>{t('提交结清')}</PrimaryBtn> : undefined },
+    [status, canSettle, ss?.decision_id, !!page]);
   if (!data) return <Loading error={error} />;
   const back = { label: t('经费卡'), href: '#/funds/cards' };
   if (!c) return <Blank action={<Btn href="#/funds/cards">{t('返回经费卡')}</Btn>}>{t('经费卡不存在或无权查看。')}</Blank>;
@@ -111,6 +119,7 @@ function OneCard({ me, id }: { me: Me; id: string }) {
       [t('控制方式'), c.pooled ? t('只控总额') : t('按科目控制')], [t('科目模板'), `${c.template_name}${c.locked ? t('（科目锁定，不得变更预算）') : ''}`],
       [t('到期处理'), `${END_RULE[c.end_rule]}${c.settle_date ? t('，结清日 {0}', { 0: day(c.settle_date) }) : t('，尚未设结清日')}`], [t('时间过了'), c.status === 'active' && (daysTo(c.cutoff_date) >= 0 ? t('{0}，离单据截止还有 {1} 天', { 0: k.timePct, 1: daysTo(c.cutoff_date) }) : t('{0}，单据截止已过 {1} 天', { 0: k.timePct, 1: -daysTo(c.cutoff_date) }))],
       [t('执行进度'), c.status === 'active' && total > 0 && `${k.execPct}。${k.advice}`],
+      [t('结清'), c.status === 'active' && ss && <span data-settle="state">{settleText(ss)}{ss.decision_id && <a className="ml-2 text-brand hover:underline" href={`#/decide/${ss.decision_id}`}>{t('去看')}</a>}</span>],
       [t('结余去向'), c.status === 'settled' && fate(c)], [t('学校余额'), check],
       [t('账外支出'), hasLedger && c.stray_n > 0 && <>{t('{stray_n} 笔已入账支出不在学校明细账中，合计 {0}', { stray_n: c.stray_n, 0: money(c.stray_amount) })}{editable && <span className="mt-2 block"><Btn onClick={() => setAct(stray)}>{t('作废这 {stray_n} 笔', { stray_n: c.stray_n })}</Btn></span>}</>],
       [t('备注'), c.rule_note]]} />
@@ -159,8 +168,8 @@ export function FinLedger() {
 
 // ---------- 结清 ----------
 export function FinSettle({ me, query = '' }: { me: Me; query?: string }) {
-  const q = new URLSearchParams(query), f = q.get('f') ?? 'due', thisYear = Number(today().slice(0, 4)), year = Number(q.get('y')) || thisYear, may = can(me, 'card.settle');
-  const { data, error, reload } = useViews<{ cards: Card[]; years: YearActual[]; checks: SettleCheck[]; lines: SettleLine[] }>({ cards: ['card'], years: ['year_actual'], checks: ['settle_check'], lines: ['settlement'] });
+  const q = new URLSearchParams(query), f = q.get('f') ?? 'due', thisYear = Number(today().slice(0, 4)), year = Number(q.get('y')) || thisYear, may = can(me, 'card.settle'), ask = !may && can(me, 'card.manage');
+  const { data, error, reload } = useViews<{ cards: Card[]; years: YearActual[]; checks: SettleCheck[]; lines: SettleLine[]; settle: CardSettleState[] }>({ settle: ['card_settle_state'], cards: ['card'], years: ['year_actual'], checks: ['settle_check'], lines: ['settlement'] });
   const [act, setAct] = useState<FinAct | null>(null);
   const now = today(), live = (data?.cards ?? []).filter((c) => c.status === 'active'), done = (data?.cards ?? []).filter((c) => c.status === 'settled');
   const [kw, setKw] = useKeep('settle.kw', ''), hit = hitCard(kw);
@@ -174,7 +183,10 @@ export function FinSettle({ me, query = '' }: { me: Me; query?: string }) {
     hint: t('结清后各科目的预算、决算和结余即固定，该经费卡不得再提交支出和调整。结余 {0} 按「{1}」处理{2}。', { 0: money(num(c.cur) - num(c.actual)), 1: END_RULE[c.end_rule], 2: c.end_rule === 'carry' ? t('，按科目带入该项目下一年的经费卡') : t('，记为回收数') }) });
   const reopen = (c: Card): FinAct => ({ title: t('改回未结清 {name}', { name: c.name }), label: t('改回未结清'), fields: [{ name: 'note', label: t('原因') }], run: (v) => rpc('reopen_card', { card_id: c.card_id, note: v.note }),
     hint: t('用于结清后学校仍有出账的经费卡。改回后撤销结清记录和回收数，可继续补登在途支出、导入明细账；待学校出完账后重新结清。') });
-  const state = (c: Card) => (!c.settle_date ? t('没设结清日') : blockers(c) || (reached(c) ? t('可结清') : t('未到结清日')));
+  const stOf = new Map(data.settle.map((x) => [x.card_id, x])), sent = (c: Card) => !!stOf.get(c.card_id)?.decision_id;
+  // 这一行能办的：中心负责人结清；财务岗提交结清，提交后可以撤回
+  const doing = (c: Card): [string, FinAct] | null => (may ? (ready(c) ? [t('结清'), settle(c)] : null) : !ask ? null : sent(c) ? [t('撤回结清'), undoSettle(c)] : ready(c) ? [t('提交结清'), askSettle(c)] : null);
+  const state = (c: Card) => stOf.has(c.card_id) ? settleText(stOf.get(c.card_id)) : (!c.settle_date ? t('没设结清日') : blockers(c) || (reached(c) ? t('可结清') : t('未到结清日')));
   const line = (c: Card) => { const ls = data.lines.filter((l) => l.card_id === c.card_id), s = (k: 'budget' | 'actual' | 'balance') => ls.reduce((x, l) => x + num(l[k]), 0); return { on: ls[0]?.settled_on, budget: s('budget'), actual: s('actual'), balance: s('balance') }; };
   const years = [...new Set([thisYear, ...data.years.map((y) => y.year)])].sort((a, b) => b - a), inYear = new Map(data.years.filter((y) => y.year === year).map((y) => [y.card_id, num(y.actual)]));
   // 年度表只列这一年内存续的卡
@@ -189,8 +201,8 @@ export function FinSettle({ me, query = '' }: { me: Me; query?: string }) {
       {(f === 'due' ? live : f === 'done' ? done : rows).length > 0 && !(f === 'due' ? live : f === 'done' ? done : rows).some(hit) ? noHit(() => setKw('')) : f === 'due' ? (live.length === 0 ? <Blank action={<Btn href="#/funds">{t('去项目')}</Btn>}>{t('没有在用的经费卡。')}</Blank> : <DataTable label={t('待结清')} rows={live.filter(hit)} id={(c) => c.card_id} href={cardHref} initial={['on', 'asc']} cols={[
         nameCol, { key: 'on', label: t('结清日'), cell: (c) => (c.settle_date ? day(c.settle_date) : '—'), sort: (c) => c.settle_date }, { key: 'rule', label: t('到期处理'), wide: true, cell: (c) => END_RULE[c.end_rule], sort: (c) => c.end_rule },
         { key: 'avail', label: t('可用'), right: true, cell: (c) => money(c.avail), sort: (c) => num(c.avail) }, { key: 'state', label: t('结清前待办'), wrap: true, cell: (c) => <State tone={!c.settle_date || blockers(c) ? 'alert' : reached(c) ? 'wait' : 'doing'}>{state(c)}</State>, sort: state },
-        ...(may ? [{ key: 'do', label: '', right: true, cell: (c: Card) => (ready(c) ? <Button size="sm" variant="secondary" onClick={() => setAct(settle(c))}>{t('结清')}</Button> : '') }] : []),
-      ]} phoneRow={(c) => <RowBtn title={c.name} href={cardHref(c)} sub={[c.settle_date && day(c.settle_date), state(c)].filter(Boolean).join(' · ')} value={money(c.avail)} label={may && ready(c) ? t('结清') : undefined} onClick={() => setAct(settle(c))} />} />)
+        ...(may || ask ? [{ key: 'do', label: '', right: true, cell: (c: Card) => { const d = doing(c); return d ? <Button size="sm" variant="secondary" onClick={() => setAct(d[1])}>{d[0]}</Button> : ''; } }] : []),
+      ]} phoneRow={(c) => <RowBtn title={c.name} href={cardHref(c)} sub={[c.settle_date && day(c.settle_date), state(c)].filter(Boolean).join(' · ')} value={money(c.avail)} label={doing(c)?.[0]} onClick={() => { const d = doing(c); if (d) setAct(d[1]); }} />} />)
         : f === 'done' ? (done.length === 0 ? <Blank action={<Btn href="#/funds/settle">{t('看待结清的')}</Btn>}>{t('暂无已结清的经费卡。')}</Blank> : <DataTable label={t('已结清')} rows={done.filter(hit)} id={(c) => c.card_id} href={cardHref} initial={['on', 'desc']} cols={[
           nameCol, { key: 'on', label: t('结清日期'), cell: (c) => day(line(c).on), sort: (c) => line(c).on }, { key: 'budget', label: t('预算'), right: true, wide: true, cell: (c) => money(line(c).budget), sort: (c) => line(c).budget },
           { key: 'actual', label: t('决算'), right: true, cell: (c) => money(line(c).actual), sort: (c) => line(c).actual }, { key: 'bal', label: t('结余'), right: true, cell: (c) => money(line(c).balance), sort: (c) => line(c).balance }, { key: 'to', label: t('结余去向'), wrap: true, wide: true, cell: fate },
