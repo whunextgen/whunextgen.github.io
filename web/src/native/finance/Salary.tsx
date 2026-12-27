@@ -13,7 +13,9 @@ import { qFY } from '../../token';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { Button } from '@/components/ui/button';
 import { Loading } from '../kit';
-import { DataTable, type Col } from '../table';
+import { DataTable, PickBar, type Col } from '../table';
+import { BatchLine, EditCell, eachOf, type BatchDone } from './cell';
+import { AddPeople, DraftHead, LackPanel, SoftGaps, cellId, lacksPay } from './SalaryDraft';
 import { PAY_WAYS, RANKS } from '../people/data';
 import { Group, GroupHead, GroupRow } from '../group';
 import { Blank, Btn, MenuButton, SectionHead } from '../split';
@@ -46,6 +48,7 @@ export function FinSalary({ me, arg = '' }: { me: Me; arg?: string }) {
   const { data, error, reload } = useViews<{ grades: Grade[]; months: Month[]; lines: Line[]; people: P[]; labor: LaborEntry[]; llines: LaborLine[] }>({ grades: ['pay_grade'], months: ['salary_month'], lines: ['salary_line'], people: ['salary_people'],
     labor: ['labor_entry'], llines: ['labor_line'] });
   const [act, setAct] = useState<FinAct | null>(null);
+  const [adding, setAdding] = useState<string[] | null>(null), [lack, setLack] = useState(false), [picked, setPicked] = useState<Set<string>>(new Set()), [batch, setBatch] = useState<BatchDone | null>(null);
   const side = edit && (arg === 'grades' || arg === 'people') ? arg : null;
   const months = [...(data?.months ?? [])].sort((a, b) => b.month.localeCompare(a.month));
   // 等本人办的那张排在前面选中：中心负责人等确认的、财务岗的草稿和等支出确认的
@@ -63,6 +66,12 @@ export function FinSalary({ me, arg = '' }: { me: Me; arg?: string }) {
   const lineOpts: [string, string][] = (data?.llines ?? []).filter((l) => l.live && num(l.rest) > 0).sort((a, b) => a.topic_code.localeCompare(b.topic_code))
     .map((l) => [l.id, t('{0} {1}（剩余 {2}）', { 0: l.topic_code, 1: l.purpose, 2: money(l.rest) })]);
 
+  // 上一张：这个人上次的金额、原因、劳务行，草稿里拿来做建议；上一张有、这张没有的人单独写明，免得以为都带过来了
+  const prevMonth = cur && months.find((x) => x.month < cur.month && !x.legacy)?.month;
+  const prevOf = new Map((data?.lines ?? []).filter((l) => l.month === prevMonth).map((l) => [l.person_id, l]));
+  const gone = draft ? [...prevOf.values()].filter((l) => !inSheet.has(l.person_id)) : [], canBack = gone.filter((l) => addable.some((p) => p.id === l.person_id));
+  const chosen = draft ? lines.filter((l) => picked.has(l.id)) : [];
+  const batchRun = async (xs: Line[], run: (l: Line) => Promise<unknown>) => { setBatch(await eachOf(xs, (l) => l.person_name, run)); setPicked(new Set()); };
   // ---------- 办理（与 pages/Salary.tsx 同一组 rpc） ----------
   const newAct: FinAct = { title: t('新建工资表'), label: t('新建'),
     hint: t('名单由你手动选定。勾选「沿用上一张工资表的名单」会把上一张里仍在岗的人带过来，基本工资按各人现在的级别和发放办法重新取，校内外按这个月的学校身份带出。'),
@@ -77,12 +86,9 @@ export function FinSalary({ me, arg = '' }: { me: Me; arg?: string }) {
     run: (v) => saveEdit('person_pay', p.id, { way: p.way }, v) });
   const m = cur;
   const acts = !m ? null : {
-    add: { title: t('列入 {0} 工资表', { 0: ym(m.month) }), label: t('列入'), hint: t('可一次勾选多人。基本工资由级别带出，发放办法不是「基本工资」的记 0；奖金在列入后逐项加。没有基本工资又没有奖金的，提交前须填大于 0 的实发和原因。'), fields: [
-      { name: 'people', label: t('人员'), type: 'multi', options: addable.map((p) => [p.id, t('{0}（{1}）', { 0: p.name, 1: [p.grade_label && t(p.grade_label), t(p.way_label)].filter(Boolean).join(' · ') })]) }],
-      run: async (v) => { const ids = v.people.split(',').filter(Boolean); if (ids.length === 0) throw new Error(t('请至少勾选一人')); try { for (const id of ids) await rpc('add_salary_line', { month: m.month, person: id, campus: null }); } finally { reload(); } } } as FinAct,
     chargeAll: { title: t('全部计入劳务行'), label: t('全部计入'), hint: t('本月还没计入劳务行的工资条，都计入所选的劳务行（如中心公共开支的固定工资行）。合计超出这一行剩余的整批计入不了。'),
       fields: [{ name: 'line', label: t('劳务行'), options: lineOpts }], run: (v) => rpc('charge_salary_month', { month: m.month, line: v.line }) } as FinAct,
-    submit: { title: t('提交确认 {0} 工资表', { 0: ym(m.month) }), label: t('提交确认'), hint: t('{people} 人，合计 {0} 元。提交后不能再改，等中心负责人确认。', { people: m.people, 0: money(m.total) }), fields: [], run: () => rpc('submit_salary_month', { month: m.month }) } as FinAct,
+    submit: { title: t('提交确认 {0} 工资表', { 0: ym(m.month) }), label: t('提交确认'), hint: <>{t('{people} 人，合计 {0} 元。提交后不能再改，等中心负责人确认。', { people: m.people, 0: money(m.total) })}<SoftGaps lines={lines} /></>, fields: [], run: () => rpc('submit_salary_month', { month: m.month }) } as FinAct,
     ok: { title: t('确认 {0} 工资表', { 0: ym(m.month) }), label: t('确认'), hint: t('{people} 人，合计 {0} 元。确认后等财务岗点「支出确认」，本人才看得到工资条。', { people: m.people, 0: money(m.total) }), fields: [], run: () => rpc('director_decide_salary_month', { month: m.month, ok: true, note: null }) } as FinAct,
     back: { title: t('退回 {0} 工资表', { 0: ym(m.month) }), question: t('退回 {0} 工资表？', { 0: ym(m.month) }), label: t('退回给财务岗'), danger: true, hint: t('退回后回到草稿，财务岗修改后可以再提交。退回原因会私信财务岗。'),
       fields: [{ name: 'note', label: t('退回原因'), type: 'area' }], run: (v) => rpc('director_decide_salary_month', { month: m.month, ok: false, note: v.note }) } as FinAct,
@@ -92,6 +98,9 @@ export function FinSalary({ me, arg = '' }: { me: Me; arg?: string }) {
       hint: m.status === 'approved' ? t('中心负责人已确认、还没支出确认：撤回后回到草稿，还没计入支出；改完要重新提交中心负责人确认。原因会记在工资表上，并私信确认的中心负责人。') : t('撤回后本人暂时看不到这个月的工资条，改完要重新提交中心负责人确认。原因会记在工资表上。'),
       fields: [{ name: 'note', label: t('撤回原因'), type: 'area' }], run: (v) => rpc('unconfirm_salary_month', { month: m.month, note: v.note }) } as FinAct,
   };
+  // 缺必填的先列出来是谁，不等后台一次报一个
+  const waitLabor = (data?.labor ?? []).filter((e) => e.month === cur?.month && e.source === 'topic' && e.status === 'pending').length;
+  const trySubmit = () => { if (!acts) return; if (lines.some(lacksPay) || waitLabor > 0) setLack(true); else setAct(acts.submit); };
   const hasThis = months.some((x) => x.month.slice(0, 7) === thisMonth());
   // 主操作：中心负责人只有「确认」；财务岗按状态
   const primary: FinAct | null = !acts || !m ? (edit && !director && !hasThis ? newAct : null)
@@ -103,9 +112,9 @@ export function FinSalary({ me, arg = '' }: { me: Me; arg?: string }) {
   // 其余的办理：标题右边的按钮
   const more: (ObjAct | false)[] = !acts || !m ? [] : [
     m.status === 'submitted' && m.can_director_decide && { label: t('退回'), onClick: () => setAct(acts.back) },
-    draft && { label: t('加人'), onClick: () => setAct(acts.add), disabled: addable.length === 0 },
+    draft && { label: t('加人'), onClick: () => setAdding([]), disabled: addable.length === 0 },
     draft && { label: t('全部计入劳务行'), onClick: () => setAct(acts.chargeAll), disabled: lines.length === 0 || lineOpts.length === 0 },
-    director && draft && { label: t('提交确认'), onClick: () => setAct(acts.submit) },
+    director && draft && { label: t('提交确认'), onClick: () => trySubmit() },
     director && m.status === 'approved' && m.can_confirm_pay && { label: t('支出确认'), onClick: () => setAct(acts.pay) },
     draft && { label: t('删除草稿'), onClick: () => setAct(acts.del) },
     edit && (m.status === 'confirmed' || m.status === 'approved') && !m.legacy && { label: t('撤回确认'), onClick: () => setAct(acts.undo) },
@@ -115,8 +124,8 @@ export function FinSalary({ me, arg = '' }: { me: Me; arg?: string }) {
   useFinBar({
     status,
     primary: side === 'grades' ? <PrimaryBtn onClick={() => setAct(gradeAct())}>{t('新增级别的基本工资')}</PrimaryBtn> : side ? undefined
-      : primary ? <PrimaryBtn onClick={() => setAct(primary)}>{primary.label === t('新建') ? t('新建工资表') : primary.label}</PrimaryBtn> : undefined,
-  }, [status, m?.month, m?.status, primary?.title, side]);
+      : primary ? <PrimaryBtn onClick={() => (primary === acts?.submit ? trySubmit() : setAct(primary))}>{primary.label === t('新建') ? t('新建工资表') : primary.label}</PrimaryBtn> : undefined,
+  }, [status, m?.month, m?.status, primary?.title, side, draft ? data?.lines : null, waitLabor]);
   if (!data) return <Loading error={error} />;
 
   // 劳务（课题提报、经工资表发）：按人合计已确认的
@@ -159,36 +168,56 @@ export function FinSalary({ me, arg = '' }: { me: Me; arg?: string }) {
   const campusAct = (l: Line): FinAct => ({ title: t('{person_name}是校内还是校外', { person_name: l.person_name }), label: t('保存'), hint: l.campus_due ? t('按这个月的学校身份带出。') : t('还没有登记所在单位，先手选，只对这个月这一行有效。单位请人事在「人员」里登记。'),
     fields: [{ name: 'campus', label: t('校内或校外'), type: 'radio', options: l.campus_due ? [[l.campus_due, CAMPUS[l.campus_due]]] : [['in', t('校内')], ['out', t('校外')]], value: l.campus_due ?? l.campus ?? '' }],
     run: (v) => saveEdit('salary_line', l.id, { campus: l.campus }, v) });
-  const campusCell = (l: Line) => (l.campus ? CAMPUS[l.campus] : draft ? <Button size="sm" variant="secondary" onClick={() => setAct(campusAct(l))}>{t('待补')}</Button> : '—');
+  // 草稿里点格子就改，存好落到下一行的同一格；缺的那几样用 id 找得到（表头点了跳过来）
+  const campusCell = (l: Line) => (!draft ? (l.campus ? CAMPUS[l.campus] : '—') : <span id={cellId(l, 'campus')}><EditCell col="sal-campus" name={l.person_name} label={t('校内或校外')} text={l.campus ? CAMPUS[l.campus] : ''} empty={t('待补')}
+    fields={l.campus && l.campus === l.campus_due ? undefined : () => campusAct(l).fields} hint={campusAct(l).hint} save={(v) => saveEdit('salary_line', l.id, { campus: l.campus }, v).then(() => reload())} /></span>);
+  const payCell = (l: Line) => { const old = prevOf.get(l.person_id), sug = lacksPay(l) && old && num(old.amount) > 0 && old.adjust_note && !(old.bonuses ?? []).length ? old : null, due = num(l.base) + num(l.bonus_total ?? 0);
+    return <span id={cellId(l, 'pay')}><EditCell right col="sal-pay" name={l.person_name} label={t('实发')} blank={!!sug} text={num(l.amount) > 0 ? <span className="text-foreground">{short(l.amount)}</span> : ''} empty={t('填金额')}
+      note={num(l.amount) > 0 && (l.adjust_note ? <span className="block text-small whitespace-normal">{l.adjust_note}</span> : lacksPay(l) ? <span className="block text-small text-bad">{t('还缺原因')}</span> : null)}
+      fields={() => [{ name: 'amount', label: t('实发（元）'), type: 'number', value: num(l.amount) > 0 ? String(num(l.amount)) : sug ? String(num(sug.amount)) : '' }, { name: 'note', label: t('原因'), value: l.adjust_note ?? sug?.adjust_note ?? '', required: lacksPay(l) }]}
+      hint={<>{due > 0 ? t('基本工资加奖金是 {0}。不一样的写原因；改回这个数就清掉原因。', { 0: money(due) }) : t('没有基本工资，也没有奖金：写金额和原因。')}{sug && <span className="block">{t('建议：先带上了上一张的金额和原因，可以改。')}</span>}</>}
+      save={(v) => saveEdit('salary_line', l.id, { amount: l.amount, note: l.adjust_note }, v).then(() => reload())} /></span>; };
+  // 上一张用的劳务行还有剩余的排最前，写明是建议
+  const chargeOpts = (l: Line): [string, string][] => { const last = prevOf.get(l.person_id)?.charge_line_id, own = l.charge_line_id && !lineOpts.some(([k]) => k === l.charge_line_id) ? [[l.charge_line_id, l.charge_label ?? ''] as [string, string]] : [];
+    const xs = [...own, ...lineOpts]; return [...xs.filter(([k]) => k === last).map(([k, n]): [string, string] => [k, t('{0} · 建议，上一张用的', { 0: n })]), ...xs.filter(([k]) => k !== last), ['', t('不计入')]]; };
+  const chargeCell = (l: Line) => { const can = num(l.amount) > 0 && lineOpts.length + Number(!!l.charge_line_id) > 0;
+    return <span id={cellId(l, 'charge')}>{can ? <EditCell col="sal-charge" name={l.person_name} label={t('劳务行')} text={l.charge_line_id ? <span className="text-small whitespace-normal">{l.charge_label}</span> : ''} empty={t('没挂')}
+      fields={() => [{ name: 'charge', label: t('劳务行'), required: false, value: l.charge_line_id ?? '', options: chargeOpts(l) }]} hint={t('实发 {0} 元从这一行出，超出剩余的计入不了。', { 0: money(l.amount) })}
+      save={(v) => saveEdit('salary_line', l.id, { charge: l.charge_line_id }, v).then(() => reload())} /> : <span className="text-small">{num(l.amount) <= 0 ? t('先填金额') : t('没有可用的劳务行')}</span>}</span>; };
+  const bonusText = (l: Line) => { const bs = l.bonuses ?? []; return bs.length ? <>{short(l.bonus_total ?? 0)}<span className="block text-small whitespace-normal">{bs.map((b) => b.reason).join(t('、'))}</span></> : ''; };
+  const bonusCell = (l: Line) => { const bs = l.bonuses ?? []; if (!draft || l.charge_line_id || bs.length > 1) return bonusText(l) || '—';
+    return <EditCell right col="sal-bonus" name={l.person_name} label={t('奖金')} text={bonusText(l)} empty="—" fields={() => bonusAct(l, bs[0]).fields} hint={bonusAct(l, bs[0]).hint} save={(v) => bonusAct(l, bs[0]).run(v).then(() => reload())} />; };
   const rowMenu = (l: Line) => <MenuButton label={t('办理')} acts={[
     { label: t('加奖金'), sub: l.charge_line_id ? t('已计入劳务行，先选「不计入」') : undefined, disabled: !!l.charge_line_id, onClick: () => setAct(bonusAct(l)) },
     ...(l.bonuses ?? []).flatMap((b) => [{ label: t('改奖金：{0}', { 0: b.reason }), disabled: !!l.charge_line_id, onClick: () => setAct(bonusAct(l, b)) },
       { label: t('删奖金：{0}', { 0: b.reason }), disabled: !!l.charge_line_id, onClick: () => setAct({ title: t('删除奖金：{0}', { 0: b.reason }), question: t('删除{0}的这项奖金？', { 0: l.person_name }), label: t('删除'), danger: true, fields: [], run: () => rpc('remove_salary_bonus', { id: b.id }) }) }]),
-    { label: t('改金额'), onClick: () => setAct({ title: t('改 {person_name} 的实发', { person_name: l.person_name }), label: t('保存'), hint: t('基本工资 {0} 元。与基本工资不同的须写原因；填回基本工资即清掉原因。', { 0: money(l.base) }), fields: [
-      { name: 'amount', label: t('实发（元）'), type: 'number', value: l.amount }, { name: 'note', label: t('原因'), type: 'area', value: l.adjust_note ?? '', required: false }],
-      run: (v) => saveEdit('salary_line', l.id, { amount: l.amount, note: l.adjust_note }, v) }) },
-    { label: t('计入劳务行'), sub: l.charge_label ?? undefined, onClick: () => setAct({ title: t('计入劳务行：{person_name}', { person_name: l.person_name }), label: t('保存'), hint: t('实发 {0} 元从这条劳务行出，计入这一行的已用；超出剩余的计入不了。选「不计入」即撤掉。', { 0: money(l.amount) }),
-      fields: [{ name: 'line', label: t('劳务行'), required: false, value: l.charge_line_id ?? '', options: [['', t('不计入')], ...lineOpts] }], run: (v) => saveEdit('salary_line', l.id, { charge: l.charge_line_id }, { charge: v.line }) }) },
-    ...(l.campus && l.campus !== l.campus_due ? [{ label: t('改校内或校外'), sub: CAMPUS[l.campus], onClick: () => setAct(campusAct(l)) }] : []),
     { label: t('移出'), onClick: () => setAct({ title: t('移出 {0}', { 0: l.person_name }), question: t('把 {0} 移出这张工资表？', { 0: l.person_name }), label: t('移出'), danger: true, fields: [], run: () => rpc('remove_salary_line', { line: l.id }) }) },
   ]} />;
   const total = { base: lines.reduce((s, l) => s + num(l.base), 0), labor: lines.reduce((s, l) => s + laborSum(l.person_id), 0), pay: lines.reduce((s, l) => s + num(l.amount) + laborSum(l.person_id), 0) };
   const short = (v: number | string) => money(v).replace(/\.00$/, ''), payOf = (l: Line) => num(l.amount) + laborSum(l.person_id);
   const laborCell = (l: Line) => { const xs = laborOf(l.person_id); return xs.length ? <>{short(laborSum(l.person_id))}<span className="block text-small">{xs.map((e) => e.topic_name).join(t('、'))}</span></> : '—'; };
-  const lineCols: Col<Line>[] = [
+  const anyLabor = labor.some((e) => e.status === 'confirmed');
+  // 草稿：几样都在表里填，级别和基本工资写在姓名下面，省出地方
+  const draftCols: Col<Line>[] = [
+    { key: 'name', label: t('姓名'), main: true, cell: (l) => <>{l.person_name}<span className="block text-small text-muted-foreground">{l.grade_label ?? t('没有级别')} · {num(l.base) > 0 ? t('基本 {0}', { 0: short(l.base) }) : t('没有基本工资')}</span></>, sort: (l) => l.person_name },
+    { key: 'campus', label: t('校内外'), cell: campusCell, sort: (l) => l.campus }, { key: 'bonus', label: t('奖金'), right: true, wide: true, wrap: true, cell: bonusCell, sort: (l) => num(l.bonus_total ?? 0) },
+    ...(anyLabor ? [{ key: 'labor', label: t('劳务（课题）'), right: true, wide: true, cell: laborCell, sort: (l: Line) => laborSum(l.person_id) }] : []),
+    { key: 'pay', label: t('实发'), right: true, wrap: true, cell: payCell, sort: (l) => num(l.amount) }, { key: 'charge', label: t('劳务行'), wrap: true, cell: chargeCell, sort: (l) => l.charge_label },
+    { key: 'do', label: '', right: true, cell: rowMenu },
+  ];
+  const lineCols: Col<Line>[] = draft ? draftCols : [
     { key: 'name', label: t('姓名'), main: true, cell: (l) => <>{l.person_name}{l.adjust_note && <span className="block text-small text-muted-foreground">{l.adjust_note}</span>}</>, sort: (l) => l.person_name },
     { key: 'grade', label: t('级别'), cell: (l) => l.grade_label ?? '—', sort: (l) => l.grade_label }, { key: 'campus', label: t('校内/校外'), cell: campusCell, sort: (l) => l.campus },
     { key: 'base', label: t('基本工资'), right: true, cell: (l) => short(l.base), sort: (l) => num(l.base) },
-    { key: 'bonus', label: t('奖金'), right: true, cell: (l) => ((l.bonuses ?? []).length ? <>{short(l.bonus_total ?? 0)}<span className="block text-small">{l.bonuses!.map((b) => b.reason).join(t('、'))}</span></> : '—'), sort: (l) => num(l.bonus_total ?? 0) },
+    { key: 'bonus', label: t('奖金'), right: true, wrap: true, cell: bonusCell, sort: (l) => num(l.bonus_total ?? 0) },
     { key: 'labor', label: t('劳务（课题）'), right: true, wide: true, cell: laborCell, sort: (l) => laborSum(l.person_id) }, { key: 'pay', label: t('实发'), right: true, cell: (l) => <span className="text-foreground">{short(payOf(l))}</span>, sort: payOf },
-    ...(draft ? [{ key: 'do', label: '', right: true, cell: rowMenu }] : []),
   ];
   const back = { label: t('工资表'), href: '#/staff/salary' };
   const gradesPage = <>
     <ObjTitle title={t('级别')} back={back} sub={t('改基本工资只影响以后新加的工资条')} />
     {grades.length === 0 ? <Blank action={<Btn onClick={() => setAct(gradeAct())}>{t('新增级别的基本工资')}</Btn>}>{t('还没有填过基本工资。')}</Blank> : <DataTable label={t('级别')} rows={grades} id={(g) => g.id} cols={[
       { key: 'label', label: t('级别'), main: true, cell: (g) => <>{gradeName(g)}{!g.active && t('（停用）')}</>, sort: (g) => g.label }, { key: 'track', label: t('序列'), cell: (g) => TRACK.find(([k]) => k === g.track)?.[1] ?? g.track, sort: (g) => g.track },
-      { key: 'base', label: t('每月基本工资'), right: true, cell: (g) => money(g.base), sort: (g) => num(g.base) }, { key: 'n', label: t('在岗人数'), right: true, cell: (g) => g.people, sort: (g) => g.people },
+      { key: 'base', label: t('每月基本工资'), right: true, cell: (g) => <EditCell right col="grade-base" name={gradeName(g)} label={t('每月基本工资')} text={money(g.base)} fields={() => gradeAct(g).fields.slice(0, 1)} hint={gradeAct(g).hint} save={(v) => saveEdit('pay_grade', g.id, { base: g.base }, v).then(() => reload())} />, sort: (g) => num(g.base) }, { key: 'n', label: t('在岗人数'), right: true, cell: (g) => g.people, sort: (g) => g.people },
       { key: 'do', label: '', right: true, cell: (g) => <Button size="sm" variant="secondary" onClick={() => setAct(gradeAct(g))}>{t('修改')}</Button> },
     ]} phoneRow={(g) => <RowBtn title={<>{gradeName(g)}{!g.active && t('（停用）')}</>} sub={t('{0} 人在岗', { 0: g.people })} value={money(g.base)} label={t('修改')} onClick={() => setAct(gradeAct(g))} />} />}
   </>;
@@ -196,21 +225,28 @@ export function FinSalary({ me, arg = '' }: { me: Me; arg?: string }) {
   const peoplePage = <>
     <ObjTitle title={t('发放办法')} back={back} sub={t('基本工资由级别带出，级别由中心负责人改；发放办法不是「基本工资」的记 0。')} />
     {people.length === 0 ? <Blank action={<Btn href="#/people">{t('去人员档案')}</Btn>}>{t('没有在岗或非编的人员档案。')}</Blank> : <DataTable label={t('发放办法')} rows={people} id={(p) => p.id} cols={[
-      { key: 'name', label: t('姓名'), main: true, cell: (p) => p.name, sort: (p) => p.name }, { key: 'grade', label: t('级别'), cell: (p) => p.grade_label && t(p.grade_label), sort: (p) => p.grade_label }, { key: 'way', label: t('发放办法'), wrap: true, cell: wayText, sort: (p) => p.way },
+      { key: 'name', label: t('姓名'), main: true, cell: (p) => p.name, sort: (p) => p.name }, { key: 'grade', label: t('级别'), cell: (p) => p.grade_label && t(p.grade_label), sort: (p) => p.grade_label }, { key: 'way', label: t('发放办法'), wrap: true, cell: (p) => <EditCell col="pay-way" name={p.name} label={t('发放办法')} text={wayText(p)} fields={() => personWayAct(p).fields} hint={personWayAct(p).hint} save={(v) => personWayAct(p).run(v).then(() => reload())} />, sort: (p) => p.way },
       { key: 'base', label: t('基本工资'), right: true, cell: (p) => (p.base == null ? '—' : money(p.base)), sort: (p) => (p.base == null ? null : num(p.base)) },
-      { key: 'do', label: '', right: true, cell: (p) => <Button size="sm" variant="secondary" onClick={() => setAct(personWayAct(p))}>{t('修改')}</Button> },
     ]} phoneRow={(p) => <RowBtn title={p.name} sub={<>{p.grade_label && t(p.grade_label)} · {wayText(p)}</>} value={p.base == null ? '—' : money(p.base)} label={t('修改')} onClick={() => setAct(personWayAct(p))} />} />}
   </>;
   const detail = side === 'grades' ? gradesPage : side === 'people' ? peoplePage : !cur ? <Blank action={edit ? <Btn onClick={() => setAct(newAct)}>{t('新建工资表')}</Btn> : <Btn href="#/salary">{t('看我的工资条')}</Btn>}>{t('还没有工资表。')}</Blank> : (
-    <div>
+    <div className="max-md:[&_[data-slot=button]]:min-h-11 max-md:[&_[data-slot=dropdown-menu-trigger]]:min-h-11">
       <ObjTitle title={ym(cur.month)} back={back} value={money(num(cur.total) + num(cur.labor_total ?? 0))} actions={<Acts items={more} max={5} />}
         sub={[t('{0} 人', { 0: cur.people }), cur.submitted_by_name && cur.submitted_at ? t('{0} {1} 提交', { 0: cur.submitted_by_name, 1: md(cur.submitted_at) }) : cur.created_by_name ? t('{0} 编', { 0: cur.created_by_name }) : '',
           cur.legacy ? t('自飞书「工资绩效表」导入，金额为当时实发') : '', cur.return_note ? t('退回原因：{0}', { 0: cur.return_note }) : '', cur.note ?? ''].filter(Boolean).join(' · ')} />
       {mobile ? <Timeline className="mb-5 px-1" items={steps.slice(0, 3).map((s) => ({ label: s.name, at: s.sub, state: s.state }))} /> : <StepStrip className="mb-5" label={t('工资表三步')} steps={steps} />}
-      <SectionHead note={t('{0} 人', { 0: lines.length })}>{t('名单')}</SectionHead>
-      {lines.length === 0 ? <Blank action={draft ? addable.length ? <Btn onClick={() => setAct(acts!.add)}>{t('加人')}</Btn> : <Btn href="#/people">{t('去人员档案')}</Btn> : undefined}>{t('这张工资表还没有人。')}</Blank> : <>
-        <DataTable label={t('名单')} rows={lines} id={(l) => l.id} cols={lineCols} initial={['base', 'desc']}
-          phoneRow={(l) => <div className="flex min-h-14 items-center gap-3 px-3.5 py-2.5"><span className="min-w-0 flex-1"><span className="block text-body">{l.person_name}</span><span className="block text-small text-muted-foreground">{l.grade_label ?? '—'}{l.campus && ` · ${CAMPUS[l.campus]}`}{laborSum(l.person_id) ? t(' · 含劳务 {0}', { 0: short(laborSum(l.person_id)) }) : ''}{l.adjust_note && ` · ${l.adjust_note}`}</span></span><span className="shrink-0 tabular-nums">{short(payOf(l))}</span>{draft && !l.campus && campusCell(l)}{draft && rowMenu(l)}</div>} />
+      <SectionHead note={draft ? t('点格子就改，回车存好到下一个人') : t('{0} 人', { 0: lines.length })}>{t('名单')}</SectionHead>
+      {draft && (chosen.length > 0 ? <div className="sticky top-15 z-10 mb-3 rounded-xl bg-[var(--zz-surface)]"><PickBar n={chosen.length} onClear={() => setPicked(new Set())}>
+        <Btn disabled={lineOpts.length === 0} onClick={() => setAct({ title: t('{0} 人计入劳务行', { 0: chosen.length }), label: t('计入'), hint: t('{0}。实发合计 {1}，一个一个计入，超出剩余的那几个会写明。', { 0: chosen.map((l) => l.person_name).join(t('、')), 1: money(chosen.reduce((x, l) => x + num(l.amount), 0)) }),
+          fields: [{ name: 'line', label: t('劳务行'), options: lineOpts }], run: (v) => batchRun(chosen, (l) => saveEdit('salary_line', l.id, { charge: l.charge_line_id }, { charge: v.line })) })}>{t('计入劳务行')}</Btn>
+        <Btn onClick={() => setAct({ title: t('移出 {0} 人', { 0: chosen.length }), question: t('把这 {0} 人移出工资表？', { 0: chosen.length }), hint: chosen.map((l) => l.person_name).join(t('、')), label: t('移出'), danger: true, fields: [], run: () => batchRun(chosen, (l) => rpc('remove_salary_line', { line: l.id })) })}>{t('移出')}</Btn></PickBar></div>
+        : lines.length > 0 && <DraftHead lines={lines} total={num(cur.total)} />)}
+      {batch && <BatchLine r={batch} onClose={() => setBatch(null)} />}
+      {gone.length > 0 && <div className="mb-3 flex flex-wrap items-center gap-2 px-1 text-sub text-muted-foreground"><span className="min-w-0">{t('上一张有、这张没有的 {0} 人：{1}', { 0: gone.length, 1: gone.map((l) => l.person_name).join(t('、')) })}{canBack.length < gone.length && t('（其中 {0} 人已不在岗，不能列入）', { 0: gone.length - canBack.length })}</span>{canBack.length > 0 && <Btn onClick={() => setAdding(canBack.map((l) => l.person_id))}>{t('加回来')}</Btn>}</div>}
+      {lines.length === 0 ? <Blank action={draft ? addable.length ? <Btn onClick={() => setAdding([])}>{t('加人')}</Btn> : <Btn href="#/people">{t('去人员档案')}</Btn> : undefined}>{t('这张工资表还没有人。')}</Blank> : <>
+        <DataTable label={t('名单')} rows={lines} id={(l) => l.id} cols={lineCols} initial={draft ? undefined : ['base', 'desc']} pick={draft ? { on: picked, set: setPicked, name: (k) => lines.find((l) => l.id === k)?.person_name ?? '' } : undefined}
+          phoneRow={(l) => draft ? <div className="px-3.5 py-2.5"><div className="flex items-center gap-3"><span className="min-w-0 flex-1"><span className="block text-body">{l.person_name}</span><span className="block text-small text-muted-foreground">{l.grade_label ?? t('没有级别')} · {num(l.base) > 0 ? t('基本 {0}', { 0: short(l.base) }) : t('没有基本工资')}{num(l.bonus_total ?? 0) > 0 ? t(' · 奖金 {0}', { 0: short(l.bonus_total ?? 0) }) : ''}{laborSum(l.person_id) ? t(' · 含劳务 {0}', { 0: short(laborSum(l.person_id)) }) : ''}</span></span>{rowMenu(l)}</div>
+              <div className="mt-1 grid grid-cols-[1fr_1.6fr_1fr] gap-4 text-sub text-muted-foreground"><span><span className="block text-small">{t('校内外')}</span>{campusCell(l)}</span><span><span className="block text-small">{t('劳务行')}</span>{chargeCell(l)}</span><span className="text-right"><span className="block text-small">{t('实发')}</span>{payCell(l)}</span></div></div> : <div className="flex min-h-14 items-center gap-3 px-3.5 py-2.5"><span className="min-w-0 flex-1"><span className="block text-body">{l.person_name}</span><span className="block text-small text-muted-foreground">{l.grade_label ?? '—'}{l.campus && ` · ${CAMPUS[l.campus]}`}{laborSum(l.person_id) ? t(' · 含劳务 {0}', { 0: short(laborSum(l.person_id)) }) : ''}{l.adjust_note && ` · ${l.adjust_note}`}</span></span><span className="shrink-0 tabular-nums">{short(payOf(l))}</span></div>} />
         <p className="mt-2 px-1 text-small text-muted-foreground tabular-nums">{t('合计：基本工资 {0}，劳务 {1}，实发 {2}', { 0: short(total.base), 1: short(total.labor), 2: short(total.pay) })}</p></>}
       {pending.length > 0 && <>
         <SectionHead note={t('{0} 笔待确认', { 0: pending.length })}>{t('课题提报的劳务')}</SectionHead>
@@ -230,6 +266,8 @@ export function FinSalary({ me, arg = '' }: { me: Me; arg?: string }) {
     <div className="pb-6">
       <Split list={list} detail={detail} open={!!side || months.some((x) => x.month.slice(0, 7) === arg)} />
       <RunAct act={act} onClose={() => setAct(null)} onDone={reload} />
+      {draft && adding && <AddPeople open month={cur!.month} people={addable} last={new Map(gone.map((l) => [l.person_id, l]))} first={adding} onClose={() => setAdding(null)} onDone={(r) => { setAdding(null); setBatch(r); reload(); }} />}
+      {draft && <LackPanel open={lack} lines={lines} pending={waitLabor} onClose={() => setLack(false)} />}
     </div>
   );
 }

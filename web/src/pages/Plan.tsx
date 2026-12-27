@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { saveEdit, saveForm } from '../finedit';
+import { Cell } from '../native/finance/legacyCell';
 import { rpc, useViews, type BudgetCategory, type BudgetModule, type BudgetPlan, type BudgetSource, type BudgetTier, type BudgetYear, type Card, type FundProject, type Me, type Project, type TierPick, type User } from '../api';
 import { ActionDialog, Badge, Empty, END_RULE, Loading, can, cardTotal, day, money, num, pct, today, type Field } from '../ui';
 import { ObjHead, Track, type Seg } from '../tree';
@@ -89,6 +90,13 @@ export function PlanPage({ me, start, part }: { me: Me; start: string; part?: 'p
       { name: 'cat2', label: t('其他限制二：类别（选填）'), options: cats, required: false, value: tv?.limits?.[1]?.category_id ?? '' },
       { name: 'r2', label: t('其他限制二：比例上限（%）'), type: 'number', required: false, value: tv?.limits?.[1] ? String(num(tv.limits[1].ratio) * 100) : '' }],
     run: (v) => (tv ? saveForm('budget_tier', tv.id, a.fields, v, tierVals) : rpc('save_budget_tier', { id: null, year, ...tierVals(v) })) }; return a; };
+  // 数字格点开就改：f 是原表单里的那一格，只存这一格
+  const cell = (col: string, name: string, text: React.ReactNode, f: Field, on: boolean, save: (v: Record<string, string>) => Promise<unknown>, hint?: string) =>
+    <Cell right={f.type === 'number'} col={`plan-${col}`} name={name} label={f.label} text={text} hint={hint} fields={on ? () => [f] : undefined} save={(v) => save(v).then(reload)} />;
+  const srcCell = (p: FundProject, k: 'amount' | 'note', text: React.ReactNode) => { const s = sources.find((x) => x.fund_project_id === p.id), a = sourceAct(p); if (k === 'note' && !s) return text;   // 没计入的先填金额
+    return cell(`src-${k}`, p.name, text, a.fields.find((f) => f.name === k)!, editable, (v) => saveEdit('budget_source', `${year}|${p.id}`, { amount: s ? String(num(s.amount)) : '', note: s?.note }, { amount: s ? String(num(s.amount)) : '', note: s?.note, ...v }), k === 'amount' ? a.hint : undefined); };
+  const modCell = (m: BudgetModule, k: 'amount' | 'note', text: React.ReactNode) => cell(`mod-${k}`, m.name, text, moduleAct(m).fields.find((f) => f.name === k)!, editable, (v) => saveEdit('budget_module', m.id, { amount: String(num(m.amount)), note: m.note }, { amount: String(num(m.amount)), note: m.note, ...v }));
+  const tierCell = (tv: BudgetTier, k: 'name' | 'amount' | 'slots', text: React.ReactNode) => cell(`tier-${k}`, tv.name, text, tierAct(tv).fields.find((f) => f.name === k)!, editable, (v) => saveEdit('budget_tier', tv.id, { [k]: k === 'name' ? tv.name : String(num(tv[k])) }, { [k]: k === 'slots' ? String(Math.round(Number(v[k]))) : v[k] }), k === 'name' ? undefined : tierAct(tv).hint);
   const del = (title: string, run: () => Promise<unknown>): Act => ({ title, label: t('删除'), danger: true, fields: [], hint: t('删除后不可恢复。'), run });
 
   const decideAct = (k: TierPick): Act => ({
@@ -185,12 +193,11 @@ export function PlanPage({ me, start, part }: { me: Me; start: string; part?: 'p
           <h3>{t('测算依据')} <span className="h3sub">{t('明年各项目可用的经费；财务岗填「计入总预算」一栏')}</span></h3>
           {funds.length === 0 ? <Empty>{tn('暂无在执行的项目。请先在「{0}」中建立项目。', { 0: <a href="#/funds">{t('项目管理')}</a> })}</Empty> : (
             <div className="scroll"><table>
-              <thead><tr><th>{t('项目')}</th><th className="r">{t('额度剩余（可申请下达）')}</th><th className="r">{t('在用经费卡预计结余')}</th><th>{t('经费卡到期处理')}</th><th className="r">{t('计入总预算')}</th><th>{t('说明')}</th>{editable && <th />}</tr></thead>
+              <thead><tr><th>{t('项目')}</th><th className="r">{t('额度剩余（可申请下达）')}</th><th className="r">{t('在用经费卡预计结余')}</th><th>{t('经费卡到期处理')}</th><th className="r">{t('计入总预算')}</th><th>{t('说明')}</th></tr></thead>
               <tbody>{funds.map((p) => { const s = sources.find((x) => x.fund_project_id === p.id); return (
                 <tr key={p.id}><td><a href={`#/fund/${p.id}`}>{p.name}</a></td><td className="r">{p.quota != null ? money(Math.max(num(p.quota) - num(p.granted), 0)) : <span className="sub2">{t('未填额度')}</span>}</td>
-                  <td className="r">{money(liveLeft(p))}</td><td>{END_RULE[p.end_rule]}</td><td className="r">{s ? <b>{money(s.amount)}</b> : '—'}</td><td className="wrap">{s?.note ?? '—'}</td>
-                  {editable && <td className="r">{btn(s ? t('修改') : t('填写'), sourceAct(p))}</td>}</tr>); })}</tbody>
-              <tfoot><tr><th scope="row">{t('年度总预算')}</th><td /><td /><td /><td className="r">{money(total)}</td><td />{editable && <td />}</tr></tfoot>
+                  <td className="r">{money(liveLeft(p))}</td><td>{END_RULE[p.end_rule]}</td><td className="r">{srcCell(p, 'amount', s ? <b>{money(s.amount)}</b> : editable ? '' : '—')}</td><td className="wrap">{srcCell(p, 'note', s?.note || (s && editable ? '' : '—'))}</td></tr>); })}</tbody>
+              <tfoot><tr><th scope="row">{t('年度总预算')}</th><td /><td /><td /><td className="r">{money(total)}</td><td /></tr></tfoot>
             </table></div>
           )}
         </section>
@@ -201,8 +208,8 @@ export function PlanPage({ me, start, part }: { me: Me; start: string; part?: 'p
           <h3>{t('直接确定金额的课题')} <span className="h3sub">{t('中心公共开支这样的课题，金额由方案直接确定，从总预算中先行扣除，不参加档次评定')}</span></h3>
           {modules.length === 0 ? <Empty>{t('尚未给任何课题直接确定金额。')}</Empty> : (
             <table><thead><tr><th>{t('课题')}</th><th>{t('负责人')}</th><th className="r">{t('金额')}</th><th className="r">{t('已提交明细')}</th><th>{t('说明')}</th>{editable && <th />}</tr></thead>
-              <tbody>{modules.map((m) => <tr key={m.id}><td><a href={topicHref(m.project_id, 'budget', year)}>{m.name}</a><div className="sub2">{m.code}</div></td><td>{m.owner_name ?? <span className="sub2">{t('未指定')}</span>}</td><td className="r">{money(m.amount)}</td><td className="r">{num(m.used) > 0 ? money(m.used) : '—'}</td><td className="wrap">{m.note ?? '—'}</td>
-                {editable && <td className="r"><div className="acts">{btn(t('修改'), moduleAct(m))}{btn(t('移出'), del(t('移出方案：{name}', { name: m.name }), () => rpc('save_budget_module', { id: m.id, year, project: m.project_id, amount: null, note: null })))}</div></td>}</tr>)}</tbody>
+              <tbody>{modules.map((m) => <tr key={m.id}><td><a href={topicHref(m.project_id, 'budget', year)}>{m.name}</a><div className="sub2">{m.code}</div></td><td>{m.owner_name ?? <span className="sub2">{t('未指定')}</span>}</td><td className="r">{modCell(m, 'amount', money(m.amount))}</td><td className="r">{num(m.used) > 0 ? money(m.used) : '—'}</td><td className="wrap">{modCell(m, 'note', m.note || (editable ? '' : '—'))}</td>
+                {editable && <td className="r"><div className="acts">{btn(t('移出'), del(t('移出方案：{name}', { name: m.name }), () => rpc('save_budget_module', { id: m.id, year, project: m.project_id, amount: null, note: null })))}</div></td>}</tr>)}</tbody>
               <tfoot><tr><th scope="row">{t('扣除后可按档次分配')}</th><td /><td className="r">{money(total - modSum)}</td><td /><td />{editable && <td />}</tr></tfoot></table>
           )}
           {editable && <div className="actions" style={{ justifyContent: 'flex-start' }}>{btn(t('直接确定课题的金额'), moduleAct(), 'sm')}</div>}
@@ -214,12 +221,12 @@ export function PlanPage({ me, start, part }: { me: Me; start: string; part?: 'p
         {tiers.length === 0 ? <Empty>{staff ? t('尚未编制档次。') : t('档次方案尚未批准公布。')}</Empty> : (
           <div className="scroll"><table>
             <thead><tr><th>{t('档次')}</th><th className="r">{t('每个课题')}</th><th className="r">{t('名额')}</th><th className="r">{t('小计')}</th><th>{t('限制')}</th><th className="r">{t('每个课题的实际币')}</th><th className="r">{t('已申请')}</th><th className="r">{t('已评定')}</th>{editable && <th />}</tr></thead>
-            <tbody>{tiers.map((tv) => <tr key={tv.id}><td>{tv.name}</td><td className="r">{money(tv.amount)}</td><td className="r">{tv.slots}</td><td className="r">{money(num(tv.amount) * tv.slots)}</td><td className="wrap">{limitText(tv)}</td>
-              <td className="r">{tok(tv.id) != null ? num(tok(tv.id)).toLocaleString(LOCALE) : <span className="sub2">{t('未定')}</span>}{(finance || director) && <> {btn(tok(tv.id) != null ? t('改') : t('填'), { title: t('每个课题的实际币：{name}', { name: tv.name }), label: t('保存'),
-                hint: t('实际币按课题、按档次发，代表资源使用权（算力、设备、授权），与金额分开记，不是钱。目前是试行期，只记数量；资源标价和扣减待存量资源盘清后启用。'), fields: [{ name: 'amount', label: t('每个课题的实际币'), type: 'number', required: false, value: tok(tv.id) != null ? String(num(tok(tv.id))) : '' }],
-                run: (v) => saveEdit('budget_tier', tv.id, { token_amount: tok(tv.id) != null ? String(num(tok(tv.id))) : '' }, { token_amount: v.amount }) })}</>}</td>
+            <tbody>{tiers.map((tv) => <tr key={tv.id}><td>{tierCell(tv, 'name', tv.name)}</td><td className="r">{tierCell(tv, 'amount', money(tv.amount))}</td><td className="r">{tierCell(tv, 'slots', tv.slots)}</td><td className="r">{money(num(tv.amount) * tv.slots)}</td><td className="wrap">{limitText(tv)}</td>
+              <td className="r">{cell('tier-token', tv.name, tok(tv.id) != null ? num(tok(tv.id)).toLocaleString(LOCALE) : finance || director ? '' : <span className="sub2">{t('未定')}</span>,
+                { name: 'amount', label: t('每个课题的实际币'), type: 'number', required: false, value: tok(tv.id) != null ? String(num(tok(tv.id))) : '' }, finance || director,
+                (v) => saveEdit('budget_tier', tv.id, { token_amount: tok(tv.id) != null ? String(num(tok(tv.id))) : '' }, { token_amount: v.amount }), t('实际币按课题、按档次发，代表资源使用权（算力、设备、授权），与金额分开记，不是钱。目前是试行期，只记数量；资源标价和扣减待存量资源盘清后启用。'))}</td>
               <td className="r">{tv.picked}</td><td className="r">{tv.decided}{tv.decided >= tv.slots && <> <Badge>{t('已评满')}</Badge></>}</td>
-              {editable && <td className="r"><div className="acts">{btn(t('修改'), tierAct(tv))}{btn(t('删除'), del(t('删除档次：{name}', { name: tv.name }), () => rpc('save_budget_tier', { id: tv.id, year, name: tv.name, amount: null, slots: null })))}</div></td>}</tr>)}</tbody>
+              {editable && <td className="r"><div className="acts">{btn(t('改限制'), tierAct(tv))}{btn(t('删除'), del(t('删除档次：{name}', { name: tv.name }), () => rpc('save_budget_tier', { id: tv.id, year, name: tv.name, amount: null, slots: null })))}</div></td>}</tr>)}</tbody>
             <tfoot><tr><th scope="row">{t('合计')}</th><td /><td className="r">{tiers.reduce((s, tv) => s + tv.slots, 0)}</td><td className="r">{money(tierSum)}</td><td /><td className="r">{tiers.some((tv) => tok(tv.id) != null) ? tiers.reduce((s, tv) => s + num(tok(tv.id) ?? 0) * tv.slots, 0).toLocaleString(LOCALE) : ''}</td><td /><td />{editable && <td />}</tr></tfoot>
           </table></div>
         )}

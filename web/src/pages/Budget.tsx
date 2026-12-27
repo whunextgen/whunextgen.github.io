@@ -1,5 +1,9 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { saveEdit, saveForm } from '../finedit';
+import { Cell } from '../native/finance/legacyCell';
+import { NewLineRow } from './BudgetLineRow';
+import { useSteady } from './steady';
+import './account.css';
 import { rpc, useViews, type BudgetCategory, type BudgetLine, type BudgetModule, type BudgetPlan, type BudgetSource, type BudgetStage, type BudgetTier, type BudgetYear, type Card, type Me, type ModuleTopic, type Project, type ProjectBudget, type ResourcePick, type TierPick } from '../api';
 import { ActionDialog, Badge, Empty, Loading, can, Tile, budgetYearStart, day, lineQN, money, num, today, type Field } from '../ui';
 import { IssuePanel } from './Issue';
@@ -69,6 +73,8 @@ export function BudgetPage({ me, start, part, only }: { me: Me; start: string; p
     years: ['budget_year'], projects: ['project'], cats: ['budget_category'], budgets: ['project_budget'], lines: ['budget_line'], cards: ['card'], picks: ['resource_pick'],
     sopen: ['special_budget_open'],
   });
+  const steady = useSteady();
+  const tail = useRef<Record<string, boolean>>({});   // 表尾填了还没加上的课题
   const [act, setAct] = useState<Act | null>(null);
   if (!data) return <Loading error={error} />;
   const D = data;   // 下面 card() 里用
@@ -92,7 +98,7 @@ export function BudgetPage({ me, start, part, only }: { me: Me; start: string; p
   const QN = lineQN(year);   // 预算行四个季度的名字，2027 年度起按中心季度（11–1 月为第1季度）
   const step = STEP_OF[y.stage];
   const cat = new Map(data.cats.map((c) => [c.id, c]));
-  const lines = data.lines.filter((l) => l.year === year);
+  const lines = steady(data.lines.filter((l) => l.year === year));
   const budget = new Map(data.budgets.filter((b) => b.year === year).map((b) => [b.project_id, b]));
   // 本人负责的研究单元：研究单元不设预算行，在页上指明由所属课题的负责人填报
   const myUnits = data.projects.filter((p) => p.layer === 'paper' && p.active && p.owner_id === me.id && !budget.has(p.id));
@@ -187,6 +193,12 @@ export function BudgetPage({ me, start, part, only }: { me: Me; start: string; p
     hint: t('申报 {0}，当前核定 {1}。调整后课题连同研究单元的核定数合计不得超过档次金额；调减到低于已分配到经费卡的数额时，自动收回多出的分配。调整记入预算调剂记录，课题负责人可见。', { 0: money(l.declared), 1: opt(l.fixed) }),
     fields: [{ name: 'amount', label: t('核定数（元）'), type: 'number', value: String(num(l.fixed ?? l.declared)) }, { name: 'note', label: t('调整原因') }],
     submitLabel: t('保存'), run: (v) => saveEdit('line_fixed', l.id, { fixed: l.fixed != null ? String(num(l.fixed)) : '' }, { fixed: v.amount }, { reason: v.note }).then(reload) });
+  // 明细里的一格：点开就改（只传这一格，打开后被别人改过的不存）
+  const cell = (p: Project, l: BudgetLine, k: 'category' | 'purpose' | typeof Q[number], text: string, on: boolean) => {
+    const money4 = k.startsWith('q'), f = lineAct(p, l).fields.find((x) => x.name === k)!, field: Field = money4 ? { ...f, value: num(l[k as typeof Q[number]]) > 0 ? f.value : '' } : f;
+    return <Cell col={`bl-${p.id}-${k}`} name={l.purpose} label={money4 ? QN[Q.indexOf(k as typeof Q[number])] : k === 'category' ? t('科目') : t('用途')} text={text} right={money4} fields={on ? () => [field] : undefined}
+      save={async (v) => { await saveEdit('budget_line', l.id, { [k === 'category' ? 'category_id' : k]: money4 ? String(num(l[k as typeof Q[number]])) : k === 'category' ? l.category_id : l.purpose }, { [k === 'category' ? 'category_id' : k]: money4 ? v[k] || '0' : v[k] }); reload(); }} />;
+  };
   const setBudget = (p: Project, action: string, note: string | null = null) => rpc('set_project_budget', { year, project_id: p.id, action, note }).then(reload);
 
   // 经费来源核对：到期回收的卡必须花完；学校 4 月才批复，之前只能用可结转的卡（年度起点 2027 年度起是上一年 11 月 1 日）
@@ -313,7 +325,7 @@ export function BudgetPage({ me, start, part, only }: { me: Me; start: string; p
         const editable = (y.stage === 'declare' || special) && b?.status !== 'submitted';
         const adjustable = staff && b?.status === 'submitted' && (y.stage === 'summary' || y.stage === 'granted');
         const refixable = staff && y.stage === 'fixed' && b?.status === 'submitted' && !b.issued_at;
-        const isPublic = p.kind === 'public';
+        const isPublic = p.kind === 'public', showFixed = !editable || rows.some((l) => l.fixed != null);   // 填报中还没有核定数，这一列先不占地方
         const [st, tone] = PB[b?.status ?? 'none'];
         const ti = topicInfo(p), kt = tierOf(ti.k?.tier_id ?? null), dt = tierOf(ti.k?.decided_tier_id ?? null);
         return (
@@ -331,33 +343,36 @@ export function BudgetPage({ me, start, part, only }: { me: Me; start: string; p
               ? <div className="msg warn" role="status">{t('公共课题不评档次，申报截止后由财务岗补填明细；提交即按明细核定，下达前可以撤回修改。')}</div>
               : <div className="msg warn" role="status">{t('本课题的档次已评定（或由中心负责人特批），年度预算下达前可以补填明细；提交时按档次的金额和限制校验，通过即核定，再由财务岗放到项目·科目上。')}</div>)}
             {staff && y.stage === 'fixed' && b?.issued_at && <p className="hint">{part ? tn('本课题已核算完成。如需调整核定数，请先在「{0}」工具栏里撤回核算（整年撤回，当年尚无支出时可以撤回），调整后再点「核算完成」。', { 0: <a href={yearHref(year, '04')}>{t('第 04 步 · 核算')}</a> }) : t('本课题已核算完成。如需调整核定数，请先在年度预算第 04 步工具栏里撤回核算（整年撤回，当年尚无支出时可以撤回），调整后再点「核算完成」。')}</p>}
-            {rows.length === 0 ? <Empty>{y.stage === 'declare' ? t('尚未填报明细。') : t('未填报明细。')}</Empty> : (
-              <div className="scroll"><table className="tight">
-                <thead><tr><th>{t('科目')}</th><th>{t('用途')}</th>{QN.map((n) => <th key={n} className="r">{n}</th>)}<th className="r">{t('明细')}</th>{legacy && <th className="r">{t('申请数')}</th>}<th className="r">{t('核定数')}</th><th /></tr></thead>
+            {rows.length === 0 && <Empty>{y.stage === 'declare' ? t('尚未填报明细。') : t('未填报明细。')}</Empty>}
+            {editable && rows.length > 0 && <p className="hint">{t('点格子就改，回车存好到下一行。')}</p>}
+            {(rows.length > 0 || editable) && (
+              <div className="scroll"><table className="tight detail">
+                <thead><tr><th>{t('科目')}</th><th>{t('用途')}</th>{QN.map((n) => <th key={n} className="r">{n}</th>)}<th className="r">{t('明细')}</th>{legacy && <th className="r">{t('申请数')}</th>}{showFixed && <th className="r">{t('核定数')}</th>}<th /></tr></thead>
                 <tbody>{rows.map((l) => (
-                  <tr key={l.id}><td>{cat.get(l.category_id)?.name ?? '—'}</td>
-                    <td className="wrap">{l.purpose}{l.resource_id && <span className="sub2 blk">{t('资源计划：')}{planText(l)}</span>}{l.adjust_note && <span className="sub2">{t('调整：')}{l.adjust_note}</span>}</td>
-                    {Q.map((k) => <td key={k} className="r">{num(l[k]) > 0 ? money(l[k]) : '—'}</td>)}
+                  <tr key={l.id}><td>{cell(p, l, 'category', cat.get(l.category_id)?.name ?? '—', editable)}</td>
+                    <td className="wrap">{cell(p, l, 'purpose', l.purpose, editable)}{l.resource_id && <span className="sub2 blk">{t('资源计划：')}{planText(l)}</span>}{l.adjust_note && <span className="sub2">{t('调整：')}{l.adjust_note}</span>}</td>
+                    {Q.map((k) => <td key={k} className="r">{cell(p, l, k, num(l[k]) > 0 ? money(l[k]) : '—', editable)}</td>)}
                     <td className="r">{money(l.declared)}</td>
                     {legacy && <td className={`r ${l.applied != null && num(l.applied) !== num(l.declared) ? 'chg' : ''}`}>{opt(l.applied)}</td>}
-                    <td className={`r ${l.fixed != null && num(l.fixed) !== num(l.declared) ? 'chg' : ''}`}>{opt(l.fixed)}</td>
+                    {showFixed && <td className={`r ${l.fixed != null && num(l.fixed) !== num(l.declared) ? 'chg' : ''}`}><Cell right col={`fx-${p.id}`} name={l.purpose} label={t('核定数')} text={opt(l.fixed)} hint={fixAct(p, l).hint} fields={refixable ? () => fixAct(p, l).fields : undefined} save={fixAct(p, l).run} /></td>}
                     <td className="r nowrap">
                       {editable && <><button className="ghost sm" onClick={() => setAct(lineAct(p, l))}>{t('修改')}</button>{' '}
                         <button className="ghost sm" onClick={() => setAct({ title: t('删除预算行：{purpose}', { purpose: l.purpose }), fields: [], danger: true, submitLabel: t('删除'), run: () => rpc('delete_budget_line', { id: l.id }).then(reload) })}>{t('删除')}</button></>}
                       {adjustable && <button className="ghost sm" onClick={() => setAct(adjustAct(p, l))}>{y.stage === 'granted' ? t('核定') : t('调整')}</button>}
-                      {refixable && <button className="ghost sm" onClick={() => setAct(fixAct(p, l))}>{t('调整核定数')}</button>}
                       {staff && !editable && b?.status === 'submitted' && y.stage !== 'closed' && <>{' '}<button className="ghost sm" onClick={() => setAct(planAct(p, l))}>{t('资源计划')}</button></>}
                     </td></tr>
                 ))}</tbody>
+                {editable && <NewLineRow id={`new-${p.id}`} cats={data!.cats.filter((c) => c.active).sort((a, b) => a.sort - b.sort)} QN={QN} extra={Number(legacy) + Number(showFixed)} more={() => setAct(lineAct(p))} onDirty={(d) => { tail.current[p.id] = d; }}
+                  add={(v) => rpc('save_budget_line', { id: null, year, project_id: p.id, category_id: v.category, purpose: v.purpose, q1: v.q[0] || 0, q2: v.q[1] || 0, q3: v.q[2] || 0, q4: v.q[3] || 0 }).then(() => reload())} />}
                 <tfoot><tr><td colSpan={2}>{t('合计')}</td>{Q.map((k) => <td key={k} className="r">{money(tot(rows, k))}</td>)}
                   <td className="r">{money(tot(rows, 'declared'))}</td>{legacy && <td className="r">{rows.some((l) => l.applied != null) ? money(tot(rows, 'applied')) : '—'}</td>}
-                  <td className="r">{rows.some((l) => l.fixed != null) ? money(tot(rows, 'fixed')) : '—'}</td><td /></tr></tfoot>
+                  {showFixed && <td className="r">{rows.some((l) => l.fixed != null) ? money(tot(rows, 'fixed')) : '—'}</td>}<td /></tr></tfoot>
               </table></div>
             )}
             <div className="actions" style={{ justifyContent: 'flex-start' }}>
-              {editable && <button className="ghost" onClick={() => setAct(lineAct(p))}>{t('新增预算行')}</button>}
+              {editable && <button className="ghost" onClick={() => { const r = document.getElementById(`new-${p.id}`); r?.scrollIntoView({ block: 'center' }); r?.querySelector<HTMLElement>('select')?.focus(); }}>{t('新增预算行')}</button>}
               {editable && <><button className="ghost" onClick={() => setAct(pasteAct(p))}>{t('整表导入')}</button><a className="btn ghost" href="#" onClick={downloadTemplate}>{t('下载模板')}</a></>}
-              {editable && rows.length > 0 && <button onClick={() => setAct({ title: t('提交 {name} 的 {year} 年度预算', { name: p.name, year }), hint: t('明细合计 {0}。提交时按所申请档次的金额和限制校验；提交后不可修改，评定完成前可撤回。', { 0: money(tot(rows, 'declared')) }), fields: [], submitLabel: t('提交'), run: () => setBudget(p, 'submit') })}>{t('提交')}</button>}
+              {editable && rows.length > 0 && <button onClick={() => setAct({ title: t('提交 {name} 的 {year} 年度预算', { name: p.name, year }), hint: t('明细合计 {0}。提交时按所申请档次的金额和限制校验；提交后不可修改，评定完成前可撤回。', { 0: money(tot(rows, 'declared')) }) + (tail.current[p.id] ? t('注意：表尾填了一行还没加上，不会一起提交。') : ''), fields: [], submitLabel: t('提交'), run: () => setBudget(p, 'submit') })}>{t('提交')}</button>}
               {(y.stage === 'declare' || !!so?.can_withdraw) && b?.status === 'submitted' && <button className="ghost" onClick={() => setAct({ title: t('撤回修改'), hint: t('撤回后可修改，修改后须重新提交。'), fields: [], submitLabel: t('撤回'), run: () => setBudget(p, 'withdraw') })}>{t('撤回修改')}</button>}
               {staff && y.stage === 'declare' && b?.status === 'submitted' &&
                 <button className="ghost" onClick={() => setAct({ title: t('退回 {name} 的预算', { name: p.name }), fields: [{ name: 'note', label: t('退回原因') }], danger: true, submitLabel: t('退回'), run: (v) => setBudget(p, 'return', v.note) })}>{t('退回重新填报')}</button>}

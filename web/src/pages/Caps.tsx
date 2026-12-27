@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { saveEdit } from '../finedit';
+import { Cell } from '../native/finance/legacyCell';
 import { rpc, useViews, type BudgetYear, type CapRequest, type Me, type Project, type ProjectCap } from '../api';
 import { ActionDialog, Badge, Empty, Loading, Tile, can, day, money, num, pct, type Field } from '../ui';
 import { STAGE_TEXT } from './Budget';
@@ -101,14 +102,13 @@ export function CapsPage({ me, start, part }: { me: Me; start: string; part?: 'c
         <h3>{t('各课题')}</h3>
         {bigs.length === 0 ? <Empty>{t('暂无在用的课题。')}</Empty> : (
           <div className="scroll"><table>
-            <thead><tr><th>{t('课题')}</th><th>{t('负责人')}</th><th className="r">{t('上限')}</th><th className="r">{t('已编入预算')}</th><th className="r">{t('剩余可排')}</th><th /></tr></thead>
+            <thead><tr><th>{t('课题')}</th><th>{t('负责人')}</th><th className="r">{t('上限')}</th><th className="r">{t('已编入预算')}</th><th className="r">{t('剩余可排')}</th></tr></thead>
             <tbody>{bigs.map((p) => { const c = capOf(p); const left = c ? num(c.amount) - num(c.used) : null; return (
               <tr key={p.id}><td><a href={topicHref(p.id, 'budget', year)}>{p.name}</a><span className="sub2">{p.code}</span></td><td>{p.owner_name ?? '—'}</td>
-                <td className="r">{c ? money(c.amount) : <span className="sub2">{t('未设定')}</span>}</td><td className="r">{c ? money(c.used) : '—'}</td>
-                <td className={`r ${left != null && left <= 0 ? 'neg' : ''}`}>{left != null ? money(left) : '—'}</td>
-                <td className="r">{director && open && <button className="ghost sm" onClick={() => setAct(capAct(p, year, c))}>{c ? t('修改上限') : t('设定上限')}</button>}</td></tr>); })}</tbody>
-            <tfoot><tr><th scope="row">{t('合计')}</th><td /><td className="r">{money(sumCap)}</td><td className="r">{money(sumUsed)}</td><td className="r">{money(sumCap - sumUsed)}</td><td /></tr>
-              {spare != null && <tr><th scope="row">{t('机动（总预算减上限合计）')}</th><td /><td className={`r ${spare < 0 ? 'neg' : ''}`}>{money(spare)}</td><td /><td /><td /></tr>}</tfoot>
+                <td className="r"><Cell right col="cap" name={p.name} label={t('上限')} text={c ? money(c.amount) : ''} empty={t('设定上限')} hint={capAct(p, year, c).hint} fields={director && open ? () => capAct(p, year, c).fields : undefined} save={(v) => capAct(p, year, c).run(v).then(reload)} />{!c && !(director && open) && <span className="sub2">{t('未设定')}</span>}</td><td className="r">{c ? money(c.used) : '—'}</td>
+                <td className={`r ${left != null && left <= 0 ? 'neg' : ''}`}>{left != null ? money(left) : '—'}</td></tr>); })}</tbody>
+            <tfoot><tr><th scope="row">{t('合计')}</th><td /><td className="r">{money(sumCap)}</td><td className="r">{money(sumUsed)}</td><td className="r">{money(sumCap - sumUsed)}</td></tr>
+              {spare != null && <tr><th scope="row">{t('机动（总预算减上限合计）')}</th><td /><td className={`r ${spare < 0 ? 'neg' : ''}`}>{money(spare)}</td><td /><td /></tr>}</tfoot>
           </table></div>
         )}
         <p className="hint">{tn('上限按档设定：{TIERS}。研究单元不单独设定上限，计入所属课题；中心公共开支不设上限。', { TIERS })}{director ? '' : t('上限由中心负责人设定。')}</p>
