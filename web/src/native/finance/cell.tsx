@@ -14,10 +14,11 @@ type Vals = Record<string, string>;
 const openAs = (fields: Field[]): Vals => Object.fromEntries(fields.map((f) => [f.name, f.value ?? '']));
 const boxCls = 'w-full rounded-lg border border-input bg-transparent px-2.5 text-sub';
 
-/** 一张小单子。选项不超过 6 个、只有这一格的，点一下就存；其余的填好按回车或「保存」。hint 可以跟着填的内容变（如还剩多少） */
-export function MiniForm({ fields, save, hint, submit = t('保存'), blank }: { fields: Field[]; save: (v: Vals) => Promise<unknown>; hint?: ReactNode | ((v: Vals) => ReactNode); submit?: string; blank?: boolean }) {
+/** 一张小单子。选项不超过 6 个、只有这一格的，点一下就存；其余的填好按回车或「保存」。hint 可以跟着填的内容变（如还剩多少）。
+ * blank：先填好的是建议值，不改也能存；ask：只有几个选项也要再点一次「保存」（一次改几条时用） */
+export function MiniForm({ fields, save, hint, submit = t('保存'), blank, ask }: { fields: Field[]; save: (v: Vals) => Promise<unknown>; hint?: ReactNode | ((v: Vals) => ReactNode); submit?: string; blank?: boolean; ask?: boolean }) {
   const [first] = useState(() => openAs(fields)), [v, setV] = useState(first), [busy, setBusy] = useState(false), [err, setErr] = useState('');
-  const chips = (f: Field) => !!f.options && f.options.length <= 6, quick = fields.length === 1 && chips(fields[0]);
+  const chips = (f: Field) => !!f.options && f.options.length <= 6, quick = !ask && fields.length === 1 && chips(fields[0]);
   const run = async (x: Vals) => {
     if (busy) return;
     if (!blank && fields.every((f) => x[f.name].trim() === first[f.name].trim())) { setErr(t('没有改动。')); return; }
@@ -61,9 +62,9 @@ function PickOne({ id, f, v, set, auto, busy }: { id: string; f: Field; v: strin
 }
 
 /** 表里的一格。fields 不给就是不能改，只显示文字；fields 用函数，点开才算（选项多时省事）。done：存好后提示的一句话 */
-export function EditCell({ col, name, label, text, note, fields, save, hint, submit, done, empty = t('填'), right, className }: {
+export function EditCell({ col, name, label, text, note, fields, save, hint, submit, done, empty = t('填'), right, className, blank }: {
   col: string; name: string; label: string; text: ReactNode; note?: ReactNode; fields?: () => Field[]; save?: (v: Vals) => Promise<unknown>; hint?: ReactNode | ((v: Vals) => ReactNode);
-  submit?: string; done?: (v: Vals) => string; empty?: string; right?: boolean; className?: string;
+  submit?: string; done?: (v: Vals) => string; empty?: string; right?: boolean; className?: string; blank?: boolean;
 }) {
   const mobile = useIsMobile(), [open, setOpen] = useState(false), at = useRef<HTMLButtonElement>(null), next = useRef(false);
   const live = useRef(true); useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
@@ -74,7 +75,7 @@ export function EditCell({ col, name, label, text, note, fields, save, hint, sub
     onKeyDown={(e) => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); go(e.key === 'ArrowDown' ? 1 : -1); } }}
     className={cn('-mx-2 -my-1 block min-h-7 w-[calc(100%+1rem)] rounded-md px-2 py-1 hover:bg-[var(--zz-fill-2)] focus-visible:bg-[var(--zz-fill-2)] max-md:min-h-11', right ? 'text-right tabular-nums' : 'text-left', open && 'bg-[var(--zz-fill-2)]', className)}>
     {text || <span className="text-[var(--zz-label-3)]">{empty}</span>}{note}</button>;
-  const body = open && <MiniForm fields={fields()} hint={hint} submit={submit} save={async (v) => { await save(v); next.current = true; if (live.current) setOpen(false); notify.ok(done?.(v) ?? t('已保存：{0}', { 0: title })); }} />;
+  const body = open && <MiniForm fields={fields()} hint={hint} submit={submit} blank={blank} save={async (v) => { await save(v); next.current = true; if (live.current) setOpen(false); notify.ok(done?.(v) ?? t('已保存：{0}', { 0: title })); }} />;
   if (mobile) return <>{face}<FormSheet open={open} onClose={() => setOpen(false)} title={title}><div className="pt-1 pb-2">{body}</div></FormSheet></>;
   return <Popover open={open} onOpenChange={setOpen}><PopoverAnchor asChild>{face}</PopoverAnchor>
     {open && <PopoverContent align={right ? 'end' : 'start'} aria-label={title} className="w-80 gap-3 rounded-xl p-3.5" onClick={(e) => e.stopPropagation()} onCloseAutoFocus={(e) => { e.preventDefault(); if (next.current) go(1); else at.current?.focus(); next.current = false; }}>

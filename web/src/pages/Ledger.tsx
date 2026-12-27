@@ -1,21 +1,21 @@
-import { useMemo, useState } from 'react';
-import { ApiError, rpc, type Card, type Req } from '../api';
+import { useMemo, useState, type DragEvent } from 'react';
+import { type ApiError, rpc, type Card, type Req } from '../api';
 import { Badge, money, num } from '../ui';
 import { amt, parse } from './Import';
 import { readXls } from '../xls';
 import { t, tn } from '../i18n';
+import { diffLedger, ledgerGap } from '../finpaste';
 
 // 在经费卡上导入学校财务系统导出的「项目收支明细账」：收入行更新下达数和已到账，支出行记为已入账，期末余额更新学校余额。
 // 文件只在浏览器里读；先列出与中台现有记录的差异，确认后才写入。重复导入不重复写入。
 
 interface Row { line: number; on: string; voucher: string; reimb: string; title: string; code: string; name: string; income: number; expense: number; balance: number | null }
-interface Ledger { project: string; cardNo: string | null; opening: number; hasOpening: boolean; rows: Row[]; ending: number | null; skipped: { line: number; text: string; why: string }[]; noCtrl: boolean }
+export interface Ledger { project: string; cardNo: string | null; opening: number; hasOpening: boolean; rows: Row[]; ending: number | null; skipped: { line: number; text: string; why: string }[]; noCtrl: boolean }
 
 // 学校报销单号（0354）：有这一列的，导入时按单号先对学校审核中的申请
 const COL: [keyof typeof IDX, RegExp][] = [['ctrl', /额度控制/], ['on', /凭证日期|日期/], ['voucher', /凭证编号|凭证号/], ['reimb', /报销单号|报销单编号|报销单据号/], ['title', /摘要/], ['code', /科目编号|科目代码/], ['name', /科目名称/], ['income', /收入/], ['expense', /支出/], ['balance', /余额/]];
 const IDX = { on: -1, voucher: -1, reimb: -1, title: -1, code: -1, name: -1, income: -1, expense: -1, balance: -1, ctrl: -1 };
 const decode = (buf: ArrayBuffer) => { const u = new TextDecoder('utf-8').decode(buf); return u.includes('�') ? new TextDecoder('gb18030').decode(buf) : u; };
-const key = (voucher: string, amount: number, on: string, title: string) => `${voucher}|${amount.toFixed(2)}|${on}|${title}`;
 
 export function readLedger(tv: string[][]): Ledger {
   const h = tv.findIndex((r) => r.some((x) => /凭证日期/.test(x)) && r.some((x) => /摘要/.test(x)));
@@ -42,6 +42,21 @@ export function readLedger(tv: string[][]): Ledger {
   return out;
 }
 
+// 读一份文件：只在浏览器里读，读不了的说明原因
+export async function loadLedger(f: File): Promise<Ledger> {
+  if (/\.xlsx$/i.test(f.name)) throw new Error(t('暂不支持 .xlsx，请使用学校系统导出的 .xls，或另存为 CSV。'));
+  const buf = await f.arrayBuffer();
+  return readLedger(/\.xls$/i.test(f.name) ? readXls(buf) : parse(decode(buf)));
+}
+export interface LedgerOpts { pooled: boolean; setIncome: boolean; setBalance: boolean }
+export interface LedgerDone { added: number; matched?: number; skipped: number; amount: number; incomes: number }
+// 写入都走 import_ledger：卡页导一份、校准列表一次导几份，写法是同一处
+export const importLedger = (card: Card, led: Ledger, d: ReturnType<typeof diffLedger<Row>>, o: LedgerOpts): Promise<LedgerDone> => rpc('import_ledger', { card_id: card.card_id,
+  rows: d.fresh.map((x) => ({ posted_on: x.on, voucher_no: x.voucher, reimb_no: x.reimb || null, title: x.title, amount: x.expense, school_code: x.code, school_name: x.name })),
+  incomes: o.setIncome ? d.income.map((x) => ({ posted_on: x.on, voucher_no: x.voucher, title: x.title, amount: x.income, school_code: x.code, school_name: x.name })) : null,
+  opening: o.setIncome && led.hasOpening ? led.opening : null, balance: o.setBalance && led.ending != null ? led.ending : null, pooled: o.pooled, card_no: led.cardNo }) as Promise<LedgerDone>;
+export const LEDGER_TYPES = '.xls,.csv,.tsv,.txt,application/vnd.ms-excel,text/csv,text/plain';
+
 export function LedgerImport({ card, reqs, onDone }: { card: Card; reqs: Req[]; onDone: () => void }) {
   const [led, setLed] = useState<Ledger | null>(null);
   const [file, setFile] = useState('');
@@ -53,33 +68,18 @@ export function LedgerImport({ card, reqs, onDone }: { card: Card; reqs: Req[]; 
 
   const load = async (f: File) => {
     setMsg(null); setLed(null); setFile(f.name);
-    try {
-      const buf = await f.arrayBuffer();
-      const table = /\.xls$/i.test(f.name) ? readXls(buf) : parse(decode(buf));
-      const l = readLedger(table); setLed(l); setPooled(card.pooled || l.noCtrl);
-    } catch (e) { setMsg(['bad', /\.xlsx$/i.test(f.name) ? t('暂不支持 .xlsx，请使用学校系统导出的 .xls，或另存为 CSV。') : (e as Error).message]); }
+    try { const l = await loadLedger(f); setLed(l); setPooled(card.pooled || l.noCtrl); } catch (e) { setMsg(['bad', (e as Error).message]); }
   };
 
-  const view = useMemo(() => {
-    if (!led) return null;
-    // 中台里这张卡已入账的支出，按“凭证编号|金额|日期|摘要”计数；文件里多出来的才是新增
-    const have = new Map<string, number>();
-    for (const r of reqs) if (r.status === 'posted' && r.posted_on) { const k = key(r.voucher_no ?? '', num(r.posted_amount ?? r.amount), r.posted_on.slice(0, 10), r.title); have.set(k, (have.get(k) ?? 0) + 1); }
-    const seen = new Map<string, number>();
-    const spend = led.rows.filter((r) => r.expense > 0), income = led.rows.filter((r) => r.income > 0);
-    const fresh = spend.filter((r) => { const k = key(r.voucher, r.expense, r.on, r.title); seen.set(k, (seen.get(k) ?? 0) + 1); return seen.get(k)! > (have.get(k) ?? 0); });
-    const sum = (rows: Row[], k: 'income' | 'expense') => rows.reduce((s, r) => s + r[k], 0);
-    return { spend, income, fresh, incomeSum: sum(income, 'income'), spendSum: sum(spend, 'expense'), freshSum: sum(fresh, 'expense') };
-  }, [led, reqs]);
+  // 中台里这张卡已入账的支出，按凭证编号、金额、日期、摘要对；文件里多出来的才写入
+  const view = useMemo(() => (led ? diffLedger(led.rows, reqs) : null), [led, reqs]), off = led && view ? ledgerGap(led, view) : null;
+  const drop = (e: DragEvent) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) void load(f); };
 
   const confirm = async () => {
     if (!led || !view) return;
     setBusy(true); setMsg(null);
     try {
-      const r = await rpc('import_ledger', { card_id: card.card_id,
-        rows: view.fresh.map((x) => ({ posted_on: x.on, voucher_no: x.voucher, reimb_no: x.reimb || null, title: x.title, amount: x.expense, school_code: x.code, school_name: x.name })),
-        incomes: setIncome ? view.income.map((x) => ({ posted_on: x.on, voucher_no: x.voucher, title: x.title, amount: x.income, school_code: x.code, school_name: x.name })) : null,
-        opening: setIncome && led.hasOpening ? led.opening : null, balance: setBalance && led.ending != null ? led.ending : null, pooled, card_no: led.cardNo }) as { added: number; matched?: number; skipped: number; amount: number; incomes: number };
+      const r = await importLedger(card, led, view, { pooled, setIncome, setBalance });
       setMsg(['ok', t('已导入：新增已入账支出 {added} 笔{0}，合计 {1}{2}{3}{4}。', { added: r.added, 0: r.matched ? t('，另有 {matched} 笔与在途的支出申请对应、已转为已入账', { matched: r.matched }) : '', 1: money(r.amount), 2: r.skipped ? t('；{skipped} 笔中台已有，未重复写入', { skipped: r.skipped }) : '', 3: setIncome ? t('；收入明细新增 {incomes} 笔，下达数和已到账按收入明细合计更新{0}', { incomes: r.incomes, 0: led.hasOpening ? t('，上年结转更新为 {0}', { 0: money(led.opening) }) : '' }) : '', 4: setBalance && led.ending != null ? t('；学校余额更新为 {0}', { 0: money(led.ending) }) : '' })]);
       setLed(null); setFile(''); onDone();
     } catch (e) { setMsg(['bad', (e as ApiError).message]); }
@@ -87,12 +87,12 @@ export function LedgerImport({ card, reqs, onDone }: { card: Card; reqs: Req[]; 
   };
 
   return (
-    <section className="card">
+    <section className="card" onDragOver={(e) => e.preventDefault()} onDrop={drop}>
       <h3>{t('导入明细账')} <span className="h3sub">{t('学校财务系统导出的项目收支明细账')}</span></h3>
       <p className="hint">{t('上传学校财务系统导出的该经费卡的明细账（.xls 或 CSV）。收入行逐笔保存并据此更新下达数和已到账，年初余额记为上年结转，支出行记为已入账的支出，期末余额用于更新学校余额；学校余额按这些明细核对。系统先列出与中台现有记录的差异，确认后写入；已导入过的行不会重复写入。文件仅在浏览器中读取。')}</p>
       {msg && <div className={`msg ${msg[0]}`} role={msg[0] === 'bad' ? 'alert' : 'status'}>{msg[1]}</div>}
-      <label className="field"><span>{t('选择明细账文件')}</span>
-        <input type="file" accept=".xls,.csv,.tsv,.txt,application/vnd.ms-excel,text/csv,text/plain" onChange={(e) => { const f = e.target.files?.[0]; if (f) void load(f); e.target.value = ''; }} /></label>
+      <label className="field"><span>{t('选择明细账文件，或直接拖到这里')}</span>
+        <input type="file" accept={LEDGER_TYPES} onChange={(e) => { const f = e.target.files?.[0]; if (f) void load(f); e.target.value = ''; }} /></label>
       {led && view && (
         <>
           <h4>{t('文件内容')} <span className="sub2">{file}</span></h4>
@@ -103,7 +103,7 @@ export function LedgerImport({ card, reqs, onDone }: { card: Card; reqs: Req[]; 
             <tr><th scope="row">{t('年初余额')}</th><td>{led.hasOpening ? money(led.opening) : t('未注明')}<span className="sub2"> {t('记为上年结转')}</span></td></tr>
             <tr><th scope="row">{t('收入')}</th><td>{view.income.length} {t('行，合计')} {money(view.incomeSum)}</td></tr>
             <tr><th scope="row">{t('支出')}</th><td>{view.spend.length} {tn('行，合计 {0}；其中 {1} 行中台已有，{2}，合计', { 0: money(view.spendSum), 1: view.spend.length - view.fresh.length, 2: <b>{view.fresh.length} {t('行将新增')}</b> })} {money(view.freshSum)}</td></tr>
-            <tr><th scope="row">{t('期末余额')}</th><td>{led.ending != null ? money(led.ending) : t('未注明')}{led.ending != null && <span className="sub2"> {tn('按明细核对：年初余额 {0} + 收入 {1} − 支出 {2} =', { 0: money(led.opening), 1: money(view.incomeSum), 2: money(view.spendSum) })} {money(led.opening + view.incomeSum - view.spendSum)}{Math.abs(led.opening + view.incomeSum - view.spendSum - led.ending) < 0.005 ? t('，与期末余额相符') : t('，与期末余额相差 {0}', { 0: money(led.opening + view.incomeSum - view.spendSum - led.ending) })}</span>}</td></tr>
+            <tr><th scope="row">{t('期末余额')}</th><td>{led.ending != null ? money(led.ending) : t('未注明')}{led.ending != null && <span className="sub2"> {tn('按明细核对：年初余额 {0} + 收入 {1} − 支出 {2} =', { 0: money(led.opening), 1: money(view.incomeSum), 2: money(view.spendSum) })} {money(led.opening + view.incomeSum - view.spendSum)}{off === 0 ? t('，与期末余额相符') : t('，与期末余额相差 {0}', { 0: money(off) })}</span>}</td></tr>
           </tbody></table>
           <h4>{t('写入内容')}</h4>
           <p className="sub2">{t('每笔支出记在学校的科目上，科目编号和名称照学校明细账；学校有而中台尚无的科目自动新增，无需逐笔指定。')}</p>
