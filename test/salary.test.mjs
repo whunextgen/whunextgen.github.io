@@ -113,10 +113,10 @@ await as(fin, () => q("select delete_salary_month('2026-12-01')"));
 // 页面：工资表下面有「发放办法」表，逐人改；加人可多选；加不了时写明原因
 const page = readFileSync('web/src/pages/Salary.tsx', 'utf8');
 assert.ok(page.includes("t('发放办法')") && page.includes("people: ['salary_people']") && /people\.map\(\(p\) => <tr/.test(page), '工资页列出人员表'); n++;
-assert.ok(page.includes("rpc('person_pay_set', { people: [p.id]") && !page.includes('职级'), '人员表每行可改发放办法'); n++;
+assert.ok(page.includes("saveEdit('person_pay', p.id") && !page.includes('职级'), '人员表每行可改发放办法'); n++;
 assert.ok(/name: 'people', label: t\('人员'\), type: 'multi'/.test(page), '加人可一次勾选多人'); n++;
 assert.ok(page.includes('{draft && blocked &&') && page.includes('在岗和非编的人员都已列入这张工资表'), '加人点不了时写明原因'); n++;
 assert.ok(/addable = people\.filter\(\(p\) => !inSheet\.has\(p\.id\)\)/.test(page), '所有人都能加，没职级的基本工资记 0'); n++;
-assert.ok(page.includes("t('加奖金')") && page.includes("rpc('add_salary_bonus'") && page.includes("rpc('set_salary_bonus'") && page.includes("rpc('remove_salary_bonus'"), '工资页可逐项增删改奖金'); n++;
+assert.ok(page.includes("t('加奖金')") && page.includes("rpc('add_salary_bonus'") && page.includes("saveEdit('salary_bonus'") && page.includes("rpc('remove_salary_bonus'"), '工资页可逐项增删改奖金'); n++;
 
 console.log(`salary: ${n} assertions passed`); await db.close();

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { queryClient, useViews, type ApiRecharge, type BudgetAlloc, type BudgetModule, type BudgetPlan, type BudgetShift, type BudgetTier, type BudgetYear, type CapRequest, type LineExec, type Me, type Project, type ProjectBudget, type ProjectCap, type SchoolProject, type TierPick } from '../api';
+import { queryClient, useViews, type ApiRecharge, type BudgetAlloc, type BudgetCategory, type BudgetModule, type BudgetPlan, type BudgetShift, type BudgetTier, type BudgetYear, type CapRequest, type Card, type FundProject, type LineExec, type Me, type Project, type ProjectBudget, type ProjectCap, type SchoolProject, type TierPick } from '../api';
 import { ActionDialog, Badge, Empty, Loading, can, day, money, num, pct, scrollToAnchor, today } from '../ui';
 import { Stages } from '../tree';
 import { BUDGET_STEPS, navSees, topicHref, yearHref, type BudgetStep } from '../nav';
@@ -11,6 +11,7 @@ const centerFY = (d: string) => { const y = Number(d.slice(0, 4)), m = Number(d.
 import { PlanPage } from './Plan';
 import { BudgetPage, STAGE_TEXT } from './Budget';
 import { CapsPage, capTotals, type Act } from './Caps';
+import { TopicChange, sourceOptions, type ChangeOpen, type FixedChangeRow } from './LineChange';
 import { Review, ShiftReqTable } from './Review';
 import { SchoolApplyTable } from './SchoolIssue';
 import { Desk } from './Desk';
@@ -136,7 +137,7 @@ export function BudgetYearPage({ me, year: yearArg, step: stepArg, query, Chrome
     </>
     : step === '04' ? <>
       {y.stage === 'declare' ? <section className="card"><Empty>{tn('评定完成后在这里定上限、核算。现在先办「{0}」。', { 0: <a href={yearHref(year, '03')}>{t('第 03 步 · 评定')}</a> })}</Empty></section>
-        : <IssueStatus y={y} data={data} />}
+        : <IssueStatus me={me} y={y} data={data} setAct={setAct} reload={reload} />}
       {sees.seesCaps && <CapsPage me={me} start={start} part="caps" />}
       <BudgetPage me={me} start={start} part="issue" />
     </>
@@ -204,8 +205,14 @@ export function issueNext(st: IssueState, stage: string, isPublic: boolean): str
   return '—';
 }
 type IssueData = { picks: TierPick[]; tiers: BudgetTier[]; modules: BudgetModule[]; projects: Project[]; caps: ProjectCap[]; budgets: ProjectBudget[]; issues: TopicIssue[] };
-function IssueStatus({ y, data }: { y: BudgetYear; data: IssueData }) {
+function IssueStatus({ me, y, data, setAct, reload }: { me: Me; y: BudgetYear; data: IssueData & { exec: LineExec[] }; setAct: (a: Act) => void; reload: () => void }) {
   const year = y.year;
+  // 核算完成以后最常办的「加一行」「调整」放在每个课题这一行上（0754），不用翻到下面的核算表；能不能提看 budget_change_open，没到核算完成的不出。与核算表用的是同一份缓存
+  const { data: more } = useViews<{ changes: FixedChangeRow[]; open: ChangeOpen[]; cards: Card[]; funds: FundProject[]; cats: BudgetCategory[] }>({
+    changes: ['fixed_change', { year: String(year) }], open: ['budget_change_open', { year: String(year) }], cards: ['card'], funds: ['fund_project'], cats: ['budget_category'] }, String(year));
+  const editable = (y.stage === 'fixed' || y.stage === 'issued') && can(me, 'budget.issue'), asks = editable && !!more && more.open.length > 0;
+  const srcs = asks ? sourceOptions(more.cards, more.funds) : [];
+  const liveTopics = new Set(asks ? data.exec.filter((l) => l.year === year && !l.rejected_at && num(l.fixed) > 0 && more.open.some((o) => o.project_id === l.project_id)).map((l) => l.project_id) : []);
   const tierOf = new Map(data.tiers.filter((tv) => tv.year === year).map((tv) => [tv.id, tv]));
   const rows = data.projects.filter((p) => p.layer !== 'paper').map((p) => {
     const k = data.picks.find((x) => x.year === year && x.project_id === p.id);
@@ -218,7 +225,7 @@ function IssueStatus({ y, data }: { y: BudgetYear; data: IssueData }) {
     const st = issueState({ issued: !!(ti?.issued_at ?? b?.issued_at), rejected: !!k?.rejected, cap, fixed: onlyCoin ? fixed : fixed - coin, allocated: onlyCoin ? fixed : allocated, rejectedOpen: ti?.rejected_n ?? 0 });   // 算力行按季度汇成 API 充值行放，不逐行放（0312）
     return { p, k, m, c, ti, b, cap, fixed, allocated, st };
   }).filter((r) => r.p.active || r.k || r.m || r.c || r.ti)   // 在用的课题都列；停用的只列本年度有申请、上限或预算的
-    .sort((a, b) => a.p.code.localeCompare(b.p.code));
+    .sort((a, b) => Number(liveTopics.has(b.p.id)) - Number(liveTopics.has(a.p.id)) || a.p.code.localeCompare(b.p.code));   // 能调整的课题排在前面，手机上第一屏就有
   const count = (s: IssueState) => rows.filter((r) => r.st === s).length;
   const order: IssueState[] = ['issued', 'ready', 'partial', 'unalloc', 'blocked', 'nodetail', 'rejected', 'none'];
   const sum = (k: 'cap' | 'fixed' | 'allocated') => rows.reduce((s, r) => s + r[k], 0);
@@ -228,7 +235,7 @@ function IssueStatus({ y, data }: { y: BudgetYear; data: IssueData }) {
       <h3>{t('各课题核算情况')} <span className="h3sub">{t('{length} 个课题', { length: rows.length })}{order.filter((s) => count(s) > 0).map((s) => t('，{0} 个{1}', { 0: count(s), 1: ISSUE_STATE[s][0] })).join('')}</span></h3>
       {rows.length === 0 ? <Empty>{t('暂无评定完成、有上限或核定数的课题。')}</Empty> : (
         <div className="scroll"><table>
-          <thead><tr><th>{t('课题')}</th><th>{t('档次')}</th><th className="r">{t('上限')}</th><th className="r">{t('核定数')}</th><th className="r">{t('已放')}</th><th>{t('状态')}</th><th>{t('下一步谁办')}</th></tr></thead>
+          <thead><tr><th>{t('课题')}</th><th>{t('档次')}</th><th className="r">{t('上限')}</th><th className="r">{t('核定数')}</th><th className="r">{t('已放')}</th><th>{t('状态')}</th><th>{t('下一步谁办')}</th>{asks && <th />}</tr></thead>
           <tbody>{rows.map((r) => { const d = r.k?.decided_tier_id ? tierOf.get(r.k.decided_tier_id) : undefined; const [nm, tone] = ISSUE_STATE[r.st]; return (
             <tr key={r.p.id} id={`p-${r.p.id}`} data-state={r.st}>
               <td><a href={topicHref(r.p.id, 'budget', year)}>{r.p.name}</a><span className="sub2">{r.p.code}{r.p.owner_name ? ` · ${r.p.owner_name}` : ''}</span></td>
@@ -239,12 +246,14 @@ function IssueStatus({ y, data }: { y: BudgetYear; data: IssueData }) {
               <td><Badge tone={tone}>{nm}</Badge>{r.st === 'issued' && r.ti?.issued_at && <span className="sub2">{r.ti.issued_by_name ?? ''} {day(r.ti.issued_at)}</span>}
                 {r.st === 'nodetail' && r.b && BST[r.b.status] && <span className="sub2">{BST[r.b.status]}</span>}
                 {r.st === 'rejected' && <span className="sub2">{t('本年度没有预算')}</span>}</td>
-              <td className="wrap">{issueNext(r.st, y.stage, r.p.kind === 'public')}</td></tr>); })}</tbody>
-          <tfoot><tr><th scope="row">{t('合计')}</th><td /><td className="r">{money(sum('cap'))}</td><td className="r">{money(sum('fixed'))}</td><td className="r">{money(sum('allocated'))}</td><td /><td /></tr></tfoot>
+              <td className="wrap">{issueNext(r.st, y.stage, r.p.kind === 'public')}</td>
+              {asks && <td className="r"><TopicChange topic={r.p.id} name={r.p.name} year={year} lines={data.exec} cats={more.cats} changes={more.changes} open={more.open} sources={srcs} setAct={setAct} reload={reload} /></td>}</tr>); })}</tbody>
+          <tfoot><tr><th scope="row">{t('合计')}</th><td /><td className="r">{money(sum('cap'))}</td><td className="r">{money(sum('fixed'))}</td><td className="r">{money(sum('allocated'))}</td><td /><td />{asks && <td />}</tr></tfoot>
         </table></div>
       )}
+      <details className="fold-note"><summary>{t('核算的先后和补交')}</summary>
       <p className="hint">{tn('核算的先后：财务岗把当年所有课题的核定数逐行放到项目·科目上（下面的核算表，不用卡号；放不下的驳回给课题负责人），全部放好后点「核算完成」，整年一轮定完，各课题一起开始支出；撤回也按整年，在工具栏里，当年还没有支出时才能撤回。经费卡到第 06 步下达时再挂。核算完成后，在「{0}」按项目合计报学校；学校下达后在「{1}」登记，年度进入第 07 步执行。', { 0: <a href={yearHref(year, '05')}>{t('第 05 步 · 申请')}</a>, 1: <a href={yearHref(year, '06')}>{t('第 06 步 · 下达')}</a> })}</p>
-      <p className="hint">{t('没有明细的课题，在登记学校下达前可以补交：已定档的课题由课题负责人在课题页「预算」一栏补填明细并提交，公共课题由财务岗补填并提交，提交即按明细核定，再放到项目·科目上、核算完成。登记学校下达后就不能再补交。')}</p>
+      <p className="hint">{t('没有明细的课题，在登记学校下达前可以补交：已定档的课题由课题负责人在课题页「预算」一栏补填明细并提交，公共课题由财务岗补填并提交，提交即按明细核定，再放到项目·科目上、核算完成。登记学校下达后就不能再补交。')}</p></details>
     </section>
   );
 }

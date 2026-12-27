@@ -55,7 +55,7 @@ export function TabBar({ items, mine, active, role }: { items: SideItem[]; mine:
           return (
             <a key={tb.id} href={tb.href} aria-current={on ? 'page' : undefined} draggable={false}
               onClick={(e) => { if (pressed.current) { e.preventDefault(); pressed.current = false; } }}
-              className={cn('flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-[10px] font-medium text-foreground', on && 'bg-[var(--zz-fill-2)] text-brand')}>
+              className={cn('flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-[10px] font-medium text-foreground', on && 'bg-[var(--zz-fill-2)] text-[var(--zz-sel-ink)]')}>
               <Icon className="size-[22px]" />
               <span className="max-w-full truncate px-1">{tb.label}</span>
             </a>

@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { saveEdit } from '../finedit';
+import { useCut } from '../native/more';
 import { rpc, useViews, type Allocation, type Me, type Resource, type ResourceRequest, type ResourceStock } from '../api';
 import { ActionDialog, Badge, Empty, Loading, can, day, money, num, today, type Field } from '../ui';
 import { ObjHead, Stages, Track } from '../tree';
@@ -8,6 +10,7 @@ import { t, tn, LOCALE } from '../i18n';
 // 资源页：一项接口额度或资产从入库、分配、使用到盘点回收的全过程。申领的批准和分发在「资源调配」，入库、直接分配、收回和盘点在「资产盘点」
 // parts：放进改版后的资源页（native/finance/ResOne.tsx）时，页头和各阶段由那边写，这里只出各节
 export function ResourceOne({ me, id, parts }: { me: Me; id: string; parts?: boolean }) {
+  const cut = useCut();
   const [act, setAct] = useState<{ title: string; hint: string; label: string; fields: Field[]; run: (v: Record<string, string>) => Promise<unknown> } | null>(null);
   const { data, error, reload } = useViews<{ res: Resource[]; allocs: Allocation[]; stock: ResourceStock[]; reqs: ResourceRequest[] }>({
     res: ['resource', { id }], allocs: ['allocation', { resource_id: id }], stock: ['resource_stock', { resource_id: id }], reqs: ['resource_request', { resource_id: id }],
@@ -21,6 +24,7 @@ export function ResourceOne({ me, id, parts }: { me: Me; id: string; parts?: boo
   const past = data.allocs.filter((a) => !a.current).sort((a, b) => (b.returned_on ?? b.to_date ?? '').localeCompare(a.returned_on ?? a.to_date ?? ''));
   const stock = [...data.stock].sort((a, b) => b.received_on.localeCompare(a.received_on));
   const reqs = [...data.reqs].sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const reqCut = cut(reqs, '申领'), stockCut = cut(stock, '入库'), pastCut = cut(past, '回收');
   const asking = reqs.filter((q) => ['pending', 'reviewed', 'approved'].includes(q.status));
   const spec = [r.provider, r.model, r.category, r.spec].filter(Boolean).join(' · ');
   const at = !r.active ? 6 : cur.length > 0 ? 3 : stock.length > 0 || total != null ? 2 : 1;
@@ -62,11 +66,11 @@ export function ResourceOne({ me, id, parts }: { me: Me; id: string; parts?: boo
       <section className="card">
         <h3>{t('申领记录')} <span className="h3sub">{reqs.length} {t('笔')}</span></h3>
         {reqs.length === 0 ? <Empty>{t('暂无申领记录。')}</Empty> : (
-          <div className="scroll"><table>
+          <><div className="scroll"><table>
             <thead><tr><th>{t('提交日期')}</th><th>{t('申请人')}</th><th>{t('研究单元')}</th><th className="r">{t('申领')}</th><th>{t('用途')}</th><th>{t('状态')}</th></tr></thead>
-            <tbody>{reqs.map((q) => <tr key={q.id}><td>{day(q.created_at)}</td><td>{q.requester_name}</td><td>{q.project_name ?? '—'}</td><td className="r">{qty(q.amount, q.unit)}</td>
+            <tbody>{reqCut.list.map((q) => <tr key={q.id}><td>{day(q.created_at)}</td><td>{q.requester_name}</td><td>{q.project_name ?? '—'}</td><td className="r">{qty(q.amount, q.unit)}</td>
               <td className="wrap">{q.purpose}</td><td><Badge tone={RES_REQ[q.status][1]}>{RES_REQ[q.status][0]}</Badge></td></tr>)}</tbody>
-          </table></div>
+          </table></div>{reqCut.more}</>
         )}
       </section>
 
@@ -81,15 +85,15 @@ export function ResourceOne({ me, id, parts }: { me: Me; id: string; parts?: boo
                 { name: 'on', label: t('截至日期'), type: 'date', value: today() }, { name: 'note', label: t('来源（如：旧门户充值和 11-26 入账的充值，截至平台后台余额）') }],
               run: (v) => rpc('stock_opening', { resource: r.id, qty: v.qty, on: v.on, unit: v.unit, fx: v.fx || null, note: v.note }) })}>{t('录入期初余额')}</button>}
             {r.fx_rate != null && <button className="sm ghost" onClick={() => setAct({ title: t('更新折算汇率：{name}', { name: r.name }), label: t('保存'), hint: t('现行 1 {unit} = {0} 元。按市场汇率更新，只影响此后和课题预算的折算。', { unit: r.unit, 0: num(r.fx_rate) }),
-              fields: [{ name: 'fx', label: t('1 {unit} 合多少元', { unit: r.unit }), type: 'number', value: String(num(r.fx_rate)) }], run: (v) => rpc('set_resource_fx', { resource: r.id, fx: v.fx }) })}>{t('更新汇率')}</button>}
+              fields: [{ name: 'fx', label: t('1 {unit} 合多少元', { unit: r.unit }), type: 'number', value: String(num(r.fx_rate)) }], run: (v) => saveEdit('resource', r.id, { fx_rate: String(num(r.fx_rate)) }, { fx_rate: v.fx }) })}>{t('更新汇率')}</button>}
           </div>}
           {stock.length === 0 ? <Empty>{t('暂无入库记录。')}</Empty> : (
-            <div className="scroll"><table>
+            <><div className="scroll"><table>
               <thead><tr><th>{t('入库日期')}</th><th className="r">{t('数量')}</th><th className="r">{t('单价')}</th><th>{t('供应方')}</th><th>{t('出资')}</th><th>{t('说明')}</th></tr></thead>
-              <tbody>{stock.map((s) => <tr key={s.id}><td>{day(s.received_on)}</td><td className="r">{qty(s.qty, r.unit)}</td><td className="r">{s.unit_price != null ? money(s.unit_price) : '—'}</td><td>{s.supplier ?? '—'}</td>
+              <tbody>{stockCut.list.map((s) => <tr key={s.id}><td>{day(s.received_on)}</td><td className="r">{qty(s.qty, r.unit)}</td><td className="r">{s.unit_price != null ? money(s.unit_price) : '—'}</td><td>{s.supplier ?? '—'}</td>
                 <td>{s.source === 'opening' ? <Badge>{t('期初余额')}</Badge> : s.expense_request_id ? <a href={`#/req/${s.expense_request_id}`}>{s.project_name ?? t('支出申请')}{s.line_purpose ? ` · ${s.line_purpose}` : ''}</a> : s.project_name ?? '—'}
                   {s.unit_id && <div className="sub2">{t('在用：{0} {1}', { 0: s.unit_code ?? '', 1: s.unit_name ?? '' })}</div>}</td><td className="wrap">{s.note ?? '—'}</td></tr>)}</tbody>
-            </table></div>
+            </table></div>{stockCut.more}</>
           )}
         </section>
       )}
@@ -97,10 +101,10 @@ export function ResourceOne({ me, id, parts }: { me: Me; id: string; parts?: boo
       {past.length > 0 && (
         <section className="card">
           <h3>{t('已回收的分配')} <span className="h3sub">{past.length} {t('次')}</span></h3>
-          <div className="scroll"><table>
+          <><div className="scroll"><table>
             <thead><tr><th>{t('持有人')}</th><th className="r">{r.kind === 'api' ? t('额度') : t('数量')}</th><th>{t('起止')}</th><th>{t('回收日期')}</th></tr></thead>
-            <tbody>{past.map((a) => <tr key={a.id}><td>{a.user_name}</td><td className="r">{qty(a.quota, r.unit)}</td><td>{day(a.from_date)}{a.to_date ? t(' 至 {0}', { 0: day(a.to_date) }) : ''}</td><td>{a.returned_on ? day(a.returned_on) : '—'}</td></tr>)}</tbody>
-          </table></div>
+            <tbody>{pastCut.list.map((a) => <tr key={a.id}><td>{a.user_name}</td><td className="r">{qty(a.quota, r.unit)}</td><td>{day(a.from_date)}{a.to_date ? t(' 至 {0}', { 0: day(a.to_date) }) : ''}</td><td>{a.returned_on ? day(a.returned_on) : '—'}</td></tr>)}</tbody>
+          </table></div>{pastCut.more}</>
         </section>
       )}
       {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}

@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { saveEdit, saveForm } from '../finedit';
 import { rpc, useViews, type BudgetCategory, type BudgetLine, type BudgetModule, type BudgetPlan, type BudgetSource, type BudgetStage, type BudgetTier, type BudgetYear, type Card, type Me, type ModuleTopic, type Project, type ProjectBudget, type ResourcePick, type TierPick } from '../api';
 import { ActionDialog, Badge, Empty, Loading, can, Tile, budgetYearStart, day, lineQN, money, num, today, type Field } from '../ui';
 import { IssuePanel } from './Issue';
@@ -120,18 +121,18 @@ export function BudgetPage({ me, start, part, only }: { me: Me; start: string; p
 
   const resOpts = (p: Project) => data.picks.filter((r) => p.kind !== 'public' || r.kind === 'asset').map((r): [string, string] => [r.id, `${r.kind === 'api' ? t('接口额度') : t('资产')} · ${r.name}${r.unit ? t('（{unit}）', { unit: r.unit }) : ''}`]);
   const planText = (l: BudgetLine) => `${l.resource_name} ${num(l.plan_qty).toLocaleString(LOCALE)}${l.resource_unit ? ` ${l.resource_unit}` : ''}`;
-  const setPlan = (id: string, l: BudgetLine | undefined, v: Record<string, string>) =>
-    (v.resource || l?.resource_id) && (v.resource !== (l?.resource_id ?? '') || Number(v.plan_qty || 0) !== num(l?.plan_qty))
-      ? rpc('set_line_resource', { line_id: id, resource_id: v.resource || null, qty: v.resource ? v.plan_qty : null }) : null;
+  // 一行现在的各格：没选资源的，数量不算
+  const planVals = (v: Record<string, string>) => ({ resource_id: v.resource, plan_qty: v.resource ? v.plan_qty : '' });
+  const lineVals = (v: Record<string, string>) => ({ category_id: v.category, purpose: v.purpose, q1: v.q1 || '0', q2: v.q2 || '0', q3: v.q3 || '0', q4: v.q4 || '0', ...planVals(v) });
   const planFields = (p: Project, l?: BudgetLine): Field[] => [
     { name: 'resource', label: p.kind === 'public' ? t('该预算行拟配置的公共设备（线下的人领用；不涉及的留空）') : t('该预算行拟使用的资源（接口额度、设备；不涉及的留空）'), options: resOpts(p), required: false, value: l?.resource_id ?? '' },
     { name: 'plan_qty', label: t('全年计划数量（已选资源时必填）'), type: 'number', required: false, value: l?.plan_qty != null ? String(num(l.plan_qty)) : '' }];
   const planAct = (p: Project, l: BudgetLine): Act => ({
     title: t('资源计划：{name} · {purpose}', { name: p.name, purpose: l.purpose }), submitLabel: t('保存'),
     hint: t('预算提交后，资源计划仅财务岗可调整，一般在季度复盘时修改。数量不得低于已申请数量；已有申请的计划不得取消或更换资源。'),
-    fields: planFields(p, l), run: async (v) => { await setPlan(l.id, l, v); reload(); },
+    fields: planFields(p, l), run: async (v) => { await saveForm('budget_line', l.id, planFields(p, l), v, planVals); reload(); },
   });
-  const lineAct = (p: Project, l?: BudgetLine): Act => ({
+  const lineAct = (p: Project, l?: BudgetLine): Act => { const a: Act = {
     title: l ? t('修改预算行：{name}', { name: p.name }) : t('新增预算行：{name}', { name: p.name }), hint: t('按三个月一期填报。金额填入实际使用的期次，不使用的期次留空。该预算行用于购置接口额度、设备或耗材的，须同时填写资源和全年计划数量：此后的资源申请只能关联到有资源计划的预算行，数量不得超过计划。'),
     fields: [{ name: 'category', label: t('科目'), options: data.cats.filter((c) => c.active || c.id === l?.category_id).sort((a, b) => a.sort - b.sort).map((c) => [c.id, c.name]), value: l?.category_id },
       { name: 'purpose', label: t('用途'), value: l?.purpose },
@@ -140,10 +141,11 @@ export function BudgetPage({ me, start, part, only }: { me: Me; start: string; p
     submitLabel: t('保存'),
     run: async (v) => {
       if (v.resource && !(Number(v.plan_qty) > 0)) throw new Error(t('已选资源时须填写全年计划数量。'));
-      const id = await rpc('save_budget_line', { id: l?.id ?? null, year, project_id: p.id, category_id: v.category, purpose: v.purpose, q1: v.q1 || 0, q2: v.q2 || 0, q3: v.q3 || 0, q4: v.q4 || 0 });
-      try { await setPlan(l?.id ?? String(id), l, v); } finally { reload(); }
+      if (l) { await saveForm('budget_line', l.id, a.fields, v, lineVals); reload(); return; }
+      const id = await rpc('save_budget_line', { id: null, year, project_id: p.id, category_id: v.category, purpose: v.purpose, q1: v.q1 || 0, q2: v.q2 || 0, q3: v.q3 || 0, q4: v.q4 || 0 });
+      try { if (v.resource) await rpc('set_line_resource', { line_id: id, resource_id: v.resource, qty: v.plan_qty }); } finally { reload(); }
     },
-  });
+  }; return a; };
   // 整表粘贴：一行一条预算，列依次是 科目、做什么用、四期金额；和下载的模板同一个格式。
   // 模板的表头用 t('科目')、t('用途') 拼，导入时照同一套名字认表头，中英文界面的模板都对得上。
   // 用 Blob 下载：data: 链接在部分浏览器（含飞书内置浏览器）里会被拦截而下不来
@@ -184,7 +186,7 @@ export function BudgetPage({ me, start, part, only }: { me: Me; start: string; p
   const fixAct = (p: Project, l: BudgetLine): Act => ({ title: t('调整核定数：{name} · {purpose}', { name: p.name, purpose: l.purpose }),
     hint: t('申报 {0}，当前核定 {1}。调整后课题连同研究单元的核定数合计不得超过档次金额；调减到低于已分配到经费卡的数额时，自动收回多出的分配。调整记入预算调剂记录，课题负责人可见。', { 0: money(l.declared), 1: opt(l.fixed) }),
     fields: [{ name: 'amount', label: t('核定数（元）'), type: 'number', value: String(num(l.fixed ?? l.declared)) }, { name: 'note', label: t('调整原因') }],
-    submitLabel: t('保存'), run: (v) => rpc('adjust_fixed', { id: l.id, amount: v.amount, note: v.note }).then(reload) });
+    submitLabel: t('保存'), run: (v) => saveEdit('line_fixed', l.id, { fixed: l.fixed != null ? String(num(l.fixed)) : '' }, { fixed: v.amount }, { reason: v.note }).then(reload) });
   const setBudget = (p: Project, action: string, note: string | null = null) => rpc('set_project_budget', { year, project_id: p.id, action, note }).then(reload);
 
   // 经费来源核对：到期回收的卡必须花完；学校 4 月才批复，之前只能用可结转的卡（年度起点 2027 年度起是上一年 11 月 1 日）

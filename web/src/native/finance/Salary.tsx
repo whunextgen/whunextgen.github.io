@@ -3,6 +3,7 @@
 // 主操作按岗位和状态：财务岗没有当月表时「新建工资表」、草稿时「提交确认」、中心负责人确认后「支出确认」；中心负责人等他时是「确认」。其余的（退回、加人、删除草稿……）是标题右边的按钮。
 // 视图、rpc 与 pages/Salary.tsx 相同。
 import { useState, type ReactNode } from 'react';
+import { saveEdit } from '../../finedit';
 import { rpc, useViews, type LaborEntry, type LaborLine, type Me } from '../../api';
 import { LABOR_STATUS } from '../../pages/Labor';
 import { can, money, num } from '../../ui';
@@ -70,10 +71,10 @@ export function FinSalary({ me, arg = '' }: { me: Me; arg?: string }) {
   const gradeAct = (g?: Grade): FinAct => ({ title: g ? t('改「{0}」的基本工资', { 0: gradeName(g) }) : t('新增级别的基本工资'), label: t('保存'), hint: t('改基本工资只影响以后新加的工资条，已经列入工资表的金额不变。'),
     fields: [...(g ? [] : [{ name: 'rank', label: t('级别'), options: RANKS.filter(([k]) => !grades.some((x) => x.rank === k)) }]),
       { name: 'base', label: t('每月基本工资（元）'), type: 'number', value: g?.base ?? '' }, { name: 'active', label: t('在用'), type: 'check', value: g ? String(g.active) : 'true', required: false }],
-    run: (v) => rpc('save_pay_grade', { id: g?.id ?? null, track: g?.track ?? GRADE[v.rank][0], grade: g?.grade ?? GRADE[v.rank][1], base: Number(v.base), active: v.active === 'true' }) });
+    run: (v) => (g ? saveEdit('pay_grade', g.id, { base: g.base, active: String(g.active) }, v) : rpc('save_pay_grade', { id: null, track: GRADE[v.rank][0], grade: GRADE[v.rank][1], base: Number(v.base), active: v.active === 'true' })) });
   const personWayAct = (p: P): FinAct => ({ title: t('{0}的发放办法', { 0: p.name }), label: t('保存'), hint: t('只影响以后新加的工资条，已经列入工资表的金额不变。'),
     fields: [{ name: 'way', label: t('发放办法'), type: 'radio', options: PAY_WAYS, value: p.way }],
-    run: (v) => rpc('person_pay_set', { people: [p.id], way: v.way }) });
+    run: (v) => saveEdit('person_pay', p.id, { way: p.way }, v) });
   const m = cur;
   const acts = !m ? null : {
     add: { title: t('列入 {0} 工资表', { 0: ym(m.month) }), label: t('列入'), hint: t('可一次勾选多人。基本工资由级别带出，发放办法不是「基本工资」的记 0；奖金在列入后逐项加。没有基本工资又没有奖金的，提交前须填大于 0 的实发和原因。'), fields: [
@@ -153,11 +154,11 @@ export function FinSalary({ me, arg = '' }: { me: Me; arg?: string }) {
   const bonusAct = (l: Line, b?: Bonus): FinAct => ({ title: b ? t('改奖金：{person_name}', { person_name: l.person_name }) : t('加奖金：{person_name}', { person_name: l.person_name }), label: b ? t('保存') : t('添加'),
     hint: t('基本工资 {0} 元，已有奖金 {1} 元。实发为两者合计。', { 0: money(l.base), 1: money(l.bonus_total ?? 0) }),
     fields: [{ name: 'reason', label: t('奖金原因'), type: 'area', value: b?.reason ?? '' }, { name: 'amount', label: t('奖金金额（元）'), type: 'number', value: b?.amount ?? '' }],
-    run: (v) => (b ? rpc('set_salary_bonus', { id: b.id, reason: v.reason, amount: Number(v.amount) }) : rpc('add_salary_bonus', { line: l.id, reason: v.reason, amount: Number(v.amount) })) });
+    run: (v) => (b ? saveEdit('salary_bonus', b.id, { reason: b.reason, amount: b.amount }, v) : rpc('add_salary_bonus', { line: l.id, reason: v.reason, amount: Number(v.amount) })) });
   // 校内外按这个月的学校身份带出；单位没登记的才手选
   const campusAct = (l: Line): FinAct => ({ title: t('{person_name}是校内还是校外', { person_name: l.person_name }), label: t('保存'), hint: l.campus_due ? t('按这个月的学校身份带出。') : t('还没有登记所在单位，先手选，只对这个月这一行有效。单位请人事在「人员」里登记。'),
     fields: [{ name: 'campus', label: t('校内或校外'), type: 'radio', options: l.campus_due ? [[l.campus_due, CAMPUS[l.campus_due]]] : [['in', t('校内')], ['out', t('校外')]], value: l.campus_due ?? l.campus ?? '' }],
-    run: (v) => rpc('set_salary_campus', { line: l.id, campus: v.campus }) });
+    run: (v) => saveEdit('salary_line', l.id, { campus: l.campus }, v) });
   const campusCell = (l: Line) => (l.campus ? CAMPUS[l.campus] : draft ? <Button size="sm" variant="secondary" onClick={() => setAct(campusAct(l))}>{t('待补')}</Button> : '—');
   const rowMenu = (l: Line) => <MenuButton label={t('办理')} acts={[
     { label: t('加奖金'), sub: l.charge_line_id ? t('已计入劳务行，先选「不计入」') : undefined, disabled: !!l.charge_line_id, onClick: () => setAct(bonusAct(l)) },
@@ -165,9 +166,9 @@ export function FinSalary({ me, arg = '' }: { me: Me; arg?: string }) {
       { label: t('删奖金：{0}', { 0: b.reason }), disabled: !!l.charge_line_id, onClick: () => setAct({ title: t('删除奖金：{0}', { 0: b.reason }), question: t('删除{0}的这项奖金？', { 0: l.person_name }), label: t('删除'), danger: true, fields: [], run: () => rpc('remove_salary_bonus', { id: b.id }) }) }]),
     { label: t('改金额'), onClick: () => setAct({ title: t('改 {person_name} 的实发', { person_name: l.person_name }), label: t('保存'), hint: t('基本工资 {0} 元。与基本工资不同的须写原因；填回基本工资即清掉原因。', { 0: money(l.base) }), fields: [
       { name: 'amount', label: t('实发（元）'), type: 'number', value: l.amount }, { name: 'note', label: t('原因'), type: 'area', value: l.adjust_note ?? '', required: false }],
-      run: (v) => rpc('set_salary_amount', { line: l.id, amount: Number(v.amount), note: v.note || null }) }) },
+      run: (v) => saveEdit('salary_line', l.id, { amount: l.amount, note: l.adjust_note }, v) }) },
     { label: t('计入劳务行'), sub: l.charge_label ?? undefined, onClick: () => setAct({ title: t('计入劳务行：{person_name}', { person_name: l.person_name }), label: t('保存'), hint: t('实发 {0} 元从这条劳务行出，计入这一行的已用；超出剩余的计入不了。选「不计入」即撤掉。', { 0: money(l.amount) }),
-      fields: [{ name: 'line', label: t('劳务行'), required: false, value: l.charge_line_id ?? '', options: [['', t('不计入')], ...lineOpts] }], run: (v) => rpc('charge_salary_line', { salary_line: l.id, line: v.line || null }) }) },
+      fields: [{ name: 'line', label: t('劳务行'), required: false, value: l.charge_line_id ?? '', options: [['', t('不计入')], ...lineOpts] }], run: (v) => saveEdit('salary_line', l.id, { charge: l.charge_line_id }, { charge: v.line }) }) },
     ...(l.campus && l.campus !== l.campus_due ? [{ label: t('改校内或校外'), sub: CAMPUS[l.campus], onClick: () => setAct(campusAct(l)) }] : []),
     { label: t('移出'), onClick: () => setAct({ title: t('移出 {0}', { 0: l.person_name }), question: t('把 {0} 移出这张工资表？', { 0: l.person_name }), label: t('移出'), danger: true, fields: [], run: () => rpc('remove_salary_line', { line: l.id }) }) },
   ]} />;

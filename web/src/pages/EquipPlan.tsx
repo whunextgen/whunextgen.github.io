@@ -1,4 +1,5 @@
 import { rpc, useViews, type BudgetCategory, type BudgetLine, type LineItem, type Me, type Project, type Resource } from '../api';
+import { saveEdit } from '../finedit';
 import { Badge, Empty, can, day, money, num } from '../ui';
 import { t } from '../i18n';
 import type { Act } from './Caps';
@@ -29,7 +30,7 @@ export function EquipPlan({ me, topic, year, stage, lines, cats, units, canOwn, 
   const assets = (data?.res ?? []).filter((r) => r.kind === 'asset' && r.active);
   const unitOpts = units.filter((u) => u.active).map((u): [string, string] => [u.id, `${u.code} ${u.name}`]);
   // 合计超过核定数只提示：保存后这一行标「超过核定数」，不挡
-  const save = (l: BudgetLine, list: Draft[]) => rpc('save_line_items', { line: l.id, items: list }).then(done);
+  const save = (l: BudgetLine, list: Draft[]) => saveEdit('line_items', l.id, { items: pending(l) }, { items: list }).then(done);
   const fields = (d?: Draft) => [
     ...(staff && assets.length > 0 ? [{ name: 'resource_id', label: t('资源目录里已有的资源（选填，选了名称规格可不填）'), required: false, value: d?.resource_id ?? '', options: assets.map((r): [string, string] => [r.id, r.spec ? `${r.name}（${r.spec}）` : r.name]) }] : []),
     { name: 'name', label: t('名称'), required: !staff || assets.length === 0, value: d?.name ?? '' },

@@ -2,7 +2,7 @@
 -- 只改算法：列、行、权限和文字都不变（test/finance-views-batch.test.mjs 逐字核对）。
 -- 单个课题、单条预算行的判断函数照旧保留，别处还在用；以后改 can_edit_project、can_see_project、is_on_project、can_use_project、
 -- project_member_count、line_live_base 的规矩，这里要一起改（同一个测试会拿两边逐行比，不一致就不通过）。
--- 这两张视图原来没写排序：课题读出来是表里存放的次序，预算行的次序随执行办法变。现在写明都按存放次序（ctid）排，页面上的下拉次序固定。
+-- 这两张视图原来没写排序：课题读出来是表里存放的次序，照旧（ctid）；预算行的次序随执行办法变，现在固定按年度、课题编号、类别、用途排。
 -- 可重跑
 -- 指南：不涉及
 
@@ -181,4 +181,4 @@ create or replace view api.line_pick as
     and l.rejected_at is null
     and ((y.stage = 'issued' and (select app_today()) between budget_year_start(b.year) and budget_year_end(b.year)) or (y.stage in ('fixed', 'issued') and b.issued_at is not null))
     and p.id in (select z.project_id from my_usable_projects() z)
-  order by b.ctid, pl.ctid;
+  order by b.year, p.code nulls last, c.sort, l.purpose, l.id;

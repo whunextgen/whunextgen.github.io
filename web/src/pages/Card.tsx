@@ -1,4 +1,6 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
+import { saveEdit } from '../finedit';
+import { useCut } from '../native/more';
 import { ObjHead, Stages, Track, execSegs } from '../tree';
 import { rpc, useViews, type Cap, type Card, type CardIncome, type CardSchoolSubject, type CardSubjectMap, type Cell, type Change, type Me, type Node, type Req, type SettleLine, type Template, type User } from '../api';
 import { ActionDialog, Badge, Bar, CHANGE, Empty, END_RULE, Loading, REQ, can, cardGap, cardGranted, cardTotal, ROLE, Tile, day, money, num, pct, today, type Field } from '../ui';
@@ -67,10 +69,11 @@ function SetBudget({ cardId, cells, first, onDone, onCancel }: { cardId: string;
       for (const r of next) {
         const name = r.name.trim();
         if (!r.id && name) { r.id = await rpc('save_card_subject', { id: null, card_id: cardId, name }) as string; r.was = name; }
-        else if (r.id && !r.fixed && name && name !== r.was) { await rpc('save_card_subject', { id: r.id, card_id: null, name }); r.was = name; }
+        else if (r.id && !r.fixed && name && name !== r.was) { await saveEdit('card_subject', r.id, { name: r.was }, { name }); r.was = name; }
       }
-      const lines = next.filter((r) => r.id).map((r) => ({ subject_id: r.id!, amount: val(r.amount) }));
-      if (lines.length > 0 && (total > 0 || !first)) await rpc('set_budget', { card_id: cardId, lines });
+      // 改的只传改了的几项；首次录入全部传
+      const lines = next.filter((r) => r.id), at = new Map(cells.map((x) => [x.subject_id, num(x.orig)]));
+      if (lines.length > 0 && (total > 0 || !first)) await saveEdit('card_budget', cardId, Object.fromEntries(lines.map((r) => [r.id!, at.get(r.id!) ?? 0])), Object.fromEntries(lines.map((r) => [r.id!, val(r.amount)])), { along: first ? lines.map((r) => r.id!) : [] });
       onDone();
     } catch (err) { setRows(next); setError((err as Error).message); setBusy(false); }
   };
@@ -124,6 +127,7 @@ export function CardPage({ me, id, parts }: { me: Me; id: string; parts?: boolea
   const [adding, setAdding] = useState(false);
   const [budgeting, setBudgeting] = useState(false);
   const [shown, setShown] = useState<Set<string>>(new Set());   // 展开了逐笔明细的科目（#174）
+  const cut = useCut();
   const { data, error, reload } = useViews<{ card: Card[]; cells: Cell[]; nodes: Node[]; caps: Cap[]; changes: Change[]; reqs: Req[]; settle: SettleLine[]; templates: Template[]; users: User[]; school: CardSchoolSubject[]; incomes: CardIncome[]; maps: CardSubjectMap[] }>({
     maps: ['card_subject_map', f], incomes: ['card_income', f], school: ['card_school_subject', f], templates: ['template'], users: ['users'], card: ['card', f], cells: ['cell', f], nodes: ['node', f], caps: ['cap', f], changes: ['budget_change', f], reqs: ['request', f], settle: ['settlement', f],
   }, id);
@@ -151,7 +155,8 @@ export function CardPage({ me, id, parts }: { me: Me; id: string; parts?: boolea
     fields: [...(n ? [] : [{ name: 'node_date', label: t('节点日'), type: 'date' } as Field]),
       { name: 'ratio', label: t('要求比例（%）'), type: 'number', value: n ? String(num(n.ratio) * 100) : '' },
       { name: 'consequence', label: t('未达标的后果（如通报、回收、清零、结题）'), value: n?.consequence }],
-    run: (v) => rpc('set_node', { card_id: c.card_id, node_date: n ? day(n.node_date) : v.node_date, ratio: Number(v.ratio) / 100, consequence: v.consequence }),
+    // 新增时那一天已经有节点的，同样算别人刚写过，不盖掉
+    run: (v) => saveEdit('card_node', `${c.card_id}|${n ? day(n.node_date) : v.node_date}`, { ratio: n && num(n.ratio), consequence: n?.consequence }, { ratio: Number(v.ratio) / 100, consequence: v.consequence }),
   });
   const diff = c.school_available != null ? num(c.avail) - num(c.school_available) : null;
   const gap = cardGap(c);   // 下达了但还没分到科目的部分
@@ -160,7 +165,7 @@ export function CardPage({ me, id, parts }: { me: Me; id: string; parts?: boolea
   const budgetCells = cells.filter((x) => isOwn(x) || (x.subject_code !== 'school' && num(x.orig) > 0));
   const tail = (n: string) => n.replace(/^[^-]*-/, '');   // 学校科目名称的后半段
   const subjectActs = (x: Cell) => isOwn(x) ? <>
-    <button className="sm ghost" onClick={() => setAct({ label: t('保存'), title: t('预算科目改名：{subject_name}', { subject_name: x.subject_name }), fields: [{ name: 'name', label: t('名称'), value: x.subject_name }], run: (v) => rpc('save_card_subject', { id: x.subject_id, card_id: null, name: v.name }) })}>{t('改名')}</button>
+    <button className="sm ghost" onClick={() => setAct({ label: t('保存'), title: t('预算科目改名：{subject_name}', { subject_name: x.subject_name }), fields: [{ name: 'name', label: t('名称'), value: x.subject_name }], run: (v) => saveEdit('card_subject', x.subject_id, { name: x.subject_name }, v) })}>{t('改名')}</button>
     <button className="sm ghost danger" onClick={() => setAct({ label: t('删除'), title: t('删除预算科目：{subject_name}', { subject_name: x.subject_name }), danger: true, fields: [], hint: t('没有金额、没有支出、没有对应学校科目的预算科目才能删除。'), run: () => rpc('delete_card_subject', { id: x.subject_id }) })}>{t('删除')}</button></>
     : isSchool(x) && own.length > 0 ? <button className="sm ghost" onClick={() => setAct({ label: t('对应'), title: t('学校科目「{subject_name}」对应到预算科目', { subject_name: x.subject_name }),
       hint: t('对应后，该学校科目下已入账的支出记在所选预算科目下，之后导入明细账也照此归集。'), fields: [{ name: 'subject', label: t('预算科目'), options: own.map((o): [string, string] => [o.subject_id, o.subject_name]) }],
@@ -183,12 +188,16 @@ export function CardPage({ me, id, parts }: { me: Me; id: string; parts?: boolea
   const postActs = (r: Req) => canPost && r.status === 'posted' ? <span className="acts" style={{ marginLeft: 8 }}>
     <button className="sm ghost" onClick={() => setAct({ label: t('保存'), title: t('修改已入账的支出：{title}', { title: r.title }), hint: t('录错了的摘要或金额在这里更正，金额以学校凭证为准。原值、新值和原因记入这笔支出的经办记录。'),
       fields: [{ name: 'title', label: t('摘要'), value: r.title }, { name: 'amount', label: t('金额（元）'), type: 'number', value: String(num(r.posted_amount ?? r.amount)) }, { name: 'reason', label: t('修改原因') }],
-      run: (v) => rpc('edit_posted', { id: r.id, title: v.title, amount: v.amount, reason: v.reason }) })}>{t('修改')}</button>
+      run: (v) => saveEdit('posted', r.id, { title: r.title, amount: String(num(r.posted_amount ?? r.amount)) }, { title: v.title, amount: v.amount }, { reason: v.reason }) })}>{t('修改')}</button>
     <button className="sm ghost danger" onClick={() => setAct({ label: t('冲销'), title: t('冲销：{title} {0}', { title: r.title, 0: money(r.posted_amount ?? r.amount) }), danger: true,
       hint: t('重复录入、录错卡等情况冲销这一笔：冲销后不再计入已入账和可用额，记录保留，并在经办记录里注明原因。不会真的删除。'),
       fields: [{ name: 'reason', label: t('冲销原因（如「与学校明细账某笔重复」）') }], run: (v) => rpc('void_posted', { id: r.id, reason: v.reason }) })}>{t('冲销')}</button></span> : null;
   const lineCell = (r: Req) => <td style={{ paddingLeft: 24 }} className="wrap"><span className="sub2" style={{ marginLeft: 0 }}>{when(r)}</span> <a href={`#/req/${r.id}`} style={r.status === 'released' ? { textDecoration: 'line-through' } : undefined}>{r.title}</a>
     {r.school_name && <span className="sub2"> {r.school_name}</span>} {r.status !== 'posted' && <Badge tone={r.status === 'released' ? undefined : REQ[r.status][1]}>{r.status === 'released' ? t('已冲销') : REQ[r.status][0]}</Badge>}{postActs(r)}</td>;
+  // 长的先列 30 条：在途支出、收入明细、展开的逐笔支出
+  const openCut = cut(open, '在途');
+  const incomeCut = cut([...data.incomes].sort((a, b) => a.posted_on.localeCompare(b.posted_on)), '收入明细');
+  const opened = (k: string, ls: Req[], span: number, row: (q: Req) => ReactNode) => { if (!shown.has(k)) return []; const c1 = cut(ls, k); return [...c1.list.map(row), ...(c1.more ? [<tr key={`more:${k}`}><td colSpan={span} style={{ paddingLeft: 24 }}>{c1.more}</td></tr>] : [])]; };
   const amt = (r: Req) => money(r.posted_amount ?? r.amount);
 
   // 流程：下达 → 支出申请 → 学校入账 → 到期 → 结清
@@ -231,12 +240,12 @@ export function CardPage({ me, id, parts }: { me: Me; id: string; parts?: boolea
             {gap >= 0.005 && <> <Badge tone="warn">{tn('尚有 {0} 未分到科目，暂不可支出', { 0: money(gap) })}</Badge></>}
             {editable && <> <button className="sm ghost" onClick={() => setAct({ label: t('保存'), title: t('下达数'), hint: t('按学校的下达通知填写下达到这张经费卡的金额，不含结转进来的部分。各科目的明细合计不得超过下达数；留空则按明细合计计算。'),
               fields: [{ name: 'granted', label: t('下达数（元）'), type: 'number', required: false, value: c.granted != null ? String(num(c.granted)) : '' }],
-              run: (v) => rpc('set_card_granted', { card_id: c.card_id, granted: v.granted }) })}>{t('修改')}</button></>}</td>
+              run: (v) => saveEdit('card', c.card_id, { granted: c.granted != null ? String(num(c.granted)) : '' }, v) })}>{t('修改')}</button></>}</td>
             <th scope="row">{t('上年结转')}</th><td>{num(c.carried_in) > 0 ? money(c.carried_in) : t('无')}</td></tr>
           <tr><th scope="row">{t('控制方式')}</th><td colSpan={3}>{c.pooled ? t('只控总额：支出只与整张卡的可用额核对，不按科目控制') : t('按科目控制：支出与所在科目的可用额核对')}
             {editable && <> <button className="sm ghost" onClick={() => setAct({ label: t('保存'), title: t('控制方式'), hint: t('学校只管总额、不按科目控制的经费卡（明细账中「额度控制分类」为空），选只控总额；学校按科目下达并控制的，选按科目控制。'),
               fields: [{ name: 'pooled', label: t('控制方式'), options: [['false', t('按科目控制')], ['true', t('只控总额')]], value: String(c.pooled) }],
-              run: (v) => rpc('set_card_pooled', { card_id: c.card_id, pooled: v.pooled === 'true' }) })}>{t('修改')}</button></>}</td></tr>
+              run: (v) => saveEdit('card', c.card_id, { pooled: String(c.pooled) }, v) })}>{t('修改')}</button></>}</td></tr>
           <tr><th scope="row">{t('已到账')}</th><td colSpan={3}>{c.received != null ? money(c.received) : <span className="sub2">{t('尚未填写')}</span>}
             {c.fund_kind === 'horizontal' ? <> <Badge tone={num(c.received) < cardTotal(c) ? 'warn' : 'ok'}>{num(c.received) < cardTotal(c) ? t('已下达未到账 {0}，到账前不得支出', { 0: money(cardTotal(c) - num(c.received)) }) : t('已全部到账')}</Badge><span className="sub2"> {t('横向经费的支出不得超过已到账金额')}</span></>
               : <span className="sub2"> {t('仅作记录，不限制支出')}</span>}</td></tr>
@@ -272,9 +281,9 @@ export function CardPage({ me, id, parts }: { me: Me; id: string; parts?: boolea
                 <tbody>
                   {schoolRows.flatMap((r) => { const k = `s:${r.school_name}`, ls = listed((q) => q.school_name === r.school_name); return [
                     <tr key={r.school_name}><td>{r.school_name}{more(k, ls.length)}</td><td className="code">{r.school_code ?? '—'}</td><td className="r">{r.n}</td><td className="r">{money(r.amount)}</td><td className="r">—</td></tr>,
-                    ...(shown.has(k) ? ls.map((q) => <tr key={q.id}>{lineCell(q)}<td /><td /><td className="r"><span className="sub2">{q.status === 'posted' || q.status === 'released' ? amt(q) : ''}</span></td><td className="r"><span className="sub2">{q.status !== 'posted' && q.status !== 'released' ? amt(q) : ''}</span></td></tr>) : [])]; })}
+                    ...opened(k, ls, 5, (q) => <tr key={q.id}>{lineCell(q)}<td /><td /><td className="r"><span className="sub2">{q.status === 'posted' || q.status === 'released' ? amt(q) : ''}</span></td><td className="r"><span className="sub2">{q.status !== 'posted' && q.status !== 'released' ? amt(q) : ''}</span></td></tr>)]; })}
                   {otherRows.flatMap((x) => { const k = `o:${x.subject_id}`, ls = listed((q) => !q.school_name && q.subject_id === x.subject_id); return [<tr key={x.subject_id}><td>{x.subject_name}<span className="sub2"> {t('未注明学校科目')}</span>{more(k, ls.length)}</td><td className="code">—</td><td className="r">—</td><td className="r">{money(x.rest)}</td><td className="r">{money(x.commit)}</td></tr>,
-                    ...(shown.has(k) ? ls.map((q) => <tr key={q.id}>{lineCell(q)}<td /><td /><td className="r"><span className="sub2">{q.status === 'posted' || q.status === 'released' ? amt(q) : ''}</span></td><td className="r"><span className="sub2">{q.status !== 'posted' && q.status !== 'released' ? amt(q) : ''}</span></td></tr>) : [])]; })}
+                    ...opened(k, ls, 5, (q) => <tr key={q.id}>{lineCell(q)}<td /><td /><td className="r"><span className="sub2">{q.status === 'posted' || q.status === 'released' ? amt(q) : ''}</span></td><td className="r"><span className="sub2">{q.status !== 'posted' && q.status !== 'released' ? amt(q) : ''}</span></td></tr>)]; })}
                   <tr className="sum"><td>{t('合计')}</td><td /><td className="r">{schoolRows.reduce((tv, r) => tv + r.n, 0) || '—'}</td><td className="r">{money(c.actual)}</td><td className="r">{money(c.commit)}</td></tr>
                 </tbody>
               </table></div>
@@ -310,8 +319,8 @@ export function CardPage({ me, id, parts }: { me: Me; id: string; parts?: boolea
                           <td className="r"><span className="sub2">{rs.length > 0 ? money(rs.reduce((tv, r) => tv + num(r.amount), 0)) : '—'}</span></td><td /><td /><td />
                           {editable && <td className="r"><button className="sm ghost" onClick={() => setAct({ label: t('取消对应'), title: t('取消对应：{ledger_name}', { ledger_name: m.ledger_name }), fields: [], hint: t('取消后，学校科目「{ledger_name}」下已入账的支出不再记在「{subject_name}」下，改回按学校科目单列。', { ledger_name: m.ledger_name, subject_name: x.subject_name }), run: () => rpc('map_school_subject', { card_id: c.card_id, ledger: m.ledger_subject_id, subject: null }) })}>{t('取消对应')}</button></td>}</tr>); }) : []),
                       // 逐笔明细
-                      ...(shown.has(`c:${x.subject_id}`) ? ls.map((q) => <tr key={q.id}>{lineCell(q)}<td /><td /><td />
-                        <td className="r"><span className="sub2">{q.status === 'posted' || q.status === 'released' ? amt(q) : ''}</span></td><td className="r"><span className="sub2">{q.status !== 'posted' && q.status !== 'released' ? amt(q) : ''}</span></td><td /><td />{editable && <td />}</tr>) : []),
+                      ...opened(`c:${x.subject_id}`, ls, editable ? 9 : 8, (q) => <tr key={q.id}>{lineCell(q)}<td /><td /><td />
+                        <td className="r"><span className="sub2">{q.status === 'posted' || q.status === 'released' ? amt(q) : ''}</span></td><td className="r"><span className="sub2">{q.status !== 'posted' && q.status !== 'released' ? amt(q) : ''}</span></td><td /><td />{editable && <td />}</tr>),
                       ...(x.subject_code === 'school' ? [...sch].sort((a, b) => num(b.amount) - num(a.amount)).map((r) => (
                         <tr key={`${x.subject_id}-${r.school_name}`}><td style={{ paddingLeft: 24 }}><span className="sub2">{r.school_name} {tn('· {n} 笔', { n: r.n })}</span></td><td /><td /><td /><td className="r"><span className="sub2">{money(r.amount)}</span></td><td /><td /><td />{editable && <td />}</tr>)) : []),
                     ];
@@ -336,9 +345,9 @@ export function CardPage({ me, id, parts }: { me: Me; id: string; parts?: boolea
           <h3>{t('收入明细')} <span className="h3sub">{t('来自学校的明细账，合计即下达数')}</span></h3>
           <div className="scroll"><table>
             <thead><tr><th>{t('凭证日期')}</th><th>{t('凭证编号')}</th><th>{t('摘要')}</th><th>{t('学校科目')}</th><th className="r">{t('金额')}</th></tr></thead>
-            <tbody>{[...data.incomes].sort((a, b) => a.posted_on.localeCompare(b.posted_on)).map((r) => <tr key={r.id}><td>{day(r.posted_on)}</td><td className="code">{r.voucher_no ?? '—'}</td><td className="wrap">{r.title}</td><td>{r.school_name ?? '—'}</td><td className="r">{money(r.amount)}</td></tr>)}
+            <tbody>{incomeCut.list.map((r) => <tr key={r.id}><td>{day(r.posted_on)}</td><td className="code">{r.voucher_no ?? '—'}</td><td className="wrap">{r.title}</td><td>{r.school_name ?? '—'}</td><td className="r">{money(r.amount)}</td></tr>)}
               <tr className="sum"><td>{t('合计')}</td><td /><td /><td /><td className="r">{money(c.income)}</td></tr></tbody>
-          </table></div>
+          </table></div>{incomeCut.more}
         </section>
       )}
 
@@ -395,7 +404,7 @@ export function CardPage({ me, id, parts }: { me: Me; id: string; parts?: boolea
         <h3>{t('在途支出')}</h3>
         <p className="hint">{tn('已入账的历史支出可在 {0} 中按状态查看。', { 0: <a href="#/requests">{t('支出申请')}</a> })}</p>
         {open.length === 0 ? <Empty>{t('该经费卡暂无在途支出。')}</Empty>
-          : <RequestTable me={me} rows={open} subjectName={name} onChange={reload} />}
+          : <><RequestTable me={me} rows={openCut.list} subjectName={name} onChange={reload} />{openCut.more}</>}
       </section>
 
       {data.settle.length > 0 && (

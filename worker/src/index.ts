@@ -612,6 +612,9 @@ export const RPC: Record<string, [string, string][]> = {
   adjust_fixed: [['id', 'uuid'], ['amount', 'numeric'], ['note', 'text']],
   // 第 04 步核算表（0309）：各行放到项目·科目上（不挂卡）、推荐、驳回
   place_lines: [['year', 'int'], ['parts', 'jsonb']],
+  // 0759 多人同时改财务的同一项：只传改了的几格，同一格打开后被别人改过的不保存
+  finance_edit: [['what', 'text'], ['id', 'text'], ['to', 'jsonb'], ['was', 'jsonb'], ['note', 'text']],
+  place_edit: [['year', 'int'], ['parts', 'jsonb'], ['was', 'jsonb'], ['api', 'jsonb'], ['api_was', 'jsonb']],
   place_api_rows: [['year', 'int'], ['parts', 'jsonb']],
   suggest_placement: [['year', 'int']],
   reject_line: [['id', 'uuid'], ['note', 'text']],

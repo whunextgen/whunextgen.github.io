@@ -103,13 +103,15 @@
   --zz-bg: #f5f5f7;
   --zz-surface: #ffffff;
   --zz-label: #1d1d1f;
-  --zz-label-2: #636366;
+  --zz-label-2: #616164;
   --zz-label-3: #aeaeb2;
   --zz-sep: rgba(0, 0, 0, .09);
   --zz-sep-2: rgba(0, 0, 0, .16);
   --zz-fill: rgba(0, 0, 0, .055);
   --zz-fill-2: rgba(0, 0, 0, .09);
   --zz-sel: color-mix(in srgb, var(--brand) 13%, transparent);
+  /* 选中底上的朱红字：略深一点，对比度够 4.5 */
+  --zz-sel-ink: color-mix(in srgb, var(--brand) 82%, var(--zz-label));
   /* 玻璃：侧栏（大块）和控件（小块）两种 */
   --glass: rgba(244, 244, 247, .72);
   --glass-edge: rgba(255, 255, 255, .75);
@@ -283,9 +285,9 @@ main[data-shell-title] [data-legacy] .top:not(:has(.crumb)):not(.crumb + .top):n
   main [data-legacy] .wb-sec > .scroll { background: var(--zz-surface); border-radius: 12px; box-shadow: 0 0 0 1px var(--zz-sep); padding: 0 14px; }
   main [data-legacy] .wb-table thead th { border-bottom-width: 1px; border-color: var(--zz-sep); }
   main [data-legacy] .wb-table tbody tr:last-child td { border-bottom: 0; }
-  main [data-legacy] :is(button.sm, .btn.sm):not(.ghost, .danger, [aria-pressed]) { background: var(--zz-sel); border-color: transparent; color: var(--brand); }
+  main [data-legacy] :is(button.sm, .btn.sm):not(.ghost, .danger, [aria-pressed]) { background: var(--zz-sel); border-color: transparent; color: var(--zz-sel-ink); }
   main [data-legacy] :is(button.sm, .btn.sm):not(.ghost, .danger, [aria-pressed]):hover:not(:disabled) { background: color-mix(in srgb, var(--brand) 20%, transparent); color: var(--brand); }
-  main [data-legacy] .tabs button[aria-pressed="true"] { background: var(--zz-sel); border-color: transparent; color: var(--brand); }
+  main [data-legacy] .tabs button[aria-pressed="true"] { background: var(--zz-sel); border-color: transparent; color: var(--zz-sel-ink); }
   main [data-legacy] .b:is(.ok, .warn) { background: var(--zz-fill); color: var(--zz-label-2); }
   @media (max-width: 767px) {
     main [data-legacy] :is(button, .btn):not(td button, td .btn) { min-height: 44px; }
@@ -309,7 +311,7 @@ main .zz-stack .scroll[data-tight] td select { max-width: 11rem; }
   main .zz-stack table :is(tbody, tfoot):last-child > tr:last-child { border-bottom: 0; }
   main .zz-stack table tr > :is(td, th) { display: block; width: auto !important; min-width: 0 !important; max-width: 100%; padding: 0; border: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; position: static; font-size: var(--zz-small); color: var(--zz-label-2); }
   main .zz-stack table tr > :first-child { flex: 0 0 100%; font-size: var(--zz-body); color: var(--zz-label); }
-  main .zz-stack table tr > td[data-l]:not(:first-child)::before { content: attr(data-l) ' '; color: var(--zz-label-3); }
+  main .zz-stack table tr > td[data-l]:not(:first-child)::before { content: attr(data-l) ' '; color: var(--zz-label-2); }
   main .zz-stack table tr > [data-none] { display: none; }
   main .zz-stack table td :is(input:not([type=checkbox], [type=radio]), select, textarea) { max-width: 100%; }
 }

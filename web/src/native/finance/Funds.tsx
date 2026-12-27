@@ -10,6 +10,7 @@ import { go } from '../../bridge';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { Loading, Segmented } from '../kit';
 import { DataTable } from '../table';
+import { PAGE } from '../more';
 import { Blank, Btn, Facts, SectionHead, Stats } from '../split';
 import { Acts, Bar, ListGroup, ListRow, ObjTitle, PrimaryBtn, RunAct, Split, useFinBar, useFormPage, type FinAct } from './kit';
 
@@ -90,7 +91,7 @@ export function FinFunds({ me, arg = '', query = '' }: { me: Me; arg?: string; q
         ]} />
         <SectionHead note={cs.length}>{t('经费卡')}</SectionHead>
         {cs.length === 0 ? <Blank action={staff && on ? <Btn onClick={() => setAct(acts.openAct(cur))}>{t('开经费卡')}</Btn> : undefined}>{t('还没有开经费卡。')}</Blank>
-          : <DataTable label={t('经费卡')} rows={cs} id={(c) => c.card_id} href={(c) => `#/funds/cards/${c.card_id}`} initial={['year', 'desc']} cols={[
+          : <DataTable page={PAGE} label={t('经费卡')} rows={cs} id={(c) => c.card_id} href={(c) => `#/funds/cards/${c.card_id}`} initial={['year', 'desc']} cols={[
             { key: 'no', label: t('卡号'), main: true, cell: (c) => <>{c.card_no}{c.name !== cur.name && <span className="block text-small text-muted-foreground">{c.name}</span>}</>, sort: (c) => c.card_no },
             { key: 'year', label: t('年度'), cell: (c) => <>{c.year}{outOf(c) && ` · ${t('期限外')}`}</>, sort: (c) => c.year },
             { key: 'granted', label: t('下达数'), right: true, wide: true, cell: (c) => money(cardGranted(c)), sort: cardGranted },

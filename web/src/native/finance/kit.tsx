@@ -245,7 +245,7 @@ export function Timeline({ items, className }: { items: { label: ReactNode; at?:
       {items.map((x, i) => (
         <li key={i} className="flex items-center gap-3 text-sub">
           <span aria-hidden className={cn('size-2 shrink-0 rounded-full', x.state === 'done' && 'bg-[var(--zz-label-2)]', x.state === 'now' && 'bg-brand', x.state === 'todo' && 'border border-[var(--zz-label-3)]')} />
-          <span className={cn('min-w-0 flex-1', x.state === 'now' && 'font-semibold text-brand', x.state === 'todo' && 'text-[var(--zz-label-3)]')}>{x.label}</span>
+          <span className={cn('min-w-0 flex-1', x.state === 'now' && 'font-semibold text-brand', x.state === 'todo' && 'text-muted-foreground')}>{x.label}</span>
           {x.at != null && <span className="shrink-0 text-small text-muted-foreground tabular-nums">{x.at}</span>}
         </li>
       ))}

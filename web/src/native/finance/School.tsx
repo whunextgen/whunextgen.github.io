@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Loading, Segmented } from '../kit';
 import { StackTables } from '../stack';
 import { DataTable } from '../table';
+import { PAGE } from '../more';
 import { Blank, Btn } from '../split';
 import { ListRow, ObjTitle, PrimaryBtn, RowBtn, RunAct, Split, State, TableBar, useFinBar, type FinAct } from './kit';
 import { ReqTable, reqCols } from './Requests';
@@ -73,7 +74,7 @@ export function FinSchool({ me, arg, query = '' }: { me: Me; arg: string; query?
           {rows.length === 0 ? none(k === 'doing' ? t('暂无进行中的采购。') : k === 'ready' ? t('暂无待提交学校的采购。') : t('暂无已结束的采购。'), <Btn href="#/requests">{t('回到单据')}</Btn>)
             : <ReqTable label={sel.label} rows={rows} initial={['eta', 'asc']} cols={[cols[0], { key: 'path', label: t('路径'), cell: (r) => (r.path ? t(r.path) : ''), sort: (r) => r.path }, { key: 'stage', label: t('阶段'), right: true, cell: (r) => `${r.stage} / ${r.stages}`, sort: (r) => r.stage! / r.stages! },
               cardCol, cols.find((c) => c.key === 'amount')!, eta, { key: 'risk', label: t('提醒'), cell: risk, sort: (r) => day(r.eta_date) }]} />}</>; }
-      case 'balance': return recon.length === 0 ? none(t('暂无在用的经费卡。'), <Btn href="#/funds">{t('去项目')}</Btn>) : <DataTable label={sel.label} rows={recon} id={(c) => c.card_id} initial={['card', 'asc']} cols={[
+      case 'balance': return recon.length === 0 ? none(t('暂无在用的经费卡。'), <Btn href="#/funds">{t('去项目')}</Btn>) : <DataTable page={PAGE} label={sel.label} rows={recon} id={(c) => c.card_id} initial={['card', 'asc']} cols={[
         { key: 'card', label: t('经费卡'), main: true, cell: (c) => <a className="hover:underline" href={`#/funds/cards/${c.card_id}`}>{c.name}</a>, sort: (c) => c.card_no },
         { key: 'avail', label: t('本系统可用'), right: true, cell: (c) => money(c.avail), sort: (c) => num(c.avail) },
         { key: 'sch', label: t('学校可用'), right: true, cell: (c) => (c.school_available != null ? money(c.school_available) : '—'), sort: (c) => (c.school_available != null ? num(c.school_available) : null) },
@@ -84,13 +85,13 @@ export function FinSchool({ me, arg, query = '' }: { me: Me; arg: string; query?
       ]} phoneRow={(c) => { const d = gapOf(c); return <RowBtn title={c.name} sub={`${t('本系统可用')} ${money(c.avail)} · ${d == null ? t('未回写') : Math.abs(d) < 0.005 ? t('一致') : t('相差 {0}', { 0: money(d) })}`} label={finance ? t('回写') : undefined} onClick={() => setAct(bal(c))} />; }} />;
       case 'claim': { const all = f === 'all', rows = all ? data.events : open;
         return <>{seg([['open', t('未办 {0}', { 0: open.length })], ['all', t('全部 {0}', { 0: data.events.length })]], all ? 'all' : 'open')}
-          {rows.length === 0 ? none(all ? t('暂无学校侧记录。') : t('暂无未办的认领或核销。'), finance ? <Btn onClick={() => setAct(regAct)}>{t('登记')}</Btn> : undefined) : <DataTable label={sel.label} rows={rows} id={(e) => e.id} initial={['date', 'desc']} cols={[
+          {rows.length === 0 ? none(all ? t('暂无学校侧记录。') : t('暂无未办的认领或核销。'), finance ? <Btn onClick={() => setAct(regAct)}>{t('登记')}</Btn> : undefined) : <DataTable page={PAGE} label={sel.label} rows={rows} id={(e) => e.id} initial={['date', 'desc']} cols={[
             { key: 'todo', label: t('待办'), main: true, cell: (e) => e.todo ?? t(e.kind), sort: (e) => e.todo }, { key: 'kind', label: t('类型'), cell: (e) => t(e.kind), sort: (e) => e.kind },
             { key: 'card', label: t('经费卡'), wrap: true, cell: (e) => card.get(e.card_id ?? '')?.name ?? '—', sort: (e) => card.get(e.card_id ?? '')?.name }, { key: 'amount', label: t('金额'), right: true, cell: (e) => money(e.amount), sort: (e) => num(e.amount) },
             { key: 'date', label: t('日期'), right: true, cell: (e) => day(e.event_date), sort: (e) => day(e.event_date) },
             { key: 'do', label: '', right: true, cell: (e) => (e.done ? <State tone="done">{t('已办')}</State> : finance ? <Button size="sm" variant="secondary" onClick={() => setAct(finish(e))}>{t('标记已办')}</Button> : <State tone="wait">{t('未办')}</State>) },
           ]} phoneRow={(e) => <RowBtn title={e.todo ?? t(e.kind)} sub={`${t(e.kind)} · ${money(e.amount)} · ${day(e.event_date)}${e.done ? ` · ${t('已办')}` : ''}`} label={finance && !e.done ? t('标记已办') : undefined} onClick={() => setAct(finish(e))} />} />}</>; }
-      case 'log': return log.length === 0 ? none(t('暂无退单、废标或流标记录。')) : <DataTable label={sel.label} rows={log} id={(e) => e.id} initial={['at', 'desc']} href={(e) => `#/requests/${e.request_id}`} cols={[
+      case 'log': return log.length === 0 ? none(t('暂无退单、废标或流标记录。')) : <DataTable page={PAGE} label={sel.label} rows={log} id={(e) => e.id} initial={['at', 'desc']} href={(e) => `#/requests/${e.request_id}`} cols={[
         { key: 'title', label: t('事项'), main: true, cell: (e) => byReq.get(e.request_id)?.title ?? '—', sort: (e) => byReq.get(e.request_id)?.title }, { key: 'kind', label: t('类型'), cell: (e) => e.label, sort: (e) => e.label },
         { key: 'note', label: t('原因'), wrap: true, cell: (e) => e.note ?? '—' }, { key: 'amount', label: t('金额'), right: true, cell: (e) => { const r = byReq.get(e.request_id); return r ? money(r.amount) : '—'; }, sort: (e) => num(byReq.get(e.request_id)?.amount) },
         { key: 'at', label: t('日期'), right: true, cell: (e) => day(e.at), sort: (e) => e.at },

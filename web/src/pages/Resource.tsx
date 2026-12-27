@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { saveEdit, saveForm } from '../finedit';
+import { useCut } from '../native/more';
 import { rpc, secretGet, secretSet, useViews, type Allocation, type Me, type Project, type ProjectTag, type Req, type Resource, type ResourcePick, type ResourcePlan, type ResourceRequest, type ResourceStock, type YearCheck, type ResReqStatus,
   type SecretAccess, type SecretKind, type PeoplePick, type LinePick, type ApiQuarter, type UnitApiKey, type ResourceWaiting, type ExpenseDraft } from '../api';
 import { ActionDialog, Badge, Empty, Loading, can, DEVICE_OFF, Tile, day, money, num, today, type Field } from '../ui';
@@ -289,6 +291,7 @@ export function StockPage({ me }: { me: Me }) {
   const [past, setPast] = useState(false);
   const [off, setOff] = useState(false);
   const [yr, setYr] = useState(0);
+  const cut = useCut();
   if (!data) return <Loading error={error} />;
 
   const checkYears = [...new Set(data.checks.map((k) => k.year))].sort((a, b) => b - a);
@@ -298,7 +301,7 @@ export function StockPage({ me }: { me: Me }) {
     label: t('保存'), title: t('{year} 年末盘点：{resource_name}', { year: k.year, resource_name: k.resource_name }),
     hint: t('当前账面为 {0}。{1}实盘与账面不一致的须注明原因。', { 0: qty(k.book_now, k.unit), 1: k.kind === 'api' ? t('实盘填写服务商账户的实际余额。') : t('实盘填写实际清点数量。') }),
     fields: [{ name: 'actual', label: t('实盘{0}', { 0: k.unit ? t('（{unit}）', { unit: k.unit }) : '' }), type: 'number', value: k.actual != null ? String(num(k.actual)) : String(num(k.book_now)) }, { name: 'note', label: t('说明（有差异时必填）'), required: false, value: k.note ?? '' }],
-    run: (v) => rpc('save_year_check', { year: k.year, resource_id: k.resource_id, actual: v.actual, note: v.note || null }),
+    run: (v) => saveEdit('year_check', `${k.year}|${k.resource_id}`, { actual: k.actual != null ? String(num(k.actual)) : '', note: k.note }, v),
   });
   // 盘点差额挂到一笔支出申请（买了补上、或费用已列支），或记为报损
   const settleAct = (k: YearCheck): Act => ({
@@ -317,10 +320,10 @@ export function StockPage({ me }: { me: Me }) {
   const apis = data.resources.filter((r) => r.kind === 'api' && r.active), assets = data.resources.filter((r) => r.kind === 'asset' && r.active);
   const low = apis.filter((r) => r.total != null && num(r.total) > 0 && num(r.used) >= num(r.total) * 0.8).length
     + assets.filter((r) => r.total != null && num(r.total) - num(r.allocated) <= 0).length;
-  const info = (r: Resource | undefined, v: Record<string, string>, kind: string) => kind === 'api'
-    ? { provider: v.provider, model: v.model, currency: v.currency, ...(v.balance !== (r?.balance != null ? String(num(r.balance)) : '') ? { balance: v.balance } : {}) }
+  const info = (v: Record<string, string>, kind: string) => kind === 'api'
+    ? { provider: v.provider, model: v.model, currency: v.currency, ...(v.balance ? { balance: v.balance } : {}) }
     : { category: v.category, spec: v.spec, unit_price: v.unit_price, bundle: v.bundle, location: v.location };
-  const resAct = (r?: Resource): Act => { const kind = r?.kind ?? tab; return {
+  const resAct = (r?: Resource): Act => { const kind = r?.kind ?? tab; const a: Act = {
     label: r ? t('保存') : t('登记'), title: r ? t('修改：{name}', { name: r.name }) : t('登记{0}', { 0: KIND[kind] }),
     hint: kind === 'api' ? t('总配额填写该账号可分配的总量（例如 元/月）；余额为服务商账户的剩余金额，由红皇后每天回写，只有还没接上时才在这里填。密钥请勿填写于此，登记后在列表中单独保存。')
       : t('单件资产（一台设备）不填库存，同一时间仅可登记在一人名下；成批资产（同一型号多件、耗材）填写库存数量，按件申领。'),
@@ -337,9 +340,10 @@ export function StockPage({ me }: { me: Me }) {
         { name: 'bundle', label: t('随附配件（选填）'), required: false, value: r?.bundle ?? '' }, { name: 'location', label: t('存放地点（选填）'), required: false, value: r?.location ?? '' }] as Field[]),
       { name: 'note', label: t('备注（选填）'), required: false, value: r?.note ?? '' },
       ...(r ? [{ name: 'active', label: t('在用（取消勾选即停用，不可再申请和分配）'), type: 'check', value: String(r.active) } as Field] : [])],
-    run: async (v) => { const id = await rpc('save_resource', { id: r?.id ?? null, kind, name: v.name, ref: v.ref, total: v.total, unit: v.unit, note: v.note, active: r ? v.active === 'true' : true });
-      await rpc('set_resource_info', { id: r?.id ?? id, info: info(r, v, kind) }); },
-  }; };
+    run: async (v) => { if (r) return saveForm('resource', r.id, a.fields, v);
+      const id = await rpc('save_resource', { id: null, kind, name: v.name, ref: v.ref, total: v.total, unit: v.unit, note: v.note, active: true });
+      return rpc('set_resource_info', { id, info: info(v, kind) }); },
+  }; return a; };
   const giveAct = (r: Resource): Act => ({
     label: t('分配'), title: t('直接分配：{name}', { name: r.name }),
     hint: (r.kind === 'asset' ? t('不经申请直接登记使用人，用于补记和续期。公共设备线下的人才能领。') : t('不经申请直接记入指定人员名下，用于补记和续期。'))
@@ -366,20 +370,22 @@ export function StockPage({ me }: { me: Me }) {
   const useAct = (a: Allocation): Act => a.kind === 'api' ? {
     label: t('回写'), title: t('回写用量：{user_name} · {resource_name}', { user_name: a.user_name, resource_name: a.resource_name }), hint: t('按服务商账单填写截至指定日期的累计用量。额度 {0}。', { 0: qty(a.quota, a.unit) }),
     fields: [{ name: 'used', label: t('已用{0}', { 0: a.unit ? t('（{unit}）', { unit: a.unit }) : '' }), type: 'number', value: a.used != null ? String(num(a.used)) : '' }, { name: 'used_on', label: t('截至'), type: 'date', value: today() }],
-    run: (v) => rpc('set_allocation_info', { id: a.id, used: v.used, used_on: v.used_on, asset_no: null, location: null }),
+    run: (v) => saveEdit('allocation', a.id, { used: a.used != null ? String(num(a.used)) : '', used_on: a.used_on ? day(a.used_on) : '' }, v, { along: ['used_on'] }),
   } : {
     label: t('保存'), title: t('编号和存放：{user_name} · {resource_name}', { user_name: a.user_name, resource_name: a.resource_name }),
     fields: [{ name: 'asset_no', label: t('资产编号'), required: false, value: a.asset_no ?? '' }, { name: 'location', label: t('存放地点'), required: false, value: a.location ?? '' }],
-    run: (v) => rpc('set_allocation_info', { id: a.id, used: null, used_on: null, asset_no: v.asset_no, location: v.location }),
+    run: (v) => saveEdit('allocation', a.id, { asset_no: a.asset_no, location: a.location }, v),
   };
   const quotaAct = (a: Allocation): Act => ({
     label: t('保存'), title: t('调整额度：{user_name} · {resource_name}', { user_name: a.user_name, resource_name: a.resource_name }),
     hint: t('当前额度 {0}，已用 {1}。新额度不能低于已回写的已用量；账号设了总配额的，所有在用额度合计不能超过总配额。按资源申请分发的额度只能调减。已发放密钥的，调整后请同步在服务商处改额度。', { 0: qty(a.quota, a.unit), 1: a.used != null ? qty(a.used, a.unit) : t('未回写') }),
     fields: [{ name: 'quota', label: t('新额度{0}', { 0: a.unit ? t('（{unit}）', { unit: a.unit }) : '' }), type: 'number', value: a.quota != null ? String(num(a.quota)) : '' }],
-    run: (v) => rpc('set_allocation_quota', { id: a.id, quota: v.quota }),
+    run: (v) => saveEdit('allocation', a.id, { quota: a.quota != null ? String(num(a.quota)) : '' }, v),
   });
   const reqTitle = new Map(data.reqs.map((q) => [q.id, q.title]));
   const stock = data.stock.filter((s) => s.kind === tab).sort((a, b) => b.received_on.localeCompare(a.received_on));
+  // 长的先列 30 条
+  const resCut = cut(list, '资源'), allocCut = cut(allocs, '台账'), checkCut = cut(checks, '盘点'), stockCut = cut(stock, '入库'), accessCut = cut([...data.access].sort((a, b) => b.at.localeCompare(a.at)), '取用');
 
   return (
     <>
@@ -398,11 +404,11 @@ export function StockPage({ me }: { me: Me }) {
       <section className="card wide">
         <h3>{tab === 'api' ? t('接口账号') : t('资产与库存')}</h3>
         {list.length === 0 ? <Empty>{tn('暂无已登记的{0}。', { 0: KIND[tab] })}</Empty> : (
-          <div className="scroll"><table>
+          <><div className="scroll"><table>
             {tab === 'api'
               ? <thead><tr><th>{t('名称')}</th><th>{t('账号')}</th><th className="r">{t('总配额')}</th><th className="r">{t('已分配')}</th><th className="r">{t('已用')}</th><th className="r">{t('服务商余额')}</th><th className="r">{t('在途需求')}</th><th>{t('密钥')}</th><th /></tr></thead>
               : <thead><tr><th>{t('名称')}</th><th>{t('编号')}</th><th className="r">{t('库存')}</th><th className="r">{t('已发出')}</th><th className="r">{t('剩余')}</th><th className="r">{t('单价')}</th><th>{t('存放')}</th><th className="r">{t('在途需求')}</th><th /></tr></thead>}
-            <tbody>{list.map((r) => { const left = r.total == null ? null : num(r.total) - num(r.allocated); return (
+            <tbody>{resCut.list.map((r) => { const left = r.total == null ? null : num(r.total) - num(r.allocated); return (
               <tr key={r.id}><td><a href={`#/res/${r.id}`}>{r.name}</a>{!r.active && <> <Badge>{t('已停用')}</Badge></>}{spec(r) && <div className="sub2">{spec(r)}</div>}{r.note && <div className="sub2">{r.note}</div>}</td>
                 <td className="code">{r.ref ?? '—'}</td>
                 {tab === 'api' ? <>
@@ -420,7 +426,7 @@ export function StockPage({ me }: { me: Me }) {
                   {r.active && (r.kind === 'api' || r.total != null) && <button className="sm ghost" onClick={() => setAct(stockAct(r))}>{r.kind === 'api' ? t('充值') : t('入库')}</button>}
                   {r.kind === 'api' && keyMgr && <button className="sm ghost" onClick={() => setAct(keyAct('resource', r.id, r.name, r.has_secret))}>{r.has_secret ? t('更换密钥') : t('保存密钥')}</button>}
                   <button className="sm ghost" onClick={() => setAct(resAct(r))}>{t('修改')}</button></div></td></tr>); })}</tbody>
-          </table></div>
+          </table></div>{resCut.more}</>
         )}
       </section>
 
@@ -432,10 +438,10 @@ export function StockPage({ me }: { me: Me }) {
           {tab === 'asset' && offline.length > 0 && <button className="sm" aria-pressed={onlyOff} onClick={() => setOff(true)}>{t('使用人已不在线下')} {offline.length}</button>}
         </div>
         {allocs.length === 0 ? <Empty>{t('暂无记录。')}</Empty> : (
-          <div className="scroll"><table>
+          <><div className="scroll"><table>
             <thead><tr><th>{tab === 'api' ? t('接口') : t('资产')}</th><th>{t('使用人')}</th><th className="r">{tab === 'api' ? t('额度') : t('数量')}</th>{tab === 'api' ? <><th className="r">{t('已用')}</th><th className="r">{t('剩余')}</th></> : <><th>{t('编号')}</th><th>{t('存放')}</th></>}
               <th>{t('起始')}</th><th>{t('到期')}</th>{tab === 'api' && <th>{t('密钥')}</th>}<th>{t('状态')}</th><th /></tr></thead>
-            <tbody>{allocs.map((a) => { const rest = a.quota != null && a.used != null ? num(a.quota) - num(a.used) : null; return (
+            <tbody>{allocCut.list.map((a) => { const rest = a.quota != null && a.used != null ? num(a.quota) - num(a.used) : null; return (
               <tr key={a.id}><td>{a.resource_name}{a.note && <div className="sub2">{a.note}</div>}</td><td>{a.user_name}{a.device_off && <div className="sub2">{a.device_off === 'blank' ? t('参与方式没填') : DEVICE_OFF[a.device_off]}</div>}{a.request_id && <div className="sub2">{t('经申请')}</div>}</td><td className="r">{qty(a.quota, a.unit)}</td>
                 {tab === 'api' ? <><td className="r">{a.used == null ? t('未回写') : qty(a.used, a.unit)}{a.used_on && <div className="sub2">{t('截至')} {day(a.used_on)}</div>}</td>
                   <td className={`r ${rest != null && rest <= num(a.quota) * 0.1 ? 'neg' : ''}`}>{rest == null ? '—' : qty(rest, a.unit)}</td></>
@@ -450,12 +456,12 @@ export function StockPage({ me }: { me: Me }) {
                   <button className={`sm ghost ${tab === 'api' ? 'danger' : ''}`} onClick={() => setAct({ label: tab === 'api' ? t('收回') : t('登记归还'), title: tab === 'api' ? t('收回：{user_name} · {resource_name}', { user_name: a.user_name, resource_name: a.resource_name }) : t('登记归还：{user_name} · {resource_name}', { user_name: a.user_name, resource_name: a.resource_name }), danger: tab === 'api',
                     hint: tab === 'api' ? t('使用权至收回日终止{0}', { 0: t('，发放给该持有人的密钥同时从中台删除。服务商侧的密钥须另行停用或轮换。') }) : t('使用权到归还日为止，成批设备的库存相应加回。'),
                     fields: [{ name: 'returned_on', label: tab === 'api' ? t('收回日') : t('归还日'), type: 'date', value: today() }], run: (v) => rpc('return_allocation', { id: a.id, returned_on: v.returned_on }) })}>{tab === 'api' ? t('收回') : t('登记归还')}</button></>}</div></td></tr>); })}</tbody>
-          </table></div>
+          </table></div>{allocCut.more}</>
         )}
       </section>
 
       {tab === 'api' && (() => { const aq = data.aq[0];
-        const ukeys = [...data.ukeys].sort((a, b) => Number(!!b.rotate_since) - Number(!!a.rotate_since) || Number(a.has_key) - Number(b.has_key) || a.project_code.localeCompare(b.project_code));
+        const ukeys = [...data.ukeys].sort((a, b) => Number(!!b.rotate_since) - Number(!!a.rotate_since) || Number(a.has_key) - Number(b.has_key) || a.project_code.localeCompare(b.project_code)); const ukeyCut = cut(ukeys, 'key');
         return (
         <section className="card wide">
           <h3>{t('研究单元 API key')} <span className="h3sub">{t('研究单元用名义币换的 API 额度，一个研究单元一个 key，名单内共用')}</span></h3>
@@ -470,30 +476,30 @@ export function StockPage({ me }: { me: Me }) {
             : <Empty>{t('本季度的兑换总额和比例尚未公布，研究单元暂不能换 API 额度。')}</Empty>}
           {ukeys.some((u) => !u.has_key) && <div className="msg warn" role="status">{ukeys.filter((u) => !u.has_key).length} {t('个研究单元已换额度、尚未发放 key，名单内成员暂时取不到：请在服务商处开 key 并加上额度，再点「发放 key」。')}</div>}
           {ukeys.length === 0 ? <Empty>{t('还没有研究单元换 API 额度。')}</Empty> : (
-            <div className="scroll"><table>
+            <><div className="scroll"><table>
               <thead><tr><th>{t('研究单元')}</th><th>{t('负责人')}</th><th className="r">{t('换得的额度')}</th><th>{t('最近一次换')}</th><th>key</th><th /></tr></thead>
-              <tbody>{ukeys.map((u) => (
+              <tbody>{ukeyCut.list.map((u) => (
                 <tr key={u.project_id}><td>{u.project_code} {u.project_name}</td><td>{u.owner_name ?? '—'}</td><td className="r">{money(u.api_quota)} {u.api_unit ?? ''}</td><td>{u.last_bought_at ? day(u.last_bought_at) : '—'}</td>
                   <td>{u.has_key ? <span className="code">{u.key_hint ?? t('已保存')}</span> : <Badge tone="warn">{t('未发放')}</Badge>}
                     {u.rotate_since && <div><Badge tone="bad">{t('待换 key')}</Badge><span className="sub2">{u.rotate_who} {t('已移出名单')}</span></div>}</td>
                   <td><div className="acts">{u.has_key && u.can_get && <button className="sm ghost" onClick={() => setKey({ kind: 'unit', id: u.project_id, name: `${u.project_code} ${u.project_name}` })}>{t('查看')}</button>}
                     {keyMgr && <button className="sm ghost" onClick={() => setAct(keyAct('unit', u.project_id, `${u.project_code} ${u.project_name}`, u.has_key))}>{u.has_key ? t('更换 key') : t('发放 key')}</button>}</div></td></tr>
               ))}</tbody>
-            </table></div>
+            </table></div>{ukeyCut.more}</>
           )}
         </section>); })()}
 
       <section className="card">
         <h3>{tab === 'api' ? t('充值记录') : t('入库记录')}</h3>
         {stock.length === 0 ? <Empty>{tn('暂无{0}记录。', { 0: tab === 'api' ? t('充值') : t('入库') })}</Empty> : (
-          <div className="scroll"><table>
+          <><div className="scroll"><table>
             <thead><tr><th>{t('日期')}</th><th>{t('资源')}</th><th className="r">{t('数量')}</th><th className="r">{tab === 'api' ? t('实付') : t('单价')}</th><th>{tab === 'api' ? t('出资研究单元') : t('出资课题 · 在用研究单元')}</th><th>{t('对应支出申请')}</th><th>{t('供应商')}</th><th>{t('备注')}</th><th>{t('经办')}</th></tr></thead>
-            <tbody>{stock.map((s) => (
+            <tbody>{stockCut.list.map((s) => (
               <tr key={s.id}><td>{day(s.received_on)}</td><td>{s.resource_name}</td><td className="r">{qty(s.qty, s.unit)}</td><td className="r">{s.unit_price != null ? money(s.unit_price) : '—'}</td>
                 <td className="wrap">{s.project_name ?? '—'}{s.unit_id && <div className="sub2" data-stock-unit={s.unit_id}>{t('在用：{0} {1}', { 0: s.unit_code ?? '', 1: s.unit_name ?? '' })}</div>}{s.line_purpose && <div className="sub2">{s.line_purpose}</div>}</td>
                 <td className="wrap">{s.expense_request_id ? reqTitle.get(s.expense_request_id) ?? t('已关联') : '—'}</td><td>{s.supplier ?? '—'}</td><td className="wrap">{s.note ?? '—'}</td><td>{s.created_by_name ?? '—'}</td></tr>
             ))}</tbody>
-          </table></div>
+          </table></div>{stockCut.more}</>
         )}
       </section>
 
@@ -503,9 +509,9 @@ export function StockPage({ me }: { me: Me }) {
           <p className="hint">{tn('年度决算前须核对账面与实际：{0}。购置的设备都归中心，不分研究单元，统一在此盘点。实盘与账面不一致的须注明原因；年度决算后盘点结果不可修改。', { 0: tab === 'api' ? t('接口核对服务商账户的实际余额') : t('设备和库存核对实际清点数量') })}</p>
           {checkYears.length > 1 && <div className="tabs" style={{ marginBottom: 12 }}>{checkYears.map((n) => <button key={n} className="sm" aria-pressed={n === checkYear} onClick={() => setYr(n)}>{n}</button>)}</div>}
           {checks.length === 0 ? <Empty>{tn('暂无需盘点的{0}。', { 0: KIND[tab] })}</Empty> : (
-            <div className="scroll"><table>
+            <><div className="scroll"><table>
               <thead><tr><th>{tab === 'api' ? t('接口') : t('资产')}</th><th className="r">{t('账面')}</th><th className="r">{t('实盘')}</th><th className="r">{t('差异')}</th><th>{t('说明')}</th><th>{t('盘点')}</th><th /></tr></thead>
-              <tbody>{checks.map((k) => (
+              <tbody>{checkCut.list.map((k) => (
                 <tr key={k.resource_id}><td>{k.resource_name}</td><td className="r">{qty(k.book ?? k.book_now, k.unit)}</td><td className="r">{k.actual != null ? qty(k.actual, k.unit) : '—'}</td>
                   <td className={`r ${num(k.diff) !== 0 ? 'neg' : ''}`}>{k.actual == null ? '—' : num(k.diff) === 0 ? t('一致') : qty(k.diff, k.unit)}</td>
                   <td className="wrap">{k.note ?? '—'}</td><td>{k.checked_at ? <>{k.checked_by_name ?? ''}<span className="sub2">{day(k.checked_at)}</span></> : <Badge tone="warn">{t('尚未盘点')}</Badge>}</td>
@@ -513,21 +519,21 @@ export function StockPage({ me }: { me: Me }) {
                     {resMgr && k.diff != null && num(k.diff) !== 0 && (k.writeoff || k.expense_request_id ? <span className="sub2">{k.writeoff ? t('已报损') : t('已挂支出')}</span>
                       : <button className="sm ghost" onClick={() => setAct(settleAct(k))}>{t('差额去向')}</button>)}</div></td></tr>
               ))}</tbody>
-            </table></div>
+            </table></div>{checkCut.more}</>
           )}
         </section>
       )}
 
       {tab === 'api' && (
         <section className="card">
-          <h3>{t('密钥取用记录')} <span className="h3sub">{tn('最近 {0} 次', { 0: Math.min(50, data.access.length) })}</span></h3>
+          <h3>{t('密钥取用记录')} <span className="h3sub">{data.access.length} {t('次')}</span></h3>
           {data.access.length === 0 ? <Empty>{t('暂无密钥取用记录。')}</Empty> : (
-            <div className="scroll"><table>
+            <><div className="scroll"><table>
               <thead><tr><th>{t('时间')}</th><th>{t('取用人')}</th><th>{t('接口')}</th><th>{t('密钥归属')}</th></tr></thead>
-              <tbody>{[...data.access].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 50).map((s) => (
+              <tbody>{accessCut.list.map((s) => (
                 <tr key={s.id}><td>{s.at.slice(0, 16).replace('T', ' ')}</td><td>{s.user_name}</td><td>{s.resource_name}</td><td>{s.owner_kind === 'resource' ? t('账号共用') : s.owner_kind === 'unit' ? t('研究单元 {0}', { 0: s.holder_name ?? '' }) : s.holder_name ?? '—'}</td></tr>
               ))}</tbody>
-            </table></div>
+            </table></div>{accessCut.more}</>
           )}
         </section>
       )}

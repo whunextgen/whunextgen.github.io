@@ -9,6 +9,7 @@ import { go } from '../../bridge';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { Loading, Segmented } from '../kit';
 import { DataTable } from '../table';
+import { PAGE } from '../more';
 import { Blank, Btn, Facts } from '../split';
 import { Acts, ObjTitle, PrimaryBtn, RunAct, State, TableBar, Timeline, pickCls, useFinBar, useKeep, type FinAct, type Tone } from '../finance/kit';
 
@@ -99,7 +100,7 @@ export function NativePetty({ me, only, query = '' }: { me: Me; only?: string; q
         {pool.length > 0 && <select className={pickCls} aria-label={t('按状态筛选')} value={st} onChange={(e) => setSt(e.target.value)}><option value="">{t('全部状态')}</option>{[...new Set(pool.map((x) => PETTY[x.status]))].map((x) => <option key={x}>{x}</option>)}</select>}
       </TableBar>
       {shown.length === 0 && pool.length > 0 ? <Blank action={<Btn onClick={() => { setKw(''); setSt(''); }}>{t('清除筛选')}</Btn>}>{t('没有符合条件的备用金。')}</Blank> : shown.length === 0 ? <Blank action={<Btn onClick={() => setAct(saveAct())}>{t('申请备用金')}</Btn>}>{all ? t('暂无备用金申请。') : t('暂无在途备用金。')}</Blank> : <>
-        <DataTable label={t('备用金')} rows={shown} id={(x) => x.id} href={(x) => `#/requests/petty/${x.id}`} initial={['date', 'desc']} cols={[
+        <DataTable page={PAGE} label={t('备用金')} rows={shown} id={(x) => x.id} href={(x) => `#/requests/petty/${x.id}`} initial={['date', 'desc']} cols={[
           { key: 'purpose', label: t('用途'), main: true, cell: (x) => x.purpose, sort: (x) => x.purpose }, { key: 'who', label: t('申请人'), cell: (x) => x.requester_name, sort: (x) => x.requester_name },
           { key: 'line', label: t('预算行'), wrap: true, wide: true, cell: (x) => [x.project_code, x.line_purpose].filter(Boolean).join(' · '), sort: (x) => x.project_code },
           { key: 'amount', label: t('领用'), right: true, cell: (x) => <span className="text-foreground">{money(x.amount)}</span>, sort: (x) => num(x.amount) },
