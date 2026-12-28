@@ -40,25 +40,28 @@ await ev('seminar', cog, 5, [M, HR], [M]); await ev('seminar', cog, 5, []); awai
 await q('insert into lecture_question(event_id,user_id,body,recorded_by) values($1,$2,$3,$4)', [L1, M.id, '虚构的问题', D.id]);
 await q('delete from audit_log where actor in ($1,$2)', [M.id, LEAD.id]);
 for (const k of [3, 3, 9, 70]) await q("insert into audit_log(at,actor,action,entity) values(($1||' 12:00+08')::timestamptz,$2,'INSERT','x')", [day(k), M.id]);
+await q('delete from presence_day'); for (const [m, k] of [[M, 2], [M, 4], [HR, 20]]) await q('insert into presence_day(user_id,day) values($1,$2)', [m.id, day(k)]);
+await q('insert into live_presence(event_id,user_id) values($1,$2),($1,$3)', [L1, M.id, LEAD.id]);
 
 // ---------- 工具 ----------
 const list = (await post(HR.tk, 'tools/list')).result.tools, tool = list.find((x) => x.name === 'person_activity');
-ok(tool?.description.includes('只读')); ok(tool.description.includes('不记录登录')); ok(W.MCP_READ_TOOLS.has('person_activity'));
+ok(tool?.description.includes('只读')); ok(tool.description.includes('查不到')); ok(W.MCP_READ_TOOLS.has('person_activity'));
 const r = await good(HR.tk, 'person_activity', { person: M.pid });
 eq([r.scope, r.name, r.from, r.to], ['all', M.name, day(60), t0], '默认从加入那天算');
 eq(r.lecture, { held: 2, came: 1 }, '加入以前的讲座不算');
 eq(r.seminar.map((s) => [s.code, s.held, s.came]), [[cog, 2, 1], [fin, 1, 0]], '没人签到的场次不算，同一天重复建的只算一场');
 eq(r.came.map((c) => [c.on, c.kind_label, c.backfilled]), [[day(5), '研讨会', true], [day(10), '讲座', false]]);
 eq(r.questions, [{ on: day(10), body: '虚构的问题' }]);
-eq(r.used, { last_on: day(3), days: 2, actions: 3 });
+eq(r.opened, { last_on: day(2), days: 2, since: day(20) }, '打开的日子，写明从哪天起有记录'); eq(r.page_only, [], '签到了的不算只开过页面');
+eq(r.acted, { last_on: day(3), days: 2, actions: 3 });
 eq((await good(HR.tk, 'person_activity', { person: M.pid, from: day(85) })).lecture, { held: 3, came: 2 }, '可以指定更早的起始日');
 eq((await good(HR.tk, 'person_activity', { person: M.id })).person_id, M.pid, '账号编号也认');
-eq((await good(D.tk, 'person_activity', { person: M.pid })).used, r.used);
-const none = await good(HR.tk, 'person_activity', { person: LEAD.pid }); eq(none.used.last_on, null); ok(none.note.includes('不等于没打开过'));
+eq((await good(D.tk, 'person_activity', { person: M.pid })).acted, r.acted);
+const none = await good(HR.tk, 'person_activity', { person: LEAD.pid }); eq([none.acted.last_on, none.opened.last_on, none.opened.since], [null, null, day(20)]); eq(none.page_only.map((x) => x.on), [day(10)]); ok(none.note.includes('不等于没打开过'));
 
 // ---------- 权限 ----------
 const mine = await good(M.tk, 'person_activity'); eq([mine.scope, mine.name, mine.lecture.came], ['self', M.name, 1]);
-const other = await good(M.tk, 'person_activity', { person: HR.pid }); eq(other.scope, 'none'); ok(!JSON.stringify(other).includes(HR.name)); ok(!('used' in other));
+const other = await good(M.tk, 'person_activity', { person: HR.pid }); eq(other.scope, 'none'); ok(!JSON.stringify(other).includes(HR.name)); ok(!('opened' in other));
 ok(!(await mcp(RO, 'person_activity', { person: M.pid })).error, '只读令牌可用');
 await refused(/YYYY-MM-DD/, HR.tk, 'person_activity', { person: M.pid, from: '昨天' });
 await refused(/不能在今天以后/, HR.tk, 'person_activity', { person: M.pid, from: '2099-01-01' });
