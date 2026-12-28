@@ -2404,18 +2404,22 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await db.exec(`set role app_api`);
   const D2 = '2033-05-01', own = un.owner_id;
   await as(out, D2);
-  await raises('成员不能开启轮次', /需要权限/, `select open_arr_cycle('2033 年 5 月')`);
+  await raises('成员不能开启轮次', /需要权限/, `select open_arr_cycle('2033 年 5 月', '2033-05-20', '2033-05-15')`);
   await raises('成员不能登记担保资格', /需要权限/, `select save_arr_sponsor($1, true, 2)`, [U.mem2]);
   await as(own, D2);
   await raises('没有轮次时不能申请', /尚未开启 ARR 轮次/, `select ask_arr($1, $2)`, [un.id, U.mem2]);
   await as(U.fin, D2);
-  await q(`select open_arr_cycle('2033 年 5 月')`);
-  await raises('轮次不能重名', /已有名为/, `select open_arr_cycle('2033 年 5 月')`);
-  await raises('名额有上下限', /0 到 20 之间/, `select save_arr_sponsor($1, true, 21)`, [U.mem2]);
+  await q(`select open_arr_cycle('2033 年 5 月', '2033-05-20', '2033-05-15')`);
+  await raises('轮次不能重名', /已有名为/, `select open_arr_cycle('2033 年 5 月', '2033-05-20', '2033-05-15')`);
+  await raises('名额有上下限', /0 到 2 之间/, `select save_arr_sponsor($1, true, 3)`, [U.mem2]);
   await q(`select save_arr_sponsor($1, true, 1, '合格')`, [U.mem2]);
   await q(`select save_arr_sponsor($1, false, 2, '不合格的备注')`, [out]);
   ok((await q(`select note from api.arr_sponsor where note is not null`)).length === 2, '人事岗看得到备注和不合格人员');
   await as(own, D2);
+  await raises('没有通过登记的不能请担保人（0770）', /还没有通过的投稿登记/, `select ask_arr($1, $2)`, [un.id, U.mem2]);
+  // 先登记、由中心负责人通过（0770）
+  const pass = async (unit) => { await as(own, D2); const r = await val(`select register_arr(null, $1, null, '虚构稿件', 'NLP Applications', '[{"name":"虚构作者"}]', null, false) v`, [unit]); await as(U.dir, D2); await q(`select decide_arr($1, 'approve')`, [r]); await as(own, D2); };
+  await pass(un.id); if (un2) await pass(un2.id);
   await raises('没有资格的人不能被请', /不具备 ARR 担保资格/, `select ask_arr($1, $2)`, [un.id, U.fin]);
   const sp = await q(`select user_name, remaining, note from api.arr_sponsor`);
   ok(sp.length === 1 && sp[0].remaining === 1 && sp[0].note === null, '研究单元负责人只看得到合格的担保人和余量，看不到备注', JSON.stringify(sp));
@@ -2464,7 +2468,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   ok((await one(`select remaining, used from api.arr_sponsor`)).remaining === 1, '撤回后名额退回');
   // 新一轮：余量按名额重新起算，上一轮未答复的申请结束
   await as(own, D2); const c4 = await val(`select ask_arr($1, $2) v`, [un.id, U.mem2]);
-  await as(U.fin, D2); await q(`select save_arr_sponsor($1, true, 1, null, 1)`, [U.mem2]); await q(`select open_arr_cycle('2033 年 7 月')`);
+  await as(U.fin, D2); await q(`select save_arr_sponsor($1, true, 1, null, 1)`, [U.mem2]); await q(`select open_arr_cycle('2033 年 7 月', '2033-07-20', '2033-07-15')`);
   ok((await one(`select remaining, offline_used from api.arr_sponsor where user_id = $1`, [U.mem2])).remaining === 1 && (await q(`select 1 from api.arr_cycle where current`)).length === 1, '开启新一轮后余量重新起算，上一轮的线下已占不再计入');
   ok((await one(`select status from api.arr_claim where id = $1`, [c4])).status === 'expired', '开启新一轮后上一轮未答复的申请结束');
   await as(U.mem2, D2);
@@ -2475,7 +2479,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await db.exec(`set role app_api`);
   await as(U.fin, D2);
   await q(`select save_arr_sponsor($1, false, 1)`, [U.mem2]);
-  await as(own, D2);
+  await pass(un.id);
   await raises('取消资格后不能被请', /不具备 ARR 担保资格/, `select ask_arr($1, $2)`, [un.id, U.mem2]);
   // 请本人担保的直接生效
   await as(U.fin, D2); await q(`select save_arr_sponsor($1, true, 1)`, [own]);
