@@ -87,7 +87,7 @@ assert.equal(movedRoute('/s-topic'), '/s-finance'); n++;
 for (const r of ['/research', '/s-finance', '/apply', `/unit/${ID}`, `/topic/${ID}`, '/']) { assert.equal(movedRoute(r), null); n++; }
 assert.equal(movedRoute('/biweekly'), '/unit/mine/biweekly'); n++;                               // 第 4 步：双周表在研究单元主页登
 assert.equal(movedRoute(`/project/${ID}`), `/topic/${ID}`); n++;                                  // 第 3 步：课题页改到 #/topic，研究单元再由课题页转去 #/unit
-assert.ok(/location\.replace\(`#\$\{moved\}`\)/.test(main), '旧地址用 location.replace 换，不留历史'); n++;
+assert.ok(/navTo\(`#\$\{moved\}`, true\)/.test(main), '旧地址用 location.replace 换，不留历史'); n++;
 const nav = readFileSync('web/src/nav.ts', 'utf8');   // 边栏各组定义在 nav.ts（第二轮整理）
 for (const [label, home] of [['研究', '/s-research'], ['财务', '/s-finance']]) { assert.ok(nav.includes(`label: t('${label}'), home: '${home}'`), `导航「${label}」组标题进 ${home}`); n++; }
 // 第 5 步：备用金、报销咨询并进「支出」，群通知记录并进「任务」，成了栏（nav.ts ITEM_TABS，见 test/merge-rest.test.mjs）

@@ -46,7 +46,7 @@ export function UnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab: strin
   if (!data) return <Loading error={error} />;
   const r = data.units[0];
   if (!r) return <><div className="top"><h2>{t('研究单元')}</h2></div><Empty>{t('研究单元不存在或无权查看。')}<a href="#/research">{t('返回研究目录')}</a></Empty></>;
-  if (r.layer !== 'paper') { location.replace(topicHref(r.id)); return <Loading />; }
+  if (r.layer !== 'paper') { navTo(topicHref(r.id), true); return <Loading />; }
   // 切换标签只换地址不重载整页，复制下来的链接直接到这一栏
   const go = (k: UnitTab) => { setTab(k); navTo(unitHref(r.id, k), true); };
 

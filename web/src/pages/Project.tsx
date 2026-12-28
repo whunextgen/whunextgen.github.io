@@ -1,3 +1,4 @@
+import { go as navTo } from '../bridge';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ObjHead, Stages, Track, execSegs } from '../tree';
 import { unitStage } from './Apply';
@@ -63,7 +64,7 @@ export function TopicPage({ me, id: idArg, tab: tabArg, start }: { me: Me; id: s
   const target = !data ? null : found?.layer === 'paper' ? unitHref(found.id, UNIT_TAB[tabArg])
     : mineList?.length === 1 ? topicHref(mineList[0].id, tabArg, start)
     : mineList?.length === 0 ? (staff ? yearHref(start, '') : '#/s-finance') : null;
-  useEffect(() => { if (target) location.replace(target); }, [target]);
+  useEffect(() => { if (target) navTo(target, true); }, [target]);
   if (!data || target) return <Loading error={error} />;
   if (mineList) return <MineTopics rows={mineList} tab={tabArg} year={start} />;
   const r = found;

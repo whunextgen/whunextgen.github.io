@@ -1,3 +1,4 @@
+import { go as navTo } from '../bridge';
 import { useState } from 'react';
 import { saveEdit, saveForm } from '../finedit';
 import { Track, execSegs, type Seg } from '../tree';
@@ -154,7 +155,7 @@ export function Funds({ me, only }: { me: Me; only?: string }) {
           {staff && p.status === 'active' && (
             <div className="actions" style={{ justifyContent: 'flex-start' }}>
               <button className="sm ghost" onClick={() => setAct(projectAct(p))}>{t('修改')}</button>
-              {cs.length === 0 && <button className="sm ghost" onClick={() => setAct({ ...delProjectAct(p), run: () => delProjectAct(p).run({}).then(() => { location.hash = '#/funds'; }) })}>{t('删除')}</button>}
+              {cs.length === 0 && <button className="sm ghost" onClick={() => setAct({ ...delProjectAct(p), run: () => delProjectAct(p).run({}).then(() => { navTo('#/funds'); }) })}>{t('删除')}</button>}
               {cs.length > 0 && cs.every((c) => c.status === 'settled') && <button className="sm ghost" onClick={() => setAct(closeAct(p))}>{t('结题')}</button>}
             </div>
           )}

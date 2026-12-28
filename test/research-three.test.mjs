@@ -216,7 +216,7 @@ for (const [from, to] of [['/select', '/research'], ['/select/whatever', '/resea
 for (const r of ['/apply', '/apply?x=1', '/iterate', '/iterate/submit', `/iterate/apply/cog/${ID}`, '/outcome', '/research', '/research/apply/new', '/unit/mine/biweekly', `/unit/${ID}/biweekly`, '/promotion', '/paper-post', '/parallel-report']) {
   assert.equal(movedRoute(r), null, `${r} 不跳`); n++;
 }
-assert.ok(/location\.replace\(`#\$\{moved\}`\)/.test(main), '旧地址用 location.replace 换，不留历史'); n++;
+assert.ok(/navTo\(`#\$\{moved\}`, true\)/.test(main), '旧地址用 location.replace 换，不留历史'); n++;
 assert.ok(readFileSync('web/src/native/registry.tsx', 'utf8').includes("r.current === '/outcome') return <NativeOutcome") && !main.includes("current === '/milestones'") && !main.includes("current === '/select'") && !main.includes("current === '/biweekly'"), '成果在 #/outcome；双选、双周表、里程碑不再单独成页'); n++;
 // 站内链接不再指向旧地址（注释不算）
 const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(`${d}/${e.name}`) : /\.tsx?$/.test(e.name) ? [`${d}/${e.name}`] : []);

@@ -179,7 +179,7 @@ for (const [from, to] of [['/center', '/s-finance'], ['/s-spend', '/s-finance'],
   assert.equal(movedRoute(from), to, `${from} → ${to}`); n++;
 }
 for (const r of ['/', '/s-finance', '/s-center', '/s-system', '/s-research', '/plan', '/people', '/people/me', '/recruit', '/recruit/calendar', '/research', '/outcome', '/apply', '/iterate', '/members']) { assert.equal(movedRoute(r), null, `${r} 不跳`); n++; }
-assert.ok(/location\.replace\(`#\$\{moved\}`\)/.test(main), '旧地址用 location.replace 换，不留历史'); n++;
+assert.ok(/navTo\(`#\$\{moved\}`, true\)/.test(main), '旧地址用 location.replace 换，不留历史'); n++;
 // 站内链接、通知卡片不再指向旧地址
 const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(`${d}/${e.name}`) : /\.tsx?$/.test(e.name) ? [`${d}/${e.name}`] : []);
 for (const f of [...walk('web/src'), 'worker/src/index.ts']) {

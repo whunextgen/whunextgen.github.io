@@ -81,7 +81,7 @@ for (const [from, to] of [['/hr/talent', '/recruit'], [`/hr/talent?case=${ID}`, 
   ['/exit', '/people?show=left&pane=leave'], [`/hr/exit?case=${ID}`, `/people/${ID}/leave`], ['/hr/summary', '/people?pane=events'], ['/arrange', '/people?show=none'], [`/arrange/${ID}`, `/people/${ID}/units`],
   ['/profile', '/people/me/form'], ['/profile/self', '/people/me/form'], [`/profile/${ID}`, `/people/${ID}`]]) eq(movedRoute(from), to, `${from} → ${to}`);
 for (const r of ['/people', '/people?show=none', `/people/${ID}`, '/people/me', '/recruit', '/recruit?show=interview', '/recruit/calendar', `/recruit/${ID}`, '/members']) eq(movedRoute(r), null, `${r} 不跳`);
-ok(/location\.replace\(`#\$\{moved\}`\)/.test(main), '旧地址用 location.replace 换，不留历史');
+ok(/navTo\(`#\$\{moved\}`, true\)/.test(main), '旧地址用 location.replace 换，不留历史');
 
 // ---------- 三、设置的两栏 ----------
 const admin = (me) => nav.itemTabs('admin', me, false).map(([, l]) => l).filter((l) => ['招聘', '人员'].includes(l));

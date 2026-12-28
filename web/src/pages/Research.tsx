@@ -1,3 +1,4 @@
+import { go as navTo } from '../bridge';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useViews, type Me, type Project, type ProjectTag, type ResearchUnit, type UnitApply } from '../api';
 import { Badge, Empty, Loading, can, day } from '../ui';
@@ -79,7 +80,7 @@ function DirList({ me, arg = '' }: { me: Me; arg?: string }) {
   const todo = data.uapps.filter((u) => u.proposed && !u.return_note && ((u.can_ok && !u.parent_ok_at) || (me.role === 'director' && !!u.parent_ok_at))).length;
   const shown = groups.map((g) => ({ g, all: unitsOf(g.id), rows: unitsOf(g.id).filter(match).sort((a, b) => ORDER[a.unit_status] - ORDER[b.unit_status] || a.code.localeCompare(b.code)) }))
     .filter(({ g, rows }) => rows.length > 0 || (f === 'active' && (g.p?.active ?? false)) || (f === 'mine' && g.p?.owner_id === me.id));
-  const go = (id: string) => { location.hash = unitHref(id).slice(1); };
+  const go = (id: string) => { navTo(unitHref(id).slice(1)); };
   return (
     <>
       <p className="lede">{tn('课题管钱，研究单元管迭代。这里按课题列出全部研究单元：状态、本期阶段稿交了没有、本期双周表登了没有、最近里程碑。阶段稿、质疑和投稿全中心公开，这一页不列预算；预算和支出在课题页和「{0}」。点一行进入研究单元主页，点课题名称进入课题页。', { 0: <a href="#/s-finance">{t('财务')}</a> })}</p>
@@ -115,7 +116,7 @@ function DirList({ me, arg = '' }: { me: Me; arg?: string }) {
           </table></div>}
           {publics.length > 0 && <div className="scroll"><table>
             <tbody><tr className="grp"><th colSpan={2}>{t('公共课题')}</th></tr>
-              {publics.map((p) => <tr key={p.id} className="click" onClick={(e) => { if (!(e.target as HTMLElement).closest('a')) location.hash = topicHref(p.id).slice(1); }}>
+              {publics.map((p) => <tr key={p.id} className="click" onClick={(e) => { if (!(e.target as HTMLElement).closest('a')) navTo(topicHref(p.id).slice(1)); }}>
                 <td className="mono">{p.code}</td><td><a href={topicHref(p.id)}>{p.name}</a><span className="sub2">{t('公共 · 只有预算和支出，无单元')}</span></td></tr>)}</tbody>
           </table></div>}
           <p className="hint">{tn('本期是 {0} 起的两周。「本期已交」数的是进行中的研究单元本期交了阶段稿的个数；双周表只在每期第一天登记；连续两期没登的标「停滞」。最近里程碑是本稿时间线上最近的一个点（投稿、评审结果、被拒、录用、发表等），全部的点和成果在「{1}」。已结束的研究单元只有负责人、名单里的人、财务岗和中心负责人看得到。', { 0: data.units[0] ? day(data.units[0].period_start) : '—', 1: <a href="#/outcome">{t('成果')}</a> })}</p>

@@ -212,7 +212,7 @@ for (const r of [`/petty/${ID}`, `/tasks/${ID}`, '/requests', '/requests/new', '
 // #/salary：有工资权限的到工资一页的工资栏；其他人是本人的工资条（我的 › 工资）
 for (const k of Object.keys(ME)) { assert.equal(nav.wageRoute('/salary', ME[k]), has(k, 'salary.read') ? '/staff/salary' : null, `${k}：#/salary`); n++; }
 assert.equal(nav.wageRoute('/staff', ME.财务岗), null); n++;
-assert.ok(main.includes('const moved = movedRoute(route) ?? (me ? budgetRoute(route, me) ?? wageRoute(route, me) ?? financeRoute(route, me, inTopic) : null);') && /location\.replace\(`#\$\{moved\}`\)/.test(main), '旧地址用 location.replace 换，不留历史'); n++;
+assert.ok(main.includes('const moved = movedRoute(route) ?? (me ? budgetRoute(route, me) ?? wageRoute(route, me) ?? financeRoute(route, me, inTopic) : null);') && /navTo\(`#\$\{moved\}`, true\)/.test(main), '旧地址用 location.replace 换，不留历史'); n++;
 // 每个旧地址跳过去后，各角色只要原来看得到那一页，就看得到对应的栏
 const OLD_TAB = { '/petty': ['requests', '备用金'], '/ask': ['requests', '咨询'], '/cluster': ['resource', '集群'], '/api': ['resource', 'API'], '/pool': ['resource', '调配'], '/stock': ['resource', '盘点'],
   '/cards': ['funds', '经费卡'], '/ledger': ['funds', '校准'], '/settle': ['funds', '结清'], '/procure': ['requests', '入账'], '/group-notice': ['tasks', '群通知记录'], '/rules': ['admin', '采购与报销要求'],
