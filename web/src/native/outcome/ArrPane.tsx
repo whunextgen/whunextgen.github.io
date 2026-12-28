@@ -194,7 +194,7 @@ const declineAct = (c: ArrClaim): ListAct => ({ title: t('不能担保：{0}', {
 const claimFacts = (c: ArrClaim) => [[t('方向'), c.track], [t('投稿编号'), c.number != null && String(c.number)], [t('状态'), ARR_ST[c.status][1]], [t('填表时限'), c.status === 'agreed' && c.form_due && t('北京时间 {0} 前到 OpenReview 填好担保表，过时不填，这篇稿子要抽签决定审不审。', { 0: bjAt(c.form_due) })], [t('说明'), c.note]] as [string, ReactNode][];
 
 // ---------- 第 3、4 步：OpenReview 取号，投前检查 ----------
-const numberAct = (r: ArrReg): ListAct => ({ title: t('OpenReview 投稿编号：{0}', { 0: r.title }), submitLabel: t('保存'), hint: t('先到 OpenReview 投稿，再把编号填在这里，截稿以前可以改。担保人填登记表时要用。'),
+const numberAct = (r: ArrReg): ListAct => ({ title: t('OpenReview 投稿编号：{0}', { 0: r.title }), submitLabel: t('保存'), hint: t('先到 OpenReview 投稿，再把编号填在这里，截稿后 48 小时内都可以改。担保人填登记表时要用。'),
   fields: [{ name: 'number', label: t('投稿编号'), type: 'number', value: r.steps.number == null ? '' : String(r.steps.number) }, { name: 'link', label: t('OpenReview 链接（可以不填）'), required: false, value: r.steps.link ?? '' }],
   run: (v) => (/^[1-9]\d{0,8}$/.test(v.number.trim()) ? rpc('record_arr_number', { id: r.id, number: v.number.trim(), link: v.link || null }) : Promise.reject(new Error(t('投稿编号是大于 0 的整数，在 OpenReview 的投稿页上看')))) });
 const checkPass = (r: ArrReg, items: CheckItem[]): ListAct => ({ title: t('投前检查通过：{0}', { 0: r.title }), submitLabel: t('检查通过'), fields: [], run: () => rpc('decide_arr_check', { id: r.id, pass: true, note: null }),

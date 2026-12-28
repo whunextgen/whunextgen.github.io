@@ -1,5 +1,5 @@
 // ARR 四步（0771）：允许投稿、定担保人、OpenReview 取号、投前检查。只用虚构数据。核对：
-// 一、先后不能倒，走到第几步按数据算；二、编号同一轮不重，截稿以前可以改，链接只收 openreview.net；挂上的投稿记录里有编号就直接用；
+// 一、先后不能倒，走到第几步按数据算；二、编号同一轮不重，截稿后 48 小时内可以改，链接只收 openreview.net；挂上的投稿记录里有编号就直接用；
 // 三、清单逐项勾完才能提交，通过、退回、改好再送，通过后改编号、题目、作者要重新检查；四、担保人退出回到第 2 步，申请改了回到第 1 步，编号都留着；
 // 五、谁看得到什么：每个角色把全部接口视图读一遍，再把三个接口直接调一遍；六、不产生待办和通知；七、迁移可以重跑。
 import { PGlite } from '@electric-sql/pglite';
@@ -170,7 +170,9 @@ const was = await box(); await as(O, CHK, [a, base]); await as(D, JUDGE, [a, tru
 // ---------- 九、截稿、撤回、换轮 ----------
 await clock('2027-01-05', '2027-01-05 19:58+08'); await as(O, NUM, [a, 110, null]); ok(true, 'AoE 截稿前一分钟还能改');
 await clock('2027-01-05', '2027-01-05 20:00+08');
-await no('截稿以后不能改编号', /已经截稿/, O, NUM, [a, 111, null]); await no('截稿以后不能送检', /已经截稿/, O, CHK, [a, base]);
+await as(O, NUM, [a, 112, null]); s = await steps(a, O); eq([s.can_number, s.can_check], [true, false], '截稿后 48 小时内还能填编号，不能送检');
+await no('截稿以后不能送检', /已经截稿/, O, CHK, [a, base]);
+await clock('2027-01-07', '2027-01-07 20:00+08'); await no('过了 48 小时不能改编号', /已经截稿/, O, NUM, [a, 111, null]);
 s = await steps(a, O); eq([s.can_number, s.can_check, s.state], [false, false, 'changed'], '页面上也没有入口');
 await as(D, NUM, [a, 111, null]); await as(D, CHK, [a, base]); await as(D, JUDGE, [a, true, null]); eq(await at(a), [4, 'done'], '中心负责人可以补');
 await as(D, 'select withdraw_arr_registration($1)', [d]); s = await steps(d); eq([s.step, s.state, s.number], [null, 'closed', 302], '撤回以后不显示第几步');

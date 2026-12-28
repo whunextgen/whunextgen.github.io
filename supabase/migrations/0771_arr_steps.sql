@@ -2,7 +2,7 @@
 --   前两步 0770 已有。这里加后两步，并让每份申请说得出自己走到第几步。
 --   一、走到第几步不另存，由 arr_steps() 按数据算：申请的决定、有没有担保人、有没有编号、检查的结果。申请人、投稿池、申请页读的是同一份。
 --       担保人做不了或撤回分配，回到第 2 步；申请改了要重新决定，回到第 1 步。编号和检查记录都留着，补齐以后接着走。
---   二、取号：通过并且定了担保人以后，由能改申请的人填 OpenReview 投稿编号，链接可以不填。同一轮不能重号，截稿以前可以改；截稿以后只有中心负责人能改。
+--   二、取号：通过并且定了担保人以后，由能改申请的人填 OpenReview 投稿编号，链接可以不填。同一轮不能重号，截稿后 48 小时内还可以填和改，再往后只有中心负责人能改。
 --       挂上的投稿记录（submission）里已经有编号的，直接用那一个，不用再填一遍；两处都有的，以申请里填的为准。
 --   三、投前检查：一张固定清单，申请人逐项勾完才能提交，中心负责人通过或退回（写原因）。送检时记下当时的编号、题目、作者和是否重投，
 --       其中任何一项后来改了，那次检查就不算数，要重新提交。检查结果存在 arr_check，不进「决定」页，不产生待办，不发通知。
@@ -35,7 +35,7 @@ insert into arr_check_item (code, ord, label, explain, resub_only, source) value
   ('anonymous', 3, '匿名', '正文、致谢、附件里看不出作者是谁；代码和数据的链接也是匿名的，没有用 Google Drive、Dropbox 这类网盘。', false, 'https://aclrollingreview.org/cfp'),
   ('nlp', 4, 'Responsible NLP 清单', '投稿以后在 OpenReview 里另填的那张表已经如实填好，该写章节号和理由的都写了，没有一律选「是」。', false, 'https://aclrollingreview.org/authorchecklist'),
   ('authors', 5, '作者名单和资料', '作者和先后已经定下，投稿以后不能再改；每位作者的 OpenReview 资料都填全了，有 ORCID。', false, 'https://aclrollingreview.org/authorchecklist'),
-  ('contributor', 6, '担保人', '投稿表里提名的就是中心分配的这位担保人，他知道要在截稿后 48 小时内填好登记表。', false, 'https://aclrollingreview.org/authors'),
+  ('contributor', 6, '担保人', '投稿表里提名的就是中心分配的这位担保人，对方知道要在截稿后 48 小时内填好登记表。', false, 'https://aclrollingreview.org/authors'),
   ('references', 7, '参考文献', '每一条都核对过，文献真实存在，也支持文中的说法，没有智能体编出来的。', false, 'https://aclrollingreview.org/cfp'),
   ('human', 8, '没有写给机器看的话', '全文都是写给人看的，也看得见，没有藏着给审稿模型的指令。', false, 'https://aclrollingreview.org/cfp'),
   ('dual', 9, '没有一稿多投', '这篇稿子没有同时在别处审，也没有被别的作者重复投进 ARR。', false, 'https://aclrollingreview.org/authorchecklist'),
@@ -84,16 +84,17 @@ end $$;
 
 -- 给页面和智能体看的一份。没有权限看申请的，返回空
 create or replace function arr_steps(p_id uuid) returns jsonb language plpgsql stable security definer set search_path = public as $$
-declare r arr_registration; s record; k arr_check; dir boolean := coalesce(app_role() = 'director', false); open boolean; fo text;
+declare r arr_registration; s record; k arr_check; dir boolean := coalesce(app_role() = 'director', false); open boolean; dl boolean; dl2 boolean; fo text;
 begin
   if not arr_can_see_id(p_id) then return null; end if;
   select * into r from arr_registration where id = p_id;
   select * into s from arr_step_of(r);
   select * into k from arr_check where reg_id = p_id and status <> 'replaced';
-  open := r.cycle is not distinct from arr_current() and arr_can_edit(r) and (dir or coalesce((select app_now() <= deadline from arr_cycle where name = r.cycle), false));
+  open := r.cycle is not distinct from arr_current() and arr_can_edit(r);
+  select app_now() <= deadline, app_now() <= deadline + interval '48 hours' into dl, dl2 from arr_cycle where name = r.cycle;
   fo := arr_forum(r);
   return jsonb_build_object('step', s.step, 'state', s.state, 'number', arr_number(r), 'link', 'https://openreview.net/forum?id=' || fo,
-    'can_number', coalesce(open and s.step >= 3, false), 'can_check', coalesce(open and s.state in ('todo', 'changed', 'check_fix'), false),
+    'can_number', coalesce(open and s.step >= 3 and (dir or dl2), false), 'can_check', coalesce(open and s.state in ('todo', 'changed', 'check_fix') and (dir or dl), false),
     'can_judge', dir and r.cycle is not distinct from arr_current() and coalesce(s.state in ('checking', 'done'), false),
     'check', case when k.id is not null then jsonb_build_object('status', k.status, 'items', k.items, 'submitted_by', (select name from app_user where id = k.submitted_by), 'submitted_at', k.submitted_at,
       'decided_by', (select name from app_user where id = k.decided_by), 'decided_at', k.decided_at, 'note', k.note) end);
@@ -103,7 +104,7 @@ select expose('arr_number(arr_registration)', 'arr_steps(uuid)');
 
 -- ---------- 三、第 3 步：取号 ----------
 -- 锁住申请，核对能不能改、在不在本轮、过没过截稿。取号和送检共用
-create or replace function arr_step_lock(p_id uuid) returns arr_registration language plpgsql security definer set search_path = public as $$
+create or replace function arr_step_lock(p_id uuid, p_grace interval default interval '0') returns arr_registration language plpgsql security definer set search_path = public as $$
 declare r arr_registration;
 begin
   if app_uid() is null then raise exception '请先登录' using errcode = '42501'; end if;
@@ -113,17 +114,17 @@ begin
   if r.cycle is distinct from arr_current() then raise exception '「%」一轮已经结束', r.cycle; end if;
   if r.status <> 'approved' then raise exception '申请通过以后才能办这一步'; end if;
   if not exists (select 1 from arr_claim where reg_id = p_id and status = 'agreed') then raise exception '定了担保人以后才能办这一步'; end if;
-  if app_role() is distinct from 'director' and not coalesce((select app_now() <= deadline from arr_cycle where name = r.cycle), false) then
+  if app_role() is distinct from 'director' and not coalesce((select app_now() <= deadline + p_grace from arr_cycle where name = r.cycle), false) then
     raise exception '「%」一轮已经截稿，要改的请找中心负责人', r.cycle; end if;
   return r;
 end $$;
-revoke execute on function arr_step_lock(uuid) from public;
+revoke execute on function arr_step_lock(uuid, interval) from public;
 
 create or replace function record_arr_number(p_id uuid, p_number int, p_link text default null) returns void language plpgsql security definer set search_path = public as $$
 declare r arr_registration; ln text := nullif(btrim(coalesce(p_link, '')), ''); fo text;
 begin
   if app_uid() is null then raise exception '请先登录' using errcode = '42501'; end if;
-  r := arr_step_lock(p_id);
+  r := arr_step_lock(p_id, interval '48 hours');   -- 压着截稿投完的，回来还填得上
   if p_number is null or p_number <= 0 then raise exception '投稿编号是大于 0 的整数，在 OpenReview 的投稿页上看'; end if;
   if ln is not null then
     fo := substring(ln from '^https://openreview\.net/[A-Za-z]+\?(?:[^#\s]*&)?id=([A-Za-z0-9_-]{6,40})(?:[&#]\S*)?$');
