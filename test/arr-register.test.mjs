@@ -32,7 +32,11 @@ await q("insert into arr_cycle(name,opened_at) values('旧轮','2026-10-01')");
 await q('insert into arr_sponsor(user_id,qualified,quota,updated_by) values($1,true,5,$2)', [S1, D]);
 const oldAsk = (await one("insert into arr_claim(cycle,project_id,sponsor_id,asked_by,status) values('旧轮',$1,$2,$3,'pending') returning id", [U2, S1, O2])).id;
 const oldClaim = (await one("insert into arr_claim(cycle,project_id,sponsor_id,asked_by,status) values('旧轮',$1,$2,$3,'agreed') returning id", [U1, S1, O])).id;
-for (const f of files.filter((x) => x >= '0770')) await db.exec(readFileSync('supabase/migrations/' + f, 'utf8'));
+// 0770 在 0771 之前重跑两遍：0771 在它的视图末尾加了列，之后只重跑 0771
+const m0770 = readFileSync('supabase/migrations/0770_arr_register.sql', 'utf8');
+await db.exec(m0770); const kept = async () => q('select * from arr_claim order by id'), once = await kept();
+for (let i = 0; i < 2; i++) await db.exec(m0770); eq(await kept(), once, '0770 可以重跑，以前的记录不变');
+for (const f of files.filter((x) => x > '0770_arr_register.sql')) await db.exec(readFileSync('supabase/migrations/' + f, 'utf8'));
 eq((await one('select status, sponsor_id, reg_id from arr_claim where id=$1', [oldClaim])), { status: 'agreed', sponsor_id: S1, reg_id: null }, '以前的担保记录保留');
 eq((await one('select status from arr_claim where id=$1', [oldAsk])).status, 'expired', '上线时没答复的结束');
 for (const u of [O, S1]) ok((await as(u, 'select id from api.arr_claim where id=$1', [oldClaim])).length === 1, '往轮的担保，当事人照旧看得到');
@@ -329,6 +333,6 @@ await as(D, 'select save_arr_tracked($1,40,null,false)', [pPROF]); eq((await as(
 const e = await one("select count(*)::int n from audit_log where entity in ('arr_registration','arr_tracked','arr_cycle')"); ok(e.n > 10, '改动都有审计');
 let denied = null; await db.exec('set role app_api'); try { await q('select * from arr_registration'); } catch (x) { denied = x; } await db.exec('reset role'); ok(/permission denied/.test(denied?.message ?? ''), '表不直接对接口开放');
 const all = async () => one('select (select count(*) from arr_registration)::int a, (select count(*) from arr_claim)::int b, (select count(*) from arr_reg_author)::int c, (select count(*) from arr_cycle)::int d');
-const was = await all(); for (let i = 0; i < 2; i++) await db.exec(readFileSync('supabase/migrations/0770_arr_register.sql', 'utf8')); eq(await all(), was, '迁移可以重跑，记录不变');
+const was = await all(); for (let i = 0; i < 2; i++) await db.exec(readFileSync('supabase/migrations/0771_arr_steps.sql', 'utf8')); eq(await all(), was, '迁移可以重跑，记录不变');
 eq([await row(a, X), (await as(X, 'select 1 from api.audit_log')).length, (await as(AUD, "select 1 from api.audit_log where entity like 'arr_reg%'")).length], [undefined, 0, 0], '重跑以后权限不变');
 console.log(`ARR 投稿申请和投稿池：${n} 项通过`);
