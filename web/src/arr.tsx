@@ -65,7 +65,7 @@ export function UnitArr({ unit }: { unit: Project }) {
 
 // ---------- 人员档案页：担保资格、每轮名额、轮次 ----------
 export function ArrAdmin({ me, users }: { me: Me; users: { id: string; name: string; active: boolean }[] }) {
-  const { data, error, reload } = useViews<{ cycles: ArrCycle[]; sponsors: ArrSponsor[]; claims: ArrClaim[]; caps: { id: string; person_id: string; name: string; cap: number; approved: number; pending: number; aliases: string[] | null; active: boolean }[]; people: { id: string; name: string }[] }>({
+  const { data, error, reload } = useViews<{ cycles: ArrCycle[]; sponsors: ArrSponsor[]; claims: ArrClaim[]; caps: { id: string; person_id: string | null; name: string; cap: number; approved: number; pending: number; aliases: string[] | null; active: boolean }[]; people: { id: string; name: string }[] }>({
     cycles: ['arr_cycle'], sponsors: ['arr_sponsor'], claims: ['arr_claim'], caps: ['arr_cap'], people: ['person_pick'],
   });
   const [act, setAct] = useState<Act | null>(null);
@@ -93,10 +93,10 @@ export function ArrAdmin({ me, users }: { me: Me; users: { id: string; name: str
     fields: [{ name: 'name', label: t('轮次名称，如 2027 年 1 月'), value: '' }, ...when()], run: (v) => rpc('open_arr_cycle', { name: v.name, deadline_on: v.on, closes_on: v.closes, deadline_time: v.time, tz: v.tz }) };
   const whenAct: Act = { title: t('修改本轮时间：{name}', { name: cur?.name ?? '' }), label: t('保存'), fields: when(cur), run: (v) => rpc('set_arr_cycle', { deadline_on: v.on, closes_on: v.closes, deadline_time: v.time, tz: v.tz }) };
   const trackAct = (c?: (typeof data.caps)[number]): Act => ({ title: c ? t('修改：{name}', { name: c.name }) : t('加一位要盯名额的作者'), label: t('保存'),
-    hint: t('ARR 规定一个人一轮最多署名 20 篇。凡有这位作者署名的投稿都要申请，中心以外的也一样；通过的篇数到上限后不能再通过。这位作者本人看得到全部申请。'),
-    fields: [...(c ? [] : [{ name: 'person', label: t('人员'), options: data.people.map((x): [string, string] => [x.id, x.name]) } as Field]), { name: 'cap', label: t('一轮最多几篇'), type: 'number', value: String(c?.cap ?? 20) },
+    hint: t('ARR 规定一个人一轮最多署名 20 篇，也可以定得更低。通过的篇数到上限后不能再通过，中心以外的投稿也算在内。从人员里选的，本人看得到全部申请。'),
+    fields: [...(c ? [] : [{ name: 'person', label: t('人员'), options: data.people.map((x): [string, string] => [x.id, x.name]), required: false } as Field, { name: 'name', label: t('或者写系统外的老师'), required: false } as Field]), { name: 'cap', label: t('一轮最多几篇'), type: 'number', value: String(c?.cap ?? 20) },
       { name: 'aliases', label: t('英文名等别的写法，用分号隔开（手填了也算这位作者）'), required: false, value: (c?.aliases ?? []).join('；') }, ...(c ? [{ name: 'active', label: t('是否在用'), options: [['true', t('在用')], ['false', t('停用')]], value: String(c.active) } as Field] : [])],
-    run: (v) => rpc('save_arr_tracked', { person: c?.person_id ?? v.person, cap: v.cap, aliases: v.aliases || null, active: v.active !== 'false' }) });
+    run: (v) => rpc('save_arr_tracked', { person: c ? null : v.person || null, cap: v.cap, aliases: v.aliases || null, active: v.active !== 'false', name: c || v.person ? null : v.name || null, id: c?.id ?? null }) });
   const pool = !!cur?.can_pool || director, live = data.claims.filter((c) => c.current && (c.status === 'pending' || c.status === 'agreed'));
   return (
     <section className="card" id="sec-arr">

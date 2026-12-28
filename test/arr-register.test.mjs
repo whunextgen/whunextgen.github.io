@@ -162,7 +162,9 @@ eq((await row(r2, O2)).suggest_venue, 'ICLR 2028', '申请人看得到建议');
 const out = (i, o = {}) => ({ contact: '外校联系人', title: `外校稿件 ${i}`, authors: [{ name: `外校作者${i}` }, { person_id: pPROF }], ...o });
 for (const u of [M, O]) await bad('别人不能登记', /由署名的那位老师、中心负责人或秘书登记/, u, out(0));
 await bad('联系人必填', /联系人/, SEC, out(0, { contact: null }));
-await bad('没有那位老师署名的不用来登记', /只有有 虚构老师 署名的/, SEC, out(0, { tracked: false, authors: [{ name: '外校作者' }] }));
+const free = await reg(SEC, out(0, { tracked: false, authors: [{ name: '外校作者' }] }));
+eq([(await row(free)).status, (await row(free)).tracked_names], ['pending', null], '没有要盯的老师署名，也一样要申请、能申请');
+await as(SEC, 'select withdraw_arr_registration($1)', [free]);
 await bad('上一轮年月必填', /上一轮的年月/, SEC, out(0, { resub: true, score: 2, kr: true, ka: true }));
 await bad('上一轮分数必填', /还没有主审分/, SEC, out(0, { resub: true, prev: '2026-10', kr: true, ka: true }));
 const x1 = await reg(PROF, out(1, { resub: true, prev: '2026-10', score: 1.5, mean: 2.75, kr: true, ka: true }));
@@ -301,6 +303,27 @@ eq([(await row(a, PROF)).can_decide, (await row(a, PROF)).can_assign, (await row
 // 换了负责人，原负责人就看不到申请和它的决定
 await q('update project set owner_id=$1 where id=$2', [X, U6]);
 eq([await row(b, O2), (await as(O2, 'select 1 from api.center_decision where ref_id=$1', [b])).length, (await row(b, X)).id], [undefined, 0, b], '换了负责人');
+// 系统外的老师：只写名字，也有自己的上限
+const TRK = 'select save_arr_tracked(null,$1,$2,$3,$4,$5)', capOf = async (nm) => (await as(D, 'select id, person_id, cap, approved, pending, remaining, active from api.arr_cap where name=$1', [nm]))[0];
+await no('没选人也没写名字', /请选择人员/, D, TRK, [5, null, true, ' ', null]);
+await no('系统里有的要从人员里选', /请从人员里选/, D, TRK, [5, null, true, 'prof demo', null]);
+await no('别人不能加', /由中心负责人设置/, HR, TRK, [5, null, true, '虚构外校老师', null]);
+await as(D, TRK, [1, 'Ext Teacher；E. Teacher', true, '虚构外校老师', null]);
+await no('不能重复加', /已经在名单里/, D, TRK, [5, null, true, 'ext teacher', null]);
+const ext = await capOf('虚构外校老师');
+eq([ext.person_id, ext.cap, ext.approved, ext.pending], [null, 1, 0, 0], '系统外的老师加进来了');
+ok((await as(M, 'select watch from api.arr_cycle where current'))[0].watch.includes('虚构外校老师'), '申请表会问有没有这位老师');
+await bad('说没有、名单里有（英文名）', /请把「有没有署名」改为有/, SEC, out(80, { tracked: false, authors: [{ name: '外校甲' }, { name: 'E Teacher' }] }));
+await bad('两种写法是同一个人', /填了两次/, SEC, out(80, { authors: [{ name: 'Ext Teacher' }, { name: 'E. Teacher' }] }));
+const e1 = await reg(SEC, out(81, { authors: [{ name: '外校甲' }, { name: 'E. Teacher' }] })), e2 = await reg(SEC, out(82, { authors: [{ name: '外校乙' }, { name: '虚构外校老师' }] }));
+eq([(await row(e1)).tracked_names, (await capOf('虚构外校老师')).pending], ['虚构外校老师', 2], '英文写法认到本人，待定两篇');
+await decide(e1, 'approve');
+eq((await capOf('虚构外校老师')).remaining, 0, '到上限');
+await no('到上限后不能再通过', /虚构外校老师/, D, "select decide_arr($1,'approve')", [e2]);
+await as(D, TRK, [5, 'E. Teacher', true, null, ext.id]);
+eq([(await capOf('虚构外校老师')).cap, (await capOf('虚构外校老师')).approved], [5, 1], '改上限，已通过的照算');
+await decide(e2, 'approve'); eq((await capOf('虚构外校老师')).remaining, 3, '改了上限可以再通过');
+await as(D, TRK, [5, null, false, null, ext.id]); eq((await capOf('虚构外校老师')).active, false, '可以停用');
 // 停用要盯的作者，就不再看得到全部
 await as(D, 'select save_arr_tracked($1,40,null,false)', [pPROF]); eq((await as(PROF, 'select 1 from api.arr_cap')).length, 0, '停用以后看不到名额');
 const e = await one("select count(*)::int n from audit_log where entity in ('arr_registration','arr_tracked','arr_cycle')"); ok(e.n > 10, '改动都有审计');

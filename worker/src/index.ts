@@ -344,7 +344,7 @@ export const RPC: Record<string, [string, string][]> = {
   unignore_person: [['person', 'uuid']],
   open_arr_cycle: [['name', 'text'], ['deadline_on', 'date'], ['closes_on', 'date'], ['deadline_time', 'text'], ['tz', 'text']],
   set_arr_cycle: [['deadline_on', 'date'], ['closes_on', 'date'], ['deadline_time', 'text'], ['tz', 'text']],
-  save_arr_tracked: [['person', 'uuid'], ['cap', 'int'], ['aliases', 'text'], ['active', 'boolean']],
+  save_arr_tracked: [['person', 'uuid'], ['cap', 'int'], ['aliases', 'text'], ['active', 'boolean'], ['name', 'text'], ['id', 'uuid']],
   save_arr_sponsor: [['user', 'uuid'], ['qualified', 'boolean'], ['quota', 'int'], ['note', 'text'], ['offline', 'int'], ['tracks', 'text']],
   // ARR 投稿申请、投稿池和担保分配（0770）：authors 是按署名顺序的 [{person_id,name,joint}]；prev_* 只在系统里没有上一轮分数时填
   register_arr: [['id', 'uuid'], ['project', 'uuid'], ['contact', 'text'], ['title', 'text'], ['track', 'text'], ['authors', 'jsonb'], ['tracked', 'boolean'], ['resub', 'boolean'], ['prev_cycle', 'text'], ['prev_score', 'numeric'], ['prev_none', 'boolean'], ['prev_mean', 'numeric'], ['keep_reviewers', 'boolean'], ['keep_ac', 'boolean']],

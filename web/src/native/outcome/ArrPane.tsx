@@ -31,7 +31,7 @@ export interface ArrReg { id: string; cycle: string; current: boolean; project_i
   submission_id: string | null; submission_title: string | null; created_by_name: string | null; created_at: string; can_edit: boolean; can_decide: boolean; can_assign: boolean; can_link: boolean;
   claim_id: string | null; sponsor_id: string | null; sponsor_name: string | null; sponsor_tracks: string | null;
   declined: { name: string; note: string | null }[] | null; earlier: { user_id: string; name: string } | null }
-export interface ArrCap { id: string; person_id: string; name: string; cap: number; approved: number; pending: number; remaining: number; active: boolean }
+export interface ArrCap { id: string; person_id: string | null; name: string; cap: number; approved: number; pending: number; remaining: number; active: boolean }
 interface Prev { project_id: string; submission_id: string; title: string; cycle: string; status: string; ac_overall: string | null; mean_overall: string | null; keep_reviewers: boolean | null; keep_ac: boolean | null }
 interface Person { id: string; name: string; rank_label: string }
 
@@ -46,7 +46,7 @@ const TRACKS = ['Clinical and Biomedical Applications', 'Computational Social Sc
 const num = (v: string | number | null | undefined) => (v == null ? '—' : String(Number(v)));
 const ym = (v: string | null | undefined) => (v ?? '').slice(0, 7);
 const at = (id: string) => `/outcome/arr/${id}`;
-const rule = (c?: ArrCycle) => (c?.watch ? t('凡有{0}署名的 ARR 投稿都要在这里申请，没申请的不能投。', { 0: c.watch }) : '');
+const rule = (c?: ArrCycle) => (c ? t('不论挂谁的名字，投 ARR 都要先在这里申请，没申请的不能投。') : '');
 const aoe = (v: string) => { const d = new Date(new Date(v).getTime() - 12 * 3600e3).toISOString(); return `${d.slice(5, 10)} ${d.slice(11, 16)}`; };
 export const arrDue = (c: ArrCycle) => (!c.deadline ? t('截稿时间未填') : c.tz === 'AoE' ? t('AoE {0} 截稿（北京时间 {1}）', { 0: aoe(c.deadline), 1: bjAt(c.deadline) }) : t('北京时间 {0} 截稿', { 0: bjAt(c.deadline) }));
 
@@ -79,7 +79,10 @@ function Issues({ r }: { r: ArrReg }) {
 
 // 名额：先看这个。每位要盯的作者三个数
 export function CapStats({ caps, cur }: { caps: ArrCap[]; cur?: ArrCycle }) {
-  return <>{caps.filter((c) => c.active).map((c) => <div key={c.id} className="mb-3"><Stats items={[
+  const on = caps.filter((c) => c.active);
+  // 只有一位时三个大数；几位时一人一行，不把申请挤到下面去
+  if (on.length > 1) return <div className="mb-3"><Facts rows={on.map((c): [string, ReactNode] => [c.name, <>{t('已通过 {0} / {1} 篇，待决定 {2} 篇，还能通过 {3} 篇', { 0: c.approved, 1: c.cap, 2: c.pending, 3: c.remaining })}{c.pending > c.remaining && <span className="block text-small text-muted-foreground">{t('比剩下的名额多 {0} 篇，要排先后', { 0: c.pending - c.remaining })}</span>}</>])} /></div>;
+  return <>{on.map((c) => <div key={c.id} className="mb-3"><Stats items={[
     { label: t('{0} 已通过', { 0: c.name }), value: t('{0} / {1} 篇', { 0: c.approved, 1: c.cap }), sub: cur?.name },
     { label: t('待决定'), value: t('{0} 篇', { 0: c.pending }), sub: c.pending > c.remaining ? t('比剩下的名额多 {0} 篇，要排先后', { 0: c.pending - c.remaining }) : undefined },
     { label: t('还能通过'), value: t('{0} 篇', { 0: c.remaining }) }]} /></div>)}</>;
@@ -113,7 +116,7 @@ function Authors({ value, set, people }: { value: Author[]; set: (v: Author[]) =
 export function ArrForm({ unit, reg, cur, prev, people, onClose, onDone }: { unit?: { id: string; name: string }; reg?: ArrReg; cur: ArrCycle; prev?: Prev; people: Person[]; onClose: () => void; onDone: (id: string) => void }) {
   const names = cur.watch ?? '', yes = (v: boolean | null | undefined) => (v == null ? '' : String(v));
   const [v, setV] = useState<Record<string, string>>(() => ({
-    contact: reg?.contact ?? '', title: reg?.title ?? prev?.title ?? '', track: reg?.track ?? '', tracked: reg ? String(!!reg.tracked_names) : unit ? '' : 'true', resub: reg ? String(reg.resub) : prev ? 'true' : '',
+    contact: reg?.contact ?? '', title: reg?.title ?? prev?.title ?? '', track: reg?.track ?? '', tracked: reg ? String(!!reg.tracked_names) : '', resub: reg ? String(reg.resub) : prev ? 'true' : '',
     cycle: reg && !reg.prev_id ? ym(reg.prev_cycle) : '', score: reg?.prev_none ? 'none' : reg?.prev_score != null ? num(reg.prev_score) : '', mean: reg?.prev_mean != null && !reg.prev_id ? num(reg.prev_mean) : '', kr: yes(reg?.keep_reviewers), ka: yes(reg?.keep_ac) }));
   const [authors, setAuthors] = useState<Author[]>(reg?.authors ?? []);
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [dirty, setDirty] = useState(false), [leaving, setLeaving] = useState(false);
@@ -141,7 +144,7 @@ export function ArrForm({ unit, reg, cur, prev, people, onClose, onDone }: { uni
         {input({ name: 'title', label: t('稿件题目') })}
         {input({ name: 'track', label: t('方向（Track）'), options: [...(v.track && !TRACKS.includes(v.track) ? [v.track] : []), ...TRACKS].map((x) => [x, x]) })}
         <Authors value={authors} set={(a) => { setDirty(true); setAuthors(a); }} people={people} />
-        {names && unit && input({ name: 'tracked', label: t('作者里有没有{0}', { 0: names }), type: 'radio', options: [['true', t('有')], ['false', t('没有')]] })}
+        {names && input({ name: 'tracked', label: t('作者里有没有{0}', { 0: names }), type: 'radio', options: [['true', t('有')], ['false', t('没有')]] })}
         {input({ name: 'resub', label: t('是不是重投 ARR'), type: 'radio', options: [['true', t('是，以前投过 ARR')], ['false', t('不是，第一次投')]] })}
         {!resub && v.resub && prev && <Note title={issueText({ code: 'not_resub', block: false, prev: ym(prev.cycle), score: prev.ac_overall == null ? null : Number(prev.ac_overall) })} />}
         {resub && <>
@@ -187,7 +190,7 @@ type Base = { regs: ArrReg[]; caps: ArrCap[]; cycles: ArrCycle[] };
 export function ArrCycleView({ me }: { me: Me }) {
   const { data, error, reload } = useViews<Base & { people: Person[]; sponsors: ArrSponsor[]; claims: ArrClaim[] }>({ regs: ['arr_registration'], caps: ['arr_cap'], cycles: ['arr_cycle'], people: ['person_pick'], sponsors: ['arr_sponsor'], claims: ['arr_claim'] });
   const [add, setAdd] = useState(false), [act, setAct] = useState<ListAct | null>(null);
-  const cur = data?.cycles.find((c) => c.current), director = me.role === 'director', outside = !!cur?.can_outside && !!cur.watch && !!cur.month && (!cur.closed || director);
+  const cur = data?.cycles.find((c) => c.current), director = me.role === 'director', outside = !!cur?.can_outside && !!cur.month && (!cur.closed || director);
   useToolbar({ status: cur ? cur.name : undefined, primary: outside ? <Primary onClick={() => setAdd(true)}>{t('登记中心以外的投稿')}</Primary> : undefined }, [cur?.name, outside]);
   if (!data) return <Loading error={error} />;
   if (!cur) return <Blank>{t('还没有开启 ARR 轮次。')}</Blank>;
