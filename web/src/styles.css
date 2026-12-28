@@ -824,6 +824,8 @@ details.fold[open] > summary { color: var(--mute, #6a6e75); }
 .dk-hands li{display:flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--d-soft);border-radius:99px;padding:5px 14px;font-size:clamp(15px,1.4vw,20px);counter-increment:h}
 .dk-hands li::before{content:counter(h);color:var(--d-mut);font:500 13px var(--d-mono)}.dk-hands li.me{border-color:var(--d-red)}
 .dk-hands button.xs{font-size:12px;padding:2px 9px;border-radius:6px;background:var(--d-bg);color:var(--d-ink);border:1px solid var(--d-soft)}
+.dk-calls{display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap;margin:0 0 10px;color:var(--d-mut);font-size:clamp(14px,1.2vw,17px)}.dk-calls b{color:var(--d-ink)}
+.dk-names{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.dk-names button.xs{font-size:clamp(14px,1.2vw,17px);padding:5px 12px;border-radius:99px;background:#fff}.dk-names.done{margin-top:10px;color:var(--d-mut);font-size:13px}.dk-names.done button.xs{font-size:13px;color:var(--d-mut);background:none}
 .dk-miss{color:var(--d-red)!important}.dk-agenda li b.dk-miss{font-family:inherit;font-size:1em;line-height:inherit;font-weight:600}.dk-agenda li b.dk-miss::before{content:none}
 .dk-msg{position:absolute;left:50%;bottom:72px;transform:translateX(-50%);background:var(--bad);color:#fff;padding:6px 14px;border-radius:8px;font-size:13px;cursor:pointer;z-index:5}
 .dk-fabs{position:absolute;right:18px;bottom:18px;z-index:4;display:flex;gap:10px}

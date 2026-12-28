@@ -84,7 +84,7 @@ export function LivePage({ id }: { id: string; me: Me }) {
 }
 
 // 主持人彩排（0762）：开会以前按排期取这一场的报告，只读；不开会、不记位置、不签到、不办结，也不能传文件
-interface Rehearsal { id: string; seminar: string; seminar_name: string | null; held_on: string; starts_at: string | null; minutes: number; pitch_ids: string[]; pending: number }
+interface Rehearsal { id: string; seminar: string; seminar_name: string | null; held_on: string; starts_at: string | null; minutes: number; pitch_ids: string[]; pending: number; expected: number | null; split: number[] | null }
 export function RehearsalPage({ id }: { id: string }) {
   const { data, error, reload } = useViews<{ r: Rehearsal[] } & Pick<DeckData, 'pitches' | 'queries' | 'seminars' | 'mats' | 'spdf'>>({ r: ['meeting_rehearsal', { id }], pitches: ['snapshot_pitch'], queries: ['query'], seminars: ['seminar'], mats: ['pitch_material'], spdf: ['snapshot_pdf'] }, id);
   const r = data?.r[0];
@@ -94,7 +94,7 @@ export function RehearsalPage({ id }: { id: string }) {
       can_run: true, present: 0, leave: 0, absent: 0, my_status: null, my_made_up: null, roll: null }] } : null, [data, r]);
   if (!data) return <Loading error={error} />;
   if (!r || !deck) return <Empty>{t('现在不能彩排：只有主持人在开会以前可以彩排。')}</Empty>;
-  return <SeminarDeck id={id} data={deck} reload={reload} rehearse={{ minutes: r.minutes, pending: r.pending }} />;
+  return <SeminarDeck id={id} data={deck} reload={reload} rehearse={{ minutes: r.minutes, pending: r.pending, expected: r.expected, need: new Map(r.expected == null ? [] : r.pitch_ids.map((x, i) => [x, r.split?.[i] ?? 0])) }} />;
 }
 
 // 在会场自动签到（0271）：页面可见时每 30 秒报一次，隐藏、离开时报一次；累计满规定分钟数由服务端签到。时长只按服务端时间算

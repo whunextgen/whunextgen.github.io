@@ -493,7 +493,8 @@ export const RPC: Record<string, [string, string][]> = {
   deck_set: [['event', 'uuid'], ['pos', 'jsonb']],
   // 我想说（0762）：本人排队、撤回；开会的人标说过了或移出
   hand_set: [['event', 'uuid'], ['up', 'boolean']],
-  hand_mark: [['event', 'uuid'], ['user', 'uuid'], ['spoke', 'boolean']],
+  hand_drop: [['event', 'uuid'], ['user', 'uuid']],
+  call_mark: [['event', 'uuid'], ['user', 'uuid'], ['pitch', 'uuid'], ['on', 'boolean']],
   set_daily_card: [['on', 'boolean']],
   // 联动底座（0340、0341）：失败的通知重发；办理失败的异步事件重办
   outbox_resend: [['id', 'bigint']],

@@ -9,14 +9,16 @@ import { SnapshotOpen, SnapshotViewer, ViewerDialog, openPdf, type PdfDoc } from
 
 // 研讨会现场：一套全屏的会议幻灯（#193、#194）。开会的人翻页、投屏；与会者在自己的设备上默认跟着翻，也可以自己往回翻。
 // 每份报告 5 或 10 分钟，讲完接着讨论同样长的时间，页顶先后显示两段倒计时；到时间只变红，不自动翻页。
-// 讨论（0762）：想说的点「我想说」排队，还没说过的在前，开会的人标「说过了」或移出；也可以随时写提问，开会的人挑出来请汇报人当场回应。
+// 讨论（0762）：到场的每个人一场点到一次，主持人看得到这份应点几人、还有谁没点到；想说的点「我想说」排队，排在最前；也可以随时写提问，开会的人挑出来请汇报人当场回应。
 // 翻过「办结」页即结束这份的讨论，剩下的提问默认记入（记成质疑）。这一页上一律叫「提问」。
 // 彩排（rehearse）：开会以前主持人自己过一遍，只读，什么都不写。
 export interface Draft { id: string; pitch_id: string; axis: string | null; axis_label: string | null; body: string; parent_id: string | null; author_id: string | null; author_name: string | null;
   status: 'pending' | 'accepted' | 'dropped' | 'merged'; mine: boolean; can_accept: boolean; source: 'card' | 'transcript'; speaker: string | null; quote: string | null; created_at: string;
   page: number | null; suggested_axis: string | null; merged_into: string | null; merged_names: string[] | null; responded: 'live' | 'later' | null; picked_at: string | null }
 type Sync = { id: string; feishu_no: string | null; zoom_id: string | null; sync_note: string | null; synced_at: string | null; sync_unmatched: string[] | null };
-type Hand = { id: string; name: string; mine: boolean };
+type Hand = { id: string; name: string; mine: boolean; again: boolean };
+type Waiting = { id: string; name: string; own: string[] };
+type Calls = { signed: number; left: number; shares: { pitch: string; done: number; need: number }[]; waiting: Waiting[] | null; called: { id: string; name: string; pitch: string | null }[] | null };
 type Material = { pitch_id: string; name: string | null; kind: 'pdf' | 'ppt' | 'pptx' | null; size: number | null; uploaded_by_name: string | null; uploaded_at: string | null; can_upload: boolean };
 type SnapPdf = { snapshot_id: string; status: string; error: string | null; perm_denied: boolean; ready: boolean };
 export type DeckData = { m: Meeting[]; pitches: Pitch[]; queries: Query[]; people: PeoplePick[]; sync: Sync[]; drafts: Draft[]; seminars: Seminar[]; tr: Transcript[];
@@ -90,7 +92,7 @@ function useNow(ms = 1000) {
   return now;
 }
 
-export interface Rehearse { minutes: number; pending: number }
+export interface Rehearse { minutes: number; pending: number; expected: number | null; need: Map<string, number> }
 export function SeminarDeck({ id, data, reload, rehearse }: { id: string; data: DeckData; reload: () => void; rehearse?: Rehearse }) {
   const m = data.m[0];
   const host = m.can_run;                    // 翻页的人
@@ -100,6 +102,9 @@ export function SeminarDeck({ id, data, reload, rehearse }: { id: string; data: 
   const [follow, setFollow] = useState(true);
   const wrote = useRef(0);
   const [hands, setHands] = useState<Hand[]>([]);
+  const [calls, setCalls] = useState<Calls | null>(null);
+  const [projecting, setProjecting] = useState(false);
+  useEffect(() => { const f = () => setProjecting(!!document.fullscreenElement); document.addEventListener('fullscreenchange', f); return () => document.removeEventListener('fullscreenchange', f); }, []);
   const [act, setAct] = useState<Act | null>(null);
   const [sheet, setSheet] = useState<'' | 'write' | 'mine'>('');
   const [drawer, setDrawer] = useState(false);
@@ -152,17 +157,17 @@ export function SeminarDeck({ id, data, reload, rehearse }: { id: string; data: 
   // 页面在后台不读；位置一直没变的，间隔逐渐放长到 5 秒，一有变化回到 2 秒（12-14）
   const seen = useRef('');
   useEffect(() => { seen.current = ''; }, [id]);
-  // 「我想说」的队列跟位置一起读回（0762）；彩排不读
-  const pull = () => view<{ pos: Pos | null; updated_at: string; hands: Hand[] }>('meeting_deck', { event_id: id }, { fresh: true }).then((r) => {
-    const at = JSON.stringify([r[0]?.updated_at, r[0]?.hands]), changed = at !== seen.current;
+  // 「我想说」的队列和点到的人数跟位置一起读回（0762）；彩排不读
+  const pull = () => view<{ pos: Pos | null; updated_at: string; hands: Hand[]; calls: Calls | null }>('meeting_deck', { event_id: id }, { fresh: true }).then((r) => {
+    const at = JSON.stringify([r[0]?.updated_at, r[0]?.hands, r[0]?.calls]), changed = at !== seen.current;
     seen.current = at;
-    if (changed) setHands(r[0]?.hands ?? []);
+    if (changed) { setHands(r[0]?.hands ?? []); setCalls(r[0]?.calls ?? null); }
     if (Date.now() - wrote.current < 3000) return true;
     if (r[0]?.pos) setRemote(r[0].pos);
     return changed;
   });
   usePoll(pull, 2000, { max: 5000, now: true, on: !rehearse });
-  const hand = (fn: 'hand_set' | 'hand_mark', args: Record<string, unknown>) => rpc(fn, { event: id, ...args }).then(pull).catch((e) => setMsg((e as Error).message));
+  const hand = (fn: 'hand_set' | 'hand_drop' | 'call_mark', args: Record<string, unknown>) => rpc(fn, { event: id, ...args }).then(pull).catch((e) => setMsg((e as Error).message));
   const myHand = hands.findIndex((h) => h.mine);
   // 开会的人翻页：写位置；进入某份的标题页开始报告的计时，第一次翻到讨论页开始讨论的计时
   const go = useCallback((next: Pos) => {
@@ -221,13 +226,16 @@ export function SeminarDeck({ id, data, reload, rehearse }: { id: string; data: 
   const left = since != null ? Math.min(span, span - (now - since)) : rehearse && pitch ? span : null;
   const files = useFileCheck(rehearse ? agenda : [], data.mats);
 
-  const queue = <Hands hands={hands} onMark={organizer && m.open ? (h, spoke) => hand('hand_mark', { user: h.id, spoke }) : undefined} />;
+  const queue = pitch && m.open ? <Hands p={pitch} hands={hands} calls={calls} projecting={projecting} onCall={organizer ? (user, on) => hand('call_mark', { user, pitch: pitch.id, on }) : undefined} onDrop={organizer ? (user) => hand('hand_drop', { user }) : undefined} />
+    : rehearse && pitch && rehearse.need.has(pitch.id) ? <p className="dk-calls"><b>{t('预计点 {0} 人', { 0: rehearse.need.get(pitch.id)! })}</b></p> : null;
+  // 议程上每份该点几个人
+  const share = (x: P) => { const s = calls?.shares.find((y) => y.pitch === x.id), n = rehearse?.need.get(x.id); return s ? t(' · 已点 {0} / 应点 {1}', { 0: s.done, 1: s.need }) : n != null ? t(' · 预计点 {0} 人', { 0: n }) : ''; };
   const body = (() => {
     if (kind === 'signin') return <SignInSlide m={m} reload={reload} rehearse={!!rehearse} />;
     if (kind === 'agenda') return <section className="dk-slide">
       <div className="dk-eyebrow">{tn('议程 · 本场 {0} · {length} / {1} 已讨论', { 0: day(m.held_on), length: agenda.filter((x) => x.status === 'closed').length, 1: agenda.length })}</div>
       {agenda.length === 0 ? <h2>{t('本场还没有接收的报告。')}</h2> : <ol className="dk-agenda">{agenda.map((x) => <li key={x.id} className={x.status === 'closed' ? 'done' : ''}>
-        <b>{who(x)}</b><span>{fmt(x)} {tn('· 第 {seq} 次阶段稿', { seq: x.seq })}{x.status === 'closed' ? t(' · 已讨论') : ''}{rehearse && <FileNote s={files.get(x.id)} />}
+        <b>{who(x)}</b><span>{fmt(x)} {tn('· 第 {seq} 次阶段稿', { seq: x.seq })}{x.status === 'closed' ? t(' · 已讨论') : share(x)}{rehearse && <FileNote s={files.get(x.id)} />}
           {' '}<SnapshotOpen snap={{ id: x.snapshot_id, link: x.link, title: who(x), seq: x.seq }} label={t('看稿')} className="btn sm ghost" /></span></li>)}</ol>}
       {pending.length > 0 && <p className="dk-hint">{tn('还有 {length} 份报告申请待定，', { length: pending.length })}<a href="#/iterate">{t('到「迭代」页决定 →')}</a></p>}
       {organizer && addable.length > 0 && <p className="dk-hint"><button className="sm ghost" onClick={addAct}>{t('把报告加入本场')}</button> {t('本期还有不在本场的报告申请，或办结错了的，可以加入本场')}</p>}
@@ -299,12 +307,26 @@ export function SeminarDeck({ id, data, reload, rehearse }: { id: string; data: 
   );
 }
 
-// 「我想说」的队列：所有人看得到；只列排着队的人，还没说过的在前（顺序由服务端定）
-function Hands({ hands, onMark }: { hands: Hand[]; onMark?: (h: Hand, spoke: boolean) => void }) {
-  return <div className="dk-hands"><h3>{t('想说的人')} <small>{hands.length}</small></h3>
-    {hands.length === 0 ? <p className="dk-hint">{t('想说的点「我想说」排队，这场还没说过的排在前面。')}</p>
+// 点到（0762）：到场的每个人一场点到一次，人数分摊到各份报告。人数所有人看得到，还没点到的名单只有主持人有（服务端不发给别人）。
+// 名单里想说的在前；接着是讲别的报告、过了这份就没有机会点的人。投屏时名单收起，点「点人」才展开。
+function Hands({ p, hands, calls, projecting, onCall, onDrop }: { p: P; hands: Hand[]; calls: Calls | null; projecting: boolean; onCall?: (user: string, on: boolean) => void; onDrop?: (user: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const share = calls?.shares.find((x) => x.pitch === p.id), others = (calls?.shares ?? []).filter((x) => x.pitch !== p.id);
+  const up = new Set(hands.map((h) => h.id));
+  const last = (w: Waiting) => others.every((x) => w.own.includes(x.pitch)) ? 0 : 1;
+  const wait = (calls?.waiting ?? []).filter((w) => !up.has(w.id) && !w.own.includes(p.id)).sort((a, b) => last(a) - last(b));
+  const done = (calls?.called ?? []).filter((c) => c.pitch === p.id);
+  const names = !!onCall && !!calls?.waiting && (!projecting || open);
+  return <div className="dk-hands">
+    {calls && <p className="dk-calls">{share && <b>{t('本份已点 {0} / 应点 {1}', { 0: share.done, 1: share.need })}</b>}<span>{t('还有 {0} 人没点到', { 0: calls.left })}</span><span>{t('已签到 {0} 人', { 0: calls.signed })}</span>
+      {onCall && projecting && <button className="xs" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? t('收起') : t('点人')}</button>}</p>}
+    <h3>{t('想说的人')} <small>{hands.length}</small></h3>
+    {hands.length === 0 ? <p className="dk-hint">{t('想说的点「我想说」排队，这场还没点到的排在前面。')}</p>
       : <ol>{hands.map((h) => <li key={h.id} className={h.mine ? 'me' : ''}><b>{h.name}</b>
-        {onMark && <><button className="xs" onClick={() => onMark(h, true)}>{t('说过了')}</button><button className="xs" onClick={() => onMark(h, false)}>{t('移出')}</button></>}</li>)}</ol>}
+        {onCall && <><button className="xs" onClick={() => onCall(h.id, true)}>{h.again ? t('说过了') : t('已点到')}</button><button className="xs" onClick={() => onDrop?.(h.id)}>{t('移出')}</button></>}</li>)}</ol>}
+    {names && wait.length > 0 && <><h3>{t('还没点到')} <small>{wait.length}</small></h3>
+      <div className="dk-names">{wait.map((w) => <button key={w.id} className="xs" title={t('点一下，标为已点到')} onClick={() => onCall!(w.id, true)}>{w.name}</button>)}</div></>}
+    {names && done.length > 0 && <div className="dk-names done"><span>{t('本份已点到')}</span>{done.map((c) => <button key={c.id} className="xs" title={t('撤销')} aria-label={t('撤销 {0}', { 0: c.name })} onClick={() => onCall!(c.id, false)}>{c.name} ×</button>)}</div>}
   </div>;
 }
 
@@ -330,6 +352,7 @@ function RehearseBar({ agenda, files, plan }: { agenda: P[]; files: Map<string, 
   return <div className="dk-signbar" role="status"><b>{t('彩排')}</b>
     <span>{t('报告 {0} + 讨论 {0} = {1} 分钟，本场 {2} 分钟', { 0: one, 1: total, 2: plan.minutes })}{over > 0 && <b className="dk-miss"> · {t('超出 {0} 分钟', { 0: over })}</b>}</span>
     <span>{files.size < agenda.length ? t('正在取文件 {0} / {1}', { 0: files.size, 1: agenda.length }) : bad.length === 0 ? (agenda.length ? t('文件都能打开') : '') : <b className="dk-miss">{t('文件有问题：{0}', { 0: bad.map(who).join(t('、')) })}</b>}</span>
+    {plan.expected != null && <span>{t('预计点 {0} 人（按上一场签到）', { 0: plan.expected })}</span>}
     {plan.pending > 0 && <span>{t('另有 {n} 份报告申请待定', { n: plan.pending })}</span>}
   </div>;
 }
