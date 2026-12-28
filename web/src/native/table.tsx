@@ -1,4 +1,5 @@
 // 分列的表（12-23 第二次审）：多个属性的数据在电脑上用表，点列名排序，再点一次反过来；能进入下一级的行末尾有箭头，整行可点。
+// 行里的按钮菜单画在别处（portal），点它不算点这一行。
 // 手机上换成列表，一行一项；列宽不够时，标了 wide 的列先收起；格子默认不折行，长文字的列标 main 或 wrap。
 import { useEffect, useMemo, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
@@ -67,7 +68,7 @@ export function DataTable<T>({ rows, cols, id, href, label, initial, phone, phon
   const arrows = !!href && rows.some((r) => href(r));
   const line = (r: T, g?: GroupOf<T>) => { const to = href?.(r); return (
           <tr key={id(r)} className={cn('border-b border-[var(--zz-sep)] align-top last:border-b-0', pick?.on.has(id(r)) && 'bg-[var(--zz-fill)]', to && 'cursor-pointer hover:bg-[var(--zz-fill)]')}
-            onClick={to ? (e) => { if (e.defaultPrevented || (e.target as Element).closest('a, button, [data-pick]')) return; go(to); } : undefined}>
+            onClick={to ? (e) => { if (e.defaultPrevented || !e.currentTarget.contains(e.target as Node) || (e.target as Element).closest('a, button, [data-pick]')) return; go(to); } : undefined}>
             {pick && <td data-pick="" className="w-9 py-2.5 pl-3.5">{(pick.can?.(id(r)) ?? true) && <Checkbox aria-label={pick.name ? t('选中{0}', { 0: pick.name(id(r)) }) : t('选中这一行')} className="align-middle after:absolute after:-inset-1 after:content-['']" checked={pick.on.has(id(r))} onCheckedChange={(v) => toggle(id(r), v === true)} />}</td>}
             {cols.map((c, i) => { const v = c.cell(r, g?.key); return (
               <td key={c.key} className={cn('px-3 py-2.5 first:pl-3.5', c.main ? 'min-w-40 text-body' : 'text-muted-foreground', !c.main && !c.wrap && 'whitespace-nowrap', c.right && 'text-right tabular-nums', c.wide && 'hidden @2xl:table-cell')}>

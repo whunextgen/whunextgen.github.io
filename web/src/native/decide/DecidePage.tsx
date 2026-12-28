@@ -31,7 +31,7 @@ interface Special { id: string; seq: number; kind: 'tier' | 'biweekly'; project_
 type Seg = 'check' | 'todo' | 'done' | 'mine' | 'special' | 'history';
 const ST: Record<Decision['status'], string> = { open: t('待决定'), approved: t('已同意'), returned: t('已退回'), withdrawn: t('已撤下') };
 // 材料之外还有内容的页面；退组、立项的材料已经在右边，不再给链接
-const LINK: Record<string, string> = { project_end: t('看研究单元或课题'), period_report: t('看课题'), fixed_change: t('看课题'), card_settle: t('看经费卡'), arr_register: t('看登记和担保人'), admission: t('看加入申请'), term_review: t('看考核记录'), assist_removal: t('看轮转记录') };
+const LINK: Record<string, string> = { project_end: t('看研究单元或课题'), period_report: t('看课题'), fixed_change: t('看课题'), card_settle: t('看经费卡'), arr_register: t('看申请和担保人'), admission: t('看加入申请'), term_review: t('看考核记录'), assist_removal: t('看轮转记录') };
 const SEGS: Seg[] = ['check', 'todo', 'done', 'mine', 'special', 'history'];
 const isId = (x: string) => /^[0-9a-f-]{36}$/.test(x);
 
@@ -43,7 +43,7 @@ export const effectOf = (d: { kind?: string; title: string; needs_talk?: boolean
     case 'tier': return t('同意即按申请的档次定档，并通知课题负责人。');
     case 'fixed_change': return / 新增预算行：/.test(d.title) ? t('同意即新增这一行，由财务岗放到项目·科目上以后可以支出。') : t('同意即调整核定数；调增部分另行下达，调减部分超额下达的自动收回。');
     case 'card_settle': return t('同意即结清：各科目的预算、决算和结余固定，这张卡不能再支出。条件会再查一遍，没满足的不能结清。');
-    case 'arr_register': return t('同意即通过登记：占用作者这一轮的名额，之后才能请担保人。超过名额或上一版分数不合规定的，不能通过。');
+    case 'arr_register': return t('同意即进入投稿池：占用作者这一轮的名额，之后可以分配担保人。超过名额或上一版分数不合规定的，不能通过。');
     case 'period_report': return t('同意即记为这一期的复盘结论。');
     case 'project_end': return /^(终止|结项)课题/.test(d.title) ? t('同意即停用课题和下属研究单元；预算行和经费卡由财务收尾。') : t('同意即停用研究单元；成员可以由中心负责人安排到其他研究单元。');
     case 'admission': return t('同意即录用：自动建立人员档案，状态是待入职，入职清单同时开始，并通知推荐人和经办人。');

@@ -122,7 +122,7 @@ export function OutcomePane({ me, unit, snaps, arr, base, item, setAct, listBack
     const selfSubs = D.subs.filter((x) => x.relation === 'self');
     return { selfSubs, claims: D.claims.filter((c) => c.project_id === unit.id).sort((a, b) => b.asked_at.localeCompare(a.asked_at)), A: arrActs(selfSubs) };
   }
-  // ARR：先登记，通过以后在登记页请担保人（0770）；以前各轮的担保仍列在这里
+  // ARR：研究单元只申请，中心决定并分配担保人（0770）；以前各轮的担保仍列在这里
   function sponsor() { return arr ? <ArrUnit me={me} unit={unit} base={base} claims={arrOf().claims} /> : null; }
 
   // ---------- 稿件表下面的各层 ----------
@@ -185,8 +185,7 @@ export function OutcomePane({ me, unit, snaps, arr, base, item, setAct, listBack
   function claim(c: ArrClaim, back: Back): Page {
     const { A, selfSubs } = arrOf(), link = c.can_link && selfSubs.length > 0;
     return { title: t('{0} · {1} 担保', { 0: c.cycle, 1: c.sponsor_name }), sub: ARR_ST[c.status][1], back,
-      actions: c.can_answer || link || c.can_withdraw ? <>{c.can_answer && <><Btn onClick={() => go(A.answerAct(c, true))}>{t('同意')}</Btn><Btn onClick={() => go(A.answerAct(c, false))}>{t('不同意')}</Btn></>}
-        {link && <Btn onClick={() => go(A.linkAct(c))}>{c.submission_id ? t('改挂投稿') : t('挂投稿')}</Btn>}{c.can_withdraw && <Btn onClick={() => go(A.withdrawAct(c))}>{t('撤回')}</Btn>}</> : undefined,
+      actions: link || c.can_withdraw ? <>{link && <Btn onClick={() => go(A.linkAct(c))}>{c.submission_id ? t('改挂投稿') : t('挂投稿')}</Btn>}{c.can_withdraw && <Btn onClick={() => go(A.withdrawAct(c))}>{t('撤回')}</Btn>}</> : undefined,
       body: <Facts rows={[[t('申请'), `${c.asked_by_name ?? '—'} · ${day(c.asked_at)}`], [t('答复'), c.decided_at && day(c.decided_at)], [t('说明'), c.note], [t('投稿'), c.submission_title]]} /> };
   }
 

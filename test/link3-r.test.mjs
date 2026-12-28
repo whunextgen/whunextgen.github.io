@@ -154,16 +154,16 @@ for (const [who, s, p] of [[HR, 'select send_selection_reminders()', []], [P, 's
 // ---------- 六、ARR 担保挂投稿；录用后待交录用稿；成果等级挂到论文 ----------
 await q("insert into arr_cycle(name,month,deadline,tz,closes_on) values('虚构轮','2027-01-01','2099-01-01','AoE','2099-01-01')");
 await q('insert into arr_sponsor(user_id,qualified,quota) values($1,true,2)', [SP]);
-// 先有通过的登记，才能请担保人（0770）
-await q("insert into arr_registration(cycle,project_id,title,track,resub,status,created_by) values('虚构轮',$1,'虚构论文','虚构方向',false,'approved',$2)", [U2, P]);
-const claim = (await call(P, 'select ask_arr($1,$2) id', [U2, SP]))[0].id;
+// 申请通过以后由中心负责人分配担保人（0770）
+const arrReg = (await one("insert into arr_registration(cycle,project_id,title,track,resub,status,created_by) values('虚构轮',$1,'虚构论文','虚构方向',false,'approved',$2) returning id", [U2, P])).id;
+const claim = (await call(D, 'select assign_arr($1,$2) id', [arrReg, SP]))[0].id;
 const sub = (await one("insert into submission(project_id,relation,venue,cycle,forum,title,status) values($1,'self','ACL ARR 2027 February','2027-01-01','demoForum01','虚构论文','review') returning id", [U2])).id;
 eq((await one('select submission_id from arr_claim where id=$1', [claim])).submission_id, sub, '登记 ARR 投稿即挂上担保');
 ok(await said(SP, /ARR 担保已对上投稿.*「虚构论文」/), '担保人知道用在哪篇');
-ok((await call(P, 'select submission_title, can_link from api.arr_claim where id=$1', [claim]))[0].submission_title === '虚构论文', '页面看得到');
+ok((await call(P, 'select submission_title from api.arr_registration where id=$1', [arrReg]))[0].submission_title === '虚构论文', '页面看得到');
 const subOther = (await one("insert into submission(project_id,relation,venue,cycle,forum,title) values($1,'self','虚构会','2027-01-01','demoForum02','别的') returning id", [U1])).id;
 await raises(/只能挂本研究单元的投稿/, () => call(P, 'select link_arr_submission($1,$2)', [claim, subOther]));
-await raises(/由研究单元负责人或人事岗/, () => call(X, 'select link_arr_submission($1,null)', [claim]));
+await raises(/没有这项担保，或你不能挂投稿/, () => call(X, 'select link_arr_submission($1,null)', [claim]));
 await call(P, 'select link_arr_submission($1,null)', [claim]);
 eq((await one('select submission_id from arr_claim where id=$1', [claim])).submission_id, null, '负责人可以解开');
 
