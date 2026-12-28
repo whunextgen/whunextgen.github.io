@@ -238,7 +238,8 @@ assert.ok(worker.includes('`${origin}/#/research/apply/${body.act.unit}`') && wo
 const outcome = readFileSync('web/src/native/outcome/OutcomePage.tsx', 'utf8');
 for (const l of ['稿件', '里程碑', '登记投稿']) { assert.ok(outcome.includes(`t('${l}')`), `成果页有「${l}」`); n++; }
 const inOne = readFileSync('web/src/native/unit/OutcomePane.tsx', 'utf8');
-for (const l of ['评审', '各轮投稿', '成果等级', 'ARR 担保']) { assert.ok(inOne.includes(`t('${l}')`), `一篇稿件里有「${l}」`); n++; }
+for (const l of ['评审', '各轮投稿', '成果等级']) { assert.ok(inOne.includes(`t('${l}')`), `一篇稿件里有「${l}」`); n++; }
+assert.ok(inOne.includes('<ArrUnit ') && readFileSync('web/src/native/outcome/ArrPane.tsx', 'utf8').includes("t('ARR 投稿登记')"), '研究单元页有「ARR 投稿登记」'); n++;
 assert.ok(/rpc\('submission_save', \{ id: null/.test(outcome), '登记投稿走原来的办理'); n++;
 assert.ok(!outcome.includes('从这里办'), '不再有「从这里办」'); n++;
 assert.ok(readFileSync('web/src/milestones.tsx', 'utf8').includes('#/parallel-report'), '平行投稿报备从投稿点进'); n++;

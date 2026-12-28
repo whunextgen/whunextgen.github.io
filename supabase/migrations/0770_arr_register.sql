@@ -10,7 +10,7 @@
 --       撤回、换会、退回的登记，名额和担保一并退出来。
 --   五、投稿登记进系统以后，按轮次的年月自动对上这份登记。
 --   以前的轮次、担保人和担保记录都保留。登记和决定都不发通知；待办不加新的一类，等决定的照旧在「决定」里。
--- 指南：已同步（web/src/guide.tsx、docs/manual/hr.md、unit-owner.md、director.md）
+-- 可以重跑。指南：已同步（web/src/guide.tsx、docs/manual/hr.md、unit-owner.md、director.md）
 create or replace function pg_temp.fn_sub(p_fn text, p_from text, p_to text) returns void language plpgsql as $$
 declare d text := pg_get_functiondef(p_fn::regprocedure); x text;
 begin
@@ -26,13 +26,13 @@ alter table arr_cycle add column if not exists month date check (month = date_tr
 alter table arr_cycle add column if not exists deadline timestamptz;
 alter table arr_cycle add column if not exists tz text check (tz in ('AoE', 'Asia/Shanghai'));
 alter table arr_cycle add column if not exists closes_on date;
-create trigger audit after insert or update or delete on arr_cycle for each row execute function trg_audit();
+create or replace trigger audit after insert or update or delete on arr_cycle for each row execute function trg_audit();
 
 -- ARR 公布的轮次年月；以后开的轮次自动算进来
 insert into path_param (key, value) values ('arr_schedule', '["2026-03","2026-05","2026-08","2026-10","2027-01"]'::jsonb) on conflict (key) do nothing;
 
 -- 名额要盯的作者：人和上限在设置里填，不写死
-create table arr_tracked (
+create table if not exists arr_tracked (
   id         uuid primary key default gen_random_uuid(),
   person_id  uuid not null unique references person(id),
   cap        int not null default 20 check (cap between 1 and 100),
@@ -42,7 +42,7 @@ create table arr_tracked (
   updated_at timestamptz not null default now()
 );
 
-create table arr_registration (
+create table if not exists arr_registration (
   id            uuid primary key default gen_random_uuid(),
   cycle         text not null references arr_cycle(name),
   project_id    uuid references project(id),       -- 空的是中心以外的投稿
@@ -69,10 +69,10 @@ create table arr_registration (
   constraint arr_reg_where check (project_id is not null or contact is not null),
   constraint arr_reg_prev check (not resub or prev_id is not null or prev_cycle is not null)
 );
-create unique index arr_reg_one_live on arr_registration (cycle, project_id) where status in ('pending', 'approved', 'returned');
-create unique index arr_reg_submission on arr_registration (submission_id) where submission_id is not null;
+create unique index if not exists arr_reg_one_live on arr_registration (cycle, project_id) where status in ('pending', 'approved', 'returned');
+create unique index if not exists arr_reg_submission on arr_registration (submission_id) where submission_id is not null;
 
-create table arr_reg_author (
+create table if not exists arr_reg_author (
   reg_id    uuid not null references arr_registration(id) on delete cascade,
   ord       int not null check (ord >= 1),
   person_id uuid references person(id),            -- 空的是系统里没有的人
@@ -80,61 +80,63 @@ create table arr_reg_author (
   joint     boolean not null default false,        -- 共同一作
   primary key (reg_id, ord)
 );
-create unique index arr_reg_author_once on arr_reg_author (reg_id, person_id) where person_id is not null;
-create index arr_reg_author_person on arr_reg_author (person_id);
+create unique index if not exists arr_reg_author_once on arr_reg_author (reg_id, person_id) where person_id is not null;
+create index if not exists arr_reg_author_person on arr_reg_author (person_id);
 select seal('arr_tracked', 'arr_registration', 'arr_reg_author');
-create trigger audit after insert or update or delete on arr_tracked      for each row execute function trg_audit();
-create trigger audit after insert or update or delete on arr_registration for each row execute function trg_audit();
-create trigger audit after insert or update or delete on arr_reg_author   for each row execute function trg_audit();
+create or replace trigger audit after insert or update or delete on arr_tracked      for each row execute function trg_audit();
+create or replace trigger audit after insert or update or delete on arr_registration for each row execute function trg_audit();
+create or replace trigger audit after insert or update or delete on arr_reg_author   for each row execute function trg_audit();
 
 -- 担保挂到登记上；中心以外的投稿没有研究单元，担保人也可以不在系统里
 alter table arr_claim add column if not exists reg_id uuid references arr_registration(id);
 alter table arr_claim add column if not exists sponsor_name text check (length(sponsor_name) between 1 and 80);
 alter table arr_claim alter column project_id drop not null;
 alter table arr_claim alter column sponsor_id drop not null;
+alter table arr_claim drop constraint if exists arr_claim_where;
 alter table arr_claim add constraint arr_claim_where check (project_id is not null or reg_id is not null);
+alter table arr_claim drop constraint if exists arr_claim_who;
 alter table arr_claim add constraint arr_claim_who check (sponsor_id is not null or sponsor_name is not null);
-create unique index arr_claim_one_reg on arr_claim (reg_id) where status in ('pending', 'agreed');
+create unique index if not exists arr_claim_one_reg on arr_claim (reg_id) where status in ('pending', 'agreed');
 
 -- 担保人能担保的方向：2027 年 1 月起，靠主要 NLP 会议以外的论文取得资格的，只能担保对应方向的投稿
 alter table arr_sponsor add column if not exists tracks text check (length(tracks) <= 200);
 
 -- ---------- 二、几处共用的算法 ----------
-create function arr_norm(p text) returns text language sql immutable as $$ select regexp_replace(lower(coalesce(p, '')), '[\s.,，、·・''’-]+', '', 'g') $$;
+create or replace function arr_norm(p text) returns text language sql immutable as $$ select regexp_replace(lower(coalesce(p, '')), '[\s.,，、·・''’-]+', '', 'g') $$;
 
 -- 中心以外的投稿由谁登记：名额要盯的那位作者本人、中心负责人、秘书岗
-create function arr_outside_manager() returns boolean language sql stable security definer set search_path = public as $$
+create or replace function arr_outside_manager() returns boolean language sql stable security definer set search_path = public as $$
   select coalesce(app_role() = 'director' or has_perm('budget.evaluate')
     or exists (select 1 from arr_tracked t join person p on p.id = t.person_id where t.active and p.user_id = app_uid()), false) $$;
-create function arr_can_edit(r arr_registration) returns boolean language sql stable security definer set search_path = public as $$
+create or replace function arr_can_edit(r arr_registration) returns boolean language sql stable security definer set search_path = public as $$
   select coalesce(case when r.project_id is null then arr_outside_manager()
     else app_role() = 'director' or exists (select 1 from project p where p.id = r.project_id and p.owner_id = app_uid()) end, false) $$;
 -- 上一轮的分数是评审材料：看得到这个研究单元评审的人（can_see_review，沿用原来的规矩）、中心以外投稿的登记人、作者本人才看得到
-create function arr_can_score(r arr_registration) returns boolean language sql stable security definer set search_path = public as $$
+create or replace function arr_can_score(r arr_registration) returns boolean language sql stable security definer set search_path = public as $$
   select coalesce(case when r.project_id is null then arr_outside_manager() else can_see_review(r.project_id) end
     or exists (select 1 from arr_reg_author a join person p on p.id = a.person_id where a.reg_id = r.id and p.user_id = app_uid()), false) $$;
 
 -- 这个研究单元在 p_before 以前最近一轮 ARR 投稿（本稿）
-create function arr_prev(p_project uuid, p_before date) returns submission language sql stable security definer set search_path = public as $$
+create or replace function arr_prev(p_project uuid, p_before date) returns submission language sql stable security definer set search_path = public as $$
   select s from submission s where s.project_id = p_project and s.relation = 'self' and arr_venue(s.venue) and s.cycle < p_before order by s.cycle desc, s.imported_at desc limit 1 $$;
 -- 某一轮之后的下一轮：ARR 公布的年月，加上这里开过的轮次
-create function arr_next(p_month date) returns date language sql stable security definer set search_path = public as $$
+create or replace function arr_next(p_month date) returns date language sql stable security definer set search_path = public as $$
   select min(m) from (select (x || '-01')::date as m from path_param, jsonb_array_elements_text(value) x where key = 'arr_schedule'
     union select month from arr_cycle where month is not null) s where m > p_month $$;
 
 -- 某一轮之前的一轮（页面填表时用来提醒 1.5 分的）
-create function arr_before(p_month date) returns date language sql stable security definer set search_path = public as $$
+create or replace function arr_before(p_month date) returns date language sql stable security definer set search_path = public as $$
   select max(m) from (select (x || '-01')::date as m from path_param, jsonb_array_elements_text(value) x where key = 'arr_schedule'
     union select month from arr_cycle where month is not null) s where m < p_month $$;
 
 -- 一个人在这一轮署名几篇（p_first 只数第一作者和共同一作）
-create function arr_count(p_person uuid, p_cycle text, p_status text[], p_first boolean default false, p_except uuid default null) returns int
+create or replace function arr_count(p_person uuid, p_cycle text, p_status text[], p_first boolean default false, p_except uuid default null) returns int
 language sql stable security definer set search_path = public as $$
   select count(*)::int from arr_reg_author a join arr_registration r on r.id = a.reg_id
   where a.person_id = p_person and r.cycle = p_cycle and r.status = any (p_status) and r.id is distinct from p_except and (not p_first or a.ord = 1 or a.joint) $$;
 
 -- 一份登记现在有哪些问题。block 为真的不能通过；其余只是提醒。页面按 code 写话，报错用 arr_issue_text
-create function arr_reg_issues(p_id uuid) returns jsonb language plpgsql stable security definer set search_path = public as $$
+create or replace function arr_reg_issues(p_id uuid) returns jsonb language plpgsql stable security definer set search_path = public as $$
 declare r arr_registration; mon date; s submission; sc numeric; pc date; nx date; out jsonb := '[]'; x record;
 begin
   select * into r from arr_registration where id = p_id;
@@ -165,7 +167,7 @@ begin
   end loop;
   return out;
 end $$;
-create function arr_issue_text(p jsonb) returns text language sql immutable as $$
+create or replace function arr_issue_text(p jsonb) returns text language sql immutable as $$
   select case p->>'code'
     when 'score1' then '以前的版本主审分是 1 分，按 ARR 规定不能再投'
     when 'score15' then format('上一版（%s）主审分是 1.5 分，按 ARR 规定下一轮不能重投，要再隔一轮', p->>'prev')
@@ -176,12 +178,12 @@ select expose('arr_outside_manager()', 'arr_can_edit(arr_registration)', 'arr_ca
 revoke execute on function arr_next(date), arr_issue_text(jsonb), arr_norm(text) from public;
 
 -- 登记撤回、换会、退回以后，担保人的名额退出来
-create function arr_free_claim(p_reg uuid, p_note text) returns void language sql security definer set search_path = public as $$
+create or replace function arr_free_claim(p_reg uuid, p_note text) returns void language sql security definer set search_path = public as $$
   update arr_claim set status = 'withdrawn', decided_at = coalesce(decided_at, now()), note = p_note where reg_id = p_reg and status in ('pending', 'agreed') $$;
 revoke execute on function arr_free_claim(uuid, text) from public;
 
 -- ---------- 三、设置：轮次、要盯的作者 ----------
-create function arr_cycle_when(p_on date, p_time text, p_tz text) returns timestamptz language plpgsql immutable as $$
+create or replace function arr_cycle_when(p_on date, p_time text, p_tz text) returns timestamptz language plpgsql immutable as $$
 declare tm text := coalesce(nullif(btrim(p_time), ''), '23:59');
 begin
   if p_on is null then raise exception '请填写截稿日'; end if;
@@ -189,7 +191,7 @@ begin
   return (p_on + tm::time) at time zone case p_tz when 'AoE' then interval '-12 hours' else interval '8 hours' end;
 end $$;
 revoke execute on function arr_cycle_when(date, text, text) from public;
-create function arr_cycle_check(p_on date, p_time text, p_tz text, p_closes date) returns timestamptz language plpgsql stable set search_path = public as $$
+create or replace function arr_cycle_check(p_on date, p_time text, p_tz text, p_closes date) returns timestamptz language plpgsql stable set search_path = public as $$
 declare d timestamptz;
 begin
   if p_tz not in ('AoE', 'Asia/Shanghai') then raise exception '时区只能选 AoE 或北京时间'; end if;
@@ -200,8 +202,8 @@ begin
 end $$;
 revoke execute on function arr_cycle_check(date, text, text, date) from public;
 
-drop function open_arr_cycle(text);
-create function open_arr_cycle(p_name text, p_deadline_on date, p_closes_on date, p_deadline_time text default '23:59', p_tz text default 'AoE') returns void
+drop function if exists open_arr_cycle(text);
+create or replace function open_arr_cycle(p_name text, p_deadline_on date, p_closes_on date, p_deadline_time text default '23:59', p_tz text default 'AoE') returns void
 language plpgsql security definer set search_path = public as $$
 declare n text := btrim(coalesce(p_name, '')); z text := coalesce(p_tz, 'AoE'); d timestamptz; c record;
 begin
@@ -224,7 +226,7 @@ begin
   insert into arr_cycle (name, opened_by, month, deadline, tz, closes_on) values (n, app_uid(), date_trunc('month', p_deadline_on)::date, d, z, p_closes_on);
 end $$;
 -- 改本轮的截稿时间和登记截止日（以前开的轮次没有填过，也在这里补）
-create function set_arr_cycle(p_deadline_on date, p_closes_on date, p_deadline_time text default '23:59', p_tz text default 'AoE') returns void
+create or replace function set_arr_cycle(p_deadline_on date, p_closes_on date, p_deadline_time text default '23:59', p_tz text default 'AoE') returns void
 language plpgsql security definer set search_path = public as $$
 declare z text := coalesce(p_tz, 'AoE'); d timestamptz;
 begin
@@ -234,7 +236,7 @@ begin
   update arr_cycle set month = date_trunc('month', p_deadline_on)::date, deadline = d, tz = z, closes_on = p_closes_on where name = arr_current();
 end $$;
 
-create function save_arr_tracked(p_person uuid, p_cap int default 20, p_aliases text default null, p_active boolean default true) returns void
+create or replace function save_arr_tracked(p_person uuid, p_cap int default 20, p_aliases text default null, p_active boolean default true) returns void
 language plpgsql security definer set search_path = public as $$
 declare al text[]; nm text;
 begin
@@ -255,7 +257,7 @@ end $$;
 
 -- ---------- 四、登记 ----------
 -- p_authors：按署名顺序的 [{"person_id":…,"name":…,"joint":true}]，系统里有的给 person_id，没有的只给 name
-create function register_arr(p_id uuid, p_project uuid, p_contact text, p_title text, p_track text, p_authors jsonb, p_tracked boolean, p_resub boolean,
+create or replace function register_arr(p_id uuid, p_project uuid, p_contact text, p_title text, p_track text, p_authors jsonb, p_tracked boolean, p_resub boolean,
   p_prev_cycle text default null, p_prev_score numeric default null, p_prev_none boolean default false, p_prev_mean numeric default null,
   p_keep_reviewers boolean default null, p_keep_ac boolean default null) returns uuid
 language plpgsql security definer set search_path = public as $$
@@ -381,7 +383,7 @@ begin
   return r.id;
 end $$;
 
-create function withdraw_arr_registration(p_id uuid) returns void language plpgsql security definer set search_path = public as $$
+create or replace function withdraw_arr_registration(p_id uuid) returns void language plpgsql security definer set search_path = public as $$
 declare r arr_registration;
 begin
   perform 1 from center_decision where kind = 'arr_register' and ref_id = p_id and status = 'open' for update;
@@ -401,7 +403,7 @@ alter table center_decision add constraint center_decision_kind_check check (kin
 select pg_temp.fn_sub('center_kind_label(text)', $x$when 'card_settle' then '经费卡结清'$x$, $x$when 'card_settle' then '经费卡结清' when 'arr_register' then 'ARR 投稿登记'$x$);
 
 -- p_verdict：approve 通过；move 建议换一个会（写明哪个会和理由）；return 退回补信息。已通过、还没投出的，也可以改为换会或退回
-create function decide_arr(p_id uuid, p_verdict text, p_venue text default null, p_note text default null) returns void language plpgsql security definer set search_path = public as $$
+create or replace function decide_arr(p_id uuid, p_verdict text, p_venue text default null, p_note text default null) returns void language plpgsql security definer set search_path = public as $$
 declare r arr_registration; nt text := nullif(btrim(coalesce(p_note, '')), ''); ve text := nullif(btrim(coalesce(p_venue, '')), ''); bad text;
 begin
   if app_role() is distinct from 'director' then raise exception '由中心负责人决定' using errcode = '42501'; end if;
@@ -449,8 +451,8 @@ create or replace function arr_left(p_user uuid) returns int language sql stable
   select coalesce((select case when s.qualified then greatest(0, least(s.quota, 2) - arr_used(s.user_id)) else 0 end
           from arr_sponsor s where s.user_id = p_user), 0)
 $$;
-drop function save_arr_sponsor(uuid, boolean, int, text, int);
-create function save_arr_sponsor(p_user uuid, p_qualified boolean, p_quota int, p_note text default null, p_offline int default 0, p_tracks text default null) returns void
+drop function if exists save_arr_sponsor(uuid, boolean, int, text, int);
+create or replace function save_arr_sponsor(p_user uuid, p_qualified boolean, p_quota int, p_note text default null, p_offline int default 0, p_tracks text default null) returns void
 language plpgsql security definer set search_path = public as $$
 declare nt text := nullif(btrim(coalesce(p_note, '')), ''); off int := coalesce(p_offline, 0); cy text := arr_current(); tr text := nullif(btrim(coalesce(p_tracks, '')), ''); n int;
 begin
@@ -471,7 +473,7 @@ begin
 end $$;
 
 -- 给一份通过的登记定担保人：系统里的人给 p_sponsor，由本人同意；中心以外的投稿可以只写名字
-create function assign_arr(p_registration uuid, p_sponsor uuid default null, p_sponsor_name text default null) returns uuid language plpgsql security definer set search_path = public as $$
+create or replace function assign_arr(p_registration uuid, p_sponsor uuid default null, p_sponsor_name text default null) returns uuid language plpgsql security definer set search_path = public as $$
 declare r arr_registration; s arr_sponsor; cid uuid; self boolean; nm text := nullif(btrim(coalesce(p_sponsor_name, '')), ''); label text;
 begin
   select * into r from arr_registration where id = p_registration for update;
@@ -604,7 +606,7 @@ begin
   return null;
 end $$;
 drop trigger if exists r_arr_submission on submission;
-create trigger r_arr_submission after insert or update of venue, relation, cycle on submission for each row execute function trg_r_arr_submission();
+create or replace trigger r_arr_submission after insert or update of venue, relation, cycle on submission for each row execute function trg_r_arr_submission();
 
 create or replace function link_arr_submission(p_claim uuid, p_submission uuid) returns void
 language plpgsql security definer set search_path = public as $$
@@ -630,7 +632,7 @@ begin
     jsonb_strip_nulls(jsonb_build_object('submission', p_submission, 'from', c.submission_id)));
 end $$;
 -- 没有自动对上的，在登记页手动挂；有担保的一并挂上
-create function link_arr_registration(p_id uuid, p_submission uuid) returns void language plpgsql security definer set search_path = public as $$
+create or replace function link_arr_registration(p_id uuid, p_submission uuid) returns void language plpgsql security definer set search_path = public as $$
 declare r arr_registration; s submission; cid uuid;
 begin
   select * into r from arr_registration where id = p_id for update;
@@ -684,18 +686,18 @@ create or replace view api.arr_claim as
   where app_role() is not null and (coalesce(c.project_id is not null and can_see_project(c.project_id), false) or c.sponsor_id = app_uid() or has_perm('people.manage') or (c.project_id is null and arr_outside_manager()));
 
 -- 名额：要盯的作者本轮已通过、待定、还能通过几篇。人人可见，只有数字
-create view api.arr_cap as
+create or replace view api.arr_cap as
   select t.id, t.person_id, p.name, t.cap, arr_count(t.person_id, arr_current(), '{approved}') as approved, arr_count(t.person_id, arr_current(), '{pending}') as pending,
          greatest(0, t.cap - arr_count(t.person_id, arr_current(), '{approved}')) as remaining, case when has_perm('people.manage') then t.aliases end as aliases, t.active, arr_outside_manager() as can_outside
   from arr_tracked t join person p on p.id = t.person_id where app_role() is not null and (t.active or has_perm('people.manage'));
 
 -- 每个研究单元本轮以前最近一次 ARR 投稿：登记时带出来
-create view api.arr_prev as
+create or replace view api.arr_prev as
   select p.id as project_id, s.id as submission_id, s.title, s.cycle, s.status, s.ac_overall, (select round(avg(r.overall), 2) from submission_review r where r.submission_id = s.id) as mean_overall, s.keep_reviewers, s.keep_ac
   from arr_cycle c join project p on p.layer = 'paper' and p.active cross join lateral arr_prev(p.id, c.month) s
   where c.name = arr_current() and s.id is not null and can_see_review(p.id);
 
-create view api.arr_registration as
+create or replace view api.arr_registration as
   select r.id, r.cycle, (r.cycle = arr_current()) as current, r.project_id, p.code as unit_code, p.name as unit_name, r.contact, r.title, r.track,
          (select jsonb_agg(jsonb_build_object('person_id', a.person_id, 'name', a.name, 'joint', a.joint) order by a.ord) from arr_reg_author a where a.reg_id = r.id) as authors,
          (select string_agg(q.name, '、' order by q.name) from arr_tracked t join person q on q.id = t.person_id join arr_reg_author a on a.reg_id = r.id and a.person_id = t.person_id where t.active) as tracked_names,

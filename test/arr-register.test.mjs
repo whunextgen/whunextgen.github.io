@@ -224,4 +224,6 @@ await decide(r3, 'approve');
 eq([(await row(r3)).claim_id, (await one("select count(*)::int n from arr_claim where cycle='2027 年 3 月' and status='agreed'")).n], [oldNow, 1], '通过后接上原来的担保');
 const e = await one("select count(*)::int n from audit_log where entity in ('arr_registration','arr_tracked','arr_cycle')"); ok(e.n > 10, '改动都有审计');
 let denied = null; await db.exec('set role app_api'); try { await q('select * from arr_registration'); } catch (x) { denied = x; } await db.exec('reset role'); ok(/permission denied/.test(denied?.message ?? ''), '表不直接对接口开放');
+const all = async () => one('select (select count(*) from arr_registration)::int a, (select count(*) from arr_claim)::int b, (select count(*) from arr_reg_author)::int c, (select count(*) from arr_cycle)::int d');
+const was = await all(); await db.exec(readFileSync('supabase/migrations/0770_arr_register.sql', 'utf8')); eq(await all(), was, '迁移可以重跑，记录不变');
 console.log(`ARR 投稿登记：${n} 项通过`);
