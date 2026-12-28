@@ -10,7 +10,8 @@
 --       撤回、换会、退回的登记，名额和担保一并退出来。
 --   五、投稿登记进系统以后，按轮次的年月自动对上这份登记。
 --   以前的轮次、担保人和担保记录都保留。登记和决定都不发通知；待办不加新的一类，等决定的照旧在「决定」里。
--- 可以重跑。指南：已同步（web/src/guide.tsx、docs/manual/hr.md、unit-owner.md、director.md）
+-- 本文件可以重跑。
+-- 指南：已同步（web/src/guide.tsx、docs/manual/hr.md、unit-owner.md、director.md）
 create or replace function pg_temp.fn_sub(p_fn text, p_from text, p_to text) returns void language plpgsql as $$
 declare d text := pg_get_functiondef(p_fn::regprocedure); x text;
 begin
