@@ -4,7 +4,8 @@ import { useState, type ReactNode } from 'react';
 import { rpc, useViews, type Card, type CardPick, type FundEvent, type Me, type Req, type ReqEvent } from '../../api';
 import { can, day, money, num, reqBadge, today } from '../../ui';
 import { t } from '../../i18n';
-import { go } from '../../bridge';
+import { go, goBack } from '../../bridge';
+import { useEntry } from '../entry';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { Loading, Segmented } from '../kit';
 import { DataTable } from '../table';
@@ -24,8 +25,8 @@ export function FinSchool({ me, arg, query = '' }: { me: Me; arg: string; query?
   const { data, error, reload } = useViews<{ reqs: Req[]; cards: CardPick[]; events: FundEvent[]; returns: ReqEvent[]; buys: ReqEvent[]; full: Card[] }>({
     reqs: ['request'], cards: ['card_pick'], events: ['fund_event'], returns: ['request_event', { kind: 'return' }], buys: ['procurement_event'], full: ['card'] });
   const [act, setAct] = useState<FinAct | null>(null);
-  // 从总览「一起入账」过来的（?batch=1）直接打开那张表
-  const [batch, setBatch] = useState(new URLSearchParams(query).has('batch')), [on, setOn] = useState<Set<string>>(new Set());
+  // 批量入账占一整页，地址多一个 batch=1（总览「一起入账」也是这个地址）：后退回到原来那一页，勾选还在
+  const batch = new URLSearchParams(query).has('batch'), [on, setOn] = useEntry<Set<string>>('school.on', new Set());
   const [done, setDone] = useState('');
   const reqs = data?.reqs ?? [], wait = reqs.filter((r) => r.status === 'at_school'), back = reqs.filter((r) => r.status === 'returned');
   const buys = reqs.filter((r) => r.path && r.stages != null), live = (r: Req) => r.status === 'pending' || r.status === 'committed';
@@ -68,7 +69,7 @@ export function FinSchool({ me, arg, query = '' }: { me: Me; arg: string; query?
   const pane = (): ReactNode => {
     switch (sel?.key) {
       case 'back': return back.length === 0 ? none(t('暂无退回单据。'), <Btn href="#/requests/school/wait">{t('看学校审核中的')}</Btn>) : <ReqTable label={sel.label} rows={back} tools={tools} cols={[...cols, eta]} initial={['eta', 'asc']} />;
-      case 'wait': return <>{done && <p role="status" className="mb-3 text-sub">{done}</p>}{wait.length === 0 ? none(t('暂无学校审核中的单据。'), <Btn href="#/requests?f=open">{t('看在途的单据')}</Btn>) : <>{finance && on.size > 0 && <TableBar picked={on.size} onClear={() => setOn(new Set())} batch={<Btn onClick={() => { setBatch(true); setDone(''); }}>{t('入账')}</Btn>} />}<ReqTable label={sel.label} rows={wait} tools={tools} cols={[...cols, eta]} initial={['eta', 'asc']} pick={finance ? { on, set: setOn } : undefined} /></>}</>;
+      case 'wait': return <>{done && <p role="status" className="mb-3 text-sub">{done}</p>}{wait.length === 0 ? none(t('暂无学校审核中的单据。'), <Btn href="#/requests?f=open">{t('看在途的单据')}</Btn>) : <>{finance && on.size > 0 && <TableBar picked={on.size} onClear={() => setOn(new Set())} batch={<Btn onClick={() => { openBatch(); setDone(''); }}>{t('入账')}</Btn>} />}<ReqTable label={sel.label} rows={wait} tools={tools} cols={[...cols, eta]} initial={['eta', 'asc']} pick={finance ? { on, set: setOn } : undefined} /></>}</>;
       case 'procure': { const k = f === 'ready' || f === 'done' ? f : 'doing', rows = k === 'doing' ? doing : k === 'ready' ? ready : buys.filter((r) => !live(r));
         return <>{seg([['doing', t('进行中 {0}', { 0: doing.length })], ['ready', t('待提交学校 {0}', { 0: ready.length })], ['done', t('已结束')]], k)}
           {rows.length === 0 ? none(k === 'doing' ? t('暂无进行中的采购。') : k === 'ready' ? t('暂无待提交学校的采购。') : t('暂无已结束的采购。'), <Btn href="#/requests">{t('回到单据')}</Btn>)
@@ -100,13 +101,13 @@ export function FinSchool({ me, arg, query = '' }: { me: Me; arg: string; query?
     return null;
   };
   const list = <nav aria-label={t('入账')} className={mobile ? 'overflow-hidden rounded-xl bg-card ring-1 ring-[var(--zz-sep)]' : 'space-y-0.5'}>{items.map((x) => <ListRow key={x.key} title={x.label} sub={x.sub} value={x.n || undefined} selected={x.key === sel?.key} href={`#/requests/school/${x.key}`} />)}</nav>;
-  const closeBatch = () => { setBatch(false); if (query) go('#/requests/school/wait', true); };
+  const openBatch = () => go(`#/requests/school${arg ? `/${arg}` : ''}?batch=1`), closeBatch = () => goBack('#/requests/school');
   // 批量入账占一整页：每行要填日期、金额、凭证号，分栏里放不下
   if (batch) return <div className="mx-auto max-w-[1100px] pb-8"><ObjTitle desk title={on.size ? t('入账 {0} 张', { 0: on.size }) : t('批量入账')} back={{ label: t('学校审核中'), href: '#/requests/school' }} /><BatchPost picked={on} rows={[...(on.size ? wait.filter((r) => on.has(r.id)) : wait)].sort((a, b) => a.eta_date.localeCompare(b.eta_date))} cardName={new Map(data.cards.map((c) => [c.id, c.name]))} onCancel={closeBatch} onDone={(n) => { closeBatch(); setOn(new Set()); setDone(t('已入账 {n} 笔。', { n })); reload(); }} /></div>;
   return (
     <div className="pb-8">
       <Split list={list} open={!!sel && !!arg} detail={sel && <><ObjTitle title={sel.label} back={{ label: t('入账'), href: '#/requests/school' }}
-        actions={sel.key === 'wait' && finance && wait.length > 0 ? <span className="contents max-md:[&_button]:min-h-11"><Btn onClick={() => { setOn(new Set()); setBatch(true); setDone(''); }}>{t('批量入账')}</Btn></span> : undefined} />{pane()}</>} />
+        actions={sel.key === 'wait' && finance && wait.length > 0 ? <span className="contents max-md:[&_button]:min-h-11"><Btn onClick={() => { setOn(new Set()); openBatch(); setDone(''); }}>{t('批量入账')}</Btn></span> : undefined} />{pane()}</>} />
       <RunAct act={act} onClose={() => setAct(null)} onDone={reload} />
     </div>
   );

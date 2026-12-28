@@ -2,14 +2,16 @@
 // 地址：/requests 列表（?f=mine 等我办、?f=done 已完成）；/requests/<单据> 一张单据（旧地址 /req/<单据> 是同一页）；/requests/new 打开新申请。
 // 单据页：主操作在工具栏末端，随状态和本人能办的事变（核对通过、确认、批准、推进采购、提交学校、入账），其余办法是标题右边的按钮。
 // 视图、rpc、办理规则（actionsFor）与 pages/Requests.tsx、pages/Request.tsx 相同。
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { rpc, subjectsOf, useViews, type BudgetYear, type CardPick, type ExpenseType, type LinePick, type Me, type Project, type ProjectTag, type Req, type ReqEvent, type RuleLookup, type Subject, type User } from '../../api';
 import { actionsFor } from '../../pages/Requests';
 import { STAGES } from '../../pages/Procure';
 import { can, day, money, num, reqBadge, today } from '../../ui';
 import { t } from '../../i18n';
 import { topicHref } from '../../nav';
-import { go } from '../../bridge';
+import { go, stepBack } from '../../bridge';
+import { useRoute } from '@/app/Shell';
+import { useEntry } from '../entry';
 import { ObjectEvents } from '../../objectEvents';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { Legacy } from '@/components/legacy';
@@ -75,7 +77,11 @@ function ReqList({ me, isNew, f: f0 }: { me: Me; isNew: boolean; f: Filter | nul
   const staff = can(me, 'read.finance'), adds = staff || can(me, 'request.process');
   const { data, error, reload } = useViews<{ reqs: Req[]; cards: CardPick[]; subjects: Subject[]; types: ExpenseType[]; users: User[]; tags: ProjectTag[]; picks: LinePick[]; projects: Project[]; years: BudgetYear[] }>({
     reqs: ['request'], cards: ['card_pick'], subjects: ['subject'], types: ['expense_type'], users: ['users'], tags: ['project_tag'], picks: ['line_pick'], projects: ['project'], years: ['budget_year'] });
-  const [act, setAct] = useState<FinAct | null>(null), [kw, setKw] = useKeep('req.kw', ''), [st, setSt] = useKeep('req.st', ''), [on, setOn] = useState<Set<string>>(new Set()), [said, setSaid] = useState<BatchDone | null>(null), [post, setPost] = useState<Req[] | null>(null);
+  const [act, setAct] = useState<FinAct | null>(null), [kw, setKw] = useKeep('req.kw', ''), [st, setSt] = useKeep('req.st', ''), [on, setOn] = useEntry<Set<string>>('req.on', new Set()), [said, setSaid] = useState<BatchDone | null>(null), [post0, setPost0] = useState<Req[] | null>(null);
+  // 一起入账那张表占一整页，地址多一个 batch=1：后退回到列表，勾选还在
+  const route = useRoute(), batching = /[?&]batch=1$/.test(route), post = batching ? post0 : null;
+  const setPost = (xs: Req[] | null) => { if (xs) { setPost0(xs); go(`#${route}${route.includes('?') ? '&' : '?'}batch=1`); } else stepBack(); };
+  useEffect(() => { if (batching && !post0) go(`#${route.replace(/[?&]batch=1$/, '')}`, true); }, [batching]);   // eslint-disable-line react-hooks/exhaustive-deps
   const page = useFormPage(act, setAct, reload, { label: t('单据'), href: '#/requests' });
   const reqs = data?.reqs ?? [];
   const mine = reqs.filter((r) => actionsFor(me, r, []).some((a) => WORK.has(a.label)));

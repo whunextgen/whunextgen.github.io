@@ -29,7 +29,7 @@ export function NativeAgent({ me, route }: { me: Me; route: string }) {
   // 本人的 Aldine 连接：接口只带回代号，不认识的给通用提示
   const [conn, setConn] = useState<Conn | null>(null);
   const [connErr, setConnErr] = useState('');
-  const [msg] = useState(() => { const m = new URLSearchParams(location.search).get('aldine'); if (m) history.replaceState(null, '', location.pathname + location.hash); return m; });
+  const [msg] = useState(() => { const m = new URLSearchParams(location.search).get('aldine'); if (m) history.replaceState(history.state, '', location.pathname + location.hash); return m; });
   const loadConn = () => getResult<Conn>('/api/aldine/connection').then((x) => { setConn(x); setConnErr(''); }, (e) => setConnErr(e.message));
   useEffect(() => { loadConn(); }, []);
 

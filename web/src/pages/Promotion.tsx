@@ -327,7 +327,7 @@ export function PromotionPage({ me }: { me: Me }) {
           const args = { content: v.content, has_notice: has, notice: has ? v.notice : null, channels: v.channels || null, achievement: fromA?.id ?? null };
           return form === 'new' ? ok(rpc('submit_promotion', args)) : ok(rpc('resubmit_promotion', { seq: form, ...args }));
         }}
-        onClose={() => { setForm(''); if (fromA) { setFromA(null); history.replaceState(null, '', '#/promotion'); } }} />}
+        onClose={() => { setForm(''); if (fromA) { setFromA(null); history.replaceState(history.state, '', '#/promotion'); } }} />}
 
       {act?.kind === 'draft' && <ActionDialog
         title={t('给第 {seq} 号写稿', { seq: act.row.seq })}

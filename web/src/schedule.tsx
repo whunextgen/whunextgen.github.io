@@ -151,7 +151,7 @@ interface Grant { feishu_name: string | null; user_name: string | null; scopes: 
 const bjFull = (ts: string | null) => (ts ? `${bjDay(ts)} ${bjTime(ts)}` : '—');
 export function DirectorGrant() {
   const { data, reload } = useViews<{ g: Grant[]; ids: { open_id_only: number; open_id_only_names: string[]; cross_app_failed: number }[] }>({ g: ['director_grant'], ids: ['feishu_id_health'] });
-  const [msg] = useState(() => { const m = new URLSearchParams(location.search).get('grant'); if (m) history.replaceState(null, '', location.pathname + location.hash); return m; });
+  const [msg] = useState(() => { const m = new URLSearchParams(location.search).get('grant'); if (m) history.replaceState(history.state, '', location.pathname + location.hash); return m; });
   const [act, setAct] = useState<Act | null>(null);
   if (!data) return null;
   const g = data.g[0];

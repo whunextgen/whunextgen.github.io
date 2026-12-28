@@ -1,6 +1,6 @@
 // 分列的表（12-23 第二次审）：多个属性的数据在电脑上用表，点列名排序，再点一次反过来；能进入下一级的行末尾有箭头，整行可点。
 // 手机上换成列表，一行一项；列宽不够时，标了 wide 的列先收起；格子默认不折行，长文字的列标 main 或 wrap。
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { ArrowDown, ArrowUp, ChevronRight } from 'lucide-react';
@@ -8,6 +8,7 @@ import { cn } from 'cn';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { go } from '../bridge';
 import { t } from '../i18n';
+import { useEntry } from './entry';
 import { Group } from './group';
 import { NavRow } from './list';
 import { useCut } from './more';
@@ -43,7 +44,7 @@ export function DataTable<T>({ rows, cols, id, href, label, initial, phone, phon
   phone?: (r: T, group?: string) => { title: ReactNode; sub?: ReactNode; value?: ReactNode }; phoneRow?: (r: T) => ReactNode; pick?: Pick;
 }) {
   const mobile = useIsMobile();
-  const [order, setOrder] = useState<Order | undefined>(initial);
+  const [order, setOrder] = useEntry<Order | undefined>(`order|${label.replace(/\d+/g, '')}`, initial);
   const sorted = useMemo(() => sortRows(rows, cols, order), [rows, cols, order]), cut = useCut();
   const ids = onOrder ? sorted.map(id).join() : '';
   useEffect(() => onOrder?.(ids ? ids.split(',') : []), [ids]);   // eslint-disable-line react-hooks/exhaustive-deps

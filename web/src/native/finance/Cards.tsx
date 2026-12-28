@@ -12,6 +12,7 @@ import { blankCard, fundActs } from '../../pages/Funds';
 import { END_RULE, FUND_KIND, can, cardGap, cardGranted, cardTotal, day, money, num, pct, today } from '../../ui';
 import { t } from '../../i18n';
 import { go } from '../../bridge';
+import { useEntry } from '../entry';
 import { Button } from '@/components/ui/button';
 import { Loading, Segmented } from '../kit';
 import { DataTable, type Col } from '../table';
@@ -46,7 +47,7 @@ function PhoneCard({ c, value, sub, cells, may, done, act }: { c: Card; value?: 
 }
 // 选几张一起改：选中的、改的结果。手机上先点「选择」才出勾选框
 function useBatch(all: Card[], may: (c: Card) => boolean, reload: () => void) {
-  const mobile = useIsMobile(), [on, setOn] = useState<Set<string>>(new Set()), [picking, setPicking] = useState(false), [result, setResult] = useState<BatchDone | null>(null);
+  const mobile = useIsMobile(), [on, setOn] = useEntry<Set<string>>('card.on', new Set()), [picking, setPicking] = useEntry('card.picking', false), [result, setResult] = useState<BatchDone | null>(null);
   const byId = new Map(all.map((c) => [c.card_id, c])), rows = all.filter((c) => on.has(c.card_id) && may(c)), any = all.some(may);
   return { rows, clear: () => setOn(new Set()), line: result && <BatchLine r={result} onClose={() => setResult(null)} />,
     pick: any ? { on, set: setOn, can: (k: string) => !!byId.get(k) && may(byId.get(k)!), name: (k: string) => byId.get(k)?.name ?? '', phone: picking } : undefined,

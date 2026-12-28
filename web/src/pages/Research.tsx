@@ -34,7 +34,7 @@ export const RESEARCH_TAB_NAMES: Record<ResearchTab, string> = { dir: t('目录'
 export function ResearchDir({ me, tab: tab0 = 'dir', arg = '' }: { me: Me; tab?: ResearchTab; arg?: string }) {
   const [tab, setTab] = useState<ResearchTab>(tab0);
   const [sub, setSub] = useState(arg);
-  const go = (k: ResearchTab) => { setTab(k); setSub(''); history.replaceState(null, '', researchHref(k)); };
+  const go = (k: ResearchTab) => { setTab(k); setSub(''); history.replaceState(history.state, '', researchHref(k)); };
   return (
     <>
       <div className="top"><h2>{t('研究目录')}</h2>
@@ -58,7 +58,7 @@ function DirList({ me, arg = '' }: { me: Me; arg?: string }) {
   useEffect(() => { if (!data || !focus) return; document.getElementById(`ru-${focus}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, [data, focus, showEnded]);
   if (!data) return <Loading error={error} />;
   const staff = can(me, 'budget.setup'), recorder = can(me, 'budget.evaluate');
-  const pick = (k: DirFilter) => { setF(k); history.replaceState(null, '', researchHref('dir', k === 'active' ? '' : k)); };
+  const pick = (k: DirFilter) => { setF(k); history.replaceState(history.state, '', researchHref('dir', k === 'active' ? '' : k)); };
   const ended = data.units.filter((u) => u.unit_status === 'ended').length;
   const match = (u: ResearchUnit) => (u.unit_status !== 'ended' || showEnded) && (
     f === 'mine' ? u.mine
