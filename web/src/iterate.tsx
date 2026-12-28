@@ -18,6 +18,10 @@ export interface Pitch { id: string; snapshot_id: string; project_id: string; pr
   can_run: boolean; new_queries: number; again_queries: number; resolved: number; format?: 'oral' | 'poster' | null; minutes?: number | null;
   card_round?: boolean; pending_drafts?: number; card_authors?: number;
   target_period?: string | null; meet_period?: string }   // 提前申请（0276）：按本场那一期算
+// 报告只有 5 分钟、10 分钟两种（内部编码 poster、oral）；以前别的时长照当时记下的显示
+export const talkMinutes = (x: Pick<Pitch, 'format' | 'minutes'>) => x.minutes ?? (x.format === 'poster' ? 5 : 10);
+export const talkLen = (x: Pick<Pitch, 'format' | 'minutes'>) => x.format ? t('{minutes} 分钟', { minutes: talkMinutes(x) }) : '';
+export const TALK_OPTIONS: [string, string][] = [['oral', t('10 分钟')], ['poster', t('5 分钟')]];
 export interface Query { id: string; project_id: string; project_code: string; project_name: string; owner_id: string | null; owner_name: string | null; pitch_id: string; seminar: string; seminar_name: string;
   snapshot_seq: number; period_start: string; axis: Axis; axis_label: string; body: string; raised_by_name: string | null; parent_id: string | null; status: 'open' | 'resolved' | 'again';
   resolved_period: string | null; recorded_at: string; again: number; team: { id: string; name: string; from: string }[]; in_team: boolean; can_team: boolean; can_remove: boolean }

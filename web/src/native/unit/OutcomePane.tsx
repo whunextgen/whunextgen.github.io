@@ -8,7 +8,8 @@ import { day, type Field } from '../../ui';
 import { t } from '../../i18n';
 import { AcceptedFromAldine, KIND, achievementAct, cycleText, kindText, linkOf, milestoneAct, milestoneDelAct, periodText, type PaperPostRow, type PromoRow, type Report, type Snap } from '../../milestones';
 import { AXES, AXIS, SUB_STATUS, Trend, reviewActs } from '../../review';
-import { ARR_ST, arrActs, type ArrClaim, type ArrCycle, type ArrSponsor } from '../../arr';
+import { ARR_ST, arrActs, type ArrClaim } from '../../arr';
+import { ArrUnit } from '../outcome/ArrPane';
 import { LEVEL, type Outcome, type UnitPool } from '../../token';
 import { Legacy } from '@/components/legacy';
 import { Loading } from '../kit';
@@ -47,7 +48,7 @@ function Rounds({ subs, reviews, points, threads }: { subs: Submission[]; review
 
 type Views = {
   ms: Milestone[]; achs: Achievement[]; reps: Report[]; posts: PaperPostRow[]; promos: PromoRow[]; members: ProjectMember[];
-  subs: Submission[]; reviews: SubmissionReview[]; points: ReviewPoint[]; threads: ReviewThread[]; cycles: ArrCycle[]; sponsors: ArrSponsor[]; claims: ArrClaim[]; outs: Outcome[]; pools: UnitPool[];
+  subs: Submission[]; reviews: SubmissionReview[]; points: ReviewPoint[]; threads: ReviewThread[]; claims: ArrClaim[]; outs: Outcome[]; pools: UnitPool[];
 };
 interface Page { title: string; sub?: ReactNode; actions?: ReactNode; back: Back; body: ReactNode }
 // listBack：从一篇稿件返回到哪里（成果页回到总表，研究单元页回到稿件表）
@@ -57,7 +58,7 @@ export function OutcomePane({ me, unit, snaps, arr, base, item, setAct, listBack
   const f = { project_id: unit.id };
   const { data, error, reload } = useViews<Views>({
     ms: ['milestone', f], achs: ['achievement', f], reps: ['parallel_report', { unit_id: unit.id }], posts: ['paper_post'], promos: ['promotion_of_achievement'], members: ['project_member', f],
-    subs: ['submission', f], reviews: ['submission_review', f], points: ['review_point', f], threads: ['review_thread', f], cycles: ['arr_cycle'], sponsors: ['arr_sponsor'], claims: ['arr_claim'], outs: ['outcome', f], pools: ['unit_pool', f],
+    subs: ['submission', f], reviews: ['submission_review', f], points: ['review_point', f], threads: ['review_thread', f], claims: ['arr_claim'], outs: ['outcome', f], pools: ['unit_pool', f],
   }, unit.id);
   const D = data as Views;   // 下面几个函数只在读到数据以后用
   const { articles, loose } = data ? articlesOf(data.subs, data.achs, data.ms) : { articles: [], loose: [] };
@@ -80,7 +81,8 @@ export function OutcomePane({ me, unit, snaps, arr, base, item, setAct, listBack
         { key: 'date', label: t('日期'), right: true, cell: (a) => a.date ?? '—', sort: (a) => a.date },
       ]} phone={(a) => ({ title: a.title, sub: [a.rel === 'prior' && t('前作'), a.venue, a.score && scoreText(a)].filter(Boolean).join(' · '), value: a.state })} />}
     {loose.length > 0 && <><SectionHead>{t('其他里程碑')}</SectionHead>{timeline(loose)}</>}
-    {!articles.some((a) => a.rel === 'self') && <>{levels()}{sponsor()}</>}
+    {!articles.some((a) => a.rel === 'self') && levels()}
+    {sponsor()}
   </div>;
 
   // ---------- 能登记的 ----------
@@ -117,18 +119,11 @@ export function OutcomePane({ me, unit, snaps, arr, base, item, setAct, listBack
       ]} phone={(lv) => ({ title: LEVEL[lv], value: outText(lv) })} /></>;
   }
   function arrOf() {
-    const cur = D.cycles.find((c) => c.current), selfSubs = D.subs.filter((x) => x.relation === 'self'), open = D.sponsors.filter((s) => s.qualified && s.user_active && s.remaining > 0);
-    const claims = D.claims.filter((c) => c.project_id === unit.id).sort((a, b) => b.asked_at.localeCompare(a.asked_at));
-    return { cur, selfSubs, claims, open, A: arrActs(me, unit, cur, open, selfSubs), askable: !!unit.mine && !!cur && !claims.some((c) => c.current && (c.status === 'pending' || c.status === 'agreed')) };
+    const selfSubs = D.subs.filter((x) => x.relation === 'self');
+    return { selfSubs, claims: D.claims.filter((c) => c.project_id === unit.id).sort((a, b) => b.asked_at.localeCompare(a.asked_at)), A: arrActs(selfSubs) };
   }
-  function sponsor() {
-    const { cur, claims, open, A, askable } = arrOf();
-    if (!arr || (!cur && !claims.length)) return null;
-    const ask = askable && open.length > 0 ? <Btn onClick={() => go(A.askAct)}>{t('申请担保')}</Btn> : undefined;
-    return <><SectionHead note={cur ? t('本轮：{name}', { name: cur.name }) : t('尚未开启轮次')} actions={claims.length > 0 ? ask : undefined}>{t('ARR 担保')}</SectionHead>
-      {claims.length === 0 ? <Blank action={ask}>{askable && !open.length ? t('本轮暂无有余量的担保人，请联系人事岗。') : t('投 ARR 前请一位有余量的担保人，不投的不必办。')}</Blank>
-        : <Group>{claims.map((c) => <NavRow key={c.id} title={c.sponsor_name} sub={c.cycle} value={ARR_ST[c.status][1]} href={`${base}/c-${c.id}`} />)}</Group>}</>;
-  }
+  // ARR：研究单元只申请，中心决定并分配担保人（0770）；以前各轮的担保仍列在这里
+  function sponsor() { return arr ? <ArrUnit me={me} unit={unit} base={base} claims={arrOf().claims} /> : null; }
 
   // ---------- 稿件表下面的各层 ----------
   function inner(at: string): Page | null {
@@ -190,8 +185,7 @@ export function OutcomePane({ me, unit, snaps, arr, base, item, setAct, listBack
   function claim(c: ArrClaim, back: Back): Page {
     const { A, selfSubs } = arrOf(), link = c.can_link && selfSubs.length > 0;
     return { title: t('{0} · {1} 担保', { 0: c.cycle, 1: c.sponsor_name }), sub: ARR_ST[c.status][1], back,
-      actions: c.can_answer || link || c.can_withdraw ? <>{c.can_answer && <><Btn onClick={() => go(A.answerAct(c, true))}>{t('同意')}</Btn><Btn onClick={() => go(A.answerAct(c, false))}>{t('不同意')}</Btn></>}
-        {link && <Btn onClick={() => go(A.linkAct(c))}>{c.submission_id ? t('改挂投稿') : t('挂投稿')}</Btn>}{c.can_withdraw && <Btn onClick={() => go(A.withdrawAct(c))}>{t('撤回')}</Btn>}</> : undefined,
+      actions: link || c.can_withdraw ? <>{link && <Btn onClick={() => go(A.linkAct(c))}>{c.submission_id ? t('改挂投稿') : t('挂投稿')}</Btn>}{c.can_withdraw && <Btn onClick={() => go(A.withdrawAct(c))}>{t('撤回')}</Btn>}</> : undefined,
       body: <Facts rows={[[t('申请'), `${c.asked_by_name ?? '—'} · ${day(c.asked_at)}`], [t('答复'), c.decided_at && day(c.decided_at)], [t('说明'), c.note], [t('投稿'), c.submission_title]]} /> };
   }
 
