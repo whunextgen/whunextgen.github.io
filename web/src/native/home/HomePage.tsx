@@ -7,6 +7,7 @@
 // 签到是工具栏的主操作（有会正在开、本人还没签到的写上会名），自建会议在分组按钮里。
 // 原来首页上的其余区块搬到了别处（声望、称号、本期五项、本回合日历、嘉许在「我的」；课题和研究单元在侧栏「我的」下面各自的页；
 // 副本在「研究 › 迭代」，悬赏在「首页 › 任务」，结算在「财务 › 单据」，今天已得的名义币在「我的 › 币」）。时间一律按北京时间。
+import { go as navTo } from '../../bridge';
 import { useEffect, useState, type ReactNode } from 'react';
 import { onPost } from '../../lens';
 import { Bot, ChevronRight, CircleDot, FileText, Flag, Layers, Megaphone, Stamp, Users, type LucideIcon } from 'lucide-react';
@@ -293,7 +294,7 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
     </div>
     {/* 连续修订天数取 api.today_mine.rev_streak（今天已登记时含今天） */}
     {todayRow('rev', !!td?.rev_done, t('修订'), td?.rev_done ? (td.rev_streak > 1 ? t('连续 {0} 天', { 0: td.rev_streak }) : t('已登记')) : rule('daily') > 0 ? `+${n1(rule('daily'))}` : '', () => run('today:rev', rev))}
-    {todayRow('push', !!td?.push_done, pushLabel, '', td?.pick_query ? () => run('today:push', revPush) : () => { location.hash = '#/iterate'; })}
+    {todayRow('push', !!td?.push_done, pushLabel, '', td?.pick_query ? () => run('today:push', revPush) : () => { navTo('#/iterate'); })}
     {todayRow('review', !!td?.review_done, reviewLabel, rule('review_note') > 0 && !td?.review_done ? `+${n1(rule('review_note'))}` : '', review ? () => run('today:review', review) : null)}
   </Sec>;
 

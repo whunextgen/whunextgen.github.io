@@ -270,6 +270,7 @@ export const RPC: Record<string, [string, string][]> = {
   merge_user: [['from_id', 'uuid'], ['into_id', 'uuid']],
   set_school_balance: [['card_id', 'uuid'], ['balance', 'numeric'], ['frozen', 'numeric'], ['available', 'numeric']],
   post_vouchers: [['rows', 'jsonb']],
+  post_voucher_each: [['rows', 'jsonb']],
   save_budget_source: [['year', 'int'], ['fund_project', 'uuid'], ['amount', 'numeric'], ['note', 'text']],
   save_budget_module: [['id', 'uuid'], ['year', 'int'], ['project', 'uuid'], ['amount', 'numeric'], ['note', 'text']],
   save_budget_tier: [['id', 'uuid'], ['year', 'int'], ['name', 'text'], ['amount', 'numeric'], ['slots', 'int'], ['labor_ratio', 'numeric'], ['limits', 'jsonb']],

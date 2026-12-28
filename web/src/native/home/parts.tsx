@@ -1,5 +1,6 @@
 // 首页和「我的」用到的几块（原生页面）：签到与自建会议的表单、当日三项的登记表单、本回合日历。
 // 数据、接口和文字与改版前的 pages/HomeMore.tsx、live.tsx SignIn 相同。时间一律按北京时间。
+import { go as navTo } from '../../bridge';
 import type { ReactNode } from 'react';
 import { cn } from 'cn';
 import { rpc } from '../../api';
@@ -23,7 +24,7 @@ export const signInAct = (open: Meeting[], todo: Meeting[]): Act => ({ title: to
   hint: open.length ? t('签到码在会上共享屏幕的第一页（开会的人共享的正则会议现场页）。正在开的会：{0}。', { 0: open.map(meetingName).join(t('、')) }) : t('现在没有正在开的会。'), fields: [{ name: 'code', label: t('四位签到码') }],
   run: (v) => rpc('check_in', { code: v.code }) });
 export const selfMeetAct = (): Act => ({ title: t('自建会议'), label: t('开会'), hint: t('自己组织的会也可以在正则上开：有签到码，可以挂飞书或 Zoom 会议自动签到，散会后挂纪要。自建会议只作记录，不计入日常任务。'),
-  fields: [{ name: 'title', label: t('题目') }], run: async (v) => { const id = await rpc('open_meeting', { kind: 'other', seminar: null, title: v.title }); location.hash = `#/live/${id}`; } });
+  fields: [{ name: 'title', label: t('题目') }], run: async (v) => { const id = await rpc('open_meeting', { kind: 'other', seminar: null, title: v.title }); navTo(`#/live/${id}`); } });
 
 // ---------- 本回合日历：十四天一条，开始、半程、阶段稿，加上排了的会 ----------
 export function RoundStrip({ per, marks }: { per: string; marks: CalMark[] }) {

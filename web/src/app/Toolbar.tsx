@@ -9,7 +9,7 @@ import { cn } from 'cn';
 import { logout, queryClient, rpc, viewKey, type Me } from '../api';
 import { ROLE } from '../ui';
 import { lang, setLang, t } from '../i18n';
-import { go, goBack } from '../bridge';
+import { autoBack, backTo, go, goBack, nameStep, stepBack, stepUp } from '../bridge';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -59,6 +59,8 @@ const glassBtn = 'glass rounded-full text-foreground hover:bg-[var(--zz-fill-2)]
 export function Toolbar({ me, title: pageTitle, menu, mobile }: { me: Me; title: string; menu: Page[]; mobile: boolean }) {
   const tools = useTools();
   const title = tools.title ?? pageTitle;
+  const own = tools.back && backTo(tools.back), auto = own ? undefined : autoBack(), back = own ?? (auto?.label ? auto : undefined), goUp = () => (tools.back ? goBack(tools.back.href) : stepUp());
+  useEffect(() => { nameStep({ page: title }); });
   const [search, setSearch] = useSearch();
   const [keys, setKeys] = useState(false);
   useShortcuts(setSearch, setKeys);
@@ -81,8 +83,8 @@ export function Toolbar({ me, title: pageTitle, menu, mobile }: { me: Me; title:
       {mobile ? (
         <>
           <header className="sticky top-0 z-20 flex h-14 items-center justify-end gap-2 px-4 pt-[env(safe-area-inset-top)]">
-            {tools.back && <button type="button" onClick={() => goBack(tools.back!.href)} className={cn(glassBtn, 'mr-auto flex h-11 min-w-0 items-center gap-0.5 pr-3.5 pl-2 text-sub')} aria-label={t('返回{0}', { 0: tools.back.label })}>
-              <ChevronLeft aria-hidden className="size-5 shrink-0" /><span className="truncate">{tools.back.label}</span></button>}
+            {back && <button type="button" data-auto-back={own ? undefined : ''} onClick={goUp} className={cn(glassBtn, 'mr-auto flex h-11 min-w-0 items-center gap-0.5 pr-3.5 pl-2 text-sub')} aria-label={t('返回{0}', { 0: back.label })}>
+              <ChevronLeft aria-hidden className="size-5 shrink-0" /><span className="truncate">{back.label}</span></button>}
             {right}</header>
           <div className="px-4 pb-2">
             <h1 className="text-large font-bold tracking-tight">{title}</h1>
@@ -92,6 +94,8 @@ export function Toolbar({ me, title: pageTitle, menu, mobile }: { me: Me; title:
       ) : (
         <header className="sticky top-0 z-20 flex h-13 shrink-0 items-center gap-2.5 bg-background/80 px-3 backdrop-blur-xl after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-3.5 after:bg-gradient-to-b after:from-background/80 after:to-transparent md:px-4">
           <SidebarTrigger className="size-8 text-muted-foreground" aria-label={t('收起或展开侧栏')} />
+          {back && <button type="button" data-back="" data-auto-back={own ? undefined : ''} onClick={goUp} className="-ml-1 flex h-8 max-w-48 shrink-0 items-center gap-0.5 rounded-full pr-2.5 pl-1 text-sub text-muted-foreground hover:bg-[var(--zz-fill)] hover:text-foreground" aria-label={t('返回{0}', { 0: back.label })} title="⌘[">
+            <ChevronLeft aria-hidden className="size-4 shrink-0" /><span className="truncate">{back.label}</span></button>}
           <div className="flex min-w-0 flex-1 flex-col justify-center leading-tight">
             <b className="truncate text-title font-bold">{title}</b>
             <span className="truncate text-small text-muted-foreground">{status}</span>
@@ -153,7 +157,7 @@ function useShortcuts(setSearch: (o: boolean) => void, setKeys: (o: boolean) => 
       if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); onSearch(); return; }
       if (mod && e.key === '/') { e.preventDefault(); onKeys(); return; }
       if (document.querySelector('[role=dialog]')) return;   // 弹层开着时不抢键
-      if (mod && e.key === '[') { e.preventDefault(); history.back(); return; }
+      if (mod && e.key === '[') { e.preventDefault(); stepBack(); return; }
       if (mod && e.key === 'Enter') {
         const p = document.querySelector<HTMLElement>('[data-primary-action]');
         if (p && !typing(e.target)) { e.preventDefault(); p.click(); }

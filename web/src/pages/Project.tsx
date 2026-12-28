@@ -1,3 +1,4 @@
+import { go as navTo } from '../bridge';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ObjHead, Stages, Track, execSegs } from '../tree';
 import { unitStage } from './Apply';
@@ -63,7 +64,7 @@ export function TopicPage({ me, id: idArg, tab: tabArg, start }: { me: Me; id: s
   const target = !data ? null : found?.layer === 'paper' ? unitHref(found.id, UNIT_TAB[tabArg])
     : mineList?.length === 1 ? topicHref(mineList[0].id, tabArg, start)
     : mineList?.length === 0 ? (staff ? yearHref(start, '') : '#/s-finance') : null;
-  useEffect(() => { if (target) location.replace(target); }, [target]);
+  useEffect(() => { if (target) navTo(target, true); }, [target]);
   if (!data || target) return <Loading error={error} />;
   if (mineList) return <MineTopics rows={mineList} tab={tabArg} year={start} />;
   const r = found;
@@ -91,7 +92,7 @@ export function TopicPage({ me, id: idArg, tab: tabArg, start }: { me: Me; id: s
   const topicIssued = !!y && y.stage === 'fixed' && data.budgets.some((b) => b.project_id === r.id && b.year === y.year && !!b.issued_at);
   const year = y?.year ?? 0, run = y?.stage === 'issued' || y?.stage === 'closed' || topicIssued;
   // 切换标签、年度只换地址不重载整页，复制下来的链接直接到这一栏；年度只在地址里带了的才写
-  const go = (k: TopicTab) => { setTab(k); history.replaceState(null, '', topicHref(r.id, k, start)); };
+  const go = (k: TopicTab) => { setTab(k); history.replaceState(history.state, '', topicHref(r.id, k, start)); };
   const execOf = (pid: string) => data.exec.filter((l) => l.project_id === pid && l.year === year);
   const linesOf = (pid: string) => data.lines.filter((l) => l.project_id === pid && l.year === year);
   const best = (l: BudgetLine) => num(l.fixed ?? l.applied ?? l.declared);

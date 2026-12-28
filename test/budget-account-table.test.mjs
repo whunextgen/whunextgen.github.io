@@ -271,7 +271,7 @@ assert.ok(rows(FB).some((r) => r.includes('劳务费') && r.includes('8,000.00')
 // 04 核算表：按项目·科目分组，项目头上写本年度可用、已放、剩余；驳回的行写理由
 const h4 = page(me, '04');
 assert.ok(h4.includes('id="account-table"') && h4.includes('按项目·科目') && h4.includes('按课题') && h4.includes('>按建议填<') && h4.includes('>保存<'), '04：核算表，可切换分组，有按建议填、保存'); n++;
-assert.ok(h4.includes('放到：项目、科目、金额') && h4.includes('<th>类别</th>') && h4.includes('<th>用途</th>'), '04：表头'); n++;
+assert.ok(h4.includes('放到：项目 · 科目') && h4.includes('data-amt=""') && h4.includes('<th>用途 · 类别</th>'), '04：表头'); n++;
 const grp = (fp) => h4.match(new RegExp(`<tbody data-fund="${fp}">([\\s\\S]*?)</tbody>`))?.[1] ?? '';
 assert.ok(/虚构项目甲[\s\S]*本年度可用 100,000\.00 · 已放 111,000\.00 · 剩余 <b[^>]*>-11,000\.00/.test(grp(FA)), '04：项目甲可用 100000、已放 111000、剩余为负标红'); n++;
 assert.ok(grp(FA).includes('设备费') && grp(FA).includes('虚构服务器') && grp(FA).includes('已挂卡 KA'), '04：项目下按科目，挂了卡的写卡号'); n++;
@@ -301,7 +301,7 @@ const worker = readFileSync('worker/src/index.ts', 'utf8');
 for (const fn of ['place_lines', 'suggest_placement', 'reject_line', 'unreject_line', 'submit_line_adjust', 'decide_line_adjust']) { assert.ok(new RegExp(`\\n  ${fn}: \\[`).test(worker), `${fn} 在 Worker 的 RPC 里`); n++; }
 // 英文词典
 const en = readFileSync('web/src/i18n-en.ts', 'utf8');
-for (const l of ['还没放', '已放', '按项目·科目', '按课题', '按建议填', '拆分', '批量放到', '撤销驳回', '放到：项目、科目、金额', '核算时驳回的预算行']) { assert.ok(en.includes(`\n  ${JSON.stringify(l)}:`), `英文词典里有「${l}」`); n++; }
+for (const l of ['还没放', '已放', '按项目·科目', '按课题', '按建议填', '拆分', '批量放到', '撤销驳回', '放到：项目 · 科目', '核算时驳回的预算行']) { assert.ok(en.includes(`\n  ${JSON.stringify(l)}:`), `英文词典里有「${l}」`); n++; }
 // ---------- 十、没挂卡的预算行照样提交支出（0310），批准要卡 ----------
 const D = await user('虚构中心负责人', 'director', 'ou_dir');
 const ET = (await one("insert into expense_type (name) values ('虚构耗材类') returning id")).id;

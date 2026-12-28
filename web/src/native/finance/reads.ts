@@ -2,7 +2,7 @@
 // 视图和筛选必须与页面里 useViews 写的一致，否则会取两遍（web/scripts/first-load.test.mjs 核对）；页面改了取数，这里跟着改。
 // 只有视图名和筛选，没有数据；看不看得到由后台按本人的权限判断。本文件不引用别的文件：构建时和测试里也要读。
 export type Spec = [view: string, filter?: Record<string, string>];
-// at：地址（去掉参数和末尾的斜杠），筛选里的 $1 换成第一个括号里的一段，地址没写年度的换成当年度（中心年度，11 月起算）。
+// at：地址（去掉参数和末尾的斜杠），筛选里的 $1 换成第一个括号里的一段，地址没写年度的换成当年度（中心年度，11 月起算）；$0 是上一年度。
 // files：这一页的源文件，第一个就是这一栏载入的那个（tabs.tsx）；first：打开就要的；more：等上一批回来才轮到的
 export interface FinRoute { at: string; files: string[]; first: Spec[]; more?: Spec[] }
 
@@ -18,7 +18,7 @@ const YEAR_BASE = v('budget_year', 'budget_plan', 'budget_tier', 'tier_pick', 'p
 const YEAR_BAR = [...by('year', 'budget_account_year', 'school_project', 'school_apply'), ...v('coin_quarter')];
 const PLAN = v('budget_source', 'fund_project', 'card', 'budget_category', 'users', 'tier_token');
 const DETAIL = v('budget_source', 'module_topic', 'budget_category', 'budget_line', 'card', 'resource_pick', 'special_budget_open');
-const ACCOUNT = [...by('year', 'line_exec', 'budget_alloc', 'topic_issue', 'budget_source', 'line_adjust', 'api_recharge', 'line_item', 'school_apply_reject', 'fixed_change', 'budget_change_open'), ...v('category_subject', 'subject', 'fund_project')];
+const ACCOUNT: Spec[] = [...by('year', 'line_exec', 'budget_alloc', 'topic_issue', 'budget_source', 'line_adjust', 'api_recharge', 'line_item', 'school_apply_reject', 'fixed_change', 'budget_change_open'), ['budget_alloc', { year: '$0' }], ...v('category_subject', 'subject', 'fund_project')];
 const YEAR_FILES = ['native/finance/Budget.tsx', 'pages/BudgetYear.tsx'];
 const step = (no: string, more: Spec[], ...files: string[]): FinRoute => ({ at: `${YEAR}/${no}$`, files: [...YEAR_FILES, ...files], first: YEAR_BASE, more: [...YEAR_BAR, ...more] });
 
@@ -70,7 +70,7 @@ export function yearNow(at: number = Date.now()): string {
   const d = new Date(at + 8 * 3600e3);
   return String(d.getUTCFullYear() + (d.getUTCMonth() >= 10 ? 1 : 0));
 }
-const fill = (rows: Spec[], arg: string): Spec[] => rows.map(([n, f]) => (f ? [n, Object.fromEntries(Object.entries(f).map(([k, x]) => [k, x === '$1' ? arg : x]))] : [n]));
+const fill = (rows: Spec[], arg: string): Spec[] => rows.map(([n, f]) => (f ? [n, Object.fromEntries(Object.entries(f).map(([k, x]) => [k, x === '$1' ? arg : x === '$0' ? String(Number(arg) - 1) : x]))] : [n]));
 export function finReads(path: string, now = yearNow()): { files: string[]; first: Spec[]; more: Spec[] } | null {
   const p = path.split('?')[0].replace(/\/$/, '');
   for (const r of FIN_ROUTES) {

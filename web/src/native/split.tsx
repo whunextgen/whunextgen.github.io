@@ -3,13 +3,13 @@
 //   SplitView  目录加内容；value 为空表示停在目录这一层（只有手机会停在这里，电脑显示默认那一项）
 //   PaneHead   内容的标题和按钮；back 是上一层（电脑上写在标题上方，手机上由工具栏左上角的返回承担）
 //   Facts      一组「名称：值」；Stats 几个数；MenuButton 一个按钮里的几种办法
-import { createContext, useContext, useEffect, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from 'cn';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { goBack } from '../bridge';
+import { backTo, goBack, nameStep } from '../bridge';
 import { Group, GroupRow } from './group';
 import { NavRow } from './list';
 
@@ -34,7 +34,7 @@ export function SplitView({ items, sections, value, label, top, head, children }
       <nav aria-label={label} className="space-y-5">{sections ? sections.map((s) => <section key={s.label} className="space-y-1.5">{title(s)}{s.items.length ? list(s.items) : <p className="px-1 text-sub text-muted-foreground">{s.empty}</p>}</section>) : list(items)}</nav>
     </div>;
   }
-  const line = (x: PaneItem) => <a key={x.key} href={x.href} aria-current={x.key === value ? 'page' : undefined}
+  const line = (x: PaneItem) => <a key={x.key} href={x.href} data-row="" aria-current={x.key === value ? 'page' : undefined}
     className={cn('block rounded-xl px-3.5 py-2.5 transition-colors', x.key === value ? 'bg-[var(--zz-fill-2)]' : 'hover:bg-[var(--zz-fill)]')}>
     <span className={cn('block text-body', x.key === value ? 'font-semibold' : 'font-medium')}>{x.label}</span>
     {x.sub && <span className="block text-small text-muted-foreground">{x.sub}</span>}
@@ -51,20 +51,21 @@ export function SplitView({ items, sections, value, label, top, head, children }
   );
 }
 
-// 返回上一层：从上一层点进来的走浏览器的后退，直接打开的换到上一层的地址
-const BackLink = ({ back }: { back: Back }) => (
-  <a href={back.href} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); goBack(back.href); }}
-    className="-ml-1 mb-2 inline-flex items-center gap-0.5 text-sub text-muted-foreground hover:text-foreground"><ChevronLeft aria-hidden className="size-4" />{back.label}</a>
-);
+// 返回：从哪一页来就写哪一页的名字，回去还是原样（见 bridge.ts）；直接打开的回上一层
+const BackLink = ({ back }: { back: Back }) => {
+  const [to] = useState(() => backTo(back));
+  return <a href={to.href} data-back="" onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); goBack(back.href); }}
+    className="-ml-1 mb-2 inline-flex items-center gap-0.5 text-sub text-muted-foreground hover:text-foreground"><ChevronLeft aria-hidden className="size-4" />{to.label}</a>;
+};
 
 // 手机上标题已在工具栏里，这里只留说明和按钮
 export function PaneHead({ title, sub, actions, back }: { title: string; sub?: ReactNode; actions?: ReactNode; back?: Back }) {
   const mobile = useIsMobile(), report = useContext(PageCtx);
-  useEffect(() => { report({ title, back }); return () => report(null); }, [title, back?.href]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (back) nameStep({ name: title }); report({ title, back }); return () => report(null); }, [title, back?.href]);   // eslint-disable-line react-hooks/exhaustive-deps
   if (mobile && !sub && !actions) return null;
   return (
     <header className="mb-4">
-      {!mobile && back && <BackLink back={back} />}
+      {!mobile && back && <BackLink key={back.href} back={back} />}
       <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
         {!mobile && <h2 className="min-w-0 flex-1 text-title font-semibold">{title}</h2>}
         {mobile && sub && <p className="w-full text-sub text-muted-foreground">{sub}</p>}

@@ -1,6 +1,7 @@
 // 路由表与旧页面（NAS 版前端）。外壳、登录、导航在 app/（TanStack Router），首页任务面板、研究单元主页、账号三页是路由里的原生页面（routes/）；
 // 其余页面经这里的 LegacyPage 按原来的地址规则选页（路由的兜底路径 $ 渲染它），每页单独打包、用到才载入。
 // 本文件不再挂载页面（原来的 createRoot 在 app/entry.tsx）。地址从 # 后面挪到了路径上：route 是「路径 + 参数」，写法与原来 # 后面那一段相同。
+import { go as navTo } from './bridge';
 import { lazy, useEffect, type ComponentType, type ReactNode } from 'react';
 import type { Me } from './api';
 import { budgetRoute, financeRoute, itemRoute, navGroups, navSees, navSide, peopleRoute, researchRoute, topicRoute, wageRoute, type HrNav, type NavGroup } from './nav';
@@ -169,10 +170,10 @@ export function routeInfo(route: string, s: ShellState) {
 // 年度预算一页（第二轮整理第 2 步）：财务岗、中心负责人打开 #/plan、#/budget、#/caps、#/review、#/desk 时换到年度预算的对应一步；
 // 第 3 步收掉成员视图：其他人打开 #/plan、#/budget、#/review、#/caps 换到本人负责的课题页「预算」一栏，中心助理的 #/plan 换到年度预算第 03 步（见 nav.ts budgetRoute）；
 // 第 5 步其余合并：原来单独的页换到所在一项的栏（movedRoute），有工资权限的人打开 #/salary 换到「工资」一页的工资栏（nav.ts wageRoute）
-// location.replace('#/…') 由 app/links.ts 的 hashchange 换成路径，不留历史
+// 换地址走 bridge.ts 的 go(…, true)：不留历史，也不冲掉「返回」的记录
 export function useMoved(route: string, me: Me | null | undefined, inTopic = false) {
   const moved = movedRoute(route) ?? (me ? budgetRoute(route, me) ?? wageRoute(route, me) ?? financeRoute(route, me, inTopic) : null);
-  useEffect(() => { if (moved) location.replace(`#${moved}`); }, [moved]);
+  useEffect(() => { if (moved) navTo(`#${moved}`, true); }, [moved]);
   return moved;
 }
 

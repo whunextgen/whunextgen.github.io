@@ -51,7 +51,7 @@ export function UnitWeek({ u, stalled }: { u: ResearchUnit; stalled?: boolean })
 export function NativeResearch({ me, tab: tab0 = 'dir', arg = '' }: { me: Me; tab?: ResearchTab; arg?: string }) {
   const [tab, setTab] = useState<ResearchTab>(tab0);
   const [sub, setSub] = useState(arg);
-  const go = (k: ResearchTab, a = '') => { setTab(k); setSub(a); history.replaceState(null, '', path(researchHref(k, a))); };
+  const go = (k: ResearchTab, a = '') => { setTab(k); setSub(a); history.replaceState(history.state, '', path(researchHref(k, a))); };
   useToolbar({ primary: <Primary onClick={() => go('apply', 'new')}>{t('申请研究单元')}</Primary> }, []);
   return (
     <>
@@ -78,7 +78,7 @@ function DirList({ me, arg = '' }: { me: Me; arg?: string }) {
   }, [data, focus, showEnded]);
   if (!data) return <Loading error={error} />;
   const staff = can(me, 'budget.setup'), recorder = can(me, 'budget.evaluate');
-  const pick = (k: DirFilter) => { setF(k); history.replaceState(null, '', path(researchHref('dir', k === 'active' ? '' : k))); };
+  const pick = (k: DirFilter) => { setF(k); history.replaceState(history.state, '', path(researchHref('dir', k === 'active' ? '' : k))); };
   const ended = data.units.filter((u) => u.unit_status === 'ended').length;
   const match = (u: ResearchUnit) => (u.unit_status !== 'ended' || showEnded) && (
     f === 'mine' ? u.mine

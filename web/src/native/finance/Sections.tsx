@@ -30,7 +30,7 @@ export function Sections({ children, back, label, first = [], list: top }: { chi
       const before = last ? last.split('|') : [], fresh = now.filter((x) => !before.includes(x.key));
       now.forEach((x) => { x.el.dataset.sec = x.key; });
       last = sig; setSecs(now);
-      if (before.length && fresh.length === 1 && Date.now() - clicked.current < 4000) go(`${location.pathname}?s=${encodeURIComponent(fresh[0].key)}`);
+      if (before.length && fresh.length === 1 && Date.now() - clicked.current < 4000) go(`${location.pathname}?s=${encodeURIComponent(fresh[0].key)}`, innerWidth >= 768);
     };
     read();
     const ob = new MutationObserver(read);

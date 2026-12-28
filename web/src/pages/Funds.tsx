@@ -1,3 +1,4 @@
+import { go as navTo } from '../bridge';
 import { useState } from 'react';
 import { saveEdit, saveForm } from '../finedit';
 import { Track, execSegs, type Seg } from '../tree';
@@ -154,7 +155,7 @@ export function Funds({ me, only }: { me: Me; only?: string }) {
           {staff && p.status === 'active' && (
             <div className="actions" style={{ justifyContent: 'flex-start' }}>
               <button className="sm ghost" onClick={() => setAct(projectAct(p))}>{t('修改')}</button>
-              {cs.length === 0 && <button className="sm ghost" onClick={() => setAct({ ...delProjectAct(p), run: () => delProjectAct(p).run({}).then(() => { location.hash = '#/funds'; }) })}>{t('删除')}</button>}
+              {cs.length === 0 && <button className="sm ghost" onClick={() => setAct({ ...delProjectAct(p), run: () => delProjectAct(p).run({}).then(() => { navTo('#/funds'); }) })}>{t('删除')}</button>}
               {cs.length > 0 && cs.every((c) => c.status === 'settled') && <button className="sm ghost" onClick={() => setAct(closeAct(p))}>{t('结题')}</button>}
             </div>
           )}
@@ -280,7 +281,9 @@ export function fundActs(data: { projects: FundProject[]; cards: Card[]; templat
   }; return a; };
   const openAct = (p: FundProject): Act => {
     const cs = cardsOf(p);
-    const year = cs.length > 0 && !cs.some((c) => c.year === thisYear) ? Math.max(cs[0].year + 1, thisYear) : thisYear;
+    // 第一张卡：今年不在项目期限里的，按期限的头一年或末一年带出
+    const from = day(p.period_start), to = day(p.period_end), first = Math.max(p.period_start ? Number(from.slice(0, 4)) : 0, p.period_end ? Math.min(thisYear, Number(to.slice(0, 4))) : thisYear);
+    const year = cs.length === 0 ? first : !cs.some((c) => c.year === thisYear) ? Math.max(cs[0].year + 1, thisYear) : thisYear;
     const prev = cs.find((c) => c.year === year - 1);
     return {
       title: t('开经费卡：{name}', { name: p.name }), label: t('开卡'),
@@ -291,11 +294,11 @@ export function fundActs(data: { projects: FundProject[]; cards: Card[]; templat
         { name: 'name', label: t('经费卡名称（选填，留空则与项目同名）'), required: false, value: '' },
         { name: 'applied', label: t('申请数（元，选填）'), type: 'number', required: false },
         { name: 'granted', label: t('下达数（元，选填；按下达通知填写）'), type: 'number', required: false },
-        { name: 'start_date', label: t('下达日'), type: 'date', value: `${year}-01-01` },
-        { name: 'cutoff_date', label: t('单据截止日（经费卡有效期至此，可跨年度）'), type: 'date', value: prev ? `${year}${day(prev.cutoff_date).slice(4)}` : `${year}-12-31` },
+        { name: 'start_date', label: t('下达日'), type: 'date', value: cs.length === 0 && p.period_start && from.startsWith(String(year)) ? from : `${year}-01-01` },
+        { name: 'cutoff_date', label: t('单据截止日（经费卡有效期至此，可跨年度）'), type: 'date', value: prev ? `${year}${day(prev.cutoff_date).slice(4)}` : p.period_end && to.startsWith(String(year)) ? to : `${year}-12-31` },
         { name: 'settle_date', label: t('结清日（选填，结清前须填写）'), type: 'date', required: false, value: prev?.settle_date ? `${year}${day(prev.settle_date).slice(4)}` : '' },
       ],
-      run: async ({ granted, ...v }) => { const id = await rpc('open_card', { project_id: p.id, ...v }); if (granted) await rpc('set_card_granted', { card_id: id, granted }); },
+      run: async ({ granted, ...v }) => { const id = await rpc('open_card', { project_id: p.id, ...v }); if (granted) await rpc('set_card_granted', { card_id: id, granted }).catch((e) => { throw new Error(t('卡已经开好，但下达数没存上：{0}。关掉这张表，在卡上再填。', { 0: (e as Error).message })); }); },
     };
   };
   // 把一张卡归到已有的项目下：科目模板相同的项目才可选

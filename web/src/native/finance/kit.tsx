@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { Check, ChevronRight, CircleCheck, CircleDot, CircleMinus, Clock, Search, TriangleAlert } from 'lucide-react';
 import { useRoute } from '@/app/Shell';
 import { FieldGroup } from '@/components/ui/field';
-import { go } from '../../bridge';
+import { go, stepBack, strayBack } from '../../bridge';
 import { cn } from 'cn';
 import { t } from '../../i18n';
 import { PickBar } from '../table';
@@ -94,9 +94,9 @@ export function Split({ list, detail, open, slim }: { list: ReactNode; detail: R
 // 对象页的页头：名字就是标题，下面一行灰字，右边是能办的事；value 是这一项最要紧的一个数。
 // 手机上名字进工具栏的大标题，左上角返回到 back
 export function ObjTitle({ title, sub, value, actions, back, desk }: { title: string; sub?: ReactNode; value?: ReactNode; actions?: ReactNode; back: Back; desk?: boolean }) {
-  const mobile = useIsMobile();
+  const mobile = useIsMobile(), stray = !mobile && !desk ? strayBack(back) : undefined;
   useEffect(() => { if (mobile || desk) window.scrollTo(0, 0); }, [title]);   // eslint-disable-line react-hooks/exhaustive-deps
-  return <><PaneHead title={title} sub={sub} actions={actions} back={mobile || desk ? back : undefined} />
+  return <><PaneHead title={title} sub={sub} actions={actions} back={mobile || desk ? back : stray} />
     {value != null && <div className="-mt-2 mb-4 text-[26px] leading-tight font-semibold tracking-tight tabular-nums">{value}</div>}</>;
 }
 
@@ -361,7 +361,7 @@ export function useFormPage(act: FinAct | null, setAct: (a: null) => void, onDon
   const [was, setWas] = useState(false);
   useEffect(() => { if (big && !on && !was) go(`#${route}${route.includes('?') ? '&' : '?'}form=1`); if (!big && on && !was) go(`#${route.replace(/[?&]form=1/, '')}`, true); }, [big]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (on) setWas(true); else if (was) { setWas(false); setAct(null); } }, [on]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const leave = () => { if (new URLSearchParams(location.search).has('form')) history.back(); else setAct(null); };
+  const leave = () => { if (new URLSearchParams(location.search).has('form')) stepBack(); else setAct(null); };
   return big ? <FormPage act={act!} back={back} onDone={() => { onDone(); leave(); }} onCancel={leave} /> : null;
 }
 function FormPage({ act, back, onDone, onCancel }: { act: FinAct; back: Back; onDone: () => void; onCancel: () => void }) {

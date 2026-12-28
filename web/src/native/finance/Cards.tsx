@@ -1,24 +1,32 @@
 // 项目 › 经费卡：可排序的表，一张卡一行；点一行进这张卡的页。地址 /funds/cards、/funds/cards/<卡>（旧地址 /card/<卡> 是同一页）。
 // 卡页左边是各节（概况、明细与执行、在途支出、预算变更、考核节点、明细账……），右边是选中那一节；概况是原生的，其余各节是 pages/Card.tsx 原来的组件，流程和权限不变。
 // 校准（/funds/ledger）、结清（/funds/settle）也是同一种表。
-import { useState, type ReactNode } from 'react';
-import { saveEdit } from '../../finedit';
+// 每一格点了就改（fields.tsx），选几张一起改；卡页「概况」一行一样，点哪一行改哪一行，「修改」整表留给一次改很多格的。
+import { useRef, useState, type ReactNode } from 'react';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { rpc, useViews, type Card, type CardSettleState, type FundProject, type Me, type Node, type SettleCheck, type SettleLine, type Template, type User, type YearActual } from '../../api';
 import { CardPage } from '../../pages/Card';
 import { cardFields, saveCard } from '../../pages/Admin';
 import { cardRisk, nodeState } from '../../pages/Overview';
 import { blankCard, fundActs } from '../../pages/Funds';
-import { END_RULE, can, cardGap, cardGranted, cardTotal, day, money, num, pct, today } from '../../ui';
+import { END_RULE, FUND_KIND, can, cardGap, cardGranted, cardTotal, day, money, num, pct, today } from '../../ui';
 import { t } from '../../i18n';
 import { go } from '../../bridge';
+import { useEntry } from '../entry';
 import { Button } from '@/components/ui/button';
 import { Loading, Segmented } from '../kit';
 import { DataTable, type Col } from '../table';
 import { PAGE } from '../more';
-import { Blank, Btn, Facts, SectionHead, Stats } from '../split';
+import { Note } from '../group';
+import { Blank, Btn, SectionHead, Stats } from '../split';
 import { Acts, ObjTitle, PrimaryBtn, RowBtn, RunAct, State, TableBar, pickCls, useFinBar, useFormPage, useKeep, type FinAct } from './kit';
 import { Sections } from './Sections';
 import { daysTo, fate } from './Funds';
+import { BatchLine, type BatchDone } from './cell';
+import { CardBatch, CardCell, DangerZone, FactRows, type CardKey } from './fields';
+import { LedgerDrop } from './LedgerDrop';
+import { NewCard } from './NewCard';
+import { SettleNeeds } from './SettleNeeds';
 
 const RISK: Record<string, string> = { bad: t('滞后'), warn: t('偏慢'), ok: t('正常') };
 const cardHref = (c: Card) => `#/funds/cards/${c.card_id}`;
@@ -30,25 +38,57 @@ export function FinCards({ me, arg = '', query = '' }: { me: Me; arg?: string; q
   return /^[0-9a-f-]{36}$/.test(arg) ? <OneCard key={arg} me={me} id={arg} /> : <CardList me={me} f={new URLSearchParams(query).get('f') ?? 'live'} />;
 }
 
+// 手机上一张卡：名字和可用额点进去，下面几格点了就改
+function PhoneCard({ c, value, sub, cells, may, done, act }: { c: Card; value?: ReactNode; sub?: ReactNode; cells: CardKey[]; may: boolean; done: () => void; act?: ReactNode }) {
+  const name: Partial<Record<CardKey, string>> = { settle_date: t('结清日'), cutoff_date: t('单据截止'), received: t('已到账'), granted: t('下达数'), end_rule: t('到期处理'), rule_note: t('备注') };
+  return <div className="px-3.5 py-2"><a href={cardHref(c)} className="flex min-h-11 items-center gap-3"><span className="min-w-0 flex-1"><span className="block text-body">{c.name}</span><span className="block text-small text-muted-foreground">{c.card_no} · {c.year}</span></span><span className="shrink-0 text-sub tabular-nums">{value}</span></a>
+    {sub != null && <div className="text-sub">{sub}</div>}
+    <div className="grid grid-cols-2 gap-x-5">{cells.map((k) => <div key={k} className="min-w-0 text-sub"><span className="block text-small text-muted-foreground">{name[k]}</span><CardCell c={c} k={k} may={may} done={done} clip /></div>)}</div>{act && <div className="mt-1.5 flex justify-end">{act}</div>}</div>;
+}
+// 选几张一起改：选中的、改的结果。手机上先点「选择」才出勾选框
+function useBatch(all: Card[], may: (c: Card) => boolean, reload: () => void) {
+  const mobile = useIsMobile(), [on, setOn] = useEntry<Set<string>>('card.on', new Set()), [picking, setPicking] = useEntry('card.picking', false), [result, setResult] = useState<BatchDone | null>(null);
+  const byId = new Map(all.map((c) => [c.card_id, c])), rows = all.filter((c) => on.has(c.card_id) && may(c)), any = all.some(may);
+  return { rows, clear: () => setOn(new Set()), line: result && <BatchLine r={result} onClose={() => setResult(null)} />,
+    pick: any ? { on, set: setOn, can: (k: string) => !!byId.get(k) && may(byId.get(k)!), name: (k: string) => byId.get(k)?.name ?? '', phone: picking } : undefined,
+    toggle: mobile && any ? <Button type="button" variant="secondary" className="h-11" onClick={() => { setPicking(!picking); setOn(new Set()); }}>{picking ? t('完成') : t('选择')}</Button> : null,
+    bar: <CardBatch rows={rows} done={(r) => { setOn(new Set()); setPicking(false); setResult(r.bad.length ? r : null); reload(); }} /> };
+}
+
 function CardList({ me, f }: { me: Me; f: string }) {
-  const [kw, setKw] = useKeep('card.kw', ''), [yr, setYr] = useKeep('card.yr', '');
-  const { data, error } = useViews<{ cards: Card[]; nodes: Node[]; funds: FundProject[] }>({ cards: ['card'], nodes: ['node'], funds: ['fund_project'] });
-  const cards = data?.cards ?? [], live = cards.filter((c) => c.status === 'active'), shut = cards.filter((c) => c.status === 'settled');
+  const [kw, setKw] = useKeep('card.kw', ''), [yr, setYr] = useKeep('card.yr', ''), [look, setLook] = useKeep<string>('card.look', 'run'), [adding, setAdding] = useState(false);
+  const { data, error, reload } = useViews<{ cards: Card[]; nodes: Node[]; funds: FundProject[] }>({ cards: ['card'], nodes: ['node'], funds: ['fund_project'] });
+  const cards = data?.cards ?? [], live = cards.filter((c) => c.status === 'active'), shut = cards.filter((c) => c.status === 'settled'), staff = can(me, 'card.manage'), may = (c: Card) => staff && c.status === 'active';
   const auto = new Set((data?.funds ?? []).filter((p) => p.auto).map((p) => p.id)), loose = cards.filter((c) => auto.has(c.project_id));
   const nodes = (data?.nodes ?? []).filter((n) => live.some((c) => c.card_id === n.card_id)), byId = new Map(cards.map((c) => [c.card_id, c]));
   const status = data ? t('{0} 张在用 · 可用 {1}', { 0: live.length, 1: money(sumOf(live, 'avail')) }) : undefined;
-  useFinBar({ status, primary: can(me, 'card.manage') ? <PrimaryBtn onClick={() => go('#/funds')}>{t('在项目下开卡')}</PrimaryBtn> : undefined }, [status]);
-  if (!data) return <Loading error={error} />;
-  const segs: [string, string][] = [['live', t('在用 {0}', { 0: live.length })], ['settled', t('已结清 {0}', { 0: shut.length })], ...(loose.length || f === 'loose' ? [['loose', t('待归入 {0}', { 0: loose.length })] as [string, string]] : []), ['node', t('考核节点 {0}', { 0: nodes.length })]];
   const pool = f === 'settled' ? shut : f === 'loose' ? loose : live, cur = sumOf(live, 'cur'), q = kw.trim().toLowerCase();
   const rows = pool.filter((c) => (!yr || String(c.year) === yr) && (!q || `${c.name} ${c.card_no}`.toLowerCase().includes(q)));
+  const batch = useBatch(rows, may, reload);
+  useFinBar({ status, primary: staff ? <PrimaryBtn onClick={() => setAdding(true)}>{t('开经费卡')}</PrimaryBtn> : undefined }, [status]);
+  if (!data) return <Loading error={error} />;
+  const segs: [string, string][] = [['live', t('在用 {0}', { 0: live.length })], ['settled', t('已结清 {0}', { 0: shut.length })], ...(loose.length || f === 'loose' ? [['loose', t('待归入 {0}', { 0: loose.length })] as [string, string]] : []), ['node', t('考核节点 {0}', { 0: nodes.length })]];
+  // 登记信息：下达、到账、日期这些要常改的列在一张表里
+  const reg = look === 'reg' && f !== 'settled', cell = (k: CardKey, right?: boolean) => (c: Card) => <CardCell c={c} k={k} may={may(c)} done={reload} right={right} clip={k === 'rule_note'} />;
+  const dates: Col<Card>[] = [{ key: 'end', label: t('单据截止'), right: true, cell: (c) => (c.status === 'active' ? <CardCell c={c} k="cutoff_date" may={may(c)} done={reload} right face={fate(c)} /> : fate(c)), sort: (c) => day(c.cutoff_date) },
+    ...(f === 'settled' ? [] : [{ key: 'settle', label: t('结清日'), right: true, cell: cell('settle_date', true), sort: (c: Card) => c.settle_date }])];
+  const cols: Col<Card>[] = reg ? [nameCol, { key: 'year', label: t('年度'), wide: true, cell: (c) => c.year, sort: (c) => c.year }, { key: 'granted', label: t('下达数'), right: true, cell: cell('granted', true), sort: cardGranted }, { key: 'received', label: t('已到账'), right: true, cell: cell('received', true), sort: (c) => (c.received != null ? num(c.received) : null) },
+    ...dates, { key: 'rule', label: t('到期处理'), cell: cell('end_rule'), sort: (c) => c.end_rule }, { key: 'note', label: t('备注'), wrap: true, wide: true, cell: cell('rule_note') }]
+    : [nameCol, { key: 'year', label: t('年度'), wide: true, cell: (c) => c.year, sort: (c) => c.year },
+      { key: 'cur', label: t('预算'), right: true, cell: (c) => money(c.cur), sort: (c) => num(c.cur) }, { key: 'exec', label: t('执行率'), right: true, cell: (c) => pct(num(c.actual), num(c.cur)), sort: (c) => (num(c.cur) ? num(c.actual) / num(c.cur) : 0) },
+      { key: 'avail', label: t('可用'), right: true, cell: (c) => <span className="text-foreground">{c.status === 'settled' ? '—' : money(c.avail)}</span>, sort: (c) => num(c.avail) },
+      ...(f === 'live' ? [{ key: 'left', label: t('预计结余'), right: true, wide: true, cell: (c: Card) => money(cardRisk(c).left), sort: (c: Card) => cardRisk(c).left },
+        { key: 'risk', label: t('进度'), cell: (c: Card) => { const k = cardRisk(c); return <State tone={k.level === 'bad' ? 'alert' : k.level === 'warn' ? 'doing' : 'done'}>{RISK[k.level]}</State>; }, sort: (c: Card) => 'bad warn ok'.indexOf(cardRisk(c).level) }] : []), ...dates];
   return (
     <Page>
       <Segmented value={f} onChange={(k) => go(k === 'live' ? '#/funds/cards' : `#/funds/cards?f=${k}`, true)} options={segs} label={t('经费卡的范围')} className="mb-3 max-md:w-full" />
       {f === 'live' && live.length > 0 && <div className="mb-4"><Stats items={[
         { label: t('可用'), value: money(sumOf(live, 'avail')), sub: t('预算 − 承诺 − 决算') }, { label: t('已入账 · {0}', { 0: pct(sumOf(live, 'actual'), cur) }), value: money(sumOf(live, 'actual')) },
         { label: t('已承诺 · {0}', { 0: pct(sumOf(live, 'commit'), cur) }), value: money(sumOf(live, 'commit')) }, { label: t('现行预算'), value: money(cur) }]} /></div>}
-      {f !== 'node' && pool.length > 0 && <TableBar search={{ value: kw, onChange: setKw, label: t('搜卡名、卡号') }}><select className={pickCls} aria-label={t('按年度筛选')} value={yr} onChange={(e) => setYr(e.target.value)}><option value="">{t('全部年度')}</option>{[...new Set(pool.map((c) => c.year))].sort((a, b) => b - a).map((y) => <option key={y}>{y}</option>)}</select></TableBar>}
+      {f !== 'node' && pool.length > 0 && <TableBar picked={batch.rows.length} onClear={batch.clear} batch={batch.bar} search={{ value: kw, onChange: setKw, label: t('搜卡名、卡号') }}>
+        {f !== 'settled' && <Segmented value={look} onChange={setLook} label={t('看哪几列')} className="max-md:flex-1" options={[['run', t('执行')], ['reg', t('登记信息')]]} />}
+        <select className={pickCls} aria-label={t('按年度筛选')} value={yr} onChange={(e) => setYr(e.target.value)}><option value="">{t('全部年度')}</option>{[...new Set(pool.map((c) => c.year))].sort((a, b) => b - a).map((y) => <option key={y}>{y}</option>)}</select>{batch.toggle}</TableBar>}
+      {batch.line}
       {f === 'node' ? (nodes.length === 0 ? <Blank action={<Btn href="#/funds/cards">{t('看在用的经费卡')}</Btn>}>{t('暂无考核节点。节点在经费卡的页里录入。')}</Blank>
         : <DataTable page={PAGE} label={t('考核节点')} rows={nodes} id={(n) => n.node_id} href={(n) => `#/funds/cards/${n.card_id}?s=${encodeURIComponent(t('考核节点'))}`} initial={['date', 'asc']} cols={[
           { key: 'card', label: t('经费卡'), main: true, cell: (n) => byId.get(n.card_id)?.name ?? '—', sort: (n) => byId.get(n.card_id)?.name }, { key: 'date', label: t('节点日'), cell: (n) => day(n.node_date), sort: (n) => n.node_date },
@@ -57,15 +97,11 @@ function CardList({ me, f }: { me: Me; f: string }) {
           { key: 'what', label: t('后果'), wrap: true, wide: true, cell: (n) => n.consequence },
         ]} phone={(n) => ({ title: byId.get(n.card_id)?.name ?? '—', sub: `${day(n.node_date)} · ${nodeState(n).text}`, value: money(n.need) })} />)
         : rows.length === 0 && pool.length > 0 ? <Blank action={<Btn onClick={() => { setKw(''); setYr(''); }}>{t('清除筛选')}</Btn>}>{t('没有符合条件的经费卡。')}</Blank>
-        : rows.length === 0 ? <Blank action={<Btn href="#/funds">{t('去项目')}</Btn>}>{!can(me, 'read.finance') ? t('暂无本人名下的经费卡。') : t('暂无经费卡。')}</Blank>
-          : <DataTable page={PAGE} label={t('经费卡')} rows={rows} id={(c) => c.card_id} href={cardHref} initial={['end', 'asc']} cols={[
-            nameCol, { key: 'year', label: t('年度'), wide: true, cell: (c) => c.year, sort: (c) => c.year },
-            { key: 'cur', label: t('预算'), right: true, cell: (c) => money(c.cur), sort: (c) => num(c.cur) }, { key: 'exec', label: t('执行率'), right: true, cell: (c) => pct(num(c.actual), num(c.cur)), sort: (c) => (num(c.cur) ? num(c.actual) / num(c.cur) : 0) },
-            { key: 'avail', label: t('可用'), right: true, cell: (c) => <span className="text-foreground">{c.status === 'settled' ? '—' : money(c.avail)}</span>, sort: (c) => num(c.avail) },
-            ...(f === 'live' ? [{ key: 'left', label: t('预计结余'), right: true, wide: true, cell: (c: Card) => money(cardRisk(c).left), sort: (c: Card) => cardRisk(c).left },
-              { key: 'risk', label: t('进度'), cell: (c: Card) => { const k = cardRisk(c); return <State tone={k.level === 'bad' ? 'alert' : k.level === 'warn' ? 'doing' : 'done'}>{RISK[k.level]}</State>; }, sort: (c: Card) => 'bad warn ok'.indexOf(cardRisk(c).level) }] : []),
-            { key: 'end', label: t('到期'), right: true, cell: fate, sort: (c) => day(c.cutoff_date) },
-          ]} phone={(c) => ({ title: c.name, sub: <>{c.card_no} · {fate(c)}</>, value: c.status === 'settled' ? '' : money(c.avail) })} />}
+        : rows.length === 0 ? <Blank action={staff ? <Btn onClick={() => setAdding(true)}>{t('开经费卡')}</Btn> : <Btn href="#/funds">{t('去项目')}</Btn>}>{!can(me, 'read.finance') ? t('暂无本人名下的经费卡。') : t('暂无经费卡。')}</Blank>
+          : <DataTable key={reg ? 'reg' : 'run'} page={PAGE} label={t('经费卡')} rows={rows} id={(c) => c.card_id} href={cardHref} initial={['end', 'asc']} pick={batch.pick} cols={cols}
+            phone={(c) => ({ title: c.name, sub: <>{c.card_no} · {fate(c)}</>, value: c.status === 'settled' ? '' : money(c.avail) })}
+            phoneRow={staff && f !== 'settled' ? (c) => <PhoneCard c={c} value={c.status === 'settled' ? '' : money(c.avail)} cells={reg ? ['granted', 'received', 'cutoff_date', 'settle_date', 'end_rule', 'rule_note'] : ['cutoff_date', 'settle_date']} may={may(c)} done={reload} /> : undefined} />}
+      {adding && <NewCard data={{ projects: data.funds, cards }} onClose={() => setAdding(false)} onDone={reload} onNewProject={() => go('#/funds?new=1')} />}
     </Page>
   );
 }
@@ -75,8 +111,6 @@ function CardList({ me, f }: { me: Me; f: string }) {
 const askSettle = (c: Card): FinAct => ({ title: t('提交结清 {name}', { name: c.name }), label: t('提交结清'), fields: [{ name: 'note', label: t('说明'), type: 'area', required: false }], run: (v) => rpc('submit_card_settle', { card_id: c.card_id, note: v.note || null }),
   hint: t('提交后由中心负责人确认，确认即结清：各科目的预算、决算和结余固定，这张卡不能再支出。确认前可以撤回。') });
 const undoSettle = (c: Card): FinAct => ({ title: t('撤回结清 {name}', { name: c.name }), label: t('撤回结清'), fields: [], run: () => rpc('withdraw_card_settle', { card_id: c.card_id }), hint: t('撤回后这张卡照常在用，办好以后可以再提交。') });
-const settleText = (s?: CardSettleState) => (!s ? '' : s.decision_id ? t('已提交，等中心负责人确认') : s.missing.length ? s.missing.join(t('；')) : s.returned_note ? t('中心负责人已退回：{0}', { 0: s.returned_note }) : t('可结清'));
-
 function OneCard({ me, id }: { me: Me; id: string }) {
   const { data, error, reload } = useViews<{ card: Card[]; cards: Card[]; projects: FundProject[]; templates: Template[]; users: User[]; settle: CardSettleState[] }>({ settle: ['card_settle_state', { card_id: id }], card: ['card', { card_id: id }], cards: ['card'], projects: ['fund_project'], templates: ['template'], users: ['users'] }, id);
   const [act, setAct] = useState<FinAct | null>(null);
@@ -94,13 +128,10 @@ function OneCard({ me, id }: { me: Me; id: string }) {
   if (!c) return <Blank action={<Btn href="#/funds/cards">{t('返回经费卡')}</Btn>}>{t('经费卡不存在或无权查看。')}</Blank>;
   const F = fundActs(data, data.projects.filter((p) => !p.auto && p.status === 'active')), proj = data.projects.find((p) => p.id === c.project_id), loose = !!proj?.auto;
   const edit: FinAct = { label: t('保存'), title: t('修改经费卡'), hint: t('负责人、经费性质和科目模板以所属项目为准，请在「项目管理」中修改。'), fields: cardFields(c), run: (v) => saveCard(c, v) };
-  const granted: FinAct = { label: t('保存'), title: t('下达数'), hint: t('按学校的下达通知填写下达到这张经费卡的金额，不含结转进来的部分。各科目的明细合计不得超过下达数；留空则按明细合计计算。'),
-    fields: [{ name: 'granted', label: t('下达数（元）'), type: 'number', required: false, value: c.granted != null ? String(num(c.granted)) : '' }], run: (v) => saveEdit('card', c.card_id, { granted: c.granted != null ? String(num(c.granted)) : '' }, v) };
-  const pooled: FinAct = { label: t('保存'), title: t('控制方式'), hint: t('学校只管总额、不按科目控制的经费卡（明细账中「额度控制分类」为空），选只控总额；学校按科目下达并控制的，选按科目控制。'),
-    fields: [{ name: 'pooled', label: t('控制方式'), options: [['false', t('按科目控制')], ['true', t('只控总额')]], value: String(c.pooled) }], run: (v) => saveEdit('card', c.card_id, { pooled: String(c.pooled) }, v) };
   const stray: FinAct = { label: t('确认作废'), title: t('作废明细账之外的已入账支出'), danger: true, fields: [], run: () => rpc('void_stray_posted', { card_id: c.card_id }),
     hint: t('将该经费卡上不在学校明细账中的 {stray_n} 笔已入账支出（合计 {0}）作废。作废后不再计入已入账和可用额的计算，记录和留痕保留。', { stray_n: c.stray_n, 0: money(c.stray_amount) }) };
   const total = cardTotal(c), gap = cardGap(c), k = cardRisk(c);
+  const cell = (key: CardKey, note?: ReactNode) => <CardCell c={c} k={key} may={editable} done={reload} col="fact" note={note && <span className="block text-small text-muted-foreground">{note}</span>} />;
   // 学校余额按明细核对：上年结转 + 收入明细合计 − 明细账里的支出合计 − 学校已回收
   const hasLedger = num(c.ledger_actual) > 0 || num(c.income) > 0, by = num(c.carried_in) + num(c.income) - num(c.ledger_actual) - num(c.school_recalled), diff = by - num(c.school_balance);
   const dAvail = c.school_available != null ? num(c.avail) - num(c.school_available) : null;
@@ -112,19 +143,23 @@ function OneCard({ me, id }: { me: Me; id: string }) {
     <Stats items={[
       { label: c.status === 'settled' ? (num(c.carried_out) > 0 ? t('结清时结转') : t('结清时回收')) : t('可用'), value: money(c.status === 'settled' ? (num(c.carried_out) > 0 ? c.carried_out : c.recalled ?? 0) : c.avail) },
       { label: t('已入账 · {0}', { 0: pct(num(c.actual), total) }), value: money(c.actual) }, { label: t('已承诺'), value: money(c.commit) }, { label: t('预算'), value: money(total), sub: num(c.carried_in) > 0 ? t('含上年结转 {0}', { 0: money(c.carried_in) }) : undefined }]} />
-    <SectionHead actions={editable ? <Acts items={[{ label: t('改下达数'), onClick: () => setAct(granted) }, { label: t('改控制方式'), onClick: () => setAct(pooled) }]} /> : undefined}>{t('基本情况')}</SectionHead>
-    <Facts rows={[
-      [t('所属项目'), proj && !loose ? <a className="text-brand hover:underline" href={`#/funds/${proj.id}`}>{proj.name}</a> : t('尚未归入项目')],
-      [t('有效期'), t('{0} 至 {1}', { 0: day(c.start_date), 1: day(c.cutoff_date) })], [t('申请数'), c.applied != null && money(c.applied)],
-      [t('下达数'), <>{money(cardGranted(c))}{c.granted == null && t('（按明细合计）')}{gap >= 0.005 && <b className="block font-semibold">{t('尚有 {0} 未分到科目，暂不可支出', { 0: money(gap) })}</b>}</>],
-      [t('已到账'), <>{c.received != null ? money(c.received) : t('尚未填写')}{c.fund_kind === 'horizontal' && num(c.received) < total && <b className="block font-semibold">{t('已下达未到账 {0}，到账前不得支出', { 0: money(total - num(c.received)) })}</b>}</>],
-      [t('控制方式'), c.pooled ? t('只控总额') : t('按科目控制')], [t('科目模板'), `${c.template_name}${c.locked ? t('（科目锁定，不得变更预算）') : ''}`],
-      [t('到期处理'), `${END_RULE[c.end_rule]}${c.settle_date ? t('，结清日 {0}', { 0: day(c.settle_date) }) : t('，尚未设结清日')}`], [t('时间过了'), c.status === 'active' && (daysTo(c.cutoff_date) >= 0 ? t('{0}，离单据截止还有 {1} 天', { 0: k.timePct, 1: daysTo(c.cutoff_date) }) : t('{0}，单据截止已过 {1} 天', { 0: k.timePct, 1: -daysTo(c.cutoff_date) }))],
+    <SectionHead>{t('基本情况')}</SectionHead>
+    {staff && c.status === 'settled' && <Note title={t('已结清，不能再改')} className="mb-3">{t('结清后学校还有出账的，由中心负责人在「结清」页改回未结清，改回后照常能改。')}</Note>}
+    <FactRows rows={[
+      [t('所属项目'), <>{proj && !loose ? <a className="text-brand hover:underline" href={`#/funds/${proj.id}`}>{proj.name}</a> : t('尚未归入项目')}{staff && proj && !loose && <span className="block text-small text-muted-foreground">{t('负责人、经费性质、科目模板随项目，在项目页改。')}</span>}</>],
+      [t('经费卡号'), cell('card_no')], [t('经费卡名称'), cell('name')], [t('下达日'), cell('start_date')],
+      [t('单据截止日'), cell('cutoff_date', c.status === 'active' ? (daysTo(c.cutoff_date) >= 0 ? t('时间过了 {0}，还有 {1} 天', { 0: k.timePct, 1: daysTo(c.cutoff_date) }) : t('时间过了 {0}，已过 {1} 天', { 0: k.timePct, 1: -daysTo(c.cutoff_date) })) : undefined)],
+      [t('结清日'), cell('settle_date')], [t('到期处理'), cell('end_rule')],
+      [t('下达数'), <>{cell('granted', c.granted == null ? t('没单独填，按各科目合计') : undefined)}{gap >= 0.005 && <b className="block font-semibold">{t('尚有 {0} 未分到科目，暂不可支出', { 0: money(gap) })}</b>}</>],
+      [t('已到账'), <>{cell('received')}{c.fund_kind === 'horizontal' && num(c.received) < total && <b className="block font-semibold">{t('已下达未到账 {0}，到账前不得支出', { 0: money(total - num(c.received)) })}</b>}</>],
+      [t('申请数'), (editable || c.applied != null) && cell('applied')], [t('控制方式'), cell('pooled')], [t('下达优先级'), (editable || c.priority != null) && cell('priority')],
+      [t('科目模板'), `${c.template_name}${c.locked ? t('（科目锁定，不得变更预算）') : ''}`], [t('经费性质'), c.fund_kind && FUND_KIND[c.fund_kind]],
       [t('执行进度'), c.status === 'active' && total > 0 && `${k.execPct}。${k.advice}`],
-      [t('结清'), c.status === 'active' && ss && <span data-settle="state">{settleText(ss)}{ss.decision_id && <a className="ml-2 text-brand hover:underline" href={`#/decide/${ss.decision_id}`}>{t('去看')}</a>}</span>],
+      [t('结清'), c.status === 'active' && ss && <span data-settle="state"><SettleNeeds inline c={c} st={ss} may={editable} done={reload} /></span>],
       [t('结余去向'), c.status === 'settled' && fate(c)], [t('学校余额'), check],
       [t('账外支出'), hasLedger && c.stray_n > 0 && <>{t('{stray_n} 笔已入账支出不在学校明细账中，合计 {0}', { stray_n: c.stray_n, 0: money(c.stray_amount) })}{editable && <span className="mt-2 block"><Btn onClick={() => setAct(stray)}>{t('作废这 {stray_n} 笔', { stray_n: c.stray_n })}</Btn></span>}</>],
-      [t('备注'), c.rule_note]]} />
+      [t('备注'), (editable || c.rule_note) && cell('rule_note')]]} />
+    {staff && blankCard(c) && <DangerZone note={t('只有还没录预算、没有支出的卡能删，删了不能恢复。')}><Btn onClick={() => setAct({ ...F.delCardAct(c), run: (v) => F.delCardAct(c).run(v).then(() => go('#/funds/cards', true)) })}>{t('删除这张卡')}</Btn></DangerZone>}
   </>;
   if (page) return page;
   return (
@@ -137,7 +172,7 @@ function OneCard({ me, id }: { me: Me; id: string }) {
   function CardActs() {
     if (!c) return null;
     return <Acts max={4} items={[editable && { label: t('修改'), onClick: () => setAct(edit) }, editable && { label: loose ? t('归入项目') : t('改归属'), onClick: () => setAct(F.moveAct(c)) },
-      editable && loose && proj && { label: t('据此新建项目'), onClick: () => setAct(F.projectAct(proj)) }, blankCard(c) && { label: t('删除'), onClick: () => setAct({ ...F.delCardAct(c), run: (v) => F.delCardAct(c).run(v).then(() => go('#/funds/cards', true)) }) }]} />;
+      editable && loose && proj && { label: t('据此新建项目'), onClick: () => setAct(F.projectAct(proj)) }]} />;
   }
 }
 
@@ -146,26 +181,26 @@ function OneCard({ me, id }: { me: Me; id: string }) {
 const hitCard = (kw: string) => { const q = kw.trim().toLowerCase(); return (c: Card) => !q || `${c.name} ${c.card_no}`.toLowerCase().includes(q); };
 const noHit = (clear: () => void) => <Blank action={<Btn onClick={clear}>{t('清除筛选')}</Btn>}>{t('没有符合条件的经费卡。')}</Blank>;
 
-export function FinLedger() {
+export function FinLedger({ me }: { me: Me }) {
   const [kw, setKw] = useKeep('ledger.kw', ''), [late, setLate] = useKeep('ledger.late', false);
-  const { data, error } = useViews<{ cards: Card[]; funds: FundProject[] }>({ cards: ['card'], funds: ['fund_project'] });
+  const { data, error, reload } = useViews<{ cards: Card[]; funds: FundProject[] }>({ cards: ['card'], funds: ['fund_project'] }), choose = useRef<(() => void) | null>(null), may = can(me, 'ledger.post', 'card.manage');
   const age = (c: Card) => (c.school_synced_at ? Math.floor((Date.parse(today()) - Date.parse(day(c.school_synced_at))) / 864e5) : null);
   const stale = (data?.cards ?? []).filter((c) => c.status === 'active' && (age(c) == null || age(c)! > 30)).length;
   const status = data ? (stale ? t('{0} 张在用的卡超过 30 天没校准', { 0: stale }) : t('在用的卡都在 30 天内校准过')) : undefined;
-  useFinBar({ status }, [status]);
+  useFinBar({ status, primary: may ? <PrimaryBtn onClick={() => choose.current?.()}>{t('导入明细账')}</PrimaryBtn> : undefined }, [status, may]);
   if (!data) return <Loading error={error} />;
   const fund = new Map(data.funds.map((p) => [p.id, p])), bold = (c: Card) => c.status === 'active' && (age(c) == null || age(c)! > 30);
   const when = (c: Card) => { const a = age(c); return <State tone={bold(c) ? 'alert' : 'done'}>{a == null ? t('从未校准') : t('{0} 天前', { 0: a })}</State>; };
   const shown = data.cards.filter((c) => hitCard(kw)(c) && (!late || bold(c)));
   return <Page>{data.cards.length === 0 ? <Blank action={<Btn href="#/funds">{t('去项目')}</Btn>}>{t('暂无经费卡。')}</Blank> : <>
+    {may && <LedgerDrop cards={data.cards} onDone={reload} open={choose} />}
     <TableBar search={{ value: kw, onChange: setKw, label: t('搜卡名、卡号') }}><select className={pickCls} aria-label={t('按校准情况筛选')} value={late ? 'late' : ''} onChange={(e) => setLate(e.target.value === 'late')}><option value="">{t('全部经费卡')}</option><option value="late">{t('超过 30 天没校准')}</option></select></TableBar>
     {shown.length === 0 ? noHit(() => { setKw(''); setLate(false); }) : <DataTable page={PAGE} label={t('校准')} rows={shown} id={(c) => c.card_id} href={(c) => `${cardHref(c)}${c.status === 'active' ? `?s=${encodeURIComponent(t('导入明细账'))}` : ''}`} initial={['age', 'desc']} cols={[
       nameCol, { key: 'fund', label: t('所属项目'), wrap: true, wide: true, cell: (c) => { const p = fund.get(c.project_id); return p && !p.auto ? p.name : t('尚未归入项目'); }, sort: (c) => fund.get(c.project_id)?.name },
       { key: 'out', label: t('明细账支出'), right: true, cell: (c) => (num(c.ledger_actual) > 0 ? money(c.ledger_actual) : '—'), sort: (c) => num(c.ledger_actual) }, { key: 'in', label: t('收入明细'), right: true, wide: true, cell: (c) => (num(c.income) > 0 ? money(c.income) : '—'), sort: (c) => num(c.income) },
       { key: 'bal', label: t('学校余额'), right: true, cell: (c) => (c.school_balance != null ? money(c.school_balance) : '—'), sort: (c) => (c.school_balance != null ? num(c.school_balance) : null) },
       { key: 'age', label: t('上次校准'), right: true, cell: when, sort: (c) => (c.status === 'settled' ? -1 : age(c) ?? 9999) },
-    ]} phone={(c) => ({ title: c.name, sub: c.card_no, value: when(c) })} />}
-    <p className="mt-2 px-1 text-small text-muted-foreground">{t('点一张卡，在它的页里上传学校明细账。')}</p></>}</Page>;
+    ]} phone={(c) => ({ title: c.name, sub: c.card_no, value: when(c) })} />}</>}</Page>;
 }
 
 // ---------- 结清 ----------
@@ -174,7 +209,7 @@ export function FinSettle({ me, query = '' }: { me: Me; query?: string }) {
   const { data, error, reload } = useViews<{ cards: Card[]; years: YearActual[]; checks: SettleCheck[]; lines: SettleLine[]; settle: CardSettleState[] }>({ settle: ['card_settle_state'], cards: ['card'], years: ['year_actual'], checks: ['settle_check'], lines: ['settlement'] });
   const [act, setAct] = useState<FinAct | null>(null);
   const now = today(), live = (data?.cards ?? []).filter((c) => c.status === 'active'), done = (data?.cards ?? []).filter((c) => c.status === 'settled');
-  const [kw, setKw] = useKeep('settle.kw', ''), hit = hitCard(kw);
+  const [kw, setKw] = useKeep('settle.kw', ''), hit = hitCard(kw), due = live.filter(hit), batch = useBatch(f === 'due' ? due : [], () => can(me, 'card.manage'), reload);
   const check = new Map((data?.checks ?? []).map((x) => [x.card_id, x]));
   const blockers = (c: Card) => { const x = check.get(c.card_id); return [x?.open_requests && t('{open_requests} 笔支出未结', { open_requests: x.open_requests }), x?.open_changes && t('{open_changes} 笔调整办理中', { open_changes: x.open_changes }), x?.open_staff && t('{open_staff} 条人员费未入账', { open_staff: x.open_staff })].filter(Boolean).join(t('，')); };
   const reached = (c: Card) => !!c.settle_date && day(c.settle_date) <= now, ready = (c: Card) => reached(c) && !blockers(c), n = live.filter(ready).length;
@@ -188,7 +223,9 @@ export function FinSettle({ me, query = '' }: { me: Me; query?: string }) {
   const stOf = new Map(data.settle.map((x) => [x.card_id, x])), sent = (c: Card) => !!stOf.get(c.card_id)?.decision_id;
   // 这一行能办的：中心负责人结清；财务岗提交结清，提交后可以撤回
   const doing = (c: Card): [string, FinAct] | null => (may ? (ready(c) ? [t('结清'), settle(c)] : null) : !ask ? null : sent(c) ? [t('撤回结清'), undoSettle(c)] : ready(c) ? [t('提交结清'), askSettle(c)] : null);
-  const state = (c: Card) => stOf.has(c.card_id) ? settleText(stOf.get(c.card_id)) : (!c.settle_date ? t('没设结清日') : blockers(c) || (reached(c) ? t('可结清') : t('未到结清日')));
+  const edit = can(me, 'card.manage'), tone = (c: Card) => (sent(c) ? 'wait' as const : !c.settle_date || blockers(c) ? 'alert' as const : reached(c) ? 'wait' as const : 'doing' as const);
+  const needs = (c: Card) => <State tone={tone(c)}><SettleNeeds c={c} st={stOf.get(c.card_id)} check={check.get(c.card_id)} may={edit} done={reload} /></State>;
+  const rank = (c: Card) => (ready(c) ? 0 : reached(c) ? 1 : c.settle_date ? 2 : 3);
   const line = (c: Card) => { const ls = data.lines.filter((l) => l.card_id === c.card_id), s = (k: 'budget' | 'actual' | 'balance') => ls.reduce((x, l) => x + num(l[k]), 0); return { on: ls[0]?.settled_on, budget: s('budget'), actual: s('actual'), balance: s('balance') }; };
   const years = [...new Set([thisYear, ...data.years.map((y) => y.year)])].sort((a, b) => b - a), inYear = new Map(data.years.filter((y) => y.year === year).map((y) => [y.card_id, num(y.actual)]));
   // 年度表只列这一年内存续的卡
@@ -199,12 +236,14 @@ export function FinSettle({ me, query = '' }: { me: Me; query?: string }) {
         <Segmented value={f} onChange={(k) => go(k === 'due' ? '#/funds/settle' : `#/funds/settle?f=${k}`, true)} options={[['due', t('待结清 {0}', { 0: live.length })], ['done', t('已结清 {0}', { 0: done.length })], ['year', t('年度汇总')]]} label={t('结清的分段')} className="max-md:w-full md:min-w-56" />
         {f === 'year' && years.length > 1 && <Segmented value={String(year)} onChange={(y) => go(`#/funds/settle?f=year&y=${y}`, true)} options={years.slice(0, 5).map((y): [string, string] => [String(y), String(y)])} label={t('年度')} className="md:ml-auto" />}
       </div>
-      {(f === 'due' ? live : f === 'done' ? done : rows).length > 0 && <TableBar search={{ value: kw, onChange: setKw, label: t('搜卡名、卡号') }} />}
-      {(f === 'due' ? live : f === 'done' ? done : rows).length > 0 && !(f === 'due' ? live : f === 'done' ? done : rows).some(hit) ? noHit(() => setKw('')) : f === 'due' ? (live.length === 0 ? <Blank action={<Btn href="#/funds">{t('去项目')}</Btn>}>{t('没有在用的经费卡。')}</Blank> : <DataTable page={PAGE} label={t('待结清')} rows={live.filter(hit)} id={(c) => c.card_id} href={cardHref} initial={['on', 'asc']} cols={[
-        nameCol, { key: 'on', label: t('结清日'), cell: (c) => (c.settle_date ? day(c.settle_date) : '—'), sort: (c) => c.settle_date }, { key: 'rule', label: t('到期处理'), wide: true, cell: (c) => END_RULE[c.end_rule], sort: (c) => c.end_rule },
-        { key: 'avail', label: t('可用'), right: true, cell: (c) => money(c.avail), sort: (c) => num(c.avail) }, { key: 'state', label: t('结清前待办'), wrap: true, cell: (c) => <State tone={!c.settle_date || blockers(c) ? 'alert' : reached(c) ? 'wait' : 'doing'}>{state(c)}</State>, sort: state },
+      {(f === 'due' ? live : f === 'done' ? done : rows).length > 0 && <TableBar picked={batch.rows.length} onClear={batch.clear} batch={batch.bar} search={{ value: kw, onChange: setKw, label: t('搜卡名、卡号') }}>{batch.toggle}</TableBar>}
+      {batch.line}
+      {(f === 'due' ? live : f === 'done' ? done : rows).length > 0 && !(f === 'due' ? live : f === 'done' ? done : rows).some(hit) ? noHit(() => setKw('')) : f === 'due' ? (live.length === 0 ? <Blank action={<Btn href="#/funds">{t('去项目')}</Btn>}>{t('没有在用的经费卡。')}</Blank> : <DataTable page={PAGE} label={t('待结清')} rows={due} id={(c) => c.card_id} href={cardHref} initial={['on', 'asc']} pick={batch.pick} cols={[
+        nameCol, { key: 'on', label: t('结清日'), cell: (c) => <CardCell c={c} k="settle_date" may={edit} done={reload} />, sort: (c) => c.settle_date }, { key: 'cut', label: t('单据截止'), wide: true, cell: (c) => <CardCell c={c} k="cutoff_date" may={edit} done={reload} />, sort: (c) => day(c.cutoff_date) },
+        { key: 'rule', label: t('到期处理'), wide: true, cell: (c) => <CardCell c={c} k="end_rule" may={edit} done={reload} />, sort: (c) => c.end_rule },
+        { key: 'avail', label: t('可用'), right: true, cell: (c) => money(c.avail), sort: (c) => num(c.avail) }, { key: 'state', label: t('结清前待办'), wrap: true, cell: needs, sort: rank },
         ...(may || ask ? [{ key: 'do', label: '', right: true, cell: (c: Card) => { const d = doing(c); return d ? <Button size="sm" variant="secondary" onClick={() => setAct(d[1])}>{d[0]}</Button> : ''; } }] : []),
-      ]} phoneRow={(c) => <RowBtn title={c.name} href={cardHref(c)} sub={[c.settle_date && day(c.settle_date), state(c)].filter(Boolean).join(' · ')} value={money(c.avail)} label={doing(c)?.[0]} onClick={() => { const d = doing(c); if (d) setAct(d[1]); }} />} />)
+      ]} phone={(c) => ({ title: c.name, sub: `${c.card_no} · ${c.settle_date ? day(c.settle_date) : t('没设结清日')}`, value: money(c.avail) })} phoneRow={(c) => { const d = doing(c); return <PhoneCard c={c} value={money(c.avail)} sub={needs(c)} cells={['settle_date', 'end_rule']} may={edit} done={reload} act={d && <Button variant="secondary" className="h-11" onClick={() => setAct(d[1])}>{d[0]}</Button>} />; }} />)
         : f === 'done' ? (done.length === 0 ? <Blank action={<Btn href="#/funds/settle">{t('看待结清的')}</Btn>}>{t('暂无已结清的经费卡。')}</Blank> : <DataTable page={PAGE} label={t('已结清')} rows={done.filter(hit)} id={(c) => c.card_id} href={cardHref} initial={['on', 'desc']} cols={[
           nameCol, { key: 'on', label: t('结清日期'), cell: (c) => day(line(c).on), sort: (c) => line(c).on }, { key: 'budget', label: t('预算'), right: true, wide: true, cell: (c) => money(line(c).budget), sort: (c) => line(c).budget },
           { key: 'actual', label: t('决算'), right: true, cell: (c) => money(line(c).actual), sort: (c) => line(c).actual }, { key: 'bal', label: t('结余'), right: true, cell: (c) => money(line(c).balance), sort: (c) => line(c).balance }, { key: 'to', label: t('结余去向'), wrap: true, wide: true, cell: fate },

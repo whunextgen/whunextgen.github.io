@@ -67,13 +67,13 @@ export function NativeUnitPage({ me, id, tab, item }: { me: Me; id: string; tab:
   // 标题、返回：电脑上标题一直是单元名；手机进入一项后写那一项的名字，左上返回上一层
   const inner = mobile && !atDir ? page : null;
   const status = !r ? undefined : inner ? r.name : <>{r.parent_id && <><a className="hover:underline" href={topicHref(r.parent_id)}>{r.parent_name}</a>{' · '}</>}{r.owner_name ?? '—'} · {r.unit_status ? UNIT_STATUS[r.unit_status] : ''}{stall !== 'active' && ` · ${t('已停滞')}`}</>;
-  const back = !mobile || !r ? undefined : atDir ? { label: t('研究目录'), href: researchHref('dir') } : inner?.back ?? { label: r.name, href: unitHref(r.id) };
+  const back = !r ? undefined : !mobile || atDir ? { label: t('研究目录'), href: researchHref('dir') } : inner?.back ?? { label: r.name, href: unitHref(r.id) };
   useToolbar({ status, title: inner?.title ?? r?.name, back, primary: canSubmit && !cur && (atDir || at === 'history') ? <Primary onClick={() => setSnapFor({})}>{t('交阶段稿')}</Primary> : undefined },
     [r?.id, r?.name, r?.owner_name, r?.unit_status, stall, canSubmit, !!cur, atDir, at, mobile, inner?.title, back?.href]);
 
   if (!data) return <Loading error={error} />;
   if (!r) return <div className="py-6"><Empty>{t('研究单元不存在或无权查看。')}<a className="ml-2 text-brand hover:underline" href="#/research">{t('返回研究目录')}</a></Empty></div>;
-  if (r.layer !== 'paper') { location.replace(topicHref(r.id)); return <Loading />; }
+  if (r.layer !== 'paper') { navTo(topicHref(r.id), true); return <Loading />; }
 
   const members = data.members.filter((m) => !m.left_on), papers = articlesOf(data.subs, data.achs, data.ms).articles;
   const href = (k: Pane) => unitHref(r.id, k);

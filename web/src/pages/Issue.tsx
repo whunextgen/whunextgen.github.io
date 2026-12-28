@@ -6,6 +6,7 @@ import { yearHref } from '../nav';
 import { AccountTable } from './Account';
 import { LineChange, sourceOptions, type ChangeOpen, type FixedChangeRow } from './LineChange';
 import { SchoolIssueTable } from './SchoolIssue';
+import { useSteady } from './steady';
 
 interface Act { title: string; hint?: string; fields: Field[]; submitLabel?: string; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
 
@@ -20,17 +21,17 @@ const BST: Record<string, string> = { draft: t('草稿'), submitted: t('已提�
 
 export function IssuePanel({ me, y, projects, cats, onStage, part }: { me: Me; y: BudgetYear; projects: Project[]; cats: BudgetCategory[]; onStage: () => void; part?: 'account' | 'school' }) {
   const year = y.year, director = can(me, 'budget.approve');
-  const { data, error, reload } = useViews<{ exec: LineExec[]; allocs: BudgetAlloc[]; map: CategorySubject[]; subjects: Subject[]; cards: Card[]; topics: TopicIssue[]; funds: FundProject[]; sources: BudgetSource[]; adjusts: LineAdjust[]; api: ApiRecharge[]; items: LineItem[]; school: SchoolProject[]; sapply: SchoolApply[]; rejects: SchoolReject[]; changes: FixedChangeRow[]; copen: ChangeOpen[] }>({
-    exec: ['line_exec', { year: String(year) }], allocs: ['budget_alloc', { year: String(year) }], map: ['category_subject'], subjects: ['subject'], cards: ['card'], topics: ['topic_issue', { year: String(year) }],
+  const { data, error, reload } = useViews<{ exec: LineExec[]; allocs: BudgetAlloc[]; prev: BudgetAlloc[]; map: CategorySubject[]; subjects: Subject[]; cards: Card[]; topics: TopicIssue[]; funds: FundProject[]; sources: BudgetSource[]; adjusts: LineAdjust[]; api: ApiRecharge[]; items: LineItem[]; school: SchoolProject[]; sapply: SchoolApply[]; rejects: SchoolReject[]; changes: FixedChangeRow[]; copen: ChangeOpen[] }>({
+    exec: ['line_exec', { year: String(year) }], allocs: ['budget_alloc', { year: String(year) }], prev: ['budget_alloc', { year: String(year - 1) }], map: ['category_subject'], subjects: ['subject'], cards: ['card'], topics: ['topic_issue', { year: String(year) }],
     funds: ['fund_project'], sources: ['budget_source', { year: String(year) }], adjusts: ['line_adjust', { year: String(year) }], api: ['api_recharge', { year: String(year) }],
     items: ['line_item', { year: String(year) }],
     school: ['school_project', { year: String(year) }], sapply: ['school_apply', { year: String(year) }], rejects: ['school_apply_reject', { year: String(year) }], changes: ['fixed_change', { year: String(year) }], copen: ['budget_change_open', { year: String(year) }],
   }, String(year));
-  const [act, setAct] = useState<Act | null>(null);
+  const [act, setAct] = useState<Act | null>(null), steady = useSteady();
   if (!data) return <Loading error={error} />;
   // 能核算的：与 place_lines / allocate_line 同一权限（budget.issue），年度评定完成后、决算前
   const editable = (y.stage === 'fixed' || y.stage === 'issued') && can(me, 'budget.issue');
-  const lines = data.exec.filter((l) => num(l.fixed) > 0 || !!l.rejected_at);   // 驳回后核定数调到 0 的也列出，驳回记录备查
+  const lines = steady(data.exec.filter((l) => num(l.fixed) > 0 || !!l.rejected_at));   // 驳回后核定数调到 0 的也列出，驳回记录备查
   const live = lines.filter((l) => !l.rejected_at), rejected = lines.filter((l) => l.rejected_at);   // 驳回的行算在还没放里（0311：必须放好才算核算完成）
   const cat = new Map(cats.map((c) => [c.id, c]));
   const mapped = new Set(data.map.map((m) => m.category_id));
@@ -89,7 +90,7 @@ export function IssuePanel({ me, y, projects, cats, onStage, part }: { me: Me; y
           {rejected.length > 0 && <div className="tile"><div className="k">{t('已驳回')}</div><div className="v">{money(rejected.reduce((s, l) => s + num(l.fixed), 0))}</div><div className="f">{rejected.length} {t('行')}</div></div>}
         </div>
         <AccountTable y={y} lines={lines} allocs={data.allocs} funds={data.funds} sources={data.sources} subjects={data.subjects} cards={data.cards} map={data.map} cats={cats} projects={projects}
-          topics={data.topics} adjusts={data.adjusts} api={api} items={data.items} school={schools} changes={data.changes} changeOpen={data.copen} editable={editable} reload={reload} />
+          topics={data.topics} adjusts={data.adjusts} api={api} items={data.items} school={schools} changes={data.changes} changeOpen={data.copen} prev={data.prev} editable={editable} reload={reload} />
         {editable && y.stage === 'fixed' && director && allocSum === 0 && <div className="actions" style={{ justifyContent: 'flex-start' }}>
           <button className="ghost" onClick={() => setAct({ title: t('退回核定'), danger: true, submitLabel: t('退回'), fields: [], hint: t('退回核定阶段，可重新调整各行核定数和年度总预算。'), run: () => go('reopen') })}>{t('退回核定')}</button>
         </div>}

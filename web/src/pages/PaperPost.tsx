@@ -237,7 +237,7 @@ export function PaperPostPage({ me, seq }: { me: Me; seq?: string }) {
           setMsg(t('已登记{0}，正则几分钟内去 Hugging Face 查论文页。', { 0: typeof n === 'number' ? t('（第 {n} 号）', { n }) : '' }));
           reload();
         })}
-        onClose={() => { setForm(false); if (fromA) { setFromA(null); history.replaceState(null, '', '#/paper-post'); } }} />}
+        onClose={() => { setForm(false); if (fromA) { setFromA(null); history.replaceState(history.state, '', '#/paper-post'); } }} />}
 
       {terms && <ActionDialog
         title={t('第 {seq} 号的币额和期限', { seq: terms.seq })}

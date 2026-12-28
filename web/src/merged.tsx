@@ -82,7 +82,7 @@ export function ItemPage({ me, inTopic, item, tab: tab0, arg }: { me: Me; inTopi
   // 看不到地址上的栏（或默认栏）的，进第一个看得到的栏
   const [tab, setTab] = useState(() => (tabs.some(([k]) => k === tab0) ? tab0 : tabs[0]?.[0] ?? ''));
   const [sub, setSub] = useState(arg);
-  const go = (k: string) => { setTab(k); setSub(''); history.replaceState(null, '', itemHref(item, k)); };
+  const go = (k: string) => { setTab(k); setSub(''); history.replaceState(history.state, '', itemHref(item, k)); };
   if (tabs.length === 0) return <><div className="top"><h2>{ITEMS[item]}</h2></div><Empty>{t('没有可看的栏。')}</Empty></>;
   return (
     <>

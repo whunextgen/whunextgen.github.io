@@ -25,7 +25,7 @@ export function DirPage({ title, home, groups, value, first, at, status, name, p
   // at：这一项里的下一层，换层时也回到页首
   useEffect(() => { window.scrollTo(0, 0); }, [on, at]);
   const inner = mobile && on !== null ? page : null;
-  const upTo = !mobile ? undefined : on === null ? back : inner?.back ?? { label: title, href: home };
+  const upTo = !mobile ? back : on === null ? back : inner?.back ?? { label: title, href: home };
   useToolbar({ status: inner ? title : status, title: inner?.title ?? name, primary, group, back: upTo }, [mobile, on, inner?.title, name, upTo?.href, title, ...deps]);
 
   if (mobile) return <PageScope value={setPage}>{on !== null ? <div className="pb-6">{children(on)}</div>

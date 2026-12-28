@@ -65,7 +65,7 @@ export function boot(files, pages, fin) {
     idx.forEach(add);
     const d = new Date(at + 288e5), arg = m[1] || String(d.getUTCFullYear() + (d.getUTCMonth() >= 10 ? 1 : 0));   // 没写年度的取中心年度（reads.ts yearNow）
     window.__earlyViews = sets.map((set) => {
-      const q = set.map(([n, f]) => [n, Object.fromEntries(Object.entries(f || {}).map(([k, x]) => [k, x === '$1' ? arg : x]))]);
+      const q = set.map(([n, f]) => [n, Object.fromEntries(Object.entries(f || {}).map(([k, x]) => [k, x === '$1' ? arg : x === '$0' ? String(Number(arg) - 1) : x]))]);
       const res = fetch(`/api/batch?q=${encodeURIComponent(JSON.stringify(q))}`, { credentials: 'same-origin' });
       res.catch(() => {});
       return { at, q, res };

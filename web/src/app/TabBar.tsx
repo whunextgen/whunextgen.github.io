@@ -46,7 +46,7 @@ export function TabBar({ items, mine, active, role }: { items: SideItem[]; mine:
   const up = () => window.clearTimeout(timer.current);
   return <>
     <div className="fixed inset-x-0 bottom-0 z-30 flex items-end gap-3 px-4 pb-[max(12px,env(safe-area-inset-bottom))] md:hidden">
-      <nav aria-label={t('标签栏')} onPointerDown={down} onPointerUp={up} onPointerLeave={up} onPointerCancel={up}
+      <nav data-tabbar="" aria-label={t('标签栏')} onPointerDown={down} onPointerUp={up} onPointerLeave={up} onPointerCancel={up}
         onContextMenu={(e) => { e.preventDefault(); setEditing(true); }}
         className="glass flex h-[62px] min-w-0 flex-1 items-stretch rounded-full p-1 select-none [-webkit-touch-callout:none]">
         {tabs.map((tb) => {

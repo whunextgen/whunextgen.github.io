@@ -137,7 +137,7 @@ export function ParallelReportPage({ me }: { me: Me }) {
             doc_url: v.doc_url.trim() || null, file_urls: v.file_urls.trim() || null };
           return form === 'new' ? ok(rpc('submit_parallel_report', { ...args, milestone: fromM?.id ?? null })) : ok(rpc('update_parallel_report', { seq: form, ...args }));
         }}
-        onClose={() => { setForm(''); if (fromM) { setFromM(null); history.replaceState(null, '', '#/parallel-report'); } }} />}
+        onClose={() => { setForm(''); if (fromM) { setFromM(null); history.replaceState(history.state, '', '#/parallel-report'); } }} />}
 
       {back && <ActionDialog
         title={t('退回第 {seq} 号', { seq: back.seq })}

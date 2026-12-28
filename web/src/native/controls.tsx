@@ -6,6 +6,7 @@ import { Dialog as Primitive } from 'radix-ui';
 import { Check, X } from 'lucide-react';
 import { cn } from 'cn';
 import { t } from '../i18n';
+import { holdBack } from '../bridge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -44,6 +45,12 @@ export function Segmented<V extends string>({ value, onChange, options, label, c
   );
 }
 
+// 开着时按后退只关掉它
+function useHoldBack(open: boolean, onClose: () => void) {
+  const close = useRef(onClose); close.current = onClose;
+  useEffect(() => (open ? holdBack(() => close.current()) : undefined), [open]);
+}
+
 // ---------- 带抓手的表单 ----------
 // 手机：从底部升起，顶上有抓手；half 半屏、full 全屏，拖抓手可在两档间切换，往下拖过一段就关闭。
 // 宽屏：居中的对话框；要提交的按钮在右下（取消、完成），只读的只有右上角关闭键。
@@ -61,6 +68,7 @@ export function FormSheet({ open, onClose, title, description, children, detent 
   const [dragging, setDragging] = useState(false);
   const drag = useRef<{ y: number; id: number } | null>(null);
   useEffect(() => { if (open) { setAt(detent); setDy(0); } }, [open, detent]);
+  useHoldBack(open, onClose);
   // 字号写成长度：写 text-body 会被类名合并当成颜色，把白字去掉
   const done = (
     <Button type={form ? 'submit' : 'button'} form={form} onClick={form ? undefined : onDone} disabled={busy || doneDisabled} data-primary-action=""
@@ -147,6 +155,7 @@ export function ConfirmDialog({ open, title, body, action, onConfirm, onClose, i
   const id = useId();
   useEffect(() => { if (open) setV(input?.value ?? ''); }, [open]);   // eslint-disable-line react-hooks/exhaustive-deps
   const cancelRef = useRef<HTMLButtonElement>(null);
+  useHoldBack(open, onClose);
   const block = busy || running || (!!input?.required && !v.trim());
   const go = async () => { if (block) return; setRunning(true); try { await onConfirm(v); } finally { setRunning(false); } };
   return (

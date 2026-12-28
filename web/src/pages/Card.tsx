@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { saveEdit } from '../finedit';
 import { useCut } from '../native/more';
 import { ObjHead, Stages, Track, execSegs } from '../tree';
@@ -10,6 +10,8 @@ import { nodeState } from './Overview';
 import { RequestTable } from './Requests';
 import { LegacyAdjustList } from './Legacy';
 import { t, tn } from '../i18n';
+import { readBudgetPaste, sameName } from '../finpaste';
+import { EditCell } from '../native/finance/cell';
 import { ObjectEvents } from '../objectEvents';
 
 interface Act { label: string; title: string; hint?: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
@@ -49,54 +51,83 @@ function NewChange({ cardId, cells, onDone, onCancel }: { cardId: string; cells:
   );
 }
 
+// 接连改几笔的，修改原因先填上一次写的
+let lastReason = '';
+
 // 明细：按任务书的预算科目编。预算科目是本卡自己的，名称照任务书写，可以自己新增。
-// 首次录入由财务岗做；录入后要更正金额只能由中心负责人做，日常调整走预算变更
-interface BRow { key: string; id?: string; name: string; was: string; amount: string; fixed: boolean; adj: number; spent: number }
-function SetBudget({ cardId, cells, first, onDone, onCancel }: { cardId: string; cells: Cell[]; first: boolean; onDone: () => void; onCancel: () => void }) {
-  const [rows, setRows] = useState<BRow[]>(() => cells.map((x) => ({ key: x.subject_id, id: x.subject_id, name: x.subject_name, was: x.subject_name, amount: num(x.orig) ? String(num(x.orig)) : '',
-    fixed: !x.subject_code.startsWith('item-'), adj: num(x.adj), spent: num(x.commit) + num(x.actual) })));
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const val = (v: string) => Math.round(Number(v || 0) * 100) / 100;
-  const total = rows.reduce((tv, r) => tv + val(r.amount), 0);
-  const set = (key: string, p: Partial<BRow>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...p } : r)));
-  const named = rows.filter((r) => r.id || r.name.trim());
-  const submit = async (e: FormEvent) => {
-    e.preventDefault(); setBusy(true); setError('');
+// 首次录入由财务岗做；录入后要更正金额只能由中心负责人做，日常调整走预算变更。
+// 就在表里那一列填：上下键、回车一路往下，最后一行回车添一行；从 Excel 粘一列（金额）或两列（科目名、金额）先填进表里看过，点「保存」才存。首次录入一次存完（后台只收一次）。
+interface BRow { key: string; id?: string; name: string; was: string; amount: string; fixed: boolean; orig: number; pasted?: boolean }
+const cents = (v: string) => Math.round(Number(v || 0) * 100) / 100;
+function useBudgetFill({ card: at, cells, first, onDone }: { card?: Card; cells: Cell[]; first: boolean; onDone: () => void }) {
+  const card = at!;   // 数据没到时 rows 是空的，下面都走不到
+  const [rows, setRows] = useState<BRow[] | null>(null), [busy, setBusy] = useState(false), [error, setError] = useState(''), [pasted, setPasted] = useState('');
+  const box = useRef<HTMLDivElement>(null), want = useRef(''), seq = useRef(0);
+  const blank = (p: Partial<BRow> = {}): BRow => ({ key: `new-${++seq.current}`, name: '', was: '', amount: '', fixed: false, orig: 0, ...p });
+  const start = (): BRow[] => cells.map((x) => ({ key: x.subject_id, id: x.subject_id, name: x.subject_name, was: x.subject_name, amount: num(x.orig) ? String(num(x.orig)) : '', fixed: !x.subject_code.startsWith('item-'), orig: num(x.orig) }));
+  const focus = (key: string, part: 'a' | 'n' = 'a') => { want.current = `${part}:${key}`; };
+  useEffect(() => { if (!want.current) return; const el = box.current?.querySelector<HTMLInputElement>(`[data-fill="${want.current}"]`); if (el) { want.current = ''; el.focus(); el.select(); } });
+  const open = (key?: string) => { const xs = start(); if (!xs.length) xs.push(blank()); setRows(xs); setError(''); setPasted(''); focus(key ?? xs[0].key, key || xs[0].id ? 'a' : 'n'); };
+  const set = (key: string, p: Partial<BRow>) => { setError(''); setRows((rs) => rs!.map((r) => (r.key === key ? { ...r, ...p } : r))); };
+  const add = () => { const r = blank(); setRows((rs) => [...rs!, r]); focus(r.key, 'n'); };
+  const onKey = (e: KeyboardEvent, i: number, part: 'a' | 'n') => {
+    const step = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' || e.key === 'Enter' ? 1 : 0;
+    if (e.key === 'Escape') { e.preventDefault(); setRows(null); return; }
+    if (!step) return;
+    e.preventDefault();
+    if (e.key === 'Enter' && part === 'n') { focus(rows![i].key); setRows([...rows!]); return; }
+    const to = rows![i + step];
+    if (to) { focus(to.key, part === 'n' && !to.fixed ? 'n' : 'a'); setRows([...rows!]); } else if (e.key === 'Enter' && (rows![i].name.trim() || rows![i].amount)) add();
+  };
+  const onPaste = (e: ClipboardEvent, i: number) => {
+    const text = e.clipboardData.getData('text/plain'); if (!/[\t\n]/.test(text.trim())) return;   // 粘一个数照常进这一格
+    e.preventDefault();
+    const p = readBudgetPaste(text), next = rows!.map((r) => ({ ...r })); let hit = 0, fresh = 0;
+    if (!p.rows.length) { setPasted(t('粘来的内容里没有认出金额。要一列金额，或两列：科目名、金额。')); return; }
+    p.rows.forEach((x, k) => {
+      const at = p.named ? next.find((r) => r.name.trim() && sameName(r.name, x.name)) : next[i + k], empty = p.named ? next.find((r) => !r.id && !r.name.trim() && !r.amount) : undefined;
+      if (at) { at.amount = String(x.amount); at.pasted = true; hit++; } else if (empty) { Object.assign(empty, { name: x.name, amount: String(x.amount), pasted: true }); fresh++; } else { next.push(blank({ name: x.name, amount: String(x.amount), pasted: true })); fresh++; }
+    });
+    setRows(next); setError('');
+    setPasted([t('粘贴了 {0} 行，还没存：填进已有的 {1} 行', { 0: p.rows.length, 1: hit }), fresh > 0 && (p.named ? t('新增科目 {0} 个', { 0: fresh }) : t('多出 {0} 行，要补科目名', { 0: fresh })), p.bad.length > 0 && t('没认出的 {0} 行没填：{1}', { 0: p.bad.length, 1: p.bad.slice(0, 5).map((b) => b.text).join(t('、')) })].filter(Boolean).join(t('，')) + t('。看过再点保存。'));
+  };
+  const total = (rows ?? []).reduce((x, r) => x + cents(r.amount), 0), limit = at && at.granted != null ? num(card.granted) + num(card.carried_in) : null, rest = limit != null ? Math.round((limit - total) * 100) / 100 : null;
+  const touched = (rows ?? []).filter((r) => (r.id ? cents(r.amount) !== r.orig || r.name.trim() !== r.was : r.name.trim() || r.amount));
+  const save = async (e: FormEvent) => {
+    e.preventDefault(); if (busy || !rows) return;
+    const lost = rows.find((r) => !r.name.trim() && (r.id || cents(r.amount) > 0)); if (lost) { setError(t('有金额的行还没写科目名。')); focus(lost.key, 'n'); setRows([...rows]); return; }
+    const odd = rows.find((r) => r.amount && !(Number(r.amount) >= 0)); if (odd) { setError(t('「{0}」的金额不对。', { 0: odd.name })); return; }
+    const names = rows.map((r) => r.name.trim()).filter(Boolean), twice = names.find((x, i) => names.indexOf(x) !== i); if (twice) { setError(t('「{0}」写了两行，合成一行再存。', { 0: twice })); return; }
+    setBusy(true); setError('');
     const next = rows.map((r) => ({ ...r }));
     try {
       // 先把新增、改名的预算科目存好，再存金额；中途出错时已存好的科目保留，改正后再保存即可
       for (const r of next) {
         const name = r.name.trim();
-        if (!r.id && name) { r.id = await rpc('save_card_subject', { id: null, card_id: cardId, name }) as string; r.was = name; }
+        if (!r.id && name) { r.id = await rpc('save_card_subject', { id: null, card_id: card.card_id, name }) as string; r.was = name; }
         else if (r.id && !r.fixed && name && name !== r.was) { await saveEdit('card_subject', r.id, { name: r.was }, { name }); r.was = name; }
       }
       // 改的只传改了的几项；首次录入全部传
-      const lines = next.filter((r) => r.id), at = new Map(cells.map((x) => [x.subject_id, num(x.orig)]));
-      if (lines.length > 0 && (total > 0 || !first)) await saveEdit('card_budget', cardId, Object.fromEntries(lines.map((r) => [r.id!, at.get(r.id!) ?? 0])), Object.fromEntries(lines.map((r) => [r.id!, val(r.amount)])), { along: first ? lines.map((r) => r.id!) : [] });
-      onDone();
-    } catch (err) { setRows(next); setError((err as Error).message); setBusy(false); }
+      const lines = next.filter((r) => r.id);
+      if (lines.length > 0 && (total > 0 || !first)) await saveEdit('card_budget', card.card_id, Object.fromEntries(lines.map((r) => [r.id!, r.orig])), Object.fromEntries(lines.map((r) => [r.id!, cents(r.amount)])), { along: first ? lines.map((r) => r.id!) : [] });
+      setRows(null); onDone();
+    } catch (err) { setRows(next); setError((err as Error).message); }
+    setBusy(false);
   };
-  return (
-    <form onSubmit={submit} className="change">
-      <p className="hint">{first ? t('按任务书的预算表逐项填写：预算科目的名称照任务书写，没有的点「新增预算科目」。填了下达数的，明细合计不得超过下达数。保存后再把学校明细账里的科目对应到这些预算科目。')
-        : t('更正明细。已办理的预算变更继续叠加；更正后各预算科目的现行预算不得低于已承诺和已入账的合计，明细合计不得超过下达数。')}</p>
-      <div className="scroll"><table>
-        <thead><tr><th>{t('预算科目')}</th><th className="r">{t('年初预算（元）')}</th>{!first && <><th className="r">{t('变更')}</th><th className="r">{t('已承诺和已入账')}</th></>}<th /></tr></thead>
-        <tbody>{rows.map((r) => (
-          <tr key={r.key}><td>{r.fixed ? r.name : <input aria-label={t('预算科目名称')} maxLength={40} placeholder={t('如：差旅费')} value={r.name} onChange={(e) => set(r.key, { name: e.target.value })} />}</td>
-            <td className="r"><input type="number" min="0" step="0.01" aria-label={t('{0} 年初预算', { 0: r.name || t('预算科目') })} value={r.amount} onChange={(e) => set(r.key, { amount: e.target.value })} /></td>
-            {!first && <><td className="r">{r.adj ? money(r.adj) : '—'}</td><td className="r">{money(r.spent)}</td></>}
-            <td className="r">{!r.id && <button type="button" className="sm ghost" onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}>{t('去掉')}</button>}</td></tr>))}
-          <tr className="sum"><td>{t('合计')}</td><td className="r">{money(total)}</td>{!first && <><td /><td /></>}<td /></tr></tbody>
-      </table></div>
-      <div className="actions" style={{ justifyContent: 'flex-start', marginTop: 8 }}>
-        <button type="button" className="sm ghost" onClick={() => setRows((rs) => [...rs, { key: `new-${Date.now()}-${rs.length}`, name: '', was: '', amount: '', fixed: false, adj: 0, spent: 0 }])}>{t('新增预算科目')}</button></div>
-      {error && <div className="msg bad" role="alert">{error}</div>}
-      <div className="actions"><button type="button" className="ghost" onClick={onCancel}>{t('取消')}</button>
-        <button type="submit" disabled={busy || named.length === 0}>{busy ? t('保存中…') : first ? t('保存明细') : t('保存更正')}</button></div>
-    </form>
-  );
+  return { rows, open, box, on: !!rows,
+    amount: (r: BRow, i: number) => <span style={{ display: 'grid', gap: 2 }}><input data-fill={`a:${r.key}`} inputMode="decimal" className="fill-num" aria-label={t('{0} 年初预算', { 0: r.name || t('预算科目') })} value={r.amount} onChange={(e) => set(r.key, { amount: e.target.value.replace(/[,，\s¥]/g, ''), pasted: false })} onKeyDown={(e) => onKey(e, i, 'a')} onPaste={(e) => onPaste(e, i)} />
+      {r.id && cents(r.amount) !== r.orig && <span className="sub2" style={{ marginLeft: 0 }}>{t('原来 {0}', { 0: money(r.orig) })}</span>}</span>,
+    name: (r: BRow, i: number) => (r.fixed ? r.name : <span className="fill-name" style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input data-fill={`n:${r.key}`} aria-label={t('预算科目名称')} maxLength={40} placeholder={t('科目名，照任务书写')} value={r.name} onChange={(e) => set(r.key, { name: e.target.value })} onKeyDown={(e) => onKey(e, i, 'n')} onPaste={(e) => onPaste(e, i)} />
+      {!r.id && rows!.length > 1 && <button type="button" className="sm ghost" onClick={() => setRows(rows!.filter((x) => x.key !== r.key))}>{t('去掉')}</button>}</span>),
+    // 表下面一直看得到：已分多少、下达多少、还差多少
+    bar: rows && <form onSubmit={save} className="fill-bar">
+      {pasted && <p className="hint" role="status" style={{ margin: 0 }}>{pasted}</p>}
+      {error && <div className="msg bad" role="alert" style={{ margin: 0 }}>{error}</div>}
+      <div className="fill-line"><span role="status" className="fill-sum">{t('已分')} <b>{money(total)}</b>{limit != null ? <> · {num(card.carried_in) > 0 ? t('下达连上年结转') : t('下达')} <b>{money(limit)}</b> · {rest! >= 0 ? t('还差') : t('超出')} <b className={rest! < 0 ? 'neg' : undefined}>{money(Math.abs(rest!))}</b></> : <span className="sub2">{' · '}{t('下达数还没填，按各科目合计算')}</span>}</span>
+        <button type="button" className="ghost sm" onClick={add}>{t('添一行科目')}</button><button type="button" className="ghost sm" disabled={busy} onClick={() => setRows(null)}>{t('放弃')}</button>
+        <button type="submit" className="sm" disabled={busy || touched.length === 0}>{busy ? t('保存中…') : t('保存 {0} 行', { 0: touched.length })}</button></div>
+      <p className="sub2 fill-tip" style={{ margin: 0 }}>{t('回车或上下键到下一行；可以从 Excel 粘一列金额，或两列「科目名、金额」。')}{!first && t('更正后各科目不得低于已承诺和已入账的合计；办过的预算变更照旧叠加。')}</p>
+    </form> };
 }
 
 function changeActs(me: Me, ch: Change): Act[] {
@@ -125,29 +156,31 @@ export function CardPage({ me, id, parts }: { me: Me; id: string; parts?: boolea
   const f = { card_id: id };
   const [act, setAct] = useState<Act | null>(null);
   const [adding, setAdding] = useState(false);
-  const [budgeting, setBudgeting] = useState(false);
   const [shown, setShown] = useState<Set<string>>(new Set());   // 展开了逐笔明细的科目（#174）
   const cut = useCut();
   const { data, error, reload } = useViews<{ card: Card[]; cells: Cell[]; nodes: Node[]; caps: Cap[]; changes: Change[]; reqs: Req[]; settle: SettleLine[]; templates: Template[]; users: User[]; school: CardSchoolSubject[]; incomes: CardIncome[]; maps: CardSubjectMap[] }>({
     maps: ['card_subject_map', f], incomes: ['card_income', f], school: ['card_school_subject', f], templates: ['template'], users: ['users'], card: ['card', f], cells: ['cell', f], nodes: ['node', f], caps: ['cap', f], changes: ['budget_change', f], reqs: ['request', f], settle: ['settlement', f],
   }, id);
+  // 预算科目是本卡自编的（按任务书），编号以 item- 开头；学校明细账的科目编号以数字开头
+  const isOwn = (x: Cell) => x.subject_code.startsWith('item-');
+  const cells = [...(data?.cells ?? [])].sort((a, b) => a.sort - b.sort || a.subject_code.localeCompare(b.subject_code));
+  // 年初预算只有上年结转进来的那部分时，仍算尚未录入
+  const noBudget = cells.reduce((s, x) => s + num(x.orig), 0) <= num(data?.card[0]?.carried_in);
+  // 编明细时列出本卡的预算科目，以及此前在其他科目上录过金额的（便于更正为零）
+  const budgetCells = cells.filter((x) => isOwn(x) || (x.subject_code !== 'school' && num(x.orig) > 0));
+  const fill = useBudgetFill({ card: data?.card[0], cells: budgetCells, first: noBudget, onDone: reload });
   if (!data) return <Loading error={error} />;
   const c = data.card[0];
   if (!c) return <><div className="top"><h2>{t('经费卡')}</h2></div><Empty>{t('经费卡不存在或无权查看。')}<a href="#/funds/cards">{t('返回经费卡')}</a></Empty></>;
   const now = today();
-  const cells = [...data.cells].sort((a, b) => a.sort - b.sort || a.subject_code.localeCompare(b.subject_code));
-  // 预算科目是本卡自编的（按任务书），编号以 item- 开头；学校明细账的科目编号以数字开头
-  const isOwn = (x: Cell) => x.subject_code.startsWith('item-');
   const own = cells.filter(isOwn);
-  const used = cells.filter((x) => isOwn(x) || num(x.cur) || num(x.commit) || num(x.actual));
+  const used = cells.filter((x) => isOwn(x) || num(x.orig) || num(x.cur) || num(x.commit) || num(x.actual));
   const name = new Map(cells.map((x) => [x.subject_id, x.subject_name]));
   const open = data.reqs.filter((r) => !['posted', 'released', 'rejected'].includes(r.status));
   const staff = can(me, 'card.manage');
   const canChange = staff && c.status === 'active' && !c.locked;
   const canSettle = can(me, 'card.settle') && c.status === 'active' && !!c.settle_date && day(c.settle_date) <= now;
   const editable = staff && c.status === 'active';
-  // 年初预算只有上年结转进来的那部分时，仍算尚未录入
-  const noBudget = cells.reduce((s, x) => s + num(x.orig), 0) <= num(c.carried_in);
   const canBudget = editable && (noBudget ? true : can(me, 'card.rebudget'));
   const nodeAct = (n?: Node): Act => ({
     label: n ? t('修改') : t('新增节点'), title: n ? t('修改 {0} 的考核节点', { 0: day(n.node_date) }) : t('新增考核节点'),
@@ -161,8 +194,6 @@ export function CardPage({ me, id, parts }: { me: Me; id: string; parts?: boolea
   const diff = c.school_available != null ? num(c.avail) - num(c.school_available) : null;
   const gap = cardGap(c);   // 下达了但还没分到科目的部分
   const isSchool = (x: Cell) => /^\d/.test(x.subject_code) || x.subject_code.startsWith('school-');
-  // 编明细时列出本卡的预算科目，以及此前在其他科目上录过金额的（便于更正为零）
-  const budgetCells = cells.filter((x) => isOwn(x) || (x.subject_code !== 'school' && num(x.orig) > 0));
   const tail = (n: string) => n.replace(/^[^-]*-/, '');   // 学校科目名称的后半段
   const subjectActs = (x: Cell) => isOwn(x) ? <>
     <button className="sm ghost" onClick={() => setAct({ label: t('保存'), title: t('预算科目改名：{subject_name}', { subject_name: x.subject_name }), fields: [{ name: 'name', label: t('名称'), value: x.subject_name }], run: (v) => saveEdit('card_subject', x.subject_id, { name: x.subject_name }, v) })}>{t('改名')}</button>
@@ -179,26 +210,30 @@ export function CardPage({ me, id, parts }: { me: Me; id: string; parts?: boolea
   const schoolRows = [...bySchool.values()].sort((a, b) => b.amount - a.amount);
   const otherRows = cells.map((x) => ({ ...x, rest: num(x.actual) - data.school.filter((r) => r.subject_id === x.subject_id).reduce((tv, r) => tv + num(r.amount), 0) })).filter((x) => x.rest >= 0.005 || num(x.commit) >= 0.005);
   // 逐笔明细（#174）：每个科目下列出每一笔支出；已入账的可以修改、冲销，冲销不删除、留痕（黄济民 2026-11-28 定的财务原则）
-  const canPost = can(me, 'ledger.post') || staff;
+  const canPost = (can(me, 'ledger.post') || staff) && c.status === 'active';
   const when = (r: Req) => day(r.posted_on ?? r.created_at);
   const listed = (pred: (r: Req) => boolean) => data.reqs.filter((r) => r.status !== 'rejected' && pred(r)).sort((a, b) => when(b).localeCompare(when(a)) || b.created_at.localeCompare(a.created_at));
   const subIds = (x: Cell) => [x.subject_id, ...(isOwn(x) ? data.maps.filter((m) => m.subject_id === x.subject_id).map((m) => m.ledger_subject_id) : [])];
   const toggle = (k: string) => setShown((o) => { const n = new Set(o); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   const more = (k: string, n: number) => n > 0 ? <button className="sm ghost" style={{ marginLeft: 6 }} onClick={() => toggle(k)}>{shown.has(k) ? t('收起') : t('逐笔 {n}', { n })}</button> : null;
-  const postActs = (r: Req) => canPost && r.status === 'posted' ? <span className="acts" style={{ marginLeft: 8 }}>
-    <button className="sm ghost" onClick={() => setAct({ label: t('保存'), title: t('修改已入账的支出：{title}', { title: r.title }), hint: t('录错了的摘要或金额在这里更正，金额以学校凭证为准。原值、新值和原因记入这笔支出的经办记录。'),
-      fields: [{ name: 'title', label: t('摘要'), value: r.title }, { name: 'amount', label: t('金额（元）'), type: 'number', value: String(num(r.posted_amount ?? r.amount)) }, { name: 'reason', label: t('修改原因') }],
-      run: (v) => saveEdit('posted', r.id, { title: r.title, amount: String(num(r.posted_amount ?? r.amount)) }, { title: v.title, amount: v.amount }, { reason: v.reason }) })}>{t('修改')}</button>
-    <button className="sm ghost danger" onClick={() => setAct({ label: t('冲销'), title: t('冲销：{title} {0}', { title: r.title, 0: money(r.posted_amount ?? r.amount) }), danger: true,
-      hint: t('重复录入、录错卡等情况冲销这一笔：冲销后不再计入已入账和可用额，记录保留，并在经办记录里注明原因。不会真的删除。'),
-      fields: [{ name: 'reason', label: t('冲销原因（如「与学校明细账某笔重复」）') }], run: (v) => rpc('void_posted', { id: r.id, reason: v.reason }) })}>{t('冲销')}</button></span> : null;
-  const lineCell = (r: Req) => <td style={{ paddingLeft: 24 }} className="wrap"><span className="sub2" style={{ marginLeft: 0 }}>{when(r)}</span> <a href={`#/req/${r.id}`} style={r.status === 'released' ? { textDecoration: 'line-through' } : undefined}>{r.title}</a>
-    {r.school_name && <span className="sub2"> {r.school_name}</span>} {r.status !== 'posted' && <Badge tone={r.status === 'released' ? undefined : REQ[r.status][1]}>{r.status === 'released' ? t('已冲销') : REQ[r.status][0]}</Badge>}{postActs(r)}</td>;
+  // 已入账的：点摘要、点金额就地改（写原因，记进经办记录）；冲销单独一个按钮。没入账的在单据里办
+  const fixPosted = (r: Req, part: 'title' | 'amount') => { const was = { title: r.title, amount: String(num(r.posted_amount ?? r.amount)) }; return {
+    name: r.title, fields: () => [part === 'title' ? { name: 'title', label: t('摘要'), value: was.title } : { name: 'amount', label: t('金额（元）'), type: 'number' as const, value: was.amount }, { name: 'reason', label: t('修改原因'), value: lastReason }],
+    hint: part === 'amount' ? t('以学校凭证为准。原来的数和原因记进经办记录。') : t('原来的摘要和原因记进经办记录。'),
+    save: async ({ reason, ...v }: Record<string, string>) => { await saveEdit('posted', r.id, was, v, { reason }); lastReason = reason; reload(); } }; };
+  const voidAct = (r: Req) => setAct({ label: t('冲销'), title: t('冲销：{title} {0}', { title: r.title, 0: money(r.posted_amount ?? r.amount) }), danger: true,
+    hint: t('重复录入、录错卡等情况冲销这一笔：冲销后不再计入已入账和可用额，记录保留，并在经办记录里注明原因。不会真的删除。'),
+    fields: [{ name: 'reason', label: t('冲销原因（如「与学校明细账某笔重复」）') }], run: (v) => rpc('void_posted', { id: r.id, reason: v.reason }) });
+  const mine = (r: Req) => canPost && r.status === 'posted';
+  const lineCell = (r: Req) => <td style={{ paddingLeft: 24 }} className="wrap"><div className="one-req"><span className="sub2" style={{ marginLeft: 0 }}>{when(r)}</span>
+    {mine(r) ? <span className="grow"><EditCell col="req-title" label={t('摘要')} text={r.title} {...fixPosted(r, 'title')} /></span> : <a className="grow" href={`#/req/${r.id}`} style={r.status === 'released' ? { textDecoration: 'line-through' } : undefined}>{r.title}</a>}
+    {r.school_name && <span className="sub2">{r.school_name}</span>}{r.status !== 'posted' && <Badge tone={r.status === 'released' ? undefined : REQ[r.status][1]}>{r.status === 'released' ? t('已冲销') : REQ[r.status][0]}</Badge>}
+    <a className="btn sm ghost" href={`#/req/${r.id}`} aria-label={t('看单据：{0}', { 0: r.title })}>{r.status === 'posted' || r.status === 'released' ? t('看单据') : t('去单据办')}</a>{mine(r) && <button type="button" className="sm ghost danger" onClick={() => voidAct(r)}>{t('冲销')}</button>}</div></td>;
   // 长的先列 30 条：在途支出、收入明细、展开的逐笔支出
   const openCut = cut(open, '在途');
   const incomeCut = cut([...data.incomes].sort((a, b) => a.posted_on.localeCompare(b.posted_on)), '收入明细');
   const opened = (k: string, ls: Req[], span: number, row: (q: Req) => ReactNode) => { if (!shown.has(k)) return []; const c1 = cut(ls, k); return [...c1.list.map(row), ...(c1.more ? [<tr key={`more:${k}`}><td colSpan={span} style={{ paddingLeft: 24 }}>{c1.more}</td></tr>] : [])]; };
-  const amt = (r: Req) => money(r.posted_amount ?? r.amount);
+  const amt = (r: Req) => (mine(r) ? <EditCell col="req-amount" label={t('金额')} text={money(r.posted_amount ?? r.amount)} right {...fixPosted(r, 'amount')} /> : money(r.posted_amount ?? r.amount));
 
   // 流程：下达 → 支出申请 → 学校入账 → 到期 → 结清
   const total = cardTotal(c), expired = c.status === 'active' && day(c.cutoff_date) < now;
@@ -289,17 +324,18 @@ export function CardPage({ me, id, parts }: { me: Me; id: string; parts?: boolea
               </table></div>
             )}
             {num(c.assigned ?? 0) > 0 && <p className="sub2">{tn('该卡此前按科目录入过预算（合计 {0}），只控总额时不作为支出依据。已不存在的预算可以更正为零。', { 0: money(c.assigned) })}
-              {canBudget && !budgeting && <> <button className="sm ghost" onClick={() => setBudgeting(true)}>{t('更正明细')}</button></>}</p>}
-            {budgeting && <SetBudget cardId={c.card_id} cells={budgetCells} first={false} onDone={() => { setBudgeting(false); reload(); }} onCancel={() => setBudgeting(false)} />}
+              {canBudget && !fill.on && <> <button className="sm ghost" onClick={() => fill.open()}>{t('更正明细')}</button></>}</p>}
+            {fill.rows && <div ref={fill.box}><div className="scroll"><table><thead><tr><th>{t('预算科目')}</th><th className="r">{t('年初预算（元）')}</th></tr></thead><tbody>{fill.rows.map((r, i) => <tr key={r.key}><td>{fill.name(r, i)}</td><td className="r">{fill.amount(r, i)}</td></tr>)}</tbody></table></div>{fill.bar}</div>}
           </>
         ) : (
           <>
-            {canBudget && !budgeting && <div className="actions" style={{ marginTop: 0, justifyContent: 'flex-start' }}>
-              <button className={noBudget ? 'sm' : 'sm ghost'} onClick={() => setBudgeting(true)}>{noBudget ? t('录入明细') : t('更正明细')}</button></div>}
-            {editable && !canBudget && !budgeting && <div className="actions" style={{ marginTop: 0, justifyContent: 'flex-start' }}>
-              <button className="sm ghost" onClick={() => setAct({ label: t('保存'), title: t('新增预算科目'), hint: t('名称照任务书的预算表写。金额的更正由中心负责人办理。'), fields: [{ name: 'name', label: t('名称') }], run: (v) => rpc('save_card_subject', { id: null, card_id: c.card_id, name: v.name }) })}>{t('新增预算科目')}</button></div>}
-            {budgeting && <SetBudget cardId={c.card_id} cells={budgetCells} first={noBudget} onDone={() => { setBudgeting(false); reload(); }} onCancel={() => setBudgeting(false)} />}
-            {used.length === 0 ? (!budgeting && <Empty>{t('该经费卡尚未录入明细。')}{editable && !canBudget && t('明细由财务岗录入。')}</Empty>) : (
+            {canBudget && !fill.on && <div className="actions" style={{ marginTop: 0, justifyContent: 'flex-start' }}>
+              <button className={noBudget ? 'sm' : 'sm ghost'} onClick={() => fill.open()}>{noBudget ? t('录入明细') : t('更正明细')}</button><span className="sub2">{t('也可以直接点表里「下达数」那一列。')}</span></div>}
+            {staff && c.status === 'settled' && <p className="hint">{t('已结清，不能再改')}</p>}
+            {editable && !canBudget && <div className="actions" style={{ marginTop: 0, justifyContent: 'flex-start', flexWrap: 'wrap' }}>
+              <button className="sm ghost" onClick={() => setAct({ label: t('保存'), title: t('新增预算科目'), hint: t('名称照任务书的预算表写。金额的更正由中心负责人办理。'), fields: [{ name: 'name', label: t('名称') }], run: (v) => rpc('save_card_subject', { id: null, card_id: c.card_id, name: v.name }) })}>{t('新增预算科目')}</button>
+              <span className="sub2">{c.locked ? t('年初预算录过了，填错的由中心负责人更正；这张卡的科目锁定，不能调整。') : <>{t('年初预算录过了，填错的由中心负责人更正；要在科目之间调的，')}<a href={`#/funds/cards/${c.card_id}?s=${encodeURIComponent(t('预算变更'))}`}>{t('去发起预算变更')}</a></>}</span></div>}
+            {used.length === 0 && !fill.on ? (<Empty>{t('该经费卡尚未录入明细。')}{editable && !canBudget && t('明细由财务岗录入。')}</Empty>) : (<div ref={fill.box}>
               <div className="scroll"><table>
                 <thead><tr><th>{t('预算科目')}</th><th className="r">{t('下达数')}</th><th className="r">{t('变更')}</th><th className="r">{t('现行预算')}</th><th className="r">{t('决算数')}</th>
                   <th className="r">{t('承诺')}</th><th className="r">{t('可用')}</th><th>{t('执行')}</th>{editable && <th />}</tr></thead>
@@ -307,8 +343,9 @@ export function CardPage({ me, id, parts }: { me: Me; id: string; parts?: boolea
                   {used.flatMap((x) => {
                     const sch = data.school.filter((r) => r.subject_id === x.subject_id);
                     const ls = listed((q) => subIds(x).includes(q.subject_id));
+                    const bi = fill.rows?.findIndex((r) => r.id === x.subject_id) ?? -1, br = bi >= 0 ? fill.rows![bi] : null;
                     return [
-                      <tr key={x.subject_id}><td>{x.subject_name}{isSchool(x) && <span className="sub2"> {t('学校科目')} {x.subject_code}{own.length > 0 ? t('，尚未对应预算科目') : ''}</span>}{more(`c:${x.subject_id}`, ls.length)}</td><td className="r">{money(x.orig)}</td><td className="r">{num(x.adj) ? money(x.adj) : '—'}</td>
+                      <tr key={x.subject_id}><td>{br ? fill.name(br, bi) : x.subject_name}{isSchool(x) && <span className="sub2"> {t('学校科目')} {x.subject_code}{own.length > 0 ? t('，尚未对应预算科目') : ''}</span>}{more(`c:${x.subject_id}`, ls.length)}</td><td className="r">{br ? fill.amount(br, bi) : canBudget && !fill.on && budgetCells.includes(x) ? <button type="button" className="fill-cell" style={{ textAlign: 'right' }} aria-label={t('改{0}的{1}', { 0: x.subject_name, 1: t('下达数') })} onClick={() => fill.open(x.subject_id)}>{money(x.orig)}</button> : money(x.orig)}</td><td className="r">{num(x.adj) ? money(x.adj) : '—'}</td>
                         <td className="r">{money(x.cur)}</td><td className="r">{money(x.actual)}</td><td className="r">{money(x.commit)}</td>
                         <td className={`r ${num(x.avail) < 0 ? 'neg' : ''}`}>{money(x.avail)}</td>
                         <td><Bar cur={num(x.cur)} actual={num(x.actual)} commit={num(x.commit)} /></td>
@@ -325,15 +362,16 @@ export function CardPage({ me, id, parts }: { me: Me; id: string; parts?: boolea
                         <tr key={`${x.subject_id}-${r.school_name}`}><td style={{ paddingLeft: 24 }}><span className="sub2">{r.school_name} {tn('· {n} 笔', { n: r.n })}</span></td><td /><td /><td /><td className="r"><span className="sub2">{money(r.amount)}</span></td><td /><td /><td />{editable && <td />}</tr>)) : []),
                     ];
                   })}
-                  <tr className="sum"><td>{t('合计')}</td><td className="r">{money(c.orig)}</td><td className="r">{num(c.adj) ? money(c.adj) : '—'}</td><td className="r">{money(c.assigned ?? c.cur)}</td>
+                  {fill.rows?.map((r, i) => (r.id && used.some((x) => x.subject_id === r.id) ? null : <tr key={r.key}><td>{fill.name(r, i)}</td><td className="r">{fill.amount(r, i)}</td><td colSpan={editable ? 7 : 6} /></tr>))}
+                  <tr className="sum"><td>{t('合计')}</td><td className="r">{fill.rows ? money(fill.rows.reduce((x, r) => x + cents(r.amount), 0)) : money(c.orig)}</td><td className="r">{num(c.adj) ? money(c.adj) : '—'}</td><td className="r">{money(c.assigned ?? c.cur)}</td>
                     <td className="r">{money(c.actual)}</td><td className="r">{money(c.commit)}</td><td className="r">{money(num(c.assigned ?? c.cur) - num(c.actual) - num(c.commit))}</td><td />{editable && <td />}</tr>
                 </tbody>
-              </table></div>
+              </table></div>{fill.bar}</div>
             )}
             {cells.length > used.length && <p className="sub2">{tn('另有 {0} 个学校科目无预算且无支出，未列出。', { 0: cells.length - used.length })}</p>}
             {gap >= 0.005 && <p className="sub2">{tn('下达数连同上年结转共 {0}，其中 {1} 尚未分到科目；本表合计为已分到科目的部分。', { 0: money(c.cur), 1: money(gap) })}</p>}
-            {used.some((x) => num(x.avail) < 0) && editable && (
-              <div className="msg warn" role="status">{tn('部分学校科目已有支出但没有预算，可用为负。需要按科目控制的，请先点「{0}」按任务书编好预算科目，再把这些学校科目逐个对应到预算科目；学校对该卡只控总额、不按科目控制的，请改为只控总额，改后支出只与可用总额核对。', { 0: noBudget ? t('录入明细') : t('更正明细') })}
+            {used.some((x) => num(x.avail) < 0) && editable && !fill.on && (
+              <div className="msg warn" role="status">{tn('部分学校科目已有支出但没有预算，可用为负。需要按科目控制的，先由{0}按任务书编好预算科目，再把这些学校科目逐个对应到预算科目；学校对该卡只控总额、不按科目控制的，请改为只控总额，改后支出只与可用总额核对。', { 0: noBudget ? t('财务岗') : t('中心负责人') })}
                 <button className="sm" style={{ marginLeft: 8 }} onClick={() => rpc('set_card_pooled', { card_id: c.card_id, pooled: true }).then(reload)}>{t('改为只控总额')}</button></div>
             )}
           </>

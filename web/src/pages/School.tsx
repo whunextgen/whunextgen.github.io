@@ -1,63 +1,10 @@
-import { useMemo, useState, type FormEvent } from 'react';
-import { ApiError, rpc, useViews, type Card, type CardPick, type FundEvent, type Me, type Req, type ReqEvent, type Subject, type User } from '../api';
+import { lazy, Suspense, useMemo, useState } from 'react';
+import { rpc, useViews, type Card, type CardPick, type FundEvent, type Me, type Req, type ReqEvent, type Subject, type User } from '../api';
 import { ActionDialog, Badge, Empty, Loading, can, day, money, num, today } from '../ui';
 import { RequestTable } from './Requests';
-import { t, tn } from '../i18n';
+import { t } from '../i18n';
 
-// 批量入账：对着学校的入账清单逐行填，或把清单里的「金额 日期 凭证号」粘进来按金额自动对上。整批一起入，有一行不对就都不入。
-export function BatchPost({ rows, cardName, onDone, onCancel, picked: first }: { picked?: Set<string>; rows: Req[]; cardName: Map<string, string>; onDone: (n: number) => void; onCancel: () => void }) {
-  const [on, setOn] = useState<Record<string, boolean>>(() => Object.fromEntries([...(first ?? [])].map((id) => [id, true])));
-  const [f, setF] = useState<Record<string, { posted_on: string; amount: string; voucher_no: string }>>(
-    () => Object.fromEntries(rows.map((r) => [r.id, { posted_on: today(), amount: String(num(r.amount)), voucher_no: '' }])));
-  const [paste, setPaste] = useState('');
-  const [note, setNote] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const picked = rows.filter((r) => on[r.id]);
-  const patch = (id: string, p: Partial<(typeof f)[string]>) => setF({ ...f, [id]: { ...f[id], ...p } });
-  const match = () => {
-    const nf = { ...f }, non = { ...on }; let hit = 0, miss = 0;
-    for (const line of paste.split('\n').map((l) => l.trim()).filter(Boolean)) {
-      const cells = line.split(/[\t,，\s]+/).filter(Boolean);
-      const date = cells.find((c) => /^\d{4}[-/.]\d{1,2}[-/.]\d{1,2}$/.test(c));
-      const amount = cells.map((c) => c.replace(/[,¥￥]/g, '')).find((c) => c !== date && /^\d+(\.\d{1,2})?$/.test(c) && Number(c) > 0);
-      const voucher = cells.find((c) => c !== date && c.replace(/[,¥￥]/g, '') !== amount);
-      // 只有金额唯一对上一笔还没勾选的单据才自动填，对不上或有重复金额的留给人工
-      const same = amount ? rows.filter((r) => !non[r.id] && Math.abs(num(r.amount) - Number(amount)) < 0.005) : [];
-      if (same.length !== 1) { miss++; continue; }
-      const d = date ? date.replace(/[/.]/g, '-').split('-').map((x, i) => (i ? x.padStart(2, '0') : x)).join('-') : nf[same[0].id].posted_on;
-      nf[same[0].id] = { posted_on: d, amount: amount!, voucher_no: voucher ?? '' }; non[same[0].id] = true; hit++;
-    }
-    setF(nf); setOn(non); setNote(t('已匹配 {hit} 行{0}。', { hit, 0: miss ? t('，{miss} 行未匹配（金额缺失或不唯一），请手工勾选', { miss }) : '' }));
-  };
-  const submit = async (e: FormEvent) => {
-    e.preventDefault(); setBusy(true); setError('');
-    try { await rpc('post_vouchers', { rows: picked.map((r) => ({ id: r.id, ...f[r.id], amount: Number(f[r.id].amount) })) }); onDone(picked.length); }
-    catch (err) { setError((err as ApiError).message); setBusy(false); }
-  };
-  return (
-    <form onSubmit={submit} className="change">
-      <p className="hint">{t('勾选学校已入账的单据，填写入账日期、金额和凭证号。决算数仅以此处回写的学校入账为准。')}</p>
-      <label className="field"><span>{t('从学校入账清单粘贴（每行：金额、日期、凭证号，顺序不限；选填）')}</span>
-        <textarea rows={3} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder={'9800.00 2026-11-05 PZ-1105-021'} /></label>
-      <div className="actions" style={{ justifyContent: 'flex-start', marginTop: 0 }}><button type="button" className="sm ghost" disabled={!paste.trim()} onClick={match}>{t('按金额匹配')}</button>
-        {note && <span className="sub2">{note}</span>}</div>
-      <div className="scroll"><table>
-        <thead><tr><th /><th>{t('事项')}</th><th>{t('经费卡')}</th><th className="r">{t('申请金额')}</th><th>{t('入账日期')}</th><th className="r">{t('入账金额')}</th><th>{t('凭证号')}</th></tr></thead>
-        <tbody>{rows.map((r) => (
-          <tr key={r.id}><td><input type="checkbox" aria-label={t('入账：{title}', { title: r.title })} checked={!!on[r.id]} onChange={(e) => setOn({ ...on, [r.id]: e.target.checked })} /></td>
-            <td className="wrap"><a href={`#/req/${r.id}`}>{r.title}</a><div className="sub2">{r.code}</div></td><td>{cardName.get(r.card_id ?? '') ?? '—'}</td><td className="r">{money(r.amount)}</td>
-            <td><input type="date" required={!!on[r.id]} disabled={!on[r.id]} value={f[r.id].posted_on} onChange={(e) => patch(r.id, { posted_on: e.target.value })} /></td>
-            <td className="r"><input type="number" min="0.01" step="0.01" required={!!on[r.id]} disabled={!on[r.id]} value={f[r.id].amount} onChange={(e) => patch(r.id, { amount: e.target.value })} /></td>
-            <td><input disabled={!on[r.id]} maxLength={60} value={f[r.id].voucher_no} onChange={(e) => patch(r.id, { voucher_no: e.target.value })} style={{ width: 150 }} /></td></tr>))}</tbody>
-      </table></div>
-      <p className="sub2">{tn('已勾选 {length} 笔，入账合计', { length: picked.length })} {money(picked.reduce((s, r) => s + num(f[r.id].amount), 0))}</p>
-      {error && <div className="msg bad" role="alert">{error}</div>}
-      <div className="actions"><button type="button" className="ghost" onClick={onCancel}>{t('取消')}</button>
-        <button type="submit" disabled={busy || picked.length === 0}>{busy ? t('入账中…') : t('入账 {length} 笔', { length: picked.length })}</button></div>
-    </form>
-  );
-}
+const BatchPost = lazy(() => import('../native/requests/BatchPost').then((m) => ({ default: m.BatchPost })));
 
 const KINDS = ['到账', '认领', '预借票', '核销', '下达', '冻结', '回收'];
 
@@ -111,8 +58,8 @@ export function School({ me }: { me: Me }) {
         {done && <div className="msg ok" role="status">{done}</div>}
         {finance && atSchool.length > 0 && !batch && <div className="actions" style={{ marginTop: 0, justifyContent: 'flex-start' }}>
           <button className="sm" onClick={() => { setBatch(true); setDone(''); }}>{t('批量入账')}</button></div>}
-        {batch && <BatchPost rows={atSchool} cardName={maps.card} onCancel={() => setBatch(false)}
-          onDone={(n) => { setBatch(false); setDone(t('已入账 {n} 笔。', { n })); reload(); }} />}
+        {batch && <Suspense fallback={<Loading />}><BatchPost rows={atSchool} cardName={maps.card} onCancel={() => setBatch(false)}
+          onDone={(n) => { setBatch(false); setDone(t('已入账 {n} 笔。', { n })); reload(); }} /></Suspense>}
         {atSchool.length === 0 ? <Empty>{t('暂无学校审核中的单据。')}</Empty> : batch ? null : (
           <>{table(atSchool)}<p className="sub2">{atSchool.length} {t('笔，合计')} {money(atSchool.reduce((s, r) => s + num(r.amount), 0))}</p></>
         )}

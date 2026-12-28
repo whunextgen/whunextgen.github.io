@@ -1,3 +1,4 @@
+import { go as navTo } from './bridge';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { rpc, useViews, type Me } from './api';
 import { usePoll } from './poll';
@@ -145,7 +146,7 @@ export function SignIn({ onDone }: { onDone?: () => void }) {
           run: (v) => rpc('check_in', { code: v.code }) });
         return todo.length ? <button className="signin-hot" onClick={dialog}>{t('签到 ·')} {todo.map(meetingName).join(t('、'))}</button> : <button className="sm" onClick={dialog}>{t('签到')}</button>; })()}
       <button className="sm ghost" onClick={() => setAct({ title: t('自建会议'), label: t('开会'), hint: t('自己组织的会也可以在正则上开：有签到码，可以挂飞书或 Zoom 会议自动签到，散会后挂纪要。自建会议只作记录，不计入日常任务。'),
-        fields: [{ name: 'title', label: t('题目') }], run: async (v) => { const id = await rpc('open_meeting', { kind: 'other', seminar: null, title: v.title }); location.hash = `#/live/${id}`; } })}>{t('自建会议')}</button>
+        fields: [{ name: 'title', label: t('题目') }], run: async (v) => { const id = await rpc('open_meeting', { kind: 'other', seminar: null, title: v.title }); navTo(`#/live/${id}`); } })}>{t('自建会议')}</button>
       {open.map((m) => <a key={m.id} className="sm" href={`#/live/${m.id}`}>{tn('正在开：{0} →', { 0: meetingName(m) })}</a>)}
       {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} onSubmit={(v) => act.run(v).then(() => { reload(); onDone?.(); })} onClose={() => setAct(null)} />}
     </div>
@@ -155,7 +156,7 @@ export function SignIn({ onDone }: { onDone?: () => void }) {
 // 开会：放在「阶段稿与质疑」页的研讨会和出勤一节
 export function OpenMeeting({ kind, seminar, label }: { kind: 'lecture' | 'seminar' | 'finance'; seminar?: string; label: string }) {
   const [err, setErr] = useState('');
-  return <><button className="sm" onClick={async () => { setErr(''); try { const id = await rpc('open_meeting', { kind, seminar: seminar ?? null, title: null }); location.hash = `#/live/${id}`; } catch (e) { setErr((e as Error).message); } }}>{label}</button>{err && <span className="sub2" style={{ color: 'var(--bad)' }}> {err}</span>}</>;
+  return <><button className="sm" onClick={async () => { setErr(''); try { const id = await rpc('open_meeting', { kind, seminar: seminar ?? null, title: null }); navTo(`#/live/${id}`); } catch (e) { setErr((e as Error).message); } }}>{label}</button>{err && <span className="sub2" style={{ color: 'var(--bad)' }}> {err}</span>}</>;
 }
 
 // 纪要（0382）：链接加正文。开会的人写
