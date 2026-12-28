@@ -157,7 +157,7 @@ export function UnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab: strin
   const outcome = <>
     <UnitMilestones unit={r} me={me} snaps={data.snaps} />
     <UnitReviews unit={r} me={me} showEmpty />
-    {live && <UnitArr me={me} unit={r} />}
+    {live && <UnitArr unit={r} />}
   </>;
 
   // ---------- 成员 ----------
