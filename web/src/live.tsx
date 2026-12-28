@@ -1,5 +1,5 @@
 import { go as navTo } from './bridge';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { rpc, useViews, type Me } from './api';
 import { usePoll } from './poll';
 import { ActionDialog, Empty, Loading, day, type Field } from './ui';
@@ -19,11 +19,11 @@ export const meetingName = (m: Meeting) => m.kind === 'seminar' ? t('{0}主题�
 
 export function LivePage({ id }: { id: string; me: Me }) {
   const { data, error, reload } = useViews<DeckData>({ m: ['meeting', { id }], pitches: ['snapshot_pitch'], queries: ['query'], people: ['people_pick'], sync: ['meeting_sync', { id }], drafts: ['query_draft'], seminars: ['seminar'],
-    order: ['speak_order'], tr: ['meeting_transcript', { id }], cards: ['pitch_card_count'], mats: ['pitch_material'], spdf: ['snapshot_pdf'], mp: ['meeting_pitch', { event_id: id }] }, id);
+    tr: ['meeting_transcript', { id }], cards: ['pitch_card_count'], mats: ['pitch_material'], spdf: ['snapshot_pdf'], mp: ['meeting_pitch', { event_id: id }] }, id);
   const [act, setAct] = useState<Act | null>(null);
   // 现场每 15 秒刷新一次，签到人数和质疑条数跟着更新（研讨会的翻页另外每 2 秒读一次位置）
   // 页面在后台不刷新，回到页面立即刷新；选人名单、研讨会列表不随现场变化，不在轮询里重取（12-14）
-  usePoll(() => reload(['m', 'pitches', 'queries', 'sync', 'drafts', 'order', 'tr', 'cards', 'mats', 'spdf', 'mp']), 15000);
+  usePoll(() => reload(['m', 'pitches', 'queries', 'sync', 'drafts', 'tr', 'cards', 'mats', 'spdf', 'mp']), 15000);
   // 告诉外层这是哪类会，侧栏按类别高亮（#78）
   const liveKind = data?.m[0]?.kind;
   useEffect(() => { if (liveKind) window.dispatchEvent(new CustomEvent('live-kind', { detail: liveKind })); }, [liveKind]);
@@ -81,6 +81,20 @@ export function LivePage({ id }: { id: string; me: Me }) {
       {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} danger={act.danger} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
     </div>
   );
+}
+
+// 主持人彩排（0762）：开会以前按排期取这一场的报告，只读；不开会、不记位置、不签到、不办结，也不能传文件
+interface Rehearsal { id: string; seminar: string; seminar_name: string | null; held_on: string; starts_at: string | null; minutes: number; pitch_ids: string[]; pending: number }
+export function RehearsalPage({ id }: { id: string }) {
+  const { data, error, reload } = useViews<{ r: Rehearsal[] } & Pick<DeckData, 'pitches' | 'queries' | 'seminars' | 'mats' | 'spdf'>>({ r: ['meeting_rehearsal', { id }], pitches: ['snapshot_pitch'], queries: ['query'], seminars: ['seminar'], mats: ['pitch_material'], spdf: ['snapshot_pdf'] }, id);
+  const r = data?.r[0];
+  const deck = useMemo<DeckData | null>(() => data && r ? { pitches: data.pitches, queries: data.queries, seminars: data.seminars, spdf: data.spdf, mats: data.mats.map((x) => ({ ...x, can_upload: false })),
+    people: [], sync: [], drafts: [], tr: [], cards: [], mp: r.pitch_ids.map((pitch_id) => ({ event_id: r.id, pitch_id })),
+    m: [{ id: r.id, kind: 'seminar', seminar: r.seminar, seminar_name: r.seminar_name, held_on: r.held_on, title: null, host_name: null, started_at: null, ended_at: null, open: false, code: null, code_until: null, minutes_link: null,
+      can_run: true, present: 0, leave: 0, absent: 0, my_status: null, my_made_up: null, roll: null }] } : null, [data, r]);
+  if (!data) return <Loading error={error} />;
+  if (!r || !deck) return <Empty>{t('现在不能彩排：只有主持人在开会以前可以彩排。')}</Empty>;
+  return <SeminarDeck id={id} data={deck} reload={reload} rehearse={{ minutes: r.minutes, pending: r.pending }} />;
 }
 
 // 在会场自动签到（0271）：页面可见时每 30 秒报一次，隐藏、离开时报一次；累计满规定分钟数由服务端签到。时长只按服务端时间算

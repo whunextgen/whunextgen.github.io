@@ -53,7 +53,7 @@ export const NATIVE_PAGES = ['/', '/unit/<编号>', '/account', '/tasks', '/task
 export function nativePage(route: string, shell: ShellState): ReactNode | null {
   const { me, inTopic, hrNav } = shell;
   const r = routeInfo(route, shell);
-  if (r.liveId || r.motionId || r.snapId || r.queryId || r.asmId) return null;
+  if (r.liveId || r.rehearseId || r.motionId || r.snapId || r.queryId || r.asmId) return null;
   if (r.semCode) return <NativeSeminar code={r.semCode} />;
   // 单据、备用金、资源、经费卡、项目的旧地址：同一项里的那一页
   const fin = (item: 'requests' | 'resource' | 'funds', tab: string, arg: string) => <FinItemPage me={me} inTopic={inTopic} item={item} tab={tab} arg={arg} />;

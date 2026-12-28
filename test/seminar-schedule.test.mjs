@@ -139,7 +139,7 @@ const snap = (await q("insert into snapshot(project_id,period_start,seq,link,sub
 await q('insert into snapshot_author(snapshot_id,user_id) values($1,$2)', [snap, P]);
 const pitch = (await q("insert into snapshot_pitch(snapshot_id,seminar,status,format,minutes,decided_at) values($1,'cog','accepted','oral',10,now()) returning id", [snap]))[0].id;
 const ag = (await call(M, 'select agenda from api.meeting_session where id=$1', [S1]))[0].agenda;
-assert.deepEqual(ag.map((x) => [x.label, x.fmt]), [['虚构研究单元', '口头报告']]); n++;
+assert.deepEqual(ag.map((x) => [x.label, x.fmt]), [['虚构研究单元', '10 分钟']]); n++;
 
 // ---------- 周日讲座：人事岗按规则排，日历标出讲座 ----------
 await raises(/人事岗/, () => call(M, "select save_meeting_series('lecture','2026-03-15','23:00',30,null,true)"));
@@ -173,7 +173,7 @@ rows = await fresh();
 const sign = texts(rows, /^签到通知：/);
 assert.deepEqual(sign.map((r) => r.target).sort(), [CHAT, 'group'].sort()); n++;
 assert.equal(sign[0].payload.url, `#/live/${ev[0].id}`); n++;
-assert.match(sign[0].payload.text, /今日议程：\n1\. 虚构研究单元（口头报告 10 分钟）/); n++;
+assert.match(sign[0].payload.text, /今日议程：\n1\. 虚构研究单元（10 分钟）/); n++;
 assert.ok(!sign.some((r) => r.payload.text.includes(ev[0].code))); n++;
 // 签到通知写明怎么签（#203，0271）：开着会议现场页满 10 分钟自动签到；签到码在共享屏幕第一页
 assert.ok(sign.every((r) => r.payload.text.includes('打开正则的会议现场页满 10 分钟自动签到；也可以用共享屏幕第一页的签到码，在正则「我的待办」点「签到」输入'))); n++;

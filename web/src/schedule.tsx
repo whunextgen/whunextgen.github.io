@@ -73,6 +73,7 @@ export function SessionList({ kind, seminar, canSchedule, title = t('排期') }:
               {s.can_run && s.calendar_note && <span className="sub2" style={{ color: 'var(--bad)' }}>{t('中心日历：')}{s.calendar_note}</span>}</td>
             <td>{s.status === 'open' && s.event_id ? <a className="btn sm" href={`#/live/${s.event_id}`}>{t('进入现场')}</a> : <Badge tone={STATUS[s.status][0]}>{STATUS[s.status][1]}</Badge>}</td>
             {up.some((x) => x.can_run) && <td className="r">{s.can_run && s.status === 'scheduled' && <div className="acts">
+              {kind === 'seminar' && <a className="btn ghost sm" href={`#/rehearse/${s.id}`}>{t('彩排')}</a>}
               {talk && <button className="ghost sm" onClick={() => setAct(speakerAct(s))}>{t('讲者')}</button>}
               <button className="ghost sm" onClick={() => setAct({ title: t('改期：{label}', { label: s.label }), label: t('保存'), hint: t('开会前 72 小时内改时间或报告截止的，向同样的群发更改通知；更远的不发，到时的通知写的就是新的时间。中心日历上的日程一并改。'), fields: sessionFields(kind, s), run: (v) => rpc('edit_session', { id: s.id, ...sessionArgs(v) }) })}>{t('改')}</button>
               <button className="ghost sm danger" onClick={() => setAct({ title: t('取消：{label} · {0}', { label: s.label, 0: bjAt(s.starts_at, s.held_on) }), label: t('取消这一场'), danger: true, hint: t('取消{name}；开会前 72 小时内、已发过通知的，向同样的群发取消通知。中心日历上的那一次一并删掉。', { name }),

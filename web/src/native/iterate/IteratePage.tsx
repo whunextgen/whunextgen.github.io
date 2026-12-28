@@ -10,7 +10,7 @@ import { go } from '../../bridge';
 import { onPost } from '../../lens';
 import { t } from '../../i18n';
 import { unitHref } from '../../unitBasics';
-import { ATT, AXES, AttendSummary, EVENT_KIND, PITCH, ids, periodOf, type ApplyOpen, type AttendEvent, type Pitch, type Query, type Seminar, type SnapPdf, type Snapshot } from '../../iterate';
+import { TALK_OPTIONS, talkLen, talkMinutes, ATT, AXES, AttendSummary, EVENT_KIND, PITCH, ids, periodOf, type ApplyOpen, type AttendEvent, type Pitch, type Query, type Seminar, type SnapPdf, type Snapshot } from '../../iterate';
 import { ApplyDialog, applyRoute } from '../../apply';
 import { SnapshotDialog } from '../../aldine';
 import { type Meeting } from '../../live';
@@ -86,7 +86,7 @@ export function NativeIterate({ me, route }: { me: Me; route: string }) {
     hint: t('办结后不能再记入。'), fields: [], run: () => rpc('close_pitch', { pitch: x.id }) });
   // 决定点错了可以撤回（#168）：改回报告申请待定再重新决定；已接收的只在还没开始讨论时可以撤回
   const undoAct = (x: Pitch): Act => ({ title: t('{0}：{project_name} 第 {seq} 次阶段稿', { 0: x.status === 'accepted' ? t('撤回接收') : t('撤回不接收'), project_name: x.project_name, seq: x.seq }), label: t('撤回'),
-    hint: t('改回报告申请待定，再重新决定接收为口头报告、海报或不接收。只限本期；已接收的，记入过质疑、有人交了质疑或点过名后不能撤回。报告申请人会收到通知。'),
+    hint: t('改回报告申请待定，再重新决定接收为 5 分钟、10 分钟的报告或不接收。只限本期；已接收的，记入过质疑、有人交了质疑或点过名后不能撤回。报告申请人会收到通知。'),
     fields: [], run: () => rpc('undo_pitch_decision', { pitch: x.id }) });
   const attendAct = (kind: AttendEvent['kind']): Act => ({ title: t('登记出勤：{0}', { 0: ATT[kind] }), label: t('登记'),
     hint: t('名单里勾选签到了的人。出勤只记签到，签到即得到场的名义币。'),
@@ -125,7 +125,7 @@ export function NativeIterate({ me, route }: { me: Me; route: string }) {
   const startMeeting = (kind: 'lecture' | 'seminar', seminar?: string) => rpc('open_meeting', { kind, seminar: seminar ?? null, title: null }).then((id) => go(`#/live/${id}`), notify.err);
   const recordAsk = (e: LectureAsk): Act => ({ title: t('记入提问'), label: t('记入'), hint: t('讲座上谁问了什么，会后记一条，计入他这一期的平时要求。'),
     fields: [{ name: 'user', label: t('提问的人'), options: people }, { name: 'body', label: t('问了什么'), type: 'area' }], run: (v) => rpc('add_lecture_question', { event: e.id, user: v.user, body: v.body }) });
-  const accept = (x: Pitch): Act => ({ title: t('接收：{project_name}', { project_name: x.project_name }), label: t('接收'), fields: [{ name: 'format', label: t('形式'), options: [['oral', t('口头报告')], ['poster', t('海报')]], value: 'oral' }],
+  const accept = (x: Pitch): Act => ({ title: t('接收：{project_name}', { project_name: x.project_name }), label: t('接收'), fields: [{ name: 'format', label: t('报告时长'), options: TALK_OPTIONS, value: 'oral' }],
     run: (v) => rpc('decide_pitch', { pitch: x.id, accept: true, note: null, format: v.format }) });
 
   // 这一页的主操作：研究单元是交阶段稿，报告是接收或记质疑，研讨会是进现场或提交报告申请
@@ -157,10 +157,9 @@ export function NativeIterate({ me, route }: { me: Me; route: string }) {
   // ---------- 研讨会、一份报告 ----------
   const semPane = (s: Seminar) => {
     const rows = cur.filter((x) => x.seminar === s.code), menu: MenuAct[] = [];
-    if (s.mine) menu.push({ label: t('形式与目标'), onClick: () => setAct({ title: t('形式与目标：{name}', { name: s.name }), label: t('保存'), hint: t('口头报告和海报的讨论时长，以及每份希望收获的质疑条数。'),
-      fields: [{ name: 'om', label: t('口头报告（分钟）'), type: 'number', value: String(s.oral_minutes ?? 10) }, { name: 'pm', label: t('海报（分钟）'), type: 'number', value: String(s.poster_minutes ?? 5) },
-        { name: 'ot', label: t('口头报告的质疑目标（条）'), type: 'number', value: String(s.oral_target ?? 3) }, { name: 'pt', label: t('海报的质疑目标（条）'), type: 'number', value: String(s.poster_target ?? 1) }],
-      run: async (v) => { await rpc('set_seminar_minutes', { seminar: s.code, oral: Math.round(Number(v.om)), poster: Math.round(Number(v.pm)) }); await rpc('set_seminar_targets', { seminar: s.code, oral: Math.round(Number(v.ot)), poster: Math.round(Number(v.pt)) }); } }) });
+    if (s.mine) menu.push({ label: t('质疑目标'), onClick: () => setAct({ title: t('质疑目标：{name}', { name: s.name }), label: t('保存'), hint: t('每份报告希望收获的质疑条数。报告只有 5 分钟和 10 分钟两种，讲完接着讨论同样长的时间。'),
+      fields: [{ name: 'ot', label: t('10 分钟报告（条）'), type: 'number', value: String(s.oral_target ?? 3) }, { name: 'pt', label: t('5 分钟报告（条）'), type: 'number', value: String(s.poster_target ?? 1) }],
+      run: (v) => rpc('set_seminar_targets', { seminar: s.code, oral: Math.round(Number(v.ot)), poster: Math.round(Number(v.pt)) }) }) });
     if (s.can_set) menu.push({ label: t('指定组织者'), onClick: () => setAct({ title: t('指定组织者：{name}', { name: s.name }), label: t('保存'), hint: t('至少两位，由 Researcher、Rising Star 和 PI 担任。还没登录过正则的也可以设，本人登录后收到通知。'),
       fields: [{ name: 'users', label: t('组织者（至少两位）'), type: 'multi', options: organizerPick, value: (s.organizers ?? []).map((o) => o.person_id).join(',') }], run: (v) => rpc('set_seminar_organizers', { seminar: s.code, persons: ids(v.users) }) }) });
     return <div>
@@ -170,7 +169,7 @@ export function NativeIterate({ me, route }: { me: Me; route: string }) {
       {rows.length === 0 ? <Blank action={ao || om ? undefined : <Btn href={`#/seminar/${s.code}`}>{t('看以前的场次')}</Btn>}>{t('本期还没有阶段稿提交给研讨会。')}</Blank>
         : <DataTable label={t('本期报告')} rows={rows} id={(x) => x.id} href={(x) => href(`p-${x.id}`)} cols={[
           { key: 'unit', label: t('研究单元'), main: true, cell: (x) => x.project_name, sort: (x) => x.project_name }, { key: 'seq', label: t('阶段稿'), cell: (x) => t('第 {seq} 次', { seq: x.seq }), sort: (x) => x.seq },
-          { key: 'fmt', label: t('形式'), wide: true, cell: (x) => (x.format ? (x.format === 'oral' ? t('口头报告') : t('海报')) : '—'), sort: (x) => x.format }, { key: 'q', label: t('本次质疑'), right: true, wide: true, cell: (x) => x.new_queries + x.again_queries, sort: (x) => x.new_queries + x.again_queries },
+          { key: 'fmt', label: t('报告时长'), wide: true, cell: (x) => talkLen(x) || '—', sort: (x) => (x.format ? talkMinutes(x) : 0) }, { key: 'q', label: t('本次质疑'), right: true, wide: true, cell: (x) => x.new_queries + x.again_queries, sort: (x) => x.new_queries + x.again_queries },
           { key: 'st', label: t('状态'), cell: (x) => <span className="text-foreground">{PITCH[x.status][1]}</span>, sort: (x) => order[x.status] },
         ]} phone={(x) => ({ title: x.project_name, sub: t('第 {seq} 次阶段稿', { seq: x.seq }), value: PITCH[x.status][1] })} />}
     </div>;
@@ -189,7 +188,7 @@ export function NativeIterate({ me, route }: { me: Me; route: string }) {
         {run && prev.length > 0 && <Btn onClick={() => setAct(again)}>{t('再次提出')}</Btn>}
         {run && <Btn onClick={() => setAct(closeAct(x))}>{word('closeAct')}</Btn>}
         {undo && <Btn onClick={() => setAct(undoAct(x))}>{x.status === 'accepted' ? t('撤回接收') : t('撤回不接收')}</Btn>}</>} />
-      <Facts rows={[[t('阶段稿'), t('第 {seq} 次', { seq: x.seq })], [t('形式'), x.format && [x.format === 'oral' ? t('口头报告') : t('海报'), x.minutes && t('{minutes} 分钟', { minutes: x.minutes })].filter(Boolean).join(' · ')],
+      <Facts rows={[[t('阶段稿'), t('第 {seq} 次', { seq: x.seq })], [t('报告时长'), talkLen(x)],
         [t('提前申请'), x.target_period && t('{0} 起一期那一场', { 0: day(x.target_period) })], [t('说明'), x.note]]} />
       {(qs.length > 0 || edits || x.status === 'closed') && <><SectionHead note={t('{n} 条', { n: qs.length })}>{t('本次质疑')}</SectionHead>
         {qs.length === 0 ? <Blank>{t('没有记入质疑。')}</Blank>

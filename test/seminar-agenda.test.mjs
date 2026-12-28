@@ -47,7 +47,7 @@ assert.equal((await fresh()).length, 0); n++;
 NOW = '2026-12-03T17:00:00+08:00'; await tick(); await tick();
 let rows = await fresh();
 assert.deepEqual(rows.map((r) => r.user_id).sort(), [O1, O2].sort()); n++;
-assert.equal(rows[0].payload.text, '研讨会报告申请待处理：「认知基础」主题研讨会征稿已截止，本场还有 1 份报告申请待你决定接收（口头报告或海报），请在开会前一小时议程发出前处理完。'); n++;
+assert.equal(rows[0].payload.text, '研讨会报告申请待处理：「认知基础」主题研讨会征稿已截止，本场还有 1 份报告申请待你决定接收（5 分钟或 10 分钟），请在开会前一小时议程发出前处理完。'); n++;
 assert.deepEqual([rows[0].payload.url, rows[0].payload.btn], ['#/iterate', '去处理报告申请']); n++;
 // 议程：开会前一小时以前不发
 NOW = '2026-12-03T17:59:00+08:00'; await tick();
@@ -59,7 +59,7 @@ const agenda = rows.filter((r) => r.payload.ref?.kind === 'agenda');
 assert.deepEqual(agenda.map((r) => r.target).sort(), ['group', 'oc_democogchatxx'].sort()); n++;
 const card = agenda[0].payload.card;
 assert.equal(card.title, '认知基础主题研讨会 · 议程'); n++;
-assert.deepEqual(card.list, { title: '议程', items: ['1. 虚构单元一（口头报告 10 分钟）'] }); n++;
+assert.deepEqual(card.list, { title: '议程', items: ['1. 虚构单元一（10 分钟）'] }); n++;
 assert.deepEqual(card.fields.slice(0, 2), [['时间（北京时间）', '12月3日（周四）19:00'], ['时长', '90 分钟']]); n++;
 assert.equal(card.buttons[0].text, '查看议程'); n++;
 assert.equal(rows.filter((r) => r.payload.ref?.kind === 'agenda' && /讲座/.test(r.payload.text)).length, 0); n++;
@@ -78,7 +78,7 @@ assert.equal((await fresh()).filter((r) => r.payload.edit_of).length, 0); n++;
 NOW = '2026-12-03T18:01:00+08:00'; await tick(); await tick();
 rows = (await fresh()).filter((r) => r.payload.edit_of);
 assert.deepEqual(rows.map((r) => Number(r.payload.edit_of)).sort(), [...sess.agenda_outbox].map(Number).sort()); n++;
-assert.deepEqual(rows[0].payload.card.list.items, ['1. 虚构单元一（口头报告 10 分钟）', '2. 虚构单元二（海报 5 分钟）']); n++;
+assert.deepEqual(rows[0].payload.card.list.items, ['1. 虚构单元一（10 分钟）', '2. 虚构单元二（5 分钟）']); n++;
 // 0328：议程卡片停在发送中（worker 已认领、还没回执）时也要另写 edit_of，不覆盖 worker 已读走的 payload
 await q("delete from feishu_outbox where payload->>'edit_of' = any($1::text[])", [sess.agenda_outbox.map(String)]);
 await q("update feishu_outbox set status = 'sending' where id = any($1)", [sess.agenda_outbox]);
@@ -86,8 +86,8 @@ await q("update snapshot_pitch set minutes = 15 where id = $1", [P2]);
 NOW = '2026-12-03T18:02:00+08:00'; await tick();
 rows = (await fresh()).filter((r) => r.payload.edit_of);
 assert.deepEqual(rows.map((r) => Number(r.payload.edit_of)).sort(), [...sess.agenda_outbox].map(Number).sort()); n++;
-assert.match(JSON.stringify(rows[0].payload.card.list.items), /海报 15 分钟/); n++;
-assert.match((await q('select payload from feishu_outbox where id = $1', [sess.agenda_outbox[0]]))[0].payload.text, /口头报告 10 分钟/); n++;
+assert.match(JSON.stringify(rows[0].payload.card.list.items), /（15 分钟）/); n++;
+assert.match((await q('select payload from feishu_outbox where id = $1', [sess.agenda_outbox[0]]))[0].payload.text, /10 分钟/); n++;
 // 开会以后不再改
 await q("update snapshot_pitch set format = 'oral', minutes = 10 where id = $1", [P2]);
 NOW = '2026-12-03T19:00:00+08:00'; await tick();

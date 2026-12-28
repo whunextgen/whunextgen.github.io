@@ -2815,12 +2815,12 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await db.exec(`set role app_api`);
   await as(U.dir, A1);
   await as(U.lead, A1);
-  await q(`select set_seminar_minutes('med', 25, 6)`);
-  await raises('接收的形式只有两种', /口头报告和海报/, `select decide_pitch($1, true, null, 'talk')`, [pm1]);
+  await raises('报告时长只有两种，不能另设', /只有 5 分钟和 10 分钟/, `select set_seminar_minutes('med', 25, 6)`);
+  await raises('接收的时长只有两种', /只有 5 分钟和 10 分钟/, `select decide_pitch($1, true, null, 'talk')`, [pm1]);
   await q(`select decide_pitch($1, true, null, 'poster')`, [pm1]);
   const fm = await one(`select format, minutes from api.snapshot_pitch where id = $1`, [pm1]);
-  ok(fm.format === 'poster' && fm.minutes === 6, '接收为海报，时长按研讨会的设置', JSON.stringify(fm));
-  ok((await one(`select oral_minutes, oral_target, poster_target from api.seminar where code = 'cog'`)).oral_minutes === 10, '口头报告默认 10 分钟');
+  ok(fm.format === 'poster' && fm.minutes === 5, '接收为 5 分钟的报告', JSON.stringify(fm));
+  ok((await one(`select oral_minutes, oral_target, poster_target from api.seminar where code = 'cog'`)).oral_minutes === 10, '长的报告是 10 分钟');
   // 接收或不接收之后可以撤回，改回投稿待定（#168）
   await as(U.mem, A1);
   await raises('不是组织者不能撤回', /组织者撤回/, `select undo_pitch_decision($1)`, [pm1]);
