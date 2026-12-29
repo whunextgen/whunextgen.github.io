@@ -46,7 +46,9 @@ export function NativeMeeting({ me, id }: { me: Me; id: string }) {
   // ---------- 主持人能办的 ----------
   const move: ListAct = { title: t('改时间'), label: t('保存'), hint: t('开会前 72 小时内改的，群里会收到更改通知；中心日历一并改。'),
     fields: [{ name: 'on', label: t('日期（北京时间）'), type: 'date', value: bjDay(m.starts_at) }, { name: 'time', label: t('开始时间（北京时间）'), type: 'time', value: bjTime(m.starts_at) }],
-    run: (v) => rpc('edit_session', { id, on: v.on, time: v.time, minutes: s?.minutes ?? 90, cfp_on: null, cfp_time: null, theme: s?.theme ?? null, note: s?.note ?? null }) };
+    // 报告截止照原来的；新的开会时间早于它的才重算（开会前 2 小时）
+    run: (v) => { const cfp = s?.cfp_until && Date.parse(s.cfp_until) < Date.parse(`${v.on}T${v.time}:00+08:00`) ? s.cfp_until : null;
+      return rpc('edit_session', { id, on: v.on, time: v.time, minutes: s?.minutes ?? 90, cfp_on: cfp && bjDay(cfp), cfp_time: cfp && bjTime(cfp), theme: s?.theme ?? null, note: s?.note ?? null }); } };
   const cancel: ListAct = { title: t('取消这场：{0}', { 0: m.title }), label: t('取消这场'), hint: t('已发过通知的群会收到取消通知，中心日历上的这一次一并删掉。'),
     fields: [{ name: 'reason', label: t('原因（选填，写进通知）'), required: false }], run: (v) => rpc('cancel_session', { id, reason: v.reason || null }) };
   const link = (title: string, fn: string, hint: string, label: string): ListAct => ({ title, label: t('保存'), hint, fields: [{ name: 'link', label, required: false }], run: (v) => rpc(fn, { event: m.event_id, link: v.link || null }) });

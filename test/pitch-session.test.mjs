@@ -155,9 +155,10 @@ await call(O, 'select cancel_session($1,null)', [C3]);
 // 0551 起取消时当即改挂（session_id 直接记下一场），不再留空等下次推算
 assert.deepEqual([(await pit(PZ)).session_id, await val(null, 'select pitch_session($1)', [PZ])], [C4, C4]); n++;
 
-// ---------- 三、截止时只看挂在本场的：12-05 医疗那一场没有报告申请，取消（同一期别的场次的报告不算） ----------
+// ---------- 三、截止时只看挂在本场的：12-05 医疗那一场没有报告申请，也照常开（0779）；这里手动取消 ----------
 at('2026-12-05', '18:01:00');
-assert.equal(await val(null, 'select session_auto_cancel_empty()'), 1); n++;
+assert.equal(await val(null, 'select session_auto_cancel_empty()'), 0); n++;
+await call(O, 'select cancel_session($1,null)', [SX]);
 assert.deepEqual([(await eventOf(SX)).status, (await eventOf(C4)).status], ['cancelled', 'scheduled']); n++;
 
 // ---------- issue #300：两周一期、每周一场时，同一期里的两场按具体的场次判定 ----------
