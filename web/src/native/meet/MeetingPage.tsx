@@ -1,6 +1,7 @@
 // 一场会（/meeting/<编号>）：同一页按状态显示会前、会中、会后。编号是排期的；?rehearse=1 是主持人彩排。
-// 会前：报告这一场（对话框和接口与原来相同，apply.tsx）；主持人接收、彩排、改时间、取消。会中：共享翻页（deck.tsx）。会后：各稿收到的意见、录音、签到名单。
+// 会前：报告这一场（对话框和接口与原来相同，apply.tsx）；主持人接收、排序、彩排、改时间、取消。会中：共享翻页（deck.tsx）。会后：各稿收到的意见、录音、签到名单。
 import { useEffect, useState } from 'react';
+import { ArrowDown, ArrowUp } from 'lucide-react';
 import { useRoute } from '@/app/Shell';
 import { useToolbar } from '@/app/Toolbar';
 import { Legacy } from '@/components/legacy';
@@ -21,7 +22,7 @@ import { Group, GroupHead, GroupNone, GroupRow } from '../group';
 import { Loading, Segmented, notify } from '../kit';
 import { ActHost, type ListAct } from '../list';
 import { Blank, Btn, Facts, MenuButton } from '../split';
-import { mySpeak, names, pendingOf, reportsOf, type Meet, type Report } from './model';
+import { names, pendingOf, reportsOf, type Meet, type Report } from './model';
 
 const Wide = 'mx-auto max-w-[1200px] pt-3 pb-8';
 const Two = 'grid gap-x-7 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]';
@@ -32,7 +33,7 @@ export function NativeMeeting({ me, id }: { me: Me; id: string }) {
   const { data, error, reload } = useViews<{ m: Meet[]; s: Session[]; mats: Material[] }>({ m: ['meeting_page', { id }], s: ['meeting_session', { id }], mats: ['pitch_material'] }, id);
   const m = data?.m[0], s = data?.s[0], live = m?.state === 'live';
   usePoll(() => reload(['m']), live ? 10000 : 30000, { on: !!m && (live || m.state === 'next') });   // 签到、发言名单跟着变；到点开会自己换到会中
-  const [act, setAct] = useState<ListAct | null>(null), [apply, setApply] = useState(false);
+  const [act, setAct] = useState<ListAct | null>(null), [apply, setApply] = useState(false), [sorting, setSorting] = useState(false);
   const refresh = () => reload();
   const seminar = m?.kind === 'seminar', can = !!m?.can_run && m.state === 'next' && seminar && !rehearse;
   const canReport = m?.state === 'next' && seminar && !!s?.seminar && !(s.cfp_until && Date.parse(s.cfp_until) < Date.now());
@@ -41,7 +42,7 @@ export function NativeMeeting({ me, id }: { me: Me; id: string }) {
     primary: can ? <PrimaryBtn onClick={() => go(`#/meeting/${id}?rehearse=1`)}>{t('彩排')}</PrimaryBtn> : canReport && !rehearse ? <PrimaryBtn onClick={() => setApply(true)}>{t('报告这一场')}</PrimaryBtn> : undefined }, [data, rehearse]);
   if (!data) return <Loading error={error} />;
   if (!m) return <div className={Wide}><Blank action={<Btn href="#/meetings">{t('看会议')}</Btn>}>{t('没有这场会，或无权查看。')}</Blank></div>;
-  const reports = reportsOf(m), mine = live ? mySpeak(m, me.id) : undefined;
+  const reports = reportsOf(m);
 
   // ---------- 主持人能办的 ----------
   const move: ListAct = { title: t('改时间'), label: t('保存'), hint: t('开会前 72 小时内改的，群里会收到更改通知；中心日历一并改。'),
@@ -52,7 +53,8 @@ export function NativeMeeting({ me, id }: { me: Me; id: string }) {
   const cancel: ListAct = { title: t('取消这场：{0}', { 0: m.title }), label: t('取消这场'), hint: t('已发过通知的群会收到取消通知，中心日历上的这一次一并删掉。'),
     fields: [{ name: 'reason', label: t('原因（选填，写进通知）'), required: false }], run: (v) => rpc('cancel_session', { id, reason: v.reason || null }) };
   const link = (title: string, fn: string, hint: string, label: string): ListAct => ({ title, label: t('保存'), hint, fields: [{ name: 'link', label, required: false }], run: (v) => rpc(fn, { event: m.event_id, link: v.link || null }) });
-  const links = m.can_run && seminar && m.event_id && !rehearse && <MenuButton label={t('会议链接')} acts={[
+  const links = m.can_run && seminar && m.event_id && !rehearse && <MenuButton label={t('会议设置')} acts={[
+    ...(live && reports.length > 1 ? [{ label: t('报告顺序'), onClick: () => setSorting(true) }] : []),
     { label: t('飞书会议'), onClick: () => setAct(link(t('填飞书会议'), 'set_feishu_meeting', t('粘贴飞书会议链接或 9 位会议号。会议请开录制。'), t('飞书会议链接或会议号'))) },
     { label: t('Zoom 会议'), onClick: () => setAct(link(t('填 Zoom 会议'), 'set_zoom_meeting', t('粘贴 Zoom 会议链接或会议号。会议请开云录制。'), t('Zoom 会议链接或会议号'))) },
     { label: t('录音'), onClick: () => setAct(link(t('填录音链接'), 'set_minutes', t('没有自动挂上录音时再填。'), t('飞书妙记或录屏的链接'))) }]} />;
@@ -65,12 +67,10 @@ export function NativeMeeting({ me, id }: { me: Me; id: string }) {
 
   // ---------- 彩排、会中 ----------
   if (rehearse && !m.can_run) return <div className={Wide}><Blank>{t('只有主持人可以彩排。')}</Blank></div>;
-  if (rehearse && m.state === 'next') return <div className="pt-3 pb-8"><p className="mb-3 px-1 text-sub text-muted-foreground">{t('彩排只有你看得到，翻页不同步给别人。')}</p><Deck m={m} mats={data.mats} rehearse onDone={refresh} /></div>;
-  if (live) return <div className="pt-3 pb-8" style={mine ? { '--deck-used': '18.5rem' } as React.CSSProperties : undefined}>
+  if (rehearse && m.state === 'next') return <div className="pt-3 pb-8"><p className="mb-3 px-1 text-sub text-muted-foreground">{t('彩排只有你看得到，翻页不同步给别人。')}</p><Deck m={m} me={me.id} mats={data.mats} rehearse onDone={refresh} /></div>;
+  if (live) return <div className="pt-3 pb-8">
     <SignIn m={m} onDone={refresh} />
-    {mine && <section aria-label={t('你发言的稿子')} data-mine="" className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl bg-card px-4 py-2.5 ring-2 ring-brand">
-      <div className="min-w-0 flex-1 basis-56"><p className="text-sub font-semibold text-brand">{t('你发言的稿子')}</p><p className="text-title font-semibold">{mine.title}</p><p className="text-sub text-muted-foreground">{t('第 {0} 份 · {1}', { 0: reports.indexOf(mine) + 1, 1: mine.reporter })}</p></div><ReadPaper r={mine} /></section>}
-    {seminar ? <Deck m={m} mats={data.mats} extra={tools} onDone={refresh} /> : <div className={Two}><Code m={m} /><div>{tools && <div className="flex flex-wrap gap-2">{tools}</div>}<Roll m={m} /></div></div>}
+    {seminar ? <Deck m={m} me={me.id} mats={data.mats} extra={tools} sorter={sorting && m.can_run ? <><Lineup id={id} reports={reports} can mats={data.mats} brief onDone={refresh} pending={[]} /><div className="mt-3"><Btn onClick={() => setSorting(false)}>{t('完成')}</Btn></div></> : undefined} onDone={refresh} /> : <div className={Two}><Code m={m} /><div>{tools && <div className="flex flex-wrap gap-2">{tools}</div>}<Roll m={m} /></div></div>}
     {dialogs}
   </div>;
 
@@ -83,7 +83,7 @@ export function NativeMeeting({ me, id }: { me: Me; id: string }) {
 
   // ---------- 会前、已取消 ----------
   return <div className={Wide}><div className={Two}>
-    <div>{seminar ? <>{can && <Pending rows={pendingOf(m)} onDone={refresh} />}<Lineup reports={reports} can={can} mats={data.mats} onDone={refresh} pending={can ? [] : pendingOf(m)} /></> : <><GroupHead>{t('这场会')}</GroupHead><Facts rows={facts(m, s, join)} /></>}</div>
+    <div>{seminar ? <>{can && <Pending rows={pendingOf(m)} onDone={refresh} />}<Lineup id={id} reports={reports} can={can} mats={data.mats} onDone={refresh} pending={can ? [] : pendingOf(m)} /></> : <><GroupHead>{t('这场会')}</GroupHead><Facts rows={facts(m, s, join)} /></>}</div>
     <div>{seminar && <><GroupHead>{t('这场会')}</GroupHead><Facts rows={facts(m, s, join)} /></>}
       {m.kind === 'dmeet' && m.state === 'next' && <div className="mt-4"><Btn href="#/tasks/meet">{t('改约、取消')}</Btn></div>}
       {m.can_run && m.state === 'next' && (seminar || m.kind === 'lecture') && <div className="mt-4 flex flex-wrap gap-2">{seminar && canReport && can && <Btn onClick={() => setApply(true)}>{t('报告这一场')}</Btn>}<Btn onClick={() => setAct(move)}>{t('改时间')}</Btn><Btn onClick={() => setAct(cancel)}>{t('取消这场')}</Btn></div>}</div>
@@ -143,15 +143,23 @@ function useFiles(reports: Report[], mats: Material[], on: boolean) {
   useEffect(() => { if (!key) return; let live = true; (async () => { for (const r of reports) { const s = await loadSource(r, verOf(mats, r)); if (!live) return; set((x) => ({ ...x, [r.pitch_id]: s })); } })(); return () => { live = false; }; }, [key]);   // eslint-disable-line react-hooks/exhaustive-deps
   return got;
 }
-function Lineup({ reports, can, mats, pending, onDone }: { reports: Report[]; can: boolean; mats: Material[]; pending: Report[]; onDone: () => void }) {
-  const files = useFiles(reports, mats, can);
+// brief：会中在幻灯右边用，只列题目和上移、下移
+function Lineup({ id, reports, can, mats, pending, brief, onDone }: { id: string; reports: Report[]; can: boolean; brief?: boolean; mats: Material[]; pending: Report[]; onDone: () => void }) {
+  const files = useFiles(reports, mats, can && !brief);
+  const now = reports.map((r) => r.pitch_id).join();
+  const [ids, setIds] = useState<string[] | null>(null), [busy, setBusy] = useState(false);   // 刚调过、还没重取回来的先后
+  useEffect(() => { setIds(null); }, [now]);
+  const rows = ids?.length === reports.length ? ids.map((x) => reports.find((r) => r.pitch_id === x)).filter((x): x is Report => !!x) : reports;
+  const swap = (i: number, d: 1 | -1) => { const to = rows.map((r) => r.pitch_id); [to[i], to[i + d]] = [to[i + d], to[i]]; setIds(to); setBusy(true);
+    rpc('order_session_pitches', { session: id, pitches: to }).then(onDone, (e) => { setIds(null); notify.err(e); onDone(); }).finally(() => setBusy(false)); };
   const file = (r: Report) => { const s = files[r.pitch_id]; return !can ? null : !s ? t('正在取文件…') : s.kind === 'pdf' ? t('{0} 页', { 0: s.doc.numPages }) : <span className="text-brand">{s.kind === 'ppt' ? t('PPT 翻不了页') : t('文件打不开')}</span>; };
   return <><GroupHead right={t('{0} 份', { 0: reports.length })}>{can ? t('报告顺序') : t('本场报告')}</GroupHead>
-    <Group>{reports.length === 0 ? <GroupNone>{t('还没有报告，照常开。')}</GroupNone> : reports.map((r, i) => <GroupRow key={r.pitch_id}>
+    <Group>{reports.length === 0 ? <GroupNone>{t('还没有报告，照常开。')}</GroupNone> : rows.map((r, i) => <GroupRow key={r.pitch_id}>
       <span className="w-4 shrink-0 text-center text-sub text-muted-foreground tabular-nums">{i + 1}</span>
-      <span className="min-w-0 flex-1"><span className="block text-body font-medium">{r.title}</span><span className="block text-small text-muted-foreground">{r.reporter} · {t('{0} 分钟', { 0: r.talk })}{can && <> · {file(r)}</>}</span></span>
-      <Attach r={r} mat={mats.find((x) => x.pitch_id === r.pitch_id)} onDone={onDone} />
+      <span className="min-w-0 flex-1"><span className="block text-body font-medium">{r.title}</span><span className="block text-small text-muted-foreground">{r.reporter} · {t('{0} 分钟', { 0: r.talk })}{can && !brief && <> · {file(r)}</>}</span></span>
+      {!brief && <Attach r={r} mat={mats.find((x) => x.pitch_id === r.pitch_id)} onDone={onDone} />}
+      {can && rows.length > 1 && <span className="flex shrink-0"><Button size="icon" variant="ghost" disabled={busy || i === 0} aria-label={t('{0} 上移', { 0: r.title })} onClick={() => swap(i, -1)}><ArrowUp /></Button><Button size="icon" variant="ghost" disabled={busy || i === rows.length - 1} aria-label={t('{0} 下移', { 0: r.title })} onClick={() => swap(i, 1)}><ArrowDown /></Button></span>}
     </GroupRow>)}</Group>
     {pending.length > 0 && <><GroupHead>{t('待主持人接收')}</GroupHead><Group>{pending.map((r) => <GroupRow key={r.pitch_id}><span className="min-w-0 flex-1"><span className="block text-body font-medium">{r.title}</span><span className="block text-small text-muted-foreground">{r.reporter}</span></span></GroupRow>)}</Group></>}
-    <p className="mt-2 px-1 text-small text-muted-foreground">{t('签到的人平均分到各份报告，每人发言一次；讨论时间按人数留。')}</p></>;
+    {!brief && <p className="mt-2 px-1 text-small text-muted-foreground">{t('签到的人平均分到各份报告，每人发言一次；讨论时间按人数留。')}</p>}</>;
 }

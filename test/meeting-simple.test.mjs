@@ -97,6 +97,20 @@ await q("update snapshot_pitch set status = 'accepted', session_id = $2 where id
 let c4 = cnt(await spk(S), [pa, pb, pc]); eq(Math.max(...c4) - Math.min(...c4) <= 1, true, c4.join());
 ok(!(await spk(S))[O], '没签到的不分');
 
+// ---------- 调整先后 ----------
+{ const ord = async () => (await page(O, S)).agenda.filter((x) => x.status !== 'pending').map((x) => x.pitch_id), put = (u, ids) => call(u, 'select order_session_pitches($1,$2::uuid[])', [S, ids]);
+  const was = await ord(), who = await spk(S), to = [...was].reverse();
+  for (const u of [A, P[0], C]) await raises(/由主持人或中心负责人/, () => put(u, to)); await raises(/由主持人或中心负责人/, () => put(null, to));
+  await raises(/有变动/, () => put(O, to.slice(1))); await raises(/有变动/, () => put(O, [...to, to[0]])); await raises(/有变动/, () => put(O, [to[0], to[0], to[1]])); await raises(/有变动/, () => put(O, null));
+  await put(O, to); eq(await ord(), to, '会中能调'); eq(await spk(S), who, '调先后不动发言');
+  eq((await q('select pitch_id from session_agenda($1) order by ord', [S])).map((x) => x.pitch_id), to, '群里的议程同一个先后');
+  await q("update snapshot_pitch set status = 'accepted' where id = $1", [to[0]]); eq(await ord(), to);
+  const mid = [to[1], to[0], to[2]]; await put(D, mid); eq(await ord(), mid, '中心负责人能调');
+  const ux = await unit(A), late = await pitch(await snap(ux, A, per), 'med', S); eq(await ord(), [...mid, late], '新接收的排在最后'); await q('delete from snapshot_pitch where id = $1', [late]); eq(await ord(), mid);
+  await raises(/permission denied/, () => call(O, 'select * from meeting_order'));
+  await q('update app_user set feishu_avatar_url = $2 where id = $1', [P[0], 'https://example.test/a.png']); const xs = (await page(A, S)).agenda.flatMap((x) => x.speakers); eq([xs.find((x) => x.id === P[0]).avatar, xs.find((x) => x.id === P[1]).avatar], ['https://example.test/a.png', null], '头像');
+}
+
 // ---------- 五、页面 ----------
 await q("insert into query_draft(pitch_id,axis,body,source,speaker,event_id) values($1,'ju','虚构录音意见','transcript','虚构发言人',$2), ($1,'ju','虚构删掉的','transcript','虚构发言人',$2)", [pa, ev]);
 await q("update query_draft set status = 'dropped' where body = '虚构删掉的'");
@@ -137,7 +151,7 @@ eq((await one("select status from query where body = '虚构会上写的'")).sta
 await call(null, 'select meeting_live_tick()'); eq(await out(), o0, '不发散会通知');
 await call(null, 'select coin_task_tick()'); eq(await coins(pa), { c: 1, s: 40 }); eq(await coins(pc), { c: 1, s: 20 });
 await tick(); await call(null, 'select coin_task_tick()'); eq(await coins(pa), { c: 1, s: 40 }, '不重复发');
-eq((await page(A, S)).state, 'past'); const before = await spk(S);
+eq((await page(A, S)).state, 'past'); await raises(/已经开完/, () => call(O, 'select order_session_pitches($1,$2::uuid[])', [S, [pa, pb, pc]])); const before = await spk(S);
 await raises(/签到码不对|散会/, () => sign(P[7], ev));
 await q("update app_user set feishu_union_id = 'demo-late' where id = $1", [P[7]]);
 await call(null, "select meeting_sync_save($1, array['demo-late'], null, null)", [ev]);

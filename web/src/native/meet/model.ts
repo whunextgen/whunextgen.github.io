@@ -3,7 +3,7 @@ import { bjDate } from '../../bjdate';
 
 export type Kind = 'seminar' | 'lecture' | 'finance' | 'dmeet' | 'interview';
 export type State = 'next' | 'live' | 'past' | 'cancelled';
-export interface Speaker { id: string; name: string }
+export interface Speaker { id: string; name: string; avatar?: string | null }
 export interface Report { pitch_id: string; snapshot_id: string; unit_code: string; title: string; reporter: string; talk: number; status: 'pending' | 'accepted' | 'declined' | 'closed'; speakers: Speaker[] | null; discuss: number | null }
 export interface MeetRow { id: string; kind: Kind; title: string; starts_at: string; minutes: number | null; state: State; host: string | null; reports: number | null; signed: number | null;
   minutes_ready: boolean; recording: string | null; href: string | null; can_run: boolean }
@@ -35,8 +35,10 @@ export function mySpeak(m: Pick<Meet, 'agenda' | 'my_speak'>, me: string) {
 
 // ---------- 共享翻页 ----------
 // 位置存在服务端（meeting_deck）：签到页 signin，稿子 pages:<报告>（带页码），讨论 queries:<报告>（沿用原来的键）
-export interface Timer { pitch: string; at: number; talk?: number }
-export interface Pos { key: string; page?: number; timer?: Timer | null }
+// 讨论页一次一个人：speaker 记是谁（不记第几个），名单变了不会换人；n 是当时排第几，只在这个人已经不在名单里时用来接着往下
+export interface Timer { pitch: string; at: number; talk?: number; who?: string }
+export interface At { id: string; name: string; n: number }
+export interface Pos { key: string; page?: number; speaker?: At | null; timer?: Timer | null }
 export const slidesOf = (reports: Pick<Report, 'pitch_id'>[]) => ['signin', ...reports.flatMap((r) => [`pages:${r.pitch_id}`, `queries:${r.pitch_id}`])];
 // 发版时正开着的会，位置可能还停在旧幻灯的页上
 export function normPos(p: Pos): Pos {
@@ -44,27 +46,41 @@ export function normPos(p: Pos): Pos {
   if (k === 'signin' || k === 'pages' || k === 'queries') return p;
   return { ...p, key: !id ? 'signin' : k === 'title' || k === 'prior' ? `pages:${id}` : `queries:${id}` };
 }
-// 上一页、下一页：稿子没翻完在稿子里翻，翻完到讨论，再到下一份。pages 是稿子的页数，没有文件的为 null；到头了返回原来的位置
-export function turn(keys: string[], pos: Pos, d: 1 | -1, pages: number | null, last: Record<string, number> = {}): Pos {
+// 讨论页到第 n 个人；没有人的只占一页
+const speakAt = (key: string, xs: Speaker[], n: number): Pos => (xs[n] ? { key, speaker: { id: xs[n].id, name: xs[n].name, n } } : { key });
+// 上一页、下一页：稿子没翻完在稿子里翻，翻完到讨论，讨论一个人一个人来，再到下一份。pages 是稿子的页数，没有文件的为 null；到头了返回原来的位置
+export function turn(reports: Pick<Report, 'pitch_id' | 'speakers'>[], pos: Pos, d: 1 | -1, pages: number | null, last: Record<string, number> = {}): Pos {
+  const keys = slidesOf(reports), queue = (key: string) => (key.startsWith('queries:') && reports.find((r) => r.pitch_id === key.slice(8))?.speakers) || [];
   if (pos.key.startsWith('pages:') && pages) {
     const to = (pos.page ?? 1) + d;
     if (to >= 1 && to <= pages) return { key: pos.key, page: to };
   }
+  const xs = queue(pos.key), at = pos.speaker;
+  if (xs.length) {
+    const i = at ? xs.findIndex((x) => x.id === at.id) : -1;
+    // 还没请人的，下一个是第一位；在讲的人已经不在名单里的，他后面那位顶到了他的位置
+    const to = !at ? (d === 1 ? 0 : -1) : i >= 0 ? i + d : d === 1 ? at.n : at.n - 1;
+    if (to >= 0 && to < xs.length) return speakAt(pos.key, xs, to);
+  }
   const key = keys[Math.max(0, Math.min(keys.length - 1, keys.indexOf(pos.key) + d))];
   if (key === pos.key) return pos;
-  return key.startsWith('pages:') ? { key, page: d === 1 ? 1 : last[key.slice(6)] ?? 1 } : { key };
+  return key.startsWith('pages:') ? { key, page: d === 1 ? 1 : last[key.slice(6)] ?? 1 } : speakAt(key, queue(key), d === 1 ? 0 : queue(key).length - 1);
 }
-// 翻到一份的稿子开始算报告，翻到讨论开始算讨论；回头看同一份不重算
-export function timerAt(old: Timer | null | undefined, key: string, now: number): Timer | null {
-  const [k, id] = key.split(':'), same = old?.pitch === id ? old : null;
+// 翻到一份的稿子开始算报告，讨论换一个人重新算；回头看同一份的稿子不重算
+export function timerAt(old: Timer | null | undefined, to: Pos, now: number): Timer | null {
+  const [k, id] = to.key.split(':'), same = old?.pitch === id ? old : null, who = to.speaker?.id;
   if (k === 'pages') return same ?? { pitch: id, at: now };
-  if (k === 'queries') return same?.talk ? same : { pitch: id, at: same?.at ?? now, talk: now };
+  if (k === 'queries') return same?.talk && same.who === who ? same : { pitch: id, at: same?.at ?? now, talk: now, ...(who && { who }) };
   return old ?? null;
 }
-// 还剩多少毫秒，负数是超出。只用来显示：到点不翻页
-export function leftMs(timer: Timer | null | undefined, key: string, r: Pick<Report, 'pitch_id' | 'talk' | 'discuss'> | undefined, now: number) {
+// 每人几分钟：库里给的是这一份合计
+export const perSpeaker = (r: Pick<Report, 'speakers' | 'discuss'>) => (r.speakers?.length && r.discuss ? r.discuss / r.speakers.length : 0);
+// 还剩多少毫秒，负数是超出。只用来显示：到点不翻页、不换人
+export function leftMs(timer: Timer | null | undefined, pos: Pos, r: Pick<Report, 'pitch_id' | 'talk' | 'discuss' | 'speakers'> | undefined, now: number) {
   if (!r || timer?.pitch !== r.pitch_id) return null;
-  const talk = key.startsWith('queries:'), from = talk ? timer.talk : timer.at, min = talk ? r.discuss : r.talk;
+  const talk = pos.key.startsWith('queries:');
+  if (talk && (!pos.speaker || pos.speaker.id !== timer.who)) return null;
+  const from = talk ? timer.talk : timer.at, min = talk ? perSpeaker(r) : r.talk;
   return from && min ? min * 60000 - Math.max(0, now - from) : null;
 }
 export const clock = (ms: number) => { const s = Math.ceil(Math.abs(ms) / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };

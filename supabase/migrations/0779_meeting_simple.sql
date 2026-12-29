@@ -7,6 +7,8 @@
 --       已经分好的不因别人签到而变。报告撤下，只重分原来分在那一份的人；报告新加，只从人最多的几份各挪后来的人过去，挪到相差不超过一人。
 --       讨论分钟 ＝ 分到的人数 × 每人分钟（path_param seminar_speaker_minutes，默认 2）。一场一把锁，同时签到也分得匀。会过了就不再改分。
 --       名单是会场公开的信息，每个看得到这场会的人都看得到。
+--   报告的先后记在 meeting_order：主持人（组织者）、中心负责人用 order_session_pitches 调，会前会中都可以，要列全这一场接收的报告；
+--       没调过的照旧 10 分钟的在前、按接收先后；调过以后新接收的排在最后。改先后不动已经分好的发言。
 --   三、没有报告申请也照常开，不再自动取消（0275 作废）。
 --   四、研讨会、讲座不设结束：签到到当天 24 点都可以。次日零点后台把会收口（读录音、参会名单照旧靠这一步），不发散会通知；
 --       还记着「已接收」的报告同时记为已讨论，发币、推进照旧，记的时间是开会当天，算在开会那一期。手动散会、逐份办结的旧接口都留着，不会重复发币。
@@ -46,9 +48,22 @@ create or replace function pitch_is_mine(p_pitch uuid, p_user uuid) returns bool
   select exists (select 1 from snapshot_pitch x join snapshot s on s.id = x.snapshot_id
     where x.id = p_pitch and (s.person_id = p_user or s.submitted_by = p_user or exists (select 1 from snapshot_author a where a.snapshot_id = s.id and a.user_id = p_user))) $$;
 
+-- 主持人调过的先后。没有行的排在有行的后面
+create table if not exists meeting_order (
+  session_id uuid not null references meeting_session(id) on delete cascade,
+  pitch_id uuid not null references snapshot_pitch(id) on delete cascade,
+  ord int not null,
+  primary key (session_id, pitch_id)
+);
+create index if not exists meeting_order_pitch on meeting_order (pitch_id);
+alter table meeting_order enable row level security;
+comment on table meeting_order is '研讨会一场里报告的先后，主持人调过才有（0779）';
+create or replace function pitch_order(p_session uuid, p_pitch uuid) returns int language sql stable security definer set search_path = public as $$
+  select coalesce((select ord from meeting_order where session_id = p_session and pitch_id = p_pitch), 1000000) $$;
+
 -- 一场的报告，和 session_agenda 同一个口径，只对没挂场次的才去推算
 create or replace function session_pitch_rows(p_session uuid) returns table (pitch_id uuid, ord int, status text) language sql stable security definer set search_path = public as $$
-  select x.id, (row_number() over (order by case x.format when 'oral' then 0 else 1 end, x.decided_at, x.id))::int, x.status
+  select x.id, (row_number() over (order by pitch_order(m.id, x.id), case x.format when 'oral' then 0 else 1 end, x.decided_at, x.id))::int, x.status
   from meeting_session m join snapshot_pitch x on x.seminar = m.seminar and x.status in ('accepted', 'closed')
   where m.id = p_session and m.kind = 'seminar'
     and case when x.meeting_id is not null then x.meeting_id = m.event_id when x.session_id is not null then x.session_id = m.id
@@ -113,6 +128,22 @@ begin
 end $$;
 create or replace trigger speaker_session after update of event_id on meeting_session for each row
   when (new.kind = 'seminar' and new.event_id is not null and new.event_id is distinct from old.event_id) execute function trg_speaker_session();
+
+-- 调先后：p_pitches 要正好是这一场已接收（含已讨论）的全部报告
+create or replace function order_session_pitches(p_session uuid, p_pitches uuid[]) returns void language plpgsql security definer set search_path = public as $$
+declare m meeting_session; now_ids uuid[];
+begin
+  select * into m from meeting_session where id = p_session for update;
+  if not found or m.kind <> 'seminar' then raise exception '没有这场研讨会'; end if;
+  if can_run_meeting(m.kind, m.seminar) is not true then raise exception '由主持人或中心负责人调整顺序' using errcode = '42501'; end if;
+  if m.status not in ('scheduled', 'open') or exists (select 1 from attend_event where id = m.event_id and ended_at is not null) then raise exception '这一场已经开完或取消，不能再调整顺序'; end if;
+  select coalesce(array_agg(x.pitch_id order by x.pitch_id), '{}') into now_ids from session_pitch_rows(p_session) x;
+  if now_ids is distinct from (select coalesce(array_agg(i order by i), '{}') from unnest(p_pitches) i) then raise exception '这一场的报告有变动，请刷新后再调整'; end if;
+  delete from meeting_order where session_id = p_session;
+  insert into meeting_order (session_id, pitch_id, ord) select p_session, i, o from unnest(p_pitches) with ordinality u(i, o);
+end $$;
+-- 群里的议程卡片、研讨会页也按这个先后
+select pg_temp.fn_sub('session_agenda(uuid)', array[['(order by case x.format', '(order by pitch_order(m.id, x.id), case x.format']]);
 
 -- ---------- 二、没有报告申请也照常开 ----------
 create or replace function session_auto_cancel_empty() returns integer language plpgsql security definer set search_path = public as $$
@@ -302,7 +333,9 @@ create or replace function meeting_agenda(p_session uuid) returns jsonb language
     from (select pitch_id, ord from session_pitch_rows(p_session)
           union all select y.id, 1000 + (row_number() over (order by y.id))::int from meeting_session m join snapshot_pitch y on y.seminar = m.seminar and y.status = 'pending' where m.id = p_session and m.kind = 'seminar' and pitch_session(y.id) = m.id) r
     join snapshot_pitch x on x.id = r.pitch_id join snapshot s on s.id = x.snapshot_id join project p on p.id = s.project_id
-    left join lateral (select count(*)::int as n, jsonb_agg(jsonb_build_object('id', u.id, 'name', u.name) order by k.assigned_at, u.name) as who
+    left join lateral (select count(*)::int as n, jsonb_agg(jsonb_build_object('id', u.id, 'name', u.name,
+                         -- 头像和本人右上角的同一个来源（api.me）
+                         'avatar', coalesce((select pr.avatar_url from person pr where pr.user_id = u.id and pr.avatar_url is not null order by pr.updated_at desc limit 1), u.feishu_avatar_url)) order by k.assigned_at, u.id) as who
                        from meeting_speaker k join app_user u on u.id = k.user_id where k.session_id = p_session and k.pitch_id = x.id) z on true), '[]') end $$;
 
 -- 录音整理出的意见：按报告归类，删掉、并掉的不列
@@ -369,4 +402,5 @@ create or replace view api.meeting_page as
 grant select on api.meeting_list, api.meeting_page to app_api;
 revoke execute on function pitch_is_mine(uuid, uuid), session_pitch_rows(uuid), meeting_assign(uuid, uuid), trg_speaker_attend(), trg_speaker_pitch(), trg_speaker_session(), trg_event_code_day(), meeting_quiet_close(uuid), meeting_make_room(interval),
   pitch_finish(uuid, uuid, timestamptz, boolean), meeting_day_settle(), meeting_overrun(uuid), meeting_agenda(uuid), meeting_notes(uuid) from public;
-grant execute on function meeting_agenda(uuid), meeting_notes(uuid) to app_api;
+revoke execute on function pitch_order(uuid, uuid), order_session_pitches(uuid, uuid[]) from public;
+grant execute on function meeting_agenda(uuid), meeting_notes(uuid), order_session_pitches(uuid, uuid[]) to app_api;
