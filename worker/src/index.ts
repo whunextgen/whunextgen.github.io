@@ -3452,7 +3452,7 @@ export type NoticeBody = { text?: string; by?: string | null; at?: string | null
   fallback?: string | null;                        // 反馈分工的兜底人（0184）：要 @ 的人不在群里时改 @ 他
   mention_users?: MentionUser[] | null;            // 入队时数据库按姓名对出的人员和飞书编号（0383）；发出时按编号核对群成员
   fallback_user?: MentionUser | null;              // 兜底人的编号（0383）
-  say?: string | null; digest?: number | null; items?: { say?: string }[] | null; big?: 'pin' | 'promo' | null;   // 通知分级别（0781）：发出去的话、合并的几件、发大群的凭据
+  say?: string | null; digest?: number | null; items?: { say?: string }[] | null; big?: 'pin' | 'promo' | 'lecture' | null;   // 通知分级别（0781）：发出去的话、合并的几件、发大群的凭据
   mention_ids?: { id: string; name: string }[] | null;   // 通报带的图：img 是图的 base64（PNG），发出前换成 img_key；img_note 是图下的小字
   card?: SessionCardSpec | null };                 // 会议排期的通知（0252）：标题、归类、分项、列表、按钮都由数据库给出，不从正文里认
 // 通知的内容：归类、标题、分项、正文、按钮。卡片和测试都从这里取
@@ -3627,7 +3627,7 @@ export function plainCard(body: NoticeBody, origin: string, appId?: string, actT
   const button = (label: string, type: string, behaviors: unknown[], extra: object = {}) => ({ tag: 'button', text: { tag: 'plain_text', content: label }, type, behaviors, ...extra });
   const btns = [...(ca ? ca.buttons.map((b) => button(b.text, 'primary', [{ type: 'callback', value: { t: actToken, c: b.choice } }],
     { confirm: { title: { tag: 'plain_text', content: ca.confirm[0] }, text: { tag: 'plain_text', content: ca.confirm[1] } } })) : []),
-    button(!ca && !done && body.btn && (body.group !== true || body.big) ? String(body.btn).slice(0, 12) : '去看', 'default', [{ type: 'open_url', default_url: url }])];
+    button(!ca && !done && body.btn && (body.group !== true || (body.big && body.big !== 'lecture')) ? String(body.btn).slice(0, 12) : '去看', 'default', [{ type: 'open_url', default_url: url }])];
   const first = (done ?? lines[0]).split(/(?<=[。！？])|\n/)[0];
   return { schema: '2.0', config: { update_multi: true, summary: { content: first } }, body: { vertical_spacing: '8px', elements: [
     ...(ats.length ? [{ tag: 'markdown', content: ats.join(' ') }] : []), ...(done ? [div(done)] : []), ...lines.map((x) => div(x, done ? 'grey' : 'default')),
@@ -3636,7 +3636,7 @@ export function plainCard(body: NoticeBody, origin: string, appId?: string, actT
 }
 // 全员大群只收置顶通知和宣传（0781）：别的来源不发；改、撤已经发过的那一条不算
 export const bigRefused = (b: NoticeBody & { edit_of?: unknown; recall_of?: unknown }, to: string, notice?: string) =>
-  to === notice && b.big !== 'pin' && b.big !== 'promo' && b.edit_of == null && b.recall_of == null;
+  to === notice && b.big !== 'pin' && b.big !== 'promo' && b.big !== 'lecture' && b.edit_of == null && b.recall_of == null;
 // 把发出的那一条在群里置顶（飞书「更新群置顶」，应用要有 im:chat 或 im:chat.top_notice:write_only）。成了返回 null，没成返回写进记录的话
 export async function putTopNotice(call: (path: string, init: { method: string; headers: Record<string, string>; body: string }) => Promise<any>, chat: string, msg: string): Promise<string | null> {
   const r = await call(`/im/v1/chats/${encodeURIComponent(chat)}/top_notice/put_top_notice`, { method: 'POST', headers: { 'content-type': 'application/json; charset=utf-8' },

@@ -59,7 +59,7 @@ export function SessionList({ kind, seminar, canSchedule, title = t('排期') }:
       {canSchedule && (kind !== 'training' || seminar) && <div className="actions" style={{ justifyContent: 'flex-start' }}><button className="sm" onClick={() => setAct({ title: kind === 'seminar' ? t('排下一次研讨会') : kind === 'training' ? t('排一次课') : t('排一场讲座'), label: t('排期'),
         hint: kind === 'seminar' ? t('排期后写到中心日历上，附飞书视频会议。开会前 72 小时，中台向本研讨会的飞书群发征稿通知；征稿到报告截止超过 24 小时的，截止前约 24 小时再提醒一次。')
           : kind === 'training' ? t('排期后写到中心日历上；到点正则自动开课、发签到通知，签到即记课程出勤。')
-          : t('排期后写到中心日历上。讲座预告在前一天 9:00 私信在岗成员，改期、取消也私信，不进大群。'),
+          : t('排期后写到中心日历上。讲座预告在前一天 9:00 发全员大群，每场一次；改期、取消也发大群，24 小时内的马上发，更早的在下一个 9:00 发。'),
         fields: sessionFields(kind), run: (v) => rpc('schedule_session', { kind, seminar: seminar ?? null, ...sessionArgs(v) }) })}>{kind === 'seminar' ? t('排下一次') : t('排一场')}</button></div>}
       {up.length === 0 ? <Empty>{kind === 'seminar' ? t('还没有排下一次。组织者排期后，这里列出时间、报告截止和议程。') : t('往后还没有排期。')}</Empty> : (
         <div className="scroll"><table className="wb-table">

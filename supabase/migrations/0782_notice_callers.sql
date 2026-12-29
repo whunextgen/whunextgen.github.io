@@ -6,15 +6,11 @@
 -- 本文件可以重跑。
 -- 指南：已同步（web/src/guide.tsx、docs/manual/member.md、director.md）
 
--- ---------- 会议：研讨会只发自己的群，讲座私信在岗成员 ----------
--- 没设群的研讨会原来发大群，现在大群不收，会在群通知记录里留一条「没有发」
+-- ---------- 会议：研讨会只发自己的群；讲座算宣传，发全员大群 ----------
+-- 没设群的研讨会原来发大群，现在大群不收，会在群通知记录里留一条「没有发」。讲座在大群只放行预告和改期、取消（0781 notice_lecture_ok）
 create or replace function session_targets(p_session uuid) returns text[] language sql stable security definer set search_path = public as $$
-  select case when m.kind = 'finance' then array['finmeet'] when m.kind = 'council' then array['council'] when m.kind = 'lecture' then array['members']
-              when m.kind = 'seminar' and sm.chat_id is not null then array[sm.chat_id] else array['group'] end
+  select case when m.kind = 'finance' then array['finmeet'] when m.kind = 'council' then array['council'] when m.kind = 'seminar' and sm.chat_id is not null then array[sm.chat_id] else array['group'] end
   from meeting_session m left join seminar sm on sm.code = m.seminar where m.id = p_session
-$$;
-create or replace function member_on_duty(p_user uuid) returns boolean language sql stable security definer set search_path = public as $$
-  select exists (select 1 from person p join app_user u on u.id = p.user_id where p.user_id = p_user and u.active and person_on_duty(p.id))
 $$;
 -- 改期、取消：原来或现在的时间在 24 小时内的马上发，更早的排进 9:00 的合并（下一个 9:00 一定在开会以前）
 create or replace function meet_level(variadic p_at timestamptz[]) returns text language sql stable set search_path = public as $$
@@ -25,13 +21,30 @@ create or replace function session_card_now(p_start timestamptz, p_kind text) re
   select p_kind = 'agenda' or p_kind in ('cfp', 'preview') and p_start <= (b::date + case when b::time < time '09:00' then 0 else 1 end + time '09:00') at time zone 'Asia/Shanghai'
   from (select app_now() at time zone 'Asia/Shanghai' as b) x
 $$;
--- 一场会改了、取消了：还没发的预告和上一次的改期不再发，免得取消以后又收到「改为」
+-- 一场会改了、取消了：还没发的上一次改期不再发，免得取消以后又收到「改为」
+-- 讲座的预告每场只发一次：已经发出的原地改（改时间的由 session_refresh_cards 改，取消的在这里改成取消那句话）；
+-- 还排着没发的，当天内改时间就改内容，改到别的日子就撤下，到新日子的前一天再发，取消了不发
 create or replace function session_tell(p_session uuid, p_level text, p_text text, p_url text default null, p_btn text default null) returns void language plpgsql security definer set search_path = public as $$
-declare k text := notice_as('meeting:' || p_level);
+declare k text := notice_as('meeting:' || p_level); m meeting_session; o feishu_outbox; pl jsonb;
 begin
+  select * into m from meeting_session where id = p_session;
   update feishu_outbox set status = 'log', last_error = '后面有更新的安排', updated_at = now()
-  where status = 'held' and payload #>> '{ref,session}' = p_session::text and payload #>> '{ref,kind}' in ('preview', 'time');
-  perform session_post(session_targets(p_session), p_text, coalesce(p_url, '#/meetings'), p_btn, null, jsonb_build_object('session', p_session, 'kind', 'time'));
+  where status in ('held', 'queued') and payload #>> '{ref,session}' = p_session::text and payload #>> '{ref,kind}' = 'time' and not (payload ? 'edit_of');
+  if m.kind = 'lecture' then
+    for o in select * from feishu_outbox where payload #>> '{ref,session}' = p_session::text and payload #>> '{ref,kind}' = 'preview' and not (payload ? 'edit_of') and status in ('queued', 'sending', 'sent') for update loop
+      if o.status = 'queued' and m.status = 'scheduled' and o.payload #>> '{ref,on}' = m.held_on::text then
+        update feishu_outbox set payload = payload || jsonb_build_object('text', session_card_text(m.id, 'preview'), 'card', session_card_clean(session_card_json(m.id, 'preview'))) where id = o.id;
+      elsif o.status = 'queued' then
+        update feishu_outbox set status = 'log', last_error = '后面有更新的安排', updated_at = now() where id = o.id;
+        update meeting_session set preview_sent_at = null where id = m.id and status = 'scheduled';
+      elsif m.status = 'cancelled' then
+        pl := jsonb_strip_nulls(jsonb_build_object('edit_of', o.id, 'text', p_text, 'url', o.payload->'url', 'btn', o.payload->'btn', 'ref', o.payload->'ref', 'by', '正则', 'at', o.payload->>'at'));
+        update feishu_outbox set payload = pl where status = 'queued' and payload->>'edit_of' = o.id::text;
+        if not found then insert into feishu_outbox (target, payload) values (o.target, pl); end if;
+      end if;
+    end loop;
+  end if;
+  perform session_post(session_targets(p_session), p_text, coalesce(p_url, '#/meeting/' || p_session), p_btn, null, jsonb_build_object('session', p_session, 'kind', 'time'));
   perform notice_as(k);
 end $$;
 create or replace function dmeet_tell(p_meet uuid, p_level text, p_to uuid, p_text text, p_url text, p_btn text) returns void language plpgsql security definer set search_path = public as $$
@@ -40,7 +53,7 @@ begin
   where status in ('held', 'queued') and user_id = p_to and payload->>'key' = 'dmeet:' || p_meet;
   perform notice('meeting:' || p_level, p_to::text, p_text, p_url, p_btn, null, 'dmeet:' || p_meet);
 end $$;
-revoke all on function member_on_duty(uuid), session_card_now(timestamptz, text), session_tell(uuid, text, text, text, text), dmeet_tell(uuid, text, uuid, text, text, text) from public;
+revoke all on function session_card_now(timestamptz, text), session_tell(uuid, text, text, text, text), dmeet_tell(uuid, text, uuid, text, text, text) from public;
 
 -- ---------- 宣传和置顶通知：发大群的两类 ----------
 -- 中心负责人直接发布的是置顶通知；经审批的、审批人直接发的是宣传
@@ -105,16 +118,17 @@ begin
      'perform session_tell(m.id, meet_level(coalesce(m.starts_at, m.held_on::timestamp at time zone ''Asia/Shanghai'')), '),
     ('session_notify_cancel', 'perform session_post(array[''group''], ',
      'perform session_tell(m.id, meet_level(coalesce(m.starts_at, m.held_on::timestamp at time zone ''Asia/Shanghai'')), /* 讲座 */ '),
-    ('session_card_send', 'case when p_kind = ''preview'' then array[''group''] else session_targets(m.id) end',
-     'session_targets(m.id) /* 讲座也一样 */'),
-    ('session_post', '    if t = ''finmeet'' then',
-     '    if t in (''finmeet'', ''members'') then'),
-    ('session_post', 'where finmeet_member(u.id) and',
-     'where case t when ''finmeet'' then finmeet_member(u.id) else member_on_duty(u.id) end and'),
+    ('session_card_send', 'when m.kind = ''finance'' then ''#/finmeet'' end,',
+     'when m.kind = ''finance'' then ''#/finmeet'' when m.kind = ''lecture'' then ''#/meeting/'' || m.id end,'),
+    ('session_card_send', 'jsonb_build_object(''session'', m.id, ''kind'', p_kind)',
+     'jsonb_build_object(''session'', m.id, ''kind'', p_kind, ''on'', m.held_on)'),
+    -- 预告每场只发一次：改到别的日子也不重发，没发出去的由 session_tell 处理
+    ('session_notify_change', '    if (p_old_start at time zone ''Asia/Shanghai'')::date <> m.held_on then update meeting_session set preview_sent_at = null where id = m.id; end if;',
+     '    -- 预告每场只发一次（0782）'),
     ('meeting_live_tick', 'where s.status = ''open'' and s.signin_sent_at is null',
      'where s.status = ''open'' and s.kind <> ''lecture'' and s.signin_sent_at is null'),
     ('meeting_schedule_tick', '  -- 讲座预告：前一天上午十点以后发到大群',
-     '  -- 讲座预告：前一天上午，赶上 9:00 的合并，私信在岗成员'),
+     '  -- 讲座预告：前一天上午，赶在 9:00 以前排进去，9:00 发到大群'),
     ('meeting_schedule_tick', '((held_on - 1) + time ''10:00'')',
      '((held_on - 1) + time ''08:30'')'),
     ('trg_due_session', 'new.id || '':cfp'', case when live then new.cfp_until end);',

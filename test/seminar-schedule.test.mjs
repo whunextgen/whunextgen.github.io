@@ -220,13 +220,12 @@ assert.deepEqual(texts(rows, /^研讨会散会：/), []); n++;
 lr = await liveRows();
 assert.equal(lr.length, 2); assert.equal(lr[1].payload.live.ended, false); n++;
 
-// ---------- 讲座：预告私信在岗成员，赶上前一天 9:00 的合并，只一次；到点自动开会，签到不另发消息（0782） ----------
+// ---------- 讲座：预告算宣传，前一天 9:00 发大群，只一次；到点自动开会，签到不另发消息（0782） ----------
 at('2026-12-05T08:20:00+08:00'); await tick();
 assert.equal(texts(await fresh(), /讲座预告/).length, 0); n++;
 at('2026-12-05T08:35:00+08:00'); await tick(); await tick();
-const pv = await q("select user_id, status, level, to_char(next_at at time zone 'Asia/Shanghai','MM-DD HH24:MI') due from feishu_outbox where payload->>'text' ~ '^讲座预告：周日讲座 12月6日（周日）23:00（北京时间）'"); await fresh();
-assert.deepEqual(pv.map((r) => r.user_id).sort(), [D, O1, O2, M, H, P].sort()); n++;
-assert.ok(pv.every((r) => r.status === 'held' && r.level === 'info' && r.due === '12-05 09:00')); n++;
+const pv = await q("select target, user_id, status, level, payload->>'big' big, to_char(next_at at time zone 'Asia/Shanghai','MM-DD HH24:MI') due from feishu_outbox where payload->>'text' ~ '^讲座预告：周日讲座 12月6日（周日）23:00（北京时间）'"); await fresh();
+assert.deepEqual(pv, [{ target: 'group', user_id: null, status: 'queued', level: 'info', big: 'lecture', due: '12-05 09:00' }]); n++;
 at('2026-12-06T23:00:00+08:00'); await tick(); await live();
 const lev = await q("select recorded_by from attend_event where kind='lecture'");
 assert.equal(lev.length, 1); assert.equal(lev[0].recorded_by, H); n++;

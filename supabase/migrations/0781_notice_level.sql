@@ -2,7 +2,7 @@
 --   一、四级，由发消息的系统自己定，通知系统只管每一级怎么发：
 --       log 不发、只留记录；info 每天 9:00 合成一条；action 9:00–21:00 发，一件一条、不重复催；urgent 马上发。没带级别的一律按 log。时间都是北京时间。
 --   二、私信和群分开：群里不发要人办的（action），也不写个人的退回、未交、金额、分数。
---   三、全员大群只收两类：置顶通知（中心负责人发布）和宣传（经组内宣传的审批）。入队拦一次，取件再拦一次，拦下的留记录。
+--   三、全员大群只收两类：置顶通知（中心负责人发布）和宣传（经组内宣传的审批；讲座的预告、改期、取消也算，不另审批）。入队拦一次，取件再拦一次，拦下的留记录。
 --   四、发出去的话（payload.say）至多 120 字：超出的截到整句，不拒绝，因为拒绝会让办事的那一步跟着失败；原文留在 payload.text。发大群的由人写，超长又没附链接的当场拒绝，让人改短。
 --   五、旧的每日卡片由 info 合并取代，沿用它的定时步骤名（daily_card_tick）和「不收」的设置。
 --   新系统发消息用一个接口：notice(级别, 去向, 正文, 链接, 按钮字, 办理动作, 合并键)。旧的 notify_* 签名不变，另有第一个参数是级别的一套；各调用点的级别在 0782。
@@ -84,11 +84,17 @@ create or replace function notice_is_big(p_target text) returns boolean language
   select p_target = 'group' or p_target is not distinct from (select nullif(notice_chat, '') from group_chat_ids())
 $$;
 -- 放行的凭据是「组内宣传」里的那一条：宣传须已通过并选了发通知；置顶通知须由中心负责人直接发布
+-- 讲座算宣传，由中心排期，不另审批：凭据是排期里的那一场，只放行预告（还没开、没取消的）和改期、取消
+create or replace function notice_lecture_ok(p jsonb) returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from meeting_session m where m.id::text = p #>> '{ref,session}' and m.kind = 'lecture'
+    and case p #>> '{ref,kind}' when 'preview' then m.status = 'scheduled' and m.starts_at > app_now() and p->>'text' like '讲座预告：%'
+                                when 'time' then p->>'text' ~ '^讲座(时间更改|取消)：' else false end)
+$$;
 create or replace function notice_big_ok(p jsonb) returns boolean language sql stable security definer set search_path = public as $$
-  select exists (select 1 from promotion x where x.id::text = p->>'promotion' and x.status = 'approved' and 'feishu' = any(x.channels)
+  select notice_lecture_ok(p) or exists (select 1 from promotion x where x.id::text = p->>'promotion' and x.status = 'approved' and 'feishu' = any(x.channels)
     and case p->>'big' when 'promo' then true when 'pin' then x.direct and exists (select 1 from app_user u where u.id = x.decided_by and u.role = 'director') else false end)
 $$;
-revoke all on function notice_is_big(text), notice_big_ok(jsonb) from public;
+revoke all on function notice_is_big(text), notice_lecture_ok(jsonb), notice_big_ok(jsonb) from public;
 
 -- ---------- 五、入队：定级别、去向、时间 ----------
 create or replace function trg_outbox_level() returns trigger language plpgsql security definer set search_path = public as $$
@@ -117,6 +123,13 @@ begin
     return new;
   end if;
   if big then
+    if notice_lecture_ok(new.payload) then
+      -- 不并进合并的那一条，单独在下一个 9:00 发；24 小时内的改期、取消马上发
+      new.payload := new.payload || jsonb_build_object('big', 'lecture');
+      if new.level <> 'urgent' then new.level := 'info';
+        new.next_at := (bj::date + case when bj::time < time '09:00' then 0 else 1 end + time '09:00') at time zone 'Asia/Shanghai'; end if;
+      return new;
+    end if;
     if notice_big_ok(new.payload) then
       new.level := case new.payload->>'big' when 'pin' then 'urgent' else 'info' end; new.src := 'promo';
       return new;
@@ -179,7 +192,7 @@ begin
         update feishu_outbox set status = 'log', last_error = '本人选了不收每天的合并消息', updated_at = now() where id = r.id; continue; end if;
       s := r.payload->>'say';
       -- 会议的通知按现在的排期写；会已经取消、开过的不发
-      if r.payload #>> '{ref,session}' is not null and r.payload #>> '{ref,kind}' in ('cfp', 'remind', 'preview') then
+      if r.payload #>> '{ref,session}' is not null and r.payload #>> '{ref,kind}' in ('cfp', 'remind') then
         select * into m from meeting_session where id::text = r.payload #>> '{ref,session}';
         if m.id is null or m.status <> 'scheduled' or m.starts_at <= app_now() or (r.payload #>> '{ref,kind}' = 'remind' and m.cfp_until <= app_now()) then
           update feishu_outbox set status = 'log', last_error = '会议已取消或时间已过', updated_at = now() where id = r.id; continue; end if;

@@ -5950,7 +5950,7 @@ export const EN: Record<string, string> = {
   "排下一次研讨会": "Schedule next seminar",
   "排一场讲座": "Schedule a lecture",
   "排期后写到中心日历上，附飞书视频会议。开会前 72 小时，中台向本研讨会的飞书群发征稿通知；征稿到报告截止超过 24 小时的，截止前约 24 小时再提醒一次。": "Once scheduled, the session is added to the CLAIN calendar with a Feishu video meeting. 72 hours before the session, the portal sends a call for submissions to this seminar's Feishu group; if the talk deadline is more than 24 hours after the call, a reminder is sent about 24 hours before the deadline. ",
-  "排期后写到中心日历上。讲座预告在前一天 9:00 私信在岗成员，改期、取消也私信，不进大群。": "Once scheduled, the lecture is added to the CLAIN calendar. The preview goes to active members by private message at 9:00 the day before; changes and cancellations are also private messages. Nothing is posted to the all-members group.",
+  "排期后写到中心日历上。讲座预告在前一天 9:00 发全员大群，每场一次；改期、取消也发大群，24 小时内的马上发，更早的在下一个 9:00 发。": "Once scheduled, the lecture is added to the CLAIN calendar. The preview is posted once to the all-members group at 9:00 the day before. Changes and cancellations go there too: at once if the lecture is within 24 hours, otherwise at the next 9:00.",
   "排下一次": "Schedule next",
   "排一场": "Schedule one",
   "还没有排下一次。组织者排期后，这里列出时间、报告截止和议程。": "The next session has not been scheduled. Once an organizer schedules it, the time, talk deadline, and agenda are listed here. ",
