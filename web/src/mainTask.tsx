@@ -116,7 +116,7 @@ export function MainTaskPage({ me }: { me: Me }) {
       {needA && <div style={{ marginTop: 12 }}>
         <h4>{t('毕业论文研究单元')}</h4>
         {myThesis ? <p>{t('已标记：')}<a href={unitHref(myThesis.id)}>{myThesis.code} {myThesis.name}</a> <Badge tone="ok">{UNIT_STATUS[myThesis.unit_status as 'active'] ?? myThesis.unit_status}</Badge></p> : <>
-          <p className="hint">{t('在本人负责的研究单元中选一个标记为毕业论文研究单元，每人只标记一个。还没有的，在研究目录「研究单元申请」一栏申请，申请表中勾选「作为本人的毕业论文研究单元」；所挂课题负责人同意后，由中心负责人决定。硕士研究生标记后，所挂课题的负责人自动加入名单，作为默认合作者。')}</p>
+          <p className="hint">{t('在本人负责的研究单元中选一个标记为毕业论文研究单元，每人只标记一个。还没有的，在研究目录「研究单元申请」一栏申请，申请表中勾选「作为本人的毕业论文研究单元」；提交后由中心负责人决定。硕士研究生标记后，所挂课题的负责人自动加入名单，作为默认合作者。')}</p>
           {myUnits.length > 0 ? <ul>{myUnits.map((u) => <li key={u.id}><a href={unitHref(u.id)}>{u.code} {u.name}</a> <span className="sub2">{u.parent_name} · {u.unit_status ? UNIT_STATUS[u.unit_status] : ''}</span> <button className="sm" onClick={() => mark(u)}>{t('标记为毕业论文研究单元')}</button></li>)}</ul>
             : <p><a className="btn sm" href={researchHref('apply', 'new')}>{t('申请研究单元')}</a></p>}
         </>}

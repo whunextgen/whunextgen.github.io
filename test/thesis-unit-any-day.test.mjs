@@ -1,5 +1,5 @@
 // 研究单元的申请随时可以办理（0774；毕业论文研究单元自 0657 起）。只用虚构数据。核对：
-//   一、不是登记日：普通研究单元可以退回、同意；二、毕业论文研究单元一样；三、0774 可以重跑。
+//   一、提交即送中心负责人决定，不要课题负责人同意，不等登记日；二、毕业论文研究单元一样；三、0774 可以重跑。
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
@@ -26,23 +26,35 @@ const NOTE = '虚构说明：研究内容和拟使用的经费、资源';
 const apply = async (uid, name) => (await call(uid, 'select propose_unit(null,$1,$2,null,null,$3,null) v', [topic, name, NOTE]))[0].v;
 assert.equal((await one("select is_register_day() v")).v, false, '12-16 不是登记日'); n++;
 
-// ---------- 一、普通研究单元：随时可以 ----------
+// ---------- 一、普通研究单元：不是登记日，提交即送中心负责人，退回、成立都可以 ----------
+const D = (await one("insert into app_user(name,role,kind,feishu_open_id) values('虚构中心负责人','director','teacher','demo-dir') returning id")).id;
+const at = async (id) => (await one('select parent_ok_at v from project where id = $1', [id])).v;
 const plain = await apply(R, '虚构普通研究单元');
-await call(T, "select return_unit($1, '虚构原因')", [plain]);
-assert.equal((await one('select return_note v from project where id = $1', [plain])).v, '虚构原因', '不是登记日也可以退回'); n++;
-await raises(/仅所挂课题的负责人/, () => call(P, 'select approve_unit($1)', [plain]));
+assert.ok(await at(plain), '提交即送中心负责人决定'); n++;
+assert.equal((await q("select 1 from feishu_outbox where payload->>'text' like '研究单元申请待同意%'")).length, 0, '不发待同意的通知'); n++;
+await raises(/不再需要课题负责人同意/, () => call(T, 'select approve_unit($1)', [plain]));
+await raises(/由中心负责人决定/, () => call(T, "select return_unit($1, '虚构原因')", [plain]));
+await call(D, "select return_unit($1, '虚构原因')", [plain]);
+assert.equal(await at(plain), null, '退回后等申请人修改'); n++;
+await call(R, 'select propose_unit($1,$2,$3,null,null,$4,null)', [plain, topic, '虚构普通研究单元', NOTE]);
+assert.ok(await at(plain), '改好再提交，又直接送中心负责人'); n++;
+await call(D, 'select confirm_unit($1)', [plain]);
+assert.equal((await one('select proposed v from project where id = $1', [plain])).v, false, '不是登记日也可以成立'); n++;
 
-// ---------- 二、毕业论文研究单元：随时可以 ----------
+// ---------- 二、毕业论文研究单元一样 ----------
 const th = await apply(P, '虚构长文本推理的错误传播机制');
 await call(P, 'select set_unit_thesis($1,true)', [th]);
-await call(T, 'select approve_unit($1)', [th]);
-assert.ok((await one('select parent_ok_at from project where id = $1', [th])).parent_ok_at, '不是登记日也可以同意'); n++;
-const th2 = await apply(R, '虚构低资源方言语音识别的数据增强');
-await call(T, 'select approve_unit($1)', [th2]);
-assert.ok((await one('select parent_ok_at from project where id = $1', [th2])).parent_ok_at, '普通研究单元不是登记日也可以同意'); n++;
+await call(D, 'select confirm_unit($1)', [th]);
+assert.equal((await one('select proposed v from project where id = $1', [th])).v, false); n++;
 
-// ---------- 三、重跑 ----------
+// ---------- 三、重跑：还在等课题负责人同意的直接送交，退回的不动 ----------
+const w = await apply(R, '虚构低资源方言语音识别的数据增强'), b = await apply(P, '虚构跨语种摘要的事实一致性');
+await q('update project set parent_ok_at = null where id = $1', [w]);
+await call(D, "select return_unit($1, '虚构原因')", [b]);
 await db.exec(readFileSync('supabase/migrations/0774_unit_any_day.sql', 'utf8'));
+assert.ok(await at(w)); n++;
+assert.equal(await at(b), null); n++;
+assert.ok((await call(D, "select 1 from api.center_decision where kind='unit' and ref_id=$1 and status='open' and ready", [w])).length === 1, '进了中心负责人的待决定'); n++;
 assert.ok(!/研究单元申请/.test((await one("select prosrc v from pg_proc where proname = 'group_digest_tick'")).v)); n++;
-assert.equal((await one("select title v from director_task where code = 'duty_unit_consent'")).v, '所挂课题的研究单元申请按时办理'); n++;
+assert.equal((await one("select active v from director_task where code = 'duty_unit_consent'")).v, false); n++;
 console.log(`thesis-unit-any-day: ${n} 项通过`);

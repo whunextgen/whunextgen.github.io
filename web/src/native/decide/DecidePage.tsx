@@ -92,7 +92,7 @@ export function NativeDecide({ me, arg }: { me: Me; arg: string }) {
   const sp = seg === 'special' ? specials.find((x) => x.id === id) ?? first(specials) : undefined;
   const mo = seg === 'history' ? (data?.ms ?? []).find((x) => x.id === id) ?? first(past) : undefined;
   const atList = mobile && !id, listHref = `#/decide${seg === base ? '' : `/${seg}`}`, voter = director || !!data?.info[0]?.am_voter;
-  const wait = (x: Decision) => (x.status !== 'open' ? ST[x.status] : x.ready ? (x.needs_talk && director && !x.talk_on ? t('待 1v1') : ST.open) : x.kind === 'fixed_change' ? t('等财务核对') : t('等课题负责人同意'));
+  const wait = (x: Decision) => (x.status !== 'open' ? ST[x.status] : x.ready ? (x.needs_talk && director && !x.talk_on ? t('待 1v1') : ST.open) : x.kind === 'fixed_change' ? t('等财务核对') : ST.open);
 
   // 财务核对：写明经费来源，通过后才到中心负责人
   const sources: [string, string][] = [...(data?.cards ?? []).filter((c) => c.status === 'active').map((c): [string, string] => { const s = t('经费卡 {0}', { 0: `${c.card_no} ${c.name}` }); return [s, s]; }),
