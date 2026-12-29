@@ -569,7 +569,7 @@ export function resourceReqActs(me: Me, data: { plans: ResourcePlan[]; projects:
     : pub.length > 0 && !eligible ? cannot : t('本年度预算中暂无{0}的资源计划，暂不能提交申请。如需使用，请研究单元负责人在年度预算中补充；年中追加的，由财务岗在复盘时调整。', { 0: KIND[kind] }));
   // 研究单元都用课题的钱：选课题的预算行，申请记在本人所在的研究单元名下，由该研究单元的负责人批示
   // 只列挂在可选预算行所属课题下的研究单元，名称后注明课题，方便与所选预算行对上（#63）
-  const lineTopics = new Set([...plans.map((x) => x.project_id), ...bare.map((x) => x.project_id)]);
+  const lineTopics = new Set([...own.map((x) => x.project_id), ...bare.map((x) => x.project_id)]);   // 公共设备的申领不分研究单元
   const myUnits = data.projects.filter((p) => p.layer === 'paper' && p.active && (p.member || p.mine) && !!p.parent_id && lineTopics.has(p.parent_id) && !data.tags.some((tv) => tv.id === p.id && tv.proposed))
     .map((p): [string, string] => [p.id, t('{code} {name}（课题：{0}）', { code: p.code, name: p.name, 0: p.parent_name ?? '—' })]);
   const unitField: Field[] = myUnits.length > 0 ? [{ name: 'unit_id', label: t('所属研究单元（选填；须与所选预算行属同一课题；本人在该课题下多个研究单元名单内时须选）'), required: false, options: myUnits }] : [];

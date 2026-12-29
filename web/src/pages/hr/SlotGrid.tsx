@@ -3,15 +3,15 @@ import type { Row } from './shared';
 import './slots.css';
 import { t, LOCALE } from '../../i18n';
 export type Slot={start:string;end:string};
-export function gridCells(startOn:string,days=10):Slot[][] {
- return Array.from({length:14},(_,r)=>Array.from({length:days},(_,c)=>{const start=new Date(`${startOn}T08:00:00+08:00`);start.setTime(+start+(c*24+r)*3600000);return {start:start.toISOString(),end:new Date(+start+3600000).toISOString()};}));
+export function gridCells(startOn:string,days=10,hours=14):Slot[][] {
+ return Array.from({length:hours},(_,r)=>Array.from({length:days},(_,c)=>{const start=new Date(`${startOn}T08:00:00+08:00`);start.setTime(+start+(c*24+r)*3600000);return {start:start.toISOString(),end:new Date(+start+3600000).toISOString()};}));
 }
 export function contains(slots:Slot[],cell:Slot){return slots.some(s=>+new Date(s.start)<=+new Date(cell.start)&&+new Date(s.end)>=+new Date(cell.end));}
 export function mergeSlots(slots:Slot[]):Slot[]{const sorted=[...slots].sort((a,b)=>a.start.localeCompare(b.start));const out:Slot[]=[];for(const s of sorted){const p=out.at(-1);if(p&&p.end===s.start)p.end=s.end;else out.push({...s});}return out;}
 // days：显示几天（默认 10）；weekly：按周设定的时段（面谈可预约时段，0615），表头只写星期几，不按当前时间禁用
 export function SlotGrid({startOn,value,onChange,upstream,earlier=[],readOnly=false,days=10,weekly=false}:{startOn:string;value:Slot[];onChange?:(s:Slot[])=>void;upstream?:Slot[];earlier?:Slot[];readOnly?:boolean;days?:number;weekly?:boolean}){
  const latest=useRef(value);latest.current=value;
- const cells=gridCells(startOn,days).map(row=>row.map(cell=>{if(!upstream)return cell;const hit=upstream.find(s=>+new Date(s.start)<+new Date(cell.end)&&+new Date(s.end)>+new Date(cell.start));return hit?{start:new Date(Math.max(+new Date(hit.start),+new Date(cell.start))).toISOString(),end:new Date(Math.min(+new Date(hit.end),+new Date(cell.end))).toISOString()}:cell;}));const drag=useRef<{active:boolean;select:boolean;seen:Set<string>}>({active:false,select:true,seen:new Set()});
+ const cells=gridCells(startOn,days,weekly?16:14).map(row=>row.map(cell=>{if(!upstream)return cell;const hit=upstream.find(s=>+new Date(s.start)<+new Date(cell.end)&&+new Date(s.end)>+new Date(cell.start));return hit?{start:new Date(Math.max(+new Date(hit.start),+new Date(cell.start))).toISOString(),end:new Date(Math.min(+new Date(hit.end),+new Date(cell.end))).toISOString()}:cell;}));const drag=useRef<{active:boolean;select:boolean;seen:Set<string>}>({active:false,select:true,seen:new Set()});
  const apply=(cell:Slot,select:boolean)=>{const all=cells.flat().filter(c=>contains(latest.current,c));const next=all.filter(c=>c.start!==cell.start);if(select)next.push(cell);latest.current=mergeSlots(next);onChange?.(latest.current);};
  const usable=(c:Slot)=>!readOnly&&(weekly||+new Date(c.start)>Date.now())&&(!upstream||contains(upstream,c));
  const stop=()=>{drag.current.active=false;};

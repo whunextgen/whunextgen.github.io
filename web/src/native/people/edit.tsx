@@ -3,7 +3,8 @@
 // 只传改了的几格，连同打开时看到的值；同一格刚被别人改过的，库里不改并说明。存好后只把这几个人的新内容放回名单，不整份重取。
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { cn } from 'cn';
-import { queryClient, rpc, useViews } from '../../api';
+import { queryClient, rpc, useViews, type Project } from '../../api';
+import { hostsUnits } from '../../hosts';
 import { day } from '../../ui';
 import { t } from '../../i18n';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -122,9 +123,9 @@ function Report({ people, busy, save }: { people: Target[]; busy: boolean; save:
 }
 
 function Topics({ skip, busy, onPick }: { skip?: string | null; busy: boolean; onPick: (id: string) => void }) {
-  const { data, error } = useViews<{ tops: { id: string; code: string; name: string; layer: string; kind: string; active: boolean }[] }>({ tops: ['project'] });
+  const { data, error } = useViews<{ tops: { id: string; code: string; name: string; layer: Project['layer']; kind: Project['kind']; active: boolean; hosts_units: boolean }[] }>({ tops: ['project'] });
   if (!data) return <Loading error={error} rows={2} />;
-  return <div className="-mx-1 max-h-64 overflow-y-auto max-md:max-h-none">{data.tops.filter((x) => x.layer === 'big' && x.active && x.kind !== 'public' && x.id !== skip).sort((a, b) => a.code.localeCompare(b.code)).map((x) => <button key={x.id} type="button" disabled={busy} onClick={() => onPick(x.id)}
+  return <div className="-mx-1 max-h-64 overflow-y-auto max-md:max-h-none">{data.tops.filter((x) => hostsUnits(x) && x.active && x.id !== skip).sort((a, b) => a.code.localeCompare(b.code)).map((x) => <button key={x.id} type="button" disabled={busy} onClick={() => onPick(x.id)}
     className="block w-full rounded-lg px-2 py-1.5 text-left hover:bg-[var(--zz-fill)] focus-visible:bg-[var(--zz-fill)]"><span className="block text-sub">{x.name}</span><span className="block text-small text-muted-foreground">{x.code}</span></button>)}</div>;
 }
 // 研究单元标题旁的「换负责人」「换课题」：点了就地选
