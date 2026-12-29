@@ -326,8 +326,7 @@ begin
       update dmeet set starts_at = st, minutes = mi, cal_starts_at = st, cal_minutes = mi, cal_error = null where id = p_meet;
     exception when unique_violation then
       update dmeet set cal_error = '飞书日历上改到了另一次预约的时间，没有跟着改' where id = p_meet;
-      return;
-    end;
+      return; end;
     perform notify_user_link(m.guest_id, format('Office Hour 改到 %s（北京时间）', to_char(st at time zone 'Asia/Shanghai', 'MM-DD HH24:MI')), '#/tasks/meet', null);
   end if;
 end $$;
