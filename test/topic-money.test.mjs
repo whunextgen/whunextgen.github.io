@@ -59,7 +59,7 @@ const sub = await def('submit_project_request(uuid, uuid, text, numeric, date, b
 assert.ok(sub.includes('tgt := expense_owner(pj.id, p_unit);') && !sub.includes('request_owner('), '提交支出申请：研究单元选填'); n++;
 assert.ok(/p_line uuid, p_type uuid/.test(sub) && sub.includes("raise exception '预算行不存在'"), '预算行照旧必填'); n++;
 assert.ok((await def('save_petty_cash(uuid, numeric, text, uuid, uuid)')).includes('tgt := expense_owner(l.project_id, p_unit);'), '备用金同样选填'); n++;
-assert.ok((await def('save_resource_request(uuid, text, uuid, uuid, numeric, date, text, text, boolean, uuid)')).includes('request_owner(l.project_id, p_unit)'), '资源申领不动'); n++;
+assert.ok((await def('save_resource_request(uuid, text, uuid, uuid, numeric, date, text, text, boolean, uuid)')).includes("request_owner(l.project_id, case when (select kind from project where id = l.project_id) = 'public' then null else p_unit end)"), '资源申领照旧；公共设备不分研究单元（0776）'); n++;
 // 兑换名义币的函数不动：照旧须指定研究单元、公共课题不能兑
 const ex = await def('exchange_budget(uuid, uuid, numeric)');
 assert.ok(!ex.includes('expense_owner') && /unit/.test(ex), '兑换口子不变'); n++;

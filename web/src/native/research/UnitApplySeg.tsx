@@ -3,6 +3,7 @@
 // 从待办或飞书卡片点进来（#/research/apply/<申请>）直接打开那一份；/new 直接打开申请表
 import { useEffect, useState, type ReactNode } from 'react';
 import { useViews, type Me, type Project, type ProjectTag, type UnitApply, type User } from '../../api';
+import { hostsUnits } from '../../hosts';
 import { can } from '../../ui';
 import { t } from '../../i18n';
 import { unitHref } from '../../unitBasics';
@@ -20,7 +21,7 @@ export function UnitApplySeg({ me, focus, onFormClose }: { me: Me; focus?: strin
   if (!data) return <Loading error={error} />;
   const finance = can(me, 'budget.setup'), director = me.role === 'director';
   const waiting = new Set(data.tags.filter((x) => x.proposed).map((x) => x.id));
-  const hosts = data.projects.filter((p) => p.layer !== 'paper' && p.kind !== 'public' && p.active && !waiting.has(p.id)).sort((a, b) => a.code.localeCompare(b.code));
+  const hosts = data.projects.filter((p) => hostsUnits(p) && p.active && !waiting.has(p.id)).sort((a, b) => a.code.localeCompare(b.code));
   const A = unitApplyActs(me, data.users, hosts);
   const rows = data.units.filter((u) => u.proposed || u.mine).sort((a, b) => b.applied_at.localeCompare(a.applied_at));
   const canDecide = (u: UnitApply) => director && u.proposed && !u.return_note && !!u.parent_ok_at;

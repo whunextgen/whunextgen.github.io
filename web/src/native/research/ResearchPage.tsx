@@ -5,6 +5,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { cn } from 'cn';
 import { ChevronRight } from 'lucide-react';
 import { useViews, type Me, type Project, type ProjectTag, type ResearchUnit, type UnitApply } from '../../api';
+import { hostsUnits } from '../../hosts';
 import { can, day } from '../../ui';
 import { UNIT_STATUS, unitHref } from '../../unitBasics';
 import { ProjectEditDialog } from '../../pages/Projects';
@@ -88,12 +89,12 @@ function DirList({ me, arg = '' }: { me: Me; arg?: string }) {
   const star = new Set(data.tags.filter((tv) => tv.morningstar).map((tv) => tv.id));
   // 课题：在用的在前，按编号；看不到的课题（已停用而本人不是财务岗）按研究单元带出的编号和名称成组
   const bigs = data.projects.filter((p) => p.layer !== 'paper');
-  const topics = bigs.filter((p) => p.kind !== 'public').sort((a, b) => Number(b.active) - Number(a.active) || a.code.localeCompare(b.code));
+  const topics = bigs.filter(hostsUnits).sort((a, b) => Number(b.active) - Number(a.active) || a.code.localeCompare(b.code));
   const extra = [...new Map(data.units.filter((u) => !topics.some((p) => p.id === u.topic_id)).map((u) => [u.topic_id ?? '', u])).values()];
   const groups: { id: string; code: string; name: string; p?: Project }[] = [
     ...topics.map((p) => ({ id: p.id, code: p.code, name: p.name, p })),
     ...extra.map((u) => ({ id: u.topic_id ?? '', code: u.topic_code ?? '', name: u.topic_name ?? t('未挂课题') }))];
-  const publics = bigs.filter((p) => p.kind === 'public' && p.active).sort((a, b) => a.code.localeCompare(b.code));
+  const publics = bigs.filter((p) => !hostsUnits(p) && p.active).sort((a, b) => a.code.localeCompare(b.code));
   const unitsOf = (gid: string) => data.units.filter((u) => (u.topic_id ?? '') === gid);
   // 研究单元申请待本人办理的（中心负责人决定）：办理在本页「研究单元申请」一栏
   const todo = data.uapps.filter((u) => u.proposed && !u.return_note && me.role === 'director' && !!u.parent_ok_at).length;

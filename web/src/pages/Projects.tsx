@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { rpc, useViews, type Me, type Project, type ProjectTag, type User } from '../api';
+import { hostsUnits } from '../hosts';
 import { ActionDialog, Loading, can, type Field } from '../ui';
 import { KIND } from './Budget';
 import { t } from '../i18n';
@@ -18,7 +19,7 @@ export function ProjectEditDialog({ target, onClose, onDone }: { target: EditTar
   const p = target === 'new' || under ? null : target as Project;
   const paper = !!under || p?.layer === 'paper';
   const fields: Field[] = [
-    ...(paper ? [{ name: 'parent', label: t('所属课题'), options: bigs.filter((b) => b.kind !== 'public' && (b.active || b.id === p?.parent_id)).sort((a, b) => a.code.localeCompare(b.code)).map((b) => [b.id, t('{name}（{code}）', { name: b.name, code: b.code })] as [string, string]), value: p?.parent_id ?? under?.id ?? '' } as Field] : []),
+    ...(paper ? [{ name: 'parent', label: t('所属课题'), options: bigs.filter((b) => hostsUnits(b) && (b.active || b.id === p?.parent_id)).sort((a, b) => a.code.localeCompare(b.code)).map((b) => [b.id, t('{name}（{code}）', { name: b.name, code: b.code })] as [string, string]), value: p?.parent_id ?? under?.id ?? '' } as Field] : []),
     { name: 'name', label: t('名称'), value: p?.name },
     { name: 'code', label: paper ? t('编号（留空则按课题编号加序号自动生成）') : t('编号（留空则自动生成）'), required: false, value: p?.code },
     ...(paper ? [] : [{ name: 'kind', label: t('类型'), options: [['project', KIND.project], ['public', KIND.public]], value: p?.kind ?? 'project' } as Field]),
@@ -38,7 +39,7 @@ function StaffActs({ r, onChange }: { me: Me; r: Project; onChange: () => void }
   return (
     <div className="actions" style={{ justifyContent: 'flex-start', margin: '0 0 12px' }}>
       <span className="sub2" style={{ marginLeft: 0 }}>{t('财务岗：')}</span>
-      {r.layer !== 'paper' && r.kind !== 'public' && r.active && <button className="ghost sm" onClick={() => setEdit({ under: r })}>{t('新增研究单元')}</button>}
+      {hostsUnits(r) && r.active && <button className="ghost sm" onClick={() => setEdit({ under: r })}>{t('新增研究单元')}</button>}
       {r.kind !== 'public' && data && <button className="ghost sm" onClick={() => rpc('set_project_morningstar', { id: r.id, on: !star }).then(done)}>{star ? t('取消晨星标签') : t('标为晨星')}</button>}
       <button className="ghost sm" onClick={() => setEdit(r)}>{t('修改')}</button>
       {edit && <ProjectEditDialog target={edit} onClose={() => setEdit(null)} onDone={done} />}

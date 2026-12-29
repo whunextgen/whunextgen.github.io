@@ -5,6 +5,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { UnitProgress } from '../../unitProgress';
 import { rpc, useViews, type BudgetAlloc, type BudgetCoinExchange, type LineAdjust, type BudgetTier, type CoinQuarter, type ModuleTopic, type ProjectTag, type ResearchUnit, type TierPick, type TopicUnitExec, type Req, type ResourceRequest, type BudgetCategory, type BudgetLine, type BudgetShift, type BudgetYear, type CapRequest, type LineExec, type Me, type PeoplePick, type PersonPick, type Project, type ProjectAllocation, type ProjectAsset, type ProjectCap, type ProjectMember, type TopicMemberEffective, type ProjectBudget, type UnitApply } from '../../api';
+import { hostsUnits } from '../../hosts';
 import { can, day, money, num, pct, scrollToAnchor, today } from '../../ui';
 import { onPost } from '../../lens';
 import { unitStage } from '../../pages/Apply';
@@ -61,7 +62,7 @@ export function NativeTopic({ me, id: idArg, tab: tabArg, start }: { me: Me; id:
   const r = found;
   if (!r) return <><PageHeader title={t('课题')} /><Empty>{t('课题不存在或无权查看。')}<a className="ml-1 text-brand underline underline-offset-2" href="/research">{t('返回研究目录')}</a></Empty></>;
   const un = typeText(r);   // 本页是课题还是中心公共开支
-  const isPublic = r.kind === 'public';
+  const isPublic = r.kind === 'public', hosts = hostsUnits(r);
   // 预算、支出只列给负责人、有岗位的人，以及在这个课题或它名下研究单元里的人；能不能看到数照旧由接口判断
   const inside = r.mine || r.member || r.owner_id === me.id || onPost(me) || data.projects.some((x) => x.parent_id === r.id && (x.member || x.owner_id === me.id));
   const tabs = topicTabs(r).filter(([k]) => inside || (k !== 'budget' && k !== 'spend'));
@@ -129,7 +130,7 @@ export function NativeTopic({ me, id: idArg, tab: tabArg, start }: { me: Me; id:
   const cqLeft = cq ? num(cq.total) - num(cq.exchanged) : 0;
   const coinUnits = kids.filter((k) => k.active && !data.tags.some((tv) => tv.id === k.id && tv.proposed));
   const myX = data.cxs.filter((x) => x.topic_id === r.id || x.unit_id === r.id).sort((a, b) => b.at.localeCompare(a.at));
-  const canX = (l: LineExec) => r.mine && run && !!y && y.stage !== 'closed' && (!cq || y.year === qFY(cq.q_start)) && coinCats.has(l.category_id) && num(l.fixed) - num(l.used) > 0 && coinUnits.length > 0;
+  const canX = (l: LineExec) => r.mine && !isPublic && run && !!y && y.stage !== 'closed' && (!cq || y.year === qFY(cq.q_start)) && coinCats.has(l.category_id) && num(l.fixed) - num(l.used) > 0 && coinUnits.length > 0;
   const xAct = (l: LineExec): Act => ({ title: t('兑换名义币：{purpose}', { purpose: l.purpose }), submitLabel: t('兑换'),
     hint: !cq ? t('本季度的兑换总额和比例尚未公布，请等财务岗公布。')
       : t('本季度是 {0}，兑的是 {1} 年度预算。1 元预算兑 {2} 名义币，全中心还可兑 {3}，兑满即止。这一行还可兑 {4}。兑得的名义币记入所选研究单元的账上，由研究单元负责人换 API 额度或 GPU 卡时；只能单向兑换，不能兑回预算。', { 0: qLabel(cq.q_start), 1: qFY(cq.q_start), 2: num(cq.rate), 3: money(cqLeft), 4: money(num(l.fixed) - num(l.used)) }),
@@ -164,11 +165,11 @@ export function NativeTopic({ me, id: idArg, tab: tabArg, start }: { me: Me; id:
     empty={!y ? t('暂无已启动的年度预算。') : t('预算下达后显示执行情况。')} />;
   const rest = <>
     <Facts className="mt-3" rows={[
-      [t('负责人'), r.owner_name ?? '—'], [t('编号'), `${r.code} · ${un}${chips ? ` · ${chips}` : ''}`], [t('人数'), !isPublic && t('直属 {0} 人 · 连同单元 {1} 人', { 0: r.direct_members, 1: r.members })],
+      [t('负责人'), r.owner_name ?? '—'], [t('编号'), `${r.code} · ${un}${chips ? ` · ${chips}` : ''}`], [t('人数'), hosts && t('直属 {0} 人 · 连同单元 {1} 人', { 0: r.direct_members, 1: r.members })],
       [t('档次'), !isPublic && tierText !== '—' && tierText], [t('上限'), cap ? t('{0} · 剩余可排 {1}', { 0: money(cap.amount), 1: money(num(cap.amount) - num(cap.used)) }) : isPublic && t('不设上限')],
       [t('执行率'), run && pct(all.actual, all.budget)]]} />
     <div className="mt-2"><Legacy><NasPath project={r.id} kv={false} /></Legacy></div>
-    {!isPublic && <section id="sec-milestones"><SectionHead>{t('里程碑')}</SectionHead><MilestoneTimeline topicId={r.id} /></section>}
+    {hosts && <section id="sec-milestones"><SectionHead>{t('里程碑')}</SectionHead><MilestoneTimeline topicId={r.id} /></section>}
     {!isPublic && <><SectionHead>{t('徽章')}</SectionHead><TopicBadgesSlot topicId={r.id} /></>}
     <div className="mt-6"><Legacy><ProjectStaffActs me={me} r={r} onChange={reload} /></Legacy></div>
   </>;

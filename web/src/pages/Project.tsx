@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { ObjHead, Stages, Track, execSegs } from '../tree';
 import { unitStage } from './Apply';
 import { rpc, useViews, type BudgetAlloc, type BudgetCoinExchange, type LineAdjust, type BudgetTier, type CoinQuarter, type ModuleTopic, type ProjectTag, type ResearchUnit, type TierPick, type TopicUnitExec, type Req, type ResourceRequest, type BudgetCategory, type BudgetLine, type BudgetShift, type BudgetYear, type CapRequest, type LineExec, type Me, type PeoplePick, type PersonPick, type Project, type ProjectAllocation, type ProjectAsset, type ProjectCap, type ProjectMember, type ProjectBudget, type UnitApply } from '../api';
+import { hostsUnits } from '../hosts';
 import { ActionDialog, Badge, Empty, Loading, Scholar, Tile, can, day, money, num, pct, today } from '../ui';
 import { BudgetPage, KIND, STAGE_TEXT } from './Budget';
 import { CapReqTable, askAct, capAct, capped, type Act } from './Caps';
@@ -25,7 +26,7 @@ import { ObjectEvents } from '../objectEvents';
 const q = (n: string | number | null | undefined, unit?: string | null) => (n == null ? '—' : `${num(n).toLocaleString(LOCALE, { maximumFractionDigits: 2 })}${unit ? ` ${unit}` : ''}`);
 export const typeText = (r: Project) => r.layer === 'paper' ? t('研究单元') : r.kind === 'project' ? t('课题') : KIND[r.kind];
 
-// 课题页（第二轮整理第 3 步，12-08 定）：#/topic/<编号或 id>[/budget|spend|units|people][/<年度>]，五个标签，概况为默认。公共课题只有概况、预算、支出。
+// 课题页（第二轮整理第 3 步，12-08 定）：#/topic/<编号或 id>[/budget|spend|units|people][/<年度>]，五个标签，概况为默认。公共课题只有概况、预算、支出；可以挂研究单元的（hosts_units，0776）五个都有。
 //   概况     负责人、档次、本年的上限和执行；研究单元本期进度；最近里程碑
 //   预算     按年度切换：上限（申请提高上限）、申请延续（Apply.tsx 的 TopicApply）、预算行（核定、调剂、已承诺、已入账、剩余；财务岗多一列经费卡）、
 //            明细的填报和提交（Budget.tsx 的 BudgetPage）、调剂、按研究单元分列的执行、兑给研究单元的币、复盘和预算期预算（Review.tsx 的 Review）
@@ -36,7 +37,7 @@ export const typeText = (r: Project) => r.layer === 'paper' ? t('研究单元') 
 // 课题管钱（元），研究单元管迭代（币）：预算行只在课题上，支出申请记两头——钱从哪条预算行出（必填）、哪个研究单元在用（选填）。
 // 旧地址 #/project/<课题>[/<年度>][#sec-<节>] 由 main.tsx 的 movedRoute 换到这里；研究单元有自己的主页（Unit.tsx），打开的是研究单元的换到研究单元主页。
 export const TOPIC_TAB_NAMES: [TopicTab, string][] = [['overview', t('概况')], ['budget', t('预算')], ['spend', t('支出')], ['units', t('研究单元')], ['people', t('成员')]];
-export const topicTabs = (r: Pick<Project, 'kind'>): [TopicTab, string][] => r.kind === 'public' ? TOPIC_TAB_NAMES.slice(0, 3) : TOPIC_TAB_NAMES;
+export const topicTabs = (r: Pick<Project, 'kind' | 'layer'> & { hosts_units?: boolean }): [TopicTab, string][] => !hostsUnits(r) ? TOPIC_TAB_NAMES.slice(0, 3) : TOPIC_TAB_NAMES;
 // 打开的是研究单元时，换到研究单元主页最接近的一栏
 const UNIT_TAB: Record<TopicTab, UnitTab | undefined> = { overview: undefined, budget: 'resource', spend: 'resource', units: undefined, people: 'roster' };
 // 本人负责（或副手）的课题：#/topic/mine/… 和成员打开 #/budget、#/plan、#/review 时用。财务岗、中心负责人的 mine 对所有课题都为真，只算本人是负责人的
@@ -70,7 +71,7 @@ export function TopicPage({ me, id: idArg, tab: tabArg, start }: { me: Me; id: s
   const r = found;
   if (!r) return <><div className="top"><h2>{t('课题')}</h2></div><Empty>{t('课题不存在或无权查看。')}<a href="#/research">{t('返回研究目录')}</a></Empty></>;
   const un = typeText(r);   // 本页是课题还是中心公共开支
-  const isPublic = r.kind === 'public';
+  const isPublic = r.kind === 'public', hosts = hostsUnits(r);
   const tabs = topicTabs(r);
   const cur: TopicTab = tabs.some(([k]) => k === tab) ? tab : 'overview';
   const renameAct = (): Act => ({ title: t('修改名称：{name}', { name: r.name }), submitLabel: t('保存'),
@@ -142,7 +143,7 @@ export function TopicPage({ me, id: idArg, tab: tabArg, start }: { me: Me; id: s
   const cqLeft = cq ? num(cq.total) - num(cq.exchanged) : 0;
   const coinUnits = kids.filter((k) => k.active && !data.tags.some((tv) => tv.id === k.id && tv.proposed));
   const myX = data.cxs.filter((x) => x.topic_id === r.id || x.unit_id === r.id).sort((a, b) => b.at.localeCompare(a.at));
-  const canX = (l: LineExec) => r.mine && run && !!y && y.stage !== 'closed' && (!cq || y.year === qFY(cq.q_start)) && coinCats.has(l.category_id) && num(l.fixed) - num(l.used) > 0 && coinUnits.length > 0;
+  const canX = (l: LineExec) => r.mine && !isPublic && run && !!y && y.stage !== 'closed' && (!cq || y.year === qFY(cq.q_start)) && coinCats.has(l.category_id) && num(l.fixed) - num(l.used) > 0 && coinUnits.length > 0;
   const xAct = (l: LineExec): Act => ({ title: t('兑换名义币：{purpose}', { purpose: l.purpose }), submitLabel: t('兑换'),
     hint: !cq ? t('本季度的兑换总额和比例尚未公布，请等财务岗公布。')
       : t('本季度是 {0}，兑的是 {1} 年度预算。1 元预算兑 {2} 名义币，全中心还可兑 {3}，兑满即止。这一行还可兑 {4}。兑得的名义币记入所选研究单元的账上，由研究单元负责人换 API 额度或 GPU 卡时；只能单向兑换，不能兑回预算。', { 0: qLabel(cq.q_start), 1: qFY(cq.q_start), 2: num(cq.rate), 3: money(cqLeft), 4: money(num(l.fixed) - num(l.used)) }),
@@ -181,7 +182,7 @@ export function TopicPage({ me, id: idArg, tab: tabArg, start }: { me: Me; id: s
     <section className="card" id="sec-overview">
       <h3>{t('概况')} <span className="h3sub">{y ? t('{year} 年度 · {0}', { year, 0: STAGE_TEXT[y.stage] }) : t('暂无已启动的年度预算')}</span></h3>
       <div className="tiles">
-        <Tile k={t('负责人')} v={r.owner_name ?? '—'} f={isPublic ? t('公共课题 · 只有预算和支出') : t('直属成员 {0} 人 · 连同研究单元 {1} 人', { 0: r.direct_members, 1: r.members })} />
+        <Tile k={t('负责人')} v={r.owner_name ?? '—'} f={!hosts ? t('公共课题 · 只有预算和支出') : t('直属成员 {0} 人 · 连同研究单元 {1} 人', { 0: r.direct_members, 1: r.members })} />
         <Tile k={t('档次')} v={tierText} f={y ? t('{year} 年度', { year }) : ''} tone={pick?.rejected ? 'bad' : ''} />
         <Tile k={t('上限')} v={cap ? money(cap.amount) : isPublic ? t('不设上限') : '—'} f={cap ? t('上限内剩余可排 {0}', { 0: money(num(cap.amount) - num(cap.used)) }) : capped(r) ? t('评定后档次金额即上限') : ''} />
         <Tile k={t('已承诺')} v={run ? money(pendingAmt) : '—'} f={run ? t('已批准、尚未入账') : t('下达后开始执行')} />
@@ -198,7 +199,7 @@ export function TopicPage({ me, id: idArg, tab: tabArg, start }: { me: Me; id: s
       { nm: t('学校入账'), ds: t('以学校明细账的入账为准'), v: run ? money(all.actual) : '—', f: run ? t('{length} 笔 · 执行率 {0}', { length: rq('posted').length, 0: pct(all.actual, all.budget) }) : '' },
       { nm: t('年度决算'), ds: t('年末未使用的不结转'), v: y.stage === 'closed' ? t('已决算') : t('未决算'), f: run ? t('未使用 {0}', { 0: money(all.budget - all.used) }) : '' },
     ]} />}
-    {!isPublic && <section className="card" id="sec-progress">
+    {hosts && <section className="card" id="sec-progress">
       <h3>{t('研究单元本期进度')} <span className="h3sub">{runits[0] ? t('本期 {0} 起', { 0: day(runits[0].period_start) }) : ''}</span></h3>
       {live.length === 0 ? <Empty>{t('本课题下还没有进行中的研究单元。')}</Empty> : <div className="tiles">
         <Tile k={t('进行中')} v={t('{n} 个', { n: live.length })} f={runits.length > live.length ? t('另有 {n} 个申请中或已结束', { n: runits.length - live.length }) : ''} />
