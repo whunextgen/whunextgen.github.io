@@ -71,7 +71,7 @@ for (const view of ['snapshot', 'query', 'biweekly_status', 'biweekly_report', '
 ok(tl.body.result.tools.some((t: any) => t.name === 'research_units'), '工具清单里有研究目录');
 const rd = await tool(ro, 'research_units');
 ok(!rd.isError && rd.data.count === 1 && rd.data.units[0].code === 'X-00-01' && rd.data.units[0].topic_code === 'X-00' && rd.data.units[0].unit_status === 'active'
-  && rd.data.units[0].snapshot_in === false && rd.data.units[0].biweekly_in === false && rd.data.units[0].mine === false && rd.data.units[0].recruiting === true, '研究目录：默认列申请中和进行中的', rd.text?.slice(0, 300));
+  && rd.data.units[0].snapshot_in === false && !('biweekly_in' in rd.data.units[0]) && !('stall' in rd.data.units[0]) && rd.data.units[0].mine === false && rd.data.units[0].recruiting === true, '研究目录：默认列申请中和进行中的', rd.text?.slice(0, 300));
 ok(Object.keys(rd.data.units[0]).every((k) => !/budget|amount|fixed|used|money|cap/.test(k)), '研究目录不带预算数字', Object.keys(rd.data.units[0] ?? {}).join(','));
 ok((await tool(ro, 'research_units', { status: 'ended' })).data.count === 0, '已结束的研究单元旁人看不到');
 ok((await tool(dw, 'research_units', { status: 'ended' })).data.units?.[0]?.code === 'X-00-02', '已结束的中心负责人看得到');

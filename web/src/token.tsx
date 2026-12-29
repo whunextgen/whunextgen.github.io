@@ -64,10 +64,10 @@ export function TokenMine({ me }: { me: Me }) {
 export function UnitToken({ me, unit }: { me: Me; unit: Project }) {
   const { data, error, reload } = useViews<{ tp: { key: string; value: unknown }[]; pools: UnitPool[]; shares: UnitShare[]; outs: Outcome[]; grants: { id: string; project_id: string; hours: string; coins: string; bought_by_name: string | null; bought_at: string }[];
     ucoin: { id: string; kind: 'invest' | 'compute' | 'budget' | 'api' | 'expire'; amount: string; user_name: string | null; note: string | null; created_at: string }[]; ubal: { project_id: string; balance: string; hours: string; can_buy: boolean; api_quota: string; api_unit: string | null }[]; cm: { balance: string; price: string | null; real?: string; real_frozen?: string }[];
-    aq: ApiQuarter[]; ukey: UnitApiKey[]; kacc: UnitKeyAccess[]; uprog: { project_id: string; stall: 'active' | 'stalled' | 'terminate' }[]; achs: { id: string; title: string; venue: string | null; status: string }[] }>({ tp: ['token_param'], achs: ['achievement', { project_id: unit.id }],
+    aq: ApiQuarter[]; ukey: UnitApiKey[]; kacc: UnitKeyAccess[]; achs: { id: string; title: string; venue: string | null; status: string }[] }>({ tp: ['token_param'], achs: ['achievement', { project_id: unit.id }],
     pools: ['unit_pool'], shares: ['unit_share'], outs: ['outcome'], grants: ['compute_grant', { project_id: unit.id }],
     ucoin: ['unit_coin', { project_id: unit.id }], ubal: ['unit_coin_balance', { project_id: unit.id }], cm: ['coin_mine'],
-    aq: ['api_quarter'], ukey: ['unit_api_key', { project_id: unit.id }], kacc: ['unit_key_access', { project_id: unit.id }], uprog: ['unit_progress', { project_id: unit.id }],
+    aq: ['api_quarter'], ukey: ['unit_api_key', { project_id: unit.id }], kacc: ['unit_key_access', { project_id: unit.id }],
   }, unit.id);
   const [act, setAct] = useState<Act | null>(null);
   const [showKey, setShowKey] = useState(false);

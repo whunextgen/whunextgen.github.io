@@ -1,4 +1,4 @@
-// 联动修补第二轮 l 线（0480）：Aldine 只用已有接口。每天读绑定项目：提交计入停滞判断、批注指派和 @ 进待办并随解决关掉、
+// 联动修补第二轮 l 线（0480）：Aldine 只用已有接口。每天读绑定项目：提交计入本期次数、批注指派和 @ 进待办并随解决关掉、
 // 项目读不到连续几次即解除绑定并告诉负责人；编译额度用完告诉资源岗（一天一次）；归档、转所有者、作废 MCP 令牌进待办，点已办关掉。只用虚构数据
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -45,18 +45,16 @@ eq((await sys("select aldine_watch_save($1,'demowatch1',$2::jsonb,null) r", [U, 
 eq((await sys('select * from aldine_watch_list()')).length, 0, '读过的当天不再读');
 eq((await sys("select aldine_watch_save($1,'otherproj',$2::jsonb,null) r", [U, '[]']))[0].r.skipped, true, '绑定已变的不记');
 
-// ---------- 二、停滞：0621 前一期里有提交的算有动静；0621 起提交只是三项之一 ----------
+// ---------- 二、提交计入那一期的次数；停滞已取消（0783） ----------
 const V = (await one("insert into project(code,name,owner_id,layer,parent_id,active,proposed,kind,checked_at,created_at,aldine_project_id) values('DEMO-W-02','DEMO-W-02',$1,'paper',$2,true,false,'project','2026-08-01','2026-08-01','demowatch2') returning id", [P, topic])).id;
 await q("update path_param set value = '\"2026-08-01\"' where key = 'daily_from'").catch(() => null);
 await q("select set_config('app.today','2027-01-20',false)");
-const stall0 = (await one('select unit_stall($1) s', [V])).s;
 const cur = (await one("select token_period(app_today())::text d")).d;
 const prev = new Date(Date.parse(cur + 'T00:00:00Z') - 13 * 86400e3).toISOString().slice(0, 10);
 const sysOn = async (d, sql, p = []) => { await q("select set_config('app.uid','',false), set_config('app.today',$1,false)", [d]); await db.exec('set role app_api'); try { return await q(sql, p); } finally { await db.exec('reset role'); } };
 await sysOn('2027-01-20', "select aldine_watch_save($1,'demowatch2',$2::jsonb,null)", [V, JSON.stringify([{ hash: H('c'), date: `${prev}T04:00:00Z`, author: '虚构负责人' }])]);
 await q("select set_config('app.today','2027-01-20',false)");
-const stall1 = (await one('select unit_stall($1) s', [V])).s;
-ok(stall0 !== 'active' && stall1 === stall0, `0621 起只有提交不能免停滞：还要双周表、专题会讨论（${stall0} → ${stall1}；三项推进见 unit-progress.test.mjs）`);
+eq([(await one('select commits from unit_period_parts($1, token_period($2::date))', [V, prev])).commits, (await one('select unit_stall($1) s', [V])).s], [1, 'active'], '记到提交那一期；研究单元不再判停滞');
 await q("select set_config('app.today',$1,false)", [today]);
 
 // ---------- 三、批注：指派、@ 进待办；正则写的质疑批注不算；解决或改派关掉 ----------

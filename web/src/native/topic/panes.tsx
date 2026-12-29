@@ -18,14 +18,13 @@ import { pctText } from '../../finparam';
 import { qLabel } from '../../token';
 import { REQ, day, money, num, pct } from '../../ui';
 import { UNIT_STATUS, unitHref } from '../../unitBasics';
-import type { UnitProgress } from '../../unitProgress';
+import { unitCommits, unitFacts, unitLast, type UnitProgress } from '../../unitProgress';
 import { ActRow, Mini } from '../dir';
 import { Group, Note } from '../group';
-import { Loading, ProgressRing } from '../kit';
+import { Loading } from '../kit';
 import { useTopicRest } from '../finance/warm';
 import { Blank, Btn, MenuButton, PaneHead, SectionHead, Stats } from '../split';
 import { DataTable } from '../table';
-import { progressOf } from './parts';
 
 // 旧组件里的宽表：手机上改成一行一块，每格左边写列名、右边写值；电脑上八列以上的改成一行一块、每块四格
 const STACK = `[data-stack]:not(:has(section,details,.card)){display:none}@media (min-width:768px){[data-stack] [data-legacy] th,[data-stack] [data-legacy] td{white-space:normal;padding-left:5px;padding-right:5px;min-width:0}[data-stack] [data-legacy] .scroll table{min-width:0}[data-stack] [data-legacy] td button{white-space:nowrap}
@@ -200,17 +199,16 @@ export function SpendPane({ reqs, projects }: { reqs: Req[]; projects: Project[]
 }
 
 // ---------- 研究单元 ----------
-// 本期推进取 unit_progress：只有单元的负责人、名单里的人、所属课题的负责人和中心负责人读得到（0626）；读不到的只写本期双周表登没登
-export function UnitsPane({ rows, prog, stalled, stageOf }: { rows: ResearchUnit[]; prog: Map<string, UnitProgress>; stalled: Set<string>; stageOf: (u: ResearchUnit) => string | null }) {
-  const pg = (u: ResearchUnit) => { const p = u.unit_status === 'active' ? prog.get(u.id) : undefined; return p ? progressOf(p) : null; };
-  const now = (u: ResearchUnit) => { const x = pg(u); return u.unit_status !== 'active' ? '—' : x ? `${x.done} / ${x.n}` : u.biweekly_in ? t('双周表已登') : t('双周表未登'); };
-  const state = (u: ResearchUnit) => stageOf(u) ?? (stalled.has(u.id) ? t('停滞') : UNIT_STATUS[u.unit_status]);
+// 本期的提交和汇报取 unit_progress：只有单元的负责人、名单里的人、所属课题的负责人和中心负责人读得到（0626）；读不到的写「—」
+export function UnitsPane({ rows, prog, stageOf }: { rows: ResearchUnit[]; prog: Map<string, UnitProgress>; stageOf: (u: ResearchUnit) => string | null }) {
+  const pg = (u: ResearchUnit) => (u.unit_status === 'active' ? prog.get(u.id) : undefined);
+  const state = (u: ResearchUnit) => stageOf(u) ?? UNIT_STATUS[u.unit_status];
   return <div id="sec-units"><PaneHead title={t('研究单元')} sub={rows[0] ? t('本期 {0} 起', { 0: day(rows[0].period_start) }) : undefined} actions={<Btn href="#/research">{t('研究目录')}</Btn>} />
     {rows.length === 0 ? <Blank>{t('本课题下还没有研究单元。')}</Blank>
       : <DataTable label={t('研究单元')} rows={rows} id={(u) => u.id} href={(u) => unitHref(u.id)} cols={[
         { key: 'n', label: t('研究单元'), main: true, cell: (u) => <>{u.name}<span className="block text-small text-muted-foreground">{milestone(u)}</span></>, sort: (u) => u.name }, { key: 'o', label: t('负责人'), cell: (u) => u.owner_name ?? '—', sort: (u) => u.owner_name },
-        { key: 'p', label: t('本期推进'), cell: (u) => { const x = pg(u); return x ? <span className="inline-flex items-center gap-2"><ProgressRing value={x.n ? x.done / x.n : 0} size={20} stroke={3} label={t('{0}：本期推进 {1} 项做了 {2} 项', { 0: u.name, 1: x.n, 2: x.done })} />{now(u)}</span> : now(u); }, sort: (u) => { const x = pg(u); return x ? x.done / Math.max(1, x.n) : null; } },
+        { key: 'p', label: t('本期提交和汇报'), cell: (u) => { const x = pg(u); return x ? <>{unitCommits(x)}{unitLast(x) && <span className="block text-small text-muted-foreground">{unitLast(x)}</span>}</> : '—'; }, sort: (u) => pg(u)?.commits ?? null },
         { key: 's', label: t('状态'), cell: (u) => <span className="text-foreground">{state(u)}</span>, sort: state }]}
-        phone={(u) => ({ title: u.name, sub: [u.owner_name, u.unit_status === 'active' && t('本期 {0}', { 0: now(u) }), milestone(u)].filter(Boolean).join(' · '), value: state(u) })} />}
+        phone={(u) => ({ title: u.name, sub: [u.owner_name, pg(u) && unitFacts(pg(u)!), milestone(u)].filter(Boolean).join(' · '), value: state(u) })} />}
   </div>;
 }

@@ -41,12 +41,12 @@ export function NativeTopic({ me, id: idArg, tab: tabArg, start }: { me: Me; id:
   const director = can(me, 'budget.approve'), staff = can(me, 'read.finance');
   const ratio = useShiftRatio(), mobile = useIsMobile();
   const { data, error, reload } = useViews<{ projects: Project[]; years: BudgetYear[]; lines: BudgetLine[]; exec: LineExec[]; cats: BudgetCategory[]; shifts: BudgetShift[];
-    members: ProjectMember[]; eff: TopicMemberEffective[]; people: PeoplePick[]; persons: PersonPick[]; shares: UnitShare[]; ustatus: { project_id: string; status: 'active' | 'stalled' | 'terminate' }[]; caps: ProjectCap[]; capreqs: CapRequest[]; assets: ProjectAsset[]; pallocs: ProjectAllocation[]; tags: ProjectTag[]; ue: TopicUnitExec[]; budgets: ProjectBudget[]; reqs: Req[]; resreqs: ResourceRequest[]; uapps: UnitApply[]; cqs: CoinQuarter[]; cxs: BudgetCoinExchange[];
+    members: ProjectMember[]; eff: TopicMemberEffective[]; people: PeoplePick[]; persons: PersonPick[]; shares: UnitShare[]; caps: ProjectCap[]; capreqs: CapRequest[]; assets: ProjectAsset[]; pallocs: ProjectAllocation[]; tags: ProjectTag[]; ue: TopicUnitExec[]; budgets: ProjectBudget[]; reqs: Req[]; resreqs: ResourceRequest[]; uapps: UnitApply[]; cqs: CoinQuarter[]; cxs: BudgetCoinExchange[];
     runits: ResearchUnit[]; uprog: UnitProgress[]; picks: TierPick[]; tiers: BudgetTier[]; mods: ModuleTopic[]; allocs: BudgetAlloc[]; adjusts: LineAdjust[] }>({
     reqs: ['request'], resreqs: ['resource_request'], uapps: ['unit_apply'], cqs: ['coin_quarter'], cxs: ['budget_coin_exchange'],
     tags: ['project_tag'], ue: ['topic_unit_exec'], budgets: ['project_budget'],
     projects: ['project'], years: ['budget_year'], lines: ['budget_line'], exec: ['line_exec'], cats: ['budget_category'], shifts: ['budget_shift'],
-    members: ['project_member'], eff: ['topic_member_effective'], people: ['people_pick'], persons: ['person_pick'], shares: ['unit_share'], ustatus: ['unit_status'], caps: ['project_cap'], capreqs: ['cap_request'], assets: ['topic_asset'], pallocs: ['project_allocation'],
+    members: ['project_member'], eff: ['topic_member_effective'], people: ['people_pick'], persons: ['person_pick'], shares: ['unit_share'], caps: ['project_cap'], capreqs: ['cap_request'], assets: ['topic_asset'], pallocs: ['project_allocation'],
     runits: ['research_unit'], uprog: ['unit_progress'], picks: ['tier_pick'], tiers: ['budget_tier'], mods: ['module_topic'], allocs: ['budget_alloc'], adjusts: ['line_adjust'],
   });
   const [act, setAct] = useState<Act | null>(null);
@@ -145,11 +145,7 @@ export function NativeTopic({ me, id: idArg, tab: tabArg, start }: { me: Me; id:
     : isPublic ? t('不评档次') : y.stage === 'declare' ? t('尚未申请') : '—';
   // 研究单元：本期进度、最近里程碑（取研究目录同一张视图，不带预算数字）
   const runits = data.runits.filter((u) => u.topic_id === r.id);
-  const live = runits.filter((u) => u.unit_status === 'active');
   const progMap = new Map(data.uprog.map((p) => [p.project_id, p]));
-  // 停滞与研究单元页、0637 同一口径：看 unit_progress.stall，读不到（无权看推进）时看 unit_status
-  const stalled = live.filter((u) => (progMap.get(u.id)?.stall ?? data.ustatus.find((x) => x.project_id === u.id)?.status ?? 'active') !== 'active');
-  const stalledIds = new Set(stalled.map((u) => u.id));
   const order = { active: 0, applying: 1, ended: 2 } as Record<string, number>;
 
   const waiting = new Set(data.tags.filter((tv) => tv.proposed).map((tv) => tv.id));
@@ -189,7 +185,7 @@ export function NativeTopic({ me, id: idArg, tab: tabArg, start }: { me: Me; id:
   const side: Record<TopicTab, Pick<DirItem, 'sub' | 'value'>> = {
     overview: { sub: r.owner_name ?? undefined }, budget: { sub: y ? t('{year} 年度 · {0}', { year, 0: STAGE_TEXT[y.stage] }) : undefined, value: run && all.budget > 0 ? pct(all.used, all.budget) : undefined },
     spend: { sub: t('在途 {0} 笔', { 0: mineReqs.filter((x) => ['pending', 'committed', 'at_school', 'returned'].includes(x.status)).length }) },
-    units: { sub: stalled.length ? t('{0} 个停滞', { 0: stalled.length }) : undefined, value: runits.length }, people: { value: r.members },
+    units: { value: runits.length }, people: { value: r.members },
   };
   return <>
     <DirPage title={r.name} name={r.name} home={topicHref(r.id)} status={[r.code, un, chips].filter(Boolean).join(' · ')} value={tabArg !== 'overview' && tabs.some(([k]) => k === tabArg) ? tabArg : null} first="overview"
@@ -198,7 +194,7 @@ export function NativeTopic({ me, id: idArg, tab: tabArg, start }: { me: Me; id:
       primary={tabArg === 'people' ? undefined : tabArg === 'units' ? r.active && !proposed && <Main onClick={() => navigate('#/research/apply/new')}>{t('申请研究单元')}</Main> : inside && r.active && tabArg !== 'budget' && <Main onClick={() => navigate('#/requests/new')}>{t('提交支出申请')}</Main>}
       deps={[tabArg, r.id, r.active, proposed, inside]}>
       {(k) => k === 'budget' ? <BudgetPane {...{ me, r, y, years, run, staff, director, isPublic, data, kids, cap, capreqs, rows, draft, own, shifts, shiftNet, canShift, shiftAct, ratio, coinCats, cq, cqLeft, canX, xAct, myX, setAct, reload }} goYear={(n) => navigate(topicHref(r.id, 'budget', n))} />
-        : k === 'spend' ? <SpendPane reqs={mineReqs} projects={data.projects} /> : k === 'units' ? <UnitsPane rows={sorted} prog={progMap} stalled={stalledIds} stageOf={stageOf} />
+        : k === 'spend' ? <SpendPane reqs={mineReqs} projects={data.projects} /> : k === 'units' ? <UnitsPane rows={sorted} prog={progMap} stageOf={stageOf} />
         : k === 'people' ? <><PaneHead title={t('成员')} />{mobile ? <Stack>{peopleTab}</Stack> : peopleTab}</> : <div id="sec-overview"><PaneHead title={t('概况')} actions={acts} />{fund}{rest}</div>}
     </DirPage>
     <ActHost act={act} onClose={() => setAct(null)} onDone={reload} />

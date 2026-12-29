@@ -4,7 +4,7 @@
 // 手机先是目录（上面放本期阶段稿），点一行进入一页，左上返回。看内容都不弹层，只有填写和确认才弹，一次一个。
 // 数据、权限、接口调用与改版前相同。旧地址照旧能打开：now、history、biweekly → 稿子，outcome、badges → 投稿和成果，roster → 成员。
 import { useCallback, useEffect, useRef, useState, type ComponentProps, type MutableRefObject } from 'react';
-import { useViews, rpc, type ApiGrant, type BiweeklyReport, type BiweeklyStatus, type Achievement, type Me, type Milestone, type Project, type ProjectAllocation, type ProjectAsset, type ProjectMember, type Req, type ResourceRequest, type Submission, type UnitExec, type UnitNameIssue } from '../../api';
+import { useViews, rpc, type ApiGrant, type BiweeklyReport, type Achievement, type Me, type Milestone, type Project, type ProjectAllocation, type ProjectAsset, type ProjectMember, type Req, type ResearchUnit, type ResourceRequest, type Submission, type UnitExec, type UnitNameIssue } from '../../api';
 import { UnitNameBanner, UnitNameHint } from '../../unitName';
 import { day, num, today } from '../../ui';
 import { UNIT_STATUS, unitHref, type UnitTab } from '../../unitBasics';
@@ -12,14 +12,13 @@ import { periodOf, type Pitch, type Query, type SnapPdf, type Snapshot } from '.
 import { SnapshotDialog } from '../../aldine';
 import type { UnitProgress } from '../../unitProgress';
 import type { UnitShare } from '../../token';
-import { ReportForm, aldineLinkOf } from '../../pages/Biweekly';
 import { researchHref, topicHref } from '../../nav';
 import { go as navTo } from '../../bridge';
 import { LOCALE, t } from '../../i18n';
 import { useToolbar } from '../../app/Toolbar';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { Legacy } from '@/components/legacy';
-import { Empty, FormSheet, Loading } from '../kit';
+import { Empty, Loading } from '../kit';
 import { onPost } from '../../lens';
 import { ActHost, Primary } from '../list';
 import { PageScope, SplitView, type PageInfo, type PaneItem } from '../split';
@@ -28,7 +27,7 @@ import { CurrentDraft, DraftPane, type DraftData, type ReviewNote } from './Draf
 import { OutcomePane } from './OutcomePane';
 import { ResourcePane, type ComputeGrant } from './ResourcePane';
 import { MembersPane } from './MembersPane';
-import { BasicsPane, type Act, type Stall } from './parts';
+import { BasicsPane, type Act } from './parts';
 
 type Pane = 'history' | 'outcome' | 'resource' | 'roster' | 'basics';
 // 地址里的一项落到目录的哪一项；now（不带一项的地址）在电脑上是稿子，在手机上停在目录
@@ -36,15 +35,15 @@ const FROM: Record<string, Pane> = { now: 'history', history: 'history', biweekl
 
 type Views = {
   units: Project[]; members: ProjectMember[]; shares: UnitShare[]; snaps: Snapshot[]; pitches: Pitch[]; queries: Query[]; notes: ReviewNote[]; spdf: SnapPdf[];
-  bw: BiweeklyStatus[]; reps: BiweeklyReport[];
-  uprog: UnitProgress[]; ustatus: { project_id: string; status: Stall }[]; names: UnitNameIssue[]; th: { id: string }[]; subs: Submission[]; achs: Achievement[]; ms: Milestone[]; ubal: { balance: string }[];
+  reps: BiweeklyReport[];
+  uprog: UnitProgress[]; names: UnitNameIssue[]; th: { id: string }[]; subs: Submission[]; achs: Achievement[]; ms: Milestone[]; ubal: { balance: string }[];
 };
 export function NativeUnitPage({ me, id, tab, item }: { me: Me; id: string; tab: string; item?: string }) {
   const f = { project_id: id };
   const { data, error, reload: reloadPage } = useViews<Views>({
     units: ['project', { id }], members: ['project_member', f], shares: ['unit_share', f], snaps: ['snapshot', f], pitches: ['snapshot_pitch', f], queries: ['query', f], notes: ['review_note', f], spdf: ['snapshot_pdf'],
-    bw: ['biweekly_status', f], reps: ['biweekly_report', f],
-    uprog: ['unit_progress', f], ustatus: ['unit_status', f], names: ['unit_name_check', { unit_id: id }], th: ['thesis_unit', { id }], subs: ['submission', f], achs: ['achievement', f], ms: ['milestone', f], ubal: ['unit_coin_balance', f],
+    reps: ['biweekly_report', f],
+    uprog: ['unit_progress', f], names: ['unit_name_check', { unit_id: id }], th: ['thesis_unit', { id }], subs: ['submission', f], achs: ['achievement', f], ms: ['milestone', f], ubal: ['unit_coin_balance', f],
   }, id);
   // 「资源」一栏的数据点开才取；办完事两边一起重取
   const resReload = useRef<(() => void) | null>(null);
@@ -52,9 +51,7 @@ export function NativeUnitPage({ me, id, tab, item }: { me: Me; id: string; tab:
   const mobile = useIsMobile();
   const [act, setAct] = useState<Act | null>(null);
   const [snapFor, setSnapFor] = useState<{ s?: Snapshot } | null>(null);
-  const [report, setReport] = useState(tab === 'biweekly');
   const [page, setPage] = useState<PageInfo | null>(null);
-  useEffect(() => { if (tab === 'biweekly') setReport(true); }, [tab]);
   useEffect(() => { window.scrollTo(0, 0); }, [tab, item]);
 
   const r = data?.units[0], per = periodOf(today());
@@ -62,14 +59,14 @@ export function NativeUnitPage({ me, id, tab, item }: { me: Me; id: string; tab:
   // 资源只给本单元的人、所挂课题的负责人和有岗位的人看；其他人来看研究单元，目录里没有这一项
   const lead = !!r && (r.owner_id === me.id || r.mine), seesRes = onRoster || lead || onPost(me);
   const snaps = data ? [...data.snaps].sort((a, b) => b.seq - a.seq) : [], cur = snaps.find((x) => day(x.period_start) === per && !x.title);
-  const prog = data?.uprog[0], stall: Stall = live ? prog?.stall ?? data?.ustatus[0]?.status ?? 'active' : 'active';
+  const prog = data?.uprog[0];
   const at: Pane = FROM[tab] === 'resource' && !seesRes ? 'history' : FROM[tab] ?? 'history', atDir = mobile && tab === 'now';
   // 标题、返回：电脑上标题一直是单元名；手机进入一项后写那一项的名字，左上返回上一层
   const inner = mobile && !atDir ? page : null;
-  const status = !r ? undefined : inner ? r.name : <>{r.parent_id && <><a className="hover:underline" href={topicHref(r.parent_id)}>{r.parent_name}</a>{' · '}</>}{r.owner_name ?? '—'} · {r.unit_status ? UNIT_STATUS[r.unit_status] : ''}{stall !== 'active' && ` · ${t('已停滞')}`}</>;
+  const status = !r ? undefined : inner ? r.name : <>{r.parent_id && <><a className="hover:underline" href={topicHref(r.parent_id)}>{r.parent_name}</a>{' · '}</>}{r.owner_name ?? '—'} · {r.unit_status ? UNIT_STATUS[r.unit_status] : ''}</>;
   const back = !r ? undefined : !mobile || atDir ? { label: t('研究目录'), href: researchHref('dir') } : inner?.back ?? { label: r.name, href: unitHref(r.id) };
   useToolbar({ status, title: inner?.title ?? r?.name, back, primary: canSubmit && !cur && (atDir || at === 'history') ? <Primary onClick={() => setSnapFor({})}>{t('交阶段稿')}</Primary> : undefined },
-    [r?.id, r?.name, r?.owner_name, r?.unit_status, stall, canSubmit, !!cur, atDir, at, mobile, inner?.title, back?.href]);
+    [r?.id, r?.name, r?.owner_name, r?.unit_status, canSubmit, !!cur, atDir, at, mobile, inner?.title, back?.href]);
 
   if (!data) return <Loading error={error} />;
   if (!r) return <div className="py-6"><Empty>{t('研究单元不存在或无权查看。')}<a className="ml-2 text-brand hover:underline" href="#/research">{t('返回研究目录')}</a></Empty></div>;
@@ -86,8 +83,8 @@ export function NativeUnitPage({ me, id, tab, item }: { me: Me; id: string; tab:
   ];
 
   const canEditCur = !!cur?.can_edit && !data.pitches.some((x) => x.snapshot_id === cur.id && x.status === 'closed');
-  const bw = data.bw[0], reps = [...data.reps].sort((a, b) => b.period_start.localeCompare(a.period_start));
-  const draft: DraftData = { r, me, live, onRoster, snaps, cur, canEditCur, pitches: data.pitches, bw, prog, stall, onSnap: (s) => setSnapFor({ s }), onReport: () => setReport(true), reload };
+  const reps = [...data.reps].sort((a, b) => b.period_start.localeCompare(a.period_start));
+  const draft: DraftData = { r, me, live, onRoster, snaps, cur, canEditCur, pitches: data.pitches, prog, onSnap: (s) => setSnapFor({ s }), reload };
   const roster = (): [string, string][] => {
     const m = members.filter((x) => x.user_id).map((x): [string, string] => [x.user_id!, x.user_name]);
     return r.owner_id && !m.some(([uid]) => uid === r.owner_id) ? [[r.owner_id, r.owner_name ?? t('负责人')], ...m] : m;
@@ -101,10 +98,6 @@ export function NativeUnitPage({ me, id, tab, item }: { me: Me; id: string; tab:
     extra: (v) => <UnitNameHint name={v.name ?? ''} thesis={thesis} /> } : undefined;
   const issue = data.names.find((x) => x.unit_id === r.id && x.owner_id === me.id), banner = issue && <UnitNameBanner problems={issue.problems} due={issue.due} />;
 
-  // 双周表：登记日、本人能登时才有登记表；不能登的打开旧链接只到「稿子」
-  const fill = report && !!bw?.can_fill && !!bw.open;
-  const closeReport = () => { setReport(false); if (tab === 'biweekly') navTo(href('history'), true); };
-
   return (
     <PageScope value={setPage}>
       <SplitView items={items} value={atDir ? null : at} label={t('研究单元的目录')} top={<>{banner}<div className="[&>section>div:first-child]:mt-0"><CurrentDraft {...draft} /></div></>}>
@@ -115,9 +108,6 @@ export function NativeUnitPage({ me, id, tab, item }: { me: Me; id: string; tab:
         {at === 'basics' && <BasicsPane unit={r} me={me} onChange={reload} setAct={setAct} rename={rename} banner={banner} />}
       </SplitView>
       {snapFor && <Legacy><SnapshotDialog unit={r} cur={snapFor.s} uploaded={uploaded(snapFor.s)} history={snaps} roster={roster()} me={me} period={per} onClose={() => setSnapFor(null)} onDone={reload} /></Legacy>}
-      {fill && <FormSheet open onClose={closeReport} title={t('双周表')} description={t('只在每期第一天登记，当天 24:00 截止，不补登。')} detent="full" wide>
-        <Legacy><ReportForm key={`${r.id}-${day(bw.period_start)}`} unit={bw} period={day(bw.period_start)} cur={reps.find((x) => day(x.period_start) === day(bw.period_start))} last={reps.find((x) => day(x.period_start) < day(bw.period_start))}
-          link={aldineLinkOf(data.snaps, data.spdf, data.members, bw, day(bw.period_start), me.id, r.aldine_main)} onSaved={() => { reload(); closeReport(); }} /></Legacy></FormSheet>}
       <ActHost act={act} onClose={() => setAct(null)} onDone={reload} />
     </PageScope>
   );
@@ -133,12 +123,12 @@ function UnitResource({ reloadRef, ...p }: Omit<ComponentProps<typeof ResourcePa
   return <ResourcePane {...p} cgrants={data.cgrants} agrants={data.agrants} allocs={data.allocs} assets={data.assets} resreqs={data.resreqs} exec={data.uexec} reqs={p.spends ? data.reqs : []} />;
 }
 
-// /unit/mine[/<一项>]：本人的研究单元。按本人能登记双周表的研究单元（负责人或名单里的人、进行中）：
+// /unit/mine[/<一项>]：本人的研究单元。按本人在做的研究单元（负责人或名单里的人、进行中）：
 // 一个的直接进它的主页（这一项照带）；多个的到研究目录「我参与的」；一个也没有的到研究纵览
 export function NativeUnitMine({ tab }: { me: Me; tab: string }) {
-  const { data, error } = useViews<{ bw: BiweeklyStatus[] }>({ bw: ['biweekly_status'] });
-  const mine = data ? data.bw.filter((s) => s.can_fill) : null;
-  const to = !mine ? null : mine.length === 1 ? unitHref(mine[0].project_id, tab in FROM ? tab as UnitTab | 'biweekly' : undefined)
+  const { data, error } = useViews<{ units: ResearchUnit[] }>({ units: ['research_unit', { mine: 'true' }] });
+  const mine = data ? data.units.filter((u) => u.mine && u.unit_status === 'active') : null;
+  const to = !mine ? null : mine.length === 1 ? unitHref(mine[0].id, tab === 'biweekly' ? 'history' : tab in FROM ? tab as UnitTab : undefined)
     : mine.length > 1 ? researchHref('dir', 'mine') : '#/s-research';
   useEffect(() => { if (to) navTo(to, true); }, [to]);
   return <Loading error={error} />;

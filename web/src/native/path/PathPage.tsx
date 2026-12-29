@@ -23,7 +23,7 @@ interface Log { at: string; title: string; sub: string; href?: string }
 const RANKS: [PathPerson['rank'], string][] = [['director', 'Director'], ['pi', 'PI'], ['rising_star', 'Rising Star'], ['researcher', 'Researcher'], ['assistant', 'Assistant'], ['intern', 'Intern']];
 // 不按期判定的职责，只写明
 const DUTY: Partial<Record<PathPerson['rank'], string>> = {
-  assistant: t('负责一个研究单元，每两周稿子有推进并上研讨会讨论'),
+  assistant: t('负责一个研究单元，每两周稿子有修订并在研讨会上汇报'),
   researcher: t('负责一个课题，带 Intern 和 Assistant'),
   rising_star: t('负责一个课题，带 Intern 和 Assistant；确保名下成果登记、经费按预算使用'),
   pi: t('每学年引入新学生、引入新项目，并带人') };

@@ -24,7 +24,7 @@ export const GroupRow = ({ children, className, ...p }: { children: ReactNode; c
 // 组里没有内容时的一句
 export const GroupNone = ({ children, className }: { children: ReactNode; className?: string }) => <p className={cn('px-3.5 py-3 text-sub text-muted-foreground', className)}>{children}</p>;
 
-// 中性提示条（停滞、只读说明）：灰底，不用红黄
+// 中性提示条（只读说明）：灰底，不用红黄
 export const Note = ({ children, title, className, icon }: { children?: ReactNode; title: ReactNode; className?: string; icon?: ReactNode }) => (
   <div role="note" className={cn('flex gap-3 rounded-xl bg-[var(--zz-fill)] px-3.5 py-3 text-sub', className)}>
     {icon && <span aria-hidden className="mt-0.5 shrink-0 text-muted-foreground">{icon}</span>}

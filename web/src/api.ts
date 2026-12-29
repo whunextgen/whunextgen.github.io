@@ -297,13 +297,11 @@ export interface UnitApply { id: string; code: string; name: string; parent_id: 
   proposed: boolean; veto_until: string | null; member_names: string | null; member_ids: string | null; mine: boolean;
   parent_ok_at: string | null; parent_ok_by_name: string | null; parent_owner_name: string | null; can_ok: boolean;
   thesis: boolean; name_problems: string[]; returns: { at: string | null; by: string | null; note: string | null }[] }   // returns：以前各次退回，现在这一次在 return_note（0778）
-// 双周表：每个研究单元每两周一份。missed 为从上一期往前连续未登记的期数，大于 0 即超过两周未登记
+// 历次双周表（只读；双周表已取消，0783）
 export type BwStage = 'idea' | 'abstract' | 'first_figure' | 'results_table' | 'full_draft' | 'submitted';
 export interface BiweeklyReport { id: string; project_id: string; unit_code: string; unit_name: string; topic_id: string | null; topic_code: string | null; topic_name: string | null; leader_name: string | null;
   period_start: string; period_end: string; stage: BwStage; question: string; done: string; changed_judgment: string; issues: string | null; division: string; next_plan: string;
   submitted_by_name: string | null; submitted_at: string; updated_by_name: string | null; updated_at: string }
-export interface BiweeklyStatus { project_id: string; unit_code: string; unit_name: string; topic_id: string | null; topic_code: string | null; topic_name: string | null; leader_id: string | null; leader_name: string | null;
-  period_start: string; period_end: string; filled: boolean; prev_filled: boolean; prev_open: boolean; last_period: string | null; last_stage: BwStage | null; missed: number; can_fill: boolean; open: boolean; register_day: string }
 export interface FundProject { id: string; name: string; source: 'school' | 'national' | 'provincial' | 'enterprise' | 'other' | null; fund_kind: 'vertical' | 'fiscal' | 'horizontal' | null;
   owner_id: string | null; owner_name: string | null; quota: string | null; period_start: string | null; period_end: string | null; template_id: string; template_name: string;
   end_rule: 'recall' | 'carry'; note: string | null; status: 'active' | 'closed'; granted: string; recalled: string; cards: number;
@@ -447,9 +445,9 @@ export interface Project { id: string; code: string; name: string; kind: 'projec
   target_due: string | null;
   hosts_units: boolean }   // 公共课题可以挂研究单元（0776）；普通课题不看这一列
 export type UnitStatus = 'applying' | 'active' | 'ended';
-// 研究目录（0301 api.research_unit）：一行一个研究单元，不带预算数字。本期双周表、连续未登记只算进行中的；最近里程碑目前是最近一轮投稿
+// 研究目录（0301 api.research_unit）：一行一个研究单元，不带预算数字。视图里的双周表、停滞三列已停用，恒为固定值，这里不列；最近里程碑目前是最近一轮投稿
 export interface ResearchUnit { id: string; code: string; name: string; topic_id: string | null; topic_code: string | null; topic_name: string | null; owner_id: string | null; owner_name: string | null;
-  unit_status: UnitStatus; recruiting: boolean; aldine_main: string | null; period_start: string; snapshot_id: string | null; snapshot_in: boolean; biweekly_in: boolean; biweekly_missed: number | null; stall?: 'active' | 'stalled' | 'terminate';
+  unit_status: UnitStatus; recruiting: boolean; aldine_main: string | null; period_start: string; snapshot_id: string | null; snapshot_in: boolean;
   milestone_venue: string | null; milestone_cycle: string | null; milestone_status: string | null; milestone_relation: string | null; mine: boolean;
   milestone_kind: MilestoneKind | null; milestone_on: string | null }
 // 里程碑与成果（0303）：研究单元迭代时间线上的点；成果由录用、发表生成，一篇一条

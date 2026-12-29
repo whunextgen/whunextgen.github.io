@@ -112,14 +112,12 @@ export function NativeDecide({ me, arg }: { me: Me; arg: string }) {
   const form = (a: ListAct) => setAct({ a });
   const specialActs = (): MenuAct[] => {
   if (!data) return [];
-  const opt = (layer: string) => data.st.filter((x) => x.layer === layer).sort((a, b) => a.code.localeCompare(b.code)).map((x): [string, string] => [x.id, `${x.code} ${x.name}`]);
+  const topics = data.st.filter((x) => x.layer === 'big').sort((a, b) => a.code.localeCompare(b.code)).map((x): [string, string] => [x.id, `${x.code} ${x.name}`]);
   const reason = { name: 'r', label: t('理由（在全员群通报）'), type: 'area' as const };
   return [
     { label: t('特批课题档次'), onClick: () => form({ title: t('特批课题档次'), submitLabel: t('特批'), hint: t('直接定当年档次，占该档次的名额；年度预算已下达的，同时下达课题当年额度。'),
-      fields: [{ name: 'p', label: t('课题'), options: opt('big') }, { name: 't', label: t('档次'), options: [...data.tiers].sort((a, b) => b.year - a.year || Number(a.amount) - Number(b.amount)).map((x): [string, string] => [x.id, t('{year} 年度 {name}，{0} 元，{slots} 个名额', { year: x.year, name: x.name, 0: Number(x.amount).toLocaleString('zh-CN'), slots: x.slots })]) }, reason],
-      run: (v) => rpc('special_tier', { project: v.p, year: data.tiers.find((x) => x.id === v.t)?.year, tier: v.t, reason: v.r }) }) },
-    { label: t('特批双周表登记'), onClick: () => form({ title: t('特批双周表登记'), submitLabel: t('特批'), hint: t('准许该研究单元在本期登记日之外登记本期的双周表，并从本期起计登记。'),
-      fields: [{ name: 'p', label: t('研究单元'), options: opt('paper') }, reason], run: (v) => rpc('special_biweekly', { unit: v.p, reason: v.r }) }) }];
+      fields: [{ name: 'p', label: t('课题'), options: topics }, { name: 't', label: t('档次'), options: [...data.tiers].sort((a, b) => b.year - a.year || Number(a.amount) - Number(b.amount)).map((x): [string, string] => [x.id, t('{year} 年度 {name}，{0} 元，{slots} 个名额', { year: x.year, name: x.name, 0: Number(x.amount).toLocaleString('zh-CN'), slots: x.slots })]) }, reason],
+      run: (v) => rpc('special_tier', { project: v.p, year: data.tiers.find((x) => x.id === v.t)?.year, tier: v.t, reason: v.r }) }) }];
   };
   // 办完跳到下一件、从首页直接打开的：选中的一行滚到列表中间（只滚列表，不动整页）
   useEffect(() => {

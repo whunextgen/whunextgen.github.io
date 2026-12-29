@@ -1,20 +1,14 @@
-// 课题页（改版 12-16）用到的几块：页头的经费概况、下属研究单元列表（每行状态和本期推进小环）、里程碑时间线。
-// 课题管钱和里程碑，研究单元管迭代。金额一律中性色；朱红只给进度（执行条、推进小环）和选中。
-// 数据都取已有的视图：line_exec / budget_line（经费）、research_unit、unit_progress、unit_status（单元）、milestone（里程碑）。
+// 课题页（改版 12-16）用到的几块：页头的经费概况、里程碑时间线。
+// 课题管钱和里程碑，研究单元管迭代。金额一律中性色；朱红只给进度（执行条）和选中。
+// 数据都取已有的视图：line_exec / budget_line（经费）、milestone（里程碑）。
 import { useState, type ReactNode } from 'react';
-import { ChevronRight } from 'lucide-react';
 import { cn } from 'cn';
-import { useViews, type Milestone, type ResearchUnit } from '../../api';
+import { useViews, type Milestone } from '../../api';
 import { day, money } from '../../ui';
-import { UNIT_STATUS, unitHref } from '../../unitBasics';
+import { unitHref } from '../../unitBasics';
 import { kindText } from '../../milestones';
-import { milestone as lastMilestone } from '../../pages/Research';
-import type { UnitProgress } from '../../unitProgress';
-import { go as navigate } from '../../bridge';
 import { t } from '../../i18n';
-import { useIsMobile } from '@/hooks/use-mobile';
 import { Button } from '@/components/ui/button';
-import { ProgressRing, SwipeRow } from '../kit';
 import { Group, GroupNone, GroupRow } from '../group';
 
 const path = (href: string) => href.replace(/^#/, '');
@@ -51,51 +45,6 @@ export function FundSummary({ year, run, budget, used, actual, cap, empty }: { y
           </div>
         </div>
       ) : empty ? <p className="mt-2 text-small text-muted-foreground">{empty}</p> : null}
-    </Group>
-  );
-}
-
-// ---------- 下属研究单元：每行状态和本期推进小环；手机上左滑出「里程碑」「打开」 ----------
-// 本期推进取 unit_progress：只有单元的负责人、名单里的人、所属课题的负责人和中心负责人读得到（0626）；读不到的那一行不画环，只写本期双周表登没登（research_unit）
-export function progressOf(p: UnitProgress) {
-  const counted = [p.biweekly, p.bound ? p.commits > 0 : false, ...(p.seminars === 0 ? [] : [p.discussed])];
-  return { done: counted.filter(Boolean).length, n: counted.length };
-}
-export function TopicUnitList({ rows, prog, stalled, extra, empty }: {
-  rows: ResearchUnit[]; prog: Map<string, UnitProgress>; stalled: Set<string>; extra?: (u: ResearchUnit) => ReactNode; empty: ReactNode;
-}) {
-  const mobile = useIsMobile();
-  if (rows.length === 0) return <Group><GroupNone>{empty}</GroupNone></Group>;
-  return (
-    <Group>
-      {rows.map((u) => {
-        const p = prog.get(u.id), live = u.unit_status === 'active';
-        const pg = p ? progressOf(p) : null;
-        const ring = !live ? <span aria-hidden className="size-7 shrink-0" />
-          : pg ? <ProgressRing value={pg.n ? pg.done / pg.n : 0} size={28} stroke={3} label={t('{0}：本期推进 {1} 项做了 {2} 项', { 0: u.name, 1: pg.n, 2: pg.done })} />
-          : <span title={t('本期推进只有单元名单里的人、课题负责人和中心负责人看得到')} className="flex size-7 shrink-0 items-center justify-center rounded-full border-[1.5px] border-dashed border-[var(--zz-label-3)] text-[10px] text-muted-foreground">—</span>;
-        const sub = [u.owner_name ?? '—', live ? (pg ? t('本期 {0}/{1}', { 0: pg.done, 1: pg.n }) : u.biweekly_in ? t('本期双周表已登') : t('本期双周表未登')) : '', lastMilestone(u)].filter(Boolean).join(' · ');
-        const body = (
-          <a href={path(unitHref(u.id))} data-unit={u.id} className={cn('flex min-h-14 items-center gap-3 px-3.5 py-2.5 hover:bg-[var(--zz-fill)]/60', u.unit_status === 'ended' && 'opacity-60')}>
-            {ring}
-            <span className="min-w-0 flex-1">
-              <span className="flex items-baseline gap-2"><span className="shrink-0 font-mono text-small text-muted-foreground">{u.code}</span><b className="truncate font-medium">{u.name}</b></span>
-              <span className="block truncate text-small text-muted-foreground">{sub}</span>
-            </span>
-            <span className="flex shrink-0 items-center gap-1.5">
-              {extra?.(u)}
-              {live && stalled.has(u.id) && <span className="rounded-full bg-[var(--zz-fill)] px-2 py-0.5 text-small">{t('停滞')}</span>}
-              <span className="text-small text-muted-foreground">{UNIT_STATUS[u.unit_status]}</span>
-              <ChevronRight aria-hidden className="size-4 text-[var(--zz-label-3)]" />
-            </span>
-          </a>
-        );
-        return (
-          <div key={u.id} className="border-b border-[var(--zz-sep)] last:border-b-0">
-            {mobile ? <SwipeRow actions={[{ label: t('里程碑'), onClick: () => navigate(unitHref(u.id, 'outcome')) }, { label: t('打开'), primary: true, onClick: () => navigate(unitHref(u.id)) }]}>{body}</SwipeRow> : body}
-          </div>
-        );
-      })}
     </Group>
   );
 }

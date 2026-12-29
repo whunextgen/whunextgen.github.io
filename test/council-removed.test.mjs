@@ -79,8 +79,8 @@ await quiet(() => q("insert into council_member(user_id,added_by,add_reason) val
 const cnt = async () => (await one('select (select count(*) from feishu_outbox)::int o, (select count(*) from object_event)::int e, (select count(*) from motion)::int m'));
 const c0 = await cnt(), votes0 = await q('select * from motion_vote order by motion_id, user_id');
 const hist = "select id,seq,title,body,yes,no,abstain,proposer_id,status,note from motion where id = any($1) order by seq", hist0 = await q(hist, [[mOldPass, mOldFail]]);
-const last = files.find((f) => f.startsWith('0774'));   // 课题负责人同意取消，第二节核对完再跑
-for (const f of files.slice(at)) if (f !== last) await db.exec(readFileSync('supabase/migrations/' + f, 'utf8'));
+const later = files.findIndex((f) => f.startsWith('0774'));   // 课题负责人同意取消（0774）及以后的，第二节核对完再跑
+for (const f of files.slice(at, later)) await db.exec(readFileSync('supabase/migrations/' + f, 'utf8'));
 await q("select set_config('app.today',$1,false)", [TODAY]);
 
 // ---------- 二、转办：不丢、不自动通过、不发消息 ----------
@@ -108,7 +108,9 @@ eq((await todo(D)).map((x) => x.obj_id).sort(), o0.filter((x) => x.ready).map((x
 ok((await todo(D)).every((x) => ['director_decide', 'director_talk'].includes(x.kind) && x.link === '#/decide/' + x.obj_id), '待办点开到那一项');
 for (const u of [SEC, OWN, RS, RA]) eq(await todo(u), [], '别人没有表决、附议、评定、核对的待办');
 
-await db.exec(readFileSync('supabase/migrations/' + last, 'utf8'));
+for (const f of files.slice(later)) await db.exec(readFileSync('supabase/migrations/' + f, 'utf8'));
+eq((await one('select status from center_decision where id=$1', [mEnd])).status, 'withdrawn', '因停滞转来、还没决定的终止撤下（0783）');
+await q("insert into center_decision(kind,ref_id,ref_code,title) values('project_end',$1,'end','虚构：终止研究单元')", [U4]);
 
 // ---------- 三、每一类：同意、退回、权限 ----------
 const decide = (id, yes, note = null, u = D) => as(u, 'select decide_center($1,$2,$3)', [id, yes, note]);
@@ -154,9 +156,9 @@ await both('project_end', U4, true); eq((await P(U4)).active, false, '研究单�
 await no(/由负责人申请/, RI, "select propose_project_end($1,'end','虚构')", [U3]);
 await as(RS, "select propose_project_end($1,'end','虚构理由')", [U3]); await both('project_end', U3, false, '虚构：再给一期'); eq((await P(U3)).active, true, '退回不停用');
 const U7 = await proj('XT5-01', '虚构下属单元', { parent: T5 }); await as(OWN, "select propose_project_end($1,'close','虚构理由')", [T5]); await both('project_end', T5, true); eq([(await P(T5)).active, (await P(U7)).active], [false, false], '课题结项，下属研究单元一并停用');
-await q("select stall_motions($1,'stalled')", [U3]); eq((await cur('project_end', U3)).status, 'returned', '停滞本身不生成待决定事项');
-await q("select stall_motions($1,'terminate')", [U3]); const dStall = await cur('project_end', U3); ok(dStall.status === 'open' && await inTodo(dStall.id), '应予终止的送中心负责人');
-await q("select center_close('project_end',$1,null,'withdrawn','研究单元已恢复','stall')", [U3]);
+await as(null, 'select unit_stall_tick()'); eq((await cur('project_end', U3)).status, 'returned', '每天的检查不生成待决定事项（0783）');
+await q("insert into center_decision(kind,ref_id,ref_code,title) values('project_end',$1,'end','虚构：终止研究单元')", [U3]); const dEnd = await cur('project_end', U3); ok(dEnd.status === 'open' && await inTodo(dEnd.id), '终止由中心负责人决定，进待办');
+await q("select center_close('project_end',$1,null,'withdrawn','虚构：撤下','end')", [U3]);
 // 名额内推荐
 await both('admission', AD1, true); eq((await one('select status from candidate_join where id=$1', [AD1])).status, 'admitted', '同意即接收'); ok(await one("select 1 from person where name='虚构候选人甲'"), '建档');
 const ad = async (name) => (await as(RS, "select submit_admission($1,'phd',null,null,'虚构推荐理由',null) id", [name]))[0].id;

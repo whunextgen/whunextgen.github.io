@@ -1,5 +1,5 @@
-// n 线（0500–0502）：私信卡片上办确认、审批、表决、签署；双周表飞书任务回读；「已替换」到期清理。飞书都用假的
-import { noticeCard, CARD_ACTS, biweeklyTaskCheck, driveReplacedCleanup, type Run } from '../src/index.ts';
+// n 线（0500–0502）：私信卡片上办确认、审批、表决、签署；「已替换」到期清理。飞书都用假的
+import { noticeCard, CARD_ACTS, driveReplacedCleanup, type Run } from '../src/index.ts';
 let bad = 0, n = 0; const ok = (c: unknown, name: string, extra = '') => { n++; if (!c) { bad++; console.log('FAIL', name, extra); } };
 const O = 'https://example.test', ID = '00000000-0000-0000-0000-0000000000a1';
 const main = (b: any, tok?: string) => (noticeCard(b, O, undefined, { red: 'img_r', white: 'img_w' }, tok).card.body.elements as any[])[1].columns[0].elements as any[];
@@ -30,21 +30,7 @@ const btnRow = (els: any[]) => els.find((x) => x.tag === 'column_set' && x.colum
   ok(noticeCard(b3, O).view.btn.url.includes(`/research/apply/${ID}`), '研究单元申请照旧直达那一笔');
   ok(Object.keys(CARD_ACTS).sort().join(',') === 'req_approve,req_confirm,term_sign,unit_consent', '四类与数据库一致'); }
 
-// 二、双周表飞书任务回读
-{ const calls: [string, unknown[]][] = [];
-  const list = [{ project_id: 'p1', period_start: '2026-12-07', task_guid: 'guid-done-0001' }, { project_id: 'p2', period_start: '2026-12-07', task_guid: 'guid-open-0002' },
-    { project_id: 'p3', period_start: '2026-12-07', task_guid: 'guid-fail-0003' }, { project_id: 'p4', period_start: '2026-12-07', task_guid: '../bad' }];
-  const run: Run = async (uid, text, params) => { calls.push([text, params]); ok(uid === null, '以定时任务身份'); return /check_list/.test(text) ? list : []; };
-  const asked: string[] = [];
-  const get = async (g: string) => { asked.push(g); return g.startsWith('guid-done') ? { code: 0, data: { task: { completed_at: '1765330000000', status: 'done' } } }
-    : g.startsWith('guid-open') ? { code: 0, data: { task: { completed_at: '0', status: 'todo' } } } : { code: 1470403, msg: 'no permission' }; };
-  const ticked = await biweeklyTaskCheck(run, get);
-  ok(ticked === 1, '只有勾了完成的那条算', String(ticked));
-  ok(asked.join(',') === 'guid-done-0001,guid-open-0002,guid-fail-0003', '编号不像编号的不读', asked.join(','));
-  const marks = calls.filter(([t]) => /biweekly_task_checked/.test(t)).map(([, p]) => p.join('|'));
-  ok(marks.join(';') === 'p1|2026-12-07|true;p2|2026-12-07|false;p3|2026-12-07|false', '读到的记完成与否，读不到的按没完成记一次', marks.join(';')); }
-
-// 三、「已替换」到期清理
+// 二、「已替换」到期清理
 { const calls: [string, unknown[]][] = [], api: string[] = [];
   const pages: Record<string, any> = {
     '': { code: 0, data: { files: [{ token: 'fileAAAA0001', type: 'file' }, { token: 'fldBBBB0002', type: 'folder' }], has_more: true, next_page_token: 'pg2' } },

@@ -48,12 +48,12 @@ export function TopicPage({ me, id: idArg, tab: tabArg, start }: { me: Me; id: s
   const director = can(me, 'budget.approve'), staff = can(me, 'read.finance');
   const ratio = useShiftRatio();
   const { data, error, reload } = useViews<{ projects: Project[]; years: BudgetYear[]; lines: BudgetLine[]; exec: LineExec[]; cats: BudgetCategory[]; shifts: BudgetShift[];
-    members: ProjectMember[]; people: PeoplePick[]; persons: PersonPick[]; shares: UnitShare[]; ustatus: { project_id: string; status: 'active' | 'stalled' | 'terminate' }[]; caps: ProjectCap[]; capreqs: CapRequest[]; assets: ProjectAsset[]; pallocs: ProjectAllocation[]; tags: ProjectTag[]; ue: TopicUnitExec[]; budgets: ProjectBudget[]; reqs: Req[]; resreqs: ResourceRequest[]; uapps: UnitApply[]; cqs: CoinQuarter[]; cxs: BudgetCoinExchange[];
+    members: ProjectMember[]; people: PeoplePick[]; persons: PersonPick[]; shares: UnitShare[]; caps: ProjectCap[]; capreqs: CapRequest[]; assets: ProjectAsset[]; pallocs: ProjectAllocation[]; tags: ProjectTag[]; ue: TopicUnitExec[]; budgets: ProjectBudget[]; reqs: Req[]; resreqs: ResourceRequest[]; uapps: UnitApply[]; cqs: CoinQuarter[]; cxs: BudgetCoinExchange[];
     runits: ResearchUnit[]; picks: TierPick[]; tiers: BudgetTier[]; mods: ModuleTopic[]; allocs: BudgetAlloc[]; adjusts: LineAdjust[] }>({
     reqs: ['request'], resreqs: ['resource_request'], uapps: ['unit_apply'], cqs: ['coin_quarter'], cxs: ['budget_coin_exchange'],
     tags: ['project_tag'], ue: ['topic_unit_exec'], budgets: ['project_budget'],
     projects: ['project'], years: ['budget_year'], lines: ['budget_line'], exec: ['line_exec'], cats: ['budget_category'], shifts: ['budget_shift'],
-    members: ['project_member'], people: ['people_pick'], persons: ['person_pick'], shares: ['unit_share'], ustatus: ['unit_status'], caps: ['project_cap'], capreqs: ['cap_request'], assets: ['topic_asset'], pallocs: ['project_allocation'],
+    members: ['project_member'], people: ['people_pick'], persons: ['person_pick'], shares: ['unit_share'], caps: ['project_cap'], capreqs: ['cap_request'], assets: ['topic_asset'], pallocs: ['project_allocation'],
     runits: ['research_unit'], picks: ['tier_pick'], tiers: ['budget_tier'], mods: ['module_topic'], allocs: ['budget_alloc'], adjusts: ['line_adjust'],
   });
   const [act, setAct] = useState<Act | null>(null);
@@ -159,7 +159,6 @@ export function TopicPage({ me, id: idArg, tab: tabArg, start }: { me: Me; id: s
   // 研究单元：本期进度、最近里程碑（取研究目录同一张视图，不带预算数字）
   const runits = data.runits.filter((u) => u.topic_id === r.id);
   const live = runits.filter((u) => u.unit_status === 'active');
-  const stalled = live.filter((u) => (u.stall ?? 'active') !== 'active' || data.ustatus.some((x) => x.project_id === u.id && x.status !== 'active'));
   const recent = runits.filter((u) => u.milestone_kind).sort((a, b) => (b.milestone_on ?? '').localeCompare(a.milestone_on ?? '')).slice(0, 5);
 
   const yearTabs = (k: TopicTab) => years.length > 1 && <div className="tabs" style={{ marginBottom: 12 }}>{years.map((n) => <a key={n.year} className="btn sm" aria-current={n.year === year ? 'page' : undefined} href={topicHref(r.id, k, n.year)}>{n.year}</a>)}</div>;
@@ -204,8 +203,6 @@ export function TopicPage({ me, id: idArg, tab: tabArg, start }: { me: Me; id: s
       {live.length === 0 ? <Empty>{t('本课题下还没有进行中的研究单元。')}</Empty> : <div className="tiles">
         <Tile k={t('进行中')} v={t('{n} 个', { n: live.length })} f={runits.length > live.length ? t('另有 {n} 个申请中或已结束', { n: runits.length - live.length }) : ''} />
         <Tile k={t('阶段稿已交')} v={`${live.filter((u) => u.snapshot_in).length} / ${live.length}`} f={t('本期')} />
-        <Tile k={t('双周表已登')} v={`${live.filter((u) => u.biweekly_in).length} / ${live.length}`} f={t('本期')} />
-        <Tile k={t('停滞')} v={t('{n} 个', { n: stalled.length })} f={stalled.map((u) => u.name).join(t('、'))} tone={stalled.length ? 'bad' : ''} />
       </div>}
       <h4>{t('最近里程碑')}</h4>
       {recent.length === 0 ? <Empty>{t('本课题的研究单元还没有里程碑。')}</Empty>
@@ -410,9 +407,9 @@ export function TopicPage({ me, id: idArg, tab: tabArg, start }: { me: Me; id: s
   const unitsTab = (
     <section className="card" id="sec-units">
       <h3>{t('研究单元')} <span className="h3sub">{t('{n} 个', { n: runits.length })}{runits[0] ? t(' · 本期 {0} 起', { 0: day(runits[0].period_start) }) : ''}</span></h3>
-      <p className="hint">{t('研究单元挂在课题下面，管迭代：阶段稿、双周表、投稿。点名称进研究单元主页。研究单元不单独编预算，钱从本课题的预算行出，在「预算」一栏按研究单元分列。')}</p>
+      <p className="hint">{t('研究单元挂在课题下面，管迭代：阶段稿、投稿。点名称进研究单元主页。研究单元不单独编预算，钱从本课题的预算行出，在「预算」一栏按研究单元分列。')}</p>
       {runits.length === 0 ? <Empty>{t('本课题下还没有研究单元。')}</Empty> : <div className="scroll"><table>
-        <thead><tr><th>{t('编号')}</th><th>{t('研究单元 · 负责人')}</th><th>{t('状态')}</th><th>{t('本期阶段稿')}</th><th>{t('本期双周表')}</th><th>{t('最近里程碑')}</th></tr></thead>
+        <thead><tr><th>{t('编号')}</th><th>{t('研究单元 · 负责人')}</th><th>{t('状态')}</th><th>{t('本期阶段稿')}</th><th>{t('最近里程碑')}</th></tr></thead>
         <tbody>{[...runits].sort((a, b) => ({ active: 0, applying: 1, ended: 2 }[a.unit_status] - { active: 0, applying: 1, ended: 2 }[b.unit_status]) || a.code.localeCompare(b.code)).map((u) => (
           <tr key={u.id} style={u.unit_status === 'ended' ? { opacity: .6 } : undefined}>
             <td className="mono">{u.code}</td>
@@ -420,8 +417,6 @@ export function TopicPage({ me, id: idArg, tab: tabArg, start }: { me: Me; id: s
               {waiting.has(u.id) && (() => { const ua = data.uapps.find((x) => x.id === u.id); const [lb, tone] = ua ? unitStage(ua) : [t('待立项'), 'warn'] as const; return <> <Badge tone={tone}><a href={`#/research/apply/${u.id}`}>{lb}</a></Badge></>; })()}</td>
             <td><UnitStatusBadge s={u.unit_status} /></td>
             <td>{u.unit_status !== 'active' ? '—' : u.snapshot_in ? <a href={`#/snapshot/${u.snapshot_id}`}><Badge tone="ok">{t('已交')}</Badge></a> : <span className="sub2" style={{ marginLeft: 0 }}>{t('未交')}</span>}</td>
-            <td>{u.unit_status !== 'active' ? '—' : u.biweekly_in ? <Badge tone="ok">{t('已登')}</Badge> : <span className="sub2" style={{ marginLeft: 0 }}>{t('未登')}</span>}
-              {stalled.some((x) => x.id === u.id) && <> <Badge tone="bad">{t('停滞')}</Badge></>}</td>
             <td className="wrap">{milestone(u) || '—'}</td></tr>))}</tbody>
       </table></div>}
       <div className="actions" style={{ justifyContent: 'flex-start' }}>
