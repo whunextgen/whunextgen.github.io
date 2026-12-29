@@ -1,4 +1,4 @@
-// 每日卡片（0262）：总开关默认关；9 点以后每人每天一张；停用、没有飞书账号、关掉的不发；中心负责人预览；内容各部分。只用虚构人员
+// 每日卡片（0262）：中心负责人预览，内容各部分；0781 起不再发出。只用虚构人员
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
@@ -50,40 +50,9 @@ assert.ok(ca.sections.find((s) => s.title === '48 小时内截止').items.includ
 const cd = (await call(D, 'select preview_daily_card($1) p', [D]))[0].p.card;
 assert.ok(!cd.sections.some((s) => s.title === '当日三项')); n++;
 
-// 定时任务：总开关默认关，一条不发
-assert.equal((await q("select value #>> '{}' v from path_param where key='daily_card'"))[0].v, 'off'); n++;
+// 0781 起不再发每日卡片，9:00 那一条改成 info 级通知的合并（test/notice-level.test.mjs）。本人不收的设置照旧
 NOW = '2026-12-05T09:05:00+08:00';
 assert.equal((await call(null, 'select daily_card_tick() k'))[0].k, 0); n++;
-await raises(/中心负责人/, () => call(A, 'select set_daily_card_running(true)'));
-await call(D, 'select set_daily_card_running(true)');
-// 9 点以前不发
-NOW = '2026-12-05T08:59:00+08:00';
-assert.equal((await call(null, 'select daily_card_tick() k'))[0].k, 0); n++;
-// 乙关掉了；停用的、没有飞书账号的不发
 await call(B, 'select set_daily_card(false)');
 assert.equal((await call(B, 'select "on" from api.daily_card_pref'))[0].on, false); n++;
-NOW = '2026-12-05T09:05:00+08:00';
-assert.equal((await call(null, 'select daily_card_tick() k'))[0].k, 2); n++;              // 主任、甲
-const sent = await q("select o.target, o.user_id, o.payload from feishu_outbox o join daily_card_sent d on d.outbox_id = o.id order by o.id");
-assert.deepEqual(sent.map((x) => x.user_id).sort(), [D, A].sort()); n++;
-assert.ok(sent.every((x) => /^ou_demouser/.test(x.target) && x.payload.card.title === '今日 · 12月5日（周六）' && /^每日：今日/.test(x.payload.text))); n++;
-// 同一天不重发；乙打开后当天补发一张
-assert.equal((await call(null, 'select daily_card_tick() k'))[0].k, 0); n++;
-await call(B, 'select set_daily_card(true)');
-assert.equal((await call(null, 'select daily_card_tick() k'))[0].k, 1); n++;
-// 第二天照常；总开关关上即不发
-NOW = '2026-12-06T09:00:00+08:00';
-await call(D, 'select set_daily_card_running(false)');
-assert.equal((await call(null, 'select daily_card_tick() k'))[0].k, 0); n++;
-await call(D, 'select set_daily_card_running(true)');
-assert.equal((await call(null, 'select daily_card_tick() k'))[0].k, 3); n++;
-// 0639：中午 12 点以后不补发当天的；每轮最多 daily_card_batch 人，下一轮接着做
-NOW = '2026-12-07T12:05:00+08:00';
-assert.equal((await call(null, 'select daily_card_tick() k'))[0].k, 0); n++;
-await q("delete from path_param where key = 'daily_card_batch'");
-await q("insert into path_param(key, value) values ('daily_card_batch', '2'::jsonb)");
-NOW = '2026-12-07T09:10:00+08:00';
-assert.equal((await call(null, 'select daily_card_tick() k'))[0].k, 2); n++;
-assert.equal((await call(null, 'select daily_card_tick() k'))[0].k, 1); n++;
-assert.equal((await call(null, 'select daily_card_tick() k'))[0].k, 0); n++;
 console.log(`daily-card: ${n} assertions passed`);

@@ -32,8 +32,8 @@ export function NativePaper({ me, route }: { me: Me; route: string }) {
     reload();
   }).catch(notify.err);
   const register = (from?: Achievement): ListAct => ({ title: t('登记新论文'), submitLabel: t('登记'),
-    hint: from ? t('挂在成果：{0}「{1}」。填 Hugging Face 论文页或 arXiv 链接，正则查到论文页后发「支持」卡片到中心全员群。', { 0: from.code, 1: from.title })
-      : t('填 Hugging Face 论文页（huggingface.co/papers/<arXiv 编号>）或 arXiv 链接。正则查到论文页后发「支持」卡片到中心全员群；还没有论文页的会私信你。'),
+    hint: from ? t('挂在成果：{0}「{1}」。填 Hugging Face 论文页或 arXiv 链接，正则查到论文页后在「论文支持」页开放支持。', { 0: from.code, 1: from.title })
+      : t('填 Hugging Face 论文页（huggingface.co/papers/<arXiv 编号>）或 arXiv 链接。正则查到论文页后在「论文支持」页开放支持；还没有论文页的会私信你。'),
     fields: [{ name: 'url', label: t('论文页或 arXiv 链接'), value: from?.link && /arxiv\.org|huggingface\.co/.test(from.link) ? from.link : '' },
       { name: 'brief', label: t('一句话摘要（可不填，不填取论文摘要第一句）'), type: 'area', required: false },
       ...(director ? [{ name: 'amount', label: t('每人支持记多少名义币（留空用默认 {0}）', { 0: num(cfg?.amount ?? 2) }), type: 'number', required: false } as Field,

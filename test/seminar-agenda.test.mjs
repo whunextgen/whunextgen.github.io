@@ -56,7 +56,7 @@ assert.equal((await fresh()).length, 0); n++;
 NOW = '2026-12-03T18:00:00+08:00'; await tick(); await tick();
 rows = await fresh();
 const agenda = rows.filter((r) => r.payload.ref?.kind === 'agenda');
-assert.deepEqual(agenda.map((r) => r.target).sort(), ['group', 'oc_democogchatxx'].sort()); n++;
+assert.deepEqual(agenda.map((r) => r.target).sort(), ['oc_democogchatxx']); n++;
 const card = agenda[0].payload.card;
 assert.equal(card.title, '认知基础主题研讨会 · 议程'); n++;
 assert.deepEqual(card.list, { title: '议程', items: ['1. 虚构单元一（10 分钟）'] }); n++;
@@ -115,6 +115,6 @@ NOW = '2026-12-10T17:00:00+08:00'; await tick();
 assert.equal((await fresh()).filter((r) => r.user_id && !/^会议未开：/.test(r.payload.text)).length, 0); n++;   // 前面没开的那一场另有「会议未开」私信（0381）
 NOW = '2026-12-10T18:00:00+08:00'; await tick();
 rows = await fresh();
-assert.equal(rows.filter((r) => r.user_id).length, 0); assert.equal(rows.filter((r) => r.payload.ref?.kind === 'agenda').length, 2); n++;
+assert.equal(rows.filter((r) => r.user_id).length, 0); assert.equal(rows.filter((r) => r.payload.ref?.kind === 'agenda').length, 1); n++;
 assert.equal((await q('select host_remind_sent_at, host_remind2_sent_at from meeting_session where id=$1', [S2]))[0].host_remind2_sent_at, null); n++;
 console.log(`seminar-agenda: ${n} assertions passed`);

@@ -65,7 +65,6 @@ await as(D, 'select save_arr_tracked($1,20,$2)', [pPROF, 'P. Demo；Demo Prof'])
 eq(await cap(), { name: '虚构老师', cap: 20, approved: 0, pending: 0, remaining: 20 }, '名额');
 
 // ---------- 二、登记的必填和权限 ----------
-const q0 = await outbox();
 await bad('别人不能替负责人登记', /由研究单元的负责人申请/, M, { unit: U1 });
 await bad('有没有署名必答', /请注明作者里有没有 虚构老师/, O, { unit: U1, tracked: null });
 await bad('说有、名单里没有', /作者名单里却没有/, O, { unit: U1, authors: [{ person_id: pO }] });
@@ -93,7 +92,11 @@ await reg(O, { id: r1, track: 'Machine Learning' });
 d = await dec(r1); eq(d.status, 'open', '改好再送一次');
 await as(D, 'select decide_center($1,true,null)', [d.id]);
 eq([(await row(r1)).status, (await dec(r1)).status, (await cap()).approved], ['approved', 'approved', 1], '通过');
-eq(await outbox(), q0, '申请和决定都不发通知');
+// 0781：投稿池的情况每天合并一次，只给看得到投稿池的人；申请人只收自己那一篇的结果；都不是要办的
+{ const ms = await q("select user_id, level, src, status, payload->>'text' t from feishu_outbox where payload->>'key' like 'arr%' and level is not null order by id");
+  ok(ms.length > 0 && ms.every((x) => x.level === 'info' && x.src === 'submission' && ['held', 'log'].includes(x.status)), '投稿池按 info');
+  ok(ms.filter((x) => /投稿池/.test(x.t)).every((x) => x.user_id !== O), '看不到投稿池的申请人不收池子的情况');
+  const mine = ms.filter((x) => x.user_id === O && x.status === 'held'); ok(mine.length === 1 && /ARR 投稿申请通过了/.test(mine[0].t), '申请人只留最新的一条结果'); }
 eq((await q("select count(*)::int n from todo_kind where kind like 'arr%'"))[0].n, 1, '不加新的一类待办');
 
 // ---------- 四、担保：一人一轮最多 2 篇 ----------

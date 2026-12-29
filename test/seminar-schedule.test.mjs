@@ -106,7 +106,7 @@ at('2026-11-30T19:55:00+08:00'); await tick();
 assert.equal(texts(await fresh(), /征稿/).length, 0); n++;
 at('2026-11-30T20:00:00+08:00'); await tick(); await tick();
 rows = await fresh();
-assert.deepEqual(texts(rows, /^研讨会征稿：/).map((r) => r.target).sort(), [CHAT, 'group'].sort()); n++;
+assert.deepEqual(texts(rows, /^研讨会征稿：/).map((r) => r.target).sort(), [CHAT]); n++;
 const cfp = texts(rows, /^研讨会征稿：/)[0].payload;
 assert.match(cfp.text, /「认知基础」主题研讨会定于 12月3日（周四）20:00（北京时间）召开，时长 90 分钟。报告截止：12月2日（周三）20:00（北京时间）。主题：虚构主题。/); n++;
 assert.match(cfp.text, /报告申请：点下方「提交报告申请」，选本期阶段稿（还没交的可以当场提交），截止 12月2日（周三）20:00。/); n++;
@@ -119,7 +119,7 @@ at('2026-12-01T19:00:00+08:00'); await tick();
 assert.equal(texts(await fresh(), /征稿提醒/).length, 0); n++;
 at('2026-12-01T20:00:00+08:00'); await tick();
 rows = await fresh();
-assert.deepEqual(texts(rows, /^研讨会征稿提醒：「认知基础」/).map((r) => r.target).sort(), [CHAT, 'group'].sort()); n++;
+assert.deepEqual(texts(rows, /^研讨会征稿提醒：「认知基础」/).map((r) => r.target).sort(), [CHAT]); n++;
 assert.equal(texts(rows, /「医疗」/).length, 0); n++;
 await tick(); await tick();
 assert.equal(texts(await fresh(), /征稿提醒/).length, 0); n++;
@@ -128,7 +128,7 @@ assert.equal(texts(await fresh(), /征稿提醒/).length, 0); n++;
 at('2026-12-01T21:00:00+08:00');
 await edit(O2, S1, '2026-12-03', '20:00', 90, '2026-12-02', '21:00');
 rows = await fresh();
-assert.deepEqual(texts(rows, /^研讨会时间更改：「认知基础」主题研讨会改为 12月3日（周四）20:00（北京时间）召开.*报告截止 12月2日（周三）21:00.*原定 12月3日（周四）20:00 召开、12月2日（周三）20:00 截止/).map((r) => r.target).sort(), [CHAT, 'group'].sort()); n++;
+assert.deepEqual(texts(rows, /^研讨会时间更改：「认知基础」主题研讨会改为 12月3日（周四）20:00（北京时间）召开.*报告截止 12月2日（周三）21:00.*原定 12月3日（周四）20:00 召开、12月2日（周三）20:00 截止/).map((r) => r.target).sort(), [CHAT]); n++;
 at('2026-12-01T21:30:00+08:00'); await tick();
 assert.equal(texts(await fresh(), /征稿提醒/).length, 0); n++;          // 改截止后距截止只剩 24 小时，不再提醒
 
@@ -167,11 +167,11 @@ assert.equal(ev.length, 1); n++;
 assert.equal(ev[0].recorded_by, O1); n++;
 let s1 = (await q('select * from meeting_session where id=$1', [S1]))[0];
 assert.equal(s1.status, 'open'); assert.equal(s1.event_id, ev[0].id); assert.equal(s1.auto_opened, true); n++;
-// 签到通知：研讨会群和大群各一条，附现场页和议程，不含签到码；只发一次
+// 签到通知：研讨会群一条，附现场页和议程，不含签到码；只发一次
 await live(); await live();
 rows = await fresh();
 const sign = texts(rows, /^签到通知：/);
-assert.deepEqual(sign.map((r) => r.target).sort(), [CHAT, 'group'].sort()); n++;
+assert.deepEqual(sign.map((r) => r.target).sort(), [CHAT]); n++;
 assert.equal(sign[0].payload.url, `#/live/${ev[0].id}`); n++;
 assert.match(sign[0].payload.text, /今日议程：\n1\. 虚构研究单元（10 分钟）/); n++;
 assert.ok(!sign.some((r) => r.payload.text.includes(ev[0].code))); n++;
@@ -281,7 +281,7 @@ assert.equal(texts(await fresh(), /更改/).length, 0); n++;
 const moved = [{ id: E5, summary: '认知基础主题研讨会', start: ts('2026-12-13T20:00:00+08:00'), end: ts('2026-12-13T21:30:00+08:00') }, ...lecIds];
 await pull(moved); await pull(moved);
 assert.equal((await q("select to_char(starts_at at time zone 'Asia/Shanghai','HH24:MI') t, minutes from meeting_session where id=$1", [S5]))[0].t, '20:00'); n++;
-assert.equal(texts(await fresh(), /^研讨会时间更改：/).length, 2); n++;
+assert.equal(texts(await fresh(), /^研讨会时间更改：/).length, 1); n++;
 // 正则这边改了、还没写到日历时，读到的旧时间不覆盖
 await edit(O1, S5, '2026-12-13', '19:30', 90, '2026-12-12', '18:00', null);
 await pull(moved);

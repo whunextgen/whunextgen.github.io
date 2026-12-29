@@ -26,7 +26,7 @@ export function FeishuSettings() {
     <>
       <section className="card">
         <h3>{t('飞书群')}</h3>
-        <p className="hint">{t('全员群收系统通知、征稿、讲座预告；协助群收 GitHub 事件。列出的是正则所在的群，每小时更新一次；正则退出的群不再列出，在用的群退出时通知中心负责人。')}</p>
+        <p className="hint">{t('全员群只收置顶通知和宣传；协助群收更新说明和要助理岗一起看的消息。列出的是正则所在的群，每小时更新一次；正则退出的群不再列出，在用的群退出时通知中心负责人。')}</p>
         <table><tbody>{data.chats.map((c) => <tr key={c.which}><td>{c.label}</td>
           <td>{c.chat_id ? <>{c.chat_name ?? c.chat_id}{c.gone && <> <Badge tone="bad">{t('正则已不在群里')}</Badge></>}</> : <span className="sub2">{t('未选，用部署配置')}</span>}</td>
           <td className="r"><button className="ghost sm" onClick={() => setAct({ title: t('选{0}', { 0: c.label }), label: t('保存'), hint: t('要选的群不在列表里的，先在群设置里把正则加进群。'),

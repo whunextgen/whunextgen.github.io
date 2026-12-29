@@ -9,6 +9,7 @@ const set = (v) => q("update path_param set value = $1::jsonb where key = 'notic
 const add = async (lane, age = '0 hours') => (await q("insert into feishu_outbox(target, payload, lane, created_at) values('assist', jsonb_build_object('text','虚构通知'||random()), $1, now() - $2::interval) returning id", [lane, age]))[0].id;
 const take = async () => [...await q('select msg_id from outbox_take(20)'), ...await q("select msg_id from outbox_take_lane('daily',30)")].map((r) => Number(r.msg_id));
 const st = async (id) => (await q('select status from feishu_outbox where id=$1', [id]))[0].status;
+await q("select set_config('fp.level','system:urgent',false)");   // 0781：没标级别的只留记录；这里测总开关
 await take();
 await set('true');
 const a = await add('normal'), b = await add('daily'), old = await add('normal', '25 hours');

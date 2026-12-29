@@ -1,0 +1,169 @@
+// 通知分级别（0781、0782）：四级各自什么时候发；info 合并、只合一次、晚到的挪到明天；大群两处拦截；群里不发要办的、不写个人的事；
+// 办理按钮只认收件人；投稿池只给看得到的人；总开关；上线以前积压的不补发；没标级别的只留记录；每一处通知都标了级别。只用虚构数据
+import { PGlite } from '@electric-sql/pglite';
+import { readFileSync, readdirSync } from 'node:fs';
+import assert from 'node:assert/strict';
+let n = 0;
+const eq = (a, b, what = '对不上') => { assert.deepEqual(a, b, what); n++; }, ok = (v, what) => { assert.ok(v, what); n++; };
+const db = new PGlite(), files = readdirSync('supabase/migrations').sort(), sqlOf = (f) => readFileSync('supabase/migrations/' + f, 'utf8');
+const q = async (sql, p = []) => (await db.query(sql, p)).rows, one = async (sql, p = []) => (await q(sql, p))[0];
+for (const f of files.filter((x) => x < '0781')) await db.exec(sqlOf(f));
+const D = (await one("insert into app_user(name,role,feishu_open_id) values('虚构主任','director','ou_demolevel0001') returning id")).id;
+let k = 1;
+const user = async (name, oid = `ou_demolevel${String(++k).padStart(4, '0')}`) => (await one('insert into app_user(name,feishu_open_id) values($1,$2) returning id', [name, oid])).id;
+const A = await user('虚构甲'), B = await user('虚构乙'), N = await user('虚构无飞书', null);
+
+// ---------- 一、上线：暂停期间积压的不补发；可以重跑 ----------
+await q("update path_param set value = 'true'::jsonb where key = 'notice_paused'");
+await q("insert into feishu_outbox(target,payload,user_id) values('ou_demolevel0002','{\"text\":\"虚构旧消息\"}',$1),('group','{\"text\":\"虚构旧群消息\"}',null)", [A]);
+const fresh = files.filter((x) => x >= '0781');
+for (const f of [...fresh, '0781_notice_level.sql', '0782_notice_callers.sql', '0781_notice_level.sql', '0782_notice_callers.sql']) await db.exec(sqlOf(f));
+eq((await q("select status from feishu_outbox where payload->>'text' like '虚构旧%'")).map((x) => x.status), ['log', 'log'], '积压的转成只留记录');
+await q("update path_param set value = 'false'::jsonb where key = 'notice_paused'");
+const at = (t) => q("select set_config('app.now',$1,false), set_config('app.today',$2,false)", [t, t.slice(0, 10)]);
+const take = async () => [...await q('select * from outbox_take(50)'), ...await q("select * from outbox_take_lane('daily',50)")];
+eq(await take(), [], '关掉总开关以后也不补发');
+eq((await one('select count(*)::int c from notice_return')).c, 0, '不当成发送失败，不添待办');
+
+const tell = (lv, to, text, o = {}) => q('select notice($1,$2,$3,$4,$5,$6,$7)', [lv, to, text, o.url ?? null, o.btn ?? null, o.act ? JSON.stringify(o.act) : null, o.key ?? null]);
+const get = async (text) => one("select *, to_char(next_at at time zone 'Asia/Shanghai','YYYY-MM-DD HH24:MI') due from feishu_outbox where payload->>'text' = $1 order by id desc limit 1", [text]);
+const as = async (uid, sql, p = []) => { await q("select set_config('app.uid',$1,false)", [uid ?? '']); await db.exec('set role app_api'); try { return await q(sql, p); } finally { await db.exec('reset role'); await q("select set_config('app.uid','',false)"); } };
+const refuse = async (re, f) => { await assert.rejects(f, re); n++; };
+
+// ---------- 二、四级各自什么时候发 ----------
+await at('2026-12-29T22:30:00+08:00');
+await tell('task:log', A, '虚构记录'); await tell('task:info', A, '虚构知会'); await tell('task:action', A, '虚构要办'); await tell('task:urgent', A, '虚构急事');
+let r = await get('虚构记录'); eq([r.status, r.level, r.src, r.last_error], ['log', 'log', 'task', null], 'log 不发，只留记录');
+r = await get('虚构知会'); eq([r.status, r.due], ['held', '2026-12-30 09:00'], 'info 等第二天 9:00');
+r = await get('虚构要办'); eq([r.status, r.due], ['queued', '2026-12-30 09:00'], '晚上的 action 等第二天 9:00');
+r = await get('虚构急事'); eq([r.status, r.next_at], ['queued', null], 'urgent 马上发');
+for (const [t, due] of [['2026-12-30T08:59:59+08:00', '2026-12-30 09:00'], ['2026-12-30T09:00:00+08:00', null], ['2026-12-30T20:59:59+08:00', null], ['2026-12-30T21:00:00+08:00', '2026-12-31 09:00']]) {
+  await at(t); await tell('task:action', A, `虚构要办 ${t}`); eq((await get(`虚构要办 ${t}`)).due, due, `action ${t}`);
+}
+// 取件时再看一次时间：21:00 以后不取 action（重发的、失败重试的也一样）
+await q("update feishu_outbox set next_at = null where level = 'action' and status = 'queued'");
+await at('2026-12-30T21:00:00+08:00'); eq((await take()).map((x) => x.body.text), ['虚构急事'], '夜里只取 urgent');
+await at('2026-12-30T10:00:00+08:00'); eq((await take()).every((x) => /^虚构要办/.test(x.body.text)), true, '白天取 action');
+await q("update feishu_outbox set status = 'sent' where status = 'sending'");
+// 没带级别的一律按 log；写错的报错
+await q("select notify_sys($1,'虚构没标级别')", [A]); r = await get('虚构没标级别'); eq([r.status, r.level, r.src], ['log', 'log', null], '没带级别按 log');
+await q("insert into feishu_outbox(target,payload) values('assist','{\"text\":\"虚构直接写表\"}')"); eq((await get('虚构直接写表')).status, 'log', '直接写表、没带级别的也按 log');
+await refuse(/级别/, () => tell('task:高', A, '虚构')); await refuse(/级别/, () => q("select notify_sys('任务'::name,$1,'虚构')", [A]));
+await refuse(/不认识的去向/, () => tell('task:info', 'group', '虚构'));
+// 旧函数带级别：里面再调别的发送函数，级别一路带下去，用完放回
+await q("select notify_directors('finance:action'::name,'虚构给主任')"); r = await get('虚构给主任'); eq([r.level, r.src, r.user_id], ['action', 'finance', D], '旧函数带级别');
+eq((await one("select current_setting('fp.level',true) v")).v || null, null, '用完放回');
+// 一件一条、不重复催
+const T = '00000000-0000-0000-0000-0000000000a1';
+const ask = () => q("insert into feishu_outbox(target,payload,user_id,obj_kind,obj_id) values('ou_demolevel0002','{\"text\":\"虚构请核对\",\"level\":\"task:action\"}',$1,'thing',$2)", [A, T]);
+await ask(); await q("update feishu_outbox set created_at = now() - interval '2 days' where obj_id = $1", [T]); await ask();
+eq((await q('select status, last_error from feishu_outbox where obj_id = $1 order by id', [T])).map((x) => [x.status, x.last_error]), [['queued', null], ['log', '已经发过，不重复催']], '同一件事不重复催');
+await q("select outbox_card_close('thing',$1,$2,null)", [T, A]);
+eq((await one('select status, last_error from feishu_outbox where obj_id = $1 order by id limit 1', [T])).last_error, '还没发就已经办了', '还没发就办了的不再发');
+
+// ---------- 三、正文 ----------
+const say = async (t) => (await one('select notice_say($1) s', [t])).s;
+eq(await say('派任务通知：甲把「虚构」派给你，12月31日前办完。'), '甲把「虚构」派给你，12月31日前办完。', '去掉「某某通知：」');
+eq(await say('研讨会时间更改：改到 20:00'), '研讨会时间更改：改到 20:00', '说事的开头留着');
+const long = '第一句话说事。' + '后面很长'.repeat(20) + '；' + '再后面'.repeat(30) + '。';
+ok((await say(long)).length <= 120 && /。$/.test(await say(long)), '超出的截到整句'); eq((await say('长'.repeat(300))).length, 120, '没有句号的也不超 120');
+await tell('task:urgent', A, long); r = await get(long); ok(r.payload.text === long && r.payload.say.length <= 120, '原文留在记录里');
+
+// ---------- 四、info 合并 ----------
+const tick = async (as_) => (await one(`select ${as_ ?? 'notice_digest_tick'}() v`)).v;
+const digests = () => q("select id, user_id, target, payload, lane from feishu_outbox where payload ? 'digest' order by id");
+await q("delete from feishu_outbox where status = 'held'");
+await at('2027-01-04T15:00:00+08:00');
+await tell('task:info', A, '虚构通知：第一件办完了。', { url: '#/tasks' }); await tell('finance:info', A, '虚构第二件到账。'); await tell('finance:info', A, '虚构第二件到账。');
+await tell('people:info', B, '虚构乙只有一件。', { url: '#/people' });
+await tell('submission:info', A, '池子 1 篇', { key: 'p' }); await tell('submission:info', A, '池子 2 篇', { key: 'p' });
+await at('2027-01-05T08:59:00+08:00'); eq(await tick(), 0, '9 点以前不合');
+await at('2027-01-05T09:00:00+08:00');
+await q("update path_param set value = 'true'::jsonb where key = 'notice_paused'"); eq(await tick(), 0, '暂停时不合并'); await q("update path_param set value = 'false'::jsonb where key = 'notice_paused'");
+eq(await tick('daily_card_tick'), 2, '一人一条，走原来每日卡片的定时步骤'); eq(await tick(), 0, '同一天只合一次');
+let d = await digests(); eq(d.map((x) => [x.user_id, x.lane, x.payload.digest]).sort(), [[A, 'daily', 3], [B, 'daily', 1]].sort());
+const da = d.find((x) => x.user_id === A).payload, dbb = d.find((x) => x.user_id === B).payload;
+eq(da.say, '第一件办完了。\n虚构第二件到账。\n池子 2 篇', '几件各一行，同样的只写一次，带合并键的只留最新'); eq(da.items.length, 3);
+eq([dbb.say, dbb.url], ['虚构乙只有一件。', '#/people'], '只有一件的就发那一件');
+eq((await q("select distinct status from feishu_outbox where merged_into is not null")).map((x) => x.status), ['merged']);
+// 没有事就不发；9 点之后来的等明天；晚到的挪到明天；过了中午不补
+await tell('task:info', B, '虚构上午十点的事'); eq((await get('虚构上午十点的事')).due, '2027-01-06 09:00');
+await q("insert into feishu_outbox(target,payload,user_id) values('ou_demolevel0003','{\"text\":\"虚构晚到\",\"level\":\"task:info\"}',$1)", [B]); await q("update feishu_outbox set next_at = '2027-01-05T09:00:00+08' where payload->>'text' = '虚构晚到'");
+await at('2027-01-05T10:00:00+08:00'); eq(await tick(), 0); eq((await get('虚构晚到')).due, '2027-01-06 09:00', '晚到的挪到明天');
+await at('2027-01-06T12:00:00+08:00'); eq(await tick(), 0, '过了中午不补');
+await at('2027-01-07T09:00:00+08:00'); eq(await tick(), 0); eq((await get('虚构晚到')).status, 'log', '过了的不再发');
+// 本人不收每天那一条的
+await as(A, 'select set_daily_card(false)'); await tell('task:info', A, '虚构不想收'); await at('2027-01-08T09:00:00+08:00'); eq(await tick(), 0); eq((await get('虚构不想收')).status, 'log'); await as(A, 'select set_daily_card(true)');
+// 多于 8 件的写明还有几条
+for (let i = 1; i <= 11; i++) await tell('task:info', A, `虚构第 ${i} 件。`);
+await at('2027-01-09T09:30:00+08:00'); await tick(); d = await digests(); ok(d.at(-1).payload.items.length === 8 && /另有 3 条/.test(d.at(-1).payload.say), '最多列 8 件');
+await refuse(/当前角色/, () => as(A, 'select daily_card_tick()'));
+// 同一条反馈、同一场会改了的，合并时按最新的写；定时步骤照旧由 cron 带起
+ok(/'daily_card_tick'/.test((await one("select pg_get_functiondef('cron_solo()'::regprocedure) d").catch(() => one("select string_agg(pg_get_functiondef(oid),'') d from pg_proc where proname = 'cron_solo'"))).d), '沿用每天 9 点的定时步骤');
+
+// ---------- 五、大群只收置顶通知和宣传 ----------
+await at('2027-01-11T10:00:00+08:00');
+await q("select notify_group('虚构系统消息')"); r = await get('虚构系统消息'); eq([r.status, r.last_error], ['log', '全员大群只发置顶通知和宣传，这一条没有发'], '入队时拦下、留记录');
+await q("insert into feishu_outbox(target,payload) values('group','{\"text\":\"虚构冒充\",\"level\":\"task:urgent\",\"big\":\"pin\",\"promotion\":\"x\"}')"); eq((await get('虚构冒充')).status, 'log', '自称置顶、没有凭据的不发');
+await q("update path_param set value = '\"oc_demobigchat0001\"' where key = 'notice_chat'"); await q("insert into path_param(key,value) select 'notice_chat','\"oc_demobigchat0001\"' where not exists (select 1 from path_param where key='notice_chat')");
+if ((await one('select notice_chat c from group_chat_ids()')).c === 'oc_demobigchat0001') { await tell('task:urgent', 'oc_demobigchat0001', '虚构绕道'); eq((await get('虚构绕道')).status, 'log', '直接写大群编号的也拦'); }
+await as(D, 'select set_promotion_approver($1)', [B]);
+await as(D, "select post_promotion_notice('虚构放假安排','1 月 20 日起放假。','看安排','https://example.invalid/a',false)"); r = await get('1 月 20 日起放假。');
+eq([r.status, r.payload.big, r.payload.say, r.src], ['queued', 'pin', '虚构放假安排。1 月 20 日起放假。', 'promo'], '中心负责人直接发的是置顶通知');
+await as(B, "select post_promotion_notice('虚构讲座','周五讲座。',null,null,false)"); r = await get('周五讲座。'); eq([r.status, r.payload.big], ['queued', 'promo'], '审批人直接发的是宣传');
+await as(A, "select submit_promotion('虚构录用',true,'虚构论文录用。','发通知')"); await as(B, "select decide_promotion((select max(seq) from api.promotion),'approve','发通知')"); eq((await get('虚构论文录用。')).payload.big, 'promo', '经审批的是宣传');
+await refuse(/120 字/, () => as(D, 'select post_promotion_notice(null,$1,null,null,false)', ['长'.repeat(130)]));
+await as(D, 'select post_promotion_notice(null,$1,$2,$3,false)', ['长'.repeat(130), '看全文', 'https://example.invalid/b']); eq((await get('长'.repeat(130))).status, 'queued', '附了链接的可以长，群里截短');
+await as(D, "select release_record('9.9.0','虚构','abc1234',array[202],'虚构上线')"); eq((await one('select target from release_note')).target, 'assist', '次版本的更新说明也发协助群');
+await refuse(/只发协助群/, () => as(D, "select release_note_send('9.9.0','虚构说明','group')"));
+// 取件时再拦一次：绕过入队、凭据事后没了的
+await q("insert into feishu_outbox(target,payload,level,status) values('group','{\"text\":\"虚构漏网\"}','urgent','sent')"); await q("update feishu_outbox set status='queued' where payload->>'text' = '虚构漏网'");
+await q("update promotion set status = 'withdrawn' where final_text = '周五讲座。'").catch(() => q("update promotion set status = 'rejected' where final_text = '周五讲座。'"));
+const big = (await take()).filter((x) => x.target_id === 'group').map((x) => x.body.text); ok(big.includes('1 月 20 日起放假。') && !big.includes('虚构漏网') && !big.includes('周五讲座。'), '取件时拦下');
+eq((await get('虚构漏网')).status, 'log');
+// 发送程序那一道
+const pin = await get('1 月 20 日起放假。'); await refuse(/当前角色/, () => as(A, 'select outbox_refuse($1,$2)', [pin.id, 'x'])); await as(null, 'select outbox_refuse($1,$2)', [pin.id, '虚构原因']); eq((await get('1 月 20 日起放假。')).last_error, '虚构原因');
+
+// ---------- 六、其他群 ----------
+await tell('task:action', 'assist', '虚构请办'); eq((await get('虚构请办')).last_error, '群里不发要人办的事');
+for (const t of ['虚构甲的申请退回了', '虚构甲未交阶段稿', '虚构甲报销 300 元', '虚构甲得 5 名义币', '虚构甲这篇 3.5 分']) { await tell('meeting:urgent', 'oc_demoother0001', t); eq((await get(t)).status, 'log', t); }
+for (const t of ['研究单元「虚构」今晚讨论', '每篇 10 分钟，共 3 篇', '虚构更新说明']) { await tell('meeting:urgent', 'oc_demoother0001', t, { act: { kind: 'req_confirm', id: T } }); r = await get(t); eq([r.status, 'act' in r.payload], ['queued', false], t); }
+await q("insert into feishu_chat(id,name) values('oc_demoseminar01','虚构研讨会群')"); await q("update seminar set chat_id = 'oc_demoseminar01' where code = 'cog'"); await tell('meeting:urgent', 'seminar:cog', '虚构研讨会改到明天'); eq((await get('虚构研讨会改到明天')).target, 'oc_demoseminar01', '研讨会的发自己的群');
+const S = (await one("insert into meeting_session(kind,seminar,held_on,starts_at,minutes,cfp_until) values('seminar','cog','2027-01-20','2027-01-20T19:00:00+08',60,'2027-01-19T18:00:00+08') returning id")).id; eq((await one('select session_targets($1) t', [S])).t, ['oc_demoseminar01'], '有自己群的研讨会不再抄送大群');
+
+// ---------- 七、办理按钮：只认收件人，权限照原来的办事函数 ----------
+await tell('finance:action', A, '虚构申请请确认', { act: { kind: 'req_confirm', id: T } }); r = await get('虚构申请请确认'); ok(r.payload.act && r.user_id === A, 'action 带办理动作');
+await refuse(/找不到这条通知/, () => as(B, 'select card_act_do($1,$2)', [r.id, 'yes'])); await refuse(/请先登录/, () => as(null, 'select card_act_do($1,$2)', [r.id, 'yes']));
+await assert.rejects(() => as(A, 'select card_act_do($1,$2)', [r.id, 'yes']), 'A 点了也要过原来函数的检查'); n++; ok(!(await one('select closed_at from feishu_outbox where id=$1', [r.id])).closed_at, '没办成的不算办了');
+await tell('finance:info', A, '虚构知会带动作', { act: { kind: 'req_confirm', id: T } }); ok(!('act' in (await get('虚构知会带动作')).payload), '知会不带办理按钮');
+// 收件人没有飞书身份：log 不进「没送达」，要办的照旧进
+await q("select set_config('app.uid',$1,false)", [D]); await tell('task:log', N, '虚构记录给无飞书'); await tell('task:action', N, '虚构要办给无飞书'); await q("select set_config('app.uid','',false)");
+eq((await q('select payload->>\'text\' t, payload->>\'level\' l from notice_undelivered where user_id=$1', [N])).map((x) => [x.t, x.l]), [['虚构要办给无飞书', 'task:action']], '没送达的记着级别');
+
+// ---------- 八、投稿池：只给看得到的人，申请人只收自己的结果 ----------
+await q("insert into arr_cycle(name,opened_at) values('虚构轮','2027-01-01')");
+await db.exec('alter table arr_registration disable trigger user; alter table arr_registration enable trigger arr_notice');   // 只测通知，业务上的检查在 arr-register 里
+const reg = async (by, title) => (await one("insert into arr_registration(cycle,contact,title,track,resub,created_by) values('虚构轮','虚构联系人',$1,'虚构方向',false,$2) returning id", [title, by])).id;
+const pool = () => q("select user_id, payload->>'text' t from feishu_outbox where status='held' and payload->>'key' = 'arr_pool'");
+const g1 = await reg(A, '虚构机密题目'); await reg(B, '虚构题目二');
+let p = await pool(); eq(p, [{ user_id: D, t: '投稿池本轮共 2 篇，其中 2 篇还没决定。' }], '池子的情况只给看得到投稿池的人，只留最新');
+await q("update arr_registration set status='approved', decided_by=$2, decided_at=now() where id=$1", [g1, D]); eq((await pool())[0].t, '投稿池本轮共 2 篇，其中 1 篇还没决定。', '池子变了跟着改');
+const res = await q("select user_id, level, payload->>'text' t, payload->>'url' u from feishu_outbox where payload->>'key' = $1", ['arr:' + g1]);
+ok(res.length === 1 && res[0].user_id === A && res[0].level === 'info' && /通过了/.test(res[0].t) && res[0].u === '#/outcome/arr/' + g1 && !/机密/.test(res[0].t), '申请人只收自己那篇的结果，不写题目');
+
+// ---------- 九、查看：只有中心负责人和能看设置的人 ----------
+const st = await as(D, 'select * from api.notice_level_stat'); ok(st.some((x) => x.src === 'task' && x.level === 'urgent' && x.n7 > 0) && st.some((x) => x.stopped > 0), '各系统每一级的条数');
+eq(await as(A, 'select * from api.notice_level_stat'), [], '别人看不到');
+
+// ---------- 十、每一处通知都标了级别 ----------
+const names = (await q("select distinct proname p from pg_proc where proargnames[1] = 'p_level' and proname <> 'notice'")).map((x) => x.p);
+const own = new Set([...names, 'notice', 'notify_group', 'notice_send', 'notice_digest_tick', 'outbox_card_close', 'promotion_enqueue', 'edit_promotion_notice', 'paper_post_edit_card', 'session_refresh_agenda', 'session_refresh_cards', 'session_live_queue', 'promotion_dm']);
+const miss = [];
+for (const { proname, d: def } of await q("select proname, pg_get_functiondef(oid) d from pg_proc where pronamespace='public'::regnamespace and prokind='f' and prolang=(select oid from pg_language where lanname='plpgsql')")) {
+  if (own.has(proname)) continue;
+  const code = def.replace(/--[^\n]*/g, '');
+  for (const m of code.matchAll(new RegExp(`perform\\s+(?:public\\.)?(${names.join('|')})\\s*\\((?!\\s*/\\*lv\\*/|\\s*'[a-z]+:(?:log|info|action|urgent)')`, 'gi'))) miss.push(`${proname} → ${m[1]}`);
+  if (/insert into (public\.)?feishu_outbox/i.test(code) && !/'level'/.test(code)) miss.push(`${proname} → feishu_outbox`);
+}
+eq(miss, [], '这些地方发通知没有带级别：第一个参数写「系统:级别」，见 0782');
+console.log(`notice-level: ${n} assertions passed`);

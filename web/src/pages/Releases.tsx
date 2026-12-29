@@ -16,7 +16,7 @@ export function ReleasesPage(_: { me: Me }) {
   return (
     <div className="wb">
       <h2>{t('版本')}</h2>
-      <p className="hint">{t('正则每次上线登记一条版本，列出这次带上的已合并 PR。修订版的更新说明发协助群，次版本及以上发全员群。')}</p>
+      <p className="hint">{t('正则每次上线登记一条版本，列出这次带上的已合并 PR。更新说明发协助群。')}</p>
       {rows.length === 0 ? <Empty>{t('还没有登记过版本。')}</Empty> : rows.map((r) => (
         <section className="card" key={r.id}>
           <h3>v{r.version}{r.codename ? `「${r.codename}」` : ''} <Badge tone={NOTE[r.note_status][1]}>{NOTE[r.note_status][0]}</Badge>
@@ -28,9 +28,9 @@ export function ReleasesPage(_: { me: Me }) {
           {r.note_status === 'sent' && r.note_body && <details><summary>{t('更新说明（{0}，{1}）', { 0: r.note_target === 'group' ? t('全员群') : t('协助群'), 1: at(r.note_at) })}</summary><p className="task-detail">{r.note_body}</p></details>}
           {r.note_status === 'skipped' && <p className="sub2">{t('不发的原因：{0}', { 0: r.note_skip_reason ?? '—' })}</p>}
           {r.can_manage && r.note_status === 'pending' && <div className="acts">
-            <button className="sm" onClick={() => setAct({ title: t('发更新说明：v{0}', { 0: r.version }), label: t('发出'), hint: t('分新增、调整、说明三段，逐条编号，只写成员用得到的。由正则发出，一份只发一次。'),
-              fields: [{ name: 'target', label: t('发到'), options: [['assist', t('协助群')], ['group', t('全员群')]], value: r.note_target }, { name: 'body', label: t('更新说明'), type: 'area' }],
-              run: (v) => rpc('release_note_send', { version: r.version, body: v.body, target: v.target }) })}>{t('发更新说明')}</button>
+            <button className="sm" onClick={() => setAct({ title: t('发更新说明：v{0}', { 0: r.version }), label: t('发出'), hint: t('分新增、调整、说明三段，逐条编号，只写成员用得到的。由正则发到协助群，一份只发一次。'),
+              fields: [{ name: 'body', label: t('更新说明'), type: 'area' }],
+              run: (v) => rpc('release_note_send', { version: r.version, body: v.body, target: 'assist' }) })}>{t('发更新说明')}</button>
             <button className="sm ghost" onClick={() => setAct({ title: t('不发更新说明：v{0}', { 0: r.version }), label: t('确定不发'), hint: t('只修了成员看不到的问题时可以不发，写明原因。'),
               fields: [{ name: 'note', label: t('原因') }], run: (v) => rpc('release_note_skip', { version: r.version, note: v.note }) })}>{t('不发')}</button>
           </div>}

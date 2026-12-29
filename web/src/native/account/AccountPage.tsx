@@ -1,4 +1,4 @@
-// 「我的 › 账号」（12-23 铺开）：本人的两项设置——GPU 集群的登录用户名（全中心只登记一次），每天上午九点（北京时间）的飞书当日卡片收不收。
+// 「我的 › 账号」（12-23 铺开）：本人的两项设置——GPU 集群的登录用户名（全中心只登记一次），每天上午九点（北京时间）的合并通知收不收。
 // 数据、接口与旧页面（pages/MyAccount.tsx、token.tsx MyCluster）相同
 import { useState } from 'react';
 import { rpc, useViews, type ClusterAccount, type ClusterRequest, type Me } from '../../api';
@@ -35,7 +35,7 @@ export function AccountPane({ me }: { me: Me }) {
       {open ? <Mini onClick={() => setAct({ title: t('撤回这份集群账号申请？'), submitLabel: t('撤回'), danger: true, fields: [], run: () => rpc('cancel_cluster_request', { id: open.id }) })}>{t('撤回申请')}</Mini>
         : <Mini onClick={() => setAct(reg)}>{mine ? t('修改') : t('登记已有的')}</Mini>}</ActRow></Group>
     <SectionHead>{t('通知')}</SectionHead>
-    <Group><ActRow title={t('每日卡片')} sub={t('每天上午九点（北京时间）在飞书上收一张：当日三项、今天的会、48 小时内截止的和等我办的。')}>
+    <Group><ActRow title={t('每日通知')} sub={t('知会一声的消息每天 9:00（北京时间）合成一条，没有事就不发。关掉以后，要你办的和急事照发。')}>
       <Switch id="daily-card" checked={on} disabled={busy} onCheckedChange={toggle} aria-label={on ? t('改为不收') : t('改为收')} /></ActRow></Group>
     <ActHost act={act} onClose={() => setAct(null)} onDone={reload} />
   </div>;

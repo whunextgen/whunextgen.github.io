@@ -3,7 +3,7 @@ import { rpc, useViews, type Me } from '../api';
 import { ActionDialog, Empty, Loading, can, type Field } from '../ui';
 import { t } from '../i18n';
 
-// 系统一组的几块小页面（联动修补第二轮 o 线，0510）：审计日志、模型用量、每日卡片的开关和预览
+// 系统一组的几块小页面（联动修补第二轮 o 线，0510）：审计日志、模型用量、通知级别的条数
 
 const at = (v: string | null | undefined) => (v ? new Date(v).toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai', hour12: false }).slice(0, 16) : '—');
 const ACTION: Record<string, string> = { INSERT: t('新增'), UPDATE: t('修改'), DELETE: t('删除'), LOGOUT: t('退出登录') };
@@ -86,32 +86,23 @@ export function LlmUsageCard({ me, apis }: { me: Me; apis: { id: string; name: s
   );
 }
 
-// 设置 › 规则参数页尾（中心负责人）：每日卡片总开关，预览某人今天的卡片
-export function DailyCardAdmin({ me }: { me: Me }) {
-  const { data, reload } = useViews<{ pref: { on: boolean; running: boolean }[]; users: { id: string; name: string; active?: boolean }[] }>({ pref: ['daily_card_pref'], users: ['users'] });
-  const [who, setWho] = useState('');
-  const [text, setText] = useState<string | null>(null);
-  const [err, setErr] = useState('');
+// 设置 › 规则参数页尾（0781）：各系统每一级通知近期发了多少条，用来看级别定得合不合适
+const SRC: Record<string, string> = { submission: t('投稿'), meeting: t('会议'), finance: t('财务'), people: t('人事'), research: t('研究'), token: t('代币与算力'), task: t('任务'), decision: t('中心决定'), system: t('系统'), promo: t('宣传') };
+const LEVEL: [string, string][] = [['log', t('只留记录')], ['info', t('9:00 合并')], ['action', t('要办的')], ['urgent', t('马上发')]];
+export function NoticeLevelStat({ me }: { me: Me }) {
+  const { data } = useViews<{ rows: { src: string | null; level: string; n7: number; n30: number; stopped: number }[] }>({ rows: ['notice_level_stat'] });
   if (me.role !== 'director' || !data) return null;
-  const running = !!data.pref[0]?.running;
-  const preview = async () => {
-    setErr(''); setText(null);
-    try { const r = (await rpc('preview_daily_card', { user: who })) as { text?: string } | null; setText(r?.text ?? ''); } catch (e) { setErr(String((e as Error).message ?? e)); }
-  };
+  const srcs = [...new Set(data.rows.map((r) => r.src))].sort((a, b) => String(a).localeCompare(String(b)));
   return (
     <section className="card">
-      <h3>{t('每日卡片')}</h3>
-      <p className="hint">{t('每天上午九点，正则私信每人一张当日卡片。这里是总开关；成员自己也可以在「我的」里选不收。')}</p>
-      <p>{running ? t('现在：发') : t('现在：不发')} <button className="sm ghost" style={{ marginLeft: 8 }} onClick={() => rpc('set_daily_card_running', { on: !running }).then(reload)}>{running ? t('停发') : t('开始发')}</button></p>
-      <div className="row" style={{ gap: 8 }}>
-        <select value={who} onChange={(e) => setWho(e.target.value)}>
-          <option value="">{t('选一个人')}</option>
-          {data.users.filter((u) => u.active !== false).sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-        </select>
-        <button className="sm" disabled={!who} onClick={preview}>{t('预览今天的卡片')}</button>
-      </div>
-      {err && <p className="neg">{err}</p>}
-      {text != null && <pre style={{ whiteSpace: 'pre-wrap', marginTop: 12 }}>{text || t('（这个人今天的卡片是空的）')}</pre>}
+      <h3>{t('通知级别')}</h3>
+      <p className="hint">{t('各系统每一级近 7 天的条数，括号里是近 30 天。拦下的是没发出去的：发往大群的非宣传消息、群里写到个人的消息、重复催办的。没标系统的一律只留记录。')}</p>
+      {srcs.length === 0 ? <Empty>{t('近 30 天还没有通知。')}</Empty> : <div className="scroll"><table>
+        <thead><tr><th>{t('系统')}</th>{LEVEL.map(([k, l]) => <th key={k} className="r">{l}</th>)}<th className="r">{t('拦下')}</th></tr></thead>
+        <tbody>{srcs.map((s) => { const of = data.rows.filter((r) => r.src === s); return <tr key={s ?? '-'}><td>{s ? SRC[s] ?? s : t('没标系统')}</td>
+          {LEVEL.map(([k]) => { const r = of.find((x) => x.level === k); return <td key={k} className="r">{r ? `${r.n7}（${r.n30}）` : '—'}</td>; })}
+          <td className="r">{of.reduce((n, r) => n + r.stopped, 0) || '—'}</td></tr>; })}</tbody>
+      </table></div>}
     </section>
   );
 }

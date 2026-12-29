@@ -426,6 +426,9 @@ eq((await one(`select posted_amount from api.request where id = $1`, [b2])).post
 await as(U.mem, D);
 await raises('成员不能回写学校余额', /当前角色|需要权限/, `select set_school_balance($1, 1, 0)`, [C.C]);
 await as('', D);
+await db.exec('reset role');
+for (const x of ['一', '二']) await q(`insert into feishu_outbox (target, payload) values ($1, $2)`, ['ou_xunitake' + x, { text: '虚构急事' + x, level: 'system:urgent' }]);
+await as('', D);
 const took = await q(`select * from outbox_take(50)`);
 ok(took.length > 0 && took.every(t => /^ou_/.test(t.target_id) && t.body.text), '定时任务能取到待发消息');
 await q(`select outbox_done($1, true)`, [took[0].msg_id]);
@@ -1922,9 +1925,10 @@ ok((await q(`select 1 from api.unit_apply where id = $1`, [U1])).length === 1, '
 // 不再要课题负责人同意（0774）：不发待同意的通知；带动作的通知（旧卡片）发送端照旧能按编号取回
 { await db.exec(`reset role`);
   ok((await q(`select 1 from feishu_outbox where payload->>'text' like '研究单元申请待同意：%成员申请的研究单元%'`)).length === 0, '提交后不给课题负责人发待同意的通知');
-  await q(`select set_config('app.uid', '', false)`);
+  await q(`select set_config('app.uid', '', false), set_config('fp.level', 'research:urgent', false)`);
   await q(`select notify_user_act(jsonb_build_object('kind', 'unit_consent', 'unit', $1::text), $2, '虚构：带动作的旧卡片')`, [U1, U.lead]);
   const row = await one(`select id from feishu_outbox where payload->>'text' = '虚构：带动作的旧卡片' order by id desc limit 1`);
+  await q(`select set_config('fp.level', '', false)`);
   const plain = await one(`select id from feishu_outbox where not (payload ? 'act') and user_id is not null order by id desc limit 1`);
   await db.exec(`set role app_api`);
   await as(U.lead, '2032-06-09');
@@ -4026,7 +4030,7 @@ const decide = (id, yes, note = null) => q(`select decide_center($1, $2, $3)`, [
   ok(Number((await one(`select count(*) n from feishu_outbox where user_id = $1 and payload->>'text' = '研究单元申请待同意：同一句话'`, [NU])).n) === 1, '同一人 10 分钟内同样的话只发一次（#139）');
   await q(`select notify_user_link($1, '研究单元「甲」已成立', '#/project/abc')`, [NU]);
   ok((await one(`select payload->>'url' u from feishu_outbox where user_id = $1 and payload->>'text' = '研究单元「甲」已成立'`, [NU])).u === '#/project/abc', '通知可带站内链接（#127）');
-  ok(/notify_user_link\(u\.owner_id/.test((await one(`select pg_get_functiondef('public.confirm_unit(uuid)'::regprocedure) d`)).d), '研究单元成立的通知带上该研究单元的链接');
+  ok(/notify_user_link\((\/\*lv\*\/.*?\/\*lv\*\/)?u\.owner_id/.test((await one(`select pg_get_functiondef('public.confirm_unit(uuid)'::regprocedure) d`)).d), '研究单元成立的通知带上该研究单元的链接');
   // 反馈：同一轮转好的合并成一张，编号从小到大，按钮直达议题
   await q(`select set_config('app.uid', '', false)`);
   const F = [];
@@ -4462,7 +4466,7 @@ const decide = (id, yes, note = null) => q(`select decide_center($1, $2, $3)`, [
   await q(`select set_secret('allocation', $1, 'v1.aaaa.bbbb', 'sk-…f2')`, [AF]);
   ok((await one(`select key_hint from api.unit_api_key where project_id = $1`, [UNIT])).key_hint === 'sk-…f1', '财务岗照旧能登记库存和汇率、分配、保存研究单元和个人的 key');
   await db.exec(`reset role`);
-  ok(/notify_perm\('secret\.manage'/.test((await one(`select pg_get_functiondef('public.recall_project_allocation(uuid)'::regprocedure) d`)).d), '项目收回接口额度后停用密钥的提醒，发给有 secret.manage 的人');
+  ok(/notify_perm\((\/\*lv\*\/.*?\/\*lv\*\/)?'secret\.manage'/.test((await one(`select pg_get_functiondef('public.recall_project_allocation(uuid)'::regprocedure) d`)).d), '项目收回接口额度后停用密钥的提醒，发给有 secret.manage 的人');
   await q(`update rbac_grant set revoked_at = now() where user_id = $1`, [RA]);
   await db.exec(`set role app_api`); await as(U.dir);
 }

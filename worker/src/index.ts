@@ -63,7 +63,7 @@ export const VIEWS = new Set(['status_change', 'person_now', 'person_span', 'peo
   'token_param', 'tier_token', 'token_me', 'time_log', 'unit_pool', 'unit_share', 'outcome',
   'biweekly_report', 'biweekly_status', 'submission', 'submission_review', 'review_point', 'review_thread', 'review_summary',
   'arr_cycle', 'arr_sponsor', 'arr_claim', 'arr_cap', 'arr_prev', 'arr_registration', 'arr_check_item', 'path_tracker', 'path_person', 'path_history', 'path_routine', 'path_ready', 'lecture_question', 'lecture_ask', 'rank_change',
-  'seminar', 'snapshot', 'snapshot_pitch', 'query', 'person_attr', 'daily_mine', 'attend_event', 'assessment', 'merit', 'path_alert',
+  'notice_level_stat', 'seminar', 'snapshot', 'snapshot_pitch', 'query', 'person_attr', 'daily_mine', 'attend_event', 'assessment', 'merit', 'path_alert',
   'today_mine', 'review_note', 'praise_mine', 'challenge_mine', 'title_mine', 'badge_mine', 'event_badge_mine', 'person_title', 'unit_badge', 'unit_badge_mine', 'topic_badge', 'coin_mine', 'coin_ledger', 'compute_grant', 'period_record', 'unit_coin', 'unit_coin_balance', 'cluster_quota', 'cluster_usage', 'cluster_node', 'cluster_account', 'cluster_binding_member', 'cluster_request', 'cluster_keep', 'cluster_topic', 'cluster_wakeup', 'course', 'unit_status', 'meeting', 'meeting_sync', 'center_calendar', 'meeting_session', 'meeting_series', 'feishu_chat', 'calendar_mark', 'calendar_title', 'director_grant', 'calendar_rename', 'calendar_record', 'daily_card_pref', 'apply_open', 'pitch_card_count', 'meeting_deck', 'meeting_rehearsal', 'pitch_material', 'meeting_pitch', 'snapshot_pdf', 'feishu_id_health', 'grant_test_meeting', 'query_draft', 'speak_order', 'meeting_transcript', 'center_decision', 'council_motion', 'council_ballot', 'council_info', 'council_meeting', 'fixed_change', 'period_report', 'path_council', 'council_targets', 'council_people', 'recruit_interest', 'trial', 'feedback', 'admission_quota', 'admission', 'newcomer', 'term_review', 'term_record', 'special_approval', 'special_targets', 'special_budget_open', 'topic_issue', 'request_live', 'coin_quarter', 'budget_coin_exchange', 'coin_flow', 'coin_now', 'coin_task_rule', 'coin_task_award', 'feedback_route', 'api_grant', 'api_quarter', 'unit_api_key', 'unit_key_access', 'unit_key_op', 'pay_grade', 'salary_people', 'salary_month', 'salary_line', 'salary_bonus', 'candidate',
   'today_mine', 'review_note', 'praise_mine', 'challenge_mine', 'title_mine', 'coin_mine', 'coin_ledger', 'compute_grant', 'period_record', 'unit_coin', 'unit_coin_balance', 'cluster_quota', 'cluster_usage', 'cluster_node', 'cluster_account', 'cluster_binding_member', 'cluster_request', 'cluster_keep', 'cluster_topic', 'cluster_wakeup', 'course', 'unit_status', 'meeting', 'meeting_sync', 'center_calendar', 'meeting_session', 'meeting_series', 'feishu_chat', 'calendar_mark', 'calendar_title', 'director_grant', 'calendar_rename', 'calendar_record', 'daily_card_pref', 'apply_open', 'pitch_card_count', 'meeting_deck', 'pitch_material', 'snapshot_pdf', 'feishu_id_health', 'grant_test_meeting', 'query_draft', 'speak_order', 'meeting_transcript', 'center_decision', 'council_motion', 'council_ballot', 'council_info', 'council_meeting', 'fixed_change', 'period_report', 'path_council', 'council_targets', 'council_people', 'recruit_interest', 'trial', 'feedback', 'admission_quota', 'admission', 'newcomer', 'term_review', 'term_record', 'special_approval', 'special_targets', 'special_budget_open', 'topic_issue', 'request_live', 'coin_quarter', 'budget_coin_exchange', 'coin_flow', 'coin_now', 'coin_task_rule', 'coin_task_award', 'feedback_route', 'api_grant', 'api_quarter', 'unit_api_key', 'unit_key_access', 'unit_key_op', 'pay_grade', 'salary_people', 'salary_month', 'salary_line', 'salary_bonus', 'candidate',
   'category_subject', 'budget_alloc', 'line_exec', 'line_adjust', 'api_recharge', 'budget_account_year', 'budget_account_version', 'school_apply', 'school_project', 'labor_line', 'labor_entry', 'line_pick', 'budget_revision', 'budget_review', 'finance_param', 'card_balance_check', 'school_apply_reject',
@@ -514,8 +514,6 @@ export const RPC: Record<string, [string, string][]> = {
   feedback_set_close_kind: [['feedback', 'uuid'], ['kind', 'text']],
   adopt_poll: [['kind', 'text'], ['choice', 'text']],
   event_queue_retry: [['id', 'bigint']],
-  set_daily_card_running: [['on', 'boolean']],
-  preview_daily_card: [['user', 'uuid']],
   remove_calendar_title: [['pattern', 'text']],
   record_training: [['course', 'text'], ['on', 'date'], ['present', 'uuid[]'], ['leave', 'uuid[]'], ['speaker', 'uuid']],
   report_cluster_usage: [['project', 'uuid'], ['period', 'date'], ['hours', 'numeric']],
@@ -3452,6 +3450,7 @@ export type NoticeBody = { text?: string; by?: string | null; at?: string | null
   fallback?: string | null;                        // 反馈分工的兜底人（0184）：要 @ 的人不在群里时改 @ 他
   mention_users?: MentionUser[] | null;            // 入队时数据库按姓名对出的人员和飞书编号（0383）；发出时按编号核对群成员
   fallback_user?: MentionUser | null;              // 兜底人的编号（0383）
+  say?: string | null; digest?: number | null; items?: { say?: string }[] | null; big?: 'pin' | 'promo' | null;   // 通知分级别（0781）：发出去的话、合并的几件、发大群的凭据
   mention_ids?: { id: string; name: string }[] | null;   // 通报带的图：img 是图的 base64（PNG），发出前换成 img_key；img_note 是图下的小字
   card?: SessionCardSpec | null };                 // 会议排期的通知（0252）：标题、归类、分项、列表、按钮都由数据库给出，不从正文里认
 // 通知的内容：归类、标题、分项、正文、按钮。卡片和测试都从这里取
@@ -3610,6 +3609,40 @@ export function noticeCard(body: NoticeBody, origin: string, appId?: string, mar
   return { title: v.title, view: v, card: { schema: '2.0', config: { update_multi: true, style: { color: CARD_COLORS }, summary: { content: cardSummary(v) } },
     body: { padding: '0px 0px 0px 0px', vertical_spacing: '0px', elements: [bar, row([col(main, { padding: '14px 16px 14px 16px', vertical_spacing: '12px' })])] } } };
 }
+
+// 极简卡片（0781）：正文一两句，下面一到两个按钮；没有标题栏、图标、分栏字段、页脚。摘要就是正文第一句，手机的消息列表和系统通知上直接看得到事情。
+// 正文用数据库给的 say（去掉了「某某通知：」、至多 120 字）；几件合成一条的，一件一行。来自业务的文字一律按纯文本放
+export function plainCard(body: NoticeBody, origin: string, appId?: string, actToken?: string) {
+  const text = (body.say || body.text || '').trim(), lines = body.digest ? text.split('\n') : [text.length > 120 ? text.slice(0, 119) + '…' : text];
+  const div = (content: string, text_color = 'default') => ({ tag: 'div', text: { tag: 'plain_text', content, text_color } });
+  const { card: spec, ...bare } = body, v = noticeView(bare, origin, appId);
+  // 只带会议按钮、没带链接的，用第一个会议按钮
+  const url = !body.url && spec ? noticeView(body, origin, appId).btn.url : v.btn.url;
+  const done = typeof body.done === 'string' && body.done.trim() ? body.done.trim().slice(0, 60) : null;
+  const ca = v.act && actToken ? CARD_ACTS[v.act] : null;
+  const ats = (body.mention_ids ?? []).filter((x) => /^ou_[0-9a-z]{10,64}$/.test(x.id)).map((x) => `<at id=${x.id}></at>`);
+  if (body.all === true) ats.unshift('<at id=all></at>');
+  const button = (label: string, type: string, behaviors: unknown[], extra: object = {}) => ({ tag: 'button', text: { tag: 'plain_text', content: label }, type, behaviors, ...extra });
+  const btns = [...(ca ? ca.buttons.map((b) => button(b.text, 'primary', [{ type: 'callback', value: { t: actToken, c: b.choice } }],
+    { confirm: { title: { tag: 'plain_text', content: ca.confirm[0] }, text: { tag: 'plain_text', content: ca.confirm[1] } } })) : []),
+    button(!ca && !done && body.btn && (body.group !== true || body.big) ? String(body.btn).slice(0, 12) : '去看', 'default', [{ type: 'open_url', default_url: url }])];
+  const first = (done ?? lines[0]).split(/(?<=[。！？])|\n/)[0];
+  return { schema: '2.0', config: { update_multi: true, summary: { content: first } }, body: { vertical_spacing: '8px', elements: [
+    ...(ats.length ? [{ tag: 'markdown', content: ats.join(' ') }] : []), ...(done ? [div(done)] : []), ...lines.map((x) => div(x, done ? 'grey' : 'default')),
+    ...(body.img_key ? [{ tag: 'img', img_key: body.img_key, alt: { tag: 'plain_text', content: body.img_note ?? '' }, scale_type: 'fit_horizontal', preview: true }] : []),
+    btns.length > 1 ? { tag: 'column_set', flex_mode: 'none', horizontal_spacing: '8px', columns: btns.map((b) => ({ tag: 'column', width: 'auto', elements: [b] })) } : btns[0]] } };
+}
+// 全员大群只收置顶通知和宣传（0781）：别的来源不发；改、撤已经发过的那一条不算
+export const bigRefused = (b: NoticeBody & { edit_of?: unknown; recall_of?: unknown }, to: string, notice?: string) =>
+  to === notice && b.big !== 'pin' && b.big !== 'promo' && b.edit_of == null && b.recall_of == null;
+// 把发出的那一条在群里置顶（飞书「更新群置顶」，应用要有 im:chat 或 im:chat.top_notice:write_only）。成了返回 null，没成返回写进记录的话
+export async function putTopNotice(call: (path: string, init: { method: string; headers: Record<string, string>; body: string }) => Promise<any>, chat: string, msg: string): Promise<string | null> {
+  const r = await call(`/im/v1/chats/${encodeURIComponent(chat)}/top_notice/put_top_notice`, { method: 'POST', headers: { 'content-type': 'application/json; charset=utf-8' },
+    body: JSON.stringify({ chat_top_notice: [{ action_type: '1', message_id: msg }] }) }).catch((e) => ({ code: -1, msg: String(e?.message ?? e) }));
+  return r?.code === 0 ? null : `已发出，但没能置顶，请在群里手动置顶。飞书返回 ${r?.code}：${String(r?.msg ?? '').slice(0, 160)}`;
+}
+// 会议现场的签到卡片照旧，其余都用极简卡片
+const isSignin = (b: NoticeBody) => b.card?.tag === '签到';
 
 // 会议排期的通知卡片：就是带 card 的普通通知卡片
 export function sessionCard(spec: SessionCardSpec, body: NoticeBody, origin: string, appId?: string, marks?: { red?: string; white?: string }) {
@@ -4863,8 +4896,7 @@ export default {
           return toast('info', String(e?.message ?? '没有办成，请到正则里办理').slice(0, 80));
         }
         const at = new Date(Date.now() + 8 * 3600e3).toISOString().slice(5, 16).replace('T', ' ');
-        const key = (x: unknown) => (typeof x === 'string' && /^[\w-]{8,80}$/.test(x) ? x : undefined);
-        return toast('success', said.replace(/^你/, ''), noticeCard({ ...body, done: `${said} · ${at}`, done_tag: body.act.kind === 'unit_consent' ? null : '已办' }, env.NOTICE_ORIGIN || SITE, env.FEISHU_APP_ID, { red: key(val.r), white: key(val.w) }).card);
+        return toast('success', said.replace(/^你/, ''), plainCard({ ...body, done: `${said} · ${at}` }, env.NOTICE_ORIGIN || SITE, env.FEISHU_APP_ID));
       }
 
       // ---------- OIDC：Aldine 等凭正则登录（发现文档、公钥、授权、换令牌、用户信息） ----------
@@ -5209,7 +5241,7 @@ export default {
     console.log('定时任务', JSON.stringify({ ran: plan.ran ?? [], more: steps.map((x) => x.step), ms: Date.now() - t0 }));
 
     async function sendOutbox() {
-    // 普通通知每轮 20 条；每日卡片单走一道（0341），不和其他通知挤
+    // 普通通知每轮 20 条；每天 9:00 的合并消息单走一道（0341、0781），不和其他通知挤
     const batch = [...await withUser(env, null, (sql) => sql`select msg_id, target_id, body from public.outbox_take(20)`),
       ...await withUser(env, null, (sql) => sql`select msg_id, target_id, body from public.outbox_take_lane('daily', 30)`).catch(() => [])];
     if (!batch.length) return;
@@ -5219,7 +5251,8 @@ export default {
     const results: [string, boolean, string | null][] = [];
     const sentIds: [string, string][] = [];   // 发出的消息编号，以后原地改用
     let markNote: string | null = null;
-    if (tok?.tenant_access_token) {
+    const bodyOf = (m: { body: unknown }): NoticeBody & Record<string, any> => (typeof m.body === 'string' ? JSON.parse(m.body) : m.body) as any;
+    if (tok?.tenant_access_token && batch.some((m) => isSignin(bodyOf(m as any)))) {   // 标志图只有签到卡片用
       for (const [k, png] of [['red', MARK_PNG], ['white', MARK_WHITE_PNG]] as const) {
         if (markKeys[k]) continue;
         const fd = new FormData(); fd.append('image_type', 'message');
@@ -5241,13 +5274,20 @@ export default {
       await withUser(env, null, (sql) => sql`select public.notice_thread_set(${key}, ${id ?? ''})`).catch(() => null);
     };
     const gchats = await groupChats(env);
+    const cardOf = (b: NoticeBody, group: boolean, actToken?: string) => (isSignin(b) ? noticeCard({ ...b, group }, env.NOTICE_ORIGIN || SITE, env.FEISHU_APP_ID, markKeys, actToken).card
+      : plainCard({ ...b, group }, env.NOTICE_ORIGIN || SITE, env.FEISHU_APP_ID, actToken));
     for (const m of batch) {
       if (!tok?.tenant_access_token) { results.push([String(m.msg_id), false, '无法获取应用凭证']); continue; }
-      const body = typeof m.body === 'string' ? JSON.parse(m.body) : m.body;
+      const body = bodyOf(m as any);
       // 发到其他群（如办公群）：target 直接写群编号 oc_…，正则须已在群里
       const group = m.target_id === 'group' || m.target_id === 'assist' || /^oc_[0-9a-z]{10,64}$/.test(String(m.target_id));
       const to = m.target_id === 'group' ? gchats.notice : m.target_id === 'assist' ? gchats.assist : String(m.target_id);
       if (!to) { results.push([String(m.msg_id), false, m.target_id === 'assist' ? '未配置协助群' : '未配置全员群']); continue; }
+      // 全员大群只收置顶通知和宣传（0781）。数据库已拦过一次；群编号写在部署配置里的只有这里知道，再拦一次，转成只留记录
+      if (group && bigRefused(body, to, gchats.notice)) {
+        await withUser(env, null, (sql) => sql`select public.outbox_refuse(${String(m.msg_id)}::bigint, ${'全员大群只发置顶通知和宣传，这一条没有发'})`);
+        continue;
+      }
       const direct = (msg_type: string, content: unknown) => feishu(`/im/v1/messages?receive_id_type=${group ? 'chat_id' : to.startsWith('on_') ? 'union_id' : 'open_id'}`, {
         method: 'POST',
         headers: { 'content-type': 'application/json; charset=utf-8', authorization: `Bearer ${tok.tenant_access_token}` },
@@ -5266,7 +5306,7 @@ export default {
       // 原地改（0259）：只改原来那条，改不成记为失败，不另发新消息
       if (body.edit_of != null && /^\d{1,18}$/.test(String(body.edit_of))) {
         const err = await editInPlace(env, { authorization: `Bearer ${tok.tenant_access_token}` }, Number(body.edit_of),
-          noticeCard({ ...body, group }, env.NOTICE_ORIGIN || SITE, env.FEISHU_APP_ID, markKeys).card);
+          cardOf(body, group));
         if (err) await withUser(env, null, (sql) => sql`select public.outbox_fail(${String(m.msg_id)}::bigint, ${err})`).catch(() => null);
         results.push([String(m.msg_id), !err, err]);
         continue;
@@ -5357,10 +5397,15 @@ export default {
       const plain = group && (body.plain === true || (m.target_id === 'assist' && ((body.mention ?? []).length > 0 || (body.mention_ids ?? []).length > 0)));
       let r = plain
         ? await send('text', { text: `${(body.mention_ids ?? []).filter((x: { id: string }) => /^ou_[0-9a-z]{10,64}$/.test(x.id)).map((x: { id: string; name: string }) => `<at user_id="${x.id}">${x.name}</at> `).join('')}${body.text}${typeof body.url === 'string' && /^https:\/\/\S+$/.test(body.url) ? `\n${body.url}` : ''}` })
-        : await send('interactive', noticeCard({ ...body, group }, env.NOTICE_ORIGIN || SITE, env.FEISHU_APP_ID, markKeys, actToken).card);
+        : await send('interactive', cardOf(body, group, actToken));
       const why = (x: any) => `飞书返回 ${x?.code}：${String(x?.msg ?? '').slice(0, 200)}`;
       let note: string | null = [markNote, mentionNote].filter(Boolean).join('；') || null;
-      if (r?.code !== 0) { note = `卡片未发出，已改发文字。${why(r)}`; r = await send('text', { text: `${group && body.all === true ? '<at user_id="all">所有人</at> ' : ''}${(body.mention_ids ?? []).map((x: { id: string; name: string }) => `<at user_id="${x.id}">${x.name}</at> `).join('')}【正则】${body.text}` }); }
+      if (r?.code !== 0) { note = `卡片未发出，已改发文字。${why(r)}`; r = await send('text', { text: `${group && body.all === true ? '<at user_id="all">所有人</at> ' : ''}${(body.mention_ids ?? []).map((x: { id: string; name: string }) => `<at user_id="${x.id}">${x.name}</at> `).join('')}${body.say || body.text}` }); }
+      // 置顶通知（0781）：发出以后在群里置顶。置顶没成不算没发出，原因记在这条通知上，由人在群里手动置顶
+      if (r?.code === 0 && body.big === 'pin' && r.data?.message_id) {
+        const top = await putTopNotice((path, init) => feishu(path, { ...init, headers: { ...init.headers, authorization: `Bearer ${tok.tenant_access_token}` } }), to, String(r.data.message_id));
+        if (top) note = [note, top].filter(Boolean).join('；');
+      }
       // 飞书说 open_id 不是本应用的（99992361）：取件时已按收件人改用 union_id，仍是 open_id 的说明这位成员没有 union_id，重试也没用
       if (r?.code === 99992361 && !group && !to.startsWith('on_')) {
         const reason = `这位成员的飞书编号来自别的应用，须重新登录一次正则（${why(r)}）`;

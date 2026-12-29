@@ -59,7 +59,7 @@ assert.match(JSON.stringify(card.fields), /We study a fictional problem\./); ass
 assert.match(g[0].payload.text, /记 2 名义币/); n++;
 assert.doesNotMatch(JSON.stringify(g[0].payload), /评议|点赞|upvote|点开/i); n++;
 r = await row(B, s1);
-assert.deepEqual([r.status, r.title, r.can_support, r.support_count, r.i_supported, r.feishu_state], ['open', '虚构论文：一个测试题目', true, 0, false, 'queued']); n++;
+assert.deepEqual([r.status, r.title, r.can_support, r.support_count, r.i_supported, r.feishu_state], ['open', '虚构论文：一个测试题目', true, 0, false, 'log']); n++;   // 0781：大群只收置顶通知和宣传，支持卡片不再发出
 assert.equal(Date.parse(r.deadline) - Date.parse(r.opened_at), 7 * 86400e3); n++;
 assert.equal((await row(A, s1)).can_support, false); n++;   // 作者本人不计
 await fails(A, 'select withdraw_paper_post($1)', [s1], /不能撤回/); n++;
@@ -86,6 +86,8 @@ assert.equal((await call(B, 'select * from api.paper_support')).length, 1); n++;
 assert.equal((await call(A, 'select * from api.paper_support')).length, 2); n++;   // 作者看自己论文的全部
 assert.equal((await call(D, 'select * from api.paper_support')).length, 2); n++;   // 中心负责人看全部
 
+// 以下测 0781 以前发出、排着的卡片照旧能改
+await q("update feishu_outbox set status = 'queued' where target = 'group'");
 // 中心负责人改单篇币额、期限：卡片还在队列里就直接换内容，不另发
 await fails(B, 'select set_paper_post_terms($1,$2,$3)', [s1, 3, 10], /中心负责人/); n++;
 await call(D, 'select set_paper_post_terms($1,$2,$3)', [s1, 3, 10]);
