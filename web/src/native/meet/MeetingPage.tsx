@@ -70,7 +70,7 @@ export function NativeMeeting({ me, id }: { me: Me; id: string }) {
   if (rehearse && m.state === 'next') return <div className="pt-3 pb-8"><p className="mb-3 px-1 text-sub text-muted-foreground">{t('彩排只有你看得到，翻页不同步给别人。')}</p><Deck m={m} me={me.id} mats={data.mats} rehearse onDone={refresh} /></div>;
   if (live) return <div className="pt-3 pb-8">
     <SignIn m={m} onDone={refresh} />
-    {seminar ? <Deck m={m} me={me.id} mats={data.mats} extra={tools} sorter={sorting && m.can_run ? <><Lineup id={id} reports={reports} can mats={data.mats} brief onDone={refresh} pending={[]} /><div className="mt-3"><Btn onClick={() => setSorting(false)}>{t('完成')}</Btn></div></> : undefined} onDone={refresh} /> : <div className={Two}><Code m={m} /><div>{tools && <div className="flex flex-wrap gap-2">{tools}</div>}<Roll m={m} /></div></div>}
+    {seminar ? <Deck m={m} me={me.id} mats={data.mats} extra={tools} sorter={sorting && m.can_run ? (now) => <><Lineup id={id} reports={reports} can mats={data.mats} brief now={now} onDone={refresh} pending={[]} /><div className="mt-3"><Btn onClick={() => setSorting(false)}>{t('完成')}</Btn></div></> : undefined} onDone={refresh} /> : <div className={Two}><Code m={m} /><div>{tools && <div className="flex flex-wrap gap-2">{tools}</div>}<Roll m={m} /></div></div>}
     {dialogs}
   </div>;
 
@@ -144,7 +144,7 @@ function useFiles(reports: Report[], mats: Material[], on: boolean) {
   return got;
 }
 // brief：会中在幻灯右边用，只列题目和上移、下移
-function Lineup({ id, reports, can, mats, pending, brief, onDone }: { id: string; reports: Report[]; can: boolean; brief?: boolean; mats: Material[]; pending: Report[]; onDone: () => void }) {
+function Lineup({ id, reports, can, mats, pending, brief, now: cur, onDone }: { id: string; reports: Report[]; can: boolean; brief?: boolean; now?: string; mats: Material[]; pending: Report[]; onDone: () => void }) {
   const files = useFiles(reports, mats, can && !brief);
   const now = reports.map((r) => r.pitch_id).join();
   const [ids, setIds] = useState<string[] | null>(null), [busy, setBusy] = useState(false);   // 刚调过、还没重取回来的先后
@@ -158,8 +158,9 @@ function Lineup({ id, reports, can, mats, pending, brief, onDone }: { id: string
       <span className="w-4 shrink-0 text-center text-sub text-muted-foreground tabular-nums">{i + 1}</span>
       <span className="min-w-0 flex-1"><span className="block text-body font-medium">{r.title}</span><span className="block text-small text-muted-foreground">{r.reporter} · {t('{0} 分钟', { 0: r.talk })}{can && !brief && <> · {file(r)}</>}</span></span>
       {!brief && <Attach r={r} mat={mats.find((x) => x.pitch_id === r.pitch_id)} onDone={onDone} />}
-      {can && rows.length > 1 && <span className="flex shrink-0"><Button size="icon" variant="ghost" disabled={busy || i === 0} aria-label={t('{0} 上移', { 0: r.title })} onClick={() => swap(i, -1)}><ArrowUp /></Button><Button size="icon" variant="ghost" disabled={busy || i === rows.length - 1} aria-label={t('{0} 下移', { 0: r.title })} onClick={() => swap(i, 1)}><ArrowDown /></Button></span>}
+      {can && rows.length > 1 && <span className="flex shrink-0"><Button size="icon" variant="ghost" disabled={busy || i === 0 || rows[i - 1].pitch_id === cur} aria-label={t('{0} 上移', { 0: r.title })} onClick={() => swap(i, -1)}><ArrowUp /></Button><Button size="icon" variant="ghost" disabled={busy || i === rows.length - 1 || r.pitch_id === cur} aria-label={t('{0} 下移', { 0: r.title })} onClick={() => swap(i, 1)}><ArrowDown /></Button></span>}
     </GroupRow>)}</Group>
     {pending.length > 0 && <><GroupHead>{t('待主持人接收')}</GroupHead><Group>{pending.map((r) => <GroupRow key={r.pitch_id}><span className="min-w-0 flex-1"><span className="block text-body font-medium">{r.title}</span><span className="block text-small text-muted-foreground">{r.reporter}</span></span></GroupRow>)}</Group></>}
+    {brief && cur && <p className="mt-2 px-1 text-small text-muted-foreground">{t('还没讨论的不能移到正在进行的这一份前面。')}</p>}
     {!brief && <p className="mt-2 px-1 text-small text-muted-foreground">{t('签到的人平均分到各份报告，每人发言一次；讨论时间按人数留。')}</p>}</>;
 }

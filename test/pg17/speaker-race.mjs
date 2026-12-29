@@ -37,9 +37,14 @@ try {
     assert.ok(mix.every((x) => x === 'ok'), mix.join('|')); c = await load(); assert.equal(c[0], 0); assert.equal(c.reduce((a, b) => a + b), 20);
     const back = await Promise.all([as(O, (t) => t`update snapshot_pitch set status = 'accepted', session_id = ${s.id} where id = ${p[0]}`), as(O, (t) => t`delete from attend where event_id = ${e.id} and user_id = ${who[19]}`), ...who.slice(0, 8).map((u) => as(u, (t) => t`select check_in(${String(1000 + r)})`))]);
     assert.ok(back.every((x) => x === 'ok'), back.join('|')); c = await load(); assert.equal(c.reduce((a, b) => a + b), 19); assert.ok(Math.max(...c) - Math.min(...c) <= 2 && c[0] >= 4, c.join());
+    // 翻页、调先后、晚到签到、改报告同时来
+    const set = (pos) => as(O, (t) => t`select deck_set(${e.id},${t.json(pos)})`), cur = p[1], [sp] = await sql`select user_id from meeting_speaker where session_id = ${s.id} and pitch_id = ${cur} limit 1`;
+    const busy = await Promise.all([set({ key: `queries:${cur}`, speaker: { id: sp.user_id } }), as(O, (t) => t`select order_session_pitches(${s.id},${[p[1], p[3], p[2], p[0]]}::uuid[])`), as(who[19], (t) => t`select check_in(${String(1000 + r)})`),
+      as(O, (t) => t`update snapshot_pitch set minutes = 9 where id = ${p[2]}`), as(O, (t) => t`select order_session_pitches(${s.id},${[p[1], p[2], p[0], p[3]]}::uuid[])`), set({ key: `pages:${cur}`, page: 1 })]);
+    assert.ok(busy.every((x) => x === 'ok'), busy.join('|')); c = await load(); assert.equal(c.reduce((a, b) => a + b), 20); assert.equal((await sql`select 1 from meeting_order where session_id = ${s.id}`).length, 4);
     await sql`update attend_event set ended_at = now() where id = ${e.id}`;
   }
-  console.log('speaker-race: 10 轮，20 人同时签到都分得匀；撤下、接回报告和签到同时进行，没有互相等死');
+  console.log('speaker-race: 10 轮，20 人同时签到都分得匀；撤下、接回报告、翻页、调先后和签到同时进行，没有互相等死');
 } catch (e) { bad = 1; console.error(e.message); }
 finally { await sql.end(); await admin.unsafe(`drop database if exists "${name}" with (force)`); await admin.end(); }
 process.exit(bad);

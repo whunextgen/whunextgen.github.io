@@ -4,18 +4,21 @@
 --       取消后又重排的、同一天留下的重复场次，只留有效的那一行；从来没有排期的旧现场不列。没开成的列为取消。
 --   二、谁讲哪一份记在 meeting_speaker：
 --       签到时分到人最少、不是自己报告的那一份（一样少的按议程先后）；只有自己报告的，不分。主持人到场也分。
---       已经分好的不因别人签到而变。报告撤下，只重分原来分在那一份的人；报告新加，只从人最多的几份各挪后来的人过去，挪到相差不超过一人。
+--       晚到的只分给还没讨论完的：共享翻页正翻到的那一份和它后面的都算没完，前面的算完；停在签到页的，按最近翻过的那一份算。
+--       没讨论完的里没有他能讲的，分到最后一份他能讲的，主持人在「报告和发言」里看得到这个人还没发言，点这一份就请他。
+--       翻到谁记 spoke_at，只记第一次。往回翻不改分配。
+--       已经分好的不因别人签到而变。报告撤下，只重分原来分在那一份的人；报告新加，只从人最多的几份各挪后来的、还没发言的人过去，挪到相差不超过一人。
 --       讨论分钟 ＝ 分到的人数 × 每人分钟（path_param seminar_speaker_minutes，默认 2）。一场一把锁，同时签到也分得匀。会过了就不再改分。
 --       名单是会场公开的信息，每个看得到这场会的人都看得到。
 --   报告的先后记在 meeting_order：主持人（组织者）、中心负责人用 order_session_pitches 调，会前会中都可以，要列全这一场接收的报告；
---       没调过的照旧 10 分钟的在前、按接收先后；调过以后新接收的排在最后。改先后不动已经分好的发言。
+--       没调过的照旧 10 分钟的在前、按接收先后；开会时先后就定下来，会中新接收的排在最后。改先后不动已经分好的发言；会中不能把还没讨论的移到正在进行的那一份前面，否则翻不到。
 --   三、没有报告申请也照常开，不再自动取消（0275 作废）。
 --   四、研讨会、讲座不设结束：签到到当天 24 点都可以。次日零点后台把会收口（读录音、参会名单照旧靠这一步），不发散会通知；
 --       还记着「已接收」的报告同时记为已讨论，发币、推进照旧，记的时间是开会当天，算在开会那一期。手动散会、逐份办结的旧接口都留着，不会重复发币。
 --       同一类会同一天有第二场的：前一场过了原定时长加 60 分钟，后一场到点照常开，前一场随即收口。登录顺带签到（默认关）仍只到原定时长加 60 分钟为止。
 --       财务人事会、训练课程照旧。
 --   五、2026-12-29 以前开过、一直没点办结的报告，一并补记为已讨论，标 backfilled，不发币，也不动旧质疑。
---   共享翻页（meeting_deck、deck_set）没有动；质疑卡、点到、举手的旧接口和数据都留着。
+--   共享翻页 deck_set 只加一句：翻到谁就记谁发言了；质疑卡、点到、举手的旧接口和数据都留着。
 --   函数以现行定义为底，只替换写明的几处，找不到原文就报错。可以重复执行。
 -- 指南：已同步（web/src/guide.tsx、docs/manual）
 
@@ -38,6 +41,7 @@ create table if not exists meeting_speaker (
   user_id uuid not null references app_user(id) on delete cascade,
   pitch_id uuid not null,          -- 不设外键：外键要锁报告那一行，会和「先改报告、再等分配锁」的事务互相等住；报告删掉由触发器清
   assigned_at timestamptz not null default clock_timestamp(),
+  spoke_at timestamptz,            -- 主持人第一次翻到这个人
   primary key (session_id, user_id)
 );
 create index if not exists meeting_speaker_pitch on meeting_speaker (pitch_id);
@@ -48,16 +52,16 @@ create or replace function pitch_is_mine(p_pitch uuid, p_user uuid) returns bool
   select exists (select 1 from snapshot_pitch x join snapshot s on s.id = x.snapshot_id
     where x.id = p_pitch and (s.person_id = p_user or s.submitted_by = p_user or exists (select 1 from snapshot_author a where a.snapshot_id = s.id and a.user_id = p_user))) $$;
 
--- 主持人调过的先后。没有行的排在有行的后面
+-- 报告的先后：主持人调过、或者已经开会的才有。没有行的排在有行的后面。pitch_id 不设外键，理由同上
 create table if not exists meeting_order (
   session_id uuid not null references meeting_session(id) on delete cascade,
-  pitch_id uuid not null references snapshot_pitch(id) on delete cascade,
+  pitch_id uuid not null,
   ord int not null,
   primary key (session_id, pitch_id)
 );
 create index if not exists meeting_order_pitch on meeting_order (pitch_id);
 alter table meeting_order enable row level security;
-comment on table meeting_order is '研讨会一场里报告的先后，主持人调过才有（0779）';
+comment on table meeting_order is '研讨会一场里报告的先后，主持人调过或已经开会才有（0779）';
 create or replace function pitch_order(p_session uuid, p_pitch uuid) returns int language sql stable security definer set search_path = public as $$
   select coalesce((select ord from meeting_order where session_id = p_session and pitch_id = p_pitch), 1000000) $$;
 
@@ -69,29 +73,43 @@ create or replace function session_pitch_rows(p_session uuid) returns table (pit
     and case when x.meeting_id is not null then x.meeting_id = m.event_id when x.session_id is not null then x.session_id = m.id
              else x.status = 'accepted' and pitch_session(x.id) = m.id end $$;
 
+-- 共享翻页翻到哪一份；停在签到页的，按最近翻过的那一份；还没翻过的为空
+create or replace function session_pitch_now(p_session uuid) returns uuid language sql stable security definer set search_path = public as $$
+  select x.pitch_id from meeting_session m join meeting_deck k on k.event_id = m.event_id
+  join session_pitch_rows(m.id) x on x.pitch_id::text = coalesce(nullif(split_part(k.pos->>'key', ':', 2), ''), k.pos->'timer'->>'pitch') where m.id = p_session $$;
+
 create or replace function meeting_assign(p_session uuid, p_new uuid default null) returns void language plpgsql security definer set search_path = public as $$
-declare ev uuid; ids uuid[]; keep uuid[]; r record; p uuid; mine int;
+declare ev uuid; ids uuid[]; keep uuid[]; todo uuid[]; r record; p uuid; mine int; cur int;
 begin
   perform pg_advisory_xact_lock(hashtext('meeting_speaker'), hashtext(p_session::text));
   select e.id into ev from meeting_session m join attend_event e on e.id = m.event_id where m.id = p_session and m.kind = 'seminar' and e.ended_at is null;
   if ev is null then return; end if;
-  select coalesce(array_agg(x.pitch_id order by x.ord) filter (where x.status = 'accepted'), '{}'), coalesce(array_agg(x.pitch_id), '{}') into ids, keep from session_pitch_rows(p_session) x;
+  -- 开会以后先后固定下来，新加的排在最后，不会插到已经讨论过的中间
+  delete from meeting_order o where o.session_id = p_session and not exists (select 1 from session_pitch_rows(p_session) x where x.pitch_id = o.pitch_id);
+  insert into meeting_order (session_id, pitch_id, ord)
+    select p_session, x.pitch_id, (select coalesce(max(ord), 0) from meeting_order where session_id = p_session) + row_number() over (order by x.pitch_id is not distinct from p_new, x.ord)
+    from session_pitch_rows(p_session) x where not exists (select 1 from meeting_order o where o.session_id = p_session and o.pitch_id = x.pitch_id);
+  select x.ord into cur from session_pitch_rows(p_session) x where x.pitch_id = session_pitch_now(p_session);
+  select coalesce(array_agg(x.pitch_id order by x.ord) filter (where x.status = 'accepted'), '{}'), coalesce(array_agg(x.pitch_id order by x.ord), '{}'),
+         coalesce(array_agg(x.pitch_id order by x.ord) filter (where x.status = 'accepted' and x.ord >= coalesce(cur, 0)), '{}') into ids, keep, todo from session_pitch_rows(p_session) x;
   delete from meeting_speaker s where s.session_id = p_session and (s.pitch_id <> all (keep) or pitch_is_mine(s.pitch_id, s.user_id)
     or not exists (select 1 from attend a where a.event_id = ev and a.user_id = s.user_id and a.status = 'present'));
   -- 还没分的：能去的份数少的先分
   for r in select a.user_id from attend a where a.event_id = ev and a.status = 'present' and not exists (select 1 from meeting_speaker s where s.session_id = p_session and s.user_id = a.user_id)
-           order by (select count(*) from unnest(ids) i where not pitch_is_mine(i, a.user_id)), a.user_id loop
+           order by (select count(*) from unnest(todo) i where not pitch_is_mine(i, a.user_id)), a.user_id loop
     p := null;
-    select i.id into p from unnest(ids) with ordinality i(id, o) where not pitch_is_mine(i.id, r.user_id)
+    select i.id into p from unnest(todo) with ordinality i(id, o) where not pitch_is_mine(i.id, r.user_id)
     order by (select count(*) from meeting_speaker s where s.session_id = p_session and s.pitch_id = i.id), i.o limit 1;
+    -- 没讨论完的里没有他能讲的：分到最后一份他能讲的
+    if p is null then select i.id into p from unnest(keep) with ordinality i(id, o) where not pitch_is_mine(i.id, r.user_id) order by i.o desc limit 1; end if;
     if p is not null then insert into meeting_speaker (session_id, user_id, pitch_id) values (p_session, r.user_id, p); end if;
   end loop;
-  -- 新加的一份：从人最多的挪过来，相差不超过一人为止
+  -- 新加的一份：从人最多的挪还没发言的过来，相差不超过一人为止
   if p_new = any (ids) then
     loop
       select count(*) into mine from meeting_speaker where session_id = p_session and pitch_id = p_new;
       select s.user_id into r from meeting_speaker s join (select pitch_id, count(*) as n from meeting_speaker where session_id = p_session group by 1) c on c.pitch_id = s.pitch_id
-      where s.session_id = p_session and s.pitch_id <> p_new and s.pitch_id = any (ids) and c.n - mine > 1 and not pitch_is_mine(p_new, s.user_id)
+      where s.session_id = p_session and s.pitch_id <> p_new and s.pitch_id = any (ids) and c.n - mine > 1 and s.spoke_at is null and not pitch_is_mine(p_new, s.user_id)
       order by c.n desc, s.assigned_at desc, s.user_id limit 1;
       exit when not found;
       update meeting_speaker set pitch_id = p_new, assigned_at = clock_timestamp() where session_id = p_session and user_id = r.user_id;
@@ -129,16 +147,27 @@ end $$;
 create or replace trigger speaker_session after update of event_id on meeting_session for each row
   when (new.kind = 'seminar' and new.event_id is not null and new.event_id is distinct from old.event_id) execute function trg_speaker_session();
 
+-- 翻到谁，记谁发言了
+create or replace function speaker_called(p_event uuid, p_pos jsonb) returns void language sql security definer set search_path = public as $$
+  update meeting_speaker k set spoke_at = clock_timestamp() from meeting_session m
+  where m.event_id = p_event and k.session_id = m.id and k.spoke_at is null and p_pos->>'key' = 'queries:' || k.pitch_id and p_pos->'speaker'->>'id' = k.user_id::text $$;
+select pg_temp.fn_sub('deck_set(uuid, jsonb)', array[['updated_by = excluded.updated_by, updated_at = now();', E'updated_by = excluded.updated_by, updated_at = now();\n  perform speaker_called(p_event, p_pos);']]);
+
 -- 调先后：p_pitches 要正好是这一场已接收（含已讨论）的全部报告
 create or replace function order_session_pitches(p_session uuid, p_pitches uuid[]) returns void language plpgsql security definer set search_path = public as $$
-declare m meeting_session; now_ids uuid[];
+declare m meeting_session; now_ids uuid[]; cur uuid;
 begin
-  select * into m from meeting_session where id = p_session for update;
+  select * into m from meeting_session where id = p_session for no key update;   -- 不用 for update：分配时写外键要共享锁，会互相等住
   if not found or m.kind <> 'seminar' then raise exception '没有这场研讨会'; end if;
   if can_run_meeting(m.kind, m.seminar) is not true then raise exception '由主持人或中心负责人调整顺序' using errcode = '42501'; end if;
   if m.status not in ('scheduled', 'open') or exists (select 1 from attend_event where id = m.event_id and ended_at is not null) then raise exception '这一场已经开完或取消，不能再调整顺序'; end if;
+  perform pg_advisory_xact_lock(hashtext('meeting_speaker'), hashtext(p_session::text));
   select coalesce(array_agg(x.pitch_id order by x.pitch_id), '{}') into now_ids from session_pitch_rows(p_session) x;
   if now_ids is distinct from (select coalesce(array_agg(i order by i), '{}') from unnest(p_pitches) i) then raise exception '这一场的报告有变动，请刷新后再调整'; end if;
+  -- 还没讨论的移到正在进行的前面，后面就翻不到，分在那一份的人会漏掉
+  cur := session_pitch_now(p_session);
+  if exists (select 1 from session_pitch_rows(p_session) x join session_pitch_rows(p_session) c on c.pitch_id = cur
+             where x.ord > c.ord and array_position(p_pitches, x.pitch_id) < array_position(p_pitches, cur)) then raise exception '还没讨论的报告不能移到正在进行的这一份前面'; end if;
   delete from meeting_order where session_id = p_session;
   insert into meeting_order (session_id, pitch_id, ord) select p_session, i, o from unnest(p_pitches) with ordinality u(i, o);
 end $$;
@@ -333,7 +362,7 @@ create or replace function meeting_agenda(p_session uuid) returns jsonb language
     from (select pitch_id, ord from session_pitch_rows(p_session)
           union all select y.id, 1000 + (row_number() over (order by y.id))::int from meeting_session m join snapshot_pitch y on y.seminar = m.seminar and y.status = 'pending' where m.id = p_session and m.kind = 'seminar' and pitch_session(y.id) = m.id) r
     join snapshot_pitch x on x.id = r.pitch_id join snapshot s on s.id = x.snapshot_id join project p on p.id = s.project_id
-    left join lateral (select count(*)::int as n, jsonb_agg(jsonb_build_object('id', u.id, 'name', u.name,
+    left join lateral (select count(*)::int as n, jsonb_agg(jsonb_build_object('id', u.id, 'name', u.name, 'spoke', k.spoke_at is not null,
                          -- 头像和本人右上角的同一个来源（api.me）
                          'avatar', coalesce((select pr.avatar_url from person pr where pr.user_id = u.id and pr.avatar_url is not null order by pr.updated_at desc limit 1), u.feishu_avatar_url)) order by k.assigned_at, u.id) as who
                        from meeting_speaker k join app_user u on u.id = k.user_id where k.session_id = p_session and k.pitch_id = x.id) z on true), '[]') end $$;
@@ -402,5 +431,5 @@ create or replace view api.meeting_page as
 grant select on api.meeting_list, api.meeting_page to app_api;
 revoke execute on function pitch_is_mine(uuid, uuid), session_pitch_rows(uuid), meeting_assign(uuid, uuid), trg_speaker_attend(), trg_speaker_pitch(), trg_speaker_session(), trg_event_code_day(), meeting_quiet_close(uuid), meeting_make_room(interval),
   pitch_finish(uuid, uuid, timestamptz, boolean), meeting_day_settle(), meeting_overrun(uuid), meeting_agenda(uuid), meeting_notes(uuid) from public;
-revoke execute on function pitch_order(uuid, uuid), order_session_pitches(uuid, uuid[]) from public;
+revoke execute on function pitch_order(uuid, uuid), session_pitch_now(uuid), speaker_called(uuid, jsonb), order_session_pitches(uuid, uuid[]) from public;
 grant execute on function meeting_agenda(uuid), meeting_notes(uuid), order_session_pitches(uuid, uuid[]) to app_api;

@@ -3,7 +3,7 @@ import { bjDate } from '../../bjdate';
 
 export type Kind = 'seminar' | 'lecture' | 'finance' | 'dmeet' | 'interview';
 export type State = 'next' | 'live' | 'past' | 'cancelled';
-export interface Speaker { id: string; name: string; avatar?: string | null }
+export interface Speaker { id: string; name: string; avatar?: string | null; spoke?: boolean }
 export interface Report { pitch_id: string; snapshot_id: string; unit_code: string; title: string; reporter: string; talk: number; status: 'pending' | 'accepted' | 'declined' | 'closed'; speakers: Speaker[] | null; discuss: number | null }
 export interface MeetRow { id: string; kind: Kind; title: string; starts_at: string; minutes: number | null; state: State; host: string | null; reports: number | null; signed: number | null;
   minutes_ready: boolean; recording: string | null; href: string | null; can_run: boolean }
@@ -73,6 +73,13 @@ export function timerAt(old: Timer | null | undefined, to: Pos, now: number): Ti
   if (k === 'queries') return same?.talk && same.who === who ? same : { pitch: id, at: same?.at ?? now, talk: now, ...(who && { who }) };
   return old ?? null;
 }
+// 正在进行的一份：停在签到页的，按最近翻过的那一份（和库里 session_pitch_now 同一个口径）
+export const pitchNow = (pos: Pos | null | undefined) => pos?.key.split(':')[1] ?? pos?.timer?.pitch;
+// 翻过去了、还有人没发言的：这几位
+export const missed = (reports: Pick<Report, 'pitch_id' | 'speakers'>[], now: string | undefined, id: string, said: Set<string>): Speaker[] => {
+  const i = reports.findIndex((r) => r.pitch_id === id);
+  return i < reports.findIndex((r) => r.pitch_id === now) ? (reports[i]?.speakers ?? []).filter((s) => !s.spoke && !said.has(s.id)) : [];
+};
 // 每人几分钟：库里给的是这一份合计
 export const perSpeaker = (r: Pick<Report, 'speakers' | 'discuss'>) => (r.speakers?.length && r.discuss ? r.discuss / r.speakers.length : 0);
 // 还剩多少毫秒，负数是超出。只用来显示：到点不翻页、不换人

@@ -7,7 +7,7 @@ import { build } from 'esbuild';
 
 const at = (p) => fileURLToPath(new URL(p, import.meta.url));
 const out = await build({ entryPoints: [at('../src/native/meet/model.ts')], bundle: true, write: false, format: 'esm', platform: 'neutral' });
-const { groupMeets, slidesOf, turn, timerAt, leftMs, normPos, mySpeak, reportsOf, clock } = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`);
+const { groupMeets, slidesOf, turn, timerAt, leftMs, normPos, mySpeak, reportsOf, clock, pitchNow, missed } = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`);
 
 const row = (id, starts_at, state = 'next', kind = 'seminar') => ({ id, starts_at, state, kind });
 const rep = (id, o = {}) => ({ pitch_id: id, status: 'accepted', talk: 10, discuss: 6, speakers: [], ...o });
@@ -59,6 +59,11 @@ test('倒计时：报告算一次，讨论每换一个人重新算；回头看�
   assert.equal(leftMs(t2, at('u1'), a, 61000), 120000); assert.equal(leftMs(t3, at('u2', 1), a, 200000), 120000, '换人从每人的分钟数重新算'); assert.equal(leftMs(t3, at('u2', 1), a, 200000 + 180000), -60000);
   assert.equal(leftMs(t3, at('u1'), a, 200000), null, '自己翻到别人那里不显示'); assert.equal(leftMs(t2, { key: 'pages:b' }, rep('b'), 61000), null); assert.equal(leftMs(timerAt(null, { key: 'queries:b' }, 1), { key: 'queries:b' }, rep('b', { discuss: 0 }), 1), null);
   assert.equal(clock(-60000), '1:00');
+});
+test('翻过去了还没发言的：只列前面几份里的，停在签到页按最近翻过的算', () => {
+  const xs = [rep('a', { speakers: [{ id: 'u1', name: '甲', spoke: true }, { id: 'u2', name: '乙', spoke: false }] }), rep('b', { speakers: who('u3') })], no = new Set(), ids = (now, id, said = no) => missed(xs, now, id, said).map((s) => s.id);
+  assert.equal(pitchNow({ key: 'signin', timer: { pitch: 'b', at: 1 } }), 'b'); assert.equal(pitchNow({ key: 'queries:a' }), 'a'); assert.equal(pitchNow(null), undefined);
+  assert.deepEqual(ids('b', 'a'), ['u2']); assert.deepEqual(ids('b', 'a', new Set(['u2'])), []); assert.deepEqual(ids('a', 'a'), []); assert.deepEqual(ids('a', 'b'), []); assert.deepEqual(ids(undefined, 'a'), []);
 });
 test('本人发言的稿子：先看 my_speak，没有的从名单里找；没接收的不算', () => {
   const agenda = [rep('a', { status: 'pending', speakers: [{ id: 'u', name: '虚构甲' }] }), rep('b', { speakers: [{ id: 'u', name: '虚构甲' }] }), rep('c')];

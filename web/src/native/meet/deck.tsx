@@ -12,7 +12,7 @@ import { FitPage, SnapshotViewer, ViewerDialog, openPdf, type PdfDoc } from '../
 import { Segmented, notify } from '../kit';
 import { Group, GroupHead, GroupRow } from '../group';
 import { Face } from './Face';
-import { clock, leftMs, mySpeak, normPos, perSpeaker, reportsOf, slidesOf, timerAt, turn, type Meet, type Pos, type Report } from './model';
+import { clock, leftMs, missed, mySpeak, normPos, perSpeaker, pitchNow, reportsOf, slidesOf, timerAt, turn, type Meet, type Pos, type Report } from './model';
 
 export interface Material { pitch_id: string; name: string | null; uploaded_at: string | null; can_upload: boolean }
 
@@ -66,13 +66,13 @@ function useNow() {
 
 // ---------- 共享翻页 ----------
 // sorter：主持人调整报告顺序时，换下右边的报告列表
-export function Deck({ m, me, mats, rehearse, extra, sorter, onDone }: { m: Meet; me: string; mats: Material[]; rehearse?: boolean; extra?: ReactNode; sorter?: ReactNode; onDone: () => void }) {
+export function Deck({ m, me, mats, rehearse, extra, sorter, onDone }: { m: Meet; me: string; mats: Material[]; rehearse?: boolean; extra?: ReactNode; sorter?: (now?: string) => ReactNode; onDone: () => void }) {
   const live = !rehearse && m.state === 'live' && !!m.event_id, lead = live && m.can_run;   // lead：翻页给大家看的人
   const reports = reportsOf(m), keys = slidesOf(reports);
   const [own, setOwn] = useState<Pos>({ key: 'signin' });         // 自己看的一页
   const [shared, setShared] = useState<Pos | null>(null);          // 主持人翻到的一页
   const [follow, setFollow] = useState(true);
-  const busy = useRef(false), wrote = useRef(0), last = useRef<Record<string, number>>({}), seen = useRef(''), root = useRef<HTMLDivElement>(null);
+  const said = useRef(new Set<string>()), busy = useRef(false), wrote = useRef(0), last = useRef<Record<string, number>>({}), seen = useRef(''), root = useRef<HTMLDivElement>(null);
   const now = useNow();
   const at = follow && shared ? shared : own, pos = keys.includes(at.key) ? at : { key: 'signin' };
   const [kind, pid] = pos.key.split(':'), r = reports.find((x) => x.pitch_id === pid);
@@ -92,7 +92,7 @@ export function Deck({ m, me, mats, rehearse, extra, sorter, onDone }: { m: Meet
     if (to.key.startsWith('pages:')) last.current[to.key.slice(6)] = to.page ?? 1;
     if (!lead) { setOwn(to); setFollow(false); return; }
     const full = { ...to, timer: timerAt(shared?.timer, to, Date.now()) };
-    setOwn(full); setShared(full); setFollow(true); wrote.current = Date.now();
+    setOwn(full); setShared(full); setFollow(true); wrote.current = Date.now(); if (to.speaker) said.current.add(to.speaker.id);
     rpc('deck_set', { event: m.event_id, pos: full }).catch(notify.err);
   };
   const loading = kind === 'pages' && !src;   // 稿子还没取到时不往后翻，免得跳过整份
@@ -159,13 +159,14 @@ export function Deck({ m, me, mats, rehearse, extra, sorter, onDone }: { m: Meet
       <aside className={cn('min-w-0', !side && 'md:hidden')}>
         {extra && <div className="mb-3 flex flex-wrap gap-2">{extra}</div>}
         {lead && kind !== 'signin' && <Group className="px-3.5 py-3 text-center"><p className="text-small text-muted-foreground">{t('签到码')}</p><p className="pl-[.15em] text-[2.25rem] leading-tight font-semibold tracking-[.15em] tabular-nums">{m.code ?? '····'}</p><p className="text-small text-muted-foreground">{t('{0} 人已签到', { 0: m.signed ?? 0 })}</p></Group>}
-        {sorter ?? (!signin && <><GroupHead className={lead ? undefined : 'mt-0'}>{t('报告和发言')}</GroupHead>
-        <Group>{reports.length === 0 ? <GroupRow className="text-sub text-muted-foreground">{t('还没有报告')}</GroupRow> : reports.map((x, i) => (
-          <button key={x.pitch_id} type="button" aria-current={x.pitch_id === pid || undefined} onClick={() => show({ key: `pages:${x.pitch_id}`, page: 1 })}
+        {sorter?.(pitchNow(shared)) ?? (!signin && <><GroupHead className={lead ? undefined : 'mt-0'}>{t('报告和发言')}</GroupHead>
+        <Group>{reports.length === 0 ? <GroupRow className="text-sub text-muted-foreground">{t('还没有报告')}</GroupRow> : reports.map((x, i) => { /* 整份跳过的从稿子看起；只差几位的直接请人 */ const left = lead ? missed(reports, pitchNow(shared), x.pitch_id, said.current) : [], n = x.speakers?.findIndex((s) => s.id === left[0]?.id) ?? -1; return (
+          <button key={x.pitch_id} type="button" aria-current={x.pitch_id === pid || undefined} onClick={() => show(n >= 0 && left.length < x.speakers!.length ? { key: `queries:${x.pitch_id}`, speaker: { id: left[0].id, name: left[0].name, n } } : { key: `pages:${x.pitch_id}`, page: 1 })}
             className={cn('flex w-full gap-2.5 border-b border-[var(--zz-sep)] px-3.5 py-2.5 text-left last:border-b-0 hover:bg-[var(--zz-fill)]', x.pitch_id === pid && 'bg-[var(--zz-fill)]')}>
             <span className="w-4 shrink-0 text-center text-sub text-muted-foreground tabular-nums">{i + 1}</span>
             <span className="min-w-0 flex-1"><span className="block text-body font-medium">{x.title}</span><span className="block text-small text-muted-foreground">{x.reporter}</span>
-              {!!x.speakers?.length && <span className="mt-1.5 flex flex-wrap gap-x-2.5 gap-y-1 text-small">{x.speakers.map((s) => <span key={s.id} className="inline-flex items-center gap-1">{s.avatar && <Face who={s} className="size-5" />}{s.name}</span>)}</span>}</span></button>))}</Group></>)}
+              {!!x.speakers?.length && <span className="mt-1.5 flex flex-wrap gap-x-2.5 gap-y-1 text-small">{x.speakers.map((s) => <span key={s.id} className="inline-flex items-center gap-1">{s.avatar && <Face who={s} className="size-5" />}{s.name}</span>)}</span>}
+              {left.length > 0 && <span data-missed className="mt-1 block text-small font-semibold text-brand">{t('还没发言：{0}', { 0: left.map((s) => s.name).join(t('、')) })}</span>}</span></button>); })}</Group></>)}
         {r && <div className="mt-3 flex flex-wrap gap-2"><ReadPaper r={r} page={kind === 'pages' ? page : undefined} /><Attach r={r} mat={mats.find((x) => x.pitch_id === r.pitch_id)} onDone={onDone} /></div>}
       </aside>
     </div>

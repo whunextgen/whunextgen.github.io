@@ -179,4 +179,28 @@ const L = (await one("insert into meeting_session(kind,held_on,starts_at,minutes
 at('2027-01-24', '10:00:00'); await tick(); at('2027-01-24', '22:00:00'); await tick();
 const lp = await page(A, L); eq([lp.state, lp.title, lp.host, lp.minutes, lp.reports, lp.agenda], ['live', '虚构讲座', '虚构讲者', 120, null, []]);
 at('2027-01-25', '00:01:00'); await tick(); eq((await page(A, L)).state, 'past');
+// ---------- 晚到的人都轮得到 ----------
+{ at('2027-01-15', '20:00:00'); const L = await sess('cog', '2027-01-15'), own = [], ps = [], X = []; for (let i = 0; i < 4; i++) { own.push(await user('虚构报告人' + i)); ps.push(await pitch(await snap(await unit(own[i]), own[i], per), 'cog', L)); }
+  for (let i = 0; i < 14; i++) X.push(await user('虚构晚到' + i)); await tick(); const e = await evOf(L), set = (pos) => call(O, 'select deck_set($1,$2)', [e, JSON.stringify(pos)]), order = async () => (await page(O, L)).agenda.map((x) => x.pitch_id);
+  const queue = async (p) => (await page(O, L)).agenda.find((x) => x.pitch_id === p).speakers.map((x) => x.id), put = (ids) => call(O, 'select order_session_pitches($1,$2::uuid[])', [L, ids]);
+  for (const x of X.slice(0, 8)) await sign(x, e); eq(cnt(await spk(L), ps), [2, 2, 2, 2]); eq(await order(), ps);
+  // 中途：讨论到第二份，第一份不再进人；新来的排在当前这份最后，正在说的不变
+  const q2 = await queue(ps[1]); await set({ key: 'queries:' + ps[1], speaker: { id: q2[1], name: '虚构', n: 1 } });
+  const was = await spk(L); for (const x of X.slice(8, 11)) await sign(x, e); let nw = await spk(L); eq(cnt(nw, ps), [2, 3, 3, 3], '只分给没讨论完的'); for (const u in was) assert.equal(nw[u], was[u]);
+  eq((await queue(ps[1])).slice(0, 2), q2, '排在说过的人后面'); eq((await page(O, L)).agenda[1].speakers.map((x) => x.spoke), [false, true, false], '翻到谁记谁发言了');
+  // 停在签到页：仍按翻过的那一份算；往回翻不改分配
+  await set({ key: 'signin', timer: { pitch: ps[2], at: 1 } }); eq(await spk(L), nw, '往回翻不动名单'); await sign(X[11], e); nw = await spk(L); eq(nw[X[11]], ps[2]);
+  // 会中调序：没讨论的不能移到当前这份前面，当前这份也不能往后移；后面的可以互换
+  await set({ key: 'pages:' + ps[1], page: 1 }); eq(await spk(L), nw);
+  await raises(/不能移到正在进行/, () => put([ps[0], ps[2], ps[1], ps[3]])); await raises(/不能移到正在进行/, () => put([ps[3], ps[0], ps[1], ps[2]])); await put([ps[0], ps[1], ps[3], ps[2]]); eq(await order(), [ps[0], ps[1], ps[3], ps[2]]); eq(await spk(L), nw, '调序不动名单');
+  await set({ key: 'pages:' + ps[3], page: 1 }); await sign(X[12], e); eq((await spk(L))[X[12]], ps[3], '按调过的先后算：剩下第三、第四份里人少的');
+  // 会中新接收的 10 分钟报告排最后，不插到前面；说过的人不挪过去
+  await q('update meeting_speaker set spoke_at = now() where session_id = $1 and pitch_id = any($2)', [L, [ps[0], ps[1]]]); const b4 = await spk(L), extra = await user('虚构加报'), late = await pitch(await snap(await unit(extra), extra, per), 'cog', L);
+  eq(await order(), [ps[0], ps[1], ps[3], ps[2], late]); const af = await spk(L), mv = Object.keys(af).filter((u) => af[u] !== b4[u]); ok(mv.length > 0 && mv.every((u) => af[u] === late && [ps[2], ps[3]].includes(b4[u])), '只挪还没发言的'); await q("update snapshot_pitch set status = 'declined' where id = $1", [late]);
+  // 最后一份：都进最后一份；最后一份是自己的，分到前面最近的一份，不漏记，看得到没发言
+  await set({ key: 'queries:' + ps[2], speaker: { id: (await queue(ps[2]))[0], name: '虚构', n: 0 } }); await sign(X[13], e); eq((await spk(L))[X[13]], ps[2]); eq((await queue(ps[2])).at(-1), X[13]);
+  await sign(own[2], e); eq((await spk(L))[own[2]], ps[3], '只剩自己的报告'); eq((await page(O, L)).agenda.find((x) => x.pitch_id === ps[3]).speakers.at(-1), { id: own[2], name: '虚构报告人2', spoke: false, avatar: null });
+  await q("update snapshot_pitch set status = 'closed' where id = any($1)", [ps]); await sign(own[1], e); eq((await spk(L))[own[1]], ps[2], '全部讨论完也记到最后一份');
+  eq(Object.keys(await spk(L)).length, 16, '签到的一个不漏');
+}
 console.log(`meeting-simple: ${n} 项通过`);
