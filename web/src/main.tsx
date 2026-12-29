@@ -144,6 +144,7 @@ export function routeInfo(route: string, s: ShellState) {
   const semCode = route.match(/^\/seminar\/(cog|med|fin|hum)$/)?.[1];
   const liveId = route.match(/^\/live\/([0-9a-f-]{36})$/)?.[1];
   const rehearseId = route.match(/^\/rehearse\/([0-9a-f-]{36})$/)?.[1];   // 主持人彩排，编号是排期的
+  const meetId = path.match(/^\/meeting\/([0-9a-f-]{36})$/)?.[1];   // 一场会，编号是排期的
   // 年度预算：/budget-year/<年度>/<步>?<参数>，年度和步都可省
   const byR = route.match(/^\/budget-year(?:\/(\d{4}))?(?:\/(0[1-8]|settings))?\/?(?:\?(.*))?$/);
   const motionId = route.match(/^\/motion\/([0-9a-f-]{36})$/)?.[1];
@@ -156,15 +157,15 @@ export function routeInfo(route: string, s: ShellState) {
   const taskId = itemR?.item === 'tasks' && !itemR.tab && itemR.arg ? itemR.arg : undefined;
   const seg = seg0.split('?')[0];   // /budget-year?from=… 不带年度时参数紧跟在后面
   const allowed = new Set([...groups.flatMap((g): Page[] => [[g.home, g.title], ...g.pages, ...g.more]), ...side].map(([to]) => to));
-  const LIVE_NAV: Record<string, string> = { council: '/decide', finance: '/finmeet', seminar: '/iterate', training: '/', lecture: '/', other: '/' };
-  const current = pplR ? `/${pplR.page}` : motionId ? '/decide' : liveId ? (LIVE_NAV[liveKind ?? ''] ?? '/iterate') : snapId || queryId || semCode || rehearseId ? '/iterate' : asmId ? '/path' : reqId || pettyId ? '/requests' : resId ? '/resource' : cardId || fundId ? '/funds' : topicR || unitR ? '/research' : allowed.has(`/${seg}`) ? `/${seg}` : '/';
+  const LIVE_NAV: Record<string, string> = { council: '/decide', finance: '/finmeet', seminar: '/meetings', training: '/meetings', lecture: '/meetings', other: '/meetings' };
+  const current = pplR ? `/${pplR.page}` : motionId ? '/decide' : meetId ? '/meetings' : liveId ? (LIVE_NAV[liveKind ?? ''] ?? '/meetings') : semCode || rehearseId ? '/meetings' : snapId || queryId ? '/iterate' : asmId ? '/path' : reqId || pettyId ? '/requests' : resId ? '/resource' : cardId || fundId ? '/funds' : topicR || unitR ? '/research' : allowed.has(`/${seg}`) ? `/${seg}` : '/';
   const inGroup = (g: NavGroup) => g.home === current || [...g.pages, ...g.more].some(([to]) => to === current);
   const group = groups.find(inGroup);
   const title = current === '/people' ? t('名单') : current === '/recruit' ? t('招聘') : [...groups.flatMap((g): Page[] => [...g.pages, ...g.more, [g.home, g.title]]), ...side].find(([to]) => to === current)?.[1] ?? t('首页');
   // 纵览页（组标题进的页）在页尾列出本组全部页的入口，按权限显示
   // 首页（任务面板）不另列「我的」一组的页：边栏上都有
   const home = current === '/' ? undefined : groups.find((g) => g.home === current);
-  return { navMe, canUse, groups, side, current, inGroup, group, title, home, reqId, resId, cardId, fundId, topicR, unitR, snapId, queryId, asmId, semCode, liveId, rehearseId, byR, motionId, arg, itemR, pplR, pettyId, taskId, seg };
+  return { navMe, canUse, groups, side, current, inGroup, group, title, home, reqId, resId, cardId, fundId, topicR, unitR, snapId, queryId, asmId, semCode, liveId, rehearseId, meetId, byR, motionId, arg, itemR, pplR, pettyId, taskId, seg };
 }
 
 // 旧地址（群通知、私信卡片、收藏里的）换成新地址，不留历史记录：课题管理 → 研究目录，其中 #/projects/<申请> 是研究单元申请定位，到研究目录「研究单元申请」一栏；双周表、里程碑与成果见 movedRoute（第 4 步）；

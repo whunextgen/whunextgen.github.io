@@ -1,5 +1,5 @@
 // 提交报告申请一步办（0275）：对话框的数据、用已有阶段稿申请、当场提交阶段稿并申请、不重复、截止后不收；征稿卡片的按钮和说明；只原地改截止还没到的卡片；
-// 截止时一份报告申请都没有的研讨会自动取消（不追溯、可关）。只用虚构数据
+// 没有报告申请的研讨会照常开（0779 起不再自动取消）；手动取消的通知。只用虚构数据
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
@@ -83,7 +83,7 @@ assert.deepEqual(edits.map((e) => e.payload.ref.session), [S1]); n++;
 assert.equal(edits[0].payload.card.buttons[0].url, `#/iterate/apply/cog/${S1}`); n++;
 await raises(/当前角色/, () => call(A, 'select apply_refresh_cfp_cards()'));
 
-// ---------- 截止时一份报告申请都没有的，自动取消 ----------
+// ---------- 没有报告申请的照常开（0779） ----------
 const S3 = await sess('hum', '2026-12-03', '2026-12-03T20:00:00+08', '2026-12-03T18:00:00+08');   // 没有报告申请
 const S4 = await sess('fin', '2026-12-03', '2026-12-03T20:00:00+08', '2026-12-03T18:00:00+08');   // 有一份待定的
 const S5 = await sess('med', '2026-12-03', '2026-12-03T21:00:00+08', '2026-12-03T18:00:00+08');   // 没有
@@ -98,16 +98,17 @@ now = '2026-12-03T17:59:00+08';
 assert.equal(await tick(), 0); n++;                                                                          // 截止前不取消
 now = '2026-12-03T18:01:00+08';
 await call(D, 'select set_auto_cancel_empty_seminar(false)');
-assert.equal(await tick(), 0); n++;                                                                          // 关掉了不取消
+assert.equal(await tick(), 0); n++;
 await raises(/中心负责人/, () => call(O, 'select set_auto_cancel_empty_seminar(true)'));
-await call(D, 'select set_auto_cancel_empty_seminar(true)');
-assert.equal(await tick(), 2); n++;
+await raises(/照常开/, () => call(D, 'select set_auto_cancel_empty_seminar(true)'));
+await q("update path_param set value = 'true' where key = 'auto_cancel_empty_seminar'");
+assert.equal(await tick(), 0); n++;
 const s = await st();
-assert.deepEqual([s[S3], s[S4], s[S5], s[S6]], ['cancelled', 'scheduled', 'cancelled', 'scheduled']); n++;      // 有报告申请的、上线前过了截止的都不动
+assert.deepEqual([s[S3], s[S4], s[S5], s[S6]], ['scheduled', 'scheduled', 'scheduled', 'scheduled']); n++;
+await call(D, 'select cancel_session($1,$2)', [S3, '本场截止时没有报告申请']);
 const notice = (await q("select payload->>'text' t from feishu_outbox where payload->>'text' like '研讨会取消：%人文社会%'"))[0].t;
 assert.equal(notice, '研讨会取消：原定 12月3日（周四）20:00（北京时间）的「人文社会」主题研讨会取消。原因：本场截止时没有报告申请。下一场照常征稿，定于 12月5日（周六）20:00（北京时间）。'); n++;
 assert.ok(!/已接收的阶段稿可等下一场|快照/.test(notice)); n++;
-assert.equal(await tick(), 0); n++;                                                                          // 只取消一次
 // 手动取消仍由排期的岗位办，原因照写
 await raises(/排期的岗位/, () => call(X, 'select cancel_session($1,$2)', [S7, '虚构原因']));
 console.log(`apply-deeplink: ${n} assertions passed`);

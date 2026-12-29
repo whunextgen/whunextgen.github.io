@@ -82,7 +82,7 @@ for (const [k, w] of Object.entries(who)) {
 
 // ---------- 二、各角色边栏上的项 ----------
 const bar = (k) => Object.fromEntries(navGroups(who[k].me, who[k].inTopic, who[k].hr).map((g) => [g.label, g.pages.map(([, l]) => l)]));
-const SAME = { 我的: ['成长主线', '账号', '使用指南'], 研究: ['研究目录', '迭代', '成果'], 中心: ['决定', '考核', '任务'] };
+const SAME = { 我的: ['成长主线', '账号', '使用指南'], 研究: ['研究目录', '迭代', '成果'], 中心: ['决定', '会议', '考核', '任务'] };
 assert.deepEqual(bar('成员'), { ...SAME, 财务: [], 人员: [], 系统: ['智能体', '反馈'] }); n++;
 assert.deepEqual(bar('课题负责人'), { ...SAME, 财务: ['单据', '库'], 人员: [], 系统: ['智能体', '反馈'] }); n++;
 const staffFin = (k) => bar(k).财务;

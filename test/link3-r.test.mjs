@@ -121,14 +121,13 @@ const mk = async (start, end, due) => (await one(
 const TR1 = await mk('2026-12-30', '2027-01-29', '2027-01-08');
 eq((await q("select 1 from my_todo_all where kind like 'trial%'")).length, 0, '试做取消后不再进任何人的待办（0714）'); ok(TR1);
 
-// ---------- 四、阶段稿报告：散会后待结束讨论；结束、挂回记事件；场次取消改挂下一场 ----------
+// ---------- 四、阶段稿报告：不再有「待结束讨论」的待办；结束、挂回记事件；场次取消改挂下一场 ----------
 const SEM = (await one('select code from seminar order by code limit 1')).code;
 await q('insert into seminar_organizer(seminar,user_id) values($1,$2)', [SEM, ORG]);
 const ev = (await one("insert into attend_event(kind,seminar,held_on,ended_at,recorded_by) values('seminar',$1,$2,now(),$3) returning id", [SEM, TODAY, ORG])).id;
 const sn = (await one("insert into snapshot(project_id,period_start,seq,link,submitted_by) values($1,$2,1,'https://example.com/s',$3) returning id", [U2, TODAY, IN])).id;
 const px = (await one("insert into snapshot_pitch(snapshot_id,seminar,status,meeting_id,decided_at) values($1,$2,'accepted',$3,now()) returning id", [sn, SEM, ev])).id;
-t = await todos(ORG, 'pitch_close');
-ok(t.length === 1 && t[0].obj_id === px && /散会后待结束讨论：研究单元「DEMO-R-2」第 1 次阶段稿/.test(t[0].title), '组织者有「待结束讨论」');
+eq((await todos(ORG, 'pitch_close')).length, 0, '次日由后台记为已讨论，不再列待办（0779）');
 await call(ORG, 'select close_pitch($1)', [px]);
 ok((await todos(ORG, 'pitch_close')).length === 0 && await events('pitch', px, 'closed') === 1, '结束讨论记事件，待办消失');
 await call(ORG, 'select pitch_to_meeting($1,$2)', [px, ev]);
