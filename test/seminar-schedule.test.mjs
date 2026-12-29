@@ -205,19 +205,20 @@ lr = await liveRows();
 assert.equal(lr.length, 2); assert.equal(lr[1].payload.live_msg, 'om_demo_live_1'); assert.equal(lr[1].payload.live.cur.phase, '质疑'); n++;
 await fresh();
 
-// ---------- 超时自动散会；散会后卡片收尾、发散会小结，只一次 ----------
+// ---------- 研讨会不设结束（0779）：过了时长不散会，次日零点收口，不发散会小结 ----------
 at('2026-12-03T22:29:00+08:00'); await tick();
 assert.equal((await q('select ended_at from attend_event where id=$1', [ev[0].id]))[0].ended_at, null); n++;
-at('2026-12-03T22:30:00+08:00'); await tick(); await tick();
+at('2026-12-03T23:59:00+08:00'); await tick();
+assert.equal((await q('select ended_at from attend_event where id=$1', [ev[0].id]))[0].ended_at, null); n++;
+at('2026-12-04T00:01:00+08:00'); await tick(); await tick();
 s1 = (await q('select * from meeting_session where id=$1', [S1]))[0];
 assert.equal(s1.status, 'done'); assert.equal(s1.auto_ended, true); n++;
 assert.notEqual((await q('select ended_at from attend_event where id=$1', [ev[0].id]))[0].ended_at, null); n++;
 await live(); await live();
 rows = await fresh();
-assert.deepEqual(texts(rows, /^研讨会散会：/).map((r) => r.target), [CHAT]); n++;
-assert.match(texts(rows, /^研讨会散会：/)[0].payload.text, /出席 2 人/); n++;
+assert.deepEqual(texts(rows, /^研讨会散会：/), []); n++;
 lr = await liveRows();
-assert.equal(lr.length, 2); assert.equal(lr[1].payload.live.ended, true); assert.equal(lr[1].payload.live_msg, 'om_demo_live_1'); n++;   // 没发出的那一条改成收尾
+assert.equal(lr.length, 2); assert.equal(lr[1].payload.live.ended, false); n++;
 
 // ---------- 讲座：前一天十点后发预告到大群，只一次；到点自动开会，签到通知只发大群 ----------
 at('2026-12-05T09:50:00+08:00'); await tick();
@@ -232,7 +233,7 @@ const lev = await q("select recorded_by from attend_event where kind='lecture'")
 assert.equal(lev.length, 1); assert.equal(lev[0].recorded_by, H); n++;
 assert.deepEqual(texts(await fresh(), /^签到通知：周日讲座/).map((r) => r.target), ['group']); n++;
 assert.equal((await liveRows()).filter((r) => /讲座/.test(r.payload.live.name)).length, 0); n++;
-at('2026-12-07T00:31:00+08:00'); await tick();
+at('2026-12-07T03:01:00+08:00'); await tick();   // 23:00 才开始的，满 4 小时再收口
 assert.equal((await q("select status from meeting_session where kind='lecture' and held_on='2026-12-06'"))[0].status, 'done'); n++;
 
 // ---------- 手动开会：前后两小时内有排期的挂上那一场；没有排期的照旧另开 ----------

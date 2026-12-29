@@ -61,14 +61,14 @@ await raises(/提前申请过/, () => call(A, "select pitch_snapshot($1, array['
 info = (await call(A, "select apply_info('cog',$1) i", [SE]))[0].i;
 assert.deepEqual(info.snapshots.map((s) => [s.period, s.applied, s.early]).sort(), [['上一期阶段稿（11-23 起一期）', 'accepted', false], ['本期阶段稿（12-07 起一期）', null, true]].sort()); n++;
 
-// ---------- 自动取消看得到提前申请 ----------
+// ---------- 有没有报告申请都不自动取消（0779） ----------
 at('2026-12-07', '15:01:00');
 const tick = () => call(null, 'select session_auto_cancel_empty() n').then((r) => r[0].n);
 assert.equal(await tick(), 0); n++;
 at('2026-12-08', '19:01:00');
-assert.equal(await tick(), 1); n++;
+assert.equal(await tick(), 0); n++;
 const st = Object.fromEntries((await q('select id, status from meeting_session where id = any($1)', [[SE, SH]])).map((r) => [r.id, r.status]));
-assert.deepEqual([st[SE], st[SH]], ['scheduled', 'cancelled']); n++;
+assert.deepEqual([st[SE], st[SH]], ['scheduled', 'scheduled']); n++;
 
 // ---------- 办结：质疑记在阶段稿那一期，此前未回应的照旧结算 ----------
 at('2026-12-07', '17:30:00');
