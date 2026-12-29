@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { rpc, useViews, type ApiGrant, type BiweeklyReport, type BiweeklyStatus, type Me, type PeoplePick, type PersonPick, type Project, type ProjectAllocation, type ProjectAsset, type ProjectMember, type Req, type ResourceRequest, type UnitExec } from '../api';
 import { ActionDialog, Badge, Empty, Loading, day, money, num, scrollToAnchor, today } from '../ui';
 import { UnitBasics, UNIT_STATUS, unitHref, type UnitTab } from '../unitBasics';
-import { PITCH, UnitIterate, periodOf, type Pitch, type Query, type SnapPdf, type Snapshot } from '../iterate';
+import { PITCH, UnitIterate, periodOf, sessionOf, type Pitch, type Query, type SnapPdf, type Snapshot } from '../iterate';
 import { SnapshotDialog } from '../aldine';
 import { ClaimNames, ProgressParts, type UnitProgress } from '../unitProgress';
 import { SnapshotOpen } from '../pdfview';
@@ -102,7 +102,7 @@ export function UnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab: strin
         <p className="hint">{t('本期有改动的成员：')}{cur.authors.map((a) => a.name).join(t('、')) || '—'}</p>
         {cur.note && <p className="hint" style={{ whiteSpace: 'pre-wrap' }}>{t('本期改了什么：')}{cur.note}</p>}
         <p>{curPitches.length === 0 ? <span className="sub2" style={{ marginLeft: 0 }}>{t('尚未提交报告申请。')}</span>
-          : curPitches.map((x) => <span key={x.id} style={{ marginRight: 12 }}>{x.seminar_name} <Badge tone={PITCH[x.status][0]}>{PITCH[x.status][1]}</Badge></span>)}</p>
+          : curPitches.map((x) => <span key={x.id} style={{ marginRight: 12 }}>{x.seminar_name} {sessionOf(x)} <Badge tone={PITCH[x.status][0]}>{PITCH[x.status][1]}</Badge></span>)}</p>
       </> : <Empty>{live ? t('本期尚未提交阶段稿。') : t('只有进行中的研究单元交阶段稿。')}</Empty>}
       <div className="actions" style={{ justifyContent: 'flex-start' }}>
         {canSubmit && !cur && <button className="sm" onClick={() => setSnapFor({})}>{t('交本期阶段稿')}</button>}

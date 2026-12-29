@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { rpc, type BiweeklyReport, type BiweeklyStatus, type Me, type Project } from '../../api';
 import { day } from '../../ui';
 import { t } from '../../i18n';
-import { PITCH, periodOf, type Pitch, type Query, type Snapshot } from '../../iterate';
+import { PITCH, periodOf, sessionOf, type Pitch, type Query, type Snapshot } from '../../iterate';
 import type { UnitProgress } from '../../unitProgress';
 import { viewsInZhengze } from '../../pdfview';
 import { addDays } from '../../token';
@@ -41,7 +41,7 @@ export function CurrentDraft({ r, live, onRoster, cur, canEditCur, pitches, prog
           <p className="text-sub text-muted-foreground tabular-nums">{[t('{0} 提交', { 0: md(cur.submitted_at) }), cur.authors.map((a) => a.name).join(t('、')), cur.aldine_commit && t('Aldine 版本 {0}', { 0: cur.aldine_commit.slice(0, 7) })].filter(Boolean).join(' · ')}</p>
         </div>
         {cur.note && <p className="whitespace-pre-wrap">{cur.note}</p>}
-        <p className="text-sub text-muted-foreground">{mine.length === 0 ? t('还没有申请在专题会上报告。') : mine.map((x) => t('{0}专题会：{1}', { 0: x.seminar_name, 1: PITCH[x.status][1] })).join(t('；'))}</p>
+        <p className="text-sub text-muted-foreground">{mine.length === 0 ? t('还没有申请在专题会上报告。') : mine.map((x) => t('{0}专题会：{1}', { 0: x.seminar_name, 1: [sessionOf(x), PITCH[x.status][1]].filter(Boolean).join(' · ') })).join(t('；'))}</p>
         <div className="flex flex-wrap gap-2">
           <Btn href={`#/snapshot/${cur.id}`}>{t('看稿子和批注')}</Btn>
           {!viewsInZhengze(cur) && <a className={buttonVariants({ variant: 'secondary' })} href={cur.link} target="_blank" rel="noreferrer">{t('打开原稿')}<ExternalLink aria-hidden /></a>}
@@ -56,7 +56,7 @@ export function CurrentDraft({ r, live, onRoster, cur, canEditCur, pitches, prog
 
 function Progress({ prog: p, bw, stall, pitches, cur, onReport }: DraftData & { prog: UnitProgress }) {
   const names = p.authors.length <= 3 ? p.authors.join(t('、')) : t('{0} 等 {1} 人', { 0: p.authors.slice(0, 3).join(t('、')), 1: p.authors.length });
-  const seminar = cur ? pitches.filter((x) => x.snapshot_id === cur.id).map((x) => x.seminar_name).join(t('、')) : '';
+  const seminar = cur ? [...new Set(pitches.filter((x) => x.snapshot_id === cur.id).map((x) => x.seminar_name))].join(t('、')) : '';
   const fill = !!bw?.can_fill && !!bw.open;
   const rows: { k: string; label: string; on: boolean | null; sub?: string; right: ReactNode }[] = [
     ...(day(p.period_start) < BIWEEKLY_END ? [{ k: 'biweekly', label: t('双周表'), on: p.biweekly, sub: fill && !p.biweekly ? t('今天登记，24:00 截止') : undefined,

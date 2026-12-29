@@ -6,7 +6,8 @@ import { t, tn } from './i18n';
 
 // 提交报告申请一步办（0275）：#/iterate/apply/<研讨会>/<场次>。研讨会定了不能改；选本期阶段稿，还没交的当场提交；截止了指向下一场
 // 当场提交可以从 Aldine 选项目（0294），也可以贴稿件的链接。阶段稿只由研究单元交（本人稿件已并入研究单元，0304）
-interface Snap { id: string; kind: 'unit'; label: string; seq: number; applied: string | null; period: string; early: boolean }
+// 都按这一场算（0777）：applied 这份阶段稿已申请这一场，early 另一期的阶段稿已申请这一场；others 是它申请过的别的场次，只作说明
+interface Snap { id: string; kind: 'unit'; label: string; seq: number; applied: string | null; period: string; early: boolean; others?: { at: string | null; status: string }[] }
 interface Info { seminar: { code: string; name: string }; session: { id: string; starts_at: string; cfp_until: string } | null; closed: string | null;
   next: { id: string; starts_at: string; cfp_until: string; url: string } | null; snapshots: Snap[];
   units: { id: string; name: string; roster: { id: string; name: string }[] | null }[] }
@@ -65,6 +66,7 @@ export function ApplyDialog({ seminar, session, me, period, onClose }: { seminar
     } catch (e) { setErr((e as Error).message); setBusy(null); }
   };
   const applied = info?.snapshots.filter((s) => s.applied) ?? [];
+  const others = (info?.snapshots ?? []).filter((s) => !s.applied && !s.early).flatMap((s) => (s.others ?? []).map((o, i) => ({ s, o, key: `${s.id}:${i}` })));
   return (
     <dialog ref={ref} className="apply-dialog" onClose={() => onClose(false)}>
       <form onSubmit={(e) => { e.preventDefault(); submit(); }}>
@@ -75,7 +77,8 @@ export function ApplyDialog({ seminar, session, me, period, onClose }: { seminar
             : <div className="hint">{t('{name}主题研讨会还没有排下一场，排了会在群里征稿。', { name: info.seminar.name })}</div>}
         </> : <>
           <div className="hint">{explain('pitch')}{tn('。研讨会已定为「{name}」；选本期的{0}，还没交的可以当场提交。下一期一开头的场次，可以用本期的{0}提前申请。', { name: info.seminar.name, 0: word('snapshot') })}</div>
-          {applied.length > 0 && <div className="hint">{t('已提交：')}{applied.map((s) => <span key={s.id}>{s.period}{tn('「{label}」第 {seq} 次{0}（{1}）{2}', { label: s.label, seq: s.seq, 0: wordLower('snapshot'), 1: STATUS[s.applied!] ?? s.applied, 2: <a href={`#/snapshot/${s.id}`}>{word('view')}</a> })}　</span>)}</div>}
+          {applied.length > 0 && <div className="hint">{t('这一场已提交：')}{applied.map((s) => <span key={s.id}>{s.period}{tn('「{label}」第 {seq} 次{0}（{1}）{2}', { label: s.label, seq: s.seq, 0: wordLower('snapshot'), 1: STATUS[s.applied!] ?? s.applied, 2: <a href={`#/snapshot/${s.id}`}>{word('view')}</a> })}　</span>)}</div>}
+          {others.length > 0 && <div className="hint">{t('在别的场次申请过的，这一场可以再申请：')}{others.map(({ s, o, key }) => <span key={key}>{t('「{label}」第 {seq} 次，{at}（{status}）', { label: s.label, seq: s.seq, at: o.at ?? t('还没排出场次'), status: STATUS[o.status] ?? o.status })}　</span>)}</div>}
           <label className="field"><span>{t('用哪一份{0}', { 0: wordLower('snapshot') })}</span>
             <select value={pick} onChange={(e) => setPick(e.target.value)} required>
               {info.snapshots.filter((s) => !s.applied && !s.early).map((s) => <option key={s.id} value={s.id}>{s.period} {t('· {label} · 第 {seq} 次{0}', { label: s.label, seq: s.seq, 0: wordLower('snapshot') })}</option>)}

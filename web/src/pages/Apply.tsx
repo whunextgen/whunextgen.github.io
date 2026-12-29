@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { rpc, useViews, type BudgetCategory, type BudgetPlan, type BudgetTier, type BudgetYear, type Me, type ModuleTopic, type Project, type ProjectTag, type TierPick, type UnitApply, type User } from '../api';
+import { rpc, useViews, type BudgetCategory, type BudgetPlan, type BudgetTier, type BudgetYear, type Me, type ModuleTopic, type Project, type ProjectTag, type TierPick, type UnitApply, type PeoplePick } from '../api';
 import { hostsUnits } from '../hosts';
 import { ActionDialog, Badge, Empty, Loading, can, day, money, num, pct, today, type Field } from '../ui';
 import { t, tn } from '../i18n';
@@ -7,7 +7,7 @@ import { unitHref } from '../unitBasics';
 import { UnitNameHint } from '../unitName';
 import { topicHref, yearHref } from '../nav';
 
-export interface Act { title: string; hint?: string; label: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown>; extra?: (v: Record<string, string>) => ReactNode }
+export interface Act { title: string; hint?: ReactNode; label: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown>; extra?: (v: Record<string, string>) => ReactNode }
 
 // 「研究 › 立项」一页：新课题的立项申请（已有课题的延续申请在课题页「预算」一栏，第二轮整理第 3 步）。
 // 研究单元申请（UnitApplyCard）在研究目录「研究单元申请」一栏（第二轮整理第 4 步）。
@@ -117,33 +117,39 @@ export function unitStage(u: UnitApply): [string, 'ok' | 'bad' | 'warn' | 'pri']
   return [t('待中心负责人决定'), 'warn'];
 }
 // 申请、修改、撤回（中心负责人的决定在「决定」页办）：研究目录（原生）和旧页共用
-export function unitApplyActs(me: Me, users: User[], hosts: Project[]) {
+// people 用 people_pick（启用的账号，人人读得到）；api.users 只有管人员的读得到，普通成员选不了人
+export function unitApplyActs(me: Me, people: PeoplePick[], hosts: Project[]) {
   const edit = (u?: UnitApply): Act => ({
-    title: u ? t('修改研究单元申请：{name}', { name: u.name }) : t('申请成立研究单元'), label: u ? t('重新提交') : t('提交申请'),
-    hint: t('研究单元一律独立申请，挂在一个已立项的课题下面；公共课题里只有列在「所挂课题」中的可以选。全年随时可以申请，不必等年度预算。提交后由中心负责人决定，同意即成立，申请人即为负责人，不同意的退回申请人。研究单元不参加评定，使用所挂课题的预算，不单独编预算。{0}', { 0: !u && hosts.length === 0 ? t('目前没有可挂靠的已立项课题。') : '' }),
-    fields: [...(u ? [] : [{ name: 'parent', label: t('所挂课题'), options: hosts.map((p): [string, string] => [p.id, `${p.code} ${p.name}${p.owner_name ? t('（负责人 {owner_name}）', { owner_name: p.owner_name }) : ''}`]) } as Field]),
+    title: !u ? t('申请成立研究单元') : u.return_note ? t('重新提交：{name}', { name: u.name }) : t('修改研究单元申请：{name}', { name: u.name }), label: !u ? t('提交申请') : u.return_note ? t('重新提交') : t('保存'),
+    // 退回的：退回原因和名字哪里要改写在最上面，不等提交才报错（0778）
+    hint: u?.return_note ? <><span className="block whitespace-pre-wrap">{t('退回原因：{0}', { 0: u.return_note })}</span>
+        {u.name_problems.length > 0 && <span className="mt-1 block">{t('原来的名称要改：{0}', { 0: u.name_problems.join(t('；')) })}</span>}
+        <span className="mt-1 block">{t('改好后重新提交，由中心负责人决定。换了所挂课题的，编号随新课题重编。')}</span></>
+      : u ? t('正在等中心负责人决定，保存后按改过的内容决定。所挂课题退回后才能改。')
+      : t('研究单元一律独立申请，挂在一个已立项的课题下面；公共课题里只有列在「所挂课题」中的可以选。全年随时可以申请，不必等年度预算。提交后由中心负责人决定，同意即成立，申请人即为负责人，不同意的退回申请人。研究单元不参加评定，使用所挂课题的预算，不单独编预算。{0}', { 0: hosts.length === 0 ? t('目前没有可挂靠的已立项课题。') : '' }),
+    fields: [...(u && !u.return_note ? [] : [{ name: 'parent', label: t('所挂课题'), value: hosts.some((p) => p.id === u?.parent_id) ? u?.parent_id : '', options: hosts.map((p): [string, string] => [p.id, `${p.code} ${p.name}${p.owner_name ? t('（负责人 {owner_name}）', { owner_name: p.owner_name }) : ''}`]) } as Field]),
       { name: 'name', label: t('研究单元名称（写研究的问题或贡献；不只写体裁，不写人名，不中英混写）'), value: u?.name },
       { name: 'note', label: t('说明（研究内容，拟使用的经费和资源）'), type: 'area', value: u?.apply_note ?? '' },
-      { name: 'members', label: t('拟加入的成员（选填，成立后可再调整）'), type: 'multi', required: false, value: u?.member_ids ?? '',
-        options: users.filter((x) => x.active && x.id !== me.id).sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((x): [string, string] => [x.id, x.name]) },
+      { name: 'members', label: t('拟加入的成员（选填，成立后可再调整）'), type: 'multi', required: false, value: (u?.member_ids ?? '').split(',').filter((id) => people.some((x) => x.id === id)).join(','),   // 停用的账号选不掉，不带进来
+        options: people.filter((x) => x.id !== me.id).sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((x): [string, string] => [x.id, x.name]) },
       // 毕业论文研究单元（0614）：新申请可直接标记，每人一个；已有标记的在研究单元主页基本项里改
-      ...(u ? [] : [{ name: 'thesis', label: t('作为本人的毕业论文研究单元（在读硕士、博士研究生每人一个，不受成长路径级别和两个研究单元上限的限制；硕士研究生标记的，所挂课题的负责人自动加入名单）'), type: 'check', required: false, value: 'false' } as Field])],
+      ...(u ? [] : [{ name: 'thesis', label: t('作为本人的毕业论文研究单元（在读硕士、博士研究生每人一个，不受两个研究单元上限的限制；硕士研究生标记的，所挂课题的负责人自动加入名单）'), type: 'check', required: false, value: 'false' } as Field])],
     run: async (v) => {
-      // 毕业论文研究单元（0656）：新申请走 propose_thesis_unit，不受成长路径级别和两个研究单元上限的限制，提交后即标记
+      // 毕业论文研究单元（0656）：新申请走 propose_thesis_unit，不受两个研究单元上限的限制，提交后即标记
       if (!u && v.thesis === 'true') {
         await rpc('propose_thesis_unit', { parent: v.parent, name: v.name, meeting_on: null, minutes_on: null, note: v.note, members: v.members || null });
         return;
       }
-      await rpc('propose_unit', { id: u?.id ?? null, parent: u?.parent_id ?? v.parent, name: v.name, meeting_on: null, minutes_on: null, note: v.note, members: v.members || null });
+      await rpc('propose_unit', { id: u?.id ?? null, parent: v.parent || u?.parent_id, name: v.name, meeting_on: null, minutes_on: null, note: v.note, members: v.members || null });
     },
-    extra: (v) => <UnitNameHint name={v.name ?? ''} thesis={v.thesis === 'true'} /> });
+    extra: (v) => <UnitNameHint name={v.name ?? ''} thesis={u ? u.thesis : v.thesis === 'true'} /> });
   const withdraw = (u: UnitApply): Act => ({ title: t('撤回申请：{name}', { name: u.name }), label: t('撤回'), danger: true, fields: [], hint: t('撤回后该申请删除。'), run: () => rpc('withdraw_unit', { unit: u.id }) });
   return { edit, withdraw };
 }
 
 // ---------- 研究单元申请：随时提交；由中心负责人决定，不要课题负责人同意（0774） ----------
 export function UnitApplyCard({ me, onChange, focus }: { me: Me; onChange?: () => void; focus?: string }) {
-  const { data, error, reload } = useViews<{ units: UnitApply[]; tags: ProjectTag[]; projects: Project[]; users: User[] }>({ units: ['unit_apply'], tags: ['project_tag'], projects: ['project'], users: ['users'] });
+  const { data, error, reload } = useViews<{ units: UnitApply[]; tags: ProjectTag[]; projects: Project[]; people: PeoplePick[] }>({ units: ['unit_apply'], tags: ['project_tag'], projects: ['project'], people: ['people_pick'] });
   const [act, setAct] = useState<Act | null>(null);
   const [fresh, setFresh] = useState(focus === 'new');   // 研究目录「申请研究单元」进来的，直接打开申请表
   // 从待办或飞书卡片点进来（#/research/apply/<申请>，旧的 #/apply/<申请>、#/projects/<申请> 也转到这里）：滚到这一行并高亮；new 滚到这一栏并打开申请表
@@ -153,7 +159,7 @@ export function UnitApplyCard({ me, onChange, focus }: { me: Me; onChange?: () =
   const waiting = new Set(data.tags.filter((tv) => tv.proposed).map((tv) => tv.id));
   const hosts = data.projects.filter((p) => hostsUnits(p) && p.active && !waiting.has(p.id)).sort((a, b) => a.code.localeCompare(b.code));
   const unitRows = data.units.filter((u) => u.proposed || u.mine).sort((a, b) => Number(b.proposed) - Number(a.proposed) || b.applied_at.localeCompare(a.applied_at));
-  const A = unitApplyActs(me, data.users, hosts), unitAct = A.edit;
+  const A = unitApplyActs(me, data.people, hosts), unitAct = A.edit;
   const btn = (label: string, a: Act, cls = 'sm ghost') => <button className={a.danger ? `${cls} danger` : cls} onClick={() => setAct(a)}>{label}</button>;
   const shown = act ?? (fresh ? unitAct() : null);
   return (
@@ -174,7 +180,7 @@ export function UnitApplyCard({ me, onChange, focus }: { me: Me; onChange?: () =
                 : <><Badge tone="warn">{t('待中心负责人决定')}</Badge>{u.parent_ok_by_name && <div className="sub2" style={{ marginLeft: 0 }}>{u.parent_ok_by_name} {t('已同意')}</div>}</>}
                 <div className="acts unit-acts">
                 {director && u.proposed && !u.return_note && u.parent_ok_at && <a className="btn sm" href={`#/decide/${u.id}`}>{t('去决定')}</a>}
-                {u.mine && u.proposed && btn(t('修改'), unitAct(u))}
+                {u.mine && u.proposed && (u.return_note ? btn(t('重新提交'), unitAct(u), 'sm') : btn(t('修改'), unitAct(u)))}
                 {(u.mine || finance) && u.proposed && btn(t('撤回'), A.withdraw(u))}</div></td></tr>))}</tbody>
         </table></div>
       )}

@@ -10,7 +10,7 @@ import { go } from '../../bridge';
 import { onPost } from '../../lens';
 import { t } from '../../i18n';
 import { unitHref } from '../../unitBasics';
-import { TALK_OPTIONS, talkLen, talkMinutes, ATT, AXES, AttendSummary, EVENT_KIND, PITCH, ids, periodOf, type ApplyOpen, type AttendEvent, type Pitch, type Query, type Seminar, type SnapPdf, type Snapshot } from '../../iterate';
+import { TALK_OPTIONS, sessionOf, talkLen, talkMinutes, ATT, AXES, AttendSummary, EVENT_KIND, PITCH, ids, periodOf, type ApplyOpen, type AttendEvent, type Pitch, type Query, type Seminar, type SnapPdf, type Snapshot } from '../../iterate';
 import { ApplyDialog, applyRoute } from '../../apply';
 import { SnapshotDialog } from '../../aldine';
 import { type Meeting } from '../../live';
@@ -69,7 +69,7 @@ export function NativeIterate({ me, route }: { me: Me; route: string }) {
   const uploaded = (s?: Snapshot) => !!s && data.spdf.some((x) => x.snapshot_id === s.id && x.source === 'upload' && x.ready);
 
   const pitchAct = (s: Snapshot): Act => ({ title: t('{0}：第 {seq} 次{1}', { 0: word('pitch'), seq: s.seq, 1: word('snapshot') }), label: word('submit'),
-    hint: t('四个研讨会都可以提交，同一期也可以交给不止一个，由所提交报告申请的组织者决定是否接收讨论。未接收的，可在下一期重新提交。'),
+    hint: t('四个研讨会都可以提交，同一期也可以交给不止一个，由所提交报告申请的组织者决定是否接收讨论。挂到各研讨会下一场还能申请的；报告过或未接收的，下一场可以再申请。'),
     fields: [{ name: 'seminars', label: t('研讨会'), type: 'multi', options: semOpts, value: '' }], run: (v) => rpc('pitch_snapshot', { snapshot: s.id, seminars: ids(v.seminars) }) });
   // 撤回阶段稿（#204）：本期的、还没被研讨会接收、也没人审阅过的；待定的报告申请一并撤回
   const withdrawAct = (s: Snapshot, name: string): Act => ({ title: t('{0}：{name} 第 {seq} 次', { 0: actName('withdraw', 'snapshot'), name, seq: s.seq }), label: word('withdraw'), danger: true,
@@ -121,7 +121,7 @@ export function NativeIterate({ me, route }: { me: Me; route: string }) {
   const pitch = known.startsWith('p-') ? data.pitches.find((x) => `p-${x.id}` === known) : undefined, ask = known.startsWith('a-') ? data.asks.find((x) => `a-${x.id}` === known) : undefined;
   const value = !known ? null : pitch ? `s-${pitch.seminar}` : ask ? 'lecture' : known;
   const on = value ?? (mobile ? null : groups.find((g) => g.items.length)!.items[0].key);
-  const unit = myUnits.find((u) => `u-${u.id}` === on) ?? units.find((u) => `u-${u.id}` === on), sem = data.seminars.find((s) => `s-${s.code}` === on), ao = sem && data.applyOpen.find((x) => x.seminar === sem.code), om = sem && liveOf(sem);
+  const unit = myUnits.find((u) => `u-${u.id}` === on) ?? units.find((u) => `u-${u.id}` === on), sem = data.seminars.find((s) => `s-${s.code}` === on), aos = data.applyOpen.filter((x) => x.seminar === sem?.code), ao = aos.find((x) => !x.applied) ?? aos[0], om = sem && liveOf(sem);
   const startMeeting = (kind: 'lecture' | 'seminar', seminar?: string) => rpc('open_meeting', { kind, seminar: seminar ?? null, title: null }).then((id) => go(`#/live/${id}`), notify.err);
   const recordAsk = (e: LectureAsk): Act => ({ title: t('记入提问'), label: t('记入'), hint: t('讲座上谁问了什么，会后记一条，计入他这一期的平时要求。'),
     fields: [{ name: 'user', label: t('提问的人'), options: people }, { name: 'body', label: t('问了什么'), type: 'area' }], run: (v) => rpc('add_lecture_question', { event: e.id, user: v.user, body: v.body }) });
@@ -148,7 +148,7 @@ export function NativeIterate({ me, route }: { me: Me; route: string }) {
       {!s ? <Blank>{t('本期还没有交。')}</Blank> : <>
         <Group><NavRow strong title={t('第 {seq} 次阶段稿', { seq: s.seq })} sub={s.note ?? undefined} value={day(s.submitted_at)} href={`#/snapshot/${s.id}`} /></Group>
         <Facts className="mt-3" rows={[[t('有改动的'), s.authors.map((a) => a.name).join(t('、'))]]} /></>}
-      {ps.length > 0 && <><SectionHead>{t('报告申请')}</SectionHead><Group>{ps.map((x) => <NavRow key={x.id} title={x.seminar_name} value={PITCH[x.status][1]} href={href(`p-${x.id}`)} />)}</Group></>}
+      {ps.length > 0 && <><SectionHead>{t('报告申请')}</SectionHead><Group>{ps.map((x) => <NavRow key={x.id} title={x.seminar_name} sub={sessionOf(x) || undefined} value={PITCH[x.status][1]} href={href(`p-${x.id}`)} />)}</Group></>}
       {qs.length > 0 && <><SectionHead note={t('{n} 条', { n: qs.length })}>{t('质疑')}</SectionHead><Group>{qs.map((q) => <NavRow key={q.id} title={q.body} sub={[q.axis_label, q.raised_by_name].filter(Boolean).join(' · ')} value={day(q.recorded_at)} href={`#/query/${q.id}`} />)}</Group></>}
       {before.length > 0 && <><SectionHead actions={<Btn href={unitHref(u.id, 'history')}>{t('看全部')}</Btn>}>{t('以前的阶段稿')}</SectionHead><Group>{before.map((x) => <NavRow key={x.id} title={x.title || t('第 {seq} 次阶段稿', { seq: x.seq })} sub={x.note ?? undefined} value={day(x.submitted_at)} href={`#/snapshot/${x.id}`} />)}</Group></>}
     </div>;
@@ -169,9 +169,10 @@ export function NativeIterate({ me, route }: { me: Me; route: string }) {
       {rows.length === 0 ? <Blank action={ao || om ? undefined : <Btn href={`#/seminar/${s.code}`}>{t('看以前的场次')}</Btn>}>{t('本期还没有阶段稿提交给研讨会。')}</Blank>
         : <DataTable label={t('本期报告')} rows={rows} id={(x) => x.id} href={(x) => href(`p-${x.id}`)} cols={[
           { key: 'unit', label: t('研究单元'), main: true, cell: (x) => x.project_name, sort: (x) => x.project_name }, { key: 'seq', label: t('阶段稿'), cell: (x) => t('第 {seq} 次', { seq: x.seq }), sort: (x) => x.seq },
+          { key: 'on', label: t('场次'), cell: (x) => x.session_on?.slice(5, 10) ?? '—', sort: (x) => x.session_on ?? '' },
           { key: 'fmt', label: t('报告时长'), wide: true, cell: (x) => talkLen(x) || '—', sort: (x) => (x.format ? talkMinutes(x) : 0) }, { key: 'q', label: t('本次质疑'), right: true, wide: true, cell: (x) => x.new_queries + x.again_queries, sort: (x) => x.new_queries + x.again_queries },
           { key: 'st', label: t('状态'), cell: (x) => <span className="text-foreground">{PITCH[x.status][1]}</span>, sort: (x) => order[x.status] },
-        ]} phone={(x) => ({ title: x.project_name, sub: t('第 {seq} 次阶段稿', { seq: x.seq }), value: PITCH[x.status][1] })} />}
+        ]} phone={(x) => ({ title: x.project_name, sub: [t('第 {seq} 次阶段稿', { seq: x.seq }), sessionOf(x)].filter(Boolean).join(' · '), value: PITCH[x.status][1] })} />}
     </div>;
   };
   const pitchPane = (x: Pitch) => {
@@ -179,10 +180,10 @@ export function NativeIterate({ me, route }: { me: Me; route: string }) {
     const again: Act = { title: t('再次提出：{project_name}', { project_name: x.project_name }), label: t('下一步'), hint: t('选出被再次提出的那一条。'),
       fields: [{ name: 'q', label: t('原来那一条'), options: prev.map((q): [string, string] => [q.id, `${q.axis_label} · ${q.body.slice(0, 40)}`]) }],
       run: async (v) => { const p = open.find((q) => q.id === v.q); if (p) setTimeout(() => setAct(queryAct(x, p)), 0); } };
-    const decline: Act = { title: t('不接收：{project_name}', { project_name: x.project_name }), label: t('不接收'), hint: t('未接收的，当期不展示，可在下一期重新提交。'), fields: [{ name: 'note', label: t('说明（选填）'), required: false }], run: (v) => rpc('decide_pitch', { pitch: x.id, accept: false, note: v.note || null }) };
+    const decline: Act = { title: t('不接收：{project_name}', { project_name: x.project_name }), label: t('不接收'), hint: t('未接收的，这一场不展示，可以申请下一场。'), fields: [{ name: 'note', label: t('说明（选填）'), required: false }], run: (v) => rpc('decide_pitch', { pitch: x.id, accept: false, note: v.note || null }) };
     const undo = (run && x.new_queries + x.again_queries === 0 && !x.card_round) || (x.can_run && x.status === 'declined');
     return <div>
-      <PaneHead title={x.project_name} sub={`${x.seminar_name} · ${PITCH[x.status][1]}`} back={{ label: x.seminar_name, href: href(`s-${x.seminar}`) }} actions={<>
+      <PaneHead title={x.project_name} sub={[x.seminar_name, sessionOf(x), PITCH[x.status][1]].filter(Boolean).join(' · ')} back={{ label: x.seminar_name, href: href(`s-${x.seminar}`) }} actions={<>
         <Btn href={`#/snapshot/${x.snapshot_id}`}>{t('看阶段稿')}</Btn>
         {x.can_run && x.status === 'pending' && <Btn onClick={() => setAct(decline)}>{t('不接收')}</Btn>}
         {run && prev.length > 0 && <Btn onClick={() => setAct(again)}>{t('再次提出')}</Btn>}

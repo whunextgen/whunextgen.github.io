@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { rpc, useViews, type Me, type PeoplePick } from './api';
 import { ActionDialog, Badge, Empty, Loading, day, today, type Field } from './ui';
-import { AXES, type AttendEvent, type Pitch, type Query, type Seminar, type Snapshot } from './iterate';
+import { AXES, sessionOf, type AttendEvent, type Pitch, type Query, type Seminar, type Snapshot } from './iterate';
 import type { Assessment } from './growth';
 import { SeminarChat, SessionList } from './schedule';
 import { t, tn } from './i18n';
@@ -57,10 +57,10 @@ export function SnapshotPage({ id }: { id: string }) {
         <p className="hint">{t('本期有改动的成员：')}{s.authors.map((a) => a.name).join(t('、')) || '—'}</p>
       </section>
       <section className="wb-sec">
-        <h3>{t('提交的研讨会')} <span className="h3sub">{data.pitches.length} {t('个')}</span></h3>
+        <h3>{t('提交的研讨会')} <span className="h3sub">{new Set(data.pitches.map((x) => x.seminar)).size} {t('个')}</span></h3>
         {data.pitches.length === 0 ? <Empty>{t('尚未提交报告申请。')}</Empty> : <div className="scroll"><table className="wb-table">
           <thead><tr><th>{t('研讨会')}</th><th>{t('状态')}</th><th className="r">{t('新记质疑')}</th><th className="r">{t('再次提出')}</th></tr></thead>
-          <tbody>{data.pitches.map((x) => <tr key={x.id}><td><a href={`#/seminar/${x.seminar}`}>{x.seminar_name}</a></td><td><Badge tone={PITCH[x.status][0]}>{PITCH[x.status][1]}</Badge>{x.note && <span className="sub2">{x.note}</span>}</td>
+          <tbody>{data.pitches.map((x) => <tr key={x.id}><td><a href={`#/seminar/${x.seminar}`}>{x.seminar_name}</a>{x.session_on && <span className="sub2">{sessionOf(x)}</span>}</td><td><Badge tone={PITCH[x.status][0]}>{PITCH[x.status][1]}</Badge>{x.note && <span className="sub2">{x.note}</span>}</td>
             <td className="r">{x.new_queries}</td><td className="r">{x.again_queries}</td></tr>)}</tbody></table></div>}
       </section>
       <section className="wb-sec">
@@ -160,7 +160,7 @@ export function SeminarPage({ code }: { code: string }) {
           <div className="scroll"><table className="wb-table">
             <thead><tr><th>{t('稿件')}</th><th>{t('阶段稿')}</th><th>{t('状态')}</th><th className="r">{t('新记质疑')}</th><th className="r">{t('再次提出')}</th><th /></tr></thead>
             <tbody>{rows.map((x) => { return <tr key={x.id}><td>{x.project_name}<span className="sub2">{x.project_code}</span></td>
-              <td><a href={`#/snapshot/${x.snapshot_id}`}>{tn('第 {seq} 次', { seq: x.seq })}</a></td><td><Badge tone={PITCH[x.status][0]}>{PITCH[x.status][1]}</Badge></td>
+              <td><a href={`#/snapshot/${x.snapshot_id}`}>{tn('第 {seq} 次', { seq: x.seq })}</a>{x.session_on && <span className="sub2">{sessionOf(x)}</span>}</td><td><Badge tone={PITCH[x.status][0]}>{PITCH[x.status][1]}</Badge></td>
               <td className="r">{x.new_queries}</td><td className="r">{x.again_queries}</td>
               <td>{x.status === 'accepted' && <button className="ghost sm" onClick={() => setAct({ title: t('写质疑：{0}', { 0: x.project_name }), label: t('交卡'),
                 hint: <>{tn('先读阶段稿：{0}。会前写的卡和会上写的一样，组织者整理后，结束讨论时记在你名下（记入「利」）。', { 0: <a href={x.link} target="_blank" rel="noreferrer">{t('打开稿件')}</a> })}</>,
