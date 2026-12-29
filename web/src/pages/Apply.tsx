@@ -120,7 +120,7 @@ export function unitStage(u: UnitApply): [string, 'ok' | 'bad' | 'warn' | 'pri']
 export function unitApplyActs(me: Me, users: User[], hosts: Project[]) {
   const edit = (u?: UnitApply): Act => ({
     title: u ? t('修改研究单元申请：{name}', { name: u.name }) : t('申请成立研究单元'), label: u ? t('重新提交') : t('提交申请'),
-    hint: t('研究单元一律独立申请，挂在一个已立项的课题下面，中心公共开支之下不设。全年随时可以申请，不必等年度预算。提交后先由所挂课题的负责人在登记日（每期第一天）同意，本人即该课题负责人的免；再由中心负责人决定，同意即成立，申请人即为负责人，不同意的退回申请人。研究单元不参加评定，使用所挂课题的预算，不单独编预算。{0}', { 0: !u && hosts.length === 0 ? t('目前没有可挂靠的已立项课题。') : '' }),
+    hint: t('研究单元一律独立申请，挂在一个已立项的课题下面，中心公共开支之下不设。全年随时可以申请，不必等年度预算。提交后先由所挂课题的负责人同意，本人即该课题负责人的免；再由中心负责人决定，同意即成立，申请人即为负责人，不同意的退回申请人。研究单元不参加评定，使用所挂课题的预算，不单独编预算。{0}', { 0: !u && hosts.length === 0 ? t('目前没有可挂靠的已立项课题。') : '' }),
     fields: [...(u ? [] : [{ name: 'parent', label: t('所挂课题'), options: hosts.map((p): [string, string] => [p.id, `${p.code} ${p.name}${p.owner_name ? t('（负责人 {owner_name}）', { owner_name: p.owner_name }) : ''}`]) } as Field]),
       { name: 'name', label: t('研究单元名称（写研究的问题或贡献；不只写体裁，不写人名，不中英混写）'), value: u?.name },
       { name: 'note', label: t('说明（研究内容，拟使用的经费和资源）'), type: 'area', value: u?.apply_note ?? '' },
@@ -144,7 +144,7 @@ export function unitApplyActs(me: Me, users: User[], hosts: Project[]) {
   return { edit, approve, back, withdraw };
 }
 
-// ---------- 研究单元申请：随时提交；所挂课题的负责人在每期第一天（登记日）同意或退回，再由中心负责人决定 ----------
+// ---------- 研究单元申请：随时提交；所挂课题的负责人随时可以同意或退回，再由中心负责人决定 ----------
 export function UnitApplyCard({ me, onChange, focus }: { me: Me; onChange?: () => void; focus?: string }) {
   const { data, error, reload } = useViews<{ units: UnitApply[]; tags: ProjectTag[]; projects: Project[]; users: User[] }>({ units: ['unit_apply'], tags: ['project_tag'], projects: ['project'], users: ['users'] });
   const [act, setAct] = useState<Act | null>(null);
@@ -161,8 +161,8 @@ export function UnitApplyCard({ me, onChange, focus }: { me: Me; onChange?: () =
   const shown = act ?? (fresh ? unitAct() : null);
   return (
     <section className="card" id="unit-apply">
-      <h3>{t('研究单元申请')} <span className="h3sub">{t('随时提交，每期第一天办理 ·')} {t('本人提交的申请，以及本人所负责课题之下的申请')}</span></h3>
-      <p className="hint">{t('研究单元一律独立申请，挂在一个已立项的课题下面，随时可以提交，不必等年度预算；所挂课题的负责人在每两周一期的第一天（登记日）同意或退回，再由中心负责人决定，成立后申请人即为负责人。研究单元不参加评定，使用所挂课题的预算。')}</p>
+      <h3>{t('研究单元申请')} <span className="h3sub">{t('随时提交，随时办理 ·')} {t('本人提交的申请，以及本人所负责课题之下的申请')}</span></h3>
+      <p className="hint">{t('研究单元一律独立申请，挂在一个已立项的课题下面，随时可以提交，不必等年度预算；所挂课题的负责人随时可以同意或退回，再由中心负责人决定，成立后申请人即为负责人。研究单元不参加评定，使用所挂课题的预算。')}</p>
       {unitRows.length === 0 ? <Empty>{t('暂无研究单元申请。')}</Empty> : (
         <div className="scroll"><table className="unit-apply">
           <thead><tr><th>{t('研究单元')}</th><th>{t('所挂课题')}</th><th>{t('申请人')}</th><th>{t('情况与办理')}</th></tr></thead>

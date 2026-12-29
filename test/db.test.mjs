@@ -2488,7 +2488,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await db.exec(`set role app_api`);
 }
 
-// ---------- 登记日：研究单元申请和双周表只在每期第一天办 ----------
+// ---------- 登记日：双周表只在每期第一天办，研究单元申请随时办（0774） ----------
 {
   await db.exec(`reset role`); await db.exec(REAL_GATES);
   const fx = await one(`select id, owner_id, parent_id from project where name = '成员申请的研究单元' and layer = 'paper' and active and not proposed`);
@@ -2519,19 +2519,20 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await as(plain, D1);
   await raises('登记日过后不能再改', /登记日已过/, BW, [U1, D0]);
   ok((await st()).missed === mOpen.missed, '登记了的，过了登记日不计未登记');
-  // 研究单元申请：提交不限日子，同意、退回、核对只在登记日
+  // 研究单元申请：提交、同意、退回都不限日子（0774）
   await as(U.mem2, D1);
   const A1 = await val(pu, [null, TB, '登记日之外提交的研究单元', D0, D0, '说明', null]);
   ok(!!A1, '研究单元申请平时可以提交');
-  await as(U.lead, D1);
-  const gate = new RegExp(`研究单元申请只在每期第一天办理，下一个办理日为 ${mmdd(N0)}`);
-  await raises('不是登记日不能同意', gate, `select approve_unit($1)`, [A1]);
-  await raises('不是登记日不能退回', gate, `select return_unit($1, '原因')`, [A1]);
   await as(U.dir, D1);
-  await raises('中心负责人决定不看登记日，仍须课题负责人先同意', /所挂课题的负责人尚未同意/, `select confirm_unit($1)`, [A1]);
-  await as(U.lead, N0);
+  await raises('中心负责人决定须课题负责人先同意', /所挂课题的负责人尚未同意/, `select confirm_unit($1)`, [A1]);
+  await as(U.lead, D1);
+  await q(`select return_unit($1, '原因')`, [A1]);
+  ok((await one(`select return_note from api.unit_apply where id = $1`, [A1])).return_note === '原因', '不是登记日也可以退回');
+  await as(U.mem2, D1);
+  await val(pu, [A1, TB, '登记日之外提交的研究单元', D0, D0, '说明', null]);
+  await as(U.lead, D1);
   await q(`select approve_unit($1)`, [A1]);
-  ok((await one(`select parent_ok_at from api.unit_apply where id = $1`, [A1])).parent_ok_at != null, '登记日当天可以同意');
+  ok((await one(`select parent_ok_at from api.unit_apply where id = $1`, [A1])).parent_ok_at != null, '不是登记日也可以同意');
   await as(U.dir, N0);
   await q(`select confirm_unit($1)`, [A1]);
   ok((await one(`select proposed from project where id = $1`, [A1]).catch(() => null)) !== undefined, '登记日当天可以核对成立');
