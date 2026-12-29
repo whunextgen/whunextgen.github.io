@@ -28,6 +28,8 @@ const NativeOutcome = page(() => import('./outcome/OutcomePage').then((m) => m.N
 const NativeFeedback = page(() => import('./feedback/FeedbackPage').then((m) => m.NativeFeedback));
 const NativeAgent = page(() => import('./agent/AgentPage').then((m) => m.NativeAgent));
 const NativeFinMeet = page(() => import('./finance/FinMeetPage').then((m) => m.NativeFinMeet));
+const NativeMeetings = page(() => import('./meet/MeetingsPage').then((m) => m.NativeMeetings));
+const NativeMeeting = page(() => import('./meet/MeetingPage').then((m) => m.NativeMeeting));
 const NativeSettings = page(() => import('./admin/SettingsPage').then((m) => m.NativeSettings));
 const NativePath = page(() => import('./path/PathPage').then((m) => m.NativePath));
 const NativeThesis = page(() => import('./apply/ThesisPage').then((m) => m.NativeThesis));
@@ -46,7 +48,7 @@ export function preloadFirst(path: string) {
 }
 
 // 已改写成原生页面的地址（列在这里，供测试和说明）
-export const NATIVE_PAGES = ['/', '/unit/<编号>', '/account', '/tasks', '/tasks/<任务>', '/requests', '/requests/petty', '/requests/ask', '/req/<申请>', '/petty/<备用金>',
+export const NATIVE_PAGES = ['/', '/meetings', '/meeting/<排期>', '/unit/<编号>', '/account', '/tasks', '/tasks/<任务>', '/requests', '/requests/petty', '/requests/ask', '/req/<申请>', '/petty/<备用金>',
   '/research', '/topic/<课题>', '/token', '/decide', '/people', '/people/<人>/<段>', '/recruit', '/recruit/<申请人>/<段>', '/seminar/<组>',
   '/s-finance', '/budget-year', '/requests/school', '/funds', '/funds/<项目>', '/funds/cards', '/funds/cards/<卡>', '/funds/ledger', '/funds/settle', '/card/<卡>', '/fund/<项目>', '/res/<资源>', '/resource', '/resource/pool', '/resource/stock', '/resource/cluster', '/resource/api', '/staff', '/staff/salary', '/salary', '/iterate', '/outcome', '/agent', '/path', '/apply', '/thesis-overview', '/paper-post', '/promotion', '/feedback', '/finmeet', '/admin', '/admin/params', '/admin/people', '/admin/recruit', '/admin/audit'] as const;
 
@@ -54,6 +56,8 @@ export function nativePage(route: string, shell: ShellState): ReactNode | null {
   const { me, inTopic, hrNav } = shell;
   const r = routeInfo(route, shell);
   if (r.liveId || r.rehearseId || r.motionId || r.snapId || r.queryId || r.asmId) return null;
+  if (r.meetId) return <NativeMeeting key={r.meetId} me={me} id={r.meetId} />;
+  if (r.current === '/meetings' && r.seg === 'meetings') return <NativeMeetings me={me} />;
   if (r.semCode) return <NativeSeminar code={r.semCode} />;
   // 单据、备用金、资源、经费卡、项目的旧地址：同一项里的那一页
   const fin = (item: 'requests' | 'resource' | 'funds', tab: string, arg: string) => <FinItemPage me={me} inTopic={inTopic} item={item} tab={tab} arg={arg} />;
