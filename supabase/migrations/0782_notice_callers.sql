@@ -121,7 +121,7 @@ begin
     ('session_card_send', 'when m.kind = ''finance'' then ''#/finmeet'' end,',
      'when m.kind = ''finance'' then ''#/finmeet'' when m.kind = ''lecture'' then ''#/meeting/'' || m.id end,'),
     ('session_card_send', 'jsonb_build_object(''session'', m.id, ''kind'', p_kind)',
-     'jsonb_build_object(''session'', m.id, ''kind'', p_kind, ''on'', m.held_on)'),
+     'jsonb_strip_nulls(jsonb_build_object(''session'', m.id, ''kind'', p_kind, ''on'', case when p_kind = ''preview'' then m.held_on end))'),
     -- 预告每场只发一次：改到别的日子也不重发，没发出去的由 session_tell 处理
     ('session_notify_change', '    if (p_old_start at time zone ''Asia/Shanghai'')::date <> m.held_on then update meeting_session set preview_sent_at = null where id = m.id; end if;',
      '    -- 预告每场只发一次（0782）'),
