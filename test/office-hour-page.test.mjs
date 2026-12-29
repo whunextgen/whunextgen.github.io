@@ -9,7 +9,7 @@ const api = `export const useViews = (spec) => ({ data: Object.fromEntries(Objec
 export const rpc = () => Promise.resolve(null), rpcRead = rpc, prefetch = () => {}, view = () => Promise.resolve([]), subjectsOf = () => [], list = (v) => v ?? [], readPresence = () => null, personLabel = (x) => String(x?.name ?? '');
 export class ApiError extends Error {}
 export const logout = rpc, queryClient = {}, viewKey = (v) => [v];`;
-const out = await esbuild.build({ stdin: { contents: `export { MeetPane } from './native/tasks/MeetPane'; export * from './native/tasks/OfficeHour'; export { renderToStaticMarkup } from 'react-dom/server'; export { createElement } from 'react';`, resolveDir: SRC, loader: 'ts' },
+const out = await esbuild.build({ stdin: { contents: `export { MeetPane } from './native/tasks/MeetPane'; export * from './native/tasks/OfficeHour'; export { gridCells, mergeSlots } from './pages/hr/SlotGrid'; export { toGrid, fromGrid, WEEK0 } from './meet'; export { renderToStaticMarkup } from 'react-dom/server'; export { createElement } from 'react';`, resolveDir: SRC, loader: 'ts' },
   bundle: true, write: false, format: 'cjs', platform: 'node', jsx: 'automatic', logLevel: 'silent', loader: { '.css': 'empty', '.png': 'dataurl', '.svg': 'dataurl', '.woff2': 'empty' },
   define: { 'import.meta.env.DEV': 'false', 'import.meta.env.PROD': 'true' },
   plugins: [{ name: 'src', setup(b) {
@@ -52,4 +52,10 @@ s = pane({ id: 'D', role: 'director' }, { office_state: [ds], dmeet: [{ ...meet,
 has(s, '约好的', '虚构助理', '讨论引言', '60 分钟', '日历没写成：飞书返回 1：x', 'RA 30 分钟，Researcher 和 Rising Star 60 分钟', '10:00–12:00', '正在读'); no(s, '看主线任务');
 // 逾期面谈的行照旧
 s = pane({ id: 'D', role: 'director' }, { office_state: [ds], dmeet: [{ ...meet, office: false, topic: null, unit_code: null, title: '虚构主线任务', task_due_at: '2027-03-01T02:00:00Z', cal_state: null }], dmeet_slot: slot }); has(s, '虚构主线任务', '截止'); no(s, '没有研究单元');
+// 设时段的方格到 24:00；最后两格存下来是 22:00–24:00，读回来还是这一段
+{ const m = mod.exports, late = m.gridCells(m.WEEK0, 7, 16).slice(14).map((r) => r[1]);
+  assert.equal(m.gridCells(m.WEEK0, 7).length, 14, '招聘的方格不变');
+  const saved = m.fromGrid(m.mergeSlots(late));
+  assert.deepEqual(saved, [{ dow: 2, start: 1320, end: 1440 }]);
+  assert.deepEqual(m.fromGrid(m.toGrid(saved.map((x) => ({ id: 'x', host_id: 'h', dow: x.dow, start_min: x.start, end_min: x.end })))), saved); }
 console.log(`office-hour-page: ${n} 项通过`);
