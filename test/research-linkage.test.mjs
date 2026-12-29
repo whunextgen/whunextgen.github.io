@@ -237,6 +237,6 @@ await call(A, "select aldine_seen('虚构甲')");
 await call(A, "select aldine_seen('虚构甲新名')");
 eq((await one('select aldine_sub, aldine_names from person where user_id = $1', [A])), { aldine_sub: A, aldine_names: ['虚构甲', '虚构甲新名'] });
 eq((await call(P, 'select aldine_names from api.aldine_people where user_id = $1', [A]))[0].aldine_names, ['虚构甲', '虚构甲新名']);
-eq((await q("select key from path_param where key in ('unit_apply_min_rank','unit_end_coins','accept_outcome_level','aldine_unit_template') order by key")).length, 4);
+eq((await q("select key from path_param where key in ('unit_end_coins','accept_outcome_level','aldine_unit_template') order by key")).length, 3);
 
 console.log(`research-linkage: ${n} assertions passed`);

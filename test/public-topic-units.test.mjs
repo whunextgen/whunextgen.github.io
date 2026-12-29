@@ -28,7 +28,6 @@ const D = await user('虚构中心负责人', 'director', 'director', 'teacher')
 const T = await user('虚构公共课题负责人', 'pi', 'member', 'teacher'), O = await user('虚构课题负责人', 'researcher', 'member', 'teacher');
 const I = await user('虚构实习生', 'intern'), A = await user('虚构助理', 'assistant'), X = await user('虚构旁人', 'assistant');
 await user('虚构研究员甲', 'researcher', 'member', 'teacher'); await user('虚构研究员乙', 'researcher', 'member', 'teacher');
-await q("update path_param set value = '\"intern\"' where key = 'unit_apply_min_rank'");
 const topic = async (code, name, owner, kind) => (await one("insert into project(code,name,owner_id,layer,active,proposed,kind) values($1,$2,$3,'big',true,false,$4) returning id", [code, name, owner, kind])).id;
 const P1 = await topic('P-01', '虚构公共课题一', T, 'public'), P3 = await topic('P-03', '虚构公共课题三', T, 'public'), N = await topic('P-05', '虚构普通课题', O, 'project');
 
