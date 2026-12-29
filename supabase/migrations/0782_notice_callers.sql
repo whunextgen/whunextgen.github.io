@@ -1,11 +1,150 @@
 -- 0782 各系统的通知逐个标级别（0781 的四级）
 --   每一行：系统、函数、按出现先后的各处通知的级别。L log，I info，A action，U urgent；「.」不是通知，跳过；「I/A:条件」是条件成立时 I、否则 A。
---   定级的规矩：要收件人动手才能往下走的是 action；结果、进展、知会是 info；会议改期、取消、马上开会是 urgent；
+--   定级的规矩：要收件人动手才能往下走的是 action；结果、进展、知会是 info；24 小时内的会改期、取消，马上开会，是 urgent，更早的改期、取消是 info；
 --   程序出错、同步、代码动态、认领、换卡时是 log；投稿池是 info；催办和到期提醒是 info，不当待办重复催。
---   某个函数里通知的处数对不上（别的改动加减过），直接报错，不猜。以后改这些函数的，新写的通知也要带级别，没带的只留记录、不发（test/notice-level.test.mjs 会查）。
+--   某个函数里通知的处数对不上（别的改动加减过），直接报错，不猜；用 node scripts/notice-callers.mjs 核对和重新生成（用法见那个文件的开头）。以后改这些函数的，新写的通知也要带级别，没带的只留记录、不发（test/notice-level.test.mjs 会查）。
 -- 本文件可以重跑。
 -- 指南：已同步（web/src/guide.tsx、docs/manual/member.md、director.md）
 
+-- ---------- 会议：研讨会只发自己的群，讲座私信在岗成员 ----------
+-- 没设群的研讨会原来发大群，现在大群不收，会在群通知记录里留一条「没有发」
+create or replace function session_targets(p_session uuid) returns text[] language sql stable security definer set search_path = public as $$
+  select case when m.kind = 'finance' then array['finmeet'] when m.kind = 'council' then array['council'] when m.kind = 'lecture' then array['members']
+              when m.kind = 'seminar' and sm.chat_id is not null then array[sm.chat_id] else array['group'] end
+  from meeting_session m left join seminar sm on sm.code = m.seminar where m.id = p_session
+$$;
+create or replace function member_on_duty(p_user uuid) returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from person p join app_user u on u.id = p.user_id where p.user_id = p_user and u.active and person_on_duty(p.id))
+$$;
+-- 改期、取消：原来或现在的时间在 24 小时内的马上发，更早的排进 9:00 的合并（下一个 9:00 一定在开会以前）
+create or replace function meet_level(variadic p_at timestamptz[]) returns text language sql stable set search_path = public as $$
+  select case when min(t) <= app_now() + interval '24 hours' then 'urgent' else 'info' end from unnest(p_at) t
+$$;
+-- 征稿、讲座预告是 info；临时排的会等不到下一个 9:00，马上发。议程在开会前一小时，马上发
+create or replace function session_card_now(p_start timestamptz, p_kind text) returns boolean language sql stable set search_path = public as $$
+  select p_kind = 'agenda' or p_kind in ('cfp', 'preview') and p_start <= (b::date + case when b::time < time '09:00' then 0 else 1 end + time '09:00') at time zone 'Asia/Shanghai'
+  from (select app_now() at time zone 'Asia/Shanghai' as b) x
+$$;
+-- 一场会改了、取消了：还没发的预告和上一次的改期不再发，免得取消以后又收到「改为」
+create or replace function session_tell(p_session uuid, p_level text, p_text text, p_url text default null, p_btn text default null) returns void language plpgsql security definer set search_path = public as $$
+declare k text := notice_as('meeting:' || p_level);
+begin
+  update feishu_outbox set status = 'log', last_error = '后面有更新的安排', updated_at = now()
+  where status = 'held' and payload #>> '{ref,session}' = p_session::text and payload #>> '{ref,kind}' in ('preview', 'time');
+  perform session_post(session_targets(p_session), p_text, coalesce(p_url, '#/meetings'), p_btn, null, jsonb_build_object('session', p_session, 'kind', 'time'));
+  perform notice_as(k);
+end $$;
+create or replace function dmeet_tell(p_meet uuid, p_level text, p_to uuid, p_text text, p_url text, p_btn text) returns void language plpgsql security definer set search_path = public as $$
+begin
+  update feishu_outbox set status = 'log', last_error = '后面有更新的安排', updated_at = now()
+  where status in ('held', 'queued') and user_id = p_to and payload->>'key' = 'dmeet:' || p_meet;
+  perform notice('meeting:' || p_level, p_to::text, p_text, p_url, p_btn, null, 'dmeet:' || p_meet);
+end $$;
+revoke all on function member_on_duty(uuid), session_card_now(timestamptz, text), session_tell(uuid, text, text, text, text), dmeet_tell(uuid, text, uuid, text, text, text) from public;
+
+-- ---------- 宣传和置顶通知：发大群的两类 ----------
+-- 中心负责人直接发布的是置顶通知；经审批的、审批人直接发的是宣传
+-- 新论文支持算宣传：查到论文页就替登记人提一份组内宣传申请，审批通过才发大群
+alter table promotion add column if not exists paper_post_id uuid references paper_post(id);
+create index if not exists promotion_paper_post on promotion (paper_post_id) where paper_post_id is not null;
+create or replace function paper_post_say(p paper_post) returns text language sql stable security definer set search_path = public as $$
+  select format(case p.status when 'withdrawn' then '论文《%1$s》已撤回，不再记支持。' when 'closed' then '论文《%1$s》的支持已截止，共 %2$s 人。' else '新论文《%1$s》请大家支持，%3$s（北京时间）截止。' end,
+    case when length(t) > 70 then left(t, 69) || '…' else t end, coalesce(p.closed_count, 0), bj_at(p.deadline)) from (select coalesce(p.title, 'arXiv ' || p.hf_id) as t) x
+$$;
+create or replace function paper_post_promote(p paper_post) returns void language plpgsql security definer set search_path = public as $$
+declare x promotion;
+begin
+  insert into promotion (user_id, content, has_notice, notice, want_channels, achievement_id, paper_post_id)
+  values (p.user_id, left(concat_ws(E'\n', '新论文支持：' || coalesce(p.title, 'arXiv ' || p.hf_id), '作者：' || p.authors, '摘要：' || p.summary, '论文页：' || paper_post_url(p.hf_id)), 4000),
+          true, paper_post_say(p), '{feishu}', p.achievement_id, p.id) returning * into x;
+  perform promotion_tell_approver(x, format('新的组内宣传申请（第 %s 号），新论文支持', x.seq));
+end $$;
+revoke all on function paper_post_say(paper_post), paper_post_promote(paper_post) from public;
+create or replace function promotion_payload(p promotion, p_at text default null) returns jsonb language sql stable security definer set search_path = public as $$
+  select jsonb_strip_nulls(jsonb_build_object('text', p.final_text,
+    'say', notice_say(coalesce(nullif(regexp_replace(btrim(coalesce(p.notice_title, '')), '[。：；]$', ''), '') || '。', '') || p.final_text),
+    'big', case when p.direct and exists (select 1 from app_user u where u.id = p.decided_by and u.role = 'director') then 'pin' else 'promo' end, 'promotion', p.id,
+    'url', coalesce(p.btn_url, (select '#/paper-post/' || x.seq from paper_post x where x.id = p.paper_post_id)),
+    'btn', coalesce(p.btn_text, case when p.paper_post_id is not null and p.btn_url is null then '去支持' end),
+    'card', session_card_clean(promotion_card(p.notice_title, p.final_text, p.btn_text, p.btn_url)),
+    'all', case when p.at_all then true end,
+    'by', coalesce((select name from app_user where id = p.user_id), '正则'),
+    'at', coalesce(p_at, to_char(now() at time zone 'Asia/Shanghai', 'MM-DD HH24:MI'))))
+$$;
+do $do$
+declare r record; d text; n text;
+begin
+  for r in select * from (values
+    -- 截短以后没有地方看全文的，当场请人改短或附链接
+    ('promotion_enqueue', E'declare oid bigint;\nbegin',
+     E'declare oid bigint; len int := length(concat(p.notice_title, p.final_text));\nbegin\n  if p.paper_post_id is not null and not exists (select 1 from paper_post x where x.id = p.paper_post_id and x.status = ''open'' and x.deadline > app_now()) then raise exception ''这篇论文的支持已经截止，不用再发到大群''; end if;\n  if p.btn_url is null and p.paper_post_id is null and len > 119 then raise exception ''发到大群的只显示 120 字（现在 % 字），请写短，或填按钮链接让人去看全文'', len; end if;'),
+    ('release_note_send', 'if tg not in (''assist'', ''group'') then raise exception ''只能发协助群或全员群''; end if;', 'if tg <> ''assist'' then raise exception ''更新说明只发协助群，全员大群只发置顶通知和宣传''; end if;'),
+    ('release_record', 'case when split_part(v, ''.'', 3) = ''0'' then ''group'' else ''assist'' end', '''assist'' /* 不进大群 */'),
+    ('promotion_enqueue', '  return oid;',
+     '  update paper_post set outbox_id = oid where id = p.paper_post_id;
+  return oid;'),
+    ('paper_post_page', '  insert into feishu_outbox (target, payload)
+  values (''group'', jsonb_strip_nulls(jsonb_build_object(''text'', paper_post_text(p), ''url'', ''#/paper-post/'' || p.seq || ''/support'', ''btn'', ''我已支持'',
+    ''card'', session_card_clean(paper_post_card(p)), ''ref'', jsonb_build_object(''paper_post'', p.id),
+    ''by'', ''正则'', ''at'', to_char(app_now() at time zone ''Asia/Shanghai'', ''MM-DD HH24:MI''))))
+  returning id into oid;
+  update paper_post set outbox_id = oid where id = p.id;',
+     '  perform paper_post_promote(p);   -- 大群要经组内宣传审批'),
+    ('paper_post_close', '  perform paper_post_edit_card(p);',
+     '  perform paper_post_edit_card(p);
+  update promotion set status = ''withdrawn'', note = ''支持已截止，没有发到大群'', updated_at = now() where paper_post_id = p.id and status in (''pending'', ''returned'');'),
+    ('paper_post_edit_card', 'jsonb_build_object(''text'', t, ''card'', c)',
+     'jsonb_build_object(''text'', t, ''say'', paper_post_say(p), ''card'', c)'),
+    ('paper_post_edit_card', '''edit_of'', o.id, ''text'', t,',
+     '''edit_of'', o.id, ''text'', t, ''say'', paper_post_say(p),'),
+    ('session_notify_change', 'perform session_post(session_targets(m.id), ',
+     'perform session_tell(m.id, meet_level(m.starts_at, p_old_start), '),
+    ('session_notify_change', 'perform session_post(array[''group''], ',
+     'perform session_tell(m.id, meet_level(m.starts_at, p_old_start), /* 讲座 */ '),
+    ('session_notify_cancel', 'perform session_post(session_targets(m.id), ',
+     'perform session_tell(m.id, meet_level(coalesce(m.starts_at, m.held_on::timestamp at time zone ''Asia/Shanghai'')), '),
+    ('session_notify_cancel', 'perform session_post(array[''group''], ',
+     'perform session_tell(m.id, meet_level(coalesce(m.starts_at, m.held_on::timestamp at time zone ''Asia/Shanghai'')), /* 讲座 */ '),
+    ('session_card_send', 'case when p_kind = ''preview'' then array[''group''] else session_targets(m.id) end',
+     'session_targets(m.id) /* 讲座也一样 */'),
+    ('session_post', '    if t = ''finmeet'' then',
+     '    if t in (''finmeet'', ''members'') then'),
+    ('session_post', 'where finmeet_member(u.id) and',
+     'where case t when ''finmeet'' then finmeet_member(u.id) else member_on_duty(u.id) end and'),
+    ('meeting_live_tick', 'where s.status = ''open'' and s.signin_sent_at is null',
+     'where s.status = ''open'' and s.kind <> ''lecture'' and s.signin_sent_at is null'),
+    ('meeting_schedule_tick', '  -- 讲座预告：前一天上午十点以后发到大群',
+     '  -- 讲座预告：前一天上午，赶上 9:00 的合并，私信在岗成员'),
+    ('meeting_schedule_tick', '((held_on - 1) + time ''10:00'')',
+     '((held_on - 1) + time ''08:30'')'),
+    ('trg_due_session', 'new.id || '':cfp'', case when live then new.cfp_until end);',
+     'new.id || '':cfp'', case when live then new.cfp_until end);
+  perform due_set(''meeting_schedule_tick'', new.id || '':preview'', case when live and new.kind = ''lecture'' and new.starts_at is not null then ((new.held_on - 1) + time ''08:30'') at time zone ''Asia/Shanghai'' end);'),
+    ('dmeet_close', 'perform notify_user_link(m.guest_id, ',
+     'perform dmeet_tell(m.id, meet_level(m.starts_at), m.guest_id, '),
+    ('dmeet_rebook', 'perform notify_user_link(m.host_id, ',
+     'perform dmeet_tell(m.id, meet_level(m.starts_at, st), m.host_id, '),
+    ('dmeet_rebook', 'perform notify_user_link(m.guest_id, ',
+     'perform dmeet_tell(m.id, ''info'', m.guest_id, '),
+    ('dmeet_book', 'perform notify_user_link(it.user_id, ',
+     'perform dmeet_tell(v_id, ''action'', it.user_id, '),
+    ('dmeet_book', 'perform notify_user_link(tk.assigner_id, format(''%s 的',
+     'perform dmeet_tell(v_id, ''info'', tk.assigner_id, format(''%s 的'),
+    ('office_cal_seen', 'perform notify_user_link(m.guest_id, format(''%s',
+     'perform dmeet_tell(m.id, meet_level(m.starts_at), m.guest_id, format(''%s'),
+    ('office_cal_seen', 'perform notify_user_link(m.guest_id, format(''Office',
+     'perform dmeet_tell(m.id, meet_level(m.starts_at, st), m.guest_id, format(''Office')) t(fn, a, b) loop
+    select pg_get_functiondef(p.oid) into strict d from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = r.fn and coalesce(p.proargnames[1], '') <> 'p_level';
+    if position(r.b in d) > 0 then continue; end if;
+    n := replace(d, r.a, r.b);
+    if n = d then raise exception '% 里没有找到要改的地方', r.fn; end if;
+    execute n;
+  end loop;
+end $do$;
+update release_note set target = 'assist' where status = 'pending' and target = 'group';
+select due_set('meeting_schedule_tick', id || ':preview', ((held_on - 1) + time '08:30') at time zone 'Asia/Shanghai') from meeting_session where kind = 'lecture' and status = 'scheduled' and starts_at > now();
+
+-- ---------- 逐处标级别 ----------
 do $do$
 declare ln text; a text[]; fn regprocedure; d text; n text; pos int; e int; k int; tok text; lb text; c text[];
   nm constant text := 'notify_user_link|notify_user_act|notify_user|notify_sys_link|notify_sys|notify_role|notify_perm|notify_directors|notify_people_admin|notify_obj|notify_seminar|d_notify|f_tell|i_tell|e_tell_perm|e_tell|session_post|session_host_dm|council_notify|parallel_report_tell_acceptors|site_change_tell|promotion_dm|paper_post_dm';
@@ -63,7 +202,8 @@ research check_outcome I/A:p_ok I/A:p_ok
 people check_term_goals I
 task claim_task L
 finance close_fund_project I I
-meeting close_pitch I I
+meeting close_pitch I
+meeting pitch_finish I
 token cluster_account_verdict I/A:p_ok
 token cluster_request_done I
 token coin_mint_tick I
@@ -97,9 +237,7 @@ token decide_resource_request I A I I I
 people decide_term_review A I I
 finance director_decide_salary_month A A
 meeting director_grant_failed A
-task dmeet_book A A I
-task dmeet_close U
-task dmeet_rebook U I
+task dmeet_book A
 people draft_term_review A
 task dtask_late_on_overdue A
 task dtask_late_take I I I I I A I A
@@ -209,7 +347,6 @@ meeting motion_set_executor A I I
 system nas_probe L L
 finance notify_topic_review A
 finance notify_year_fixed_review A
-meeting office_cal_seen U U
 people open_term_review I
 system outbox_alert_tick L L
 token p_coin_award_tell L
@@ -220,7 +357,7 @@ research p_outcome_minted_owner I
 token p_person_returned_coins I
 token p_unit_invested_tell L
 promo paper_post_close I
-promo paper_post_page A I
+promo paper_post_page A
 meeting pitch_snapshot A
 finance procurement_advance I
 finance procurement_fail I
@@ -255,10 +392,8 @@ people s_on_person_confirmed I
 people s_on_term_goals I
 finance save_petty_cash A
 token save_resource_request A A
-meeting session_card_send U/I:p_kind='agenda'
+meeting session_card_send U/I:session_card_now(m.starts_at,p_kind)
 meeting session_carry I
-meeting session_notify_cancel U U U U
-meeting session_notify_change U U U U
 token set_allocation_quota I I A
 system set_github_login A
 meeting set_meeting_minutes I
@@ -331,7 +466,8 @@ $m$, '\n') x where btrim(x) <> '' loop
       n := n || substr(d, pos, e - pos);
       if tok is null then raise exception '% 里的通知比登记的多，请补上级别', a[2]; end if;
       if tok <> '.' then
-        c := regexp_match(tok, '^(\w)(?:/(\w):(.*))?$');
+        c := regexp_match(tok, '^([LIAU])(?:/([LIAU]):(.*))?$');
+        if c is null then raise exception '% 第 % 处的级别没有填：%', a[2], k, tok; end if;
         lb := case when c[2] is null then quote_literal(a[1] || ':' || (lv->>c[1])) else format('case when %s then %L else %L end', c[3], a[1] || ':' || (lv->>c[1]), a[1] || ':' || (lv->>c[2])) end;
         n := n || '/*lv*/' || case when substr(d, pos, e - pos) ~* 'jsonb_build_object\s*\(\s*$' then quote_literal('level') || ', ' || lb else '(' || lb || ')::name' end || ', /*lv*/';
       end if;
@@ -341,43 +477,6 @@ $m$, '\n') x where btrim(x) <> '' loop
     execute n || substr(d, pos);
   end loop;
 end $do$;
-
--- ---------- 会议：有自己群的研讨会只发自己的群 ----------
--- 没设群的研讨会、讲座原来发大群，现在大群不收，会在群通知记录里留一条「没有发」
-create or replace function session_targets(p_session uuid) returns text[] language sql stable security definer set search_path = public as $$
-  select case when m.kind = 'finance' then array['finmeet'] when m.kind = 'council' then array['council'] when m.kind = 'seminar' and sm.chat_id is not null then array[sm.chat_id] else array['group'] end
-  from meeting_session m left join seminar sm on sm.code = m.seminar where m.id = p_session
-$$;
-
--- ---------- 宣传和置顶通知：发大群的两类 ----------
--- 中心负责人直接发布的是置顶通知；经审批的、审批人直接发的是宣传
-create or replace function promotion_payload(p promotion, p_at text default null) returns jsonb language sql stable security definer set search_path = public as $$
-  select jsonb_strip_nulls(jsonb_build_object('text', p.final_text,
-    'say', notice_say(coalesce(nullif(regexp_replace(btrim(coalesce(p.notice_title, '')), '[。：；]$', ''), '') || '。', '') || p.final_text),
-    'big', case when p.direct and exists (select 1 from app_user u where u.id = p.decided_by and u.role = 'director') then 'pin' else 'promo' end, 'promotion', p.id,
-    'url', p.btn_url, 'btn', p.btn_text,
-    'card', session_card_clean(promotion_card(p.notice_title, p.final_text, p.btn_text, p.btn_url)),
-    'all', case when p.at_all then true end,
-    'by', coalesce((select name from app_user where id = p.user_id), '正则'),
-    'at', coalesce(p_at, to_char(now() at time zone 'Asia/Shanghai', 'MM-DD HH24:MI'))))
-$$;
-do $do$
-declare r record; d text; n text;
-begin
-  for r in select * from (values
-    -- 截短以后没有地方看全文的，当场请人改短或附链接
-    ('promotion_enqueue', E'declare oid bigint;\nbegin',
-     E'declare oid bigint; len int := length(concat(p.notice_title, p.final_text));\nbegin\n  if p.btn_url is null and len > 119 then raise exception ''发到大群的只显示 120 字（现在 % 字），请写短，或填按钮链接让人去看全文'', len; end if;'),
-    ('release_note_send', 'if tg not in (''assist'', ''group'') then raise exception ''只能发协助群或全员群''; end if;', 'if tg <> ''assist'' then raise exception ''更新说明只发协助群，全员大群只发置顶通知和宣传''; end if;'),
-    ('release_record', 'case when split_part(v, ''.'', 3) = ''0'' then ''group'' else ''assist'' end', '''assist'' /* 不进大群 */')) t(fn, a, b) loop
-    select pg_get_functiondef(p.oid) into strict d from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = r.fn;
-    if position(r.b in d) > 0 then continue; end if;
-    n := replace(d, r.a, r.b);
-    if n = d then raise exception '% 里没有找到要改的地方', r.fn; end if;
-    execute n;
-  end loop;
-end $do$;
-update release_note set target = 'assist' where status = 'pending' and target = 'group';
 
 -- ---------- 投稿池：看得到投稿池的人知道池子的情况，申请人只收自己那一篇的结果 ----------
 -- 谁看得到按 arr_all() 判断，和投稿池页面同一个函数

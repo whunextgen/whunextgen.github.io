@@ -59,7 +59,7 @@ export function SessionList({ kind, seminar, canSchedule, title = t('排期') }:
       {canSchedule && (kind !== 'training' || seminar) && <div className="actions" style={{ justifyContent: 'flex-start' }}><button className="sm" onClick={() => setAct({ title: kind === 'seminar' ? t('排下一次研讨会') : kind === 'training' ? t('排一次课') : t('排一场讲座'), label: t('排期'),
         hint: kind === 'seminar' ? t('排期后写到中心日历上，附飞书视频会议。开会前 72 小时，中台向本研讨会的飞书群发征稿通知；征稿到报告截止超过 24 小时的，截止前约 24 小时再提醒一次。')
           : kind === 'training' ? t('排期后写到中心日历上；到点正则自动开课、发签到通知，签到即记课程出勤。')
-          : t('排期后写到中心日历上。大群只发置顶通知和宣传，讲座预告不进大群。'),
+          : t('排期后写到中心日历上。讲座预告在前一天 9:00 私信在岗成员，改期、取消也私信，不进大群。'),
         fields: sessionFields(kind), run: (v) => rpc('schedule_session', { kind, seminar: seminar ?? null, ...sessionArgs(v) }) })}>{kind === 'seminar' ? t('排下一次') : t('排一场')}</button></div>}
       {up.length === 0 ? <Empty>{kind === 'seminar' ? t('还没有排下一次。组织者排期后，这里列出时间、报告截止和议程。') : t('往后还没有排期。')}</Empty> : (
         <div className="scroll"><table className="wb-table">
@@ -92,7 +92,7 @@ export function SeminarChat({ code, chatName, hasChat, mine, onCalendar = true }
   const [act, setAct] = useState<Act | null>(null);
   return <>
     {!onCalendar && <p className="msg warn">{tn('本研讨会的例会不在中心日历上，请{0}排期，正则会写到中心日历。', { 0: mine ? t('在这里') : t('由组织者在本页') })}</p>}
-    {!hasChat && <p className="msg warn">{t('还没有选本研讨会的飞书群：征稿、签到、议程、现场卡片和散会小结都没有地方发。')}{mine ? t('请在下面选群。') : t('请组织者在本页选群。')}</p>}
+    {!hasChat && <p className="msg warn">{t('还没有选本研讨会的飞书群：征稿、签到、议程、现场卡片都没有地方发。')}{mine ? t('请在下面选群。') : t('请组织者在本页选群。')}</p>}
     {hasChat && <p className="sub2">{tn('飞书群：{0}。征稿、截止提醒、签到通知发到这个群；开会期间这个群里有一张现场卡片。', { 0: chatName ?? t('已选') })}</p>}
     {mine && <div className="actions" style={{ justifyContent: 'flex-start' }}><button className="ghost sm" onClick={() => setAct({ title: t('本研讨会的飞书群'), label: t('保存'),
       hint: t('列出的是正则（飞书应用）所在的群，每小时更新一次。要选的群不在列表里的，先在群设置里把正则加进群。'),

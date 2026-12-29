@@ -61,7 +61,7 @@ export function navGroups(me: NavMe, inTopic: boolean, hrNav: HrNav): NavGroup[]
       more: keep(!s.canUse && ['/requests', t('单据')], s.seesCards && ['/funds/cards', t('经费卡')], s.seesCards && ['/funds/settle', t('结清')], ['/track', t('在途事项')]) },
     { key: 'center', label: t('中心'), home: '/s-center', title: t('中心纵览'), note: '',
       // 任务一页两栏：任务、群通知记录（第 5 步）。财务人事会议（0324）只给参会人（中心负责人、财务岗、秘书岗），按 api.finmeet_navigation
-      pages: keep(['/decide', t('决定')], !!me.finmeet && ['/finmeet', t('财务人事会议')], ['/members', t('考核')], ['/tasks', t('任务')]),
+      pages: keep(['/decide', t('决定')], ['/meetings', t('会议')], !!me.finmeet && ['/finmeet', t('财务人事会议')], ['/members', t('考核')], ['/tasks', t('任务')]),
       more: [] },
     // 人员（12-23）：名单和招聘两项。一个人的入职、考核、离开、经历都在他自己的页里；普通成员没有这一组，本人的从「我的档案」进
     { key: 'hr', label: t('人员'), home: s.seesList ? '/people' : '/recruit', title: s.seesList ? t('名单') : t('招聘'), note: '', pages: keep(s.seesList && ['/people', t('名单')], s.seesCands && ['/recruit', t('招聘')]), more: [] },
@@ -219,7 +219,7 @@ export function sideNav(me: NavMe, inTopic: boolean, hrNav: HrNav): SideItem[] {
   const kids = (...k: (SideChild | false)[]) => k.filter(Boolean) as SideChild[];
   const admin = groups.find((g) => g.key === 'system')!.pages.some(([to]) => to === '/admin');
   const people = kids(kid(s.seesList, '/people', t('名单')), kid(s.seesCands, '/recruit', t('招聘')));
-  const meet = kids(kid(!!me.finmeet, '/finmeet', t('财务人事')));
+  const meet = me.finmeet ? kids(kid(true, '/meetings', t('全部')), kid(true, '/finmeet', t('财务人事'))) : [];
   const out: (SideItem | false)[] = [
     { key: 'home', label: t('首页'), href: '/', own: ['/s-center'], children: kids(kid(true, '/tasks', t('任务')), kid(true, '/decide', t('决定'))) },
     { key: 'agent', label: t('智能体'), href: '/agent', own: [], children: [] },
@@ -228,7 +228,7 @@ export function sideNav(me: NavMe, inTopic: boolean, hrNav: HrNav): SideItem[] {
       children: kids(kid(true, '/research', t('目录')), kid(true, '/iterate', t('迭代')), kid(true, '/apply', t('立项')), kid(s.seesThesis, '/thesis-overview', t('毕业论文'))) },
     { key: 'outcome', label: t('成果'), href: '/outcome', own: ['/parallel-report'],
       children: kids(kid(true, '/outcome', t('全部')), kid(true, '/paper-post', t('论文')), kid(true, '/promotion', t('宣传'))) },
-    meet.length > 0 && { key: 'meet', label: t('会议'), href: meet[0].href, own: [], children: meet.length > 1 ? meet : [] },
+    { key: 'meet', label: t('会议'), href: '/meetings', own: [], children: meet },   // 人人可见：各类会在一张表里
     people.length > 0 && { key: 'people', label: t('人员'), href: people[0].href, own: ['/people', '/recruit', '/members'], children: people },
     { key: 'finance', label: t('财务'), href: financeHome(me, inTopic, listed), own: ['/s-finance', '/token'],
       children: kids(

@@ -205,34 +205,34 @@ lr = await liveRows();
 assert.equal(lr.length, 2); assert.equal(lr[1].payload.live_msg, 'om_demo_live_1'); assert.equal(lr[1].payload.live.cur.phase, '质疑'); n++;
 await fresh();
 
-// ---------- 超时自动散会；散会后卡片收尾、发散会小结，只一次 ----------
+// ---------- 研讨会不设结束（0779）：过了时长不散会，次日零点收口，不发散会小结 ----------
 at('2026-12-03T22:29:00+08:00'); await tick();
 assert.equal((await q('select ended_at from attend_event where id=$1', [ev[0].id]))[0].ended_at, null); n++;
-at('2026-12-03T22:30:00+08:00'); await tick(); await tick();
+at('2026-12-03T23:59:00+08:00'); await tick();
+assert.equal((await q('select ended_at from attend_event where id=$1', [ev[0].id]))[0].ended_at, null); n++;
+at('2026-12-04T00:01:00+08:00'); await tick(); await tick();
 s1 = (await q('select * from meeting_session where id=$1', [S1]))[0];
 assert.equal(s1.status, 'done'); assert.equal(s1.auto_ended, true); n++;
 assert.notEqual((await q('select ended_at from attend_event where id=$1', [ev[0].id]))[0].ended_at, null); n++;
 await live(); await live();
 rows = await fresh();
-assert.deepEqual(texts(rows, /^研讨会散会：/).map((r) => r.target), [CHAT]); n++;
-assert.match(texts(rows, /^研讨会散会：/)[0].payload.text, /出席 2 人/); n++;
+assert.deepEqual(texts(rows, /^研讨会散会：/), []); n++;
 lr = await liveRows();
-assert.equal(lr.length, 2); assert.equal(lr[1].payload.live.ended, true); assert.equal(lr[1].payload.live_msg, 'om_demo_live_1'); n++;   // 没发出的那一条改成收尾
+assert.equal(lr.length, 2); assert.equal(lr[1].payload.live.ended, false); n++;
 
-// ---------- 讲座：前一天十点后发预告到大群，只一次；到点自动开会，签到通知只发大群 ----------
-at('2026-12-05T09:50:00+08:00'); await tick();
+// ---------- 讲座：预告私信在岗成员，赶上前一天 9:00 的合并，只一次；到点自动开会，签到不另发消息（0782） ----------
+at('2026-12-05T08:20:00+08:00'); await tick();
 assert.equal(texts(await fresh(), /讲座预告/).length, 0); n++;
-at('2026-12-05T10:05:00+08:00'); await tick(); await tick();
-rows = await fresh();
-assert.deepEqual(texts(rows, /^讲座预告：周日讲座 12月6日（周日）23:00（北京时间）/).map((r) => r.target), ['group']); n++;
-assert.deepEqual(texts(rows, /^讲座预告：/)[0].payload.card.buttons.map((x) => x.text), []); n++;
-assert.deepEqual(texts(rows, /^讲座预告：/)[0].payload.card.fields.map((x) => x[0]), ['时间（北京时间）', '时长']); n++;   // 没有题目的不放「题目」
+at('2026-12-05T08:35:00+08:00'); await tick(); await tick();
+const pv = await q("select user_id, status, level, to_char(next_at at time zone 'Asia/Shanghai','MM-DD HH24:MI') due from feishu_outbox where payload->>'text' ~ '^讲座预告：周日讲座 12月6日（周日）23:00（北京时间）'"); await fresh();
+assert.deepEqual(pv.map((r) => r.user_id).sort(), [D, O1, O2, M, H, P].sort()); n++;
+assert.ok(pv.every((r) => r.status === 'held' && r.level === 'info' && r.due === '12-05 09:00')); n++;
 at('2026-12-06T23:00:00+08:00'); await tick(); await live();
 const lev = await q("select recorded_by from attend_event where kind='lecture'");
 assert.equal(lev.length, 1); assert.equal(lev[0].recorded_by, H); n++;
-assert.deepEqual(texts(await fresh(), /^签到通知：周日讲座/).map((r) => r.target), ['group']); n++;
+assert.deepEqual(texts(await fresh(), /^签到通知：周日讲座/), []); n++;   // 讲座的签到不另发
 assert.equal((await liveRows()).filter((r) => /讲座/.test(r.payload.live.name)).length, 0); n++;
-at('2026-12-07T00:31:00+08:00'); await tick();
+at('2026-12-07T03:01:00+08:00'); await tick();   // 23:00 才开始的，满 4 小时再收口
 assert.equal((await q("select status from meeting_session where kind='lecture' and held_on='2026-12-06'"))[0].status, 'done'); n++;
 
 // ---------- 手动开会：前后两小时内有排期的挂上那一场；没有排期的照旧另开 ----------

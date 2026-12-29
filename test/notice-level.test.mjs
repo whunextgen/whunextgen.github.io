@@ -7,7 +7,9 @@ let n = 0;
 const eq = (a, b, what = '对不上') => { assert.deepEqual(a, b, what); n++; }, ok = (v, what) => { assert.ok(v, what); n++; };
 const db = new PGlite(), files = readdirSync('supabase/migrations').sort(), sqlOf = (f) => readFileSync('supabase/migrations/' + f, 'utf8');
 const q = async (sql, p = []) => (await db.query(sql, p)).rows, one = async (sql, p = []) => (await q(sql, p))[0];
-for (const f of files.filter((x) => x < '0781')) await db.exec(sqlOf(f));
+// 编号以后可能要挪（合并别的分支时），按文件名后半截认
+const LEVEL = files.find((f) => f.endsWith('_notice_level.sql')), CALLERS = files.find((f) => f.endsWith('_notice_callers.sql'));
+for (const f of files.filter((x) => x < LEVEL)) await db.exec(sqlOf(f));
 const D = (await one("insert into app_user(name,role,feishu_open_id) values('虚构主任','director','ou_demolevel0001') returning id")).id;
 let k = 1;
 const user = async (name, oid = `ou_demolevel${String(++k).padStart(4, '0')}`) => (await one('insert into app_user(name,feishu_open_id) values($1,$2) returning id', [name, oid])).id;
@@ -16,8 +18,8 @@ const A = await user('虚构甲'), B = await user('虚构乙'), N = await user('
 // ---------- 一、上线：暂停期间积压的不补发；可以重跑 ----------
 await q("update path_param set value = 'true'::jsonb where key = 'notice_paused'");
 await q("insert into feishu_outbox(target,payload,user_id) values('ou_demolevel0002','{\"text\":\"虚构旧消息\"}',$1),('group','{\"text\":\"虚构旧群消息\"}',null)", [A]);
-const fresh = files.filter((x) => x >= '0781');
-for (const f of [...fresh, '0781_notice_level.sql', '0782_notice_callers.sql', '0781_notice_level.sql', '0782_notice_callers.sql']) await db.exec(sqlOf(f));
+const fresh = files.filter((x) => x >= LEVEL);
+for (const f of [...fresh, LEVEL, CALLERS, LEVEL, CALLERS]) await db.exec(sqlOf(f));
 eq((await q("select status from feishu_outbox where payload->>'text' like '虚构旧%'")).map((x) => x.status), ['log', 'log'], '积压的转成只留记录');
 await q("update path_param set value = 'false'::jsonb where key = 'notice_paused'");
 const at = (t) => q("select set_config('app.now',$1,false), set_config('app.today',$2,false)", [t, t.slice(0, 10)]);
@@ -124,12 +126,45 @@ eq((await get('虚构漏网')).status, 'log');
 // 发送程序那一道
 const pin = await get('1 月 20 日起放假。'); await refuse(/当前角色/, () => as(A, 'select outbox_refuse($1,$2)', [pin.id, 'x'])); await as(null, 'select outbox_refuse($1,$2)', [pin.id, '虚构原因']); eq((await get('1 月 20 日起放假。')).last_error, '虚构原因');
 
+// 投票结果、特批、研究单元成立不进大群：没有凭据，照样拦下；新论文支持要先过组内宣传审批（paper_post.test.mjs）
+for (const fn of ['h_tick', 'special_notice', 'confirm_unit']) ok(!/notice_big_ok|promotion_enqueue|'big'/.test((await one('select prosrc s from pg_proc where proname = $1', [fn])).s), fn);
+
 // ---------- 六、其他群 ----------
 await tell('task:action', 'assist', '虚构请办'); eq((await get('虚构请办')).last_error, '群里不发要人办的事');
 for (const t of ['虚构甲的申请退回了', '虚构甲未交阶段稿', '虚构甲报销 300 元', '虚构甲得 5 名义币', '虚构甲这篇 3.5 分']) { await tell('meeting:urgent', 'oc_demoother0001', t); eq((await get(t)).status, 'log', t); }
 for (const t of ['研究单元「虚构」今晚讨论', '每篇 10 分钟，共 3 篇', '虚构更新说明']) { await tell('meeting:urgent', 'oc_demoother0001', t, { act: { kind: 'req_confirm', id: T } }); r = await get(t); eq([r.status, 'act' in r.payload], ['queued', false], t); }
 await q("insert into feishu_chat(id,name) values('oc_demoseminar01','虚构研讨会群')"); await q("update seminar set chat_id = 'oc_demoseminar01' where code = 'cog'"); await tell('meeting:urgent', 'seminar:cog', '虚构研讨会改到明天'); eq((await get('虚构研讨会改到明天')).target, 'oc_demoseminar01', '研讨会的发自己的群');
 const S = (await one("insert into meeting_session(kind,seminar,held_on,starts_at,minutes,cfp_until) values('seminar','cog','2027-01-20','2027-01-20T19:00:00+08',60,'2027-01-19T18:00:00+08') returning id")).id; eq((await one('select session_targets($1) t', [S])).t, ['oc_demoseminar01'], '有自己群的研讨会不再抄送大群');
+
+// ---------- 会议：讲座私信在岗成员；24 小时内的改期、取消马上发，更早的并进 9:00 ----------
+eq((await q("select a::text k, meet_level(a, b) v from (values ('2027-01-12T10:00+08'::timestamptz, null::timestamptz), ('2027-01-12T10:01+08', null), ('2027-01-20T10:00+08', '2027-01-11T20:00+08'), ('2027-01-11T09:00+08', null)) t(a, b)")).map((x) => x.v), ['urgent', 'info', 'urgent', 'urgent'], '正好 24 小时算马上发，新旧时间取早的');
+for (const u of [A, B, N]) await q("insert into person(name,user_id,status) select name,id,'active' from app_user where id=$1 and not exists (select 1 from person where user_id=$1)", [u]);
+const gone = await user('虚构已离开'); await q("insert into person(name,user_id,status) values('虚构已离开',$1,'left')", [gone]);
+const lec = async (t) => (await one("insert into meeting_session(kind,held_on,starts_at,minutes) values('lecture',$1::date,$2::timestamptz,60) returning id", [t.slice(0, 10), t])).id;
+const msgs = async (id, kind) => (await q("select user_id, target, status, level, payload->>'say' say from feishu_outbox where payload #>> '{ref,session}' = $1 and payload #>> '{ref,kind}' = $2 order by id", [id, kind]));
+const move = async (id, t) => { const m = await one('select starts_at, cfp_until from meeting_session where id=$1', [id]); await q("update meeting_session set starts_at=$2::timestamptz, held_on=$3::date, cfp_until=case when kind='seminar' then $2::timestamptz - interval '2 hours' end where id=$1", [id, t, t.slice(0, 10)]); await q('select session_notify_change($1,$2,$3)', [id, m.starts_at, m.cfp_until]); };
+const L1 = await lec('2027-01-13T19:00:00+08:00');
+await q("select session_card_send($1,'preview')", [L1]); let mm = await msgs(L1, 'preview');
+ok(mm.length > 0 && mm.every((x) => x.status === 'held' && x.level === 'info' && x.user_id && x.user_id !== gone && x.user_id !== N) && mm.some((x) => x.user_id === A) && mm.some((x) => x.user_id === B), '预告私信在岗成员，走 9:00 合并，不进群');
+await move(L1, '2027-01-13T20:00:00+08:00'); mm = await msgs(L1, 'time'); const per = mm.length;
+ok(per > 0 && mm.every((x) => x.level === 'info' && x.status === 'held' && x.user_id), '24 小时以外的改期是 info'); ok((await msgs(L1, 'preview')).every((x) => x.status === 'log'), '改了期，旧时间的预告不再发');
+await at('2027-01-12T21:30:00+08:00'); await q("select session_notify_cancel($1,'虚构原因')", [L1]); mm = await msgs(L1, 'time');
+ok(mm.length === 2 * per && mm.slice(per).every((x) => x.level === 'urgent' && x.status === 'queued' && /取消/.test(x.say)) && mm.slice(0, per).every((x) => x.status === 'log'), '24 小时内的取消马上发，夜里也发；排着的改期不再发');
+eq((await one("select count(*)::int c from feishu_outbox where payload->>'text' like '讲座%' and (target = 'group' or target ~ '^oc_')")).c, 0, '讲座不进大群');
+await at('2027-01-12T14:00:00+08:00'); const L2 = await lec('2027-01-12T19:00:00+08:00'); await q("select session_card_send($1,'preview')", [L2]); ok((await msgs(L2, 'preview')).every((x) => x.level === 'urgent'), '当天才排的讲座等不到下一个 9:00，马上发');
+const ev = (await one("insert into attend_event(kind,held_on,recorded_by,started_at) values('lecture','2027-01-12',$1,app_now()) returning id", [D])).id; await q("update meeting_session set status='open', event_id=$2 where id=$1", [L2, ev]); await q('select meeting_live_tick()');
+eq((await one("select count(*)::int c from feishu_outbox where payload->>'url' = $1", ['#/live/' + ev])).c, 0, '讲座的签到不另发');
+// 研讨会同一个口径，发自己的群
+await q("update meeting_session set cfp_sent_at = app_now(), starts_at='2027-01-14T19:00+08', held_on='2027-01-14', cfp_until='2027-01-14T17:00+08' where id=$1", [S]);
+await move(S, '2027-01-14T20:00:00+08:00'); mm = await msgs(S, 'time'); eq(mm.map((x) => [x.target, x.level]), [['oc_demoseminar01', 'info']], '研讨会更早的改期是 info');
+await move(S, '2027-01-13T12:00:00+08:00'); mm = await msgs(S, 'time'); eq(mm.map((x) => [x.level, x.status]), [['info', 'log'], ['urgent', 'queued']], '改到 24 小时内的马上发');
+// 面谈
+const meet = async (t) => (await one('insert into dmeet(host_id,guest_id,starts_at,minutes) values($1,$2,$3,30) returning id', [D, A, t]).catch(async () => one("insert into dmeet(host_id,guest_id,starts_at,minutes,office) values($1,$2,$3,30,true) returning id", [D, A, t]))).id;
+for (const [t, lv] of [['2027-01-12T18:00:00+08:00', 'urgent'], ['2027-01-15T18:00:00+08:00', 'info']]) {
+  const x = await meet(t); await q("select dmeet_tell($1,'info',$2,'虚构旧安排 ' || $3,'#/tasks/meet',null)", [x, A, t]); await as(D, "select dmeet_close($1,'cancelled','虚构原因')", [x]);
+  eq((await q("select level, status from feishu_outbox where payload->>'key' = $1 order by id", ['dmeet:' + x])).map((y) => [y.level, y.status]), [['info', 'log'], [lv, lv === 'info' ? 'held' : 'queued']], `面谈取消 ${t}`);
+}
+await at('2027-01-11T10:00:00+08:00');
 
 // ---------- 七、办理按钮：只认收件人，权限照原来的办事函数 ----------
 await tell('finance:action', A, '虚构申请请确认', { act: { kind: 'req_confirm', id: T } }); r = await get('虚构申请请确认'); ok(r.payload.act && r.user_id === A, 'action 带办理动作');
@@ -157,7 +192,7 @@ eq(await as(A, 'select * from api.notice_level_stat'), [], '别人看不到');
 
 // ---------- 十、每一处通知都标了级别 ----------
 const names = (await q("select distinct proname p from pg_proc where proargnames[1] = 'p_level' and proname <> 'notice'")).map((x) => x.p);
-const own = new Set([...names, 'notice', 'notify_group', 'notice_send', 'notice_digest_tick', 'outbox_card_close', 'promotion_enqueue', 'edit_promotion_notice', 'paper_post_edit_card', 'session_refresh_agenda', 'session_refresh_cards', 'session_live_queue', 'promotion_dm']);
+const own = new Set([...names, 'notice', 'notify_group', 'notice_send', 'notice_digest_tick', 'outbox_card_close', 'promotion_enqueue', 'edit_promotion_notice', 'paper_post_edit_card', 'session_refresh_agenda', 'session_refresh_cards', 'session_live_queue', 'promotion_dm', 'session_tell', 'dmeet_tell']);
 const miss = [];
 for (const { proname, d: def } of await q("select proname, pg_get_functiondef(oid) d from pg_proc where pronamespace='public'::regnamespace and prokind='f' and prolang=(select oid from pg_language where lanname='plpgsql')")) {
   if (own.has(proname)) continue;

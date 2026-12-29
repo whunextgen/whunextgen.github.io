@@ -179,7 +179,7 @@ begin
         update feishu_outbox set status = 'log', last_error = '本人选了不收每天的合并消息', updated_at = now() where id = r.id; continue; end if;
       s := r.payload->>'say';
       -- 会议的通知按现在的排期写；会已经取消、开过的不发
-      if r.payload #>> '{ref,session}' is not null and r.payload #>> '{ref,kind}' in ('cfp', 'remind') then
+      if r.payload #>> '{ref,session}' is not null and r.payload #>> '{ref,kind}' in ('cfp', 'remind', 'preview') then
         select * into m from meeting_session where id::text = r.payload #>> '{ref,session}';
         if m.id is null or m.status <> 'scheduled' or m.starts_at <= app_now() or (r.payload #>> '{ref,kind}' = 'remind' and m.cfp_until <= app_now()) then
           update feishu_outbox set status = 'log', last_error = '会议已取消或时间已过', updated_at = now() where id = r.id; continue; end if;

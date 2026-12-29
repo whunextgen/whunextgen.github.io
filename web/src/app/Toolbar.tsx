@@ -52,7 +52,7 @@ export const useSearch = () => { const c = useContext(ToolsCtx); return [c?.sear
 // 默认的状态行：北京时间的今天
 const todayLine = () => new Intl.DateTimeFormat(lang === 'en' ? 'en-US' : 'zh-CN', { timeZone: 'Asia/Shanghai', month: 'long', day: 'numeric', weekday: 'short' }).format(new Date());
 
-const initial = (name: string) => name.trim().slice(-2);
+export const initial = (name: string) => name.trim().slice(-2);
 // 玻璃圆钮（控件层）
 const glassBtn = 'glass rounded-full text-foreground hover:bg-[var(--zz-fill-2)]';
 

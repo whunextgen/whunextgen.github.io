@@ -5,7 +5,7 @@ import { ActionDialog, Badge, Empty, Loading } from '../ui';
 import { t, tn } from '../i18n';
 
 // 新论文支持（0270）：成员登记自己论文的 Hugging Face 论文页（给 arXiv 链接也行，自动换成论文页）。
-// 正则定时去 Hugging Face 查论文页：有页面就往中心全员群发一张「支持 · 论文题目」卡片；
+// 正则定时去 Hugging Face 查论文页：有页面就开放支持，并代登记人提一份组内宣传申请，审批通过才发到中心全员群；
 // 还没有页面的先存着，私信作者去认领、提交到 Daily Papers，之后每小时复查，也可以点「重新检查」。
 // 卡片两个按钮：「去支持」打开 Hugging Face 论文页；「我已支持」点一下即完成，记名义币（默认 2），
 // 不用写内容；每人每篇一次，作者本人不计。截止后标「已截止」。
@@ -182,7 +182,7 @@ export function PaperPostPage({ me, seq }: { me: Me; seq?: string }) {
     <div className="wb">
       <h2>{t('论文支持')}</h2>
       <p className="hint">
-        {tn('有新论文上了 arXiv，在这里登记它的 Hugging Face 论文页（给 arXiv 链接也行）。正则查到论文页后开放支持（大群不再发支持卡片）： 在本页打开 Hugging Face 论文页支持，再点「我已支持」即完成、记名义币，不用写内容；每人每篇一次、作者本人不计， 每篇默认 {0} 名义币、{1} 天内有效，截止后标「已截止」。 Hugging Face 上还没有论文页的，登记先存着，正则会私信作者先去认领、提交到 Daily Papers。 截止时若你填了自己的 Hugging Face 用户名，正则会按论文页的公开点赞名单核对一次；对不上的标「未核对到」交中心负责人，不扣币。', { 0: num(cfg?.amount ?? 2), 1: cfg?.days ?? 7 })}
+        {tn('有新论文上了 arXiv，在这里登记它的 Hugging Face 论文页（给 arXiv 链接也行）。正则查到论文页后开放支持（发到大群要先过组内宣传审批，申请由正则代登记人提）： 在本页打开 Hugging Face 论文页支持，再点「我已支持」即完成、记名义币，不用写内容；每人每篇一次、作者本人不计， 每篇默认 {0} 名义币、{1} 天内有效，截止后标「已截止」。 Hugging Face 上还没有论文页的，登记先存着，正则会私信作者先去认领、提交到 Daily Papers。 截止时若你填了自己的 Hugging Face 用户名，正则会按论文页的公开点赞名单核对一次；对不上的标「未核对到」交中心负责人，不扣币。', { 0: num(cfg?.amount ?? 2), 1: cfg?.days ?? 7 })}
       </p>
       <p className="hint">{tn('论文支持挂在研究单元的成果下：录用、发表后，在研究单元主页「里程碑与成果」的成果上点「发起论文支持」，登记时记下是哪项成果。不属于哪个研究单元的论文，照旧在这里直接登记。全中心的成果在「{0}」。', { 0: <a href="#/outcome">{t('成果')}</a> })}</p>
       <p className="hint">
@@ -242,7 +242,7 @@ export function PaperPostPage({ me, seq }: { me: Me; seq?: string }) {
       {terms && <ActionDialog
         title={t('第 {seq} 号的币额和期限', { seq: terms.seq })}
         submitLabel={t('保存')}
-        hint={terms.status === 'open' ? t('进行中的，截止时间从发卡片时起算，群里原卡片跟着改。已支持的按当时的币额计。') : t('论文页出现、发卡片时按这里的期限算截止时间。')}
+        hint={terms.status === 'open' ? t('进行中的，截止时间从开放支持时起算，已发到大群的消息跟着改。已支持的按当时的币额计。') : t('论文页出现、开放支持时按这里的期限算截止时间。')}
         fields={[
           { name: 'amount', label: t('每人支持记多少名义币'), type: 'number', value: num(terms.amount) },
           { name: 'days', label: t('期限天数（1–60）'), type: 'number', value: String(terms.days) },

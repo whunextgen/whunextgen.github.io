@@ -1,37 +1,34 @@
 import { go as navTo } from './bridge';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { rpc, useViews, type Me } from './api';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { rpc, useViews, type Me, type PeoplePick } from './api';
 import { usePoll } from './poll';
 import { ActionDialog, Empty, Loading, day, type Field } from './ui';
 import { PastCouncil } from './motion';
 import { FinMeetLive } from './finmeet';
-import { SeminarDeck, type DeckData } from './deck';
 import { t, tn, LOCALE } from './i18n';
 
-// 会议现场：组织者开会时共享这一页。研讨会是一套会议幻灯（deck.tsx）；讲座和财务人事会议在这一页签到。散会出纪要。
+// 会议现场（旧地址 #/live/<会议>）：研讨会换到 #/meeting/<排期>（native/meet）；讲座、财务人事会议、自建会议在这一页签到、写纪要。
 export interface Meeting { id: string; kind: 'lecture' | 'seminar' | 'council' | 'training' | 'other' | 'finance'; seminar: string | null; seminar_name: string | null; held_on: string; title: string | null;
   host_name: string | null; started_at: string | null; ended_at: string | null; open: boolean; code: string | null; code_until: string | null; minutes_link: string | null; can_run: boolean;
   present: number; leave: number; absent: number; my_status: 'present' | 'leave' | 'absent' | null; my_made_up: boolean | null; roll: { name: string; status: string; made_up: boolean }[] | null }
 interface Act { title: string; hint?: ReactNode; label: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
 const KIND: Record<Meeting['kind'], string> = { lecture: t('周日讲座'), seminar: t('主题研讨会'), council: t('联席会议'), training: t('训练课程'), other: t('自建会议'), finance: t('财务人事会议') };
-export interface Transcript { id: string; source: 'feishu' | 'zoom' | null; fetched_at: string | null; tries: number; note: string | null; extracted_at: string | null; extract_note: string | null; drafts: number | null; chars: number | null; body: string | null; confirmed_at?: string | null; confirmed_by_name?: string | null }
+type Sync = { id: string; feishu_no: string | null; zoom_id: string | null; sync_note: string | null; synced_at: string | null; sync_unmatched: string[] | null };
 export const meetingName = (m: Meeting) => m.kind === 'seminar' ? t('{0}主题研讨会', { 0: m.seminar_name ?? '' }) : m.title ?? KIND[m.kind];
 
 export function LivePage({ id }: { id: string; me: Me }) {
-  const { data, error, reload } = useViews<DeckData>({ m: ['meeting', { id }], pitches: ['snapshot_pitch'], queries: ['query'], people: ['people_pick'], sync: ['meeting_sync', { id }], drafts: ['query_draft'], seminars: ['seminar'],
-    tr: ['meeting_transcript', { id }], cards: ['pitch_card_count'], mats: ['pitch_material'], spdf: ['snapshot_pdf'], mp: ['meeting_pitch', { event_id: id }] }, id);
+  const { data, error, reload } = useViews<{ m: Meeting[]; people: PeoplePick[]; sync: Sync[] }>({ m: ['meeting', { id }], people: ['people_pick'], sync: ['meeting_sync', { id }] }, id);
   const [act, setAct] = useState<Act | null>(null);
-  // 现场每 15 秒刷新一次，签到人数和质疑条数跟着更新（研讨会的翻页另外每 2 秒读一次位置）
-  // 页面在后台不刷新，回到页面立即刷新；选人名单、研讨会列表不随现场变化，不在轮询里重取（12-14）
-  usePoll(() => reload(['m', 'pitches', 'queries', 'sync', 'drafts', 'tr', 'cards', 'mats', 'spdf', 'mp']), 15000);
+  // 现场每 15 秒刷新一次，签到人数跟着更新
+  // 页面在后台不刷新，回到页面立即刷新；选人名单不随现场变化，不在轮询里重取（12-14）
+  usePoll(() => reload(['m', 'sync']), 15000);
   // 告诉外层这是哪类会，侧栏按类别高亮（#78）
   const liveKind = data?.m[0]?.kind;
   useEffect(() => { if (liveKind) window.dispatchEvent(new CustomEvent('live-kind', { detail: liveKind })); }, [liveKind]);
   if (!data) return <Loading error={error} />;
   const m = data.m[0];
   if (!m) return <Empty>{t('会议不存在。')}</Empty>;
-  // 研讨会：会议幻灯（0266）
-  if (m.kind === 'seminar') return <SeminarDeck id={id} data={data} reload={reload} />;
+  if (m.kind === 'seminar') return <ToMeeting event={id} />;
   const people = [...data.people].sort((a, b) => a.name.localeCompare(b.name, 'zh'));
   return (
     <div className="ir live">
@@ -83,18 +80,17 @@ export function LivePage({ id }: { id: string; me: Me }) {
   );
 }
 
-// 主持人彩排（0762）：开会以前按排期取这一场的报告，只读；不开会、不记位置、不签到、不办结，也不能传文件
-interface Rehearsal { id: string; seminar: string; seminar_name: string | null; held_on: string; starts_at: string | null; minutes: number; pitch_ids: string[]; pending: number; expected: number | null; split: number[] | null }
+// 旧地址 #/rehearse/<排期>：换到新页的彩排
 export function RehearsalPage({ id }: { id: string }) {
-  const { data, error, reload } = useViews<{ r: Rehearsal[] } & Pick<DeckData, 'pitches' | 'queries' | 'seminars' | 'mats' | 'spdf'>>({ r: ['meeting_rehearsal', { id }], pitches: ['snapshot_pitch'], queries: ['query'], seminars: ['seminar'], mats: ['pitch_material'], spdf: ['snapshot_pdf'] }, id);
-  const r = data?.r[0];
-  const deck = useMemo<DeckData | null>(() => data && r ? { pitches: data.pitches, queries: data.queries, seminars: data.seminars, spdf: data.spdf, mats: data.mats.map((x) => ({ ...x, can_upload: false })),
-    people: [], sync: [], drafts: [], tr: [], cards: [], mp: r.pitch_ids.map((pitch_id) => ({ event_id: r.id, pitch_id })),
-    m: [{ id: r.id, kind: 'seminar', seminar: r.seminar, seminar_name: r.seminar_name, held_on: r.held_on, title: null, host_name: null, started_at: null, ended_at: null, open: false, code: null, code_until: null, minutes_link: null,
-      can_run: true, present: 0, leave: 0, absent: 0, my_status: null, my_made_up: null, roll: null }] } : null, [data, r]);
-  if (!data) return <Loading error={error} />;
-  if (!r || !deck) return <Empty>{t('现在不能彩排：只有主持人在开会以前可以彩排。')}</Empty>;
-  return <SeminarDeck id={id} data={deck} reload={reload} rehearse={{ minutes: r.minutes, pending: r.pending, expected: r.expected, need: new Map(r.expected == null ? [] : r.pitch_ids.map((x, i) => [x, r.split?.[i] ?? 0])) }} />;
+  useEffect(() => { navTo(`#/meeting/${id}?rehearse=1`, true); }, [id]);
+  return <Loading />;
+}
+// 旧地址 #/live/<会议> 是研讨会的：换到这一场的新页（签到卡片、日历里的链接照旧能用）
+function ToMeeting({ event }: { event: string }) {
+  const { data, error } = useViews<{ m: { id: string }[] }>({ m: ['meeting_page', { event_id: event }] }, event);
+  const to = data?.m[0]?.id;
+  useEffect(() => { if (to) navTo(`#/meeting/${to}`, true); }, [to]);
+  return data && !to ? <Empty>{t('会议不存在。')}</Empty> : <Loading error={error} />;
 }
 
 // 在会场自动签到（0271）：页面可见时每 30 秒报一次，隐藏、离开时报一次；累计满规定分钟数由服务端签到。时长只按服务端时间算

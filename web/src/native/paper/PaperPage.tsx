@@ -54,7 +54,7 @@ export function NativePaper({ me, route }: { me: Me; route: string }) {
 
   const myHf = data.hf[0]?.hf_user ?? '';
   const terms = (r: Row): ListAct => ({ title: t('第 {seq} 号的币额和期限', { seq: r.seq }), submitLabel: t('保存'),
-    hint: r.status === 'open' ? t('进行中的，截止时间从发卡片时起算，群里原卡片跟着改。已支持的按当时的币额计。') : t('论文页出现、发卡片时按这里的期限算截止时间。'),
+    hint: r.status === 'open' ? t('进行中的，截止时间从开放支持时起算，已发到大群的消息跟着改。已支持的按当时的币额计。') : t('论文页出现、开放支持时按这里的期限算截止时间。'),
     fields: [{ name: 'amount', label: t('每人支持记多少名义币'), type: 'number', value: num(r.amount) }, { name: 'days', label: t('期限天数（1–60）'), type: 'number', value: String(r.days) }],
     run: (v) => rpc('set_paper_post_terms', { seq: r.seq, amount: v.amount ? Number(v.amount) : null, days: v.days ? Number(v.days) : null }) });
   const hf: ListAct = { title: t('我的 Hugging Face 用户名'), submitLabel: t('保存'), hint: t('选填。截止时按论文页的公开点赞名单核对一次，只提示中心负责人，不影响已记的币；正则不收集 token、不替人点赞。留空即清除。'),
@@ -78,7 +78,7 @@ export function NativePaper({ me, route }: { me: Me; route: string }) {
       [t('支持'), t('{0} 人，每人记 {1} 名义币', { 0: people(r), 1: num(r.amount) })], [t('截止'), r.deadline && when(r.deadline)],
       [t('下一步'), r.status === 'awaiting_page' ? t('Hugging Face 上还没有论文页，卡片先不发。请作者认领论文并提交到 Daily Papers；正则每小时复查，登记后 30 天内有效。') : r.status === 'checking' && t('正则几分钟内会去 Hugging Face 查论文页。')],
       [t('成果'), a && <a className="text-brand hover:underline" href={unitHref(a.project_id, 'outcome')}>{a.code} {a.title}</a>],
-      [t('登记'), t('第 {0} 号 · {1} · {2} · 期限 {3} 天', { 0: r.seq, 1: r.user_name, 2: when(r.created_at), 3: r.days })], [t('卡片'), own && feishuText(r.feishu_state, r.feishu_error)],
+      [t('登记'), t('第 {0} 号 · {1} · {2} · 期限 {3} 天', { 0: r.seq, 1: r.user_name, 2: when(r.created_at), 3: r.days })], [t('大群'), own && (feishuText(r.feishu_state, r.feishu_error) ?? (r.status === 'open' && t('组内宣传审批通过后发到大群')))],
       [t('核对'), own && r.status === 'closed' && (r.verified_at ? t('{0} 按 Hugging Face 公开点赞名单核对，{1} 条未核对到{2}', { 0: when(r.verified_at), 1: r.closed_unmatched ?? 0, 2: r.closed_unmatched ? t('，已私信中心负责人处理（不扣币）') : '' }) : t('没读到 Hugging Face 的公开点赞名单，未核对。'))],
     ];
     return <div key={r.seq}>

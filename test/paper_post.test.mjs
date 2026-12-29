@@ -46,20 +46,16 @@ await fails(B, 'select recheck_paper_post($1)', [s1], /不是你登记的/); n++
 await call(A, 'select recheck_paper_post($1)', [s1]);
 assert.equal((await row(A, s1)).status, 'checking'); n++;
 
-// 有论文页：开任务、发一张全员群卡片；标题「支持 · 题目」，两个按钮，「我已支持」排第一作主按钮，文案不提评议
+// 有论文页：开放支持，替登记人提一份组内宣传申请；审批通过才发大群（0782）
 assert.equal((await call(null, 'select paper_post_page($1,$2,$3,$4,$5) as s', [r.id, true, '虚构论文：一个测试题目', 'We study a fictional problem. Then more text.', '虚构甲, 虚构乙']))[0].s, 'open'); n++;
-let g = await out('group');
-assert.equal(g.length, 1); n++;
-const card = g[0].payload.card;
-assert.equal(card.title, '支持 · 虚构论文：一个测试题目'); n++;
-assert.deepEqual([card.tone, card.tag], ['todo', '支持']); n++;
-assert.deepEqual(card.buttons.map((b) => [b.text, b.url]), [['我已支持', `#/paper-post/${s1}/support`], ['去支持', 'https://huggingface.co/papers/2512.01234']]); n++;
-assert.equal(g[0].payload.url, `#/paper-post/${s1}/support`); assert.equal(g[0].payload.btn, '我已支持'); n++;
-assert.match(JSON.stringify(card.fields), /We study a fictional problem\./); assert.match(JSON.stringify(card.fields), /虚构甲, 虚构乙/); n++;
-assert.match(g[0].payload.text, /记 2 名义币/); n++;
-assert.doesNotMatch(JSON.stringify(g[0].payload), /评议|点赞|upvote|点开/i); n++;
+assert.equal((await out('group')).length, 0); n++;   // 没审批，不发
+let pr = (await q('select * from promotion where paper_post_id = $1', [r.id]));
+assert.deepEqual(pr.map((x) => [x.user_id, x.status, x.want_channels, x.final_text]), [[A, 'pending', ['feishu'], null]]); n++;
+assert.match(pr[0].notice, /^新论文《虚构论文：一个测试题目》请大家支持，.*（北京时间）截止。$/); assert.match(pr[0].content, /We study a fictional problem\./); n++;
+assert.doesNotMatch(pr[0].notice, /评议|点赞|upvote|点开/i); n++;
+assert.equal((await q("select 1 from feishu_outbox where user_id = $1 and level = 'action' and payload->>'text' like '新的组内宣传申请%新论文支持%'", [D])).length, 1); n++;   // 审批人收到
 r = await row(B, s1);
-assert.deepEqual([r.status, r.title, r.can_support, r.support_count, r.i_supported, r.feishu_state], ['open', '虚构论文：一个测试题目', true, 0, false, 'log']); n++;   // 0781：大群只收置顶通知和宣传，支持卡片不再发出
+assert.deepEqual([r.status, r.title, r.can_support, r.support_count, r.i_supported, r.feishu_state], ['open', '虚构论文：一个测试题目', true, 0, false, null]); n++;
 assert.equal(Date.parse(r.deadline) - Date.parse(r.opened_at), 7 * 86400e3); n++;
 assert.equal((await row(A, s1)).can_support, false); n++;   // 作者本人不计
 await fails(A, 'select withdraw_paper_post($1)', [s1], /不能撤回/); n++;
@@ -86,15 +82,19 @@ assert.equal((await call(B, 'select * from api.paper_support')).length, 1); n++;
 assert.equal((await call(A, 'select * from api.paper_support')).length, 2); n++;   // 作者看自己论文的全部
 assert.equal((await call(D, 'select * from api.paper_support')).length, 2); n++;   // 中心负责人看全部
 
-// 以下测 0781 以前发出、排着的卡片照旧能改
-await q("update feishu_outbox set status = 'queued' where target = 'group'");
+// 登记人自己批不了；审批通过以后算宣传，发大群，按钮到论文支持页
+await fails(A, "select decide_promotion($1,'approve','发通知')", [pr[0].seq], /只有组内宣传的审批人/); n++;
+await call(D, "select decide_promotion($1,'approve','发通知')", [pr[0].seq]);
+let g = await out('group');
+assert.deepEqual(g.map((x) => [x.payload.big, x.payload.url, x.payload.btn, x.payload.say]), [['promo', `#/paper-post/${s1}`, '去支持', pr[0].notice]]); n++;
+assert.equal((await row(A, s1)).feishu_state, 'queued'); n++;
 // 中心负责人改单篇币额、期限：卡片还在队列里就直接换内容，不另发
 await fails(B, 'select set_paper_post_terms($1,$2,$3)', [s1, 3, 10], /中心负责人/); n++;
 await call(D, 'select set_paper_post_terms($1,$2,$3)', [s1, 3, 10]);
 r = await row(D, s1);
 assert.deepEqual([Number(r.amount), r.days, Date.parse(r.deadline) - Date.parse(r.opened_at)], [3, 10, 10 * 86400e3]); n++;
 g = await out('group');
-assert.equal(g.length, 1); assert.match(g[0].payload.text, /记 3 名义币/); n++;
+assert.equal(g.length, 1); assert.match(g[0].payload.text, /记 3 名义币/); assert.notEqual(g[0].payload.say, pr[0].notice); assert.match(g[0].payload.say, /^新论文《/); n++;
 
 // 0328：正在发送（worker 已认领、还没回执）时再改币额，不覆盖 worker 已读走的 payload，另写一条 edit_of
 await q("update feishu_outbox set status = 'sending' where id = $1", [g[0].id]);
@@ -139,7 +139,7 @@ g = await out('group');
 assert.equal(g.length, 2); assert.equal(g[1].payload.edit_of, g[0].id); n++;
 assert.equal(g[1].payload.card.tag, '已截止');
 assert.match(JSON.stringify(g[1].payload.card.fields), /已截止，共 2 人支持/); n++;
-assert.match(g[1].payload.text, /已截止，共 2 人支持/); n++;
+assert.match(g[1].payload.text, /已截止，共 2 人支持/); assert.equal(g[1].payload.say, '论文《虚构论文：一个测试题目》的支持已截止，共 2 人。'); n++;
 assert.deepEqual(g[1].payload.card.buttons.map((b) => [b.text, b.url]), [['去支持', 'https://huggingface.co/papers/2512.01234']]); n++;
 assert.deepEqual([(await row(A, s1)).status, (await row(A, s1)).closed_count], ['closed', 2]); n++;
 await fails(B, 'select support_paper_post($1)', [s1], /已截止/); n++;   // 截止后不能再支持
