@@ -176,7 +176,8 @@ export function NativeDecide({ me, arg }: { me: Me; arg: string }) {
       [t('1v1'), x.needs_talk && director && (x.talk_on ? t('{0} 已谈', { 0: day(x.talk_on) }) : x.status === 'open' && t('还没有谈，登记后才能同意'))], [t('纪要'), x.talk_note],
       [t('决定'), x.decided_at && [x.decided_by_name, day(x.decided_at)].filter(Boolean).join(' · ')], [t('说明'), x.note],
       // 对应的页面：只列右边没有的内容
-      [t('相关页面'), x.kind === 'tier' && x.can_decide ? to(yearHref(x.ref_year, '03'), t('改定其他档次')) : x.ref_link && LINK[x.kind] && to(x.ref_link, LINK[x.kind])],
+      [t('相关页面'), x.kind === 'tier' && x.can_decide ? to(yearHref(x.ref_year, '03'), t('改定其他档次'))
+        : x.kind === 'unit' && x.mine && x.status === 'returned' && !data.d.some((y) => y.kind === 'unit' && y.ref_id === x.ref_id && y.seq > x.seq) && x.ref_link ? to(x.ref_link, t('改好重新提交')) : x.ref_link && LINK[x.kind] && to(x.ref_link, LINK[x.kind])],
       [t('原议题'), x.from_motion && to(`#/decide/history/${x.from_motion}`, t('第 {0} 号', { 0: x.from_motion_seq ?? '' }))]];
   };
   // 电脑上空的一栏，话写在右边；手机上没有右边，写在列表里
