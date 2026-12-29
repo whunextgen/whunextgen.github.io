@@ -231,7 +231,7 @@ export function SeminarDeck({ id, data, reload, rehearse }: { id: string; data: 
   // 议程上每份该点几个人
   const share = (x: P) => { const s = calls?.shares.find((y) => y.pitch === x.id), n = rehearse?.need.get(x.id); return s ? t(' · 已点 {0} / 应点 {1}', { 0: s.done, 1: s.need }) : n != null ? t(' · 预计点 {0} 人', { 0: n }) : ''; };
   const body = (() => {
-    if (kind === 'signin') return <SignInSlide m={m} reload={reload} rehearse={!!rehearse} />;
+    if (kind === 'signin') return <SignInSlide m={m} reload={reload} rehearse={!!rehearse} agenda={agenda} calls={calls} />;
     if (kind === 'agenda') return <section className="dk-slide">
       <div className="dk-eyebrow">{tn('议程 · 本场 {0} · {length} / {1} 已讨论', { 0: day(m.held_on), length: agenda.filter((x) => x.status === 'closed').length, 1: agenda.length })}</div>
       {agenda.length === 0 ? <h2>{t('本场还没有接收的报告。')}</h2> : <ol className="dk-agenda">{agenda.map((x) => <li key={x.id} className={x.status === 'closed' ? 'done' : ''}>
@@ -357,7 +357,28 @@ function RehearseBar({ agenda, files, plan }: { agenda: P[]; files: Map<string, 
   </div>;
 }
 
-function SignInSlide({ m, reload, rehearse }: { m: Meeting; reload: () => void; rehearse: boolean }) {
+// 发言（1.20.26）：到场的每个人发言一次，平均分到各份稿子，不分到自己的那份；讨论时间按分到的人数留，每人 2 分钟。
+// 名单只有开会的人读得到（calls.waiting、calls.called），投在共享屏幕上给大家看；已点到的留在点到的那份，不再变动。
+const PER_SPEAKER = 2;
+export function speakers(ids: string[], calls: Pick<Calls, 'waiting' | 'called'>): Map<string, string[]> {
+  const out = new Map(ids.map((x): [string, string[]] => [x, []]));
+  for (const c of calls.called ?? []) if (c.pitch) out.get(c.pitch)?.push(c.name);
+  // 能去的稿子少的先分；同样多的按编号排，刷新时不会来回变
+  const free = (w: Waiting) => ids.filter((x) => !w.own.includes(x));
+  for (const w of [...(calls.waiting ?? [])].sort((a, b) => free(a).length - free(b).length || a.id.localeCompare(b.id))) {
+    const to = free(w).sort((a, b) => out.get(a)!.length - out.get(b)!.length)[0];
+    if (to) out.get(to)!.push(w.name);
+  }
+  return out;
+}
+function Speakers({ agenda, calls }: { agenda: P[]; calls: Calls }) {
+  const list = speakers(agenda.map((p) => p.id), calls);
+  return <ol className="dk-speak">{agenda.map((p) => { const w = list.get(p.id) ?? []; return <li key={p.id}>
+    <b>{who(p)}</b><small>{t('报告 {0} 分钟 · 讨论 {1} 分钟', { 0: talkMinutes(p), 1: w.length * PER_SPEAKER })}</small>
+    <span>{w.length ? t('发言：{0}', { 0: w.join(t('、')) }) : t('签到以后自动分到发言的人')}</span></li>; })}</ol>;
+}
+
+function SignInSlide({ m, reload, rehearse, agenda, calls }: { m: Meeting; reload: () => void; rehearse: boolean; agenda: P[]; calls: Calls | null }) {
   const [code, setCode] = useState(''), [msg, setMsg] = useState('');
   return <section className="dk-slide dk-signin">
     <div className="dk-eyebrow">{meetingName(m)} · {day(m.held_on)}{m.host_name ? t(' · 开会 {host_name}', { host_name: m.host_name }) : ''}</div>
@@ -365,6 +386,7 @@ function SignInSlide({ m, reload, rehearse }: { m: Meeting; reload: () => void; 
       <div className="dk-code">{m.code ?? '····'}</div>
       <p className="dk-who">{tn('签到码{0} · 已签到 {1} 人', { 0: m.code_until ? t('，{0} 前有效', { 0: new Date(m.code_until).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Shanghai' }) }) : '', 1: <b>{m.present}</b> })}</p>
       <p className="dk-hint">{t('在正则「任务面板」点「签到」，或在这一页输入签到码；线上线下同等计入，线上参会的也会按会议名单自动签到。')}</p>
+      {calls?.waiting && agenda.length > 0 && <Speakers agenda={agenda} calls={calls} />}
       {!m.can_run && (m.my_status === 'present' ? <p className="dk-ok">{t('你已签到。')}</p>
         : <div className="dk-row"><input value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" maxLength={4} placeholder={t('四位签到码')} aria-label={t('签到码')} />
           <button onClick={() => rpc('check_in', { code }).then(() => { setMsg(t('已签到')); reload(); }).catch((e) => setMsg((e as Error).message))}>{t('签到')}</button>{msg && <span>{msg}</span>}</div>)}
