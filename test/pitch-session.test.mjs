@@ -167,23 +167,26 @@ const W1 = await sess('med', '2026-12-10', '2026-12-10T20:00:00+08', '2026-12-10
 const W2 = await sess('med', '2026-12-12', '2026-12-12T20:00:00+08', '2026-12-12T18:00:00+08');
 
 // ---------- 一、征稿卡片/迭代页申请：先用上一期的阶段稿申请 12-10，再用本期（12-07 起）的阶段稿申请 12-12 ----------
-const RU300B = await unit(Y), prevB = await snap(RU300B, Y, '2026-11-23', 1), curB = await snap(RU300B, Y, '2026-12-07', 2);
-const PW1 = (await call(Y, 'select apply_submit($1,$2) id', [W1, prevB]))[0].id;
+const Y2 = await user('虚构壬');   // 只有一个研究单元：apply_done 按本人能交的研究单元都交过才算（0777）
+const RU300B = await unit(Y2), prevB = await snap(RU300B, Y2, '2026-11-23', 1), curB = await snap(RU300B, Y2, '2026-12-07', 2);
+const PW1 = (await call(Y2, 'select apply_submit($1,$2) id', [W1, prevB]))[0].id;
 assert.equal(await val(null, 'select pitch_session($1)', [PW1]), W1); n++;
 // 场次卡片上的「本人已提交」按场次：12-10 已提交，12-12 还没有（原来按同一期算，两场都显示已提交）
-assert.deepEqual([await val(Y, 'select apply_done($1,$2)', [Y, W1]), await val(Y, 'select apply_done($1,$2)', [Y, W2])], [true, false]); n++;
+assert.deepEqual([await val(Y2, 'select apply_done($1,$2)', [Y2, W1]), await val(Y2, 'select apply_done($1,$2)', [Y2, W2])], [true, false]); n++;
 // 申请对话框的「提前申请过」也按场次：12-12 这一场本期阶段稿没有另一期阶段稿交过，可以选（原来按同一期算，选不到）
-const infoW2 = (await call(Y, "select apply_info('med',$1) i", [W2]))[0].i;
+// 上一期那份申请的是 12-10，对 12-12 这一场也可以选，另写明在哪一场申请过（0777）
+const infoW2 = (await call(Y2, "select apply_info('med',$1) i", [W2]))[0].i;
 const pickW2 = Object.fromEntries(infoW2.snapshots.map((s) => [s.id, [s.applied, s.early]]));
-assert.deepEqual([pickW2[prevB], pickW2[curB]], [['pending', false], [null, false]]); n++;
-assert.equal((await call(Y, "select apply_info('med',$1) i", [W1]))[0].i.snapshots.find((s) => s.id === curB).early, true); n++;   // 12-10 这一场已交过这份稿件的另一期阶段稿
+assert.deepEqual([pickW2[prevB], pickW2[curB]], [[null, false], [null, false]]); n++;
+assert.equal((await call(Y2, "select apply_info('med',$1) i", [W1]))[0].i.snapshots.find((s) => s.id === curB).early, true); n++;   // 12-10 这一场已交过这份稿件的另一期阶段稿
 // 同一场次、同一份稿件的另一期阶段稿仍拦：12-10 已经用上一期的阶段稿申请过，本期阶段稿不再申请这一场
-await raises(/另一期阶段稿提交过/, () => call(Y, 'select apply_submit($1,$2)', [W1, curB]));
+await raises(/另一期阶段稿提交过/, () => call(Y2, 'select apply_submit($1,$2)', [W1, curB]));
 // 用本期阶段稿申请 12-12：原来按「同一期」误判成这一场已经交过，现在按场次放行
-const PW2 = (await call(Y, 'select apply_submit($1,$2) id', [W2, curB]))[0].id;
-assert.deepEqual([await val(null, 'select pitch_session($1)', [PW2]), await val(Y, 'select apply_done($1,$2)', [Y, W2])], [W2, true]); n++;
-// 同一份阶段稿对同一个研讨会只交一次
-await raises(/已经提交过/, () => call(Y, 'select apply_submit($1,$2)', [W2, curB]));
+const PW2 = (await call(Y2, 'select apply_submit($1,$2) id', [W2, curB]))[0].id;
+assert.deepEqual([await val(null, 'select pitch_session($1)', [PW2]), await val(Y2, 'select apply_done($1,$2)', [Y2, W2])], [W2, true]); n++;
+assert.deepEqual(infoW2.snapshots.find((s) => s.id === prevB).others.map((o) => o.status), ['pending']); n++;
+// 同一场只交一次
+await raises(/已经提交过/, () => call(Y2, 'select apply_submit($1,$2)', [W2, curB]));
 
 // ---------- 二、阶段稿页面直接提交：那一条提前申请挂的场次还没开，本期阶段稿不重复 ----------
 const RU300 = await unit(A), prevP = await snap(RU300, A, '2026-11-23', 1), curP = await snap(RU300, A, '2026-12-07', 2);
@@ -193,7 +196,7 @@ assert.equal((await q('select count(*)::int c from snapshot_pitch where snapshot
 // 12-10 开过了：本期（12-07）的阶段稿可以申请
 await q("update meeting_session set status = 'done' where id = $1", [W1]);
 assert.equal(await val(A, "select pitch_snapshot($1, array['med'])", [curP]), 1); n++;
-assert.deepEqual((await q('select seminar, session_id from snapshot_pitch where snapshot_id = $1', [curP])).map((r) => [r.seminar, r.session_id]), [['med', null]]); n++;
+assert.deepEqual((await q('select seminar, session_id from snapshot_pitch where snapshot_id = $1', [curP])).map((r) => [r.seminar, r.session_id]), [['med', W2]]); n++;   // 提交时就挂到下一场能申请的（0777）
 
 // ---------- 三、提前申请的那一场取消了，也不再拦（取消时报告申请没有可改挂的下一场） ----------
 const W3 = await sess('cog', '2026-12-09', '2026-12-09T20:00:00+08', '2026-12-09T18:00:00+08');
@@ -209,7 +212,11 @@ assert.equal(await val(B, "select pitch_snapshot($1, array['cog'])", [curC]), 1)
 const W4 = await sess('cog', '2026-12-22', '2026-12-22T20:00:00+08', '2026-12-22T18:00:00+08');
 const RU300D = await unit(Z), prevD = await snap(RU300D, Z, '2026-11-23', 1), curD = await snap(RU300D, Z, '2026-12-07', 2);
 await q("insert into snapshot_pitch(snapshot_id,seminar,target_period,session_id) values($1,'cog','2026-12-07',$2)", [prevD, W4]);
+// 本期一场都没有、下一期那一场也已申请：写明是哪一场，不再收（0777）
+await raises(/提前申请过（12月22日/, () => call(Z, "select pitch_snapshot($1, array['cog'])", [curD]));
+const W6 = await sess('cog', '2026-12-13', '2026-12-13T20:00:00+08', '2026-12-13T18:00:00+08');
 assert.equal(await val(Z, "select pitch_snapshot($1, array['cog'])", [curD]), 1); n++;
+assert.equal((await q('select session_id from snapshot_pitch where snapshot_id = $1', [curD]))[0].session_id, W6); n++;
 
 // ---------- 五、提前申请的那一场还开着（open）：按「还没开完」拦，新的中间状态不会静默放行 ----------
 const W5 = await sess('cog', '2026-12-14', '2026-12-14T20:00:00+08', '2026-12-14T18:00:00+08');
