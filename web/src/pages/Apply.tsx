@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { rpc, useViews, type BudgetCategory, type BudgetPlan, type BudgetTier, type BudgetYear, type Me, type ModuleTopic, type Project, type ProjectTag, type TierPick, type UnitApply, type User } from '../api';
+import { hostsUnits } from '../hosts';
 import { ActionDialog, Badge, Empty, Loading, can, day, money, num, pct, today, type Field } from '../ui';
 import { t, tn } from '../i18n';
 import { unitHref } from '../unitBasics';
@@ -119,7 +120,7 @@ export function unitStage(u: UnitApply): [string, 'ok' | 'bad' | 'warn' | 'pri']
 export function unitApplyActs(me: Me, users: User[], hosts: Project[]) {
   const edit = (u?: UnitApply): Act => ({
     title: u ? t('修改研究单元申请：{name}', { name: u.name }) : t('申请成立研究单元'), label: u ? t('重新提交') : t('提交申请'),
-    hint: t('研究单元一律独立申请，挂在一个已立项的课题下面，中心公共开支之下不设。全年随时可以申请，不必等年度预算。提交后由中心负责人决定，同意即成立，申请人即为负责人，不同意的退回申请人。研究单元不参加评定，使用所挂课题的预算，不单独编预算。{0}', { 0: !u && hosts.length === 0 ? t('目前没有可挂靠的已立项课题。') : '' }),
+    hint: t('研究单元一律独立申请，挂在一个已立项的课题下面；公共课题里只有列在「所挂课题」中的可以选。全年随时可以申请，不必等年度预算。提交后由中心负责人决定，同意即成立，申请人即为负责人，不同意的退回申请人。研究单元不参加评定，使用所挂课题的预算，不单独编预算。{0}', { 0: !u && hosts.length === 0 ? t('目前没有可挂靠的已立项课题。') : '' }),
     fields: [...(u ? [] : [{ name: 'parent', label: t('所挂课题'), options: hosts.map((p): [string, string] => [p.id, `${p.code} ${p.name}${p.owner_name ? t('（负责人 {owner_name}）', { owner_name: p.owner_name }) : ''}`]) } as Field]),
       { name: 'name', label: t('研究单元名称（写研究的问题或贡献；不只写体裁，不写人名，不中英混写）'), value: u?.name },
       { name: 'note', label: t('说明（研究内容，拟使用的经费和资源）'), type: 'area', value: u?.apply_note ?? '' },
@@ -150,7 +151,7 @@ export function UnitApplyCard({ me, onChange, focus }: { me: Me; onChange?: () =
   if (!data) return <section className="card"><h3>{t('研究单元申请')}</h3><Loading error={error} /></section>;
   const finance = can(me, 'budget.setup'), director = me.role === 'director';
   const waiting = new Set(data.tags.filter((tv) => tv.proposed).map((tv) => tv.id));
-  const hosts = data.projects.filter((p) => p.layer !== 'paper' && p.kind !== 'public' && p.active && !waiting.has(p.id)).sort((a, b) => a.code.localeCompare(b.code));
+  const hosts = data.projects.filter((p) => hostsUnits(p) && p.active && !waiting.has(p.id)).sort((a, b) => a.code.localeCompare(b.code));
   const unitRows = data.units.filter((u) => u.proposed || u.mine).sort((a, b) => Number(b.proposed) - Number(a.proposed) || b.applied_at.localeCompare(a.applied_at));
   const A = unitApplyActs(me, data.users, hosts), unitAct = A.edit;
   const btn = (label: string, a: Act, cls = 'sm ghost') => <button className={a.danger ? `${cls} danger` : cls} onClick={() => setAct(a)}>{label}</button>;

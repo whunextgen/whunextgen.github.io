@@ -117,6 +117,7 @@ const tabsOf = (h) => [...h.matchAll(/<button role="tab" aria-selected="(true|fa
 assert.deepEqual(TOPIC_TAB_NAMES.map(([k, l]) => [k, l]), [['overview', '概况'], ['budget', '预算'], ['spend', '支出'], ['units', '研究单元'], ['people', '成员']], '五个标签'); n++;
 for (const [, l] of TOPIC_TAB_NAMES) { assert.ok(!/与|管理/.test(l), `标签「${l}」一个词`); n++; }
 assert.deepEqual(topicTabs({ kind: 'public' }).map(([, l]) => l), ['概况', '预算', '支出'], '公共课题只有三个标签'); n++;
+assert.equal(topicTabs({ kind: 'public', layer: 'big', hosts_units: true }).length, 5, '可以挂研究单元的公共课题：五个标签（0776）'); n++;
 const h0 = topic(ME.课题负责人, T1);
 assert.deepEqual(tabsOf(h0), [['概况', true], ['预算', false], ['支出', false], ['研究单元', false], ['成员', false]], '课题：五个标签，默认概况'); n++;
 assert.deepEqual(tabsOf(topic(ME.课题负责人, 'DEMO-T1', 'spend')), [['概况', false], ['预算', false], ['支出', true], ['研究单元', false], ['成员', false]], '按编号也能打开，地址里的标签选中'); n++;

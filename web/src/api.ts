@@ -443,7 +443,8 @@ export interface Project { id: string; code: string; name: string; kind: 'projec
   member: boolean; can_roster: boolean; can_recall: boolean; members: number; direct_members: number; owner_scholar_url?: string | null;
   // 研究单元的基本项（0300）；课题的这几项为空
   unit_status: UnitStatus | null; recruiting: boolean | null; aldine_main: string | null; repo_url: string | null; target_venue: string | null; can_edit_basics: boolean; can_manage_unit: boolean;
-  target_due: string | null }
+  target_due: string | null;
+  hosts_units: boolean }   // 公共课题可以挂研究单元（0776）；普通课题不看这一列
 export type UnitStatus = 'applying' | 'active' | 'ended';
 // 研究目录（0301 api.research_unit）：一行一个研究单元，不带预算数字。本期双周表、连续未登记只算进行中的；最近里程碑目前是最近一轮投稿
 export interface ResearchUnit { id: string; code: string; name: string; topic_id: string | null; topic_code: string | null; topic_name: string | null; owner_id: string | null; owner_name: string | null;
