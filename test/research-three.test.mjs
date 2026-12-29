@@ -78,7 +78,7 @@ const T1 = (await q("insert into project(code,name,owner_id,layer,active,propose
 const unit = async (code, name) => (await q("insert into project(code,name,owner_id,layer,parent_id,active,proposed,kind,checked_at,recruiting) values($1,$2,$3,'paper',$4,true,false,'project','2026-11-20',true) returning id", [code, name, P, T1]))[0].id;
 const U1 = await unit('DEMO-T1-01', '虚构单元一'), U2 = await unit('DEMO-T1-02', '虚构单元二');
 await q("insert into project_member(project_id,user_id,joined_on) values($1,$3,'2026-11-01'), ($2,$3,'2026-11-01')", [U1, U2, P2]);
-// 成员提一份研究单元申请，挂在课题甲下面，待课题负责人同意
+// 成员提一份研究单元申请，挂在课题甲下面，待中心负责人决定
 const UA = (await as(M, () => q("select propose_unit(null,$1,'虚构申请的单元',null,null,'虚构说明',null) v", [T1])))[0].v;
 // 双选：成员对单元一表达意向
 await as(M, () => q("select express_interest($1,'虚构意向',null)", [U1])).catch(() => null);
@@ -134,8 +134,8 @@ assert.deepEqual(tabsOf(await dir('成员', 'apply')), [['目录', false], ['研
 // 研究单元申请：原来的 UnitApplyCard（id="unit-apply"），同意、撤回按权限出
 const row = (s) => s.slice(s.indexOf(`id="unit-apply-${UA}"`), s.indexOf('</tr>', s.indexOf(`id="unit-apply-${UA}"`)));
 s = await dir('课题负责人', 'apply');
-assert.ok(s.includes('id="unit-apply"') && s.includes('虚构申请的单元') && s.includes('待课题负责人同意'), '研究单元申请一栏列出挂在本人课题下的申请'); n++;
-assert.ok(/>同意</.test(row(s)) && /退回/.test(row(s)) && !/确认成立/.test(row(s)), '所挂课题的负责人：同意、退回'); n++;
+assert.ok(s.includes('id="unit-apply"') && s.includes('虚构申请的单元') && s.includes('待中心负责人决定'), '研究单元申请一栏列出挂在本人课题下的申请'); n++;
+assert.ok(!/>同意</.test(row(s)) && !/>退回</.test(row(s)), '所挂课题的负责人：只看，不用同意（0774）'); n++;
 s = await dir('成员', 'apply');
 assert.ok(/>修改</.test(row(s)) && /撤回/.test(row(s)) && !/>同意</.test(row(s)), '申请人：修改、撤回，不能同意'); n++;
 s = await dir('中心助理', 'apply');

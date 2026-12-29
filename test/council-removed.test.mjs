@@ -79,7 +79,8 @@ await quiet(() => q("insert into council_member(user_id,added_by,add_reason) val
 const cnt = async () => (await one('select (select count(*) from feishu_outbox)::int o, (select count(*) from object_event)::int e, (select count(*) from motion)::int m'));
 const c0 = await cnt(), votes0 = await q('select * from motion_vote order by motion_id, user_id');
 const hist = "select id,seq,title,body,yes,no,abstain,proposer_id,status,note from motion where id = any($1) order by seq", hist0 = await q(hist, [[mOldPass, mOldFail]]);
-for (const f of files.slice(at)) await db.exec(readFileSync('supabase/migrations/' + f, 'utf8'));
+const last = files.find((f) => f.startsWith('0774'));   // 课题负责人同意取消，第二节核对完再跑
+for (const f of files.slice(at)) if (f !== last) await db.exec(readFileSync('supabase/migrations/' + f, 'utf8'));
 await q("select set_config('app.today',$1,false)", [TODAY]);
 
 // ---------- 二、转办：不丢、不自动通过、不发消息 ----------
@@ -107,6 +108,8 @@ eq((await todo(D)).map((x) => x.obj_id).sort(), o0.filter((x) => x.ready).map((x
 ok((await todo(D)).every((x) => ['director_decide', 'director_talk'].includes(x.kind) && x.link === '#/decide/' + x.obj_id), '待办点开到那一项');
 for (const u of [SEC, OWN, RS, RA]) eq(await todo(u), [], '别人没有表决、附议、评定、核对的待办');
 
+await db.exec(readFileSync('supabase/migrations/' + last, 'utf8'));
+
 // ---------- 三、每一类：同意、退回、权限 ----------
 const decide = (id, yes, note = null, u = D) => as(u, 'select decide_center($1,$2,$3)', [id, yes, note]);
 const cur = async (kind, ref) => one("select id,status,note,body from center_decision where kind=$1 and ref_id=$2 order by seq desc limit 1", [kind, ref]);
@@ -120,15 +123,14 @@ const P = async (id) => one('select proposed,active,return_note,parent_ok_at fro
 // 研究单元立项
 await both('unit', U1, true); eq((await P(U1)).proposed, false, '同意即成立');
 const uNew = (await as(RA, "select propose_unit(null,$1,'大模型能否识别虚构语料中的矛盾陈述',null,null,'虚构说明',null) id", [T1]))[0].id;
-const dNew = await cur('unit', uNew); ok(dNew && !(await inTodo(dNew.id)), '所挂课题负责人同意前不列入待办');
-await no(/尚未同意/, D, 'select decide_center($1,true,null)', [dNew.id]);
-await as(OWN, 'select approve_unit($1)', [uNew]); await no(/由中心负责人决定/, SEC, 'select confirm_unit($1)', [uNew]);
+const dNew = await cur('unit', uNew); ok(dNew && await inTodo(dNew.id), '提交后直接进中心负责人的待办（0774）');
+await no(/不再需要课题负责人同意/, OWN, 'select approve_unit($1)', [uNew]); await no(/由中心负责人决定/, SEC, 'select confirm_unit($1)', [uNew]);
 await no(/由中心负责人决定/, OWN, "select return_unit($1,'虚构')", [uNew]);
 await both('unit', uNew, false, '虚构：请补充数据来源');
-eq([(await P(uNew)).return_note, (await P(uNew)).parent_ok_at, (await P(uNew)).proposed], ['虚构：请补充数据来源', null, true], '退回到申请人，课题负责人的同意清空');
+eq([(await P(uNew)).return_note, (await P(uNew)).parent_ok_at, (await P(uNew)).proposed], ['虚构：请补充数据来源', null, true], '退回到申请人，送交时间清空');
 await as(RA, "select propose_unit($1,$2,'大模型能否识别虚构语料中的矛盾陈述',null,null,'虚构说明，已补充',null)", [uNew, T1]);
-await as(OWN, 'select approve_unit($1)', [uNew]); await both('unit', uNew, true); eq((await P(uNew)).proposed, false, '改后再提，同意成立');
-await as(OWN, "select return_unit($1,'虚构：与课题方向不符')", [U2]); eq((await cur('unit', U2)).status, 'returned', '课题负责人自己仍可退回');
+await both('unit', uNew, true); eq((await P(uNew)).proposed, false, '改后再提，同意成立');
+await no(/由中心负责人决定/, OWN, "select return_unit($1,'虚构：与课题方向不符')", [U2]); await both('unit', U2, false, '虚构：与课题方向不符');
 // 课题立项与延续
 await both('tier', T2, true); eq((await one('select decided_tier_id,rejected from tier_pick where project_id=$1 and year=2028', [T2])), { decided_tier_id: TIER, rejected: false }, '同意按申请的档次定档');
 for (const t of [T3, T4]) await q('insert into tier_pick(year,project_id,tier_id,reason,picked_by) values(2028,$1,$2,$3,$4)', [t, TIER, '虚构延续理由', OWN]);

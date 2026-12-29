@@ -1904,7 +1904,7 @@ const autoId = await val(`select save_project(null, null, '编号自动生成的
 const autoCode = (await one(`select code from api.project where id = $1`, [autoId])).code;
 ok(/^P-\d{2,}$/.test(autoCode), '新立课题不填编号时自动生成', autoCode);
 await raises('课题类型只有课题和中心公共开支两种', /类型仅限课题或中心公共开支/, `select save_project(null, null, '第三种类型', 'line', null, true)`);
-// 研究单元立项：一律独立申请，挂在已立项的课题下面；所挂课题的负责人同意后由中心负责人决定（0713）
+// 研究单元立项：一律独立申请，挂在已立项的课题下面；提交后由中心负责人决定（0713、0774）
 await as(plain, '2032-06-09');
 ok((await val(`select can_use_project($1) v`, [P0])) === false, '不在任何课题或研究单元名单里的人，不能从中心公共开支申请');
 const pu = `select propose_unit($1, $2, $3, $4, $5, $6, $7) v`;
@@ -1917,15 +1917,17 @@ ok(ua.parent_id === TB && ua.proposed === true && ua.mine === true && ua.vu === 
 ok((await val(`select can_use_project($1) v`, [TB])) === false, '成立之前不能使用课题的预算');
 await as(U.mem, '2032-06-09');
 await raises('他人不能改申请', /仅申请人可修改申请/, pu, [U1, TB, '改名', '2032-06-04', '2032-06-07', '说明', null]);
-await raises('不是所挂课题的负责人不能同意', /仅所挂课题的负责人和副手可以同意/, `select approve_unit($1)`, [U1]);
 await as(U.lead, '2032-06-09');
 ok((await q(`select 1 from api.unit_apply where id = $1`, [U1])).length === 1, '所挂课题的负责人看得到这份申请');
-// 卡片上直接办理：待同意的通知带着动作，发送端能按编号取回
+// 不再要课题负责人同意（0774）：不发待同意的通知；带动作的通知（旧卡片）发送端照旧能按编号取回
 { await db.exec(`reset role`);
-  const row = await one(`select id, user_id, payload from feishu_outbox where payload->>'text' like '研究单元申请待同意：%成员申请的研究单元%' order by id desc limit 1`);
+  ok((await q(`select 1 from feishu_outbox where payload->>'text' like '研究单元申请待同意：%成员申请的研究单元%'`)).length === 0, '提交后不给课题负责人发待同意的通知');
+  await q(`select set_config('app.uid', '', false)`);
+  await q(`select notify_user_act(jsonb_build_object('kind', 'unit_consent', 'unit', $1::text), $2, '虚构：带动作的旧卡片')`, [U1, U.lead]);
+  const row = await one(`select id from feishu_outbox where payload->>'text' = '虚构：带动作的旧卡片' order by id desc limit 1`);
   const plain = await one(`select id from feishu_outbox where not (payload ? 'act') and user_id is not null order by id desc limit 1`);
   await db.exec(`set role app_api`);
-  ok(row && row.user_id === U.lead && row.payload.act?.kind === 'unit_consent' && row.payload.act.unit === U1, '待同意的通知带着要办的动作和研究单元', JSON.stringify(row?.payload));
+  await as(U.lead, '2032-06-09');
   await raises('登录用户取不到通知的动作', /当前角色/, `select * from outbox_act($1)`, [row.id]);
   await as('', '2032-06-09');
   const got = await one(`select * from outbox_act($1)`, [row.id]);
@@ -1933,10 +1935,9 @@ ok((await q(`select 1 from api.unit_apply where id = $1`, [U1])).length === 1, '
   ok((await q(`select * from outbox_act($1)`, [plain.id])).length === 0, '不带动作的通知取不到');
   await as(U.lead, '2032-06-09'); }
 await raises('课题负责人不能决定成立', /由中心负责人决定/, `select confirm_unit($1)`, [U1]);
-ua = await one(`select can_ok, parent_ok_at from api.unit_apply where id = $1`, [U1]);
-ok(ua.can_ok === true && ua.parent_ok_at === null, '提交后先待所挂课题的负责人同意');
-await q(`select approve_unit($1)`, [U1]);
-ok((await one(`select parent_ok_by_name n from api.unit_apply where id = $1`, [U1])).n != null, '课题负责人同意后记下同意人');
+ok((await one(`select parent_ok_at from api.unit_apply where id = $1`, [U1])).parent_ok_at !== null, '提交后直接送中心负责人决定');
+await raises('课题负责人的同意已停用', /不再需要课题负责人同意/, `select approve_unit($1)`, [U1]);
+await raises('课题负责人不再退回', /由中心负责人决定/, `select return_unit($1, '原因')`, [U1]);
 await db.exec(`reset role`);
 const asst = await id(`insert into app_user (name, role, feishu_open_id) values ('助理', 'member', 'ou_asst')`);
 await db.exec(`set role app_api`);
@@ -1944,7 +1945,7 @@ await as(U.dir, '2032-06-10');
 await q(`select grant_role($1, $2, null, null, null, null, null)`, [asst, RID.assistant]);
 await as(asst, '2032-06-10');
 await raises('助理不再核对成立', /由中心负责人决定/, `select confirm_unit($1)`, [U1]);
-await raises('助理不能退回', /由所挂课题的负责人或中心负责人退回/, `select return_unit($1, '原因')`, [U1]);
+await raises('助理不能退回', /由中心负责人决定/, `select return_unit($1, '原因')`, [U1]);
 await as(U.dir, '2032-06-10');
 await raises('退回须写原因', /请填写退回原因/, `select return_unit($1, ' ')`, [U1]);
 await q(`select return_unit($1, '研究内容还不清楚')`, [U1]);
@@ -1955,11 +1956,7 @@ ok((await one(`select return_note from api.unit_apply where id = $1`, [U1])).ret
 await q(pu, [U1, TB, '成员申请的研究单元', '2032-06-08', '2032-06-09', '研究内容：长任务评测的一个子方向', U.mem2]);
 ua = await one(`select return_note, veto_until::text vu from api.unit_apply where id = $1`, [U1]);
 ok(ua.return_note === null && ua.vu === null, '修改后重新提交，退回原因清空', JSON.stringify(ua));
-await as(U.dir, '2032-06-14');
-await raises('重新提交后须课题负责人再次同意', /所挂课题的负责人尚未同意/, `select confirm_unit($1)`, [U1]);
-await as(U.lead, '2032-06-12');
-await q(`select approve_unit($1)`, [U1]);
-await raises('同意过的不能重复同意', /已经同意过了/, `select approve_unit($1)`, [U1]);
+ok((await one(`select parent_ok_at from api.unit_apply where id = $1`, [U1])).parent_ok_at !== null, '重新提交后又直接送中心负责人决定');
 await as(asst, '2032-06-15');
 await raises('助理仍不能确认', /由中心负责人决定/, `select confirm_unit($1)`, [U1]);
 await as(U.dir, '2032-06-15');
@@ -1976,12 +1973,8 @@ ok((await one(`select member from api.project where id = $1`, [U1])).member === 
 await raises('他人不能撤回申请', /仅申请人和财务岗可撤回申请/, `select withdraw_unit($1)`, [U2]);
 await as(plain, '2032-06-15');
 await q(`select withdraw_unit($1)`, [U2]);
-// 中心负责人同意即成立，不等登记日；课题负责人先同意这一条照旧
+// 中心负责人同意即成立，不等登记日，也不要课题负责人先同意（0774）
 const U3 = await val(pu, [null, TB, '负责人当天确认的研究单元', '2032-06-15', '2032-06-15', '说明', null]);
-await as(U.dir, '2032-06-15');
-await raises('中心负责人确认也须课题负责人先同意', /所挂课题的负责人尚未同意/, `select confirm_unit($1)`, [U3]);
-await as(U.lead, '2032-06-15');
-await q(`select approve_unit($1)`, [U3]);
 await as(asst, '2032-06-15');
 await raises('助理不能确认', /由中心负责人决定/, `select confirm_unit($1)`, [U3]);
 await as(U.dir, '2032-06-15');
@@ -2488,7 +2481,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await db.exec(`set role app_api`);
 }
 
-// ---------- 登记日：研究单元申请和双周表只在每期第一天办 ----------
+// ---------- 登记日：双周表只在每期第一天办，研究单元申请随时办（0774） ----------
 {
   await db.exec(`reset role`); await db.exec(REAL_GATES);
   const fx = await one(`select id, owner_id, parent_id from project where name = '成员申请的研究单元' and layer = 'paper' and active and not proposed`);
@@ -2519,22 +2512,18 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await as(plain, D1);
   await raises('登记日过后不能再改', /登记日已过/, BW, [U1, D0]);
   ok((await st()).missed === mOpen.missed, '登记了的，过了登记日不计未登记');
-  // 研究单元申请：提交不限日子，同意、退回、核对只在登记日
+  // 研究单元申请：提交、退回、成立都不限日子（0774）
   await as(U.mem2, D1);
   const A1 = await val(pu, [null, TB, '登记日之外提交的研究单元', D0, D0, '说明', null]);
   ok(!!A1, '研究单元申请平时可以提交');
-  await as(U.lead, D1);
-  const gate = new RegExp(`研究单元申请只在每期第一天办理，下一个办理日为 ${mmdd(N0)}`);
-  await raises('不是登记日不能同意', gate, `select approve_unit($1)`, [A1]);
-  await raises('不是登记日不能退回', gate, `select return_unit($1, '原因')`, [A1]);
   await as(U.dir, D1);
-  await raises('中心负责人决定不看登记日，仍须课题负责人先同意', /所挂课题的负责人尚未同意/, `select confirm_unit($1)`, [A1]);
-  await as(U.lead, N0);
-  await q(`select approve_unit($1)`, [A1]);
-  ok((await one(`select parent_ok_at from api.unit_apply where id = $1`, [A1])).parent_ok_at != null, '登记日当天可以同意');
-  await as(U.dir, N0);
+  await q(`select return_unit($1, '原因')`, [A1]);
+  ok((await one(`select return_note from api.unit_apply where id = $1`, [A1])).return_note === '原因', '不是登记日也可以退回');
+  await as(U.mem2, D1);
+  await val(pu, [A1, TB, '登记日之外提交的研究单元', D0, D0, '说明', null]);
+  await as(U.dir, D1);
   await q(`select confirm_unit($1)`, [A1]);
-  ok((await one(`select proposed from project where id = $1`, [A1]).catch(() => null)) !== undefined, '登记日当天可以核对成立');
+  ok((await one(`select proposed from project where id = $1`, [A1]).catch(() => null)) !== undefined, '不是登记日也可以成立');
   // 登记时段过后才成立的，从下一期起登记
   await db.exec(`reset role`);
   const from = async (ts) => { await q(`update project set checked_at = $2::timestamptz where id = $1`, [A1, ts]); return (await one(`select biweekly_from($1)::text v`, [A1])).v; };

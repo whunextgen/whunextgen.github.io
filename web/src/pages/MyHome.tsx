@@ -150,7 +150,7 @@ export function MyHome({ me, canUse = true, tab: tab0 = 'today' }: { me: Me; can
     let st: Step[] = [], go: ReactNode = null;
     if (r.cond === 'thesis_unit') {
       const applied = ownUnits.length > 0, active = ownUnits.find((u) => u.unit_status === 'active' && !waiting.has(u.id));
-      st = [{ text: t('在所挂课题下申请研究单元'), done: applied }, { text: t('课题负责人同意，中心负责人同意'), done: !!active }, { text: t('标记为本人的毕业论文研究单元'), done: !!myThesis, reward: coins }];
+      st = [{ text: t('在所挂课题下申请研究单元'), done: applied }, { text: t('中心负责人同意'), done: !!active }, { text: t('标记为本人的毕业论文研究单元'), done: !!myThesis, reward: coins }];
       go = !applied ? <a className="btn" href={researchHref('apply', 'new')}>{t('去申请')}</a>
         : active && !myThesis ? <button disabled={busy === r.id} onClick={() => run(r.id, { label: '', title: t('标记毕业论文研究单元'), fields: [], run: () => rpc('set_unit_thesis', { unit: active.id, on: true }) })}>{t('标记「{0}」', { 0: active.name })}</button> : null;
     } else if (r.cond === 'thesis_biweekly') {
@@ -403,7 +403,7 @@ export function MyHome({ me, canUse = true, tab: tab0 = 'today' }: { me: Me; can
                 <UnitTasks unit={u.id} name={u.name} tasks={data.utask} run={run} />
                 <div className="ft"><span>{t('本期在此得')}</span><b>+{n1(earned)}</b></div></div>; })}
             {pending.map((a) => <a className="hp-uc apply" key={a.id} href={researchHref('apply', a.id)}><span className="k">{t('研究单元')} · {a.owner_id === me.id ? t('负责人') : t('合作者')}</span><b>{a.name}</b>
-                <div className="st"><span>{UNIT_STATUS.applying}</span><span>{!a.parent_ok_at ? t('等课题负责人同意') : t('等中心负责人决定')}</span></div>
+                <div className="st"><span>{UNIT_STATUS.applying}</span><span>{t('等中心负责人决定')}</span></div>
                 <div className="ms">{t('{0} 提交申请', { 0: day(a.applied_at).slice(5) })}</div>
                 <div className="ft"><span>{t('本期在此得')}</span><b>+0</b></div></a>)}
           </div>, <a href={researchHref()}>{t('全部 ›')}</a>)}
