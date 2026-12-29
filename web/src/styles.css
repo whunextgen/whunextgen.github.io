@@ -783,6 +783,9 @@ details.fold[open] > summary { color: var(--mute, #6a6e75); }
 .dk-eyebrow{font:500 clamp(12px,1.1vw,16px)/1.4 var(--d-mono);letter-spacing:.06em;color:var(--d-mut)}
 .dk-who{font-size:clamp(16px,1.8vw,26px);color:var(--d-mut);margin:0 0 10px}.dk-who b{color:var(--d-ink)}
 .dk-hint{color:var(--d-mut);font-size:clamp(13px,1.1vw,16px);margin:14px 0 0}
+.dk-signin:has(.dk-speak) .dk-code{font-size:clamp(72px,10vw,140px)}
+.dk-speak{list-style:none;counter-reset:s;margin:20px 0 0;padding:0;max-width:960px}.dk-speak li{counter-increment:s;display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:3px 10px;padding:11px 0;border-top:1px solid var(--d-soft)}.dk-speak li::before{content:counter(s);color:var(--d-mut)}.dk-speak b{font-size:clamp(15px,1.4vw,20px)}.dk-speak small{font-size:clamp(12px,1.1vw,15px);color:var(--d-mut);white-space:nowrap}.dk-speak span{grid-column:2/-1;font-size:clamp(15px,1.4vw,20px)}
+@media(max-width:760px){.dk-speak li{grid-template-columns:24px minmax(0,1fr)}.dk-speak small{grid-column:2}}
 .dk-ok{color:#1f7a4d;font-weight:600}
 .dk-code{font:700 clamp(120px,22vw,320px)/.9 var(--d-serif);letter-spacing:-.03em;margin:10px 0 18px}
 .dk-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}.dk-row input{font-size:18px;width:9em;padding:6px 10px}
