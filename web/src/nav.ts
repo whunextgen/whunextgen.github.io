@@ -44,7 +44,7 @@ export function navGroups(me: NavMe, inTopic: boolean, hrNav: HrNav): NavGroup[]
       // 「我的」（改版 12-16）：本期五项、声望、称号、培养路径。从头像菜单进，不上边栏
       pages: keep(['/path', t('成长主线')], ['/account', t('账号')], !s.salaryRead && !!me.has_salary && ['/salary', t('工资')], ['/guide', t('使用指南')]), more: [['/mine', t('我的')]] },
     { key: 'research', label: t('研究'), home: '/s-research', title: t('研究纵览'), note: '',
-      // 研究三项（第二轮整理第 4 步）：研究目录分两栏（目录、研究单元申请）；双周表在研究单元主页登，不单列；
+      // 研究三项（第二轮整理第 4 步）：研究目录分两栏（目录、研究单元申请）；
       // 成果 = 投稿、录用、发表，宣传、论文支持、平行投稿报备从成果页进（这里也照列，纵览页「本组的页」不丢入口）
       pages: keep(['/research', t('研究目录')], ['/iterate', t('迭代')], ['/outcome', t('成果')], s.seesThesis && ['/thesis-overview', t('毕业论文总览')]),
       more: keep(['/apply', t('立项')], ['/promotion', t('组内宣传')], ['/paper-post', t('论文支持')], ['/parallel-report', t('平行投稿报备')]) },

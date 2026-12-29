@@ -1,4 +1,4 @@
-// n 线（第二轮联动）：卡片上直接办确认、审批、签署；双周表飞书任务回读；「已替换」到期清理；视频会议主持人停用后退回排期的人。
+// n 线（第二轮联动）：卡片上直接办确认、审批、签署；双周表飞书任务不再回读（0783）；「已替换」到期清理；视频会议主持人停用后退回排期的人。
 // 只用虚构人员、虚构编号，不连飞书
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -96,28 +96,15 @@ assert.ok((await one('select signed_at from term_reviewer where review_id = $1 a
 await q(`insert into feishu_outbox(target,payload) values('group', '{"text":"待确认：虚构"}')`);
 assert.equal((await fresh())[0].payload.act, undefined); n++;
 
-// ---------- 五、双周表飞书任务回读 ----------
+// ---------- 五、双周表已取消（0783）：以前建的飞书任务不再回读、不提醒 ----------
 const PS = (await one("select token_period('2026-12-10'::date)::text d")).d;
 TODAY = PS;
 await q("insert into biweekly_task(project_id,period_start,user_id,state,task_guid) values($1,$2,$3,'open','demo-task-guid-0001')", [P, PS, LEAD]);
 await raises(/当前角色/, LEAD, 'select * from biweekly_task_check_list()');
-let list = await call(null, 'select project_id, task_guid from biweekly_task_check_list()');
-assert.deepEqual(list.map((r) => r.task_guid), ['demo-task-guid-0001']); n++;
-await call(null, 'select biweekly_task_checked($1, $2, false)', [P, PS]);
-assert.equal((await call(null, 'select * from biweekly_task_check_list()')).length, 0); n++;   // 刚查过，隔够了再查
-await q("update biweekly_task set checked_at = now() - interval '1 hour' where project_id = $1", [P]);
+assert.equal((await call(null, 'select * from biweekly_task_check_list()')).length, 0); n++;
 await fresh();
 await call(null, 'select biweekly_task_checked($1, $2, true)', [P, PS]);
-rows = await fresh();
-assert.equal(rows.length, 1); n++;
-assert.equal(rows[0].user_id, LEAD); n++;
-assert.match(rows[0].payload.text, /^双周表还没登记：研究单元「虚构单元」/); n++;
-assert.equal(rows[0].payload.url, `#/unit/${P}/biweekly`); n++;
-assert.equal((await one("select count(*)::int c from object_event where obj_kind = 'unit' and obj_id = $1 and event = 'biweekly_task_ticked'", [P])).c, 1); n++;
-// 每期只提示一次
-await call(null, 'select biweekly_task_checked($1, $2, true)', [P, PS]);
-assert.equal((await fresh()).length, 0); n++;
-assert.equal((await call(null, 'select * from biweekly_task_check_list()')).length, 0); n++;
+assert.equal((await fresh()).length, 0, '旧程序还来回报的，不报错也不发消息'); n++;
 TODAY = '2026-12-10';
 
 // ---------- 六、「已替换」到期清理 ----------

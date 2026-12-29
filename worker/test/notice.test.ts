@@ -1,5 +1,5 @@
 // 通知卡片：句式 → 标题、分项、跳转页面
-import { noticeCard, inFeishu, taskCall, pickMentions, pickCalendar } from '../src/index.ts';
+import { noticeCard, inFeishu, pickMentions, pickCalendar } from '../src/index.ts';
 let bad = 0, n = 0; const ok = (c: unknown, name: string, extra = '') => { n++; if (!c) { bad++; console.log('FAIL', name, extra); } };
 const O = 'https://example.test';
 const parts = (text: string, by?: string, more: object = {}) => {
@@ -15,8 +15,8 @@ ok(c.text === '使用该课题的预算。请在「课题管理」中同意或�
 c = parts('研究单元申请待核对：甲 申请成立「单元一」，挂在课题「课题一」之下，课题负责人已同意');
 ok(c.title === '研究单元申请待核对' && c.fields['研究单元'] === '单元一' && c.text === '课题负责人已同意', '待核对：标题和分项', JSON.stringify(c));
 ok(c.note === '正则', '没有经办人时落款不留空位', c.note);
-c = parts('研究单元「单元一」已成立，挂在课题「课题一」之下。本人为负责人，可管理成员名单，并请登记本期双周表');
-ok(c.title === '研究单元已成立' && c.btn.url.endsWith('/#/research') && c.text === '本人为负责人，可管理成员名单，并请登记本期双周表' && c.kind === 'pass' && c.btn.type === 'text', '已成立：标题按句式定，双周表字样不改去向，归为通过', JSON.stringify(c));
+c = parts('研究单元「单元一」已成立，挂在课题「课题一」之下。本人为负责人，可管理成员名单，并请交本期阶段稿');
+ok(c.title === '研究单元已成立' && c.btn.url.endsWith('/#/research') && c.text === '本人为负责人，可管理成员名单，并请交本期阶段稿' && c.kind === 'pass' && c.btn.type === 'text', '已成立：标题按句式定，双周表字样不改去向，归为通过', JSON.stringify(c));
 c = parts('研究单元「单元一」已成立，挂在课题「课题一」之下。本人为负责人，可管理成员名单', undefined, { url: '#/project/abc-123' });
 ok(c.btn.url === O + '/#/project/abc-123', '站内链接直达那一页（#127）', c.btn.url);
 c = parts('反馈已收到：你的第 3、5 号反馈已转为议题 #9、#11', undefined, { url: 'javascript:alert(1)' });
@@ -28,8 +28,8 @@ ok(c.btn.url === O + '/#/research/apply/11111111-2222-3333-4444-555555555555', '
 { const m = els({ text: '议题分工：一句', group: true, kind: 'post', mention_ids: [{ id: 'ou_testuserxyzw', name: '甲' }, { id: 'bad"></at>', name: '乙' }] }).main;
   const md = m.find((x: any) => x.tag === 'markdown' && String(x.content).includes('<at id=ou_'));
   ok(md && md.content === '<at id=ou_testuserxyzw></at>', '群通知 @ 具体的人，编号不合法的不放', JSON.stringify(md)); }
-c = parts('乙 给你派了任务「整理双周表和预算」');
-ok(c.title === '任务' && c.btn.url.endsWith('/#/tasks') && c.text === '乙 给你派了任务「整理双周表和预算」' && c.kind === 'todo' && c.sub === '11-24 01:00 北京时间', '书名号里的字不参与归类；派任务归为待办', JSON.stringify(c));
+c = parts('乙 给你派了任务「整理阶段稿和预算」');
+ok(c.title === '任务' && c.btn.url.endsWith('/#/tasks') && c.text === '乙 给你派了任务「整理阶段稿和预算」' && c.kind === 'todo' && c.sub === '11-24 01:00 北京时间', '书名号里的字不参与归类；派任务归为待办', JSON.stringify(c));
 c = parts('2032 年度评定完成：课题「课题一」定为「甲档」，年度上限 100 元');
 ok(c.title === '2032 年度评定完成' && c.btn.url.endsWith('/#/topic/mine/budget/2032') && c.btn.text.content === '前往查看' && c.kind === 'fyi' && c.sub === '年度评定 · 11-24 01:00 北京时间', '冒号前的短语作标题，业务类别进副行，归为知会；评定结果去课题页「预算」一栏，带年度', JSON.stringify(c));
 // 课题的年度预算通知去课题页「预算」一栏（第二轮整理第 3 步）；给助理的定档待处理去年度预算第 03 步评定，给财务岗的转入下达去第 04 步下达
@@ -49,12 +49,8 @@ c = parts('研究单元立项提醒：你作为第一作者的项目「甲」还
 ok(c.title === '研究单元立项提醒' && c.btn.url.endsWith('/#/research/apply') && c.btn.text.content === '前往办理' && c.text!.includes('\n') && c.kind === 'remind', '研究单元立项提醒去研究目录「研究单元申请」一栏，正文保留换行，归为提醒', JSON.stringify(c));
 c = parts('研究单元成立：研究单元「单元一」已成立，挂在课题「课题一」之下，负责人 甲', '乙', { group: true });
 ok(c.title === '研究单元成立' && c.fields['研究单元'] === '单元一' && c.fields['所挂课题'] === '课题一' && c.text === '负责人 甲' && c.btn.url.endsWith('/#/research') && c.kind === 'post' && c.tag === '通报', '群里的成立公告：分项和负责人，归为通报', JSON.stringify(c));
-c = parts('双周表登记情况：本期 11-23 至 12-06，应登记 3 个研究单元，已登记 1 个，未登记 2 个。\n未登记\n· 单元一（甲）');
-ok(c.title === '双周表登记情况' && c.btn.url.endsWith('/#/s-research') && c.text!.includes('\n· 单元一（甲）'), '双周表汇总去研究纵览（全中心汇总），名单分行', JSON.stringify(c));
-// 双周表在研究单元主页登（第二轮整理第 4 步）：提醒类去本人研究单元的双周表一节；卡片规则里不再有 #/biweekly、#/select、#/milestones，研究单元申请不再去 #/apply
+// 卡片规则里不再有 #/biweekly、#/select、#/milestones，研究单元申请不再去 #/apply
 for (const [text, url, name] of [
-  ['双周表登记提醒：本期 11-23 至 12-06 明日截止，尚有 2 个研究单元未登记，请负责人或名单内成员尽快登记。', '/#/unit/mine/biweekly', '双周表提醒：本人研究单元的双周表一节'],
-  ['双周表本期结果：11-23 至 12-06 一期的登记已于 11-23 24:00 截止，应登记 3 个研究单元，已登记 1 个，未登记 2 个。', '/#/s-research', '双周表本期结果：研究纵览'],
   ['研究单元申请「」已退回：原因', '/#/research/apply', '研究单元申请退回：研究单元申请一栏'],
   ['2032 年度立项申请已开放', '/#/apply', '课题立项照旧去立项'],
 ] as [string, string, string][]) { const v = parts(text); ok(v.btn.url === O + url, name, v.btn.url); }
@@ -87,10 +83,10 @@ ok(c.title === '研究单元改名' && c.btn.url.endsWith('/#/research') && c.ki
   ok(inFeishu(O + '.evil.test/x', O, 'app_demo') === O + '.evil.test/x', '前缀相同的别的域名不算中台'); }
 c = parts('研究单元申请「」已退回：原因是名称重复'.replace('「」', '「单元一」'));
 ok(c.kind === 'back' && c.tag === '已退回' && c.btn.text.content === '前往办理', '退回归为退回，要去办', JSON.stringify(c));
-c = parts('双周表登记提醒：本期明日截止', undefined, { group: true, all: true });
+c = parts('开会提醒：明日有研讨会', undefined, { group: true, all: true });
 ok(c.kind === 'remind', '群里的截止提醒归为提醒', c.kind);
-c = parts('双周表登记情况：本期已登记 1 个', undefined, { group: true });
-ok(c.kind === 'post', '群里的登记情况归为通报', c.kind);
+c = parts('研究单元成立：研究单元「单元一」已成立', undefined, { group: true });
+ok(c.kind === 'post', '群里的成立公告归为通报', c.kind);
 c = parts('正则更新说明：v9.9.9（2033-01-01）\n新增\n1. 一条', '甲', { group: true, tag: 'v9.9.9' });
 ok(c.kind === 'post' && c.tag === 'v9.9.9' && c.title === '正则更新说明', '更新说明：通报，右上角是版本号', JSON.stringify(c));
 ok(parts('一句话', undefined, { kind: 'pass' }).kind === 'pass' && parts('一句话', undefined, { kind: 'nope' }).kind === 'fyi', '通知可以自带类别，不认识的类别不用');
@@ -120,13 +116,6 @@ ok(parts('一句话', undefined, { kind: 'pass' }).kind === 'pass' && parts('一
   const d2 = noticeCard({ ...body, done: '已在正则办理 · 12-10 09:00', done_tag: '已办' }, O);
   ok(d2.view.kind === 'fyi' && d2.view.tag === '已办' && d2.title === '研究单元申请待同意' && !JSON.stringify(d2.card).includes('callback'), '在别处办完的卡片改成已办', JSON.stringify(d2.view)); }
 { const m = (b: any) => els(b).main, J = (x: unknown) => JSON.stringify(x);
-  const d1 = m({ text: '双周表登记情况：本期 11-23 至 12-06，应登记 4 个研究单元，已登记 1 个，未登记 3 个。\n已登记\n· 单元一（甲）\n未登记\n· 单元二（乙）\n· 单元三（丙）\n· **单元四**（丁）', group: true });
-  const nums = d1.find((x) => x.tag === 'column_set' && x.columns.length === 3), bar = d1.find((x) => x.tag === 'markdown'), folds = d1.filter((x) => x.tag === 'collapsible_panel');
-  ok(nums && nums.columns.map((c2: any) => c2.elements[1].text.content).join('/') === '4/1/3', '双周表通报：三个数并排', J(nums).slice(0, 200));
-  ok(bar && (bar.content.match(/━/g) ?? []).length === 20 && bar.content.includes('25%') && !bar.content.includes('单元'), '进度条按已登记的比例画，里面没有业务文字', bar?.content);
-  ok(folds.length === 2 && folds[0].header.title.content === '已登记（1）' && folds[1].header.title.content === '未登记（3）' && folds.every((x) => x.expanded === false) && folds[1].elements[0].text.tag === 'plain_text' && folds[1].elements[0].text.content.includes('**单元四**'), '名单按小标题折叠并标数量，名称按纯文本放', J(folds).slice(0, 300));
-  const d2 = m({ text: '双周表登记提醒：本期 11-23 至 12-06 明日截止，尚有 2 个研究单元未登记，请负责人或名单内成员尽快登记。\n未登记\n· 单元二（乙）\n· 单元三（丙）', group: true, all: true });
-  ok(d2.find((x) => x.tag === 'collapsible_panel')?.expanded === true && !d2.some((x) => x.tag === 'column_set' && x.columns.length === 3), '截止前的提醒：未登记名单展开，没有三个数时不画进度');
   const r1 = m({ text: '正则更新说明：v9.9.9（2033-01-01）\n新增\n1. 甲\n2. 乙\n3. 丙\n调整\n4. 丁\n5. 戊\n说明\n6. 己', group: true, tag: 'v9.9.9' });
   const shown = J(r1.filter((x) => x.tag !== 'collapsible_panel')), f1 = r1.find((x) => x.tag === 'collapsible_panel');
   ok(shown.includes('1. 甲') && shown.includes('4. 丁') && !shown.includes('5. 戊') && f1?.header.title.content === '其余 2 条，点开查看' && f1.elements[0].text.content === '调整\n5. 戊\n说明\n6. 己', '更新说明：露出前四条，其余带着小标题折叠', J(f1));
@@ -134,21 +123,6 @@ ok(parts('一句话', undefined, { kind: 'pass' }).kind === 'pass' && parts('一
   ok(!r2.some((x) => x.tag === 'collapsible_panel'), '条目少的更新说明不折叠');
   const p1 = m({ text: '研究单元立项提醒：你的项目还没有提交。\n说明\n请尽快' });
   ok(p1.some((x) => x.tag === 'collapsible_panel') === false, '发给个人的提醒里出现小标题字样时不拆成名单', J(p1).slice(0, 200)); }
-{ const base = { target_id: 'on_abc', summary: '登记双周表：单元一（08-23 至 09-05）', due: '2032-09-05', task_guid: null as string | null };
-  const c1 = taskCall({ ...base, act: 'create' }, O, 'app_demo') as any;
-  ok(c1.method === 'POST' && c1.path === '/task/v2/tasks?user_id_type=union_id' && c1.body.summary === base.summary && c1.body.due.is_all_day === true && c1.body.due.timestamp === String(Date.UTC(2032, 8, 5)) && c1.body.members[0].id === 'on_abc' && c1.body.members[0].role === 'assignee' && c1.body.origin.href.url.startsWith('https://applink.feishu.cn/'), '建任务：负责人为执行人，截止日为全天，带回中台的链接', JSON.stringify(c1));
-  const U = '11111111-2222-3333-4444-555555555555';
-  ok(decodeURIComponent((taskCall({ ...base, act: 'create', project_id: U }, O, 'app_demo') as any).body.origin.href.url).endsWith(`${O}/#/unit/${U}/biweekly`), '任务链接直达那个研究单元主页的双周表一节');
-  ok((taskCall({ ...base, act: 'create' }, O) as any).body.origin.href.url === `${O}/#/unit/mine/biweekly`, '没有研究单元编号的去本人研究单元的双周表');
-  { const c3 = taskCall({ ...base, act: 'create', project_id: U }, O) as any;
-    ok(c3.body.description.includes(`${O}/#/unit/${U}/biweekly`) && c3.body.description === `登记后这条任务会自动完成。去登记：${c3.body.origin.href.url}`, '任务描述里也带研究单元链接，与来源链接一致', c3.body.description); }
-  ok((taskCall({ ...base, act: 'create', target_id: 'ou_abc' }, O) as any).path.endsWith('user_id_type=open_id'), '没有跨应用标识的按本应用标识建');
-  const c2 = taskCall({ ...base, act: 'done', task_guid: 'guid-0001' }, O, undefined, 1234) as any;
-  ok(c2.method === 'PATCH' && c2.path === '/task/v2/tasks/guid-0001' && c2.body.task.completed_at === '1234' && c2.body.update_fields[0] === 'completed_at', '登记后把任务标为完成');
-  ok((taskCall({ ...base, act: 'drop', task_guid: 'guid-0001' }, O) as any).method === 'DELETE' && taskCall({ ...base, act: 'drop' }, O) === null && taskCall({ ...base, act: 'done', task_guid: '../x' }, O) === null, '撤任务用删除；没有任务编号或编号不像编号的不调用'); }
-{ const m = els({ text: '登记截止通报：本期应登记 4 个研究单元，已登记 1 个，未登记 3 个。\n第二句是规矩。\n第三句也是。\n未登记\n· 单元二（乙）', group: true }).main;
-  const ps = m.filter((x) => x.tag === 'div').map((x) => [x.text.content, x.text.text_size]);
-  ok(ps.some(([c2, z]) => c2.startsWith('本期应登记') && z === 'notation') && ps.some(([c2, z]) => c2 === '第二句是规矩。\n第三句也是。' && z === 'normal'), '带数字的通报：第一句小字，其余的话照常显示', JSON.stringify(ps)); }
 {
   // 带图的通报：图在正文下面、按钮上面，图下一行小字；没传上图的不出现
   const main = (b: any) => (noticeCard(b, O).card.body.elements as any[])[1].columns[0].elements as any[];
@@ -175,11 +149,6 @@ c = parts('质疑已回应：研究单元「单元一」的质疑（理：为什
 ok(c.btn.url.endsWith('/#/iterate'), '质疑已回应：去快照与质疑页', JSON.stringify(c));
 c = parts('RA 考核未通过：结果不能核对。可在下一期重新申请', '甲');
 ok(c.btn.url.endsWith('/#/path') && c.kind === 'back', 'RA 考核未通过：去成长主线页，归为退回', JSON.stringify(c));
-// 双周表任务改派（0383）：先加新负责人，再去掉原负责人
-{ const r = taskCall({ act: 'reassign', target_id: 'on_new0000001', old_target_id: 'ou_old0000001', summary: 'x', due: '2026-12-21', task_guid: 'guid-0001' }, O) as any;
-  ok(r.method === 'POST' && r.path === '/task/v2/tasks/guid-0001/add_members?user_id_type=union_id' && r.body.members[0].id === 'on_new0000001', '改派：加新负责人', JSON.stringify(r));
-  ok(r.next.path === '/task/v2/tasks/guid-0001/remove_members?user_id_type=open_id' && r.next.body.members[0].id === 'ou_old0000001', '改派：去掉原负责人', JSON.stringify(r.next));
-  ok(taskCall({ act: 'reassign', target_id: 'on_new0000001', summary: 'x', due: '2026-12-21', task_guid: null }, O) === null, '改派：没有任务编号不调用'); }
 // 群里 @ 人按编号（0383）：同名的两个人，按编号对上群里的那一个；编号不在群里的不按名字硬对；离群的改 @ 兜底人
 { const members = new Map([['ou_testxxxxxx01', '虚构同名'], ['ou_testxxxxxx02', '虚构同名'], ['ou_testxxxxxx03', '虚构兜底']]);
   const r = pickMentions([{ name: '虚构同名', open_id: 'ou_testxxxxxx02' }], members);

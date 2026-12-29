@@ -17,7 +17,7 @@ import { ActRow, Mini } from '../dir';
 
 type Row = Record<string, any>;
 const KIND: Record<string, string> = { phd: t('博士研究生'), master: t('硕士研究生'), postdoc: t('博士后'), ra: t('RA'), ri: t('RI'), teacher: t('教师') };
-const COND: [string, string][] = [['thesis_unit', t('建立毕业论文研究单元（一次性）')], ['thesis_biweekly', t('毕业论文研究单元按期登记双周表（每期一条）')]];
+const COND: [string, string][] = [['thesis_unit', t('建立毕业论文研究单元（一次性）')]];
 const RANK_NAME: Record<string, string> = { intern: 'Intern', assistant: 'Assistant', researcher: 'Researcher', rising_star: 'Rising Star', pi: 'PI', director: 'Director' };
 const DUTY_WHO: Record<string, string> = { intern: t('全体成员'), assistant: t('Assistant 起'), researcher: t('Researcher 起'), rising_star: t('Rising Star 起'), pi: t('PI 起') };
 // 0645：逾期按学期计，第几次、怎么办的
@@ -62,7 +62,7 @@ export function MainPane({ me, view }: { me: Me; view: string }) {
   const dueOf = (x: Row) => (x.recur === 'post' ? t('加入助理岗名单起计时') : x.recur === 'period' ? t('每期登记日 24:00') + (x.starts_on ? t('（{0} 起）', { 0: String(x.starts_on).slice(5, 10) }) : '') : bjAt(x.due_at));
   const kinds = (x: Row) => (x.kinds ?? []).map((k: string) => KIND[k] ?? k).join(t('、'));
   // 本人的一条：有研究单元的进研究单元，登记账号的进轮转
-  const hrefOf = (r: Row) => (r.task_code === 'assist_github' ? '#/tasks/rotation' : r.project_id ? unitHref(r.project_id, 'biweekly') : undefined);
+  const hrefOf = (r: Row) => (r.task_code === 'assist_github' ? '#/tasks/rotation' : r.project_id ? unitHref(r.project_id) : undefined);
   const notes = (r: Row) => [kindOf(r), r.period_start ? `${String(r.period_start).slice(5, 10)} ${t('一期')}` : null, r.manual ? t('由中心负责人确认完成') : null, downNote(r)].filter(Boolean).join(' · ');
   const confirmActs = (r: Row) => !(r.manual && (r.status === 'open' || r.status === 'overdue')) ? null : r.not_done_at ? t('已标未完成，下次判定时记逾期') : <span className="inline-flex gap-2">
     <Mini onClick={() => run(rpc('dtask_confirm', { item: r.id, done: true }))}>{t('确认完成')}</Mini>

@@ -68,10 +68,10 @@ await call(M, 'select set_unit_thesis($1,false)', [uM_b]);
 
 // ---------- 二、任务：总开关关着什么都不做 ----------
 const A = (await one("select id, due_at, active, kinds from director_task where code = 'thesis_unit'"));
-const B = (await one("select id, starts_on from director_task where code = 'thesis_biweekly'"));
+const B = (await one("select id, active from director_task where code = 'thesis_biweekly'"));
 assert.ok(A.active && A.kinds.includes('phd') && A.kinds.includes('master')); n++;
 assert.equal(new Date(A.due_at).toISOString(), '2026-12-17T07:00:00.000Z', '没有排期时按 12-17 15:00（北京时间）'); n++;
-assert.equal(String(B.starts_on.toISOString?.() ?? B.starts_on).slice(0, 10), '2026-12-21'); n++;
+assert.equal(B.active, false, '按期登记双周表的一条已停用（0783）'); n++;
 assert.equal((await sys('select director_task_tick() k'))[0].k, 0); n++;
 assert.equal((await one('select count(*)::int c from director_task_item')).c, 0, '开关关着不下达'); n++;
 assert.equal((await call(M, "select count(*)::int c from api.my_todo where kind like 'w_dtask%'"))[0].c, 0); n++;
@@ -116,35 +116,14 @@ const lateDone = await one('select status, coins from director_task_item where t
 assert.equal(lateDone.status, 'done'); assert.equal(Number(lateDone.coins), 0, '逾期做完不发币'); n++;
 assert.equal((await one("select count(*)::int c from coin_ledger where user_id = $1 and amount < 0", [TP])).c, 0, '逾期不扣币'); n++;
 
-// ---------- 五、按期的双周表任务：登记日下达，当天 24:00 截止，每期一条 ----------
-await setClock('2026-12-21', '2026-12-21T09:00:00+08:00');
-await sys('select director_task_tick()');
-const bi = await q('select user_id, project_id, period_start, due_at from director_task_item where task_id = $1 order by user_id', [B.id]);
-assert.deepEqual(new Set(bi.map((r) => r.project_id)), new Set([uM, uM2, uP, tpUnit]), '每个毕业论文研究单元的负责人一条'); n++;
-assert.equal(new Date(bi[0].due_at).toISOString(), '2026-12-21T16:00:00.000Z', '登记日当天 24:00（北京时间）截止'); n++;
-td = await call(P, "select link from api.my_todo where kind = 'w_dtask'");
-assert.equal(td[0].link, `#/unit/${uP}/biweekly`); n++;
-await q("insert into biweekly_report(project_id,period_start,question,done,changed_judgment,next_plan,submitted_by,submitted_at) values($1,'2026-12-21','问','做','判','计',$2,'2026-12-21T12:00:00+08:00')", [uP, P]);
-await setClock('2026-12-22', '2026-12-22T00:30:00+08:00');
-await sys('select director_task_tick()');
-const st = Object.fromEntries((await q('select project_id, status, coins from director_task_item where task_id = $1', [B.id])).map((r) => [r.project_id, r]));
-assert.equal(st[uP].status, 'done'); assert.equal(Number(st[uP].coins), 0, '双周表任务本身不另计币'); n++;
-assert.equal(st[uM].status, 'missed', '双周表不补登：逾期即未完成'); n++;
-assert.equal((await call(M, "select count(*)::int c from api.my_todo where kind like 'w_dtask%'"))[0].c, 0, '未完成的不留在待办'); n++;
-// 不是登记日不下达；下一期另一条
-await setClock('2026-12-28', '2026-12-28T09:00:00+08:00');
-await sys('select director_task_tick()');
-assert.equal((await one('select count(*)::int c from director_task_item where task_id = $1', [B.id])).c, 4); n++;
-await setClock('2027-01-04', '2027-01-04T09:00:00+08:00');
-await sys('select director_task_tick()');
-assert.equal((await one('select count(*)::int c from director_task_item where task_id = $1', [B.id])).c, 4, '2027-01-04 一期起双周表不再下达（0712 的 ends_on）'); n++;
-await q('update director_task set ends_on = null where id = $1', [B.id]);
-await sys('select director_task_tick()');
-assert.equal((await one('select count(*)::int c from director_task_item where task_id = $1', [B.id])).c, 8, '没有截止日的按期任务，每期各一条'); n++;
-// 研究单元取消标记：这一期的条目撤销，不算逾期
-await call(M, 'select set_unit_thesis($1,false)', [uM]);
-await sys('select director_task_tick()');
-assert.equal((await one("select status from director_task_item where task_id = $1 and project_id = $2 and period_start = '2027-01-04'", [B.id, uM])).status, 'cancelled'); n++;
+// ---------- 五、按期的双周表任务已停用（0783）：到了登记日也不下达 ----------
+for (const d of ['2026-12-21', '2027-01-04']) {
+  await setClock(d, `${d}T09:00:00+08:00`);
+  await sys('select director_task_tick()');
+  assert.equal((await one('select count(*)::int c from director_task_item where task_id = $1', [B.id])).c, 0, `${d} 不下达`); n++;
+}
+assert.equal((await call(P, "select count(*)::int c from api.my_todo where kind like 'w_dtask%'"))[0].c, 0); n++;
+await raises(/完成条件/, () => call(D, "select director_task_save(null,'虚构任务',null,'phd','thesis_biweekly',null,'2027-02-01',null,'none',false)"));
 
 // ---------- 六、布置新任务：只有中心负责人；条件只能选正则会判定的 ----------
 await raises(/无权|42501|中心负责人|当前角色/, () => call(M, "select director_task_save(null,'虚构任务',null,'phd','thesis_unit','2027-02-01T10:00:00+08:00',null,null,'meet',false)"));
@@ -153,7 +132,7 @@ await raises(/截止时间/, () => call(D, "select director_task_save(null,'虚�
 const nt = (await call(D, "select director_task_save(null,'虚构任务',null,'phd,master','thesis_unit','2027-02-01T10:00:00+08:00',null,'dtask_thesis_unit','meet',false) id"))[0].id;
 assert.equal((await one('select assigner_id from director_task where id = $1', [nt])).assigner_id, D); n++;
 assert.equal((await call(M, 'select count(*)::int c from api.director_task where id = $1', [nt]))[0].c, 0, '没启用的任务成员看不到'); n++;
-await raises(/不能改完成条件/, () => call(D, "select director_task_save($1,'建立毕业论文研究单元',null,'phd','thesis_biweekly',null,null,null,'meet',true)", [A.id]));
+await raises(/不能改完成条件/, () => call(D, "select director_task_save($1,'建立毕业论文研究单元',null,'phd','duty_edit',null,null,null,'meet',true)", [A.id]));
 // 改截止：还在办的条目随之改
 await call(D, "select director_task_save($1,'建立毕业论文研究单元',null,'phd,master','thesis_unit','2027-02-01T10:00:00+08:00',null,'dtask_thesis_unit','meet',true)", [A.id]);
 assert.equal((await one("select count(*)::int c from director_task_item where task_id = $1 and status = 'open'", [A.id])).c, 0); n++;

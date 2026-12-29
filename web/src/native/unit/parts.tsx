@@ -19,7 +19,6 @@ import { Btn, Facts, PaneHead } from '../split';
 
 export type Act = { title: string; hint?: ReactNode; submitLabel?: string; danger?: boolean; fields: Field[]; run: (v: Record<string, string>) => Promise<unknown>; extra?: (v: Record<string, string>) => ReactNode };
 type UnitStatus = NonNullable<Project['unit_status']>;
-export type Stall = 'active' | 'stalled' | 'terminate';
 // 对不上人的 Aldine 署名：名单里的人点「这是我」认领
 export function ClaimNames({ unit, names, onDone }: { unit: string; names: string[]; onDone: () => void }) {
   const [busy, setBusy] = useState<string | null>(null);
@@ -62,11 +61,11 @@ export function BasicsPane({ unit: u, me, onChange, setAct, rename, banner }: { 
       if ((v.target_due ?? '') !== (u.target_due ? day(u.target_due) : '')) await rpc('set_unit_basic', { unit: u.id, field: 'target_due', value: v.target_due || null });
     } };
   const bindAct: Act = { title: t('绑定 Aldine 项目：{name}', { name: u.name }), submitLabel: t('保存'),
-    hint: t('一个研究单元绑定一个 Aldine 项目：阶段稿、录用稿只从这个项目交，双周表按它读提交记录，研讨会质疑写成它上面的批注，名单里的人自动共享。填 Aldine 项目地址 /p/ 后面的编号；留空即解除绑定。只有负责人和中心负责人可以改。'),
+    hint: t('一个研究单元绑定一个 Aldine 项目：阶段稿、录用稿只从这个项目交，本期的提交次数从它读，研讨会质疑写成它上面的批注，名单里的人自动共享。填 Aldine 项目地址 /p/ 后面的编号；留空即解除绑定。只有负责人和中心负责人可以改。'),
     fields: [{ name: 'aldine', label: t('Aldine 项目（编号）'), required: false, value: u.aldine_main ?? '' }],
     run: (v) => rpc('set_unit_aldine', { unit: u.id, aldine: (v.aldine ?? '').trim() || null }) };
   const endAct: Act = { title: t('结束「{name}」？', { name: u.name }), submitLabel: t('结束研究单元'), danger: true,
-    hint: t('结束后研究单元不再登记双周表、交阶段稿，不计入本期的统计和提醒；名单里的人会收到通知。同时：没用完的名义币作废，API key 和卡时收回，未开的报告申请撤销。已提交的支出申请照常办理。结束后要恢复，须由中心负责人重新开始。'),
+    hint: t('结束后研究单元不再交阶段稿，不计入本期的统计和提醒；名单里的人会收到通知。同时：没用完的名义币作废，API key 和卡时收回，未开的报告申请撤销。已提交的支出申请照常办理。结束后要恢复，须由中心负责人重新开始。'),
     fields: [], run: () => rpc('end_unit', { unit: u.id }) };
   const reopenAct: Act = { title: t('重新开始「{name}」？', { name: u.name }), submitLabel: t('重新开始'),
     hint: t('研究单元恢复为进行中。'), fields: [], run: () => rpc('reopen_unit', { unit: u.id }) };

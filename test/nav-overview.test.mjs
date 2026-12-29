@@ -123,7 +123,7 @@ for (const k of Object.keys(who)) {
 assert.ok(navGroups(who['财务岗'].me, false, who['财务岗'].hr).find((x) => x.key === 'finance').more.some(([to]) => to === '/funds/settle'), '财务岗的财务纵览列出结清'); n++;
 
 // ---------- 三、没有页丢入口 ----------
-// 第 4 步研究三项：双选并进研究目录（#/research/select）；双周表在研究单元主页登（从研究目录进，旧地址跳 #/unit/mine/biweekly）；里程碑与成果改为成果（#/outcome）。
+// 第 4 步研究三项：双选并进研究目录（#/research/select）；双周表已取消（0783），旧地址跳 #/unit/mine/history；里程碑与成果改为成果（#/outcome）。
 // 详细核对在 test/research-three.test.mjs
 const REDIRECT = { '/center': '/s-finance', '/s-spend': '/s-finance', '/select': '/research', '/biweekly': '/research', '/milestones': '/outcome', '/council': '/decide' };   // 联席会议取消（0713）：历史决议在「决定」页
 // 第 2 步：财务岗、中心负责人的原年度预算几页并进年度预算一页（旧地址跳过去，见 test/budget-year.test.mjs）
@@ -173,7 +173,7 @@ const src = main.slice(main.indexOf('export function movedRoute'), main.indexOf(
 const movedRoute = new Function(src)();
 const ID = '11111111-2222-3333-4444-555555555555';
 for (const [from, to] of [['/center', '/s-finance'], ['/s-spend', '/s-finance'], ['/s-spend?year=2026', '/s-finance?year=2026'], ['/s-topic', '/s-finance'], ['/s-topic?a=1', '/s-finance?a=1'], ['/projects', '/research'], [`/projects/${ID}`, `/research/apply/${ID}`],
-  ['/select', '/research'], ['/research/select', '/research'], ['/research/recruiting', '/research'], ['/biweekly', '/unit/mine/biweekly'], ['/milestones', '/outcome'], ['/apply/unit', '/research/apply'], [`/apply/${ID}`, `/research/apply/${ID}`],
+  ['/select', '/research'], ['/research/select', '/research'], ['/research/recruiting', '/research'], ['/biweekly', '/unit/mine/history'], ['/milestones', '/outcome'], ['/apply/unit', '/research/apply'], [`/apply/${ID}`, `/research/apply/${ID}`],
   ['/s-fund', '/funds'], ['/s-res', '/resource'], ['/school', '/requests/school'], ['/school/procure', '/requests/school/procure'], ['/procure', '/requests/school/procure'],
   ['/me', '/']]) {
   assert.equal(movedRoute(from), to, `${from} → ${to}`); n++;

@@ -1058,7 +1058,6 @@ dialog.hp-sheet.wide{width:min(720px,calc(100vw - 32px))}
 .hp-ut li.bad i{background:var(--bad);border-color:var(--bad)}.hp-ut li.bad span{color:var(--bad);font-weight:600}
 .hp-ut span{flex:1;min-width:0}.hp-ut em{font-style:normal;color:var(--brand);font-weight:700}
 .hp-ut .hp-ut-go{font-size:11px;padding:1px 7px;border-radius:6px;background:var(--brand-soft);color:var(--brand);border:0;font-weight:600;line-height:1.5;white-space:nowrap}
-.hp-uc.stall{border-top-color:var(--bad);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--bad) 35%,transparent)}
 .hp-praise .pi.gave .k{display:flex;gap:6px;align-items:center}
 .hp-money button.row{width:100%;background:none;border:0;border-radius:0;font:inherit;font-weight:400;cursor:pointer;text-align:left}
 .hp-money button.row:hover:not(:disabled){background:none;color:var(--brand)}
@@ -1080,15 +1079,7 @@ dialog.hp-sheet.wide{width:min(720px,calc(100vw - 32px))}
 .path-rec i{display:block;width:26px;height:20px;border:1px solid var(--line);border-radius:4px}.path-rec i.c2{background:var(--ink)}
 .path-rec i.c1{background:repeating-linear-gradient(45deg,var(--ink) 0 2px,transparent 2px 5px)}.path-rec i.na{border-style:dashed;opacity:.5}
 
-/* 研究单元本期有推进的三项（0621） */
-.up-box{font-size:12px;margin:2px 0 6px}
-.up-unbound{margin:0 0 4px;padding:4px 7px;border-radius:7px;background:color-mix(in srgb,var(--bad) 12%,transparent);color:var(--bad);font-weight:700}
-.up-parts{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
-.up-parts li{padding-left:16px;position:relative;color:var(--ink)}
-.up-parts li::before{content:'✗';position:absolute;left:0;color:var(--bad);font-weight:800}
-.up-parts li.ok::before{content:'✓';color:var(--ok)}.up-parts li.ok{color:var(--mute)}
-.up-parts li.na::before{content:'–';color:var(--mute)}.up-parts li.na{color:var(--mute)}
-.up-verdict{margin:4px 0 0;font-weight:600;color:var(--mute)}.up-verdict.ok{color:var(--ok)}.up-verdict.risk{color:var(--bad)}
+/* 认领 Aldine 署名 */
 .up-claim-link{font-size:11.5px;color:var(--brand);margin-bottom:6px}
 .up-claim p{margin:4px 0}.up-claim button{margin:0 6px 4px 0}
 /* 0645 本学期逾期次数：平实的一行，黑白灰；不用警示色 */

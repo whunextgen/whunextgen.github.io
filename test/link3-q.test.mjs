@@ -114,8 +114,8 @@ for (const k of ['card_over', 'card_node_due', 'card_node', 'card_risk', 'card_c
   ok(await todo(cross, 'feishu_relogin') === 0, '重新登录补上 union_id 后消失');
 }
 
-// ---------- 六、群汇总用 unit_stall ----------
-ok(/unit_stall\(p\.id\)/.test((await one("select prosrc from pg_proc where proname='group_digest_tick'")).prosrc), '登记日群汇总的停滞名单与 unit_stall_tick 同一判定');
+// ---------- 六、登记日的群汇总只说双周表，已取消（0783） ----------
+ok((await su(null, 'select group_digest_tick() r'))[0].r === null, '登记日不发群汇总');
 
 // ---------- 七、反馈负责人（0651 起按轮转分派，不再按页面分工） ----------
 const own1 = await user('虚构负责人甲');

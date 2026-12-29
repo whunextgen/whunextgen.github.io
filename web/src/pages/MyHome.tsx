@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { readPresence, rpc, useViews, type BiweeklyReport, type BiweeklyStatus, type Me, type Milestone, type MyTodo, type PeoplePick, type PettyCash, type Presence, type Project, type Req, type ResearchUnit, type ResourceRequest, type UnitApply } from '../api';
+import { readPresence, rpc, useViews, type Me, type Milestone, type MyTodo, type PeoplePick, type PettyCash, type Presence, type Project, type Req, type ResearchUnit, type ResourceRequest, type UnitApply } from '../api';
 import { ActionDialog, Loading, can, day, money, num, today, type Field } from '../ui';
 import type { PathPerson, PathTask } from '../path';
 import type { PersonAttr } from '../growth';
@@ -7,14 +7,13 @@ import type { Query } from '../iterate';
 import type { ThesisUnit } from '../mainTask';
 import { SignIn } from '../live';
 import { actionsFor } from './Requests';
-import { ReportForm } from './Biweekly';
 import { centerQ } from '../token';
 import { unitHref, UNIT_STATUS } from '../unitBasics';
 import { researchHref, topicHref } from '../nav';
 import { t, LOCALE } from '../i18n';
 import type { ApplyOpen } from '../iterate';
 import { RoundStrip, TodayTab, TokenSheet, UnitTasks, targetAct, type CalMark, type TodayMine, type UnitTask } from './HomeMore';
-import { ProgressParts, type UnitProgress } from '../unitProgress';
+import { unitFacts, type UnitProgress } from '../unitProgress';
 
 // 首页：任务面板（0619，中心负责人 2026-12-14 审定第四版概念稿）。自上而下：
 //   一、身份与三种币（头像角标是当前级别，进度条取培养路径的条件）；二、声望（八项属性雷达、本期涨幅、称号、连续全勤）；
@@ -71,7 +70,7 @@ const POST_KINDS: Record<Post, RegExp> = {
   assist: /^(f_gh_issue|f_assist_overdue$|assist_overdue)/,
 };
 // 待办做完能得的名义币：按任务发币规则
-const KIND_COIN: Record<string, string> = { biweekly_open: 'biweekly', transcript_confirm: 'transcript', i_query_open: 'respond', query_draft: 'record_query', f_gh_issue: 'issue_ontime',
+const KIND_COIN: Record<string, string> = { transcript_confirm: 'transcript', i_query_open: 'respond', query_draft: 'record_query', f_gh_issue: 'issue_ontime',
   unit_task_aldine: 'unit_aldine', unit_task_target: 'unit_target', unit_task_progress: 'snapshot', unit_task_ontime: 'unit_ontime' };
 
 type HomeTab = 'today' | 'turn' | 'side' | 'term' | 'bounty';
@@ -80,13 +79,13 @@ export function MyHome({ me, canUse = true, tab: tab0 = 'today' }: { me: Me; can
     todos: MyTodo[]; people: PathPerson[]; ptasks: PathTask[]; coin: CoinMine[]; awards: Award[]; attrs: PersonAttr[]; gain: Gain[]; titles: TitleMine[]; ch: Challenge[];
     praise: Praise[]; pick: PeoplePick[]; ditems: Row[]; projects: Project[]; units: ResearchUnit[]; th: ThesisUnit[]; uapps: UnitApply[]; money: Money[];
     queries: Query[]; bounty: Bounty[]; reqs: Req[]; petty: PettyCash[]; res: ResourceRequest[]; assist: AssistItem[]; aper: AssistPeriod[];
-    bws: BiweeklyStatus[]; bwr: BiweeklyReport[]; ms: Milestone[]; rules: TaskRule[]; td: TodayMine[]; marks: CalMark[]; applyOpen: ApplyOpen[]; utask: UnitTask[]; uprog: UnitProgress[] }>({
+    ms: Milestone[]; rules: TaskRule[]; td: TodayMine[]; marks: CalMark[]; applyOpen: ApplyOpen[]; utask: UnitTask[]; uprog: UnitProgress[] }>({
     todos: ['my_todo'], people: ['path_person', { mine: 'true' }], ptasks: ['path_tracker', { mine: 'true' }], coin: ['coin_mine'], awards: ['coin_task_award', { user_id: me.id }],
     attrs: ['person_attr', { user_id: me.id }], gain: ['attr_gain_mine'], titles: ['title_mine'], ch: ['challenge_mine'], praise: ['praise_mine'], pick: ['people_pick'],
     ditems: ['director_task_item', { user_id: me.id }], projects: ['project'], units: ['research_unit', { mine: 'true' }], th: ['thesis_unit'],
     uapps: ['unit_apply'], money: ['topic_money_mine'], queries: ['query'], bounty: ['task', { status: 'unclaimed' }],
     reqs: ['request_live'], petty: ['petty_cash'], res: ['resource_request'], assist: ['assist_item', { user_id: me.id }], aper: ['assist_period', { user_id: me.id }],
-    bws: ['biweekly_status'], bwr: ['biweekly_report'], ms: ['milestone'], rules: ['coin_task_rule'], td: ['today_mine'], marks: ['calendar_mark'], applyOpen: ['apply_open'], utask: ['unit_task'], uprog: ['unit_progress'] }, 'home-panel');
+    ms: ['milestone'], rules: ['coin_task_rule'], td: ['today_mine'], marks: ['calendar_mark'], applyOpen: ['apply_open'], utask: ['unit_task'], uprog: ['unit_progress'] }, 'home-panel');
   const [presence, setPresence] = useState<Presence | null>(() => readPresence(me.id));
   const [toast, setToast] = useState<Presence | null>(null);
   useEffect(() => {
@@ -133,13 +132,6 @@ export function MyHome({ me, canUse = true, tab: tab0 = 'today' }: { me: Me; can
   const topicNames = data.money.map((m) => m.name);
   const signedLine = presence && presence.day === now ? t('今日已签到，连续 {0} 天', { 0: presence.streak }) : '';
 
-  // 双周表从底部弹出原来的登记表
-  const openBiweekly = (bw: BiweeklyStatus) => {
-    const rows = data.bwr.filter((r) => r.project_id === bw.project_id).sort((a, b) => b.period_start.localeCompare(a.period_start));
-    setSheet({ title: t('登记双周表：{0}', { 0: bw.unit_name }), body: <ReportForm unit={bw} period={bw.period_start} cur={rows.find((r) => r.period_start === bw.period_start)} last={rows.find((r) => r.period_start < bw.period_start)}
-      onSaved={() => { reload(); setTimeout(() => setSheet(null), 600); }} /> });
-  };
-
   // ---------- 三、主线任务 ----------
   const dOpen = data.ditems.filter((r) => r.user_id === me.id && (r.status === 'open' || r.status === 'overdue')).sort((a, b) => String(a.due_at).localeCompare(String(b.due_at)));
   const myThesis = data.th.find((x) => x.owner_id === me.id);
@@ -153,15 +145,11 @@ export function MyHome({ me, canUse = true, tab: tab0 = 'today' }: { me: Me; can
       st = [{ text: t('在所挂课题下申请研究单元'), done: applied }, { text: t('中心负责人同意'), done: !!active }, { text: t('标记为本人的毕业论文研究单元'), done: !!myThesis, reward: coins }];
       go = !applied ? <a className="btn" href={researchHref('apply', 'new')}>{t('去申请')}</a>
         : active && !myThesis ? <button disabled={busy === r.id} onClick={() => run(r.id, { label: '', title: t('标记毕业论文研究单元'), fields: [], run: () => rpc('set_unit_thesis', { unit: active.id, on: true }) })}>{t('标记「{0}」', { 0: active.name })}</button> : null;
-    } else if (r.cond === 'thesis_biweekly') {
-      const bw = data.bws.find((b) => b.project_id === r.project_id);
-      st = [{ text: t('本期双周表（{0}）', { 0: r.project_name ?? t('毕业论文研究单元') }), done: false, reward: coins || rule('biweekly') }];
-      go = bw?.can_fill && bw.open ? <button onClick={() => openBiweekly(bw)}>{t('登记')}</button> : r.project_id ? <a className="btn" href={unitHref(r.project_id, 'biweekly')}>{t('查看')}</a> : null;
     } else st = [{ text: r.title, done: false, reward: coins }];
     const cur = st.findIndex((s) => !s.done);
     const due = r.due_at ? left(r.due_at) : null;
     return <div className="hp-card hp-quest" key={r.id}>
-      <span className="hp-qtag">{t('主线')}{r.cond === 'thesis_unit' || r.cond === 'thesis_biweekly' ? t(' · 毕业论文') : ''}</span>
+      <span className="hp-qtag">{t('主线')}{r.cond === 'thesis_unit' ? t(' · 毕业论文') : ''}</span>
       <h3>{r.title}</h3>
       <ul className="hp-steps">{st.map((s, i) => <li key={i} className={s.done ? 'done' : i === cur ? 'now' : ''}><span className="ck">{s.done ? '✓' : ''}</span><span className="tx">{s.text}</span>{s.reward ? <span className="rw">+{n1(s.reward)}</span> : null}</li>)}</ul>
       <div className="hp-qfoot">{due && <span className={`hp-cd${due.late ? ' late' : ''}`}>{due.text}<small>{dueText(r.due_at)}{t('（北京时间）')}</small></span>}{go}</div>
@@ -207,20 +195,9 @@ export function MyHome({ me, canUse = true, tab: tab0 = 'today' }: { me: Me; can
     }
     return [];
   };
-  const goBtn = (x: MyTodo) => {
-    if (x.kind === 'biweekly_open' && x.obj_id) { const bw = data.bws.find((b) => b.project_id === x.obj_id); if (bw?.can_fill) return <button className="sm" onClick={() => openBiweekly(bw)}>{t('填写')}</button>; }
-    return <a className="btn sm ghost" href={x.link}>{x.go}</a>;
-  };
+  const goBtn = (x: MyTodo) => <a className="btn sm ghost" href={x.link}>{x.go}</a>;
   const late = (x: MyTodo) => x.tone === 'bad' || (!!x.due && day(x.due) < now);
-  // 待办标题一行写完：双周表逾期的只写「双周表 · 单元名」和逾期天数，原来的整段说明放进「详情」
-  const shortOf = (x: MyTodo): { title: string; lateDays: number | null } => {
-    if (/^biweekly_(late|open)$/.test(x.kind)) {
-      const name = data.projects.find((u) => u.id === x.obj_id)?.name ?? x.title.split(/\s|本期/)[0];
-      const d = x.kind === 'biweekly_late' ? Math.max(1, -daysTo(periodStart(now))) : null;
-      return { title: t('双周表 · {0}', { 0: name }), lateDays: d };
-    }
-    return { title: x.title, lateDays: x.due && day(x.due) < now ? -daysTo(x.due) : null };
-  };
+  const shortOf = (x: MyTodo) => ({ title: x.title, lateDays: x.due && day(x.due) < now ? -daysTo(x.due) : null });
   const todoRow = (x: MyTodo, i: number) => {
     const key = `${x.kind}:${x.obj_id ?? i}`, acts = actsOf(x), coinRule = KIND_COIN[x.kind];
     const rw = coinRule ? rule(coinRule) : 0;
@@ -389,14 +366,12 @@ export function MyHome({ me, canUse = true, tab: tab0 = 'today' }: { me: Me; can
                 <div className="bud">{fixed > 0 ? t('{0} 年度经费 已用 {1}%', { 0: m.year, 1: Math.round((used / fixed) * 100) }) : t('本年度经费尚未核定')}<div className="hp-bar"><span style={{ width: `${fixed > 0 ? Math.min(100, Math.round((used / fixed) * 100)) : 0}%` }} /></div></div>
                 <div className="ft"><span>{mineN ? t('我在办 {0} 笔支出', { 0: mineN }) : t('我没有在办的支出')}</span><span>{t('名下 {0} 个单元', { 0: kids })}</span></div></a>; })}
             {unitCards.map((u) => { const role = u.owner_id === me.id ? t('负责人') : t('合作者'); const start = unitStart(u.id); const ms = nextMs(u.id);
-              const bw = data.bws.find((b) => b.project_id === u.id); const earned = awards.filter((a) => a.project_id === u.id && bjDay(a.created_at) >= per).reduce((s, a) => s + num(a.amount), 0);
+              const earned = awards.filter((a) => a.project_id === u.id && bjDay(a.created_at) >= per).reduce((s, a) => s + num(a.amount), 0);
               const up = data.uprog.find((x) => x.project_id === u.id);
-              const stalled = data.utask.some((x) => x.project_id === u.id && x.code === 'stall' && x.missed) || (!!up && up.stall !== 'active');
-              return <div className={`hp-uc${stalled ? ' stall' : ''}`} key={u.id}><span className="k">{t('研究单元')} · {role}{thesisIds.has(u.id) ? t(' · 毕业论文') : ''}</span><a href={unitHref(u.id)}><b>{u.name}</b></a>
+              return <div className="hp-uc" key={u.id}><span className="k">{t('研究单元')} · {role}{thesisIds.has(u.id) ? t(' · 毕业论文') : ''}</span><a href={unitHref(u.id)}><b>{u.name}</b></a>
                 <div className="st"><span>{UNIT_STATUS[u.unit_status] ?? ''}</span>{start && <span>{t('第 {0} 期', { 0: periodNo(start, now) })}</span>}
-                  {u.biweekly_in ? <span className="ok">{t('双周表 ✓')}</span> : bw?.can_fill && bw.open ? <button className="due" onClick={() => openBiweekly(bw)}>{t('双周表待填')}</button> : <span>{t('双周表 本期未登')}</span>}
                   {u.snapshot_in ? <span className="ok">{t('阶段稿 ✓')}</span> : <span>{t('阶段稿 本期未交')}</span>}</div>
-                {up && <ProgressParts p={up} compact />}
+                {up && <p className="sub2">{unitFacts(up)}</p>}
                 {up && up.unclaimed.length > 0 && <a className="up-claim-link" href={unitHref(u.id)}>{t('有 {0} 个 Aldine 署名对不上人 · 去认领', { 0: up.unclaimed.length })}</a>}
                 {ms ? <div className="ms">{t('里程碑 · {0}{1}', { 0: ms.kind_label, 1: ms.venue ? ` ${ms.venue}` : '' })}<em>{daysTo(ms.on_date!) === 0 ? t('今天') : t('{0} 天', { 0: daysTo(ms.on_date!) })}</em></div>
                   : <div className="ms dim">{u.milestone_venue ? t('最近：{0} {1}', { 0: u.milestone_venue, 1: u.milestone_cycle ?? '' }) : t('还没有排下一个里程碑')}</div>}
@@ -477,7 +452,7 @@ function Radar({ vals }: { vals: number[] }) {
   </svg>;
 }
 
-// 从底部弹出的面板：窄屏贴底，宽屏居中。用来放原来的表单（如双周表），办完还在首页
+// 从底部弹出的面板：窄屏贴底，宽屏居中。用来放原来的表单，办完还在首页
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const [el, setEl] = useState<HTMLDialogElement | null>(null);
   useEffect(() => { if (el && !el.open) el.showModal(); }, [el]);
@@ -503,7 +478,6 @@ export function TabBar({ current, route, canUse }: { current: string; route: str
     {open && <Sheet title={t('提交')} onClose={() => setOpen(false)}>
       <div className="hp-submit">
         {canUse && <a className="btn" href="#/requests/new">{t('支出申请')}</a>}
-        <a className="btn ghost" href="#/unit/mine/biweekly">{t('双周表')}</a>
         <a className="btn ghost" href="#/iterate/submit">{t('阶段稿')}</a>
         <a className="btn ghost" href="#/feedback">{t('反馈')}</a>
       </div>

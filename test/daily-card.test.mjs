@@ -44,9 +44,9 @@ assert.deepEqual(sec['待我办理'], ['派给本人的任务 1 项']); n++;   /
 const cogS = (await q("select id from meeting_session where seminar = 'cog'"))[0].id;
 assert.deepEqual(card.buttons, [{ text: '打开我的待办', url: '#/', primary: true }, { text: '提交报告申请', url: `#/iterate/apply/cog/${cogS}` }]); n++;
 assert.ok(!/请假|缺席|补看/.test(JSON.stringify(pv))); n++;
-// 甲是负责人：还有双周表登记日；不在名单里的人（中心负责人自己）没有当日三项
+// 双周表取消（0783），负责人的卡片里也没有登记日；不在名单里的人（中心负责人自己）没有当日三项
 const ca = (await call(D, 'select preview_daily_card($1) p', [A]))[0].p.card;
-assert.ok(ca.sections.find((s) => s.title === '48 小时内截止').items.includes('双周表登记日 12月7日（周一）：只在这一天登记，不补登')); n++;
+assert.ok(!/双周表|登记日/.test(JSON.stringify(ca))); n++;
 const cd = (await call(D, 'select preview_daily_card($1) p', [D]))[0].p.card;
 assert.ok(!cd.sections.some((s) => s.title === '当日三项')); n++;
 

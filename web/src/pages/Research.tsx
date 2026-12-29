@@ -12,7 +12,7 @@ import { t, tn } from '../i18n';
 import { RESEARCH_TABS, researchHref, topicHref, type ResearchTab } from '../nav';
 
 // 「研究」一组：研究目录（#/research，两栏：目录、研究单元申请）、研究纵览（#/s-research）、成果（#/outcome，原里程碑与成果 #/milestones）。
-// 课题管钱，研究单元管迭代：这几页只看迭代（状态、本期阶段稿和双周表、投稿），不列任何预算数字；钱在课题页和「经费使用」。
+// 课题管钱，研究单元管迭代：这几页只看迭代（状态、本期阶段稿、投稿），不列任何预算数字；钱在课题页和「经费使用」。
 // 数据取 api.research_unit（0301），与 MCP 的 research_units 同一张视图、同一套可见性。
 
 // 筛选：进行中（默认，申请中的也列出）、我参与的、本期未交（进行中而本期阶段稿还没交）。地址 #/research/<筛选>，或 #/research/<研究单元> 定位到那一行
@@ -84,7 +84,7 @@ function DirList({ me, arg = '' }: { me: Me; arg?: string }) {
   const go = (id: string) => { navTo(unitHref(id).slice(1)); };
   return (
     <>
-      <p className="lede">{tn('课题管钱，研究单元管迭代。这里按课题列出全部研究单元：状态、本期阶段稿交了没有、本期双周表登了没有、最近里程碑。阶段稿、质疑和投稿全中心公开，这一页不列预算；预算和支出在课题页和「{0}」。点一行进入研究单元主页，点课题名称进入课题页。', { 0: <a href="#/s-finance">{t('财务')}</a> })}</p>
+      <p className="lede">{tn('课题管钱，研究单元管迭代。这里按课题列出全部研究单元：状态、本期阶段稿交了没有、最近里程碑。阶段稿、质疑和投稿全中心公开，这一页不列预算；预算和支出在课题页和「{0}」。点一行进入研究单元主页，点课题名称进入课题页。', { 0: <a href="#/s-finance">{t('财务')}</a> })}</p>
       {todo > 0 && <p className="msg warn">{tn('有 {n} 份研究单元申请等你办理，在「{0}」一栏里同意、退回或核对。', { n: todo, 0: <a href={researchHref('apply')}>{t('研究单元申请')}</a> })}</p>}
       <div className="tabs" style={{ marginBottom: 12, alignItems: 'center' }}>
         {FILTERS.map(([k, label]) => <button key={k} className="sm" aria-pressed={f === k} onClick={() => pick(k)}>{label}</button>)}
@@ -95,7 +95,7 @@ function DirList({ me, arg = '' }: { me: Me; arg?: string }) {
         <section className="card research-dir">
           {shown.length === 0 && <Empty>{f === 'mine' ? t('本人不在任何研究单元里。去哪个研究单元由中心负责人安排，也可以申请成立研究单元。') : f === 'missing' ? t('进行中的研究单元本期都交了阶段稿。') : t('没有符合的研究单元。')}</Empty>}
           {shown.length > 0 && <div className="scroll"><table>
-            <thead><tr><th>{t('编号')}</th><th>{t('研究单元 · 负责人')}</th><th>{t('状态')}</th><th>{t('本期阶段稿')}</th><th>{t('本期双周表')}</th><th>{t('最近里程碑')}</th></tr></thead>
+            <thead><tr><th>{t('编号')}</th><th>{t('研究单元 · 负责人')}</th><th>{t('状态')}</th><th>{t('本期阶段稿')}</th><th>{t('最近里程碑')}</th></tr></thead>
             {shown.map(({ g, all, rows }) => { const live = all.filter((u) => u.unit_status === 'active'), inN = live.filter((u) => u.snapshot_in).length;
               return <tbody key={g.id || 'none'}>
                 <tr className="grp"><th colSpan={6}>
@@ -109,8 +109,6 @@ function DirList({ me, arg = '' }: { me: Me; arg?: string }) {
                     <td><a href={unitHref(u.id)}>{u.name}</a><span className="sub2">{u.owner_name ?? '—'}{u.mine ? t(' · 本人参与') : ''}</span></td>
                     <td><UnitStatusBadge s={u.unit_status} /></td>
                     <td>{u.unit_status !== 'active' ? <span className="sub2" style={{ marginLeft: 0 }}>—</span> : u.snapshot_in ? <a href={`#/snapshot/${u.snapshot_id}`}><Badge tone="ok">{t('已交')}</Badge></a> : <span className="sub2" style={{ marginLeft: 0 }}>{t('未交')}</span>}</td>
-                    <td>{u.unit_status !== 'active' ? <span className="sub2" style={{ marginLeft: 0 }}>—</span> : u.biweekly_in ? <Badge tone="ok">{t('已登')}</Badge> : <span className="sub2" style={{ marginLeft: 0 }}>{t('未登')}</span>}
-                      {u.unit_status === 'active' && (u.stall ?? 'active') !== 'active' && <> <Badge tone="bad">{t('停滞')}</Badge></>}</td>
                     <td className="wrap">{milestone(u) || <span className="sub2" style={{ marginLeft: 0 }}>—</span>}</td>
                   </tr>))}
               </tbody>; })}
@@ -120,7 +118,7 @@ function DirList({ me, arg = '' }: { me: Me; arg?: string }) {
               {publics.map((p) => <tr key={p.id} className="click" onClick={(e) => { if (!(e.target as HTMLElement).closest('a')) navTo(topicHref(p.id).slice(1)); }}>
                 <td className="mono">{p.code}</td><td><a href={topicHref(p.id)}>{p.name}</a><span className="sub2">{t('公共 · 只有预算和支出，无单元')}</span></td></tr>)}</tbody>
           </table></div>}
-          <p className="hint">{tn('本期是 {0} 起的两周。「本期已交」数的是进行中的研究单元本期交了阶段稿的个数；双周表只在每期第一天登记；连续两期没登的标「停滞」。最近里程碑是本稿时间线上最近的一个点（投稿、评审结果、被拒、录用、发表等），全部的点和成果在「{1}」。已结束的研究单元只有负责人、名单里的人、财务岗和中心负责人看得到。', { 0: data.units[0] ? day(data.units[0].period_start) : '—', 1: <a href="#/outcome">{t('成果')}</a> })}</p>
+          <p className="hint">{tn('本期是 {0} 起的两周。「本期已交」数的是进行中的研究单元本期交了阶段稿的个数。最近里程碑是本稿时间线上最近的一个点（投稿、评审结果、被拒、录用、发表等），全部的点和成果在「{1}」。已结束的研究单元只有负责人、名单里的人、财务岗和中心负责人看得到。', { 0: data.units[0] ? day(data.units[0].period_start) : '—', 1: <a href="#/outcome">{t('成果')}</a> })}</p>
         </section>
       )}
       {newTopic && <ProjectEditDialog target="new" onClose={() => setNewTopic(false)} onDone={reload} />}
@@ -134,8 +132,8 @@ export function ResearchSummary({ me }: { me: Me }) {
   if (!data) return <Loading error={error} />;
   const live = data.units.filter((u) => u.unit_status === 'active');
   const byTopic = [...new Map(live.map((u) => [u.topic_id ?? '', u])).values()].sort((a, b) => (a.topic_code ?? '').localeCompare(b.topic_code ?? ''))
-    .map((x) => { const us = live.filter((u) => (u.topic_id ?? '') === (x.topic_id ?? '')); return { x, n: us.length, snap: us.filter((u) => u.snapshot_in).length, bw: us.filter((u) => u.biweekly_in).length, stall: us.filter((u) => (u.stall ?? 'active') !== 'active').length }; });
-  const sum = (k: 'snap' | 'bw') => byTopic.reduce((s, r) => s + r[k], 0);
+    .map((x) => { const us = live.filter((u) => (u.topic_id ?? '') === (x.topic_id ?? '')); return { x, n: us.length, snap: us.filter((u) => u.snapshot_in).length }; });
+  const snapIn = byTopic.reduce((s, r) => s + r.snap, 0);
   const applying = data.units.filter((u) => u.unit_status === 'applying').length;
   const head = (no: string, title: string, path?: ReactNode) => <div className="wb-sh"><span className="no">{no}</span><h2>{title}</h2>{path && <span className="path">{path}</span>}</div>;
   const per = data.units[0]?.period_start;
@@ -145,22 +143,20 @@ export function ResearchSummary({ me }: { me: Me }) {
       <div className="wb-hero">
         <div>
           <div className="eyebrow">{tn('研究 · 汇总 · {n} 个进行中的研究单元', { n: live.length })}{applying ? t(' · {n} 个申请中', { n: applying }) : ''}</div>
-          <h1><small>{t('本期阶段稿已交')}</small><em>{sum('snap')}</em> / {live.length}</h1>
+          <h1><small>{t('本期阶段稿已交')}</small><em>{snapIn}</em> / {live.length}</h1>
         </div>
         <div className="wb-facts">
           <span>{t('本期')}<b>{per ? day(per) : '—'}</b></span>
-          <span>{t('双周表已登')}<b>{sum('bw')} / {live.length}</b></span>
-          <span>{t('停滞')}<b>{byTopic.reduce((s, r) => s + r.stall, 0)}</b></span>
         </div>
       </div>
       <section className="wb-sec">
         {head('01', t('本期进度'), t('进行中的研究单元 · 按课题'))}
         {byTopic.length === 0 ? <Empty>{t('暂无进行中的研究单元。')}</Empty> : <div className="scroll"><table className="wb-table">
-          <thead><tr><th>{t('课题')}</th><th className="r">{t('进行中')}</th><th className="r">{t('阶段稿已交')}</th><th className="r">{t('双周表已登')}</th><th className="r">{t('停滞')}</th></tr></thead>
+          <thead><tr><th>{t('课题')}</th><th className="r">{t('进行中')}</th><th className="r">{t('阶段稿已交')}</th></tr></thead>
           <tbody>{byTopic.map((r) => <tr key={r.x.topic_id ?? ''}>
             <td>{r.x.topic_id ? <a href={topicHref(r.x.topic_id, 'units')}>{r.x.topic_code} {r.x.topic_name}</a> : t('未挂课题')}</td>
-            <td className="r">{r.n}</td><td className="r">{r.snap} / {r.n}</td><td className="r">{r.bw} / {r.n}</td><td className="r">{r.stall || '·'}</td></tr>)}
-            <tr><th>{t('合计')}</th><th className="r">{live.length}</th><th className="r">{sum('snap')} / {live.length}</th><th className="r">{sum('bw')} / {live.length}</th><th className="r">{byTopic.reduce((s, r) => s + r.stall, 0) || '·'}</th></tr></tbody>
+            <td className="r">{r.n}</td><td className="r">{r.snap} / {r.n}</td></tr>)}
+            <tr><th>{t('合计')}</th><th className="r">{live.length}</th><th className="r">{snapIn} / {live.length}</th></tr></tbody>
         </table></div>}
         <p className="hint">{tn('逐个研究单元看在「{0}」；只看本期还没交阶段稿的，点「{1}」。', { 0: <a href="#/research">{t('研究目录')}</a>, 1: <a href="#/research/missing">{t('本期未交')}</a> })}</p>
       </section>

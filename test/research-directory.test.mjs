@@ -1,7 +1,7 @@
 // 研究目录（0301 api.research_unit；web/src/pages/Research.tsx；MCP research_units）。只用虚构数据。核对：
 // 一、视图的列、不带预算数字，页面用的视图都在 Worker 的白名单里；
 // 二、可见性与 api.project 一致：已成立、申请中的全中心可见，已结束的只有财务岗、负责人、名单里的人和中心负责人看得到；
-// 三、本期阶段稿、本期双周表、最近里程碑、我参与的各列的口径；
+// 三、本期阶段稿、最近里程碑、我参与的各列的口径；
 // 四、导航与旧地址：课题管理 → 研究目录（研究单元申请的定位 → 立项与延续申请），课题汇总 → 财务纵览（第二轮整理起经费使用并入财务）；通知卡片不再指向旧地址。
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -62,8 +62,8 @@ const r1 = rows['DEMO-R-01'], r2 = rows['DEMO-R-02'], ra = rows['DEMO-R-03'], re
 assert.equal(new Date(r1.period_start).toISOString().slice(0, 10), PERIOD); n++;
 assert.equal(r1.snapshot_in, true); n++; assert.ok(r1.snapshot_id); n++;
 assert.equal(r2.snapshot_in, false); n++; assert.equal(r2.snapshot_id, null); n++;
-assert.equal(r1.biweekly_in, true); n++; assert.equal(r2.biweekly_in, false); n++;
-assert.equal(ra.biweekly_in, false); n++; assert.equal(ra.biweekly_missed, null); n++;            // 申请中的不登双周表，也不算未登记
+// 双周表和停滞已取消（0783）：登没登过都一样，固定返回正常值
+for (const r of [r1, r2, ra]) { assert.deepEqual([r.biweekly_in, r.biweekly_missed, r.stall], [null, 0, 'active']); n++; }
 assert.deepEqual([r1.unit_status, r2.unit_status, ra.unit_status, re.unit_status], ['active', 'active', 'applying', 'ended']); n++;
 assert.deepEqual([r1.milestone_venue, new Date(r1.milestone_cycle).toISOString().slice(0, 7), r1.milestone_status, r1.milestone_kind], ['EMNLP', '2026-11', 'review', 'submit']); n++;   // 最近一轮本稿的投稿点，前作不算
 assert.equal(r2.milestone_venue, null); n++;
@@ -71,9 +71,6 @@ assert.deepEqual([r1.mine, r2.mine, re.mine], [true, false, true]); n++;        
 assert.equal((await call(P, "select bool_and(mine) m from api.research_unit"))[0].m, true); n++;  // 负责人
 assert.equal((await call(X, "select bool_or(mine) m from api.research_unit"))[0].m, false); n++;
 assert.deepEqual([r1.topic_code, r1.topic_name, r1.owner_name, r1.recruiting], ['DEMO-R', '虚构课题', '虚构单元负责人', true]); n++;
-// 本期双周表、连续未登记与双周表页同一口径（api.biweekly_status）
-const bw = Object.fromEntries((await call(X, 'select project_id, filled, missed from api.biweekly_status')).map((r) => [r.project_id, r]));
-for (const r of [r1, r2]) { assert.deepEqual([r.biweekly_in, r.biweekly_missed], [bw[r.id].filled, bw[r.id].missed]); n++; }
 
 // ---------- 四、导航与旧地址 ----------
 const main = readFileSync('web/src/main.tsx', 'utf8');
@@ -85,7 +82,7 @@ assert.equal(movedRoute('/projects'), '/research'); n++;
 assert.equal(movedRoute(`/projects/${ID}`), `/research/apply/${ID}`); n++;                        // 研究单元申请的定位（待办、飞书卡片）；第 4 步起在研究目录「研究单元申请」一栏
 assert.equal(movedRoute('/s-topic'), '/s-finance'); n++;
 for (const r of ['/research', '/s-finance', '/apply', `/unit/${ID}`, `/topic/${ID}`, '/']) { assert.equal(movedRoute(r), null); n++; }
-assert.equal(movedRoute('/biweekly'), '/unit/mine/biweekly'); n++;                               // 第 4 步：双周表在研究单元主页登
+assert.equal(movedRoute('/biweekly'), '/unit/mine/history'); n++;                                // 0783：双周表取消，以前的在研究单元页「稿子」里看
 assert.equal(movedRoute(`/project/${ID}`), `/topic/${ID}`); n++;                                  // 第 3 步：课题页改到 #/topic，研究单元再由课题页转去 #/unit
 assert.ok(/navTo\(`#\$\{moved\}`, true\)/.test(main), '旧地址用 location.replace 换，不留历史'); n++;
 const nav = readFileSync('web/src/nav.ts', 'utf8');   // 边栏各组定义在 nav.ts（第二轮整理）
@@ -95,11 +92,11 @@ for (const p of ['/research', '/iterate', '/outcome', '/apply', '/promotion', '/
   assert.ok(nav.includes(`['${p}', t(`), `导航里少了 ${p}`); n++;
 }
 assert.ok(!nav.includes("['/projects', t(") && !nav.includes("home: '/s-topic'") && !nav.includes("home: '/s-spend'"), '导航不再有课题管理、课题汇总、经费使用'); n++;
-const notices = worker.slice(worker.indexOf("[/^实际币投入/"), worker.indexOf("[/双周表/, '双周表'"));
+const notices = worker.slice(worker.indexOf("[/^实际币投入/"), worker.indexOf("];", worker.indexOf("[/^实际币投入/")));
 assert.ok(!notices.includes("'/projects'") && !worker.includes('#/projects/${'), '通知卡片不再指向课题管理'); n++;
 const bwPage = readFileSync('web/src/pages/Biweekly.tsx', 'utf8');
-assert.ok(!bwPage.includes('export function Biweekly(') && /export function ReportForm\(/.test(bwPage), '双周表不再单独成页，登记表留给研究单元主页用（第 4 步）'); n++;
-assert.ok(readFileSync('web/src/pages/Unit.tsx', 'utf8').includes('<ReportForm'), '双周表的登记在研究单元主页'); n++;
+assert.ok(!/save_biweekly_report|ReportForm/.test(bwPage) && bwPage.includes('export function BiweeklyHistory('), '只留以前的双周表，没有登记表（0783）'); n++;
+assert.ok(!readFileSync('web/src/pages/Unit.tsx', 'utf8').includes('ReportForm'), '研究单元主页不再登双周表'); n++;
 const research = readFileSync('web/src/pages/Research.tsx', 'utf8');
 assert.ok(/<UnitApplyCard me=\{me\} focus=\{sub \|\| undefined\} \/>/.test(research), '研究单元申请在研究目录「研究单元申请」一栏，带定位（第 4 步）'); n++;
 const staff = readFileSync('web/src/pages/Projects.tsx', 'utf8');

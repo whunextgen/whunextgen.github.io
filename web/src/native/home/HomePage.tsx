@@ -12,25 +12,23 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { onPost } from '../../lens';
 import { Bot, ChevronRight, CircleDot, FileText, Flag, Layers, Megaphone, Stamp, Users, type LucideIcon } from 'lucide-react';
 import { cn } from 'cn';
-import { readPresence, rpc, useViews, type BiweeklyReport, type BiweeklyStatus, type Me, type MyTodo, type PettyCash, type Presence, type Project, type Req, type ResearchUnit, type UnitApply } from '../../api';
+import { readPresence, rpc, useViews, type Me, type MyTodo, type PettyCash, type Presence, type Project, type Req, type ResearchUnit, type UnitApply } from '../../api';
 import { can, day, money, num, today } from '../../ui';
 import type { PersonAttr } from '../../growth';
 import type { ApplyOpen, Query } from '../../iterate';
 import type { ThesisUnit } from '../../mainTask';
 import { actionsFor } from '../../pages/Requests';
-import { ReportForm } from '../../pages/Biweekly';
 import { unitHref } from '../../unitBasics';
 import { researchHref } from '../../nav';
 import { UNIT_TASK_HINT, UNIT_TASK_LABEL, type TodayMine, type UnitTask } from '../../pages/HomeMore';
-import type { UnitProgress } from '../../unitProgress';
+import { unitFacts, type UnitProgress } from '../../unitProgress';
 import { meetingName, type Meeting } from '../../live';
 import { t } from '../../i18n';
 import { decideActs } from '../decide/DecidePage';
 import { useToolbar } from '../../app/Toolbar';
-import { Legacy } from '@/components/legacy';
 import { Button } from '@/components/ui/button';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { ActDialog, CheckCircle, Loading, Panel, ProgressRing, SwipeRow, notify } from '../kit';
+import { ActDialog, CheckCircle, Loading, ProgressRing, SwipeRow, notify } from '../kit';
 import { MintPrompt } from '../badgePanels';
 import { n1, reviewActOf, revisionAct, selfMeetAct, signInAct, targetAct, type Act } from './parts';
 
@@ -64,9 +62,9 @@ const POST_KINDS: Record<Post, RegExp> = {
   assist: /^(f_gh_issue|f_assist_overdue$|assist_overdue)/,
 };
 // 待办做完能得的名义币：按任务发币规则
-const KIND_COIN: Record<string, string> = { biweekly_open: 'biweekly', transcript_confirm: 'transcript', query_draft: 'record_query', f_gh_issue: 'issue_ontime',
-  unit_task_aldine: 'unit_aldine', unit_task_target: 'unit_target', unit_task_progress: 'snapshot', unit_task_ontime: 'unit_ontime' };
-const iconOf = (kind: string): LucideIcon => /^director_(decide|talk)$/.test(kind) ? Stamp : /^(req_|petty_|resource_|labor_)/.test(kind) ? FileText : /^(unit_task|biweekly)/.test(kind) ? Layers : CircleDot;
+const KIND_COIN: Record<string, string> = { transcript_confirm: 'transcript', query_draft: 'record_query', f_gh_issue: 'issue_ontime',
+  unit_task_aldine: 'unit_aldine', unit_task_target: 'unit_target', unit_task_ontime: 'unit_ontime' };
+const iconOf = (kind: string): LucideIcon => /^director_(decide|talk)$/.test(kind) ? Stamp : /^(req_|petty_|resource_|labor_)/.test(kind) ? FileText : /^unit_task/.test(kind) ? Layers : CircleDot;
 
 // 「等你」的一行
 interface Wait { key: string; icon: LucideIcon; title: ReactNode; sub?: ReactNode; href?: string; open?: () => void; acts?: Act[]; late?: boolean; due?: string | null; sort?: number }
@@ -82,11 +80,11 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
   const mobile = useIsMobile();
   const { data, error, reload } = useViews<{
     todos: MyTodo[]; coin: CoinMine[]; attrs: PersonAttr[]; ditems: Row[]; projects: Project[]; th: ThesisUnit[]; uapps: UnitApply[]; reqs: Req[]; petty: PettyCash[];
-    assist: AssistItem[]; aper: AssistPeriod[]; bws: BiweeklyStatus[]; bwr: BiweeklyReport[]; rules: TaskRule[]; td: TodayMine[]; applyOpen: ApplyOpen[]; utask: UnitTask[];
+    assist: AssistItem[]; aper: AssistPeriod[]; rules: TaskRule[]; td: TodayMine[]; applyOpen: ApplyOpen[]; utask: UnitTask[];
     uprog: UnitProgress[]; units: ResearchUnit[]; queries: Query[]; ms: Meeting[]; tokens: { mine: boolean; live: boolean }[]; dec: { id: string; kind: string; needs_talk: boolean; ref_id: string }[] }>({
     todos: ['my_todo'], coin: ['coin_mine'], attrs: ['person_attr', { user_id: me.id }], ditems: ['director_task_item', { user_id: me.id }], projects: ['project'], th: ['thesis_unit'],
     uapps: ['unit_apply'], reqs: ['request_live'], petty: ['petty_cash'], assist: ['assist_item', { user_id: me.id }], aper: ['assist_period', { user_id: me.id }],
-    bws: ['biweekly_status'], bwr: ['biweekly_report'], rules: ['coin_task_rule'], td: ['today_mine'], applyOpen: ['apply_open'], utask: ['unit_task'], uprog: ['unit_progress'],
+    rules: ['coin_task_rule'], td: ['today_mine'], applyOpen: ['apply_open'], utask: ['unit_task'], uprog: ['unit_progress'],
     units: ['research_unit', { mine: 'true' }], queries: ['query'], ms: ['meeting'], tokens: ['api_token'], dec: ['center_decision', { status: 'open' }] }, 'home-panel');
   const [, setPresence] = useState<Presence | null>(() => readPresence(me.id));
   // 登录即签到的结果：右上角提示几秒
@@ -99,7 +97,6 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
     window.addEventListener('fp-presence', on); return () => window.removeEventListener('fp-presence', on);
   }, [reload]);
   const [act, setAct] = useState<Act | null>(null);
-  const [sheet, setSheet] = useState<{ title: string; body: ReactNode } | null>(null);
   const [busy, setBusy] = useState('');
   const [more, setMore] = useState(false);
 
@@ -128,13 +125,6 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
     try { await a.run({}); notify.ok(t('已办：{0}', { 0: a.title })); reload(); } catch (e) { notify.err(e); }
     setBusy('');
   };
-  // 双周表从底部弹出原来的登记表（旧组件，放在 Legacy 容器里）
-  function openBiweekly(bw: BiweeklyStatus) {
-    const rows = data!.bwr.filter((r) => r.project_id === bw.project_id).sort((a, b) => b.period_start.localeCompare(a.period_start));
-    setSheet({ title: t('登记双周表：{0}', { 0: bw.unit_name }), body: <Legacy><ReportForm unit={bw} period={bw.period_start} cur={rows.find((r) => r.period_start === bw.period_start)} last={rows.find((r) => r.period_start < bw.period_start)}
-      onSaved={() => { reload(); setTimeout(() => setSheet(null), 600); }} /></Legacy> });
-  }
-
   // ---------- 等你：把要本人动手的条目收拢 ----------
   function collect(): Wait[] {
     const d = data!;
@@ -151,9 +141,6 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
       if (r.cond === 'thesis_unit') {
         const active = ownUnits.find((u) => u.unit_status === 'active' && !waiting.has(u.id));
         if (active && !myThesis) acts.push({ label: t('标记「{0}」', { 0: active.name }), ok: true, title: t('标记毕业论文研究单元'), fields: [], run: () => rpc('set_unit_thesis', { unit: active.id, on: true }) });
-      } else if (r.cond === 'thesis_biweekly') {
-        const bw = d.bws.find((b) => b.project_id === r.project_id);
-        if (bw?.can_fill && bw.open) acts.push({ label: t('登记'), ok: true, title: t('登记双周表'), fields: [], run: async () => openBiweekly(bw) });
       }
       const coins = num(r.coins);
       // 助理岗的「登记 GitHub 账号」（0651）到轮转一栏去填
@@ -177,15 +164,13 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
     for (const x of d.todos.filter((y) => !y.kind.startsWith('w_dtask') && !y.kind.startsWith('unit_task_') && !/^i_query_(open|join)$/.test(y.kind))) {
       const k = postOf(x);
       if (k === 'assist' && x.kind === 'f_gh_issue' && aOpen.length) continue;
-      const short = /^biweekly_(late|open)$/.test(x.kind) ? t('双周表 · {0}', { 0: d.projects.find((u) => u.id === x.obj_id)?.name ?? x.title.split(/\s|本期/)[0] }) : x.title;
-      const lateDays = x.kind === 'biweekly_late' ? Math.max(1, -daysTo(periodStart(now))) : x.due && day(x.due) < now ? -daysTo(x.due) : 0;
+      const lateDays = x.due && day(x.due) < now ? -daysTo(x.due) : 0;
       const r = x.obj_kind === 'request' ? d.reqs.find((y) => y.id === x.obj_id) : undefined;
       const rw = KIND_COIN[x.kind] ? rule(KIND_COIN[x.kind]) : 0;
       const acts = actsOf(x);
-      if (x.kind === 'biweekly_open' && x.obj_id) { const bw = d.bws.find((b) => b.project_id === x.obj_id); if (bw?.can_fill) acts.push({ label: t('填写'), ok: true, title: t('登记双周表'), fields: [], run: async () => openBiweekly(bw) }); }
       out.push({ key: `${x.kind}:${x.obj_id ?? x.title}`, icon: iconOf(x.kind), href: x.link, acts, due: x.due, sort: x.sort, late: x.tone === 'bad' || lateDays > 0,
-        title: r ? `${r.title} · ¥${money(r.amount)}` : short,
-        sub: [k ? POST_NAME[k] : short.startsWith(x.tag ?? '\u0000') ? '' : x.tag, lateDays > 0 ? t('逾期 {0} 天', { 0: lateDays }) : x.due ? t('{0} 截止', { 0: day(x.due).slice(5) }) : '', r?.project_name, rw > 0 ? `+${n1(rw)}` : ''].filter(Boolean).join(' · ') });
+        title: r ? `${r.title} · ¥${money(r.amount)}` : x.title,
+        sub: [k ? POST_NAME[k] : x.title.startsWith(x.tag ?? '\u0000') ? '' : x.tag, lateDays > 0 ? t('逾期 {0} 天', { 0: lateDays }) : x.due ? t('{0} 截止', { 0: day(x.due).slice(5) }) : '', r?.project_name, rw > 0 ? `+${n1(rw)}` : ''].filter(Boolean).join(' · ') });
     }
     // 研究单元：Aldine 上的署名对不上人，去认领
     for (const u of d.units.filter((y) => y.mine)) {
@@ -253,18 +238,18 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
 
   // 研究单元任务：每个研究单元一组（原来研究单元卡片上的任务行），做完的朱红实心勾，没做的可以点进去办
   const unitGroups = [...new Set(data.utask.map((x) => x.project_id))].map((id) => ({ id, name: data.projects.find((p) => p.id === id)?.name ?? t('研究单元'),
-    xs: data.utask.filter((x) => x.project_id === id).sort((a, b) => a.sort - b.sort) }));
+    xs: data.utask.filter((x) => x.project_id === id).sort((a, b) => a.sort - b.sort), prog: data.uprog.find((x) => x.project_id === id) }));
   const unitTaskRow = (u: { id: string; name: string }, x: UnitTask) => {
     const bad = x.missed, done = x.done && !bad;
-    const label = x.code === 'stall' ? (bad ? t('已停滞：有一期没有达到「有推进」') : t('没有停滞')) : x.code === 'ontime' && x.due ? t('按期投稿（{0} 截止）', { 0: day(x.due).slice(5) }) : UNIT_TASK_LABEL[x.code] ?? x.label;
+    const label = x.code === 'ontime' && x.due ? t('按期投稿（{0} 截止）', { 0: day(x.due).slice(5) }) : UNIT_TASK_LABEL[x.code] ?? x.label;
     const goCls = 'shrink-0 text-sub font-medium text-brand hover:underline';
     const go = !x.is_owner || done ? null : x.code === 'target'
       ? <button type="button" className={goCls} onClick={() => setAct({ ...targetAct(u.id, u.name, x.target_venue, x.target_due), label: t('设定') })}>{t('设定')}</button>
-      : <a className={goCls} href={x.code === 'aldine' ? unitHref(u.id) : x.link}>{x.code === 'aldine' ? t('绑定') : x.code === 'progress' ? (x.link.endsWith('/biweekly') ? t('去办') : t('交阶段稿')) : x.code === 'stall' ? t('去办') : t('登记投稿')}</a>;
+      : <a className={goCls} href={x.code === 'aldine' ? unitHref(u.id) : x.link}>{x.code === 'aldine' ? t('绑定') : t('登记投稿')}</a>;
     return <div key={`${u.id}:${x.code}`} title={UNIT_TASK_HINT[x.code]} className={cn('flex min-h-11 items-center gap-3 px-3.5 py-2 text-body', line)}>
       <CheckCircle checked={done} label={label} size={20} />
       <span className={cn('min-w-0 flex-1 truncate', done && 'text-muted-foreground', bad && 'text-bad')}>{label}{x.code === 'ontime' && bad ? t(' · 已过截止日，记一次未按期') : ''}</span>
-      {x.code !== 'stall' && !done && !bad && num(x.coins) > 0 && <span className="shrink-0 text-sub text-muted-foreground tabular-nums">+{n1(x.coins)}</span>}
+      {!done && !bad && num(x.coins) > 0 && <span className="shrink-0 text-sub text-muted-foreground tabular-nums">+{n1(x.coins)}</span>}
       {go}
     </div>;
   };
@@ -311,6 +296,7 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
       {waits.length > 8 && <button type="button" className="w-full px-3.5 py-2.5 text-sub text-muted-foreground hover:bg-[var(--zz-fill)]" onClick={() => setMore(!more)}>{more ? t('收起') : t('展开其余 {0} 项', { 0: waits.length - 8 })}</button>}
       {unitGroups.map((u) => <div key={u.id} className={line}>
         <a href={unitHref(u.id)} className="block truncate px-3.5 pt-2.5 pb-0.5 text-small text-muted-foreground hover:text-foreground">{t('研究单元 · {0}', { 0: u.name })}</a>
+        {u.prog && <p className="px-3.5 pb-1 text-small text-muted-foreground tabular-nums">{unitFacts(u.prog)}</p>}
         {u.xs.map((x) => unitTaskRow(u, x))}</div>)}
     </Sec>
     <div className="contents md:block md:space-y-5">{todaySec}
@@ -321,7 +307,6 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
     </Sec></div>
     {act && <ActDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} danger={act.danger}
       onSubmit={(v) => act.run(v).then(() => { notify.ok(t('已办：{0}', { 0: act.title })); reload(); })} onClose={() => setAct(null)} />}
-    <Panel title={sheet?.title ?? ''} open={!!sheet} onClose={() => setSheet(null)}>{sheet?.body}</Panel>
     <MintPrompt me={me} />
   </div>;
 }

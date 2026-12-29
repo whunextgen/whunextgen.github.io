@@ -7,7 +7,7 @@
 //
 // 工具清单写死在这里：Aldine 连不上时 tools/list 照常、也不变慢。Aldine 升级后对不对得上，用 aldine_ping 查（toolDrift）。
 // 没有并入的：list_projects（与 aldine_projects 重复）；delete_comment（删了找不回，结束讨论用 resolve_comment）；
-// trash_project（会把研究单元绑定的项目挪进回收站，影响停滞判断）。这几件请在 Aldine 网页上办。
+// trash_project（会把研究单元绑定的项目挪进回收站，之后的提交就读不到了）。这几件请在 Aldine 网页上办。
 import { AldineSession, type Fetcher } from './aldine-agent.ts';
 import { ALDINE_PROJECT_RE, ALDINE_TIMEOUT_MS, AldineTimeout, COMPILE_MAX_MS, withTimeout } from '../../web/src/aldine-core.ts';
 

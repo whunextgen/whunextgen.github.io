@@ -1,6 +1,6 @@
 // 资源（12-23 第二次审）：先是几个数，操作是按钮（投入、兑换、申领），下面是支出表；点一个数或一行进入明细，看内容不弹层。
 // 地址接在 base 后面：coin 名义币　gpu 卡时　api 接口额度　q-<编号> 一份申领　a-<编号> 一条接口额度　e-<编号> 一件资产
-// 数据、权限和接口调用与原来相同（token.tsx、pages/Resource.tsx、pages/Project.tsx）。停滞不影响兑换（12-23 定，库里是 0705）。
+// 数据、权限和接口调用与原来相同（token.tsx、pages/Resource.tsx、pages/Project.tsx）。
 import { useState, type ReactNode } from 'react';
 import { rpc, useViews, type ApiGrant, type ApiQuarter, type ClusterAccount, type ClusterQuota, type ClusterRequest, type LinePick, type Me, type Project, type ProjectAllocation, type ProjectAsset, type ProjectTag, type Req, type ResourcePick, type ResourcePlan, type ResourceRequest, type UnitApiKey, type UnitExec, type UnitKeyAccess } from '../../api';
 import { can, day, money, num, reqBadge, today } from '../../ui';
