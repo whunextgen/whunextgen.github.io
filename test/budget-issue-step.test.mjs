@@ -233,9 +233,9 @@ assert.deepEqual(hrefs, [
   "BudgetYear.tsx: year, '05'",                                   // 04 核算的说明指向 05 申请、06 下达
   "BudgetYear.tsx: year, '06'",
   "Caps.tsx: n.year, '04'",                                       // 定上限在 04
+  "CenterHome.tsx: fy, '07'",                                     // 后台总览「年度预算已用」进 07 执行
   "DecidePage.tsx: x.ref_year, '03'",                              // 决定页（native/decide）：改定其他档次去 03 评定
   "Issue.tsx: year, '04'",                                        // 06 下达：还有行没放到经费卡的，先回 04 核算
-  "CenterHome.tsx: fy, '07'",                                     // 后台总览「年度预算已用」进 07 执行
   "Overview.tsx: fy, '07'",                                       // 总览「年度核定 · 已用」进 07 执行
   "Plan.tsx: n.year, '01'",
   "Plan.tsx: year, '04'",
