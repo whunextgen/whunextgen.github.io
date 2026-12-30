@@ -3389,7 +3389,7 @@ export type NoticeBody = { text?: string; by?: string | null; at?: string | null
   fallback?: string | null;                        // 反馈分工的兜底人（0184）：要 @ 的人不在群里时改 @ 他
   mention_users?: MentionUser[] | null;            // 入队时数据库按姓名对出的人员和飞书编号（0383）；发出时按编号核对群成员
   fallback_user?: MentionUser | null;              // 兜底人的编号（0383）
-  say?: string | null; digest?: number | null; items?: { say?: string }[] | null; big?: 'pin' | 'promo' | 'lecture' | null;   // 通知分级别（0790）：发出去的话、合并的几件、发大群的凭据
+  say?: string | null; digest?: number | null; items?: { say?: string }[] | null; big?: 'pin' | 'promo' | 'lecture' | null; level?: string | null;   // 通知分级别（0790）：发出去的话、合并的几件、发大群的凭据
   mention_ids?: { id: string; name: string }[] | null;   // 通报带的图：img 是图的 base64（PNG），发出前换成 img_key；img_note 是图下的小字
   card?: SessionCardSpec | null };                 // 会议排期的通知（0252）：标题、归类、分项、列表、按钮都由数据库给出，不从正文里认
 // 通知的内容：归类、标题、分项、正文、按钮。卡片和测试都从这里取
@@ -3547,14 +3547,20 @@ export function plainCard(body: NoticeBody, origin: string, appId?: string, actT
   const ats = (body.mention_ids ?? []).filter((x) => /^ou_[0-9a-z]{10,64}$/.test(x.id)).map((x) => `<at id=${x.id}></at>`);
   if (body.all === true) ats.unshift('<at id=all></at>');
   const button = (label: string, type: string, behaviors: unknown[], extra: object = {}) => ({ tag: 'button', text: { tag: 'plain_text', content: label }, type, behaviors, ...extra });
-  const btns = [...(ca ? ca.buttons.map((b) => button(b.text, 'primary', [{ type: 'callback', value: { t: actToken, c: b.choice } }],
+  // 级别只用样式区分，不写字：急事是浅红底、红色实心按钮；要办的是实心按钮；知会的只有一行文字链接。办完的、大群的置顶通知和宣传照普通样式
+  const tone = done || body.big === 'pin' || body.big === 'promo' ? null : body.level ?? (body.digest ? 'info' : null), urgent = tone === 'urgent';
+  const solid = urgent ? 'danger_filled' : 'primary_filled', look = urgent || tone === 'action' ? solid : tone === 'info' ? 'primary_text' : 'default';
+  const btns = [...(ca ? ca.buttons.map((b) => button(b.text, solid, [{ type: 'callback', value: { t: actToken, c: b.choice } }],
     { confirm: { title: { tag: 'plain_text', content: ca.confirm[0] }, text: { tag: 'plain_text', content: ca.confirm[1] } } })) : []),
-    button(!ca && !done && body.btn && (body.group !== true || (body.big && body.big !== 'lecture')) ? String(body.btn).slice(0, 12) : '去看', 'default', [{ type: 'open_url', default_url: url }])];
+    button(!ca && !done && body.btn && (body.group !== true || (body.big && body.big !== 'lecture')) ? String(body.btn).slice(0, 12) : '去看', ca ? 'default' : look, [{ type: 'open_url', default_url: url }])];
   const first = (done ?? lines[0]).split(/(?<=[。！？])|\n/)[0];
-  return { schema: '2.0', config: { update_multi: true, summary: { content: first } }, body: { vertical_spacing: '8px', elements: [
+  const elements = [
     ...(ats.length ? [{ tag: 'markdown', content: ats.join(' ') }] : []), ...(done ? [div(done)] : []), ...lines.map((x) => div(x, done ? 'grey' : 'default')),
     ...(body.img_key ? [{ tag: 'img', img_key: body.img_key, alt: { tag: 'plain_text', content: body.img_note ?? '' }, scale_type: 'fit_horizontal', preview: true }] : []),
-    btns.length > 1 ? { tag: 'column_set', flex_mode: 'none', horizontal_spacing: '8px', columns: btns.map((b) => ({ tag: 'column', width: 'auto', elements: [b] })) } : btns[0]] } };
+    btns.length > 1 ? { tag: 'column_set', flex_mode: 'none', horizontal_spacing: '8px', columns: btns.map((b) => ({ tag: 'column', width: 'auto', elements: [b] })) } : btns[0]];
+  return { schema: '2.0', config: { update_multi: true, summary: { content: first } }, body: urgent
+    ? { padding: '0px 0px 0px 0px', elements: [{ tag: 'column_set', flex_mode: 'none', background_style: 'red-50', columns: [{ tag: 'column', width: 'weighted', weight: 1, padding: '12px 12px 12px 12px', vertical_spacing: '8px', elements }] }] }
+    : { vertical_spacing: '8px', elements } };
 }
 // 全员大群只收置顶通知和宣传（0790）：别的来源不发；改、撤已经发过的那一条不算
 export const bigRefused = (b: NoticeBody & { edit_of?: unknown; recall_of?: unknown }, to: string, notice?: string) =>

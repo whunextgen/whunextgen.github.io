@@ -35,6 +35,10 @@ eq((await one('select count(*)::int c from notice_return')).c, 0, '不当成发�
 
 const tell = (lv, to, text, o = {}) => q('select notice($1,$2,$3,$4,$5,$6,$7)', [lv, to, text, o.url ?? null, o.btn ?? null, o.act ? JSON.stringify(o.act) : null, o.key ?? null]);
 const get = async (text) => one("select *, to_char(next_at at time zone 'Asia/Shanghai','YYYY-MM-DD HH24:MI') due from feishu_outbox where payload->>'text' = $1 order by id desc limit 1", [text]);
+// 发送程序按级别定样式：取件时带着级别；没有级别的旧消息不带。在事务里取，取完撤回，不影响后面
+{ await q('begin'); await q("insert into feishu_outbox (target, payload) values ('ou_demolevel0002', '{\"text\":\"虚构样式甲\",\"level\":\"meeting:urgent\"}')");
+  const r = (await q('select * from outbox_take(50)')).find((x) => x.body.text === '虚构样式甲'); eq(r?.body.level, 'urgent', '取件时带着级别');
+  eq((await one("select payload ? 'level' has from feishu_outbox where payload->>'text' = '虚构样式甲'")).has, false, '存的内容里不带级别'); await q('rollback'); }
 const as = async (uid, sql, p = []) => { await q("select set_config('app.uid',$1,false)", [uid ?? '']); await db.exec('set role app_api'); try { return await q(sql, p); } finally { await db.exec('reset role'); await q("select set_config('app.uid','',false)"); } };
 const refuse = async (re, f) => { await assert.rejects(f, re); n++; };
 

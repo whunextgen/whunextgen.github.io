@@ -24,6 +24,13 @@ const act = { text: '待确认：虚构', say: '虚构甲申请买一台虚构�
   const s: any = plainCard({ text: '虚构征稿', group: true, card: { title: '征稿', buttons: [{ text: '提交', url: '#/iterate' }] } }, O); ok(btns(s)[0].behaviors[0].default_url === `${O}/#/iterate`, '只带会议按钮的用那个链接');
   ok(texts(plainCard({ text: '长'.repeat(300) }, O))[0].length === 120, '没有 say 的旧消息也不超 120 字');
   ok(!JSON.stringify(plainCard({ text: '<at id=all></at>**虚构**' }, O)).includes('markdown'), '业务文字不当标记解析'); }
+// 级别只靠样式：底色和按钮，不写「急」「要你办」
+{ const say = { text: '虚构', say: '虚构的一句话。', url: '#/' }, look = (x: object, tok?: string) => { const c: any = plainCard({ ...say, ...x }, O, undefined, tok), s = c.body.elements[0], inner = s.background_style ? { body: { elements: s.columns[0].elements } } : c;
+    return [s.background_style ?? '', ...btns(inner).map((b: any) => b.type)].join(); };
+  ok(look({ level: 'urgent' }) === 'red-50,danger_filled', '急事：浅红底、红色实心按钮', look({ level: 'urgent' })); ok(look({ level: 'action' }) === ',primary_filled', '要办的：实心按钮', look({ level: 'action' }));
+  ok(look({ level: 'info' }) === ',primary_text' && look({ digest: 2 }) === ',primary_text', '知会的：文字链接'); ok(look({}) === ',default' && look({ level: 'urgent', big: 'pin' }) === ',default' && look({ level: 'urgent', done: '已办' }) === ',default', '没有级别、置顶通知、办完的照普通样式');
+  ok(look({ ...act, level: 'action' }, 'tok') === ',primary_filled,default', '能直接办的：办理按钮实心，「去看」普通', look({ ...act, level: 'action' }, 'tok'));
+  ok(!/急|要你办/.test(JSON.stringify(plainCard({ ...say, level: 'urgent' }, O))), '不加字'); }
 { ok(bigRefused({ text: 'x' }, 'oc_big', 'oc_big') && !bigRefused({ big: 'pin' }, 'oc_big', 'oc_big') && !bigRefused({ big: 'promo' }, 'oc_big', 'oc_big') && !bigRefused({ big: 'lecture' }, 'oc_big', 'oc_big') && !bigRefused({ text: 'x' }, 'oc_other', 'oc_big') && !bigRefused({ edit_of: 1 }, 'oc_big', 'oc_big') && !bigRefused({ recall_of: 1 }, 'oc_big', 'oc_big'), '大群只放行置顶通知、宣传，以及改和撤旧消息'); }
 { let got: any; const r = await putTopNotice(async (path, init) => { got = { path, ...init }; return { code: 0 }; }, 'oc_big', 'om_1');
   ok(r === null && got.path === '/im/v1/chats/oc_big/top_notice/put_top_notice' && got.method === 'POST' && got.body === '{"chat_top_notice":[{"action_type":"1","message_id":"om_1"}]}', '置顶按官方接口调', JSON.stringify(got));
