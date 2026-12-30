@@ -29,7 +29,7 @@ const CARD: Record<CardKey, Spec> = {
   granted: { label: t('下达数'), field: { type: 'number', required: false }, hint: (c) => t('不含结转进来的。各科目已分 {0}，下达数不能低于它；空着就按各科目合计。', { 0: money(num(c.orig) - num(c.carried_in)) }) },
   start_date: { label: t('下达日'), field: { type: 'date' } },
   cutoff_date: { label: t('单据截止日'), field: { type: 'date' }, hint: (c, v) => (c.settle_date && v.cutoff_date > day(c.settle_date) ? t('比结清日 {0} 还晚，先把结清日往后改。', { 0: day(c.settle_date) }) : t('这一天以后不能再提单据。')) },
-  settle_date: { label: t('结清日'), field: { type: 'date', required: false }, hint: (c, v) => (v.settle_date && v.settle_date < day(c.cutoff_date) ? t('不得早于单据截止日 {0}。', { 0: day(c.cutoff_date) }) : c.settle_date ? t('单据截止日 {0}。', { 0: day(c.cutoff_date) }) : t('建议填单据截止日 {0}，按实际的改。', { 0: day(c.cutoff_date) })) },
+  settle_date: { label: t('结清日'), field: { type: 'date', required: false }, hint: (c, v) => (v.settle_date && v.settle_date < day(c.cutoff_date) ? t('不得早于单据截止日 {0}。', { 0: day(c.cutoff_date) }) : c.settle_date ? t('单据截止日 {0}。到结清日自动提交结清，中心负责人确认后结清。', { 0: day(c.cutoff_date) }) : t('建议填单据截止日 {0}，按实际的改。', { 0: day(c.cutoff_date) })) },
   end_rule: { label: t('到期处理'), field: { options: END_RULE_CHOICES } },
   rule_note: { label: t('备注'), field: { type: 'area', required: false } },
   received: { label: t('已到账'), field: { type: 'number', required: false }, hint: (c) => (c.fund_kind === 'horizontal' ? t('横向经费的支出不得超过已到账。') : t('只作记录，不限制支出。')) },

@@ -142,7 +142,7 @@ export function routeInfo(route: string, s: ShellState) {
   const queryId = route.match(/^\/query\/([0-9a-f-]{36})$/)?.[1];
   const asmId = route.match(/^\/assessment\/([0-9a-f-]{36})$/)?.[1];
   const semCode = route.match(/^\/seminar\/(cog|med|fin|hum)$/)?.[1];
-  const liveId = route.match(/^\/live\/([0-9a-f-]{36})$/)?.[1];
+  const liveId = path.match(/^\/live\/([0-9a-f-]{36})$/)?.[1];
   const rehearseId = route.match(/^\/rehearse\/([0-9a-f-]{36})$/)?.[1];   // 主持人彩排，编号是排期的
   const meetId = path.match(/^\/meeting\/([0-9a-f-]{36})$/)?.[1];   // 一场会，编号是排期的
   // 年度预算：/budget-year/<年度>/<步>?<参数>，年度和步都可省
@@ -190,7 +190,7 @@ export function LegacyPage({ route, shell }: { route: string; shell: ShellState 
   const { me, inTopic } = shell;
   // 旧地址的换算在外壳里（useMoved），到这里的都是现行地址
   const { canUse, current, home, reqId, resId, cardId, fundId, topicR, unitR, snapId, queryId, asmId, semCode, liveId, rehearseId, byR, motionId, arg, itemR, pplR, pettyId, taskId } = routeInfo(route, shell);
-  const page: ReactNode = liveId ? <LivePage id={liveId} me={me} />
+  const page: ReactNode = liveId ? <LivePage id={liveId} me={me} set={route.endsWith('?set=1')} />
     : rehearseId ? <RehearsalPage id={rehearseId} />
     : motionId ? <MotionPage id={motionId} me={me} />
     : snapId ? <SnapshotPage id={snapId} pitch={new URLSearchParams(route.split('?')[1] ?? '').get('p') ?? undefined} />

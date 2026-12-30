@@ -4,10 +4,9 @@ import { rpc, useViews, type Me, type PeoplePick } from './api';
 import { usePoll } from './poll';
 import { ActionDialog, Empty, Loading, day, type Field } from './ui';
 import { PastCouncil } from './motion';
-import { FinMeetLive } from './finmeet';
 import { t, tn, LOCALE } from './i18n';
 
-// 会议现场（旧地址 #/live/<会议>）：研讨会换到 #/meeting/<排期>（native/meet）；讲座、财务人事会议、自建会议在这一页签到、写纪要。
+// 会议现场（旧地址 #/live/<会议>）：研讨会、财务人事会换到 #/meeting/<排期>（native/meet）；讲座、自建会议在这一页签到、写纪要。
 export interface Meeting { id: string; kind: 'lecture' | 'seminar' | 'council' | 'training' | 'other' | 'finance'; seminar: string | null; seminar_name: string | null; held_on: string; title: string | null;
   host_name: string | null; started_at: string | null; ended_at: string | null; open: boolean; code: string | null; code_until: string | null; minutes_link: string | null; can_run: boolean;
   present: number; leave: number; absent: number; my_status: 'present' | 'leave' | 'absent' | null; my_made_up: boolean | null; roll: { name: string; status: string; made_up: boolean }[] | null }
@@ -16,7 +15,8 @@ const KIND: Record<Meeting['kind'], string> = { lecture: t('周日讲座'), semi
 type Sync = { id: string; feishu_no: string | null; zoom_id: string | null; sync_note: string | null; synced_at: string | null; sync_unmatched: string[] | null };
 export const meetingName = (m: Meeting) => m.kind === 'seminar' ? t('{0}主题研讨会', { 0: m.seminar_name ?? '' }) : m.title ?? KIND[m.kind];
 
-export function LivePage({ id }: { id: string; me: Me }) {
+// set：财务人事会的会议设置（纪要、飞书和 Zoom 会议、撤销开会、认领名字）；不带的换到幻灯页
+export function LivePage({ id, set }: { id: string; me: Me; set?: boolean }) {
   const { data, error, reload } = useViews<{ m: Meeting[]; people: PeoplePick[]; sync: Sync[] }>({ m: ['meeting', { id }], people: ['people_pick'], sync: ['meeting_sync', { id }] }, id);
   const [act, setAct] = useState<Act | null>(null);
   // 现场每 15 秒刷新一次，签到人数跟着更新
@@ -28,7 +28,7 @@ export function LivePage({ id }: { id: string; me: Me }) {
   if (!data) return <Loading error={error} />;
   const m = data.m[0];
   if (!m) return <Empty>{t('会议不存在。')}</Empty>;
-  if (m.kind === 'seminar') return <ToMeeting event={id} />;
+  if (m.kind === 'seminar' || (m.kind === 'finance' && !set)) return <ToMeeting event={id} />;
   const people = [...data.people].sort((a, b) => a.name.localeCompare(b.name, 'zh'));
   return (
     <div className="ir live">
@@ -48,7 +48,6 @@ export function LivePage({ id }: { id: string; me: Me }) {
         </section>
 
         {m.kind === 'council' && <PastCouncil meetingId={m.id} />}
-        {m.kind === 'finance' && <FinMeetLive eventId={m.id} />}
 
         <section className="ir-t ir-half">
           <div className="ir-mono"><span>{t('签到名单')}</span><span>{m.present} {t('人')}</span></div>
@@ -70,7 +69,7 @@ export function LivePage({ id }: { id: string; me: Me }) {
             {m.open && !m.present && !(m.roll ?? []).length && !m.minutes_link && <button className="sm ghost" onClick={() => setAct({ title: t('撤销开会：{0}', { 0: meetingName(m) }), label: t('撤销开会'),
               hint: t('开会以后还没有人签到、没有纪要、没有记入质疑的，可以撤销，回到开会前：排期的那一场回到已排期，到点重新开会；误点补建的临时场次一并删掉。已经签到、写了纪要、记入质疑或已到开会时间的不能撤销。'),
               fields: [], run: () => rpc('undo_meeting_open', { event: m.id }) })}>{t('撤销开会')}</button>}
-            {m.open && <button className="sm" onClick={() => setAct({ title: t('散会：{0}', { 0: meetingName(m) }), label: t('散会'), danger: true,
+            {m.open && m.kind !== 'finance' && <button className="sm" onClick={() => setAct({ title: t('散会：{0}', { 0: meetingName(m) }), label: t('散会'), danger: true,
               hint: t('签到码随即作废。'), fields: [], run: () => rpc('end_meeting', { event: m.id }) })}>{t('散会')}</button>}
           </div>}
         </section>
@@ -85,7 +84,7 @@ export function RehearsalPage({ id }: { id: string }) {
   useEffect(() => { navTo(`#/meeting/${id}?rehearse=1`, true); }, [id]);
   return <Loading />;
 }
-// 旧地址 #/live/<会议> 是研讨会的：换到这一场的新页（签到卡片、日历里的链接照旧能用）
+// 旧地址 #/live/<会议> 是研讨会、财务人事会的：换到这一场的新页（签到卡片、日历里的链接照旧能用）
 function ToMeeting({ event }: { event: string }) {
   const { data, error } = useViews<{ m: { id: string }[] }>({ m: ['meeting_page', { event_id: event }] }, event);
   const to = data?.m[0]?.id;

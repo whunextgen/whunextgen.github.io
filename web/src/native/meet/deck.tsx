@@ -64,21 +64,14 @@ function useNow() {
   return now;
 }
 
-// ---------- 共享翻页 ----------
-// sorter：主持人调整报告顺序时，换下右边的报告列表
-export function Deck({ m, me, mats, rehearse, extra, sorter, onDone }: { m: Meet; me: string; mats: Material[]; rehearse?: boolean; extra?: ReactNode; sorter?: (now?: string) => ReactNode; onDone: () => void }) {
+// ---------- 共享翻页：位置和外框，研讨会（Deck）和财务人事会（FinDeck）共用 ----------
+// 主持人翻到哪一页写在服务端；别人跟着看，自己翻过就停在自己的一页，点「跟随」回来。stamp：主持人写位置时另带的（研讨会的计时）
+export function useShared(m: Meet, rehearse?: boolean, stamp: (to: Pos, shared: Pos | null) => Pos = (to) => to) {
   const live = !rehearse && m.state === 'live' && !!m.event_id, lead = live && m.can_run;   // lead：翻页给大家看的人
-  const reports = reportsOf(m), keys = slidesOf(reports);
   const [own, setOwn] = useState<Pos>({ key: 'signin' });         // 自己看的一页
   const [shared, setShared] = useState<Pos | null>(null);          // 主持人翻到的一页
   const [follow, setFollow] = useState(true);
-  const said = useRef(new Set<string>()), busy = useRef(false), wrote = useRef(0), last = useRef<Record<string, number>>({}), seen = useRef(''), root = useRef<HTMLDivElement>(null);
-  const now = useNow();
-  const at = follow && shared ? shared : own, pos = keys.includes(at.key) ? at : { key: 'signin' };
-  const [kind, pid] = pos.key.split(':'), r = reports.find((x) => x.pitch_id === pid);
-  const src = useSource(kind === 'pages' ? r : undefined, r ? verOf(mats, r) : '-');
-  const pages = src?.kind === 'pdf' ? src.doc.numPages : null, page = Math.min(pos.page ?? 1, pages ?? Infinity);
-
+  const wrote = useRef(0), seen = useRef('');
   // 每 2 秒读一次位置，没有变化放长到 5 秒；页面在后台不读
   const pull = () => view<{ pos: Pos | null; updated_at: string }>('meeting_deck', { event_id: m.event_id! }, { fresh: true }).then(([x]) => {
     if (Date.now() - wrote.current < 3000) return true;   // 刚翻过，等自己写的先落下
@@ -87,13 +80,63 @@ export function Deck({ m, me, mats, rehearse, extra, sorter, onDone }: { m: Meet
     return changed;
   });
   usePoll(pull, 2000, { max: 5000, now: true, on: live });
+  const show = (to: Pos) => {
+    if (!lead) { setOwn(to); setFollow(false); return; }
+    const full = stamp(to, shared);
+    setOwn(full); setShared(full); setFollow(true); wrote.current = Date.now();
+    rpc('deck_set', { event: m.event_id, pos: full }).catch(notify.err);
+  };
+  return { live, lead, shared, at: follow && shared ? shared : own, follow, show, setFollow: (v: boolean, pos: Pos) => { if (!v) setOwn(pos); setFollow(v); } };
+}
+// 一页的外框：题目、「跟随 / 自己翻」、上一页下一页、投屏。flow：手机上按内容高，不在框里滚。翻页键：← → 空格 PageUp PageDown；在输入框、分段控件、对话框里不翻
+export function DeckFrame({ d, pos, title, sub, bare, flow, extra, timer, count, end, step, children }: { d: ReturnType<typeof useShared>; pos: Pos; title: string; sub: string; bare?: boolean; flow?: boolean; extra?: ReactNode; timer?: ReactNode; count?: string;
+  end: (d: 1 | -1) => boolean; step: (d: 1 | -1) => void; children: ReactNode }) {
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement;
+      if (e.metaKey || e.ctrlKey || e.altKey || el.closest?.('input,textarea,select,[role=radiogroup],[role=tablist]') || document.querySelector('dialog[open],[role=dialog]')) return;
+      const to = e.key === 'ArrowRight' || e.key === 'PageDown' || (e.key === ' ' && !el.closest?.('button,a')) ? 1 : e.key === 'ArrowLeft' || e.key === 'PageUp' ? -1 : 0;
+      if (to) { e.preventDefault(); step(to); }
+    };
+    addEventListener('keydown', h); return () => removeEventListener('keydown', h);
+  });
+  const project = () => { if (document.fullscreenElement) document.exitFullscreen(); else root.current?.requestFullscreen?.().catch(() => null); };
+  return <section ref={root} data-deck={pos.key} aria-label={t('共享翻页')} className="flex min-w-0 flex-col bg-background [&:fullscreen]:p-4">
+    <div className={cn('mb-2 flex min-h-9 items-center gap-x-3 gap-y-1 px-1', !bare && 'max-md:flex-wrap')}>
+      <div className={cn('min-w-0 flex-1 max-md:basis-1/2', bare && 'max-md:hidden')}><p className="truncate text-body font-semibold">{title}</p>
+        <p className="truncate text-small text-muted-foreground max-md:hidden">{sub}</p></div>
+      {extra && <span className="flex gap-2 max-md:hidden in-[:fullscreen]:hidden">{extra}</span>}
+      {timer}
+      {d.live && !d.lead && <Segmented size="sm" label={t('翻页')} value={d.follow ? 'follow' : 'own'} onChange={(v) => d.setFollow(v === 'follow', pos)} options={[['follow', t('跟随')], ['own', t('自己翻')]]} />}
+    </div>
+    <div className={cn('flex h-[42dvh] min-h-80 flex-col overflow-auto rounded-xl bg-card p-3 ring-1 ring-[var(--zz-sep)] md:h-[calc(100dvh-var(--deck-used,13.5rem))] in-[:fullscreen]:h-auto in-[:fullscreen]:flex-1', flow && 'max-md:h-auto')}>{children}</div>
+    <div className="mt-2 flex items-center gap-2">
+      <Button type="button" variant="secondary" className="max-md:h-11 max-md:flex-1" disabled={end(-1)} onClick={() => step(-1)}><ChevronLeft />{t('上一页')}</Button>
+      <span className="min-w-14 text-center text-sub text-muted-foreground tabular-nums md:flex-1">{count}</span>
+      <Button type="button" variant={d.lead ? 'default' : 'secondary'} className="max-md:h-11 max-md:flex-1" disabled={end(1)} onClick={() => step(1)}>{t('下一页')}<ChevronRight /></Button>
+      <Button type="button" variant="ghost" size="icon" className="max-md:hidden" onClick={project} title={t('投屏')} aria-label={t('投屏')}><Maximize /></Button>
+    </div>
+  </section>;
+}
+export const CodeCard = ({ m }: { m: Meet }) => <Group className="px-3.5 py-3 text-center"><p className="text-small text-muted-foreground">{t('签到码')}</p><p className="pl-[.15em] text-[2.25rem] leading-tight font-semibold tracking-[.15em] tabular-nums">{m.code ?? '····'}</p><p className="text-small text-muted-foreground">{t('{0} 人已签到', { 0: m.signed ?? 0 })}</p></Group>;
+
+// ---------- 研讨会 ----------
+// sorter：主持人调整报告顺序时，换下右边的报告列表
+export function Deck({ m, me, mats, rehearse, extra, sorter, onDone }: { m: Meet; me: string; mats: Material[]; rehearse?: boolean; extra?: ReactNode; sorter?: (now?: string) => ReactNode; onDone: () => void }) {
+  const reports = reportsOf(m), keys = slidesOf(reports);
+  const d = useShared(m, rehearse, (to, was) => ({ ...to, timer: timerAt(was?.timer, to, Date.now()) })), { live, lead, shared, at } = d;
+  const said = useRef(new Set<string>()), busy = useRef(false), last = useRef<Record<string, number>>({});
+  const now = useNow();
+  const pos = keys.includes(at.key) ? at : { key: 'signin' };
+  const [kind, pid] = pos.key.split(':'), r = reports.find((x) => x.pitch_id === pid);
+  const src = useSource(kind === 'pages' ? r : undefined, r ? verOf(mats, r) : '-');
+  const pages = src?.kind === 'pdf' ? src.doc.numPages : null, page = Math.min(pos.page ?? 1, pages ?? Infinity);
 
   const show = (to: Pos) => {
     if (to.key.startsWith('pages:')) last.current[to.key.slice(6)] = to.page ?? 1;
-    if (!lead) { setOwn(to); setFollow(false); return; }
-    const full = { ...to, timer: timerAt(shared?.timer, to, Date.now()) };
-    setOwn(full); setShared(full); setFollow(true); wrote.current = Date.now(); if (to.speaker) said.current.add(to.speaker.id);
-    rpc('deck_set', { event: m.event_id, pos: full }).catch(notify.err);
+    if (lead && to.speaker) said.current.add(to.speaker.id);
+    d.show(to);
   };
   const loading = kind === 'pages' && !src;   // 稿子还没取到时不往后翻，免得跳过整份
   const next = (d: 1 | -1, xs = reports) => turn(xs, { ...pos, page }, d, pages, last.current);
@@ -109,17 +152,6 @@ export function Deck({ m, me, mats, rehearse, extra, sorter, onDone }: { m: Meet
     }
     if (!end(d)) show(next(d));
   };
-  // 翻页键：← → 空格 PageUp PageDown；在输入框、分段控件、对话框里不翻
-  useEffect(() => {
-    const h = (e: KeyboardEvent) => {
-      const el = e.target as HTMLElement;
-      if (e.metaKey || e.ctrlKey || e.altKey || el.closest?.('input,textarea,select,[role=radiogroup],[role=tablist]') || document.querySelector('dialog[open],[role=dialog]')) return;
-      const d = e.key === 'ArrowRight' || e.key === 'PageDown' || (e.key === ' ' && !el.closest?.('button,a')) ? 1 : e.key === 'ArrowLeft' || e.key === 'PageUp' ? -1 : 0;
-      if (d) { e.preventDefault(); step(d); }
-    };
-    addEventListener('keydown', h); return () => removeEventListener('keydown', h);
-  });
-  const project = () => { if (document.fullscreenElement) document.exitFullscreen(); else root.current?.requestFullscreen?.().catch(() => null); };
 
   const left = leftMs(shared?.timer, pos, r, now);
   const body: ReactNode = !r ? <SignSlide m={m} reports={reports} rehearse={rehearse} />
@@ -140,25 +172,12 @@ export function Deck({ m, me, mats, rehearse, extra, sorter, onDone }: { m: Meet
     {mine && <section aria-label={turnMe ? t('轮到你发言') : t('你发言的稿子')} data-mine={turnMe ? 'now' : ''} className={cn('mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl px-4 py-2.5 ring-2 ring-brand', turnMe ? 'bg-brand text-white' : 'bg-card')}>
       <div className="min-w-0 flex-1 basis-56"><p className={cn('font-semibold', turnMe ? 'text-title' : 'text-sub text-brand')}>{turnMe ? t('轮到你发言') : t('你发言的稿子')}</p><p className={turnMe ? 'text-body' : 'text-title font-semibold'}>{mine.title}</p>{!turnMe && <p className="text-sub text-muted-foreground">{t('第 {0} 份 · {1}', { 0: reports.indexOf(mine) + 1, 1: mine.reporter })}</p>}</div><ReadPaper r={mine} /></section>}
     <div className={cn('grid gap-x-6 gap-y-4', side && 'lg:grid-cols-[minmax(0,1fr)_260px]')}>
-      <section ref={root} data-deck={pos.key} aria-label={t('共享翻页')} className="flex min-w-0 flex-col bg-background [&:fullscreen]:p-4">
-        <div className={cn('mb-2 flex min-h-9 items-center gap-x-3 gap-y-1 px-1', kind === 'pages' && 'max-md:flex-wrap')}>
-          <div className={cn('min-w-0 flex-1 max-md:basis-1/2', kind !== 'pages' && 'max-md:hidden')}><p className="truncate text-body font-semibold">{r ? r.title : t('签到')}</p>
-            <p className="truncate text-small text-muted-foreground max-md:hidden">{r ? [t('第 {0} 份，共 {1} 份', { 0: reports.indexOf(r) + 1, 1: reports.length }), r.reporter, kind === 'queries' ? t('讨论') : t('报告')].join(' · ') : t('{0} 份报告', { 0: reports.length })}</p></div>
-          {!side && extra && <span className="flex gap-2 max-md:hidden in-[:fullscreen]:hidden">{extra}</span>}
-          {left != null && <span role="timer" data-over={left < 0 ? '' : undefined} className={cn('shrink-0 text-title font-semibold tabular-nums', left < 0 && 'text-brand')}>{left < 0 ? t('超出 {0}', { 0: clock(left) }) : clock(left)}</span>}
-          {live && !lead && <Segmented size="sm" label={t('翻页')} value={follow ? 'follow' : 'own'} onChange={(v) => { if (v === 'own') setOwn(pos); setFollow(v === 'follow'); }} options={[['follow', t('跟随')], ['own', t('自己翻')]]} />}
-        </div>
-        <div className="flex h-[42dvh] min-h-80 flex-col overflow-auto rounded-xl bg-card p-3 ring-1 ring-[var(--zz-sep)] md:h-[calc(100dvh-var(--deck-used,13.5rem))] in-[:fullscreen]:h-auto in-[:fullscreen]:flex-1">{body}</div>
-        <div className="mt-2 flex items-center gap-2">
-          <Button type="button" variant="secondary" className="max-md:h-11 max-md:flex-1" disabled={end(-1)} onClick={() => step(-1)}><ChevronLeft />{t('上一页')}</Button>
-          <span className="min-w-14 text-center text-sub text-muted-foreground tabular-nums md:flex-1">{kind === 'pages' && pages ? `${page} / ${pages}` : ''}</span>
-          <Button type="button" variant={lead ? 'default' : 'secondary'} className="max-md:h-11 max-md:flex-1" disabled={end(1)} onClick={() => step(1)}>{t('下一页')}<ChevronRight /></Button>
-          <Button type="button" variant="ghost" size="icon" className="max-md:hidden" onClick={project} title={t('投屏')} aria-label={t('投屏')}><Maximize /></Button>
-        </div>
-      </section>
+      <DeckFrame d={d} pos={pos} bare={kind !== 'pages'} title={r ? r.title : t('签到')} extra={!side && extra} end={end} step={step} count={kind === 'pages' && pages ? `${page} / ${pages}` : ''}
+        sub={r ? [t('第 {0} 份，共 {1} 份', { 0: reports.indexOf(r) + 1, 1: reports.length }), r.reporter, kind === 'queries' ? t('讨论') : t('报告')].join(' · ') : t('{0} 份报告', { 0: reports.length })}
+        timer={left != null && <span role="timer" data-over={left < 0 ? '' : undefined} className={cn('shrink-0 text-title font-semibold tabular-nums', left < 0 && 'text-brand')}>{left < 0 ? t('超出 {0}', { 0: clock(left) }) : clock(left)}</span>}>{body}</DeckFrame>
       <aside className={cn('min-w-0', !side && 'md:hidden')}>
         {extra && <div className="mb-3 flex flex-wrap gap-2">{extra}</div>}
-        {lead && kind !== 'signin' && <Group className="px-3.5 py-3 text-center"><p className="text-small text-muted-foreground">{t('签到码')}</p><p className="pl-[.15em] text-[2.25rem] leading-tight font-semibold tracking-[.15em] tabular-nums">{m.code ?? '····'}</p><p className="text-small text-muted-foreground">{t('{0} 人已签到', { 0: m.signed ?? 0 })}</p></Group>}
+        {lead && kind !== 'signin' && <CodeCard m={m} />}
         {sorter?.(pitchNow(shared)) ?? (!signin && <><GroupHead className={lead ? undefined : 'mt-0'}>{t('报告和发言')}</GroupHead>
         <Group>{reports.length === 0 ? <GroupRow className="text-sub text-muted-foreground">{t('还没有报告')}</GroupRow> : reports.map((x, i) => { /* 整份跳过的从稿子看起；只差几位的直接请人 */ const left = lead ? missed(reports, pitchNow(shared), x.pitch_id, said.current) : [], n = x.speakers?.findIndex((s) => s.id === left[0]?.id) ?? -1; return (
           <button key={x.pitch_id} type="button" aria-current={x.pitch_id === pid || undefined} onClick={() => show(n >= 0 && left.length < x.speakers!.length ? { key: `queries:${x.pitch_id}`, speaker: { id: left[0].id, name: left[0].name, n } } : { key: `pages:${x.pitch_id}`, page: 1 })}
