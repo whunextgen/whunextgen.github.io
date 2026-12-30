@@ -265,11 +265,15 @@ html[data-text="4"] { font-size: 19px; }
    电脑上先格内换行、收窄控件（data-fit=tight），还放不下的一行变成一块、每块四格（data-fit=blocks）；手机上一律一行一叠，第一格是名称，其余各格带上列名。
    不放进层里：要盖过格子上的工具类 */
 @media (min-width: 768px) {
-  [data-fit=tight] > table > * > tr > :is(th, td) { padding-inline: 6px; }
-  [data-fit=tight] > table > * > tr > :is(th, td:not(.r, .text-right)) { white-space: normal; min-width: 3.4em; }
+  [data-fit=tight] > table > * > tr > :is(th, td) { padding-inline: 5px; }
+  [data-fit=tight] > table > * > tr > :is(th, td:not(.r, .text-right)) { white-space: normal; min-width: 4em; }
   [data-fit=tight] > table > * > tr > td[data-w] { min-width: 7em; }
-  [data-fit=tight] > table > * > tr > :first-child { min-width: 6em; padding-left: 12px; }
+  [data-fit=tight] > table > * > tr > :first-child { min-width: 6em; }
+  [data-fit=tight] > table > * > tr > :first-child { padding-left: 12px; }
+  [data-fit=tight] > table > * > tr > .pl-8:first-child { padding-left: 24px; }
   [data-fit=tight] > table > * > tr > :last-child { padding-right: 12px; }
+  [data-fit=tight] > table > * > tr > td:last-child:has(button, a) { white-space: normal; }
+  [data-fit=tight] > table > thead th { word-break: keep-all; }
   [data-fit=tight] td :is(select, input:not([type=checkbox], [type=radio])) { max-width: 11rem; min-width: 0; }
   [data-fit=tight] td button { white-space: nowrap; }
   [data-fit=blocks] > table > thead { display: none; }
@@ -277,6 +281,8 @@ html[data-text="4"] { font-size: 19px; }
   [data-fit=blocks] > table > * > tr > :is(th, td) { padding: 0; border: 0; text-align: left; white-space: normal; }
   [data-fit=blocks] > table > * > tr > :is(th, td):empty { display: none; }
   [data-fit=blocks] > table > * > tr > :is(th, td)[data-l]::before { content: attr(data-l); display: block; font-size: var(--zz-small); font-weight: 400; color: var(--zz-label-2); }
+  [data-fit=blocks] > table > * > tr > td:last-child:has(button) { grid-column: 1 / -1; }
+  [data-fit=blocks] > table > * > tr > td:last-child > * { margin-inline: 0; max-width: none; justify-content: flex-start; }
   [data-fit=blocks] td [data-fin-cell] { width: fit-content; min-width: 4em; margin-inline: 0; padding-inline: 4px; text-align: left; }
 }
 @media (max-width: 767px) {

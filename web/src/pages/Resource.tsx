@@ -22,7 +22,7 @@ const monthEnd = (d: string) => { const [y, m] = d.split('-').map(Number); retur
 
 // 小字、连成一行的按钮、链接、等宽的编号
 const Sub = ({ children, ...p }: { children: ReactNode; 'data-stock-unit'?: string }) => <span {...p} className="mt-1 block text-small text-muted-foreground">{children}</span>;
-const Row = ({ children }: { children: ReactNode }) => <span className="flex flex-wrap items-center gap-2 md:ml-auto md:w-max md:max-w-44 md:justify-end">{children}</span>;
+const Row = ({ children }: { children: ReactNode }) => <span className="flex flex-wrap items-center gap-2 md:ml-auto md:w-max md:max-w-40 md:justify-end">{children}</span>;
 // 列多的表：栏间收窄，中文词不从中间断开
 const TIGHT = '[&_td]:break-keep md:[&_td]:px-2 md:[&_th]:px-2';
 const Say = ({ children }: { children: ReactNode }) => <p className="mb-3 px-1 text-sub text-muted-foreground">{children}</p>;
@@ -294,7 +294,7 @@ export function StockPage({ me }: { me: Me }) {
           head={[tab === 'api' ? t('接口') : t('资产'), t('使用人'), tab === 'api' ? t('额度') : t('数量'), ...(tab === 'api' ? [t('已用'), t('剩余')] : [t('编号'), t('存放')]), `${t('起始')} / ${t('到期')}`, ...(tab === 'api' ? [t('密钥')] : []), t('状态'), '']}
           rows={allocCut.list.map((a) => { const rest = a.quota != null && a.used != null ? num(a.quota) - num(a.used) : null; return [
             <>{a.resource_name}{a.note && <Sub>{a.note}</Sub>}</>, <span className="whitespace-nowrap">{a.user_name}{a.device_off && <Sub>{a.device_off === 'blank' ? t('参与方式没填') : DEVICE_OFF[a.device_off]}</Sub>}{a.request_id && <Sub>{t('经申请')}</Sub>}</span>, qty(a.quota, a.unit),
-            ...(tab === 'api' ? [<>{a.used == null ? t('未回写') : qty(a.used, a.unit)}{a.used_on && <Sub>{t('截至')} {day(a.used_on)}</Sub>}</>, rest == null ? '—' : <Bad on={rest <= num(a.quota) * 0.1}>{qty(rest, a.unit)}</Bad>] : [a.asset_no ?? '—', a.location ?? '—']),
+            ...(tab === 'api' ? [<>{a.used == null ? t('未回写') : qty(a.used, a.unit)}{a.used_on && <Sub><span className="whitespace-normal">{t('截至')} <span className="whitespace-nowrap">{day(a.used_on)}</span></span></Sub>}</>, rest == null ? '—' : <Bad on={rest <= num(a.quota) * 0.1}>{qty(rest, a.unit)}</Bad>] : [a.asset_no ?? '—', a.location ?? '—']),
             <span className="whitespace-nowrap">{day(a.from_date)}<span className="md:block"><span className="md:hidden"> / </span>{a.to_date ? day(a.to_date) : t('长期')}</span></span>, ...(tab === 'api' ? [a.has_secret ? <span className="whitespace-nowrap">{a.secret_hint ?? t('已保存')}</span> : a.returned_on ? '—' : <span className="whitespace-nowrap text-muted-foreground">{t('未发放')}</span>] : []),
             a.returned_on ? <Status tone="off">{day(a.returned_on)} {tab === 'api' ? t('收回') : t('归还')}</Status> : a.current ? <Status tone="doing">{t('在用')}</Status> : <Status tone="alert">{t('已到期')}</Status>,
             !a.returned_on && <Row>

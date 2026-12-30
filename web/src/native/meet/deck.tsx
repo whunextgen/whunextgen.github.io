@@ -110,7 +110,7 @@ export function DeckFrame({ d, pos, title, sub, bare, flow, extra, timer, count,
     <div data-stage="" className={cn('flex h-[42dvh] min-h-80 flex-col overflow-auto rounded-xl bg-card p-3 ring-1 ring-sep md:h-[calc(100dvh-var(--deck-used,13.5rem))] in-[:fullscreen]:h-auto in-[:fullscreen]:flex-1', flow && 'max-md:h-auto')}>{children}</div>
     <div className="mt-2 flex items-center gap-2">
       <Button className="max-md:flex-1" disabled={end(-1)} onClick={() => step(-1)}><BackIcon />{t('上一页')}</Button>
-      <span className="min-w-14 text-center text-sub text-muted-foreground tabular-nums md:flex-1">{count}</span>
+      <span data-stage="" className="min-w-14 text-center text-sub text-muted-foreground tabular-nums md:flex-1">{count}</span>
       <Button kind={d.lead ? 'primary' : 'normal'} className="max-md:flex-1" disabled={end(1)} onClick={() => step(1)}>{t('下一页')}<NextIcon /></Button>
       <Button kind="quiet" size="icon" className="max-md:hidden" onClick={project} title={t('投屏')} aria-label={t('投屏')}><FullIcon /></Button>
     </div>
@@ -171,7 +171,7 @@ export function Deck({ m, me, mats, rehearse, extra, sorter, onDone }: { m: Meet
     <div className={cn('grid gap-x-6 gap-y-4', side && 'lg:grid-cols-[minmax(0,1fr)_260px]')}>
       <DeckFrame d={d} pos={pos} bare={kind !== 'pages'} title={r ? r.title : t('签到')} extra={!side && extra} end={end} step={step} count={kind === 'pages' && pages ? `${page} / ${pages}` : ''}
         sub={r ? [t('第 {0} 份，共 {1} 份', { 0: reports.indexOf(r) + 1, 1: reports.length }), r.reporter, kind === 'queries' ? t('讨论') : t('报告')].join(' · ') : t('{0} 份报告', { 0: reports.length })}
-        timer={left != null && <span role="timer" data-over={left < 0 ? '' : undefined} className={cn('shrink-0 text-title font-semibold tabular-nums', left < 0 && 'text-brand')}>{left < 0 ? t('超出 {0}', { 0: clock(left) }) : clock(left)}</span>}>{body}</DeckFrame>
+        timer={left != null && <span role="timer" data-stage="" data-over={left < 0 ? '' : undefined} className={cn('shrink-0 text-title font-semibold tabular-nums', left < 0 && 'text-brand')}>{left < 0 ? t('超出 {0}', { 0: clock(left) }) : clock(left)}</span>}>{body}</DeckFrame>
       <aside className={cn('min-w-0', !side && 'md:hidden')}>
         {extra && <div className="mb-3 flex flex-wrap gap-2">{extra}</div>}
         {lead && kind !== 'signin' && <CodeCard m={m} />}

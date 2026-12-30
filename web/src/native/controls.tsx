@@ -103,6 +103,8 @@ export function FormSheet({ open, onClose, title, description, children, detent 
     );
   }
   // 手机：拖抓手或标题栏
+  // 右上角按钮的字长（多于六个字宽）时，标题另起一行，不和按钮挤
+  const low = !!edit && typeof doneLabel === 'string' && [...doneLabel].reduce((n, c) => n + (c > '\u2e7f' ? 1 : 0.55), 0) > 6;
   const onDown = (e: React.PointerEvent) => { if ((e.target as HTMLElement).closest('button')) return; drag.current = { y: e.clientY, id: e.pointerId }; setDragging(true); (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); };
   const onMove = (e: React.PointerEvent) => { if (drag.current) setDy(e.clientY - drag.current.y); };
   const onUp = () => {
@@ -126,8 +128,8 @@ export function FormSheet({ open, onClose, title, description, children, detent 
             </button>
             <div className="grid grid-cols-[minmax(44px,auto)_1fr_minmax(44px,auto)] items-center gap-2 px-4 pt-1 pb-3">
               <div>{edit ? cancel : leading}</div>
-              <Primitive.Title className="line-clamp-2 min-w-0 text-center text-title leading-tight font-semibold break-words">{title}</Primitive.Title>
-              <div className="flex justify-end">{edit ? done : close}</div>
+              <Primitive.Title className={cn('line-clamp-2 min-w-0 text-center text-title leading-tight font-semibold break-words', low && 'order-last col-span-full pt-1')}>{title}</Primitive.Title>
+              <div className={cn('flex justify-end', low && 'col-span-2')}>{edit ? done : close}</div>
             </div>
             {description ? <Primitive.Description asChild><div className="px-4 pb-3 text-sub text-muted-foreground">{description}</div></Primitive.Description>
               : <Primitive.Description className="sr-only">{typeof title === 'string' ? title : ''}</Primitive.Description>}

@@ -220,7 +220,7 @@ export function CardPage({ me, id }: { me: Me; id: string; parts?: boolean }) {
     hint: t('重复录入、录错卡等情况冲销这一笔：冲销后不再计入已入账和可用额，记录保留，并在经办记录里注明原因。不会真的删除。'),
     fields: [{ name: 'reason', label: t('冲销原因（如「与学校明细账某笔重复」）') }], run: (v) => rpc('void_posted', { id: r.id, reason: v.reason }) });
   const mine = (r: Req) => canPost && r.status === 'posted';
-  const lineCell = (r: Req) => <td className="wrap pl-8"><div className="one-req"><span className="text-small text-muted-foreground">{when(r)}</span>
+  const lineCell = (r: Req) => <td className="wrap pl-8"><div className="flex flex-wrap items-baseline gap-x-2 gap-y-1"><span className="text-small text-muted-foreground">{when(r)}</span>
     {mine(r) ? <span className="grow"><EditCell col="req-title" label={t('摘要')} text={r.title} {...fixPosted(r, 'title')} /></span> : <a className={r.status === 'released' ? 'grow line-through' : 'grow'} href={`#/req/${r.id}`}>{r.title}</a>}
     {r.school_name && <span className="text-small text-muted-foreground">{r.school_name}</span>}{r.status !== 'posted' && <Status className="whitespace-nowrap" tone={toneOf(r.status === 'released' ? '' : REQ[r.status][1])}>{r.status === 'released' ? t('已冲销') : REQ[r.status][0]}</Status>}
     <Button size="sm" href={`#/req/${r.id}`} aria-label={t('看单据：{0}', { 0: r.title })}>{r.status === 'posted' || r.status === 'released' ? t('看单据') : t('去单据办')}</Button>{mine(r) && <Button size="sm" kind="danger" onClick={() => voidAct(r)}>{t('冲销')}</Button>}</div></td>;
