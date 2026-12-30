@@ -125,6 +125,9 @@ await call(D, 'select outbox_resend($1)', [ob.id]);
 assert.equal((await one('select status from feishu_outbox where id = $1', [ob.id])).status, 'queued'); n++;
 await call(D, 'select set_group_chat($1,$2)', ['notice', 'oc_demonoticegrp']);
 assert.equal((await call(null, 'select notice_chat from group_chat_config()'))[0].notice_chat, 'oc_demonoticegrp'); n++;
+await call(D, 'select set_group_chat($1,$2)', ['notice', '']);                                         // 0796：可以不选
+assert.equal((await call(null, 'select notice_chat from group_chat_config()'))[0].notice_chat, null); n++;
+await call(D, 'select set_group_chat($1,$2)', ['notice', 'oc_demonoticegrp']);
 await raises(/中心负责人/, A, 'select set_group_chat($1,$2)', ['assist', 'oc_demonoticegrp']);
 // 正则退出了全员群：标为已离开、不再列出，通知中心负责人
 await fresh();
