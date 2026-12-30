@@ -32,7 +32,7 @@ export function Segmented<V extends string>({ value, onChange, options, label, c
         const on = v === value;
         return (
           <button key={v} ref={(el) => { refs.current[k] = el; }} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1} onClick={() => onChange(v)}
-            className={cn('flex-1 rounded-md px-3 text-sub whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50', mobile && 'min-w-0 truncate px-1',
+            className={cn('flex-1 rounded-md px-3 text-sub whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50', mobile && 'min-w-0 flex-auto truncate px-1',
               on ? 'bg-[var(--ctl)] font-medium shadow-[var(--ctl-sh)]' : 'text-muted-foreground hover:text-foreground')}>{l}</button>
         );
       })}
