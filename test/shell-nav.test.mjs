@@ -135,7 +135,7 @@ assert.ok(tab.includes('<FormSheet') && tab.includes('<CheckCircle'), '自选标
   assert.ok(shell.includes('<main data-shell-title=""'), 'main 打了 data-shell-title'); n++;
   assert.ok(kitSrc.includes("data-page-title={crumb ? undefined : ''}"), 'PageHeader 只把没有 crumb 的标题标成页名'); n++;
   assert.ok(css.includes('main[data-shell-title] [data-page-head] [data-page-title]'), '新页面的页名标题在外壳里隐藏'); n++;
-  assert.ok(/main\[data-shell-title\] \[data-legacy\] \.top:not\(:has\(\.crumb\)\):not\(\.crumb \+ \.top\):not\(\.card \.top\)/.test(css), '旧页面只隐藏页首的页名，不碰对象页和卡片里的标题'); n++;
+  assert.ok(!css.includes('data-legacy'), '旧页面的容器和样式都撤掉了'); n++;
 }
 
 // 反馈：去掉右下角浮动按钮「遇到问题？」，入口是工具栏上的图标按钮（0786，原在头像菜单）；仍记下所在页面（feedbackPage）和页名

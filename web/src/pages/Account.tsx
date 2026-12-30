@@ -9,7 +9,7 @@ import { t, tn } from '../i18n';
 import { yearHref } from '../nav';
 import { LineChange, sourceOptions, type ChangeOpen, type FixedChangeRow } from './LineChange';
 import { PlacePick, type Place } from './AccountPick';
-import './account.css';
+import './tables.css';
 
 // 年度预算第 04 步核算的一张表（0309，中心负责人 2026-12-09 定）：财务岗把每一行预算的核定数放到「项目 · 科目 · 金额」上，不用卡号；
 // 经费卡到第 06 步下达时再挂。放不下的行驳回给课题负责人（reject_line）。

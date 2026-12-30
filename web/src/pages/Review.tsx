@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from 'react';
 import { rpc, useViews, type BudgetAlloc, type BudgetCategory, type BudgetReview, type BudgetRevision, type BudgetShift, type BudgetYear, type LineExec, type Me, type Project, type YearCheck } from '../api';
-import { Legacy } from '@/components/legacy';
 import { budgetYearEnd, can, day, lineQM, lineQNow, money, num, pct, today, type Field } from '../base';
 import { NextIcon } from '../native/icons';
 import { ActHost, Button, Empty, Loading, SectionHead, Stats, Status, Table } from '../native/kit';
@@ -74,7 +73,7 @@ export function Review({ me, start, only }: { me: Me; start: string; embed?: boo
     run: (v) => rpc('submit_period_report', { year, quarter: Number(v.quarter), project: p.id, review: v.review, plan: v.plan }).then(reload) }; };
   const checked = data.checks.filter((k) => k.year === year && k.actual != null), off = checked.filter((k) => num(k.diff) !== 0);
 
-  const change = (topic: Project, line?: LineExec) => <Legacy><LineChange topic={topic} year={year} line={line} cats={data.cats} changes={data.changes} open={data.copen} setAct={setAct} reload={reload} /></Legacy>;
+  const change = (topic: Project, line?: LineExec) => <LineChange topic={topic} year={year} line={line} cats={data.cats} changes={data.changes} open={data.copen} setAct={setAct} reload={reload} />;
 
   return (
     <>

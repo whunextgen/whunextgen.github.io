@@ -1,9 +1,7 @@
 // 课题页右边的几段（12-23 铺开）：预算、支出、研究单元。概况和成员在 TopicPage.tsx。
-// 预算：上限、预算行、调剂、按研究单元分列、兑给研究单元的币改成可排序的表；申请延续、资源计划、劳务、明细填报、复盘还是年度预算页共用的组件（Legacy），手机上由 Stack 把它们的表改成一行一块，不横向拖。
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+// 预算：上限、预算行、调剂、按研究单元分列、兑给研究单元的币改成可排序的表；申请延续、资源计划、劳务、明细填报、复盘是年度预算页共用的组件。
+import { useState, type ReactNode } from 'react';
 import { rpc, useViews, type BudgetAlloc, type BudgetCategory, type BudgetCoinExchange, type BudgetLine, type BudgetShift, type BudgetYear, type CapRequest, type CoinQuarter, type LineAdjust, type LineExec, type Me, type PersonPick, type Project, type ProjectCap, type Req, type ResearchUnit, type TopicUnitExec } from '../../api';
-import { Legacy } from '@/components/legacy';
-import { useIsMobile } from '@/hooks/use-mobile';
 import { t, LOCALE } from '../../i18n';
 import { yearHref } from '../../nav';
 import { STAGE_TEXT, BudgetPage } from '../../pages/Budget';
@@ -20,24 +18,12 @@ import { REQ, day, money, num, pct } from '../../base';
 import { UNIT_STATUS, unitHref } from '../../unitBasics';
 import { unitCommits, unitFacts, unitLast, type UnitProgress } from '../../unitProgress';
 import { useTopicRest } from '../finance/warm';
-import { Button, DataTable, Empty, Group, Loading, MenuButton, Note, PaneHead, ListRow, SectionHead, Stats, Table } from '../kit';
+import { Button, DataTable, Empty, Fold, Group, Loading, MenuButton, Note, PaneHead, ListRow, SectionHead, Stats, Table } from '../kit';
 
-// 旧组件里的宽表：手机上改成一行一块，每格左边写列名、右边写值；电脑上八列以上的改成一行一块、每块四格
-const STACK = `[data-stack]:not(:has(section,details,.card)){display:none}@media (min-width:768px){[data-stack] [data-legacy] th,[data-stack] [data-legacy] td{white-space:normal;padding-left:5px;padding-right:5px;min-width:0}[data-stack] [data-legacy] .scroll table{min-width:0}[data-stack] [data-legacy] td button{white-space:nowrap}
-[data-stack] [data-legacy] table[data-many] thead{display:none}[data-stack] [data-legacy] table[data-many] tr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 12px;padding:10px 0;border-bottom:1px solid var(--zz-sep)}[data-stack] [data-legacy] table[data-many] td{display:block;border:0;padding:0;text-align:left}[data-stack] [data-legacy] table[data-many] td:empty{display:none}[data-stack] [data-legacy] table[data-many] td:not([data-l=""])::before{content:attr(data-l);display:block;color:var(--zz-label-2,#6b6b70);font-size:12px}[data-stack] [data-legacy] table[data-many] td .sub2{display:block;margin-left:0}}
-@media (max-width:767px){[data-stack] [data-legacy] .scroll{overflow:visible}[data-stack] [data-legacy] table,[data-stack] [data-legacy] tbody,[data-stack] [data-legacy] tfoot,[data-stack] [data-legacy] tr{display:block;width:100%;min-width:0}[data-stack] [data-legacy] thead{display:none}
-[data-stack] [data-legacy] tr{padding:6px 0;border-bottom:1px solid var(--zz-sep)}[data-stack] [data-legacy] td,[data-stack] [data-legacy] tfoot th{display:flex;gap:12px;flex-wrap:wrap;column-gap:8px;justify-content:flex-end;align-items:baseline;border:0;padding:3px 0;width:auto;min-width:0;text-align:right;white-space:normal}
-[data-stack] [data-legacy] td:empty{display:none}[data-stack] [data-legacy] td[data-l]:not([data-l=""])::before{content:attr(data-l);flex:none;margin-right:auto;color:var(--zz-label-2,#6b6b70);font-size:12px}[data-stack] [data-legacy] td input,[data-stack] [data-legacy] td select,[data-stack] [data-legacy] td textarea{max-width:62%;min-width:0}}`;
-export function Stack({ children }: { children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null), mobile = useIsMobile();
-  useEffect(() => {
-    const el = ref.current; if (!el) return;
-    const mark = () => el.querySelectorAll('table').forEach((tb) => { const hs = [...tb.querySelectorAll('thead tr:last-child th')].map((h) => (h.textContent ?? '').trim());
-      if (!mobile && hs.length < 8) { tb.removeAttribute('data-many'); return; } if (!mobile) tb.setAttribute('data-many', ''); else tb.removeAttribute('data-many');
-      tb.querySelectorAll('tbody tr, tfoot tr').forEach((tr) => { let i = 0; for (const c of [...tr.children] as HTMLTableCellElement[]) { const l = c.colSpan > 1 ? '' : hs[i] ?? ''; if (c.getAttribute('data-l') !== l) c.setAttribute('data-l', l); i += c.colSpan || 1; } }); });
-    mark(); const o = new MutationObserver(mark); o.observe(el, { childList: true, subtree: true }); return () => o.disconnect();
-  }, [mobile]);
-  return <div ref={ref} data-stack="" className="mt-4! [&_section]:scroll-mt-20"><style>{STACK}</style>{children}</div>;
+// 下达后申报明细收起，点开看
+function Declared({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return <Group><Fold title={t('申报明细（按三个月一期）')} open={open} onToggle={() => setOpen(!open)}><div className="border-t border-sep p-4">{children}</div></Fold></Group>;
 }
 
 interface Data { lines: BudgetLine[]; cats: BudgetCategory[]; allocs: BudgetAlloc[]; adjusts: LineAdjust[]; shifts: BudgetShift[]; ue: TopicUnitExec[]; projects: Project[]; persons: PersonPick[] }
@@ -91,7 +77,7 @@ export function BudgetPane(p: BudgetProps) {
         {director && x.status === 'pending' && <><Button size="sm" onClick={() => setAct(decide(x, false))}>{t('不同意')}</Button><Button size="sm" onClick={() => setAct(decide(x, true))}>{t('同意')}</Button></>}</ListRow>)}</Group>}
     </section>}
 
-    <Stack><Legacy><div><TopicApply me={me} only={{ id: r.id, year }} onChange={reload} /></div></Legacy></Stack>
+    <div className="py-4 empty:hidden"><TopicApply me={me} only={{ id: r.id, year }} onChange={reload} /></div>
 
     <section id="sec-budget" className="scroll-mt-20">
       <SectionHead note={rows.length > 0 && run ? t('核定 {0} · 剩余 {1}', { 0: money(own.budget), 1: money(own.budget - own.used) }) : draft.length > 0 ? t('合计 {0}', { 0: money(own.budget) }) : undefined}>{t('预算行')}</SectionHead>
@@ -114,12 +100,12 @@ export function BudgetPane(p: BudgetProps) {
 
     {y.stage === 'fixed' && r.mine && <TopicChange r={r} year={year} rows={rows} cats={data.cats} setAct={setAct} onDone={reload} />}
 
-    <Stack><Legacy><div>
+    <div className="mt-4 space-y-4 empty:hidden">
       {/* 设备行的资源计划（0313）；劳务行经工资表发放（0315），只有课题负责人和财务岗看得到；明细的填报、修改、提交，下达后收起 */}
       <EquipPlan me={me} topic={r} year={year} stage={y.stage} lines={data.lines} cats={data.cats} units={units} canOwn={canAdjust} setAct={setAct} reload={reload} />
       <LaborPanel me={me} topic={r} year={year} units={units} persons={data.persons} setAct={setAct} reload={reload} />
-      {r.mine && (run ? <details className="card"><summary>{t('申报明细（按三个月一期）')}</summary><BudgetPage me={me} start={String(year)} only={r.id} /></details> : <BudgetPage me={me} start={String(year)} only={r.id} />)}
-    </div></Legacy></Stack>
+      {r.mine && (run ? <Declared><BudgetPage me={me} start={String(year)} only={r.id} /></Declared> : <BudgetPage me={me} start={String(year)} only={r.id} />)}
+    </div>
 
     {!isPublic && (shifts.length > 0 || r.mine) && <section id="sec-shift">
       <SectionHead note={t('全年累计 {0} 以内直接生效，超过的报中心负责人', { 0: pctText(p.ratio) })} actions={p.canShift && <Button onClick={() => setAct(p.shiftAct())}>{t('在预算行之间调剂')}</Button>}>{t('调剂')}</SectionHead>
@@ -144,9 +130,9 @@ function TopicChange({ r, year, rows, cats, setAct, onDone }: { r: Project; year
   const data = all && { changes: all.changes.filter((c) => c.project_id === r.id), open: all.open.filter((o) => o.project_id === r.id) };
   if (!data || (data.open.every((o) => o.year !== year) && !data.changes.some((c) => c.year === year && c.status === 'pending'))) return null;
   const p = { topic: r, year, cats, changes: data.changes, open: data.open, setAct: (a: Act) => setAct(a), reload: () => { reload(); onDone(); } };
-  return <section id="sec-change"><SectionHead actions={<Legacy><LineChange {...p} /></Legacy>}>{t('调整预算')}</SectionHead>
+  return <section id="sec-change"><SectionHead actions={<LineChange {...p} />}>{t('调整预算')}</SectionHead>
     <p className="mb-3 px-1 text-sub text-muted-foreground">{t('核算完成以后要改某一行的核定数，或者多加一行，在这里申请。申请办理期间照常支出，不影响别的课题。')}</p>
-    <Table label={t('调整预算')} align={['l', 'r', 'r', 'r']} head={[t('预算行'), t('核定数'), t('已用'), '']} rows={rows.map((l) => [l.purpose, money(l.fixed), money(l.used), <Legacy key={l.id}><LineChange {...p} line={l} /></Legacy>])} /></section>;
+    <Table label={t('调整预算')} align={['l', 'r', 'r', 'r']} head={[t('预算行'), t('核定数'), t('已用'), '']} rows={rows.map((l) => [l.purpose, money(l.fixed), money(l.used), <LineChange key={l.id} {...p} line={l} />])} /></section>;
 }
 const shiftText = (s: BudgetShift) => `${s.to_project_id ? `${s.project_name} · ` : ''}${s.from_purpose} → ${s.to_project_id ? `${s.to_project_name} · ` : ''}${s.to_purpose}`;
 const shiftState = (s: BudgetShift) => (s.status === 'pending' ? t('待中心负责人审批') : s.status === 'rejected' ? t('未同意') : s.decided_by_name ? t('{decided_by_name} 已同意', { decided_by_name: s.decided_by_name }) : t('已生效'));

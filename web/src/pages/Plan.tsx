@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { saveEdit, saveForm } from '../finedit';
-import { Cell } from '../native/finance/legacyCell';
+import { EditCell as Cell } from '../native/finance/cell';
 import { rpc, useViews, type BudgetCategory, type BudgetModule, type BudgetPlan, type BudgetSource, type BudgetTier, type BudgetYear, type Card, type FundProject, type Me, type Project, type TierPick, type User } from '../api';
 import { END_RULE, can, cardTotal, day, money, num, pct, today, type Field } from '../base';
 import { ActHost, Button, Empty, Loading, SectionHead, Status, TableBox, toneOf } from '../native/kit';
@@ -172,7 +172,7 @@ export function PlanPage({ me, start, part }: { me: Me; start: string; part: 'pl
       ); }
 
   return (
-    <div className="wb obj">
+    <div>
       <ObjHead crumb={t('第 01 步 · 方案')}
         eyebrow={t('年度预算 · {year} 年度 · {0}', { year, 0: published ? t('方案已批准{0}', { 0: plan?.plan_by_name ? t('（{plan_by_name}）', { plan_by_name: plan.plan_by_name }) : '' }) : t('方案编制中') })} title={t('{year} 年度预算', { year })}
         badge={y.stage === 'declare' ? <Status tone={toneOf(published ? 'pri' : 'warn')}>{published ? t('课题申请与评定中') : t('方案编制中')}</Status> : <Status tone="done">{y.stage === 'closed' ? t('已决算') : y.stage === 'issued' ? t('已下达，执行中') : t('评定完成，待下达')}</Status>}

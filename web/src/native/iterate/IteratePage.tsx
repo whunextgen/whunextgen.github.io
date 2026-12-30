@@ -2,7 +2,6 @@
 // 地址：/iterate/u-<研究单元>、/s-<研讨会>、/p-<报告>、/query、/lecture、/a-<讲座>、/attend；/iterate/submit（交阶段稿）和 /iterate/apply/<研讨会>/<场次>（报告申请）照旧。
 // 办的事和参数与原来相同；质疑只列内容，点开看。
 import { useEffect, useState } from 'react';
-import { Legacy } from '@/components/legacy';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { personLabel, rpc, useViews, type Me, type PeoplePick, type PersonPick, type Project, type ProjectMember, type ProjectTag } from '../../api';
 import { can, day, today, type Field } from '../../base';
@@ -242,6 +241,6 @@ export function NativeIterate({ me, route }: { me: Me; route: string }) {
         : todo.map((u) => <ListRow key={u.id} title={u.name} sub={u.code} onClick={() => { setPick(false); setSnapFor({ u }); }} />)}</Group></FormSheet>}
     <ActHost key={act?.title} act={act} onClose={() => setAct(null)} onDone={reload} />
     {snapFor && <SnapshotDialog unit={snapFor.u} cur={snapFor.s} uploaded={uploaded(snapFor.s)} told={toldOf(data.pitches, snapFor.s)} history={data.snaps.filter((x) => x.project_id === snapFor.u.id)} roster={roster(snapFor.u)} me={me} period={per} onClose={() => setSnapFor(null)} onDone={reload} />}
-    {apply && <Legacy><ApplyDialog seminar={apply.seminar} session={apply.session} me={me.id} period={per} onClose={(done) => { go(`#/iterate/s-${apply.seminar}`, true); if (done) reload(); }} /></Legacy>}
+    {apply && <ApplyDialog seminar={apply.seminar} session={apply.session} me={me.id} period={per} onClose={(done) => { go(`#/iterate/s-${apply.seminar}`, true); if (done) reload(); }} />}
   </>;
 }

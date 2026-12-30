@@ -1,3 +1,4 @@
+/* 几张列多的表自己的列宽。外框、字号、换行、手机上的叠法都在 index.css 的 [data-table-box]，这里只写某一张表才有的 */
 /* 第 04 步核算表（Account.tsx，外框是 native/table 的 TableBox）：列宽、窄窗口里课题名的位置 */
 @media (min-width:768px){
   /* 列宽定死：填着填着表不会忽宽忽窄；窄的窗口里课题名并到用途下面 */
@@ -9,7 +10,6 @@
   table.acct thead th:nth-child(5){width:22%}
   table.acct thead th:nth-child(6){width:136px}
   table.acct thead th:nth-child(7){width:128px}
-  table.acct td.r .ml-2{display:block;margin:4px 0 0}
   .acct-tp{display:none}
   table.acct.nt thead th:nth-child(2),table.acct.nt tr[data-line]>td:nth-child(2){width:0;padding:0;font-size:0;overflow:hidden}
   @container (max-width:900px){
@@ -31,10 +31,7 @@ table.acct tr.dirty td:first-child{box-shadow:inset 3px 0 0 var(--bad)}
 @media (min-width:768px){
   .issue-box{container-type:inline-size}
   .issue-tb :is(th,td):first-child{min-width:200px!important;white-space:normal!important}
-  .issue-tb td:first-child .sub2{display:block;margin-left:0}
-  .issue-tb td:nth-child(6) .sub2{display:block;margin-left:0;white-space:normal}
   .issue-tb :is(th,td):nth-child(7){min-width:150px!important}
-  .issue-tb td:last-child .acts{flex-wrap:nowrap;justify-content:flex-end}
   .issue-tb td:last-child button{white-space:nowrap}
   @container (max-width:1040px){
     .issue-tb :is(th,td):nth-child(7){display:none}
@@ -60,10 +57,7 @@ table.acct tr.dirty td:first-child{box-shadow:inset 3px 0 0 var(--bad)}
 }
 /* 人员 × 月份（Staff.tsx）：横着拖时人名一直在 */
 @media (min-width:768px){
-  .staff :is(thead,tbody) th:first-child{position:sticky;left:0;z-index:2;background:var(--paper);min-width:7em!important;box-shadow:1px 0 0 var(--line)}
+  .staff :is(thead,tbody) th:first-child{position:sticky;left:0;z-index:2;background:var(--zz-surface);min-width:7em!important;box-shadow:1px 0 0 var(--zz-sep)}
 }
-/* 课题页里一行叠成四格一排的样子：格子跟着字头靠左 */
-@media (min-width:768px){
-  table[data-many] td [data-fin-cell]{text-align:left!important;width:fit-content!important;min-width:4em;margin-inline:0!important;padding-inline:4px!important}
-  table[data-many] .newline input[data-q]{text-align:left}
-}
+/* 课题页里放不下、变成一行一块时：填写的格子跟着字头靠左 */
+[data-fit=blocks]>table.detail .newline input[data-q]{text-align:left}

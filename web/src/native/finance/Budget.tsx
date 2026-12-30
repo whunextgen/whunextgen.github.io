@@ -2,7 +2,7 @@
 // 外框是原生的：工具栏里选年度，旁边是「设置」（截止日、预算科目与学校科目、导入学校系统文件）、「撤回核算」「年度决算」，主操作随当前这一步变：
 //   01 批准方案 · 03 评定完成 · 04 核算完成（整年一轮，0640；撤回在旁边）· 05 登记已报学校 · 06 登记学校下达 · 07 公布第 N 季价目（12-16 决定 7：价目只在这里公布）
 // 下面是八步条（做完的朱红勾，当前一步朱红圈）和一行「这一步 · 谁办 · 还差」；学校驳回后重新核算的，04 这一行先写「第 N 版核算 · 还差 M 行待重放」（0641）。中心助理只开第 03 步，其余步灰显。
-// 各步的正文仍是原来几页的组件（pages/BudgetYear.tsx 的 body，放在 Legacy 容器里），业务逻辑不动。年度按中心年度、按结束那年命名。
+// 各步的正文仍是原来几页的组件（pages/BudgetYear.tsx 的 body），业务逻辑不动。年度按中心年度、按结束那年命名。
 import { useEffect, useRef, useState } from 'react';
 import { rpc, useViews, type BudgetAccountYear, type CoinQuarter, type Me, type Project, type SchoolApply, type SchoolProject } from '../../api';
 import { BudgetYearPage, STEP_NAMES, type BudgetChromeProps } from '../../pages/BudgetYear';
@@ -14,8 +14,6 @@ import { t } from '../../i18n';
 import { go } from '../../bridge';
 import { useToolbar } from '../../app/Toolbar';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { Legacy } from '@/components/legacy';
-import { StackTables } from '../stack';
 import { warmStep } from './warm';
 import { type DoAct, ActHost, Button, ConfirmDialog, StepStrip, SelectBox } from '../kit';
 
@@ -133,7 +131,7 @@ function Chrome({ me, y, years, step, at, evalOnly, plan, picks, items, pending,
         <span className="text-muted-foreground">{sel ? ` · ${WHO[step]}` : ''}{need ? ` · ${need}` : ''}</span>
       </p>
       {mobile && more.length > 0 && <div className="mb-4 flex flex-wrap gap-2">{more.map((m) => <Button key={m.label} size="sm" onClick={m.onClick} disabled={m.disabled} title={m.why}>{m.label}</Button>)}</div>}
-      <div className="zz-budget"><Legacy className="in-tab"><StackTables>{children}</StackTables></Legacy></div>
+      <div data-year-body="">{children}</div>
       <ActHost act={act} onClose={() => setAct(null)} onDone={reload} />
       <ConfirmDialog open={closing} title={t('结束 {year} 年度的预算？', { year })} action={t('办理年度决算')} error={err}
         body={t('决算后本年度未用的预算不结转，不可撤回。年度结束、支出申请都审批完毕后才能办理。')}

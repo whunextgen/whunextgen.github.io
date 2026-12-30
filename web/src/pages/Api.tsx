@@ -4,7 +4,6 @@ import { rpc, secretSet, useViews,
 import { can, day, num } from '../base';
 import { type Act, ActHost, Acts, Button, Empty, Foot, Loading, Note, Stats, Status } from '../native/kit';
 import { Pane, PlainTable, When } from '../native/pane';
-import { Legacy } from '../components/legacy';
 import { t, LOCALE } from '../i18n';
 import { SecretDialog } from './Resource';
 import { unitHref } from '../unitBasics';
@@ -161,7 +160,7 @@ export function ApiPage({ me }: { me: Me }) {
 
       <LlmUsageCard me={me} apis={apis} />
 
-      {view && <Legacy><SecretDialog kind="unit" id={view.project_id} title={t('密钥：{name}', { name: view.project_name })} onClose={() => { setView(null); reload(); }} /></Legacy>}
+      {view && <SecretDialog kind="unit" id={view.project_id} title={t('密钥：{name}', { name: view.project_name })} onClose={() => { setView(null); reload(); }} />}
       <ActHost act={act} onClose={() => setAct(null)} onDone={reload} />
     </>
   );

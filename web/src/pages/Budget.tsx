@@ -1,9 +1,9 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { saveEdit, saveForm } from '../finedit';
-import { Cell } from '../native/finance/legacyCell';
+import { EditCell as Cell } from '../native/finance/cell';
 import { NewLineRow } from './BudgetLineRow';
 import { useSteady } from './steady';
-import './account.css';
+import './tables.css';
 import { rpc, useViews, type BudgetCategory, type BudgetLine, type BudgetModule, type BudgetPlan, type BudgetSource, type BudgetStage, type BudgetTier, type BudgetYear, type Card, type Me, type ModuleTopic, type Project, type ProjectBudget, type ResourcePick, type TierPick } from '../api';
 import { can, budgetYearStart, day, lineQN, money, num, today, type Field } from '../base';
 import { ActHost, Button, Empty, Loading, Note, SectionHead, Stats, Status, TableBox, toneOf } from '../native/kit';

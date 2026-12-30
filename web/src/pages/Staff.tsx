@@ -6,7 +6,7 @@ import { EditCell } from '../native/finance/cell';
 import { useFinBar } from '../native/finance/kit';
 import { type Act, ActHost, Acts, Button, Empty, Fold, Foot, Group, ListRow, Loading, Note, Status, TableBox, Tag, toneOf } from '../native/kit';
 import { Pane, PlainTable } from '../native/pane';
-import './account.css';
+import './tables.css';
 import { rpc, useViews, type CardPick, type Me, type PayType, type Person, type Sheet, type Staff, type Subject } from '../api';
 import { can, day, money, num, today, type Field } from '../base';
 import { t, tn } from '../i18n';
@@ -161,7 +161,7 @@ export function StaffPage({ me }: { me: Me }) {
           : mobile ? <Group>{list.map((r) => { const k = `${r.person}|${r.type}`, c = r.cells.get(now); return <Fold key={k} title={maps.person.get(r.person) ?? '—'} sub={maps.type.get(r.type)?.name ?? '—'} value={c ? money(c.amount) : '—'} open={who1 === k} onToggle={() => setWho1(who1 === k ? '' : k)}>
               <dl className="border-t border-sep">{months.map((m) => <div key={m} className={cn('flex min-h-11 items-center gap-4 border-b border-sep px-4 py-2 text-sub last:border-b-0', r.cells.get(m)?.gap && 'bg-bad/10')}><dt className="w-20 shrink-0 text-muted-foreground tabular-nums">{m}</dt><dd className="min-w-0 flex-1 text-right">{cellOf(r, m)}</dd></div>)}</dl></Fold>; })}</Group>
             : <div ref={(el) => { if (!el || seen0.current) return; seen0.current = true; setTimeout(() => { const box = el.querySelector<HTMLElement>('[data-table-box]'), c = el.querySelector<HTMLElement>(`thead th[data-m="${now}"]`), a = el.querySelector<HTMLElement>('thead th'); if (box && c && a) box.scrollLeft = Math.max(0, c.offsetLeft - a.offsetWidth - 120); }, 0); }}>
-              <TableBox tight label={t('人员 × 月份')} table="staff">
+              <TableBox tight scroll label={t('人员 × 月份')} table="staff">
                 <thead><tr><th scope="col" className="sticky left-0 z-[1] bg-card">{t('人员')}</th>{months.map((m) => <th key={m} scope="col" className="r" data-m={m}>{m.slice(2)}</th>)}</tr></thead>
                 <tbody>{list.map((r) => <tr key={`${r.person}|${r.type}`}><th scope="row" className="sticky left-0 z-[1] bg-card">{maps.person.get(r.person) ?? '—'}<Sub>{maps.type.get(r.type)?.name ?? '—'}</Sub></th>
                   {months.map((m) => <td key={m} className={cn('r', r.cells.get(m)?.gap && 'gap bg-bad/10')} data-m={m}>{cellOf(r, m)}</td>)}</tr>)}</tbody>

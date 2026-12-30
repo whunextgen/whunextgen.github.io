@@ -15,7 +15,7 @@ import { TopicChange, sourceOptions, type ChangeOpen, type FixedChangeRow } from
 import { Review, ShiftReqTable } from './Review';
 import { SchoolApplyTable } from './SchoolIssue';
 import { Desk } from './Desk';
-import './account.css';
+import './tables.css';
 import { PrimaryInToolbar } from './budgetChrome';
 import { TopicApply } from './Apply';
 

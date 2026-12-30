@@ -21,11 +21,10 @@ import { NasPath } from '../../nasPath';
 import { ProjectStaffActs } from '../../pages/Projects';
 import { go as navigate } from '../../bridge';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { Legacy } from '@/components/legacy';
 import { Dash, Hint } from '../research/ResearchPage';
 import { TopicBadgesSlot } from '../slots';
 import { FundSummary, MilestoneTimeline } from './parts';
-import { BudgetPane, SpendPane, Stack, UnitsPane } from './panes';
+import { BudgetPane, SpendPane, UnitsPane } from './panes';
 import { ActHost, Button, DataTable, Empty, Facts, Foot, Group, Loading, Page, PageHeader, PaneHead, ListRow, SectionHead, Tag } from '../kit';
 import { type DirItem, DirPage } from '../dir';
 
@@ -172,7 +171,7 @@ export function NativeTopic({ me, id: idArg, tab: tabArg, start }: { me: Me; id:
       <ProjectAllocs r={r} rows={allocs} setAct={setAct} />
       <ResReqList rows={resReqs} sub={tn('本{un}{0}的申领记录', { un, 0: kids.length ? t('连同研究单元') : '' })} />
     </div>
-    <Legacy><TopicHours topic={r} /></Legacy>
+    <TopicHours topic={r} />
   </div>;
 
   const sorted = [...runits].sort((a, b) => order[a.unit_status] - order[b.unit_status] || a.code.localeCompare(b.code));
@@ -189,7 +188,7 @@ export function NativeTopic({ me, id: idArg, tab: tabArg, start }: { me: Me; id:
       deps={[tabArg, r.id, r.active, proposed, inside]}>
       {(k) => k === 'budget' ? <BudgetPane {...{ me, r, y, years, run, staff, director, isPublic, data, kids, cap, capreqs, rows, draft, own, shifts, shiftNet, canShift, shiftAct, ratio, coinCats, cq, cqLeft, canX, xAct, myX, setAct, reload }} goYear={(n) => navigate(topicHref(r.id, 'budget', n))} />
         : k === 'spend' ? <SpendPane reqs={mineReqs} projects={data.projects} /> : k === 'units' ? <UnitsPane rows={sorted} prog={progMap} stageOf={stageOf} />
-        : k === 'people' ? <><PaneHead title={t('成员')} />{mobile ? <Stack>{peopleTab}</Stack> : peopleTab}</> : <div id="sec-overview"><PaneHead title={t('概况')} actions={acts} />{fund}{rest}</div>}
+        : k === 'people' ? <><PaneHead title={t('成员')} />{peopleTab}</> : <div id="sec-overview"><PaneHead title={t('概况')} actions={acts} />{fund}{rest}</div>}
     </DirPage>
     <ActHost act={act} onClose={() => setAct(null)} onDone={reload} />
   </>;

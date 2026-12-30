@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react';
 import { useRoute } from '@/app/Shell';
 import { useToolbar } from '@/app/Toolbar';
-import { Legacy } from '@/components/legacy';
 import { rpc, useViews, type Me } from '../../api';
 import { ApplyDialog } from '../../apply';
 import { go } from '../../bridge';
@@ -57,7 +56,7 @@ export function NativeMeeting({ me, id }: { me: Me; id: string }) {
   const join = m.meet_url && <a className="text-brand underline underline-offset-2" href={m.meet_url} target="_blank" rel="noreferrer">{t('进入')}</a>;
   const tools = (m.meet_url || links || old) && <>{m.meet_url && <Button href={m.meet_url}>{t('进入视频会议')}</Button>}{links}{old}</>;
   const dialogs = <><ActHost act={act} onClose={() => setAct(null)} onDone={() => { notify.ok(t('已办：{0}', { 0: act!.title })); refresh(); }} />
-    {apply && s?.seminar && <Legacy><ApplyDialog seminar={s.seminar} session={id} me={me.id} period={periodOf(today())} onClose={(ok) => { setApply(false); if (ok) { notify.ok(t('已提交报告')); refresh(); } }} /></Legacy>}</>;
+    {apply && s?.seminar && <ApplyDialog seminar={s.seminar} session={id} me={me.id} period={periodOf(today())} onClose={(ok) => { setApply(false); if (ok) { notify.ok(t('已提交报告')); refresh(); } }} />}</>;
 
   // ---------- 彩排、会中 ----------
   if (rehearse && !m.can_run) return <Page wide><Empty>{t('只有主持人可以彩排。')}</Empty></Page>;

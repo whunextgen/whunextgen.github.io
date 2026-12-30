@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { saveEdit } from '../finedit';
-import { Cell } from '../native/finance/legacyCell';
+import { EditCell as Cell } from '../native/finance/cell';
 import { rpc, useViews, type BudgetYear, type CapRequest, type Me, type Project, type ProjectCap } from '../api';
 import { can, day, money, num, pct, type Field } from '../base';
 import { ActHost, Button, Empty, Loading, SectionHead, Stats, Status, TableBox, toneOf } from '../native/kit';
