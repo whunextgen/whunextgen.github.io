@@ -107,10 +107,10 @@ const tabs = (k, item) => nav.itemTabs(item, ME[k], IN[k]).map(([, l]) => l);
 assert.deepEqual(Object.keys(nav.ITEMS), ['requests', 'resource', 'funds', 'staff', 'tasks', 'admin', 'feedback']); n++;
 assert.deepEqual(Object.values(nav.ITEMS), ['单据', '资源', '项目', '工资', '任务', '设置', '反馈']); n++;
 const ALL = {
-  requests: ['申请', '备用金', '入账', '咨询'], resource: ['申领', '集群', 'API', '调配', '盘点'], funds: ['项目', '经费卡', '校准', '结清'],
+  requests: ['申请', '入账', '咨询'], resource: ['申领', '集群', 'API', '调配', '盘点'], funds: ['项目', '经费卡', '校准', '结清'],
   staff: ['工资表', '人员经费'], tasks: ['任务', '群通知记录', '轮转', '主线', '面谈'], admin: ['权限', '采购与报销要求', '历史数据', '投票结果', '规则参数', '招聘', '人员', '审计'], feedback: ['反馈', '轮转', '版本'],
 };
-for (const [item, labels] of Object.entries(ALL)) { assert.deepEqual(tabs('中心负责人', item), labels, `中心负责人看得到「${nav.ITEMS[item]}」的全部栏`); n++; }
+for (const [item, labels] of Object.entries(ALL)) { assert.deepEqual(tabs('中心负责人', item), labels.filter((x) => x !== '备用金'), `中心负责人看得到「${nav.ITEMS[item]}」的全部栏`); n++; }
 for (const [route, want] of [['/requests', ['requests', '', '']], ['/requests/new', ['requests', '', 'new']], ['/requests/pending', ['requests', '', 'pending']], ['/requests/petty', ['requests', 'petty', '']], ['/requests/ask', ['requests', 'ask', '']],
   ['/resource/cluster', ['resource', 'cluster', '']], ['/funds/cards', ['funds', 'cards', '']], ['/requests/school/procure', ['requests', 'school', 'procure']], ['/staff/salary', ['staff', 'salary', '']],
   ['/tasks/notice', ['tasks', 'notice', '']], ['/tasks/abc', ['tasks', '', 'abc']], ['/admin/polls', ['admin', 'polls', '']], ['/feedback/routes', ['feedback', 'routes', '']], ['/admin/rules?x=1', ['admin', 'rules', '']]]) {
@@ -137,7 +137,7 @@ for (const [k, want] of Object.entries(EXPECT)) for (const [g, labels] of Object
 }
 const TABS = {
   成员:     { requests: ['咨询'], resource: [], funds: [], staff: [], tasks: ['任务', '主线', '面谈'], admin: ['历史数据', '投票结果', '规则参数'], feedback: ['反馈', '轮转', '版本'] },
-  课题负责人: { requests: ['申请', '备用金', '咨询'], resource: ['申领'], funds: [], staff: [], tasks: ['任务', '主线', '面谈'], admin: ['历史数据', '投票结果', '规则参数'], feedback: ['反馈', '轮转', '版本'] },
+  课题负责人: { requests: ['申请', '咨询'], resource: ['申领'], funds: [], staff: [], tasks: ['任务', '主线', '面谈'], admin: ['历史数据', '投票结果', '规则参数'], feedback: ['反馈', '轮转', '版本'] },
   财务岗:   { ...ALL, tasks: ['任务', '轮转', '主线', '面谈'] }, 中心负责人: ALL,
   助理:     { requests: ['咨询'], resource: [], funds: [], staff: [], tasks: ['任务', '主线', '面谈'], admin: ['历史数据', '投票结果', '规则参数'], feedback: ['反馈', '轮转', '版本'] },
   资源管理员: { requests: ['咨询'], resource: ['集群', 'API', '调配', '盘点'], funds: [], staff: [], tasks: ['任务', '主线', '面谈'], admin: ['历史数据', '投票结果', '规则参数'], feedback: ['反馈', '轮转', '版本'] },
@@ -153,7 +153,7 @@ for (const [k, want] of Object.entries(TABS)) for (const [item, labels] of Objec
 for (const k of Object.keys(ME)) {
   const s = nav.navSees(ME[k], IN[k]);
   assert.equal(tabs(k, 'resource').includes('集群'), s.seesRes, `${k}：集群一栏跟 read.resource`); n++;
-  assert.equal(tabs(k, 'requests').includes('备用金'), s.canUse, `${k}：备用金一栏跟能用经费`); n++;
+  assert.equal(tabs(k, 'requests').includes('备用金'), false, `${k}：备用金已取消，不列`); n++;
   assert.equal(tabs(k, 'funds').length > 0, s.seesCards, `${k}：项目各栏跟看得到经费卡`); n++;
   assert.equal(tabs(k, 'staff').includes('工资表'), s.salaryRead, `${k}：工资表一栏跟 salary.read`); n++;
   assert.equal(tabs(k, 'requests').includes('入账'), s.seesStaff, `${k}：入账一栏跟 read.finance`); n++;
@@ -262,6 +262,7 @@ for (const k of Object.keys(ME)) {
   for (const to of new Set(before)) {
     // 资源汇总撤掉（改版第三块，12-16），跳到库页；不在课题里、也不管资源的人本来就没有库
     if (to === '/s-res' && !reach.has('/resource')) continue;
+    if (to === '/petty') continue;   // 备用金取消（12-31），栏不再列，旧地址照旧能打开
     const target = movedRoute(to) ?? nav.wageRoute(to, ME[k]) ?? nav.sideRoute(to, ME[k], IN[k]) ?? to;
     // 人员（12-23）：旧页跳到名单、招聘；看不到名单的人由名单页转到本人的一页（test/hr-merge.test.mjs 核对栏的可见性）
     const h = nav.peopleRoute(target);
@@ -283,7 +284,7 @@ for (const f of [...walk('web/src'), 'worker/src/index.ts']) {
   assert.ok(!OLD_LINK.test(code(f)), `${f} 还有指向旧地址的链接：${code(f).match(OLD_LINK)?.[0]}`); n++;
 }
 assert.ok(!/\['\/(petty|ask|cluster|api|pool|stock|cards|ledger|settle|procure|group-notice|rules|history|routes|palette|naming)'/.test(guide), '使用指南的入口不再指向旧地址'); n++;
-for (const [to] of [['/requests/petty'], ['/resource/api'], ['/resource/cluster'], ['/resource/stock'], ['/tasks/notice']]) { assert.ok(guide.includes(`['${to}', t(`), `使用指南的入口 ${to}`); n++; }
+for (const [to] of [['/resource/api'], ['/resource/cluster'], ['/resource/stock'], ['/tasks/notice']]) { assert.ok(guide.includes(`['${to}', t(`), `使用指南的入口 ${to}`); n++; }
 assert.ok(movedRoute('/group-notice') === '/tasks/notice', '旧的群通知记录地址跳到任务「群通知记录」一栏'); n++;
 const worker = readFileSync('worker/src/index.ts', 'utf8');
 const rules = worker.slice(worker.indexOf('const NOTICE_RULES'), worker.indexOf('const NOTICE_FIELDS'));

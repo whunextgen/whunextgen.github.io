@@ -1,14 +1,13 @@
-// 单据 › 备用金：电脑上是可排序的表，一笔一行；点一行进这一笔的页。地址 /requests/petty、/requests/petty/<备用金>（旧地址 /petty/<备用金> 是同一页）。
-// 批准、核销在行里就地办（inplace.tsx），也可以选几笔一起批准。视图、rpc（save_petty_cash、decide_petty_cash、settle_petty_cash）与文字同 pages/Petty.tsx
+// 单据 › 备用金（12-31 起取消，不再受理；以前的记录还能打开、核销）：电脑上是可排序的表，一笔一行；点一行进这一笔的页。地址 /requests/petty、/requests/petty/<备用金>（旧地址 /petty/<备用金> 是同一页）。
+// 驳回、核销在行里就地办（inplace.tsx）。视图、rpc（decide_petty_cash、settle_petty_cash）与文字同 pages/Petty.tsx
 import { useState } from 'react';
-import { rpc, useViews, type LinePick, type Me, type PettyCash, type Project, type ProjectTag, type Req } from '../../api';
+import { useViews, type Me, type PettyCash, type Req } from '../../api';
 import { day, money, num, today } from '../../base';
 import { t, tn } from '../../i18n';
 import { topicHref } from '../../nav';
 import { go } from '../../bridge';
 import { useIsMobile } from '@/hooks/use-mobile';
 
-import { BatchLine, eachOf, type BatchDone } from '../finance/cell';
 import { DoSheet, RowAct } from './inplace';
 import { decide, pettyDo } from './pettyActs';
 import { type DoAct, ActHost, Acts, Button, DataTable, Empty, Facts, Loading, notify, PAGE, SelectBox, ListRow, Segmented, Status, TableBar, Timeline, type Tone, Page } from '../kit';
@@ -20,34 +19,22 @@ const days = (from: string) => Math.max(0, Math.floor((Date.parse(today()) - Dat
 
 export function NativePetty({ me, only, query = '' }: { me: Me; only?: string; query?: string }) {
   const mobile = useIsMobile(), all = new URLSearchParams(query).get('f') === 'all';
-  const { data, error, reload } = useViews<{ rows: PettyCash[]; reqs: Req[]; lines: LinePick[]; projects: Project[]; tags: ProjectTag[] }>({ rows: ['petty_cash'], reqs: ['request'], lines: ['line_pick'], projects: ['project'], tags: ['project_tag'] });
-  const [act, setAct] = useState<DoAct | null>(null), [kw, setKw] = useKeep('petty.kw', ''), [st, setSt] = useKeep('petty.st', ''), [on, setOn] = useState<Set<string>>(new Set()), [said, setSaid] = useState<BatchDone | null>(null);
+  const { data, error, reload } = useViews<{ rows: PettyCash[]; reqs: Req[] }>({ rows: ['petty_cash'], reqs: ['request'] });
+  const [act, setAct] = useState<DoAct | null>(null), [kw, setKw] = useKeep('petty.kw', ''), [st, setSt] = useKeep('petty.st', '');
   const rows = data?.rows ?? [], r = only ? rows.find((x) => x.id === only) : undefined;
   const open = rows.filter((x) => x.status === 'pending' || x.status === 'approved'), out = rows.filter((x) => x.status === 'approved');
   const year = today().slice(0, 4);
   const settled = rows.filter((x) => x.status === 'settled' && day(x.settled_on).startsWith(year));
   const sum = (list: PettyCash[], k: 'amount' | 'spent' = 'amount') => list.reduce((s, r) => s + num(r[k]), 0);
-  const lines = data?.lines ?? [], reqs = data?.reqs ?? [];
-  const lineTopics = new Set(lines.map((l) => l.project_id));
-  const myUnits = (data?.projects ?? []).filter((p) => p.layer === 'paper' && p.active && (p.member || p.mine) && !!p.parent_id && lineTopics.has(p.parent_id) && !data!.tags.some((tv) => tv.id === p.id && tv.proposed))
-    .map((p): [string, string] => [p.id, t('{code} {name}（课题：{0}）', { code: p.code, name: p.name, 0: p.parent_name ?? '—' })]);
-  const saveAct = (r?: PettyCash): DoAct => ({
-    label: r ? t('保存') : t('提交申请'), title: r ? t('修改备用金申请') : t('申请备用金'),
-    hint: t('备用金用于来不及办理支出申请的小额周转，同样从年度预算列支：选择一行预算，金额不得超过该预算行剩余额度；领用期间占用该预算行。由中心负责人审批，领用后凭票据由财务岗核销，未使用部分退回并释放预算。'),
-    fields: [{ name: 'line_id', label: t('支出预算行'), value: r?.budget_line_id,
-      options: lines.map((l): [string, string] => [l.id, `${l.project_code} ${l.project_name} · ${l.category_name} · ${l.purpose}`]) },
-      ...(myUnits.length > 0 ? [{ name: 'unit_id', label: t('在用的研究单元（选填；须与所选预算行属同一课题；不选即课题自身的开销）'), required: false, options: myUnits }] : []),
-      { name: 'amount', label: t('金额（元）'), type: 'number', value: r ? String(num(r.amount)) : '' }, { name: 'purpose', label: t('用途'), value: r?.purpose }],
-    run: (v) => rpc('save_petty_cash', { id: r?.id ?? null, amount: v.amount, purpose: v.purpose, line_id: v.line_id, unit_id: v.unit_id || null }),
-  });
+  const reqs = data?.reqs ?? [];
   // 一笔能办的：第一个是主操作，放工具栏末端
   const actsOf = (x: PettyCash): DoAct[] => [
     ...((d) => (d ? [d.main, ...d.turns] : []))(pettyDo(me, x, reqs)),
-    ...(x.status === 'pending' && x.requested_by === me.id ? [{ ...saveAct(x), label: t('修改') }, decide(x, 'withdraw')] : []),
+    ...(x.status === 'pending' && x.requested_by === me.id ? [decide(x, 'withdraw')] : []),
   ];
   const acts = r ? actsOf(r) : [], main = acts.find((a) => !a.danger && a.label !== t('修改'));
   const status = !data ? undefined : r ? PETTY[r.status] : t('在途 {0} 笔 · 已领用 {1}', { 0: open.length, 1: money(sum(out)) });
-  useFinBar({ status, primary: only ? main && <Button main onClick={() => setAct(main)}>{main.label}</Button> : <Button main onClick={() => setAct(saveAct())}>{t('申请备用金')}</Button> }, [status, only, r?.status, main?.label, !!data]);
+  useFinBar({ status, primary: only ? main && <Button main onClick={() => setAct(main)}>{main.label}</Button> : undefined }, [status, only, r?.status, main?.label, !!data]);
   if (!data) return <Loading error={error} />;
   const host = act && act.label === t('核销') ? <DoSheet act={act} onClose={() => setAct(null)} onDone={() => { notify.ok(t('已办：{0}', { 0: act.title })); reload(); }} /> : <ActHost act={act} onClose={() => setAct(null)} onDone={reload} />;
 
@@ -79,18 +66,14 @@ export function NativePetty({ me, only, query = '' }: { me: Me; only?: string; q
   const pool = all ? rows : open, q = kw.trim().toLowerCase();
   const shown = pool.filter((x) => (!st || PETTY[x.status] === st) && (!q || [x.purpose, x.requester_name, x.project_code, x.line_purpose].join(' ').toLowerCase().includes(q)));
   const rowAct = (x: PettyCash) => { const d = pettyDo(me, x, reqs); return d && <RowAct name={x.purpose} act={d.main} turns={d.turns} reload={reload} />; };
-  // 批准没有必填的内容，可以选几笔一起办；核销每笔的金额和单据不同，在各自那一行办
-  const able = new Set(shown.filter((x) => pettyDo(me, x, reqs)?.main.label === t('批准')).map((x) => x.id)), chosen = shown.filter((x) => on.has(x.id) && able.has(x.id)), doing = shown.some((x) => pettyDo(me, x, reqs));
-  const approve = (): DoAct => ({ label: t('批准'), title: t('批准这 {0} 笔备用金？', { 0: chosen.length }), fields: [], hint: t('合计 {0}：{1}。逐笔办理，规则与单笔办理相同。', { 0: money(sum(chosen)), 1: chosen.map((x) => `${x.requester_name} ${x.purpose}`).join(t('、')) }),
-    run: async () => { setSaid(await eachOf(chosen, (x) => x.purpose, (x) => decide(x, 'approve').run({}))); setOn(new Set()); } });
+  const doing = shown.some((x) => pettyDo(me, x, reqs));
   return (
     <Page wide inner>
-      <TableBar picked={chosen.length} onClear={() => setOn(new Set())} batch={<Button onClick={() => { setSaid(null); setAct(approve()); }}>{t('批准')}</Button>} seg={<Segmented value={all ? 'all' : 'open'} onChange={(k) => { setSt(''); go(`#/requests/petty${k === 'all' ? '?f=all' : ''}`, true); }} options={[['open', t('在途 {0}', { 0: open.length })], ['all', t('全部 {0}', { 0: rows.length })]]} label={t('备用金的范围')} className="max-md:w-full md:min-w-56" />} search={pool.length ? { value: kw, onChange: setKw, label: t('搜用途、申请人、课题') } : undefined}>
+      <TableBar seg={<Segmented value={all ? 'all' : 'open'} onChange={(k) => { setSt(''); go(`#/requests/petty${k === 'all' ? '?f=all' : ''}`, true); }} options={[['open', t('在途 {0}', { 0: open.length })], ['all', t('全部 {0}', { 0: rows.length })]]} label={t('备用金的范围')} className="max-md:w-full md:min-w-56" />} search={pool.length ? { value: kw, onChange: setKw, label: t('搜用途、申请人、课题') } : undefined}>
         {pool.length > 0 && <SelectBox fill label={t('按状态筛选')} value={st} onChange={setSt} blank={t('全部状态')} options={[...new Set(pool.map((x) => PETTY[x.status]))]} />}
       </TableBar>
-      {said && <BatchLine r={said} onClose={() => setSaid(null)} />}
-      {shown.length === 0 && pool.length > 0 ? <Empty action={<Button onClick={() => { setKw(''); setSt(''); }}>{t('清除筛选')}</Button>}>{t('没有符合条件的备用金。')}</Empty> : shown.length === 0 ? <Empty action={<Button onClick={() => setAct(saveAct())}>{t('申请备用金')}</Button>}>{all ? t('暂无备用金申请。') : t('暂无在途备用金。')}</Empty> : <>
-        <DataTable page={PAGE} label={t('备用金')} rows={shown} id={(x) => x.id} href={(x) => `#/requests/petty/${x.id}`} initial={['date', 'desc']} pick={able.size > 1 ? { on, set: setOn, can: (k) => able.has(k), name: (k) => shown.find((x) => x.id === k)?.purpose ?? '' } : undefined} cols={[
+      {shown.length === 0 && pool.length > 0 ? <Empty action={<Button onClick={() => { setKw(''); setSt(''); }}>{t('清除筛选')}</Button>}>{t('没有符合条件的备用金。')}</Empty> : shown.length === 0 ? <Empty>{all ? t('暂无备用金申请。') : t('暂无在途备用金。')}</Empty> : <>
+        <DataTable page={PAGE} label={t('备用金')} rows={shown} id={(x) => x.id} href={(x) => `#/requests/petty/${x.id}`} initial={['date', 'desc']} cols={[
           { key: 'purpose', label: t('用途'), main: true, cell: (x) => x.purpose, sort: (x) => x.purpose }, { key: 'who', label: t('申请人'), cell: (x) => x.requester_name, sort: (x) => x.requester_name },
           { key: 'line', label: t('预算行'), wrap: true, wide: true, cell: (x) => [x.project_code, x.line_purpose].filter(Boolean).join(' · '), sort: (x) => x.project_code },
           { key: 'amount', label: t('领用'), right: true, cell: (x) => <span className="text-foreground">{money(x.amount)}</span>, sort: (x) => num(x.amount) },

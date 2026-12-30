@@ -175,7 +175,7 @@ export const ITEMS = { requests: t('单据'), resource: t('资源'), funds: t('�
 export type Item = keyof typeof ITEMS;
 type S = ReturnType<typeof navSees>;
 const ITEM_TABS: Record<Item, [key: string, label: string, old: string, sees: (s: S) => boolean][]> = {
-  requests: [['', t('申请'), 'requests', (s) => s.canUse], ['petty', t('备用金'), 'petty', (s) => s.canUse], ['school', t('入账'), 'school', (s) => s.seesStaff], ['ask', t('咨询'), 'ask', () => true]],
+  requests: [['', t('申请'), 'requests', (s) => s.canUse], ['petty', t('备用金'), 'petty', () => false], ['school', t('入账'), 'school', (s) => s.seesStaff], ['ask', t('咨询'), 'ask', () => true]],
   resource: [['', t('申领'), 'resource', (s) => s.canUse], ['cluster', t('集群'), 'cluster', (s) => s.seesRes], ['api', t('API'), 'api', (s) => s.seesRes], ['pool', t('调配'), 'pool', (s) => s.seesRes], ['stock', t('盘点'), 'stock', (s) => s.seesRes]],
   funds: [['', t('项目'), 'funds', (s) => s.seesCards], ['cards', t('经费卡'), 'cards', (s) => s.seesCards], ['ledger', t('校准'), 'ledger', (s) => s.seesCards], ['settle', t('结清'), 'settle', (s) => s.seesCards]],
   // 工资表在前（侧栏「工资」进 /staff/salary），人员经费在后；地址不变

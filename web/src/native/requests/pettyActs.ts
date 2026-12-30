@@ -23,5 +23,5 @@ export function settle(r: PettyCash, reqs: Req[]): DoAct {
     run: (v) => rpc('settle_petty_cash', { id: r.id, spent: v.spent, settled_on: v.settled_on, note: v.note, request_id: num(v.spent) > 0 ? v.request_id || null : null }),
   };
 }
-export const pettyDo = (me: Me, x: PettyCash, reqs: Req[]): { main: DoAct; turns: DoAct[] } | undefined => (x.status === 'pending' && can(me, 'petty.approve') ? { main: decide(x, 'approve'), turns: [decide(x, 'reject')] }
+export const pettyDo = (me: Me, x: PettyCash, reqs: Req[]): { main: DoAct; turns: DoAct[] } | undefined => (x.status === 'pending' && can(me, 'petty.approve') ? { main: decide(x, 'reject'), turns: [] }
   : x.status === 'approved' && can(me, 'petty.settle') ? { main: settle(x, reqs), turns: [] } : undefined);

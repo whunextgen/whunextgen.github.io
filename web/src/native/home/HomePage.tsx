@@ -197,8 +197,7 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
         { label: t('核对无误'), ok: true, title: t('成果核对'), fields: [], run: () => rpc('check_outcome', { id, ok: true, note: null }) }];
       case 'transcript_confirm': { const ev = x.link.match(/#\/live\/([0-9a-f-]{36})/)?.[1];
         return ev ? [{ label: t('核对完毕'), ok: true, title: t('逐字稿核对完毕'), fields: [], run: () => rpc('confirm_transcript', { event: ev }) }] : []; }
-      case 'petty_approve': return [{ label: t('驳回'), title: t('驳回备用金'), hint: x.title, fields: [{ name: 'note', label: t('驳回原因') }], run: (v) => rpc('decide_petty_cash', { id, action: 'reject', note: v.note }) },
-        { label: t('批准'), ok: true, title: t('批准备用金'), fields: [], run: () => rpc('decide_petty_cash', { id, action: 'approve', note: null }) }];
+      case 'petty_approve': return [{ label: t('驳回'), title: t('驳回备用金'), hint: x.title, fields: [{ name: 'note', label: t('驳回原因') }], run: (v) => rpc('decide_petty_cash', { id, action: 'reject', note: v.note }) }];
       case 'petty_settle': { const r = d.petty.find((y) => y.id === id); if (!r) return [];
         return [{ label: t('核销'), ok: true, title: t('核销备用金：{0}，领用 {1}', { 0: r.requester_name, 1: money(r.amount) }),
           hint: t('预算行：{0} {1}。填写凭票据实际支出的金额，未使用部分视为退回。实际支出须对应同一预算行上一笔已批准的支出申请，全额退回的无需选择。', { 0: r.project_code ?? '', 1: r.line_purpose ?? '' }),
