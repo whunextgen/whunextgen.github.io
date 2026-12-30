@@ -29,7 +29,7 @@ declare const __APP_VERSION__: string;
 
 // ---------- 页面放进工具栏的东西 ----------
 // title：页面自己的标题（单元名、稿件名），不给的用导航里的页名；back：手机左上角的返回，到上一层
-export interface Tools { status?: ReactNode; group?: ReactNode; primary?: ReactNode; title?: string; back?: { label: string; href: string } }
+export interface Tools { status?: ReactNode; group?: ReactNode; primary?: ReactNode; title?: string; beside?: ReactNode; back?: { label: string; href: string } }   // beside：紧跟在标题后面的小按钮，如「修改名称」
 // 搜索开没开也放在这里：工具栏的搜索框、手机标签栏末端的搜索钮、⌘K 开的是同一个
 const ToolsCtx = createContext<{ tools: Tools; setTools: (t: Tools) => void; search: boolean; setSearch: (o: boolean) => void } | null>(null);
 export function ToolsProvider({ children }: { children: ReactNode }) {
@@ -87,7 +87,7 @@ export function Toolbar({ me, title: pageTitle, menu, mobile }: { me: Me; title:
               <ChevronLeft aria-hidden className="size-5 shrink-0" /><span className="truncate">{back.label}</span></button>}
             {right}</header>
           <div className="px-4 pb-2">
-            <h1 className="text-large font-bold tracking-tight">{title}</h1>
+            <div className="flex items-start justify-between gap-2"><h1 className="min-w-0 text-large font-bold tracking-tight">{title}</h1>{tools.beside}</div>
             <p className="text-sub text-muted-foreground">{status}</p>
           </div>
         </>
@@ -96,9 +96,12 @@ export function Toolbar({ me, title: pageTitle, menu, mobile }: { me: Me; title:
           <SidebarTrigger className="size-8 text-muted-foreground" aria-label={t('收起或展开侧栏')} />
           {back && <button type="button" data-back="" data-auto-back={own ? undefined : ''} onClick={goUp} className="-ml-1 flex h-8 max-w-48 shrink-0 items-center gap-0.5 rounded-full pr-2.5 pl-1 text-sub text-muted-foreground hover:bg-[var(--zz-fill)] hover:text-foreground" aria-label={t('返回{0}', { 0: back.label })} title="⌘[">
             <ChevronLeft aria-hidden className="size-4 shrink-0" /><span className="truncate">{back.label}</span></button>}
-          <div className="flex min-w-0 flex-1 flex-col justify-center leading-tight">
-            <b className="truncate text-title font-bold">{title}</b>
-            <span className="truncate text-small text-muted-foreground">{status}</span>
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <div className="flex min-w-0 flex-col justify-center leading-tight">
+              <b className="truncate text-title font-bold">{title}</b>
+              <span className="truncate text-small text-muted-foreground">{status}</span>
+            </div>
+            {tools.beside}
           </div>
           {right}
         </header>

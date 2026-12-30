@@ -4,7 +4,7 @@
 // 退组先谈一次 1v1、登记后才有「同意」；预算调整先由财务核对经费来源（「待核对」一栏），通过后才到中心负责人（0715）。
 // 中心负责人看全部；财务看预算调整；其他人看自己提交的。以前的决议和中心负责人特批的记录，人人可读
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
-import { rpc, useViews, type Me } from '../../api';
+import { rpc, useViews, type Me, type UnitApply } from '../../api';
 import { can, day, today } from '../../ui';
 import { go } from '../../bridge';
 import { MotionPage, catLabel, motionNo, motionStatus, type Motion } from '../../motion';
@@ -20,6 +20,7 @@ import { ActHost, PageSegs, Primary, type ListAct } from '../list';
 import { Blank, Btn, Facts, MenuButton, PageScope, PaneHead, SectionHead, SplitView, type Fact, type MenuAct, type PageInfo, type PaneItem, type PaneSection } from '../split';
 import { materialOf } from './material';
 import { fillJoin, joinFields, termFields } from '../people/joinPlan';
+import { FileLinks } from '../../unitFiles';
 import { ArrDecideFacts, arrMoveAct } from '../outcome/ArrPane';
 
 export interface Decision { id: string; seq: number; kind: string; kind_label: string; ref_id: string; ref_year: number | null; title: string; body: string; proposer_name: string | null; mine: boolean;
@@ -66,6 +67,12 @@ export const decideActs = (d: { id: string; title: string; kind?: string; needs_
 const talkAct = (d: Decision): ListAct => ({ title: t('登记 1v1'), submitLabel: t('登记'), hint: t('退组前和本人谈一次。纪要只有你和本人看得到。'),
   fields: [{ name: 'on', label: t('日期'), type: 'date', value: today() }, { name: 'note', label: t('纪要'), type: 'area', required: false }],
   run: (v) => rpc('log_center_talk', { id: d.id, on: v.on, note: v.note || null }) });
+
+// 研究单元申请的附件（0785）
+function UnitDecideFiles({ id }: { id: string }) {
+  const files = useViews<{ u: UnitApply[] }>({ u: ['unit_apply', { id }] }).data?.u[0]?.files;
+  return files?.length ? <Facts className="mt-4" rows={[[t('附件'), <FileLinks files={files} />]]} /> : null;
+}
 
 export function NativeDecide({ me, arg }: { me: Me; arg: string }) {
   const director = me.role === 'director';
@@ -187,7 +194,7 @@ export function NativeDecide({ me, arg }: { me: Me; arg: string }) {
     <div style={{ '--split-above': '4rem' } as CSSProperties}>
     <SplitView items={[]} sections={sections} value={atList ? null : cur?.id ?? sp?.id ?? mo?.id ?? ''} label={t('决定')}>
       {cur ? <>
-        <PaneHead title={cur.title} back={back} /><Facts rows={facts(cur)} />{cur.kind === 'arr_register' && <ArrDecideFacts id={cur.ref_id} />}
+        <PaneHead title={cur.title} back={back} /><Facts rows={facts(cur)} />{cur.kind === 'arr_register' && <ArrDecideFacts id={cur.ref_id} />}{cur.kind === 'unit' && <UnitDecideFiles id={cur.ref_id} />}
         <SectionHead>{t('材料')}</SectionHead><p className="rounded-xl bg-card px-4 py-3.5 text-body leading-relaxed break-words whitespace-pre-wrap ring-1 ring-[var(--zz-sep)]">{materialOf(cur)}</p>
       </> : sp ? <>
         <PaneHead title={spTitle(sp)} back={back} />

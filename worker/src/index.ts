@@ -281,7 +281,7 @@ export const RPC: Record<string, [string, string][]> = {
   decide_tier: [['year', 'int'], ['project', 'uuid'], ['tier', 'uuid'], ['note', 'text'], ['on', 'date']],
   propose_project: [['year', 'int'], ['name', 'text'], ['tier', 'uuid'], ['reason', 'text'], ['units', 'text']],
   withdraw_proposal: [['year', 'int'], ['project', 'uuid']],
-  propose_unit: [['id', 'uuid'], ['parent', 'uuid'], ['name', 'text'], ['meeting_on', 'date'], ['minutes_on', 'date'], ['note', 'text'], ['members', 'text']],
+  propose_unit: [['id', 'uuid'], ['parent', 'uuid'], ['name', 'text'], ['meeting_on', 'date'], ['minutes_on', 'date'], ['note', 'text'], ['members', 'text'], ['files', 'text']],
   propose_name: [['name', 'text'], ['note', 'text']],
   vote_name: [['option', 'uuid']],
   vote_palette: [['code', 'text']],
@@ -566,7 +566,7 @@ export const RPC: Record<string, [string, string][]> = {
   set_unit_thesis: [['unit', 'uuid'], ['on', 'boolean']],
   set_worn_badge: [['code', 'text']],
   set_session_glyph: [['session', 'uuid'], ['glyph', 'text']],
-  propose_thesis_unit: [['parent', 'uuid'], ['name', 'text'], ['meeting_on', 'date'], ['minutes_on', 'date'], ['note', 'text'], ['members', 'text']],
+  propose_thesis_unit: [['parent', 'uuid'], ['name', 'text'], ['meeting_on', 'date'], ['minutes_on', 'date'], ['note', 'text'], ['members', 'text'], ['files', 'text']],
   // 主线任务逾期面谈（0615）：中心负责人设每周可预约时段；本人改约一次；布置人办结或取消
   dmeet_set_slots: [['slots', 'jsonb']],
   dmeet_rebook: [['meet', 'uuid'], ['start', 'text']],
@@ -1552,7 +1552,15 @@ export function materialKind(name: string): 'pdf' | 'ppt' | 'pptx' | null {
   const m = String(name).toLowerCase().match(/\.(pdf|pptx?|key)$/);
   return m && m[1] !== 'key' ? (m[1] as 'pdf' | 'ppt' | 'pptx') : null;
 }
-export const CONTENT_TYPE: Record<string, string> = { pdf: 'application/pdf', ppt: 'application/vnd.ms-powerpoint', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' };
+export const CONTENT_TYPE: Record<string, string> = { pdf: 'application/pdf', ppt: 'application/vnd.ms-powerpoint', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', png: 'image/png', jpg: 'image/jpeg' };
+// 研究单元申请的附件（0785）：PDF、PNG、JPG，按文件头核对，不只看名字
+export const UNIT_FILE_MAX = 20 * 1024 * 1024;
+export function unitFileKind(name: string): 'pdf' | 'png' | 'jpg' | null {
+  const m = String(name).toLowerCase().match(/\.(pdf|png|jpe?g)$/)?.[1];
+  return !m ? null : m === 'pdf' || m === 'png' ? m : 'jpg';
+}
+export const unitFileOk = (kind: string, b: Uint8Array) => kind === 'pdf' ? isPdfBytes(b)
+  : (kind === 'png' ? [0x89, 0x50, 0x4e, 0x47] : [0xff, 0xd8, 0xff]).every((x, i) => b[i] === x);
 // PPT/PPTX 转 PDF 的接口留给以后（服务端转换），现在只存、只给下载
 export const convertToPdfLater = (kind: string) => kind === 'ppt' || kind === 'pptx';
 // 下载链接：本站 /api/file?t=…，五分钟有效，签的是「文件 token.类型」
@@ -1562,7 +1570,7 @@ export const fileSign = (secret: string, ref: string, now = Date.now()) => sign(
 export const fileVerify = async (secret: string, token: string | undefined, now = Date.now()) => (await verify(secret, 'file', token, now))?.replace(/%2E/g, '.') ?? null;
 export const fileRef = (token: string, kind: string) => `${token}.${kind}`;
 export function parseFileRef(ref: string | null): { token: string; kind: string } | null {
-  const m = String(ref ?? '').match(/^([A-Za-z0-9_-]{8,100})\.(pdf|ppt|pptx)$/);
+  const m = String(ref ?? '').match(/^([A-Za-z0-9_-]{8,100})\.(pdf|pptx?|png|jpg)$/);
   return m ? { token: m[1], kind: m[2] } : null;
 }
 
@@ -1665,11 +1673,12 @@ export async function shareFolderToGroup(env: Env, auth: Auth, folder: string): 
   return `没能把全员大群加为协作者（${feishuErrText(r)}）`;
 }
 export let lastRootShare = '';
-const rootFolder = (env: Env, auth: Auth) => ensureFolder(env, auth, 'drive_root', DRIVE_ROOT_NAME, async () => {
+async function appRoot(auth: Auth): Promise<string> {
   const r = await fj('/drive/explorer/v2/root_folder/meta', { headers: auth });
   if (r?.code !== 0 || !r.data?.token) throw new DriveError(`读正则云空间的根目录：${feishuErrText(r)}`);
   return String(r.data.token);
-}, async (t) => { lastRootShare = await shareFolderToGroup(env, auth, t); });
+}
+const rootFolder = (env: Env, auth: Auth) => ensureFolder(env, auth, 'drive_root', DRIVE_ROOT_NAME, () => appRoot(auth), async (t) => { lastRootShare = await shareFolderToGroup(env, auth, t); });
 const childFolder = (env: Env, auth: Auth, key: string, name: string) => ensureFolder(env, auth, key, name, () => rootFolder(env, auth));
 // 文件夹在飞书上被删了的：忘掉，下次重建（读不到元信息、且不是网络或限流）
 async function forgetIfGone(env: Env, auth: Auth, key: string): Promise<boolean> {
@@ -1700,7 +1709,8 @@ export async function driveUpload(auth: Auth, folder: string, name: string, byte
 }
 // 传到某个文件夹；文件夹被人删了的，重建后再传一次
 async function driveUploadTo(env: Env, auth: Auth, key: string, folderName: string, name: string, bytes: Uint8Array, type: string): Promise<string> {
-  const folder = () => key === 'drive_root' ? rootFolder(env, auth) : childFolder(env, auth, key, folderName);
+  // 研究单元申请的附件（0785）只给看得到申请的人看：放在正则应用自己的根目录下，不进全员大群能翻的「正则会议材料」
+  const folder = () => key === 'drive_root' ? rootFolder(env, auth) : key === 'drive_unit_apply' ? ensureFolder(env, auth, key, folderName, () => appRoot(auth)) : childFolder(env, auth, key, folderName);
   try { return await driveUpload(auth, await folder(), name, bytes, type); }
   catch (e) {
     const gone = (await forgetIfGone(env, auth, key).catch(() => false)) || (key !== 'drive_root' && await forgetIfGone(env, auth, 'drive_root').catch(() => false));
@@ -2048,8 +2058,15 @@ async function snapshotPdfSync(env: Env) {
     } catch (e) { await save(t.snapshot_id, 'retry', { error: driveSaveFail(e) }); }
   }
 }
+// 研究单元申请的附件（0785）：去掉的、撤回申请的、传了一天还没提交的，直接删掉，不进「已替换」（那里全员大群能翻）
+async function unitFileTrash(env: Env) {
+  const rows = await withUser(env, null, (sql) => sql`select file_token from public.unit_file_trash_take()`).catch(() => []);
+  const auth = rows.length ? await tenantAuth(env) : null;
+  if (auth) for (const r of rows as { file_token: string }[]) if (!await driveDelete(auth, r.file_token, 'file')) console.error('研究单元申请的附件没删掉', r.file_token);
+}
 // 作者上传的 PDF 换下来的、上传了一天还没用上的（0296）：挪到「已替换」
 async function snapshotPdfRetire(env: Env) {
+  await unitFileTrash(env);
   const rows = await withUser(env, null, (sql) => sql`select file_token from public.snapshot_pdf_retire_take()`).catch(() => []);
   if (!rows.length) return;
   const auth = await tenantAuth(env);
@@ -4347,6 +4364,29 @@ export async function fileRoutes(req: Request, url: URL, d: FileDeps, uid: strin
     }
     const [row] = await d.run(uid, 'select file_token, name, kind from public.material_file($1::text::uuid)', [mat]);
     return json({ result: row ? { url: await link(String(row.file_token), String(row.kind)), name: row.name, kind: row.kind } : null }, 200, { ...cors, 'cache-control': 'no-store' });
+  }
+  // 研究单元申请的附件（0785）：先传，拿到编号随申请一起交；看的人要看得到这份申请
+  const uf = url.pathname.match(/^\/api\/unit-file\/([0-9a-f-]{36})$/)?.[1];
+  if (uf && req.method === 'GET') {
+    const [row] = await d.run(uid, 'select file_token, name, kind from public.unit_file_get($1::text::uuid)', [uf]);
+    return json({ result: row ? { url: `/api/file?t=${encodeURIComponent(await fileSign(d.secret, fileRef(String(row.file_token), String(row.kind))))}`, name: row.name, kind: row.kind } : null }, 200, { ...cors, 'cache-control': 'no-store' });
+  }
+  if (url.pathname === '/api/unit-file' && req.method === 'POST') {
+    if (!fromPage) return json({ error: '来源不允许' }, 403, cors);
+    const name = String(url.searchParams.get('name') ?? '').slice(0, 200), kind = unitFileKind(name);
+    if (!kind) return json({ error: '附件只收 PDF、PNG、JPG' }, 400, cors);
+    if (Number(req.headers.get('content-length') ?? 0) > UNIT_FILE_MAX) return json({ error: '附件每个不超过 20MB' }, 400, cors);
+    const [ok] = await d.run(uid, 'select public.unit_file_can() as ok', []);
+    if (!ok?.ok) return json({ error: '传了太多还没提交的附件，请先提交申请，或明天再传' }, 429, cors);
+    const bytes = new Uint8Array(await req.arrayBuffer());
+    if (!bytes.byteLength || bytes.byteLength > UNIT_FILE_MAX) return json({ error: '附件每个不超过 20MB' }, 400, cors);
+    if (!unitFileOk(kind, bytes)) return json({ error: `内容不是${kind === 'pdf' ? ' PDF' : '能打开的图片'}，请换一个文件` }, 400, cors);
+    let token: string;
+    try { token = await d.drive.put('drive_unit_apply', '正则研究单元申请附件', `${safeName(name.replace(/\.[^.]+$/, '')) || '附件'}.${kind}`, bytes, CONTENT_TYPE[kind]); }
+    catch (e) { return json({ error: driveSaveFail(e) }, 502, cors); }
+    const [row] = await d.run(uid, 'select public.unit_file_save($1::text, $2::text, $3::text, $4::text::bigint) as id', [token, name, kind, String(bytes.byteLength)]);
+    await d.drive.later(d.drive.share(token));
+    return json({ result: { id: row?.id, name, kind, size: bytes.byteLength } }, 200, cors);
   }
   // 阶段稿上传 PDF（0296）：不是飞书文档的，交阶段稿前先传（原样传文件），返回编号，交阶段稿时带上
   if (url.pathname === '/api/snapshot-upload' && req.method === 'POST') {

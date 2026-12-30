@@ -5,7 +5,7 @@ import { useState, type ReactNode } from 'react';
 import { MessageSquarePlus } from 'lucide-react';
 import { rpc, useViews } from '../../api';
 import { day, type Field } from '../../ui';
-import { AXES, sessionOf, type AttendEvent, type Pitch, type Seminar } from '../../iterate';
+import { AXES, draftOf, sessionOf, type AttendEvent, type Pitch, type Seminar } from '../../iterate';
 import { SeminarChat, SessionList } from '../../schedule';
 import { t, tn } from '../../i18n';
 import { Legacy } from '@/components/legacy';
@@ -44,7 +44,7 @@ export function NativeSeminar({ code }: { code: string }) {
             <h2 className="mb-2 text-[15px] font-semibold">{day(p)} {t('起一期')} <span className="ml-1 text-xs font-normal text-muted-foreground">{rows.length} {tn('份 · 接收 {length} 份', { length: rows.filter((x) => x.status === 'accepted' || x.status === 'closed').length })}</span></h2>
             <RowTable rows={rows} rowKey={(x) => x.id} cols={[
               { head: t('稿件'), main: true, cell: (x) => <>{x.project_name}<Sub>{x.project_code}</Sub></> },
-              { head: t('阶段稿'), cell: (x) => <><a className="text-brand underline-offset-2 hover:underline" href={`/snapshot/${x.snapshot_id}`}>{tn('第 {seq} 次', { seq: x.seq })}</a>{x.session_on && <Sub>{sessionOf(x)}</Sub>}</> },
+              { head: t('阶段稿'), cell: (x) => <><a className="text-brand underline-offset-2 hover:underline" href={draftOf(x)}>{tn('第 {seq} 次', { seq: x.seq })}</a>{x.session_on && <Sub>{sessionOf(x)}</Sub>}</> },
               { head: t('状态'), cell: (x) => <StatusBadge tone={PITCH[x.status][0]}>{PITCH[x.status][1]}</StatusBadge> },
               { head: t('新记质疑'), right: true, cell: (x) => x.new_queries },
               { head: t('再次提出'), right: true, cell: (x) => x.again_queries },

@@ -44,7 +44,7 @@ export function ClaimNames({ unit, names, onDone }: { unit: string; names: strin
 
 // ---------- 基本信息（0300）：编号、状态、Aldine 项目、代码仓库、目标会议 ----------
 const Unset = () => <span className="text-muted-foreground">{t('未填')}</span>;
-export function BasicsPane({ unit: u, me, onChange, setAct, rename, banner }: { unit: Project; me: Me; onChange: () => void; setAct: (a: Act) => void; rename?: Act; banner?: ReactNode }) {
+export function BasicsPane({ unit: u, me, onChange, setAct, banner }: { unit: Project; me: Me; onChange: () => void; setAct: (a: Act) => void; banner?: ReactNode }) {
   const director = me.role === 'director';
   const ended = u.unit_status === 'ended';
   const canEdit = u.can_edit_basics && (!ended || director);
@@ -69,9 +69,9 @@ export function BasicsPane({ unit: u, me, onChange, setAct, rename, banner }: { 
     fields: [], run: () => rpc('end_unit', { unit: u.id }) };
   const reopenAct: Act = { title: t('重新开始「{name}」？', { name: u.name }), submitLabel: t('重新开始'),
     hint: t('研究单元恢复为进行中。'), fields: [], run: () => rpc('reopen_unit', { unit: u.id }) };
-  const set = canEdit || u.can_manage_unit || !!rename;
+  const set = canEdit || u.can_manage_unit;
   return <div>
-    <PaneHead title={t('基本信息')} actions={set ? <>{canEdit && <Btn onClick={() => setAct(editAct)}>{t('修改')}</Btn>}{rename && <Btn onClick={() => setAct(rename)}>{t('修改名称')}</Btn>}
+    <PaneHead title={t('基本信息')} actions={set ? <>{canEdit && <Btn onClick={() => setAct(editAct)}>{t('修改')}</Btn>}
       {u.can_manage_unit && !ended && <Btn onClick={() => setAct(bindAct)}>{u.aldine_main ? t('改绑定') : t('绑定 Aldine 项目')}</Btn>}</> : undefined} />
     {banner && <div className="mb-3">{banner}</div>}
     <Facts rows={[

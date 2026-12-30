@@ -2501,8 +2501,8 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await db.exec(`set role app_api`);
   await as(own, A1);
   // 第二期：Q1 无人再提、队员已有分配资格，结算；Q2 被再次提出
-  const S2 = await val(`select save_snapshot($1, 'https://demo.feishu.cn/docx/DemoDbDocD2', null, $2) v`, [UU, [own, U.mem2]]).catch(() => null);
-  ok(S2 === null, '往期的快照不再改（本期是第一期之后才能交第二期）');
+  const S2 = await val(`select save_snapshot($1, 'https://demo.feishu.cn/docx/DemoDbDocD2', null, $2) v`, [UU, [own, U.mem2]]);
+  ok(S2 === S1 && (await one(`select link from api.snapshot_pitch where snapshot_id = $1 and status = 'closed'`, [S1])).link !== 'https://demo.feishu.cn/docx/DemoDbDocD2', '报告过的本期阶段稿还能改，报告当时的留着（0785）');
   await as(own, A2);
   const S2b = await val(`select save_snapshot($1, 'https://demo.feishu.cn/docx/DemoDbDocD2', null, $2) v`, [UU, [own, U.mem2]]);
   await q(`select pitch_snapshot($1, array['cog'])`, [S2b]);

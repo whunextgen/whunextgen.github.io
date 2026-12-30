@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { rpc, useViews, type Me, type PeoplePick } from './api';
 import { ActionDialog, Badge, Empty, Loading, day, today, type Field } from './ui';
-import { AXES, sessionOf, type AttendEvent, type Pitch, type Query, type Seminar, type Snapshot } from './iterate';
+import { AXES, draftOf, sessionOf, type AttendEvent, type Pitch, type Query, type Seminar, type Snapshot } from './iterate';
 import type { Assessment } from './growth';
 import { SeminarChat, SessionList } from './schedule';
 import { t, tn } from './i18n';
@@ -20,38 +20,42 @@ const Head = ({ crumb, title, eyebrow }: { crumb: React.ReactNode; title: string
     <div className="top"><h2>{title}</h2></div><p className="lede">{eyebrow}</p></>);
 
 // ---------- 阶段稿 ----------
-export function SnapshotPage({ id }: { id: string }) {
+export function SnapshotPage({ id, pitch }: { id: string; pitch?: string }) {
   const [asked, setAsked] = useState<string | false>(false);
   const [viewing, setViewing] = useState(false);
   const { data, error } = useViews<{ s: SnapX[]; pitches: Pitch[]; queries: Query[]; reviews: ReviewNote[]; pdf: { status: string; error: string | null; perm_denied: boolean; ready: boolean; source?: 'export' | 'upload' }[] }>({ s: ['snapshot', { id }], pitches: ['snapshot_pitch', { snapshot_id: id }], queries: ['query'], reviews: ['review_note', { snapshot_id: id }], pdf: ['snapshot_pdf', { snapshot_id: id }] }, id);
   if (!data) return <Loading error={error} />;
-  const s = data.s[0];
-  if (!s) return <Empty>{t('阶段稿不存在。')}</Empty>;
+  const now = data.s[0];
+  if (!now) return <Empty>{t('阶段稿不存在。')}</Empty>;
+  // ?p=<一份报告>：报告以后又改过稿的，看报告当时的那一份（0785）
+  const then = data.pitches.find((x) => x.id === pitch && x.kept), kept = then?.kept, s: SnapX = kept ? { ...now, ...kept } : now, vid = then?.id ?? now.id;
+  const pdf = kept ? (kept.pdf ? { status: 'done', error: null, perm_denied: false, ready: true, source: kept.pdf_source ?? undefined } : undefined) : data.pdf[0];
   const pids = new Set(data.pitches.map((x) => x.id));
   const raised = data.queries.filter((q) => pids.has(q.pitch_id));
   return (
     <div className="wb">
       <Head crumb={<><a href="#/iterate">{t('迭代')}</a> {tn('› {0} › 第 {seq} 次阶段稿', { 0: <a href={unitHref(s.project_id, 'history')}>{s.project_name}</a>, seq: s.seq })}</>}
         title={t('第 {seq} 次阶段稿', { seq: s.seq })} eyebrow={t('{0} · {1} 起一期 · {2} 提交', { 0: whose(s), 1: day(s.period_start), 2: s.submitted_by_name ?? '' })} />
+      {then && <p className="hint">{t('这是 {0}（{1}）报告时的稿子，之后又改过。', { 0: then.seminar_name, 1: sessionOf(then) || day(then.closed_at) })}<a href={`#/snapshot/${id}`}>{t('看现在的稿子')}</a></p>}
       <section className="wb-sec">
         <h3>{t('稿件')}{s.aldine_commit && <span className="h3sub">{tn('从 Aldine 提交 · 版本 {0}', { 0: <code key="v">{s.aldine_commit.slice(0, 7)}</code> })}</span>}</h3>
         {viewsInZhengze(s) ? <>
           {/* 从 Aldine 交的：提交时编译出的 PDF 存在正则，在这里直接看；之后再改稿不影响这一份（0293） */}
-          <div className="pv-inline"><SnapshotViewer id={s.id} title={whose(s)} aldineProject={s.aldine_project} link={s.link} inline /></div>
+          <div className="pv-inline"><SnapshotViewer id={vid} ver={s.submitted_at} title={whose(s)} aldineProject={s.aldine_project} link={s.link} inline /></div>
         </> : <>
         <p><a className="btn sm" href={s.link} target="_blank" rel="noreferrer">{t('打开稿件')}</a>{' '}
           {/* 正则存档的 PDF（导出的或作者上传的，0296）：用看稿组件看 */}
-          {data.pdf[0]?.ready && data.pdf[0].source !== 'upload' && <><button className="sm ghost" onClick={() => setViewing(true)}>{t('看 PDF')}</button>{' '}</>}
+          {pdf?.ready && pdf.source !== 'upload' && <><button className="sm ghost" onClick={() => setViewing(true)}>{t('看 PDF')}</button>{' '}</>}
           {/* 稿件是作者自己的飞书文档，打不开时一键提醒作者开放阅读（#167） */}
           <button className="sm ghost" disabled={!!asked} onClick={() => rpc('ask_snapshot_access', { snapshot: s.id }).then((n) => setAsked(t('已提醒 {n} 位作者开放阅读权限', { n }))).catch((e) => setAsked((e as Error).message))}>{asked ? t('已提醒作者') : t('打不开？提醒作者开放')}</button></p>
         {/* 交阶段稿时正则把稿件导出一份 PDF 留存，会上翻页用（0266）；读不到的说明没开放阅读 */}
-        {data.pdf[0]?.perm_denied && <p className="hint" style={{ color: 'var(--bad)' }}>{t('正则读不到这份文档，请把分享设为组织内获得链接的人可阅读。开放以后，作者重新保存一次阶段稿即可。')}</p>}
+        {pdf?.perm_denied && <p className="hint" style={{ color: 'var(--bad)' }}>{t('正则读不到这份文档，请把分享设为组织内获得链接的人可阅读。开放以后，作者重新保存一次阶段稿即可。')}</p>}
         <p className="hint">{t('稿件是作者自己的飞书文档，打不开说明作者还没把分享设为「组织内获得链接的人可阅读」，点上面的按钮提醒作者。')}{asked && typeof asked === 'string' ? t('（{asked}）', { asked }) : ''}
-          {data.pdf[0] ? t(' 会上翻页用的 PDF：{0}。', { 0: data.pdf[0].ready ? (data.pdf[0].source === 'upload' ? t('作者上传') : t('已导出')) : data.pdf[0].perm_denied ? t('读不到') : data.pdf[0].status === 'failed' ? t('没能导出（{0}）', { 0: data.pdf[0].error ?? '' }) : t('正在导出') }) : ''}</p>
-        {data.pdf[0]?.ready && <p className="hint">{t('这份 PDF 由正则自动存档到飞书云空间的「正则会议材料」，按期分文件夹，会上翻页用。在飞书云空间看到它不代表又交了一份阶段稿，原链接和提交记录都不动。')}</p>}
+          {pdf ? t(' 会上翻页用的 PDF：{0}。', { 0: pdf.ready ? (pdf.source === 'upload' ? t('作者上传') : t('已导出')) : pdf.perm_denied ? t('读不到') : pdf.status === 'failed' ? t('没能导出（{0}）', { 0: pdf.error ?? '' }) : t('正在导出') }) : ''}</p>
+        {pdf?.ready && <p className="hint">{t('这份 PDF 由正则自动存档到飞书云空间的「正则会议材料」，按期分文件夹，会上翻页用。在飞书云空间看到它不代表又交了一份阶段稿，原链接和提交记录都不动。')}</p>}
         {/* 贴的链接不是飞书文档、作者上传了本期 PDF 的：在这里直接看（0296） */}
-        {data.pdf[0]?.ready && data.pdf[0].source === 'upload' && <div className="pv-inline"><SnapshotViewer id={s.id} title={whose(s)} link={s.link} inline /></div>}
-        {viewing && <ViewerDialog onClose={() => setViewing(false)}><SnapshotViewer id={s.id} title={whose(s)} link={s.link} /></ViewerDialog>}
+        {pdf?.ready && pdf.source === 'upload' && <div className="pv-inline"><SnapshotViewer id={vid} ver={s.submitted_at} title={whose(s)} link={s.link} inline /></div>}
+        {viewing && <ViewerDialog onClose={() => setViewing(false)}><SnapshotViewer id={vid} ver={s.submitted_at} title={whose(s)} link={s.link} /></ViewerDialog>}
         </>}
         {s.note && <p className="hint" style={{ whiteSpace: 'pre-wrap' }}>{t('本期改了什么：')}{s.note}</p>}
         <p className="hint">{t('本期有改动的成员：')}{s.authors.map((a) => a.name).join(t('、')) || '—'}</p>
@@ -60,7 +64,7 @@ export function SnapshotPage({ id }: { id: string }) {
         <h3>{t('提交的研讨会')} <span className="h3sub">{new Set(data.pitches.map((x) => x.seminar)).size} {t('个')}</span></h3>
         {data.pitches.length === 0 ? <Empty>{t('尚未提交报告申请。')}</Empty> : <div className="scroll"><table className="wb-table">
           <thead><tr><th>{t('研讨会')}</th><th>{t('状态')}</th><th className="r">{t('新记质疑')}</th><th className="r">{t('再次提出')}</th></tr></thead>
-          <tbody>{data.pitches.map((x) => <tr key={x.id}><td><a href={`#/seminar/${x.seminar}`}>{x.seminar_name}</a>{x.session_on && <span className="sub2">{sessionOf(x)}</span>}</td><td><Badge tone={PITCH[x.status][0]}>{PITCH[x.status][1]}</Badge>{x.note && <span className="sub2">{x.note}</span>}</td>
+          <tbody>{data.pitches.map((x) => <tr key={x.id}><td><a href={`#/seminar/${x.seminar}`}>{x.seminar_name}</a>{x.session_on && <span className="sub2">{sessionOf(x)}</span>}{x.kept && x.id !== then?.id && <span className="sub2"><a href={`#${draftOf(x)}`}>{t('看报告时的稿子')}</a></span>}</td><td><Badge tone={PITCH[x.status][0]}>{PITCH[x.status][1]}</Badge>{x.note && <span className="sub2">{x.note}</span>}</td>
             <td className="r">{x.new_queries}</td><td className="r">{x.again_queries}</td></tr>)}</tbody></table></div>}
       </section>
       <section className="wb-sec">
@@ -160,7 +164,7 @@ export function SeminarPage({ code }: { code: string }) {
           <div className="scroll"><table className="wb-table">
             <thead><tr><th>{t('稿件')}</th><th>{t('阶段稿')}</th><th>{t('状态')}</th><th className="r">{t('新记质疑')}</th><th className="r">{t('再次提出')}</th><th /></tr></thead>
             <tbody>{rows.map((x) => { return <tr key={x.id}><td>{x.project_name}<span className="sub2">{x.project_code}</span></td>
-              <td><a href={`#/snapshot/${x.snapshot_id}`}>{tn('第 {seq} 次', { seq: x.seq })}</a>{x.session_on && <span className="sub2">{sessionOf(x)}</span>}</td><td><Badge tone={PITCH[x.status][0]}>{PITCH[x.status][1]}</Badge></td>
+              <td><a href={`#${draftOf(x)}`}>{tn('第 {seq} 次', { seq: x.seq })}</a>{x.session_on && <span className="sub2">{sessionOf(x)}</span>}</td><td><Badge tone={PITCH[x.status][0]}>{PITCH[x.status][1]}</Badge></td>
               <td className="r">{x.new_queries}</td><td className="r">{x.again_queries}</td>
               <td>{x.status === 'accepted' && <button className="ghost sm" onClick={() => setAct({ title: t('写质疑：{0}', { 0: x.project_name }), label: t('交卡'),
                 hint: <>{tn('先读阶段稿：{0}。会前写的卡和会上写的一样，组织者整理后，结束讨论时记在你名下（记入「利」）。', { 0: <a href={x.link} target="_blank" rel="noreferrer">{t('打开稿件')}</a> })}</>,

@@ -12,13 +12,21 @@ export interface Seminar { code: string; name: string; seq: number; organizer_id
   organizers?: { id: string | null; name: string; person_id: string; linked: boolean }[]; oral_minutes?: number; poster_minutes?: number; oral_target?: number; poster_target?: number; chat_id?: string | null; chat_name?: string | null; has_chat?: boolean; on_calendar?: boolean }
 export interface Snapshot { id: string; project_id: string; project_code: string; project_name: string; owner_id: string | null; owner_name: string | null; period_start: string; seq: number;
   link: string; note: string | null; submitted_by_name: string | null; submitted_at: string; authors: { id: string; name: string }[]; can_edit: boolean; title?: string | null;
-  aldine_project?: string | null; aldine_commit?: string | null }   // 从 Aldine 提交的（0293）
+  aldine_project?: string | null; aldine_commit?: string | null;   // 从 Aldine 提交的（0293）
+  in_meeting?: boolean }   // 正在开的研讨会上用着，会后才能改（0785）
 export interface Pitch { id: string; snapshot_id: string; project_id: string; project_code: string; project_name: string; seq: number; period_start: string; link: string;
   seminar: string; seminar_name: string; status: 'pending' | 'accepted' | 'declined' | 'closed'; note: string | null; decided_by_name: string | null; decided_at: string | null; closed_at: string | null;
   can_run: boolean; new_queries: number; again_queries: number; resolved: number; format?: 'oral' | 'poster' | null; minutes?: number | null;
   card_round?: boolean; pending_drafts?: number; card_authors?: number;
   target_period?: string | null; meet_period?: string;   // 提前申请（0276）：按本场那一期算
-  session_on?: string | null }   // 开会那天（0777）：同一份阶段稿可以在几场上报告，靠它区分；还没挂场次的为空
+  session_on?: string | null;   // 开会那天（0777）：同一份阶段稿可以在几场上报告，靠它区分；还没挂场次的为空
+  // 报告当时的稿子（0785）：报告以后阶段稿又改了才有
+  kept?: Pick<Snapshot, 'link' | 'note' | 'submitted_at' | 'submitted_by_name' | 'authors' | 'aldine_project' | 'aldine_commit'> & { pdf: boolean; pdf_source: 'export' | 'upload' | null } | null }
+// 一份报告用的稿子的地址：后来又改过的，指到报告当时的那一份
+export const draftOf = (x: Pick<Pitch, 'id' | 'snapshot_id' | 'kept'>) => `/snapshot/${x.snapshot_id}${x.kept ? `?p=${x.id}` : ''}`;
+// 这份阶段稿已经报告过：改的是下一场用的稿
+export const toldOf = (ps: Pitch[], s?: Snapshot) => !!s && ps.some((x) => x.snapshot_id === s.id && x.status === 'closed');
+export const IN_MEETING = t('正在研讨会上用，会后再改（最晚次日零点以后）');
 // 报告只有 5 分钟、10 分钟两种（内部编码 poster、oral）；以前别的时长照当时记下的显示
 export const talkMinutes = (x: Pick<Pitch, 'format' | 'minutes'>) => x.minutes ?? (x.format === 'poster' ? 5 : 10);
 export const talkLen = (x: Pick<Pitch, 'format' | 'minutes'>) => x.format ? t('{minutes} 分钟', { minutes: talkMinutes(x) }) : '';

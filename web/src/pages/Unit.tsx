@@ -54,7 +54,7 @@ export function UnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab: strin
   const curPitches = cur ? data.pitches.filter((x) => x.snapshot_id === cur.id) : [];
   const onRoster = r.owner_id === me.id || r.member;
   const canSubmit = live && onRoster;
-  const canEditCur = !!cur?.can_edit && !curPitches.some((x) => x.status === 'closed');
+  const canEditCur = !!cur?.can_edit && !cur.in_meeting;
   const reps = [...data.reps].sort((a, b) => b.period_start.localeCompare(a.period_start));
   const roster = (): [string, string][] => {
     const m = data.members.filter((x) => !x.left_on && x.user_id).map((x): [string, string] => [x.user_id!, x.user_name]);

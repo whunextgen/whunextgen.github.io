@@ -24,14 +24,14 @@ export function loadSource(r: Report, ver: string): Promise<Source> {
   if (!sources.has(k)) sources.set(k, (async (): Promise<Source> => {
     const mat = await getResult<{ url: string; name: string; kind: string } | null>(`/api/material/${r.pitch_id}`);
     if (mat && mat.kind !== 'pdf') return { kind: 'ppt', url: mat.url, name: mat.name };
-    const url = mat?.url ?? (await getResult<{ url: string } | null>(`/api/snapshot-pdf/${r.snapshot_id}`))?.url;
+    const url = mat?.url ?? (await getResult<{ url: string } | null>(`/api/snapshot-pdf/${r.pitch_id}`))?.url;
     if (!url) return { kind: 'none' };
     return { kind: 'pdf', doc: await openPdf(url).catch((e: Error) => { throw e?.name === 'InvalidPDFException' ? new Error(t('不是能打开的 PDF')) : e; }) };
   })().catch((e: Error): Source => ({ kind: 'none', why: e.message }))
     .then((s) => { if (s.kind === 'none') sources.delete(k); return s; }));   // 没取到的不留着，下次再取
   return sources.get(k)!;
 }
-export const verOf = (mats: Material[], r: Report) => mats.find((x) => x.pitch_id === r.pitch_id)?.uploaded_at ?? '-';
+export const verOf = (mats: Material[], r: Report) => mats.find((x) => x.pitch_id === r.pitch_id)?.uploaded_at ?? r.version_at ?? '-';
 function useSource(r: Report | undefined, ver: string) {
   const k = r ? `${r.pitch_id}:${r.snapshot_id}:${ver}` : '';
   const [got, set] = useState<{ k: string; s: Source } | null>(null);
@@ -42,7 +42,7 @@ function useSource(r: Report | undefined, ver: string) {
 export function ReadPaper({ r, page }: { r: Report; page?: number }) {
   const [open, setOpen] = useState(false);
   return <><Button type="button" variant="secondary" size="sm" onClick={() => setOpen(true)}>{t('看稿')}</Button>
-    {open && <ViewerDialog onClose={() => setOpen(false)}><SnapshotViewer id={r.snapshot_id} title={r.title} startPage={page} /></ViewerDialog>}</>;
+    {open && <ViewerDialog onClose={() => setOpen(false)}><SnapshotViewer id={r.pitch_id} ver={r.version_at} title={r.title} startPage={page} /></ViewerDialog>}</>;
 }
 // 报告人可以另传一份放映用的文件
 export function Attach({ r, mat, onDone }: { r: Report; mat?: Material; onDone: () => void }) {
