@@ -11,6 +11,9 @@
 @source "./native";
 @source "./routes";
 @source "./lib";
+/* 新页面也在用的两份旧文件：不列在这里，里面的类就不会生成 */
+@source "./unitName.tsx";
+@source "./unitFiles.tsx";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
@@ -41,7 +44,7 @@
   --color-fill-2: var(--zz-fill-2);
   --color-sel: var(--zz-sel);
   --color-surface: var(--zz-surface);
-  /* 字号四档：小字、副文、正文、标题；页面大标题另记。以 rem 计，跟着「文字大小」一起缩放 */
+  /* 字号五档：小字、副文、正文、标题、大标题。哪一处用哪一档见 docs/components.md。以 rem 计，跟着「文字大小」一起缩放 */
   --text-small: var(--zz-small);
   --text-small--line-height: 1.35;
   --text-sub: var(--zz-sub);
@@ -52,6 +55,9 @@
   --text-title--line-height: 1.25;
   --text-large: var(--zz-large);
   --text-large--line-height: 1.15;
+  /* 投屏：全屏会议页上隔几米也要看清的字（签到码、发言人）和登录页的大字；普通页面不用 */
+  --text-stage: var(--zz-stage);
+  --text-stage--line-height: 1.1;
   --color-warn: var(--warn);
   --color-bad: var(--bad);
   --color-sidebar-ring: var(--sidebar-ring);
@@ -126,6 +132,7 @@
   --zz-body: .875rem;
   --zz-title: 1rem;
   --zz-large: 1.375rem;
+  --zz-stage: clamp(2.5rem, 6vw, 5rem);
   --zz-tap: 2rem;
 
   --background: var(--zz-bg);
@@ -240,6 +247,8 @@ html[data-text="4"] { font-size: 19px; }
   body { @apply bg-background text-foreground; font-size: var(--zz-body); line-height: 1.6; -webkit-font-smoothing: antialiased; }
   /* 数字一律等宽：表格、font-mono（原来用 JetBrains Mono 显示数字的地方）、kbd */
   :where(table, .font-mono, kbd):where(:not([data-legacy], [data-legacy] *)) { font-variant-numeric: tabular-nums; }
+  /* 图标：全站一种线宽；圆底里的勾（写了 strokeWidth 3 的）除外 */
+  .lucide:not([stroke-width="3"]) { stroke-width: 1.75; }
   :where(code, pre):where(:not([data-legacy], [data-legacy] *)) { font-family: var(--font-code); }
   button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
 }
@@ -262,6 +271,7 @@ html[data-text="4"] { font-size: 19px; }
     box-shadow: inset 0 0 0 .5px var(--glass-edge), 0 0 0 .5px var(--zz-sep);
   }
   .zz-side-btn { height: 2rem; font-size: var(--zz-body); border-radius: 6px; }
+  @media (max-width: 767px) { .zz-side-btn { height: 2.75rem; } }
   .zz-side-btn[data-active=true] { background: var(--zz-fill-2); font-weight: 500; color: var(--zz-label); }
 }
 
