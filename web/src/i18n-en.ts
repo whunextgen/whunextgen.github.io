@@ -11933,4 +11933,10 @@ export const EN: Record<string, string> = {
   "课题立项": "New topic",
   "{n} 个单元": "{n} units",
   "评审仅中心成员可见，不得外传": "Reviews are for Center members only; do not pass them on",
+  "人事 › 名单": "People › Roster",
+  "人事 › 招聘": "People › Recruitment",
+  "侧栏「我的」· 点课题名称": "Sidebar, Mine: click the topic",
+  "研究 › 投稿申请": "Research › Submission applications",
+  "研究 › 资源": "Research › Resources",
+  "设置 › 招聘": "Settings › Recruitment",
 };

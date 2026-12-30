@@ -29,6 +29,8 @@
 | 能改的格子 | `CellButton` | 表里点了就地改 |
 | 要点 | `Facts` | 名称和值各一栏 |
 | 大数 | `Stats` | 一排两到四个数，可带进度和链接 |
+| 竖条图 | `Columns` | 几期、几个月、几个级别各多少；只用在后台总览。当期朱红，其余灰，每根写数，可带链接 |
+| 横条图 | `Rows` | 几项各走到哪，写「已有 / 总数」，朱红是进度 |
 | 进度条 | `Bar`、`ProgressRing` | |
 | 分步 | `StepStrip`、`Timeline`、`StepMark` | 一条横的步骤；一列竖的经过 |
 | 状态 | `Status` | 办到哪了：`wait` 等人办、`doing` 在走、`done` 办完、`alert` 要留意、`off` 不再办。旧的 tone 先过 `toneOf` |

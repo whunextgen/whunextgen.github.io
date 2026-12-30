@@ -1,9 +1,9 @@
 // 部件一览：只在开发时有（registry.tsx 里按 import.meta.env.DEV 判断，正式版的包里没有这一页）。地址 /ui-gallery。
 // 改了部件先看这一页，再看用到它的页面。例子都是虚构的
 import { useState, type ReactNode } from 'react';
-import {
+import { Columns,
   Acts, ActHost, Back, Bar, Button, Card, CellButton, CheckCircle, CheckLine, Chip, ConfirmDialog, DataTable, DetailPanel, Empty, ErrorState, Face, Facts, Fold, Foot, FormSheet, Group, Input, Labeled, ListRow, Loading,
-  MenuButton, Money, MoreRow, NavGroup, Note, notify, Option, OptionList, Page, PageHeader, PaneHead, Panel, PickBar, ProgressRing, SearchBox, SearchPick, SectionHead, Segmented, SelectBox, Stats, Status, StepStrip, SwipeRow, Table, TableBar, Tag, Textarea, Timeline, type Act,
+  MenuButton, Money, MoreRow, NavGroup, Note, notify, Option, OptionList, Page, PageHeader, PaneHead, Panel, PickBar, ProgressRing, Rows, SearchBox, SearchPick, SectionHead, Segmented, SelectBox, Stats, Status, StepStrip, SwipeRow, Table, TableBar, Tag, Textarea, Timeline, type Act,
 } from './kit';
 import * as icons from './icons';
 
@@ -40,6 +40,8 @@ export function Gallery() {
       <DataTable label="表" rows={ROWS} id={(r) => r.id} href={() => '#/ui-gallery'} pick={{ on: rows, set: setRows }} cols={[{ key: 'n', label: '名称', main: true, cell: (r) => r.name, sort: (r) => r.name }, { key: 's', label: '状态', cell: (r) => <Status tone={r.state}>状态</Status> }, { key: 'm', label: '金额', right: true, cell: (r) => <Money v={r.n} />, sort: (r) => r.n }]} phone={(r) => ({ title: r.name, value: r.n })} />
       <div className="mt-4"><PickBar n={2} onClear={() => {}}><Button kind="primary">一起办</Button></PickBar></div>
       <Table className="mt-4" label="简单的表" align={['l', 'r', 'r']} head={['事项', '预算', '已用']} rows={[['第一行', '100.00', <CellButton key="c" right>50.00</CellButton>], ['第二行', '80.00', '20.00']]} foot={['合计', '180.00', '70.00']} /></Show>
+    <Show name="竖条图" use="只在后台总览；当期朱红，其余灰"><Columns label="每月" items={[{ key: '10', label: '10 月', value: 4 }, { key: '11', label: '11 月', value: 9 }, { key: '12', label: '12 月', value: 6, now: true }]} /></Show>
+    <Show name="横条图" use="几项各走到哪"><Rows label="各课题" items={[{ key: 'a', label: '课题一', value: 5, max: 7 }, { key: 'b', label: '课题二', value: 2, max: 4 }]} /></Show>
     <Show name="步骤和进度" use="朱红只给进度"><StepStrip label="步骤" steps={[{ no: '01', name: '启动', state: 'done' }, { no: '02', name: '申报', state: 'now', sub: '还差 2 个' }, { no: '03', name: '评定', state: 'todo' }]} />
       <div className="mt-4"><Row><ProgressRing value={2 / 3} size={48} stroke={5} label="进度">2/3</ProgressRing><CheckCircle checked label="完成" /><CheckCircle checked={false} label="没完成" onChange={() => {}} /><Timeline items={[{ label: '提交', at: '12-01', state: 'done' }, { label: '核对', state: 'now' }, { label: '入账', state: 'todo' }]} /></Row></div></Show>
     <Show name="内容标题" use="分栏右边"><Card><PaneHead title="一个对象的名字" sub="一行说明" back={back} actions={<Button>修改</Button>} /></Card></Show>
