@@ -8,3 +8,4 @@ begin
   if c is not null and not exists (select 1 from feishu_chat where id = c and gone_at is null) then raise exception '正则不在这个群里，请先把正则加进群，一小时内出现在列表里'; end if;
   update path_param set value = coalesce(to_jsonb(c), 'null'::jsonb) where key = p_which || '_chat';
 end $$;
+-- 指南：不涉及（指南没有写到选群这一项）
