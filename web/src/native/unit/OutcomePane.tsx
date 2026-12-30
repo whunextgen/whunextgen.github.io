@@ -12,7 +12,6 @@ import { ARR_ST, arrActs, type ArrClaim, type ArrCycle } from '../../arr';
 import { RoundNow } from '../outcome/ArrPane';
 import { at as regAt, stepLine, type ArrReg } from '../outcome/arrText';
 import { LEVEL, type Outcome, type UnitPool } from '../../token';
-import { Legacy } from '@/components/legacy';
 import { articlesOf, scoreText, type Article } from '../outcome/articles';
 import type { Act } from './parts';
 import { type Back, Button, DataTable, Empty, Facts, Group, ListRow, Loading, MenuButton, PaneHead, SectionHead, useCut } from '../kit';
@@ -31,7 +30,7 @@ function Rounds({ subs, reviews, points, threads }: { subs: Submission[]; review
   const tracked = threads.filter((x) => points.some((p) => p.thread_id === x.id && subs.some((s) => s.id === p.submission_id))).sort((a, b) => a.ord - b.ord);
   const now = (x: ReviewThread) => (judged.length < 2 ? '' : of(judged[judged.length - 1]).some((p) => p.thread_id === x.id) ? t('本轮仍被提出') : t('已回应'));
   return <>
-    {judged.length > 0 && <Group className="mt-3"><div className="p-3 [&>[data-legacy]]:!bg-transparent"><Legacy><Trend rounds={subs} reviews={reviews} scale={Number(subs[0].scale) || 5} /></Legacy>
+    {judged.length > 0 && <Group className="mt-3"><div className="p-3"><Trend rounds={subs} reviews={reviews} scale={Number(subs[0].scale) || 5} />
       <p className="text-small text-muted-foreground">{t('{0}：圆点是各位审稿人的总评，连线是均分，方块是 AC 总评。', { 0: subs[0].venue })}</p></div></Group>}
     {tracked.length > 0 && <><SectionHead note={judged.length > 1 ? t('最新一轮没有人再提的，记为已回应') : undefined}>{t('跨轮追踪的质疑')}</SectionHead>
       <DataTable label={t('跨轮追踪的质疑')} rows={tracked} id={(x) => x.id} cols={[
@@ -252,7 +251,7 @@ export function OutcomePane({ me, unit, snaps, arr, base, item, setAct }: {
     return { title: a.title, sub: [a.state, a.venue, a.rel === 'prior' && t('前作')].filter(Boolean).join(' · '), back: listBack,
       actions: canMark ? <><MenuButton label={t('登记结果')} acts={results} />{!ended && <Button onClick={() => go(rv.sub())}>{t('登记另一轮')}</Button>}
         {can && a.rel === 'self' && !ended && <Button href={`#/parallel-report/from/${sent!.id}`}>{t('报备平行投稿')}</Button>}
-        {can && a.rel === 'self' && unit.aldine_main && !has(['reject', 'withdraw']) && <span className="[&>[data-legacy]]:!bg-transparent"><Legacy><AcceptedFromAldine submission={s.id} aldine={unit.aldine_main} onDone={reload} /></Legacy></span>}</> : undefined,
+        {can && a.rel === 'self' && unit.aldine_main && !has(['reject', 'withdraw']) && <AcceptedFromAldine submission={s.id} aldine={unit.aldine_main} onDone={reload} />}</> : undefined,
       body: <>
         {a.subs.length > 0 && <>
           <SectionHead note={t('仅中心成员可见，不得外传')}>{t('各轮投稿')}</SectionHead>

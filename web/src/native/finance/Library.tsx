@@ -3,7 +3,6 @@
 import { useState, type ReactNode } from 'react';
 import { useViews, type Allocation, type LinePick, type Me, type Project, type ProjectTag, type Resource, type ResourcePick, type ResourcePlan, type ResourceRequest } from '../../api';
 import { KIND, RES_REQ, SecretDialog, poolActs, qty, resourceReqActs } from '../../pages/Resource';
-import { Legacy } from '@/components/legacy';
 import { DEVICE_OFF, can, day, num } from '../../base';
 import { t } from '../../i18n';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -81,7 +80,7 @@ export function FinLibrary({ me, arg = '' }: { me: Me; arg?: string }) {
       <Split open={!!picked || !!own} list={mobile && !waitMe.length && !held.length && !mineReqs.length && !manager ? detail : list} detail={<>{detail}
         {rest.length > 0 && !manager && <><SectionHead>{t('本年度可申领')}</SectionHead><Group>{rest.map((p) => <GroupRow key={p.id}><span className="min-w-0 flex-1"><span className="block">{p.resource_name}</span><span className="block text-small text-muted-foreground">{[p.project_code, p.purpose].filter(Boolean).join(' · ')}</span></span>
           <span className="shrink-0 tabular-nums">{p.project_kind === 'public' && !R.eligible ? DEVICE_OFF[me.device_state ?? 'blank'] ?? '—' : R.rest(p) > 0 ? t('剩 {0}', { 0: qty(R.rest(p), p.unit) }) : t('已用完')}</span></GroupRow>)}</Group>{R.pub.length > 0 && !R.eligible && <p className="mt-2 px-1 text-small text-muted-foreground">{R.cannot}</p>}</>}</>} />
-      {key && <Legacy><SecretDialog kind="allocation" id={key.id} title={t('密钥：{resource_name}', { resource_name: key.resource_name })} onClose={() => { setKey(null); reload(); }} /></Legacy>}
+      {key && <SecretDialog kind="allocation" id={key.id} title={t('密钥：{resource_name}', { resource_name: key.resource_name })} onClose={() => { setKey(null); reload(); }} />}
       <ActHost act={act} onClose={() => setAct(null)} onDone={reload} />
     </div>
   );

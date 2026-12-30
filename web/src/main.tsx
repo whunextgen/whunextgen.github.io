@@ -1,52 +1,10 @@
-// 路由表与旧页面（NAS 版前端）。外壳、登录、导航在 app/（TanStack Router），首页任务面板、研究单元主页、账号三页是路由里的原生页面（routes/）；
-// 其余页面经这里的 LegacyPage 按原来的地址规则选页（路由的兜底路径 $ 渲染它），每页单独打包、用到才载入。
-// 本文件不再挂载页面（原来的 createRoot 在 app/entry.tsx）。地址从 # 后面挪到了路径上：route 是「路径 + 参数」，写法与原来 # 后面那一段相同。
+// 地址：旧地址换成新地址（movedRoute），由地址算出边栏高亮哪一项、页名（routeInfo）。选页在 native/registry.tsx，外壳在 app/Shell.tsx，挂载在 app/entry.tsx。
+// route 是「路径 + 参数」，写法与原来 # 后面那一段相同。
 import { go as navTo } from './bridge';
-import { lazy, useEffect, type ComponentType, type ReactNode } from 'react';
+import { useEffect } from 'react';
 import type { Me } from './api';
-import { budgetRoute, financeRoute, itemRoute, navAt, navGroups, navSees, navSide, peopleRoute, researchRoute, sideRoute, topicRoute, wageRoute, type HrNav, type NavGroup, type Side } from './nav';
+import { budgetRoute, financeRoute, itemRoute, navAt, navGroups, navSees, navSide, peopleRoute, sideRoute, topicRoute, wageRoute, type HrNav, type NavGroup, type Side } from './nav';
 import { t } from './i18n';
-
-// 页面按需载入：lz(() => import('./pages/X'), 'X')
-function lz<M extends Record<string, unknown>, K extends keyof M & string>(f: () => Promise<M>, k: K) {
-  return lazy(() => f().then((m) => ({ default: m[k] as ComponentType<any> }))) as unknown as M[K];
-}
-const Funds = lz(() => import('./pages/Funds'), 'Funds');
-const RequestPage = lz(() => import('./pages/Request'), 'RequestPage');
-const ResourceOne = lz(() => import('./pages/ResourceOne'), 'ResourceOne');
-const Home = lz(() => import('./pages/Home'), 'Home');
-const AccountPage = lz(() => import('./pages/MyAccount'), 'AccountPage');
-const CardPage = lz(() => import('./pages/Card'), 'CardPage');
-const SalaryPage = lz(() => import('./pages/Salary'), 'SalaryPage');
-const PettyPage = lz(() => import('./pages/Petty'), 'PettyPage');
-const TrackPage = lz(() => import('./pages/Petty'), 'TrackPage');
-const ResearchDir = lz(() => import('./pages/Research'), 'ResearchDir');
-const ResearchSummary = lz(() => import('./pages/Research'), 'ResearchSummary');
-const ApplyPage = lz(() => import('./pages/Apply'), 'ApplyPage');
-const TokenSystem = lz(() => import('./token'), 'TokenSystem');
-const PromotionPage = lz(() => import('./pages/Promotion'), 'PromotionPage');
-const PaperPostPage = lz(() => import('./pages/PaperPost'), 'PaperPostPage');
-const ParallelReportPage = lz(() => import('./pages/ParallelReport'), 'ParallelReportPage');
-const ThesisOverviewPage = lz(() => import('./thesisOverview'), 'ThesisOverviewPage');
-const AssessmentPage = lz(() => import('./objects'), 'AssessmentPage');
-const QueryPage = lz(() => import('./objects'), 'QueryPage');
-const SeminarPage = lz(() => import('./objects'), 'SeminarPage');
-const SnapshotPage = lz(() => import('./objects'), 'SnapshotPage');
-const LivePage = lz(() => import('./live'), 'LivePage');
-const RehearsalPage = lz(() => import('./live'), 'RehearsalPage');
-const MotionPage = lz(() => import('./motion'), 'MotionPage');
-const FinMeetPage = lz(() => import('./finmeet'), 'FinMeetPage');
-const GuidePage = lz(() => import('./guide'), 'GuidePage');
-const MembersPage = lz(() => import('./members'), 'MembersPage');
-const BudgetYearPage = lz(() => import('./pages/BudgetYear'), 'BudgetYearPage');
-const TopicPage = lz(() => import('./pages/Project'), 'TopicPage');
-const UnitMine = lz(() => import('./pages/Unit'), 'UnitMine');
-const UnitPage = lz(() => import('./pages/Unit'), 'UnitPage');
-const Tasks = lz(() => import('./pages/Tasks'), 'Tasks');
-const ItemPage = lz(() => import('./merged'), 'ItemPage');
-const CenterOverview = lz(() => import('./overview'), 'CenterOverview');
-const GroupPages = lz(() => import('./overview'), 'GroupPages');
-const SystemOverview = lz(() => import('./overview'), 'SystemOverview');
 
 // 旧地址 → 新地址（v1.18.4 研究目录与导航；第二轮整理边栏六组：中心总览、经费使用并入财务纵览；
 // 第 3 步：课题页分标签，#/project/<课题>[/<年度>][#sec-<节>] 换到 #/topic/<课题>/<标签>/<年度>，各节归到所在的标签；#/project/<研究单元> 由课题页再换到研究单元主页；
@@ -108,6 +66,7 @@ export function movedRoute(route: string): string | null {
   // （#/unit/mine/history，由页面按本人的研究单元再定）；里程碑与成果换到成果（#/outcome）
   // 双选取消（0714）：旧地址到研究目录
   if (seg === 'select' || clean === '/research/select' || clean === '/research/recruiting') return '/research';
+  if (seg === 'account' && arg) return '/account';   // 账号只有一页，后面多写的不认
   if (seg === 'biweekly') return '/unit/mine/history';
   if (seg === 'milestones') return `/outcome${query ? `?${query}` : ''}`;
   // 一个研究单元就是一篇论文：成果下的一篇稿件转到研究单元页的「投稿和成果」（各层编号照旧）
@@ -123,7 +82,7 @@ export function movedRoute(route: string): string | null {
 export interface ShellState { me: Me; inTopic: boolean; hrNav: HrNav; canNotice: boolean; finmeet: boolean; liveKind: string | null; side?: Side }   // side：现在在科研还是后台（1.20.35）
 type Page = [string, string];
 
-// 由地址算出：边栏高亮哪一项、所在的组、页名、纵览页。外壳和 LegacyPage 共用
+// 由地址算出：边栏高亮哪一项、所在的组、页名、纵览页。外壳和选页共用
 export function routeInfo(route: string, s: ShellState) {
   const { me, inTopic, hrNav, liveKind } = s;
   // 边栏六组和各页的可见性见 nav.ts
@@ -182,52 +141,4 @@ export function useMoved(route: string, me: Me | null | undefined, inTopic = fal
   const moved = movedRoute(route) ?? (me ? budgetRoute(route, me) ?? wageRoute(route, me) ?? financeRoute(route, me, inTopic) ?? sideRoute(route, me, inTopic) : null);
   useEffect(() => { if (moved) navTo(`#${moved}`, true); }, [moved]);
   return moved;
-}
-
-// 没有权限（或不存在）的地址：不再回落到改版前的旧首页，只说一句并给回首页的链接（验收 12-16 A5）
-function NoAccess() {
-  return <div className="card"><p>{t('没有权限查看此页。')}</p><p><a href="/">{t('回首页')}</a></p></div>;
-}
-
-// 兜底：原生页面以外的地址都到这里，按原来的规则选页
-export function LegacyPage({ route, shell }: { route: string; shell: ShellState }) {
-  const { me, inTopic } = shell;
-  // 旧地址的换算在外壳里（useMoved），到这里的都是现行地址
-  const { canUse, current, home, reqId, resId, cardId, fundId, topicR, unitR, snapId, queryId, asmId, semCode, liveId, rehearseId, byR, motionId, arg, itemR, pplR, pettyId, taskId } = routeInfo(route, shell);
-  const page: ReactNode = liveId ? <LivePage id={liveId} me={me} set={route.endsWith('?set=1')} />
-    : rehearseId ? <RehearsalPage id={rehearseId} />
-    : motionId ? <MotionPage id={motionId} me={me} />
-    : snapId ? <SnapshotPage id={snapId} pitch={new URLSearchParams(route.split('?')[1] ?? '').get('p') ?? undefined} />
-    : queryId ? <QueryPage id={queryId} />
-    : asmId ? <AssessmentPage id={asmId} />
-    : semCode ? <SeminarPage code={semCode} />
-    : reqId ? <RequestPage me={me} id={reqId} />
-    : resId ? <ResourceOne me={me} id={resId} />
-    : cardId ? <CardPage me={me} id={cardId} />
-    : fundId ? <Funds me={me} only={fundId} />
-    : topicR ? <TopicPage me={me} id={topicR.id} tab={topicR.tab} start={topicR.year} />
-    : unitR ? unitR[1] === 'mine' ? <UnitMine me={me} tab={unitR[2] ?? ''} /> : <UnitPage me={me} id={unitR[1]} tab={unitR[2] ?? 'now'} />
-    : current === '/budget-year' ? <BudgetYearPage me={me} year={byR?.[1] ?? ''} step={byR?.[2] ?? ''} query={byR?.[3] ?? ''} />
-    : pettyId ? <PettyPage me={me} only={pettyId} />
-    : taskId ? <Tasks me={me} only={taskId} />
-    : itemR && current === `/${itemR.item}` ? <ItemPage me={me} inTopic={inTopic} {...itemR} />
-    : current === '/promotion' ? <PromotionPage me={me} />
-    : current === '/paper-post' ? <PaperPostPage me={me} seq={arg || undefined} />
-    : current === '/parallel-report' ? <ParallelReportPage me={me} />
-    : current === '/thesis-overview' ? <ThesisOverviewPage />
-    : current === '/research' ? <ResearchDir me={me} {...(researchRoute(route) ?? { tab: 'mine', arg: '' })} />
-    : current === '/s-research' ? <ResearchSummary me={me} />
-    : current === '/apply' ? <ApplyPage me={me} />
-    : current === '/finmeet' ? <FinMeetPage me={me} />
-    : current === '/guide' ? <GuidePage />
-    : current === '/members' ? <MembersPage me={me} />
-    : current === '/token' ? <TokenSystem me={me} />
-    : current === '/s-finance' ? <Home me={me} view="finance" canUse={canUse} />
-    : current === '/s-center' ? <CenterOverview me={me} />
-    : current === '/s-system' ? <SystemOverview me={me} />
-    : current === '/salary' ? <SalaryPage me={me} />
-    : current === '/track' ? <TrackPage me={me} />
-    : current === '/account' ? <AccountPage me={me} />
-    : <NoAccess />;
-  return <>{page}{home && <GroupPages group={home} />}</>;
 }

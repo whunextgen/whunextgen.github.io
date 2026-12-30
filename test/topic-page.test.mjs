@@ -22,7 +22,8 @@ const React0 = wreq('react');
 const replaced = [];
 globalThis.location = { replace: (u) => replaced.push(u), hash: '' };
 globalThis.history = { replaceState: () => {} };
-const React = { ...React0, useEffect: (f) => { f(); } };
+const React = { ...React0, useEffect: (f) => { if (EFFECTS) f(); } };
+let EFFECTS = true;   // 原生页（分栏、年度预算）不靠它，关掉，免得一直重画
 const SRC = path.resolve('web/src');
 let FIX = {};
 const apiMock = {
@@ -36,12 +37,15 @@ const apiMock = {
 const cache = new Map();
 function load(file) {
   if (file === path.join(SRC, 'api.ts')) return apiMock;
+  if (/hooks\/use-mobile\.tsx?$/.test(file)) return { useIsMobile: () => false };   // 照电脑上的样子画
+  if (/native\/finance\/warm\.ts$/.test(file)) return { useTopicRest: () => true };   // 预先载入别的页，这里用不着
   if (cache.has(file)) return cache.get(file).exports;
-  const js = ts.transpileModule(readFileSync(file, 'utf8'), { fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
+  const js = ts.transpileModule(readFileSync(file, 'utf8'), { fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText.replaceAll('import.meta.env.DEV', 'false');
   const module = { exports: {} };
   cache.set(file, module);
   const req = (m) => {
     if (m === 'react') return React;
+    if (m === 'sonner') return { toast: {} };
     if (m.startsWith('@/')) m = path.resolve('web/src', m.slice(2));
     if (!/^[./]/.test(m)) return wreq(m);
     const base = path.resolve(path.dirname(file), m);
@@ -53,11 +57,13 @@ function load(file) {
   return module.exports;
 }
 const nav = load(path.join(SRC, 'nav.ts'));
-const { TopicPage, topicTabs, TOPIC_TAB_NAMES } = load(path.join(SRC, 'pages/Project.tsx'));
+const { NativeTopic } = load(path.join(SRC, 'native/topic/TopicPage.tsx'));
+const { topicTabs, TOPIC_TAB_NAMES } = load(path.join(SRC, 'pages/Project.tsx'));
 const { TopicApply } = load(path.join(SRC, 'pages/Apply.tsx'));
-const { BudgetYearPage } = load(path.join(SRC, 'pages/BudgetYear.tsx'));
+const { FinBudget } = load(path.join(SRC, 'native/finance/Budget.tsx'));
 const html = (el) => renderToStaticMarkup(el);
-const topic = (me, id, tab = 'overview', start = '') => { replaced.length = 0; return html(React.createElement(TopicPage, { me, id, tab, start })); };
+const topic = (me, id, tab = 'overview', start = '', go = false) => { replaced.length = 0; EFFECTS = go;   // go：看它换到哪个地址
+  try { return html(React.createElement(NativeTopic, { me, id, tab, start })); } finally { EFFECTS = true; } };
 
 // ---------- 各角色的权限：取自数据库 ----------
 const db = new PGlite();
@@ -112,7 +118,8 @@ FIX = BASE;
 // 旁人：同一张视图，课题对其 mine、can_roster 为假
 const BYSTANDER = { ...BASE, project: BASE.project.map((p) => ({ ...p, mine: false, can_roster: false, member: false })) };
 // 财务岗、中心负责人：mine 对所有课题为真（is_staff）
-const tabsOf = (h) => [...h.matchAll(/<button role="tab" aria-selected="(true|false)"[^>]*>([^<]+)<\/button>/g)].map((m) => [m[2], m[1] === 'true']);
+// 左边的一列：每项一个链接，选中的带 aria-current
+const tabsOf = (h) => [...h.matchAll(/<a data-row=""([^>]*)>.*?<\/a>/g)].map((m) => [TOPIC_TAB_NAMES.map(([, l]) => l).find((l) => m[0].includes(`>${l}<`)), m[1].includes('aria-current="page"')]);
 
 // ---------- 一、五个标签 ----------
 assert.deepEqual(TOPIC_TAB_NAMES.map(([k, l]) => [k, l]), [['overview', '概况'], ['budget', '预算'], ['spend', '支出'], ['units', '研究单元'], ['people', '成员']], '五个标签'); n++;
@@ -126,17 +133,17 @@ assert.deepEqual(tabsOf(topic(ME.财务岗, PUB)).map(([l]) => l), ['概况', '�
 assert.deepEqual(tabsOf(topic(ME.财务岗, PUB, 'people')), [['概况', true], ['预算', false], ['支出', false]], '公共课题打开 people 落到概况'); n++;
 // 概况：负责人、档次、上限、已承诺、已入账；研究单元本期进度；最近里程碑
 const ov = topic(ME.课题负责人, T1, 'overview', '2026');
-for (const s of ['负责人', '虚构课题负责人', '档次', '乙档', '上限', '400,000.00', '已承诺', '已入账', '研究单元本期进度', '阶段稿已交', '1 / 2', '最近里程碑', '虚构研究单元']) { assert.ok(ov.includes(s), `概况有「${s}」`); n++; }
+for (const s of ['负责人', '虚构课题负责人', '档次', '乙档', '上限', '400,000.00', '已承诺', '已入账', '里程碑']) { assert.ok(ov.includes(s), `概况有「${s}」`); n++; }
 assert.ok(!/停滞|双周表/.test(ov), '概况没有停滞和双周表'); n++;
 // 各标签的内容
 const bt = topic(ME.课题负责人, T1, 'budget', '2026');
-for (const s of ['id="sec-cap"', 'id="sec-budget"', 'id="sec-shift"', 'id="sec-papers"', 'id="sec-coins"', '<th class="r">核定数</th>', '<th class="r">调剂</th>', '<th class="r">已承诺</th>', '<th class="r">已入账</th>', '<th class="r">剩余</th>', '按研究单元分列', '课题自身', '兑给研究单元的币']) { assert.ok(bt.includes(s), `预算有「${s}」`); n++; }
+for (const s of ['id="sec-cap"', 'id="sec-budget"', 'id="sec-shift"', 'id="sec-papers"', '>核定数<', '>调剂 +10,000.00<', '>已承诺<', '>已入账<', '>剩余<', '按研究单元分列', '课题自身']) { assert.ok(bt.includes(s), `预算有「${s}」`); n++; }
 assert.ok(bt.includes('+10,000.00') && bt.includes('-10,000.00'), '调剂一列是每行调进调出的净额'); n++;
-assert.ok(/href="#\/topic\/[^"]+\/budget\/2027"/.test(bt) && /href="#\/topic\/[^"]+\/budget\/2026"/.test(bt), '预算按年度切换'); n++;
+assert.ok(/<button[^>]*aria-haspopup="menu"[^>]*>2026 年度/.test(bt), '预算按年度切换'); n++;
 const sp = topic(ME.课题负责人, T1, 'spend');
-assert.ok(sp.includes('id="sec-spend"') && sp.includes('提交支出申请') && !sp.includes('id="sec-budget"'), '支出：逐笔支出与报销'); n++;
+assert.ok(sp.includes('id="sec-spend"') && sp.includes('全部支出申请') && !sp.includes('id="sec-budget"'), '支出：逐笔支出与报销'); n++;
 const un = topic(ME.课题负责人, T1, 'units');
-assert.ok(un.includes('id="sec-units"') && un.includes(`href="#/unit/${U1}"`) && !un.includes('在招募') && un.includes('href="#/research/apply/new"') && un.includes('>申请研究单元<'), '研究单元：列表、主页链接、申请研究单元；招募已取消（0714）'); n++;
+assert.ok(un.includes('id="sec-units"') && un.includes(`href="#/unit/${U1}"`) && !un.includes('在招募') && un.includes('href="#/research"'), '研究单元：列表、主页链接、研究目录；招募已取消（0714）'); n++;
 const pe = topic(ME.课题负责人, T1, 'people');
 for (const s of ['id="sec-members"', 'id="sec-assets"', '直属成员', '设备']) { assert.ok(pe.includes(s), `成员有「${s}」`); n++; }
 // 人只经研究单元进入课题（12-17）：课题页的成员一栏不再直接加人
@@ -155,8 +162,8 @@ for (const f of walk('web/src')) {
 }
 
 // ---------- 二、预算一栏：课题负责人的动作 ----------
-const pj = readFileSync('web/src/pages/Project.tsx', 'utf8');
-for (const [imp, from] of [['TopicApply', './Apply'], ['BudgetPage', './Budget'], ['Review', './Review'], ['askAct', './Caps'], ['capAct', './Caps'], ['CapReqTable', './Caps']]) { assert.ok(new RegExp(`import \\{[^}]*\\b${imp}\\b[^}]*\\} from '${from}'`).test(pj), `预算一栏用原组件 ${imp}（${from}）`); n++; }
+const pj = readFileSync('web/src/native/topic/panes.tsx', 'utf8');
+for (const [imp, from] of [['TopicApply', '../../pages/Apply'], ['BudgetPage', '../../pages/Budget'], ['Review', '../../pages/Review'], ['askAct', '../../pages/Caps'], ['capAct', '../../pages/Caps']]) { assert.ok(new RegExp(`import \\{[^}]*\\b${imp}\\b[^}]*\\} from '${from}'`).test(pj), `预算一栏用原组件 ${imp}（${from}）`); n++; }
 assert.ok(pj.includes('<TopicApply me={me} only={{ id: r.id, year }}') && pj.includes('<BudgetPage me={me} start={String(year)} only={r.id} />') && pj.includes('<Review me={me} start={String(year)} only={r.id} />'), '按本课题过滤着放'); n++;
 // 2027 申档中：没申请的出「申请延续」，档次列表；明细的填报和提交（BudgetPage）
 const b27 = topic(ME.课题负责人, T1, 'budget', '2027');
@@ -181,9 +188,10 @@ FIX = BASE;
 FIX = BYSTANDER;
 for (const yy of ['2027', '2026']) {
   const h = topic(ME.成员, T1, 'budget', yy);
-  for (const s of ['>申请提高上限<', '>在预算行之间调剂<', '>申请延续<', '>改申请<', '新增预算行', '>提交<', '提交预算期预算', '>修改名称<', '兑换名义币', '<th>经费卡</th>', '到年度预算']) { assert.ok(!h.includes(s), `旁人 ${yy}：没有「${s}」`); n++; }
+  for (const s of ['>申请提高上限<', '>在预算行之间调剂<', '>改申请<', '新增预算行', '>提交<', '提交预算期预算', '>修改名称<', '兑换名义币', '<th>经费卡</th>', '到年度预算']) { assert.ok(!h.includes(s), `旁人 ${yy}：没有「${s}」`); n++; }
+  assert.ok(!/<button[^>]*>申请延续</.test(h), `旁人 ${yy}：没有申请延续的按钮`); n++;
 }
-assert.ok(topic(ME.成员, T1, 'budget', '2026').includes('虚构用途e1'), '旁人看得到预算行'); n++;
+assert.deepEqual(tabsOf(topic(ME.成员, T1, 'budget', '2026')).find(([, on]) => on), ['概况', true], '旁人打开预算：落到概况'); n++;
 assert.ok(!topic(ME.成员, T1, 'people').includes('>新增成员<'), '旁人不能加成员'); n++;
 FIX = { ...BYSTANDER, project: BYSTANDER.project.map((p) => ({ ...p, seen: false })) };
 assert.ok(topic(ME.成员, T1, 'budget', '2026').includes('仅负责人、财务岗和中心负责人可查看'), '看不到预算的只出提示'); n++;
@@ -191,7 +199,7 @@ FIX = BASE;
 // 财务岗、中心负责人：经费卡一列和「到年度预算」
 for (const k of ['财务岗', '中心负责人']) {
   const h = topic(ME[k], T1, 'budget', '2026');
-  assert.ok(h.includes('<th>经费卡</th>') && h.includes('href="#/card/card1"') && h.includes('虚构经费卡一号'), `${k}：预算行对应的经费卡`); n++;
+  assert.ok(h.includes('>经费卡<') && h.includes('href="#/card/card1"') && h.includes('虚构经费卡一号'), `${k}：预算行对应的经费卡`); n++;
   assert.ok(h.includes(`href="#/budget-year/2026/07?p=${T1}"`) && h.includes('>到年度预算<'), `${k}：到年度预算（执行中进第 07 步，定位到本课题）`); n++;
   assert.ok(topic(ME[k], T1, 'budget', '2027').includes(`href="#/budget-year/2027/02?p=${T1}"`), `${k}：申档中进第 02 步`); n++;
   assert.equal(h.includes('>设定上限<') || h.includes('>修改上限<'), k === '中心负责人', `${k}：设定上限只有中心负责人有`); n++;
@@ -212,11 +220,11 @@ for (const [from, to] of [
 ]) { assert.equal(movedRoute(from), to, `${from} → ${to}`); n++; }
 for (const r of [`/topic/${T1}`, `/topic/${T1}/budget/2026`, '/research', `/unit/${U1}`]) { assert.equal(movedRoute(r), null, `${r} 不跳`); n++; }
 assert.ok(main.includes("const moved = movedRoute(route) ?? (me ? budgetRoute(route, me) ?? wageRoute(route, me) ?? financeRoute(route, me, inTopic) ?? sideRoute(route, me, inTopic) : null);") && /navTo\(`#\$\{moved\}`, true\)/.test(main), '换地址用 location.replace'); n++;
-assert.ok(main.includes('<TopicPage me={me} id={topicR.id} tab={topicR.tab} start={topicR.year} />'), '#/topic 有路由'); n++;
+assert.ok(readFileSync('web/src/native/registry.tsx', 'utf8').includes('<NativeTopic me={me} id={r.topicR.id} tab={r.topicR.tab} start={r.topicR.year} />'), '#/topic 有路由'); n++;
 // 打开的是研究单元：换到研究单元主页（最接近的一栏）
-topic(ME.课题负责人, U1);
+topic(ME.课题负责人, U1, 'overview', '', true);
 assert.deepEqual(replaced, [`#/unit/${U1}`], '#/project/<研究单元> 最终到 #/unit'); n++;
-topic(ME.课题负责人, U1, 'people');
+topic(ME.课题负责人, U1, 'people', '', true);
 assert.deepEqual(replaced, [`#/unit/${U1}/roster`], '研究单元的成员一栏到研究单元主页的名单'); n++;
 // 成员打开 #/budget、#/plan、#/review：到本人课题的「预算」一栏，年度、?p= 照带
 const movedFor = (me, route) => movedRoute(route) ?? (me ? nav.budgetRoute(route, me) : null);
@@ -225,22 +233,22 @@ for (const k of ['成员', '课题负责人']) for (const [from, to] of [['/plan
 }
 for (const k of ['成员', '课题负责人', '中心助理']) for (const r of ['/', '/budget-year', '/research', '/apply', '/planx']) { assert.equal(nav.budgetRoute(r, ME[k]), null, `${k}：${r} 不跳`); n++; }
 for (const k of ['财务岗', '中心负责人']) { assert.equal(movedFor(ME[k], '/budget/2027'), '/budget-year/2027?from=budget', `${k}：仍到年度预算`); n++; }
-// #/topic/mine：一个课题直接进，多个先选，没有的到财务纵览（财务岗、中心负责人到年度预算）
+// #/topic/mine：一个课题直接进，多个先选，没有的到单据（财务岗、中心负责人到年度预算）
 const onlyT1 = { ...BASE, project: BASE.project.map((p) => (p.id === T2 ? { ...p, mine: false, can_roster: false } : p)).filter((p) => p.kind !== 'public') };
 FIX = onlyT1;
-topic(ME.课题负责人, 'mine', 'budget', '2027');
+topic(ME.课题负责人, 'mine', 'budget', '2027', true);
 assert.deepEqual(replaced, [`#/topic/${T1}/budget/2027`], '一个课题：直接到该课题的预算一栏'); n++;
 FIX = { ...onlyT1, project: [...onlyT1.project, proj(T2, 'DEMO-T2', '虚构课题乙')] };
 const pick = topic(ME.课题负责人, 'mine', 'budget', '2027');
 assert.ok(replaced.length === 0 && pick.includes('选课题') && pick.includes(`href="#/topic/${T1}/budget/2027"`) && pick.includes(`href="#/topic/${T2}/budget/2027"`), '多个课题：先选课题，链接带着标签和年度'); n++;
 FIX = { ...onlyT1, project: [proj(T2, 'DEMO-T2', '虚构课题乙', { mine: false, can_roster: true })] };
-topic(ME.成员, 'mine', 'budget', '');
-assert.deepEqual(replaced, ['#/s-finance'], '只能改名单（0714 起只有中心负责人）的不算本人的课题'); n++;
+topic(ME.成员, 'mine', 'budget', '', true);
+assert.deepEqual(replaced, ['#/requests'], '只能改名单（0714 起只有中心负责人）的不算本人的课题'); n++;
 FIX = BYSTANDER;
-topic(ME.成员, 'mine', 'budget', '2026');
-assert.deepEqual(replaced, ['#/s-finance'], '没有课题：到财务纵览'); n++;
+topic(ME.成员, 'mine', 'budget', '2026', true);
+assert.deepEqual(replaced, ['#/requests'], '没有课题：到单据'); n++;
 FIX = BASE;
-topic(ME.财务岗, 'mine', 'budget', '2026');
+topic(ME.财务岗, 'mine', 'budget', '2026', true);
 assert.deepEqual(replaced, ['#/budget-year/2026'], '财务岗本人不是负责人：到年度预算'); n++;
 // 中心助理：#/plan 到年度预算第 03 步，年度预算只看第 03 步
 assert.equal(movedFor(ME.中心助理, '/plan/2027'), '/budget-year/2027/03'); n++;
@@ -249,7 +257,9 @@ const allowed = (k) => new Set([...nav.navGroups(ME[k], false, { manage: false, 
 assert.ok(allowed('中心助理').has('/budget-year') && !allowed('成员').has('/budget-year'), '中心助理能进年度预算，成员不能'); n++;
 FIX = { ...BASE, tier_pick: [...BASE.tier_pick, { ...BASE.tier_pick[0], year: 2027, tier_id: TIER, decided_tier_id: null, meeting_on: null, decided_at: null, decided_by_name: null, total: '280000' }] };
 for (const step of ['', '01', '02', '04', '05', '06', '07', '08', 'settings']) {
-  const h = html(React.createElement(BudgetYearPage, { me: ME.中心助理, year: '2027', step, query: '' }));
+  EFFECTS = false;
+  const h = html(React.createElement(FinBudget, { me: ME.中心助理, year: '2027', step, query: '' }));
+  EFFECTS = true;
   assert.ok(h.includes('评定只评课题，由中心负责人决定') && h.includes('待评定') && !h.includes('>定档<'), `中心助理（step=${step || '无'}）：看到第 03 步的评定，定档只有中心负责人能办`); n++;
   for (const s of ['测算依据', '各课题申档', '核算到经费卡', '各课题核算情况', '按项目报学校', '学校下达', '各课题上限合计', '启动新年度预算', '按课题复盘', '>评定完成，转入核算<']) { assert.ok(!h.includes(s), `中心助理（step=${step || '无'}）：看不到「${s}」`); n++; }
 }
@@ -259,7 +269,7 @@ const ap = html(React.createElement(TopicApply, { me: ME.课题负责人 }));
 assert.ok(ap.includes('>申请立项<') && ap.includes(`href="#/topic/${T1}/budget/2027"`) && ap.includes('>到课题页办理<'), '#/apply：申请立项；已有课题到课题页办理'); n++;
 assert.ok(!ap.includes('>申请延续<') && !ap.includes('>改申请<'), '#/apply：不再办延续'); n++;
 const apply = readFileSync('web/src/pages/Apply.tsx', 'utf8');
-assert.ok(apply.includes("<h2>{t('立项')}</h2>") || /<h2>\{t\('立项'\)\}/.test(apply), '#/apply 页名「立项」'); n++;
+assert.ok(readFileSync('web/src/native/registry.tsx', 'utf8').includes("r.current === '/apply') return <NativeApply me={me} />"), '#/apply 有路由'); n++;
 // 通知卡片的链接：评定、预算类到本人课题的预算一栏，定档待处理到年度预算第 03 步，评定完成转入核算（旧消息是转入下达）到第 04 步核算
 const worker = readFileSync('worker/src/index.ts', 'utf8');
 const rulesSrc = worker.slice(worker.indexOf('const NOTICE_RULES'), worker.indexOf('\n];', worker.indexOf('const NOTICE_RULES')) + 3).replace(/^const NOTICE_RULES: \[RegExp, string, string\]\[\] =/, 'return');
@@ -289,14 +299,12 @@ assert.ok(!/'\/(plan|budget|review|caps|desk)(\/\{year\})?'\]/.test(rulesSrc), '
   for (const k of ['成员', '财务岗']) { assert.deepEqual(await todo(k), [], `${k}不是课题负责人，没有待申报`); n++; }
   await q('delete from project_budget where year = 2031'); await q('delete from budget_year where year = 2031');
 }
-const home = readFileSync('web/src/pages/Home.tsx', 'utf8');
 
 // ---------- 四、没有页丢入口 ----------
 // 课题页从研究目录、研究单元主页、首页的课题树、立项页进；年度预算的事从财务纵览（成员）进本人课题
-const research = readFileSync('web/src/pages/Research.tsx', 'utf8'), unit = readFileSync('web/src/pages/Unit.tsx', 'utf8');
+const research = readFileSync('web/src/pages/Research.tsx', 'utf8'), unit = readFileSync('web/src/native/unit/ResourcePane.tsx', 'utf8');
 assert.ok(research.includes('topicHref('), '研究目录链到课题页'); n++;
 assert.ok(unit.includes("topicHref(") && unit.includes("'budget'"), '研究单元主页链到课题页的预算一栏'); n++;
-assert.ok(home.includes("topicHref('mine', 'budget', year)"), '财务纵览：成员进本人课题的预算一栏'); n++;
 for (const k of ['成员', '课题负责人']) { assert.ok(allowed(k).has('/research') && allowed(k).has('/apply'), `${k}：研究目录、立项都有入口`); n++; }
 // 页面用的视图都在 Worker 的白名单里
 const whitelist = worker.slice(worker.indexOf('export const VIEWS'), worker.indexOf(']);', worker.indexOf('export const VIEWS')));

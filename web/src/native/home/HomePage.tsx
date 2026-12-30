@@ -40,8 +40,6 @@ interface TaskRule { code: string; label: string; amount: string }
 interface AssistItem { id: string; issue: number; title: string; url: string | null; user_id: string; due_at: string | null; finished_at: string | null; paused: boolean; hours_left: string | null; overdue_days: string | null; period_start: string }
 interface AssistPeriod { user_id: string; period_start: string; due_n: number; ontime_n: number; rate: string | null; ended: boolean }
 
-const OPEN_REQ = ['pending', 'committed', 'at_school', 'returned'];
-const bjDay = (v: string) => new Date(v).toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai' }).slice(0, 10);
 const daysTo = (d: string) => Math.round((Date.parse(`${day(d)}T00:00:00Z`) - Date.parse(`${today()}T00:00:00Z`)) / 864e5);
 // 期次两周一期，自 2026-11-23 起（与库里 token_period 同）
 const P0 = Date.parse('2026-11-23T00:00:00Z');

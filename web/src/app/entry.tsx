@@ -13,9 +13,7 @@ import '@fontsource/instrument-serif/latin-400.css';
 import '@fontsource/instrument-serif/latin-400-italic.css';
 import '@fontsource/jetbrains-mono/latin-400.css';
 import '@fontsource/jetbrains-mono/latin-500.css';
-// 新界面样式在前（定下各层的先后），旧页面样式在后（构建时只在 [data-legacy] 里生效，见 scripts/legacy-css.mjs）
 import '../index.css';
-import '../styles.css';
 
 // 地址参数原样保留（旧页面按 URLSearchParams 读），不转成 JSON
 const parseSearch = (s: string) => Object.fromEntries(new URLSearchParams(s.startsWith('?') ? s.slice(1) : s));

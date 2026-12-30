@@ -22,11 +22,10 @@ import { NasPath } from '../../nasPath';
 import { ProjectStaffActs } from '../../pages/Projects';
 import { go as navigate } from '../../bridge';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { Legacy } from '@/components/legacy';
 import { Dash, Hint } from '../research/ResearchPage';
 import { TopicBadgesSlot } from '../slots';
 import { FundSummary, MilestoneTimeline } from './parts';
-import { BudgetPane, SpendPane, Stack, UnitsPane } from './panes';
+import { BudgetPane, SpendPane, UnitsPane } from './panes';
 import { ActHost, Button, DataTable, Empty, Facts, Foot, Group, Loading, Page, PageHeader, PaneHead, ListRow, SectionHead, Tag } from '../kit';
 import { type DirItem, DirPage } from '../dir';
 
@@ -159,21 +158,21 @@ export function NativeTopic({ me, id: idArg, tab: tabArg, start }: { me: Me; id:
       [t('负责人'), r.owner_name ?? '—'], [t('编号'), `${r.code} · ${un}${chips ? ` · ${chips}` : ''}`], [t('人数'), hosts && t('直属 {0} 人 · 连同单元 {1} 人', { 0: r.direct_members, 1: r.members })],
       [t('档次'), !isPublic && tierText !== '—' && tierText], [t('上限'), cap ? t('{0} · 剩余可排 {1}', { 0: money(cap.amount), 1: money(num(cap.amount) - num(cap.used)) }) : isPublic && t('不设上限')],
       [t('执行率'), run && pct(all.actual, all.budget)]]} />
-    <div className="mt-2"><Legacy><NasPath project={r.id} kv={false} /></Legacy></div>
+    <div className="mt-2 px-1"><NasPath project={r.id} kv={false} /></div>
     {hosts && <section id="sec-milestones"><SectionHead>{t('里程碑')}</SectionHead><MilestoneTimeline topicId={r.id} /></section>}
     {!isPublic && <><SectionHead>{t('徽章')}</SectionHead><TopicBadgesSlot topicId={r.id} /></>}
-    <div className="mt-6"><Legacy><ProjectStaffActs me={me} r={r} onChange={reload} /></Legacy></div>
+    <div className="mt-6"><ProjectStaffActs me={me} r={r} onChange={reload} /></div>
   </>;
 
   // ---------- 成员 ----------
   const peopleTab = <div className="space-y-4">
     <NativeMembers r={r} me={me} all={data.members} via={data.eff} shares={data.shares} setAct={setAct} />
-    <Legacy>
+    <div>
       <ProjectAssets r={r} rows={assets} units={kids.filter((k) => k.active && !waiting.has(k.id))} setAct={setAct} />
       <ProjectAllocs r={r} rows={allocs} setAct={setAct} />
       <ResReqList rows={resReqs} sub={tn('本{un}{0}的申领记录', { un, 0: kids.length ? t('连同研究单元') : '' })} />
-      <TopicHours topic={r} />
-    </Legacy>
+    </div>
+    <TopicHours topic={r} />
   </div>;
 
   const sorted = [...runits].sort((a, b) => order[a.unit_status] - order[b.unit_status] || a.code.localeCompare(b.code));
@@ -190,7 +189,7 @@ export function NativeTopic({ me, id: idArg, tab: tabArg, start }: { me: Me; id:
       deps={[tabArg, r.id, r.active, proposed, inside]}>
       {(k) => k === 'budget' ? <BudgetPane {...{ me, r, y, years, run, staff, director, isPublic, data, kids, cap, capreqs, rows, draft, own, shifts, shiftNet, canShift, shiftAct, ratio, coinCats, cq, cqLeft, canX, xAct, myX, setAct, reload }} goYear={(n) => navigate(topicHref(r.id, 'budget', n))} />
         : k === 'spend' ? <SpendPane reqs={mineReqs} projects={data.projects} /> : k === 'units' ? <UnitsPane rows={sorted} prog={progMap} stageOf={stageOf} />
-        : k === 'people' ? <><PaneHead title={t('成员')} />{mobile ? <Stack>{peopleTab}</Stack> : peopleTab}</> : <div id="sec-overview"><PaneHead title={t('概况')} actions={acts} />{fund}{rest}</div>}
+        : k === 'people' ? <><PaneHead title={t('成员')} />{peopleTab}</> : <div id="sec-overview"><PaneHead title={t('概况')} actions={acts} />{fund}{rest}</div>}
     </DirPage>
     <ActHost act={act} onClose={() => setAct(null)} onDone={reload} />
   </>;

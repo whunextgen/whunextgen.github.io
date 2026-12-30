@@ -42,8 +42,8 @@ export function FinDeck({ m, rehearse, extra }: { m: Meet; rehearse?: boolean; e
 }
 
 function FinSign({ m, rehearse }: { m: Meet; rehearse?: boolean }) {
-  return <div className="m-auto w-full max-w-2xl py-4 text-center">
-    {m.can_run && m.state !== 'past' && <><p className="text-sub text-muted-foreground">{t('签到码')}</p><p className="text-stage font-semibold tracking-widest tabular-nums">{m.code ?? '····'}</p></>}
+  return <div className="m-auto w-full max-w-2xl py-4 text-center min-[1600px]:max-w-6xl">
+    {m.can_run && m.state !== 'past' && <><p className="text-sub text-muted-foreground">{t('签到码')}</p><p className="indent-[.1em] text-code font-semibold tracking-widest tabular-nums">{m.code ?? '····'}</p></>}
     <p className="text-title font-semibold">{m.title}</p>
     <p className="mt-1 text-sub text-muted-foreground">{rehearse ? t('开会后显示签到码') : t('{0} 人已签到', { 0: m.signed ?? 0 })}</p>
   </div>;
@@ -51,11 +51,11 @@ function FinSign({ m, rehearse }: { m: Meet; rehearse?: boolean }) {
 
 function Page({ x, trend }: { x: Slide; trend: ReturnType<typeof finTrend> }) {
   const fig = <Figure x={x} trend={trend} />, start = (x.page - 1) * EACH;
-  return <div data-slide={`${x.key}:${x.page}`} className="mx-auto flex w-full max-w-4xl flex-col gap-4 px-1 py-2 md:my-auto md:px-6">
+  return <div data-slide={`${x.key}:${x.page}`} className="mx-auto flex w-full max-w-4xl flex-col gap-4 min-[1600px]:max-w-7xl px-1 py-2 md:my-auto md:px-6">
     <h2 className="text-large font-semibold">{x.title}{x.pages > 1 && <span className="ml-2 text-title font-normal text-muted-foreground tabular-nums">{x.page} / {x.pages}</span>}</h2>
     {fig}
     {x.rows.length === 0 ? <p className="text-body text-muted-foreground">{NONE[x.key] ?? t('无')}</p>
-      : <ol className="text-body md:text-title">{x.rows.map((r, i) => <li key={i} className="flex gap-3 border-t border-sep py-2">{NONE[x.key] && <span className="w-5 shrink-0 text-right text-muted-foreground tabular-nums">{start + i + 1}</span>}<span className="min-w-0 flex-1 break-words">{r.line}</span></li>)}</ol>}
+      : <ol className="text-body md:text-title">{x.rows.map((r, i) => <li key={i} className="flex gap-3 border-t border-sep py-2">{NONE[x.key] && <span className="min-w-5 shrink-0 text-right text-muted-foreground tabular-nums">{start + i + 1}</span>}<span className="min-w-0 flex-1 break-words">{r.line}</span></li>)}</ol>}
   </div>;
 }
 

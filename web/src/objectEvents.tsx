@@ -1,6 +1,6 @@
 import { useViews, type ObjectEvent } from './api';
-import { Empty, Loading } from './ui';
 import { t } from './i18n';
+import { Empty, Group, ListRow, Loading, SectionHead } from './native/kit';
 
 // 对象的「动态」（0340）：读 api.object_events，按时间倒序列出这个对象的状态变化（谁、何时、从什么到什么）。
 // 各对象页（人员档案、研究单元、课题、经费卡、支出申请……）放一块即可：<ObjectEvents kind="unit" id={id} />
@@ -52,22 +52,20 @@ const state = (v: string | null) => v == null ? null : STATE[v] ?? (/^[0-9a-f-]{
 // 库里是 UTC，按北京时间显示
 const when = (v: string) => { const tv = Date.parse(v); return Number.isNaN(tv) ? v : new Date(tv + 8 * 3600e3).toISOString().slice(0, 16).replace('T', ' '); };
 
-export function ObjectEvents({ kind, id, title = t('动态'), limit = 30 }: { kind: string; id: string; title?: string; limit?: number }) {
+const change = (a: string | null, b: string | null) => (a && b ? `${a} → ${b}` : a ? `${a} → ${t('无')}` : b);
+
+export function ObjectEvents({ kind, id, title = t('动态'), limit = 30 }: { kind: string; id: string; title?: string | null; limit?: number }) {
   const { data, error } = useViews<{ rows: ObjectEvent[] }>({ rows: ['object_events', { obj_kind: kind, obj_id: id }] }, `${kind}:${id}`);
   return (
-    <section className="card obj-events" aria-label={title}>
-      <h3>{title}</h3>
+    <section data-obj-events="" aria-label={title ?? t('动态')}>
+      {title && <SectionHead>{title}</SectionHead>}
       {!data ? <Loading error={error} /> : data.rows.length === 0 ? <Empty>{t('还没有动态记录。')}</Empty> : (
-        <ol className="ov-list">
+        <Group>
           {[...data.rows].sort((a, b) => b.at.localeCompare(a.at) || b.id - a.id).slice(0, limit).map((e) => (
-            <li key={e.id}>
-              <span className="sub2">{when(e.at)}（{t('北京时间')}）</span>{' '}
-              <b>{EVENT[e.event] ?? t('变更')}</b>
-              {(() => { const a = state(e.from_state), b = state(e.to_state); return (a || b) && <span className="sub2"> · {a ? `${a} → ` : ''}{b ?? '—'}</span>; })()}
-              {' '}<span className="sub2">· {e.actor_name ?? t('正则')}</span>
-            </li>
+            <ListRow key={e.id} title={EVENT[e.event] ?? t('变更')} value={`${when(e.at)}（${t('北京时间')}）`}
+              sub={[change(state(e.from_state), state(e.to_state)), e.actor_name ?? t('正则')].filter(Boolean).join(' · ')} />
           ))}
-        </ol>
+        </Group>
       )}
     </section>
   );

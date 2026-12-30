@@ -25,7 +25,6 @@ import { go as navTo } from '../../bridge';
 import { LOCALE, t } from '../../i18n';
 import { useToolbar } from '../../app/Toolbar';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { Legacy } from '@/components/legacy';
 import { onPost } from '../../lens';
 import { articlesOf, articlesText } from '../outcome/articles';
 import { CurrentDraft, DraftPane, type DraftData, type ReviewNote } from './DraftPane';
@@ -76,12 +75,13 @@ export function NativeUnitPage({ me, id, tab, item }: { me: Me; id: string; tab:
   const small = 'rounded-full max-md:h-11 max-md:px-4';
   const status = !r ? undefined : inner ? r.name : <>{r.parent_id && <><a className="hover:underline" href={topicHref(r.parent_id)}>{r.parent_name}</a>{' · '}</>}{r.owner_name ?? '—'} · {r.unit_status ? UNIT_STATUS[r.unit_status] : ''}</>;
   const back = !r ? undefined : !mobile || atDir ? readSide() === 'back' ? { label: t('目录'), href: researchHref('dir') } : { label: t('研究'), href: researchHref() } : inner?.back ?? { label: r.name, href: unitHref(r.id) };
-  // 投稿这一步（12-30）：只给负责人，有投稿池在收申请或有在办的申请时出现。交阶段稿是主按钮；投稿这一步先截止、或本期已经交了稿的，换它做主按钮
-  const sub = live && r.owner_id === me.id ? unitAct(data!.regs, data!.cycles, r.id) : null, canDraft = canSubmit && !cur && (atDir || at === 'history'), first = subFirst(sub, canSubmit && !cur ? draftBy(per) : null);
+  // 投稿这一步（12-30）：只给负责人，有投稿池在收申请或有在办的申请时出现。有在办的申请，它现在的一步就是主按钮；还没申请的，投稿先截止、或本期已经交了稿，才换它做主按钮
+  const sub = live && r.owner_id === me.id ? unitAct(data!.regs, data!.cycles, r.id) : null, canDraft = canSubmit && !cur && (atDir || at === 'history'), first = !!sub && (sub.kind !== 'apply' || subFirst(sub, canSubmit && !cur ? draftBy(per) : null));
   const stepBtn = r && sub && !inner ? <StepButton act={sub} unit={r} onOpen={setStep} main={first} /> : undefined;
   // 已经有在办的申请，再投别的池子放进「更多」
   const others = live && r.owner_id === me.id && !inner && liveIn(data!.regs, r.id).length ? freePools(data!.cycles, data!.regs, r.id) : [];
-  const moreBtn = others.length ? <MenuButton label={t('更多')} acts={others.map((c) => ({ label: t('申请投 {0}', { 0: c.venue }), sub: poolWhen(c), onClick: () => setStep({ kind: 'apply', unit: r!, pool: c.name }) }))} /> : undefined;
+  const spare = mobile && !!sub && first && canDraft;   // 手机上只放得下一个主按钮，另一个也进「更多」
+  const moreBtn = others.length || spare ? <MenuButton label={t('更多')} acts={[...(spare ? [{ label: t('交阶段稿'), onClick: () => setSnapFor({}) }] : []), ...others.map((c) => ({ label: t('申请投 {0}', { 0: c.venue }), sub: poolWhen(c), onClick: () => setStep({ kind: 'apply', unit: r!, pool: c.name }) }))]} /> : undefined;
   const draftBtn = canDraft ? <Button main={!(stepBtn && first)} onClick={() => setSnapFor({})}>{t('交阶段稿')}</Button> : undefined, two = !!stepBtn && !!draftBtn;
   useToolbar({ status, title: inner?.title ?? r?.name, back,
     beside: r && !inner ? <div className="flex shrink-0 items-center gap-2 max-md:flex-col max-md:items-end">
@@ -89,7 +89,7 @@ export function NativeUnitPage({ me, id, tab, item }: { me: Me; id: string; tab:
       {r.aldine_main ? <Button asChild size="sm" className={small}><a href={aldineProjectPath(r.aldine_main)} target="_blank" rel="noreferrer">{t('打开 Aldine')}<OpenIcon aria-hidden /></a></Button>
         : r.can_manage_unit && r.unit_status !== 'ended' ? <Button size="sm" className={small} onClick={() => setAct(bindAct(r))}>{t('绑定 Aldine')}</Button>
           : <span className="text-small whitespace-nowrap text-muted-foreground">{t('未绑定 Aldine')}</span>}</div> : undefined,
-    primary: mobile && two ? (first ? stepBtn : draftBtn) : first ? <>{!mobile && moreBtn}{draftBtn}{stepBtn}</> : stepBtn || draftBtn || moreBtn ? <>{(!mobile || !(stepBtn || draftBtn)) && moreBtn}{stepBtn}{draftBtn}</> : undefined },
+    primary: mobile && two ? <>{moreBtn}{first ? stepBtn : draftBtn}</> : first ? <>{moreBtn}{draftBtn}{stepBtn}</> : stepBtn || draftBtn || moreBtn ? <>{moreBtn}{stepBtn}{draftBtn}</> : undefined },
     [r?.id, r?.name, r?.owner_name, r?.unit_status, canSubmit, canRename, r?.aldine_main, r?.can_manage_unit, !!cur, atDir, at, mobile, inner?.title, back?.href, sub?.kind, sub?.kind === 'apply' ? sub.pools.length : sub?.reg.id, first, others.length]);
 
   if (!data) return <Loading error={error} />;
@@ -132,7 +132,7 @@ export function NativeUnitPage({ me, id, tab, item }: { me: Me; id: string; tab:
         {at === 'roster' && <MembersPane r={r} me={me} all={data.members} shares={data.shares} />}
         {at === 'basics' && <BasicsPane unit={r} me={me} onChange={reload} setAct={setAct} banner={banner} />}
       </SplitView>
-      {snapFor && <Legacy><SnapshotDialog unit={r} cur={snapFor.s} uploaded={uploaded(snapFor.s)} told={toldOf(data.pitches, snapFor.s)} history={snaps} roster={roster()} me={me} period={per} onClose={() => setSnapFor(null)} onDone={reload} /></Legacy>}
+      {snapFor && <SnapshotDialog unit={r} cur={snapFor.s} uploaded={uploaded(snapFor.s)} told={toldOf(data.pitches, snapFor.s)} history={snaps} roster={roster()} me={me} period={per} onClose={() => setSnapFor(null)} onDone={reload} />}
       <StepHost open={step} cycles={data.cycles} onClose={() => setStep(null)} onDone={reload} />
       <ActHost act={act} onClose={() => setAct(null)} onDone={reload} />
     </PageScope>

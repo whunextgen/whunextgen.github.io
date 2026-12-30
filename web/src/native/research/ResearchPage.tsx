@@ -11,7 +11,6 @@ import { ProjectEditDialog } from '../../pages/Projects';
 import { day, today } from '../../base';
 import { t, tn } from '../../i18n';
 import { researchHref, topicHref, type ResearchTab } from '../../nav';
-import { Legacy } from '@/components/legacy';
 import { useToolbar } from '@/app/Toolbar';
 import type { ArrReg } from '../outcome/arrText';
 import { MyResearch } from './MyResearch';
@@ -24,7 +23,7 @@ const ORDER: Record<string, number> = { active: 0, applying: 1, ended: 2 };
 const TONE: Record<string, string> = { applying: 'warn', active: 'pri', ended: '' };
 const path = (href: string) => href.replace(/^#/, '');
 
-// 研究单元的状态徽标（与 unitBasics 的 UnitStatusBadge 同样的字和颜色）
+// 研究单元的状态徽标（进行中是「在走」，不打勾）
 export const UnitStatus = ({ s }: { s: ResearchUnit['unit_status'] | null | undefined }) => (s ? <Status tone={toneOf(TONE[s])}>{UNIT_STATUS[s]}</Status> : null);
 export const Dash = () => <span className="text-muted-foreground">—</span>;
 export const Hint = ({ children, className }: { children: ReactNode; className?: string }) => <p className={cn('max-w-[96ch] text-small text-muted-foreground', className)}>{children}</p>;
@@ -97,7 +96,7 @@ function DirList({ me, arg = '' }: { me: Me; arg?: string }) {
       {publics.length > 0 && <section><SectionHead>{t('公共课题')}</SectionHead>
         <Group>{publics.map((p) => <ListRow key={p.id} title={<><span className="mr-2 text-small text-muted-foreground tabular-nums">{p.code}</span>{p.name}</>} href={path(topicHref(p.id))} />)}</Group></section>}
       <Foot className="mt-4">{t('本期从 {0} 起，两周一期。', { 0: data.units[0] ? day(data.units[0].period_start) : '—' })}</Foot>
-      {newTopic && <Legacy><ProjectEditDialog target="new" onClose={() => setNewTopic(false)} onDone={reload} /></Legacy>}
+      {newTopic && <ProjectEditDialog target="new" onClose={() => setNewTopic(false)} onDone={reload} />}
     </Page>
   );
 }

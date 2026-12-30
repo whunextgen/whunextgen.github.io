@@ -1,5 +1,6 @@
 import { rpc, type BudgetYear, type Me, type SchoolApply, type SchoolProject, type SchoolReject } from '../api';
-import { Badge, Empty, can, day, money, num, type Field } from '../ui';
+import { can, day, money, num, type Field } from '../base';
+import { Button, Empty, SectionHead, Status, TableBox } from '../native/kit';
 import { t } from '../i18n';
 import type { Act } from './Caps';
 import { usePrimaryInToolbar } from './budgetChrome';
@@ -20,18 +21,18 @@ export function SchoolApplyTable({ me, y, rows, setAct, reload }: { me: Me; y: B
   // 改版后的预算页：还没报、有变动的由工具栏「登记已报学校」办，这里只留已报且没变动的「再报一次」（学校退回后重报用）
   const inToolbar = usePrimaryInToolbar();
   return (
-    <section className="card" id="apply-status">
-      <h3>{t('报学校')} <span className="h3sub">{t('{year} 年度 · 按项目', { year })}</span></h3>
-      <p className="hint">{t('按项目到学校系统填好各科目的预算后，点「已报学校」记下报送日和金额。04 放法再有变动的标「有变动」，到学校改好后再报一次。')}</p>
+    <section id="apply-status">
+      <SectionHead note={t('{year} 年度 · 按项目', { year })}>{t('报学校')}</SectionHead>
+      <p className="mb-3 px-1 text-sub text-muted-foreground">{t('按项目到学校系统填好各科目的预算后，点「已报学校」记下报送日和金额。04 放法再有变动的标「有变动」，到学校改好后再报一次。')}</p>
       {list.length === 0 ? <Empty>{t('还没有预算行放到项目上。先在第 04 步核算。')}</Empty> : (
-        <div className="scroll"><table className="tight">
+        <TableBox tight>
           <thead><tr><th>{t('项目')}</th><th className="r">{t('已放合计')}</th><th>{t('已报学校')}</th><th /></tr></thead>
           <tbody>{list.map((r) => (
             <tr key={r.fund_project_id} data-apply={r.fund_project_id}><td>{r.fund_project_name}</td><td className="r">{money(r.placed)}</td>
-              <td>{r.applied_on ? <>{day(r.applied_on)} · {money(r.applied ?? 0)}{r.applied_by_name && <span className="sub2">{r.applied_by_name}</span>}
-                {r.changed && <> <Badge tone="warn">{t('有变动')}</Badge></>}</> : <span className="sub2">{t('还没报')}</span>}</td>
-              <td className="r">{edit && (!inToolbar || (r.applied_on && !r.changed)) && <button className={r.applied_on && !r.changed ? 'ghost sm' : 'sm'} onClick={() => setAct(applyAct(r))}>{r.applied_on ? t('再报一次') : t('已报学校')}</button>}</td></tr>))}</tbody>
-        </table></div>)}
+              <td>{r.applied_on ? <>{day(r.applied_on)} · {money(r.applied ?? 0)}{r.applied_by_name && <span className="ml-2 text-small text-muted-foreground">{r.applied_by_name}</span>}
+                {r.changed && <> <Status tone="wait">{t('有变动')}</Status></>}</> : <span className="text-small text-muted-foreground">{t('还没报')}</span>}</td>
+              <td className="r">{edit && (!inToolbar || (r.applied_on && !r.changed)) && <Button size="sm" onClick={() => setAct(applyAct(r))}>{r.applied_on ? t('再报一次') : t('已报学校')}</Button>}</td></tr>))}</tbody>
+        </TableBox>)}
     </section>
   );
 }
@@ -70,24 +71,24 @@ export function SchoolIssueTable({ me, y, rows, applies, rejects, setAct, reload
       } };
   };
   return (
-    <div className="scroll" id="school-projects"><table className="tight">
+    <TableBox tight id="school-projects">
       <thead><tr><th>{t('项目')}</th><th className="r">{t('已放')}</th><th>{t('已报学校')}</th><th>{t('学校下达')}</th><th /></tr></thead>
       <tbody>{list.length === 0 ? <tr><td colSpan={5}><Empty>{t('还没有预算行放到项目上。')}</Empty></td></tr> : list.map((r) => { const or = openOf(r); return (
         <tr key={r.fund_project_id} data-issue={r.fund_project_id} data-reject={or ? (or.kind === 'reduced' ? 'reduced' : 'rejected') : undefined}>
           <td className="wrap">{r.fund_project_name}
-            {(r.unattached ?? []).length > 0 && <div className="sub2 neg" data-mismatch="1">{t('科目对不上，没挂卡（回 04 重放）：')}{(r.unattached ?? []).map((u) => `${u.label} · ${u.subject_name} ${money(u.amount)}`).join(t('；'))}</div>}
-            {(r.over ?? []).length > 0 && <div className="sub2 neg" data-over="1">{t('超出学校下达：')}{(r.over ?? []).map((o) => t('{0} 已放 {1}，下达 {2}', { 0: o.subject_name, 1: money(o.placed), 2: money(o.issued) })).join(t('；'))}</div>}
-            {or && <div className="sub2 neg" data-reject-note="1">{or.kind === 'reduced' ? t('学校少给，同意 {0}：', { 0: money(or.amount) }) : t('学校驳回：')}{or.note}<span className="sub2"> {or.registered_by_name ? t(' · {name} ', { name: or.registered_by_name }) : ''}{day(or.registered_at)}</span>{or.scope && <span className="sub2" data-reject-scope={or.scope}>{or.scope === 'year' ? t('整年重新核算') : t('只重放这个项目')}{or.reaccount_n ? t(' · 第 {0} 版核算已完成，待重新报学校', { 0: or.reaccount_n }) : t(' · 重放中')}</span>}</div>}</td>
+            {(r.unattached ?? []).length > 0 && <div className="mt-1 text-small text-bad" data-mismatch="1">{t('科目对不上，没挂卡（回 04 重放）：')}{(r.unattached ?? []).map((u) => `${u.label} · ${u.subject_name} ${money(u.amount)}`).join(t('；'))}</div>}
+            {(r.over ?? []).length > 0 && <div className="mt-1 text-small text-bad" data-over="1">{t('超出学校下达：')}{(r.over ?? []).map((o) => t('{0} 已放 {1}，下达 {2}', { 0: o.subject_name, 1: money(o.placed), 2: money(o.issued) })).join(t('；'))}</div>}
+            {or && <div className="mt-1 text-small text-bad" data-reject-note="1">{or.kind === 'reduced' ? t('学校少给，同意 {0}：', { 0: money(or.amount) }) : t('学校驳回：')}{or.note}<span className="ml-2 text-small text-muted-foreground"> {or.registered_by_name ? t(' · {name} ', { name: or.registered_by_name }) : ''}{day(or.registered_at)}</span>{or.scope && <span className="sub2" data-reject-scope={or.scope}>{or.scope === 'year' ? t('整年重新核算') : t('只重放这个项目')}{or.reaccount_n ? t(' · 第 {0} 版核算已完成，待重新报学校', { 0: or.reaccount_n }) : t(' · 重放中')}</span>}</div>}</td>
           <td className="r">{money(r.placed)}</td>
-          <td>{r.applied_on ? <>{day(r.applied_on)} · {money(r.applied ?? 0)}{r.changed && <> <Badge tone="warn">{t('有变动')}</Badge></>}</> : <span className="sub2">{t('还没报')}</span>}</td>
-          <td>{r.issue_id ? <><Badge tone="ok">{r.card_no}</Badge> {money(r.issued ?? 0)}<span className="sub2">{day(r.issued_on)}{r.card_created ? t(' · 新开的卡') : ''}</span></>
-            : num(r.cardless) > 0 ? <Badge tone="warn">{t('未登记')}</Badge> : <span className="sub2">{t('已全部挂卡')}</span>}</td>
-          <td className="r"><div className="acts">
-            {edit && !r.issue_id && !inToolbar && <button className="sm" onClick={() => setAct(registerAct(r))}>{t('登记学校下达')}</button>}
-            {edit && !r.issue_id && r.applied_on && !or && <button className="ghost sm" onClick={() => setAct(rejectAct(r))}>{t('登记学校驳回或少给')}</button>}
-            {edit && r.can_undo && <button className="ghost sm" onClick={() => setAct(undoAct(r))}>{t('撤销登记')}</button>}
+          <td>{r.applied_on ? <>{day(r.applied_on)} · {money(r.applied ?? 0)}{r.changed && <> <Status tone="wait">{t('有变动')}</Status></>}</> : <span className="text-small text-muted-foreground">{t('还没报')}</span>}</td>
+          <td>{r.issue_id ? <><Status tone="done">{r.card_no}</Status> {money(r.issued ?? 0)}<span className="ml-2 text-small text-muted-foreground">{day(r.issued_on)}{r.card_created ? t(' · 新开的卡') : ''}</span></>
+            : num(r.cardless) > 0 ? <Status tone="wait">{t('未登记')}</Status> : <span className="text-small text-muted-foreground">{t('已全部挂卡')}</span>}</td>
+          <td className="r"><div className="flex flex-wrap justify-end gap-2">
+            {edit && !r.issue_id && !inToolbar && <Button size="sm" onClick={() => setAct(registerAct(r))}>{t('登记学校下达')}</Button>}
+            {edit && !r.issue_id && r.applied_on && !or && <Button size="sm" onClick={() => setAct(rejectAct(r))}>{t('登记学校驳回或少给')}</Button>}
+            {edit && r.can_undo && <Button size="sm" onClick={() => setAct(undoAct(r))}>{t('撤销登记')}</Button>}
           </div></td></tr>); })}</tbody>
-    </table></div>
+    </TableBox>
   );
 }
 

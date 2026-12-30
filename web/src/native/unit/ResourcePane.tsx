@@ -8,7 +8,6 @@ import { LOCALE, t } from '../../i18n';
 import { topicHref } from '../../nav';
 import { clusterRegAct, clusterReqAct, hoursValid, type UnitPool, type UnitShare } from '../../token';
 import { KIND as RES_KIND, RES_REQ, SecretDialog, qty, resourceReqActs } from '../../pages/Resource';
-import { Legacy } from '@/components/legacy';
 import type { Act } from './parts';
 import { type Back, Button, DataTable, Empty, type Fact, Facts, Loading, type MenuAct, MenuButton, notify, PaneHead, SectionHead, Stats } from '../kit';
 
@@ -168,7 +167,7 @@ export function ResourcePane({ me, unit, live, base, item, spends, cgrants, agra
   const actions = (pool && mine > 0) || exch.length || askActs.length ? <>{pool && mine > 0 && <Button onClick={() => go(invest)}>{t('投入')}</Button>}{exch.length > 0 && <MenuButton label={t('兑换')} acts={exch} />}{askActs.length > 0 && <MenuButton label={t('申领')} acts={askActs} />}</> : undefined;
   const used = exec.reduce((n, x) => n + num(x.used), 0), count = exec.reduce((n, x) => n + Number(x.n), 0), posted = exec.reduce((n, x) => n + num(x.actual), 0);
   const canSpend = live && (unit.member || unit.owner_id === me.id), newReq = canSpend ? <Button href="#/requests/new">{t('提交支出申请')}</Button> : undefined;
-  const secret = showKey && <Legacy><SecretDialog kind="unit" id={unit.id} title={t('API key：{name}', { name: unit.name })} onClose={() => { setShowKey(false); done(); }} /></Legacy>;
+  const secret = showKey && <SecretDialog kind="unit" id={unit.id} title={t('API key：{name}', { name: unit.name })} onClose={() => { setShowKey(false); done(); }} />;
 
   const page = item ? inner(item) : null;
   if (page) return <div key={item}><PaneHead title={page.title} sub={page.sub} actions={page.actions} back={back} />{page.body}{secret}</div>;

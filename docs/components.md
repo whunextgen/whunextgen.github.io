@@ -24,9 +24,12 @@
 | 展开其余 | `MoreRow` + `useCut` | 长单子先列一部分 |
 | 左滑办理 | `SwipeRow` | 等你办的一行，手机左滑、电脑悬停出按钮 |
 | 表（会动的） | `DataTable` | 能排序、筛选、勾选、点开的；手机上自动变成行，用 `phone` 说明取哪几样 |
-| 表（只看的） | `Table` | 几行几列的数，不排序 |
+| 表（只看的） | `Table` | 几行几列的数，不排序。行里有按钮或列多的加 `stack`：手机上一行一叠，第一格是名称，其余带上列名 |
+| 表（只看的，按列写） | `PlainTable`（`native/pane.tsx`） | 就是 `Table stack`，另管不折行的列、按钮列和「再看几条」 |
+| 表（自己写行） | `TableBox` | 有合并的格子、几行合计、表尾直接填一条的。放不下时先格内换行，再变成一行一块；手机上一行一叠。本来就要横着拖的加 `scroll` |
 | 表上面一条 | `TableBar`、`PickBar` | 分段、搜索、按钮；勾选以后换成 `PickBar` |
 | 能改的格子 | `CellButton` | 表里点了就地改 |
+| 一节（可分栏） | `Pane`（`native/pane.tsx`） | 一页有好几节、外面套了 `Sections` 的：电脑上左边列各节的名字，手机上先列名字再进去。不在 `Sections` 里时就是带小标题的一节 |
 | 要点 | `Facts` | 名称和值各一栏 |
 | 大数 | `Stats` | 一排两到四个数，可带进度和链接 |
 | 竖条图 | `Columns` | 几期、几个月、几个级别各多少；只用在后台总览。当期朱红，其余灰，每根写数，可带链接 |
@@ -39,6 +42,8 @@
 | 头像 | `Face` | |
 | 分段切换 | `Segmented`、`PageSegs` | 同一页换内容；页面顶上居中的用 `PageSegs` |
 | 输入 | `Labeled` 里放 `Input`、`Textarea`、`SelectBox`、`SearchPick`、`CheckLine` | 选项多于 8 个用 `SearchPick`。说明写进 `hint`，错误写进 `error` |
+| 选文件 | `FilePick`（`native/filePick.tsx`） | 按钮加文件名，也能把文件拖上去；不直接露出系统的文件框 |
+| 二选一、几选一 | `RadioLine` | 每一项要写说明的；短的用 `Segmented` |
 | 搜索框 | `SearchBox` | 列表上面的搜索 |
 | 选项 | `Option`、`OptionList`、`Chip` | 弹出单子里的一项；一排可选的小块、已选的条件 |
 | 表单弹窗 | `ActHost`（给一个 `Act`）、`ActDialog` | 填几样东西再提交，按钮、报错、忙碌都管了。手机上是从下面推上来的单子 |
@@ -59,7 +64,10 @@
 | `text-body` | 14 / 17 | 行的名称常规；一节的标题 semibold | 正文、行的名称、输入框 |
 | `text-title` | 16 / 17 | semibold | 右边内容的标题、弹窗标题 |
 | `text-large` | 22 / 34 | bold | 页名、单独的大数 |
-| `text-stage` | 40 到 80，随屏幕 | bold | 只用于投屏的会议页（签到码、发言人）和登录页 |
+| `text-stage` | 40 到 80，随屏幕 | bold | 只用于投屏的会议页（发言人、幻灯右边的签到码）和登录页 |
+| `text-code` | 56 到 160，随屏幕 | semibold，`tracking-widest` | 只用于签到页正中的签到码，教室最后一排要看清 |
+
+会议页投屏时（宽 1600 以上或全屏），容器上写 `data-stage`，里面的五档字整体放大：小字 24、正文 28、标题 32、大标题 44。写法不变。
 
 不写 `text-xs`、`text-sm`、`text-base`、`text-[13px]` 这一类。
 
@@ -101,63 +109,6 @@
 
 表里没有的（导航、对象类别）直接从 `lucide-react` 取。句子中间的「A → B」和 ⌘K 是文字，照写。
 
-## 旧写法换成什么
-
-`ui.tsx` 里的：
-
-| 旧 | 新 |
-|---|---|
-| `num` `money` `day` `today` `pct` 等函数和名称表 | 从 `base.ts` 引，名字不变 |
-| `Badge tone=…` | `<Status tone={toneOf(tone)}>`；只是归类的用 `Tag` |
-| `Empty` | `Empty`（kit）；在 `Group` 里加 `plain` |
-| `Loading` | `Loading`（kit） |
-| `ActionDialog` | `ActHost` + `Act`；`className="wide"` 是 `wide` |
-| `Bar cur actual commit` | `Bar value max label`；已承诺写进旁边的文字 |
-| `Tile` | `Stats` 的一项：k 是 `label`，v 是 `value`，f 是 `sub`，meter 是 `bar` |
-| `Flow` `FLOW` | `StepStrip`；竖的用 `Timeline` |
-| `Scholar` | `ScholarLink`（`native/personTitle.tsx`） |
-| `useCount` | 去掉，直接写数 |
-
-类名和元素：
-
-| 旧 | 新 |
-|---|---|
-| `.wb` `.blk` `.grid` | `Page` |
-| `.card` `.block` `.wb-sec` | 装行的用 `Group`，成段的用 `Card`；里面的 h3 提到外面成 `SectionHead` |
-| `.top` `.wb-sh` | 页头是 `PageHeader` 或 `PaneHead`；一节的是 `SectionHead` |
-| `h2` `h3` `.h3sub` | `SectionHead`；`.h3sub` 是它的 `note` |
-| `.sub2` `.hint` `.lede` `.ds` | 表下面的用 `Foot`，字段下面的用 `hint`，其余 `text-small text-muted-foreground` |
-| `button` `.btn` | `Button` |
-| `button.sm` `.sm.ghost` | `Button`，行里的 `size="sm"` |
-| `.ghost` | `Button`（默认） |
-| `button.danger` `.bad` | `Button kind="danger"` |
-| `a.btn` | `Button href` |
-| `.acts` `.actions` `.ir-acts` | 一个对象的操作用 `Acts`；弹窗底下的由 `ActHost`、`FormSheet` 管；其余 `flex flex-wrap gap-2` |
-| `.tabs` | `Segmented`；页面顶上的 `PageSegs`；多于 5 个的改成 `SplitView` 的目录 |
-| `.scroll` 套 `table` | 要排序或点开的 `DataTable`，只看的 `Table`；`td.r` 是 `right`（`Table` 里是 `align`），`td.wrap` 是 `wrap` |
-| `dl` `.wb-facts` | `Facts` |
-| `.tiles` `.tile` | `Stats` |
-| `.row` `.ov-list li` | `ListRow`；放不下的 `GroupRow` |
-| `label.field` | `Labeled` |
-| `.check` | `CheckLine` |
-| `select` | `SelectBox`，选项多的 `SearchPick`（`SearchSelect.tsx` 也换成它） |
-| `.msg` | `Note`；办完的一句用 `notify.ok` |
-| `.msg.bad` `.err` | `Note tone="bad"`；字段的错误用 `Labeled` 的 `error` |
-| `.empty` `.hp-none` | `Empty` |
-| `.crumb` | `PageHeader` 的 `crumb` |
-| `.b.warn` `.b.ok` `.b.pri` `.b.bad` | `Status tone={toneOf('warn')}` 等 |
-| `.num` `.mono` | `tabular-nums` |
-| `details` `summary` | `Fold` |
-| `dialog` | `ActHost`、`FormSheet`、`ConfirmDialog` |
-| `✓` `✕` `▾` `›` `⚠` `↗` `＋` | `DoneIcon` `CloseIcon` `DownIcon` `NextIcon` `AlertIcon` `OpenIcon` `AddIcon` |
-
-改一个旧文件的次序：
-
-1. 换部件和图标，去掉旧类名，`ui` 改成 `base` 和 `native/kit`。
-2. 在引用它的页面里去掉外面的 `<Legacy>`。样式表只扫描 `native`、`app`、`components`、`routes`、`lib`，所以改完的文件要移进 `native/`；暂时不移的在 `index.css` 里加一行 `@source`，否则它的类不会生成。
-3. 跑 `node scripts/check-ui.mjs --list <文件>`，清零后 `--update`。
-4. 两种宽度各看一遍：1280 和 375。
-
 ## 检查
 
 `node scripts/check-ui.mjs` 不通过的情形：
@@ -169,6 +120,6 @@
 | `raw` | 部件以外直接写 `button` `select` `table` `textarea` `input`（文件、滑杆除外） |
 | `glyph` | 用符号或表情当图标 |
 | `icon` | `icons.ts` 已有名字的，又直接从 lucide 取 |
-| `legacy` | 引用 `ui.tsx` |
+| `legacy` | 引用已撤掉的 `ui.tsx` |
 
-`native`、`app`、`components`、`routes` 一处都不许有。还没改的旧文件在 `scripts/check-ui.allow.json` 里记着每样还剩几处，多一处不过，少了要用 `--update` 降下来；数字只降不升，新文件不能进名单。
+全站一处都不许有。`scripts/check-ui.allow.json` 是放行名单，旧文件都改完了，现在是空的；新文件不能进名单。

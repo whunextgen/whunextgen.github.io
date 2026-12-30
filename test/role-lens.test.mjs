@@ -10,7 +10,7 @@ const load = (file, mods) => {
   return module.exports;
 };
 const can = (me, ...codes) => codes.some((c) => me.perms?.includes(c));
-const { onPost } = load('web/src/lens.ts', { './ui': { can } });
+const { onPost } = load('web/src/lens.ts', { './base': { can } });
 const { itemTabs } = load('web/src/nav.ts', { './i18n': { t: (s) => s } });
 let n = 0; const eq = (a, b, m) => { assert.deepEqual(a, b, m); n++; };
 eq(onPost({ role: 'member', perms: [] }), false, '成员没有岗位');

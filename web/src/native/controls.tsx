@@ -58,10 +58,11 @@ function useHoldBack(open: boolean, onClose: () => void) {
 // 宽屏：居中的对话框；要提交的按钮在右下（取消、完成），只读的只有右上角关闭键。
 // 要提交的：给 onDone（或 form，用表单自己的 submit），doneLabel 写动作（发放、核对通过……）。只读的：两个都不给
 export type Detent = 'half' | 'full';
+// wide：两栏的表单 672；'grid' 放得下十天的时段格子，1024
 // leading：只读表单里一层层点进去时，左上角的返回键（「我的 › 声望」）；要提交的表单左边仍是取消
 export function FormSheet({ open, onClose, title, description, children, detent = 'half', onDone, form, doneLabel = t('完成'), busy, doneDisabled, wide, footer, leading }: {
   open: boolean; onClose: () => void; title: ReactNode; description?: ReactNode; children: ReactNode; detent?: Detent;
-  onDone?: () => void; form?: string; doneLabel?: string; busy?: boolean; doneDisabled?: boolean; wide?: boolean; footer?: ReactNode; leading?: ReactNode;
+  onDone?: () => void; form?: string; doneLabel?: string; busy?: boolean; doneDisabled?: boolean; wide?: boolean | 'grid'; footer?: ReactNode; leading?: ReactNode;
 }) {
   const mobile = useIsMobile();
   const edit = !!(onDone || form);
@@ -93,7 +94,7 @@ export function FormSheet({ open, onClose, title, description, children, detent 
         <Primitive.Portal>
           <Primitive.Overlay className="fixed inset-0 z-50 bg-black/20 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" />
           <Primitive.Content onOpenAutoFocus={(e) => { e.preventDefault(); const el = e.currentTarget as HTMLElement; (el.querySelector<HTMLElement>('[data-sheet-body] :is(input, textarea, select, [role=combobox])') ?? el).focus(); }} className={cn('fixed top-[12vh] left-1/2 z-50 flex max-h-[80dvh] w-[calc(100%-2rem)] -translate-x-1/2 flex-col gap-4 rounded-xl bg-popover p-6 text-body text-popover-foreground shadow-2xl ring-1 ring-sep-2 outline-none data-open:animate-in data-open:fade-in-0 data-open:slide-in-from-top-2',
-            wide ? 'sm:max-w-2xl' : 'sm:max-w-md')}>
+            wide === 'grid' ? 'sm:max-w-5xl' : wide ? 'sm:max-w-2xl' : 'sm:max-w-md')}>
             <div className="flex items-start gap-2">{!edit && leading}<div className="min-w-0 flex-1 space-y-1">{head}</div>{!edit && close}</div>
             <div data-sheet-body="" className="-mx-6 min-h-0 flex-1 overflow-y-auto px-6 py-1">{children}</div>
             {(edit || footer) && <div className="flex items-center justify-end gap-2 pt-2">{footer}{edit && <>{cancel}{done}</>}</div>}
@@ -103,6 +104,8 @@ export function FormSheet({ open, onClose, title, description, children, detent 
     );
   }
   // 手机：拖抓手或标题栏
+  // 右上角按钮的字长（多于六个字宽）时，标题另起一行，不和按钮挤
+  const low = !!edit && typeof doneLabel === 'string' && [...doneLabel].reduce((n, c) => n + (c > '\u2e7f' ? 1 : 0.55), 0) > 6;
   const onDown = (e: React.PointerEvent) => { if ((e.target as HTMLElement).closest('button')) return; drag.current = { y: e.clientY, id: e.pointerId }; setDragging(true); (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); };
   const onMove = (e: React.PointerEvent) => { if (drag.current) setDy(e.clientY - drag.current.y); };
   const onUp = () => {
@@ -126,8 +129,8 @@ export function FormSheet({ open, onClose, title, description, children, detent 
             </button>
             <div className="grid grid-cols-[minmax(44px,auto)_1fr_minmax(44px,auto)] items-center gap-2 px-4 pt-1 pb-3">
               <div>{edit ? cancel : leading}</div>
-              <Primitive.Title className="min-w-0 truncate text-center text-title font-semibold">{title}</Primitive.Title>
-              <div className="flex justify-end">{edit ? done : close}</div>
+              <Primitive.Title className={cn('line-clamp-2 min-w-0 text-center text-title leading-tight font-semibold break-words', low && 'order-last col-span-full pt-1')}>{title}</Primitive.Title>
+              <div className={cn('flex justify-end', low && 'col-span-2')}>{edit ? done : close}</div>
             </div>
             {description ? <Primitive.Description asChild><div className="px-4 pb-3 text-sub text-muted-foreground">{description}</div></Primitive.Description>
               : <Primitive.Description className="sr-only">{typeof title === 'string' ? title : ''}</Primitive.Description>}

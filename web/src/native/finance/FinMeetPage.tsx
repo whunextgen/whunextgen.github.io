@@ -3,7 +3,6 @@
 import { useState } from 'react';
 import { useRoute } from '@/app/Shell';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { Legacy } from '@/components/legacy';
 import { rpc, useViews, type Me, type PeoplePick } from '../../api';
 import { go } from '../../bridge';
 import { can, day } from '../../base';
@@ -42,7 +41,7 @@ function Body({ me, id, tab }: { me: Me; id: string; tab: string }) {
     { key: 'pro', label: t('进度'), wrap: true, wide: true, cell: (x) => note(x), sort: note }, { key: 'go', label: '', right: true, cell: (x) => x.can_update && <Button onClick={() => setAct(itemUpdateAct(x))}>{t('更新')}</Button> },
   ]} phoneRow={(x) => <div className="flex min-h-14 items-center gap-3 px-4 py-3"><span className="min-w-0 flex-1"><a href={`#/tasks/${x.id}`} className="block text-body">{x.title}</a><span className="mt-1 block text-small text-muted-foreground">{[x.owner_name, day(x.due_date), ITEM_ST[x.state][1], note(x)].filter(Boolean).join(' · ')}</span></span>{x.can_update && <Button onClick={() => setAct(itemUpdateAct(x))}>{t('更新')}</Button>}</div>} />}{dialog}</Page>;
   const row = (s: FinSession) => <ListRow nav key={s.id} title={bjAt(s.starts_at, s.held_on)} value={ST[s.status][1]} selected={s === cur} href={`${HOME}/${s.id}`} />;
-  const rule = <div className="px-3 pt-2 text-small text-muted-foreground"><p className="mb-2">{t('参会')}：{data.roster.map((r) => t('{name}（{post}）', { name: r.name, post: r.post })).join(t('、'))}</p><Legacy className="fin-series"><FinanceSeries canRun={me.role === 'director' || can(me, 'budget.evaluate')} /></Legacy></div>;
+  const rule = <div className="px-3 pt-2 text-small text-muted-foreground"><p className="mb-2">{t('参会')}：{data.roster.map((r) => t('{name}（{post}）', { name: r.name, post: r.post })).join(t('、'))}</p><FinanceSeries canRun={me.role === 'director' || can(me, 'budget.evaluate')} /></div>;
   return (
     <>
       <Split open={!!cur} list={<>{next && <NavGroup title={next.status === 'open' ? t('正在开') : t('下一场')}>{row(next)}</NavGroup>}{!next && <p className="px-3 py-3 text-sub text-muted-foreground">{t('往后还没有排期。')}</p>}{past.length > 0 && <NavGroup title={t('以前的会')} note={past.length}>{past.map(row)}</NavGroup>}{rule}</>}
@@ -58,7 +57,7 @@ function Meeting({ s, main, mine, withdraw, onAssign, err }: { s: FinSession; ma
     <ObjTitle title={bjAt(s.starts_at, s.held_on)} back={{ label: t('财务人事会议'), href: HOME }}
       sub={[ST[s.status][1], main && s.status === 'scheduled' && (s.can_submit ? t('会前提交 {0}（北京时间）截止。', { 0: bjAt(s.submit_until) }) : t('会前提交已截止，事项请在会上提出。'))].filter(Boolean).join(' · ')}
       actions={<>{s.event_id && <Button href={`#/meeting/${s.id}`}>{t('会议现场')}</Button>}{s.meet_url && <a href={s.meet_url} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center rounded-full bg-fill px-4 text-sub font-medium">{t('视频会议')}</a>}
-        {s.can_record && <Button onClick={onAssign}>{t('记交办事项')}</Button>}{main && s.can_run && s.status === 'scheduled' && <Legacy><OpenMeeting kind="finance" label={t('开会')} /></Legacy>}</>} />
+        {s.can_record && <Button onClick={onAssign}>{t('记交办事项')}</Button>}{main && s.can_run && s.status === 'scheduled' && <OpenMeeting kind="finance" label={t('开会')} />}</>} />
     {err && <p role="alert" className="mb-3 rounded-xl bg-fill px-4 py-3 text-sub">{err}</p>}
     {mine.length > 0 && <><SectionHead>{t('本人提交')}</SectionHead><Group>{mine.map((x) => <GroupRow key={x.id} className="gap-3"><span className="min-w-0 flex-1">{x.title}</span><Button onClick={() => withdraw(x.id)}>{t('撤回')}</Button></GroupRow>)}</Group></>}
     {s.agenda_parts ? <Agenda p={s.agenda_parts} /> : <Empty>{t('这场会已取消。')}</Empty>}

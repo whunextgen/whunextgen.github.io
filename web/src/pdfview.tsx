@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { legacyPortalRoot } from './components/legacy';
+import { LayoutGrid as ThumbsIcon, Minus as MinusIcon, MoveHorizontal as WidthIcon, RectangleVertical as PageIcon, type LucideIcon } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { Button, Input } from './native/kit';
+import type { ButtonProps } from '@/components/ui/button';
+import { AddIcon, BackIcon, CloseIcon, DownloadIcon, FullIcon, NextIcon, OpenIcon, SortDownIcon, SortUpIcon } from './native/icons';
 import { getResult } from './api';
 import { ALDINE_BASE, aldineProjectOfLink, aldineProjectPath } from './aldine-core';
-import { t, tn } from './i18n';
+import { t } from './i18n';
 
 // 看稿组件：阶段稿的 PDF（以及以后别的 PDF）在正则里直接看。pdf.js 按需加载（与会议幻灯共用一份）。
 // 放大缩小、适应宽度或整页、翻页跳页、缩略图、文本搜索、手机双指缩放、全屏放映（方向键、PageUp/PageDown、空格翻页，翻页笔可用）。
@@ -53,7 +57,7 @@ export function FitPage({ doc, page, className }: { doc: PdfDoc; page: number; c
     })();
     return () => { off = true; task?.cancel?.(); };
   }, [doc, page, size]);
-  return <div ref={box} className={className ?? 'pv-fit'}><canvas ref={cv} /></div>;
+  return <div ref={box} className={className ?? 'flex size-full items-center justify-center'}><canvas ref={cv} /></div>;
 }
 
 // ---------- 文本搜索：每页的文字拼起来，命中的位置换算回文字块，在页上画出高亮 ----------
@@ -111,9 +115,9 @@ function PageView({ doc, n, size, scale, root, hits, cur, setRef }: { doc: PdfDo
     }, 60);
     return () => { off = true; clearTimeout(tv); task?.cancel?.(); };
   }, [doc, n, seen, scale, size.w]);
-  return <div className="pv-page" data-page={n} ref={(el) => { box.current = el; setRef(el); }} style={{ width: size.w * scale, height: size.h * scale }}>
-    <canvas ref={cv} />
-    {hits.map((h, i) => h.rects.map((r, j) => <i key={`${i}-${j}`} className={h === cur ? 'pv-hit cur' : 'pv-hit'} style={{ left: r.x * scale, top: r.y * scale, width: r.w * scale, height: r.h * scale }} />))}
+  return <div className="relative shrink-0 bg-white shadow-md" data-page={n} ref={(el) => { box.current = el; setRef(el); }} style={{ width: size.w * scale, height: size.h * scale }}>
+    <canvas ref={cv} className="block" />
+    {hits.map((h, i) => h.rects.map((r, j) => <i key={`${i}-${j}`} className={cn('pointer-events-none absolute rounded-xs mix-blend-multiply', h === cur ? 'bg-[rgb(255_120_0/.55)]' : 'bg-[rgb(255_196_0/.38)]')} style={{ left: r.x * scale, top: r.y * scale, width: r.w * scale, height: r.h * scale }} />))}
   </div>;
 }
 
@@ -132,8 +136,8 @@ function Thumb({ doc, n, size, on, root, onClick }: { doc: PdfDoc; n: number; si
   useEffect(() => { const el = box.current; if (!on || !el || !root) return;
     const top = el.offsetTop, bot = top + el.offsetHeight;
     if (top < root.scrollTop) root.scrollTop = top - 8; else if (bot > root.scrollTop + root.clientHeight) root.scrollTop = bot - root.clientHeight + 8; }, [on, root]);
-  return <button ref={box} type="button" className={`pv-thumb${on ? ' on' : ''}`} onClick={onClick} aria-label={t('第 {n} 页', { n })} aria-current={on ? 'page' : undefined}>
-    <span style={{ width: W, height: W * size.h / size.w }}><canvas ref={cv} /></span><small>{n}</small></button>;
+  return <Button kind="bare" ref={box} className={cn('flex h-auto shrink-0 flex-col items-center gap-1 rounded-md border-2 border-transparent p-1', on && 'border-foreground')} onClick={onClick} aria-label={t('第 {n} 页', { n })} aria-current={on ? 'page' : undefined}>
+    <span className="block bg-white shadow-sm" style={{ width: W, height: W * size.h / size.w }}><canvas ref={cv} className="block" /></span><span className="text-small text-muted-foreground">{n}</span></Button>;
 }
 
 // ---------- 看稿 ----------
@@ -301,53 +305,60 @@ export function PdfViewer({ doc, title, aldineProject, downloadUrl, startPage = 
 
   const cur = hits && hits.length ? hits[hitAt] : null;
   const hitsBy = useMemo(() => { const m = new Map<number, Hit[]>(); for (const h of hits ?? []) m.set(h.page, [...(m.get(h.page) ?? []), h]); return m; }, [hits]);
-  return <div className="pv" ref={box}>
-    <div className="pv-bar" role="toolbar" aria-label={t('看稿')}>
-      {title && <b className="pv-title" title={title}>{title}</b>}
-      <button type="button" className="sm ghost pv-thumbs-btn" aria-pressed={thumbs} onClick={() => setThumbs(!thumbs)} title={t('缩略图')}>{t('缩略图')}</button>
-      <span className="pv-grp">
-        <button type="button" className="sm ghost" onClick={() => goPage(page - 1)} disabled={page <= 1} aria-label={t('上一页')}>‹</button>
-        <form onSubmit={(e) => { e.preventDefault(); const k = Number(jump); if (k) goPage(k); setJump(''); }} className="pv-jump">
-          <input value={jump} onChange={(e) => setJump(e.target.value.replace(/\D/g, ''))} placeholder={String(page)} inputMode="numeric" aria-label={t('跳到第几页')} /><span>/ {N}</span>
+  const grp = 'inline-flex items-center gap-1 max-md:contents', num = 'min-w-12 text-center text-small text-muted-foreground tabular-nums', press = 'aria-pressed:bg-foreground aria-pressed:text-background';
+  return <div data-pdf-viewer="" className="flex h-full min-h-0 flex-1 flex-col bg-[#e9e9e5] text-foreground" ref={box}>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-sep bg-card px-3 py-2 text-sub max-md:gap-1 max-md:px-2 md:in-[dialog]:pr-12" role="toolbar" aria-label={t('看稿')}>
+      {title && <b className="max-w-[28ch] truncate font-semibold max-md:hidden max-md:in-[dialog]:block max-md:in-[dialog]:w-full max-md:in-[dialog]:max-w-none max-md:in-[dialog]:py-3 max-md:in-[dialog]:pr-12" title={title}>{title}</b>}
+      <Tool icon={ThumbsIcon} label={t('缩略图')} className={press} aria-pressed={thumbs} onClick={() => setThumbs(!thumbs)} />
+      <span className={grp}>
+        <Button size="icon" kind="quiet" onClick={() => goPage(page - 1)} disabled={page <= 1} aria-label={t('上一页')}><BackIcon aria-hidden /></Button>
+        <form onSubmit={(e) => { e.preventDefault(); const k = Number(jump); if (k) goPage(k); setJump(''); }} className="inline-flex items-center gap-1">
+          <Input className="h-8 w-12 px-1 text-center tabular-nums max-md:h-11" value={jump} onChange={(e) => setJump(e.target.value.replace(/\D/g, ''))} placeholder={String(page)} inputMode="numeric" aria-label={t('跳到第几页')} /><span className="text-small whitespace-nowrap text-muted-foreground tabular-nums">/ {N}</span>
         </form>
-        <button type="button" className="sm ghost" onClick={() => goPage(page + 1)} disabled={page >= N} aria-label={t('下一页')}>›</button>
+        <Button size="icon" kind="quiet" onClick={() => goPage(page + 1)} disabled={page >= N} aria-label={t('下一页')}><NextIcon aria-hidden /></Button>
       </span>
-      <span className="pv-grp">
-        <button type="button" className="sm ghost" onClick={() => zoomStep(-1)} aria-label={t('缩小')}>−</button>
-        <span className="pv-zoom">{Math.round(scale * 100)}%</span>
-        <button type="button" className="sm ghost" onClick={() => zoomStep(1)} aria-label={t('放大')}>+</button>
-        <button type="button" className="sm ghost" aria-pressed={fit === 'width'} onClick={() => fitTo('width')}>{t('适应宽度')}</button>
-        <button type="button" className="sm ghost" aria-pressed={fit === 'page'} onClick={() => fitTo('page')}>{t('整页')}</button>
+      <span className={grp}>
+        <Button size="icon" kind="quiet" onClick={() => zoomStep(-1)} aria-label={t('缩小')}><MinusIcon aria-hidden /></Button>
+        <span className={cn(num, 'max-md:hidden')}>{Math.round(scale * 100)}%</span>
+        <Button size="icon" kind="quiet" onClick={() => zoomStep(1)} aria-label={t('放大')}><AddIcon aria-hidden /></Button>
+        <Tool icon={WidthIcon} label={t('适应宽度')} className={press} aria-pressed={fit === 'width'} onClick={() => fitTo('width')} />
+        <Tool icon={PageIcon} label={t('整页')} className={press} aria-pressed={fit === 'page'} onClick={() => fitTo('page')} />
       </span>
-      <form className="pv-grp pv-search" onSubmit={(e) => { e.preventDefault(); stepHit(1); }}>
-        <input ref={searchBox} type="search" value={q} onChange={(e) => { setQ(e.target.value); setHits(null); }} placeholder={t('搜索稿件里的文字')} aria-label={t('搜索稿件里的文字')}
+      <form className={'inline-flex items-center gap-1 max-md:min-w-24 max-md:flex-1'} onSubmit={(e) => { e.preventDefault(); stepHit(1); }}>
+        <Input ref={searchBox} type="search" className="h-8 w-48 max-md:h-11 max-md:w-full max-md:min-w-20" value={q} onChange={(e) => { setQ(e.target.value); setHits(null); }} placeholder={t('搜索稿件里的文字')} aria-label={t('搜索稿件里的文字')}
           onKeyDown={(e) => { if (e.key === 'Enter' && e.shiftKey) { e.preventDefault(); stepHit(-1); } }} />
-        {hits && <span className="pv-zoom">{hits.length ? `${hitAt + 1} / ${hits.length}` : t('没找到')}</span>}
-        {searching && <span className="pv-zoom">{t('正在找…')}</span>}
-        {hits && hits.length > 1 && <><button type="button" className="sm ghost" onClick={() => stepHit(-1)} aria-label={t('上一处')}>↑</button><button type="button" className="sm ghost" onClick={() => stepHit(1)} aria-label={t('下一处')}>↓</button></>}
+        {hits && <span className={num}>{hits.length ? `${hitAt + 1} / ${hits.length}` : t('没找到')}</span>}
+        {searching && <span className={num}>{t('正在找…')}</span>}
+        {hits && hits.length > 1 && <><Button size="icon" kind="quiet" onClick={() => stepHit(-1)} aria-label={t('上一处')}><SortUpIcon aria-hidden /></Button><Button size="icon" kind="quiet" onClick={() => stepHit(1)} aria-label={t('下一处')}><SortDownIcon aria-hidden /></Button></>}
       </form>
-      <span className="pv-sp" />
-      <button type="button" className="sm" onClick={present}>{t('全屏放映')}</button>
-      {canAldine && aldineProject && <a className="btn sm ghost" href={aldineProjectPath(aldineProject)} target="_blank" rel="noreferrer">{t('在 Aldine 中打开')}</a>}
-      {downloadUrl && <a className="btn sm ghost" href={downloadUrl} download={`${title ?? 'draft'}.pdf`}>{t('下载')}</a>}
+      <span className="ml-auto inline-flex flex-wrap items-center gap-2 max-md:contents">
+        <Tool icon={FullIcon} wide label={t('全屏放映')} onClick={present} />
+        {canAldine && aldineProject && <Tool icon={OpenIcon} wide label={t('在 Aldine 中打开')} href={aldineProjectPath(aldineProject)} target="_blank" />}
+        {downloadUrl && <Tool icon={DownloadIcon} wide label={t('下载')} href={downloadUrl} download={`${title ?? 'draft'}.pdf`} />}
+      </span>
     </div>
-    <div className="pv-body">
-      {thumbs && sizes && <div className="pv-side" ref={setSideEl} aria-label={t('缩略图')}>
+    <div className="flex min-h-0 flex-1">
+      {thumbs && sizes && <div className="relative flex w-36 shrink-0 flex-col items-center gap-3 overflow-auto border-r border-sep bg-surface px-2 py-3" ref={setSideEl} aria-label={t('缩略图')}>
         {sizes.map((s, i) => <Thumb key={i} doc={doc} n={i + 1} size={s} on={page === i + 1} root={sideEl} onClick={() => goPage(i + 1)} />)}
       </div>}
-      <div className="pv-main" ref={mainRef} onScroll={onScroll} tabIndex={0}>
-        {!sizes ? <p className="pv-wait">{t('正在打开稿件…')}</p> : <div className="pv-pages" ref={inner}>
+      <div className="relative min-w-0 flex-1 touch-pan-x touch-pan-y overflow-auto outline-none" ref={mainRef} onScroll={onScroll} tabIndex={0}>
+        {!sizes ? <p className={WAIT}>{t('正在打开稿件…')}</p> : <div className="flex w-max min-w-full flex-col items-center gap-3 p-3" ref={inner}>
           {sizes.map((s, i) => <PageView key={i} doc={doc} n={i + 1} size={s} scale={scale} root={rootEl} hits={hitsBy.get(i + 1) ?? []} cur={cur} setRef={(el) => { pageEls.current[i] = el; }} />)}
         </div>}
       </div>
     </div>
-    {show && <div className="pv-show" ref={showRef} onClick={(e) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setPage((p) => e.clientX - r.left < r.width / 3 ? Math.max(1, p - 1) : Math.min(N, p + 1)); }}>
-      <FitPage doc={doc} page={page} className="pv-show-page" />
-      <span className="pv-show-n">{page} / {N}</span>
-      <button type="button" className="sm ghost pv-show-x" onClick={(e) => { e.stopPropagation(); endShow(); }}>{t('退出放映')}</button>
+    {show && <div className="fixed inset-0 z-50 flex cursor-pointer items-center justify-center bg-black" ref={showRef} onClick={(e) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setPage((p) => e.clientX - r.left < r.width / 3 ? Math.max(1, p - 1) : Math.min(N, p + 1)); }}>
+      <FitPage doc={doc} page={page} className="flex h-screen w-screen items-center justify-center" />
+      <span className="absolute right-4 bottom-3 text-small text-white/50 tabular-nums">{page} / {N}</span>
+      <Button size="sm" className="absolute top-3 right-3 opacity-25 hover:opacity-100 focus-visible:opacity-100" onClick={(e) => { e.stopPropagation(); endShow(); }}>{t('退出放映')}</Button>
     </div>}
   </div>;
 }
+// 工具条上的一个按钮：电脑上写字（wide 的连图标），手机上只有图标，一两排放得下
+function Tool({ icon: I, label, wide, className, ...p }: { icon: LucideIcon; label: string; wide?: boolean } & ButtonProps) {
+  return <Button size="sm" aria-label={label} title={label} className={cn('max-md:w-11 max-md:px-0', className)} {...p}><I aria-hidden className={cn(!wide && 'md:hidden')} /><span className="max-md:hidden">{label}</span></Button>;
+}
+const WAIT = 'p-6 text-sub text-muted-foreground';
 
 // ---------- 阶段稿：从 Aldine 交的看 PDF，贴链接的照旧打开链接 ----------
 const docs = new Map<string, Promise<{ doc: PdfDoc; url: string } | null>>();
@@ -368,10 +379,10 @@ export function SnapshotViewer({ id, ver, title, aldineProject, link, startPage,
   const [st, setSt] = useState<{ doc: PdfDoc; url: string } | null | 'loading' | { error: string }>('loading');
   useEffect(() => { let off = false; setSt('loading'); loadSnapshotPdf(id, ver).then((x) => !off && setSt(x), (e) => !off && setSt({ error: (e as Error).message })); return () => { off = true; }; }, [id, ver]);
   const proj = aldineProject ?? aldineProjectOfLink(link);
-  if (st === 'loading') return <p className={inline ? 'hint' : 'pv-wait'}>{t('正在打开稿件…')}</p>;
-  if (st === null || 'error' in st) return <div className={inline ? 'hint' : 'pv-wait'}>
+  if (st === 'loading') return <p className={inline ? 'text-sub text-muted-foreground' : WAIT}>{t('正在打开稿件…')}</p>;
+  if (st === null || 'error' in st) return <div className={inline ? 'text-sub text-muted-foreground' : WAIT}>
     <p>{st === null ? t('这份阶段稿没有存下 PDF。') : t('打不开这份阶段稿的 PDF：{0}', { 0: st.error })}</p>
-    {link && <p><a className="btn sm ghost" href={link} target="_blank" rel="noreferrer">{t('打开稿件')}</a></p>}</div>;
+    {link && <Button size="sm" className="mt-3" href={link}><OpenIcon aria-hidden />{t('打开稿件')}</Button>}</div>;
   return <PdfViewer doc={st.doc} title={title} aldineProject={proj} downloadUrl={st.url} startPage={startPage} />;
 }
 
@@ -380,11 +391,11 @@ export function ViewerDialog({ onClose, children }: { onClose: () => void; child
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { ref.current?.showModal(); }, []);
   // 放在 body 下；关闭事件不往外传（React 的事件沿组件树冒泡，套在别的对话框里时不能把外面那个也关掉）
-  return createPortal(<dialog ref={ref} className="pv-dialog" onClose={(e) => { e.stopPropagation(); onClose(); }} onCancel={(e) => { e.stopPropagation(); if (document.fullscreenElement) e.preventDefault(); }}
+  return createPortal(<dialog ref={ref} className="fixed inset-0 m-0 h-screen max-h-none w-screen max-w-none flex-col overflow-hidden border-0 bg-[#e9e9e5] p-0 open:flex" onClose={(e) => { e.stopPropagation(); onClose(); }} onCancel={(e) => { e.stopPropagation(); if (document.fullscreenElement) e.preventDefault(); }}
     onClick={(e) => e.stopPropagation()} onSubmit={(e) => e.stopPropagation()}>
-    <button type="button" className="sm ghost pv-close" onClick={() => ref.current?.close()} aria-label={t('关闭')}>{t('关闭')}</button>
+    <Button kind="quiet" size="icon" className="absolute top-2 right-3 z-2" onClick={() => ref.current?.close()} aria-label={t('关闭')}><CloseIcon aria-hidden /></Button>
     {children}
-  </dialog>, legacyPortalRoot());
+  </dialog>, document.body);
 }
 
 // 「看稿」：从 Aldine 交的阶段稿在正则里看，贴链接的照旧打开链接

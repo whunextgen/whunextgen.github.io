@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react';
 import { useRoute } from '@/app/Shell';
 import { useToolbar } from '@/app/Toolbar';
-import { Legacy } from '@/components/legacy';
 import { rpc, useViews, type Me } from '../../api';
 import { ApplyDialog } from '../../apply';
 import { go } from '../../bridge';
@@ -57,7 +56,7 @@ export function NativeMeeting({ me, id }: { me: Me; id: string }) {
   const join = m.meet_url && <a className="text-brand underline underline-offset-2" href={m.meet_url} target="_blank" rel="noreferrer">{t('进入')}</a>;
   const tools = (m.meet_url || links || old) && <>{m.meet_url && <Button href={m.meet_url}>{t('进入视频会议')}</Button>}{links}{old}</>;
   const dialogs = <><ActHost act={act} onClose={() => setAct(null)} onDone={() => { notify.ok(t('已办：{0}', { 0: act!.title })); refresh(); }} />
-    {apply && s?.seminar && <Legacy><ApplyDialog seminar={s.seminar} session={id} me={me.id} period={periodOf(today())} onClose={(ok) => { setApply(false); if (ok) { notify.ok(t('已提交报告')); refresh(); } }} /></Legacy>}</>;
+    {apply && s?.seminar && <ApplyDialog seminar={s.seminar} session={id} me={me.id} period={periodOf(today())} onClose={(ok) => { setApply(false); if (ok) { notify.ok(t('已提交报告')); refresh(); } }} />}</>;
 
   // ---------- 彩排、会中 ----------
   if (rehearse && !m.can_run) return <Page wide><Empty>{t('只有主持人可以彩排。')}</Empty></Page>;
@@ -100,7 +99,7 @@ function SignIn({ m, onDone }: { m: Meet; onDone: () => void }) {
     <span className="min-w-0 flex-1 basis-56 text-body">{left ? t('再过 {0} 分钟自动签到，也可以输签到码', { 0: left }) : t('还没签到')}</span>
     <Input className="h-9 w-28 bg-card text-center tabular-nums" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 4))} inputMode="numeric" placeholder={t('四位签到码')} aria-label={t('四位签到码')} /><Button kind="primary" type="submit" disabled={busy}>{t('签到')}</Button></form>;
 }
-const Code = ({ m }: { m: Meet }) => <Group className="px-4 py-12 text-center">{m.can_run && <><p className="text-sub text-muted-foreground">{t('签到码')}</p><p className="text-stage font-semibold tracking-widest tabular-nums">{m.code ?? '····'}</p></>}<p className="text-sub text-muted-foreground">{t('{0} 人已签到', { 0: m.signed ?? 0 })}</p></Group>;
+const Code = ({ m }: { m: Meet }) => <Group className="px-4 py-12 text-center">{m.can_run && <><p className="text-sub text-muted-foreground">{t('签到码')}</p><p className="indent-[.1em] text-code font-semibold tracking-widest tabular-nums">{m.code ?? '····'}</p></>}<p className="text-sub text-muted-foreground">{t('{0} 人已签到', { 0: m.signed ?? 0 })}</p></Group>;
 
 function Roll({ m }: { m: Meet }) {
   const xs = names(m.roll);

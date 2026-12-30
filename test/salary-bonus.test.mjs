@@ -127,8 +127,8 @@ const worker = readFileSync('worker/src/index.ts', 'utf8');
 for (const fn of ['add_salary_bonus', 'set_salary_bonus', 'remove_salary_bonus'])
   assert.ok(new RegExp(`\\n  ${fn}: \\[`).test(worker), `${fn} 在 Worker 的 RPC 里`); n++;
 assert.ok(worker.includes("'salary_line', 'salary_bonus'"), 'api.salary_bonus 在 Worker 的 VIEWS 里'); n++;
-const page = readFileSync('web/src/pages/Salary.tsx', 'utf8');
-assert.ok(page.includes("t('奖金（原因与金额）')") && page.includes("t('加奖金')") && page.includes("t('改奖金')") && page.includes("t('删奖金')"), '工资页可逐项管理奖金并分列展示'); n++;
+const page = readFileSync('web/src/native/finance/Salary.tsx', 'utf8');
+assert.ok(page.includes("t('加奖金')") && page.includes("t('改奖金：{0}'") && page.includes("t('删奖金：{0}'") && page.includes("name: 'reason', label: t('奖金原因')"), '工资页可逐项管理奖金，写原因和金额'); n++;
 const guide = readFileSync('web/src/guide.tsx', 'utf8');
 assert.ok(guide.includes('奖金由财务岗逐项设置') && guide.includes('基本工资记 0'), '指南写明两条线与无职级记 0'); n++;
 const finance = readFileSync('docs/manual/finance.md', 'utf8'), director = readFileSync('docs/manual/director.md', 'utf8');

@@ -12,15 +12,14 @@ import { lang, t } from '../../i18n';
 import { bjAt } from '../../mainTask';
 import { go } from '../../bridge';
 import { unitHref } from '../../unitBasics';
-import { ARR_ST, type ArrClaim, type ArrCycle, type ArrSponsor, type PoolItem, type ReviewerMode } from '../../arr';
+import { ARR_ST, type ArrClaim, type ArrCycle, type ArrSponsor, type PoolItem } from '../../arr';
 import { PoolForm, type PoolCap } from './PoolForm';
-import { freePools, liveIn, nextOf, type Author, type UnitAct } from './applyCore';
+import { freePools, liveIn, nextOf, type UnitAct } from './applyCore';
 import { StepButton, StepHost, type StepOpen } from './Apply';
 import { ApplyForm, CheckForm, numberAct, poolRuleRows, reviewerAct, NEXT_NAME, regSteps } from './ArrForm';
 import { type ArrReg, type Issue, type Person, type Prev, ST, STATE, arrDue, at, authorText, isAuthor, issueText, needReviewer, reviewerText, num, opened, poolAt, poolDates, resubText, revName, rule, scoreOf, shortDates, stateOf, stepLine, stepName, stepSub, trackName, where, ym } from './arrText';
 import { useEntry } from '../entry';
-import { type Act, ActHost, Button, Checkbox, type Col, ConfirmDialog, DataTable, Empty, Facts, type Field, FieldInput, FormSheet, Group, GroupRow, Input, ListRow, Loading, MenuButton, Note, type PageInfo, PageScope, PaneHead, SectionHead, Segmented, Stats, StepStrip } from '../kit';
-import { CloseIcon, SortDownIcon, SortUpIcon } from '../icons';
+import { type Act, ActHost, Button, type Col, DataTable, Empty, Facts, type Field, FieldInput, Group, GroupRow, ListRow, Loading, MenuButton, Note, type PageInfo, PageScope, PaneHead, SectionHead, Segmented, Stats, StepStrip } from '../kit';
 
 // 不能通过的和要核对的：申请人看到自己稿子的问题，看全部的人还看到名额
 function Issues({ r }: { r: ArrReg }) {
@@ -69,7 +68,7 @@ function assignAct(r: ArrReg, sponsors: ArrSponsor[], cur: ArrCycle): Act {
 // 担保人本人：做不了的写明原因，名额退回
 const declineAct = (c: ArrClaim): Act => ({ title: isAuthor(c.reviewer_mode) ? t('不能互审：{0}', { 0: c.title ?? c.unit_name }) : t('不能担保：{0}', { 0: c.title ?? c.unit_name }), submitLabel: t('提交'), hint: isAuthor(c.reviewer_mode) ? t('写明原因，由申请人另填一位。') : t('写明原因，名额退回，由中心负责人另派。稿子已经投出的，担保在 ARR 那边已经用掉，不要退。'),
   fields: [{ name: 'note', label: t('原因'), type: 'area' }], run: (v) => rpc('decline_arr', { id: c.id, note: v.note }) });
-const claimState = (c: ArrClaim) => (isAuthor(c.reviewer_mode) ? { ...ARR_ST, agreed: ['ok', t('互审中')], declined: ['bad', t('不能互审')] } : ARR_ST)[c.status][1];
+const claimState = (c: ArrClaim) => (isAuthor(c.reviewer_mode) ? { ...ARR_ST, agreed: ['pri', t('互审中')], declined: ['bad', t('不能互审')] } : ARR_ST)[c.status][1];
 const claimFacts = (c: ArrClaim) => [[trackName(c.pool_title), c.track], [t('投稿编号'), c.number != null && String(c.number)], [t('状态'), claimState(c)], [t('填表时限'), c.status === 'agreed' && c.form_due && t('北京时间 {0} 前到 OpenReview 填好担保表，过时不填，这篇稿子要抽签决定审不审。', { 0: bjAt(c.form_due) })], [t('说明'), c.note]] as [string, ReactNode][];
 
 // ---------- 第 3、4 步：OpenReview 取号，投前检查 ----------

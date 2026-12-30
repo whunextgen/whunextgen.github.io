@@ -1,8 +1,9 @@
 // 核算完成以后改预算（0754）：单个课题申请改一行的核定数，或加一行。课题负责人、副手或财务岗提，财务核对经费来源，中心负责人决定。
 // 课题页「预算」、年度预算第 04 步核算表、复盘共用。能不能提看 api.budget_change_open（一个课题一年一行）；算力行按季度填。
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { rpc, type BudgetCategory, type LineExec, type Project } from '../api';
-import { Badge, money, num, type Field } from '../ui';
+import { money, num, type Field } from '../base';
+import { Button, FormSheet, Group, ListRow, Status } from '../native/kit';
 import { t } from '../i18n';
 
 export interface ChangeAct { title: string; hint?: string; fields: Field[]; submitLabel?: string; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
@@ -38,37 +39,33 @@ export const withdrawChangeAct = (c: FixedChangeRow, purpose: string, reload: ()
 export function LineChange({ topic, year, line, cats, changes, open, sources, setAct, reload }: {
   topic: Pick<Project, 'id' | 'name'>; year: number; line?: LineExec; cats: BudgetCategory[]; changes: FixedChangeRow[]; open: ChangeOpen[]; sources?: [string, string][]; setAct: (a: ChangeAct) => void; reload: () => void }) {
   const may = open.some((o) => o.year === year && o.project_id === topic.id), wait = changes.filter((c) => c.status === 'pending' && c.year === year && c.project_id === topic.id);
-  const state = (c: FixedChangeRow) => <Badge tone="warn">{c.checked ? t('等中心负责人决定') : t('等财务核对')}</Badge>;
-  const back = (c: FixedChangeRow, purpose: string) => c.can_withdraw && <button className="ghost sm" style={{ marginLeft: 8 }} onClick={() => setAct(withdrawChangeAct(c, purpose, reload))}>{t('撤回')}</button>;
+  const state = (c: FixedChangeRow) => <Status tone="wait">{c.checked ? t('等中心负责人决定') : t('等财务核对')}</Status>;
+  const back = (c: FixedChangeRow, purpose: string) => c.can_withdraw && <Button size="sm" onClick={() => setAct(withdrawChangeAct(c, purpose, reload))}>{t('撤回')}</Button>;
   if (line) {
     const c = wait.find((x) => x.line_id === line.id);
-    if (c) return <span className="blk" data-line-change="wait">{state(c)}<span className="sub2">{money(c.amount_from)} → {money(c.amount_to)}</span> {back(c, line.purpose)}</span>;
-    return may && !line.rejected_at ? <button className="ghost sm" data-line-change="ask" onClick={() => setAct(changeLineAct(topic.name, line, cats.some((x) => x.id === line.category_id && x.coin), reload, sources))}>{t('申请调整')}</button> : null;
+    if (c) return <span className="flex flex-wrap items-center gap-2" data-line-change="wait">{state(c)}<span className="text-small text-muted-foreground">{money(c.amount_from)} → {money(c.amount_to)}</span>{back(c, line.purpose)}</span>;
+    return may && !line.rejected_at ? <Button size="sm" data-line-change="ask" onClick={() => setAct(changeLineAct(topic.name, line, cats.some((x) => x.id === line.category_id && x.coin), reload, sources))}>{t('申请调整')}</Button> : null;
   }
   const fresh = wait.filter((c) => c.is_new);
   if (!may && fresh.length === 0) return null;
-  return <span data-line-change="add">{fresh.map((c) => <span key={c.id} className="blk">{t('新增：{0}', { 0: [c.purpose, c.category_name].filter(Boolean).join(' · ') })} {money(c.amount_to)} {state(c)} {back(c, c.purpose ?? '')} </span>)}
-    {may && <button className="ghost sm" style={fresh.length ? { marginLeft: 8 } : undefined} onClick={() => setAct(addLineAct(topic.name, topic.id, year, cats, reload, sources))}>{t('加一行')}</button>}</span>;
+  return <span className="flex flex-wrap items-center gap-2" data-line-change="add">{fresh.map((c) => <span key={c.id} className="flex basis-full flex-wrap items-center gap-2">{t('新增：{0}', { 0: [c.purpose, c.category_name].filter(Boolean).join(' · ') })} {money(c.amount_to)} {state(c)}{back(c, c.purpose ?? '')}</span>)}
+    {may && <Button size="sm" onClick={() => setAct(addLineAct(topic.name, topic.id, year, cats, reload, sources))}>{t('加一行')}</Button>}</span>;
 }
 
 /** 核算完成以后，「各课题核算情况」每个课题一行上的两个入口：加一行；调整（先在这个课题的预算行里挑一行，只有一行的直接打开）。弹窗和办法同下面核算表里的 */
 export function TopicChange({ topic, name, year, lines, cats, changes, open, sources, setAct, reload }: {
   topic: string; name: string; year: number; lines: LineExec[]; cats: BudgetCategory[]; changes: FixedChangeRow[]; open: ChangeOpen[]; sources: [string, string][]; setAct: (a: ChangeAct) => void; reload: () => void }) {
-  const [pick, setPick] = useState(false), ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => { if (pick) ref.current?.showModal(); }, [pick]);
+  const [pick, setPick] = useState(false);
   if (!open.some((o) => o.year === year && o.project_id === topic)) return null;
   const mine = lines.filter((l) => l.year === year && l.project_id === topic && !l.rejected_at && num(l.fixed) > 0);
   const waiting = (l: LineExec) => changes.find((c) => c.status === 'pending' && c.line_id === l.id), kind = new Map(cats.map((c) => [c.id, c]));
   const ask = (l: LineExec) => { setPick(false); setAct(changeLineAct(name, l, !!kind.get(l.category_id)?.coin, reload, sources)); };
-  return <span className="acts" data-topic-change={topic}>
-    <button className="ghost sm" aria-label={t('加一行：{0}', { 0: name })} onClick={() => setAct(addLineAct(name, topic, year, cats, reload, sources))}>{t('加一行')}</button>
-    {mine.length > 0 && <button className="ghost sm" aria-label={t('调整：{0}', { 0: name })} onClick={() => (mine.length === 1 && !waiting(mine[0]) ? ask(mine[0]) : setPick(true))}>{t('调整')}</button>}
-    {pick && <dialog ref={ref} aria-label={t('调整哪一行：{0}', { 0: name })} onClose={() => setPick(false)}>
-      <h3>{t('调整哪一行：{0}', { 0: name })}</h3>
-      <div className="line-pick">{mine.map((l) => { const c = waiting(l); return (
-        <button key={l.id} type="button" className="ghost" disabled={!!c} onClick={() => ask(l)}>
-          <b>{l.purpose}</b><span>{kind.get(l.category_id)?.name ?? ''} · {t('核定 {0}，已用 {1}', { 0: money(l.fixed), 1: money(l.used) })}{c && ` · ${c.checked ? t('等中心负责人决定') : t('等财务核对')}`}</span></button>); })}</div>
-      <div className="actions"><button type="button" className="ghost" onClick={() => setPick(false)}>{t('取消')}</button></div>
-    </dialog>}
+  return <span className="flex flex-wrap justify-end gap-2" data-topic-change={topic}>
+    <Button size="sm" aria-label={t('加一行：{0}', { 0: name })} onClick={() => setAct(addLineAct(name, topic, year, cats, reload, sources))}>{t('加一行')}</Button>
+    {mine.length > 0 && <Button size="sm" aria-label={t('调整：{0}', { 0: name })} onClick={() => (mine.length === 1 && !waiting(mine[0]) ? ask(mine[0]) : setPick(true))}>{t('调整')}</Button>}
+    <FormSheet open={pick} onClose={() => setPick(false)} title={t('调整哪一行：{0}', { 0: name })} footer={<Button onClick={() => setPick(false)}>{t('取消')}</Button>}>
+      <Group>{mine.map((l) => { const c = waiting(l); return (
+        <ListRow key={l.id} onClick={c ? undefined : () => ask(l)} title={l.purpose} sub={<>{kind.get(l.category_id)?.name ?? ''} · {t('核定 {0}，已用 {1}', { 0: money(l.fixed), 1: money(l.used) })}{c && ` · ${c.checked ? t('等中心负责人决定') : t('等财务核对')}`}</>} />); })}</Group>
+    </FormSheet>
   </span>;
 }

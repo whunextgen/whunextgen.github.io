@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { saveEdit, saveForm } from '../finedit';
-import { Cell } from '../native/finance/legacyCell';
+import { EditCell as Cell } from '../native/finance/cell';
 import { rpc, useViews, type BudgetCategory, type BudgetModule, type BudgetPlan, type BudgetSource, type BudgetTier, type BudgetYear, type Card, type FundProject, type Me, type Project, type TierPick, type User } from '../api';
-import { ActionDialog, Badge, Empty, END_RULE, Loading, can, cardTotal, day, money, num, pct, today, type Field } from '../ui';
+import { END_RULE, can, cardTotal, day, money, num, pct, today, type Field } from '../base';
+import { ActHost, Button, Empty, Loading, SectionHead, Status, TableBox } from '../native/kit';
 import { ObjHead, Track, type Seg } from '../tree';
-import { BudgetFlow } from './BudgetFlow';
 import type { TierToken } from '../token';
 import { t, tn, LOCALE } from '../i18n';
 import { topicHref, yearHref } from '../nav';
@@ -18,8 +18,7 @@ interface Act { title: string; hint?: string; label: string; fields: Field[]; da
 // 这一页只办方案和评定。评定只评课题；立项与延续申请在课题之下自成一页，研究单元申请在同一页下方，研究单元不参加评定，全年随时可以申请。
 // part：嵌在「财务 › 年度预算」一页里时只出其中一块——plan 是第 01 步（测算、直接确定金额、档次、批准方案），decide 是第 03 步的评定
 // （评定中是评定表；评定完成后只出只读的结果摘要和中心负责人的「撤回评定完成」，定上限和核算在第 04 步）。
-// 不传 part 是原来的整页，已不再有路由（#/plan 跳到课题页「预算」一栏或年度预算；中心助理在年度预算第 03 步录入评定结果）。
-export function PlanPage({ me, start, part }: { me: Me; start: string; part?: 'plan' | 'decide' }) {
+export function PlanPage({ me, start, part }: { me: Me; start: string; part: 'plan' | 'decide' }) {
   const { data, error, reload } = useViews<{ years: BudgetYear[]; plans: BudgetPlan[]; sources: BudgetSource[]; modules: BudgetModule[]; tiers: BudgetTier[]; picks: TierPick[];
     funds: FundProject[]; cards: Card[]; projects: Project[]; cats: BudgetCategory[]; users: User[]; ttok: TierToken[] }>({
     ttok: ['tier_token'],
@@ -33,7 +32,7 @@ export function PlanPage({ me, start, part }: { me: Me; start: string; part?: 'p
   const recorder = can(me, 'budget.evaluate');   // 看得到评定；定档只由中心负责人办
   const years = [...data.years].sort((a, b) => b.year - a.year);
   const y = years.find((x) => x.year === Number(start)) ?? years.find((x) => x.stage === 'declare') ?? years[0];
-  if (!y) return <>{!part && <div className="top"><h2>{t('总预算与档次')}</h2></div>}<Empty>{t('尚未启动任何年度的预算。')}{finance && <>{tn('请先在「{0}」中启动年度预算。', { 0: <a href={yearHref('', 'settings')}>{t('年度预算 › 设置')}</a> })}</>}</Empty></>;
+  if (!y) return <><Empty>{t('尚未启动任何年度的预算。')}{finance && <>{tn('请先在「{0}」中启动年度预算。', { 0: <a href={yearHref('', 'settings')}>{t('年度预算 › 设置')}</a> })}</>}</Empty></>;
   const year = y.year, plan = data.plans.find((p) => p.year === year);
   const published = !!plan?.published, editable = finance && y.stage === 'declare' && !published;
   const sources = data.sources.filter((s) => s.year === year), modules = data.modules.filter((m) => m.year === year).sort((a, b) => num(b.amount) - num(a.amount));
@@ -114,10 +113,9 @@ export function PlanPage({ me, start, part }: { me: Me; start: string; part?: 'p
     hint: t('{0}申请，申请「{1}」。{2}', { 0: KIND[k.kind], 1: tierOf(k.tier_id)?.name ?? '', 2: k.kind === 'new' ? t('立项不予通过的，评定完成后课题不成立。') : t('延续不予通过的，课题保留，本年度没有预算。') }),
     fields: [{ name: 'note', label: t('不予通过的原因'), type: 'area', value: k.rejected ? k.decide_note ?? '' : '' }],
     run: (v) => rpc('reject_tier', { year, project: k.project_id, note: v.note }) });
-  const btn = (label: string, a: Act, cls = 'sm ghost') => <button className={a.danger ? `${cls} danger` : cls} onClick={() => setAct(a)}>{label}</button>;
+  const btn = (label: string, a: Act) => <Button size="sm" kind={a.danger ? 'danger' : 'normal'} onClick={() => setAct(a)}>{label}</Button>;
 
-  const dialog = act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} danger={act.danger} submitLabel={act.label}
-    onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />;
+  const dialog = act && <ActHost act={{ ...act, submitLabel: act.label }} onClose={() => setAct(null)} onDone={reload} />;
   if (part === 'decide') return <>{y.stage === 'declare' ? decideCard() : resultCard()}{dialog}</>;
   // 03 评定完成后：只读的结果摘要。几个立项、延续，各定什么档，几个不予通过，由中心负责人确认评定完成；撤回的条件不变
   function resultCard() {
@@ -125,119 +123,116 @@ export function PlanPage({ me, start, part }: { me: Me; start: string; part?: 'p
     const rejected = picks.filter((k) => k.rejected);
     const byTier = tiers.map((tv) => ({ tv, ks: picks.filter((k) => !k.rejected && k.decided_tier_id === tv.id) })).filter((x) => x.ks.length > 0);
     return (
-      <section className="card" id="decide-result">
-        <h3>{t('评定结果')} <Badge tone="ok">{t('评定完成')}</Badge></h3>
+      <section id="decide-result">
+        <SectionHead>{t('评定结果')} <Status className="ml-2 font-normal" tone="done">{t('评定完成')}</Status></SectionHead>
         {picks.length === 0 ? <Empty>{t('{year} 年度没有课题申请档次。', { year })}</Empty> : <>
-          <ul>
+          <ul className="mb-4 list-disc space-y-1 pl-6 text-body">
             <li>{t('{0} 个立项申请、{1} 个延续申请，共 {2} 个课题。', { 0: picks.filter((k) => k.kind === 'new').length, 1: picks.filter((k) => k.kind === 'renew').length, 2: picks.length })}</li>
             {byTier.map(({ tv, ks }) => <li key={tv.id}>{t('定为「{name}」（{0}）{1} 个：{2}', { name: tv.name, 0: money(tv.amount), 1: ks.length, 2: ks.map((k) => k.project_name).join(t('、')) })}</li>)}
             <li>{rejected.length > 0 ? t('不予通过 {0} 个：{1}', { 0: rejected.length, 1: rejected.map((k) => k.project_name).join(t('、')) }) : t('没有不予通过的课题。')}</li>
             <li>{tn('中心负责人已确认评定完成。定上限、核算在「{0}」办。', { 0: <a href={yearHref(year, '04')}>{t('第 04 步 · 核算')}</a> })}</li>
           </ul>
-          <div className="scroll"><table className="tight">
+          <TableBox tight>
             <thead><tr><th>{t('课题')}</th><th>{t('类别')}</th><th>{t('负责人')}</th><th>{t('评定结果')}</th><th>{t('评定人')}</th></tr></thead>
             <tbody>{picks.map((k) => { const d = tierOf(k.decided_tier_id); return (
               <tr key={k.project_id}><td><a href={topicHref(k.project_id, 'budget', year)}>{k.project_name}</a></td><td>{KIND[k.kind] ?? '—'}</td><td>{k.owner_name ?? '—'}</td>
-                <td>{k.rejected ? <Badge tone="bad">{t('不予通过')}</Badge> : d ? <>{d.name}<span className="sub2">{money(d.amount)}</span></> : '—'}</td>
+                <td>{k.rejected ? <Status tone="alert">{t('不予通过')}</Status> : d ? <>{d.name}<span className="ml-2 text-small text-muted-foreground">{money(d.amount)}</span></> : '—'}</td>
                 <td>{k.decided_by_name ?? '—'}</td></tr>); })}</tbody>
-          </table></div>
+          </TableBox>
         </>}
-        {director && y.stage === 'fixed' && <div className="actions" style={{ justifyContent: 'flex-start' }}>
-          <button className="sm ghost" onClick={() => setAct({ title: t('撤回评定完成'), label: t('撤回'), danger: true, fields: [], hint: t('回到评定阶段，各课题的上限和核定数一并撤销。已有预算行下达到经费卡的不得撤回。'), run: () => rpc('unsettle_tiers', { year }) })}>{t('撤回评定完成')}</button></div>}
+        {director && y.stage === 'fixed' && <div className="mt-4 flex flex-wrap gap-2">
+          <Button size="sm" onClick={() => setAct({ title: t('撤回评定完成'), label: t('撤回'), danger: true, fields: [], hint: t('回到评定阶段，各课题的上限和核定数一并撤销。已有预算行下达到经费卡的不得撤回。'), run: () => rpc('unsettle_tiers', { year }) })}>{t('撤回评定完成')}</Button></div>}
       </section>
     );
   }
   function decideCard() { return (staff || recorder) && published && (
-        <section className="card">
-          <h3>{t('评定')} <span className="h3sub">{picks.filter((k) => k.kind === 'new').length} {tn('个立项申请、{length} 个延续申请，{0} 个已录入结果', { length: picks.filter((k) => k.kind === 'renew').length, 0: picks.length - undecided })}</span></h3>
-          <p className="hint">{t('评定只评课题，由中心负责人决定；全部定完后确认评定完成，转入下达。研究单元不参加评定。')}</p>
+        <section>
+          <SectionHead note={<>{picks.filter((k) => k.kind === 'new').length} {tn('个立项申请、{length} 个延续申请，{0} 个已录入结果', { length: picks.filter((k) => k.kind === 'renew').length, 0: picks.length - undecided })}</>}>{t('评定')}</SectionHead>
+          <p className="mb-3 px-1 text-sub text-muted-foreground">{t('评定只评课题，由中心负责人决定；全部定完后确认评定完成，转入下达。研究单元不参加评定。')}</p>
           {picks.length === 0 ? <Empty>{t('尚无课题申请档次。')}</Empty> : (
-            <div className="scroll"><table>
+            <TableBox>
               <thead><tr><th>{t('课题')}</th><th>{t('类别')}</th><th>{t('负责人')}</th><th>{t('申请的档次')}</th><th className="r">{t('明细合计')}</th><th>{t('限制')}</th><th>{t('评定结果')}</th>{director && y.stage === 'declare' && <th />}</tr></thead>
               <tbody>{picks.map((k) => { const tv = tierOf(k.tier_id), d = tierOf(k.decided_tier_id); return (
-                <tr key={k.project_id}><td className="wrap" style={{ minWidth: 260 }}><a href={topicHref(k.project_id, 'budget', year)}>{k.project_name}</a>{k.reason && <div className="sub2" style={{ marginLeft: 0, whiteSpace: 'pre-wrap' }}>{k.reason}</div>}</td><td>{k.kind === 'new' ? <Badge tone="pri">{t('立项')}</Badge> : <Badge>{t('延续')}</Badge>}{k.kind === 'new' && k.units > 0 && <div className="sub2" style={{ marginLeft: 0 }}>{k.units} {t('个研究单元')}</div>}</td><td>{k.owner_name ?? '—'}</td>
-                  <td>{tv?.name}<span className="sub2">{tv ? money(tv.amount) : ''}</span></td><td className="r">{money(k.total)}{k.drafts > 0 && <div className="sub2" style={{ marginLeft: 0 }}>{tn('另有 {drafts} 份未提交', { drafts: k.drafts })}</div>}</td>
-                  <td className="wrap">{k.violation ? <Badge tone="bad">{k.violation}</Badge> : <Badge tone="ok">{t('符合')}</Badge>}</td>
-                  <td className="wrap" style={{ minWidth: 220 }}>{k.rejected ? <><Badge tone="bad">{t('不予通过')}</Badge><div className="sub2" style={{ marginLeft: 0 }}>{[k.decided_by_name, k.decide_note].filter(Boolean).join(' · ')}</div></> : d ? <><Badge tone="ok">{d.name}</Badge><div className="sub2" style={{ marginLeft: 0 }}>{[k.decided_by_name, k.decide_note].filter(Boolean).join(' · ')}</div></> : <Badge tone="warn">{t('待评定')}</Badge>}</td>
-                  {director && y.stage === 'declare' && <td className="r"><div className="acts">{btn(d || k.rejected ? t('改为定档') : t('定档'), decideAct(k), d || k.rejected ? 'sm ghost' : 'sm')}{!k.rejected && btn(t('不予通过'), rejectAct(k))}
+                <tr key={k.project_id}><td className="wrap"><a href={topicHref(k.project_id, 'budget', year)}>{k.project_name}</a>{k.reason && <div className="mt-1 text-small whitespace-pre-wrap text-muted-foreground">{k.reason}</div>}</td><td>{k.kind === 'new' ? <Status tone="doing">{t('立项')}</Status> : <Status tone="off">{t('延续')}</Status>}{k.kind === 'new' && k.units > 0 && <div className="mt-1 text-small text-muted-foreground">{k.units} {t('个研究单元')}</div>}</td><td>{k.owner_name ?? '—'}</td>
+                  <td>{tv?.name}<span className="ml-2 text-small text-muted-foreground">{tv ? money(tv.amount) : ''}</span></td><td className="r">{money(k.total)}{k.drafts > 0 && <div className="mt-1 text-small text-muted-foreground">{tn('另有 {drafts} 份未提交', { drafts: k.drafts })}</div>}</td>
+                  <td className="wrap">{k.violation ? <Status tone="alert">{k.violation}</Status> : <Status tone="done">{t('符合')}</Status>}</td>
+                  <td className="wrap">{k.rejected ? <><Status tone="alert">{t('不予通过')}</Status><div className="mt-1 text-small text-muted-foreground">{[k.decided_by_name, k.decide_note].filter(Boolean).join(' · ')}</div></> : d ? <><Status tone="done">{d.name}</Status><div className="mt-1 text-small text-muted-foreground">{[k.decided_by_name, k.decide_note].filter(Boolean).join(' · ')}</div></> : <Status tone="wait">{t('待评定')}</Status>}</td>
+                  {director && y.stage === 'declare' && <td className="r"><div className="flex flex-wrap justify-end gap-2">{btn(d || k.rejected ? t('改为定档') : t('定档'), decideAct(k))}{!k.rejected && btn(t('不予通过'), rejectAct(k))}
                     {(d || k.rejected) && btn(t('撤销'), { title: t('撤销已录入的评定结果：{project_name}', { project_name: k.project_name }), label: t('撤销'), danger: true, fields: [], run: () => rpc('decide_tier', { year, project: k.project_id, tier: null, note: null }) })}</div></td>}</tr>); })}</tbody>
-            </table></div>
+            </TableBox>
           )}
-          {director && y.stage === 'declare' && picks.length > 0 && <div className="actions" style={{ justifyContent: 'flex-start' }}>
-            {!inToolbar && <button className="sm" disabled={undecided > 0} title={undecided > 0 ? t('全部课题的评定结果录入后方可办理') : undefined} onClick={() => setAct({ title: t('{year} 年度评定完成，转入核算', { year }), label: t('确认'),
-              hint: t('{length} 个课题的评定结果已全部录入。确认后：定档的课题档次金额成为年度上限，已提交的明细成为核定的预算行；立项通过的课题正式成立，立项未通过的不成立；延续未通过的课题保留，本年度没有预算；财务岗随后在第 04 步逐个课题核算到经费卡。尚未提交的预算不带入。', { length: picks.length }), fields: [], run: () => rpc('settle_tiers', { year }) })}>{t('评定完成，转入核算')}</button>}
-            {undecided > 0 && <span className="sub2">{tn('尚有 {undecided} 个课题的评定结果未录入。', { undecided })}</span>}</div>}
-          {director && y.stage === 'fixed' && <div className="actions" style={{ justifyContent: 'flex-start' }}>
-            <button className="sm ghost" onClick={() => setAct({ title: t('撤回评定完成'), label: t('撤回'), danger: true, fields: [], hint: t('回到评定阶段，各课题的上限和核定数一并撤销。已有预算行下达到经费卡的不得撤回。'), run: () => rpc('unsettle_tiers', { year }) })}>{t('撤回评定完成')}</button>
-            {!part && <a className="btn sm" href={yearHref(year, '04')}>{t('前往核算')}</a>}</div>}
+          {director && y.stage === 'declare' && picks.length > 0 && <div className="mt-4 flex flex-wrap gap-2">
+            {!inToolbar && <Button size="sm" disabled={undecided > 0} title={undecided > 0 ? t('全部课题的评定结果录入后方可办理') : undefined} onClick={() => setAct({ title: t('{year} 年度评定完成，转入核算', { year }), label: t('确认'),
+              hint: t('{length} 个课题的评定结果已全部录入。确认后：定档的课题档次金额成为年度上限，已提交的明细成为核定的预算行；立项通过的课题正式成立，立项未通过的不成立；延续未通过的课题保留，本年度没有预算；财务岗随后在第 04 步逐个课题核算到经费卡。尚未提交的预算不带入。', { length: picks.length }), fields: [], run: () => rpc('settle_tiers', { year }) })}>{t('评定完成，转入核算')}</Button>}
+            {undecided > 0 && <span className="text-small text-muted-foreground">{tn('尚有 {undecided} 个课题的评定结果未录入。', { undecided })}</span>}</div>}
+          {director && y.stage === 'fixed' && <div className="mt-4 flex flex-wrap gap-2">
+            <Button size="sm" onClick={() => setAct({ title: t('撤回评定完成'), label: t('撤回'), danger: true, fields: [], hint: t('回到评定阶段，各课题的上限和核定数一并撤销。已有预算行下达到经费卡的不得撤回。'), run: () => rpc('unsettle_tiers', { year }) })}>{t('撤回评定完成')}</Button>
+          </div>}
         </section>
       ); }
 
   return (
-    <div className="wb obj">
-      <ObjHead crumb={part ? <>{t('第 01 步 · 方案')}</> : <>{staff ? t('财务 › 年度预算 › 方案') : t('课题 › 年度档次')}{years.length > 1 && <> · {years.map((n) => <a key={n.year} href={yearHref(n.year, '01')} style={{ marginLeft: 8, fontWeight: n.year === year ? 600 : 400 }}>{n.year}</a>)}</>}</>}
+    <div>
+      <ObjHead crumb={t('第 01 步 · 方案')}
         eyebrow={t('年度预算 · {year} 年度 · {0}', { year, 0: published ? t('方案已批准{0}', { 0: plan?.plan_by_name ? t('（{plan_by_name}）', { plan_by_name: plan.plan_by_name }) : '' }) : t('方案编制中') })} title={t('{year} 年度预算', { year })}
-        badge={y.stage === 'declare' ? <Badge tone={published ? 'pri' : 'warn'}>{published ? t('课题申请与评定中') : t('方案编制中')}</Badge> : <Badge tone="ok">{y.stage === 'closed' ? t('已决算') : y.stage === 'issued' ? t('已下达，执行中') : t('评定完成，待下达')}</Badge>}
+        badge={y.stage === 'declare' ? <Status tone="doing">{published ? t('课题申请与评定中') : t('方案编制中')}</Status> : <Status tone={y.stage === 'issued' ? 'doing' : 'done'}>{y.stage === 'closed' ? t('已决算') : y.stage === 'issued' ? t('已下达，执行中') : t('评定完成，待下达')}</Status>}
         label={staff ? t('年度总预算') : t('档次合计')} value={staff ? total : tierSum}
-        chart={staff ? (segs.length > 0 ? <Track cap={t('总预算的去向 · 直接确定金额的课题、各档次与未分配')} segs={segs} /> : <Empty>{t('尚未测算总预算。')}</Empty>)
-          : tiers.length > 0 ? <Track cap={t('各档次 · 金额 × 名额')} segs={tiers.map((tv, i): Seg => ({ cls: `u${i % 3} big`, value: num(tv.amount) * tv.slots, text: t('{name} {slots} 个', { name: tv.name, slots: tv.slots }), tip: t('「{name}」每个课题 {0}，名额 {slots}', { name: tv.name, 0: money(tv.amount), slots: tv.slots }) }))} legend /> : <Empty>{t('档次方案尚未批准公布。')}</Empty>}
+        chart={staff ? (segs.length > 0 ? <Track cap={t('总预算的去向 · 直接确定金额的课题、各档次与未分配')} segs={segs} /> : <Empty plain className="px-0">{t('尚未测算总预算。')}</Empty>)
+          : tiers.length > 0 ? <Track cap={t('各档次 · 金额 × 名额')} segs={tiers.map((tv, i): Seg => ({ cls: `u${i % 3} big`, value: num(tv.amount) * tv.slots, text: t('{name} {slots} 个', { name: tv.name, slots: tv.slots }), tip: t('「{name}」每个课题 {0}，名额 {slots}', { name: tv.name, 0: money(tv.amount), slots: tv.slots }) }))} legend /> : <Empty plain className="px-0">{t('档次方案尚未批准公布。')}</Empty>}
         facts={staff ? [[t('直接确定金额的课题'), money(modSum)], [t('可按档次分配'), money(total - modSum)], [t('档次合计'), money(tierSum)], [t('未分配'), money(room), room < 0], [t('已申请课题'), t('{length} 个', { length: picks.length })]]
           : [[t('档次'), t('{length} 档', { length: tiers.length })], [t('名额'), t('{0} 个', { 0: tiers.reduce((tv, x) => tv + x.slots, 0) })], [t('申报截止'), day(y.due_date)]]}
         actions={director && y.stage === 'declare' ? (published
-          ? <button className="sm ghost" onClick={() => setAct({ title: t('撤回批准'), label: t('撤回'), danger: true, fields: [], hint: t('撤回后财务岗可继续修改总预算、直接确定金额的课题和档次。已有课题申请档次的不得撤回。'), run: () => rpc('publish_budget_plan', { year, on: false }) })}>{t('撤回批准')}</button>
-          : inToolbar ? undefined : <button className="sm" onClick={() => setAct({ title: t('批准 {year} 年度预算方案', { year }), label: t('批准'), fields: [], hint: t('总预算 {0}，直接确定金额的课题合计 {1}，档次合计 {2}，未分配 {3}。批准后向各课题公布档次，课题即可申请。', { 0: money(total), 1: money(modSum), 2: money(tierSum), 3: money(room) }), run: () => rpc('publish_budget_plan', { year, on: true }) })}>{t('批准方案')}</button>) : undefined} />
-      {!part && <BudgetFlow y={y} staff={staff} plan={plan} sources={sources} modules={modules} tiers={tiers} picks={picks} />}
+          ? <Button size="sm" onClick={() => setAct({ title: t('撤回批准'), label: t('撤回'), danger: true, fields: [], hint: t('撤回后财务岗可继续修改总预算、直接确定金额的课题和档次。已有课题申请档次的不得撤回。'), run: () => rpc('publish_budget_plan', { year, on: false }) })}>{t('撤回批准')}</Button>
+          : inToolbar ? undefined : <Button size="sm" onClick={() => setAct({ title: t('批准 {year} 年度预算方案', { year }), label: t('批准'), fields: [], hint: t('总预算 {0}，直接确定金额的课题合计 {1}，档次合计 {2}，未分配 {3}。批准后向各课题公布档次，课题即可申请。', { 0: money(total), 1: money(modSum), 2: money(tierSum), 3: money(room) }), run: () => rpc('publish_budget_plan', { year, on: true }) })}>{t('批准方案')}</Button>) : undefined} />
 
       {staff && (
-        <section className="card">
-          <h3>{t('测算依据')} <span className="h3sub">{t('明年各项目可用的经费；财务岗填「计入总预算」一栏')}</span></h3>
+        <section>
+          <SectionHead note={t('明年各项目可用的经费；财务岗填「计入总预算」一栏')}>{t('测算依据')}</SectionHead>
           {funds.length === 0 ? <Empty>{tn('暂无在执行的项目。请先在「{0}」中建立项目。', { 0: <a href="#/funds">{t('项目管理')}</a> })}</Empty> : (
-            <div className="scroll"><table>
+            <TableBox>
               <thead><tr><th>{t('项目')}</th><th className="r">{t('额度剩余（可申请下达）')}</th><th className="r">{t('在用经费卡预计结余')}</th><th>{t('经费卡到期处理')}</th><th className="r">{t('计入总预算')}</th><th>{t('说明')}</th></tr></thead>
               <tbody>{funds.map((p) => { const s = sources.find((x) => x.fund_project_id === p.id); return (
-                <tr key={p.id}><td><a href={`#/fund/${p.id}`}>{p.name}</a></td><td className="r">{p.quota != null ? money(Math.max(num(p.quota) - num(p.granted), 0)) : <span className="sub2">{t('未填额度')}</span>}</td>
+                <tr key={p.id}><td><a href={`#/fund/${p.id}`}>{p.name}</a></td><td className="r">{p.quota != null ? money(Math.max(num(p.quota) - num(p.granted), 0)) : <span className="text-small text-muted-foreground">{t('未填额度')}</span>}</td>
                   <td className="r">{money(liveLeft(p))}</td><td>{END_RULE[p.end_rule]}</td><td className="r">{srcCell(p, 'amount', s ? <b>{money(s.amount)}</b> : editable ? '' : '—')}</td><td className="wrap">{srcCell(p, 'note', s?.note || (s && editable ? '' : '—'))}</td></tr>); })}</tbody>
               <tfoot><tr><th scope="row">{t('年度总预算')}</th><td /><td /><td /><td className="r">{money(total)}</td><td /></tr></tfoot>
-            </table></div>
+            </TableBox>
           )}
         </section>
       )}
 
       {staff && (
-        <section className="card">
-          <h3>{t('直接确定金额的课题')} <span className="h3sub">{t('中心公共开支这样的课题，金额由方案直接确定，从总预算中先行扣除，不参加档次评定')}</span></h3>
+        <section>
+          <SectionHead note={t('中心公共开支这样的课题，金额由方案直接确定，从总预算中先行扣除，不参加档次评定')}>{t('直接确定金额的课题')}</SectionHead>
           {modules.length === 0 ? <Empty>{t('尚未给任何课题直接确定金额。')}</Empty> : (
-            <table><thead><tr><th>{t('课题')}</th><th>{t('负责人')}</th><th className="r">{t('金额')}</th><th className="r">{t('已提交明细')}</th><th>{t('说明')}</th>{editable && <th />}</tr></thead>
-              <tbody>{modules.map((m) => <tr key={m.id}><td><a href={topicHref(m.project_id, 'budget', year)}>{m.name}</a><div className="sub2">{m.code}</div></td><td>{m.owner_name ?? <span className="sub2">{t('未指定')}</span>}</td><td className="r">{modCell(m, 'amount', money(m.amount))}</td><td className="r">{num(m.used) > 0 ? money(m.used) : '—'}</td><td className="wrap">{modCell(m, 'note', m.note || (editable ? '' : '—'))}</td>
-                {editable && <td className="r"><div className="acts">{btn(t('移出'), del(t('移出方案：{name}', { name: m.name }), () => rpc('save_budget_module', { id: m.id, year, project: m.project_id, amount: null, note: null })))}</div></td>}</tr>)}</tbody>
-              <tfoot><tr><th scope="row">{t('扣除后可按档次分配')}</th><td /><td className="r">{money(total - modSum)}</td><td /><td />{editable && <td />}</tr></tfoot></table>
+            <TableBox><thead><tr><th>{t('课题')}</th><th>{t('负责人')}</th><th className="r">{t('金额')}</th><th className="r">{t('已提交明细')}</th><th>{t('说明')}</th>{editable && <th />}</tr></thead>
+              <tbody>{modules.map((m) => <tr key={m.id}><td><a href={topicHref(m.project_id, 'budget', year)}>{m.name}</a><div className="mt-1 text-small text-muted-foreground">{m.code}</div></td><td>{m.owner_name ?? <span className="text-small text-muted-foreground">{t('未指定')}</span>}</td><td className="r">{modCell(m, 'amount', money(m.amount))}</td><td className="r">{num(m.used) > 0 ? money(m.used) : '—'}</td><td className="wrap">{modCell(m, 'note', m.note || (editable ? '' : '—'))}</td>
+                {editable && <td className="r"><div className="flex flex-wrap justify-end gap-2">{btn(t('移出'), del(t('移出方案：{name}', { name: m.name }), () => rpc('save_budget_module', { id: m.id, year, project: m.project_id, amount: null, note: null })))}</div></td>}</tr>)}</tbody>
+              <tfoot><tr><th scope="row">{t('扣除后可按档次分配')}</th><td /><td className="r">{money(total - modSum)}</td><td /><td />{editable && <td />}</tr></tfoot></TableBox>
           )}
-          {editable && <div className="actions" style={{ justifyContent: 'flex-start' }}>{btn(t('直接确定课题的金额'), moduleAct(), 'sm')}</div>}
+          {editable && <div className="mt-4 flex flex-wrap gap-2"><Button onClick={() => setAct(moduleAct())}>{t('直接确定课题的金额')}</Button></div>}
         </section>
       )}
 
-      <section className="card">
-        <h3>{t('档次')} <span className="h3sub">{staff ? t('各档「金额 × 名额」合计不得超过可分给课题的数') : t('每个课题申请一个档次')}</span></h3>
+      <section>
+        <SectionHead note={staff ? t('各档「金额 × 名额」合计不得超过可分给课题的数') : t('每个课题申请一个档次')}>{t('档次')}</SectionHead>
         {tiers.length === 0 ? <Empty>{staff ? t('尚未编制档次。') : t('档次方案尚未批准公布。')}</Empty> : (
-          <div className="scroll"><table>
+          <TableBox>
             <thead><tr><th>{t('档次')}</th><th className="r">{t('每个课题')}</th><th className="r">{t('名额')}</th><th className="r">{t('小计')}</th><th>{t('限制')}</th><th className="r">{t('每个课题的实际币')}</th><th className="r">{t('已申请')}</th><th className="r">{t('已评定')}</th>{editable && <th />}</tr></thead>
             <tbody>{tiers.map((tv) => <tr key={tv.id}><td>{tierCell(tv, 'name', tv.name)}</td><td className="r">{tierCell(tv, 'amount', money(tv.amount))}</td><td className="r">{tierCell(tv, 'slots', tv.slots)}</td><td className="r">{money(num(tv.amount) * tv.slots)}</td><td className="wrap">{limitText(tv)}</td>
-              <td className="r">{cell('tier-token', tv.name, tok(tv.id) != null ? num(tok(tv.id)).toLocaleString(LOCALE) : finance || director ? '' : <span className="sub2">{t('未定')}</span>,
+              <td className="r">{cell('tier-token', tv.name, tok(tv.id) != null ? num(tok(tv.id)).toLocaleString(LOCALE) : finance || director ? '' : <span className="text-small text-muted-foreground">{t('未定')}</span>,
                 { name: 'amount', label: t('每个课题的实际币'), type: 'number', required: false, value: tok(tv.id) != null ? String(num(tok(tv.id))) : '' }, finance || director,
                 (v) => saveEdit('budget_tier', tv.id, { token_amount: tok(tv.id) != null ? String(num(tok(tv.id))) : '' }, { token_amount: v.amount }), t('实际币按课题、按档次发，代表资源使用权（算力、设备、授权），与金额分开记，不是钱。目前是试行期，只记数量；资源标价和扣减待存量资源盘清后启用。'))}</td>
-              <td className="r">{tv.picked}</td><td className="r">{tv.decided}{tv.decided >= tv.slots && <> <Badge>{t('已评满')}</Badge></>}</td>
-              {editable && <td className="r"><div className="acts">{btn(t('改限制'), tierAct(tv))}{btn(t('删除'), del(t('删除档次：{name}', { name: tv.name }), () => rpc('save_budget_tier', { id: tv.id, year, name: tv.name, amount: null, slots: null })))}</div></td>}</tr>)}</tbody>
+              <td className="r">{tv.picked}</td><td className="r">{tv.decided}{tv.decided >= tv.slots && <> <Status tone="off">{t('已评满')}</Status></>}</td>
+              {editable && <td className="r"><div className="flex flex-wrap justify-end gap-2">{btn(t('改限制'), tierAct(tv))}{btn(t('删除'), del(t('删除档次：{name}', { name: tv.name }), () => rpc('save_budget_tier', { id: tv.id, year, name: tv.name, amount: null, slots: null })))}</div></td>}</tr>)}</tbody>
             <tfoot><tr><th scope="row">{t('合计')}</th><td /><td className="r">{tiers.reduce((s, tv) => s + tv.slots, 0)}</td><td className="r">{money(tierSum)}</td><td /><td className="r">{tiers.some((tv) => tok(tv.id) != null) ? tiers.reduce((s, tv) => s + num(tok(tv.id) ?? 0) * tv.slots, 0).toLocaleString(LOCALE) : ''}</td><td /><td />{editable && <td />}</tr></tfoot>
-          </table></div>
+          </TableBox>
         )}
-        {editable && <div className="actions" style={{ justifyContent: 'flex-start' }}>{btn(t('新增档次'), tierAct(), 'sm')}</div>}
-        {finance && y.stage === 'declare' && published && <p className="hint">{t('方案已批准。如需修改总预算、直接确定金额的课题或档次，请中心负责人先撤回批准。')}</p>}
-        {published && y.stage === 'declare' && <p className="hint">{tn('立项与延续申请在「{0}」中提交。评定只评课题；研究单元不参加评定，全年随时可以在「{1}」中申请。', { 0: <a href="#/apply">{t('研究 › 立项')}</a>, 1: <a href="#/research/apply">{t('研究单元申请')}</a> })}</p>}
+        {editable && <div className="mt-4 flex flex-wrap gap-2"><Button onClick={() => setAct(tierAct())}>{t('新增档次')}</Button></div>}
+        {finance && y.stage === 'declare' && published && <p className="mt-3 px-1 text-sub text-muted-foreground">{t('方案已批准。如需修改总预算、直接确定金额的课题或档次，请中心负责人先撤回批准。')}</p>}
+        {published && y.stage === 'declare' && <p className="mt-3 px-1 text-sub text-muted-foreground">{tn('立项与延续申请在「{0}」中提交。评定只评课题；研究单元不参加评定，全年随时可以在「{1}」中申请。', { 0: <a href="#/apply">{t('研究 › 立项')}</a>, 1: <a href="#/research/apply">{t('研究单元申请')}</a> })}</p>}
       </section>
 
-      {!part && decideCard()}
-
-      {!published && !staff && <section className="card"><Empty>{year} {tn('年度的预算方案正在编制，批准后在此公布档次，届时可在「立项与延续申请」中为本人负责的课题申请立项或延续。今日 {0}。', { 0: today() })}</Empty></section>}
+      {!published && !staff && <section><Empty>{year} {tn('年度的预算方案正在编制，批准后在此公布档次，届时可在「立项与延续申请」中为本人负责的课题申请立项或延续。今日 {0}。', { 0: today() })}</Empty></section>}
 
       {dialog}
     </div>

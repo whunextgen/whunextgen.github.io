@@ -1,7 +1,7 @@
 import { t } from './i18n';
 // 配色方案（#49 配色投票）。code 与数据库 palette_option 对应。
 // root：全站的颜色变量；card：「我的待办」卡片自己的一套（.ir）。现行方案（CURRENT）不覆盖任何变量。
-// 2026-12-04 投票截止，「朱红 · 冷白」得票最多，已写进 styles.css 成为全站配色；原来的「赤陶」改为显式的一套，仍可试用对照。
+// 2026-12-04 投票截止，「朱红 · 冷白」得票最多，已写进 index.css 成为全站配色；原来的「赤陶」改为显式的一套，仍可试用对照。
 export type Palette = { code: string; name: string; root: Record<string, string>; card: Record<string, string>; side?: Record<string, string> };
 
 // 四套都以红色为主色（与红底的「正」字标志一致），区别在底色、按钮、侧栏和字体

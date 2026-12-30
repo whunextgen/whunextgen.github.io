@@ -101,22 +101,22 @@ export function DeckFrame({ d, pos, title, sub, bare, flow, extra, timer, count,
   const project = () => { if (document.fullscreenElement) document.exitFullscreen(); else root.current?.requestFullscreen?.().catch(() => null); };
   return <section ref={root} data-deck={pos.key} aria-label={t('共享翻页')} className="flex min-w-0 flex-col bg-background [&:fullscreen]:p-4">
     <div className={cn('mb-2 flex min-h-9 items-center gap-x-3 gap-y-1 px-1', !bare && 'max-md:flex-wrap')}>
-      <div className={cn('min-w-0 flex-1 max-md:basis-1/2', bare && 'max-md:hidden')}><p className="truncate text-body font-semibold">{title}</p>
+      <div data-stage="" className={cn('min-w-0 flex-1 max-md:basis-1/2', bare && 'max-md:hidden')}><p className="truncate text-body font-semibold">{title}</p>
         <p className="truncate text-small text-muted-foreground max-md:hidden">{sub}</p></div>
       {extra && <span className="flex gap-2 max-md:hidden in-[:fullscreen]:hidden">{extra}</span>}
       {timer}
       {d.live && !d.lead && <Segmented size="sm" label={t('翻页')} value={d.follow ? 'follow' : 'own'} onChange={(v) => d.setFollow(v === 'follow', pos)} options={[['follow', t('跟随')], ['own', t('自己翻')]]} />}
     </div>
-    <div className={cn('flex h-[42dvh] min-h-80 flex-col overflow-auto rounded-xl bg-card p-3 ring-1 ring-sep md:h-[calc(100dvh-var(--deck-used,13.5rem))] in-[:fullscreen]:h-auto in-[:fullscreen]:flex-1', flow && 'max-md:h-auto')}>{children}</div>
+    <div data-stage="" className={cn('flex h-[42dvh] min-h-80 flex-col overflow-auto rounded-xl bg-card p-3 ring-1 ring-sep md:h-[calc(100dvh-var(--deck-used,13.5rem))] in-[:fullscreen]:h-auto in-[:fullscreen]:flex-1', flow && 'max-md:h-auto')}>{children}</div>
     <div className="mt-2 flex items-center gap-2">
       <Button className="max-md:flex-1" disabled={end(-1)} onClick={() => step(-1)}><BackIcon />{t('上一页')}</Button>
-      <span className="min-w-14 text-center text-sub text-muted-foreground tabular-nums md:flex-1">{count}</span>
+      <span data-stage="" className="min-w-14 text-center text-sub text-muted-foreground tabular-nums md:flex-1">{count}</span>
       <Button kind={d.lead ? 'primary' : 'normal'} className="max-md:flex-1" disabled={end(1)} onClick={() => step(1)}>{t('下一页')}<NextIcon /></Button>
       <Button kind="quiet" size="icon" className="max-md:hidden" onClick={project} title={t('投屏')} aria-label={t('投屏')}><FullIcon /></Button>
     </div>
   </section>;
 }
-export const CodeCard = ({ m }: { m: Meet }) => <Group className="px-4 py-3 text-center"><p className="text-small text-muted-foreground">{t('签到码')}</p><p className="text-large font-semibold tracking-widest tabular-nums">{m.code ?? '····'}</p><p className="text-small text-muted-foreground">{t('{0} 人已签到', { 0: m.signed ?? 0 })}</p></Group>;
+export const CodeCard = ({ m }: { m: Meet }) => <Group className="px-4 py-3 text-center"><p className="text-small text-muted-foreground">{t('签到码')}</p><p className="indent-[.1em] text-stage font-semibold tracking-widest tabular-nums [--zz-stage:2.5rem]">{m.code ?? '····'}</p><p className="text-small text-muted-foreground">{t('{0} 人已签到', { 0: m.signed ?? 0 })}</p></Group>;
 
 // ---------- 研讨会 ----------
 // sorter：主持人调整报告顺序时，换下右边的报告列表
@@ -155,7 +155,7 @@ export function Deck({ m, me, mats, rehearse, extra, sorter, onDone }: { m: Meet
     : kind === 'queries' ? <TalkSlide r={r} at={pos.speaker} live={live} me={me} />
     : !src ? <p className="m-auto text-sub text-muted-foreground">{t('正在取稿子…')}</p>
     : src.kind === 'pdf' ? <FitPage doc={src.doc} page={page} className="flex h-full w-full items-center justify-center overflow-hidden [&>canvas]:bg-white [&>canvas]:ring-1 [&>canvas]:ring-sep" />
-    : src.kind === 'ppt' ? <div className="m-auto max-w-md text-center"><p className="text-title font-semibold">{src.name}</p><p className="mt-1 mb-3 text-sub text-muted-foreground">{t('PPT 在这里翻不了页，请报告人共享屏幕放映。')}</p><Button href={src.url}>{t('下载')}</Button></div>
+    : src.kind === 'ppt' ? <div className="m-auto max-w-md text-center min-[1600px]:max-w-4xl"><p className="text-title font-semibold">{src.name}</p><p className="mt-1 mb-3 text-sub text-muted-foreground">{t('PPT 在这里翻不了页，请报告人共享屏幕放映。')}</p><Button href={src.url}>{t('下载')}</Button></div>
     : <NoFile r={r} why={src.why} />;
 
   // 跟着的人看到的名单可能还没有刚分到的这一位：补取一次
@@ -171,7 +171,7 @@ export function Deck({ m, me, mats, rehearse, extra, sorter, onDone }: { m: Meet
     <div className={cn('grid gap-x-6 gap-y-4', side && 'lg:grid-cols-[minmax(0,1fr)_260px]')}>
       <DeckFrame d={d} pos={pos} bare={kind !== 'pages'} title={r ? r.title : t('签到')} extra={!side && extra} end={end} step={step} count={kind === 'pages' && pages ? `${page} / ${pages}` : ''}
         sub={r ? [t('第 {0} 份，共 {1} 份', { 0: reports.indexOf(r) + 1, 1: reports.length }), r.reporter, kind === 'queries' ? t('讨论') : t('报告')].join(' · ') : t('{0} 份报告', { 0: reports.length })}
-        timer={left != null && <span role="timer" data-over={left < 0 ? '' : undefined} className={cn('shrink-0 text-title font-semibold tabular-nums', left < 0 && 'text-brand')}>{left < 0 ? t('超出 {0}', { 0: clock(left) }) : clock(left)}</span>}>{body}</DeckFrame>
+        timer={left != null && <span role="timer" data-stage="" data-over={left < 0 ? '' : undefined} className={cn('shrink-0 text-title font-semibold tabular-nums', left < 0 && 'text-brand')}>{left < 0 ? t('超出 {0}', { 0: clock(left) }) : clock(left)}</span>}>{body}</DeckFrame>
       <aside className={cn('min-w-0', !side && 'md:hidden')}>
         {extra && <div className="mb-3 flex flex-wrap gap-2">{extra}</div>}
         {lead && kind !== 'signin' && <CodeCard m={m} />}
@@ -189,22 +189,22 @@ export function Deck({ m, me, mats, rehearse, extra, sorter, onDone }: { m: Meet
 
 // 签到页：签到码，每份谁发言
 function SignSlide({ m, reports, rehearse }: { m: Meet; reports: Report[]; rehearse?: boolean }) {
-  return <div className="m-auto w-full max-w-2xl py-4 text-center">
+  return <div className="m-auto w-full max-w-2xl py-4 text-center min-[1600px]:max-w-6xl">
     {m.can_run && <><p className="text-sub text-muted-foreground">{t('签到码')}</p>
-    <p className="text-stage font-semibold tracking-widest tabular-nums">{m.code ?? '····'}</p></>}
+    <p className="indent-[.1em] text-code font-semibold tracking-widest tabular-nums">{m.code ?? '····'}</p></>}
     <p className="text-sub text-muted-foreground">{rehearse ? t('开会后显示签到码') : t('{0} 人已签到', { 0: m.signed ?? 0 })}</p>
-    {reports.length > 0 && <ol className="mt-6 text-left">{reports.map((r, i) => <li key={r.pitch_id} className="flex gap-3 border-t border-sep py-3"><span className="w-5 text-muted-foreground tabular-nums">{i + 1}</span>
+    {reports.length > 0 && <ol className="mt-6 text-left">{reports.map((r, i) => <li key={r.pitch_id} className="flex gap-3 border-t border-sep py-3"><span className="min-w-5 text-muted-foreground tabular-nums">{i + 1}</span>
       <span className="min-w-0 flex-1"><span className="block font-medium">{r.title}</span><span className="block text-sub text-muted-foreground">{r.speakers?.length ? t('发言：{0}', { 0: r.speakers.map((s) => s.name).join(t('、')) }) : r.reporter}</span></span></li>)}</ol>}
   </div>;
 }
 // 讨论页：一次一个人。中间是正在说的，下面一排是这一份的其他人，说过的变淡；倒计时在页眉
 function TalkSlide({ r, at, live, me }: { r: Report; at?: Pos['speaker']; live: boolean; me: string }) {
   const who = r.speakers ?? [], i = at ? who.findIndex((s) => s.id === at.id) : -1, now = at ? who[i] ?? at : undefined, done = i >= 0 ? i : at?.n ?? 0;
-  if (!now) return <div className="m-auto w-full max-w-3xl py-4 text-center">
+  if (!now) return <div className="m-auto w-full max-w-3xl py-4 text-center min-[1600px]:max-w-6xl">
     <p className="text-sub text-muted-foreground">{r.title}</p>
     <p className="mt-2 text-title font-semibold">{who.length ? t('请 {0} 位发言，每人 {1} 分钟', { 0: who.length, 1: perSpeaker(r) }) : live ? t('还没有分到发言的人，签到后自动分') : t('开会签到后自动分发言的人')}</p>
     {who.length > 0 && <Queue who={who} done={0} />}</div>;
-  return <div data-speaker={now.id} className="m-auto flex w-full max-w-3xl flex-col items-center py-2 text-center">
+  return <div data-speaker={now.id} className="m-auto flex w-full max-w-3xl flex-col min-[1600px]:max-w-6xl items-center py-2 text-center">
     <p className="text-sub text-muted-foreground">{r.title}</p>
     <Face who={now} className="mt-6 size-28 text-large md:size-48 md:text-stage" />
     <p className="mt-4 text-stage font-semibold">{now.name}</p>
@@ -213,11 +213,11 @@ function TalkSlide({ r, at, live, me }: { r: Report; at?: Pos['speaker']; live: 
   </div>;
 }
 const Queue = ({ who, done, now }: { who: NonNullable<Report['speakers']>; done: number; now?: string }) =>
-  <ul className="mt-6 flex flex-wrap justify-center gap-x-4 gap-y-3">{who.map((s, i) => <li key={s.id} aria-current={s.id === now || undefined} data-done={i < done && s.id !== now ? '' : undefined} className={cn('flex w-14 flex-col items-center gap-1', i < done && s.id !== now && 'opacity-35')}>
-    <Face who={s} className={cn('size-10 text-small', s.id === now && 'ring-2 ring-brand ring-offset-2 ring-offset-card')} /><span className={cn('w-full truncate text-small', s.id === now ? 'font-semibold text-brand' : 'text-muted-foreground')}>{s.name}</span></li>)}</ul>;
+  <ul className="mt-6 flex flex-wrap justify-center gap-x-4 gap-y-3">{who.map((s, i) => <li key={s.id} aria-current={s.id === now || undefined} data-done={i < done && s.id !== now ? '' : undefined} className={cn('flex w-14 flex-col min-[1600px]:w-28 items-center gap-1', i < done && s.id !== now && 'opacity-35')}>
+    <Face who={s} className={cn('size-10 text-small min-[1600px]:size-16', s.id === now && 'ring-2 ring-brand ring-offset-2 ring-offset-card')} /><span className={cn('w-full truncate text-small', s.id === now ? 'font-semibold text-brand' : 'text-muted-foreground')}>{s.name}</span></li>)}</ul>;
 function NoFile({ r, why }: { r: Report; why?: string }) {
   const { data } = useViews<{ s: { snapshot_id: string; status: string; error: string | null; perm_denied: boolean }[] }>({ s: ['snapshot_pdf', { snapshot_id: r.snapshot_id }] });
   const s = data?.s[0];
-  return <div className="m-auto max-w-md text-center"><p className="text-title font-semibold">{t('这份稿子还不能在这里翻')}</p>
+  return <div className="m-auto max-w-md text-center min-[1600px]:max-w-4xl"><p className="text-title font-semibold">{t('这份稿子还不能在这里翻')}</p>
     <p className="mt-1 text-sub text-muted-foreground">{why ?? (!s ? t('还没有 PDF，请报告人传一份。') : s.perm_denied ? t('正则读不到这份文档，请把分享设为组织内获得链接的人可阅读。') : s.status === 'failed' ? t('阶段稿没能导出 PDF：{0}', { 0: s.error ?? '' }) : t('阶段稿正在导出 PDF，几分钟后刷新。'))}</p></div>;
 }

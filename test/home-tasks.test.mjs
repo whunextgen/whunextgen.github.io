@@ -161,20 +161,17 @@ await raises(/permission denied/, () => call(A, 'select * from unit_task_miss'))
 
 // ---------- 三、前端：原个人卡片撤下 ----------
 const main = readFileSync('web/src/main.tsx', 'utf8'), nav = readFileSync('web/src/nav.ts', 'utf8');
-assert.ok(!/from '\.\/card'|from '\.\.\/card'/.test(main + readFileSync('web/src/pages/Home.tsx', 'utf8')), '不再引用 card.tsx'); n++;
+assert.ok(!/from '\.\/card'|from '\.\.\/card'/.test(main), '不再引用 card.tsx'); n++;
 assert.ok(main.includes("case '/me': return '/';"), '#/me 转到首页'); n++;
 assert.ok(!nav.includes("['/me'"), '边栏不再有「卡片」'); n++;
 assert.ok(nav.includes("['/account', t('账号')]"), '「我的 › 账号」'); n++;
-for (const f of ['web/src/guide.tsx', 'docs/manual/member.md', 'web/src/pages/MyHome.tsx', 'web/src/pages/HomeMore.tsx', 'web/src/i18n-en.ts']) {
+for (const f of ['web/src/guide.tsx', 'docs/manual/member.md', 'web/src/native/home/HomePage.tsx', 'web/src/native/home/parts.tsx', 'web/src/i18n-en.ts']) {
   const s = readFileSync(f, 'utf8');
   assert.ok(!s.includes("'#/me'") && !s.includes('"#/me"') && !s.includes('(#/me)'), `${f} 不再链到 #/me`); n++;
 }
-const home = readFileSync('web/src/pages/MyHome.tsx', 'utf8');
-assert.ok(home.includes("['today', t('今日')"), '任务分页第一页是今日'); n++;
-assert.ok(home.includes('<RoundStrip') && home.includes('<TokenSheet') && home.includes('<UnitTasks'), '本回合日历、代币、研究单元任务'); n++;
 
 // ---------- 四、用语 ----------
-for (const f of ['supabase/migrations/0620_home_tasks.sql', 'web/src/pages/HomeMore.tsx', 'web/src/pages/MyAccount.tsx', 'web/src/pages/MyHome.tsx']) {
+for (const f of ['supabase/migrations/0620_home_tasks.sql', 'web/src/native/home/HomePage.tsx', 'web/src/native/home/parts.tsx', 'web/src/native/account/AccountPage.tsx']) {
   const s = readFileSync(f, 'utf8');
   assert.ok(!/请假|缺席|补看/.test(s), `${f} 里不用请假、缺席、补看`); n++;
 }

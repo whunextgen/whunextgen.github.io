@@ -161,7 +161,7 @@ function OneCard({ me, id }: { me: Me; id: string }) {
   return (
     <Page wide inner>
       <div className="max-md:hidden"><ObjTitle desk title={c.name} back={back} sub={[c.card_no, t('{0} 年下达', { 0: c.year }), c.status === 'settled' ? t('已结清') : day(c.cutoff_date) < now ? t('已过单据截止') : t('在用')].join(' · ')} actions={staff ? <CardActs /> : undefined} /></div>
-      <Sections label={c.name} back={c.name} first={[{ key: t('概况'), body: <>{staff && <div className="mb-4 flex flex-wrap gap-2 md:hidden"><CardActs /></div>}{basics}</> }]}><CardPage me={me} id={id} parts /></Sections>
+      <Sections name={c.name} first={[{ key: t('概况'), body: <>{staff && <div className="mb-4 flex flex-wrap gap-2 md:hidden"><CardActs /></div>}{basics}</> }]}><CardPage me={me} id={id} parts /></Sections>
       <ActHost act={act} onClose={() => setAct(null)} onDone={reload} />
     </Page>
   );

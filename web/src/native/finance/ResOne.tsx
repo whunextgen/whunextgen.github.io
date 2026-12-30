@@ -1,11 +1,10 @@
 // 库 › 一项资源（/res/<资源>、/resource/stock/<资源>）：左边是概况、当前分配、申领记录、入库记录、已回收的分配，右边是选中那一节。
-// 概况是原生的，其余各节是 pages/ResourceOne.tsx 原来的内容，录入期初余额、更新汇率在「入库记录」里
+// 概况在这里写，其余各节在 pages/ResourceOne.tsx，录入期初余额、更新汇率在「入库记录」里
 import { useViews, type Me, type Resource } from '../../api';
 import { ResourceOne } from '../../pages/ResourceOne';
 import { KIND, qty } from '../../pages/Resource';
 import { can, day, money, num } from '../../base';
 import { LOCALE, t } from '../../i18n';
-import { Sections } from './Sections';
 import { Bar, Button, Empty, Facts, Loading, Stats, Page } from '../kit';
 import { ObjTitle, useFinBar } from './kit';
 
@@ -30,7 +29,7 @@ export function FinResource({ me, id }: { me: Me; id: string }) {
   return (
     <div className="pb-8">
       <Page wide inner className="max-md:hidden"><ObjTitle desk title={r.name} back={back} sub={[KIND[r.kind], r.active ? t('在用') : t('已停用')].join(' · ')} /></Page>
-      <Sections label={r.name} back={r.name} first={[{ key: t('概况'), body }]}><ResourceOne me={me} id={id} parts /></Sections>
+      <ResourceOne me={me} id={id} first={{ key: t('概况'), body }} />
     </div>
   );
 }

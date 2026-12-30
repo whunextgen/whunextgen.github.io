@@ -5,7 +5,6 @@ import { rpc, useViews, type Me } from '../../api';
 import { can } from '../../base';
 import { t } from '../../i18n';
 import { useToolbar } from '@/app/Toolbar';
-import { Legacy } from '@/components/legacy';
 import { CollectionLinkDialog } from '../../pages/hr/CollectionLinkDialog';
 import { ScheduleDialog } from '../../pages/hr/ScheduleDialog';
 import { STAGES, stageDone } from '../../pages/hr/RecruitTimeline';
@@ -112,8 +111,8 @@ export function InterviewWork({ me, id, onDone, alone, facts }: { me: Me; id: st
           <span className="shrink-0 text-small text-muted-foreground">{n.states.includes(app.state) && !app.closed_at ? t('现在') : xs.length ? t('办过') : ''}</span></GroupRow>; })}</Group>}
     {app.state === 'completed' && app.person_id && <div className="mt-3"><Button href={personHref(app.person_id, 'onboarding')}>{t('看入职办理')}</Button></div>}
     <ActHost act={act} onClose={() => setAct(null)} onDone={reload} />
-    {link && <Legacy><CollectionLinkDialog link={link} onClose={() => setLink('')} /></Legacy>}
-    {slot && <Legacy><ScheduleDialog app={app} trial={!!data.settings[0]?.intent_trial} stage={slot} onClose={() => setSlot(null)} onSaved={reload} /></Legacy>}
+    {link && <CollectionLinkDialog link={link} onClose={() => setLink('')} />}
+    {slot && <ScheduleDialog app={app} trial={!!data.settings[0]?.intent_trial} stage={slot} onClose={() => setSlot(null)} onSaved={reload} />}
   </>;
 }
 

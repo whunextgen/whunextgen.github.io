@@ -2,12 +2,10 @@
 import { useState, type ReactNode } from 'react';
 import { useRoute } from '@/app/Shell';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { Legacy } from '@/components/legacy';
 import { rpc, useViews, type Me, type RuleParam, type TaskType } from '../../api';
 import { can, type Field } from '../../base';
 import { t } from '../../i18n';
 import { NoticeLevelStat } from '../../pages/System';
-import { StackTables } from '../stack';
 import { ActDialog, Button, DataTable, Empty, Group, GroupRow, Loading, NavGroup, Page, ListRow, SearchBox } from '../kit';
 import { ObjPage, ObjTitle, Split, useFinBar, useKeep } from '../finance/kit';
 
@@ -55,7 +53,7 @@ export function NativeParams({ me }: { me: Me }) {
     <>
       <Split slim open={!!cur} list={<NavGroup>{items.map(([k, l, n]) => <ListRow nav key={k} title={l} value={n} selected={k === cur?.[0]} href={`#/admin/params?s=${encodeURIComponent(k)}`} />)}</NavGroup>}
         detail={cur && <><ObjTitle title={cur[1]} back={back} />
-          {cur[0] === CARD ? <Legacy className="in-tab"><StackTables><NoticeLevelStat me={me} /></StackTables></Legacy>
+          {cur[0] === CARD ? <NoticeLevelStat me={me} />
             : <Group>{cur[0] === TYPES ? [...data.types].sort((a, b) => a.sort - b.sort).map((x) => <Line key={x.code} title={x.label} sub={[x.need_claim && t('要领取'), x.need_accept && t('要验收')].filter(Boolean).join(' · ')} value={Number(x.coin) ? t('{0} 名义币', { 0: Number(x.coin) }) : ''} onEdit={edit ? () => editType(x) : undefined} />)
               : params.filter((p) => p.grp === cur[0]).map((p) => <Line key={p.key} title={p.label} sub={p.note} value={show(p)} onEdit={edit ? () => editParam(p) : undefined} />)}</Group>}</>} />
       {act && <ActDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={t('保存')} onSubmit={async (v) => { await act.run(v); reload(); }} onClose={() => setAct(null)} />}

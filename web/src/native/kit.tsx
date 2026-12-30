@@ -90,6 +90,8 @@ export function ActHost({ act, onClose, onDone }: { act: Act | null; onClose: ()
 // danger 不再显示成红色按钮（红色不表示危险）；没有输入项的（如「撤回」）就是一次确认，用 ConfirmDialog，默认按钮是取消。
 // 填了内容还没提交时关掉，先问「放弃填写的内容？」（#122）
 // extra：跟着填写内容变化的提示（如研究单元名字的命名规矩），放在输入项下面
+// 表单比窗口长时，出错的一条滚进来，不藏在下面
+const intoView = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: 'nearest' });
 export function ActDialog({ title, hint, fields, submitLabel = t('确认'), danger, onSubmit, onClose, wide, extra }: {
   title: string; hint?: ReactNode; fields: Field[]; submitLabel?: string; danger?: boolean; wide?: boolean; extra?: (values: Record<string, string>) => ReactNode;
   onSubmit: (values: Record<string, string>) => Promise<unknown>; onClose: () => void;
@@ -117,7 +119,7 @@ export function ActDialog({ title, hint, fields, submitLabel = t('确认'), dang
         <form id="act-form" onSubmit={(e) => { e.preventDefault(); run(); }} className="space-y-4">
           {fields.map((f) => <FieldInput key={f.name} f={f} value={values[f.name] ?? ''} set={(v) => setValues((o) => ({ ...o, [f.name]: v }))} />)}
           {extra?.(values)}
-          {error && <Note tone="bad">{error}</Note>}
+          {error && <div ref={intoView}><Note tone="bad">{error}</Note></div>}
         </form>
       </FormSheet>
       <ConfirmDialog open={leaving} title={t('放弃填写的内容？')} body={t('还没有提交，关掉后这次填写的内容不保留。')} action={t('放弃填写')}

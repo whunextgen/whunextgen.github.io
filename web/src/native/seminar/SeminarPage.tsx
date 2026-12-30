@@ -1,6 +1,6 @@
 // 主题研讨会（原生页面，/seminar/<组>）：各期提交的阶段稿、写质疑、出勤。
 // 视图、动作与改版前 objects.tsx 的 SeminarPage 相同（seminar、snapshot_pitch、attend_event；submit_query_draft）。
-// 研讨会群（SeminarChat）和排期（SessionList）与迭代页共用，仍是旧组件（在 Legacy 容器里）
+// 研讨会群（SeminarChat）和排期（SessionList）与迭代页共用（schedule.tsx）
 import { AddIcon } from '../icons';
 import { useState, type ReactNode } from 'react';
 import { rpc, useViews } from '../../api';
@@ -8,7 +8,6 @@ import { day } from '../../base';
 import { AXES, draftOf, sessionOf, type AttendEvent, type Pitch, type Seminar } from '../../iterate';
 import { SeminarChat, SessionList } from '../../schedule';
 import { t, tn } from '../../i18n';
-import { Legacy } from '@/components/legacy';
 import { type Act, ActDialog, Button, DataTable, Empty, Group, ListRow, Loading, notify, PageHeader, SectionHead, Status, type Tone } from '../kit';
 import { NextIcon } from '../icons';
 
@@ -31,10 +30,10 @@ export function NativeSeminar({ code }: { code: string }) {
     <div className="pb-8">
       <PageHeader crumb={<span className="inline-flex items-center gap-1"><a className="hover:text-foreground" href="/iterate">{t('迭代')}</a><NextIcon aria-hidden className="size-4" />{t('主题研讨会')}</span>} title={t('{name}主题研讨会', { name: s.name })}
         description={t('组织者 {0} · 主题只是开会的名目，研究单元和课题不固定归入某一个', { 0: s.organizer_name ?? t('尚未指定') })} />
-      <Legacy className="wb">
+      <div className="space-y-8">
         <SeminarChat code={s.code} chatName={s.chat_name ?? null} hasChat={!!s.has_chat} mine={s.mine} onCalendar={s.on_calendar !== false} />
         <SessionList kind="seminar" seminar={s.code} canSchedule={s.mine} title={t('下一次与排期')} />
-      </Legacy>
+      </div>
       {byPeriod.length === 0 ? <Empty className="mt-4">{t('还没有阶段稿提交给这个研讨会。')}</Empty> : byPeriod.map((p) => {
         const rows = data.pitches.filter((x) => meetOf(x) === p);
         return (

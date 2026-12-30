@@ -23,7 +23,7 @@ for (const c of ['id', 'code', 'name', 'topic_id', 'topic_code', 'topic_name', '
 assert.ok(cols.every((c) => !/budget|amount|fixed|used|money|cap|declared|applied/.test(c)), `研究目录不该带预算数字：${cols.join(',')}`); n++;
 const worker = readFileSync('worker/src/index.ts', 'utf8');
 const whitelist = worker.slice(worker.indexOf('export const VIEWS'), worker.indexOf(']);', worker.indexOf('export const VIEWS')));
-const page = readFileSync('web/src/pages/Research.tsx', 'utf8');
+const page = ['pages/Research.tsx', 'native/research/ResearchPage.tsx'].map((f) => readFileSync(`web/src/${f}`, 'utf8')).join('\n');
 for (const v of new Set([...page.matchAll(/\[\s*'([a-z_]+)'\s*\]/g)].map((m) => m[1]))) { assert.ok(whitelist.includes(`'${v}'`), `${v} 不在 Worker 的 VIEWS 里`); n++; }
 assert.ok(!/money\(|num\(|budget_line|line_exec|unit_exec/.test(page), '研究目录、研究汇总、里程碑页不取、不显示预算数字'); n++;
 assert.ok(/name: 'research_units'/.test(worker) && /readView\(run, uid, 'research_unit'/.test(worker), 'MCP 的 research_units 读同一张视图、以持有人身份'); n++;
@@ -94,13 +94,12 @@ for (const p of ['/research', '/iterate', '/outcome/arr', '/apply', '/promotion'
 assert.ok(!nav.includes("['/projects', t(") && !nav.includes("home: '/s-topic'") && !nav.includes("home: '/s-spend'"), '导航不再有课题管理、课题汇总、经费使用'); n++;
 const notices = worker.slice(worker.indexOf("[/^实际币投入/"), worker.indexOf("];", worker.indexOf("[/^实际币投入/")));
 assert.ok(!notices.includes("'/projects'") && !worker.includes('#/projects/${'), '通知卡片不再指向课题管理'); n++;
-const bwPage = readFileSync('web/src/pages/Biweekly.tsx', 'utf8');
-assert.ok(!/save_biweekly_report|ReportForm/.test(bwPage) && bwPage.includes('export function BiweeklyHistory('), '只留以前的双周表，没有登记表（0783）'); n++;
-assert.ok(!readFileSync('web/src/pages/Unit.tsx', 'utf8').includes('ReportForm'), '研究单元主页不再登双周表'); n++;
-const research = readFileSync('web/src/pages/Research.tsx', 'utf8');
-assert.ok(/<UnitApplyCard me=\{me\} focus=\{sub \|\| undefined\} \/>/.test(research), '研究单元申请在研究目录「研究单元申请」一栏，带定位（第 4 步）'); n++;
+const draftPane = readFileSync('web/src/native/unit/DraftPane.tsx', 'utf8');
+assert.ok(!/save_biweekly_report|ReportForm/.test(draftPane) && draftPane.includes('const bwStage ='), '只留以前的双周表，没有登记表（0783）'); n++;
+assert.ok(!readFileSync('web/src/native/unit/UnitPage.tsx', 'utf8').includes('ReportForm'), '研究单元主页不再登双周表'); n++;
+assert.ok(/<UnitApplySeg me=\{me\} focus=\{sub \|\| undefined\} /.test(readFileSync('web/src/native/research/ResearchPage.tsx', 'utf8')), '研究单元申请在研究目录「研究单元申请」一栏，带定位（第 4 步）'); n++;
 const staff = readFileSync('web/src/pages/Projects.tsx', 'utf8');
 for (const k of ["'save_project'", "'set_project_morningstar'", '新增研究单元', '新立课题']) { assert.ok(staff.includes(k) || page.includes(k), `课题管理里财务岗的操作没丢：${k}`); n++; }
-for (const f of ['web/src/pages/Project.tsx', 'web/src/pages/Unit.tsx']) { assert.ok(readFileSync(f, 'utf8').includes('<ProjectStaffActs'), `${f} 页首有财务岗操作`); n++; }
+for (const f of ['web/src/native/topic/TopicPage.tsx', 'web/src/native/unit/parts.tsx']) { assert.ok(readFileSync(f, 'utf8').includes('<ProjectStaffActs'), `${f} 页首有财务岗操作`); n++; }
 
 console.log(`research-directory：${n} 项断言全部通过`);

@@ -14,7 +14,6 @@ import { useRoute } from '@/app/Shell';
 import { useEntry } from '../entry';
 import { ObjectEvents } from '../../objectEvents';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { Legacy } from '@/components/legacy';
 import { NewRequest, noLineReason } from '../requests/NewRequest';
 import { BatchPost } from '../requests/BatchPost';
 import { LineCell } from '../requests/LineCell';
@@ -222,7 +221,7 @@ export function ReqPage({ me, id }: { me: Me; id: string }) {
         <Timeline className="mb-3 px-1" items={stages.map((s, i) => ({ label: s, state: i < r.stage! ? 'done' : i === r.stage ? 'now' : 'todo' }))} />
         {data.buys.length > 0 && <Log label={t('采购记录')} rows={data.buys} />}</>}
       {evs.length > 0 && <><SectionHead note={evs.length}>{t('办理记录')}</SectionHead><Log label={t('办理记录')} rows={evs} /></>}
-      <Legacy className="mt-6"><ObjectEvents kind="expense" id={id} /></Legacy>
+      <div className="mt-8"><ObjectEvents kind="expense" id={id} /></div>
       {act && !act.danger ? <DoSheet act={act} r={r} onClose={() => setAct(null)} onDone={() => { notify.ok(t('已办：{0}', { 0: `${r.title}，${act.label}` })); done(); }} /> : <ActHost act={act} onClose={() => setAct(null)} onDone={done} />}
     </Page>
   );

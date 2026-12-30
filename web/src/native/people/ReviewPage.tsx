@@ -8,7 +8,6 @@ import { go } from '../../bridge';
 import { openPdf, type PdfDoc } from '../../pdfview';
 import { useToolbar } from '@/app/Toolbar';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { Legacy } from '@/components/legacy';
 import { CollectionLinkDialog } from '../../pages/hr/CollectionLinkDialog';
 import { INTAKE_KINDS, type Tpl, type TplDefault } from './candActs';
 import { candBody, candFields, candHref, useCan, useRead, type CandCard, type CandFile, type CandList } from './data';
@@ -65,7 +64,7 @@ export function Review({ me, card, reload }: { me: Me; card: CandCard; reload: (
         {resume}<div className="min-w-0">{about}{mails}</div></div>}
     <ActHost act={act} onClose={() => setAct(null)} onDone={() => {}} />
     {asking && <InviteSheet c={c} was={card.intake_kind} onClose={() => setAsking(false)} onDone={(token) => { setAsking(false); if (token) setLink(`${location.origin}/#/hr-form/${token}`); else { notify.ok(t('已排队发送')); next(); } }} />}
-    {link && <Legacy><CollectionLinkDialog link={link} onClose={() => { setLink(''); next(); }} /></Legacy>}
+    {link && <CollectionLinkDialog link={link} onClose={() => { setLink(''); next(); }} />}
   </>;
 }
 
