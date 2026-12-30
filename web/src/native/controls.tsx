@@ -57,10 +57,11 @@ function useHoldBack(open: boolean, onClose: () => void) {
 // 宽屏：居中的对话框；要提交的按钮在右下（取消、完成），只读的只有右上角关闭键。
 // 要提交的：给 onDone（或 form，用表单自己的 submit），doneLabel 写动作（发放、核对通过……）。只读的：两个都不给
 export type Detent = 'half' | 'full';
+// wide：两栏的表单 672；'grid' 放得下十天的时段格子，1024
 // leading：只读表单里一层层点进去时，左上角的返回键（「我的 › 声望」）；要提交的表单左边仍是取消
 export function FormSheet({ open, onClose, title, description, children, detent = 'half', onDone, form, doneLabel = t('完成'), busy, doneDisabled, wide, footer, leading }: {
   open: boolean; onClose: () => void; title: ReactNode; description?: ReactNode; children: ReactNode; detent?: Detent;
-  onDone?: () => void; form?: string; doneLabel?: string; busy?: boolean; doneDisabled?: boolean; wide?: boolean; footer?: ReactNode; leading?: ReactNode;
+  onDone?: () => void; form?: string; doneLabel?: string; busy?: boolean; doneDisabled?: boolean; wide?: boolean | 'grid'; footer?: ReactNode; leading?: ReactNode;
 }) {
   const mobile = useIsMobile();
   const edit = !!(onDone || form);
@@ -92,7 +93,7 @@ export function FormSheet({ open, onClose, title, description, children, detent 
         <Primitive.Portal>
           <Primitive.Overlay className="fixed inset-0 z-50 bg-black/20 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" />
           <Primitive.Content onOpenAutoFocus={(e) => { e.preventDefault(); const el = e.currentTarget as HTMLElement; (el.querySelector<HTMLElement>('[data-sheet-body] :is(input, textarea, select, [role=combobox])') ?? el).focus(); }} className={cn('fixed top-[12vh] left-1/2 z-50 flex max-h-[80dvh] w-[calc(100%-2rem)] -translate-x-1/2 flex-col gap-4 rounded-xl bg-popover p-6 text-body text-popover-foreground shadow-2xl ring-1 ring-sep-2 outline-none data-open:animate-in data-open:fade-in-0 data-open:slide-in-from-top-2',
-            wide ? 'sm:max-w-2xl' : 'sm:max-w-md')}>
+            wide === 'grid' ? 'sm:max-w-5xl' : wide ? 'sm:max-w-2xl' : 'sm:max-w-md')}>
             <div className="flex items-start gap-2">{!edit && leading}<div className="min-w-0 flex-1 space-y-1">{head}</div>{!edit && close}</div>
             <div data-sheet-body="" className="-mx-6 min-h-0 flex-1 overflow-y-auto px-6 py-1">{children}</div>
             {(edit || footer) && <div className="flex items-center justify-end gap-2 pt-2">{footer}{edit && <>{cancel}{done}</>}</div>}

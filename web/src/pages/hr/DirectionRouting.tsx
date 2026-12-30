@@ -1,6 +1,7 @@
 import {useState} from 'react';
 import {useViews,rpc} from '../../api';
-import {Loading} from '../../ui';
+import {Button,Checkbox,Empty,Foot,Loading,SearchBox,SectionHead} from '../../native/kit';
+import {Pane,PlainTable} from '../../native/pane';
 import {type Row,KIND,useActions} from './shared';
 import {t} from '../../i18n';
 
@@ -18,40 +19,29 @@ export function DirectionRouting({people,trial,onSaved}:{people:Row[];trial:bool
  const rows=[...people].filter(row=>row.name.toLowerCase().includes(query.trim().toLowerCase()))
   .sort((a,b)=>a.name.localeCompare(b.name,'zh-CN'));
 
- return <section className="card">
-  <div className="top"><h3>{t('面试官配置')}</h3>
-   <button className="ghost" onClick={()=>actions.setAct({
-    title:trial?t('关闭进组意向试行'):t('启用进组意向试行'),
-    fields:[],run:()=>rpc('hr_set_intent_trial',{enabled:!trial})
-   })}>{trial?t('关闭意向试行'):t('启用意向试行')}</button>
-  </div>
-  <p className="hint">{t('按方向勾选面试资格。独立牵头项目由博士面试，跟随项目学习优先由硕士面试，缺额由博士补足。同池优先指派累计次数较少的人。')}</p>
-  {actions.error}
-  <input aria-label={t('搜索人员姓名')} placeholder={t('搜索人员姓名')} value={query} onChange={e=>setQuery(e.target.value)}/>
-  <div className="scroll"><table>
-   <thead><tr><th>{t('姓名')}</th><th>{t('学校身份与账号')}</th><th>{t('累计指派')}</th>{directions.map(d=><th key={d.code}>{d.name}</th>)}</tr></thead>
-   <tbody>{rows.map(person=>{
-    const qualified=['phd','master'].includes(person.school_role)&&['active','offroll'].includes(person.status)&&!!person.account_active;
-    const status=person.status==='left'?t('已离开'):!person.user_id?t('未关联账号'):!person.account_active?t('账号未启用'):person.status==='pending'?t('档案待确认'):'';
-    return <tr key={person.id}><td>{person.name}</td><td>{[KIND[person.school_role],status].filter(Boolean).join(' · ')}</td><td>{loads.get(person.user_id)??'—'}</td>
-     {directions.map(d=>{
-      const checked=!!person.user_id&&([d.judge1_id,d.judge2_id].includes(person.user_id)||
-       data.eligible.some(row=>row.user_id===person.user_id&&row.direction_code===d.code));
-      return <td key={d.code}><input type="checkbox" aria-label={person.name+' '+d.name}
-       checked={checked} disabled={!qualified&&!checked||saving}
-       onChange={e=>{const enabled=e.target.checked;setSaving(true);void actions.run(()=>rpc('hr_set_interviewer',{user:person.user_id,direction:d.code,enabled})).finally(()=>setSaving(false));}}/></td>;
-     })}</tr>;
-   })}</tbody>
-  </table></div>
-  {!rows.length&&<p>{t('没有匹配的人员')}</p>}
-  {data.stats.length>0&&<section>
-   <h3>{t('进组意向试行记录')}</h3>
-   <div className="scroll"><table><thead><tr>{['进组目标','意向表','已凑齐两人','主动申请','使用拒绝卡','无时间提请','简历拒绝'].map(label=><th key={label}>{t(label)}</th>)}</tr></thead>
-   <tbody>{data.stats.map(row=><tr key={row.interview_intent}>
-    <td>{row.interview_intent==='lead'?t('独立牵头项目'):t('先跟随项目学习')}</td>
-    <td>{row.forms}</td><td>{row.paired}</td><td>{row.volunteered}</td><td>{row.refused}</td><td>{row.no_time}</td><td>{row.resume_rejected}</td>
-   </tr>)}</tbody></table></div>
-  </section>}
+ const intentAct=()=>actions.setAct({title:trial?t('关闭进组意向试行'):t('启用进组意向试行'),fields:[],run:()=>rpc('hr_set_intent_trial',{enabled:!trial})});
+ const state=(person:Row)=>person.status==='left'?t('已离开'):!person.user_id?t('未关联账号'):!person.account_active?t('账号未启用'):person.status==='pending'?t('档案待确认'):'';
+ const box=(person:Row,d:Row)=>{
+  const qualified=['phd','master'].includes(person.school_role)&&['active','offroll'].includes(person.status)&&!!person.account_active;
+  const checked=!!person.user_id&&([d.judge1_id,d.judge2_id].includes(person.user_id)||
+   data.eligible.some(row=>row.user_id===person.user_id&&row.direction_code===d.code));
+  return <Checkbox className="inline-flex align-middle after:absolute after:-inset-3 after:content-['']" aria-label={person.name+' '+d.name}
+   checked={checked} disabled={!qualified&&!checked||saving}
+   onCheckedChange={c=>{setSaving(true);void actions.run(()=>rpc('hr_set_interviewer',{user:person.user_id,direction:d.code,enabled:c===true})).finally(()=>setSaving(false));}}/>;
+ };
+ return <Pane title={t('面试官配置')} actions={<Button onClick={intentAct}>{trial?t('关闭意向试行'):t('启用意向试行')}</Button>}>
+  {actions.error&&<div className="mb-3">{actions.error}</div>}
+  <SearchBox className="mb-3" label={t('搜索人员姓名')} value={query} onChange={setQuery}/>
+  {rows.length?<PlainTable label={t('面试官配置')} rows={rows} id={p=>p.id} cols={[
+   {label:t('姓名'),nw:true,cell:p=>p.name},
+   {label:t('学校身份与账号'),cell:p=>[KIND[p.school_role],state(p)].filter(Boolean).join(' · ')},
+   {label:t('累计指派'),r:true,cell:p=>loads.get(p.user_id)??'—'},
+   ...directions.map(d=>({label:d.name as string,cell:(p:Row)=>box(p,d)}))]}/>:<Empty>{t('没有匹配的人员')}</Empty>}
+  <Foot>{t('按方向勾选面试资格。独立牵头项目由博士面试，跟随项目学习优先由硕士面试，缺额由博士补足。同池优先指派累计次数较少的人。')}</Foot>
+  {data.stats.length>0&&<section><SectionHead>{t('进组意向试行记录')}</SectionHead>
+   <PlainTable label={t('进组意向试行记录')} rows={data.stats} id={r=>r.interview_intent} cols={[
+    {label:t('进组目标'),cell:r=>r.interview_intent==='lead'?t('独立牵头项目'):t('先跟随项目学习')},
+    ...([['意向表','forms'],['已凑齐两人','paired'],['主动申请','volunteered'],['使用拒绝卡','refused'],['无时间提请','no_time'],['简历拒绝','resume_rejected']] as const).map(([n,k])=>({label:t(n),r:true,cell:(r:Row)=>r[k]}))]}/></section>}
   {actions.dialog}
- </section>;
+ </Pane>;
 }

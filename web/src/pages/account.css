@@ -1,23 +1,15 @@
-/* 第 04 步核算表（Account.tsx）：放到哪里一格、金额一格，直接在表里填；上面的一条一直留在屏幕上 */
-.acct-bar{position:sticky;top:54px;z-index:20;background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin:0 0 12px;display:grid;gap:6px;box-shadow:0 1px 6px rgb(0 0 0 / 6%)}
-.acct-bar .br{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.acct-bar .msg{margin:0;padding:6px 10px;max-height:7em;overflow-y:auto}.acct-bar .acct-ok{margin:0;color:var(--ink)}
-.acct-funds{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:12px;color:var(--mute);max-height:3.6em;overflow-y:auto}
-.acct-funds span{white-space:nowrap;max-width:26em;overflow:hidden;text-overflow:ellipsis}
-.acct-funds b{font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
-.acct-funds .over,.acct-funds .over b{color:var(--bad);font-weight:600}
+/* 第 04 步核算表（Account.tsx，外框是 native/table 的 TableBox）：列宽、窄窗口里课题名的位置 */
 @media (min-width:768px){
   /* 列宽定死：填着填着表不会忽宽忽窄；窄的窗口里课题名并到用途下面 */
   .acct-box{container-type:inline-size}
   table.acct{table-layout:fixed;width:100%;min-width:0}
   table.acct :is(th,td){white-space:normal!important;min-width:0!important;overflow-wrap:anywhere}
-  table.acct thead th:nth-child(1){width:26px}
-  table.acct thead th:nth-child(4){width:98px}
+  table.acct thead th:nth-child(1){width:40px}
+  table.acct thead th:nth-child(4){width:110px}
   table.acct thead th:nth-child(5){width:22%}
   table.acct thead th:nth-child(6){width:136px}
   table.acct thead th:nth-child(7){width:128px}
-  table.acct td.r .sub2:not(.blk){display:block}
-  table.acct .acts{justify-content:flex-end;flex-wrap:wrap}
+  table.acct td.r .ml-2{display:block;margin:4px 0 0}
   .acct-tp{display:none}
   table.acct.nt thead th:nth-child(2),table.acct.nt tr[data-line]>td:nth-child(2){width:0;padding:0;font-size:0;overflow:hidden}
   @container (max-width:900px){
@@ -27,22 +19,11 @@
   }
 }
 @media (max-width:767px){.acct-tp{display:none}}
-table.acct .grp input[type=checkbox]{margin:0 8px 0 0;vertical-align:-2px}
-table.acct input[data-amt]{width:100%!important;max-width:none;text-align:right;font-variant-numeric:tabular-nums}
 table.acct tr.dirty td:first-child{box-shadow:inset 3px 0 0 var(--bad)}
-button.acct-pick:not(.sm){display:block;width:100%;min-height:32px;text-align:left;white-space:normal;background:var(--paper);color:var(--ink);border:1px solid var(--line);font-weight:400;padding:4px 10px}
-button.acct-pick:not(.sm):hover:not(:disabled),button.acct-pick:not(.sm):focus-visible{background:var(--raise);color:var(--ink);border-color:var(--mute)}
-button.acct-pick.blank:not(.sm){color:var(--mute)}
-.acct-hints{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
-.acct-hints button{white-space:normal!important;text-align:left}
 @media (max-width:767px){
-  .acct-bar .br{flex-wrap:nowrap;overflow-x:auto}.acct-bar .br>*{flex:none}
-  .acct-funds{flex-wrap:nowrap;overflow-x:auto;max-height:none}.acct-funds span{flex:none;max-width:none}.acct-bar .tabs{order:9}
   table.acct tr[data-line]>td:first-child{flex:none!important}
   table.acct tr[data-line]>td:first-child+td{flex:1 1 60%!important}
   table.acct td.put,table.acct td.amt{flex:0 0 100%!important}
-  button.acct-pick:not(.sm),table.acct input[data-amt],.acct-hints button{min-height:44px!important}
-  table.acct input[type=checkbox]{width:22px;height:22px}
   table.acct td:empty{display:none!important}
 }
 /* 各课题核算情况（BudgetYear.tsx）：课题名至少 180px；窄的窗口里「下一步谁办」并到状态下面，按钮总在屏幕里 */
@@ -73,7 +54,6 @@ button.acct-pick.blank:not(.sm){color:var(--mute)}
 }
 @media (max-width:767px){
   table.detail td button:not([data-fin-cell]){min-height:44px!important}
-  table.acct .tick{display:inline-grid;place-items:center;width:44px;height:44px;margin:-8px 0 -8px -8px}
   table.detail .newline td{flex:1 1 40%!important}
   table.detail .newline td:nth-child(2),table.detail .newline td:last-child{flex:0 0 100%!important}
   table.detail .newline :is(select,input,button){width:100%!important;min-height:44px!important}
@@ -82,7 +62,6 @@ button.acct-pick.blank:not(.sm){color:var(--mute)}
 @media (min-width:768px){
   .staff :is(thead,tbody) th:first-child{position:sticky;left:0;z-index:2;background:var(--paper);min-width:7em!important;box-shadow:1px 0 0 var(--line)}
 }
-.staff tbody th .sub2{display:block;margin-left:0}
 /* 课题页里一行叠成四格一排的样子：格子跟着字头靠左 */
 @media (min-width:768px){
   table[data-many] td [data-fin-cell]{text-align:left!important;width:fit-content!important;min-width:4em;margin-inline:0!important;padding-inline:4px!important}

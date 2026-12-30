@@ -2,7 +2,9 @@ import { routeHash } from './bridge';
 import { useEffect, useState } from 'react';
 import { useViews } from './api';
 import { GLOSSARY } from './terms-ui';
-import { scrollToAnchor } from './ui';
+import { scrollToAnchor } from './base';
+import { Button, Group, Labeled, ListRow, Page, PageHeader, SearchBox, SectionHead } from './native/kit';
+import { NextIcon } from './native/icons';
 import { t, tn } from './i18n';
 
 // 使用指南：常用事项的简要步骤。带截图的完整手册在飞书 CLAIN 知识库「七、正则使用手册」，正文源文件在 docs/manual/。
@@ -441,28 +443,39 @@ export function GuidePage() {
     addEventListener('hashchange', go);   // 已经在指南页时换锚点（路由切换会先回到顶部，这里随后再滚）
     return () => removeEventListener('hashchange', go);
   }, []);
-  return <div className="wb user-guide">
-    <div className="top"><h2>{t('使用指南')}</h2></div>
-    <p className="lede">{t('先找到你要办的事，按步骤进入对应页面。入口和按钮会随本人权限、项目归属及办理状态变化。')}</p>
-    <p className="guide-meta">{tn('当前系统 v{__APP_VERSION__} · 指南核对日期', { __APP_VERSION__ })} {GUIDE_REVIEWED}</p>
-    <section className="guide-books" aria-label={t('完整手册')}>
-      <h3>{t('完整手册')} <span className="h3sub">{t('按角色分册，带截图分步说明，在飞书 CLAIN 知识库；先读成员通用手册，再读本人岗位的那一本 ·')} <a href={book('home')} target="_blank" rel="noreferrer">{t('知识库目录')}</a></span></h3>
-      <ul>{Object.entries(MANUALS).map(([k, [tv, d]]) => <li key={k}><a href={book(k)} target="_blank" rel="noreferrer">{tv}</a><span>{d}</span></li>)}</ul>
-    </section>
-    <label className="guide-search">{t('搜索使用方法')}<input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('例如：加入、支出、考核')} /></label>
-    <nav className="guide-index" aria-label={t('指南目录')}>{topics.map((tv) => <a key={tv.id} href="#/guide" onClick={(e) => { e.preventDefault(); const el = document.getElementById(`guide-${tv.id}`) as HTMLDetailsElement | null; if (el) { el.open = true; el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }}>{tv.title}</a>)}</nav>
-    {terms.length > 0 && <section id="guide-glossary" className="guide-glossary" aria-label={t('术语表')}>
-      <h3>{t('术语表')} <span className="h3sub">{t('页面、按钮和飞书通知里的叫法，各是什么意思')}</span></h3>
-      <dl>{terms.map(([w, d]) => <div key={w}><dt>{w}</dt><dd>{d}</dd></div>)}</dl>
-    </section>}
-    <p role="status">{topics.length === 0 ? t('没有找到相关说明，试试“加入”“成员”或“支出”等关键词。') : t('找到 {length} 项说明', { length: topics.length })}</p>
-    {topics.map((tv) => <details key={tv.id} id={`guide-${tv.id}`} className="guide-topic" open={words.length > 0 || undefined}>
-      <summary><strong>{tv.title}</strong><span>{tv.who}</span></summary>
-      <ol>{tv.steps.map((s) => <li key={s}>{fill(s)}</li>)}</ol>
-      <p className="guide-note">{fill(tv.note)}</p>
-      <p className="guide-more">{t('详见：')}{tv.more.map((k, i) => <span key={k}>{i ? t('、') : ''}<a href={book(k)} target="_blank" rel="noreferrer">{tn('《{0}》', { 0: MANUALS[k][0] })}</a></span>)}</p>
-      {tv.entry && <a className="btn sm" href={`#${tv.entry[0]}`}>{t('打开{0}', { 0: tv.entry[1] })}</a>}
-      {tv.entries?.map(([to, label]) => <a key={to} className="btn sm" href={`#${to}`} style={{ marginRight: 6 }}>{t('打开{0}', { 0: label })}</a>)}
-    </details>)}
-  </div>;
+  const LINK = 'text-brand hover:underline';
+  return <Page>
+    <PageHeader title={t('使用指南')} />
+    <div className="max-w-3xl space-y-4">
+      <p className="text-sub text-muted-foreground">{t('先找到你要办的事，按步骤进入对应页面。入口和按钮会随本人权限、项目归属及办理状态变化。')}</p>
+      <p className="text-small text-muted-foreground">{tn('当前系统 v{__APP_VERSION__} · 指南核对日期', { __APP_VERSION__ })} {GUIDE_REVIEWED}</p>
+      <section aria-label={t('完整手册')}>
+        <SectionHead>{t('完整手册')}</SectionHead>
+        <p className="mb-3 px-1 text-sub text-muted-foreground">{t('按角色分册，带截图分步说明，在飞书 CLAIN 知识库；先读成员通用手册，再读本人岗位的那一本 ·')} <a className={LINK} href={book('home')} target="_blank" rel="noreferrer">{t('知识库目录')}</a></p>
+        <Group>{Object.entries(MANUALS).map(([k, [tv, d]]) => <ListRow key={k} href={book(k)} title={tv} sub={d} />)}</Group>
+      </section>
+      <div className="pt-4"><Labeled label={t('搜索使用方法')} id="guide-search"><SearchBox id="guide-search" label={t('搜索使用方法')} value={query} onChange={setQuery} placeholder={t('例如：加入、支出、考核')} /></Labeled></div>
+      <nav className="flex flex-wrap gap-2" aria-label={t('指南目录')}>{topics.map((tv) => <a key={tv.id} href={`#/guide/${tv.id}`} onClick={(e) => { e.preventDefault(); const el = document.getElementById(`guide-${tv.id}`) as HTMLDetailsElement | null; if (el) { el.open = true; el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }}
+        className="inline-flex min-h-8 items-center rounded-lg bg-fill px-3 py-1 text-sub transition-colors hover:bg-fill-2 max-md:min-h-11">{tv.title}</a>)}</nav>
+      {terms.length > 0 && <section id="guide-glossary" className="scroll-mt-16" aria-label={t('术语表')}>
+        <SectionHead note={t('页面、按钮和飞书通知里的叫法，各是什么意思')}>{t('术语表')}</SectionHead>
+        <Group><dl>{terms.map(([w, d]) => <div key={w} className="grid gap-x-4 gap-y-1 border-b border-sep px-4 py-3 last:border-b-0 md:grid-cols-[10rem_minmax(0,1fr)]"><dt className="text-body font-semibold">{w}</dt><dd className="text-body leading-relaxed text-muted-foreground">{d}</dd></div>)}</dl></Group>
+      </section>}
+      <p role="status" className="px-1 pt-4 text-sub text-muted-foreground">{topics.length === 0 ? t('没有找到相关说明，试试“加入”“成员”或“支出”等关键词。') : t('找到 {length} 项说明', { length: topics.length })}</p>
+      {topics.length > 0 && <Group>{topics.map((tv) => <details key={tv.id} id={`guide-${tv.id}`} className="group/topic scroll-mt-16 border-b border-sep last:border-b-0" open={words.length > 0 || undefined}>
+        <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 px-4 py-3 transition-colors hover:bg-fill [&::-webkit-details-marker]:hidden">
+          <span className="min-w-0 flex-1"><strong className="block text-body font-semibold">{tv.title}</strong><span className="mt-1 block text-small text-muted-foreground">{tv.who}</span></span>
+          <NextIcon aria-hidden className="size-4 shrink-0 text-label-3 transition-transform group-open/topic:rotate-90" /></summary>
+        <div className="space-y-4 px-4 pt-1 pb-6">
+          <ol className="list-decimal space-y-3 pl-6 text-body leading-relaxed marker:text-muted-foreground">{tv.steps.map((s) => <li key={s} className="pl-1 break-words">{fill(s)}</li>)}</ol>
+          <p className="rounded-lg bg-fill px-4 py-3 text-sub leading-relaxed break-words">{fill(tv.note)}</p>
+          <p className="text-sub text-muted-foreground">{t('详见：')}{tv.more.map((k, i) => <span key={k}>{i ? t('、') : ''}<a className={LINK} href={book(k)} target="_blank" rel="noreferrer">{tn('《{0}》', { 0: MANUALS[k][0] })}</a></span>)}</p>
+          <div className="flex flex-wrap gap-2 empty:hidden">
+            {tv.entry && <Button className="h-auto min-h-8 max-w-full py-1 text-left whitespace-normal max-md:min-h-11" href={`#${tv.entry[0]}`}>{t('打开{0}', { 0: tv.entry[1] })}</Button>}
+            {tv.entries?.map(([to, label]) => <Button key={to} className="h-auto min-h-8 max-w-full py-1 text-left whitespace-normal max-md:min-h-11" href={`#${to}`}>{t('打开{0}', { 0: label })}</Button>)}
+          </div>
+        </div>
+      </details>)}</Group>}
+    </div>
+  </Page>;
 }

@@ -21,4 +21,5 @@ export function TopActs({ children, status, quiet }: { children: ReactNode; stat
 }
 
 // 一页里有好几节的栏（调配、盘点、集群、API、人员经费、设置里的要求和历史数据）：左边是各节的名字，右边是选中那一节；各节的内容和办理不变
-export const SectionTab = ({ name, children }: { name: string; children: ReactNode }) => <TopActs><Sections label={name} back={name}>{children}</Sections></TopActs>;
+// native：页面已经换成新部件（各节是 native/pane 的 Pane，主操作自己经 useFinBar 交上来），不再包旧样式
+export const SectionTab = ({ name, native, children }: { name: string; native?: boolean; children: ReactNode }) => (native ? <Sections native label={name} back={name}>{children}</Sections> : <TopActs><Sections label={name} back={name}>{children}</Sections></TopActs>);

@@ -201,7 +201,7 @@ for (const key of ['组内宣传', '发起组内宣传', '组内宣传：', '成
                    '挂在成果：{0}「{1}」。内容连同通知原文一起送给审批人；没有现成通知的，审批人起草后给你看。']) {
   ok(dict.includes(`"${key}":`), `词典缺 ${key}`);
 }
-for (const f of ['web/src/pages/Promotion.tsx', 'web/src/milestones.tsx', 'web/src/pages/GroupNotice.tsx', 'web/src/nav.ts']) {
+for (const f of ['web/src/pages/Promotion.tsx', 'web/src/milestones.tsx', 'web/src/native/tasks/NoticePane.tsx', 'web/src/nav.ts']) {
   const src = readFileSync(f, 'utf8');
   assert.doesNotMatch(src, /请假|缺席|补看/, f); n++;
 }

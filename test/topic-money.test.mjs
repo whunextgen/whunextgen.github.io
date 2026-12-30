@@ -186,8 +186,8 @@ const worker = readFileSync('worker/src/index.ts', 'utf8');
 const whitelist = worker.slice(worker.indexOf('export const VIEWS'), worker.indexOf(']);', worker.indexOf('export const VIEWS')));
 for (const v of ['topic_unit_exec', 'budget_coin_exchange', 'project_asset', 'line_exec']) { assert.ok(whitelist.includes(`'${v}'`), `${v} 不在 Worker 的 VIEWS 里`); n++; }
 assert.ok(/set_asset_unit: \[\['stock', 'uuid'\], \['unit', 'uuid'\]\]/.test(worker), 'set_asset_unit 登记在 RPC'); n++;
-const unitPage = readFileSync('web/src/pages/Unit.tsx', 'utf8');
-assert.ok(/assets: \['(project|topic)_asset', \{ unit_id: id \}\]/.test(unitPage) && unitPage.includes('inUnit'), '研究单元主页列出课题出资、在本单元用的设备'); n++;
+const unitPage = readFileSync('web/src/native/unit/UnitPage.tsx', 'utf8');
+assert.ok(/assets: \['(project|topic)_asset', \{ unit_id: id \}\]/.test(unitPage) && readFileSync('web/src/native/unit/ResourcePane.tsx', 'utf8').includes('assets'), '研究单元主页列出课题出资、在本单元用的设备'); n++;
 assert.ok(!/topic_unit_exec|budget_line|line_exec/.test(unitPage), '研究单元主页不显示课题的预算'); n++;
 
 console.log(`topic-money：${n} 项断言全部通过`);

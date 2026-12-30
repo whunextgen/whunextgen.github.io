@@ -41,12 +41,14 @@ const cache = new Map();
 function load(file, src) {
   if (file === path.join(SRC, 'api.ts')) return apiMock;
   if (!src && cache.has(file)) return cache.get(file).exports;
-  const js = ts.transpileModule(src ?? readFileSync(file, 'utf8'), { fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
+  const js = ts.transpileModule(src ?? readFileSync(file, 'utf8'), { fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText.replaceAll('import.meta.env.DEV', 'false');
   const module = { exports: {} };
   if (!src) cache.set(file, module);
   const req = (m) => {
     if (m === 'react') return React;
     if (m.startsWith('@/')) m = path.resolve('web/src', m.slice(2));
+    if (m.endsWith('hooks/use-mobile')) return { useIsMobile: () => false };
+    if (m === 'sonner') return { toast: { success() {}, error() {} } };
     if (!/^[./]/.test(m)) return wreq(m);
     const base = path.resolve(path.dirname(file), m);
     const hit = [base, `${base}.ts`, `${base}.tsx`].find((p) => existsSync(p) && !p.endsWith('/'));
@@ -171,29 +173,32 @@ assert.deepEqual(tabsOf(page('中心负责人', 'tasks', 'notice')).find(([, on]
 assert.deepEqual(tabsOf(page('中心负责人', 'feedback', 'routes')).find(([, on]) => on), ['轮转', true]); n++;
 // 看不到默认栏的进第一个看得到的栏；只剩一栏的不出栏名
 s = page('成员', 'requests');
-assert.ok(s.includes('<h2>单据</h2>') && tabsOf(s).length === 0 && s.includes('报销咨询'), '成员（不在课题里）进单据只有咨询一栏，不出栏名'); n++;
+assert.ok(s.includes('<h2>单据</h2>') && tabsOf(s).length === 0, '成员（不在课题里）进单据只有咨询一栏，不出栏名'); n++;
 s = page('资源管理员', 'resource');
 assert.deepEqual(tabsOf(s), [['集群', true], ['API', false], ['调配', false], ['盘点', false]], '资源管理员：没有申领，进第一个看得到的集群一栏'); n++;
 assert.ok(tabsOf(page('课题负责人', 'resource')).length === 0 && page('课题负责人', 'resource').includes('<h2>库</h2>'), '课题负责人：库只有申领一栏'); n++;
 s = page('人事岗', 'staff', 'salary');
-assert.ok(tabsOf(s).length === 0 && s.includes('人员经费'), '人事岗打开工资栏的地址：没有工资权限，落到人员经费'); n++;
+assert.ok(tabsOf(s).length === 0 && tabs('人事岗', 'staff').join() === '人员经费', '人事岗打开工资栏的地址：没有工资权限，落到人员经费'); n++;
 s = page('成员', 'admin');
 assert.deepEqual(tabsOf(s), [['历史数据', true], ['投票结果', false], ['规则参数', false]], '成员打开设置：历史数据、投票结果、规则参数'); n++;
 assert.ok(page('成员', 'funds').includes('没有可看的栏'), '一栏都看不到的，说明没有可看的栏'); n++;
-// 组件原样放进栏里：各栏对应原来的组件；集群一栏原样放 ClusterPage，不改它的代码
+// 组件原样放进栏里：各栏对应原来的组件
 const merged = readFileSync('web/src/merged.tsx', 'utf8');
-for (const [c, el] of [['requests/', '<Requests me={me} start={arg} />'], ['requests/petty', '<PettyPage me={me} />'], ['requests/ask', '<Ask me={me} />'], ['resource/', '<ResourcePage me={me} />'], ['resource/cluster', '<ClusterPage me={me} />'],
-  ['resource/api', '<ApiPage me={me} />'], ['resource/pool', '<PoolPage me={me} />'], ['resource/stock', '<StockPage me={me} />'], ['funds/', '<Funds me={me} />'], ['funds/cards', '<Overview me={me} />'], ['funds/ledger', '<SyncPage />'],
-  ['funds/settle', '<Settle me={me} />'], ['requests/school', "arg === 'procure' ? <Procure me={me} /> : <School me={me} />"], ['staff/', '<StaffPage me={me} />'], ['staff/salary', '<SalaryPage me={me} />'], ['tasks/', '<Tasks me={me} />'],
-  ['tasks/notice', '<GroupNoticePage me={me} />'], ['admin/', '<Admin me={me} />'], ['admin/rules', '<Rules me={me} />'], ['admin/history', "<History staff={can(me, 'read.legacy')} />"], ['admin/polls', '<><PalettePoll readOnly /><Naming readOnly /></>'],
-  ['feedback/', '<FeedbackPage me={me} />'], ['feedback/routes', '<FeedbackRoutePage me={me} />']]) {
+for (const [c, el] of [['requests/', '<Requests me={me} start={arg} />'], ['requests/petty', '<PettyPage me={me} />'], ['resource/', '<ResourcePage me={me} />'], 
+  ['resource/pool', '<PoolPage me={me} />'], ['resource/stock', '<StockPage me={me} />'], ['funds/', '<Funds me={me} />'], ['funds/cards', '<Overview me={me} />'], 
+  ['funds/settle', '<Settle me={me} />'], ['requests/school', "arg === 'procure' ? <Procure me={me} /> : <School me={me} />"], ['staff/salary', '<SalaryPage me={me} />'], 
+  ['admin/rules', '<Rules me={me} />'], ['admin/history', "<History staff={can(me, 'read.legacy')} />"], ['admin/polls', '<><PalettePoll readOnly /><Naming readOnly /></>']]) {
   assert.ok(merged.includes(`case '${c}': return ${el};`), `${c} 放原来的组件`); n++;
 }
+// 只有原生页面的几栏：旧组件撤掉了，地址各有去处
+const finTabs = readFileSync('web/src/native/finance/tabs.tsx', 'utf8'), registry = readFileSync('web/src/native/registry.tsx', 'utf8'), settings = readFileSync('web/src/native/admin/SettingsPage.tsx', 'utf8');
+for (const c of ['requests/ask', 'resource/cluster', 'resource/api', 'funds/ledger', 'staff/']) { assert.ok(finTabs.includes(`case '${c}': return { el: <`), `${c} 有页面`); n++; }
+assert.ok(registry.includes("r.itemR?.item === 'tasks' && r.current === '/tasks') return <NativeTasks") && registry.includes("r.current === '/feedback') return <NativeFeedback") && settings.includes("tab === '' ? <NativeAdmin me={me} /> : tab === 'params' ? <NativeParams me={me} /> : tab === 'audit' ? <NativeAudit me={me} />"), '任务、反馈、设置里的权限、规则参数、审计都是原生页面'); n++;
 const css = readFileSync('web/src/styles.css', 'utf8');
 assert.ok(css.includes('.in-tab>div:first-child>h2:first-child,.in-tab>div:first-child>.top:first-child>h2:first-child{display:none}'), '栏里原来的大标题收起'); n++;
 const main = readFileSync('web/src/main.tsx', 'utf8');
 assert.ok(main.includes(': itemR && current === `/${itemR.item}` ? <ItemPage me={me} inTopic={inTopic} {...itemR} />'), '并成的项有路由'); n++;
-assert.ok(main.includes(': pettyId ? <PettyPage me={me} only={pettyId} />') && main.includes(': taskId ? <Tasks me={me} only={taskId} />'), '备用金、任务的对象页照旧'); n++;
+assert.ok(main.includes(': pettyId ? <PettyPage me={me} only={pettyId} />'), '备用金的对象页照旧'); n++;
 for (const old of ['/ask', '/petty', '/cluster', '/api', '/pool', '/stock', '/cards', '/ledger', '/settle', '/procure', '/group-notice', '/rules', '/history', '/routes', '/palette', '/naming', '/admin', '/staff', '/funds', '/feedback']) {
   assert.ok(!main.includes(`current === '${old}' ?`), `${old} 不再单独成页`); n++;
 }
@@ -240,7 +245,7 @@ assert.ok(s.includes('虚构名一') && !s.includes('投这个') && !s.includes(
 assert.ok(html(h(PalettePoll, {})).includes('投这套') && html(h(Naming, {})).includes('提一个新名字'), '（对照）不只读时按钮照旧，组件只多了只读开关'); n++;
 s = page('成员', 'admin', 'polls');
 assert.ok(s.includes('虚构配色甲') && s.includes('虚构名一') && !s.includes('投这套') && !s.includes('投这个') && !s.includes('提一个新名字'), '设置「投票结果」一栏：两项结果都只读'); n++;
-assert.ok(s.includes('role="tabpanel">') && s.includes('<h2>配色投票</h2>') && s.includes('<h2>中台征名</h2>'), '投票结果一栏两块各留标题'); n++;
+assert.ok(s.includes('role="tabpanel">') && /<h1[^>]*>配色投票<\/h1>/.test(s) && /<h[12][^>]*>中台征名<\/h[12]>/.test(s), '投票结果一栏两块各留标题'); n++;
 FIX = {};
 const palette = readFileSync('web/src/pages/Palette.tsx', 'utf8');
 assert.ok(palette.includes('href="#/admin/polls"') && !palette.includes('去投票'), '试用配色的提示条不再叫人去投票'); n++;
@@ -284,16 +289,14 @@ for (const k of Object.keys(ME)) {
 // ---------- 七、站内链接、通知卡片、反馈分工 ----------
 const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(`${d}/${e.name}`) : /\.tsx?$/.test(e.name) ? [`${d}/${e.name}`] : []);
 const code = (f) => readFileSync(f, 'utf8').split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
-// 组内宣传的代码不动（第 4 步约定），那里的「群通知记录」链接靠旧地址跳转
-const FROZEN = ['web/src/pages/Promotion.tsx'];
 // 链接是引号里的地址（使用指南正文里说明旧地址会跳转的文字不算）
 const OLD_LINK = /["'`]#\/(petty(?!\/)|ask|cluster|api|pool|stock|cards|ledger|settle|procure|group-notice|rules|history|routes|palette|naming|hr\/(?:talent|recruit|calendar|onboarding|people|exit)|hire|onboard|assess|exit|arrange)\b/;
-for (const f of [...walk('web/src'), 'worker/src/index.ts'].filter((f) => !FROZEN.includes(f))) {
+for (const f of [...walk('web/src'), 'worker/src/index.ts']) {
   assert.ok(!OLD_LINK.test(code(f)), `${f} 还有指向旧地址的链接：${code(f).match(OLD_LINK)?.[0]}`); n++;
 }
 assert.ok(!/\['\/(petty|ask|cluster|api|pool|stock|cards|ledger|settle|procure|group-notice|rules|history|routes|palette|naming)'/.test(guide), '使用指南的入口不再指向旧地址'); n++;
 for (const [to] of [['/requests/petty'], ['/resource/api'], ['/resource/cluster'], ['/resource/stock'], ['/tasks/notice']]) { assert.ok(guide.includes(`['${to}', t(`), `使用指南的入口 ${to}`); n++; }
-assert.ok(readFileSync('web/src/pages/Promotion.tsx', 'utf8').includes('href="#/group-notice"') && movedRoute('/group-notice') === '/tasks/notice', '组内宣传页里的群通知记录链接不改，跳到任务「群通知记录」一栏'); n++;
+assert.ok(movedRoute('/group-notice') === '/tasks/notice', '旧的群通知记录地址跳到任务「群通知记录」一栏'); n++;
 const worker = readFileSync('worker/src/index.ts', 'utf8');
 const rules = worker.slice(worker.indexOf('const NOTICE_RULES'), worker.indexOf('const NOTICE_FIELDS'));
 assert.ok(!/'\/(petty|ask|cluster|api|pool|stock|cards|ledger|settle|procure|group-notice|rules|history|routes|palette|naming)'/.test(rules), '通知卡片规则不再指向旧地址'); n++;
@@ -310,8 +313,8 @@ for (const [hash, want] of [['#/requests/petty', '#/petty'], ['#/resource/cluste
 assert.ok(/const page = feedbackPage\((location\.hash|routeHash\(\)) \|\| '#\/'\);/.test(readFileSync('web/src/feedback.tsx', 'utf8')), '「遇到问题？」用 feedbackPage 记页面'); n++;
 
 // ---------- 八、不动的；英文 ----------
-const untouched = execFileSync('git', ['diff', '--name-only', 'HEAD', '--', 'web/src/pages/Cluster.tsx', 'web/src/pages/Promotion.tsx', 'worker/src/promotion.ts', 'internal', 'docs/manual/seminar-host.md', 'docs/finance-reference.md'], { encoding: 'utf8' }).trim();
-assert.equal(untouched, '', '集群、宣传的代码，seminar-host 手册不动（人事一组在 #253 收拢）'); n++;
+const untouched = execFileSync('git', ['diff', '--name-only', 'HEAD', '--', 'worker/src/promotion.ts', 'internal', 'docs/manual/seminar-host.md', 'docs/finance-reference.md'], { encoding: 'utf8' }).trim();
+assert.equal(untouched, '', '宣传的后台代码，seminar-host 手册不动'); n++;
 const en = readFileSync('web/src/i18n-en.ts', 'utf8');
 for (const l of [...Object.values(nav.ITEMS), ...Object.values(ALL).flat(), '没有可看的栏。', '看各套配色']) { assert.ok(en.includes(`\n  ${JSON.stringify(l)}:`), `英文词典里少了「${l}」`); n++; }
 // 用词：手册和使用指南不用「请假」「缺席」「补看」

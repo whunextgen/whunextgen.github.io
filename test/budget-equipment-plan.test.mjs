@@ -28,6 +28,7 @@ const apiMock = {
 const cache = new Map();
 function load(file) {
   if (file === path.join(SRC, 'api.ts')) return apiMock;
+  if (/hooks\/use-mobile\.tsx?$/.test(file)) return { useIsMobile: () => false };   // 照电脑上的样子画
   if (cache.has(file)) return cache.get(file).exports;
   const js = ts.transpileModule(readFileSync(file, 'utf8'), { fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
   const module = { exports: {} };
@@ -240,7 +241,7 @@ const en = readFileSync('web/src/i18n-en.ts', 'utf8');
 for (const l of ['资源计划未填', '资源计划 {0} 项，合计 {1}', '登记到货', '资源计划里的哪一项', '资产']) { assert.ok(en.includes(`\n  ${JSON.stringify(l)}:`), `英文词典里有「${l}」`); n++; }
 const worker = readFileSync('worker/src/index.ts', 'utf8');
 assert.ok(/\n  save_line_items: \[/.test(worker) && /\n  receive_line_item: \[/.test(worker) && worker.includes("'topic_asset'") && worker.includes("'line_item'") && worker.includes("['unit_id', 'uuid'], ['item_id', 'uuid']]"), 'Worker：save_line_items、receive_line_item、topic_asset、line_item、支出申请的 item_id'); n++;
-const proj = readFileSync('web/src/pages/Project.tsx', 'utf8'), unitPage = readFileSync('web/src/pages/Unit.tsx', 'utf8'), reqs = readFileSync('web/src/pages/Requests.tsx', 'utf8');
+const proj = readFileSync('web/src/pages/Project.tsx', 'utf8'), unitPage = readFileSync('web/src/native/unit/UnitPage.tsx', 'utf8'), reqs = readFileSync('web/src/pages/Requests.tsx', 'utf8');
 assert.ok(proj.includes("assets: ['topic_asset']") && proj.includes('<EquipPlan ') && unitPage.includes("assets: ['topic_asset', { unit_id: id }]"), '课题页、研究单元主页用 topic_asset；课题页有资源计划'); n++;
 assert.ok(reqs.includes('item_id: pickedLine?.asset'), '支出申请页：设备行选资源计划里的一项'); n++;
 for (const f of ['web/src/pages/EquipPlan.tsx', 'web/src/pages/Account.tsx', 'web/src/pages/Project.tsx', 'web/src/pages/Requests.tsx', 'supabase/migrations/0313_equipment_plan.sql', 'docs/manual/resource.md']) { assert.ok(!/请假|缺席|补看/.test(readFileSync(f, 'utf8')), `${f} 不用请假、缺席、补看`); n++; }

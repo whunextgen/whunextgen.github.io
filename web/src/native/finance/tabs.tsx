@@ -26,22 +26,22 @@ const Pool = tab(() => import('../../pages/Resource').then((m) => m.PoolPage));
 const Stock = tab(() => import('../../pages/Resource').then((m) => m.StockPage));
 const Staff = tab(() => import('../../pages/Staff').then((m) => m.StaffPage));
 
-export function finBody(item: Item, tab: string, arg: string, query: string, me: Me): { el: ReactNode; legacy?: boolean } | null {
+export function finBody(item: Item, tab: string, arg: string, query: string, me: Me): { el: ReactNode; legacy?: boolean | 'panes' } | null {
   switch (`${item}/${tab}`) {
     case 'requests/': return { el: <Requests me={me} arg={arg} query={query} /> };
     case 'requests/petty': return { el: <Petty me={me} only={arg || undefined} query={query} /> };
     case 'requests/ask': return { el: <Ask me={me} arg={arg} /> };
     case 'requests/school': return { el: <School me={me} arg={arg} query={query} /> };
     case 'resource/': return { el: <Library me={me} arg={arg} /> };
-    case 'resource/cluster': return { el: <Cluster me={me} />, legacy: true };
-    case 'resource/api': return { el: <Api me={me} />, legacy: true };
+    case 'resource/cluster': return { el: <Cluster me={me} />, legacy: 'panes' };
+    case 'resource/api': return { el: <Api me={me} />, legacy: 'panes' };
     case 'resource/pool': return { el: <Pool me={me} />, legacy: true };
     case 'resource/stock': return UUID.test(arg) ? { el: <ResourceOne me={me} id={arg} /> } : { el: <Stock me={me} />, legacy: true };
     case 'funds/': return { el: <Funds me={me} arg={arg} query={query} /> };
     case 'funds/cards': return { el: <Cards me={me} arg={arg} query={query} /> };
     case 'funds/ledger': return { el: <Ledger me={me} /> };
     case 'funds/settle': return { el: <Settle me={me} query={query} /> };
-    case 'staff/': return { el: <Staff me={me} />, legacy: true };
+    case 'staff/': return { el: <Staff me={me} />, legacy: 'panes' };
     case 'staff/salary': return { el: <Salary me={me} arg={arg} /> };
   }
   return null;

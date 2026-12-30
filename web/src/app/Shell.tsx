@@ -12,7 +12,6 @@ import { PaletteTrialBar } from '../pages/Palette';
 import { FeedbackHost } from '../feedback';
 import { lang, setLang, t, tn } from '../i18n';
 import { go } from '../bridge';
-import { Legacy } from '@/components/legacy';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -157,7 +156,8 @@ export function Shell({ children }: { children: ReactNode }) {
   useEffect(() => { const f = (e: Event) => setLiveKind(String((e as CustomEvent).detail ?? '')); window.addEventListener('live-kind', f); return () => window.removeEventListener('live-kind', f); }, []);
   // 换页：回到页首（研究单元主页、成果里换一项不算换页，由页面自己处理）
   // 表单整页（地址多一个 form=1）与原来那一页是同一页
-  const pageKey = route.replace(/^(\/(?:unit|topic|people|recruit)\/[^/?]+|\/(?:outcome|decide|tasks|iterate|paper-post|promotion|agent|path|mine|feedback|token))([/?].*)?$/, '$1').replace(/[?&](?:form|batch)=1$/, '');
+  const pageKey = route.replace(/^(\/(?:unit|topic|people|recruit)\/[^/?]+|\/(?:outcome|decide|tasks|iterate|paper-post|promotion|agent|path|mine|feedback|token))([/?].*)?$/, '$1').replace(/[?&](?:form|batch)=1$/, '')
+    .replace(/^(\/(?:staff|admin\/history))\?s=.*$/, '$1');   // 这两页换一节不重装：点开的「收款信息」「原始记录」是当场读的，重装就没了
   useEffect(() => { window.scrollTo(0, 0); }, [pageKey]);
 
   const moved = useMoved(route, me, inTopic);
@@ -219,12 +219,12 @@ function Frame({ shell, route, pageKey, siteName, projects, tags, children }: { 
           <SidebarProvider defaultOpen={defaultOpen} className="zz-shell">
             <AppSidebar items={items} owner={owner} mine={mine} mineOn={mineHit?.href ?? null} siteName={siteName} pageKey={pageKey} financeOpen={financeOpen} mark={<Mark size={18} />} />
             <SidebarInset className="min-w-0 bg-transparent">
-              <Legacy><PaletteTrialBar /></Legacy>
+              <PaletteTrialBar />
               <Toolbar me={me} title={title} menu={menu} mobile={mobile} />
               <main data-shell-title="" className="mx-auto w-full min-w-0 max-w-[1480px] flex-1 px-4 pb-[calc(96px+env(safe-area-inset-bottom))] md:px-8 md:pb-12">
                 <PageGuard key={pageKey}><Suspense fallback={<Wait />}>{children}</Suspense></PageGuard>
               </main>
-              <Legacy><FeedbackHost me={me} title={pageTitle} /></Legacy>
+              <FeedbackHost me={me} title={pageTitle} />
               <TabBar items={items} mine={mine} active={mineHit?.href ?? owner.top} role={tabRole} />
             </SidebarInset>
           </SidebarProvider>

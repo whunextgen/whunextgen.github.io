@@ -30,6 +30,7 @@ const apiMock = {
 const cache = new Map();
 function load(file) {
   if (file === path.join(SRC, 'api.ts')) return apiMock;
+  if (/hooks\/use-mobile\.tsx?$/.test(file)) return { useIsMobile: () => false };   // 照电脑上的样子画
   if (cache.has(file)) return cache.get(file).exports;
   const js = ts.transpileModule(readFileSync(file, 'utf8'), { fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
   const module = { exports: {} };
@@ -271,9 +272,8 @@ assert.deepEqual(hrefs, [
   assert.deepEqual(await steps(D), ['budget_issue_wait: 04', 'budget_shift: 07', 'cap_request: 07', 'line_adjust: 04'], '中心负责人的待办：提高上限、调剂审批进 07 执行，待核算、驳回行调整进 04 核算'); n++;
   assert.deepEqual(await steps(TO), [], '课题负责人的待办不进年度预算（进课题页「预算」一栏）'); n++;
 }
-const home = readFileSync('web/src/pages/Home.tsx', 'utf8');
-assert.ok(home.includes("href: budgetHref(y?.year, '04'), on: at === 3") && home.includes("href: budgetHref(y?.year, '08'), on: at === 5"), '财务纵览：核定下达到 04，年度决算到 08'); n++;
-assert.ok(!/budgetHref\([^)]*'0[567]'\)/.test(home), '财务纵览不再把 05、06 当复盘'); n++;
+const finHome = readFileSync('web/src/native/finance/Overview.tsx', 'utf8');
+assert.ok(finHome.includes('BUDGET_STEPS.map((k, i) =>') && finHome.includes('href: yearHref(fy, k)'), '财务总览：八步各进自己的那一步'); n++;
 assert.ok(readFileSync('web/src/nav.ts', 'utf8').includes("review: '08'"), '旧 #/review 到 08'); n++;
 // 通知卡片
 const worker = readFileSync('worker/src/index.ts', 'utf8');

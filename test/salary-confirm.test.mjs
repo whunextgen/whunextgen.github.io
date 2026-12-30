@@ -151,8 +151,6 @@ for (const fn of ['submit_salary_month', 'director_decide_salary_month']) {
 const page = readFileSync('web/src/pages/Salary.tsx', 'utf8');
 assert.ok(page.includes("rpc('submit_salary_month'") && page.includes("rpc('director_decide_salary_month'") && page.includes("t('支出确认')"), '工资页：提交确认、中心负责人确认或退回、支出确认'); n++;
 assert.ok(page.includes("t('待中心负责人确认')") && page.includes("t('中心负责人已确认，待支出确认')") && page.includes('submitted_by_name') && page.includes('director_by_name'), '工资页写明状态和每一步谁、何时办的'); n++;
-const home = readFileSync('web/src/pages/Home.tsx', 'utf8');
-assert.ok(!home.includes('data.salaries') && !home.includes("'salary_month'"), '工资表待办走统一待办，不在 Home.tsx 里手拼'); n++;
 const guide = readFileSync('web/src/guide.tsx', 'utf8');
 assert.ok(guide.includes('「提交确认」') && guide.includes('「支出确认」') && guide.includes('编表和提交的人不能自己确认'), '指南写明提交、确认、支出确认'); n++;
 const finance = readFileSync('docs/manual/finance.md', 'utf8');

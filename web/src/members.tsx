@@ -1,6 +1,8 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { rpc, useViews, type Me, type PeoplePick } from './api';
-import { ActionDialog, Badge, Empty, Loading, day, money, type Field } from './ui';
+import { day, money } from './base';
+import { type Act, ActHost, Button, Empty, Group, Loading, Page, PageHeader, SectionHead, Status, Tag, toneOf } from './native/kit';
+import { DoneIcon } from './native/icons';
 import { t, tn } from './i18n';
 
 // 学期成员考核（进展小组、合作者评价、匿名短评、改进目标）
@@ -11,7 +13,6 @@ interface Review { id: string; term: string; user_id: string; user_name: string;
   motion_id: string | null; motion_seq: number | null; prev_conclusion: string | null; prev_goals_met: boolean | null; can_decide: boolean; can_chair: boolean }
 interface Record_ { id: string; term_from: string; term_to: string; units: string | null; path_done: number; path_titles: string | null; snapshots: number; queries: number; queries_raised: number;
   spent: string; spent_count: number; lecture_total: number; lecture_ok: number; seminar_total: number; seminar_ok: number }
-interface Act { title: string; hint?: ReactNode; label: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
 
 const REV: Record<Review['status'], [string, string]> = { open: ['warn', t('审阅中')], voting: ['warn', t('待中心负责人决定')], leave_pending: ['warn', t('待中心负责人决定')], done: ['ok', t('已办结')] };
 const plus = (n: number) => new Date(Date.now() + n * 864e5 + 8 * 3600e3).toISOString().slice(0, 10);
@@ -41,45 +42,47 @@ export function MembersPage({ me }: { me: Me }) {
     run: (v) => rpc('draft_term_review', { id: r.id, conclusion: v.c, opinion: v.o, goals: v.c === 'improve' ? v.g : null, goals_due: v.c === 'improve' ? v.d : null }) });
 
   const RevCard = ({ r }: { r: Review }) => { const rc = recOf(r.id); return (
-    <li style={{ marginBottom: 14 }}><b>{r.user_name}</b>{tn('（{rank_label}）· {0}：', { rank_label: r.rank_label, 0: r.track === 'group' ? t('进展小组') : t('合作者评价') })}{r.reviewers.length ? r.reviewers.map((x) => `${x.name}${x.signed ? '✓' : ''}`).join(t('、')) : t('未指定')}
-      {' '}<Badge tone={REV[r.status][0]}>{REV[r.status][1]}</Badge>{r.conclusion_label && r.status !== 'open' && <> <Badge tone={r.conclusion === 'normal' ? 'ok' : 'warn'}>{r.conclusion_label}</Badge></>}
-      {r.prev_conclusion && <span className="sub2"> {t('上学期：')}{LAB[r.prev_conclusion]}{r.prev_conclusion === 'improve' ? (r.prev_goals_met == null ? t('，改进目标未记录') : r.prev_goals_met ? t('，改进目标已达成') : t('，改进目标未达成')) : ''}</span>}
-      {rc && <div className="sub2" style={{ marginLeft: 0 }}>{tn('记录（{0} 至 {1}）：研究单元 {2}；阶段稿署名 {snapshots} 次； 入队回应质疑 {queries} 条，提出质疑 {queries_raised} 条；主线完成 {path_done} 项{3}；周日讲座签到 {lecture_ok} / {lecture_total} 次，主题研讨会签到 {seminar_ok} / {seminar_total} 次； 支出申请 {spent_count} 笔', { 0: day(rc.term_from), 1: day(rc.term_to), 2: rc.units ?? t('无'), snapshots: rc.snapshots, queries: rc.queries, queries_raised: rc.queries_raised, path_done: rc.path_done, 3: rc.path_titles ? t('（{path_titles}）', { path_titles: rc.path_titles }) : '', lecture_ok: rc.lecture_ok, lecture_total: rc.lecture_total, seminar_ok: rc.seminar_ok, seminar_total: rc.seminar_total, spent_count: rc.spent_count })} {money(rc.spent)}</div>}
-      {r.comments && <div className="sub2" style={{ marginLeft: 0 }}>{tn('合作者匿名短评 {length} 条：', { length: r.comments.length })}{r.comments.length ? r.comments.map((c, i) => <span key={i}>{i ? t('；') : ''}{tn('「{c}」', { c })}</span>) : t('暂无')}</div>}
-      {!r.comments && r.comment_count > 0 && <div className="sub2" style={{ marginLeft: 0 }}>{tn('已收到合作者匿名短评 {comment_count} 条', { comment_count: r.comment_count })}</div>}
-      {r.opinion && <div className="sub2" style={{ marginLeft: 0 }}>{tn('意见（{drafted_by_name} 起草）：', { drafted_by_name: r.drafted_by_name })}{r.opinion}</div>}
-      {r.goals && <div className="sub2" style={{ marginLeft: 0 }}>{tn('改进目标（{0} 前）：', { 0: day(r.goals_due) })}{r.goals}{r.goals_met != null && <>{t('。')}{r.goals_met ? t('已达成') : t('未达成')}{r.goals_note ? t('：{goals_note}', { goals_note: r.goals_note }) : ''}</>}</div>}
-      {r.defense && <div className="sub2" style={{ marginLeft: 0 }}>{t('本人书面申辩：')}{r.defense}</div>}
-      {r.decided_note && <div className="sub2" style={{ marginLeft: 0 }}>{r.decided_note}</div>}
-      <div className="ir-acts">
-        {r.can_chair && r.status === 'open' && <button className="sm ghost" onClick={() => setAct(reviewerAct(r))}>{r.reviewers.length ? t('更换考核人') : r.track === 'group' ? t('登记进展小组') : t('指定合作者')}</button>}
-        {r.am_reviewer && r.status === 'open' && <button className="sm" onClick={() => setAct(draftAct(r))}>{r.conclusion ? t('修改意见') : t('出具意见')}</button>}
-        {r.am_reviewer && r.status === 'open' && r.conclusion && !r.i_signed && <button className="sm" onClick={() => setAct({ title: t('签署：{user_name}', { user_name: r.user_name }), label: t('签署'), hint: t('结论：{conclusion_label}。签署后{0}。', { conclusion_label: r.conclusion_label, 0: r.track === 'group' || r.conclusion === 'leave' ? t('两人都签署的，由中心负责人决定') : t('即办结') }), fields: [], run: () => rpc('sign_term_review', { id: r.id }) })}>{t('签署')}</button>}
-        {r.can_comment && <button className="sm ghost" onClick={() => setAct({ title: t('匿名短评：{user_name}', { user_name: r.user_name }), label: t('提交'), hint: t('合作者短评只给考核人和秘书岗看，不显示作者；考核意见出具之前可以修改。三百字以内，写具体的事。'), fields: [{ name: 'b', label: t('短评'), type: 'area', value: r.my_comment ?? '' }],
-          run: (v) => rpc('write_term_comment', { id: r.id, body: v.b }) })}>{r.my_comment ? t('修改短评') : t('写匿名短评')}</button>}
-        {r.mine && r.status === 'voting' && !r.defense && r.conclusion === 'improve' && <button className="sm ghost" onClick={() => setAct({ title: t('书面申辩'), label: t('提交'), hint: t('书面申辩只有一次，附在材料后，由中心负责人决定时一并看。'), fields: [{ name: 't', label: t('申辩'), type: 'area' }], run: (v) => rpc('defend_term_review', { id: r.id, text: v.t }) })}>{t('书面申辩')}</button>}
-        {r.am_reviewer && r.status === 'done' && r.conclusion === 'improve' && r.goals_met == null && <button className="sm ghost" onClick={() => setAct({ title: t('改进目标：{user_name}', { user_name: r.user_name }), label: t('记录'), fields: [{ name: 'm', label: t('是否达成'), options: [['true', t('已达成')], ['false', t('未达成')]] }, { name: 'n', label: t('说明（选填）'), required: false }],
-          run: (v) => rpc('check_term_goals', { id: r.id, met: v.m === 'true', note: v.n || null }) })}>{t('记录改进目标')}</button>}
-        {r.can_decide && <a className="btn sm" href={`#/decide/${r.id}`}>{t('去决定')}</a>}
-      </div></li>); };
+    <div className="space-y-2 border-b border-sep px-4 py-4 last:border-b-0">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1"><p className="min-w-0 flex-1 basis-full text-body md:basis-0"><b className="font-semibold">{r.user_name}</b>{tn('（{rank_label}）· {0}：', { rank_label: r.rank_label, 0: r.track === 'group' ? t('进展小组') : t('合作者评价') })}{r.reviewers.length ? r.reviewers.map((x, i) => <span key={x.id}>{i > 0 && t('、')}{x.name}{x.signed && <DoneIcon role="img" aria-label={t('已签署')} className="ml-1 inline size-4 align-text-bottom text-ok" />}</span>) : t('未指定')}</p>
+        {r.conclusion_label && r.status !== 'open' && <Tag>{r.conclusion_label}</Tag>}<Status tone={toneOf(REV[r.status][0])}>{REV[r.status][1]}</Status></div>
+      {r.prev_conclusion && <div className="text-sub text-muted-foreground">{t('上学期：')}{LAB[r.prev_conclusion]}{r.prev_conclusion === 'improve' ? (r.prev_goals_met == null ? t('，改进目标未记录') : r.prev_goals_met ? t('，改进目标已达成') : t('，改进目标未达成')) : ''}</div>}
+      {rc && <div className="text-sub break-words text-muted-foreground">{tn('记录（{0} 至 {1}）：研究单元 {2}；阶段稿署名 {snapshots} 次； 入队回应质疑 {queries} 条，提出质疑 {queries_raised} 条；主线完成 {path_done} 项{3}；周日讲座签到 {lecture_ok} / {lecture_total} 次，主题研讨会签到 {seminar_ok} / {seminar_total} 次； 支出申请 {spent_count} 笔', { 0: day(rc.term_from), 1: day(rc.term_to), 2: rc.units ?? t('无'), snapshots: rc.snapshots, queries: rc.queries, queries_raised: rc.queries_raised, path_done: rc.path_done, 3: rc.path_titles ? t('（{path_titles}）', { path_titles: rc.path_titles }) : '', lecture_ok: rc.lecture_ok, lecture_total: rc.lecture_total, seminar_ok: rc.seminar_ok, seminar_total: rc.seminar_total, spent_count: rc.spent_count })} {money(rc.spent)}</div>}
+      {r.comments && <div className="text-sub break-words text-muted-foreground">{tn('合作者匿名短评 {length} 条：', { length: r.comments.length })}{r.comments.length ? r.comments.map((c, i) => <span key={i}>{i ? t('；') : ''}{tn('「{c}」', { c })}</span>) : t('暂无')}</div>}
+      {!r.comments && r.comment_count > 0 && <div className="text-sub break-words text-muted-foreground">{tn('已收到合作者匿名短评 {comment_count} 条', { comment_count: r.comment_count })}</div>}
+      {r.opinion && <div className="text-sub break-words text-muted-foreground">{tn('意见（{drafted_by_name} 起草）：', { drafted_by_name: r.drafted_by_name })}{r.opinion}</div>}
+      {r.goals && <div className="text-sub break-words text-muted-foreground">{tn('改进目标（{0} 前）：', { 0: day(r.goals_due) })}{r.goals}{r.goals_met != null && <>{t('。')}{r.goals_met ? t('已达成') : t('未达成')}{r.goals_note ? t('：{goals_note}', { goals_note: r.goals_note }) : ''}</>}</div>}
+      {r.defense && <div className="text-sub break-words text-muted-foreground">{t('本人书面申辩：')}{r.defense}</div>}
+      {r.decided_note && <div className="text-sub break-words text-muted-foreground">{r.decided_note}</div>}
+      <div className="flex flex-wrap gap-2 pt-1 empty:hidden">
+        {r.can_chair && r.status === 'open' && <Button size="sm" onClick={() => setAct(reviewerAct(r))}>{r.reviewers.length ? t('更换考核人') : r.track === 'group' ? t('登记进展小组') : t('指定合作者')}</Button>}
+        {r.am_reviewer && r.status === 'open' && <Button size="sm" kind="primary" onClick={() => setAct(draftAct(r))}>{r.conclusion ? t('修改意见') : t('出具意见')}</Button>}
+        {r.am_reviewer && r.status === 'open' && r.conclusion && !r.i_signed && <Button size="sm" kind="primary" onClick={() => setAct({ title: t('签署：{user_name}', { user_name: r.user_name }), label: t('签署'), hint: t('结论：{conclusion_label}。签署后{0}。', { conclusion_label: r.conclusion_label, 0: r.track === 'group' || r.conclusion === 'leave' ? t('两人都签署的，由中心负责人决定') : t('即办结') }), fields: [], run: () => rpc('sign_term_review', { id: r.id }) })}>{t('签署')}</Button>}
+        {r.can_comment && <Button size="sm" onClick={() => setAct({ title: t('匿名短评：{user_name}', { user_name: r.user_name }), label: t('提交'), hint: t('合作者短评只给考核人和秘书岗看，不显示作者；考核意见出具之前可以修改。三百字以内，写具体的事。'), fields: [{ name: 'b', label: t('短评'), type: 'area', value: r.my_comment ?? '' }],
+          run: (v) => rpc('write_term_comment', { id: r.id, body: v.b }) })}>{r.my_comment ? t('修改短评') : t('写匿名短评')}</Button>}
+        {r.mine && r.status === 'voting' && !r.defense && r.conclusion === 'improve' && <Button size="sm" onClick={() => setAct({ title: t('书面申辩'), label: t('提交'), hint: t('书面申辩只有一次，附在材料后，由中心负责人决定时一并看。'), fields: [{ name: 't', label: t('申辩'), type: 'area' }], run: (v) => rpc('defend_term_review', { id: r.id, text: v.t }) })}>{t('书面申辩')}</Button>}
+        {r.am_reviewer && r.status === 'done' && r.conclusion === 'improve' && r.goals_met == null && <Button size="sm" onClick={() => setAct({ title: t('改进目标：{user_name}', { user_name: r.user_name }), label: t('记录'), fields: [{ name: 'm', label: t('是否达成'), options: [['true', t('已达成')], ['false', t('未达成')]] }, { name: 'n', label: t('说明（选填）'), required: false }],
+          run: (v) => rpc('check_term_goals', { id: r.id, met: v.m === 'true', note: v.n || null }) })}>{t('记录改进目标')}</Button>}
+        {r.can_decide && <Button size="sm" kind="primary" href={`#/decide/${r.id}`}>{t('去决定')}</Button>}
+      </div></div>); };
 
   const mineRev = rows.filter((r) => r.mine);
   const todo = rows.filter((r) => !r.mine && (r.am_reviewer && r.status === 'open' || r.can_comment || r.can_decide));
+  const rest = [...rows].filter((r) => !mineRev.includes(r) && !todo.includes(r)).sort((a, b) => a.user_name.localeCompare(b.user_name, 'zh'));
+  const sec = (title: string, note: string, list: Review[]) => <section><SectionHead note={note}>{title}</SectionHead><Group>{list.map((r) => <RevCard key={r.id} r={r} />)}</Group></section>;
   return (
-    <div className="wb">
-      <div className="top"><h2>{t('考核')}</h2><a className="btn sm ghost" href="#/recruit">{t('推荐新人加入')}</a></div>
-      <>
-        <p className="lede">{t('每学期组织一次成员考核，依据成长主线、研究单元名单、支出和出勤记录，以及合作者匿名短评，不另写总结。Researcher、Rising Star 由进展小组两人审阅，出具意见后由中心负责人决定；Intern、Assistant 由合作的 Researcher 及以上成员评价，签署即办结。结论分正常、需改进、建议退组；需改进的商定两个月的改进目标；建议退组的由中心负责人决定，本人可以书面申辩一次。')}</p>
-        {chair && <div className="ir-acts"><button className="sm" onClick={() => setAct({ title: t('发起本学期成员考核'), label: t('发起'), hint: t('本学期在册的 Intern、Assistant、Researcher、Rising Star 每人一条；Intern、Assistant 默认由所在研究单元的负责人评价，进展小组另行登记。已发起的不重复。'), fields: [],
-          run: () => rpc('open_term_review', {}) })}>{t('发起本学期考核')}</button></div>}
-        {rows.length === 0 ? <Empty>{t('本学期的成员考核尚未发起。')}</Empty> : <>
-          {mineRev.length > 0 && <section className="wb-sec"><h3>{t('我的考核')} <span className="h3sub">{curTerm} {t('学期')}</span></h3><ul className="path-hist">{mineRev.map((r) => <RevCard key={r.id} r={r} />)}</ul></section>}
-          {todo.length > 0 && <section className="wb-sec"><h3>{t('待我办理')} <span className="h3sub">{t('出具意见、写匿名短评或决定')}</span></h3><ul className="path-hist">{todo.map((r) => <RevCard key={r.id} r={r} />)}</ul></section>}
-          <section className="wb-sec"><h3>{curTerm} {t('学期全部')} <span className="h3sub">{rows.length} {t('人；Researcher 及以上和秘书岗看得到全部；合作者只看到可写短评的')}</span></h3>
-            <ul className="path-hist">{[...rows].filter((r) => !mineRev.includes(r) && !todo.includes(r)).sort((a, b) => a.user_name.localeCompare(b.user_name, 'zh')).map((r) => <RevCard key={r.id} r={r} />)}</ul></section>
-        </>}
-      </>
-      {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} danger={act.danger} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
-    </div>
+    <Page>
+      <PageHeader title={t('考核')} actions={<>
+        <Button href="#/recruit">{t('推荐新人加入')}</Button>
+        {chair && <Button kind="primary" main onClick={() => setAct({ title: t('发起本学期成员考核'), label: t('发起'), hint: t('本学期在册的 Intern、Assistant、Researcher、Rising Star 每人一条；Intern、Assistant 默认由所在研究单元的负责人评价，进展小组另行登记。已发起的不重复。'), fields: [],
+          run: () => rpc('open_term_review', {}) })}>{t('发起本学期考核')}</Button>}</>} />
+      <p className="max-w-prose text-sub text-muted-foreground">{t('每学期组织一次成员考核，依据成长主线、研究单元名单、支出和出勤记录，以及合作者匿名短评，不另写总结。Researcher、Rising Star 由进展小组两人审阅，出具意见后由中心负责人决定；Intern、Assistant 由合作的 Researcher 及以上成员评价，签署即办结。结论分正常、需改进、建议退组；需改进的商定两个月的改进目标；建议退组的由中心负责人决定，本人可以书面申辩一次。')}</p>
+      {rows.length === 0 ? <div className="mt-6"><Empty>{t('本学期的成员考核尚未发起。')}</Empty></div> : <>
+        {mineRev.length > 0 && sec(t('我的考核'), `${curTerm} ${t('学期')}`, mineRev)}
+        {todo.length > 0 && sec(t('待我办理'), t('出具意见、写匿名短评或决定'), todo)}
+        <section><SectionHead note={<>{rows.length} {t('人；Researcher 及以上和秘书岗看得到全部；合作者只看到可写短评的')}</>}>{curTerm} {t('学期全部')}</SectionHead>
+          {rest.length > 0 && <Group>{rest.map((r) => <RevCard key={r.id} r={r} />)}</Group>}</section>
+      </>}
+      <ActHost act={act} onClose={() => setAct(null)} onDone={reload} />
+    </Page>
   );
 }

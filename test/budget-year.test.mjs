@@ -30,6 +30,7 @@ const apiMock = {
 const cache = new Map();
 function load(file) {
   if (file === path.join(SRC, 'api.ts')) return apiMock;
+  if (/hooks\/use-mobile\.tsx?$/.test(file)) return { useIsMobile: () => false };   // 照电脑上的样子画
   if (cache.has(file)) return cache.get(file).exports;
   const js = ts.transpileModule(readFileSync(file, 'utf8'), { fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
   const module = { exports: {} };
@@ -280,8 +281,7 @@ for (const f of walk('web/src')) {
   await q("insert into project_budget(year, project_id, status, return_note) values (2033, $1, 'returned', '虚构退回原因')", [P1]);
   assert.deepEqual(await todo('课题负责人', ['budget_declare', 'budget_returned']), [['budget_returned', P1, `#/topic/${P1}/budget/2033`]], '待办：已退回进课题页「预算」一栏'); n++;
 }
-const home = readFileSync('web/src/pages/Home.tsx', 'utf8');
-assert.ok(home.includes("const budgetHref = (year: number | undefined, step: '' | '01' | '02' | '03' | '04' | '05' | '06' | '07' | '08') => (seesStaff ? yearHref(year, step) : topicHref('mine', 'budget', year));"), '财务纵览：财务岗进年度预算，成员进本人课题的预算一栏'); n++;
+assert.ok(readFileSync('web/src/main.tsx', 'utf8').includes('budgetRoute(route, me)') && readFileSync('web/src/nav.ts', 'utf8').includes("topicHref(p && /^[\\w-]+$/.test(p) ? p : 'mine', 'budget', year)"), '财务岗进年度预算，成员进本人课题的预算一栏'); n++;
 const pj = readFileSync('web/src/pages/Project.tsx', 'utf8');
 assert.ok(pj.includes("href={yearHref(year, run ? '07' : y.stage === 'declare' ? '02' : '04', `p=${r.id}`)}>{t('到年度预算')}"), '课题页：财务岗、中心负责人有「到年度预算」，定位到本课题'); n++;
 assert.ok(pj.includes('askAct(r, year, c)') && pj.includes('shift_budget'), '课题页：申请提高上限、调剂在课题页「预算」一栏'); n++;

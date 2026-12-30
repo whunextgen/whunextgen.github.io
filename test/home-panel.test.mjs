@@ -97,7 +97,7 @@ assert.equal((await call(B, 'select count(*)::int c from api.topic_money_mine'))
 assert.ok(other); n++;
 
 // ---------- 四、用语：首页和迁移里不出现考勤用语 ----------
-for (const f of ['supabase/migrations/0619_home_panel.sql', 'web/src/pages/MyHome.tsx']) {
+for (const f of ['supabase/migrations/0619_home_panel.sql', 'web/src/native/home/HomePage.tsx']) {
   const s = readFileSync(f, 'utf8');
   assert.ok(!/请假|缺席|补看/.test(s), `${f} 里不用请假、缺席、补看`); n++;
 }
