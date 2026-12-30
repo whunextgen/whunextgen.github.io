@@ -99,9 +99,9 @@ const tasks = readFileSync('web/src/pages/Tasks.tsx', 'utf8');
 ok(tasks.includes('#/hr/') && tasks.includes('办理此事项'), '以前的任务里写的旧链接照旧认，跳到新页');
 const guide = readFileSync('web/src/guide.tsx', 'utf8');
 for (const to of ['/people', '/recruit', '/people/me', '/admin/recruit']) ok(guide.includes(`['${to}'`), `使用指南的入口 ${to}`);
-ok(!/\['\/(hr\/|hire|onboard|assess|exit|arrange|profile)/.test(guide) && !/人事 ›|人事汇总/.test(guide), '使用指南不再写旧入口');
+ok(!/\['\/(hr\/|hire|onboard|assess|exit|arrange|profile)/.test(guide) && !/(人事|人员) › (档案|招录|入职|考核|离职|汇总|加入)|人事汇总/.test(guide), '使用指南不再写旧入口');
 const manual = readFileSync('docs/manual/hr.md', 'utf8');
-ok(manual.includes('人员 › 名单') && manual.includes('人员 › 招聘') && !/人事 › |人员 › (档案|招录|入职|考核|离职|汇总|加入)/.test(manual), '人事岗手册按两项写');
+ok(manual.includes('人事 › 名单') && manual.includes('人事 › 招聘') && !/(人事|人员) › (档案|招录|入职|考核|离职|汇总|加入)/.test(manual), '人事岗手册按两项写');
 
 // ---------- 五、数据库里的角色，英文词典 ----------
 const db = new PGlite();
