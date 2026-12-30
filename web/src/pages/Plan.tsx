@@ -177,8 +177,8 @@ export function PlanPage({ me, start, part }: { me: Me; start: string; part: 'pl
         eyebrow={t('年度预算 · {year} 年度 · {0}', { year, 0: published ? t('方案已批准{0}', { 0: plan?.plan_by_name ? t('（{plan_by_name}）', { plan_by_name: plan.plan_by_name }) : '' }) : t('方案编制中') })} title={t('{year} 年度预算', { year })}
         badge={y.stage === 'declare' ? <Status tone={toneOf(published ? 'pri' : 'warn')}>{published ? t('课题申请与评定中') : t('方案编制中')}</Status> : <Status tone="done">{y.stage === 'closed' ? t('已决算') : y.stage === 'issued' ? t('已下达，执行中') : t('评定完成，待下达')}</Status>}
         label={staff ? t('年度总预算') : t('档次合计')} value={staff ? total : tierSum}
-        chart={staff ? (segs.length > 0 ? <Track cap={t('总预算的去向 · 直接确定金额的课题、各档次与未分配')} segs={segs} /> : <Empty plain>{t('尚未测算总预算。')}</Empty>)
-          : tiers.length > 0 ? <Track cap={t('各档次 · 金额 × 名额')} segs={tiers.map((tv, i): Seg => ({ cls: `u${i % 3} big`, value: num(tv.amount) * tv.slots, text: t('{name} {slots} 个', { name: tv.name, slots: tv.slots }), tip: t('「{name}」每个课题 {0}，名额 {slots}', { name: tv.name, 0: money(tv.amount), slots: tv.slots }) }))} legend /> : <Empty plain>{t('档次方案尚未批准公布。')}</Empty>}
+        chart={staff ? (segs.length > 0 ? <Track cap={t('总预算的去向 · 直接确定金额的课题、各档次与未分配')} segs={segs} /> : <Empty plain className="px-0">{t('尚未测算总预算。')}</Empty>)
+          : tiers.length > 0 ? <Track cap={t('各档次 · 金额 × 名额')} segs={tiers.map((tv, i): Seg => ({ cls: `u${i % 3} big`, value: num(tv.amount) * tv.slots, text: t('{name} {slots} 个', { name: tv.name, slots: tv.slots }), tip: t('「{name}」每个课题 {0}，名额 {slots}', { name: tv.name, 0: money(tv.amount), slots: tv.slots }) }))} legend /> : <Empty plain className="px-0">{t('档次方案尚未批准公布。')}</Empty>}
         facts={staff ? [[t('直接确定金额的课题'), money(modSum)], [t('可按档次分配'), money(total - modSum)], [t('档次合计'), money(tierSum)], [t('未分配'), money(room), room < 0], [t('已申请课题'), t('{length} 个', { length: picks.length })]]
           : [[t('档次'), t('{length} 档', { length: tiers.length })], [t('名额'), t('{0} 个', { 0: tiers.reduce((tv, x) => tv + x.slots, 0) })], [t('申报截止'), day(y.due_date)]]}
         actions={director && y.stage === 'declare' ? (published
