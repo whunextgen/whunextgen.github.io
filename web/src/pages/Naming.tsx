@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { rpc, useViews } from '../api';
-import { ActionDialog, Badge, Empty, Loading } from '../ui';
+import { Legacy } from '@/components/legacy';
+import { ActHost, Bar, Button, Loading, Note, SectionHead, Status, Table } from '../native/kit';
 import { t, tn, LOCALE } from '../i18n';
 import { AdoptPoll } from './Palette';
 
@@ -24,31 +25,26 @@ export function Naming({ readOnly }: { readOnly?: boolean } = {}) {
   };
   return (
     <>
-      <div className="top"><h2>{t('中台征名')}</h2>{open && <div className="acts"><button onClick={() => setAdding(true)}>{t('提一个新名字')}</button></div>}</div>
-      <p className="lede">{tn('给这个中台起个名字，从《楚辞》里取。可以给已有的名字投票，也可以提新的。每人一票，截止前可以改投；{0}。', { 0: open ? t('北京时间 {closes} 截止', { closes }) : t('征名已截止') })}</p>
+      {/* 设置「投票结果」按 section.card 分节（native/finance/Sections.tsx） */}
       <section className="card">
-        <h3>{t('候选名字')} <span className="h3sub">{names.length} {tn('个 · 已投 {total} 票 ·', { total })} {open ? <Badge tone="pri">{t('进行中')}</Badge> : <Badge>{t('已截止')}</Badge>}</span></h3>
-        <p className="hint">{t('匿名：页面上不显示名字是谁提的、票是谁投的。系统只为保证每人一票记下账号，不对外展示。')}</p>
-        <AdoptPoll kind="name" open={!!first?.open} label={(v) => v ?? '—'} />
-        {names.length === 0 ? <Empty>{t('还没有人提名，点右上角「提一个新名字」提第一个。')}</Empty> : (
-          <div className="scroll"><table>
-            <thead><tr><th style={{ width: '14%' }}>{t('名字')}</th><th>{t('出处与寓意')}</th><th style={{ width: '24%' }}>{t('票数')}</th><th /></tr></thead>
-            <tbody>{names.map((n) => (
-              <tr key={n.id}><td><b style={{ fontSize: 16 }}>{n.name}</b>{n.mine && <span className="sub2">{t('已投')}</span>}</td>
-                <td className="wrap" style={{ whiteSpace: 'pre-wrap' }}>{n.note ?? '—'}</td>
-                <td><div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <div style={{ flex: 1, height: 8, background: 'var(--line)', borderRadius: 4 }}><div style={{ width: `${(n.votes / top) * 100}%`, height: 8, background: 'var(--pri, #2f6fed)', borderRadius: 4 }} /></div>
-                  <span style={{ minWidth: 34, textAlign: 'right' }}>{n.votes} {t('票')}</span></div></td>
-                <td className="r">{open && (n.mine ? <button className="sm ghost" disabled={busy} onClick={() => vote(null)}>{t('撤回')}</button>
-                  : <button className="sm" disabled={busy} onClick={() => vote(n.id)}>{t('投这个')}</button>)}</td></tr>))}</tbody>
-          </table></div>
+        <h3 className="flex items-center justify-between gap-3 text-body font-semibold">{t('候选名字')}<span className="h3sub text-small font-normal text-muted-foreground">{names.length} {tn('个 · 已投 {total} 票 ·', { total })} {open ? t('进行中') : t('已截止')}</span>
+          {open && <Button onClick={() => setAdding(true)}>{t('提一个新名字')}</Button>}</h3>
+        {!readOnly && <p className="mb-2 max-w-prose px-1 text-sub text-muted-foreground">{tn('给这个中台起个名字，从《楚辞》里取。可以给已有的名字投票，也可以提新的。每人一票，截止前可以改投；{0}。', { 0: open ? t('北京时间 {closes} 截止', { closes }) : t('征名已截止') })}</p>}
+        <p className="mb-3 text-sub text-muted-foreground">{t('匿名：页面上不显示名字是谁提的、票是谁投的。系统只为保证每人一票记下账号，不对外展示。')}</p>
+        <Legacy><AdoptPoll kind="name" open={!!first?.open} label={(v) => v ?? '—'} /></Legacy>
+        {names.length === 0 ? <p className="text-sub text-muted-foreground">{t('还没有人提名，点右上角「提一个新名字」提第一个。')}</p> : (
+          <Table stack label={t('候选名字')} align={['l', 'l', 'l', 'r']} head={[t('名字'), t('出处与寓意'), t('票数'), ...(open ? [''] : [])]}
+            rows={names.map((n) => [<b className="font-semibold whitespace-nowrap">{n.name}{n.mine && <span className="block text-small font-normal text-muted-foreground">{t('已投')}</span>}</b>,
+              <span className="whitespace-pre-wrap">{n.note ?? '—'}</span>,
+              <span className="flex min-w-40 items-center gap-2"><Bar value={n.votes} max={top} className="flex-1" label={t('票数')} /><span className="w-12 shrink-0 text-right tabular-nums">{n.votes} {t('票')}</span></span>,
+              ...(open ? [n.mine ? <Button size="sm" disabled={busy} onClick={() => vote(null)}>{t('撤回')}</Button> : <Button size="sm" disabled={busy} onClick={() => vote(n.id)}>{t('投这个')}</Button>] : [])])} />
         )}
-        {msg && <p className="hint" style={{ marginTop: 10 }}>{msg}</p>}
+        {msg && <Note tone="bad" className="mt-3">{msg}</Note>}
       </section>
-      {adding && <ActionDialog title={t('提一个新名字')} submitLabel={t('提交')}
-        hint={t('名字从《楚辞》里取，不超过 8 个字；请写明出处和寓意。提交后所有人都能看到并投票，不显示是谁提的。每人最多提 3 个。提名不等于投票，需要另点「投这个」。')}
-        fields={[{ name: 'name', label: t('名字') }, { name: 'note', label: t('出处与寓意'), type: 'area' }]}
-        onSubmit={(v) => rpc('propose_name', { name: v.name, note: v.note }).then(reload)} onClose={() => setAdding(false)} />}
+      <ActHost act={adding ? { title: t('提一个新名字'), submitLabel: t('提交'),
+        hint: t('名字从《楚辞》里取，不超过 8 个字；请写明出处和寓意。提交后所有人都能看到并投票，不显示是谁提的。每人最多提 3 个。提名不等于投票，需要另点「投这个」。'),
+        fields: [{ name: 'name', label: t('名字') }, { name: 'note', label: t('出处与寓意'), type: 'area' }],
+        run: (v) => rpc('propose_name', { name: v.name, note: v.note }) } : null} onDone={reload} onClose={() => setAdding(false)} />
     </>
   );
 }

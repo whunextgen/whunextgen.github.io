@@ -11814,4 +11814,22 @@ export const EN: Record<string, string> = {
   "阅读完整研究介绍": "Read the full research description",
   // ui-fin：财务一组改用部件
   "（下一场）": " (next)",
+  // res：研究、资源、会议、看稿改用部件时新加的
+  "提交办法": "How to submit",
+  "{0} 起一期": "Period from {0}",
+  "申请说明": "Application note",
+  "撤回第 {seq} 号报备？": "Withdraw report no. {seq}?",
+  "撤回后不能恢复，要报备须重新提交。": "This cannot be undone. To report again, submit a new one.",
+  "受理登记第 {seq} 号？": "Accept report no. {seq}?",
+  "{user_name}，项目「{project_name}」。受理后提交人不能再改。": "{user_name}, project “{project_name}”. Once accepted, the submitter can no longer edit it.",
+  "{0} · {1} 提交": "{0} · submitted {1}",
+  "投稿点": "Submission point",
+  "进行中的研究单元": "Active research units",
+  "{n} 个申请中": "{n} applying",
+  "各预算行执行情况": "Execution by budget line",
+  "下降": "Down",
+  "上升": "Up",
+  "从 Aldine 交录用稿？": "Submit the accepted paper from Aldine?",
+  "编译 Aldine 项目 {0} 的 main 分支，作为这一轮投稿的录用稿交上，并记为录用。": "Compiles the main branch of Aldine project {0}, submits it as the accepted version for this round and records the acceptance.",
+  "交录用稿": "Submit accepted paper",
 };

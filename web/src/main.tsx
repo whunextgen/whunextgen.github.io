@@ -11,21 +11,7 @@ import { t } from './i18n';
 function lz<M extends Record<string, unknown>, K extends keyof M & string>(f: () => Promise<M>, k: K) {
   return lazy(() => f().then((m) => ({ default: m[k] as ComponentType<any> }))) as unknown as M[K];
 }
-const ResourceOne = lz(() => import('./pages/ResourceOne'), 'ResourceOne');
 const TrackPage = lz(() => import('./pages/Petty'), 'TrackPage');
-const ResearchDir = lz(() => import('./pages/Research'), 'ResearchDir');
-const ResearchSummary = lz(() => import('./pages/Research'), 'ResearchSummary');
-const PaperPostPage = lz(() => import('./pages/PaperPost'), 'PaperPostPage');
-const ParallelReportPage = lz(() => import('./pages/ParallelReport'), 'ParallelReportPage');
-const ThesisOverviewPage = lz(() => import('./thesisOverview'), 'ThesisOverviewPage');
-const AssessmentPage = lz(() => import('./objects'), 'AssessmentPage');
-const QueryPage = lz(() => import('./objects'), 'QueryPage');
-const SeminarPage = lz(() => import('./objects'), 'SeminarPage');
-const SnapshotPage = lz(() => import('./objects'), 'SnapshotPage');
-const LivePage = lz(() => import('./live'), 'LivePage');
-const RehearsalPage = lz(() => import('./live'), 'RehearsalPage');
-const FinMeetPage = lz(() => import('./finmeet'), 'FinMeetPage');
-const TopicPage = lz(() => import('./pages/Project'), 'TopicPage');
 const UnitMine = lz(() => import('./pages/Unit'), 'UnitMine');
 const ItemPage = lz(() => import('./merged'), 'ItemPage');
 const CenterOverview = lz(() => import('./overview'), 'CenterOverview');
@@ -177,23 +163,9 @@ function NoAccess() {
 export function LegacyPage({ route, shell }: { route: string; shell: ShellState }) {
   const { me, inTopic } = shell;
   // 旧地址的换算在外壳里（useMoved），到这里的都是现行地址
-  const { current, home, resId, topicR, unitR, snapId, queryId, asmId, semCode, liveId, rehearseId, arg, itemR } = routeInfo(route, shell);
-  const page: ReactNode = liveId ? <LivePage id={liveId} me={me} set={route.endsWith('?set=1')} />
-    : rehearseId ? <RehearsalPage id={rehearseId} />
-    : snapId ? <SnapshotPage id={snapId} pitch={new URLSearchParams(route.split('?')[1] ?? '').get('p') ?? undefined} />
-    : queryId ? <QueryPage id={queryId} />
-    : asmId ? <AssessmentPage id={asmId} />
-    : semCode ? <SeminarPage code={semCode} />
-    : resId ? <ResourceOne me={me} id={resId} />
-    : topicR ? <TopicPage me={me} id={topicR.id} tab={topicR.tab} start={topicR.year} />
-    : unitR ? <UnitMine me={me} tab={unitR[2] ?? ''} />
+  const { current, home, unitR, itemR } = routeInfo(route, shell);
+  const page: ReactNode = unitR ? <UnitMine me={me} tab={unitR[2] ?? ''} />
     : itemR && current === `/${itemR.item}` ? <ItemPage me={me} inTopic={inTopic} {...itemR} />
-    : current === '/paper-post' ? <PaperPostPage me={me} seq={arg || undefined} />
-    : current === '/parallel-report' ? <ParallelReportPage me={me} />
-    : current === '/thesis-overview' ? <ThesisOverviewPage />
-    : current === '/research' ? <ResearchDir me={me} {...(researchRoute(route) ?? { tab: 'dir', arg: '' })} />
-    : current === '/s-research' ? <ResearchSummary me={me} />
-    : current === '/finmeet' ? <FinMeetPage me={me} />
     : current === '/s-center' ? <CenterOverview me={me} />
     : current === '/s-system' ? <SystemOverview me={me} />
     : current === '/track' ? <TrackPage me={me} />

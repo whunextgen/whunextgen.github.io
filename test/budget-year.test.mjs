@@ -285,9 +285,9 @@ for (const f of walk('web/src')) {
   assert.deepEqual(await todo('课题负责人', ['budget_declare', 'budget_returned']), [['budget_returned', P1, `#/topic/${P1}/budget/2033`]], '待办：已退回进课题页「预算」一栏'); n++;
 }
 assert.ok(readFileSync('web/src/main.tsx', 'utf8').includes('budgetRoute(route, me)') && readFileSync('web/src/nav.ts', 'utf8').includes("topicHref(p && /^[\\w-]+$/.test(p) ? p : 'mine', 'budget', year)"), '财务岗进年度预算，成员进本人课题的预算一栏'); n++;
-const pj = readFileSync('web/src/pages/Project.tsx', 'utf8');
-assert.ok(pj.includes("href={yearHref(year, run ? '07' : y.stage === 'declare' ? '02' : '04', `p=${r.id}`)}>{t('到年度预算')}"), '课题页：财务岗、中心负责人有「到年度预算」，定位到本课题'); n++;
-assert.ok(pj.includes('askAct(r, year, c)') && pj.includes('shift_budget'), '课题页：申请提高上限、调剂在课题页「预算」一栏'); n++;
+const pj = ['TopicPage', 'panes'].map((f) => readFileSync(`web/src/native/topic/${f}.tsx`, 'utf8')).join('\n');
+assert.ok(pj.includes("staff && y && <Button href={yearHref(year, run ? '07' : y.stage === 'declare' ? '02' : '04', `p=${r.id}`)}>{t('到年度预算')}"), '课题页：财务岗、中心负责人有「到年度预算」，定位到本课题'); n++;
+assert.ok(pj.includes('askAct(r, year, cap)') && pj.includes('shift_budget'), '课题页：申请提高上限、调剂在课题页「预算」一栏'); n++;
 const apply = readFileSync('web/src/pages/Apply.tsx', 'utf8');
 assert.ok(apply.includes("href={topicHref(p.id, 'budget', year)}>{t('到课题页办理')}") && apply.includes("href={yearHref(year, '01')}"), '立项：已有课题的延续进课题页办理，财务岗的方案链接进年度预算'); n++;
 // 通知卡片：评定、预算类通知按课题落到「预算」一栏（#/topic/mine 由课题页转到本人课题），定档待处理进第 03 步，评定完成转入核算进第 04 步

@@ -152,7 +152,7 @@ export const toneOf = (k: string): Tone => (({ warn: 'wait', pri: 'doing', ok: '
 const SHAPE = { wait: TodoIcon, doing: WaitIcon, done: OkIcon, alert: AlertIcon, off: OffIcon };
 export function Status({ tone, children, className }: { tone: Tone; children: ReactNode; className?: string }) {
   const I = SHAPE[tone];
-  return <span className={cn('inline-flex max-w-full items-start gap-1 align-top', tone === 'off' ? 'text-muted-foreground' : 'text-foreground', tone === 'alert' && 'font-semibold', className)}>
+  return <span data-status={tone} className={cn('inline-flex max-w-full items-start gap-1 align-top', tone === 'off' ? 'text-muted-foreground' : 'text-foreground', tone === 'alert' && 'font-semibold', className)}>
     <span aria-hidden className="flex h-[1lh] items-center"><I className={cn('size-4 shrink-0', tone === 'wait' ? 'text-brand' : tone === 'alert' ? 'text-foreground' : 'text-label-2')} /></span><span className="min-w-0">{children}</span></span>;
 }
 // 标签：只是归类，没有「办到哪了」的意思（晨星、公共、已停用）

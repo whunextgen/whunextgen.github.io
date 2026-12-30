@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import type { ShellState } from '../main';
 import { routeInfo } from '../main';
 import { researchRoute, type Item } from '../nav';
+import { Legacy } from '@/components/legacy';
 import { page } from './page';
 import { isCandPane, isPersonPane } from './people/panes';
 import { finTab } from './finance/tabs';
@@ -39,6 +40,15 @@ const NativePromotion = page(() => import('./promotion/PromotionPage').then((m) 
 const NativeGuide = page(() => import('../guide').then((m) => m.GuidePage));
 const NativeMembers = page(() => import('../members').then((m) => m.MembersPage));
 const NativeMotion = page(() => import('../motion').then((m) => m.MotionPage));
+// 组件在 native 以外、已改用部件的几页
+const LivePage = page(() => import('../live').then((m) => m.LivePage));
+const RehearsalPage = page(() => import('../live').then((m) => m.RehearsalPage));
+const SnapshotPage = page(() => import('../objects').then((m) => m.SnapshotPage));
+const QueryPage = page(() => import('../objects').then((m) => m.QueryPage));
+const AssessmentPage = page(() => import('../objects').then((m) => m.AssessmentPage));
+const ResearchSummary = page(() => import('../pages/Research').then((m) => m.ResearchSummary));
+const GroupPages = page(() => import('../overview').then((m) => m.GroupPages));
+const ParallelReportPage = page(() => import('../pages/ParallelReport').then((m) => m.ParallelReportPage));
 // 部件一览：只在开发时有，正式构建里这一行是空的
 const Gallery = import.meta.env.DEV ? page(() => import('./Gallery').then((m) => m.Gallery)) : null;
 const FIN_ITEMS: Item[] = ['requests', 'resource', 'funds', 'staff'];
@@ -55,14 +65,19 @@ export function preloadFirst(path: string) {
 // 已改写成原生页面的地址（列在这里，供测试和说明）
 export const NATIVE_PAGES = ['/', '/meetings', '/meeting/<排期>', '/unit/<编号>', '/account', '/tasks', '/tasks/<任务>', '/requests', '/requests/petty', '/requests/ask', '/req/<申请>', '/petty/<备用金>',
   '/research', '/topic/<课题>', '/token', '/decide', '/people', '/people/<人>/<段>', '/recruit', '/recruit/<申请人>/<段>', '/seminar/<组>',
-  '/s-finance', '/budget-year', '/requests/school', '/funds', '/funds/<项目>', '/funds/cards', '/funds/cards/<卡>', '/funds/ledger', '/funds/settle', '/card/<卡>', '/fund/<项目>', '/res/<资源>', '/resource', '/resource/pool', '/resource/stock', '/resource/cluster', '/resource/api', '/staff', '/staff/salary', '/salary', '/iterate', '/outcome', '/agent', '/path', '/apply', '/thesis-overview', '/paper-post', '/promotion', '/feedback', '/guide', '/members', '/motion/<议题>', '/finmeet', '/admin', '/admin/params', '/admin/people', '/admin/recruit', '/admin/audit'] as const;
+  '/s-finance', '/budget-year', '/requests/school', '/funds', '/funds/<项目>', '/funds/cards', '/funds/cards/<卡>', '/funds/ledger', '/funds/settle', '/card/<卡>', '/fund/<项目>', '/res/<资源>', '/resource', '/resource/pool', '/resource/stock', '/resource/cluster', '/resource/api', '/staff', '/staff/salary', '/salary', '/iterate', '/outcome', '/agent', '/path', '/apply', '/thesis-overview', '/paper-post', '/promotion', '/feedback', '/guide', '/members', '/motion/<议题>', '/finmeet', '/admin', '/admin/params', '/admin/people', '/admin/recruit', '/admin/audit',
+  '/live/<会>', '/snapshot/<阶段稿>', '/query/<质疑>', '/assessment/<申请>', '/s-research', '/parallel-report'] as const;
 
 export function nativePage(route: string, shell: ShellState): ReactNode | null {
   const { me, inTopic, hrNav } = shell;
   if (Gallery && route.split('?')[0] === '/ui-gallery') return <Gallery />;
   const r = routeInfo(route, shell);
   if (r.motionId) return <NativeMotion me={me} id={r.motionId} />;
-  if (r.liveId || r.rehearseId || r.snapId || r.queryId || r.asmId) return null;
+  if (r.liveId) return <LivePage id={r.liveId} me={me} set={route.endsWith('?set=1')} />;
+  if (r.rehearseId) return <RehearsalPage id={r.rehearseId} />;
+  if (r.snapId) return <SnapshotPage id={r.snapId} pitch={new URLSearchParams(route.split('?')[1] ?? '').get('p') ?? undefined} />;
+  if (r.queryId) return <QueryPage id={r.queryId} />;
+  if (r.asmId) return <AssessmentPage id={r.asmId} />;
   if (r.meetId) return <NativeMeeting key={r.meetId} me={me} id={r.meetId} />;
   if (r.current === '/meetings' && r.seg === 'meetings') return <NativeMeetings me={me} />;
   if (r.semCode) return <NativeSeminar code={r.semCode} />;
@@ -101,6 +116,8 @@ export function nativePage(route: string, shell: ShellState): ReactNode | null {
   if (r.current === '/paper-post') return <NativePaper me={me} route={route} />;
   if (r.current === '/guide') return <NativeGuide />;
   if (r.current === '/members') return <NativeMembers me={me} />;
+  if (r.current === '/s-research') return <><ResearchSummary me={me} />{r.home && <Legacy><GroupPages group={r.home} /></Legacy>}</>;
+  if (r.current === '/parallel-report') return <ParallelReportPage me={me} />;
   if (r.current === '/promotion') return <NativePromotion me={me} route={route} />;
   return null;
 }

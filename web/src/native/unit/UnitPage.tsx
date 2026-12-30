@@ -18,7 +18,6 @@ import { go as navTo } from '../../bridge';
 import { LOCALE, t } from '../../i18n';
 import { useToolbar } from '../../app/Toolbar';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { Legacy } from '@/components/legacy';
 import { onPost } from '../../lens';
 import { articlesOf, articlesText } from '../outcome/articles';
 import { CurrentDraft, DraftPane, type DraftData, type ReviewNote } from './DraftPane';
@@ -117,7 +116,7 @@ export function NativeUnitPage({ me, id, tab, item }: { me: Me; id: string; tab:
         {at === 'roster' && <MembersPane r={r} me={me} all={data.members} shares={data.shares} />}
         {at === 'basics' && <BasicsPane unit={r} me={me} onChange={reload} setAct={setAct} banner={banner} />}
       </SplitView>
-      {snapFor && <Legacy><SnapshotDialog unit={r} cur={snapFor.s} uploaded={uploaded(snapFor.s)} told={toldOf(data.pitches, snapFor.s)} history={snaps} roster={roster()} me={me} period={per} onClose={() => setSnapFor(null)} onDone={reload} /></Legacy>}
+      {snapFor && <SnapshotDialog unit={r} cur={snapFor.s} uploaded={uploaded(snapFor.s)} told={toldOf(data.pitches, snapFor.s)} history={snaps} roster={roster()} me={me} period={per} onClose={() => setSnapFor(null)} onDone={reload} />}
       <ActHost act={act} onClose={() => setAct(null)} onDone={reload} />
     </PageScope>
   );

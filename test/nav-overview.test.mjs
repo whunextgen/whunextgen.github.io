@@ -190,16 +190,14 @@ const worker = readFileSync('worker/src/index.ts', 'utf8');
 assert.ok(!/'\/(center|s-spend)'/.test(worker), '通知卡片不指向中心总览、经费使用'); n++;
 
 // ---------- 五、纵览页路由、页名、英文 ----------
-for (const [path, el] of [['/s-center', '<CenterOverview'], ['/s-system', '<SystemOverview'], ['/s-research', '<ResearchSummary']]) {
+for (const [path, el] of [['/s-center', '<CenterOverview'], ['/s-system', '<SystemOverview']]) {
   assert.ok(main.includes(`current === '${path}' ? ${el}`), `${path} 有路由`); n++;
 }
+assert.ok(readFileSync('web/src/native/registry.tsx', 'utf8').includes("r.current === '/s-research') return <><ResearchSummary"), '/s-research 有路由'); n++;
 assert.ok(readFileSync('web/src/native/registry.tsx', 'utf8').includes("r.current === '/s-finance') return <FinOverview"), '/s-finance 是原生的财务总览'); n++;
 assert.ok(main.includes('{home && <GroupPages group={home} />}'), '纵览页页尾列本组的页'); n++;
 assert.ok(readFileSync('web/src/native/registry.tsx', 'utf8').includes('<NativePeople'), '名单、招聘有路由'); n++;
 assert.ok(!main.includes("view=\"center\"") && !main.includes("view=\"topic\""), '中心总览、经费使用汇总不再单独成页'); n++;
-for (const [f, h] of [['web/src/pages/Research.tsx', '研究目录']]) {
-  assert.ok(readFileSync(f, 'utf8').includes(`<h2>{t('${h}')}</h2>`), `${f} 大标题改为「${h}」`); n++;
-}
 for (const [f, old] of [['web/src/pages/Research.tsx', '课题与研究单元'], ['web/src/pages/Research.tsx', '里程碑与成果']]) {
   assert.ok(!readFileSync(f, 'utf8').includes(`<h2>{t('${old}')}</h2>`), `${f} 不再用旧标题「${old}」`); n++;
 }

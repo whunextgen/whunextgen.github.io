@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { rpc } from './api';
-import { day } from './ui';
+import { day } from './base';
 import { t } from './i18n';
 
 // 研究单元本期的情况（0621、0783）：Aldine 提交次数、最近一次提交、最近一次研讨会汇报。只写事实，不评判。

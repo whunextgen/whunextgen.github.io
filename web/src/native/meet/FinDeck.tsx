@@ -43,7 +43,7 @@ export function FinDeck({ m, rehearse, extra }: { m: Meet; rehearse?: boolean; e
 
 function FinSign({ m, rehearse }: { m: Meet; rehearse?: boolean }) {
   return <div className="m-auto w-full max-w-2xl py-4 text-center">
-    {m.can_run && m.state !== 'past' && <><p className="text-sub text-muted-foreground">{t('签到码')}</p><p className="text-stage font-semibold tracking-widest tabular-nums">{m.code ?? '····'}</p></>}
+    {m.can_run && m.state !== 'past' && <><p className="text-sub text-muted-foreground">{t('签到码')}</p><p className="indent-[.1em] text-code font-semibold tracking-widest tabular-nums">{m.code ?? '····'}</p></>}
     <p className="text-title font-semibold">{m.title}</p>
     <p className="mt-1 text-sub text-muted-foreground">{rehearse ? t('开会后显示签到码') : t('{0} 人已签到', { 0: m.signed ?? 0 })}</p>
   </div>;

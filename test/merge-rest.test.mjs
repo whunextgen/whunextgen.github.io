@@ -183,7 +183,7 @@ assert.deepEqual(tabsOf(s), [['历史数据', true], ['投票结果', false], ['
 assert.ok(page('成员', 'funds').includes('没有可看的栏'), '一栏都看不到的，说明没有可看的栏'); n++;
 // 组件原样放进栏里：各栏对应原来的组件
 const merged = readFileSync('web/src/merged.tsx', 'utf8');
-for (const [c, el] of [['resource/', '<ResourcePage me={me} />'], ['resource/pool', '<PoolPage me={me} />'], ['resource/stock', '<StockPage me={me} />'],
+for (const [c, el] of [['resource/pool', '<PoolPage me={me} />'], ['resource/stock', '<StockPage me={me} />'],
   ['admin/rules', '<Rules me={me} />'], ['admin/history', "<History staff={can(me, 'read.legacy')} />"], ['admin/polls', '<><PalettePoll readOnly /><Naming readOnly /></>']]) {
   assert.ok(merged.includes(`case '${c}': return ${el};`), `${c} 放原来的组件`); n++;
 }
@@ -199,7 +199,7 @@ assert.ok(registry.includes("if (r.pettyId) return fin('requests', 'petty', r.pe
 for (const old of ['/ask', '/petty', '/cluster', '/api', '/pool', '/stock', '/cards', '/ledger', '/settle', '/procure', '/group-notice', '/rules', '/history', '/routes', '/palette', '/naming', '/admin', '/staff', '/funds', '/feedback']) {
   assert.ok(!main.includes(`current === '${old}' ?`), `${old} 不再单独成页`); n++;
 }
-assert.ok(reg.includes("if (r.current === '/salary') return <NativeMine me={me} tab=\"salary\" />;"), '#/salary 留给本人的工资条（我的 › 工资）'); n++;
+assert.ok(registry.includes("if (r.current === '/salary') return <NativeMine me={me} tab=\"salary\" />;"), '#/salary 留给本人的工资条（我的 › 工资）'); n++;
 
 // ---------- 四、旧地址 ----------
 const src = main.slice(main.indexOf('export function movedRoute'), main.indexOf('\n}\n', main.indexOf('export function movedRoute')) + 2)
@@ -242,7 +242,7 @@ assert.ok(s.includes('虚构名一') && !s.includes('投这个') && !s.includes(
 assert.ok(html(h(PalettePoll, {})).includes('投这套') && html(h(Naming, {})).includes('提一个新名字'), '（对照）不只读时按钮照旧，组件只多了只读开关'); n++;
 s = page('成员', 'admin', 'polls');
 assert.ok(s.includes('虚构配色甲') && s.includes('虚构名一') && !s.includes('投这套') && !s.includes('投这个') && !s.includes('提一个新名字'), '设置「投票结果」一栏：两项结果都只读'); n++;
-assert.ok(s.includes('role="tabpanel">') && /<h1[^>]*>配色投票<\/h1>/.test(s) && /<h[12][^>]*>中台征名<\/h[12]>/.test(s), '投票结果一栏两块各留标题'); n++;
+assert.ok(s.includes('role="tabpanel">') && /<h[12][^>]*>配色投票<\/h[12]>/.test(s) && /<h[23][^>]*>候选名字</.test(s), '投票结果一栏两块各留标题'); n++;
 FIX = {};
 const palette = readFileSync('web/src/pages/Palette.tsx', 'utf8');
 assert.ok(palette.includes('href="#/admin/polls"') && !palette.includes('去投票'), '试用配色的提示条不再叫人去投票'); n++;

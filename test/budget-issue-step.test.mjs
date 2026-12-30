@@ -238,8 +238,6 @@ assert.deepEqual(hrefs, [
   "Issue.tsx: year, '04'",                                        // 06 下达：还有行没放到经费卡的，先回 04 核算
   "Overview.tsx: fy, '07'",                                       // 总览「年度核定 · 已用」进 07 执行
   "Plan.tsx: year, '04'",
-  "Project.tsx: year, run ? '07' : y.stage === 'declare' ? '02' : '04', `p=${r.id}`",
-  "Review.tsx: n.year, '08'",                                     // 复盘的年度切换在 08
   "nav.ts: year, '03'",                                           // 中心助理的旧 #/plan 到 03 评定
   "panes.tsx: year, run ? '07' : y.stage === 'declare' ? '02' : '04', `p=${r.id}`",   // 课题页的原生版（native/topic/panes.tsx）与 Project.tsx 同一条
 ], 'web/src 里带步号的年度预算链接都用新编号'); n++;

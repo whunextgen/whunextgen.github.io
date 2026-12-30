@@ -108,6 +108,6 @@ const ts = createRequire(new URL('../web/package.json', import.meta.url))('types
 const mod = { exports: {} }; new Function('module', 'exports', ts.transpileModule(readFileSync('web/src/hosts.ts', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText)(mod, mod.exports);
 const H = mod.exports.hostsUnits;
 eq([H({ layer: 'big', kind: 'project' }), H({ layer: 'big', kind: 'public', hosts_units: false }), H({ layer: 'big', kind: 'public', hosts_units: true }), H({ layer: 'paper', kind: 'project' })], [true, false, true, false]);
-for (const f of ['pages/Apply.tsx', 'native/research/UnitApplySeg.tsx', 'native/research/ResearchPage.tsx', 'pages/Research.tsx', 'pages/Projects.tsx', 'native/people/edit.tsx']) { assert.ok(readFileSync('web/src/' + f, 'utf8').includes('hostsUnits'), f); n++; }
+for (const f of ['pages/Apply.tsx', 'native/research/UnitApplySeg.tsx', 'native/research/ResearchPage.tsx', 'pages/Projects.tsx', 'native/people/edit.tsx']) { assert.ok(readFileSync('web/src/' + f, 'utf8').includes('hostsUnits'), f); n++; }
 console.log(`public-topic-units: ${n} 项通过`);
 await db.close(); process.exit(0);

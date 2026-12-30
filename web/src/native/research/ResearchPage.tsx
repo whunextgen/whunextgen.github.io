@@ -12,7 +12,6 @@ import { milestone, RESEARCH_TAB_NAMES } from '../../pages/Research';
 import { t, tn } from '../../i18n';
 import { onPost } from '../../lens';
 import { RESEARCH_TABS, researchHref, topicHref, type ResearchTab } from '../../nav';
-import { Legacy } from '@/components/legacy';
 import { useToolbar } from '@/app/Toolbar';
 import { UnitApplySeg } from './UnitApplySeg';
 import { Button, CheckLine, DataTable, Empty, Foot, Group, ListRow, Loading, Note, PageSegs, SectionHead, Segmented, Status, Tag, toneOf } from '../kit';
@@ -21,10 +20,10 @@ type DirFilter = 'active' | 'mine' | 'missing';
 const FILTERS: [DirFilter, string][] = [['active', t('进行中')], ['mine', t('我参与的')], ['missing', t('本期未交')]];
 const UUID = /^[0-9a-f-]{36}$/;
 const ORDER: Record<string, number> = { active: 0, applying: 1, ended: 2 };
-const TONE: Record<string, string> = { applying: 'warn', active: 'ok', ended: '' };
+const TONE: Record<string, string> = { applying: 'warn', active: 'pri', ended: '' };
 const path = (href: string) => href.replace(/^#/, '');
 
-// 研究单元的状态徽标（与 unitBasics 的 UnitStatusBadge 同样的字和颜色）
+// 研究单元的状态徽标（进行中是「在走」，不打勾）
 export const UnitStatus = ({ s }: { s: ResearchUnit['unit_status'] | null | undefined }) => (s ? <Status tone={toneOf(TONE[s])}>{UNIT_STATUS[s]}</Status> : null);
 export const Dash = () => <span className="text-muted-foreground">—</span>;
 export const Hint = ({ children, className }: { children: ReactNode; className?: string }) => <p className={cn('max-w-[96ch] text-small text-muted-foreground', className)}>{children}</p>;
@@ -111,7 +110,7 @@ function DirList({ me, arg = '' }: { me: Me; arg?: string }) {
           <Foot className="mt-4 max-w-[96ch]">{tn('本期是 {0} 起的两周。「本期已交」数的是进行中的研究单元本期交了阶段稿的个数。最近里程碑是本稿时间线上最近的一个点（投稿、评审结果、被拒、录用、发表等），全部的点和成果在「{1}」。已结束的研究单元只有负责人、名单里的人、财务岗和中心负责人看得到。', { 0: data.units[0] ? day(data.units[0].period_start) : '—', 1: <a className="underline underline-offset-2" href="/outcome">{t('成果')}</a> })}</Foot>
         </>
       )}
-      {newTopic && <Legacy><ProjectEditDialog target="new" onClose={() => setNewTopic(false)} onDone={reload} /></Legacy>}
+      {newTopic && <ProjectEditDialog target="new" onClose={() => setNewTopic(false)} onDone={reload} />}
     </>
   );
 }
@@ -122,11 +121,11 @@ export function UnitRows({ rows, focus, label }: { rows: ResearchUnit[]; focus?:
   const own = (u: ResearchUnit) => <>{u.owner_name ?? '—'}{u.mine ? t(' · 本人参与') : ''}</>;
   return <DataTable label={label} rows={rows} id={(u) => u.id} href={(u) => path(unitHref(u.id))} focus={focus}
     cols={[
-      { key: 'code', label: t('编号'), cell: (u) => u.code },
-      { key: 'name', label: t('研究单元 · 负责人'), main: true, cell: (u) => <span className={cn(u.unit_status === 'ended' && 'text-muted-foreground')}>{u.name}<span className="mt-1 block text-small text-muted-foreground">{own(u)}</span></span> },
-      { key: 'state', label: t('状态'), cell: (u) => <UnitStatus s={u.unit_status} /> },
-      { key: 'draft', label: t('本期阶段稿'), cell: draft },
-      { key: 'mile', label: t('最近里程碑'), wrap: true, wide: true, cell: (u) => milestone(u) || <Dash /> }]}
+      { key: 'code', label: t('编号'), width: 'w-28', cell: (u) => u.code },
+      { key: 'name', label: t('研究单元 · 负责人'), main: true, cell: (u) => <span className={cn('flex flex-wrap items-baseline gap-x-2', u.unit_status === 'ended' && 'text-muted-foreground')}><span className="min-w-0">{u.name}</span><span className="text-small text-muted-foreground">{own(u)}</span></span> },
+      { key: 'state', label: t('状态'), width: 'w-28', cell: (u) => <UnitStatus s={u.unit_status} /> },
+      { key: 'draft', label: t('本期阶段稿'), width: 'w-28', cell: draft },
+      { key: 'mile', label: t('最近里程碑'), width: 'w-3/10', wrap: true, wide: true, cell: (u) => milestone(u) || <Dash /> }]}
     phone={(u) => ({ title: u.name, value: u.unit_status === 'active' ? (u.snapshot_in ? t('阶段稿已交') : t('阶段稿未交')) : UNIT_STATUS[u.unit_status],
       sub: <>{u.code} · {own(u)}{milestone(u) && <span className="mt-1 block">{milestone(u)}</span>}</> })} />;
 }

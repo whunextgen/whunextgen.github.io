@@ -134,7 +134,7 @@ export function BudgetPane(p: BudgetProps) {
     {kids.length > 0 && <UnitSplit {...p} year={year} />}
     {!isPublic && myX.length > 0 && <CoinSplit rows={myX} />}
     {/* 复盘和预算期预算（原「年度决算」里本课题的一行），下达后才有 */}
-    {run && <Stack><Legacy><div><Review me={me} start={String(year)} only={r.id} /></div></Legacy></Stack>}
+    {run && <div><Review me={me} start={String(year)} only={r.id} /></div>}
   </div>;
 }
 // 核算完成、学校下达还没登记完的这一段：申请改核定数、加一行（0754）。登记下达以后在下面「复盘」的各行上申请

@@ -207,13 +207,13 @@ export function NativeIterate({ me, route }: { me: Me; route: string }) {
   const asks = [...data.asks].sort((a, b) => b.held_on.localeCompare(a.held_on));
   const lecturePane = () => <div>
     <PaneHead title={t('讲座')} />
-    <Legacy><SessionList kind="lecture" canSchedule={canAttend.lecture} title={t('排期')} /></Legacy>
+    <SessionList kind="lecture" canSchedule={canAttend.lecture} title={t('排期')} />
     <SectionHead note={t('近 12 周')}>{t('讲座提问')}</SectionHead>
     {asks.length === 0 ? <Empty>{t('近 12 周没有开过讲座。')}</Empty>
       : <Group>{asks.map((e) => <ListRow key={e.id} title={e.title || t('周日讲座')} sub={day(e.held_on)} value={t('{n} 条提问', { n: e.questions })} href={href(`a-${e.id}`)} />)}</Group>}
-    {(canAttend.lecture || cal?.can_set) && <div className="mt-8"><Legacy><section className="wb-sec">
+    {(canAttend.lecture || cal?.can_set) && <div className="mt-8 space-y-8">
       <LectureSeries canRun={canAttend.lecture} director={!!cal?.can_set} people={[...data.people].sort((a, b) => a.name.localeCompare(b.name, 'zh'))} vcOwner={{ id: cal?.vc_owner_id ?? null, name: cal?.vc_owner_name ?? null }} />
-      {cal?.can_set && <DirectorGrant />}</section></Legacy></div>}
+      {cal?.can_set && <DirectorGrant />}</div>}
   </div>;
   const askPane = (e: LectureAsk) => { const qs = data.lq.filter((q) => q.event_id === e.id); return <div>
     <PaneHead title={e.title || t('周日讲座')} sub={day(e.held_on)} back={{ label: t('讲座'), href: href('lecture') }} />
@@ -228,7 +228,7 @@ export function NativeIterate({ me, route }: { me: Me; route: string }) {
       { key: 'title', label: t('会'), main: true, cell: (e) => e.title || e.seminar_name || EVENT_KIND[e.kind] || t('会议'), sort: (e) => e.title || e.seminar_name }, { key: 'kind', label: t('类别'), cell: (e) => EVENT_KIND[e.kind] ?? t('会议'), sort: (e) => e.kind },
       { key: 'n', label: t('签到'), right: true, cell: (e) => t('{n} 人', { n: e.present }), sort: (e) => Number(e.present) }, { key: 'on', label: t('日期'), right: true, cell: (e) => day(e.held_on), sort: (e) => e.held_on },
     ]} phone={(e) => ({ title: e.title || e.seminar_name || EVENT_KIND[e.kind] || t('会议'), sub: `${day(e.held_on)} · ${EVENT_KIND[e.kind] ?? t('会议')}`, value: t('签到 {n} 人', { n: e.present }) })} />}
-    {canAttend.lecture && <div className="mt-8"><Legacy><AttendSummary /></Legacy></div>}
+    {canAttend.lecture && <div className="mt-8"><AttendSummary /></div>}
   </div>;
 
   return <>
@@ -241,7 +241,7 @@ export function NativeIterate({ me, route }: { me: Me; route: string }) {
       <Group className="mt-1">{todo.length === 0 ? <ListRow title={myUnits.length ? t('本期都交过了') : t('加入或申请一个研究单元')} href={myUnits.length ? undefined : '#/research'} />
         : todo.map((u) => <ListRow key={u.id} title={u.name} sub={u.code} onClick={() => { setPick(false); setSnapFor({ u }); }} />)}</Group></FormSheet>}
     <ActHost key={act?.title} act={act} onClose={() => setAct(null)} onDone={reload} />
-    {snapFor && <Legacy><SnapshotDialog unit={snapFor.u} cur={snapFor.s} uploaded={uploaded(snapFor.s)} told={toldOf(data.pitches, snapFor.s)} history={data.snaps.filter((x) => x.project_id === snapFor.u.id)} roster={roster(snapFor.u)} me={me} period={per} onClose={() => setSnapFor(null)} onDone={reload} /></Legacy>}
+    {snapFor && <SnapshotDialog unit={snapFor.u} cur={snapFor.s} uploaded={uploaded(snapFor.s)} told={toldOf(data.pitches, snapFor.s)} history={data.snaps.filter((x) => x.project_id === snapFor.u.id)} roster={roster(snapFor.u)} me={me} period={per} onClose={() => setSnapFor(null)} onDone={reload} />}
     {apply && <Legacy><ApplyDialog seminar={apply.seminar} session={apply.session} me={me.id} period={per} onClose={(done) => { go(`#/iterate/s-${apply.seminar}`, true); if (done) reload(); }} /></Legacy>}
   </>;
 }
