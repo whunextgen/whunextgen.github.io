@@ -89,7 +89,7 @@ insert into arr_preset (code, ord, rules) values
     'Speech Recognition, Text-to-Speech and Spoken Language Understanding', 'Summarization', 'Syntax: Tagging, Chunking and Parsing', 'Theme Track']))),
 ('ICML', 2, jsonb_build_object('venue', 'ICML', 'title', 'ICML 2027', 'tz', 'AoE', 'abstract', '2027-01-14 23:59', 'deadline', '2027-01-22 23:59', 'closes_on', '2027-01-12', 'resub', 'none', 'reviewer', 'author', 'reviewer_cap', 6,
   'number', true, 'check', true, 'author_cap', 20, 'serve_from', 3, 'inelig_cap', 2, 'none_cap', 1,
-  'dates', '[{"label":"建好 OpenReview 账号","when":"2027-01-01 19:59 前"},{"label":"开放投稿","when":"2027-01-08"},{"label":"交投稿费","when":"2027-01-29 19:59 前"},{"label":"互审","when":"2027-02-24 到 2027-03-16"}]'::jsonb,
+  'dates', '[{"label":"建好账号","when":"2027-01-01 19:59 前"},{"label":"开放投稿","when":"2027-01-08"},{"label":"交投稿费","when":"2027-01-29 19:59 前"},{"label":"互审","when":"2027-02-24 到 2027-03-16"}]'::jsonb,
   'links', '[{"label":"ICML 2027 征稿说明","url":"https://icml.cc/Conferences/2027/CallForPapers"}]'::jsonb,
   'note', E'每人最多 20 篇。每篇要从作者里定一位有审稿资格的互审人，一个人最多 6 篇。\n有资格：2027 年 1 月 14 日前至少有一篇论文被这些会议或期刊录用：ICML、NeurIPS、ICLR、UAI、AISTATS、JMLR、TMLR、ACL、EMNLP、EACL、NAACL、IJCNLP-AACL（都含 Findings）、CL、TACL、COLM、CVPR、ICCV、ECCV、TPAMI、AAAI、IJCAI、JAIR、3DV、ICRA、IROS、RSS、CoRL、KDD、COLT。\n没有资格的作者最多 2 篇；作者都没有资格的稿子，每人最多 1 篇。署名 3 篇以上的作者须担任审稿人。\n每篇投稿费 20 美元。没有综述这一类。',
   'items', '[{"label":"页数和模板","explain":"正文不超过 8 页，用 ICML 2027 官方模板；参考文献、影响声明和附录不限页，和正文放在同一个文件里。"},

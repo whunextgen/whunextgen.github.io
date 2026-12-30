@@ -44,7 +44,7 @@ export const effectOf = (d: { kind?: string; title: string; needs_talk?: boolean
     case 'tier': return t('同意即按申请的档次定档，并通知课题负责人。');
     case 'fixed_change': return / 新增预算行：/.test(d.title) ? t('同意即新增这一行，由财务岗放到项目·科目上以后可以支出。') : t('同意即调整核定数；调增部分另行下达，调减部分超额下达的自动收回。');
     case 'card_settle': return t('同意即结清：各科目的预算、决算和结余固定，这张卡不能再支出。条件会再查一遍，没满足的不能结清。');
-    case 'arr_register': return t('同意即进入投稿池：占用作者这一轮的名额，之后可以分配担保人。超过名额或上一版分数不合规定的，不能通过。');
+    case 'arr_register': return t('同意即占用作者这一轮的名额，之后按这个会的步骤往下办。超过名额或不合会议规定的，不能通过。');
     case 'period_report': return t('同意即记为这一期的复盘结论。');
     case 'project_end': return /^(终止|结项)课题/.test(d.title) ? t('同意即停用课题和下属研究单元；预算行和经费卡由财务收尾。') : t('同意即停用研究单元；成员可以由中心负责人安排到其他研究单元。');
     case 'admission': return t('同意即录用：自动建立人员档案，状态是待入职，入职清单同时开始，并通知推荐人和经办人。');
@@ -114,7 +114,7 @@ export function NativeDecide({ me, arg }: { me: Me; arg: string }) {
   const talk = !!cur && !cur.can_check && cur.needs_talk && !cur.talk_on;
   const buttons = pair && <div className="flex items-center gap-2">
     <Button type="button" variant="secondary" className="glass h-8 rounded-full px-4" onClick={() => setAct({ a: pair[1], next: true })}>{t('退回')}</Button>
-    {cur?.kind === 'arr_register' && <Button type="button" variant="secondary" className="glass h-8 rounded-full px-4" onClick={() => setAct({ a: arrMoveAct(cur.ref_id, cur.title), next: true })}>{t('建议换会')}</Button>}
+    {cur?.kind === 'arr_register' && <Button type="button" variant="secondary" className="glass h-8 rounded-full px-4" onClick={() => setAct({ a: arrMoveAct(cur.ref_id, cur.title), next: true })}>{t('换会')}</Button>}
     <Primary onClick={() => setAct({ a: pair[0], next: !talk })}>{talk ? pair[0].title : pair[0].submitLabel}</Primary></div>;
   const form = (a: ListAct) => setAct({ a });
   const specialActs = (): MenuAct[] => {
