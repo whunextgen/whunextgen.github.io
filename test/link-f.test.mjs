@@ -17,23 +17,12 @@ const ev = async (kind, event) => (await q('select count(*)::int c from object_e
 const todo = async (u, kind) => (await q('select * from my_todo_all where user_id = $1 and kind = $2', [u, kind]));
 await q("update feedback_route set owner_id = $1 where page = 'resource'", [O]);
 
-// ---------- 1. 反馈转议题：试满 10 次放弃，通知负责人和有权限的人；挂着的回复不再永远排队；可以重提 ----------
+// ---------- 1. 反馈不再转议题（0786）：没有议题的当场回复 ----------
 const F = (await q("insert into feedback (user_id, body, page) values ($1, '虚构：按钮点不动', '#/resource') returning id, seq", [M]))[0];
 await q("update feedback set owner_id = $1, owner_via = 'rotation', owner_at = now() where id = $2", [O, F.id]);   // 0651：负责人按轮转定下
 assert.equal(await ev('feedback', 'created'), 1); n++;
 const R = (await call(O, 'select submit_feedback_reply($1, $2, false) id', [F.id, '先回一句']))[0].id;
-for (let i = 0; i < 10; i++) await call(null, "select feedback_issue_save($1, null, null, '虚构：仓库没权限')", [F.id]);
-assert.equal(await ev('feedback', 'issue_failed'), 1); n++;
-assert.ok(await dm(O, /没能转成/) || await dm(O, /议题/)); n++;
-assert.ok(await dm(D, /议题/)); n++;
-assert.equal((await q('select status from feedback_reply where id = $1', [R]))[0].status, 'failed'); n++;
-await raises(/议题/, () => call(O, 'select submit_feedback_reply($1, $2, false)', [F.id, '再回一句']));
-assert.equal((await call(O, 'select count(*)::int c from api.feedback_issue_failed where can_retry'))[0].c, 1); n++;
-assert.equal((await todo(O, 'f_feedback_issue_failed')).length, 1); n++;
-await raises(/权限|负责人/, () => call(X, 'select retry_feedback_issue($1)', [F.id]));
-await call(O, 'select retry_feedback_issue($1)', [F.id]);
-assert.deepEqual((await q('select tries, issue_gave_up_at from feedback where id = $1', [F.id])).map((r) => [r.tries, r.issue_gave_up_at]), [[0, null]]); n++;
-assert.equal((await q('select status from feedback_reply where id = $1', [R]))[0].status, 'queued'); n++;
+assert.equal((await q('select status from feedback_reply where id = $1', [R]))[0].status, 'sent'); n++;
 // 分工页与函数同一权限：旁人改不了，看到的 can_edit 也是 false
 await raises(/需要权限/, () => call(X, "select set_feedback_route('resource', $1)", [X]));
 assert.ok((await call(X, 'select bool_or(can_edit) v from api.feedback_route'))[0].v !== true); n++;
@@ -51,7 +40,8 @@ await q("update feedback set issue_number = 61, issue_url = 'https://github.com/
 await hook('d2', 'issues', { kind: 'issue', action: 'transferred', number: 61, new_url: 'https://github.com/other/repo/issues/1' });
 assert.equal((await q("select state from gh_issue where number = 61"))[0].state, 'closed'); n++;
 assert.equal((await q('select issue_number from feedback where id = $1', [F.id]))[0].issue_number, null); n++;
-assert.equal(await ev('feedback', 'issue_failed'), 2); n++;   // 转走的反馈重新进「没能转成议题」
+assert.equal(await ev('feedback', 'issue_failed'), 0); n++;   // 转走的反馈留在正则里接着办（0786）
+assert.equal((await call(O, 'select count(*)::int c from api.feedback_issue_failed'))[0].c, 0); n++;
 
 // ---------- 3. 任务：五个状态、领取、验收、退回、事件、币默认不发 ----------
 await call(D, "select set_task_type('review_doc', '虚构审阅', true, true, 5)");

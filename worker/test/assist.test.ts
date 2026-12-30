@@ -106,8 +106,9 @@ ok(siteChangeClosed('pull_request', sp({ head: { ref: 'site/person-join-7' } }),
   && !siteChangeClosed('pull_request', { ...sp({ head: { ref: 'site/person-join-7' } }), action: 'opened' }, 'example/site')
   && !siteChangeClosed('pull_request', sp({ head: { ref: 'site/person-join-7' } }), 'example/other'), '认出网站改动 PR 关闭');
 // MCP 能调到新登记的
-for (const k of ['retry_feedback_issue', 'release_record', 'release_note_send', 'release_note_skip', 'create_typed_task', 'claim_task', 'accept_task', 'set_rule_param', 'set_task_type']) ok(!!RPC[k], `RPC 登记 ${k}`);
-for (const v of ['feedback_issue_failed', 'release', 'rule_param', 'task_type']) ok(VIEWS.has(v), `视图登记 ${v}`);
+ok(!RPC.retry_feedback_issue, '反馈不再转议题，重提的操作撤掉（0786）');
+for (const k of ['set_promotion_files', 'release_record', 'release_note_send', 'release_note_skip', 'create_typed_task', 'claim_task', 'accept_task', 'set_rule_param', 'set_task_type']) ok(!!RPC[k], `RPC 登记 ${k}`);
+for (const v of ['promotion_file', 'feedback_issue_failed', 'release', 'rule_param', 'task_type']) ok(VIEWS.has(v), `视图登记 ${v}`);
 
 // ---------- MCP ----------
 const tool = MCP_TOOLS.find((x) => x.name === 'assist_review');

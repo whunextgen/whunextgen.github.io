@@ -265,10 +265,10 @@ export function sideOwner(current: string, items: SideItem[]): { top: SideKey | 
   return { top: null, child: null };
 }
 
-// 头像菜单里的页（本人的事）：我的、成长主线、账号、工资条、智能体接入、反馈、使用指南。「我的」手机和网页同一个地址
+// 头像菜单里的页（本人的事）：我的、成长主线、账号、工资条、使用指南。反馈是工具栏上的图标按钮（0786）。「我的」手机和网页同一个地址
 export function menuPages(me: NavMe): Page[] {
   const s = navSees(me, false);
-  return keep(['/mine', t('我的')], ['/path', t('成长主线')], ['/account', t('账号')], !s.salaryRead && !!me.has_salary && ['/salary', t('工资条')], ['/feedback', t('反馈')], ['/guide', t('使用指南')]);
+  return keep(['/mine', t('我的')], ['/path', t('成长主线')], ['/account', t('账号')], !s.salaryRead && !!me.has_salary && ['/salary', t('工资条')], ['/guide', t('使用指南')]);
 }
 
 // 搜索（⌘K）里列的页：侧栏、头像菜单和各组纵览页「本组的页」里本人看得到的全部页，按所在的侧栏项分组。旧的六组里每一页都在这里找得到
@@ -280,7 +280,7 @@ export function searchPages(me: NavMe, inTopic: boolean, hrNav: HrNav): { sectio
   const other = { section: t('其他'), pages: [] as Page[] };
   const add = (sec: { pages: Page[] }, p: Page) => { if (!seen.has(p[0])) { seen.add(p[0]); sec.pages.push(p); } };
   items.forEach((it, i) => { add(out[i], [it.href, it.label]); it.children.forEach((c) => add(out[i], [c.href, c.label])); });
-  for (const p of menuPages(me)) add(mine, p);
+  for (const p of [...menuPages(me), ['/feedback', t('反馈')] as Page]) add(mine, p);
   const groups = navGroups(me, inTopic, hrNav);
   const all: Page[] = [...groups.flatMap((g): Page[] => [[g.home, g.title], ...g.pages, ...g.more]), ...navSide(me, inTopic)];
   for (const p of all) {
