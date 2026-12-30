@@ -46,7 +46,7 @@ export const bindAct = (u: Project): Act => ({ title: t('绑定 Aldine 项目：
   hint: t('一个研究单元绑定一个 Aldine 项目：阶段稿、录用稿只从这个项目交，本期的提交次数从它读，研讨会质疑写成它上面的批注，名单里的人自动共享。填 Aldine 项目地址 /p/ 后面的编号；留空即解除绑定。只有负责人和中心负责人可以改。'),
   fields: [{ name: 'aldine', label: t('Aldine 项目（编号）'), required: false, value: u.aldine_main ?? '' }],
   run: (v) => rpc('set_unit_aldine', { unit: u.id, aldine: (v.aldine ?? '').trim() || null }) });
-export function BasicsPane({ unit: u, me, onChange, setAct, banner, rounds }: { unit: Project; rounds: UnitRound[]; me: Me; onChange: () => void; setAct: (a: Act) => void; banner?: ReactNode }) {
+export function BasicsPane({ unit: u, me, door, onChange, setAct, banner, rounds }: { unit: Project; rounds: UnitRound[]; me: Me; door: boolean; onChange: () => void; setAct: (a: Act) => void; banner?: ReactNode }) {
   const director = me.role === 'director';
   const ended = u.unit_status === 'ended';
   const canEdit = u.can_edit_basics && (!ended || director);
@@ -78,7 +78,7 @@ export function BasicsPane({ unit: u, me, onChange, setAct, banner, rounds }: { 
       [t('编号'), <span className="font-mono text-sub">{u.code}</span>],
       [t('所属课题'), u.parent_id ? <a className="text-brand hover:underline" href={topicHref(u.parent_id)}>{u.parent_name}</a> : t('未挂课题')],
       [t('状态'), <>{UNIT_STATUS[u.unit_status as UnitStatus]}{u.unit_status === 'applying' && <span className="ml-2 text-small text-muted-foreground">{t('成立后自动转为进行中')}</span>}</>],
-      [t('Aldine 项目'), u.aldine_main ? <a className="inline-flex items-center gap-1 font-mono text-sub text-brand hover:underline" href={aldineProjectPath(u.aldine_main)} target="_blank" rel="noreferrer">{u.aldine_main}<OpenIcon className="size-4" /></a> : <span className="text-muted-foreground">{t('未绑定')}</span>],
+      [t('Aldine 项目'), u.aldine_main && !door ? <span className="font-mono text-sub">{u.aldine_main}</span> : u.aldine_main ? <a className="inline-flex items-center gap-1 font-mono text-sub text-brand hover:underline" href={aldineProjectPath(u.aldine_main)} target="_blank" rel="noreferrer">{u.aldine_main}<OpenIcon className="size-4" /></a> : <span className="text-muted-foreground">{t('未绑定')}</span>],
       [t('代码仓库'), u.repo_url ? <a className="text-brand hover:underline" href={u.repo_url} target="_blank" rel="noreferrer">{u.repo_url}</a> : <Unset />],
       [t('目标会议'), u.target_venue ? <>{u.target_venue}{u.target_due && <span className="ml-2 text-small text-muted-foreground">{t('投稿截止 {0}（北京时间）', { 0: day(u.target_due) })}</span>}</> : u.target_due ? t('投稿截止 {0}（北京时间）', { 0: day(u.target_due) }) : <Unset />],
     ]} />

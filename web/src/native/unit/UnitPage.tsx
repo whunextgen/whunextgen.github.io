@@ -11,6 +11,7 @@ import { unitHref, type UnitTab } from '../../unitBasics';
 import { periodOf, toldOf, type Pitch, type Query, type SnapPdf, type Snapshot } from '../../iterate';
 import { SnapshotDialog } from '../../aldine';
 import { aldineProjectPath } from '../../aldine-core';
+import { useAldineDoor } from './door';
 import type { UnitProgress } from '../../unitProgress';
 import type { UnitShare } from '../../token';
 import { researchHref, topicHref } from '../../nav';
@@ -86,14 +87,15 @@ export function NativeUnitPage({ me, id, tab, item }: { me: Me; id: string; tab:
   const spare = mobile && !!sub && first && canDraft;   // 手机上只放得下一个主按钮，另一个也进「更多」
   const moreBtn = others.length || spare ? <MenuButton label={t('更多')} acts={[...(spare ? [{ label: t('交阶段稿'), onClick: () => setSnapFor({}) }] : []), ...others.map((c) => ({ label: t('申请投 {0}', { 0: c.venue }), sub: poolWhen(c), onClick: () => setStep({ kind: 'apply', unit: r!, pool: c.name }) }))]} /> : undefined;
   const draftBtn = canDraft ? <Button main={!(stepBtn && first)} onClick={() => setSnapFor({})}>{t('交阶段稿')}</Button> : undefined, two = !!stepBtn && !!draftBtn;
+  const door = useAldineDoor(r?.aldine_main, onRoster);
   useToolbar({ status, title: inner?.title ?? r?.name, back,
     beside: r && !inner ? <div className="flex shrink-0 items-center gap-2 max-md:flex-col max-md:items-end">
       {canRename && <Button size="sm" className={small} onClick={() => renaming.current && setAct(renaming.current)}>{t('修改名称')}</Button>}
-      {r.aldine_main ? <Button asChild size="sm" className={small}><a href={aldineProjectPath(r.aldine_main)} target="_blank" rel="noreferrer">{t('打开 Aldine')}<OpenIcon aria-hidden /></a></Button>
+      {r.aldine_main && atDir ? <Button size="sm" className={small} href={unitHref(r.id, 'history')}>{t('看稿子')}</Button> : r.aldine_main ? door && <Button asChild size="sm" className={small}><a href={aldineProjectPath(r.aldine_main)} target="_blank" rel="noreferrer">{t('打开 Aldine')}<OpenIcon aria-hidden /></a></Button>
         : r.can_manage_unit && r.unit_status !== 'ended' ? <Button size="sm" className={small} onClick={() => setAct(bindAct(r))}>{t('绑定 Aldine')}</Button>
           : <span className="text-small whitespace-nowrap text-muted-foreground">{t('未绑定 Aldine')}</span>}</div> : undefined,
     primary: mobile && two ? <>{moreBtn}{first ? stepBtn : draftBtn}</> : first ? <>{moreBtn}{draftBtn}{stepBtn}</> : stepBtn || draftBtn || moreBtn ? <>{moreBtn}{stepBtn}{draftBtn}</> : undefined },
-    [r?.id, r?.name, r?.owner_name, stage && stageText(stage), canSubmit, canRename, r?.aldine_main, r?.can_manage_unit, !!cur, atDir, at, mobile, inner?.title, back?.href, sub?.kind, sub?.kind === 'apply' ? sub.pools.length : sub?.reg.id, filling, first, others.length]);
+    [r?.id, r?.name, r?.owner_name, stage && stageText(stage), canSubmit, canRename, r?.aldine_main, door, r?.can_manage_unit, !!cur, atDir, at, mobile, inner?.title, back?.href, sub?.kind, sub?.kind === 'apply' ? sub.pools.length : sub?.reg.id, filling, first, others.length]);
 
   if (!data) return <Loading error={error} />;
   if (!r) return <div className="py-6"><Empty>{t('研究单元不存在或无权查看。')}<a className="ml-2 text-brand hover:underline" href="#/research">{t('返回研究')}</a></Empty></div>;
@@ -112,7 +114,7 @@ export function NativeUnitPage({ me, id, tab, item }: { me: Me; id: string; tab:
   // 报告过的也能改（0787）；只有正在开的会上用着的不能换，与数据库同一条件
   const canEditCur = !!cur?.can_edit && !cur.in_meeting;
   const reps = [...data.reps].sort((a, b) => b.period_start.localeCompare(a.period_start));
-  const draft: DraftData = { r, me, live, onRoster, snaps, cur, canEditCur, pitches: data.pitches, prog, ready: new Set(data.spdf.filter((x) => x.ready).map((x) => x.snapshot_id)), onSnap: (s) => setSnapFor({ s }), reload };
+  const draft: DraftData = { r, me, live, onRoster, door, snaps, cur, canEditCur, pitches: data.pitches, prog, ready: new Set(data.spdf.filter((x) => x.ready).map((x) => x.snapshot_id)), onSnap: (s) => setSnapFor({ s }), reload };
   const roster = (): [string, string][] => {
     const m = members.filter((x) => x.user_id).map((x): [string, string] => [x.user_id!, x.user_name]);
     return r.owner_id && !m.some(([uid]) => uid === r.owner_id) ? [[r.owner_id, r.owner_name ?? t('负责人')], ...m] : m;
@@ -133,7 +135,7 @@ export function NativeUnitPage({ me, id, tab, item }: { me: Me; id: string; tab:
         {at === 'outcome' && <OutcomePane me={me} unit={r} snaps={data.snaps} arr={live} base={href('outcome')} item={item} setAct={setAct} />}
         {at === 'resource' && <UnitResource me={me} unit={r} live={live} base={href('resource')} item={item} spends={lead || onPost(me)} setAct={setAct} onChange={reload} reloadRef={resReload} />}
         {at === 'roster' && <MembersPane r={r} me={me} all={data.members} shares={data.shares} />}
-        {at === 'basics' && <BasicsPane unit={r} me={me} onChange={reload} setAct={setAct} banner={banner} rounds={stage?.rounds ?? []} />}
+        {at === 'basics' && <BasicsPane unit={r} me={me} door={door} onChange={reload} setAct={setAct} banner={banner} rounds={stage?.rounds ?? []} />}
       </SplitView>
       {snapFor && <SnapshotDialog unit={r} cur={snapFor.s} uploaded={uploaded(snapFor.s)} told={toldOf(data.pitches, snapFor.s)} history={snaps} roster={roster()} me={me} period={per} onClose={() => setSnapFor(null)} onDone={reload} />}
       <StepHost open={step} cycles={data.cycles} onClose={() => setStep(null)} onDone={reload} />

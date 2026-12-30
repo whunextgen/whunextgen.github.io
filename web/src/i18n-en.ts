@@ -12085,6 +12085,7 @@ export const EN: Record<string, string> = {
   "研究单元负责人的账号读不到这个 Aldine 项目。": "The unit lead’s account cannot read this Aldine project.",
   "也没有交过阶段稿。": " No draft has been submitted either.",
   "正在从 Aldine 取稿…": "Loading the paper from Aldine…",
+  "看稿子": "View paper",
   "来自 Aldine，{0} 排版。": "From Aldine, typeset {0} (Beijing time).",
   "来自 Aldine，排版时间不详。": "From Aldine; typeset time unknown.",
   "之后又有提交（{0}），重新排版后才更新。": " Later commits ({0}) show after the next typeset.",
