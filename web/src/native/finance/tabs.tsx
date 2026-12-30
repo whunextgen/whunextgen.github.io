@@ -35,8 +35,8 @@ export function finBody(item: Item, tab: string, arg: string, query: string, me:
     case 'resource/': return { el: <Library me={me} arg={arg} /> };
     case 'resource/cluster': return { el: <Cluster me={me} />, legacy: true };
     case 'resource/api': return { el: <Api me={me} />, legacy: true };
-    case 'resource/pool': return { el: <Pool me={me} />, legacy: true };
-    case 'resource/stock': return UUID.test(arg) ? { el: <ResourceOne me={me} id={arg} /> } : { el: <Stock me={me} />, legacy: true };
+    case 'resource/pool': return { el: <Pool me={me} /> };
+    case 'resource/stock': return UUID.test(arg) ? { el: <ResourceOne me={me} id={arg} /> } : { el: <Stock me={me} /> };
     case 'funds/': return { el: <Funds me={me} arg={arg} query={query} /> };
     case 'funds/cards': return { el: <Cards me={me} arg={arg} query={query} /> };
     case 'funds/ledger': return { el: <Ledger me={me} /> };
