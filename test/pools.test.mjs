@@ -115,7 +115,7 @@ const msgs = async (u) => (await q("select level, payload->>'text' t, payload->>
 const about = async (u, re) => (await msgs(u)).filter((x) => re.test(x.t));
 const rev = async (id, uid = D) => (await row(id, uid)).reviewer?.name ?? null, set = (uid, id, who) => call(uid, 'set_arr_reviewer', { id, ...who });
 eq([(await row(i1)).steps.state, (await row(i1)).can_reviewer, (await row(i1, O)).can_reviewer, (await row(i1)).can_assign], ['sponsor', true, true, false], '没填也能通过，停在第 2 步，中心没有要分配的');
-eq((await about(O, /虚构稿 1|ICML/)).at(-1), { level: 'action', t: '你 12 月 30 日交的「ICML 2027」投稿申请通过了，请从有审稿资格的作者里填一位互审人。', u: '#/outcome/arr/' + i1, status: 'queued' }, '通过了还没填的，是要申请人办的');
+eq((await about(O, /虚构稿 1|ICML/)).at(-1), { level: 'action', t: `你 ${(await q("select bj_md((created_at at time zone 'Asia/Shanghai')::date) d from arr_registration where id=$1", [i1]))[0].d} 交的「ICML 2027」投稿申请通过了，请从有审稿资格的作者里填一位互审人。`, u: '#/outcome/arr/' + i1, status: 'queued' }, '通过了还没填的，是要申请人办的');
 eq([(await row(i1)).reviewers, (await row(i1, O)).reviewers], [[{ person_id: pO, user_id: O, name: '虚构负责人', left: 6 }, { person_id: pA, user_id: PA, name: '虚构老师甲', left: 6 }], [{ person_id: pO, user_id: O, name: '虚构负责人' }, { person_id: pA, user_id: PA, name: '虚构老师甲' }]], '能填的人；各人还剩几篇不给申请人看');
 await no('没填不能登记编号', /先填互审人/, O, 'record_arr_number', { id: i1, number: 11 });
 await no('中心不能分配', /互审人由申请人在申请里自己填，不用中心分配/, D, 'assign_arr', { registration: i1, sponsor: O });
