@@ -157,8 +157,8 @@ export function prefetch(specs: [string, Record<string, string>?][]) {
 export const view = <T,>(name: string, filter: Record<string, string> = {}, opts?: { fresh?: boolean }): Promise<T[]> =>
   load(name, filter, !!opts?.fresh) as Promise<T[]>;
 
-export const rpc = (fn: string, args: Record<string, unknown>) =>
-  send(`/api/rpc/${fn}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(args) })
+export const rpc = (fn: string, args: Record<string, unknown>, signal?: AbortSignal) =>
+  send(`/api/rpc/${fn}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(args), signal })
     .finally(() => invalidate(rpcScope(fn))).then((b) => b.result);
 // 只读的函数（如填写时查名字）：不清页面缓存
 export const rpcRead = (fn: string, args: Record<string, unknown>) =>

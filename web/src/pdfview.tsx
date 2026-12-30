@@ -17,7 +17,7 @@ import { t } from './i18n';
 export type PdfDoc = { numPages: number; getPage: (n: number) => Promise<any> };
 let lib: Promise<any> | null = null;
 export const pdfjs = () => lib ??= Promise.all([import('pdfjs-dist'), import('pdfjs-dist/build/pdf.worker.min.mjs?url')])
-  .then(([m, w]) => { m.GlobalWorkerOptions.workerSrc = w.default; return m; });
+  .then(([m, w]) => { m.GlobalWorkerOptions.workerSrc = w.default; return m; }).catch((e) => { lib = null; throw e; });   // 没下完的下次重下
 // 整份取（接口层按文件缓存；也接得住分段，但整份取请求最少）
 export const openPdf = async (url: string): Promise<PdfDoc> => (await pdfjs()).getDocument({ url, disableRange: true, disableStream: true }).promise as Promise<PdfDoc>;
 
@@ -25,7 +25,7 @@ export const openPdf = async (url: string): Promise<PdfDoc> => (await pdfjs()).g
 const MAX_PIXELS = 16e6;
 // 同一块画布上一次的绘制要等它（包括被取消的）收尾，才能再画，否则 pdf.js 拒绝在同一画布上同时画
 const pending = new WeakMap<HTMLCanvasElement, Promise<unknown>>();
-async function paint(page: any, canvas: HTMLCanvasElement, cssW: number, scale: number, alive: () => boolean = () => true) {
+export async function paint(page: any, canvas: HTMLCanvasElement, cssW: number, scale: number, alive: () => boolean = () => true) {
   await pending.get(canvas);
   if (!alive()) return null;
   const v1 = page.getViewport({ scale: 1 });
@@ -140,6 +140,27 @@ function Thumb({ doc, n, size, on, root, onClick }: { doc: PdfDoc; n: number; si
     <span className="block bg-white shadow-sm" style={{ width: W, height: W * size.h / size.w }}><canvas ref={cv} className="block" /></span><span className="text-small text-muted-foreground">{n}</span></Button>;
 }
 
+// 双指缩放、按住 Ctrl 或 ⌘ 滚动缩放（看稿和投屏页共用）。手势进行时只把 box 做 CSS 缩放，松手才报新的大小；ax、ay 是手指或鼠标在 el 里的位置。
+// 电脑上的 Safari 触控板双指捏合不发滚轮事件，另接它的 gesture 事件
+export function bindPinch(el: HTMLElement, box: HTMLElement, o: { get: () => number; clamp: (s: number) => number; zoom: (s: number, ax: number, ay: number) => void }) {
+  let d0 = 0, s0 = 1, ratio = 1, at: [number, number] = [0, 0];
+  const dist = (e: TouchEvent) => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+  const spot = (x: number, y: number): [number, number] => { const r = el.getBoundingClientRect(); return [x - r.left, y - r.top]; };
+  const begin = (x: number, y: number) => { s0 = o.get(); ratio = 1; at = spot(x, y); const r = box.getBoundingClientRect(); box.style.transformOrigin = `${x - r.left}px ${y - r.top}px`; };
+  const grow = (k: number) => { ratio = o.clamp(s0 * k) / s0; box.style.transform = `scale(${ratio})`; };
+  const done = () => { box.style.transform = ''; if (Math.abs(ratio - 1) > 0.02) o.zoom(s0 * ratio, ...at); };
+  const start = (e: TouchEvent) => { if (e.touches.length === 2) { d0 = dist(e); begin((e.touches[0].clientX + e.touches[1].clientX) / 2, (e.touches[0].clientY + e.touches[1].clientY) / 2); } };
+  const move = (e: TouchEvent) => { if (e.touches.length === 2 && d0) { e.preventDefault(); grow(dist(e) / d0); } };
+  const end = (e: TouchEvent) => { if (d0 && e.touches.length < 2) { d0 = 0; done(); } };
+  // 鼠标滚轮一格是 100，触控板捏合一次只有几：每次最多算 25，不会一格就放大几倍
+  const wheel = (e: WheelEvent) => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); o.zoom(o.clamp(o.get() * Math.exp(-Math.max(-25, Math.min(25, e.deltaY)) * 0.01)), ...spot(e.clientX, e.clientY)); };
+  const gs = (e: any) => { e.preventDefault(); if (!d0) begin(e.clientX, e.clientY); }, gc = (e: any) => { e.preventDefault(); if (!d0) grow(e.scale); }, ge = (e: any) => { e.preventDefault(); if (!d0) done(); };
+  const all: [string, (e: any) => void][] = [['touchstart', start], ['touchmove', move], ['touchend', end], ['touchcancel', end], ['wheel', wheel],
+    ...('ongesturestart' in window && !navigator.maxTouchPoints ? [['gesturestart', gs], ['gesturechange', gc], ['gestureend', ge]] as [string, (e: any) => void][] : [])];
+  for (const [k, f] of all) el.addEventListener(k, f, { passive: k === 'touchstart' });
+  return () => { for (const [k, f] of all) el.removeEventListener(k, f); };
+}
+
 // ---------- 看稿 ----------
 export function PdfViewer({ doc, title, aldineProject, downloadUrl, startPage = 1 }: { doc: PdfDoc; title?: string; aldineProject?: string | null; downloadUrl?: string | null; startPage?: number }) {
   const box = useRef<HTMLDivElement>(null), scroller = useRef<HTMLDivElement | null>(null), inner = useRef<HTMLDivElement>(null), showRef = useRef<HTMLDivElement>(null), searchBox = useRef<HTMLInputElement>(null);
@@ -227,16 +248,7 @@ export function PdfViewer({ doc, title, aldineProject, downloadUrl, startPage = 
   // 手机双指缩放：手势进行时只做 CSS 缩放，松手再按新的大小重画；电脑上按住 Ctrl（触控板双指捏合）滚动缩放
   useEffect(() => {
     const el = scroller.current, box = inner.current; if (!el || !box) return;
-    let d0 = 0, s0 = 1, ratio = 1;
-    const dist = (e: TouchEvent) => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
-    const start = (e: TouchEvent) => { if (e.touches.length === 2) { d0 = dist(e); s0 = scaleRef.current; ratio = 1;
-      const r = box.getBoundingClientRect(); box.style.transformOrigin = `${(e.touches[0].clientX + e.touches[1].clientX) / 2 - r.left}px ${(e.touches[0].clientY + e.touches[1].clientY) / 2 - r.top}px`; } };
-    const move = (e: TouchEvent) => { if (e.touches.length === 2 && d0) { e.preventDefault(); ratio = clampScale(s0 * dist(e) / d0) / s0; box.style.transform = `scale(${ratio})`; } };
-    const end = (e: TouchEvent) => { if (d0 && e.touches.length < 2) { box.style.transform = ''; d0 = 0; if (Math.abs(ratio - 1) > 0.02) zoomRef.current(s0 * ratio); } };
-    const wheel = (e: WheelEvent) => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); zoomRef.current(scaleRef.current * Math.exp(-e.deltaY * 0.01)); };
-    el.addEventListener('touchstart', start, { passive: true }); el.addEventListener('touchmove', move, { passive: false }); el.addEventListener('touchend', end); el.addEventListener('touchcancel', end);
-    el.addEventListener('wheel', wheel, { passive: false });
-    return () => { el.removeEventListener('touchstart', start); el.removeEventListener('touchmove', move); el.removeEventListener('touchend', end); el.removeEventListener('touchcancel', end); el.removeEventListener('wheel', wheel); };
+    return bindPinch(el, box, { get: () => scaleRef.current, clamp: clampScale, zoom: (v) => zoomRef.current(v) });
   }, [sizes]);
   const scaleRef = useRef(scale); scaleRef.current = scale;
   const zoomRef = useRef(zoomTo); zoomRef.current = zoomTo;

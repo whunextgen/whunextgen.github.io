@@ -81,7 +81,7 @@ n++;
 // 页面：退出时清掉浏览器里存的参考数据；写操作清缓存；轮询页面在后台不取
 const api = readFileSync('web/src/api.ts', 'utf8'), refsrc = readFileSync('web/src/refdata.ts', 'utf8'), poll = readFileSync('web/src/poll.ts', 'utf8');
 assert.ok(/export const logout = [^\n]*clearAll\(\)/.test(api) && /deleteDatabase/.test(refsrc), '退出时清掉缓存和 IndexedDB'); n++;
-assert.ok(/export const rpc = [\s\S]{0,200}invalidate\(rpcScope\(fn\)\)/.test(api), '写操作按归类清缓存'); n++;
+assert.ok(/export const rpc = [\s\S]{0,240}invalidate\(rpcScope\(fn\)\)/.test(api), '写操作按归类清缓存'); n++;
 assert.ok(/document\.hidden/.test(poll) && /visibilitychange/.test(poll), '轮询在后台暂停、回到页面即取'); n++;
 for (const f of ['web/src/native/meet/deck.tsx', 'web/src/live.tsx', 'web/src/native/meet/FinDeck.tsx'])
   assert.ok(!/setInterval\((reload|tick, 2000)/.test(readFileSync(f, 'utf8')) && /usePoll\(/.test(readFileSync(f, 'utf8')), `${f} 的轮询改用 usePoll`);
