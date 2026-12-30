@@ -110,6 +110,9 @@ export function movedRoute(route: string): string | null {
   if (seg === 'select' || clean === '/research/select' || clean === '/research/recruiting') return '/research';
   if (seg === 'biweekly') return '/unit/mine/history';
   if (seg === 'milestones') return `/outcome${query ? `?${query}` : ''}`;
+  // 一个研究单元就是一篇论文：成果下的一篇稿件转到研究单元页的「投稿和成果」（各层编号照旧）
+  const om = path.match(/^\/outcome\/([0-9a-f-]{36})(?:\/([a-z0-9-]+))?\/?$/);
+  if (om) return `/unit/${om[1]}/outcome${om[2] ? `/${om[2]}` : ''}`;
   if (seg === 'apply' && arg) return arg === 'unit' ? '/research/apply' : `/research/apply/${arg}`;
   if (seg === 's-topic' || seg === 's-spend') return `/s-finance${query ? `?${query}` : ''}`;
   if (seg === 'center') return '/s-finance';

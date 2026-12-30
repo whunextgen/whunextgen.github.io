@@ -1,62 +1,53 @@
-// 成果（12-23 第二次审）：电脑上是分列、可排序的表，一篇稿件一行；点一行进入那一篇，和研究单元页「投稿和成果」里的是同一页。手机上是列表。
-// 地址：/outcome 稿件；/outcome/arr 投稿池或本人的 ARR 申请（见 ArrPane）；/outcome/milestones 里程碑（旧的 /milestones?kind=… 也到这里）；/outcome/<研究单元>/<编号> 一篇稿件和它下面的各层。
-import { useEffect, useState } from 'react';
+// 成果：电脑上是分列、可排序的表，一行一个研究单元（12-30 定：一篇论文就是一个研究单元，投稿、录用、发表是它的几个阶段）；点一行进入研究单元页的「投稿和成果」。手机上是列表。
+// 地址：/outcome 研究单元；/outcome/arr 投稿池或本人的 ARR 申请（见 ArrPane）；/outcome/milestones 里程碑（旧的 /milestones?kind=… 也到这里）。旧的 /outcome/<研究单元>/<编号> 转到研究单元页的「投稿和成果」（main.tsx 的 movedRoute）。
+import { useState, type ReactNode } from 'react';
+import { ExternalLink } from 'lucide-react';
 import { useToolbar } from '@/app/Toolbar';
-import { useIsMobile } from '@/hooks/use-mobile';
 import { rpc, useViews, type Achievement, type Me, type Milestone, type Project, type Submission } from '../../api';
 import { day } from '../../ui';
 import { t } from '../../i18n';
 import { go } from '../../bridge';
-import { onPost } from '../../lens';
+import { aldineProjectPath } from '../../aldine-core';
 import { unitHref } from '../../unitBasics';
-import { KIND, cycleText, kindText, type Snap } from '../../milestones';
+import { KIND, cycleText, kindText } from '../../milestones';
 import { SUB_HINT, subFields } from '../../review';
-import { Empty, Loading, Segmented } from '../kit';
-import { ActHost, Primary } from '../list';
+import { Loading, Segmented } from '../kit';
+import { ActHost, NavRow, Primary } from '../list';
 import { DataTable } from '../table';
-import { Blank, Btn, PageScope, type PageInfo } from '../split';
-import { OutcomePane } from '../unit/OutcomePane';
+import { Blank, Btn } from '../split';
 import type { Act } from '../unit/parts';
-import { articlesOf, scoreText, type Article } from './articles';
+import { articlesOf, scoreText, unitRowNote, unitRows, type UnitRow } from './articles';
 import { ArrCycleView, ArrOne } from './ArrPane';
 
 type Seg = 'paper' | 'mile' | 'arr';
 // 三栏共用的分段；第三栏对看全部申请的人是投稿池，对别人是自己的申请
 function Segs({ me, seg }: { me: Me; seg: Seg }) {
   const { data } = useViews<{ c: { can_pool: boolean }[] }>({ c: ['arr_cycle'] }), pool = me.role === 'director' || !!data?.c.some((x) => x.can_pool);
-  return <Segmented value={seg} onChange={(k) => go(k === 'mile' ? '#/outcome/milestones' : k === 'arr' ? '#/outcome/arr' : '#/outcome', true)} options={[['paper', t('稿件')], ['mile', t('里程碑')], ['arr', pool ? t('投稿池') : t('ARR 申请')]]} label={t('成果的分段')} className="max-md:w-full md:min-w-72" />;
+  return <Segmented value={seg} onChange={(k) => go(k === 'mile' ? '#/outcome/milestones' : k === 'arr' ? '#/outcome/arr' : '#/outcome', true)} options={[['paper', t('研究单元')], ['mile', t('里程碑')], ['arr', pool ? t('投稿池') : t('ARR 申请')]]} label={t('成果的分段')} className="max-md:w-full md:min-w-72" />;
 }
 type Views = { projects: Project[]; ms: Milestone[]; achs: Achievement[]; subs: Submission[] };
 
-// 一篇稿件：内容与研究单元页共用，返回回到总表
-function OneArticle({ me, unitId, item }: { me: Me; unitId: string; item?: string }) {
-  const { data, error } = useViews<{ units: Project[]; snaps: Snap[] }>({ units: ['project', { id: unitId }], snaps: ['snapshot', { project_id: unitId }] }, unitId);
-  const [act, setAct] = useState<Act | null>(null);
-  const [page, setPage] = useState<PageInfo | null>(null);
-  const mobile = useIsMobile(), r = data?.units[0], root = { label: t('成果'), href: '#/outcome' }, back = mobile ? page?.back ?? root : undefined;
-  useEffect(() => { window.scrollTo(0, 0); }, [item]);
-  useToolbar({ status: r ? <a className="hover:underline" href={unitHref(r.id)}>{r.name}</a> : undefined, title: mobile ? page?.title : undefined, back }, [r?.name, mobile, page?.title, back?.href]);
-  if (!data) return <Loading error={error} />;
-  if (!r) return <Empty>{t('研究单元不存在或无权查看。')}</Empty>;
-  return <PageScope value={setPage}><div className="mx-auto max-w-[1040px] pt-4 pb-8">
-    <OutcomePane me={me} unit={r} snaps={data.snaps} arr={r.unit_status === 'active' && (r.owner_id === me.id || r.mine || onPost(me))} base={`#/outcome/${r.id}`} item={item} setAct={setAct} listBack={root} />
-    <ActHost act={act} onClose={() => setAct(null)} onDone={() => {}} />
-  </div></PageScope>;
-}
+const pane = (unit: string, item?: string) => unitHref(unit, 'outcome', item);
+// 打开这个研究单元的 Aldine 项目：单独一个链接，不算点这一行
+const Aldine = ({ id, name, children }: { id: string; name: string; children: ReactNode }) => <a href={aldineProjectPath(id)} target="_blank" rel="noreferrer" aria-label={t('打开 Aldine：{name}', { name })}
+  className="-my-3 inline-flex min-h-11 min-w-11 shrink-0 items-center gap-1 text-brand hover:underline max-md:my-0 max-md:w-20 max-md:justify-end max-md:pr-3.5 max-md:text-sub">{children}<ExternalLink aria-hidden className="size-3" /></a>;
 
 function All({ me, seg, kind }: { me: Me; seg: Seg; kind: string | null }) {
   const { data, error, reload } = useViews<Views>({ projects: ['project'], ms: ['milestone'], achs: ['achievement'], subs: ['submission'] });
   const [act, setAct] = useState<Act | null>(null);
   const units = new Map((data?.projects ?? []).map((p) => [p.id, p]));
   const mine = [...units.values()].filter((p) => p.layer === 'paper' && p.unit_status === 'active' && (me.role === 'director' || p.member || p.owner_id === me.id)).sort((a, b) => a.code.localeCompare(b.code));
-  const articles: Article[] = data ? articlesOf(data.subs, data.achs, data.ms).articles : [];
+  const { articles, loose } = data ? articlesOf(data.subs, data.achs, data.ms) : { articles: [], loose: [] }, rows = unitRows(articles, loose);
+  // 状态行数的是论文篇数，不是行数：一个研究单元有几篇的，各篇都算
   const open = articles.filter((a) => a.open).length, done = articles.filter((a) => a.done).length;
   const add = () => setAct({ title: t('登记投稿'), hint: SUB_HINT, submitLabel: t('登记'), run: (v) => rpc('submission_save', { id: null, ...v }),
     fields: [{ name: 'project_id', label: t('研究单元'), value: mine.length === 1 ? mine[0].id : '', options: mine.map((u): [string, string] => [u.id, `${u.code} ${u.name}`]) }, ...subFields()] });
   useToolbar({ status: data ? t('在审 {0} 篇 · 录用 {1} 篇', { 0: open, 1: done }) : undefined, primary: mine.length > 0 ? <Primary onClick={add}>{t('登记投稿')}</Primary> : undefined }, [!!data, open, done, mine.length]);
   if (!data) return <Loading error={error} />;
 
-  const name = (a: Article) => units.get(a.unit)?.name ?? a.ms[0]?.name ?? a.achs[0]?.name ?? '—';
+  const name = (r: UnitRow) => units.get(r.unit)?.name ?? data.ms.find((m) => m.project_id === r.unit)?.name ?? data.achs.find((a) => a.project_id === r.unit)?.name ?? '—';
+  const score = (r: UnitRow) => (r.article ? scoreText(r.article) : '—');
+  const aldine = (r: UnitRow) => units.get(r.unit)?.aldine_main;
   const of = (m: Milestone) => articles.find((a) => a.ms.includes(m));
   const ms = kind ? data.ms.filter((m) => m.kind === kind) : data.ms;
   return <div className="mx-auto max-w-[1320px] pt-4 pb-8">
@@ -65,17 +56,19 @@ function All({ me, seg, kind }: { me: Me; seg: Seg; kind: string | null }) {
       {kind && <Btn href="#/outcome/milestones">{t('只看{0}，看全部', { 0: KIND[kind as Milestone['kind']] ?? kind })}</Btn>}
       <span className="md:ml-auto"><Btn href="#/parallel-report">{t('平行投稿报备')}</Btn></span>
     </div>
-    {seg === 'paper' ? articles.length === 0 ? <Blank action={mine.length > 0 ? <Btn onClick={add}>{t('登记投稿')}</Btn> : undefined}>{t('还没有稿件。研究单元登记投稿、录用或发表后列在这里。')}</Blank>
-      : <DataTable label={t('稿件')} rows={articles} id={(a) => a.key} href={(a) => `#/outcome/${a.unit}/${a.key}`} initial={['date', 'desc']} cols={[
-        { key: 'title', label: t('稿件'), main: true, cell: (a) => <>{a.title}{a.rel === 'prior' && <span className="ml-1.5 text-small text-muted-foreground">{t('前作')}</span>}</>, sort: (a) => a.title },
-        { key: 'unit', label: t('研究单元'), wrap: true, cell: name, sort: name },
-        { key: 'venue', label: t('去向'), cell: (a) => <span className="whitespace-nowrap">{a.venue || '—'}</span>, sort: (a) => a.venue },
-        { key: 'state', label: t('状态'), cell: (a) => <span className="whitespace-nowrap text-foreground">{a.state}</span>, sort: (a) => a.state },
-        { key: 'score', label: t('评分'), right: true, wide: true, cell: scoreText, sort: (a) => (a.score ? Number(a.score.mean_overall) / Number(a.score.scale) : null) },
-        { key: 'date', label: t('日期'), right: true, cell: (a) => a.date ?? '—', sort: (a) => a.date },
-      ]} phone={(a) => ({ title: a.title, sub: [a.rel === 'prior' && t('前作'), a.venue, name(a)].filter(Boolean).join(' · '), value: a.state })} />
+    {seg === 'paper' ? rows.length === 0 ? <Blank action={mine.length > 0 ? <Btn onClick={add}>{t('登记投稿')}</Btn> : undefined}>{t('还没有稿件。研究单元登记投稿、录用或发表后列在这里。')}</Blank>
+      : <DataTable label={t('研究单元')} rows={rows} id={(r) => r.unit} href={(r) => pane(r.unit)} initial={['date', 'desc']} cols={[
+        { key: 'unit', label: t('研究单元'), main: true, cell: (r) => <>{name(r)}{unitRowNote(r, name(r)) && <span className="block text-small text-muted-foreground">{unitRowNote(r, name(r))}</span>}</>, sort: name },
+        { key: 'venue', label: t('去向'), cell: (r) => r.venue || '—', sort: (r) => r.venue },
+        { key: 'state', label: t('状态'), cell: (r) => <span className="text-foreground">{r.state}</span>, sort: (r) => r.state },
+        { key: 'score', label: t('评分'), right: true, wide: true, cell: score, sort: (r) => (r.article?.score ? Number(r.article.score.mean_overall) / Number(r.article.score.scale) : null) },
+        { key: 'date', label: t('日期'), right: true, cell: (r) => r.date ?? '—', sort: (r) => r.date },
+        { key: 'aldine', label: 'Aldine', cell: (r) => { const id = aldine(r); return id ? <Aldine id={id} name={name(r)}>{t('打开')}</Aldine> : t('未绑定'); } },
+      ]} phoneRow={(r) => { const id = aldine(r); return <div className="flex items-center">
+        <div className="min-w-0 flex-1"><NavRow title={name(r)} sub={[unitRowNote(r, name(r)), r.venue].filter(Boolean).join(' · ')} value={r.state} href={pane(r.unit)} /></div>
+        {id ? <Aldine id={id} name={name(r)}>Aldine</Aldine> : <span className="w-20 shrink-0 pr-3.5 text-right text-sub text-muted-foreground">{t('未绑定')}</span>}</div>; }} />
       : ms.length === 0 ? <Blank action={kind ? <Btn href="#/outcome/milestones">{t('看全部里程碑')}</Btn> : undefined}>{t('还没有里程碑。')}</Blank>
-        : <DataTable label={t('里程碑')} rows={ms} id={(m) => m.id} href={(m) => `#/outcome/${m.project_id}/${of(m)?.key ?? `m-${m.id}`}`} initial={['date', 'desc']} cols={[
+        : <DataTable label={t('里程碑')} rows={ms} id={(m) => m.id} href={(m) => pane(m.project_id, of(m)?.key ?? `m-${m.id}`)} initial={['date', 'desc']} cols={[
           { key: 'kind', label: t('里程碑'), main: true, cell: kindText, sort: (m) => m.kind_ord },
           { key: 'title', label: t('稿件'), wrap: true, cell: (m) => of(m)?.title ?? m.note ?? '—', sort: (m) => of(m)?.title },
           { key: 'unit', label: t('研究单元'), wrap: true, cell: (m) => m.name, sort: (m) => m.name },
@@ -90,6 +83,5 @@ export function NativeOutcome({ me, route = '/outcome' }: { me: Me; route?: stri
   const [path, query = ''] = route.split('?'), [, , unit = '', item] = path.split('/'), kind = new URLSearchParams(query).get('kind');
   if (unit === 'arr') return item ? <div className="mx-auto max-w-[1040px] pt-4 pb-8"><ArrOne key={item} me={me} id={item} /></div>
     : <div className="mx-auto max-w-[1320px] pt-4 pb-8"><div className="mb-4"><Segs me={me} seg="arr" /></div><ArrCycleView me={me} /></div>;
-  if (/^[0-9a-f-]{36}$/.test(unit)) return <OneArticle key={unit} me={me} unitId={unit} item={item} />;
   return <All me={me} seg={unit === 'milestones' || kind ? 'mile' : 'paper'} kind={kind} />;
 }

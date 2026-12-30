@@ -44,6 +44,11 @@ export function ClaimNames({ unit, names, onDone }: { unit: string; names: strin
 
 // ---------- 基本信息（0300）：编号、状态、Aldine 项目、代码仓库、目标会议 ----------
 const Unset = () => <span className="text-muted-foreground">{t('未填')}</span>;
+// 绑定、改绑定 Aldine 项目：基本信息和页头的「绑定 Aldine」用同一个
+export const bindAct = (u: Project): Act => ({ title: t('绑定 Aldine 项目：{name}', { name: u.name }), submitLabel: t('保存'),
+  hint: t('一个研究单元绑定一个 Aldine 项目：阶段稿、录用稿只从这个项目交，本期的提交次数从它读，研讨会质疑写成它上面的批注，名单里的人自动共享。填 Aldine 项目地址 /p/ 后面的编号；留空即解除绑定。只有负责人和中心负责人可以改。'),
+  fields: [{ name: 'aldine', label: t('Aldine 项目（编号）'), required: false, value: u.aldine_main ?? '' }],
+  run: (v) => rpc('set_unit_aldine', { unit: u.id, aldine: (v.aldine ?? '').trim() || null }) });
 export function BasicsPane({ unit: u, me, onChange, setAct, banner }: { unit: Project; me: Me; onChange: () => void; setAct: (a: Act) => void; banner?: ReactNode }) {
   const director = me.role === 'director';
   const ended = u.unit_status === 'ended';
@@ -60,10 +65,6 @@ export function BasicsPane({ unit: u, me, onChange, setAct, banner }: { unit: Pr
       }
       if ((v.target_due ?? '') !== (u.target_due ? day(u.target_due) : '')) await rpc('set_unit_basic', { unit: u.id, field: 'target_due', value: v.target_due || null });
     } };
-  const bindAct: Act = { title: t('绑定 Aldine 项目：{name}', { name: u.name }), submitLabel: t('保存'),
-    hint: t('一个研究单元绑定一个 Aldine 项目：阶段稿、录用稿只从这个项目交，本期的提交次数从它读，研讨会质疑写成它上面的批注，名单里的人自动共享。填 Aldine 项目地址 /p/ 后面的编号；留空即解除绑定。只有负责人和中心负责人可以改。'),
-    fields: [{ name: 'aldine', label: t('Aldine 项目（编号）'), required: false, value: u.aldine_main ?? '' }],
-    run: (v) => rpc('set_unit_aldine', { unit: u.id, aldine: (v.aldine ?? '').trim() || null }) };
   const endAct: Act = { title: t('结束「{name}」？', { name: u.name }), submitLabel: t('结束研究单元'), danger: true,
     hint: t('结束后研究单元不再交阶段稿，不计入本期的统计和提醒；名单里的人会收到通知。同时：没用完的名义币作废，API key 和卡时收回，未开的报告申请撤销。已提交的支出申请照常办理。结束后要恢复，须由中心负责人重新开始。'),
     fields: [], run: () => rpc('end_unit', { unit: u.id }) };
@@ -72,7 +73,7 @@ export function BasicsPane({ unit: u, me, onChange, setAct, banner }: { unit: Pr
   const set = canEdit || u.can_manage_unit;
   return <div>
     <PaneHead title={t('基本信息')} actions={set ? <>{canEdit && <Btn onClick={() => setAct(editAct)}>{t('修改')}</Btn>}
-      {u.can_manage_unit && !ended && <Btn onClick={() => setAct(bindAct)}>{u.aldine_main ? t('改绑定') : t('绑定 Aldine 项目')}</Btn>}</> : undefined} />
+      {u.can_manage_unit && !ended && <Btn onClick={() => setAct(bindAct(u))}>{u.aldine_main ? t('改绑定') : t('绑定 Aldine 项目')}</Btn>}</> : undefined} />
     {banner && <div className="mb-3">{banner}</div>}
     <Facts rows={[
       [t('编号'), <span className="font-mono text-sub">{u.code}</span>],
