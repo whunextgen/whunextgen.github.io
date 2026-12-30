@@ -10,7 +10,7 @@ import type { ArrCycle, PoolItem } from '../../arr';
 import { type Act, ActHost, Button, Checkbox, Facts, type Field, FieldError, FieldHint, FieldInput, Fold, FormSheet, Group, Input, ListRow, Loading, Note, notify, Segmented, type Step, StepStrip } from '../kit';
 import { CloseIcon, SortDownIcon, SortUpIcon } from '../icons';
 import { authorKey, errorField, prefill, type Author } from './applyCore';
-import { type ArrReg, type Person, type Prev, arrDue, at, issueText, num, isAuthor, poolDates, stateOf, stepLine, stepName, trackName, ym } from './arrText';
+import { type ArrReg, type Person, type Prev, arrDue, at, issueText, needElig, num, isAuthor, poolDates, stateOf, stepLine, stepName, trackName, ym } from './arrText';
 
 export interface ApplyUnit { id: string; name: string; owner_id?: string | null; owner_name?: string | null; aldine_main?: string | null }
 
@@ -59,9 +59,9 @@ function Authors({ value, set, people, joint, eligible, seen, foot }: { value: A
 // ---------- 互审人 ----------
 // 作者里标了有审稿资格的才能选，不替人选；都没有资格的写明这种稿子的限制
 const whoKey = (a: { person_id?: string | null; name: string }) => a.person_id ?? `n:${a.name}`;
-function Reviewer({ authors, value, set, error, rules }: { authors: Author[]; value: string; set: (v: string) => void; error?: string; rules: ArrCycle['rules'] }) {
+function Reviewer({ authors, value, set, error, rules, told }: { authors: Author[]; value: string; set: (v: string) => void; error?: string; rules: ArrCycle['rules']; told: boolean }) {
   const can = authors.filter((a) => a.eligible);
-  if (!can.length) return authors.length && authors.every((a) => a.eligible === false) ? <FieldHint>{rules.none_cap ? t('作者都没有审稿资格的，不用填互审人，但每位作者最多有 {0} 篇这样的稿子。', { 0: rules.none_cap }) : t('作者都没有审稿资格的，不用填互审人。')}</FieldHint> : null;
+  if (!can.length) return authors.length && authors.every((a) => a.eligible === false) ? rules.need_eligible ? (told ? null : <FieldError>{needElig(rules.venue)}</FieldError>) : <FieldHint>{rules.none_cap ? t('作者都没有审稿资格的，不用填互审人，但每位作者最多有 {0} 篇这样的稿子。', { 0: rules.none_cap }) : t('作者都没有审稿资格的，不用填互审人。')}</FieldHint> : null;
   return <div data-field="reviewer" className="space-y-2"><FieldInput f={{ name: 'reviewer', label: t('互审人'), required: false, options: can.map((a): [string, string] => [whoKey(a), a.name]) }} value={value} set={set} />
     <FieldHint>{t('从有审稿资格的作者里选，请先和本人说好。一个人最多 {0} 篇。可以先不填，登记投稿编号以前都能填、能换。', { 0: rules.reviewer_cap })}</FieldHint>
     {error && <FieldError>{error}</FieldError>}</div>;
@@ -121,11 +121,15 @@ function Form({ unit, reg, cur, data, onClose, onSent }: { unit?: ApplyUnit; reg
     return () => { off = true; clearTimeout(h); };
   }, [ids, names]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  const input = (f: Field) => <div key={f.name} data-field={f.name} className="space-y-2"><FieldInput f={f} value={v[f.name] ?? ''} set={set(f.name)} />{errs[f.name] && <FieldError>{errs[f.name]}</FieldError>}</div>;
+  const todo = (k: string) => (!v[k] && reg?.issues.some((x) => x.code === 'missing' && x.what?.includes(k)) ? k === 'track' ? t('还没填{0}', { 0: tr }) : k === 'resub' ? t('请注明是不是重投') : '' : '');
+  const input = (f: Field) => <div key={f.name} data-field={f.name} className="space-y-2"><FieldInput f={f} value={v[f.name] ?? ''} set={set(f.name)} />{(errs[f.name] || todo(f.name)) && <FieldError>{errs[f.name] || todo(f.name)}</FieldError>}</div>;
   const resub = v.resub === 'true', needScore = resub && prev?.ac_overall == null;
   const score = prev?.ac_overall != null ? Number(prev.ac_overall) : v.score && v.score !== 'none' ? Number(v.score) : null, from = prev ? ym(prev.cycle) : v.cycle;
   // 填的时候就说清楚；最后以数据库算的为准
   const stop = !resub || score == null ? '' : score <= 1 ? issueText({ code: 'score1', block: true }) : score <= 1.5 && !!from && !!cur.before && from >= ym(cur.before) ? issueText({ code: 'score15', block: true, prev: from }) : '';
+  // 改申请时，不能通过的原因写在各自那一项下面；那一项改过了就不再写，以重新提交后算的为准
+  const same = JSON.stringify(authors.map((a) => [authorKey(a), a.joint, a.eligible ?? null])) === JSON.stringify((reg?.authors ?? []).map((a) => [authorKey(a), a.joint, a.eligible ?? null]));
+  const said = same ? (reg?.issues ?? []).filter((x) => x.block && ['none_elig', 'clash', 'cap', 'first', 'inelig', 'none'].includes(x.code)) : [], lack = reg?.issues.find((x) => x.code === 'missing')?.what ?? [];
   const fail = (e: Record<string, string>) => { setErrs(e); const k = Object.keys(e).find((x) => e[x]); requestAnimationFrame(() => form.current?.querySelector(k === 'form' ? '[role=alert]' : `[data-field="${k}"]`)?.scrollIntoView({ block: 'center' })); };
   const save = async () => {
     const no = cur.ask_eligible ? authors.filter((a) => a.eligible == null).map((a) => a.name) : [], e: Record<string, string> = {};
@@ -158,9 +162,9 @@ function Form({ unit, reg, cur, data, onClose, onSent }: { unit?: ApplyUnit; reg
       {input({ name: 'title', label: t('稿件题目') })}
       {input({ name: 'track', label: tr, options: tracks.length ? [...(v.track && !tracks.includes(v.track) ? [v.track] : []), ...tracks].map((x) => [x, x]) : undefined })}
       <Authors value={authors} set={(a) => { touch(); setErrs((e) => ({ ...e, authors: '' })); setSeen((s) => s.filter((k) => a.find((x) => authorKey(x) === k)?.eligible === authors.find((x) => authorKey(x) === k)?.eligible)); setAuthors(a); }} people={data.people} joint={cur.rules.first_cap != null} eligible={cur.ask_eligible} seen={seen}
-        foot={<>{who && <FieldHint data-watched="">{t('占 {0} 的名额', { 0: who })}</FieldHint>}{cur.ask_eligible && <FieldHint>{t('审稿资格照会议的规则填，看下面的投稿规则')}</FieldHint>}{errs.authors && <FieldError>{errs.authors}</FieldError>}</>} />
+        foot={<>{who && <FieldHint data-watched="">{t('占 {0} 的名额', { 0: who })}</FieldHint>}{cur.ask_eligible && <FieldHint>{t('审稿资格照会议的规则填，看下面的投稿规则')}</FieldHint>}{same && lack.includes('eligible') && !errs.authors && <FieldError>{t('请注明每位作者有没有审稿资格')}</FieldError>}{said.map((x, i) => <FieldError key={i}>{issueText(x)}</FieldError>)}{errs.authors && <FieldError>{errs.authors}</FieldError>}</>} />
       {pick && (locked ? <Facts rows={[[t('互审人'), <>{reg.reviewer!.name}<span className="block text-small text-muted-foreground">{t('投稿编号已经登记，不能再换。')}</span></>]]} />
-        : <Reviewer authors={authors} value={chosen ? v.reviewer : ''} set={set('reviewer')} error={errs.reviewer} rules={cur.rules} />)}
+        : <Reviewer authors={authors} value={chosen ? v.reviewer : ''} set={set('reviewer')} error={errs.reviewer} rules={cur.rules} told={said.some((x) => x.code === 'none_elig')} />)}
       {ask && input({ name: 'resub', label: t('是不是重投 ARR'), type: 'radio', options: [['true', t('是，以前投过 ARR')], ['false', t('不是，第一次投')]] })}
       {ask && !resub && v.resub && prev && <Note title={issueText({ code: 'not_resub', block: false, prev: ym(prev.cycle), score: prev.ac_overall == null ? null : Number(prev.ac_overall) })} />}
       {resub && <>

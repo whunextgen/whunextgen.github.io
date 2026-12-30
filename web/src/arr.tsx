@@ -13,7 +13,7 @@ export interface ArrCycle { name: string; opened_at: string; current: boolean; m
 // 一个投稿池的规则（0789）：也是开池子、改池子时交上去的样子。abstract、deadline 按 tz 写
 export type ReviewerMode = 'registry' | 'author' | 'none';
 export interface PoolRules { venue: string; title: string; tz: 'AoE' | 'Asia/Shanghai'; abstract: string | null; deadline: string | null; closes_on: string | null; dates: { label: string; when: string }[]; tracks: string[]; links: { label: string; url: string }[]; note: string | null;
-  resub: 'arr' | 'none'; reviewer: ReviewerMode; reviewer_cap: number; number: boolean; check: boolean; author_cap: number | null; first_cap: number | null; serve_from: number | null; inelig_cap: number | null; none_cap: number | null; items: PoolItem[] }
+  resub: 'arr' | 'none'; reviewer: ReviewerMode; reviewer_cap: number; number: boolean; check: boolean; author_cap: number | null; first_cap: number | null; serve_from: number | null; inelig_cap: number | null; none_cap: number | null; need_eligible: boolean; items: PoolItem[] }
 export interface PoolItem { code: string; label: string; explain: string; resub_only: boolean; source: string | null }
 export interface ArrSponsor { user_id: string; user_name: string; user_active: boolean; qualified: boolean; quota: number; used: number | null; remaining: number | null; offline_used: number; note: string | null; updated_at: string; tracks: string | null }
 export interface ArrClaim { id: string; cycle: string; current: boolean; project_id: string | null; reg_id: string | null; unit_code: string | null; unit_name: string; sponsor_id: string | null; sponsor_name: string;

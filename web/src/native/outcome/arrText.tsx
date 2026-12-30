@@ -5,7 +5,7 @@ import { bjAt } from '../../mainTask';
 import type { ArrCycle, ReviewerMode } from '../../arr';
 import type { Author } from './applyCore';
 
-export interface Issue { code: string; block: boolean; what?: string[]; who?: string; n?: number; cap?: number; prev?: string; score?: number | null }
+export interface Issue { code: string; block: boolean; what?: string[]; who?: string; n?: number; cap?: number; prev?: string; venue?: string; score?: number | null }
 export interface ArrReg { id: string; cycle: string; current: boolean; project_id: string | null; unit_code: string | null; unit_name: string | null; contact: string | null; title: string; track: string | null; authors: Author[]; tracked_names: string | null;
   resub: boolean | null; prev_id: string | null; prev_cycle: string | null; prev_score: string | null; prev_none: boolean; prev_mean: string | null; keep_reviewers: boolean | null; keep_ac: boolean | null; issues: Issue[];
   status: 'pending' | 'approved' | 'returned' | 'moved' | 'withdrawn' | 'expired'; suggest_venue: string | null; decide_note: string | null; decided_by_name: string | null; decided_at: string | null;
@@ -48,6 +48,7 @@ export const opened = (c: ArrCycle) => c.live && !!c.deadline && new Date(c.dead
 export const trackName = (venue: string) => (/^ICML/i.test(venue.trim()) ? t('投稿类型') : t('方向'));
 export const MISS: Record<string, string> = { track: t('方向'), resub: t('是不是重投'), eligible: t('作者有没有审稿资格') };
 
+export const needElig = (venue: string) => t('{0} 的投稿要有至少一位合格作者，由这位作者担任互审人', { 0: venue });
 export const issueText = (x: Issue): string => {
   switch (x.code) {
     case 'score1': return t('以前的版本主审分是 1 分，按 ARR 规定不能再投');
@@ -55,16 +56,16 @@ export const issueText = (x: Issue): string => {
     case 'no_score': return t('上一轮的主审分还没出，出来以后再核对能不能重投');
     case 'prev_withdrawn': return t('上一轮撤过稿。截稿 48 小时以后才撤的，要隔一轮才能再投，请核对');
     case 'not_resub': return x.score == null ? t('填的是不是重投，但系统里有上一轮（{0}）的投稿。漏写上一版会被直接拒稿，请核对', { 0: x.prev ?? '' }) : t('填的是不是重投，但系统里有上一轮（{0}）的投稿，主审分 {1}。漏写上一版会被直接拒稿，请核对', { 0: x.prev ?? '', 1: num(x.score) });
-    case 'cap': return t('{0}这一轮已通过 {1} 篇，达到上限 {2} 篇', { 0: x.who ?? '', 1: x.n ?? 0, 2: x.cap ?? 0 });
+    case 'cap': return x.n == null ? t('{0}这一轮的篇数已到上限', { 0: x.who ?? '' }) : t('{0}这一轮已通过 {1} 篇，达到上限 {2} 篇', { 0: x.who ?? '', 1: x.n ?? 0, 2: x.cap ?? 0 });
     case 'cap_tight': return t('{0}这一轮已通过和待决定的共 {1} 篇，超过上限 {2} 篇，要排先后', { 0: x.who ?? '', 1: x.n ?? 0, 2: x.cap ?? 0 });
-    case 'first': return t('{0}这一轮作为第一作者或共同一作已通过 {1} 篇，达到上限 {2} 篇', { 0: x.who ?? '', 1: x.n ?? 0, 2: x.cap ?? 0 });
+    case 'first': return x.n == null ? t('{0}这一轮作为第一作者或共同一作的篇数已到上限', { 0: x.who ?? '' }) : t('{0}这一轮作为第一作者或共同一作已通过 {1} 篇，达到上限 {2} 篇', { 0: x.who ?? '', 1: x.n ?? 0, 2: x.cap ?? 0 });
     case 'first_tight': return t('{0}这一轮作为第一作者或共同一作的已通过和待决定共 {1} 篇，超过上限 {2} 篇', { 0: x.who ?? '', 1: x.n ?? 0, 2: x.cap ?? 0 });
     case 'missing': return t('还没填完：{0}', { 0: (x.what ?? []).map((k) => MISS[k] ?? k).join(t('、')) });
-    case 'clash': return t('{0}的审稿资格，和已通过的另一篇里填的不一样', { 0: x.who ?? '' });
-    case 'inelig': return t('{0}没有审稿资格，已通过 {1} 篇，达到上限 {2} 篇', { 0: x.who ?? '', 1: x.n ?? 0, 2: x.cap ?? 0 });
+    case 'clash': return t('{0}的审稿资格，和已通过的另一份申请里填的相反，请向本人核对', { 0: x.who ?? '' });
+    case 'inelig': return x.n == null ? t('{0}没有审稿资格，这一轮的篇数已到上限', { 0: x.who ?? '' }) : t('{0}没有审稿资格，已通过 {1} 篇，达到上限 {2} 篇', { 0: x.who ?? '', 1: x.n ?? 0, 2: x.cap ?? 0 });
     case 'inelig_tight': return t('{0}没有审稿资格，已通过和待决定的共 {1} 篇，超过上限 {2} 篇', { 0: x.who ?? '', 1: x.n ?? 0, 2: x.cap ?? 0 });
-    case 'none_elig': return x.cap ? t('作者都没有审稿资格：不用填互审人，但每位作者最多有 {0} 篇这样的稿子', { 0: x.cap }) : t('作者都没有审稿资格，不用填互审人');
-    case 'none': return t('{0}已有 {1} 篇作者都没有审稿资格的稿子，达到上限 {2} 篇', { 0: x.who ?? '', 1: x.n ?? 0, 2: x.cap ?? 0 });
+    case 'none_elig': return x.block ? needElig(x.venue ?? '') : x.cap ? t('作者都没有审稿资格：不用填互审人，但每位作者最多有 {0} 篇这样的稿子', { 0: x.cap }) : t('作者都没有审稿资格，不用填互审人');
+    case 'none': return x.n == null ? t('{0}作者都没有审稿资格的稿子已到上限', { 0: x.who ?? '' }) : t('{0}已有 {1} 篇作者都没有审稿资格的稿子，达到上限 {2} 篇', { 0: x.who ?? '', 1: x.n ?? 0, 2: x.cap ?? 0 });
     case 'none_tight': return t('{0}有 {1} 篇作者都没有审稿资格的稿子，超过上限 {2} 篇', { 0: x.who ?? '', 1: x.n ?? 0, 2: x.cap ?? 0 });
     case 'serve': return t('{0}署名到 {1} 篇，须担任审稿人', { 0: x.who ?? '', 1: x.n ?? 0 });
     default: return x.code;

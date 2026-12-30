@@ -18,15 +18,16 @@ import { freePools, liveIn, nextOf, type UnitAct } from './applyCore';
 import { StepButton, StepHost, type StepOpen } from './Apply';
 import { ApplyForm, CheckForm, numberAct, poolRuleRows, reviewerAct, NEXT_NAME, regSteps } from './ArrForm';
 import { type ArrReg, type Issue, type Person, type Prev, ST, STATE, arrDue, at, authorText, isAuthor, issueText, needReviewer, reviewerText, num, opened, poolAt, poolDates, resubText, revName, rule, scoreOf, shortDates, stateOf, stepLine, stepName, stepSub, trackName, where, ym } from './arrText';
+import { BlockedButtons, blocked, type Remind, remindAct, reminded, useReminds } from './Remind';
 import { useEntry } from '../entry';
 import { type Act, ActHost, Button, type Col, DataTable, Empty, Facts, type Field, FieldInput, Group, GroupRow, ListRow, Loading, MenuButton, Note, type PageInfo, PageScope, PaneHead, SectionHead, Segmented, Stats, StepStrip } from '../kit';
 
 // 不能通过的和要核对的：申请人看到自己稿子的问题，看全部的人还看到名额
-function Issues({ r }: { r: ArrReg }) {
+function Issues({ r, m }: { r: ArrReg; m?: Remind }) {
   const hard = r.issues.filter((x) => x.block), soft = r.issues.filter((x) => !x.block && (r.status === 'pending' || !x.code.endsWith('_tight')));
   if (!hard.length && !soft.length) return null;
   const list = (xs: Issue[]) => <ul className="list-disc space-y-1 pl-4">{xs.map((x, i) => <li key={i}>{issueText(x)}</li>)}</ul>;
-  return <div className="mb-4 space-y-2">{hard.length > 0 && <Note title={t('现在不能通过')}>{list(hard)}</Note>}{soft.length > 0 && <Note title={t('请核对')}>{list(soft)}</Note>}</div>;
+  return <div className="mb-4 space-y-2">{hard.length > 0 && <Note title={t('现在不能通过')}>{list(hard)}{(m?.at || m?.no) && <p className="mt-2 text-small">{[reminded(m), m.no].filter(Boolean).join(t('；'))}</p>}</Note>}{soft.length > 0 && <Note title={t('请核对')}>{list(soft)}</Note>}</div>;
 }
 
 // 名额：先看这个。每位要盯的作者三个数
@@ -154,11 +155,12 @@ function Pool({ data, rs: all, cur, director, act, edit }: { data: Base & { spon
   const groups = [part('p', t('待决定'), ['pending']), part('a', t('已通过'), ['approved']), part('r', t('已退回，待修改'), ['returned']), part('x', t('换会和撤回'), ['moved', 'withdrawn', 'expired'])].filter((g) => g.rows.length).map((g) => ({ ...g, note: t('{0} 篇', { 0: g.rows.length }) }));
   // 要盯的作者名额紧，页首已经写了，不在每一行重复；已经通过的也不再提醒名额紧
   const watched = caps.map((c) => c.name), hard = (r: ArrReg) => r.issues.some((x) => x.block);
+  const reminds = useReminds(), told = (id: string) => reminds.find((m) => m.reg_id === id);
   const warn = (r: ArrReg) => r.issues.filter((x) => !(x.code === 'none_elig' && r.status !== 'pending') && !(x.code === 'cap_tight' && watched.includes(x.who ?? '')) && !(r.status !== 'pending' && x.code.endsWith('_tight'))).map(issueText).join(t('；'));
   const other = (r: ArrReg) => [{ label: t('换会'), sub: t('转到别的投稿池，或只写建议'), onClick: () => act(arrMoveAct(r.id, r.title)) }, { label: t('退回'), onClick: () => act(backAct(r)) }];
   const ask = R.resub === 'arr';   // 重投和分数的几列只有 ARR 有
   const titleOf = (name: string) => data.cycles.find((c) => c.name === name)?.title ?? name;
-  const decide = (r: ArrReg) => (r.can_decide ? <span className="flex items-center gap-2">{r.status === 'pending' ? !hard(r) && <Button kind="primary" onClick={() => act(passAct(r))}>{t('通过')}</Button> : null}<MenuButton label={r.status === 'pending' ? t('不通过') : t('改决定')} acts={other(r)} /></span>
+  const decide = (r: ArrReg) => (r.can_decide ? <span className="flex items-center gap-2">{r.status !== 'pending' ? null : !hard(r) ? <Button kind="primary" onClick={() => act(passAct(r))}>{t('通过')}</Button> : told(r.id)?.text && <Button disabled={!!told(r.id)!.no} title={told(r.id)!.no ?? undefined} onClick={() => act(remindAct(told(r.id)!))}>{t('私信提醒')}</Button>}<MenuButton label={r.status === 'pending' ? t('不通过') : t('改决定')} acts={other(r)} /></span>
     : <>{r.status === 'moved' ? <Moved r={r} /> : ST[r.status]}{r.decide_note && <span className="block text-small whitespace-normal">{r.decide_note}</span>}
       {r.transfer_pool && <span className="mt-1 block"><Button onClick={() => act(transferAct(r, r.transfer_pool!, titleOf(r.transfer_pool!)))}>{t('转到 {0}', { 0: titleOf(r.transfer_pool) })}</Button></span>}</>);
   const refused = (r: ArrReg) => r.declined?.map((x, i) => <span key={i} className="mt-1 block text-small whitespace-normal">{t('{0} 做不了：{1}', { 0: x.name, 1: x.note ?? '' })}</span>);
@@ -204,7 +206,7 @@ function Mine({ data, me }: { data: Base & { claims: ArrClaim[] }; me: Me }) {
 export function ArrOne({ me, id }: { me: Me; id: string }) {
   const { data, error, reload } = useViews<Base & { sponsors: ArrSponsor[]; claims: ArrClaim[]; prevs: Prev[]; people: Person[]; subs: Submission[] }>({ ...BASE, sponsors: ['arr_sponsor'], claims: ['arr_claim'], prevs: ['arr_prev'], people: ['person_pick'], subs: ['submission'] });
   const [act, setAct] = useState<Act | null>(null), [edit, setEdit] = useState(false), [check, setCheck] = useState(false), [page, setPage] = useState<PageInfo | null>(null);
-  const mobile = useIsMobile(), r = data?.regs.find((x) => x.id === id), home = data?.cycles.find((c) => c.name === r?.cycle);
+  const m = useReminds().find((x) => x.reg_id === id), mobile = useIsMobile(), r = data?.regs.find((x) => x.id === id), home = data?.cycles.find((c) => c.name === r?.cycle);
   // 看得到这个池子全部的，返回到池子；别人返回到自己的申请
   const back = home?.can_pool ? { label: home.title, href: `#${poolAt(home.name)}` } : { label: t('投稿申请'), href: '#/outcome/arr' };
   useEffect(() => { window.scrollTo(0, 0); }, [id]);
@@ -225,13 +227,13 @@ export function ArrOne({ me, id }: { me: Me; id: string }) {
   return <PageScope value={setPage}><div>
     <PaneHead title={r.title} sub={`${where(r)} · ${stepLine(r)}`} back={back} actions={r.can_decide || r.can_edit || (r.status === 'moved' && !r.moved_to && director && dests.length > 0) ? <>
       {r.can_decide && r.status === 'pending' && !hard && <Button onClick={() => setAct(passAct(r))}>{t('通过')}</Button>}
-      {r.can_decide && <><Button onClick={() => setAct(arrMoveAct(r.id, r.title))}>{t('换会')}</Button><Button onClick={() => setAct(backAct(r))}>{t('退回')}</Button></>}
+      {r.can_decide && <><Button onClick={() => setAct(arrMoveAct(r.id, r.title))}>{t('换会')}</Button><Button onClick={() => setAct(backAct(r))}>{t('退回')}</Button></>}{r.can_decide && blocked(r) && <BlockedButtons r={r} m={m} onAct={setAct} />}
       {r.can_edit && <><Button onClick={() => setEdit(true)}>{t('修改')}</Button><Button onClick={() => setAct(drop)}>{t('撤回申请')}</Button></>}
       {r.status === 'moved' && !r.moved_to && director && (dests.length === 1 && r.transfer_pool ? <Button onClick={() => setAct(transferAct(r, dests[0].name, dests[0].title))}>{t('转到 {0}', { 0: dests[0].title })}</Button>
         : <MenuButton label={t('转到投稿池')} acts={dests.map((c) => ({ label: c.title, onClick: () => setAct(transferAct(r, c.name, c.title)) }))} />)}</> : undefined} />
     {r.status === 'moved' && <Note className="mb-4" title={<Moved r={r} />}>{r.decide_note}</Note>}
     {r.status === 'returned' && <Note className="mb-4" title={t('已退回，请改好后再送')}>{r.decide_note}</Note>}
-    <Issues r={r} />
+    <Issues r={r} m={m} />
     {r.can_decide && <CapStats caps={caps} cur={cycle} />}
     {r.steps.step != null && <><SectionHead note={t('做完这几步才算投好')} actions={<>{r.steps.can_number && <Button onClick={() => setAct(numberAct(r))}>{r.steps.number == null ? t('填投稿编号') : t('改投稿编号')}</Button>}
       {r.steps.can_check && <Button onClick={() => setCheck(true)}>{t('做投前检查')}</Button>}{r.steps.can_judge && r.steps.state === 'checking' && <Button onClick={() => setAct(checkPass(r, items))}>{t('检查通过')}</Button>}{r.steps.can_judge && <Button onClick={() => setAct(checkBack(r))}>{t('检查退回')}</Button>}</>}>{t('进度')}</SectionHead><StepFacts r={r} />
@@ -272,9 +274,9 @@ export function RoundNow({ me, unit, regs, cycles, onDone }: { me: Me; unit: Pro
 // 「决定」页的一件：名额、提醒和分数，和投稿池读的是同一份
 export function ArrDecideFacts({ id }: { id: string }) {
   const { data } = useViews<Base>(BASE);
-  const r = data?.regs.find((x) => x.id === id), c = data?.cycles.find((x) => x.name === r?.cycle);
+  const m = useReminds().find((x) => x.reg_id === id), r = data?.regs.find((x) => x.id === id), c = data?.cycles.find((x) => x.name === r?.cycle);
   if (!data || !r) return null;
   const caps = data.caps.filter((x) => x.cycle === r.cycle);
-  return <div className="mt-4"><Issues r={r} />{r.live && <CapStats caps={caps} cur={c} />}
+  return <div className="mt-4"><Issues r={r} m={m} />{r.live && <CapStats caps={caps} cur={c} />}
     <Facts rows={[[t('投稿池'), r.pool_title], [t('重投'), c?.rules.resub === 'arr' && resubText(r)], [t('上轮主审分'), r.resub && scoreOf(r)], [t('审稿人均分'), r.resub && r.prev_mean != null && num(r.prev_mean)], [t('占名额'), caps.length > 0 && r.tracked_names], [t('互审人'), needReviewer(r) && (reviewerText(r) ?? t('还没填，通过以后也可以填'))]]} /></div>;
 }

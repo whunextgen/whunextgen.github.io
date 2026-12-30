@@ -18,6 +18,8 @@ import { materialOf } from './material';
 import { fillJoin, joinFields, termFields } from '../people/joinPlan';
 import { FileLinks } from '../../unitFiles';
 import { ArrDecideFacts, arrMoveAct } from '../outcome/ArrPane';
+import { type ArrReg } from '../outcome/arrText';
+import { BlockedButtons, blocked, useReminds } from '../outcome/Remind';
 import { type Act, ActHost, Button, Empty, type Fact, Facts, Loading, type MenuAct, MenuButton, notify, type PageInfo, PageScope, PageSegs, PaneHead, type PaneItem, type PaneSection, SectionHead, SplitView } from '../kit';
 
 export interface Decision { id: string; seq: number; kind: string; kind_label: string; ref_id: string; ref_year: number | null; title: string; body: string; proposer_name: string | null; mine: boolean;
@@ -78,8 +80,9 @@ export function NativeDecide({ me, arg }: { me: Me; arg: string }) {
   const { data, error, reload } = useViews<{ d: Decision[]; ms: Motion[]; sp: Special[]; fc: { id: string; project_id: string; amount_from: string; amount_to: string }[]; info: { am_voter: boolean }[]; targets: { id: string; code: string; name: string; layer: string; owner_name: string | null }[];
     persons: { id: string; name: string; rank_label: string }[]; st: { id: string; code: string; name: string; layer: string }[]; tiers: { id: string; year: number; name: string; amount: string; slots: number }[]; cards: { id: string; card_no: string; name: string; status: string }[]; funds: { id: string; name: string; status: string }[] }>({
     d: ['center_decision'], ms: ['council_motion'], sp: ['special_approval'], fc: ['fixed_change'], info: ['council_info'], targets: ['council_targets'], persons: ['council_people'], st: ['special_targets'], tiers: ['budget_tier'], cards: ['card_pick'], funds: ['fund_project'] });
+  const regs = useViews<{ r: ArrReg[] }>({ r: ['arr_registration'] }).data?.r, reminds = useReminds();
   const mobile = useIsMobile();
-  const [act, setAct] = useState<{ a: Act; next?: boolean } | null>(null);   // next：办完这一件，选中下一件
+  const [act, setAct] = useState<{ a: Act; next?: boolean; stay?: boolean } | null>(null);   // next：办完这一件，选中下一件
   const [page, setPage] = useState<PageInfo | null>(null);
   useEffect(() => { window.scrollTo(0, 0); }, [arg]);
   const [a0 = '', a1 = ''] = arg.split('/');
@@ -110,11 +113,12 @@ export function NativeDecide({ me, arg }: { me: Me; arg: string }) {
     { title: t('退回：{0}', { 0: x.title }), submitLabel: t('退回'), fields: [{ name: 'n', label: t('理由（提交人看得到）'), type: 'area' }], run: (v) => rpc('check_fixed_change', { id: x.ref_id, ok: false, source: null, note: v.n }) }];
   // 这一件能办的：一个主操作、一个退回，放在工具栏里，滚动时一直看得到。没谈 1v1 的退组，主操作是登记
   const pair = !cur ? undefined : cur.can_check ? checkActs(cur) : cur.can_decide && cur.status === 'open' ? [cur.needs_talk && !cur.talk_on ? talkAct(cur) : decideActs(cur)[0], decideActs(cur)[1]] : undefined;
+  const reg = cur?.kind === 'arr_register' && cur.can_decide && cur.status === 'open' ? regs?.find((r) => r.id === cur.ref_id) : undefined, stuck = blocked(reg);   // 不能通过的投稿申请：主操作换成私信提醒
   const talk = !!cur && !cur.can_check && cur.needs_talk && !cur.talk_on;
   const buttons = pair && <div className="flex items-center gap-2">
-    <Button className="glass" onClick={() => setAct({ a: pair[1], next: true })}>{t('退回')}</Button>
-    {cur?.kind === 'arr_register' && <Button className="glass" onClick={() => setAct({ a: arrMoveAct(cur.ref_id, cur.title), next: true })}>{t('换会')}</Button>}
-    <Button main onClick={() => setAct({ a: pair[0], next: !talk })}>{talk ? pair[0].title : pair[0].submitLabel}</Button></div>;
+    {stuck && mobile ? <MenuButton label={t('不通过')} acts={[{ label: t('换会'), onClick: () => setAct({ a: arrMoveAct(cur!.ref_id, cur!.title), next: true }) }, { label: t('退回'), onClick: () => setAct({ a: pair[1], next: true }) }]} /> : <><Button className="glass" onClick={() => setAct({ a: pair[1], next: true })}>{t('退回')}</Button>
+    {cur?.kind === 'arr_register' && <Button className="glass" onClick={() => setAct({ a: arrMoveAct(cur.ref_id, cur.title), next: true })}>{t('换会')}</Button>}</>}
+    {stuck ? <BlockedButtons r={reg!} m={reminds.find((m) => m.reg_id === reg!.id)} glass onAct={(a) => setAct({ a, stay: true })} /> : <Button main onClick={() => setAct({ a: pair[0], next: !talk })}>{talk ? pair[0].title : pair[0].submitLabel}</Button>}</div>;
   const form = (a: Act) => setAct({ a });
   const specialActs = (): MenuAct[] => {
   if (!data) return [];
@@ -136,7 +140,7 @@ export function NativeDecide({ me, arg }: { me: Me; arg: string }) {
   useToolbar({ title: inside ? page?.title : undefined, back: inside ? { label: t('决定'), href: listHref } : undefined,
     status: !data ? undefined : inside ? (cur ? [cur.kind_label, wait(cur)].join(' · ') : sp ? t('特批') : t('历史决议')) : director ? (todo.length ? t('{0} 项待决定', { 0: todo.length }) : t('没有待决定的事项')) : checks.length ? t('{0} 项待核对', { 0: checks.length }) : undefined,
     primary: buttons ?? (seg === 'special' && director && data && !inside ? <MenuButton main label={t('特批')} acts={specialActs()} /> : undefined) },
-  [data, arg, mobile, atList, page?.title, cur?.id, cur?.talk_on]);   // eslint-disable-line react-hooks/exhaustive-deps
+  [data, arg, mobile, atList, page?.title, cur?.id, cur?.talk_on, stuck, reminds]);   // eslint-disable-line react-hooks/exhaustive-deps
   if (!data) return <Loading error={error} rows={5} />;
 
   const proposeActs: MenuAct[] = [
@@ -151,7 +155,7 @@ export function NativeDecide({ me, arg }: { me: Me; arg: string }) {
   const active = seg === 'check' ? checks : todo;
   // 办完一件，选中下一件；地址换掉，不在返回里留下已办的
   const after = () => {
-    notify.ok(t('已办'));
+    if (!act?.stay) notify.ok(t('已办'));
     if (act?.next && cur) { const k = active.findIndex((x) => x.id === cur.id), rest = active.filter((x) => x.id !== cur.id), n = rest[Math.min(Math.max(k, 0), rest.length - 1)]; go(n ? `/decide/${n.id}` : listHref.slice(1), true); }
     reload();
   };

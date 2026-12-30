@@ -163,8 +163,12 @@ await pass(ine[0]); await pass(ine[1]);
 await no('第 3 篇不行', /外校新人 没有审稿资格，已通过 2 篇，达到上限 2 篇/, D, 'decide_arr', { id: ine[2], verdict: 'approve' });
 // 同一个人两篇填的资格不一样
 const cl = await icml(SEC, null, [e('外校新人', true)]);
-await no('资格前后不一', /外校新人 的审稿资格，和已通过的另一篇里填的不一样/, D, 'decide_arr', { id: cl, verdict: 'approve' });
-// 作者都没有资格：每人 1 篇，不用定互审人
+await no('资格前后不一', /外校新人 的审稿资格，和已通过的另一份申请里填的相反/, D, 'decide_arr', { id: cl, verdict: 'approve' });
+// 作者都没有资格：ICML 默认要有一位合格作者（0797），没有的不能通过；关掉这一条，按每人 1 篇算，不用定互审人
+{ const nx = await icml(SEC, null, [e('外校丁', false), e('外校戊', false)]);
+  eq([(await codes(nx, SEC)), (await row(nx)).steps.flow], [[['none_elig', true]], [1, 2, 3, 4]], '不能通过，照样是四步');
+  await no('一位合格作者都没有', /不能通过：ICML 的投稿要有至少一位合格作者，由这位作者担任互审人/, D, 'decide_arr', { id: nx, verdict: 'approve' }); await call(D, 'withdraw_arr_registration', { id: nx }); }
+await call(D, 'save_arr_pool', { name: IC, rules: { need_eligible: false } });
 const no1 = await icml(SEC, null, [e('外校丁', false), e('外校戊', false)]), no2 = await icml(SEC, null, [e('外校己', false), e('外校丁', false)]);
 eq((await row(no1, SEC)).issues.map((x) => x.code), ['none_elig'], '申请人看得到这一条说明');
 await pass(no1);

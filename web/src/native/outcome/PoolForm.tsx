@@ -19,7 +19,7 @@ const pair = (x: string): [string, string] => { const i = x.search(/[：:]/); re
 const fill = (r: Partial<PoolRules>): V => ({
   venue: str(r.venue), title: str(r.title), tz: r.tz ?? 'AoE', abstract: str(r.abstract).replace(' ', 'T'), deadline: str(r.deadline).replace(' ', 'T'), closes_on: str(r.closes_on).slice(0, 10),
   dates: (r.dates ?? []).map((x) => `${x.label}：${x.when}`).join('\n'), tracks: (r.tracks ?? []).join('\n'), links: (r.links ?? []).map((x) => `${x.label}：${x.url}`).join('\n'), note: str(r.note),
-  resub: r.resub ?? 'none', reviewer: r.reviewer ?? 'none', reviewer_cap: str(r.reviewer_cap ?? 2), number: String(r.number ?? true), check: String(r.check ?? true),
+  resub: r.resub ?? 'none', reviewer: r.reviewer ?? 'none', reviewer_cap: str(r.reviewer_cap ?? 2), number: String(r.number ?? true), check: String(r.check ?? true), need_eligible: String(r.need_eligible ?? true),
   items: (r.items ?? []).map((x) => (x.explain ? `${x.label}：${x.explain}` : x.label)).join('\n'), ...Object.fromEntries(LIMITS.map(([k]) => [k, str(r[k])])) });
 
 export function PoolForm({ pool, onClose, onDone }: { pool?: ArrCycle; onClose: () => void; onDone: (name: string) => void }) {
@@ -53,7 +53,7 @@ function Body({ pool, data, onClose, onDone }: { pool?: ArrCycle; data: { preset
     if (dates.some(([a, b]) => !a || !b)) { setError(t('「别的日期」每行写「名称：时间」')); return; }
     if (more.person && !more.cap) { setError(t('请填写新加的作者最多几篇')); return; }
     const rules = { venue: v.venue, title: v.title, tz: v.tz, abstract: v.abstract, deadline: v.deadline, closes_on: v.closes_on, dates: dates.map(([label, w]) => ({ label, when: w })), tracks: lines(v.tracks), links: links.map(([label, url]) => ({ label, url })), note: v.note,
-      resub: isArr ? v.resub : 'none', reviewer: !isArr && v.reviewer === 'registry' ? 'none' : v.reviewer, reviewer_cap: v.reviewer_cap, number: v.number === 'true', check: v.check === 'true', ...Object.fromEntries(LIMITS.map(([k]) => [k, v[k]])),
+      resub: isArr ? v.resub : 'none', reviewer: !isArr && v.reviewer === 'registry' ? 'none' : v.reviewer, reviewer_cap: v.reviewer_cap, number: v.number === 'true', check: v.check === 'true', need_eligible: v.reviewer === 'author' && v.need_eligible === 'true', ...Object.fromEntries(LIMITS.map(([k]) => [k, v[k]])),
       items: lines(v.items).map(pair).map(([label, explain]) => ({ label, explain })),
       caps: [...Object.entries(s.caps).filter(([, c]) => c.trim()).map(([id, cap]) => ({ id, cap })), ...(more.person ? [{ person_id: more.person, cap: more.cap }] : [])] };
     setBusy(true); setError('');
@@ -80,9 +80,10 @@ function Body({ pool, data, onClose, onDone }: { pool?: ArrCycle; data: { preset
         <Group>{part('steps', t('步骤和篇数'), <>
           {input({ name: 'reviewer', label: t('要不要审稿的人'), options: [...(isArr ? [['registry', t('担保人：从登记过资格的人里派')] as [string, string]] : []), ['author', t('互审人：申请人从有审稿资格的作者里填')], ['none', t('不用')]] })}
           {v.reviewer === 'author' && input({ name: 'reviewer_cap', label: t('一个人最多互审几篇'), type: 'number' })}
+          {v.reviewer === 'author' && input({ name: 'need_eligible', label: t('没有合格作者的不能通过'), type: 'check' })}
           {input({ name: 'number', label: t('投稿以后填 OpenReview 编号'), type: 'check' })}{input({ name: 'check', label: t('截稿前由中心负责人检查'), type: 'check' })}
           {isArr && input({ name: 'resub', label: t('重投规则'), options: [['arr', t('ARR 的：问上一轮，1.5 分隔一轮，1 分不能再投')], ['none', t('不问')]] })}
-          <div className="grid gap-4 md:grid-cols-2">{LIMITS.map(([name, label]) => input({ name, label, type: 'number', required: false }))}</div></>, t('空着的就不限'))}
+          <div className="grid gap-4 md:grid-cols-2">{LIMITS.filter(([name]) => name !== 'none_cap' || v.reviewer !== 'author' || v.need_eligible !== 'true').map(([name, label]) => input({ name, label, type: 'number', required: false }))}</div></>, t('空着的就不限'))}
         {part('text', t('方向、检查和说明'), <>
           {input({ name: 'tracks', label: t('方向，一行一个；空着由申请人自己写'), type: 'area', required: false })}
           {v.check === 'true' && input({ name: 'items', label: t('检查哪几项，一行一项，写「名称：说明」'), type: 'area' })}

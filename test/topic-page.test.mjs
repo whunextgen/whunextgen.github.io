@@ -302,7 +302,7 @@ assert.ok(!/'\/(plan|budget|review|caps|desk)(\/\{year\})?'\]/.test(rulesSrc), '
 
 // ---------- 四、没有页丢入口 ----------
 // 课题页从研究目录、研究单元主页、首页的课题树、立项页进；年度预算的事从财务纵览（成员）进本人课题
-const research = readFileSync('web/src/pages/Research.tsx', 'utf8'), unit = readFileSync('web/src/native/unit/ResourcePane.tsx', 'utf8');
+const research = readFileSync('web/src/native/research/ResearchPage.tsx', 'utf8'), unit = readFileSync('web/src/native/unit/ResourcePane.tsx', 'utf8');
 assert.ok(research.includes('topicHref('), '研究目录链到课题页'); n++;
 assert.ok(unit.includes("topicHref(") && unit.includes("'budget'"), '研究单元主页链到课题页的预算一栏'); n++;
 for (const k of ['成员', '课题负责人']) { assert.ok(allowed(k).has('/research') && allowed(k).has('/apply'), `${k}：研究目录、立项都有入口`); n++; }
