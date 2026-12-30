@@ -12,14 +12,14 @@ interface Part { card_id: string; subject_id: string; amount: string }
 const blank = (): Part => ({ card_id: '', subject_id: '', amount: '' });
 const SYSTEM_TYPES = new Set(['在途补登', '学校明细账', '旧门户导入']);
 
-export function NewRequest({ cards, subjects, types, picks, units, canCard, reqs = [], onDone }: { reqs?: Req[]; cards: CardPick[]; subjects: Subject[]; types: ExpenseType[]; picks: LinePick[]; units: Project[]; canCard: boolean; onDone: (msg: string) => void }) {
+export function NewRequest({ cards, subjects, types, picks, units, canCard, reqs = [], start, onDone }: { start?: { unit: string; title: string }; reqs?: Req[]; cards: CardPick[]; subjects: Subject[]; types: ExpenseType[]; picks: LinePick[]; units: Project[]; canCard: boolean; onDone: (msg: string) => void }) {
   const usable = cards.filter((c) => c.status === 'active');
-  const [v0, setV] = useState({ card_id: '', subject_id: '', expense_type_id: '', title: '', amount: '', eta_date: '', path: '', emergency: false });
+  const [v0, setV] = useState({ card_id: '', subject_id: '', expense_type_id: '', title: start?.title ?? '', amount: '', eta_date: '', path: '', emergency: false });
   const [split, setSplit] = useState(false);
   const [byLine, setByLine] = useState(picks.length > 0);
-  const [line0, setLine] = useState({ project: '', id: '' });
+  const [line0, setLine] = useState(() => { const at = units.find((u) => u.id === start?.unit)?.parent_id; return { project: at && picks.some((x) => x.project_id === at) ? at : '', id: '' }; });
   const [item0, setItem] = useState('');
-  const [unit, setUnit] = useState('');
+  const [unit, setUnit] = useState(line0.project ? start?.unit ?? '' : '');
   const projects = [...new Map(picks.map((x) => [x.project_id, x])).values()].sort((a, b) => a.project_code.localeCompare(b.project_code));
   // 只有一个可选的先选好；本人选过的以本人选的为准。暂停提新支出的行不替人选
   const only = <T,>(xs: T[]) => (xs.length === 1 ? xs[0] : undefined);

@@ -14,6 +14,12 @@ import { aldineProjectPath } from '../../aldine-core';
 import type { UnitProgress } from '../../unitProgress';
 import type { UnitShare } from '../../token';
 import { researchHref, topicHref } from '../../nav';
+import { readSide } from '../../app/side';
+import type { ArrCycle } from '../../arr';
+import { draftBy, subFirst, unitAct } from '../outcome/applyCore';
+import { StepButton, StepHost, type StepOpen } from '../outcome/Apply';
+import type { ArrReg } from '../outcome/arrText';
+import { stagesOf } from '../research/stage';
 import { go as navTo } from '../../bridge';
 import { LOCALE, t } from '../../i18n';
 import { useToolbar } from '../../app/Toolbar';
@@ -36,20 +42,21 @@ const FROM: Record<string, Pane> = { now: 'history', history: 'history', biweekl
 type Views = {
   units: Project[]; members: ProjectMember[]; shares: UnitShare[]; snaps: Snapshot[]; pitches: Pitch[]; queries: Query[]; notes: ReviewNote[]; spdf: SnapPdf[];
   reps: BiweeklyReport[];
-  uprog: UnitProgress[]; names: UnitNameIssue[]; th: { id: string }[]; subs: Submission[]; achs: Achievement[]; ms: Milestone[]; ubal: { balance: string }[];
+  uprog: UnitProgress[]; names: UnitNameIssue[]; th: { id: string }[]; subs: Submission[]; achs: Achievement[]; ms: Milestone[]; ubal: { balance: string }[]; regs: ArrReg[]; cycles: ArrCycle[];
 };
 export function NativeUnitPage({ me, id, tab, item }: { me: Me; id: string; tab: string; item?: string }) {
   const f = { project_id: id };
   const { data, error, reload: reloadPage } = useViews<Views>({
     units: ['project', { id }], members: ['project_member', f], shares: ['unit_share', f], snaps: ['snapshot', f], pitches: ['snapshot_pitch', f], queries: ['query', f], notes: ['review_note', f], spdf: ['snapshot_pdf'],
     reps: ['biweekly_report', f],
-    uprog: ['unit_progress', f], names: ['unit_name_check', { unit_id: id }], th: ['thesis_unit', { id }], subs: ['submission', f], achs: ['achievement', f], ms: ['milestone', f], ubal: ['unit_coin_balance', f],
+    uprog: ['unit_progress', f], names: ['unit_name_check', { unit_id: id }], th: ['thesis_unit', { id }], subs: ['submission', f], achs: ['achievement', f], ms: ['milestone', f], ubal: ['unit_coin_balance', f], regs: ['arr_registration'], cycles: ['arr_cycle'],
   }, id);
   // 「资源」一栏的数据点开才取；办完事两边一起重取
   const resReload = useRef<(() => void) | null>(null);
   const reload = useCallback(() => { reloadPage(); resReload.current?.(); }, [reloadPage]);
   const mobile = useIsMobile();
   const [act, setAct] = useState<Act | null>(null);
+  const [step, setStep] = useState<StepOpen | null>(null);
   const [snapFor, setSnapFor] = useState<{ s?: Snapshot } | null>(null);
   const [page, setPage] = useState<PageInfo | null>(null);
   useEffect(() => { window.scrollTo(0, 0); }, [tab, item]);
@@ -67,25 +74,29 @@ export function NativeUnitPage({ me, id, tab, item }: { me: Me; id: string; tab:
   const canRename = !!r && live && (r.mine || r.owner_id === me.id || r.parent_owner_id === me.id || me.role === 'director'), renaming = useRef<Act | undefined>(undefined);
   const small = 'rounded-full max-md:h-11 max-md:px-4';
   const status = !r ? undefined : inner ? r.name : <>{r.parent_id && <><a className="hover:underline" href={topicHref(r.parent_id)}>{r.parent_name}</a>{' · '}</>}{r.owner_name ?? '—'} · {r.unit_status ? UNIT_STATUS[r.unit_status] : ''}</>;
-  const back = !r ? undefined : !mobile || atDir ? { label: t('研究目录'), href: researchHref('dir') } : inner?.back ?? { label: r.name, href: unitHref(r.id) };
+  const back = !r ? undefined : !mobile || atDir ? readSide() === 'back' ? { label: t('目录'), href: researchHref('dir') } : { label: t('研究'), href: researchHref() } : inner?.back ?? { label: r.name, href: unitHref(r.id) };
+  // 投稿这一步（12-30）：只给负责人，有投稿池在收申请或有在办的申请时出现。交阶段稿是主按钮；投稿这一步先截止、或本期已经交了稿的，换它做主按钮
+  const sub = live && r.owner_id === me.id ? unitAct(data!.regs, data!.cycles, r.id) : null, canDraft = canSubmit && !cur && (atDir || at === 'history'), first = subFirst(sub, canSubmit && !cur ? draftBy(per) : null);
+  const stepBtn = r && sub && !inner ? <StepButton act={sub} unit={r} onOpen={setStep} main={first} /> : undefined;
+  const draftBtn = canDraft ? <Button main={!(stepBtn && first)} onClick={() => setSnapFor({})}>{t('交阶段稿')}</Button> : undefined, two = !!stepBtn && !!draftBtn;
   useToolbar({ status, title: inner?.title ?? r?.name, back,
     beside: r && !inner ? <div className="flex shrink-0 items-center gap-2 max-md:flex-col max-md:items-end">
       {canRename && <Button size="sm" className={small} onClick={() => renaming.current && setAct(renaming.current)}>{t('修改名称')}</Button>}
       {r.aldine_main ? <Button asChild size="sm" className={small}><a href={aldineProjectPath(r.aldine_main)} target="_blank" rel="noreferrer">{t('打开 Aldine')}<OpenIcon aria-hidden /></a></Button>
         : r.can_manage_unit && r.unit_status !== 'ended' ? <Button size="sm" className={small} onClick={() => setAct(bindAct(r))}>{t('绑定 Aldine')}</Button>
           : <span className="text-small whitespace-nowrap text-muted-foreground">{t('未绑定 Aldine')}</span>}</div> : undefined,
-    primary: canSubmit && !cur && (atDir || at === 'history') ? <Button main onClick={() => setSnapFor({})}>{t('交阶段稿')}</Button> : undefined },
-    [r?.id, r?.name, r?.owner_name, r?.unit_status, canSubmit, canRename, r?.aldine_main, r?.can_manage_unit, !!cur, atDir, at, mobile, inner?.title, back?.href]);
+    primary: mobile && two ? (first ? stepBtn : draftBtn) : first ? <>{draftBtn}{stepBtn}</> : stepBtn || draftBtn ? <>{stepBtn}{draftBtn}</> : undefined },
+    [r?.id, r?.name, r?.owner_name, r?.unit_status, canSubmit, canRename, r?.aldine_main, r?.can_manage_unit, !!cur, atDir, at, mobile, inner?.title, back?.href, sub?.kind, sub?.kind === 'apply' ? sub.pools.length : sub?.reg.id, first]);
 
   if (!data) return <Loading error={error} />;
-  if (!r) return <div className="py-6"><Empty>{t('研究单元不存在或无权查看。')}<a className="ml-2 text-brand hover:underline" href="#/research">{t('返回研究目录')}</a></Empty></div>;
+  if (!r) return <div className="py-6"><Empty>{t('研究单元不存在或无权查看。')}<a className="ml-2 text-brand hover:underline" href="#/research">{t('返回研究')}</a></Empty></div>;
   if (r.layer !== 'paper') { navTo(topicHref(r.id), true); return <Loading />; }
 
   const members = data.members.filter((m) => !m.left_on), papers = articlesOf(data.subs, data.achs, data.ms).articles;
   const href = (k: Pane) => unitHref(r.id, k);
   const items: PaneItem[] = [
     { key: 'history', label: t('稿子'), sub: !live ? t('{n} 次阶段稿', { n: snaps.length }) : cur ? t('本期已交') : t('本期未交'), href: href('history') },
-    { key: 'outcome', label: t('投稿和成果'), sub: articlesText(papers), href: href('outcome') },
+    { key: 'outcome', label: t('投稿和成果'), sub: stagesOf(data)(r.id).text || articlesText(papers), href: href('outcome') },
     ...(seesRes ? [{ key: 'resource', label: t('资源'), sub: t('{0} 名义币', { 0: num(data.ubal[0]?.balance ?? 0).toLocaleString(LOCALE, { maximumFractionDigits: 1 }) }), href: href('resource') }] : []),
     { key: 'roster', label: t('成员'), sub: t('{n} 人', { n: members.length }), href: href('roster') },
     { key: 'basics', label: t('基本信息'), sub: r.target_venue ? t('目标 {0}', { 0: r.target_venue }) : r.code, href: href('basics') },
@@ -110,7 +121,7 @@ export function NativeUnitPage({ me, id, tab, item }: { me: Me; id: string; tab:
 
   return (
     <PageScope value={setPage}>
-      <SplitView items={items} value={atDir ? null : at} label={t('研究单元的目录')} top={<>{banner}<div className="[&>section>div:first-child]:mt-0"><CurrentDraft {...draft} /></div></>}>
+      <SplitView items={items} value={atDir ? null : at} label={t('研究单元的目录')} top={<>{banner}<div className="[&>section>div:first-child]:mt-0"><CurrentDraft {...draft} /></div>{mobile && two && <div className="mt-3 px-1">{first ? draftBtn : stepBtn}</div>}</>}>
         {at === 'history' && <DraftPane d={draft} base={href('history')} item={item} reps={reps} queries={data.queries} notes={data.notes} act={setAct} />}
         {at === 'outcome' && <OutcomePane me={me} unit={r} snaps={data.snaps} arr={live && (lead || onPost(me))} base={href('outcome')} item={item} setAct={setAct} />}
         {at === 'resource' && <UnitResource me={me} unit={r} live={live} base={href('resource')} item={item} spends={lead || onPost(me)} setAct={setAct} onChange={reload} reloadRef={resReload} />}
@@ -118,6 +129,7 @@ export function NativeUnitPage({ me, id, tab, item }: { me: Me; id: string; tab:
         {at === 'basics' && <BasicsPane unit={r} me={me} onChange={reload} setAct={setAct} banner={banner} />}
       </SplitView>
       {snapFor && <Legacy><SnapshotDialog unit={r} cur={snapFor.s} uploaded={uploaded(snapFor.s)} told={toldOf(data.pitches, snapFor.s)} history={snaps} roster={roster()} me={me} period={per} onClose={() => setSnapFor(null)} onDone={reload} /></Legacy>}
+      <StepHost open={step} cycles={data.cycles} onClose={() => setStep(null)} onDone={reload} />
       <ActHost act={act} onClose={() => setAct(null)} onDone={reload} />
     </PageScope>
   );
@@ -134,12 +146,12 @@ function UnitResource({ reloadRef, ...p }: Omit<ComponentProps<typeof ResourcePa
 }
 
 // /unit/mine[/<一项>]：本人的研究单元。按本人在做的研究单元（负责人或名单里的人、进行中）：
-// 一个的直接进它的主页（这一项照带）；多个的到研究目录「我参与的」；一个也没有的到研究纵览
+// 一个的直接进它的主页（这一项照带）；别的都到「研究」
 export function NativeUnitMine({ tab }: { me: Me; tab: string }) {
   const { data, error } = useViews<{ units: ResearchUnit[] }>({ units: ['research_unit', { mine: 'true' }] });
   const mine = data ? data.units.filter((u) => u.mine && u.unit_status === 'active') : null;
   const to = !mine ? null : mine.length === 1 ? unitHref(mine[0].id, tab === 'biweekly' ? 'history' : tab in FROM ? tab as UnitTab : undefined)
-    : mine.length > 1 ? researchHref('dir', 'mine') : '#/s-research';
+    : '#/research';
   useEffect(() => { if (to) navTo(to, true); }, [to]);
   return <Loading error={error} />;
 }

@@ -1,20 +1,21 @@
-// 投稿和成果（12-23 第二次审）：先是稿件的表，点一行进入那一篇；成果等级、ARR 担保都在那篇里面，看内容不弹层，只有填写和确认才弹。
-// 只在研究单元页里；成果页点一行也到这里。base 是这个研究单元的稿件地址，每一层的地址接在后面——
+// 投稿和成果（12-30）：成果并进研究单元。先是这一轮投稿走到哪一步，再是经过（投稿、评审、结果、里程碑），录用以后要办的（版面费、注册费、宣传），最后是稿件和成果等级；
+// 点一行进入下一层，看内容不弹层，只有填写和确认才弹。base 是这个研究单元的稿件地址，每一层的地址接在后面——
 //   （空）稿件表　<编号> 一篇稿件　s-<编号> 一轮投稿　r-<编号> 一份评审　m-<编号> 一个里程碑　c-<编号> 一份担保　l-<1–4> 一级成果
 // 数据、权限、表单和接口调用与原来相同（milestones.tsx、review.tsx、arr.tsx、token.tsx）。
 import type { ReactNode } from 'react';
-import { rpc, useViews, type Achievement, type Me, type Milestone, type MilestoneKind, type Project, type ProjectMember, type ReviewPoint, type ReviewThread, type Submission, type SubmissionReview } from '../../api';
-import { day, type Field } from '../../base';
+import { rpc, useViews, type Achievement, type Me, type Milestone, type MilestoneKind, type Project, type ProjectMember, type ReviewPoint, type ReviewThread, type Req, type Submission, type SubmissionReview } from '../../api';
+import { day, reqBadge, type Field } from '../../base';
 import { t } from '../../i18n';
-import { AcceptedFromAldine, KIND, achievementAct, cycleText, kindText, linkOf, milestoneAct, milestoneDelAct, periodText, type PaperPostRow, type PromoRow, type Report, type Snap } from '../../milestones';
+import { AcceptedFromAldine, KIND, sortDesc, achievementAct, cycleText, kindText, linkOf, milestoneAct, milestoneDelAct, periodText, type PaperPostRow, type PromoRow, type Report, type Snap } from '../../milestones';
 import { AXES, AXIS, SUB_STATUS, Trend, reviewActs } from '../../review';
-import { ARR_ST, arrActs, type ArrClaim } from '../../arr';
-import { ArrUnit } from '../outcome/ArrPane';
+import { ARR_ST, arrActs, type ArrClaim, type ArrCycle } from '../../arr';
+import { RoundNow } from '../outcome/ArrPane';
+import { at as regAt, stepLine, type ArrReg } from '../outcome/arrText';
 import { LEVEL, type Outcome, type UnitPool } from '../../token';
 import { Legacy } from '@/components/legacy';
 import { articlesOf, scoreText, type Article } from '../outcome/articles';
 import type { Act } from './parts';
-import { type Back, Button, DataTable, Empty, Facts, Group, Loading, MenuButton, PaneHead, SectionHead } from '../kit';
+import { type Back, Button, DataTable, Empty, Facts, Group, ListRow, Loading, MenuButton, PaneHead, SectionHead, useCut } from '../kit';
 
 const n1 = (v: string | number | null | undefined) => (v == null ? '—' : String(Number(v)));
 const round = (s: Submission) => `${s.venue} ${s.cycle.slice(0, 7)}`;
@@ -44,7 +45,7 @@ function Rounds({ subs, reviews, points, threads }: { subs: Submission[]; review
 
 type Views = {
   ms: Milestone[]; achs: Achievement[]; reps: Report[]; posts: PaperPostRow[]; promos: PromoRow[]; members: ProjectMember[];
-  subs: Submission[]; reviews: SubmissionReview[]; points: ReviewPoint[]; threads: ReviewThread[]; claims: ArrClaim[]; outs: Outcome[]; pools: UnitPool[];
+  subs: Submission[]; reviews: SubmissionReview[]; points: ReviewPoint[]; threads: ReviewThread[]; claims: ArrClaim[]; outs: Outcome[]; pools: UnitPool[]; regs: ArrReg[]; cycles: ArrCycle[]; reqs: Req[];
 };
 interface Page { title: string; sub?: ReactNode; actions?: ReactNode; back: Back; body: ReactNode }
 export function OutcomePane({ me, unit, snaps, arr, base, item, setAct }: {
@@ -55,9 +56,11 @@ export function OutcomePane({ me, unit, snaps, arr, base, item, setAct }: {
   const { data, error, reload } = useViews<Views>({
     ms: ['milestone', f], achs: ['achievement', f], reps: ['parallel_report', { unit_id: unit.id }], posts: ['paper_post'], promos: ['promotion_of_achievement'], members: ['project_member', f],
     subs: ['submission', f], reviews: ['submission_review', f], points: ['review_point', f], threads: ['review_thread', f], claims: ['arr_claim'], outs: ['outcome', f], pools: ['unit_pool', f],
+    regs: ['arr_registration'], cycles: ['arr_cycle'], reqs: ['request', f],
   }, unit.id);
+  const cut = useCut();
   const D = data as Views;   // 下面几个函数只在读到数据以后用
-  const { articles, loose } = data ? articlesOf(data.subs, data.achs, data.ms) : { articles: [], loose: [] };
+  const { articles } = data ? articlesOf(data.subs, data.achs, data.ms) : { articles: [] };
   const active = unit.unit_status === 'active', ended = unit.unit_status === 'ended', canMark = me.role === 'director' || !!unit.mine || !!unit.member;
   const rv = reviewActs(unit.id);
   const page = data && item ? inner(item) : null;
@@ -65,21 +68,55 @@ export function OutcomePane({ me, unit, snaps, arr, base, item, setAct }: {
   if (page) return <div key={item}><PaneHead title={page.title} sub={page.sub} actions={page.actions} back={page.back} />{page.body}</div>;
 
   const buttons = canMark ? <><Button onClick={() => go(rv.sub())}>{t('登记投稿')}</Button><MenuButton label={t('登记进展')} acts={marks()} /></> : undefined;
+  const past = history(), accepted = articles.filter((a) => a.rel === 'self').flatMap((a) => a.achs).filter((a) => a.status !== 'withdrawn'), { list, more } = cut(past, t('经过'), 12);
   return <div>
-    <PaneHead title={t('投稿和成果')} actions={articles.length > 0 ? buttons : undefined} />
+    <PaneHead title={t('投稿和成果')} />
     {item && <p className="mb-3 text-sub text-muted-foreground">{t('这一条不存在或已删除。')}</p>}
-    {articles.length === 0 ? <Empty action={buttons && <div className="flex flex-wrap gap-2">{buttons}</div>}>{t('还没有稿件。投稿后登记会议和轮次，评审、录用都记在这篇下面。')}</Empty>
-      : <DataTable label={t('稿件')} rows={articles} id={(a) => a.key} href={(a) => `${base}/${a.key}`} initial={['date', 'desc']} cols={[
+    {arr && <RoundNow me={me} unit={unit} regs={D.regs} cycles={D.cycles} onDone={reload} />}
+    <SectionHead note={past.some((e) => e.review) ? t('评审仅中心成员可见，不得外传') : undefined} actions={past.length > 0 ? buttons : undefined}>{t('经过')}</SectionHead>
+    {past.length === 0 ? <Empty action={buttons && <div className="flex flex-wrap gap-2">{buttons}</div>}>{t('还没有投稿。')}</Empty>
+      : <><Group>{list.map((e) => <ListRow key={e.key} title={e.title} sub={e.sub} value={e.value} href={e.href} />)}</Group>{more}</>}
+    <SectionHead>{t('录用以后')}</SectionHead>
+    {accepted.length === 0 ? <Empty>{t('还没有录用。')}</Empty> : accepted.map((a) => after(a, accepted.length > 1))}
+    {articles.length > 0 && <><SectionHead>{t('稿件')}</SectionHead><DataTable label={t('稿件')} rows={articles} id={(a) => a.key} href={(a) => `${base}/${a.key}`} initial={['date', 'desc']} cols={[
         { key: 'title', label: t('稿件'), main: true, cell: (a) => <>{a.title}{a.rel === 'prior' && <span className="ml-2 text-small text-muted-foreground">{t('前作')}</span>}</>, sort: (a) => a.title },
         { key: 'venue', label: t('去向'), cell: (a) => a.venue, sort: (a) => a.venue },
         { key: 'state', label: t('状态'), cell: (a) => <span className="whitespace-nowrap text-foreground">{a.state}</span>, sort: (a) => a.state },
         { key: 'score', label: t('评分'), right: true, cell: scoreText, sort: (a) => (a.score ? Number(a.score.mean_overall) / Number(a.score.scale) : null) },
         { key: 'date', label: t('日期'), right: true, cell: (a) => a.date ?? '—', sort: (a) => a.date },
-      ]} phone={(a) => ({ title: a.title, sub: [a.rel === 'prior' && t('前作'), a.venue, a.score && scoreText(a)].filter(Boolean).join(' · '), value: a.state })} />}
-    {loose.length > 0 && <><SectionHead>{t('其他里程碑')}</SectionHead>{timeline(loose)}</>}
-    {!articles.some((a) => a.rel === 'self') && levels()}
-    {sponsor()}
+      ]} phone={(a) => ({ title: a.title, sub: [a.rel === 'prior' && t('前作'), a.venue, a.score && scoreText(a)].filter(Boolean).join(' · '), value: a.state })} /></>}
+    {levels()}
   </div>;
+
+  // ---------- 经过：投稿、评审、结果、其他里程碑，新的在前；以前没通过的申请、旧的担保也在这里 ----------
+  function history() {
+    type Ev = { key: string; on: string; title: string; sub: string; value?: string; href: string; review?: boolean };
+    const date = (m: Milestone) => (m.on_date ? day(m.on_date) : t('日期未登')), many = articles.length > 1, prior = (m: Milestone) => m.relation === 'prior' && t('前作');
+    const one = (m: Milestone): Ev => { const s = D.subs.find((x) => x.id === m.submission_id), nr = D.reviews.filter((x) => x.submission_id === s?.id).length, common = { key: m.id, on: day(m.sort_on) };
+      if (m.kind === 'review' && s) return { ...common, review: true, title: t('评审结果'), value: t('看评审'), href: `${base}/s-${s.id}`,
+        sub: [round(s), s.ac_overall != null && t('主审 {0}', { 0: n1(s.ac_overall) }), s.mean_overall != null && t('审稿人均分 {0}', { 0: n1(s.mean_overall) }), nr > 0 && t('{0} 份评审', { 0: nr }), prior(m), date(m)].filter(Boolean).join(' · ') };
+      if (m.kind === 'submit' && s) return { ...common, title: t('投 {0}', { 0: round(s) }), href: `${base}/s-${s.id}`, sub: [many && s.title, prior(m), date(m)].filter(Boolean).join(' · ') };
+      return { ...common, title: kindText(m), href: `${base}/m-${m.id}`, sub: [cycleText(m) || m.note, prior(m), date(m)].filter(Boolean).join(' · ') }; };
+    const seen = new Set(D.ms.filter((m) => m.kind === 'submit').map((m) => m.submission_id));
+    return [...[...D.ms].sort(sortDesc).map(one),
+      ...D.subs.filter((s) => !seen.has(s.id)).map((s): Ev => ({ key: s.id, on: day(s.submitted_on ?? s.cycle), title: t('投 {0}', { 0: round(s) }), sub: [many && s.title, SUB_STATUS[s.status]].filter(Boolean).join(' · '), href: `${base}/s-${s.id}` })),
+      ...(arr ? [...D.regs.filter((r) => r.project_id === unit.id && !(r.live && ['pending', 'approved', 'returned'].includes(r.status))).map((r): Ev => ({ key: r.id, on: day(r.created_at), title: t('申请投 {0}', { 0: r.pool_title }), sub: [stepLine(r), day(r.created_at)].join(' · '), href: `#${regAt(r.id)}` })),
+        ...arrOf().claims.filter((c) => !c.reg_id).map((c): Ev => ({ key: c.id, on: day(c.asked_at), title: t('{0} 担保', { 0: c.sponsor_name }), sub: [c.pool_title, ARR_ST[c.status][1], day(c.asked_at)].join(' · '), href: `${base}/c-${c.id}` }))] : []),
+    ].map((e, i) => ({ e, i })).sort((a, b) => b.e.on.localeCompare(a.e.on) || a.i - b.i).map((x) => x.e);
+  }
+  // ---------- 录用以后要办的：版面费、注册费是支出申请，宣传是论文支持和组内宣传 ----------
+  function after(a: Achievement, named: boolean) {
+    const spend = active && (unit.member || unit.owner_id === me.id), posts = D.posts.filter((p) => p.achievement_id === a.id), promos = D.promos.filter((p) => p.achievement_id === a.id).sort((m, n) => n.seq - m.seq);
+    const fee = (kind: string, name: string, word: RegExp) => { const xs = named ? [] : D.reqs.filter((r) => word.test(r.title) && !['rejected', 'released'].includes(r.status)).sort((m, n) => n.created_at.localeCompare(m.created_at)), x = xs[0];
+      return x ? <ListRow title={name} sub={x.title} value={reqBadge(x)[0]} href={`#/requests/${x.id}`} /> : spend ? <ListRow title={name}><Button href={`#/requests/new?unit=${unit.id}&fee=${kind}`}>{t('申请支出')}</Button></ListRow> : null; };
+    const line = (name: string, done: { id: string; label: string; href: string }[], add: string, href: string) => (done.length || a.can_post
+      ? <ListRow title={name} sub={done.length ? done.map((d) => <a key={d.id} className="mr-3 underline" href={d.href}>{d.label}</a>) : undefined}>{a.can_post ? <Button href={href}>{add}</Button> : null}</ListRow> : null);
+    return <Group key={a.id} className="mb-3" id={`sec-after-${a.id}`}>
+      <ListRow title={a.title} sub={[a.status === 'published' ? t('已发表') : t('已录用'), a.venue, a.year].filter(Boolean).join(' · ')} href={`${base}/${articles.find((x) => x.achs.includes(a))?.key ?? a.id}`} />
+      {fee('page', t('版面费'), /版面费|page charge/i)}{fee('conf', t('注册费'), /注册费|registration/i)}
+      {line(t('论文支持'), posts.map((p) => ({ id: p.id, label: `${t('第 {seq} 号', { seq: p.seq })} ${p.status_label}`, href: `#/paper-post/${p.seq}` })), t('发起论文支持'), `#/paper-post/from/${a.id}`)}
+      {line(t('组内宣传'), promos.map((p) => ({ id: p.id, label: `${t('第 {seq} 号', { seq: p.seq })} ${p.status_label}`, href: `#/promotion/${p.seq}` })), t('发起组内宣传'), `#/promotion/from/${a.id}`)}</Group>;
+  }
 
   // ---------- 能登记的 ----------
   function go(a: Omit<Act, 'submitLabel'> & { submitLabel?: string; label?: string }) {
@@ -118,8 +155,6 @@ export function OutcomePane({ me, unit, snaps, arr, base, item, setAct }: {
     const selfSubs = D.subs.filter((x) => x.relation === 'self');
     return { selfSubs, claims: D.claims.filter((c) => c.project_id === unit.id).sort((a, b) => b.asked_at.localeCompare(a.asked_at)), A: arrActs(selfSubs) };
   }
-  // ARR：研究单元只申请，中心决定并分配担保人（0770）；以前各轮的担保仍列在这里
-  function sponsor() { return arr ? <ArrUnit me={me} unit={unit} base={base} claims={arrOf().claims} /> : null; }
 
   // ---------- 稿件表下面的各层 ----------
   function inner(at: string): Page | null {
@@ -241,7 +276,7 @@ export function OutcomePane({ me, unit, snaps, arr, base, item, setAct }: {
               [t('组内宣传'), promos.length > 0 && promos.map((p) => <span key={p.id} className="block"><Out href="#/promotion">{t('第 {seq} 号', { seq: p.seq })} {p.status_label}{p.channels_label ? t('（{0}）', { 0: p.channels_label }) : ''}</Out></span>)]]} />
           </div>; })}
         {a.ms.length > 0 && <><SectionHead>{t('里程碑')}</SectionHead>{timeline(a.ms)}</>}
-        {a.rel === 'self' && <>{levels()}{sponsor()}</>}
+        {a.rel === 'self' && levels()}
       </> };
   }
 }

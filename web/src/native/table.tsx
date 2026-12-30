@@ -15,7 +15,7 @@ import { NextIcon, SortDownIcon, SortUpIcon } from './icons';
 import { useCut } from './more';
 
 type Key = string | number | null | undefined;
-export interface Col<T> { key: string; label: string; cell: (r: T, group?: string) => ReactNode; sort?: (r: T) => Key; right?: boolean; wide?: boolean; main?: boolean; wrap?: boolean }
+export interface Col<T> { key: string; label: string; cell: (r: T, group?: string) => ReactNode; sort?: (r: T) => Key; right?: boolean; wide?: boolean; main?: boolean; wrap?: boolean; width?: string }   // width：写了列宽（w-28）的表按给的宽排，几张同样的表上下对得齐；没写的列分剩下的宽
 type Order = [string, 'asc' | 'desc'];
 
 // 共用一个比较器：localeCompare 每比一次都要重新准备，行多时明显慢
@@ -84,12 +84,12 @@ export function DataTable<T>({ rows, cols, id, href, label, initial, phone, phon
       {hidden > 0 && <Button size="sm" onClick={() => pick!.set(new Set(able.filter((k) => pick!.on.has(k))))}>{t('只留列出来的')}</Button>}</p>}
     {rest.length > 0 && picked === 0 && hidden > 0 && <p role="status" className="mb-2 px-1 text-sub">{t('选中的 {0} 条都没列出来。', { 0: hidden })}</p>}
     <div className="overflow-hidden rounded-xl bg-card ring-1 ring-sep">
-      <table className="w-full border-collapse text-left text-sub" aria-label={label}>
+      <table className={cn('w-full border-collapse text-left text-sub', cols.some((c) => c.width) && 'table-fixed')} aria-label={label}>
         <thead><tr className="border-b border-sep">
           {pick && <th scope="col" className="w-10 py-2 pl-4"><Checkbox aria-label={rest.length > 0 ? t('全选列出来的 {0} 条', { 0: able.length }) : t('全选')} title={rest.length > 0 ? t('全选列出来的 {0} 条', { 0: able.length }) : undefined} className="align-middle after:absolute after:-inset-2 after:content-['']" checked={picked > 0 && picked === able.length ? true : picked > 0 ? 'indeterminate' : false} onCheckedChange={(v) => pick.set(new Set(v === true ? [...pick.on, ...able] : []))} /></th>}
           {cols.map((c) => { const on = order?.[0] === c.key; return (
             <th key={c.key} scope="col" aria-sort={on ? (order![1] === 'asc' ? 'ascending' : 'descending') : undefined}
-              className={cn('text-small font-medium whitespace-nowrap text-muted-foreground', !c.sort && 'px-3 py-2 first:pl-4', c.sort && '[&:first-child>button]:pl-4', c.right && 'text-right', c.wide && 'hidden @2xl:table-cell', !c.label && 'w-px')}>
+              className={cn('text-small font-medium whitespace-nowrap text-muted-foreground', !c.sort && 'px-3 py-2 first:pl-4', c.sort && '[&:first-child>button]:pl-4', c.right && 'text-right', c.wide && 'hidden @2xl:table-cell', !c.label && !c.width && 'w-px', c.width)}>
               {c.sort ? <button type="button" onClick={() => setOrder([c.key, on && order![1] === 'asc' ? 'desc' : 'asc'])}
                 className={cn('flex w-full items-center gap-1 rounded px-3 py-2 hover:text-foreground', c.right && 'justify-end', on && 'text-foreground')}>
                 {c.label}{on && (order![1] === 'asc' ? <SortUpIcon aria-hidden className="size-4" /> : <SortDownIcon aria-hidden className="size-4" />)}</button> : c.label}
