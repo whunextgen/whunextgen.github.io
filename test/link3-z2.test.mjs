@@ -47,10 +47,10 @@ await q("with c as materialized (select status_ctx('test')) update person set st
 eq((await one('select count(*)::int c from query_member where query_id=$1', [qid])).c, 1, '离开的队员移出质疑小队');
 const ev = await one("select data from object_event where obj_kind='query' and obj_id=$1 and event='member_removed'", [qid]);
 ok(ev.data.user === mem.id && ev.data.user_id === mem.id, '移出事件同时带 user 和 user_id');
-// 离开时账号已停用：私信照发，没有消息接手人的记进未送达（有接手人的转给接手人）
+// 质疑已经取消（0791）：移出只留记录，不发给本人，也不进未送达
 const sent = async (uid, re) => await said(uid, re) + (await q("select payload->>'text' t from notice_undelivered where user_id=$1", [uid])).filter((r) => re.test(r.t || '')).length;
-eq(await sent(mem.id, /你已离开中心，已移出研究单元「虚构研究单元」的质疑小队/), 1, '被移出的本人收到私信');
-eq(await said(owner.id, /虚构队员 已离开中心，已从「虚构研究单元」的质疑.*队伍里移出/), 1, '单元负责人收到私信');
+eq(await sent(mem.id, /你已离开中心，已移出研究单元「虚构研究单元」的质疑小队/), 0, '不发给被移出的本人');
+eq(await said(owner.id, /虚构队员 已离开中心，已从「虚构研究单元」的质疑.*队伍里移出/), 1, '单元负责人那条只留记录'); eq((await one("select count(*)::int c from feishu_outbox where payload->>'text' ~ '质疑' and status <> 'log' and level is not null")).c, 0, '质疑的都不发');
 // 负责人手动移出（旧的 user 键）照旧
 await as(owner.id, () => q('select remove_query_member($1,$2)', [qid, mate.id]));
 eq(await said(mate.id, /你已移出研究单元「虚构研究单元」的质疑小队.*自下一期起/), 1, '手动移出照旧通知本人');
