@@ -69,3 +69,6 @@ export function LangSwitch() {
     onClick: () => setLang(lang === 'en' ? 'zh' : 'en'),
   }, lang === 'en' ? '中文' : 'EN');
 }
+
+// 图上的月份：2026-12 写「12 月」，英文写 Dec
+export const monthLabel = (m: string) => (lang === 'en' ? new Date(2000, Number(m.slice(5, 7)) - 1, 1).toLocaleString('en', { month: 'short' }) : t('{0} 月', { 0: Number(m.slice(5, 7)) }));

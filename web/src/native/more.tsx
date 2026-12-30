@@ -3,6 +3,7 @@
 // 列到第几条按地址和名字记着，点进一条再回来还在那里
 import { useState, type ReactNode } from 'react';
 import { t } from '../i18n';
+import { Button } from '@/components/ui/button';
 
 export const PAGE = 30;
 const SHOWN = new Map<string, number>();
@@ -13,7 +14,7 @@ export function useCut() {
     const k = `${location.pathname}${location.search}|${name}`, n = Math.min(SHOWN.get(k) ?? page, rows.length), left = rows.length - n;
     const next = () => { SHOWN.set(k, n + page); bump((x) => x + 1); };
     return { list: rows.slice(0, n), more: (
-      <div className="zz-more" data-more={name}><span role="status">{left > 0 ? t('列出 {0} 条，共 {1} 条', { 0: n, 1: rows.length }) : t('{0} 条都列出来了', { 0: rows.length })}</span>
-        {left > 0 && <button type="button" className="ghost sm" onClick={next}>{t('再显示 {0} 条', { 0: Math.min(page, left) })}</button>}</div>) };
+      <div className="mt-3 flex flex-wrap items-center gap-3 px-1 text-small text-muted-foreground" data-more={name}><span role="status">{left > 0 ? t('列出 {0} 条，共 {1} 条', { 0: n, 1: rows.length }) : t('{0} 条都列出来了', { 0: rows.length })}</span>
+        {left > 0 && <Button size="sm" onClick={next}>{t('再显示 {0} 条', { 0: Math.min(page, left) })}</Button>}</div>) };
   };
 }

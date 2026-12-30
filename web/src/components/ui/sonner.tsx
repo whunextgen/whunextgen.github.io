@@ -1,6 +1,6 @@
 import { useTheme } from "@/lib/theme"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
-import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from "lucide-react"
+import { AlertIcon, BusyIcon, InfoIcon, OkIcon } from "@/native/icons"
 
 const Toaster = ({ ...props }: ToasterProps) => {
   const { resolvedTheme: theme } = useTheme()
@@ -12,19 +12,19 @@ const Toaster = ({ ...props }: ToasterProps) => {
       icons={{
         // 全站不用绿色：办完的提示是中性底，勾用朱红
         success: (
-          <CircleCheckIcon className="size-4 text-brand" />
+          <OkIcon className="size-4 text-brand" />
         ),
         info: (
           <InfoIcon className="size-4" />
         ),
         warning: (
-          <TriangleAlertIcon className="size-4" />
+          <AlertIcon className="size-4" />
         ),
         error: (
-          <OctagonXIcon className="size-4" />
+          <AlertIcon className="size-4" />
         ),
         loading: (
-          <Loader2Icon className="size-4 animate-spin" />
+          <BusyIcon className="size-4 animate-spin" />
         ),
       }}
       style={

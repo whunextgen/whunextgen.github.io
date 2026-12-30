@@ -2,24 +2,20 @@
 // 外框是原生的：工具栏里选年度，旁边是「设置」（截止日、预算科目与学校科目、导入学校系统文件）、「撤回核算」「年度决算」，主操作随当前这一步变：
 //   01 批准方案 · 03 评定完成 · 04 核算完成（整年一轮，0640；撤回在旁边）· 05 登记已报学校 · 06 登记学校下达 · 07 公布第 N 季价目（12-16 决定 7：价目只在这里公布）
 // 下面是八步条（做完的朱红勾，当前一步朱红圈）和一行「这一步 · 谁办 · 还差」；学校驳回后重新核算的，04 这一行先写「第 N 版核算 · 还差 M 行待重放」（0641）。中心助理只开第 03 步，其余步灰显。
-// 各步的正文仍是原来几页的组件（pages/BudgetYear.tsx 的 body，放在 Legacy 容器里），业务逻辑不动。年度按中心年度、按结束那年命名。
+// 各步的正文仍是原来几页的组件（pages/BudgetYear.tsx 的 body），业务逻辑不动。年度按中心年度、按结束那年命名。
 import { useEffect, useRef, useState } from 'react';
 import { rpc, useViews, type BudgetAccountYear, type CoinQuarter, type Me, type Project, type SchoolApply, type SchoolProject } from '../../api';
 import { BudgetYearPage, STEP_NAMES, type BudgetChromeProps } from '../../pages/BudgetYear';
 import { schoolApplyAct, schoolRegisterAct } from '../../pages/SchoolIssue';
 import { coinQuarterAct, qNo } from '../../token';
 import { BUDGET_STEPS, navSees, yearHref } from '../../nav';
-import { can, money, num, today } from '../../ui';
+import { can, money, num, today } from '../../base';
 import { t } from '../../i18n';
 import { go } from '../../bridge';
 import { useToolbar } from '../../app/Toolbar';
-import { Button } from '@/components/ui/button';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { Legacy } from '@/components/legacy';
-import { ConfirmDialog } from '../kit';
-import { StackTables } from '../stack';
-import { BarBtn, PrimaryBtn, RunAct, StepStrip, type FinAct } from './kit';
 import { warmStep } from './warm';
+import { type DoAct, ActHost, Button, ConfirmDialog, StepStrip, SelectBox } from '../kit';
 
 export function FinBudget({ me, year, step, query }: { me: Me; year: string; step: string; query: string }) {
   return <BudgetYearPage me={me} year={year} step={step} query={query} Chrome={Chrome} />;
@@ -37,7 +33,7 @@ function Chrome({ me, y, years, step, at, evalOnly, plan, picks, items, pending,
   const { data } = useViews<{ school: SchoolProject[]; sapply: SchoolApply[]; qs: CoinQuarter[]; projects: Project[]; acct: BudgetAccountYear[] }>({
     acct: ['budget_account_year', { year: String(year) }], projects: ['project'], school: ['school_project', { year: String(year) }], sapply: ['school_apply', { year: String(year) }], qs: ['coin_quarter'] }, String(year));
   useEffect(() => warmStep(year, step), [year, step]);   // 这一步的正文分几批取的，一次取齐
-  const [act, setAct] = useState<FinAct | null>(null);
+  const [act, setAct] = useState<DoAct | null>(null);
   const [closing, setClosing] = useState(false);
   const [err, setErr] = useState('');
   const sel = step === 'settings' ? 0 : Number(step);
@@ -58,13 +54,13 @@ function Chrome({ me, y, years, step, at, evalOnly, plan, picks, items, pending,
   const toIssue = school.filter((r) => num(r.placed) > 0 && !r.issue_id);
   const later = y.stage === 'fixed' || y.stage === 'issued';
   const curQ = data?.qs.find((q) => q.current);
-  const fromSchool = (a: { title: string; hint?: string; submitLabel?: string; fields: FinAct['fields']; danger?: boolean; run: FinAct['run'] }): FinAct => ({ ...a, label: a.submitLabel ?? t('确定') });
-  const pick = (title: string, rows: SchoolProject[], next: (r: SchoolProject) => FinAct): FinAct => ({
+  const fromSchool = (a: { title: string; hint?: string; submitLabel?: string; fields: DoAct['fields']; danger?: boolean; run: DoAct['run'] }): DoAct => ({ ...a, label: a.submitLabel ?? t('确定') });
+  const pick = (title: string, rows: SchoolProject[], next: (r: SchoolProject) => DoAct): DoAct => ({
     title, label: t('下一步'), fields: [{ name: 'p', label: t('项目'), options: rows.map((r): [string, string] => [r.fund_project_id, `${r.fund_project_name} · ${money(r.placed)}`]) }],
     run: async (v) => { const r = rows.find((x) => x.fund_project_id === v.p); if (r) setTimeout(() => setAct(next(r)), 0); } });
 
   // 这一步的主操作；条件不够的灰显，鼠标停上去说还差什么
-  let primary: { label: string; act?: FinAct; why?: string } | null = null;
+  let primary: { label: string; act?: DoAct; why?: string } | null = null;
   if (!evalOnly && step === '01' && director && y.stage === 'declare' && !plan?.published) {
     primary = { label: t('批准方案'), act: { title: t('批准 {year} 年度预算方案', { year }), label: t('批准'), fields: [], hint: plan ? t('总预算 {0}，直接确定金额的课题合计 {1}，档次合计 {2}，未分配 {3}。批准后向各课题公布档次，课题即可申请。', { 0: money(plan.total), 1: money(plan.modules), 2: money(plan.tiers), 3: money(num(plan.total) - num(plan.modules) - num(plan.tiers)) }) : t('批准后向各课题公布档次，课题即可申请。'),
       run: () => rpc('publish_budget_plan', { year, on: true }) } };
@@ -101,16 +97,14 @@ function Chrome({ me, y, years, step, at, evalOnly, plan, picks, items, pending,
     ...(director && y.stage === 'issued' ? [{ label: t('年度决算'), onClick: () => { setErr(''); setClosing(true); } }] : []),
   ];
   const yearPick = years.length > 1 && (
-    <select aria-label={t('年度')} value={year} onChange={(e) => go(yearHref(e.target.value, step === 'settings' ? 'settings' : evalOnly ? '03' : ''))}
-      className="h-7 rounded-full bg-transparent px-2 text-sub font-medium outline-none hover:bg-[var(--zz-fill)]">
-      {years.map((n) => <option key={n.year} value={n.year}>{t('{0} 年度', { 0: n.year })}</option>)}
-    </select>
+    <SelectBox fill className="w-auto max-md:flex-none" label={t('年度')} value={String(year)} onChange={(v) => go(yearHref(v, step === 'settings' ? 'settings' : evalOnly ? '03' : ''))}
+      options={years.map((n): [string, string] => [String(n.year), t('{0} 年度', { 0: n.year })])} />
   );
   const stepName = sel ? STEP_NAMES[step] : t('设置');
   useToolbar({
     status: sel ? t('{year} 年度 · 第 {0} 步 {1}', { year, 0: step, 1: stepName }) : t('{year} 年度 · 设置', { year }),
-    group: yearPick || (!mobile && more.length) ? <>{yearPick}{!mobile && more.map((m) => <BarBtn key={m.label} onClick={m.onClick} disabled={m.disabled} title={m.why}>{m.label}</BarBtn>)}</> : undefined,
-    primary: primary ? <PrimaryBtn disabled={!!primary.why || !primary.act} title={primary.why} onClick={() => { const p = primaryNow.current; if (p?.act && !p.why) setAct(p.act); }}>{primary.label}</PrimaryBtn> : undefined,
+    group: yearPick || (!mobile && more.length) ? <>{yearPick}{!mobile && more.map((m) => <Button kind="quiet" key={m.label} onClick={m.onClick} disabled={m.disabled} title={m.why}>{m.label}</Button>)}</> : undefined,
+    primary: primary ? <Button main disabled={!!primary.why || !primary.act} title={primary.why} onClick={() => { const p = primaryNow.current; if (p?.act && !p.why) setAct(p.act); }}>{primary.label}</Button> : undefined,
   }, [year, step, primary?.label, primary?.why, more.length, more.map((m) => m.label).join(), years.length, evalOnly, mobile]);
 
   // 这一步 · 谁办 · 还差
@@ -136,9 +130,9 @@ function Chrome({ me, y, years, step, at, evalOnly, plan, picks, items, pending,
         <b className="font-semibold">{sel ? t('第 {0} 步 · {1}', { 0: step, 1: stepName }) : t('设置')}</b>
         <span className="text-muted-foreground">{sel ? ` · ${WHO[step]}` : ''}{need ? ` · ${need}` : ''}</span>
       </p>
-      {mobile && more.length > 0 && <div className="mb-4 flex flex-wrap gap-2">{more.map((m) => <Button key={m.label} variant="secondary" size="sm" className="rounded-full" onClick={m.onClick} disabled={m.disabled} title={m.why}>{m.label}</Button>)}</div>}
-      <div className="zz-budget"><Legacy className="in-tab"><StackTables>{children}</StackTables></Legacy></div>
-      <RunAct act={act} onClose={() => setAct(null)} onDone={reload} />
+      {mobile && more.length > 0 && <div className="mb-4 flex flex-wrap gap-2">{more.map((m) => <Button key={m.label} size="sm" onClick={m.onClick} disabled={m.disabled} title={m.why}>{m.label}</Button>)}</div>}
+      <div data-year-body="">{children}</div>
+      <ActHost act={act} onClose={() => setAct(null)} onDone={reload} />
       <ConfirmDialog open={closing} title={t('结束 {year} 年度的预算？', { year })} action={t('办理年度决算')} error={err}
         body={t('决算后本年度未用的预算不结转，不可撤回。年度结束、支出申请都审批完毕后才能办理。')}
         onConfirm={async () => { try { await rpc('advance_budget_year', { year, action: 'final', amount: null, on_date: null }); setClosing(false); reload(); } catch (e) { setErr((e as Error).message); } }}

@@ -4,7 +4,7 @@
 //   徽章见 BadgeBook.tsx，币见 CoinPane.tsx，账号见 ../account/AccountPage.tsx（/account 不变），工资条是财务页的同一个组件（/salary 不变）。时间一律按北京时间。
 import { useState, type ReactNode } from 'react';
 import { rpc, useViews, type Me, type PeoplePick, type ResearchUnit } from '../../api';
-import { day, num } from '../../ui';
+import { day, num } from '../../base';
 import type { PathPerson, PathTask } from '../../path';
 import type { DailyRow, PersonAttr } from '../../growth';
 import type { Query } from '../../iterate';
@@ -13,16 +13,13 @@ import { t } from '../../i18n';
 import { menuPages } from '../../nav';
 import { AccountPane } from '../account/AccountPage';
 import type { BadgeMine } from '../badges';
-import { ActRow, DirPage, Mini } from '../dir';
 import { FinPayslip } from '../finance/Salary';
-import { Group, GroupNone } from '../group';
 import { RoundStrip, n1, type Act } from '../home/parts';
-import { ActDialog, Loading, notify } from '../kit';
 import { RoutineNow, newest, span, type Ready, type Routine } from '../path/parts';
-import { Blank, Btn, PaneHead, SectionHead } from '../split';
-import { DataTable } from '../table';
 import { BadgeBook } from './BadgeBook';
 import { CoinPane } from './CoinPane';
+import { ActDialog, Button, DataTable, Empty, Group, Loading, notify, PaneHead, ListRow, SectionHead } from '../kit';
+import { DirPage } from '../dir';
 
 interface Gain { period_start: string; a_li: string; a_ju: string; a_ti: string; a_yong: string; d_yuan: string; d_heng: string; d_li: string; d_zhen: string }
 interface Praise { id: string; from_user: string; from_name: string; to_user: string; to_name: string; virtue: 'yuan' | 'heng' | 'li' | 'zhen'; period_start: string; note: string | null; created_at: string }
@@ -52,13 +49,13 @@ function NowPane({ data }: { data: MineData }) {
   const { p, steps, ready, line } = pathOf(data), now = newest(data.routine).find((r) => r.current), per = data.td[0]?.period_start ?? data.daily.find((d) => d.current)?.period_start;
   return <div>
     <PaneHead title={t('本期')} sub={line} />
-    {!p ? <Blank action={<Btn href="#/account">{t('看我的账号')}</Btn>}>{t('期次日常从本人有在岗档案后开始记。')}</Blank> : <div className="@container"><div className="grid gap-x-6 @2xl:grid-cols-2">
+    {!p ? <Empty action={<Button href="#/account">{t('看我的账号')}</Button>}>{t('期次日常从本人有在岗档案后开始记。')}</Empty> : <div className="@container"><div className="grid gap-x-6 gap-y-8 @2xl:grid-cols-2">
       <section><SectionHead note={now ? span(now) : undefined}>{t('平时')}</SectionHead><RoutineNow r={now} /></section>
       <section><SectionHead>{t('晋升')}</SectionHead>
-        <Group>{steps.length === 0 ? <GroupNone>{t('这一级不再设晋升项。')}</GroupNone> : steps.map((x) => <ActRow key={x.code} title={t(x.title)}
+        <Group>{steps.length === 0 ? <Empty plain>{t('这一级不再设晋升项。')}</Empty> : steps.map((x) => <ListRow key={x.code} title={t(x.title)}
           value={x.status === 'done' ? <span className="text-brand">{t('已认定')}</span> : ready?.open_id && x.verify === 'director' ? t('待认定') : x.progress && t('论文 {0}', { 0: x.progress })} />)}</Group></section>
     </div></div>}
-    {per && <div className="mt-7"><RoundStrip per={per} marks={data.marks} /></div>}
+    {per && <div className="mt-8"><RoundStrip per={per} marks={data.marks} /></div>}
   </div>;
 }
 
@@ -73,7 +70,7 @@ function Reputation({ data, me, attr, run }: { data: MineData; me: Me; attr: Per
     { key: 'l', label: t('项'), main: true, cell: ([, l, w]) => <>{l}{w && <span className="ml-2 text-sub text-muted-foreground">{w}</span>}</> }, { key: 'g', label: t('本期'), right: true, cell: ([k]) => (g(k) > 0 ? `+${n1(g(k))}` : '—'), sort: ([k]) => g(k) },
     { key: 'v', label: t('累计'), right: true, cell: ([k]) => <b className="font-semibold text-foreground">{n1(attr?.[k] as string)}</b>, sort: ([k]) => num(attr?.[k] as string) },
   ]} phone={([k, l, w]) => ({ title: l, sub: w, value: `${n1(attr?.[k] as string)}${g(k) > 0 ? t('（本期 +{0}）', { 0: n1(g(k)) }) : ''}` })} />;
-  if (!attr) return <Blank action={<Btn href="#/account">{t('看我的账号')}</Btn>}>{t('声望在本人有在岗档案后显示。')}</Blank>;
+  if (!attr) return <Empty action={<Button href="#/account">{t('看我的账号')}</Button>}>{t('声望在本人有在岗档案后显示。')}</Empty>;
   // 阶段稿评审：本人所在研究单元最近一次阶段稿上记入的质疑，按理据体用计数
   const reviews = data.units.filter((u) => u.mine).map((u) => {
     const qs = data.queries.filter((x) => x.project_id === u.id && !x.parent_id); if (!qs.length) return null;
@@ -103,12 +100,12 @@ function Praises({ data, me, run }: { data: MineData; me: Me; run: (a: Act) => v
     fields: [{ name: 'to', label: t('嘉许谁'), options: people }, { name: 'virtue', label: t('记入'), options: VIRTUE_KEYS.map(([, k, l, w]): [string, string] => [k, `${l} · ${w}`]) }, { name: 'note', label: t('为什么'), required: false }],
     run: (v) => rpc('give_praise', { to: v.to, virtue: v.virtue, note: v.note || null }) };
   return <>
-    <SectionHead note={left > 0 ? t('本期还能给 {0} 次', { 0: left }) : t('本期嘉许已用完')} actions={left > 0 && people.length > 0 && <Btn onClick={() => run(give)}>{t('嘉许同伴')}</Btn>}>{t('嘉许')}</SectionHead>
+    <SectionHead note={left > 0 ? t('本期还能给 {0} 次', { 0: left }) : t('本期嘉许已用完')} actions={left > 0 && people.length > 0 && <Button onClick={() => run(give)}>{t('嘉许同伴')}</Button>}>{t('嘉许')}</SectionHead>
     <Group>
-      {got.length ? got.map((x) => <ActRow key={x.id} title={x.from_name} sub={x.note ?? t('没写理由')} value={`${vname(x.virtue)} +4`} />) : <GroupNone>{t('还没有收到嘉许。')}</GroupNone>}
-      {gave.map((x) => <ActRow key={x.id} title={t('给 {0}', { 0: x.to_name })} sub={x.note} value={vname(x.virtue)}>
-        <Mini onClick={() => run({ label: t('撤回'), title: t('撤回给 {0} 的嘉许？', { 0: x.to_name }), danger: true,
-          hint: t('对方的{0}随之减去 4，本期可以再给一次。', { 0: vname(x.virtue) }), fields: [], run: () => rpc('withdraw_praise', { id: x.id }) })}>{t('撤回')}</Mini></ActRow>)}
+      {got.length ? got.map((x) => <ListRow key={x.id} title={x.from_name} sub={x.note ?? t('没写理由')} value={`${vname(x.virtue)} +4`} />) : <Empty plain>{t('还没有收到嘉许。')}</Empty>}
+      {gave.map((x) => <ListRow key={x.id} title={t('给 {0}', { 0: x.to_name })} sub={x.note} value={vname(x.virtue)}>
+        <Button size="sm" onClick={() => run({ label: t('撤回'), title: t('撤回给 {0} 的嘉许？', { 0: x.to_name }), danger: true,
+          hint: t('对方的{0}随之减去 4，本期可以再给一次。', { 0: vname(x.virtue) }), fields: [], run: () => rpc('withdraw_praise', { id: x.id }) })}>{t('撤回')}</Button></ListRow>)}
     </Group>
   </>;
 }

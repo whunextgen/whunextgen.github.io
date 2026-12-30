@@ -1,30 +1,30 @@
 // 外壳（shadcn/ui）：登录、侧栏（app/Sidebar.tsx）、工具栏和头像菜单、搜索与快捷键（app/Toolbar.tsx）、手机标签栏（app/TabBar.tsx）、反馈按钮、全站名称与配色、登录即签到、新人信息收集的跳转。
-// 改版（12-16）：侧栏一级六项加「我的」，去掉面包屑；工具栏左边标题加一行状态，右边分组按钮、搜索、主操作、头像。路由和权限照旧（nav.ts navGroups），侧栏只是换了摆法（nav.ts sideNav）。
+// 科研和后台（1.20.35）：两份侧栏，工具栏上的切换只给有后台页的人；上次在哪边记在这台设备上，打开只属于一边的地址就换到那一边。
+// 改版（12-16）：侧栏加「我的」，去掉面包屑；工具栏左边标题加一行状态，右边分组按钮、搜索、主操作、头像。路由和权限照旧（nav.ts navGroups），侧栏只是换了摆法（nav.ts sideNav）。
 import { Component, Suspense, createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useRouterState } from '@tanstack/react-router';
-import { cn } from 'cn';
 import { ApiError, markPresence, queryClient, viewKey, viewQuery, type Me, type Project, type ProjectTag } from '../api';
-import { today } from '../ui';
+import { today } from '../base';
 import { routeInfo, useMoved, type ShellState } from '../main';
-import { menuPages, navSees, searchPages, sideNav, sideOwner, type HrNav } from '../nav';
+import { backNav, landing, menuPages, searchPages, sideNav, sideOf, sideOwner, type HrNav, type Side } from '../nav';
 import { applySitePalette } from '../palettes';
 import { PaletteTrialBar } from '../pages/Palette';
 import { FeedbackHost } from '../feedback';
 import { lang, setLang, t, tn } from '../i18n';
 import { go } from '../bridge';
-import { Legacy } from '@/components/legacy';
-import { Button, buttonVariants } from '@/components/ui/button';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { Alert, AlertDescription } from '@/components/ui/alert';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { preloadFirst } from '../native/registry';
 import { usePreload } from './preload';
 import { AppSidebar, type MineItem } from './Sidebar';
 import { SearchProvider, ToolsProvider, Toolbar } from './Toolbar';
+import { readSide, saveSide } from './side';
 import { TabBar } from './TabBar';
+import { Button, Note } from '@/native/kit';
+import { NextIcon } from '@/native/icons';
 
 // 标志：甲骨文「正」，上为囗（城邑），下为止（脚）
 export const Mark = ({ size = 26 }: { size?: number }) => (
@@ -52,30 +52,30 @@ const autoLogin = () => {
 
 // 本人信息还没回来：接着显示 index.html 里提前画好的框架（web/scripts/first-load.mjs），不闪一下文字
 const Boot = () => (document.documentElement.dataset.boot ? <div id="zz-boot" role="status" aria-label={t('加载中…')}><aside>{Array.from({ length: 7 }, (_, i) => <i key={i} />)}</aside><main>{Array.from({ length: 10 }, (_, i) => <i key={i} />)}</main></div> : <Wait />);
-const Wait = () => <p className="p-6 text-sm text-muted-foreground">{t('加载中…')}</p>;
+const Wait = () => <p className="p-6 text-body text-muted-foreground">{t('加载中…')}</p>;
 
 function LangButton({ className }: { className?: string }) {
-  return <Button variant="ghost" size="sm" className={className} lang={lang === 'en' ? 'zh' : 'en'} title={lang === 'en' ? '切换到中文' : 'Switch to English'} onClick={() => setLang(lang === 'en' ? 'zh' : 'en')}>{lang === 'en' ? '中文' : 'EN'}</Button>;
+  return <Button kind="quiet" size="sm" className={className} lang={lang === 'en' ? 'zh' : 'en'} title={lang === 'en' ? '切换到中文' : 'Switch to English'} onClick={() => setLang(lang === 'en' ? 'zh' : 'en')}>{lang === 'en' ? '中文' : 'EN'}</Button>;
 }
 
 function Login({ reason }: { reason?: string }) {
   const [auto] = useState(() => !reason && autoLogin());
   useEffect(() => { if (auto) location.replace(loginHref()); }, [auto]);
-  if (auto) return <p className="p-6 text-sm text-muted-foreground">{t('正在登录…')}</p>;
+  if (auto) return <p className="p-6 text-body text-muted-foreground">{t('正在登录…')}</p>;
   return (
     <div className="grid min-h-dvh bg-background md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <div className="flex flex-col justify-center gap-5 px-6 py-12 md:px-16">
+      <div className="flex flex-col justify-center gap-4 px-6 py-12 md:px-12">
         <div className="flex size-11 items-center justify-center rounded-xl bg-brand text-white"><Mark size={28} /></div>
-        <span className="font-mono text-[11px] tracking-wider text-muted-foreground">{t('CLAIN 中心')}</span>
-        <h1 className="text-4xl font-semibold tracking-tight">{t('正则')}</h1>
-        <p className="max-w-md text-sm text-muted-foreground">{t('按课题和研究单元编制年度预算，按当年经费卡执行，按学校入账决算。请使用中心飞书账号登录。')}</p>
-        {reason && <Alert variant="destructive" role="alert" className="max-w-md"><AlertDescription>{reason}</AlertDescription></Alert>}
+        <span className="text-small tracking-wider text-muted-foreground">{t('CLAIN 中心')}</span>
+        <h1 className="text-large font-bold tracking-tight">{t('正则')}</h1>
+        <p className="max-w-md text-body text-muted-foreground">{t('按课题和研究单元编制年度预算，按当年经费卡执行，按学校入账决算。请使用中心飞书账号登录。')}</p>
+        {reason && <Note tone="bad" className="max-w-md">{reason}</Note>}
         <div className="flex items-center gap-2">
-          <a className={buttonVariants({ size: 'lg' })} href={loginHref()}>{t('飞书登录 →')}</a>
+          <Button kind="primary" href={loginHref()}>{t('飞书登录')}<NextIcon aria-hidden /></Button>
           <LangButton />
         </div>
       </div>
-      <div aria-hidden="true" className="hidden items-center justify-center bg-brand-soft font-serif text-[clamp(56px,7vw,112px)] leading-[1.05] text-brand md:flex">
+      <div aria-hidden="true" className="hidden items-center justify-center bg-brand-soft font-serif text-stage text-brand md:flex">
         <div>{tn('预算{0}{1}决算', { 0: <i>{t('与')}</i>, 1: <br /> })}</div>
       </div>
     </div>
@@ -89,14 +89,11 @@ export class PageGuard extends Component<{ children: ReactNode }, { err: Error |
   render() {
     if (!this.state.err) return this.props.children;
     return (
-      <Alert variant="destructive" className="my-6">
-        <AlertDescription className="space-y-2">
-          <p className="font-medium text-foreground">{t('页面加载异常')}</p>
-          <p>{t('其他页面不受影响。可重新加载后重试；仍无法恢复的，请将以下信息发送管理员。')}</p>
-          <p className="break-all text-xs">{this.state.err.message}</p>
-          <Button size="sm" variant="outline" onClick={() => location.reload()}>{t('重新加载')}</Button>
-        </AlertDescription>
-      </Alert>
+      <Note tone="bad" title={t('页面加载异常')} className="my-6">
+        <p>{t('其他页面不受影响。可重新加载后重试；仍无法恢复的，请将以下信息发送管理员。')}</p>
+        <p className="mt-1 text-small break-all">{this.state.err.message}</p>
+        <Button className="mt-3" onClick={() => location.reload()}>{t('重新加载')}</Button>
+      </Note>
     );
   }
 }
@@ -107,6 +104,7 @@ export const useShell = () => { const s = useContext(ShellCtx); if (!s) throw ne
 
 const NO_HR: HrNav = { manage: false, recruit: false, calendar: false, onboarding: false, personnel: false, exits: false };
 const ME_FRESH = 60_000;   // 本人信息和人事入口：切换页面、回到窗口时刷新，但一分钟内刷过的不再取（0612，减轻数据库负担）
+// 上次在科研还是后台，记在这台设备上
 // iPad 宽度（768–1099）侧栏默认收起
 const SIDE_OPEN_AT = 1100;
 
@@ -161,14 +159,19 @@ export function Shell({ children }: { children: ReactNode }) {
   useEffect(() => { const f = (e: Event) => setLiveKind(String((e as CustomEvent).detail ?? '')); window.addEventListener('live-kind', f); return () => window.removeEventListener('live-kind', f); }, []);
   // 换页：回到页首（研究单元主页、成果里换一项不算换页，由页面自己处理）
   // 表单整页（地址多一个 form=1）与原来那一页是同一页
-  const pageKey = route.replace(/^(\/(?:unit|topic|people|recruit)\/[^/?]+|\/(?:outcome|decide|tasks|iterate|paper-post|promotion|agent|path|mine|feedback|token))([/?].*)?$/, '$1').replace(/[?&](?:form|batch)=1$/, '');
+  const pageKey = route.replace(/^(\/(?:unit|topic|people|recruit)\/[^/?]+|\/(?:outcome|decide|tasks|iterate|paper-post|promotion|agent|path|mine|feedback|token))([/?].*)?$/, '$1').replace(/[?&](?:form|batch)=1$/, '')
+    .replace(/^(\/(?:staff|admin\/history))\?s=.*$/, '$1');   // 这两页换一节不重装：点开的「收款信息」「原始记录」是当场读的，重装就没了
   useEffect(() => { window.scrollTo(0, 0); }, [pageKey]);
 
   const moved = useMoved(route, me, inTopic);
+  // 上次在后台的，打开首页地址时直接到后台；之后在站内点「首页」、切到科研，照常到首页
+  const cold = useRef(route === '/' && readSide() === 'back');
+  const hop = cold.current && me && route === '/' ? landing(me, backNav(me, inTopic)) : null;
+  useEffect(() => { if (me) cold.current = false; if (hop && hop !== '/') go(hop, true); }, [hop, !!me]);   // eslint-disable-line react-hooks/exhaustive-deps
   const shellNow = useRef<ShellState | null>(null);
   usePreload(shellNow);
   useState(() => preloadFirst(route));   // 只在头一次
-  if (me === undefined || moved) return <Boot />;
+  if (me === undefined || moved || (hop && hop !== '/')) return <Boot />;
   const waiting = new URLSearchParams(location.search).has('wait');
   if (me === null) {
     const e = meQ.error as ApiError | null;
@@ -176,6 +179,8 @@ export function Shell({ children }: { children: ReactNode }) {
   }
 
   const shell: ShellState = { me, inTopic, hrNav: hrQ.data?.[0] ?? NO_HR, canNotice: !!noticeQ.data?.[0]?.can_notice, finmeet: !!finmeetQ.data?.[0]?.member, liveKind };
+  const navMe = { ...me, can_notice: shell.canNotice, finmeet: shell.finmeet }, front = sideNav(navMe), back = backNav(navMe, inTopic);
+  shell.side = sideOf(routeInfo(route, shell).nav, front, back, readSide());
   shellNow.current = shell;
   return <ShellCtx.Provider value={shell}><Frame shell={shell} route={route} pageKey={pageKey} siteName={siteName} projects={projQ.data} tags={tagQ.data}>{children}</Frame></ShellCtx.Provider>;
 }
@@ -190,46 +195,53 @@ function mineItems(uid: string, projects: Project[] | undefined, tags: ProjectTa
   return [...topics, ...units];
 }
 
-const FIN_TITLE: Record<string, string> = { '/s-finance': t('总览'), '/budget-year': t('预算'), '/requests': t('单据'), '/funds': t('项目'), '/resource': t('库'), '/staff': t('工资') };
+// 工具栏的页名跟侧栏走；总览的页名是板块的名字
+const NAV_TITLE: Record<string, string> = { '/s-center': t('总览'), '/s-research': t('研究'), '/s-people': t('人事'), '/s-finance': t('财务'), '/research': t('研究'), '/research/all': t('研究目录'), '/research/apply': t('立项'), '/apply': t('课题立项'), '/outcome/arr': t('投稿'), '/promotion': t('宣传'),
+  '/budget-year': t('预算'), '/requests': t('单据'), '/funds': t('项目'), '/resource': t('资源'), '/staff': t('工资') };
 
 function Frame({ shell, route, pageKey, siteName, projects, tags, children }: { shell: ShellState; route: string; pageKey: string; siteName: string | null; projects?: Project[]; tags?: ProjectTag[]; children: ReactNode }) {
   const { me, inTopic, hrNav } = shell;
   const mobile = useIsMobile();
   const info = routeInfo(route, shell);
-  const { title: pageTitle, current, navMe, topicR, unitR } = info;
+  const { title: pageTitle, current, nav, navMe, topicR, unitR } = info, side = shell.side ?? 'front';
   const mine = useMemo(() => mineItems(me.id, projects, tags), [me.id, projects, tags]);
-  const items = useMemo(() => sideNav(navMe, inTopic, hrNav), [navMe.perms, navMe.scoped, navMe.has_salary, navMe.can_notice, navMe.finmeet, inTopic, hrNav]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const owner = sideOwner(current, items);
+  const [front, back] = useMemo(() => [sideNav(navMe), backNav(navMe, inTopic)], [navMe.perms, navMe.scoped, navMe.can_notice, navMe.finmeet, inTopic]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const items = side === 'back' ? back : front, owner = sideOwner(nav, items);
+  useEffect(() => { if (back.length) saveSide(side); }, [side, back.length]);
+  const flip = (to: Side) => go(to === 'back' ? landing(navMe, back) : '/');
+  // 「决定」上的数：等本人决定和等本人核对的件数，只在后台、只有这一项有数
+  const decQ = useQuery({ ...viewQuery<{ status: string; can_decide: boolean; can_check: boolean }>('center_decision'), enabled: side === 'back' && back.some((x) => x.key === 'decide') });
+  const wait = (decQ.data ?? []).filter((d) => d.can_check || (d.can_decide && d.status === 'open')).length;
   const menu = menuPages(navMe);
   const search = useMemo(() => {
     const groups = searchPages(navMe, inTopic, hrNav);
-    return { groups: mine.length ? [{ section: t('我的'), pages: mine.map((m): [string, string] => [m.href, m.label]) }, ...groups] : groups };
-  }, [navMe.perms, navMe.scoped, navMe.has_salary, navMe.can_notice, navMe.finmeet, inTopic, hrNav, mine]);   // eslint-disable-line react-hooks/exhaustive-deps
+    // 别的研究单元：本人今天就读得到的（没结束、已成立的），从搜索找得到（1.20.35 起科研一边不再列全中心的目录）
+    const waiting = new Set((tags ?? []).filter((x) => x.proposed).map((x) => x.id)), own = new Set(mine.flatMap((m) => m.ids));
+    const units = (projects ?? []).filter((p) => p.layer === 'paper' && p.active && p.unit_status !== 'ended' && !waiting.has(p.id) && !own.has(p.id)).map((p): [string, string] => [`/unit/${p.id}`, [p.name, p.owner_name].filter(Boolean).join(' · ')]);
+    return { groups: [...(mine.length ? [{ section: t('我的'), pages: mine.map((m): [string, string] => [m.href, m.label]) }] : []), ...groups, ...(units.length ? [{ section: t('研究单元'), pages: units }] : [])],
+      applies: (projects ?? []).some((p) => p.layer === 'paper' && p.active && p.owner_id === me.id && p.unit_status !== 'ended' && !waiting.has(p.id)) };
+  }, [projects, tags, me.id, navMe.perms, navMe.scoped, navMe.has_salary, navMe.can_notice, navMe.finmeet, inTopic, hrNav, mine]);   // eslint-disable-line react-hooks/exhaustive-deps
   // 课题页、研究单元主页：本人的那一项在「我的」里高亮，标题用它的名字
   const mineHit = topicR ? mine.find((m) => m.kind === 'topic' && m.ids.includes(topicR.id)) : unitR ? mine.find((m) => m.kind === 'unit' && m.ids.includes(unitR[1])) : undefined;
   // 课题、研究单元页的工具栏只写「课题」「研究单元」，对象名由页面自己的标题显示，不重复
   // 财务一组（改版第三块）：工具栏的页名跟侧栏走（单据、库、预算、工资）；本人的工资条叫「工资条」
-  const finTitle = FIN_TITLE[current] ?? (current === '/salary' ? t('工资条') : undefined);
+  const finTitle = NAV_TITLE[nav] ?? (current === '/salary' ? t('工资条') : undefined);
   const title = current === '/' ? t('首页') : topicR ? t('课题') : unitR ? t('研究单元') : mineHit?.label ?? finTitle ?? pageTitle;
-  const financeOpen = items.find((i) => i.key === 'finance')!.children.some((c) => c.href === '/funds');
-  // 手机标签栏的默认四项按岗位给（见 app/TabBar.tsx）
-  const sees = navSees(navMe, inTopic);
-  const tabRole = { finance: sees.seesStaff, people: sees.seesPeople || hrNav.manage };
   const [defaultOpen] = useState(() => typeof window === 'undefined' || window.innerWidth >= SIDE_OPEN_AT);
   return (
     <TooltipProvider delayDuration={300}>
       <SearchProvider value={search}>
         <ToolsProvider>
           <SidebarProvider defaultOpen={defaultOpen} className="zz-shell">
-            <AppSidebar items={items} owner={owner} mine={mine} mineOn={mineHit?.href ?? null} siteName={siteName} pageKey={pageKey} financeOpen={financeOpen} mark={<Mark size={18} />} />
+            <AppSidebar items={items} owner={owner} mine={side === 'back' ? [] : mine} mineOn={side === 'back' ? null : mineHit?.href ?? null} home={side === 'back' ? landing(navMe, back) : '/'} count={{ decide: wait }} siteName={siteName} pageKey={pageKey} mark={<Mark size={18} />} />
             <SidebarInset className="min-w-0 bg-transparent">
-              <Legacy><PaletteTrialBar /></Legacy>
-              <Toolbar me={me} title={title} menu={menu} mobile={mobile} />
+              <PaletteTrialBar />
+              <Toolbar me={me} title={title} menu={menu} mobile={mobile} side={back.length ? side : undefined} onSide={flip} />
               <main data-shell-title="" className="mx-auto w-full min-w-0 max-w-[1480px] flex-1 px-4 pb-[calc(96px+env(safe-area-inset-bottom))] md:px-8 md:pb-12">
                 <PageGuard key={pageKey}><Suspense fallback={<Wait />}>{children}</Suspense></PageGuard>
               </main>
-              <Legacy><FeedbackHost me={me} title={pageTitle} /></Legacy>
-              <TabBar items={items} mine={mine} active={mineHit?.href ?? owner.top} role={tabRole} />
+              <FeedbackHost me={me} title={pageTitle} />
+              <TabBar key={side} side={side} items={items} mine={side === 'back' ? [] : mine} active={(side === 'back' ? undefined : mineHit?.href) ?? owner.top} />
             </SidebarInset>
           </SidebarProvider>
           <Toaster position="top-center" richColors closeButton />

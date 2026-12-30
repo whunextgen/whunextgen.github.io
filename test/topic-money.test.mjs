@@ -64,9 +64,9 @@ assert.ok((await def('save_resource_request(uuid, text, uuid, uuid, numeric, dat
 const ex = await def('exchange_budget(uuid, uuid, numeric)');
 assert.ok(!ex.includes('expense_owner') && /unit/.test(ex), '兑换口子不变'); n++;
 // 前端表单：研究单元选填，空着是课题自身
-const form = readFileSync('web/src/pages/Requests.tsx', 'utf8');
+const form = readFileSync('web/src/native/requests/NewRequest.tsx', 'utf8');
 assert.ok(form.includes("t('不指定（课题自身的开销）')") && !form.includes('请选择（本人在多个研究单元名单内）'), '支出申请表单：研究单元选填'); n++;
-for (const f of ['web/src/pages/Petty.tsx', 'web/src/pages/Requests.tsx']) { assert.ok(!readFileSync(f, 'utf8').includes('申请记在本人所在的研究单元名下'), `${f} 不再写记在本人所在的研究单元名下`); n++; }
+for (const f of ['web/src/native/requests/Petty.tsx', 'web/src/native/requests/NewRequest.tsx']) { assert.ok(!readFileSync(f, 'utf8').includes('申请记在本人所在的研究单元名下'), `${f} 不再写记在本人所在的研究单元名下`); n++; }
 
 // ---------- 二、执行按研究单元分列 ----------
 await db.exec('set session_replication_role = replica');
@@ -111,7 +111,7 @@ for (const ln of [L1, L2]) {   // 逐行也对得上
 }
 assert.deepEqual((await ue(X, 2028)).map((r) => [r.unit_code, Number(r.used)]), [['DEMO-M-01', 123]], '按年度分开'); n++;
 // 课题页现有执行数（取 line_exec）与新栏合计一致：页面上两处都取这两张视图
-const page = readFileSync('web/src/pages/Project.tsx', 'utf8');
+const page = ['TopicPage', 'panes'].map((f) => readFileSync(`web/src/native/topic/${f}.tsx`, 'utf8')).join('\n');
 assert.ok(/ue: \['topic_unit_exec'\]/.test(page) && /exec: \['line_exec'\]/.test(page), '课题页取 topic_unit_exec 与 line_exec'); n++;
 assert.ok(page.includes("t('课题自身')") && page.includes('id="sec-papers"'), '课题页按研究单元分列有课题自身一行'); n++;
 
@@ -186,8 +186,8 @@ const worker = readFileSync('worker/src/index.ts', 'utf8');
 const whitelist = worker.slice(worker.indexOf('export const VIEWS'), worker.indexOf(']);', worker.indexOf('export const VIEWS')));
 for (const v of ['topic_unit_exec', 'budget_coin_exchange', 'project_asset', 'line_exec']) { assert.ok(whitelist.includes(`'${v}'`), `${v} 不在 Worker 的 VIEWS 里`); n++; }
 assert.ok(/set_asset_unit: \[\['stock', 'uuid'\], \['unit', 'uuid'\]\]/.test(worker), 'set_asset_unit 登记在 RPC'); n++;
-const unitPage = readFileSync('web/src/pages/Unit.tsx', 'utf8');
-assert.ok(/assets: \['(project|topic)_asset', \{ unit_id: id \}\]/.test(unitPage) && unitPage.includes('inUnit'), '研究单元主页列出课题出资、在本单元用的设备'); n++;
+const unitPage = readFileSync('web/src/native/unit/UnitPage.tsx', 'utf8');
+assert.ok(/assets: \['(project|topic)_asset', \{ unit_id: id \}\]/.test(unitPage) && readFileSync('web/src/native/unit/ResourcePane.tsx', 'utf8').includes('assets'), '研究单元主页列出课题出资、在本单元用的设备'); n++;
 assert.ok(!/topic_unit_exec|budget_line|line_exec/.test(unitPage), '研究单元主页不显示课题的预算'); n++;
 
 console.log(`topic-money：${n} 项断言全部通过`);

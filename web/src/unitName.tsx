@@ -26,7 +26,7 @@ export function UnitNameHint({ name, thesis = false }: { name: string; thesis?: 
 // 研究单元主页上给负责人的提示条
 export function UnitNameBanner({ problems, due }: { problems: string[]; due: string }) {
   return (
-    <div className="rounded-xl bg-[var(--zz-fill)] px-4 py-3 text-small text-foreground" role="note">
+    <div className="rounded-xl bg-fill px-4 py-3 text-small text-foreground" role="note">
       {t('名字不符合命名规矩：{0}，请在 {1} 前改', { 0: problems.join(t('；')), 1: due.slice(5, 10) })}
     </div>
   );

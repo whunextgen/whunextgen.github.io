@@ -31,12 +31,14 @@ const apiMock = {
 const cache = new Map();
 function load(file) {
   if (file === path.join(SRC, 'api.ts')) return apiMock;
+  if (/hooks\/use-mobile\.tsx?$/.test(file)) return { useIsMobile: () => false };   // 照电脑上的样子画
   if (cache.has(file)) return cache.get(file).exports;
   const js = ts.transpileModule(readFileSync(file, 'utf8'), { fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
   const module = { exports: {} };
   cache.set(file, module);
   const req = (m) => {
-    if (!m.startsWith('.')) return wreq(m);
+    if (m.startsWith('@/')) m = path.resolve('web/src', m.slice(2));
+    if (!/^[./]/.test(m)) return wreq(m);
     const base = path.resolve(path.dirname(file), m);
     const hit = [base, `${base}.ts`, `${base}.tsx`].find((p) => existsSync(p) && !p.endsWith('/'));
     if (!hit || /\.css$/.test(hit)) return {};
@@ -45,9 +47,9 @@ function load(file) {
   new Function('require', 'module', 'exports', js)(req, module, module.exports);
   return module.exports;
 }
-const { BudgetYearPage } = load(path.join(SRC, 'pages/BudgetYear.tsx'));
+const { FinBudget } = load(path.join(SRC, 'native/finance/Budget.tsx'));
 const { projectSubjectsOf } = load(path.join(SRC, 'pages/Account.tsx'));
-const page = (me, step) => renderToStaticMarkup(React.createElement(BudgetYearPage, { me, year: '2027', step, query: '' }));
+const page = (me, step) => renderToStaticMarkup(React.createElement(FinBudget, { me, year: '2027', step, query: '' }));
 
 // ---------- 数据库：全部迁移 ----------
 const db = new PGlite();
@@ -292,9 +294,9 @@ assert.ok(h4b.indexOf('id="acct-open"') < h4b.indexOf(`data-fund="${FA}"`), '04�
 const ro = { ...me, perms: me.perms.filter((p) => p !== 'budget.issue') };
 const h4r = page(ro, '04');
 assert.ok(h4r.includes('id="account-table"') && !h4r.includes('>保存<') && !h4r.includes('>按建议填<') && !h4r.includes('>拆分<') && !h4r.includes('>驳回<'), '04：没有核算权限的只读'); n++;
-// 课题页的预算行：驳回理由（Project.tsx 用 api.budget_line 的 reject_note）
-const proj = readFileSync('web/src/pages/Project.tsx', 'utf8');
-assert.ok(proj.includes("t('核算时驳回的预算行')") && proj.includes('l.reject_note'), '课题页写驳回理由'); n++;
+// 课题页的预算行：驳回理由（native/topic/panes.tsx 用 api.budget_line 的 reject_note）
+const proj = readFileSync('web/src/native/topic/panes.tsx', 'utf8');
+assert.ok(proj.includes("t('核算时驳回的预算行，") && proj.includes('l.reject_note'), '课题页写驳回理由'); n++;
 assert.ok(proj.includes("rpc('submit_line_adjust'") && proj.includes("t('调整待审')"), '课题页：驳回的行有「调整」，待审时写调整待审'); n++;
 // Worker：新函数在 RPC 白名单里
 const worker = readFileSync('worker/src/index.ts', 'utf8');
@@ -345,6 +347,6 @@ for (const l of ['还没有经费卡（{0}）']) { assert.ok(worker.includes("'l
 assert.ok(en2.includes(`\n  ${JSON.stringify(l)}:`), `英文词典里有「${l}」`); n++; }
 
 // 不用的词
-for (const f of ['web/src/pages/Account.tsx', 'web/src/pages/Issue.tsx', 'web/src/pages/BudgetYear.tsx', 'supabase/migrations/0309_account_table.sql', 'supabase/migrations/0310_cardless_request.sql', 'supabase/migrations/0311_reject_blocks_issue.sql', 'web/src/pages/Request.tsx', 'web/src/pages/Project.tsx']) { assert.ok(!/请假|缺席|补看/.test(readFileSync(f, 'utf8')), `${f} 不用请假、缺席、补看`); n++; }
+for (const f of ['web/src/pages/Account.tsx', 'web/src/pages/Issue.tsx', 'web/src/pages/BudgetYear.tsx', 'supabase/migrations/0309_account_table.sql', 'supabase/migrations/0310_cardless_request.sql', 'supabase/migrations/0311_reject_blocks_issue.sql', 'web/src/native/requests/NewRequest.tsx', 'web/src/pages/Project.tsx']) { assert.ok(!/请假|缺席|补看/.test(readFileSync(f, 'utf8')), `${f} 不用请假、缺席、补看`); n++; }
 
 console.log(`budget-account-table：${n} 项断言全部通过`);

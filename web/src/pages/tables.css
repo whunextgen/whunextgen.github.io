@@ -1,0 +1,63 @@
+/* 几张列多的表自己的列宽。外框、字号、换行、手机上的叠法都在 index.css 的 [data-table-box]，这里只写某一张表才有的 */
+/* 第 04 步核算表（Account.tsx，外框是 native/table 的 TableBox）：列宽、窄窗口里课题名的位置 */
+@media (min-width:768px){
+  /* 列宽定死：填着填着表不会忽宽忽窄；窄的窗口里课题名并到用途下面 */
+  .acct-box{container-type:inline-size}
+  table.acct{table-layout:fixed;width:100%;min-width:0}
+  table.acct :is(th,td){white-space:normal!important;min-width:0!important;overflow-wrap:anywhere}
+  table.acct thead th:nth-child(1){width:40px}
+  table.acct thead th:nth-child(4){width:110px}
+  table.acct thead th:nth-child(5){width:22%}
+  table.acct thead th:nth-child(6){width:136px}
+  table.acct thead th:nth-child(7){width:128px}
+  .acct-tp{display:none}
+  table.acct.nt thead th:nth-child(2),table.acct.nt tr[data-line]>td:nth-child(2){width:0;padding:0;font-size:0;overflow:hidden}
+  @container (max-width:900px){
+    table.acct thead th:nth-child(2),table.acct tr[data-line]>td:nth-child(2){width:0;padding:0;font-size:0;overflow:hidden}
+    table.acct tr[data-line]>td:nth-child(2) *{font-size:0}
+    .acct-tp{display:block}
+  }
+}
+@media (max-width:767px){.acct-tp{display:none}}
+table.acct tr.dirty td:first-child{box-shadow:inset 3px 0 0 var(--bad)}
+@media (max-width:767px){
+  table.acct tr[data-line]>td:first-child{flex:none!important}
+  table.acct tr[data-line]>td:first-child+td{flex:1 1 60%!important}
+  table.acct td.put,table.acct td.amt{flex:0 0 100%!important}
+  table.acct td:empty{display:none!important}
+}
+/* 各课题核算情况（BudgetYear.tsx）：课题名至少 180px；窄的窗口里「下一步谁办」并到状态下面，按钮总在屏幕里 */
+.issue-next{display:none}
+@media (min-width:768px){
+  .issue-box{container-type:inline-size}
+  .issue-tb :is(th,td):first-child{min-width:200px!important;white-space:normal!important}
+  .issue-tb :is(th,td):nth-child(7){min-width:150px!important}
+  .issue-tb td:last-child button{white-space:nowrap}
+  @container (max-width:1040px){
+    .issue-tb :is(th,td):nth-child(7){display:none}
+    .issue-tb td:nth-child(6){min-width:110px!important}
+    .issue-tb td:nth-child(6) .issue-next{display:block}
+  }
+}
+/* 课题预算明细（Budget.tsx）：格子点开就改，表尾一行直接填 */
+@media (min-width:768px){
+  table.detail{width:100%}
+  table.detail thead th{min-width:4em!important}
+  table.detail .newline td{vertical-align:top;padding-top:8px;padding-bottom:8px}
+  table.detail .newline :is(select,input){width:100%!important;min-width:0;max-width:none!important}
+  table.detail .newline td:first-child{min-width:9em!important}
+  table.detail .newline td:nth-child(2){min-width:9em!important}
+  table.detail .newline input[data-q]{min-width:5.5em!important;text-align:right}
+}
+@media (max-width:767px){
+  table.detail td button:not([data-fin-cell]){min-height:44px!important}
+  table.detail .newline td{flex:1 1 40%!important}
+  table.detail .newline td:nth-child(2),table.detail .newline td:last-child{flex:0 0 100%!important}
+  table.detail .newline :is(select,input,button){width:100%!important;min-height:44px!important}
+}
+/* 人员 × 月份（Staff.tsx）：横着拖时人名一直在 */
+@media (min-width:768px){
+  .staff :is(thead,tbody) th:first-child{position:sticky;left:0;z-index:2;background:var(--zz-surface);min-width:7em!important;box-shadow:1px 0 0 var(--zz-sep)}
+}
+/* 课题页里放不下、变成一行一块时：填写的格子跟着字头靠左 */
+[data-fit=blocks]>table.detail .newline input[data-q]{text-align:left}

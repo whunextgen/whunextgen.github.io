@@ -3,21 +3,14 @@
 // 本人打开自己的（/people/me）看到的是同一页，只是能办的事不同；个人资料表（/people/<编号>/form）是单独一页。
 // 看不到这个人、但手上有他的交接或评价要办的，只显示自己要办的那几件。
 import { useEffect, useRef, useState } from 'react';
-import { ChevronRight, CircleCheck, Circle as CircleOpen } from 'lucide-react';
-import { cn } from 'cn';
 import { rpc, type Me } from '../../api';
-import { can as has, day, money } from '../../ui';
+import { can as has, day, money } from '../../base';
 import { t } from '../../i18n';
 import { unitHref } from '../../unitBasics';
 import { useToolbar } from '@/app/Toolbar';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { Legacy } from '@/components/legacy';
 import { PersonalForm } from '../../pages/hr/PersonalForm';
 import { Onboarding } from '../../pages/hr/Onboarding';
-import { Loading, notify } from '../kit';
-import { Group, GroupRow, Note } from '../group';
-import { ActHost, DetailSheet, NavRow, Primary, type ListAct } from '../list';
-import { Blank, Btn, MenuButton, PageScope, PaneHead, SectionHead, SplitView, type MenuAct, type PageInfo, type PaneItem } from '../split';
 import { AssessPane } from './AssessPane';
 import { LeavePane, MyShare } from './LeavePane';
 import { askLeaveAct, awayAct, confirmAct, contractAct, dropContractAct, eduAct, openContract, sendContract, ignoreAct, joinAct, mergeAct, noShowAct, registerAct, restoreAct, unignoreAct } from './personActs';
@@ -26,6 +19,7 @@ import { EDITS, EditHost, type Open, type Target } from './edit';
 import { Spans } from './Spans';
 import { ALL_PEOPLE } from './reads';
 import { CAMPUS, PAY_WAYS, PersonMark, studies, studyLine, ym, ROSTER, ROLES, candHref, current, during, nameOf, modeLine, orgLine, personHref, useCan, useRead, useSpans, type Event, type InUnit, type PeopleList, type PersonCard, type Contract, type Now, type PersonPane, type Private, type Span } from './data';
+import { type Act, ActHost, Button, DetailPanel, Empty, Group, GroupRow, Loading, type MenuAct, MenuButton, Note, notify, type PageInfo, PageScope, PaneHead, type PaneItem, ListRow, SectionHead, SplitView, Page, StepMark } from '../kit';
 
 const TITLES: Record<PersonPane, string> = { '': t('概况'), spans: t('经过'), units: t('研究单元'), onboarding: t('入职'), assess: t('考核'), leave: t('离开'), events: t('办理记录'), form: t('个人资料') };
 
@@ -39,7 +33,7 @@ export function NativePerson({ me, id, pane: pane0 }: { me: Me; id: string; pane
   const { can, why, reload: again } = useCan('person', pid);
   const time = useSpans({ person_id: pid ?? '' }, !!pid), n = card?.now, spans = time.spans;
   const mobile = useIsMobile();
-  const [act, setAct] = useState<ListAct | null>(null);
+  const [act, setAct] = useState<Act | null>(null);
   const [pick, setPick] = useState<Pick | null>(null);
   const [page, setPage] = useState<PageInfo | null>(null);
   useEffect(() => { window.scrollTo(0, 0); }, [pane0]);
@@ -55,14 +49,14 @@ export function NativePerson({ me, id, pane: pane0 }: { me: Me; id: string; pane
   const up = mine && card?.scope === 'self' ? { label: t('首页'), href: '#/' } : { label: t('名单'), href: personHref() };
   useToolbar({ title: p ? (mobile && !atList ? page?.title ?? p.name : p.name) : t('名单'), back: mobile && !atList && pane ? { label: p?.name ?? t('名单'), href: personHref(key) } : up,
     status: p ? [p.rank_label, nameOf(ROLES, n?.role), p.no].filter(Boolean).join(' · ') || t(p.status_label) : undefined,
-    primary: primary && pane !== 'form' ? <Primary onClick={primary.run}>{primary.label}</Primary> : undefined }, [p?.name, p?.status_label, p?.rank_label, n?.role, primary?.label, mobile, atList, page?.title, pane, up.href]);
+    primary: primary && pane !== 'form' ? <Button main onClick={primary.run}>{primary.label}</Button> : undefined }, [p?.name, p?.status_label, p?.rank_label, n?.role, primary?.label, mobile, atList, page?.title, pane, up.href]);
   if (!card) return <Loading error={q.error} />;
   if (!p) {
     if (pane === 'leave' || pane === 'assess') return <MyShare id={id} pane={pane} me={me} />;
-    return <div className="mx-auto max-w-[880px] pt-4"><Blank action={<Btn href="#/">{t('回首页')}</Btn>}>{id === 'me' ? t('你的账号还没有对应的档案，请联系秘书确认。') : card.note ?? t('没有这个人。')}</Blank></div>;
+    return <Page><Empty action={<Button href="#/">{t('回首页')}</Button>}>{id === 'me' ? t('你的账号还没有对应的档案，请联系秘书确认。') : card.note ?? t('没有这个人。')}</Empty></Page>;
   }
-  if (pane === 'form') return <div className="mx-auto max-w-[880px] pt-4 pb-8"><PaneHead title={t('个人资料')} back={{ label: p.name, href: personHref(key) }} sub={t('证件、手机、银行卡加密保存，只给办理的人看。学校和研究方向会同步到档案。')} />
-    {mine || has(me, 'hr.manage') ? <Legacy><PersonalForm person={p.id} onSaved={reload} /></Legacy> : <Blank>{t('只有本人和管人员的人能填。')}</Blank>}</div>;
+  if (pane === 'form') return <Page><PaneHead title={t('个人资料')} back={{ label: p.name, href: personHref(key) }} sub={t('证件、手机、银行卡加密保存，只给办理的人看。学校和研究方向会同步到档案。')} />
+    {mine || has(me, 'hr.manage') ? <PersonalForm person={p.id} onSaved={reload} /> : <Empty>{t('只有本人和管人员的人能填。')}</Empty>}</Page>;
 
   const x = <T,>(ok: boolean, v: T): T | false => ok && v;
   const more = [x(can('ignore_person'), { label: t('忽略这个账号'), onClick: () => setAct(ignoreAct(p)) }), x(can('unignore_person'), { label: t('改回待确认'), onClick: () => setAct(unignoreAct(p)) }),
@@ -103,7 +97,7 @@ export function NativePerson({ me, id, pane: pane0 }: { me: Me; id: string; pane
 }
 const back = (key: string, name: string, mobile: boolean) => (mobile ? { label: name, href: personHref(key) } : undefined);
 
-function About({ card, status, now: n, term, since, files, past, may, reload, more, form, keyId, merge, setAct }: { card: PersonCard; status: NonNullable<PersonCard['person']>; now?: Now; term?: Span; since: Target['since']; files: React.ReactNode; past?: React.ReactNode; may: (k: string) => boolean; reload: () => void; more: MenuAct[]; form: boolean; keyId: string; merge: boolean; setAct: (a: ListAct) => void }) {
+function About({ card, status, now: n, term, since, files, past, may, reload, more, form, keyId, merge, setAct }: { card: PersonCard; status: NonNullable<PersonCard['person']>; now?: Now; term?: Span; since: Target['since']; files: React.ReactNode; past?: React.ReactNode; may: (k: string) => boolean; reload: () => void; more: MenuAct[]; form: boolean; keyId: string; merge: boolean; setAct: (a: Act) => void }) {
   const p = status, leave = card.leave.find((l) => ['draft', 'pending', 'approved'].includes(l.state));
   const free = useRead<PeopleList>('people_list', ALL_PEOPLE, merge);
   const others = (free.data?.rows ?? []).filter((x) => !x.user_id && x.status !== 'pending');
@@ -120,15 +114,13 @@ function About({ card, status, now: n, term, since, files, past, may, reload, mo
     ['joined', t('加入日期'), p.joined_on && day(p.joined_on)], ['left', t('离开日期'), p.left_on && day(p.left_on)], ['no', t('编号'), p.no], ['', t('学历'), card.degree ? t(card.degree) : p.edu && <>{p.edu}<span className="ml-2 text-small text-muted-foreground">{t('原登记')}</span></>], ['direction', t('研究方向'), p.direction], ['note', t('备注'), p.note],
     ['', t('本学期逾期'), !!p.term_late && t('{n} 次', { n: p.term_late })], ['', t('账号'), t(p.account)], ['', t('忽略理由'), p.ignore_note], ['', t('招聘记录'), p.candidate_id && <a className="text-brand hover:underline" href={candHref(p.candidate_id)}>{t('看申请时的资料')}</a>]];
   return <>
-    <PaneHead title={TITLES['']} actions={<>{form && p.status !== 'pending' && <Btn href={personHref(keyId, 'form')}>{t('填个人资料表')}</Btn>}{acts.length > 0 && <MenuButton label={p.status === 'pending' || p.status === 'ignored' ? t('其他') : t('登记变动')} acts={acts} />}</>} />
+    <PaneHead title={TITLES['']} actions={<>{form && p.status !== 'pending' && <Button href={personHref(keyId, 'form')}>{t('填个人资料表')}</Button>}{acts.length > 0 && <MenuButton label={p.status === 'pending' || p.status === 'ignored' ? t('其他') : t('登记变动')} acts={acts} />}</>} />
     {p.status === 'pending' && <Note className="mb-3" title={t('这个人用飞书登录过，还没有档案，账号没有启用。')}>{t('是中心的人就确认在岗；名单里登记过的并入已有档案；不是中心的人可以忽略。')}</Note>}
     <Group>{rows.map(([key, label, v]) => {
       const text = v || undefined, edit = key && may(key) ? EDITS[key] : undefined;
       if (!edit && !text) return null;
-      const body = <><span className="w-24 shrink-0 text-muted-foreground">{label}</span><span className="min-w-0 flex-1 break-words whitespace-pre-wrap">{text ?? <span className="text-[var(--zz-label-3)]">{t('填')}</span>}</span></>;
-      return edit ? <button key={label} type="button" data-row={key} aria-haspopup="dialog" aria-label={t('改{0}的{1}', { 0: p.name, 1: label })} onClick={(e) => setOpen({ edit, people: [target], at: e.currentTarget })}
-        className={cn('flex min-h-11 w-full items-start gap-3 border-b border-[var(--zz-sep)] px-3.5 py-2.5 text-left last:border-b-0 hover:bg-[var(--zz-fill)]', open?.edit.key === key && 'bg-[var(--zz-fill)]')}>{body}<ChevronRight aria-hidden className="mt-0.5 size-4 shrink-0 text-[var(--zz-label-3)]" /></button>
-        : <GroupRow key={label} className="items-start py-2.5">{body}</GroupRow>; })}</Group>
+      return <ListRow key={label} selected={!!edit && open?.edit.key === key} aria-label={edit ? t('改{0}的{1}', { 0: p.name, 1: label }) : undefined} aria-haspopup={edit ? 'dialog' : undefined} onClick={edit ? (e) => setOpen({ edit, people: [target], at: e.currentTarget }) : undefined}
+        title={<span className="flex gap-4"><span className="w-24 shrink-0 text-muted-foreground">{label}</span><span className="min-w-0 flex-1 break-words whitespace-pre-wrap">{text ?? <span className="text-label-3">{t('填')}</span>}</span></span>} />; })}</Group>
     <EditHost open={open} onClose={() => setOpen(null)} onDone={reload} />
     {files}
     {past}
@@ -136,16 +128,16 @@ function About({ card, status, now: n, term, since, files, past, may, reload, mo
 }
 
 // 教育经历：只记已毕业的；没有记过、又不能改的，不出这一段
-function Education({ card, edit, setAct }: { card: PersonCard; edit: boolean; setAct: (a: ListAct) => void }) {
+function Education({ card, edit, setAct }: { card: PersonCard; edit: boolean; setAct: (a: Act) => void }) {
   const p = card.person!, xs = card.education ?? [];
   if (!xs.length && !edit) return null;
-  return <><SectionHead actions={edit && xs.length > 0 ? <Btn onClick={() => setAct(eduAct(p))}>{t('记一段')}</Btn> : undefined}>{t('教育经历')}</SectionHead>
-    <Group>{xs.length === 0 ? <NavRow title={<span className="text-[var(--zz-label-3)]">{t('填')}</span>} onClick={() => setAct(eduAct(p))} />
-      : xs.map((e) => <NavRow key={e.id} title={[t(e.degree_label), [e.school, e.dept].filter(Boolean).join(' '), e.major].filter(Boolean).join(' · ')} sub={[e.enroll_year && t('{0} 年入学', { 0: e.enroll_year }), e.grad_on && t('{0} 毕业', { 0: ym(e.grad_on) })].filter(Boolean).join(' · ')} onClick={edit ? () => setAct(eduAct(p, e)) : undefined} />)}</Group></>;
+  return <><SectionHead actions={edit && xs.length > 0 ? <Button onClick={() => setAct(eduAct(p))}>{t('记一段')}</Button> : undefined}>{t('教育经历')}</SectionHead>
+    <Group>{xs.length === 0 ? <ListRow title={<span className="text-label-3">{t('填')}</span>} onClick={() => setAct(eduAct(p))} />
+      : xs.map((e) => <ListRow key={e.id} title={[t(e.degree_label), [e.school, e.dept].filter(Boolean).join(' '), e.major].filter(Boolean).join(' · ')} sub={[e.enroll_year && t('{0} 年入学', { 0: e.enroll_year }), e.grad_on && t('{0} 毕业', { 0: ym(e.grad_on) })].filter(Boolean).join(' · ')} onClick={edit ? () => setAct(eduAct(p, e)) : undefined} />)}</Group></>;
 }
 
 // 合同和工资：只有中心负责人、财务岗和本人看得到，单独读
-function Contracts({ who, units, setAct, act }: { who: { id: string; name: string }; units: InUnit[]; setAct: (a: ListAct) => void; act: ListAct | null }) {
+function Contracts({ who, units, setAct, act }: { who: { id: string; name: string }; units: InUnit[]; setAct: (a: Act) => void; act: Act | null }) {
   const q = useRead<Private>('person_private', { id: who.id }), d = q.data, [at, setAt] = useState<Contract | null>(null), [open, setOpen] = useState<Open | null>(null);
   const pick = useRef<HTMLInputElement>(null), to = useRef<Contract | null>(null);
   const was = useRef(act);
@@ -154,38 +146,37 @@ function Contracts({ who, units, setAct, act }: { who: { id: string; name: strin
   if (d.scope === 'none') return null;
   const way = nameOf(PAY_WAYS, d.way), rows = d.edit || d.way !== 'undecided', send = (c: Contract) => { to.current = c; pick.current?.click(); };
   if (!rows && !d.contracts.length) return null;
-  return <><SectionHead actions={d.edit ? <Btn onClick={() => setAct(contractAct(who))}>{t('登记合同')}</Btn> : undefined}>{t('合同和工资')}</SectionHead>
+  return <><SectionHead actions={d.edit ? <Button onClick={() => setAct(contractAct(who))}>{t('登记合同')}</Button> : undefined}>{t('合同和工资')}</SectionHead>
     <Group>
-      {d.contracts.map((c) => <NavRow key={c.id} title={[c.kind && t(c.kind), c.party].filter(Boolean).join(' · ') || c.no || t('合同')} sub={[c.no, (c.start_on || c.end_on) && during(c), c.file ? t('有文件') : t('没有文件')].filter(Boolean).join(' · ')} onClick={c.edit || c.file ? () => setAt(c) : undefined} />)}
-      {rows && (d.edit ? <button type="button" aria-haspopup="dialog" aria-label={t('改{0}的{1}', { 0: who.name, 1: t('发放办法') })} onClick={(e) => setOpen({ edit: EDITS.pay, people: [{ id: who.id, name: who.name, units, v: { way: d.way } }], at: e.currentTarget })} className="flex min-h-12 w-full items-center gap-3 border-b border-[var(--zz-sep)] px-3.5 py-2 text-left last:border-b-0 hover:bg-[var(--zz-fill)]">
-        <span className="min-w-0 flex-1">{t('发放办法')}</span><span className="text-sub text-muted-foreground">{way}</span><ChevronRight aria-hidden className="size-4 shrink-0 text-[var(--zz-label-3)]" /></button>
-        : <NavRow title={t('发放办法')} value={way} />)}
-      {d.base != null && <NavRow title={t('每月基本工资')} value={money(d.base)} />}
+      {d.contracts.map((c) => <ListRow key={c.id} title={[c.kind && t(c.kind), c.party].filter(Boolean).join(' · ') || c.no || t('合同')} sub={[c.no, (c.start_on || c.end_on) && during(c), c.file ? t('有文件') : t('没有文件')].filter(Boolean).join(' · ')} onClick={c.edit || c.file ? () => setAt(c) : undefined} />)}
+      {rows && <ListRow title={t('发放办法')} value={way} aria-haspopup={d.edit ? 'dialog' : undefined} aria-label={d.edit ? t('改{0}的{1}', { 0: who.name, 1: t('发放办法') }) : undefined}
+        onClick={d.edit ? (e) => setOpen({ edit: EDITS.pay, people: [{ id: who.id, name: who.name, units, v: { way: d.way } }], at: e.currentTarget }) : undefined} />}
+      {d.base != null && <ListRow title={t('每月基本工资')} value={money(d.base)} />}
     </Group>
     <p className="mt-2 px-1 text-small text-muted-foreground">{t('只有中心负责人、财务岗和本人看得到。')}</p>
     <input ref={pick} type="file" accept=".pdf,application/pdf" hidden aria-label={t('合同文件')} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f && to.current) void sendContract(to.current, f).then(q.reload, notify.err); }} />
     <EditHost open={open} onClose={() => setOpen(null)} onDone={q.reload} />
-    {at && <DetailSheet title={t('{0}的合同', { 0: who.name })} onClose={() => setAt(null)} facts={[[t('签约单位'), at.party], [t('类型'), at.kind && t(at.kind)], [t('合同编号'), at.no], [t('起止'), (at.start_on || at.end_on) && during(at)], [t('文件'), at.file]]}
+    {at && <DetailPanel title={t('{0}的合同', { 0: who.name })} onClose={() => setAt(null)} facts={[[t('签约单位'), at.party], [t('类型'), at.kind && t(at.kind)], [t('合同编号'), at.no], [t('起止'), (at.start_on || at.end_on) && during(at)], [t('文件'), at.file]]}
       acts={[...(at.file ? [{ label: t('下载文件'), onClick: () => void openContract(at).catch(notify.err) }] : []), ...(at.edit ? [{ label: at.file ? t('换文件') : t('传文件'), onClick: () => send(at) }, { label: t('修改'), onClick: () => setAct(contractAct(who, at)) }, { label: t('删掉这份合同'), onClick: () => setAct(dropContractAct(at)) }] : [])]} />}
   </>;
 }
 
-function Units({ card, teacher, name, pid, can, why, setAct, setPick, done, back: b }: { card: PersonCard; teacher: boolean; name: string; pid: string; can: (k: string) => boolean; why: (k: string) => string | null; setAct: (a: ListAct) => void; setPick: (p: Pick) => void; done: (m: string) => void; back?: { label: string; href: string } }) {
+function Units({ card, teacher, name, pid, can, why, setAct, setPick, done, back: b }: { card: PersonCard; teacher: boolean; name: string; pid: string; can: (k: string) => boolean; why: (k: string) => string | null; setAct: (a: Act) => void; setPick: (p: Pick) => void; done: (m: string) => void; back?: { label: string; href: string } }) {
   // 一起做的人：同一个研究单元里在岗的，从名单里找；只看得到本人的没有名单，不写
   const all = useRead<PeopleList>('people_list', ALL_PEOPLE, card.scope === 'all');
   const mates = (u: InUnit) => (all.data?.scope === 'all' ? all.data.rows.filter((x) => x.id !== pid && (x.status === 'active' || x.status === 'offroll') && x.units.some((y) => y.id === u.id)) : []);
   const who = { id: pid, name, units: card.units }, add = can('arrange_members') ? () => setPick({ k: 'add', people: [who] }) : undefined;
-  const out = (u: InUnit): ListAct => ({ title: t('把{0}移出「{1}」？', { 0: name, 1: u.name }), submitLabel: t('移出'), fields: [], hint: t('移出后不能再从这个研究单元提交支出申请、申领接口额度，已提交的照常办理。本人会收到通知。'),
+  const out = (u: InUnit): Act => ({ title: t('把{0}移出「{1}」？', { 0: name, 1: u.name }), submitLabel: t('移出'), fields: [], hint: t('移出后不能再从这个研究单元提交支出申请、申领接口额度，已提交的照常办理。本人会收到通知。'),
     run: () => rpc('remove_project_member', { project_id: u.id, person_id: pid }).then(() => done(t('已移出'))) });
   return <>
-    <PaneHead title={TITLES.units} back={b} actions={add && card.units.length > 0 && <Btn onClick={add}>{t('再加一个')}</Btn>} />
-    {card.units.length === 0 ? <Blank action={add && !card.unassigned ? <Btn onClick={add}>{t('安排到研究单元')}</Btn> : undefined}>{teacher ? t('老师不用安排研究单元。') : card.wish_unit ? t('还没有安排。录用时写的是拟加入「{0}」。', { 0: card.wish_unit }) : card.unassigned && !add ? t('还没有安排，由中心负责人定。') : t('没有在研究单元里。')}</Blank>
-      : <Group>{card.units.map((u) => <div key={u.id} className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 border-b border-[var(--zz-sep)] px-3.5 py-2.5 last:border-b-0">
+    <PaneHead title={TITLES.units} back={b} actions={add && card.units.length > 0 && <Button onClick={add}>{t('再加一个')}</Button>} />
+    {card.units.length === 0 ? <Empty action={add && !card.unassigned ? <Button onClick={add}>{t('安排到研究单元')}</Button> : undefined}>{teacher ? t('老师不用安排研究单元。') : card.wish_unit ? t('还没有安排。录用时写的是拟加入「{0}」。', { 0: card.wish_unit }) : card.unassigned && !add ? t('还没有安排，由中心负责人定。') : t('没有在研究单元里。')}</Empty>
+      : <Group>{card.units.map((u) => <div key={u.id} className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 border-b border-sep px-4 py-3 last:border-b-0">
         <span className="min-w-48 flex-1"><a className="block text-body hover:text-brand hover:underline" href={unitHref(u.id)}>{u.name}</a>
           <span className="block text-small text-muted-foreground">{[u.topic, u.owner && t('负责人'), u.joined_on && t('{0} 加入', { 0: day(u.joined_on) }), u.holding > 0 && t('有 {n} 条接口额度没收回', { n: u.holding })].filter(Boolean).join(' · ')}</span>
-          {mates(u).length > 0 && <span className="mt-0.5 block text-sub"><span className="text-muted-foreground">{t('一起做的：')}</span>{mates(u).map((x, i) => <span key={x.id}>{i > 0 && t('、')}<a className="hover:text-brand hover:underline" href={personHref(x.id)}>{x.name}</a></span>)}</span>}</span>
-        {can('move_member') && u.member && !u.owner && (u.holding > 0 ? <Btn href={unitHref(u.id, 'resource')}>{t('去收回额度')}</Btn>
-          : <span className="flex gap-2"><Btn onClick={() => setPick({ k: 'move', people: [who], from: u })}>{t('调到别的单元')}</Btn><Btn onClick={() => setAct(out(u))}>{t('移出')}</Btn></span>)}
+          {mates(u).length > 0 && <span className="mt-1 block text-sub"><span className="text-muted-foreground">{t('一起做的：')}</span>{mates(u).map((x, i) => <span key={x.id}>{i > 0 && t('、')}<a className="hover:text-brand hover:underline" href={personHref(x.id)}>{x.name}</a></span>)}</span>}</span>
+        {can('move_member') && u.member && !u.owner && (u.holding > 0 ? <Button href={unitHref(u.id, 'resource')}>{t('去收回额度')}</Button>
+          : <span className="flex gap-2"><Button onClick={() => setPick({ k: 'move', people: [who], from: u })}>{t('调到别的单元')}</Button><Button onClick={() => setAct(out(u))}>{t('移出')}</Button></span>)}
       </div>)}</Group>}
     {card.scope === 'all' && !add && card.unassigned && why('arrange_members') && <p className="mt-2 px-1 text-small text-muted-foreground">{t('由中心负责人安排。')}</p>}
   </>;
@@ -194,21 +185,21 @@ function Units({ card, teacher, name, pid, can, why, setAct, setPick, done, back
 function Joining({ me, card, back: b, act, noShow, reload, keyId }: { me: Me; card: PersonCard; back?: { label: string; href: string }; act?: () => void; noShow?: () => void; reload: () => void; keyId: string }) {
   const o = card.onboarding, waiting = card.person!.status === 'onboarding';
   const start = () => rpc('hr_start_person_onboarding', { person: card.person!.id }).then(reload).catch(notify.err);
-  if (!o) return <><PaneHead title={TITLES.onboarding} back={b} /><Blank action={act ? <Btn onClick={start}>{t('开一份入职清单')}</Btn> : undefined}>{t('还没有入职清单。')}</Blank></>;
+  if (!o) return <><PaneHead title={TITLES.onboarding} back={b} /><Empty action={act ? <Button onClick={start}>{t('开一份入职清单')}</Button> : undefined}>{t('还没有入职清单。')}</Empty></>;
   const now = o.steps.find((s) => !s.done);
   return <>
-    <PaneHead title={TITLES.onboarding} back={b} sub={[o.owner && t('经办 {0}', { 0: o.owner }), t('{0} 开始', { 0: day(o.started_at) })].filter(Boolean).join(' · ')} actions={noShow && <Btn onClick={noShow}>{t('没有来入职')}</Btn>} />
-    <Group>{o.steps.map((s) => <GroupRow key={s.key}>{s.done ? <CircleCheck aria-hidden className="size-4.5 shrink-0 text-brand" /> : <CircleOpen aria-hidden className="size-4.5 shrink-0 text-[var(--zz-label-3)]" />}
+    <PaneHead title={TITLES.onboarding} back={b} sub={[o.owner && t('经办 {0}', { 0: o.owner }), t('{0} 开始', { 0: day(o.started_at) })].filter(Boolean).join(' · ')} actions={noShow && <Button onClick={noShow}>{t('没有来入职')}</Button>} />
+    <Group>{o.steps.map((s) => <GroupRow key={s.key}><StepMark state={s.done ? 'done' : 'todo'} />
       <span className="flex-1">{t(s.label)}</span><span className="text-sub text-muted-foreground">{s.done ? t('已办') : s === now ? t('现在办这一步') : ''}</span></GroupRow>)}</Group>
-    {card.mine && o.stage === 'profile' && <div className="mt-4"><Blank action={<Btn href={personHref(keyId, 'form')}>{t('填个人资料表')}</Btn>}>{t('轮到你了：填好个人资料，秘书再约你签合同。')}</Blank></div>}
-    {!o.closed && !(card.mine && o.stage === 'profile') && <><SectionHead>{t('办理')}</SectionHead><Legacy><Onboarding me={me} only={o.id} onDone={reload} /></Legacy></>}
+    {card.mine && o.stage === 'profile' && <div className="mt-4"><Empty action={<Button href={personHref(keyId, 'form')}>{t('填个人资料表')}</Button>}>{t('轮到你了：填好个人资料，秘书再约你签合同。')}</Empty></div>}
+    {!o.closed && !(card.mine && o.stage === 'profile') && <><SectionHead>{t('办理')}</SectionHead><Onboarding me={me} only={o.id} onDone={reload} /></>}
     {waiting && !act && !card.mine && <p className="mt-3 px-1 text-sub text-muted-foreground">{t('人到岗后由管人员的人确认入职。')}</p>}
   </>;
 }
 
 export function Events({ rows, more = 0 }: { rows: Event[]; more?: number }) {
-  if (!rows.length) return <Blank>{t('还没有记录。')}</Blank>;
-  return <><Group>{rows.map((e, i) => <div key={i} className="flex gap-3 border-b border-[var(--zz-sep)] px-3.5 py-2.5 last:border-b-0"><span className="w-22 shrink-0 text-sub text-muted-foreground tabular-nums">{day(e.at)}</span>
+  if (!rows.length) return <Empty>{t('还没有记录。')}</Empty>;
+  return <><Group>{rows.map((e, i) => <div key={i} className="flex gap-3 border-b border-sep px-4 py-3 last:border-b-0"><span className="w-22 shrink-0 text-sub text-muted-foreground tabular-nums">{day(e.at)}</span>
     <span className="min-w-0 flex-1"><span className="block text-body">{e.title}</span>{(e.detail || e.actor) && <span className="block text-small break-words whitespace-pre-wrap text-muted-foreground">{[e.detail, e.actor].filter(Boolean).join(' · ')}</span>}</span></div>)}</Group>
     {more > 0 && <p className="mt-2 px-1 text-sub text-muted-foreground">{t('更早的 {n} 条没有列出。', { n: more })}</p>}</>;
 }

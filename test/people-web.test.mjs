@@ -9,7 +9,7 @@ const eq = (a, b, why) => { assert.deepEqual(a, b, why); n++; };
 const ts = createRequire(new URL('../web/package.json', import.meta.url))('typescript');
 const t = (s, v = {}) => s.replace(/\{(\w+)\}/g, (_, k) => String(v[k] ?? ''));
 const calls = [], stub = new Proxy({}, { get: (_, k) => (k === '__esModule' ? true : () => null) });
-const known = { '../../i18n': { t }, '../../ui': { day: (d) => String(d).slice(0, 10), PERSON: {} }, '../../api': { queryClient: { getQueryData: () => undefined, setQueryData() {} }, rpc: async (fn, a) => { calls.push([fn, a]); return fn === 'people_edit' ? { rows: [], failed: [], same: [], changed: 1 } : 'id'; }, rpcRead: async () => null, viewQuery: () => ({}) }, '../kit': { notify: { ok() {} } }, '../../bridge': { go() {} } };
+const known = { '../../i18n': { t }, '../../base': { day: (d) => String(d).slice(0, 10), PERSON: {} }, '../../api': { queryClient: { getQueryData: () => undefined, setQueryData() {} }, rpc: async (fn, a) => { calls.push([fn, a]); return fn === 'people_edit' ? { rows: [], failed: [], same: [], changed: 1 } : 'id'; }, rpcRead: async () => null, viewQuery: () => ({}) }, '../kit': { notify: { ok() {} } }, '../../bridge': { go() {} } };
 const load = (f, more = {}) => {
   const js = ts.transpileModule(readFileSync(`web/src/native/people/${f}.tsx`, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
   const module = { exports: {} };

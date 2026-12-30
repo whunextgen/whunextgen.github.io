@@ -156,8 +156,8 @@ await as(D, () => q("select review_project(2027, 1, $1, '虚构：按计划执�
 assert.ok(await outbox(O, /复盘结论：虚构：按计划执行/), '复盘结论通知课题负责人'); n++;
 
 // ---------- 不用的词 ----------
-for (const f of readdirSync('supabase/migrations').filter((x) => /^035[0-9]_a_/.test(x)).map((x) => 'supabase/migrations/' + x).concat(['web/src/pages/Requests.tsx', 'web/src/finparam.ts']))
+for (const f of readdirSync('supabase/migrations').filter((x) => /^035[0-9]_a_/.test(x)).map((x) => 'supabase/migrations/' + x).concat(['web/src/pages/Requests.tsx', 'web/src/native/requests/NewRequest.tsx', 'web/src/finparam.ts']))
   { assert.ok(!/请假|缺席|补看/.test(readFileSync(f, 'utf8')), `${f} 不用请假、缺席、补看`); n++; }
-assert.ok(!readFileSync('web/src/pages/Requests.tsx', 'utf8').includes('课题管理'), '支出申请页不再提「课题管理」'); n++;
+assert.ok(!readFileSync('web/src/native/requests/NewRequest.tsx', 'utf8').includes('课题管理'), '支出申请页不再提「课题管理」'); n++;
 
 console.log(`a-linkage：${n} 项断言全部通过`);

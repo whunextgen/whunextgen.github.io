@@ -1,10 +1,5 @@
-import { useState } from 'react';
-import { rpc, useViews, type Me } from './api';
-import { ActionDialog, Badge, Empty, Loading, day } from './ui';
 import { t } from './i18n';
-import { SlotGrid, type Slot } from './pages/hr/SlotGrid';
-import { bjAt } from './mainTask';
-import { bothTimes } from './localTime';
+import { type Slot } from './pages/hr/SlotGrid';
 
 // 主线任务逾期后的面谈（0615）：「中心 › 任务 › 面谈」。面谈只是布置人跟进逾期的任务：不计入考勤，不扣名义币。
 // 中心负责人设每周可预约时段（沿用招聘「选择可用时段」的方格，按周显示）；逾期时正则排最早的空闲时段。本人可在期限内改约一次。
@@ -41,52 +36,3 @@ export function freeStarts(slots: WeekSlot[], busy: Row[], set: Setting, skip?: 
   return out.sort((a, b) => +a - +b);
 }
 
-export function MeetPage({ me }: { me: Me }) {
-  const director = me.role === 'director';
-  const { data, error, reload } = useViews<{ set: Setting[]; slots: WeekSlot[]; busy: Row[]; meets: Row[] }>({ set: ['dmeet_setting'], slots: ['dmeet_slot'], busy: ['dmeet_busy'], meets: ['dmeet'] });
-  const [grid, setGrid] = useState<Slot[] | null>(null);
-  const [rebook, setRebook] = useState<Row | null>(null);
-  const [close, setClose] = useState<{ m: Row; status: 'done' | 'cancelled' } | null>(null);
-  const [msg, setMsg] = useState<string | null>(null);
-  if (!data) return <Loading error={error} />;
-  const set = data.set[0] ?? { on: false, window_days: 7, minutes: 30, rebook_days: 3 };
-  const mine = data.meets.filter((m) => m.guest_id === me.id).sort((a, b) => String(b.starts_at).localeCompare(String(a.starts_at)));
-  const hosting = data.meets.filter((m) => m.host_id === me.id || (director && m.guest_id !== me.id)).sort((a, b) => Number(b.status === 'booked') - Number(a.status === 'booked') || String(a.starts_at).localeCompare(String(b.starts_at)));
-  const mySlots = data.slots.filter((s) => s.host_id === me.id);
-  const options = (m: Row) => freeStarts(data.slots.filter((s) => s.host_id === m.host_id), data.busy, { ...set, minutes: m.minutes }, m).map((d): [string, string] => [d.toISOString(), bothTimes(d, [m.host_place, m.guest_place])]);
-  const table = (rows: Row[], host: boolean) => rows.length === 0 ? <Empty>{host ? t('还没有排定的面谈。') : t('本人没有面谈。')}</Empty> : <div className="scroll"><table>
-    <thead><tr><th>{t('时间')}</th><th>{host ? t('成员') : t('与')}</th><th>{t('主线任务')}</th><th>{t('状态')}</th><th /></tr></thead>
-    <tbody>{rows.map((m) => <tr key={m.id}><td>{m.held_on ? day(m.held_on) : <>{bothTimes(m.starts_at, [m.host_place, m.guest_place])} <span className="sub2">{m.minutes} {t('分钟')}{m.rebooked_at ? t(' · 已改约') : ''}</span></>}</td>
-      <td>{host ? m.guest_name : m.host_name}</td><td>{m.title ?? (m.held_on ? '1v1' : '—')}{m.task_due_at ? <span className="sub2">{t('{0} 截止', { 0: bjAt(m.task_due_at) })}</span> : null}</td>
-      <td><Badge tone={MEET_STATUS[m.status]?.[1]}>{MEET_STATUS[m.status]?.[0]}</Badge>{m.close_note ? <span className="sub2">{m.close_note}</span> : null}</td>
-      <td className="r">{!host && m.can_rebook && <button className="sm ghost" onClick={() => setRebook(m)}>{t('改约')}</button>}
-        {host && m.status === 'booked' && <><button className="sm ghost" onClick={() => setClose({ m, status: 'done' })}>{t('已面谈')}</button> <button className="sm ghost" onClick={() => setClose({ m, status: 'cancelled' })}>{t('取消')}</button></>}</td></tr>)}</tbody></table></div>;
-  return <>
-    <section className="card">
-      <h3>{t('本人的面谈')}</h3>
-      <p className="hint">{t('主线任务逾期的，由正则在布置人的可预约时段中安排一次面谈，写入双方待办并私信告知。面谈仅为跟进，不计入考勤，不扣名义币。排定后 {0} 天内、面谈开始之前，本人可改约一次，只能改到空闲时段。', { 0: set.rebook_days })}</p>
-      {table(mine, false)}
-    </section>
-    {director && <section className="card">
-      <h3>{t('可预约时段')} <span className="h3sub">{set.on ? t('逾期面谈已打开') : t('逾期面谈尚未打开：在「设置 › 规则参数」打开「主线任务逾期面谈（总开关）」后才安排')}</span></h3>
-      <p className="hint">{t('按周设定，北京时间。逾期时，正则从次日起 {0} 天内找最早的空闲时段，每次 {1} 分钟。', { 0: set.window_days, 1: set.minutes })}</p>
-      {grid ? <>
-        <SlotGrid startOn={WEEK0} days={7} weekly value={grid} onChange={setGrid} />
-        <div className="ir-acts"><button className="sm" onClick={() => rpc('dmeet_set_slots', { slots: fromGrid(grid) }).then(() => { setGrid(null); setMsg(t('已保存可预约时段。')); reload(); }, (e) => setMsg((e as Error).message))}>{t('保存')}</button>
-          <button className="sm ghost" onClick={() => setGrid(null)}>{t('取消')}</button></div>
-      </> : <>
-        {mySlots.length === 0 ? <Empty>{t('还没有设定可预约时段。')}</Empty> : <ul>{[...mySlots].sort((a, b) => a.dow - b.dow || a.start_min - b.start_min).map((s) => <li key={s.id}>
-          {[t('周一'), t('周二'), t('周三'), t('周四'), t('周五'), t('周六'), t('周日')][s.dow - 1]} {String(Math.floor(s.start_min / 60)).padStart(2, '0')}:{String(s.start_min % 60).padStart(2, '0')}–{String(Math.floor(s.end_min / 60)).padStart(2, '0')}:{String(s.end_min % 60).padStart(2, '0')}</li>)}</ul>}
-        <div className="ir-acts"><button className="sm" onClick={() => setGrid(toGrid(mySlots))}>{t('设置可预约时段')}</button></div>
-      </>}
-      {msg && <p className="msg">{msg}</p>}
-    </section>}
-    {(director || hosting.some((m) => m.host_id === me.id)) && <section className="card"><h3>{t('布置人的面谈')}</h3>{table(hosting, true)}</section>}
-    {rebook && <ActionDialog title={t('改约面谈')} submitLabel={t('改约')} hint={t('只能改约一次。可选时间为布置人的空闲时段（北京时间）。')}
-      fields={[{ name: 'start', label: t('新的时间'), options: options(rebook) }]}
-      onSubmit={(v) => rpc('dmeet_rebook', { meet: rebook.id, start: v.start }).then(reload)} onClose={() => setRebook(null)} />}
-    {close && <ActionDialog title={close.status === 'done' ? t('标记已面谈') : t('取消面谈')} submitLabel={t('确认')} danger={close.status === 'cancelled'}
-      fields={[{ name: 'note', label: close.status === 'done' ? t('备注（选填）') : t('取消原因（私信本人）'), type: 'area', required: close.status === 'cancelled' }]}
-      onSubmit={(v) => rpc('dmeet_close', { meet: close.m.id, status: close.status, note: v.note || null }).then(reload)} onClose={() => setClose(null)} />}
-  </>;
-}

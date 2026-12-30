@@ -75,7 +75,7 @@ const cache = new Map();
 function load(file) {
   if (file === path.join(SRC, 'api.ts')) return apiMock;
   if (cache.has(file)) return cache.get(file).exports;
-  const js = ts.transpileModule(readFileSync(file, 'utf8'), { fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
+  const js = ts.transpileModule(readFileSync(file, 'utf8'), { fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText.replaceAll('import.meta.env.DEV', 'false');
   const module = { exports: {} };
   cache.set(file, module);
   const req = (m) => {
@@ -98,6 +98,7 @@ const via = [
   { topic_id: 't1', key: 'pd', person_id: 'pd', user_id: null, person_name: '虚构单元负责人', rank_label: null, linked: false, direct: false, joined_on: null, units: [{ id: 'u2', code: 'DEMO-P-02', name: '单元二', owner: true }] },
   { topic_id: 't2', key: 'px', person_id: 'px', user_id: 'x1', person_name: '虚构别的课题', rank_label: null, linked: true, direct: false, joined_on: null, units: [] },
 ];
+globalThis.window ??= { matchMedia: () => ({ matches: false }) };   // 表按屏宽分两种画法，这里按电脑
 const page = renderToStaticMarkup(React.createElement(NativeMembers, { r: TP, me: ME, all: direct, via, persons: [], shares: [], setAct: () => {} }));
 for (const s of ['直属成员', '经研究单元', '虚构两单元丙', 'DEMO-P-01、DEMO-P-02', 'DEMO-P-02 负责人', '未登录']) { assert.ok(page.includes(s), `课题页成员有「${s}」`); n++; }
 assert.ok(!page.includes('虚构别的课题'), '别的课题的人不列'); n++;

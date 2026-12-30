@@ -5,18 +5,14 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useViews, type Card, type FundProject, type Me, type Subject, type Template, type User } from '../../api';
 import { fundActs } from '../../pages/Funds';
-import { FUND_KIND, FUND_SOURCE, can, cardGranted, day, money, num, pct, today } from '../../ui';
+import { FUND_KIND, FUND_SOURCE, can, cardGranted, day, money, num, pct, today } from '../../base';
 import { t } from '../../i18n';
 import { go } from '../../bridge';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { Loading, Segmented } from '../kit';
-import { DataTable } from '../table';
-import { PAGE } from '../more';
-import { Note } from '../group';
-import { Blank, Btn, SectionHead, Stats } from '../split';
 import { CardCell, DangerZone, FUND_LABEL, FactRows, FundCell, type FundKey } from './fields';
 import { NewCard } from './NewCard';
-import { Acts, Bar, BarBtn, ListGroup, ListRow, ObjTitle, PrimaryBtn, RunAct, Split, useFinBar, useFormPage, type FinAct } from './kit';
+import { type DoAct, ActHost, Acts, Bar, Button, DataTable, Empty, Loading, NavGroup, Note, PAGE, ListRow, SectionHead, Segmented, Stats, Page } from '../kit';
+import { ObjTitle, Split, useFinBar, useFormPage } from './kit';
 
 // 一个项目实际花掉的：名下各卡的已入账加已承诺（批准后未入账）
 export function fundSpent(p: FundProject, cards: Card[]) {
@@ -31,7 +27,7 @@ export function FinFunds({ me, arg = '', query = '' }: { me: Me; arg?: string; q
   const mobile = useIsMobile();
   const { data, error, reload } = useViews<{ projects: FundProject[]; cards: Card[]; templates: Template[]; users: User[]; subjects: Subject[] }>({
     projects: ['fund_project'], cards: ['card'], templates: ['template'], users: ['users'], subjects: ['subject'] });
-  const [act, setAct] = useState<FinAct | null>(null), [opening, setOpening] = useState<FundProject | null>(null), want = new URLSearchParams(query).get('f') ?? '';
+  const [act, setAct] = useState<DoAct | null>(null), [opening, setOpening] = useState<FundProject | null>(null), want = new URLSearchParams(query).get('f') ?? '';
   const staff = can(me, 'card.manage');
   const projects = (data?.projects ?? []).filter((p) => !p.auto), active = projects.filter((p) => p.status === 'active'), shut = projects.filter((p) => p.status === 'closed');
   const picked = projects.find((p) => p.id === arg);
@@ -48,7 +44,7 @@ export function FinFunds({ me, arg = '', query = '' }: { me: Me; arg?: string; q
   const asked = useRef(false), wantNew = new URLSearchParams(query).has('new') && staff && !!acts;
   useEffect(() => { if (wantNew && !asked.current) { asked.current = true; go('#/funds', true); setAct(acts!.projectAct()); } }, [wantNew]);   // eslint-disable-line react-hooks/exhaustive-deps
   const table = want === 'table' && !picked;
-  useFinBar({ status, actions: staff && !page && !picked ? <BarBtn onClick={() => go(table ? '#/funds' : '#/funds?f=table', true)}>{table ? t('回到分栏') : t('逐格改')}</BarBtn> : undefined, primary: staff && acts && !page ? <PrimaryBtn onClick={() => setAct(acts.projectAct())}>{t('新建项目')}</PrimaryBtn> : undefined }, [status, staff, !!acts, !!page, table, !!picked]);
+  useFinBar({ status, actions: staff && !page && !picked ? <Button kind="quiet" onClick={() => go(table ? '#/funds' : '#/funds?f=table', true)}>{table ? t('回到分栏') : t('逐格改')}</Button> : undefined, primary: staff && acts && !page ? <Button main onClick={() => setAct(acts.projectAct())}>{t('新建项目')}</Button> : undefined }, [status, staff, !!acts, !!page, table, !!picked]);
   if (!data || !acts) return <Loading error={error} />;
   if (page) return page;
 
@@ -63,30 +59,30 @@ export function FinFunds({ me, arg = '', query = '' }: { me: Me; arg?: string; q
   const cell = (k: FundKey, right?: boolean) => (p: FundProject) => <FundCell p={p} k={k} staff={staff} data={data} done={reload} right={right} clip={k === 'note' || k === 'name'} />;
   const cardsOf = (p: FundProject) => data.cards.filter((c) => c.project_id === p.id);
   const newCard = opening && <NewCard data={{ projects: data.projects, cards: data.cards }} fund={opening} onClose={() => { setOpening(null); reload(); }} onDone={reload} />;
-  if (table) return <div className="mx-auto max-w-[1320px] pb-8"><DataTable page={PAGE} label={t('项目')} rows={[...active, ...shut]} id={(p) => p.id} href={(p) => `#/funds/${p.id}`} initial={['left', 'desc']} cols={[
+  if (table) return <Page wide inner><DataTable page={PAGE} label={t('项目')} rows={[...active, ...shut]} id={(p) => p.id} href={(p) => `#/funds/${p.id}`} initial={['left', 'desc']} cols={[
     { key: 'name', label: t('项目'), main: true, cell: (p) => <>{p.name}<span className="block text-small text-muted-foreground">{p.status === 'closed' ? t('已结题') : t('{0} 张卡', { 0: cardsOf(p).length })}</span></>, sort: (p) => p.name },
     { key: 'owner', label: t('负责人'), cell: cell('owner_id'), sort: (p) => p.owner_name }, { key: 'quota', label: t('额度'), right: true, cell: cell('quota', true), sort: (p) => (p.quota != null ? num(p.quota) : null) },
     { key: 'left', label: t('剩余'), right: true, wide: true, cell: (p) => (p.quota != null ? money(left(p)) : '—'), sort: left }, { key: 'period', label: t('期限'), cell: cell('period'), sort: (p) => p.period_end }, { key: 'no', label: t('学校项目号'), cell: cell('school_no'), sort: (p) => p.school_no },
     { key: 'end', label: t('经费卡到期'), wide: true, cell: cell('end_rule'), sort: (p) => p.end_rule }, { key: 'note', label: t('备注'), wrap: true, wide: true, cell: cell('note') },
-    { key: 'do', label: '', right: true, cell: (p) => (p.status === 'active' && staff ? <Btn onClick={() => setOpening(p)}>{t('开经费卡')}</Btn> : '') }]}
-    phoneRow={(p) => <div className="px-3.5 py-2"><a href={`#/funds/${p.id}`} className="flex min-h-11 items-center gap-3"><span className="min-w-0 flex-1 text-body">{p.name}</span><span className="shrink-0 text-sub tabular-nums">{p.quota != null ? money(left(p)) : '—'}</span></a>
-      <div className="grid grid-cols-2 gap-x-5">{(['quota', 'school_no', 'period', 'owner_id'] as FundKey[]).map((k) => <div key={k} className="min-w-0 text-sub"><span className="block text-small text-muted-foreground">{FUND_LABEL[k]}</span>{cell(k)(p)}</div>)}</div></div>} />{newCard}</div>;
+    { key: 'do', label: '', right: true, cell: (p) => (p.status === 'active' && staff ? <Button onClick={() => setOpening(p)}>{t('开经费卡')}</Button> : '') }]}
+    phoneRow={(p) => <div className="px-4 py-2"><a href={`#/funds/${p.id}`} className="flex min-h-11 items-center gap-3"><span className="min-w-0 flex-1 text-body">{p.name}</span><span className="shrink-0 text-sub tabular-nums">{p.quota != null ? money(left(p)) : '—'}</span></a>
+      <div className="grid grid-cols-2 gap-x-4">{(['quota', 'school_no', 'period', 'owner_id'] as FundKey[]).map((k) => <div key={k} className="min-w-0 text-sub"><span className="block text-small text-muted-foreground">{FUND_LABEL[k]}</span>{cell(k)(p)}</div>)}</div></div>} />{newCard}</Page>;
   const list = (
     <>
       {(shut.length > 0 || closed) && <Segmented value={closed ? 'closed' : 'open'} onChange={(k) => go(k === 'closed' ? '#/funds?f=closed' : '#/funds', true)} options={[['open', t('在期 {0}', { 0: active.length })], ['closed', t('已结题 {0}', { 0: shut.length })]]} label={t('项目的范围')} className="mb-3 w-full" />}
-      {listed.length === 0 ? <Blank action={staff ? <Btn onClick={() => setAct(acts.projectAct())}>{t('新建项目')}</Btn> : undefined}>{closed ? t('没有已结题的项目。') : t('还没有项目。')}</Blank> : <ListGroup>{listed.map((p) => {
+      {listed.length === 0 ? <Empty action={staff ? <Button onClick={() => setAct(acts.projectAct())}>{t('新建项目')}</Button> : undefined}>{closed ? t('没有已结题的项目。') : t('还没有项目。')}</Empty> : <NavGroup>{listed.map((p) => {
         const n = notice(p);
         return (
-          <ListRow key={p.id} title={p.name} selected={cur?.id === p.id} href={`#/funds/${p.id}`} dim={p.status === 'closed'} value={p.quota != null ? money(left(p)) : '—'} valueSub={p.quota != null ? t('剩余') : t('额度未填')}
+          <ListRow nav key={p.id} title={p.name} selected={cur?.id === p.id} href={`#/funds/${p.id}`} dim={p.status === 'closed'} value={p.quota != null ? money(left(p)) : '—'} valueSub={p.quota != null ? t('剩余') : t('额度未填')}
             sub={n ? <span className="font-medium text-foreground">{n}</span> : p.period_end ? t('到 {0}', { 0: ym(p.period_end) }) : t('期限未填')}>
-            {p.quota != null && <Bar value={fundSpent(p, data.cards).spent} max={num(p.quota)} className="mt-1.5" label={t('实际花掉占额度')} />}
+            {p.quota != null && <Bar value={fundSpent(p, data.cards).spent} max={num(p.quota)} className="mt-2" label={t('实际花掉占额度')} />}
           </ListRow>
         );
-      })}</ListGroup>}
-      {loose.length > 0 && <Btn href="#/funds/cards?f=loose">{t('{0} 张经费卡还没归入项目', { 0: loose.length })}</Btn>}
+      })}</NavGroup>}
+      {loose.length > 0 && <Button href="#/funds/cards?f=loose">{t('{0} 张经费卡还没归入项目', { 0: loose.length })}</Button>}
     </>
   );
-  const detail = !cur ? <Blank action={staff ? <Btn onClick={() => setAct(acts.projectAct())}>{t('新建项目')}</Btn> : undefined}>{t('还没有项目。')}</Blank> : (() => {
+  const detail = !cur ? <Empty action={staff ? <Button onClick={() => setAct(acts.projectAct())}>{t('新建项目')}</Button> : undefined}>{t('还没有项目。')}</Empty> : (() => {
     const { actual, commit, spent } = fundSpent(cur, data.cards), quota = cur.quota != null ? num(cur.quota) : null, on = cur.status === 'active';
     const cs = data.cards.filter((c) => c.project_id === cur.id);
     const fact = (k: FundKey) => <FundCell p={cur} k={k} staff={staff} data={data} done={reload} col="fact" cards={cs.length} />;
@@ -107,7 +103,7 @@ export function FinFunds({ me, arg = '', query = '' }: { me: Me; arg?: string; q
           { label: t('额度'), value: quota != null ? money(quota) : t('未填'), sub: t('已下达 {0}', { 0: money(cur.granted) }) },
         ]} />
         <SectionHead note={cs.length}>{t('经费卡')}</SectionHead>
-        {cs.length === 0 ? <Blank action={staff && on ? <Btn onClick={() => setOpening(cur)}>{t('开经费卡')}</Btn> : undefined}>{t('还没有开经费卡。')}</Blank>
+        {cs.length === 0 ? <Empty action={staff && on ? <Button onClick={() => setOpening(cur)}>{t('开经费卡')}</Button> : undefined}>{t('还没有开经费卡。')}</Empty>
           : <DataTable page={PAGE} label={t('经费卡')} rows={cs} id={(c) => c.card_id} href={(c) => `#/funds/cards/${c.card_id}`} initial={['year', 'desc']} cols={[
             { key: 'no', label: t('卡号'), main: true, cell: (c) => <>{c.card_no}{c.name !== cur.name && <span className="block text-small text-muted-foreground">{c.name}</span>}</>, sort: (c) => c.card_no },
             { key: 'year', label: t('年度'), cell: (c) => <>{c.year}{outOf(c) && ` · ${t('期限外')}`}</>, sort: (c) => c.year },
@@ -124,11 +120,11 @@ export function FinFunds({ me, arg = '', query = '' }: { me: Me; arg?: string; q
           [t('结余'), !on && cur.close_rule === 'return' && (cur.returned_on ? t('{0} 已于 {1} 上缴', { 0: money(cur.returned), 1: day(cur.returned_on) }) : t('{0} 待上缴', { 0: money(cur.returned) }))],
           [FUND_LABEL.template_id, <>{fact('template_id')}{subjects.length > 0 && <span className="block text-small text-muted-foreground">{subjects.map((s) => s.name).join(t('、'))}</span>}</>], [FUND_LABEL.note, fact('note')]]} />
         {staff && on && (cs.length === 0 || cs.every((c) => c.status === 'settled')) && <DangerZone note={cs.length === 0 ? t('没有经费卡的项目才能删，删了不能恢复。') : t('名下的卡都结清了，可以结题。结题后不能再改，也不能再开卡。')}>{cs.length === 0
-          ? <Btn onClick={() => setAct({ ...acts.delProjectAct(cur), run: (v) => acts.delProjectAct(cur).run(v).then(() => go('#/funds', true)) })}>{t('删除这个项目')}</Btn> : <Btn onClick={() => setAct(acts.closeAct(cur))}>{t('结题')}</Btn>}</DangerZone>}
+          ? <Button onClick={() => setAct({ ...acts.delProjectAct(cur), run: (v) => acts.delProjectAct(cur).run(v).then(() => go('#/funds', true)) })}>{t('删除这个项目')}</Button> : <Button onClick={() => setAct(acts.closeAct(cur))}>{t('结题')}</Button>}</DangerZone>}
       </>
     );
   })();
-  return <div className="pb-8"><Split list={list} detail={detail} open={!!picked} />{newCard}<RunAct act={act} onClose={() => setAct(null)} onDone={reload} /></div>;
+  return <div className="pb-8"><Split list={list} detail={detail} open={!!picked} />{newCard}<ActHost act={act} onClose={() => setAct(null)} onDone={reload} /></div>;
 }
 
 // 卡的到期：正常的只写日期；60 天内到期、已到期待结清的加粗；已结清写结余去向

@@ -28,12 +28,14 @@ const apiMock = {
 const cache = new Map();
 function load(file) {
   if (file === path.join(SRC, 'api.ts')) return apiMock;
+  if (/hooks\/use-mobile\.tsx?$/.test(file)) return { useIsMobile: () => false };   // 照电脑上的样子画
   if (cache.has(file)) return cache.get(file).exports;
   const js = ts.transpileModule(readFileSync(file, 'utf8'), { fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
   const module = { exports: {} };
   cache.set(file, module);
   const req = (m) => {
-    if (!m.startsWith('.')) return wreq(m);
+    if (m.startsWith('@/')) m = path.resolve('web/src', m.slice(2));
+    if (!/^[./]/.test(m)) return wreq(m);
     const base = path.resolve(path.dirname(file), m);
     const hit = [base, `${base}.ts`, `${base}.tsx`].find((p) => existsSync(p) && !p.endsWith('/'));
     if (!hit || /\.css$/.test(hit)) return {};
@@ -42,9 +44,9 @@ function load(file) {
   new Function('require', 'module', 'exports', js)(req, module, module.exports);
   return module.exports;
 }
-const { BudgetYearPage } = load(path.join(SRC, 'pages/BudgetYear.tsx'));
+const { FinBudget } = load(path.join(SRC, 'native/finance/Budget.tsx'));
 const { projectSubjectsOf } = load(path.join(SRC, 'pages/Account.tsx'));
-const page = (me, step) => renderToStaticMarkup(React.createElement(BudgetYearPage, { me, year: '2027', step, query: '' }));
+const page = (me, step) => renderToStaticMarkup(React.createElement(FinBudget, { me, year: '2027', step, query: '' }));
 
 
 // ---------- 数据库：迁移到 0311，造好「迁移前」的数据，再跑 0312 及以后 ----------

@@ -26,6 +26,9 @@ export function navSees(me: NavMe, inTopic: boolean) {
     seesAdmin, seesAudit: has(me, 'audit.read'), seesCaps: has(me, 'budget.approve', 'budget.setup'), seesReview: has(me, 'budget.review'),
     // 秘书岗（budget.evaluate）不是财务岗：能进年度预算，但只看第 03 步评定的结果
     seesEvaluate: has(me, 'budget.evaluate'),
+    // 后台（1.20.35）：研究目录给有岗位的人（同 lens.ts onPost）；决定给中心负责人和按岗位看得到其中几类的人（同库里 api.center_decision）
+    director: me.role === 'director', seesDir: me.role === 'director' || has(me, 'read.finance', 'budget.evaluate', 'people.manage', 'user.manage'),
+    seesDecide: me.role === 'director' || has(me, 'budget.compile', 'card.manage'), seesDuty: me.role === 'director' || has(me, 'budget.evaluate'),
     seesLegacy: has(me, 'read.legacy') || seesAdmin,
     salaryRead: has(me, 'salary.read'),
     // 群通知记录（#225-3）：按 0282 的 promotion_can_notice（宣传审批人 + 中心负责人）控制，由 0320 的 api.promotion_navigation 取
@@ -43,31 +46,30 @@ export function navGroups(me: NavMe, inTopic: boolean, hrNav: HrNav): NavGroup[]
     { key: 'mine', label: t('我的'), home: '/', title: t('任务面板'), note: '',
       // 「我的」（改版 12-16）：本期五项、声望、称号、培养路径。从头像菜单进，不上边栏
       pages: keep(['/path', t('成长主线')], ['/account', t('账号')], !s.salaryRead && !!me.has_salary && ['/salary', t('工资')], ['/guide', t('使用指南')]), more: [['/mine', t('我的')]] },
-    { key: 'research', label: t('研究'), home: '/s-research', title: t('研究纵览'), note: '',
-      // 研究三项（第二轮整理第 4 步）：研究目录分两栏（目录、研究单元申请）；
-      // 成果 = 投稿、录用、发表，宣传、论文支持、平行投稿报备从成果页进（这里也照列，纵览页「本组的页」不丢入口）
-      pages: keep(['/research', t('研究目录')], ['/iterate', t('迭代')], ['/outcome', t('成果')], s.seesThesis && ['/thesis-overview', t('毕业论文总览')]),
-      more: keep(['/apply', t('立项')], ['/promotion', t('组内宣传')], ['/paper-post', t('论文支持')], ['/parallel-report', t('平行投稿报备')]) },
-    { key: 'finance', label: t('财务'), home: '/s-finance', title: t('财务纵览'), note: '',
+    { key: 'research', label: t('研究'), home: '/s-research', title: t('研究总览'), note: '',
+      // 科研和后台分开（1.20.35）：/research 是本人的；全中心的目录在后台 /research/all；成果并进研究单元，/outcome 只剩投稿池
+      pages: keep(['/research', t('研究')], s.seesDir && ['/research/all', t('研究目录')], ['/iterate', t('迭代')], ['/outcome/arr', t('投稿')], s.seesThesis && ['/thesis-overview', t('毕业论文总览')]),
+      more: keep(['/research/apply', t('立项')], ['/apply', t('课题立项')], ['/promotion', t('组内宣传')], ['/paper-post', t('论文支持')], ['/parallel-report', t('平行投稿报备')]) },
+    { key: 'finance', label: t('财务'), home: '/s-finance', title: t('财务总览'), note: '',
       // 第 5 步其余合并：支出（支出申请、备用金、报销咨询）、资源（申领、集群、API、调配、盘点）、项目（项目、经费卡、明细账校准、结清）、
       // 入账（报销与入账、采购）、工资（人员经费、工资）各是一页，原来的页是页里的栏，见下面 ITEM_TABS
       // 改版第三块（12-16）：支出、资源改叫单据、库（与侧栏、页名一致）；入账并进单据的「入账」栏，/school 跳过去，不再单列
-      pages: keep((s.seesStaff || s.seesEvaluate) && ['/budget-year', t('年度预算')], s.canUse && ['/requests', t('单据')], (s.canUse || s.seesRes) && ['/resource', t('库')], s.seesCards && ['/funds', t('项目')], wage, s.seesToken && ['/token', t('代币')]),
+      pages: keep((s.seesStaff || s.seesEvaluate) && ['/budget-year', t('年度预算')], s.canUse && ['/requests', t('单据')], (s.canUse || s.seesRes) && ['/resource', t('资源')], s.seesCards && ['/funds', t('项目')], wage, s.seesToken && ['/token', t('代币')]),
       // 年度预算一页（第二轮整理第 2 步）：原预算编制、预算控制、年度决算、预算参数都在页内。
       // 课题负责人的年度预算动作（申请延续、明细、预算期预算、调剂、提高上限）在课题页「预算」一栏办（第 3 步），原来成员看的年度档次、预算编制不再单独列。
       // 不在课题里的人边栏上没有「支出」，从这里进（只有「报销咨询」一栏）
       // 经费卡和结清都在「项目」页内，纵览里另列直达（#256：财务岗找不到经费卡；#388：结清通道不好找）
       // 改版第三块（12-16）：项目汇总（/s-fund）、资源汇总（/s-res）撤掉，旧地址跳到项目页、库页（movedRoute）
       more: keep(!s.canUse && ['/requests', t('单据')], s.seesCards && ['/funds/cards', t('经费卡')], s.seesCards && ['/funds/settle', t('结清')], ['/track', t('在途事项')]) },
-    { key: 'center', label: t('中心'), home: '/s-center', title: t('中心纵览'), note: '',
+    { key: 'center', label: t('中心'), home: '/s-center', title: t('总览'), note: '',
       // 任务一页两栏：任务、群通知记录（第 5 步）。财务人事会议（0324）只给参会人（中心负责人、财务岗、秘书岗），按 api.finmeet_navigation
       pages: keep(['/decide', t('决定')], ['/meetings', t('会议')], !!me.finmeet && ['/finmeet', t('财务人事会议')], ['/members', t('考核')], ['/tasks', t('任务')]),
       more: [] },
     // 人员（12-23）：名单和招聘两项。一个人的入职、考核、离开、经历都在他自己的页里；普通成员没有这一组，本人的从「我的档案」进
-    { key: 'hr', label: t('人员'), home: s.seesList ? '/people' : '/recruit', title: s.seesList ? t('名单') : t('招聘'), note: '', pages: keep(s.seesList && ['/people', t('名单')], s.seesCands && ['/recruit', t('招聘')]), more: [] },
+    { key: 'hr', label: t('人员'), home: s.seesList ? '/s-people' : '/recruit', title: s.seesList ? t('人事总览') : t('招聘'), note: '', pages: keep(s.seesList && ['/people', t('名单')], s.seesCands && ['/recruit', t('招聘')]), more: [] },
     // 设置一页：权限、采购与报销要求、历史数据、投票结果几栏；反馈一页：反馈、分工两栏（第 5 步）。配色投票、中台征名已结束，
     // 不再有入口，结果只读放在设置「投票结果」一栏
-    { key: 'system', label: t('系统'), home: '/s-system', title: t('系统纵览'), note: '',
+    { key: 'system', label: t('系统'), home: '/s-system', title: t('系统总览'), note: '',
       pages: keep((s.seesAdmin || s.seesCards || s.seesLegacy || s.seesHrSet) && ['/admin', t('设置')], ['/agent', t('智能体')], ['/feedback', t('反馈')]),
       more: [] },
   ];
@@ -127,23 +129,47 @@ export const topicRoute = (route: string) => {
   return m ? { id: decodeURIComponent(m[1]), tab: (m[2] ?? 'overview') as TopicTab, year: m[3] ?? '' } : null;
 };
 
-// ---------- 研究目录（#/research[/<栏>][/<参数>]）----------
-// 两栏：目录（默认，地址里不写；参数是筛选或研究单元，定位到那一行）、研究单元申请（原 #/apply 的下半页；参数是 new 或某一份申请）
-export const RESEARCH_TABS = ['dir', 'apply'] as const;
+// ---------- 研究（1.20.35 起分两边）----------
+// /research 是科研一边的「研究」：我负责的、我参与的、我申请的。/research/all[/<筛选或研究单元>] 是后台的研究目录（全中心）。
+// /research/apply[/<参数>] 是立项（研究单元申请），参数是 new 或某一份申请；两边都有
+export const RESEARCH_TABS = ['mine', 'dir', 'apply'] as const;
 export type ResearchTab = typeof RESEARCH_TABS[number];
 export const researchHref = (tab: ResearchTab | '' = '', arg = '') =>
-  `#/research${tab && tab !== 'dir' ? `/${tab}` : ''}${arg ? `/${arg}` : ''}`;
+  tab === 'apply' ? `#/research/apply${arg ? `/${arg}` : ''}` : tab === 'dir' && arg !== 'mine' ? `#/research/all${arg ? `/${arg}` : ''}` : '#/research';
 export const researchRoute = (route: string): { tab: ResearchTab; arg: string } | null => {
   const m = route.split('?')[0].match(/^\/research(?:\/([^/]+))?(?:\/([^/]+))?\/?$/);
   if (!m) return null;
-  return m[1] === 'apply' ? { tab: m[1], arg: m[2] ?? '' } : { tab: 'dir', arg: m[1] ?? '' };
+  return m[1] === 'apply' ? { tab: 'apply', arg: m[2] ?? '' } : m[1] === 'all' ? { tab: 'dir', arg: m[2] ?? '' } : { tab: 'mine', arg: '' };
 };
+const UUID = /^[0-9a-f-]{36}$/;
+// 旧地址按看不看得到后台换：/outcome、/outcome/milestones[?kind=…]、/research/<筛选或研究单元>；总览页没有权限的换到自己看得到的地方
+export function sideRoute(route: string, me: NavMe, inTopic: boolean): string | null {
+  const [path, query = ''] = route.split('?'), clean = path.replace(/\/$/, ''), [, seg = '', a = '', b = ''] = path.split('/');
+  const s = navSees(me, inTopic), dir = s.seesDir;
+  if (seg === 'outcome' && a !== 'arr') {
+    const kind = new URLSearchParams(query).get('kind') ?? '';
+    return !dir ? '/research' : ['accept', 'publish'].includes(kind) ? '/research/all/accepted' : ['submit', 'review'].includes(kind) ? '/research/all/sub' : '/research/all';
+  }
+  if (seg === 'research' && a && a !== 'apply') {
+    if (a === 'all') return dir ? null : UUID.test(b) ? `/unit/${b}` : '/research';
+    if (a === 'mine') return '/research';
+    return dir ? `/research/all${a === 'active' ? '' : `/${a}`}` : UUID.test(a) ? `/unit/${a}` : '/research';
+  }
+  const land = () => { const b = backNav(me, inTopic); return b.length ? landing(me, b) : '/'; };
+  if (clean === '/s-center' && !s.director) return land();
+  if (clean === '/s-research' && !dir) return '/research';
+  // 通知里的按钮按事情写地址，收到的人不一定有那一页的权限：代币到「我的 › 币」，换得的额度和申领到自己研究单元的「资源」
+  if (clean === '/token' && !s.seesToken) return '/mine/coin';
+  if (seg === 'resource' && !s.seesRes && (!s.canUse || a === 'cluster' || a === 'api')) return '/unit/mine/resource';
+  if (clean === '/s-people' && !s.seesList) return s.seesCands ? '/recruit' : land();
+  return null;
+}
 
 // ---------- 并成一项的页（第二轮整理第 5 步；#/<项>[/<栏>][/<参数>]）----------
 // 原来的页成了这一项里的栏；第一栏是默认栏，地址里不写。各栏的可见性照原来那一页的；看不到默认栏的，打开时进第一个看得到的栏。
 // old：这一栏原来的地址（第一段）。旧地址用 location.replace 跳到对应的栏（main.tsx movedRoute）；反馈按 old 分给原来的负责人（feedbackPage）
 // 改版第三块（12-16）：页名跟侧栏走，支出叫「单据」、资源叫「库」；栏名一项一个词。入账（原 /school 一页）并进单据当第四栏，只给财务岗和中心负责人
-export const ITEMS = { requests: t('单据'), resource: t('库'), funds: t('项目'), staff: t('工资'), tasks: t('任务'), admin: t('设置'), feedback: t('反馈') } as const;
+export const ITEMS = { requests: t('单据'), resource: t('资源'), funds: t('项目'), staff: t('工资'), tasks: t('任务'), admin: t('设置'), feedback: t('反馈') } as const;
 export type Item = keyof typeof ITEMS;
 type S = ReturnType<typeof navSees>;
 const ITEM_TABS: Record<Item, [key: string, label: string, old: string, sees: (s: S) => boolean][]> = {
@@ -201,61 +227,83 @@ export function feedbackPage(hash: string): string {
   return hash;
 }
 
-// ---------- 改版外壳的侧栏（12-16 定稿；app/Sidebar.tsx）----------
-// 一级只留六项：首页、研究、成果、会议、人员、财务；二级是各项下的页，最多两级，按权限显示。下面另有「我的」（本人的课题和研究单元，外壳按数据补上）。
-// 起名一项一个词，不用「X与Y」「管理」。上面的 navGroups（六组、纵览页、路由许可）不变：侧栏只是换了摆法，地址和权限照旧。
-// own：除 href 以外，打开时也算在这一项上的页（放不进侧栏的页挂在最接近的一项下）；这些页从所在的纵览页「本组的页」、搜索（⌘K）或头像菜单进。
-export type SideKey = 'home' | 'agent' | 'research' | 'outcome' | 'meet' | 'people' | 'finance';
+// ---------- 侧栏分两边（1.20.35；app/Sidebar.tsx）----------
+// 一套数据、同一批地址，两份侧栏：科研（人人有）和后台（有岗位的人）。总览只在后台，每个板块各一个。
+// 起名一项一个词，不用「X与Y」「管理」。上面的 navGroups（六组、路由许可）照旧：侧栏只是摆法，地址和权限不变。
+// own：除 href 以外，打开时也算在这一项上的页；从搜索（⌘K）和各页里的链接进。
+export type Side = 'front' | 'back';
+export type SideKey = 'home' | 'agent' | 'research' | 'meet' | 'docs' | 'overview' | 'decide' | 'people' | 'finance' | 'settings';
 export interface SideChild { href: string; label: string; own: string[] }
 export interface SideItem { key: SideKey; label: string; href: string; own: string[]; children: SideChild[] }
 
-// 按层级列（12-23）：侧栏只放本人常用的页，成员最少，中心负责人和有岗位的多几项；名字、顺序和页面都不变。
-// 没列出来的页挂在所在一项的 own 上，从搜索（⌘K）和各页里的链接照常进，权限不变。
-export function sideNav(me: NavMe, inTopic: boolean, hrNav: HrNav): SideItem[] {
-  const s = navSees(me, inTopic);
-  const groups = navGroups(me, inTopic, hrNav);
-  const listed = new Set(groups.flatMap((g) => [g.home, ...g.pages.map(([to]) => to), ...g.more.map(([to]) => to)]));
-  const kid = (ok: unknown, href: string, label: string, ...own: string[]): SideChild | false => !!ok && { href, label, own };
-  const kids = (...k: (SideChild | false)[]) => k.filter(Boolean) as SideChild[];
-  const admin = groups.find((g) => g.key === 'system')!.pages.some(([to]) => to === '/admin');
-  const people = kids(kid(s.seesList, '/people', t('名单')), kid(s.seesCands, '/recruit', t('招聘')));
-  const meet = me.finmeet ? kids(kid(true, '/meetings', t('全部')), kid(true, '/finmeet', t('财务人事'))) : [];
-  const out: (SideItem | false)[] = [
-    { key: 'home', label: t('首页'), href: '/', own: ['/s-center'], children: kids(kid(true, '/tasks', t('任务')), kid(true, '/decide', t('决定'))) },
+const kid = (ok: unknown, href: string, label: string, ...own: string[]): SideChild | false => !!ok && { href, label, own };
+const kids = (...k: (SideChild | false)[]) => k.filter(Boolean) as SideChild[];
+
+// 科研：人人一样。本人的课题和研究单元在下面「我的」里（外壳按数据补上）
+export function sideNav(me: NavMe): SideItem[] {
+  return [
+    { key: 'home', label: t('首页'), href: '/', own: ['/decide'], children: kids(kid(true, '/tasks', t('任务'))) },
     { key: 'agent', label: t('智能体'), href: '/agent', own: [], children: [] },
-    { key: 'research', label: t('研究'), href: '/research', own: ['/s-research', '/resource'],   // 库归研究单元：申领和在用都在研究单元页「资源」一段，中心的批准、盘点从首页「等你」和搜索进
-     
-      children: kids(kid(true, '/research', t('目录')), kid(true, '/iterate', t('迭代')), kid(true, '/apply', t('立项')), kid(s.seesThesis, '/thesis-overview', t('毕业论文'))) },
-    { key: 'outcome', label: t('成果'), href: '/outcome', own: ['/parallel-report'],
-      children: kids(kid(true, '/outcome', t('全部')), kid(true, '/paper-post', t('论文')), kid(true, '/promotion', t('宣传'))) },
-    { key: 'meet', label: t('会议'), href: '/meetings', own: [], children: meet },   // 人人可见：各类会在一张表里
-    people.length > 0 && { key: 'people', label: t('人员'), href: people[0].href, own: ['/people', '/recruit', '/members'], children: people },
-    { key: 'finance', label: t('财务'), href: financeHome(me, inTopic, listed), own: ['/s-finance', '/token'],
-      children: kids(
-        kid(listed.has('/requests'), '/requests', t('单据'), '/track'),
-        kid(listed.has('/budget-year'), '/budget-year', t('预算')),
-        kid(listed.has('/funds'), '/funds', t('项目')),
-        kid(s.salaryRead, '/staff/salary', t('工资'), '/staff', '/salary'),
-        kid(admin, '/admin', t('设置'), '/s-system')) },
+    { key: 'research', label: t('研究'), href: '/research', own: ['/unit', '/topic', '/outcome/arr', '/resource', '/promotion', '/paper-post', '/parallel-report'],
+      children: kids(kid(true, '/iterate', t('迭代')), kid(true, '/research/apply', t('立项'), '/apply')) },
+    { key: 'meet', label: t('会议'), href: '/meetings', own: [], children: me.finmeet ? kids(kid(true, '/meetings', t('全部')), kid(true, '/finmeet', t('财务人事'))) : [] },
+    { key: 'docs', label: t('单据'), href: '/requests', own: ['/track'], children: [] },
+  ];
+}
+
+// 后台：每一项只给现在就能用那一页的人。板块的名字点开是它的总览，没有总览的进第一项
+export function backNav(me: NavMe, inTopic: boolean): SideItem[] {
+  const s = navSees(me, inTopic);
+  const listed = new Set(navGroups(me, inTopic, NO_HR).flatMap((g) => g.pages.map(([to]) => to)));
+  const research = kids(kid(s.seesDir, '/research/all', t('目录'), '/unit', '/topic', '/parallel-report', '/thesis-overview'), kid(s.seesDuty, '/outcome/arr', t('投稿')), kid(s.seesDuty || s.seesDesk, '/research/apply', t('立项'), '/apply'),
+    kid(s.seesRes, '/resource', t('资源')), kid(s.seesDuty || s.canNotice, '/promotion', t('宣传'), '/paper-post'));
+  const people = kids(kid(s.seesList, '/people', t('名单'), '/members'), kid(s.seesCands, '/recruit', t('招聘')));
+  const finance = kids(kid(s.seesStaff || has(me, 'request.process', 'ledger.post'), '/requests', t('单据'), '/track'), kid(listed.has('/budget-year'), '/budget-year', t('预算')), kid(s.seesCards, '/funds', t('项目')),
+    s.salaryRead ? kid(true, '/staff/salary', t('工资'), '/staff', '/salary') : kid(s.seesPeople, '/staff', t('工资')));
+  const block = (key: SideKey, label: string, home: string | false, children: SideChild[], ...own: string[]): SideItem | false => children.length > 0 && { key, label, href: home || children[0].href, own, children };
+  const out: (SideItem | false)[] = [
+    s.director && { key: 'overview', label: t('总览'), href: '/s-center', own: [], children: [] },
+    s.seesDecide && { key: 'decide', label: t('决定'), href: '/decide', own: [], children: [] },
+    block('research', t('研究'), s.seesDir && '/s-research', research),
+    block('people', t('人事'), s.seesList && '/s-people', people),
+    block('finance', t('财务'), s.seesStaff && '/s-finance', finance, ...(s.seesToken ? ['/token'] : [])),
+    (s.seesAdmin || s.seesHrSet) && { key: 'settings', label: t('设置'), href: '/admin', own: ['/s-system'], children: [] },
   ];
   return out.filter(Boolean) as SideItem[];
 }
+const NO_HR: HrNav = { manage: false, recruit: false, calendar: false, onboarding: false, personnel: false, exits: false };
 
-// 财务一项点进去的页：中心负责人、财务岗进总览，其他人进第一个看得到的页（单据、预算、项目、库）
-function financeHome(me: NavMe, inTopic: boolean, listed: Set<string>): string {
-  const s = navSees(me, inTopic);
-  if (s.seesStaff) return '/s-finance';
-  return ['/requests', '/budget-year', '/funds', '/resource'].find((x) => listed.has(x)) ?? '/requests';
+// 进后台先到哪：中心负责人到总览；秘书、财务、人事到自己那一块；其余的人到第一块
+export function landing(me: NavMe, back: SideItem[]): string {
+  const at = (k: SideKey) => back.find((x) => x.key === k)?.href;
+  return at('overview') ?? (has(me, 'read.finance') ? at('finance') : has(me, 'budget.evaluate') ? at('research') : has(me, 'hr.manage', 'recruit.manage') ? at('people') : undefined) ?? back.find((x) => x.key !== 'decide' && x.key !== 'settings')?.href ?? back[0]?.href ?? '/';
 }
-// 总览（/s-finance）只给中心负责人和财务岗（改版第三块）：其他人打开旧地址换到财务一项的首页
+// 一个地址属于哪边：两边都有的（单据、立项、研究单元、课题）照上次的；只在一边的就是那一边；都没有的（账号、我的）也照上次的
+const BOTH = new Set(['/unit', '/topic', '/requests', '/research/apply', '/apply', '/track']);
+export function sideOf(nav: string, front: SideItem[], back: SideItem[], last: Side): Side {
+  if (!back.length) return 'front';
+  const inBack = !!sideOwner(nav, back).top, inFront = !!sideOwner(nav, front).top;
+  if (inBack && inFront && BOTH.has(nav)) return last;
+  return inBack ? 'back' : inFront ? 'front' : last;
+}
+// 侧栏上用的位置：比 routeInfo 的 current 细一层，研究、投稿的几页各算各的
+export function navAt(route: string, current: string): string {
+  const path = route.split('?')[0];
+  if (/^\/unit\//.test(path)) return '/unit';
+  if (/^\/topic\//.test(path)) return '/topic';
+  if (current === '/research') { const r = researchRoute(route); return r?.tab === 'dir' ? '/research/all' : r?.tab === 'apply' ? '/research/apply' : '/research'; }
+  return current === '/outcome' ? '/outcome/arr' : current;
+}
+
+// 财务一项点进去的页：中心负责人、财务岗进总览，其他人进第一个看得到的页（单据、预算、项目、资源）
+// 总览（/s-finance）只给中心负责人和财务岗（改版第三块）：其他人打开旧地址换到这里
 export function financeRoute(route: string, me: NavMe, inTopic: boolean): string | null {
   if (route.split('?')[0].replace(/\/$/, '') !== '/s-finance' || navSees(me, inTopic).seesStaff) return null;
-  const groups = navGroups(me, inTopic, { manage: false, recruit: false, calendar: false, onboarding: false, personnel: false, exits: false });
-  const listed = new Set(groups.flatMap((g) => [...g.pages.map(([to]) => to), ...g.more.map(([to]) => to)]));
-  return financeHome(me, inTopic, listed);
+  const listed = new Set(navGroups(me, inTopic, NO_HR).flatMap((g) => [...g.pages.map(([to]) => to), ...g.more.map(([to]) => to)]));
+  return ['/requests', '/budget-year', '/funds', '/resource'].find((x) => listed.has(x)) ?? '/requests';
 }
 
-// 当前页（routeInfo 的 current）落在侧栏哪一项、哪一个二级项上；都不在的（头像菜单里的页、首页）返回空
+// 当前页（navAt）落在侧栏哪一项、哪一个二级项上；都不在的（头像菜单里的页）返回空
 export function sideOwner(current: string, items: SideItem[]): { top: SideKey | null; child: string | null } {
   for (const it of items) {
     const c = it.children.find((k) => k.href === current || k.own.includes(current));
@@ -273,21 +321,22 @@ export function menuPages(me: NavMe): Page[] {
 
 // 搜索（⌘K）里列的页：侧栏、头像菜单和各组纵览页「本组的页」里本人看得到的全部页，按所在的侧栏项分组。旧的六组里每一页都在这里找得到
 export function searchPages(me: NavMe, inTopic: boolean, hrNav: HrNav): { section: string; pages: Page[] }[] {
-  const items = sideNav(me, inTopic, hrNav);
+  const items = [...sideNav(me), ...backNav(me, inTopic)];
   const seen = new Set<string>();
   const out = items.map((it) => ({ section: it.label, pages: [] as Page[] }));
+  items.forEach((it, i) => { const k = items.findIndex((x) => x.label === it.label); if (k < i) out[i] = out[k]; });   // 两边同名的合成一组
   const mine = { section: t('本人'), pages: [] as Page[] };
   const other = { section: t('其他'), pages: [] as Page[] };
   const add = (sec: { pages: Page[] }, p: Page) => { if (!seen.has(p[0])) { seen.add(p[0]); sec.pages.push(p); } };
   items.forEach((it, i) => { add(out[i], [it.href, it.label]); it.children.forEach((c) => add(out[i], [c.href, c.label])); });
   for (const p of [...menuPages(me), ['/feedback', t('反馈')] as Page]) add(mine, p);
   const groups = navGroups(me, inTopic, hrNav);
-  const all: Page[] = [...groups.flatMap((g): Page[] => [[g.home, g.title], ...g.pages, ...g.more]), ...navSide(me, inTopic)];
+  // 总览只在后台：本人的后台里没有的不列进搜索
+  const all: Page[] = [...groups.flatMap((g): Page[] => [...(g.home.startsWith('/s-') && !sideOwner(g.home, items).top ? [] : [[g.home, g.title] as Page]), ...g.pages, ...g.more]), ...navSide(me, inTopic)];
   for (const p of all) {
     if (seen.has(p[0])) continue;
-    const { top } = sideOwner(p[0], items);
-    const i = top ? items.findIndex((it) => it.key === top) : -1;
+    const i = items.findIndex((it) => sideOwner(p[0], [it]).top);
     add(i >= 0 ? out[i] : other, p);
   }
-  return [...out, mine, other].filter((g) => g.pages.length > 0);
+  return [...new Set([...out, mine, other])].filter((g) => g.pages.length > 0);
 }

@@ -2,19 +2,15 @@
 // 不用先分清是换、填、补填还是更正：空着的填上就是；原来有内容的，默认「从今天起变了」，也可以选「原来填错了」。记成哪一种由库判断。
 // 只传改了的几格，连同打开时看到的值；同一格刚被别人改过的，库里不改并说明。存好后只把这几个人的新内容放回名单，不整份重取。
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { cn } from 'cn';
 import { queryClient, rpc, useViews, type Project } from '../../api';
 import { hostsUnits } from '../../hosts';
-import { day } from '../../ui';
+import { day } from '../../base';
 import { t } from '../../i18n';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
-import { FormSheet, Loading, Segmented, notify } from '../kit';
-import { Note } from '../group';
 import { ALL_PEOPLE, readQuery } from './reads';
 import { LOADS, MODES, PAY_WAYS, RANKS, ROLES, ROSTER, hit, modeLine, nameOf, orgLine, today, ym, useRead, type InUnit, type PeopleList, type PersonCard, type PersonRow, type ReportTo } from './data';
+import { Button, FormSheet, Input, Loading, Note, notify, Segmented, SearchBox, Chip, Option, OptionList, Textarea, CellButton } from '../kit';
 
 export type EditPart = 'rank' | 'school' | 'mode' | 'term' | 'units' | 'report' | 'pay' | 'record';
 interface F { name: string; label: string; options?: [string, string][]; type?: 'date' | 'month' | 'number' | 'area'; hints?: 'org' | 'mentor' | 'city' }
@@ -69,10 +65,8 @@ export async function editPeople({ people, part, to, wrong, on }: EditArgs): Pro
 }
 
 // ---------- 小单子 ----------
-const Chips = ({ f, value, set }: { f: F; value: string; set: (v: string) => void }) => (
-  <div role="radiogroup" aria-label={f.label} className="flex flex-wrap gap-1.5">{f.options!.map(([k, name]) => (
-    <button key={k} type="button" role="radio" aria-checked={value === k} onClick={() => set(k)}
-      className={cn('h-7 rounded-full px-3 text-sub transition-colors max-md:h-10 max-md:px-4', value === k ? 'bg-brand font-medium text-white' : 'bg-[var(--zz-fill)] hover:bg-[var(--zz-fill-2)]')}>{name}</button>))}</div>);
+const Chips = ({ f, value, set }: { f: F; value: string; set: (v: string) => void }) => <div role="radiogroup" aria-label={f.label} className="flex flex-wrap gap-2">{f.options!.map(([k, name]) => (
+  <Chip key={k} role="radio" aria-checked={value === k} aria-pressed={undefined} on={value === k} onClick={() => set(k)}>{name}</Chip>))}</div>;
 
 function Assets({ id }: { id: string }) {
   const { data } = useRead<PersonCard>('person_card', { id }), xs = data?.assets?.filter((a) => a.public) ?? [];
@@ -93,11 +87,10 @@ function Units({ people, busy, save }: { people: Target[]; busy: boolean; save: 
   return <div className="space-y-3">
     {from && <Segmented value={move} onChange={setMove} label={t('怎么安排')} className="w-full" options={[['move', t('从现在的调过去')], ['add', t('再加一个')]]} />}
     {from && move === 'move' && <p className="text-small text-muted-foreground">{t('现在：{0}', { 0: from.name })}</p>}
-    <Input type="search" autoFocus className="h-8 max-md:h-11" aria-label={t('搜索研究单元')} placeholder={t('搜单元、课题、负责人')} value={q} onChange={(e) => setQ(e.target.value)} />
-    <div className="-mx-1 max-h-64 overflow-y-auto max-md:max-h-none">{shown.length === 0 ? <p className="px-2 py-2 text-sub text-muted-foreground">{t('没有匹配的研究单元。')}</p> : shown.map((u) => <button key={u.id} type="button" disabled={busy} aria-pressed={to === u.id} onClick={() => go(u)}
-      className={cn('block w-full rounded-lg px-2 py-1.5 text-left hover:bg-[var(--zz-fill)] focus-visible:bg-[var(--zz-fill)]', to === u.id && 'bg-[var(--zz-fill-2)]')}><span className="block text-sub">{u.name}</span><span className="block text-small text-muted-foreground">{[u.topic_name, u.owner_name, t('{n} 人', { n: u.members })].filter(Boolean).join(' · ')}</span></button>)}</div>
-    {from && <Button type="button" variant="secondary" className="w-full max-md:h-11" disabled={busy} onClick={() => save({ from: from.id }, t('{0}已移出「{1}」', { 0: one!.name, 1: from.name }))}>{t('移出「{0}」', { 0: from.name.length > 14 ? `${from.name.slice(0, 14)}…` : from.name })}</Button>}
-    {!one && <Button type="button" className="w-full max-md:h-11" disabled={!to || busy} onClick={() => save({ unit: to }, '')}>{t('给 {n} 人改', { n: people.length })}</Button>}
+    <SearchBox autoFocus label={t('搜索研究单元')} placeholder={t('搜单元、课题、负责人')} value={q} onChange={setQ} />
+    <OptionList>{shown.length === 0 ? <p className="px-3 py-2 text-sub text-muted-foreground">{t('没有匹配的研究单元。')}</p> : shown.map((u) => <Option key={u.id} disabled={busy} on={to === u.id} onClick={() => go(u)} sub={[u.topic_name, u.owner_name, t('{n} 人', { n: u.members })].filter(Boolean).join(' · ')}>{u.name}</Option>)}</OptionList>
+    {from && <Button className="w-full" disabled={busy} onClick={() => save({ from: from.id }, t('{0}已移出「{1}」', { 0: one!.name, 1: from.name }))}>{t('移出「{0}」', { 0: from.name.length > 14 ? `${from.name.slice(0, 14)}…` : from.name })}</Button>}
+    {!one && <Button kind="primary" className="w-full" disabled={!to || busy} onClick={() => save({ unit: to }, '')}>{t('给 {n} 人改', { n: people.length })}</Button>}
   </div>;
 }
 
@@ -107,9 +100,8 @@ function PickPerson({ rows, skip, busy, first = [], onPick, label }: { rows: Per
   const xs = rows.filter((p) => (p.status === 'active' || p.status === 'offroll') && !skip.includes(p.id) && (!q.trim() || hit(q, p.name, p.rank_label, ...p.units.map((u) => u.name))));
   const lead = (p: PersonRow) => (first.includes(p.id) ? 0 : p.units.some((u) => u.owner) || p.rank === 'director' ? 1 : 2);
   const shown = [...xs].sort((a, b) => lead(a) - lead(b));
-  return <div className="space-y-3"><Input type="search" autoFocus className="h-8 max-md:h-11" aria-label={label} placeholder={t('搜姓名、研究单元')} value={q} onChange={(e) => setQ(e.target.value)} />
-    <div className="-mx-1 max-h-64 overflow-y-auto max-md:max-h-none">{shown.length === 0 ? <p className="px-2 py-2 text-sub text-muted-foreground">{t('没有匹配的人。')}</p> : shown.map((p) => <button key={p.id} type="button" disabled={busy} onClick={() => onPick(p)}
-      className="block w-full rounded-lg px-2 py-1.5 text-left hover:bg-[var(--zz-fill)] focus-visible:bg-[var(--zz-fill)]"><span className="block text-sub">{p.name}</span><span className="block truncate text-small text-muted-foreground">{[p.rank_label, p.units.find((u) => u.owner) && t('负责「{0}」', { 0: p.units.find((u) => u.owner)!.name })].filter(Boolean).join(' · ')}</span></button>)}</div></div>;
+  return <div className="space-y-3"><SearchBox autoFocus label={label} placeholder={t('搜姓名、研究单元')} value={q} onChange={setQ} />
+    <OptionList>{shown.length === 0 ? <p className="px-3 py-2 text-sub text-muted-foreground">{t('没有匹配的人。')}</p> : shown.map((p) => <Option key={p.id} disabled={busy} onClick={() => onPick(p)} sub={[p.rank_label, p.units.find((u) => u.owner) && t('负责「{0}」', { 0: p.units.find((u) => u.owner)!.name })].filter(Boolean).join(' · ')}>{p.name}</Option>)}</OptionList></div>;
 }
 function Report({ people, busy, save }: { people: Target[]; busy: boolean; save: (to: Record<string, string | null>, msg: string) => void }) {
   const all = useRead<PeopleList>('people_list', ALL_PEOPLE), one = people.length === 1 ? people[0] : null;
@@ -118,15 +110,14 @@ function Report({ people, busy, save }: { people: Target[]; busy: boolean; save:
   return <div className="space-y-3">
     {one?.report && <p className="text-small text-muted-foreground">{one.report.why === 'rank' ? t('现在是{0}，这一级统一汇报给{0}。', { 0: one.report.name }) : one.report.why === 'unit' ? t('现在是{0}，按研究单元算的：成员汇报给单元负责人，单元负责人汇报给课题负责人。', { 0: one.report.name }) : t('现在是{0}，单独指定的。', { 0: one.report.name })}</p>}
     <PickPerson rows={all.data.rows} skip={[...people.map((p) => p.id), ...(one?.report ? [one.report.id] : [])]} first={first} busy={busy} label={t('搜索汇报给谁')} onPick={(p) => save({ to: p.id }, one ? t('{0}汇报给{1}', { 0: one.name, 1: p.name }) : '')} />
-    {(!one || (one.report && !one.report.auto)) && <Button type="button" variant="secondary" className="w-full max-md:h-11" disabled={busy} onClick={() => save({ to: null }, one ? t('{0}改回按规则算', { 0: one.name }) : '')}>{t('改回按规则算')}</Button>}
+    {(!one || (one.report && !one.report.auto)) && <Button className="w-full" disabled={busy} onClick={() => save({ to: null }, one ? t('{0}改回按规则算', { 0: one.name }) : '')}>{t('改回按规则算')}</Button>}
   </div>;
 }
 
 function Topics({ skip, busy, onPick }: { skip?: string | null; busy: boolean; onPick: (id: string) => void }) {
   const { data, error } = useViews<{ tops: { id: string; code: string; name: string; layer: Project['layer']; kind: Project['kind']; active: boolean; hosts_units: boolean }[] }>({ tops: ['project'] });
   if (!data) return <Loading error={error} rows={2} />;
-  return <div className="-mx-1 max-h-64 overflow-y-auto max-md:max-h-none">{data.tops.filter((x) => hostsUnits(x) && x.active && x.id !== skip).sort((a, b) => a.code.localeCompare(b.code)).map((x) => <button key={x.id} type="button" disabled={busy} onClick={() => onPick(x.id)}
-    className="block w-full rounded-lg px-2 py-1.5 text-left hover:bg-[var(--zz-fill)] focus-visible:bg-[var(--zz-fill)]"><span className="block text-sub">{x.name}</span><span className="block text-small text-muted-foreground">{x.code}</span></button>)}</div>;
+  return <OptionList>{data.tops.filter((x) => hostsUnits(x) && x.active && x.id !== skip).sort((a, b) => a.code.localeCompare(b.code)).map((x) => <Option key={x.id} disabled={busy} onClick={() => onPick(x.id)} sub={x.code}>{x.name}</Option>)}</OptionList>;
 }
 // 研究单元标题旁的「换负责人」「换课题」：点了就地选
 export function UnitAct({ unit, what }: { unit: InUnit; what: 'owner' | 'topic' }) {
@@ -136,12 +127,12 @@ export function UnitAct({ unit, what }: { unit: InUnit; what: 'owner' | 'topic' 
   const label = what === 'owner' ? t('换负责人') : t('换课题'), title = t('{0}：{1}', { 0: label, 1: unit.name });
   const go = async (args: Record<string, string>) => { setBusy(true); setErr(''); try { const m = await rpc('unit_adjust', { unit: unit.id, ...args }); await all.reload(); setOpen(false); notify.ok(String(m)); } catch (e) { setErr((e as Error).message); } setBusy(false); };
   const rows = all.data?.rows ?? [], here = (p: PersonRow) => p.units.some((u) => u.id === unit.id);
-  const body = <div className="space-y-3">{err && <p role="alert" className="rounded-lg bg-[var(--zz-fill)] px-3 py-2 text-sub">{err}</p>}
+  const body = <div className="space-y-3">{err && <Note tone="bad">{err}</Note>}
     {what === 'owner' ? <><p className="text-small text-muted-foreground">{t('原负责人留在名单里。')}</p><PickPerson rows={rows.filter((p) => p.user_id)} skip={rows.filter((p) => p.units.some((u) => u.id === unit.id && u.owner)).map((p) => p.id)} first={rows.filter(here).map((p) => p.id)} busy={busy} label={t('搜索负责人')} onPick={(p) => void go({ owner: p.id })} /></>
       : <><p className="text-small text-muted-foreground">{t('现在：{0}', { 0: unit.topic ?? t('没挂课题') })}{t('。编号 {0} 不变。', { 0: unit.code })}</p><Topics skip={unit.topic_id} busy={busy} onPick={(topic) => void go({ topic })} /></>}</div>;
-  const face = <button type="button" aria-expanded={open} aria-label={title} onClick={() => setOpen(!open)} className="rounded px-1.5 py-0.5 text-small text-muted-foreground hover:bg-[var(--zz-fill-2)] hover:text-foreground max-md:py-2">{label}</button>;
+  const face = <Button size="sm" aria-expanded={open} aria-label={title} onClick={() => setOpen(!open)}>{label}</Button>;
   if (mobile) return <>{face}<FormSheet open={open} onClose={() => setOpen(false)} title={label}><div className="pt-1 pb-2">{body}</div></FormSheet></>;
-  return <Popover open={open} onOpenChange={setOpen}><PopoverAnchor asChild>{face}</PopoverAnchor><PopoverContent align="start" aria-label={title} className="w-80 gap-3 rounded-xl p-3.5"><p className="text-sub font-semibold">{title}</p>{body}</PopoverContent></Popover>;
+  return <Popover open={open} onOpenChange={setOpen}><PopoverAnchor asChild>{face}</PopoverAnchor><PopoverContent align="start" aria-label={title} className="w-80 gap-3 rounded-xl p-4"><p className="text-sub font-semibold">{title}</p>{body}</PopoverContent></Popover>;
 }
 
 export function Editor({ edit, people, onDone }: { edit: Edit; people: Target[]; onDone: (r: EditResult, msg: string) => void }) {
@@ -181,7 +172,7 @@ export function Editor({ edit, people, onDone }: { edit: Edit; people: Target[];
     if (quick) { const nv = { ...v, [f.name]: x }; setV(nv); if (x !== first[f.name]) submit(nv); return; }
     setV((o) => ({ ...o, [f.name]: f.options && o[f.name] === x && part !== 'rank' ? '' : x })); setErr('');
   };
-  const warn = err && <p role="alert" className="rounded-lg bg-[var(--zz-fill)] px-3 py-2 text-sub">{err}</p>;
+  const warn = err && <Note tone="bad">{err}</Note>;
   if (part === 'units') return <div className="space-y-3">{warn}<Units people={people} busy={busy} save={save} /></div>;
   if (part === 'report') return <div className="space-y-3">{warn}<Report people={people} busy={busy} save={save} /></div>;
   const firstText = fields.findIndex((f) => !f.options);
@@ -194,15 +185,15 @@ export function Editor({ edit, people, onDone }: { edit: Edit; people: Target[];
     <form className="space-y-3" onSubmit={(e: FormEvent) => { e.preventDefault(); submit(v); }}>
       {warn}{quick && ask}
       {fields.map((f, i) => { const id = `pe-${f.name}`, sug = f.hints ? hints(f.hints).filter((x) => x !== v[f.name] && (v[f.name] === first[f.name] || hit(v[f.name], x))).slice(0, 4) : [];
-        return <div key={f.name} className="space-y-1.5">{(fields.length > 1 || !one) && <label htmlFor={f.options ? undefined : id} className="block text-small font-medium text-muted-foreground">{f.label}</label>}
+        return <div key={f.name} className="space-y-2">{(fields.length > 1 || !one) && <label htmlFor={f.options ? undefined : id} className="block text-small font-medium text-muted-foreground">{f.label}</label>}
           {f.options ? <Chips f={f} value={v[f.name]} set={(x) => set(f, x)} />
-            : f.type === 'area' ? <textarea id={id} aria-label={f.label} autoFocus rows={4} className="w-full rounded-lg border border-input bg-transparent px-2.5 py-1.5 text-sub" value={v[f.name]} onChange={(e) => set(f, e.target.value)} />
-              : <Input id={id} aria-label={f.label} type={f.type ?? 'text'} placeholder={f.type === 'month' ? 'YYYY-MM' : f.type === 'number' ? 'YYYY' : undefined} autoFocus={i === firstText && !fields[0].options} className="h-8 max-md:h-11" value={v[f.name]} onChange={(e) => set(f, e.target.value)} />}
-          {sug.length > 0 && <div className="flex flex-wrap gap-1.5">{sug.map((x) => <button key={x} type="button" onClick={() => { if (one && fields.length === 1 && !over.length && !first[f.name]) { const nv = { ...v, [f.name]: x }; setV(nv); submit(nv); } else set(f, x); }} className="max-w-full truncate rounded-full bg-[var(--zz-fill)] px-2.5 py-0.5 text-small hover:bg-[var(--zz-fill-2)] max-md:py-2">{x}</button>)}</div>}</div>; })}
+            : f.type === 'area' ? <Textarea id={id} aria-label={f.label} autoFocus rows={4} value={v[f.name]} onChange={(e) => set(f, e.target.value)} />
+              : <Input id={id} aria-label={f.label} type={f.type ?? 'text'} placeholder={f.type === 'month' ? 'YYYY-MM' : f.type === 'number' ? 'YYYY' : undefined} autoFocus={i === firstText && !fields[0].options} value={v[f.name]} onChange={(e) => set(f, e.target.value)} />}
+          {sug.length > 0 && <div className="flex flex-wrap gap-2">{sug.map((x) => <Chip key={x} aria-pressed={undefined} onClick={() => { if (one && fields.length === 1 && !over.length && !first[f.name]) { const nv = { ...v, [f.name]: x }; setV(nv); submit(nv); } else set(f, x); }}>{x}</Chip>)}</div>}</div>; })}
       {part === 'rank' && <p className="text-small text-muted-foreground">{t('会记入级别变动，并通知本人。')}</p>}
       {part === 'mode' && one && v.mode === 'online' && first.mode !== 'online' && <Assets id={one.id} />}
       {!quick && ask}
-      {!quick && <Button type="submit" disabled={busy} className="w-full max-md:h-11">{one ? (part === 'rank' ? t('认定') : t('保存')) : t('给 {n} 人改', { n: people.length })}</Button>}
+      {!quick && <Button kind="primary" type="submit" disabled={busy} className="w-full">{one ? (part === 'rank' ? t('认定') : t('保存')) : t('给 {n} 人改', { n: people.length })}</Button>}
     </form>);
 }
 
@@ -217,22 +208,21 @@ export function EditHost({ open, onClose, onDone }: { open: Open | null; onClose
   const body = <Editor key={open.edit.key + open.people.map((p) => p.id).join()} edit={open.edit} people={open.people} onDone={(r, msg) => { onClose(); if (msg) notify.ok(msg); onDone?.(r, open); }} />;
   if (mobile) return <FormSheet open onClose={onClose} title={title}><div className="pt-1 pb-2">{body}</div></FormSheet>;
   return <Popover open onOpenChange={(x) => { if (!x) onClose(); }}><PopoverAnchor virtualRef={at as React.RefObject<HTMLElement>} />
-    <PopoverContent align="start" aria-label={title} className="w-80 gap-3 rounded-xl p-3.5" onCloseAutoFocus={(e) => { e.preventDefault(); at.current?.focus(); }}><p className="text-sub font-semibold">{title}</p>{body}</PopoverContent></Popover>;
+    <PopoverContent align="start" aria-label={title} className="w-80 gap-3 rounded-xl p-4" onCloseAutoFocus={(e) => { e.preventDefault(); at.current?.focus(); }}><p className="text-sub font-semibold">{title}</p>{body}</PopoverContent></Popover>;
 }
 
 // 名单里能改的一格：点了就地改；空着的写一个浅的「填」。上下键在同一列里走
 export function Cell({ col, text, note, label, on, onOpen }: { col: string; text: React.ReactNode; note?: string; label: string; on: boolean; onOpen: (el: HTMLElement) => void }) {
-  return <button type="button" data-cell={col} aria-label={label} aria-haspopup="dialog" aria-expanded={on} onClick={(e) => onOpen(e.currentTarget)}
-    onKeyDown={(e) => { if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; e.preventDefault(); const xs = [...document.querySelectorAll<HTMLElement>(`[data-cell="${col}"]`)]; xs[xs.indexOf(e.currentTarget) + (e.key === 'ArrowDown' ? 1 : -1)]?.focus(); }}
-    className={cn('-mx-2 -my-1 block min-h-7 w-[calc(100%+1rem)] rounded-md px-2 py-1 [text-align:inherit] hover:bg-[var(--zz-fill-2)] focus-visible:bg-[var(--zz-fill-2)]', on && 'bg-[var(--zz-fill-2)]')}>
-    {text || <span className="text-[var(--zz-label-3)]">{t('填')}</span>}{text && note && <span className="ml-1.5 text-small text-[var(--zz-label-3)]">{note}</span>}</button>;
+  return <CellButton data-cell={col} aria-label={label} on={on} right={col === 'joined'} onClick={(e) => onOpen(e.currentTarget)}
+    onKeyDown={(e) => { if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; e.preventDefault(); const xs = [...document.querySelectorAll<HTMLElement>(`[data-cell="${col}"]`)]; xs[xs.indexOf(e.currentTarget) + (e.key === 'ArrowDown' ? 1 : -1)]?.focus(); }}>
+    {text || <span className="text-label-3">{t('填')}</span>}{text && note && <span className="ml-2 text-small text-label-3">{note}</span>}</CellButton>;
 }
 
 // 几个人一起改完的一行结果：没改成的逐个写名字和原因
 export function ResultLine({ r, onClose }: { r: EditResult; onClose: () => void }) {
-  return <div role="status" className="flex items-start gap-3 rounded-xl bg-[var(--zz-fill)] py-1.5 pr-1.5 pl-3.5 text-sub"><span className="min-w-0 flex-1 py-1">
+  return <div role="status" className="flex items-start gap-3 rounded-xl bg-fill py-2 pr-2 pl-4 text-sub"><span className="min-w-0 flex-1 py-1">
     {[t('改好 {n} 人', { n: r.changed }), r.same.length > 0 && t('{n} 人原来就是这样', { n: r.same.length }), r.failed.length > 0 && t('{n} 人没改成：{0}', { n: r.failed.length, 0: r.failed.map((x) => `${x.name}（${x.why}）`).join(t('、')) })].filter(Boolean).join(t('，'))}</span>
-    <Button type="button" variant="secondary" onClick={onClose}>{t('知道了')}</Button></div>;
+    <Button onClick={onClose}>{t('知道了')}</Button></div>;
 }
 
 // 选中几个人后的「改」：先选改哪一样，同一张单子里接着填
@@ -241,8 +231,8 @@ export function BatchButton({ people, director, onDone }: { people: Target[]; di
   useEffect(() => { if (!open) setK(''); }, [open]);
   const edit = EDITS[k], title = edit ? t('改 {n} 人的{1}', { n: people.length, 1: edit.label }) : t('改哪一样');
   const body = edit ? <Editor edit={edit} people={people} onDone={(r) => { setOpen(false); onDone(r); }} />
-    : <div className="-mx-1">{BATCH.filter((x) => director || !EDITS[x].director).map((x) => <button key={x} type="button" onClick={() => setK(x)} className="block w-full rounded-lg px-2 py-1.5 text-left text-sub hover:bg-[var(--zz-fill)] max-md:py-3 max-md:text-body">{EDITS[x].label}</button>)}</div>;
-  if (mobile) return <><Button type="button" onClick={() => setOpen(true)}>{t('改')}</Button><FormSheet open={open} onClose={() => setOpen(false)} title={title}><div className="pt-1 pb-2">{body}</div></FormSheet></>;
-  return <Popover open={open} onOpenChange={setOpen}><PopoverAnchor asChild><Button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>{t('改')}</Button></PopoverAnchor>
-    <PopoverContent align="end" aria-label={title} className="w-80 gap-3 rounded-xl p-3.5"><p className="text-sub font-semibold">{title}</p>{body}</PopoverContent></Popover>;
+    : <OptionList>{BATCH.filter((x) => director || !EDITS[x].director).map((x) => <Option key={x} onClick={() => setK(x)}>{EDITS[x].label}</Option>)}</OptionList>;
+  if (mobile) return <><Button kind="primary" onClick={() => setOpen(true)}>{t('改')}</Button><FormSheet open={open} onClose={() => setOpen(false)} title={title}><div className="pt-1 pb-2">{body}</div></FormSheet></>;
+  return <Popover open={open} onOpenChange={setOpen}><PopoverAnchor asChild><Button kind="primary" aria-expanded={open} onClick={() => setOpen(!open)}>{t('改')}</Button></PopoverAnchor>
+    <PopoverContent align="end" aria-label={title} className="w-80 gap-3 rounded-xl p-4"><p className="text-sub font-semibold">{title}</p>{body}</PopoverContent></Popover>;
 }

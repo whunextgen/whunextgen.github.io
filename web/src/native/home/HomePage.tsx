@@ -1,4 +1,4 @@
-// 首页（12-23 铺开）：只有三块。电脑上「等你」在左占大半，「今天」和「币」在右；手机上今天在最前，一列排下。
+// 首页（12-23 铺开）：「等你」「今天」「币」，12-30 加「我提交的」（本人交出去的申请各走到哪，home/submitted.ts）。电脑上「等你」在左占大半，「今天」和「币」在右；手机上今天在最前，一列排下。
 //   等你：本人要办的事，每条一行，点进去办；原来「主线任务」「岗位」「任务 · 本期」和研究单元卡片上要本人动手的条目都并在这里。
 //         能当场办的（同意、确认、核对、审批、领取……）在行上：电脑上鼠标移上去出按钮，手机上往左滑。
 //   今天：进度环 x/3，修订、推进、审阅三项勾选（勾一项就是去办这一项），连续全勤 N 期。
@@ -10,10 +10,10 @@
 import { go as navTo } from '../../bridge';
 import { useEffect, useState, type ReactNode } from 'react';
 import { onPost } from '../../lens';
-import { Bot, ChevronRight, CircleDot, FileText, Flag, Layers, Megaphone, Stamp, Users, type LucideIcon } from 'lucide-react';
-import { cn } from 'cn';
-import { readPresence, rpc, useViews, type Me, type MyTodo, type PettyCash, type Presence, type Project, type Req, type ResearchUnit, type UnitApply } from '../../api';
-import { can, day, money, num, today } from '../../ui';
+import { Bot, FileText, Flag, Layers, Megaphone, Stamp, Users, type LucideIcon } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { readPresence, rpc, useViews, type Me, type MyTodo, type PettyCash, type Presence, type Project, type Req, type ResearchUnit, type ResourceRequest, type UnitApply } from '../../api';
+import { can, day, money, num, today } from '../../base';
 import type { PersonAttr } from '../../growth';
 import type { ApplyOpen, Query } from '../../iterate';
 import type { ThesisUnit } from '../../mainTask';
@@ -26,11 +26,13 @@ import { meetingName, type Meeting } from '../../live';
 import { t } from '../../i18n';
 import { decideActs } from '../decide/DecidePage';
 import { useToolbar } from '../../app/Toolbar';
-import { Button } from '@/components/ui/button';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { ActDialog, CheckCircle, Loading, ProgressRing, SwipeRow, notify } from '../kit';
 import { MintPrompt } from '../badgePanels';
 import { n1, reviewActOf, revisionAct, selfMeetAct, signInAct, targetAct, type Act } from './parts';
+import { ActDialog, Button, CheckCircle, Loading, notify, ProgressRing, SwipeRow, ListRow, MoreRow, SectionHead, Group } from '../kit';
+import { OkIcon, TodoIcon, WaitIcon } from '../icons';
+import type { ArrReg } from '../outcome/arrText';
+import { mySubmitted, sentSub } from './submitted';
 
 type Row = Record<string, any>;
 interface CoinMine { balance: string; price: string | null; nominal?: string; real?: string; real_frozen?: string; next_expiry?: string | null }
@@ -38,8 +40,6 @@ interface TaskRule { code: string; label: string; amount: string }
 interface AssistItem { id: string; issue: number; title: string; url: string | null; user_id: string; due_at: string | null; finished_at: string | null; paused: boolean; hours_left: string | null; overdue_days: string | null; period_start: string }
 interface AssistPeriod { user_id: string; period_start: string; due_n: number; ontime_n: number; rate: string | null; ended: boolean }
 
-const OPEN_REQ = ['pending', 'committed', 'at_school', 'returned'];
-const bjDay = (v: string) => new Date(v).toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai' }).slice(0, 10);
 const daysTo = (d: string) => Math.round((Date.parse(`${day(d)}T00:00:00Z`) - Date.parse(`${today()}T00:00:00Z`)) / 864e5);
 // 期次两周一期，自 2026-11-23 起（与库里 token_period 同）
 const P0 = Date.parse('2026-11-23T00:00:00Z');
@@ -64,28 +64,25 @@ const POST_KINDS: Record<Post, RegExp> = {
 // 待办做完能得的名义币：按任务发币规则
 const KIND_COIN: Record<string, string> = { transcript_confirm: 'transcript', query_draft: 'record_query', f_gh_issue: 'issue_ontime',
   unit_task_aldine: 'unit_aldine', unit_task_target: 'unit_target', unit_task_ontime: 'unit_ontime' };
-const iconOf = (kind: string): LucideIcon => /^director_(decide|talk)$/.test(kind) ? Stamp : /^(req_|petty_|resource_|labor_)/.test(kind) ? FileText : /^unit_task/.test(kind) ? Layers : CircleDot;
+const iconOf = (kind: string): LucideIcon => /^director_(decide|talk)$/.test(kind) ? Stamp : /^(req_|petty_|resource_|labor_)/.test(kind) ? FileText : /^unit_task/.test(kind) ? Layers : TodoIcon;
 
 // 「等你」的一行
 interface Wait { key: string; icon: LucideIcon; title: ReactNode; sub?: ReactNode; href?: string; open?: () => void; acts?: Act[]; late?: boolean; due?: string | null; sort?: number }
 
 // 分区：小标题在框外，框内是一行一行
-const Sec = ({ title, children, className }: { title: string; children: ReactNode; className?: string }) => (
-  <section className={cn('min-w-0', className)}><h2 className="mb-1.5 px-1 text-sub font-semibold text-muted-foreground">{title}</h2>
-    <div className="overflow-hidden rounded-xl bg-card ring-1 ring-[var(--zz-sep)]">{children}</div></section>
-);
-const line = 'border-b border-[var(--zz-sep)] last:border-b-0';
+const Sec = ({ title, children, className }: { title: string; children: ReactNode; className?: string }) => <section className={cn('min-w-0', className)}><SectionHead>{title}</SectionHead><Group>{children}</Group></section>;
+const line = 'border-b border-sep last:border-b-0';
 
 export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
   const mobile = useIsMobile();
   const { data, error, reload } = useViews<{
     todos: MyTodo[]; coin: CoinMine[]; attrs: PersonAttr[]; ditems: Row[]; projects: Project[]; th: ThesisUnit[]; uapps: UnitApply[]; reqs: Req[]; petty: PettyCash[];
     assist: AssistItem[]; aper: AssistPeriod[]; rules: TaskRule[]; td: TodayMine[]; applyOpen: ApplyOpen[]; utask: UnitTask[];
-    uprog: UnitProgress[]; units: ResearchUnit[]; queries: Query[]; ms: Meeting[]; tokens: { mine: boolean; live: boolean }[]; dec: { id: string; kind: string; needs_talk: boolean; ref_id: string }[] }>({
+    uprog: UnitProgress[]; units: ResearchUnit[]; queries: Query[]; ms: Meeting[]; tokens: { mine: boolean; live: boolean }[]; dec: { id: string; kind: string; needs_talk: boolean; ref_id: string; title: string; status: 'open' | 'approved' | 'returned' | 'withdrawn'; mine: boolean; created_at: string; decided_at: string | null }[]; regs: ArrReg[]; res: ResourceRequest[] }>({
     todos: ['my_todo'], coin: ['coin_mine'], attrs: ['person_attr', { user_id: me.id }], ditems: ['director_task_item', { user_id: me.id }], projects: ['project'], th: ['thesis_unit'],
     uapps: ['unit_apply'], reqs: ['request_live'], petty: ['petty_cash'], assist: ['assist_item', { user_id: me.id }], aper: ['assist_period', { user_id: me.id }],
     rules: ['coin_task_rule'], td: ['today_mine'], applyOpen: ['apply_open'], utask: ['unit_task'], uprog: ['unit_progress'],
-    units: ['research_unit', { mine: 'true' }], queries: ['query'], ms: ['meeting'], tokens: ['api_token'], dec: ['center_decision', { status: 'open' }] }, 'home-panel');
+    units: ['research_unit', { mine: 'true' }], queries: ['query'], ms: ['meeting'], tokens: ['api_token'], dec: ['center_decision'], regs: ['arr_registration'], res: ['resource_request'] }, 'home-panel');
   const [, setPresence] = useState<Presence | null>(() => readPresence(me.id));
   // 登录即签到的结果：右上角提示几秒
   useEffect(() => {
@@ -98,7 +95,7 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
   }, [reload]);
   const [act, setAct] = useState<Act | null>(null);
   const [busy, setBusy] = useState('');
-  const [more, setMore] = useState(false);
+  const [more, setMore] = useState(false), [allSent, setAllSent] = useState(false);
 
   // 签到（工具栏主操作）：有会正在开、本人还没签到的，按钮写上会名
   const openMs = (data?.ms ?? []).filter((m) => m.open);
@@ -114,8 +111,8 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
     : waits.length ? t('{0} 件事等你', { 0: waits.length }) : t('没有等你办的事');
   useToolbar({
     status,
-    group: <Button type="button" variant="ghost" size="sm" className="h-7 rounded-full px-3" onClick={() => setAct(selfMeetAct())}>{t('自建会议')}</Button>,
-    primary: <Button type="button" size="sm" data-primary-action="" className={cn('rounded-full', mobile && 'h-11 px-4')} onClick={() => setAct(signInAct(openMs, toSign))}>{signLabel}</Button>,
+    group: <Button kind="quiet" size="sm" onClick={() => setAct(selfMeetAct())}>{t('自建会议')}</Button>,
+    primary: <Button main className={cn('rounded-full', mobile && 'h-11 px-4')} aria-label={signLabel} onClick={() => setAct(signInAct(openMs, toSign))}>{mobile ? t('签到') : signLabel}</Button>,
   }, [status, signLabel, openMs.map((m) => m.id).join()]);
   if (!data) return <Loading error={error} rows={5} />;
 
@@ -156,7 +153,7 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
     const aOpen = d.assist.filter((x) => x.user_id === me.id && !x.finished_at);
     for (const a of aOpen) {
       const hl = num(a.hours_left), od = num(a.overdue_days);
-      out.push({ key: `assist:${a.id}`, icon: CircleDot, title: t('议题 #{0}：{1}', { 0: a.issue, 1: a.title }), href: a.url ?? '#/tasks/rotation', late: od > 0, due: a.due_at,
+      out.push({ key: `assist:${a.id}`, icon: TodoIcon, title: t('议题 #{0}：{1}', { 0: a.issue, 1: a.title }), href: a.url ?? '#/tasks/rotation', late: od > 0, due: a.due_at,
         sub: [POST_NAME.assist, a.paused ? t('等待审查，计时暂停') : od > 0 ? t('已逾期 {0} 天', { 0: Math.ceil(od) }) : t('剩 {0} 小时', { 0: Math.max(1, Math.round(hl)) }), t('按期 +{0}', { 0: n1(rule('issue_ontime')) })].join(' · ') });
     }
     // 质疑的回应和组队已取消，这两类待办不列
@@ -220,20 +217,15 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
     return [];
   }
 
+  const sent = mySubmitted({ me, ...data });
   const shown = more ? waits : waits.slice(0, 8);
   const waitRow = (w: Wait) => {
     const Icon = w.icon;
-    const body = <>
-      <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-      <div className="min-w-0 flex-1"><div className="line-clamp-2">{w.title}</div>{w.sub && <div className={cn('truncate text-small text-muted-foreground', w.late && 'text-bad')}>{w.sub}</div>}</div>
-      <ChevronRight aria-hidden className="size-4 shrink-0 text-[var(--zz-label-3)]" />
-    </>;
-    const cls = 'flex min-h-12 w-full items-center gap-3 px-3.5 py-2 text-left text-body hover:bg-[var(--zz-fill)]';
-    const inner = w.href ? <a href={w.href} target={/^https?:/.test(w.href) ? '_blank' : undefined} rel="noreferrer" className={cls}>{body}</a>
-      : <button type="button" onClick={w.open} className={cls}>{body}</button>;
+    const inner = <ListRow className="border-b-0" icon={<Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />} href={w.href} onClick={w.open}
+      title={<span className="line-clamp-2">{w.title}</span>} sub={w.sub && <span className={cn('block truncate', w.late && 'text-bad')}>{w.sub}</span>} />;
     return w.acts?.length
       ? <SwipeRow key={w.key} className={line} actions={w.acts.map((a) => ({ label: a.label, primary: !!a.ok, onClick: () => { if (busy !== w.key) run(w.key, a); } }))}>{inner}</SwipeRow>
-      : <div key={w.key} data-row="" className={line}>{inner}</div>;
+      : <div key={w.key} className={line}>{inner}</div>;
   };
 
   // 研究单元任务：每个研究单元一组（原来研究单元卡片上的任务行），做完的朱红实心勾，没做的可以点进去办
@@ -242,11 +234,10 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
   const unitTaskRow = (u: { id: string; name: string }, x: UnitTask) => {
     const bad = x.missed, done = x.done && !bad;
     const label = x.code === 'ontime' && x.due ? t('按期投稿（{0} 截止）', { 0: day(x.due).slice(5) }) : UNIT_TASK_LABEL[x.code] ?? x.label;
-    const goCls = 'shrink-0 text-sub font-medium text-brand hover:underline';
     const go = !x.is_owner || done ? null : x.code === 'target'
-      ? <button type="button" className={goCls} onClick={() => setAct({ ...targetAct(u.id, u.name, x.target_venue, x.target_due), label: t('设定') })}>{t('设定')}</button>
-      : <a className={goCls} href={x.code === 'aldine' ? unitHref(u.id) : x.link}>{x.code === 'aldine' ? t('绑定') : t('登记投稿')}</a>;
-    return <div key={`${u.id}:${x.code}`} title={UNIT_TASK_HINT[x.code]} className={cn('flex min-h-11 items-center gap-3 px-3.5 py-2 text-body', line)}>
+      ? <Button kind="link" onClick={() => setAct({ ...targetAct(u.id, u.name, x.target_venue, x.target_due), label: t('设定') })}>{t('设定')}</Button>
+      : <Button kind="link" href={x.code === 'aldine' ? unitHref(u.id) : x.link}>{x.code === 'aldine' ? t('绑定') : t('登记投稿')}</Button>;
+    return <div key={`${u.id}:${x.code}`} title={UNIT_TASK_HINT[x.code]} className={cn('flex min-h-11 items-center gap-3 px-4 py-2 text-body', line)}>
       <CheckCircle checked={done} label={label} size={20} />
       <span className={cn('min-w-0 flex-1 truncate', done && 'text-muted-foreground', bad && 'text-bad')}>{label}{x.code === 'ontime' && bad ? t(' · 已过截止日，记一次未按期') : ''}</span>
       {!done && !bad && num(x.coins) > 0 && <span className="shrink-0 text-sub text-muted-foreground tabular-nums">+{n1(x.coins)}</span>}
@@ -262,9 +253,9 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
   const revPush = revisionAct(td, myUnits, data.queries, true);
   const review = td?.pick_snapshot ? reviewActOf(td) : null;
   const todayRow = (key: string, done: boolean, label: ReactNode, right: ReactNode, go: (() => void) | null) => (
-    <div key={key} className={cn('flex min-h-11 items-center gap-3 px-3.5 py-1.5', line)}>
+    <div key={key} className={cn('flex min-h-11 items-center gap-3 px-4 py-2', line)}>
       <CheckCircle checked={done} label={typeof label === 'string' ? label : key} onChange={!done && go ? () => go() : undefined} />
-      {!done && go ? <button type="button" className="line-clamp-2 min-w-0 flex-1 text-left" onClick={go}>{label}</button> : <span className={cn('line-clamp-2 min-w-0 flex-1', done && 'text-muted-foreground')}>{label}</span>}
+      {!done && go ? <Button kind="bare" className="line-clamp-2 min-w-0 flex-1 text-body max-md:py-3" onClick={go}>{label}</Button> : <span className={cn('line-clamp-2 min-w-0 flex-1', done && 'text-muted-foreground')}>{label}</span>}
       <span className="shrink-0 text-sub text-muted-foreground tabular-nums">{right}</span>
     </div>
   );
@@ -272,7 +263,7 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
   const reviewLabel = td?.pick_snapshot ? t('审阅「{0}」第 {1} 次阶段稿', { 0: td.pick_snapshot_project_name ?? '', 1: td.pick_snapshot_seq ?? '' }) : t('审阅 · 近两期没有其他研究单元的阶段稿');
   // 有岗位、又不在研究单元里的人没有修订、推进这几件事，不显示「今天」
   const todaySec = !iterates ? null : <Sec title={t('今天')} className="max-md:order-1">
-    <div className={cn('flex items-center gap-3 px-3.5 py-3', line)}>
+    <div className={cn('flex items-center gap-3 px-4 py-3', line)}>
       <ProgressRing value={todayDone / 3} size={48} stroke={5} label={t('今天三项做了 {0} 项', { 0: todayDone })}>{todayDone}/3</ProgressRing>
       <div className="min-w-0"><b className="block text-body font-semibold">{todayDone === 3 ? t('三项都做完了') : t('还差 {0} 项', { 0: 3 - todayDone })}</b>
         <small className="text-small text-muted-foreground">{t('连续全勤 {0} 期', { 0: streak })}</small></div>
@@ -287,20 +278,22 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
   const coin = data.coin[0];
   const price = num(coin?.price);
   const exp = coin?.next_expiry ? day(coin.next_expiry) : null;
-  const coinRow = (label: string, v: ReactNode) => <a href="#/mine/coin" className={cn('flex min-h-11 w-full items-center gap-3 px-3.5 py-2 text-left text-body hover:bg-[var(--zz-fill)]', line)}>
-    <span className="min-w-0 flex-1">{label}</span><span className="shrink-0 text-sub text-muted-foreground tabular-nums">{v}</span><ChevronRight aria-hidden className="size-4 shrink-0 text-[var(--zz-label-3)]" /></a>;
+  const coinRow = (label: string, v: ReactNode) => <ListRow href="#/mine/coin" title={label} value={v} />;
 
-  return <div className="mx-auto grid max-w-[1320px] items-start gap-5 pt-4 pb-8 max-md:pt-2 md:grid-cols-[minmax(0,8fr)_minmax(250px,4fr)] xl:gap-8">
-    <Sec title={t('等你')} className="max-md:order-2">
-      {waits.length || unitGroups.length ? shown.map(waitRow) : <p className="px-3.5 py-3 text-sub text-muted-foreground">{t('现在没有等你办的事。')}{canUse && <> <a className="text-brand hover:underline" href={researchHref()}>{t('去研究目录')}</a></>}</p>}
-      {waits.length > 8 && <button type="button" className="w-full px-3.5 py-2.5 text-sub text-muted-foreground hover:bg-[var(--zz-fill)]" onClick={() => setMore(!more)}>{more ? t('收起') : t('展开其余 {0} 项', { 0: waits.length - 8 })}</button>}
+  return <div className="mx-auto grid max-w-[1320px] items-start gap-4 pt-4 pb-8 max-md:pt-2 md:grid-cols-[minmax(0,8fr)_minmax(250px,4fr)] xl:gap-8">
+    <div className="min-w-0 max-md:contents"><Sec title={t('等你')} className="max-md:order-2">
+      {waits.length || unitGroups.length ? shown.map(waitRow) : <p className="px-4 py-3 text-sub text-muted-foreground">{t('现在没有等你办的事。')}{canUse && <> <a className="text-brand hover:underline" href={researchHref()}>{t('去研究')}</a></>}</p>}
+      {waits.length > 8 && <MoreRow onClick={() => setMore(!more)}>{more ? t('收起') : t('展开其余 {0} 项', { 0: waits.length - 8 })}</MoreRow>}
       {unitGroups.map((u) => <div key={u.id} className={line}>
-        <a href={unitHref(u.id)} className="block truncate px-3.5 pt-2.5 pb-0.5 text-small text-muted-foreground hover:text-foreground">{t('研究单元 · {0}', { 0: u.name })}</a>
-        {u.prog && <p className="px-3.5 pb-1 text-small text-muted-foreground tabular-nums">{unitFacts(u.prog)}</p>}
+        <a href={unitHref(u.id)} className="block truncate px-4 pt-3 pb-1 text-small text-muted-foreground hover:text-foreground">{t('研究单元 · {0}', { 0: u.name })}</a>
+        {u.prog && <p className="px-4 pb-1 text-small text-muted-foreground tabular-nums">{unitFacts(u.prog)}</p>}
         {u.xs.map((x) => unitTaskRow(u, x))}</div>)}
     </Sec>
-    <div className="contents md:block md:space-y-5">{todaySec}
-    <Sec title={t('币')} className="max-md:order-3">
+    {sent.length > 0 && <Sec title={t('我提交的')} className="max-md:order-3 md:mt-8">
+      {(allSent ? sent : sent.slice(0, 5)).map((s) => <ListRow key={s.key} href={s.href} icon={s.done ? <OkIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" /> : <WaitIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />} title={<span className="line-clamp-2">{s.title}</span>} sub={sentSub(s)} />)}
+      {sent.length > 5 && <MoreRow onClick={() => setAllSent(!allSent)}>{allSent ? t('收起') : t('展开其余 {0} 项', { 0: sent.length - 5 })}</MoreRow>}</Sec>}</div>
+    <div className="contents md:block md:space-y-8">{todaySec}
+    <Sec title={t('币')} className="max-md:order-4">
       {coinRow(t('名义币'), exp ? t('{0}，{1} 月 {2} 日作废', { 0: n1(coin?.nominal), 1: Number(exp.slice(5, 7)), 2: Number(exp.slice(8, 10)) }) : n1(coin?.nominal))}
       {/* 金只给实际币（与「我的 › 币」一致）：数字用金色，名义币和可换卡时用中性色 */}
       {coinRow(t('实际币'), <><span className="font-semibold text-gold">{n1(coin?.real)}</span>{price > 0 && t('，可换 {0} 卡时', { 0: n1(num(coin?.real) / price) })}</>)}

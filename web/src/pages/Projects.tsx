@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { rpc, useViews, type Me, type Project, type ProjectTag, type User } from '../api';
 import { hostsUnits } from '../hosts';
-import { ActionDialog, Loading, can, type Field } from '../ui';
+import { can, type Field } from '../base';
+import { ActHost, Button, Loading } from '../native/kit';
 import { KIND } from './Budget';
 import { t } from '../i18n';
 
@@ -25,8 +26,8 @@ export function ProjectEditDialog({ target, onClose, onDone }: { target: EditTar
     ...(paper ? [] : [{ name: 'kind', label: t('类型'), options: [['project', KIND.project], ['public', KIND.public]], value: p?.kind ?? 'project' } as Field]),
     { name: 'owner', label: paper ? t('负责人') : t('负责人（中心公共开支可留空）'), required: paper, options: data.users.filter((u) => u.active).map((u) => [u.id, u.name]), value: p?.owner_id ?? '' },
     ...(p ? [{ name: 'active', label: t('在用'), type: 'check', value: String(p.active) } as Field] : [])];
-  return <ActionDialog title={p ? t('修改{0}：{name}', { 0: paper ? t('研究单元') : t('课题'), name: p.name }) : under ? t('在「{name}」下新增研究单元', { name: under.name }) : t('新立课题')} fields={fields} submitLabel={t('保存')} onClose={onClose}
-    onSubmit={(v) => rpc('save_project', { id: p?.id ?? null, code: v.code ?? '', name: v.name, kind: paper ? null : v.kind, owner_id: v.owner || null, active: p ? v.active === 'true' : true, parent_id: paper ? v.parent : null }).then(onDone)} />;
+  return <ActHost act={{ title: p ? t('修改{0}：{name}', { 0: paper ? t('研究单元') : t('课题'), name: p.name }) : under ? t('在「{name}」下新增研究单元', { name: under.name }) : t('新立课题'), fields, submitLabel: t('保存'),
+    run: (v) => rpc('save_project', { id: p?.id ?? null, code: v.code ?? '', name: v.name, kind: paper ? null : v.kind, owner_id: v.owner || null, active: p ? v.active === 'true' : true, parent_id: paper ? v.parent : null }) }} onClose={onClose} onDone={onDone} />;
 }
 
 // 课题页、研究单元主页页首的财务岗操作
@@ -37,11 +38,11 @@ function StaffActs({ r, onChange }: { me: Me; r: Project; onChange: () => void }
   const star = !!data?.tags.some((tv) => tv.id === r.id && tv.morningstar);
   const done = () => { reload(); onChange(); };
   return (
-    <div className="actions" style={{ justifyContent: 'flex-start', margin: '0 0 12px' }}>
-      <span className="sub2" style={{ marginLeft: 0 }}>{t('财务岗：')}</span>
-      {hostsUnits(r) && r.active && <button className="ghost sm" onClick={() => setEdit({ under: r })}>{t('新增研究单元')}</button>}
-      {r.kind !== 'public' && data && <button className="ghost sm" onClick={() => rpc('set_project_morningstar', { id: r.id, on: !star }).then(done)}>{star ? t('取消晨星标签') : t('标为晨星')}</button>}
-      <button className="ghost sm" onClick={() => setEdit(r)}>{t('修改')}</button>
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="text-small text-muted-foreground">{t('财务岗：')}</span>
+      {hostsUnits(r) && r.active && <Button size="sm" onClick={() => setEdit({ under: r })}>{t('新增研究单元')}</Button>}
+      {r.kind !== 'public' && data && <Button size="sm" onClick={() => rpc('set_project_morningstar', { id: r.id, on: !star }).then(done)}>{star ? t('取消晨星标签') : t('标为晨星')}</Button>}
+      <Button size="sm" onClick={() => setEdit(r)}>{t('修改')}</Button>
       {edit && <ProjectEditDialog target={edit} onClose={() => setEdit(null)} onDone={done} />}
     </div>
   );

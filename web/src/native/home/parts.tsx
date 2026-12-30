@@ -2,9 +2,9 @@
 // 数据、接口和文字与改版前的 pages/HomeMore.tsx、live.tsx SignIn 相同。时间一律按北京时间。
 import { go as navTo } from '../../bridge';
 import type { ReactNode } from 'react';
-import { cn } from 'cn';
+import { cn } from '@/lib/utils';
 import { rpc } from '../../api';
-import { day, num, today } from '../../ui';
+import { day, num, today } from '../../base';
 import type { Query } from '../../iterate';
 import { SnapshotOpen } from '../../pdfview';
 import { bjTime } from '../../schedule';
@@ -37,25 +37,25 @@ export function RoundStrip({ per, marks }: { per: string; marks: CalMark[] }) {
     return { d, w, own, meets, past: d < now, me: d === now };
   });
   return (
-    <section aria-label={t('本回合日历')} className="rounded-xl bg-card px-3.5 py-3 ring-1 ring-[var(--zz-sep)]">
-      <div className="mb-2.5 flex items-baseline gap-2.5">
-        <b className="text-[15px] font-semibold">{t('本回合')}</b>
-        <span className="font-mono text-xs text-muted-foreground tabular-nums">{day(per).slice(5)} — {addDays(per, 13).slice(5)}</span>
-        <em className="ml-auto text-xs font-semibold not-italic text-brand">{t('还剩 {0} 天', { 0: left })}</em>
+    <section aria-label={t('本回合日历')} className="rounded-xl bg-card px-4 py-3 ring-1 ring-sep">
+      <div className="mb-3 flex items-baseline gap-3">
+        <b className="text-body font-semibold">{t('本回合')}</b>
+        <span className="font-mono text-small text-muted-foreground tabular-nums">{day(per).slice(5)} — {addDays(per, 13).slice(5)}</span>
+        <em className="ml-auto text-small font-semibold not-italic text-brand">{t('还剩 {0} 天', { 0: left })}</em>
       </div>
-      <ol className="grid grid-cols-7 gap-1 md:gap-1.5">
+      <ol className="grid grid-cols-7 gap-1 md:gap-2">
         {cells.map((c) => (
           <li key={c.d} aria-current={c.me ? 'date' : undefined}
-            className={cn('flex min-h-14 min-w-0 flex-col rounded-lg px-1.5 py-1 text-left md:min-h-20 md:px-2 md:py-1.5',
+            className={cn('flex min-h-14 min-w-0 flex-col rounded-lg px-2 py-1 text-left md:min-h-20 md:px-2 md:py-2',
               c.me ? 'bg-foreground text-background' : 'bg-muted', c.past && !c.me && 'opacity-55', (c.own || c.meets.length > 0) && !c.me && 'ring-1 ring-border')}>
-            <small className={cn('text-[11px] whitespace-nowrap', c.me ? 'text-background/70' : 'text-muted-foreground')}>{WEEK[c.w]}</small>
-            <b className="text-body font-semibold leading-tight tabular-nums md:text-lg">{c.d.slice(8)}</b>
-            {c.own && <em className={cn('text-[11px] whitespace-nowrap not-italic', c.me ? 'text-background' : 'text-brand')}>{c.own}</em>}
-            {c.meets.length > 0 && <><i aria-hidden className="mt-auto size-1.5 rounded-full bg-current md:hidden" />{c.meets.map((m) => <em key={m} className="hidden text-[11px] leading-snug not-italic md:line-clamp-2">{m}</em>)}</>}
+            <small className={cn('text-small whitespace-nowrap', c.me ? 'text-background/70' : 'text-muted-foreground')}>{WEEK[c.w]}</small>
+            <b className="text-body font-semibold leading-tight tabular-nums md:text-title">{c.d.slice(8)}</b>
+            {c.own && <em className={cn('text-small whitespace-nowrap not-italic', c.me ? 'text-background' : 'text-brand')}>{c.own}</em>}
+            {c.meets.length > 0 && <><i aria-hidden className="mt-auto size-1.5 rounded-full bg-current md:hidden" />{c.meets.map((m) => <em key={m} className="hidden text-small leading-snug not-italic md:line-clamp-2">{m}</em>)}</>}
           </li>
         ))}
       </ol>
-      {cells.some((c) => c.meets.length > 0 && !c.past) && <ul className="mt-2.5 space-y-1 text-small text-muted-foreground md:hidden">{cells.filter((c) => c.meets.length > 0 && !c.past).map((c) => <li key={c.d}>{c.d.slice(5)} {WEEK[c.w]} · {c.meets.join(t('、'))}</li>)}</ul>}
+      {cells.some((c) => c.meets.length > 0 && !c.past) && <ul className="mt-3 space-y-1 text-small text-muted-foreground md:hidden">{cells.filter((c) => c.meets.length > 0 && !c.past).map((c) => <li key={c.d}>{c.d.slice(5)} {WEEK[c.w]} · {c.meets.join(t('、'))}</li>)}</ul>}
     </section>
   );
 }

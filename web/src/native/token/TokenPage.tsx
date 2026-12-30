@@ -2,16 +2,12 @@
 // 视图、rpc（set_token_param）和计算与 token.tsx 的 TokenSystem、ClusterCard、CoinQuarterCard、TokenParams 相同
 import { useState } from 'react';
 import { list, rpc, useViews, type BudgetCoinExchange, type ClusterNode, type CoinFlow, type CoinNow, type CoinQuarter, type Me } from '../../api';
-import { can, day, money, num, today } from '../../ui';
+import { can, day, money, num, today } from '../../base';
 import { t, tn, LOCALE } from '../../i18n';
 import { qFY, qLabel, type TokenParam } from '../../token';
 import { yearHref } from '../../nav';
-import { ActRow, DirPage, Mini } from '../dir';
-import { Group, Note } from '../group';
-import { Loading, type Field } from '../kit';
-import { ActHost, type ListAct } from '../list';
-import { Blank, Btn, Facts, PaneHead, SectionHead, Stats } from '../split';
-import { DataTable } from '../table';
+import { type Act, ActHost, Button, DataTable, Empty, Facts, type Field, Group, Loading, Note, PaneHead, ListRow, SectionHead, Stats } from '../kit';
+import { DirPage } from '../dir';
 
 const RK: [string, string][] = [['intern', 'Intern'], ['assistant', 'Assistant'], ['researcher', 'Researcher'], ['rising_star', 'Rising Star'], ['pi', 'PI'], ['director', 'Director']];
 const at = (v: string | null | undefined) => (v ? new Date(v).toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai', hour12: false }).slice(0, 16) : '—');
@@ -56,7 +52,7 @@ function FlowPane({ item }: { item: string }) {
   const cov = (f: CoinFlow) => { const c = coverOf(f); return <span className={c != null && c < 1 ? 'text-bad' : undefined}>{pct(c)}</span>; }, key = (f: CoinFlow) => f.q_start.slice(0, 10);
   if (item) {
     const f = flow.find((x) => key(x) === item), qq = f && qOf(f.q_start);
-    return !f ? <Blank action={<Btn href="#/token/flow">{t('看全部季度')}</Btn>}>{t('没有这个季度的流水。')}</Blank> : <div>
+    return !f ? <Empty action={<Button href="#/token/flow">{t('看全部季度')}</Button>}>{t('没有这个季度的流水。')}</Empty> : <div>
       <PaneHead title={qLabel(f.q_start)} back={{ label: t('流通'), href: '#/token/flow' }} />
       <Stats items={[{ label: t('新发'), value: issued(f).toFixed(0) }, { label: t('用掉'), value: burned(f).toFixed(0) }, { label: t('期末流通'), value: endOut(f).toFixed(0), sub: grow(f) != null && t('环比 {0}', { 0: pct(grow(f)) }) }]} />
       <SectionHead>{t('新发')}</SectionHead><Facts rows={[[t('做任务'), f0(f.issued_task)], [t('按期发放'), f0(f.issued_salary)], [t('铸造'), f0(f.issued_mint)], [t('预算兑换'), f0(f.issued_budget)], [t('调整'), num(f.adjusted) !== 0 && f0(f.adjusted)]]} />
@@ -72,7 +68,7 @@ function FlowPane({ item }: { item: string }) {
     <SectionHead>{t('通胀监控')}</SectionHead>
     <div className="space-y-2">{warn.length > 0 ? warn.map((w) => <Note key={w} title={w} />) : <Note title={t('流通量在可兑资源之内，发行和消耗大致平衡。')} />}</div>
     <SectionHead>{t('各季度')}</SectionHead>
-    {flow.length === 0 ? <Blank action={<Btn href="#/token/task">{t('看怎样得币')}</Btn>}>{t('还没有代币的流水。')}</Blank> : <DataTable label={t('各季度')} rows={flow} id={key} href={(f) => `#/token/flow/${key(f)}`} initial={['q', 'desc']} cols={[
+    {flow.length === 0 ? <Empty action={<Button href="#/token/task">{t('看怎样得币')}</Button>}>{t('还没有代币的流水。')}</Empty> : <DataTable label={t('各季度')} rows={flow} id={key} href={(f) => `#/token/flow/${key(f)}`} initial={['q', 'desc']} cols={[
       { key: 'q', label: t('季度'), main: true, cell: (f) => qLabel(f.q_start), sort: (f) => f.q_start }, { key: 'i', label: t('新发'), right: true, cell: (f) => issued(f).toFixed(0), sort: issued }, { key: 'b', label: t('用掉'), right: true, cell: (f) => burned(f).toFixed(0), sort: burned },
       { key: 'o', label: t('期末流通'), right: true, cell: (f) => endOut(f).toFixed(0), sort: endOut }, { key: 'g', label: t('环比'), right: true, wide: true, cell: (f) => pct(grow(f)), sort: grow }, { key: 'c', label: t('覆盖率'), right: true, cell: cov, sort: coverOf },
     ]} phone={(f) => ({ title: qLabel(f.q_start), sub: t('新发 {0} · 用掉 {1} · 覆盖率 {2}', { 0: issued(f).toFixed(0), 1: burned(f).toFixed(0), 2: pct(coverOf(f)) }), value: endOut(f).toFixed(0) })} />}
@@ -119,13 +115,13 @@ function ClusterPane() {
   const kinds = [...groups.values()];
   return <div>
     <PaneHead title={t('集群算力')} sub={last ? t('集群一侧每天上报 · 更新于 {0}', { 0: at(last) }) : undefined} />
-    {nodes.length === 0 ? <Blank action={<Btn href="#/account">{t('看我的集群账号')}</Btn>}>{t('集群一侧尚未上报节点清单。')}</Blank> : <>
+    {nodes.length === 0 ? <Empty action={<Button href="#/account">{t('看我的集群账号')}</Button>}>{t('集群一侧尚未上报节点清单。')}</Empty> : <>
       {stale && <Note className="mb-3" title={t('超过两天没有更新，下面的数可能已过时。')} />}
       <Stats items={[{ label: t('节点'), value: nodes.length, sub: t('可用 {length} 个', { length: up.length }) }, { label: t('GPU 总卡数'), value: total }, { label: t('可用卡数'), value: usable, sub: total > 0 && t('占 {0}%', { 0: Math.round(usable / total * 100) }) }, { label: t('每天可供卡时'), value: usable * 24, sub: t('可用卡数 × 24') }]} />
       <SectionHead>{t('卡型')}</SectionHead>
       <DataTable label={t('卡型')} rows={kinds} id={(g) => `${g.model}|${g.part}`} cols={[{ key: 'm', label: t('卡型'), main: true, cell: (g) => g.model, sort: (g) => g.model }, { key: 'p', label: t('分区'), wrap: true, cell: (g) => g.part, sort: (g) => g.part }, { key: 'n', label: t('节点'), right: true, cell: (g) => g.nodes, sort: (g) => g.nodes },
         { key: 'g', label: t('卡数'), right: true, cell: (g) => g.gpus, sort: (g) => g.gpus }, { key: 'u', label: t('可用卡数'), right: true, cell: (g) => g.usable, sort: (g) => g.usable }]} phone={(g) => ({ title: g.model, sub: `${g.part} · ${t('{0} 个节点', { 0: g.nodes })}`, value: `${g.usable} / ${g.gpus}` })} />
-      {down.length > 0 && <><SectionHead note={t('{0} 个', { 0: down.length })}>{t('不可用的节点')}</SectionHead><Group>{down.map((x) => <ActRow key={x.name} title={x.name} value={x.state} />)}</Group></>}
+      {down.length > 0 && <><SectionHead note={t('{0} 个', { 0: down.length })}>{t('不可用的节点')}</SectionHead><Group>{down.map((x) => <ListRow key={x.name} title={x.name} value={x.state} />)}</Group></>}
     </>}
   </div>;
 }
@@ -135,10 +131,10 @@ function BudgetPane({ me }: { me: Me }) {
   const { data, error } = useViews<{ qs: CoinQuarter[]; xs: BudgetCoinExchange[] }>({ qs: ['coin_quarter'], xs: ['budget_coin_exchange'] });
   if (!data) return <Loading error={error} rows={3} />;
   const cur = data.qs.find((q) => q.current), xs = cur ? data.xs.filter((x) => x.q_start === cur.q_start) : [];
-  const pub = can(me, 'budget.issue') && <Btn href={yearHref(qFY(today()), '07')}>{t('在预算第 07 步公布')}</Btn>;
+  const pub = can(me, 'budget.issue') && <Button href={yearHref(qFY(today()), '07')}>{t('在预算第 07 步公布')}</Button>;
   return <div>
     <PaneHead title={t('预算兑换')} sub={cur ? qLabel(cur.q_start) : undefined} actions={cur && pub} />
-    {!cur ? <Blank action={pub || <Btn href="#/token/flow">{t('看流通')}</Btn>}>{t('本季度的兑换总额和比例尚未公布，课题暂不能兑换。')}</Blank> : <>
+    {!cur ? <Empty action={pub || <Button href="#/token/flow">{t('看流通')}</Button>}>{t('本季度的兑换总额和比例尚未公布，课题暂不能兑换。')}</Empty> : <>
       <Stats items={[{ label: t('可兑换总额'), value: money(cur.total) }, { label: t('已兑'), value: money(cur.exchanged) }, { label: t('剩余'), value: money(num(cur.total) - num(cur.exchanged)) }]} />
       <Facts className="mt-3" rows={[
         [t('兑换比例'), tn('1 元预算 = {0} 名义币；1 币 = {1} 元 API 额度；1 卡时 = {2} 币', { 0: num(cur.rate), 1: num(cur.api_rate), 2: num(cur.gpu_price) })],
@@ -155,7 +151,7 @@ function BudgetPane({ me }: { me: Me }) {
 type Num = Record<string, number>;
 function ParamPane({ me }: { me: Me }) {
   const { data, error, reload } = useViews<{ params: TokenParam[] }>({ params: ['token_param'] });
-  const [act, setAct] = useState<ListAct | null>(null);
+  const [act, setAct] = useState<Act | null>(null);
   if (!data) return <Loading error={error} rows={4} />;
   const get = (k: string) => data.params.find((p) => p.key === k)?.value;
   const lv = (get('levels') ?? {}) as Num;
@@ -165,7 +161,7 @@ function ParamPane({ me }: { me: Me }) {
   const director = can(me, 'budget.approve');
   const set = (key: string, value: unknown) => rpc('set_token_param', { key, value });
   const nf = (name: string, label: string, v: number): Field => ({ name, label, type: 'number', value: String(v) });
-  const rows: [string, string, string, ListAct][] = [
+  const rows: [string, string, string, Act][] = [
     [t('一级（公开发布）铸造系数'), t('按份额的 {0} 倍乘挂牌铸造率', { 0: lv.r1 ?? 1 }), t('研究单元第一个外部成果核对通过时，按各人在池子里的份额铸造实际币到个人（不过期）。'),
       { title: t('一级的铸造系数'), submitLabel: t('保存'), fields: [nf('r1', t('一级'), lv.r1 ?? 1)], run: (v) => set('levels', { ...lv, r1: Number(v.r1) }) }],
     [t('二、三、四级追加'), t('加 {0} 倍、加 {1} 倍、加 {2} 倍', { 0: lv.l2 ?? 0, 1: lv.l3 ?? 0, 2: lv.l4 ?? 0 }), t('在一级之上逐级追加。四级（同行认可）是主要收益。'),
@@ -187,7 +183,7 @@ function ParamPane({ me }: { me: Me }) {
   ];
   return <div>
     <PaneHead title={t('参数')} sub={t('名义币会过期，实际币不过期')} />
-    <Group>{rows.map(([name, val, note, a]) => <ActRow key={name} title={name} sub={<><span className="block text-foreground">{val}</span>{note}</>}>{director && <Mini onClick={() => setAct(a)}>{t('修改')}</Mini>}</ActRow>)}</Group>
+    <Group>{rows.map(([name, val, note, a]) => <ListRow key={name} title={name} sub={<><span className="block text-foreground">{val}</span>{note}</>}>{director && <Button size="sm" onClick={() => setAct(a)}>{t('修改')}</Button>}</ListRow>)}</Group>
     <ActHost act={act} onClose={() => setAct(null)} onDone={reload} />
   </div>;
 }

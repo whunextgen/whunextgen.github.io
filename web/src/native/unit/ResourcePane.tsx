@@ -3,16 +3,13 @@
 // 数据、权限和接口调用与原来相同（token.tsx、pages/Resource.tsx、pages/Project.tsx）。
 import { useState, type ReactNode } from 'react';
 import { rpc, useViews, type ApiGrant, type ApiQuarter, type ClusterAccount, type ClusterQuota, type ClusterRequest, type LinePick, type Me, type Project, type ProjectAllocation, type ProjectAsset, type ProjectTag, type Req, type ResourcePick, type ResourcePlan, type ResourceRequest, type UnitApiKey, type UnitExec, type UnitKeyAccess } from '../../api';
-import { can, day, money, num, reqBadge, today } from '../../ui';
+import { can, day, money, num, reqBadge, today } from '../../base';
 import { LOCALE, t } from '../../i18n';
 import { topicHref } from '../../nav';
 import { clusterRegAct, clusterReqAct, hoursValid, type UnitPool, type UnitShare } from '../../token';
 import { KIND as RES_KIND, RES_REQ, SecretDialog, qty, resourceReqActs } from '../../pages/Resource';
-import { Legacy } from '@/components/legacy';
-import { Loading, notify } from '../kit';
-import { DataTable } from '../table';
-import { Blank, Btn, Facts, MenuButton, PaneHead, SectionHead, Stats, type Back, type Fact, type MenuAct } from '../split';
 import type { Act } from './parts';
+import { type Back, Button, DataTable, Empty, type Fact, Facts, Loading, type MenuAct, MenuButton, notify, PaneHead, SectionHead, Stats } from '../kit';
 
 export interface ComputeGrant { id: string; project_id: string; hours: string; coins: string; bought_by_name: string | null; bought_at: string; expires_on: string | null }
 interface UnitCoin { id: string; kind: 'invest' | 'compute' | 'budget' | 'api' | 'expire'; amount: string; user_name: string | null; note: string | null; created_at: string }
@@ -105,7 +102,7 @@ export function ResourcePane({ me, unit, live, base, item, spends, cgrants, agra
   const inner = (at: string): { title: string; sub?: ReactNode; actions?: ReactNode; body: ReactNode } | null => {
     const id = at.slice(2);
     if (at === 'coin' && pool) return { title: t('名义币'), sub: t('账上 {0}，当季作废', { 0: coin(bal) }),
-      actions: mine > 0 || caps ? <>{mine > 0 && <Btn onClick={() => go(invest)}>{t('投入代币')}</Btn>}{caps && <Btn onClick={() => go(capAct)}>{cap != null ? t('修改池子上限') : t('登记池子上限')}</Btn>}</> : undefined,
+      actions: mine > 0 || caps ? <>{mine > 0 && <Button onClick={() => go(invest)}>{t('投入代币')}</Button>}{caps && <Button onClick={() => go(capAct)}>{cap != null ? t('修改池子上限') : t('登记池子上限')}</Button>}</> : undefined,
       body: <>
         <Facts rows={[[t('来源'), t('任何人投入的名义币或实际币，以及课题用「算力与模型接口」预算兑入的，记入后都是名义币。代币不是经费。')],
           [t('本人'), num(cm?.real_frozen) > 0 && t('本人另有 {0} 实际币已冻结：离开中心期间不能投入或兑换，重新在岗后恢复。', { 0: coin(cm?.real_frozen) })]]} />
@@ -118,14 +115,14 @@ export function ResourcePane({ me, unit, live, base, item, spends, cgrants, agra
             { key: 'what', label: t('事项'), main: true, cell: flow }, { key: 'on', label: t('日期'), right: true, cell: (c) => day(c.created_at), sort: (c) => c.created_at }]} phone={(c) => ({ title: flow(c), value: day(c.created_at) })} /></>}
       </> };
     if (at === 'gpu' && pool) return { title: t('GPU 卡时'), sub: cq?.next_expiry ? t('剩余 {0}，最近一笔 {1} 到期', { 0: coin(cq.left_hours), 1: day(cq.next_expiry) }) : t('剩余 {0}', { 0: coin(cq?.left_hours ?? ub?.hours ?? 0) }),
-      actions: <>{gpuActs.length > 0 && <MenuButton label={t('兑换')} acts={gpuActs} />}{cq && <Btn onClick={copy}>{t('复制 QOS 参数')}</Btn>}</>,
+      actions: <>{gpuActs.length > 0 && <MenuButton label={t('兑换')} acts={gpuActs} />}{cq && <Button onClick={copy}>{t('复制 QOS 参数')}</Button>}</>,
       body: <>
         <Facts rows={[[t('累计换得'), cq ? coin(cq.granted_hours) : coin(ub?.hours ?? 0)], [t('已用'), cq && coin(cq.used_hours)], [t('已过期'), cq && coin(cq.expired_hours)], [t('有效期'), t('每笔兑换买后 {0}内有效，先买的先扣。', { 0: hoursValid(data.tp) })],
           [t('执行回执'), cq && (ack ? `${ack.ok ? t('已执行') : t('未执行')} · ${t('总额度 {0} 卡时', { 0: coin(ack.hours) })} · ${at_(ack.at)}${ack.note ? ` · ${ack.note}` : ''}` : t('集群一侧尚未回执，额度还没有在集群上执行。'))],
           [t('提交作业'), cq && <><code className="block font-mono text-small break-all">{`sbatch ${qosArg} --gres=gpu:1 --time=01:00:00 job.sh`}</code><span className="mt-1 block text-small text-muted-foreground">{t('同时最多 {0} 张卡', { 0: cq.gpu_cap })}{t('。示例是 1 张卡、1 小时，把 job.sh 换成自己的脚本；卡数 × 时长超过剩余卡时的作业不会启动。')}</span></>],
           [t('各期用量'), data.use.length > 0 && <Lines rows={recent(data.use, (x) => x.period_start).slice(0, 6).map((u) => t('{0} 起一期 {1} 卡时，报回于 {2}', { 0: day(u.period_start), 1: coin(u.hours), 2: at_(u.reported_at) }))} />]]} />
-        {inList && <><SectionHead actions={<>{!hasAcc && !openReq && <Btn onClick={() => go(reqAct)}>{reqAct.title}</Btn>}{!openReq && <Btn onClick={() => go(regAct)}>{regAct.title}</Btn>}
-          {openReq && <Btn onClick={() => go({ title: t('撤回这份集群账号申请？'), submitLabel: t('撤回申请'), danger: true, fields: [], run: () => rpc('cancel_cluster_request', { id: openReq.id }) })}>{t('撤回申请')}</Btn>}</>}>{t('我的集群用户名')}</SectionHead>
+        {inList && <><SectionHead actions={<>{!hasAcc && !openReq && <Button onClick={() => go(reqAct)}>{reqAct.title}</Button>}{!openReq && <Button onClick={() => go(regAct)}>{regAct.title}</Button>}
+          {openReq && <Button onClick={() => go({ title: t('撤回这份集群账号申请？'), submitLabel: t('撤回申请'), danger: true, fields: [], run: () => rpc('cancel_cluster_request', { id: openReq.id }) })}>{t('撤回申请')}</Button>}</>}>{t('我的集群用户名')}</SectionHead>
           <Facts rows={[[t('用户名'), acc ? acc.username : openReq?.username ?? t('未登记')], [t('状态'), acc ? `${ACC[acc.status]}${acc.note ? `：${acc.note}` : ''}` : openReq ? t('已于 {0} 申请，等集群一侧同步时开通。', { 0: at_(openReq.created_at) }) : ''],
             [t('来源'), acc?.status === 'ok' && t('{0}。不是你的账号请改正。', { 0: SRC[acc.source] })], [t('上次申请'), !hasAcc && lastReq?.status === 'failed' && t('{0} 没有开通：{1}', { 0: lastReq.username, 1: lastReq.note ?? '' })]]} /></>}
         {cq && <><SectionHead>{t('成员的集群用户名')}</SectionHead><DataTable label={t('成员的集群用户名')} rows={cq.members} id={(m) => m.user_id ?? m.name} cols={[
@@ -136,7 +133,7 @@ export function ResourcePane({ me, unit, live, base, item, spends, cgrants, agra
           phone={(g) => ({ title: t('{0} 卡时', { 0: coin(g.hours) }), sub: [day(g.bought_at), g.bought_by_name, g.expires_on && t('{0} 到期', { 0: day(g.expires_on) })].filter(Boolean).join(' · '), value: t('{0} 名义币', { 0: coin(g.coins) }) })} /></>}
       </> };
     if (at === 'api' && pool) return { title: t('API 额度'), sub: apiHas,
-      actions: apiActs.length > 0 || (uk?.has_key && uk.can_get) ? <>{uk?.has_key && uk.can_get && <Btn onClick={() => setShowKey(true)}>{t('取用 key')}</Btn>}{apiActs.length > 0 && <MenuButton label={t('兑换')} acts={apiActs} />}</> : undefined,
+      actions: apiActs.length > 0 || (uk?.has_key && uk.can_get) ? <>{uk?.has_key && uk.can_get && <Button onClick={() => setShowKey(true)}>{t('取用 key')}</Button>}{apiActs.length > 0 && <MenuButton label={t('兑换')} acts={apiActs} />}</> : undefined,
       body: <>
         <Facts rows={[['key', uk ? uk.has_key ? `${uk.key_hint ?? t('已保存')}${uk.key_set_at ? ` · ${t('{0} 发放', { 0: day(uk.key_set_at) })}` : ''}` : t('财务岗或资源管理员尚未发放 key。发放后通知名单内成员，在这里取用。')
           : num(ub?.api_quota ?? 0) > 0 ? t('本研究单元的 API key 仅名单内成员可见。') : t('还没有换 API 额度。负责人换得后，财务岗发放 key，名单内成员共用。')],
@@ -147,11 +144,11 @@ export function ResourcePane({ me, unit, live, base, item, spends, cgrants, agra
           { key: 'coins', label: t('名义币'), right: true, cell: (g) => coin(g.coins), sort: (g) => num(g.coins) }, { key: 'q', label: t('额度'), right: true, cell: (g) => `${coin(g.quota)} ${g.unit ?? ''}`, sort: (g) => num(g.quota) }]}
           phone={(g) => ({ title: `${coin(g.quota)} ${g.unit ?? ''}`, sub: [day(g.bought_at), g.bought_by_name].filter(Boolean).join(' · '), value: t('{0} 名义币', { 0: coin(g.coins) }) })} /></>}
       </> };
-    if (at.startsWith('q-')) { const q = resreqs.find((x) => x.id === id); return q ? { title: `${what(q)} ${qty(q.amount, q.unit)}`, sub: RES_REQ[q.status][0], actions: q.resource_id ? <Btn href={`#/res/${q.resource_id}`}>{t('打开资源')}</Btn> : undefined,
+    if (at.startsWith('q-')) { const q = resreqs.find((x) => x.id === id); return q ? { title: `${what(q)} ${qty(q.amount, q.unit)}`, sub: RES_REQ[q.status][0], actions: q.resource_id ? <Button href={`#/res/${q.resource_id}`}>{t('打开资源')}</Button> : undefined,
       body: <Facts rows={[[t('申请人'), `${q.requester_name} · ${day(q.created_at)}`], [t('用途'), q.purpose], [t('意见'), q.decide_note]]} /> } : null; }
     if (at.startsWith('a-')) { const a = allocs.find((x) => x.id === id); return a ? { title: `${a.user_name} · ${a.resource_name}`, sub: state(a),
-      actions: unit.can_recall && !a.returned_on ? <Btn onClick={() => go({ title: t('收回：{user_name} · {resource_name}', { user_name: a.user_name, resource_name: a.resource_name }), submitLabel: t('收回'), danger: true,
-        hint: t('收回日记为当日（{0}）。发放给 {user_name} 的密钥同时从中台删除；服务商侧的密钥须请财务岗另行停用或轮换。', { 0: today(), user_name: a.user_name }), fields: [], run: () => rpc('recall_project_allocation', { id: a.id }) })}>{t('收回')}</Btn> : undefined,
+      actions: unit.can_recall && !a.returned_on ? <Button onClick={() => go({ title: t('收回：{user_name} · {resource_name}', { user_name: a.user_name, resource_name: a.resource_name }), submitLabel: t('收回'), danger: true,
+        hint: t('收回日记为当日（{0}）。发放给 {user_name} 的密钥同时从中台删除；服务商侧的密钥须请财务岗另行停用或轮换。', { 0: today(), user_name: a.user_name }), fields: [], run: () => rpc('recall_project_allocation', { id: a.id }) })}>{t('收回')}</Button> : undefined,
       body: <Facts rows={[[t('额度'), qty(a.quota, a.unit)], [t('已用'), a.used == null ? t('未回写') : `${qty(a.used, a.unit)}${a.used_on ? t('（截至 {0}）', { 0: day(a.used_on) }) : ''}`], [t('起止'), `${day(a.from_date)} – ${a.to_date ? day(a.to_date) : t('长期')}`]]} /> } : null; }
     if (at.startsWith('e-')) { const a = assets.find((x) => x.id === id); return a ? { title: a.resource_name, sub: a.holders ?? t('在库'),
       body: <Facts rows={[[t('规格'), a.spec], [t('数量'), qty(a.qty, a.unit)], [t('单价'), a.unit_price != null && money(a.unit_price)], [t('验收日'), day(a.received_on)], [t('预算行'), a.line_purpose], [t('供应商'), a.supplier],
@@ -167,10 +164,10 @@ export function ResourcePane({ me, unit, live, base, item, spends, cgrants, agra
   const apiActs = [...(ub?.can_buy ? [buy(t('换 API 额度'), apiWhy, buyApi, t('最多可用 {0} 名义币', { 0: coin(maxCoins) }))] : []), ...(real > 0 ? [buy(t('用实际币换 API 额度'), realApiWhy, realApi, t('本人实际币 {0}', { 0: coin(real) }))] : [])];
   const askActs = canAsk ? (['asset', 'api'] as const).map((k): MenuAct => { const no = !R.lineOpts(k).length; return { label: k === 'asset' ? t('申领资产') : t('申请接口额度'), sub: no ? R.none(k) : undefined, disabled: no, onClick: () => ask(k) }; }) : [];
   const exch = pool ? [...gpuActs, ...apiActs] : [];
-  const actions = (pool && mine > 0) || exch.length || askActs.length ? <>{pool && mine > 0 && <Btn onClick={() => go(invest)}>{t('投入')}</Btn>}{exch.length > 0 && <MenuButton label={t('兑换')} acts={exch} />}{askActs.length > 0 && <MenuButton label={t('申领')} acts={askActs} />}</> : undefined;
+  const actions = (pool && mine > 0) || exch.length || askActs.length ? <>{pool && mine > 0 && <Button onClick={() => go(invest)}>{t('投入')}</Button>}{exch.length > 0 && <MenuButton label={t('兑换')} acts={exch} />}{askActs.length > 0 && <MenuButton label={t('申领')} acts={askActs} />}</> : undefined;
   const used = exec.reduce((n, x) => n + num(x.used), 0), count = exec.reduce((n, x) => n + Number(x.n), 0), posted = exec.reduce((n, x) => n + num(x.actual), 0);
-  const canSpend = live && (unit.member || unit.owner_id === me.id), newReq = canSpend ? <Btn href="#/requests/new">{t('提交支出申请')}</Btn> : undefined;
-  const secret = showKey && <Legacy><SecretDialog kind="unit" id={unit.id} title={t('API key：{name}', { name: unit.name })} onClose={() => { setShowKey(false); done(); }} /></Legacy>;
+  const canSpend = live && (unit.member || unit.owner_id === me.id), newReq = canSpend ? <Button href="#/requests/new">{t('提交支出申请')}</Button> : undefined;
+  const secret = showKey && <SecretDialog kind="unit" id={unit.id} title={t('API key：{name}', { name: unit.name })} onClose={() => { setShowKey(false); done(); }} />;
 
   const page = item ? inner(item) : null;
   if (page) return <div key={item}><PaneHead title={page.title} sub={page.sub} actions={page.actions} back={back} />{page.body}{secret}</div>;
@@ -183,8 +180,8 @@ export function ResourcePane({ me, unit, live, base, item, spends, cgrants, agra
       ...(spends ? [{ label: t('已用经费'), value: money(used), sub: t('{0} 笔，已入账 {1}', { 0: count, 1: money(posted) }) }] : []),
     ]} />
 
-    {(spends || newReq) && <><SectionHead note={t('钱从所属课题的预算出')} actions={spends && reqs.length > 0 ? <>{newReq}{unit.parent_id && <Btn href={topicHref(unit.parent_id, 'budget')}>{t('看课题预算')}</Btn>}</> : undefined}>{t('支出')}</SectionHead>
-      {!spends ? <Blank action={newReq}>{t('逐笔支出由负责人和有岗位的人看。')}</Blank> : reqs.length === 0 ? <Blank action={<div className="flex flex-wrap gap-2">{newReq}{unit.parent_id && <Btn href={topicHref(unit.parent_id, 'budget')}>{t('看课题预算')}</Btn>}</div>}>{t('本研究单元名下还没有支出申请。')}</Blank>
+    {(spends || newReq) && <><SectionHead note={t('钱从所属课题的预算出')} actions={spends && reqs.length > 0 ? <>{newReq}{unit.parent_id && <Button href={topicHref(unit.parent_id, 'budget')}>{t('看课题预算')}</Button>}</> : undefined}>{t('支出')}</SectionHead>
+      {!spends ? <Empty action={newReq}>{t('逐笔支出由负责人和有岗位的人看。')}</Empty> : reqs.length === 0 ? <Empty action={<div className="flex flex-wrap gap-2">{newReq}{unit.parent_id && <Button href={topicHref(unit.parent_id, 'budget')}>{t('看课题预算')}</Button>}</div>}>{t('本研究单元名下还没有支出申请。')}</Empty>
         : <DataTable label={t('支出')} rows={reqs} id={(r) => r.id} href={(r) => `#/req/${r.id}`} initial={['on', 'desc']} cols={[
           { key: 'title', label: t('事项'), main: true, cell: (r) => r.title, sort: (r) => r.title }, { key: 'who', label: t('申请人'), wide: true, cell: (r) => r.requester_name ?? '—', sort: (r) => r.requester_name },
           { key: 'st', label: t('状态'), cell: (r) => reqBadge(r)[0], sort: (r) => reqBadge(r)[0] as string }, { key: 'on', label: t('日期'), right: true, cell: (r) => day(r.created_at), sort: (r) => r.created_at },

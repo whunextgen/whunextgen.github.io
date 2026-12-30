@@ -1,10 +1,9 @@
 // 组内宣传的附件（0786）：写作材料给写稿的人参考，不对外；宣传材料跟在通知后面发到群里。两组分开传、分开列
 import { useRef, useState } from 'react';
-import { Paperclip, X } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { uploadPromotionFile, type PromoKind } from '../../api';
 import { t } from '../../i18n';
-import { Group, GroupHead, GroupRow } from '../group';
+import { Button, Group, GroupRow, SectionHead } from '../kit';
+import { CloseIcon, FileIcon } from '../icons';
 
 export interface PromoFile { id: string; promotion_id: string; promotion_seq: number; kind: PromoKind; name: string; size: number; sort: number; state: 'sending' | 'sent' | 'failed' | null; error: string | null }
 interface Item { key: string; id?: string; name: string; size: number; error?: string }
@@ -26,7 +25,7 @@ export function filesReady(b: FileBag): string[] | null {
 }
 
 export function PromoFiles({ bag }: { bag: FileBag }) {
-  return <div className="mt-5 space-y-5">
+  return <div className="mt-6 space-y-6">
     <One bag={bag} kind="draft" title={t('写作材料')} note={t('给写稿的人参考，不对外，不发群。')} />
     <One bag={bag} kind="send" title={t('宣传材料')} note={t('图片、视频等。选了「发通知」的，跟在通知后面发到群里。')} />
   </div>;
@@ -42,12 +41,12 @@ function One({ bag, kind, title, note }: { bag: FileBag; kind: PromoKind; title:
     for (const { f, item } of now) if (!item.error) await uploadPromotionFile(kind, f).then((id) => patch(item.key, { id }), (e) => patch(item.key, { error: (e as Error).message }));
   };
   return <section aria-label={title}>
-    <GroupHead right={<Button type="button" size="sm" variant="secondary" className="min-h-11 md:min-h-8" disabled={list.length >= MAX} onClick={() => ref.current?.click()} aria-label={t('添加{0}', { 0: title })}><Paperclip aria-hidden />{t('添加')}</Button>}>{title}</GroupHead>
+    <SectionHead note={<Button size="sm" disabled={list.length >= MAX} onClick={() => ref.current?.click()} aria-label={t('添加{0}', { 0: title })}><FileIcon aria-hidden />{t('添加')}</Button>}>{title}</SectionHead>
     <p className="mb-2 px-1 text-small text-muted-foreground">{note}</p>
     <input ref={ref} type="file" multiple hidden accept={ACCEPT} onChange={(e) => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; if (fs.length) add(fs); }} />
     {list.length > 0 && <Group>{list.map((x) => <GroupRow key={x.key}>
       <span className="min-w-0 flex-1"><span className="block truncate">{x.name}</span><span className="block text-small text-muted-foreground" role={x.error ? 'alert' : undefined}>{x.error ?? (x.id ? size(x.size) : t('正在上传…'))}</span></span>
-      <Button type="button" size="icon" variant="ghost" className="size-11 shrink-0" aria-label={t('移除 {0}', { 0: x.name })} title={t('移除')} onClick={() => change(bag[kind].filter((y) => y.key !== x.key))}><X aria-hidden className="size-4" /></Button>
+      <Button size="icon" kind="quiet" className="shrink-0" aria-label={t('移除 {0}', { 0: x.name })} title={t('移除')} onClick={() => change(bag[kind].filter((y) => y.key !== x.key))}><CloseIcon aria-hidden className="size-4" /></Button>
     </GroupRow>)}</Group>}
   </section>;
 }

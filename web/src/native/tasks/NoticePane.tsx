@@ -2,13 +2,8 @@
 // 视图 api.group_notice_log 只给审批人和中心负责人返回内容；重发走 outbox_resend，知道了走 notice_return_ack
 import { useState } from 'react';
 import { rpc, useViews, type Me } from '../../api';
-import { go } from '../../bridge';
 import { t } from '../../i18n';
-import { Loading, Segmented, notify } from '../kit';
-import { Group } from '../group';
-import { DataTable } from '../table';
-import { Blank, Btn, Facts, PaneHead, SectionHead } from '../split';
-import { ActRow, Mini } from '../dir';
+import { Button, DataTable, Empty, Facts, Group, Loading, notify, PaneHead, ListRow, SectionHead, Segmented } from '../kit';
 
 type State = 'queued' | 'sending' | 'sent' | 'failed' | 'held' | 'merged' | 'log';
 interface Log {
@@ -37,10 +32,10 @@ export function NoticePane({ id }: { me: Me; id?: string }) {
 
   if (id) {
     const r = all.find((x) => String(x.id) === id);
-    if (!r) return <Blank action={<Btn href="#/tasks/notice">{t('看全部记录')}</Btn>}>{t('没有这条记录。')}</Blank>;
+    if (!r) return <Empty action={<Button href="#/tasks/notice">{t('看全部记录')}</Button>}>{t('没有这条记录。')}</Empty>;
     return <div><PaneHead title={r.title ?? t('群通知')} sub={`${r.chat_name ?? r.target}${r.at_all ? ` · ${t('@所有人')}` : ''}`} back={back}
-      actions={r.can_resend || (r.can_resend_edit && r.edit_id != null) ? <>{r.can_resend && <Btn disabled={busy} onClick={() => run(() => rpc('outbox_resend', { id: r.id }))}>{t('重发')}</Btn>}
-        {r.can_resend_edit && r.edit_id != null && <Btn disabled={busy} onClick={() => run(() => rpc('outbox_resend', { id: r.edit_id! }))}>{t('重新修改')}</Btn>}</> : undefined} />
+      actions={r.can_resend || (r.can_resend_edit && r.edit_id != null) ? <>{r.can_resend && <Button disabled={busy} onClick={() => run(() => rpc('outbox_resend', { id: r.id }))}>{t('重发')}</Button>}
+        {r.can_resend_edit && r.edit_id != null && <Button disabled={busy} onClick={() => run(() => rpc('outbox_resend', { id: r.edit_id! }))}>{t('重新修改')}</Button>}</> : undefined} />
       <Facts rows={[[t('内容'), r.preview], [t('状态'), `${ST[r.status] ?? r.status}${(r.attempts ?? 0) > 1 ? ` · ${t('已试 {n} 次', { n: r.attempts })}` : ''}`], [t('没发出的原因'), r.last_error], [t('排队时间'), when(r.created_at)], [t('发出时间'), r.sent_at && when(r.sent_at)],
         [t('来源'), from(r)], [t('申请人'), r.manual && r.user_name], [t('审批人'), r.manual && (r.direct ? t('直接发，不经审批') : r.decided_by_name)],
         [t('修改'), r.edit_state && `${EDIT[r.edit_state] ?? r.edit_state} · ${when(r.edited_at)}`], [t('没改成的原因'), r.edit_error]]} /></div>;
@@ -51,10 +46,10 @@ export function NoticePane({ id }: { me: Me; id?: string }) {
   return <div>
     <PaneHead title={t('群通知记录')} />
     {data.back.length > 0 && <><SectionHead note={t('{0} 条', { 0: data.back.length })}>{t('我发出的没送达的通知')}</SectionHead>
-      <Group className="mb-6">{data.back.map((r) => <ActRow key={r.id} title={`${r.recipient} · ${r.text}`} sub={`${r.kind === 'failed' ? t('发送失败') : t('对方收不到飞书消息')}${r.reason ? ` · ${r.reason}` : ''} · ${when(r.created_at)}`}>
-        {r.can_resend && r.outbox_id != null && <Mini disabled={busy} onClick={() => run(() => rpc('outbox_resend', { id: r.outbox_id }))}>{t('重发')}</Mini>}<Mini disabled={busy} onClick={() => run(() => rpc('notice_return_ack', { id: r.id }))}>{t('知道了')}</Mini></ActRow>)}</Group></>}
+      <Group className="mb-6">{data.back.map((r) => <ListRow key={r.id} title={`${r.recipient} · ${r.text}`} sub={`${r.kind === 'failed' ? t('发送失败') : t('对方收不到飞书消息')}${r.reason ? ` · ${r.reason}` : ''} · ${when(r.created_at)}`}>
+        {r.can_resend && r.outbox_id != null && <Button size="sm" disabled={busy} onClick={() => run(() => rpc('outbox_resend', { id: r.outbox_id }))}>{t('重发')}</Button>}<Button size="sm" disabled={busy} onClick={() => run(() => rpc('notice_return_ack', { id: r.id }))}>{t('知道了')}</Button></ListRow>)}</Group></>}
     <Segmented<Only> className="mb-3 max-md:w-full" value={only} onChange={(k) => { setOnly(k); setPage(0); }} label={t('只看')} options={[['', t('全部')], ['manual', t('人写的')], ['system', t('系统自动')], ['failed', failed ? t('没发出 {0}', { 0: failed }) : t('没发出')]]} />
-    {rows.length === 0 ? <Blank action={all.length === 0 ? <Btn href="#/promotion">{t('去发通知')}</Btn> : <Btn onClick={() => setOnly('')}>{t('看全部')}</Btn>}>{all.length === 0 ? t('还没有记录。只有审批人和中心负责人能看。') : t('没有符合条件的记录。')}</Blank>
+    {rows.length === 0 ? <Empty action={all.length === 0 ? <Button href="#/promotion">{t('去发通知')}</Button> : <Button onClick={() => setOnly('')}>{t('看全部')}</Button>}>{all.length === 0 ? t('还没有记录。只有审批人和中心负责人能看。') : t('没有符合条件的记录。')}</Empty>
       : <DataTable label={t('群通知记录')} rows={rows} id={(r) => String(r.id)} href={(r) => `#/tasks/notice/${r.id}`} initial={['at', 'desc']} cols={[
         { key: 'title', label: t('标题'), main: true, cell: (r) => r.title ?? r.preview?.slice(0, 40) ?? '—', sort: (r) => r.title },
         { key: 'to', label: t('群'), cell: (r) => r.chat_name ?? r.target, sort: (r) => r.chat_name ?? r.target },
@@ -62,6 +57,6 @@ export function NoticePane({ id }: { me: Me; id?: string }) {
         { key: 'st', label: t('状态'), cell: (r) => <span className="text-foreground">{bad(r) && r.status !== 'failed' ? EDIT.failed : ST[r.status] ?? r.status}</span>, sort: (r) => r.status },
         { key: 'at', label: t('时间'), right: true, cell: (r) => when(r.sent_at ?? r.created_at), sort: (r) => r.sent_at ?? r.created_at },
       ]} phone={(r) => ({ title: r.title ?? r.preview?.slice(0, 40) ?? '—', sub: `${r.chat_name ?? r.target} · ${when(r.sent_at ?? r.created_at)}`, value: ST[r.status] ?? r.status })} />}
-    {pages > 1 && <div className="mt-3 flex items-center gap-3"><Btn disabled={cur <= 0} onClick={() => setPage(cur - 1)}>{t('上一页')}</Btn><span className="text-sub text-muted-foreground tabular-nums">{cur + 1} / {pages}</span><Btn disabled={cur >= pages - 1} onClick={() => setPage(cur + 1)}>{t('下一页')}</Btn></div>}
+    {pages > 1 && <div className="mt-3 flex items-center gap-3"><Button disabled={cur <= 0} onClick={() => setPage(cur - 1)}>{t('上一页')}</Button><span className="text-sub text-muted-foreground tabular-nums">{cur + 1} / {pages}</span><Button disabled={cur >= pages - 1} onClick={() => setPage(cur + 1)}>{t('下一页')}</Button></div>}
   </div>;
 }

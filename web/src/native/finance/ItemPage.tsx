@@ -9,12 +9,11 @@ import { ITEMS, itemHref, itemTabs, type Item } from '../../nav';
 import { t } from '../../i18n';
 import { go } from '../../bridge';
 import { useRoute } from '@/app/Shell';
-import { PageSkeleton } from '../kit';
-import { Blank, Btn } from '../split';
-import { FinTabs } from './kit';
-import { SectionTab } from './TopActs';
+import { Sections } from './Sections';
 import { UUID, finBody } from './tabs';
 import { warmFinance } from './warm';
+import { Button, Empty, PageSkeleton } from '../kit';
+import { FinTabs } from './kit';
 
 // 不看栏的权限也能打开的一项
 const isObj = (item: Item, tab: string, arg: string) => UUID.test(arg) && ['requests/', 'requests/petty', 'resource/stock', 'funds/cards'].includes(`${item}/${tab}`);
@@ -37,12 +36,12 @@ export function FinItemPage({ me, item, tab: tab0, arg: arg0 }: { me: Me; inTopi
   // 代码和数据同时取，不等代码到了才取数（与页面同一份缓存，不会取两遍）
   useEffect(() => { if (tab != null) warmFinance(itemHref(item, tab, arg).slice(1)); }, [item, tab, arg]);
   if (inTopic == null) return <PageSkeleton rows={3} />;
-  if (tab == null) return <Blank action={<Btn href="#/">{t('回首页')}</Btn>}>{t('没有可看的栏。')}</Blank>;
+  if (tab == null) return <Empty action={<Button href="#/">{t('回首页')}</Button>}>{t('没有可看的栏。')}</Empty>;
   const body = finBody(item, tab, arg, query, me);
   return (
     <FinTabs tabs={tabs.map(([k, l]) => [k || '_', l])} value={tab || '_'} onChange={(k) => go(itemHref(item, k === '_' ? '' : k), true)} label={t('{0}的栏', { 0: ITEMS[item] })}>
       <div role="tabpanel" key={tab}>
-        {body?.legacy ? <SectionTab name={tabs.find(([k]) => k === tab)?.[1] ?? ITEMS[item]}>{body.el}</SectionTab> : body?.el}
+        {body?.panes ? <Sections name={tabs.find(([k]) => k === tab)?.[1] ?? ITEMS[item]}>{body.el}</Sections> : body?.el}
       </div>
     </FinTabs>
   );

@@ -1,4 +1,4 @@
-// 人员一组（12-23；web/src/nav.ts、merged.tsx、main.tsx、native/registry.tsx、使用指南与人事岗手册）。只用虚构数据。核对：
+// 人员一组（12-23；web/src/nav.ts、main.tsx、native/registry.tsx、使用指南与人事岗手册）。只用虚构数据。核对：
 // 一、只有名单、招聘两项，按权限看得到；普通成员没有这一组，本人的在「我的档案」；
 // 二、地址：名单、一个人、招聘、一个申请人都有地址；旧地址（#/hr/*、#/hire、#/onboard、#/assess、#/exit、#/arrange、#/profile、带 case 的通知链接）都换得到；
 // 三、招聘、人员的配置在「设置」的两栏，按原权限；
@@ -39,7 +39,8 @@ function load(file, src) {
   if (!src) cache.set(file, module);
   const req = (m) => {
     if (m === 'react') return React;
-    if (!m.startsWith('.')) return wreq(m);
+    if (m.startsWith('@/')) m = path.resolve('web/src', m.slice(2));
+    if (!/^[./]/.test(m)) return wreq(m);
     const base = path.resolve(path.dirname(file), m);
     const hit = [base, `${base}.ts`, `${base}.tsx`].find((p) => existsSync(p) && !p.endsWith('/'));
     if (!hit || /\.css$/.test(hit)) return {};
@@ -86,21 +87,21 @@ ok(/navTo\(`#\$\{moved\}`, true\)/.test(main), '旧地址用 location.replace �
 // ---------- 三、设置的两栏 ----------
 const admin = (me) => nav.itemTabs('admin', me, false).map(([, l]) => l).filter((l) => ['招聘', '人员'].includes(l));
 eq([admin(HR), admin(CAND), admin(FIN), admin(MEMBER)], [['招聘', '人员'], ['招聘', '人员'], [], []], '按原权限可见');
-const merged = readFileSync('web/src/merged.tsx', 'utf8');
-ok(merged.includes("case 'admin/recruit':") && merged.includes("case 'admin/people':"), '两栏各有内容');
+const settings = readFileSync('web/src/native/admin/SettingsPage.tsx', 'utf8');
+ok(settings.includes("case 'recruit': return <RecruitSettings") && settings.includes("case 'people': return <PeopleSettings"), '两栏各有内容');
 
 // ---------- 四、旧页删掉，链接不再指向旧地址 ----------
 for (const f of ['pages/People.tsx', 'pages/Recruit.tsx', 'pages/hr/Summary.tsx', 'pages/hr/Exit.tsx', 'pages/hr/Personnel.tsx', 'pages/hr/Profile.tsx', 'pages/hr/Talent.tsx', 'native/arrange/ArrangePage.tsx']) ok(!existsSync(path.join(SRC, f)), `${f} 已删`);
 const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(`${d}/${e.name}`) : /\.tsx?$/.test(e.name) ? [`${d}/${e.name}`] : []);
 const OLD = /["'`]#\/(hr\/(?:talent|recruit|calendar|onboarding|people|exit|summary)|hire|onboard|assess|exit|arrange|profile)\b/;
 for (const f of [...walk('web/src'), 'worker/src/index.ts']) ok(!OLD.test(readFileSync(f, 'utf8').split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n')), `${f} 还有指向旧地址的链接`);
-const tasks = readFileSync('web/src/pages/Tasks.tsx', 'utf8');
+const tasks = readFileSync('web/src/native/tasks/TasksPage.tsx', 'utf8');
 ok(tasks.includes('#/hr/') && tasks.includes('办理此事项'), '以前的任务里写的旧链接照旧认，跳到新页');
 const guide = readFileSync('web/src/guide.tsx', 'utf8');
 for (const to of ['/people', '/recruit', '/people/me', '/admin/recruit']) ok(guide.includes(`['${to}'`), `使用指南的入口 ${to}`);
-ok(!/\['\/(hr\/|hire|onboard|assess|exit|arrange|profile)/.test(guide) && !/人事 ›|人事汇总/.test(guide), '使用指南不再写旧入口');
+ok(!/\['\/(hr\/|hire|onboard|assess|exit|arrange|profile)/.test(guide) && !/(人事|人员) › (档案|招录|入职|考核|离职|汇总|加入)|人事汇总/.test(guide), '使用指南不再写旧入口');
 const manual = readFileSync('docs/manual/hr.md', 'utf8');
-ok(manual.includes('人员 › 名单') && manual.includes('人员 › 招聘') && !/人事 › |人员 › (档案|招录|入职|考核|离职|汇总|加入)/.test(manual), '人事岗手册按两项写');
+ok(manual.includes('人事 › 名单') && manual.includes('人事 › 招聘') && !/(人事|人员) › (档案|招录|入职|考核|离职|汇总|加入)/.test(manual), '人事岗手册按两项写');
 
 // ---------- 五、数据库里的角色，英文词典 ----------
 const db = new PGlite();

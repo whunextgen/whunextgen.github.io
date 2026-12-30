@@ -1,6 +1,9 @@
 import { useMemo, useState } from 'react';
 import { ApiError, rpc, subjectsOf, useViews, type Card, type CardPick, type ExpenseType, type LinePick, type Req, type Subject } from '../api';
-import { Badge, Empty, Loading, day, money, num, today } from '../ui';
+import { day, money, num, today } from '../base';
+import { Button, Empty, Input, Labeled, Loading, Note, SectionHead, Segmented, SelectBox, Status, TableBox, Textarea } from '../native/kit';
+import { FilePick } from '../native/filePick';
+import { Checkbox } from '../components/ui/checkbox';
 import { t, tn } from '../i18n';
 
 // 从学校系统导入：财务岗在学校财务系统里导出，在这里上传、粘贴，或者对着学校系统逐项填写；系统只列出和现有数据的差异，财务岗勾选确认后才写入。
@@ -135,88 +138,89 @@ export function SchoolImport({ finance }: { finance: boolean }) {
     setBusy(false); reload();
   };
 
+  const ways = <Segmented className="my-3" label={KIND_TEXT[kind][0]} value={mode} onChange={setMode} options={[['file', t('上传或粘贴')], ['form', t('逐项填写')]]} />;
+
   return (
-    <section className="card">
-      <h3>{t('从学校系统导入')}</h3>
-      <p className="hint">{t('财务岗在学校财务系统中导出后，在此上传、粘贴，或对照学校系统逐项填写。系统先列出与现有数据的差异，勾选确认后写入；中台不直接连接学校系统，不保存学校系统的密码，文件仅在浏览器中读取。')}</p>
-      <div className="tabs" style={{ marginBottom: 12 }}>{(Object.keys(KIND_TEXT) as Kind[]).map((k) => <button key={k} className="sm" aria-pressed={k === kind} onClick={() => reset(k)}>{KIND_TEXT[k][0]}</button>)}</div>
-      <p className="sub2">{KIND_TEXT[kind][1]}</p>
-      {msg && <div className={`msg ${msg[0]}`} role={msg[0] === 'bad' ? 'alert' : 'status'}>{msg[1]}</div>}
+    <section>
+      <SectionHead>{t('从学校系统导入')}</SectionHead>
+      <p className="mb-3 px-1 text-sub text-muted-foreground">{t('财务岗在学校财务系统中导出后，在此上传、粘贴，或对照学校系统逐项填写。系统先列出与现有数据的差异，勾选确认后写入；中台不直接连接学校系统，不保存学校系统的密码，文件仅在浏览器中读取。')}</p>
+      <Segmented label={t('从学校系统导入')} value={kind} onChange={reset} options={(Object.keys(KIND_TEXT) as Kind[]).map((k): [Kind, string] => [k, KIND_TEXT[k][0]])} />
+      <p className="my-2 px-1 text-small text-muted-foreground">{KIND_TEXT[kind][1]}</p>
+      {msg && <Note className="my-3" tone={msg[0] === 'bad' ? 'bad' : undefined}>{msg[1]}</Note>}
       {!finance ? <Empty>{t('导入由财务岗操作。')}</Empty> : !table && mode === 'form' ? (
         <>
-          <div className="tabs" style={{ margin: '12px 0' }}><button className="sm ghost" aria-pressed={false} onClick={() => setMode('file')}>{t('上传或粘贴')}</button><button className="sm ghost" aria-pressed>{t('逐项填写')}</button></div>
+          {ways}
           {kind === 'balance' ? (data.cards.length === 0 ? <Empty>{t('暂无经费卡。')}</Empty> : (
-            <div className="scroll"><table className="tight">
-              <thead><tr><th>{t('经费卡')}</th><th className="r">{t('中台记录的学校余额')}</th><th>{t('余额')}</th><th>{t('冻结（选填）')}</th><th>{t('可用（留空按余额减冻结）')}</th></tr></thead>
-              <tbody>{data.cards.map((c) => <tr key={c.card_id}><td>{c.name}<span className="sub2">{c.card_no}</span></td><td className="r">{c.school_balance != null ? money(c.school_balance) : '—'}</td>
-                {['balance', 'frozen', 'available'].map((k) => <td key={k}><input inputMode="decimal" aria-label={`${c.name} ${k === 'balance' ? t('余额') : k === 'frozen' ? t('冻结') : t('可用')}`} style={{ width: 130 }} value={form[c.card_id]?.[k] ?? ''} onChange={(e) => put(c.card_id, k, e.target.value)} /></td>)}</tr>)}</tbody>
-            </table></div>)) : (data.reqs.filter((r) => r.status === 'at_school').length === 0 ? <Empty>{t('暂无学校审核中的单据。')}</Empty> : (
-            <div className="scroll"><table className="tight">
-              <thead><tr><th>{t('单据')}</th><th>{t('经费卡')}</th><th className="r">{t('申请金额')}</th><th>{t('入账金额（留空按申请金额）')}</th><th>{t('入账日期')}</th><th>{t('凭证号')}</th></tr></thead>
-              <tbody>{data.reqs.filter((r) => r.status === 'at_school').map((r) => <tr key={r.id}><td className="wrap">{r.title}<span className="sub2">{r.code}</span></td><td>{cardName.get(r.card_id ?? '') ?? '—'}</td><td className="r">{money(r.amount)}</td>
-                <td><input inputMode="decimal" aria-label={t('{title} 入账金额', { title: r.title })} style={{ width: 120 }} placeholder={String(r.amount)} value={form[r.id]?.amount ?? ''} onChange={(e) => put(r.id, 'amount', e.target.value)} /></td>
-                <td><input type="date" aria-label={t('{title} 入账日期', { title: r.title })} value={form[r.id]?.date ?? ''} onChange={(e) => put(r.id, 'date', e.target.value)} /></td>
-                <td><input aria-label={t('{title} 凭证号', { title: r.title })} style={{ width: 130 }} value={form[r.id]?.voucher ?? ''} onChange={(e) => put(r.id, 'voucher', e.target.value)} /></td></tr>)}</tbody>
-            </table></div>))}
-          <p className="sub2">{kind === 'balance' ? t('仅填写需更新的经费卡，未填余额的不作变更。') : t('仅填写已入账的单据，未填入账日期的不作变更。')}{t('填写后先查看差异，确认后写入。')}</p>
-          <div className="actions" style={{ justifyContent: 'flex-start', marginTop: 0 }}><button className="sm" onClick={loadForm}>{t('查看差异')}</button></div>
+            <TableBox tight>
+              <thead><tr><th>{t('经费卡')}</th><th className="r">{t('中台记录的学校余额')}</th><th className="r">{t('余额')}</th><th className="r">{t('冻结（选填）')}</th><th className="r">{t('可用（留空按余额减冻结）')}</th></tr></thead>
+              <tbody>{data.cards.map((c) => <tr key={c.card_id}><td>{c.name}<span className="ml-2 text-small text-muted-foreground">{c.card_no}</span></td><td className="r">{c.school_balance != null ? money(c.school_balance) : '—'}</td>
+                {['balance', 'frozen', 'available'].map((k) => <td key={k} className="r"><Input inputMode="decimal" aria-label={`${c.name} ${k === 'balance' ? t('余额') : k === 'frozen' ? t('冻结') : t('可用')}`} className="ml-auto w-32 text-right tabular-nums" value={form[c.card_id]?.[k] ?? ''} onChange={(e) => put(c.card_id, k, e.target.value)} /></td>)}</tr>)}</tbody>
+            </TableBox>)) : (data.reqs.filter((r) => r.status === 'at_school').length === 0 ? <Empty>{t('暂无学校审核中的单据。')}</Empty> : (
+            <TableBox tight>
+              <thead><tr><th>{t('单据')}</th><th>{t('经费卡')}</th><th className="r">{t('申请金额')}</th><th className="r">{t('入账金额（留空按申请金额）')}</th><th>{t('入账日期')}</th><th>{t('凭证号')}</th></tr></thead>
+              <tbody>{data.reqs.filter((r) => r.status === 'at_school').map((r) => <tr key={r.id}><td className="wrap">{r.title}<span className="ml-2 text-small text-muted-foreground">{r.code}</span></td><td>{cardName.get(r.card_id ?? '') ?? '—'}</td><td className="r">{money(r.amount)}</td>
+                <td className="r"><Input inputMode="decimal" aria-label={t('{title} 入账金额', { title: r.title })} className="ml-auto w-32 text-right tabular-nums" placeholder={String(r.amount)} value={form[r.id]?.amount ?? ''} onChange={(e) => put(r.id, 'amount', e.target.value)} /></td>
+                <td><Input type="date" aria-label={t('{title} 入账日期', { title: r.title })} value={form[r.id]?.date ?? ''} onChange={(e) => put(r.id, 'date', e.target.value)} /></td>
+                <td><Input aria-label={t('{title} 凭证号', { title: r.title })} className="w-32" value={form[r.id]?.voucher ?? ''} onChange={(e) => put(r.id, 'voucher', e.target.value)} /></td></tr>)}</tbody>
+            </TableBox>))}
+          <p className="my-2 px-1 text-small text-muted-foreground">{kind === 'balance' ? t('仅填写需更新的经费卡，未填余额的不作变更。') : t('仅填写已入账的单据，未填入账日期的不作变更。')}{t('填写后先查看差异，确认后写入。')}</p>
+          <div className="my-3 flex flex-wrap items-center gap-2"><Button size="sm" onClick={loadForm}>{t('查看差异')}</Button></div>
         </>
       ) : !table ? (
         <>
-          <div className="tabs" style={{ margin: '12px 0' }}><button className="sm ghost" aria-pressed>{t('上传或粘贴')}</button><button className="sm ghost" aria-pressed={false} onClick={() => setMode('form')}>{t('逐项填写')}</button></div>
-          <label className="field"><span>{t('上传导出的文件（CSV 或制表符分隔的文本；Excel 文件请先另存为 CSV）')}</span>
-            <input type="file" accept=".csv,.tsv,.txt,text/csv,text/plain" onChange={(e) => { const f = e.target.files?.[0]; if (f) f.arrayBuffer().then((b) => load(decode(b))); e.target.value = ''; }} /></label>
-          <label className="field"><span>{t('或在 Excel 中选中表头和数据，复制后粘贴至此处')}</span>
-            <textarea rows={4} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder={COLS[kind].map((c) => c.label).join('\t')} /></label>
-          <div className="actions" style={{ justifyContent: 'flex-start', marginTop: 0 }}><button className="sm" disabled={!paste.trim()} onClick={() => load(paste)}>{t('读取')}</button></div>
+          {ways}
+          <Labeled id="imp-1" label={t('上传导出的文件（CSV 或制表符分隔的文本；Excel 文件请先另存为 CSV）')}>
+              <FilePick id="imp-1" label={t('选择文件')} accept=".csv,.tsv,.txt,text/csv,text/plain" onPick={(f) => f.arrayBuffer().then((b) => load(decode(b)))} /></Labeled>
+          <Labeled className="mt-4" id="imp-2" label={t('或在 Excel 中选中表头和数据，复制后粘贴至此处')}>
+              <Textarea id="imp-2" rows={4} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder={COLS[kind].map((c) => c.label).join('\t')} /></Labeled>
+          <div className="my-3 flex flex-wrap items-center gap-2"><Button size="sm" disabled={!paste.trim()} onClick={() => load(paste)}>{t('读取')}</Button></div>
         </>
       ) : (
         <>
-          {!manual && <><h4>{t('列对应')}</h4>
-          <p className="sub2">{tn('读取到 {0} 行，表头在第 {1} 行。系统已按列名推定对应关系，有误的可在此调整。', { 0: table.length - head - 1, 1: head + 1 })}</p></>}
-          <div className="row" style={manual ? { display: 'none' } : undefined}>{COLS[kind].map((c) => (
-            <label className="field" key={c.key}><span>{c.label}{c.required ? '' : t('（选填）')}</span>
-              <select value={cols[c.key] ?? -1} onChange={(e) => { setCols({ ...cols, [c.key]: Number(e.target.value) }); setOff({}); }}>
-                <option value={-1}>{t('无此列')}</option>{table[head].map((h, i) => <option key={i} value={i}>{h || t('第 {0} 列', { 0: i + 1 })}</option>)}</select></label>))}</div>
-          {missing.length > 0 ? <div className="msg bad" role="alert">{tn('尚未指定：{0}。', { 0: missing.map((c) => c.label).join(t('、')) })}</div> : kind === 'balance' ? (
+          {!manual && <><h4 className="mt-6 mb-2 px-1 text-body font-semibold">{t('列对应')}</h4>
+          <p className="my-2 px-1 text-small text-muted-foreground">{tn('读取到 {0} 行，表头在第 {1} 行。系统已按列名推定对应关系，有误的可在此调整。', { 0: table.length - head - 1, 1: head + 1 })}</p></>}
+          <div className={manual ? 'hidden' : 'my-4 grid gap-4 sm:grid-cols-2'}>{COLS[kind].map((c) => (
+            <Labeled key={c.key} id={`imp-${c.key}`} label={<>{c.label}{c.required ? '' : t('（选填）')}</>}>
+              <SelectBox id={`imp-${c.key}`} value={String(cols[c.key] ?? -1)} onChange={(x) => { setCols({ ...cols, [c.key]: Number(x) }); setOff({}); }} options={[['-1', t('无此列')], ...table[head].map((h, i): [string, string] => [String(i), h || t('第 {0} 列', { 0: i + 1 })])]} /></Labeled>))}</div>
+          {missing.length > 0 ? <Note tone="bad" className="my-3">{tn('尚未指定：{0}。', { 0: missing.map((c) => c.label).join(t('、')) })}</Note> : kind === 'balance' ? (
             <>
-              <h4>{t('与现有数据的差异')}</h4>
+              <h4 className="mt-6 mb-2 px-1 text-body font-semibold">{t('与现有数据的差异')}</h4>
               {(diff ?? []).filter((d) => d.ok).length === 0 ? <Empty>{t('暂无需要更新的经费卡：导入数据与中台记录的学校余额一致。')}</Empty> : (
-                <div className="scroll"><table>
-                  <thead><tr><th /><th>{t('经费卡')}</th><th className="r">{t('学校余额')}<span className="sub2">{t('当前 → 导入')}</span></th><th className="r">{t('冻结')}</th><th className="r">{t('学校可用')}</th><th className="r">{t('本系统可用')}</th><th className="r">{t('相差')}</th></tr></thead>
+                <TableBox>
+                  <thead><tr><th /><th>{t('经费卡')}</th><th className="r">{t('学校余额')}<span className="ml-2 text-small text-muted-foreground">{t('当前 → 导入')}</span></th><th className="r">{t('冻结')}</th><th className="r">{t('学校可用')}</th><th className="r">{t('本系统可用')}</th><th className="r">{t('相差')}</th></tr></thead>
                   <tbody>{(diff as { i: number; ok: boolean; card: Card; balance: number; frozen: number; available: number }[]).filter((d) => d.ok).map((d) => { const gap = num(d.card.avail) - d.available; return (
-                    <tr key={d.i}><td><input type="checkbox" aria-label={t('更新 {name}', { name: d.card.name })} checked={!off[d.i]} onChange={(e) => setOff({ ...off, [d.i]: !e.target.checked })} /></td>
-                      <td>{d.card.name}<span className="sub2">{d.card.card_no}{d.card.school_synced_at ? t(' · 上次回写 {0}', { 0: day(d.card.school_synced_at) }) : t(' · 尚未回写')}</span></td>
-                      <td className="r">{d.card.school_balance != null ? money(d.card.school_balance) : '—'} → <span className="chg">{money(d.balance)}</span></td>
+                    <tr key={d.i}><td><Checkbox aria-label={t('更新 {name}', { name: d.card.name })} checked={!off[d.i]} onCheckedChange={(c) => setOff({ ...off, [d.i]: c !== true })} /></td>
+                      <td>{d.card.name}<span className="ml-2 text-small text-muted-foreground">{d.card.card_no}{d.card.school_synced_at ? t(' · 上次回写 {0}', { 0: day(d.card.school_synced_at) }) : t(' · 尚未回写')}</span></td>
+                      <td className="r">{d.card.school_balance != null ? money(d.card.school_balance) : '—'} → <b className="text-brand">{money(d.balance)}</b></td>
                       <td className="r">{money(d.frozen)}</td><td className="r">{money(d.available)}</td><td className="r">{money(d.card.avail)}</td>
-                      <td className="r">{Math.abs(gap) < 0.005 ? <Badge tone="ok">{t('一致')}</Badge> : <span className="neg">{money(gap)}</span>}</td></tr>); })}</tbody>
-                </table></div>)}
+                      <td className="r">{Math.abs(gap) < 0.005 ? <Status tone="done">{t('一致')}</Status> : <span className="text-bad">{money(gap)}</span>}</td></tr>); })}</tbody>
+                </TableBox>)}
             </>
           ) : (
             <>
-              <h4>{t('已匹配的单据')}</h4>
+              <h4 className="mt-6 mb-2 px-1 text-body font-semibold">{t('已匹配的单据')}</h4>
               {(diff ?? []).filter((d) => d.ok).length === 0 ? <Empty>{t('暂无匹配到的学校审核中单据。')}</Empty> : (
-                <div className="scroll"><table>
+                <TableBox>
                   <thead><tr><th /><th>{t('单据')}</th><th>{t('经费卡')}</th><th className="r">{t('申请金额')}</th><th className="r">{t('入账金额')}</th><th>{t('入账日期')}</th><th>{t('凭证号')}</th></tr></thead>
                   <tbody>{(diff as { i: number; ok: boolean; req: Req; amount: number; on: string; voucher: string }[]).filter((d) => d.ok).map((d) => (
-                    <tr key={d.i}><td><input type="checkbox" aria-label={t('入账：{title}', { title: d.req.title })} checked={!off[d.i]} onChange={(e) => setOff({ ...off, [d.i]: !e.target.checked })} /></td>
-                      <td className="wrap">{d.req.title}<span className="sub2">{d.req.code}</span></td><td>{cardName.get(d.req.card_id ?? '') ?? '—'}</td>
-                      <td className="r">{money(d.req.amount)}</td><td className="r chg">{money(d.amount)}</td><td>{d.on}</td><td>{d.voucher || '—'}</td></tr>))}</tbody>
-                </table></div>)}
+                    <tr key={d.i}><td><Checkbox aria-label={t('入账：{title}', { title: d.req.title })} checked={!off[d.i]} onCheckedChange={(c) => setOff({ ...off, [d.i]: c !== true })} /></td>
+                      <td className="wrap">{d.req.title}<span className="ml-2 text-small text-muted-foreground">{d.req.code}</span></td><td>{cardName.get(d.req.card_id ?? '') ?? '—'}</td>
+                      <td className="r">{money(d.req.amount)}</td><td className="r text-brand font-semibold">{money(d.amount)}</td><td>{d.on}</td><td>{d.voucher || '—'}</td></tr>))}</tbody>
+                </TableBox>)}
             </>
           )}
           {missing.length === 0 && skipped.length > 0 && (
             <>
-              <h4>{tn('未处理的 {length} 行', { length: skipped.length })}</h4>
-              <div className="scroll"><table className="tight">
+              <h4 className="mt-6 mb-2 px-1 text-body font-semibold">{tn('未处理的 {length} 行', { length: skipped.length })}</h4>
+              <TableBox tight>
                 <thead><tr><th>{manual ? t('行号') : t('文件行号')}</th><th>{t('内容')}</th><th>{t('原因')}</th></tr></thead>
                 <tbody>{skipped.slice(0, 50).map((d) => <tr key={d.i}><td>{manual ? d.i + 1 : head + 2 + d.i}</td><td className="wrap">{table[head + 1 + d.i].filter(Boolean).slice(0, 6).join(' · ')}</td><td>{d.why}</td></tr>)}</tbody>
-              </table></div>
-              {skipped.length > 50 && <p className="sub2">{t('仅列出前 50 行。')}</p>}
+              </TableBox>
+              {skipped.length > 50 && <p className="my-2 px-1 text-small text-muted-foreground">{t('仅列出前 50 行。')}</p>}
             </>
           )}
-          <div className="actions"><button className="ghost" onClick={() => reset(kind)}>{manual ? t('返回修改') : t('取消')}</button>
-            <button disabled={busy || picked.length === 0 || missing.length > 0} onClick={confirm}>{busy ? t('写入中…') : kind === 'balance' ? t('确认更新 {length} 张经费卡', { length: picked.length }) : t('确认入账 {length} 笔', { length: picked.length })}</button></div>
+          <div className="mt-4 flex flex-wrap justify-end gap-2"><Button onClick={() => reset(kind)}>{manual ? t('返回修改') : t('取消')}</Button>
+            <Button kind="primary" disabled={busy || picked.length === 0 || missing.length > 0} onClick={confirm}>{busy ? t('写入中…') : kind === 'balance' ? t('确认更新 {length} 张经费卡', { length: picked.length }) : t('确认入账 {length} 笔', { length: picked.length })}</Button></div>
         </>
       )}
     </section>
@@ -300,63 +304,67 @@ export function Backfill() {
     setBusy(false);
   };
   return (
-    <section className="card">
-      <h3>{t('补登支出')} <span className="h3sub">{t('学校已入账、未经中台申请的支出')}</span></h3>
-      <p className="hint">{t('中台启用前的支出、学校直接扣划的款项，在此批量读入或逐笔填写，先加入下方清单，核对后一次写入。写入后直接计为已入账，计入决算数，不经申请和批准；仅财务岗可补登，每笔均留存记录。正常支出仍按支出申请办理。')}</p>
-      {msg && <div className={`msg ${msg[0]}`} role={msg[0] === 'bad' ? 'alert' : 'status'}>{msg[1]}</div>}
-      <h4>{t('批量读入')}</h4>
-      <p className="sub2">{t('在 Excel 中选中表头和数据，复制后粘贴至此处，或上传 CSV 文件。表头须包含：经费卡号、学校科目、事项、入账金额、入账日期；支出类型、凭证号选填。读入的行先进入下方待写入清单，确认后才写入。')}</p>
-      <div className="row">
-        <label className="field"><span>{t('默认支出类型（表中未注明或未识别类型的行按此处理）')}</span><select value={defType} onChange={(e) => setDefType(e.target.value)}>
-          <option value="">{t('不设默认')}</option>{data.types.map((tv) => <option key={tv.id} value={tv.id}>{tv.name}</option>)}</select></label>
-        <label className="field"><span>{t('上传 CSV 文件（Excel 文件请先另存为 CSV）')}</span>
-          <input type="file" accept=".csv,.tsv,.txt,text/csv,text/plain" onChange={(e) => { const f = e.target.files?.[0]; if (f) f.arrayBuffer().then((b) => readTable(decode(b))); e.target.value = ''; }} /></label>
+    <section>
+      <SectionHead note={t('学校已入账、未经中台申请的支出')}>{t('补登支出')}</SectionHead>
+      <p className="mb-3 px-1 text-sub text-muted-foreground">{t('中台启用前的支出、学校直接扣划的款项，在此批量读入或逐笔填写，先加入下方清单，核对后一次写入。写入后直接计为已入账，计入决算数，不经申请和批准；仅财务岗可补登，每笔均留存记录。正常支出仍按支出申请办理。')}</p>
+      {msg && <Note className="my-3" tone={msg[0] === 'bad' ? 'bad' : undefined}>{msg[1]}</Note>}
+      <h4 className="mt-6 mb-2 px-1 text-body font-semibold">{t('批量读入')}</h4>
+      <p className="my-2 px-1 text-small text-muted-foreground">{t('在 Excel 中选中表头和数据，复制后粘贴至此处，或上传 CSV 文件。表头须包含：经费卡号、学校科目、事项、入账金额、入账日期；支出类型、凭证号选填。读入的行先进入下方待写入清单，确认后才写入。')}</p>
+      <div className="my-4 grid gap-4 sm:grid-cols-2">
+        <Labeled id="imp-4" label={t('默认支出类型（表中未注明或未识别类型的行按此处理）')}>
+              <SelectBox id="imp-4" value={defType} onChange={(x) => setDefType(x)} blank={t('不设默认')} options={data.types.map((tv): [string, string] => [tv.id, tv.name])} /></Labeled>
+        <Labeled id="imp-5" label={t('上传 CSV 文件（Excel 文件请先另存为 CSV）')}>
+              <FilePick id="imp-5" label={t('选择文件')} accept=".csv,.tsv,.txt,text/csv,text/plain" onPick={(f) => f.arrayBuffer().then((b) => readTable(decode(b)))} /></Labeled>
       </div>
-      <label className="field"><span>{t('或粘贴表格')}</span>
-        <textarea rows={4} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder={BF_COLS.map((c) => c.label).join('\t')} /></label>
-      <div className="actions" style={{ justifyContent: 'flex-start', marginTop: 0 }}><button type="button" className="sm" disabled={!paste.trim()} onClick={() => readTable(paste)}>{t('读取')}</button></div>
+      <Labeled className="mt-4" id="imp-6" label={t('或粘贴表格')}>
+              <Textarea id="imp-6" rows={4} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder={BF_COLS.map((c) => c.label).join('\t')} /></Labeled>
+      <div className="my-3 flex flex-wrap items-center gap-2"><Button size="sm" disabled={!paste.trim()} onClick={() => readTable(paste)}>{t('读取')}</Button></div>
       {bad.length > 0 && (
         <>
-          <h4>{tn('未读入的 {length} 行', { length: bad.length })}</h4>
-          <div className="scroll"><table className="tight">
+          <h4 className="mt-6 mb-2 px-1 text-body font-semibold">{tn('未读入的 {length} 行', { length: bad.length })}</h4>
+          <TableBox tight>
             <thead><tr><th>{t('行号')}</th><th>{t('内容')}</th><th>{t('原因')}</th></tr></thead>
             <tbody>{bad.slice(0, 50).map((b) => <tr key={b.line}><td>{b.line}</td><td className="wrap">{b.text}</td><td>{b.why}</td></tr>)}</tbody>
-          </table></div>
-          {bad.length > 50 && <p className="sub2">{t('仅列出前 50 行。')}</p>}
+          </TableBox>
+          {bad.length > 50 && <p className="my-2 px-1 text-small text-muted-foreground">{t('仅列出前 50 行。')}</p>}
         </>
       )}
-      <h4>{t('逐笔填写')}</h4>
+      <h4 className="mt-6 mb-2 px-1 text-body font-semibold">{t('逐笔填写')}</h4>
       <form onSubmit={add}>
-        <div className="row">
-          <label className="field"><span>{t('经费卡')}</span><select required value={v.card_id} onChange={(e) => set({ card_id: e.target.value, subject_id: '' })}>
-            <option value="">{t('请选择')}</option>{cards.map((c) => <option key={c.id} value={c.id}>{c.name}{t('（{card_no}）', { card_no: c.card_no })}</option>)}</select></label>
-          <label className="field"><span>{t('学校科目')}</span><select required value={v.subject_id} onChange={(e) => set({ subject_id: e.target.value })} disabled={!card}>
-            <option value="">{card ? t('请选择') : t('请先选择经费卡')}</option>{subjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
-          <label className="field"><span>{t('支出类型')}</span><select required value={v.expense_type_id} onChange={(e) => set({ expense_type_id: e.target.value })}>
-            <option value="">{t('请选择')}</option>{data.types.map((tv) => <option key={tv.id} value={tv.id}>{tv.name}</option>)}</select></label>
-          <label className="field"><span>{t('关联研究单元预算行（选填）')}</span><select value={v.line_id} onChange={(e) => set({ line_id: e.target.value })}>
-            <option value="">{t('不关联')}</option>{data.lines.map((l) => <option key={l.id} value={l.id}>{l.project_code} · {l.category_name} · {l.purpose}</option>)}</select></label>
+        <div className="my-4 grid gap-4 sm:grid-cols-2">
+          <Labeled id="imp-7" label={t('经费卡')}>
+              <SelectBox id="imp-7" required value={v.card_id} onChange={(x) => set({ card_id: x, subject_id: '' })} placeholder={t('请选择')} options={cards.map((c): [string, string] => [c.id, `${c.name}${t('（{card_no}）', { card_no: c.card_no })}`])} /></Labeled>
+          <Labeled id="imp-8" label={t('学校科目')}>
+              <SelectBox id="imp-8" required value={v.subject_id} onChange={(x) => set({ subject_id: x })} disabled={!card} placeholder={card ? t('请选择') : t('请先选择经费卡')} options={subjects.map((s): [string, string] => [s.id, s.name])} /></Labeled>
+          <Labeled id="imp-9" label={t('支出类型')}>
+              <SelectBox id="imp-9" required value={v.expense_type_id} onChange={(x) => set({ expense_type_id: x })} placeholder={t('请选择')} options={data.types.map((tv): [string, string] => [tv.id, tv.name])} /></Labeled>
+          <Labeled id="imp-10" label={t('关联研究单元预算行（选填）')}>
+              <SelectBox id="imp-10" value={v.line_id} onChange={(x) => set({ line_id: x })} blank={t('不关联')} options={data.lines.map((l): [string, string] => [l.id, `${l.project_code} · ${l.category_name} · ${l.purpose}`])} /></Labeled>
         </div>
-        <div className="row">
-          <label className="field"><span>{t('事项')}</span><input required value={v.title} onChange={(e) => set({ title: e.target.value })} /></label>
-          <label className="field"><span>{t('入账金额（元）')}</span><input required inputMode="decimal" value={v.amount} onChange={(e) => set({ amount: e.target.value })} /></label>
-          <label className="field"><span>{t('入账日期')}</span><input required type="date" max={today()} value={v.posted_on} onChange={(e) => set({ posted_on: e.target.value })} /></label>
-          <label className="field"><span>{t('凭证号（选填）')}</span><input value={v.voucher_no} onChange={(e) => set({ voucher_no: e.target.value })} /></label>
+        <div className="my-4 grid gap-4 sm:grid-cols-2">
+          <Labeled id="imp-11" label={t('事项')}>
+              <Input id="imp-11" required value={v.title} onChange={(e) => set({ title: e.target.value })} /></Labeled>
+          <Labeled id="imp-12" label={t('入账金额（元）')}>
+              <Input id="imp-12" required inputMode="decimal" value={v.amount} onChange={(e) => set({ amount: e.target.value })} /></Labeled>
+          <Labeled id="imp-13" label={t('入账日期')}>
+              <Input id="imp-13" required type="date" max={today()} value={v.posted_on} onChange={(e) => set({ posted_on: e.target.value })} /></Labeled>
+          <Labeled id="imp-14" label={t('凭证号（选填）')}>
+              <Input id="imp-14" value={v.voucher_no} onChange={(e) => set({ voucher_no: e.target.value })} /></Labeled>
         </div>
-        <div className="actions" style={{ justifyContent: 'flex-start', marginTop: 0 }}><button type="submit" className="sm ghost">{t('加入清单')}</button></div>
+        <div className="my-3 flex flex-wrap items-center gap-2"><Button type="submit">{t('加入清单')}</Button></div>
       </form>
       {rows.length > 0 && (
         <>
-          <h4>{tn('待写入 {length} 笔，合计', { length: rows.length })} {money(rows.reduce((s, r) => s + (amt(r.amount) ?? 0), 0))}</h4>
-          <div className="scroll"><table className="tight">
+          <h4 className="mt-6 mb-2 px-1 text-body font-semibold">{tn('待写入 {length} 笔，合计', { length: rows.length })} {money(rows.reduce((s, r) => s + (amt(r.amount) ?? 0), 0))}</h4>
+          <TableBox tight>
             <thead><tr><th>{t('入账日期')}</th><th>{t('经费卡')}</th><th>{t('科目')}</th><th>{t('类型')}</th><th>{t('事项')}</th><th className="r">{t('金额')}</th><th>{t('凭证号')}</th><th /></tr></thead>
             <tbody>{rows.map((r, i) => (
               <tr key={i}><td>{r.posted_on}</td><td>{name.card.get(r.card_id ?? '')}</td><td>{name.subject.get(r.subject_id)}</td><td>{name.type.get(r.expense_type_id)}</td><td className="wrap">{r.title}</td>
                 <td className="r">{money(amt(r.amount) ?? 0)}</td><td>{r.voucher_no || '—'}</td>
-                <td><button className="sm ghost danger" onClick={() => setRows(rows.filter((_, j) => j !== i))}>{t('移除')}</button></td></tr>
+                <td><Button kind="danger" size="sm" onClick={() => setRows(rows.filter((_, j) => j !== i))}>{t('移除')}</Button></td></tr>
             ))}</tbody>
-          </table></div>
-          <div className="actions"><button className="ghost" onClick={() => setRows([])}>{t('清空')}</button><button disabled={busy} onClick={save}>{busy ? t('写入中…') : t('确认补登 {length} 笔', { length: rows.length })}</button></div>
+          </TableBox>
+          <div className="mt-4 flex flex-wrap justify-end gap-2"><Button onClick={() => setRows([])}>{t('清空')}</Button><Button kind="primary" disabled={busy} onClick={save}>{busy ? t('写入中…') : t('确认补登 {length} 笔', { length: rows.length })}</Button></div>
         </>
       )}
     </section>

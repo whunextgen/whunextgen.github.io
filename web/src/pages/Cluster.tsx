@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { list, rpc, useViews, type ClusterAccount, type ClusterNode, type ClusterQuota, type ClusterRequest, type ClusterTopic, type ClusterUsage, type Me, type SyncHeartbeat } from '../api';
-import { ActionDialog, Badge, Empty, Loading, Tile, can, day, num, type Field } from '../ui';
-import { t, tn, LOCALE } from '../i18n';
+import { can, day, num } from '../base';
+import { type Act, ActHost, Button, Empty, Fold, Foot, Group, Loading, Note, Stats, Status, toneOf } from '../native/kit';
+import { Pane, PlainTable, When } from '../native/pane';
+import { t, LOCALE } from '../i18n';
 import { unitHref } from '../unitBasics';
 import { topicHref } from '../nav';
 
@@ -13,7 +15,7 @@ const at = (v: string | null | undefined) => (v ? new Date(v).toLocaleString('sv
 const ACC: Record<ClusterAccount['status'], [string, string]> = { pending: [t('待核对'), 'warn'], ok: [t('已核对'), 'ok'], bad: [t('未通过'), 'bad'] };
 const SRC: Record<ClusterAccount['source'], string> = { self: t('本人登记'), auto: t('按邮箱自动对应'), request: t('申请开通'), admin: t('管理员批量绑定') };
 
-interface Act { label: string; title: string; hint?: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
+const Sub = ({ children }: { children: ReactNode }) => <span className="mt-1 block text-small text-muted-foreground">{children}</span>;
 type HourKey = 'granted_hours' | 'used_hours' | 'left_hours' | 'expired_hours';
 
 export function ClusterPage({ me }: { me: Me }) {
@@ -24,6 +26,7 @@ export function ClusterPage({ me }: { me: Me }) {
   });
   const [act, setAct] = useState<Act | null>(null);
   const [copied, setCopied] = useState('');
+  const [past, setPast] = useState(false);   // 已办结的开户申请，点开才列
   if (!data) return <Loading error={error} />;
 
   const quotas = [...data.cq].sort((a, b) => a.project_code.localeCompare(b.project_code));
@@ -64,126 +67,83 @@ export function ClusterPage({ me }: { me: Me }) {
     run: (v) => rpc('grant_compute_hours', { project: q.project_id, hours: v.hours, note: v.note }),
   });
 
+  const closed = data.reqs.filter((r) => r.status !== 'open').sort((a, b) => (b.done_at ?? b.created_at).localeCompare(a.done_at ?? a.created_at));
+  const unit = (id: string, name: string, code: string) => <><a href={unitHref(id)} className="hover:text-brand hover:underline">{name}</a><Sub>{code}</Sub></>;
+
   return (
     <>
-      <div className="top"><h2>{t('集群管理')}</h2></div>
-      <p className="lede">{t('各研究单元用名义币换得的 GPU 卡时、集群上的 QOS、名单内各人的集群用户名，以及集群每天报回的节点和执行回执。额度由研究单元负责人在研究单元页兑换，这里看全局、核对账号、办结开户。')}</p>
-      {!sync && <div className="msg warn" role="status">{t('账号核对和开户办结需要集群同步权限（cluster.sync），当前账号只能查看。额度以集群回执为准；某笔兑换在集群上没有执行时，联系集群管理员。')}</div>}
-
-      <div className="tiles">
-        <Tile k={t('累计换得')} v={hrs(sum('granted_hours'))} f={t('卡时')} />
-        <Tile k={t('已用')} v={hrs(sum('used_hours'))} f={t('集群报回')} />
-        <Tile k={t('剩余')} v={hrs(sum('left_hours'))} f={t('不含已过期')} tone={short.length > 0 ? 'warn' : undefined} />
-        <Tile k={t('已过期')} v={hrs(sum('expired_hours'))} f={t('到期未用完的')} />
-        {sync && <Tile k={t('待核对账号')} v={String(pending.length)} f={pending.length > 0 ? t('核对后才能用本单元的卡时') : t('都已核对')} tone={pending.length > 0 ? 'warn' : undefined} />}
+      <div data-pane-lead="" className="space-y-4">
+        <p className="max-w-prose text-sub text-muted-foreground">{t('各研究单元用名义币换得的 GPU 卡时、集群上的 QOS、名单内各人的集群用户名，以及集群每天报回的节点和执行回执。额度由研究单元负责人在研究单元页兑换，这里看全局、核对账号、办结开户。')}</p>
+        <Stats className={sync ? 'xl:grid-cols-5' : undefined} items={[
+          { label: t('累计换得'), value: hrs(sum('granted_hours')), sub: t('卡时') }, { label: t('已用'), value: hrs(sum('used_hours')), sub: t('集群报回') },
+          { label: t('剩余'), value: hrs(sum('left_hours')), sub: t('不含已过期') }, { label: t('已过期'), value: hrs(sum('expired_hours')), sub: t('到期未用完的') },
+          ...(sync ? [{ label: t('待核对账号'), value: String(pending.length), sub: pending.length > 0 ? t('核对后才能用本单元的卡时') : t('都已核对') }] : [])]} />
       </div>
+      {!sync && <Note>{t('账号核对和开户办结需要集群同步权限（cluster.sync），当前账号只能查看。额度以集群回执为准；某笔兑换在集群上没有执行时，联系集群管理员。')}</Note>}
 
-      <section className="card wide">
-        <h3>{t('研究单元的卡时与 QOS')} <span className="h3sub">{t('{length} 个研究单元', { length: quotas.length })}</span></h3>
-        <p className="hint">{t('每笔兑换买后有效期内可用，先买的先扣。回执是集群按该研究单元的 QOS 设定额度后报回的确认；「已执行」且总额度与累计换得减已过期一致才算对得上。回执「未执行」会提醒资源岗和研究单元负责人。QOS 名在研究单元成立时定下，改编号不变。')}</p>
-        {data.beat.filter((b) => b.name === 'cluster').map((b) => <p key={b.name} className={`hint ${b.stale ? 'neg' : ''}`}>{t('集群同步程序最近一次回音：{0}{1}', { 0: at(b.last_at), 1: b.stale ? t('（已失联，请检查同步程序）') : '' })}</p>)}
-        {quotas.length === 0 ? <Empty>{t('还没有研究单元换得 GPU 卡时。')}</Empty> : (
-          <div className="scroll"><table>
-            <thead><tr><th>{t('研究单元')}</th><th>QOS</th><th className="r">{t('换得')}</th><th className="r">{t('已用')}</th><th className="r">{t('剩余')}</th><th className="r">{t('已过期')}</th><th>{t('最近到期')}</th><th>{t('集群回执')}</th><th className="r">{t('集群账号')}</th>{grant && <th />}</tr></thead>
-            <tbody>{quotas.map((q) => (
-              <tr key={q.project_id}><td><a href={unitHref(q.project_id)}>{q.project_name}</a><span className="sub2">{q.project_code}</span></td>
-                <td><span className="code">{`--qos=${q.qos}`}</span> <button className="sm ghost" onClick={() => copyQos(q.project_id, `--qos=${q.qos}`)}>{copied === q.project_id ? t('已复制') : t('复制')}</button>
-                  {copied === `fail:${q.project_id}` && <div className="sub2">{t('复制失败，请选中参数手动复制。')}</div>}</td>
-                <td className="r">{hrs(q.granted_hours)}</td><td className="r">{hrs(q.used_hours)}</td>
-                <td className={`r ${num(q.left_hours) <= 0 ? 'neg' : ''}`}>{hrs(q.left_hours)}</td><td className="r">{hrs(q.expired_hours)}</td>
-                <td>{q.next_expiry ? day(q.next_expiry) : '—'}</td>
-                <td>{q.last_ack ? <>{q.last_ack.ok ? <Badge tone="ok">{t('已执行')}</Badge> : <Badge tone="bad">{t('未执行')}</Badge>}
-                  <div className="sub2">{hrs(q.last_ack.hours)} {t('卡时')} · {at(q.last_ack.at)}</div>{q.last_ack.note && <div className="sub2">{q.last_ack.note}</div>}</> : <span className="sub2">{t('尚未回执')}</span>}</td>
-                <td className="r">{list(q.cluster_users).length} / {q.members.length}</td>
-                {grant && <td className="r"><button className="sm ghost" onClick={() => setAct(grantAct(q))}>{t('加卡时')}</button></td>}</tr>
-            ))}</tbody>
-          </table></div>
-        )}
-        {short.length > 0 && <p className="sub2">{t('剩余为 0 的研究单元：')}{short.map((q) => q.project_name).join(t('、'))}。{t('作业会一直排队，需要负责人在研究单元页再换卡时。')}</p>}
-      </section>
+      <Pane title={t('研究单元的卡时与 QOS')} note={t('{length} 个研究单元', { length: quotas.length })}>
+        {data.beat.filter((b) => b.name === 'cluster').map((b) => (b.stale ? <Note key={b.name} tone="bad" className="mb-3">{t('集群同步程序最近一次回音：{0}{1}', { 0: at(b.last_at), 1: t('（已失联，请检查同步程序）') })}</Note>
+          : <p key={b.name} className="mb-3 px-1 text-small text-muted-foreground">{t('集群同步程序最近一次回音：{0}{1}', { 0: at(b.last_at), 1: '' })}</p>))}
+        {quotas.length === 0 ? <Empty>{t('还没有研究单元换得 GPU 卡时。')}</Empty> : <PlainTable label={t('研究单元的卡时与 QOS')} rows={quotas} id={(q) => q.project_id} cols={[
+          { label: t('研究单元'), wide: true, cell: (q) => <>{unit(q.project_id, q.project_name, q.project_code)}
+            <span className="mt-1 flex flex-wrap items-center gap-2"><code className="text-small break-all">{`--qos=${q.qos}`}</code><Button size="sm" onClick={() => copyQos(q.project_id, `--qos=${q.qos}`)}>{copied === q.project_id ? t('已复制') : t('复制')}</Button></span>
+            {copied === `fail:${q.project_id}` && <Sub>{t('复制失败，请选中参数手动复制。')}</Sub>}</> },
+          { label: t('换得'), r: true, cell: (q) => hrs(q.granted_hours) }, { label: t('已用'), r: true, cell: (q) => hrs(q.used_hours) },
+          { label: t('剩余'), r: true, cell: (q) => <span className={num(q.left_hours) <= 0 ? 'text-bad' : undefined}>{hrs(q.left_hours)}</span> }, { label: t('已过期'), r: true, cell: (q) => hrs(q.expired_hours) },
+          { label: t('最近到期'), nw: true, cell: (q) => (q.next_expiry ? day(q.next_expiry) : '—') },
+          { label: t('集群回执'), cell: (q) => (q.last_ack ? <>{q.last_ack.ok ? <Status tone="done">{t('已执行')}</Status> : <Status tone="alert">{t('未执行')}</Status>}
+            <Sub>{hrs(q.last_ack.hours)} {t('卡时')}<br /><When v={q.last_ack.at} /></Sub>{q.last_ack.note && <Sub>{q.last_ack.note}</Sub>}</> : t('尚未回执')) },
+          { label: t('集群账号'), r: true, cell: (q) => `${list(q.cluster_users).length} / ${q.members.length}` },
+          grant && { label: '', act: true, cell: (q) => <Button size="sm" onClick={() => setAct(grantAct(q))}>{t('加卡时')}</Button> }]} />}
+        {short.length > 0 && <Foot>{t('剩余为 0 的研究单元：')}{short.map((q) => q.project_name).join(t('、'))}。{t('作业会一直排队，需要负责人在研究单元页再换卡时。')}</Foot>}
+        <Foot>{t('每笔兑换买后有效期内可用，先买的先扣。回执是集群按该研究单元的 QOS 设定额度后报回的确认；「已执行」且总额度与累计换得减已过期一致才算对得上。回执「未执行」会提醒资源岗和研究单元负责人。QOS 名在研究单元成立时定下，改编号不变。')}</Foot>
+      </Pane>
 
-      <section className="card wide">
-        <h3>{t('按课题汇总')}</h3>
-        {data.topics.length === 0 ? <Empty>{t('暂无课题下的研究单元换得卡时。')}</Empty> : (
-          <div className="scroll"><table>
-            <thead><tr><th>{t('课题')}</th><th className="r">{t('研究单元')}</th><th className="r">{t('换得')}</th><th className="r">{t('已用')}</th><th className="r">{t('剩余')}</th><th className="r">{t('已过期')}</th></tr></thead>
-            <tbody>{[...data.topics].sort((a, b) => a.topic_code.localeCompare(b.topic_code)).map((x) => (
-              <tr key={x.topic_id}><td><a href={topicHref(x.topic_id, 'people')}>{x.topic_name}</a><span className="sub2">{x.topic_code}</span></td>
-                <td className="r">{x.units}</td><td className="r">{hrs(x.granted_hours)}</td><td className="r">{hrs(x.used_hours)}</td><td className="r">{hrs(x.left_hours)}</td><td className="r">{hrs(x.expired_hours)}</td></tr>
-            ))}</tbody>
-          </table></div>
-        )}
-      </section>
+      <Pane title={t('按课题汇总')}>
+        {data.topics.length === 0 ? <Empty>{t('暂无课题下的研究单元换得卡时。')}</Empty> : <PlainTable label={t('按课题汇总')} rows={[...data.topics].sort((a, b) => a.topic_code.localeCompare(b.topic_code))} id={(x) => x.topic_id} cols={[
+          { label: t('课题'), cell: (x) => <><a href={topicHref(x.topic_id, 'people')} className="hover:text-brand hover:underline">{x.topic_name}</a><Sub>{x.topic_code}</Sub></> },
+          { label: t('研究单元'), r: true, cell: (x) => x.units }, { label: t('换得'), r: true, cell: (x) => hrs(x.granted_hours) }, { label: t('已用'), r: true, cell: (x) => hrs(x.used_hours) },
+          { label: t('剩余'), r: true, cell: (x) => hrs(x.left_hours) }, { label: t('已过期'), r: true, cell: (x) => hrs(x.expired_hours) }]} />}
+      </Pane>
 
-      <section className="card wide">
-        <h3>{t('集群节点')} <span className="h3sub">{lastReport ? t('集群每天上报 · 更新于 {0}', { 0: at(lastReport) }) : t('集群尚未上报')}</span></h3>
-        <p className="hint">{t('节点、卡型和卡数由集群每天整份上报，作为卡时标价和可供卡时的依据。可用指节点状态正常，不含宕机、下线维护的，不代表空闲。')}</p>
-        {stale && <div className="msg warn" role="status">{t('超过两天没有更新，下面的数可能已过时。')}</div>}
-        {nodes.length === 0 ? <Empty>{t('集群尚未上报节点清单。')}</Empty> : (
-          <div className="scroll"><table>
-            <thead><tr><th>{t('节点')}</th><th>{t('分区')}</th><th>{t('卡型')}</th><th className="r">{t('卡数')}</th><th>{t('状态')}</th><th>{t('上报于')}</th></tr></thead>
-            <tbody>{nodes.map((x) => <tr key={x.name}><td className="code">{x.name}</td><td>{list(x.partitions).join(t('、')) || '—'}</td><td>{x.gpu_model ?? '—'}</td>
-              <td className="r">{x.gpus}</td><td>{x.usable ? <Badge tone="ok">{t('可用')}</Badge> : <Badge tone="bad">{x.state}</Badge>}</td><td>{at(x.reported_at)}</td></tr>)}</tbody>
-          </table></div>
-        )}
-      </section>
+      <Pane title={t('集群节点')} note={lastReport ? t('集群每天上报 · 更新于 {0}', { 0: at(lastReport) }) : t('集群尚未上报')}>
+        {stale && <Note className="mb-3">{t('超过两天没有更新，下面的数可能已过时。')}</Note>}
+        {nodes.length === 0 ? <Empty>{t('集群尚未上报节点清单。')}</Empty> : <PlainTable label={t('集群节点')} rows={nodes} id={(x) => x.name} cols={[
+          { label: t('节点'), nw: true, cell: (x) => <code>{x.name}</code> }, { label: t('分区'), cell: (x) => list(x.partitions).join(t('、')) || '—' }, { label: t('卡型'), nw: true, cell: (x) => x.gpu_model ?? '—' },
+          { label: t('卡数'), r: true, cell: (x) => x.gpus }, { label: t('状态'), nw: true, cell: (x) => (x.usable ? <Status tone="done">{t('可用')}</Status> : <Status tone="alert">{x.state}</Status>) }, { label: t('上报于'), nw: true, cell: (x) => at(x.reported_at) }]} />}
+        <Foot>{t('节点、卡型和卡数由集群每天整份上报，作为卡时标价和可供卡时的依据。可用指节点状态正常，不含宕机、下线维护的，不代表空闲。')}</Foot>
+      </Pane>
 
-      {sync && (
-        <section className="card wide">
-          <h3>{t('集群账号')} <span className="h3sub">{t('待核对 {0} · 已核对 {1} · 未通过 {2}', { 0: pending.length, 1: data.accs.filter((a) => a.status === 'ok').length, 2: data.accs.filter((a) => a.status === 'bad').length })}</span></h3>
-          <p className="hint">{t('成员自己在研究单元页登记用户名，或在集群上报的用户清单里按邮箱自动对上。待核对的要确认集群上确实有这个人、有 Slurm 账户关联；未通过的写明原因，本人改正后重新登记。')}</p>
-          {data.accs.length === 0 ? <Empty>{t('还没有人登记集群用户名。')}</Empty> : (
-            <div className="scroll"><table>
-              <thead><tr><th>{t('成员')}</th><th>{t('集群用户名')}</th><th>{t('状态')}</th><th>{t('来源')}</th><th>{t('登记于')}</th><th>{t('核对于')}</th><th>{t('说明')}</th><th /></tr></thead>
-              <tbody>{[...data.accs].sort((a, b) => Number(a.status !== 'pending') - Number(b.status !== 'pending') || a.user_name.localeCompare(b.user_name, 'zh')).map((a) => (
-                <tr key={a.user_id}><td>{a.user_name}</td><td className="code">{a.username}</td><td><Badge tone={ACC[a.status][1]}>{ACC[a.status][0]}</Badge></td>
-                  <td className="wrap">{SRC[a.source]}</td><td>{at(a.set_at)}</td><td>{a.checked_at ? at(a.checked_at) : '—'}</td><td className="wrap">{a.note ?? '—'}</td>
-                  <td className="r"><button className="sm ghost" onClick={() => setAct(checkAct(a))}>{t('核对')}</button></td></tr>
-              ))}</tbody>
-            </table></div>
-          )}
-        </section>
-      )}
+      {sync && <Pane title={t('集群账号')} note={t('待核对 {0} · 已核对 {1} · 未通过 {2}', { 0: pending.length, 1: data.accs.filter((a) => a.status === 'ok').length, 2: data.accs.filter((a) => a.status === 'bad').length })}>
+        {data.accs.length === 0 ? <Empty>{t('还没有人登记集群用户名。')}</Empty> : <PlainTable label={t('集群账号')} id={(a) => a.user_id}
+          rows={[...data.accs].sort((a, b) => Number(a.status !== 'pending') - Number(b.status !== 'pending') || a.user_name.localeCompare(b.user_name, 'zh'))} cols={[
+            { label: t('成员'), nw: true, cell: (a) => a.user_name }, { label: t('集群用户名'), nw: true, cell: (a) => <code>{a.username}</code> },
+            { label: t('状态'), nw: true, cell: (a) => <Status tone={toneOf(ACC[a.status][1])}>{ACC[a.status][0]}</Status> }, { label: t('来源'), nw: true, cell: (a) => SRC[a.source] },
+            { label: t('登记于'), cell: (a) => <When v={a.set_at} /> }, { label: t('核对于'), cell: (a) => <When v={a.checked_at} /> }, { label: t('说明'), cell: (a) => a.note ?? '—' },
+            { label: '', act: true, cell: (a) => <Button size="sm" onClick={() => setAct(checkAct(a))}>{t('核对')}</Button> }]} />}
+        <Foot>{t('成员自己在研究单元页登记用户名，或在集群上报的用户清单里按邮箱自动对上。待核对的要确认集群上确实有这个人、有 Slurm 账户关联；未通过的写明原因，本人改正后重新登记。')}</Foot>
+      </Pane>}
 
-      {sync && (
-        <section className="card wide">
-          <h3>{t('开户申请')} <span className="h3sub">{t('待办结 {0}', { 0: openReqs.length })}</span></h3>
-          <p className="hint">{t('成员提交申请后，集群一侧每天同步时建好账号；建好的点「已开通」，没建成的写明原因。SSH 公钥只用于建号，不在这里显示全部。')}</p>
-          {openReqs.length === 0 ? <Empty>{t('没有待办结的开户申请。')}</Empty> : (
-            <div className="scroll"><table>
-              <thead><tr><th>{t('成员')}</th><th>{t('想用的用户名')}</th><th>{t('提交于')}</th><th /></tr></thead>
-              <tbody>{openReqs.map((q) => <tr key={q.id}><td>{q.user_name}</td><td className="code">{q.username}</td><td>{at(q.created_at)}</td>
-                <td className="r"><button className="sm" onClick={() => setAct(finishAct(q))}>{t('办结')}</button></td></tr>)}</tbody>
-            </table></div>
-          )}
-          {data.reqs.filter((r) => r.status !== 'open').length > 0 && (
-            <details style={{ marginTop: 12 }}><summary>{t('已办结的开户申请')}</summary>
-              <div className="scroll"><table>
-                <thead><tr><th>{t('成员')}</th><th>{t('用户名')}</th><th>{t('结果')}</th><th>{t('办结于')}</th><th>{t('说明')}</th></tr></thead>
-                <tbody>{data.reqs.filter((r) => r.status !== 'open').sort((a, b) => (b.done_at ?? b.created_at).localeCompare(a.done_at ?? a.created_at)).map((r) => (
-                  <tr key={r.id}><td>{r.user_name ?? '—'}</td><td className="code">{r.username}</td>
-                    <td>{r.status === 'done' ? <Badge tone="ok">{t('已开通')}</Badge> : r.status === 'failed' ? <Badge tone="bad">{t('没有开通')}</Badge> : <Badge>{t('已撤回')}</Badge>}</td>
-                    <td>{r.done_at ? at(r.done_at) : '—'}</td><td className="wrap">{r.note ?? '—'}</td></tr>))}</tbody>
-              </table></div>
-            </details>
-          )}
-        </section>
-      )}
+      {sync && <Pane title={t('开户申请')} note={t('待办结 {0}', { 0: openReqs.length })}>
+        {openReqs.length === 0 ? <Empty>{t('没有待办结的开户申请。')}</Empty> : <PlainTable label={t('开户申请')} rows={openReqs} id={(q) => q.id} cols={[
+          { label: t('成员'), nw: true, cell: (q) => q.user_name }, { label: t('想用的用户名'), nw: true, cell: (q) => <code>{q.username}</code> }, { label: t('提交于'), nw: true, cell: (q) => at(q.created_at) },
+          { label: '', act: true, cell: (q) => <Button size="sm" kind="primary" onClick={() => setAct(finishAct(q))}>{t('办结')}</Button> }]} />}
+        {closed.length > 0 && <Group className="mt-4"><Fold title={t('已办结的开户申请')} value={closed.length} open={past} onToggle={() => setPast(!past)} /></Group>}
+        {past && closed.length > 0 && <div className="mt-2"><PlainTable label={t('已办结的开户申请')} rows={closed} page={30} id={(r) => r.id} cols={[
+          { label: t('成员'), nw: true, cell: (r) => r.user_name ?? '—' }, { label: t('用户名'), nw: true, cell: (r) => <code>{r.username}</code> },
+          { label: t('结果'), nw: true, cell: (r) => (r.status === 'done' ? <Status tone="done">{t('已开通')}</Status> : r.status === 'failed' ? <Status tone="alert">{t('没有开通')}</Status> : <Status tone="off">{t('已撤回')}</Status>) },
+          { label: t('办结于'), nw: true, cell: (r) => (r.done_at ? at(r.done_at) : '—') }, { label: t('说明'), cell: (r) => r.note ?? '—' }]} /></div>}
+        <Foot>{t('成员提交申请后，集群一侧每天同步时建好账号；建好的点「已开通」，没建成的写明原因。SSH 公钥只用于建号，不在这里显示全部。')}</Foot>
+      </Pane>}
 
-      <section className="card wide">
-        <h3>{t('最近的用量回执')}</h3>
-        <p className="hint">{t('集群按期间报回各研究单元实际用掉的卡时，剩余 = 换得 − 已用 − 已过期。')}</p>
-        {uses.length === 0 ? <Empty>{t('集群还没有报回用量。')}</Empty> : (
-          <div className="scroll"><table>
-            <thead><tr><th>{t('研究单元')}</th><th>{t('起始')}</th><th className="r">{t('卡时')}</th><th>{t('报回于')}</th></tr></thead>
-            <tbody>{uses.map((u) => <tr key={`${u.project_id}|${u.period_start}`}><td>{u.project_name}<span className="sub2">{u.project_code}</span></td>
-              <td>{day(u.period_start)}</td><td className="r">{hrs(u.hours)}</td><td>{at(u.reported_at)}</td></tr>)}</tbody>
-          </table></div>
-        )}
-      </section>
+      <Pane title={t('最近的用量回执')}>
+        {uses.length === 0 ? <Empty>{t('集群还没有报回用量。')}</Empty> : <PlainTable label={t('最近的用量回执')} rows={uses} id={(u) => `${u.project_id}|${u.period_start}`} cols={[
+          { label: t('研究单元'), wide: true, cell: (u) => <>{u.project_name}<Sub>{u.project_code}</Sub></> }, { label: t('起始'), nw: true, cell: (u) => day(u.period_start) },
+          { label: t('卡时'), r: true, cell: (u) => hrs(u.hours) }, { label: t('报回于'), nw: true, cell: (u) => at(u.reported_at) }]} />}
+        <Foot>{t('集群按期间报回各研究单元实际用掉的卡时，剩余 = 换得 − 已用 − 已过期。')}</Foot>
+      </Pane>
 
-      {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} danger={act.danger}
-        onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
+      <ActHost act={act} onClose={() => setAct(null)} onDone={reload} />
     </>
   );
 }

@@ -4,12 +4,7 @@ import { useState } from 'react';
 import { rpc, useViews, type Me } from '../../api';
 import { t } from '../../i18n';
 import { itemLeft } from '../../pages/Rotation';
-import { Loading, notify } from '../kit';
-import { Group } from '../group';
-import { ActHost, type ListAct } from '../list';
-import { DataTable } from '../table';
-import { Blank, Btn, PaneHead, SectionHead } from '../split';
-import { ActRow, Mini } from '../dir';
+import { type Act, ActHost, Button, DataTable, Empty, Group, Loading, notify, PaneHead, ListRow, SectionHead } from '../kit';
 
 type Row = Record<string, any>;
 const bj = (v?: string | null) => (v ? new Date(v).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false, month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—');
@@ -24,7 +19,7 @@ export function RotationPane({ me }: { me: Me }) {
   const { data, error, reload } = useViews<{ board: Row[]; items: Row[]; acc: Row[]; org: Row[]; pool: Row[]; moves: Row[]; periods: Row[]; post: Row[]; users: Row[] }>({
     board: ['assist_board'], items: ['assist_item'], acc: ['github_account'], org: ['gh_org_todo'], pool: ['feedback_rotation'], periods: ['assist_period'], post: ['assist_post'],
     moves: [director ? 'assist_reassign' : 'feedback_rotation'], users: [director ? 'users' : 'assist_post'] });
-  const [act, setAct] = useState<ListAct | null>(null);
+  const [act, setAct] = useState<Act | null>(null);
   if (!data) return <Loading error={error} />;
   const manager = director || !!me.perms?.includes('people.manage');
   const run = (p: Promise<unknown>) => p.then(() => { notify.ok(t('已办')); reload(); }, notify.err);
@@ -47,37 +42,37 @@ export function RotationPane({ me }: { me: Me }) {
     { key: 'from', label: t('起算'), right: true, wide: true, cell: (r) => bj(r.started_at), sort: (r) => r.started_at },
     { key: 'due', label: t('到期'), right: true, cell: (r) => bj(r.due_at), sort: (r) => r.due_at },
     { key: 'st', label: t('状态'), cell: (r) => <span className="text-foreground">{itemLeft(r)}</span>, sort: (r) => r.status },
-    ...(who && director ? [{ key: 'act', label: '', right: true, cell: (r: Row) => <Mini onClick={() => move(r)}>{t('改派')}</Mini> }] : []),
-  ]} phoneRow={(r) => <ActRow title={<Out href={r.url}>#{r.issue} {r.title}</Out>} sub={[who && nameOf(r.user_id), t('{0} 到期', { 0: bj(r.due_at) }), itemLeft(r)].filter(Boolean).join(' · ')}>{who && director && <Mini onClick={() => move(r)}>{t('改派')}</Mini>}</ActRow>} />;
+    ...(who && director ? [{ key: 'act', label: '', right: true, cell: (r: Row) => <Button size="sm" onClick={() => move(r)}>{t('改派')}</Button> }] : []),
+  ]} phoneRow={(r) => <ListRow title={<Out href={r.url}>#{r.issue} {r.title}</Out>} sub={[who && nameOf(r.user_id), t('{0} 到期', { 0: bj(r.due_at) }), itemLeft(r)].filter(Boolean).join(' · ')}>{who && director && <Button size="sm" onClick={() => move(r)}>{t('改派')}</Button>}</ListRow>} />;
   const nameOf = (id: string) => data.board.find((b) => b.user_id === id)?.name ?? data.post.find((b) => b.user_id === id)?.name ?? '—';
   const boardOpen = data.items.filter((r) => !done(r) && data.board.some((b) => b.user_id === r.user_id));
 
   return <div>
-    <PaneHead title={t('轮转')} sub={t('指派后 48 小时内完成，等审查时暂停计时')} actions={<Btn onClick={setLogin}>{acc ? t('改 GitHub 账号') : t('填 GitHub 账号')}</Btn>} />
-    <Group><ActRow title={t('GitHub 账号')} value={acc ? `${acc.login} · ${acc.confirmed_at ? t('已确认') : t('待确认')}` : t('未填')} /><ActRow title={t('按期完成率')} sub={rates(periods)} /></Group>
+    <PaneHead title={t('轮转')} sub={t('指派后 48 小时内完成，等审查时暂停计时')} actions={<Button onClick={setLogin}>{acc ? t('改 GitHub 账号') : t('填 GitHub 账号')}</Button>} />
+    <Group><ListRow title={t('GitHub 账号')} value={acc ? `${acc.login} · ${acc.confirmed_at ? t('已确认') : t('待确认')}` : t('未填')} /><ListRow title={t('按期完成率')} sub={rates(periods)} /></Group>
     <SectionHead>{t('我的议题')}</SectionHead>
-    {mineOpen.length + mineDone.length === 0 ? <Blank action={<Btn href="#/feedback">{t('看反馈')}</Btn>}>{t('没有指派给你的议题。')}</Blank> : issues([...mineOpen, ...mineDone], t('我的议题'), false)}
+    {mineOpen.length + mineDone.length === 0 ? <Empty action={<Button href="#/feedback">{t('看反馈')}</Button>}>{t('没有指派给你的议题。')}</Empty> : issues([...mineOpen, ...mineDone], t('我的议题'), false)}
 
-    {pending.length > 0 && <><SectionHead>{t('待确认的 GitHub 账号')}</SectionHead><Group>{pending.map((a) => <ActRow key={a.user_id} title={a.name} sub={`${a.login} · ${bj(a.updated_at)}`}>
-      <Mini onClick={() => run(rpc('confirm_github_login', { user: a.user_id, ok: true }))}>{t('确认')}</Mini><Mini onClick={() => run(rpc('confirm_github_login', { user: a.user_id, ok: false }))}>{t('退回')}</Mini></ActRow>)}</Group></>}
-    {org.length > 0 && <><SectionHead note={t('在 GitHub 组织里办完后点「已办」')}>{t('GitHub 组织')}</SectionHead><Group>{org.map((o) => <ActRow key={o.id} title={`${o.kind === 'invite' ? t('邀请') : t('移出')} ${o.name}`} sub={`${o.login} · ${bj(o.created_at)}`}>
-      <Mini onClick={() => run(rpc('gh_org_done', { id: o.id }))}>{t('已办')}</Mini></ActRow>)}</Group></>}
-    {moves.length > 0 && <><SectionHead>{t('改派')}</SectionHead><Group>{moves.map((m) => <ActRow key={m.id} title={`#${m.issue} → ${m.name}`} sub={bj(m.created_at)} value={m.done_at ? m.last_error || t('已改好') : m.last_error ? t('还没改成：{e}', { e: m.last_error }) : t('正在改')} />)}</Group></>}
+    {pending.length > 0 && <><SectionHead>{t('待确认的 GitHub 账号')}</SectionHead><Group>{pending.map((a) => <ListRow key={a.user_id} title={a.name} sub={`${a.login} · ${bj(a.updated_at)}`}>
+      <Button size="sm" onClick={() => run(rpc('confirm_github_login', { user: a.user_id, ok: true }))}>{t('确认')}</Button><Button size="sm" onClick={() => run(rpc('confirm_github_login', { user: a.user_id, ok: false }))}>{t('退回')}</Button></ListRow>)}</Group></>}
+    {org.length > 0 && <><SectionHead note={t('在 GitHub 组织里办完后点「已办」')}>{t('GitHub 组织')}</SectionHead><Group>{org.map((o) => <ListRow key={o.id} title={`${o.kind === 'invite' ? t('邀请') : t('移出')} ${o.name}`} sub={`${o.login} · ${bj(o.created_at)}`}>
+      <Button size="sm" onClick={() => run(rpc('gh_org_done', { id: o.id }))}>{t('已办')}</Button></ListRow>)}</Group></>}
+    {moves.length > 0 && <><SectionHead>{t('改派')}</SectionHead><Group>{moves.map((m) => <ListRow key={m.id} title={`#${m.issue} → ${m.name}`} sub={bj(m.created_at)} value={m.done_at ? m.last_error || t('已改好') : m.last_error ? t('还没改成：{e}', { e: m.last_error }) : t('正在改')} />)}</Group></>}
 
-    <SectionHead note={t('{0} 人', { 0: data.post.length })} actions={director && data.post.length > 0 ? <Btn onClick={add}>{t('加入名单')}</Btn> : undefined}>{t('助理岗名单')}</SectionHead>
-    {data.post.length === 0 ? <Blank action={director ? <Btn onClick={add}>{t('加入名单')}</Btn> : undefined}>{t('名单上还没有人。')}</Blank>
+    <SectionHead note={t('{0} 人', { 0: data.post.length })} actions={director && data.post.length > 0 ? <Button onClick={add}>{t('加入名单')}</Button> : undefined}>{t('助理岗名单')}</SectionHead>
+    {data.post.length === 0 ? <Empty action={director ? <Button onClick={add}>{t('加入名单')}</Button> : undefined}>{t('名单上还没有人。')}</Empty>
       : <DataTable label={t('助理岗名单')} rows={data.post} id={(r) => r.id} initial={['name', 'asc']} cols={[
         { key: 'name', label: t('成员'), main: true, cell: (r) => r.name, sort: (r) => r.name }, { key: 'from', label: t('起始'), right: true, cell: (r) => String(r.from_on).slice(0, 10), sort: (r) => r.from_on },
         { key: 'gh', label: t('GitHub 账号'), cell: (r) => `${GH[r.github] ?? r.github}${r.github !== 'confirmed' && r.github_due ? ` · ${t('{0} 截止', { 0: bj(r.github_due) })}` : ''}`, sort: (r) => r.github },
-        { key: 'n', label: t('未完成议题'), right: true, cell: (r) => r.open_n, sort: (r) => Number(r.open_n) }, ...(director ? [{ key: 'act', label: '', right: true, cell: (r: Row) => <Mini onClick={() => remove(r)}>{t('移出')}</Mini> }] : []),
-      ]} phoneRow={(r) => <ActRow title={r.name} sub={[GH[r.github] ?? r.github, t('{0} 起', { 0: String(r.from_on).slice(0, 10) }), t('未完成 {n} 项', { n: r.open_n })].join(' · ')}>{director && <Mini onClick={() => remove(r)}>{t('移出')}</Mini>}</ActRow>} />}
+        { key: 'n', label: t('未完成议题'), right: true, cell: (r) => r.open_n, sort: (r) => Number(r.open_n) }, ...(director ? [{ key: 'act', label: '', right: true, cell: (r: Row) => <Button size="sm" onClick={() => remove(r)}>{t('移出')}</Button> }] : []),
+      ]} phoneRow={(r) => <ListRow title={r.name} sub={[GH[r.github] ?? r.github, t('{0} 起', { 0: String(r.from_on).slice(0, 10) }), t('未完成 {n} 项', { n: r.open_n })].join(' · ')}>{director && <Button size="sm" onClick={() => remove(r)}>{t('移出')}</Button>}</ListRow>} />}
 
     {manager && data.board.length > 0 && <><SectionHead>{t('各人的进度')}</SectionHead>
-      <Group>{[...data.board].sort((a, b) => Number(b.max_overdue_days) - Number(a.max_overdue_days) || b.open_n - a.open_n).map((b) => <ActRow key={b.user_id} title={b.name}
+      <Group>{[...data.board].sort((a, b) => Number(b.max_overdue_days) - Number(a.max_overdue_days) || b.open_n - a.open_n).map((b) => <ListRow key={b.user_id} title={b.name}
         sub={<>{[b.login ? `${b.login}${b.confirmed_at ? '' : t('（待确认）')}` : t('未登记 GitHub 账号'), b.next_due && t('最近到期 {d}', { d: bj(b.next_due) }), rates(arr(b.periods))].filter(Boolean).join(' · ')}
           {arr(b.changes_prs).map((p) => <span key={p.number} className="block">{t('等修改后推送：')}<Out href={p.url}>#{p.number} {p.title}</Out></span>)}</>}
         value={Number(b.max_overdue_days) > 0 ? t('最多逾期 {n} 天', { n: Math.ceil(Number(b.max_overdue_days)) }) : t('未完成 {n} 项', { n: b.open_n })}>
-        {b.motion?.status === 'open' && <Btn href={`#/decide/${b.motion.id}`}>{t('免岗待决定')}</Btn>}</ActRow>)}</Group>
+        {b.motion?.status === 'open' && <Button href={`#/decide/${b.motion.id}`}>{t('免岗待决定')}</Button>}</ListRow>)}</Group>
       {boardOpen.length > 0 && <><SectionHead>{t('未完成的议题')}</SectionHead>{issues(boardOpen, t('未完成的议题'), true)}</>}</>}
     <ActHost act={act} onClose={() => setAct(null)} onDone={reload} />
   </div>;

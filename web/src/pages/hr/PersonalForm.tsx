@@ -1,7 +1,8 @@
 import { routeHash } from '../../bridge';
 import {useEffect,useState} from 'react';
-import './collection.css';
 import { t } from '../../i18n';
+import { Button, Card, Input, Labeled, Note, SelectBox } from '../../native/kit';
+import { Hero, PublicPage } from './publicPage';
 import { invalidate } from '../../api';   // 人事资料写入后清掉页面缓存里的人事视图（12-14）
 export async function hrRequest(path:string,body?:unknown){let r:Response;try{r=await fetch(path,{method:body===undefined?'GET':'POST',headers:body===undefined?{}:{'content-type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),referrerPolicy:'no-referrer'});}catch{throw Error(t('连接已中断，请确认本地服务运行后刷新核对，避免重复提交。'));}const b=await r.json().catch(()=>({}));if(body!==undefined&&path.startsWith('/api/'))invalidate?.(['hr']);if(!r.ok)throw Error(b.error||t('资料服务尚未接入，请联系人事'));return b;}
 const fields=[
@@ -10,8 +11,17 @@ const fields=[
 export function PersonalForm({person,onSaved}:{person?:string;onSaved?:()=>void}){
  const token=routeHash().split('/')[2]||'';const [values,setValues]=useState<Record<string,string>>({}),[ready,setReady]=useState(!!person),[error,setError]=useState(''),[busy,setBusy]=useState(false),[done,setDone]=useState(false);
  useEffect(()=>{if(!person)hrRequest('/public/hr/personal?token='+encodeURIComponent(token)).then(()=>setReady(true)).catch(e=>setError(e.message));},[person,token]);
- // 站内（带 person）用和各页一样的卡片，标题由外面的页写；公开链接保留单独的页头
- const form=<>{error&&<p role="alert" className="msg bad">{error}</p>}{done?<section className="collection-success"><h2>{t('资料已提交')}</h2><p>{t('人事可继续办理后续事项。如需更正，可从「我的档案」重新填写或联系人事。')}</p>{person&&<button onClick={()=>{setDone(false);setValues({});}}>{t('重新填写')}</button>}</section>:ready?<form onSubmit={async e=>{e.preventDefault();setBusy(true);setError('');try{await hrRequest(person?'/api/hr/personal':'/public/hr/personal',person?{person,data:values}:{token,data:values});setDone(true);setValues({});onSaved?.();}catch(e){setError((e as Error).message);}finally{setBusy(false);}}}><div className="hr-form-grid">{fields.map(([k,label,hint,required])=><label className="field" key={k}><b>{label}{required?' *':''}</b>{['campus','english_level'].includes(k)?<select required={required} value={values[k]||''} onChange={e=>setValues(v=>({...v,[k]:e.target.value}))}><option value="">{t('请选择')}</option>{(k==='campus'?['本校','外校']:['未考','CET-4','CET-6','专四','专八','雅思','托福','其他']).map(x=><option key={x} value={x}>{t(x)}</option>)}</select>:<input required={required} maxLength={k==='identity'?18:k==='bank_number'?30:2000} autoComplete="off" type={k==='birthday'?'date':k==='email'?'email':k==='age'?'number':'text'} value={values[k]||''} onInput={e=>{const value=e.currentTarget.value;setValues(v=>({...v,[k]:value}));}} onChange={e=>setValues(v=>({...v,[k]:e.target.value}))}/>}<small className="hint">{hint}</small></label>)}</div><div className={person?'actions':'collection-submit'}><button disabled={busy}>{busy?t('提交中…'):t('提交个人资料')}</button><p className="hint">{t('为保护私密信息，此表不会回显既有证件与银行卡。重新提交请完整填写，以本次内容为准。')}</p></div></form>:!error&&<p>{t('正在验证收集链接…')}</p>}</>;
- if(person)return <section className="card">{form}</section>;
- return <div className="collection-page personal-collection"><main className="collection-main"><header className="collection-brand"><span className="collection-mark">C</span><b>{t('CLAIN · 人员资料')}</b></header><section className="collection-hero"><p className="collection-eyebrow">YOUR PEOPLE PROFILE</p><h1>{t('完善个人资料')}</h1><p>{t('用于入组、合同与劳务办理。带 * 为必填；私密资料不会展示，加密保存。学校与研究方向会同步至现有人员档案。')}</p></section>{form}</main></div>;
+ // 站内（带 person）和各页一样，标题由外面的页写；公开链接有单独的页头
+ const save=async()=>{setBusy(true);setError('');try{await hrRequest(person?'/api/hr/personal':'/public/hr/personal',person?{person,data:values}:{token,data:values});setDone(true);setValues({});onSaved?.();}catch(e){setError((e as Error).message);}finally{setBusy(false);}};
+ const set=(k:string,x:string)=>setValues(v=>({...v,[k]:x}));
+ const form=<div className="space-y-4">{error&&<Note tone="bad">{error}</Note>}{done?<Card className="space-y-3 md:p-6"><h2 className="text-title font-semibold">{t('资料已提交')}</h2><p className="text-body text-muted-foreground">{t('人事可继续办理后续事项。如需更正，可从「我的档案」重新填写或联系人事。')}</p>{person&&<Button onClick={()=>{setDone(false);setValues({});}}>{t('重新填写')}</Button>}</Card>
+  :ready?<form onSubmit={e=>{e.preventDefault();void save();}}><Card className="md:p-6">
+   <div className="grid gap-x-6 gap-y-4 md:grid-cols-2">{fields.map(([k,label,hint,required])=>{const id=`hr-personal-${k}`;return <Labeled key={k} id={id} label={<>{label}{required?' *':''}</>} hint={hint}>
+    {k==='campus'||k==='english_level'?<SelectBox id={id} required={required} value={values[k]||''} onChange={x=>set(k,x)} blank={t('请选择')} options={(k==='campus'?['本校','外校']:['未考','CET-4','CET-6','专四','专八','雅思','托福','其他']).map((x):[string,string]=>[x,t(x)])}/>
+     :<Input id={id} required={required} maxLength={k==='identity'?18:k==='bank_number'?30:2000} autoComplete="off" type={k==='birthday'?'date':k==='email'?'email':k==='age'?'number':'text'} value={values[k]||''} onInput={e=>set(k,e.currentTarget.value)} onChange={e=>set(k,e.target.value)}/>}</Labeled>;})}</div>
+   <div className="mt-6 flex flex-wrap items-center gap-4 border-t border-sep pt-4"><p className="min-w-60 flex-1 text-small text-muted-foreground">{t('为保护私密信息，此表不会回显既有证件与银行卡。重新提交请完整填写，以本次内容为准。')}</p>
+    <Button kind="primary" type="submit" className="max-md:w-full" disabled={busy}>{busy?t('提交中…'):t('提交个人资料')}</Button></div></Card></form>
+  :!error&&<p className="text-body text-muted-foreground">{t('正在验证收集链接…')}</p>}</div>;
+ if(person)return form;
+ return <PublicPage brand={t('CLAIN · 人员资料')}><main><Hero eyebrow="YOUR PEOPLE PROFILE" title={t('完善个人资料')}><p>{t('用于入组、合同与劳务办理。带 * 为必填；私密资料不会展示，加密保存。学校与研究方向会同步至现有人员档案。')}</p></Hero>{form}</main></PublicPage>;
 }

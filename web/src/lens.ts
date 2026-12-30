@@ -1,4 +1,4 @@
-import { can } from './ui';
+import { can } from './base';
 import type { Me } from './api';
 
 // 页面部件按角色显示（12-23）：和本人职责、本人单元无关的部件不显示。这里只管显示，权限照旧由接口判断。

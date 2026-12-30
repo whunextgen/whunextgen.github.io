@@ -1,21 +1,17 @@
 // 稿子（12-23 第二次审）：研究单元页的主角。最上面是本期阶段稿、本期的提交和汇报，下面依次是历次阶段稿、质疑、审阅意见。
 // 质疑只列内容：不组队，也没有回应流程；以前组过队、已有结果的，点进去还能看当时的记录。
 import type { ReactNode } from 'react';
-import { rpc, type BiweeklyReport, type Me, type Project } from '../../api';
-import { day } from '../../ui';
+import { rpc, type BiweeklyReport, type BwStage, type Me, type Project } from '../../api';
+import { day } from '../../base';
 import { t } from '../../i18n';
 import { IN_MEETING, PITCH, periodOf, sessionOf, type Pitch, type Query, type Snapshot } from '../../iterate';
 import type { UnitProgress } from '../../unitProgress';
 import { viewsInZhengze } from '../../pdfview';
 import { addDays } from '../../token';
-import { bwStage } from '../../pages/Biweekly';
-import { today } from '../../ui';
-import { ExternalLink } from 'lucide-react';
-import { buttonVariants } from '@/components/ui/button';
-import { Group, GroupRow } from '../group';
-import { DataTable } from '../table';
-import { Blank, Btn, Facts, PaneHead, SectionHead } from '../split';
+import { today } from '../../base';
 import { ClaimNames, type Act } from './parts';
+import { Button, DataTable, Empty, Facts, Group, GroupRow, PaneHead, SectionHead } from '../kit';
+import { OpenIcon } from '../icons';
 
 export interface ReviewNote { id: string; snapshot_id: string; project_id: string; seq: number; author_id: string; author_name: string; day: string; body: string; adopted_at: string | null; can_adopt: boolean }
 // 期次两周一期，自 2026-11-23 起为第 1 期
@@ -31,7 +27,7 @@ export function CurrentDraft({ r, live, onRoster, cur, canEditCur, pitches, prog
   return <section>
     <SectionHead note={span(periodOf(today()))}>{t('本期阶段稿')}</SectionHead>
     <Group>
-      {!cur ? <p className="px-4 py-5 text-body text-muted-foreground">{!live ? t('只有进行中的研究单元交阶段稿。') : t('本期未交。')}</p> : <div className="space-y-3 px-4 py-4">
+      {!cur ? <p className="px-4 py-4 text-body text-muted-foreground">{!live ? t('只有进行中的研究单元交阶段稿。') : t('本期未交。')}</p> : <div className="space-y-3 px-4 py-4">
         <div>
           <div className="text-title font-semibold">{t('第 {seq} 次阶段稿', { seq: cur.seq })}</div>
           <p className="text-sub text-muted-foreground tabular-nums">{[t('{0} 提交', { 0: md(cur.submitted_at) }), cur.authors.map((a) => a.name).join(t('、')), cur.aldine_commit && t('Aldine 版本 {0}', { 0: cur.aldine_commit.slice(0, 7) })].filter(Boolean).join(' · ')}</p>
@@ -39,10 +35,10 @@ export function CurrentDraft({ r, live, onRoster, cur, canEditCur, pitches, prog
         {cur.note && <p className="whitespace-pre-wrap">{cur.note}</p>}
         <p className="text-sub text-muted-foreground">{mine.length === 0 ? t('还没有申请在专题会上报告。') : mine.map((x) => t('{0}专题会：{1}', { 0: x.seminar_name, 1: [sessionOf(x), PITCH[x.status][1]].filter(Boolean).join(' · ') })).join(t('；'))}</p>
         <div className="flex flex-wrap gap-2">
-          <Btn href={`#/snapshot/${cur.id}`}>{t('看稿子和批注')}</Btn>
-          {!viewsInZhengze(cur) && <a className={buttonVariants({ variant: 'secondary' })} href={cur.link} target="_blank" rel="noreferrer">{t('打开原稿')}<ExternalLink aria-hidden /></a>}
-          {live && onRoster && canEditCur && <Btn onClick={() => onSnap(cur)}>{t('改阶段稿')}</Btn>}{live && onRoster && cur.in_meeting && <span className="self-center text-sub text-muted-foreground">{IN_MEETING}</span>}
-          {live && onRoster && <Btn href="#/iterate">{t('申请报告')}</Btn>}
+          <Button href={`#/snapshot/${cur.id}`}>{t('看稿子和批注')}</Button>
+          {!viewsInZhengze(cur) && <Button href={cur.link}>{t('打开原稿')}<OpenIcon aria-hidden /></Button>}
+          {live && onRoster && canEditCur && <Button onClick={() => onSnap(cur)}>{t('改阶段稿')}</Button>}{live && onRoster && cur.in_meeting && <span className="self-center text-sub text-muted-foreground">{IN_MEETING}</span>}
+          {live && onRoster && <Button href="#/iterate">{t('申请报告')}</Button>}
         </div>
       </div>}
       {onRoster && prog && <ClaimNames unit={r.id} names={prog.unclaimed} onDone={reload} />}
@@ -68,6 +64,10 @@ function Progress({ p }: { p: UnitProgress }) {
 }
 
 type Row = { id: string; period: string; s?: Snapshot };
+// 双周表已取消（0783），以前登记的照旧能看：一期一行。这里是写作进度的叫法
+const BW_STAGE: [BwStage, string][] = [['idea', t('想法')], ['abstract', t('摘要')], ['first_figure', t('首图')], ['results_table', t('核心结果表')], ['full_draft', t('完整初稿')], ['submitted', t('投稿版')]];
+const bwStage = (s: string | null | undefined) => BW_STAGE.find(([k]) => k === s)?.[1] ?? '—';
+
 export function DraftPane({ d, base, item, reps, queries, notes, act }: { d: DraftData; base: string; item?: string; reps: BiweeklyReport[]; queries: Query[]; notes: ReviewNote[]; act: (a: Act) => void }) {
   const per = periodOf(today()), first = d.snaps.length ? day(d.snaps[d.snaps.length - 1].period_start) : null, rows: Row[] = [];
   // 每期一行，没交的也占一行；本期还没交的上面已经写了。同一期有两份的（并入的本人稿件）各占一行
@@ -92,7 +92,7 @@ export function DraftPane({ d, base, item, reps, queries, notes, act }: { d: Dra
     {d.live && d.prog && <Progress p={d.prog} />}
 
     <SectionHead note={d.snaps.length ? t('{n} 次', { n: d.snaps.length }) : undefined}>{t('历次阶段稿')}</SectionHead>
-    {rows.length === 0 ? <Blank action={d.live && d.onRoster && !d.cur ? <Btn onClick={() => d.onSnap()}>{t('交第一次阶段稿')}</Btn> : undefined}>{t('还没有交过阶段稿。')}</Blank>
+    {rows.length === 0 ? <Empty action={d.live && d.onRoster && !d.cur ? <Button onClick={() => d.onSnap()}>{t('交第一次阶段稿')}</Button> : undefined}>{t('还没有交过阶段稿。')}</Empty>
       : <DataTable label={t('历次阶段稿')} rows={rows} id={(x) => x.id} href={(x) => (x.s ? `#/snapshot/${x.s.id}` : undefined)} initial={['period', 'desc']} cols={[
         { key: 'name', label: t('阶段稿'), main: true, cell: (x) => (x.s ? name(x) : <span className="text-muted-foreground">{name(x)}</span>), sort: (x) => x.s?.seq },
         { key: 'period', label: t('期次'), cell: (x) => t('第 {n} 期 · {0}', { n: periodNo(x.period), 0: md(x.period) }), sort: (x) => x.period },
@@ -102,7 +102,7 @@ export function DraftPane({ d, base, item, reps, queries, notes, act }: { d: Dra
       ]} phone={(x) => ({ title: name(x), sub: [t('第 {n} 期 · {0}', { n: periodNo(x.period), 0: md(x.period) }), x.s && met(x.s)].filter(Boolean).join(' · '), value: x.s && asked(x.s) ? t('质疑 {n} 条', { n: asked(x.s) }) : '' })} />}
 
     <SectionHead note={qs.length ? t('{n} 条', { n: qs.length }) : undefined}>{t('质疑')}</SectionHead>
-    {qs.length === 0 ? <Blank>{t('还没有质疑。阶段稿在专题会上讨论后，质疑列在这里。')}</Blank>
+    {qs.length === 0 ? <Empty>{t('还没有质疑。阶段稿在专题会上讨论后，质疑列在这里。')}</Empty>
       : <DataTable label={t('质疑')} rows={qs} id={(q) => q.id} href={(q) => (kept(q) ? `#/query/${q.id}` : undefined)} initial={['on', 'desc']} cols={[
         { key: 'body', label: t('质疑'), main: true, cell: (q) => <>{q.body}{q.again > 0 && <span className="block text-small text-muted-foreground">{t('再次提出 {again} 次', { again: q.again })}</span>}</> },
         { key: 'axis', label: t('理据体用'), cell: (q) => <span className="whitespace-nowrap">{q.axis_label}</span>, sort: (q) => q.axis_label },
@@ -112,9 +112,9 @@ export function DraftPane({ d, base, item, reps, queries, notes, act }: { d: Dra
       ]} phone={(q) => ({ title: q.body, sub: [q.axis_label, q.raised_by_name, t('第 {seq} 次阶段稿', { seq: q.snapshot_seq })].filter(Boolean).join(' · ') })} />}
 
     {notes.length > 0 && <><SectionHead note={t('{n} 条', { n: notes.length })}>{t('审阅意见')}</SectionHead>
-      <Group>{[...notes].sort((a, b) => b.day.localeCompare(a.day)).map((n) => <GroupRow key={n.id} className="items-start py-2.5">
+      <Group>{[...notes].sort((a, b) => b.day.localeCompare(a.day)).map((n) => <GroupRow key={n.id} className="items-start py-3">
         <span className="min-w-0 flex-1"><span className="block whitespace-pre-wrap">{n.body}</span><span className="block text-small text-muted-foreground">{[n.author_name, day(n.day), t('第 {seq} 次阶段稿', { seq: n.seq })].join(' · ')}</span></span>
-        {n.adopted_at ? <span className="shrink-0 text-sub text-muted-foreground">{t('已采纳')}</span> : n.can_adopt && <Btn onClick={() => act({ title: t('采纳审阅意见'), submitLabel: t('采纳'), hint: t('采纳后记入审阅人的「利」；可在下一次研讨会上作为质疑提出。'), fields: [], run: () => rpc('adopt_review', { id: n.id }) })}>{t('采纳')}</Btn>}
+        {n.adopted_at ? <span className="shrink-0 text-sub text-muted-foreground">{t('已采纳')}</span> : n.can_adopt && <Button onClick={() => act({ title: t('采纳审阅意见'), submitLabel: t('采纳'), hint: t('采纳后记入审阅人的「利」；可在下一次研讨会上作为质疑提出。'), fields: [], run: () => rpc('adopt_review', { id: n.id }) })}>{t('采纳')}</Button>}
       </GroupRow>)}</Group></>}
 
     {reps.length > 0 && <><SectionHead note={t('已不再登记，以前的可以查看')}>{t('双周表')}</SectionHead>

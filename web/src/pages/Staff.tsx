@@ -1,9 +1,14 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { guarded, saveEdit } from '../finedit';
-import { Cell } from '../native/finance/legacyCell';
-import './account.css';
+import { useIsMobile } from '@/hooks/use-mobile';
+import { cn } from '@/lib/utils';
+import { EditCell } from '../native/finance/cell';
+import { useFinBar } from '../native/finance/kit';
+import { type Act, ActHost, Acts, Button, Empty, Fold, Foot, Group, ListRow, Loading, Note, Status, TableBox, Tag, toneOf } from '../native/kit';
+import { Pane, PlainTable } from '../native/pane';
+import './tables.css';
 import { rpc, useViews, type CardPick, type Me, type PayType, type Person, type Sheet, type Staff, type Subject } from '../api';
-import { ActionDialog, Badge, Empty, Loading, can, day, money, num, today, type Field } from '../ui';
+import { can, day, money, num, today, type Field } from '../base';
 import { t, tn } from '../i18n';
 import { hrRequest } from './hr/PersonalForm';
 
@@ -26,13 +31,16 @@ function span(from: string, to: string) {
   }
   return out;
 }
-interface Act { title: string; hint?: string; label: string; fields: Field[]; run: (v: Record<string, string>) => Promise<unknown> }
+// 页名旁边的两个按钮放进工具栏
+function Top({ actions, primary, on }: { actions?: ReactNode; primary?: ReactNode; on: unknown }) { useFinBar({ actions, primary }, [on]); return null; }
+const Sub = ({ children }: { children: ReactNode }) => <span className="mt-1 block text-small text-muted-foreground">{children}</span>;
 
 export function StaffPage({ me }: { me: Me }) {
   const { data, error, reload } = useViews<{ people: Person[]; types: PayType[]; staff: Staff[]; sheets: Sheet[]; cards: CardPick[]; subjects: Subject[]; checks: PayrollCheck[] }>({
     people: ['person'], types: ['pay_type'], staff: ['staff'], sheets: ['payroll_sheet'], cards: ['card_pick'], subjects: ['subject'], checks: ['payroll_check'],
   });
   const [act, setAct] = useState<Act | null>(null);
+  const mobile = useIsMobile(), [who1, setWho1] = useState('');   // 手机上点开了哪一个人
   const seen0 = useRef(false);   // 月份多时一打开就滚到当月；人名列一直在左边
   const [payout, setPayout] = useState<{ sheet: Sheet; rows?: PayoutRow[]; error?: string } | null>(null);
   const maps = useMemo(() => ({
@@ -130,95 +138,75 @@ export function StaffPage({ me }: { me: Me }) {
   const unpost = (s: Sheet): Act => ({ title: t('撤回入账'), label: t('撤回入账'), hint: `${sheetText(s)}${t('撤回后回到已提交，这笔钱从决算数里退出来；表上的人会收到更正。')}`, fields: [{ name: 'note', label: t('原因'), type: 'area' }], run: (v) => rpc('unpost_payroll', { id: s.id, note: v.note }) });
   const ready = data.people.length > 0 && data.types.length > 0;
 
+  const reassign = can(me, 'payroll.reassign') && data.staff.length > 0, run = can(me, 'payroll.run');
+  // 一个人一个月的一格
+  const cellOf = (r: (typeof list)[number], m: string) => {
+    const c = r.cells.get(m) as (Staff & { salary_month?: string | null }) | undefined, sh = c?.sheet_id ? maps.sheet.get(c.sheet_id) : undefined, nm = maps.person.get(r.person) ?? '—';
+    const lock = !!c && (!!c.sheet_id || !!c.salary_month);
+    const text = c && <span className="block"><b className="font-semibold">{money(c.amount)}</b><Sub>{maps.card.get(c.card_id)?.card_no ?? '—'}{c.gap ? ` · ${c.gap}` : sh ? ` · ${sh.status === 'posted' ? t('已入账') : t('已列入发放表')}` : c.salary_month ? ` · ${t('工资表排的')}` : ''}</Sub></span>;
+    return <EditCell right col={`staff-${m}`} name={`${nm} ${m}`} label={maps.type.get(r.type)?.name ?? t('发放')} text={text} empty="—" fields={lock ? undefined : () => cellFields(r, m)}
+      hint={c ? undefined : t('先带上了最近一个月的卡和金额，是建议，核对后再存。')} blank={!c} save={(v) => setStaff(r.person, r.type, m, v.to || m, v.card_id, v.amount).then(() => reload())} />;
+  };
+  const sheetActs = (s: Sheet) => [
+    run && s.status === 'draft' && { label: t('送出'), onClick: () => setAct(submitSheet(s)) }, run && s.status !== 'posted' && { label: t('入账'), onClick: () => setAct(post(s)) },
+    run && s.status === 'draft' && { label: t('删除'), onClick: () => setAct(dropSheet(s)) }, run && s.status === 'submitted' && { label: t('退回草稿'), onClick: () => setAct(returnSheet(s)) },
+    run && s.status === 'posted' && { label: t('撤回入账'), onClick: () => setAct(unpost(s)) }, run && { label: t('收款信息'), onClick: () => void showPayout(s) }];
+
   return (
     <>
-      <div className="top"><h2>{t('人员经费')}</h2>
-        {can(me, 'payroll.reassign') && data.staff.length > 0 && <button className="ghost" onClick={() => setAct(move)}>{t('变更经费卡')}</button>}
-        {ready && <button onClick={() => setAct(plan)}>{t('排布')}</button>}</div>
+      <Top on={data} actions={reassign && <Button kind="quiet" onClick={() => setAct(move)}>{t('变更经费卡')}</Button>} primary={ready && <Button main onClick={() => setAct(plan)}>{t('排布')}</Button>} />
 
-      <section className="card">
-        <h3>{t('人员 × 月份')}</h3>
-        <p className="hint">{t('每格为当月发放额及列支的经费卡。红格表示发放日（当月 20 日）不在该经费卡有效期内，该笔款项无法发放，需变更经费卡。')}{t('点格子改当月的金额和经费卡；工资表排的、已列入发放表的在那边改。')}</p>
-        {list.length === 0 ? <Empty>{ready ? t('暂无排布。点击右上角「排布」，将每人每月的发放额列支到经费卡。') : t('请先确认人员档案里有要排布的人，并在下方新增发放类型，再进行排布。')}</Empty> : (
-          <div className="scroll" ref={(el) => { if (!el || seen0.current) return; seen0.current = true; setTimeout(() => { const c = el.querySelector<HTMLElement>(`thead th[data-m="${now}"]`), a = el.querySelector<HTMLElement>('thead th'); if (c && a) el.scrollLeft = Math.max(0, c.offsetLeft - a.offsetWidth - 120); }, 0); }}><table className="staff">
-            <thead><tr><th>{t('人员')}</th>{months.map((m) => <th key={m} className="r" data-m={m}>{m.slice(2)}</th>)}</tr></thead>
-            <tbody>{list.map((r) => (
-              <tr key={`${r.person}|${r.type}`}><th scope="row">{maps.person.get(r.person) ?? '—'}<span className="sub2 blk">{maps.type.get(r.type)?.name ?? '—'}</span></th>
-                {months.map((m) => { const c = r.cells.get(m) as (Staff & { salary_month?: string | null }) | undefined; const sh = c?.sheet_id ? maps.sheet.get(c.sheet_id) : undefined, nm = maps.person.get(r.person) ?? '—';
-                  const lock = !!c && (!!c.sheet_id || !!c.salary_month);
-                  const text = c ? <><b>{money(c.amount)}</b><span className="sub2 blk">{maps.card.get(c.card_id)?.card_no ?? '—'}{c.gap ? ` · ${c.gap}` : sh ? ` · ${sh.status === 'posted' ? t('已入账') : t('已列入发放表')}` : c.salary_month ? ` · ${t('工资表排的')}` : ''}</span></> : lock ? <span className="sub2">—</span> : '';
-                  return <td key={m} className={`r ${c?.gap ? 'gap' : ''}`} data-m={m}><Cell right col={`staff-${m}`} name={`${nm} ${m}`} label={maps.type.get(r.type)?.name ?? t('发放')} text={text} empty="—" fields={lock ? undefined : () => cellFields(r, m)}
-                    hint={c ? undefined : t('先带上了最近一个月的卡和金额，是建议，核对后再存。')} blank={!c} save={(v) => setStaff(r.person, r.type, m, v.to || m, v.card_id, v.amount).then(() => reload())} /></td>; })}</tr>
-            ))}</tbody>
-          </table></div>
-        )}
-      </section>
+      <Pane title={t('人员 × 月份')}>
+        {list.length === 0 ? <Empty>{ready ? t('暂无排布。点击右上角「排布」，将每人每月的发放额列支到经费卡。') : t('请先确认人员档案里有要排布的人，并在下方新增发放类型，再进行排布。')}</Empty>
+          : mobile ? <Group>{list.map((r) => { const k = `${r.person}|${r.type}`, c = r.cells.get(now); return <Fold key={k} title={maps.person.get(r.person) ?? '—'} sub={maps.type.get(r.type)?.name ?? '—'} value={c ? money(c.amount) : '—'} open={who1 === k} onToggle={() => setWho1(who1 === k ? '' : k)}>
+              <dl className="border-t border-sep">{months.map((m) => <div key={m} className={cn('flex min-h-11 items-center gap-4 border-b border-sep px-4 py-2 text-sub last:border-b-0', r.cells.get(m)?.gap && 'bg-bad/10')}><dt className="w-20 shrink-0 text-muted-foreground tabular-nums">{m}</dt><dd className="min-w-0 flex-1 text-right">{cellOf(r, m)}</dd></div>)}</dl></Fold>; })}</Group>
+            : <div ref={(el) => { if (!el || seen0.current) return; seen0.current = true; setTimeout(() => { const box = el.querySelector<HTMLElement>('[data-table-box]'), c = el.querySelector<HTMLElement>(`thead th[data-m="${now}"]`), a = el.querySelector<HTMLElement>('thead th'); if (box && c && a) box.scrollLeft = Math.max(0, c.offsetLeft - a.offsetWidth - 120); }, 0); }}>
+              <TableBox tight scroll label={t('人员 × 月份')} table="staff">
+                <thead><tr><th scope="col" className="sticky left-0 z-[1] bg-card">{t('人员')}</th>{months.map((m) => <th key={m} scope="col" className="r" data-m={m}>{m.slice(2)}</th>)}</tr></thead>
+                <tbody>{list.map((r) => <tr key={`${r.person}|${r.type}`}><th scope="row" className="sticky left-0 z-[1] bg-card">{maps.person.get(r.person) ?? '—'}<Sub>{maps.type.get(r.type)?.name ?? '—'}</Sub></th>
+                  {months.map((m) => <td key={m} className={cn('r', r.cells.get(m)?.gap && 'gap bg-bad/10')} data-m={m}>{cellOf(r, m)}</td>)}</tr>)}</tbody>
+              </TableBox></div>}
+        <Foot>{t('每格为当月发放额及列支的经费卡。红格表示发放日（当月 20 日）不在该经费卡有效期内，该笔款项无法发放，需变更经费卡。')}{t('点格子改当月的金额和经费卡；工资表排的、已列入发放表的在那边改。')}</Foot>
+      </Pane>
 
-      <section className="card">
-        <h3>{t('检查')}</h3>
-        <ul className="todo">
-          <li><a href="#/staff"><Badge tone={gaps.length ? 'bad' : 'ok'}>{gaps.length ? t('{length} 个人月', { length: gaps.length }) : t('无')}</Badge>
-            <span>{t('列支于已回收、已结题或未下达的经费卡')}{gaps.length ? t('，合计 {0}', { 0: money(gaps.reduce((s, g) => s + num(g.amount), 0)) }) : ''}</span><span /></a></li>
-          <li><a href="#/staff"><Badge tone={unsheeted.length ? 'warn' : 'ok'}>{unsheeted.length ? t('{length} 笔', { length: unsheeted.length }) : t('无')}</Badge>
-            <span>{tn('本月（{now}）的排布尚未列入发放表', { now })}{unsheeted.length ? t('，合计 {0}', { 0: money(unsheeted.reduce((s, g) => s + num(g.amount), 0)) }) : ''}</span><span /></a></li>
-        </ul>
-      </section>
+      <Pane title={t('检查')}>
+        <Group>
+          <ListRow title={t('列支于已回收、已结题或未下达的经费卡')} sub={gaps.length ? t('合计 {0}', { 0: money(gaps.reduce((s, g) => s + num(g.amount), 0)) }) : undefined} value={<Status tone={gaps.length ? 'alert' : 'done'}>{gaps.length ? t('{length} 个人月', { length: gaps.length }) : t('无')}</Status>} />
+          <ListRow title={t('本月（{now}）的排布尚未列入发放表', { now })} sub={unsheeted.length ? t('合计 {0}', { 0: money(unsheeted.reduce((s, g) => s + num(g.amount), 0)) }) : undefined} value={<Status tone={unsheeted.length ? 'wait' : 'done'}>{unsheeted.length ? t('{length} 笔', { length: unsheeted.length }) : t('无')}</Status>} />
+        </Group>
+      </Pane>
 
-      <section className="card">
-        <h3>{t('发放表')}</h3>
-        {can(me, 'payroll.run') && data.staff.length > 0 && <div className="tabs" style={{ marginBottom: 12 }}><button className="sm" aria-pressed="true" onClick={() => setAct(build)}>{t('生成发放表')}</button></div>}
-        {sheets.length === 0 ? <Empty>{t('暂无发放表。由财务岗按月根据排布生成。')}</Empty> : (
-          <div className="scroll"><table>
-            <thead><tr><th>{t('月份')}</th><th>{t('发放类型')}</th><th>{t('经费卡')}</th><th className="r">{t('合计')}</th><th>{t('状态')}</th><th /></tr></thead>
-            <tbody>{sheets.map((s) => (
-              <tr key={s.id}><td>{ym(s.month)}</td><td>{maps.type.get(s.pay_type_id)?.name ?? '—'}</td>
-                <td><a href={`#/card/${s.card_id}`}>{maps.card.get(s.card_id)?.name ?? '—'}</a></td><td className="r">{money(s.total)}</td>
-                <td><Badge tone={SHEET[s.status][1]}>{SHEET[s.status][0]}</Badge>{s.posted_on && <span className="sub2"> {day(s.posted_on)}</span>}{s.note && <span className="sub2 blk">{s.note}</span>}</td>
-                <td><div className="acts">{can(me, 'payroll.run') && s.status === 'draft' && <button className="sm ghost" onClick={() => setAct(submitSheet(s))}>{t('送出')}</button>}{can(me, 'payroll.run') && s.status !== 'posted' && <button className="sm ghost" onClick={() => setAct(post(s))}>{t('入账')}</button>}{can(me, 'payroll.run') && s.status === 'draft' && <button className="sm ghost" onClick={() => setAct(dropSheet(s))}>{t('删除')}</button>}{can(me, 'payroll.run') && s.status === 'submitted' && <button className="sm ghost" onClick={() => setAct(returnSheet(s))}>{t('退回草稿')}</button>}{can(me, 'payroll.run') && s.status === 'posted' && <button className="sm ghost" onClick={() => setAct(unpost(s))}>{t('撤回入账')}</button>}{can(me, 'payroll.run') && <button className="sm ghost" onClick={() => showPayout(s)}>{t('收款信息')}</button>}</div></td></tr>
-            ))}</tbody>
-          </table></div>
-        )}
-      </section>
+      <Pane title={t('发放表')} actions={run && data.staff.length > 0 && <Button onClick={() => setAct(build)}>{t('生成发放表')}</Button>}>
+        {sheets.length === 0 ? <Empty>{t('暂无发放表。由财务岗按月根据排布生成。')}</Empty> : <PlainTable label={t('发放表')} rows={sheets} id={(s) => s.id} cols={[
+          { label: t('发放类型'), cell: (s) => maps.type.get(s.pay_type_id)?.name ?? '—' }, { label: t('月份'), nw: true, cell: (s) => ym(s.month) },
+          { label: t('经费卡'), cell: (s) => <a className="hover:text-brand hover:underline" href={`#/card/${s.card_id}`}>{maps.card.get(s.card_id)?.name ?? '—'}</a> }, { label: t('合计'), r: true, cell: (s) => money(s.total) },
+          { label: t('状态'), cell: (s) => <><Status tone={toneOf(SHEET[s.status][1])}>{SHEET[s.status][0]}</Status>{s.posted_on && <Sub>{day(s.posted_on)}</Sub>}{s.note && <Sub>{s.note}</Sub>}</> },
+          { label: '', act: true, cell: (s) => <Acts max={3} menu={t('更多')} items={sheetActs(s)} /> }]} />}
+      </Pane>
 
-      {payout && <section className="card">
-        <h3>{t('收款信息')} <span className="h3sub">{ym(payout.sheet.month)} {maps.type.get(payout.sheet.pay_type_id)?.name ?? ''} · {t('页面只显示后四位，每次查看和导出都留记录')}</span></h3>
-        {payout.error ? <p className="msg bad">{payout.error}</p> : !payout.rows ? <Loading /> : (<>
-          <div className="scroll"><table>
-            <thead><tr><th>{t('姓名')}</th><th className="r">{t('金额')}</th><th>{t('身份证号')}</th><th>{t('开户银行')}</th><th>{t('银行卡号')}</th></tr></thead>
-            <tbody>{payout.rows.map((r, i) => <tr key={i}><td>{r.name}</td><td className="r">{money(r.amount)}</td>
-              {r.missing ? <td colSpan={3}><Badge tone="warn">{t('本人还没提交个人信息')}</Badge></td> : <><td>{r.identity}</td><td>{r.bank}</td><td>{r.bank_number}</td></>}</tr>)}</tbody>
-          </table></div>
-          <div className="acts"><button className="sm" onClick={() => exportPayout(payout.sheet).catch((e) => setPayout({ ...payout, error: (e as Error).message }))}>{t('导出发放表')}</button>
-            <button className="sm ghost" onClick={() => setPayout(null)}>{t('收起')}</button></div>
-        </>)}
-      </section>}
+      {payout && <Pane title={t('收款信息')} note={`${ym(payout.sheet.month)} ${maps.type.get(payout.sheet.pay_type_id)?.name ?? ''} · ${t('页面只显示后四位，每次查看和导出都留记录')}`} actions={<>
+        {payout.rows && !payout.error && <Button kind="primary" onClick={() => void exportPayout(payout.sheet).catch((e) => setPayout({ ...payout, error: (e as Error).message }))}>{t('导出发放表')}</Button>}<Button onClick={() => setPayout(null)}>{t('收起')}</Button></>}>
+        {payout.error ? <Note tone="bad">{payout.error}</Note> : !payout.rows ? <Loading /> : <PlainTable label={t('收款信息')} rows={payout.rows.map((r, i) => ({ ...r, i }))} id={(r) => String(r.i)} cols={[
+          { label: t('姓名'), nw: true, cell: (r) => r.name }, { label: t('金额'), r: true, cell: (r) => money(r.amount) }, { label: t('身份证号'), nw: true, cell: (r) => (r.missing ? <Status tone="wait">{t('本人还没提交个人信息')}</Status> : r.identity) },
+          { label: t('开户银行'), cell: (r) => (r.missing ? null : r.bank) }, { label: t('银行卡号'), nw: true, cell: (r) => (r.missing ? null : r.bank_number) }]} />}
+      </Pane>}
 
-      {can(me, 'payroll.run') && openChecks.length > 0 && <section className="card">
-        <h3>{t('待核对')} <span className="h3sub">{t('入职办理完成、在岗与非编互改、学校身份变动后，核对是否要排布')}</span></h3>
-        <div className="scroll"><table>
-          <thead><tr><th>{t('姓名')}</th><th>{t('变动')}</th><th>{t('日期')}</th><th /></tr></thead>
-          <tbody>{openChecks.map((c) => <tr key={c.id}><td>{c.person_name}</td><td>{c.detail ?? ''}</td><td>{day(c.since)}</td>
-            <td><div className="acts"><button className="sm ghost" onClick={() => setAct(checkDone(c))}>{t('不需要')}</button></div></td></tr>)}</tbody>
-        </table></div>
-      </section>}
+      {run && openChecks.length > 0 && <Pane title={t('待核对')} note={t('入职办理完成、在岗与非编互改、学校身份变动后，核对是否要排布')}>
+        <PlainTable label={t('待核对')} rows={openChecks} id={(c) => c.id} cols={[{ label: t('姓名'), nw: true, cell: (c) => c.person_name }, { label: t('变动'), cell: (c) => c.detail ?? '' }, { label: t('日期'), nw: true, cell: (c) => day(c.since) },
+          { label: '', act: true, cell: (c) => <Button size="sm" onClick={() => setAct(checkDone(c))}>{t('不需要')}</Button> }]} />
+      </Pane>}
 
-      <section className="card">
-        <h3>{t('人员')} <span className="h3sub">{data.people.length} {t('人，取自人员档案')}</span></h3>
+      <Pane title={t('人员')} note={`${data.people.length} ${t('人，取自人员档案')}`}>
         {/* 人员经费只从已有人员档案中选人；新人和改名由人事在人员档案页办（#79） */}
-        <p className="hint">{tn('排布时从人员档案中选人。名单里没有的新人，请人事先在「{0}」中登记；姓名有误的也在那里修改。', { 0: <a href="#/people">{t('人员档案')}</a> })}</p>
-        <div className="tabs">{data.people.map((p) => <span key={p.id} className="sm tag">{p.name}</span>)}</div>
-      </section>
+        <div className="flex flex-wrap gap-2">{data.people.map((p) => <Tag key={p.id}>{p.name}</Tag>)}</div>
+        <Foot>{tn('排布时从人员档案中选人。名单里没有的新人，请人事先在「{0}」中登记；姓名有误的也在那里修改。', { 0: <a className="text-brand hover:underline" href="#/people">{t('人员档案')}</a> })}</Foot>
+      </Pane>
 
-      <section className="card">
-        <h3>{t('发放类型')}</h3>
-        <div className="tabs">
-          {data.types.map((tv) => <button key={tv.id} className="sm" title={t('修改')} onClick={() => setAct(payType(tv))}>{tv.name}{tv.monthly_cap ? t(' · 每月上限 {0}', { 0: money(tv.monthly_cap) }) : ''}</button>)}
-          <button className="sm" aria-pressed="true" onClick={() => setAct(payType())}>{t('新增发放类型')}</button>
-        </div>
-      </section>
+      <Pane title={t('发放类型')} actions={<Button onClick={() => setAct(payType())}>{t('新增发放类型')}</Button>}>
+        {data.types.length > 0 && <Group>{data.types.map((x) => <ListRow key={x.id} title={x.name} sub={x.monthly_cap ? t('每月上限 {0}', { 0: money(x.monthly_cap) }) : undefined}><Button size="sm" onClick={() => setAct(payType(x))}>{t('修改')}</Button></ListRow>)}</Group>}
+      </Pane>
 
-      {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label}
-        onSubmit={async (v) => { await act.run(v); reload(); }} onClose={() => setAct(null)} />}
+      <ActHost act={act} onClose={() => setAct(null)} onDone={reload} />
     </>
   );
 }

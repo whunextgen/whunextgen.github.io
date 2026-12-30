@@ -140,7 +140,7 @@ eq((await h.one("select campus from person_at($1,'2027-02-20')", [person(3)])).c
 await h.as(BOSS, KIND, [acct(4), 'phd']); eq(await role(4), ['phd', 'phd']);
 
 // ---------- 四、网页 ----------
-for (const f of ['web/src/native/finance/Salary.tsx', 'web/src/pages/Salary.tsx']) {
+for (const f of ['web/src/native/finance/Salary.tsx']) {
   const s = readFileSync(f, 'utf8');
   ok(!/campus: v\.campus \}\); \} finally/.test(s), `${f}：加人时不再勾校内外`); ok(/saveEdit\('salary_line', l\.id, \{ campus:/.test(s) && /待补/.test(s), `${f}：待补的行可以手选`);
 }

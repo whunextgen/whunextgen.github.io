@@ -2,11 +2,12 @@
 // 12-23 铺开：分栏，左边概况、预算、支出、研究单元、成员，右边是选中的一项；手机上点一项进一页。每一项都是地址，前进后退可用。
 // 课题管钱和里程碑，研究单元管迭代。数据、权限与旧页面（pages/Project.tsx 的 TopicPage）相同：同一组视图（useViews）、同一套 rpc。
 // 预算、支出、研究单元三段在 panes.tsx。
+import { readSide } from '../../app/side';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { UnitProgress } from '../../unitProgress';
 import { rpc, useViews, type BudgetAlloc, type BudgetCoinExchange, type LineAdjust, type BudgetTier, type CoinQuarter, type ModuleTopic, type ProjectTag, type ResearchUnit, type TierPick, type TopicUnitExec, type Req, type ResourceRequest, type BudgetCategory, type BudgetLine, type BudgetShift, type BudgetYear, type CapRequest, type LineExec, type Me, type PeoplePick, type PersonPick, type Project, type ProjectAllocation, type ProjectAsset, type ProjectCap, type ProjectMember, type TopicMemberEffective, type ProjectBudget, type UnitApply } from '../../api';
 import { hostsUnits } from '../../hosts';
-import { can, day, money, num, pct, scrollToAnchor, today } from '../../ui';
+import { can, day, money, num, pct, scrollToAnchor, today } from '../../base';
 import { onPost } from '../../lens';
 import { unitStage } from '../../pages/Apply';
 import { STAGE_TEXT } from '../../pages/Budget';
@@ -21,19 +22,12 @@ import { NasPath } from '../../nasPath';
 import { ProjectStaffActs } from '../../pages/Projects';
 import { go as navigate } from '../../bridge';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { Legacy } from '@/components/legacy';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Empty, Loading, PageHeader, StatusBadge } from '../kit';
 import { Dash, Hint } from '../research/ResearchPage';
-import { Group } from '../group';
 import { TopicBadgesSlot } from '../slots';
 import { FundSummary, MilestoneTimeline } from './parts';
-import { BudgetPane, SpendPane, Stack, UnitsPane } from './panes';
-import { DirPage, Main, OnePage, type DirItem } from '../dir';
-import { ActHost, NavRow } from '../list';
-import { Btn, Facts, PaneHead, SectionHead } from '../split';
+import { BudgetPane, SpendPane, UnitsPane } from './panes';
+import { ActHost, Button, DataTable, Empty, Facts, Foot, Group, Loading, Page, PageHeader, PaneHead, ListRow, SectionHead, Tag } from '../kit';
+import { type DirItem, DirPage } from '../dir';
 
 // 打开的是研究单元时，换到研究单元主页最接近的一栏
 const UNIT_TAB: Record<TopicTab, UnitTab | undefined> = { overview: undefined, budget: 'resource', spend: 'resource', units: undefined, people: 'roster' };
@@ -155,8 +149,8 @@ export function NativeTopic({ me, id: idArg, tab: tabArg, start }: { me: Me; id:
   // ---------- 概况 ----------
   // 手机上概况就是第一屏：经费在目录上面，其余在目录下面，不另占一行
   const acts = (tbOwner && run) || (r.mine && r.active && !isPublic && !proposed) ? <>
-    {tbOwner && run && <><Btn onClick={() => toBudget('sec-budget')}>{t('兑币')}</Btn><Btn onClick={() => toBudget('sec-labor')}>{t('发奖金')}</Btn></>}
-    {r.mine && r.active && !isPublic && !proposed && <Btn onClick={() => setAct(renameAct())}>{t('修改名称')}</Btn>}</> : undefined;
+    {tbOwner && run && <><Button onClick={() => toBudget('sec-budget')}>{t('兑币')}</Button><Button onClick={() => toBudget('sec-labor')}>{t('发奖金')}</Button></>}
+    {r.mine && r.active && !isPublic && !proposed && <Button onClick={() => setAct(renameAct())}>{t('修改名称')}</Button>}</> : undefined;
   const fund = <FundSummary year={y?.year ?? null} run={run} budget={own.n || kt.length ? all.budget : 0} used={all.used} actual={all.actual} cap={cap ? num(cap.amount) : undefined}
     empty={!y ? t('暂无已启动的年度预算。') : t('预算下达后显示执行情况。')} />;
   const rest = <>
@@ -164,21 +158,21 @@ export function NativeTopic({ me, id: idArg, tab: tabArg, start }: { me: Me; id:
       [t('负责人'), r.owner_name ?? '—'], [t('编号'), `${r.code} · ${un}${chips ? ` · ${chips}` : ''}`], [t('人数'), hosts && t('直属 {0} 人 · 连同单元 {1} 人', { 0: r.direct_members, 1: r.members })],
       [t('档次'), !isPublic && tierText !== '—' && tierText], [t('上限'), cap ? t('{0} · 剩余可排 {1}', { 0: money(cap.amount), 1: money(num(cap.amount) - num(cap.used)) }) : isPublic && t('不设上限')],
       [t('执行率'), run && pct(all.actual, all.budget)]]} />
-    <div className="mt-2"><Legacy><NasPath project={r.id} kv={false} /></Legacy></div>
+    <div className="mt-2 px-1"><NasPath project={r.id} kv={false} /></div>
     {hosts && <section id="sec-milestones"><SectionHead>{t('里程碑')}</SectionHead><MilestoneTimeline topicId={r.id} /></section>}
     {!isPublic && <><SectionHead>{t('徽章')}</SectionHead><TopicBadgesSlot topicId={r.id} /></>}
-    <div className="mt-6"><Legacy><ProjectStaffActs me={me} r={r} onChange={reload} /></Legacy></div>
+    <div className="mt-6"><ProjectStaffActs me={me} r={r} onChange={reload} /></div>
   </>;
 
   // ---------- 成员 ----------
   const peopleTab = <div className="space-y-4">
     <NativeMembers r={r} me={me} all={data.members} via={data.eff} shares={data.shares} setAct={setAct} />
-    <Legacy>
+    <div>
       <ProjectAssets r={r} rows={assets} units={kids.filter((k) => k.active && !waiting.has(k.id))} setAct={setAct} />
       <ProjectAllocs r={r} rows={allocs} setAct={setAct} />
       <ResReqList rows={resReqs} sub={tn('本{un}{0}的申领记录', { un, 0: kids.length ? t('连同研究单元') : '' })} />
-      <TopicHours topic={r} />
-    </Legacy>
+    </div>
+    <TopicHours topic={r} />
   </div>;
 
   const sorted = [...runits].sort((a, b) => order[a.unit_status] - order[b.unit_status] || a.code.localeCompare(b.code));
@@ -189,13 +183,13 @@ export function NativeTopic({ me, id: idArg, tab: tabArg, start }: { me: Me; id:
   };
   return <>
     <DirPage title={r.name} name={r.name} home={topicHref(r.id)} status={[r.code, un, chips].filter(Boolean).join(' · ')} value={tabArg !== 'overview' && tabs.some(([k]) => k === tabArg) ? tabArg : null} first="overview"
-      groups={[{ items: tabs.filter(([k]) => !mobile || k !== 'overview').map(([k, label]): DirItem => ({ key: k, label, href: hrefOf(k), ...side[k] })) }]} back={{ label: t('研究目录'), href: researchHref('dir') }}
+      groups={[{ items: tabs.filter(([k]) => !mobile || k !== 'overview').map(([k, label]): DirItem => ({ key: k, label, href: hrefOf(k), ...side[k] })) }]} back={readSide() === 'back' ? { label: t('目录'), href: researchHref('dir') } : { label: t('研究'), href: researchHref() }}
       top={<>{fund}{acts && <div className="mt-3 flex flex-wrap gap-2">{acts}</div>}</>} foot={rest}
-      primary={tabArg === 'people' ? undefined : tabArg === 'units' ? r.active && !proposed && <Main onClick={() => navigate('#/research/apply/new')}>{t('申请研究单元')}</Main> : inside && r.active && tabArg !== 'budget' && <Main onClick={() => navigate('#/requests/new')}>{t('提交支出申请')}</Main>}
+      primary={tabArg === 'people' ? undefined : tabArg === 'units' ? r.active && !proposed && <Button main onClick={() => navigate('#/research/apply/new')}>{t('申请研究单元')}</Button> : inside && r.active && tabArg !== 'budget' && <Button main onClick={() => navigate('#/requests/new')}>{t('提交支出申请')}</Button>}
       deps={[tabArg, r.id, r.active, proposed, inside]}>
       {(k) => k === 'budget' ? <BudgetPane {...{ me, r, y, years, run, staff, director, isPublic, data, kids, cap, capreqs, rows, draft, own, shifts, shiftNet, canShift, shiftAct, ratio, coinCats, cq, cqLeft, canX, xAct, myX, setAct, reload }} goYear={(n) => navigate(topicHref(r.id, 'budget', n))} />
         : k === 'spend' ? <SpendPane reqs={mineReqs} projects={data.projects} /> : k === 'units' ? <UnitsPane rows={sorted} prog={progMap} stageOf={stageOf} />
-        : k === 'people' ? <><PaneHead title={t('成员')} />{mobile ? <Stack>{peopleTab}</Stack> : peopleTab}</> : <div id="sec-overview"><PaneHead title={t('概况')} actions={acts} />{fund}{rest}</div>}
+        : k === 'people' ? <><PaneHead title={t('成员')} />{peopleTab}</> : <div id="sec-overview"><PaneHead title={t('概况')} actions={acts} />{fund}{rest}</div>}
     </DirPage>
     <ActHost act={act} onClose={() => setAct(null)} onDone={reload} />
   </>;
@@ -203,8 +197,8 @@ export function NativeTopic({ me, id: idArg, tab: tabArg, start }: { me: Me; id:
 
 // 本人负责多个课题时（/topic/mine/…，或成员打开 /budget、/plan、/review），先选课题
 function MineTopics({ rows, tab, year }: { rows: Project[]; tab: TopicTab; year: string }) {
-  return <OnePage><PaneHead title={t('选课题')} actions={<Btn href="#/research/mine">{t('研究目录')}</Btn>} />
-    <Group>{rows.map((p) => <NavRow key={p.id} title={p.name} sub={[p.code, p.kind === 'public' && t('公共课题'), p.owner_name].filter(Boolean).join(' · ')} href={topicHref(p.id, tab, year)} />)}</Group></OnePage>;
+  return <Page><PaneHead title={t('选课题')} actions={<Button href="#/research/mine">{t('研究目录')}</Button>} />
+    <Group>{rows.map((p) => <ListRow key={p.id} title={p.name} sub={[p.code, p.kind === 'public' && t('公共课题'), p.owner_name].filter(Boolean).join(' · ')} href={topicHref(p.id, tab, year)} />)}</Group></Page>;
 }
 
 // 成员名单（与 pages/Project.tsx 的 ProjectMembers 同一套数据和操作）：只看，成员由中心负责人安排；中心负责人可把原有的直属成员移出
@@ -221,49 +215,29 @@ export function NativeMembers({ r, me, all, via = [], shares, setAct }: { r: Pro
   const share = (m: ProjectMember) => shares.find((x) => x.project_id === r.id && x.user_id === m.user_id);
   const who = (m: ProjectMember): ReactNode => <>
     <b className="font-medium">{m.user_name}</b>
-    {m.user_id === me.id && <StatusBadge className="ml-1.5">{t('本人')}</StatusBadge>}
-    {!m.linked && <StatusBadge className="ml-1.5">{t('未登录')}</StatusBadge>}
-    <span className="ml-1.5 text-xs text-muted-foreground">{[m.user_id === r.owner_id ? t('负责人') : '', m.rank_label ?? ''].filter(Boolean).join(' · ')}</span>
-    {m.scholar_url && <a className="ml-1.5 text-xs text-muted-foreground underline underline-offset-2" href={m.scholar_url} target="_blank" rel="noreferrer">{t('学术主页')}</a>}
+    {m.user_id === me.id && <Tag className="ml-2">{t('本人')}</Tag>}
+    {!m.linked && <Tag className="ml-2">{t('未登录')}</Tag>}
+    <span className="ml-2 text-small text-muted-foreground">{[m.user_id === r.owner_id ? t('负责人') : '', m.rank_label ?? ''].filter(Boolean).join(' · ')}</span>
+    {m.scholar_url && <a className="ml-2 text-small text-muted-foreground underline underline-offset-2" href={m.scholar_url} target="_blank" rel="noreferrer">{t('学术主页')}</a>}
   </>;
-  const remove = (m: ProjectMember) => r.can_roster && <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => setAct(removeAct(m))}>{t('移出')}</Button>;
+  const remove = (m: ProjectMember) => r.can_roster && <Button kind="danger" size="sm" onClick={() => setAct(removeAct(m))}>{t('移出')}</Button>;
   return (
-    <Card id="sec-members" className="gap-0 pb-0">
-      <CardHeader className="pb-3"><CardTitle>{isUnit ? t('成员') : t('直属成员（过渡）')}</CardTitle><CardDescription>{members.length} {t('人')}</CardDescription></CardHeader>
-      <CardContent className="space-y-1.5 px-0">
-        {!isUnit && <Hint className="px-4">{t('课题不直接加人，人经研究单元进入课题。这里是原有的直属名单，保留待清理，不再新增；去哪个研究单元由中心负责人安排。下属有效研究单元的成员和负责人列在下方「经研究单元」；总人数按人员档案去重。')}</Hint>}
-        {isUnit && <Hint className="px-4 pb-2">{tn('仅名单内人员可从本{un}的预算行提交支出申请、申领本{un}的接口额度。成员由中心负责人安排。', { un })}</Hint>}
-        {members.length === 0 ? <Empty className="border-t px-4 py-3">{t('名单暂无成员。')}</Empty> : <>
-          <ul className="divide-y border-t md:hidden">{members.map((m) => (
-            <li key={m.id} className="flex items-start gap-3 px-4 py-3">
-              <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center">{who(m)}</div>
-                <div className="mt-1 text-xs text-muted-foreground">{t('加入日期')} {day(m.joined_on)} · {m.added_by_name ?? '—'}{m.holding > 0 ? ` · ${t('名下接口额度')} ${t('{holding} 条', { holding: m.holding })}` : ''}
-                  {isUnit && share(m) ? ` · ${t('池子份额')} ${num(share(m)!.coins).toLocaleString(LOCALE)}` : ''}</div></div>
-              {remove(m)}
-            </li>))}</ul>
-          <Table className="hidden border-t md:table">
-            <TableHeader><TableRow><TableHead className="pl-4">{t('成员')}</TableHead><TableHead>{t('加入日期')}</TableHead><TableHead>{t('加入人')}</TableHead>
-              {isUnit && <><TableHead className="text-right">{t('池子份额')}</TableHead><TableHead className="text-right">{t('占比')}</TableHead></>}<TableHead className="text-right">{t('名下接口额度')}</TableHead><TableHead className="pr-4" /></TableRow></TableHeader>
-            <TableBody>{members.map((m) => { const sh = share(m); return (
-              <TableRow key={m.id}><TableCell className="pl-4 whitespace-normal">{who(m)}</TableCell><TableCell className="tabular-nums">{day(m.joined_on)}</TableCell><TableCell>{m.added_by_name ?? <Dash />}</TableCell>
-                {isUnit && <><TableCell className="text-right tabular-nums">{sh ? num(sh.coins).toLocaleString(LOCALE) : <Dash />}</TableCell><TableCell className="text-right tabular-nums">{sh?.share ? `${Math.round(num(sh.share) * 100)}%` : <Dash />}</TableCell></>}
-                <TableCell className="text-right tabular-nums">{m.holding > 0 ? t('{holding} 条', { holding: m.holding }) : <Dash />}</TableCell>
-                <TableCell className="pr-4 text-right">{remove(m)}</TableCell></TableRow>); })}</TableBody>
-          </Table>
-        </>}
-        {viaUnits.length > 0 && <>
-          <div className="flex items-baseline justify-between border-t px-4 pt-3 pb-1.5"><span className="text-sm font-medium">{t('经研究单元')}</span><span className="text-xs text-muted-foreground">{viaUnits.length} {t('人')}</span></div>
-          <ul className="divide-y border-t">{viaUnits.map((v) => (
-            <li key={v.key} className="flex flex-wrap items-center gap-x-1.5 px-4 py-2.5">
-              <b className="font-medium">{v.person_name}</b>
-              {v.user_id === me.id && <StatusBadge>{t('本人')}</StatusBadge>}
-              {!v.linked && <StatusBadge>{t('未登录')}</StatusBadge>}
-              {v.rank_label && <span className="text-xs text-muted-foreground">{v.rank_label}</span>}
-              <span className="ml-auto text-xs text-muted-foreground">{unitsOf(v)}</span>
-            </li>))}</ul>
-        </>}
-        {gone.length > 0 && <p className="border-t px-4 py-3 text-xs text-muted-foreground">{t('已移出：')}{gone.map((m) => t('{user_name}（{0}）', { user_name: m.user_name, 0: day(m.left_on) })).join(t('、'))}</p>}
-      </CardContent>
-    </Card>
+    <section id="sec-members">
+      <SectionHead note={<>{members.length} {t('人')}</>}>{isUnit ? t('成员') : t('直属成员（过渡）')}</SectionHead>
+      {!isUnit && <Hint className="mb-3 px-1">{t('课题不直接加人，人经研究单元进入课题。这里是原有的直属名单，保留待清理，不再新增；去哪个研究单元由中心负责人安排。下属有效研究单元的成员和负责人列在下方「经研究单元」；总人数按人员档案去重。')}</Hint>}
+      {isUnit && <Hint className="mb-3 px-1">{tn('仅名单内人员可从本{un}的预算行提交支出申请、申领本{un}的接口额度。成员由中心负责人安排。', { un })}</Hint>}
+      {members.length === 0 ? <Empty>{t('名单暂无成员。')}</Empty> : <DataTable label={t('成员')} rows={members} id={(m) => m.id} cols={[
+        { key: 'who', label: t('成员'), main: true, cell: who }, { key: 'on', label: t('加入日期'), cell: (m) => day(m.joined_on) }, { key: 'by', label: t('加入人'), wide: true, cell: (m) => m.added_by_name ?? <Dash /> },
+        ...(isUnit ? [{ key: 'coins', label: t('池子份额'), right: true, cell: (m: ProjectMember) => (share(m) ? num(share(m)!.coins).toLocaleString(LOCALE) : <Dash />) }, { key: 'share', label: t('占比'), right: true, cell: (m: ProjectMember) => (share(m)?.share ? `${Math.round(num(share(m)!.share) * 100)}%` : <Dash />) }] : []),
+        { key: 'keys', label: t('名下接口额度'), right: true, cell: (m) => (m.holding > 0 ? t('{holding} 条', { holding: m.holding }) : <Dash />) },
+        ...(r.can_roster ? [{ key: 'act', label: '', right: true, cell: (m: ProjectMember) => remove(m) }] : [])]}
+        phoneRow={(m) => <ListRow title={who(m)} sub={<>{t('加入日期')} {day(m.joined_on)} · {m.added_by_name ?? '—'}{m.holding > 0 ? ` · ${t('名下接口额度')} ${t('{holding} 条', { holding: m.holding })}` : ''}{isUnit && share(m) ? ` · ${t('池子份额')} ${num(share(m)!.coins).toLocaleString(LOCALE)}` : ''}</>}>{remove(m)}</ListRow>} />}
+      {viaUnits.length > 0 && <>
+        <SectionHead note={<>{viaUnits.length} {t('人')}</>}>{t('经研究单元')}</SectionHead>
+        <Group>{viaUnits.map((v) => <ListRow key={v.key} value={unitsOf(v)} sub={v.rank_label}
+          title={<span className="flex flex-wrap items-center gap-2">{v.person_name}{v.user_id === me.id && <Tag>{t('本人')}</Tag>}{!v.linked && <Tag>{t('未登录')}</Tag>}</span>} />)}</Group>
+      </>}
+      {gone.length > 0 && <Foot>{t('已移出：')}{gone.map((m) => t('{user_name}（{0}）', { user_name: m.user_name, 0: day(m.left_on) })).join(t('、'))}</Foot>}
+    </section>
   );
 }

@@ -1,0 +1,92 @@
+// 与界面无关的共用部分：金额、日期、权限判断、各种取值的叫法、预算季度。新旧页面都从这里取。
+import type { ReactNode } from 'react';
+import type { ReqStatus } from './api';
+import { bjDate } from './bjdate';
+import { t, LOCALE } from './i18n';
+
+export const num = (v: string | number | null | undefined) => Number(v ?? 0);
+export const money = (v: string | number | null | undefined) =>
+  num(v).toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export const day = (v: string | null | undefined) => (v ? bjDate(v) : '—');
+export const pct = (a: number, b: number) => (b > 0 ? `${((a / b) * 100).toFixed(1)}%` : '—');
+// 站内锚点（#/guide/glossary、#/iterate/submit 等）：页面渲染完后滚到那一节并短暂高亮。
+// 首次打开时字体、内容还在加载，布局会变，也可能被路由切换时的「回到顶部」盖掉，所以渲染后、字体加载完、页面加载完和稍后几次都再对一下；
+// 期间本人自己动了滚轮、手指或键盘的，不再拉回去
+export function scrollToAnchor(id: string, highlight = true) {
+  let stop = false;
+  const off = () => { stop = true; };
+  const evs = ['wheel', 'touchmove', 'keydown'] as const;
+  evs.forEach((e) => addEventListener(e, off, { once: true, passive: true }));
+  const go = () => {
+    if (stop) return;
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (el instanceof HTMLDetailsElement) el.open = true;
+    el.scrollIntoView({ block: 'start' });
+  };
+  requestAnimationFrame(go);
+  setTimeout(go, 0); setTimeout(go, 250); setTimeout(go, 800);
+  document.fonts?.ready.then(go).catch(() => null);
+  if (document.readyState !== 'complete') addEventListener('load', go, { once: true });
+  setTimeout(() => evs.forEach((e) => removeEventListener(e, off)), 2000);
+  if (highlight) setTimeout(() => { const el = document.getElementById(id); if (!el) return; el.classList.remove('anchor-hit'); void el.offsetWidth; el.classList.add('anchor-hit'); setTimeout(() => el.classList.remove('anchor-hit'), 2200); }, 60);
+}
+export const today = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);   // 北京时间
+// 预算年度与预算行的季度跟中心季度走（12-09 定，2027 年度起）：Y 年度从 (Y-1)-11-01 到 Y-10-31，
+// 第1季度 11–1 月、第2季度 2–4 月、第3季度 5–7 月、第4季度 8–10 月（与数据库 budget_year_start / budget_year_end / budget_q 一致，0308）。
+// 2026 年度及以前的年度照原来按自然年。
+export const CENTER_FY_FROM = 2027;
+export const budgetYearStart = (y: number) => (y >= CENTER_FY_FROM ? `${y - 1}-11-01` : `${y}-01-01`);
+export const budgetYearEnd = (y: number) => (y >= CENTER_FY_FROM ? `${y}-10-31` : `${y}-12-31`);
+// 各季度的月份，如「11–1月」
+export const lineQM = (y: number) => (y >= CENTER_FY_FROM ? [t('11–1月'), t('2–4月'), t('5–7月'), t('8–10月')] : [t('1–3月'), t('4–6月'), t('7–9月'), t('10–12月')]);
+// 预算行季度的名字，如「第1季度（11–1月）」
+export const lineQN = (y: number) => lineQM(y).map((m, i) => t('第{0}季度（{1}）', { 0: i + 1, 1: m }));
+// 某天在 y 年度的第几季度：还没到这一年度为 0，年度已过为 4
+export function lineQNow(y: number, d: string): number {
+  if (d < budgetYearStart(y)) return 0;
+  if (d > budgetYearEnd(y)) return 4;
+  const m = Number(d.slice(5, 7));
+  return y >= CENTER_FY_FROM ? Math.floor(((m + 1) % 12) / 3) + 1 : Math.ceil(m / 3);
+}
+
+// 基础角色只有三种。负责人不是基础角色：通过立项的成员就是其课题的负责人。leader 是历史上的取值，一律按成员显示
+export const ROLE: Record<string, string> = { finance: t('财务岗'), director: t('中心负责人'), leader: t('成员'), member: t('成员') };
+export const ROLE_OPTIONS: [string, string][] = [['member', t('成员')], ['finance', t('财务岗')], ['director', t('中心负责人')]];
+// 学校身份
+export const PERSON: Record<string, string> = { teacher: t('教师'), postdoc: t('博士后'), phd: t('博士'), master: t('硕士'), ra: t('研究助理'), ri: t('研究实习生'), visitor: t('访问学生') };
+// 页面上的按钮和入口跟着权限点走；真正的检查在数据库里
+export const can = (me: { perms?: string[] }, ...codes: string[]) => codes.some((c) => me.perms?.includes(c));
+// 今天能不能领公共设备由库里按参与方式算好（0738），这里只有说法：线下的人才能领
+export const DEVICE_OFF: Record<string, string> = { blank: t('先填参与方式'), online: t('现在只在线上'), left: t('已离开') };
+export const FUND_KIND: Record<string, string> = { vertical: t('纵向'), fiscal: t('财政'), horizontal: t('横向') };
+// 一张经费卡当年可用的总数（下达数连同上年结转）。填了下达数的取所填的数，没填的取明细合计；后台视图已按此给出 cur
+export const cardTotal = (c: { cur: string }) => Number(c.cur);
+// 下达了但还没分到科目的部分
+export const cardGap = (c: { cur: string; assigned?: string; pooled?: boolean }) => (c.pooled ? 0 : Math.max(Number(c.cur) - Number(c.assigned ?? c.cur), 0));
+export const cardGranted = (c: { granted: string | null; carried_in: string; orig: string }) => (c.granted != null ? Number(c.granted) : Number(c.orig) - Number(c.carried_in));
+export const FUND_SOURCE: Record<string, string> = { school: t('学校'), national: t('国家'), provincial: t('省部'), enterprise: t('企业'), other: t('其他') };
+// 经费卡到期后结余的去向
+// 经费卡到期处理：新建、修改只能选到期回收或结转（0047 起结余上缴按项目办）；return 只出现在早年的旧卡上，仅供显示
+export const END_RULE: Record<string, string> = { recall: t('到期回收'), return: t('结余上缴（旧规则）'), carry: t('结转') };
+export const END_RULE_CHOICES: [string, string][] = [['recall', t('到期回收')], ['carry', t('结转')]];
+// 项目结束时结余的处理：结余上缴按项目办（如财政项目）
+export const CLOSE_RULE: Record<string, string> = { none: t('无须上缴'), return: t('结余上缴') };
+export const REQ: Record<ReqStatus, [string, string]> = {
+  pending: [t('待确认'), 'warn'], committed: [t('待提交学校'), 'pri'], at_school: [t('学校审核中'), 'pri'], posted: [t('已入账'), 'ok'],
+  returned: [t('已退回'), 'bad'], released: [t('已释放'), ''], rejected: [t('已驳回'), ''],
+};
+// 待批的申请停在哪一步
+export const STEP: Record<string, [string, string]> = { confirm: [t('待研究单元负责人确认'), 'warn'], director: [t('待中心负责人审批'), 'warn'], check: [t('待财务岗核对'), 'warn'] };
+export const reqBadge = (r: { status: ReqStatus; step?: string | null; over_amount?: string | null }): [string, string] =>
+  r.status !== 'pending' || !r.step ? REQ[r.status] : r.step === 'director' && Number(r.over_amount ?? 0) > 0 ? [t('超预算，待中心负责人审批'), 'bad'] : STEP[r.step];
+export const VERDICT: Record<string, [string, string]> = {
+  yes: [t('可报销'), 'ok'], conditional: [t('有条件报销'), 'warn'], no: [t('不可报销'), 'bad'], disputed: [t('有争议'), 'warn'],
+};
+export const CHANGE: Record<string, [string, string]> = {
+  pending: [t('待负责人确认'), 'warn'], filed: [t('已报发规办'), 'pri'], approved: [t('已批复'), 'ok'], rejected: [t('已驳回'), ''],
+};
+
+// 操作框里的一项输入（native/kit.tsx 的 ActDialog、旧的 ActionDialog 共用）
+export interface Field { name: string; label: string; type?: 'text' | 'password' | 'date' | 'time' | 'number' | 'month' | 'check' | 'multi' | 'area' | 'radio'; value?: string; required?: boolean; options?: [string, string][];
+  render?: (value: string, set: (v: string) => void) => ReactNode }   // render：自己画的一项（如附件）

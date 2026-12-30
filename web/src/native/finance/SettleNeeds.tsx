@@ -1,12 +1,12 @@
 // 结清还缺什么：每一条后面直接是能办的地方。未结的支出点开就地列出是哪几笔（点了才取），没填的结清日就地填，别的指到那一节。
 import { useState } from 'react';
 import { useViews, type Card, type CardSettleState, type Req, type SettleCheck } from '../../api';
-import { REQ, day, money, today } from '../../ui';
+import { REQ, day, money, today } from '../../base';
 import { t } from '../../i18n';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { FormSheet, Loading } from '../kit';
 import { CardCell } from './fields';
+import { FormSheet, Loading, Button } from '../kit';
 
 const OPEN = ['pending', 'committed', 'at_school', 'returned'];
 const link = 'text-brand hover:underline max-md:inline-flex max-md:min-h-11 max-md:items-center';
@@ -14,14 +14,14 @@ function ReqList({ c }: { c: Card }) {
   const { data, error } = useViews<{ reqs: Req[] }>({ reqs: ['request', { card_id: c.card_id }] });
   if (!data) return <Loading error={error} rows={2} />;
   const xs = data.reqs.filter((r) => OPEN.includes(r.status)).sort((a, b) => a.created_at.localeCompare(b.created_at));
-  return <ul className="-mx-1 max-h-72 overflow-y-auto">{xs.length === 0 ? <li className="px-1 py-2 text-sub text-muted-foreground">{t('都办完了，刷新这一页就看得到。')}</li> : xs.map((r) => <li key={r.id}><a href={`#/requests/${r.id}`} className="flex items-start gap-3 rounded-lg px-1.5 py-2 text-sub hover:bg-[var(--zz-fill)]">
+  return <ul className="-mx-1 max-h-72 overflow-y-auto">{xs.length === 0 ? <li className="px-1 py-2 text-sub text-muted-foreground">{t('都办完了，刷新这一页就看得到。')}</li> : xs.map((r) => <li key={r.id}><a href={`#/requests/${r.id}`} className="flex items-start gap-3 rounded-lg px-2 py-2 text-sub hover:bg-fill">
     <span className="min-w-0 flex-1"><span className="block break-words">{r.title}</span><span className="block text-small text-muted-foreground">{[REQ[r.status][0], r.requester_name, t('预计 {0} 入账', { 0: day(r.eta_date) })].filter(Boolean).join(' · ')}</span></span><span className="shrink-0 tabular-nums">{money(r.amount)}</span></a></li>)}</ul>;
 }
 function OpenReqs({ c, text }: { c: Card; text: string }) {
-  const mobile = useIsMobile(), [open, setOpen] = useState(false), title = t('{0} 未结的支出', { 0: c.name }), face = 'text-left text-brand underline-offset-2 hover:underline max-md:min-h-11';
-  if (mobile) return <><button type="button" className={face} aria-haspopup="dialog" onClick={() => setOpen(true)}>{text}</button><FormSheet open={open} onClose={() => setOpen(false)} title={title}>{open && <ReqList c={c} />}</FormSheet></>;
-  return <Popover open={open} onOpenChange={setOpen}><PopoverTrigger asChild><button type="button" className={face}>{text}</button></PopoverTrigger>
-    {open && <PopoverContent align="start" aria-label={title} className="w-96 gap-2 rounded-xl p-3.5"><p className="text-sub font-semibold">{title}</p><ReqList c={c} /></PopoverContent>}</Popover>;
+  const mobile = useIsMobile(), [open, setOpen] = useState(false), title = t('{0} 未结的支出', { 0: c.name }), face = 'text-left whitespace-normal';
+  if (mobile) return <><Button kind="link" className={face} aria-haspopup="dialog" onClick={() => setOpen(true)}>{text}</Button><FormSheet open={open} onClose={() => setOpen(false)} title={title}>{open && <ReqList c={c} />}</FormSheet></>;
+  return <Popover open={open} onOpenChange={setOpen}><PopoverTrigger asChild><Button kind="link" className={face}>{text}</Button></PopoverTrigger>
+    {open && <PopoverContent align="start" aria-label={title} className="w-96 gap-2 rounded-xl p-4"><p className="text-sub font-semibold">{title}</p><ReqList c={c} /></PopoverContent>}</Popover>;
 }
 
 /** st 是库里算好的缺哪些条件（财务岗、中心负责人才有）；没有的按 check 里的几个数写 */

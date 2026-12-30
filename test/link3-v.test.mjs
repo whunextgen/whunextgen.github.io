@@ -204,7 +204,7 @@ for (const fn of ['allocate_line', 'auto_allocate', 'suggest_allocation']) { ass
 for (const fn of ['ask_reimb', 'withdraw_reimb_ask', 'answer_reimb_ask', 'set_change_file_no', 'withdraw_fixed_change', 'place_lines']) { assert.ok(new RegExp(`\\n  ${fn}: \\[`).test(worker), `${fn} 在 RPC 里`); n++; }
 assert.ok(/confirm_change: \[\['id', 'uuid'\], \['file_no', 'text'\]\]/.test(worker) && /reject_change: \[\['id', 'uuid'\], \['note', 'text'\]\]/.test(worker), '确认、驳回变更的参数'); n++;
 assert.ok(worker.includes("'reimb_ask'"), 'api.reimb_ask 在 VIEWS 里（MCP 可读）'); n++;
-const ask = readFileSync('web/src/pages/Ask.tsx', 'utf8'), card = readFileSync('web/src/pages/Card.tsx', 'utf8'), rev = readFileSync('web/src/pages/Review.tsx', 'utf8'), acc = readFileSync('web/src/pages/Account.tsx', 'utf8');
+const ask = readFileSync('web/src/native/requests/Ask.tsx', 'utf8'), card = readFileSync('web/src/pages/Card.tsx', 'utf8'), rev = readFileSync('web/src/pages/Review.tsx', 'utf8'), acc = readFileSync('web/src/pages/Account.tsx', 'utf8');
 assert.ok(ask.includes("rpc('ask_reimb'") && ask.includes("rpc('answer_reimb_ask'") && ask.includes("rpc('withdraw_reimb_ask'"), '报销咨询页：提问、答复、撤回'); n++;
 assert.ok(card.includes("rpc('set_change_file_no'") && card.includes("t('学校驳回')"), '经费卡页：报送单号、学校驳回'); n++;
 assert.ok(rev.includes('<LineChange') && readFileSync('web/src/pages/LineChange.tsx', 'utf8').includes("rpc('withdraw_fixed_change'"), '课题页预算一栏：撤回调整申请'); n++;

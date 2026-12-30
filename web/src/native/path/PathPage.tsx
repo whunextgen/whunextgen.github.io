@@ -2,20 +2,16 @@
 // 有人员查看权限的人和中心负责人：左边是全中心和各级的人，右边是选中的那个人的主线，在那里认定级别。地址 /path、/path/me、/path/<人员档案>。
 import { useState, type ReactNode } from 'react';
 import { rpc, useViews, type Me, type PeoplePick } from '../../api';
-import { day, today, type Field } from '../../ui';
+import { day, today, type Field } from '../../base';
 import { t } from '../../i18n';
 import { useToolbar } from '../../app/Toolbar';
 import { useIsMobile } from '@/hooks/use-mobile';
 import type { PathPerson, PathTask, RankChange } from '../../path';
 import type { Assessment, Merit, PathAlert } from '../../growth';
 import { unitHref } from '../../unitBasics';
-import { ActDialog, Loading } from '../kit';
-import { Group, GroupNone, GroupRow } from '../group';
-import { NavRow } from '../list';
-import { Blank, Btn, PaneHead, SectionHead } from '../split';
-import { DataTable } from '../table';
-import { ActRow, DirPage, Main, Mini, OnePage, type DirGroup } from '../dir';
 import { RoutineNow, itemsOf, newest, span, type Ready, type Routine } from './parts';
+import { ActDialog, Button, DataTable, Empty, Group, GroupRow, Loading, Page, PaneHead, ListRow, SectionHead } from '../kit';
+import { type DirGroup, DirPage } from '../dir';
 
 interface Past { person_id: string; mine: boolean; code: string; rank_label: string; title: string; done_on: string; note: string | null; confirmed_by_name: string | null }
 interface Act { title: string; hint?: string; label: string; fields: Field[]; run: (v: Record<string, string>) => Promise<unknown> }
@@ -42,17 +38,17 @@ function Track({ p, tasks, routine, ready, past, changes, asm, onPosition }: { o
     ...past.map((x): Log => ({ at: x.done_on, title: x.title, sub: [x.rank_label, x.confirmed_by_name ? t('{0} 确认', { 0: x.confirmed_by_name }) : x.note].filter(Boolean).join(' · ') })),
   ].sort((a, b) => b.at.localeCompare(a.at));
   return <>
-    <div className="@container"><div className="grid gap-x-6 @2xl:grid-cols-2">
+    <div className="@container"><div className="grid gap-x-6 gap-y-8 @2xl:grid-cols-2">
       <section><SectionHead note={now ? t('本期 {0}', { 0: span(now) }) : undefined}>{t('平时')}</SectionHead>
         {now && <RoutineNow r={now} />}
         {duty && <Group className={now ? 'mt-2' : undefined}><GroupRow><span className="min-w-0 flex-1">{duty}</span></GroupRow></Group>}
-        {!now && !duty && <Group><GroupNone>{t('这一级没有每两周的要求。')}</GroupNone></Group>}</section>
+        {!now && !duty && <Group><Empty plain>{t('这一级没有每两周的要求。')}</Empty></Group>}</section>
       <section><SectionHead note={ready ? t(ready.kind_label) : undefined}>{t('晋升')}</SectionHead>
         <Group>
-          {list.length === 0 && <GroupNone>{t('这一级不再设晋升项。')}</GroupNone>}
-          {list.map((x) => <ActRow key={x.code} title={t(x.title)} sub={x.detail && t(x.detail)} value={x.status === 'done' ? <span className="text-brand">{t('已认定')}</span> : x.progress && t('论文 {0}', { 0: x.progress })}>
-            {x.code === 'st-position' && x.status !== 'done' && !open.some((a) => a.task_code === x.code) && onPosition && <Mini onClick={onPosition}>{t('申请认定')}</Mini>}</ActRow>)}
-          {open.map((a) => <NavRow key={a.id} title={a.task_code ? t('已申请：{0}', { 0: t(a.kind_label) }) : t('已申请')} sub={day(a.applied_at)} value={ASSESS_ST[a.status]} href={`#/assessment/${a.id}`} />)}
+          {list.length === 0 && <Empty plain>{t('这一级不再设晋升项。')}</Empty>}
+          {list.map((x) => <ListRow key={x.code} title={t(x.title)} sub={x.detail && t(x.detail)} value={x.status === 'done' ? <span className="text-brand">{t('已认定')}</span> : x.progress && t('论文 {0}', { 0: x.progress })}>
+            {x.code === 'st-position' && x.status !== 'done' && !open.some((a) => a.task_code === x.code) && onPosition && <Button size="sm" onClick={onPosition}>{t('申请认定')}</Button>}</ListRow>)}
+          {open.map((a) => <ListRow key={a.id} title={a.task_code ? t('已申请：{0}', { 0: t(a.kind_label) }) : t('已申请')} sub={day(a.applied_at)} value={ASSESS_ST[a.status]} href={`#/assessment/${a.id}`} />)}
         </Group></section>
     </div></div>
     {ready && ended.length > 0 && <>
@@ -64,7 +60,7 @@ function Track({ p, tasks, routine, ready, past, changes, asm, onPosition }: { o
       ]} phone={(r) => ({ title: span(r), sub: itemsOf(r).map(([k, v]) => `${k} ${did(v)}`).join(' · '), value: r.done ? t('已做到') : t('没做到') })} /></>}
     {log.length > 0 && <>
       <SectionHead>{t('以前的记录')}</SectionHead>
-      <Group>{log.map((x, i) => (x.href ? <NavRow key={i} title={x.title} sub={x.sub} value={day(x.at)} href={x.href} /> : <ActRow key={i} title={x.title} sub={x.sub} value={day(x.at)} />))}</Group></>}
+      <Group>{log.map((x, i) => (x.href ? <ListRow key={i} title={x.title} sub={x.sub} value={day(x.at)} href={x.href} /> : <ListRow key={i} title={x.title} sub={x.sub} value={day(x.at)} />))}</Group></>}
   </>;
 }
 
@@ -72,7 +68,7 @@ function Track({ p, tasks, routine, ready, past, changes, asm, onPosition }: { o
 function PersonPane({ p, tasks, changes, asm, onRank }: { p: PathPerson; tasks: PathTask[]; changes: RankChange[]; asm: Assessment[]; onRank?: () => void }) {
   const { data, error } = useViews<{ routine: Routine[]; ready: Ready[]; past: Past[] }>({ routine: ['path_routine', { person_id: p.person_id }], ready: ['path_ready', { person_id: p.person_id }], past: ['path_history', { person_id: p.person_id }] }, p.person_id);
   return <div>
-    <PaneHead title={p.person_name} sub={[p.rank_label, p.no, p.rank_since && t('{0} 认定', { 0: day(p.rank_since) }), !p.user_id && t('尚未登录')].filter(Boolean).join(' · ')} actions={onRank && <Btn onClick={onRank}>{t('认定级别')}</Btn>} />
+    <PaneHead title={p.person_name} sub={[p.rank_label, p.no, p.rank_since && t('{0} 认定', { 0: day(p.rank_since) }), !p.user_id && t('尚未登录')].filter(Boolean).join(' · ')} actions={onRank && <Button onClick={onRank}>{t('认定级别')}</Button>} />
     {!data ? <Loading error={error} rows={4} /> : <Track p={p} tasks={tasks} routine={data.routine} ready={data.ready[0]} past={data.past} changes={changes} asm={asm} />}
   </div>;
 }
@@ -98,7 +94,7 @@ export function NativePath({ me, route }: { me: Me; route: string }) {
     run: (v) => rpc('apply_assessment', { kind: r.kind, link: v.link || null, note: v.note || null }) });
   const canApply = at === 'me' && !!ready?.can_apply;
   const waiting = (data?.asm ?? []).filter((a) => a.can_decide);
-  const primary = canApply ? <Main onClick={() => setAct(apply(ready!))}>{t('申请晋升')}</Main> : undefined;
+  const primary = canApply ? <Button main onClick={() => setAct(apply(ready!))}>{t('申请晋升')}</Button> : undefined;
   if (!data) return <Loading error={error} />;
   const changesOf = (id: string) => data.changes.filter((c) => c.person_id === id), asmOf = (id: string) => data.asm.filter((a) => a.person_id === id);
   const people = [...data.pick].sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((p): [string, string] => [p.id, p.name]);
@@ -112,18 +108,18 @@ export function NativePath({ me, route }: { me: Me; route: string }) {
   const byNo = (a: PathPerson, b: PathPerson) => (a.no ? 0 : 1) - (b.no ? 0 : 1) || (a.no ?? '').localeCompare(b.no ?? '', 'en', { numeric: true }) || a.person_name.localeCompare(b.person_name, 'zh');
 
   const own = mine ? <Track p={mine} tasks={data.tasks} routine={data.routine} ready={ready} past={data.past} changes={changesOf(mine.person_id)} asm={asmOf(mine.person_id)} onPosition={() => setAct(position)} />
-    : <Blank action={<Btn href="#/account">{t('看我的账号')}</Btn>}>{t('本人的人员档案尚未对应正则账号，请联系中心负责人。')}</Blank>;
+    : <Empty action={<Button href="#/account">{t('看我的账号')}</Button>}>{t('本人的人员档案尚未对应正则账号，请联系中心负责人。')}</Empty>;
   const host = act && <ActDialog key={act.title} title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />;
   if (!seesAll) return <Solo status={mine?.rank_label} primary={primary} deps={[canApply]}>{own}{host}</Solo>;
 
   const director = me.role === 'director', merits = [...data.merits].sort((a, b) => b.done_on.localeCompare(a.done_on)).slice(0, 10);
   const all = <div><PaneHead title={t('全中心')} sub={RANKS.map(([k, label]) => [label, data.people.filter((p) => p.rank === k).length] as const).filter(([, n]) => n > 0).map(([label, n]) => `${label} ${n}`).join(' · ')} />
     <SectionHead note={waiting.length || undefined}>{t('待认定')}</SectionHead>
-    <Group>{waiting.length === 0 && <GroupNone>{t('没有待认定的申请。')}</GroupNone>}{waiting.map((a) => <NavRow key={a.id} strong title={a.person_name} sub={t(a.kind_label)} value={day(a.applied_at)} href={`#/assessment/${a.id}`} />)}</Group>
+    <Group>{waiting.length === 0 && <Empty plain>{t('没有待认定的申请。')}</Empty>}{waiting.map((a) => <ListRow key={a.id} strong title={a.person_name} sub={t(a.kind_label)} value={day(a.applied_at)} href={`#/assessment/${a.id}`} />)}</Group>
     {data.alerts.length > 0 && <><SectionHead>{t('须过问的研究单元')}</SectionHead>
-      <Group>{data.alerts.map((a, i) => (a.project_id ? <NavRow key={i} title={a.subject} sub={a.what} href={unitHref(a.project_id)} /> : <ActRow key={i} title={a.subject} sub={a.what} />))}</Group></>}
-    {director && <><SectionHead actions={<Mini onClick={() => setAct(merit)}>{t('确认一项')}</Mini>}>{t('德行')}</SectionHead>
-      <Group>{merits.length === 0 && <GroupNone>{t('还没有确认过。')}</GroupNone>}{merits.map((m) => <ActRow key={m.id} title={m.user_name} sub={m.what} value={`${m.virtue === 'heng' ? t('亨') : t('利')} · ${day(m.done_on)}`} />)}</Group></>}
+      <Group>{data.alerts.map((a, i) => (a.project_id ? <ListRow key={i} title={a.subject} sub={a.what} href={unitHref(a.project_id)} /> : <ListRow key={i} title={a.subject} sub={a.what} />))}</Group></>}
+    {director && <><SectionHead actions={<Button size="sm" onClick={() => setAct(merit)}>{t('确认一项')}</Button>}>{t('德行')}</SectionHead>
+      <Group>{merits.length === 0 && <Empty plain>{t('还没有确认过。')}</Empty>}{merits.map((m) => <ListRow key={m.id} title={m.user_name} sub={m.what} value={`${m.virtue === 'heng' ? t('亨') : t('利')} · ${day(m.done_on)}`} />)}</Group></>}
   </div>;
   const groups: DirGroup[] = [{ items: [...(mine ? [{ key: 'me', label: t('本人'), value: mine.rank_label, href: '#/path/me' }] : []), { key: 'all', label: t('全中心'), value: waiting.length ? t('{n} 份待认定', { n: waiting.length }) : undefined, href: '#/path/all' }] },
     ...RANKS.map(([k, label]): DirGroup => { const rows = data.people.filter((p) => p.rank === k && !p.mine).sort(byNo); return { label, note: t('{n} 人', { n: rows.length }), items: rows.map((p) => ({ key: p.person_id, label: p.person_name, value: p.no ?? undefined, href: `#/path/${p.person_id}` })) }; })];
@@ -131,7 +127,7 @@ export function NativePath({ me, route }: { me: Me; route: string }) {
     <DirPage title={t('成长主线')} home="#/path" groups={groups} value={arg ? at : null} first={first} primary={primary} deps={[data, canApply]} status={waiting.length > 0 ? t('{n} 份待认定', { n: waiting.length }) : undefined}>
       {(k) => { if (k === 'all') return all; if (k === 'me') return <div><PaneHead title={mine?.person_name ?? t('本人')} sub={mine?.rank_label} />{own}</div>;
         const p = data.people.find((x) => x.person_id === k);
-        return p ? <PersonPane key={k} p={p} tasks={data.tasks} changes={changesOf(k)} asm={asmOf(k)} onRank={p.can_set_rank ? () => setAct(rankAct(p)) : undefined} /> : <Blank action={<Btn href="#/path/all">{t('看全中心')}</Btn>}>{t('没有这个人。')}</Blank>; }}
+        return p ? <PersonPane key={k} p={p} tasks={data.tasks} changes={changesOf(k)} asm={asmOf(k)} onRank={p.can_set_rank ? () => setAct(rankAct(p)) : undefined} /> : <Empty action={<Button href="#/path/all">{t('看全中心')}</Button>}>{t('没有这个人。')}</Empty>; }}
     </DirPage>
     {host}
   </>;
@@ -140,5 +136,5 @@ export function NativePath({ me, route }: { me: Me; route: string }) {
 // 只有自己那一份的人：没有目录，直接是内容
 function Solo({ status, primary, deps, children }: { status?: string; primary?: ReactNode; deps: unknown[]; children: ReactNode }) {
   useToolbar({ status, primary }, [status, ...deps]);
-  return <OnePage>{children}</OnePage>;
+  return <Page>{children}</Page>;
 }

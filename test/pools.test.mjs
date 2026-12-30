@@ -163,8 +163,12 @@ await pass(ine[0]); await pass(ine[1]);
 await no('第 3 篇不行', /外校新人 没有审稿资格，已通过 2 篇，达到上限 2 篇/, D, 'decide_arr', { id: ine[2], verdict: 'approve' });
 // 同一个人两篇填的资格不一样
 const cl = await icml(SEC, null, [e('外校新人', true)]);
-await no('资格前后不一', /外校新人 的审稿资格，和已通过的另一篇里填的不一样/, D, 'decide_arr', { id: cl, verdict: 'approve' });
-// 作者都没有资格：每人 1 篇，不用定互审人
+await no('资格前后不一', /外校新人 的审稿资格，和已通过的另一份申请里填的相反/, D, 'decide_arr', { id: cl, verdict: 'approve' });
+// 作者都没有资格：ICML 默认要有一位合格作者（0797），没有的不能通过；关掉这一条，按每人 1 篇算，不用定互审人
+{ const nx = await icml(SEC, null, [e('外校丁', false), e('外校戊', false)]);
+  eq([(await codes(nx, SEC)), (await row(nx)).steps.flow], [[['none_elig', true]], [1, 2, 3, 4]], '不能通过，照样是四步');
+  await no('一位合格作者都没有', /不能通过：ICML 的投稿要有至少一位合格作者，由这位作者担任互审人/, D, 'decide_arr', { id: nx, verdict: 'approve' }); await call(D, 'withdraw_arr_registration', { id: nx }); }
+await call(D, 'save_arr_pool', { name: IC, rules: { need_eligible: false } });
 const no1 = await icml(SEC, null, [e('外校丁', false), e('外校戊', false)]), no2 = await icml(SEC, null, [e('外校己', false), e('外校丁', false)]);
 eq((await row(no1, SEC)).issues.map((x) => x.code), ['none_elig'], '申请人看得到这一条说明');
 await pass(no1);
@@ -206,10 +210,10 @@ for (const u of [O2, SEC, PA]) await no('别人不能转', /由中心负责人�
 await no('没有这个池子', /没有名为/, D, 'transfer_arr', { id: a2, pool: 'KDD' });
 const m2 = await call(D, 'transfer_arr', { id: a2, pool: IC });
 let r = await row(m2, O2);
-eq([r.title, r.project_id, r.status, r.track, r.from_id, r.from_title, r.authors.map((a) => [a.name, a.eligible]), r.issues, r.can_edit], ['旧稿二', U2, 'pending', null, a2, 'ARR 2027 年 1 月', [['虚构负责人', null], ['虚构老师甲', null]], [{ code: 'missing', block: true, what: ['track', 'eligible'] }], true], '带过去，写明缺什么');
+eq([r.title, r.project_id, r.status, r.track, r.from_id, r.from_title, r.authors.map((a) => [a.name, a.eligible]), r.issues, r.can_edit], ['旧稿二', U2, 'pending', null, a2, 'ARR 2027 年 1 月', [['虚构负责人', null], ['虚构老师甲', null]], [{ code: 'missing', block: true, what: ['track', 'eligible'], venue: 'ICML' }], true], '带过去，写明缺什么');
 r = await row(a2, O2); eq([r.status, r.suggest_venue, r.decide_note, r.moved_to, r.moved_title, r.transfer_pool], ['moved', 'ICML', '更合适', m2, 'ICML 2027', null], '原来的留着，连到新的');
 await no('不能转两次', /已经转过/, D, 'transfer_arr', { id: a2, pool: IC });
-await no('没补齐不能通过', /还没填完：方向、作者有没有审稿资格/, D, 'decide_arr', { id: m2, verdict: 'approve' });
+await no('没补齐不能通过', /还没填完：投稿类型、作者有没有审稿资格/, D, 'decide_arr', { id: m2, verdict: 'approve' });
 await clock('2027-01-13'); await call(O2, 'register_arr', { id: m2, title: '旧稿二', track: 'Theory', authors: [P(pO, true), P(pB, true)], tracked: true });
 eq(await codes(m2), [], '申请截止以后，带过来的还能补齐'); await pass(m2);
 await no('截止以后不能新申请', /申请已于 2027-01-12 截止/, O2, 'register_arr', { project: U4, title: 'x', track: 'y', authors: [P(pO2, true)], tracked: false, pool: IC });

@@ -2,26 +2,21 @@
 // 数据、权限和接口调用与原来相同（pages/PaperPost.tsx）。
 // 地址：/paper-post/<号>、/paper-post/set；/paper-post/<号>/support 当场记支持（飞书卡片的「我已支持」）；/paper-post/from/<成果> 带着成果打开登记表
 import { useEffect, useState } from 'react';
-import { buttonVariants } from '@/components/ui/button';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { go } from '../../bridge';
 import { rpc, useViews, type Achievement, type Me } from '../../api';
 import { t } from '../../i18n';
 import { unitHref } from '../../unitBasics';
 import { feishuText, num, when, type Hf, type Row, type Setting, type Support, type SupportRes } from '../../pages/PaperPost';
-import { Loading, notify, type Field } from '../kit';
-import { Group } from '../group';
-import { ActHost, type ListAct } from '../list';
-import { DataTable } from '../table';
-import { Blank, Btn, Facts, PaneHead, SectionHead, type Fact } from '../split';
-import { ActRow, DirPage, Main, Mini, Side, type DirGroup } from '../dir';
+import { type Act, ActHost, Button, DataTable, Empty, type Fact, Facts, type Field, Group, Loading, notify, PaneHead, ListRow, SectionHead } from '../kit';
+import { type DirGroup, DirPage } from '../dir';
 
 export function NativePaper({ me, route }: { me: Me; route: string }) {
   const [, , seq = '', more = ''] = route.split('?')[0].split('/'), mobile = useIsMobile();
   const director = me.role === 'director', fromId = seq === 'from' ? more : '';
   const { data, error, reload } = useViews<{ rows: Row[]; setting: Setting[]; supports: Support[]; hf: Hf[]; achs: Achievement[] }>({
     rows: ['paper_post'], setting: ['paper_post_setting'], supports: ['paper_support'], hf: ['hf_account'], achs: ['achievement'] });
-  const [act, setAct] = useState<ListAct | null>(null);
+  const [act, setAct] = useState<Act | null>(null);
   const target = /^\d+$/.test(seq) ? Number(seq) : null, wantSupport = target != null && more === 'support';
   const cfg = data?.setting[0];
 
@@ -31,7 +26,7 @@ export function NativePaper({ me, route }: { me: Me; route: string }) {
     notify.ok(o.already ? t('第 {seq} 号你已支持过，不重复记币。', { seq: r.seq }) : n > 0 ? t('第 {seq} 号已记支持，记 {0} 名义币。', { seq: r.seq, 0: num(n) }) : t('第 {seq} 号已记支持，记 0 名义币（本季度名额已满或你不在册）。', { seq: r.seq }));
     reload();
   }).catch(notify.err);
-  const register = (from?: Achievement): ListAct => ({ title: t('登记新论文'), submitLabel: t('登记'),
+  const register = (from?: Achievement): Act => ({ title: t('登记新论文'), submitLabel: t('登记'),
     hint: from ? t('挂在成果：{0}「{1}」。填 Hugging Face 论文页或 arXiv 链接，正则查到论文页后在「论文支持」页开放支持。', { 0: from.code, 1: from.title })
       : t('填 Hugging Face 论文页（huggingface.co/papers/<arXiv 编号>）或 arXiv 链接。正则查到论文页后在「论文支持」页开放支持；还没有论文页的会私信你。'),
     fields: [{ name: 'url', label: t('论文页或 arXiv 链接'), value: from?.link && /arxiv\.org|huggingface\.co/.test(from.link) ? from.link : '' },
@@ -53,13 +48,13 @@ export function NativePaper({ me, route }: { me: Me; route: string }) {
   if (!data) return <Loading error={error} />;
 
   const myHf = data.hf[0]?.hf_user ?? '';
-  const terms = (r: Row): ListAct => ({ title: t('第 {seq} 号的币额和期限', { seq: r.seq }), submitLabel: t('保存'),
+  const terms = (r: Row): Act => ({ title: t('第 {seq} 号的币额和期限', { seq: r.seq }), submitLabel: t('保存'),
     hint: r.status === 'open' ? t('进行中的，截止时间从开放支持时起算，已发到大群的消息跟着改。已支持的按当时的币额计。') : t('论文页出现、开放支持时按这里的期限算截止时间。'),
     fields: [{ name: 'amount', label: t('每人支持记多少名义币'), type: 'number', value: num(r.amount) }, { name: 'days', label: t('期限天数（1–60）'), type: 'number', value: String(r.days) }],
     run: (v) => rpc('set_paper_post_terms', { seq: r.seq, amount: v.amount ? Number(v.amount) : null, days: v.days ? Number(v.days) : null }) });
-  const hf: ListAct = { title: t('我的 Hugging Face 用户名'), submitLabel: t('保存'), hint: t('选填。截止时按论文页的公开点赞名单核对一次，只提示中心负责人，不影响已记的币；正则不收集 token、不替人点赞。留空即清除。'),
+  const hf: Act = { title: t('我的 Hugging Face 用户名'), submitLabel: t('保存'), hint: t('选填。截止时按论文页的公开点赞名单核对一次，只提示中心负责人，不影响已记的币；正则不收集 token、不替人点赞。留空即清除。'),
     fields: [{ name: 'hf_user', label: t('Hugging Face 用户名（留空清除）'), required: false, value: myHf }], run: (v) => rpc('set_hf_account', { hf_user: v.hf_user || '' }) };
-  const defaults: ListAct = { title: t('新论文的默认币额和期限'), submitLabel: t('保存'), hint: t('只影响之后登记的论文；已登记的单篇在列表里改。点「我已支持」一下即完成，每人每篇一次，作者本人不计。'),
+  const defaults: Act = { title: t('新论文的默认币额和期限'), submitLabel: t('保存'), hint: t('只影响之后登记的论文；已登记的单篇在列表里改。点「我已支持」一下即完成，每人每篇一次，作者本人不计。'),
     fields: [{ name: 'amount', label: t('每人支持记多少名义币'), type: 'number', value: num(cfg?.amount ?? 2) }, { name: 'days', label: t('期限天数（1–60）'), type: 'number', value: String(cfg?.days ?? 7) }],
     run: (v) => rpc('set_paper_post_setting', { amount: Number(v.amount), days: Number(v.days) }) };
   const title = (r: Row) => r.title ?? `arXiv ${r.hf_id}`;
@@ -83,11 +78,11 @@ export function NativePaper({ me, route }: { me: Me; route: string }) {
     ];
     return <div key={r.seq}>
       <PaneHead title={title(r)} sub={r.i_supported ? `${r.status_label} · ${t('你已支持')}` : r.status_label} actions={<>
-        <a className={buttonVariants({ variant: 'secondary' })} href={r.url} target="_blank" rel="noreferrer">{r.status === 'open' ? t('去支持') : t('论文页')}</a>
-        {r.status === 'awaiting_page' && <a className={buttonVariants({ variant: 'secondary' })} href="https://huggingface.co/papers" target="_blank" rel="noreferrer">Daily Papers</a>}
-        {own && r.status === 'awaiting_page' && <Btn onClick={() => ok(rpc('recheck_paper_post', { seq: r.seq }), t('第 {seq} 号已排队重新检查，几分钟内正则会去 Hugging Face 再查一次。', { seq: r.seq }))}>{t('重新检查')}</Btn>}
-        {r.can_edit && (early || r.status === 'open') && <Btn onClick={() => setAct(terms(r))}>{t('改币额和期限')}</Btn>}
-        {own && early && <Btn onClick={() => setAct({ title: t('确定撤回第 {seq} 号登记吗？', { seq: r.seq }), submitLabel: t('撤回'), danger: true, fields: [], run: () => rpc('withdraw_paper_post', { seq: r.seq }).then(() => notify.ok(t('第 {seq} 号已撤回。', { seq: r.seq }))) })}>{t('撤回')}</Btn>}</>} />
+        <Button href={r.url}>{r.status === 'open' ? t('去支持') : t('论文页')}</Button>
+        {r.status === 'awaiting_page' && <Button href="https://huggingface.co/papers">Daily Papers</Button>}
+        {own && r.status === 'awaiting_page' && <Button onClick={() => ok(rpc('recheck_paper_post', { seq: r.seq }), t('第 {seq} 号已排队重新检查，几分钟内正则会去 Hugging Face 再查一次。', { seq: r.seq }))}>{t('重新检查')}</Button>}
+        {r.can_edit && (early || r.status === 'open') && <Button onClick={() => setAct(terms(r))}>{t('改币额和期限')}</Button>}
+        {own && early && <Button onClick={() => setAct({ title: t('确定撤回第 {seq} 号登记吗？', { seq: r.seq }), submitLabel: t('撤回'), danger: true, fields: [], run: () => rpc('withdraw_paper_post', { seq: r.seq }).then(() => notify.ok(t('第 {seq} 号已撤回。', { seq: r.seq }))) })}>{t('撤回')}</Button>}</>} />
       <Facts rows={facts} />
       {list.length > 0 && <><SectionHead note={t('{0} 人', { 0: list.length })}>{own ? t('支持记录') : t('我的支持')}</SectionHead>
         <DataTable label={t('支持记录')} rows={list} id={(x) => x.id} initial={['at', 'desc']} cols={[
@@ -97,14 +92,14 @@ export function NativePaper({ me, route }: { me: Me; route: string }) {
     </div>;
   };
   const settings = <div><PaneHead title={t('设置')} /><Group>
-    <ActRow title={t('我的 Hugging Face 用户名')} sub={t('选填，只用于截止时核对')} value={myHf || t('未填')}><Mini onClick={() => setAct(hf)}>{myHf ? t('修改') : t('填写')}</Mini></ActRow>
-    <ActRow title={t('默认币额和期限')} sub={cfg?.updated_by_name ? t('{0} {1} 设定', { 0: cfg.updated_by_name, 1: when(cfg.updated_at) }) : undefined} value={t('{0} 币 · {1} 天', { 0: num(cfg?.amount ?? 2), 1: cfg?.days ?? 7 })}>{director && <Mini onClick={() => setAct(defaults)}>{t('修改')}</Mini>}</ActRow>
+    <ListRow title={t('我的 Hugging Face 用户名')} sub={t('选填，只用于截止时核对')} value={myHf || t('未填')}><Button size="sm" onClick={() => setAct(hf)}>{myHf ? t('修改') : t('填写')}</Button></ListRow>
+    <ListRow title={t('默认币额和期限')} sub={cfg?.updated_by_name ? t('{0} {1} 设定', { 0: cfg.updated_by_name, 1: when(cfg.updated_at) }) : undefined} value={t('{0} 币 · {1} 天', { 0: num(cfg?.amount ?? 2), 1: cfg?.days ?? 7 })}>{director && <Button size="sm" onClick={() => setAct(defaults)}>{t('修改')}</Button>}</ListRow>
   </Group></div>;
   return <>
     <DirPage title={t('论文支持')} home="#/paper-post" groups={groups} value={fromId || !seq ? null : seq} first={first ? String(first.seq) : 'none'} status={t('{0} 篇进行中', { 0: open.length })} deps={[data, can, r?.seq]}
-      group={can && !mobile ? <Side onClick={add}>{t('登记')}</Side> : undefined} primary={can ? <Main onClick={() => { support(r!); }}>{t('我已支持')}</Main> : mobile && r ? undefined : <Main onClick={add}>{t('登记新论文')}</Main>}>
-      {(k) => (k === 'set' ? settings : k === 'none' ? <Blank action={<Btn href="#/outcome">{t('从成果发起')}</Btn>}>{t('现在没有新论文。支持一篇记 {0} 名义币。', { 0: num(cfg?.amount ?? 2) })}</Blank>
-        : r ? pane(r) : <Blank action={<Btn href="#/paper-post">{t('看进行中的')}</Btn>}>{t('没有这篇新论文，可能已撤回。')}</Blank>)}
+      group={can && !mobile ? <Button kind="quiet" onClick={add}>{t('登记')}</Button> : undefined} primary={can ? <Button main onClick={() => { support(r!); }}>{t('我已支持')}</Button> : mobile && r ? undefined : <Button main onClick={add}>{t('登记新论文')}</Button>}>
+      {(k) => (k === 'set' ? settings : k === 'none' ? <Empty action={<Button href="#/outcome">{t('从成果发起')}</Button>}>{t('现在没有新论文。支持一篇记 {0} 名义币。', { 0: num(cfg?.amount ?? 2) })}</Empty>
+        : r ? pane(r) : <Empty action={<Button href="#/paper-post">{t('看进行中的')}</Button>}>{t('没有这篇新论文，可能已撤回。')}</Empty>)}
     </DirPage>
     <ActHost act={act} onClose={() => setAct(null)} onDone={reload} />
   </>;
