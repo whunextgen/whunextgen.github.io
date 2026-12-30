@@ -112,7 +112,7 @@ await call(null, "select feedback_reply_save($1, null, 'GitHub 返回 403：Reso
 const r3 = (await q('select status, tries, last_error from feedback_reply where id = $1', [R3]))[0];
 assert.deepEqual([r3.status, r3.tries], ['failed', 8]); n++;
 const fail = (await q("select payload from feishu_outbox where user_id = $1 order by id desc limit 1", [O]))[0].payload;
-assert.match(fail.text, /^反馈回复未发出：第 \d+ 号反馈的回复试了 8 次，没能发到 GitHub。原因：GitHub 返回 403/); assert.equal(fail.url, '#/feedback'); n++;
+assert.match(fail.text, /^第 \d+ 号反馈的回复没办成，试了 8 次，没能发到 GitHub。原因：GitHub 返回 403/); assert.equal(fail.url, '#/feedback'); n++;
 assert.equal((await dms()).filter((x) => x.payload.seq === F3.seq).length, 0); n++;                                          // 没发出去的不通知提交人
 assert.ok(!(await call(null, 'select id from feedback_reply_todo()')).some((r) => r.id === R3)); n++;
 assert.equal((await call(O, 'select replies from api.feedback where id = $1', [F3.id]))[0].replies[1].last_error, 'GitHub 返回 403：Resource not accessible'); n++;

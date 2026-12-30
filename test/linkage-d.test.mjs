@@ -60,7 +60,7 @@ await call(D, 'select cancel_session($1, $2)', [FS1, '虚构原因']);
 assert.deepEqual(await events('session', FS1), ['created', 'cancelled']); n++;
 assert.equal((await one('select session_id from finmeet_topic where id = $1', [topic])).session_id, FS2); n++;   // 会前事项转下一场
 let rows = await fresh();
-assert.equal(texts(rows.filter((r) => r.user_id === F), /^财务人事会议会前事项转下一场：.*「虚构事项：备用金额度」转到/).length, 1); n++;
+assert.equal(texts(rows.filter((r) => r.user_id === F), /财务人事会议取消，你提交的「虚构事项：备用金额度」转到 .* 那一场/).length, 1); n++;
 // 讲座到点没开：记为未开、通知排期岗位
 await q("update path_param set value = to_jsonb('2026-12-16T19:00:00+08'::timestamptz) where key = 'schedule_live_from'");   // 不自动开会
 const LS = await sched(H, 'lecture', null, '2026-12-12', '15:00');
@@ -103,7 +103,7 @@ await q("insert into seminar_organizer(seminar,user_id,person_id,set_by) select 
 await fresh();
 await q("delete from seminar_organizer where seminar = 'cog' and user_id = $1", [V2]);
 rows = await fresh();
-assert.ok(texts(rows.filter((r) => r.user_id === D), /^研讨会组织者待补：/).length === 1); n++;
+assert.ok(texts(rows.filter((r) => r.user_id === D), /研讨会只剩 \d+ 位组织者/).length === 1); n++;
 // 研讨会录音整理：核对后才记币
 const se = (await one("insert into attend_event(kind,seminar,held_on,recorded_by,started_at,ended_at) values('seminar','cog','2026-12-16',$1,now(),now()) returning id", [V1])).id;
 await q("insert into meeting_transcript(event_id, source, body, fetched_at, tries, extracted_at, drafts) values($1,'feishu','虚构逐字稿',now(),1,now(),2)", [se]);
@@ -130,7 +130,7 @@ await raises(/中心负责人/, A, 'select set_group_chat($1,$2)', ['assist', 'o
 await fresh();
 await call(null, 'select feishu_chat_save($1::text::jsonb)', [JSON.stringify([{ chat_id: COUNCIL, name: '虚构联席会议群' }])]);
 assert.equal((await call(D, 'select count(*)::int c from api.feishu_chat'))[0].c, 1); n++;
-assert.equal(texts(await fresh(), /^正则已不在群「虚构全员群」里：这个群在用（全员群）/).length, 1); n++;
+assert.equal(texts(await fresh(), /^正则已不在群「虚构全员群」里（全员群），消息发不进去/).length, 1); n++;
 // 日程改名：按场次上记的日程编号
 await q("update meeting_session set cal_event_id = 'demo_evt_1_1765000000', cal_title = '虚构 例会', cal_exception = false, status = 'scheduled' where id = $1", [FS2]);
 await call(D, 'select calendar_rename($1,$2)', ['虚构例会', '虚构新例会']).catch(async () => q("insert into calendar_rename(from_title,to_title) values('虚构例会','虚构新例会')"));

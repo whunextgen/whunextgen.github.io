@@ -57,7 +57,7 @@ const U2 = await mkUnit('DEMO-T-02', P);
 const cp2 = (await ops(U2, 'create_project'))[0];
 await sys("select aldine_op_done($1, false, null, 'Aldine 返回 404', true)", [cp2.id]);
 eq((await one('select status from aldine_op where id = $1', [cp2.id])).status, 'failed');
-ok(await outbox(P, /没能自动建成.*CLAIN arXiv preprint/), '建不成通知负责人');
+ok(await outbox(P, /没建成.*CLAIN arXiv preprint/), '建不成通知负责人');
 ok((await q("select * from my_todo_all where user_id = $1 and kind = 'unit_aldine_bind' and obj_id = $2", [P, U2])).length === 1, '待办：绑定');
 
 // ---------- 二、绑定只由负责人改；交稿只认绑定；没绑定的写回 ----------

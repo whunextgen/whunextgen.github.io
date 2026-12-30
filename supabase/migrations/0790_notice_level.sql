@@ -59,6 +59,9 @@ end $$;
 
 -- ---------- 三、正文 ----------
 -- 第一句直接说事：去掉「某某通知：」「某某提醒：」这种开头；换行并成一段；超过字数的截到整句
+-- 时间都是北京时间，正则自己写的话不注明；人写的（宣传、置顶）一字不动
+create or replace function notice_plain(p jsonb, p_text text) returns text language sql immutable as $$
+  select case when p ? 'promotion' then p_text else replace(p_text, '（北京时间）', '') end $$;
 create or replace function notice_say(p_text text, p_max int default 120) returns text language plpgsql immutable as $$
 declare t text := btrim(coalesce(p_text, '')); s text;
 begin
@@ -85,7 +88,7 @@ $$;
 create or replace function notice_lecture_ok(p jsonb) returns boolean language sql stable security definer set search_path = public as $$
   select exists (select 1 from meeting_session m where m.id::text = p #>> '{ref,session}' and m.kind = 'lecture'
     and case p #>> '{ref,kind}' when 'preview' then m.status = 'scheduled' and m.starts_at > app_now() and p->>'text' like '讲座预告：%'
-                                when 'time' then p->>'text' ~ '^讲座(时间更改|取消)：' else false end)
+                                when 'time' then p->>'text' ~ '^(讲座(时间更改|取消)：|周日讲座(「.*」)?(改到|取消，))' else false end)
 $$;
 create or replace function notice_big_ok(p jsonb) returns boolean language sql stable security definer set search_path = public as $$
   select notice_lecture_ok(p) or exists (select 1 from promotion x where x.id::text = p->>'promotion' and x.status = 'approved' and 'feishu' = any(x.channels)
@@ -101,14 +104,14 @@ begin
   if tg_op = 'UPDATE' then
     -- 排着的又改了正文：发出去的话跟着重算
     if not (new.payload ? 'digest') and (not (new.payload ? 'say') or new.payload->>'text' is distinct from old.payload->>'text' and new.payload->>'say' is not distinct from old.payload->>'say') then
-      new.payload := new.payload || jsonb_build_object('say', notice_say(new.payload->>'text')); end if;
+      new.payload := new.payload || jsonb_build_object('say', notice_say(notice_plain(new.payload, new.payload->>'text'))); end if;
     return new;
   end if;
   tag := coalesce(new.payload->>'level', nullif(current_setting('fp.level', true), ''));
   new.payload := new.payload - 'level';
   new.level := coalesce(substring(tag from '(log|info|action|urgent)$'), 'log');
   new.src := coalesce(new.src, substring(tag from '^([a-z]+):'));
-  if not (new.payload ? 'digest') then new.payload := new.payload || jsonb_build_object('say', notice_say(coalesce(new.payload->>'say', new.payload->>'text'))); end if;
+  if not (new.payload ? 'digest') then new.payload := new.payload || jsonb_build_object('say', notice_say(notice_plain(new.payload, coalesce(new.payload->>'say', new.payload->>'text')))); end if;
   if grp then new.payload := new.payload - 'act'; end if;
   if new.status <> 'queued' then return new; end if;     -- 不是要发的（补记的旧消息）：只记级别
   -- 改、撤已经发出的那一条：跟着原来那条，不受时间限制
@@ -193,7 +196,7 @@ begin
         select * into m from meeting_session where id::text = r.payload #>> '{ref,session}';
         if m.id is null or m.status <> 'scheduled' or m.starts_at <= app_now() or (r.payload #>> '{ref,kind}' = 'remind' and m.cfp_until <= app_now()) then
           update feishu_outbox set status = 'log', last_error = '会议已取消或时间已过', updated_at = now() where id = r.id; continue; end if;
-        s := notice_say(session_card_text(m.id, r.payload #>> '{ref,kind}'));
+        s := notice_say(notice_plain('{}', session_card_text(m.id, r.payload #>> '{ref,kind}')));
       end if;
       ids := ids || r.id;
       if not exists (select 1 from jsonb_array_elements(items) i where i->>'say' = s) then

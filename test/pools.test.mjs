@@ -115,7 +115,7 @@ const msgs = async (u) => (await q("select level, payload->>'text' t, payload->>
 const about = async (u, re) => (await msgs(u)).filter((x) => re.test(x.t));
 const rev = async (id, uid = D) => (await row(id, uid)).reviewer?.name ?? null, set = (uid, id, who) => call(uid, 'set_arr_reviewer', { id, ...who });
 eq([(await row(i1)).steps.state, (await row(i1)).can_reviewer, (await row(i1, O)).can_reviewer, (await row(i1)).can_assign], ['sponsor', true, true, false], '没填也能通过，停在第 2 步，中心没有要分配的');
-eq((await about(O, /虚构稿 1|ICML/)).at(-1), { level: 'action', t: '你 12 月 30 日交的「ICML 2027」投稿申请通过了，互审人还没填，请从有审稿资格的作者里选一位。', u: '#/outcome/arr/' + i1, status: 'queued' }, '通过了还没填的，是要申请人办的');
+eq((await about(O, /虚构稿 1|ICML/)).at(-1), { level: 'action', t: '你 12 月 30 日交的「ICML 2027」投稿申请通过了，请从有审稿资格的作者里填一位互审人。', u: '#/outcome/arr/' + i1, status: 'queued' }, '通过了还没填的，是要申请人办的');
 eq([(await row(i1)).reviewers, (await row(i1, O)).reviewers], [[{ person_id: pO, user_id: O, name: '虚构负责人', left: 6 }, { person_id: pA, user_id: PA, name: '虚构老师甲', left: 6 }], [{ person_id: pO, user_id: O, name: '虚构负责人' }, { person_id: pA, user_id: PA, name: '虚构老师甲' }]], '能填的人；各人还剩几篇不给申请人看');
 await no('没填不能登记编号', /先填互审人/, O, 'record_arr_number', { id: i1, number: 11 });
 await no('中心不能分配', /互审人由申请人在申请里自己填，不用中心分配/, D, 'assign_arr', { registration: i1, sponsor: O });
@@ -123,7 +123,7 @@ await no('不是作者不行', /互审人要从这篇稿子的作者里选/, O, 
 for (const u of [O2, X, HR]) await no('别人不能填', /不存在，或你没有权限|由申请的负责人填/, u, 'set_arr_reviewer', { id: i1, person: pO });
 await set(O, i1, { person: pO });
 eq([await rev(i1), await rev(i1, O), (await row(i1)).reviewer.n, (await row(i1, O)).reviewer.n, (await row(i1)).status, (await row(i1)).steps.state, (await as(D, 'select remaining from api.arr_sponsor'))[0].remaining], ['虚构负责人', '虚构负责人', 1, undefined, 'approved', 'number', 1], '填了就生效，不用重新决定；中心看得到篇数');
-eq([(await about(O, /互审人还没填/)).at(-1).status, (await about(O, /你被填为/)).length], ['log', 0], '填好了，「还没填」不再发；填自己的不通知自己');
+eq([(await about(O, /填一位互审人/)).at(-1).status, (await about(O, /你被填为/)).length], ['log', 0], '填好了，「还没填」不再发；填自己的不通知自己');
 // 换人：换过谁有记录，被填的人收到一次知会，换下来还没发的不发
 await set(O, i1, { person: pA });
 eq((await about(PA, /互审人/)), [{ level: 'info', t: '你被填为《虚构稿 1》的 ICML 互审人，2 月 24 日到 3 月 16 日审稿。', u: '#/outcome/arr/' + i1, status: 'held' }], '告诉被填的人');

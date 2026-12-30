@@ -62,7 +62,7 @@ revoke all on function session_card_now(timestamptz, text), session_tell(uuid, t
 alter table promotion add column if not exists paper_post_id uuid references paper_post(id);
 create index if not exists promotion_paper_post on promotion (paper_post_id) where paper_post_id is not null;
 create or replace function paper_post_say(p paper_post) returns text language sql stable security definer set search_path = public as $$
-  select format(case p.status when 'withdrawn' then '论文《%1$s》已撤回，不再记支持。' when 'closed' then '论文《%1$s》的支持已截止，共 %2$s 人。' else '新论文《%1$s》请大家支持，%3$s（北京时间）截止。' end,
+  select format(case p.status when 'withdrawn' then '论文《%1$s》已撤回，不再记支持。' when 'closed' then '论文《%1$s》的支持已截止，共 %2$s 人。' else '新论文《%1$s》请大家支持，%3$s 截止。' end,
     case when length(t) > 70 then left(t, 69) || '…' else t end, coalesce(p.closed_count, 0), bj_at(p.deadline)) from (select coalesce(p.title, 'arXiv ' || p.hf_id) as t) x
 $$;
 create or replace function paper_post_promote(p paper_post) returns void language plpgsql security definer set search_path = public as $$
@@ -147,15 +147,14 @@ begin
      'perform dmeet_tell(v_id, ''info'', tk.assigner_id, format(''%s 的'),
     -- 质疑卡已经取消，组织者不再记入质疑
     ('set_seminar_organizers', '、开会并记入质疑', '，并主持开会'),
-    ('aldine_op_take', '（按中心模板建项目，或把研讨会质疑写成批注）', '（按中心模板建项目）'),
     -- 联席会议群不再算在用的群
     ('feishu_chat_save', 'or r.id = council_chat() or exists (select 1 from seminar where chat_id = r.id) then', '/* 在用 */ or exists (select 1 from seminar where chat_id = r.id) then'),
     ('feishu_chat_save', 'case when r.id = council_chat() then ''联席会议群'' end, (select', '/* 研讨会 */ (select'),
     ('trg_person_roster', '、开会并记入质疑', '，并主持开会'),
     -- 担保人要在截稿以后填表；撤回的通知由 trg_arr_claim_notice 发
     ('assign_arr', 'perform notify_user(p_sponsor, format(''ARR 担保已分配：「%s」一轮有一篇投稿由你担保。题目、方向和填表时限在「成果 › 投稿申请」里；做不了的，请在那里写明原因'', r.cycle));',
-     'perform notice(''submission:action'', p_sponsor::text, format(''「%s」有一篇投稿由你担保，请在 %s（北京时间）前到 OpenReview 填好担保表。做不了的，点开写明原因。'', arr_title(r.cycle),
-      (select bj_at(y.deadline + interval ''48 hours'') from arr_cycle y where y.name = r.cycle)), ''#/outcome/arr/'' || r.id, null, null, ''claim:'' || cid);'),
+     'perform notice(''submission:action'', p_sponsor::text, format(''「%s」有一篇投稿由你担保，请在 %s 前到 OpenReview 填担保表。做不了的，点开写明原因。'', arr_title(r.cycle),
+      (select bj_short(y.deadline + interval ''48 hours'') from arr_cycle y where y.name = r.cycle)), ''#/outcome/arr/'' || r.id, null, null, ''claim:'' || cid);'),
     ('withdraw_arr', 'perform notify_user(c.sponsor_id, format(''ARR 担保已撤回：「%s」一轮分配给你的一项担保已撤回，名额已退回'', c.cycle));',
      'null;   -- 通知由 trg_arr_claim_notice 发'),
     ('arr_transfer', '  perform arr_send(nid, o.created_by);
@@ -179,6 +178,126 @@ begin
 end $do$;
 update release_note set target = 'assist' where status = 'pending' and target = 'group';
 select due_set('meeting_schedule_tick', id || ':preview', ((held_on - 1) + time '08:30') at time zone 'Asia/Shanghai') from meeting_session where kind = 'lecture' and status = 'scheduled' and starts_at > now();
+
+-- ---------- 说法：一两句话，说清谁、什么事、什么时候、要做什么 ----------
+-- 时间都按北京时间写，不另注明；改期写新的和原定的，不写时长；要去哪一页由按钮带过去
+create or replace function bj_short(p timestamptz) returns text language sql stable set search_path = public as $$
+  select to_char(p at time zone 'Asia/Shanghai', 'FMMM" 月 "FMDD" 日 "HH24:MI') $$;
+create or replace function bj_say(p timestamptz) returns text language sql stable set search_path = public as $$
+  select to_char(p at time zone 'Asia/Shanghai', 'FMMM" 月 "FMDD" 日"') || '（' || (array['周日','周一','周二','周三','周四','周五','周六'])[extract(dow from p at time zone 'Asia/Shanghai')::int + 1] || '）' || to_char(p at time zone 'Asia/Shanghai', 'HH24:MI') $$;
+create or replace function bj_md(p date) returns text language sql stable set search_path = public as $$ select to_char(p, 'FMMM" 月 "FMDD" 日"') $$;
+create or replace function session_called(p_session uuid) returns text language sql stable security definer set search_path = public as $$
+  select case m.kind when 'seminar' then '「' || (select name from seminar where code = m.seminar) || '」研讨会' when 'lecture' then '周日讲座' || coalesce('「' || left(m.theme, 40) || '」', '') else session_name(m.kind, m.seminar) end from meeting_session m where m.id = p_session $$;
+-- 开会时间没动、只动了报告截止的，只说截止
+create or replace function session_moved_text(p_session uuid, p_old timestamptz) returns text language sql stable security definer set search_path = public as $$
+  select session_called(m.id) || case when m.starts_at is not distinct from p_old then format('的报告截止改到 %s，开会时间不变。', bj_say(m.cfp_until))
+    else format('改到 %s%s。', bj_say(m.starts_at), '，原定 ' || bj_short(p_old)) || case when m.kind = 'seminar' then coalesce('报告 ' || bj_short(m.cfp_until) || ' 截止。', '') else '' end end
+  from meeting_session m where m.id = p_session $$;
+revoke all on function bj_short(timestamptz), bj_say(timestamptz), bj_md(date), session_called(uuid), session_moved_text(uuid, timestamptz) from public;
+do $do$
+declare r record; d text; n text;
+begin
+  for r in select * from (values
+    ('session_notify_change', $a$format('研讨会时间更改：%s改为 %s（北京时间）召开，时长 %s 分钟；报告截止 %s（北京时间）。原定 %s 召开、%s 截止。',
+        session_name(m.kind, m.seminar), bj_at(m.starts_at), m.minutes, bj_at(m.cfp_until), bj_at(p_old_start), bj_at(p_old_cfp))$a$, $a$session_moved_text(m.id, p_old_start)$a$),
+    ('session_notify_change', $a$format('财务人事会议时间更改：财务人事会议改为 %s（北京时间）召开，时长 %s 分钟。原定 %s。', bj_at(m.starts_at), m.minutes, bj_at(p_old_start))$a$, $a$/* 财务人事会议 */ session_moved_text(m.id, p_old_start)$a$),
+    ('session_notify_change', $a$format('联席会议时间更改：联席会议改为 %s（北京时间）召开，时长 %s 分钟。原定 %s。', bj_at(m.starts_at), m.minutes, bj_at(p_old_start))$a$, $a$/* 联席会议 */ session_moved_text(m.id, p_old_start)$a$),
+    ('session_notify_change', $a$format('讲座时间更改：周日讲座改为 %s（北京时间）%s。原定 %s。', bj_at(m.starts_at), case when m.theme is not null then '，主题：' || m.theme else '' end, bj_at(p_old_start))$a$, $a$/* 改期 */ session_moved_text(m.id, p_old_start)$a$),
+    ('session_notify_cancel', $a$format('研讨会取消：原定 %s（北京时间）的%s取消。%s%s', bj_at(m.starts_at), session_name(m.kind, m.seminar), why, tail)$a$, $a$session_called(m.id) || format('取消，原定 %s。%s%s', bj_say(m.starts_at), why, tail)$a$),
+    ('session_notify_cancel', $a$tail := '下一场照常征稿' || coalesce('，定于 ' || bj_at(nx.starts_at) || '（北京时间）', '') || '。';$a$, $a$tail := '下一场' || coalesce(' ' || bj_say(nx.starts_at), '照常征稿') || '。';$a$),
+    ('session_notify_cancel', $a$tail := '已接收的阶段稿可等下一场，或交给其他研讨会。';$a$, $a$tail := '已接收的报告可等下一场。';$a$),
+    ('session_notify_cancel', $a$format('联席会议取消：原定 %s（北京时间）的联席会议取消。%s议程上的议题转到下次会议。', bj_at(m.starts_at), why)$a$, $a$format('联席会议取消，原定 %s。%s议题转到下次。', bj_say(m.starts_at), why)$a$),
+    ('session_notify_cancel', $a$format('财务人事会议取消：原定 %s（北京时间）的财务人事会议取消。%s会前提交的事项转到下次会议。', bj_at(m.starts_at), why)$a$, $a$format('财务人事会议取消，原定 %s。%s会前交的事项转到下次。', bj_say(m.starts_at), why)$a$),
+    ('session_notify_cancel', $a$format('讲座取消：原定 %s 的周日讲座取消。%s', case when m.starts_at is null then bj_day(m.held_on) else bj_at(m.starts_at) || '（北京时间）' end, why)$a$, $a$session_called(m.id) || format('取消，原定 %s。%s', case when m.starts_at is null then bj_md(m.held_on) else bj_say(m.starts_at) end, why)$a$),
+    ('undo_meeting_open', $a$'会议撤销：%s 的「开会」是误点，已撤销，回到已排期；到开会时间重新开始，届时重新发签到通知。'$a$, $a$'%s还没开始，刚才的签到通知是误点。到时间会重新发。'$a$),
+    ('dmeet_close', $a$format('%s（北京时间）的%s已取消：%s', to_char(m.starts_at at time zone 'Asia/Shanghai', 'MM-DD HH24:MI'), case when m.office then ' Office Hour ' else '面谈' end, nt)$a$, $a$format('%s 的%s取消了：%s', bj_say(m.starts_at), case when m.office then ' Office Hour ' else '面谈' end, nt)$a$),
+    ('dmeet_rebook', $a$format('%s 已将面谈（主线任务「%s」）改约至 %s（北京时间）。', (select name from app_user where id = m.guest_id), coalesce(tl, '—'),
+    to_char(st at time zone 'Asia/Shanghai', 'MM-DD HH24:MI'))$a$, $a$format('%s 把「%s」的面谈改到 %s，原定 %s。', (select name from app_user where id = m.guest_id), coalesce(tl, '—'), bj_say(st), bj_short(m.starts_at))$a$),
+    ('dmeet_rebook', $a$format('面谈已改约至 %s（北京时间），不能再次改约。', to_char(st at time zone 'Asia/Shanghai', 'MM-DD HH24:MI'))$a$, $a$format('面谈改到 %s，原定 %s，不能再改。', bj_say(st), bj_short(m.starts_at))$a$),
+    ('office_cal_seen', $a$format('%s（北京时间）的 Office Hour 已取消', to_char(m.starts_at at time zone 'Asia/Shanghai', 'MM-DD HH24:MI'))$a$, $a$format('%s 的 Office Hour 取消了。', bj_say(m.starts_at))$a$),
+    ('office_cal_seen', $a$format('Office Hour 改到 %s（北京时间）', to_char(st at time zone 'Asia/Shanghai', 'MM-DD HH24:MI'))$a$, $a$format('Office Hour 改到 %s，原定 %s。', bj_say(st), bj_short(m.starts_at))$a$),
+    ('dmeet_book', $a$'主线任务有逾期的成员待安排面谈，但今后 %s 天内没有空闲的可预约时段。请在「中心 › 任务 › 面谈」添加可预约时段，正则随后自动安排。'$a$, $a$'有任务逾期的成员要安排面谈，但 %s 天内没有空闲时段。请添加可预约时段，正则会自动安排。'$a$),
+    ('dmeet_book', $a$format('主线任务「%s」已逾期（%s 截止）。按主线任务的规定，安排与%s面谈一次：%s（北京时间），%s 分钟。面谈仅为跟进，不计入考勤，不扣名义币。时间不便的，可在 %s 之前于「中心 › 任务 › 面谈」改约一次。',
+    tk.title, to_char(it.due_at at time zone 'Asia/Shanghai', 'MM-DD HH24:MI'), hn, to_char(st at time zone 'Asia/Shanghai', 'MM-DD HH24:MI'), mins,
+    to_char((app_now() + make_interval(days => dmeet_rebook_days())) at time zone 'Asia/Shanghai', 'MM-DD HH24:MI'))$a$, $a$format('主线任务「%s」已逾期，%s 和%s面谈。时间不便的，%s 前可以改一次。',
+    tk.title, bj_say(st), hn, bj_short(app_now() + make_interval(days => dmeet_rebook_days())))$a$),
+    ('trg_meeting_open_dm', $a$'开会提醒：%s已开会。开会请先在飞书会议里共享正则的会议现场页，第一页就是签到码；打开正则的会议现场页满 %s 分钟的自动签到。'$a$, $a$'%s已开会，请在飞书会议里共享正则的会议现场页，第一页就是签到码。'$a$),
+    ('meeting_schedule_tick', $a$'研讨会报告申请待处理：%s征稿已截止，本场还有 %s 份报告申请待你决定接收（5 分钟或 10 分钟），请在开会前一小时议程发出前处理完。'$a$, $a$'%s征稿已截止，还有 %s 份报告申请没决定，请在开会前一小时以前处理完。'$a$),
+    ('meeting_schedule_tick', $a$'研讨会报告申请待处理：%s的议程已发出，还有 %s 篇没处理；现在接收的会更新到议程卡片上。'$a$, $a$'%s的议程已发出，还有 %s 份报告申请没决定，请尽快处理。'$a$),
+    ('apply_submit', $a$'阶段稿待接收：研究单元「%s」的第 %s 次阶段稿提交了「%s」主题研讨会的报告申请（%s 那一场%s），请决定不接收，或接收为 5 分钟或 10 分钟的报告'$a$, $a$'「%s」的第 %s 次阶段稿申请在「%s」研讨会报告（%s%s），请决定收不收、讲几分钟。'$a$),
+    ('pitch_snapshot', $a$'阶段稿待接收：研究单元「%s」的第 %s 次阶段稿提交了「%s」主题研讨会的报告申请%s，请决定不接收，或接收为 5 分钟或 10 分钟的报告'$a$, $a$'「%s」的第 %s 次阶段稿申请在「%s」研讨会报告%s，请决定收不收、讲几分钟。'$a$),
+    ('h_n_vc_owner_fallback', $a$'待重新指定视频会议主持人：设置里指定的主持人%s账号已停用或没有飞书编号，正则排的会暂由各场排期的人建会。请在「迭代」页周日讲座排期下的「视频会议主持人」重新指定，或改为不指定。'$a$, $a$'视频会议主持人%s的账号用不了，会议暂由各场排期的人建。请在「迭代」页重新指定，或改为不指定。'$a$),
+    ('director_grant_failed', $a$'授权待重新办理：正则以你的身份管理中心日历和会议妙记的授权已失效（%s）。在此之前，中心日历写不进去、会议妙记读不到。请在「阶段稿与质疑」页点「授权正则」重新授权'$a$, $a$'中心日历和会议妙记的授权失效了（%s），日历写不进、妙记读不到。请点「授权正则」重新授权。'$a$),
+    ('calendar_missing_alert', $a$'中心日历对不上：%s。请在「迭代」页的中心日历一栏填日历编号；没找到同名日历的轮次不读写日历。'$a$, $a$'中心日历对不上：%s。请在「迭代」页的中心日历一栏填日历编号。'$a$),
+    ('trg_organizer_min', $a$'研讨会组织者待补：「%s」主题研讨会现在只有 %s 位组织者（%s 已不再担任），每个研讨会至少两位，请中心负责人补指定。'$a$, $a$'「%s」研讨会只剩 %s 位组织者（%s 不再担任），至少要两位，请中心负责人补指定。'$a$),
+    ('finmeet_assign', $a$'财务人事会议交办：%s的财务人事会议交由你负责「%s」，%s前完成。办理中可在正则更新进度，办完点「办结」。'$a$, $a$'%s财务人事会议交给你办「%s」，%s前完成。'$a$),
+    ('aldine_op_done', $a$'研究单元「%s」的 Aldine 项目没能自动建成（%s）。请在 Aldine 按中心模板「CLAIN arXiv preprint」新建项目，再回研究单元主页绑定'$a$, $a$'「%s」的 Aldine 项目没建成（%s）。请用中心模板「CLAIN arXiv preprint」新建，再回单元主页绑定。'$a$),
+    ('aldine_op_done', $a$'没能把 %s 加进研究单元「%s」的 Aldine 项目（%s），请在 Aldine 的分享设置里手动加'$a$, $a$'没能把 %s 加进「%s」的 Aldine 项目（%s），请在 Aldine 里手动加。'$a$),
+    ('aldine_op_done', $a$'没能把 %s 移出研究单元「%s」的 Aldine 项目（%s），请在 Aldine 的分享设置里手动移出'$a$, $a$'没能把 %s 移出「%s」的 Aldine 项目（%s），请在 Aldine 里手动移出。'$a$),
+    ('aldine_op_take', $a$'你负责的研究单元有事要写到 Aldine（按中心模板建项目，或把研讨会质疑写成批注），须先由你授权。请到「智能体接入」页点「连接 Aldine」；连接后正则自动接着办'$a$, $a$'你的研究单元要在 Aldine 建项目，须先由你授权。请到「智能体接入」页点「连接 Aldine」。'$a$),
+    ('l_aldine_on_unbound', $a$'研究单元「%s」绑定的 Aldine 项目 %s 连续几天都打不开（%s），可能已在 Aldine 上删除、移走，或你已不在项目里，正则已解除绑定。请在 Aldine 上确认，再到研究单元主页重新绑定'$a$, $a$'「%s」的 Aldine 项目 %s 连续几天打不开（%s），已解除绑定。请确认后到单元主页重新绑定。'$a$),
+    ('snapshot_pdf_remind_tick', $a$'阶段稿 PDF 提醒：你的阶段稿「%s」不是飞书文档，本期还没有上传 PDF。请在 %s（北京时间）前到正则「迭代」页提交或更新本期阶段稿，并上传本期的 PDF（Overleaf 的稿件：在 Overleaf 项目页点 Download PDF，下载后上传）。'$a$, $a$'阶段稿「%s」还没有本期的 PDF，请在 %s 前到「迭代」页上传。'$a$),
+    ('h_on_snapshot_perm', $a$'阶段稿（研究单元「%s」）的飞书文档正则读不到，导不出 PDF。请把文档的分享设为「组织内获得链接的人可阅读」，正则会自动重试'$a$, $a$'「%s」的阶段稿正则读不到，导不出 PDF。请把飞书文档设为「组织内获得链接的人可阅读」。'$a$),
+    ('ask_snapshot_access', $a$'阶段稿打不开：%s 打不开你的「%s」第 %s 次阶段稿的稿件。请在飞书里把这份文档的分享设为「组织内获得链接的人可阅读」，大家才能读稿、提质疑'$a$, $a$'%s 打不开「%s」第 %s 次阶段稿，请把飞书文档设为「组织内获得链接的人可阅读」。'$a$),
+    ('paper_post_page', $a$E'你登记的论文（arXiv %s，第 %s 号）在 Hugging Face 上还没有论文页，新论文卡片先不发。\n'
+        '请先在 Hugging Face 上认领这篇论文、提交到 Daily Papers（https://huggingface.co/papers）。'
+        '登记已经存着，论文页出现后正则会发卡片；提交好了也可以在正则「新论文」里点「重新检查」。'$a$, $a$'arXiv %s（第 %s 号）还没有 Hugging Face 论文页，请先去认领并提交到 Daily Papers。'$a$),
+    ('promotion_tell_approver', $a$p_head || E'\n' || promotion_brief(p)$a$, $a$p_head || '：' || concat_ws('，', (select name from app_user where id = p.user_id), left(regexp_replace(p.content, '\s+', ' ', 'g'), 50), case when p.status = 'pending' and not p.has_notice then '通知需要起草' end)$a$),
+    ('dtask_late_take', $a$'离开办理通知：%s（Intern）本学期（%s）第%s次逾期（%s）。按培养路径第二十四条，Intern 不再下调级别，改为办理离开%s。'$a$, $a$'%s（Intern）%s第%s次逾期（%s），按规定改为办理离开%s。'$a$),
+    ('dtask_late_take', $a$'，已请管人员的人在「人员」里办理'$a$, $a$'，已转管人员的人'$a$),
+    ('dtask_late_take', $a$'，已列入「首页 › 决定」，先和本人谈一次 1v1'$a$, $a$'，请先和本人谈一次，再到「决定」办'$a$),
+    ('dtask_late_take', $a$'离开办理通知：%s（Intern）本学期（%s）第%s次逾期（%s）。按培养路径第二十四条，Intern 不再下调级别，改为办理离开。没有可以决定的中心负责人账号，请在「人员」里登记离开。'$a$, $a$'%s（Intern）%s第%s次逾期（%s），按规定改为办理离开，请在「人员」里登记。'$a$),
+    ('dtask_late_on_overdue', $a$'「%s」有条目逾期，按培养路径第二十四条的办理未能自动完成（%s）。请在「成长主线」手工办理。'$a$, $a$'「%s」有条目逾期，没能自动办理（%s），请在「成长主线」手工办。'$a$),
+    ('assist_post_add', $a$'你已加入助理岗名单（%s 起）：请在 %s 小时内在「轮转」一栏登记 GitHub 账号，确认后进入议题轮转'$a$, $a$'你已加入助理岗（%s 起），请在 %s 小时内到「轮转」登记 GitHub 账号。'$a$),
+    ('assist_reassign_save', $a$'议题改派没有成功：#%s 在 GitHub 上改指派试了 %s 次没成（%s），请在 GitHub 上手动改'$a$, $a$'议题 #%s 改指派试了 %s 次没成（%s），请在 GitHub 上手动改。'$a$),
+    ('u_on_gh_issue_assigned', $a$'GitHub 议题 #%s「%s」指派给你，开始计时：%s 前完成（PR 等待审查期间计时暂停）。合并 PR 或以完成关闭议题即办完'$a$, $a$'GitHub 议题 #%s「%s」指派给你，%s 前完成。'$a$),
+    ('feedback_reply_save', $a$'反馈回复未发出：第 %s 号反馈的回复试了 %s 次%s。%s'$a$, $a$'第 %s 号反馈的回复没办成，试了 %s 次%s。%s'$a$),
+    ('feedback_reply_save', $a$'。可在「反馈」页重新提交，或到议题里直接处理'$a$, $a$'。请重新提交。'$a$),
+    ('f_on_feedback_issue_failed', $a$'反馈转议题没有成功：第 %s 号反馈%s（原因：%s）。可在「反馈 › 轮转」重新提交'$a$, $a$'第 %s 号反馈没转成议题：%s（%s），请重新提交。'$a$),
+    ('feishu_chat_save', $a$'正则已不在群「%s」里：这个群在用（%s），消息发不进去了。请把正则加回群，或在设置里另选一个群。'$a$, $a$'正则已不在群「%s」里（%s），消息发不进去。请加回群，或在设置里另选。'$a$),
+    ('site_change_save', $a$'中心网站第 %s 号改动提交 PR 连续失败（%s）。请人工改网站，或在人员档案、成果里核对后重新提交。'$a$, $a$'网站第 %s 号改动提交 PR 连续失败（%s）。请人工改网站，或核对后重新提交。'$a$),
+    ('feishu_union_found', $a$'飞书账号重复：%s 的原账号和「%s」是同一个飞书身份（union_id 相同），后者已在使用，请在「用户」里合并账号。'$a$, $a$'%s 的原账号和「%s」是同一个飞书身份，请在「用户」里合并。'$a$),
+    ('feishu_contact_note', $a$'飞书通讯录：%s 已从中心的飞书组织离职或移除，正则账号仍在用。请在「人员档案」里办理离开，或核对后标为已处理。'$a$, $a$'%s 已不在中心的飞书组织里，正则账号仍在用。请办理离开，或核对后标为已处理。'$a$),
+    ('login_feishu_before_onboarding', $a$'人员档案待确认：%s 首次登录中台，没有对应的人员档案，账号暂未启用。请在「人员档案」中确认在岗或并入已有档案'$a$, $a$'%s 首次登录，没有人员档案，账号暂未启用。请确认在岗，或并入已有档案。'$a$),
+    ('decide_center', $a$'申诉已同意：%s 在课题「%s」的成员资格恢复。课题不直接加人，请在课题下选一个研究单元把他加进名单'$a$, $a$'申诉已同意，%s 恢复「%s」的成员资格。请选一个研究单元把人加进去。'$a$),
+    ('leave_h_recall', $a$'人员离开：%s 已离开中心，名下有 %s 项集群账号、API key 或资产待收回，见「我的事项」'$a$, $a$'%s 已离开中心，有 %s 项集群账号、API key 或资产要收回。'$a$),
+    ('k_on_second_passed', $a$'「%s」二面通过，自动送中心负责人决定没有办成：%s。请在「招聘」里打开这位申请人，手动送决定。'$a$, $a$'「%s」二面通过，自动送决定没办成：%s。请在「招聘」里手动送。'$a$),
+    ('update_parallel_report', $a$'平行投稿报备第 %s 号已按退回意见修改，重新提交：%s，项目「%s」（上次退回原因：%s）。请到正则「平行投稿报备」受理登记或退回。'$a$, $a$'平行投稿报备第 %s 号改好重交：%s，「%s」（上次退回：%s）。请受理或退回。'$a$),
+    ('submit_parallel_report', $a$'平行投稿报备待受理（第 %s 号）：%s 提交，项目「%s」，合作单位「%s」。请到正则「平行投稿报备」受理登记或退回。'$a$, $a$'平行投稿报备第 %s 号：%s 提交，「%s」，合作单位「%s」。请受理或退回。'$a$),
+    ('return_parallel_report', $a$'你的平行投稿报备（第 %s 号，项目「%s」）被退回，需要补充：%s。请到正则「平行投稿报备」修改后重新提交。'$a$, $a$'你的平行投稿报备第 %s 号（「%s」）被退回：%s。请修改后重新提交。'$a$),
+    ('cluster_account_verdict', $a$'你登记的集群用户名 %s 没有通过核对：%s。请到所在研究单元页的「GPU 卡时」改正，或申请集群账号。'$a$, $a$'集群用户名 %s 没有通过核对：%s。请到单元页「GPU 卡时」改正，或申请账号。'$a$),
+    ('trg_unit_key_due', $a$'研究单元「%s」的成员 %s 已移出名单，请更换这个研究单元的 API key：在服务商处作废旧 key，新 key 在「资产盘点 › 研究单元 API key」加密保存'$a$, $a$'「%s」的成员 %s 已移出，请更换这个单元的 API key：作废旧的，登记新的。'$a$),
+    ('trg_stock_waiting', $a$'「%s」已%s %s%s，有已批准的申领等着分发，可在「资源调配 › 入库后待分发」一键分发'$a$, $a$'「%s」已%s %s%s，有已批准的申领等着分发，请去分发。'$a$),
+    ('a_on_topup_needed', $a$'待补放：课题「%s」%s 年度预算行「%s」核定数 %s 元，已放 %s 元，差 %s 元（%s）。请在年度预算第 04 步补放到项目·科目，已下达的挂上卡'$a$, $a$'「%s」%s 年「%s」核定 %s 元，已放 %s 元，差 %s 元（%s）。请在第 04 步补放。'$a$),
+    ('notify_topic_review', $a$'课题「%s」%s 年度预算明细已提交，可以核算：把各预算行放到项目·科目上；当年各课题都放好后财务岗整年点「核算完成」，核算完成后课题即可支出、兑换名义币'$a$, $a$'课题「%s」%s 年预算明细已提交，请核算：把各预算行放到项目·科目上。'$a$),
+    ('reject_line', $a$'课题「%s」%s 年度的预算行「%s」核算时放不下，已驳回：%s。请在课题页对这一行点「调整」，调整通过后由财务岗重新核算；在此之前课题不能核算完成。'$a$, $a$'「%s」%s 年的预算行「%s」核算时放不下，已驳回：%s。请在课题页点「调整」。'$a$),
+    ('h_on_tier_settled', $a$'%s 年度预算评定完成：课题「%s」%s评为「%s」，上限 %s 元。请按评定结果核对预算明细，等财务岗核算'$a$, $a$'%s 年预算评定完成：课题「%s」%s评为「%s」，上限 %s 元。请核对预算明细。'$a$),
+    ('a_on_fund_project', $a$'项目「%s」%s 年度报学校的预算：%s。请在第 04 步调整核算，再到第 05 步重新报学校'$a$, $a$'项目「%s」%s 年报学校的预算：%s。请调整第 04 步，再从第 05 步重报。'$a$),
+    ('propose_labor', $a$'待确认：%s「%s」提报 %s 劳务，%s %s 元。请在工资页的 %s 工资表里确认或退回'$a$, $a$'%s「%s」提报 %s 劳务：%s，%s 元。请确认或退回。'$a$),
+    ('resubmit_labor', $a$'待确认：%s「%s」重交 %s 劳务，%s %s 元。请在工资页的 %s 工资表里确认或退回'$a$, $a$'%s「%s」重交 %s 劳务：%s，%s 元。请确认或退回。'$a$),
+    ('meeting_live_tick', $a$format('签到通知：%s已开始（%s 北京时间）%s。签到：打开正则的会议现场页满 ' || live_signin_minutes() || ' 分钟自动签到；也可以用共享屏幕第一页的签到码，在正则「我的待办」点「签到」输入。线上参会、挂了飞书会议的自动签到。%s%s'$a$, $a$format('签到通知：%s已开始（%s）%s。打开会议现场页满 ' || live_signin_minutes() || ' 分钟自动签到，也可以输入共享屏幕第一页的签到码。%s%s'$a$),
+    ('meeting_live_tick', $a$'打开正则的会议现场页满 ' || live_signin_minutes() || ' 分钟自动签到；也可以用共享屏幕第一页的签到码，在正则「我的待办」点「签到」输入。线上参会、挂了飞书会议的自动签到'$a$, $a$'打开会议现场页满 ' || live_signin_minutes() || ' 分钟自动签到，也可以输入共享屏幕第一页的签到码'$a$),
+    ('trg_session_pitches', $a$'研讨会场次取消：%s 的研讨会取消了，「%s」的报告申请%s，已改挂到 %s 那一场；不用重新提交',
+          to_char(old.held_on, 'MM-DD'), r.pname, case when r.status = 'accepted' then '仍是已接收' else '仍在待接收' end, to_char(nx.held_on, 'MM-DD'))$a$, $a$'%s 的研讨会取消，「%s」的报告申请转到 %s 那一场，不用重新提交。',
+          bj_md(old.held_on), r.pname, bj_md(nx.held_on))$a$),
+    ('trg_session_pitches', $a$'研讨会场次取消：%s 的研讨会取消了，「%s」的报告申请%s；%s，排出后自动挂上，不用重新提交',
+          to_char(old.held_on, 'MM-DD'), r.pname, case when r.status = 'accepted' then '仍是已接收' else '仍在待接收' end,
+          case when exists (select 1 from meeting_session m where m.kind = 'seminar' and m.seminar = r.seminar and m.id <> old.id and m.status in ('open','scheduled') and token_period(m.held_on) >= r.per)
+               then '已排的场次这个研究单元都申请过，还没有排出新的一场' else '还没有排出下一场' end)$a$, $a$'%s 的研讨会取消，「%s」的报告申请等下一场排出后自动转过去，不用重新提交。',
+          bj_md(old.held_on), r.pname)$a$),
+    ('finmeet_carry_topics', $a$'财务人事会议会前事项转下一场：原定 %s（北京时间）的财务人事会议%s，你提交的「%s」转到 %s（北京时间）的财务人事会议',
+        bj_at(f.starts_at), case f.status when 'missed' then '没有开' else '取消' end, t.title, bj_at(nx.starts_at)$a$, $a$'%s的财务人事会议%s，你提交的「%s」转到 %s 那一场。',
+        coalesce(bj_short(f.starts_at) || ' ', ''), case f.status when 'missed' then '没有开' else '取消' end, t.title, bj_say(nx.starts_at)$a$),
+    ('finmeet_carry_topics', $a$'财务人事会议会前事项转下一场：原定 %s（北京时间）的财务人事会议%s，你提交的「%s」在下一场排好后转入',
+        bj_at(f.starts_at)$a$, $a$'%s的财务人事会议%s，你提交的「%s」等下一场排好后转过去。',
+        coalesce(bj_short(f.starts_at) || ' ', '')$a$)) t(fn, a, b) loop
+    select pg_get_functiondef(p.oid) into strict d from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = r.fn and coalesce(p.proargnames[1], '') <> 'p_level';
+    if position(r.b in d) > 0 then continue; end if;
+    n := replace(d, r.a, r.b);
+    if n = d then raise exception '% 里没有找到要改的话：%', r.fn, left(r.a, 60); end if;
+    execute n;
+  end loop;
+end $do$;
 
 -- ---------- 逐处标级别 ----------
 do $do$
@@ -554,7 +673,7 @@ begin
     -- 通过了、互审人还没填的，要申请人填
     fill := new.status = 'approved' and cy.reviewer_mode = 'author' and arr_needs_reviewer(new) and not exists (select 1 from arr_claim where reg_id = new.id and status = 'agreed');
     perform notice(case when new.status = 'returned' or fill then 'submission:action' else 'submission:info' end, arr_person(new)::text, head || case new.status
-      when 'approved' then '通过了' || case when fill then '，互审人还没填，请从有审稿资格的作者里选一位。' when cy.reviewer_mode = 'registry' then '，接下来由中心分配担保人。' when cy.need_number then '，接下来到 OpenReview 投稿，把编号填回来。' else '。' end
+      when 'approved' then '通过了' || case when fill then '，请从有审稿资格的作者里填一位互审人。' when cy.reviewer_mode = 'registry' then '，接下来由中心分配担保人。' when cy.need_number then '，接下来到 OpenReview 投稿，把编号填回来。' else '。' end
       when 'moved' then format('没有通过，建议改投 %s，理由点开看。', new.suggest_venue)
       else format('退回了，请在 %s前改好再交，要改什么点开看。', arr_until(new.cycle)) end,
       '#/outcome/arr/' || new.id, case when new.status = 'returned' then '去修改' when fill then '去填互审人' end, null, 'arr:' || new.id);

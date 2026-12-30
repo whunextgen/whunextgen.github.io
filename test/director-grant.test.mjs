@@ -49,7 +49,7 @@ await call(null, "select director_grant_failed($1,'飞书返回 20064：refresh 
 await call(null, "select director_grant_failed($1,'飞书返回 20064：refresh token revoked',true)", [g.version]);
 assert.equal((await call(D, 'select status from api.director_grant'))[0].status, 'error'); n++;
 const sent = await q('select target, payload from feishu_outbox order by id offset $1', [before]);
-assert.equal(sent.length, 1); assert.equal(sent[0].target, 'demo-union-d'); assert.match(sent[0].payload.text, /^授权待重新办理：/); assert.equal(sent[0].payload.url, '#/iterate'); n++;
+assert.equal(sent.length, 1); assert.equal(sent[0].target, 'demo-union-d'); assert.match(sent[0].payload.text, /^中心日历和会议妙记的授权失效了/); assert.equal(sent[0].payload.url, '#/iterate'); n++;
 // 失效后不再换新
 assert.equal((await call(null, "select director_grant_refreshed($1,'v1.r4.x','v1.a4.x',now(),now()) ok", [g.version]))[0].ok, false); n++;
 // 重新授权恢复；撤销只由中心负责人，撤销后密文清空

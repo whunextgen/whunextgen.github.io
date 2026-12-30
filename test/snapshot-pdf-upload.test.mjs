@@ -120,7 +120,7 @@ const before = (await q('select coalesce(max(id),0) m from feishu_outbox'))[0].m
 assert.equal((await call(null, 'select snapshot_pdf_remind_tick() k'))[0].k, 2); n++;
 const sent = await q('select user_id, payload->>\'text\' t from feishu_outbox where id > $1 order by id', [before]);
 assert.deepEqual(sent.map((r) => r.user_id).sort(), [P, A].sort()); n++;                      // 研究单元的作者；飞书文档的作者、已上传的不提醒
-assert.ok(sent.find((r) => r.user_id === P).t.includes('虚构研究单元') && sent.find((r) => r.user_id === P).t.includes('虚构第三单元') && sent[0].t.includes('12月11日（周五）18:00') && sent[0].t.includes('Download PDF')); n++;
+assert.ok(sent.find((r) => r.user_id === P).t.includes('虚构研究单元') && sent.find((r) => r.user_id === P).t.includes('虚构第三单元') && sent[0].t.includes('12月11日（周五）18:00') && sent[0].t.includes('还没有本期的 PDF')); n++;
 assert.equal((await call(null, 'select snapshot_pdf_remind_tick() k'))[0].k, 0); n++;     // 每期一次
 
 // ---------- 与从 Aldine 提交并存（0293、0294）：Aldine 的已有编出的 PDF，不用上传、不提醒 ----------
@@ -149,7 +149,7 @@ now = '2026-12-24T20:00:00+08';
 await q("insert into meeting_session(kind,seminar,held_on,starts_at,minutes,cfp_until,cfp_sent_at) values('seminar','cog','2026-12-25','2026-12-25T20:00:00+08',60,'2026-12-25T18:00:00+08','2026-12-22T10:00:00+08')");
 const before2 = (await q('select coalesce(max(id),0) m from feishu_outbox'))[0].m;
 await call(null, 'select snapshot_pdf_remind_tick()');
-const sent2 = await q("select user_id from feishu_outbox where id > $1 and payload->>'text' like '阶段稿 PDF 提醒%'", [before2]);
+const sent2 = await q("select user_id from feishu_outbox where id > $1 and payload->>'text' like '%还没有本期的 PDF%'", [before2]);
 assert.deepEqual(sent2.map((r) => r.user_id), [Q]); n++;
 
 // ---------- 指南和手册写明：自动存档的 PDF 不代表又交了一份阶段稿（#206） ----------

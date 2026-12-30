@@ -209,7 +209,7 @@ await q("insert into tier_pick (year, project_id, tier_id, kind, decided_tier_id
 await q("insert into tier_pick (year, project_id, tier_id, kind, rejected, decide_note) values (2029, $1, $2, 'new', true, '虚构：方向重复')", [NQ, T29]);
 await db.exec('set session_replication_role = origin');
 await call(D, 'select settle_tiers(2029)');
-ok(await got(O, /2029 年度预算评定完成：课题「虚构课题一」评为「虚构二九档」，上限 50,000.00 元/), '评定结果通知课题负责人');
+ok(await got(O, /2029 年预算评定完成：课题「虚构课题一」评为「虚构二九档」，上限 50,000.00 元/), '评定结果通知课题负责人');
 ok(await got(O2, /课题「虚构落选课题」未获立项.*说明：虚构：方向重复/), '未获立项也通知');
 
 // 手工启用课题：负责人和下属单元负责人
@@ -243,7 +243,7 @@ ok(edit && /已撤回/.test(edit.payload.text) && edit.payload.card.tag === '已
 // 阶段稿文档读不到：提交人
 await q("insert into snapshot_pdf (snapshot_id, link) values ($1, 'https://demo.feishu.cn/docx/DemoLinkH01') on conflict (snapshot_id) do nothing", [S]);
 await q('update snapshot_pdf set perm_denied = true where snapshot_id = $1', [S]);
-ok(await got(O, /飞书文档正则读不到，导不出 PDF。请把文档的分享设为「组织内获得链接的人可阅读」/), '文档读不到告诉提交人');
+ok(await got(O, /的阶段稿正则读不到，导不出 PDF。请把飞书文档设为「组织内获得链接的人可阅读」/), '文档读不到告诉提交人');
 
 // 反馈转议题连续失败：也告诉提交人
 await db.exec('set session_replication_role = replica');

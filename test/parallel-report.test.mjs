@@ -43,7 +43,7 @@ assert.deepEqual(r.file_urls, ['https://example.com/a.pdf', 'https://example.com
 assert.equal(r.doc_url, 'https://example.feishu.cn/docx/fakedoc1'); n++;
 for (const t of ['on_parrepdirector1', 'on_parrepassistnt1']) {
   const m = await out(t);
-  assert.equal(m.length, 1); assert.match(m[0], new RegExp(`待受理（第 ${s1} 号）`)); assert.match(m[0], /虚构学生甲/);
+  assert.equal(m.length, 1); assert.match(m[0], new RegExp(`^平行投稿报备第 ${s1} 号：`)); assert.match(m[0], /虚构学生甲/);
 }
 n++;
 assert.equal((await out('on_parrepstudentb1')).length, 0); n++;
@@ -80,7 +80,7 @@ r = await row(A, s1);
 assert.deepEqual([r.status, r.uses_center, r.corr, r.file_urls], ['pending', false, '中心成员为通讯作者', ['https://example.com/c.pdf']]); n++;
 for (const t of ['on_parrepdirector1', 'on_parrepassistnt1']) {
   const x = await out(t);
-  assert.equal(x.length, 2); assert.match(x[1], /重新提交/); assert.match(x[1], /请补全作者单位/);
+  assert.equal(x.length, 2); assert.match(x[1], /改好重交/); assert.match(x[1], /请补全作者单位/);
 }
 n++;
 

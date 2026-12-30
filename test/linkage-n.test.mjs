@@ -143,7 +143,7 @@ assert.deepEqual(push.map((r) => r.owner_union_id), ['on_testmember00008', 'on_t
 assert.equal((await one("select count(*)::int c from object_event where event = 'vc_owner_fallback'")).c, 2); n++;
 rows = await fresh();
 assert.equal(rows.filter((r) => r.user_id === SCH && /视频会议主持人改由你担任/.test(r.payload.text)).length, 2); n++;
-assert.equal(rows.filter((r) => r.user_id === D && /^待重新指定视频会议主持人/.test(r.payload.text)).length, 1); n++;   // 中心负责人一天只提醒一次
+assert.equal(rows.filter((r) => r.user_id === D && /^视频会议主持人.*的账号用不了/.test(r.payload.text)).length, 1); n++;   // 中心负责人一天只提醒一次
 // 同一场再推不再发事件
 await q("update calendar_job set status = 'queued'");
 await call(null, 'select * from calendar_push_todo()');

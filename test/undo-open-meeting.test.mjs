@@ -61,7 +61,7 @@ assert.equal(s2.event_id, null); n++;
 assert.equal(s2.signin_sent_at, null); n++;                                                                   // 到点重新发签到通知
 assert.equal((await one('select count(*)::int c from attend_event where id = $1', [E2])).c, 0); n++;
 assert.equal((await one("select count(*)::int c from feishu_outbox where status = 'queued' and payload->>'url' = $1", [`#/live/${E2}`])).c, 0); n++;   // 还没发出去的签到卡片不再发
-assert.ok((await one("select count(*)::int c from feishu_outbox where payload->>'text' like '会议撤销：%'")).c > 0); n++;                             // 群里说一声
+assert.ok((await one("select count(*)::int c from feishu_outbox where payload->>'text' like '%刚才的签到通知是误点%'")).c > 0); n++;                             // 群里说一声
 assert.equal((await one("select count(*)::int c from object_event where obj_kind = 'session' and event = 'unopened'")).c, 1); n++;
 
 // 到点仍会自动开会，签到时是一个新的签到码

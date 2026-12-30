@@ -37,7 +37,7 @@ assert.deepEqual(todo.map((t) => [t.hf_id, t.job]), [['2512.01234', 'page']]); n
 // 没有论文页：等论文页，只在第一次私信作者；卡片还没发，点「我已支持」也不行
 assert.equal((await call(null, 'select paper_post_page($1,$2) as s', [r.id, false]))[0].s, 'awaiting'); n++;
 let dm = await out('on_paperauthor0001');
-assert.equal(dm.length, 1); assert.match(dm[0].payload.text, /还没有论文页/); assert.match(dm[0].payload.text, /Daily Papers/); n++;
+assert.equal(dm.length, 1); assert.match(dm[0].payload.text, /还没有 Hugging Face 论文页/); assert.match(dm[0].payload.text, /Daily Papers/); n++;
 await q("update paper_post set page_checked_at = now() - interval '2 hours' where seq = $1", [s1]);
 assert.equal((await call(null, 'select paper_post_page($1,$2) as s', [r.id, false]))[0].s, 'awaiting');
 assert.equal((await out('on_paperauthor0001')).length, 1); n++;   // 复查仍没有，不重复私信
@@ -51,7 +51,7 @@ assert.equal((await call(null, 'select paper_post_page($1,$2,$3,$4,$5) as s', [r
 assert.equal((await out('group')).length, 0); n++;   // 没审批，不发
 let pr = (await q('select * from promotion where paper_post_id = $1', [r.id]));
 assert.deepEqual(pr.map((x) => [x.user_id, x.status, x.want_channels, x.final_text]), [[A, 'pending', ['feishu'], null]]); n++;
-assert.match(pr[0].notice, /^新论文《虚构论文：一个测试题目》请大家支持，.*（北京时间）截止。$/); assert.match(pr[0].content, /We study a fictional problem\./); n++;
+assert.match(pr[0].notice, /^新论文《虚构论文：一个测试题目》请大家支持，.*\d\d:\d\d 截止。$/); assert.match(pr[0].content, /We study a fictional problem\./); n++;
 assert.doesNotMatch(pr[0].notice, /评议|点赞|upvote|点开/i); n++;
 assert.equal((await q("select 1 from feishu_outbox where user_id = $1 and level = 'action' and payload->>'text' like '新的组内宣传申请%新论文支持%'", [D])).length, 1); n++;   // 审批人收到
 r = await row(B, s1);

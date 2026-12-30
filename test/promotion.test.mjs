@@ -58,7 +58,7 @@ assert.deepEqual([row.manual_todo, row.published.xiaohongshu.url], [[], 'https:/
 
 // 有现成通知：退回 → 重提 → 拒绝
 const s2 = (await call(M, 'select submit_promotion($1,$2,$3,$4) as s', ['虚构招新', true, '虚构招新通知原文', 'wechat']))[0].s;
-assert.match((await dms('on_promoapprover01')).at(-1), /已有写好的通知：虚构招新通知原文/); n++;
+assert.match((await dms('on_promoapprover01')).at(-1), /^新的组内宣传申请（第 \d+ 号）：虚构甲，虚构招新$/); n++;
 await fails(Q, 'select decide_promotion($1,$2)', [s2, 'return'], /要修改的地方/); n++;
 await call(Q, 'select decide_promotion($1,$2,$3,$4,$5)', [s2, '退回', null, null, '补上报名截止时间']);
 assert.match((await dms('on_promomembera01')).at(-1), /退回修改：补上报名截止时间/); n++;

@@ -89,7 +89,7 @@ eq((await one('select aldine_project_id from project where id = $1', [U])).aldin
 const gone = (await sys("select aldine_watch_miss($1,'demowatch1',404,'没有这个项目') g", [U]))[0].g;
 ok(gone === true, '第二次解除');
 eq((await one('select aldine_project_id, aldine_main from project where id = $1', [U])), { aldine_project_id: null, aldine_main: null }, '绑定清掉');
-ok(await outbox(P, /Aldine 项目 demowatch1 连续几天都打不开.*已解除绑定/), '负责人收到');
+ok(await outbox(P, /Aldine 项目 demowatch1 连续几天打不开.*已解除绑定/), '负责人收到');
 eq((await todos(P, 'aldine_comment')).length, 0, '批注待办随之关掉');
 ok((await todos(P, 'unit_aldine_bind')).some((x) => x.obj_id === U), '进「还没有绑定」待办');
 ok(Number((await one("select count(*) c from object_event where obj_id = $1 and event = 'aldine_unbound' and data->>'by' = 'aldine_missing'", [U])).c) === 1, '解除绑定的事件');

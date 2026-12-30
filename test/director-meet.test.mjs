@@ -57,7 +57,7 @@ assert.deepEqual(ms.map((m) => new Date(m.starts_at).toISOString()), ['2026-12-1
 assert.equal(await outbox(A1), ob0.A1 + 1, '私信本人'); n++;
 assert.equal(await outbox(D), ob0.D + 3, '私信布置人（每场一条）'); n++;
 const txt = (await one("select payload->>'text' t from feishu_outbox where user_id = $1 order by id desc limit 1", [A1])).t;
-assert.match(txt, /不计入考勤，不扣名义币/); assert.doesNotMatch(txt, /缺席|请假/); n++;
+assert.match(txt, /已逾期，12 月 18 日（周五）10:00 和.*面谈。时间不便的，.* 前可以改一次。$/); assert.doesNotMatch(txt, /缺席|请假/); n++;
 td = await call(A1, "select kind, link from api.my_todo where kind = 'w_dmeet'");
 assert.deepEqual(td, [{ kind: 'w_dmeet', link: '#/tasks/meet' }], '进本人待办'); n++;
 assert.equal((await call(D, "select count(*)::int c from api.my_todo where kind = 'w_dmeet'"))[0].c, 2, '进布置人待办'); n++;

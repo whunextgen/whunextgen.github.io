@@ -72,7 +72,7 @@ eq((await one('select status, last_error from feishu_outbox where obj_id = $1 or
 // ---------- 三、正文 ----------
 const say = async (t) => (await one('select notice_say($1) s', [t])).s;
 eq(await say('派任务通知：甲把「虚构」派给你，12月31日前办完。'), '甲把「虚构」派给你，12月31日前办完。', '去掉「某某通知：」');
-eq(await say('研讨会时间更改：改到 20:00'), '研讨会时间更改：改到 20:00', '说事的开头留着');
+eq(await say('关于虚构安排：改到 20:00'), '关于虚构安排：改到 20:00', '说事的开头留着');
 const long = '第一句话说事。' + '后面很长'.repeat(20) + '；' + '再后面'.repeat(30) + '。';
 ok((await say(long)).length <= 120 && /。$/.test(await say(long)), '超出的截到整句'); eq((await say('长'.repeat(300))).length, 120, '没有句号的也不超 120');
 await tell('task:urgent', A, long); r = await get(long); ok(r.payload.text === long && r.payload.say.length <= 120, '原文留在记录里');
@@ -158,8 +158,8 @@ await move(L1, '2027-01-13T21:00:00+08:00'); mm = await msgs(L1, 'preview'); ok(
 mm = await msgs(L1, 'time'); eq(view(mm.at(-1)), ['group', 'queued', 'urgent', null], '24 小时内的马上发，夜里也发');
 await move(L1, '2027-01-14T20:00:00+08:00'); ok((await one('select preview_sent_at p from meeting_session where id=$1', [L1])).p, '每场只发一次预告');
 await q("update meeting_session set status='cancelled' where id=$1", [L1]); await q("select session_notify_cancel($1,'虚构原因')", [L1]);
-mm = await msgs(L1, 'time'); eq(mm.map((x) => x.status), ['sent', 'log', 'log', 'queued'], '还没发的旧改期不再发'); ok(/^讲座取消：/.test(mm.at(-1).txt) && mm.at(-1).level === 'info', '更早的取消在下一个 9:00');
-mm = await msgs(L1, 'preview'); ok(mm.length === 2 && /^讲座取消：/.test(mm[1].txt), '预告原地改成取消');
+mm = await msgs(L1, 'time'); eq(mm.map((x) => x.status), ['sent', 'log', 'log', 'queued'], '还没发的旧改期不再发'); ok(/^周日讲座取消，原定 1 月 14 日（周四）20:00。原因：虚构原因。$/.test(mm.at(-1).txt) && mm.at(-1).level === 'info', '更早的取消在下一个 9:00');
+mm = await msgs(L1, 'preview'); ok(mm.length === 2 && /^周日讲座取消，/.test(mm[1].txt), '预告原地改成取消');
 // 预告还排着就取消、改到别的日子：撤下；改了日子的到时再发一次
 const L3 = await lec('2027-01-14T10:00:00+08:00'), L4 = await lec('2027-01-14T15:00:00+08:00');
 for (const x of [L3, L4]) { await q("select session_card_send($1,'preview')", [x]); await q('update meeting_session set preview_sent_at = app_now() where id=$1', [x]); }
@@ -167,7 +167,7 @@ await q("update meeting_session set status='cancelled' where id=$1", [L3]); awai
 eq([(await msgs(L3, 'preview')).map((x) => x.status), (await msgs(L4, 'preview')).map((x) => x.status), (await one('select preview_sent_at p from meeting_session where id=$1', [L4])).p], [['log'], ['log'], null]);
 // 大群只放行讲座的预告和改期取消：编号不是讲座的、别的话、别的类型、已取消的预告都拦
 const ref = (session, kind) => ({ ref: { session, kind } }), bigPut = async (text, extra) => { await q("insert into feishu_outbox(target,payload) values('group',$1)", [JSON.stringify({ text, level: 'meeting:urgent', ...extra })]); const r = await get(text); return [r.status, r.payload.big ?? null]; };
-eq(await bigPut('讲座取消：虚构放行', ref(L4, 'time')), ['queued', 'lecture']);
+for (const t of ['讲座取消：虚构放行', '周日讲座「虚构主题」改到 1 月 20 日（周三）15:00。', '周日讲座取消，虚构放行。']) eq(await bigPut(t, ref(L4, 'time')), ['queued', 'lecture'], t);
 for (const [t, e] of [['讲座取消：虚构研讨会冒充', ref(S, 'time')], ['虚构签到', ref(L4, 'signin')], ['虚构小结', ref(L4, 'time')], ['讲座预告：虚构已取消', ref(L3, 'preview')], ['讲座取消：虚构没有编号', { big: 'lecture' }]]) eq(await bigPut(t, e), ['log', null], t);
 // 取件时再看一次：排着的预告，会已经取消就不发
 await at('2027-01-12T22:00:00+08:00'); const L5 = await lec('2027-01-13T10:00:00+08:00'); await q("select session_card_send($1,'preview')", [L5]); await q("update feishu_outbox set next_at=null where payload #>> '{ref,session}' = $1", [L5]);
@@ -223,7 +223,7 @@ await upd(g1, 'moved', ", suggest_venue='虚构简会'"); ms = await mail(g1); e
 // 担保人：要填表，是要办的；没发出去就撤了的不发，发过的再说一声
 await q("insert into arr_sponsor(user_id,qualified,quota) values($1,true,2)", [B]); const g6 = await reg(A, '虚构题目五'); await upd(g6, 'approved');
 const claim = async () => (await as(D, 'select assign_arr($1,$2) id', [g6, B]))[0].id, cm = (id) => q("select user_id, level, status, payload->>'text' t, payload->>'url' u from feishu_outbox where payload->>'key' = $1", ['claim:' + id]);
-const c1 = await claim(); eq(await cm(c1), [{ user_id: B, level: 'action', status: 'queued', t: '「虚构轮」有一篇投稿由你担保，请在 1月24日（周日）23:59（北京时间）前到 OpenReview 填好担保表。做不了的，点开写明原因。', u: '#/outcome/arr/' + g6 }], '分配担保人是要办的');
+const c1 = await claim(); eq(await cm(c1), [{ user_id: B, level: 'action', status: 'queued', t: '「虚构轮」有一篇投稿由你担保，请在 1 月 24 日 23:59 前到 OpenReview 填担保表。做不了的，点开写明原因。', u: '#/outcome/arr/' + g6 }], '分配担保人是要办的');
 const back = () => q("select 1 from feishu_outbox where user_id = $1 and payload->>'text' like '%分给你担保的一篇投稿已撤回%'", [B]);
 await as(D, 'select withdraw_arr($1)', [c1]); eq([(await cm(c1))[0].status, (await back()).length], ['log', 0], '还没发就撤回的，两条都不发');
 const c2 = await claim(); await q("update feishu_outbox set status='sent' where payload->>'key' = $1", ['claim:' + c2]); await as(D, 'select withdraw_arr($1)', [c2]); eq((await back()).length, 1, '发过的告诉本人不用填了');
@@ -236,6 +236,25 @@ eq((await one("select count(*)::int c from feishu_outbox where src = 'submission
   const still = [];
   for (const { p, s } of await q("select proname p, prosrc s from pg_proc where pronamespace='public'::regnamespace")) for (const m of s.matchAll(/\/\*lv\*\/\('[a-z]+:(info|action|urgent)'\)::name, \/\*lv\*\/(.{0,400})/gs)) { const t = m[2].split(/perform |\);\s*\n/)[0]; if (/质疑|双周表|停滞|联席会议|试做|双选/.test(t)) still.push(`${p}：${t}`); }
   eq(still, [], '还在发取消了的事'); }
+
+// ---------- 八之三、说法要短 ----------
+const moved = async (id, t) => (await one('select session_moved_text($1,$2) t', [id, t])).t, cog = (await one("select name from seminar where code='cog'")).name;
+await q("update meeting_session set starts_at='2027-01-13T12:00+08', held_on='2027-01-13', cfp_until='2027-01-13T10:00+08' where id=$1", [S]);
+eq(await moved(S, '2027-01-14T20:00+08'), `「${cog}」研讨会改到 1 月 13 日（周三）12:00，原定 1 月 14 日 20:00。报告 1 月 13 日 10:00 截止。`, '改期只写新时间、原定时间和报告截止');
+eq(await moved(S, '2027-01-13T12:00+08'), `「${cog}」研讨会的报告截止改到 1 月 13 日（周三）10:00，开会时间不变。`);
+await q("update meeting_session set theme='虚构主题', status='scheduled', starts_at='2027-01-20T15:00+08' where id=$1", [L4]);
+eq(await moved(L4, '2027-01-14T15:00+08'), '周日讲座「虚构主题」改到 1 月 20 日（周三）15:00，原定 1 月 14 日 15:00。');
+await tell('task:action', A, '请在 1月13日（周三）12:00（北京时间）前办完虚构事。'); eq((await get('请在 1月13日（周三）12:00（北京时间）前办完虚构事。')).payload.say, '请在 1月13日（周三）12:00前办完虚构事。', '发出去的不注明北京时间');
+{ const say = (p) => q('select notice_plain($1, $2) t', [JSON.stringify(p), '20:00（北京时间）']); eq([(await say({ promotion: 1 }))[0].t, (await say({}))[0].t], ['20:00（北京时间）', '20:00'], '人写的宣传一字不动');
+  // 要办的、紧急的：写死的字不超过 60 个（填进去的名字、原因另算）；签到卡片带议程，不算
+  const over = [];
+  for (const { p, s } of await q("select proname p, prosrc s from pg_proc where pronamespace='public'::regnamespace and prosrc ~ '/\\*lv\\*/'")) { if (p === 'meeting_live_tick') continue;
+    for (const m of s.split(/(?=\/\*lv\*\/\(?')/)) if (/^\/\*lv\*\/\(?(case[^)]*?)?'[a-z]+:(action|urgent)'/.test(m)) for (const l of m.split(/perform |;\s*\n/)[0].matchAll(/'((?:[^']|'')*)'/g)) { const k = l[1].replace(/%s/g, '').length; if (k > 60) over.push(`${p} ${k}：${l[1]}`); } }
+  eq(over, [], '这些话太长'); }
+// 改了说法的：没带链接的，按钮照样去得到该去的页
+{ const src = readFileSync('worker/src/index.ts', 'utf8'), a = src.indexOf('const NOTICE_RULES'), rules = new Function('return ' + src.slice(src.indexOf('= [', a) + 2, src.indexOf('\n];', a) + 2))(), to = (t) => rules.find(([re]) => re.test(t.replace(/「[^」]*」/g, '「」')))?.[2] ?? '/';
+  for (const [t, u] of [['「虚构」的第 3 次阶段稿申请在「金融」研讨会报告，请决定收不收、讲几分钟。', '/iterate'], ['平行投稿报备第 1 号：虚构甲 提交，「虚构」，合作单位「虚构」。请受理或退回。', '/parallel-report'], ['新的组内宣传申请（第 1 号）：虚构甲，虚构讲座，通知需要起草', '/promotion'], ['组内宣传第 1 号已由申请人撤回，不用再处理：虚构甲，虚构讲座', '/promotion'], ['网站第 3 号改动提交 PR 连续失败（虚构）。请人工改网站，或核对后重新提交。', '/people'],
+    ['ZP1「虚构劳务」提报 2026-12 劳务：虚构助理，3,000.00 元。请确认或退回。', '/staff/salary'], ['「虚构」的成员 虚构甲 已移出，请更换这个单元的 API key：作废旧的，登记新的。', '/resource/api'], ['你的研究单元要在 Aldine 建项目，须先由你授权。', '/agent'], ['「虚构」二面通过，自动送决定没办成：虚构。', '/hr']]) eq(to(t), u, t); }
 
 // ---------- 九、查看：只有中心负责人和能看设置的人 ----------
 const st = await as(D, 'select * from api.notice_level_stat'); ok(st.some((x) => x.src === 'task' && x.level === 'urgent' && x.n7 > 0) && st.some((x) => x.stopped > 0), '各系统每一级的条数');

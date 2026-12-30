@@ -3603,7 +3603,7 @@ const decide = (id, yes, note = null) => q(`select decide_center($1, $2, $3)`, [
     await as(RD);
     const n = (await one(`select ask_snapshot_access($1) n`, [SN.id])).n;
     await db.exec(`reset role`);
-    ok(n >= 1 && (await q(`select 1 from feishu_outbox where user_id = $1 and payload->>'text' like '阶段稿打不开：读者己%' and payload->>'url' = $2`, [SN.user_id, '#/snapshot/' + SN.id])).length === 1, '读者一键提醒作者开放草稿，通知直达快照页', String(n));
+    ok(n >= 1 && (await q(`select 1 from feishu_outbox where user_id = $1 and payload->>'text' like '读者己 打不开「%' and payload->>'url' = $2`, [SN.user_id, '#/snapshot/' + SN.id])).length === 1, '读者一键提醒作者开放草稿，通知直达快照页', String(n));
   } else ok(false, '测试数据里找不到有作者的快照');
   await db.exec(`set role app_api`);
   await as(U.dir);
@@ -3905,7 +3905,7 @@ const decide = (id, yes, note = null) => q(`select decide_center($1, $2, $3)`, [
   // 成员移出名单：提醒财务岗换 key，换好之前标注待换；移出的人取不到
   await as(U.dir, DQ);
   await q(`select remove_project_member($1, $2)`, [UNIT, U.mem]);
-  ok(await outbox(`%研究单元「换密钥测试研究单元」的成员 ${memName} 已移出名单，请更换这个研究单元的 API key%`) > 0, '成员移出名单时提醒财务岗换 key');
+  ok(await outbox(`%「换密钥测试研究单元」的成员 ${memName} 已移出，请更换这个单元的 API key%`) > 0, '成员移出名单时提醒财务岗换 key');
   eq((await q(`select 1 from api.unit_api_key where project_id = $1 and rotate_who = $2`, [UNIT, memName])).length, 1, '换 key 之前标注待换');
   await as(U.mem, DQ);
   await raises('移出名单后取不到研究单元的 key', /仅名单内成员可取用/, `select get_secret('unit', $1)`, [UNIT]);
@@ -3994,10 +3994,10 @@ const decide = (id, yes, note = null) => q(`select decide_center($1, $2, $3)`, [
   const Y = await one(`select year from budget_year where stage = 'fixed' order by year desc limit 1`);
   const B = await one(`select id from project_budget where year = $1 limit 1`, [Y.year]);
   await q(`update project_budget set status = 'draft', issued_at = null where id = $1`, [B.id]);
-  const n0 = await cnt('%年度预算明细已提交，可以核算%');
+  const n0 = await cnt('%年预算明细已提交，请核算%');
   await q(`select set_config('app.uid', $1, false)`, [U.dir]);
   await q(`update project_budget set status = 'submitted' where id = $1`, [B.id]);
-  ok(fr !== 'finance' || (await cnt('%年度预算明细已提交，可以核算%')) === n0 + 1, '年度核定后课题提交明细，私信财务岗去核算', fr);
+  ok(fr !== 'finance' || (await cnt('%年预算明细已提交，请核算%')) === n0 + 1, '年度核定后课题提交明细，私信财务岗去核算', fr);
   await q(`update budget_year set stage = 'granted' where year = $1`, [Y.year]);
   const m0 = await cnt('%个课题的明细已提交，全部放到项目·科目上后整年核算完成%');
   await q(`update budget_year set stage = 'fixed' where year = $1`, [Y.year]);
@@ -4104,7 +4104,7 @@ const decide = (id, yes, note = null) => q(`select decide_center($1, $2, $3)`, [
   // 成员移出名单：待换 key 的提醒发给有 secret.manage 的人，资源管理员收得到
   await as(U.dir, D);
   await q(`select remove_project_member($1, $2)`, [UNIT, U.mem]);
-  ok(await toRA(`%研究单元「器械岗测试研究单元」的成员 ${memName} 已移出名单，请更换%`) === 1, '成员移出名单的换 key 提醒发给资源管理员');
+  ok(await toRA(`%「器械岗测试研究单元」的成员 ${memName} 已移出，请更换%`) === 1, '成员移出名单的换 key 提醒发给资源管理员');
   await as(RA, D);
   await q(`select set_secret('unit', $1, 'v1.eeee.ffff', 'sk-…r3')`, [UNIT]);
   ok((await one(`select rotate_who from api.unit_api_key where project_id = $1`, [UNIT])).rotate_who === null, '资源管理员换了 key 后不再标注待换');
