@@ -82,7 +82,7 @@ export function FinOverview({ me }: { me: Me }) {
         { label: t('单据等财务办'), value: waits.length, sub: waits[0] ? t('最早 {0}', { 0: day(waits[0].created_at).slice(5) }) : undefined, href: '#/requests?f=finance' },
         { label: t('60 天内到期的卡'), value: soon.length, sub: soon.length ? t('余额 {0}', { 0: money(soonAvail) }) : undefined, href: '#/funds/cards?f=soon' },
       ]} />
-      <div className="grid gap-x-8 lg:grid-cols-2">
+      <div className="mt-8 grid gap-8 lg:grid-cols-2">
         <section className="min-w-0"><SectionHead note={t('近 6 个月，万元')}>{t('每月入账')}</SectionHead>
           <Columns label={t('每月入账，万元')} empty={t('近 6 个月没有入账。')} items={months.map((m, i) => ({ key: m, label: t('{0} 月', { 0: Number(m.slice(5)) }), value: Math.max(0, paid[i]), text: wan(paid[i]), now: i === months.length - 1, href: `#/requests?f=done&m=${m}` }))} /></section>
         <section className="min-w-0"><SectionHead note={t('已用 / 核定')}>{t('各课题已用')}</SectionHead>

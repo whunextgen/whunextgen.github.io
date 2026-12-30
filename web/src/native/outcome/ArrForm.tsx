@@ -12,7 +12,7 @@ import { CloseIcon, SortDownIcon, SortUpIcon } from '../icons';
 import { authorKey, errorField, prefill, type Author } from './applyCore';
 import { type ArrReg, type Person, type Prev, arrDue, at, issueText, num, poolDates, shownFlow, stateOf, stepLine, stepName, trackName, ym } from './arrText';
 
-export interface ApplyUnit { id: string; name: string; owner_id?: string | null; aldine_main?: string | null }
+export interface ApplyUnit { id: string; name: string; owner_id?: string | null; owner_name?: string | null; aldine_main?: string | null }
 
 // ---------- 规则：收在一条里，点开才看 ----------
 export function poolRuleRows(c: ArrCycle): [string, ReactNode][] {
@@ -77,7 +77,7 @@ function Form({ unit, reg, cur, data, onClose, onSent }: { unit?: ApplyUnit; reg
   const ask = cur.rules.resub === 'arr', tracks = cur.rules.tracks, tr = trackName(cur.venue), prev = ask && unit ? data.prevs.find((p) => p.project_id === unit.id) : undefined;   // ARR 才问重投
   const names = cur.watch ?? '', yes = (v: boolean | null | undefined) => (v == null ? '' : String(v)), key = keyOf(cur.name, reg?.id ?? unit?.id ?? 'outside');
   const [fresh] = useState<Draft>(() => {
-    const p = unit && !reg ? prefill({ unit: { id: unit.id, name: unit.name, owner_id: unit.owner_id ?? null }, pool: cur, cycles: data.cycles, regs: data.regs, subs: data.subs, members: data.members, people: data.people }) : null;
+    const p = unit && !reg ? prefill({ unit: { id: unit.id, name: unit.name, owner_id: unit.owner_id ?? null, owner_name: unit.owner_name }, pool: cur, cycles: data.cycles, regs: data.regs, subs: data.subs, members: data.members, people: data.people }) : null;
     return { authors: reg?.authors ?? p?.authors ?? [], seen: p?.seen ?? [], v: { contact: reg?.contact ?? '', title: reg?.title ?? p?.title ?? '', track: reg?.track ?? p?.track ?? '', resub: !ask ? 'false' : reg ? yes(reg.resub) : prev ? 'true' : '',
       cycle: reg && !reg.prev_id ? ym(reg.prev_cycle) : '', score: reg?.prev_none ? 'none' : reg?.prev_score != null ? num(reg.prev_score) : '', mean: reg?.prev_mean != null && !reg.prev_id ? num(reg.prev_mean) : '', kr: yes(reg?.keep_reviewers), ka: yes(reg?.keep_ac) } };
   });

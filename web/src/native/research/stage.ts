@@ -14,6 +14,8 @@ export interface Stage {
 }
 const NONE: Stage = { text: '', sub: false, venues: [], accepted: false, years: [] };
 const short = (a: Article) => (a.done ? t('录用 · {0}', { 0: a.venue }) : `${a.state} · ${a.venue}`);
+// ARR 以前的几轮登记成「ACL ARR」，数的时候算一个会
+const venueOf = (v: string) => (/\barr\b/i.test(v) ? 'ARR' : v);
 const year = (a: Achievement) => Number(day(a.accept_on ?? a.publish_on ?? '').slice(0, 4)) || a.year || 0;
 
 export function stagesOf(x: { subs: Submission[]; achs: Achievement[]; ms: Milestone[]; regs: ArrReg[] }): (unit: string) => Stage {
@@ -25,7 +27,7 @@ export function stagesOf(x: { subs: Submission[]; achs: Achievement[]; ms: Miles
     if (!xs.length && !rs.length) return NONE;
     const open = xs.filter((a) => a.open), going = rs.filter((r) => r.status === 'approved'), done = xs.flatMap((a) => a.achs).filter((a) => a.status !== 'withdrawn');
     return { text: rs[0] ? `${rs[0].pool_title} · ${stateOf(rs[0])}` : short(xs[0]), sub: open.length + going.length > 0,
-      venues: [...new Set([...going.map((r) => r.venue), ...open.map((a) => a.subs[a.subs.length - 1].venue)])], accepted: done.length > 0, years: [...new Set(done.map(year).filter(Boolean))] };
+      venues: [...new Set([...going.map((r) => r.venue), ...open.map((a) => a.subs[a.subs.length - 1].venue)].map(venueOf))], accepted: done.length > 0, years: [...new Set(done.map(year).filter(Boolean))] };
   };
 }
 

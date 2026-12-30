@@ -27,7 +27,7 @@ export function MyResearch({ me, start }: { me: Me; start?: string | null }) {
   const pools = own.length ? openPools(data.cycles) : [], apps = data.apps.filter((a) => a.mine && a.proposed);
   const close = () => { setApply(null); if (start) history.replaceState(history.state, '', '/research'); };
   const topic = (u: ResearchUnit) => u.topic_name ?? t('未挂课题'), draft = (u: ResearchUnit) => (u.snapshot_in ? t('本期已交') : t('本期未交'));
-  const asUnit = (u: ResearchUnit) => ({ id: u.id, name: u.name, owner_id: u.owner_id, aldine_main: u.aldine_main });
+  const asUnit = (u: ResearchUnit) => ({ id: u.id, name: u.name, owner_id: u.owner_id, owner_name: u.owner_name, aldine_main: u.aldine_main });
   // 能登记中心以外投稿的人自己没有研究单元，也要找得到
   const outside = !own.length && data.cycles.some((c) => c.live && !c.over && c.can_outside);
   const row = (u: ResearchUnit) => {

@@ -53,7 +53,7 @@ export function lastEligible(regs: Reg[], cs: Pool[], pool: Pool): Map<string, b
   return out;
 }
 export interface Prefill { title: string; titleFrom: 'sub' | 'unit'; track: string; authors: Author[]; seen: string[] }   // seen：审稿资格是按上次填的那几位
-export function prefill(x: { unit: { id: string; name: string; owner_id: string | null }; pool: Pool & { rules: { tracks: string[]; first_cap: number | null }; ask_eligible: boolean }; cycles: Pool[]; regs: Reg[]; subs: Sub[];
+export function prefill(x: { unit: { id: string; name: string; owner_id: string | null; owner_name?: string | null }; pool: Pool & { rules: { tracks: string[]; first_cap: number | null }; ask_eligible: boolean }; cycles: Pool[]; regs: Reg[]; subs: Sub[];
   members: { user_id: string | null; person_id?: string | null; person_name?: string | null; user_name: string | null; left_on: string | null; joined_on?: string | null }[]; people: { id: string; name: string; user_id?: string | null }[] }): Prefill {
   const own = newest(x.regs.filter((r) => r.project_id === x.unit.id));
   const sub = [...x.subs].filter((s) => s.project_id === x.unit.id && s.relation === 'self' && s.title.trim()).sort((a, b) => b.cycle.localeCompare(a.cycle) || (b.submitted_on ?? '').localeCompare(a.submitted_on ?? ''))[0];
@@ -63,7 +63,7 @@ export function prefill(x: { unit: { id: string; name: string; owner_id: string 
   if (!list.length) {
     const lead = x.people.find((p) => p.user_id && p.user_id === x.unit.owner_id);
     const rest = x.members.filter((m) => !m.left_on && (!m.user_id || m.user_id !== x.unit.owner_id)).map((m) => who(m.person_id ?? x.people.find((p) => p.user_id && p.user_id === m.user_id)?.id, m.person_name ?? m.user_name));
-    list = [lead ? who(lead.id, lead.name) : null, ...rest].filter((a): a is Author => !!a);
+    list = [lead ? who(lead.id, lead.name) : who(null, x.unit.owner_name), ...rest].filter((a): a is Author => !!a);
   }
   const has = new Set<string>(); list = list.filter((a) => !has.has(authorKey(a)) && !!has.add(authorKey(a)));
   const old = x.pool.ask_eligible ? lastEligible(x.regs, x.cycles, x.pool) : new Map<string, boolean>();

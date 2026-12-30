@@ -85,7 +85,7 @@ function DirList({ me, arg = '' }: { me: Me; arg?: string }) {
         const live = all.filter((u) => u.unit_status === 'active'), inN = live.filter((u) => u.snapshot_in).length;
         return (
           <section key={g.id || 'none'}>
-            <SectionHead note={[g.code, t('{n} 个单元', { n: live.length }), t('本期已交 {0}/{1}', { 0: inN, 1: live.length }), g.p?.owner_name].filter(Boolean).join(' · ')}>
+            <SectionHead note={[g.code, t('{n} 个单元', { n: live.length }), live.length > 0 && t('本期已交 {0}/{1}', { 0: inN, 1: live.length }), g.p?.owner_name].filter(Boolean).join(' · ')}>
               <span className="flex flex-wrap items-center gap-2">
                 {g.p?.seen ? <a className="hover:text-brand" href={path(topicHref(g.id))}>{g.name}</a> : <span>{g.name}</span>}
                 {waiting.has(g.id) && <Status tone="wait" className="text-small font-normal">{t('待立项')}</Status>}{star.has(g.id) && <Tag>{t('晨星')}</Tag>}{g.p && !g.p.active && <Tag>{t('已停用')}</Tag>}

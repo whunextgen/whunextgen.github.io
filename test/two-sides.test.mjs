@@ -109,7 +109,7 @@ for (const [f, rows] of [['active', ['a', 'b', 'c']], ['in', ['a', 'c']], ['miss
   eq(units.filter((u) => stage.dirMatch(f, u, st(u.id), YEAR)).map((u) => u.id), rows, `目录筛选 ${f}`);
   eq(stage.dirCount(f, units, st, YEAR), rows.length, `数等于行：${f}`); eq(stage.dirFilter(f), f, `地址里认得 ${f}`);
 }
-const num = res.researchNumbers(data); eq([num.active, num.given, num.sub, num.unbound, num.venues], [3, 2, 1, 2, [['ACL ARR', 1]]], '研究总览的数');
+const num = res.researchNumbers(data); eq([num.active, num.given, num.sub, num.unbound, num.venues], [3, 2, 1, 2, [['ARR', 1]]], '研究总览的数');
 const now = '2026-12-30', card = (id, cutoff_date, status = 'active') => ({ card_id: id, status, cutoff_date, cur: '100', actual: '10', commit: '5' });
 const cards = [card('1', '2026-12-29'), card('3', '2027-02-28'), card('2', '2026-12-30'), card('4', '2027-03-01'), card('5', '2027-01-05', 'settled')];
 eq(fin.validCards(cards, now).map((c) => c.card_id), ['3', '2', '4'], '有效期内：当天还算'); eq(fin.soonCards(cards, now).map((c) => c.card_id), ['2', '3'], '60 天内到期，先到期的在前'); eq(fin.availOf(fin.validCards(cards, now)), 255, '有效期内可用');

@@ -27,7 +27,7 @@ export function CenterHome({ me }: { me: Me }) {
     <SectionHead note={wait.length ? t('{0} 件', { 0: wait.length }) : undefined}>{t('等你决定')}</SectionHead>
     {wait.length ? <Group>{wait.slice(0, 3).map((d) => <ListRow key={d.id} title={d.title} sub={[label(d.kind), d.kind_label, d.proposer_name].filter(Boolean).join(' · ')} value={day(d.created_at).slice(5)} href={`#/decide/${d.id}`} />)}
       {wait.length > 3 && <ListRow title={t('看全部 {0} 件', { 0: wait.length })} href="#/decide" />}</Group> : <Empty>{t('没有等你决定的事。')}</Empty>}
-    <div className="grid gap-x-6 lg:grid-cols-3">
+    <div className="mt-8 grid gap-x-6 gap-y-8 lg:grid-cols-3">
       <section className="min-w-0"><SectionHead><a className="hover:text-brand" href="#/s-research">{t('研究')}</a></SectionHead><Group>
         <ListRow title={t('在做的研究单元')} value={r.active} href={researchHref('dir')} />
         <ListRow title={t('本期已交阶段稿')} value={`${r.given}/${r.active}`} href={researchHref('dir', 'in')} />
