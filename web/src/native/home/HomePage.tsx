@@ -112,7 +112,7 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
   useToolbar({
     status,
     group: <Button kind="quiet" size="sm" onClick={() => setAct(selfMeetAct())}>{t('自建会议')}</Button>,
-    primary: <Button main className={cn('rounded-full', mobile && 'h-11 px-4')} onClick={() => setAct(signInAct(openMs, toSign))}>{signLabel}</Button>,
+    primary: <Button main className={cn('rounded-full', mobile && 'h-11 px-4')} aria-label={signLabel} onClick={() => setAct(signInAct(openMs, toSign))}>{mobile ? t('签到') : signLabel}</Button>,
   }, [status, signLabel, openMs.map((m) => m.id).join()]);
   if (!data) return <Loading error={error} rows={5} />;
 

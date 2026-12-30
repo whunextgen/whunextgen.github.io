@@ -11695,6 +11695,7 @@ export const EN: Record<string, string> = {
   "还没填": "Not filled in yet",
   "{0}（有审稿资格）": "{0} (eligible to review)",
   "有审稿资格": "Eligible to review",
+  "没有资格": "Not eligible",
   "申请投 {0}：{1}": "Apply for {0}: {1}",
   "已经通过。只改题目，通过仍然有效；改作者、资格或方向，要重新决定。": "Already approved. Changing only the title keeps the approval; changing authors, eligibility or track needs a new decision.",
   "审稿资格由你照会议的规则填，中心负责人通过时确认": "You fill in eligibility by the venue's rules; the centre director confirms it on approval",

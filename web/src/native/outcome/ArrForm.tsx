@@ -43,8 +43,8 @@ function Authors({ value, set, people, joint, eligible, seen, foot }: { value: A
       <span className="w-4 text-small text-muted-foreground tabular-nums">{i + 1}</span>
       <span className="min-w-24 flex-1 text-body break-words">{a.name}{!a.person_id && <span className="ml-2 text-small text-muted-foreground">{t('系统外')}</span>}</span>
       {joint && <label className="flex items-center gap-2 text-small"><Checkbox checked={a.joint} onCheckedChange={(c) => put(i, { joint: c === true })} />{t('共同一作')}</label>}
-      {eligible && <span className="flex items-center gap-2 max-md:order-last max-md:w-full max-md:pl-6">{seen.includes(authorKey(a)) && <span className="shrink-0 text-small text-muted-foreground">{t('上次填的')}</span>}
-        <span className="max-md:flex-1"><Segmented size="sm" label={t('{0} 的审稿资格', { 0: a.name })} value={a.eligible == null ? '' : a.eligible ? 'y' : 'n'} onChange={(v) => put(i, { eligible: v === 'y' })} options={[['y', t('有审稿资格')], ['n', t('没有')]]} /></span></span>}
+      {eligible && <span className="flex items-center gap-2 max-md:order-last max-md:w-full max-md:flex-wrap max-md:pl-6">{seen.includes(authorKey(a)) && <span className="shrink-0 text-small max-md:w-full text-muted-foreground">{t('上次填的')}</span>}
+        <span className="max-md:flex-1"><Segmented size="sm" label={t('{0} 的审稿资格', { 0: a.name })} value={a.eligible == null ? '' : a.eligible ? 'y' : 'n'} onChange={(v) => put(i, { eligible: v === 'y' })} options={[['y', t('有审稿资格')], ['n', t('没有资格')]]} /></span></span>}
       <span className="flex">
         <Button kind="quiet" size="icon" disabled={i === 0} aria-label={t('{0} 上移', { 0: a.name })} onClick={() => swap(i, i - 1)}><SortUpIcon className="size-4" /></Button>
         <Button kind="quiet" size="icon" disabled={i === value.length - 1} aria-label={t('{0} 下移', { 0: a.name })} onClick={() => swap(i, i + 1)}><SortDownIcon className="size-4" /></Button>
