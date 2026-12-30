@@ -44,9 +44,9 @@ function load(file) {
   new Function('require', 'module', 'exports', js)(req, module, module.exports);
   return module.exports;
 }
-const { BudgetYearPage } = load(path.join(SRC, 'pages/BudgetYear.tsx'));
+const { FinBudget } = load(path.join(SRC, 'native/finance/Budget.tsx'));
 const { EquipPlan } = load(path.join(SRC, 'pages/EquipPlan.tsx'));
-const page = (me, step) => renderToStaticMarkup(React.createElement(BudgetYearPage, { me, year: '2027', step, query: '' }));
+const page = (me, step) => renderToStaticMarkup(React.createElement(FinBudget, { me, year: '2027', step, query: '' }));
 
 // ---------- 数据库：迁移到 0312，造好「迁移前」的数据，再跑 0313 及以后 ----------
 const db = new PGlite();
@@ -241,10 +241,10 @@ const en = readFileSync('web/src/i18n-en.ts', 'utf8');
 for (const l of ['资源计划未填', '资源计划 {0} 项，合计 {1}', '登记到货', '资源计划里的哪一项', '资产']) { assert.ok(en.includes(`\n  ${JSON.stringify(l)}:`), `英文词典里有「${l}」`); n++; }
 const worker = readFileSync('worker/src/index.ts', 'utf8');
 assert.ok(/\n  save_line_items: \[/.test(worker) && /\n  receive_line_item: \[/.test(worker) && worker.includes("'topic_asset'") && worker.includes("'line_item'") && worker.includes("['unit_id', 'uuid'], ['item_id', 'uuid']]"), 'Worker：save_line_items、receive_line_item、topic_asset、line_item、支出申请的 item_id'); n++;
-const proj = readFileSync('web/src/pages/Project.tsx', 'utf8'), unitPage = readFileSync('web/src/native/unit/UnitPage.tsx', 'utf8'), reqs = readFileSync('web/src/pages/Requests.tsx', 'utf8');
+const proj = readFileSync('web/src/pages/Project.tsx', 'utf8'), unitPage = readFileSync('web/src/native/unit/UnitPage.tsx', 'utf8'), reqs = readFileSync('web/src/native/requests/NewRequest.tsx', 'utf8');
 assert.ok(proj.includes("assets: ['topic_asset']") && proj.includes('<EquipPlan ') && unitPage.includes("assets: ['topic_asset', { unit_id: id }]"), '课题页、研究单元主页用 topic_asset；课题页有资源计划'); n++;
 assert.ok(reqs.includes('item_id: pickedLine?.asset'), '支出申请页：设备行选资源计划里的一项'); n++;
-for (const f of ['web/src/pages/EquipPlan.tsx', 'web/src/pages/Account.tsx', 'web/src/pages/Project.tsx', 'web/src/pages/Requests.tsx', 'supabase/migrations/0313_equipment_plan.sql', 'docs/manual/resource.md']) { assert.ok(!/请假|缺席|补看/.test(readFileSync(f, 'utf8')), `${f} 不用请假、缺席、补看`); n++; }
+for (const f of ['web/src/pages/EquipPlan.tsx', 'web/src/pages/Account.tsx', 'web/src/pages/Project.tsx', 'web/src/native/requests/NewRequest.tsx', 'supabase/migrations/0313_equipment_plan.sql', 'docs/manual/resource.md']) { assert.ok(!/请假|缺席|补看/.test(readFileSync(f, 'utf8')), `${f} 不用请假、缺席、补看`); n++; }
 
 // ---------- z 线：支出申请没挂课题时，到货按资源计划所在预算行补上课题，课题负责人收到到货通知；填了在用研究单元也不报错 ----------
 {

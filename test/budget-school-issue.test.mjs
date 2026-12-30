@@ -43,8 +43,8 @@ function load(file) {
   new Function('require', 'module', 'exports', js)(req, module, module.exports);
   return module.exports;
 }
-const { BudgetYearPage } = load(path.join(SRC, 'pages/BudgetYear.tsx'));
-const page = (me, step) => renderToStaticMarkup(React.createElement(BudgetYearPage, { me, year: '2027', step, query: '' }));
+const { FinBudget } = load(path.join(SRC, 'native/finance/Budget.tsx'));
+const page = (me, step) => renderToStaticMarkup(React.createElement(FinBudget, { me, year: '2027', step, query: '' }));
 
 // ---------- 数据库：全部迁移，造数据 ----------
 const db = new PGlite();
@@ -147,7 +147,7 @@ await q('update budget_allocation set amount = 9500 where line_id = $1', [L1]);
 FIX = await views(F);
 const h5 = page(me, '05');
 const rowA = h5.match(new RegExp(`<tr data-apply="${FA}">([\\s\\S]*?)</tr>`))?.[1] ?? '';
-assert.ok(rowA.includes('2026-12-02') && rowA.includes('有变动') && rowA.includes('再报一次'), '05：已报学校的日期、有变动、再报一次'); n++;
+assert.ok(rowA.includes('2026-12-02') && rowA.includes('有变动') && !rowA.includes('<button'), '05：已报学校的日期、有变动；有变动的由工具栏「登记已报学校」再报'); n++;
 await q('update budget_allocation set amount = 10000 where line_id = $1', [L1]);
 
 // ---------- 二、06 登记：已有的卡 ----------

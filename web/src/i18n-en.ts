@@ -11812,4 +11812,6 @@ export const EN: Record<string, string> = {
   "选择{name}方向，继续填写": "Choose {name} direction and continue",
   "选择文件": "Choose a file",
   "阅读完整研究介绍": "Read the full research description",
+  // ui-fin：财务一组改用部件
+  "（下一场）": " (next)",
 };

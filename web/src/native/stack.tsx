@@ -21,7 +21,7 @@ function label(table: HTMLTableElement) {
   const set = (cell: HTMLTableCellElement, col: number) => {
     const s = cell.textContent?.trim() ?? '';
     if (cell.colSpan === 1 && heads[col]) cell.dataset.l = heads[col]; else delete cell.dataset.l;
-    if ((s === '' || s === '—') && !cell.querySelector('button,input,select,a,svg,i')) cell.dataset.none = ''; else delete cell.dataset.none;
+    if ((s === '' || s === '—') && !cell.querySelector('button,input,select,a,svg,i,[role]')) cell.dataset.none = ''; else delete cell.dataset.none;
     if (cell.colSpan === 1 && s.length > 5 && /[\u4e00-\u9fff]{4}/.test(s) && !cell.classList.contains('r')) cell.dataset.w = ''; else delete cell.dataset.w;   // 电脑上留够宽度，字不竖着排
   };
   for (const body of table.tBodies) walk(body.rows, set);

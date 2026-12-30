@@ -21,7 +21,7 @@ const ts = wreq('typescript');
 const { renderToStaticMarkup } = wreq('react-dom/server');
 const React = wreq('react');
 const SRC = path.resolve('web/src');
-let FIX = {};
+let FIX = {}, BAR = {};
 const apiMock = {
   useViews: (spec) => ({ data: Object.fromEntries(Object.entries(spec).map(([k, [v, f]]) => [k, (FIX[v] ?? []).filter((r) => !f?.year || String(r.year) === f.year)])), error: undefined, reload: () => {} }),
   rpc: () => Promise.resolve(null), subjectsOf: () => [], prefetch: () => {}, view: () => Promise.resolve([]), list: (v) => (Array.isArray(v) ? v : []),
@@ -31,6 +31,7 @@ const cache = new Map();
 function load(file) {
   if (file === path.join(SRC, 'api.ts')) return apiMock;
   if (/hooks\/use-mobile\.tsx?$/.test(file)) return { useIsMobile: () => false };   // 照电脑上的样子画
+  if (/app\/Toolbar\.tsx$/.test(file)) return { useToolbar: (x) => { BAR = x; } };   // 主操作和年度在工具栏上，记下来一起看
   if (cache.has(file)) return cache.get(file).exports;
   const js = ts.transpileModule(readFileSync(file, 'utf8'), { fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
   const module = { exports: {} };
@@ -47,8 +48,9 @@ function load(file) {
   return module.exports;
 }
 const nav = load(path.join(SRC, 'nav.ts'));
-const { BudgetYearPage, yearAt, STEP_NAMES, issueState, issueNext, ISSUE_STATE } = load(path.join(SRC, 'pages/BudgetYear.tsx'));
-const page = (me, year, step = '', query = '') => renderToStaticMarkup(React.createElement(BudgetYearPage, { me, year: String(year), step, query }));
+const { FinBudget } = load(path.join(SRC, 'native/finance/Budget.tsx'));
+const { yearAt, STEP_NAMES, issueState, issueNext, ISSUE_STATE } = load(path.join(SRC, 'pages/BudgetYear.tsx'));
+const page = (me, year, step = '', query = '') => renderToStaticMarkup(React.createElement(FinBudget, { me, year: String(year), step, query }));
 
 // ---------- 各角色的权限：取自数据库 ----------
 const db = new PGlite();
@@ -110,19 +112,19 @@ assert.equal(yearAt(year(2027, 'declare'), before, picksOpen, '2026-11-01'), 2, 
 assert.equal(yearAt(year(2027, 'declare'), before, picksOpen, '2026-11-16'), 3, 'declare：截止后 → 03'); n++;
 assert.equal(yearAt(year(2027, 'declare'), before, BASE.tier_pick, '2026-11-01'), 3, 'declare：已录入评定结果 → 03'); n++;
 for (const [stage, at] of [['fixed', 4], ['issued', 7], ['closed', 8], ['summary', 2]]) { assert.equal(yearAt(year(2027, stage), plan, BASE.tier_pick, '2026-12-08'), at, `${stage} → 第 0${at} 步`); n++; }
-const stageCls = (h, i) => h.match(new RegExp(`<a href="#/budget-year/(\\d{4})/0${i}" class="([^"]*)"`))?.[2] ?? '';
+// 步骤条（native/progress.tsx 的 StepStrip）：sel 正在看，on 当前这一步，done 已完成
+const stageCls = (h, i) => { const m = h.match(new RegExp(`<a href="#/budget-year/\\d{4}/0${i}"([^>]*)>(.*?)</a>`)); return m ? [/aria-current="step"/.test(m[1]) && 'sel', />当前</.test(m[2]) && 'on', />已完成</.test(m[2]) && 'done'].filter(Boolean).join(' ') : ''; };
 const sel = (h) => [1, 2, 3, 4, 5, 6, 7, 8].find((i) => /\bsel\b/.test(stageCls(h, i)));
 const on = (h) => [1, 2, 3, 4, 5, 6, 7, 8].find((i) => /\bon\b/.test(stageCls(h, i)));
 for (const [stage, at] of [['fixed', 4], ['issued', 7], ['closed', 8]]) {
   FIX = { ...BASE, budget_year: [year(2027, stage, stage === 'fixed' ? {} : { issued_at: '2026-12-01', closed_at: stage === 'closed' ? '2027-12-31' : null })] };
   const h = page(ME.财务岗, 2027);
-  assert.equal(on(h), at, `${stage}：流程条亮第 0${at} 步`); n++;
+  assert.equal(on(h), stage === 'closed' ? undefined : at, `${stage}：步骤条的当前一步（决算后八步都是已完成）`); n++;
   assert.equal(sel(h), at, `${stage}：不指定步时落在第 0${at} 步`); n++;
   for (let i = 1; i <= 8; i++) { assert.ok(h.includes(`href="#/budget-year/2027/0${i}"`), `${stage}：流程条第 0${i} 步可以点`); n++; }
-  assert.ok(h.includes('八步：方案 › 申档 › 评定 › 核算 › 申请 › 下达 › 执行 › 复盘'), `${stage}：流程条写八步`); n++;
+  assert.ok(h.includes('aria-label="2027 年度预算八步"'), `${stage}：步骤条八步`); n++;
 }
 FIX = BASE;
-assert.ok(page(ME.财务岗, 2027).includes('评定完成，核算中'), 'fixed：页头写「评定完成，核算中」'); n++;
 assert.equal(sel(page(ME.财务岗, 2027, '', 'from=budget')), 4, '数据库通知「去核算」的 #/budget/<年度>：fixed 落在 04 核算'); n++;
 assert.equal(sel(page(ME.中心负责人, 2027, '', 'from=caps')), 4, '#/caps 没有待批：04 核算（定上限）'); n++;
 
@@ -146,7 +148,7 @@ FIX = { ...BASE, budget_year: [year(2027, 'declare')], tier_pick: BASE.tier_pick
 for (const k of ['中心负责人', '中心助理']) {
   const h = page(ME[k], 2027, '03');
   assert.ok(h.includes('评定只评课题，由中心负责人决定') && !h.includes('中心负责人已确认评定完成'), `${k}：评定中 03 是评定表`); n++;
-  assert.equal(h.includes('>评定完成，转入核算<'), k === '中心负责人', `${k}：确认评定完成只有中心负责人有`); n++;
+  assert.equal(renderToStaticMarkup(React.createElement(React.Fragment, null, BAR.primary)).includes('>评定完成</button>'), k === '中心负责人', `${k}：确认评定完成只有中心负责人有`); n++;
   assert.equal(h.includes('>定档<'), k === '中心负责人', `${k}：定档只有中心负责人办`); n++;
 }
 const hd = page(ME.中心负责人, 2027, '04');
@@ -222,7 +224,6 @@ const hrefs = walk('web/src').flatMap((f) => [...readFileSync(f, 'utf8').matchAl
 assert.deepEqual(hrefs, [
   "Apply.tsx: year, '01'",
   "ApplyPage.tsx: y!.year, '01'",   // 立项页的原生版（native/apply）与 Apply.tsx 同一条
-  "Budget.tsx: n, '02'",
   "Budget.tsx: v, step === 'settings' ? 'settings' : evalOnly ? '03' : ''",   // 改版后的预算页（native/finance）切年度：中心助理只到 03
   "Budget.tsx: year, '01'",
   "Budget.tsx: year, '04'",                                       // 已核算完成的撤回核算在 04
@@ -233,12 +234,9 @@ assert.deepEqual(hrefs, [
   "BudgetYear.tsx: year, '03'",
   "BudgetYear.tsx: year, '05'",                                   // 04 核算的说明指向 05 申请、06 下达
   "BudgetYear.tsx: year, '06'",
-  "Caps.tsx: n.year, '04'",                                       // 定上限在 04
   "DecidePage.tsx: x.ref_year, '03'",                              // 决定页（native/decide）：改定其他档次去 03 评定
   "Issue.tsx: year, '04'",                                        // 06 下达：还有行没放到经费卡的，先回 04 核算
   "Overview.tsx: fy, '07'",                                       // 总览「年度核定 · 已用」进 07 执行
-  "Plan.tsx: n.year, '01'",
-  "Plan.tsx: year, '04'",
   "Plan.tsx: year, '04'",
   "Project.tsx: year, run ? '07' : y.stage === 'declare' ? '02' : '04', `p=${r.id}`",
   "Review.tsx: n.year, '08'",                                     // 复盘的年度切换在 08

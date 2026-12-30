@@ -2,15 +2,7 @@ import { useState, type ReactNode } from 'react';
 import type { Me } from './api';
 import { Empty, can } from './ui';
 import { ITEMS, itemHref, itemTabs, type Item } from './nav';
-import { Requests } from './pages/Requests';
-import { PettyPage } from './pages/Petty';
 import { PoolPage, ResourcePage, StockPage } from './pages/Resource';
-import { Funds } from './pages/Funds';
-import { Overview } from './pages/Overview';
-import { Settle } from './pages/Settle';
-import { School } from './pages/School';
-import { Procure } from './pages/Procure';
-import { SalaryPage } from './pages/Salary';
 import { MeetPage } from './meet';
 import { Rules } from './pages/Rules';
 import { History } from './pages/Legacy';
@@ -24,17 +16,9 @@ import { t } from './i18n';
 // 集群一栏原样嵌入 ClusterPage，不改它的代码。切栏只换地址（history.replaceState），不重载整页
 export function body(item: Item, tab: string, arg: string, me: Me): ReactNode {
   switch (`${item}/${tab}`) {
-    case 'requests/': return <Requests me={me} start={arg} />;
-    case 'requests/petty': return <PettyPage me={me} />;
     case 'resource/': return <ResourcePage me={me} />;
     case 'resource/pool': return <PoolPage me={me} />;
     case 'resource/stock': return <StockPage me={me} />;
-    case 'funds/': return <Funds me={me} />;
-    case 'funds/cards': return <Overview me={me} />;
-    case 'funds/settle': return <Settle me={me} />;
-    // 改版第三块（12-16）：入账（原 /school 一页的报销与入账、采购）并进单据的「入账」栏，采购在栏里切换（参数 procure）
-    case 'requests/school': return arg === 'procure' ? <Procure me={me} /> : <School me={me} />;
-    case 'staff/salary': return <SalaryPage me={me} />;
     case 'tasks/meet': return <MeetPage me={me} />;
     case 'admin/rules': return <Rules me={me} />;
     // 招聘的配置（方向、面试官、信的正文、邮件拉取）和人员的配置（网站、ARR、Aldine），12-23 从原来的人事几页挪来

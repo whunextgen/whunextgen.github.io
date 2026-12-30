@@ -41,6 +41,7 @@ const apiMock = {
 const cache = new Map();
 function load(file) {
   if (file === path.join(SRC, 'api.ts')) return apiMock;
+  if (/hooks\/use-mobile\.tsx?$/.test(file)) return { useIsMobile: () => false };   // 照电脑上的样子画
   if (cache.has(file)) return cache.get(file).exports;
   const js = ts.transpileModule(readFileSync(file, 'utf8'), { fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
   const module = { exports: {} };
@@ -62,7 +63,7 @@ function load(file) {
 const nav = load(path.join(SRC, 'nav.ts'));
 const { ResearchDir, RESEARCH_TAB_NAMES } = load(path.join(SRC, 'pages/Research.tsx'));
 const { UnitMine } = load(path.join(SRC, 'pages/Unit.tsx'));
-const { ApplyPage } = load(path.join(SRC, 'pages/Apply.tsx'));
+const { NativeApply } = load(path.join(SRC, 'native/apply/ApplyPage.tsx'));
 const { AccountPane } = load(path.join(SRC, 'native/account/AccountPage.tsx'));
 const html = (el) => { replaced.length = 0; return renderToStaticMarkup(el); };
 const h = React0.createElement;
@@ -146,10 +147,10 @@ assert.ok(!/确认成立/.test(row(s)) && !/>同意</.test(row(s)), '中心助�
 s = await dir('旁人', 'apply');
 assert.ok(s.includes('id="unit-apply"') && !s.includes(`id="unit-apply-${UA}"`) && s.includes('申请成立研究单元'), '旁人看不到别人的申请，可以自己申请'); n++;
 s = await dir('课题负责人', 'apply', UA);
-assert.ok(s.includes(`id="unit-apply-${UA}" class="hl"`), '#/research/apply/<申请> 定位到那一笔'); n++;
+assert.ok(s.includes(`id="unit-apply-${UA}" class="bg-fill"`), '#/research/apply/<申请> 定位到那一笔'); n++;
 FIX = await fixFor(M);
-s = html(h(ApplyPage, { me: ME.成员 }));
-assert.ok(s.includes('<h2>立项</h2>') && !s.includes('id="unit-apply"') && s.includes('href="#/research/apply"'), '#/apply 只办立项，研究单元申请链到研究目录'); n++;
+s = html(h(NativeApply, { me: ME.成员 }));
+assert.ok(!s.includes('id="unit-apply"') && s.includes('href="#/research/apply"'), '#/apply 只办立项，研究单元申请链到研究目录'); n++;
 
 // ---------- 四、研究单元主页：双周表已取消（0783），以前登记的只读可查 ----------
 TODAY = '2026-12-07';   // 原来的登记日

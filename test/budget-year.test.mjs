@@ -19,7 +19,7 @@ const ts = wreq('typescript');
 const { renderToStaticMarkup } = wreq('react-dom/server');
 const React = wreq('react');
 const SRC = path.resolve('web/src');
-let FIX = {};   // 视图名 → 行
+let FIX = {}, BAR = {};   // 视图名 → 行
 const rpcCalls = [];
 const apiMock = {
   useViews: (spec) => ({ data: Object.fromEntries(Object.entries(spec).map(([k, [v, f]]) => [k, (FIX[v] ?? []).filter((r) => !f?.year || String(r.year) === f.year)])), error: undefined, reload: () => {} }),
@@ -31,6 +31,7 @@ const cache = new Map();
 function load(file) {
   if (file === path.join(SRC, 'api.ts')) return apiMock;
   if (/hooks\/use-mobile\.tsx?$/.test(file)) return { useIsMobile: () => false };   // 照电脑上的样子画
+  if (/app\/Toolbar\.tsx$/.test(file)) return { useToolbar: (x) => { BAR = x; } };   // 主操作和年度在工具栏上，记下来一起看
   if (cache.has(file)) return cache.get(file).exports;
   const js = ts.transpileModule(readFileSync(file, 'utf8'), { fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
   const module = { exports: {} };
@@ -47,12 +48,13 @@ function load(file) {
   return module.exports;
 }
 const nav = load(path.join(SRC, 'nav.ts'));
-const { BudgetYearPage, yearAt } = load(path.join(SRC, 'pages/BudgetYear.tsx'));
+const { FinBudget } = load(path.join(SRC, 'native/finance/Budget.tsx'));
+const { yearAt } = load(path.join(SRC, 'pages/BudgetYear.tsx'));
 const { PlanPage } = load(path.join(SRC, 'pages/Plan.tsx'));
 const { BudgetPage } = load(path.join(SRC, 'pages/Budget.tsx'));
 const { Review } = load(path.join(SRC, 'pages/Review.tsx'));
 const html = (el) => renderToStaticMarkup(el);
-const page = (me, year, step = '', query = '') => html(React.createElement(BudgetYearPage, { me, year: String(year), step, query }));
+const page = (me, year, step = '', query = '') => html(React.createElement(FinBudget, { me, year: String(year), step, query })) + html(React.createElement(React.Fragment, null, BAR.group, BAR.primary));
 
 // ---------- 各角色的权限：取自数据库 ----------
 const db = new PGlite();
@@ -108,7 +110,8 @@ assert.equal(yearAt(y27, BASE.budget_plan[0], BASE.tier_pick.filter((k) => k.yea
 for (const [stage, at] of [['fixed', 4], ['issued', 7], ['closed', 8], ['summary', 2]]) { assert.equal(yearAt(year(2027, stage), BASE.budget_plan[0], [], now), at, `${stage} → 第 0${at} 步`); n++; }
 
 // ---------- 一、八步的内容 ----------
-const stageCls = (h, i) => h.match(new RegExp(`<a href="#/budget-year/(\\d{4})/0${i}" class="([^"]*)"`))?.[2] ?? '';
+// 步骤条（native/progress.tsx 的 StepStrip）：sel 正在看，on 当前这一步，done 已完成
+const stageCls = (h, i) => { const m = h.match(new RegExp(`<a href="#/budget-year/\\d{4}/0${i}"([^>]*)>(.*?)</a>`)); return m ? [/aria-current="step"/.test(m[1]) && 'sel', />当前</.test(m[2]) && 'on', />已完成</.test(m[2]) && 'done'].filter(Boolean).join(' ') : ''; };
 for (const k of ['财务岗', '中心负责人']) {
   const me = ME[k], dir = k === '中心负责人';
   // 步骤条：八步都能点，2027 当前在第 02 步；没指定步的到当前这一步
@@ -117,8 +120,8 @@ for (const k of ['财务岗', '中心负责人']) {
   assert.match(stageCls(h0, 2), /\bon\b/, `${k}：2027 走到第 02 步，亮第 02 步`); n++;
   assert.match(stageCls(h0, 2), /\bsel\b/, `${k}：没指定步的看当前这一步`); n++;
   assert.match(stageCls(h0, 1), /\bdone\b/, `${k}：已完成的第 01 步可以点回去`); n++;
-  assert.ok(h0.includes('2027 年度预算') && h0.includes('href="#/budget-year/2026"') , `${k}：页头选年度`); n++;
-  assert.ok(h0.includes('href="#/budget-year/settings"') || h0.includes('href="#/budget-year/2027/settings"'), `${k}：页头有设置`); n++;
+  assert.ok(h0.includes('2027 年度预算') && h0.includes('<option value="2026">') , `${k}：页头选年度`); n++;
+  assert.ok(h0.includes('>设置</button>'), `${k}：页头有设置`); n++;
   // 01 方案：原「总预算与档次」的测算、直接确定金额、档次；中心负责人有批准（已批准的是撤回）
   const h1 = page(me, 2027, '01');
   assert.match(stageCls(h1, 1), /\bsel\b/); n++;
@@ -134,7 +137,7 @@ for (const k of ['财务岗', '中心负责人']) {
   // 03 评定：只有评定（评定中是评定表和确认评定完成）；定上限、下达不在这一步
   const h3 = page(me, 2027, '03');
   assert.ok(h3.includes('评定只评课题，由中心负责人决定'), `${k}：第 03 步有评定`); n++;
-  assert.equal(h3.includes('>评定完成，转入核算<'), dir, `${k}：确认评定完成只有中心负责人有`); n++;
+  assert.equal(h3.includes('>评定完成</button>'), dir, `${k}：确认评定完成只有中心负责人有`); n++;
   assert.ok(!h3.includes('各课题上限合计') && !h3.includes('下达至经费卡'), `${k}：第 03 步不再有定上限、下达`); n++;
   const h3b = page(me, 2026, '03');
   assert.ok(h3b.includes('评定结果') && h3b.includes('中心负责人已确认评定完成') && !h3b.includes('下达至经费卡'), `${k}：评定完成后第 03 步是只读摘要`); n++;
@@ -195,7 +198,7 @@ const movedFor = (me, route) => movedRoute(route) ?? (me ? nav.budgetRoute(route
 for (const k of ['成员', '课题负责人']) for (const to of ['/plan', '/budget', '/review', '/plan/2027', '/budget/2027', '/review/2026', '/caps']) { assert.ok(movedFor(ME[k], to)?.startsWith('/topic/mine/budget'), `${k}：${to} 跳到本人课题的「预算」一栏`); n++; }
 for (const k of ['财务岗', '中心负责人']) for (const to of ['/plan', '/budget/2027', '/caps', '/review/2026', '/desk']) { assert.ok(movedFor(ME[k], to)?.startsWith('/budget-year'), `${k}：${to} 跳到年度预算`); n++; }
 assert.ok(main.includes("const moved = movedRoute(route) ?? (me ? budgetRoute(route, me) ?? wageRoute(route, me) ?? financeRoute(route, me, inTopic) : null);"), '财务岗、中心负责人换到年度预算，其他人换到课题页'); n++;
-assert.ok(/current === '\/budget-year' \? <BudgetYearPage me=\{me\} year=\{byR\?\.\[1\] \?\? ''\} step=\{byR\?\.\[2\] \?\? ''\} query=\{byR\?\.\[3\] \?\? ''\} \/>/.test(main), '年度预算有路由'); n++;
+assert.ok(readFileSync('web/src/native/registry.tsx', 'utf8').includes("if (r.current === '/budget-year') return <FinBudget me={me} year={r.byR?.[1] ?? ''} step={r.byR?.[2] ?? ''} query={r.byR?.[3] ?? ''} />;"), '年度预算有路由'); n++;
 for (const r of ["current === '/budget' ?", "current === '/plan' ?", "current === '/review' ?"]) { assert.ok(!main.includes(r), `成员视图的路由已收掉：${r}`); n++; }
 // 原组件照常能渲染（课题页「预算」一栏按本课题筛着用，见 test/topic-page.test.mjs）
 FIX = { ...BASE, project: BASE.project.map((p) => ({ ...p, mine: p.id === T1 })), project_budget: [{ ...BASE.project_budget[0], status: 'draft' }, BASE.project_budget[1]] };

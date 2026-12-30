@@ -47,9 +47,9 @@ function load(file) {
   new Function('require', 'module', 'exports', js)(req, module, module.exports);
   return module.exports;
 }
-const { BudgetYearPage } = load(path.join(SRC, 'pages/BudgetYear.tsx'));
+const { FinBudget } = load(path.join(SRC, 'native/finance/Budget.tsx'));
 const { projectSubjectsOf } = load(path.join(SRC, 'pages/Account.tsx'));
-const page = (me, step) => renderToStaticMarkup(React.createElement(BudgetYearPage, { me, year: '2027', step, query: '' }));
+const page = (me, step) => renderToStaticMarkup(React.createElement(FinBudget, { me, year: '2027', step, query: '' }));
 
 // ---------- 数据库：全部迁移 ----------
 const db = new PGlite();
@@ -347,6 +347,6 @@ for (const l of ['还没有经费卡（{0}）']) { assert.ok(worker.includes("'l
 assert.ok(en2.includes(`\n  ${JSON.stringify(l)}:`), `英文词典里有「${l}」`); n++; }
 
 // 不用的词
-for (const f of ['web/src/pages/Account.tsx', 'web/src/pages/Issue.tsx', 'web/src/pages/BudgetYear.tsx', 'supabase/migrations/0309_account_table.sql', 'supabase/migrations/0310_cardless_request.sql', 'supabase/migrations/0311_reject_blocks_issue.sql', 'web/src/pages/Request.tsx', 'web/src/pages/Project.tsx']) { assert.ok(!/请假|缺席|补看/.test(readFileSync(f, 'utf8')), `${f} 不用请假、缺席、补看`); n++; }
+for (const f of ['web/src/pages/Account.tsx', 'web/src/pages/Issue.tsx', 'web/src/pages/BudgetYear.tsx', 'supabase/migrations/0309_account_table.sql', 'supabase/migrations/0310_cardless_request.sql', 'supabase/migrations/0311_reject_blocks_issue.sql', 'web/src/native/requests/NewRequest.tsx', 'web/src/pages/Project.tsx']) { assert.ok(!/请假|缺席|补看/.test(readFileSync(f, 'utf8')), `${f} 不用请假、缺席、补看`); n++; }
 
 console.log(`budget-account-table：${n} 项断言全部通过`);

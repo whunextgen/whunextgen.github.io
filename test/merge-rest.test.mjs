@@ -25,7 +25,7 @@ const replaced = [];
 globalThis.location = { replace: (u) => replaced.push(u), hash: '' };
 globalThis.history = { replaceState: () => {} };
 globalThis.requestAnimationFrame = () => 0;
-globalThis.document = { getElementById: () => null, readyState: 'complete', documentElement: {} };
+globalThis.document = { getElementById: () => null, readyState: 'complete', documentElement: {}, head: { appendChild: () => {} }, createElement: () => ({ appendChild: () => {} }), createTextNode: () => ({}) };
 globalThis.addEventListener = () => {}; globalThis.removeEventListener = () => {};
 globalThis.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 const React = { ...React0, useEffect: () => {} };
@@ -40,6 +40,7 @@ const apiMock = {
 const cache = new Map();
 function load(file, src) {
   if (file === path.join(SRC, 'api.ts')) return apiMock;
+  if (/hooks\/use-mobile\.ts$/.test(file)) return { useIsMobile: () => false };
   if (!src && cache.has(file)) return cache.get(file).exports;
   const js = ts.transpileModule(src ?? readFileSync(file, 'utf8'), { fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText.replaceAll('import.meta.env.DEV', 'false');
   const module = { exports: {} };
@@ -162,9 +163,7 @@ const page = (k, item, tab = '', arg = '') => html(h(ItemPage, { me: ME[k], inTo
 let s = page('中心负责人', 'requests');
 assert.ok(s.includes('<h2>单据</h2>') && s.includes('role="tabpanel" class="in-tab"'), '页头是项的名字，栏里收起原来的大标题'); n++;
 assert.deepEqual(tabsOf(s), [['申请', true], ['备用金', false], ['入账', false], ['咨询', false]], '默认在第一栏'); n++;
-assert.ok(s.includes('支出申请'), '支出申请一栏是原来的支出申请页'); n++;
 assert.deepEqual(tabsOf(page('中心负责人', 'requests', 'petty')).find(([, on]) => on), ['备用金', true]); n++;
-assert.ok(page('中心负责人', 'requests', 'petty').includes('申请备用金'), '备用金一栏是原来的备用金页，按钮照旧'); n++;
 assert.deepEqual(tabsOf(page('中心负责人', 'resource', 'cluster')).find(([, on]) => on), ['集群', true]); n++;
 assert.deepEqual(tabsOf(page('中心负责人', 'requests', 'school', 'procure')).find(([, on]) => on), ['入账', true]); n++;
 assert.deepEqual(tabsOf(page('中心负责人', 'funds', 'settle')).find(([, on]) => on), ['结清', true]); n++;
@@ -184,25 +183,23 @@ assert.deepEqual(tabsOf(s), [['历史数据', true], ['投票结果', false], ['
 assert.ok(page('成员', 'funds').includes('没有可看的栏'), '一栏都看不到的，说明没有可看的栏'); n++;
 // 组件原样放进栏里：各栏对应原来的组件
 const merged = readFileSync('web/src/merged.tsx', 'utf8');
-for (const [c, el] of [['requests/', '<Requests me={me} start={arg} />'], ['requests/petty', '<PettyPage me={me} />'], ['resource/', '<ResourcePage me={me} />'], 
-  ['resource/pool', '<PoolPage me={me} />'], ['resource/stock', '<StockPage me={me} />'], ['funds/', '<Funds me={me} />'], ['funds/cards', '<Overview me={me} />'], 
-  ['funds/settle', '<Settle me={me} />'], ['requests/school', "arg === 'procure' ? <Procure me={me} /> : <School me={me} />"], ['staff/salary', '<SalaryPage me={me} />'], 
+for (const [c, el] of [['resource/', '<ResourcePage me={me} />'], ['resource/pool', '<PoolPage me={me} />'], ['resource/stock', '<StockPage me={me} />'],
   ['admin/rules', '<Rules me={me} />'], ['admin/history', "<History staff={can(me, 'read.legacy')} />"], ['admin/polls', '<><PalettePoll readOnly /><Naming readOnly /></>']]) {
   assert.ok(merged.includes(`case '${c}': return ${el};`), `${c} 放原来的组件`); n++;
 }
 // 只有原生页面的几栏：旧组件撤掉了，地址各有去处
 const finTabs = readFileSync('web/src/native/finance/tabs.tsx', 'utf8'), registry = readFileSync('web/src/native/registry.tsx', 'utf8'), settings = readFileSync('web/src/native/admin/SettingsPage.tsx', 'utf8');
-for (const c of ['requests/ask', 'resource/cluster', 'resource/api', 'funds/ledger', 'staff/']) { assert.ok(finTabs.includes(`case '${c}': return { el: <`), `${c} 有页面`); n++; }
+for (const c of ['requests/', 'requests/petty', 'requests/school', 'requests/ask', 'resource/cluster', 'resource/api', 'funds/', 'funds/cards', 'funds/ledger', 'funds/settle', 'staff/', 'staff/salary']) { assert.ok(finTabs.includes(`case '${c}': return { el: <`), `${c} 有页面`); n++; }
 assert.ok(registry.includes("r.itemR?.item === 'tasks' && r.current === '/tasks') return <NativeTasks") && registry.includes("r.current === '/feedback') return <NativeFeedback") && settings.includes("tab === '' ? <NativeAdmin me={me} /> : tab === 'params' ? <NativeParams me={me} /> : tab === 'audit' ? <NativeAudit me={me} />"), '任务、反馈、设置里的权限、规则参数、审计都是原生页面'); n++;
 const css = readFileSync('web/src/styles.css', 'utf8');
 assert.ok(css.includes('.in-tab>div:first-child>h2:first-child,.in-tab>div:first-child>.top:first-child>h2:first-child{display:none}'), '栏里原来的大标题收起'); n++;
 const main = readFileSync('web/src/main.tsx', 'utf8');
 assert.ok(main.includes(': itemR && current === `/${itemR.item}` ? <ItemPage me={me} inTopic={inTopic} {...itemR} />'), '并成的项有路由'); n++;
-assert.ok(main.includes(': pettyId ? <PettyPage me={me} only={pettyId} />'), '备用金的对象页照旧'); n++;
+assert.ok(registry.includes("if (r.pettyId) return fin('requests', 'petty', r.pettyId);"), '备用金的对象页照旧'); n++;
 for (const old of ['/ask', '/petty', '/cluster', '/api', '/pool', '/stock', '/cards', '/ledger', '/settle', '/procure', '/group-notice', '/rules', '/history', '/routes', '/palette', '/naming', '/admin', '/staff', '/funds', '/feedback']) {
   assert.ok(!main.includes(`current === '${old}' ?`), `${old} 不再单独成页`); n++;
 }
-assert.ok(main.includes("current === '/salary' ? <SalaryPage me={me} />"), '#/salary 留给本人的工资条（我的 › 工资）'); n++;
+assert.ok(reg.includes("if (r.current === '/salary') return <NativeMine me={me} tab=\"salary\" />;"), '#/salary 留给本人的工资条（我的 › 工资）'); n++;
 
 // ---------- 四、旧地址 ----------
 const src = main.slice(main.indexOf('export function movedRoute'), main.indexOf('\n}\n', main.indexOf('export function movedRoute')) + 2)
@@ -264,7 +261,7 @@ for (const k of Object.keys(ME)) {
     for (const [to, l] of labels) { assert.ok(!OLD_NAMES.includes(l), `${k}：「${g.label}」一组还有旧名字「${l}」（${to}）`); n++; }
     // 纵览页页尾列的就是边栏上的项和只在纵览里列的页，名字一样
     const ov = html(h(GroupPages, { group: g }));
-    for (const [to, l] of labels.filter(([to]) => to !== g.home)) { assert.ok(ov.includes(`<a href="#${to}">${l}</a>`), `${k}：「${g.label}」纵览「本组的页」列出「${l}」`); n++; }
+    for (const [to, l] of labels.filter(([to]) => to !== g.home)) { assert.ok(new RegExp(`<a [^>]*href="#${to.replace(/[?]/g, '\\?')}"(?:(?!</a>).)*>${l}<`).test(ov), `${k}：「${g.label}」纵览「本组的页」列出「${l}」`); n++; }
     // 同一个地址在边栏和纵览里叫同一个名字
     const byTo = new Map(); for (const [to, l] of labels) { assert.ok(!byTo.has(to) || byTo.get(to) === l, `${k}：${to} 两个名字`); byTo.set(to, l); n++; }
   }

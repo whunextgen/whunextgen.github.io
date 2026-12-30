@@ -64,9 +64,9 @@ assert.ok((await def('save_resource_request(uuid, text, uuid, uuid, numeric, dat
 const ex = await def('exchange_budget(uuid, uuid, numeric)');
 assert.ok(!ex.includes('expense_owner') && /unit/.test(ex), '兑换口子不变'); n++;
 // 前端表单：研究单元选填，空着是课题自身
-const form = readFileSync('web/src/pages/Requests.tsx', 'utf8');
+const form = readFileSync('web/src/native/requests/NewRequest.tsx', 'utf8');
 assert.ok(form.includes("t('不指定（课题自身的开销）')") && !form.includes('请选择（本人在多个研究单元名单内）'), '支出申请表单：研究单元选填'); n++;
-for (const f of ['web/src/pages/Petty.tsx', 'web/src/pages/Requests.tsx']) { assert.ok(!readFileSync(f, 'utf8').includes('申请记在本人所在的研究单元名下'), `${f} 不再写记在本人所在的研究单元名下`); n++; }
+for (const f of ['web/src/native/requests/Petty.tsx', 'web/src/native/requests/NewRequest.tsx']) { assert.ok(!readFileSync(f, 'utf8').includes('申请记在本人所在的研究单元名下'), `${f} 不再写记在本人所在的研究单元名下`); n++; }
 
 // ---------- 二、执行按研究单元分列 ----------
 await db.exec('set session_replication_role = replica');

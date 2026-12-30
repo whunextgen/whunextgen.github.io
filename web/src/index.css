@@ -18,6 +18,25 @@
 @source "./pages/hr";
 @source "./pages/{AccountPick,Admin,Api,Cluster,Desk,FeishuSettings,HomeMore,Legacy,Palette,Promotion,Rotation,Rules,Staff,System,Tasks,Account}.tsx";
 @source "./{SearchSelect,feedback,guide,mainTask,members,motion,token}.tsx";
+/* fin：财务那一组已改用部件的旧文件 */
+@source "./apply.tsx";
+@source "./overview.tsx";
+@source "./pages/Apply.tsx";
+@source "./pages/Budget.tsx";
+@source "./pages/BudgetLineRow.tsx";
+@source "./pages/BudgetYear.tsx";
+@source "./pages/Caps.tsx";
+@source "./pages/Card.tsx";
+@source "./pages/EquipPlan.tsx";
+@source "./pages/Import.tsx";
+@source "./pages/Issue.tsx";
+@source "./pages/Labor.tsx";
+@source "./pages/Ledger.tsx";
+@source "./pages/LineChange.tsx";
+@source "./pages/Petty.tsx";
+@source "./pages/Plan.tsx";
+@source "./pages/Requests.tsx";
+@source "./pages/SchoolIssue.tsx";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
@@ -350,6 +369,13 @@ main .zz-stack .scroll[data-tight] td select { max-width: 11rem; }
   main .zz-stack table tr > td[data-l]:not(:first-child)::before { content: attr(data-l) ' '; color: var(--zz-label-2); }
   main .zz-stack table tr > [data-none] { display: none; }
   main .zz-stack table td :is(input:not([type=checkbox], [type=radio]), select, textarea) { max-width: 100%; }
+}
+/* 套在旧样式里的 TableBox：叠成一行一块、或格内换行时，左右留白不丢。随 Legacy 一起删 */
+@media (max-width: 767px) { main [data-stack] [data-legacy] [data-table-box] > table tr { padding-inline: 16px; } }
+@media (min-width: 768px) {
+  main [data-stack] [data-legacy] [data-table-box] > table[data-many] tr { padding-inline: 16px; }
+  main .zz-stack .scroll[data-table-box][data-tight] tr > :first-child { padding-left: 12px; }
+  main .zz-stack .scroll[data-table-box][data-tight] tr > :last-child { padding-right: 12px; }
 }
 /* 一页分成几节的旧组件（native/finance/Sections.tsx）：按钮和列名不折成一字一行；页头的按钮已搬进工具栏 */
 main .zz-sections :is(td, th) button { white-space: nowrap; }

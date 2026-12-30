@@ -133,11 +133,13 @@ export function Stats({ items, className }: { items: StatItem[]; className?: str
 }
 
 // ---------- 进度条 ----------
-export function Bar({ value, max, className, label }: { value: number; max: number; className?: string; label?: string }) {
-  const p = max > 0 ? Math.max(0, Math.min(1, value / max)) : 0;
+// also：接在后面、颜色浅的第二段（已承诺、还没入账的）
+export function Bar({ value, also, max, className, label }: { value: number; also?: number; max: number; className?: string; label?: string }) {
+  const part = (x: number) => (max > 0 ? Math.max(0, Math.min(1, x / max)) : 0), p = part(value), q = Math.min(part(also ?? 0), 1 - p);
   return (
-    <span role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(p * 100)} className={cn('block h-1 overflow-hidden rounded-full bg-fill-2', className)}>
+    <span role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(p * 100)} className={cn('block h-1 overflow-hidden rounded-full bg-fill-2', q > 0 && 'flex', className)}>
       <span className="block h-full rounded-full bg-brand" style={{ width: `${p * 100}%` }} />
+      {q > 0 && <span className="block h-full bg-label-3" style={{ width: `${q * 100}%` }} />}
     </span>
   );
 }
@@ -150,7 +152,7 @@ export const toneOf = (k: string): Tone => (({ warn: 'wait', pri: 'doing', ok: '
 const SHAPE = { wait: TodoIcon, doing: WaitIcon, done: OkIcon, alert: AlertIcon, off: OffIcon };
 export function Status({ tone, children, className }: { tone: Tone; children: ReactNode; className?: string }) {
   const I = SHAPE[tone];
-  return <span className={cn('inline-flex items-start gap-1', tone === 'off' ? 'text-muted-foreground' : 'text-foreground', tone === 'alert' && 'font-semibold', className)}>
+  return <span className={cn('inline-flex max-w-full items-start gap-1 align-top', tone === 'off' ? 'text-muted-foreground' : 'text-foreground', tone === 'alert' && 'font-semibold', className)}>
     <span aria-hidden className="flex h-[1lh] items-center"><I className={cn('size-4 shrink-0', tone === 'wait' ? 'text-brand' : tone === 'alert' ? 'text-foreground' : 'text-label-2')} /></span><span className="min-w-0">{children}</span></span>;
 }
 // 标签：只是归类，没有「办到哪了」的意思（晨星、公共、已停用）

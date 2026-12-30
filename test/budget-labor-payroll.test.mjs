@@ -1,4 +1,4 @@
-// 劳务行经工资表发放（年度预算推行第 6 步，12-09 定；migration 0315，web/src/pages/Labor.tsx、Salary.tsx、Project.tsx、Account.tsx）。只用虚构人员和金额。核对：
+// 劳务行经工资表发放（年度预算推行第 6 步，12-09 定；migration 0315，web/src/pages/Labor.tsx、native/finance/Salary.tsx、Project.tsx、Account.tsx）。只用虚构人员和金额。核对：
 // 一、课题负责人提报劳务、编工资表的人确认或退回，各自的权限和通知；
 // 二、超出劳务行剩余、课题没核算完成的行、非劳务行、年度外的月份都拒绝；
 // 三、劳务计入这一行的已用（line_exec、v_alloc、topic_unit_exec），工资表确认后算已入账；
@@ -30,7 +30,7 @@ function load(file) {
   if (file === path.join(SRC, 'api.ts')) return apiMock;
   if (/hooks\/use-mobile\.tsx?$/.test(file)) return { useIsMobile: () => false };   // 照电脑上的样子画
   if (cache.has(file)) return cache.get(file).exports;
-  const js = ts.transpileModule(readFileSync(file, 'utf8'), { fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
+  const js = ts.transpileModule(readFileSync(file, 'utf8').replaceAll('import.meta.env', '({ DEV: false })'), { fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
   const module = { exports: {} };
   cache.set(file, module);
   const req = (m) => {
@@ -44,10 +44,10 @@ function load(file) {
   new Function('require', 'module', 'exports', js)(req, module, module.exports);
   return module.exports;
 }
-const { BudgetYearPage } = load(path.join(SRC, 'pages/BudgetYear.tsx'));
+const { FinBudget } = load(path.join(SRC, 'native/finance/Budget.tsx'));
 const { LaborPanel } = load(path.join(SRC, 'pages/Labor.tsx'));
-const { SalaryPage } = load(path.join(SRC, 'pages/Salary.tsx'));
-const page = (me, step) => renderToStaticMarkup(React.createElement(BudgetYearPage, { me, year: '2027', step, query: '' }));
+const { FinSalary } = load(path.join(SRC, 'native/finance/Salary.tsx'));
+const page = (me, step) => renderToStaticMarkup(React.createElement(FinBudget, { me, year: '2027', step, query: '' }));
 
 const db = new PGlite();
 for (const f of readdirSync('supabase/migrations').sort()) await db.exec(readFileSync('supabase/migrations/' + f, 'utf8'));
@@ -180,10 +180,9 @@ const views = async (uid, list) => {
 const meOf = async (uid) => { const [m] = await as(uid, () => q('select id, name, role, perms, scoped, has_salary from api.me')); return { ...m, perms: [...m.perms], scoped: [...(m.scoped ?? [])] }; };
 const E4 = (await as(O, () => one(prop(LL, Y, '2027-01-01', 500)))).v;
 FIX = await views(F, ['pay_grade', 'salary_month', 'salary_line', 'salary_people', 'labor_entry', 'labor_line']);
-const sal = renderToStaticMarkup(React.createElement(SalaryPage, { me: await meOf(F) }));
+const sal = renderToStaticMarkup(React.createElement(FinSalary, { me: await meOf(F) }));
 assert.ok(sal.includes('计入劳务行') && sal.includes('ZP0 虚构中心固定工资') && sal.includes('全部计入'), '工资页：工资条写计入的劳务行，有全部计入'); n++;
-assert.ok(sal.includes('课题提报的劳务') && sal.includes('ZP1 虚构劳务') && sal.includes('已确认'), '工资页：课题提报的劳务'); n++;
-assert.ok(sal.includes('以下月份有课题提报的劳务待确认，还没有工资表'), '工资页：没有工资表的月份的提报也提示'); n++;
+assert.ok(sal.includes('劳务（课题）'), '工资页：课题提报、已确认的劳务单独一列'); n++;
 FIX = await views(O, ['labor_entry', 'labor_line']);
 const projs = await as(O, () => q('select * from api.project'));
 const lp = renderToStaticMarkup(React.createElement(LaborPanel, { me: await meOf(O), topic: projs.find((p) => p.id === P1), year: 2027, units: [], persons: [], setAct: () => {}, reload: () => {} }));
@@ -220,6 +219,6 @@ for (const l of ['提报劳务', '经工资表发放', '课题提报的劳务', 
 const worker = readFileSync('worker/src/index.ts', 'utf8');
 for (const fn of ['propose_labor', 'decide_labor', 'withdraw_labor', 'charge_salary_line', 'charge_salary_month']) { assert.ok(new RegExp(`\\n  ${fn}: \\[`).test(worker), `${fn} 在 Worker 的 RPC 里`); n++; }
 assert.ok(worker.includes("'labor_line'") && worker.includes("'labor_entry'"), 'Worker：labor_line、labor_entry'); n++;
-for (const f of ['web/src/pages/Labor.tsx', 'web/src/pages/Salary.tsx', 'supabase/migrations/0315_labor_payroll.sql']) { assert.ok(!/请假|缺席|补看/.test(readFileSync(f, 'utf8')), `${f} 不用请假、缺席、补看`); n++; }
+for (const f of ['web/src/pages/Labor.tsx', 'web/src/native/finance/Salary.tsx', 'supabase/migrations/0315_labor_payroll.sql']) { assert.ok(!/请假|缺席|补看/.test(readFileSync(f, 'utf8')), `${f} 不用请假、缺席、补看`); n++; }
 
 console.log(`budget-labor-payroll：${n} 项断言全部通过`);

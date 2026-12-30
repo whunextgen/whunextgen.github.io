@@ -1,6 +1,7 @@
 import { rpc, useViews, type BudgetCategory, type BudgetLine, type LineItem, type Me, type Project, type Resource } from '../api';
 import { saveEdit } from '../finedit';
-import { Badge, Empty, can, day, money, num } from '../ui';
+import { can, day, money, num } from '../base';
+import { Button, Empty, SectionHead, Status, TableBox } from '../native/kit';
 import { t } from '../i18n';
 import type { Act } from './Caps';
 
@@ -62,30 +63,30 @@ export function EquipPlan({ me, topic, year, stage, lines, cats, units, canOwn, 
     run: (v) => rpc('receive_line_item', { item: i.id, qty: v.qty, unit_price: v.unit_price, supplier: v.supplier || null, on: v.on || null, resource: v.resource || null, unit: v.unit || null, request: null }).then(done) });
   const editable = (l: BudgetLine) => open && (staff || canOwn(l));
   return (
-    <section className="card" id="sec-equip">
-      <h3>{t('资源计划')} <span className="h3sub">{t('{year} 年度设备行 · 买什么、几件、谁用', { year })}</span></h3>
-      <p className="hint">{t('设备行要写资源计划：每项写名称规格、数量、单价，预计哪个研究单元用。设备行的支出申请要选其中一项；到货由资源管理岗登记，记在课题的资产上。合计超过核定数只提示，不挡。')}</p>
+    <section id="sec-equip">
+      <SectionHead note={t('{year} 年度设备行 · 买什么、几件、谁用', { year })}>{t('资源计划')}</SectionHead>
+      <p className="mb-3 px-1 text-sub text-muted-foreground">{t('设备行要写资源计划：每项写名称规格、数量、单价，预计哪个研究单元用。设备行的支出申请要选其中一项；到货由资源管理岗登记，记在课题的资产上。合计超过核定数只提示，不挡。')}</p>
       {rows.map((l) => {
         const its = items.filter((i) => i.line_id === l.id), total = its.reduce((s, i) => s + num(i.amount), 0), cap = capOf(l);
         return (
-          <div key={l.id} data-equip-line={l.id} style={{ marginBottom: 12 }}>
-            <div><b>{l.purpose}</b><span className="sub2">{t('核定数')} {money(cap)} · {t('资源计划合计')} {money(total)}</span>
-              {its.length === 0 ? <> <Badge tone="warn">{t('资源计划未填')}</Badge></> : planOver(total, cap) ? <> <Badge tone="warn">{t('超过核定数 {0}', { 0: money(total - cap) })}</Badge></> : null}
-              {editable(l) && <button className="ghost sm" style={{ marginLeft: 8 }} onClick={() => setAct(addAct(l))}>{t('添加一项')}</button>}</div>
+          <div key={l.id} data-equip-line={l.id} className="mt-4">
+            <div className="mb-2 flex flex-wrap items-center gap-2 px-1"><b>{l.purpose}</b><span className="text-small text-muted-foreground">{t('核定数')} {money(cap)} · {t('资源计划合计')} {money(total)}</span>
+              {its.length === 0 ? <Status tone="wait">{t('资源计划未填')}</Status> : planOver(total, cap) ? <Status tone="wait">{t('超过核定数 {0}', { 0: money(total - cap) })}</Status> : null}
+              {editable(l) && <Button size="sm" onClick={() => setAct(addAct(l))}>{t('添加一项')}</Button>}</div>
             {its.length === 0 ? <Empty>{t('还没有填资源计划。')}</Empty> : (
-              <div className="scroll"><table className="tight">
+              <TableBox tight>
                 <thead><tr><th>{t('名称')}</th><th>{t('规格')}</th><th className="r">{t('数量')}</th><th className="r">{t('单价')}</th><th className="r">{t('合计')}</th><th>{t('预计在用')}</th><th>{t('状态')}</th><th /></tr></thead>
                 <tbody>{its.map((i) => (
-                  <tr key={i.id} data-item={i.id}><td className="wrap">{i.name}{i.note && <span className="sub2">{i.note}</span>}</td><td className="wrap">{i.spec ?? '—'}</td>
+                  <tr key={i.id} data-item={i.id}><td className="wrap">{i.name}{i.note && <span className="ml-2 text-small text-muted-foreground">{i.note}</span>}</td><td className="wrap">{i.spec ?? '—'}</td>
                     <td className="r">{num(i.qty)}</td><td className="r">{money(i.unit_price)}</td><td className="r">{money(i.amount)}</td>
-                    <td>{i.unit_id ? `${i.unit_code} ${i.unit_name}` : <span className="sub2" style={{ marginLeft: 0 }}>{t('课题自身')}</span>}</td>
-                    <td>{i.status === 'received' ? <><Badge tone="ok">{t('已到货')}</Badge><span className="sub2">{num(i.received_qty)} · {day(i.received_at)}</span></> : <Badge>{t('计划')}</Badge>}</td>
-                    <td className="r"><div className="acts">
-                      {i.can_edit && <button className="ghost sm" onClick={() => setAct(editAct(l, i))}>{t('修改')}</button>}
-                      {i.can_edit && <button className="ghost sm" onClick={() => setAct(dropAct(l, i))}>{t('删掉')}</button>}
-                      {receiver && i.status === 'plan' && <button className="sm" onClick={() => setAct(receiveAct(i))}>{t('登记到货')}</button>}
+                    <td>{i.unit_id ? `${i.unit_code} ${i.unit_name}` : <span className="text-small text-muted-foreground">{t('课题自身')}</span>}</td>
+                    <td>{i.status === 'received' ? <><Status tone="done">{t('已到货')}</Status><span className="ml-2 text-small text-muted-foreground">{num(i.received_qty)} · {day(i.received_at)}</span></> : <Status tone="off">{t('计划')}</Status>}</td>
+                    <td className="r"><div className="flex flex-wrap justify-end gap-2">
+                      {i.can_edit && <Button size="sm" onClick={() => setAct(editAct(l, i))}>{t('修改')}</Button>}
+                      {i.can_edit && <Button size="sm" kind="danger" onClick={() => setAct(dropAct(l, i))}>{t('删掉')}</Button>}
+                      {receiver && i.status === 'plan' && <Button size="sm" onClick={() => setAct(receiveAct(i))}>{t('登记到货')}</Button>}
                     </div></td></tr>))}</tbody>
-              </table></div>)}
+              </TableBox>)}
           </div>);
       })}
     </section>
