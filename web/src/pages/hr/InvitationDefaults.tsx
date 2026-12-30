@@ -8,10 +8,6 @@ export function defaultInvitation(templates: Row[], defaults: Row[], kind: strin
  return templates.find(template => template.id === id && template.kind === kind);
 }
 
-export function invitationEntry(talent: Row, template: Row) {
- return {id: talent.id, revision: talent.revision, template_id: template.id, template_revision: template.revision};
-}
-
 export function InvitationDefaults({kinds, templates, defaults, onSaved}: {
  kinds: [string,string][];
  templates: Row[];

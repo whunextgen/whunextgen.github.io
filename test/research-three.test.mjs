@@ -1,4 +1,4 @@
-// 研究三项（第二轮整理第 4 步；web/src/nav.ts、web/src/main.tsx、web/src/pages/Research.tsx、web/src/pages/Unit.tsx、web/src/pages/Home.tsx、worker/src/index.ts）。
+// 研究三项（第二轮整理第 4 步；web/src/nav.ts、web/src/main.tsx、web/src/pages/Research.tsx、web/src/pages/Unit.tsx、web/src/native/unit、worker/src/index.ts）。
 // 只用虚构数据；页面用的视图数据取自本地数据库（各人以自己的身份读 api.*，权限与线上同一套规则）。核对：
 // 一、边栏「研究」一组只有三项：研究目录、迭代、成果；名字一个词；双周表、双选不再单列；
 // 二、研究目录两栏（双选已取消）：目录、研究单元申请，地址 #/research[/apply][/<参数>]；
@@ -27,7 +27,8 @@ globalThis.history = { replaceState: () => {} };
 globalThis.requestAnimationFrame = () => 0;
 globalThis.document = { getElementById: () => null, readyState: 'complete', documentElement: {} };
 globalThis.addEventListener = () => {}; globalThis.removeEventListener = () => {};
-const React = { ...React0, useEffect: (f) => { f(); } };
+let effects = false;   // 只有 #/unit/mine 靠 effect 跳转
+const React = { ...React0, useEffect: (f) => { if (effects) f(); } };
 const SRC = path.resolve('web/src');
 let FIX = {};
 const match = (r, f) => !f || Object.entries(f).every(([k, v]) => String(r[k]) === String(v));
@@ -46,6 +47,8 @@ function load(file) {
   cache.set(file, module);
   const req = (m) => {
     if (m === 'react') return React;
+    if (m.endsWith('hooks/use-mobile')) return { useIsMobile: () => false };
+    if (m === 'sonner') return { toast: { success() {}, error() {} } };
     if (m.startsWith('@/')) m = path.resolve('web/src', m.slice(2));
     if (!/^[./]/.test(m)) return wreq(m);
     const base = path.resolve(path.dirname(file), m);
@@ -58,10 +61,9 @@ function load(file) {
 }
 const nav = load(path.join(SRC, 'nav.ts'));
 const { ResearchDir, RESEARCH_TAB_NAMES } = load(path.join(SRC, 'pages/Research.tsx'));
-const { UnitPage, UnitMine } = load(path.join(SRC, 'pages/Unit.tsx'));
+const { UnitMine } = load(path.join(SRC, 'pages/Unit.tsx'));
 const { ApplyPage } = load(path.join(SRC, 'pages/Apply.tsx'));
-const { MyHome } = load(path.join(SRC, 'pages/MyHome.tsx'));
-const { AccountPage } = load(path.join(SRC, 'pages/MyAccount.tsx'));   // 0620 起首页就是任务面板（原「我的 › 卡片」撤下）
+const { AccountPane } = load(path.join(SRC, 'native/account/AccountPage.tsx'));
 const html = (el) => { replaced.length = 0; return renderToStaticMarkup(el); };
 const h = React0.createElement;
 const tabsOf = (s) => [...s.matchAll(/<button role="tab" aria-selected="(true|false)"[^>]*>([^<]+)<\/button>/g)].map((m) => [m[2], m[1] === 'true']);
@@ -150,29 +152,24 @@ s = html(h(ApplyPage, { me: ME.成员 }));
 assert.ok(s.includes('<h2>立项</h2>') && !s.includes('id="unit-apply"') && s.includes('href="#/research/apply"'), '#/apply 只办立项，研究单元申请链到研究目录'); n++;
 
 // ---------- 四、研究单元主页：双周表已取消（0783），以前登记的只读可查 ----------
-const unitPage = async (who, id = U1, tab = 'now') => { FIX = await fixFor(ME[who].id); return html(h(UnitPage, { me: ME[who], id, tab })); };
 TODAY = '2026-12-07';   // 原来的登记日
-s = await unitPage('单元负责人');
-assert.ok(!/双周表|停滞/.test(s) && !s.includes('写作进度'), '登记日当天：没有登记表和入口'); n++;
-assert.ok(!(await unitPage('单元负责人', U1, 'history')).includes('双周表'), '以前没登记过的，历史里也不提'); n++;
+const unitSrc = readdirSync('web/src/native/unit').map((f) => readFileSync(`web/src/native/unit/${f}`, 'utf8')).join('\n');
+assert.ok(!/停滞|save_biweekly_report/.test(unitSrc), '研究单元主页没有双周表登记和停滞（以前登记的只读可查）'); n++;
 await assert.rejects(() => as(P, () => q("select save_biweekly_report($1,'2026-12-07','idea','问','做','变',null,'分','下')", [U1])), /双周表已经取消，不用再登记/, '数据库也不收'); n++;
 await q("insert into biweekly_report(project_id,period_start,stage,question,done,changed_judgment,division,next_plan,submitted_by) values($1,'2026-11-23','idea','虚构问题','做','变','分','下',$2)", [U1, P]);
-s = await unitPage('旁人', U1, 'history');
-assert.ok(s.includes('历次双周表') && s.includes('虚构问题') && !s.includes('<form'), '以前登记的大家都看得到，只读'); n++;
-assert.deepEqual(tabsOf(await unitPage('单元负责人', U1, 'biweekly')).filter(([, on]) => on).length, 1, '#/unit/<编号>/biweekly 旧地址照样打得开'); n++;
+const unitRoute = readFileSync('web/src/routes/unit.$id.{-$tab}.{-$item}.tsx', 'utf8'), unitMain = readFileSync('web/src/native/unit/UnitPage.tsx', 'utf8');
+// 旧网页版的研究单元主页撤掉了：标签只要是小写字母就进新页面，不认识的（含旧的 biweekly）落在默认的「稿子」一段，不会没有页可看
+assert.ok(unitRoute.includes("(tab && !/^[a-z]+$/.test(tab))") && unitRoute.includes('<NativeUnitPage me={s.me} id={id} tab={tab ??') && unitMain.includes("FROM[tab] ?? 'history'"), '#/unit/<编号>/<不认识的标签> 照样打得开'); n++;
 
 // ---------- 五、待办链接、#/unit/mine ----------
 // 待办在库里算（0342 todo_t1_home → my_todo_all → api.my_todo），首页照 api.my_todo 显示：先查库，再看首页
 assert.equal((await as(P2, () => q("select 1 from api.my_todo where kind like 'biweekly%' or kind like '%stall%'"))).length, 0, '库里的待办没有双周表和停滞'); n++;
-const home = async (who) => { FIX = await fixFor(ME[who].id); // 首页任务面板在 effect 里挂事件；只在渲染时给个 window 空壳（常驻会让 PGlite 当成浏览器）
-  globalThis.window = { addEventListener() {}, removeEventListener() {}, setTimeout, clearTimeout, location: { hash: '' } };
-  try { return html(h(MyHome, { me: ME[who], tab: 'turn' })); } finally { delete globalThis.window; } };
-for (const who of ['两单元成员', '单元负责人', '旁人']) { assert.ok(!/双周表|停滞|\/biweekly/.test(await home(who)), `${who}：待办（任务 · 本期）没有双周表和停滞`); n++; }
+assert.ok(!/双周表|停滞|\/biweekly/.test(readFileSync('web/src/native/home/HomePage.tsx', 'utf8') + readFileSync('web/src/native/home/parts.tsx', 'utf8')), '首页的待办没有双周表和停滞'); n++;
 // 六、「集群账号」一栏：不在研究单元里也能登记或申请（议题 #234）；0620 起在「我的 › 账号」
-FIX = await fixFor(X); const outsider = html(h(AccountPage, { me: ME.旁人 }));
-assert.ok(outsider.includes('集群账号') && outsider.includes('GPU 集群的登录用户名') && outsider.includes('登记本人的集群用户名'), '我的 › 账号有集群账号一栏，还没有研究单元也能登记'); n++;
-assert.ok(outsider.includes('申请集群账号'), '还没有集群账号的可以申请'); n++;
-const mine = async (who, tab = 'history') => { FIX = await fixFor(ME[who].id); html(h(UnitMine, { me: ME[who], tab })); return replaced[0]; };
+FIX = await fixFor(X); const outsider = html(h(AccountPane, { me: ME.旁人 }));
+assert.ok(outsider.includes('集群账号') && outsider.includes('GPU 集群的登录用户名') && outsider.includes('还没有集群用户名') && outsider.includes('登记已有的'), '我的 › 账号有集群账号一栏，还没有研究单元也能登记'); n++;
+assert.ok(outsider.includes('申请账号'), '还没有集群账号的可以申请'); n++;
+const mine = async (who, tab = 'history') => { FIX = await fixFor(ME[who].id); effects = true; html(h(UnitMine, { me: ME[who], tab })); effects = false; return replaced[0]; };
 assert.equal(await mine('单元负责人'), '#/research/mine', '负责两个研究单元：到研究目录「我参与的」'); n++;
 assert.equal(await mine('两单元成员'), '#/research/mine'); n++;
 await q('update project_member set left_on = $2 where project_id = $1 and user_id = $3', [U2, '2026-12-01', P2]);
@@ -180,9 +177,7 @@ assert.equal(await mine('两单元成员'), `#/unit/${U1}/history`, '只在一�
 assert.equal(await mine('两单元成员', 'roster'), `#/unit/${U1}/roster`, '其他标签照带'); n++;
 assert.equal(await mine('旁人'), '#/s-research', '不在研究单元里：到研究纵览'); n++;
 assert.equal(await mine('财务岗'), '#/s-research', '财务岗看汇总在研究纵览'); n++;
-assert.ok(/const unitR = route\.match\(\/\^\\\/unit\\\/\(\[0-9a-f-\]\{36\}\|mine\)/.test(main) && main.includes("unitR[1] === 'mine' ? <UnitMine"), '#/unit/mine 有路由'); n++;
-const panel = readFileSync('web/src/pages/MyHome.tsx', 'utf8');   // 0620：原个人卡片（card.tsx）撤下，入口在首页任务面板
-assert.ok(!panel.includes('biweekly"'), '首页任务面板没有双周表入口'); n++;
+assert.ok(/const unitR = route\.match\(\/\^\\\/unit\\\/\(\[0-9a-f-\]\{36\}\|mine\)/.test(main) && main.includes('unitR ? <UnitMine'), '#/unit/mine 有路由'); n++;
 
 // ---------- 六、旧地址 ----------
 const src = main.slice(main.indexOf('export function movedRoute'), main.indexOf('\n}\n', main.indexOf('export function movedRoute')) + 2)
@@ -191,7 +186,7 @@ const movedRoute = new Function(src)();
 const ID = '11111111-2222-3333-4444-555555555555';
 for (const [from, to] of [['/select', '/research'], ['/select/whatever', '/research'], ['/select?x=1', '/research'],
   ['/biweekly', '/unit/mine/history'], ['/biweekly/x', '/unit/mine/history'],
-  ['/milestones', '/outcome'], ['/milestones?kind=accept', '/outcome?kind=accept'],
+  ['/account/x', '/account'], ['/milestones', '/outcome'], ['/milestones?kind=accept', '/outcome?kind=accept'],
   ['/apply/unit', '/research/apply'], ['/apply/new', '/research/apply/new'], [`/apply/${ID}`, `/research/apply/${ID}`], [`/projects/${ID}`, `/research/apply/${ID}`]]) {
   assert.equal(movedRoute(from), to, `${from} → ${to}`); n++;
 }

@@ -105,7 +105,7 @@ const l5 = (await call(D, 'select * from api.group_notice_log where promotion_se
 assert.deepEqual([l5.direct, l5.user_name, l5.status, l5.last_error], [true, '虚构主任', 'failed', '虚构：机器人不在群里']); n++;
 
 // 文案不出现「请假」「缺席」「补看」
-for (const f of ['supabase/migrations/0282_promotion_notice.sql', 'web/src/pages/Promotion.tsx', 'web/src/pages/GroupNotice.tsx']) {
+for (const f of ['supabase/migrations/0282_promotion_notice.sql', 'web/src/pages/Promotion.tsx', 'web/src/native/tasks/NoticePane.tsx']) {
   assert.doesNotMatch(readFileSync(f, 'utf8'), /请假|缺席|补看/, f); n++;
 }
 console.log(`promotion-notice: ${n} assertions passed`);

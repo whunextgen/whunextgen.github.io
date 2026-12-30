@@ -1,4 +1,4 @@
-// 研究单元主页（web/src/pages/Unit.tsx）：不新增后端，取现有视图。这里核对两件事：
+// 研究单元主页（web/src/native/unit/UnitPage.tsx）：不新增后端，取现有视图。这里核对两件事：
 // 一、页面按 project_id 筛的视图都有这一列，且都在 Worker 的视图白名单里（MCP read_view 也就读得到）；
 // 二、「用了课题多少元」：合计（unit_exec）全中心可见，逐笔（request）照旧只给申请人、负责人等，旁人看不到。只用虚构数据
 import { PGlite } from '@electric-sql/pglite';
@@ -12,7 +12,7 @@ const as = async (uid, fn) => { await q("select set_config('app.uid',$1,false), 
 const call = (uid, sql, p = []) => as(uid, () => q(sql, p));
 
 // ---------- 一、页面用到的视图 ----------
-const page = readFileSync('web/src/pages/Unit.tsx', 'utf8');
+const page = readFileSync('web/src/native/unit/UnitPage.tsx', 'utf8');
 const worker = readFileSync('worker/src/index.ts', 'utf8');
 const whitelist = worker.slice(worker.indexOf('export const VIEWS'), worker.indexOf(']);', worker.indexOf('export const VIEWS')));
 const used = [...page.matchAll(/\[\s*'([a-z_]+)',\s*(f|\{ id \}|\{ unit_id: id \})\s*\]/g)].map((m) => [m[1], m[2] === 'f' ? 'project_id' : m[2] === '{ id }' ? 'id' : 'unit_id']);   // 设备按在用的研究单元筛（0302）

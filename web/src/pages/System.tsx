@@ -1,57 +1,7 @@
 import { useState } from 'react';
 import { rpc, useViews, type Me } from '../api';
-import { ActionDialog, Empty, Loading, can, type Field } from '../ui';
+import { ActionDialog, Empty, can, type Field } from '../ui';
 import { t } from '../i18n';
-
-// 系统一组的几块小页面（联动修补第二轮 o 线，0510）：审计日志、模型用量、每日卡片的开关和预览
-
-const at = (v: string | null | undefined) => (v ? new Date(v).toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai', hour12: false }).slice(0, 16) : '—');
-const ACTION: Record<string, string> = { INSERT: t('新增'), UPDATE: t('修改'), DELETE: t('删除'), LOGOUT: t('退出登录') };
-
-interface AuditRow { id: number; at: string; actor: string | null; actor_name: string | null; action: string; entity: string; entity_id: string | null; via: string | null; detail: unknown }
-
-// 改了哪些字段：修改的只列变了的字段
-function changed(d: unknown): string {
-  if (!d || typeof d !== 'object') return '';
-  const o = d as Record<string, unknown>;
-  if (o.old && o.new && typeof o.old === 'object' && typeof o.new === 'object') {
-    const a = o.old as Record<string, unknown>, b = o.new as Record<string, unknown>;
-    return Object.keys(b).filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k])).map((k) => `${k}: ${short(a[k])} → ${short(b[k])}`).join('；');
-  }
-  return Object.entries(o).slice(0, 6).map(([k, v]) => `${k}: ${short(v)}`).join('；');
-}
-const short = (v: unknown) => { const s = typeof v === 'string' ? v : JSON.stringify(v); return s == null ? '—' : s.length > 40 ? `${s.slice(0, 40)}…` : s; };
-
-// 设置 › 审计：谁在什么时候改了哪张表的哪一行。只有有 audit.read 的人（中心负责人）看得到；密文、证件、银行账号一类的字段不显示
-export function AuditPage({ me }: { me: Me }) {
-  const [entity, setEntity] = useState('');
-  const [obj, setObj] = useState('');
-  const filters: Record<string, string> = {};
-  if (entity.trim()) filters.entity = entity.trim();
-  if (/^[0-9a-f-]{36}$/.test(obj.trim())) filters.entity_id = obj.trim();
-  const { data, error } = useViews<{ rows: AuditRow[] }>({ rows: ['audit_log', filters] }, JSON.stringify(filters));
-  const [open, setOpen] = useState<number | null>(null);
-  if (!can(me, 'audit.read')) return <Empty>{t('审计日志由中心负责人查看。')}</Empty>;
-  return (
-    <div className="wb">
-      <h2>{t('审计')}</h2>
-      <p className="hint">{t('每张有状态的表增、改、删都记一条：谁、什么时候、经网页还是经令牌。按表名或对象编号筛选；点一行看改了什么。密文、证件号、银行账号不显示。')}</p>
-      <div className="row" style={{ gap: 8, marginBottom: 12 }}>
-        <label>{t('表名')} <input value={entity} onChange={(e) => setEntity(e.target.value)} placeholder={t('例如 path_param')} /></label>
-        <label>{t('对象编号')} <input value={obj} onChange={(e) => setObj(e.target.value)} placeholder={t('选填')} /></label>
-      </div>
-      {!data ? <Loading error={error} /> : data.rows.length === 0 ? <Empty>{t('没有记录。')}</Empty> : (
-        <div className="scroll"><table>
-          <thead><tr><th>{t('时间')}</th><th>{t('谁')}</th><th>{t('操作')}</th><th>{t('表')}</th><th>{t('经由')}</th><th>{t('改动')}</th></tr></thead>
-          <tbody>{data.rows.slice(0, 500).map((r) => <tr key={r.id} onClick={() => setOpen(open === r.id ? null : r.id)} style={{ cursor: 'pointer' }}>
-            <td>{at(r.at)}</td><td>{r.actor_name ?? t('正则')}</td><td>{ACTION[r.action] ?? r.action}</td><td>{r.entity}</td><td>{r.via ?? t('网页')}</td>
-            <td className="wrap"><span className="sub2">{open === r.id ? <pre style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{JSON.stringify(r.detail, null, 2)}</pre> : changed(r.detail)}</span></td>
-          </tr>)}</tbody>
-        </table></div>
-      )}
-    </div>
-  );
-}
 
 interface LlmUse { id: number; at: string; resource_id: string | null; resource_name: string | null; provider: string | null; model: string | null; purpose: string; input_tokens: number | null; output_tokens: number | null; ok: boolean; error: string | null; by_name: string | null }
 

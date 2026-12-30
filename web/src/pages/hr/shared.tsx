@@ -18,7 +18,6 @@ export function useActions(reload:()=>void){
  const dialog=act?<ActionDialog title={act.title} hint={act.hint} fields={act.fields} onSubmit={async v=>{await act.run(v);reload();}} onClose={()=>setAct(null)} />:null;
  return {setAct,run,dialog,error:error?<div className="msg bad" role="alert">{error}</div>:null};
 }
-export function Notice(){return <p className="hint">{t('新增人事流程使用现有权限与事项指派。免登录收集表可用；人事待办进入原任务管理和通知队列。本地邮件扫描可用，邮箱直连与真实飞书送达尚未接通。')}</p>;}
 
 export function PendingWork({kind,id,me}:{kind:string;id:string;me:Me}){
  const {data,error,reload}=useViews<{items:Row[]}>({items:['hr_pending_work',{object_kind:kind,object_id:id}]},id);
