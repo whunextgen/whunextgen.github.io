@@ -10,7 +10,7 @@ export interface ApplyOpen { session_id: string; seminar: string; seminar_name: 
 // 未回应的质疑全中心公开，负责人组队；下一期无人再提的即为已回应，发 16 名义币由队员平分。
 export interface Seminar { code: string; name: string; seq: number; organizer_id: string | null; organizer_name: string | null; mine: boolean; can_set: boolean;
   organizers?: { id: string | null; name: string; person_id: string; linked: boolean }[]; oral_minutes?: number; poster_minutes?: number; oral_target?: number; poster_target?: number; chat_id?: string | null; chat_name?: string | null; has_chat?: boolean; on_calendar?: boolean }
-export interface Snapshot { id: string; project_id: string; project_code: string; project_name: string; owner_id: string | null; owner_name: string | null; period_start: string; seq: number;
+export interface Snapshot { id: string; project_id: string; person_id?: string | null; project_code: string; project_name: string; owner_id: string | null; owner_name: string | null; period_start: string; seq: number;
   link: string; note: string | null; submitted_by_name: string | null; submitted_at: string; authors: { id: string; name: string }[]; can_edit: boolean; title?: string | null;
   aldine_project?: string | null; aldine_commit?: string | null;   // 从 Aldine 提交的（0293）
   in_meeting?: boolean }   // 正在开的研讨会上用着，会后才能改（0787）

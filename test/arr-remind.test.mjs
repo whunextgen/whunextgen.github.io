@@ -57,7 +57,7 @@ const todos = async () => (await as(O, 'select count(*)::int c from api.my_todo'
 await no('补充的话太长', /不超过 100 个字/, D, 'remind_arr', { id: a, note: '长'.repeat(101) });
 let r = await call(D, 'remind_arr', { id: a, note: '  可以请 虚构丙\n一起署名。 ' });
 eq([r.sent, r.to], [true, '虚构负责人']);
-const m = await last(); eq([m.status, m.level, m.p.say, m.p.more, m.p.text, m.p.url, m.p.btn], ['queued', 'action', SAY, '可以请 虚构丙 一起署名。', `${SAY}\n可以请 虚构丙 一起署名。`, `#/outcome/arr/${a}`, '修改申请']); ok(m.p.say.length <= 120);
+const m = await last(); eq([m.status, m.level, m.p.say, m.p.more, m.p.text, m.p.url, m.p.btn], ['queued', 'action', SAY, '可以请 虚构丙 一起署名。', `${SAY}\n可以请 虚构丙 一起署名。`, `#/unit/${U1}/outcome/a-${a}`, '修改申请']); ok(m.p.say.length <= 120);
 eq([(await row(a)).status, await todos()], ['pending', t0], '申请不退回，不添待办');
 eq([(await rem(a)).by_name, new Date((await rem(a)).at).toISOString()], ['虚构主任', '2026-12-30T02:00:00.000Z'], '记下什么时候、谁提醒的');
 const card = JSON.stringify(plainCard({ ...m.p, level: 'action' }, 'https://example.test')); ok(card.includes('"可以请 虚构丙 一起署名。"') && card.includes(SAY) && card.includes('修改申请') && card.includes('primary_filled'), '补的一句单独一行');

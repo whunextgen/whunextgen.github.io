@@ -5,7 +5,7 @@ import { day, money, reqBadge } from '../../base';
 import { t } from '../../i18n';
 import { researchHref } from '../../nav';
 import { unitHref } from '../../unitBasics';
-import { at, stepLine, type ArrReg } from '../outcome/arrText';
+import { at, regState, type ArrReg } from '../outcome/arrText';
 
 export interface Sent { key: string; title: string; kind: string; state: string; on: string; done: boolean; href: string }
 interface Dec { id: string; kind: string; ref_id: string; title: string; status: 'open' | 'approved' | 'returned' | 'withdrawn'; mine: boolean; created_at: string; decided_at: string | null }
@@ -15,8 +15,8 @@ const PETTY: Record<PettyCash['status'], string> = { pending: t('等审批'), ap
 const DEC: Record<Dec['status'], string> = { open: t('等中心决定'), approved: t('已同意'), returned: t('已退回'), withdrawn: t('已撤回') };
 export function mySubmitted(x: { me: { id: string; name: string }; regs: ArrReg[]; uapps: UnitApply[]; reqs: Req[]; petty: PettyCash[]; res: ResourceRequest[]; dec: Dec[]; projects: Pick<Project, 'id' | 'owner_id' | 'layer'>[] }, now = Date.now()): Sent[] {
   const recent = (v: string | null | undefined) => !!v && now - Date.parse(v) < KEEP, own = new Set(x.projects.filter((p) => p.owner_id === x.me.id).map((p) => p.id)), out: (Sent | false)[] = [];
-  for (const r of x.regs) { const mine = r.project_id ? own.has(r.project_id) : r.created_by_name === x.me.name, done = r.steps.state === 'done' || !['pending', 'approved', 'returned'].includes(r.status);
-    out.push(mine && (r.live ? !done || recent(r.decided_at ?? r.created_at) : recent(r.created_at)) && { key: `reg:${r.id}`, title: t('投 {0}：{1}', { 0: r.pool_title, 1: r.title }), kind: t('投稿'), state: stepLine(r), on: r.created_at, done, href: `#${at(r.id)}` }); }
+  for (const r of x.regs) { const mine = r.project_id ? own.has(r.project_id) : r.created_by_name === x.me.name, done = r.project_id ? !r.stage || r.stage === 'review' : r.steps.state === 'done' || !['pending', 'approved', 'returned'].includes(r.status);
+    out.push(mine && (r.live ? !done || recent(r.decided_at ?? r.created_at) : recent(r.created_at)) && { key: `reg:${r.id}`, title: t('投 {0}：{1}', { 0: r.pool_title, 1: r.title }), kind: t('投稿'), state: regState(r), on: r.created_at, done, href: r.project_id ? unitHref(r.project_id, 'outcome', `a-${r.id}`) : `#${at(r.id)}` }); }
   for (const u of x.uapps) out.push(u.mine && (u.proposed || recent(u.checked_at)) && { key: `unit:${u.id}`, title: t('立项：{0}', { 0: u.name }), kind: t('研究'), state: !u.proposed ? t('已同意') : u.return_note ? t('已退回，改好再提交') : u.parent_ok_at ? t('等中心决定') : t('等课题负责人同意'), on: u.applied_at, done: !u.proposed, href: u.proposed ? researchHref('apply', u.id) : unitHref(u.id) });
   for (const r of x.reqs) { const done = ['posted', 'rejected', 'released'].includes(r.status);
     out.push(r.requested_by === x.me.id && (!done || recent(r.posted_on ?? r.created_at)) && { key: `req:${r.id}`, title: `${r.title} ${money(r.amount)}`, kind: t('单据'), state: reqBadge(r)[0], on: r.created_at, done, href: `#/requests/${r.id}` }); }

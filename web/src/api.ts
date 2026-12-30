@@ -157,8 +157,8 @@ export function prefetch(specs: [string, Record<string, string>?][]) {
 export const view = <T,>(name: string, filter: Record<string, string> = {}, opts?: { fresh?: boolean }): Promise<T[]> =>
   load(name, filter, !!opts?.fresh) as Promise<T[]>;
 
-export const rpc = (fn: string, args: Record<string, unknown>) =>
-  send(`/api/rpc/${fn}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(args) })
+export const rpc = (fn: string, args: Record<string, unknown>, signal?: AbortSignal) =>
+  send(`/api/rpc/${fn}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(args), signal })
     .finally(() => invalidate(rpcScope(fn))).then((b) => b.result);
 // 只读的函数（如填写时查名字）：不清页面缓存
 export const rpcRead = (fn: string, args: Record<string, unknown>) =>
@@ -460,7 +460,12 @@ export type UnitStatus = 'applying' | 'active' | 'ended';
 export interface ResearchUnit { id: string; code: string; name: string; topic_id: string | null; topic_code: string | null; topic_name: string | null; owner_id: string | null; owner_name: string | null;
   unit_status: UnitStatus; recruiting: boolean; aldine_main: string | null; period_start: string; snapshot_id: string | null; snapshot_in: boolean;
   milestone_venue: string | null; milestone_cycle: string | null; milestone_status: string | null; milestone_relation: string | null; mine: boolean;
-  milestone_kind: MilestoneKind | null; milestone_on: string | null }
+  milestone_kind: MilestoneKind | null; milestone_on: string | null;
+  // 投稿的状态就是研究单元的状态（0802）：页头、目录、「研究」、首页、总览和 MCP 读同一份。rounds 是在办的每一轮，页头用第一条
+  stage: UnitStage; stage_name: string; stage_who: 'applicant' | 'centre' | 'venue' | null; stage_venue: string | null; stage_due: string | null; stage_note: string | null; rounds: UnitRound[] }
+export type RoundStage = 'fill' | 'decide' | 'reviewer' | 'sponsor' | 'number' | 'check' | 'checking' | 'unsent' | 'review';
+export type UnitStage = RoundStage | 'writing' | 'accepted' | 'applying' | 'ended';
+export interface UnitRound { reg: string | null; sub: string | null; stage: RoundStage; name: string; who: 'applicant' | 'centre' | 'venue'; venue: string; title: string; due: string | null }
 // 里程碑与成果（0303）：研究单元迭代时间线上的点；成果由录用、发表生成，一篇一条
 export type MilestoneKind = 'kickoff' | 'draft' | 'submit' | 'review' | 'reject' | 'withdraw' | 'accept' | 'publish';
 export interface Milestone { id: string; project_id: string; code: string; name: string; unit_status: UnitStatus; topic_id: string | null; topic_code: string | null; topic_name: string | null;

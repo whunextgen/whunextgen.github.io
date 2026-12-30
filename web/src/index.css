@@ -302,8 +302,8 @@ html[data-text="4"] { font-size: 19px; }
 @media (min-width: 1600px) { [data-stage] { --zz-small: 1.5rem; --zz-sub: 1.5rem; --zz-body: 1.75rem; --zz-title: 2rem; --zz-large: 2.75rem; font-size: var(--zz-body); } }
 :fullscreen [data-stage] { --zz-small: max(1rem, 1.25vw); --zz-sub: max(1rem, 1.25vw); --zz-body: max(1.125rem, 1.5vw); --zz-title: max(1.25rem, 1.7vw); --zz-large: max(1.75rem, 2.4vw); font-size: var(--zz-body); }
 /* 投屏时翻页按钮也放大（1.20.35）：字不小于 20 */
-@media (min-width: 1600px) { [data-deck-bar] > button { height: 3rem; font-size: 1.5rem; } }
-:fullscreen [data-deck-bar] > button { height: 3rem; font-size: max(1.25rem, 1.25vw); }
+@media (min-width: 1600px) { [data-deck-bar] button { height: 3rem; font-size: 1.5rem; } }
+:fullscreen [data-deck-bar] button { height: 3rem; font-size: max(1.25rem, 1.25vw); }
 /* 从链接跳到一条记录时，那一条亮一下（base.ts 的 toAnchor） */
 .anchor-hit { animation: anchor-hit 2.2s ease-out; border-radius: 8px; }
 @keyframes anchor-hit { 0% { box-shadow: 0 0 0 3px var(--brand); background-color: color-mix(in srgb, var(--brand) 8%, transparent); } 100% { box-shadow: 0 0 0 3px transparent; background-color: transparent; } }

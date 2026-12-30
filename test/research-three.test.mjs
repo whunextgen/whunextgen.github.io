@@ -104,9 +104,10 @@ const hrNav = { manage: false, recruit: false, calendar: false, onboarding: fals
 for (const [k, me] of Object.entries(ME)) {
   const g = nav.navGroups(me, k === '课题负责人' || k === '单元负责人', hrNav).find((x) => x.key === 'research');
   const seesThesis = me.perms.includes('people.manage'), dir = nav.navSees(me, false).seesDir ? [['/research/all', '研究目录']] : [];
+  const duty = nav.navSees(me, false).seesDuty ? [['/outcome/arr', '投稿']] : [];   // 投稿池只在后台（1.20.37）
   const pages = seesThesis
-    ? [['/research', '研究'], ...dir, ['/iterate', '迭代'], ['/outcome/arr', '投稿'], ['/thesis-overview', '毕业论文总览']]
-    : [['/research', '研究'], ...dir, ['/iterate', '迭代'], ['/outcome/arr', '投稿']];
+    ? [['/research', '研究'], ...dir, ['/iterate', '迭代'], ...duty, ['/thesis-overview', '毕业论文总览']]
+    : [['/research', '研究'], ...dir, ['/iterate', '迭代'], ...duty];
   assert.deepEqual(g.pages, pages, `${k}：研究组边栏${seesThesis ? '四项（毕业论文总览只给中心负责人和有人员维护权限的人）' : '三项'}`); n++;
   for (const [to, l] of g.pages) { if (to !== '/thesis-overview') { assert.ok(l.length <= 4 && !/与|管理/.test(l), `${k}：「${l}」一个词`); n++; } }
   const all = [...g.pages, ...g.more].map(([to]) => to);
@@ -213,7 +214,7 @@ assert.ok(worker.includes('`${origin}/#/research/apply/${body.act.unit}`') && !/
 // 12-30：成果并进研究单元页「投稿和成果」（OutcomePane）
 const inOne = readFileSync('web/src/native/unit/OutcomePane.tsx', 'utf8');
 for (const l of ['稿件', '登记投稿', '经过', '录用以后', '评审', '各轮投稿', '成果等级']) { assert.ok(inOne.includes(`t('${l}')`), `一篇稿件里有「${l}」`); n++; }
-assert.ok(inOne.includes('<RoundNow ') && readFileSync('web/src/native/outcome/ArrPane.tsx', 'utf8').includes("t('投稿申请')"), '研究单元页有「投稿申请」'); n++;
+assert.ok(inOne.includes('<LiveRounds ') && !/投稿池'\)/.test(readFileSync('web/src/native/outcome/Rounds.tsx', 'utf8') + readFileSync('web/src/native/research/MyResearch.tsx', 'utf8')), '这一轮投稿在研究单元页办，成员的页上不写「投稿池」'); n++;
 assert.ok(!readFileSync('web/src/native/outcome/OutcomePage.tsx', 'utf8').includes("t('里程碑')"), '投稿页只剩投稿池，稿件和里程碑在研究单元页'); n++;
 assert.ok(inOne.includes('`#/parallel-report/from/${sent!.id}`'), '平行投稿报备从投稿点进'); n++;
 assert.equal(execFileSync('git', ['diff', '--name-only', 'HEAD', '--', 'web/src/pages/Promotion.tsx', 'worker/src/promotion.ts', 'test/promotion.test.mjs'], { encoding: 'utf8' }).trim(), '', '组内宣传的代码不动'); n++;

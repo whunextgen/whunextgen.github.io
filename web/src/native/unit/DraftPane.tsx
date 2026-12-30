@@ -1,4 +1,4 @@
-// 稿子（12-23 第二次审）：研究单元页的主角。最上面是本期阶段稿、本期的提交和汇报，下面依次是历次阶段稿、质疑、审阅意见。
+// 稿子（12-23 第二次审）：研究单元页的主角。最上面是稿子本身（UnitPaper，1.20.38），然后是本期阶段稿、本期的提交和汇报，下面依次是历次阶段稿、质疑、审阅意见。
 // 质疑只列内容：不组队，也没有回应流程；以前组过队、已有结果的，点进去还能看当时的记录。
 import type { ReactNode } from 'react';
 import { rpc, type BiweeklyReport, type BwStage, type Me, type Project } from '../../api';
@@ -10,6 +10,7 @@ import { viewsInZhengze } from '../../pdfview';
 import { addDays } from '../../token';
 import { today } from '../../base';
 import { ClaimNames, type Act } from './parts';
+import { UnitPaper } from './UnitPaper';
 import { Button, DataTable, Empty, Facts, Group, GroupRow, PaneHead, SectionHead } from '../kit';
 import { OpenIcon } from '../icons';
 
@@ -19,7 +20,7 @@ export const periodNo = (p: string) => Math.round((Date.parse(`${day(p)}T00:00:0
 const md = (d: string) => day(d).slice(5);
 const span = (p: string) => t('第 {n} 期 · {0} 至 {1}', { n: periodNo(p), 0: md(p), 1: md(addDays(day(p), 13)) });
 
-export interface DraftData { r: Project; me: Me; live: boolean; onRoster: boolean; snaps: Snapshot[]; cur?: Snapshot; canEditCur: boolean; pitches: Pitch[]; prog?: UnitProgress; onSnap: (s?: Snapshot) => void; reload: () => void }
+export interface DraftData { r: Project; me: Me; live: boolean; onRoster: boolean; snaps: Snapshot[]; cur?: Snapshot; canEditCur: boolean; pitches: Pitch[]; prog?: UnitProgress; ready: Set<string>; onSnap: (s?: Snapshot) => void; reload: () => void }
 
 // 本期阶段稿：手机的目录上面也放这一块
 export function CurrentDraft({ r, live, onRoster, cur, canEditCur, pitches, prog, onSnap, reload }: DraftData) {
@@ -88,7 +89,8 @@ export function DraftPane({ d, base, item, reps, queries, notes, act }: { d: Dra
   </div>;
   return <div>
     <PaneHead title={t('稿子')} />
-    <div className="[&>section:first-child>div:first-child]:mt-0"><CurrentDraft {...d} /></div>
+    <UnitPaper key={d.r.id} unit={d.r} snaps={d.snaps} ready={d.ready} act={act} />
+    <CurrentDraft {...d} />
     {d.live && d.prog && <Progress p={d.prog} />}
 
     <SectionHead note={d.snaps.length ? t('{n} 次', { n: d.snaps.length }) : undefined}>{t('历次阶段稿')}</SectionHead>

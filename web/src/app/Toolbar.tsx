@@ -120,7 +120,7 @@ export function Toolbar({ me, title: pageTitle, menu, mobile, side, onSide }: { 
 }
 
 // ---------- 搜索（⌘K）：页面、本人的课题和研究单元 ----------
-// applies：本人负责着研究单元，搜得到「申请投稿」和正在收投稿的投稿池
+// applies：本人负责着研究单元，有会在收申请时搜得到「申请投稿」，到「研究」里选研究单元
 export interface SearchSource { groups: { section: string; pages: Page[] }[]; applies?: boolean }
 const SearchCtx = createContext<SearchSource>({ groups: [] });
 export const SearchProvider = SearchCtx.Provider;
@@ -128,8 +128,8 @@ export const SearchContext = SearchCtx;
 
 export function SearchDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const { groups: base, applies } = useContext(SearchCtx);
-  const pools = useQuery({ ...viewQuery<ArrCycle>('arr_cycle'), enabled: open && !!applies }).data, free = applies && pools ? openPools(pools) : [];
-  const groups = free.length ? [{ section: t('投稿'), pages: [['/research?apply=1', t('申请投稿')], ...free.map((c): Page => [`/research?apply=${encodeURIComponent(c.name)}`, t('申请投 {0}', { 0: c.title })])] as Page[] }, ...base] : base;
+  const pools = useQuery({ ...viewQuery<ArrCycle>('arr_cycle'), enabled: open && !!applies }).data, free = applies && pools && openPools(pools).length > 0;
+  const groups = free ? [{ section: t('投稿'), pages: [['/research?apply=1', t('申请投稿')]] as Page[] }, ...base] : base;
   return (
     <CommandDialog open={open} onOpenChange={onOpenChange} title={t('搜索')} description={t('输入页面、课题或研究单元的名字')}>
       <Command>

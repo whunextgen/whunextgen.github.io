@@ -1,6 +1,7 @@
 // 投稿申请和投稿池（0770、0789）。一个会的一轮是一个投稿池，几个池子可以同时开着；研究单元只申请，只看得到自己的；中心负责人决定，审稿的人，ARR 是通过以后由中心分配的担保人，ICML 是申请人自己从作者里填的互审人。
 // 四步（0771）：允许投稿、定审稿的人、OpenReview 取号、投前检查，有的会不全用（steps.flow）。走到第几步由数据库算，申请人、投稿池、申请页显示的是同一句（stepLine）。
-// 地址：/outcome/arr 开着的和以前的投稿池，看不到全部的人先列自己的申请和分配给自己的；/outcome/arr/p/<编号> 一个投稿池；/outcome/arr/<编号> 一份申请。
+// 地址（1.20.37 起池子只在后台）：/outcome/arr 开着的和以前的投稿池，/outcome/arr/p/<编号> 一个投稿池。/outcome/arr/<编号> 一份申请：研究单元的转到它的「投稿和成果」（Rounds.tsx），
+// 留在这里的是中心以外的投稿（没有研究单元），和担保人、互审人看不到整份申请时的那一项。
 // 谁看得到、能不能办都由数据库判断（arr_registration、can_*），问题也由数据库算（issues，说到别人稿子的只给看全部的人）
 import { useEffect, useState, type ReactNode } from 'react';
 import { useRoute } from '@/app/Shell';
@@ -14,16 +15,15 @@ import { go } from '../../bridge';
 import { unitHref } from '../../unitBasics';
 import { ARR_ST, type ArrClaim, type ArrCycle, type ArrSponsor, type PoolItem } from '../../arr';
 import { PoolForm, type PoolCap } from './PoolForm';
-import { freePools, liveIn, nextOf, type UnitAct } from './applyCore';
-import { StepButton, StepHost, type StepOpen } from './Apply';
-import { ApplyForm, CheckForm, numberAct, poolRuleRows, reviewerAct, NEXT_NAME, regSteps } from './ArrForm';
+import { ApplyForm, CheckForm, numberAct, poolRuleRows, reviewerAct } from './ArrForm';
 import { type ArrReg, type Issue, type Person, type Prev, ST, STATE, arrDue, at, authorText, isAuthor, issueText, needReviewer, reviewerText, num, opened, poolAt, poolDates, resubText, revName, rule, scoreOf, shortDates, stateOf, stepLine, stepName, stepSub, trackName, where, ym } from './arrText';
 import { BlockedButtons, blocked, type Remind, remindAct, reminded, useReminds } from './Remind';
+import { DraftLink, useLatest } from './latest';
 import { useEntry } from '../entry';
-import { type Act, ActHost, Button, type Col, DataTable, Empty, Facts, type Field, FieldInput, Group, GroupRow, ListRow, Loading, MenuButton, Note, type PageInfo, PageScope, PaneHead, SectionHead, Segmented, Stats, StepStrip } from '../kit';
+import { type Act, ActHost, Button, type Col, DataTable, Empty, Facts, type Field, FieldInput, Group, GroupRow, ListRow, Loading, MenuButton, Note, type PageInfo, PageScope, PaneHead, SectionHead, Segmented, Stats } from '../kit';
 
 // 不能通过的和要核对的：申请人看到自己稿子的问题，看全部的人还看到名额
-function Issues({ r, m }: { r: ArrReg; m?: Remind }) {
+export function Issues({ r, m }: { r: ArrReg; m?: Remind }) {
   const hard = r.issues.filter((x) => x.block), soft = r.issues.filter((x) => !x.block && (r.status === 'pending' || !x.code.endsWith('_tight')));
   if (!hard.length && !soft.length) return null;
   const list = (xs: Issue[]) => <ul className="list-disc space-y-1 pl-4">{xs.map((x, i) => <li key={i}>{issueText(x)}</li>)}</ul>;
@@ -51,13 +51,13 @@ function MoveTo({ id, value, set }: { id: string; value: string; set: (v: string
 export const arrMoveAct = (id: string, title: string): Act => ({ title: t('换会：{0}', { 0: title }), submitLabel: t('换会'), hint: t('退出这一轮的名额。转到开着的投稿池，题目、作者和研究单元一起带过去，成为一份待决定的新申请；那边另问的几项由申请人补齐。申请人看得到理由。'),
   fields: [{ name: 'to', label: '', render: (value, set) => <MoveTo id={id} value={value} set={set} /> }, { name: 'note', label: t('理由'), type: 'area' }],
   run: (v) => { const pool = v.to.startsWith('p:') ? v.to.slice(2) : null, venue = v.to.startsWith('v:') ? v.to.slice(2).trim() : ''; if (!pool && !venue) return Promise.reject(new Error(t('请写明转到哪个会'))); return rpc('decide_arr', { id, verdict: 'move', venue: venue || null, note: v.note, pool }); } });
-const transferAct = (r: ArrReg, pool: string, title: string): Act => ({ title: t('转到 {0}：{1}', { 0: title, 1: r.title }), submitLabel: t('转过去'), hint: t('题目、作者、联系人和研究单元带过去，成为一份待决定的新申请，方向和作者的审稿资格一类由申请人补齐。原来的申请留着。'), fields: [], run: () => rpc('transfer_arr', { id: r.id, pool }) });
-const passAct = (r: ArrReg): Act => ({ title: t('通过：{0}', { 0: r.title }), submitLabel: t('通过'), hint: <>{t('通过即占用作者这一轮的名额。')}{r.authors.some((a) => a.eligible != null) && <span className="block">{t('同时确认审稿资格：{0}', { 0: r.authors.map((a) => t(a.eligible ? '{0} 有' : '{0} 没有', { 0: a.name })).join(t('、')) })}</span>}{needReviewer(r) && <span className="block">{r.reviewer ? t('互审人：{0}', { 0: reviewerText(r) ?? '' }) : t('互审人还没填。通过以后由申请人填，填了才能登记投稿编号。')}</span>}</>, fields: [], run: () => rpc('decide_arr', { id: r.id, verdict: 'approve', venue: null, note: null }) });
-const backAct = (r: ArrReg): Act => ({ title: t('退回：{0}', { 0: r.title }), submitLabel: t('退回'), hint: t('退回补信息，申请人改好后再送来。'), fields: [{ name: 'note', label: t('要补什么（申请人看得到）'), type: 'area' }], run: (v) => rpc('decide_arr', { id: r.id, verdict: 'return', venue: null, note: v.note }) });
+export const transferAct = (r: ArrReg, pool: string, title: string): Act => ({ title: t('转到 {0}：{1}', { 0: title, 1: r.title }), submitLabel: t('转过去'), hint: t('题目、作者、联系人和研究单元带过去，成为一份待决定的新申请，方向和作者的审稿资格一类由申请人补齐。原来的申请留着。'), fields: [], run: () => rpc('transfer_arr', { id: r.id, pool }) });
+export const passAct = (r: ArrReg): Act => ({ title: t('通过：{0}', { 0: r.title }), submitLabel: t('通过'), hint: <>{t('通过即占用作者这一轮的名额。')}{r.authors.some((a) => a.eligible != null) && <span className="block">{t('同时确认审稿资格：{0}', { 0: r.authors.map((a) => t(a.eligible ? '{0} 有' : '{0} 没有', { 0: a.name })).join(t('、')) })}</span>}{needReviewer(r) && <span className="block">{r.reviewer ? t('互审人：{0}', { 0: reviewerText(r) ?? '' }) : t('互审人还没填。通过以后由申请人填，填了才能登记投稿编号。')}</span>}</>, fields: [], run: () => rpc('decide_arr', { id: r.id, verdict: 'approve', venue: null, note: null }) });
+export const backAct = (r: ArrReg): Act => ({ title: t('退回：{0}', { 0: r.title }), submitLabel: t('退回'), hint: t('退回补信息，申请人改好后再送来。'), fields: [{ name: 'note', label: t('要补什么（申请人看得到）'), type: 'area' }], run: (v) => rpc('decide_arr', { id: r.id, verdict: 'return', venue: null, note: v.note }) });
 
-const dropAct = (r: ArrReg): Act => ({ title: t('撤回分配：{0}', { 0: r.sponsor_name ?? '' }), submitLabel: t('撤回分配'), hint: t('撤回后 {0} 的名额退回，这篇要另派担保人。稿子已经投出的，担保在 ARR 那边已经用掉，不要撤回。', { 0: r.sponsor_name ?? '' }), fields: [], run: () => rpc('withdraw_arr', { id: r.claim_id }) });
+export const dropAct = (r: ArrReg): Act => ({ title: t('撤回分配：{0}', { 0: r.sponsor_name ?? '' }), submitLabel: t('撤回分配'), hint: t('撤回后 {0} 的名额退回，这篇要另派担保人。稿子已经投出的，担保在 ARR 那边已经用掉，不要撤回。', { 0: r.sponsor_name ?? '' }), fields: [], run: () => rpc('withdraw_arr', { id: r.claim_id }) });
 // 分配担保人：分配即生效。选有余量的人；不在里面的写名字就行，不必是中心的人
-function assignAct(r: ArrReg, sponsors: ArrSponsor[], cur: ArrCycle): Act {
+export function assignAct(r: ArrReg, sponsors: ArrSponsor[], cur: ArrCycle): Act {
   const open = sponsors.filter((s) => s.qualified && s.user_active && ((s.remaining ?? 0) > 0 || s.user_id === r.earlier?.user_id));
   const opts = open.map((s): [string, string] => [s.user_id, [t('{user_name} · 余 {remaining} 个', { user_name: s.user_name, remaining: s.remaining ?? 0 }), s.tracks && t('限 {0}', { 0: s.tracks })].filter(Boolean).join(' · ')]);
   return { title: t('分配担保人：{0}', { 0: r.title }), submitLabel: t('分配'),
@@ -67,15 +67,15 @@ function assignAct(r: ArrReg, sponsors: ArrSponsor[], cur: ArrCycle): Act {
     run: (v) => { if (!v.sponsor && !v.name) return Promise.reject(new Error(t('请选一位担保人，或者写名字'))); if (v.sponsor && v.name) return Promise.reject(new Error(t('选人和写名字只用一种'))); return rpc('assign_arr', { registration: r.id, sponsor: v.sponsor || null, sponsor_name: v.sponsor ? null : v.name }); } };
 }
 // 担保人本人：做不了的写明原因，名额退回
-const declineAct = (c: ArrClaim): Act => ({ title: isAuthor(c.reviewer_mode) ? t('不能互审：{0}', { 0: c.title ?? c.unit_name }) : t('不能担保：{0}', { 0: c.title ?? c.unit_name }), submitLabel: t('提交'), hint: isAuthor(c.reviewer_mode) ? t('写明原因，由申请人另填一位。') : t('写明原因，名额退回，由中心负责人另派。稿子已经投出的，担保在 ARR 那边已经用掉，不要退。'),
+export const declineAct = (c: ArrClaim): Act => ({ title: isAuthor(c.reviewer_mode) ? t('不能互审：{0}', { 0: c.title ?? c.unit_name }) : t('不能担保：{0}', { 0: c.title ?? c.unit_name }), submitLabel: t('提交'), hint: isAuthor(c.reviewer_mode) ? t('写明原因，由申请人另填一位。') : t('写明原因，名额退回，由中心负责人另派。稿子已经投出的，担保在 ARR 那边已经用掉，不要退。'),
   fields: [{ name: 'note', label: t('原因'), type: 'area' }], run: (v) => rpc('decline_arr', { id: c.id, note: v.note }) });
-const claimState = (c: ArrClaim) => (isAuthor(c.reviewer_mode) ? { ...ARR_ST, agreed: ['pri', t('互审中')], declined: ['bad', t('不能互审')] } : ARR_ST)[c.status][1];
+export const claimState = (c: ArrClaim) => (isAuthor(c.reviewer_mode) ? { ...ARR_ST, agreed: ['pri', t('互审中')], declined: ['bad', t('不能互审')] } : ARR_ST)[c.status][1];
 const claimFacts = (c: ArrClaim) => [[trackName(c.pool_title), c.track], [t('投稿编号'), c.number != null && String(c.number)], [t('状态'), claimState(c)], [t('填表时限'), c.status === 'agreed' && c.form_due && t('北京时间 {0} 前到 OpenReview 填好担保表，过时不填，这篇稿子要抽签决定审不审。', { 0: bjAt(c.form_due) })], [t('说明'), c.note]] as [string, ReactNode][];
 
 // ---------- 第 3、4 步：OpenReview 取号，投前检查 ----------
-const checkPass = (r: ArrReg, items: PoolItem[]): Act => ({ title: t('投前检查通过：{0}', { 0: r.title }), submitLabel: t('检查通过'), fields: [], run: () => rpc('decide_arr_check', { id: r.id, pass: true, note: null }),
+export const checkPass = (r: ArrReg, items: PoolItem[]): Act => ({ title: t('投前检查通过：{0}', { 0: r.title }), submitLabel: t('检查通过'), fields: [], run: () => rpc('decide_arr_check', { id: r.id, pass: true, note: null }),
   hint: <>{t('投稿编号 {0}。申请人已经逐项核对：', { 0: r.steps.number ?? '—' })}{items.filter((x) => r.steps.check?.items.includes(x.code)).map((x) => t(x.label)).join(t('、'))}{r.steps.link && <a className="mt-1 block underline" href={r.steps.link} target="_blank" rel="noreferrer">{t('在 OpenReview 上看稿子')}</a>}</> });
-const checkBack = (r: ArrReg): Act => ({ title: t('投前检查退回：{0}', { 0: r.title }), submitLabel: t('检查退回'), hint: t('申请人改好以后重新提交检查。'), fields: [{ name: 'note', label: t('要改什么（申请人看得到）'), type: 'area' }], run: (v) => rpc('decide_arr_check', { id: r.id, pass: false, note: v.note }) });
+export const checkBack = (r: ArrReg): Act => ({ title: t('投前检查退回：{0}', { 0: r.title }), submitLabel: t('检查退回'), hint: t('申请人改好以后重新提交检查。'), fields: [{ name: 'note', label: t('要改什么（申请人看得到）'), type: 'area' }], run: (v) => rpc('decide_arr_check', { id: r.id, pass: false, note: v.note }) });
 // 申请页上的四步：一步一行，走到哪一步写哪一步的情况，没到的写「—」；编号退回前面的步骤也留着
 function StepFacts({ r }: { r: ArrReg }) {
   const s = r.steps, k = s.check, at4 = s.step === 4;
@@ -93,9 +93,9 @@ type Base = { regs: ArrReg[]; caps: PoolCap[]; cycles: ArrCycle[] };
 const BASE = { regs: ['arr_registration'], caps: ['arr_pool_cap'], cycles: ['arr_cycle'] } as { regs: [string]; caps: [string]; cycles: [string] };
 const byDue = (a: ArrCycle, b: ArrCycle) => (a.deadline ?? '').localeCompare(b.deadline ?? '');
 
-// ---------- 成果 › 投稿池（看全部的人）或投稿申请（其余的人） ----------
+// ---------- 后台 › 研究 › 投稿：开着的和以前的投稿池 ----------
 export function ArrCycleView({ me }: { me: Me }) {
-  const { data, error } = useViews<Base & { claims: ArrClaim[] }>({ ...BASE, claims: ['arr_claim'] });
+  const { data, error } = useViews<Base>(BASE);
   const [add, setAdd] = useState(false), director = me.role === 'director';
   useToolbar({ group: <Button kind="quiet" size="sm" href="#/parallel-report">{t('平行投稿报备')}</Button>, primary: director ? <Button main onClick={() => setAdd(true)}>{t('开投稿池')}</Button> : undefined }, [director]);
   if (!data) return <Loading error={error} />;
@@ -103,7 +103,6 @@ export function ArrCycleView({ me }: { me: Me }) {
   const row = (c: ArrCycle) => { const rs = data.regs.filter((r) => r.cycle === c.name), n = rs.filter((r) => r.can_decide && r.status === 'pending').length;
     return <ListRow key={c.name} title={c.title} sub={shortDates(c)} value={!c.can_pool ? undefined : n ? t('待决定 {0} · 共 {1} 篇', { 0: n, 1: rs.length }) : t('共 {0} 篇', { 0: rs.length })} href={`#${poolAt(c.name)}`} />; };
   return <div>
-    {data.cycles.some((c) => !c.can_pool) && <Mine data={data} me={me} />}
     <SectionHead note={t('都是北京时间')}>{t('开着的投稿池')}</SectionHead>
     {open.length ? <Group>{open.map(row)}</Group> : <Empty action={director ? <Button onClick={() => setAdd(true)}>{t('开投稿池')}</Button> : undefined}>{t('现在没有开着的投稿池。')}</Empty>}
     {past.length > 0 && <><SectionHead>{t('以前的')}</SectionHead><Group>{past.map(row)}</Group></>}
@@ -154,7 +153,7 @@ function Pool({ data, rs: all, cur, director, act, edit }: { data: Base & { spon
   const part = (key: string, title: string, sts: ArrReg['status'][]) => ({ key, title, rows: rows.filter((r) => sts.includes(r.status)) });
   const groups = [part('p', t('待决定'), ['pending']), part('a', t('已通过'), ['approved']), part('r', t('已退回，待修改'), ['returned']), part('x', t('换会和撤回'), ['moved', 'withdrawn', 'expired'])].filter((g) => g.rows.length).map((g) => ({ ...g, note: t('{0} 篇', { 0: g.rows.length }) }));
   // 要盯的作者名额紧，页首已经写了，不在每一行重复；已经通过的也不再提醒名额紧
-  const watched = caps.map((c) => c.name), hard = (r: ArrReg) => r.issues.some((x) => x.block);
+  const latest = useLatest(), watched = caps.map((c) => c.name), hard = (r: ArrReg) => r.issues.some((x) => x.block);
   const reminds = useReminds(), told = (id: string) => reminds.find((m) => m.reg_id === id);
   const warn = (r: ArrReg) => r.issues.filter((x) => !(x.code === 'none_elig' && r.status !== 'pending') && !(x.code === 'cap_tight' && watched.includes(x.who ?? '')) && !(r.status !== 'pending' && x.code.endsWith('_tight'))).map(issueText).join(t('；'));
   const other = (r: ArrReg) => [{ label: t('换会'), sub: t('转到别的投稿池，或只写建议'), onClick: () => act(arrMoveAct(r.id, r.title)) }, { label: t('退回'), onClick: () => act(backAct(r)) }];
@@ -171,8 +170,8 @@ function Pool({ data, rs: all, cur, director, act, edit }: { data: Base & { spon
     <CapStats caps={caps} cur={cur} />
     {all.length > 0 && <div className="mb-3 max-w-full overflow-x-auto"><Segmented label={t('按进度筛选')} value={seg} onChange={setSeg} options={segs} /></div>}
     {all.length > 0 && rows.length === 0 ? <Empty>{t('现在没有停在这一步的。')}</Empty> : rows.length === 0 ? <Empty>{t('还没有申请。研究单元的投稿，由负责人在研究单元页「投稿和成果」或这一页申请。')}</Empty>
-      : <div className="overflow-x-auto p-px"><div className={lang === 'en' ? 'md:min-w-[78rem]' : 'md:min-w-[60rem]'}>{/* 列多，窄窗口里横着滚，不把最后一列切掉 */}<DataTable label={t('投稿池')} rows={rows} groups={groups} id={(r) => r.id} href={(r) => `#${at(r.id)}`} initial={ask ? ['score', 'desc'] : ['title', 'asc']} cols={[
-        { key: 'title', label: t('稿件'), main: true, cell: (r) => <>{r.title}<span className="block text-small text-muted-foreground">{[where(r), r.authors[0]?.name, !r.tracked_names ? t('不占名额') : watched.length > 1 && t('占 {0} 的名额', { 0: r.tracked_names })].filter(Boolean).join(' · ')}</span></>, sort: (r) => r.title },
+      : <div className="overflow-x-auto p-px"><div className={lang === 'en' ? 'md:min-w-[78rem]' : 'md:min-w-[60rem]'}>{/* 列多，窄窗口里横着滚，不把最后一列切掉 */}<DataTable label={t('投稿池')} rows={rows} groups={groups} id={(r) => r.id} href={(r) => (r.project_id ? unitHref(r.project_id, 'outcome', `a-${r.id}`) : `#${at(r.id)}`)} initial={ask ? ['score', 'desc'] : ['title', 'asc']} cols={[
+        { key: 'title', label: t('稿件'), main: true, cell: (r) => <>{r.title}<span className="block text-small text-muted-foreground">{[where(r), r.authors[0]?.name, !r.tracked_names ? t('不占名额') : watched.length > 1 && t('占 {0} 的名额', { 0: r.tracked_names })].filter(Boolean).join(' · ')}</span></>, sort: (r) => r.title, below: (r) => { const s = r.project_id && latest?.get(r.project_id); return s ? <DraftLink s={s} /> : null; } },
         ...(ask ? [{ key: 'resub', label: t('重投'), cell: (r) => (r.resub ? ym(r.prev_cycle) : r.resub == null ? t('还没填') : t('不是')), sort: (r) => (r.resub ? r.prev_cycle : '') },
         { key: 'score', label: t('上轮主审分'), right: true, cell: scoreOf, sort: (r) => (r.prev_score == null ? null : Number(r.prev_score)) },
         { key: 'mean', label: t('审稿人均分'), right: true, cell: (r) => (r.resub ? num(r.prev_mean) : '—'), sort: (r) => (r.prev_mean == null ? null : Number(r.prev_mean)) }] as Col<ArrReg>[] : []),
@@ -189,29 +188,19 @@ const RegRow = ({ r }: { r: ArrReg }) => <ListRow title={r.title} sub={stepSub(r
 // 换会去了哪里：转过去的连到那边的新申请，没转的写建议
 const Moved = ({ r }: { r: ArrReg }) => (r.moved_to ? <a className="underline" href={`#${at(r.moved_to)}`}>{t('已转到 {0}', { 0: r.moved_title ?? '' })}</a> : <>{t('建议改投 {0}', { 0: r.suggest_venue ?? '' })}</>);
 
-// 看不到全部的池子：各个池子里自己的申请、分配给自己的；没有名额，也没有别人的
-function Mine({ data, me }: { data: Base & { claims: ArrClaim[] }; me: Me }) {
-  const mineIn = data.cycles.filter((c) => !c.can_pool), outside = mineIn.some((c) => c.can_outside), closed = !mineIn.some((c) => c.live && !c.closed);
-  const regs = data.regs.filter((r) => mineIn.some((c) => c.name === r.cycle)).sort((a, b) => b.created_at.localeCompare(a.created_at)), out = outside ? regs.filter((r) => !r.project_id) : [], own = regs.filter((r) => !out.includes(r));
-  const jobs = data.claims.filter((c) => c.sponsor_id === me.id && c.reg_id).sort((a, b) => b.asked_at.localeCompare(a.asked_at));
-  return <>
-    <SectionHead>{t('我的申请')}</SectionHead>
-    {own.length ? <Group>{own.map((r) => <RegRow key={r.id} r={r} />)}</Group> : <Empty action={closed ? undefined : <Button href="#/research">{t('去研究单元')}</Button>}>{closed ? t('你没有投稿申请。现在没有还在收申请的投稿池，确实要投的请找中心负责人。') : t('你还没有投稿申请。由研究单元负责人在下面的投稿池里，或在研究单元的「投稿和成果」里申请；提交后由中心决定，结果写在这里。')}</Empty>}
-    {outside && <><SectionHead>{t('中心以外的投稿')}</SectionHead>{out.length ? <Group>{out.map((r) => <RegRow key={r.id} r={r} />)}</Group> : <Empty>{t('还没有中心以外的投稿。')}</Empty>}</>}
-    {jobs.length > 0 && <><SectionHead>{t('我担保和互审的')}</SectionHead><Group>{jobs.map((c) => <ListRow key={c.id} title={c.title ?? c.unit_name} sub={[revName(c.reviewer_mode), c.pool_title, c.track].filter(Boolean).join(' · ')} value={claimState(c)} href={`#${at(c.reg_id!)}`} />)}</Group></>}
-  </>;
-}
-
 // ---------- 一份申请 ----------
 export function ArrOne({ me, id }: { me: Me; id: string }) {
-  const { data, error, reload } = useViews<Base & { sponsors: ArrSponsor[]; claims: ArrClaim[]; prevs: Prev[]; people: Person[]; subs: Submission[] }>({ ...BASE, sponsors: ['arr_sponsor'], claims: ['arr_claim'], prevs: ['arr_prev'], people: ['person_pick'], subs: ['submission'] });
+  const { data, error, reload } = useViews<Base & { sponsors: ArrSponsor[]; claims: ArrClaim[]; prevs: Prev[]; people: Person[]; subs: Submission[]; units: Project[] }>({ ...BASE, units: ['project'], sponsors: ['arr_sponsor'], claims: ['arr_claim'], prevs: ['arr_prev'], people: ['person_pick'], subs: ['submission'] });
   const [act, setAct] = useState<Act | null>(null), [edit, setEdit] = useState(false), [check, setCheck] = useState(false), [page, setPage] = useState<PageInfo | null>(null);
   const m = useReminds().find((x) => x.reg_id === id), mobile = useIsMobile(), r = data?.regs.find((x) => x.id === id), home = data?.cycles.find((c) => c.name === r?.cycle);
   // 看得到这个池子全部的，返回到池子；别人返回到自己的申请
-  const back = home?.can_pool ? { label: home.title, href: `#${poolAt(home.name)}` } : { label: t('投稿申请'), href: '#/outcome/arr' };
+  const back = home?.can_pool ? { label: home.title, href: `#${poolAt(home.name)}` } : { label: t('研究'), href: '#/research' };
+  // 研究单元的申请在研究单元里看、在那里办
+  const to = r?.project_id && data?.units.some((u) => u.id === r.project_id) ? unitHref(r.project_id, 'outcome', `a-${r.id}`) : '';
+  useEffect(() => { if (to) go(to, true); }, [to]);
   useEffect(() => { window.scrollTo(0, 0); }, [id]);
   useToolbar({ title: mobile ? page?.title : undefined, back: mobile ? back : undefined, status: r ? r.pool_title : undefined }, [mobile, page?.title, r?.cycle, back.label, back.href]);
-  if (!data) return <Loading error={error} />;
+  if (!data || to) return <Loading error={error} />;
   const mine = data.claims.filter((c) => c.reg_id === id && c.sponsor_id === me.id).sort((a, b) => b.asked_at.localeCompare(a.asked_at)), job = mine.find((c) => c.status === 'agreed') ?? mine[0];
   const host = <ActHost act={act} onClose={() => setAct(null)} onDone={reload} />, cannot = job?.can_decline && <Button onClick={() => setAct(declineAct(job))}>{isAuthor(job.reviewer_mode) ? t('不能互审') : t('不能担保')}</Button>;
   // 分配到的担保人：只有题目、方向、时限和自己这一项
@@ -251,24 +240,6 @@ export function ArrOne({ me, id }: { me: Me; id: string }) {
     {check && <CheckForm r={r} items={items} onClose={() => setCheck(false)} onDone={reload} />}
     {edit && cycle && <ApplyForm reg={r} unit={r.project_id ? { id: r.project_id, name: r.unit_name ?? '' } : undefined} pool={cycle.name} onClose={() => setEdit(false)} onDone={reload} />}
   </div></PageScope>;
-}
-
-// ---------- 研究单元页「投稿和成果」的第一节：这一轮投稿走到第几步，该谁办 ----------
-export function RoundNow({ me, unit, regs, cycles, onDone }: { me: Me; unit: Project; regs: ArrReg[]; cycles: ArrCycle[]; onDone: () => void }) {
-  const [open, setOpen] = useState<StepOpen | null>(null);
-  const lead = unit.owner_id === me.id || me.role === 'director', live = liveIn(regs, unit.id).sort((a, b) => b.created_at.localeCompare(a.created_at)), free = lead ? freePools(cycles, regs, unit.id) : [];
-  const pools = cycles.filter((c) => c.live && c.month && !c.over).sort(byDue);
-  if (!live.length && !(lead && pools.length)) return null;
-  const apply: UnitAct<ArrReg, ArrCycle> = free.length ? { kind: 'apply', pools: free, by: 0 } : null, more = live.length > 0 && apply;
-  return <>{live.map((r, i) => { const c = cycles.find((x) => x.name === r.cycle), n = nextOf(r);
-      return <section key={r.id} data-round={r.id}><SectionHead note={c ? <>{r.pool_title} · {arrDue(c)}</> : r.pool_title} actions={i === 0 && more ? <StepButton act={apply} unit={unit} onOpen={setOpen} /> : undefined}>{t('这一轮投稿')}</SectionHead>
-        <StepStrip label={t('投稿的几步')} steps={regSteps(r, `#${at(r.id)}`)} />
-        {r.status === 'returned' && r.decide_note && <p className="mt-2 px-1 text-sub">{r.decide_note}</p>}
-        <div className="mt-3 flex flex-wrap gap-2">{n && <Button kind="primary" onClick={() => setOpen({ kind: n, reg: r })}>{NEXT_NAME[n]}</Button>}
-          {r.can_reviewer && n !== 'reviewer' && <Button onClick={() => setOpen({ kind: 'reviewer', reg: r })}>{r.reviewer ? t('换互审人') : t('填互审人')}</Button>}{r.can_edit && n !== 'fill' && <Button onClick={() => setOpen({ kind: 'fill', reg: r })}>{t('改申请')}</Button>}<Button href={`#${at(r.id)}`}>{t('看这份申请')}</Button></div></section>; })}
-    {!live.length && <><SectionHead note={pools.length === 1 ? <>{pools[0].title} · {arrDue(pools[0])}</> : undefined}>{t('这一轮投稿')}</SectionHead>
-      <Empty action={apply ? <StepButton act={apply} unit={unit} onOpen={setOpen} /> : undefined}>{apply ? t('先申请，由中心决定投不投。') : t('申请已经截止，确实要投的请找中心负责人。')}</Empty></>}
-    <StepHost open={open} cycles={cycles} onClose={() => setOpen(null)} onDone={onDone} /></>;
 }
 
 // 「决定」页的一件：名额、提醒和分数，和投稿池读的是同一份

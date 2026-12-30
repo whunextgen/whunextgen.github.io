@@ -2,6 +2,7 @@
 import { day } from '../../base';
 import { t } from '../../i18n';
 import { bjAt } from '../../mainTask';
+import type { RoundStage } from '../../api';
 import type { ArrCycle, ReviewerMode } from '../../arr';
 import type { Author } from './applyCore';
 
@@ -13,7 +14,8 @@ export interface ArrReg { id: string; cycle: string; current: boolean; project_i
   claim_id: string | null; sponsor_id: string | null; sponsor_name: string | null; sponsor_tracks: string | null;
   declined: { name: string; note: string | null }[] | null; earlier: { user_id: string; name: string } | null; steps: Steps;
   pool_title: string; venue: string; live: boolean; from_id: string | null; from_title: string | null; moved_to: string | null; moved_title: string | null; transfer_pool: string | null; reviewer_mode: ReviewerMode; reviewers: { person_id?: string; user_id?: string; name: string; left?: number }[] | null;
-  reviewer: { person_id?: string; name: string; n?: number; cap: number } | null; can_reviewer: boolean }
+  reviewer: { person_id?: string; name: string; n?: number; cap: number } | null; can_reviewer: boolean;
+  stage: RoundStage | null; stage_name: string | null; can_send: boolean }
 export type StepState = 'decide' | 'fix' | 'sponsor' | 'number' | 'todo' | 'changed' | 'checking' | 'check_fix' | 'done' | 'closed';
 export interface Steps { step: number | null; state: StepState; flow: number[]; number: number | null; link: string | null; can_number: boolean; can_check: boolean; can_judge: boolean;
   check: { status: 'pending' | 'passed' | 'returned'; items: string[]; submitted_by: string | null; submitted_at: string; decided_by: string | null; decided_at: string | null; note: string | null } | null }
@@ -31,6 +33,8 @@ export const stateOf = (r: ArrReg) => (r.steps.state === 'decide' && r.issues.so
 export const reviewerText = (r: ArrReg) => (!r.reviewer ? null : r.reviewer.n == null ? r.reviewer.name : t('{0} · 共 {1} 篇，最多 {2} 篇', { 0: r.reviewer.name, 1: r.reviewer.n, 2: r.reviewer.cap }));
 export const needReviewer = (r: ArrReg) => isAuthor(r.reviewer_mode) && !r.issues.some((x) => x.code === 'none_elig') && r.authors.some((a) => a.eligible);
 export const stepLine = (r: ArrReg) => { const s = r.steps; return s.step == null ? (r.moved_title ? t('已转到 {0}', { 0: r.moved_title }) : ST[r.status]) : s.state === 'done' ? (s.flow.length === 4 ? t('四步都已办完') : t('{0} 步都已办完', { 0: s.flow.length })) : t('第 {0} 步 {1}：{2}', { 0: s.flow.indexOf(s.step) + 1, 1: stepName(s.step, r.reviewer_mode), 2: stateOf(r) }); };
+// 成员看到的一句：和研究单元页头同一个词；中心以外的投稿没有研究单元，写走到第几步
+export const regState = (r: ArrReg) => (!r.project_id ? stepLine(r) : r.stage_name ? t(r.stage_name) : r.status === 'approved' && r.submission_id ? t('已投出') : stepLine(r));
 export const stepSub = (r: ArrReg, rest: (string | null | false | undefined)[]) => <><span className="block text-foreground/80">{stepLine(r)}</span>{rest.filter(Boolean).join(' · ')}</>;
 export const num = (v: string | number | null | undefined) => (v == null ? '—' : String(Number(v)));
 export const ym = (v: string | null | undefined) => (v ?? '').slice(0, 7);

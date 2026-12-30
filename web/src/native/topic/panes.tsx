@@ -15,7 +15,8 @@ import { Review } from '../../pages/Review';
 import { pctText } from '../../finparam';
 import { qLabel } from '../../token';
 import { REQ, day, money, num, pct } from '../../base';
-import { UNIT_STATUS, unitHref } from '../../unitBasics';
+import { unitHref } from '../../unitBasics';
+import { stageText } from '../research/stage';
 import { unitCommits, unitFacts, unitLast, type UnitProgress } from '../../unitProgress';
 import { useTopicRest } from '../finance/warm';
 import { Button, DataTable, Empty, Fold, Group, Loading, MenuButton, Note, PaneHead, ListRow, SectionHead, Stats, Table } from '../kit';
@@ -184,7 +185,7 @@ export function SpendPane({ reqs, projects }: { reqs: Req[]; projects: Project[]
 // 本期的提交和汇报取 unit_progress：只有单元的负责人、名单里的人、所属课题的负责人和中心负责人读得到（0626）；读不到的写「—」
 export function UnitsPane({ rows, prog, stageOf }: { rows: ResearchUnit[]; prog: Map<string, UnitProgress>; stageOf: (u: ResearchUnit) => string | null }) {
   const pg = (u: ResearchUnit) => (u.unit_status === 'active' ? prog.get(u.id) : undefined);
-  const state = (u: ResearchUnit) => stageOf(u) ?? UNIT_STATUS[u.unit_status];
+  const state = (u: ResearchUnit) => stageOf(u) ?? stageText(u);
   return <div id="sec-units"><PaneHead title={t('研究单元')} sub={rows[0] ? t('本期 {0} 起', { 0: day(rows[0].period_start) }) : undefined} actions={<Button href="#/research">{t('研究目录')}</Button>} />
     {rows.length === 0 ? <Empty>{t('本课题下还没有研究单元。')}</Empty>
       : <DataTable label={t('研究单元')} rows={rows} id={(u) => u.id} href={(u) => unitHref(u.id)} cols={[

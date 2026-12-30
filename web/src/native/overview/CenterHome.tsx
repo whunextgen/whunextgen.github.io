@@ -31,7 +31,7 @@ export function CenterHome({ me }: { me: Me }) {
       <section className="min-w-0"><SectionHead><a className="hover:text-brand" href="#/s-research">{t('研究')}</a></SectionHead><Group>
         <ListRow title={t('在做的研究单元')} value={r.active} href={researchHref('dir')} />
         <ListRow title={t('本期已交阶段稿')} value={`${r.given}/${r.active}`} href={researchHref('dir', 'in')} />
-        <ListRow title={t('在投')} value={r.sub} href={researchHref('dir', 'sub')} />
+        <ListRow title={t('在审')} value={r.review} href={researchHref('dir', 'review')} />
         <ListRow title={t('今年录用')} value={r.year} href={researchHref('dir', 'year')} /></Group></section>
       <section className="min-w-0"><SectionHead><a className="hover:text-brand" href="#/s-people">{t('人事')}</a></SectionHead><Group>
         <ListRow title={t('在岗')} value={h ? h.on : dash} href="#/people" />

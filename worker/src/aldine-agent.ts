@@ -18,6 +18,9 @@ export class AldineError extends Error {
   constructor(message: string, status = 0, body: unknown = null) { super(message); this.name = 'AldineError'; this.status = status; this.body = body; }
 }
 
+// 文件超过上限，没有读完
+export class AldineTooLarge extends AldineError { constructor() { super('编译出的 PDF 超过 50MB，正则存不下'); this.name = 'AldineTooLarge'; } }
+
 const STATE_COOKIE = 'aldine_oauth_state', SESSION_COOKIE = 'aldine_session';
 // 一个 Set-Cookie 里的名和值；Max-Age=0 的是清掉，不算
 export function cookieFrom(res: Response, name: string): string | null {
@@ -80,9 +83,18 @@ export class AldineSession {
       try { r = await this.svc.fetch(this.req(path, { signal })); }
       catch { if (signal.aborted) throw new AldineTimeout(); throw new AldineError('连不上 Aldine，可能隧道或服务没有在运行'); }
       if (!r.ok) throw new AldineError(`取不到编译出的 PDF（${r.status}）`, r.status);
-      if (Number(r.headers.get('content-length') ?? 0) > max) throw new AldineError('编译出的 PDF 超过 50MB，正则存不下');
-      const b = new Uint8Array(await r.arrayBuffer());
-      if (b.byteLength > max) throw new AldineError('编译出的 PDF 超过 50MB，正则存不下');
+      if (Number(r.headers.get('content-length') ?? 0) > max) { await r.body?.cancel().catch(() => null); throw new AldineTooLarge(); }
+      // Aldine 不写长度：边收边数，过了上限就断，不先收完
+      const parts: Uint8Array[] = [], rd = r.body?.getReader(); let size = 0;
+      for (;;) {
+        const x = await rd?.read().catch(() => { if (signal.aborted) throw new AldineTimeout(); throw new AldineError('取 PDF 时与 Aldine 的连接断了'); });
+        if (!x || x.done) break;
+        size += x.value.byteLength;
+        if (size > max) { await rd!.cancel().catch(() => null); throw new AldineTooLarge(); }
+        parts.push(x.value);
+      }
+      const b = new Uint8Array(size); let at = 0;
+      for (const x of parts) { b.set(x, at); at += x.byteLength; }
       return b;
     }, timeout);
   }

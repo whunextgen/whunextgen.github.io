@@ -1,6 +1,6 @@
 // 飞书云空间（0267）：文件名、分片、上传表单、缓存键、Range、下载链接签名、经本站取文件（缓存与分段）、分片上传流程。飞书接口全部用假的
 import { driveFileName, safeName, periodKey, periodFolderName, planChunks, uploadAllForm, uploadPartForm, driveCacheKey, parseRange, fileSign, fileVerify, fileRef, parseFileRef,
-  serveDriveFile, driveUpload, tinyPdf, ByteLru, fileMemory, streamBytes, shareMemberBody, shareFolderToGroup, shortId, fileRoutes, unitFileKind, driveSaveFail, driveReadFail, DriveError, RATE_LIMITED, exportPermDenied, UPLOAD_ALL_MAX } from '../src/index.ts';
+  serveDriveFile, driveUpload, tinyPdf, ByteLru, fileMemory, gate, wholeBody, streamBytes, shareMemberBody, shareFolderToGroup, shortId, fileRoutes, unitFileKind, driveSaveFail, driveReadFail, DriveError, RATE_LIMITED, exportPermDenied, UPLOAD_ALL_MAX } from '../src/index.ts';
 let bad = 0, n = 0; const ok = (c: unknown, name: string, extra = '') => { n++; if (!c) { bad++; console.log('FAIL', name, extra); } };
 const eq = (a: unknown, b: unknown, name: string) => ok(JSON.stringify(a) === JSON.stringify(b), name, JSON.stringify(a));
 
@@ -61,6 +61,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   calls.push(u.replace('https://open.feishu.cn/open-apis', ''));
   if (u.endsWith('/auth/v3/tenant_access_token/internal')) return new Response(JSON.stringify({ code: 0, tenant_access_token: 't-demo' }), { headers: { 'content-type': 'application/json' } });
   if (u.includes('/drive/v1/files/CrowdTok0001/download')) return new Response(body);
+  if (u.includes('/drive/v1/files/HugeFileTok01/download')) return new Response(new Uint8Array(40 * 1024 * 1024));
   if (u.includes('/drive/v1/files/DemoFileTok01/download')) { ok((init?.headers as Record<string, string>)?.authorization === 'Bearer t-demo', '用应用身份取'); return new Response(body, { headers: { 'content-type': 'application/octet-stream' } }); }
   if (u.includes('/drive/v1/files/GoneFileTok1/download')) return new Response(JSON.stringify({ code: 1061007, msg: 'file not exist' }), { status: 404, headers: { 'content-type': 'application/json' } });
   if (u.endsWith('/drive/v1/files/upload_prepare')) return new Response(JSON.stringify({ code: 0, data: { upload_id: 'up-9', block_size: 4 * 1024 * 1024, block_num: 6 } }));
@@ -83,6 +84,10 @@ ok(rc.headers.get('x-zhengze-cache') === 'cache' && calls.length === before, 'Cl
 const n0 = calls.filter((c) => c.includes('/download')).length;
 const many = await Promise.all(Array.from({ length: 30 }, () => serveDriveFile(env, undefined, 'https://demo.example', 'CrowdTok0001', 'pdf', null).then((r) => r.arrayBuffer())));
 ok(many.every((b) => b.byteLength === body.byteLength) && calls.filter((c) => c.includes('/download')).length - n0 === 1, '30 人同时取，飞书只取一次', String(calls.filter((c) => c.includes('/download')).length - n0));
+// 40MB 的稿子：第一个人取过，晚到的不再找飞书
+{ const n1 = calls.length, a = await serveDriveFile(env, undefined, 'https://demo.example', 'HugeFileTok01', 'pdf', null); await a.arrayBuffer(); const n2 = calls.length;
+  const b = await serveDriveFile(env, undefined, 'https://demo.example', 'HugeFileTok01', 'pdf', null);
+  ok(n2 > n1 && calls.length === n2 && b.headers.get('x-zhengze-cache') === 'memory' && (await b.arrayBuffer()).byteLength === 40 * 1024 * 1024, '大文件也留着'); }
 const r3 = await serveDriveFile(env, undefined, 'https://demo.example', 'DemoFileTok01', 'pdf', 'bytes=0-7');
 ok(r3.status === 206 && r3.headers.get('content-range') === `bytes 0-7/${body.byteLength}` && new TextDecoder().decode(await r3.arrayBuffer()) === '%PDF-1.4', 'Range 给 206');
 const r4 = await serveDriveFile(env, undefined, 'https://demo.example', 'DemoFileTok01', 'pdf', 'bytes=999-');
@@ -104,7 +109,25 @@ const lru = new ByteLru(10, 6);
 ok(lru.set('a', new ArrayBuffer(4)) && lru.set('b', new ArrayBuffer(4)) && !lru.set('big', new ArrayBuffer(7)), '单个超过上限的不留');
 lru.get('a'); lru.set('c', new ArrayBuffer(4));
 ok(lru.get('a') && !lru.get('b') && lru.get('c') && lru.total === 8, '丢最久没看的', String(lru.total));
-ok(fileMemory.maxItem === 25 * 1024 * 1024 && fileMemory.maxTotal === 48 * 1024 * 1024, '25MB 以内的留，合计 48MB');
+ok(fileMemory.maxItem === 50 * 1024 * 1024 && fileMemory.maxTotal === 150 * 1024 * 1024, '上传得了的都留得下，合计 150MB');
+{ // 50MB 的留得下；一直换着看，合计不超过上限
+  const m = new ByteLru(fileMemory.maxTotal, fileMemory.maxItem), big = new ArrayBuffer(50 * 1024 * 1024); let top = 0;
+  ok(m.set('a', big) && m.get('a') === big && !m.set('x', new ArrayBuffer(50 * 1024 * 1024 + 1)), '正好 50MB 的留，再大的不留');
+  for (let i = 0; i < 20; i++) { m.set(`k${i}`, i % 3 ? big : new ArrayBuffer(7 * 1024 * 1024)); top = Math.max(top, m.total); }
+  ok(top <= m.maxTotal && m.size >= 3, '合计不超过上限', String(top));
+}
+{ // 同时最多两份，出错的也让出位置
+  const g = gate(2); let now = 0, top = 0;
+  const one = (i: number) => g(async () => { now++; top = Math.max(top, now); await new Promise((r) => setTimeout(r, 5)); now--; if (i === 1) throw new Error('断'); return i; });
+  const got = await Promise.allSettled([0, 1, 2, 3, 4, 5].map(one));
+  eq([top, now, got.map((x) => x.status === 'fulfilled' ? x.value : 'x')], [2, 0, [0, 'x', 2, 3, 4, 5]], '取文件排队');
+}
+{ // 收下整份：长度对得上的原样收下，没取完的报错，不留半份
+  const part = (xs: number[][], len: string) => new Response(new ReadableStream({ start(c) { xs.forEach((x) => c.enqueue(new Uint8Array(x))); c.close(); } }), { headers: { 'content-length': len } });
+  eq([...new Uint8Array(await wholeBody(part([[1, 2], [3]], '3')))], [1, 2, 3], '分几段来的');
+  const why = async (r: Response) => wholeBody(r).then(() => '', (e: Error) => e.message);
+  eq([await why(part([[1, 2]], '3')), await why(part([[1, 2], [3, 4]], '3'))], ['取文件：没有取完就断了', '取文件：长度对不上'], '取一半断了');
+}
 // 分段拷出去
 const sb = new Uint8Array(3 * 1024 * 1024 + 5).map((_, i) => i % 251);
 const back = new Uint8Array(await new Response(streamBytes(sb.buffer, 10, 2 * 1024 * 1024 + 20)).arrayBuffer());

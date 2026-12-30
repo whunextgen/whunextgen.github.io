@@ -14,6 +14,7 @@ import { usePoll } from '../../poll';
 import { bjAt, bjDay, bjTime, type Session } from '../../schedule';
 import { today } from '../../base';
 import { t } from '../../i18n';
+import { UpdateDraft, verText } from './draft';
 import { names, pendingOf, reportsOf, type Meet, type Report } from './model';
 import { type Act, ActHost, Button, Empty, Facts, Group, GroupRow, Input, Loading, MenuButton, notify, SectionHead, Segmented, Page } from '../kit';
 import { SortDownIcon, SortUpIcon } from '../icons';
@@ -60,10 +61,10 @@ export function NativeMeeting({ me, id }: { me: Me; id: string }) {
 
   // ---------- 彩排、会中 ----------
   if (rehearse && !m.can_run) return <Page wide><Empty>{t('只有主持人可以彩排。')}</Empty></Page>;
-  if (rehearse && m.state === 'next') return <div className="pt-3 pb-8"><p className="mb-3 px-1 text-sub text-muted-foreground">{t('彩排只有你看得到，翻页不同步给别人。')}</p>{fin ? <FinDeck m={m} rehearse /> : <Deck m={m} me={me.id} mats={data.mats} rehearse onDone={refresh} />}</div>;
+  if (rehearse && m.state === 'next') return <div className="pt-3 pb-8"><p className="mb-3 px-1 text-sub text-muted-foreground">{t('彩排只有你看得到，翻页不同步给别人。')}</p>{fin ? <FinDeck m={m} rehearse /> : <Deck m={m} me={me} mats={data.mats} rehearse onDone={refresh} />}</div>;
   if (live) return <div className="pt-3 pb-8">
     <SignIn m={m} onDone={refresh} />
-    {seminar ? <Deck m={m} me={me.id} mats={data.mats} extra={tools} sorter={sorting && m.can_run ? (now) => <><Lineup id={id} reports={reports} can mats={data.mats} brief now={now} onDone={refresh} pending={[]} /><div className="mt-3"><Button onClick={() => setSorting(false)}>{t('完成')}</Button></div></> : undefined} onDone={refresh} /> : fin ? <FinDeck m={m} extra={tools} /> : <div className={Two}><Code m={m} /><div>{tools && <div className="flex flex-wrap gap-2">{tools}</div>}<Roll m={m} /></div></div>}
+    {seminar ? <Deck m={m} me={me} mats={data.mats} extra={tools} sorter={sorting && m.can_run ? (now) => <><Lineup id={id} me={me} reports={reports} can mats={data.mats} brief now={now} onDone={refresh} pending={[]} /><div className="mt-3"><Button onClick={() => setSorting(false)}>{t('完成')}</Button></div></> : undefined} onDone={refresh} /> : fin ? <FinDeck m={m} extra={tools} /> : <div className={Two}><Code m={m} /><div>{tools && <div className="flex flex-wrap gap-2">{tools}</div>}<Roll m={m} /></div></div>}
     {dialogs}
   </div>;
 
@@ -76,7 +77,7 @@ export function NativeMeeting({ me, id }: { me: Me; id: string }) {
 
   // ---------- 会前、已取消 ----------
   return <Page wide><div className={Two}>
-    <div>{seminar ? <>{can && <Pending rows={pendingOf(m)} onDone={refresh} />}<Lineup id={id} reports={reports} can={can} mats={data.mats} onDone={refresh} pending={can ? [] : pendingOf(m)} /></> : <><SectionHead>{t('这场会')}</SectionHead><Facts rows={facts(m, s, join)} /></>}</div>
+    <div>{seminar ? <>{can && <Pending rows={pendingOf(m)} onDone={refresh} />}<Lineup id={id} me={me} reports={reports} can={can} mats={data.mats} onDone={refresh} pending={can ? [] : pendingOf(m)} /></> : <><SectionHead>{t('这场会')}</SectionHead><Facts rows={facts(m, s, join)} /></>}</div>
     <div>{seminar && <><SectionHead>{t('这场会')}</SectionHead><Facts rows={facts(m, s, join)} /></>}
       {m.kind === 'dmeet' && m.state === 'next' && <div className="mt-4"><Button href="#/tasks/meet">{t('改约、取消')}</Button></div>}
       {fin && <div className="mt-4"><Button href={`#/finmeet/${id}`}>{t('看议程')}</Button></div>}
@@ -138,7 +139,7 @@ function useFiles(reports: Report[], mats: Material[], on: boolean) {
   return got;
 }
 // brief：会中在幻灯右边用，只列题目和上移、下移
-function Lineup({ id, reports, can, mats, pending, brief, now: cur, onDone }: { id: string; reports: Report[]; can: boolean; brief?: boolean; now?: string; mats: Material[]; pending: Report[]; onDone: () => void }) {
+function Lineup({ id, me, reports, can, mats, pending, brief, now: cur, onDone }: { id: string; me: Me; reports: Report[]; can: boolean; brief?: boolean; now?: string; mats: Material[]; pending: Report[]; onDone: () => void }) {
   const files = useFiles(reports, mats, can && !brief);
   const now = reports.map((r) => r.pitch_id).join();
   const [ids, setIds] = useState<string[] | null>(null), [busy, setBusy] = useState(false);   // 刚调过、还没重取回来的先后
@@ -148,12 +149,12 @@ function Lineup({ id, reports, can, mats, pending, brief, now: cur, onDone }: { 
     rpc('order_session_pitches', { session: id, pitches: to }).then(onDone, (e) => { setIds(null); notify.err(e); onDone(); }).finally(() => setBusy(false)); };
   const file = (r: Report) => { const s = files[r.pitch_id]; return !can ? null : !s ? t('正在取文件…') : s.kind === 'pdf' ? t('{0} 页', { 0: s.doc.numPages }) : <span className="text-brand">{s.kind === 'ppt' ? t('PPT 翻不了页') : t('文件打不开')}</span>; };
   return <><SectionHead note={t('{0} 份', { 0: reports.length })}>{can ? t('报告顺序') : t('本场报告')}</SectionHead>
-    <Group>{reports.length === 0 ? <Empty plain>{t('还没有报告，照常开。')}</Empty> : rows.map((r, i) => <GroupRow key={r.pitch_id}>
+    <Group>{reports.length === 0 ? <Empty plain>{t('还没有报告，照常开。')}</Empty> : rows.map((r, i) => { const mat = mats.find((x) => x.pitch_id === r.pitch_id); return <GroupRow key={r.pitch_id} className="max-md:flex-wrap">
       <span className="w-4 shrink-0 text-center text-sub text-muted-foreground tabular-nums">{i + 1}</span>
-      <span className="min-w-0 flex-1"><span className="block text-body font-medium">{r.title}</span><span className="block text-small text-muted-foreground">{r.reporter} · {t('{0} 分钟', { 0: r.talk })}{can && !brief && <> · {file(r)}</>}</span></span>
-      {!brief && <Attach r={r} mat={mats.find((x) => x.pitch_id === r.pitch_id)} onDone={onDone} />}
+      <span className="min-w-0 flex-1 max-md:basis-3/4"><span className="block text-body font-medium">{r.title}</span><span className="block text-small text-muted-foreground">{r.reporter} · {t('{0} 分钟', { 0: r.talk })}{!brief && verText(r, mat) && ` · ${verText(r, mat)}`}{can && !brief && <> · {file(r)}</>}</span></span>
+      {!brief && <><UpdateDraft r={r} mat={mat} me={me} onDone={onDone} /><Attach r={r} mat={mat} onDone={onDone} /></>}
       {can && rows.length > 1 && <span className="flex shrink-0"><Button size="icon" kind="quiet" disabled={busy || i === 0 || rows[i - 1].pitch_id === cur} aria-label={t('{0} 上移', { 0: r.title })} onClick={() => swap(i, -1)}><SortUpIcon /></Button><Button size="icon" kind="quiet" disabled={busy || i === rows.length - 1 || r.pitch_id === cur} aria-label={t('{0} 下移', { 0: r.title })} onClick={() => swap(i, 1)}><SortDownIcon /></Button></span>}
-    </GroupRow>)}</Group>
+    </GroupRow>; })}</Group>
     {pending.length > 0 && <><SectionHead>{t('待主持人接收')}</SectionHead><Group>{pending.map((r) => <GroupRow key={r.pitch_id}><span className="min-w-0 flex-1"><span className="block text-body font-medium">{r.title}</span><span className="block text-small text-muted-foreground">{r.reporter}</span></span></GroupRow>)}</Group></>}
     {brief && cur && <p className="mt-2 px-1 text-small text-muted-foreground">{t('还没讨论的不能移到正在进行的这一份前面。')}</p>}
     {!brief && <p className="mt-2 px-1 text-small text-muted-foreground">{t('签到的人平均分到各份报告，每人发言一次；讨论时间按人数留。')}</p>}</>;

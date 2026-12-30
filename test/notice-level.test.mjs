@@ -22,7 +22,8 @@ const promo = async (t) => { const o = await oldRow('group', { text: t }); await
 await oldRow('ou_demolevel0002', { text: '虚构旧消息' }, A); await oldRow('ou_demolevel0002', { text: '虚构旧的过时' }, A, '25 hours'); await oldRow('group', { text: '虚构旧群消息' }); await promo('虚构旧宣传。'); await oldRow('assist', { text: '虚构旧协助群' });
 const olds = async () => (await q("select to_jsonb(o) - 'level' - 'src' - 'merged_into' r from feishu_outbox o order by id")).map((x) => x.r), old0 = await olds(), par0 = await q("select key, value from path_param where key like 'notice%' or key like 'outbox%' order by key");
 const fresh = files.filter((x) => x >= LEVEL);
-for (const f of [...fresh, ...fresh]) await db.exec(sqlOf(f));
+// 0802 给 api.arr_registration 加了列，在它以后重跑 0792 的旧视图会报错（上线时每个迁移只跑一次），第二遍前先去掉视图，由 0792 建回来
+for (let i = 0; i < 2; i++) { await db.exec('drop view if exists api.arr_registration'); for (const f of fresh) await db.exec(sqlOf(f)); }
 eq(await olds(), old0, '迁移跑两遍，排着的一条不发、不删、不重复，也不改'); eq((await one('select count(level)::int c from feishu_outbox')).c, 0);
 eq(await q("select key, value from path_param where key like 'notice%' or key like 'outbox%' order by key"), par0, '总开关的值不动'); eq((await one('select notice_paused() v')).v, true);
 eq([...await q('select * from outbox_take(50)'), ...await q("select * from outbox_take_lane('daily',50)")], [], '总开关开着，一条不取');

@@ -20,15 +20,15 @@ const held = async (key) => q("select user_id, level, payload->>'text' t, payloa
 const all = [D, A, B].sort();
 
 await pool(base('OLD', '2027-01-20')); eq((await held('arr_open')).length, 0, '装上以前不发');
-await db.exec(sql(FILE)); await db.exec(sql(FILE));
+await db.exec(sql(FILE)); await db.exec(sql(FILE)); await db.exec(sql('0801_pool_back_only.sql'));   // 按钮到「研究」，不写投稿池
 eq((await held('arr_open')).length, 0, '以前开着的不补发');
 await pool(base('AAA', '2027-01-12'));
 let h = await held('arr_open'); eq(h.map((x) => x.user_id), all, '在用、有飞书的都收到，开池的本人也收到');
-eq([h[0].t, h[0].say, h[0].url, h[0].level, h[0].at], ['投稿通道开放：AAA 2027 1 月 12 日截止。先在正则申请。', '投稿通道开放：AAA 2027 1 月 12 日截止。先在正则申请。', '#/outcome/arr', 'info', '2027-01-06 09:00'], '第二天 9:00，知会');
+eq([h[0].t, h[0].say, h[0].url, h[0].level, h[0].at], ['投稿通道开放：AAA 2027 1 月 12 日截止。先在正则申请。', '投稿通道开放：AAA 2027 1 月 12 日截止。先在正则申请。', '#/research', 'info', '2027-01-06 09:00'], '第二天 9:00，知会');
 await pool(base('BBB', '2027-01-12')); await pool(base('CCC', '2027-02-02'));
 h = await held('arr_open'); eq([h.length, h[0].t], [3, '投稿通道开放：AAA 2027、BBB 2027 1 月 12 日截止，CCC 2027 2 月 2 日截止。先在正则申请。'], '同一天开的并成一条');
 await pool({ closes_on: '2027-01-15' }, 'BBB 2027'); eq((await held('arr_open'))[0].t, '投稿通道开放：AAA 2027 1 月 12 日截止，BBB 2027 1 月 15 日截止，CCC 2027 2 月 2 日截止。先在正则申请。', '改了日期跟着改');
-await pool(base('DDD', '2027-01-15', { title: '名字比较长的一个投稿池 2027 长文' })); await pool(base('FFF', '2027-01-15', { title: '另一个名字也比较长的投稿池 2027 长文' })); h = await held('arr_open'); eq([h.length, h[0].t], [3, '投稿通道开放：新开 5 个投稿池，最早 1 月 12 日截止。先在正则申请。'], '写不下的写个数');
+await pool(base('DDD', '2027-01-15', { title: '名字比较长的一个投稿池 2027 长文' })); await pool(base('FFF', '2027-01-15', { title: '另一个名字也比较长的投稿池 2027 长文' })); h = await held('arr_open'); eq([h.length, h[0].t], [3, '投稿通道开放：新开 5 个会，最早 1 月 12 日截止。先在正则申请。'], '写不下的写个数');
 // 到点合并发出；以后改日期不再发
 await clock('2027-01-06', '09:01'); await q('select daily_card_tick()'); eq((await held('arr_open')).length, 0); eq((await one("select count(*)::int c from feishu_outbox where src='digest' and payload->>'text' like '投稿通道开放%'")).c, 3, '每人一条');
 await pool({ closes_on: '2027-01-14' }, 'BBB 2027'); eq((await held('arr_open')).length, 0, '发过以后改日期不再发');

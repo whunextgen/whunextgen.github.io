@@ -10,6 +10,7 @@ import { AldineBearer, AldineNotConnected, CONNECT_CALLBACK, CONNECT_COOKIE, CON
 import { ALDINE_HINT, ALDINE_OFF, ALDINE_READ_TOOLS, ALDINE_TOOLS, ALDINE_TOOL_NAMES, ALDINE_TOTAL_MS, callAldineTool, errorCode, notConnected, resultFailed, type ToolResult } from './aldine-tools.ts';
 import { aldineWatch } from './aldine-watch.ts';
 import { OFFICE_FN, officeAround, officeRead, officeWatch, officeWrite, type OfficeDeps } from './office.ts';
+import { unitDrafts, type DraftDeps } from './unit-draft.ts';
 import { withAldineAliases, AldineTimeout, COMPILE_MAX_MS, PDF_FETCH_MS, aldineProjectPath, authorsSince, compileOutcome, periodChanges, periodStartAt, previousVersion, safeOutputUrl,
   type AldineCommit, type AldineCompile, type CompileOutcome } from '../../web/src/aldine-core.ts';
 
@@ -369,6 +370,7 @@ export const RPC: Record<string, [string, string][]> = {
   link_arr_registration: [['id', 'uuid'], ['submission', 'uuid']],
   // 第 3、4 步（0771）：填 OpenReview 投稿编号；投前检查 items 是这个投稿池 rules.items 里各项的 code（ARR 也可读 arr_check_item），逐项核对过才填
   record_arr_number: [['id', 'uuid'], ['number', 'int'], ['link', 'text']],
+  record_arr_sent: [['id', 'uuid']],
   submit_arr_check: [['id', 'uuid'], ['items', 'text[]']],
   decide_arr_check: [['id', 'uuid'], ['pass', 'boolean'], ['note', 'text']],
   link_arr_submission: [['claim', 'uuid'], ['submission', 'uuid']],
@@ -592,7 +594,7 @@ export const RPC: Record<string, [string, string][]> = {
   director_task_save: [['id', 'uuid'], ['title', 'text'], ['detail', 'text'], ['kinds', 'text'], ['cond', 'text'], ['due', 'text'], ['starts', 'date'], ['coin', 'text'], ['overdue', 'text'], ['active', 'boolean']],
   // 课题出资购置的设备注明在用的研究单元（0302）：unit 省略即清掉；只能选本课题下的研究单元，课题负责人或财务岗办
   set_asset_unit: [['stock', 'uuid'], ['unit', 'uuid']],
-  end_unit: [['unit', 'uuid']],
+  end_unit: [['unit', 'uuid'], ['keep', 'boolean']],
   reopen_unit: [['unit', 'uuid']],
   save_time_log: [['period', 'date'], ['items', 'jsonb']],
   confirm_time_logs: [['project', 'uuid'], ['period', 'date']],
@@ -1740,21 +1742,46 @@ async function driveRetire(env: Env, auth: Auth, token: string): Promise<string>
     return (await driveDelete(auth, token, 'file')) ? `已删除（挪不动：${feishuErrText(r)}）` : `没能挪走也没能删除：${feishuErrText(r)}`;
   } catch (e) { return `没能挪走：${(e as Error).message}`; }
 }
-// 从飞书取文件：限流时稍等再试
+// 从飞书取文件：限流时稍等再试；两分钟还没取完的算断了，不占着位置
 async function driveDownload(env: Env, token: string): Promise<ArrayBuffer> {
   const auth = await driveAuth(env);
   for (let i = 0; i < 3; i++) {
-    const r = await fetch(`${FEISHU_API}/drive/v1/files/${uenc(token)}/download`, { headers: auth });
-    if (r.ok && !(r.headers.get('content-type') ?? '').includes('application/json')) return r.arrayBuffer();
+    const r = await fetch(`${FEISHU_API}/drive/v1/files/${uenc(token)}/download`, { headers: auth, signal: AbortSignal.timeout(120000) });
+    if (r.ok && !(r.headers.get('content-type') ?? '').includes('application/json')) return wholeBody(r);
     const j = await r.json().catch(() => ({ code: r.status, msg: r.statusText })) as any;
     if ((r.status === 429 || RATE_LIMITED(j)) && i < 2) { await sleep(800 * (i + 1)); continue; }
     throw new DriveError(`取文件：${feishuErrText(j)}`);
   }
   throw new DriveError('取文件：飞书一直限流');
 }
-// 看文件的缓存：正则经 pages.dev 转到 workers.dev，Cloudflare 的 Cache API 在这里不起作用（0267 上线自检：第二次仍是 miss）。
-// 所以先放在 isolate 内存里：单个文件不超过 25MB 的留着，合计不超过 48MB，最久没看的先丢。接口层的放置区域固定，开会时同一份 PDF 基本落在同几个 isolate 上，
-// 加上同一份同时只取一次，30 个人翻同一份只从飞书取几次。Cache API 仍然先查（换到自己的域名后即起作用）
+// 收下整份：知道多大的直接写进一块内存，不先攒碎片再拼（拼的时候要占两份）；对不上长度的照旧拼
+export async function wholeBody(r: Response): Promise<ArrayBuffer> {
+  const len = Number(r.headers.get('content-length'));
+  if (!r.body || r.headers.get('content-encoding') || !(len > 0 && len <= FILE_ITEM_MAX)) return r.arrayBuffer();
+  const out = new Uint8Array(len), rd = r.body.getReader(); let at = 0;
+  for (;;) {
+    const { done, value } = await rd.read();
+    if (done) break;
+    if (at + value.byteLength > len) { await rd.cancel().catch(() => null); throw new DriveError('取文件：长度对不上'); }
+    out.set(value, at); at += value.byteLength;
+  }
+  if (at !== len) throw new DriveError('取文件：没有取完就断了');
+  return out.buffer;
+}
+// 同时最多办 n 件，其余排队
+export function gate(n: number) {
+  let free = n; const queue: (() => void)[] = [];
+  return async <T>(run: () => Promise<T>): Promise<T> => {
+    if (free > 0) free--; else await new Promise<void>((go) => queue.push(go));
+    try { return await run(); } finally { const next = queue.shift(); if (next) next(); else free++; }
+  };
+}
+// 看文件的缓存放在进程内存里。线上是 NAS 上的一个 Node 进程，全中心的人都经过它，同一份只从飞书取一次。
+// 单个留到 50MB（和上传上限一样，原来 25MB 以上的不留，晚到的人每位都重新取一遍），合计 150MB，放得下三份最大的，平常一场会的稿子（每份几 MB）全放得下；超了丢最久没看的。
+// 正在取的同时最多两份，再多排队。所以这里最多占 150 + 2 × 50 = 250MB；研究单元页从 Aldine 取稿也放在这里，另外同时最多取两份。另加已经丢出缓存、还在往慢的连接上发的。
+// 退回 Cloudflare 时一个 isolate 只有 128MB，仍用原来的 48MB、25MB；那里另有 Cache API，先查它
+const MB = 1024 * 1024, ON_CF = !!(globalThis as { caches?: { default?: Cache } }).caches?.default;
+const FILE_ITEM_MAX = MATERIAL_MAX;
 export class ByteLru {
   private m = new Map<string, ArrayBuffer>();
   total = 0;
@@ -1769,7 +1796,8 @@ export class ByteLru {
   }
   get size() { return this.m.size; }
 }
-export const fileMemory = new ByteLru(48 * 1024 * 1024, 25 * 1024 * 1024);
+export const fileMemory = ON_CF ? new ByteLru(48 * MB, 25 * MB) : new ByteLru(150 * MB, FILE_ITEM_MAX);
+const fetching = gate(2);
 // 回给浏览器：按 1MB 一段从内存里拷出去，同一份缓存可以同时给很多人，不整份复制
 export function streamBytes(buf: ArrayBuffer, start = 0, end = buf.byteLength) {
   let off = start;
@@ -1788,7 +1816,7 @@ export async function serveDriveFile(env: Env, ctx: Ctx, origin: string, token: 
   if (!buf) {
     let p = inflight.get(token);
     if (p) state = 'shared';   // 别人正在取同一份，等它
-    else { p = driveDownload(env, token); inflight.set(token, p); p.then(() => inflight.delete(token), () => inflight.delete(token)); }
+    else { p = fetching(() => driveDownload(env, token)); inflight.set(token, p); p.then(() => inflight.delete(token), () => inflight.delete(token)); }
     buf = await p;
     fileMemory.set(token, buf);
     if (cache && key && state === 'miss') {
@@ -1796,11 +1824,35 @@ export async function serveDriveFile(env: Env, ctx: Ctx, origin: string, token: 
       if (ctx) ctx.waitUntil(put); else await put;
     }
   }
-  const r = parseRange(range, buf.byteLength);
-  if (r === 'bad') return new Response(null, { status: 416, headers: { ...base, 'content-range': `bytes */${buf.byteLength}` } });
-  if (r) return new Response(streamBytes(buf, r.start, r.end + 1), { status: 206, headers: { ...base, 'content-range': `bytes ${r.start}-${r.end}/${buf.byteLength}`, 'content-length': String(r.end - r.start + 1), 'x-zhengze-cache': state } });
-  return new Response(streamBytes(buf), { headers: { ...base, 'content-length': String(buf.byteLength), 'x-zhengze-cache': state } });
+  return sendBytes(buf, range, { ...base, 'x-zhengze-cache': state });
 }
+// 整份或一段
+function sendBytes(buf: ArrayBuffer, range: string | null, headers: Record<string, string>): Response {
+  const r = parseRange(range, buf.byteLength);
+  if (r === 'bad') return new Response(null, { status: 416, headers: { ...headers, 'content-range': `bytes */${buf.byteLength}` } });
+  if (r) return new Response(streamBytes(buf, r.start, r.end + 1), { status: 206, headers: { ...headers, 'content-range': `bytes ${r.start}-${r.end}/${buf.byteLength}`, 'content-length': String(r.end - r.start + 1) } });
+  return new Response(streamBytes(buf), { headers: { ...headers, 'content-length': String(buf.byteLength) } });
+}
+// 研究单元页的稿子（unit-draft.ts）：GET /api/unit-draft/<研究单元> 说明有没有稿、哪天排的；…/pdf 是 PDF 本身（v 只给浏览器认版本，不按它取）。
+// 只认登录会话，访问令牌不开（不进 isFileRoute）
+const UNIT_DRAFT_RE = /^\/api\/unit-draft\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\/pdf)?$/;
+type UnitDrafts = ReturnType<typeof unitDrafts>;
+export async function unitDraftRoute(req: Request, url: URL, drafts: UnitDrafts, uid: string | null, cors: Record<string, string>): Promise<Response | null> {
+  const m = url.pathname.match(UNIT_DRAFT_RE);
+  if (!m || req.method !== 'GET') return null;
+  if (!uid) return json({ error: '请先登录' }, 401, cors);
+  const noStore = { ...cors, 'cache-control': 'no-store' };
+  const r = await drafts(uid, m[1], !!m[2]);
+  if (!r) return json({ error: '研究单元不存在或无权查看' }, 404, noStore);
+  const { v, ...info } = r.info;
+  if (!m[2]) return json({ result: { ...info, url: v ? `/api/unit-draft/${m[1]}/pdf?v=${v}` : null } }, 200, noStore);
+  if (!r.pdf) return json({ error: '现在取不到这份稿子，请重试' }, 502, noStore);
+  return sendBytes(r.pdf, req.headers.get('range'), { ...cors, 'content-type': 'application/pdf', 'x-content-type-options': 'nosniff', 'accept-ranges': 'bytes', 'cache-control': url.searchParams.get('v') === v ? 'private, max-age=300' : 'no-store' });
+}
+const draftGate = gate(2);
+export const draftDeps = (run: Run, svc: Fetcher, secret: string): DraftDeps => ({ run, memory: fileMemory, gate: draftGate, max: FILE_ITEM_MAX,
+  login: (uid, fn) => withAldine(svc, SITE, aldineCallback(), oidcMint(secret, run, uid), fn) });
+let draftsOf: UnitDrafts | null = null;   // 这一个进程共用：同时打开的人等同一次读取
 // 云空间的几件事（存、挪到「已替换」、关闭链接分享），用正则的应用身份；拿 tenant token 一次请求只拿一回。
 // later：不必等的收尾（关闭链接分享、挪旧文件），有 ctx 的交给 waitUntil，没有的等它做完
 export type DriveOps = {
@@ -3688,6 +3740,8 @@ export const newToken = () => 'clain_' + b64u(crypto.getRandomValues(new Uint8Ar
 // 密钥的保存和取用（/api/secret）不经 MCP 开放。
 const MCP_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 // 只读的工具：调用记进 api_read_day，并抽样记 api_call（写操作仍逐条记 api_call）
+// 投稿走到哪（0802 unit_stage）
+const UNIT_STAGES = ['writing', 'fill', 'decide', 'reviewer', 'sponsor', 'number', 'check', 'checking', 'unsent', 'review', 'accepted', 'applying', 'ended'] as const;
 export const MCP_READ_TOOLS = new Set(['whoami', 'list_views', 'read_view', 'list_actions', 'research_units', 'people_list', 'person_card', 'person_day', 'person_activity', 'candidate_list', 'candidate_card', 'people_actions', 'milestones', 'assist_review', 'finance_meeting', 'aldine_projects', 'aldine_changes', 'file_link', ...ALDINE_READ_TOOLS]);
 const readCount = (o: any) => typeof o?.count === 'number' ? o.count : Array.isArray(o) ? o.length : null;
 const str = { type: 'string' } as const;
@@ -3709,9 +3763,10 @@ export const MCP_TOOLS = [
       key: { ...str, description: '完整的 key，不要带空格' }, hint: { ...str, description: '掩码，省略则取 key 的前三位和后四位' },
       key_id: { ...str, description: '平台上这枚 key 的编号；删除和调额度时按编号认 key，不再按尾号' } } } },
   // 研究目录（「研究 › 课题与研究单元」一页）：只读，与网页同一张视图（api.research_unit），可见性照网页
-  { name: 'research_units', description: '列研究目录：每个研究单元的编号（id）、code、名称、所挂课题、负责人、状态（applying 申请中 / active 进行中 / ended 已结束）、主 Aldine 项目、本期阶段稿是否已交、最近里程碑（本稿最近的一个点：milestone_kind 类型、milestone_on 日期、会议、轮次、状态）。不含预算数字。默认不列已结束的；已结束的只有负责人、名单里的人、财务岗和中心负责人看得到。只读。',
+  { name: 'research_units', description: '列研究目录：每个研究单元的编号（id）、code、名称、所挂课题、负责人、状态（applying 申请中 / active 进行中 / ended 已结束）、主 Aldine 项目、本期阶段稿是否已交、投稿走到哪（stage 代码、stage_name 名称、stage_venue 会议、stage_who 等谁：applicant 申请人、centre 中心、venue 会议；rounds 是在办的每一轮）、最近里程碑（本稿最近的一个点：milestone_kind 类型、milestone_on 日期、会议、轮次、状态）。不含预算数字。默认不列已结束的；已结束的只有负责人、名单里的人、财务岗和中心负责人看得到。只读。',
     inputSchema: { type: 'object', properties: {
       status: { ...str, enum: ['applying', 'active', 'ended'], description: '只列这一种状态；省略则列申请中和进行中' },
+      stage: { ...str, enum: [...UNIT_STAGES], description: '只列投稿走到这一步的：writing 写稿、fill 要补齐、decide 等中心决定、reviewer 填互审人、sponsor 等担保人、number 填编号、check 投前检查、checking 等中心检查、unsent 待投出、review 在审、accepted 录用、applying 申请中、ended 已结束' },
       mine: { type: 'boolean', description: 'true 只列本人是负责人或在名单上的' },
       missing: { type: 'boolean', description: 'true 只列进行中、本期阶段稿还没交的' },
       topic: { ...str, description: '课题编号（如 P-07），只列这个课题下的' } } } },
@@ -3876,10 +3931,12 @@ async function mcpTool(run: Run, who: TokenWho, name: string, a: Record<string, 
     if (a.status != null && !['applying', 'active', 'ended'].includes(a.status)) throw new Error('status 只能是 applying、active、ended');
     const f: [string, string][] = [];
     if (a.status) f.push(['unit_status', a.status]);
+    if (a.stage != null && !(UNIT_STAGES as readonly string[]).includes(a.stage)) throw new Error(`stage 只能是 ${UNIT_STAGES.join('、')}`);
+    if (a.stage) f.push(['stage', a.stage]);
     if (a.mine === true) f.push(['mine', 'true']);
     if (a.missing === true) f.push(['unit_status', 'active'], ['snapshot_in', 'false']);
     if (typeof a.topic === 'string' && a.topic.trim()) f.push(['topic_code', a.topic.trim()]);
-    const rows = (await readView(run, uid, 'research_unit', f)).filter((r: any) => a.status || r.unit_status !== 'ended')
+    const rows = (await readView(run, uid, 'research_unit', f)).filter((r: any) => a.status || a.stage || r.unit_status !== 'ended')
       .sort((x: any, y: any) => String(x.topic_code ?? '').localeCompare(String(y.topic_code ?? '')) || String(x.code).localeCompare(String(y.code)));
     // 双周表和停滞已取消（0783）：视图里这几列恒为空或固定值，不带出来
     return { units: rows.map(({ biweekly_in, biweekly_missed, stall, ...r }: any) => r), count: rows.length };
@@ -5130,6 +5187,10 @@ export default {
         const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
         if (!/^[0-9a-f-]{36}$/.test(String(body.id ?? ''))) return json({ error: '参数有误' }, 400, cors);
         return json({ result: await grantTestDelete(env, uid, String(body.id)) }, 200, cors);
+      }
+      if (url.pathname.startsWith('/api/unit-draft/')) {
+        if (!env.ALDINE || !env.SESSION_SECRET) return json({ result: { state: 'down', typeset_at: null, commit_at: null, url: null } }, 200, cors);
+        const r = await unitDraftRoute(req, url, draftsOf ??= unitDrafts(draftDeps(pgRun(env), env.ALDINE, env.SESSION_SECRET)), uid, cors); if (r) return r;
       }
       { const r = await fileRoutes(req, url, fileDeps(env, ctx, url.origin), uid, cors, req.headers.get('origin') === appOrigin); if (r) return r; }
       // 云空间自检（0267）：中心负责人上线后跑一次，不碰任何投稿
