@@ -20,7 +20,8 @@ export function Segmented<V extends string>({ value, onChange, options, label, c
 }) {
   const mobile = useIsMobile();
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
-  if (mobile && options.length > SEGMENTS_MAX_PHONE) {
+  // 字太多、一排放不下的（375 宽约 26 个字）也换成下拉，不截字
+  if (mobile && (options.length > SEGMENTS_MAX_PHONE || (options.length > 3 && options.reduce((n, [, l]) => n + (typeof l === 'string' ? l.length : 0), 0) > 26))) {
     return <SelectBox fill label={label} value={value} onChange={(v) => onChange(v as V)} options={options.map(([v, l]): [string, string] => [v, String(l)])} className={cn('w-full', className)} />;
   }
   const i = options.findIndex(([v]) => v === value);
