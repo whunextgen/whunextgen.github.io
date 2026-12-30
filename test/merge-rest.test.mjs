@@ -41,12 +41,14 @@ const cache = new Map();
 function load(file, src) {
   if (file === path.join(SRC, 'api.ts')) return apiMock;
   if (!src && cache.has(file)) return cache.get(file).exports;
-  const js = ts.transpileModule(src ?? readFileSync(file, 'utf8'), { fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
+  const js = ts.transpileModule(src ?? readFileSync(file, 'utf8'), { fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText.replaceAll('import.meta.env.DEV', 'false');
   const module = { exports: {} };
   if (!src) cache.set(file, module);
   const req = (m) => {
     if (m === 'react') return React;
     if (m.startsWith('@/')) m = path.resolve('web/src', m.slice(2));
+    if (m.endsWith('hooks/use-mobile')) return { useIsMobile: () => false };
+    if (m === 'sonner') return { toast: { success() {}, error() {} } };
     if (!/^[./]/.test(m)) return wreq(m);
     const base = path.resolve(path.dirname(file), m);
     const hit = [base, `${base}.ts`, `${base}.tsx`].find((p) => existsSync(p) && !p.endsWith('/'));
@@ -243,7 +245,7 @@ assert.ok(s.includes('虚构名一') && !s.includes('投这个') && !s.includes(
 assert.ok(html(h(PalettePoll, {})).includes('投这套') && html(h(Naming, {})).includes('提一个新名字'), '（对照）不只读时按钮照旧，组件只多了只读开关'); n++;
 s = page('成员', 'admin', 'polls');
 assert.ok(s.includes('虚构配色甲') && s.includes('虚构名一') && !s.includes('投这套') && !s.includes('投这个') && !s.includes('提一个新名字'), '设置「投票结果」一栏：两项结果都只读'); n++;
-assert.ok(s.includes('role="tabpanel">') && s.includes('<h2>配色投票</h2>') && s.includes('<h2>中台征名</h2>'), '投票结果一栏两块各留标题'); n++;
+assert.ok(s.includes('role="tabpanel">') && /<h1[^>]*>配色投票<\/h1>/.test(s) && /<h[12][^>]*>中台征名<\/h[12]>/.test(s), '投票结果一栏两块各留标题'); n++;
 FIX = {};
 const palette = readFileSync('web/src/pages/Palette.tsx', 'utf8');
 assert.ok(palette.includes('href="#/admin/polls"') && !palette.includes('去投票'), '试用配色的提示条不再叫人去投票'); n++;

@@ -95,7 +95,7 @@ for (const f of ['pages/People.tsx', 'pages/Recruit.tsx', 'pages/hr/Summary.tsx'
 const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(`${d}/${e.name}`) : /\.tsx?$/.test(e.name) ? [`${d}/${e.name}`] : []);
 const OLD = /["'`]#\/(hr\/(?:talent|recruit|calendar|onboarding|people|exit|summary)|hire|onboard|assess|exit|arrange|profile)\b/;
 for (const f of [...walk('web/src'), 'worker/src/index.ts']) ok(!OLD.test(readFileSync(f, 'utf8').split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n')), `${f} 还有指向旧地址的链接`);
-const tasks = readFileSync('web/src/pages/Tasks.tsx', 'utf8');
+const tasks = readFileSync('web/src/native/tasks/TasksPage.tsx', 'utf8');
 ok(tasks.includes('#/hr/') && tasks.includes('办理此事项'), '以前的任务里写的旧链接照旧认，跳到新页');
 const guide = readFileSync('web/src/guide.tsx', 'utf8');
 for (const to of ['/people', '/recruit', '/people/me', '/admin/recruit']) ok(guide.includes(`['${to}'`), `使用指南的入口 ${to}`);
