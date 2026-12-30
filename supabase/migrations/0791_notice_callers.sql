@@ -535,7 +535,7 @@ begin
   get diagnostics n = row_count; return n;
 end $$;
 create or replace function trg_arr_notice() returns trigger language plpgsql security definer set search_path = public as $$
-declare u uuid; txt text; cy arr_cycle; head text; k text := 'arr_pool:' || new.cycle;
+declare u uuid; txt text; cy arr_cycle; head text; k text := 'arr_pool:' || new.cycle; fill boolean := false;
 begin
   if tg_op = 'UPDATE' then if new.status is not distinct from old.status then return null; end if; end if;
   select * into cy from arr_cycle where name = new.cycle;
@@ -551,11 +551,13 @@ begin
   if new.status in ('approved', 'moved', 'returned') then
     perform arr_unsent('arr:' || new.id);
     head := format('你 %s交的「%s」投稿申请', to_char(new.created_at at time zone 'Asia/Shanghai', 'FMMM" 月 "FMDD" 日"'), arr_title(new.cycle));
-    perform notice(case new.status when 'returned' then 'submission:action' else 'submission:info' end, arr_person(new)::text, head || case new.status
-      when 'approved' then '通过了' || case when cy.reviewer_mode = 'registry' then '，接下来由中心分配担保人。' when cy.need_number then '，接下来到 OpenReview 投稿，把编号填回来。' else '。' end
+    -- 通过了、互审人还没填的，要申请人填
+    fill := new.status = 'approved' and cy.reviewer_mode = 'author' and arr_needs_reviewer(new) and not exists (select 1 from arr_claim where reg_id = new.id and status = 'agreed');
+    perform notice(case when new.status = 'returned' or fill then 'submission:action' else 'submission:info' end, arr_person(new)::text, head || case new.status
+      when 'approved' then '通过了' || case when fill then '，互审人还没填，请从有审稿资格的作者里选一位。' when cy.reviewer_mode = 'registry' then '，接下来由中心分配担保人。' when cy.need_number then '，接下来到 OpenReview 投稿，把编号填回来。' else '。' end
       when 'moved' then format('没有通过，建议改投 %s，理由点开看。', new.suggest_venue)
       else format('退回了，请在 %s前改好再交，要改什么点开看。', arr_until(new.cycle)) end,
-      '#/outcome/arr/' || new.id, case new.status when 'returned' then '去修改' end, null, 'arr:' || new.id);
+      '#/outcome/arr/' || new.id, case when new.status = 'returned' then '去修改' when fill then '去填互审人' end, null, 'arr:' || new.id);
   end if;
   return null;
 end $$;
@@ -572,10 +574,15 @@ begin
     format('你的稿件已转到「%s」', arr_title(r.cycle)) || case when miss is null then '，不用再填，等中心负责人决定。' else format('，请补上%s，%s前补完。', miss, arr_until(r.cycle)) end,
     '#/outcome/arr/' || r.id, case when miss is not null then '去补齐' end, null, 'arr:' || r.id);
 end $$;
--- 担保撤回：分配的那条还没发的，撤下就行；发过的告诉本人不用填表了
+-- 担保撤回：分配的那条还没发的，撤下就行；发过的告诉本人不用填表了。互审人换了人的同理，自己填自己的不发
 create or replace function trg_arr_claim_notice() returns trigger language plpgsql security definer set search_path = public as $$
 begin
-  if arr_unsent('claim:' || new.id) = 0 and new.sponsor_id is not null and new.sponsor_id is distinct from app_uid() and arr_is(new.cycle) then
+  if arr_unsent('claim:' || new.id) > 0 or new.sponsor_id is null or new.sponsor_id is not distinct from app_uid() then return null; end if;
+  if (select reviewer_mode from arr_cycle where name = new.cycle) = 'author' then
+    if new.sponsor_id is distinct from new.asked_by and arr_live(new.cycle) then
+      perform notice('submission:info', new.sponsor_id::text, format('你不再是《%s》的互审人。', (select left(title, 60) from arr_registration where id = new.reg_id)), '#/outcome/arr');
+    end if;
+  elsif arr_is(new.cycle) then
     perform notice('submission:info', new.sponsor_id::text, format('「%s」分给你担保的一篇投稿已撤回，不用填担保表了。', arr_title(new.cycle)), '#/outcome/arr');
   end if;
   return null;
