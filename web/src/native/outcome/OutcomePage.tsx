@@ -1,5 +1,5 @@
 // 成果：电脑上是分列、可排序的表，一行一个研究单元（12-30 定：一篇论文就是一个研究单元，投稿、录用、发表是它的几个阶段）；点一行进入研究单元页的「投稿和成果」。手机上是列表。
-// 地址：/outcome 研究单元；/outcome/arr 投稿池或本人的 ARR 申请（见 ArrPane）；/outcome/milestones 里程碑（旧的 /milestones?kind=… 也到这里）。旧的 /outcome/<研究单元>/<编号> 转到研究单元页的「投稿和成果」（main.tsx 的 movedRoute）。
+// 地址：/outcome 研究单元；/outcome/arr 各个投稿池和本人的投稿申请（见 ArrPane）；/outcome/milestones 里程碑（旧的 /milestones?kind=… 也到这里）。旧的 /outcome/<研究单元>/<编号> 转到研究单元页的「投稿和成果」（main.tsx 的 movedRoute）。
 import { useState, type ReactNode } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { useToolbar } from '@/app/Toolbar';
@@ -17,13 +17,13 @@ import { DataTable } from '../table';
 import { Blank, Btn } from '../split';
 import type { Act } from '../unit/parts';
 import { articlesOf, scoreText, unitRowNote, unitRows, type UnitRow } from './articles';
-import { ArrCycleView, ArrOne } from './ArrPane';
+import { ArrCycleView, ArrOne, PoolPage } from './ArrPane';
 
 type Seg = 'paper' | 'mile' | 'arr';
 // 三栏共用的分段；第三栏对看全部申请的人是投稿池，对别人是自己的申请
 function Segs({ me, seg }: { me: Me; seg: Seg }) {
   const { data } = useViews<{ c: { can_pool: boolean }[] }>({ c: ['arr_cycle'] }), pool = me.role === 'director' || !!data?.c.some((x) => x.can_pool);
-  return <Segmented value={seg} onChange={(k) => go(k === 'mile' ? '#/outcome/milestones' : k === 'arr' ? '#/outcome/arr' : '#/outcome', true)} options={[['paper', t('研究单元')], ['mile', t('里程碑')], ['arr', pool ? t('投稿池') : t('ARR 申请')]]} label={t('成果的分段')} className="max-md:w-full md:min-w-72" />;
+  return <Segmented value={seg} onChange={(k) => go(k === 'mile' ? '#/outcome/milestones' : k === 'arr' ? '#/outcome/arr' : '#/outcome', true)} options={[['paper', t('研究单元')], ['mile', t('里程碑')], ['arr', pool ? t('投稿池') : t('投稿申请')]]} label={t('成果的分段')} className="max-md:w-full md:min-w-72" />;
 }
 type Views = { projects: Project[]; ms: Milestone[]; achs: Achievement[]; subs: Submission[] };
 
@@ -80,8 +80,9 @@ function All({ me, seg, kind }: { me: Me; seg: Seg; kind: string | null }) {
 }
 
 export function NativeOutcome({ me, route = '/outcome' }: { me: Me; route?: string }) {
-  const [path, query = ''] = route.split('?'), [, , unit = '', item] = path.split('/'), kind = new URLSearchParams(query).get('kind');
-  if (unit === 'arr') return item ? <div className="mx-auto max-w-[1040px] pt-4 pb-8"><ArrOne key={item} me={me} id={item} /></div>
-    : <div className="mx-auto max-w-[1320px] pt-4 pb-8"><div className="mb-4"><Segs me={me} seg="arr" /></div><ArrCycleView me={me} /></div>;
+  const [path, query = ''] = route.split('?'), [, , unit = '', item, pool = ''] = path.split('/'), kind = new URLSearchParams(query).get('kind');
+  if (unit === 'arr' && item === 'p' && pool) { const name = decodeURIComponent(pool); return <div className="mx-auto max-w-[1320px] pt-4 pb-8"><PoolPage key={name} me={me} name={name} /></div>; }
+  if (unit === 'arr') return item && item !== 'p' ? <div className="mx-auto max-w-[1040px] pt-4 pb-8"><ArrOne key={item} me={me} id={item} /></div>
+    : <div className="mx-auto max-w-[1040px] pt-4 pb-8"><div className="mb-4"><Segs me={me} seg="arr" /></div><ArrCycleView me={me} /></div>;
   return <All me={me} seg={unit === 'milestones' || kind ? 'mile' : 'paper'} kind={kind} />;
 }
