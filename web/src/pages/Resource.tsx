@@ -55,7 +55,7 @@ export function SecretDialog({ kind, id, title, onClose }: { kind: SecretKind; i
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   return (
-    <FormSheet open onClose={onClose} title={title} doneLabel={t('关闭')} onDone={onClose}
+    <FormSheet open onClose={onClose} title={title}
       description={kind === 'unit' ? t('研究单元的 API key 加密保存于中台，仅本研究单元名单内成员和财务岗可取用，每次取用均记录在案。不得转发名单外的人或写入代码仓库；有成员移出名单后，财务岗或资源管理员会更换 key，旧 key 作废。')
         : t('密钥加密保存于中台，仅持有人和财务岗可取用，每次取用均记录在案。不得转发他人或写入代码仓库；归还或到期后，该密钥自本人名下撤销。')}>
       <div className="space-y-4">
