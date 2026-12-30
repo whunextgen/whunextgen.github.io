@@ -18,7 +18,7 @@ export type { Field };
 export function Labeled({ label, id, optional, hint, error, children, className }: { label: ReactNode; id?: string; optional?: boolean; hint?: ReactNode; error?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <div className={cn('min-w-0 space-y-2', className)}>
-      <label htmlFor={id} className="block text-sub font-medium">{label}{optional && <span className="font-normal text-muted-foreground">{t('（选填）')}</span>}</label>
+      <label htmlFor={id} className="block text-sub font-medium">{label}{optional && !(typeof label === 'string' && /选填|optional/i.test(label)) && <span className="font-normal text-muted-foreground">{t('（选填）')}</span>}</label>
       {children}
       {hint && <FieldHint>{hint}</FieldHint>}
       {error && <FieldError>{error}</FieldError>}
@@ -31,6 +31,11 @@ export const FieldError = ({ children, ...p }: HTMLAttributes<HTMLParagraphEleme
 export const CheckLine = ({ checked, onChange, children, id, disabled, className }: { checked: boolean; onChange: (v: boolean) => void; children: ReactNode; id?: string; disabled?: boolean; className?: string }) => (
   <label className={cn('flex min-h-8 items-start gap-2 py-1 text-body max-md:min-h-11 max-md:py-3', disabled && 'opacity-50', className)}>
     <span className="flex h-[1lh] items-center"><Checkbox id={id} checked={checked} disabled={disabled} onCheckedChange={(c) => onChange(c === true)} /></span><span className="min-w-0">{children}</span></label>
+);
+// 单选的一行，整行可点；同一组用同一个 name
+export const RadioLine = ({ name, value, checked, onChange, children, className }: { name: string; value?: string; checked: boolean; onChange: () => void; children: ReactNode; className?: string }) => (
+  <label className={cn('flex min-h-8 items-start gap-2 py-1 text-body max-md:min-h-11 max-md:py-3', className)}>
+    <span className="flex h-[1lh] items-center"><input type="radio" className="size-4 accent-brand" name={name} value={value} checked={checked} onChange={onChange} /></span><span className="min-w-0">{children}</span></label>
 );
 
 // ---------- 下拉：选项不多的 ----------
@@ -117,7 +122,7 @@ export function FieldInput({ f, value, set }: { f: Field; value: string; set: (v
       <fieldset role="radiogroup" data-radio={f.name}>
         <legend className="mb-1 text-sub font-medium">{f.label}</legend>
         {(f.options ?? []).map(([v, label]) => (
-          <label key={v} className="flex min-h-8 items-start gap-2 py-1 text-body max-md:min-h-11 max-md:py-3"><span className="flex h-[1lh] items-center"><input type="radio" className="size-4 accent-brand" name={id} value={v} checked={value === v} onChange={() => set(v)} /></span><span>{label}</span></label>))}
+          <RadioLine key={v} name={id} value={v} checked={value === v} onChange={() => set(v)}>{label}</RadioLine>))}
       </fieldset>
     );
   }

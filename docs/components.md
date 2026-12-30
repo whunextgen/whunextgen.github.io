@@ -57,7 +57,8 @@
 | `text-body` | 14 / 17 | 行的名称常规；一节的标题 semibold | 正文、行的名称、输入框 |
 | `text-title` | 16 / 17 | semibold | 右边内容的标题、弹窗标题 |
 | `text-large` | 22 / 34 | bold | 页名、单独的大数 |
-| `text-stage` | 40 到 80，随屏幕 | bold | 只用于投屏的会议页（签到码、发言人）和登录页 |
+| `text-stage` | 40 到 80，随屏幕 | bold | 只用于投屏的会议页（发言人、幻灯右边的签到码）和登录页 |
+| `text-code` | 56 到 160，随屏幕 | semibold，`tracking-widest` | 只用于签到页正中的签到码，教室最后一排要看清 |
 
 不写 `text-xs`、`text-sm`、`text-base`、`text-[13px]` 这一类。
 

@@ -11,7 +11,7 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url)), SRC = join(ROOT, 'we
 const ts = createRequire(join(ROOT, 'web/package.json'))('typescript');
 
 export const RULES = {
-  size: '字号不是定好的五档（text-small、text-sub、text-body、text-title、text-large；投屏用 text-stage）',
+  size: '字号不是定好的五档（text-small、text-sub、text-body、text-title、text-large；投屏用 text-stage，签到码用 text-code）',
   space: '留白不在 0、1、2、3、4、6、8、12 这几档',
   raw: '直接写了 button、select、table、textarea 或 input，改用 native/kit 的部件',
   glyph: '用字符或表情当图标，改用 native/icons',

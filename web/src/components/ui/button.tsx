@@ -27,11 +27,11 @@ export const buttonClass = ({ kind, size = 'md', main }: ButtonLook = {}, classN
   return cn(BASE, KIND[k], k !== 'link' && k !== 'bare' && SIZE[size], main && 'rounded-full px-4', className);
 };
 
-// main：这一屏的主操作，⌘↩ 点的就是它。href：去别的页面的写成链接，站外的开新窗口
-export type ButtonProps = Omit<ComponentProps<'button'>, 'children'> & ButtonLook & { children?: ReactNode; href?: string; download?: string | boolean; asChild?: boolean };
-export function Button({ kind, size, main, href, download, asChild, className, type = 'button', disabled, ...props }: ButtonProps) {
+// main：这一屏的主操作，⌘↩ 点的就是它。href：去别的页面的写成链接，站外的开新窗口，站内要开新窗口的写 target
+export type ButtonProps = Omit<ComponentProps<'button'>, 'children'> & ButtonLook & { children?: ReactNode; href?: string; download?: string | boolean; target?: '_blank'; asChild?: boolean };
+export function Button({ kind, size, main, href, download, target, asChild, className, type = 'button', disabled, ...props }: ButtonProps) {
   const shared = { 'data-slot': 'button', 'data-kind': kind ?? (main ? 'primary' : 'normal'), ...(main ? { 'data-primary-action': '' } : {}), className: buttonClass({ kind, size, main }, className) };
-  if (href != null && !disabled) return <a {...(props as object)} {...shared} href={href} download={download} {...(/^https?:/.test(href) ? { target: '_blank', rel: 'noreferrer' } : {})} />;
+  if (href != null && !disabled) return <a {...(props as object)} {...shared} href={href} download={download} {...(target || /^https?:/.test(href) ? { target: '_blank', rel: 'noreferrer' } : {})} />;
   const Comp = asChild ? Slot.Root : 'button';
   return <Comp type={asChild ? undefined : type} disabled={disabled} {...props} {...shared} />;
 }

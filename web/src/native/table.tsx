@@ -15,7 +15,7 @@ import { NextIcon, SortDownIcon, SortUpIcon } from './icons';
 import { useCut } from './more';
 
 type Key = string | number | null | undefined;
-export interface Col<T> { key: string; label: string; cell: (r: T, group?: string) => ReactNode; sort?: (r: T) => Key; right?: boolean; wide?: boolean; main?: boolean; wrap?: boolean }
+export interface Col<T> { key: string; label: string; cell: (r: T, group?: string) => ReactNode; sort?: (r: T) => Key; right?: boolean; wide?: boolean; main?: boolean; wrap?: boolean; width?: string }   // width：写了列宽（w-28）的表按给的宽排，几张同样的表上下对得齐；没写的列分剩下的宽
 type Order = [string, 'asc' | 'desc'];
 
 // 共用一个比较器：localeCompare 每比一次都要重新准备，行多时明显慢
@@ -84,12 +84,12 @@ export function DataTable<T>({ rows, cols, id, href, label, initial, phone, phon
       {hidden > 0 && <Button size="sm" onClick={() => pick!.set(new Set(able.filter((k) => pick!.on.has(k))))}>{t('只留列出来的')}</Button>}</p>}
     {rest.length > 0 && picked === 0 && hidden > 0 && <p role="status" className="mb-2 px-1 text-sub">{t('选中的 {0} 条都没列出来。', { 0: hidden })}</p>}
     <div className="overflow-hidden rounded-xl bg-card ring-1 ring-sep">
-      <table className="w-full border-collapse text-left text-sub" aria-label={label}>
+      <table className={cn('w-full border-collapse text-left text-sub', cols.some((c) => c.width) && 'table-fixed')} aria-label={label}>
         <thead><tr className="border-b border-sep">
           {pick && <th scope="col" className="w-10 py-2 pl-4"><Checkbox aria-label={rest.length > 0 ? t('全选列出来的 {0} 条', { 0: able.length }) : t('全选')} title={rest.length > 0 ? t('全选列出来的 {0} 条', { 0: able.length }) : undefined} className="align-middle after:absolute after:-inset-2 after:content-['']" checked={picked > 0 && picked === able.length ? true : picked > 0 ? 'indeterminate' : false} onCheckedChange={(v) => pick.set(new Set(v === true ? [...pick.on, ...able] : []))} /></th>}
           {cols.map((c) => { const on = order?.[0] === c.key; return (
             <th key={c.key} scope="col" aria-sort={on ? (order![1] === 'asc' ? 'ascending' : 'descending') : undefined}
-              className={cn('text-small font-medium whitespace-nowrap text-muted-foreground', !c.sort && 'px-3 py-2 first:pl-4', c.sort && '[&:first-child>button]:pl-4', c.right && 'text-right', c.wide && 'hidden @2xl:table-cell', !c.label && 'w-px')}>
+              className={cn('text-small font-medium whitespace-nowrap text-muted-foreground', !c.sort && 'px-3 py-2 first:pl-4', c.sort && '[&:first-child>button]:pl-4', c.right && 'text-right', c.wide && 'hidden @2xl:table-cell', !c.label && !c.width && 'w-px', c.width)}>
               {c.sort ? <button type="button" onClick={() => setOrder([c.key, on && order![1] === 'asc' ? 'desc' : 'asc'])}
                 className={cn('flex w-full items-center gap-1 rounded px-3 py-2 hover:text-foreground', c.right && 'justify-end', on && 'text-foreground')}>
                 {c.label}{on && (order![1] === 'asc' ? <SortUpIcon aria-hidden className="size-4" /> : <SortDownIcon aria-hidden className="size-4" />)}</button> : c.label}
@@ -106,10 +106,16 @@ export function DataTable<T>({ rows, cols, id, href, label, initial, phone, phon
 
 // ---------- 简单的表 ----------
 // 不排序、行不能点的（汇总、核对、批量填写）：表头灰字，数字列右对齐。列多的在手机上横着滑
-export function Table({ head, rows, foot, className, align, label, on }: { head: ReactNode[]; rows: ReactNode[][]; foot?: ReactNode[]; className?: string; align?: ('l' | 'r')[]; label?: string; on?: (row: number) => boolean }) {
+// stack：行里有按钮或列多的。电脑上格子顶端对齐，数和状态不折行；手机上一行一叠：第一格是名称，其余各格带上列名，没有列名的（按钮）另起一行
+export function Table({ head, rows, foot, className, align, label, on, stack }: { head: ReactNode[]; rows: ReactNode[][]; foot?: ReactNode[]; className?: string; align?: ('l' | 'r')[]; label?: string; on?: (row: number) => boolean; stack?: boolean }) {
+  const mobile = useIsMobile(), none = (v: ReactNode) => v == null || v === false || v === '' || v === '—';
+  if (stack && mobile) return <Group role="list" aria-label={label}>{[...rows, ...(foot ? [foot] : [])].map((r, j) => <div key={j} role="listitem" className={cn('space-y-2 border-b border-sep px-4 py-3 last:border-b-0', on?.(j) && 'bg-fill', j >= rows.length && 'font-semibold')}>
+    <div className="text-body break-words">{r[0]}</div>
+    <div className="flex flex-wrap gap-x-4 gap-y-2 text-sub empty:hidden">{r.map((c, i) => i > 0 && head[i] && !none(c) && <div key={i} className="flex max-w-full min-w-0 items-baseline gap-2"><span className="shrink-0 text-muted-foreground">{head[i]}</span><div className="min-w-0 break-words tabular-nums">{c}</div></div>)}</div>
+    {r.map((c, i) => i > 0 && !head[i] && !none(c) && <div key={i}>{c}</div>)}</div>)}</Group>;
   const a = (i: number) => (align?.[i] === 'r' ? 'text-right tabular-nums' : 'text-left');
   return (
-    <div className={cn('overflow-x-auto rounded-xl bg-card ring-1 ring-sep', className)}>
+    <div className={cn('overflow-x-auto rounded-xl bg-card ring-1 ring-sep', stack && '[&_[data-status]]:whitespace-nowrap [&_td]:align-top [&_td.text-right]:whitespace-nowrap', className)}>
       <table aria-label={label} className="w-full border-collapse text-sub">
         <thead><tr className="border-b border-sep text-small text-muted-foreground">{head.map((h, i) => <th key={i} scope="col" className={cn('px-3 py-2 font-medium whitespace-nowrap first:pl-4 last:pr-4', a(i))}>{h}</th>)}</tr></thead>
         <tbody>{rows.map((r, j) => <tr key={j} className={cn('border-b border-sep last:border-b-0', on?.(j) && 'bg-fill')}>{r.map((c, i) => <td key={i} className={cn('px-3 py-3 align-middle first:pl-4 last:pr-4', a(i))}>{c}</td>)}</tr>)}</tbody>

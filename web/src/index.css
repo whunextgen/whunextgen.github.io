@@ -14,6 +14,29 @@
 /* 新页面也在用的两份旧文件：不列在这里，里面的类就不会生成 */
 @source "./unitName.tsx";
 @source "./unitFiles.tsx";
+/* 已改用部件的旧文件：res（研究、资源、会议、看稿） */
+@source "./aldine.tsx";
+@source "./aldineManual.tsx";
+@source "./arr.tsx";
+@source "./iterate.tsx";
+@source "./live.tsx";
+@source "./milestones.tsx";
+@source "./nasPath.tsx";
+@source "./objectEvents.tsx";
+@source "./objects.tsx";
+@source "./pdfview.tsx";
+@source "./review.tsx";
+@source "./schedule.tsx";
+@source "./tree.tsx";
+@source "./unitProgress.tsx";
+@source "./pages/Naming.tsx";
+@source "./pages/ParallelReport.tsx";
+@source "./pages/Project.tsx";
+@source "./pages/Projects.tsx";
+@source "./pages/Research.tsx";
+@source "./pages/Resource.tsx";
+@source "./pages/ResourceOne.tsx";
+@source "./pages/Review.tsx";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
@@ -58,6 +81,9 @@
   /* 投屏：全屏会议页上隔几米也要看清的字（签到码、发言人）和登录页的大字；普通页面不用 */
   --text-stage: var(--zz-stage);
   --text-stage--line-height: 1.1;
+  /* 签到码：投到教室里，最后一排要看清，比投屏档再大一倍；只给签到码用 */
+  --text-code: var(--zz-code);
+  --text-code--line-height: 1.15;
   --color-warn: var(--warn);
   --color-bad: var(--bad);
   --color-sidebar-ring: var(--sidebar-ring);
@@ -88,7 +114,7 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
-  --color-card: var(--card);
+  --color-card: var(--zz-surface);   /* 不经 --card：旧容器里把 --card 清掉了，部件的卡片底色会没有 */
   --color-foreground: var(--foreground);
   --color-background: var(--background);
   --radius-sm: calc(var(--radius) * 0.6);
@@ -133,6 +159,7 @@
   --zz-title: 1rem;
   --zz-large: 1.375rem;
   --zz-stage: clamp(2.5rem, 6vw, 5rem);
+  --zz-code: clamp(3.5rem, 11vw, 10rem);
   --zz-tap: 2rem;
 
   --background: var(--zz-bg);
@@ -251,7 +278,12 @@ html[data-text="4"] { font-size: 19px; }
   .lucide:not([stroke-width="3"]) { stroke-width: 1.75; }
   :where(code, pre):where(:not([data-legacy], [data-legacy] *)) { font-family: var(--font-code); }
   button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
+  /* 部件放在旧容器里时：重置样式进不来，标题、段落、清单自带的外边距在这里去掉（旧容器都撤掉后删） */
+  [data-legacy] :is(h1, h2, h3, h4, p, ul, ol, dl, dd):where([class*="text-"], [class*="space-y-"]) { margin: 0; padding: 0; }
 }
+
+/* 旧内容嵌在白底卡片里：不再垫一块页面底色（旧容器都撤掉后删） */
+@layer components { main [data-legacy] { background: transparent; } }
 
 /* 窄屏：反馈提交后的提示挪到浮动标签栏（62 高，离底 12 或安全区）上面；右下角的「遇到问题？」按钮已去掉 */
 @media (max-width: 767px) {

@@ -116,7 +116,7 @@ export function DeckFrame({ d, pos, title, sub, bare, flow, extra, timer, count,
     </div>
   </section>;
 }
-export const CodeCard = ({ m }: { m: Meet }) => <Group className="px-4 py-3 text-center"><p className="text-small text-muted-foreground">{t('签到码')}</p><p className="text-large font-semibold tracking-widest tabular-nums">{m.code ?? '····'}</p><p className="text-small text-muted-foreground">{t('{0} 人已签到', { 0: m.signed ?? 0 })}</p></Group>;
+export const CodeCard = ({ m }: { m: Meet }) => <Group className="px-4 py-3 text-center"><p className="text-small text-muted-foreground">{t('签到码')}</p><p className="indent-[.1em] text-stage font-semibold tracking-widest tabular-nums [--zz-stage:2.5rem]">{m.code ?? '····'}</p><p className="text-small text-muted-foreground">{t('{0} 人已签到', { 0: m.signed ?? 0 })}</p></Group>;
 
 // ---------- 研讨会 ----------
 // sorter：主持人调整报告顺序时，换下右边的报告列表
@@ -191,7 +191,7 @@ export function Deck({ m, me, mats, rehearse, extra, sorter, onDone }: { m: Meet
 function SignSlide({ m, reports, rehearse }: { m: Meet; reports: Report[]; rehearse?: boolean }) {
   return <div className="m-auto w-full max-w-2xl py-4 text-center">
     {m.can_run && <><p className="text-sub text-muted-foreground">{t('签到码')}</p>
-    <p className="text-stage font-semibold tracking-widest tabular-nums">{m.code ?? '····'}</p></>}
+    <p className="indent-[.1em] text-code font-semibold tracking-widest tabular-nums">{m.code ?? '····'}</p></>}
     <p className="text-sub text-muted-foreground">{rehearse ? t('开会后显示签到码') : t('{0} 人已签到', { 0: m.signed ?? 0 })}</p>
     {reports.length > 0 && <ol className="mt-6 text-left">{reports.map((r, i) => <li key={r.pitch_id} className="flex gap-3 border-t border-sep py-3"><span className="w-5 text-muted-foreground tabular-nums">{i + 1}</span>
       <span className="min-w-0 flex-1"><span className="block font-medium">{r.title}</span><span className="block text-sub text-muted-foreground">{r.speakers?.length ? t('发言：{0}', { 0: r.speakers.map((s) => s.name).join(t('、')) }) : r.reporter}</span></span></li>)}</ol>}
