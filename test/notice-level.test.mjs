@@ -258,7 +258,7 @@ await tell('task:action', A, '请在 1月13日（周三）12:00（北京时间�
 // 改了说法的：没带链接的，按钮照样去得到该去的页
 { const src = readFileSync('worker/src/index.ts', 'utf8'), a = src.indexOf('const NOTICE_RULES'), rules = new Function('return ' + src.slice(src.indexOf('= [', a) + 2, src.indexOf('\n];', a) + 2))(), to = (t) => rules.find(([re]) => re.test(t.replace(/「[^」]*」/g, '「」')))?.[2] ?? '/';
   for (const [t, u] of [['「虚构」的第 3 次阶段稿申请在「金融」研讨会报告，请决定收不收、讲几分钟。', '/iterate'], ['平行投稿报备第 1 号：虚构甲 提交，「虚构」，合作单位「虚构」。请受理或退回。', '/parallel-report'], ['新的组内宣传申请（第 1 号）：虚构甲，虚构讲座，通知需要起草', '/promotion'], ['组内宣传第 1 号已由申请人撤回，不用再处理：虚构甲，虚构讲座', '/promotion'], ['网站第 3 号改动提交 PR 连续失败（虚构）。请人工改网站，或核对后重新提交。', '/people'],
-    ['ZP1「虚构劳务」提报 2026-12 劳务：虚构助理，3,000.00 元。请确认或退回。', '/staff/salary'], ['「虚构」的成员 虚构甲 已移出，请更换这个单元的 API key：作废旧的，登记新的。', '/resource/api'], ['你的研究单元要在 Aldine 建项目，须先由你授权。', '/agent'], ['「虚构」二面通过，自动送决定没办成：虚构。', '/hr']]) eq(to(t), u, t); }
+    ['ZP1「虚构劳务」提报 2026-12 劳务：虚构助理，3,000.00 元。请确认或退回。', '/staff/salary'], ['「虚构」的成员 虚构甲 已移出，请更换这个单元的 API key：作废旧的，登记新的。', '/resource/api'], ['你的研究单元要在 Aldine 建项目，须先由你授权。', '/agent'], ['「虚构」二面通过，自动送决定没办成：虚构。', '/recruit']]) eq(to(t), u, t); }
 
 // ---------- 九、查看：只有中心负责人和能看设置的人 ----------
 const st = await as(D, 'select * from api.notice_level_stat'); ok(st.some((x) => x.src === 'task' && x.level === 'urgent' && x.n7 > 0) && st.some((x) => x.stopped > 0), '各系统每一级的条数');

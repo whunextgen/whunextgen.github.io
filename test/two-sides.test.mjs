@@ -85,10 +85,11 @@ const MOVES = [   // [旧地址, 看得到目录的人, 其他人]
   ['/outcome', '/research/all', '/research'], ['/outcome/milestones', '/research/all', '/research'], ['/milestones', '/research/all', '/research'], ['/milestones?kind=accept', '/research/all/accepted', '/research'],
   ['/outcome/milestones?kind=submit', '/research/all/sub', '/research'], [`/outcome/${U}/${A}`, `/unit/${U}/outcome/${A}`, `/unit/${U}/outcome/${A}`], same('/outcome/arr'), same(`/outcome/arr/${A}`),
   same('/research'), ['/research/mine', '/research', '/research'], ['/research/missing', '/research/all/missing', '/research'], [`/research/${U}`, `/research/all/${U}`, `/unit/${U}`], ['/research/all', '/research/all', '/research'],
-  same('/research/apply'), [`/projects/${A}`, `/research/apply/${A}`, `/research/apply/${A}`], ['/select', '/research', '/research'], ['/projects', '/research', '/research'], same('/promotion'), same('/paper-post'), same('/parallel-report'), same('/resource'),
+  same('/research/apply'), [`/projects/${A}`, `/research/apply/${A}`, `/research/apply/${A}`], ['/select', '/research', '/research'], ['/projects', '/research', '/research'], same('/promotion'), same('/paper-post'), same('/parallel-report'),
 ];
 for (const [k, w] of Object.entries(who)) { const dir = nav.navSees(w.me, w.inTopic).seesDir; for (const [from, a, b] of MOVES) eq(land(from, k), dir ? a : b, `${k}：${from}`); }
 const OVER = {
+  '/resource': { 成员: '/unit/mine/resource', 课题负责人: '/resource', 秘书: '/unit/mine/resource', 财务岗: '/resource', 人事岗: '/unit/mine/resource', 中心负责人: '/resource' },   // 没有资源页的成员到自己单元的「资源」
   '/s-center': { 成员: '/', 课题负责人: '/', 秘书: '/s-research', 财务岗: '/s-finance', 人事岗: '/s-people', 中心负责人: '/s-center' },
   '/s-research': { 成员: '/research', 课题负责人: '/research', 秘书: '/s-research', 财务岗: '/s-research', 人事岗: '/s-research', 中心负责人: '/s-research' },
   '/s-people': { 成员: '/', 课题负责人: '/', 秘书: '/s-research', 财务岗: '/s-people', 人事岗: '/s-people', 中心负责人: '/s-people' },
