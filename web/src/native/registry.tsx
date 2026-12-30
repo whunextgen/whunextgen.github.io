@@ -90,7 +90,7 @@ export function nativePage(route: string, shell: ShellState): ReactNode | null {
   if (r.current === '/decide') return <NativeDecide me={me} arg={route.split('?')[0].replace(/^\/decide\/?/, '')} />;
   if (r.current === '/token') return <NativeToken me={me} route={route} />;
   if (r.current === '/s-center') return <CenterHome me={me} />;
-  if (r.current === '/s-research') return <ResearchHome />;
+  if (r.current === '/s-research') return <ResearchHome me={me} />;
   if (r.current === '/s-people') return <PeopleHome me={me} />;
   if (r.current === '/s-finance') return <FinOverview me={me} />;
   if (r.current === '/iterate') return <NativeIterate me={me} route={route} />;

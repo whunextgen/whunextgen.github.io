@@ -1,5 +1,5 @@
 // 后台 › 研究 的总览（/s-research）：四个数、两张图、两个短列表。数和目录（/research/all）用同一份算法（research/stage.ts），点一个数到的列表正好是那几行。
-import { useViews, type Achievement, type Milestone, type Project, type ResearchUnit, type Submission } from '../../api';
+import { useViews, type Achievement, type Me, type Milestone, type Project, type ResearchUnit, type Submission } from '../../api';
 import { day, today } from '../../base';
 import { t } from '../../i18n';
 import { bjAt } from '../../mainTask';
@@ -24,7 +24,8 @@ export function researchNumbers(d: ResearchViews) {
 export const waitReviewer = (regs: ArrReg[], pool: string) => regs.filter((r) => r.cycle === pool && r.steps.state === 'sponsor' && !isAuthor(r.reviewer_mode)).length;
 
 type Views = ResearchViews & { cycles: ArrCycle[]; projects: Project[]; periods: { period_start: string; n: number }[] };
-export function ResearchHome() {
+export function ResearchHome({ me }: { me: Me }) {
+  const all = me.role === 'director';   // 只有中心负责人读得到全部申请；别人只读得到自己的，篇数不写
   const { data, error } = useViews<Views>({ ...RESEARCH_VIEWS, cycles: ['arr_cycle'], projects: ['project'], periods: ['draft_period'] } as unknown as { [K in keyof Views]: [string] });
   const start = data?.units[0] ? day(data.units[0].period_start) : '';
   useToolbar({ status: start ? t('本期 {0} 到 {1}', { 0: md(start), 1: md(periodEnd(start)) }) : undefined }, [start]);
@@ -47,7 +48,7 @@ export function ResearchHome() {
         <Columns label={t('每期交了多少份')} empty={t('还没有交过阶段稿。')} items={start ? lastPeriods(start).map((p) => ({ key: p, label: md(p), value: p === start ? n.given : per.get(p) ?? 0, now: p === start, href: p === start ? to('in') : undefined })) : []} /></Half>
       <Half><SectionHead note={byTopic.length === 6 ? t('研究单元最多的 6 个') : undefined}>{t('各课题本期已交')}</SectionHead><Rows label={t('各课题本期已交')} items={byTopic} /></Half>
       <Half><SectionHead note={t('北京时间')}>{t('近期截稿')}</SectionHead>
-        {pools.length ? <Group>{pools.map((c) => <ListRow key={c.name} title={c.title} sub={[bjAt(c.deadline!), t('{0} 篇', { 0: data.regs.filter((r) => r.cycle === c.name && r.live && ['pending', 'approved', 'returned'].includes(r.status)).length })].join(' · ')} value={t('还有 {0} 天', { 0: Math.max(0, daysTo(bjDate(c.deadline!), now)) })} href={`#${poolAt(c.name)}`} />)}</Group> : <Empty>{t('现在没有开着的投稿池。')}</Empty>}</Half>
+        {pools.length ? <Group>{pools.map((c) => <ListRow key={c.name} title={c.title} sub={[bjAt(c.deadline!), all && t('{0} 篇', { 0: data.regs.filter((r) => r.cycle === c.name && r.live && ['pending', 'approved', 'returned'].includes(r.status)).length })].filter(Boolean).join(' · ')} value={t('还有 {0} 天', { 0: Math.max(0, daysTo(bjDate(c.deadline!), now)) })} href={`#${poolAt(c.name)}`} />)}</Group> : <Empty>{t('现在没有开着的投稿池。')}</Empty>}</Half>
       <Half><SectionHead>{t('要看一下的')}</SectionHead>
         {n.unbound > 0 || waits.length > 0 ? <Group>{n.unbound > 0 && <ListRow title={t('没有绑定 Aldine 的研究单元')} value={n.unbound} href={to('unbound')} />}
           {waits.map(({ c, n: k }) => <ListRow key={c.name} title={t('等分配审稿人的投稿')} sub={c.title} value={k} href={`#${poolAt(c.name)}?step=2`} />)}</Group> : <Empty>{t('没有。')}</Empty>}</Half>
