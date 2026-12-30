@@ -43,7 +43,7 @@ export const slidesOf = (reports: Pick<Report, 'pitch_id'>[]) => ['signin', ...r
 // 发版时正开着的会，位置可能还停在旧幻灯的页上
 export function normPos(p: Pos): Pos {
   const [k, id] = p.key.split(':');
-  if (k === 'signin' || k === 'pages' || k === 'queries') return p;
+  if (k === 'signin' || k === 'pages' || k === 'queries' || k === 'fin') return p;   // fin：财务人事会的页（finSlides.ts）
   return { ...p, key: !id ? 'signin' : k === 'title' || k === 'prior' ? `pages:${id}` : `queries:${id}` };
 }
 // 讨论页到第 n 个人；没有人的只占一页
