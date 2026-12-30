@@ -7,7 +7,6 @@ import { t } from '../../i18n';
 import type { HrNav } from '../../nav';
 import { useToolbar } from '@/app/Toolbar';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { Legacy } from '@/components/legacy';
 import { openAttachment, uploadAttachment } from '../../pages/hr/MailSettings';
 import { CollectionLinkDialog } from '../../pages/hr/CollectionLinkDialog';
 import { againAct, decideAct, recallAct, rejectAct, submitAct, withdrawnAct } from './candActs';
@@ -83,7 +82,7 @@ function Candidate({ me, hrNav, id, pane }: { me: Me; hrNav: HrNav; id: string; 
           : <><PaneHead title={TITLES.decision} back={back} actions={more.length > 0 && more.map((x) => <Button key={x.label} onClick={x.onClick}>{x.label}</Button>)} /><Decision card={card} can={can} setAct={setAct} submit={primary?.label !== t('送决定') && can('submit_candidate') ? submit : undefined} me={me} /></>}
       </SplitView>
       <ActHost act={act} onClose={() => setAct(null)} onDone={reload} />
-      {link && <Legacy><CollectionLinkDialog link={link} onClose={() => setLink('')} /></Legacy>}
+      {link && <CollectionLinkDialog link={link} onClose={() => setLink('')} />}
     </PageScope>
   );
 }

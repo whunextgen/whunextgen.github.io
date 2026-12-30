@@ -9,7 +9,6 @@ import type { HrNav } from '../../nav';
 import { useToolbar } from '@/app/Toolbar';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { cn } from '@/lib/utils';
-import { Legacy } from '@/components/legacy';
 import { InterviewCalendar } from '../../pages/hr/InterviewCalendar';
 import { MyInterviews } from './InterviewWork';
 import { dropAct, recommendAct } from './candActs';
@@ -53,7 +52,7 @@ function Own({ data, reload, mine }: { data: CandList; reload: () => void; mine:
 
 function Calendar({ list }: { list: boolean }) {
   useToolbar({ title: t('面试日历') }, []);
-  return <Page wide className="space-y-3"><div className="flex items-center gap-2">{list ? <View value="calendar" /> : <Button href="#/recruit/mine">{t('我的面试')}</Button>}</div><Legacy className="in-tab"><InterviewCalendar /></Legacy></Page>;
+  return <Page wide className="space-y-3"><div className="flex items-center gap-2">{list ? <View value="calendar" /> : <Button href="#/recruit/mine">{t('我的面试')}</Button>}</div><InterviewCalendar /></Page>;
 }
 function Mine({ me }: { me: Me }) {
   useToolbar({ title: t('我的面试'), back: { label: t('首页'), href: '#/' } }, []);

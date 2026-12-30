@@ -8,7 +8,6 @@ import { bjAt } from '../../mainTask';
 import { bothTimes, localTimes } from '../../localTime';
 import { MEET_STATUS, WEEK0, freeStarts, fromGrid, toGrid } from '../../meet';
 import { SlotGrid, type Slot } from '../../pages/hr/SlotGrid';
-import { Legacy } from '@/components/legacy';
 import { OfficeForm, OfficeMine, calText, officeWhat, useOffice } from './OfficeHour';
 import { type Act, ActHost, Button, type Col, DataTable, Empty, Facts, Loading, notify, PaneHead, ListRow, SectionHead } from '../kit';
 
@@ -52,7 +51,7 @@ export function MeetPane({ me }: { me: Me }) {
   };
 
   if (grid) return <div><PaneHead title={t('可预约时段')} sub={t('按周设定。Office Hour：RA {0} 分钟，Researcher 和 Rising Star {1} 分钟', { 0: st.minutes_ra, 1: st.minutes_senior })} actions={<><Button onClick={() => setGrid(null)}>{t('取消')}</Button><Button onClick={save}>{t('保存')}</Button></>} />
-    <Legacy><SlotGrid startOn={WEEK0} days={7} weekly value={grid} onChange={setGrid} /></Legacy></div>;
+    <SlotGrid startOn={WEEK0} days={7} weekly value={grid} onChange={setGrid} /></div>;
   if (form) return <OfficeForm key={form.move?.id ?? 'new'} office={office} move={form.move} onBack={() => setForm(null)} onDone={() => { setForm(null); again(); }} />;
   const toSet = <Button onClick={() => setGrid(toGrid(mySlots))}>{t('设置时段')}</Button>;
   const coming = hosting.filter((m) => m.status === 'booked'), past = hosting.filter((m) => m.status !== 'booked');

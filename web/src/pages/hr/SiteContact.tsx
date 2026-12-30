@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { rpc, useViews } from '../../api';
-import { ActionDialog, Badge } from '../../ui';
+import { ActDialog, Button, Status } from '../../native/kit';
+import { Pane, PlainTable } from '../../native/pane';
 import { t } from '../../i18n';
 import { date } from './shared';
 
@@ -21,28 +22,25 @@ export function SiteContact() {
   if (!open.length && !todoContacts.length) return null;
   const person = (id: string) => data.people.find((p) => p.person_id === id);
   return (
-    <section className="card">
-      <h3>{t('中心网站与飞书通讯录')} <span className="h3sub">{t('网站人员条目由正则提 PR；通讯录变化只提示，不自动停用账号')}</span></h3>
-      {open.length > 0 && <div className="scroll"><table>
-        <thead><tr><th>{t('人员')}</th><th>{t('改动')}</th><th>{t('状态')}</th><th>{t('网站条目')}</th><th /></tr></thead>
-        <tbody>{open.map((c) => { const p = person(c.obj_id); return (
-          <tr key={c.id}><td>{c.subject}</td><td>{KIND[c.kind] ?? c.kind}</td>
-            <td className="wrap"><Badge tone={c.state === 'failed' || c.state === 'waiting' ? 'warn' : ''}>{STATE[c.state] ?? c.state}</Badge>{(c.note || c.error) && <div className="sub2" style={{ marginLeft: 0 }}>{c.state === 'failed' ? c.error : c.note}</div>}
-              {c.pr_url && <a href={c.pr_url} target="_blank" rel="noreferrer">PR</a>}</td>
-            <td>{p?.site_person_slug ? <code>{p.site_person_slug}</code> : '—'}{p?.name_en && <div className="sub2" style={{ marginLeft: 0 }}>{p.name_en}</div>}</td>
-            <td className="r">{p && <button className="sm ghost" onClick={() => setEdit(p)}>{t('补英文名或条目')}</button>}</td></tr>); })}</tbody>
-      </table></div>}
-      {todoContacts.length > 0 && <div className="scroll"><table>
-        <thead><tr><th>{t('日期')}</th><th>{t('账号')}</th><th>{t('通讯录变化')}</th><th /></tr></thead>
-        <tbody>{todoContacts.map((c) => (
-          <tr key={c.id}><td>{date(c.at)}</td><td>{c.person_id ? <a href={'#/people/' + c.person_id}>{c.user_name}</a> : c.user_name}</td>
-            <td>{c.kind === 'left' ? t('已从飞书组织离职或移除') : t('飞书里改名为 {0}', { 0: c.new_name ?? '' })}</td>
-            <td className="r"><button className="sm ghost" onClick={() => rpc('contact_change_done', { id: c.id }).then(reload)}>{t('已处理')}</button></td></tr>))}</tbody>
-      </table></div>}
-      {edit && <ActionDialog title={t('网站人员条目：{name}', { name: edit.name })} submitLabel={t('保存')}
+    <Pane title={t('中心网站与飞书通讯录')} note={t('网站人员条目由正则提 PR；通讯录变化只提示，不自动停用账号')}>
+      <div className="space-y-4">
+      {open.length > 0 && <PlainTable label={t('中心网站')} rows={open} id={(c) => c.id} cols={[
+        { label: t('人员'), nw: true, cell: (c) => c.subject }, { label: t('改动'), nw: true, cell: (c) => KIND[c.kind] ?? c.kind },
+        { label: t('状态'), cell: (c) => <><Status tone={c.state === 'failed' ? 'alert' : c.state === 'waiting' ? 'wait' : 'doing'}>{STATE[c.state] ?? c.state}</Status>
+          {(c.note || c.error) && <div className="mt-1 text-small text-muted-foreground">{c.state === 'failed' ? c.error : c.note}</div>}
+          {c.pr_url && <div className="mt-1"><Button kind="link" href={c.pr_url}>PR</Button></div>}</> },
+        { label: t('网站条目'), cell: (c) => { const p = person(c.obj_id); return <>{p?.site_person_slug ? <code>{p.site_person_slug}</code> : '—'}{p?.name_en && <div className="mt-1 text-small text-muted-foreground">{p.name_en}</div>}</>; } },
+        { label: '', act: true, cell: (c) => { const p = person(c.obj_id); return p && <Button size="sm" onClick={() => setEdit(p)}>{t('补英文名或条目')}</Button>; } }]} />}
+      {todoContacts.length > 0 && <PlainTable label={t('通讯录变化')} rows={todoContacts} id={(c) => String(c.id)} cols={[
+        { label: t('账号'), nw: true, cell: (c) => (c.person_id ? <a className="hover:text-brand hover:underline" href={'#/people/' + c.person_id}>{c.user_name}</a> : c.user_name) },
+        { label: t('通讯录变化'), cell: (c) => (c.kind === 'left' ? t('已从飞书组织离职或移除') : t('飞书里改名为 {0}', { 0: c.new_name ?? '' })) },
+        { label: t('日期'), nw: true, cell: (c) => date(c.at) },
+        { label: '', act: true, cell: (c) => <Button size="sm" onClick={() => void rpc('contact_change_done', { id: c.id }).then(reload)}>{t('已处理')}</Button> }]} />}
+      </div>
+      {edit && <ActDialog title={t('网站人员条目：{name}', { name: edit.name })} submitLabel={t('保存')}
         hint={t('英文名用于新建网站人员条目；网站上已有此人的，填 content/people/ 下的文件名（不带 .yml）。填好后等着的网站改动自动提 PR。')}
         fields={[{ name: 'name_en', label: t('英文名'), required: false, value: edit.name_en ?? '' }, { name: 'slug', label: t('网站人员条目（文件名）'), required: false, value: edit.site_person_slug ?? '' }]}
         onSubmit={(v) => rpc('set_person_site', { person: edit.person_id, slug: v.slug?.trim() || null, name_en: v.name_en?.trim() || null }).then(reload)} onClose={() => setEdit(null)} />}
-    </section>
+    </Pane>
   );
 }

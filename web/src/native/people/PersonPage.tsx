@@ -9,7 +9,6 @@ import { t } from '../../i18n';
 import { unitHref } from '../../unitBasics';
 import { useToolbar } from '@/app/Toolbar';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { Legacy } from '@/components/legacy';
 import { PersonalForm } from '../../pages/hr/PersonalForm';
 import { Onboarding } from '../../pages/hr/Onboarding';
 import { AssessPane } from './AssessPane';
@@ -58,7 +57,7 @@ export function NativePerson({ me, id, pane: pane0 }: { me: Me; id: string; pane
     return <Page><Empty action={<Button href="#/">{t('回首页')}</Button>}>{id === 'me' ? t('你的账号还没有对应的档案，请联系秘书确认。') : card.note ?? t('没有这个人。')}</Empty></Page>;
   }
   if (pane === 'form') return <Page><PaneHead title={t('个人资料')} back={{ label: p.name, href: personHref(key) }} sub={t('证件、手机、银行卡加密保存，只给办理的人看。学校和研究方向会同步到档案。')} />
-    {mine || has(me, 'hr.manage') ? <Legacy><PersonalForm person={p.id} onSaved={reload} /></Legacy> : <Empty>{t('只有本人和管人员的人能填。')}</Empty>}</Page>;
+    {mine || has(me, 'hr.manage') ? <PersonalForm person={p.id} onSaved={reload} /> : <Empty>{t('只有本人和管人员的人能填。')}</Empty>}</Page>;
 
   const x = <T,>(ok: boolean, v: T): T | false => ok && v;
   const more = [x(can('ignore_person'), { label: t('忽略这个账号'), onClick: () => setAct(ignoreAct(p)) }), x(can('unignore_person'), { label: t('改回待确认'), onClick: () => setAct(unignoreAct(p)) }),
@@ -194,7 +193,7 @@ function Joining({ me, card, back: b, act, noShow, reload, keyId }: { me: Me; ca
     <Group>{o.steps.map((s) => <GroupRow key={s.key}><StepMark state={s.done ? 'done' : 'todo'} />
       <span className="flex-1">{t(s.label)}</span><span className="text-sub text-muted-foreground">{s.done ? t('已办') : s === now ? t('现在办这一步') : ''}</span></GroupRow>)}</Group>
     {card.mine && o.stage === 'profile' && <div className="mt-4"><Empty action={<Button href={personHref(keyId, 'form')}>{t('填个人资料表')}</Button>}>{t('轮到你了：填好个人资料，秘书再约你签合同。')}</Empty></div>}
-    {!o.closed && !(card.mine && o.stage === 'profile') && <><SectionHead>{t('办理')}</SectionHead><Legacy><Onboarding me={me} only={o.id} onDone={reload} /></Legacy></>}
+    {!o.closed && !(card.mine && o.stage === 'profile') && <><SectionHead>{t('办理')}</SectionHead><Onboarding me={me} only={o.id} onDone={reload} /></>}
     {waiting && !act && !card.mine && <p className="mt-3 px-1 text-sub text-muted-foreground">{t('人到岗后由管人员的人确认入职。')}</p>}
   </>;
 }
