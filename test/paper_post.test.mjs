@@ -86,7 +86,7 @@ assert.equal((await call(D, 'select * from api.paper_support')).length, 2); n++;
 await fails(A, "select decide_promotion($1,'approve','发通知')", [pr[0].seq], /只有组内宣传的审批人/); n++;
 await call(D, "select decide_promotion($1,'approve','发通知')", [pr[0].seq]);
 let g = await out('group');
-assert.deepEqual(g.map((x) => [x.payload.big, x.payload.url, x.payload.btn, x.payload.say]), [['promo', `#/paper-post/${s1}`, '去支持', pr[0].notice]]); n++;
+assert.deepEqual(g.map((x) => [x.payload.big, x.payload.url, x.payload.btn, x.payload.say]), [['promo', `#/paper-post/${s1}`, '支持', pr[0].notice]]); n++;
 assert.equal((await row(A, s1)).feishu_state, 'queued'); n++;
 // 中心负责人改单篇币额、期限：卡片还在队列里就直接换内容，不另发
 await fails(B, 'select set_paper_post_terms($1,$2,$3)', [s1, 3, 10], /中心负责人/); n++;

@@ -3548,20 +3548,20 @@ export function plainCard(body: NoticeBody, origin: string, appId?: string, actT
   const ats = (body.mention_ids ?? []).filter((x) => /^ou_[0-9a-z]{10,64}$/.test(x.id)).map((x) => `<at id=${x.id}></at>`);
   if (body.all === true) ats.unshift('<at id=all></at>');
   const button = (label: string, type: string, behaviors: unknown[], extra: object = {}) => ({ tag: 'button', text: { tag: 'plain_text', content: label }, type, behaviors, ...extra });
-  // 级别只用样式区分，不写字：急事是浅红底、红色实心按钮；要办的是实心按钮；知会的只有一行文字链接。办完的、大群的置顶通知和宣传照普通样式
+  // 急事标明「紧急」：红色标题栏、红色按钮，摘要也以【紧急】开头，锁屏和消息列表上看得到；要办的是实心按钮；知会的只有一行文字链接。
+  // 办完的、大群的置顶通知和宣传照普通样式
   const tone = done || body.big === 'pin' || body.big === 'promo' ? null : body.level ?? (body.digest ? 'info' : null), urgent = tone === 'urgent';
   const solid = urgent ? 'danger_filled' : 'primary_filled', look = urgent || tone === 'action' ? solid : tone === 'info' ? 'primary_text' : 'default';
   const btns = [...(ca ? ca.buttons.map((b) => button(b.text, solid, [{ type: 'callback', value: { t: actToken, c: b.choice } }],
     { confirm: { title: { tag: 'plain_text', content: ca.confirm[0] }, text: { tag: 'plain_text', content: ca.confirm[1] } } })) : []),
-    button(!ca && !done && body.btn && (body.group !== true || (body.big && body.big !== 'lecture')) ? String(body.btn).slice(0, 12) : '去看', ca ? 'default' : look, [{ type: 'open_url', default_url: url }])];
+    button(!ca && !done && body.btn && (body.group !== true || (body.big && body.big !== 'lecture')) ? String(body.btn).replace(/^去(?=处理|支持)/, '').slice(0, 12) : tone === 'action' && !ca ? '处理' : '查看详情', ca ? 'default' : look, [{ type: 'open_url', default_url: url }])];
   const first = (done ?? lines[0]).split(/(?<=[。！？])|\n/)[0];
   const elements = [
     ...(ats.length ? [{ tag: 'markdown', content: ats.join(' ') }] : []), ...(done ? [div(done)] : []), ...lines.map((x) => div(x, done ? 'grey' : 'default')),
     ...(body.img_key ? [{ tag: 'img', img_key: body.img_key, alt: { tag: 'plain_text', content: body.img_note ?? '' }, scale_type: 'fit_horizontal', preview: true }] : []),
     btns.length > 1 ? { tag: 'column_set', flex_mode: 'none', horizontal_spacing: '8px', columns: btns.map((b) => ({ tag: 'column', width: 'auto', elements: [b] })) } : btns[0]];
-  return { schema: '2.0', config: { update_multi: true, summary: { content: first } }, body: urgent
-    ? { padding: '0px 0px 0px 0px', elements: [{ tag: 'column_set', flex_mode: 'none', background_style: 'red-50', columns: [{ tag: 'column', width: 'weighted', weight: 1, padding: '12px 12px 12px 12px', vertical_spacing: '8px', elements }] }] }
-    : { vertical_spacing: '8px', elements } };
+  return { schema: '2.0', config: { update_multi: true, summary: { content: urgent ? `【紧急】${first}` : first } },
+    ...(urgent ? { header: { title: { tag: 'plain_text', content: '紧急' }, template: 'red' } } : {}), body: { vertical_spacing: '8px', elements } };
 }
 // 全员大群只收置顶通知和宣传（0790）：别的来源不发；改、撤已经发过的那一条不算
 export const bigRefused = (b: NoticeBody & { edit_of?: unknown; recall_of?: unknown }, to: string, notice?: string) =>
