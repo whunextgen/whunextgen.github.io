@@ -1,5 +1,5 @@
 // 研究单元页用到的两块：认领 Aldine 署名、基本信息。
-// 数据、权限和调用与原来相同（unitBasics.tsx、unitProgress.tsx）；毕业论文标记、NAS 目录、要在 Aldine 上办的事沿用旧组件，放在 Legacy 容器里。
+// 数据、权限和调用与原来相同（unitBasics.tsx、unitProgress.tsx）；毕业论文标记还是旧组件，放在 Legacy 容器里。
 import { useState, type ReactNode } from 'react';
 import { rpc, type Me, type Project } from '../../api';
 import { day } from '../../base';
@@ -82,8 +82,8 @@ export function BasicsPane({ unit: u, me, onChange, setAct, banner }: { unit: Pr
       [t('目标会议'), u.target_venue ? <>{u.target_venue}{u.target_due && <span className="ml-2 text-small text-muted-foreground">{t('投稿截止 {0}（北京时间）', { 0: day(u.target_due) })}</span>}</> : u.target_due ? t('投稿截止 {0}（北京时间）', { 0: day(u.target_due) }) : <Unset />],
     ]} />
     <div className="mt-3 overflow-hidden rounded-xl bg-card ring-1 ring-sep has-[dl:empty]:hidden [&>[data-legacy]]:!bg-transparent"><Legacy><dl className="m-0 [&>div]:flex [&>div]:min-h-11 [&>div]:items-baseline [&>div]:gap-3 [&>div]:border-b [&>div]:border-sep [&>div]:px-4 [&>div]:py-3 [&>div:last-child]:border-b-0 [&_dd]:m-0 [&_dd]:flex [&_dd]:min-w-0 [&_dd]:flex-1 [&_dd]:flex-wrap [&_dd]:items-center [&_dd]:gap-2 [&_dt]:w-24 [&_dt]:shrink-0 [&_dt]:text-body [&_dt]:text-muted-foreground"><UnitThesis unit={u} me={me} onChange={onChange} /><NasPath project={u.id} /></dl></Legacy></div>
-    <div className="mt-3 [&>[data-legacy]]:!bg-transparent"><Legacy><AldineManual unit={u.id} />
-      <ProjectStaffActs me={me} r={u} onChange={onChange} /></Legacy></div>
+    <div className="mt-6"><AldineManual unit={u.id} />
+      <ProjectStaffActs me={me} r={u} onChange={onChange} /></div>
     {((u.can_manage_unit && u.unit_status === 'active') || (director && ended)) && <div className="mt-6 flex flex-wrap gap-2 border-t border-sep pt-4">
       {u.can_manage_unit && u.unit_status === 'active' && <Button onClick={() => setAct(endAct)}>{t('结束研究单元')}</Button>}
       {director && ended && <Button onClick={() => setAct(reopenAct)}>{t('重新开始')}</Button>}

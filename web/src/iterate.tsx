@@ -1,8 +1,10 @@
 import { NameTitle } from './native/personTitle';
 import { useState } from 'react';
 import { rpc, useViews, type Me, type PeoplePick, type Project } from './api';
-import { ActionDialog, Empty, day, today, type Field } from './ui';
+import { ActionDialog } from './ui';
+import { day, today, type Field } from './base';
 import { t, tn } from './i18n';
+import { Empty, Fold, Group, SelectBox, Table } from './native/kit';
 export interface ApplyOpen { session_id: string; seminar: string; seminar_name: string; starts_at: string; cfp_until: string; applied: boolean; eligible: boolean; url: string }
 
 // 阶段稿与质疑：《The Path of an Independent Researcher》草案第五十三版第五、六节。
@@ -43,7 +45,7 @@ interface Act { title: string; hint?: string; label: string; fields: Field[]; da
 export interface SnapPdf { snapshot_id: string; status: string; error: string | null; perm_denied: boolean; ready: boolean; source?: 'export' | 'upload' }
 
 export const AXES: [Axis, string, string][] = [['li', t('理'), t('为什么读者要关注这个问题')], ['ju', t('据'), t('为什么别人没有解决')], ['ti', t('体'), t('为什么你能解决')], ['yong', t('用'), t('为什么别人要关注你的解决和发现')]];
-export const PITCH: Record<Pitch['status'], [string, string]> = { pending: ['warn', t('报告申请待定')], accepted: ['ok', t('已接收')], declined: ['', t('未接收')], closed: ['', t('讨论结束')] };
+export const PITCH: Record<Pitch['status'], [string, string]> = { pending: ['warn', t('报告申请待定')], accepted: ['pri', t('已接收')], declined: ['', t('未接收')], closed: ['ok', t('讨论结束')] };
 export const ATT: Record<AttendEvent['kind'], string> = { lecture: t('周日讲座'), seminar: t('主题研讨会'), council: t('联席会议') };
 // 出勤表里显示用：还有训练课程和自建会议（#77）
 export const EVENT_KIND: Record<string, string> = { ...ATT, training: t('训练课程'), other: t('自建会议') };
@@ -55,19 +57,18 @@ export const ids = (v: string) => v.split(',').filter(Boolean);
 interface AttendRow { user_id: string; name: string; period_start: string; lecture: number; lecture_held: number; seminar: number; council: number; training: number; finance: number; total: number; backfilled: number }
 export function AttendSummary() {
   const { data } = useViews<{ rows: AttendRow[] }>({ rows: ['attend_summary'] }, 'attend-summary');
-  const [per, setPer] = useState('');
+  const [per, setPer] = useState(''), [open, setOpen] = useState(false);
   if (!data || data.rows.length === 0) return null;
   const pers = [...new Set(data.rows.map((r) => r.period_start))].sort().reverse();
   const cur = per || pers[0];
   const rows = data.rows.filter((r) => r.period_start === cur).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, 'zh'));
-  return <details style={{ marginTop: 10 }}><summary>{t('按人按期的出勤')}</summary>
-    <p className="sub2">{t('每期两周。数字是签到次数；补登的另列。')}{' '}
-      <select value={cur} onChange={(e) => setPer(e.target.value)}>{pers.map((p) => <option key={p} value={p}>{t('{0} 起一期', { 0: day(p) })}</option>)}</select></p>
-    <div className="scroll"><table className="wb-table">
-      <thead><tr><th>{t('成员')}</th><th className="r">{t('周日讲座')}</th><th className="r">{t('研讨会')}</th><th className="r">{t('财务人事会议')}</th><th className="r">{t('合计')}</th><th className="r">{t('其中补登')}</th></tr></thead>
-      <tbody>{rows.map((r) => <tr key={r.user_id}><td>{r.name}</td><td className="r">{r.lecture}{r.lecture_held > 0 ? ` / ${r.lecture_held}` : ''}</td><td className="r">{r.seminar}</td>
-        <td className="r">{r.finance}</td><td className="r">{r.total}</td><td className="r">{r.backfilled || ''}</td></tr>)}</tbody>
-    </table></div></details>;
+  return <Group><Fold title={t('按人按期的出勤')} open={open} onToggle={() => setOpen(!open)}>
+    <div className="space-y-3 px-4 pb-4">
+      <div className="flex flex-wrap items-center gap-2 text-sub text-muted-foreground"><span className="min-w-0 flex-1">{t('每期两周。数字是签到次数；补登的另列。')}</span>
+        <SelectBox label={t('期')} value={cur} onChange={setPer} options={pers.map((p): [string, string] => [p, t('{0} 起一期', { 0: day(p) })])} /></div>
+      <Table label={t('按人按期的出勤')} align={['l', 'r', 'r', 'r', 'r', 'r']} head={[t('成员'), t('周日讲座'), t('研讨会'), t('财务人事会议'), t('合计'), t('其中补登')]}
+        rows={rows.map((r) => [r.name, `${r.lecture}${r.lecture_held > 0 ? ` / ${r.lecture_held}` : ''}`, r.seminar, r.finance, r.total, r.backfilled || ''])} />
+    </div></Fold></Group>;
 }
 
 // 研究单元页：按设计稿 ir-unit-card。本回合、历次阶段稿、四问上的质疑、待回应质疑和队伍、审阅意见

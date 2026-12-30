@@ -1,7 +1,9 @@
 import { useState, type ReactNode } from 'react';
 import { aldineForm, aldineErrText } from './aldine';
 import { list, postForm, rpc, useViews, type Achievement, type Me, type Milestone, type MilestoneKind, type Project, type ProjectMember } from './api';
-import { ActionDialog, Badge, Empty, day, today, type Field } from './ui';
+import { ActionDialog, Badge } from './ui';
+import { day, today, type Field } from './base';
+import { Button, ConfirmDialog, DataTable, Empty, Foot, SelectBox, Segmented, Status, TableBar, Tag, toneOf } from './native/kit';
 import { SUB_STATUS } from './review';
 import { unitHref } from './unitBasics';
 import { t, tn } from './i18n';
@@ -12,9 +14,9 @@ import { topicHref } from './nav';
 // 平行投稿报备挂在投稿点下，论文支持挂在成果下，组内宣传只放入口链接（第 6 步另做）。录用后铸造实际币不在这里，见研究单元页「资源」里的成果等级。
 
 export const KIND: Record<MilestoneKind, string> = { kickoff: t('开题'), draft: t('完整稿'), submit: t('投稿'), review: t('评审结果'), reject: t('被拒'), withdraw: t('撤稿'), accept: t('录用'), publish: t('发表') };
-const TONE: Partial<Record<MilestoneKind, string>> = { submit: 'warn', reject: 'bad', accept: 'ok', publish: 'ok' };
+const TONE: Partial<Record<MilestoneKind, string>> = { submit: 'pri', review: 'pri', reject: 'bad', accept: 'ok', publish: 'ok' };
 export const kindText = (m: { kind: MilestoneKind; desk: boolean }) => (m.kind === 'reject' && m.desk ? t('被拒（桌拒）') : KIND[m.kind]);
-export const KindBadge = ({ m }: { m: { kind: MilestoneKind; desk: boolean } }) => <Badge tone={TONE[m.kind]}>{kindText(m)}</Badge>;
+export const KindBadge = ({ m }: { m: { kind: MilestoneKind; desk: boolean } }) => <Status tone={toneOf(TONE[m.kind] ?? '')}>{kindText(m)}</Status>;
 // 期次两周一期，自 2026-11-23 起为第 1 期（与迭代历史同一口径）；更早的不编期次
 const periodNo = (p: string) => Math.round((Date.parse(`${day(p)}T00:00:00Z`) - Date.parse('2026-11-23T00:00:00Z')) / (14 * 864e5)) + 1;
 const when = (m: Milestone) => m.on_date ? day(m.on_date) : t('日期未登');
@@ -202,38 +204,37 @@ export function MilestoneFeed({ limit, filters = true }: { limit?: number; filte
   const topics = [...new Map(data.ms.map((m) => [m.topic_id ?? '', `${m.topic_code ?? ''} ${m.topic_name ?? t('未挂课题')}`.trim()])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
   const all = data.ms.filter((m) => (!kind || m.kind === kind) && (!topic || (m.topic_id ?? '') === topic)).sort(sortDesc);
   const rows = limit ? all.slice(0, limit) : all;
+  const link = 'hover:text-brand hover:underline';
   return <>
-    {filters && <div className="tabs" style={{ marginBottom: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-      <button className="sm" aria-pressed={kind === ''} onClick={() => setKind('')}>{t('全部')}</button>
-      {(['submit', 'review', 'reject', 'accept', 'publish'] as MilestoneKind[]).map((k) => <button key={k} className="sm" aria-pressed={kind === k} onClick={() => setKind(k)}>{KIND[k]}</button>)}
-      <select aria-label={t('课题')} value={topic} onChange={(e) => setTopic(e.target.value)}><option value="">{t('全部课题')}</option>{topics.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select>
-    </div>}
-    {rows.length === 0 ? <Empty>{t('没有符合的里程碑。')}</Empty> : <div className="scroll"><table className="wb-table">
-      <thead><tr><th>{t('日期')}</th><th>{t('里程碑')}</th><th>{t('会议或期刊 · 轮次')}</th><th>{t('研究单元')}</th><th>{t('课题')}</th></tr></thead>
-      <tbody>{rows.map((m) => <tr key={m.id}>
-        <td>{when(m)}{periodText(m) && <span className="sub2 blk">{periodText(m)}</span>}</td>
-        <td><KindBadge m={m} />{m.relation === 'prior' && <> <Badge>{t('前作')}</Badge></>}</td>
-        <td className="wrap">{cycleText(m) || '—'}{m.submission_title && <span className="sub2 blk">{m.submission_title}</span>}</td>
-        <td><a href={unitHref(m.project_id, 'outcome')}>{m.name}</a><span className="sub2 blk">{m.code}</span></td>
-        <td>{m.topic_id ? <a href={topicHref(m.topic_id)}>{m.topic_code}</a> : '—'}</td>
-      </tr>)}</tbody>
-    </table></div>}
-    {limit && all.length > limit && <p className="hint">{tn('只列最近 {n} 条，全部在「{0}」。', { n: limit, 0: <a href="#/outcome">{t('成果')}</a> })}</p>}
+    {filters && <TableBar seg={<Segmented value={kind} onChange={setKind} label={t('里程碑')} options={[['', t('全部')], ...(['submit', 'review', 'reject', 'accept', 'publish'] as MilestoneKind[]).map((k): [MilestoneKind, string] => [k, KIND[k]])]} />}>
+      <SelectBox label={t('课题')} value={topic} onChange={setTopic} blank={t('全部课题')} options={topics.filter(([id]) => id)} /></TableBar>}
+    {rows.length === 0 ? <Empty>{t('没有符合的里程碑。')}</Empty> : <DataTable label={t('里程碑')} rows={rows} id={(m) => m.id} cols={[
+      { key: 'on', label: t('日期'), cell: (m) => <>{when(m)}{periodText(m) && <Sub>{periodText(m)}</Sub>}</> },
+      { key: 'kind', label: t('里程碑'), cell: (m) => <span className="flex flex-wrap items-center gap-2"><KindBadge m={m} />{m.relation === 'prior' && <Tag>{t('前作')}</Tag>}</span> },
+      { key: 'where', label: t('会议或期刊 · 轮次'), wrap: true, cell: (m) => <>{cycleText(m) || '—'}{m.submission_title && <Sub>{m.submission_title}</Sub>}</> },
+      { key: 'unit', label: t('研究单元'), main: true, cell: (m) => <><a className={link} href={unitHref(m.project_id, 'outcome')}>{m.name}</a><Sub>{m.code}</Sub></> },
+      { key: 'topic', label: t('课题'), cell: (m) => (m.topic_id ? <a className={link} href={topicHref(m.topic_id)}>{m.topic_code}</a> : '—') },
+    ]} phoneRow={(m) => <div className="space-y-1 px-4 py-3">
+      <div className="flex items-start justify-between gap-3"><a className="min-w-0 text-body hover:text-brand" href={unitHref(m.project_id, 'outcome')}>{m.name}</a><KindBadge m={m} /></div>
+      <div className="text-small text-muted-foreground">{[when(m), periodText(m), cycleText(m), m.relation === 'prior' && t('前作'), m.submission_title, m.code].filter(Boolean).join(' · ')}{m.topic_id && <> · <a className={link} href={topicHref(m.topic_id)}>{m.topic_code}</a></>}</div></div>} />}
+    {limit && all.length > limit && <Foot>{tn('只列最近 {n} 条，全部在「{0}」。', { n: limit, 0: <a className="text-brand hover:underline" href="#/outcome">{t('成果')}</a> })}</Foot>}
   </>;
 }
+const Sub = ({ children }: { children: ReactNode }) => <span className="mt-1 block text-small text-muted-foreground">{children}</span>;
 
 // 从 Aldine 交录用稿（0373）：用本人的 Aldine 登录编译研究单元绑定的项目，PDF 和版本号交给正则；这一轮投稿随之记为录用，生成成果和待核对的成果等级
 export function AcceptedFromAldine({ submission, aldine, onDone }: { submission: string; aldine: string; onDone: () => void }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<ReactNode>(null);
+  const [ask, setAsk] = useState(false);
   const go = async () => {
-    if (!window.confirm(t('编译 Aldine 项目 {0} 的 main 分支，作为这一轮投稿的录用稿交上，并记为录用。继续吗？', { 0: aldine }))) return;
-    setErr(null);
+    setAsk(false); setErr(null);
     try {
       const fd = await aldineForm(aldine, setBusy, { submission });
       await postForm('/api/accepted-aldine', fd);
       setBusy(null); onDone();
     } catch (e) { setErr(aldineErrText(e, aldine)); setBusy(null); }
   };
-  return <>{busy ? <span className="sub2">{busy}</span> : <button className="ghost sm" onClick={go}>{t('从 Aldine 交录用稿')}</button>}{err && <span className="sub2 bad">{err}</span>}</>;
+  return <>{busy ? <span className="text-small text-muted-foreground" role="status">{busy}</span> : <Button onClick={() => setAsk(true)}>{t('从 Aldine 交录用稿')}</Button>}{err && <span role="alert" className="text-small text-bad">{err}</span>}
+    <ConfirmDialog open={ask} title={t('从 Aldine 交录用稿？')} body={t('编译 Aldine 项目 {0} 的 main 分支，作为这一轮投稿的录用稿交上，并记为录用。', { 0: aldine })} action={t('交录用稿')} onConfirm={go} onClose={() => setAsk(false)} /></>;
 }

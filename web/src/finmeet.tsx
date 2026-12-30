@@ -15,8 +15,8 @@ export interface FinItem { id: string; session_id: string; session_on: string; t
   closed_at: string | null; recorded_by_name: string | null; created_at: string; mine: boolean; can_update: boolean }
 export interface FinTopic { id: string; session_id: string; title: string; body: string | null; by_name: string; at: string; withdrawn_at: string | null; mine: boolean; can_withdraw: boolean }
 
-export const ST: Record<FinSession['status'], [string, string]> = { scheduled: ['', t('待开')], open: ['ok', t('开会中')], done: ['', t('已开')], cancelled: ['', t('已取消')], missed: ['warn', t('未开')] };
-export const ITEM_ST: Record<FinItem['state'], [string, string]> = { open: ['', t('进行中')], overdue: ['bad', t('已逾期')], done: ['ok', t('已办结')], cancelled: ['', t('已撤销')] };
+export const ST: Record<FinSession['status'], [string, string]> = { scheduled: ['', t('待开')], open: ['pri', t('开会中')], done: ['', t('已开')], cancelled: ['', t('已取消')], missed: ['warn', t('未开')] };
+export const ITEM_ST: Record<FinItem['state'], [string, string]> = { open: ['pri', t('进行中')], overdue: ['bad', t('已逾期')], done: ['ok', t('已办结')], cancelled: ['', t('已撤销')] };
 
 export const assignAct = (s: FinSession, people: PeoplePick[]): Act => ({ title: t('记交办事项'), submitLabel: t('记下'),
   hint: t('会上或会后记下每项决定：事项、负责人、完成日期。负责人收到正则私信，在「任务」里看到；下一次财务人事会议的第一部分列出执行情况。'),
@@ -32,3 +32,4 @@ export const itemUpdateAct = (x: { id: string; title: string; progress: string |
   fields: [{ name: 'done', label: t('状态'), options: [['false', t('进行中')], ['true', t('已办结')]], value: 'false' },
     { name: 'note', label: t('进度'), type: 'area', value: x.progress ?? '', required: false }],
   run: (v) => rpc('finmeet_item_update', { task: x.id, done: v.done === 'true', note: v.note || null }) });
+

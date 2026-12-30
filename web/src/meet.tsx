@@ -35,3 +35,4 @@ export function freeStarts(slots: WeekSlot[], busy: Row[], set: Setting, skip?: 
   }
   return out.sort((a, b) => +a - +b);
 }
+

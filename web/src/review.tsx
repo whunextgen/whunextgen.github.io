@@ -1,6 +1,10 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { rpc, useViews, type Me, type Project, type ReviewPoint, type ReviewSummary as Row, type ReviewThread, type Submission, type SubmissionReview } from './api';
-import { ActionDialog, Badge, Empty, Tile, type Field } from './ui';
+import { ActionDialog, Tile } from './ui';
+import { cn } from '@/lib/utils';
+import { type Field } from './base';
+import { ActHost, Button, Empty, Table, Tag } from './native/kit';
+import { SortDownIcon, SortUpIcon } from './native/icons';
 import { t, tn } from './i18n';
 import { unitHref } from './unitBasics';
 
@@ -11,8 +15,10 @@ export const SUB_STATUS: Record<string, string> = { review: t('在审'), resubmi
 const n1 = (v: string | number | null | undefined) => (v == null ? '—' : String(Number(v)));
 const round = (s: Submission) => `${s.venue} ${s.cycle.slice(0, 7)}`;
 // 重投时作者申请的是沿用上一轮的审稿人，还是换一组；首次投稿没有这一项
-const Keep = ({ v, who = t('审稿人') }: { v: boolean | null; who?: string }) => (v == null ? null : <span className={`rv-keep ${v ? 'same' : 'new'}`}>{v ? t('沿用原{who}', { who }) : t('更换{who}', { who })}</span>);
-export const Q = ({ a }: { a: string }) => <span className={`rv-q rv-${a}`}>{AXIS[a]?.[0] ?? a}</span>;
+const Keep = ({ v, who = t('审稿人') }: { v: boolean | null; who?: string }) => (v == null ? null : <span className={cn('inline-flex h-6 items-center rounded-full px-2 text-small whitespace-nowrap ring-1', v ? 'text-muted-foreground ring-sep' : 'text-bad ring-bad')}>{v ? t('沿用原{who}', { who }) : t('更换{who}', { who })}</span>);
+// 四字各一色，原来就这样区分
+const AXIS_LOOK: Record<string, string> = { li: 'bg-[#e6effb] text-[#2a5fb8]', ju: 'bg-[#fbeedd] text-[#a4541a]', ti: 'bg-[#e1f5ee] text-[#0f6e56]', yong: 'bg-[#eeedfe] text-[#4a3fa8]' };
+export const Q = ({ a }: { a: string }) => <span className={cn('inline-block shrink-0 rounded-md px-2 text-small font-semibold', AXIS_LOOK[a])}>{AXIS[a]?.[0] ?? a}</span>;
 const Text = ({ k, v }: { k: string; v: string | null }) => (v ? <><div className="rv-sec">{k}</div><p className="rv-full">{v}</p></> : null);
 
 // 各轮总评走势：每位审稿人一个点，均分连线，AC 总评另标
@@ -21,17 +27,17 @@ export function Trend({ rounds, reviews, scale }: { rounds: Submission[]; review
   const ticks = scale <= 6 ? Array.from({ length: scale }, (_, i) => i + 1) : [1, ...Array.from({ length: Math.floor(scale / 2) }, (_, i) => (i + 1) * 2)];
   const pts = rounds.map((s, i) => (s.mean_overall == null ? null : `${x(i)},${y(Number(s.mean_overall))}`)).filter(Boolean).join(' ');
   return (
-    <svg className="rv-chart" viewBox={`0 0 ${W} 210`} role="img" aria-label={t('各轮总评分走势')}>
-      {ticks.map((v) => <g key={v}><line x1="60" x2={W - 40} y1={y(v)} y2={y(v)} className="rv-grid" /><text x="48" y={y(v) + 4} className="rv-tick" textAnchor="end">{v}</text></g>)}
-      {pts.includes(' ') && <polyline points={pts} className="rv-line" />}
+    <svg className="block h-auto w-full" viewBox={`0 0 ${W} 210`} role="img" aria-label={t('各轮总评分走势')}>
+      {ticks.map((v) => <g key={v}><line x1="60" x2={W - 40} y1={y(v)} y2={y(v)} className="stroke-sep-2" /><text x="48" y={y(v) + 4} className="fill-label-3 text-small" textAnchor="end">{v}</text></g>)}
+      {pts.includes(' ') && <polyline points={pts} className="fill-none stroke-brand stroke-2" strokeLinejoin="round" />}
       {rounds.map((s, i) => {
         const seen: Record<string, number> = {};
         return <g key={s.id}>
           {reviews.filter((r) => r.submission_id === s.id && r.overall != null).map((r) => { const k = String(r.overall); seen[k] = (seen[k] ?? 0) + 1;
-            return <circle key={r.id} cx={x(i) - 30 + (seen[k] - 1) * 13} cy={y(Number(r.overall))} r="5" className="rv-dot"><title>{t('{reviewer}：{0}', { reviewer: r.reviewer, 0: n1(r.overall) })}</title></circle>; })}
-          {s.mean_overall != null && <><circle cx={x(i)} cy={y(Number(s.mean_overall))} r="4.5" className="rv-mean" /><text x={x(i)} y={y(Number(s.mean_overall)) - 10} className="rv-meant" textAnchor="middle">{n1(s.mean_overall)}</text></>}
-          {s.ac_overall != null && <><rect x={x(i) + 40} y={y(Number(s.ac_overall)) - 5} width="10" height="10" className="rv-ac" transform={`rotate(45 ${x(i) + 45} ${y(Number(s.ac_overall))})`} /><text x={x(i) + 58} y={y(Number(s.ac_overall)) + 4} className="rv-act">AC {n1(s.ac_overall)}</text></>}
-          <text x={x(i)} y="202" className="rv-xt" textAnchor="middle">{s.cycle.slice(0, 7)}</text>
+            return <circle key={r.id} cx={x(i) - 30 + (seen[k] - 1) * 13} cy={y(Number(r.overall))} r="5" className="fill-label-3 stroke-card stroke-2"><title>{t('{reviewer}：{0}', { reviewer: r.reviewer, 0: n1(r.overall) })}</title></circle>; })}
+          {s.mean_overall != null && <><circle cx={x(i)} cy={y(Number(s.mean_overall))} r="4.5" className="fill-brand stroke-card stroke-2" /><text x={x(i)} y={y(Number(s.mean_overall)) - 10} className="fill-brand text-small font-semibold" textAnchor="middle">{n1(s.mean_overall)}</text></>}
+          {s.ac_overall != null && <><rect x={x(i) + 40} y={y(Number(s.ac_overall)) - 5} width="10" height="10" className="fill-foreground" transform={`rotate(45 ${x(i) + 45} ${y(Number(s.ac_overall))})`} /><text x={x(i) + 58} y={y(Number(s.ac_overall)) + 4} className="fill-foreground text-small">AC {n1(s.ac_overall)}</text></>}
+          <text x={x(i)} y="202" className="fill-muted-foreground text-small" textAnchor="middle">{s.cycle.slice(0, 7)}</text>
         </g>;
       })}
     </svg>
@@ -182,35 +188,29 @@ export function ReviewSummary({ units: mine = [] }: { units?: Project[] }) {
   if (!data) return null;
   const rows = [...data.rows].sort((a, b) => a.code.localeCompare(b.code) || b.relation.localeCompare(a.relation) || a.venue.localeCompare(b.venue));
   const add = mine.length > 0 && <>
-    <div className="rv-ops"><button className="primary sm" onClick={() => setAdding(true)}>{t('登记投稿')}</button><span className="sub2">{t('名单内成员、负责人可以自行填报；已登记的在研究单元页逐轮修改、登记评审')}</span></div>
-    {adding && <ActionDialog title={t('登记投稿')} hint={SUB_HINT} onClose={() => setAdding(false)} onSubmit={(v) => rpc('submission_save', { id: null, ...v }).then(reload)}
-      fields={[{ name: 'project_id', label: t('研究单元'), value: mine.length === 1 ? mine[0].id : '', options: [...mine].sort((a, b) => a.code.localeCompare(b.code)).map((u) => [u.id, `${u.code} ${u.name}`]) }, ...subFields()]} />}
+    <div className="mb-4 flex flex-wrap items-center gap-3"><Button onClick={() => setAdding(true)}>{t('登记投稿')}</Button><span className="min-w-0 flex-1 basis-64 text-small text-muted-foreground">{t('名单内成员、负责人可以自行填报；已登记的在研究单元页逐轮修改、登记评审')}</span></div>
+    <ActHost act={adding ? { title: t('登记投稿'), hint: SUB_HINT, fields: [{ name: 'project_id', label: t('研究单元'), value: mine.length === 1 ? mine[0].id : '', options: [...mine].sort((a, b) => a.code.localeCompare(b.code)).map((u) => [u.id, `${u.code} ${u.name}`]) }, ...subFields()], run: (v) => rpc('submission_save', { id: null, ...v }) } : null} onClose={() => setAdding(false)} onDone={reload} />
   </>;
   if (rows.length === 0) return <>{add}<Empty>{t('暂无投稿记录。')}</Empty></>;
   const units = new Set(rows.map((r) => r.project_id)).size, live = rows.filter((r) => r.status === 'review').length;
   const open = rows.reduce((tv, r) => tv + r.threads_open, 0), editable = rows.some((r) => r.can_edit);
   return <>
     {add}
-    <p className="hint">{units} {tn('个研究单元、{length} 条投稿线（同一稿件投不同会议的各算一条），{live} 条在审；追踪的质疑中有 {open} 条在最近一轮评审里仍被提出。各会议分制不同，分数只在同一会议内比较；分数和质疑取最近一轮有评审的那一轮。「审稿人」一列是重投时提出的申请：沿用上一轮的，还是换一组。评审是保密材料，仅中心成员可见，不得外传。', { length: rows.length, live, open })}</p>
-    <div className="rv-key">{AXES.map((a) => <span key={a}><Q a={a} />{AXIS[a][1]}</span>)}</div>
-    <div className="scroll"><table className="wb-table rv-sumt">
-      <thead><tr><th>{t('研究单元')}</th><th>{t('稿件')}</th><th>{t('会议')}</th><th>{t('状态')}</th><th className="r">{t('轮次')}</th><th className="r">{t('本轮均分')}</th><th className="r">{t('上一轮均分')}</th><th>{t('审稿人')}</th><th className="r">AC</th>{AXES.map((a) => <th key={a} className="r"><Q a={a} /></th>)}<th className="r">{t('仍被提出')}</th><th className="r">{t('已回应')}</th>{editable && <th />}</tr></thead>
-      <tbody>{rows.map((r) => { const d = r.mean != null && r.prev_mean != null ? Number(r.mean) - Number(r.prev_mean) : 0;
-        return <tr key={r.project_id + r.relation + r.venue}>
-          <td><a href={unitHref(r.project_id)}>{r.name}</a><span className="sub2 blk">{r.code}{r.owner_name ? ` · ${r.owner_name}` : ''}</span></td>
-          <td className="wrap">{r.relation === 'prior' && <Badge>{t('前作')}</Badge>} {r.title}<span className="sub2 blk">{r.cycle.slice(0, 7)}{r.number != null ? ` · #${r.number}` : ''}{r.judged_cycle && r.judged_cycle !== r.cycle ? t(' · 评审取自 {0}', { 0: r.judged_cycle.slice(0, 7) }) : ''}</span></td>
-          <td>{r.venue}<span className="sub2 blk">{t('满分')} {Number(r.scale)}</span></td>
-          <td>{SUB_STATUS[r.status] ?? r.status}</td>
-          <td className="r rv-mono">{r.rounds}</td>
-          <td className="r rv-mono">{n1(r.mean)}{d !== 0 ? <small className={d < 0 ? 'rv-down' : 'rv-up'}> {d < 0 ? '↓' : '↑'}{n1(Math.abs(d).toFixed(2))}</small> : r.judged_rounds > 1 && <small className="sub2"> {t('持平')}</small>}</td>
-          <td className="r rv-mono">{r.judged_rounds > 1 ? n1(r.prev_mean) : <span className="sub2">{t('首轮')}</span>}</td>
-          <td>{r.keep_reviewers == null ? <span className="sub2">{r.judged_rounds > 1 ? t('未注明') : t('首轮')}</span> : <Keep v={r.keep_reviewers} />}</td>
-          <td className="r rv-mono">{n1(r.ac_overall)}</td>
-          {AXES.map((a) => <td key={a} className="r rv-mono">{r[a] || '·'}</td>)}
-          <td className="r rv-mono">{r.threads_open ? <b className="rv-open">{r.threads_open}</b> : '·'}</td>
-          <td className="r rv-mono">{r.judged_rounds > 1 ? r.threads - r.threads_open || '·' : '—'}</td>
-          {editable && <td>{r.can_edit && <a href={unitHref(r.project_id, 'outcome')} title={t('在研究单元页修改各轮投稿、登记评审')}>{t('修改')}</a>}</td>}
-        </tr>; })}</tbody>
-    </table></div>
+    <p className="px-1 text-sub text-muted-foreground">{units} {tn('个研究单元、{length} 条投稿线（同一稿件投不同会议的各算一条），{live} 条在审；追踪的质疑中有 {open} 条在最近一轮评审里仍被提出。各会议分制不同，分数只在同一会议内比较；分数和质疑取最近一轮有评审的那一轮。「审稿人」一列是重投时提出的申请：沿用上一轮的，还是换一组。评审是保密材料，仅中心成员可见，不得外传。', { length: rows.length, live, open })}</p>
+    <div className="my-3 flex flex-wrap gap-x-4 gap-y-2 px-1 text-sub text-muted-foreground">{AXES.map((a) => <span key={a} className="inline-flex items-center gap-2"><Q a={a} />{AXIS[a][1]}</span>)}</div>
+    <Table stack label={t('投稿与评审')} className="[&_td]:align-top [&_td]:whitespace-nowrap" align={['l', 'l', 'l', 'l', 'r', 'r', 'r', 'l', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'l']}
+      head={[t('研究单元'), t('稿件'), t('会议'), t('状态'), t('轮次'), t('本轮均分'), t('上一轮均分'), t('审稿人'), 'AC', ...AXES.map((a) => <Q key={a} a={a} />), t('仍被提出'), t('已回应'), ...(editable ? [''] : [])]}
+      rows={rows.map((r) => { const d = r.mean != null && r.prev_mean != null ? Number(r.mean) - Number(r.prev_mean) : 0, I = d < 0 ? SortDownIcon : SortUpIcon;
+        return [
+          <div className="min-w-40 whitespace-normal"><a className="hover:text-brand hover:underline" href={unitHref(r.project_id)}>{r.name}</a><Sub>{r.code}{r.owner_name ? ` · ${r.owner_name}` : ''}</Sub></div>,
+          <div className="w-72 whitespace-normal">{r.relation === 'prior' && <><Tag>{t('前作')}</Tag> </>}{r.title}<Sub>{r.cycle.slice(0, 7)}{r.number != null ? ` · #${r.number}` : ''}{r.judged_cycle && r.judged_cycle !== r.cycle ? t(' · 评审取自 {0}', { 0: r.judged_cycle.slice(0, 7) }) : ''}</Sub></div>,
+          <>{r.venue}<Sub>{t('满分')} {Number(r.scale)}</Sub></>, SUB_STATUS[r.status] ?? r.status, r.rounds,
+          <span className="inline-flex items-center justify-end gap-1">{n1(r.mean)}{d !== 0 ? <small className={cn('inline-flex items-center text-small', d < 0 ? 'text-bad' : 'text-ok')}><I className="size-3" aria-label={d < 0 ? t('下降') : t('上升')} />{n1(Math.abs(d).toFixed(2))}</small> : r.judged_rounds > 1 && <small className="text-small text-muted-foreground">{t('持平')}</small>}</span>,
+          r.judged_rounds > 1 ? n1(r.prev_mean) : <Mute>{t('首轮')}</Mute>,
+          r.keep_reviewers == null ? <Mute>{r.judged_rounds > 1 ? t('未注明') : t('首轮')}</Mute> : <Keep v={r.keep_reviewers} />, n1(r.ac_overall),
+          ...AXES.map((a) => r[a] || '·'), r.threads_open ? <b className="font-semibold text-bad">{r.threads_open}</b> : '·', r.judged_rounds > 1 ? r.threads - r.threads_open || '·' : '—',
+          ...(editable ? [r.can_edit && <a className="text-brand hover:underline" href={unitHref(r.project_id, 'outcome')} title={t('在研究单元页修改各轮投稿、登记评审')}>{t('修改')}</a>] : [])]; })} />
   </>;
 }
+const Sub = ({ children }: { children: ReactNode }) => <span className="mt-1 block text-small text-muted-foreground">{children}</span>;
+const Mute = ({ children }: { children: ReactNode }) => <span className="text-muted-foreground">{children}</span>;

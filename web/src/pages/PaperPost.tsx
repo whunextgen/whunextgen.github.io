@@ -20,6 +20,7 @@ export interface Support { id: string; paper_post_id: string; seq: number; title
 export interface Setting { amount: number | string; days: number; updated_by_name: string | null; updated_at: string }
 export interface Hf { user_id: string; hf_user: string }
 export interface SupportRes { url?: string; amount?: number | string; already?: boolean }
+
 // numeric 列可能以字符串回来，去掉多余的小数位
 export const num = (v: unknown) => {
   const n = Number(v ?? 0);
@@ -36,3 +37,4 @@ export const feishuText = (state: string | null, err: string | null) =>
   : state === 'failed' ? t('卡片发送失败{0}', { 0: err ? t('：{err}', { err }) : '' })
   : state === 'queued' ? t('卡片已进发送队列，等发送端发出')
   : null;
+

@@ -19,16 +19,9 @@ const CardPage = lz(() => import('./pages/Card'), 'CardPage');
 const SalaryPage = lz(() => import('./pages/Salary'), 'SalaryPage');
 const PettyPage = lz(() => import('./pages/Petty'), 'PettyPage');
 const TrackPage = lz(() => import('./pages/Petty'), 'TrackPage');
-const ResearchSummary = lz(() => import('./pages/Research'), 'ResearchSummary');
 const ApplyPage = lz(() => import('./pages/Apply'), 'ApplyPage');
 const TokenSystem = lz(() => import('./token'), 'TokenSystem');
 const PromotionPage = lz(() => import('./pages/Promotion'), 'PromotionPage');
-const ParallelReportPage = lz(() => import('./pages/ParallelReport'), 'ParallelReportPage');
-const AssessmentPage = lz(() => import('./objects'), 'AssessmentPage');
-const QueryPage = lz(() => import('./objects'), 'QueryPage');
-const SnapshotPage = lz(() => import('./objects'), 'SnapshotPage');
-const LivePage = lz(() => import('./live'), 'LivePage');
-const RehearsalPage = lz(() => import('./live'), 'RehearsalPage');
 const MotionPage = lz(() => import('./motion'), 'MotionPage');
 const GuidePage = lz(() => import('./guide'), 'GuidePage');
 const MembersPage = lz(() => import('./members'), 'MembersPage');
@@ -185,13 +178,8 @@ function NoAccess() {
 export function LegacyPage({ route, shell }: { route: string; shell: ShellState }) {
   const { me, inTopic } = shell;
   // 旧地址的换算在外壳里（useMoved），到这里的都是现行地址
-  const { canUse, current, home, reqId, resId, cardId, fundId, topicR, unitR, snapId, queryId, asmId, semCode, liveId, rehearseId, byR, motionId, arg, itemR, pplR, pettyId, taskId } = routeInfo(route, shell);
-  const page: ReactNode = liveId ? <LivePage id={liveId} me={me} set={route.endsWith('?set=1')} />
-    : rehearseId ? <RehearsalPage id={rehearseId} />
-    : motionId ? <MotionPage id={motionId} me={me} />
-    : snapId ? <SnapshotPage id={snapId} pitch={new URLSearchParams(route.split('?')[1] ?? '').get('p') ?? undefined} />
-    : queryId ? <QueryPage id={queryId} />
-    : asmId ? <AssessmentPage id={asmId} />
+  const { canUse, current, home, reqId, cardId, fundId, topicR, unitR, semCode, byR, motionId, arg, itemR, pplR, pettyId, taskId } = routeInfo(route, shell);
+  const page: ReactNode = motionId ? <MotionPage id={motionId} me={me} />
     : reqId ? <RequestPage me={me} id={reqId} />
     : cardId ? <CardPage me={me} id={cardId} />
     : fundId ? <Funds me={me} only={fundId} />
@@ -201,8 +189,6 @@ export function LegacyPage({ route, shell }: { route: string; shell: ShellState 
     : taskId ? <Tasks me={me} only={taskId} />
     : itemR && current === `/${itemR.item}` ? <ItemPage me={me} inTopic={inTopic} {...itemR} />
     : current === '/promotion' ? <PromotionPage me={me} />
-    : current === '/parallel-report' ? <ParallelReportPage me={me} />
-    : current === '/s-research' ? <ResearchSummary me={me} />
     : current === '/apply' ? <ApplyPage me={me} />
     : current === '/guide' ? <GuidePage />
     : current === '/members' ? <MembersPage me={me} />
