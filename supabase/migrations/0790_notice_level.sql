@@ -250,6 +250,15 @@ begin
   end if;
 end $$;
 
+-- 发送程序按级别定样式：取件时把级别一起给它
+create or replace function outbox_take(p_limit integer default 20) returns table(msg_id bigint, target_id text, body jsonb)
+language plpgsql security definer set search_path = public as $$
+begin
+  if app_uid() is not null then raise exception '当前角色无权执行此操作' using errcode = '42501'; end if;
+  return query select t.msg_id, t.target_id, t.body || jsonb_strip_nulls(jsonb_build_object('level', (select o.level from feishu_outbox o where o.id = t.msg_id)))
+    from outbox_take_lane('normal', p_limit) t;
+end $$;
+
 -- 夜里排着、还没发就已经办了的：不再发。办好的认法沿用原来的两处（事件一到就关、定时核对待办）
 do $$
 declare r record; d text; n text;
