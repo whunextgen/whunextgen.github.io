@@ -14,6 +14,10 @@
 /* 新页面也在用的两份旧文件：不列在这里，里面的类就不会生成 */
 @source "./unitName.tsx";
 @source "./unitFiles.tsx";
+/* 人员一组（ppl）：已换成部件的 */
+@source "./pages/hr";
+@source "./pages/{AccountPick,Admin,Api,Cluster,Desk,FeishuSettings,HomeMore,Legacy,Palette,Promotion,Rotation,Rules,Staff,System,Tasks,Account}.tsx";
+@source "./{SearchSelect,feedback,guide,mainTask,members,motion,token}.tsx";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
@@ -251,11 +255,32 @@ html[data-text="4"] { font-size: 19px; }
   .lucide:not([stroke-width="3"]) { stroke-width: 1.75; }
   :where(code, pre):where(:not([data-legacy], [data-legacy] *)) { font-family: var(--font-code); }
   button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
+  /* 部件放在旧容器里时：重置样式进不来，标题、段落、清单自带的外边距在这里去掉（旧容器都撤掉后删） */
+  [data-legacy] :is(h1, h2, h3, h4, p, ul, ol, dl, dd):where([class*="text-"], [class*="space-y-"]) { margin: 0; padding: 0; }
 }
 
-/* 窄屏：反馈提交后的提示挪到浮动标签栏（62 高，离底 12 或安全区）上面；右下角的「遇到问题？」按钮已去掉 */
-@media (max-width: 767px) {
-  [data-legacy] .feedback-toast { bottom: calc(86px + env(safe-area-inset-bottom)); }
+/* 自己写行的表（native/table.tsx 的 TableBox）：外框里的字号、格距、对齐。r 靠右的数，wrap 成段的字，sum 合计行 */
+@layer components {
+  /* 旧样式里 --card 是未定义的，部件的底色在这里补回；写成链接的按钮不带下划线。Legacy 去掉后一起删 */
+  [data-legacy] .bg-card { --card: var(--zz-surface); }
+  [data-legacy] a:is([data-slot=button], [data-row]) { text-decoration: none; }
+  main [data-legacy] button:is([role=checkbox], [role=switch])[data-slot][data-slot] { min-height: 0; padding: 0; }
+  [data-legacy] [data-slot=checkbox-indicator] { grid-template-columns: none; gap: 0; }   /* 旧样式的 .grid 和工具类重名 */
+  [data-legacy] button[data-slot=checkbox][data-state=unchecked] { background: var(--zz-surface); }
+  [data-legacy] button:is([role=radio], [data-row], [aria-expanded]):not([data-slot]) { min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; font: inherit; color: inherit; }
+  /* 只看的表（native/pane.tsx 的 PlainTable）：列多要横着滚时，按钮列留在右边 */
+  td:has(> [data-act]) { position: sticky; right: 0; background: var(--zz-surface); }
+  [data-table-box] > table { width: 100%; border-collapse: collapse; text-align: left; font-size: var(--zz-sub); font-variant-numeric: tabular-nums; }
+  [data-table-box] > table > * > tr > :is(th, td) { width: auto; padding: 12px; border: 0; border-bottom: 1px solid var(--zz-sep); vertical-align: top; text-align: left; white-space: nowrap; font-size: inherit; font-weight: 400; color: inherit; }
+  [data-table-box="tight"] > table > * > tr > :is(th, td) { padding: 8px; }
+  [data-table-box] > table > * > tr > :first-child { padding-left: 16px; }
+  [data-table-box] > table > * > tr > :last-child { padding-right: 16px; }
+  [data-table-box] > table > thead > tr > th { padding-block: 8px; font-size: var(--zz-small); font-weight: 500; color: var(--zz-label-2); vertical-align: bottom; }
+  [data-table-box] > table > * > tr > :is(th, td).r { text-align: right; }
+  [data-table-box] > table > * > tr > td.wrap { white-space: normal; min-width: 11rem; }
+  [data-table-box] > table > tbody > tr.sum > :is(th, td), [data-table-box] > table > tfoot > tr > :is(th, td) { font-weight: 600; }
+  [data-table-box] > table > tfoot > tr:first-child > :is(th, td) { border-top: 1px solid var(--zz-sep-2); }
+  [data-table-box] > table > :last-child > tr:last-child > :is(th, td) { border-bottom: 0; }
 }
 
 /* 外壳（改版 12-16）：侧栏是浮在窗口里的玻璃层，背后一抹朱红；选中行是灰色填充、图标朱红 */
@@ -320,6 +345,7 @@ main .zz-stack .scroll[data-tight] td select { max-width: 11rem; }
   main .zz-stack table tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; padding: 10px 0; border-bottom: 1px solid var(--zz-sep); }
   main .zz-stack table :is(tbody, tfoot):last-child > tr:last-child { border-bottom: 0; }
   main .zz-stack table tr > :is(td, th) { display: block; width: auto !important; min-width: 0 !important; max-width: 100%; padding: 0; border: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; position: static; font-size: var(--zz-small); color: var(--zz-label-2); }
+  main .zz-stack [data-table-box] table tr { padding-inline: 16px; }
   main .zz-stack table tr > :first-child { flex: 0 0 100%; font-size: var(--zz-body); color: var(--zz-label); }
   main .zz-stack table tr > td[data-l]:not(:first-child)::before { content: attr(data-l) ' '; color: var(--zz-label-2); }
   main .zz-stack table tr > [data-none] { display: none; }
@@ -362,19 +388,6 @@ main .zz-budget .wb-hero h1, main .zz-budget .wb-hero h1 em { font: 600 26px/1.2
 main .zz-budget .wb-hero h1 small { font: 400 13px var(--sans); color: var(--zz-label-2); }
 main .zz-budget .wb.obj > section.card > h3::before, main .zz-budget h3 .n { display: none; }
 
-/* 招录：人才、邮件、面试的详情占一页，标题由外框给，原来的标题行不再重复 */
-main .zz-hire-one > .top:first-child, main .zz-hire-one .talent-detail > .top:first-child, main .zz-hire-one .talent-detail > .top:first-child + p, main .zz-hire-one .hr-candidate-card h2, main .zz-hire-one .hr-profile-kicker { display: none; }
-main .zz-hire-one .talent-detail { margin: 0; border-top: 0; }
-main .hire-tab :is(.talent-evidence, .hr-candidate-card, .hr-evaluation-card, .hr-pending-work, .hr-next-step, .hr-appointment-cards article, .talent-tag) { background: var(--zz-fill); border-color: transparent; color: var(--zz-label); }
-main .hire-tab .talent-evidence blockquote { border-left-color: var(--zz-sep); }
-main .hire-tab .talent-body { max-height: none; }
-main .hire-cal .interview-calendar { box-shadow: none; }
-main .hire-cal .interview-calendar > .top { display: none; }
-main .hire-tab :is(.recorded .timeline-dot) { background: var(--brand); border-color: var(--brand); }
-main .hire-tab .hr-timeline .current > div:last-child { background: var(--zz-sel); border-color: transparent; }
-main .hire-tab .current .timeline-dot { border-color: var(--brand); box-shadow: 0 0 0 4px var(--zz-sel); }
-/* 一页一个主操作：一排里第一个红的留着，其余改灰 */
-main .hire-tab .acts button:not(.ghost, .sm) ~ button:not(.ghost) { background: var(--zz-fill); border-color: transparent; color: var(--zz-label); }
 main .fin-series .actions { margin: 8px 0 0; }
 
 /* 页面里自己有返回的，工具栏不再重复给 */

@@ -41,7 +41,7 @@ export function FinItemPage({ me, item, tab: tab0, arg: arg0 }: { me: Me; inTopi
   return (
     <FinTabs tabs={tabs.map(([k, l]) => [k || '_', l])} value={tab || '_'} onChange={(k) => go(itemHref(item, k === '_' ? '' : k), true)} label={t('{0}的栏', { 0: ITEMS[item] })}>
       <div role="tabpanel" key={tab}>
-        {body?.legacy ? <SectionTab name={tabs.find(([k]) => k === tab)?.[1] ?? ITEMS[item]}>{body.el}</SectionTab> : body?.el}
+        {body?.legacy ? <SectionTab native={body.legacy === 'panes'} name={tabs.find(([k]) => k === tab)?.[1] ?? ITEMS[item]}>{body.el}</SectionTab> : body?.el}
       </div>
     </FinTabs>
   );
