@@ -86,7 +86,7 @@ export function LlmUsageCard({ me, apis }: { me: Me; apis: { id: string; name: s
   );
 }
 
-// 设置 › 规则参数页尾（0781）：各系统每一级通知近期发了多少条，用来看级别定得合不合适
+// 设置 › 规则参数页尾（0790）：各系统每一级通知近期发了多少条，用来看级别定得合不合适
 const SRC: Record<string, string> = { submission: t('投稿'), meeting: t('会议'), finance: t('财务'), people: t('人事'), research: t('研究'), token: t('代币与算力'), task: t('任务'), decision: t('中心决定'), system: t('系统'), promo: t('宣传') };
 const LEVEL: [string, string][] = [['log', t('只留记录')], ['info', t('9:00 合并')], ['action', t('要办的')], ['urgent', t('马上发')]];
 export function NoticeLevelStat({ me }: { me: Me }) {

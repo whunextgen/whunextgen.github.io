@@ -1,12 +1,12 @@
--- 0781 通知分级别（中心负责人 2026-12-29）
+-- 0790 通知分级别（中心负责人 2026-12-29）
 --   一、四级，由发消息的系统自己定，通知系统只管每一级怎么发：
 --       log 不发、只留记录；info 每天 9:00 合成一条；action 9:00–21:00 发，一件一条、不重复催；urgent 马上发。没带级别的一律按 log。时间都是北京时间。
 --   二、私信和群分开：群里不发要人办的（action），也不写个人的退回、未交、金额、分数。
 --   三、全员大群只收两类：置顶通知（中心负责人发布）和宣传（经组内宣传的审批；讲座的预告、改期、取消也算，不另审批）。入队拦一次，取件再拦一次，拦下的留记录。
 --   四、发出去的话（payload.say）至多 120 字：超出的截到整句，不拒绝，因为拒绝会让办事的那一步跟着失败；原文留在 payload.text。发大群的由人写，超长又没附链接的当场拒绝，让人改短。
 --   五、旧的每日卡片由 info 合并取代，沿用它的定时步骤名（daily_card_tick）和「不收」的设置。
---   新系统发消息用一个接口：notice(级别, 去向, 正文, 链接, 按钮字, 办理动作, 合并键)。旧的 notify_* 签名不变，另有第一个参数是级别的一套；各调用点的级别在 0782。
---   notice_paused 照旧优先于一切；上线以前排着没发的一律转成只留记录，不补发。
+--   新系统发消息用一个接口：notice(级别, 去向, 正文, 链接, 按钮字, 办理动作, 合并键)。旧的 notify_* 签名不变，另有第一个参数是级别的一套；各调用点的级别在 0791。
+--   notice_paused 照旧优先于一切，本文件不动它的值，也不动排着没发的：总开关关掉以前照旧不发，满 24 小时照旧作废；关掉以后还没过时的照旧能发，发大群的要有审批过的宣传或讲座作凭据。
 -- 本文件可以重跑。
 -- 指南：已同步（web/src/guide.tsx、docs/manual/member.md、director.md）
 
@@ -19,9 +19,6 @@ alter table feishu_outbox drop constraint if exists feishu_outbox_status_check;
 alter table feishu_outbox add constraint feishu_outbox_status_check check (status in ('queued', 'sending', 'sent', 'failed', 'held', 'merged', 'log'));
 create index if not exists feishu_outbox_held on feishu_outbox (next_at, id) where status = 'held';
 create index if not exists feishu_outbox_level on feishu_outbox (created_at) where level is not null;
-
--- 上线以前排着没发的（含暂停期间积下的）：不补发。level 为空的才是以前的，重跑不碰新的
-update feishu_outbox set status = 'log', last_error = '通知分级上线以前排着没发的，不补发', updated_at = now() where status = 'queued' and level is null;
 
 create table if not exists notice_digest (
   day       date not null,
@@ -227,7 +224,11 @@ declare d text; n text;
 begin
   d := pg_get_functiondef('public.outbox_take_lane(text, integer)'::regprocedure);
   if position('notice_big_ok' in d) = 0 then
-    n := replace(d, '  -- 发给个人的：按收件人现在的飞书编号重新定目标', E'  update feishu_outbox o set status = ''log'', last_error = ''全员大群只发置顶通知和宣传，这一条没有发'', updated_at = now()\n'
+    n := replace(d, '  -- 发给个人的：按收件人现在的飞书编号重新定目标', E'  -- 上线以前排的（没有级别）没带凭据：对得上审批过的宣传、排着的讲座的，补上凭据照发\n'
+      || E'  update feishu_outbox o set payload = o.payload || jsonb_build_object(''big'', ''promo'', ''promotion'', x.id) from promotion x\n'
+      || E'  where o.status = ''queued'' and o.level is null and not (o.payload ? ''big'') and notice_is_big(o.target) and x.status = ''approved'' and ''feishu'' = any(x.channels) and x.published #>> ''{feishu,outbox_id}'' = o.id::text;\n'
+      || E'  update feishu_outbox o set payload = o.payload || ''{"big":"lecture"}'' where o.status = ''queued'' and o.level is null and not (o.payload ? ''big'') and notice_is_big(o.target) and notice_lecture_ok(o.payload);\n'
+      || E'  update feishu_outbox o set status = ''log'', last_error = ''全员大群只发置顶通知和宣传，这一条没有发'', updated_at = now()\n'
       || E'  where o.status = ''queued'' and notice_is_big(o.target) and not (o.payload ? ''edit_of'') and not (o.payload ? ''recall_of'') and not notice_big_ok(o.payload);\n  -- 发给个人的：按收件人现在的飞书编号重新定目标');
     if n = d then raise exception 'outbox_take_lane 里没有找到要改的地方（大群）'; end if;
     d := replace(n, '(q.next_at is null or q.next_at <= now())', E'(q.next_at is null or q.next_at <= now())\n                       and (q.level is distinct from ''action'' or q.payload ? ''edit_of'' or extract(hour from app_now() at time zone ''Asia/Shanghai'') between 9 and 20)');

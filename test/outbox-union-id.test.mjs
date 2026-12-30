@@ -13,7 +13,7 @@ const A = (await q("insert into app_user(name,feishu_open_id) values('虚构甲'
 const B = (await q("insert into app_user(name,feishu_open_id) values('虚构乙','ou_otherappmemberb') returning id"))[0].id;    // 一直没有 union_id
 const C = (await q("insert into app_user(name,feishu_open_id,feishu_union_id) values('虚构丙','ou_otherappmemberc','on_unionmemberc01') returning id"))[0].id;
 
-await q("select set_config('fp.level','system:urgent',false)");   // 0781：没标级别的只留记录；这里测的是发送通道，直接写的通知都按马上发
+await q("select set_config('fp.level','system:urgent',false)");   // 0790：没标级别的只留记录；这里测的是发送通道，直接写的通知都按马上发
 // 入队都先取 union_id（各处原来如此）
 await q("select set_config('app.uid',$1,false)", [D]); await q("select notify_user($1, '虚构通知：甲')", [A]);
 await q("select set_config('app.uid',$1,false)", [D]); await q("select notify_user($1, '虚构通知：乙')", [B]);

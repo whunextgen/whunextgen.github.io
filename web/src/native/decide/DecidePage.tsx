@@ -4,7 +4,7 @@
 // 退组先谈一次 1v1、登记后才有「同意」；预算调整先由财务核对经费来源（「待核对」一栏），通过后才到中心负责人（0715）。
 // 中心负责人看全部；财务看预算调整；其他人看自己提交的。以前的决议和中心负责人特批的记录，人人可读
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
-import { rpc, useViews, type Me } from '../../api';
+import { rpc, useViews, type Me, type UnitApply } from '../../api';
 import { can, day, today } from '../../ui';
 import { go } from '../../bridge';
 import { MotionPage, catLabel, motionNo, motionStatus, type Motion } from '../../motion';
@@ -20,6 +20,7 @@ import { ActHost, PageSegs, Primary, type ListAct } from '../list';
 import { Blank, Btn, Facts, MenuButton, PageScope, PaneHead, SectionHead, SplitView, type Fact, type MenuAct, type PageInfo, type PaneItem, type PaneSection } from '../split';
 import { materialOf } from './material';
 import { fillJoin, joinFields, termFields } from '../people/joinPlan';
+import { FileLinks } from '../../unitFiles';
 import { ArrDecideFacts, arrMoveAct } from '../outcome/ArrPane';
 
 export interface Decision { id: string; seq: number; kind: string; kind_label: string; ref_id: string; ref_year: number | null; title: string; body: string; proposer_name: string | null; mine: boolean;
@@ -43,7 +44,7 @@ export const effectOf = (d: { kind?: string; title: string; needs_talk?: boolean
     case 'tier': return t('同意即按申请的档次定档，并通知课题负责人。');
     case 'fixed_change': return / 新增预算行：/.test(d.title) ? t('同意即新增这一行，由财务岗放到项目·科目上以后可以支出。') : t('同意即调整核定数；调增部分另行下达，调减部分超额下达的自动收回。');
     case 'card_settle': return t('同意即结清：各科目的预算、决算和结余固定，这张卡不能再支出。条件会再查一遍，没满足的不能结清。');
-    case 'arr_register': return t('同意即进入投稿池：占用作者这一轮的名额，之后可以分配担保人。超过名额或上一版分数不合规定的，不能通过。');
+    case 'arr_register': return t('同意即占用作者这一轮的名额，之后按这个会的步骤往下办。超过名额或不合会议规定的，不能通过。');
     case 'period_report': return t('同意即记为这一期的复盘结论。');
     case 'project_end': return /^(终止|结项)课题/.test(d.title) ? t('同意即停用课题和下属研究单元；预算行和经费卡由财务收尾。') : t('同意即停用研究单元；成员可以由中心负责人安排到其他研究单元。');
     case 'admission': return t('同意即录用：自动建立人员档案，状态是待入职，入职清单同时开始，并通知推荐人和经办人。');
@@ -66,6 +67,12 @@ export const decideActs = (d: { id: string; title: string; kind?: string; needs_
 const talkAct = (d: Decision): ListAct => ({ title: t('登记 1v1'), submitLabel: t('登记'), hint: t('退组前和本人谈一次。纪要只有你和本人看得到。'),
   fields: [{ name: 'on', label: t('日期'), type: 'date', value: today() }, { name: 'note', label: t('纪要'), type: 'area', required: false }],
   run: (v) => rpc('log_center_talk', { id: d.id, on: v.on, note: v.note || null }) });
+
+// 研究单元申请的附件（0787）
+function UnitDecideFiles({ id }: { id: string }) {
+  const files = useViews<{ u: UnitApply[] }>({ u: ['unit_apply', { id }] }).data?.u[0]?.files;
+  return files?.length ? <Facts className="mt-4" rows={[[t('附件'), <FileLinks files={files} />]]} /> : null;
+}
 
 export function NativeDecide({ me, arg }: { me: Me; arg: string }) {
   const director = me.role === 'director';
@@ -107,19 +114,17 @@ export function NativeDecide({ me, arg }: { me: Me; arg: string }) {
   const talk = !!cur && !cur.can_check && cur.needs_talk && !cur.talk_on;
   const buttons = pair && <div className="flex items-center gap-2">
     <Button type="button" variant="secondary" className="glass h-8 rounded-full px-4" onClick={() => setAct({ a: pair[1], next: true })}>{t('退回')}</Button>
-    {cur?.kind === 'arr_register' && <Button type="button" variant="secondary" className="glass h-8 rounded-full px-4" onClick={() => setAct({ a: arrMoveAct(cur.ref_id, cur.title), next: true })}>{t('建议换会')}</Button>}
+    {cur?.kind === 'arr_register' && <Button type="button" variant="secondary" className="glass h-8 rounded-full px-4" onClick={() => setAct({ a: arrMoveAct(cur.ref_id, cur.title), next: true })}>{t('换会')}</Button>}
     <Primary onClick={() => setAct({ a: pair[0], next: !talk })}>{talk ? pair[0].title : pair[0].submitLabel}</Primary></div>;
   const form = (a: ListAct) => setAct({ a });
   const specialActs = (): MenuAct[] => {
   if (!data) return [];
-  const opt = (layer: string) => data.st.filter((x) => x.layer === layer).sort((a, b) => a.code.localeCompare(b.code)).map((x): [string, string] => [x.id, `${x.code} ${x.name}`]);
+  const topics = data.st.filter((x) => x.layer === 'big').sort((a, b) => a.code.localeCompare(b.code)).map((x): [string, string] => [x.id, `${x.code} ${x.name}`]);
   const reason = { name: 'r', label: t('理由（记录全中心可见）'), type: 'area' as const };
   return [
     { label: t('特批课题档次'), onClick: () => form({ title: t('特批课题档次'), submitLabel: t('特批'), hint: t('直接定当年档次，占该档次的名额；年度预算已下达的，同时下达课题当年额度。'),
-      fields: [{ name: 'p', label: t('课题'), options: opt('big') }, { name: 't', label: t('档次'), options: [...data.tiers].sort((a, b) => b.year - a.year || Number(a.amount) - Number(b.amount)).map((x): [string, string] => [x.id, t('{year} 年度 {name}，{0} 元，{slots} 个名额', { year: x.year, name: x.name, 0: Number(x.amount).toLocaleString('zh-CN'), slots: x.slots })]) }, reason],
-      run: (v) => rpc('special_tier', { project: v.p, year: data.tiers.find((x) => x.id === v.t)?.year, tier: v.t, reason: v.r }) }) },
-    { label: t('特批双周表登记'), onClick: () => form({ title: t('特批双周表登记'), submitLabel: t('特批'), hint: t('准许该研究单元在本期登记日之外登记本期的双周表，并从本期起计登记。'),
-      fields: [{ name: 'p', label: t('研究单元'), options: opt('paper') }, reason], run: (v) => rpc('special_biweekly', { unit: v.p, reason: v.r }) }) }];
+      fields: [{ name: 'p', label: t('课题'), options: topics }, { name: 't', label: t('档次'), options: [...data.tiers].sort((a, b) => b.year - a.year || Number(a.amount) - Number(b.amount)).map((x): [string, string] => [x.id, t('{year} 年度 {name}，{0} 元，{slots} 个名额', { year: x.year, name: x.name, 0: Number(x.amount).toLocaleString('zh-CN'), slots: x.slots })]) }, reason],
+      run: (v) => rpc('special_tier', { project: v.p, year: data.tiers.find((x) => x.id === v.t)?.year, tier: v.t, reason: v.r }) }) }];
   };
   // 办完跳到下一件、从首页直接打开的：选中的一行滚到列表中间（只滚列表，不动整页）
   useEffect(() => {
@@ -189,7 +194,7 @@ export function NativeDecide({ me, arg }: { me: Me; arg: string }) {
     <div style={{ '--split-above': '4rem' } as CSSProperties}>
     <SplitView items={[]} sections={sections} value={atList ? null : cur?.id ?? sp?.id ?? mo?.id ?? ''} label={t('决定')}>
       {cur ? <>
-        <PaneHead title={cur.title} back={back} /><Facts rows={facts(cur)} />{cur.kind === 'arr_register' && <ArrDecideFacts id={cur.ref_id} />}
+        <PaneHead title={cur.title} back={back} /><Facts rows={facts(cur)} />{cur.kind === 'arr_register' && <ArrDecideFacts id={cur.ref_id} />}{cur.kind === 'unit' && <UnitDecideFiles id={cur.ref_id} />}
         <SectionHead>{t('材料')}</SectionHead><p className="rounded-xl bg-card px-4 py-3.5 text-body leading-relaxed break-words whitespace-pre-wrap ring-1 ring-[var(--zz-sep)]">{materialOf(cur)}</p>
       </> : sp ? <>
         <PaneHead title={spTitle(sp)} back={back} />

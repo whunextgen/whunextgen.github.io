@@ -61,7 +61,7 @@ export const FIN_ROUTES: FinRoute[] = [
   // 课题的预算
   { at: '^/topic/[^/]+/budget(?:/(\\d{4}))?$', files: ['native/topic/TopicPage.tsx', 'native/topic/panes.tsx', 'pages/Apply.tsx', 'pages/EquipPlan.tsx', 'pages/Labor.tsx', 'pages/Budget.tsx', 'pages/Review.tsx', 'finparam.ts'],
     first: v('finance_param', 'request', 'resource_request', 'unit_apply', 'coin_quarter', 'budget_coin_exchange', 'project_tag', 'topic_unit_exec', 'project_budget', 'project', 'budget_year', 'budget_line', 'line_exec', 'budget_category', 'budget_shift', 'project_member',
-      'topic_member_effective', 'people_pick', 'person_pick', 'unit_share', 'unit_status', 'project_cap', 'cap_request', 'topic_asset', 'project_allocation', 'research_unit', 'unit_progress', 'tier_pick', 'budget_tier', 'module_topic', 'budget_alloc', 'line_adjust'),
+      'topic_member_effective', 'people_pick', 'person_pick', 'unit_share', 'project_cap', 'cap_request', 'topic_asset', 'project_allocation', 'research_unit', 'unit_progress', 'tier_pick', 'budget_tier', 'module_topic', 'budget_alloc', 'line_adjust'),
     more: [...v('budget_plan', 'fixed_change', 'budget_change_open', 'resource', 'budget_source', 'budget_module', 'card', 'resource_pick', 'special_budget_open', 'budget_revision', 'budget_review', 'year_check'), ...by('year', 'line_item', 'labor_line', 'labor_entry')] },
 ];
 

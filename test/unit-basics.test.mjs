@@ -76,18 +76,15 @@ await call(P, 'select end_unit($1)', [unit2]);
 assert.deepEqual([(await row(unit2)).unit_status, (await row(unit2)).active], ['ended', false]); n++;
 await raises(/已经结束/, () => call(P, 'select end_unit($1)', [unit2]));
 await raises(/已结束/, () => basic(P, 'target_venue', 'ACL', unit2));
-assert.ok(!(await bw()).includes(unit2)); n++;                                                    // 双周表登记情况、首页待办
-assert.ok(!(await call(P, 'select project_id from api.unit_status')).some((r) => r.project_id === unit2)); n++;   // 停滞
-await raises(/尚未成立或已停用/, () => call(P, "select save_biweekly_report($1,$2,null,'问题','完成','判断',null,null,'下一步')", [unit2, today]));
+assert.ok(!(await bw()).includes(unit2)); n++;                                                    // 登记情况（0783 起双周表不再登记，视图只留给旧调用）
+assert.ok(!(await call(P, 'select project_id from api.unit_status')).some((r) => r.project_id === unit2)); n++;
 await raises(/已成立的研究单元/, () => call(P, "select save_snapshot($1,'https://example.com/d2')", [unit2]));
 assert.ok(!(await call(X, 'select id from api.recruit')).some((r) => r.id === unit2)); n++;
 // 已结束的：负责人、中心负责人还看得到，旁人看不到
 assert.equal((await pv(P, unit2)).unit_status, 'ended'); n++;
 assert.equal((await pv(D, unit2)).unit_status, 'ended'); n++;
 assert.equal(await pv(X, unit2), undefined); n++;
-// 停滞提醒（定时任务）只看进行中的
-const stalled = (await q("select count(*)::int c from project where layer = 'paper' and active and not proposed"))[0].c;
-assert.equal(stalled, 1); n++;
+assert.equal((await q("select count(*)::int c from project where layer = 'paper' and active and not proposed"))[0].c, 1); n++;   // 进行中的只剩一个
 
 // ---------- 六、重新开始：只由中心负责人 ----------
 await raises(/中心负责人/, () => call(P, 'select reopen_unit($1)', [unit2]));

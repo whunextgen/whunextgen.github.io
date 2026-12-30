@@ -46,7 +46,7 @@ await fails(B, 'select recheck_paper_post($1)', [s1], /不是你登记的/); n++
 await call(A, 'select recheck_paper_post($1)', [s1]);
 assert.equal((await row(A, s1)).status, 'checking'); n++;
 
-// 有论文页：开放支持，替登记人提一份组内宣传申请；审批通过才发大群（0782）
+// 有论文页：开放支持，替登记人提一份组内宣传申请；审批通过才发大群（0791）
 assert.equal((await call(null, 'select paper_post_page($1,$2,$3,$4,$5) as s', [r.id, true, '虚构论文：一个测试题目', 'We study a fictional problem. Then more text.', '虚构甲, 虚构乙']))[0].s, 'open'); n++;
 assert.equal((await out('group')).length, 0); n++;   // 没审批，不发
 let pr = (await q('select * from promotion where paper_post_id = $1', [r.id]));

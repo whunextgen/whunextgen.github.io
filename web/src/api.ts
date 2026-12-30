@@ -203,6 +203,11 @@ export const getResult = <T,>(path: string): Promise<T> => send(path, { cache: '
 export const uploadFile = (path: string, file: Blob): Promise<{ kind: string; convert_later: boolean }> =>
   send(path, { method: 'POST', headers: { 'content-type': file.type || 'application/octet-stream' }, body: file }).finally(() => invalidate(null)).then((b) => b.result);
 
+// 组内宣传的附件（0786）：先传，返回编号；申请提交后用 set_promotion_files 挂上。写作材料 draft 不对外，宣传材料 send 跟在通知后面发群
+export type PromoKind = 'draft' | 'send';
+export const uploadPromotionFile = (kind: PromoKind, file: File): Promise<string> =>
+  send(`/api/promotion-file?${new URLSearchParams({ kind, name: file.name })}`, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: file }).then((b) => (b.result as { id: string }).id);
+
 // 表单上传（文件连同几个字段，如从 Aldine 提交阶段稿）
 export const postForm = (path: string, form: FormData): Promise<unknown> => send(path, { method: 'POST', body: form }).finally(() => invalidate(null)).then((b) => b.result);
 // 阶段稿不是飞书文档的（例如 Overleaf），交阶段稿时先上传本期的 PDF（0296），拿到编号随阶段稿一起交。
@@ -212,6 +217,11 @@ export const feishuExportable =(link: string) => ['docx', 'docs', 'doc', 'wiki']
 export const uploadSnapshotPdf = (project: string, file: File): Promise<string> =>
   send(`/api/snapshot-upload?${new URLSearchParams({ project, name: file.name })}`, { method: 'POST', headers: { 'content-type': 'application/pdf' }, body: file })
     .finally(() => invalidate(null)).then((b) => (b.result as { id: string }).id);
+
+// 研究单元申请的附件（0787）：先传，拿到编号随申请一起交
+export interface UnitFile { id: string; name: string; kind: string; size: number }
+export const uploadUnitFile = (file: File): Promise<UnitFile> =>
+  send(`/api/unit-file?${new URLSearchParams({ name: file.name })}`, { method: 'POST', headers: { 'content-type': file.type || 'application/octet-stream' }, body: file }).then((b) => b.result as UnitFile);
 
 // 接口目录：全部视图和操作的名称、列和参数，只有结构，不含数据
 export interface ApiMeta { tools: { name: string; description: string; params: { name: string; required: boolean }[] }[]; views: { view: string; columns: string[] }[]; actions: { action: string; params: string[] }[] }
@@ -296,14 +306,12 @@ export interface UnitApply { id: string; code: string; name: string; parent_id: 
   apply_note: string | null; meeting_on: string | null; minutes_on: string | null; applied_at: string; return_note: string | null; checked_by_name: string | null; checked_at: string | null;
   proposed: boolean; veto_until: string | null; member_names: string | null; member_ids: string | null; mine: boolean;
   parent_ok_at: string | null; parent_ok_by_name: string | null; parent_owner_name: string | null; can_ok: boolean;
-  thesis: boolean; name_problems: string[]; returns: { at: string | null; by: string | null; note: string | null }[] }   // returns：以前各次退回，现在这一次在 return_note（0778）
-// 双周表：每个研究单元每两周一份。missed 为从上一期往前连续未登记的期数，大于 0 即超过两周未登记
+  thesis: boolean; name_problems: string[]; returns: { at: string | null; by: string | null; note: string | null }[]; files: UnitFile[] }   // returns：以前各次退回，现在这一次在 return_note（0778）；files：附件（0787）
+// 历次双周表（只读；双周表已取消，0783）
 export type BwStage = 'idea' | 'abstract' | 'first_figure' | 'results_table' | 'full_draft' | 'submitted';
 export interface BiweeklyReport { id: string; project_id: string; unit_code: string; unit_name: string; topic_id: string | null; topic_code: string | null; topic_name: string | null; leader_name: string | null;
   period_start: string; period_end: string; stage: BwStage; question: string; done: string; changed_judgment: string; issues: string | null; division: string; next_plan: string;
   submitted_by_name: string | null; submitted_at: string; updated_by_name: string | null; updated_at: string }
-export interface BiweeklyStatus { project_id: string; unit_code: string; unit_name: string; topic_id: string | null; topic_code: string | null; topic_name: string | null; leader_id: string | null; leader_name: string | null;
-  period_start: string; period_end: string; filled: boolean; prev_filled: boolean; prev_open: boolean; last_period: string | null; last_stage: BwStage | null; missed: number; can_fill: boolean; open: boolean; register_day: string }
 export interface FundProject { id: string; name: string; source: 'school' | 'national' | 'provincial' | 'enterprise' | 'other' | null; fund_kind: 'vertical' | 'fiscal' | 'horizontal' | null;
   owner_id: string | null; owner_name: string | null; quota: string | null; period_start: string | null; period_end: string | null; template_id: string; template_name: string;
   end_rule: 'recall' | 'carry'; note: string | null; status: 'active' | 'closed'; granted: string; recalled: string; cards: number;
@@ -359,7 +367,8 @@ export interface Sheet { id: string; month: string; pay_type_id: string; card_id
 export interface YearActual { card_id: string; year: number; actual: string }
 export interface SettleCheck { card_id: string; open_requests: number; open_changes: number; open_staff: number }
 /** 在用的卡缺哪些结清条件、有没有等中心负责人确认的结清（0756）；持经费卡管理或结清权限的人读得到 */
-export interface CardSettleState { card_id: string; missing: string[]; decision_id: string | null; submitted_at: string | null; submitted_by_name: string | null; returned_note: string | null }
+export interface CardSettleState { card_id: string; missing: string[]; decision_id: string | null; submitted_at: string | null; submitted_by_name: string | null; returned_note: string | null;
+  nowhere: string | null; auto: 'sent' | 'before' | 'auto' | null; by_system: boolean }
 export interface SettleLine { id: string; card_id: string; settled_on: string; subject_id: string; budget: string; actual: string; balance: string }
 export interface User { id: string; name: string; role: Role; active: boolean; kind?: Kind | null; device_state?: DeviceState }
 export interface Template { id: string; code: string; name: string; locked: boolean; cards: number }
@@ -447,9 +456,9 @@ export interface Project { id: string; code: string; name: string; kind: 'projec
   target_due: string | null;
   hosts_units: boolean }   // 公共课题可以挂研究单元（0776）；普通课题不看这一列
 export type UnitStatus = 'applying' | 'active' | 'ended';
-// 研究目录（0301 api.research_unit）：一行一个研究单元，不带预算数字。本期双周表、连续未登记只算进行中的；最近里程碑目前是最近一轮投稿
+// 研究目录（0301 api.research_unit）：一行一个研究单元，不带预算数字。视图里的双周表、停滞三列已停用，恒为固定值，这里不列；最近里程碑目前是最近一轮投稿
 export interface ResearchUnit { id: string; code: string; name: string; topic_id: string | null; topic_code: string | null; topic_name: string | null; owner_id: string | null; owner_name: string | null;
-  unit_status: UnitStatus; recruiting: boolean; aldine_main: string | null; period_start: string; snapshot_id: string | null; snapshot_in: boolean; biweekly_in: boolean; biweekly_missed: number | null; stall?: 'active' | 'stalled' | 'terminate';
+  unit_status: UnitStatus; recruiting: boolean; aldine_main: string | null; period_start: string; snapshot_id: string | null; snapshot_in: boolean;
   milestone_venue: string | null; milestone_cycle: string | null; milestone_status: string | null; milestone_relation: string | null; mine: boolean;
   milestone_kind: MilestoneKind | null; milestone_on: string | null }
 // 里程碑与成果（0303）：研究单元迭代时间线上的点；成果由录用、发表生成，一篇一条
@@ -494,8 +503,6 @@ export interface RuleParam { key: string; grp: string; label: string; kind: 'num
 export interface Release { id: string; version: string; codename: string | null; commit_sha: string | null; prs: number[]; summary: string | null; deployed_at: string;
   deployed_by_name: string | null; note_status: 'pending' | 'sent' | 'skipped'; note_target: 'assist' | 'group'; note_body: string | null; note_skip_reason: string | null;
   note_at: string | null; pr_list: { number: number; title: string; url: string | null }[]; can_manage: boolean }
-export interface FeedbackIssueFailed { id: string; seq: number; body: string; page: string | null; page_title: string | null; user_name: string; owner_name: string | null;
-  tries: number; last_error: string | null; gave_up_at: string; can_retry: boolean }
 export interface TaskStep { id: string; task_id: string; sort: number; text: string; done: boolean; done_by_name: string | null; done_at: string | null; note: string | null }
 export interface ProjectCap { year: number; project_id: string; amount: string; used: string }
 export interface CapRequest { id: string; year: number; project_id: string; project_name: string; amount: string; reason: string; status: 'pending' | 'approved' | 'rejected';

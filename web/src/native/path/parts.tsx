@@ -12,7 +12,7 @@ export const span = (r: Routine) => t('{0} 至 {1}', { 0: md(r.period_start), 1:
 export const newest = (rows: Routine[]) => [...rows].sort((a, b) => b.period_start.localeCompare(a.period_start));
 export const itemsOf = (r: Routine): [string, boolean | null][] => {
   const out: [string, boolean | null][] = [[t('参加研讨会'), r.seminar_ok], [t('参加讲座'), r.lecture_ok], [t('提出质疑或提问'), r.question_ok]];
-  if (r.unit_ok != null) out.push([t('研究单元有推进'), r.unit_ok]);
+  if (r.unit_ok != null) out.push([t('稿件修订和研讨会汇报'), r.unit_ok]);
   return out;
 };
 export const lacks = (r: Routine) => itemsOf(r).filter(([, v]) => v === false).map(([n]) => n);

@@ -1,5 +1,5 @@
-// 联动修补 r 线第三轮（0550–0551）：课题评定与填明细的待办、撤回评定只回退课题、研究单元成立后待建 key、停滞待办、
-// 双周表飞书任务没建成的待办、试做各方待办、散会后待结束讨论、场次取消改挂下一场、办结后挂回记事件、双选提醒带对象、
+// 联动修补 r 线第三轮（0550–0551）：课题评定与填明细的待办、撤回评定只回退课题、研究单元成立后待建 key、
+// 试做各方待办、散会后待结束讨论、场次取消改挂下一场、办结后挂回记事件、双选提醒带对象、
 // 关上在招募关闭意向、成果等级挂到论文、录用后待交录用稿、ARR 担保挂投稿、主线按成果自动认定、离开时考核撤回。只用虚构数据
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -10,12 +10,10 @@ for (const f of readdirSync('supabase/migrations').sort()) {
   const rest = async () => (await db.query("select pg_get_viewdef('todo_src_r_unit'::regclass, true) as def")).rows[0].def.split('UNION ALL').slice(1);
   const before = f.endsWith('_funded_key_todos.sql') ? await rest() : null;
   await db.exec(readFileSync('supabase/migrations/' + f, 'utf8'));
-  if (before) assert.deepEqual(await rest(), before, 'Keep existing stall and biweekly policies intact');
+  if (before) assert.deepEqual(await rest(), before, 'Keep the other policies in this view intact');
 }
 const q = async (sql, p = []) => (await db.query(sql, p)).rows;
 const one = async (sql, p = []) => (await q(sql, p))[0];
-// 停滞按原口径（只看双周表）核对待办；0621 的三项推进见 test/unit-progress.test.mjs，这里把起算日挪到很晚
-await q("update path_param set value = to_jsonb('2099-01-04'::date) where key = 'progress_dual_from'");
 let n = 0, seq = 0;
 const TODAY = '2027-01-04';   // 登记日
 await q("select set_config('app.today',$1,false)", [TODAY]);
@@ -78,7 +76,7 @@ await call(D, 'select unsettle_tiers(2027)');
 eq((await one('select proposed from project where id=$1', [NT])).proposed, true, '课题回到待评定');
 eq((await one('select proposed, active from project where id=$1', [NU])), { proposed: false, active: true }, '下属研究单元不跟着改');
 
-// ---------- 二、研究单元：待建 key、停滞、飞书任务没建成 ----------
+// ---------- 二、研究单元：待建 key；停滞、双周表飞书任务的待办已取消（0783） ----------
 const U1 = await mkUnit('DEMO-R-1');
 t = (await todos(RES, 'unit_key_setup')).filter((r) => r.obj_id === U1);
 eq(t.length, 0, 'No provisioning reminder before funding');
@@ -102,19 +100,11 @@ eq((await todos(P, 'unit_key_setup')).length, 0, '负责人没有');
 await q("insert into secret(owner_kind,owner_id,cipher,hint) values('unit',$1,'x','abcd')", [U1]);
 eq((await todos(RES, 'unit_key_setup')).filter((r) => r.obj_id === U1).length, 0, '建了 key 就消失');
 
-t = (await todos(P, 'unit_stalled')).filter((r) => r.obj_id === U1);
-ok(t.length === 1 && /有一期没有达到「有推进」，本期停滞/.test(t[0].title) && t[0].link === `#/unit/${U1}/biweekly`, '停滞的负责人有待办');
-const U2 = await mkUnit('DEMO-R-2');
-await q("insert into biweekly_report(project_id,period_start,question,done,changed_judgment,next_plan,submitted_by) values($1,'2026-12-21','虚构','虚构','虚构','虚构',$2)", [U2, P]);
-eq((await todos(P, 'unit_stalled')).filter((r) => r.obj_id === U2).length, 0, '按期登记的不列');
-
 await q("insert into biweekly_task(project_id,period_start,user_id,state,attempts) values($1,$2,$3,'failed',0)", [U1, TODAY, P]);
-t = (await todos(P, 'biweekly_task_failed')).filter((r) => r.obj_id === U1);
-ok(t.length === 1 && /飞书任务没建成.*请直接在正则登记/.test(t[0].title), '建任务连续没成的负责人有待办');
-await q("insert into biweekly_report(project_id,period_start,question,done,changed_judgment,next_plan,submitted_by) values($1,$2,'虚构','虚构','虚构','虚构',$3)", [U1, TODAY, P]);
-eq((await todos(P, 'biweekly_task_failed')).length, 0, '登记后消失');
+eq((await todos(P, 'unit_stalled')).length + (await todos(P, 'biweekly_task_failed')).length, 0, '没登双周表、飞书任务没建成的，都没有待办');
 
 // ---------- 三、试做 ----------
+const U2 = await mkUnit('DEMO-R-2');
 const mk = async (start, end, due) => (await one(
   "insert into trial(project_id,user_id,person_id,mentor_id,start_on,end_on,task_title,task_detail,task_due) values($1,$2,$3,$4,$5,$6,'虚构小任务','虚构交付',$7) returning id",
   [U2, IN, await pid(IN), MT, start, end, due])).id;
@@ -202,7 +192,7 @@ eq((await one('select status from assessment where id=$1', [asx])).status, 'with
 ok(await said(MT, /虚构实习 已离开中心，Assistant 晋升随之撤回，你不用再考核/), '考核人收到');
 
 // ---------- 九、每类新待办都有标签，上每日卡片 ----------
-for (const k of ['director_decide', 'tier_detail', 'unit_key_setup', 'unit_stalled', 'biweekly_task_failed', 'director_talk', 'fixed_check', 'pitch_close', 'accept_final'])
+for (const k of ['director_decide', 'tier_detail', 'unit_key_setup', 'director_talk', 'fixed_check', 'pitch_close', 'accept_final'])
   ok((await one('select daily from todo_kind where kind=$1', [k]))?.daily, `${k} 有每日卡片写法`);
 
 console.log(`link3-r: ${n} assertions passed`);

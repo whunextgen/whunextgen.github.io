@@ -95,7 +95,7 @@ ok((await routine(I, P[2])).question_ok, '会后补记的质疑算在提出人�
 // ---------- 四、申请晋升：看最近三期，交成果链接，只有中心负责人能认定 ----------
 eq((await one('select promote_missing($1) m', [pI])).m, [], '三期都做到');
 eq((await one("select promote_missing($1) m", [await pid(RA)])).m.length, 3, 'Assistant 每一期缺什么都列出');
-ok((await one("select promote_missing($1) m", [await pid(RA)])).m.every((m) => /提问/.test(m) && /研究单元推进/.test(m)), 'Assistant 另看负责的研究单元');
+ok((await one("select promote_missing($1) m", [await pid(RA)])).m.every((m) => /提问/.test(m) && /稿件修订和研讨会汇报/.test(m)), 'Assistant 另看负责的研究单元');
 await raises(/还不能申请.*2027-02-01 一期/, () => call(RA, "select apply_assessment('researcher','https://example.org/paper')"));
 ok((await one('select promote_missing($1) m', [await pid(RS)])).m.every((m) => !/论文/.test(m)), '论文不足三篇不作硬性拦截');
 await raises(/请附上综述的链接/, () => call(I, "select apply_assessment('ra')"));
@@ -170,7 +170,7 @@ eq(await q('select id, rank from person order by id'), ranks, '几期没做到�
 eq((await call(D, "select 1 from api.path_alert where kind='person'")).length, 0, '不再列出个人的须过问情形');
 eq((await q("select 1 from my_todo_all where kind like 'join_no_unit%'")).length, 0, '不再要求进入研究单元');
 
-// ---------- 六、停用的职责、双周表截止 ----------
+// ---------- 六、停用的职责、双周表的主线任务 ----------
 eq((await q("select code from director_task where active and code in ('duty_vote','duty_sec_hold','duty_sec_minutes','duty_sec_progress','duty_sec_motion_move','duty_open','duty_ra_check')")).length, 0, '有关的职责停用');
 eq((await one("select ends_on::text d from director_task where code='thesis_biweekly'")).d, '2027-01-04', '毕业论文单元双周表的截止日');
 ok(!/训练课程/.test((await one("select detail || coalesce(auto_src,'') t from director_task where code='duty_present'")).t), '报告职责不再写训练课程');

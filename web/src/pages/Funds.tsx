@@ -296,7 +296,7 @@ export function fundActs(data: { projects: FundProject[]; cards: Card[]; templat
         { name: 'granted', label: t('下达数（元，选填；按下达通知填写）'), type: 'number', required: false },
         { name: 'start_date', label: t('下达日'), type: 'date', value: cs.length === 0 && p.period_start && from.startsWith(String(year)) ? from : `${year}-01-01` },
         { name: 'cutoff_date', label: t('单据截止日（经费卡有效期至此，可跨年度）'), type: 'date', value: prev ? `${year}${day(prev.cutoff_date).slice(4)}` : p.period_end && to.startsWith(String(year)) ? to : `${year}-12-31` },
-        { name: 'settle_date', label: t('结清日（选填，结清前须填写）'), type: 'date', required: false, value: prev?.settle_date ? `${year}${day(prev.settle_date).slice(4)}` : '' },
+        { name: 'settle_date', label: t('结清日（选填，到期自动提交结清）'), type: 'date', required: false, value: prev?.settle_date ? `${year}${day(prev.settle_date).slice(4)}` : '' },
       ],
       run: async ({ granted, ...v }) => { const id = await rpc('open_card', { project_id: p.id, ...v }); if (granted) await rpc('set_card_granted', { card_id: id, granted }).catch((e) => { throw new Error(t('卡已经开好，但下达数没存上：{0}。关掉这张表，在卡上再填。', { 0: (e as Error).message })); }); },
     };

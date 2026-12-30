@@ -3,29 +3,14 @@ import { rpc } from './api';
 import { day } from './ui';
 import { t } from './i18n';
 
-// 研究单元本期「有推进」的三项（0621）：双周表、Aldine 提交、专题会讨论；progress_dual_from 那一期起三项都满足才算，
-// 已结束的一期不满足即停滞（stall_periods）。首页研究单元卡片和研究单元主页「本期」共用
-export interface UnitProgress { project_id: string; period_start: string; dual_from: string; dual: boolean; bound: boolean;
-  biweekly: boolean; commits: number; authors: string[]; seminars: number; discussed: boolean; ok: boolean;
-  prev_ok: boolean; stall: 'active' | 'stalled' | 'terminate'; at_risk: boolean; unclaimed: string[] }
+// 研究单元本期的情况（0621、0783）：Aldine 提交次数、最近一次提交、最近一次研讨会汇报。只写事实，不评判。
+// 首页、研究目录、课题页和研究单元页共用
+export interface UnitProgress { project_id: string; period_start: string; bound: boolean; commits: number; authors: string[]; unclaimed: string[];
+  last_commit_at: string | null; last_talk_on: string | null }
 
-const who = (xs: string[]) => xs.length <= 3 ? xs.join(t('、')) : t('{0} 等 {1} 人', { 0: xs.slice(0, 3).join(t('、')), 1: xs.length });
-
-export function ProgressParts({ p, compact = false }: { p: UnitProgress; compact?: boolean }) {
-  const sem = p.seminars === 0 ? t('专题会讨论 本期没有研讨会（不计）') : p.discussed ? t('专题会讨论 ✓') : t('专题会讨论 未讨论');
-  return <div className={`up-box${compact ? ' compact' : ''}`}>
-    {!p.bound && <p className="up-unbound">{t('未绑定 Aldine，本期无法算有推进')}</p>}
-    <ul className="up-parts" aria-label={t('本期有推进的三项')}>
-      <li className={p.biweekly ? 'ok' : ''}>{p.biweekly ? t('双周表 已交') : t('双周表 未交')}</li>
-      <li className={p.commits > 0 ? 'ok' : ''}>{p.commits > 0 ? t('Aldine 提交 {0} 次（{1}）', { 0: p.commits, 1: who(p.authors) }) : p.bound ? t('Aldine 提交 0 次') : t('Aldine 提交 —')}</li>
-      <li className={p.seminars === 0 ? 'na' : p.discussed ? 'ok' : ''}>{sem}</li>
-    </ul>
-    <p className={`up-verdict${p.ok ? ' ok' : p.at_risk ? ' risk' : ''}`}>
-      {!p.dual ? t('本期仍按原口径；{0} 那一期起三项都满足才算有推进', { 0: day(p.dual_from).slice(5) })
-        : p.ok ? t('本期算有推进') : p.at_risk ? t('本期不满足即停滞') : t('本期还不算有推进')}
-    </p>
-  </div>;
-}
+export const unitCommits = (p: UnitProgress) => p.bound ? t('本期 Aldine 提交 {n} 次', { n: p.commits }) : t('未绑定 Aldine');
+export const unitLast = (p: UnitProgress) => [p.last_commit_at && t('最近提交 {0}', { 0: day(p.last_commit_at).slice(5) }), p.last_talk_on && t('最近汇报 {0}', { 0: day(p.last_talk_on).slice(5) })].filter(Boolean).join(' · ');
+export const unitFacts = (p: UnitProgress) => [unitCommits(p), unitLast(p)].filter(Boolean).join(' · ');
 
 // 对不上人的 Aldine 署名：名单里的人点「这是我」认领，记进本人用过的名字，并补上这个单元里这个署名的提交
 export function ClaimNames({ unit, names, onDone }: { unit: string; names: string[]; onDone: () => void }) {

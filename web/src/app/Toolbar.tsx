@@ -1,4 +1,4 @@
-// 工具栏（改版 12-16）：左边是标题加一行状态，右边依次是分组按钮、搜索、主操作、头像。不再有面包屑。
+// 工具栏（改版 12-16）：左边是标题加一行状态，右边依次是分组按钮、搜索、主操作、反馈、头像。不再有面包屑。
 // 分组按钮和主操作由页面经 useToolbar 放进来（每个屏幕只有一个主操作，放在末端）；页面没给的不显示。
 // 窄屏（手机）：上面一排玻璃圆钮，下面是大标题和状态，随内容滚动。
 // 头像菜单：本人的页、外观（浅色 / 深色 / 跟随系统）、文字大小四档、键盘快捷键、使用指南、语言、退出。
@@ -29,7 +29,7 @@ declare const __APP_VERSION__: string;
 
 // ---------- 页面放进工具栏的东西 ----------
 // title：页面自己的标题（单元名、稿件名），不给的用导航里的页名；back：手机左上角的返回，到上一层
-export interface Tools { status?: ReactNode; group?: ReactNode; primary?: ReactNode; title?: string; back?: { label: string; href: string } }
+export interface Tools { status?: ReactNode; group?: ReactNode; primary?: ReactNode; title?: string; beside?: ReactNode; back?: { label: string; href: string } }   // beside：紧跟在标题后面的小按钮，如「修改名称」
 // 搜索开没开也放在这里：工具栏的搜索框、手机标签栏末端的搜索钮、⌘K 开的是同一个
 const ToolsCtx = createContext<{ tools: Tools; setTools: (t: Tools) => void; search: boolean; setSearch: (o: boolean) => void } | null>(null);
 export function ToolsProvider({ children }: { children: ReactNode }) {
@@ -75,6 +75,9 @@ export function Toolbar({ me, title: pageTitle, menu, mobile }: { me: Me; title:
             <Search className="size-3.5" /><span className={cn('flex-1 text-left', hide)}>{t('搜索')}</span><kbd className={cn('text-small text-muted-foreground', hide)}>⌘K</kbd>
         </button>}
       {tools.primary}
+      {/* 反馈：每一页都在，弹出表单并记下当前页面；表单里有到「反馈」页的链接 */}
+      <button type="button" onClick={() => openFeedback()} className={cn(glassBtn, 'flex shrink-0 items-center justify-center', mobile ? 'size-11' : 'size-8')} title={t('反馈')} aria-label={t('反馈')}>
+        <MessageSquare aria-hidden className={mobile ? 'size-5' : 'size-4'} /></button>
       <UserMenu me={me} menu={menu} onKeys={() => setKeys(true)} mobile={mobile} />
     </div>
   );
@@ -87,7 +90,7 @@ export function Toolbar({ me, title: pageTitle, menu, mobile }: { me: Me; title:
               <ChevronLeft aria-hidden className="size-5 shrink-0" /><span className="truncate">{back.label}</span></button>}
             {right}</header>
           <div className="px-4 pb-2">
-            <h1 className="text-large font-bold tracking-tight">{title}</h1>
+            <div className="flex items-start justify-between gap-2"><h1 className="min-w-0 text-large font-bold tracking-tight">{title}</h1>{tools.beside}</div>
             <p className="text-sub text-muted-foreground">{status}</p>
           </div>
         </>
@@ -96,9 +99,12 @@ export function Toolbar({ me, title: pageTitle, menu, mobile }: { me: Me; title:
           <SidebarTrigger className="size-8 text-muted-foreground" aria-label={t('收起或展开侧栏')} />
           {back && <button type="button" data-back="" data-auto-back={own ? undefined : ''} onClick={goUp} className="-ml-1 flex h-8 max-w-48 shrink-0 items-center gap-0.5 rounded-full pr-2.5 pl-1 text-sub text-muted-foreground hover:bg-[var(--zz-fill)] hover:text-foreground" aria-label={t('返回{0}', { 0: back.label })} title="⌘[">
             <ChevronLeft aria-hidden className="size-4 shrink-0" /><span className="truncate">{back.label}</span></button>}
-          <div className="flex min-w-0 flex-1 flex-col justify-center leading-tight">
-            <b className="truncate text-title font-bold">{title}</b>
-            <span className="truncate text-small text-muted-foreground">{status}</span>
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <div className="flex min-w-0 flex-col justify-center leading-tight">
+              <b className="truncate text-title font-bold">{title}</b>
+              <span className="truncate text-small text-muted-foreground">{status}</span>
+            </div>
+            {tools.beside}
           </div>
           {right}
         </header>
@@ -192,7 +198,7 @@ function KeysDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: b
 }
 
 // ---------- 头像菜单 ----------
-const MENU_ICON: Record<string, typeof CircleUser> = { '/mine': Award, '/path': Route, '/account': CircleUser, '/salary': Wallet, '/agent': Bot, '/feedback': MessageSquare, '/guide': BookOpen };
+const MENU_ICON: Record<string, typeof CircleUser> = { '/mine': Award, '/path': Route, '/account': CircleUser, '/salary': Wallet, '/agent': Bot, '/guide': BookOpen };
 const THEMES: [Theme, string][] = [['light', t('浅色')], ['dark', t('深色')], ['system', t('跟随系统')]];
 const SIZE_NAME: Record<TextSize, string> = { 1: t('小'), 2: t('标准'), 3: t('大'), 4: t('特大') };
 
@@ -217,10 +223,7 @@ function UserMenu({ me, menu, onKeys, mobile }: { me: Me; menu: Page[]; onKeys: 
           <DropdownMenuLabel className="font-normal"><b className="block text-body">{me.name}</b><span className="text-small text-muted-foreground">{role}</span></DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
-            {/* 「反馈」不跳页：弹出反馈表单，记下当前所在的页面（原来右下角「遇到问题？」的功能）；表单里有到「反馈」页的链接 */}
-            {menu.map(([href, label]) => { const I = MENU_ICON[href] ?? ChevronRight; return href === '/feedback'
-              ? <DropdownMenuItem key={href} onSelect={() => openFeedback()}><I />{label}</DropdownMenuItem>
-              : <DropdownMenuItem key={href} asChild><a href={href}><I />{label}</a></DropdownMenuItem>; })}
+            {menu.map(([href, label]) => { const I = MENU_ICON[href] ?? ChevronRight; return <DropdownMenuItem key={href} asChild><a href={href}><I />{label}</a></DropdownMenuItem>; })}
             <DropdownMenuItem onSelect={() => setScholar(true)} title={me.scholar_url ?? t('填写本人的谷歌学术主页')}><GraduationCap />{t('学术主页')}</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => go('/people/me')} title={t('本人的资料、研究单元、考核和经历')}><UserRound />{t('我的档案')}</DropdownMenuItem>
           </DropdownMenuGroup>

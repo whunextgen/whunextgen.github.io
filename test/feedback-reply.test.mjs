@@ -45,11 +45,15 @@ for (const sql of ['select * from feedback_reply_todo()', "select feedback_reply
   await raises(/当前角色/, () => call(O, sql));
 await raises(/permission denied/, () => call(O, 'select feedback_answer_dm(gen_random_uuid(), 1, null, null, null, null)'));
 
-// ---------- 排队：议题还没建好的不取 ----------
+// ---------- 没有议题的当场办完（0786），不排队 ----------
+const R0 = (await call(O, 'select submit_feedback_reply($1, $2, false) id', [F3.id, '没有议题也能回']))[0].id;
+assert.equal((await q('select status from feedback_reply where id = $1', [R0]))[0].status, 'sent'); n++;
+assert.match((await dms()).at(-1).payload.text, /有新回复：没有议题也能回$/); n++;
+await q('delete from feishu_outbox');
+await q("update feedback set issue_number = 503, issue_url = 'https://github.com/example/repo/issues/503' where id = $1", [F3.id]);
 const R3 = (await call(O, 'select submit_feedback_reply($1, $2, false) id', [F3.id, '等议题建好再发']))[0].id;
 let todo = await call(null, 'select id, issue_number, author_role, close from feedback_reply_todo()');
-assert.deepEqual(todo.map((r) => r.id).sort(), [R1, R2].sort()); n++;
-assert.ok(!todo.some((r) => r.id === R3)); n++;
+assert.deepEqual(todo.map((r) => r.id).sort(), [R1, R2, R3].sort()); n++;
 
 // ---------- 仅回复：发出后私信提交人一次；GitHub 再推来同一条评论不重复 ----------
 await call(null, "select feedback_reply_posted($1, 9001, 'https://github.com/example/repo/issues/501#issuecomment-9001')", [R1]);
@@ -95,7 +99,6 @@ assert.equal(d.at(-1).payload.url, 'https://github.com/example/repo/issues/501')
 await clearDm();
 
 // ---------- 重试与失败：失败的隔一会儿再试，满 8 次记为未发出并私信回复人 ----------
-await q("update feedback set issue_number = 503, issue_url = 'https://github.com/example/repo/issues/503' where id = $1", [F3.id]);
 todo = await call(null, 'select id from feedback_reply_todo()');
 assert.ok(todo.some((r) => r.id === R3)); n++;
 await call(null, "select feedback_reply_save($1, null, 'GitHub 返回 500')", [R3]);
@@ -112,7 +115,7 @@ const fail = (await q("select payload from feishu_outbox where user_id = $1 orde
 assert.match(fail.text, /^反馈回复未发出：第 \d+ 号反馈的回复试了 8 次，没能发到 GitHub。原因：GitHub 返回 403/); assert.equal(fail.url, '#/feedback'); n++;
 assert.equal((await dms()).filter((x) => x.payload.seq === F3.seq).length, 0); n++;                                          // 没发出去的不通知提交人
 assert.ok(!(await call(null, 'select id from feedback_reply_todo()')).some((r) => r.id === R3)); n++;
-assert.equal((await call(O, 'select replies from api.feedback where id = $1', [F3.id]))[0].replies[0].last_error, 'GitHub 返回 403：Resource not accessible'); n++;
+assert.equal((await call(O, 'select replies from api.feedback where id = $1', [F3.id]))[0].replies[1].last_error, 'GitHub 返回 403：Resource not accessible'); n++;
 // 评论发出了、关闭一直失败的：记为未发出，提交人照样收到有新回复
 const R4 = (await call(D, 'select submit_feedback_reply($1, $2, true) id', [F3.id, '这条按不予处理']))[0].id;
 await call(null, "select feedback_reply_posted($1, 9020, 'https://github.com/example/repo/issues/503#issuecomment-9020')", [R4]);

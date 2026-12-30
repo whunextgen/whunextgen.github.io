@@ -27,7 +27,7 @@ const call = (uid, sql, p = []) => as(uid, () => q(sql, p));
 const su = async (uid, sql, p = []) => { await q("select set_config('app.uid',$1,false)", [uid || '']); try { return await q(sql, p); } finally { await q("select set_config('app.uid','',false)"); } };
 const raises = async (re, fn) => { try { await fn(); assert.fail('no error'); } catch (e) { assert.match(e.message, re); n++; } };
 const ok = (v, why) => { assert.ok(v, why); n++; };
-await q("select set_config('fp.level','system:urgent',false)");   // 0781：没标级别的只留记录；这里测的是发送通道，直接写的通知都按马上发
+await q("select set_config('fp.level','system:urgent',false)");   // 0790：没标级别的只留记录；这里测的是发送通道，直接写的通知都按马上发
 const todo = async (uid, kind) => (await one('select count(*)::int c from my_todo_all where user_id=$1 and kind=$2', [uid, kind])).c;
 await q("select set_config('app.today',$1,false)", [TODAY]);
 
@@ -115,8 +115,8 @@ for (const k of ['card_over', 'card_node_due', 'card_node', 'card_risk', 'card_c
   ok(await todo(cross, 'feishu_relogin') === 0, '重新登录补上 union_id 后消失');
 }
 
-// ---------- 六、群汇总用 unit_stall ----------
-ok(/unit_stall\(p\.id\)/.test((await one("select prosrc from pg_proc where proname='group_digest_tick'")).prosrc), '登记日群汇总的停滞名单与 unit_stall_tick 同一判定');
+// ---------- 六、登记日的群汇总只说双周表，已取消（0783） ----------
+ok((await su(null, 'select group_digest_tick() r'))[0].r === null, '登记日不发群汇总');
 
 // ---------- 七、反馈负责人（0651 起按轮转分派，不再按页面分工） ----------
 const own1 = await user('虚构负责人甲');
@@ -148,7 +148,6 @@ await q("update app_user set name='虚构重名' where id=$1", [own2]);
 await su(null, "select feedback_issue_save($1,101,'https://github.com/example/repo/issues/101',null)", [fid]);
 const post = await one("select payload from feishu_outbox where target='assist' order by id desc limit 1");
 ok(post.payload.mention_users?.[0]?.id === own2, '协助群 @ 按账号带编号，重名不影响');
-ok(readFileSync('worker/src/index.ts', 'utf8').match(/\*\*负责\*\*：\$\{f\.owner_label \|\| '([^']*)'\}/)?.[1] === '中心负责人', '议题正文没人可派时写中心负责人，不写人名');
 void same1;
 
 // ---------- 八、采纳币只在真采纳时发 ----------

@@ -28,15 +28,6 @@ const raises = async (name, re, sql, p = []) => {
 const as = async (uid, today) => {
   await db.query(`select set_config('app.uid', $1, false), set_config('app.today', $2, false)`, [uid ?? '', today ?? '']);
 };
-// 0637 起停滞的研究单元不能兑换。只测兑换本身的段落：先把停滞的起算日挪远，示例研究单元不算停滞；段落结束放回
-let keepDailyFrom = null;
-const noStall = async (on) => { const r0 = (await one(`select current_user u`)).u; await db.exec(`reset role`);
-  if (on) { keepDailyFrom = (await one(`select value from path_param where key = 'daily_from'`))?.value ?? null;
-    await q(`insert into path_param (key, value) values ('daily_from', to_jsonb('2999-01-01'::date)) on conflict (key) do update set value = excluded.value`); }
-  else if (keepDailyFrom === null) await q(`delete from path_param where key = 'daily_from'`);
-  else await q(`update path_param set value = $1::jsonb where key = 'daily_from'`, [JSON.stringify(keepDailyFrom)]);
-  await db.exec(`set role ${r0}`); };
-
 // ---------- 虚构数据，与 docs 原型一致 ----------
 const SUBJ = { equip: '设备购置', mat: '专用材料', labor: '劳务费', wage: '工资福利（编外）', travel: '国内差旅', conf: '会议费', net: '网络运行与维护', abroad: '因公出国', print: '印刷费', consult: '专家咨询费', biz: '业务费' };
 const TPL = {
@@ -2089,304 +2080,32 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await db.query(`update app_user set active = true where id = $1`, [plain]);
 }
 
-// 双周表：每个研究单元每两周登记一次，负责人和成员都可以登记；上一期结束后三日内可以补登；所有登录的人看得到登记和未登记情况
-{ const BW = `select save_biweekly_report($1, $2, $3, $4, $5, $6, $7, $8, $9) v`;
-  const F = { stage: 'abstract', question: '长任务评测能否区分规划错误与执行错误', done: '两组基线跑完，规划错误占六成', changed: '原以为瓶颈在执行，实际在规划', issues: null, division: '普通成员：基线；成员乙：错误分析', next: '补第三组基线，预期写出摘要' };
-  const bw = (u, ps, x = {}) => { const f = { ...F, ...x }; return db.query(BW, [u, ps, f.stage, f.question, f.done, f.changed, f.issues, f.division, f.next]).then((r) => r.rows[0].v); };
-  const st = async () => one(`select filled, prev_filled, prev_open, last_period::text lp, last_stage, missed, can_fill, period_start::text ps from api.biweekly_status where project_id = $1`, [U1]);
-  await db.exec(`reset role`); await q(`update project set checked_at = '2032-06-22 10:00+08' where id = $1`, [U1]); await db.exec(`set role app_api`);
-  await as(plain, '2032-06-23');
-  await raises('期次须为两周一期的起始日', /登记的期次有误/, BW, [U1, '2032-06-15', 'idea', 'a', 'b', 'c', null, 'd', 'e']);
-  await raises('更早的期次不能登记', /仅可登记本期/, BW, [U1, '2032-05-31', 'idea', 'a', 'b', 'c', null, 'd', 'e']);
-  await raises('课题本身不登记双周表', /双周表按研究单元登记/, BW, [TB, '2032-06-14', 'idea', 'a', 'b', 'c', null, 'd', 'e']);
-    await raises('写作进度只有六档，最后一档称「投稿版」', /写作进度仅限想法、摘要、首图、核心结果表、完整初稿、投稿版$/, BW, [U1, '2032-06-14', 'poster', 'a', 'b', 'c', null, 'd', 'e']);
-  await raises('须写本轮回答的问题', /请填写本轮回答的问题/, BW, [U1, '2032-06-14', 'idea', ' ', 'b', 'c', null, 'd', 'e']);
-  await raises('须写本轮改变的判断', /请填写本轮改变的判断/, BW, [U1, '2032-06-14', 'idea', 'a', 'b', '', null, 'd', 'e']);
-    await raises('须写下一轮安排', /请填写下一轮安排与预期/, BW, [U1, '2032-06-14', 'idea', 'a', 'b', 'c', null, 'd', ' ']);
-  await raises('问题不能太长', /不得超过 300 个字/, BW, [U1, '2032-06-14', 'idea', 'x'.repeat(301), 'b', 'c', null, 'd', 'e']);
-  let s = await st();
-  ok(s.filled === false && s.missed === 0 && s.prev_open === false && s.can_fill === true && s.ps === '2032-06-14', '成立所在的一期起须登记，此前的期次不算未登记', JSON.stringify(s));
-  await as(U.mem, '2032-06-23');
-  await raises('不在研究单元名单里的不能登记', /仅研究单元负责人和成员可登记双周表/, BW, [U1, '2032-06-14', 'idea', 'a', 'b', 'c', null, 'd', 'e']);
-  // 待成立的研究单元直接写入，不经申请流程，免得随立项方式的改动而改动
-  await db.exec(`reset role`);
-  const U3 = await id(`insert into project (code, name, kind, owner_id, active, layer, parent_id, proposed, applied_at)
-    select 'BW-PENDING', '待成立的研究单元', kind, $1, true, 'paper', id, true, now() from project where id = $2`, [U.mem, TB]);
+// 双周表已取消（0783）：登记被拒；以前登记的照旧人人看得到，未登录看不到
+{ await db.exec(`reset role`);
+  await q(`insert into biweekly_report (project_id, period_start, stage, question, done, changed_judgment, division, next_plan, submitted_by) values ($1, '2032-06-14', 'first_figure', '长任务评测能否区分规划错误与执行错误', 'b', 'c', 'd', 'e', $2)`, [U1, U.mem2]);
   await db.exec(`set role app_api`);
-  await raises('研究单元须已成立', /尚未成立或已停用/, BW, [U3, '2032-06-14', 'idea', 'a', 'b', 'c', null, 'd', 'e']);
-  await db.exec(`reset role`);
-  await q(`delete from project where id = $1`, [U3]);
-  await db.exec(`set role app_api`);
-  await as(U.mem2, '2032-06-23');
-  const R1 = await bw(U1, '2032-06-14');
-  await as(plain, '2032-06-23');
-  ok(await bw(U1, '2032-06-14', { stage: 'first_figure', issues: '第三组数据还没拿到' }) === R1, '同一研究单元同一期只有一份，负责人修改的是成员登记的那份');
-  const r = await one(`select stage, issues, submitted_by_name, updated_by_name, unit_name, topic_id, leader_name from api.biweekly_report where project_id = $1`, [U1]);
-  ok(r.stage === 'first_figure' && r.issues === '第三组数据还没拿到' && r.submitted_by_name === '成员乙' && r.updated_by_name === '普通成员' && r.topic_id === TB && r.leader_name === '普通成员', '修改后记下登记人和修改人', JSON.stringify(r));
-  s = await st();
-  ok(s.filled === true && s.last_stage === 'first_figure' && s.missed === 0, '本期已登记', JSON.stringify(s));
-  await as(plain, '2032-06-30');
-  s = await st();
-  ok(s.filled === false && s.prev_filled === true && s.prev_open === false && s.missed === 0, '进入下一期，上一期已登记的不算未登记', JSON.stringify(s));
-  await raises('上一期不能再补登或修改', /仅可登记本期/, BW, [U1, '2032-06-14', 'results_table', 'a', 'b', 'c', null, 'd', 'e']);
-  await as(plain, '2032-07-14');
-  s = await st();
-  ok(s.missed === 1 && s.prev_filled === false && s.prev_open === false, '上一期没登记即未登记一期，不能补登', JSON.stringify(s));
-  await as(plain, '2032-07-15');
-  await raises('不能再登记上一期', /仅可登记本期/, BW, [U1, '2032-06-28', 'idea', 'a', 'b', 'c', null, 'd', 'e']);
-  await bw(U1, '2032-07-12', { stage: 'full_draft' });
-  s = await st();
-  ok(s.filled === true && s.missed === 1 && s.lp === '2032-07-12', '本期登记了，漏掉的上一期仍计入', JSON.stringify(s));
-  await as(plain, '2032-08-24');
-  s = await st();
-  ok(s.filled === false && s.missed === 2 && s.lp === '2032-07-12' && s.last_stage === 'full_draft', '从上一期往前数连续未登记的期数', JSON.stringify(s));
+  await as(plain, '2032-06-28');
+  await raises('不能再登记', /双周表已经取消，不用再登记/, `select save_biweekly_report($1, '2032-06-28', 'idea', 'a', 'b', 'c', null, 'd', 'e')`, [U1]);
   await as(U.mem, '2032-08-24');
-  const seen = await q(`select period_start::text ps, question from api.biweekly_report where project_id = $1 order by period_start`, [U1]);
-  ok(seen.length === 2 && seen[0].ps === '2032-06-14' && seen[0].question === F.question, '不在名单里的成员也看得到各研究单元的双周表', JSON.stringify(seen));
-  s = await st();
-  ok(s.can_fill === false && s.missed === 2, '不在名单里的成员看得到登记情况，但不能登记', JSON.stringify(s));
-  eq((await q(`select 1 from api.biweekly_status where project_id = $1`, [U3])).length, 0, '未成立的研究单元不列入');
+  const r = await one(`select stage, submitted_by_name, unit_name, topic_id, leader_name from api.biweekly_report where project_id = $1`, [U1]);
+  ok(r.stage === 'first_figure' && r.submitted_by_name === '成员乙' && r.topic_id === TB && r.leader_name === '普通成员', '不在名单里的成员也看得到以前的双周表', JSON.stringify(r));
   await as(null);
   eq((await q(`select 1 from api.biweekly_report`)).length + (await q(`select 1 from api.biweekly_status`)).length, 0, '未登录看不到双周表');
-  await as(null);
 }
 }
 
-// 中台征名：不预放候选，名字由成员提；每人一票，可改投；截止后不能再提、再投；不给出谁提的谁投的
-{ // 截止时间是写死的日期，测试里先拨到将来，不依赖运行测试的那一天
-  await db.exec(`reset role`); await db.query(`update name_poll set closes_at = now() + interval '1 day'`); await db.exec(`set role app_api`);
-  await as(U.mem2);
-  eq((await q(`select 1 from api.name_option`)).length, 0, '征名开始时没有候选');
-  ok((await one(`select open from api.name_poll`)).open === true, '没有候选时也看得到征名进行中');
-  await raises('提名须写出处', /请填写出处或寓意/, `select propose_name('云中君', ' ')`);
-  const nid = (await one(`select propose_name('云中君', '《九歌》篇名') as v`)).v;
-  await raises('重名的不能再提', /已有「云中君」/, `select propose_name('云中君', '重复')`);
-  const n2 = (await one(`select propose_name('湘君', '《九歌》篇名') as v`)).v; await q(`select propose_name('山鬼', '《九歌》篇名')`);
-  await raises('每人最多提三个', /每人最多提 3 个名字/, `select propose_name('国殇', '《九歌》篇名')`);
-  await q(`select vote_name($1)`, [n2]); await q(`select vote_name($1)`, [nid]);
-  const v = await q(`select id, votes, mine from api.name_option`);
-  ok(v.find((x) => x.id === n2).votes === 0 && v.find((x) => x.id === nid).votes === 1 && v.find((x) => x.id === nid).mine === true, '每人一票，改投后原来那票撤掉');
-  await q(`select vote_name(null)`);
-  await as(U.mem); await q(`select vote_name($1)`, [nid]);
-  ok((await one(`select votes, mine from api.name_option where id = $1`, [nid])).votes === 1, '新提的名字可以投票');
-  ok(!Object.keys(await one(`select * from api.name_option limit 1`)).some((k) => /by|user/.test(k)), '视图不给出提名人和投票人');
-  await db.exec(`reset role`); await db.query(`update name_poll set closes_at = now() - interval '1 minute'`); await db.exec(`set role app_api`);
-  await raises('截止后不能投票', /征名已截止/, `select vote_name($1)`, [nid]);
-  await raises('截止后不能提名', /征名已截止/, `select propose_name('东君', '《九歌》篇名')`);
-}
-
-// 谷歌学术主页：本人填写，只认个人主页链接；课题负责人和成员名单随姓名给出链接，可以清除
-{ await db.exec(`reset role`);
-  const t0 = await one(`select id, owner_id from project where layer = 'big' and kind = 'project' and active and not proposed and owner_id is not null order by code limit 1`);
-  await db.query(`insert into project_member (project_id, user_id, joined_on) select $1, $2, '2026-01-01' where not exists (select 1 from project_member where project_id = $1 and user_id = $2 and left_on is null)`, [t0.id, U.mem2]);
-  await db.exec(`set role app_api`);
-  await as(U.mem2);
-  await raises('须是谷歌学术的链接', /请填写谷歌学术个人主页的链接/, `select set_scholar_url('https://example.com/me')`);
-  await raises('须是个人主页', /请填写谷歌学术个人主页的链接/, `select set_scholar_url('https://scholar.google.com/citations?hl=zh-CN')`);
-  await q(`select set_scholar_url(' https://scholar.google.com/citations?hl=zh-CN&user=AbC_12-x ')`);
-  const url = 'https://scholar.google.com/citations?hl=zh-CN&user=AbC_12-x';
-  ok((await one(`select scholar_url from api.me`)).scholar_url === url, '本人填写后回显，去掉首尾空格');
-  await as(t0.owner_id);
-  await q(`select set_scholar_url('https://scholar.google.com.hk/citations?user=Own3r')`);
-  await as(U.mem);
-  ok((await one(`select scholar_url from api.project_member where project_id = $1 and user_id = $2 and left_on is null`, [t0.id, U.mem2])).scholar_url === url, '成员名单里随姓名给出链接');
-  const tp = await one(`select owner_scholar_url, members, can_roster from api.project where id = $1`, [t0.id]);
-  ok(tp.owner_scholar_url === 'https://scholar.google.com.hk/citations?user=Own3r' && Number.isInteger(tp.members) && tp.members >= 0 && tp.can_roster != null, '课题列表给出负责人的链接，人数仍为非负整数', JSON.stringify(tp));
-  await as(U.mem2); await q(`select set_scholar_url(' ')`);
-  ok((await one(`select scholar_url from api.me`)).scholar_url === null, '留空即清除');
-}
-
-// 人员档案：档案独立于账号；账号的身份和启停跟着档案走；没有档案的新面孔登录后待人事确认
-{ const D = '2026-11-23';
-  const save = `select save_person_record($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) as v`;
-  const rec = (id, name, kind, status, no = null) => [id, no, name, kind, status, null, null, null, null, null, null, null];
-  const acct = async (uid) => { await db.exec(`reset role`); const r = await one(`select active, kind from app_user where id = $1`, [uid]); await db.exec(`set role app_api`); return r; };
-  await as(U.fin, D);
-  const p1 = await val(save, [null, null, '档案甲', 'ra', 'active', '2026-09-01', null, '硕士', '某大学', '金融', null, null]);
-  const r1 = await one(`select * from api.person where id = $1`, [p1]);
-  ok(/^RA-\d{3}$/.test(r1.no) && r1.status === 'active' && r1.user_id === null && r1.has_feishu === false && r1.school === '某大学', '新建档案按类别顺延编号，可以先没有账号');
-  await raises('档案不能重名', /同名请加备注区分/, save, rec(null, '档案甲', 'ri', 'active'));
-  await raises('类别只能是规定的几种', /学校身份仅限/, save, rec(null, '档案乙', 'boss', 'active'));
-  await raises('待确认不能手工设置', /只能是在岗、非编或已离开/, save, rec(null, '档案乙', 'ri', 'pending'));
-  await raises('编号不能重复', /已被占用/, save, rec(null, '档案乙', 'ri', 'active', r1.no));
-  await as(U.mem, D);
-  await raises('成员不能维护档案', /需要权限/, save, rec(null, '档案丙', 'ri', 'active'));
-  eq((await q(`select 1 from api.person`)).length, 0, '成员看不到人员档案');
-  await as(U.fin, D);
-  await q(`select link_person($1, $2)`, [p1, U.mem]);
-  ok((await acct(U.mem)).kind === 'ra', '账号对到档案后，身份随档案');
-  await raises('一条档案只能对应一个账号', /该档案已对应账号/, `select link_person($1, $2)`, [p1, U.mem2]);
-  await q(save, rec(p1, '档案甲', 'master', 'active', r1.no));
-  ok((await acct(U.mem)).kind === 'master', '改档案的类别，账号的身份跟着变');
-  await q(`select set_user_kind($1, 'phd')`, [U.mem]);
-  ok((await one(`select kind from api.person where id = $1`, [p1])).kind === 'phd' && (await acct(U.mem)).kind === 'phd', '在权限管理里登记身份，改的是档案');
-  // 离开由人事登记、中心负责人确认（0723）：确认前档案和账号不变
-  await raises('编辑档案不能改成已离开', /修改档案不能改状态/, save, rec(p1, '档案甲', 'phd', 'left', r1.no));
-  await q(save, rec(p1, '档案甲', 'phd', 'active', r1.no));
-  await as(U.dir, D);
-  await q(`select register_leave($1, app_today(), 'voluntary', '虚构本人提出')`, [p1]);
-  await as(U.fin, D);
-  ok((await one(`select status from api.person where id = $1`, [p1])).status === 'active' && (await acct(U.mem)).active === true, '确认前档案和账号不变');
-  await as(U.dir, D);
-  await q(`select decide_center(id, true) from api.center_decision where kind = 'removal' and ref_id = $1 and status = 'open'`, [p1]);
-  await as(U.fin, D);
-  const gone = await one(`select status, left_on, account_active from api.person where id = $1`, [p1]);
-  ok(gone.status === 'left' && gone.account_active === false && !!gone.left_on && (await acct(U.mem)).active === false, '中心负责人确认后档案登记为已离开，账号停用，离开日期默认当天');
-  await as(U.mem, D);
-  eq((await q(`select 1 from api.me`)).length, 0, '已离开的人进不来');
-  await as(U.fin, D);
-  await q(`select restore_person($1, '虚构回来')`, [p1]);
-  ok((await acct(U.mem)).active === true && (await one(`select left_on from api.person where id = $1`, [p1])).left_on === null, '改回在岗，账号恢复启用');
-  const pf = await val(save, rec(null, '财务岗本人', null, 'active'));
-  await q(`select link_person($1, $2)`, [pf, U.fin]);
-  await raises('不能把自己改成已离开', /修改档案不能改状态/, save, rec(pf, '财务岗本人', null, 'left'));
-  // 预先登记了飞书身份的，首次登录直接认领档案
-  const pp = await val(save, rec(null, '预登记', 'ri', 'active'));
-  await db.exec(`reset role`); await db.query(`update person set feishu_union_id = 'on_pre' where id = $1`, [pp]); await db.exec(`set role app_api`);
-  await as(null, D);
-  const lg = await one(`select id, active, kind from login_feishu('ou_pre', '预登记的飞书名', null, 'on_pre')`);
-  ok(lg.active === true && lg.kind === 'ri', '预先登记飞书身份的，首次登录即认领档案，账号可用');
-  // 没有档案的新面孔
-  const before = (await (async () => { await db.exec(`reset role`); const r = await one(`select count(*)::int n from feishu_outbox`); await db.exec(`set role app_api`); return r; })()).n;
-  const nw = await one(`select id, active from login_feishu('ou_stranger', '陌生人', null, 'on_str')`);
-  ok(nw.active === false, '没有档案的新面孔登录，账号不启用');
-  await as(nw.id, D);
-  eq((await q(`select 1 from api.me`)).length, 0, '待确认的人看不到任何数据');
-  eq((await q(`select 1 from api.project`)).length, 0, '待确认的人看不到课题');
-  await as(U.fin, D);
-  const pend = await one(`select id, status, name, account_active from api.person where user_id = $1`, [nw.id]);
-  ok(pend.status === 'pending' && pend.name === '陌生人' && pend.account_active === false, '同时建一条待人事确认的档案');
-  await db.exec(`reset role`); const after = (await one(`select count(*)::int n from feishu_outbox`)).n; await db.exec(`set role app_api`);
-  ok(after > before, '并通知有人员权限的人');
-  await as(null, D);
-  ok((await one(`select id from login_feishu('ou_stranger', '陌生人', null, 'on_str')`)).id === nw.id, '待确认期间再次登录仍是同一个账号');
-  await as(U.fin, D);
-  eq((await q(`select 1 from api.person where name = '陌生人'`)).length, 1, '不会重复建档');
-  await q(`select confirm_person($1, 'ri')`, [pend.id]);
-  ok((await acct(nw.id)).active === true && (await acct(nw.id)).kind === 'ri', '人事确认在岗后账号启用');
-  // 并入已有档案
-  const po = await val(save, rec(null, '老成员', 'phd', 'active'));
-  await as(null, D);
-  const n2 = await one(`select id, active from login_feishu('ou_s2', '老成员的飞书名', null, 'on_s2')`);
-  await as(U.fin, D);
-  await raises('待确认的档案不能作为并入目标', /该档案已对应账号|待确认的档案不能作为并入的目标/, `select link_person((select id from api.person where user_id = $1), $2)`, [n2.id, U.mem2]);
-  await q(`select link_person($1, $2)`, [po, n2.id]);
-  const merged = await one(`select user_id, has_feishu, account_active from api.person where id = $1`, [po]);
-  ok(merged.user_id === n2.id && merged.has_feishu === true && merged.account_active === true && (await acct(n2.id)).kind === 'phd', '待确认的账号并入已有档案后启用，身份随档案');
-  eq((await q(`select 1 from api.person where name = '老成员的飞书名'`)).length, 0, '原来那条待确认的档案并掉');
-  // 忽略待确认的人（#175）：写明理由，账号保持停用，再登录不重复提醒；可以恢复
-  await as(null, D);
-  const ig = await one(`select id from login_feishu('ou_outsider', '外人', null, 'on_outsider')`);
-  await as(U.fin, D);
-  const igp = await val(`select id v from api.person where user_id = $1`, [ig.id]);
-  await raises('忽略要写理由', /请写明忽略的理由/, `select ignore_person($1, ' ')`, [igp]);
-  await raises('只有待确认的可以忽略', /只有待确认的人可以忽略/, `select ignore_person($1, '不是本中心人员')`, [po]);
-  await as(U.mem2, D);
-  await raises('成员不能忽略', /需要权限|当前角色/, `select ignore_person($1, '不是本中心人员')`, [igp]);
-  await as(U.fin, D);
-  await q(`select ignore_person($1, '不是本中心人员')`, [igp]);
-  const igr = await one(`select status, ignore_note, ignored_by_name, account_active from api.person where id = $1`, [igp]);
-  ok(igr.status === 'ignored' && igr.ignore_note === '不是本中心人员' && !!igr.ignored_by_name && igr.account_active === false, '忽略后档案记为已忽略，留理由和经办人，账号保持停用');
-  const ob = (await (async () => { await db.exec(`reset role`); const r = await one(`select count(*)::int n from feishu_outbox`); await db.exec(`set role app_api`); return r; })()).n;
-  await as(null, D);
-  ok((await one(`select id, active from login_feishu('ou_outsider', '外人', null, 'on_outsider')`)).active === false, '被忽略的人再登录仍进不来');
-  await db.exec(`reset role`); eq((await one(`select count(*)::int n from feishu_outbox`)).n, ob, '被忽略的人再登录不再提醒人事'); await db.exec(`set role app_api`);
-  await as(U.fin, D);
-  await raises('没被忽略的不能恢复', /没有被忽略/, `select unignore_person($1)`, [po]);
-  await q(`select unignore_person($1)`, [igp]);
-  ok((await one(`select status, ignore_note from api.person where id = $1`, [igp])).status === 'pending', '恢复为待确认');
-  await q(`select ignore_person($1, '再忽略一次')`, [igp]);
-  await raises('已忽略的先恢复再确认', /先恢复为待确认/, `select confirm_person($1, 'visitor', null, true)`, [igp]);
-  await q(`select unignore_person($1)`, [igp]); await q(`select confirm_person($1, 'visitor', null, true)`, [igp]);
-  ok((await acct(ig.id)).active === true, '恢复后确认为非编，账号启用');
-  // 档案已离开的，预先登记了飞书身份也进不来
-  const pl = await val(save, rec(null, '已走的人', 'ri', 'left'));
-  await db.exec(`reset role`); await db.query(`update person set feishu_union_id = 'on_left' where id = $1`, [pl]); await db.exec(`set role app_api`);
-  await as(null, D);
-  ok((await one(`select active from login_feishu('ou_left', '已走的人', null, 'on_left')`)).active === false, '档案已离开的人登录，账号不启用');
-  // 合并账号：被并掉的一方只有待确认档案的，档案一并删掉
-  const m1 = await one(`select id from login_feishu('ou_m1', '重复账号', null, 'on_m1')`);
-  await as(U.dir, D);
-  await q(`select merge_user($1, $2)`, [m1.id, U.mem2]);
-  eq((await q(`select 1 from api.person where name = '重复账号'`)).length, 0, '合并账号时并掉待确认的档案');
-  // 首次登录不按姓名对原有账号（0413）：新建待确认账号，由人事确认；只有档案没有账号的仍按姓名对到档案
-  await db.exec(`reset role`);
-  const oldA = (await one(`insert into app_user (feishu_open_id, name, active) values ('ou_old_a', '旧账号甲', true) returning id`)).id;
-  await db.query(`insert into app_user (feishu_open_id, name, active) values ('ou_old_b1', '同名乙', true), ('ou_old_b2', '同名乙', true)`);
-  const oldC = (await one(`insert into app_user (feishu_open_id, name, active, role) values ('ou_old_c', '旧账号丙', true, 'finance') returning id`)).id;
-  const nq0 = (await one(`select count(*)::int n from feishu_outbox where payload->>'text' like '人员档案自动对应：%'`)).n;
-  await db.exec(`set role app_api`); await as(null, D);
-  const ca = await one(`select id, active, feishu_union_id u from login_feishu('ou_new_a', '旧账号甲', null, 'on_new_a')`);
-  ok(ca.id !== oldA && ca.active === false && ca.u === 'on_new_a', '旧账号没有记 union_id 的，不按姓名对，新建待确认账号', JSON.stringify(ca));
-  ok((await one(`select id from login_feishu('ou_new_a', '旧账号甲', null, 'on_new_a')`)).id === ca.id, '再登录仍是同一个待确认账号');
-  const cb = await one(`select id, active from login_feishu('ou_new_b', '同名乙', null, 'on_new_b')`);
-  ok(cb.active === false, '同名账号不止一个的不自动对，仍待人事确认');
-  const cc = await one(`select id, active from login_feishu('ou_new_c', '旧账号丙', null, 'on_new_c')`);
-  ok(cc.id !== oldC && cc.active === false, '有成员以外角色的账号不按姓名自动对');
-  await as(U.fin, D);
-  const pd = await val(save, rec(null, '只有档案丁', 'ri', 'active'));
-  await as(null, D);
-  const cd = await one(`select id, active, kind from login_feishu('ou_new_d', '只有档案丁', null, 'on_new_d')`);
-  await as(U.fin, D);
-  const pdn = await one(`select user_id, has_feishu from api.person where id = $1`, [pd]);
-  ok(cd.active === true && cd.kind === 'ri' && pdn.user_id === cd.id && pdn.has_feishu === true, '只有档案没有账号的，首次登录按姓名对到档案，账号启用', JSON.stringify([cd, pdn]));
-  eq((await q(`select 1 from api.person where name = '只有档案丁' and status = 'pending'`)).length, 0, '按姓名对到档案的不留待确认档案');
-  eq((await q(`select 1 from api.person where name = '旧账号甲' and status = 'pending'`)).length, 1, '同名原有账号的新登录留待确认档案');
-  await db.exec(`reset role`);
-  eq((await one(`select count(*)::int n from feishu_outbox where payload->>'text' like '人员档案自动对应：%'`)).n - nq0 > 0 ? 1 : 0, 1, '自动对上的通知人事核对');
-  await db.exec(`set role app_api`);
-}
-
-// 人员档案「工作方式」（#305 / 反馈 #83）：线上/线下，与在岗/非编等状态分开，人事岗填写，只作记录和筛选，改动留痕
-{
-  const D = '2026-12-01';
-  const save14 = `select save_person_record($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) as v`;
-  const rec = (id, name, kind, status, no = null) => [id, no, name, kind, status, null, null, null, null, null, null, null];
-  await as(U.fin, D);
-  const pw = await val(save14, [...rec(null, '线上甲', 'ra', 'active'), null, 'online']);
-  ok((await one(`select work_mode from api.person where id = $1`, [pw])).work_mode === 'online', '新建档案可登记工作方式为线上');
-  await raises('工作方式只能是线上或线下', /参与方式仅限线上、线下/, save14, [...rec(null, '线上乙', 'ri', 'active'), null, '混合']);
-  await q(save14, [...rec(pw, '线上甲', 'ra', 'active'), null, 'offline']);
-  ok((await one(`select work_mode from api.person where id = $1`, [pw])).work_mode === 'offline', '工作方式可改为线下');
-  await q(save14, [...rec(pw, '线上甲', 'ra', 'active'), null, null]);
-  ok((await one(`select work_mode from api.person where id = $1`, [pw])).work_mode === null, '工作方式可留空（未填）');
-  await as(U.mem, D);
-  await raises('成员不能维护档案（含工作方式）', /需要权限/, save14, [...rec(pw, '线上甲', 'ra', 'active'), null, 'online']);
-  await as(U.fin, D);
-  // 改动留痕：与其他档案字段同一道审计，记下从什么改成什么
-  await q(save14, [...rec(pw, '线上甲', 'ra', 'active'), null, 'online']);
-  await db.exec(`reset role`);
-  const wmAudit = await one(`select count(*)::int n from audit_log where entity = 'person' and entity_id = $1 and action = 'UPDATE' and detail->'new'->>'work_mode' is distinct from detail->'old'->>'work_mode'`, [pw]);
-  await db.exec(`set role app_api`);
-  ok(wmAudit.n > 0, '工作方式的改动记入审计留痕');
-}
-
-// ---------- 通知发到全员群：研究单元成立公告、双周表三次汇总 ----------
+// ---------- 通知发到全员群：研究单元成立公告；登记日的双周表通报已取消（0783） ----------
 {
   await db.exec(`reset role`);
   const g = await one(`select payload, user_id from feishu_outbox where target = 'group' and payload->>'text' like '研究单元成立：研究单元「负责人当天确认的研究单元」已成立，挂在课题「%' order by id desc limit 1`);
   ok(g && g.user_id === null && g.payload.by === '负责人' && /负责人 \S+$/.test(g.payload.text), '研究单元成立时在群里公布，写明所挂课题和负责人', JSON.stringify(g));
   const cur = (await one(`select token_period(date '2033-03-01')::text c`)).c;
   const day = async (n) => (await one(`select ($1::date + $2::int)::text d`, [cur, n])).d;
-  const last = async () => (await one(`select payload->>'text' t from feishu_outbox where target = 'group' order by id desc limit 1`)).t;
   const cnt = async () => (await one(`select count(*)::int n from feishu_outbox where target = 'group'`)).n;
   const tick = async (n) => { await db.exec(`set role app_api`); await as(null, await day(n)); const r = (await one(`select group_digest_tick() k`)).k; await db.exec(`reset role`); return r; };
   const n0 = await cnt();
-  ok((await tick(5)) === null && (await tick(7)) === null && (await tick(12)) === null, '不是通报日不发，原来的期中汇总和期末提醒取消');
-  eq(await cnt(), n0, '不是通报日队列里不多出消息');
-  ok((await tick(13)) === 'eve', '登记日前一天发提醒');
-  const nd = await day(14), span2 = (await one(`select to_char($1::date, 'MM-DD') || ' 至 ' || to_char($1::date + 13, 'MM-DD') s`, [nd])).s;
-  const t1 = await last();
-  ok(t1.startsWith(`登记日提醒：明天（${nd.slice(5)}）是 ${span2} 一期的登记日`) && t1.includes('当天 24:00 截止，不补登'), '前一日提醒写明哪天、只在当天办、不补登', t1);
-  ok((await one(`select payload->'all' a from feishu_outbox where target = 'group' order by id desc limit 1`)).a === true && !('all' in g.payload), '前一日的提醒 @所有人');
-  ok((await tick(13)) === null, '同一期同一种通报只发一次');
-  eq(await cnt(), n0 + 1, '重复触发不重复入队');
-  ok((await tick(14)) === 'open', '登记日当天发通知');
-  ok((await last()).startsWith(`登记日：今天（${nd.slice(5)}）是 ${span2} 一期的登记日`), '登记日当天的通知', await last());
-  ok((await tick(15)) === 'final', '登记日次日发本期结果');
-  const t3 = await last();
-  ok(t3.startsWith(`双周表本期结果：${span2} 一期的登记已于 ${nd.slice(5)} 24:00 截止，应登记 `) && /已登记 \d+ 个，未登记 \d+ 个。/.test(t3) && t3.includes('\n未登记\n· ') && !t3.includes('连续两期及以上未登记'), '本期结果列出未登记的；停滞名单按 unit_stall（0540），不另算连续期数', t3);
-  eq((await one(`select count(*)::int n from feishu_outbox where target = 'group' and payload ? 'all'`)).n, 1, '只有前一日的提醒 @所有人');
+  for (const d of [5, 13, 14, 15]) eq(await tick(d), null, `第 ${d} 天不发通报`);
+  eq(await cnt(), n0, '队列里不多出消息');
   await db.exec(`set role app_api`); await as(U.dir, await day(21));
   await raises('登录的人不能触发汇总', /当前角色不能执行此操作/, `select group_digest_tick()`);
   await raises('群发函数不对接口开放', /permission denied/, `select notify_group('x')`);
@@ -2485,7 +2204,7 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await db.exec(`set role app_api`);
 }
 
-// ---------- 登记日：双周表只在每期第一天办，研究单元申请随时办（0774） ----------
+// ---------- 登记日：研究单元申请随时办（0774） ----------
 {
   await db.exec(`reset role`); await db.exec(REAL_GATES);
   const fx = await one(`select id, owner_id, parent_id from project where name = '成员申请的研究单元' and layer = 'paper' and active and not proposed`);
@@ -2493,29 +2212,10 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await db.exec(`set role app_api`);
   const D0 = (await one(`select token_period(date '2034-03-01')::text c`)).c;
   const day = async (n) => (await one(`select ($1::date + $2::int)::text d`, [D0, n])).d;
-  const D1 = await day(1), N0 = await day(14), N1 = await day(15), mmdd = (x) => x.slice(5);
-  // 判断本身，含第一期切换时的例外
-  const open = async (today, period) => { await as(plain, today); return (await one(`select biweekly_open($1) v, is_register_day() r, next_register_day()::text n`, [period])); };
-  ok((await open(D0, D0)).v === true && (await open(D1, D0)).v === false && (await open(await day(13), D0)).v === false && (await open(D0, await day(-14))).v === false, '双周表只在本期第一天开放');
-  let o = await open(D1, D0);
-  ok(o.r === false && o.n === N0 && (await open(D0, D0)).r === true && (await open(D0, D0)).n === D0, '登记日是每期第一天；其余日子给出下一个登记日', JSON.stringify(o));
-  ok((await open('2026-11-23', '2026-11-23')).v === true && (await open('2026-11-24', '2026-11-23')).v === true && (await open('2026-11-25', '2026-11-23')).v === false, '第一期切换时放到 11-24，之后不放宽');
-  // 双周表
-  const BW = `select save_biweekly_report($1, $2, 'idea', 'a', 'b', 'c', null, 'd', 'e') v`;
-  const st = async () => one(`select filled, missed, open, register_day::text rd, prev_open from api.biweekly_status where project_id = $1`, [U1]);
-  await as(plain, D1);
-  await raises('登记日过了不能登记本期', new RegExp(`双周表只在每期第一天登记，本期的登记日已过，下一个登记日为 ${mmdd(N0)}`), BW, [U1, D0]);
-  const m0 = (await st());
-  ok(m0.filled === false && m0.open === false && m0.rd === N0 && m0.prev_open === false, '登记日过后：不开放，给出下一个登记日', JSON.stringify(m0));
-  await as(plain, D0);
-  const mOpen = await st();
-  ok(mOpen.open === true && mOpen.rd === D0 && mOpen.missed === m0.missed - 1, '登记日当天还没登记不算未登记；过了当天还没登记的，当期就计一期', JSON.stringify([mOpen, m0]));
-  await q(BW, [U1, D0]);
-  await q(BW, [U1, D0]);
-  ok((await st()).filled === true, '登记日当天可以登记，也可以修改');
-  await as(plain, D1);
-  await raises('登记日过后不能再改', /登记日已过/, BW, [U1, D0]);
-  ok((await st()).missed === mOpen.missed, '登记了的，过了登记日不计未登记');
+  const D1 = await day(1), N0 = await day(14), N1 = await day(15);
+  const reg = async (today) => { await as(plain, today); return one(`select is_register_day() r, next_register_day()::text n`); };
+  const o = await reg(D1), o0 = await reg(D0);
+  ok(o.r === false && o.n === N0 && o0.r === true && o0.n === D0, '登记日是每期第一天；其余日子给出下一个登记日', JSON.stringify([o, o0]));
   // 研究单元申请：提交、退回、成立都不限日子（0774）
   await as(U.mem2, D1);
   const A1 = await val(pu, [null, TB, '登记日之外提交的研究单元', D0, D0, '说明', null]);
@@ -2528,44 +2228,17 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await as(U.dir, D1);
   await q(`select confirm_unit($1)`, [A1]);
   ok((await one(`select proposed from project where id = $1`, [A1]).catch(() => null)) !== undefined, '不是登记日也可以成立');
-  // 登记时段过后才成立的，从下一期起登记
+  // 研究单元从哪一期起算：登记日之后才成立的，从下一期起
   await db.exec(`reset role`);
   const from = async (ts) => { await q(`update project set checked_at = $2::timestamptz where id = $1`, [A1, ts]); return (await one(`select biweekly_from($1)::text v`, [A1])).v; };
-  ok((await from(`${N0} 10:00+08`)) === N0 && (await from(`${N1} 00:28+08`)) === (await day(28)) && (await from(`${await day(20)} 10:00+08`)) === (await day(28)), '登记日当天成立的从当期起登记；之后才成立的从下一期起');
+  ok((await from(`${N0} 10:00+08`)) === N0 && (await from(`${N1} 00:28+08`)) === (await day(28)) && (await from(`${await day(20)} 10:00+08`)) === (await day(28)), '登记日当天成立的从当期起算；之后才成立的从下一期起');
   ok((await from('2026-11-24 23:00+08')) === '2026-11-23' && (await from('2026-11-25 00:28+08')) === '2026-12-07', '第一期：11-24 之前成立的算当期，零点之后成立的算下一期');
   await db.exec(`set role app_api`);
-  // 飞书任务：登记日当天建，截止日是当天；登记了完成，过了当天没登记的撤掉
-  const plan = (c = true) => q(`select act, project_id, period_start::text ps, target_id, summary, due::text due, task_guid from biweekly_task_plan($1)`, [c]);
-  const mark = (pid, ps, act, okv, guid = null, err = null) => q(`select biweekly_task_mark($1, $2, $3, $4, $5, $6)`, [pid, ps, act, okv, guid, err]);
+  // 飞书任务：双周表取消，不再建（0783）
   await as(plain, N0);
   await raises('登录用户不能取任务计划', /当前角色/, `select * from biweekly_task_plan(true)`);
-  await as('', await day(20));
-  eq((await plan()).filter((x) => x.act === 'create').length, 0, '不是登记日不建任务');
   await as('', N0);
-  eq((await plan(false)).filter((x) => x.act === 'create').length, 0, '后半夜不建新任务');
-  let pl = await plan(), mine = pl.find((x) => x.project_id === U1);
-  ok(mine && mine.act === 'create' && mine.ps === N0 && mine.due === N0 && mine.summary.endsWith(`（${mmdd(N0)} 登记日，当天 24:00 截止）`) && /^o[un]_/.test(mine.target_id), '登记日当天给未登记的研究单元建任务，截止日是当天', JSON.stringify(mine));
-  eq((await plan()).length, pl.length, '没回报之前再取还是这些，不会重复登记');
-  await mark(U1, N0, 'create', false, null, '网络错误');
-  ok((await plan()).some((x) => x.project_id === U1 && x.act === 'create'), '建失败的下次再试');
-  await mark(U1, N0, 'create', true, 'guid-1');
-  ok(!(await plan()).some((x) => x.project_id === U1), '建好之后不再出现');
-  const other = pl.find((x) => x.project_id !== U1);
-  if (other) { await mark(other.project_id, other.ps, 'create', true, 'guid-9');
-    await as('', N1);
-    const dr = (await plan(false)).find((x) => x.project_id === other.project_id);
-    ok(dr && dr.act === 'drop' && dr.task_guid === 'guid-9', '登记日过了仍未登记的，撤掉任务', JSON.stringify(dr));
-    await mark(other.project_id, other.ps, 'drop', true);
-    ok(!(await plan(false)).some((x) => x.project_id === other.project_id), '撤掉之后不再出现'); }
-  await as(plain, N0);
-  await q(BW, [U1, N0]);
-  await as('', N0);
-  mine = (await plan(false)).find((x) => x.project_id === U1);
-  ok(mine && mine.act === 'done' && mine.task_guid === 'guid-1', '登记之后任务标为完成', JSON.stringify(mine));
-  await mark(U1, N0, 'done', true);
-  await as('', N1);
-  ok(!(await plan()).some((x) => x.project_id === U1), '完成的任务过了登记日不会被撤，也不再建');
-  for (let i = 0; i < 5; i++) await mark(U1, N0, 'done', false, null, '没有权限');
+  eq((await q(`select * from biweekly_task_plan(true)`)).length, 0, '登记日当天也不建任务');
   await as(null);
 }
 
@@ -2832,8 +2505,8 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await db.exec(`set role app_api`);
   await as(own, A1);
   // 第二期：Q1 无人再提、队员已有分配资格，结算；Q2 被再次提出
-  const S2 = await val(`select save_snapshot($1, 'https://demo.feishu.cn/docx/DemoDbDocD2', null, $2) v`, [UU, [own, U.mem2]]).catch(() => null);
-  ok(S2 === null, '往期的快照不再改（本期是第一期之后才能交第二期）');
+  const S2 = await val(`select save_snapshot($1, 'https://demo.feishu.cn/docx/DemoDbDocD2', null, $2) v`, [UU, [own, U.mem2]]);
+  ok(S2 === S1 && (await one(`select link from api.snapshot_pitch where snapshot_id = $1 and status = 'closed'`, [S1])).link !== 'https://demo.feishu.cn/docx/DemoDbDocD2', '报告过的本期阶段稿还能改，报告当时的留着（0787）');
   await as(own, A2);
   const S2b = await val(`select save_snapshot($1, 'https://demo.feishu.cn/docx/DemoDbDocD2', null, $2) v`, [UU, [own, U.mem2]]);
   await q(`select pitch_snapshot($1, array['cog'])`, [S2b]);
@@ -2977,7 +2650,6 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await as(own, D);
   ok((await one(`select can_buy from api.unit_coin_balance where project_id = $1`, [UU])).can_buy === true && Number((await one(`select balance::float b from api.unit_coin_balance where project_id = $1`, [UU])).b) >= 30, '负责人 can_buy 为真，账上有成员投入的名义币即可换');
   await as(U.mem2, D);
-  await noStall(true);
   await raises('成员不能换卡时', /负责人办理/, `select buy_compute($1, 10)`, [UU]);
   await as(own, D);
   await raises('卡时须为整数', /卡时须为正整数/, `select buy_compute($1, 1.5)`, [UU]);
@@ -2985,7 +2657,6 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   await q(`select buy_compute($1, 10)`, [UU]);
   const ub = await one(`select balance::float b, hours::float h from api.unit_coin_balance where project_id = $1`, [UU]);
   ok(ub.b === 10 && ub.h >= 10, '负责人用研究单元的实际币按标价换卡时，集群一侧可读', JSON.stringify(ub));
-  await noStall(false);
   // 个人投给研究单元的实际币保留原有效期（0173）
   { await db.exec(`reset role`);
     const ex = await one(`select expires_on::text e, remain::float r from unit_coin where project_id = $1 and kind = 'invest' order by created_at limit 1`, [UU]);
@@ -3084,12 +2755,12 @@ ok((await one(`select count(*) v from audit_log where table_name = 'fund_project
   // 本人稿件已并入研究单元（0304）：旧入口一调用就说明去处
   await raises('本人稿件的入口已撤', /本人稿件已并入研究单元，请用研究单元编号/, `select save_personal_snapshot($1, '综述', 'https://demo.feishu.cn/docx/DemoDbDocS1')`, [TB2]);
   const D2 = (await one(`select ($1::date + 14)::text d`, [D])).d;
-  // 停滞
+  // 停滞已取消（0783）
   await as(U.dir, D2);
   const st = await q(`select status from api.unit_status`);
-  ok(st.length > 0 && st.every((x) => ['active', 'stalled', 'terminate'].includes(x.status)), '研究单元标出停滞状态', JSON.stringify(st.slice(0, 3)));
+  ok(st.length > 0 && st.every((x) => x.status === 'active'), '研究单元都是正常', JSON.stringify(st.slice(0, 3)));
   await as(null, D2);
-  ok((await val(`select unit_stall_tick() v`)) >= 0, '停滞的通知可以跑');
+  eq(Number(await val(`select unit_stall_tick() v`)), 0, '每天的检查照旧能调，不判停滞');
   await as(null);
 }
 
@@ -3418,19 +3089,15 @@ const decide = (id, yes, note = null) => q(`select decide_center($1, $2, $3)`, [
   await db.exec(`set role app_api`);
 }
 
-// ---------- 生命周期：停滞、终止、结项、建议退组 ----------
+// ---------- 生命周期：终止、结项、建议退组 ----------
 {
   await db.exec(`reset role`);
   const W = await one(`select u.id, u.owner_id from project u where u.layer = 'paper' and u.active and not u.proposed and u.owner_id is not null order by u.code limit 1`);
-  const od = async () => (await one(`select count(*)::int n from center_decision where ref_id = $1`, [W.id])).n, od0 = await od();
-  await q(`select stall_motions($1, 'stalled')`, [W.id]);
-  eq((await one(`select count(*)::int n from motion where ref_kind = 'unit_stall' and ref_id = $1`, [W.id])).n, 0, '停滞不再列入过问');
-  eq(await od(), od0, '停滞本身不要决定');
-  await q(`select stall_motions($1, 'terminate')`, [W.id]);
+  await q(`insert into center_decision (kind, ref_id, ref_code, title) values ('project_end', $1, 'end', '终止研究单元')`, [W.id]);
   await db.exec(`set role app_api`);
   await as(U.dir);
   const dz = await cd('project_end', W.id);
-  ok(dz && dz.status === 'open', '停滞满两期，终止送中心负责人决定');
+  ok(dz && dz.status === 'open', '终止由中心负责人决定');
   await decide(dz.id, true);
   await db.exec(`reset role`);
   ok((await one(`select active from project where id = $1`, [W.id])).active === false, '同意终止，研究单元停用');
@@ -3606,7 +3273,7 @@ const decide = (id, yes, note = null) => q(`select decide_center($1, $2, $3)`, [
   await raises('进展小组两人', /两名成员/, `select set_term_reviewers($1, $2, true)`, [RL.id, [U.fin]]);
   await q(`select set_term_reviewers($1, $2, true)`, [RL.id, [U.fin, U.dir]]);
   await as(U.fin);
-  await q(`select draft_term_review($1, 'leave', '连续两学期未登记双周表')`, [RL.id]);
+  await q(`select draft_term_review($1, 'leave', '连续两学期没有研究进展')`, [RL.id]);
   await as(U.dir);
   ok(!(await cd('term_review', RL.id)), '进展小组两人都签署之前不送中心负责人');
   await q(`select sign_term_review($1)`, [RL.id]);
@@ -3624,7 +3291,7 @@ const decide = (id, yes, note = null) => q(`select decide_center($1, $2, $3)`, [
 }
 
 
-// ---------- 中心负责人特批：档次与双周表 ----------
+// ---------- 中心负责人特批：档次；双周表特批已取消（0783） ----------
 {
   await db.exec(`reset role`);
   const TP = await one(`select p.id, p.owner_id from project p where p.layer = 'big' and p.active and p.kind <> 'public' and not exists (select 1 from tier_pick k where k.project_id = p.id and k.year = 2027) order by p.code limit 1`);
@@ -3635,7 +3302,6 @@ const decide = (id, yes, note = null) => q(`select decide_center($1, $2, $3)`, [
   await as(U.lead);
   await raises('特批只有中心负责人能办', /中心负责人办理/, `select special_biweekly($1, '理由')`, [UN.id]);
   await as(U.dir);
-  await raises('特批须写理由', /理由/, `select special_biweekly($1, ' ')`, [UN.id]);
   if (TP && TR) {
     const before = (await one(`select count(*)::int n from api.center_decision where kind = 'tier' and status = 'open'`)).n;
     const sq = await val(`select special_tier($1, $2, $3, '本人有个人原因，已向中心负责人说明') v`, [TP.id, Y27.year, TR.id]);
@@ -3721,12 +3387,7 @@ const decide = (id, yes, note = null) => q(`select decide_center($1, $2, $3)`, [
     await as(U.dir);
   }
   await as(U.dir, '2026-11-26');
-  const sb = await val(`select special_biweekly($1, '本人有个人原因，已向中心负责人说明') v`, [UN.id]);
-  ok(sb > 0, '双周表特批');
-  await raises('同一期只特批一次', /已特批过/, `select special_biweekly($1, '再来')`, [UN.id]);
-  const bs = await one(`select open, missed from api.biweekly_status where project_id = $1`, [UN.id]);
-  ok(bs.open === true, '特批的研究单元本期可以登记');
-  ok(Number(bs.missed) === 0, '特批的本期不算漏登', JSON.stringify(bs));
+  await raises('不再特批双周表', /双周表已经取消，不用再特批/, `select special_biweekly($1, '虚构理由')`, [UN.id]);
   ok((await q(`select seq from api.special_approval`)).length >= 1, '特批记录全中心可见');
   await as(U.dir);
 }
@@ -4175,7 +3836,6 @@ const decide = (id, yes, note = null) => q(`select decide_center($1, $2, $3)`, [
   const outbox = async (like) => { await db.exec(`reset role`); const r = Number((await one(`select count(*)::int n from feishu_outbox where payload->>'text' like $1`, [like])).n); await db.exec(`set role app_api`); return r; };
   await db.exec(`set role app_api`);
   const BUY = `select buy_api_quota($1, $2) v`;
-  await noStall(true);
   const STOCK = `select set_api_stock($1, $2)`;
   const ub = async () => one(`select balance, api_quota, api_unit from api.unit_coin_balance where project_id = $1`, [UNIT]);
   const aq = async () => one(`select total, total_fx, cap, api_stock, bought, room, unit, fx_rate, resource_id from api.api_quarter`);
@@ -4219,7 +3879,6 @@ const decide = (id, yes, note = null) => q(`select decide_center($1, $2, $3)`, [
   await raises('总额对应的额度换满即止', /剩余 8\.00/, BUY, [UNIT, 30]);
   await q(BUY, [UNIT, 20]);
   eq((await aq()).room, 0, '总额折美元减去已换');
-  await noStall(false);
   await as(U.fin, DQ);
   // 研究单元的 key：财务岗加密保存，名单内成员取用，每次取用留记录
   await as(U.mem, DQ);

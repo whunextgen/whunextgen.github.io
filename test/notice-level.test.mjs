@@ -1,5 +1,5 @@
-// 通知分级别（0781、0782）：四级各自什么时候发；info 合并、只合一次、晚到的挪到明天；大群两处拦截；群里不发要办的、不写个人的事；
-// 办理按钮只认收件人；投稿池只给看得到的人；总开关；上线以前积压的不补发；没标级别的只留记录；每一处通知都标了级别。只用虚构数据
+// 通知分级别（0790、0791）：四级各自什么时候发；info 合并、只合一次、晚到的挪到明天；大群两处拦截；群里不发要办的、不写个人的事；
+// 办理按钮只认收件人；投稿池只给看得到的人；总开关；上线以前排着的不动、照旧能发或过时作废；没标级别的只留记录；每一处通知都标了级别。只用虚构数据
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
@@ -15,16 +15,22 @@ let k = 1;
 const user = async (name, oid = `ou_demolevel${String(++k).padStart(4, '0')}`) => (await one('insert into app_user(name,feishu_open_id) values($1,$2) returning id', [name, oid])).id;
 const A = await user('虚构甲'), B = await user('虚构乙'), N = await user('虚构无飞书', null);
 
-// ---------- 一、上线：暂停期间积压的不补发；可以重跑 ----------
+// ---------- 一、上线：总开关和排着没发的都不动；关掉以后没过时的照旧能发，过时的作废，大群的要有凭据；可以重跑 ----------
 await q("update path_param set value = 'true'::jsonb where key = 'notice_paused'");
-await q("insert into feishu_outbox(target,payload,user_id) values('ou_demolevel0002','{\"text\":\"虚构旧消息\"}',$1),('group','{\"text\":\"虚构旧群消息\"}',null)", [A]);
+const oldRow = async (target, payload, u = null, age = '0 hours') => (await one("insert into feishu_outbox(target,payload,user_id,created_at) values($1,$2,$3,now()-$4::interval) returning id", [target, JSON.stringify(payload), u, age])).id;
+const promo = async (t) => { const o = await oldRow('group', { text: t }); await q("insert into promotion(user_id,content,has_notice,notice,status,channels,final_text,decided_by,decided_at,published) values($1,'虚构',true,$2,'approved','{feishu}',$2,$1,now(),jsonb_build_object('feishu',jsonb_build_object('outbox_id',$3::bigint)))", [D, t, o]); };
+await oldRow('ou_demolevel0002', { text: '虚构旧消息' }, A); await oldRow('ou_demolevel0002', { text: '虚构旧的过时' }, A, '25 hours'); await oldRow('group', { text: '虚构旧群消息' }); await promo('虚构旧宣传。'); await oldRow('assist', { text: '虚构旧协助群' });
+const olds = async () => (await q("select to_jsonb(o) - 'level' - 'src' - 'merged_into' r from feishu_outbox o order by id")).map((x) => x.r), old0 = await olds(), par0 = await q("select key, value from path_param where key like 'notice%' or key like 'outbox%' order by key");
 const fresh = files.filter((x) => x >= LEVEL);
-for (const f of [...fresh, LEVEL, CALLERS, LEVEL, CALLERS]) await db.exec(sqlOf(f));
-eq((await q("select status from feishu_outbox where payload->>'text' like '虚构旧%'")).map((x) => x.status), ['log', 'log'], '积压的转成只留记录');
+for (const f of [...fresh, ...fresh]) await db.exec(sqlOf(f));
+eq(await olds(), old0, '迁移跑两遍，排着的一条不发、不删、不重复，也不改'); eq((await one('select count(level)::int c from feishu_outbox')).c, 0);
+eq(await q("select key, value from path_param where key like 'notice%' or key like 'outbox%' order by key"), par0, '总开关的值不动'); eq((await one('select notice_paused() v')).v, true);
+eq([...await q('select * from outbox_take(50)'), ...await q("select * from outbox_take_lane('daily',50)")], [], '总开关开着，一条不取');
 await q("update path_param set value = 'false'::jsonb where key = 'notice_paused'");
 const at = (t) => q("select set_config('app.now',$1,false), set_config('app.today',$2,false)", [t, t.slice(0, 10)]);
 const take = async () => [...await q('select * from outbox_take(50)'), ...await q("select * from outbox_take_lane('daily',50)")];
-eq(await take(), [], '关掉总开关以后也不补发');
+eq((await take()).map((x) => [x.target_id, x.body.text, x.body.big ?? null]).sort(), [['assist', '虚构旧协助群', null], ['group', '虚构旧宣传。', 'promo'], ['ou_demolevel0002', '虚构旧消息', null]].sort(), '没过时的照旧能发，审批过的宣传补上凭据');
+eq((await q("select payload->>'text' t, status from feishu_outbox where payload->>'text' in ('虚构旧的过时','虚构旧群消息') order by id")).map((x) => [x.t, x.status]), [['虚构旧的过时', 'failed'], ['虚构旧群消息', 'log']], '满 24 小时作废，没有凭据的大群消息不发'); eq(await take(), [], '不重复');
 eq((await one('select count(*)::int c from notice_return')).c, 0, '不当成发送失败，不添待办');
 
 const tell = (lv, to, text, o = {}) => q('select notice($1,$2,$3,$4,$5,$6,$7)', [lv, to, text, o.url ?? null, o.btn ?? null, o.act ? JSON.stringify(o.act) : null, o.key ?? null]);
@@ -191,15 +197,45 @@ await q("select set_config('app.uid',$1,false)", [D]); await tell('task:log', N,
 eq((await q('select payload->>\'text\' t, payload->>\'level\' l from notice_undelivered where user_id=$1', [N])).map((x) => [x.t, x.l]), [['虚构要办给无飞书', 'task:action']], '没送达的记着级别');
 
 // ---------- 八、投稿池：只给看得到的人，申请人只收自己的结果 ----------
-await q("insert into arr_cycle(name,opened_at) values('虚构轮','2027-01-01')");
-await db.exec('alter table arr_registration disable trigger user; alter table arr_registration enable trigger arr_notice');   // 只测通知，业务上的检查在 arr-register 里
-const reg = async (by, title) => (await one("insert into arr_registration(cycle,contact,title,track,resub,created_by) values('虚构轮','虚构联系人',$1,'虚构方向',false,$2) returning id", [title, by])).id;
-const pool = () => q("select user_id, payload->>'text' t from feishu_outbox where status='held' and payload->>'key' = 'arr_pool'");
+await at('2027-01-11T10:00:00+08:00');
+const cyc = (name, venue, o = {}) => q("insert into arr_cycle(name,title,venue,opened_at,month,closes_on,deadline,resub_rule,reviewer_mode,inelig_cap,tracks) values($1,$2,$3,'2027-01-01','2027-01-01',$4,$5,$6,$7,$8,$9)", [name, o.title ?? name, venue, o.closes ?? '2027-01-12', o.deadline ?? '2027-01-22T23:59:00+08:00', o.resub ?? 'arr', o.mode ?? 'registry', o.inelig ?? null, o.tracks ?? []]);
+await cyc('虚构轮', 'ARR'); await cyc('虚构会轮', '虚构会', { title: '虚构会 2027', resub: 'none', mode: 'author', inelig: 2 }); await cyc('虚构简会轮', '虚构简会', { resub: 'none', mode: 'none', tracks: ['虚构方向'], closes: '2027-01-10' });
+await db.exec('alter table arr_registration disable trigger user; alter table arr_registration enable trigger arr_notice');   // 只测通知，业务上的检查在 arr-register、pools 里
+const reg = async (by, title, cycle = '虚构轮') => (await one("insert into arr_registration(cycle,contact,title,track,resub,created_by,created_at) values($3,'虚构联系人',$1,'虚构方向',false,$2,app_now()) returning id", [title, by, cycle])).id;
+const pool = () => q("select user_id, payload->>'text' t from feishu_outbox where status='held' and payload->>'key' like 'arr_pool:%' order by id");
 const g1 = await reg(A, '虚构机密题目'); await reg(B, '虚构题目二');
-let p = await pool(); eq(p, [{ user_id: D, t: '投稿池本轮共 2 篇，其中 2 篇还没决定。' }], '池子的情况只给看得到投稿池的人，只留最新');
-await q("update arr_registration set status='approved', decided_by=$2, decided_at=now() where id=$1", [g1, D]); eq((await pool())[0].t, '投稿池本轮共 2 篇，其中 1 篇还没决定。', '池子变了跟着改');
-const res = await q("select user_id, level, payload->>'text' t, payload->>'url' u from feishu_outbox where payload->>'key' = $1", ['arr:' + g1]);
-ok(res.length === 1 && res[0].user_id === A && res[0].level === 'info' && /通过了/.test(res[0].t) && res[0].u === '#/outcome/arr/' + g1 && !/机密/.test(res[0].t), '申请人只收自己那篇的结果，不写题目');
+eq(await pool(), [{ user_id: D, t: '「虚构轮」投稿池共 2 篇，其中 2 篇还没决定。' }], '池子的情况只给看得到这个投稿池的人，只留最新');
+await q("update arr_registration set status='approved', decided_by=$2, decided_at=now() where id=$1", [g1, D]); eq((await pool())[0].t, '「虚构轮」投稿池共 2 篇，其中 1 篇还没决定。', '池子变了跟着改');
+const mail = (id) => q("select user_id, target, level, status, payload->>'text' t, payload->>'url' u, payload->>'btn' b from feishu_outbox where payload->>'key' = $1 order by id", ['arr:' + id]);
+let ms = await mail(g1);
+eq(ms.map((x) => [x.user_id, x.level, x.t, x.u]), [[A, 'info', '你 1 月 11 日交的「虚构轮」投稿申请通过了，接下来由中心分配担保人。', '#/outcome/arr/' + g1]], '通过是知会，申请人只收自己那篇的结果，不写题目');
+// 退回：要申请人办，写明到哪天
+const g2 = await reg(A, '虚构题目三'), upd = (id, st, ex = '') => q(`update arr_registration set status='${st}'${ex} where id=$1`, [id]);
+await upd(g2, 'returned'); ms = await mail(g2); eq([ms[0].level, ms[0].status, ms[0].t, ms[0].b], ['action', 'queued', '你 1 月 11 日交的「虚构轮」投稿申请退回了，请在 1 月 12 日前改好再交，要改什么点开看。', '去修改'], '退回是要办的');
+const g3 = await reg(A, '虚构题目四', '虚构简会轮'); await upd(g3, 'returned'); ok(/请在 1 月 22 日前/.test((await mail(g3))[0].t), '申请截止已过的，写截稿那天');
+// 换会：转过去只发一条，缺什么写什么；不缺的只知会
+await q("insert into arr_reg_author(reg_id,ord,name,joint) values($1,1,'外校甲',false)", [g2]);
+await upd(g2, 'pending'); await upd(g2, 'moved', ", suggest_venue='虚构会 2027'"); const g4 = (await one("select arr_transfer($1,'虚构会轮') id", [g2])).id;
+ms = await mail(g4); eq(ms.map((x) => [x.user_id, x.level, x.t, x.u, x.b]), [[A, 'action', '你的稿件已转到「虚构会 2027」，请补上投稿方向和作者的审稿资格，1 月 12 日前补完。', '#/outcome/arr/' + g4, '去补齐']], '转过去、缺几项的是要办的');
+eq((await mail(g2)).at(-1).status, 'log', '「建议改投」并成这一条'); eq((await mail(g2)).at(-1).level, 'info');
+await q("select arr_send($1,$2)", [g4, A]); eq((await mail(g4))[0].status, 'log', '还没发就补齐的，不再发');
+await upd(g1, 'moved', ", suggest_venue='虚构简会'"); ms = await mail(g1); eq([ms.at(-1).level, ms.at(-1).t], ['info', '你 1 月 11 日交的「虚构轮」投稿申请没有通过，建议改投 虚构简会，理由点开看。'], '只有建议的是知会'); const g5 = (await one("select arr_transfer($1,'虚构简会轮') id", [g1])).id; ms = await mail(g5); eq([ms[0].level, ms[0].t], ['info', '你的稿件已转到「虚构简会轮」，不用再填，等中心负责人决定。']);
+// 担保人：要填表，是要办的；没发出去就撤了的不发，发过的再说一声
+await q("insert into arr_sponsor(user_id,qualified,quota) values($1,true,2)", [B]); const g6 = await reg(A, '虚构题目五'); await upd(g6, 'approved');
+const claim = async () => (await as(D, 'select assign_arr($1,$2) id', [g6, B]))[0].id, cm = (id) => q("select user_id, level, status, payload->>'text' t, payload->>'url' u from feishu_outbox where payload->>'key' = $1", ['claim:' + id]);
+const c1 = await claim(); eq(await cm(c1), [{ user_id: B, level: 'action', status: 'queued', t: '「虚构轮」有一篇投稿由你担保，请在 1月24日（周日）23:59（北京时间）前到 OpenReview 填好担保表。做不了的，点开写明原因。', u: '#/outcome/arr/' + g6 }], '分配担保人是要办的');
+const back = () => q("select 1 from feishu_outbox where user_id = $1 and payload->>'text' like '%分给你担保的一篇投稿已撤回%'", [B]);
+await as(D, 'select withdraw_arr($1)', [c1]); eq([(await cm(c1))[0].status, (await back()).length], ['log', 0], '还没发就撤回的，两条都不发');
+const c2 = await claim(); await q("update feishu_outbox set status='sent' where payload->>'key' = $1", ['claim:' + c2]); await as(D, 'select withdraw_arr($1)', [c2]); eq((await back()).length, 1, '发过的告诉本人不用填了');
+eq((await one("select count(*)::int c from feishu_outbox where src = 'submission' and (user_id is null or target in ('group','assist') or target like 'oc\\_%')")).c, 0, '投稿的消息都是私信');
+
+// ---------- 八之二、取消了的事不再发：质疑、联席会议、双周表、停滞、试做 ----------
+{ const lines = sqlOf(CALLERS).match(/\$m\$\n([\s\S]*?)\n\$m\$/)[1].split('\n').map((x) => x.split(' ')), lv = (fn) => lines.find((x) => x[1] === fn)?.slice(2);
+  for (const fn of ['add_query_member', 'h_on_query', 'pitch_finish', 'close_pitch', 'i_on_query_join_asked', 'i_on_query_join_declined', 'j_leave_query', 'transcript_drafts_save', 'transcript_save', 'council_meeting_result_post', 'council_member_drop', 'council_vote_open_post', 'council_vote_result_post', 'd_motion_withdrawn_notify', 'h_on_council_rep_voted', 'h_on_motion_vote_opened', 's_council_on_rank', 'session_carry', 'set_meeting_minutes', 'motion_set_executor']) ok(lv(fn)?.every((x) => x === 'L'), `${fn} 只留记录`);
+  for (const fn of ['h_n_biweekly_task_ticked', 'biweekly_task_mark', 'unit_stall_tick', 'unit_pause_sync']) ok(!lv(fn), `${fn} 不在登记表里`);
+  const still = [];
+  for (const { p, s } of await q("select proname p, prosrc s from pg_proc where pronamespace='public'::regnamespace")) for (const m of s.matchAll(/\/\*lv\*\/\('[a-z]+:(info|action|urgent)'\)::name, \/\*lv\*\/(.{0,400})/gs)) { const t = m[2].split(/perform |\);\s*\n/)[0]; if (/质疑|双周表|停滞|联席会议|试做|双选/.test(t)) still.push(`${p}：${t}`); }
+  eq(still, [], '还在发取消了的事'); }
 
 // ---------- 九、查看：只有中心负责人和能看设置的人 ----------
 const st = await as(D, 'select * from api.notice_level_stat'); ok(st.some((x) => x.src === 'task' && x.level === 'urgent' && x.n7 > 0) && st.some((x) => x.stopped > 0), '各系统每一级的条数');
@@ -215,5 +251,5 @@ for (const { proname, d: def } of await q("select proname, pg_get_functiondef(oi
   for (const m of code.matchAll(new RegExp(`perform\\s+(?:public\\.)?(${names.join('|')})\\s*\\((?!\\s*/\\*lv\\*/|\\s*'[a-z]+:(?:log|info|action|urgent)')`, 'gi'))) miss.push(`${proname} → ${m[1]}`);
   if (/insert into (public\.)?feishu_outbox/i.test(code) && !/'level'/.test(code)) miss.push(`${proname} → feishu_outbox`);
 }
-eq(miss, [], '这些地方发通知没有带级别：第一个参数写「系统:级别」，见 0782');
+eq(miss, [], '这些地方发通知没有带级别：第一个参数写「系统:级别」，见 0791');
 console.log(`notice-level: ${n} assertions passed`);

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { UPLOAD_PDF_HINT, feishuExportable, postForm, rpc, uploadSnapshotPdf, view, type Me } from './api';
-import { withAldineAliases, ALDINE_BASE, ALDINE_TIMEOUT_MS, divisionDraft, periodChanges, type PeriodChanges, type PersonChange, AldineTimeout, COMPILE_MAX_MS, COMPILE_POST_MS, PDF_FETCH_MS, aldineProjectOfLink, aldineProjectPath, authorsSince, compileOutcome, compileWaitStage, COMMIT_RE, periodStartAt, previousVersion, safeOutputUrl, withTimeout, type AldineCommit, type AldineCompile } from './aldine-core';
+import { withAldineAliases, ALDINE_BASE, ALDINE_TIMEOUT_MS, AldineTimeout, COMPILE_MAX_MS, COMPILE_POST_MS, PDF_FETCH_MS, aldineProjectOfLink, aldineProjectPath, authorsSince, compileOutcome, compileWaitStage, COMMIT_RE, periodStartAt, previousVersion, safeOutputUrl, withTimeout, type AldineCommit, type AldineCompile } from './aldine-core';
 import type { Snapshot } from './iterate';
 import { act as actName, explain, word } from './terms-ui';
 import { day } from './ui';
@@ -62,7 +62,7 @@ async function compileMain(id: string, onTick: (s: number) => void): Promise<Ald
   } finally { clearInterval(tick); }
 }
 // 提交记录：从新到旧一页 250 条，翻到上一份的版本号（或早于本期开始）为止，最多 1000 条
-// details：带上每次提交改了哪些文件、增删多少行（双周表用）
+// details：带上每次提交改了哪些文件、增删多少行
 export async function readLog(id: string, since: { hash?: string | null; at: string }, details = false): Promise<AldineCommit[]> {
   const out: AldineCommit[] = [], from = Date.parse(since.at);
   for (let skip = 0; skip < 1000; skip += 250) {
@@ -212,8 +212,8 @@ export async function pdfFor(link: string, pdf: File | undefined, uploaded: bool
 export const defaultMode = (s?: { aldine_project?: string | null } | null): 'aldine' | 'link' => s && !s.aldine_project ? 'link' : 'aldine';
 
 // ---------- 研究单元 ----------
-export function SnapshotDialog({ unit, cur, uploaded = false, history, roster, me, period, onClose, onDone }: {
-  unit: { id: string; name: string; aldine_main?: string | null }; cur?: Snapshot; uploaded?: boolean; history: Snapshot[]; roster: [string, string][]; me: Me; period: string; onClose: () => void; onDone: () => void;
+export function SnapshotDialog({ unit, cur, told = false, uploaded = false, history, roster, me, period, onClose, onDone }: {
+  unit: { id: string; name: string; aldine_main?: string | null }; cur?: Snapshot; told?: boolean; uploaded?: boolean; history: Snapshot[]; roster: [string, string][]; me: Me; period: string; onClose: () => void; onDone: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { ref.current?.showModal(); }, []);
@@ -268,6 +268,7 @@ export function SnapshotDialog({ unit, cur, uploaded = false, history, roster, m
       <form onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <h3>{title}</h3>
         <div className="hint">{t('{0}。整篇都在，理、据、体、用四问都有回答。勾选本期在稿件里有改动的成员（日常任务按此判定）。{1}不打分。', { 0: explain('snapshot'), 1: word('snapshot') })}</div>
+        {told && <div className="hint">{t('这份稿报告过。现在改的是下一场用的稿，报告时的那一份原样留着。')}</div>}
         <SourceTabs mode={mode} setMode={(m) => { setMode(m); setErr(null); }} />
         {mode === 'aldine' ? <><AldinePicker pick={pick} setPick={setPick} history={history} period={period} roster={roster} me={me.id} onAuthors={onAuthors} />
             {pick && head && <HeadConfirm head={head} period={period} ok={headOk} setOk={setHeadOk} />}</>
@@ -297,57 +298,5 @@ function HeadConfirm({ head, period, ok, setOk }: { head: AldineCommit; period: 
     <p className="hint">{inPeriod ? t('默认交本期 main 上最新的一次提交：') : t('本期 main 上还没有提交，最新的一次是上一期的（交了也不算本期的 Aldine 提交）：')}
       <code>{head.hash.slice(0, 7)}</code> {when}{t('（北京时间）')} {head.onBehalfOf || head.author}{head.message ? `：${head.message.split('\n')[0].slice(0, 80)}` : ''}</p>
     <label className="field check"><input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} /><span>{t('确认按这一次提交编译、交阶段稿')}</span></label>
-  </div>;
-}
-
-// ---------- 双周表：上一期的 Aldine 改动 ----------
-// 浏览器用本人的 Aldine 登录读这个项目上一期（上一个登记日 0 点到这一个登记日 0 点）main 上的提交，按人汇总；
-// 读不到（没登录 Aldine、没有这个项目的权限、超时）的说明原因，不影响登记
-const filesText = (files: string[]) => files.length === 0 ? '' : files.length <= 3 ? files.join(t('、'))
-  : t('{0} 等 {1} 个文件', { 0: files.slice(0, 3).join(t('、')), 1: files.length });
-const linesText = (p: { added: number | null; removed: number | null }) => p.added === null && p.removed === null ? '' : `+${p.added ?? 0} / −${p.removed ?? 0}`;
-// 一人一行的成员分工初稿
-export const draftLine = (p: PersonChange) => {
-  const f = filesText(p.files), l = linesText(p);
-  return t('{name}：上一期在 Aldine 提交 {n} 次', { name: p.name, n: p.commits }) + (f ? t('，改动 {0}', { 0: f }) : '') + (l ? t('（{0} 行）', { 0: l }) : '') + t('。');
-};
-export function AldineChanges({ project, from, to, roster, me, max, onDraft }: {
-  project: string; from: string; to: string; roster: [string, string][]; me: string; max: number; onDraft?: (text: string) => void;
-}) {
-  const [st, setSt] = useState<'loading' | 'login' | 'timeout' | { error: string } | PeriodChanges>('loading');
-  const [round, setRound] = useState(0);
-  useEffect(() => {
-    let off = false; setSt('loading');
-    const a = periodStartAt(from), b = periodStartAt(to);
-    Promise.all([readLog(project, { at: a }, true), aj<{ user?: { name?: string | null } | null }>('/api/auth/me').catch(() => null), aldineAliases()])
-      .then(([log, m, al]) => { if (!off) setSt(periodChanges(log, a, b, withAldineAliases(roster, al), m?.user?.name ? { name: m.user.name, id: me } : null)); })
-      .catch((e) => { if (off) return; const code = (e as { status?: number }).status;
-        setSt(e instanceof NeedLogin ? 'login' : e instanceof AldineTimeout ? 'timeout'
-          : code === 403 || code === 404 ? { error: t('本人在 Aldine 里看不到这个项目，请研究单元负责人在 Aldine 里把项目分享给你') } : { error: (e as Error).message }); });
-    return () => { off = true; };
-  }, [project, from, to, round]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const open = <a href={aldineProjectPath(project)} target="_blank" rel="noreferrer">{t('打开 Aldine')}</a>;
-  const end = day(new Date(Date.parse(`${to.slice(0, 10)}T00:00:00Z`) - 864e5).toISOString());
-  return <div className="bw-aldine">
-    <h5>{t('上一期 Aldine 改动')} <span className="sub2">{day(from)} {t('至')} {end}{t('，main 分支')}</span></h5>
-    {st === 'loading' ? <p className="hint">{t('正在读取 Aldine 的提交记录…')}</p>
-      : st === 'timeout' ? <AldineDown onRetry={() => setRound(round + 1)} />
-      : st === 'login' ? <p className="hint">{t('还没有登录 Aldine，读不到改动；不影响登记。')}<a href={`${ALDINE_BASE}/`} target="_blank" rel="noreferrer">{t('打开 Aldine，用正则登录')}</a>{t('（一键），再回来点')} <button type="button" className="sm ghost" onClick={() => setRound(round + 1)}>{t('重新读取')}</button></p>
-      : 'error' in st ? <p className="hint">{t('读不到 Aldine 的改动（{0}），不影响登记。', { 0: st.error })} {open} <button type="button" className="sm ghost" onClick={() => setRound(round + 1)}>{t('重新读取')}</button></p>
-      : <>
-        {st.commits === 0 ? <p className="hint">{t('上一期 main 上没有提交。')} {open}</p> : <>
-          <p className="hint">{tn('上一期 main 上有 {0} 次提交。一次提交有几个人的（一起写的、Assistant 代办的），每人各记一次。', { 0: st.commits })} {open}</p>
-          {st.people.length > 0 && <div className="scroll"><table>
-            <thead><tr><th>{t('成员')}</th><th className="r">{t('提交次数')}</th><th>{t('改动的文件')}</th><th className="r">{t('增删行')}</th></tr></thead>
-            <tbody>{st.people.map((p) => <tr key={p.id}><td>{p.name}</td><td className="r">{p.commits}</td>
-              <td className="wrap">{p.files.length ? filesText(p.files) : '—'}</td><td className="r">{linesText(p) || '—'}</td></tr>)}</tbody>
-          </table></div>}
-          {st.unmatched.length > 0 && <p className="aldine-warn">{t('这些提交人对不上研究单元名单：{0}。', { 0: st.unmatched.map((x) => t('{name}（{n} 次）', { name: x.name, n: x.commits })).join(t('、')) })}</p>}
-          {st.ambiguous.length > 0 && <p className="aldine-warn">{t('名单里有同名的，没有算到人：{0}。', { 0: st.ambiguous.map((x) => t('{name}（{n} 次）', { name: x.name, n: x.commits })).join(t('、')) })}</p>}
-        </>}
-        {onDraft && st.people.length > 0 && <p><button type="button" className="sm ghost" onClick={() =>
-          onDraft(divisionDraft(st.people, draftLine, max, (n) => t('另有 {0} 人有提交，见上表。', { 0: n })))}>{t('按 Aldine 改动带入成员分工')}</button>
-          <span className="sub2"> {t('只填「成员分工」一栏的初稿，按实际分工再改；其他栏不动。')}</span></p>}
-      </>}
   </div>;
 }

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import type { ArrClaim } from '../arr';
-import { useViews, type Resource, type CardSchoolSubject, type BudgetAlloc, type BudgetLine, type BudgetShift, type BudgetYear, type CapRequest, type Card, type CardPick, type Cell, type FundProject, type Project, type ProjectBudget, type ProjectCap, type FundEvent, type LineExec, type Me, type Node, type PettyCash, type Req, type ReqStatus, type ResourceRequest, type Task, type UnitApply, type BiweeklyStatus, type MyTodo } from '../api';
+import { useViews, type Resource, type CardSchoolSubject, type BudgetAlloc, type BudgetLine, type BudgetShift, type BudgetYear, type CapRequest, type Card, type CardPick, type Cell, type FundProject, type Project, type ProjectBudget, type ProjectCap, type FundEvent, type LineExec, type Me, type Node, type PettyCash, type Req, type ReqStatus, type ResourceRequest, type Task, type UnitApply, type MyTodo } from '../api';
 import { Badge, Empty, END_RULE, Flow, FUND_SOURCE, Loading, can, cardGap, cardGranted, cardTotal, reqBadge, ROLE, day, money, num, pct, today } from '../ui';
 import { Track, TreeNode, execSegs, type Seg } from '../tree';
 import { cardRisk } from './Overview';
@@ -11,8 +11,6 @@ import { unitHref } from '../unitBasics';
 import { BUDGET_STEPS, topicHref, yearHref } from '../nav';
 import { STEP_NAMES } from './BudgetYear';
 
-// 双周表的待办链到研究单元主页的双周表一节（#/unit/<编号>/biweekly）
-const isBw = (href: string) => /^#\/unit\/[^/]+\/biweekly$/.test(href);
 
 const wan = (x: number) => t('{0} 万', { 0: (x / 1e4).toFixed(Math.abs(x) >= 1e6 ? 0 : 1) });
 const OPEN: ReqStatus[] = ['pending', 'committed', 'at_school', 'returned'];
@@ -34,10 +32,10 @@ export function Home({ me, view: asked = 'finance', canUse = true }: { me: Me; v
   const seesRes = can(me, 'read.resource');
   type D = { reqs: Req[]; picks: CardPick[]; cards: Card[]; nodes: Node[]; events: FundEvent[];
     years: BudgetYear[]; projects: Project[]; budgets: ProjectBudget[]; lines: BudgetLine[]; exec: LineExec[]; petty: PettyCash[]; res: ResourceRequest[]; caps: CapRequest[]; shifts: BudgetShift[]; tasks: Task[];
-    funds: FundProject[]; cells: Cell[]; allocs: BudgetAlloc[]; pcaps: ProjectCap[]; school: CardSchoolSubject[]; resources: Resource[]; uapps: UnitApply[]; bws: BiweeklyStatus[]; arrs: ArrClaim[];
+    funds: FundProject[]; cells: Cell[]; allocs: BudgetAlloc[]; pcaps: ProjectCap[]; school: CardSchoolSubject[]; resources: Resource[]; uapps: UnitApply[]; arrs: ArrClaim[];
     pars: { seq: number; status: string; mine: boolean; can_accept: boolean }[]; todos: MyTodo[] };
   const spec: { [K in keyof D]: [string, Record<string, string>?] } = {
-    todos: ['my_todo'], resources: ['resource'], uapps: ['unit_apply'], bws: ['biweekly_status'], arrs: ['arr_claim'], pars: ['parallel_report'],
+    todos: ['my_todo'], resources: ['resource'], uapps: ['unit_apply'], arrs: ['arr_claim'], pars: ['parallel_report'],
     school: ['card_school_subject'],
     reqs: ['request'], picks: ['card_pick'], cards: ['card'], nodes: ['node'], events: ['fund_event', { done: 'false' }],
     years: ['budget_year'], projects: ['project'], budgets: ['project_budget'], lines: ['budget_line'], exec: ['line_exec'], petty: ['petty_cash'], res: ['resource_request'], caps: ['cap_request'], shifts: ['budget_shift'], tasks: ['task', { status: 'open' }],
@@ -85,7 +83,7 @@ export function Home({ me, view: asked = 'finance', canUse = true }: { me: Me; v
   const byKind = new Map<string, MyTodo[]>();
   for (const x of data.todos) byKind.set(x.kind, [...(byKind.get(x.kind) ?? []), x]);
   for (const [kind, xs] of byKind) {
-    if (xs.length > 3 && !xs[0].link.startsWith('#/card/') && !isBw(xs[0].link)) {
+    if (xs.length > 3 && !xs[0].link.startsWith('#/card/')) {
       todo.push({ kind, tone: xs[0].tone, tag: xs[0].tag, go: xs[0].go, href: xs[0].link, text: t('{n} 项：{0} 等', { n: xs.length, 0: xs.slice(0, 2).map((x) => x.title).join(t('；')) }) });
     } else for (const x of xs) todo.push({ kind, tone: x.tone, tag: x.tag, go: x.go, href: x.link, text: x.title });
   }
@@ -210,8 +208,8 @@ export function Home({ me, view: asked = 'finance', canUse = true }: { me: Me; v
   const view: HomeView = asked;
   type Todo = (typeof todo)[number];
   // 待办按去处归到各部分：课题（预算、上限、决算）、支出（申请、报销、备用金）、资源、项目（经费卡）
-  const secOf = (tv: Todo): string => /^#\/(budget|budget-year|caps|review|requests|petty|plan|topic)/.test(tv.href) || isBw(tv.href) ? 'topic' : /^#\/(school|procure)/.test(tv.href) ? 'fund' : /^#\/(pool|resource)/.test(tv.href) ? 'res' : /^#\/(card|funds|settle|cards)/.test(tv.href) ? 'fund' : 'mine';
-  const risks = todo.filter((tv) => tv.href.startsWith('#/card/') || isBw(tv.href));
+  const secOf = (tv: Todo): string => /^#\/(budget|budget-year|caps|review|requests|petty|plan|topic)/.test(tv.href) ? 'topic' : /^#\/(school|procure)/.test(tv.href) ? 'fund' : /^#\/(pool|resource)/.test(tv.href) ? 'res' : /^#\/(card|funds|settle|cards)/.test(tv.href) ? 'fund' : 'mine';
+  const risks = todo.filter((tv) => tv.href.startsWith('#/card/'));
   const todoTable = (rows: Todo[], none: string) => rows.length === 0 ? <Empty>{none}</Empty> : (
     <div className="scroll"><table className="wb-table">
       <thead><tr><th>{t('类型')}</th><th>{t('事项')}</th><th /></tr></thead>
@@ -449,7 +447,7 @@ export function Home({ me, view: asked = 'finance', canUse = true }: { me: Me; v
           ], t('课题的资源'))}
           <p className="hint">{t('每个课题、研究单元名下的设备、接口额度和申领记录，在它自己的页面里。')}</p>
         </section>
-        <p className="hint">{tn('研究单元的阶段稿、双周表和投稿与评审在「研究」一组：{0}、{1}。', { 0: <a href="#/research">{t('研究目录')}</a>, 1: <a href="#/outcome">{t('成果')}</a> })}</p>
+        <p className="hint">{tn('研究单元的阶段稿和投稿与评审在「研究」一组：{0}、{1}。', { 0: <a href="#/research">{t('研究目录')}</a>, 1: <a href="#/outcome">{t('成果')}</a> })}</p>
       </div>
     );
   }

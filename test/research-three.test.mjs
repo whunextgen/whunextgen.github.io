@@ -3,8 +3,8 @@
 // 一、边栏「研究」一组只有三项：研究目录、迭代、成果；名字一个词；双周表、双选不再单列；
 // 二、研究目录两栏（双选已取消）：目录、研究单元申请，地址 #/research[/apply][/<参数>]；
 // 三、研究单元申请在新栏照原来的组件办，按钮按权限出现；#/apply 只办立项；
-// 四、研究单元主页登双周表：负责人和名单里的人只在登记日出登记表，不补登；旁人只看；
-// 五、首页待办的双周表链到对应单元主页的双周表一节；#/unit/mine 按本人的研究单元再定去处；
+// 四、双周表已取消（0783）：研究单元主页没有登记表，以前登记的只读可查；
+// 五、首页和待办里没有双周表；#/unit/mine 按本人的研究单元再定去处；
 // 六、旧地址跳转（movedRoute，location.replace）；站内链接、通知卡片不再指向旧地址；
 // 七、成果页有宣传、论文支持、平行投稿报备的入口，宣传的代码不动；
 // 八、没有页丢入口；英文词典有新名字。
@@ -125,7 +125,7 @@ assert.ok(main.includes("current === '/research' ? <ResearchDir me={me} {...(res
 const dir = async (who, tab, arg = '') => { FIX = await fixFor(ME[who].id); return html(h(ResearchDir, { me: ME[who], tab, arg })); };
 let s = await dir('成员', 'dir');
 assert.deepEqual(tabsOf(s), [['目录', true], ['研究单元申请', false]], '默认在目录一栏'); n++;
-assert.ok(s.includes('<h2>研究目录</h2>') && s.includes('虚构单元一') && s.includes('本期双周表') && s.includes('href="#/research/apply/new"'), '目录一栏：按课题列研究单元、本期双周表一列；页首申请研究单元'); n++;
+assert.ok(s.includes('<h2>研究目录</h2>') && s.includes('虚构单元一') && !/双周表|停滞/.test(s) && s.includes('href="#/research/apply/new"'), '目录一栏：按课题列研究单元，没有双周表和停滞；页首申请研究单元'); n++;
 assert.ok(!s.includes('新立课题'), '新立课题只给财务岗'); n++;
 assert.ok((await dir('财务岗', 'dir')).includes('新立课题'), '财务岗在目录一栏新立课题'); n++;
 assert.deepEqual(tabsOf(await dir('成员', 'apply')), [['目录', false], ['研究单元申请', true]]); n++;
@@ -148,59 +148,40 @@ FIX = await fixFor(M);
 s = html(h(ApplyPage, { me: ME.成员 }));
 assert.ok(s.includes('<h2>立项</h2>') && !s.includes('id="unit-apply"') && s.includes('href="#/research/apply"'), '#/apply 只办立项，研究单元申请链到研究目录'); n++;
 
-// ---------- 四、研究单元主页登双周表 ----------
+// ---------- 四、研究单元主页：双周表已取消（0783），以前登记的只读可查 ----------
 const unitPage = async (who, id = U1, tab = 'now') => { FIX = await fixFor(ME[who].id); return html(h(UnitPage, { me: ME[who], id, tab })); };
-const bwSec = (s) => s.slice(s.indexOf('id="sec-biweekly"'), s.indexOf('</section>', s.indexOf('id="sec-biweekly"')));
-const bw0 = (await as(P, () => q('select open, can_fill, filled, period_start::text p from api.biweekly_status where project_id = $1', [U1])))[0];
-assert.deepEqual([bw0.open, bw0.can_fill, bw0.filled, bw0.p], [true, true, false, '2026-12-07'], '登记日：单元负责人可以登记、尚未登记'); n++;
+TODAY = '2026-12-07';   // 原来的登记日
 s = await unitPage('单元负责人');
-assert.ok(bwSec(s).includes('<form') && bwSec(s).includes('写作进度') && bwSec(s).includes('>登记</button>'), '登记日：单元负责人在主页本期一栏登记'); n++;
-assert.ok(s.includes(`href="#/unit/${U1}/biweekly"`) && s.includes('登双周表'), '页首「登双周表」滚到本页双周表一节'); n++;
-assert.ok(!s.includes('href="#/biweekly"'), '主页不再链到双周表页'); n++;
-assert.ok(bwSec(await unitPage('两单元成员')).includes('<form'), '名单里的人也能登'); n++;
-assert.ok(!bwSec(await unitPage('旁人')).includes('<form'), '旁人只看，不出登记表'); n++;
-assert.ok(!bwSec(await unitPage('财务岗')).includes('<form'), '财务岗只看'); n++;
-assert.deepEqual(tabsOf(await unitPage('单元负责人', U1, 'biweekly')).find(([, on]) => on), ['本期', true], '#/unit/<编号>/biweekly 打开本期一栏'); n++;
-const ui = readFileSync('web/src/pages/Unit.tsx', 'utf8');
-assert.ok(/toBw\) scrollToAnchor\('sec-biweekly'\)/.test(ui), '并滚到双周表一节'); n++;
-// 登记日规矩照旧：不是登记日的不出登记表、不补登；登记照旧走 save_biweekly_report，数据库也拒绝
-TODAY = '2026-12-09';
-s = await unitPage('单元负责人');
-assert.ok(!bwSec(s).includes('<form') && bwSec(s).includes('不能补登') && bwSec(s).includes('下一个登记日'), '过了登记日：不出登记表，提示不能补登和下一个登记日'); n++;
-await assert.rejects(() => as(P, () => q("select save_biweekly_report($1,'2026-12-07','idea','问','做','变',null,'分','下')", [U1])), '登记日以外数据库也不收'); n++;
-TODAY = '2026-12-07';
-await as(P, () => q("select save_biweekly_report($1,'2026-12-07','idea','虚构问题','做','变',null,'分','下')", [U1]));
-s = await unitPage('单元负责人');
-assert.ok(bwSec(s).includes('本期已登记') && bwSec(s).includes('更新登记'), '登记日当天登了的可以更新'); n++;
-assert.ok(readFileSync('web/src/pages/Biweekly.tsx', 'utf8').includes("rpc('save_biweekly_report'"), '登记用原来的接口'); n++;
+assert.ok(!/双周表|停滞/.test(s) && !s.includes('写作进度'), '登记日当天：没有登记表和入口'); n++;
+assert.ok(!(await unitPage('单元负责人', U1, 'history')).includes('双周表'), '以前没登记过的，历史里也不提'); n++;
+await assert.rejects(() => as(P, () => q("select save_biweekly_report($1,'2026-12-07','idea','问','做','变',null,'分','下')", [U1])), /双周表已经取消，不用再登记/, '数据库也不收'); n++;
+await q("insert into biweekly_report(project_id,period_start,stage,question,done,changed_judgment,division,next_plan,submitted_by) values($1,'2026-11-23','idea','虚构问题','做','变','分','下',$2)", [U1, P]);
+s = await unitPage('旁人', U1, 'history');
+assert.ok(s.includes('历次双周表') && s.includes('虚构问题') && !s.includes('<form'), '以前登记的大家都看得到，只读'); n++;
+assert.deepEqual(tabsOf(await unitPage('单元负责人', U1, 'biweekly')).filter(([, on]) => on).length, 1, '#/unit/<编号>/biweekly 旧地址照样打得开'); n++;
 
 // ---------- 五、待办链接、#/unit/mine ----------
 // 待办在库里算（0342 todo_t1_home → my_todo_all → api.my_todo），首页照 api.my_todo 显示：先查库，再看首页
-const todoOf = async (who) => (await as(ME[who].id, () => q("select kind, obj_id, link from api.my_todo where kind like 'biweekly%' order by link")));
-assert.deepEqual((await todoOf('两单元成员')).map((r) => [r.kind, r.obj_id, r.link]), [['biweekly_open', U2, `#/unit/${U2}/biweekly`]], '库里的待办：该登的单元一条（已登的单元一不列），链到那个单元主页的双周表'); n++;
-assert.deepEqual(await todoOf('旁人'), [], '库里的待办：不在研究单元里的没有双周表'); n++;
+assert.equal((await as(P2, () => q("select 1 from api.my_todo where kind like 'biweekly%' or kind like '%stall%'"))).length, 0, '库里的待办没有双周表和停滞'); n++;
 const home = async (who) => { FIX = await fixFor(ME[who].id); // 首页任务面板在 effect 里挂事件；只在渲染时给个 window 空壳（常驻会让 PGlite 当成浏览器）
   globalThis.window = { addEventListener() {}, removeEventListener() {}, setTimeout, clearTimeout, location: { hash: '' } };
   try { return html(h(MyHome, { me: ME[who], tab: 'turn' })); } finally { delete globalThis.window; } };
-s = await home('两单元成员');
-assert.ok(s.includes(`href="#/unit/${U2}/biweekly"`) && s.includes('双周表 · 虚构单元二'), '待办（任务 · 本期）：该登的单元一条，链到那个单元主页的双周表'); n++;
-assert.ok(!s.includes(`href="#/unit/${U1}/biweekly">登记`) && !s.includes('href="#/biweekly"'), '已登的不再列；不再链到双周表页'); n++;
-assert.ok(!/#\/unit\/[0-9a-f-]{36}\/biweekly/.test(await home('旁人')), '不在研究单元里的没有双周表待办'); n++;
+for (const who of ['两单元成员', '单元负责人', '旁人']) { assert.ok(!/双周表|停滞|\/biweekly/.test(await home(who)), `${who}：待办（任务 · 本期）没有双周表和停滞`); n++; }
 // 六、「集群账号」一栏：不在研究单元里也能登记或申请（议题 #234）；0620 起在「我的 › 账号」
 FIX = await fixFor(X); const outsider = html(h(AccountPage, { me: ME.旁人 }));
 assert.ok(outsider.includes('集群账号') && outsider.includes('GPU 集群的登录用户名') && outsider.includes('登记本人的集群用户名'), '我的 › 账号有集群账号一栏，还没有研究单元也能登记'); n++;
 assert.ok(outsider.includes('申请集群账号'), '还没有集群账号的可以申请'); n++;
-const mine = async (who, tab = 'biweekly') => { FIX = await fixFor(ME[who].id); html(h(UnitMine, { me: ME[who], tab })); return replaced[0]; };
+const mine = async (who, tab = 'history') => { FIX = await fixFor(ME[who].id); html(h(UnitMine, { me: ME[who], tab })); return replaced[0]; };
 assert.equal(await mine('单元负责人'), '#/research/mine', '负责两个研究单元：到研究目录「我参与的」'); n++;
 assert.equal(await mine('两单元成员'), '#/research/mine'); n++;
 await q('update project_member set left_on = $2 where project_id = $1 and user_id = $3', [U2, '2026-12-01', P2]);
-assert.equal(await mine('两单元成员'), `#/unit/${U1}/biweekly`, '只在一个研究单元里：直接到它主页的双周表一节'); n++;
+assert.equal(await mine('两单元成员'), `#/unit/${U1}/history`, '只在一个研究单元里：直接到它主页'); n++;
 assert.equal(await mine('两单元成员', 'roster'), `#/unit/${U1}/roster`, '其他标签照带'); n++;
-assert.equal(await mine('旁人'), '#/s-research', '不在研究单元里：到研究纵览（全中心的双周表汇总）'); n++;
+assert.equal(await mine('旁人'), '#/s-research', '不在研究单元里：到研究纵览'); n++;
 assert.equal(await mine('财务岗'), '#/s-research', '财务岗看汇总在研究纵览'); n++;
 assert.ok(/const unitR = route\.match\(\/\^\\\/unit\\\/\(\[0-9a-f-\]\{36\}\|mine\)/.test(main) && main.includes("unitR[1] === 'mine' ? <UnitMine"), '#/unit/mine 有路由'); n++;
 const panel = readFileSync('web/src/pages/MyHome.tsx', 'utf8');   // 0620：原个人卡片（card.tsx）撤下，入口在首页任务面板
-assert.ok(panel.includes('href="#/unit/mine/biweekly"'), '首页任务面板的「双周表」到本人研究单元的双周表'); n++;
+assert.ok(!panel.includes('biweekly"'), '首页任务面板没有双周表入口'); n++;
 
 // ---------- 六、旧地址 ----------
 const src = main.slice(main.indexOf('export function movedRoute'), main.indexOf('\n}\n', main.indexOf('export function movedRoute')) + 2)
@@ -208,7 +189,7 @@ const src = main.slice(main.indexOf('export function movedRoute'), main.indexOf(
 const movedRoute = new Function(src)();
 const ID = '11111111-2222-3333-4444-555555555555';
 for (const [from, to] of [['/select', '/research'], ['/select/whatever', '/research'], ['/select?x=1', '/research'],
-  ['/biweekly', '/unit/mine/biweekly'], ['/biweekly/x', '/unit/mine/biweekly'],
+  ['/biweekly', '/unit/mine/history'], ['/biweekly/x', '/unit/mine/history'],
   ['/milestones', '/outcome'], ['/milestones?kind=accept', '/outcome?kind=accept'],
   ['/apply/unit', '/research/apply'], ['/apply/new', '/research/apply/new'], [`/apply/${ID}`, `/research/apply/${ID}`], [`/projects/${ID}`, `/research/apply/${ID}`]]) {
   assert.equal(movedRoute(from), to, `${from} → ${to}`); n++;
@@ -226,12 +207,12 @@ for (const f of [...walk('web/src'), 'worker/src/index.ts']) {
   assert.ok(!/#\/(select|biweekly|milestones)\b/.test(c), `${f} 还有指向 #/select、#/biweekly、#/milestones 的链接`); n++;
   assert.ok(!/#\/apply\/(unit|new|\$\{)/.test(c), `${f} 还有指向 #/apply 研究单元申请的链接`); n++;
 }
-// 通知卡片：研究单元申请去研究目录的栏，双周表去本人研究单元或研究纵览，双周表的飞书任务直达那个单元；数据库函数里拼的链接不改，靠前端跳转
+// 通知卡片：研究单元申请去研究目录的栏；双周表的通知规则和飞书任务已撤（0783）；数据库函数里拼的链接不改，靠前端跳转
 const worker = readFileSync('worker/src/index.ts', 'utf8');
 const rules = worker.slice(worker.indexOf('const NOTICE_RULES'), worker.indexOf('const NOTICE_FIELDS'));
 assert.ok(!/'\/(biweekly|select|milestones)'/.test(rules), '通知规则不再指向旧地址'); n++;
-for (const r of [/研究单元申请待同意\/, '研究单元申请待同意', '\/research\/apply'/, /\/\^双周表\(登记情况\|本期结果\)\/, '双周表', '\/s-research'/, /\[\/双周表\/, '双周表', '\/unit\/mine\/biweekly'\]/, /\/年度立项申请\|延续申请\/, '立项与延续申请', '\/apply'/]) { assert.ok(r.test(rules), `通知规则 ${r}`); n++; }
-assert.ok(worker.includes('`${origin}/#/research/apply/${body.act.unit}`') && worker.includes("#/unit/${row.project_id && /^[0-9a-f-]{36}$/.test(row.project_id) ? row.project_id : 'mine'}/biweekly"), '卡片直达申请那一笔；双周表任务直达单元'); n++;
+for (const r of [/研究单元申请待同意\/, '研究单元申请待同意', '\/research\/apply'/, /\/年度立项申请\|延续申请\/, '立项与延续申请', '\/apply'/]) { assert.ok(r.test(rules), `通知规则 ${r}`); n++; }
+assert.ok(worker.includes('`${origin}/#/research/apply/${body.act.unit}`') && !/双周表/.test(rules) && !/biweeklyTask/.test(worker), '卡片直达申请那一笔；没有双周表的卡片和飞书任务'); n++;
 
 // ---------- 七、成果页 ----------
 // 12-23 第二次审：稿件一张可排序的表，里程碑是第二栏；成果、评审在点进去的那篇稿件里（OutcomePane，和研究单元页共用）
@@ -239,7 +220,7 @@ const outcome = readFileSync('web/src/native/outcome/OutcomePage.tsx', 'utf8');
 for (const l of ['稿件', '里程碑', '登记投稿']) { assert.ok(outcome.includes(`t('${l}')`), `成果页有「${l}」`); n++; }
 const inOne = readFileSync('web/src/native/unit/OutcomePane.tsx', 'utf8');
 for (const l of ['评审', '各轮投稿', '成果等级']) { assert.ok(inOne.includes(`t('${l}')`), `一篇稿件里有「${l}」`); n++; }
-assert.ok(inOne.includes('<ArrUnit ') && readFileSync('web/src/native/outcome/ArrPane.tsx', 'utf8').includes("t('ARR 投稿申请')"), '研究单元页有「ARR 投稿登记」'); n++;
+assert.ok(inOne.includes('<ArrUnit ') && readFileSync('web/src/native/outcome/ArrPane.tsx', 'utf8').includes("t('投稿申请')"), '研究单元页有「投稿申请」'); n++;
 assert.ok(/rpc\('submission_save', \{ id: null/.test(outcome), '登记投稿走原来的办理'); n++;
 assert.ok(!outcome.includes('从这里办'), '不再有「从这里办」'); n++;
 assert.ok(readFileSync('web/src/milestones.tsx', 'utf8').includes('#/parallel-report'), '平行投稿报备从投稿点进'); n++;
@@ -248,13 +229,13 @@ for (const f of ['web/src/pages/PaperPost.tsx', 'web/src/pages/ParallelReport.ts
 
 // ---------- 八、没有页丢入口；英文 ----------
 // 改版前研究组的每一页，改版后在边栏、纵览页「本组的页」、研究目录的栏、成果页的入口或研究单元主页里找得到
-const enter = { '/select': '研究目录（双选已取消）', '/biweekly': '研究单元主页（研究目录点研究单元）', '/milestones': '成果', '/apply': '立项（研究纵览「本组的页」）', '/promotion': '成果页、本组的页', '/paper-post': '成果页、本组的页', '/parallel-report': '成果页、本组的页' };
+const enter = { '/select': '研究目录（双选已取消）', '/biweekly': '研究单元主页「稿子」', '/milestones': '成果', '/apply': '立项（研究纵览「本组的页」）', '/promotion': '成果页、本组的页', '/paper-post': '成果页、本组的页', '/parallel-report': '成果页、本组的页' };
 for (const [k, me] of Object.entries(ME)) {
   const g = nav.navGroups(me, false, hrNav).find((x) => x.key === 'research');
   const reach = new Set([g.home, ...g.pages.map(([to]) => to), ...g.more.map(([to]) => to)]);
   for (const old of ['/research', '/iterate', '/biweekly', '/select', '/milestones', '/apply', '/promotion', '/paper-post', '/parallel-report']) {
     const to = movedRoute(old) ?? old;
-    const ok = reach.has(to) || (to.startsWith('/research/') && reach.has('/research')) || (to === '/unit/mine/biweekly' && reach.has('/research'));
+    const ok = reach.has(to) || (to.startsWith('/research/') && reach.has('/research')) || (to === '/unit/mine/history' && reach.has('/research'));
     assert.ok(ok, `${k}：${old} 丢了入口（应在${enter[old] ?? '研究组'}）`); n++;
   }
 }

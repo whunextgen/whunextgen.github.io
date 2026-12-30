@@ -11,7 +11,7 @@ type Row = Record<string, any>;
 export interface ThesisUnit { id: string; code: string; name: string; owner_id: string; owner_name: string; owner_kind: string | null; parent_id: string | null; topic_owner_id: string | null; unit_status: string; thesis_at: string | null; need_senior: boolean }
 export const bjAt = (v?: string | null) => (v ? new Date(v).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false, month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—');
 const KIND: Record<string, string> = { phd: t('博士研究生'), master: t('硕士研究生'), postdoc: t('博士后'), ra: t('RA'), ri: t('RI'), teacher: t('教师') };
-const COND: [string, string][] = [['thesis_unit', t('建立毕业论文研究单元（一次性）')], ['thesis_biweekly', t('毕业论文研究单元按期登记双周表（每期一条）')]];
+const COND: [string, string][] = [['thesis_unit', t('建立毕业论文研究单元（一次性）')]];
 const RANK_NAME: Record<string, string> = { intern: 'Intern', assistant: 'Assistant', researcher: 'Researcher', rising_star: 'Rising Star', pi: 'PI', director: 'Director' };
 // 0645：逾期按学期计，第几次、怎么办的
 const downNote = (r: Row) => !r.late_action ? null
@@ -104,13 +104,13 @@ export function MainTaskPage({ me }: { me: Me }) {
       <ul className="mt-rows">{mine.map((r) => <li key={r.id}>
         <div className="mt-row1"><span className="mt-title">{isDuty(r) && <Badge>{r.post ? t('岗位职责') : t('职责')}</Badge>} {ghTitle(r)}</span>
           <Badge tone={ITEM_STATUS[r.status]?.[1]}>{ITEM_STATUS[r.status]?.[0] ?? r.status}</Badge></div>
-        <div className="mt-row2">{r.project_id ? <a href={unitHref(r.project_id, 'biweekly')}>{r.project_name}</a> : null}{r.project_id ? ' · ' : ''}{t('{0} 截止', { 0: bjDay(r.due_at) })}{r.coins != null ? ' · ' + t('{0} 名义币', { 0: Number(r.coins) }) : ''}</div>
+        <div className="mt-row2">{r.project_id ? <a href={unitHref(r.project_id)}>{r.project_name}</a> : null}{r.project_id ? ' · ' : ''}{t('{0} 截止', { 0: bjDay(r.due_at) })}{r.coins != null ? ' · ' + t('{0} 名义币', { 0: Number(r.coins) }) : ''}</div>
         {(r.manual || downNote(r)) && <div className="mt-row2">{[r.manual ? t('由中心负责人确认完成') : null, downNote(r)].filter(Boolean).join(' · ')}</div>}
       </li>)}</ul>
       <div className="scroll mt-desk"><table>
         <thead><tr><th>{t('任务')}</th><th>{t('研究单元')}</th><th>{t('截止')}</th><th>{t('状态')}</th><th className="r">{t('名义币')}</th></tr></thead>
         <tbody>{mine.map((r) => <tr key={r.id}><td>{isDuty(r) && <Badge>{r.post ? t('岗位职责') : t('职责')}</Badge>} {ghTitle(r)}{r.manual ? <span className="sub2">{t('由中心负责人确认完成')}</span> : null}{r.period_start ? <span className="sub2">{String(r.period_start).slice(5, 10)} {t('一期')}</span> : null}</td>
-          <td>{r.project_id ? <a href={unitHref(r.project_id, 'biweekly')}>{r.project_name}</a> : '—'}</td><td>{bjAt(r.due_at)}</td>
+          <td>{r.project_id ? <a href={unitHref(r.project_id)}>{r.project_name}</a> : '—'}</td><td>{bjAt(r.due_at)}</td>
           <td><Badge tone={ITEM_STATUS[r.status]?.[1]}>{ITEM_STATUS[r.status]?.[0] ?? r.status}</Badge>{r.done_at ? <span className="sub2">{bjAt(r.done_at)}</span> : null}{downNote(r) && <span className="sub2">{downNote(r)}</span>}</td>
           <td className="r">{r.coins != null ? Number(r.coins) : '—'}</td></tr>)}</tbody></table></div></>}
       {needA && <div style={{ marginTop: 12 }}>

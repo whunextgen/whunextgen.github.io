@@ -1,13 +1,14 @@
--- 0782 各系统的通知逐个标级别（0781 的四级）
+-- 0791 各系统的通知逐个标级别（0790 的四级）
 --   每一行：系统、函数、按出现先后的各处通知的级别。L log，I info，A action，U urgent；「.」不是通知，跳过；「I/A:条件」是条件成立时 I、否则 A。
 --   定级的规矩：要收件人动手才能往下走的是 action；结果、进展、知会是 info；24 小时内的会改期、取消，马上开会，是 urgent，更早的改期、取消是 info；
---   程序出错、同步、代码动态、认领、换卡时是 log；投稿池是 info；催办和到期提醒是 info，不当待办重复催。
+--   程序出错、同步、代码动态、认领、换卡时是 log；投稿池的情况是 info，要申请人补、要担保人填表的是 action；催办和到期提醒是 info，不当待办重复催。
+--   已经取消的事（质疑卡、联席会议、试做和双选）函数还在的一律 log，旧数据再触发也不发。
 --   某个函数里通知的处数对不上（别的改动加减过），直接报错，不猜；用 node scripts/notice-callers.mjs 核对和重新生成（用法见那个文件的开头）。以后改这些函数的，新写的通知也要带级别，没带的只留记录、不发（test/notice-level.test.mjs 会查）。
 -- 本文件可以重跑。
 -- 指南：已同步（web/src/guide.tsx、docs/manual/member.md、director.md）
 
 -- ---------- 会议：研讨会只发自己的群；讲座算宣传，发全员大群 ----------
--- 没设群的研讨会原来发大群，现在大群不收，会在群通知记录里留一条「没有发」。讲座在大群只放行预告和改期、取消（0781 notice_lecture_ok）
+-- 没设群的研讨会原来发大群，现在大群不收，会在群通知记录里留一条「没有发」。讲座在大群只放行预告和改期、取消（0790 notice_lecture_ok）
 create or replace function session_targets(p_session uuid) returns text[] language sql stable security definer set search_path = public as $$
   select case when m.kind = 'finance' then array['finmeet'] when m.kind = 'council' then array['council'] when m.kind = 'seminar' and sm.chat_id is not null then array[sm.chat_id] else array['group'] end
   from meeting_session m left join seminar sm on sm.code = m.seminar where m.id = p_session
@@ -124,7 +125,7 @@ begin
      'jsonb_strip_nulls(jsonb_build_object(''session'', m.id, ''kind'', p_kind, ''on'', case when p_kind = ''preview'' then m.held_on end))'),
     -- 预告每场只发一次：改到别的日子也不重发，没发出去的由 session_tell 处理
     ('session_notify_change', '    if (p_old_start at time zone ''Asia/Shanghai'')::date <> m.held_on then update meeting_session set preview_sent_at = null where id = m.id; end if;',
-     '    -- 预告每场只发一次（0782）'),
+     '    -- 预告每场只发一次（0791）'),
     ('meeting_live_tick', 'where s.status = ''open'' and s.signin_sent_at is null',
      'where s.status = ''open'' and s.kind <> ''lecture'' and s.signin_sent_at is null'),
     ('meeting_schedule_tick', '  -- 讲座预告：前一天上午十点以后发到大群',
@@ -144,6 +145,27 @@ begin
      'perform dmeet_tell(v_id, ''action'', it.user_id, '),
     ('dmeet_book', 'perform notify_user_link(tk.assigner_id, format(''%s 的',
      'perform dmeet_tell(v_id, ''info'', tk.assigner_id, format(''%s 的'),
+    -- 质疑卡已经取消，组织者不再记入质疑
+    ('set_seminar_organizers', '、开会并记入质疑', '，并主持开会'),
+    ('aldine_op_take', '（按中心模板建项目，或把研讨会质疑写成批注）', '（按中心模板建项目）'),
+    -- 联席会议群不再算在用的群
+    ('feishu_chat_save', 'or r.id = council_chat() or exists (select 1 from seminar where chat_id = r.id) then', '/* 在用 */ or exists (select 1 from seminar where chat_id = r.id) then'),
+    ('feishu_chat_save', 'case when r.id = council_chat() then ''联席会议群'' end, (select', '/* 研讨会 */ (select'),
+    ('trg_person_roster', '、开会并记入质疑', '，并主持开会'),
+    -- 担保人要在截稿以后填表；撤回的通知由 trg_arr_claim_notice 发
+    ('assign_arr', 'perform notify_user(p_sponsor, format(''ARR 担保已分配：「%s」一轮有一篇投稿由你担保。题目、方向和填表时限在「成果 › 投稿申请」里；做不了的，请在那里写明原因'', r.cycle));',
+     'perform notice(''submission:action'', p_sponsor::text, format(''「%s」有一篇投稿由你担保，请在 %s（北京时间）前到 OpenReview 填好担保表。做不了的，点开写明原因。'', arr_title(r.cycle),
+      (select bj_at(y.deadline + interval ''48 hours'') from arr_cycle y where y.name = r.cycle)), ''#/outcome/arr/'' || r.id, null, null, ''claim:'' || cid);'),
+    ('withdraw_arr', 'perform notify_user(c.sponsor_id, format(''ARR 担保已撤回：「%s」一轮分配给你的一项担保已撤回，名额已退回'', c.cycle));',
+     'null;   -- 通知由 trg_arr_claim_notice 发'),
+    ('arr_transfer', '  perform arr_send(nid, o.created_by);
+', '  perform arr_send(nid, o.created_by);
+  perform arr_moved_tell(nid);
+'),
+    ('arr_send', '  perform set_config(''app.center_quiet'', ''on'', true);
+', '  perform set_config(''app.center_quiet'', ''on'', true);
+  perform arr_unsent(''arr:'' || r.id);   -- 又交上来了，还没发出的「请补上」不再发
+'),
     ('office_cal_seen', 'perform notify_user_link(m.guest_id, format(''%s',
      'perform dmeet_tell(m.id, meet_level(m.starts_at), m.guest_id, format(''%s'),
     ('office_cal_seen', 'perform notify_user_link(m.guest_id, format(''Office',
@@ -176,9 +198,9 @@ task accept_task I A
 finance account_year_complete I
 token ack_cluster_quota L L L
 people add_merit I
-research add_query_member I I
+research add_query_member L L
 research adopt_review I
-research aldine_comment_sync I
+research aldine_comment_sync L
 research aldine_op_done I A
 research aldine_op_take A
 token allocate_resource I
@@ -188,7 +210,6 @@ people apply_star_item A
 meeting apply_submit A
 research arxiv_on_change L L
 research ask_snapshot_access A
-submission assign_arr I
 people assist_check_tick I
 people assist_github_tick I A
 system assist_handover A
@@ -199,14 +220,13 @@ system assist_reassign_save A
 system assist_remind_tick I . I
 people b_on_onboarding_completed I I I
 finance b_on_rank_changed A
-research biweekly_task_mark L
 token buy_api_quota L
 token buy_api_quota_real L L
 token buy_compute L
 token buy_compute_real L L
 research c_outcome_for_achievement A I
 research c_owner_changed I I I I
-research c_unit_ended I I I I I
+research c_unit_ended I L L L I
 meeting calendar_missing_alert A
 task cancel_task I
 token cancel_unit_key_op I
@@ -216,8 +236,8 @@ research check_outcome I/A:p_ok I/A:p_ok
 people check_term_goals I
 task claim_task L
 finance close_fund_project I I
-meeting close_pitch I
-meeting pitch_finish I
+meeting close_pitch L
+meeting pitch_finish L
 token cluster_account_verdict I/A:p_ok
 token cluster_request_done I
 token coin_mint_tick I
@@ -227,14 +247,14 @@ people confirm_onboard A
 finance confirm_project_return I
 finance confirm_salary_month I I
 research confirm_unit I I I
-meeting council_meeting_result_post I
-meeting council_member_drop I
-meeting council_vote_open_post I
-meeting council_vote_result_post I
+meeting council_meeting_result_post L
+meeting council_member_drop L
+meeting council_vote_open_post L
+meeting council_vote_result_post L
 task create_typed_task A
 system cron_beat L
-meeting d_motion_withdrawn_notify I I
-meeting d_person_left I
+meeting d_motion_withdrawn_notify L L
+meeting d_person_left L
 meeting d_session_created L
 meeting d_session_missed_notify I
 people decide_admission I A I
@@ -295,7 +315,6 @@ people give_praise I
 token grant_api_quota I L
 token grant_compute_hours I L
 people grant_role I
-research h_n_biweekly_task_ticked I
 meeting h_n_vc_owner_fallback I A
 research h_on_achievement_authors I I
 people h_on_admission_withdrawn I
@@ -303,17 +322,17 @@ people h_on_assessment I A I I
 finance h_on_budget_line I I
 finance h_on_budget_submitted I
 finance h_on_budget_year A I
-meeting h_on_council_rep_voted I I
+meeting h_on_council_rep_voted L L
 system h_on_feedback_issue_failed L
 finance h_on_fund_card I I
 finance h_on_fund_project I I I I
 people h_on_grant_revoked I
-meeting h_on_motion_vote_opened I
+meeting h_on_motion_vote_opened L
 submission h_on_parallel_report I I
 people h_on_path_done I
 finance h_on_petty_withdrawn I
 finance h_on_proposal_withdrawn I
-research h_on_query I I I I I
+research h_on_query L L L L L
 finance h_on_ruling I
 research h_on_snapshot_perm A
 finance h_on_tier_settled I A
@@ -331,12 +350,12 @@ people hr_urge_work A
 people hr_volunteer_interview A
 people i_on_assess_task_due I A
 people i_on_grant_expiry I I I I
-research i_on_query_join_asked A
-research i_on_query_join_declined I
+research i_on_query_join_asked L
+research i_on_query_join_declined L
 task i_on_task_due I I I
 finance issue_topic I
 finance j_leave_payroll I I
-research j_leave_query I
+research j_leave_query L
 people j_on_handover_completed I
 finance j_payroll_posted I
 finance j_payroll_unposted I
@@ -354,10 +373,10 @@ system llm_missing_alert L
 system llm_usage_log L
 people login_feishu_before_onboarding L A
 promo mark_promotion_published I
-meeting meeting_live_tick U . I I I
+meeting meeting_live_tick U . L L I
 meeting meeting_schedule_tick A U
 research milestone_drop I I I
-meeting motion_set_executor A I I
+meeting motion_set_executor L L L
 system nas_probe L L
 finance notify_topic_review A
 finance notify_year_fixed_review A
@@ -400,17 +419,17 @@ token return_allocation I
 submission return_parallel_report A
 research return_unit A
 research roster_add I I
-meeting s_council_on_rank I I
+meeting s_council_on_rank L L
 research s_on_member_removed I
 people s_on_person_confirmed I
 people s_on_term_goals I
 finance save_petty_cash A
 token save_resource_request A A
 meeting session_card_send U/I:session_card_now(m.starts_at,p_kind)
-meeting session_carry I
+meeting session_carry L
 token set_allocation_quota I I A
 system set_github_login A
-meeting set_meeting_minutes I
+meeting set_meeting_minutes L
 people set_rank I
 token set_secret I
 meeting set_seminar_organizer I
@@ -424,6 +443,7 @@ system site_change_save L A
 system site_live_tick L
 system site_on_deploy_failed L
 promo site_on_news_live I
+promo trg_promotion_files_after I
 research snapshot_pdf_remind_tick A
 decision special_notice I I
 finance submit_line_adjust A
@@ -435,8 +455,8 @@ finance submit_salary_month A
 task task_do_finish A I I
 task task_progress L
 people term_review_route I I
-meeting transcript_drafts_save A
-meeting transcript_save A
+meeting transcript_drafts_save L
+meeting transcript_save L
 finance trg_a_topic_budget A I
 system trg_api_token_event I
 research trg_c_roster I
@@ -448,7 +468,7 @@ finance trg_notify_pick_new A
 finance trg_notify_request A A I A I A I A A I A A I I I I I I I I I I I
 finance trg_notify_year I I A I
 meeting trg_organizer_min A I
-people trg_person_roster I I I
+people trg_person_roster I I L
 meeting trg_session_pitches I I
 token trg_stock_waiting I A I
 token trg_unit_key_due A
@@ -459,13 +479,10 @@ finance unconfirm_salary_month I
 meeting undo_meeting_open U
 meeting undo_pitch_decision I I
 finance unissue_topic I
-token unit_pause_sync I
-research unit_stall_tick I I I
 submission update_parallel_report A
 finance v_on_alloc_recalled I
 finance v_on_lines_placed I I I
 finance v_on_reimb_ask A I
-submission withdraw_arr I
 meeting withdraw_snapshot I
 $m$, '\n') x where btrim(x) <> '' loop
     a := string_to_array(ln, ' ');
@@ -492,38 +509,77 @@ $m$, '\n') x where btrim(x) <> '' loop
   end loop;
 end $do$;
 
--- ---------- 投稿池：看得到投稿池的人知道池子的情况，申请人只收自己那一篇的结果 ----------
--- 谁看得到按 arr_all() 判断，和投稿池页面同一个函数
-create or replace function arr_pool_users() returns uuid[] language plpgsql security definer set search_path = public as $$
+-- ---------- 投稿池：看得到这个池子全部的人知道池子的情况，申请人只收自己那一篇的，要他补的写明补什么、到哪天 ----------
+-- 都是私信，不进任何群。谁看得到按 arr_pool_all() 判断，和投稿池页面同一个函数
+create or replace function arr_pool_users(p_cycle text) returns uuid[] language plpgsql security definer set search_path = public as $$
 declare u uuid; me text := current_setting('app.uid', true); rc text := current_setting('app.role_cache', true); r uuid[] := '{}';
 begin
   for u in select id from app_user where active loop
     perform set_config('app.uid', u::text, true), set_config('app.role_cache', '', true);
-    if arr_all() then r := r || u; end if;
+    if arr_pool_all(p_cycle) then r := r || u; end if;
   end loop;
   perform set_config('app.uid', coalesce(me, ''), true), set_config('app.role_cache', coalesce(rc, ''), true);
   return r;
 end $$;
+-- 能改这份申请的那个人：研究单元的负责人；中心以外的投稿是登记的人
+create or replace function arr_person(r arr_registration) returns uuid language sql stable security definer set search_path = public as $$
+  select coalesce((select owner_id from project where id = r.project_id), r.created_by) $$;
+-- 补到哪天：申请截止日；已经过了的，截稿那天（北京时间），和 register_arr 收不收同一个口径
+create or replace function arr_until(p_cycle text) returns text language sql stable security definer set search_path = public as $$
+  select to_char(case when app_today() <= closes_on then closes_on else (deadline at time zone 'Asia/Shanghai')::date end, 'FMMM" 月 "FMDD" 日"') from arr_cycle where name = p_cycle $$;
+-- 还没发出去的旧一条不再发；返回撤下几条
+create or replace function arr_unsent(p_key text) returns int language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  update feishu_outbox set status = 'log', last_error = '后面有更新的一条', updated_at = now() where status in ('held', 'queued') and payload->>'key' = p_key and not (payload ? 'edit_of');
+  get diagnostics n = row_count; return n;
+end $$;
 create or replace function trg_arr_notice() returns trigger language plpgsql security definer set search_path = public as $$
-declare u uuid; txt text;
+declare u uuid; txt text; cy arr_cycle; head text; k text := 'arr_pool:' || new.cycle;
 begin
   if tg_op = 'UPDATE' then if new.status is not distinct from old.status then return null; end if; end if;
-  txt := format('投稿池本轮共 %s 篇，其中 %s 篇还没决定。', (select count(*) from arr_registration where cycle = new.cycle and status in ('pending', 'approved')),
+  select * into cy from arr_cycle where name = new.cycle;
+  txt := format('「%s」投稿池共 %s 篇，其中 %s 篇还没决定。', arr_title(new.cycle), (select count(*) from arr_registration where cycle = new.cycle and status in ('pending', 'approved')),
     (select count(*) from arr_registration where cycle = new.cycle and status = 'pending'));
   if new.status = 'pending' then
-    foreach u in array arr_pool_users() loop perform notice('submission:info', u::text, txt, '#/outcome/arr', null, null, 'arr_pool'); end loop;
+    foreach u in array arr_pool_users(new.cycle) loop perform notice('submission:info', u::text, txt, '#/outcome/arr', null, null, k); end loop;
   else
     -- 池子变了：还没发的那一条跟着改
-    update feishu_outbox set payload = payload || jsonb_build_object('text', txt) where status = 'held' and payload->>'key' = 'arr_pool';
+    update feishu_outbox set payload = payload || jsonb_build_object('text', txt) where status = 'held' and payload->>'key' = k;
   end if;
   -- 题目和理由不写进通知：能看通知记录的人不一定看得到这份申请。写明是哪天交的，点开就是那一份
-  if new.status in ('approved', 'moved', 'returned') and new.created_by is not null then
-    perform notice('submission:info', new.created_by::text, format('你 %s 交的 ARR 投稿申请%s', to_char(new.created_at at time zone 'Asia/Shanghai', 'FMMM月FMDD日'), case new.status
-      when 'approved' then '通过了，接下来由中心分配担保人。' when 'moved' then '没有通过，建议改投别的会，理由点开看。' else '退回了，改好可以再交，理由点开看。' end),
-      '#/outcome/arr/' || new.id, null, null, 'arr:' || new.id);
+  if new.status in ('approved', 'moved', 'returned') then
+    perform arr_unsent('arr:' || new.id);
+    head := format('你 %s交的「%s」投稿申请', to_char(new.created_at at time zone 'Asia/Shanghai', 'FMMM" 月 "FMDD" 日"'), arr_title(new.cycle));
+    perform notice(case new.status when 'returned' then 'submission:action' else 'submission:info' end, arr_person(new)::text, head || case new.status
+      when 'approved' then '通过了' || case when cy.reviewer_mode = 'registry' then '，接下来由中心分配担保人。' when cy.need_number then '，接下来到 OpenReview 投稿，把编号填回来。' else '。' end
+      when 'moved' then format('没有通过，建议改投 %s，理由点开看。', new.suggest_venue)
+      else format('退回了，请在 %s前改好再交，要改什么点开看。', arr_until(new.cycle)) end,
+      '#/outcome/arr/' || new.id, case new.status when 'returned' then '去修改' end, null, 'arr:' || new.id);
   end if;
   return null;
 end $$;
-revoke all on function arr_pool_users(), trg_arr_notice() from public;
-drop trigger if exists arr_notice on arr_registration;
-create trigger arr_notice after insert or update of status on arr_registration for each row execute function trg_arr_notice();
+-- 换会转过来的：缺几项的请申请人补，不缺的知会一声。原来那份「建议改投」还没发的，并成这一条
+create or replace function arr_moved_tell(p_id uuid) returns void language plpgsql security definer set search_path = public as $$
+declare r arr_registration; miss text;
+begin
+  select * into r from arr_registration where id = p_id;
+  select string_agg(case x when 'track' then '投稿方向' when 'resub' then '是不是重投' else '作者的审稿资格' end, '、' order by o) into miss
+    from jsonb_array_elements(arr_reg_issues(p_id)) i, jsonb_array_elements_text(i->'what') with ordinality w(x, o) where i->>'code' = 'missing';
+  miss := regexp_replace(miss, '、([^、]+)$', '和\1');
+  perform arr_unsent('arr:' || r.from_id);
+  perform notice(case when miss is null then 'submission:info' else 'submission:action' end, arr_person(r)::text,
+    format('你的稿件已转到「%s」', arr_title(r.cycle)) || case when miss is null then '，不用再填，等中心负责人决定。' else format('，请补上%s，%s前补完。', miss, arr_until(r.cycle)) end,
+    '#/outcome/arr/' || r.id, case when miss is not null then '去补齐' end, null, 'arr:' || r.id);
+end $$;
+-- 担保撤回：分配的那条还没发的，撤下就行；发过的告诉本人不用填表了
+create or replace function trg_arr_claim_notice() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if arr_unsent('claim:' || new.id) = 0 and new.sponsor_id is not null and new.sponsor_id is distinct from app_uid() and arr_is(new.cycle) then
+    perform notice('submission:info', new.sponsor_id::text, format('「%s」分给你担保的一篇投稿已撤回，不用填担保表了。', arr_title(new.cycle)), '#/outcome/arr');
+  end if;
+  return null;
+end $$;
+revoke all on function arr_pool_users(text), arr_person(arr_registration), arr_until(text), arr_unsent(text), trg_arr_notice(), arr_moved_tell(uuid), trg_arr_claim_notice() from public;
+create or replace trigger arr_notice after insert or update of status on arr_registration for each row execute function trg_arr_notice();
+create or replace trigger arr_notice after update of status on arr_claim for each row when (old.status in ('pending', 'agreed') and new.status = 'withdrawn') execute function trg_arr_claim_notice();

@@ -220,7 +220,7 @@ assert.deepEqual(texts(rows, /^研讨会散会：/), []); n++;
 lr = await liveRows();
 assert.equal(lr.length, 2); assert.equal(lr[1].payload.live.ended, false); n++;
 
-// ---------- 讲座：预告算宣传，前一天 9:00 发大群，只一次；到点自动开会，签到不另发消息（0782） ----------
+// ---------- 讲座：预告算宣传，前一天 9:00 发大群，只一次；到点自动开会，签到不另发消息（0791） ----------
 at('2026-12-05T08:20:00+08:00'); await tick();
 assert.equal(texts(await fresh(), /讲座预告/).length, 0); n++;
 at('2026-12-05T08:35:00+08:00'); await tick(); await tick();

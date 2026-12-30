@@ -48,7 +48,7 @@
 | 成长主线 | growth path | |
 | 期 | period | 两周一期 |
 | 登记日 | registration day | 每期第一天 |
-| 双周表 | biweekly report | |
+| 双周表 | biweekly report | 已取消登记，只用于以前的记录 |
 | 稿件 | manuscript | 飞书文档本身 |
 | 阶段稿 | stage draft | 某一期交的那一版 |
 | 主题研讨会 | thematic seminar | |

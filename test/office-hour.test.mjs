@@ -10,13 +10,14 @@ const one = async (sql, p = []) => (await q(sql, p))[0];
 let n = 0;
 const eq = (a, b, m) => { assert.deepEqual(a, b, m); n++; };
 const ok = (a, m) => { assert.ok(a, m); n++; };
+// 后台任务与成员一样以 app_api 身份进库，只是没有 app.uid：run(null, …) 也要切角色，漏授权才查得出来
 // 钟跟着真实时间走（日历读成的时刻按真实时间算），日期取下一个周一 10:00 起
 const DAY = 864e5, bj = (d) => new Date(+d + 8 * 36e5).toISOString().slice(0, 10);
 let mon = new Date(`${bj(new Date())}T10:00:00+08:00`); while (new Date(+mon + 8 * 36e5).getUTCDay() !== 1) mon = new Date(+mon + DAY);
 const at = (day, hm) => new Date(`${bj(new Date(+mon + day * DAY))}T${hm}:00+08:00`).toISOString();
 let clock = { today: bj(mon), now: mon.toISOString() };
 const ctx = (uid) => q("select set_config('app.uid',$1,false), set_config('app.today',$2,false), set_config('app.now',$3,false), set_config('app.role_cache','',false)", [uid || '', clock.today, clock.now]);
-const run = async (uid, text, p = []) => { await ctx(uid); if (uid) await db.exec('set role app_api'); try { return await q(text, p); } finally { await db.exec('reset role'); await ctx(null); } };
+const run = async (uid, text, p = []) => { await ctx(uid); await db.exec('set role app_api'); try { return await q(text, p); } finally { await db.exec('reset role'); await ctx(null); } };
 const raises = async (re, fn) => { let e = null; try { await fn(); } catch (x) { e = x; } assert.ok(e, '应当拒绝：' + re); assert.match(e.message, re); n++; };
 const user = async (name, rank, role = 'member') => {
   const id = (await one("insert into app_user(name,role,kind,feishu_open_id) values($1,$2,'phd',$3) returning id", [name, role, 'ou_' + Buffer.from(name).toString('hex').slice(-24)])).id;
@@ -216,6 +217,6 @@ eq((await q("select pg_get_function_identity_arguments(oid) a from pg_proc where
 const src2 = readFileSync('worker/src/index.ts', 'utf8'); ok(/office_book: \[\['start', 'text'\], \['unit', 'uuid'\], \['topic', 'text'\], \['draft', 'text'\]\],/.test(src2));
 await q("update path_param set value = '45' where key = 'office_minutes_ra'"); eq([await mins(A), (await row(h3)).minutes], [45, 30]); await q("update path_param set value = '30' where key = 'office_minutes_ra'");
 const dep = await one("select prosecdef from pg_proc where proname = 'office_cal_todo'"); ok(dep.prosecdef);
-for (const f of ["office_cal_todo()", "office_cal_target()", "office_cal_watch()"]) await raises(/permission denied/, () => run(A, `select * from ${f}`));
-await db.exec(readFileSync('supabase/migrations/0775_office_hour.sql', 'utf8')); n++;   // 可重跑
+for (const f of ["office_cal_todo()", "office_cal_target()", "office_cal_watch()"]) await raises(/当前角色不能执行此操作/, () => run(A, `select * from ${f}`));
+await db.exec(readFileSync('supabase/migrations/0775_office_hour.sql', 'utf8')); n++; await db.exec(readFileSync('supabase/migrations/0784_office_cal_grant.sql', 'utf8')); n++;   // 可重跑
 console.log(`office-hour: ${n} 项通过`);

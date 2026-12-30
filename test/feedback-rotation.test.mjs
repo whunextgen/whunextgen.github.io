@@ -87,7 +87,7 @@ const fr = await one('select issue_number, last_error from feedback where id = $
 ok(fr.issue_number === 610 && /422/.test(fr.last_error), '议题照常建成，指派被拒记在反馈的 last_error 上');
 const gp = await one("select payload from feishu_outbox where target = 'assist' and payload->>'thread' = 'issue:610'");
 ok(/虚构助理乙（轮转分派）/.test(gp.payload.text) && /请手动指派/.test(gp.payload.text), '协助群通报写明负责人和要手动指派');
-ok(!/虚构/.test(readFileSync('worker/src/index.ts', 'utf8').match(/\*\*负责\*\*：[^\n]*/)[0]), '议题正文的负责一行不带姓名');
+ok(!/feedback_todo\(|feedbackPostIssue/.test(readFileSync('worker/src/index.ts', 'utf8')), '反馈正文不再发到公开仓库（0786）');
 
 // ---------- 六、积压议题：建于界限以前的放宽时限，照常计入考评 ----------
 await q("insert into gh_issue(number, title, state, assignee, created_at) values (700, '虚构积压', 'open', 'fake-a', '2026-12-10T00:00:00Z'), (701, '虚构新议题', 'open', 'fake-a', '2026-12-17T00:00:00Z')");

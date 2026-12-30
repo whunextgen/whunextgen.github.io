@@ -351,20 +351,22 @@ export function PdfViewer({ doc, title, aldineProject, downloadUrl, startPage = 
 
 // ---------- 阶段稿：从 Aldine 交的看 PDF，贴链接的照旧打开链接 ----------
 const docs = new Map<string, Promise<{ doc: PdfDoc; url: string } | null>>();
-function loadSnapshotPdf(id: string): Promise<{ doc: PdfDoc; url: string } | null> {
-  if (!docs.has(id)) docs.set(id, (async () => {
+// id 可以是阶段稿，也可以是一份报告（取报告当时的稿子，0787）；ver 是交稿时间，改过稿的重新取
+function loadSnapshotPdf(id: string, ver = ''): Promise<{ doc: PdfDoc; url: string } | null> {
+  const k = `${id}:${ver}`;
+  if (!docs.has(k)) docs.set(k, (async () => {
     const r = await getResult<{ url: string } | null>(`/api/snapshot-pdf/${id}`);
-    if (!r?.url) return null;
+    if (!r?.url) { docs.delete(k); return null; }   // 还没导出的不留着，下次再取
     return { doc: await openPdf(r.url), url: r.url };
-  })().catch((e) => { docs.delete(id); throw e; }));
-  return docs.get(id)!;
+  })().catch((e) => { docs.delete(k); throw e; }));
+  return docs.get(k)!;
 }
 // 是否用看稿组件看：从 Aldine 交的（记了 Aldine 项目，或链接是 Aldine 项目的地址）
 export const viewsInZhengze = (s: { link?: string | null; aldine_project?: string | null }) => !!(s.aldine_project || aldineProjectOfLink(s.link));
 
-export function SnapshotViewer({ id, title, aldineProject, link, startPage, inline }: { id: string; title?: string; aldineProject?: string | null; link?: string | null; startPage?: number; inline?: boolean }) {
+export function SnapshotViewer({ id, ver, title, aldineProject, link, startPage, inline }: { id: string; ver?: string; title?: string; aldineProject?: string | null; link?: string | null; startPage?: number; inline?: boolean }) {
   const [st, setSt] = useState<{ doc: PdfDoc; url: string } | null | 'loading' | { error: string }>('loading');
-  useEffect(() => { let off = false; setSt('loading'); loadSnapshotPdf(id).then((x) => !off && setSt(x), (e) => !off && setSt({ error: (e as Error).message })); return () => { off = true; }; }, [id]);
+  useEffect(() => { let off = false; setSt('loading'); loadSnapshotPdf(id, ver).then((x) => !off && setSt(x), (e) => !off && setSt({ error: (e as Error).message })); return () => { off = true; }; }, [id, ver]);
   const proj = aldineProject ?? aldineProjectOfLink(link);
   if (st === 'loading') return <p className={inline ? 'hint' : 'pv-wait'}>{t('正在打开稿件…')}</p>;
   if (st === null || 'error' in st) return <div className={inline ? 'hint' : 'pv-wait'}>

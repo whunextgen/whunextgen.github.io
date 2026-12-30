@@ -1,11 +1,11 @@
 // 每天读一次研究单元绑定的 Aldine 项目（联动修补第二轮 l 线，迁移 0480）。Aldine 一侧不改，只用它已有的接口：
 //   GET /api/projects                     负责人看得到的项目（有没有、谁是所有者、本人的权限）
 //   GET /api/projects/<id>                清单里没有时再问一次：404、403 算读不到
-//   GET /api/projects/<id>/log?branch=main 上次以来 main 上的提交（与交阶段稿、双周表读提交同一个接口）
+//   GET /api/projects/<id>/log?branch=main 上次以来 main 上的提交（与交阶段稿读提交同一个接口）
 //   MCP list_comments                     开着的批注（谁被指派、正文里 @ 了谁）
-//   MCP project_structure、read_file      项目记忆文件（TASKS.md、FINDINGS.md、RESULTS.md、DECISIONS.md），双周表预填用（0621）
+//   MCP project_structure、read_file      项目记忆文件（TASKS.md、FINDINGS.md、RESULTS.md、DECISIONS.md）（0621）
 // 以研究单元负责人的身份登录（与 aldine-sync 同一条单点登录），每人登录一次读完他的几个项目；读到的交给数据库：
-//   aldine_watch_save 记提交（推进与停滞判断用）、批注待办、所有者；aldine_watch_extra 记提交说明和记忆文件（0621）；
+//   aldine_watch_save 记提交、批注待办、所有者；aldine_watch_extra 记提交说明和记忆文件（0621）；
 //   aldine_watch_miss 记读不到（连续几次即解除绑定）。
 // 登录不上的这一轮跳过，不算读不到。
 import { AldineError, type AldineSession } from './aldine-agent.ts';
@@ -88,7 +88,7 @@ async function watchOne(run: SyncRun, s: AldineSession, m: AldineMcp, w: Watch, 
   catch { /* 读不到批注的不动待办 */ }
   await run(null, 'select public.aldine_watch_save($1::uuid, $2::text, $3::text::jsonb, $4::text::jsonb, $5::text, $6::text)',
     [w.unit_id, w.aldine, JSON.stringify(commits), comments ? JSON.stringify(comments) : null, p?.access ?? null, p?.ownerName ?? null]);
-  // 提交说明、记忆文件（双周表预填用）；读不到的不影响上面
+  // 提交说明、记忆文件；读不到的不影响上面
   const memory = await readMemory(m, w.aldine).catch(() => null);
   await run(null, 'select public.aldine_watch_extra($1::uuid, $2::text, $3::text::jsonb, $4::text::jsonb)',
     [w.unit_id, w.aldine, JSON.stringify(commits.map((c) => ({ hash: c.hash, message: c.message }))), memory ? JSON.stringify(memory) : null]).catch(() => null);

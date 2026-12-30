@@ -47,13 +47,7 @@ assert.deepEqual([r.hourly, r.ran, r.wake, r.solo, r.meeting, r.outbox, r.ext], 
 // ---------- 四、写入时登记 ----------
 const U = (await one("insert into app_user (name, role, feishu_union_id) values ('虚构成员甲', 'member', 'on_demo_a') returning id")).id;
 await q("insert into feedback (user_id, body) values ($1, '虚构反馈')", [U]);
-assert.equal((await pending('feedbackSync')).length, 1, '提了反馈就叫醒反馈转议题'); n++;
-r = await run();
-assert.deepEqual(r.wake, ['feedbackSync'], '有活的这一轮叫 worker 办'); n++;
-assert.equal((await pending('feedbackSync')).length, 0, '交出去就算办了'); n++;
-await q("update feedback set tries = tries + 1, tried_at = now(), last_error = '虚构失败'");
-const retry = await pending('feedbackSync');
-assert.ok(retry.length === 1 && new Date(retry[0].due_at) > new Date(Date.now() + 9 * 60e3), '转议题失败的 10 分钟后再叫醒'); n++;
+assert.equal((await pending('feedbackSync')).length, 0, '反馈不再转议题，提了也不叫醒（0786）'); n++;
 await q("delete from due_job where kind = 'feedbackSync'");
 
 const U2 = (await one("insert into app_user (name, role, feishu_union_id) values ('虚构成员乙', 'member', 'on_demo_b') returning id")).id;

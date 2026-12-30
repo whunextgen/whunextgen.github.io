@@ -17,7 +17,7 @@ export function cardFields(c: Card): Field[] {
     { name: 'granted', label: t('下达数（元，按下达通知填写；留空则按各科目明细合计）'), type: 'number', required: false, value: c.granted != null ? String(num(c.granted)) : '' },
     { name: 'start_date', label: t('下达日'), type: 'date', value: day(c.start_date) },
     { name: 'cutoff_date', label: t('单据截止日'), type: 'date', value: day(c.cutoff_date) },
-    { name: 'settle_date', label: t('结清日（选填，结清前须填写）'), type: 'date', required: false, value: c.settle_date ? day(c.settle_date) : '' },
+    { name: 'settle_date', label: t('结清日（选填，到期自动提交结清）'), type: 'date', required: false, value: c.settle_date ? day(c.settle_date) : '' },
     { name: 'end_rule', label: t('到期处理'), options: END_RULE_CHOICES, value: c.end_rule },
     { name: 'rule_note', label: t('备注（选填）'), required: false, value: c.rule_note ?? '' },
     { name: 'received', label: t('已到账金额（元；横向经费的支出不得超过已到账，其他性质仅作记录）'), type: 'number', required: false, value: c.received != null ? String(num(c.received)) : '' },

@@ -1,5 +1,5 @@
 // 研究线联动（0370–0375）：研究单元绑定一个 Aldine 项目、成立即排建项目、名单增减排共享、质疑写批注并读回、
-// 录用生成待核对成果并按成果铸币、撤销录用不删成果、结束研究单元一次收尾、停滞从成立算起、课题结项、试做和申诉走名单入口、
+// 录用生成待核对成果并按成果铸币、撤销录用不删成果、结束研究单元一次收尾、停滞已取消（0783）、课题结项、试做和申诉走名单入口、
 // 换负责人通知、旧地址和旧说法、意向不接收。只用虚构数据
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -198,9 +198,9 @@ await call(D, "select save_project($1,'DEMO-T-01','DEMO-T-01','project',$2,true,
 ok(await outbox(B, /你已成为研究单元「DEMO-T-01」的负责人/) && await outbox(P, /负责人已改为 虚构乙/), '新旧负责人收到');
 await call(D, "select save_project($1,'DEMO-T-01','DEMO-T-01','project',$2,true,$3)", [U, P, topic]);
 
-// ---------- 九、停滞从成立算起 ----------
+// ---------- 九、停滞已取消（0783） ----------
 const U5 = await mkUnit('DEMO-T-05', P);
-eq((await call(P, 'select unit_stall($1) s', [U5]))[0].s, 'active', '新成立的不算停滞');
+eq((await call(P, 'select unit_stall($1) s', [U5]))[0].s, 'active', '恒为正常');
 
 // ---------- 十、中心负责人同意课题结项：下属单元结束、课题停用；同意申诉经名单入口 ----------
 const T2 = (await one("insert into project(code,name,owner_id,layer,active,proposed,kind) values('DEMO-S','虚构课题二',$1,'big',true,false,'project') returning id", [D])).id;

@@ -1,16 +1,16 @@
 import { useEffect, useState } from 'react';
-import { rpc, useViews, type ApiGrant, type BiweeklyReport, type BiweeklyStatus, type Me, type PeoplePick, type PersonPick, type Project, type ProjectAllocation, type ProjectAsset, type ProjectMember, type Req, type ResourceRequest, type UnitExec } from '../api';
-import { ActionDialog, Badge, Empty, Loading, day, money, num, scrollToAnchor, today } from '../ui';
+import { rpc, useViews, type ApiGrant, type BiweeklyReport, type Me, type PeoplePick, type PersonPick, type Project, type ProjectAllocation, type ProjectAsset, type ProjectMember, type Req, type ResearchUnit, type ResourceRequest, type UnitExec } from '../api';
+import { ActionDialog, Badge, Empty, Loading, day, money, num, today } from '../ui';
 import { UnitBasics, UNIT_STATUS, unitHref, type UnitTab } from '../unitBasics';
 import { PITCH, UnitIterate, periodOf, sessionOf, type Pitch, type Query, type SnapPdf, type Snapshot } from '../iterate';
 import { SnapshotDialog } from '../aldine';
-import { ClaimNames, ProgressParts, type UnitProgress } from '../unitProgress';
+import { ClaimNames, unitFacts, type UnitProgress } from '../unitProgress';
 import { SnapshotOpen } from '../pdfview';
 import { UnitReviews } from '../review';
 import { UnitArr } from '../arr';
 import { UnitMilestones } from '../milestones';
 import { UnitCluster, UnitToken, addDays, type UnitShare } from '../token';
-import { BiweeklyHistory, ReportForm, aldineLinkOf, bwMissed, bwStage } from './Biweekly';
+import { BiweeklyHistory, bwStage } from './Biweekly';
 import { ProjectAllocs, ProjectAssets, ProjectMembers, ResReqList } from './Project';
 import { RequestTable } from './Requests';
 import { ProjectStaffActs } from './Projects';
@@ -24,23 +24,20 @@ import { go as navTo } from '../bridge';
 // 研究单元主页（#/unit/<编号>/<标签>）。课题管钱（预算行只在课题上），研究单元管迭代：稿子、币、资源。
 // 本页不显示课题的预算、上限、调剂，只留一栏只读的「用了课题多少元」；设备是课题出资的，列出注明在本单元用的（0302）。各节都取现有视图，数据可见性照各视图的规则。
 const TABS: [UnitTab, string][] = [['now', t('本期')], ['history', t('迭代历史')], ['outcome', t('里程碑与成果')], ['roster', t('成员')], ['resource', t('资源与代币')]];
-const STEPS: ['applying' | 'active' | 'ended', string][] = [['applying', t('立项申请提交后、成立之前')], ['active', t('登记双周表、交阶段稿')], ['ended', t('不再登记和交稿')]];
+const STEPS: ['applying' | 'active' | 'ended', string][] = [['applying', t('立项申请提交后、成立之前')], ['active', t('交阶段稿')], ['ended', t('不再交稿')]];
 // 期次两周一期，自 2026-11-23 起为第 1 期
 const periodNo = (p: string) => Math.round((Date.parse(`${day(p)}T00:00:00Z`) - Date.parse('2026-11-23T00:00:00Z')) / (14 * 864e5)) + 1;
 
-// 双周表（第二轮整理第 4 步）：不再单独成页，在「本期」一栏的双周表一节登记；#/unit/<编号>/biweekly 打开「本期」并滚到这一节（首页待办、通知卡片的链接）
 export function UnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab: string }) {
   const f = { project_id: id };
   const { data, error, reload } = useViews<{ units: Project[]; members: ProjectMember[]; people: PeoplePick[]; persons: PersonPick[]; shares: UnitShare[]; snaps: Snapshot[]; pitches: Pitch[]; queries: Query[]; spdf: SnapPdf[];
-    bw: BiweeklyStatus[]; reps: BiweeklyReport[]; assets: ProjectAsset[]; allocs: ProjectAllocation[]; resreqs: ResourceRequest[]; uexec: UnitExec[]; reqs: Req[]; agrants: ApiGrant[];
+    reps: BiweeklyReport[]; assets: ProjectAsset[]; allocs: ProjectAllocation[]; resreqs: ResourceRequest[]; uexec: UnitExec[]; reqs: Req[]; agrants: ApiGrant[];
     cgrants: { id: string; project_id: string; hours: string; coins: string; bought_by_name: string | null; bought_at: string; expires_on: string | null }[]; uprog: UnitProgress[] }>({
     units: ['project', { id }], members: ['project_member', f], people: ['people_pick'], persons: ['person_pick'], shares: ['unit_share', f], snaps: ['snapshot', f], pitches: ['snapshot_pitch', f], queries: ['query', f], spdf: ['snapshot_pdf'],
-    bw: ['biweekly_status', f], reps: ['biweekly_report', f], assets: ['topic_asset', { unit_id: id }], allocs: ['project_allocation', f], resreqs: ['resource_request', f],
+    reps: ['biweekly_report', f], assets: ['topic_asset', { unit_id: id }], allocs: ['project_allocation', f], resreqs: ['resource_request', f],
     uexec: ['unit_exec', f], reqs: ['request', f], cgrants: ['compute_grant', f], agrants: ['api_grant', f], uprog: ['unit_progress', f],
   }, id);
   const [tab, setTab] = useState<UnitTab>(() => (TABS.some(([k]) => k === tab0) ? tab0 as UnitTab : 'now'));
-  const toBw = tab0 === 'biweekly';
-  useEffect(() => { if (data && toBw) scrollToAnchor('sec-biweekly'); }, [!!data, toBw]);
   const [act, setAct] = useState<Act | null>(null);
   const [snapFor, setSnapFor] = useState<{ s?: Snapshot } | null>(null);
   if (!data) return <Loading error={error} />;
@@ -57,11 +54,8 @@ export function UnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab: strin
   const curPitches = cur ? data.pitches.filter((x) => x.snapshot_id === cur.id) : [];
   const onRoster = r.owner_id === me.id || r.member;
   const canSubmit = live && onRoster;
-  const canEditCur = !!cur?.can_edit && !curPitches.some((x) => x.status === 'closed');
-  const bw = data.bw[0];
+  const canEditCur = !!cur?.can_edit && !cur.in_meeting;
   const reps = [...data.reps].sort((a, b) => b.period_start.localeCompare(a.period_start));
-  const bwCur = bw ? reps.find((x) => day(x.period_start) === day(bw.period_start)) : undefined;
-  const bwLast = bw ? reps.find((x) => day(x.period_start) < day(bw.period_start)) : undefined;
   const roster = (): [string, string][] => {
     const m = data.members.filter((x) => !x.left_on && x.user_id).map((x): [string, string] => [x.user_id!, x.user_name]);
     return r.owner_id && !m.some(([uid]) => uid === r.owner_id) ? [[r.owner_id, r.owner_name ?? t('负责人')], ...m] : m;
@@ -81,12 +75,10 @@ export function UnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab: strin
     {r.unit_status && <ol className="unit-steps" aria-label={t('研究单元状态')}>{STEPS.map(([k, d]) => <li key={k} aria-current={k === r.unit_status ? 'step' : undefined}><b>{UNIT_STATUS[k]}</b><small>{d}</small></li>)}</ol>}
     <UnitBasics unit={r} director={me.role === 'director'} onChange={reload} members={memberCount} extra={<UnitThesis unit={r} me={me} onChange={reload} />} />
     <ProjectStaffActs me={me} r={r} onChange={reload} />
-    {(canSubmit || cur || bw?.can_fill) && <div className="actions" style={{ justifyContent: 'flex-start', margin: '0 0 16px' }}>
+    {(canSubmit || cur) && <div className="actions" style={{ justifyContent: 'flex-start', margin: '0 0 16px' }}>
       {canSubmit && !cur && <button className="primary" onClick={() => setSnapFor({})}>{t('交本期阶段稿')}</button>}
       {cur && canSubmit && canEditCur && <button className="ghost" onClick={() => setSnapFor({ s: cur })}>{t('改本期阶段稿')}</button>}
       {cur && <a className="btn ghost" href={`#/snapshot/${cur.id}`}>{t('看本期阶段稿')}</a>}
-      {bw?.can_fill && <a className={`btn ${bw.open && !bw.filled ? 'primary' : 'ghost'}`} href={unitHref(r.id, 'biweekly')}>{bw.open ? t('登双周表') : t('双周表')}</a>}
-      {bw?.can_fill && <span className="sub2">{bw.filled ? t('本期双周表已登记') : bw.open ? t('今天是登记日，当天 24:00 截止') : t('下一个登记日 {0}', { 0: day(bw.register_day) })}</span>}
     </div>}
     <div className="tabs" role="tablist" style={{ marginBottom: 16 }}>{TABS.map(([k, label]) => <button key={k} role="tab" aria-selected={tab === k} aria-pressed={tab === k} onClick={() => go(k)}>{label}</button>)}</div>
   </>;
@@ -109,20 +101,11 @@ export function UnitPage({ me, id, tab: tab0 }: { me: Me; id: string; tab: strin
         <a className="btn ghost sm" href="#/iterate">{t('到「迭代」提交报告申请')}</a>
       </div>
     </section>
-    <section className="card" id="sec-biweekly">
-      <h3>{t('双周表')} {bw ? bw.filled ? <Badge tone="ok">{t('本期已登记')}</Badge> : bw.open ? <Badge tone="warn">{t('今天是登记日，尚未登记')}</Badge> : <Badge tone="bad">{t('本期逾期未登记')}</Badge> : null} {bw && bwMissed(bw)}</h3>
-      {data.uprog[0] && <div className="up-unit"><h4>{t('本期有推进')}</h4><ProgressParts p={data.uprog[0]} />
-        <ClaimNames unit={r.id} names={data.uprog[0].unclaimed} onDone={reload} /></div>}
-      {!bw ? <Empty>{t('只有进行中的研究单元登记双周表。')}</Empty> : <>
-        <p className="hint">{t('双周表只在每期第一天（登记日）登记，当天 24:00 截止，不补登。一期算有推进须双周表、Aldine 提交、专题会讨论三项都满足，已结束的一期不满足即停滞。')}{bw.open ? t('今天是登记日，交上一期的结果和这一期的计划。') : tn('下一个登记日是 {0}。', { 0: day(bw.register_day) })}{bw.last_stage ? t('最近写作进度：{0}。', { 0: bwStage(bw.last_stage) }) : ''}</p>
-        {/* 登记：负责人和名单里的人，只在登记日（或经特批的那一期）出登记表；其余日子只看 */}
-        {bw.can_fill && bw.open ? <ReportForm key={`${r.id}-${day(bw.period_start)}`} unit={bw} period={day(bw.period_start)} cur={bwCur} last={bwLast}
-            link={aldineLinkOf(data.snaps, data.spdf, data.members, bw, day(bw.period_start), me.id, r.aldine_main)} onSaved={reload} />
-          : bw.can_fill && !bw.filled ? <p className="hint">{t('本期的登记日已过，不能补登。')}</p> : null}
-        {reps.length > 0 && !(bw.can_fill && bw.open) && <BiweeklyHistory rows={reps.slice(0, 1)} />}
-      </>}
-      {reps.length > 1 && <div className="actions" style={{ justifyContent: 'flex-start' }}><button className="ghost sm" onClick={() => go('history')}>{t('历次登记')}</button></div>}
-    </section>
+    {data.uprog[0] && <section className="card">
+      <h3>{t('本期提交和汇报')}</h3>
+      <p>{unitFacts(data.uprog[0])}</p>
+      <ClaimNames unit={r.id} names={data.uprog[0].unclaimed} onDone={reload} />
+    </section>}
     {live ? <UnitIterate unit={r} me={me} /> : null}
   </>;
 
@@ -221,13 +204,12 @@ function UnitSpend({ r, me, exec, reqs, onChange }: { r: Project; me: Me; exec: 
 }
 const isLive = (r: Project) => r.unit_status === 'active';
 
-// #/unit/mine[/<标签>]：本人的研究单元（旧 #/biweekly、双周表通知卡片都到这里）。按本人能登记双周表的研究单元（负责人或名单里的人、进行中）：
-// 一个的直接进它的主页（标签照带，biweekly 即「本期」的双周表一节）；多个的到研究目录「我参与的」，每行有本期双周表登了没有；
-// 一个也没有的到研究纵览（全中心本期双周表登了多少，财务岗、中心负责人看汇总也在那里）
+// #/unit/mine[/<标签>]：本人的研究单元。按本人在做的研究单元（负责人或名单里的人、进行中）：
+// 一个的直接进它的主页（标签照带）；多个的到研究目录「我参与的」；一个也没有的到研究纵览
 export function UnitMine({ me: _me, tab }: { me: Me; tab: string }) {
-  const { data, error } = useViews<{ bw: BiweeklyStatus[] }>({ bw: ['biweekly_status'] });
-  const mine = data ? data.bw.filter((s) => s.can_fill) : null;
-  const to = !mine ? null : mine.length === 1 ? unitHref(mine[0].project_id, tab === 'biweekly' || TABS.some(([k]) => k === tab) ? tab as UnitTab : undefined)
+  const { data, error } = useViews<{ units: ResearchUnit[] }>({ units: ['research_unit', { mine: 'true' }] });
+  const mine = data ? data.units.filter((u) => u.mine && u.unit_status === 'active') : null;
+  const to = !mine ? null : mine.length === 1 ? unitHref(mine[0].id, tab === 'biweekly' ? 'history' : TABS.some(([k]) => k === tab) ? tab as UnitTab : undefined)
     : mine.length > 1 ? researchHref('dir', 'mine') : '#/s-research';
   useEffect(() => { if (to) navTo(to, true); }, [to]);
   return <Loading error={error} />;

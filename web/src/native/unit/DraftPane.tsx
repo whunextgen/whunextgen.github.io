@@ -1,33 +1,29 @@
-// 稿子（12-23 第二次审）：研究单元页的主角。最上面是本期阶段稿和本期推进，下面依次是历次阶段稿、质疑、审阅意见。
+// 稿子（12-23 第二次审）：研究单元页的主角。最上面是本期阶段稿、本期的提交和汇报，下面依次是历次阶段稿、质疑、审阅意见。
 // 质疑只列内容：不组队，也没有回应流程；以前组过队、已有结果的，点进去还能看当时的记录。
 import type { ReactNode } from 'react';
-import { rpc, type BiweeklyReport, type BiweeklyStatus, type Me, type Project } from '../../api';
+import { rpc, type BiweeklyReport, type Me, type Project } from '../../api';
 import { day } from '../../ui';
 import { t } from '../../i18n';
-import { PITCH, periodOf, sessionOf, type Pitch, type Query, type Snapshot } from '../../iterate';
+import { IN_MEETING, PITCH, periodOf, sessionOf, type Pitch, type Query, type Snapshot } from '../../iterate';
 import type { UnitProgress } from '../../unitProgress';
 import { viewsInZhengze } from '../../pdfview';
 import { addDays } from '../../token';
 import { bwStage } from '../../pages/Biweekly';
 import { today } from '../../ui';
 import { ExternalLink } from 'lucide-react';
-import { cn } from 'cn';
 import { buttonVariants } from '@/components/ui/button';
-import { CheckCircle } from '../kit';
 import { Group, GroupRow } from '../group';
 import { DataTable } from '../table';
 import { Blank, Btn, Facts, PaneHead, SectionHead } from '../split';
-import { ClaimNames, type Act, type Stall } from './parts';
+import { ClaimNames, type Act } from './parts';
 
 export interface ReviewNote { id: string; snapshot_id: string; project_id: string; seq: number; author_id: string; author_name: string; day: string; body: string; adopted_at: string | null; can_adopt: boolean }
 // 期次两周一期，自 2026-11-23 起为第 1 期
 export const periodNo = (p: string) => Math.round((Date.parse(`${day(p)}T00:00:00Z`) - Date.parse('2026-11-23T00:00:00Z')) / (14 * 864e5)) + 1;
 const md = (d: string) => day(d).slice(5);
 const span = (p: string) => t('第 {n} 期 · {0} 至 {1}', { n: periodNo(p), 0: md(p), 1: md(addDays(day(p), 13)) });
-// 双周表登记到 2026-12-21 那一期为止（12-23 定）。库里还没有截止的口径，这里先按期次收起
-export const BIWEEKLY_END = '2027-01-04';
 
-export interface DraftData { r: Project; me: Me; live: boolean; onRoster: boolean; snaps: Snapshot[]; cur?: Snapshot; canEditCur: boolean; pitches: Pitch[]; bw?: BiweeklyStatus; prog?: UnitProgress; stall: Stall; onSnap: (s?: Snapshot) => void; onReport: () => void; reload: () => void }
+export interface DraftData { r: Project; me: Me; live: boolean; onRoster: boolean; snaps: Snapshot[]; cur?: Snapshot; canEditCur: boolean; pitches: Pitch[]; prog?: UnitProgress; onSnap: (s?: Snapshot) => void; reload: () => void }
 
 // 本期阶段稿：手机的目录上面也放这一块
 export function CurrentDraft({ r, live, onRoster, cur, canEditCur, pitches, prog, onSnap, reload }: DraftData) {
@@ -45,7 +41,7 @@ export function CurrentDraft({ r, live, onRoster, cur, canEditCur, pitches, prog
         <div className="flex flex-wrap gap-2">
           <Btn href={`#/snapshot/${cur.id}`}>{t('看稿子和批注')}</Btn>
           {!viewsInZhengze(cur) && <a className={buttonVariants({ variant: 'secondary' })} href={cur.link} target="_blank" rel="noreferrer">{t('打开原稿')}<ExternalLink aria-hidden /></a>}
-          {live && onRoster && canEditCur && <Btn onClick={() => onSnap(cur)}>{t('改阶段稿')}</Btn>}
+          {live && onRoster && canEditCur && <Btn onClick={() => onSnap(cur)}>{t('改阶段稿')}</Btn>}{live && onRoster && cur.in_meeting && <span className="self-center text-sub text-muted-foreground">{IN_MEETING}</span>}
           {live && onRoster && <Btn href="#/iterate">{t('申请报告')}</Btn>}
         </div>
       </div>}
@@ -54,25 +50,20 @@ export function CurrentDraft({ r, live, onRoster, cur, canEditCur, pitches, prog
   </section>;
 }
 
-function Progress({ prog: p, bw, stall, pitches, cur, onReport }: DraftData & { prog: UnitProgress }) {
+// 本期的提交和汇报：只写事实，不评判
+function Progress({ p }: { p: UnitProgress }) {
   const names = p.authors.length <= 3 ? p.authors.join(t('、')) : t('{0} 等 {1} 人', { 0: p.authors.slice(0, 3).join(t('、')), 1: p.authors.length });
-  const seminar = cur ? [...new Set(pitches.filter((x) => x.snapshot_id === cur.id).map((x) => x.seminar_name))].join(t('、')) : '';
-  const fill = !!bw?.can_fill && !!bw.open;
-  const rows: { k: string; label: string; on: boolean | null; sub?: string; right: ReactNode }[] = [
-    ...(day(p.period_start) < BIWEEKLY_END ? [{ k: 'biweekly', label: t('双周表'), on: p.biweekly, sub: fill && !p.biweekly ? t('今天登记，24:00 截止') : undefined,
-      right: fill ? <Btn onClick={onReport}>{p.biweekly ? t('改双周表') : t('登双周表')}</Btn> : p.biweekly ? t('已登记') : t('未登记') }] : []),
-    { k: 'aldine', label: t('Aldine 提交'), on: p.bound && p.commits > 0, sub: p.commits > 0 ? names : p.bound ? undefined : t('先在「基本信息」绑定 Aldine 项目'), right: p.bound ? t('{n} 次', { n: p.commits }) : t('未绑定') },
-    { k: 'seminar', label: t('专题会讨论'), on: p.seminars === 0 ? null : p.discussed, sub: p.seminars === 0 ? undefined : seminar || undefined, right: p.seminars === 0 ? t('本期没有研讨会，不计') : p.discussed ? t('已讨论') : t('未讨论') },
+  const rows: { k: string; label: string; sub?: string; right: ReactNode }[] = [
+    { k: 'commits', label: t('本期 Aldine 提交'), sub: !p.bound ? t('先在「基本信息」绑定 Aldine 项目') : p.commits > 0 ? names : undefined, right: p.bound ? t('{n} 次', { n: p.commits }) : t('未绑定') },
+    { k: 'last', label: t('最近一次提交'), right: p.last_commit_at ? day(p.last_commit_at) : '—' },
+    { k: 'talk', label: t('最近一次研讨会汇报'), right: p.last_talk_on ? day(p.last_talk_on) : '—' },
   ];
-  const counted = rows.filter((x) => x.on !== null), done = counted.filter((x) => x.on).length;
-  return <section id="sec-biweekly">
-    <SectionHead note={`${done} / ${counted.length}`}>{t('本期推进')}</SectionHead>
+  return <section>
+    <SectionHead>{t('本期提交和汇报')}</SectionHead>
     <Group>{rows.map((x) => <GroupRow key={x.k}>
-      {x.on === null ? <span aria-hidden className="size-[22px] shrink-0 rounded-full border-[1.5px] border-dashed border-[var(--zz-label-3)]" /> : <CheckCircle checked={x.on} label={x.label} />}
-      <span className={cn('min-w-0 flex-1', x.on === null && 'text-muted-foreground')}>{x.label}{x.sub && <span className="block text-small text-muted-foreground">{x.sub}</span>}</span>
+      <span className="min-w-0 flex-1">{x.label}{x.sub && <span className="block text-small text-muted-foreground">{x.sub}</span>}</span>
       <span className="shrink-0 text-right text-sub text-muted-foreground tabular-nums">{x.right}</span>
     </GroupRow>)}</Group>
-    {(stall !== 'active' || !p.ok) && <p className="mt-1.5 px-1 text-small text-muted-foreground">{stall === 'terminate' ? t('连续停滞已满规定期数，已送中心负责人决定是否终止；本期都做到即撤下。') : stall === 'stalled' ? t('本期停滞，不带到下一期。') : t('都做到才算本期有推进。')}</p>}
   </section>;
 }
 
@@ -98,7 +89,7 @@ export function DraftPane({ d, base, item, reps, queries, notes, act }: { d: Dra
   return <div>
     <PaneHead title={t('稿子')} />
     <div className="[&>section:first-child>div:first-child]:mt-0"><CurrentDraft {...d} /></div>
-    {d.live && d.prog && <Progress {...d} prog={d.prog} />}
+    {d.live && d.prog && <Progress p={d.prog} />}
 
     <SectionHead note={d.snaps.length ? t('{n} 次', { n: d.snaps.length }) : undefined}>{t('历次阶段稿')}</SectionHead>
     {rows.length === 0 ? <Blank action={d.live && d.onRoster && !d.cur ? <Btn onClick={() => d.onSnap()}>{t('交第一次阶段稿')}</Btn> : undefined}>{t('还没有交过阶段稿。')}</Blank>
@@ -126,7 +117,7 @@ export function DraftPane({ d, base, item, reps, queries, notes, act }: { d: Dra
         {n.adopted_at ? <span className="shrink-0 text-sub text-muted-foreground">{t('已采纳')}</span> : n.can_adopt && <Btn onClick={() => act({ title: t('采纳审阅意见'), submitLabel: t('采纳'), hint: t('采纳后记入审阅人的「利」；可在下一次研讨会上作为质疑提出。'), fields: [], run: () => rpc('adopt_review', { id: n.id }) })}>{t('采纳')}</Btn>}
       </GroupRow>)}</Group></>}
 
-    {reps.length > 0 && <><SectionHead note={t('登到 {0} 那一期为止', { 0: addDays(BIWEEKLY_END, -14) })}>{t('双周表')}</SectionHead>
+    {reps.length > 0 && <><SectionHead note={t('已不再登记，以前的可以查看')}>{t('双周表')}</SectionHead>
       <DataTable label={t('双周表')} rows={reps} id={(x) => x.id} href={(x) => `${base}/w-${x.id}`} initial={['period', 'desc']} cols={[
         { key: 'period', label: t('期次'), main: true, cell: (x) => t('第 {n} 期 · {0}', { n: periodNo(x.period_start), 0: md(x.period_start) }), sort: (x) => day(x.period_start) },
         { key: 'stage', label: t('写作进度'), cell: (x) => bwStage(x.stage), sort: (x) => x.stage }, { key: 'who', label: t('登记人'), right: true, cell: (x) => x.updated_by_name ?? x.submitted_by_name ?? '—' },

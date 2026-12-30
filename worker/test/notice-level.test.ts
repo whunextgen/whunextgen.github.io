@@ -1,4 +1,4 @@
-// 极简卡片和大群的两道关（0781）：没有标题栏、图标、分栏字段、页脚；摘要是正文第一句；按钮一到两个；群里只有「去看」；办完原地改；大群不是置顶通知、宣传的不发；置顶失败写明原因
+// 极简卡片和大群的两道关（0790）：没有标题栏、图标、分栏字段、页脚；摘要是正文第一句；按钮一到两个；群里只有「去看」；办完原地改；大群不是置顶通知、宣传的不发；置顶失败写明原因
 import { plainCard, bigRefused, putTopNotice } from '../src/index.ts';
 let bad = 0, n = 0; const ok = (c: unknown, name: string, extra = '') => { n++; if (!c) { bad++; console.log('FAIL', name, extra); } };
 const O = 'https://example.test', ID = '00000000-0000-0000-0000-0000000000a1';

@@ -71,10 +71,12 @@ assert.equal(await val(null, "select snapshot_pdf_save($1,'done',null,null,null,
 // 再改成 Aldine：换下飞书导出的那份
 assert.equal((await save(A, { file: 'DemoPdfTok03' })).old, 'DemoFeishuPdf1'); n++;
 
-// ---------- 七、讨论完毕的不能再交；下一期是第 2 次 ----------
+// ---------- 七、讨论过的照样能交修改稿，报告当时的 PDF 不换下来（0787）；下一期是第 2 次 ----------
 await q("insert into snapshot_pitch(snapshot_id,seminar,status) values($1,'cog','closed')", [sid]);
-await raises(/讨论完毕/, () => call(A, 'select * from aldine_snapshot_meta($1)', [unit]));
-await raises(/讨论完毕/, () => save(A, { file: 'DemoPdfTok04' }));
+assert.equal(String((await call(A, 'select seq from aldine_snapshot_meta($1)', [unit]))[0].seq), '1'); n++;
+const again = await save(A, { file: 'DemoPdfTok04' });
+assert.deepEqual([again.id, again.old], [sid, null]); n++;
+assert.equal((await q('select pdf_token from pitch_draft d join snapshot_pitch x on x.id = d.pitch_id where x.snapshot_id = $1', [sid]))[0].pdf_token, 'DemoPdfTok03'); n++;
 today = '2026-12-07';
 assert.equal(String((await call(A, 'select seq from aldine_snapshot_meta($1)', [unit]))[0].seq), '2'); n++;
 const r3 = await save(A, { file: 'DemoPdfTok05' });

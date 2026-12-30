@@ -12,6 +12,7 @@ import { Group } from '../group';
 import { ActHost, type ListAct } from '../list';
 import { Blank, Btn, Facts, PaneHead } from '../split';
 import { ActRow, DirPage, Main, Mini, Side, type DirGroup } from '../dir';
+import { FileFacts, PromoFiles, fileBag, filesReady, type PromoFile } from './files';
 
 // lead：这一份此刻该办的那一步，放到主操作上
 interface PaneAct { label: string; onClick: () => void; lead?: boolean }
@@ -20,22 +21,28 @@ const fail = (m: string) => Promise.reject(new Error(m));
 export function NativePromotion({ me, route }: { me: Me; route: string }) {
   const [, , arg = '', more = ''] = route.split('?')[0].split('/'), mobile = useIsMobile();
   const director = me.role === 'director', fromId = arg === 'from' ? more : '';
-  const { data, error, reload } = useViews<{ rows: RawRow[]; setting: Setting[]; achs: Achievement[]; promo: PromoOfAch[] }>({ rows: ['promotion'], setting: ['promotion_setting'], achs: ['achievement'], promo: ['promotion_of_achievement'] });
+  const { data, error, reload } = useViews<{ rows: RawRow[]; setting: Setting[]; achs: Achievement[]; promo: PromoOfAch[]; files: PromoFile[] }>({ rows: ['promotion'], setting: ['promotion_setting'], achs: ['achievement'], promo: ['promotion_of_achievement'], files: ['promotion_file'] });
   const [people, setPeople] = useState<[string, string][]>([]);
   const [act, setAct] = useState<ListAct | null>(null);
   // 人员名单只有中心负责人会用到；别的角色请求会因权限不足失败，不放进同一批
   useEffect(() => { if (director) view<{ id: string; name: string; active: boolean }>('users').then((u) => setPeople(u.filter((x) => x.active).sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((x) => [x.id, x.name]))).catch(() => setPeople([])); }, [director]);
 
   // 申请、修改后重新提交
-  const apply = (r?: Row, from?: Achievement): ListAct => ({ title: r ? t('修改后重新提交（第 {form} 号）', { form: r.seq }) : t('申请组内宣传'), submitLabel: t('提交'),
+  const filesOf = (r?: Row) => (data?.files ?? []).filter((f) => r && f.promotion_id === r.id).sort((a, b) => a.sort - b.sort);
+  const apply = (r?: Row, from?: Achievement): ListAct => { const bag = fileBag(filesOf(r)); return { title: r ? t('修改后重新提交（第 {form} 号）', { form: r.seq }) : t('申请组内宣传'), submitLabel: t('提交'),
     hint: r?.note ? t('上次退回的意见：{note}', { note: r.note }) : from ? t('挂在成果：{0}「{1}」。内容连同通知原文一起送给审批人；没有现成通知的，审批人起草后给你看。', { 0: from.code, 1: from.title }) : t('内容连同通知原文一起送给审批人；没有现成通知的，审批人起草后给你看。'),
     fields: [{ name: 'content', label: t('要宣传的内容（做什么、面向谁、希望达到什么效果）'), type: 'area', value: r?.content ?? (from ? t('{0}（{1}）的成果宣传', { 0: from.title, 1: from.venue ?? from.year ?? from.code }) : '') },
       { name: 'has_notice', label: t('通知已经写好了'), type: 'check', value: r?.has_notice ? 'true' : 'false' }, { name: 'notice', label: t('通知原文（写好了才填）'), type: 'area', required: false, value: r?.notice ?? '' },
       { name: 'channels', label: t('期望的发布渠道（可不选，由审批人定）'), type: 'multi', options: CH_OPTIONS, required: false, value: arr(r?.want_channels).join(',') }],
-    run: (v) => { const has = v.has_notice === 'true';
+    extra: () => <PromoFiles bag={bag} />,
+    run: async (v) => { const has = v.has_notice === 'true';
       if (has && !v.notice.trim()) return fail(t('勾了「通知已经写好了」，请附上通知原文'));
       const args = { content: v.content, has_notice: has, notice: has ? v.notice : null, channels: v.channels || null, achievement: from?.id ?? null };
-      return r ? rpc('resubmit_promotion', { seq: r.seq, ...args }) : rpc('submit_promotion', args); } });
+      const files = filesReady(bag);
+      if (r) { if (files) await rpc('set_promotion_files', { seq: r.seq, files }); return rpc('resubmit_promotion', { seq: r.seq, ...args }); }
+      // 申请已经交上、只是附件没挂上的：再点一次只补附件，不会交成两份
+      bag.seq ??= (await rpc('submit_promotion', args)) as number;
+      if (files) await rpc('set_promotion_files', { seq: bag.seq, files }).catch((e) => { throw new Error(t('第 {seq} 号申请已提交，附件没有挂上：{err}。再点一次「提交」只补附件。', { seq: bag.seq ?? '', err: (e as Error).message })); }); } }; };
   const direct: ListAct = { title: t('直接发通知'), submitLabel: t('发到中心全员群'), hint: t('审批人和中心负责人可以直接发，不用走申请。中心负责人发的是置顶通知，发出后在群里置顶；审批人发的是宣传。大群里只显示 120 字（连标题），更长的请填按钮链接，让人点进去看全文。发出后可以在这条通知里修改。'),
     fields: [...noticeFields(undefined, false), { name: 'text', label: t('正文'), type: 'area' }, { name: 'at_all', label: t('@所有人'), type: 'check', value: 'false' }],
     run: (v) => { const bad = btnCheck(v); return bad ? fail(bad) : rpc('post_promotion_notice', { text: v.text, ...noticeArgs(v), at_all: v.at_all === 'true' }); } };
@@ -60,7 +67,7 @@ export function NativePromotion({ me, route }: { me: Me; route: string }) {
       ...(pending && !r.has_notice ? [go(r.draft ? t('改稿') : t('写稿'), { title: t('给第 {seq} 号写稿', { seq }), submitLabel: t('保存稿子'), hint: t('申请人在自己的申请里看得到这份稿子。通过时也可以直接改定稿。'),
         fields: [{ name: 'draft', label: t('通知稿'), type: 'area', value: r.draft ?? '' }], run: (v) => rpc('save_promotion_draft', { seq, draft: v.draft }) })] : []),
       ...(pending ? [
-        go(t('通过'), { title: t('通过第 {seq} 号', { seq }), submitLabel: t('通过并发布'), hint: `${t('选发布渠道，可多选。发通知由正则发到中心全员群，群里只显示 120 字（连标题），更长的要填按钮链接；微信群和小红书人工发布后回本页登记。通知标题、按钮和 @所有人只在选了「发通知」时用到。')}${t('选了「网站」的，要填「网站：」开头的新闻标题、分类和一句话摘要，正则向网站提交 PR，合并后发布；网站新闻里不写手机号、邮箱。')}`,
+        go(t('通过'), { title: t('通过第 {seq} 号', { seq }), submitLabel: t('通过并发布'), hint: `${t('选发布渠道，可多选。发通知由正则发到中心全员群，群里只显示 120 字（连标题），更长的要填按钮链接；微信群和小红书人工发布后回本页登记。通知标题、按钮和 @所有人只在选了「发通知」时用到。')}${t('选了「网站」的，要填「网站：」开头的新闻标题、分类和一句话摘要，正则向网站提交 PR，合并后发布；网站新闻里不写手机号、邮箱。')}${filesOf(r).some((f) => f.kind === 'send') ? t('选了「发通知」的，{n} 个宣传材料跟在通知后面发到群里。', { n: filesOf(r).filter((f) => f.kind === 'send').length }) : ''}`,
           fields: [{ name: 'channels', label: t('发布渠道'), type: 'multi', options: CH_OPTIONS, value: (r.want_channels.length ? r.want_channels : ['feishu']).join(',') },
             { name: 'text', label: t('定稿（可改；留空就用现有通知或草稿）'), type: 'area', required: false, value: r.final_text ?? (r.has_notice ? r.notice ?? '' : r.draft ?? '') }, ...noticeFields(r), ...siteFields(r), { name: 'note', label: t('给申请人的备注（可不填）'), type: 'area', required: false }],
           run: (v) => { const bad = btnCheck(v), site = v.channels.split(',').includes('website');
@@ -86,6 +93,7 @@ export function NativePromotion({ me, route }: { me: Me; route: string }) {
     return [
       [r.status === 'returned' ? t('退回意见') : r.status === 'rejected' ? t('原因') : t('备注'), r.note], [t('提交'), `${r.direct ? t('直接发') : t('第 {seq} 号', { seq: r.seq })} · ${r.user_name} · ${when(r.created_at)}`], [t('通知标题'), r.notice_title && `${r.notice_title}${r.at_all ? ` · ${t('@所有人')}` : ''}`],
       [t('内容'), !r.direct && r.content], [r.direct ? t('正文') : r.final_text ? t('定稿') : r.draft ? t('草稿') : t('附的通知'), text ?? (!r.direct && t('没有写好的通知'))], [t('按钮'), r.btn_text && r.btn_url && `${r.btn_text} → ${r.btn_url}`],
+      ...(['draft', 'send'] as const).map((k): [string, ReactNode] => { const fs = filesOf(r).filter((f) => f.kind === k); return [k === 'draft' ? t('写作材料') : t('宣传材料'), fs.length > 0 && <FileFacts files={fs} />]; }),
       [t('渠道'), r.status === 'approved' ? labels(r.channels) || t('未指定') : !r.direct && t('期望 {0}', { 0: labels(r.want_channels) || t('未指定') })],
       [t('发布'), Object.keys(r.published).length > 0 && Object.entries(r.published).map(([c, p]) => <span key={c} className="mb-1 block">{CH[c] ?? c}：{!p.auto ? t('已人工发布') : c === 'website' ? t('已合并到网站') : feishuText(r.feishu_state, r.feishu_error)} · {when(p.at)}{p.url && <> · <a className={a} href={p.url} target="_blank" rel="noreferrer">{t('链接')}</a></>}{c === 'feishu' && r.edit_state && ` · ${editText(r.edit_state, r.edit_error)}`}</span>)],
       [t('网站'), r.status === 'approved' && r.channels.includes('website') && !r.published.website && r.site_state && <>{SITE[r.site_state] ?? r.site_state}{r.site_error && r.site_state !== 'pr_open' && t('（{err}）', { err: r.site_error })}{r.site_pr_url && <> · <a className={a} href={r.site_pr_url} target="_blank" rel="noreferrer">{t('PR #{n}', { n: r.site_pr_number ?? '' })}</a></>}</>],

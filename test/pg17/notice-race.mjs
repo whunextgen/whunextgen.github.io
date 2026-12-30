@@ -1,4 +1,4 @@
-// 9:00 合并同时触发两次只发一条；再把整个发送程序跑一遍（0781）。PGlite 只有一个连接，测不了，放在真的 Postgres 上跑，飞书是假的：
+// 9:00 合并同时触发两次只发一条；再把整个发送程序跑一遍（0790）。PGlite 只有一个连接，测不了，放在真的 Postgres 上跑，飞书是假的：
 //   TEST_PG_URL=postgres://postgres@127.0.0.1:5432/postgres node --experimental-strip-types test/pg17/notice-race.mjs
 import { readFileSync, readdirSync } from 'node:fs';
 import assert from 'node:assert/strict';

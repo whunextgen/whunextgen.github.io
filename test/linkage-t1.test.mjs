@@ -121,7 +121,7 @@ const nd = async () => (await kinds(D)).filter((k) => k === 'director_decide').l
 await call(D, 'select decide_center($1, true, null)', [m]);
 eq(await nd(), n0 - 1, '决定后不再列');
 
-await q("select set_config('fp.level','system:urgent',false)");   // 0781：没标级别的只留记录；这里测的是发送通道，直接写的通知都按马上发
+await q("select set_config('fp.level','system:urgent',false)");   // 0790：没标级别的只留记录；这里测的是发送通道，直接写的通知都按马上发
 // ---------- 三、通知：挂对象、防重、退避重试、只算送达、重发、告警、每日卡片分道 ----------
 await db.exec(`create function t_notify(e object_event) returns void language plpgsql as $$ begin perform notify_sys(e.actor, '虚构提醒：同一句话'); end $$;`);
 await q("insert into event_rule (obj_kind, event, handler) values ('thing','pinged','t_notify')");

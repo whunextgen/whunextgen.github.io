@@ -1,7 +1,6 @@
-// 研究单元三项推进（0621）：一期算「有推进」须双周表、Aldine 提交、专题会讨论（这一期有研讨会的）三项都满足；
-// 已结束的一期不满足即停滞（stall_periods，默认 1）；progress_dual_from（默认 2026-12-21）以前的各期照旧口径，不倒算；
-// 本期三项做齐即恢复；首页卡片视图、待办、过问议题说法；日常 01 按 Aldine 提交自动登记（幂等、每期至多 10 天）；
-// 对不上人的署名认领后补 user_id；双周表预填视图。只用虚构数据
+// 研究单元本期的提交和汇报（0621 起记，0783 起只写事实）：Aldine 提交按北京时间分期计数；研讨会讨论结束才算汇报；双周表不再看，停滞不再判；
+// 徽章「推进」和成长主线用的口径（unit_period_parts.ok）：有提交，且这一期有研讨会的要在会上讨论过；progress_dual_from（默认 2026-12-21）以前的各期照旧，不倒算；
+// 首页卡片视图、待办；日常 01 按 Aldine 提交自动登记（幂等、每期至多 10 天）；对不上人的署名认领后补 user_id；提交说明和记忆文件。只用虚构数据
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
@@ -42,106 +41,76 @@ const commit = (u, at, author = '虚构负责人', message = null) =>
 const stall = async (u) => (await one('select unit_stall($1) s', [u])).s;
 const parts = async (u, per) => one('select * from unit_period_parts($1,$2)', [u, per]);
 
-// ---------- 一、四种情形：两项都有 / 只有双周表 / 只有提交 / 都没有（这一期没有研讨会，第三项不适用） ----------
-// 2027-01-20：本期 01-18，最近结束的一期 01-04（新口径），再往前 12-21（新口径）、12-07（旧口径）
+// ---------- 一、提交按期计数；登没登双周表不影响 ----------
+// 2027-01-20：本期 01-18，最近结束的一期 01-04，再往前 12-21、12-07（旧口径）
 const U1 = await unit('DEMO-PG-1'), U2 = await unit('DEMO-PG-2'), U3 = await unit('DEMO-PG-3'), U4 = await unit('DEMO-PG-4');
-for (const u of [U1, U2, U3, U4]) { await bw(u, '2026-12-21'); await commit(u, '2026-12-22T10:00:00+08:00'); }   // 12-21 一期都满足
-await bw(U1, '2027-01-04'); await commit(U1, '2027-01-05T09:00:00+08:00'); await bw(U1, '2027-01-18');   // 本期也登了（0643）
+await bw(U1, '2027-01-04'); await commit(U1, '2027-01-05T09:00:00+08:00');
 await bw(U2, '2027-01-04');
 await commit(U3, '2027-01-17T23:59:00+08:00');   // 01-04 一期的最后一分钟（北京时间）
 await commit(U4, '2027-01-18T00:00:00+08:00');   // 已是 01-18 一期，不算 01-04
-await day('2027-01-20');
-eq((await parts(U1, '2027-01-04')).ok, true, '两项都有（没有研讨会的一期）：算有推进');
-eq((await parts(U1, '2027-01-04')).seminars, 0, '01-04 一期没有研讨会：专题会讨论不适用');
-eq((await parts(U2, '2027-01-04')).ok, false, '只有双周表：不算');
-eq((await parts(U3, '2027-01-04')).ok, false, '只有提交：不算（提交不抵双周表）');
-eq((await parts(U3, '2027-01-04')).commits, 1, '按北京时间分期');
-eq((await parts(U4, '2027-01-04')).ok, false, '都没有：不算');
-eq([await stall(U1), await stall(U2), await stall(U3), await stall(U4)], ['active', 'stalled', 'stalled', 'stalled'], '本期登记日没登双周表：本期停滞');
+eq([(await parts(U1, '2027-01-04')).ok, (await parts(U1, '2027-01-04')).seminars], [true, 0], '有提交，这一期没有研讨会：汇报不适用');
+eq((await parts(U2, '2027-01-04')).ok, false, '以前登过双周表、没有提交的：不算');
+eq([(await parts(U3, '2027-01-04')).ok, (await parts(U3, '2027-01-04')).commits], [true, 1], '只看提交，没登双周表的照样算；按北京时间分期');
+eq((await parts(U4, '2027-01-04')).commits, 0, '下一期的提交不算进来');
+for (const u of [U1, U2, U3, U4]) eq(await stall(u), 'active', '都不再有停滞');
 
-// ---------- 二、专题会讨论：这一期有研讨会的，阶段稿要在会上讨论结束 ----------
+// ---------- 二、研讨会汇报：这一期有研讨会的，阶段稿要在会上讨论结束 ----------
 await q("insert into meeting_session(kind,seminar,held_on,starts_at,cfp_until,status) values('seminar','med','2027-01-07','2027-01-07T14:00:00+08','2027-01-06T14:00:00+08','done')");
-eq((await parts(U1, '2027-01-04')).seminars, 1, '01-04 一期有一场研讨会');
-eq([(await parts(U1, '2027-01-04')).ok, await stall(U1)], [false, 'active'], '上一期缺专题会讨论：那一期不算有推进，不带进本期（0666）');
+eq([(await parts(U1, '2027-01-04')).seminars, (await parts(U1, '2027-01-04')).ok], [1, false], '这一期有研讨会，还没汇报');
 const snap = (await one("insert into snapshot(project_id,period_start,seq,link,submitted_by) values($1,'2027-01-04',1,'https://example.com/d',$2) returning id", [U1, P])).id;
 const pitch = (await one("insert into snapshot_pitch(snapshot_id,seminar,status,format) values($1,'med','accepted','oral') returning id", [snap])).id;
 eq((await parts(U1, '2027-01-04')).discussed, false, '接收了还没讨论结束的不算');
 await q("update snapshot_pitch set status = 'closed', closed_at = '2027-01-07T16:00:00+08' where id = $1", [pitch]);
-eq([(await parts(U1, '2027-01-04')).discussed, (await parts(U1, '2027-01-04')).ok, await stall(U1)], [true, true, 'active'], '口头报告讨论结束：三项都满足');
+eq([(await parts(U1, '2027-01-04')).discussed, (await parts(U1, '2027-01-04')).ok], [true, true], '口头报告讨论结束');
 await q("update meeting_session set status = 'cancelled'");
 eq((await parts(U2, '2027-01-04')).seminars, 0, '取消的研讨会不算有研讨会');
 await q("update meeting_session set status = 'done'");
-// 缺双周表的一期，即使讨论过、有提交也不算
 const s2 = (await one("insert into snapshot(project_id,period_start,seq,link,submitted_by) values($1,'2027-01-04',1,'https://example.com/d',$2) returning id", [U3, P])).id;
 await q("insert into snapshot_pitch(snapshot_id,seminar,status,format,closed_at) values($1,'med','closed','poster','2027-01-07T16:00:00+08')", [s2]);
-eq([(await parts(U3, '2027-01-04')).discussed, (await parts(U3, '2027-01-04')).ok], [true, false], '海报讨论结束、有提交，缺双周表仍不算');
+eq((await parts(U3, '2027-01-04')).discussed, true, '海报讨论结束也算汇报');
 
 // ---------- 三、首页视图、待办、任务 ----------
-const row = (await call(P, 'select * from api.unit_progress where project_id = $1', [U2]))[0];
-ok(!!row, '负责人看得到本单元三项');
-eq([row.biweekly, row.commits, row.seminars, row.ok, row.stall, row.at_risk, row.bound], [false, 0, 0, false, 'stalled', true, true], '本期还什么都没有：本期不满足即停滞');
+const fact = async (uid, u) => (await call(uid, 'select commits, seminars, last_commit_at, last_talk_on::text t, biweekly, stall, at_risk, bound from api.unit_progress where project_id = $1', [u]))[0];
+let row = await fact(P, U2);
+eq([row.commits, row.last_commit_at, row.t, row.biweekly, row.stall, row.at_risk, row.bound], [0, null, null, null, 'active', false, true], '什么都没有的：提交 0 次，没有日期，也没有任何评判');
+row = await fact(A, U1);
+eq([row.commits, row.last_commit_at.toISOString(), row.t], [0, '2027-01-05T01:00:00.000Z', '2027-01-07'], '本期没有提交的，仍写出最近一次提交和最近一次汇报');
 eq((await call(X, 'select * from api.unit_progress where project_id = $1', [U2])).length, 0, '旁人看不到');
-// 0626：所属课题的负责人不在名单内也能读（课题页的小环、单元页的本期推进）
+// 0626：所属课题的负责人不在名单内也能读
 { const T = await user('虚构课题负责人');
   await q('update project set owner_id = $1 where id = $2', [T, topic]);
   eq((await call(T, 'select project_id from api.unit_progress where project_id = $1', [U2])).length, 1, '所属课题的负责人看得到');
   eq((await call(X, 'select project_id from api.unit_progress where project_id = $1', [U2])).length, 0, '换了课题负责人，旁人照样看不到');
   await q('update project set owner_id = $1 where id = $2', [D, topic]); }
-const todo = (await q("select title, link from my_todo_all where user_id = $1 and kind = 'unit_task_progress' and obj_id = $2", [P, U2]))[0];
-ok(/还差双周表、Aldine 提交/.test(todo.title) && todo.link.endsWith('/biweekly'), `待办写明还差什么：${todo.title}`);
-await bw(U2, '2027-01-18'); await commit(U2, '2027-01-19T10:00:00+08:00', '虚构成员甲');
+await commit(U2, '2027-01-19T10:00:00+08:00', '虚构成员甲');
 const r2 = (await call(P, 'select * from api.unit_progress where project_id = $1', [U2]))[0];
-eq([r2.biweekly, r2.commits, r2.authors, r2.ok, r2.stall, r2.at_risk], [true, 1, ['虚构成员甲'], true, 'active', false], '本期三项做齐（本期没有研讨会）：即恢复');
-const t2 = (await call(P, "select done, coins, link from api.unit_task where project_id = $1 and code = 'progress'", [U2]))[0];
-eq([t2.done, Number(t2.coins), t2.link.endsWith('/biweekly')], [true, 0, true], '本期有推进：三项都满足；不另发币');
-eq((await q("select count(*)::int c from my_todo_all where user_id = $1 and kind = 'unit_task_progress' and obj_id = $2", [P, U2]))[0].c, 0, '做齐了待办消失');
-// 没绑定 Aldine 的：永远缺提交
+eq([r2.commits, r2.authors, r2.stall], [1, ['虚构成员甲'], 'active'], '本期提交次数和提交人');
+eq((await call(P, "select code from api.unit_task where project_id = $1", [U4])).map((r) => r.code).sort(), ['aldine', 'target'], '研究单元任务没有「本期有推进」「停滞提醒」');
+// 没绑定 Aldine 的：只提示绑定
 const U5 = await unit('DEMO-PG-5', false);
-await bw(U5, '2027-01-18');
-const r5 = (await call(A, 'select * from api.unit_progress where project_id = $1', [U5]))[0];
-eq([r5.bound, r5.ok, r5.at_risk], [false, false, true], '没绑定 Aldine：本期无法算有推进');
-ok(/本期无法算有推进/.test((await q("select title from my_todo_all where user_id = $1 and kind = 'unit_task_aldine' and obj_id = $2", [P, U5]))[0].title), '绑定待办写明后果');
+eq([(await fact(A, U5)).bound, (await fact(A, U5)).commits], [false, 0]);
+ok(/绑定 Aldine 项目/.test((await q("select title from my_todo_all where user_id = $1 and kind = 'unit_task_aldine' and obj_id = $2", [P, U5]))[0].title), '绑定待办照旧');
 
-// ---------- 四、停滞的通知、待办说法 ----------
-await sys('select unit_stall_tick()');
-ok((await q("select payload->>'text' t from feishu_outbox where user_id = $1", [P])).some((r) => /有一期没有达到「有推进」/.test(r.t ?? '')), '停滞通知用新说法');
-await ctx(null);
-eq((await one("select (select count(*)::int from motion where ref_kind = 'unit_stall' and ref_id = $1) + (select count(*)::int from center_decision where ref_id = $1) c", [U4])).c, 0, '停滞不进会过问，也不要中心负责人决定（0713）');
-ok(/有一期没有达到「有推进」/.test((await one("select title from my_todo_all where kind = 'unit_stalled' and obj_id = $1", [U4])).title), '停滞待办用新说法');
+// ---------- 四、每天的检查不发消息，待办里没有停滞 ----------
+const box = async () => (await one('select count(*)::int c from feishu_outbox')).c, b0 = await box();
+await sys('select unit_stall_tick()'); await ctx(null);
+eq(await box(), b0, '不发停滞通知');
+eq((await one("select (select count(*)::int from motion where ref_kind = 'unit_stall') + (select count(*)::int from center_decision) c")).c, 0, '不列议题，也不要中心负责人决定');
+ok(!(await q('select title, kind from my_todo_all')).some((r) => /停滞|双周表|推进/.test(r.title)), '待办里没有');
 
 // ---------- 五、起算日：progress_dual_from 以前的各期照旧，不倒算 ----------
-const O1 = await unit('DEMO-PG-O1'), O2 = await unit('DEMO-PG-O2'), O3 = await unit('DEMO-PG-O3');
-await commit(O1, '2026-12-08T10:00:00+08:00');   // 12-07 一期只有提交：旧口径算有动静
-await bw(O1, '2026-12-21');   // 本期登了（0643：本期漏登即停滞）
-await bw(O3, '2026-11-23');                       // 12-07 一期什么都没有，11-23 登了：旧口径只差一期，不停滞
+const O1 = await unit('DEMO-PG-O1');
+await bw(O1, '2026-12-07');
 await day('2026-12-22');
-eq((await parts(O1, '2026-12-07')).dual, false, '12-07 一期按旧口径');
-eq([await stall(O1), await stall(O2)], ['active', 'stalled'], '旧口径：有提交即算有动静；连续两期没有才停滞');
-// O3：12-07 一期（旧口径）没动静，12-21 一期登记日已过又没登双周表，本期已确定不满足，即刻停滞（0642）
-eq(await stall(O3), 'stalled', '上一期没推进、本期漏登双周表：即刻停滞');
-eq((await call(P, "select link from api.unit_task where project_id = $1 and code = 'progress'", [O1]))[0].link, '#/unit/' + O1 + '/biweekly', '12-21 一期起本期有推进按三项');
-await day('2026-12-14');
-eq((await call(P, "select link, coins from api.unit_task where project_id = $1 and code = 'progress'", [O1])).map((r) => [r.link, Number(r.coins)])[0], ['#/iterate/submit', 10], '起算前的一期照旧：交阶段稿');
-// 起算日是规则参数：挪到 01-04，12-21 一期改按旧口径
+eq([(await parts(O1, '2026-12-07')).dual, (await parts(O1, '2026-12-07')).ok], [false, true], '12-07 一期按旧口径：登过双周表的算有动静');
 await day('2027-01-20');
-await call(D, "select set_rule_param('progress_dual_from', to_jsonb('2027-01-04'::date))");
-eq((await parts(U3, '2026-12-21')).dual, false, '12-21 一期改按旧口径');
-await call(D, "select set_rule_param('progress_dual_from', to_jsonb('2026-12-21'::date))");
-// 门槛是规则参数：改成 2 期，只差一期的不算停滞
-await day('2027-01-18');   // 登记日当天：本期还没确定
-eq(await stall(U4), 'active', '登记日当天：上一期没登也不带进本期（0666）');
-await call(D, "select set_rule_param('stall_periods', '2'::jsonb)");
-await day('2027-01-20');
-await call(D, "select set_rule_param('stall_periods', '1'::jsonb)");
-eq(await stall(U4), 'stalled');
+await raises(/不可在此修改/, () => call(D, "select set_rule_param('progress_dual_from', to_jsonb('2027-01-04'::date))"));   // 起算日不再是设置里的参数
 
-// ---------- 六、新口径的期没登双周表：登记日一过即停滞，不进缺交通报（0643） ----------
-await day('2027-01-05');
+// ---------- 六、会前材料：缺阶段稿的照列，不提双周表 ----------
 const U6 = await unit('DEMO-PG-6');
-await bw(U6, '2026-12-21'); await commit(U6, '2026-12-22T10:00:00+08:00');
+await commit(U6, '2027-01-19T10:00:00+08:00');
 const line = (await q('select line from council_register_miss() where project_id = $1', [U6]))[0]?.line ?? '';
-eq(await stall(U6), 'stalled', '新口径的期漏登双周表：登记日一过即停滞（0643）');
-eq(line, '', '已停滞的不进缺交通报，由过问办理');
+ok(/未交阶段稿$/.test(line) && !/双周表|停滞/.test(line), `缺交通报：${line}`);
 
 // ---------- 七、日常 01：有对得上人的提交那天自动登记，幂等，每期至多 10 天 ----------
 await day('2027-01-31');   // 01-18 一期的最后一天
@@ -183,7 +152,7 @@ eq((await q("select count(*)::int c from my_todo_all where kind = 'aldine_claim'
 await raises(/没有对不上人的提交/, () => call(P, 'select claim_aldine_name($1,$2)', [U6, '甲的笔名']));
 eq((await one("select aldine_match_user($1, '甲的笔名') u", [U6])).u, A, '以后的提交按这个名字对人');
 
-// ---------- 九、提交说明、记忆文件、双周表预填 ----------
+// ---------- 九、提交说明、记忆文件 ----------
 await raises(/当前角色不能/, () => call(A, "select aldine_watch_extra($1,'demopg6','[]'::jsonb,null)", [U6]));
 const h1 = (await one("select hash from aldine_commit_seen where unit_id = $1 and author = '甲的笔名'", [U6])).hash;
 const ex = (await sys("select aldine_watch_extra($1,'demopg6',$2::jsonb,$3::jsonb) r", [U6, JSON.stringify([{ hash: h1, message: '补充消融实验' }]),

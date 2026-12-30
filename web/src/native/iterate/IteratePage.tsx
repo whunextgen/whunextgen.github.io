@@ -10,7 +10,7 @@ import { go } from '../../bridge';
 import { onPost } from '../../lens';
 import { t } from '../../i18n';
 import { unitHref } from '../../unitBasics';
-import { TALK_OPTIONS, sessionOf, talkLen, talkMinutes, ATT, AXES, AttendSummary, EVENT_KIND, PITCH, ids, periodOf, type ApplyOpen, type AttendEvent, type Pitch, type Query, type Seminar, type SnapPdf, type Snapshot } from '../../iterate';
+import { IN_MEETING, TALK_OPTIONS, draftOf, toldOf, sessionOf, talkLen, talkMinutes, ATT, AXES, AttendSummary, EVENT_KIND, PITCH, ids, periodOf, type ApplyOpen, type AttendEvent, type Pitch, type Query, type Seminar, type SnapPdf, type Snapshot } from '../../iterate';
 import { ApplyDialog, applyRoute } from '../../apply';
 import { SnapshotDialog } from '../../aldine';
 import { type Meeting } from '../../live';
@@ -140,14 +140,14 @@ export function NativeIterate({ me, route }: { me: Me; route: string }) {
   // ---------- 研究单元 ----------
   const unitPane = (u: Project) => {
     const s = snapOf(u), ps = pitchesOf(s), qs = askedOf(u.id), before = data.snaps.filter((x) => x.project_id === u.id && x.id !== s?.id).sort((a, b) => b.seq - a.seq).slice(0, 5), menu: MenuAct[] = [];
-    if (s?.can_edit && !ps.some((x) => x.status === 'closed')) menu.push({ label: actName('edit', 'snapshot'), onClick: () => setSnapFor({ u, s }) });
+    if (s?.can_edit && !s.in_meeting) menu.push({ label: actName('edit', 'snapshot'), onClick: () => setSnapFor({ u, s }) });
     if (s && canWithdraw(s)) menu.push({ label: actName('withdraw', 'snapshot'), onClick: () => setAct(withdrawAct(s, u.name)) });
     return <div>
       <PaneHead title={u.name} sub={u.code} actions={<>{s?.can_edit && <Btn onClick={() => setAct(pitchAct(s))}>{word('pitchSubmit')}</Btn>}{menu.length > 0 && <MenuButton label={t('改稿')} acts={menu} />}<Btn href={unitHref(u.id)}>{t('打开研究单元')}</Btn></>} />
       <SectionHead note={t('{0} 至 {1}', { 0: per.slice(5), 1: end(per).slice(5) })}>{t('本期阶段稿')}</SectionHead>
       {!s ? <Blank>{t('本期还没有交。')}</Blank> : <>
         <Group><NavRow strong title={t('第 {seq} 次阶段稿', { seq: s.seq })} sub={s.note ?? undefined} value={day(s.submitted_at)} href={`#/snapshot/${s.id}`} /></Group>
-        <Facts className="mt-3" rows={[[t('有改动的'), s.authors.map((a) => a.name).join(t('、'))]]} /></>}
+        <Facts className="mt-3" rows={[[t('有改动的'), s.authors.map((a) => a.name).join(t('、'))], [t('改稿'), s.can_edit && s.in_meeting && IN_MEETING]]} /></>}
       {ps.length > 0 && <><SectionHead>{t('报告申请')}</SectionHead><Group>{ps.map((x) => <NavRow key={x.id} title={x.seminar_name} sub={sessionOf(x) || undefined} value={PITCH[x.status][1]} href={href(`p-${x.id}`)} />)}</Group></>}
       {qs.length > 0 && <><SectionHead note={t('{n} 条', { n: qs.length })}>{t('质疑')}</SectionHead><Group>{qs.map((q) => <NavRow key={q.id} title={q.body} sub={[q.axis_label, q.raised_by_name].filter(Boolean).join(' · ')} value={day(q.recorded_at)} href={`#/query/${q.id}`} />)}</Group></>}
       {before.length > 0 && <><SectionHead actions={<Btn href={unitHref(u.id, 'history')}>{t('看全部')}</Btn>}>{t('以前的阶段稿')}</SectionHead><Group>{before.map((x) => <NavRow key={x.id} title={x.title || t('第 {seq} 次阶段稿', { seq: x.seq })} sub={x.note ?? undefined} value={day(x.submitted_at)} href={`#/snapshot/${x.id}`} />)}</Group></>}
@@ -184,7 +184,7 @@ export function NativeIterate({ me, route }: { me: Me; route: string }) {
     const undo = (run && x.new_queries + x.again_queries === 0 && !x.card_round) || (x.can_run && x.status === 'declined');
     return <div>
       <PaneHead title={x.project_name} sub={[x.seminar_name, sessionOf(x), PITCH[x.status][1]].filter(Boolean).join(' · ')} back={{ label: x.seminar_name, href: href(`s-${x.seminar}`) }} actions={<>
-        <Btn href={`#/snapshot/${x.snapshot_id}`}>{t('看阶段稿')}</Btn>
+        <Btn href={`#${draftOf(x)}`}>{t('看阶段稿')}</Btn>
         {x.can_run && x.status === 'pending' && <Btn onClick={() => setAct(decline)}>{t('不接收')}</Btn>}
         {run && prev.length > 0 && <Btn onClick={() => setAct(again)}>{t('再次提出')}</Btn>}
         {run && <Btn onClick={() => setAct(closeAct(x))}>{word('closeAct')}</Btn>}
@@ -246,7 +246,7 @@ export function NativeIterate({ me, route }: { me: Me; route: string }) {
       <Group className="mt-1">{todo.length === 0 ? <NavRow title={myUnits.length ? t('本期都交过了') : t('加入或申请一个研究单元')} href={myUnits.length ? undefined : '#/research'} />
         : todo.map((u) => <NavRow key={u.id} title={u.name} sub={u.code} onClick={() => { setPick(false); setSnapFor({ u }); }} />)}</Group></FormSheet>}
     <ActHost key={act?.title} act={act} onClose={() => setAct(null)} onDone={reload} />
-    {snapFor && <Legacy><SnapshotDialog unit={snapFor.u} cur={snapFor.s} uploaded={uploaded(snapFor.s)} history={data.snaps.filter((x) => x.project_id === snapFor.u.id)} roster={roster(snapFor.u)} me={me} period={per} onClose={() => setSnapFor(null)} onDone={reload} /></Legacy>}
+    {snapFor && <Legacy><SnapshotDialog unit={snapFor.u} cur={snapFor.s} uploaded={uploaded(snapFor.s)} told={toldOf(data.pitches, snapFor.s)} history={data.snaps.filter((x) => x.project_id === snapFor.u.id)} roster={roster(snapFor.u)} me={me} period={per} onClose={() => setSnapFor(null)} onDone={reload} /></Legacy>}
     {apply && <Legacy><ApplyDialog seminar={apply.seminar} session={apply.session} me={me.id} period={per} onClose={(done) => { go(`#/iterate/s-${apply.seminar}`, true); if (done) reload(); }} /></Legacy>}
   </>;
 }

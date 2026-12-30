@@ -103,8 +103,8 @@ const BASE = {
   budget_category: [{ id: CAT, code: 'C1', name: '虚构科目', labor: false, sort: 1, active: true, coin: false }],
   budget_alloc: [{ id: 'al1', line_id: L1, card_id: 'card1', card_name: '虚构经费卡一号', card_no: 'K-001', amount: '190000' }],
   topic_unit_exec: [{ topic_id: T1, year: 2026, unit_id: U1, n: 2, used: '60000', actual: '60000', committed: '0', coin: '0' }, { topic_id: T1, year: 2026, unit_id: null, n: 3, used: '150000', actual: '100000', committed: '50000', coin: '0' }],
-  research_unit: [runit(U1, '虚构研究单元', { snapshot_in: true, biweekly_in: true, milestone_kind: 'submit', milestone_on: '2026-11-01', milestone_venue: 'DEMO-VENUE' }), runit('u2', '虚构停滞单元', { biweekly_missed: 2 })],
-  project_tag: [], unit_status: [{ project_id: 'u2', status: 'stalled' }],   // 停滞按 unit_progress.stall / unit_status 判断（0637、0642） request: [], resource_request: [], unit_apply: [], coin_quarter: [], budget_coin_exchange: [], project_member: [], people_pick: [], person_pick: [], unit_share: [], project_asset: [], project_allocation: [],
+  research_unit: [runit(U1, '虚构研究单元', { snapshot_in: true, biweekly_in: true, milestone_kind: 'submit', milestone_on: '2026-11-01', milestone_venue: 'DEMO-VENUE' }), runit('u2', '虚构研究单元乙')],
+  project_tag: [], unit_status: [{ project_id: 'u2', status: 'stalled' }],   // 就算接口给了旧值，页面也不写停滞（0783） request: [], resource_request: [], unit_apply: [], coin_quarter: [], budget_coin_exchange: [], project_member: [], people_pick: [], person_pick: [], unit_share: [], project_asset: [], project_allocation: [],
   topic_issue: [{ year: 2026, project_id: T1, code: 'DEMO-T1', name: '虚构课题甲', status: 'submitted', issued_at: '2026-03-01', issued_by_name: '虚构财务', issue_note: null, fixed: '380000', allocated: '380000', can_issue: false, can_unissue: false }],
 };
 FIX = BASE;
@@ -125,7 +125,8 @@ assert.deepEqual(tabsOf(topic(ME.财务岗, PUB)).map(([l]) => l), ['概况', '�
 assert.deepEqual(tabsOf(topic(ME.财务岗, PUB, 'people')), [['概况', true], ['预算', false], ['支出', false]], '公共课题打开 people 落到概况'); n++;
 // 概况：负责人、档次、上限、已承诺、已入账；研究单元本期进度；最近里程碑
 const ov = topic(ME.课题负责人, T1, 'overview', '2026');
-for (const s of ['负责人', '虚构课题负责人', '档次', '乙档', '上限', '400,000.00', '已承诺', '已入账', '研究单元本期进度', '阶段稿已交', '1 / 2', '停滞', '虚构停滞单元', '最近里程碑', '虚构研究单元']) { assert.ok(ov.includes(s), `概况有「${s}」`); n++; }
+for (const s of ['负责人', '虚构课题负责人', '档次', '乙档', '上限', '400,000.00', '已承诺', '已入账', '研究单元本期进度', '阶段稿已交', '1 / 2', '最近里程碑', '虚构研究单元']) { assert.ok(ov.includes(s), `概况有「${s}」`); n++; }
+assert.ok(!/停滞|双周表/.test(ov), '概况没有停滞和双周表'); n++;
 // 各标签的内容
 const bt = topic(ME.课题负责人, T1, 'budget', '2026');
 for (const s of ['id="sec-cap"', 'id="sec-budget"', 'id="sec-shift"', 'id="sec-papers"', 'id="sec-coins"', '<th class="r">核定数</th>', '<th class="r">调剂</th>', '<th class="r">已承诺</th>', '<th class="r">已入账</th>', '<th class="r">剩余</th>', '按研究单元分列', '课题自身', '兑给研究单元的币']) { assert.ok(bt.includes(s), `预算有「${s}」`); n++; }

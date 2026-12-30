@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { unitHref } from '../../unitBasics';
 import { topicHref } from '../../nav';
 import { unitApplyActs, unitStage } from '../../pages/Apply';
+import { FileLinks } from '../../unitFiles';
 import { Loading } from '../kit';
 import { Group, GroupHead, GroupNone } from '../group';
 import { ActHost, DetailSheet, ListPage, NavRow, type ListAct, type SheetAct } from '../list';
@@ -29,7 +30,7 @@ export function UnitApplySeg({ me, focus, onFormClose }: { me: Me; focus?: strin
   const canDecide = (u: UnitApply) => director && u.proposed && !u.return_note && !!u.parent_ok_at;
   const u = rows.find((x) => x.id === tap);
   const facts: [string, ReactNode][] = u ? [[t('状态'), unitStage(u)[0]], [t('退回原因'), u.return_note], [t('以前的退回'), u.returns.map((x) => `${[bjAt(x.at), x.by].filter(Boolean).join(' · ')}\n${x.note ?? ''}`).join('\n\n')], [t('编号'), u.code],
-    [t('所挂课题'), <a className="text-brand hover:underline" href={topicHref(u.parent_id, 'units')}>{u.parent_name}</a>], [t('申请人'), u.owner_name ?? '—'], [t('成员'), u.member_names], [t('说明'), u.apply_note],
+    [t('所挂课题'), <a className="text-brand hover:underline" href={topicHref(u.parent_id, 'units')}>{u.parent_name}</a>], [t('申请人'), u.owner_name ?? '—'], [t('成员'), u.member_names], [t('说明'), u.apply_note], [t('附件'), u.files.length > 0 && <FileLinks files={u.files} />],
     [t('课题负责人'), u.parent_ok_by_name ? t('{0} 已同意', { 0: u.parent_ok_by_name }) : u.parent_owner_name], [t('中心负责人'), !u.proposed && u.checked_by_name ? t('{0} 同意', { 0: u.checked_by_name }) : '']] : [];
   const acts: SheetAct[] = u ? [
     ...(canDecide(u) ? [{ label: t('去决定'), href: `#/decide/${u.id}` }] : []),

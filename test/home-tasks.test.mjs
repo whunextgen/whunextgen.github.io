@@ -1,4 +1,4 @@
-// 首页任务面板第二轮（0620）：每日登录 1 个名义币、每期至多 5 天；研究单元任务（绑定 Aldine、设定投稿目标、本期有推进、按期投稿、停滞）
+// 首页任务面板第二轮（0620）：每日登录 1 个名义币、每期至多 5 天；研究单元任务（绑定 Aldine、设定投稿目标、按期投稿）
 // 的判定、发币与幂等、待办和首页视图；api.project 带投稿截止日。只用虚构数据
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -6,8 +6,6 @@ import assert from 'node:assert/strict';
 const db = new PGlite();
 for (const f of readdirSync('supabase/migrations').sort()) await db.exec(readFileSync('supabase/migrations/' + f, 'utf8'));
 const q = async (sql, p = []) => (await db.query(sql, p)).rows;
-// 本文件核对 0620 的原口径（本期有推进看阶段稿）；0621 的三项推进见 test/unit-progress.test.mjs，这里把起算日挪到很晚
-await db.query("update path_param set value = to_jsonb('2099-01-04'::date) where key = 'progress_dual_from'");
 const one = async (sql, p = []) => (await q(sql, p))[0];
 let n = 0;
 let clock = { today: '2026-12-21', now: '2026-12-21T10:00:00+08:00' };
@@ -66,16 +64,15 @@ await q("insert into project_member(project_id,user_id,person_id,joined_on) valu
 const tasks = (uid, u) => call(uid, 'select code, done, missed, is_owner, coins::numeric c from api.unit_task where project_id = $1 order by sort', [u]);
 
 let tk = await tasks(A, unit);
-assert.deepEqual(tk.map((x) => x.code), ['aldine', 'target', 'progress', 'stall'], '没设截止日的不列按期投稿'); n++;
-assert.deepEqual(tk.slice(0, 3).map((x) => x.done), [false, false, false]); n++;
+assert.deepEqual(tk.map((x) => x.code), ['aldine', 'target'], '没设截止日的不列按期投稿；「本期有推进」「停滞提醒」已取消（0783）'); n++;
+assert.deepEqual(tk.map((x) => x.done), [false, false]); n++;
 assert.ok(tk.every((x) => x.is_owner)); n++;
-assert.deepEqual(tk.slice(0, 3).map((x) => Number(x.c)), [10, 6, 10], '绑定 10、设定目标 6、推进沿用阶段稿 10'); n++;
+assert.deepEqual(tk.map((x) => Number(x.c)), [10, 6], '绑定 10、设定目标 6'); n++;
 assert.ok((await tasks(B, unit)).every((x) => !x.is_owner), '名单里的人看得到，不是负责人'); n++;
 assert.equal((await tasks(C, unit)).length, 0, '不在名单里的看不到'); n++;
 const todo = async (uid) => (await call(uid, "select kind, obj_id, link, due from api.my_todo where kind like 'unit_task_%' order by kind, obj_id"));
 let td = await todo(A);
-assert.deepEqual([...new Set(td.map((x) => x.kind))], ['unit_task_aldine', 'unit_task_progress', 'unit_task_target'], '负责人的待办'); n++;
-assert.equal(td.filter((x) => x.kind === 'unit_task_progress')[0].link, '#/iterate/submit'); n++;
+assert.deepEqual([...new Set(td.map((x) => x.kind))], ['unit_task_aldine', 'unit_task_target'], '负责人的待办'); n++;
 assert.equal((await todo(B)).length, 0, '只给负责人'); n++;
 
 // 绑定 Aldine：写入时发 10，改绑不再发
@@ -98,21 +95,11 @@ assert.equal((await awards(A, 'unit_target')).length, 1, '改目标不再发'); 
 assert.equal((await call(A, 'select target_due::text d from api.project where id = $1', [unit]))[0].d, '2027-03-01', 'api.project 带投稿截止日'); n++;
 await raises(/基本项由负责人/, () => call(C, "select set_unit_basic($1, 'target_due', '2027-03-02')", [unit]));
 tk = await tasks(A, unit);
-assert.deepEqual(tk.map((x) => x.code), ['aldine', 'target', 'progress', 'ontime', 'stall']); n++;
+assert.deepEqual(tk.map((x) => x.code), ['aldine', 'target', 'ontime']); n++;
 assert.equal(tk.find((x) => x.code === 'ontime').done, false); n++;
 td = await todo(A);
 assert.ok(td.some((x) => x.kind === 'unit_task_ontime' && x.obj_id === unit), '截止日前没投的进待办'); n++;
 assert.ok(!td.some((x) => x.kind === 'unit_task_target' && x.obj_id === unit) && !td.some((x) => x.kind === 'unit_task_aldine' && x.obj_id === unit), '做完的不再列'); n++;
-
-// 本期有推进：沿用阶段稿，不另发；与上一份是同一次 Aldine 提交的不算
-const commit = 'a'.repeat(40);
-await q("insert into snapshot(project_id, period_start, seq, link, submitted_by, aldine_project, aldine_commit) values ($1, '2026-12-07', 1, 'https://example.org/demo-1', $2, 'demoefgh', $3)", [unit, A, commit]);
-await q("insert into snapshot(project_id, period_start, seq, link, submitted_by, aldine_project, aldine_commit) values ($1, '2026-12-21', 2, 'https://example.org/demo-2', $2, 'demoefgh', $3)", [unit, A, commit]);
-assert.equal((await tasks(A, unit)).find((x) => x.code === 'progress').done, false, '同一次提交不算推进'); n++;
-await q("update snapshot set aldine_commit = $2 where project_id = $1 and seq = 2", [unit, 'b'.repeat(40)]);
-assert.equal((await tasks(A, unit)).find((x) => x.code === 'progress').done, true, '有新提交才算'); n++;
-assert.ok(!(await todo(A)).some((x) => x.kind === 'unit_task_progress' && x.obj_id === unit)); n++;
-assert.equal((await q("select count(*)::int c from coin_task_rule where code like 'unit_progress%'"))[0].c, 0, '推进不另设发币规则'); n++;
 
 // 按期投稿：设定之后、截止日当天之前登记的本稿投稿，另发 30；「投稿登记」6 照旧（由 coin_task_tick 发）
 await q("insert into submission(project_id, relation, venue, cycle, forum, title, created_by) values ($1, 'prior', 'ACL', '2026-12-01', 'demo-forum-prior', '虚构前作', $2)", [unit, A]);
@@ -155,7 +142,7 @@ await at('2026-12-30', () => call(A, "select set_unit_basic($1, 'target_due', '2
 await at('2026-12-30', async () => { await q('select unit_stall_tick()'); });
 assert.ok(!(await awards(A, 'unit_ontime')).some((x) => x.source_key === late3), '事后把截止日改晚也不补发'); n++;
 
-// 写入之前已满足的：每天的停滞检查末尾补一遍
+// 写入之前已满足的：每天的检查补一遍
 const unit3 = (await one("insert into project(code,name,owner_id,layer,parent_id,active,proposed,kind,aldine_project_id) values('DEMO-T-03','虚构研究单元丙',$1,'paper',$2,true,false,'project','demoijkl') returning id", [B, topic])).id;
 assert.equal((await awards(B, 'unit_aldine')).length, 0, '新建时带着绑定的，写入时不发'); n++;
 await ctx(null); await q('select unit_stall_tick()');
@@ -164,13 +151,6 @@ await q('select unit_stall_tick()');
 assert.equal((await awards(B, 'unit_aldine')).length, 1, '补发也只一次'); n++;
 assert.match((await one("select pg_get_functiondef('public.unit_stall_tick()'::regprocedure) d")).d, /unit_task_sweep\(null\)/); n++;
 
-// 停滞：沿用 unit_stall（连续两期未登记双周表）；卡片标红、待办沿用 unit_stalled；不扣币
-await at('2027-01-20', async () => {
-  const st = (await tasks(A, unit)).find((x) => x.code === 'stall');
-  const s = (await one('select unit_stall($1) s', [unit])).s;
-  assert.equal(st.missed, s !== 'active', '与 unit_stall 一致'); n++;
-  if (s !== 'active') { assert.ok((await call(A, "select 1 from api.my_todo where kind = 'unit_stalled'")).length > 0, '负责人有停滞待办'); n++; }
-});
 assert.ok(!(await q("select 1 from coin_ledger where amount < 0")).length, '全程没有扣币'); n++;
 
 // 规则表里的三条

@@ -34,6 +34,10 @@ export function SettleNeeds({ c, st, check, may, done, inline }: { c: Card; st?:
     : /支出未结/.test(m) ? <OpenReqs c={c} text={t('{open_requests} 笔支出未结', { open_requests: count(m) })} />
     : /预算变更/.test(m) ? <a className={link} href={`${page}?s=${encodeURIComponent(t('预算变更'))}`}>{t('{open_changes} 笔调整办理中', { open_changes: count(m) })}</a>
     : /人员经费/.test(m) ? <a className={link} href="#/staff">{t('{open_staff} 条人员费未入账', { open_staff: count(m) })}</a> : m;
-  if (miss.length) return <span className="flex flex-col items-start gap-1">{miss.map((m) => <span key={m}>{one(m)}</span>)}</span>;
-  return <>{st?.decision_id ? <>{t('已提交，等中心负责人确认')}<a className={`ml-2 ${link}`} href={`#/decide/${st.decision_id}`}>{t('去看')}</a></> : st?.returned_note ? t('中心负责人已退回：{0}', { 0: st.returned_note }) : t('可结清')}</>;
+  // 正则到结清日自动提交；提交不了的写明卡在哪里（表里没到日子的先不写去处）
+  const wait = miss.some((m) => /^未到结清日/.test(m)), auto = st?.auto === 'auto' && !st.decision_id, more = [auto && (inline || !wait) && st.nowhere, inline && auto && !st.nowhere && (wait ? t('到这一天自动提交结清') : miss.length > 0 && t('办完以后自动提交结清')), inline && st?.auto === 'before' && !wait && !st.decision_id && t('上线自动提交以前到期的，请手动提交')].filter(Boolean) as string[];
+  const extra = more.map((m) => <span key={m} className={m === st?.nowhere ? undefined : 'text-muted-foreground'}>{m}</span>);
+  if (miss.length) return <span className="flex flex-col items-start gap-1">{miss.map((m) => <span key={m}>{one(m)}</span>)}{extra}</span>;
+  if (auto && st.nowhere) return <span className="flex flex-col items-start gap-1">{extra}</span>;
+  return <>{st?.decision_id ? <>{st.by_system ? t('正则已自动提交，等中心负责人确认') : t('已提交，等中心负责人确认')}<a className={`ml-2 ${link}`} href={`#/decide/${st.decision_id}`}>{t('去看')}</a></> : st?.returned_note ? t('中心负责人已退回：{0}', { 0: st.returned_note }) : auto && inline ? t('可结清，下一个早上 9 点自动提交') : t('可结清')}{extra.length > 0 && <span className="mt-1 block">{extra}</span>}</>;
 }
