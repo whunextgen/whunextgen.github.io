@@ -215,12 +215,12 @@ let ms = await mail(g1);
 eq(ms.map((x) => [x.user_id, x.level, x.t, x.u]), [[A, 'info', '你 1 月 11 日交的「虚构轮」投稿申请通过了，接下来由中心分配担保人。', '#/outcome/arr/' + g1]], '通过是知会，申请人只收自己那篇的结果，不写题目');
 // 退回：要申请人办，写明到哪天
 const g2 = await reg(A, '虚构题目三'), upd = (id, st, ex = '') => q(`update arr_registration set status='${st}'${ex} where id=$1`, [id]);
-await upd(g2, 'returned'); ms = await mail(g2); eq([ms[0].level, ms[0].status, ms[0].t, ms[0].b], ['action', 'queued', '你 1 月 11 日交的「虚构轮」投稿申请退回了，请在 1 月 12 日前改好再交，要改什么点开看。', '去修改'], '退回是要办的');
+await upd(g2, 'returned'); ms = await mail(g2); eq([ms[0].level, ms[0].status, ms[0].t, ms[0].b], ['action', 'queued', '你 1 月 11 日交的「虚构轮」投稿申请退回了，请在 1 月 12 日前改好再交，要改什么点开看。', '修改'], '退回是要办的');
 const g3 = await reg(A, '虚构题目四', '虚构简会轮'); await upd(g3, 'returned'); ok(/请在 1 月 22 日前/.test((await mail(g3))[0].t), '申请截止已过的，写截稿那天');
 // 换会：转过去只发一条，缺什么写什么；不缺的只知会
 await q("insert into arr_reg_author(reg_id,ord,name,joint) values($1,1,'外校甲',false)", [g2]);
 await upd(g2, 'pending'); await upd(g2, 'moved', ", suggest_venue='虚构会 2027'"); const g4 = (await one("select arr_transfer($1,'虚构会轮') id", [g2])).id;
-ms = await mail(g4); eq(ms.map((x) => [x.user_id, x.level, x.t, x.u, x.b]), [[A, 'action', '你的稿件已转到「虚构会 2027」，请补上投稿方向和作者的审稿资格，1 月 12 日前补完。', '#/outcome/arr/' + g4, '去补齐']], '转过去、缺几项的是要办的');
+ms = await mail(g4); eq(ms.map((x) => [x.user_id, x.level, x.t, x.u, x.b]), [[A, 'action', '你的稿件已转到「虚构会 2027」，请补上投稿方向和作者的审稿资格，1 月 12 日前补完。', '#/outcome/arr/' + g4, '补充信息']], '转过去、缺几项的是要办的');
 eq((await mail(g2)).at(-1).status, 'log', '「建议改投」并成这一条'); eq((await mail(g2)).at(-1).level, 'info');
 await q("select arr_send($1,$2)", [g4, A]); eq((await mail(g4))[0].status, 'log', '还没发就补齐的，不再发');
 await upd(g1, 'moved', ", suggest_venue='虚构简会'"); ms = await mail(g1); eq([ms.at(-1).level, ms.at(-1).t], ['info', '你 1 月 11 日交的「虚构轮」投稿申请没有通过，建议改投 虚构简会，理由点开看。'], '只有建议的是知会'); const g5 = (await one("select arr_transfer($1,'虚构简会轮') id", [g1])).id; ms = await mail(g5); eq([ms[0].level, ms[0].t], ['info', '你的稿件已转到「虚构简会轮」，不用再填，等中心负责人决定。']);

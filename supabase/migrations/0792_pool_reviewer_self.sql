@@ -160,7 +160,7 @@ select pg_temp.fn_sub('decline_arr(uuid,text)', $x$  update arr_claim set status
     if arr_number(r) is not null then raise exception '投稿编号已经登记，互审人不能再换，做不了的请找中心负责人'; end if;
     update arr_claim set status = 'declined', decided_at = now(), note = nt where id = p_id;
     if r.status = 'pending' then perform arr_send(r.id, r.created_by); end if;
-    perform notice('submission:action', arr_person(r)::text, format('%s 做不了《%s》的互审人，请另填一位，原因点开看。', (select name from app_user where id = c.sponsor_id), left(r.title, 60)), '#/outcome/arr/' || r.id, '去填', null, 'arr:' || r.id);
+    perform notice('submission:action', arr_person(r)::text, format('%s 做不了《%s》的互审人，请另填一位，原因点开看。', (select name from app_user where id = c.sponsor_id), left(r.title, 60)), '#/outcome/arr/' || r.id, '填写', null, 'arr:' || r.id);
     return;
   end if;
   update arr_claim set status = 'declined', decided_at = now(), note = nt where id = p_id;$x$);

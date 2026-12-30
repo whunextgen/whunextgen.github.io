@@ -79,7 +79,7 @@ create or replace function promotion_payload(p promotion, p_at text default null
     'say', notice_say(coalesce(nullif(regexp_replace(btrim(coalesce(p.notice_title, '')), '[。：；]$', ''), '') || '。', '') || p.final_text),
     'big', case when p.direct and exists (select 1 from app_user u where u.id = p.decided_by and u.role = 'director') then 'pin' else 'promo' end, 'promotion', p.id,
     'url', coalesce(p.btn_url, (select '#/paper-post/' || x.seq from paper_post x where x.id = p.paper_post_id)),
-    'btn', coalesce(p.btn_text, case when p.paper_post_id is not null and p.btn_url is null then '去支持' end),
+    'btn', coalesce(p.btn_text, case when p.paper_post_id is not null and p.btn_url is null then '支持' end),
     'card', session_card_clean(promotion_card(p.notice_title, p.final_text, p.btn_text, p.btn_url)),
     'all', case when p.at_all then true end,
     'by', coalesce((select name from app_user where id = p.user_id), '正则'),
@@ -676,7 +676,7 @@ begin
       when 'approved' then '通过了' || case when fill then '，请从有审稿资格的作者里填一位互审人。' when cy.reviewer_mode = 'registry' then '，接下来由中心分配担保人。' when cy.need_number then '，接下来到 OpenReview 投稿，把编号填回来。' else '。' end
       when 'moved' then format('没有通过，建议改投 %s，理由点开看。', new.suggest_venue)
       else format('退回了，请在 %s前改好再交，要改什么点开看。', arr_until(new.cycle)) end,
-      '#/outcome/arr/' || new.id, case when new.status = 'returned' then '去修改' when fill then '去填互审人' end, null, 'arr:' || new.id);
+      '#/outcome/arr/' || new.id, case when new.status = 'returned' then '修改' when fill then '填写互审人' end, null, 'arr:' || new.id);
   end if;
   return null;
 end $$;
@@ -691,7 +691,7 @@ begin
   perform arr_unsent('arr:' || r.from_id);
   perform notice(case when miss is null then 'submission:info' else 'submission:action' end, arr_person(r)::text,
     format('你的稿件已转到「%s」', arr_title(r.cycle)) || case when miss is null then '，不用再填，等中心负责人决定。' else format('，请补上%s，%s前补完。', miss, arr_until(r.cycle)) end,
-    '#/outcome/arr/' || r.id, case when miss is not null then '去补齐' end, null, 'arr:' || r.id);
+    '#/outcome/arr/' || r.id, case when miss is not null then '补充信息' end, null, 'arr:' || r.id);
 end $$;
 -- 担保撤回：分配的那条还没发的，撤下就行；发过的告诉本人不用填表了。互审人换了人的同理，自己填自己的不发
 create or replace function trg_arr_claim_notice() returns trigger language plpgsql security definer set search_path = public as $$
