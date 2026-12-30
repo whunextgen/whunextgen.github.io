@@ -120,7 +120,7 @@ export function NativeDecide({ me, arg }: { me: Me; arg: string }) {
   const specialActs = (): MenuAct[] => {
   if (!data) return [];
   const topics = data.st.filter((x) => x.layer === 'big').sort((a, b) => a.code.localeCompare(b.code)).map((x): [string, string] => [x.id, `${x.code} ${x.name}`]);
-  const reason = { name: 'r', label: t('理由（在全员群通报）'), type: 'area' as const };
+  const reason = { name: 'r', label: t('理由（记录全中心可见）'), type: 'area' as const };
   return [
     { label: t('特批课题档次'), onClick: () => form({ title: t('特批课题档次'), submitLabel: t('特批'), hint: t('直接定当年档次，占该档次的名额；年度预算已下达的，同时下达课题当年额度。'),
       fields: [{ name: 'p', label: t('课题'), options: topics }, { name: 't', label: t('档次'), options: [...data.tiers].sort((a, b) => b.year - a.year || Number(a.amount) - Number(b.amount)).map((x): [string, string] => [x.id, t('{year} 年度 {name}，{0} 元，{slots} 个名额', { year: x.year, name: x.name, 0: Number(x.amount).toLocaleString('zh-CN'), slots: x.slots })]) }, reason],

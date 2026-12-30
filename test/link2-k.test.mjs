@@ -196,7 +196,7 @@ await as('t'); await act('application', appQ, 'second_conclusion', { result: 'pa
 const hrBefore = (await msgs('hr')).length;
 await q("select set_config('app.uid','',false)");
 await q('select event_queue_tick(50)');
-assert.ok((await msgs('hr')).slice(hrBefore).some((x) => /「虚构无名额」二面通过，自动送中心负责人决定没有办成：.*名额/.test(x)), '办不成私信经办人并写明原因'); n++;
+assert.ok((await msgs('hr')).slice(hrBefore).some((x) => /「虚构无名额」二面通过，自动送决定没办成：.*名额/.test(x)), '办不成私信经办人并写明原因'); n++;
 assert.equal((await one("select count(*)::int n from hr_work_item where object_kind='application' and object_id=$1 and state='open'", [appQ])).n, 1, '待办留着手动办'); n++;
 assert.equal((await one("select status from event_queue where handler='k_on_second_passed' and event_id=(select max(id) from object_event where obj_id=$1 and event='second_passed')", [appQ])).status, 'done', '异步处理不反复重试'); n++;
 // 开关关上就不自动转

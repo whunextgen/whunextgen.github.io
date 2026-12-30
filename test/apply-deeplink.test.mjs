@@ -43,7 +43,7 @@ await raises(/负责人和名单里的人|研究单元/, () => neu(X));
 const pid = (await neu(B))[0].id;
 const px = (await q('select x.seminar, x.status, s.link, s.project_id from snapshot_pitch x join snapshot s on s.id = x.snapshot_id where x.id=$1', [pid]))[0];
 assert.deepEqual([px.seminar, px.status, px.link, px.project_id], ['cog', 'pending', 'https://demo.feishu.cn/docx/DemoApplyDoc1', unit]); n++;
-assert.ok((await q("select 1 from feishu_outbox where user_id=$1 and payload->>'text' like '阶段稿待接收：%'", [O])).length === 1); n++;   // 组织者收到待接收
+assert.ok((await q("select 1 from feishu_outbox where user_id=$1 and payload->>'text' like '%次阶段稿申请在「%'", [O])).length === 1); n++;   // 组织者收到待接收
 // 不重复：同一份阶段稿再申请同一个研讨会
 const sid = (await q('select id from snapshot where project_id=$1', [unit]))[0].id;
 await raises(/已经提交过/, () => call(A, 'select apply_submit($1,$2)', [S1, sid]));
@@ -106,8 +106,8 @@ assert.equal(await tick(), 0); n++;
 const s = await st();
 assert.deepEqual([s[S3], s[S4], s[S5], s[S6]], ['scheduled', 'scheduled', 'scheduled', 'scheduled']); n++;
 await call(D, 'select cancel_session($1,$2)', [S3, '本场截止时没有报告申请']);
-const notice = (await q("select payload->>'text' t from feishu_outbox where payload->>'text' like '研讨会取消：%人文社会%'"))[0].t;
-assert.equal(notice, '研讨会取消：原定 12月3日（周四）20:00（北京时间）的「人文社会」主题研讨会取消。原因：本场截止时没有报告申请。下一场照常征稿，定于 12月5日（周六）20:00（北京时间）。'); n++;
+const notice = (await q("select payload->>'text' t from feishu_outbox where payload->>'text' like '「人文社会」研讨会取消%'"))[0].t;
+assert.equal(notice, '「人文社会」研讨会取消，原定 12 月 3 日（周四）20:00。原因：本场截止时没有报告申请。下一场 12 月 5 日（周六）20:00。'); n++;
 assert.ok(!/已接收的阶段稿可等下一场|快照/.test(notice)); n++;
 // 手动取消仍由排期的岗位办，原因照写
 await raises(/排期的岗位/, () => call(X, 'select cancel_session($1,$2)', [S7, '虚构原因']));

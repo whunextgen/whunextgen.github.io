@@ -90,8 +90,10 @@ eq([(await at(A, '2027-03-10')).mode, (await at(A, '2027-03-11')).mode], ['onlin
 const before = await one('select (select count(*) from person_school)::int a, (select count(*) from person_mode)::int b, (select count(*) from person_rank)::int c');
 // 0771 给 0770 的几张视图加了列，0770 不能在它之后重跑；这两份的重跑在 arr-register、arr-steps 里验
 // 0776 给 api.project 加了列，0757 同样不能在它之后重跑
+// 0791 在 0754 改过的函数里标了通知级别，0754 也一样
+// 0791 改写了 0762 改过的那两句话，0762 也一样
 // 0788 给 0756 的视图加了列，0756 不能在它之后重跑
-await run(db, files.filter((f) => f >= '0725' && f < '0770' && !/^075[67]/.test(f)));
+await run(db, files.filter((f) => f >= '0725' && f < '0770' && !/^07(5[467]|62)/.test(f)));
 eq(await one('select (select count(*) from person_school)::int a, (select count(*) from person_mode)::int b, (select count(*) from person_rank)::int c'), before, '再跑一遍不添不减');
 
 // ---------- 八、跟着状态和级别走 ----------

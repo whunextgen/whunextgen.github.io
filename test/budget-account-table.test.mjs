@@ -154,7 +154,7 @@ await as(F, () => q('select reject_line($1, $2)', [L5, '没有可列支的项目
 assert.equal((await allocs(L5)).length, 0, '驳回清掉这一行的放法'); n++;
 const msg = await one('select payload->>\'text\' t from feishu_outbox where user_id = $1 order by id desc limit 1', [O]);
 assert.equal(Number((await one('select count(*) v from feishu_outbox where user_id = $1', [O])).v), before + 1, '通知课题负责人'); n++;
-assert.equal(msg.t, '课题「虚构课题二」2027 年度的预算行「虚构无处可放」核算时放不下，已驳回：没有可列支的项目。请在课题页对这一行点「调整」，调整通过后由财务岗重新核算；在此之前课题不能核算完成。', '通知的话'); n++;
+assert.equal(msg.t, '「虚构课题二」2027 年的预算行「虚构无处可放」核算时放不下，已驳回：没有可列支的项目。请在课题页点「调整」。', '通知的话'); n++;
 assert.equal(Number((await one('select fixed v from project_budget_line where id = $1', [L5])).v), 5000, '核定数不变'); n++;
 const rl = await as(O, () => one('select reject_note, rejected_by_name from api.budget_line where id = $1', [L5]));
 assert.deepEqual(rl, { reject_note: '没有可列支的项目', rejected_by_name: '虚构财务' }, '课题负责人在课题页看得到驳回理由'); n++;

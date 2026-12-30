@@ -65,8 +65,8 @@ export function NativeFeedback({ me, route }: { me: Me; route: string }) {
   </div>;
 
   const rels = [...data.rel].sort((a, b) => b.deployed_at.localeCompare(a.deployed_at)), rel = item ? rels.find((r) => r.version === item) : undefined;
-  const send = (r: Release): ListAct => ({ title: t('发更新说明：v{0}', { 0: r.version }), submitLabel: t('发出'), hint: t('分新增、调整、说明三段，逐条编号，只写成员用得到的。由正则发出，一份只发一次。'),
-    fields: [{ name: 'target', label: t('发到'), options: [['assist', t('协助群')], ['group', t('全员群')]], value: r.note_target }, { name: 'body', label: t('更新说明'), type: 'area' }], run: (v) => rpc('release_note_send', { version: r.version, body: v.body, target: v.target }) });
+  const send = (r: Release): ListAct => ({ title: t('发更新说明：v{0}', { 0: r.version }), submitLabel: t('发出'), hint: t('分新增、调整、说明三段，逐条编号，只写成员用得到的。由正则发到协助群，一份只发一次。'),
+    fields: [{ name: 'body', label: t('更新说明'), type: 'area' }], run: (v) => rpc('release_note_send', { version: r.version, body: v.body, target: 'assist' }) });
   const skip = (r: Release): ListAct => ({ title: t('不发更新说明：v{0}', { 0: r.version }), submitLabel: t('确定不发'), hint: t('只修了成员看不到的问题时可以不发，写明原因。'), fields: [{ name: 'note', label: t('原因') }], run: (v) => rpc('release_note_skip', { version: r.version, note: v.note }) });
   const canSend = !!rel && rel.can_manage && rel.note_status === 'pending', none = <Blank action={<Btn href="#/feedback/releases">{t('看全部版本')}</Btn>}>{t('没有这个版本。')}</Blank>;
   const releases = item ? !rel ? none : <div>

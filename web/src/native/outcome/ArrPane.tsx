@@ -1,4 +1,4 @@
-// 投稿申请和投稿池（0770、0789）。一个会的一轮是一个投稿池，几个池子可以同时开着；研究单元只申请，只看得到自己的；中心负责人决定，通过以后再定审稿的人（ARR 是担保人，ICML 是作者里的互审人）。
+// 投稿申请和投稿池（0770、0789）。一个会的一轮是一个投稿池，几个池子可以同时开着；研究单元只申请，只看得到自己的；中心负责人决定，审稿的人，ARR 是通过以后由中心分配的担保人，ICML 是申请人自己从作者里填的互审人。
 // 四步（0771）：允许投稿、定审稿的人、OpenReview 取号、投前检查，有的会不全用（steps.flow）。走到第几步由数据库算，申请人、投稿池、申请页显示的是同一句（stepLine）。
 // 地址：/outcome/arr 开着的和以前的投稿池，看不到全部的人先列自己的申请和分配给自己的；/outcome/arr/p/<编号> 一个投稿池；/outcome/arr/<编号> 一份申请。
 // 谁看得到、能不能办都由数据库判断（arr_registration、can_*），问题也由数据库算（issues，说到别人稿子的只给看全部的人）
@@ -34,7 +34,8 @@ export interface ArrReg { id: string; cycle: string; current: boolean; project_i
   submission_id: string | null; submission_title: string | null; created_by_name: string | null; created_at: string; can_edit: boolean; can_decide: boolean; can_assign: boolean; can_link: boolean;
   claim_id: string | null; sponsor_id: string | null; sponsor_name: string | null; sponsor_tracks: string | null;
   declined: { name: string; note: string | null }[] | null; earlier: { user_id: string; name: string } | null; steps: Steps;
-  pool_title: string; venue: string; live: boolean; from_id: string | null; from_title: string | null; moved_to: string | null; moved_title: string | null; transfer_pool: string | null; reviewer_mode: ReviewerMode; reviewers: { user_id: string | null; name: string; left: number }[] | null }
+  pool_title: string; venue: string; live: boolean; from_id: string | null; from_title: string | null; moved_to: string | null; moved_title: string | null; transfer_pool: string | null; reviewer_mode: ReviewerMode; reviewers: { person_id?: string; user_id?: string; name: string; left?: number }[] | null;
+  reviewer: { person_id?: string; name: string; n?: number; cap: number } | null; can_reviewer: boolean }
 type StepState = 'decide' | 'fix' | 'sponsor' | 'number' | 'todo' | 'changed' | 'checking' | 'check_fix' | 'done' | 'closed';
 interface Steps { step: number | null; state: StepState; flow: number[]; number: number | null; link: string | null; can_number: boolean; can_check: boolean; can_judge: boolean;
   check: { status: 'pending' | 'passed' | 'returned'; items: string[]; submitted_by: string | null; submitted_at: string; decided_by: string | null; decided_at: string | null; note: string | null } | null }
@@ -44,10 +45,13 @@ interface Person { id: string; name: string; rank_label: string }
 const ST: Record<ArrReg['status'], string> = { pending: t('待决定'), approved: t('已通过'), returned: t('已退回，待修改'), moved: t('已换会'), withdrawn: t('已撤回'), expired: t('已结束') };
 // 走到第几步：谁看都是这一句。没有的步骤不数
 const isAuthor = (m: ReviewerMode) => m === 'author', revName = (m: ReviewerMode) => (isAuthor(m) ? t('互审人') : t('担保人'));
-const stepName = (n: number, m: ReviewerMode) => [t('允许投稿'), isAuthor(m) ? t('定互审人') : t('定担保人'), t('OpenReview 取号'), t('投前检查')][n - 1];
+const stepName = (n: number, m: ReviewerMode) => [t('允许投稿'), isAuthor(m) ? t('填互审人') : t('定担保人'), t('OpenReview 取号'), t('投前检查')][n - 1];
 const STATE: Record<StepState, string> = { decide: t('等中心决定'), fix: t('已退回，待修改'), sponsor: t('等中心分配'), number: t('等申请人填编号'), todo: t('等申请人提交'), changed: t('稿件信息改过，要重新提交'), checking: t('等中心负责人看'), check_fix: t('已退回，改好再提交'), done: t('已通过'), closed: '' };
 // 从别的池子转来、还有几项没填的，等的是申请人
-const stateOf = (r: ArrReg) => (r.steps.state === 'decide' && r.issues.some((x) => x.code === 'missing') ? t('等申请人补齐') : STATE[r.steps.state]);
+const stateOf = (r: ArrReg) => (r.steps.state === 'decide' && r.issues.some((x) => x.code === 'missing') ? t('等申请人补齐') : r.steps.state === 'sponsor' && isAuthor(r.reviewer_mode) ? t('等申请人填') : STATE[r.steps.state]);
+// 互审人是谁；看得到整个池子的人还看得到他一共填了几篇
+const reviewerText = (r: ArrReg) => (!r.reviewer ? null : r.reviewer.n == null ? r.reviewer.name : t('{0} · 共 {1} 篇，最多 {2} 篇', { 0: r.reviewer.name, 1: r.reviewer.n, 2: r.reviewer.cap }));
+const needReviewer = (r: ArrReg) => isAuthor(r.reviewer_mode) && !r.issues.some((x) => x.code === 'none_elig') && r.authors.some((a) => a.eligible);
 const stepLine = (r: ArrReg) => { const s = r.steps; return s.step == null ? (r.moved_title ? t('已转到 {0}', { 0: r.moved_title }) : ST[r.status]) : s.state === 'done' ? (s.flow.length === 4 ? t('四步都已办完') : t('{0} 步都已办完', { 0: s.flow.length })) : t('第 {0} 步 {1}：{2}', { 0: s.flow.indexOf(s.step) + 1, 1: stepName(s.step, r.reviewer_mode), 2: stateOf(r) }); };
 const stepSub = (r: ArrReg, rest: (string | null | false | undefined)[]) => <><span className="block text-foreground/80">{stepLine(r)}</span>{rest.filter(Boolean).join(' · ')}</>;
 const num = (v: string | number | null | undefined) => (v == null ? '—' : String(Number(v)));
@@ -79,7 +83,7 @@ const issueText = (x: Issue): string => {
     case 'clash': return t('{0}的审稿资格，和已通过的另一篇里填的不一样', { 0: x.who ?? '' });
     case 'inelig': return t('{0}没有审稿资格，已通过 {1} 篇，达到上限 {2} 篇', { 0: x.who ?? '', 1: x.n ?? 0, 2: x.cap ?? 0 });
     case 'inelig_tight': return t('{0}没有审稿资格，已通过和待决定的共 {1} 篇，超过上限 {2} 篇', { 0: x.who ?? '', 1: x.n ?? 0, 2: x.cap ?? 0 });
-    case 'none_elig': return x.cap ? t('作者都没有审稿资格：不用定互审人，但每位作者最多有 {0} 篇这样的稿子', { 0: x.cap }) : t('作者都没有审稿资格，不用定互审人');
+    case 'none_elig': return x.cap ? t('作者都没有审稿资格：不用填互审人，但每位作者最多有 {0} 篇这样的稿子', { 0: x.cap }) : t('作者都没有审稿资格，不用填互审人');
     case 'none': return t('{0}已有 {1} 篇作者都没有审稿资格的稿子，达到上限 {2} 篇', { 0: x.who ?? '', 1: x.n ?? 0, 2: x.cap ?? 0 });
     case 'none_tight': return t('{0}有 {1} 篇作者都没有审稿资格的稿子，超过上限 {2} 篇', { 0: x.who ?? '', 1: x.n ?? 0, 2: x.cap ?? 0 });
     case 'serve': return t('{0}署名到 {1} 篇，须担任审稿人', { 0: x.who ?? '', 1: x.n ?? 0 });
@@ -135,6 +139,16 @@ function Authors({ value, set, people, joint, eligible }: { value: Author[]; set
   </fieldset>;
 }
 
+// 互审人：作者里标了有审稿资格的才能选；都没有资格的写明这种稿子的限制。报错写在这一项下面
+const whoKey = (a: { person_id?: string | null; name: string }) => a.person_id ?? `n:${a.name}`;
+function Reviewer({ authors, value, set, error, rules }: { authors: Author[]; value: string; set: (v: string) => void; error: string; rules: ArrCycle['rules'] }) {
+  const can = authors.filter((a) => a.eligible);
+  if (!can.length) return authors.length ? <p className="text-small text-muted-foreground">{rules.none_cap ? t('作者都没有审稿资格的，不用填互审人，但每位作者最多有 {0} 篇这样的稿子。', { 0: rules.none_cap }) : t('作者都没有审稿资格的，不用填互审人。')}</p> : null;
+  return <div className="grid gap-1.5"><FieldInput f={{ name: 'reviewer', label: t('互审人'), required: false, options: can.map((a): [string, string] => [whoKey(a), a.name]) }} value={value} set={set} />
+    <p className="text-small text-muted-foreground">{t('从有审稿资格的作者里选，请先和本人说好。一个人最多 {0} 篇。可以先不填，登记投稿编号以前都能填、能换。', { 0: rules.reviewer_cap })}</p>
+    {error && <p className="text-small text-destructive" role="alert">{error}</p>}</div>;
+}
+
 export function ArrForm({ unit, reg, cur, prev, people, onClose, onDone }: { unit?: { id: string; name: string }; reg?: ArrReg; cur: ArrCycle; prev?: Prev; people: Person[]; onClose: () => void; onDone: (id: string) => void }) {
   const ask = cur.rules.resub === 'arr', tracks = cur.rules.tracks;   // ARR 才问重投
   const names = cur.watch ?? '', yes = (v: boolean | null | undefined) => (v == null ? '' : String(v));
@@ -142,6 +156,8 @@ export function ArrForm({ unit, reg, cur, prev, people, onClose, onDone }: { uni
     contact: reg?.contact ?? '', title: reg?.title ?? prev?.title ?? '', track: reg?.track ?? '', tracked: reg ? String(!!reg.tracked_names) : '', resub: !ask ? 'false' : reg ? yes(reg.resub) : prev ? 'true' : '',
     cycle: reg && !reg.prev_id ? ym(reg.prev_cycle) : '', score: reg?.prev_none ? 'none' : reg?.prev_score != null ? num(reg.prev_score) : '', mean: reg?.prev_mean != null && !reg.prev_id ? num(reg.prev_mean) : '', kr: yes(reg?.keep_reviewers), ka: yes(reg?.keep_ac) }));
   const [authors, setAuthors] = useState<Author[]>(reg?.authors ?? []);
+  // 编号登记以后互审人不能换，表里只写是谁
+  const pick = isAuthor(cur.rules.reviewer), locked = !!reg?.reviewer && reg.steps.number != null, [who, setWho] = useState(reg?.reviewer ? whoKey(reg.reviewer) : ''), chosen = authors.find((a) => a.eligible && whoKey(a) === who);
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [dirty, setDirty] = useState(false), [leaving, setLeaving] = useState(false);
   const set = (k: string) => (x: string) => { setDirty(true); setV((o) => ({ ...o, [k]: x })); };
   const input = (f: Field) => <FieldInput key={f.name} f={f} value={v[f.name] ?? ''} set={set(f.name)} />;
@@ -149,25 +165,28 @@ export function ArrForm({ unit, reg, cur, prev, people, onClose, onDone }: { uni
   const score = prev?.ac_overall != null ? Number(prev.ac_overall) : v.score && v.score !== 'none' ? Number(v.score) : null, from = prev ? ym(prev.cycle) : v.cycle;
   // 填的时候就说清楚；最后以数据库算的为准
   const stop = !resub || score == null ? '' : score <= 1 ? issueText({ code: 'score1', block: true }) : score <= 1.5 && !!from && !!cur.before && from >= ym(cur.before) ? issueText({ code: 'score15', block: true, prev: from }) : '';
+  const onReviewer = pick && !locked && !!chosen && /互审/.test(error);
   const save = async () => {
     const miss = !authors.length ? t('请按署名顺序填写作者') : names && !v.tracked ? t('请注明作者里有没有{0}', { 0: names }) : !v.resub ? t('请注明是不是重投') : needScore && !v.score ? t('请填写上一轮的主审分，或选「结果还没出」') : resub && (!v.kr || !v.ka) ? t('请注明审稿人和 AC 是沿用还是更换') : '';
     if (miss) { setError(miss); return; }
     setBusy(true); setError('');
     try {
-      const id = await rpc('register_arr', { id: reg?.id ?? null, project: unit?.id ?? null, contact: v.contact || null, title: v.title, track: v.track, authors: authors.map((a) => ({ person_id: a.person_id, name: a.name, joint: cur.rules.first_cap != null && a.joint, ...(cur.ask_eligible ? { eligible: !!a.eligible } : {}) })),
+      const id = await rpc('register_arr', { id: reg?.id ?? null, project: unit?.id ?? null, contact: v.contact || null, title: v.title, track: v.track, authors: authors.map((a) => ({ person_id: a.person_id, name: a.name, joint: cur.rules.first_cap != null && a.joint, ...(cur.ask_eligible ? { eligible: !!a.eligible } : {}), ...(pick && !locked ? { reviewer: a === chosen } : {}) })),
         tracked: names ? v.tracked === 'true' : null, resub, prev_cycle: v.cycle || null, prev_score: needScore && v.score !== 'none' ? v.score : null, prev_none: needScore && v.score === 'none', prev_mean: resub && v.mean ? v.mean : null, keep_reviewers: resub ? v.kr === 'true' : null, keep_ac: resub ? v.ka === 'true' : null, pool: cur.name });
       onDone(String(id)); onClose();
     } catch (e) { setError((e as Error).message); setBusy(false); }
   };
   return <>
     <FormSheet open wide detent="full" onClose={() => { if (busy) return; if (dirty) setLeaving(true); else onClose(); }} form="arr-form" busy={busy} doneLabel={reg ? t('保存') : unit ? t('提交申请') : t('登记')}
-      title={unit ? t('申请投 {0}：{1}', { 0: cur.venue, 1: unit.name }) : t('登记中心以外的投稿')} description={<>{cur.title} · {poolDates(cur)}{reg?.status === 'approved' && <span className="block">{ask ? t('已经通过。只改题目、沿用与否，通过仍然有效；改作者、方向、重投和分数，要重新决定，担保也退出来。') : t('已经通过。只改题目，通过仍然有效；改作者、资格或方向，要重新决定。')}</span>}</>}>
+      title={unit ? t('申请投 {0}：{1}', { 0: cur.venue, 1: unit.name }) : t('登记中心以外的投稿')} description={<>{cur.title} · {poolDates(cur)}{reg?.status === 'approved' && <span className="block">{ask ? t('已经通过。只改题目、沿用与否，通过仍然有效；改作者、方向、重投和分数，要重新决定，担保也退出来。') : pick ? t('已经通过。只改题目和互审人，通过仍然有效；改作者、资格或方向，要重新决定。') : t('已经通过。只改题目，通过仍然有效；改作者、资格或方向，要重新决定。')}</span>}</>}>
       <form id="arr-form" className="pt-1" onSubmit={(e) => { e.preventDefault(); void save(); }}><FieldGroup className="gap-4">
         {!unit && input({ name: 'contact', label: t('联系人（姓名和联系方式）') })}
         {input({ name: 'title', label: t('稿件题目') })}
         {input({ name: 'track', label: t('方向（Track）'), options: tracks.length ? [...(v.track && !tracks.includes(v.track) ? [v.track] : []), ...tracks].map((x) => [x, x]) : undefined })}
         {cur.ask_eligible && cur.rules.note && <Note title={t('审稿资格由你照会议的规则填，中心负责人通过时确认')}><span className="whitespace-pre-line">{t(cur.rules.note)}</span></Note>}
         <Authors value={authors} set={(a) => { setDirty(true); setAuthors(a); }} people={people} joint={cur.rules.first_cap != null} eligible={cur.ask_eligible} />
+        {pick && (locked ? <Facts rows={[[t('互审人'), <>{reg.reviewer!.name}<span className="block text-small text-muted-foreground">{t('投稿编号已经登记，不能再换。')}</span></>]]} />
+          : <Reviewer authors={authors} value={chosen ? who : ''} set={(x) => { setDirty(true); setError(''); setWho(x); }} error={onReviewer ? error : ''} rules={cur.rules} />)}
         {names && input({ name: 'tracked', label: t('作者里有没有{0}', { 0: names }), type: 'radio', options: [['true', t('有')], ['false', t('没有')]] })}
         {ask && input({ name: 'resub', label: t('是不是重投 ARR'), type: 'radio', options: [['true', t('是，以前投过 ARR')], ['false', t('不是，第一次投')]] })}
         {ask && !resub && v.resub && prev && <Note title={issueText({ code: 'not_resub', block: false, prev: ym(prev.cycle), score: prev.ac_overall == null ? null : Number(prev.ac_overall) })} />}
@@ -180,7 +199,7 @@ export function ArrForm({ unit, reg, cur, prev, people, onClose, onDone }: { uni
           {input({ name: 'kr', label: t('审稿人'), type: 'radio', options: [['true', t('沿用原审稿人')], ['false', t('申请更换审稿人')]] })}
           {input({ name: 'ka', label: 'AC', type: 'radio', options: [['true', t('沿用原 AC')], ['false', t('申请更换 AC')]] })}
         </>}
-      </FieldGroup>{error && <Alert variant="destructive" className="mt-4" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}</form>
+      </FieldGroup>{error && !onReviewer && <Alert variant="destructive" className="mt-4" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}</form>
     </FormSheet>
     <ConfirmDialog open={leaving} title={t('放弃填写的内容？')} body={t('还没有提交，关掉后这次填写的内容不保留。')} action={t('放弃填写')} onConfirm={() => { setLeaving(false); onClose(); }} onClose={() => setLeaving(false)} />
   </>;
@@ -198,19 +217,17 @@ export const arrMoveAct = (id: string, title: string): ListAct => ({ title: t('�
   fields: [{ name: 'to', label: '', render: (value, set) => <MoveTo id={id} value={value} set={set} /> }, { name: 'note', label: t('理由'), type: 'area' }],
   run: (v) => { const pool = v.to.startsWith('p:') ? v.to.slice(2) : null, venue = v.to.startsWith('v:') ? v.to.slice(2).trim() : ''; if (!pool && !venue) return Promise.reject(new Error(t('请写明转到哪个会'))); return rpc('decide_arr', { id, verdict: 'move', venue: venue || null, note: v.note, pool }); } });
 const transferAct = (r: ArrReg, pool: string, title: string): ListAct => ({ title: t('转到 {0}：{1}', { 0: title, 1: r.title }), submitLabel: t('转过去'), hint: t('题目、作者、联系人和研究单元带过去，成为一份待决定的新申请，方向和作者的审稿资格一类由申请人补齐。原来的申请留着。'), fields: [], run: () => rpc('transfer_arr', { id: r.id, pool }) });
-const passAct = (r: ArrReg): ListAct => ({ title: t('通过：{0}', { 0: r.title }), submitLabel: t('通过'), hint: <>{t('通过即占用作者这一轮的名额。')}{r.authors.some((a) => a.eligible != null) && <span className="block">{t('同时确认审稿资格：{0}', { 0: r.authors.map((a) => t(a.eligible ? '{0} 有' : '{0} 没有', { 0: a.name })).join(t('、')) })}</span>}</>, fields: [], run: () => rpc('decide_arr', { id: r.id, verdict: 'approve', venue: null, note: null }) });
+const passAct = (r: ArrReg): ListAct => ({ title: t('通过：{0}', { 0: r.title }), submitLabel: t('通过'), hint: <>{t('通过即占用作者这一轮的名额。')}{r.authors.some((a) => a.eligible != null) && <span className="block">{t('同时确认审稿资格：{0}', { 0: r.authors.map((a) => t(a.eligible ? '{0} 有' : '{0} 没有', { 0: a.name })).join(t('、')) })}</span>}{needReviewer(r) && <span className="block">{r.reviewer ? t('互审人：{0}', { 0: reviewerText(r) ?? '' }) : t('互审人还没填。通过以后由申请人填，填了才能登记投稿编号。')}</span>}</>, fields: [], run: () => rpc('decide_arr', { id: r.id, verdict: 'approve', venue: null, note: null }) });
 const backAct = (r: ArrReg): ListAct => ({ title: t('退回：{0}', { 0: r.title }), submitLabel: t('退回'), hint: t('退回补信息，申请人改好后再送来。'), fields: [{ name: 'note', label: t('要补什么（申请人看得到）'), type: 'area' }], run: (v) => rpc('decide_arr', { id: r.id, verdict: 'return', venue: null, note: v.note }) });
 
-const dropAct = (r: ArrReg): ListAct => ({ title: t('撤回分配：{0}', { 0: r.sponsor_name ?? '' }), submitLabel: t('撤回分配'), hint: isAuthor(r.reviewer_mode) ? t('撤回后这篇要另定互审人。') : t('撤回后 {0} 的名额退回，这篇要另派担保人。稿子已经投出的，担保在 ARR 那边已经用掉，不要撤回。', { 0: r.sponsor_name ?? '' }), fields: [], run: () => rpc('withdraw_arr', { id: r.claim_id }) });
+const dropAct = (r: ArrReg): ListAct => ({ title: t('撤回分配：{0}', { 0: r.sponsor_name ?? '' }), submitLabel: t('撤回分配'), hint: t('撤回后 {0} 的名额退回，这篇要另派担保人。稿子已经投出的，担保在 ARR 那边已经用掉，不要撤回。', { 0: r.sponsor_name ?? '' }), fields: [], run: () => rpc('withdraw_arr', { id: r.claim_id }) });
 // 分配担保人：分配即生效。选有余量的人；中心以外的投稿可以写系统外的人
-// 互审人从这篇有审稿资格的作者里定
+// 互审人：申请人从这篇有审稿资格的作者里选，通过以后也能换，到登记投稿编号为止
+const reviewerAct = (r: ArrReg): ListAct => { const who = r.reviewers ?? [], cur = r.reviewer && whoKey(r.reviewer);
+  return { title: t('填互审人：{0}', { 0: r.title }), submitLabel: t('保存'), hint: t('从有审稿资格的作者里选，请先和本人说好。登记投稿编号以后不能再换。'),
+    fields: [{ name: 'who', label: t('互审人'), options: who.map((x): [string, string] => [whoKey(x), x.left == null ? x.name : t('{0} · 还能审 {1} 篇', { 0: x.name, 1: x.left })]), value: who.some((x) => whoKey(x) === cur) ? cur! : who.length === 1 ? whoKey(who[0]) : '' }],
+    run: (v) => { const x = who.find((y) => whoKey(y) === v.who); return x ? rpc('set_arr_reviewer', { id: r.id, person: x.person_id ?? null, name: x.person_id ? null : x.name }) : Promise.reject(new Error(t('请选择互审人'))); } }; };
 function assignAct(r: ArrReg, sponsors: ArrSponsor[], cur: ArrCycle): ListAct {
-  if (isAuthor(r.reviewer_mode)) {
-    const who = (r.reviewers ?? []).map((x, i) => ({ ...x, key: String(i) })), free = who.filter((x) => x.left > 0);
-    return { title: t('定互审人：{0}', { 0: r.title }), submitLabel: t('定下'), hint: <>{t('从这篇有审稿资格的作者里定，一个人最多 {0} 篇。请先和本人说好。', { 0: cur.rules.reviewer_cap })}{!free.length && <span className="block">{t('有资格的作者都已经满了。')}</span>}</>,
-      fields: [{ name: 'who', label: t('互审人'), options: free.map((x): [string, string] => [x.key, t('{0} · 还能审 {1} 篇', { 0: x.name, 1: x.left })]), value: free.length === 1 ? free[0].key : '' }],
-      run: (v) => { const x = who.find((y) => y.key === v.who); return x ? rpc('assign_arr', { registration: r.id, sponsor: x.user_id, sponsor_name: x.user_id ? null : x.name }) : Promise.reject(new Error(t('请选择互审人'))); } };
-  }
   const open = sponsors.filter((s) => s.qualified && s.user_active && ((s.remaining ?? 0) > 0 || s.user_id === r.earlier?.user_id));
   const opts = open.map((s): [string, string] => [s.user_id, [t('{user_name} · 余 {remaining} 个', { user_name: s.user_name, remaining: s.remaining ?? 0 }), s.tracks && t('限 {0}', { 0: s.tracks })].filter(Boolean).join(' · ')]);
   return { title: t('分配担保人：{0}', { 0: r.title }), submitLabel: t('分配'),
@@ -220,7 +237,7 @@ function assignAct(r: ArrReg, sponsors: ArrSponsor[], cur: ArrCycle): ListAct {
     run: (v) => { if (!v.sponsor && !v.name) return Promise.reject(new Error(t('请选择担保人'))); if (v.sponsor && v.name) return Promise.reject(new Error(t('系统里的和系统外的只填一个'))); return rpc('assign_arr', { registration: r.id, sponsor: v.sponsor || null, sponsor_name: v.sponsor ? null : v.name }); } };
 }
 // 担保人本人：做不了的写明原因，名额退回
-const declineAct = (c: ArrClaim): ListAct => ({ title: isAuthor(c.reviewer_mode) ? t('不能互审：{0}', { 0: c.title ?? c.unit_name }) : t('不能担保：{0}', { 0: c.title ?? c.unit_name }), submitLabel: t('提交'), hint: isAuthor(c.reviewer_mode) ? t('写明原因，由中心负责人另定。') : t('写明原因，名额退回，由中心负责人另派。稿子已经投出的，担保在 ARR 那边已经用掉，不要退。'),
+const declineAct = (c: ArrClaim): ListAct => ({ title: isAuthor(c.reviewer_mode) ? t('不能互审：{0}', { 0: c.title ?? c.unit_name }) : t('不能担保：{0}', { 0: c.title ?? c.unit_name }), submitLabel: t('提交'), hint: isAuthor(c.reviewer_mode) ? t('写明原因，由申请人另填一位。') : t('写明原因，名额退回，由中心负责人另派。稿子已经投出的，担保在 ARR 那边已经用掉，不要退。'),
   fields: [{ name: 'note', label: t('原因'), type: 'area' }], run: (v) => rpc('decline_arr', { id: c.id, note: v.note }) });
 const claimState = (c: ArrClaim) => (isAuthor(c.reviewer_mode) ? { ...ARR_ST, agreed: ['ok', t('互审中')], declined: ['bad', t('不能互审')] } : ARR_ST)[c.status][1];
 const claimFacts = (c: ArrClaim) => [[t('方向'), c.track], [t('投稿编号'), c.number != null && String(c.number)], [t('状态'), claimState(c)], [t('填表时限'), c.status === 'agreed' && c.form_due && t('北京时间 {0} 前到 OpenReview 填好担保表，过时不填，这篇稿子要抽签决定审不审。', { 0: bjAt(c.form_due) })], [t('说明'), c.note]] as [string, ReactNode][];
@@ -339,8 +356,8 @@ function Pool({ data, rs: all, cur, director, act, edit }: { data: Base & { spon
     : <>{r.status === 'moved' ? <Moved r={r} /> : ST[r.status]}{r.decide_note && <span className="block text-small whitespace-normal">{r.decide_note}</span>}
       {r.transfer_pool && <span className="mt-1 block"><Btn onClick={() => act(transferAct(r, r.transfer_pool!, titleOf(r.transfer_pool!)))}>{t('转到 {0}', { 0: titleOf(r.transfer_pool) })}</Btn></span>}</>);
   const refused = (r: ArrReg) => r.declined?.map((x, i) => <span key={i} className="mt-1 block text-small whitespace-normal">{t('{0} 做不了：{1}', { 0: x.name, 1: x.note ?? '' })}</span>);
-  const sponsor = (r: ArrReg) => (r.sponsor_name ? <span className="flex max-w-44 flex-wrap items-center gap-1.5 whitespace-normal">{r.sponsor_name}{director && r.live && <MenuButton label={t('更换')} acts={[{ label: t('撤回分配'), sub: t('撤回后再分配别人'), onClick: () => act(dropAct(r)) }]} />}</span>
-    : r.status !== 'approved' ? '—' : !r.steps.flow.includes(2) ? t('不用') : <>{r.can_assign ? <Btn onClick={() => act(assignAct(r, data.sponsors, cur))}>{isAuthor(R.reviewer) ? t('定互审人') : r.declined ? t('另派担保人') : t('分配担保人')}</Btn> : t('还没有')}{refused(r)}</>);
+  const sponsor = (r: ArrReg) => (isAuthor(R.reviewer) ? (r.reviewer ? <>{r.reviewer.name}<span className="block text-small text-muted-foreground">{t('共 {0} 篇', { 0: r.reviewer.n ?? 1 })}</span></> : !r.steps.flow.includes(2) ? t('不用') : ['pending', 'approved', 'returned'].includes(r.status) ? <>{t('等申请人填')}{refused(r)}</> : '—') : r.sponsor_name ? <span className="flex max-w-44 flex-wrap items-center gap-1.5 whitespace-normal">{r.sponsor_name}{director && r.live && <MenuButton label={t('更换')} acts={[{ label: t('撤回分配'), sub: t('撤回后再分配别人'), onClick: () => act(dropAct(r)) }]} />}</span>
+    : r.status !== 'approved' ? '—' : !r.steps.flow.includes(2) ? t('不用') : <>{r.can_assign ? <Btn onClick={() => act(assignAct(r, data.sponsors, cur))}>{r.declined ? t('另派担保人') : t('分配担保人')}</Btn> : t('还没有')}{refused(r)}</>);
   return <>
     {cur.live && !caps.length && <Note className="mb-3" title={t('还没有设置要盯名额的作者。')}>{director && <button type="button" className="underline" onClick={edit}>{t('去设置')}</button>}</Note>}
     <CapStats caps={caps} cur={cur} />
@@ -373,7 +390,7 @@ function Mine({ data, me }: { data: Base & { claims: ArrClaim[] }; me: Me }) {
     <SectionHead>{t('我的申请')}</SectionHead>
     {own.length ? <Group>{own.map((r) => <RegRow key={r.id} r={r} />)}</Group> : <Blank action={closed ? undefined : <Btn href="#/research">{t('去研究单元')}</Btn>}>{closed ? t('你没有投稿申请。现在没有还在收申请的投稿池，确实要投的请找中心负责人。') : t('你还没有投稿申请。由研究单元负责人在下面的投稿池里，或在研究单元的「投稿和成果」里申请；提交后由中心决定，结果写在这里。')}</Blank>}
     {outside && <><SectionHead>{t('中心以外的投稿')}</SectionHead>{out.length ? <Group>{out.map((r) => <RegRow key={r.id} r={r} />)}</Group> : <Blank>{t('还没有中心以外的投稿。')}</Blank>}</>}
-    {jobs.length > 0 && <><SectionHead>{t('分配给我的')}</SectionHead><Group>{jobs.map((c) => <NavRow key={c.id} title={c.title ?? c.unit_name} sub={[revName(c.reviewer_mode), c.pool_title, c.track].filter(Boolean).join(' · ')} value={claimState(c)} href={`#${at(c.reg_id!)}`} />)}</Group></>}
+    {jobs.length > 0 && <><SectionHead>{t('我担保和互审的')}</SectionHead><Group>{jobs.map((c) => <NavRow key={c.id} title={c.title ?? c.unit_name} sub={[revName(c.reviewer_mode), c.pool_title, c.track].filter(Boolean).join(' · ')} value={claimState(c)} href={`#${at(c.reg_id!)}`} />)}</Group></>}
   </>;
 }
 
@@ -418,9 +435,9 @@ export function ArrOne({ me, id }: { me: Me; id: string }) {
       [t('审稿人'), r.resub && (r.keep_reviewers ? t('沿用原审稿人') : t('申请更换审稿人'))], ['AC', r.resub && (r.keep_ac ? t('沿用原 AC') : t('申请更换 AC'))],
       [t('申请'), `${r.created_by_name ?? '—'} · ${day(r.created_at)}`], [t('决定'), r.decided_at && `${r.decided_by_name ?? '—'} · ${day(r.decided_at)}`], [t('决定的说明'), r.status === 'approved' && r.decide_note], [t('投稿'), r.submission_title]]} />
     {r.can_link && subs.length > 0 && <div className="mt-2"><Btn onClick={() => setAct(link)}>{r.submission_id ? t('改挂投稿') : t('挂投稿')}</Btn></div>}
-    {reviewed && r.reviewer_mode !== 'none' && <><SectionHead note={!pool ? t('由中心负责人分配') : author ? t('一个人最多互审 {0} 篇', { 0: cycle?.rules.reviewer_cap ?? 0 }) : t('一人一轮最多担保 2 篇')} actions={<>{r.can_assign && cycle && <Btn onClick={() => setAct(assignAct(r, data.sponsors, cycle))}>{author ? t('定互审人') : t('分配担保人')}</Btn>}{claim?.can_withdraw && <Btn onClick={() => setAct(dropAct(r))}>{t('撤回分配')}</Btn>}{cannot}</>}>{revName(r.reviewer_mode)}</SectionHead>
-    {r.sponsor_name ? <Facts rows={[[revName(r.reviewer_mode), r.sponsor_name], [t('限定方向'), r.sponsor_tracks && t('{0}（稿件方向是 {1}，请核对）', { 0: r.sponsor_tracks, 1: r.track ?? '' })], [t('填表时限'), cycle?.form_due && t('北京时间 {0} 前到 OpenReview 填好担保表', { 0: bjAt(cycle.form_due) })]]} />
-      : <Blank>{author ? (r.status !== 'approved' ? t('通过以后，由中心负责人从有审稿资格的作者里定。') : t('已通过，互审人还没有定。')) : r.status !== 'approved' ? t('通过以后由中心负责人分配担保人。') : pool ? t('还没有担保人。每篇投稿都要有一位合格的担保人，没有的要抽签决定审不审。') : t('已通过，担保人还没有分配，分配后写在这里。')}</Blank>}</>}
+    {reviewed && r.reviewer_mode !== 'none' && <><SectionHead note={author ? t('由申请人填，一个人最多互审 {0} 篇', { 0: cycle?.rules.reviewer_cap ?? 0 }) : !pool ? t('由中心负责人分配') : t('一人一轮最多担保 2 篇')} actions={<>{r.can_reviewer && <Btn onClick={() => setAct(reviewerAct(r))}>{r.reviewer ? t('换互审人') : t('填互审人')}</Btn>}{r.can_assign && cycle && <Btn onClick={() => setAct(assignAct(r, data.sponsors, cycle))}>{t('分配担保人')}</Btn>}{claim?.can_withdraw && <Btn onClick={() => setAct(dropAct(r))}>{t('撤回分配')}</Btn>}{cannot}</>}>{revName(r.reviewer_mode)}</SectionHead>
+    {r.sponsor_name ? <Facts rows={[[revName(r.reviewer_mode), reviewerText(r) ?? r.sponsor_name], [t('限定方向'), r.sponsor_tracks && t('{0}（稿件方向是 {1}，请核对）', { 0: r.sponsor_tracks, 1: r.track ?? '' })], [t('填表时限'), cycle?.form_due && t('北京时间 {0} 前到 OpenReview 填好担保表', { 0: bjAt(cycle.form_due) })]]} />
+      : <Blank>{author ? <>{t('还没填。填了互审人才能登记投稿编号。')}{r.declined?.map((x, i) => <span key={i} className="block">{t('{0} 做不了：{1}', { 0: x.name, 1: x.note ?? '' })}</span>)}</> : r.status !== 'approved' ? t('通过以后由中心负责人分配担保人。') : pool ? t('还没有担保人。每篇投稿都要有一位合格的担保人，没有的要抽签决定审不审。') : t('已通过，担保人还没有分配，分配后写在这里。')}</Blank>}</>}
     {past.length > 0 && <Group className="mt-2">{past.map((c) => <NavRow key={c.id} title={c.sponsor_name} sub={[day(c.asked_at), c.note].filter(Boolean).join(' · ')} value={claimState(c)} />)}</Group>}
     {host}
     {check && <CheckForm r={r} items={items} onClose={() => setCheck(false)} onDone={reload} />}
@@ -454,5 +471,5 @@ export function ArrDecideFacts({ id }: { id: string }) {
   if (!data || !r) return null;
   const caps = data.caps.filter((x) => x.cycle === r.cycle);
   return <div className="mt-4"><Issues r={r} />{r.live && <CapStats caps={caps} cur={c} />}
-    <Facts rows={[[t('投稿池'), r.pool_title], [t('重投'), c?.rules.resub === 'arr' && resubText(r)], [t('上轮主审分'), r.resub && scoreOf(r)], [t('审稿人均分'), r.resub && r.prev_mean != null && num(r.prev_mean)], [t('占名额'), caps.length > 0 && r.tracked_names]]} /></div>;
+    <Facts rows={[[t('投稿池'), r.pool_title], [t('重投'), c?.rules.resub === 'arr' && resubText(r)], [t('上轮主审分'), r.resub && scoreOf(r)], [t('审稿人均分'), r.resub && r.prev_mean != null && num(r.prev_mean)], [t('占名额'), caps.length > 0 && r.tracked_names], [t('互审人'), needReviewer(r) && (reviewerText(r) ?? t('还没填，通过以后也可以填'))]]} /></div>;
 }

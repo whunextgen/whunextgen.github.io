@@ -417,7 +417,7 @@ export function PromotionPage({ me }: { me: Me }) {
       {direct && <ActionDialog
         title={t('直接发通知')}
         submitLabel={t('发到中心全员群')}
-        hint={t('审批人和中心负责人可以直接发，不用走申请。正则以卡片发到中心全员群，发出后可以在「发通知」里修改。')}
+        hint={t('审批人和中心负责人可以直接发，不用走申请。中心负责人发的是置顶通知，发出后在群里置顶；审批人发的是宣传。大群里只显示 120 字（连标题），更长的请填按钮链接，让人点进去看全文。发出后可以在「发通知」里修改。')}
         fields={[
           ...noticeFields(undefined, false),
           { name: 'text', label: t('正文'), type: 'area' },

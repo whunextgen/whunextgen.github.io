@@ -24,6 +24,7 @@ const user = async (name, role = 'member', rank = 'intern', feishu = true) => {
   await q("insert into person(name,user_id,status,rank) values($1,$2,'active',$3)", [name, id, rank]);
   return id;
 };
+await q("select set_config('fp.level','system:urgent',false)");   // 0790：没标级别的只留记录；这里测的是发送通道，直接写的通知都按马上发
 let seen = 0;
 const fresh = async () => { const r = await q('select id, target, user_id, payload, obj_kind, obj_id from feishu_outbox where id > $1 order by id', [seen]); if (r.length) seen = Number(r[r.length - 1].id); return r; };
 const D = await user('虚构主任', 'director'), LEAD = await user('虚构负责人', 'member', 'researcher'), MEM = await user('虚构成员');
@@ -142,7 +143,7 @@ assert.deepEqual(push.map((r) => r.owner_union_id), ['on_testmember00008', 'on_t
 assert.equal((await one("select count(*)::int c from object_event where event = 'vc_owner_fallback'")).c, 2); n++;
 rows = await fresh();
 assert.equal(rows.filter((r) => r.user_id === SCH && /视频会议主持人改由你担任/.test(r.payload.text)).length, 2); n++;
-assert.equal(rows.filter((r) => r.user_id === D && /^待重新指定视频会议主持人/.test(r.payload.text)).length, 1); n++;   // 中心负责人一天只提醒一次
+assert.equal(rows.filter((r) => r.user_id === D && /^视频会议主持人.*的账号用不了/.test(r.payload.text)).length, 1); n++;   // 中心负责人一天只提醒一次
 // 同一场再推不再发事件
 await q("update calendar_job set status = 'queued'");
 await call(null, 'select * from calendar_push_todo()');

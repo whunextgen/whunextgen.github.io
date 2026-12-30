@@ -43,7 +43,7 @@ export function NativePromotion({ me, route }: { me: Me; route: string }) {
       // 申请已经交上、只是附件没挂上的：再点一次只补附件，不会交成两份
       bag.seq ??= (await rpc('submit_promotion', args)) as number;
       if (files) await rpc('set_promotion_files', { seq: bag.seq, files }).catch((e) => { throw new Error(t('第 {seq} 号申请已提交，附件没有挂上：{err}。再点一次「提交」只补附件。', { seq: bag.seq ?? '', err: (e as Error).message })); }); } }; };
-  const direct: ListAct = { title: t('直接发通知'), submitLabel: t('发到中心全员群'), hint: t('审批人和中心负责人可以直接发，不用走申请。正则以卡片发到中心全员群，发出后可以在这条通知里修改。'),
+  const direct: ListAct = { title: t('直接发通知'), submitLabel: t('发到中心全员群'), hint: t('审批人和中心负责人可以直接发，不用走申请。中心负责人发的是置顶通知，发出后在群里置顶；审批人发的是宣传。大群里只显示 120 字（连标题），更长的请填按钮链接，让人点进去看全文。发出后可以在这条通知里修改。'),
     fields: [...noticeFields(undefined, false), { name: 'text', label: t('正文'), type: 'area' }, { name: 'at_all', label: t('@所有人'), type: 'check', value: 'false' }],
     run: (v) => { const bad = btnCheck(v); return bad ? fail(bad) : rpc('post_promotion_notice', { text: v.text, ...noticeArgs(v), at_all: v.at_all === 'true' }); } };
   // 从成果进来：找到那项成果就带进申请表
@@ -67,7 +67,7 @@ export function NativePromotion({ me, route }: { me: Me; route: string }) {
       ...(pending && !r.has_notice ? [go(r.draft ? t('改稿') : t('写稿'), { title: t('给第 {seq} 号写稿', { seq }), submitLabel: t('保存稿子'), hint: t('申请人在自己的申请里看得到这份稿子。通过时也可以直接改定稿。'),
         fields: [{ name: 'draft', label: t('通知稿'), type: 'area', value: r.draft ?? '' }], run: (v) => rpc('save_promotion_draft', { seq, draft: v.draft }) })] : []),
       ...(pending ? [
-        go(t('通过'), { title: t('通过第 {seq} 号', { seq }), submitLabel: t('通过并发布'), hint: `${t('选发布渠道，可多选。发通知由正则以卡片发到中心全员群；微信群和小红书人工发布后回本页登记。通知标题、按钮和 @所有人只在选了「发通知」时用到。')}${t('选了「网站」的，要填「网站：」开头的新闻标题、分类和一句话摘要，正则向网站提交 PR，合并后发布；网站新闻里不写手机号、邮箱。')}${filesOf(r).some((f) => f.kind === 'send') ? t('选了「发通知」的，{n} 个宣传材料跟在通知后面发到群里。', { n: filesOf(r).filter((f) => f.kind === 'send').length }) : ''}`,
+        go(t('通过'), { title: t('通过第 {seq} 号', { seq }), submitLabel: t('通过并发布'), hint: `${t('选发布渠道，可多选。发通知由正则发到中心全员群，群里只显示 120 字（连标题），更长的要填按钮链接；微信群和小红书人工发布后回本页登记。通知标题、按钮和 @所有人只在选了「发通知」时用到。')}${t('选了「网站」的，要填「网站：」开头的新闻标题、分类和一句话摘要，正则向网站提交 PR，合并后发布；网站新闻里不写手机号、邮箱。')}${filesOf(r).some((f) => f.kind === 'send') ? t('选了「发通知」的，{n} 个宣传材料跟在通知后面发到群里。', { n: filesOf(r).filter((f) => f.kind === 'send').length }) : ''}`,
           fields: [{ name: 'channels', label: t('发布渠道'), type: 'multi', options: CH_OPTIONS, value: (r.want_channels.length ? r.want_channels : ['feishu']).join(',') },
             { name: 'text', label: t('定稿（可改；留空就用现有通知或草稿）'), type: 'area', required: false, value: r.final_text ?? (r.has_notice ? r.notice ?? '' : r.draft ?? '') }, ...noticeFields(r), ...siteFields(r), { name: 'note', label: t('给申请人的备注（可不填）'), type: 'area', required: false }],
           run: (v) => { const bad = btnCheck(v), site = v.channels.split(',').includes('website');

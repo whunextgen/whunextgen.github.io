@@ -131,10 +131,10 @@ const sn2 = (await one("insert into snapshot(project_id,period_start,seq,link,su
 const px2 = (await one("insert into snapshot_pitch(snapshot_id,seminar,status,session_id) values($1,$2,'pending',$3) returning id", [sn2, SEM, m1])).id;
 await q("update meeting_session set status='cancelled' where id=$1", [m1]);
 eq((await one('select session_id from snapshot_pitch where id=$1', [px2])).session_id, m2, '改挂到下一场');
-ok(await events('pitch', px2, 'rescheduled') === 1 && await said(IN2, /已改挂到 01-13 那一场/), '记事件并告诉提交人');
+ok(await events('pitch', px2, 'rescheduled') === 1 && await said(IN2, /研讨会取消，.*转到 1 月 13 日 那一场/), '记事件并告诉提交人');
 await q("update meeting_session set status='cancelled' where id=$1", [m2]);
 eq((await one('select session_id from snapshot_pitch where id=$1', [px2])).session_id, null, '没有下一场的先空着');
-ok(await said(IN2, /还没有排出下一场/), '如实告诉');
+ok(await said(IN2, /等下一场排出后自动转过去/), '如实告诉');
 
 // ---------- 五、双选取消（0714）：提醒和开关停办 ----------
 const U3 = await mkUnit('DEMO-R-3');
