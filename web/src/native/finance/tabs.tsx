@@ -19,29 +19,29 @@ const Cards = tab(() => import('./Cards').then((m) => m.FinCards));
 const Ledger = tab(() => import('./Cards').then((m) => m.FinLedger));
 const Settle = tab(() => import('./Cards').then((m) => m.FinSettle));
 const Salary = tab(() => import('./Salary').then((m) => m.FinSalary));
-// 仍是旧组件的几栏，外框由 ItemPage 的 SectionTab 画
+// panes：一页里有好几节的，由 ItemPage 套上分栏（Sections）
 const Cluster = tab(() => import('../../pages/Cluster').then((m) => m.ClusterPage));
 const Api = tab(() => import('../../pages/Api').then((m) => m.ApiPage));
 const Pool = tab(() => import('../../pages/Resource').then((m) => m.PoolPage));
 const Stock = tab(() => import('../../pages/Resource').then((m) => m.StockPage));
 const Staff = tab(() => import('../../pages/Staff').then((m) => m.StaffPage));
 
-export function finBody(item: Item, tab: string, arg: string, query: string, me: Me): { el: ReactNode; legacy?: boolean | 'panes' } | null {
+export function finBody(item: Item, tab: string, arg: string, query: string, me: Me): { el: ReactNode; panes?: boolean } | null {
   switch (`${item}/${tab}`) {
     case 'requests/': return { el: <Requests me={me} arg={arg} query={query} /> };
     case 'requests/petty': return { el: <Petty me={me} only={arg || undefined} query={query} /> };
     case 'requests/ask': return { el: <Ask me={me} arg={arg} /> };
     case 'requests/school': return { el: <School me={me} arg={arg} query={query} /> };
     case 'resource/': return { el: <Library me={me} arg={arg} /> };
-    case 'resource/cluster': return { el: <Cluster me={me} />, legacy: 'panes' };
-    case 'resource/api': return { el: <Api me={me} />, legacy: 'panes' };
+    case 'resource/cluster': return { el: <Cluster me={me} />, panes: true };
+    case 'resource/api': return { el: <Api me={me} />, panes: true };
     case 'resource/pool': return { el: <Pool me={me} /> };
     case 'resource/stock': return UUID.test(arg) ? { el: <ResourceOne me={me} id={arg} /> } : { el: <Stock me={me} /> };
     case 'funds/': return { el: <Funds me={me} arg={arg} query={query} /> };
     case 'funds/cards': return { el: <Cards me={me} arg={arg} query={query} /> };
     case 'funds/ledger': return { el: <Ledger me={me} /> };
     case 'funds/settle': return { el: <Settle me={me} query={query} /> };
-    case 'staff/': return { el: <Staff me={me} />, legacy: 'panes' };
+    case 'staff/': return { el: <Staff me={me} />, panes: true };
     case 'staff/salary': return { el: <Salary me={me} arg={arg} /> };
   }
   return null;

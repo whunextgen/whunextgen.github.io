@@ -2,13 +2,11 @@ import { go as navTo } from './bridge';
 import { useEffect, useRef, useState } from 'react';
 import { rpc, useViews, type Me, type PeoplePick } from './api';
 import { usePoll } from './poll';
-import { ActionDialog } from './ui';
 import { day } from './base';
 import { ActHost, Button, Card, Empty, Input, Loading, SectionHead, type Act as KitAct } from './native/kit';
 import { FileIcon } from './native/icons';
 import { PastCouncil } from './motion';
 import { t, tn, LOCALE } from './i18n';
-import { Legacy } from '@/components/legacy';
 
 // 会议现场（旧地址 #/live/<会议>）：研讨会、财务人事会换到 #/meeting/<排期>（native/meet）；讲座、自建会议在这一页签到、写纪要。
 export interface Meeting { id: string; kind: 'lecture' | 'seminar' | 'council' | 'training' | 'other' | 'finance'; seminar: string | null; seminar_name: string | null; held_on: string; title: string | null;
@@ -50,7 +48,7 @@ export function LivePage({ id, set }: { id: string; me: Me; set?: boolean }) {
         </section>
       </div>
 
-      {m.kind === 'council' && <Legacy><div className="ir"><div className="ir-bento"><PastCouncil meetingId={m.id} /></div></div></Legacy>}
+      {m.kind === 'council' && <PastCouncil meetingId={m.id} />}
 
       <div className="grid items-start gap-6 lg:grid-cols-2">
         <section>
@@ -144,28 +142,6 @@ export function LiveSignBar({ m, reload, show }: { m: Meeting; reload: () => voi
     <Input className="w-32" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 4))} onKeyDown={(e) => e.key === 'Enter' && go()} inputMode="numeric" maxLength={4} placeholder={t('四位签到码')} aria-label={t('四位签到码')} />
     <Button disabled={busy} onClick={go}>{t('签到')}</Button>{msg && <span role="alert" className="w-full text-sub text-bad">{msg}</span>}
   </div>;
-}
-
-// 签到、自建会议：放在「任务面板」。出勤只记签到（0253）
-export function SignIn({ onDone }: { onDone?: () => void }) {
-  const { data, reload } = useViews<{ ms: Meeting[] }>({ ms: ['meeting'] });
-  const [act, setAct] = useState<Act | null>(null);
-  if (!data) return null;
-  const open = data.ms.filter((m) => m.open);
-  return (
-    <div className="ir-acts" style={{ alignItems: 'center' }}>
-      {/* 有会正在开、本人还没签到的：签到按钮放大、写上会名（#203） */}
-      {(() => { const todo = open.filter((m) => m.my_status !== 'present' && !m.can_run);
-        const dialog = () => setAct({ title: todo.length ? t('签到：{0}', { 0: todo.map(meetingName).join(t('、')) }) : t('签到'), label: t('签到'),
-          hint: open.length ? t('签到码在会上共享屏幕的第一页（开会的人共享的正则会议现场页）。正在开的会：{0}。', { 0: open.map(meetingName).join(t('、')) }) : t('现在没有正在开的会。'), fields: [{ name: 'code', label: t('四位签到码') }],
-          run: (v) => rpc('check_in', { code: v.code }) });
-        return todo.length ? <button className="signin-hot" onClick={dialog}>{t('签到 ·')} {todo.map(meetingName).join(t('、'))}</button> : <button className="sm" onClick={dialog}>{t('签到')}</button>; })()}
-      <button className="sm ghost" onClick={() => setAct({ title: t('自建会议'), label: t('开会'), hint: t('自己组织的会也可以在正则上开：有签到码，可以挂飞书或 Zoom 会议自动签到，散会后挂纪要。自建会议只作记录，不计入日常任务。'),
-        fields: [{ name: 'title', label: t('题目') }], run: async (v) => { const id = await rpc('open_meeting', { kind: 'other', seminar: null, title: v.title }); navTo(`#/live/${id}`); } })}>{t('自建会议')}</button>
-      {open.map((m) => <a key={m.id} className="sm" href={`#/live/${m.id}`}>{tn('正在开：{0} →', { 0: meetingName(m) })}</a>)}
-      {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} onSubmit={(v) => act.run(v).then(() => { reload(); onDone?.(); })} onClose={() => setAct(null)} />}
-    </div>
-  );
 }
 
 // 开会：放在「阶段稿与质疑」页的研讨会和出勤一节

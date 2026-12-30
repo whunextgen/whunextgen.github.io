@@ -1,10 +1,10 @@
 import { useState, type ReactNode } from 'react';
-import { rpc, useViews, type Me, type Project } from './api';
-import { ActionDialog, Badge } from './ui';
+import { rpc, useViews, type Me } from './api';
 import { can, day, type Field } from './base';
 import { t } from './i18n';
 import { unitHref } from './unitBasics';
 import { ActHost, Button, Empty, Loading, SectionHead, Status, Table } from './native/kit';
+import { Pane } from './native/pane';
 
 // ARR 担保：资格和每轮名额记在人上；研究单元只申请投稿，通过以后由中心负责人分配担保人（0770，见 native/outcome/ArrPane）。
 // 这里是设置里的资格、轮次和名额要盯的作者，和研究单元旧页上的往轮担保。
@@ -33,42 +33,6 @@ export function arrActs(subs: { id: string; title: string; venue: string }[]) {
   const withdrawAct = (c: ArrClaim): Act => ({ title: t('撤回担保：{unit_name}', { unit_name: c.unit_name }), label: t('撤回'), danger: true,
     hint: t('撤回后 {sponsor_name} 的名额退回。稿件已经投出的，担保在 ARR 那边已经用掉，不得撤回。', { sponsor_name: c.sponsor_name }), fields: [], run: () => rpc('withdraw_arr', { id: c.id }) });
   return { withdrawAct, linkAct };
-}
-
-// ---------- 研究单元页：本轮的担保 ----------
-export function UnitArr({ unit }: { unit: Project }) {
-  const { data, error, reload } = useViews<{ cycles: ArrCycle[]; claims: ArrClaim[]; subs: { id: string; title: string; venue: string; relation: string }[] }>({
-    cycles: ['arr_cycle'], claims: ['arr_claim'], subs: ['submission', { project_id: unit.id }],
-  }, unit.id);
-  const [act, setAct] = useState<Act | null>(null);
-  if (!data) return <Loading error={error} />;
-  const subs = data.subs.filter((x) => x.relation === 'self');
-  const cur = data.cycles.find((c) => c.current);
-  const mine = data.claims.filter((c) => c.project_id === unit.id).sort((a, b) => b.asked_at.localeCompare(a.asked_at));
-  if (!cur && mine.length === 0) return null;
-  const { withdrawAct, linkAct } = arrActs(subs);
-  return (
-    <section className="card" id="sec-arr">
-      <h3>{t('ARR 担保')} <span className="h3sub">{cur ? t('本轮：{name}', { name: cur.title }) : t('尚未开启轮次')}</span></h3>
-      <p className="hint">{t('投 ARR 先申请，由中心决定投不投；通过后中心分配担保人。')}</p>
-      {mine.length === 0 ? <Empty>{t('没有以前各轮的担保。')}</Empty> : (
-        <div className="scroll"><table>
-          <thead><tr><th>{t('轮次')}</th><th>{t('担保人')}</th><th>{t('状态')}</th><th>{t('申请')}</th><th>{t('答复')}</th><th /></tr></thead>
-          <tbody>{mine.map((c) => (
-            <tr key={c.id}><td>{c.pool_title}{!c.current && <span className="sub2">{t('往轮')}</span>}</td><td>{c.sponsor_name}</td>
-              <td><Badge tone={ARR_ST[c.status][0]}>{ARR_ST[c.status][1]}</Badge>{c.note && <span className="sub2">{c.note}</span>}{c.submission_title && <span className="sub2">{t('投稿：{title}', { title: c.submission_title })}</span>}</td>
-              <td>{c.asked_by_name ?? '—'}<span className="sub2">{day(c.asked_at)}</span></td><td>{c.decided_at ? day(c.decided_at) : '—'}</td>
-              <td className="r"><div className="acts">
-                {c.can_link && subs.length > 0 && <button className="ghost sm" onClick={() => setAct(linkAct(c))}>{c.submission_id ? t('改挂投稿') : t('挂投稿')}</button>}
-                {c.can_withdraw && <button className="ghost sm danger" onClick={() => setAct(withdrawAct(c))}>{t('撤回')}</button>}
-              </div></td></tr>
-          ))}</tbody>
-        </table></div>
-      )}
-      <div className="actions" style={{ justifyContent: 'flex-start' }}><a className="btn ghost sm" href="#/outcome/arr">{t('投稿申请')}</a></div>
-      {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} danger={act.danger} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
-    </section>
-  );
 }
 
 // ---------- 人员档案页：担保资格、每轮名额、轮次 ----------
@@ -108,8 +72,7 @@ export function ArrAdmin({ me, users }: { me: Me; users: { id: string; name: str
     run: (v) => rpc('save_arr_tracked', { person: c ? null : v.person || null, cap: v.cap, aliases: v.aliases || null, active: v.active !== 'false', name: c || v.person ? null : v.name || null, id: c?.id ?? null }) });
   const pool = !!cur?.can_pool || director, live = data.claims.filter((c) => c.current && (c.status === 'pending' || c.status === 'agreed'));
   return (
-    <section id="sec-arr" className="space-y-3">
-      <SectionHead note={cur ? pool ? t('本轮：{name} · 已占用 {length} 个', { name: cur.title, length: live.length }) : t('本轮：{name}', { name: cur.title }) : t('尚未开启轮次')}>{t('ARR 担保名额')}</SectionHead>
+    <Pane title={t('ARR 担保名额')} note={cur ? pool ? t('本轮：{name} · 已占用 {length} 个', { name: cur.title, length: live.length }) : t('本轮：{name}', { name: cur.title }) : t('尚未开启轮次')}><div className="space-y-3">
       <p className="px-1 text-sub text-muted-foreground">{t('具备 ARR 审稿资格的人可以为投稿担保，每人每轮名额有限。此处登记资格、每轮名额和本轮线下已占，开启轮次；投稿申请通过以后，由中心负责人分配担保人，分配即占用名额。分配给了谁、还余几个，仅中心负责人、名额要盯的作者和担保人本人可见；备注仅人事岗可见。')}</p>
       {cur && <p className="px-1 text-sub">{cur.deadline ? t('截稿：北京时间 {0}，申请到 {1} 为止。', { 0: bjTime(cur.deadline), 1: day(cur.closes_on) }) : t('本轮还没有填截稿时间，填好以后才能申请。')} {pool && <a className="text-brand hover:underline" href="#/outcome/arr">{t('看投稿池')}</a>}</p>}
       {director && <><SectionHead actions={<Button size="sm" onClick={() => setAct(trackAct())}>{t('加一位作者')}</Button>}>{t('要盯名额的作者')}</SectionHead>
@@ -124,6 +87,6 @@ export function ArrAdmin({ me, users }: { me: Me; users: { id: string; name: str
             <span className="flex flex-wrap gap-x-3 gap-y-1">{live.filter((c) => c.sponsor_id === s.user_id).map((c) => <a key={c.id} className="text-brand hover:underline" href={c.reg_id ? `#/outcome/arr/${c.reg_id}` : unitHref(c.project_id!)}>{c.title ?? c.unit_name}</a>)}</span>] : [s.offline_used]),
           edit && <Button size="sm" onClick={() => setAct(saveAct(s))}>{t('修改')}</Button>])} />}
       <ActHost act={act} onClose={() => setAct(null)} onDone={reload} />
-    </section>
+    </div></Pane>
   );
 }

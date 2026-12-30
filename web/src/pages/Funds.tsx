@@ -7,8 +7,6 @@ interface Act { title: string; hint?: string; label: string; fields: Field[]; da
 
 // 开错的卡可以删：只限还没有预算、支出和记录的，由后台把关
 export const blankCard = (c: Card) => c.status === 'active' && num(c.orig) === 0 && num(c.actual) === 0 && num(c.commit) === 0;
-// 项目、经费卡的办理（新建、修改、开卡、归入、删除、结题、上缴、学校项目号）：项目页的列表、详情和改版后的项目页（native/finance/Funds.tsx）共用
-export type FundAct = Act;
 export function fundActs(data: { projects: FundProject[]; cards: Card[]; templates: Template[]; users: User[] }, active: FundProject[]) {
   const thisYear = Number(today().slice(0, 4));
   const tplOpts = data.templates.map((tv): [string, string] => [tv.id, tv.name]);

@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { rpc, useViews } from '../api';
-import { Legacy } from '@/components/legacy';
-import { ActHost, Bar, Button, Loading, Note, SectionHead, Status, Table } from '../native/kit';
+import { ActHost, Bar, Button, Loading, Note, Table } from '../native/kit';
 import { t, tn, LOCALE } from '../i18n';
+import { Pane } from '../native/pane';
 import { AdoptPoll } from './Palette';
 
 interface NameOption { id: string; name: string; note: string | null; created_at: string; votes: number; mine: boolean; closes_at: string; open: boolean; total_votes: number }
@@ -25,13 +25,10 @@ export function Naming({ readOnly }: { readOnly?: boolean } = {}) {
   };
   return (
     <>
-      {/* 设置「投票结果」按 section.card 分节（native/finance/Sections.tsx） */}
-      <section className="card">
-        <h3 className="flex items-center justify-between gap-3 text-body font-semibold">{t('候选名字')}<span className="h3sub text-small font-normal text-muted-foreground">{names.length} {tn('个 · 已投 {total} 票 ·', { total })} {open ? t('进行中') : t('已截止')}</span>
-          {open && <Button onClick={() => setAdding(true)}>{t('提一个新名字')}</Button>}</h3>
+      <Pane title={t('候选名字')} note={`${names.length} ${t('个 · 已投 {total} 票 ·', { total })} ${open ? t('进行中') : t('已截止')}`} actions={open && <Button onClick={() => setAdding(true)}>{t('提一个新名字')}</Button>}>
         {!readOnly && <p className="mb-2 max-w-prose px-1 text-sub text-muted-foreground">{tn('给这个中台起个名字，从《楚辞》里取。可以给已有的名字投票，也可以提新的。每人一票，截止前可以改投；{0}。', { 0: open ? t('北京时间 {closes} 截止', { closes }) : t('征名已截止') })}</p>}
         <p className="mb-3 text-sub text-muted-foreground">{t('匿名：页面上不显示名字是谁提的、票是谁投的。系统只为保证每人一票记下账号，不对外展示。')}</p>
-        <Legacy><AdoptPoll kind="name" open={!!first?.open} label={(v) => v ?? '—'} /></Legacy>
+        <div className="mb-3"><AdoptPoll kind="name" open={!!first?.open} label={(v) => v ?? '—'} /></div>
         {names.length === 0 ? <p className="text-sub text-muted-foreground">{t('还没有人提名，点右上角「提一个新名字」提第一个。')}</p> : (
           <Table stack label={t('候选名字')} align={['l', 'l', 'l', 'r']} head={[t('名字'), t('出处与寓意'), t('票数'), ...(open ? [''] : [])]}
             rows={names.map((n) => [<b className="font-semibold whitespace-nowrap">{n.name}{n.mine && <span className="block text-small font-normal text-muted-foreground">{t('已投')}</span>}</b>,
@@ -40,7 +37,7 @@ export function Naming({ readOnly }: { readOnly?: boolean } = {}) {
               ...(open ? [n.mine ? <Button size="sm" disabled={busy} onClick={() => vote(null)}>{t('撤回')}</Button> : <Button size="sm" disabled={busy} onClick={() => vote(n.id)}>{t('投这个')}</Button>] : [])])} />
         )}
         {msg && <Note tone="bad" className="mt-3">{msg}</Note>}
-      </section>
+      </Pane>
       <ActHost act={adding ? { title: t('提一个新名字'), submitLabel: t('提交'),
         hint: t('名字从《楚辞》里取，不超过 8 个字；请写明出处和寓意。提交后所有人都能看到并投票，不显示是谁提的。每人最多提 3 个。提名不等于投票，需要另点「投这个」。'),
         fields: [{ name: 'name', label: t('名字') }, { name: 'note', label: t('出处与寓意'), type: 'area' }],

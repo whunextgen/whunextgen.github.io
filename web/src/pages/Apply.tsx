@@ -1,12 +1,10 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { rpc, useViews, type BudgetCategory, type BudgetPlan, type BudgetTier, type BudgetYear, type Me, type ModuleTopic, type Project, type ProjectTag, type TierPick, type UnitApply, type PeoplePick } from '../api';
-import { hostsUnits } from '../hosts';
+import { useState, type ReactNode } from 'react';
+import { rpc, useViews, type BudgetCategory, type BudgetPlan, type BudgetTier, type BudgetYear, type Me, type ModuleTopic, type Project, type TierPick, type UnitApply, type PeoplePick } from '../api';
 import { can, day, money, num, pct, today, type Field } from '../base';
 import { ActHost, Button, Empty, Loading, SectionHead, Status, TableBox } from '../native/kit';
 import { t, tn } from '../i18n';
-import { unitHref } from '../unitBasics';
 import { UnitNameHint } from '../unitName';
-import { FileLinks, FilesInput, filesArg, filesValue } from '../unitFiles';
+import { FilesInput, filesArg, filesValue } from '../unitFiles';
 import { topicHref, yearHref } from '../nav';
 
 export interface Act { title: string; hint?: ReactNode; label: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown>; extra?: (v: Record<string, string>) => ReactNode }
@@ -136,47 +134,4 @@ export function unitApplyActs(me: Me, people: PeoplePick[], hosts: Project[]) {
     extra: (v) => <UnitNameHint name={v.name ?? ''} thesis={u ? u.thesis : v.thesis === 'true'} /> });
   const withdraw = (u: UnitApply): Act => ({ title: t('撤回申请：{name}', { name: u.name }), label: t('撤回'), danger: true, fields: [], hint: t('撤回后该申请删除。'), run: () => rpc('withdraw_unit', { unit: u.id }) });
   return { edit, withdraw };
-}
-
-// ---------- 研究单元申请：随时提交；由中心负责人决定，不要课题负责人同意（0774） ----------
-export function UnitApplyCard({ me, onChange, focus }: { me: Me; onChange?: () => void; focus?: string }) {
-  const { data, error, reload } = useViews<{ units: UnitApply[]; tags: ProjectTag[]; projects: Project[]; people: PeoplePick[] }>({ units: ['unit_apply'], tags: ['project_tag'], projects: ['project'], people: ['people_pick'] });
-  const [act, setAct] = useState<Act | null>(null);
-  const [fresh, setFresh] = useState(focus === 'new');   // 研究目录「申请研究单元」进来的，直接打开申请表
-  // 从待办或飞书卡片点进来（#/research/apply/<申请>，旧的 #/apply/<申请>、#/projects/<申请> 也转到这里）：滚到这一行并高亮；new 滚到这一栏并打开申请表
-  useEffect(() => { if (!data || !focus) return; const el = document.getElementById(focus === 'unit' || focus === 'new' ? 'unit-apply' : `unit-apply-${focus}`); if (el) el.scrollIntoView({ block: focus === 'unit' || focus === 'new' ? 'start' : 'center', behavior: 'smooth' }); }, [data, focus]);
-  if (!data) return <section><SectionHead>{t('研究单元申请')}</SectionHead><Loading error={error} /></section>;
-  const finance = can(me, 'budget.setup'), director = me.role === 'director';
-  const waiting = new Set(data.tags.filter((tv) => tv.proposed).map((tv) => tv.id));
-  const hosts = data.projects.filter((p) => hostsUnits(p) && p.active && !waiting.has(p.id)).sort((a, b) => a.code.localeCompare(b.code));
-  const unitRows = data.units.filter((u) => u.proposed || u.mine).sort((a, b) => Number(b.proposed) - Number(a.proposed) || b.applied_at.localeCompare(a.applied_at));
-  const A = unitApplyActs(me, data.people, hosts), unitAct = A.edit;
-  const btn = (label: string, a: Act) => <Button size="sm" kind={a.danger ? 'danger' : 'normal'} onClick={() => setAct(a)}>{label}</Button>;
-  const shown = act ?? (fresh ? unitAct() : null);
-  return (
-    <section id="unit-apply">
-      <SectionHead note={<>{t('随时提交，随时办理 ·')} {t('本人提交的申请，以及本人所负责课题之下的申请')}</>}>{t('研究单元申请')}</SectionHead>
-      <p className="mb-3 px-1 text-sub text-muted-foreground">{t('研究单元一律独立申请，挂在一个已立项的课题下面，随时可以提交，不必等年度预算；提交后由中心负责人决定，成立后申请人即为负责人。研究单元不参加评定，使用所挂课题的预算。')}</p>
-      {unitRows.length === 0 ? <Empty>{t('暂无研究单元申请。')}</Empty> : (
-        <TableBox label={t('研究单元申请')}>
-          <thead><tr><th>{t('研究单元')}</th><th>{t('所挂课题')}</th><th>{t('申请人')}</th><th>{t('情况与办理')}</th></tr></thead>
-          <tbody>{unitRows.map((u) => (
-            <tr key={u.id} id={`unit-apply-${u.id}`} className={focus === u.id ? 'bg-fill' : undefined}><td className="wrap">{u.proposed ? u.name : <a href={unitHref(u.id)}>{u.name}</a>}<span className="ml-2 text-small text-muted-foreground">{u.code}</span>{u.apply_note && (u.apply_note.length > 60
-                  ? <details className="mt-1 text-small text-muted-foreground"><summary className="cursor-pointer">{u.apply_note.slice(0, 60)}{t('…（展开）')}</summary>{u.apply_note}</details>
-                  : <div className="mt-1 text-small text-muted-foreground">{u.apply_note}</div>)}
-                {u.member_names && <div className="mt-1 text-small text-muted-foreground">{t('成员：')}{u.member_names}</div>}<FileLinks files={u.files} /></td>
-              <td><a href={topicHref(u.parent_id, 'units')}>{u.parent_name}</a></td><td>{u.owner_name ?? '—'}</td>
-              <td className="wrap">{!u.proposed ? <><Status tone="done">{t('已成立')}</Status>{u.checked_by_name && <div className="mt-1 text-small text-muted-foreground">{t('{0} 同意', { 0: u.checked_by_name })}</div>}</>
-                : u.return_note ? <><Status tone="alert">{t('已退回')}</Status><div className="mt-1 text-small text-muted-foreground">{u.return_note}</div></>
-                : <><Status tone="wait">{t('待中心负责人决定')}</Status>{u.parent_ok_by_name && <div className="mt-1 text-small text-muted-foreground">{u.parent_ok_by_name} {t('已同意')}</div>}</>}
-                <div className="mt-2 flex flex-wrap gap-2">
-                {director && u.proposed && !u.return_note && u.parent_ok_at && <Button size="sm" href={`#/decide/${u.id}`}>{t('去决定')}</Button>}
-                {u.mine && u.proposed && (u.return_note ? btn(t('重新提交'), unitAct(u)) : btn(t('修改'), unitAct(u)))}
-                {(u.mine || finance) && u.proposed && btn(t('撤回'), A.withdraw(u))}</div></td></tr>))}</tbody>
-        </TableBox>
-      )}
-      <div className="mt-4 flex flex-wrap gap-2"><Button onClick={() => setAct(unitAct())}>{t('申请成立研究单元')}</Button></div>
-      {shown && <ActHost act={shown} onClose={() => { setAct(null); setFresh(false); }} onDone={() => { reload(); onChange?.(); }} />}
-    </section>
-  );
 }

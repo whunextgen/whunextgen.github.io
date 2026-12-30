@@ -54,11 +54,11 @@ const when = (v: string) => { const tv = Date.parse(v); return Number.isNaN(tv) 
 
 const change = (a: string | null, b: string | null) => (a && b ? `${a} → ${b}` : a ? `${a} → ${t('无')}` : b);
 
-export function ObjectEvents({ kind, id, title = t('动态'), limit = 30 }: { kind: string; id: string; title?: string; limit?: number }) {
+export function ObjectEvents({ kind, id, title = t('动态'), limit = 30 }: { kind: string; id: string; title?: string | null; limit?: number }) {
   const { data, error } = useViews<{ rows: ObjectEvent[] }>({ rows: ['object_events', { obj_kind: kind, obj_id: id }] }, `${kind}:${id}`);
   return (
-    <section data-obj-events="" aria-label={title}>
-      <SectionHead>{title}</SectionHead>
+    <section data-obj-events="" aria-label={title ?? t('动态')}>
+      {title && <SectionHead>{title}</SectionHead>}
       {!data ? <Loading error={error} /> : data.rows.length === 0 ? <Empty>{t('还没有动态记录。')}</Empty> : (
         <Group>
           {[...data.rows].sort((a, b) => b.at.localeCompare(a.at) || b.id - a.id).slice(0, limit).map((e) => (

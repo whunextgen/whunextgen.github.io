@@ -1,4 +1,4 @@
-// 年度预算由六步改成八步、预算行季度按中心季度（中心负责人 2026-12-09 定；web/src/pages/BudgetYear.tsx、Issue.tsx、ui.tsx，migration 0308）。只用虚构数据。核对：
+// 年度预算由六步改成八步、预算行季度按中心季度（中心负责人 2026-12-09 定；web/src/pages/BudgetYear.tsx、Issue.tsx、base.ts，migration 0308）。只用虚构数据。核对：
 // 一、八步：01 方案、02 申档、03 评定、04 核算、05 申请、06 下达、07 执行、08 复盘；名字一个词；
 // 二、按 stage 自动落步：declare 照原来 01/02/03，fixed → 04 核算，issued → 07 执行，closed → 08 复盘；
 // 三、04 核算：按课题「核算完成」「撤回核算」（函数照旧 issue_topic / unissue_topic），状态叫已核算、已分完待核算完成，说明里写清核算完成即可提支出申请、
@@ -49,7 +49,7 @@ function load(file) {
   return module.exports;
 }
 const nav = load(path.join(SRC, 'nav.ts'));
-const ui = load(path.join(SRC, 'ui.tsx'));
+const ui = load(path.join(SRC, 'base.ts'));
 const { FinBudget } = load(path.join(SRC, 'native/finance/Budget.tsx'));
 const { yearAt, STEP_NAMES, ISSUE_STATE, issueNext } = load(path.join(SRC, 'pages/BudgetYear.tsx'));
 const { Review } = load(path.join(SRC, 'pages/Review.tsx'));

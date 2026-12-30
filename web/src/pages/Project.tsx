@@ -1,13 +1,11 @@
 import { type ReactNode } from 'react';
-import { rpc, type ResourceRequest, type Me, type Project, type ProjectAllocation, type ProjectAsset, type ProjectMember } from '../api';
+import { rpc, type ResourceRequest, type Me, type Project, type ProjectAllocation, type ProjectAsset } from '../api';
 import { hostsUnits } from '../hosts';
-import { Badge, Scholar } from '../ui';
 import { can, day, money, num, today } from '../base';
 import { Button, Empty, Foot, SectionHead, Status, Table, toneOf } from '../native/kit';
 import { KIND } from './Budget';
 import { type Act } from './Caps';
 import { topicHref, type TopicTab } from '../nav';
-import { type UnitShare } from '../token';
 import { KIND as RES_KIND, RES_REQ, qty } from './Resource';
 import { t, tn, LOCALE } from '../i18n';
 import { unitHref } from '../unitBasics';
@@ -30,36 +28,6 @@ export const topicTabs = (r: Pick<Project, 'kind' | 'layer'> & { hosts_units?: b
 // 本人负责（或副手）的课题：#/topic/mine/… 和成员打开 #/budget、#/plan、#/review 时用。财务岗、中心负责人的 mine 对所有课题都为真，只算本人是负责人的
 export const myTopics = (me: Me, projects: Project[]) => projects.filter((p) => p.layer !== 'paper' && p.active
   && (can(me, 'read.finance') ? p.owner_id === me.id : p.mine || p.can_recall)).sort((a, b) => a.code.localeCompare(b.code));
-
-// ---------- 课题页和研究单元主页共用的几节 ----------
-// 成员名单：成员由中心负责人安排（人员 › 安排），这里只看；研究单元另列池子份额
-export function ProjectMembers({ r, me, all, shares, setAct }: { r: Project; me: Me; all: ProjectMember[]; shares: UnitShare[]; setAct: (a: Act) => void }) {
-  const un = typeText(r), isUnit = r.layer === 'paper';
-  const members = all.filter((m) => m.project_id === r.id && !m.left_on).sort((a, b) => a.joined_on.localeCompare(b.joined_on));
-  const gone = all.filter((m) => m.project_id === r.id && m.left_on);
-  const removeAct = (m: ProjectMember): Act => ({ title: t('移出名单：{user_name}', { user_name: m.user_name }), submitLabel: t('移出'), danger: true,
-    hint: t('移出后 {user_name} 不能再从「{name}」提交支出申请和申领接口额度；已提交的申请照常办理。{0}', { user_name: m.user_name, name: r.name, 0: m.holding > 0 ? t('{user_name} 名下尚有 {holding} 条本{un}的接口额度，须先在下方收回。', { user_name: m.user_name, holding: m.holding, un }) : '' }),
-    fields: [], run: () => rpc('remove_project_member', { project_id: r.id, person_id: m.person_id }) });
-  return (
-  <section className="card" id="sec-members">
-    <h3>{isUnit ? t('成员') : t('直属成员（过渡）')} <span className="h3sub">{members.length} {t('人')}</span></h3>
-    {!isUnit && <p className="hint">{t('课题不直接加人，人经研究单元进入课题。这里是原有的直属名单，保留待清理，不再新增；去哪个研究单元由中心负责人安排。')}</p>}
-    {isUnit && <p className="hint">{tn('仅名单内人员可从本{un}的预算行提交支出申请、申领本{un}的接口额度。成员由中心负责人安排。', { un })}</p>}
-    {members.length === 0 ? <Empty>{t('名单暂无成员。')}</Empty> : (
-      <div className="scroll"><table>
-        <thead><tr><th>{t('成员')}</th><th>{t('加入日期')}</th><th>{t('加入人')}</th>{isUnit && <><th className="r">{t('池子份额')}</th><th className="r">{t('占比')}</th></>}<th className="r">{t('名下接口额度')}</th><th /></tr></thead>
-        <tbody>{members.map((m) => (
-          <tr key={m.id}><td>{m.user_name}{m.user_id === me.id && <span className="sub2">{t('本人')}</span>}{!m.linked && <span className="sub2">{t('未登录')}</span>}<span className="sub2">{[m.user_id === r.owner_id ? t('负责人') : '', m.rank_label ?? ''].filter(Boolean).join(' · ')}</span><Scholar url={m.scholar_url} /></td><td>{day(m.joined_on)}</td><td>{m.added_by_name ?? '—'}</td>
-            {isUnit && (() => { const sh = shares.find((x) => x.project_id === r.id && x.user_id === m.user_id); return <><td className="r">{sh ? num(sh.coins).toLocaleString(LOCALE) : '—'}</td><td className="r">{sh?.share ? `${Math.round(num(sh.share) * 100)}%` : '—'}</td></>; })()}
-            <td className="r">{m.holding > 0 ? t('{holding} 条', { holding: m.holding }) : '—'}</td>
-            <td className="r">{r.can_roster && <button className="ghost sm danger" onClick={() => setAct(removeAct(m))}>{t('移出')}</button>}</td></tr>
-        ))}</tbody>
-      </table></div>
-    )}
-    {gone.length > 0 && <p className="sub2">{t('已移出：')}{gone.map((m) => t('{user_name}（{0}）', { user_name: m.user_name, 0: day(m.left_on) })).join(t('、'))}</p>}
-  </section>
-  );
-}
 
 // 出资购置的设备：用课题的元买，记在课题的资产上，注明哪个研究单元在用（0302），不进研究单元的池子。
 // 课题页列本课题的全部设备，课题负责人、财务岗可改在用的研究单元；研究单元主页（inUnit）列课题出资、在本单元用的设备

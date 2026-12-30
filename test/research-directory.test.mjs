@@ -94,8 +94,8 @@ for (const p of ['/research', '/iterate', '/outcome', '/apply', '/promotion', '/
 assert.ok(!nav.includes("['/projects', t(") && !nav.includes("home: '/s-topic'") && !nav.includes("home: '/s-spend'"), '导航不再有课题管理、课题汇总、经费使用'); n++;
 const notices = worker.slice(worker.indexOf("[/^实际币投入/"), worker.indexOf("];", worker.indexOf("[/^实际币投入/")));
 assert.ok(!notices.includes("'/projects'") && !worker.includes('#/projects/${'), '通知卡片不再指向课题管理'); n++;
-const bwPage = readFileSync('web/src/pages/Biweekly.tsx', 'utf8');
-assert.ok(!/save_biweekly_report|ReportForm/.test(bwPage) && bwPage.includes('export function BiweeklyHistory('), '只留以前的双周表，没有登记表（0783）'); n++;
+const draftPane = readFileSync('web/src/native/unit/DraftPane.tsx', 'utf8');
+assert.ok(!/save_biweekly_report|ReportForm/.test(draftPane) && draftPane.includes('const bwStage ='), '只留以前的双周表，没有登记表（0783）'); n++;
 assert.ok(!readFileSync('web/src/native/unit/UnitPage.tsx', 'utf8').includes('ReportForm'), '研究单元主页不再登双周表'); n++;
 assert.ok(/<UnitApplySeg me=\{me\} focus=\{sub \|\| undefined\} /.test(readFileSync('web/src/native/research/ResearchPage.tsx', 'utf8')), '研究单元申请在研究目录「研究单元申请」一栏，带定位（第 4 步）'); n++;
 const staff = readFileSync('web/src/pages/Projects.tsx', 'utf8');

@@ -1,11 +1,12 @@
-// 原生页面（shadcn/ui）的选页：地址对上已改写的页面就用原生页面，否则返回 null，由兜底路由按原来的规则放旧页面（main.tsx LegacyPage，在 Legacy 容器里）。
+// 按地址选页：研究单元主页和首页有自己的路由（routes/），其余都在这里；对不上的写「没有权限查看此页」。
 // 地址规则、权限与改版前相同（main.tsx routeInfo、nav.ts）
 import type { ReactNode } from 'react';
 import type { ShellState } from '../main';
 import { routeInfo } from '../main';
 import { researchRoute, type Item } from '../nav';
-import { Legacy } from '@/components/legacy';
 import { page } from './page';
+import { Button, Empty } from './kit';
+import { t } from '../i18n';
 import { isCandPane, isPersonPane } from './people/panes';
 import { finTab } from './finance/tabs';
 
@@ -48,6 +49,9 @@ const QueryPage = page(() => import('../objects').then((m) => m.QueryPage));
 const AssessmentPage = page(() => import('../objects').then((m) => m.AssessmentPage));
 const ResearchSummary = page(() => import('../pages/Research').then((m) => m.ResearchSummary));
 const GroupPages = page(() => import('../overview').then((m) => m.GroupPages));
+const CenterOverview = page(() => import('../overview').then((m) => m.CenterOverview));
+const SystemOverview = page(() => import('../overview').then((m) => m.SystemOverview));
+const TrackPage = page(() => import('../pages/Petty').then((m) => m.TrackPage));
 const ParallelReportPage = page(() => import('../pages/ParallelReport').then((m) => m.ParallelReportPage));
 // 部件一览：只在开发时有，正式构建里这一行是空的
 const Gallery = import.meta.env.DEV ? page(() => import('./Gallery').then((m) => m.Gallery)) : null;
@@ -68,7 +72,10 @@ export const NATIVE_PAGES = ['/', '/meetings', '/meeting/<排期>', '/unit/<编�
   '/s-finance', '/budget-year', '/requests/school', '/funds', '/funds/<项目>', '/funds/cards', '/funds/cards/<卡>', '/funds/ledger', '/funds/settle', '/card/<卡>', '/fund/<项目>', '/res/<资源>', '/resource', '/resource/pool', '/resource/stock', '/resource/cluster', '/resource/api', '/staff', '/staff/salary', '/salary', '/iterate', '/outcome', '/agent', '/path', '/apply', '/thesis-overview', '/paper-post', '/promotion', '/feedback', '/guide', '/members', '/motion/<议题>', '/finmeet', '/admin', '/admin/params', '/admin/people', '/admin/recruit', '/admin/audit',
   '/live/<会>', '/snapshot/<阶段稿>', '/query/<质疑>', '/assessment/<申请>', '/s-research', '/parallel-report'] as const;
 
-export function nativePage(route: string, shell: ShellState): ReactNode | null {
+// 没有权限（或不存在）的地址：只说一句，给回首页的链接（验收 12-16 A5）
+export const NoAccess = () => <Empty action={<Button href="#/">{t('回首页')}</Button>}>{t('没有权限查看此页。')}</Empty>;
+
+export function nativePage(route: string, shell: ShellState): ReactNode {
   const { me, inTopic, hrNav } = shell;
   if (Gallery && route.split('?')[0] === '/ui-gallery') return <Gallery />;
   const r = routeInfo(route, shell);
@@ -89,7 +96,6 @@ export function nativePage(route: string, shell: ShellState): ReactNode | null {
   if (r.fundId) return fin('funds', '', r.fundId);
   if (r.current === '/budget-year') return <FinBudget me={me} year={r.byR?.[1] ?? ''} step={r.byR?.[2] ?? ''} query={r.byR?.[3] ?? ''} />;
   if (r.topicR) return <NativeTopic me={me} id={r.topicR.id} tab={r.topicR.tab} start={r.topicR.year} />;
-  if (r.unitR) return null;
   if (r.current === '/finmeet') return <NativeFinMeet me={me} id={r.arg.split('?')[0]} />;
   if (r.pettyId) return fin('requests', 'petty', r.pettyId);
   if (r.itemR?.item === 'tasks' && r.current === '/tasks') return <NativeTasks me={me} inTopic={inTopic} tab={r.itemR.tab} arg={r.itemR.arg} />;
@@ -116,8 +122,13 @@ export function nativePage(route: string, shell: ShellState): ReactNode | null {
   if (r.current === '/paper-post') return <NativePaper me={me} route={route} />;
   if (r.current === '/guide') return <NativeGuide />;
   if (r.current === '/members') return <NativeMembers me={me} />;
-  if (r.current === '/s-research') return <><ResearchSummary me={me} />{r.home && <Legacy><GroupPages group={r.home} /></Legacy>}</>;
+  // 纵览页的页尾列本组的页
+  const foot = r.home && <GroupPages group={r.home} />;
+  if (r.current === '/s-research') return <><ResearchSummary me={me} />{foot}</>;
+  if (r.current === '/s-center') return <><CenterOverview me={me} />{foot}</>;
+  if (r.current === '/s-system') return <><SystemOverview me={me} />{foot}</>;
+  if (r.current === '/track') return <TrackPage me={me} />;
   if (r.current === '/parallel-report') return <ParallelReportPage me={me} />;
   if (r.current === '/promotion') return <NativePromotion me={me} route={route} />;
-  return null;
+  return <NoAccess />;
 }

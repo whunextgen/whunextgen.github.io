@@ -378,7 +378,7 @@ export function CardPage({ me, id }: { me: Me; id: string; parts?: boolean }) {
         </Pane>
       )}
       <LegacyAdjustList cardId={id} />
-      <ObjectEvents kind="fund_card" id={id} />
+      <Pane title={t('动态')}><ObjectEvents kind="fund_card" id={id} title={null} /></Pane>
       {act && <ActHost act={act} onClose={() => setAct(null)} onDone={reload} />}
     </div>
   );

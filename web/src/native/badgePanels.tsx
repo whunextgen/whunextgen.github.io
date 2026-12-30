@@ -4,27 +4,10 @@
 //   <MintPrompt me>          铸币提示：成果核对通过、铸实际币后，本人下次打开时弹一次，上面是对应等级的成果章，再写铸了多少实际币
 import { useEffect, useState } from 'react';
 import { useViews, type Me } from '../api';
-import { day, num } from '../base';
+import { num } from '../base';
 import { t } from '../i18n';
-import { TopicDing, UnitBi, tierName, unitBiProps, type TopicBadge, type UnitBadge } from './badges';
+import { TopicDing, UnitBi, type TopicBadge } from './badges';
 import { Button, FormSheet, Loading } from './kit';
-
-const Cell = ({ children, title, sub }: { children: React.ReactNode; title: string; sub?: string }) =>
-  <div className="flex min-w-0 flex-col items-center px-1 py-2 text-center">{children}<b className="mt-1 block max-w-full truncate text-small font-semibold">{title}</b>{sub && <small className="block max-w-full truncate text-small text-muted-foreground tabular-nums">{sub}</small>}</div>;
-
-/** 研究单元主页「徽章」分段 */
-export function UnitBadges({ projectId, size = 72 }: { projectId: string; size?: number }) {
-  const { data, error } = useViews<{ b: UnitBadge[] }>({ b: ['unit_badge', { project_id: projectId }] }, `unit-badge-${projectId}`);
-  if (!data) return <Loading error={error} rows={2} />;
-  const rows = [...data.b].sort((a, b) => a.seq - b.seq);
-  if (!rows.length) return <p className="py-3 text-sub text-muted-foreground">{t('立项以后才有徽章。')}</p>;
-  return <div className="grid grid-cols-3 gap-1 sm:grid-cols-5">{rows.map((b) => {
-    const tiered = ['push', 'submit', 'accept'].includes(b.code);
-    const name = b.tier > 0 && tiered ? `${b.name} · ${tierName(b.tier)}` : b.name;
-    const sub = b.tier > 0 ? (b.earned_on ? day(b.earned_on).slice(5) : t('已得')) : tiered && b.next_need ? t('{0} / {1}{2}', { 0: b.n, 1: b.next_need, 2: b.code === 'push' ? t(' 期') : t(' 次') }) : t('未得');
-    return <Cell key={b.code} title={name} sub={sub}><UnitBi {...unitBiProps(b)} size={size} label={b.name} /></Cell>;
-  })}</div>;
-}
 
 const LV = ['', t('一级'), t('二级'), t('三级'), t('四级')];
 /** 课题页「概况」：徽章墙与年章 */

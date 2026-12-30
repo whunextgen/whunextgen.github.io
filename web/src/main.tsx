@@ -2,21 +2,10 @@
 // 其余页面经这里的 LegacyPage 按原来的地址规则选页（路由的兜底路径 $ 渲染它），每页单独打包、用到才载入。
 // 本文件不再挂载页面（原来的 createRoot 在 app/entry.tsx）。地址从 # 后面挪到了路径上：route 是「路径 + 参数」，写法与原来 # 后面那一段相同。
 import { go as navTo } from './bridge';
-import { lazy, useEffect, type ComponentType, type ReactNode } from 'react';
+import { useEffect } from 'react';
 import type { Me } from './api';
-import { budgetRoute, financeRoute, itemRoute, navGroups, navSees, navSide, peopleRoute, researchRoute, topicRoute, wageRoute, type HrNav, type NavGroup } from './nav';
+import { budgetRoute, financeRoute, itemRoute, navGroups, navSees, navSide, peopleRoute, topicRoute, wageRoute, type HrNav, type NavGroup } from './nav';
 import { t } from './i18n';
-
-// 页面按需载入：lz(() => import('./pages/X'), 'X')
-function lz<M extends Record<string, unknown>, K extends keyof M & string>(f: () => Promise<M>, k: K) {
-  return lazy(() => f().then((m) => ({ default: m[k] as ComponentType<any> }))) as unknown as M[K];
-}
-const TrackPage = lz(() => import('./pages/Petty'), 'TrackPage');
-const UnitMine = lz(() => import('./pages/Unit'), 'UnitMine');
-const ItemPage = lz(() => import('./merged'), 'ItemPage');
-const CenterOverview = lz(() => import('./overview'), 'CenterOverview');
-const GroupPages = lz(() => import('./overview'), 'GroupPages');
-const SystemOverview = lz(() => import('./overview'), 'SystemOverview');
 
 // 旧地址 → 新地址（v1.18.4 研究目录与导航；第二轮整理边栏六组：中心总览、经费使用并入财务纵览；
 // 第 3 步：课题页分标签，#/project/<课题>[/<年度>][#sec-<节>] 换到 #/topic/<课题>/<标签>/<年度>，各节归到所在的标签；#/project/<研究单元> 由课题页再换到研究单元主页；
@@ -152,23 +141,4 @@ export function useMoved(route: string, me: Me | null | undefined, inTopic = fal
   const moved = movedRoute(route) ?? (me ? budgetRoute(route, me) ?? wageRoute(route, me) ?? financeRoute(route, me, inTopic) : null);
   useEffect(() => { if (moved) navTo(`#${moved}`, true); }, [moved]);
   return moved;
-}
-
-// 没有权限（或不存在）的地址：不再回落到改版前的旧首页，只说一句并给回首页的链接（验收 12-16 A5）
-function NoAccess() {
-  return <div className="card"><p>{t('没有权限查看此页。')}</p><p><a href="/">{t('回首页')}</a></p></div>;
-}
-
-// 兜底：原生页面以外的地址都到这里，按原来的规则选页
-export function LegacyPage({ route, shell }: { route: string; shell: ShellState }) {
-  const { me, inTopic } = shell;
-  // 旧地址的换算在外壳里（useMoved），到这里的都是现行地址
-  const { current, home, unitR, itemR } = routeInfo(route, shell);
-  const page: ReactNode = unitR ? <UnitMine me={me} tab={unitR[2] ?? ''} />
-    : itemR && current === `/${itemR.item}` ? <ItemPage me={me} inTopic={inTopic} {...itemR} />
-    : current === '/s-center' ? <CenterOverview me={me} />
-    : current === '/s-system' ? <SystemOverview me={me} />
-    : current === '/track' ? <TrackPage me={me} />
-    : <NoAccess />;
-  return <>{page}{home && <GroupPages group={home} />}</>;
 }

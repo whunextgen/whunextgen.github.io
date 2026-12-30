@@ -1,4 +1,4 @@
-// 人员一组（12-23；web/src/nav.ts、merged.tsx、main.tsx、native/registry.tsx、使用指南与人事岗手册）。只用虚构数据。核对：
+// 人员一组（12-23；web/src/nav.ts、main.tsx、native/registry.tsx、使用指南与人事岗手册）。只用虚构数据。核对：
 // 一、只有名单、招聘两项，按权限看得到；普通成员没有这一组，本人的在「我的档案」；
 // 二、地址：名单、一个人、招聘、一个申请人都有地址；旧地址（#/hr/*、#/hire、#/onboard、#/assess、#/exit、#/arrange、#/profile、带 case 的通知链接）都换得到；
 // 三、招聘、人员的配置在「设置」的两栏，按原权限；
@@ -87,8 +87,8 @@ ok(/navTo\(`#\$\{moved\}`, true\)/.test(main), '旧地址用 location.replace �
 // ---------- 三、设置的两栏 ----------
 const admin = (me) => nav.itemTabs('admin', me, false).map(([, l]) => l).filter((l) => ['招聘', '人员'].includes(l));
 eq([admin(HR), admin(CAND), admin(FIN), admin(MEMBER)], [['招聘', '人员'], ['招聘', '人员'], [], []], '按原权限可见');
-const merged = readFileSync('web/src/merged.tsx', 'utf8');
-ok(merged.includes("case 'admin/recruit':") && merged.includes("case 'admin/people':"), '两栏各有内容');
+const settings = readFileSync('web/src/native/admin/SettingsPage.tsx', 'utf8');
+ok(settings.includes("case 'recruit': return <RecruitSettings") && settings.includes("case 'people': return <PeopleSettings"), '两栏各有内容');
 
 // ---------- 四、旧页删掉，链接不再指向旧地址 ----------
 for (const f of ['pages/People.tsx', 'pages/Recruit.tsx', 'pages/hr/Summary.tsx', 'pages/hr/Exit.tsx', 'pages/hr/Personnel.tsx', 'pages/hr/Profile.tsx', 'pages/hr/Talent.tsx', 'native/arrange/ArrangePage.tsx']) ok(!existsSync(path.join(SRC, f)), `${f} 已删`);

@@ -1,14 +1,13 @@
 // 稿子（12-23 第二次审）：研究单元页的主角。最上面是本期阶段稿、本期的提交和汇报，下面依次是历次阶段稿、质疑、审阅意见。
 // 质疑只列内容：不组队，也没有回应流程；以前组过队、已有结果的，点进去还能看当时的记录。
 import type { ReactNode } from 'react';
-import { rpc, type BiweeklyReport, type Me, type Project } from '../../api';
+import { rpc, type BiweeklyReport, type BwStage, type Me, type Project } from '../../api';
 import { day } from '../../base';
 import { t } from '../../i18n';
 import { IN_MEETING, PITCH, periodOf, sessionOf, type Pitch, type Query, type Snapshot } from '../../iterate';
 import type { UnitProgress } from '../../unitProgress';
 import { viewsInZhengze } from '../../pdfview';
 import { addDays } from '../../token';
-import { bwStage } from '../../pages/Biweekly';
 import { today } from '../../base';
 import { ClaimNames, type Act } from './parts';
 import { Button, DataTable, Empty, Facts, Group, GroupRow, PaneHead, SectionHead } from '../kit';
@@ -65,6 +64,10 @@ function Progress({ p }: { p: UnitProgress }) {
 }
 
 type Row = { id: string; period: string; s?: Snapshot };
+// 双周表已取消（0783），以前登记的照旧能看：一期一行。这里是写作进度的叫法
+const BW_STAGE: [BwStage, string][] = [['idea', t('想法')], ['abstract', t('摘要')], ['first_figure', t('首图')], ['results_table', t('核心结果表')], ['full_draft', t('完整初稿')], ['submitted', t('投稿版')]];
+const bwStage = (s: string | null | undefined) => BW_STAGE.find(([k]) => k === s)?.[1] ?? '—';
+
 export function DraftPane({ d, base, item, reps, queries, notes, act }: { d: DraftData; base: string; item?: string; reps: BiweeklyReport[]; queries: Query[]; notes: ReviewNote[]; act: (a: Act) => void }) {
   const per = periodOf(today()), first = d.snaps.length ? day(d.snaps[d.snaps.length - 1].period_start) : null, rows: Row[] = [];
   // 每期一行，没交的也占一行；本期还没交的上面已经写了。同一期有两份的（并入的本人稿件）各占一行

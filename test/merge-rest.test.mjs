@@ -1,4 +1,4 @@
-// 其余合并（第二轮整理第 5 步；web/src/nav.ts、web/src/merged.tsx、web/src/main.tsx、web/src/feedback.tsx、worker/src/index.ts）。
+// 其余合并（第二轮整理第 5 步；web/src/nav.ts、web/src/native/registry.tsx、web/src/main.tsx、web/src/feedback.tsx、worker/src/index.ts）。
 // 只用虚构数据；各人的权限取自本地数据库（api.me，与线上同一套规则）。核对：
 // 一、各项的栏：支出、资源、项目、入账、工资、任务、设置、反馈，地址 #/<项>[/<栏>][/<参数>]；
 // 二、按角色（成员、课题负责人、财务岗、中心负责人、助理，另加资源管理员、人事岗）看得到的项和栏，与原来那几页的可见性一致；
@@ -41,6 +41,8 @@ const cache = new Map();
 function load(file, src) {
   if (file === path.join(SRC, 'api.ts')) return apiMock;
   if (/hooks\/use-mobile\.ts$/.test(file)) return { useIsMobile: () => false };
+  // 按需载入的页面不真的载入：记下是哪一页，看地址选得对不对
+  if (/native\/page\.tsx?$/.test(file)) return { page: (f) => Object.assign(() => null, { displayName: /=> m\.(\w+)/.exec(String(f))?.[1], preload: () => {} }) };
   if (!src && cache.has(file)) return cache.get(file).exports;
   const js = ts.transpileModule(src ?? readFileSync(file, 'utf8'), { fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText.replaceAll('import.meta.env.DEV', 'false');
   const module = { exports: {} };
@@ -63,7 +65,8 @@ function load(file, src) {
 const nav = load(path.join(SRC, 'nav.ts'));
 // 上一版（第 4 步之后、本步之前）的 nav.ts，用来核对没有页丢入口
 const navOld = load(path.join(SRC, 'nav.ts'), execFileSync('git', ['show', '46ed508^:web/src/nav.ts'], { encoding: 'utf8' }));
-const { ItemPage } = load(path.join(SRC, 'merged.tsx'));
+const { nativePage, NoAccess } = load(path.join(SRC, 'native/registry.tsx'));
+const moved = load(path.join(SRC, 'main.tsx')).movedRoute;
 const { PalettePoll } = load(path.join(SRC, 'pages/Palette.tsx'));
 const { Naming } = load(path.join(SRC, 'pages/Naming.tsx'));
 const { GroupPages } = load(path.join(SRC, 'overview.tsx'));
@@ -159,42 +162,33 @@ for (const k of Object.keys(ME)) {
 }
 
 // ---------- 三、页面 ----------
-const page = (k, item, tab = '', arg = '') => html(h(ItemPage, { me: ME[k], inTopic: IN[k], item, tab, arg }));
-let s = page('中心负责人', 'requests');
-assert.ok(s.includes('<h2>单据</h2>') && s.includes('role="tabpanel" class="in-tab"'), '页头是项的名字，栏里收起原来的大标题'); n++;
-assert.deepEqual(tabsOf(s), [['申请', true], ['备用金', false], ['入账', false], ['咨询', false]], '默认在第一栏'); n++;
-assert.deepEqual(tabsOf(page('中心负责人', 'requests', 'petty')).find(([, on]) => on), ['备用金', true]); n++;
-assert.deepEqual(tabsOf(page('中心负责人', 'resource', 'cluster')).find(([, on]) => on), ['集群', true]); n++;
-assert.deepEqual(tabsOf(page('中心负责人', 'requests', 'school', 'procure')).find(([, on]) => on), ['入账', true]); n++;
-assert.deepEqual(tabsOf(page('中心负责人', 'funds', 'settle')).find(([, on]) => on), ['结清', true]); n++;
-assert.deepEqual(tabsOf(page('中心负责人', 'staff', 'salary')).find(([, on]) => on), ['工资表', true]); n++;
-assert.deepEqual(tabsOf(page('中心负责人', 'tasks', 'notice')).find(([, on]) => on), ['群通知记录', true]); n++;
-assert.deepEqual(tabsOf(page('中心负责人', 'feedback', 'routes')).find(([, on]) => on), ['轮转', true]); n++;
-// 看不到默认栏的进第一个看得到的栏；只剩一栏的不出栏名
-s = page('成员', 'requests');
-assert.ok(s.includes('<h2>单据</h2>') && tabsOf(s).length === 0, '成员（不在课题里）进单据只有咨询一栏，不出栏名'); n++;
-s = page('资源管理员', 'resource');
-assert.deepEqual(tabsOf(s), [['集群', true], ['API', false], ['调配', false], ['盘点', false]], '资源管理员：没有申领，进第一个看得到的集群一栏'); n++;
-assert.ok(tabsOf(page('课题负责人', 'resource')).length === 0 && page('课题负责人', 'resource').includes('<h2>库</h2>'), '课题负责人：库只有申领一栏'); n++;
-s = page('人事岗', 'staff', 'salary');
-assert.ok(tabsOf(s).length === 0 && tabs('人事岗', 'staff').join() === '人员经费', '人事岗打开工资栏的地址：没有工资权限，落到人员经费'); n++;
-s = page('成员', 'admin');
-assert.deepEqual(tabsOf(s), [['历史数据', true], ['投票结果', false], ['规则参数', false]], '成员打开设置：历史数据、投票结果、规则参数'); n++;
-assert.ok(page('成员', 'funds').includes('没有可看的栏'), '一栏都看不到的，说明没有可看的栏'); n++;
-// 组件原样放进栏里：各栏对应原来的组件
-const merged = readFileSync('web/src/merged.tsx', 'utf8');
-for (const [c, el] of [['resource/pool', '<PoolPage me={me} />'], ['resource/stock', '<StockPage me={me} />'],
-  ['admin/rules', '<Rules me={me} />'], ['admin/history', "<History staff={can(me, 'read.legacy')} />"], ['admin/polls', '<><PalettePoll readOnly /><Naming readOnly /></>']]) {
-  assert.ok(merged.includes(`case '${c}': return ${el};`), `${c} 放原来的组件`); n++;
+// 每个地址（旧地址先换算）按角色落到哪一页：页的名字，带栏的写「页:项/栏/参数」
+const pagesIn = (e) => !e || typeof e !== 'object' ? [] : Array.isArray(e) ? e.flatMap(pagesIn) : e.type === NoAccess ? ['无权限'] : e.type?.displayName
+  ? [e.type.displayName + (e.props.item ? `:${[e.props.item, e.props.tab, e.props.arg].filter(Boolean).join('/')}` : e.props.tab ? `:${e.props.tab}` : '')] : pagesIn(e.props?.children);
+const at = (k, route) => {
+  let r = route; for (let i = 0; i < 5; i++) { const to = moved(r) ?? nav.budgetRoute(r, ME[k]) ?? nav.wageRoute(r, ME[k]) ?? nav.financeRoute(r, ME[k], IN[k]); if (!to || to === r) break; r = to; }
+  return pagesIn(nativePage(r, { me: { ...ME[k], has_salary: true }, inTopic: IN[k], hrNav, canNotice: k === '中心负责人', finmeet: false, liveKind: null })).join('+');
+};
+const OBJ = '11111111-2222-4333-8444-555555555555', EVERY = Object.keys(ME);
+for (const [route, want, who = EVERY] of [
+  ['/ask', 'FinItemPage:requests/ask'], ['/petty', 'FinItemPage:requests/petty'], [`/petty/${OBJ}`, `FinItemPage:requests/petty/${OBJ}`], [`/req/${OBJ}`, `FinItemPage:requests/${OBJ}`], [`/requests/${OBJ}`, `FinItemPage:requests/${OBJ}`],
+  ['/pool', 'FinItemPage:resource/pool', ['课题负责人', '财务岗', '中心负责人', '资源管理员']], ['/res/abc', 'FinItemPage:resource/stock/abc'], ['/cards', 'FinItemPage:funds/cards', ['财务岗', '中心负责人']], [`/card/${OBJ}`, `FinItemPage:funds/cards/${OBJ}`, ['财务岗', '中心负责人']], ['/fund/abc', 'FinItemPage:funds/abc', ['财务岗', '中心负责人']],
+  ['/procure', 'FinItemPage:requests/school/procure', ['财务岗', '中心负责人']], ['/staff', 'FinItemPage:staff', ['财务岗', '中心负责人', '人事岗']], ['/funds', 'FinItemPage:funds', ['财务岗', '中心负责人']], ['/funds', '无权限', ['成员', '助理']], [`/card/${OBJ}`, '无权限', ['成员', '助理']],
+  ['/salary', 'NativeMine:salary', ['成员', '助理', '课题负责人']], ['/salary', 'FinItemPage:staff/salary', ['财务岗', '中心负责人']], ['/budget-year/2026/04', 'FinBudget', ['财务岗', '中心负责人', '助理']], [`/project/${OBJ}/2026`, 'NativeTopic:overview'], [`/topic/${OBJ}/budget/2026`, 'NativeTopic:budget'],
+  ['/group-notice', 'NativeTasks:notice', ['中心负责人']], [`/tasks/${OBJ}`, 'NativeTasks'], ['/rules', 'NativeSettings:rules'], ['/history', 'NativeSettings:history'], ['/palette', 'NativeSettings:polls'], ['/naming', 'NativeSettings:polls'], ['/admin', 'NativeSettings'], ['/routes', 'NativeFeedback'], ['/feedback', 'NativeFeedback'],
+  ['/projects', 'NativeResearch:dir'], ['/research', 'NativeResearch:dir'], [`/projects/${OBJ}`, 'NativeResearch:apply'], ['/apply', 'NativeApply'], ['/paper-post', 'NativePaper'], ['/milestones', 'NativeOutcome'], ['/seminar/cog', 'NativeSeminar'], [`/live/${OBJ}`, 'LivePage'], [`/snapshot/${OBJ}`, 'SnapshotPage'], [`/assessment/${OBJ}`, 'AssessmentPage'],
+  ['/center', 'FinOverview', ['财务岗', '中心负责人']], ['/s-center', 'CenterOverview+GroupPages', ['中心负责人']], ['/s-system', 'SystemOverview+GroupPages'], ['/hr/people', 'NativePeople', ['人事岗', '中心负责人']], ['/unit/bad', '无权限'], ['/zzz', '无权限']]) {
+  for (const k of who) { assert.equal(at(k, route), want, `${k}打开 ${route}`); n++; }
+}
+// 分节的几栏各有内容
+for (const [c, el] of [['rules', '<Rules me={me} />'], ['history', "<History staff={can(me, 'read.legacy')} />"], ['polls', '<><PalettePoll readOnly /><Naming readOnly /></>']]) {
+  assert.ok(readFileSync('web/src/native/admin/SettingsPage.tsx', 'utf8').includes(`case '${c}': return ${el};`), `设置的 ${c} 一栏`); n++;
 }
 // 只有原生页面的几栏：旧组件撤掉了，地址各有去处
 const finTabs = readFileSync('web/src/native/finance/tabs.tsx', 'utf8'), registry = readFileSync('web/src/native/registry.tsx', 'utf8'), settings = readFileSync('web/src/native/admin/SettingsPage.tsx', 'utf8');
 for (const c of ['requests/', 'requests/petty', 'requests/school', 'requests/ask', 'resource/cluster', 'resource/api', 'funds/', 'funds/cards', 'funds/ledger', 'funds/settle', 'staff/', 'staff/salary']) { assert.ok(finTabs.includes(`case '${c}': return { el: <`), `${c} 有页面`); n++; }
 assert.ok(registry.includes("r.itemR?.item === 'tasks' && r.current === '/tasks') return <NativeTasks") && registry.includes("r.current === '/feedback') return <NativeFeedback") && settings.includes("tab === '' ? <NativeAdmin me={me} /> : tab === 'params' ? <NativeParams me={me} /> : tab === 'audit' ? <NativeAudit me={me} />"), '任务、反馈、设置里的权限、规则参数、审计都是原生页面'); n++;
-const css = readFileSync('web/src/styles.css', 'utf8');
-assert.ok(css.includes('.in-tab>div:first-child>h2:first-child,.in-tab>div:first-child>.top:first-child>h2:first-child{display:none}'), '栏里原来的大标题收起'); n++;
 const main = readFileSync('web/src/main.tsx', 'utf8');
-assert.ok(main.includes(': itemR && current === `/${itemR.item}` ? <ItemPage me={me} inTopic={inTopic} {...itemR} />'), '并成的项有路由'); n++;
 assert.ok(registry.includes("if (r.pettyId) return fin('requests', 'petty', r.pettyId);"), '备用金的对象页照旧'); n++;
 for (const old of ['/ask', '/petty', '/cluster', '/api', '/pool', '/stock', '/cards', '/ledger', '/settle', '/procure', '/group-notice', '/rules', '/history', '/routes', '/palette', '/naming', '/admin', '/staff', '/funds', '/feedback']) {
   assert.ok(!main.includes(`current === '${old}' ?`), `${old} 不再单独成页`); n++;
@@ -235,14 +229,11 @@ const opts = [{ code: 'a', name: '虚构配色甲', note: '', sort: 1, votes: 3,
 const names = [{ id: 'n1', name: '虚构名一', note: '出处', created_at: '2026-11-01', votes: 2, mine: true, closes_at: '2099-01-01', open: true, total_votes: 2 }];
 FIX = { palette_option: opts, name_option: names, name_poll: [{ closes_at: '2099-01-01', open: true, total_votes: 2 }] };
 // 就算库里还是进行中，只读的也不出按钮
-s = html(h(PalettePoll, { readOnly: true }));
+let s = html(h(PalettePoll, { readOnly: true }));
 assert.ok(s.includes('虚构配色甲') && s.includes('3 票') && !s.includes('投这套') && !s.includes('>撤回<') && s.includes('已截止'), '配色投票只读：看得到结果，没有投票、撤回'); n++;
 s = html(h(Naming, { readOnly: true }));
 assert.ok(s.includes('虚构名一') && !s.includes('投这个') && !s.includes('提一个新名字') && !s.includes('>撤回<'), '中台征名只读：看得到结果，没有投票、提名、撤回'); n++;
 assert.ok(html(h(PalettePoll, {})).includes('投这套') && html(h(Naming, {})).includes('提一个新名字'), '（对照）不只读时按钮照旧，组件只多了只读开关'); n++;
-s = page('成员', 'admin', 'polls');
-assert.ok(s.includes('虚构配色甲') && s.includes('虚构名一') && !s.includes('投这套') && !s.includes('投这个') && !s.includes('提一个新名字'), '设置「投票结果」一栏：两项结果都只读'); n++;
-assert.ok(s.includes('role="tabpanel">') && /<h[12][^>]*>配色投票<\/h[12]>/.test(s) && /<h[23][^>]*>候选名字</.test(s), '投票结果一栏两块各留标题'); n++;
 FIX = {};
 const palette = readFileSync('web/src/pages/Palette.tsx', 'utf8');
 assert.ok(palette.includes('href="#/admin/polls"') && !palette.includes('去投票'), '试用配色的提示条不再叫人去投票'); n++;

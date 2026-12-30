@@ -1,10 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { aldineForm, aldineErrText } from './aldine';
-import { list, postForm, rpc, useViews, type Achievement, type Me, type Milestone, type MilestoneKind, type Project, type ProjectMember } from './api';
-import { ActionDialog, Badge } from './ui';
+import { list, postForm, rpc, useViews, type Achievement, type Milestone, type MilestoneKind, type Project, type ProjectMember } from './api';
 import { day, today, type Field } from './base';
 import { Button, ConfirmDialog, DataTable, Empty, Foot, SelectBox, Segmented, Status, TableBar, Tag, toneOf } from './native/kit';
-import { SUB_STATUS } from './review';
 import { unitHref } from './unitBasics';
 import { t, tn } from './i18n';
 import { topicHref } from './nav';
@@ -85,11 +83,6 @@ export function milestoneAct({ unit, kind, subs, snaps, achievements, cur, sub }
     }) };
 }
 
-export function MilestoneDialog({ onClose, onDone, ...p }: Parameters<typeof milestoneAct>[0] & { onClose: () => void; onDone: () => void }) {
-  const a = milestoneAct(p);
-  return <ActionDialog title={a.title} hint={a.hint} fields={a.fields} submitLabel={a.submitLabel} onClose={onClose} onSubmit={(v) => a.run(v).then(onDone)} />;
-}
-
 export const milestoneDelAct = (m: Milestone): Act => ({ title: t('删除：{0}', { 0: kindText(m) }), danger: true, submitLabel: t('删除'), fields: [],
     hint: m.submission_id && ['reject', 'accept', 'withdraw'].includes(m.kind) ? t('那一轮投稿的状态随之改回在审。录用点删掉后，只靠它的成果一并删掉；已经登了发表的成果留下。') : m.kind === 'publish' ? t('只靠这个发表点的成果一并删掉；有录用点的成果留下。') : t('删掉这个点，不能恢复。'),
     run: () => rpc('milestone_delete', { id: m.id }) });
@@ -109,90 +102,6 @@ export function achievementAct(a: Achievement, unit: Project, members: ProjectMe
       { name: 'other_authors', label: t('中心以外的作者（选填）'), value: a.other_authors ?? '', required: false },
       { name: 'link', label: t('论文链接（选填）'), value: a.link ?? '', required: false }, { name: 'doi', label: t('DOI（选填，10. 开头）'), value: a.doi ?? '', required: false }],
     run: (v) => rpc('achievement_save', { id: a.id, title: v.title, venue: v.venue || null, year: v.year || null, link: v.link || null, doi: v.doi || null, authors: v.authors ? v.authors.split(',').filter(Boolean) : [], other_authors: v.other_authors || null }) };
-}
-
-// 研究单元主页「里程碑与成果」：迭代时间线、打点、成果
-export function UnitMilestones({ unit, me, snaps }: { unit: Project; me: Me; snaps: Snap[] }) {
-  const f = { project_id: unit.id };
-  const { data, reload } = useViews<{ ms: Milestone[]; achs: Achievement[]; reps: Report[]; posts: PaperPostRow[]; promos: PromoRow[]; members: ProjectMember[] }>({
-    ms: ['milestone', f], achs: ['achievement', f], reps: ['parallel_report', { unit_id: unit.id }], posts: ['paper_post'], promos: ['promotion_of_achievement'], members: ['project_member', f] }, unit.id);
-  const [dlg, setDlg] = useState<{ kind: MilestoneKind; cur?: Milestone; sub?: string } | null>(null);
-  const [act, setAct] = useState<Act | null>(null);
-  if (!data) return null;
-  const ended = unit.unit_status === 'ended';
-  const canMark = me.role === 'director' || unit.mine || unit.member;
-  const rows = [...data.ms].sort(sortDesc);
-  const achs = [...data.achs].sort((a, b) => (b.publish_on ?? b.accept_on ?? b.created_at).localeCompare(a.publish_on ?? a.accept_on ?? a.created_at));
-  const kinds: MilestoneKind[] = ended ? ['review', 'reject', 'withdraw', 'accept', 'publish'] : ['submit', 'review', 'reject', 'accept', 'publish', 'withdraw', 'kickoff', 'draft'];
-  const hasSub = rows.some((m) => m.kind === 'submit' && m.submission_id);
-  const del = (m: Milestone) => setAct(milestoneDelAct(m));
-  const editAch = (a: Achievement) => setAct(achievementAct(a, unit, data.members));
-  return <>
-    <section className="card" id="sec-milestones">
-      <h3>{t('迭代时间线')} <span className="h3sub">{tn('{n} 个点 · 从近到远', { n: rows.length })}</span></h3>
-      <p className="hint">{t('投稿、评审结果、被拒、录用、发表都是可以重复的点，不是研究单元的状态。投稿点就是投稿登记的那一轮：在下面「投稿与评审」里登记投稿、评审、改状态，这里自动打点；在这里打点，投稿登记也随之更新。日期在 2026-11-23 以后的标出是第几期，与迭代历史对得上；早先导入的评审结果日期未登，排在那一轮投稿之后。')}</p>
-      {canMark && <div className="actions" style={{ justifyContent: 'flex-start', flexWrap: 'wrap' }}>
-        <span className="sub2" style={{ marginLeft: 0 }}>{t('打点：')}</span>
-        {kinds.map((k) => <button key={k} className={k === 'submit' ? 'sm' : 'ghost sm'} disabled={(['review', 'reject', 'withdraw'].includes(k)) && !hasSub} onClick={() => setDlg({ kind: k })}>{KIND[k]}</button>)}
-        {ended && <span className="sub2">{t('研究单元已结束：可以补登评审结果、录用、发表，不再登新投稿。')}</span>}
-      </div>}
-      {rows.length === 0 ? <Empty>{t('还没有里程碑。投稿后在这里打「投稿」点，或在下面「投稿与评审」里登记。')}</Empty> : <ol className="ms-line">{rows.map((m) => {
-        const reps = m.kind === 'submit' ? data.reps.filter((r) => r.milestone_id === m.id) : [];
-        const a = m.achievement_id ? data.achs.find((x) => x.id === m.achievement_id) : undefined;
-        return <li key={m.id} className={`ms-pt ms-${m.kind}`}>
-          <div className="ms-when"><b>{when(m)}</b>{periodText(m) && <span className="sub2" style={{ marginLeft: 0 }}>{periodText(m)}</span>}</div>
-          <div className="ms-what">
-            <div><KindBadge m={m} /> {m.relation === 'prior' && <Badge>{t('前作')}</Badge>} {cycleText(m)}{m.submission_title ? ` · ${m.submission_title}` : ''}
-              {m.submission_status && m.kind === 'submit' && <span className="sub2">{SUB_STATUS[m.submission_status] ?? m.submission_status}</span>}</div>
-            {m.note && <p className="hint" style={{ margin: '2px 0', whiteSpace: 'pre-wrap' }}>{m.note}</p>}
-            <div className="sub2" style={{ marginLeft: 0 }}>
-              {m.snapshot_id && <><a href={`#/snapshot/${m.snapshot_id}`}>{tn('第 {seq} 次阶段稿', { seq: m.snapshot_seq ?? 0 })}</a> · </>}
-              {m.source === 'backfill' ? t('由投稿登记回填') : m.source === 'auto' ? t('随投稿登记生成') : t('{0} 登记', { 0: m.created_by_name ?? '—' })}
-              {a && <> · <a href={`#sec-ach-${a.id}`}>{t('成果：{0}', { 0: a.title })}</a></>}
-            </div>
-            {m.kind === 'submit' && <div className="ms-sub">
-              {reps.map((r) => <div key={r.id} className="sub2" style={{ marginLeft: 0 }}>{t('平行投稿报备')} <a href="#/parallel-report">{tn('第 {seq} 号', { seq: r.seq })}</a> · {r.partner} · {r.status_label}</div>)}
-              {canMark && m.submission_id && <div className="actions" style={{ justifyContent: 'flex-start', margin: '4px 0 0' }}>
-                {!rows.some((x) => x.submission_id === m.submission_id && x.kind === 'review') && <button className="ghost sm" onClick={() => setDlg({ kind: 'review', sub: m.submission_id! })}>{t('登评审结果')}</button>}
-                {!rows.some((x) => x.submission_id === m.submission_id && ['reject', 'accept', 'withdraw'].includes(x.kind)) && <>
-                  <button className="ghost sm" onClick={() => setDlg({ kind: 'reject', sub: m.submission_id! })}>{t('登被拒')}</button>
-                  <button className="ghost sm" onClick={() => setDlg({ kind: 'accept', sub: m.submission_id! })}>{t('登录用')}</button></>}
-                {m.relation === 'self' && unit.aldine_main && !rows.some((x) => x.submission_id === m.submission_id && ['reject', 'withdraw'].includes(x.kind)) && <AcceptedFromAldine submission={m.submission_id} aldine={unit.aldine_main} onDone={reload} />}
-                {m.relation === 'self' && !ended && <a className="btn ghost sm" href={`#/parallel-report/from/${m.id}`}>{t('报备平行投稿')}</a>}
-              </div>}
-            </div>}
-          </div>
-          {m.can_edit && <div className="ms-ops"><button className="ghost sm" onClick={() => setDlg({ kind: m.kind, cur: m })}>{t('修改')}</button>{!(m.kind === 'submit' && m.submission_id) && <button className="ghost sm" onClick={() => del(m)}>{t('删除')}</button>}</div>}
-        </li>; })}</ol>}
-    </section>
-    <section className="card" id="sec-achievements">
-      <h3>{t('成果')} <span className="h3sub">{t('由录用、发表生成，一篇一条')}</span></h3>
-      <p className="hint">{tn('录用时生成，发表时补全，同一篇不重复。论文支持和组内宣传都从成果发起（能从成果发起的：能标里程碑的人、成果作者）；不属于任何研究单元的，也可以在「{0}」直接申请。成果等级和按池子份额铸造实际币在「{1}」，由助理核对，不在这里。', { 0: <a href="#/promotion">{t('组内宣传')}</a>, 1: <a href={unitHref(unit.id, 'resource')}>{t('资源')}</a> })}</p>
-      {achs.length === 0 ? <Empty>{t('还没有成果。登「录用」或「发表」点后自动生成。')}</Empty> : achs.map((a) => {
-        const posts = data.posts.filter((p) => p.achievement_id === a.id);
-        // 0319：这项成果名下已经申请过的组内宣传（反向显示）
-        const promos = data.promos.filter((p) => p.achievement_id === a.id).sort((x, y) => y.seq - x.seq);
-        const href = linkOf(a);
-        return <div key={a.id} id={`sec-ach-${a.id}`} className="ms-ach">
-          <div><b>{a.title}</b> {a.status === 'withdrawn' ? <Badge tone="bad">{t('录用已撤销')}</Badge> : <Badge tone="ok">{a.status === 'published' ? t('已发表') : t('已录用')}</Badge>}</div>
-          {a.status === 'withdrawn' && <div className="sub2" style={{ marginLeft: 0 }}>{t('录用点已撤销，成果和对应的成果等级标为已撤回；论文支持、组内宣传的记录保留。')}{a.withdrawn_note ?? ''}</div>}
-          {a.final_aldine_project && <div className="sub2" style={{ marginLeft: 0 }}>{t('录用稿：Aldine {0} · 版本 {1}', { 0: a.final_aldine_project, 1: (a.final_commit ?? '').slice(0, 7) })}{a.final_at ? ` · ${day(a.final_at)}` : ''}</div>}
-          <div className="sub2" style={{ marginLeft: 0 }}>{[a.venue, a.year].filter(Boolean).join(' · ') || '—'}{a.accept_on ? t(' · 录用 {0}', { 0: day(a.accept_on) }) : ''}{a.publish_on ? t(' · 发表 {0}', { 0: day(a.publish_on) }) : ''}</div>
-          <div className="sub2" style={{ marginLeft: 0 }}>{t('作者：')}{[a.author_names, a.other_authors].filter(Boolean).join(t('、')) || t('未填')}
-            {href && <> · <a href={href} target="_blank" rel="noreferrer">{a.doi ? `DOI ${a.doi}` : t('论文链接')}</a></>}</div>
-          {posts.length > 0 && <div className="sub2" style={{ marginLeft: 0 }}>{t('论文支持：')}{posts.map((p, i) => <span key={p.id}>{i ? t('、') : ''}<a href={`#/paper-post/${p.seq}`}>{tn('第 {seq} 号', { seq: p.seq })}</a> {p.status_label}</span>)}</div>}
-          {promos.length > 0 && <div className="sub2" style={{ marginLeft: 0 }}>{t('组内宣传：')}{promos.map((p, i) => <span key={p.id}>{i ? t('、') : ''}<a href="#/promotion">{tn('第 {seq} 号', { seq: p.seq })}</a> {p.status_label}{p.channels_label ? t('（{0}）', { 0: p.channels_label }) : ''}</span>)}</div>}
-          <div className="actions" style={{ justifyContent: 'flex-start', margin: '4px 0 0' }}>
-            {a.can_post && <a className="btn ghost sm" href={`#/paper-post/from/${a.id}`}>{t('发起论文支持')}</a>}
-            {a.can_post && <a className="btn ghost sm" href={`#/promotion/from/${a.id}`}>{t('发起组内宣传')}</a>}
-            <a className="btn ghost sm" href={unitHref(unit.id, 'resource')}>{t('成果等级与铸造')}</a>
-            {a.can_edit && <button className="ghost sm" onClick={() => editAch(a)}>{t('修改成果')}</button>}
-          </div>
-        </div>; })}
-    </section>
-    {dlg && <MilestoneDialog unit={unit} kind={dlg.kind} cur={dlg.cur} sub={dlg.sub} subs={data.ms} snaps={snaps} achievements={data.achs} onClose={() => setDlg(null)} onDone={reload} />}
-    {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.submitLabel} danger={act.danger} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
-  </>;
 }
 
 // 全中心最近的里程碑：成果页（#/outcome）和研究纵览共用。可按类型、课题筛；limit 给了只列最近几条（研究汇总用）
