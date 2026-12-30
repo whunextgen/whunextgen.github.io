@@ -1,6 +1,6 @@
 import { useMemo, useState, type DragEvent } from 'react';
 import { type ApiError, rpc, type Card, type Req } from '../api';
-import { Badge, money, num } from '../ui';
+import { Badge, money } from '../ui';
 import { amt, parse } from './Import';
 import { readXls } from '../xls';
 import { t, tn } from '../i18n';

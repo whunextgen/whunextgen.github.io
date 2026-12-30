@@ -27,7 +27,8 @@ globalThis.history = { replaceState: () => {} };
 globalThis.requestAnimationFrame = () => 0;
 globalThis.document = { getElementById: () => null, readyState: 'complete', documentElement: {} };
 globalThis.addEventListener = () => {}; globalThis.removeEventListener = () => {};
-const React = { ...React0, useEffect: (f) => { f(); } };
+let EFFECTS = true;   // 原生的立项页（NativeApply）不靠它，关掉，免得一直重画
+const React = { ...React0, useEffect: (f) => { if (EFFECTS) f(); } };
 const SRC = path.resolve('web/src');
 let FIX = {};
 const match = (r, f) => !f || Object.entries(f).every(([k, v]) => String(r[k]) === String(v));
@@ -40,12 +41,14 @@ const apiMock = {
 const cache = new Map();
 function load(file) {
   if (file === path.join(SRC, 'api.ts')) return apiMock;
+  if (/hooks\/use-mobile\.tsx?$/.test(file)) return { useIsMobile: () => false };   // 照电脑上的样子画
   if (cache.has(file)) return cache.get(file).exports;
   const js = ts.transpileModule(readFileSync(file, 'utf8'), { fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
   const module = { exports: {} };
   cache.set(file, module);
   const req = (m) => {
     if (m === 'react') return React;
+    if (m === 'sonner') return { toast: {} };
     if (m.startsWith('@/')) m = path.resolve('web/src', m.slice(2));
     if (!/^[./]/.test(m)) return wreq(m);
     const base = path.resolve(path.dirname(file), m);
@@ -59,7 +62,7 @@ function load(file) {
 const nav = load(path.join(SRC, 'nav.ts'));
 const { ResearchDir, RESEARCH_TAB_NAMES } = load(path.join(SRC, 'pages/Research.tsx'));
 const { UnitPage, UnitMine } = load(path.join(SRC, 'pages/Unit.tsx'));
-const { ApplyPage } = load(path.join(SRC, 'pages/Apply.tsx'));
+const { NativeApply } = load(path.join(SRC, 'native/apply/ApplyPage.tsx'));
 const { MyHome } = load(path.join(SRC, 'pages/MyHome.tsx'));
 const { AccountPage } = load(path.join(SRC, 'pages/MyAccount.tsx'));   // 0620 起首页就是任务面板（原「我的 › 卡片」撤下）
 const html = (el) => { replaced.length = 0; return renderToStaticMarkup(el); };
@@ -146,8 +149,8 @@ assert.ok(s.includes('id="unit-apply"') && !s.includes(`id="unit-apply-${UA}"`) 
 s = await dir('课题负责人', 'apply', UA);
 assert.ok(s.includes(`id="unit-apply-${UA}" class="hl"`), '#/research/apply/<申请> 定位到那一笔'); n++;
 FIX = await fixFor(M);
-s = html(h(ApplyPage, { me: ME.成员 }));
-assert.ok(s.includes('<h2>立项</h2>') && !s.includes('id="unit-apply"') && s.includes('href="#/research/apply"'), '#/apply 只办立项，研究单元申请链到研究目录'); n++;
+EFFECTS = false; s = html(h(NativeApply, { me: ME.成员 })); EFFECTS = true;
+assert.ok(!s.includes('id="unit-apply"') && s.includes('href="#/research/apply"'), '#/apply 只办立项，研究单元申请链到研究目录'); n++;
 
 // ---------- 四、研究单元主页：双周表已取消（0783），以前登记的只读可查 ----------
 const unitPage = async (who, id = U1, tab = 'now') => { FIX = await fixFor(ME[who].id); return html(h(UnitPage, { me: ME[who], id, tab })); };

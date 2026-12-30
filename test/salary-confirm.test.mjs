@@ -148,9 +148,9 @@ const worker = readFileSync('worker/src/index.ts', 'utf8');
 for (const fn of ['submit_salary_month', 'director_decide_salary_month']) {
   assert.ok(new RegExp(`\\n  ${fn}: \\[`).test(worker), `${fn} 在 Worker 的 RPC 里`); n++;
 }
-const page = readFileSync('web/src/pages/Salary.tsx', 'utf8');
+const page = readFileSync('web/src/native/finance/Salary.tsx', 'utf8');
 assert.ok(page.includes("rpc('submit_salary_month'") && page.includes("rpc('director_decide_salary_month'") && page.includes("t('支出确认')"), '工资页：提交确认、中心负责人确认或退回、支出确认'); n++;
-assert.ok(page.includes("t('待中心负责人确认')") && page.includes("t('中心负责人已确认，待支出确认')") && page.includes('submitted_by_name') && page.includes('director_by_name'), '工资页写明状态和每一步谁、何时办的'); n++;
+assert.ok(page.includes("t('中心负责人确认')") && page.includes('submitted_by_name') && page.includes('director_by_name'), '工资页写明每一步谁、何时办的'); n++;
 const home = readFileSync('web/src/pages/Home.tsx', 'utf8');
 assert.ok(!home.includes('data.salaries') && !home.includes("'salary_month'"), '工资表待办走统一待办，不在 Home.tsx 里手拼'); n++;
 const guide = readFileSync('web/src/guide.tsx', 'utf8');
@@ -283,7 +283,7 @@ const ts = wreq('typescript');
 const { renderToStaticMarkup } = wreq('react-dom/server');
 const React = wreq('react');
 const SRC = path.resolve('web/src');
-let FIX = {};
+let FIX = {}, BAR = {};
 const apiMock = {
   useViews: (spec) => ({ data: Object.fromEntries(Object.entries(spec).map(([k, [v]]) => [k, FIX[v] ?? []])), error: undefined, reload: () => {} }),
   rpc: () => Promise.resolve(null), subjectsOf: () => [], prefetch: () => {}, view: () => Promise.resolve([]), list: (v) => (Array.isArray(v) ? v : []),
@@ -292,8 +292,9 @@ const apiMock = {
 const cache = new Map();
 function load(file) {
   if (file === path.join(SRC, 'api.ts')) return apiMock;
+  if (/hooks\/use-mobile\.tsx?$/.test(file)) return { useIsMobile: () => false };   // 照电脑上的样子画
   if (cache.has(file)) return cache.get(file).exports;
-  const js = ts.transpileModule(readFileSync(file, 'utf8'), { fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
+  const js = ts.transpileModule(readFileSync(file, 'utf8').replaceAll('import.meta.env', '({ DEV: false })'), { fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
   const module = { exports: {} };
   cache.set(file, module);
   const req = (m) => {
@@ -307,14 +308,16 @@ function load(file) {
   new Function('require', 'module', 'exports', js)(req, module, module.exports);
   return module.exports;
 }
-const { SalaryPage } = load(path.join(SRC, 'pages/Salary.tsx'));
+load(path.join(SRC, 'native/finance/kit.tsx')).useFinBar = (x) => { BAR = x; };   // 主操作在工具栏上，记下来一起看
+const { FinSalary } = load(path.join(SRC, 'native/finance/Salary.tsx'));
 const iso = (y) => (y instanceof Date ? (y.toISOString().endsWith('T00:00:00.000Z') ? y.toISOString().slice(0, 10) : y.toISOString()) : y);
 const render = async (uid) => {
   FIX = {};
   for (const v of ['pay_grade', 'salary_month', 'salary_line', 'salary_people', 'labor_entry', 'labor_line'])
     FIX[v] = (await view(uid, v)).map((x) => Object.fromEntries(Object.entries(x).map(([k, y]) => [k, iso(y)])));
   const [me] = await as(uid, () => q('select id, name, role, perms, scoped, has_salary from api.me'));
-  return renderToStaticMarkup(React.createElement(SalaryPage, { me: { ...me, perms: [...me.perms], scoped: [...(me.scoped ?? [])] } }));
+  const body = renderToStaticMarkup(React.createElement(FinSalary, { me: { ...me, perms: [...me.perms], scoped: [...(me.scoped ?? [])] } }));
+  return body + renderToStaticMarkup(React.createElement(React.Fragment, null, BAR.group, BAR.primary));
 };
 const btn = (html, label) => new RegExp(`<button[^>]*>${label}</button>`).test(html);
 // 只有「查看全部人员的工资」和「确认每月工资表」、没有「编制工资表」的虚构角色
@@ -332,6 +335,6 @@ await as(D2, () => q("select director_decide_salary_month('2027-07-01', true, nu
 html = await render(F);
 assert.ok(btn(html, '支出确认') && btn(html, '撤回确认'), '中心负责人已确认后，财务岗看得到「支出确认」「撤回确认」'); n++;
 html = await render(K);
-assert.ok(!btn(html, '支出确认') && !btn(html, '撤回确认') && !btn(html, '确认'), '只有确认权的人看不到支出确认和撤回'); n++;
+assert.ok(!btn(html, '支出确认') && !btn(html, '撤回确认') && html.includes('2027 年 4 月'), '只有确认权的人看不到支出确认和撤回，页面转到下一张等他确认的'); n++;
 
 console.log(`salary-confirm: ${n} assertions passed`); await db.close();

@@ -22,7 +22,7 @@ const ts = wreq('typescript');
 const { renderToStaticMarkup } = wreq('react-dom/server');
 const React = wreq('react');
 const SRC = path.resolve('web/src');
-let FIX = {};
+let FIX = {}, BAR = {};
 const apiMock = {
   useViews: (spec) => ({ data: Object.fromEntries(Object.entries(spec).map(([k, [v, f]]) => [k, (FIX[v] ?? []).filter((r) => !f?.year || String(r.year) === f.year)])), error: undefined, reload: () => {} }),
   rpc: () => Promise.resolve(null), subjectsOf: () => [], prefetch: () => {}, view: () => Promise.resolve([]), list: (v) => (Array.isArray(v) ? v : []),
@@ -31,6 +31,8 @@ const apiMock = {
 const cache = new Map();
 function load(file) {
   if (file === path.join(SRC, 'api.ts')) return apiMock;
+  if (/hooks\/use-mobile\.tsx?$/.test(file)) return { useIsMobile: () => false };   // 照电脑上的样子画
+  if (/app\/Toolbar\.tsx$/.test(file)) return { useToolbar: (x) => { BAR = x; } };   // 主操作和年度在工具栏上，记下来一起看
   if (cache.has(file)) return cache.get(file).exports;
   const js = ts.transpileModule(readFileSync(file, 'utf8'), { fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
   const module = { exports: {} };
@@ -48,9 +50,10 @@ function load(file) {
 }
 const nav = load(path.join(SRC, 'nav.ts'));
 const ui = load(path.join(SRC, 'ui.tsx'));
-const { BudgetYearPage, yearAt, STEP_NAMES, ISSUE_STATE, issueNext } = load(path.join(SRC, 'pages/BudgetYear.tsx'));
+const { FinBudget } = load(path.join(SRC, 'native/finance/Budget.tsx'));
+const { yearAt, STEP_NAMES, ISSUE_STATE, issueNext } = load(path.join(SRC, 'pages/BudgetYear.tsx'));
 const { Review } = load(path.join(SRC, 'pages/Review.tsx'));
-const page = (me, year, step = '', query = '') => renderToStaticMarkup(React.createElement(BudgetYearPage, { me, year: String(year), step, query }));
+const page = (me, year, step = '', query = '') => renderToStaticMarkup(React.createElement(FinBudget, { me, year: String(year), step, query }));
 
 // ---------- 数据库：全部迁移；各角色的权限取自数据库 ----------
 const db = new PGlite();
@@ -115,14 +118,15 @@ FIX = BASE;
 const plan = BASE.budget_plan[0];
 for (const [stage, at] of [['fixed', 4], ['issued', 7], ['closed', 8], ['summary', 2]]) { assert.equal(yearAt(year(2027, stage), plan, BASE.tier_pick, '2026-12-09'), at, `${stage} → 第 0${at} 步`); n++; }
 assert.equal(yearAt(year(2027, 'declare'), { ...plan, published: false }, [], '2026-11-01'), 1, 'declare：方案未批准 → 01（照原来）'); n++;
-const stageCls = (h, i) => h.match(new RegExp(`<a href="#/budget-year/(\\d{4})/0${i}" class="([^"]*)"`))?.[2] ?? '';
+// 步骤条（native/progress.tsx 的 StepStrip）：sel 正在看，on 当前这一步，done 已完成
+const stageCls = (h, i) => { const m = h.match(new RegExp(`<a href="#/budget-year/\\d{4}/0${i}"([^>]*)>(.*?)</a>`)); return m ? [/aria-current="step"/.test(m[1]) && 'sel', />当前</.test(m[2]) && 'on', />已完成</.test(m[2]) && 'done'].filter(Boolean).join(' ') : ''; };
 const sel = (h) => [1, 2, 3, 4, 5, 6, 7, 8].find((i) => /\bsel\b/.test(stageCls(h, i)));
 for (const [stage, at] of [['fixed', 4], ['issued', 7], ['closed', 8]]) {
   FIX = { ...BASE, budget_year: [year(2027, stage, stage === 'fixed' ? {} : { issued_at: '2026-12-20', closed_at: stage === 'closed' ? '2027-11-20' : null })] };
   const h = page(ME.财务岗, 2027);
   assert.equal(sel(h), at, `${stage}：不指定步时落在第 0${at} 步`); n++;
-  assert.ok(h.includes('八步：方案 › 申档 › 评定 › 核算 › 申请 › 下达 › 执行 › 复盘'), `${stage}：流程条写八步`); n++;
-  for (const nm of ['核算', '申请', '下达', '执行', '复盘']) { assert.ok(h.includes(`<span class="nm">${nm}</span>`), `${stage}：流程条有「${nm}」`); n++; }
+  assert.ok(h.includes('aria-label="2027 年度预算八步"'), `${stage}：步骤条八步`); n++;
+  for (const nm of ['核算', '申请', '下达', '执行', '复盘']) { assert.ok(new RegExp(`<b [^>]*>${nm}</b>`).test(h), `${stage}：流程条有「${nm}」`); n++; }
 }
 FIX = { ...BASE, budget_year: [year(2027, 'issued', { issued_at: '2026-12-20' })], cap_request: [{ id: 'c1', year: 2027, project_id: id(1), project_name: '虚构课题C1', status: 'pending', amount: '40000', cap: '30000' }] };
 assert.equal(sel(page(ME.中心负责人, 2027, '', 'from=caps')), 7, '#/caps 有提高上限待批：07 执行'); n++;
@@ -136,7 +140,7 @@ assert.equal(ISSUE_STATE.unalloc[0], '还没放', '0309：核算放到项目·�
 assert.equal(issueNext('ready', 'fixed', false), '各课题都放好后财务岗整年点「核算完成」'); n++;
 for (const who of ['财务岗', '中心负责人']) {
   const h = page(ME[who], 2027, '04');
-  assert.ok(h.includes('整年一轮定完，各课题一起即可提支出申请，批不批由财务岗定。') && h.includes('放不到任何项目·科目上的预算行，驳回给课题负责人。'), `${who}：04 的说明写清核算完成即可提支出申请、放不下的驳回`); n++;
+  assert.ok(h.includes('整年一轮定完，各课题一起开始支出') && h.includes('放不下的驳回给课题负责人'), `${who}：04 的说明写清核算完成即可提支出申请、放不下的驳回`); n++;
   assert.ok(h.includes('各课题核算情况') && h.includes('1 个已核算') && h.includes('1 个已放完待核算完成'), `${who}：04 页首各课题核算情况`); n++;
   assert.ok(h.includes('各课题核算') && !/<button[^>]*>(核算完成|撤回核算)</.test(h), `${who}：0640 整年核算，正文不再有按课题的「核算完成」「撤回核算」按钮`); n++;
   for (const s of ['审核下达', '审核通过并下达', '撤销下达', '年度整体下达', '>登记学校已下达<', 'id="school-issue"', '按项目报学校']) { assert.ok(!h.includes(s), `${who}：04 没有「${s}」`); n++; }

@@ -11,18 +11,12 @@ import { t } from './i18n';
 function lz<M extends Record<string, unknown>, K extends keyof M & string>(f: () => Promise<M>, k: K) {
   return lazy(() => f().then((m) => ({ default: m[k] as ComponentType<any> }))) as unknown as M[K];
 }
-const Funds = lz(() => import('./pages/Funds'), 'Funds');
-const RequestPage = lz(() => import('./pages/Request'), 'RequestPage');
 const ResourceOne = lz(() => import('./pages/ResourceOne'), 'ResourceOne');
 const Home = lz(() => import('./pages/Home'), 'Home');
 const AccountPage = lz(() => import('./pages/MyAccount'), 'AccountPage');
-const CardPage = lz(() => import('./pages/Card'), 'CardPage');
-const SalaryPage = lz(() => import('./pages/Salary'), 'SalaryPage');
-const PettyPage = lz(() => import('./pages/Petty'), 'PettyPage');
 const TrackPage = lz(() => import('./pages/Petty'), 'TrackPage');
 const ResearchDir = lz(() => import('./pages/Research'), 'ResearchDir');
 const ResearchSummary = lz(() => import('./pages/Research'), 'ResearchSummary');
-const ApplyPage = lz(() => import('./pages/Apply'), 'ApplyPage');
 const TokenSystem = lz(() => import('./token'), 'TokenSystem');
 const PromotionPage = lz(() => import('./pages/Promotion'), 'PromotionPage');
 const PaperPostPage = lz(() => import('./pages/PaperPost'), 'PaperPostPage');
@@ -38,7 +32,6 @@ const MotionPage = lz(() => import('./motion'), 'MotionPage');
 const FinMeetPage = lz(() => import('./finmeet'), 'FinMeetPage');
 const GuidePage = lz(() => import('./guide'), 'GuidePage');
 const MembersPage = lz(() => import('./members'), 'MembersPage');
-const BudgetYearPage = lz(() => import('./pages/BudgetYear'), 'BudgetYearPage');
 const TopicPage = lz(() => import('./pages/Project'), 'TopicPage');
 const UnitMine = lz(() => import('./pages/Unit'), 'UnitMine');
 const UnitPage = lz(() => import('./pages/Unit'), 'UnitPage');
@@ -192,7 +185,7 @@ function NoAccess() {
 export function LegacyPage({ route, shell }: { route: string; shell: ShellState }) {
   const { me, inTopic } = shell;
   // 旧地址的换算在外壳里（useMoved），到这里的都是现行地址
-  const { canUse, current, home, reqId, resId, cardId, fundId, topicR, unitR, snapId, queryId, asmId, semCode, liveId, rehearseId, byR, motionId, arg, itemR, pplR, pettyId, taskId } = routeInfo(route, shell);
+  const { canUse, current, home, resId, topicR, unitR, snapId, queryId, asmId, semCode, liveId, rehearseId, motionId, arg, itemR, taskId } = routeInfo(route, shell);
   const page: ReactNode = liveId ? <LivePage id={liveId} me={me} set={route.endsWith('?set=1')} />
     : rehearseId ? <RehearsalPage id={rehearseId} />
     : motionId ? <MotionPage id={motionId} me={me} />
@@ -200,14 +193,9 @@ export function LegacyPage({ route, shell }: { route: string; shell: ShellState 
     : queryId ? <QueryPage id={queryId} />
     : asmId ? <AssessmentPage id={asmId} />
     : semCode ? <SeminarPage code={semCode} />
-    : reqId ? <RequestPage me={me} id={reqId} />
     : resId ? <ResourceOne me={me} id={resId} />
-    : cardId ? <CardPage me={me} id={cardId} />
-    : fundId ? <Funds me={me} only={fundId} />
     : topicR ? <TopicPage me={me} id={topicR.id} tab={topicR.tab} start={topicR.year} />
     : unitR ? unitR[1] === 'mine' ? <UnitMine me={me} tab={unitR[2] ?? ''} /> : <UnitPage me={me} id={unitR[1]} tab={unitR[2] ?? 'now'} />
-    : current === '/budget-year' ? <BudgetYearPage me={me} year={byR?.[1] ?? ''} step={byR?.[2] ?? ''} query={byR?.[3] ?? ''} />
-    : pettyId ? <PettyPage me={me} only={pettyId} />
     : taskId ? <Tasks me={me} only={taskId} />
     : itemR && current === `/${itemR.item}` ? <ItemPage me={me} inTopic={inTopic} {...itemR} />
     : current === '/promotion' ? <PromotionPage me={me} />
@@ -216,7 +204,6 @@ export function LegacyPage({ route, shell }: { route: string; shell: ShellState 
     : current === '/thesis-overview' ? <ThesisOverviewPage />
     : current === '/research' ? <ResearchDir me={me} {...(researchRoute(route) ?? { tab: 'dir', arg: '' })} />
     : current === '/s-research' ? <ResearchSummary me={me} />
-    : current === '/apply' ? <ApplyPage me={me} />
     : current === '/finmeet' ? <FinMeetPage me={me} />
     : current === '/guide' ? <GuidePage />
     : current === '/members' ? <MembersPage me={me} />
@@ -224,7 +211,6 @@ export function LegacyPage({ route, shell }: { route: string; shell: ShellState 
     : current === '/s-finance' ? <Home me={me} view="finance" canUse={canUse} />
     : current === '/s-center' ? <CenterOverview me={me} />
     : current === '/s-system' ? <SystemOverview me={me} />
-    : current === '/salary' ? <SalaryPage me={me} />
     : current === '/track' ? <TrackPage me={me} />
     : current === '/account' ? <AccountPage me={me} />
     : <NoAccess />;

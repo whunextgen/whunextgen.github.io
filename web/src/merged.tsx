@@ -2,20 +2,12 @@ import { useState, type ReactNode } from 'react';
 import type { Me } from './api';
 import { Empty, can } from './ui';
 import { ITEMS, itemHref, itemTabs, type Item } from './nav';
-import { Requests } from './pages/Requests';
-import { PettyPage } from './pages/Petty';
 import { Ask } from './pages/Ask';
 import { PoolPage, ResourcePage, StockPage } from './pages/Resource';
 import { ClusterPage } from './pages/Cluster';
 import { ApiPage } from './pages/Api';
-import { Funds } from './pages/Funds';
-import { Overview } from './pages/Overview';
 import { SyncPage } from './pages/Sync';
-import { Settle } from './pages/Settle';
-import { School } from './pages/School';
-import { Procure } from './pages/Procure';
 import { StaffPage } from './pages/Staff';
-import { SalaryPage } from './pages/Salary';
 import { Tasks } from './pages/Tasks';
 import { GroupNoticePage } from './pages/GroupNotice';
 import { RotationPage } from './pages/Rotation';
@@ -39,22 +31,14 @@ import { t } from './i18n';
 // 集群一栏原样嵌入 ClusterPage，不改它的代码。切栏只换地址（history.replaceState），不重载整页
 export function body(item: Item, tab: string, arg: string, me: Me): ReactNode {
   switch (`${item}/${tab}`) {
-    case 'requests/': return <Requests me={me} start={arg} />;
-    case 'requests/petty': return <PettyPage me={me} />;
     case 'requests/ask': return <Ask me={me} />;
     case 'resource/': return <ResourcePage me={me} />;
     case 'resource/cluster': return <ClusterPage me={me} />;
     case 'resource/api': return <ApiPage me={me} />;
     case 'resource/pool': return <PoolPage me={me} />;
     case 'resource/stock': return <StockPage me={me} />;
-    case 'funds/': return <Funds me={me} />;
-    case 'funds/cards': return <Overview me={me} />;
     case 'funds/ledger': return <SyncPage />;
-    case 'funds/settle': return <Settle me={me} />;
-    // 改版第三块（12-16）：入账（原 /school 一页的报销与入账、采购）并进单据的「入账」栏，采购在栏里切换（参数 procure）
-    case 'requests/school': return arg === 'procure' ? <Procure me={me} /> : <School me={me} />;
     case 'staff/': return <StaffPage me={me} />;
-    case 'staff/salary': return <SalaryPage me={me} />;
     case 'tasks/': return <Tasks me={me} />;
     case 'tasks/notice': return <GroupNoticePage me={me} />;
     case 'tasks/rotation': return <RotationPage me={me} />;

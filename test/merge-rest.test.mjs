@@ -160,9 +160,7 @@ const page = (k, item, tab = '', arg = '') => html(h(ItemPage, { me: ME[k], inTo
 let s = page('中心负责人', 'requests');
 assert.ok(s.includes('<h2>单据</h2>') && s.includes('role="tabpanel" class="in-tab"'), '页头是项的名字，栏里收起原来的大标题'); n++;
 assert.deepEqual(tabsOf(s), [['申请', true], ['备用金', false], ['入账', false], ['咨询', false]], '默认在第一栏'); n++;
-assert.ok(s.includes('支出申请'), '支出申请一栏是原来的支出申请页'); n++;
 assert.deepEqual(tabsOf(page('中心负责人', 'requests', 'petty')).find(([, on]) => on), ['备用金', true]); n++;
-assert.ok(page('中心负责人', 'requests', 'petty').includes('申请备用金'), '备用金一栏是原来的备用金页，按钮照旧'); n++;
 assert.deepEqual(tabsOf(page('中心负责人', 'resource', 'cluster')).find(([, on]) => on), ['集群', true]); n++;
 assert.deepEqual(tabsOf(page('中心负责人', 'requests', 'school', 'procure')).find(([, on]) => on), ['入账', true]); n++;
 assert.deepEqual(tabsOf(page('中心负责人', 'funds', 'settle')).find(([, on]) => on), ['结清', true]); n++;
@@ -182,22 +180,26 @@ assert.deepEqual(tabsOf(s), [['历史数据', true], ['投票结果', false], ['
 assert.ok(page('成员', 'funds').includes('没有可看的栏'), '一栏都看不到的，说明没有可看的栏'); n++;
 // 组件原样放进栏里：各栏对应原来的组件；集群一栏原样放 ClusterPage，不改它的代码
 const merged = readFileSync('web/src/merged.tsx', 'utf8');
-for (const [c, el] of [['requests/', '<Requests me={me} start={arg} />'], ['requests/petty', '<PettyPage me={me} />'], ['requests/ask', '<Ask me={me} />'], ['resource/', '<ResourcePage me={me} />'], ['resource/cluster', '<ClusterPage me={me} />'],
-  ['resource/api', '<ApiPage me={me} />'], ['resource/pool', '<PoolPage me={me} />'], ['resource/stock', '<StockPage me={me} />'], ['funds/', '<Funds me={me} />'], ['funds/cards', '<Overview me={me} />'], ['funds/ledger', '<SyncPage />'],
-  ['funds/settle', '<Settle me={me} />'], ['requests/school', "arg === 'procure' ? <Procure me={me} /> : <School me={me} />"], ['staff/', '<StaffPage me={me} />'], ['staff/salary', '<SalaryPage me={me} />'], ['tasks/', '<Tasks me={me} />'],
+for (const [c, el] of [['requests/ask', '<Ask me={me} />'], ['resource/', '<ResourcePage me={me} />'], ['resource/cluster', '<ClusterPage me={me} />'],
+  ['resource/api', '<ApiPage me={me} />'], ['resource/pool', '<PoolPage me={me} />'], ['resource/stock', '<StockPage me={me} />'], ['funds/ledger', '<SyncPage />'],
+  ['staff/', '<StaffPage me={me} />'], ['tasks/', '<Tasks me={me} />'],
   ['tasks/notice', '<GroupNoticePage me={me} />'], ['admin/', '<Admin me={me} />'], ['admin/rules', '<Rules me={me} />'], ['admin/history', "<History staff={can(me, 'read.legacy')} />"], ['admin/polls', '<><PalettePoll readOnly /><Naming readOnly /></>'],
   ['feedback/', '<FeedbackPage me={me} />'], ['feedback/routes', '<FeedbackRoutePage me={me} />']]) {
   assert.ok(merged.includes(`case '${c}': return ${el};`), `${c} 放原来的组件`); n++;
 }
+// 支出、备用金、经费卡、项目、结清、入账、工资表是原生的（native/finance/tabs.tsx）
+const fins = readFileSync('web/src/native/finance/tabs.tsx', 'utf8');
+for (const c of ['requests/', 'requests/petty', 'requests/school', 'funds/', 'funds/cards', 'funds/ledger', 'funds/settle', 'staff/salary']) { assert.ok(fins.includes(`case '${c}': return { el: <`), `${c} 有原生的页`); n++; }
+const reg = readFileSync('web/src/native/registry.tsx', 'utf8');
 const css = readFileSync('web/src/styles.css', 'utf8');
 assert.ok(css.includes('.in-tab>div:first-child>h2:first-child,.in-tab>div:first-child>.top:first-child>h2:first-child{display:none}'), '栏里原来的大标题收起'); n++;
 const main = readFileSync('web/src/main.tsx', 'utf8');
 assert.ok(main.includes(': itemR && current === `/${itemR.item}` ? <ItemPage me={me} inTopic={inTopic} {...itemR} />'), '并成的项有路由'); n++;
-assert.ok(main.includes(': pettyId ? <PettyPage me={me} only={pettyId} />') && main.includes(': taskId ? <Tasks me={me} only={taskId} />'), '备用金、任务的对象页照旧'); n++;
+assert.ok(reg.includes("if (r.pettyId) return fin('requests', 'petty', r.pettyId);") && main.includes(': taskId ? <Tasks me={me} only={taskId} />'), '备用金、任务的对象页照旧'); n++;
 for (const old of ['/ask', '/petty', '/cluster', '/api', '/pool', '/stock', '/cards', '/ledger', '/settle', '/procure', '/group-notice', '/rules', '/history', '/routes', '/palette', '/naming', '/admin', '/staff', '/funds', '/feedback']) {
   assert.ok(!main.includes(`current === '${old}' ?`), `${old} 不再单独成页`); n++;
 }
-assert.ok(main.includes("current === '/salary' ? <SalaryPage me={me} />"), '#/salary 留给本人的工资条（我的 › 工资）'); n++;
+assert.ok(reg.includes("if (r.current === '/salary') return <NativeMine me={me} tab=\"salary\" />;"), '#/salary 留给本人的工资条（我的 › 工资）'); n++;
 
 // ---------- 四、旧地址 ----------
 const src = main.slice(main.indexOf('export function movedRoute'), main.indexOf('\n}\n', main.indexOf('export function movedRoute')) + 2)

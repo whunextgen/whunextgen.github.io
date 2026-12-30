@@ -99,18 +99,6 @@ export function TopicApply({ me, onChange, summary, only }: { me: Me; onChange?:
   );
 }
 
-// 「研究 › 立项」：只办新课题立项（每年一次）。研究单元申请（随时）在研究目录「研究单元申请」一栏（#/research/apply，第二轮整理第 4 步），
-// 旧的 #/apply/unit、#/apply/new、#/apply/<申请> 由 movedRoute 换过去
-export function ApplyPage({ me }: { me: Me }) {
-  return (
-    <>
-      <div className="top"><h2>{t('立项')}</h2></div>
-      <p className="lede">{tn('新课题在这里申请立项，年度预算方案批准后开放，由中心负责人评定档次。已有课题每年的延续申请在各自课题页的「预算」一栏办。研究单元不参加评定，挂在已立项的课题下面，全年随时可以在研究目录的「{0}」一栏申请。', { 0: <a href="#/research/apply">{t('研究单元申请')}</a> })}</p>
-      <TopicApply me={me} />
-    </>
-  );
-}
-
 // 研究单元申请的情况：首页待办、研究目录「研究单元申请」、课题页都用这一套叫法（#136）
 export function unitStage(u: UnitApply): [string, 'ok' | 'bad' | 'warn' | 'pri'] {
   if (!u.proposed) return [t('已成立'), 'ok'];

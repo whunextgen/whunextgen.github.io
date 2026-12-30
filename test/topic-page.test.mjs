@@ -22,7 +22,8 @@ const React0 = wreq('react');
 const replaced = [];
 globalThis.location = { replace: (u) => replaced.push(u), hash: '' };
 globalThis.history = { replaceState: () => {} };
-const React = { ...React0, useEffect: (f) => { f(); } };
+let EFFECTS = true;   // 原生的预算页（FinBudget）不靠它，关掉，免得一直重画
+const React = { ...React0, useEffect: (f) => { if (EFFECTS) f(); } };
 const SRC = path.resolve('web/src');
 let FIX = {};
 const apiMock = {
@@ -36,6 +37,7 @@ const apiMock = {
 const cache = new Map();
 function load(file) {
   if (file === path.join(SRC, 'api.ts')) return apiMock;
+  if (/hooks\/use-mobile\.tsx?$/.test(file)) return { useIsMobile: () => false };   // 照电脑上的样子画
   if (cache.has(file)) return cache.get(file).exports;
   const js = ts.transpileModule(readFileSync(file, 'utf8'), { fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
   const module = { exports: {} };
@@ -55,7 +57,7 @@ function load(file) {
 const nav = load(path.join(SRC, 'nav.ts'));
 const { TopicPage, topicTabs, TOPIC_TAB_NAMES } = load(path.join(SRC, 'pages/Project.tsx'));
 const { TopicApply } = load(path.join(SRC, 'pages/Apply.tsx'));
-const { BudgetYearPage } = load(path.join(SRC, 'pages/BudgetYear.tsx'));
+const { FinBudget } = load(path.join(SRC, 'native/finance/Budget.tsx'));
 const html = (el) => renderToStaticMarkup(el);
 const topic = (me, id, tab = 'overview', start = '') => { replaced.length = 0; return html(React.createElement(TopicPage, { me, id, tab, start })); };
 
@@ -249,7 +251,9 @@ const allowed = (k) => new Set([...nav.navGroups(ME[k], false, { manage: false, 
 assert.ok(allowed('中心助理').has('/budget-year') && !allowed('成员').has('/budget-year'), '中心助理能进年度预算，成员不能'); n++;
 FIX = { ...BASE, tier_pick: [...BASE.tier_pick, { ...BASE.tier_pick[0], year: 2027, tier_id: TIER, decided_tier_id: null, meeting_on: null, decided_at: null, decided_by_name: null, total: '280000' }] };
 for (const step of ['', '01', '02', '04', '05', '06', '07', '08', 'settings']) {
-  const h = html(React.createElement(BudgetYearPage, { me: ME.中心助理, year: '2027', step, query: '' }));
+  EFFECTS = false;
+  const h = html(React.createElement(FinBudget, { me: ME.中心助理, year: '2027', step, query: '' }));
+  EFFECTS = true;
   assert.ok(h.includes('评定只评课题，由中心负责人决定') && h.includes('待评定') && !h.includes('>定档<'), `中心助理（step=${step || '无'}）：看到第 03 步的评定，定档只有中心负责人能办`); n++;
   for (const s of ['测算依据', '各课题申档', '核算到经费卡', '各课题核算情况', '按项目报学校', '学校下达', '各课题上限合计', '启动新年度预算', '按课题复盘', '>评定完成，转入核算<']) { assert.ok(!h.includes(s), `中心助理（step=${step || '无'}）：看不到「${s}」`); n++; }
 }
@@ -259,7 +263,7 @@ const ap = html(React.createElement(TopicApply, { me: ME.课题负责人 }));
 assert.ok(ap.includes('>申请立项<') && ap.includes(`href="#/topic/${T1}/budget/2027"`) && ap.includes('>到课题页办理<'), '#/apply：申请立项；已有课题到课题页办理'); n++;
 assert.ok(!ap.includes('>申请延续<') && !ap.includes('>改申请<'), '#/apply：不再办延续'); n++;
 const apply = readFileSync('web/src/pages/Apply.tsx', 'utf8');
-assert.ok(apply.includes("<h2>{t('立项')}</h2>") || /<h2>\{t\('立项'\)\}/.test(apply), '#/apply 页名「立项」'); n++;
+assert.ok(readFileSync('web/src/native/registry.tsx', 'utf8').includes("r.current === '/apply') return <NativeApply me={me} />"), '#/apply 有路由'); n++;
 // 通知卡片的链接：评定、预算类到本人课题的预算一栏，定档待处理到年度预算第 03 步，评定完成转入核算（旧消息是转入下达）到第 04 步核算
 const worker = readFileSync('worker/src/index.ts', 'utf8');
 const rulesSrc = worker.slice(worker.indexOf('const NOTICE_RULES'), worker.indexOf('\n];', worker.indexOf('const NOTICE_RULES')) + 3).replace(/^const NOTICE_RULES: \[RegExp, string, string\]\[\] =/, 'return');

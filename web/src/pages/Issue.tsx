@@ -14,12 +14,12 @@ interface Act { title: string; hint?: string; fields: Field[]; submitLabel?: str
 // 核算整年一轮（0640，12-16 济民定）：当年所有课题的各行和四个季度的 API 充值都放好后，财务岗在工具栏点「核算完成」，各课题一起可以支出；
 // 撤回也按整年，在工具栏里（account_year_complete / account_year_reopen）。这里不再有按课题的「核算完成」「撤回核算」，下面的表只看各课题的情况。
 // part：account 是第 04 步核算（不含登记学校下达）；school 是第 06 步，只出「学校下达」一节和「登记学校已下达」（advance_budget_year('issue')）；
-// 不传的是原来的整页（#/budget），两样都出。原来逐行分到经费卡的对话框（allocate_line、suggest_allocation）在 12-09 撤掉，函数保留。
+// 原来逐行分到经费卡的对话框（allocate_line、suggest_allocation）在 12-09 撤掉，函数保留。
 interface TopicIssue { year: number; project_id: string; code: string; name: string; status: string; issued_at: string | null; issued_by_name: string | null; issue_note: string | null;
   fixed: string; allocated: string; can_issue: boolean; can_unissue: boolean; rejected?: string; open_n?: number; rejected_n?: number }
 const BST: Record<string, string> = { draft: t('草稿'), submitted: t('已提交'), returned: t('已退回') };
 
-export function IssuePanel({ me, y, projects, cats, onStage, part }: { me: Me; y: BudgetYear; projects: Project[]; cats: BudgetCategory[]; onStage: () => void; part?: 'account' | 'school' }) {
+export function IssuePanel({ me, y, projects, cats, onStage, part }: { me: Me; y: BudgetYear; projects: Project[]; cats: BudgetCategory[]; onStage: () => void; part: 'account' | 'school' }) {
   const year = y.year, director = can(me, 'budget.approve');
   const { data, error, reload } = useViews<{ exec: LineExec[]; allocs: BudgetAlloc[]; prev: BudgetAlloc[]; map: CategorySubject[]; subjects: Subject[]; cards: Card[]; topics: TopicIssue[]; funds: FundProject[]; sources: BudgetSource[]; adjusts: LineAdjust[]; api: ApiRecharge[]; items: LineItem[]; school: SchoolProject[]; sapply: SchoolApply[]; rejects: SchoolReject[]; changes: FixedChangeRow[]; copen: ChangeOpen[] }>({
     exec: ['line_exec', { year: String(year) }], allocs: ['budget_alloc', { year: String(year) }], prev: ['budget_alloc', { year: String(year - 1) }], map: ['category_subject'], subjects: ['subject'], cards: ['card'], topics: ['topic_issue', { year: String(year) }],
@@ -95,8 +95,6 @@ export function IssuePanel({ me, y, projects, cats, onStage, part }: { me: Me; y
           <button className="ghost" onClick={() => setAct({ title: t('退回核定'), danger: true, submitLabel: t('退回'), fields: [], hint: t('退回核定阶段，可重新调整各行核定数和年度总预算。'), run: () => go('reopen') })}>{t('退回核定')}</button>
         </div>}
       </section>
-
-      {!part && school}
 
       {y.stage === 'fixed' && <section className="card">
         <h3>{t('各课题核算')} <span className="h3sub">{t('当年各课题的预算行和四个季度的 API 充值都放好后，财务岗在工具栏点「核算完成」，各课题一起即可提交支出申请；撤回也按整年，在工具栏里')}</span></h3>

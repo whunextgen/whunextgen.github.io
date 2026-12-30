@@ -1,10 +1,8 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { saveEdit } from '../finedit';
 import { useCut } from '../native/more';
-import { ObjHead, Stages, Track, execSegs } from '../tree';
 import { rpc, useViews, type Cap, type Card, type CardIncome, type CardSchoolSubject, type CardSubjectMap, type Cell, type Change, type Me, type Node, type Req, type SettleLine, type Template, type User } from '../api';
-import { ActionDialog, Badge, Bar, CHANGE, Empty, END_RULE, Loading, REQ, can, cardGap, cardGranted, cardTotal, ROLE, Tile, day, money, num, pct, today, type Field } from '../ui';
-import { cardFields, saveCard } from './Admin';
+import { ActionDialog, Badge, Bar, CHANGE, Empty, Loading, REQ, can, cardGap, cardTotal, day, money, num, today, type Field } from '../ui';
 import { LedgerImport } from './Ledger';
 import { nodeState } from './Overview';
 import { RequestTable } from './Requests';
@@ -151,8 +149,8 @@ function changeActs(me: Me, ch: Change): Act[] {
   return out;
 }
 
-// parts：放进改版后的经费卡页（native/finance/Cards.tsx）时，页头和基本情况由那边写，这里只出其余各节
-export function CardPage({ me, id, parts }: { me: Me; id: string; parts?: boolean }) {
+// 经费卡的各节：放在经费卡页（native/finance/Cards.tsx）里，页头和基本情况由那边写
+export function CardPage({ me, id }: { me: Me; id: string; parts?: boolean }) {
   const f = { card_id: id };
   const [act, setAct] = useState<Act | null>(null);
   const [adding, setAdding] = useState(false);
@@ -179,7 +177,6 @@ export function CardPage({ me, id, parts }: { me: Me; id: string; parts?: boolea
   const open = data.reqs.filter((r) => !['posted', 'released', 'rejected'].includes(r.status));
   const staff = can(me, 'card.manage');
   const canChange = staff && c.status === 'active' && !c.locked;
-  const canSettle = can(me, 'card.settle') && c.status === 'active' && !!c.settle_date && day(c.settle_date) <= now;
   const editable = staff && c.status === 'active';
   const canBudget = editable && (noBudget ? true : can(me, 'card.rebudget'));
   const nodeAct = (n?: Node): Act => ({
@@ -191,7 +188,6 @@ export function CardPage({ me, id, parts }: { me: Me; id: string; parts?: boolea
     // 新增时那一天已经有节点的，同样算别人刚写过，不盖掉
     run: (v) => saveEdit('card_node', `${c.card_id}|${n ? day(n.node_date) : v.node_date}`, { ratio: n && num(n.ratio), consequence: n?.consequence }, { ratio: Number(v.ratio) / 100, consequence: v.consequence }),
   });
-  const diff = c.school_available != null ? num(c.avail) - num(c.school_available) : null;
   const gap = cardGap(c);   // 下达了但还没分到科目的部分
   const isSchool = (x: Cell) => /^\d/.test(x.subject_code) || x.subject_code.startsWith('school-');
   const tail = (n: string) => n.replace(/^[^-]*-/, '');   // 学校科目名称的后半段
@@ -201,9 +197,6 @@ export function CardPage({ me, id, parts }: { me: Me; id: string; parts?: boolea
     : isSchool(x) && own.length > 0 ? <button className="sm ghost" onClick={() => setAct({ label: t('对应'), title: t('学校科目「{subject_name}」对应到预算科目', { subject_name: x.subject_name }),
       hint: t('对应后，该学校科目下已入账的支出记在所选预算科目下，之后导入明细账也照此归集。'), fields: [{ name: 'subject', label: t('预算科目'), options: own.map((o): [string, string] => [o.subject_id, o.subject_name]) }],
       run: (v) => rpc('map_school_subject', { card_id: c.card_id, ledger: x.subject_id, subject: v.subject }) })}>{t('对应到预算科目')}</button> : null;
-  // 学校余额按明细核对：上年结转 + 收入明细合计 − 明细账里的支出合计
-  const hasLedger = num(c.ledger_actual) > 0 || num(c.income) > 0;
-  const byLedger = num(c.carried_in) + num(c.income) - num(c.ledger_actual) - num(c.school_recalled);
   // 只控总额的卡按学校科目列支出：同名的学校科目合并；没有学校科目的支出（在中台里申请的）按本卡科目列
   const bySchool = new Map<string, { school_name: string; school_code: string | null; n: number; amount: number }>();
   for (const r of data.school) { const o = bySchool.get(r.school_name) ?? { school_name: r.school_name, school_code: r.school_code, n: 0, amount: 0 }; o.n += r.n; o.amount += num(r.amount); bySchool.set(r.school_name, o); }
@@ -237,74 +230,8 @@ export function CardPage({ me, id, parts }: { me: Me; id: string; parts?: boolea
 
   // 流程：下达 → 支出申请 → 学校入账 → 到期 → 结清
   const total = cardTotal(c), expired = c.status === 'active' && day(c.cutoff_date) < now;
-  const ledgerN = data.school.reduce((tv, r) => tv + r.n, 0);
-  const daysLeft = Math.ceil((Date.parse(day(c.cutoff_date)) - Date.parse(now)) / 864e5);
-  const at = c.status === 'settled' ? 6 : expired ? 4 : total <= 0 ? 1 : num(c.actual) > 0 ? 3 : 2;
-  const span = Date.parse(day(c.cutoff_date)) - Date.parse(day(c.start_date));
-  const mark = c.status === 'active' && span > 0 ? Math.min(1, Math.max(0, (Date.parse(now) - Date.parse(day(c.start_date))) / span)) : undefined;
   return (
-    <div className={parts ? undefined : 'wb obj'}>
-      {!parts && <><ObjHead crumb={<><a href="#/funds">{t('项目管理')}</a> {tn('› {0} › 经费卡', { 0: <a href={`#/fund/${c.project_id}`}>{t('所属项目')}</a> })} {c.card_no}</>}
-        eyebrow={t('经费卡 · {card_no} · {year} 年下达', { card_no: c.card_no, year: c.year })} title={c.name}
-        badge={c.status === 'settled' ? <Badge>{t('已结清')}</Badge> : <Badge tone={expired ? 'bad' : 'ok'}>{expired ? t('已过单据截止') : t('在用')}</Badge>}
-        label={c.status === 'settled' ? (num(c.carried_out) > 0 ? t('结清时结转') : t('结清时回收')) : t('可用')} value={c.status === 'settled' ? num(num(c.carried_out) > 0 ? c.carried_out : c.recalled ?? 0) : num(c.avail)} neg={c.status !== 'settled' && num(c.avail) < 0}
-        actions={(canSettle || editable) ? <>
-        {canSettle && <button className="ghost" onClick={() => setAct({ label: t('结清'), title: t('结清经费卡'),
-          hint: t('{name}。结清后按科目固定预算、决算和结余，该经费卡不得再提交支出。结清后学校仍有出账的，可在「经费结清」页改回未结清（须写明原因；结余已结转到后续经费卡或所属项目已结题的，不能改回）。存在在途支出、在途变更或未入账人员费时不得结清。', { name: c.name }),
-          danger: true, fields: [], run: () => rpc('settle_card', { card_id: c.card_id }) })}>{t('结清')}</button>}
-        {editable && <button className="ghost" onClick={() => setAct({ label: t('保存'), title: t('修改经费卡'), hint: t('负责人、经费性质和科目模板以所属项目为准，请在「项目管理」中修改。'),
-          fields: cardFields(c), run: (v) => saveCard(c, v) })}>{t('修改')}</button>}
-        </> : undefined}
-        chart={total > 0 ? <Track cap={t('执行 · 已入账、已承诺、可用')} segs={execSegs(total, num(c.actual), num(c.commit), t('下达数')).map((g) => ({ ...g, cls: `${g.cls} big` }))} mark={mark} /> : <Empty>{t('尚未填写下达数。')}</Empty>}
-        facts={[[t('下达数'), money(cardGranted(c))], ...(num(c.carried_in) > 0 ? [[t('结转转入'), money(c.carried_in)] as [string, string]] : []), [t('已入账'), money(c.actual)], [t('已承诺'), money(c.commit)],
-          [t('有效期'), t('{0} 至 {1}', { 0: day(c.start_date), 1: day(c.cutoff_date) })], ...(c.school_balance != null ? [[t('学校余额'), money(c.school_balance)] as [string, string]] : [])]} />
-      <Stages path={t('下达 › 支出申请 › 执行 › 到期 › 结清')} at={at} items={[
-        { nm: t('下达'), ds: t('学校下达到这张经费卡'), v: total > 0 ? money(cardGranted(c)) : t('尚未填写'), f: t('{0} 下达{1}', { 0: day(c.start_date), 1: c.applied != null ? t('，申请 {0}', { 0: money(c.applied) }) : '' }) },
-        { nm: t('支出申请'), ds: t('先申请、后支出，批准后占用额度'), v: t('{length} 笔在途', { length: open.length }), f: t('已承诺 {0}', { 0: money(c.commit) }) },
-        { nm: t('执行'), ds: t('以学校明细账的入账为准'), v: money(c.actual), f: ledgerN > 0 ? t('学校明细账 {ledgerN} 笔', { ledgerN }) : t('尚未导入学校明细账') },
-        { nm: t('到期'), ds: t('单据截止日后不得再提交支出'), v: day(c.cutoff_date), f: c.status === 'settled' ? '' : expired ? t('已到期，待结清') : t('剩余 {daysLeft} 天', { daysLeft }) },
-        { nm: t('结清'), ds: t('到期处理：{0}', { 0: END_RULE[c.end_rule] ?? '—' }), v: c.status === 'settled' ? t('已结清') : t('未结清'), f: c.status === 'settled' ? (num(c.carried_out) > 0 ? t('结转 {0}', { 0: money(c.carried_out) }) : t('回收 {0}，回到项目额度剩余', { 0: money(c.recalled ?? 0) })) : c.settle_date ? t('结清日 {0}', { 0: day(c.settle_date) }) : t('尚未设结清日') },
-      ]} />
-
-      <section className="card">
-        <h3>{t('基本情况')}</h3>
-        <table><tbody>
-          <tr><th scope="row">{t('下达年度')}</th><td>{c.year} {tn('年，有效期至 {0} ·', { 0: day(c.cutoff_date) })} <a href={`#/fund/${c.project_id}`}>{t('所属项目')}</a><span className="sub2"> {t('额度和期限见')}<a href="#/funds">{t('项目管理')}</a></span></td>
-            <th scope="row">{t('申请数')}</th><td>{c.applied != null ? money(c.applied) : <span className="sub2">{t('尚未填写')}</span>}</td></tr>
-          <tr><th scope="row">{t('下达数')}</th><td>{money(cardGranted(c))}{c.granted == null && <span className="sub2"> {t('未单独填写，按明细合计')}</span>}
-            {gap >= 0.005 && <> <Badge tone="warn">{tn('尚有 {0} 未分到科目，暂不可支出', { 0: money(gap) })}</Badge></>}
-            {editable && <> <button className="sm ghost" onClick={() => setAct({ label: t('保存'), title: t('下达数'), hint: t('按学校的下达通知填写下达到这张经费卡的金额，不含结转进来的部分。各科目的明细合计不得超过下达数；留空则按明细合计计算。'),
-              fields: [{ name: 'granted', label: t('下达数（元）'), type: 'number', required: false, value: c.granted != null ? String(num(c.granted)) : '' }],
-              run: (v) => saveEdit('card', c.card_id, { granted: c.granted != null ? String(num(c.granted)) : '' }, v) })}>{t('修改')}</button></>}</td>
-            <th scope="row">{t('上年结转')}</th><td>{num(c.carried_in) > 0 ? money(c.carried_in) : t('无')}</td></tr>
-          <tr><th scope="row">{t('控制方式')}</th><td colSpan={3}>{c.pooled ? t('只控总额：支出只与整张卡的可用额核对，不按科目控制') : t('按科目控制：支出与所在科目的可用额核对')}
-            {editable && <> <button className="sm ghost" onClick={() => setAct({ label: t('保存'), title: t('控制方式'), hint: t('学校只管总额、不按科目控制的经费卡（明细账中「额度控制分类」为空），选只控总额；学校按科目下达并控制的，选按科目控制。'),
-              fields: [{ name: 'pooled', label: t('控制方式'), options: [['false', t('按科目控制')], ['true', t('只控总额')]], value: String(c.pooled) }],
-              run: (v) => saveEdit('card', c.card_id, { pooled: String(c.pooled) }, v) })}>{t('修改')}</button></>}</td></tr>
-          <tr><th scope="row">{t('已到账')}</th><td colSpan={3}>{c.received != null ? money(c.received) : <span className="sub2">{t('尚未填写')}</span>}
-            {c.fund_kind === 'horizontal' ? <> <Badge tone={num(c.received) < cardTotal(c) ? 'warn' : 'ok'}>{num(c.received) < cardTotal(c) ? t('已下达未到账 {0}，到账前不得支出', { 0: money(cardTotal(c) - num(c.received)) }) : t('已全部到账')}</Badge><span className="sub2"> {t('横向经费的支出不得超过已到账金额')}</span></>
-              : <span className="sub2"> {t('仅作记录，不限制支出')}</span>}</td></tr>
-          {c.status === 'settled' && <tr><th scope="row">{t('结余去向')}</th><td colSpan={3}>{num(c.carried_out) > 0 ? t('结转至下一年 {0}', { 0: money(c.carried_out) }) : num(c.recalled) > 0 ? t('回收 {0}', { 0: money(c.recalled) }) : t('无结余')}</td></tr>}
-          <tr><th scope="row">{t('科目模板')}</th><td>{c.template_name}{c.locked && t('（科目锁定，不得变更预算）')}</td>
-            <th scope="row">{t('下达日')}</th><td>{day(c.start_date)}</td></tr>
-          <tr><th scope="row">{t('单据截止日')}</th><td>{day(c.cutoff_date)}</td>
-            <th scope="row">{t('到期处理')}</th><td>{END_RULE[c.end_rule]}{c.settle_date ? t('，结清日 {0}', { 0: day(c.settle_date) }) : t('，尚未设结清日')}</td></tr>
-          <tr><th scope="row">{t('学校余额核对')}</th>
-            <td colSpan={3}>{c.school_synced_at == null ? t('尚未回写学校余额，无法核对。导入学校的明细账后按明细核对。')
-              : hasLedger ? <>{tn('按明细核对：上年结转 {0} + 收入 {1} − 明细账支出 {2}{3} = {4}；学校余额 {5}（{6} 回写）', { 0: money(c.carried_in), 1: money(c.income), 2: money(c.ledger_actual), 3: num(c.school_recalled) > 0 && <> {t('− 学校已回收')} {money(c.school_recalled)}</>, 4: <b>{money(byLedger)}</b>, 5: <b>{money(c.school_balance)}</b>, 6: day(c.school_synced_at) })}
-                  {' '}{Math.abs(byLedger - num(c.school_balance)) < 0.005 ? <Badge tone="ok">{t('相符')}</Badge> : <Badge tone="bad">{t('相差')} {money(byLedger - num(c.school_balance))}</Badge>}
-                  {num(c.income) > 0 && Math.abs(byLedger - num(c.school_balance)) >= 0.005 && <div className="sub2" style={{ marginLeft: 0 }}>{t('学校中途回收过经费的，请在「报销与入账」页登记一笔回收，核对时即予扣除。回收的经费不计入支出，项目剩余仍按额度减去花销计算。')}</div>}
-                  {num(c.income) <= 0 && <div className="sub2" style={{ marginLeft: 0 }}>{t('尚无收入明细：请重新导入一次明细账，收入行和年初余额会补上，已有的支出不会重复。')}</div>}</>
-                : <>{tn('余额 {0}，冻结 {1}，可用 {2}（{3} 回写）', { 0: money(c.school_balance), 1: money(c.school_frozen), 2: money(c.school_available), 3: day(c.school_synced_at) })}
-                  {diff != null && Math.abs(diff) >= 0.005 && <> <Badge tone="bad">{t('与本系统可用相差')} {money(diff)}</Badge></>}</>}
-              {hasLedger && c.stray_n > 0 && <div className="msg warn" role="status" style={{ margin: '8px 0 0' }}>{tn('另有 {stray_n} 笔已入账支出不在学校明细账中，合计 {0}。这些记录计入了本卡的已入账，但学校账上没有对应的行，会使可用额比学校余额少。确属重复或旧记录的可以作废，作废后不再计入已入账，记录仍保留。', { stray_n: c.stray_n, 0: money(c.stray_amount) })}
-                {editable && <button className="sm danger" style={{ marginLeft: 8 }} onClick={() => setAct({ label: t('确认作废'), title: t('作废明细账之外的已入账支出'), danger: true, fields: [],
-                  hint: t('将该经费卡上不在学校明细账中的 {stray_n} 笔已入账支出（合计 {0}）作废。作废后不再计入已入账和可用额的计算，记录和留痕保留。', { stray_n: c.stray_n, 0: money(c.stray_amount) }),
-                  run: () => rpc('void_stray_posted', { card_id: c.card_id }) })}>{tn('作废这 {stray_n} 笔', { stray_n: c.stray_n })}</button>}</div>}</td></tr>
-          {c.rule_note && <tr><th scope="row">{t('备注')}</th><td colSpan={3} className="wrap">{c.rule_note}</td></tr>}
-        </tbody></table>
-      </section></>}
-
+    <div>
       <section className="card">
         <h3>{c.pooled ? t('执行') : t('明细与执行')} <span className="h3sub">{c.pooled ? t('只控总额；执行以学校明细账为准，按学校科目列出') : t('明细按任务书的预算科目编；执行以学校明细账为准，归到对应的预算科目下')}</span></h3>
         {c.pooled ? (

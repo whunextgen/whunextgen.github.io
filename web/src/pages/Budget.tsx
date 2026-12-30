@@ -7,7 +7,7 @@ import './account.css';
 import { rpc, useViews, type BudgetCategory, type BudgetLine, type BudgetModule, type BudgetPlan, type BudgetSource, type BudgetStage, type BudgetTier, type BudgetYear, type Card, type Me, type ModuleTopic, type Project, type ProjectBudget, type ResourcePick, type TierPick } from '../api';
 import { ActionDialog, Badge, Empty, Loading, can, Tile, budgetYearStart, day, lineQN, money, num, today, type Field } from '../ui';
 import { IssuePanel } from './Issue';
-import { BudgetFlow, flowState } from './BudgetFlow';
+import { flowState } from './BudgetFlow';
 import { amt, parse } from './Import';
 import { t, tn, LOCALE } from '../i18n';
 import { topicHref, yearHref } from '../nav';
@@ -63,7 +63,6 @@ const opt = (v: string | null) => (v == null ? '—' : money(v));
 // 方案和评定在「总预算与档次」办，这一页办明细和下达。
 // part：嵌在「财务 › 年度预算」一页里时只出其中一块——detail 是第 02 步（本阶段工作、核对、按科目汇总、各课题的明细），issue 是第 04 步的核算，school 是第 06 步登记学校下达。
 // only：课题页「预算」一栏（第二轮整理第 3 步）只出这个课题（连同下面单独编过预算的研究单元）的明细，课题负责人在这里填、改、提交；按钮和权限与原来一样。
-// 不传 part、only 的是原来的整页（#/budget）；现在只有财务岗、中心负责人会从旧地址经过，随即转到年度预算，其他人转到课题页。
 export function BudgetPage({ me, start, part, only }: { me: Me; start: string; part?: 'detail' | 'issue' | 'school'; only?: string }) {
   const staff = can(me, 'budget.compile');
   const director = can(me, 'budget.approve');
@@ -88,7 +87,6 @@ export function BudgetPage({ me, start, part, only }: { me: Me; start: string; p
   const dialog = act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.submitLabel} danger={act.danger} onSubmit={act.run} onClose={() => setAct(null)} />;
   if (years.length === 0) return only ? null : (
     <>
-      {part ? null : <div className="top"><h2>{t('预算编制')}</h2>{staff && <button onClick={() => setAct(openAct())}>{tn('启动 {next} 年度预算', { next })}</button>}</div>}
       <Empty>{t('暂无已启动的年度预算。')}{staff ? t('启动后先在「总预算与档次」中编制预算方案，方案批准后各课题申请档次并在此填报明细。') : t('财务岗启动后，在此填报明细。')}</Empty>
       {dialog}
     </>
@@ -111,7 +109,7 @@ export function BudgetPage({ me, start, part, only }: { me: Me; start: string; p
   // 新流程：方案、档次、申请和评定
   const plan = data.plans.find((x) => x.year === year);
   const tiers = data.tiers.filter((tv) => tv.year === year), tpicks = data.tpicks.filter((k) => k.year === year);
-  const modules = data.modules.filter((m) => m.year === year), sources = data.sources.filter((x) => x.year === year);
+  const modules = data.modules.filter((m) => m.year === year);
   const flow = flowState(y, plan, modules, tiers, tpicks);
   const legacy = ['summary', 'approved', 'applied', 'granted'].includes(y.stage);   // 旧流程里报学校的几步，只为已有的年度保留
   const tierOf = (id: string | null) => tiers.find((tv) => tv.id === id);
@@ -211,7 +209,7 @@ export function BudgetPage({ me, start, part, only }: { me: Me; start: string; p
   const mustSpend = recall.reduce((s, c) => s + num(c.avail), 0);
   const early = tot(step === 1 ? lines : summed, 'q1');
   const carryAvail = carry.reduce((s, c) => s + num(c.avail), 0);
-  const planHref = yearHref(year, '01'), planName = part ? t('第 01 步 · 方案') : t('总预算与档次');
+  const planHref = yearHref(year, '01'), planName = t('第 01 步 · 方案');
   const reviewHref = yearHref(year, '08');
   // 课题页：只出本课题的明细
   if (only) {
@@ -222,17 +220,6 @@ export function BudgetPage({ me, start, part, only }: { me: Me; start: string; p
 
   return (
     <>
-      {!part && <>
-        <div className="top">
-          <div className="crumb">{legacy ? STAGE_TEXT[y.stage] : flow.text}</div>
-          <h2>{year} {t('年度预算')}</h2>
-          {staff && <button className="ghost" onClick={() => setAct(openAct())}>{t('启动新年度预算')}</button>}
-        </div>
-        {years.length > 1 && <div className="tabs" style={{ marginBottom: 16 }}>{years.map((n) => <a key={n} className="btn sm" aria-current={n === year ? 'page' : undefined} href={yearHref(n, '02')}>{n}</a>)}</div>}
-
-        <BudgetFlow y={y} staff={staff} plan={plan} sources={sources} modules={modules} tiers={tiers} picks={tpicks} />
-      </>}
-
       {staff && (
         <section className="card">
           <h3>{t('本阶段工作')}</h3>
@@ -244,7 +231,7 @@ export function BudgetPage({ me, start, part, only }: { me: Me; start: string; p
           {y.stage === 'closed' && <p className="hint">{year} {tn('年度已于 {0} 决算，未使用的预算不结转。', { 0: day(y.closed_at) })}<a href={reviewHref}>{t('查看决算')}</a></p>}
           <div className="actions" style={{ justifyContent: 'flex-start' }}>
             {y.stage === 'declare' && <>
-              <a className="btn" href={planHref}>{part ? t('前往第 01 步 · 方案') : t('前往总预算与档次')}</a>
+              <a className="btn" href={planHref}>{t('前往第 01 步 · 方案')}</a>
               <button className="ghost" onClick={() => setAct(openAct(y))}>{t('修改截止日')}</button></>}
             {legacy && director && <button className="ghost" onClick={() => setAct({ title: t('退回申报阶段'), hint: t('旧的报批步骤已停用。退回后各课题重新提交，按方案、档次和评定办理；已填的申请数和核定数清空。'), fields: [], danger: true, submitLabel: t('退回'), run: () => go('reopen') })}>{t('退回申报阶段')}</button>}
           </div>
@@ -299,8 +286,6 @@ export function BudgetPage({ me, start, part, only }: { me: Me; start: string; p
           </section>
         </>
       )}
-
-      {!part && staff && step >= 3 && y.stage !== 'granted' && <IssuePanel me={me} y={y} projects={projects} cats={data.cats} onStage={reload} />}
 
       {myUnits.length > 0 && <section className="card"><h3>{t('本人负责的研究单元')}</h3>
         <p className="hint">{t('年度预算只编在课题上，研究单元不单独填报。请把研究单元的预算交给所属课题的负责人，由其在课题的年度预算中填报。')}</p>

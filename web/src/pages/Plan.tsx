@@ -4,7 +4,6 @@ import { Cell } from '../native/finance/legacyCell';
 import { rpc, useViews, type BudgetCategory, type BudgetModule, type BudgetPlan, type BudgetSource, type BudgetTier, type BudgetYear, type Card, type FundProject, type Me, type Project, type TierPick, type User } from '../api';
 import { ActionDialog, Badge, Empty, END_RULE, Loading, can, cardTotal, day, money, num, pct, today, type Field } from '../ui';
 import { ObjHead, Track, type Seg } from '../tree';
-import { BudgetFlow } from './BudgetFlow';
 import type { TierToken } from '../token';
 import { t, tn, LOCALE } from '../i18n';
 import { topicHref, yearHref } from '../nav';
@@ -18,8 +17,7 @@ interface Act { title: string; hint?: string; label: string; fields: Field[]; da
 // 这一页只办方案和评定。评定只评课题；立项与延续申请在课题之下自成一页，研究单元申请在同一页下方，研究单元不参加评定，全年随时可以申请。
 // part：嵌在「财务 › 年度预算」一页里时只出其中一块——plan 是第 01 步（测算、直接确定金额、档次、批准方案），decide 是第 03 步的评定
 // （评定中是评定表；评定完成后只出只读的结果摘要和中心负责人的「撤回评定完成」，定上限和核算在第 04 步）。
-// 不传 part 是原来的整页，已不再有路由（#/plan 跳到课题页「预算」一栏或年度预算；中心助理在年度预算第 03 步录入评定结果）。
-export function PlanPage({ me, start, part }: { me: Me; start: string; part?: 'plan' | 'decide' }) {
+export function PlanPage({ me, start, part }: { me: Me; start: string; part: 'plan' | 'decide' }) {
   const { data, error, reload } = useViews<{ years: BudgetYear[]; plans: BudgetPlan[]; sources: BudgetSource[]; modules: BudgetModule[]; tiers: BudgetTier[]; picks: TierPick[];
     funds: FundProject[]; cards: Card[]; projects: Project[]; cats: BudgetCategory[]; users: User[]; ttok: TierToken[] }>({
     ttok: ['tier_token'],
@@ -33,7 +31,7 @@ export function PlanPage({ me, start, part }: { me: Me; start: string; part?: 'p
   const recorder = can(me, 'budget.evaluate');   // 看得到评定；定档只由中心负责人办
   const years = [...data.years].sort((a, b) => b.year - a.year);
   const y = years.find((x) => x.year === Number(start)) ?? years.find((x) => x.stage === 'declare') ?? years[0];
-  if (!y) return <>{!part && <div className="top"><h2>{t('总预算与档次')}</h2></div>}<Empty>{t('尚未启动任何年度的预算。')}{finance && <>{tn('请先在「{0}」中启动年度预算。', { 0: <a href={yearHref('', 'settings')}>{t('年度预算 › 设置')}</a> })}</>}</Empty></>;
+  if (!y) return <><Empty>{t('尚未启动任何年度的预算。')}{finance && <>{tn('请先在「{0}」中启动年度预算。', { 0: <a href={yearHref('', 'settings')}>{t('年度预算 › 设置')}</a> })}</>}</Empty></>;
   const year = y.year, plan = data.plans.find((p) => p.year === year);
   const published = !!plan?.published, editable = finance && y.stage === 'declare' && !published;
   const sources = data.sources.filter((s) => s.year === year), modules = data.modules.filter((m) => m.year === year).sort((a, b) => num(b.amount) - num(a.amount));
@@ -169,13 +167,13 @@ export function PlanPage({ me, start, part }: { me: Me; start: string; part?: 'p
             {undecided > 0 && <span className="sub2">{tn('尚有 {undecided} 个课题的评定结果未录入。', { undecided })}</span>}</div>}
           {director && y.stage === 'fixed' && <div className="actions" style={{ justifyContent: 'flex-start' }}>
             <button className="sm ghost" onClick={() => setAct({ title: t('撤回评定完成'), label: t('撤回'), danger: true, fields: [], hint: t('回到评定阶段，各课题的上限和核定数一并撤销。已有预算行下达到经费卡的不得撤回。'), run: () => rpc('unsettle_tiers', { year }) })}>{t('撤回评定完成')}</button>
-            {!part && <a className="btn sm" href={yearHref(year, '04')}>{t('前往核算')}</a>}</div>}
+          </div>}
         </section>
       ); }
 
   return (
     <div className="wb obj">
-      <ObjHead crumb={part ? <>{t('第 01 步 · 方案')}</> : <>{staff ? t('财务 › 年度预算 › 方案') : t('课题 › 年度档次')}{years.length > 1 && <> · {years.map((n) => <a key={n.year} href={yearHref(n.year, '01')} style={{ marginLeft: 8, fontWeight: n.year === year ? 600 : 400 }}>{n.year}</a>)}</>}</>}
+      <ObjHead crumb={t('第 01 步 · 方案')}
         eyebrow={t('年度预算 · {year} 年度 · {0}', { year, 0: published ? t('方案已批准{0}', { 0: plan?.plan_by_name ? t('（{plan_by_name}）', { plan_by_name: plan.plan_by_name }) : '' }) : t('方案编制中') })} title={t('{year} 年度预算', { year })}
         badge={y.stage === 'declare' ? <Badge tone={published ? 'pri' : 'warn'}>{published ? t('课题申请与评定中') : t('方案编制中')}</Badge> : <Badge tone="ok">{y.stage === 'closed' ? t('已决算') : y.stage === 'issued' ? t('已下达，执行中') : t('评定完成，待下达')}</Badge>}
         label={staff ? t('年度总预算') : t('档次合计')} value={staff ? total : tierSum}
@@ -186,7 +184,6 @@ export function PlanPage({ me, start, part }: { me: Me; start: string; part?: 'p
         actions={director && y.stage === 'declare' ? (published
           ? <button className="sm ghost" onClick={() => setAct({ title: t('撤回批准'), label: t('撤回'), danger: true, fields: [], hint: t('撤回后财务岗可继续修改总预算、直接确定金额的课题和档次。已有课题申请档次的不得撤回。'), run: () => rpc('publish_budget_plan', { year, on: false }) })}>{t('撤回批准')}</button>
           : inToolbar ? undefined : <button className="sm" onClick={() => setAct({ title: t('批准 {year} 年度预算方案', { year }), label: t('批准'), fields: [], hint: t('总预算 {0}，直接确定金额的课题合计 {1}，档次合计 {2}，未分配 {3}。批准后向各课题公布档次，课题即可申请。', { 0: money(total), 1: money(modSum), 2: money(tierSum), 3: money(room) }), run: () => rpc('publish_budget_plan', { year, on: true }) })}>{t('批准方案')}</button>) : undefined} />
-      {!part && <BudgetFlow y={y} staff={staff} plan={plan} sources={sources} modules={modules} tiers={tiers} picks={picks} />}
 
       {staff && (
         <section className="card">
@@ -234,8 +231,6 @@ export function PlanPage({ me, start, part }: { me: Me; start: string; part?: 'p
         {finance && y.stage === 'declare' && published && <p className="hint">{t('方案已批准。如需修改总预算、直接确定金额的课题或档次，请中心负责人先撤回批准。')}</p>}
         {published && y.stage === 'declare' && <p className="hint">{tn('立项与延续申请在「{0}」中提交。评定只评课题；研究单元不参加评定，全年随时可以在「{1}」中申请。', { 0: <a href="#/apply">{t('研究 › 立项')}</a>, 1: <a href="#/research/apply">{t('研究单元申请')}</a> })}</p>}
       </section>
-
-      {!part && decideCard()}
 
       {!published && !staff && <section className="card"><Empty>{year} {tn('年度的预算方案正在编制，批准后在此公布档次，届时可在「立项与延续申请」中为本人负责的课题申请立项或延续。今日 {0}。', { 0: today() })}</Empty></section>}
 
