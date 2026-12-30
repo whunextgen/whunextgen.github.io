@@ -183,7 +183,8 @@ FIX = BASE;
 FIX = BYSTANDER;
 for (const yy of ['2027', '2026']) {
   const h = topic(ME.成员, T1, 'budget', yy);
-  for (const s of ['>申请提高上限<', '>在预算行之间调剂<', '>申请延续<', '>改申请<', '新增预算行', '>提交<', '提交预算期预算', '>修改名称<', '兑换名义币', '<th>经费卡</th>', '到年度预算']) { assert.ok(!h.includes(s), `旁人 ${yy}：没有「${s}」`); n++; }
+  for (const s of ['>申请提高上限<', '>在预算行之间调剂<', '>改申请<', '新增预算行', '>提交<', '提交预算期预算', '>修改名称<', '兑换名义币', '<th>经费卡</th>', '到年度预算']) { assert.ok(!h.includes(s), `旁人 ${yy}：没有「${s}」`); n++; }
+  assert.ok(!/<button[^>]*>申请延续</.test(h), `旁人 ${yy}：没有申请延续的按钮`); n++;
 }
 assert.ok(topic(ME.成员, T1, 'budget', '2026').includes('虚构用途e1'), '旁人看得到预算行'); n++;
 assert.ok(!topic(ME.成员, T1, 'people').includes('>新增成员<'), '旁人不能加成员'); n++;

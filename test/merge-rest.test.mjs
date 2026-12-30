@@ -25,7 +25,7 @@ const replaced = [];
 globalThis.location = { replace: (u) => replaced.push(u), hash: '' };
 globalThis.history = { replaceState: () => {} };
 globalThis.requestAnimationFrame = () => 0;
-globalThis.document = { getElementById: () => null, readyState: 'complete', documentElement: {} };
+globalThis.document = { getElementById: () => null, readyState: 'complete', documentElement: {}, head: { appendChild: () => {} }, createElement: () => ({ appendChild: () => {} }), createTextNode: () => ({}) };
 globalThis.addEventListener = () => {}; globalThis.removeEventListener = () => {};
 globalThis.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 const React = { ...React0, useEffect: () => {} };
@@ -40,6 +40,7 @@ const apiMock = {
 const cache = new Map();
 function load(file, src) {
   if (file === path.join(SRC, 'api.ts')) return apiMock;
+  if (/hooks\/use-mobile\.ts$/.test(file)) return { useIsMobile: () => false };
   if (!src && cache.has(file)) return cache.get(file).exports;
   const js = ts.transpileModule(src ?? readFileSync(file, 'utf8'), { fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
   const module = { exports: {} };
@@ -261,7 +262,7 @@ for (const k of Object.keys(ME)) {
     for (const [to, l] of labels) { assert.ok(!OLD_NAMES.includes(l), `${k}：「${g.label}」一组还有旧名字「${l}」（${to}）`); n++; }
     // 纵览页页尾列的就是边栏上的项和只在纵览里列的页，名字一样
     const ov = html(h(GroupPages, { group: g }));
-    for (const [to, l] of labels.filter(([to]) => to !== g.home)) { assert.ok(ov.includes(`<a href="#${to}">${l}</a>`), `${k}：「${g.label}」纵览「本组的页」列出「${l}」`); n++; }
+    for (const [to, l] of labels.filter(([to]) => to !== g.home)) { assert.ok(new RegExp(`<a [^>]*href="#${to.replace(/[?]/g, '\\?')}"(?:(?!</a>).)*>${l}<`).test(ov), `${k}：「${g.label}」纵览「本组的页」列出「${l}」`); n++; }
     // 同一个地址在边栏和纵览里叫同一个名字
     const byTo = new Map(); for (const [to, l] of labels) { assert.ok(!byTo.has(to) || byTo.get(to) === l, `${k}：${to} 两个名字`); byTo.set(to, l); n++; }
   }

@@ -14,6 +14,25 @@
 /* 新页面也在用的两份旧文件：不列在这里，里面的类就不会生成 */
 @source "./unitName.tsx";
 @source "./unitFiles.tsx";
+/* fin：财务那一组已改用部件的旧文件 */
+@source "./apply.tsx";
+@source "./overview.tsx";
+@source "./pages/Apply.tsx";
+@source "./pages/Budget.tsx";
+@source "./pages/BudgetLineRow.tsx";
+@source "./pages/BudgetYear.tsx";
+@source "./pages/Caps.tsx";
+@source "./pages/Card.tsx";
+@source "./pages/EquipPlan.tsx";
+@source "./pages/Import.tsx";
+@source "./pages/Issue.tsx";
+@source "./pages/Labor.tsx";
+@source "./pages/Ledger.tsx";
+@source "./pages/LineChange.tsx";
+@source "./pages/Petty.tsx";
+@source "./pages/Plan.tsx";
+@source "./pages/Requests.tsx";
+@source "./pages/SchoolIssue.tsx";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
@@ -251,6 +270,23 @@ html[data-text="4"] { font-size: 19px; }
   .lucide:not([stroke-width="3"]) { stroke-width: 1.75; }
   :where(code, pre):where(:not([data-legacy], [data-legacy] *)) { font-family: var(--font-code); }
   button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
+  /* 部件放在旧容器里时：重置样式进不来，标题、段落、清单自带的外边距在这里去掉（旧容器都撤掉后删） */
+  [data-legacy] :is(h1, h2, h3, h4, p, ul, ol, dl, dd):where([class*="text-"], [class*="space-y-"]) { margin: 0; padding: 0; }
+}
+
+/* 自己写行的表（native/table.tsx 的 TableBox）：外框里的字号、格距、对齐。r 靠右的数，wrap 成段的字，sum 合计行 */
+@layer components {
+  [data-table-box] > table { width: 100%; border-collapse: collapse; text-align: left; font-size: var(--zz-sub); font-variant-numeric: tabular-nums; }
+  [data-table-box] > table > * > tr > :is(th, td) { width: auto; padding: 12px; border: 0; border-bottom: 1px solid var(--zz-sep); vertical-align: top; text-align: left; white-space: nowrap; font-size: inherit; font-weight: 400; color: inherit; }
+  [data-table-box="tight"] > table > * > tr > :is(th, td) { padding: 8px; }
+  [data-table-box] > table > * > tr > :first-child { padding-left: 16px; }
+  [data-table-box] > table > * > tr > :last-child { padding-right: 16px; }
+  [data-table-box] > table > thead > tr > th { padding-block: 8px; font-size: var(--zz-small); font-weight: 500; color: var(--zz-label-2); vertical-align: bottom; }
+  [data-table-box] > table > * > tr > :is(th, td).r { text-align: right; }
+  [data-table-box] > table > * > tr > td.wrap { white-space: normal; min-width: 11rem; }
+  [data-table-box] > table > tbody > tr.sum > :is(th, td), [data-table-box] > table > tfoot > tr > :is(th, td) { font-weight: 600; }
+  [data-table-box] > table > tfoot > tr:first-child > :is(th, td) { border-top: 1px solid var(--zz-sep-2); }
+  [data-table-box] > table > :last-child > tr:last-child > :is(th, td) { border-bottom: 0; }
 }
 
 /* 窄屏：反馈提交后的提示挪到浮动标签栏（62 高，离底 12 或安全区）上面；右下角的「遇到问题？」按钮已去掉 */
@@ -320,6 +356,7 @@ main .zz-stack .scroll[data-tight] td select { max-width: 11rem; }
   main .zz-stack table tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; padding: 10px 0; border-bottom: 1px solid var(--zz-sep); }
   main .zz-stack table :is(tbody, tfoot):last-child > tr:last-child { border-bottom: 0; }
   main .zz-stack table tr > :is(td, th) { display: block; width: auto !important; min-width: 0 !important; max-width: 100%; padding: 0; border: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; position: static; font-size: var(--zz-small); color: var(--zz-label-2); }
+  main .zz-stack [data-table-box] table tr { padding-inline: 16px; }
   main .zz-stack table tr > :first-child { flex: 0 0 100%; font-size: var(--zz-body); color: var(--zz-label); }
   main .zz-stack table tr > td[data-l]:not(:first-child)::before { content: attr(data-l) ' '; color: var(--zz-label-2); }
   main .zz-stack table tr > [data-none] { display: none; }

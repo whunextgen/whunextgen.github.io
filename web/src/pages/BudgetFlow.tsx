@@ -1,5 +1,5 @@
 import { type BudgetModule, type BudgetPlan, type BudgetTier, type BudgetYear, type TierPick } from '../api';
-import { num } from '../ui';
+import { num } from '../base';
 import { t } from '../i18n';
 
 // 年度预算走到哪一步：测算总预算 → 直接确定金额的课题 → 编档次 → 批准方案 → 立项与延续申请 → 评定 → 下达执行 → 年度决算

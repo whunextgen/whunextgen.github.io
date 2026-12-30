@@ -1,5 +1,6 @@
 import { rpc, useViews, personLabel, type LaborEntry, type LaborLine, type Me, type PersonPick, type Project } from '../api';
-import { Badge, money, num } from '../ui';
+import { money, num } from '../base';
+import { Button, SectionHead, Status, TableBox, toneOf } from '../native/kit';
 import { t } from '../i18n';
 import type { Act } from './Caps';
 
@@ -33,24 +34,24 @@ export function LaborPanel({ topic, year, units, persons, setAct, reload }: {
   const withdrawAct = (e: LaborEntry): Act => ({ title: t('撤回提报：{0}', { 0: e.person_name }), submitLabel: t('撤回'), danger: true, fields: [],
     run: () => rpc('withdraw_labor', { id: e.id }).then(done) });
   return (
-    <section className="card" id="sec-labor">
-      <h3>{t('劳务')} <span className="h3sub">{t('{year} 年度劳务行 · 经工资表发放', { year })}</span></h3>
-      <p className="hint">{t('劳务费不走支出申请，通过每月工资表发放：对劳务行点「提报劳务」，财务岗在工资表里确认后发放，计入这一行的已用。本栏只有课题负责人和财务岗看得到。')}</p>
+    <section id="sec-labor">
+      <SectionHead note={t('{year} 年度劳务行 · 经工资表发放', { year })}>{t('劳务')}</SectionHead>
+      <p className="mb-3 px-1 text-sub text-muted-foreground">{t('劳务费不走支出申请，通过每月工资表发放：对劳务行点「提报劳务」，财务岗在工资表里确认后发放，计入这一行的已用。本栏只有课题负责人和财务岗看得到。')}</p>
       {lines.map((l) => {
         const es = (data?.entries ?? []).filter((e) => e.line_id === l.id).sort((a, b) => b.month.localeCompare(a.month) || a.person_name.localeCompare(b.person_name, 'zh'));
         return (
-          <div key={l.id} data-labor-line={l.id} style={{ marginBottom: 12 }}>
-            <div><b>{l.purpose}</b><span className="sub2">{t('核定数')} {money(l.fixed)} · {t('已用')} {money(l.used)} · {t('剩余')} {money(l.rest)}</span>
-              {!l.live && <> <Badge tone="warn">{t('还不能发放')}</Badge></>}
-              {l.mine && l.live && num(l.rest) > 0 && <button className="sm" style={{ marginLeft: 8 }} onClick={() => setAct(proposeAct(l))}>{t('提报劳务')}</button>}</div>
-            {es.length > 0 && <div className="scroll"><table className="tight">
+          <div key={l.id} data-labor-line={l.id} className="mt-4">
+            <div className="mb-2 flex flex-wrap items-center gap-2 px-1"><b>{l.purpose}</b><span className="text-small text-muted-foreground">{t('核定数')} {money(l.fixed)} · {t('已用')} {money(l.used)} · {t('剩余')} {money(l.rest)}</span>
+              {!l.live && <Status tone="wait">{t('还不能发放')}</Status>}
+              {l.mine && l.live && num(l.rest) > 0 && <Button size="sm" onClick={() => setAct(proposeAct(l))}>{t('提报劳务')}</Button>}</div>
+            {es.length > 0 && <TableBox tight>
               <thead><tr><th>{t('月份')}</th><th>{t('人员')}</th><th className="r">{t('金额')}</th><th>{t('状态')}</th><th>{t('说明')}</th><th /></tr></thead>
               <tbody>{es.map((e) => (
                 <tr key={e.id} data-entry={e.id}><td>{ymOf(e.month)}</td><td>{e.person_name}</td><td className="r">{money(e.amount)}</td>
-                  <td><Badge tone={LABOR_STATUS[e.status][1]}>{LABOR_STATUS[e.status][0]}</Badge>{e.source === 'salary' && <span className="sub2">{t('工资条计入')}</span>}</td>
-                  <td className="wrap">{e.note ?? ''}{e.status === 'returned' && e.decide_note && <span className="sub2 neg">{t('退回原因：')}{e.decide_note}</span>}</td>
-                  <td className="r">{e.can_withdraw && e.status === 'returned' && e.source === 'topic' && <button className="sm" onClick={() => setAct(resubmitAct(e))}>{t('改后重交')}</button>}{e.can_withdraw && <button className="ghost sm" onClick={() => setAct(withdrawAct(e))}>{t('撤回')}</button>}</td></tr>))}</tbody>
-            </table></div>}
+                  <td><Status tone={toneOf(LABOR_STATUS[e.status][1])}>{LABOR_STATUS[e.status][0]}</Status>{e.source === 'salary' && <span className="ml-2 text-small text-muted-foreground">{t('工资条计入')}</span>}</td>
+                  <td className="wrap">{e.note ?? ''}{e.status === 'returned' && e.decide_note && <span className="ml-2 text-small text-bad">{t('退回原因：')}{e.decide_note}</span>}</td>
+                  <td className="r"><div className="flex flex-wrap justify-end gap-2">{e.can_withdraw && e.status === 'returned' && e.source === 'topic' && <Button size="sm" onClick={() => setAct(resubmitAct(e))}>{t('改后重交')}</Button>}{e.can_withdraw && <Button size="sm" onClick={() => setAct(withdrawAct(e))}>{t('撤回')}</Button>}</div></td></tr>))}</tbody>
+            </TableBox>}
           </div>);
       })}
     </section>

@@ -147,7 +147,7 @@ assert.ok(!/确认成立/.test(row(s)) && !/>同意</.test(row(s)), '中心助�
 s = await dir('旁人', 'apply');
 assert.ok(s.includes('id="unit-apply"') && !s.includes(`id="unit-apply-${UA}"`) && s.includes('申请成立研究单元'), '旁人看不到别人的申请，可以自己申请'); n++;
 s = await dir('课题负责人', 'apply', UA);
-assert.ok(s.includes(`id="unit-apply-${UA}" class="hl"`), '#/research/apply/<申请> 定位到那一笔'); n++;
+assert.ok(s.includes(`id="unit-apply-${UA}" class="bg-fill"`), '#/research/apply/<申请> 定位到那一笔'); n++;
 FIX = await fixFor(M);
 EFFECTS = false; s = html(h(NativeApply, { me: ME.成员 })); EFFECTS = true;
 assert.ok(!s.includes('id="unit-apply"') && s.includes('href="#/research/apply"'), '#/apply 只办立项，研究单元申请链到研究目录'); n++;

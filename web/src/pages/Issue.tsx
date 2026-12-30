@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { rpc, useViews, type BudgetAlloc, type BudgetCategory, type BudgetSource, type BudgetYear, type Card, type CategorySubject, type ApiRecharge, type FundProject, type LineAdjust, type LineExec, type LineItem, type Me, type SchoolApply, type SchoolProject, type SchoolReject, type Project, type Subject } from '../api';
-import { ActionDialog, Badge, Empty, Loading, can, day, money, num, type Field } from '../ui';
+import { can, day, money, num, type Field } from '../base';
+import { ActHost, Button, Empty, Loading, Note, SectionHead, Stats, Status, TableBox } from '../native/kit';
 import { t, tn } from '../i18n';
 import { yearHref } from '../nav';
 import { AccountTable } from './Account';
@@ -53,64 +54,64 @@ export function IssuePanel({ me, y, projects, cats, onStage, part }: { me: Me; y
 
   // 第 06 步：学校下达。财务岗按项目报学校（第 05 步）、学校下达后在这里登记，年度进入执行
   const school = (
-    <section className="card" id="school-issue">
-      <h3>{t('学校下达')} {y.stage === 'fixed' ? <Badge tone="warn">{t('未登记')}</Badge> : y.stage === 'issued' ? <Badge tone="ok">{t('已登记')}</Badge> : <Badge>{t('已决算')}</Badge>}</h3>
-      <p className="hint">{y.stage === 'fixed' ? t('学校在学校系统下达后，财务岗按项目登记：选已有的经费卡或新开一张，填各科目的学校下达数；04 放在这个项目上、还没挂卡的份和等着的支出申请随即挂上这张卡，可以照常审批。科目对不上的回 04 重放。各项目都登记后，点「登记学校已下达」，年度进入第 07 步执行：调剂、调整核定数、复盘开放；没有明细的课题不能再提交明细。')
+    <section id="school-issue">
+      <SectionHead>{t('学校下达')} {y.stage === 'fixed' ? <Status tone="wait">{t('未登记')}</Status> : y.stage === 'issued' ? <Status tone="done">{t('已登记')}</Status> : <Status tone="off">{t('已决算')}</Status>}</SectionHead>
+      <p className="mb-3 px-1 text-sub text-muted-foreground">{y.stage === 'fixed' ? t('学校在学校系统下达后，财务岗按项目登记：选已有的经费卡或新开一张，填各科目的学校下达数；04 放在这个项目上、还没挂卡的份和等着的支出申请随即挂上这张卡，可以照常审批。科目对不上的回 04 重放。各项目都登记后，点「登记学校已下达」，年度进入第 07 步执行：调剂、调整核定数、复盘开放；没有明细的课题不能再提交明细。')
         : y.stage === 'issued' ? t('{0} 登记学校已下达，年度在执行中。', { 0: day(y.issued_at) }) : t('{year} 年度已决算。', { year })}</p>
-      <p className="hint" id="school-cards-hint">{tn('这里只列 04 有放法的项目。不在本年度预算里的项目，到「{0}」在该项目上点「开经费卡」；全部经费卡在「{1}」。', { 0: <a href="#/funds">{t('项目 › 项目')}</a>, 1: <a href="#/funds/cards">{t('项目 › 经费卡')}</a> })}</p>
-      <div className="tiles">
-        <div className="tile"><div className="k">{t('核定数合计')}</div><div className="v">{money(fixedSum)}</div><div className="f">{lines.length} {t('行预算')}</div></div>
-        <div className="tile"><div className="k">{t('已放到项目·科目')}</div><div className="v">{money(allocSum)}</div><div className="f">{lines.length - open.length} {t('行放完')}</div></div>
-        <div className="tile"><div className="k">{t('尚未放到项目·科目')}</div><div className={`v ${gap > 0 ? 'bad' : ''}`}>{money(gap)}</div><div className="f">{open.length} {t('行')}</div></div>
-      </div>
+      <p className="mb-4 px-1 text-sub text-muted-foreground" id="school-cards-hint">{tn('这里只列 04 有放法的项目。不在本年度预算里的项目，到「{0}」在该项目上点「开经费卡」；全部经费卡在「{1}」。', { 0: <a href="#/funds">{t('项目 › 项目')}</a>, 1: <a href="#/funds/cards">{t('项目 › 经费卡')}</a> })}</p>
+      <Stats className="mb-6" items={[
+        { label: t('核定数合计'), value: money(fixedSum), sub: <>{lines.length} {t('行预算')}</> },
+        { label: t('已放到项目·科目'), value: money(allocSum), sub: <>{lines.length - open.length} {t('行放完')}</> },
+        { label: t('尚未放到项目·科目'), value: <span className={gap > 0 ? 'text-bad' : undefined}>{money(gap)}</span>, sub: <>{open.length} {t('行')}</> },
+      ]} />
       <SchoolIssueTable me={me} y={y} rows={schools} applies={data.sapply} rejects={data.rejects ?? []} setAct={setAct} reload={reload} />
-      {y.stage === 'fixed' && <div className="actions" style={{ justifyContent: 'flex-start' }}>
-        <button className={blocked || unregistered.length > 0 ? 'ghost' : ''} disabled={blocked || unregistered.length > 0} title={blocked ? t('尚有预算行未放到项目·科目上，先在第 04 步核算') : unregistered.length > 0 ? t('尚有项目没登记学校下达') : undefined}
+      {y.stage === 'fixed' && <div className="mt-4 flex flex-wrap items-center gap-2">
+        <Button kind={blocked || unregistered.length > 0 ? 'normal' : 'primary'} disabled={blocked || unregistered.length > 0} title={blocked ? t('尚有预算行未放到项目·科目上，先在第 04 步核算') : unregistered.length > 0 ? t('尚有项目没登记学校下达') : undefined}
           onClick={() => setAct({ title: t('登记 {year} 年度学校已下达', { year }), submitLabel: t('登记'), fields: [],
-            hint: t('{length} 行预算、合计 {0} 已全部放到项目·科目上，经费卡在学校下达后挂上。登记后年度进入执行：调剂、调整核定数、复盘开放；没有明细的课题不能再提交明细。', { length: lines.length, 0: money(fixedSum) }), run: () => go('issue') })}>{t('登记学校已下达')}</button>
-        {open.length > 0 && <span className="sub2">{tn('尚有 {length} 行未放到项目·科目上，先在「{0}」放完。', { length: open.length, 0: <a href={yearHref(year, '04')}>{t('第 04 步 · 核算')}</a> })}</span>}
-        {apiBad.length > 0 && <span className="sub2" id="school-api-bad">{apiBad.join(t('；'))}</span>}
-        {unregistered.length > 0 && <span className="sub2" id="school-missing">{t('以下项目还没有登记学校下达：{0}', { 0: unregistered.map((x) => x.fund_project_name).join(t('、')) })}</span>}
+            hint: t('{length} 行预算、合计 {0} 已全部放到项目·科目上，经费卡在学校下达后挂上。登记后年度进入执行：调剂、调整核定数、复盘开放；没有明细的课题不能再提交明细。', { length: lines.length, 0: money(fixedSum) }), run: () => go('issue') })}>{t('登记学校已下达')}</Button>
+        {open.length > 0 && <span className="text-small text-muted-foreground">{tn('尚有 {length} 行未放到项目·科目上，先在「{0}」放完。', { length: open.length, 0: <a href={yearHref(year, '04')}>{t('第 04 步 · 核算')}</a> })}</span>}
+        {apiBad.length > 0 && <span className="text-small text-muted-foreground" id="school-api-bad">{apiBad.join(t('；'))}</span>}
+        {unregistered.length > 0 && <span className="text-small text-muted-foreground" id="school-missing">{t('以下项目还没有登记学校下达：{0}', { 0: unregistered.map((x) => x.fund_project_name).join(t('、')) })}</span>}
       </div>}
     </section>
   );
-  if (part === 'school') return <>{school}{act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.submitLabel} danger={act.danger} onSubmit={act.run} onClose={() => setAct(null)} />}</>;
+  if (part === 'school') return <>{school}{act && <ActHost act={act} onClose={() => setAct(null)} onDone={() => undefined} />}</>;
 
   return (
     <>
-      <section className="card" id="issue">
-        <h3>{t('核算')} {y.stage === 'fixed' ? <Badge tone="warn">{t('核算中')}</Badge> : y.stage === 'issued' ? <Badge tone="ok">{t('学校已下达')}</Badge> : <Badge>{t('已决算')}</Badge>}</h3>
-        <p className="hint">{y.stage === 'fixed' ? t('把每一行的核定数放到项目·科目上，不用卡号；经费卡到第 06 步下达时再挂。放不下的行驳回给课题负责人。当年各课题的各行都放完后，在工具栏点「核算完成」，整年一轮定完，各课题一起即可提交支出申请。核算完成后，到第 05 步按项目汇总报学校，学校下达后在第 06 步登记。')
+      <section id="issue">
+        <SectionHead>{t('核算')} {y.stage === 'fixed' ? <Status tone="wait">{t('核算中')}</Status> : y.stage === 'issued' ? <Status tone="done">{t('学校已下达')}</Status> : <Status tone="off">{t('已决算')}</Status>}</SectionHead>
+        <p className="mb-3 px-1 text-sub text-muted-foreground">{y.stage === 'fixed' ? t('把每一行的核定数放到项目·科目上，不用卡号；经费卡到第 06 步下达时再挂。放不下的行驳回给课题负责人。当年各课题的各行都放完后，在工具栏点「核算完成」，整年一轮定完，各课题一起即可提交支出申请。核算完成后，到第 05 步按项目汇总报学校，学校下达后在第 06 步登记。')
           : y.stage === 'issued' ? t('{0} 登记学校已下达。复盘时调增核定数的行须在此补放到项目·科目上；调减部分系统已自动收回。', { 0: day(y.issued_at) }) : t('{year} 年度已决算，核算记录仅供查看。', { year })}</p>
-        {unmapped.length > 0 && <div className="msg bad">{tn('以下预算科目尚未对应学校科目，「按建议填」给不出科目：{0}。', { 0: unmapped.join(t('、')) })}<a href={yearHref('', 'settings')}>{t('前往年度预算的设置')}</a></div>}
-        <div className="tiles">
-          <div className="tile"><div className="k">{t('核定数合计')}</div><div className="v">{money(fixedSum)}</div><div className="f">{lines.length} {t('行预算')}</div></div>
-          <div className="tile"><div className="k">{t('已放')}</div><div className="v">{money(allocSum)}</div><div className="f">{lines.length - open.length} {t('行放完')}</div></div>
-          <div className="tile"><div className="k">{t('还没放')}</div><div className={`v ${gap > 0 ? 'bad' : ''}`}>{money(gap)}</div><div className="f">{open.length} {t('行')}</div></div>
-          {rejected.length > 0 && <div className="tile"><div className="k">{t('已驳回')}</div><div className="v">{money(rejected.reduce((s, l) => s + num(l.fixed), 0))}</div><div className="f">{rejected.length} {t('行')}</div></div>}
-        </div>
+        {unmapped.length > 0 && <Note tone="bad" className="my-3">{tn('以下预算科目尚未对应学校科目，「按建议填」给不出科目：{0}。', { 0: unmapped.join(t('、')) })}<a href={yearHref('', 'settings')}>{t('前往年度预算的设置')}</a></Note>}
+        <Stats className="mb-6" items={[
+          { label: t('核定数合计'), value: money(fixedSum), sub: <>{lines.length} {t('行预算')}</> },
+          { label: t('已放'), value: money(allocSum), sub: <>{lines.length - open.length} {t('行放完')}</> },
+          { label: t('还没放'), value: <span className={gap > 0 ? 'text-bad' : undefined}>{money(gap)}</span>, sub: <>{open.length} {t('行')}</> },
+          ...(rejected.length > 0 ? [{ label: t('已驳回'), value: money(rejected.reduce((s, l) => s + num(l.fixed), 0)), sub: <>{rejected.length} {t('行')}</> }] : []),
+        ]} />
         <AccountTable y={y} lines={lines} allocs={data.allocs} funds={data.funds} sources={data.sources} subjects={data.subjects} cards={data.cards} map={data.map} cats={cats} projects={projects}
           topics={data.topics} adjusts={data.adjusts} api={api} items={data.items} school={schools} changes={data.changes} changeOpen={data.copen} prev={data.prev} editable={editable} reload={reload} />
-        {editable && y.stage === 'fixed' && director && allocSum === 0 && <div className="actions" style={{ justifyContent: 'flex-start' }}>
-          <button className="ghost" onClick={() => setAct({ title: t('退回核定'), danger: true, submitLabel: t('退回'), fields: [], hint: t('退回核定阶段，可重新调整各行核定数和年度总预算。'), run: () => go('reopen') })}>{t('退回核定')}</button>
+        {editable && y.stage === 'fixed' && director && allocSum === 0 && <div className="mt-4 flex flex-wrap items-center gap-2">
+          <Button onClick={() => setAct({ title: t('退回核定'), danger: true, submitLabel: t('退回'), fields: [], hint: t('退回核定阶段，可重新调整各行核定数和年度总预算。'), run: () => go('reopen') })}>{t('退回核定')}</Button>
         </div>}
       </section>
 
-      {y.stage === 'fixed' && <section className="card">
-        <h3>{t('各课题核算')} <span className="h3sub">{t('当年各课题的预算行和四个季度的 API 充值都放好后，财务岗在工具栏点「核算完成」，各课题一起即可提交支出申请；撤回也按整年，在工具栏里')}</span></h3>
+      {y.stage === 'fixed' && <section>
+        <SectionHead note={t('当年各课题的预算行和四个季度的 API 充值都放好后，财务岗在工具栏点「核算完成」，各课题一起即可提交支出申请；撤回也按整年，在工具栏里')}>{t('各课题核算')}</SectionHead>
         {data.topics.length === 0 ? <Empty>{tn('还没有课题提交 {year} 年度预算。', { year })}</Empty> : (
-          <div className="scroll"><table className="tight">
+          <TableBox tight>
             <thead><tr><th>{t('课题')}</th><th>{t('预算')}</th><th className="r">{t('核定数')}</th><th className="r">{t('已放')}</th><th>{t('核算')}</th><th /></tr></thead>
             <tbody>{[...data.topics].sort((a, b) => a.code.localeCompare(b.code)).map((tv) => (
-              <tr key={tv.project_id}><td>{tv.name}<span className="sub2">{tv.code}</span></td><td>{BST[tv.status] ?? tv.status}</td>
-                <td className="r">{money(tv.fixed)}{num(tv.rejected) > 0 && <span className="sub2">{t('其中驳回')} {money(tv.rejected)}</span>}</td><td className="r">{money(tv.allocated)}</td>
-                <td>{tv.issued_at ? <><Badge tone="ok">{t('已核算')}</Badge><span className="sub2">{tv.issued_by_name} {day(tv.issued_at)}{tv.issue_note ? ` · ${tv.issue_note}` : ''}</span></> : tv.status === 'submitted' ? <Badge tone="warn">{t('待核算')}</Badge> : <span className="sub2">{t('待课题提交')}</span>}</td>
-                <td className="r">{!tv.issued_at && tv.status === 'submitted' && !tv.can_issue && (tv.open_n ?? 0) > 0 && <span className="sub2">{t('先在上面的核算表里放完')}</span>}
+              <tr key={tv.project_id}><td>{tv.name}<span className="ml-2 text-small text-muted-foreground">{tv.code}</span></td><td>{BST[tv.status] ?? tv.status}</td>
+                <td className="r">{money(tv.fixed)}{num(tv.rejected) > 0 && <span className="ml-2 text-small text-muted-foreground">{t('其中驳回')} {money(tv.rejected)}</span>}</td><td className="r">{money(tv.allocated)}</td>
+                <td>{tv.issued_at ? <><Status tone="done">{t('已核算')}</Status><span className="ml-2 text-small text-muted-foreground">{tv.issued_by_name} {day(tv.issued_at)}{tv.issue_note ? ` · ${tv.issue_note}` : ''}</span></> : tv.status === 'submitted' ? <Status tone="wait">{t('待核算')}</Status> : <span className="text-small text-muted-foreground">{t('待课题提交')}</span>}</td>
+                <td className="r">{!tv.issued_at && tv.status === 'submitted' && !tv.can_issue && (tv.open_n ?? 0) > 0 && <span className="ml-2 text-small text-muted-foreground">{t('先在上面的核算表里放完')}</span>}
                   {editable && tv.issued_at && <LineChange topic={{ id: tv.project_id, name: tv.name }} year={year} cats={cats} changes={data.changes} open={data.copen} sources={sourceOptions(data.cards, data.funds)} setAct={(a) => setAct({ ...a, submitLabel: a.submitLabel ?? t('提交') })} reload={reload} />}</td></tr>))}</tbody>
-          </table></div>)}
+          </TableBox>)}
       </section>}
 
-      {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.submitLabel} danger={act.danger} onSubmit={act.run} onClose={() => setAct(null)} />}
+      {act && <ActHost act={act} onClose={() => setAct(null)} onDone={() => undefined} />}
     </>
   );
 }

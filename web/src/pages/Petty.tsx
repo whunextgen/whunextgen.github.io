@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useViews, type Me, type PettyCash, type Req, type ResourceRequest, type User } from '../api';
-import { Badge, Empty, Loading, can, REQ, Tile, day, money, today } from '../ui';
+import { can, REQ, day, money, today } from '../base';
+import { Empty, Loading, PageHeader, SectionHead, Segmented, Stats, Status, TableBox, toneOf } from '../native/kit';
+import { NextIcon } from '../native/icons';
 import { KIND, RES_REQ, qty } from './Resource';
 import { t } from '../i18n';
 
@@ -44,47 +46,40 @@ export function TrackPage({ me }: { me: Me }) {
 
   return (
     <>
-      <div className="top"><h2>{t('在途事项')}</h2></div>
-      <div className="tiles">
-        <Tile k={t('在途事项')} v={items.length} f={types.map((tv) => `${t(tv)} ${items.filter((i) => i.type === tv).length}`).join(' · ')} />
-        <Tile k={t('紧急、加急')} v={items.filter((i) => i.flag).length} f={t('优先排列')} tone={items.some((i) => i.flag) ? 'bad' : ''} />
-        <Tile k={t('等待超过 7 天')} v={slow} f={t('自提交之日起计算')} tone={slow ? 'warn' : ''} />
-        <Tile k={t('学校退回')} v={data.reqs.filter((r) => r.status === 'returned').length} f={t('财务岗变更经费卡或释放')} tone={data.reqs.some((r) => r.status === 'returned') ? 'bad' : ''} />
-      </div>
-      <section className="card wide">
-        <h3>{staff ? t('全部在途事项') : resStaff ? t('在途事项（资源申请为全部，其余为本人的）') : t('我的在途事项')} <span className="h3sub">{t('各事项当前等待对象')}</span></h3>
-        <p className="hint">{t('本页仅供查看，不办理业务：支出申请（含紧急支出）、备用金、资源申请中尚未办结的事项均列于此，按紧急程度和提交先后排序。需办理的，点击右侧链接进入对应页面。')}</p>
-        <div className="tabs" style={{ marginBottom: 12 }}>
-          <button className="sm" aria-pressed={!type} onClick={() => setType('')}>{t('全部')} {items.length}</button>
-          {types.map((tv) => <button key={tv} className="sm" aria-pressed={type === tv} onClick={() => setType(tv)}>{tv} {items.filter((i) => i.type === tv).length}</button>)}
-        </div>
+      <PageHeader title={t('在途事项')} />
+      <Stats className="mb-6" items={[
+        { label: t('在途事项'), value: items.length, sub: types.map((tv) => `${t(tv)} ${items.filter((i) => i.type === tv).length}`).join(' · ') },
+        { label: t('紧急、加急'), value: <span className={items.some((i) => i.flag) ? 'text-bad' : undefined}>{items.filter((i) => i.flag).length}</span>, sub: t('优先排列') },
+        { label: t('等待超过 7 天'), value: <span className={slow ? 'text-warn' : undefined}>{slow}</span>, sub: t('自提交之日起计算') },
+        { label: t('学校退回'), value: <span className={data.reqs.some((r) => r.status === 'returned') ? 'text-bad' : undefined}>{data.reqs.filter((r) => r.status === 'returned').length}</span>, sub: t('财务岗变更经费卡或释放') }]} />
+      <section>
+        <SectionHead note={t('各事项当前等待对象')}>{staff ? t('全部在途事项') : resStaff ? t('在途事项（资源申请为全部，其余为本人的）') : t('我的在途事项')}</SectionHead>
+        <p className="mb-3 px-1 text-sub text-muted-foreground">{t('本页仅供查看，不办理业务：支出申请（含紧急支出）、备用金、资源申请中尚未办结的事项均列于此，按紧急程度和提交先后排序。需办理的，点击右侧链接进入对应页面。')}</p>
+        <Segmented className="mb-3" label={t('类型')} value={type} onChange={setType} options={[['', `${t('全部')} ${items.length}`], ...types.map((tv): [string, string] => [tv, `${tv} ${items.filter((i) => i.type === tv).length}`])]} />
         {shown.length === 0 ? <Empty>{t('暂无在途事项。')}</Empty> : (
-          <div className="scroll"><table>
+          <TableBox>
             <thead><tr><th>{t('类型')}</th><th>{t('事项')}</th><th>{t('申请人')}</th><th className="r">{t('金额 / 数量')}</th><th>{t('提交日期')}</th><th className="r">{t('已等待')}</th><th>{t('状态')}</th><th>{t('当前等待')}</th><th /></tr></thead>
             <tbody>{shown.map((i) => (
-              <tr key={i.type + i.id}><td>{i.type}{i.flag && <> <Badge tone="bad">{i.flag}</Badge></>}</td><td className="wrap">{i.title}{i.sub && <div className="sub2">{i.sub}</div>}</td><td>{i.who}</td>
-                <td className="r">{i.amount}</td><td>{day(i.at)}</td><td className={`r ${days(i.at) > 7 ? 'neg' : ''}`}>{days(i.at)} {t('天')}</td>
-                <td><Badge tone={i.badge[1]}>{i.badge[0]}</Badge></td><td>{i.wait}</td><td><a href={i.href}>{t('办理 →')}</a></td></tr>
+              <tr key={i.type + i.id}><td>{i.type}{i.flag && <> <Status tone="alert">{i.flag}</Status></>}</td><td className="wrap">{i.title}{i.sub && <div className="mt-1 text-small text-muted-foreground">{i.sub}</div>}</td><td>{i.who}</td>
+                <td className="r">{i.amount}</td><td>{day(i.at)}</td><td className={`r ${days(i.at) > 7 ? 'text-bad' : ''}`}>{days(i.at)} {t('天')}</td>
+                <td><Status tone={toneOf(i.badge[1])}>{i.badge[0]}</Status></td><td>{i.wait}</td><td><a href={i.href}><span className="inline-flex items-center gap-1">{t('办理')}<NextIcon aria-hidden className="size-4 text-label-3" /></span></a></td></tr>
             ))}</tbody>
-          </table></div>
+          </TableBox>
         )}
       </section>
-      <section className="card wide">
-        <h3>{t('其他在办的事')} <span className="h3sub">{t('预算、人事、考核、议题、任务等，各线待办里还没办完的；每件列出在等谁')}</span></h3>
-        <p className="hint">{t('中心负责人看全部；其他人看自己在等的和自己经手过的。点「去看」进入办理页。')}</p>
-        {tags.length > 1 && <div className="tabs" style={{ marginBottom: 12 }}>
-          <button className="sm" aria-pressed={!kind} onClick={() => setKind('')}>{t('全部')} {others.length}</button>
-          {tags.map((g) => <button key={g} className="sm" aria-pressed={kind === g} onClick={() => setKind(g)}>{g} {others.filter((o) => o.tag === g).length}</button>)}
-        </div>}
+      <section>
+        <SectionHead note={t('预算、人事、考核、议题、任务等，各线待办里还没办完的；每件列出在等谁')}>{t('其他在办的事')}</SectionHead>
+        <p className="mb-3 px-1 text-sub text-muted-foreground">{t('中心负责人看全部；其他人看自己在等的和自己经手过的。点「去看」进入办理页。')}</p>
+        {tags.length > 1 && <div className="mb-3 overflow-x-auto"><Segmented label={t('其他在办的事')} value={kind} onChange={setKind} options={[['', `${t('全部')} ${others.length}`], ...tags.map((g): [string, string] => [g, `${g} ${others.filter((o) => o.tag === g).length}`])]} /></div>}
         {shownOthers.length === 0 ? <Empty>{t('暂无。')}</Empty> : (
-          <div className="scroll"><table>
+          <TableBox>
             <thead><tr><th>{t('类型')}</th><th>{t('事项')}</th><th>{t('在等')}</th><th>{t('起始')}</th><th className="r">{t('已等待')}</th><th>{t('期限')}</th><th /></tr></thead>
             <tbody>{shownOthers.map((o) => (
               <tr key={o.obj_kind + o.obj_id}><td>{o.tag}</td><td className="wrap">{o.title}</td><td className="wrap">{o.mine ? t('我') + (o.waiting_n > 1 ? t('等 {0} 人', { 0: o.waiting_n }) : '') : o.waiting_on}</td>
-                <td>{day(o.since)}</td><td className={`r ${o.since && days(o.since) > 7 ? 'neg' : ''}`}>{o.since ? `${days(o.since)} ${t('天')}` : '—'}</td><td>{day(o.due)}</td>
-                <td>{o.link && <a href={o.link.startsWith('#') ? o.link : `#${o.link}`}>{t('去看 →')}</a>}</td></tr>
+                <td>{day(o.since)}</td><td className={`r ${o.since && days(o.since) > 7 ? 'text-bad' : ''}`}>{o.since ? `${days(o.since)} ${t('天')}` : '—'}</td><td>{day(o.due)}</td>
+                <td>{o.link && <a href={o.link.startsWith('#') ? o.link : `#${o.link}`}><span className="inline-flex items-center gap-1">{t('去看')}<NextIcon aria-hidden className="size-4 text-label-3" /></span></a>}</td></tr>
             ))}</tbody>
-          </table></div>
+          </TableBox>
         )}
       </section>
     </>

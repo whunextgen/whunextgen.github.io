@@ -1,6 +1,7 @@
 import { useMemo, useState, type DragEvent } from 'react';
 import { type ApiError, rpc, type Card, type Req } from '../api';
-import { Badge, money } from '../ui';
+import { money } from '../base';
+import { Button, CheckLine, Labeled, Note, SectionHead, Status, TableBox } from '../native/kit';
 import { amt, parse } from './Import';
 import { readXls } from '../xls';
 import { t, tn } from '../i18n';
@@ -87,48 +88,48 @@ export function LedgerImport({ card, reqs, onDone }: { card: Card; reqs: Req[]; 
   };
 
   return (
-    <section className="card" onDragOver={(e) => e.preventDefault()} onDrop={drop}>
-      <h3>{t('导入明细账')} <span className="h3sub">{t('学校财务系统导出的项目收支明细账')}</span></h3>
-      <p className="hint">{t('上传学校财务系统导出的该经费卡的明细账（.xls 或 CSV）。收入行逐笔保存并据此更新下达数和已到账，年初余额记为上年结转，支出行记为已入账的支出，期末余额用于更新学校余额；学校余额按这些明细核对。系统先列出与中台现有记录的差异，确认后写入；已导入过的行不会重复写入。文件仅在浏览器中读取。')}</p>
-      {msg && <div className={`msg ${msg[0]}`} role={msg[0] === 'bad' ? 'alert' : 'status'}>{msg[1]}</div>}
-      <label className="field"><span>{t('选择明细账文件，或直接拖到这里')}</span>
-        <input type="file" accept={LEDGER_TYPES} onChange={(e) => { const f = e.target.files?.[0]; if (f) void load(f); e.target.value = ''; }} /></label>
+    <section onDragOver={(e) => e.preventDefault()} onDrop={drop}>
+      <SectionHead note={t('学校财务系统导出的项目收支明细账')}>{t('导入明细账')}</SectionHead>
+      <p className="mb-3 px-1 text-sub text-muted-foreground">{t('上传学校财务系统导出的该经费卡的明细账（.xls 或 CSV）。收入行逐笔保存并据此更新下达数和已到账，年初余额记为上年结转，支出行记为已入账的支出，期末余额用于更新学校余额；学校余额按这些明细核对。系统先列出与中台现有记录的差异，确认后写入；已导入过的行不会重复写入。文件仅在浏览器中读取。')}</p>
+      {msg && <Note className="my-3" tone={msg[0] === 'bad' ? 'bad' : undefined}>{msg[1]}</Note>}
+      <Labeled id="led-1" label={t('选择明细账文件，或直接拖到这里')}>
+              <input id="led-1" type="file" className="block w-full text-sub max-md:min-h-11" accept={LEDGER_TYPES} onChange={(e) => { const f = e.target.files?.[0]; if (f) void load(f); e.target.value = ''; }} /></Labeled>
       {led && view && (
         <>
-          <h4>{t('文件内容')} <span className="sub2">{file}</span></h4>
-          <table><tbody>
-            <tr><th scope="row">{t('文件所属项目')}</th><td>{led.project || t('未注明')} {led.cardNo && led.cardNo !== (card.card_no ?? '').trim()
-              ? <Badge tone="bad">{t('文件里的卡号 {0} 和本经费卡 {1} 不一致，导入会被拒绝', { 0: led.cardNo, 1: card.card_no ?? '' })}</Badge>
-              : <Badge tone="warn">{tn('请确认与本经费卡「{name} · {year} 年」一致', { name: card.name, year: card.year })}</Badge>}</td></tr>
-            <tr><th scope="row">{t('年初余额')}</th><td>{led.hasOpening ? money(led.opening) : t('未注明')}<span className="sub2"> {t('记为上年结转')}</span></td></tr>
-            <tr><th scope="row">{t('收入')}</th><td>{view.income.length} {t('行，合计')} {money(view.incomeSum)}</td></tr>
-            <tr><th scope="row">{t('支出')}</th><td>{view.spend.length} {tn('行，合计 {0}；其中 {1} 行中台已有，{2}，合计', { 0: money(view.spendSum), 1: view.spend.length - view.fresh.length, 2: <b>{view.fresh.length} {t('行将新增')}</b> })} {money(view.freshSum)}</td></tr>
-            <tr><th scope="row">{t('期末余额')}</th><td>{led.ending != null ? money(led.ending) : t('未注明')}{led.ending != null && <span className="sub2"> {tn('按明细核对：年初余额 {0} + 收入 {1} − 支出 {2} =', { 0: money(led.opening), 1: money(view.incomeSum), 2: money(view.spendSum) })} {money(led.opening + view.incomeSum - view.spendSum)}{off === 0 ? t('，与期末余额相符') : t('，与期末余额相差 {0}', { 0: money(off) })}</span>}</td></tr>
-          </tbody></table>
-          <h4>{t('写入内容')}</h4>
-          <p className="sub2">{t('每笔支出记在学校的科目上，科目编号和名称照学校明细账；学校有而中台尚无的科目自动新增，无需逐笔指定。')}</p>
-          <label className="field check"><input type="checkbox" checked={pooled} onChange={(e) => setPooled(e.target.checked)} /><span>{tn('该经费卡只控总额，不按科目控制{0}。勾选后，支出只与整张卡的可用额核对。', { 0: led.noCtrl ? t('（明细账中「额度控制分类」为空，学校未按科目控制）') : '' })}</span></label>
-          <label className="field check"><input type="checkbox" checked={setIncome} onChange={(e) => setSetIncome(e.target.checked)} /><span>{tn('保存收入明细，并据此更新下达数和已到账（收入合计 {0}；当前下达数 {1}）；年初余额记为上年结转', { 0: money(view.incomeSum), 1: card.granted != null ? money(card.granted) : t('未填写') })}</span></label>
-          <label className="field check"><input type="checkbox" checked={setBalance} disabled={led.ending == null} onChange={(e) => setSetBalance(e.target.checked)} /><span>{tn('将学校余额更新为期末余额 {0}（当前 {1}）', { 0: led.ending != null ? money(led.ending) : '—', 1: card.school_balance != null ? money(card.school_balance) : t('未回写') })}</span></label>
+          <h4 className="mt-6 mb-2 px-1 text-body font-semibold">{t('文件内容')} <span className="ml-2 text-small text-muted-foreground">{file}</span></h4>
+          <TableBox><tbody>
+            <tr><th scope="row">{t('文件所属项目')}</th><td className="wrap">{led.project || t('未注明')} {led.cardNo && led.cardNo !== (card.card_no ?? '').trim()
+              ? <Status tone="alert">{t('文件里的卡号 {0} 和本经费卡 {1} 不一致，导入会被拒绝', { 0: led.cardNo, 1: card.card_no ?? '' })}</Status>
+              : <Status tone="wait">{tn('请确认与本经费卡「{name} · {year} 年」一致', { name: card.name, year: card.year })}</Status>}</td></tr>
+            <tr><th scope="row">{t('年初余额')}</th><td className="wrap">{led.hasOpening ? money(led.opening) : t('未注明')}<span className="ml-2 text-small text-muted-foreground"> {t('记为上年结转')}</span></td></tr>
+            <tr><th scope="row">{t('收入')}</th><td className="wrap">{view.income.length} {t('行，合计')} {money(view.incomeSum)}</td></tr>
+            <tr><th scope="row">{t('支出')}</th><td className="wrap">{view.spend.length} {tn('行，合计 {0}；其中 {1} 行中台已有，{2}，合计', { 0: money(view.spendSum), 1: view.spend.length - view.fresh.length, 2: <b>{view.fresh.length} {t('行将新增')}</b> })} {money(view.freshSum)}</td></tr>
+            <tr><th scope="row">{t('期末余额')}</th><td className="wrap">{led.ending != null ? money(led.ending) : t('未注明')}{led.ending != null && <span className="ml-2 text-small text-muted-foreground"> {tn('按明细核对：年初余额 {0} + 收入 {1} − 支出 {2} =', { 0: money(led.opening), 1: money(view.incomeSum), 2: money(view.spendSum) })} {money(led.opening + view.incomeSum - view.spendSum)}{off === 0 ? t('，与期末余额相符') : t('，与期末余额相差 {0}', { 0: money(off) })}</span>}</td></tr>
+          </tbody></TableBox>
+          <h4 className="mt-6 mb-2 px-1 text-body font-semibold">{t('写入内容')}</h4>
+          <p className="my-2 px-1 text-small text-muted-foreground">{t('每笔支出记在学校的科目上，科目编号和名称照学校明细账；学校有而中台尚无的科目自动新增，无需逐笔指定。')}</p>
+          <CheckLine checked={pooled} onChange={(c) => setPooled(c)}>{tn('该经费卡只控总额，不按科目控制{0}。勾选后，支出只与整张卡的可用额核对。', { 0: led.noCtrl ? t('（明细账中「额度控制分类」为空，学校未按科目控制）') : '' })}</CheckLine>
+          <CheckLine checked={setIncome} onChange={(c) => setSetIncome(c)}>{tn('保存收入明细，并据此更新下达数和已到账（收入合计 {0}；当前下达数 {1}）；年初余额记为上年结转', { 0: money(view.incomeSum), 1: card.granted != null ? money(card.granted) : t('未填写') })}</CheckLine>
+          <CheckLine checked={setBalance} disabled={led.ending == null} onChange={(c) => setSetBalance(c)}>{tn('将学校余额更新为期末余额 {0}（当前 {1}）', { 0: led.ending != null ? money(led.ending) : '—', 1: card.school_balance != null ? money(card.school_balance) : t('未回写') })}</CheckLine>
           {view.fresh.length > 0 && (
             <>
-              <h4>{tn('将新增的 {length} 笔已入账支出', { length: view.fresh.length })}</h4>
-              <div className="scroll"><table className="tight">
+              <h4 className="mt-6 mb-2 px-1 text-body font-semibold">{tn('将新增的 {length} 笔已入账支出', { length: view.fresh.length })}</h4>
+              <TableBox tight>
                 <thead><tr><th>{t('凭证日期')}</th><th>{t('凭证编号')}</th>{view.fresh.some((r) => r.reimb) && <th>{t('学校报销单号')}</th>}<th>{t('摘要')}</th><th>{t('学校科目')}</th><th className="r">{t('金额')}</th></tr></thead>
-                <tbody>{view.fresh.slice(0, 100).map((r) => <tr key={r.line}><td>{r.on}</td><td className="code">{r.voucher || '—'}</td>{view.fresh.some((x) => x.reimb) && <td className="code">{r.reimb || '—'}</td>}<td className="wrap">{r.title}</td><td>{r.name}<span className="sub2">{r.code}</span></td><td className="r">{money(r.expense)}</td></tr>)}</tbody>
-              </table></div>
-              {view.fresh.length > 100 && <p className="sub2">{t('仅列出前 100 笔，确认后全部写入。')}</p>}
+                <tbody>{view.fresh.slice(0, 100).map((r) => <tr key={r.line}><td>{r.on}</td><td className="text-small">{r.voucher || '—'}</td>{view.fresh.some((x) => x.reimb) && <td className="text-small">{r.reimb || '—'}</td>}<td className="wrap">{r.title}</td><td>{r.name}<span className="ml-2 text-small text-muted-foreground">{r.code}</span></td><td className="r">{money(r.expense)}</td></tr>)}</tbody>
+              </TableBox>
+              {view.fresh.length > 100 && <p className="my-2 px-1 text-small text-muted-foreground">{t('仅列出前 100 笔，确认后全部写入。')}</p>}
             </>
           )}
           {led.skipped.length > 0 && (
             <>
-              <h4>{tn('未处理的 {length} 行', { length: led.skipped.length })}</h4>
-              <div className="scroll"><table className="tight"><thead><tr><th>{t('行号')}</th><th>{t('内容')}</th><th>{t('原因')}</th></tr></thead>
-                <tbody>{led.skipped.map((s) => <tr key={s.line}><td>{s.line}</td><td className="wrap">{s.text}</td><td>{s.why}</td></tr>)}</tbody></table></div>
+              <h4 className="mt-6 mb-2 px-1 text-body font-semibold">{tn('未处理的 {length} 行', { length: led.skipped.length })}</h4>
+              <TableBox tight><thead><tr><th>{t('行号')}</th><th>{t('内容')}</th><th>{t('原因')}</th></tr></thead>
+                <tbody>{led.skipped.map((s) => <tr key={s.line}><td>{s.line}</td><td className="wrap">{s.text}</td><td>{s.why}</td></tr>)}</tbody></TableBox>
             </>
           )}
-          <div className="actions"><button className="ghost" onClick={() => { setLed(null); setFile(''); }}>{t('取消')}</button>
-            <button disabled={busy || (view.fresh.length === 0 && !setIncome && !(setBalance && led.ending != null) && pooled === card.pooled)} onClick={confirm}>{busy ? t('写入中…') : t('确认导入')}</button></div>
+          <div className="mt-4 flex flex-wrap justify-end gap-2"><Button onClick={() => { setLed(null); setFile(''); }}>{t('取消')}</Button>
+            <Button kind="primary" disabled={busy || (view.fresh.length === 0 && !setIncome && !(setBalance && led.ending != null) && pooled === card.pooled)} onClick={confirm}>{busy ? t('写入中…') : t('确认导入')}</Button></div>
         </>
       )}
     </section>

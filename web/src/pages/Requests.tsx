@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { rpc, subjectsOf, type CardPick, type Me, type Req, type Subject } from '../api';
-import { ActionDialog, Badge, Flow, can, reqBadge, day, money, num, today, type Field } from '../ui';
+import { rpc, subjectsOf, type CardPick, type Me, type Req, type ReqStatus, type Subject } from '../api';
+import { can, reqBadge, day, money, num, today, type Field } from '../base';
+import { ActHost, Bar, Button, Status, TableBox, toneOf } from '../native/kit';
 import { t } from '../i18n';
 
 export const PATHS = ['直采', '集采', '分散采购'];
@@ -59,14 +60,22 @@ export function actionsFor(me: Me, r: Req, targets: [string, string][], lines: [
   return out;
 }
 
+// 一笔申请走到哪一步：申请 → 确认 → 提交学校 → 入账。已驳回、已释放的不画
+const FLOW = [t('申请'), t('确认'), t('提交学校'), t('入账')];
+function Flow({ status }: { status: ReqStatus }) {
+  const at = ({ pending: 1, committed: 2, returned: 2, at_school: 3, posted: 4, released: -1, rejected: -1 } as Record<ReqStatus, number>)[status];
+  if (at < 0) return null;
+  const label = at >= FLOW.length ? t('四个环节均已完成') : t('已完成 {at} 个环节，当前等待{0}', { at, 0: FLOW[at] });
+  return <span title={label} className="block py-2"><Bar value={at} max={FLOW.length} label={label} className="w-20" /></span>;
+}
+
 export function RequestTable({ me, rows, subjectName, cardName, userName, cards, subjects, projectName, lines, tagged, onChange }: {
   tagged?: Set<string>;
   me: Me; rows: Req[]; projectName?: Map<string, string>; lines?: [string, string][]; cards?: CardPick[]; subjects?: Subject[]; subjectName?: Map<string, string>; cardName?: Map<string, string>; userName?: Map<string, string>; onChange: () => void;
 }) {
   const [act, setAct] = useState<Action | null>(null);
   return (
-    <div className="scroll">
-      <table>
+    <><TableBox>
         <thead><tr><th>{t('事项')}</th>{cardName && <th>{t('经费卡')}</th>}<th>{t('研究单元 · 预算行')}</th><th className="r">{t('金额')}</th><th>{t('预计入账')}</th><th>{t('状态')}</th><th /></tr></thead>
         <tbody>{rows.map((r) => {
           const targets = r.status === 'returned' && can(me, 'request.process') ? (cards ?? []).filter((c) => c.status === 'active' && c.id !== r.card_id)
@@ -76,22 +85,21 @@ export function RequestTable({ me, rows, subjectName, cardName, userName, cards,
           return (
             <tr key={r.id}>
               <td className="wrap"><a href={`#/req/${r.id}`}>{r.title}</a>
-                <div className="sub2">{[r.code, r.requester_name ?? userName?.get(r.requested_by ?? ''), r.requested_by === me.id ? t('本人提交') : '',
+                <div className="mt-1 text-small text-muted-foreground">{[r.code, r.requester_name ?? userName?.get(r.requested_by ?? ''), r.requested_by === me.id ? t('本人提交') : '',
                   r.path && `${r.path} ${r.stage}/${r.stages}`, r.split_group && t('分摊'), r.project_id && tagged?.has(r.project_id) && t('晨星'), r.emergency && t('紧急通道')].filter(Boolean).join(' · ')}</div>
-                {r.status === 'rejected' && r.return_note && <div className="sub2 neg">{t('原因：')}{r.return_note}</div>}</td>
+                {r.status === 'rejected' && r.return_note && <div className="mt-1 text-small text-bad">{t('原因：')}{r.return_note}</div>}</td>
               {cardName && <td>{cardName.get(r.card_id ?? '') ?? (!r.card_id && r.fund_project_name ? t('还没有经费卡（{0}）', { 0: r.fund_project_name }) : '—')}</td>}
-              <td className="wrap">{r.project_name ?? projectName?.get(r.project_id ?? '') ?? '—'}<div className="sub2">{r.line_purpose ?? subjectName?.get(r.subject_id) ?? ''}</div></td>
-              <td className="r">{money(r.amount)}{num(r.over_amount) > 0 && <div className="sub2 neg">{t('超预算')} {money(r.over_amount)}</div>}</td>
-              <td>{r.status === 'posted' ? <>{day(r.posted_on)}<div className="sub2">{t('已入账')}{r.voucher_no ? ` ${r.voucher_no}` : ''}</div></> : day(r.eta_date)}</td>
-              <td><Badge tone={reqBadge(r)[1]}>{reqBadge(r)[0]}</Badge><Flow status={r.status} />
-                {r.step && (r.confirmed_by_name || r.checked_by_name) && <div className="sub2">{[r.confirmed_by_name && (r.self_confirmed ? t('负责人本人提交') : t('{confirmed_by_name} 已确认', { confirmed_by_name: r.confirmed_by_name })), r.checked_by_name && t('{checked_by_name} 已核对', { checked_by_name: r.checked_by_name })].filter(Boolean).join(' · ')}</div>}</td>
-              <td><div className="acts">{acts.map((a) => <button key={a.label} className={`sm ghost ${a.danger ? 'danger' : ''}`} onClick={() => setAct(a)}>{a.label}</button>)}</div></td>
+              <td className="wrap">{r.project_name ?? projectName?.get(r.project_id ?? '') ?? '—'}<div className="mt-1 text-small text-muted-foreground">{r.line_purpose ?? subjectName?.get(r.subject_id) ?? ''}</div></td>
+              <td className="r">{money(r.amount)}{num(r.over_amount) > 0 && <div className="mt-1 text-small text-bad">{t('超预算')} {money(r.over_amount)}</div>}</td>
+              <td>{r.status === 'posted' ? <>{day(r.posted_on)}<div className="mt-1 text-small text-muted-foreground">{t('已入账')}{r.voucher_no ? ` ${r.voucher_no}` : ''}</div></> : day(r.eta_date)}</td>
+              <td><Status tone={toneOf(reqBadge(r)[1])}>{reqBadge(r)[0]}</Status><Flow status={r.status} />
+                {r.step && (r.confirmed_by_name || r.checked_by_name) && <div className="mt-1 text-small text-muted-foreground">{[r.confirmed_by_name && (r.self_confirmed ? t('负责人本人提交') : t('{confirmed_by_name} 已确认', { confirmed_by_name: r.confirmed_by_name })), r.checked_by_name && t('{checked_by_name} 已核对', { checked_by_name: r.checked_by_name })].filter(Boolean).join(' · ')}</div>}</td>
+              <td><div className="flex flex-wrap justify-end gap-2">{acts.map((a) => <Button key={a.label} size="sm" kind={a.danger ? 'danger' : 'normal'} onClick={() => setAct(a)}>{a.label}</Button>)}</div></td>
             </tr>
           );
         })}</tbody>
-      </table>
-      {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} danger={act.danger} submitLabel={act.label}
-        onSubmit={async (v) => { await act.run(v); onChange(); }} onClose={() => setAct(null)} />}
-    </div>
+    </TableBox>
+      {act && <ActHost act={act} onClose={() => setAct(null)} onDone={onChange} />}
+    </>
   );
 }

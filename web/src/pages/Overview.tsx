@@ -1,5 +1,5 @@
 import { type Card, type Node } from '../api';
-import { day, money, num, today } from '../ui';
+import { day, money, num, today } from '../base';
 import { t } from '../i18n';
 
 // 节点状态：预测 = 已入账 + 预计在节点日前入账的承诺

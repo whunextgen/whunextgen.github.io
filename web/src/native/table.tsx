@@ -1,7 +1,7 @@
 // 分列的表（12-23 第二次审）：多个属性的数据在电脑上用表，点列名排序，再点一次反过来；能进入下一级的行末尾有箭头，整行可点。
 // 行里的按钮菜单画在别处（portal），点它不算点这一行。
 // 手机上换成列表，一行一项；列宽不够时，标了 wide 的列先收起；格子默认不折行，长文字的列标 main 或 wrap。
-import { useEffect, useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo, type HTMLAttributes, type ReactNode } from 'react';
 import { Button, type ButtonProps } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { cn } from '@/lib/utils';
@@ -118,6 +118,13 @@ export function Table({ head, rows, foot, className, align, label, on }: { head:
     </div>
   );
 }
+
+// ---------- 自己写行的表 ----------
+// Table 写不下的用它：合并的格子、几行合计、行上要留 id 和 data-*、表尾直接填一条。外框、字号、格距与 Table 一样（样式在 index.css 的 [data-table-box]），
+// 里面照写 thead、tbody、tfoot：数字列 className="r"，成段的字 "wrap"，合计行 "sum"。tight 是列多的密表，格距小一档。
+export const TableBox = ({ children, tight, label, table, className, ...p }: { tight?: boolean; label?: string; table?: string } & HTMLAttributes<HTMLDivElement>) => (
+  <div {...p} data-table-box={tight ? 'tight' : ''} className={cn('scroll overflow-x-auto rounded-xl bg-card ring-1 ring-sep', className)}><table aria-label={label} className={table}>{children}</table></div>
+);
 
 // ---------- 表里能改的一格 ----------
 // 点了就地改（EditCell、InPlace、人员名单的格子都用它）；占满整格，悬停和打开时有底色

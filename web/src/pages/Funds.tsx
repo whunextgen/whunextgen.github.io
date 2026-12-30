@@ -1,6 +1,6 @@
 import { saveForm } from '../finedit';
 import { rpc, type Card, type FundProject, type Template, type User } from '../api';
-import { CLOSE_RULE, END_RULE_CHOICES, FUND_KIND, FUND_SOURCE, ROLE, day, money, num, today, type Field } from '../ui';
+import { CLOSE_RULE, END_RULE_CHOICES, FUND_KIND, FUND_SOURCE, ROLE, day, money, num, today, type Field } from '../base';
 import { t } from '../i18n';
 
 interface Act { title: string; hint?: string; label: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }

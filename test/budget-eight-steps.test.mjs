@@ -171,7 +171,7 @@ for (const who of ['财务岗', '中心负责人']) {
   const h = page(ME[who], 2027, '06');
   assert.ok(h.includes('id="school-issue"') && h.includes('学校下达'), `${who}：06 是学校下达`); n++;
   const btn = h.match(/<button[^>]*>登记学校已下达<\/button>/)?.[0];
-  assert.ok(btn && !/disabled/.test(btn), `${who}：各行都放到经费卡后可以登记学校已下达`); n++;
+  assert.ok(btn && !/ disabled=/.test(btn), `${who}：各行都放到经费卡后可以登记学校已下达`); n++;
   for (const s of ['各课题核算情况', 'id="issue-status"', 'id="issue"', '各预算行分配情况', '>核算完成<', '年度整体下达', '审核下达']) { assert.ok(!h.includes(s), `${who}：06 没有「${s}」`); n++; }
 }
 FIX = { ...BASE, line_exec: [line(1, 1, 30000, 30000), line(2, 2, 20000, 5000)] };
