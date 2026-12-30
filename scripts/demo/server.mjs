@@ -94,6 +94,18 @@ const server = http.createServer(async (req, res) => {
         const r = await asUser(uid, (tx) => tx.query(call, rpcArgs(spec, body)));
         return send(res, 200, { result: r.rows[0]?.result ?? null });
       }
+      // 宣传附件：演示环境不连飞书，只记一条，下载给一句占位文字
+      if (url.pathname === '/api/promotion-file' && req.method === 'POST') {
+        let size = 0; for await (const c of req) size += c.length;
+        const r = await asUser(uid, (tx) => tx.query('select public.promotion_file_save($1, $2, $3, $4::text::bigint) as id', [url.searchParams.get('kind'), 'demo_' + crypto.randomUUID().replace(/-/g, ''), url.searchParams.get('name'), String(size)]));
+        return send(res, 200, { result: { id: r.rows[0].id } });
+      }
+      const pf = url.pathname.match(/^\/api\/promotion-file\/([0-9a-f-]{36})$/)?.[1];
+      if (pf) {
+        const r = await asUser(uid, (tx) => tx.query('select name from public.promotion_file_get($1::uuid)', [pf]));
+        if (!r.rows[0]) return send(res, 404, { error: '没有这个附件，或你看不到它' });
+        res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(r.rows[0].name)}` }); res.end('演示附件'); return;
+      }
       if (url.pathname === '/api/meta') return send(res, 200, { tools: [], views: [...VIEWS].sort().map((v) => ({ view: v, columns: [] })), actions: Object.keys(RPC).sort().map((k) => ({ action: k, params: RPC[k].map(([n, t]) => `${n}:${t}`) })) });
       return send(res, 404, { error: 'not found' });
     }

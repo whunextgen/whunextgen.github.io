@@ -86,7 +86,7 @@ export function CenterOverview(_: { me: Me }) {
   );
 }
 
-interface Feedback { id: string; seq: number; body: string; mine: boolean; can_reply: boolean; issue_url: string | null; replies?: { status: string }[] | string | null }
+interface Feedback { id: string; seq: number; body: string; mine: boolean; can_reply: boolean; status: string; issue_url: string | null; replies?: { status: string }[] | string | null }
 const replyCount = (v: Feedback['replies']) => { const xs = Array.isArray(v) ? v : typeof v === 'string' ? (() => { try { return JSON.parse(v); } catch { return []; } })() : []; return (xs as { status: string }[]).filter((x) => x.status !== 'failed').length; };
 
 // ---------- 系统纵览：待人事确认的档案、未处理的反馈、智能体接入 ----------
@@ -99,7 +99,7 @@ export function SystemOverview({ me }: { me: Me }) {
   const all = [...data.fb].sort((a, b) => b.seq - a.seq);
   const canReply = all.some((r) => r.can_reply);
   // 未处理：分给本人处理、还没回复的；不负责反馈的，看本人提的、还没有回复的
-  const open = all.filter((r) => (canReply ? r.can_reply : r.mine) && replyCount(r.replies) === 0);
+  const open = all.filter((r) => (canReply ? r.can_reply : r.mine) && r.status !== 'closed' && replyCount(r.replies) === 0);
   const pending = seesPeople ? (data.people ?? []).filter((p) => p.status === 'pending').length : 0;
   return (
     <div className="wb">
@@ -115,7 +115,7 @@ export function SystemOverview({ me }: { me: Me }) {
         </Box>}
         <Box title={canReply ? t('未处理的反馈') : t('我的反馈')} href="#/feedback" go={t('反馈')}>
           {open.length === 0 ? <Empty>{canReply ? t('没有待回复的反馈。') : t('本人提的反馈都已有回复，或还没有提过。')}</Empty> : <ul className="ov-list">{open.slice(0, 6).map((r) => <li key={r.id}>
-            <span>{t('第 {seq} 号', { seq: r.seq })}</span><b>{r.body.slice(0, 40)}{r.body.length > 40 ? '…' : ''}</b>{r.issue_url ? <a href={r.issue_url} target="_blank" rel="noreferrer">{t('议题')}</a> : <span className="sub2">{t('待转议题')}</span>}</li>)}</ul>}
+            <span>{t('第 {seq} 号', { seq: r.seq })}</span><b>{r.body.slice(0, 40)}{r.body.length > 40 ? '…' : ''}</b>{r.issue_url ? <a href={r.issue_url} target="_blank" rel="noreferrer">{t('议题')}</a> : null}</li>)}</ul>}
           {open.length > 6 && <p className="hint">{t('另有 {n} 条，在反馈页查看。', { n: open.length - 6 })}</p>}
         </Box>
         <Box title={t('智能体接入')} href="#/agent" go={t('智能体接入')}>

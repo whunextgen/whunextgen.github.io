@@ -203,6 +203,11 @@ export const getResult = <T,>(path: string): Promise<T> => send(path, { cache: '
 export const uploadFile = (path: string, file: Blob): Promise<{ kind: string; convert_later: boolean }> =>
   send(path, { method: 'POST', headers: { 'content-type': file.type || 'application/octet-stream' }, body: file }).finally(() => invalidate(null)).then((b) => b.result);
 
+// 组内宣传的附件（0786）：先传，返回编号；申请提交后用 set_promotion_files 挂上。写作材料 draft 不对外，宣传材料 send 跟在通知后面发群
+export type PromoKind = 'draft' | 'send';
+export const uploadPromotionFile = (kind: PromoKind, file: File): Promise<string> =>
+  send(`/api/promotion-file?${new URLSearchParams({ kind, name: file.name })}`, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: file }).then((b) => (b.result as { id: string }).id);
+
 // 表单上传（文件连同几个字段，如从 Aldine 提交阶段稿）
 export const postForm = (path: string, form: FormData): Promise<unknown> => send(path, { method: 'POST', body: form }).finally(() => invalidate(null)).then((b) => b.result);
 // 阶段稿不是飞书文档的（例如 Overleaf），交阶段稿时先上传本期的 PDF（0296），拿到编号随阶段稿一起交。
@@ -492,8 +497,6 @@ export interface RuleParam { key: string; grp: string; label: string; kind: 'num
 export interface Release { id: string; version: string; codename: string | null; commit_sha: string | null; prs: number[]; summary: string | null; deployed_at: string;
   deployed_by_name: string | null; note_status: 'pending' | 'sent' | 'skipped'; note_target: 'assist' | 'group'; note_body: string | null; note_skip_reason: string | null;
   note_at: string | null; pr_list: { number: number; title: string; url: string | null }[]; can_manage: boolean }
-export interface FeedbackIssueFailed { id: string; seq: number; body: string; page: string | null; page_title: string | null; user_name: string; owner_name: string | null;
-  tries: number; last_error: string | null; gave_up_at: string; can_retry: boolean }
 export interface TaskStep { id: string; task_id: string; sort: number; text: string; done: boolean; done_by_name: string | null; done_at: string | null; note: string | null }
 export interface ProjectCap { year: number; project_id: string; amount: string; used: string }
 export interface CapRequest { id: string; year: number; project_id: string; project_name: string; amount: string; reason: string; status: 'pending' | 'approved' | 'rejected';

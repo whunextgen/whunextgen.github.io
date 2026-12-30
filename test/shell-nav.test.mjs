@@ -94,7 +94,7 @@ for (const [to, top, child] of [['/token', 'finance', null], ['/resource', 'rese
 }
 for (const to of ['/mine', '/path', '/account', '/feedback', '/guide']) { assert.deepEqual(sideOwner(to, items), { top: null, child: null }, `${to} 在头像菜单，侧栏不高亮`); n++; }
 // 头像菜单
-assert.deepEqual(menuPages({ perms: [], has_salary: true }).map(([, l]) => l), ['我的', '成长主线', '账号', '工资条', '反馈', '使用指南'], '头像菜单：本人的页（「我的」在最前）'); n++;
+assert.deepEqual(menuPages({ perms: [], has_salary: true }).map(([, l]) => l), ['我的', '成长主线', '账号', '工资条', '使用指南'], '头像菜单：本人的页（「我的」在最前）'); n++;
 assert.ok(!menuPages({ perms: ['salary.read'], has_salary: true }).some(([to]) => to === '/salary'), '有工资权限的人工资在财务「工资」一项，不在头像菜单'); n++;
 
 // 外壳：去掉面包屑、侧栏和工具栏用新组件
@@ -138,13 +138,16 @@ assert.ok(tab.includes('<FormSheet') && tab.includes('<CheckCircle'), '自选标
   assert.ok(/main\[data-shell-title\] \[data-legacy\] \.top:not\(:has\(\.crumb\)\):not\(\.crumb \+ \.top\):not\(\.card \.top\)/.test(css), '旧页面只隐藏页首的页名，不碰对象页和卡片里的标题'); n++;
 }
 
-// 反馈：去掉右下角浮动按钮「遇到问题？」，入口只在头像菜单「反馈」；仍记下所在页面（feedbackPage）和页名
+// 反馈：去掉右下角浮动按钮「遇到问题？」，入口是工具栏上的图标按钮（0786，原在头像菜单）；仍记下所在页面（feedbackPage）和页名
 {
   const fb = readFileSync('web/src/feedback.tsx', 'utf8');
   assert.ok(!fb.includes('feedback-fab') && !fb.includes("t('遇到问题？')"), '没有浮动的「遇到问题？」按钮'); n++;
   assert.ok(/export function openFeedback/.test(fb) && /export function FeedbackHost/.test(fb), '反馈表单由外壳托管，菜单打开'); n++;
   assert.ok(fb.includes("rpc('submit_feedback', { body: v.body, page, title })"), '提交时照旧带上页面和页名'); n++;
-  assert.ok(bar.includes("href === '/feedback'") && bar.includes('openFeedback()'), '头像菜单「反馈」打开反馈表单'); n++;
+  assert.ok(/<button type="button" onClick=\{\(\) => openFeedback\(\)\}[^>]*title=\{t\('反馈'\)\} aria-label=\{t\('反馈'\)\}/.test(bar), '工具栏的反馈按钮有文字提示和无障碍名称'); n++;
+  assert.ok(/openFeedback\(\)\}[^>]*mobile \? 'size-11' : 'size-8'/.test(bar), '手机上也有，够 44px'); n++;
+  assert.ok(!bar.includes("href === '/feedback'") && !menuPages({ perms: [] }).some(([to]) => to === '/feedback'), '头像菜单不再重复'); n++;
+  assert.ok(searchPages({ perms: [] }, false, {}).some((g) => g.pages.some(([to]) => to === '/feedback')), '搜索里仍找得到「反馈」页'); n++;
   assert.ok(shell.includes('<FeedbackHost me={me} title={pageTitle} />'), '外壳挂着反馈表单'); n++;
   for (const f of ['web/src/guide.tsx', 'docs/manual/member.md', 'docs/manual/index.md', 'docs/manual/director.md']) {
     assert.ok(!readFileSync(f, 'utf8').includes('右下角「遇到问题？」') || /已去掉/.test(readFileSync(f, 'utf8')), `${f} 不再让人点右下角「遇到问题？」`); n++;

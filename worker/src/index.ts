@@ -79,6 +79,8 @@ export const VIEWS = new Set(['status_change', 'person_now', 'person_span', 'peo
   'feedback_issue_failed', 'release', 'rule_param', 'task_type',
   // 反馈轮转分派（0651）：轮转池、助理岗名单、改派
   'feedback_rotation', 'assist_post', 'assist_reassign',
+  // 组内宣传的附件（0786）
+  'promotion_file',
   // 联动修补 e 线（0390–0393）：同步程序心跳、集群账号停用单、库存不足时的支出草稿、入库后待分发
   'sync_heartbeat', 'cluster_close', 'expense_draft', 'resource_waiting',
   // 联动修补 c 线（0370–0375）
@@ -128,6 +130,8 @@ export const RPC: Record<string, [string, string][]> = {
   // 0319 起可从成果发起：achievement（成果的编号）选填，省略与原来一样；关联不强制
   submit_promotion: [['content', 'text'], ['has_notice', 'boolean'], ['notice', 'text'], ['channels', 'text'], ['achievement', 'uuid']],
   resubmit_promotion: [['seq', 'int'], ['content', 'text'], ['has_notice', 'boolean'], ['notice', 'text'], ['channels', 'text'], ['achievement', 'uuid']],
+  // 附件先传（POST /api/promotion-file），再挂到申请上（0786）
+  set_promotion_files: [['seq', 'int'], ['files', 'uuid[]']],
   withdraw_promotion: [['seq', 'int']],
   save_promotion_draft: [['seq', 'int'], ['draft', 'text']],
   decide_promotion: [['seq', 'int'], ['decision', 'text'], ['channels', 'text'], ['text', 'text'], ['note', 'text'], ['title', 'text'], ['btn_text', 'text'], ['btn_url', 'text'], ['at_all', 'boolean'], ['site', 'jsonb']],
@@ -718,8 +722,7 @@ export const RPC: Record<string, [string, string][]> = {
   cancel_task: [['id', 'uuid'], ['note', 'text']],
   reopen_task: [['id', 'uuid'], ['note', 'text']],
   save_year_check: [['year', 'int'], ['resource_id', 'uuid'], ['actual', 'numeric'], ['note', 'text']],
-  // f 线（0400–0403）：反馈转议题失败重提；上线记录与更新说明；任务的类型、领取、验收；规则参数
-  retry_feedback_issue: [['id', 'uuid']],
+  // f 线（0400–0403）：上线记录与更新说明；任务的类型、领取、验收；规则参数
   release_record: [['version', 'text'], ['codename', 'text'], ['sha', 'text'], ['prs', 'int[]'], ['summary', 'text']],
   release_note_send: [['version', 'text'], ['body', 'text'], ['target', 'text']],
   release_note_skip: [['version', 'text'], ['note', 'text']],
@@ -906,7 +909,7 @@ export function assistEvent(event: string, p: any, repo?: string): Record<string
   if (event === 'issues') {
     const is = p?.issue;
     if (!is || is.pull_request || !Number.isInteger(is.number) || is.number <= 0) return null;
-    // 议题删除或转到别的仓库（0400）：正则结束计时，反馈议题记为转议题失败
+    // 议题删除或转到别的仓库（0400）：正则结束计时，反馈留在正则里接着办
     if (p.action === 'deleted' || p.action === 'transferred')
       return { kind: 'issue', action: p.action, number: is.number, new_url: gh(p.changes?.new_issue?.html_url) };
     if (!['assigned', 'unassigned', 'closed', 'reopened', 'edited', 'opened'].includes(p.action)) return null;
@@ -1665,12 +1668,15 @@ export async function shareFolderToGroup(env: Env, auth: Auth, folder: string): 
   return `没能把全员大群加为协作者（${feishuErrText(r)}）`;
 }
 export let lastRootShare = '';
-const rootFolder = (env: Env, auth: Auth) => ensureFolder(env, auth, 'drive_root', DRIVE_ROOT_NAME, async () => {
+const appRoot = async (auth: Auth) => {
   const r = await fj('/drive/explorer/v2/root_folder/meta', { headers: auth });
   if (r?.code !== 0 || !r.data?.token) throw new DriveError(`读正则云空间的根目录：${feishuErrText(r)}`);
   return String(r.data.token);
-}, async (t) => { lastRootShare = await shareFolderToGroup(env, auth, t); });
-const childFolder = (env: Env, auth: Auth, key: string, name: string) => ensureFolder(env, auth, key, name, () => rootFolder(env, auth));
+};
+export const DRIVE_PROMO_KEY = 'drive_promotion', DRIVE_PROMO_NAME = '正则宣传附件';
+const rootFolder = (env: Env, auth: Auth) => ensureFolder(env, auth, 'drive_root', DRIVE_ROOT_NAME, () => appRoot(auth), async (t) => { lastRootShare = await shareFolderToGroup(env, auth, t); });
+// 宣传附件的文件夹直接建在应用自己的根目录下，不放进全组可读的会议材料文件夹（0786）
+const childFolder = (env: Env, auth: Auth, key: string, name: string) => ensureFolder(env, auth, key, name, () => key === DRIVE_PROMO_KEY ? appRoot(auth) : rootFolder(env, auth));
 // 文件夹在飞书上被删了的：忘掉，下次重建（读不到元信息、且不是网络或限流）
 async function forgetIfGone(env: Env, auth: Auth, key: string): Promise<boolean> {
   const t = await folderGet(env, key);
@@ -2601,53 +2607,6 @@ async function extractQueries(env: Env) {
   await withUser(env, null, (sql) => sql`select public.transcript_drafts_save(${row.event_id}::uuid, ${JSON.stringify(mapped)}::text::jsonb, ${note})`);
 }
 
-// ---------- 反馈转 GitHub issue ----------
-// 议题是公开的：标题、正文和页面路径里的成员姓名换成「某成员」，提交人只写身份类别，负责只写「轮转分派」（0651，不写姓名）；
-// 轮到的人由 feedback_todo 给出他确认过、在用的 GitHub 账号，议题指派给他，coding agent 按 assignee 认领。池里没人时写「中心负责人」、不指派。
-// 姓名清单由 feedback_todo 只给实际出现在正文、页面标题和页面路径里的姓名，不再整份通讯录下发。
-export function feedbackIssue(f: {
-  seq: number; body: string; page: string | null; page_title: string | null; created_at: string | Date;
-  submitter?: string | null; owner_label?: string | null; owner_login?: string | null; names?: string[] | null;
-}, origin = SITE) {
-  const names = (f.names ?? []).map((n) => String(n ?? '').trim()).filter((n) => n.length >= 2).sort((a, b) => b.length - a.length);
-  const hide = (s: string) => names.reduce((t, n) => t.split(n).join('某成员'), s);
-  const first = hide(f.body.trim().split('\n')[0]).slice(0, 50);
-  const at = new Date(new Date(f.created_at).getTime() + 8 * 3600e3).toISOString().slice(0, 16).replace('T', ' ');
-  const pageUrl = f.page ? hide(`${origin}/${f.page.replace(/^\/+/, '')}`) : '';
-  const p = f.page ? (f.page_title ? `${hide(f.page_title)}（${pageUrl}）` : pageUrl) : '未记录';
-  const login = String(f.owner_login ?? '').trim();
-  const assignees = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/.test(login) ? [login] : [];
-  return {
-    title: `[反馈 #${f.seq}] ${first}`,
-    body: `**提交人**：${f.submitter || '成员'}\n**时间**：${at}（北京时间）\n**页面**：${p}\n**负责**：${f.owner_label || '中心负责人'}\n\n---\n\n${hide(f.body.trim())}\n\n<sub>由正则的反馈按钮提交</sub>`,
-    labels: ['反馈'],
-    ...(assignees.length ? { assignees } : {}),
-  };
-}
-
-// 建议题：POST /repos/{owner}/{repo}/issues，请求体就是 feedbackIssue 的返回值（含 assignees）。
-// GitHub 对不可指派或对仓库没有写权限的账号返回 422；这时去掉 assignees 重建一次，反馈照常转出去，
-// 不会因为指派失败让整条反馈按 tries 重试到 10 次、最后彻底转不出去。指派没成的在 err 里写明（议题照常建成），
-// feedback_issue_save 记进反馈的 last_error，协助群通报里提示手动指派，不再悄无声息。
-export async function feedbackPostIssue(env: Env, f: Parameters<typeof feedbackIssue>[0], go: typeof fetch = fetch) {
-  const repo = env.GITHUB_ISSUE_REPO ?? '';
-  const headers = { authorization: `Bearer ${env.GITHUB_ISSUE_TOKEN}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'zhengze-feedback', 'content-type': 'application/json' };
-  const post = async (body: unknown) => {
-    const r = await go(`https://api.github.com/repos/${repo}/issues`, { method: 'POST', body: JSON.stringify(body), headers })
-      .catch((e) => ({ ok: false, status: 0, json: async () => ({ message: String(e) }) }) as unknown as Response);
-    return { r, j: (await r.json().catch(() => ({}))) as any };
-  };
-  const issue = feedbackIssue(f);
-  let { r, j } = await post(issue);
-  let note: string | null = null;
-  if (!r.ok && r.status === 422 && 'assignees' in issue) {
-    note = `GitHub 拒绝指派 ${issue.assignees?.[0] ?? ''}（422：${String(j.message ?? '').slice(0, 80)}），议题已建成但没有指派`;
-    const { assignees: _drop, ...rest } = issue;
-    ({ r, j } = await post(rest));
-  }
-  if (r.ok && j.number) return { num: Number(j.number), url: String(j.html_url ?? ''), err: note };
-  return { num: null as number | null, url: null as string | null, err: `GitHub 返回 ${r.status}：${String(j.message ?? '').slice(0, 120)}` };
-}
 // 飞书头像补齐：没登录过的成员，经通讯录接口按 union_id 取头像；取不到的（无权限、不在通讯录范围）记下时间，7 天后再试
 async function avatarSync(env: Env) {
   const todo = await withUser(env, null, (sql) => sql`select user_id, union_id from public.feishu_avatar_todo(30)`).catch(() => []);
@@ -3063,22 +3022,38 @@ export async function healthCheck(env: Env, run: Run = pgRun(env)): Promise<[Rec
   return [out, out.ok ? 200 : 503];
 }
 
-async function feedbackSync(env: Env) {
-  const todo = await withUser(env, null, (sql) => sql`select id, seq, body, page, page_title, created_at, owner_label, owner_login, submitter, names from public.feedback_todo()`).catch(() => []);
-  if (!todo.length) return;
-  for (const f of todo) {
-    let num: number | null = null; let url: string | null = null; let err: string | null = null;
-    if (!env.GITHUB_ISSUE_TOKEN || !env.GITHUB_ISSUE_REPO || !/^[\w.-]+\/[\w.-]+$/.test(env.GITHUB_ISSUE_REPO)) err = '未配置反馈转议题的仓库或令牌';
-    else {
-      const r = await feedbackPostIssue(env, f as any);
-      num = r.num; url = r.url; err = r.err;
-    }
-    await withUser(env, null, (sql) => sql`select public.feedback_issue_save(${f.id}::uuid, ${num}, ${url}, ${err})`).catch((e) => console.error('存反馈结果', e));
+// 反馈与 GitHub 议题（0786）：正则不再新建议题，反馈正文不出正则；已有议题的，每小时对一次状态，议题关了的在正则里也记为已关。
+// 平时由 webhook 当场回写，这里补漏掉的；只读 GitHub，不发消息
+export async function feedbackSync(env: Env, run: Run = pgRun(env), go: typeof fetch = fetch): Promise<number> {
+  const open = new Set((await run(null, 'select issue_number from public.feedback_issue_open()', [])).map((r) => Number(r.issue_number)));
+  if (!open.size) return 0;
+  const repo = env.GITHUB_ISSUE_REPO ?? '';
+  if (!env.GITHUB_ISSUE_TOKEN || !/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error('未配置反馈议题的仓库或令牌');
+  const gh = async (path: string) => {
+    const r = await go(`https://api.github.com/repos/${repo}/issues${path}`, { headers: { authorization: `Bearer ${env.GITHUB_ISSUE_TOKEN}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'zhengze-feedback' } });
+    return { ok: r.ok, status: r.status, j: (await r.json().catch(() => null)) as any };
+  };
+  type Issue = { number: number; state: string; state_reason?: string | null; closed_at?: string | null };
+  const closed: { number: number; reason: string | null; closed_at: string }[] = [];
+  const see = (x: Issue) => {
+    if (!open.delete(Number(x?.number))) return;
+    if (x.state === 'closed' && x.closed_at) closed.push({ number: Number(x.number), reason: x.state_reason ?? null, closed_at: x.closed_at });
+  };
+  for (let page = 1; page <= 10 && open.size; page++) {
+    const r = await gh(`?state=all&labels=${encodeURIComponent('反馈')}&per_page=100&page=${page}`);
+    if (!r.ok || !Array.isArray(r.j)) throw new Error(`读反馈议题：GitHub 返回 ${r.status}`);
+    for (const x of r.j as Issue[]) see(x);
+    if (r.j.length < 100) break;
   }
+  // 标签被摘掉的，按编号单独看；一轮最多 20 条
+  for (const n of [...open].slice(0, 20)) { const r = await gh(`/${n}`); if (r.ok && Number(r.j?.number) === n) see(r.j as Issue); }
+  if (!closed.length) return 0;
+  const [x] = await run(null, 'select public.feedback_issue_sync($1::text::jsonb) as n', [JSON.stringify(closed)]);
+  return Number(x?.n ?? 0);
 }
 
 // 改派（0651）：中心负责人在轮转页把议题改派给轮转池里的人，这里在 GitHub 上把指派换成他（PATCH 的 assignees 是整体替换）。
-// webhook 推回后，原来的人结束计时、新的人起算。随反馈转议题这一步一起跑
+// webhook 推回后，原来的人结束计时、新的人起算。随反馈议题的状态核对一起跑
 export async function assistReassignSync(env: Env, run: Run = pgRun(env), go: typeof fetch = fetch) {
   const todo = await run(null, 'select id, issue, login from public.assist_reassign_todo()', []).catch((e) => { console.error('改派待办', e); return [] as any[]; });
   if (!todo.length) return;
@@ -4264,12 +4239,48 @@ export async function saveAcceptedAldineWith(run: Run, drive: DriveOps, uid: str
   await drive.later((async () => { await drive.share(token); if (row?.old) console.log('换下的录用稿 PDF', await drive.retire(String(row.old))); })());
   return { achievement: row.achievement };
 }
-export function isFileRoute(p: string) {
-  return p === '/api/snapshot-aldine' || p === '/api/accepted-aldine' || p === '/api/snapshot-upload' || p === '/api/file' || /^\/api\/(material|snapshot-pdf)\/[0-9a-f-]{36}$/.test(p);
+// 宣传附件能收什么：飞书的消息里图片最大 10 MB、文件最大 30 MB，两种材料用同一个上限
+const PROMO_IMG = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp']);
+const PROMO_EXT = new Set([...PROMO_IMG, 'mp4', 'mov', 'pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx', 'txt', 'md', 'zip']);
+const extOf = (name: string) => name.match(/\.([A-Za-z0-9]{1,5})$/)?.[1].toLowerCase() ?? '';
+export function promoFileCheck(kind: string, name: string, size: number): string | null {
+  const e = extOf(name);
+  if (kind !== 'draft' && kind !== 'send') return '附件分写作材料（draft）和宣传材料（send）';
+  if (!PROMO_EXT.has(e)) return '附件只收图片（PNG、JPG、GIF、WEBP、BMP）、视频（MP4、MOV）、PDF、Word、PPT、Excel、TXT、MD 和 ZIP';
+  if (!size) return '文件是空的';
+  if (PROMO_IMG.has(e)) return size > 10 * 1048576 ? '图片不超过 10 MB' : null;
+  return size > 30 * 1048576 ? '文件不超过 30 MB' : null;
 }
-const fileRouteAction = (method: string, p: string) => method !== 'POST' ? null : p === '/api/snapshot-aldine' ? 'snapshot_aldine' : p === '/api/accepted-aldine' ? 'accepted_aldine' : p === '/api/snapshot-upload' ? 'snapshot_upload' : p.startsWith('/api/material/') ? 'upload_material' : null;
-export type FileDeps = { run: Run; drive: DriveOps; secret: string; aldine?: AldineCheck; serve: (token: string, kind: string, range: string | null, cors: Record<string, string>) => Promise<Response> };
-export const fileDeps = (env: Env, ctx: Ctx, origin: string): FileDeps => ({ run: pgRun(env), drive: driveOps(env, ctx), secret: env.SESSION_SECRET,
+// 宣传材料发群（0786）：图片按图片消息，其余按文件消息；视频也按文件传（file_type 用 mp4 的只能发视频消息）。
+// 消息带固定的 uuid：飞书收下了、正则没记上而重试的，一小时内不会发成两条。返回 null 是发成了，否则是原因
+export type PromoSend = { run: Run; feishu: (path: string, init: RequestInit) => Promise<any>; download: (token: string) => Promise<ArrayBuffer>; bearer: string };
+export async function sendPromotionFile(d: PromoSend, msgId: string, fileId: string, chat: string): Promise<{ err: string | null; message_id: string | null }> {
+  const no = (err: string) => ({ err, message_id: null });
+  try {
+    const [f] = await d.run(null, 'select file_token, name, ext from public.promotion_file_send($1::text::bigint, $2::text::uuid)', [msgId, fileId]);
+    if (!f) return no('这份附件不是要发群的宣传材料');
+    const bytes = await d.download(String(f.file_token)), img = PROMO_IMG.has(String(f.ext)), auth = { authorization: `Bearer ${d.bearer}` };
+    const fd = new FormData();
+    if (img) { fd.append('image_type', 'message'); fd.append('image', new Blob([bytes]), String(f.name)); }
+    else {
+      const t = ({ pdf: 'pdf', doc: 'doc', docx: 'doc', xls: 'xls', xlsx: 'xls', ppt: 'ppt', pptx: 'ppt' } as Record<string, string>)[String(f.ext)] ?? 'stream';
+      fd.append('file_type', t); fd.append('file_name', String(f.name)); fd.append('file', new Blob([bytes]), String(f.name));
+    }
+    const up = await d.feishu(img ? '/im/v1/images' : '/im/v1/files', { method: 'POST', headers: auth, body: fd });
+    const key = img ? up?.data?.image_key : up?.data?.file_key;
+    if (up?.code !== 0 || !key) return no(`附件没传上去。飞书返回 ${up?.code}：${String(up?.msg ?? '').slice(0, 200)}`);
+    const r = await d.feishu('/im/v1/messages?receive_id_type=chat_id', { method: 'POST', headers: { ...auth, 'content-type': 'application/json; charset=utf-8' },
+      body: JSON.stringify({ receive_id: chat, msg_type: img ? 'image' : 'file', content: JSON.stringify(img ? { image_key: key } : { file_key: key }), uuid: `zz-promo-${msgId}` }) });
+    if (r?.code !== 0) return no(`附件没发出去。飞书返回 ${r?.code}：${String(r?.msg ?? '').slice(0, 200)}`);
+    return { err: null, message_id: r.data?.message_id ? String(r.data.message_id) : null };
+  } catch (e: any) { return no(String(e?.message ?? e).slice(0, 200)); }
+}
+export function isFileRoute(p: string) {
+  return p === '/api/snapshot-aldine' || p === '/api/accepted-aldine' || p === '/api/snapshot-upload' || p === '/api/file' || p === '/api/promotion-file' || /^\/api\/(material|snapshot-pdf|promotion-file)\/[0-9a-f-]{36}$/.test(p);
+}
+const fileRouteAction = (method: string, p: string) => method !== 'POST' ? null : p === '/api/snapshot-aldine' ? 'snapshot_aldine' : p === '/api/accepted-aldine' ? 'accepted_aldine' : p === '/api/snapshot-upload' ? 'snapshot_upload' : p === '/api/promotion-file' ? 'promotion_file' : p.startsWith('/api/material/') ? 'upload_material' : null;
+export type FileDeps = { run: Run; drive: DriveOps; secret: string; aldine?: AldineCheck; download?: (token: string) => Promise<ArrayBuffer>; serve: (token: string, kind: string, range: string | null, cors: Record<string, string>) => Promise<Response> };
+export const fileDeps = (env: Env, ctx: Ctx, origin: string): FileDeps => ({ run: pgRun(env), drive: driveOps(env, ctx), secret: env.SESSION_SECRET, download: (token) => driveDownload(env, token),
   // 交阶段稿要回 Aldine 核对版本号（#275）：没接上 Aldine 的不带，核对时按「读不到」处理，不收
   ...(env.ALDINE ? { aldine: { aldine: env.ALDINE, secret: env.SESSION_SECRET } } : {}),
   serve: (token, kind, range, cors) => serveDriveFile(env, ctx, origin, token, kind, range, cors) });
@@ -4347,6 +4358,31 @@ export async function fileRoutes(req: Request, url: URL, d: FileDeps, uid: strin
     }
     const [row] = await d.run(uid, 'select file_token, name, kind from public.material_file($1::text::uuid)', [mat]);
     return json({ result: row ? { url: await link(String(row.file_token), String(row.kind)), name: row.name, kind: row.kind } : null }, 200, { ...cors, 'cache-control': 'no-store' });
+  }
+  // 组内宣传的附件（0786）：先传，返回编号，申请提交后用 set_promotion_files 挂上；下载只给申请人和审批人，一律按附件下载
+  if (url.pathname === '/api/promotion-file' && req.method === 'POST') {
+    if (!fromPage) return json({ error: '来源不允许' }, 403, cors);
+    const kind = url.searchParams.get('kind') ?? '', name = String(url.searchParams.get('name') ?? '').slice(-200);
+    const pre = promoFileCheck(kind, name, Number(req.headers.get('content-length') ?? 1));
+    if (pre) return json({ error: pre }, 400, cors);
+    const bytes = new Uint8Array(await req.arrayBuffer());
+    const bad = promoFileCheck(kind, name, bytes.byteLength);
+    if (bad) return json({ error: bad }, 400, cors);
+    let token: string;
+    try { token = await d.drive.put(DRIVE_PROMO_KEY, DRIVE_PROMO_NAME, `${new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10)}-${kind === 'draft' ? '写作材料' : '宣传材料'}-${name}`, bytes, 'application/octet-stream'); }
+    catch (e) { return json({ error: driveSaveFail(e) }, 502, cors); }
+    await d.drive.later(d.drive.share(token));
+    const [row] = await d.run(uid, 'select public.promotion_file_save($1::text, $2::text, $3::text, $4::text::bigint) as id', [kind, token, name, String(bytes.byteLength)]);
+    return json({ result: { id: row.id } }, 200, cors);
+  }
+  const pf = url.pathname.match(/^\/api\/promotion-file\/([0-9a-f-]{36})$/)?.[1];
+  if (pf && req.method === 'GET') {
+    const [f] = await d.run(uid, 'select file_token, name from public.promotion_file_get($1::text::uuid)', [pf]);
+    if (!f || !d.download) return json({ error: '没有这个附件，或你看不到它' }, 404, cors);
+    try {
+      return new Response(await d.download(String(f.file_token)), { headers: { ...cors, 'content-type': 'application/octet-stream', 'x-content-type-options': 'nosniff', 'cache-control': 'private, no-store',
+        'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(String(f.name)).replace(/['()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase())}` } });
+    } catch (e) { return json({ error: driveReadFail(e) }, 502, cors); }
   }
   // 阶段稿上传 PDF（0296）：不是飞书文档的，交阶段稿前先传（原样传文件），返回编号，交阶段稿时带上
   if (url.pathname === '/api/snapshot-upload' && req.method === 'POST') {
@@ -5067,7 +5103,7 @@ export default {
         return aldineSync(pgRun(env), (uid) => new AldineBearer(d, uid), SITE);
       } : null,
       aldineWatch: env.ALDINE && env.SESSION_SECRET ? () => aldineWatch(pgRun(env), (uid, fn) => withAldine(env.ALDINE!, SITE, aldineCallback(), oidcMint(env.SESSION_SECRET, pgRun(env), uid), fn)) : null,
-      feedbackSync: async () => { await feedbackSync(env); await assistReassignSync(env); },
+      feedbackSync: async () => { try { await feedbackSync(env); } finally { await assistReassignSync(env); } },
       websiteSync: () => websiteSync(env),
       siteChangeSync: () => siteChangeSync(env),
       siteBranchSync: () => siteBranchSync(env),
@@ -5158,6 +5194,13 @@ export default {
         headers: { 'content-type': 'application/json; charset=utf-8', authorization: `Bearer ${tok.tenant_access_token}` },
         body: JSON.stringify({ receive_id: to, msg_type, content: JSON.stringify(content) }),
       }).catch((e) => ({ code: -1, msg: String(e?.message ?? e) }));
+      // 宣传材料（0786）：跟在宣传通知后面的图片和文件，各占一条，发不成的只重试自己这一条
+      if (typeof body.promotion_file === 'string') {
+        const x = await sendPromotionFile({ run: pgRun(env), feishu, download: (t) => driveDownload(env, t), bearer: String(tok.tenant_access_token) }, String(m.msg_id), body.promotion_file, to);
+        results.push([String(m.msg_id), !x.err, x.err]);
+        if (x.message_id) sentIds.push([String(m.msg_id), x.message_id]);
+        continue;
+      }
       // 撤回：recall_of 是正则自己发过的那一条（队列编号），按记下的消息编号撤回；撤不成记为失败
       if (body.recall_of != null && /^\d{1,18}$/.test(String(body.recall_of))) {
         const [o] = await withUser(env, null, (sql) => sql`select message_id from public.outbox_edit_target(${Number(body.recall_of)}::bigint)`).catch(() => []);
