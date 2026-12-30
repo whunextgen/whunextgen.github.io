@@ -65,6 +65,9 @@ for (const [k, { me, inTopic }] of Object.entries(who)) {
   eq(shape(back), BACK[k], `${k}：后台一边`);
   ok(!shape(nav.sideNav(me)).flat(2).some((x) => ['成果', '财务', '人员', '决定', '总览'].includes(x)), `${k}：科研一边没有总览、成果、财务、人员、决定`);
   if (back.length) eq(nav.landing(me, back), LAND[k], `${k}：进后台先到`);
+  const found = nav.searchPages(me, inTopic, {}).flatMap((g) => g.pages.map((p) => p[0]));
+  ok(['/s-center', '/s-research', '/s-people', '/s-finance'].every((h) => !found.includes(h) || !(nav.sideRoute(h, me, inTopic) ?? nav.financeRoute(h, me, inTopic))), `${k}：搜索里不列打不开的总览`);
+  if (k === '成员') ok(!found.some((x) => x.startsWith('/s-')), '成员搜索里没有总览 ' + found.filter((x) => x.startsWith('/s-')));
   for (const it of back) eq(nav.sideRoute(it.href, me, inTopic), null, `${k}：${it.label} 点开就是这一页，不再跳`);
 }
 
@@ -181,3 +184,4 @@ const w2 = (list) => as(M, async () => (await q('select arr_watched($1, $2::json
 eq([await w2([{ person_id: pid, name: 'x' }]), await w2([{ person_id: null, name: ' 虚构名额作者 ' }]), await w2([{ person_id: null, name: '虚构路人' }])], ['虚构名额作者', '虚构名额作者', null], '按编号或名字认出要盯的作者');
 const wk = readFileSync('worker/src/index.ts', 'utf8'); ok(wk.includes("'draft_period'") && /arr_watched: \[\['pool', 'text'\], \['authors', 'jsonb'\]\]/.test(wk), '接口里登记了新视图和新动作');
 console.log(`two-sides：${n} 项断言全部通过`);
+process.exit(0);   // 渲染页面时留下的定时器不等

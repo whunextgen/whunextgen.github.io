@@ -77,7 +77,7 @@ function DirList({ me, arg = '' }: { me: Me; arg?: string }) {
     <Page wide>
       {todo > 0 && <Note className="mb-4">{tn('有 {n} 份研究单元申请等你办理，在「{0}」里。', { n: todo, 0: <a className="font-medium text-brand underline underline-offset-2" href={path(researchHref('apply'))}>{t('立项')}</a> })}</Note>}
       <div className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <div className="max-w-full overflow-x-auto"><Segmented label={t('筛选')} value={f} onChange={pick} options={DIR_FILTERS.filter(([k], i) => i < 4 || k === f).map(([k, label]): [DirFilter, string] => [k, `${label} ${dirCount(k, data.units, stage, year)}`])} /></div>
+        <div className="max-w-full max-md:w-full"><Segmented label={t('筛选')} value={f} onChange={pick} options={DIR_FILTERS.filter(([k], i) => i < 4 || k === f).map(([k, label]): [DirFilter, string] => [k, `${label} ${dirCount(k, data.units, stage, year)}`])} /></div>
         {ended > 0 && f === 'active' && <CheckLine checked={showEnded} onChange={setShowEnded}><span className="text-sub text-muted-foreground">{t('显示已结束（{n} 个）', { n: ended })}</span></CheckLine>}
       </div>
       {shown.length === 0 && <Empty>{f === 'missing' ? t('进行中的研究单元本期都交了阶段稿。') : t('没有符合的研究单元。')}</Empty>}

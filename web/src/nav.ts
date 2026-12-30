@@ -328,7 +328,8 @@ export function searchPages(me: NavMe, inTopic: boolean, hrNav: HrNav): { sectio
   items.forEach((it, i) => { add(out[i], [it.href, it.label]); it.children.forEach((c) => add(out[i], [c.href, c.label])); });
   for (const p of [...menuPages(me), ['/feedback', t('反馈')] as Page]) add(mine, p);
   const groups = navGroups(me, inTopic, hrNav);
-  const all: Page[] = [...groups.flatMap((g): Page[] => [[g.home, g.title], ...g.pages, ...g.more]), ...navSide(me, inTopic)];
+  // 总览只在后台：本人的后台里没有的不列进搜索
+  const all: Page[] = [...groups.flatMap((g): Page[] => [...(g.home.startsWith('/s-') && !sideOwner(g.home, items).top ? [] : [[g.home, g.title] as Page]), ...g.pages, ...g.more]), ...navSide(me, inTopic)];
   for (const p of all) {
     if (seen.has(p[0])) continue;
     const i = items.findIndex((it) => sideOwner(p[0], [it]).top);

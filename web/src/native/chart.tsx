@@ -21,7 +21,7 @@ export function Columns({ label, items, empty }: { label: string; items: Mark[];
     <One key={x.key} x={x} said={`${x.label}${x.now ? t('（当期）') : ''}：${x.text ?? x.value}`} className="min-w-0 flex-1">
       <span className="flex h-32 flex-col justify-end"><span className={cn('mb-1 text-center text-small tabular-nums', x.now ? 'font-semibold' : 'text-muted-foreground')}>{x.text ?? x.value}</span>
         <span className={cn('mx-auto block w-full max-w-8 rounded-t', x.now ? 'bg-brand' : 'bg-label-3')} style={{ height: x.value > 0 ? `max(2px, ${(x.value / max) * 80}%)` : 0 }} /></span>
-      <span className="block border-t border-sep pt-2 text-center text-small break-words text-muted-foreground">{x.label}</span></One>))}</ul></Card>;
+      <span className="block border-t border-sep pt-2 text-center text-small text-muted-foreground"><span className="-mx-2 block">{x.label}</span></span></One>))}</ul></Card>;
 }
 
 /** 横条：几项各走到哪，value 占 max */

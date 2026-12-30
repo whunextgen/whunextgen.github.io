@@ -54,7 +54,8 @@ for (const [k, me, inTopic, hr] of WHO) {
     assert.equal(new Set(hrefs).size, hrefs.length, `${k}：「${it.label}」下没有重复的项`); n++;
   }
   // 三、没有页丢入口
-  const allowed = [...navGroups(me, inTopic, hr).flatMap((g) => [[g.home, g.title], ...g.pages, ...g.more]), ...navSide(me, inTopic)].map(([to]) => to);
+  const allowed = [...navGroups(me, inTopic, hr).flatMap((g) => [[g.home, g.title], ...g.pages, ...g.more]), ...navSide(me, inTopic)].map(([to]) => to)
+    .filter((to) => !to.startsWith('/s-') || backNav(me, inTopic).some((i) => i.href === to || i.own.includes(to)));   // 总览只在后台，本人后台里没有的不列
   const reach = new Set([...items.flatMap((i) => [i.href, ...i.children.map((c) => c.href)]), ...menuPages(me).map(([to]) => to), ...searchPages(me, inTopic, hr).flatMap((g) => g.pages.map(([to]) => to))]);
   for (const to of allowed) { assert.ok(reach.has(to), `${k}：${to} 在侧栏、头像菜单或搜索里`); n++; }
   // 侧栏、搜索里的页都是许可的地址（不多出看不到的页）

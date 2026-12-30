@@ -38,7 +38,7 @@ export function PeopleHome({ me }: { me: Me }) {
       <Half><SectionHead note={t('近 6 个月')}>{t('每月加入')}</SectionHead>
         <Columns label={t('每月加入')} items={lastMonths(now).map((m) => ({ key: m, label: t('{0} 月', { 0: Number(m.slice(5)) }), value: rows.filter((x) => joinedIn(x, m)).length, now: m === month, href: `#/people?joined=${m}` }))} /></Half>
       <Half><SectionHead note={t('在岗')}>{t('各级别人数')}</SectionHead>
-        <Columns label={t('各级别人数')} items={[...ranks.map(({ k, xs }) => ({ key: k, label: xs[0].rank_label ?? k, value: xs.length, href: `#/people?rank=${k}` })), ...(blank ? [{ key: 'none', label: t('没填'), value: blank, href: '#/people?rank=none' }] : [])]} /></Half>
+        <Columns label={t('各级别人数')} items={[...ranks.map(({ k, xs }) => ({ key: k, label: short(xs[0].rank_label ?? k), value: xs.length, href: `#/people?rank=${k}` })), ...(blank ? [{ key: 'none', label: t('没填'), value: blank, href: '#/people?rank=none' }] : [])]} /></Half>
       <Half><SectionHead>{t('最近的变动')}</SectionHead>
         {moves.length ? <Group>{moves.map((x) => <ListRow key={x.id} title={x.p.name} sub={[x.what, x.p.rank_label, x.p.units[0]?.name].filter(Boolean).join(' · ')} value={md(x.on)} href={personHref(x.p.id)} />)}</Group> : <Empty>{t('没有。')}</Empty>}</Half>
       <Half><SectionHead>{t('要看一下的')}</SectionHead>
@@ -46,4 +46,6 @@ export function PeopleHome({ me }: { me: Me }) {
     </Two>
   </Page>;
 }
+// 图上每根条只有几十像素宽：有英文简称的写简称（PI、RA、RI），名单上照写全称
+const short = (l: string) => /[（(]([A-Z]+)[）)]/.exec(l)?.[1] ?? l;
 const RANKS = ['pi', 'rising_star', 'researcher', 'assistant', 'intern', 'director', 'admin_6', 'admin_7', 'admin_8', 'admin_9', 'admin_10'];

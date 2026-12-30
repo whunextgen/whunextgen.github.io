@@ -77,7 +77,7 @@ export function FinOverview({ me }: { me: Me }) {
     <div className="pt-4 pb-8">
       <Stats items={[
         { label: t('有效期内可用'), value: money(avail), href: '#/funds/cards?f=valid', sub: t('{0} 张经费卡 · 已承诺 {1}', { 0: live.length, 1: money(commit) }) },
-        { label: t('{0} 年度预算已用', { 0: fy }), value: fixed > 0 ? pct(used, fixed) : '—', bar: fixed > 0 ? [used, fixed] : undefined,
+        { label: t('年度预算已用'), value: fixed > 0 ? pct(used, fixed) : '—', bar: fixed > 0 ? [used, fixed] : undefined,
           sub: fixed > 0 ? t('已用 {0}，核定 {1}', { 0: money(used), 1: money(fixed) }) : y ? STAGE_TEXT[y.stage] : t('尚未启动'), href: `#${yearHref(fy, '07').replace(/^#/, '')}` },
         { label: t('单据等财务办'), value: waits.length, sub: waits[0] ? t('最早 {0}', { 0: day(waits[0].created_at).slice(5) }) : undefined, href: '#/requests?f=finance' },
         { label: t('60 天内到期的卡'), value: soon.length, sub: soon.length ? t('余额 {0}', { 0: money(soonAvail) }) : undefined, href: '#/funds/cards?f=soon' },

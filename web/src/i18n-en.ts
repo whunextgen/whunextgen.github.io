@@ -11806,7 +11806,6 @@ export const EN: Record<string, string> = {
   "有效期内 {0}": "Valid {0}",
   "60 天内到期 {0}": "Expiring within 60 days {0}",
   "没有等你办的事。": "Nothing waiting for you.",
-  "{0} 年度预算已用": "{0} budget used",
   "已用 {0}，核定 {1}": "{0} used of {1} approved",
   "单据等财务办": "Requests waiting for Finance",
   "最早 {0}": "Earliest {0}",

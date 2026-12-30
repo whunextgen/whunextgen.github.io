@@ -58,7 +58,7 @@ export function prefill(x: { unit: { id: string; name: string; owner_id: string 
   const own = newest(x.regs.filter((r) => r.project_id === x.unit.id));
   const sub = [...x.subs].filter((s) => s.project_id === x.unit.id && s.relation === 'self' && s.title.trim()).sort((a, b) => b.cycle.localeCompare(a.cycle) || (b.submitted_on ?? '').localeCompare(a.submitted_on ?? ''))[0];
   const track = own.find((r) => r.venue === x.pool.venue && r.track && (!x.pool.rules.tracks.length || x.pool.rules.tracks.includes(r.track)))?.track ?? '';
-  const who = (person: string | null | undefined, name: string | null | undefined): Author | null => { const p = person ? x.people.find((y) => y.id === person) : undefined; return person && p ? { person_id: p.id, name: p.name, joint: false } : name ? { person_id: null, name, joint: false } : null; };
+  const who = (person: string | null | undefined, name: string | null | undefined): Author | null => { const same = person ? [] : x.people.filter((y) => !!name && norm(y.name) === norm(name)), p = person ? x.people.find((y) => y.id === person) : same.length === 1 ? same[0] : undefined; return p ? { person_id: p.id, name: p.name, joint: false } : name ? { person_id: null, name, joint: false } : null; };
   let list: Author[] = (own.find((r) => r.authors?.length)?.authors ?? []).map((a) => ({ person_id: a.person_id, name: a.name, joint: x.pool.rules.first_cap != null && a.joint }));
   if (!list.length) {
     const lead = x.people.find((p) => p.user_id && p.user_id === x.unit.owner_id);
