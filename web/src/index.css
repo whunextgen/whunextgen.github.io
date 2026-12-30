@@ -266,7 +266,7 @@ html[data-text="4"] { font-size: 19px; }
    不放进层里：要盖过格子上的工具类 */
 @media (min-width: 768px) {
   [data-fit=tight] > table > * > tr > :is(th, td) { padding-inline: 5px; }
-  [data-fit=tight] > table > * > tr > :is(th, td:not(.r, .text-right)) { white-space: normal; min-width: 4em; }
+  [data-fit=tight] > table > * > tr > :is(th, td:not(.r, .text-right)) { white-space: normal; min-width: 3.8em; }
   [data-fit=tight] > table > * > tr > td[data-w] { min-width: 7em; }
   [data-fit=tight] > table > * > tr > :first-child { min-width: 6em; }
   [data-fit=tight] > table > * > tr > :first-child { padding-left: 12px; }
