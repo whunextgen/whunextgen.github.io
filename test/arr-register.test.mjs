@@ -104,7 +104,11 @@ await no('不能填超过 2 篇', /0 到 2 之间/, D, 'select save_arr_sponsor(
 for (const u of [M, O, HR, SEC, PROF]) await no('只有中心负责人能分配', /由中心负责人分配/, u, 'select assign_arr($1,$2)', [r1, S1]);
 await as(D, "select save_arr_sponsor($1,true,2,null,0,'Multimodality')", [S1]);
 eq((await as(D, 'select tracks, remaining from api.arr_sponsor'))[0], { tracks: 'Multimodality', remaining: 2 }, '限定方向，中心负责人看得到');
-await no('研究单元的投稿不能写系统外的人', /从登记过资格的人里选/, D, "select assign_arr($1,null,'外校乙')", [r1]);
+// 担保人不必是中心的人（0798）：只写名字也行；写的是登记过资格的人，就算选了这个人
+const cn = (await as(D, "select assign_arr($1,null,'外校乙') id", [r1]))[0].id; eq([(await row(r1)).sponsor_name, (await row(r1)).sponsor_id], ['外校乙', null], '研究单元的投稿可以只写名字');
+await as(D, 'select withdraw_arr($1)', [cn]); eq((await row(r1)).sponsor_name, null, '只写名字的也能撤回');
+const cs = (await as(D, "select assign_arr($1,null,'虚构担保人') id", [r1]))[0].id; eq((await row(r1)).sponsor_id, S1, '写的是登记过资格的人，认到本人');
+await as(D, 'select withdraw_arr($1)', [cs]);
 const c1 = (await as(D, 'select assign_arr($1,$2) id', [r1, S1]))[0].id;
 eq([(await row(r1)).claim_id, (await one('select status from arr_claim where id=$1', [c1])).status, (await as(D, 'select remaining from api.arr_sponsor'))[0].remaining], [c1, 'agreed', 1], '分配即生效，占一个名额');
 eq((await as(S1, 'select kind from api.my_todo')).filter((x) => /arr/.test(x.kind)), [], '不产生待办');
@@ -182,7 +186,9 @@ await no('没通过不能定担保人', /通过以后/, D, "select assign_arr($1
 const c0 = (await cap()).approved;
 await decide(x1, 'approve');
 eq((await cap()).approved, c0 + 1, '计入同一个 20 篇');
-await no('系统里的人要从担保人里选', /在系统里/, D, "select assign_arr($1,null,'虚构担保人')", [x1]);
+// 在系统里但没有登记过资格的人，也只记名字
+const cq = (await as(D, "select assign_arr($1,null,'虚构无关人') id", [x1]))[0].id; eq([(await row(x1)).sponsor_name, (await row(x1)).sponsor_id], ['虚构无关人', null], '没登记资格的只记名字');
+await as(D, 'select withdraw_arr($1)', [cq]);
 const cx = (await as(D, "select assign_arr($1,null,'外校担保人') id", [x1]))[0].id;
 eq([(await row(x1)).sponsor_name, (await row(x1, SEC)).sponsor_name], ['外校担保人', '外校担保人'], '可以写系统外的担保人');
 await no('外校担保不能挂投稿', /没有投稿记录/, D, 'select link_arr_submission($1,null)', [cx]);

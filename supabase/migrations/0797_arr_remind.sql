@@ -33,13 +33,15 @@ select pg_temp.fn_sub('save_arr_pool(text,jsonb,text)', $x$none_cap = c.none_cap
 
 select pg_temp.fn_sub('arr_reg_issues(uuid)', $x$jsonb_build_object('code', 'none_elig', 'block', false, 'cap', cy.none_cap); end if;$x$,
   $x$jsonb_build_object('code', 'none_elig', 'block', cy.need_eligible and r.status <> 'approved', 'cap', cy.none_cap, 'venue', cy.venue); none := not cy.need_eligible; end if;$x$);
+-- 没填完的带上会议：ICML 的那一项叫「投稿类型」，和申请表一致
+select pg_temp.fn_sub('arr_reg_issues(uuid)', $x$jsonb_build_object('code', 'missing', 'block', true, 'what', miss)$x$, $x$jsonb_build_object('code', 'missing', 'block', true, 'what', miss, 'venue', cy.venue)$x$);
 -- 还没通过的，第 2 步照样是「填互审人」；以前没有合格作者就通过了的，照旧跳过
 select pg_temp.fn_sub('arr_needs_reviewer(arr_registration)', $x$not arr_none_eligible(r.id)$x$, $x$(not arr_none_eligible(r.id) or (c.need_eligible and r.status <> 'approved'))$x$);
 
 -- 页面、报错、私信用同一套话。没带篇数的（写给申请人的）只说到了上限
 create or replace function arr_issue_text(p jsonb) returns text language sql immutable as $$
   select case p->>'code'
-    when 'missing' then '还没填完：' || (select string_agg(case x when 'track' then '方向' when 'resub' then '是不是重投' else '作者有没有审稿资格' end, '、') from jsonb_array_elements_text(p->'what') x)
+    when 'missing' then '还没填完：' || (select string_agg(case x when 'track' then case when btrim(p->>'venue') ~* '^ICML' then '投稿类型' else '方向' end when 'resub' then '是不是重投' else '作者有没有审稿资格' end, '、') from jsonb_array_elements_text(p->'what') x)
     when 'score1' then '以前的版本主审分是 1 分，按 ARR 规定不能再投'
     when 'score15' then format('上一版（%s）主审分是 1.5 分，按 ARR 规定下一轮不能重投，要再隔一轮', p->>'prev')
     when 'none_elig' then format('%s 的投稿要有至少一位合格作者，由这位作者担任互审人', p->>'venue')

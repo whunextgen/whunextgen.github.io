@@ -60,7 +60,7 @@ export const issueText = (x: Issue): string => {
     case 'cap_tight': return t('{0}这一轮已通过和待决定的共 {1} 篇，超过上限 {2} 篇，要排先后', { 0: x.who ?? '', 1: x.n ?? 0, 2: x.cap ?? 0 });
     case 'first': return x.n == null ? t('{0}这一轮作为第一作者或共同一作的篇数已到上限', { 0: x.who ?? '' }) : t('{0}这一轮作为第一作者或共同一作已通过 {1} 篇，达到上限 {2} 篇', { 0: x.who ?? '', 1: x.n ?? 0, 2: x.cap ?? 0 });
     case 'first_tight': return t('{0}这一轮作为第一作者或共同一作的已通过和待决定共 {1} 篇，超过上限 {2} 篇', { 0: x.who ?? '', 1: x.n ?? 0, 2: x.cap ?? 0 });
-    case 'missing': return t('还没填完：{0}', { 0: (x.what ?? []).map((k) => MISS[k] ?? k).join(t('、')) });
+    case 'missing': return t('还没填完：{0}', { 0: (x.what ?? []).map((k) => (k === 'track' && x.venue ? trackName(x.venue) : MISS[k] ?? k)).join(t('、')) });
     case 'clash': return t('{0}的审稿资格，和已通过的另一份申请里填的相反，请向本人核对', { 0: x.who ?? '' });
     case 'inelig': return x.n == null ? t('{0}没有审稿资格，这一轮的篇数已到上限', { 0: x.who ?? '' }) : t('{0}没有审稿资格，已通过 {1} 篇，达到上限 {2} 篇', { 0: x.who ?? '', 1: x.n ?? 0, 2: x.cap ?? 0 });
     case 'inelig_tight': return t('{0}没有审稿资格，已通过和待决定的共 {1} 篇，超过上限 {2} 篇', { 0: x.who ?? '', 1: x.n ?? 0, 2: x.cap ?? 0 });

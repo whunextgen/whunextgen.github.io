@@ -56,15 +56,15 @@ const passAct = (r: ArrReg): Act => ({ title: t('通过：{0}', { 0: r.title }),
 const backAct = (r: ArrReg): Act => ({ title: t('退回：{0}', { 0: r.title }), submitLabel: t('退回'), hint: t('退回补信息，申请人改好后再送来。'), fields: [{ name: 'note', label: t('要补什么（申请人看得到）'), type: 'area' }], run: (v) => rpc('decide_arr', { id: r.id, verdict: 'return', venue: null, note: v.note }) });
 
 const dropAct = (r: ArrReg): Act => ({ title: t('撤回分配：{0}', { 0: r.sponsor_name ?? '' }), submitLabel: t('撤回分配'), hint: t('撤回后 {0} 的名额退回，这篇要另派担保人。稿子已经投出的，担保在 ARR 那边已经用掉，不要撤回。', { 0: r.sponsor_name ?? '' }), fields: [], run: () => rpc('withdraw_arr', { id: r.claim_id }) });
-// 分配担保人：分配即生效。选有余量的人；中心以外的投稿可以写系统外的人
+// 分配担保人：分配即生效。选有余量的人；不在里面的写名字就行，不必是中心的人
 function assignAct(r: ArrReg, sponsors: ArrSponsor[], cur: ArrCycle): Act {
   const open = sponsors.filter((s) => s.qualified && s.user_active && ((s.remaining ?? 0) > 0 || s.user_id === r.earlier?.user_id));
   const opts = open.map((s): [string, string] => [s.user_id, [t('{user_name} · 余 {remaining} 个', { user_name: s.user_name, remaining: s.remaining ?? 0 }), s.tracks && t('限 {0}', { 0: s.tracks })].filter(Boolean).join(' · ')]);
   return { title: t('分配担保人：{0}', { 0: r.title }), submitLabel: t('分配'),
     hint: <>{t('分配即生效。方向是 {0}。一个人一轮最多担保 2 篇；有限定方向的，只能担保对应方向的投稿。', { 0: r.track ?? '' })}{cur.form_due && <span className="block">{t('担保人要在北京时间 {0} 前到 OpenReview 填好担保表。', { 0: bjAt(cur.form_due) })}</span>}
       {r.earlier && <span className="block">{t('研究单元以前自己请过 {0}，选同一人不另占名额，换人则原来的退掉。', { 0: r.earlier.name })}</span>}{!opts.length && <span className="block">{t('现在没有还有余量的担保人。')}</span>}</>,
-    fields: [{ name: 'sponsor', label: r.project_id ? t('担保人') : t('担保人（系统里的）'), options: opts, required: !!r.project_id, value: open.some((s) => s.user_id === r.earlier?.user_id) ? r.earlier!.user_id : '' }, ...(r.project_id ? [] : [{ name: 'name', label: t('或者写系统外的担保人'), required: false } as Field])],
-    run: (v) => { if (!v.sponsor && !v.name) return Promise.reject(new Error(t('请选择担保人'))); if (v.sponsor && v.name) return Promise.reject(new Error(t('系统里的和系统外的只填一个'))); return rpc('assign_arr', { registration: r.id, sponsor: v.sponsor || null, sponsor_name: v.sponsor ? null : v.name }); } };
+    fields: [{ name: 'sponsor', label: t('从登记过的人里选'), options: opts, required: false, value: open.some((s) => s.user_id === r.earlier?.user_id) ? r.earlier!.user_id : '' }, { name: 'name', label: t('或者写名字，不必是中心的人'), required: false }],
+    run: (v) => { if (!v.sponsor && !v.name) return Promise.reject(new Error(t('请选一位担保人，或者写名字'))); if (v.sponsor && v.name) return Promise.reject(new Error(t('选人和写名字只用一种'))); return rpc('assign_arr', { registration: r.id, sponsor: v.sponsor || null, sponsor_name: v.sponsor ? null : v.name }); } };
 }
 // 担保人本人：做不了的写明原因，名额退回
 const declineAct = (c: ArrClaim): Act => ({ title: isAuthor(c.reviewer_mode) ? t('不能互审：{0}', { 0: c.title ?? c.unit_name }) : t('不能担保：{0}', { 0: c.title ?? c.unit_name }), submitLabel: t('提交'), hint: isAuthor(c.reviewer_mode) ? t('写明原因，由申请人另填一位。') : t('写明原因，名额退回，由中心负责人另派。稿子已经投出的，担保在 ARR 那边已经用掉，不要退。'),

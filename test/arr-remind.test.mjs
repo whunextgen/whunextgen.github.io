@@ -97,6 +97,7 @@ const g = await reg(O2, await unit(O2), [e('外校壬', true), { person_id: pA, 
 eq([(await rem(g)).text, (await row(g, O2)).issues], ['你的「ICML 2027」投稿申请现在不能通过：虚构老师甲 这一轮的篇数已到上限。请在 1 月 12 日前改好。', []], '名额不写数字；没提醒以前不告诉申请人');
 await call(D, 'remind_arr', { id: g }); eq((await row(g, O2)).issues, [{ code: 'cap', block: true, who: '虚构老师甲' }], '提醒以后写给申请人，仍然没有数字'); eq((await row(g)).issues.find((x) => x.code === 'cap').n, 1, '中心负责人看得到数字');
 const say = async (x) => (await one('select arr_issue_text($1::jsonb) t', [JSON.stringify(x)])).t;
+eq(await say({ code: 'missing', what: ['track'], venue: 'ICML' }), '还没填完：投稿类型', 'ICML 叫投稿类型，和申请表一致');
 eq([await say({ code: 'missing', what: ['track', 'eligible'] }), await say({ code: 'score1' }), await say({ code: 'score15', prev: '2026-10' }), await say({ code: 'first', who: '甲' }), await say({ code: 'inelig', who: '甲' }), await say({ code: 'none', who: '甲' })],
   ['还没填完：方向、作者有没有审稿资格', '以前的版本主审分是 1 分，按 ARR 规定不能再投', '上一版（2026-10）主审分是 1.5 分，按 ARR 规定下一轮不能重投，要再隔一轮', '甲 这一轮作为第一作者或共同一作的篇数已到上限', '甲 没有审稿资格，这一轮的篇数已到上限', '甲 作者都没有审稿资格的稿子已到上限']);
 // 几处一起：放得下的写全，放不下的写还有几处，不超过 120 字
